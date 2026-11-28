@@ -199,6 +199,17 @@ with no stage of their own. Remove a line when it is done.
 
 ## Session log
 
+### 2026-11-29 — Dock look, the three final themes (no stage yet)
+
+- **Done:** the owner's picks after round 3 (README): Lyktans kant (the
+  default), Flätband and Ljuskant. Final mockups 31–33 published as
+  https://claude.ai/artifact/W5R5nnoaxshUhSqBFGn4f2.
+- **Next:** his approval or last corrections; then Paper, other font
+  sizes and the weather on a dock shape, and a stage file with an ADR.
+- **Open:** Grey keeps warm lines in Ljuskant while Plain has grey ones;
+  border off on Plain leaves the smooth paper close to black.
+- **Commits:** this one.
+
 ### 2026-11-28 (night, last) — Dock look, mockup round 3 (no stage yet)
 
 - **Done:** the owner's verdict on round 2 (README): two themes remain,

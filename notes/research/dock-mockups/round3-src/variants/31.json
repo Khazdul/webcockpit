@@ -1,0 +1,13 @@
+{
+  "id": "31",
+  "name": "Lyktans kant",
+  "lede": "Ett smalt band av mörkt järn runt spelet, släkt med lyktrutans ram, kring ett nästan slätt mörkt papper.",
+  "ideas": [
+    "Kanten mot spelet: sex pixlar järn med en belyst och en skuggad hårlinje, utan nitar, i rena geringar runt hörnen och ända ut i skärmkanten.",
+    "Papperet går ända fram till järnet, som kastar en tunn skugga på det.",
+    "Glas: bandet över glaset. Genomskinlig: bara bandet. Kant av: papperet blir kvar. Grepp: en gul linje mitt i järnet.",
+    "Skilje mellan staplade rutor är ristade linjer: en mörk linje med en ljus underkant."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

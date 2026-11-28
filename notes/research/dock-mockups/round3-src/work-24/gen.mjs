@@ -125,17 +125,86 @@ const BRAID = {
 };
 
 // ---------------------------------------------------------------- the template
-const css = (id, meta, p, b) => `/* ${id} ${meta.name}: Flätband, round 3. A one-cell guilloche in one light pen that floats over
+const braidEdge = (id, b) => `/* --- the edge, lying down (the game at the bottom). A strip holds a whole number of periods
+ * (the tile is stretched a hair to fit), so it begins and ends in the middle of an eye and the
+ * corner takes it over. The hairline at the panes' side is the base's edge line (the grip). --- */
+.v${id} .dk-edge { --per: calc(var(--len) / max(1, round(var(--len-n) / ${b.P}))); --ms: calc(var(--per) * ${b.NP}) 100%; }
+.v${id} .dk-edge[data-toward="dock"] { display: none; }
+.v${id} .dk-edge > .dk-edge-line { background: var(--e-hair); }
+.v${id} .dk-edge[data-hot] > .dk-edge-line { background: var(--dk-hot); }
+/* the backing: the surface's fill and the paper's tone, cut to the braid's contour toward the game */
+.v${id} .dk-edge > .dk-edge-bg { inset: 0; background: linear-gradient(var(--p-lift) 0 0), var(--dk-fill); mask: ${b.back} 0 0 / var(--ms) repeat-x; }
+.v${id} .dk-edge > .dk-edge-orn { background: var(--e-pen); mask: ${b.band} 0 0 / var(--ms) repeat-x; }
+.v${id} .dk-edge[data-arm] > .dk-edge-bg, .v${id} .dk-edge[data-arm] > .dk-edge-orn { display: none; }
+
+/* --- the corners: the two strands run round side by side, one long eye; the backing follows
+ * the strand nearest the game (br turns round the dock's corner, the others round the game's) --- */
+.v${id} .dk-joint::before { content: ""; position: absolute; inset: -2px; background: linear-gradient(var(--p-lift) 0 0), var(--dk-fill); mask: ${b.backIn} 0 0 / 100% 100% no-repeat; }
+.v${id} .dk-joint[data-corner="br"]::before { mask-image: ${b.backOut}; }
+.v${id} .dk-joint > i { inset: -2px; background: var(--e-pen); mask: ${b.corner} 0 0 / 100% 100% no-repeat; }
+.v${id} .dk-joint[data-corner="tl"] > i, .v${id} .dk-joint[data-corner="tl"]::before { transform: scaleX(-1); }
+.v${id} .dk-joint:is([data-corner="bl"], [data-corner="br"]) > i, .v${id} .dk-joint:is([data-corner="bl"], [data-corner="br"])::before { transform: rotate(180deg); }
+.v${id} .dk-joint[data-corner="in"] > i, .v${id} .dk-joint[data-corner="in"]::before { display: none; }
+
+`;
+const braidClear = (id) => `/* --- glass over the sky: the backing is the glass's fill without its blur (a few px under the
+ * braid). Clear: no backing; the braid floats on a soft dark halo. --- */
+.v${id}[data-bg="clear"] .dk-edge > .dk-edge-bg, .v${id}[data-bg="clear"] .dk-joint::before { display: none; }
+.v${id}[data-bg="clear"] .dk-edge, .v${id}[data-bg="clear"] .dk-joint { filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.9)) drop-shadow(0 0 1px rgb(0 0 0 / 0.7)); }
+
+`;
+const ironEdge = (id) => `/* --- the edge, lying down (pane side up, the game at the bottom): the paper to y 2, the band
+ * y 2..8 (a dark contour, a hairline, 4 px of iron, a hairline, a dark contour), 2 px free toward
+ * the game. One light from the screen's upper left: the hairline that faces it is lit, the other
+ * lies in shade, and the body is lit on that half. The same rules draw the arms, so the band
+ * turns the corners as clean mitres. --- */
+.v${id} .dkf {
+  --i-body: color-mix(in oklab, var(--iron) 72%, var(--iron-hi));
+  --i-lit: color-mix(in oklab, var(--iron-hi) 84%, var(--lamp));
+  --i-lo: color-mix(in oklab, var(--iron-lo) 60%, var(--iron));
+  --i-hair: rgb(0 0 0 / 0.85);
+}
+.v${id} .dk-edge { --hA: var(--i-lit); --hB: var(--i-lo); --sheen: to bottom; }
+.v${id} .dk-edge:is([data-side="l"], [data-side="t"]) { --hA: var(--i-lo); --hB: var(--i-lit); --sheen: to top; }
+.v${id} .dk-edge[data-toward="dock"] { display: none; }
+.v${id} .dk-edge > .dk-edge-bg {
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.34) 2px, var(--i-hair) 2px 3px, var(--hA) 3px 4px, transparent 4px 6px, var(--hB) 6px 7px, var(--i-hair) 7px 8px, transparent 8px),
+    linear-gradient(var(--sheen), transparent 3px, rgb(255 255 255 / 0.1) 3px 5px, rgb(0 0 0 / 0.14) 5px 7px, transparent 7px),
+    linear-gradient(to bottom, transparent 3px, var(--i-body) 3px 7px, transparent 7px);
+}
+.v${id} .dk-edge > .dk-edge-orn { display: none; }
+/* the grip: an amber line down the middle of the iron */
+.v${id} .dk-edge > .dk-edge-line { display: none; }
+.v${id} .dk-edge[data-hot] > .dk-edge-line {
+  display: block; top: 4px; bottom: auto; height: 2px; background: var(--dk-hot);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--dk-hot) 75%, transparent);
+}
+/* Clear: the band alone, without the shadow it casts on the paper. */
+.v${id}[data-bg="clear"] .dk-edge > .dk-edge-bg {
+  background:
+    linear-gradient(to bottom, transparent 2px, var(--i-hair) 2px 3px, var(--hA) 3px 4px, transparent 4px 6px, var(--hB) 6px 7px, var(--i-hair) 7px 8px, transparent 8px),
+    linear-gradient(var(--sheen), transparent 3px, rgb(255 255 255 / 0.1) 3px 5px, rgb(0 0 0 / 0.14) 5px 7px, transparent 7px),
+    linear-gradient(to bottom, transparent 3px, var(--i-body) 3px 7px, transparent 7px);
+}
+
+`;
+const BRAID_HEAD = `Flätband, round 3. A one-cell guilloche in one light pen that floats over
  * the game: no rule on the game's side, and the paper under the braid is cut to the braid's own
- * outer contour, so the game (or the sky) shows between its scallops. The page is Bokranka's
+ * outer contour, so the game (or the sky) shows between its scallops.`;
+const IRON_HEAD = `Lyktans kant. The edge toward the game is round 1's 05 iron band alone: 6 px of
+ * dark iron with a lit and a shadowed hairline in a one-cell strip, the lantern frame's kin. No
+ * rivets, no bosses (the base's arms mitre it), no rails; it runs into the screen edge.`;
+const css = (id, meta, p, b) => `/* ${id} ${meta.name}: ${b ? BRAID_HEAD : IRON_HEAD} The page is Bokranka's
  * dark paper (${meta.paper}), anchored to the screen so it runs on from dock to dock. Panes are
  * divided by scored lines: a dark line with a lit lower lip.
- * GENERATED by work-24/gen.mjs (one template for 24-27): edit it and run
+ * GENERATED by work-24/gen.mjs (one template for 24-27, 31, 32): edit it and run
  * \`node work-24/gen.mjs\` in round3-src/. The drawings are inline SVG masks, so the pen and the
  * paper are the tint's. */
 
 .v${id} .dkf {
-  --gap: 1;                                     /* the surface leaves the edge strip: the backing there is the braid's own */
+  ${b ? '--gap: 1;                                     /* the surface leaves the edge strip: the backing there is the braid\'s own */' : '--gap: 0.8;                                   /* the paper runs up to the band (2 px into the strip) */'}
   --e-pen: oklch(from var(--lamp) 0.8 calc(c * 0.75) h);
   --e-hair: color-mix(in srgb, var(--e-pen) 30%, transparent);
   --p-lift: color-mix(in srgb, var(--lamp) ${p.lift}%, transparent);   /* the sheet's own tone over the tint's fill */
@@ -159,36 +228,12 @@ ${p.grain ? `.v${id} .dk-tex::before { opacity: ${p.go}; mask-image: ${p.grain};
 .v${id}[data-bg="glass"] .dk-light { opacity: ${f(p.wo * 0.65)}; }
 .v${id}[data-bg="clear"] .dk-tex, .v${id}[data-bg="clear"] .dk-light { display: none; }
 
-/* --- the edge, lying down (the game at the bottom). A strip holds a whole number of periods
- * (the tile is stretched a hair to fit), so it begins and ends in the middle of an eye and the
- * corner takes it over. The hairline at the panes' side is the base's edge line (the grip). --- */
-.v${id} .dk-edge { --per: calc(var(--len) / max(1, round(var(--len-n) / ${b.P}))); --ms: calc(var(--per) * ${b.NP}) 100%; }
-.v${id} .dk-edge[data-toward="dock"] { display: none; }
-.v${id} .dk-edge > .dk-edge-line { background: var(--e-hair); }
-.v${id} .dk-edge[data-hot] > .dk-edge-line { background: var(--dk-hot); }
-/* the backing: the surface's fill and the paper's tone, cut to the braid's contour toward the game */
-.v${id} .dk-edge > .dk-edge-bg { inset: 0; background: linear-gradient(var(--p-lift) 0 0), var(--dk-fill); mask: ${b.back} 0 0 / var(--ms) repeat-x; }
-.v${id} .dk-edge > .dk-edge-orn { background: var(--e-pen); mask: ${b.band} 0 0 / var(--ms) repeat-x; }
-.v${id} .dk-edge[data-arm] > .dk-edge-bg, .v${id} .dk-edge[data-arm] > .dk-edge-orn { display: none; }
-
-/* --- the corners: the two strands run round side by side, one long eye; the backing follows
- * the strand nearest the game (br turns round the dock's corner, the others round the game's) --- */
-.v${id} .dk-joint::before { content: ""; position: absolute; inset: -2px; background: linear-gradient(var(--p-lift) 0 0), var(--dk-fill); mask: ${b.backIn} 0 0 / 100% 100% no-repeat; }
-.v${id} .dk-joint[data-corner="br"]::before { mask-image: ${b.backOut}; }
-.v${id} .dk-joint > i { inset: -2px; background: var(--e-pen); mask: ${b.corner} 0 0 / 100% 100% no-repeat; }
-.v${id} .dk-joint[data-corner="tl"] > i, .v${id} .dk-joint[data-corner="tl"]::before { transform: scaleX(-1); }
-.v${id} .dk-joint:is([data-corner="bl"], [data-corner="br"]) > i, .v${id} .dk-joint:is([data-corner="bl"], [data-corner="br"])::before { transform: rotate(180deg); }
-.v${id} .dk-joint[data-corner="in"] > i, .v${id} .dk-joint[data-corner="in"]::before { display: none; }
-
-/* --- the inside: scored separators (a dark line with a lit lower lip), also across the lane split --- */
+${b ? braidEdge(id, b) : ironEdge(id)}/* --- the inside: scored separators (a dark line with a lit lower lip), also across the lane split --- */
 .v${id} .dk-head:not([data-hot]) > .dk-head-line { box-shadow: 0 1px 0 var(--e-lip); }
 .v${id} .dk-split > .dk-split-cap { box-shadow: 1px 0 0 var(--e-lip); }
 
-/* --- glass over the sky: the backing is the glass's fill without its blur (a few px under the
- * braid). Clear: no paper and no backing; the braid floats on a soft dark halo, and the scored
- * lines turn into pen lines with a dark lip, since there is no sheet to score. --- */
-.v${id}[data-bg="clear"] .dk-edge > .dk-edge-bg, .v${id}[data-bg="clear"] .dk-joint::before { display: none; }
-.v${id}[data-bg="clear"] .dk-edge, .v${id}[data-bg="clear"] .dk-joint { filter: drop-shadow(0 0 1.5px rgb(0 0 0 / 0.9)) drop-shadow(0 0 1px rgb(0 0 0 / 0.7)); }
+${b ? braidClear(id) : ''}/* --- clear: no paper; the scored lines turn into pen lines with a dark lip, since there is no
+ * sheet to score. --- */
 .v${id}[data-bg="clear"] .dkf { --e-score: color-mix(in srgb, var(--e-pen) 30%, transparent); --e-lip: rgb(0 0 0 / 0.55); }
 .v${id}[data-bg="clear"] .dkf .dk-head:not([data-hot]) > .dk-head-line { background: var(--e-score); }
 
@@ -209,11 +254,20 @@ const VARS = {
     lede: 'Det sparsammaste papperet: ett nästan jämnt mörkt ark med bara en långsam lavering och en aning fiber.', ideas: ['Papperet: nästan jämnt, med en långsam mjuk lavering och en aning fiber.'] },
   27: { name: 'Flätband, kraftig fläta', paper: 'the sheet of 25', p: 'mid', b: 'bold',
     lede: 'Papperet från 25 under en kraftigare fläta: tjockare parter och färre, större ögon, så att över och under syns på håll.', ideas: ['Flätan: tjockare parter, längre ögon och tydligare avbrott där en part går under, fortfarande på en cell.', 'Papperet: som 25.'] },
+  31: { name: 'Lyktans kant', paper: 'an almost even sheet: a slow wash and a hint of fibre', p: 'bare', b: null,
+    lede: 'Ett smalt band av mörkt järn runt spelet, släkt med lyktrutans ram, kring ett nästan slätt mörkt papper.',
+    ideas: ['Kanten mot spelet: sex pixlar järn med en belyst och en skuggad hårlinje, utan nitar, i rena geringar runt hörnen och ända ut i skärmkanten.', 'Papperet går ända fram till järnet, som kastar en tunn skugga på det.', 'Glas: bandet över glaset. Genomskinlig: bara bandet. Kant av: papperet blir kvar. Grepp: en gul linje mitt i järnet.'], shared: [SHARED[1]] },
+  32: { name: 'Flätband', paper: 'an almost even sheet: a slow wash and a hint of fibre', p: 'bare', b: 'bold',
+    lede: 'En kraftig graverad fläta som svävar över spelet, kring ett nästan slätt mörkt papper.',
+    ideas: ['Flätan: tjocka parter och stora ögon på en cell, så att över och under syns på håll.', 'Papperet: nästan jämnt, med en långsam mjuk lavering och en aning fiber.'] },
 };
+// node work-24/gen.mjs [id ...]: only the given variants (all of them without arguments)
+const only = process.argv.slice(2);
 for (const [id, v] of Object.entries(VARS)) {
-  const b = braid(BRAID[v.b]);
+  if (only.length && !only.includes(id)) continue;
+  const b = v.b ? braid(BRAID[v.b]) : null;
   const out = css(id, v, PAPER[v.p], b);
   fs.writeFileSync(path.join(dir, '..', 'variants', `${id}.css`), out);
-  fs.writeFileSync(path.join(dir, '..', 'variants', `${id}.json`), JSON.stringify({ id, name: v.name, lede: v.lede, ideas: [...v.ideas, ...SHARED], edge: 1, edgeRow: 0.5 }, null, 2) + '\n');
+  fs.writeFileSync(path.join(dir, '..', 'variants', `${id}.json`), JSON.stringify({ id, name: v.name, lede: v.lede, ideas: [...v.ideas, ...(v.shared ?? SHARED)], edge: 1, edgeRow: 0.5 }, null, 2) + '\n');
   console.log(`variants/${id}.css`, `${(out.length / 1024).toFixed(1)} kB`);
 }
