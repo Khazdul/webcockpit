@@ -350,7 +350,10 @@ export class LookDirectory {
     const name = r.name.toLowerCase();
     const key = `${space}|${name}`;
     const next = { ...r, name };
-    if (this.refusedNames.has(key) || this.sent.get(key) === JSON.stringify(next)) return;
+    if (this.refusedNames.has(key)) return;
+    // What was sent already, unless another report of the name is still to go (or on its way): this one, the newest, follows it.
+    const other = this.want && this.want.space === space && this.want.r.name === name && JSON.stringify(this.want.r) !== JSON.stringify(next);
+    if (!other && this.sent.get(key) === JSON.stringify(next)) return;
     this.want = { space, r: next };
     this.unshareWanted = null;
     // A report that is not an own image lets the row's copy go (the Worker's

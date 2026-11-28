@@ -154,3 +154,30 @@ describe('the store and the words', () => {
     expect(BLOCKED_IMAGES_WORDS).toContain('Your images are not shown to other players.');
   });
 });
+
+describe('a look changed and changed back before its report went', () => {
+  it('the newest report is sent, not the one in between', async () => {
+    const bodies: unknown[] = [];
+    const dir = new LookDirectory({
+      enabled: () => true,
+      space: () => 'account',
+      storage: null,
+      idle: (fn) => fn(),
+      fetch: async (_url, init) => {
+        bodies.push(JSON.parse(init.body as string));
+        return { ok: true, status: 204, json: async () => null };
+      },
+    });
+    const flush = async (): Promise<void> => {
+      for (let i = 0; i < 30; i++) await Promise.resolve();
+    };
+    dir.report(me);
+    await flush();
+    const { own: _, ...plain } = me;
+    // Another look and the image again, before the first of them went.
+    dir.report(plain);
+    dir.report(me);
+    await flush();
+    expect(bodies.at(-1)).toMatchObject({ own: true });
+  });
+});
