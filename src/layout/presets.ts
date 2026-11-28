@@ -1,0 +1,189 @@
+// Layout presets (stage 81, ADR 0175): the rows of the Panes popup's
+// "Layouts" section. Each preset is plain data: the built-in panes' place
+// (a whole `LayoutModel` with every built-in pane exactly once, and no
+// script pane) and each built-in pane's toggles (on, tint, frame, glass).
+// Applying one (src/layout/preset-state.ts) sets exactly these and leaves
+// the script panes' places and toggles alone.
+//
+// This file is meant to be tuned by hand: change a number, reload, look.
+// tests/unit/layout-presets.test.ts checks that every preset survives the
+// settings store's layout repair unchanged (`migrateLayout`), so a typo
+// shows there and not as a silently repaired layout.
+//
+// Reading a dock (src/layout/types.ts): `lanes` go from the screen edge
+// inward (lane 0 touches the edge, the last lane is next to the game
+// text); a lane's `size` is its width in cells (left/right docks). `head`
+// and `tail` span all lanes, above and below them, and exist only in a
+// dock with two or more lanes. `desired` is the wanted content rows; when
+// the window is too short every pane scales between its minimum and its
+// desired rows, and a desired larger than any window (200) means "share
+// what is left". A floating pane with `auto: true` sits at its default
+// spot (the map: the game text's top-right corner, 21 % × 27 % of the
+// window) until it is moved.
+//
+// Statistics stays off in every preset (it is a live-only page, ADR 0109),
+// and the UI pane (left out of the popup, ADR 0167) keeps its default.
+
+import { DEFAULT_SETTINGS, type PaneSettings } from '../settings/types';
+import { type BuiltinPaneId, type DockState, type LayoutModel, defaultLayout, defaultMapFloat, defaultStatsFloat, isBuiltinPaneId } from './types';
+
+/** A preset's id (stable: tests and the popup's `data-preset` use it). */
+export type PresetId = 'standard' | 'pvp' | 'airy';
+
+/** The built-in panes' toggles, every built-in pane once. */
+export type BuiltinPaneSettings = Record<BuiltinPaneId, PaneSettings>;
+
+export interface LayoutPreset {
+  id: PresetId;
+  /** The row's label in the Panes popup. */
+  label: string;
+  /** One line: the row's tooltip and its accessible description. */
+  description: string;
+  /** Where the built-in panes sit. Every built-in pane once; no script pane. */
+  layout: LayoutModel;
+  /** Each built-in pane's on, tint, frame and glass. */
+  panes: BuiltinPaneSettings;
+}
+
+const EMPTY_DOCK = (): DockState => ({ lanes: [], head: [], tail: [] });
+
+/** The default toggles of a built-in pane (a fresh copy). */
+const dflt = (id: BuiltinPaneId): PaneSettings => ({ ...DEFAULT_SETTINGS.panes[id] });
+
+// ---------------------------------------------------------------- Standard
+
+/**
+ * Standard: today's default layout (ADR 0078, ADR 0092) and the default
+ * toggles, what "Reset layout" gave before. The right dock: Character and
+ * the map over two lanes (Group at the edge, Spells inside), Comm and UI
+ * under them; Statistics floats, off.
+ */
+const STANDARD: LayoutPreset = {
+  id: 'standard',
+  label: 'Standard',
+  description: 'The default layout: map, Group, Spells and Comm on the right',
+  layout: {
+    ...defaultLayout(),
+    // The default layout also places the bundled Map search pane: a script pane, left alone.
+    floating: defaultLayout().floating.filter((f) => isBuiltinPaneId(f.id)),
+  },
+  panes: {
+    character: dflt('character'),
+    timers: dflt('timers'),
+    group: dflt('group'),
+    comm: dflt('comm'),
+    ui: dflt('ui'),
+    map: dflt('map'),
+    statistics: dflt('statistics'),
+  },
+};
+
+// --------------------------------------------------------------------- PvP
+
+/**
+ * PvP: fight first. The right dock has two 30-cell lanes. Next to the
+ * game text (the inner lane) Character on top and Group under it, both
+ * red so the fight panes stand out; at the screen edge the map, large,
+ * and Spells under it. Comm spans the bottom, a few rows only.
+ */
+const PVP: LayoutPreset = {
+  id: 'pvp',
+  label: 'PvP',
+  description: 'Fight first: Character and Group by the text, a large map, a small Comm',
+  layout: {
+    docks: {
+      left: EMPTY_DOCK(),
+      right: {
+        lanes: [
+          // Lane 0, at the screen edge: the map large, Spells under it.
+          {
+            size: 30,
+            panes: [
+              { id: 'map', desired: 24 },
+              { id: 'timers', desired: 12 },
+            ],
+          },
+          // Lane 1, next to the game text: Character, then Group taking the rest.
+          {
+            size: 30,
+            panes: [
+              { id: 'character', desired: 9 },
+              { id: 'group', desired: 24 },
+            ],
+          },
+        ],
+        head: [],
+        tail: [
+          { id: 'comm', desired: 6 },
+          { id: 'ui', desired: 5 },
+        ],
+      },
+      top: EMPTY_DOCK(),
+      bottom: EMPTY_DOCK(),
+    },
+    floating: [defaultStatsFloat()],
+  },
+  panes: {
+    character: { on: true, color: 'red', border: true, glass: true },
+    timers: { on: true, color: 'black', border: true, glass: true },
+    group: { on: true, color: 'red', border: true, glass: true },
+    comm: { on: true, color: 'black', border: true, glass: true },
+    ui: dflt('ui'),
+    map: { on: true, color: 'black', border: false, glass: false },
+    statistics: dflt('statistics'),
+  },
+};
+
+// -------------------------------------------------------------------- Airy
+
+/**
+ * Airy: few panes, no frames, clear. One narrow lane on the right with
+ * Group over Comm; the map floats over the game text's top-right corner.
+ * Character and Spells are off (they keep their place in the dock for
+ * when they are switched on).
+ */
+const AIRY: LayoutPreset = {
+  id: 'airy',
+  label: 'Airy',
+  description: 'Few panes, no frames: the text gets the screen, the map floats',
+  layout: {
+    docks: {
+      left: EMPTY_DOCK(),
+      right: {
+        lanes: [
+          {
+            size: 32,
+            panes: [
+              { id: 'character', desired: 9 },
+              // Group's rows, then Comm takes what is left of the window (the leftover goes to Comm first).
+              { id: 'group', desired: 12 },
+              { id: 'timers', desired: 8 },
+              { id: 'comm', desired: 24 },
+              { id: 'ui', desired: 5 },
+            ],
+          },
+        ],
+        head: [],
+        tail: [],
+      },
+      top: EMPTY_DOCK(),
+      bottom: EMPTY_DOCK(),
+    },
+    floating: [defaultMapFloat(), defaultStatsFloat()],
+  },
+  panes: {
+    character: { on: false, color: 'black', border: false, glass: false },
+    timers: { on: false, color: 'black', border: false, glass: false },
+    group: { on: true, color: 'black', border: false, glass: false },
+    comm: { on: true, color: 'black', border: false, glass: false },
+    ui: dflt('ui'),
+    map: { on: true, color: 'black', border: false, glass: false },
+    statistics: dflt('statistics'),
+  },
+};
+
+/** The presets in the popup's order. */
+export const LAYOUT_PRESETS: readonly LayoutPreset[] = [STANDARD, PVP, AIRY];
+
+/** The Standard preset (the reset, ADR 0175). */
+export const STANDARD_PRESET: LayoutPreset = STANDARD;

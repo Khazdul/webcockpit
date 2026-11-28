@@ -1,0 +1,194 @@
+// Layout presets (stage 81, ADR 0175): the data is valid and stable under
+// the store's repair, applying keeps script panes, the undo slot toggles,
+// the active preset is found by structure, and the slot is migrated.
+import { describe, expect, it } from 'vitest';
+import { allocate } from '../../src/layout/allocate';
+import {
+  activePreset,
+  applyPreset,
+  hasPreviousLayout,
+  layoutState,
+  restorePreviousLayout,
+  sameLayoutState,
+  withScriptPanes,
+} from '../../src/layout/preset-state';
+import { LAYOUT_PRESETS, STANDARD_PRESET } from '../../src/layout/presets';
+import { MAPSEARCH_PANE, PANE_IDS, builtinLayout, defaultLayout, dockPanes, isBuiltinPaneId } from '../../src/layout/types';
+import { resetLayout } from '../../src/menubar/panes-popup';
+import { SettingsStore } from '../../src/settings';
+import { migrateLayout, migrateLayoutUndo, migrateSettings } from '../../src/settings/migrate';
+import { DEFAULT_SETTINGS, type LayoutSnapshot, defaultSettings } from '../../src/settings/types';
+
+const store = () => new SettingsStore({ factory: null, storage: null, win: null });
+const preset = (id: string) => LAYOUT_PRESETS.find((p) => p.id === id)!;
+const ids = (m: ReturnType<typeof defaultLayout>) => [...Object.values(m.docks).flatMap(dockPanes), ...m.floating].map((p) => p.id);
+
+describe('the presets data', () => {
+  it('has Standard, PvP and Airy, each with a label and a one-line description', () => {
+    expect(LAYOUT_PRESETS.map((p) => p.id)).toEqual(['standard', 'pvp', 'airy']);
+    for (const p of LAYOUT_PRESETS) {
+      expect(p.label).not.toBe('');
+      expect(p.description).toMatch(/^[^\n]{10,80}$/);
+    }
+  });
+
+  for (const p of LAYOUT_PRESETS) {
+    it(`${p.id}: every built-in pane once, no script pane, unchanged by the store's repair`, () => {
+      expect(ids(p.layout).sort()).toEqual([...PANE_IDS].sort());
+      expect(Object.keys(p.panes).sort()).toEqual([...PANE_IDS].sort());
+      // The store runs every layout through migrateLayout: a preset must come out as it went in.
+      expect(sameLayoutState({ layout: migrateLayout(p.layout), panes: p.panes }, { layout: p.layout, panes: p.panes })).toBe(true);
+      expect(builtinLayout(p.layout)).toEqual(p.layout);
+      // Statistics off everywhere, the UI pane as by default.
+      expect(p.panes.statistics.on).toBe(false);
+      expect(p.panes.ui).toEqual(DEFAULT_SETTINGS.panes.ui);
+    });
+
+    it(`${p.id}: the allocator shows every pane that is on at 1920×1080 and 1366×768 (in cells)`, () => {
+      const on = PANE_IDS.filter((id) => p.panes[id].on);
+      for (const [cols, rows] of [
+        [188, 52],
+        [134, 37],
+      ] as const) {
+        const r = allocate({ layout: p.layout, panes: p.panes, cols, rows, barCells: 21 });
+        expect(r.tooSmall).toBe(false);
+        expect(r.hidden).toEqual([]);
+        expect(r.panes.map((b) => b.id).sort()).toEqual([...on].sort());
+        // The game text keeps the larger part of the width.
+        expect(r.game.w).toBeGreaterThan(cols / 2);
+      }
+    });
+  }
+
+  it('Standard is the default layout and the default pane toggles (what Reset layout gave)', () => {
+    expect(STANDARD_PRESET.id).toBe('standard');
+    const d = defaultSettings();
+    expect(sameLayoutState(layoutState(d), { layout: STANDARD_PRESET.layout, panes: STANDARD_PRESET.panes })).toBe(true);
+    expect(activePreset(d)).toBe('standard');
+  });
+
+  it('PvP has the fight panes on and tinted; Airy has no frames and no glass, the map floating', () => {
+    const pvp = preset('pvp');
+    for (const id of ['character', 'group', 'timers', 'map', 'comm'] as const) expect(pvp.panes[id].on).toBe(true);
+    expect(pvp.panes.group.color).not.toBe('black');
+    const airy = preset('airy');
+    for (const id of PANE_IDS) if (airy.panes[id].on) expect(airy.panes[id]).toMatchObject({ border: false, glass: false });
+    expect(airy.layout.floating.some((f) => f.id === 'map')).toBe(true);
+  });
+});
+
+describe('applying a preset', () => {
+  it('sets the built-in panes and keeps script panes where they were, with their toggles', () => {
+    const s = store();
+    s.update((d) => {
+      // A script pane in the head span, one in lane 1, one floating; and their toggles.
+      d.layout.docks.right.head.unshift({ id: 'keys/a', desired: 4 });
+      d.layout.docks.right.lanes[1]!.panes.push({ id: 'keys/b', desired: 5 });
+      d.layout.floating.push({ id: 'keys/c', x: 3, y: 4, w: 20, h: 6 });
+      d.panes['keys/a'] = { on: true, color: 'blue', border: false, glass: true };
+    });
+    const before = s.get();
+    applyPreset(s, preset('pvp'));
+    const after = s.get();
+    expect(activePreset(after)).toBe('pvp');
+    expect(after.panes['keys/a']).toEqual(before.panes['keys/a']);
+    expect(after.panes[MAPSEARCH_PANE]).toEqual(before.panes[MAPSEARCH_PANE]);
+    // PvP's right dock has two lanes: the spans and lanes keep their script panes.
+    expect(after.layout.docks.right.head.map((p) => p.id)).toEqual(['keys/a']);
+    expect(after.layout.docks.right.lanes[1]!.panes.map((p) => p.id)).toEqual(['character', 'keys/b', 'group']); // its index (1) kept
+    expect(after.layout.floating.find((f) => f.id === 'keys/c')).toEqual({ id: 'keys/c', x: 3, y: 4, w: 20, h: 6 });
+    expect(after.layout.floating.find((f) => f.id === MAPSEARCH_PANE)).toEqual(before.layout.floating.find((f) => f.id === MAPSEARCH_PANE));
+    // Airy has one lane: a span's script pane joins it; a pane of lane 1 gets a lane 1 of its own.
+    applyPreset(s, preset('airy'));
+    const right = s.get().layout.docks.right;
+    expect(right.lanes[0]!.panes[0]!.id).toBe('keys/a');
+    expect(right.lanes[1]).toEqual({ size: 30, panes: [{ id: 'keys/b', desired: 5 }] });
+    expect(activePreset(s.get())).toBe('airy');
+  });
+
+  it('a lane the preset does not have is made for a script pane, at its width', () => {
+    const cur = defaultLayout();
+    cur.docks.left.lanes = [{ size: 12, panes: [{ id: 'x/y', desired: 3 }] }];
+    cur.docks.right.lanes.push({ size: 17, panes: [{ id: 'x/z', desired: 3 }] });
+    const out = withScriptPanes(preset('airy').layout, cur);
+    expect(out.docks.left.lanes).toEqual([{ size: 12, panes: [{ id: 'x/y', desired: 3 }] }]);
+    expect(out.docks.right.lanes[1]).toEqual({ size: 17, panes: [{ id: 'x/z', desired: 3 }] });
+  });
+
+  it('keeps an undo slot that Previous layout swaps back and forth', () => {
+    const s = store();
+    s.update((d) => {
+      d.panes.comm.color = 'purple';
+      d.layout.docks.right.lanes[0]!.size = 20;
+    });
+    const mine = layoutState(s.get());
+    expect(s.get().layoutUndo).toBeNull();
+    expect(hasPreviousLayout(s.get())).toBe(false);
+    applyPreset(s, preset('airy'));
+    expect(s.get().layoutUndo).toEqual(mine);
+    expect(hasPreviousLayout(s.get())).toBe(true);
+    restorePreviousLayout(s);
+    expect(sameLayoutState(layoutState(s.get()), mine)).toBe(true);
+    expect(activePreset(s.get())).toBeNull();
+    // The state it replaced is the new slot: pressing again goes back to Airy.
+    restorePreviousLayout(s);
+    expect(activePreset(s.get())).toBe('airy');
+    // A preset that is already shown changes nothing, the slot included.
+    const slot = s.get().layoutUndo;
+    applyPreset(s, preset('airy'));
+    expect(s.get().layoutUndo).toEqual(slot);
+    // Back by hand to the slot's state: nothing to go back to.
+    s.update((d) => {
+      d.layout = JSON.parse(JSON.stringify(mine.layout));
+      Object.assign(d.panes, JSON.parse(JSON.stringify(mine.panes)));
+    });
+    expect(hasPreviousLayout(s.get())).toBe(false);
+  });
+
+  it('marks no preset once a pane is moved or tinted', () => {
+    const s = store();
+    applyPreset(s, preset('pvp'));
+    s.update((d) => void (d.panes.timers.color = 'green'));
+    expect(activePreset(s.get())).toBeNull();
+  });
+
+  it('resetLayout (the #-free callers of the old reset) applies Standard, undoably', () => {
+    const s = store();
+    applyPreset(s, preset('pvp'));
+    resetLayout(s);
+    expect(activePreset(s.get())).toBe('standard');
+    restorePreviousLayout(s);
+    expect(activePreset(s.get())).toBe('pvp');
+  });
+});
+
+describe('the undo slot in the settings', () => {
+  it('is null by default and for anything without a layout', () => {
+    expect(defaultSettings().layoutUndo).toBeNull();
+    for (const raw of [undefined, null, 3, 'x', {}, { layout: 1 }, { layout: {} }, { panes: {} }]) expect(migrateLayoutUndo(raw)).toBeNull();
+    expect(migrateSettings({}).layoutUndo).toBeNull();
+  });
+
+  it('is repaired as a stored layout, cut to the built-in panes, with every built-in pane’s toggles', () => {
+    const raw = {
+      layout: { docks: { right: { lanes: [{ size: 30, panes: [{ id: 'group', desired: 6 }, { id: 'a/b', desired: 2 }] }] } }, floating: [] },
+      panes: { group: { on: false, color: 'red', border: false, glass: false }, comm: { color: 'nope' } },
+    };
+    const u = migrateLayoutUndo(raw) as LayoutSnapshot;
+    expect(ids(u.layout).every((id) => isBuiltinPaneId(id))).toBe(true);
+    expect(ids(u.layout).sort()).toEqual([...PANE_IDS].sort());
+    expect(u.panes.group).toEqual({ on: false, color: 'red', border: false, glass: false });
+    expect(u.panes.comm.color).toBe(DEFAULT_SETTINGS.panes.comm.color);
+    expect(Object.keys(u.panes).sort()).toEqual([...PANE_IDS].sort());
+    // Stable: migrating again changes nothing.
+    expect(migrateLayoutUndo(u)).toEqual(u);
+  });
+
+  it('survives the store (it is part of the saved settings)', () => {
+    const s = store();
+    applyPreset(s, preset('pvp'));
+    const again = migrateSettings(JSON.parse(JSON.stringify(s.get())));
+    expect(again.layoutUndo).toEqual(s.get().layoutUndo);
+    expect(hasPreviousLayout(again)).toBe(true);
+  });
+});

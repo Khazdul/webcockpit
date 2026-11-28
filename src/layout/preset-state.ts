@@ -1,0 +1,150 @@
+// Applying a layout preset (stage 81, ADR 0175). A preset (src/layout/
+// presets.ts) and the undo slot are both a `LayoutSnapshot`: the built-in
+// panes' layout and toggles. Applying one:
+//
+// - sets the built-in panes' places and toggles from it, and keeps every
+//   script pane where it is (its dock, lane and index, or its float) with
+//   its toggles untouched;
+// - keeps the state it replaced in `Settings.layoutUndo` (one slot, saved
+//   and synced with the rest of the settings), so "Previous layout" swaps
+//   back, and pressing it again swaps forth.
+//
+// States are compared by structure (keys in any order), never by identity.
+
+import type { SettingsStore } from '../settings';
+import type { LayoutSnapshot, PaneSettings, Settings } from '../settings/types';
+import type { LayoutPreset, PresetId } from './presets';
+import { LAYOUT_PRESETS } from './presets';
+import { forgetTempPlaces } from './temp-places';
+import {
+  DOCK_IDS,
+  type DockId,
+  type DockPane,
+  type DockState,
+  type LaneRef,
+  type LayoutModel,
+  PANE_IDS,
+  builtinLayout,
+  defaultDockSize,
+  isBuiltinPaneId,
+  normalizeDock,
+} from './types';
+
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
+
+/** JSON with every object's keys sorted: equal for structurally equal values. */
+function canonical(v: unknown): string {
+  return JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === 'object' && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x as Record<string, unknown>).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : x,
+  );
+}
+
+/** The built-in panes' layout and toggles of `s` (a fresh copy). */
+export function layoutState(s: Readonly<Settings>): LayoutSnapshot {
+  const panes = {} as LayoutSnapshot['panes'];
+  for (const id of PANE_IDS) panes[id] = { ...(s.panes[id] as PaneSettings) };
+  return { layout: builtinLayout(s.layout), panes };
+}
+
+/** A preset as a state (a fresh copy). */
+export function presetState(p: Readonly<LayoutPreset>): LayoutSnapshot {
+  return { layout: builtinLayout(p.layout), panes: clone(p.panes) };
+}
+
+/** True when two states are the same by structure. */
+export function sameLayoutState(a: Readonly<LayoutSnapshot>, b: Readonly<LayoutSnapshot>): boolean {
+  return canonical(a) === canonical(b);
+}
+
+/** The list of `d` that a script pane found at `ref` goes to, made when missing. */
+function targetList(d: DockState, dock: DockId, ref: LaneRef, laneSize: number | undefined): { list: DockPane[]; append: boolean } {
+  if (ref === 'head' || ref === 'tail') {
+    // Spans exist only with two lanes or more: else the pane joins lane 0 (the head at its front, the tail at its end).
+    if (d.lanes.length >= 2) return { list: ref === 'head' ? d.head : d.tail, append: false };
+    if (d.lanes.length === 0) d.lanes.push({ size: defaultDockSize(dock), panes: [] });
+    return { list: d.lanes[0]!.panes, append: ref === 'tail' };
+  }
+  if (ref < d.lanes.length) return { list: d.lanes[ref]!.panes, append: false };
+  // A lane the new layout does not have: a new lane after its own, at the old lane's width.
+  const lane = { size: laneSize ?? defaultDockSize(dock), panes: [] as DockPane[] };
+  d.lanes.push(lane);
+  return { list: lane.panes, append: true };
+}
+
+/**
+ * `target` (built-in panes only) with the script panes of `current` put
+ * back where they were: the same dock, the same lane or span, the same
+ * index (clamped), a lane the target lacks made after its lanes; floating
+ * script panes at their index in the stack (clamped).
+ */
+export function withScriptPanes(target: Readonly<LayoutModel>, current: Readonly<LayoutModel>): LayoutModel {
+  const out = clone(target) as LayoutModel;
+  for (const dock of DOCK_IDS) {
+    const src = current.docks[dock];
+    const dst = out.docks[dock];
+    const put = (list: readonly DockPane[], ref: LaneRef, laneSize?: number): void => {
+      list.forEach((p, i) => {
+        if (isBuiltinPaneId(p.id)) return;
+        const t = targetList(dst, dock, ref, laneSize);
+        if (t.append) t.list.push({ ...p });
+        else t.list.splice(Math.min(i, t.list.length), 0, { ...p });
+      });
+    };
+    put(src.head, 'head');
+    src.lanes.forEach((l, k) => put(l.panes, k, l.size));
+    put(src.tail, 'tail');
+    normalizeDock(dst, dock);
+  }
+  // Floating script panes at their index in the current stack (front to back order kept for a round trip).
+  current.floating.forEach((f, i) => {
+    if (!isBuiltinPaneId(f.id)) out.floating.splice(Math.min(i, out.floating.length), 0, { ...f });
+  });
+  return out;
+}
+
+/** Sets the built-in panes of `draft` from `state`; script panes keep their places and toggles. */
+export function applyLayoutState(draft: Settings, state: Readonly<LayoutSnapshot>): void {
+  draft.layout = withScriptPanes(state.layout, draft.layout);
+  for (const id of PANE_IDS) draft.panes[id] = { ...state.panes[id] };
+}
+
+/**
+ * Applies preset `p` at once, keeping the state it replaces as the undo
+ * slot. Nothing happens when the state is already the preset's (the slot
+ * keeps what it had). Standard is the reset (it replaced "Reset layout"):
+ * it also forgets where temporary script panes were put.
+ */
+export function applyPreset(settings: SettingsStore, p: Readonly<LayoutPreset>): void {
+  settings.update((d) => {
+    const before = layoutState(d);
+    const want = presetState(p);
+    if (sameLayoutState(before, want)) return;
+    applyLayoutState(d, want);
+    d.layoutUndo = before;
+  });
+  if (p.id === 'standard') forgetTempPlaces();
+}
+
+/** True while the undo slot holds a state that differs from the current one ("Previous layout" shows). */
+export function hasPreviousLayout(s: Readonly<Settings>): boolean {
+  return s.layoutUndo !== null && !sameLayoutState(s.layoutUndo, layoutState(s));
+}
+
+/** Swaps the undo slot and the current state ("Previous layout"); nothing without a slot. */
+export function restorePreviousLayout(settings: SettingsStore): void {
+  settings.update((d) => {
+    const undo = d.layoutUndo;
+    if (!undo) return;
+    const before = layoutState(d);
+    applyLayoutState(d, undo);
+    d.layoutUndo = before;
+  });
+}
+
+/** The preset the current state matches, or null. */
+export function activePreset(s: Readonly<Settings>, presets: readonly LayoutPreset[] = LAYOUT_PRESETS): PresetId | null {
+  const now = layoutState(s);
+  return presets.find((p) => sameLayoutState(now, presetState(p)))?.id ?? null;
+}

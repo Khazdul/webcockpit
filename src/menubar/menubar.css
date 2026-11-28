@@ -470,13 +470,39 @@
   background: var(--sf-on-knob);
 }
 
-.wc-pop-foot {
-  display: flex;
-  align-items: center;
-  gap: 0.62em;
-  min-height: 2em;
-  padding: 0.62em 0.92em 0.77em;
+/* The Layouts section (stage 81, ADR 0175): presets with a dot for the one shown, then Previous layout. */
+.wc-pop-layouts {
+  padding: 0 0 0.3em;
   border-top: 1px solid var(--sf-line);
+}
+
+.wc-pop-layouts > .wc-pop-sub {
+  padding-top: 0.46em;
+}
+
+.wc-pop-dot {
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  width: 0.77em;
+  height: 0.77em;
+  margin-right: 0.62em;
+  border: 1px solid var(--sf-border);
+  border-radius: 50%;
+}
+
+.wc-pop-dot.is-on {
+  border-color: var(--sf-on-track);
+  background: var(--sf-on-track);
+}
+
+.wc-pop-back {
+  flex: 0 0 auto;
+  margin-right: 0.46em;
+  color: var(--sf-dim);
+}
+
+.wc-pop .wc-pop-row:hover .wc-pop-back {
+  color: var(--sf-hot);
 }
 
 .wc-pop .wc-pop-btn {
@@ -512,11 +538,6 @@
 
 .wc-pop-btn.is-danger .wc-pop-k {
   color: var(--sf-danger-border);
-}
-
-.wc-pop-q {
-  flex: 1;
-  color: var(--sf-fg);
 }
 
 /* Exit (mockup 30a-4). */

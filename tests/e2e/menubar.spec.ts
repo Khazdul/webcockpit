@@ -224,17 +224,16 @@ test('Panes: the switch hides and shows a pane; Esc closes the popup, then opens
   await expect(field(page)).toBeFocused();
 });
 
-test('#panes opens and closes the popup; the icon toggles it; Reset layout asks first', async ({ page }) => {
+test('#panes opens and closes the popup; the icon toggles it; the Layouts section has no Reset', async ({ page }) => {
   await offline(page);
   await page.keyboard.type('#panes');
   await page.keyboard.press('Enter');
   await expect(popup(page)).toBeVisible();
   // It takes the keys (ADR 0108).
   await expect(page.locator('.wc-pop-row').first()).toBeFocused();
-  await page.locator('.wc-pop-foot [data-act="reset"]').click();
-  await expect(page.locator('.wc-pop-foot')).toHaveText('Reset layout?ResetCancel');
-  await page.locator('.wc-pop-foot [data-act="reset-no"]').click();
-  await expect(page.locator('.wc-pop-foot')).toHaveText('Reset layout');
+  // Standard replaced Reset layout and its confirm (stage 81, ADR 0175).
+  await expect(page.locator('.wc-pop-foot')).toHaveCount(0);
+  await expect(page.locator('.wc-pop-layouts [data-preset]')).toHaveText(['Standard', 'PvP', 'Airy']);
   await icon(page, 'panes').click();
   await expect(popup(page)).toHaveCount(0);
   await icon(page, 'panes').click();
