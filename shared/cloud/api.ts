@@ -1716,4 +1716,54 @@ export const LOOK_MAX_BODY_BYTES = 2048;
 export interface AdminLookRow extends LookRow {
   name: string;
   updated: number;
+  /** Stage 81 part F: the row's shared image (always present here), or null. */
+  image: string | null;
+  /** Stage 81 part F: every image of the row's owner is blocked. */
+  imagesBlocked: boolean;
+}
+
+// --- Shared looks: blocked images (stage 81 part F, ADR 0177) ---
+//
+// The admin blocks one public copy, or every image of the owner behind a
+// row. The copy goes at once (R2 and every row); a later upload that would
+// make a blocked copy is refused and stores nothing.
+//
+//   PUT /api/u/look/image …   403 `image_blocked` (this copy) / `images_blocked` (the owner)
+//
+//   GET    /api/admin/look-blocks                  → AdminLookBlocks
+//   POST   /api/admin/look-blocks                  AdminLookBlockBody → 204; 404 no row/copy,
+//                                                  409 `no_image` / `already_blocked`
+//   DELETE /api/admin/look-blocks/<kind>/<id>      {note?} → 204; 404 not blocked
+//   GET    /api/admin/look-img/<id>                the stored copy (the admin's view, never cached)
+
+/** What a block covers: one copy, or every image of an owner. */
+export const LOOK_BLOCK_KINDS = ['image', 'owner'] as const;
+export type LookBlockKind = (typeof LOOK_BLOCK_KINDS)[number];
+/** An owner as the directory keeps it (a keyed hash, base64url of 32 bytes): an owner block's id. */
+export const LOOK_OWNER_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+/** The longest admin note a block keeps (the admin log keeps the whole note). */
+export const LOOK_BLOCK_NOTE_MAX = 200;
+
+/** `POST /api/admin/look-blocks`: by the character `name` (its row's image or owner), or by a copy's `image` id. */
+export interface AdminLookBlockBody {
+  kind: LookBlockKind;
+  name?: string;
+  image?: string;
+  note?: string;
+}
+
+/** One block as the admin's list shows it. */
+export interface AdminLookBlock {
+  kind: LookBlockKind;
+  /** The copy's id (`image`) or the owner's hash (`owner`): what the unblock names. */
+  id: string;
+  /** The character name it was blocked from, '' by the id alone. */
+  name: string;
+  created: number;
+  note: string;
+}
+
+/** `GET /api/admin/look-blocks` → the blocks, the newest first. */
+export interface AdminLookBlocks {
+  blocks: AdminLookBlock[];
 }

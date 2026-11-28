@@ -301,7 +301,7 @@ describe('the admin', () => {
     await report(KEY_A, 'Rasta', { token: 'elf-f-noldor' });
     await report(KEY_A, 'Dubb');
     expect((await adminJson<AdminStats>('/api/admin/stats', { env })).looks).toBe(2);
-    expect(await adminJson('/api/admin/look/RASTA', { env })).toEqual({ name: 'rasta', race: 'elf', subrace: 'noldo', sex: 'female', token: 'elf-f-noldor', updated: NOW });
+    expect(await adminJson('/api/admin/look/RASTA', { env })).toEqual({ name: 'rasta', race: 'elf', subrace: 'noldo', sex: 'female', token: 'elf-f-noldor', updated: NOW, image: null, imagesBlocked: false });
     expect((await admin('/api/admin/look/rasta', { env, method: 'DELETE', body: { note: 'held by a stranger' } })).status).toBe(204);
     expect((await rows()).map((r) => r.name)).toEqual(['dubb']);
     const log = (await db.prepare('SELECT action, target, note FROM admin_log').all()).results;

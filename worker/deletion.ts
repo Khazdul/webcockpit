@@ -70,6 +70,8 @@ export function deletionBatch(db: D1, row: Pick<AccountRow, 'id' | 'name_key'>, 
           db.prepare(`DELETE FROM look_dir WHERE owner = ?3 AND ${STILL}`).bind(row.id, hash, lookOwner),
           // Stage 81 part E: the public copies of its own images (the objects after it).
           db.prepare(`DELETE FROM look_image WHERE owner = ?3 AND ${STILL}`).bind(row.id, hash, lookOwner),
+          // Stage 81 part F (ADR 0177): its blocks (a new account is a new owner: they could never apply again).
+          db.prepare(`DELETE FROM look_block WHERE owner = ?3 AND ${STILL}`).bind(row.id, hash, lookOwner),
         ]
       : []),
     ...extra,

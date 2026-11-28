@@ -6,6 +6,9 @@
 //   GET    /api/admin/look/<name>   the row (AdminLookRow), 404 without one
 //   DELETE /api/admin/look/<name>   {note?}: removes the row, logged as `look.remove`
 //
+// Stage 81 part F: the row names its shared image and says whether its
+// owner's images are blocked; the blocks themselves are worker/lookblock.ts.
+//
 // The count of rows is in `GET /api/admin/stats` (`looks`). Removal is the
 // only remedy when a stranger holds a name its player never reported: the
 // owner rule refuses the player's own reports for 30 days.
@@ -31,8 +34,18 @@ function nameOf(url: URL): string | null {
 async function get(_request: Request, _env: Env, db: D1, url: URL): Promise<Response> {
   const name = nameOf(url);
   if (!name) return error('not_found', 404);
-  const row = await db.prepare('SELECT name, race, subrace, sex, token, updated FROM look_dir WHERE name = ?1').bind(name).first<AdminLookRow>();
-  return row ? json(row satisfies AdminLookRow) : error('not_found', 404);
+  // Stage 81 part F: the row's shared image and whether its owner's images are blocked.
+  const row = await db
+    .prepare(
+      `SELECT name, race, subrace, sex, token, updated, image,
+              EXISTS (SELECT 1 FROM look_block b WHERE b.kind = 'owner' AND b.id = look_dir.owner) AS blocked
+         FROM look_dir WHERE name = ?1`,
+    )
+    .bind(name)
+    .first<Omit<AdminLookRow, 'imagesBlocked'> & { blocked: number }>();
+  if (!row) return error('not_found', 404);
+  const { blocked, ...rest } = row;
+  return json({ ...rest, image: rest.image ?? null, imagesBlocked: blocked === 1 } satisfies AdminLookRow);
 }
 
 async function remove(request: Request, env: Env, db: D1, url: URL, now: number, who: string): Promise<Response> {
