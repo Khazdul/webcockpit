@@ -191,6 +191,14 @@ with no stage of their own. Remove a line when it is done.
 
 ## Session log
 
+### 2026-11-28 (later) — Stage 81 part E, every known token and shared own images
+
+- The owner: Comm's cost is fine; show every token the service knows (map, Group, Comm); an own image chosen for a character is shown to others (same switch), nobody can pick someone else's; no moderation, a responsibility line at upload and abuse@mumecockpit.com in /privacy.
+- Built by a worktree agent, merged on main: Comm's names asked of the directory in paced batches; public 128 px copies in R2 (`worker/lookimg.ts`, migration 0010), served only while the owner's row shows them, removed by the switch, the shelf, Delete account and the cron; resolver row 2 `pub`; intent Goal 16, /privacy and About updated; ADR 0176.
+- Tests: unit 6474 passed; sync-worker 12 passed (agent); full e2e at 5 workers 2216 passed, 7 failed, all passing alone except the known `looks-own.spec:193` (chromium).
+- Open: no lasting block for one image (only removing the row, which the next session sends again); a cached copy can live in a browser after removal; Comm bench not re-run after E.
+- Next: the owner's word on a staging deploy (applies migration 0010), then his test with two browsers; not pushed.
+
 ### 2026-11-28 — Stage 81, layout presets and tokens in Comm
 
 - The owner asked (after 0.24.0): Panes into the right-hand group of the bar, layout presets in the Panes popup, tokens in Comm. Four questions answered: a preset applies at once with Previous layout; Standard replaces Reset layout; the Group entry in Comm's column gets the leader-first cluster; tokens also by every line in the thread.
