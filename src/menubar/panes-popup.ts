@@ -37,6 +37,8 @@ export interface PanesPopupOptions {
   scriptPanes: ScriptPaneSource;
   /** Close the popup; `refocus` gives the input its focus back. */
   close: (refocus: boolean) => void;
+  /** Its height changed while open (rows came or went): the bar places it again above itself. */
+  resized?: () => void;
 }
 
 export interface PaneRow {
@@ -153,6 +155,7 @@ export class PanesPopup {
     back.textContent = '↶';
     const prev = row('Previous layout', back, () => restorePreviousLayout(this.o.settings));
     prev.dataset.act = 'previous';
+    prev.hidden = true;
     prev.title = 'Back to the layout before the last one picked here';
     this.layouts.append(sub, group, prev);
     return prev;
@@ -176,7 +179,9 @@ export class PanesPopup {
     const doc = this.o.doc;
     const rows = paneRows(this.o.scriptPanes.list());
     const key = rows.map((r) => `${r.id}\u0000${r.label}`).join('\u0001');
+    let grew = false;
     if (key !== this.rowKey) {
+      grew = this.rowKey !== '';
       const focused = [...this.rows].find(([, r]) => r.btn === doc.activeElement)?.[0];
       this.rowKey = key;
       this.rows = new Map();
@@ -229,7 +234,11 @@ export class PanesPopup {
     }
     const prev = hasPreviousLayout(s);
     if (!prev && doc.activeElement === this.prevBtn) this.presetBtns.values().next().value?.focus({ preventScroll: true });
-    this.prevBtn.hidden = !prev;
+    if (this.prevBtn.hidden === prev) {
+      this.prevBtn.hidden = !prev;
+      grew = true;
+    }
+    if (grew) this.o.resized?.();
   }
 
   dispose(): void {

@@ -324,7 +324,7 @@ export class MenuBar {
     const close = (refocus: boolean): void => void this.closePopup(refocus);
     const p =
       id === 'panes'
-        ? new PanesPopup({ doc: this.doc, settings: o.settings, scriptPanes: o.scriptPanes, close })
+        ? new PanesPopup({ doc: this.doc, settings: o.settings, scriptPanes: o.scriptPanes, close, resized: () => this.place() })
         : new ExitPopup({
             doc: this.doc,
             runs: o.runs,

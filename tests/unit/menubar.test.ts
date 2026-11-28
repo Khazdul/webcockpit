@@ -618,6 +618,19 @@ describe('Panes popup', () => {
     t.key(el, 'Escape');
     expect(t.bar.openPopup).toBeNull();
   });
+
+  it('is placed again when Previous layout comes or goes (it never grows over the bar)', () => {
+    const t = setup();
+    t.bar.open('panes');
+    const el = t.bar.popupEl!;
+    const spy = vi.spyOn(el, 'offsetHeight', 'get');
+    el.querySelector<HTMLButtonElement>('[data-preset="pvp"]')!.click();
+    // placePopup reads the height to put the popup above the bar.
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    t.key(el, 'Escape');
+    expect(t.bar.openPopup).toBeNull();
+  });
 });
 
 describe('Exit popup', () => {
