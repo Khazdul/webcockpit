@@ -122,7 +122,7 @@ afterEach(() => {
 });
 
 describe('menu bar layout', () => {
-  it('takes the clock strip’s place: clock, dot | four icons | exit', () => {
+  it('takes the clock strip’s place: clock, dot | profile scripts settings | panes exit', () => {
     const t = setup();
     expect(t.row.lastElementChild).toBe(t.bar.el);
     expect(t.bar.bar.firstElementChild).toBe(t.clockEl);
@@ -133,9 +133,9 @@ describe('menu bar layout', () => {
       'wc-mb-sep',
       'profile',
       'scripts',
-      'panes',
       'settings',
       'wc-mb-sep',
+      'panes',
       'exit',
     ]);
     expect(t.bar.bar.style.width).toBe(`calc(${barCells(false)} * var(--cell-w))`);
@@ -171,7 +171,9 @@ describe('menu bar layout', () => {
     const t = setup({ fullscreen: true });
     const fs = t.btn('fullscreen')!;
     expect(fs).not.toBeNull();
-    expect(fs.previousElementSibling?.className).toBe('wc-mb-sep');
+    // Stage 81: `| PANES FULLSCREEN EXIT`.
+    expect((fs.previousElementSibling as HTMLElement | null)?.dataset.mb).toBe('panes');
+    expect((fs.nextElementSibling as HTMLElement | null)?.dataset.mb).toBe('exit');
     expect(t.bar.bar.style.width).toBe(`calc(${barCells(true)} * var(--cell-w))`);
     expect(t.tip(fs)).toBe('Fullscreen');
     fs.click();

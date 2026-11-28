@@ -1,7 +1,10 @@
 // The menu bar (stage 30 S1, ADR 0099): the right end of the input row on
 // desktop and tablet, one cell high, in place of the clock strip.
 //
-//   [Disconnected  Reconnect Enter]  CLOCK (dot) | PROFILE SCRIPTS PANES SETTINGS | FULLSCREEN EXIT
+//   [Disconnected  Reconnect Enter]  CLOCK (dot) | PROFILE SCRIPTS SETTINGS | PANES FULLSCREEN EXIT
+//
+//   (stage 81: Panes sits in the right-hand group; without page fullscreen
+//   the right end is `| PANES EXIT`.)
 //
 // - Plain DOM in the cockpit chunk (no Preact), so it paints with the
 //   cockpit and a click never waits for a chunk.
@@ -136,7 +139,8 @@ export const BUTTON_CELLS = 2.5;
  * and with the clock one cell wider while it is approximate (hour precision).
  */
 export function barCells(fullscreen: boolean, approx = false): number {
-  const buttons = 4 + (fullscreen ? 2 : 1);
+  // Profile, Scripts, Settings | Panes, (Fullscreen), Exit.
+  const buttons = 5 + (fullscreen ? 1 : 0);
   const clock = approx ? CLOCK_APPROX_CELLS : CLOCK_CELLS;
   return Math.ceil(clock + DOT_CELLS + 2 * SEP_CELLS + buttons * BUTTON_CELLS);
 }
@@ -243,10 +247,10 @@ export class MenuBar {
       'sep',
       { id: 'profile', label: 'Profile', icon: ICON.profile, tip: () => `Profile: ${o.settings.get().profile}`, click: () => this.run(o.actions.profile), window: true },
       { id: 'scripts', label: 'Scripts', icon: ICON.scripts, tip: () => 'Scripts', click: () => this.run(o.actions.scripts), window: true },
-      { id: 'panes', label: 'Panes', icon: ICON.panes, tip: () => 'Panes', click: () => this.toggle('panes'), popup: 'panes' },
       // The chrome's popup (ADR 0107): its toggle closes the bar's own popup when it opens.
       { id: 'settings', label: 'Settings', icon: ICON.settings, tip: () => 'Settings', click: () => o.actions.settings(), popup: 'settings' },
       'sep',
+      { id: 'panes', label: 'Panes', icon: ICON.panes, tip: () => 'Panes', click: () => this.toggle('panes'), popup: 'panes' },
     ];
     if (canFullscreen(doc)) {
       specs.push({
