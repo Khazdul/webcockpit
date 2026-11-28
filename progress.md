@@ -205,7 +205,8 @@ with no stage of their own. Remove a line when it is done.
   Fixed on the way: your own `Group.Update` became a nameless member in
   the map's group table.
 - **Owner:** no hidden `group`; release at once, he tests on the live site.
-  Released 0.24.0 (`build:site` ok; the deploy and `test:prod` below).
+  Released 0.24.0: `v0.24.0` = `ed4ef9ac`, deploy run 46141949260 green,
+  0009 applied in production, `test:prod` 36 passed on mumecockpit.com.
 - **Next:** the owner's test on mumecockpit.com; `looks` on from /admin
   for step 5.
 - **Commits:** 2c169d39…976d9cb4 and this one.
