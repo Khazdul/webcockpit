@@ -207,6 +207,9 @@ with no stage of their own. Remove a line when it is done.
 - **Owner:** no hidden `group`; release at once, he tests on the live site.
   Released 0.24.0: `v0.24.0` = `ed4ef9ac`, deploy run 46141949260 green,
   0009 applied in production, `test:prod` 36 passed on mumecockpit.com.
+- Staging brought level with production (0.24.0, run 46143191709). The
+  Discord post and four screenshots for 0.24 made for the owner (scratch,
+  not in the repo).
 - **Next:** the owner's test on mumecockpit.com; `looks` on from /admin
   for step 5.
 - **Commits:** 2c169d39…976d9cb4 and this one.
