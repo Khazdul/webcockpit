@@ -132,6 +132,20 @@ describe('the public copy', () => {
     expect(r.calls).toHaveLength(2);
   });
 
+  it('a report without `own` lets the copy go: the image chosen again is sent again', async () => {
+    const r = rig();
+    r.dir.report(me);
+    r.dir.shareImage('Rasta', REF, copy);
+    await r.flush();
+    const { own: _, ...plain } = me;
+    r.dir.report(plain);
+    await r.flush();
+    r.dir.report(me);
+    r.dir.shareImage('Rasta', REF, copy);
+    await r.flush();
+    expect(r.calls.map((c) => `${c.method} ${c.url.split('?')[0]}`)).toEqual(['PUT /api/u/look', 'PUT /api/u/look/image', 'PUT /api/u/look', 'PUT /api/u/look', 'PUT /api/u/look/image']);
+  });
+
   it('logged out: never sent (the shelf is the account’s)', async () => {
     const r = rig({ space: 'device' });
     r.dir.shareImage('Rasta', REF, copy);

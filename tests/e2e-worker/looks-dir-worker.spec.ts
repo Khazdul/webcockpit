@@ -86,8 +86,8 @@ test('two players in one group see each other’s reported look and library toke
   await expect
     .poll(() => find(a.page, [A, B]), { timeout: 20_000 })
     .toEqual({
-      [lower(A)]: { race: 'elf', subrace: 'noldo', sex: null, token: 'elf-f-noldor' },
-      [lower(B)]: { race: 'dwarf', subrace: 'longbeard', sex: 'female', token: null },
+      [lower(A)]: { race: 'elf', subrace: 'noldo', sex: null, token: 'elf-f-noldor', image: null },
+      [lower(B)]: { race: 'dwarf', subrace: 'longbeard', sex: 'female', token: null, image: null },
     });
   // Each client's key is its own, and not the heartbeat's device id.
   const keyA = await a.page.evaluate(() => localStorage.getItem('wc.lookKey'));
@@ -110,7 +110,7 @@ test('two players in one group see each other’s reported look and library toke
 
   // A's switch off: A's row goes.
   await a.page.evaluate(() => window.__wc!.settings.update({ character: { shareLook: false } }));
-  await expect.poll(() => find(b.page, [A, B]), { timeout: 15_000 }).toEqual({ [lower(B)]: { race: 'dwarf', subrace: 'longbeard', sex: 'female', token: null } });
+  await expect.poll(() => find(b.page, [A, B]), { timeout: 15_000 }).toEqual({ [lower(B)]: { race: 'dwarf', subrace: 'longbeard', sex: 'female', token: null, image: null } });
 
   await a.ctx.close();
   await b.ctx.close();

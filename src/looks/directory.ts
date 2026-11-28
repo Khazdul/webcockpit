@@ -278,6 +278,12 @@ export class LookDirectory {
     if (this.refusedNames.has(key) || this.sent.get(key) === JSON.stringify(next)) return;
     this.want = { space, r: next };
     this.unshareWanted = null;
+    // A report that is not an own image lets the row's copy go (the Worker's
+    // rule): the image chosen again is sent again.
+    if (!next.own) {
+      this.imageSent.delete(name);
+      if (this.imageWanted?.name === name) this.imageWanted = null;
+    }
     this.kick();
   }
 

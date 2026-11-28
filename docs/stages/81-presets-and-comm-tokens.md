@@ -190,11 +190,50 @@ differs from what is shown. The matching preset has a dot.
 
 ### Tasks
 
-- [ ] E1. Comm's names asked of the directory; privacy text.
-- [ ] E2. Own images shared: Worker route, R2, migration 0010, client
+- [x] E1. Comm's names asked of the directory; privacy text.
+- [x] E2. Own images shared: Worker route, R2, migration 0010, client
       upload/removal, resolver, map/Group/Comm drawing, the upload line.
-- [ ] E3. intent.md, /privacy, About, ADR 0176; worker, unit and e2e
-      tests; staging deploy and `test:prod` against staging.
+- [x] E3. intent.md, /privacy, About, ADR 0176; worker, unit and e2e
+      tests.
+- [ ] E4. Staging deploy (migration 0010) and `test:prod` against staging.
+
+### Part E as built (ADR 0176)
+
+- **Comm's names**: `CommLooks` asks `LooksStore.wantDir(name)` for every
+  player slot it resolves (chats, Public and Group talkers, the notes);
+  never an NPC (`n:`) or yourself. The directory gathers them (300 ms),
+  asks at most 40 a call, calls at least 2 s apart, none for a minute
+  after a 429; the cache holds 600 names (24 h a hit, 1 h a miss). The
+  flag off, a replay or no API: nothing is asked.
+- **Own images shown**: logged in, switch on, the image on the shelf: the
+  report says `own: true` and a 128 px copy, drawn again on a canvas and
+  encoded anew (WebP, else JPEG; at most 16 KB; no metadata), follows it
+  (`PUT /api/u/look/image?name=&ref=`, the bytes). Once per character,
+  image and session. A report without `own` (another look, an older
+  client) clears the row's image; removing the image from the shelf sends
+  `DELETE /api/u/look/image?ref=`; the switch off and Delete account take
+  every copy.
+- **Worker** (`worker/lookimg.ts`, migration `0010_look_images.sql`):
+  `look_dir.image`, table `look_image`; R2 `look/<id>`, the id a keyed hash
+  of the owner and the shelf id (22 characters, the same image keeps its
+  URL); type and size read from the bytes (PNG, WebP, JPEG; a square of
+  16–256 px; no EXIF/XMP, no animation); only the row's owner;
+  `GET /api/look/img/<id>` anonymous, immutable for a year, `noindex`,
+  served only while a row of its owner shows it; the cron sweeps the rest.
+- **Drawing**: the resolver's row 2 is the shared image (`pub`) before the
+  library token; the automatic look and the picker leave it out, so it is
+  never offered or shown in the picker, and a failed picture falls to the
+  library token or the drawing. Group an `<img>`, Comm a sheet rule, the
+  map worker fetches it as it fetches library tokens.
+- **Texts**: the shelf's line "You are responsible for the images you add.
+  The one you choose for your character is shown to other players as its
+  token." (desktop and phone); the count says "Private until chosen"; the
+  share note "Others see this image as your token."; intent Goal 16, the
+  privacy page (a row "Your image", the names asked and not stored, the
+  abuse address) and About.
+- **Tests**: `worker/test/lookimg.test.ts` (14), `tests/unit/looks-shared.test.ts`
+  (15), `tests/e2e/looks-shared.spec.ts` (6 × 2 browsers),
+  `tests/e2e-worker/looks-shared-worker.spec.ts` (the real Worker, D1 and R2).
 
 ## Test guide
 
@@ -228,6 +267,20 @@ was started with) or on staging once deployed. Desktop, live game.
 - Check paper (light) theme and the narrow column (rail).
 - Feedback wanted: size of the thread tokens, the Group cluster, and
   whether lines without a token read well next to lines with one.
+
+### 4. Every known token, own images shared (part E; needs the Worker: staging, or `npm run dev:cloud` with the flag `looks`)
+- Talk with players who use the client (Public, Group, a tell): their
+  tokens show in Comm without being grouped with them first.
+- Logged in, pick an own image for your character (My images). The shelf
+  says you are responsible for it and that others see it. A second
+  player who has you in the group, or talks with you, sees it in Group,
+  on the map and in Comm, never in their picker.
+- Choose another look, or turn off "Show my look": the other player sees
+  your drawing again (after their cached answer, at most a day; a reload
+  of their page after clearing `wc.lookDir` shows it at once).
+- /privacy → Shared looks: the new "Your image" row and the names asked.
+- Feedback wanted: the line on the shelf, and whether 128 px is sharp
+  enough on the map.
 
 ## Owner feedback
 
