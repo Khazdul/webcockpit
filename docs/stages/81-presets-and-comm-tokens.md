@@ -143,6 +143,59 @@ differs from what is shown. The matching preset has a dot.
   `81-c-group-cluster.png`, `81-c-rail-paper.png`, `81-c-list-paper.png`,
   `81-c-phone.png`.
 
+## Part E — every known token, own images shared (the owner, 2026-11-28)
+
+### The owner's decisions
+
+- **Comm's cost is accepted** (ADR 0174 "Measurements": about 1.1–1.3 ms
+  more per message, the seed 6–10 ms longer).
+- **Show every token the service knows.** On the map, in Group and in
+  Comm, a player's token shows whenever it can be known. So the client
+  asks the directory for the group's players **and every player name in
+  Comm** (private chats and every talker in Public and Group; never
+  NPCs). The privacy text says plainly that the service sees which names
+  a client asks for, and that it is not stored.
+- **An own image is shown to others.** When a player picks an own
+  uploaded image for their character, other players see it as that
+  character's token: in Group, on the map and in Comm. It follows the
+  share switch that already shares the look (on by default). Existing
+  own images become visible once the release is out and the image is
+  chosen. This changes intent.md's "An own image is never shown to
+  others" (the owner's word, 2026-11-28).
+- **Nobody can pick someone else's image.** A shared own image is never
+  in the library, never offered in the picker, never listable. It is
+  shown only as the token of the character that chose it.
+- **No moderation.** When a player uploads an own image, a short line
+  says that they are responsible for it and that other players will see
+  it. The privacy page (and About where it fits) says images can be
+  reported to `abuse@mumecockpit.com`.
+
+### Design (decided by the build, ADR 0176)
+
+- The public copy: the client makes a small square copy (the token size
+  it needs, re-encoded so no metadata goes with it) and uploads it to the
+  Worker only while the image is chosen for a character and the switch
+  is on (account only, as own images are). R2 under an unguessable id;
+  the directory row carries that id (migration 0010). A public `GET`
+  serves it with long caching. The private, encrypted shelf is
+  unchanged.
+- Removed when no character uses it any more, when the switch goes off,
+  when the image is removed from the shelf and on Delete account.
+- The client resolves a directory row with an image before the library
+  token and the drawing (ADR 0169's row 2); a picture that fails to
+  load falls back silently, as today.
+- The directory's find takes the extra names in batches inside the
+  existing limits (40 names per call, 60 calls a minute per address),
+  with the 24 h cache.
+
+### Tasks
+
+- [ ] E1. Comm's names asked of the directory; privacy text.
+- [ ] E2. Own images shared: Worker route, R2, migration 0010, client
+      upload/removal, resolver, map/Group/Comm drawing, the upload line.
+- [ ] E3. intent.md, /privacy, About, ADR 0176; worker, unit and e2e
+      tests; staging deploy and `test:prod` against staging.
+
 ## Test guide
 
 On the owner's dev server (5173: restart it first, it keeps the version it
