@@ -7,7 +7,7 @@ after 0.24.0 shipped. It has three parts:
 2. The Panes popup gets layout presets.
 3. Comm shows tokens (stage 80's looks) in its column and its thread.
 
-**Status: owner testing** (built and merged on main 2026-11-28, not pushed).
+**Status: built** (merged on main 2026-11-28, not pushed). The owner looked it over; it is released together with the next passes, and the two-browser test of part E is done live after the release.
 
 ## The owner's decisions (2026-11-28)
 

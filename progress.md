@@ -84,12 +84,20 @@
 | 78 | The Character pane film | Built (round 3 is the film, 2026-11-26); the upload is the owner's | `docs/stages/78-character-film.md` |
 | 79 | Balloon smoothness | Done, released 0.23.2 (the owner: a considerable improvement, acceptable; round 2 stays on its branch) | `docs/stages/79-balloon-smoothness.md` |
 | 80 | Looks: portraits you choose, tokens on the map and in Group | Released 0.24.0 (2026-11-28) on the owner's word; step 5 (shared looks) waits for `looks` on in production; ADRs 0169–0173, 0122 addendum | `docs/stages/80-character-tokens.md` |
-| 81 | Layout presets, and tokens in Comm | Owner testing | `docs/stages/81-presets-and-comm-tokens.md` |
+| 81 | Layout presets, tokens in Comm, shared own images | Built on main (2026-11-28), not released; goes out with the coming passes; the two-browser test after the release; ADRs 0174–0176 | `docs/stages/81-presets-and-comm-tokens.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
 ## Loose ends
 
+- Stage 81, before the release that carries it: deploy to staging first
+  (applies migration 0010; production gets it with the release deploy),
+  `test:prod` against staging, then the owner's live two-browser test of
+  shared own images. Re-run the Comm bench (`node bench/pane-cost.ts
+  --only comm --looks`) against 0.24.0; part E did not measure. Open
+  owner question: a lasting block for one image (today only removing
+  the row, which the next session sends again, or suspending the
+  account).
 - Stage 80: `phone-own-keyboard-editors.spec.ts:218` (the phone's Lua
   editor on our keys) fails now and then, alone too, also before the
   stage (2 of 5 at 726af9d7). `looks-own.spec.ts:193` fails about 1 in 5
