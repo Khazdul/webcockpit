@@ -104,10 +104,11 @@ test.describe('layout presets', () => {
     await page.keyboard.press('Escape');
     await shot(page, '81-b-airy');
 
-    // Previous layout: back to PvP, and again forth to Airy.
+    // Previous layout: back to the player's own layout (kept while trying PvP and Airy), and again forth to Airy.
     await openPanes(page);
     await previous(page).click();
-    await expect.poll(() => checked(page)).toEqual(['pvp']);
+    await expect.poll(() => checked(page)).toEqual([]);
+    expect((await settings(page)).layout).toEqual(mine.layout);
     await previous(page).click();
     await expect.poll(() => checked(page)).toEqual(['airy']);
 
@@ -118,12 +119,11 @@ test.describe('layout presets', () => {
     await page.keyboard.press('Escape');
     await shot(page, '81-b-standard');
 
-    // Back from Standard to Airy, then Previous twice more lands on Standard; the player's own layout is gone
-    // after two presets (one slot), as decided.
+    // From Standard, Previous layout still gives the player's own layout (ADR 0175 addendum).
     await openPanes(page);
     await previous(page).click();
-    await expect.poll(() => checked(page)).toEqual(['airy']);
-    expect((await settings(page)).layout).not.toEqual(mine.layout);
+    await expect.poll(() => checked(page)).toEqual([]);
+    expect((await settings(page)).layout).toEqual(mine.layout);
     expect(errors).toEqual([]);
   });
 
@@ -150,14 +150,14 @@ test.describe('layout presets', () => {
     await expect(popup(page)).toHaveCount(0);
     await expect(page.locator('.wc-input-field')).toBeFocused();
 
-    // A reload: PvP is shown and Airy is the previous layout.
+    // A reload: PvP is shown and the player's own layout is the previous one.
     await page.waitForTimeout(400);
     await demo(page);
     await openPanes(page);
     await expect.poll(() => checked(page)).toEqual(['pvp']);
     await expect(previous(page)).toBeVisible();
     await previous(page).click();
-    await expect.poll(() => checked(page)).toEqual(['airy']);
+    await expect.poll(() => checked(page)).toEqual([]);
     expect(errors).toEqual([]);
   });
 

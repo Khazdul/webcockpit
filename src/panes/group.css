@@ -378,7 +378,10 @@ button.wc-gp-tk:focus-visible {
   outline-offset: 3px;
 }
 
-button.wc-gp-tk:hover > /* The disc (`.wc-tkd`, token.css) is shared with Comm. */
+/* The disc (`.wc-tkd`, token.css) is shared with Comm. */
+button.wc-gp-tk:hover > .wc-gp-tkd {
+  filter: brightness(1.2);
+}
 
 /* The HP arc: outside the ring and its outline, below full HP (the map's rule). */
 .wc-gp-arc {
