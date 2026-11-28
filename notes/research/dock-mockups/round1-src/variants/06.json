@@ -1,0 +1,17 @@
+{
+  "id": "06",
+  "name": "Pärmen",
+  "lede": "Dockan som en spelledarskärm i läder: en bokrygg mot spelet, paneler som är hopsydda med vaxad tråd och titlar på pergamentlappar i mässingshållare.",
+  "ideas": [
+    "Kanten mot spelet är en bokrygg i läder, två celler bred, med upphöjda bind, guldlinjer och sadelsöm längs båda sidor. Mässingshylsor där den når skärmkanten, mässingshörn där ryggarna möts.",
+    "Ytan är pärmens läder: färgtonens fyllning med en lädertvätt och fint narv.",
+    "Varje gräns mellan paneler är en söm. Det är i sömmen man drar för att ändra storlek, och delningen mellan banorna är samma söm med en mässingsnit i var ände.",
+    "Rubriken är en etiketthållare i mässing med en pergamentlapp, skruvad över sömmen.",
+    "Färgtonen färgar läder och tråd, Plain är brunt läder. Kant av: ryggen försvinner, läder, sömmar och etiketter är kvar. Genomskinlig: lädret försvinner, rygg, sömmar och etiketter är kvar.",
+    "Accenten är en färgad flik i lappens vänstra ände."
+  ],
+  "edge": 2,
+  "head": 1,
+  "split": 1,
+  "accent": "en färgad flik på etikettlappen"
+}

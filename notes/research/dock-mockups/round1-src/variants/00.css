@@ -1,0 +1,55 @@
+/* 00: the template. Not a design: one visible rule per hook, to copy from.
+ * Every selector starts with .v00. Geometry comes from 00.json. */
+
+/* --- the surface: one background per dock; paint on its two children --- */
+.v00 .dk { --gap: 0; }                                   /* 0: the surface runs under the edge strip, 1: stops at the panes */
+.v00 .dk-tex { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--lamp) 4%, transparent) 0 1px, transparent 1px 6px); }
+.v00 .dk-light { background: radial-gradient(120% 60% at 50% 0, color-mix(in srgb, var(--lamp) 10%, transparent), transparent 70%); }
+
+/* --- the edge toward the game, lying down: x along it, the game at the bottom --- */
+.v00 .dk-edge-bg { background: color-mix(in srgb, var(--iron) 70%, transparent); }
+.v00 .dk-edge-line { bottom: round(down, calc(var(--t) / 2), 1px); background: var(--iron-hi); }
+.v00 .dk-edge-orn {                                       /* a repeating motif; --off keeps segments in step */
+  background: radial-gradient(circle closest-side, var(--lamp) 0 40%, transparent 60%) calc(-1 * var(--off)) 50% / calc(4 * var(--cell-h)) 5px repeat-x;
+  opacity: 0.5;
+}
+.v00 .dk-end { background: var(--iron-hi); width: 3px; }  /* end pieces: a = start, b = end */
+.v00 .dk-end[data-meets="screen"] { width: var(--t); background: color-mix(in srgb, var(--lamp) 45%, var(--iron)); }
+.v00 .dk-edge[data-toward="dock"] { opacity: 0.45; }      /* between two docks: quieter */
+.v00 .dk-edge[data-toward="input"] .dk-edge-orn { display: none; }
+
+/* --- joints: where edges meet (screen directions) --- */
+.v00 .dk-joint { border: 0; background: var(--iron); }
+.v00 .dk-joint > i:first-child { inset: 3px; border-radius: 50%; background: color-mix(in srgb, var(--lamp) 60%, var(--iron)); }
+.v00 .dk-joint[data-kind="input"] { background: none; }
+.v00 .dk-joint[data-kind="input"] > i:first-child { inset: 0 0 auto 0; height: 1px; border-radius: 0; background: var(--iron-hi); }
+
+/* --- headings --- */
+.v00 .dk-head-bg { background: linear-gradient(color-mix(in srgb, var(--iron-hi) 35%, transparent), color-mix(in srgb, var(--iron) 35%, transparent)); }
+.v00 .dk-head-line { background: var(--iron-hi); }
+.v00 .dk-head[data-first] .dk-head-line { display: block; opacity: 0.4; }
+.v00 .dk-title-t {
+  font: 700 11.75px/1 "Cinzel", Georgia, serif; letter-spacing: 0.08em; text-transform: uppercase;
+  color: color-mix(in srgb, var(--lamp) 75%, #fff);
+}
+.v00 .dk-glyph { width: 6px; height: 6px; margin-right: 6px; transform: rotate(45deg); background: var(--accent); }   /* the accent */
+.v00 .dk-orn-a, .v00 .dk-orn-b { width: 10px; height: 1px; background: var(--lamp); opacity: 0.6; }                  /* beside the title */
+.v00 .dk-orn-c, .v00 .dk-orn-d { width: 3px; background: var(--iron-hi); }                                           /* the heading's two ends */
+.v00 .dk-rule { height: 1px; background: linear-gradient(90deg, var(--dk-line), transparent); }                       /* between title and buttons */
+.v00 .dk-btn { color: var(--dk-ink); }
+
+/* --- the split between lanes (and between panes side by side), lying down like the edge --- */
+.v00 .dk-split-line { left: var(--head); background: var(--iron-hi); }   /* starts under the heading row */
+.v00 .dk-split .dk-end { width: 3px; top: 2px; bottom: 2px; background: var(--lamp); opacity: 0.6; }
+.v00 .dk-split .dk-end-a { left: var(--head); }
+
+/* --- states --- */
+.v00[data-border="off"] .dk-head-bg { opacity: 0.4; }                    /* border off: the base hides edges and joints */
+.v00[data-border="off"] .dk-orn-c, .v00[data-border="off"] .dk-orn-d { display: none; }
+.v00[data-clear="on"] .dk-head-bg { opacity: 0.6; }                      /* clear: no fill; keep titles readable */
+.v00[data-clear="on"] .dk-tex, .v00[data-clear="on"] .dk-light { display: none; }
+.v00[data-clear="on"] .dk-title-t { text-shadow: 0 0 3px #000, 0 0 6px #000; }
+.v00[data-accent="on"] .dk-glyph { box-shadow: 0 0 5px var(--accent); }  /* accent on: --accent is the pane's own tint */
+.v00 .dk-head[data-hot] .dk-head-line { height: 3px; background: var(--dk-hot); }          /* grips */
+.v00 .dk-split[data-hot] .dk-split-line { height: 3px; background: var(--dk-hot); }
+.v00 .dk-edge[data-hot] .dk-edge-line { height: 3px; background: var(--dk-hot); }

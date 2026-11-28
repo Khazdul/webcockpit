@@ -1,0 +1,18 @@
+{
+  "id": "03",
+  "name": "Slingerranka",
+  "lede": "En ranka slingrar sig runt en smal stav längs kanten mot spelet, tecknad som porträtten: tonad färg, bläckkontur som darrar, skraffering och papperskorn. Dockans yta slutar vid staven, så bladen på spelets sida hänger ut över spelet.",
+  "ideas": [
+    "Kanten mot spelet: två celler med en stav i mitten och en ranka som går framför och bakom den, med blad, klängen och bär som varierar över en lång upprepning. Mot inmatningsraden är rankan glesare.",
+    "Ändar och möten: staven slutar i en svarvad knopp vid skärmkanten, och där dockorna möts sitter en liten fyrbladig ros över stavarnas korsning.",
+    "Rubrikerna: en bladkvist, titeln i kursiv Cormorant och en tunn kvist som löper ut i ett blad. Ingen linje ovanför förrän man greppar den.",
+    "Delningen mellan banorna är ett tunt skott med ett blad överst.",
+    "Färgtonen styr trä, blad och glans. Kant av tar bort rankan och låter ytan gå ända ut, kvistarna i rubrikerna håller ihop dockan. Genomskinlig behåller rankan och ger titlarna en skugga att stå på.",
+    "Accenten färgar rubrikens bladkvist och kvistens sista blad."
+  ],
+  "edge": 2,
+  "head": 1,
+  "split": 1,
+  "edgeRow": 1,
+  "accent": "rubrikens bladkvist och sista blad"
+}

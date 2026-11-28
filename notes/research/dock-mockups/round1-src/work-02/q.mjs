@@ -1,0 +1,10 @@
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium } from '@playwright/test';
+const [file, query=''] = process.argv[2].split('?');
+const b = await chromium.launch(); const p = await b.newPage({viewport:{width:1600,height:900}});
+await p.goto(pathToFileURL(path.resolve(file))+'?'+query+'&bare'); await p.waitForSelector('body[data-ready]');
+console.log(await p.evaluate(() => { const d=document.querySelector('.dk[data-dock=bottom]'); const s=d.querySelector('.dk-surface'); const e=d.querySelector('.dk-edge'); const l=e.querySelector('.dk-edge-line');
+ const r=x=>{const b=x.getBoundingClientRect(); return [b.x,b.y,b.width,b.height].join(',')};
+ return JSON.stringify({style:d.getAttribute('style'), es:e.getAttribute('style'), gap:getComputedStyle(d).getPropertyValue('--gap'), surf:r(s), edge:r(e), line:r(l), stop:getComputedStyle(s).top}); }));
+await b.close();

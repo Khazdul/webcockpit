@@ -1,0 +1,164 @@
+/* 05 Lyktvägg: the lantern's big sibling.
+ * The frame round the game is the lantern's iron band grown into a rail: 6 px of iron in a
+ * 10 px strip (edge 1 cell, horizontal edges half a row), the same on all four sides, so the
+ * joints are square riveted bosses. Each pane hangs on a thin iron rail (the resize grip)
+ * that is collared to the post, and its title is cut through a small hood hanging from the
+ * rail, lit from behind like the lantern's. One lamp lights the whole dock wall.
+ * Geometry: band y 2..8 of the strip (pane side 0, game side 10); rails 4 px; hood 17 px. */
+
+.v05 .dkf {
+  --hair: rgb(0 0 0 / 0.9);
+  --lit: color-mix(in srgb, var(--iron-hi) 80%, transparent);
+  --plate: linear-gradient(135deg, var(--iron-hi), color-mix(in srgb, var(--iron-hi) 65%, var(--iron)));
+  --rivet: radial-gradient(circle closest-side, color-mix(in srgb, var(--lamp) 70%, #fff) 0 30%, var(--iron-lo) 52% 74%, transparent 96%);
+  --rivet-dark: radial-gradient(circle closest-side, var(--iron-lo) 0 52%, color-mix(in srgb, var(--iron-hi) 85%, transparent) 70%, transparent 96%);
+}
+
+/* ---------- the surface: one wall, one lamp ---------- */
+.v05 .dk { --gap: 0.8; }                    /* the wall stops under the band's outer hairline */
+.v05 .dk-pane { z-index: 1; }               /* the rail collars lie over the post */
+.v05 .dk-light {
+  background:
+    radial-gradient(130% 62% at 50% 16%, color-mix(in srgb, var(--lamp) 20%, transparent), color-mix(in srgb, var(--lamp) 7%, transparent) 55%, transparent 90%);
+}
+.v05 .dk[data-dock="top"] .dk-light, .v05 .dk[data-dock="bottom"] .dk-light {
+  background: radial-gradient(70% 150% at 50% 0, color-mix(in srgb, var(--lamp) 15%, transparent), color-mix(in srgb, var(--lamp) 5%, transparent) 60%, transparent 95%);
+}
+/* The vignette: only toward the frame, never at the screen edges. */
+.v05 .dk-tex { --vg: var(--vignette), rgb(0 0 0 / 0.18) 40%, transparent; --vd: calc(1.6 * var(--cell-h)); }
+.v05 .dk[data-dock="right"] .dk-tex { background: linear-gradient(to right, var(--vg)) left / var(--vd) 100% no-repeat, linear-gradient(to top, var(--vg)) bottom / 100% calc(var(--vd) * min(1, var(--eB) / 1px)) no-repeat; }
+.v05 .dk[data-dock="left"] .dk-tex { background: linear-gradient(to left, var(--vg)) right / var(--vd) 100% no-repeat; }
+.v05 .dk[data-dock="top"] .dk-tex { background: linear-gradient(to top, var(--vg)) bottom / 100% var(--vd) no-repeat; }
+.v05 .dk[data-dock="bottom"] .dk-tex { background: linear-gradient(to bottom, var(--vg)) top / 100% var(--vd) no-repeat; }
+
+/* ---------- the band (lying down: pane side up, game side down) ---------- */
+.v05 .dk-edge { --hA: var(--lit); --hB: var(--iron-lo); }                         /* lit toward the screen's top left */
+.v05 .dk-edge[data-side="l"], .v05 .dk-edge[data-side="t"] { --hA: var(--iron-lo); --hB: var(--lit); }
+.v05 .dk-edge-bg {
+  background:
+    linear-gradient(to bottom, transparent 2px, var(--hair) 2px 3px, var(--hA) 3px 4px, transparent 4px 6px, var(--hB) 6px 7px, var(--hair) 7px 8px, transparent 8px),
+    linear-gradient(to bottom, transparent 3px, rgb(255 255 255 / 0.07) 3px 5px, rgb(0 0 0 / 0.12) 5px 7px, transparent 7px),
+    linear-gradient(to bottom, transparent 3px, var(--iron) 3px 7px, transparent 7px);
+}
+.v05 .dk-edge-line { display: none; }
+/* A true end at the screen edge: a riveted foot plate across the whole strip. */
+.v05 .dk-end { display: none; }
+.v05 .dk-edge > .dk-end[data-meets="screen"] {
+  display: block; width: calc(1.4 * var(--cell-w)); top: 0; bottom: 0;
+  background: var(--rivet) 3px 50% / 5px 5px no-repeat, var(--plate);
+  box-shadow: inset 0 0 0 1px var(--hair), inset 1px 1px 0 1px rgb(255 255 255 / 0.14), 0 0 4px rgb(0 0 0 / 0.6);
+}
+.v05 .dk-edge > .dk-end-b[data-meets="screen"] { background-position: calc(100% - 3px) 50%, 0 0; }
+
+/* ---------- joints: a square boss where bands meet ---------- */
+.v05 .dk-joint { border: 0; }
+.v05 .dk-joint > i:first-child {
+  inset: 0;
+  background: var(--rivet) 50% 50% / 5px 5px no-repeat, var(--plate);
+  box-shadow: inset 0 0 0 1px var(--hair), inset 1px 1px 0 1px rgb(255 255 255 / 0.14), 0 0 4px rgb(0 0 0 / 0.6);
+}
+.v05 .dk-joint[data-kind="input"] > i { display: none; }
+
+/* ---------- headings: a rail, and a hood hanging from it ---------- */
+.v05 .dk-head { padding-left: calc(1.5 * var(--cell-w)); align-items: flex-start; }
+.v05 .dk-head > .dk-head-line {
+  height: 4px; background: linear-gradient(to bottom, var(--hair) 1px, var(--lit) 1px 2px, var(--iron) 2px 3px, var(--hair) 3px), var(--iron);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 0.45);
+}
+.v05 .dk[data-dock="bottom"] .dk-head > .dk-head-line { display: none; }    /* hangs from the band itself */
+
+.v05 .dk-title {
+  position: relative; box-sizing: border-box; height: calc(var(--cell-h) - 2px);
+  padding: 0 calc(1.55 * var(--cell-w)); border-radius: 0 0 6px 6px;
+  background:
+    var(--rivet-dark) right calc(0.62 * var(--cell-w) - 1.7px) top calc(50% + 1px) / 3.4px 3.4px no-repeat,
+    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(0 0 0 / 0.15)),
+    var(--iron);
+  box-shadow:
+    inset 0 1px 0 var(--hair), inset 0 2px 0 var(--lit), inset 0 -1px 0 var(--iron-hi),
+    0 0 0 1px var(--hair), 0 2px 5px rgb(0 0 0 / 0.5);
+  clip-path: inset(0 -8px -8px -8px);
+}
+.v05 .dk[data-dock="bottom"] .dk-title { margin-top: -2px; height: var(--cell-h); }
+.v05 .dk-glyph {                                                           /* the hood's left rivet; the accent's lens */
+  position: absolute; left: calc(0.62 * var(--cell-w) - 1.7px); top: calc(50% + 1px - 1.7px); width: 3.4px; height: 3.4px;
+  background: var(--rivet-dark);
+}
+.v05 .dk-title-t {
+  font: 700 11.75px/1 "Cinzel", Georgia, "Times New Roman", serif; font-variant-ligatures: none;
+  letter-spacing: 0.08em; margin-right: -0.08em; text-transform: uppercase; white-space: pre;
+  text-box: trim-both cap alphabetic; padding-top: 1px;
+  color: color-mix(in srgb, var(--lamp) 75%, #fff);
+  text-shadow: 0 0 4px color-mix(in srgb, var(--lamp) 85%, transparent), 0 0 10px color-mix(in srgb, var(--lamp) 45%, transparent);
+}
+
+/* The collar where a rail lands on the post (or on the lane split): the same boss as a joint. */
+.v05 .dk[data-dock="right"] .dk-head:not([data-first]) > .dk-orn-c,
+.v05 .dk[data-dock="left"] .dk-head:not([data-first]) > .dk-orn-d {
+  width: var(--cell-w); height: var(--cell-w); top: calc(2px - var(--cell-w) / 2);
+  background: var(--rivet) 50% 50% / 5px 5px no-repeat, var(--plate);
+  box-shadow: inset 0 0 0 1px var(--hair), inset 1px 1px 0 1px rgb(255 255 255 / 0.14), 0 0 4px rgb(0 0 0 / 0.6);
+}
+.v05 .dk[data-dock="right"] .dk-head > .dk-orn-c { left: calc(-1 * var(--cell-w)); }
+.v05 .dk[data-dock="left"] .dk-head > .dk-orn-d { right: calc(-1 * var(--cell-w)); }
+
+.v05 .dk-btn { color: color-mix(in srgb, var(--lamp) 45%, var(--dk-ink-dim)); }
+.v05 .dk-btns { margin-top: 1px; }
+
+/* ---------- the lane split: a thin bar from rail to rail ---------- */
+.v05 .dk-split > .dk-split-line {
+  top: 3px; height: 4px;
+  background: linear-gradient(to bottom, var(--hair) 1px, var(--iron) 1px 2px, var(--lit) 2px 3px, var(--hair) 3px), var(--iron);
+  box-shadow: 0 0 4px rgb(0 0 0 / 0.5);
+}
+.v05 .dk-split > .dk-end-a {                                               /* the rail runs on across the split's top */
+  display: block; width: 4px;
+  background: linear-gradient(to right, var(--hair) 1px, var(--lit) 1px 2px, var(--iron) 2px 3px, var(--hair) 3px), var(--iron);
+}
+.v05 .dk-split[data-kind="pane"] > .dk-end-a { display: none; }
+.v05 .dk[data-dock="bottom"] .dk-split > .dk-split-line { left: -2px; }    /* up to the band */
+
+/* ---------- border off: no iron frame; hairline rails, the hoods and the lamp stay ---------- */
+.v05[data-border="off"] .dk { --gap: 0; }
+.v05[data-border="off"] .dk-head > .dk-orn { display: none; }
+.v05[data-border="off"] .dk-head > .dk-head-line {
+  height: 1px; box-shadow: none;
+  background: linear-gradient(to right, transparent, color-mix(in srgb, var(--lamp) 42%, transparent) 12% 88%, transparent);
+}
+.v05[data-border="off"] .dk[data-dock="bottom"] .dk-head > .dk-head-line { display: block; }
+.v05[data-border="off"] .dk[data-dock="bottom"] .dk-title { margin-top: 0; height: calc(var(--cell-h) - 2px); }
+.v05[data-border="off"] .dk-split > .dk-split-line {
+  top: 5px; height: 1px; left: var(--head); box-shadow: none;
+  background: linear-gradient(to right, color-mix(in srgb, var(--lamp) 34%, transparent), color-mix(in srgb, var(--lamp) 14%, transparent));
+}
+.v05[data-border="off"] .dk-split > .dk-end-a { display: none; }
+.v05[data-border="off"] .dk-title { box-shadow: inset 0 -1px 0 var(--iron-hi), 0 0 0 1px var(--hair), 0 2px 5px rgb(0 0 0 / 0.5); }
+
+/* ---------- clear: no wall; the lamp shows as a glow along the frame ---------- */
+.v05[data-clear="on"] .dk-light { background: none; }
+.v05[data-clear="on"] .dk-tex { --vg: color-mix(in srgb, var(--lamp) 20%, transparent), color-mix(in srgb, var(--lamp) 6%, transparent) 45%, transparent; --vd: var(--cell-h); }
+.v05[data-clear="on"][data-border="off"] .dk-tex { background: none; }
+.v05[data-clear="on"][data-border="off"] .dk-head > .dk-head-line { box-shadow: 0 1px 0 rgb(0 0 0 / 0.6); }
+
+/* ---------- accent: the hood's left rivet becomes a lit lens in the pane's colour ---------- */
+.v05[data-accent="on"] .dk-glyph {
+  left: calc(0.62 * var(--cell-w) - 2.5px); top: calc(50% + 1px - 2.5px); width: 5px; height: 5px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--accent) 55%, #fff), var(--accent) 45%, var(--accent-deep));
+  box-shadow: 0 0 0 1px var(--hair), 0 0 5px color-mix(in srgb, var(--accent) 80%, transparent);
+}
+
+/* ---------- grips: the iron glows amber where it can be dragged ---------- */
+.v05 .dk-head[data-hot] > .dk-head-line {
+  background: linear-gradient(to bottom, var(--hair) 1px, color-mix(in srgb, var(--dk-hot) 70%, #fff) 1px 2px, var(--dk-hot) 2px 3px, var(--hair) 3px);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--dk-hot) 70%, transparent), 0 2px 4px rgb(0 0 0 / 0.45);
+}
+.v05 .dk-split[data-hot] > .dk-split-line {
+  background: linear-gradient(to bottom, var(--hair) 1px, var(--dk-hot) 1px 2px, color-mix(in srgb, var(--dk-hot) 70%, #fff) 2px 3px, var(--hair) 3px);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--dk-hot) 70%, transparent);
+}
+.v05 .dk-edge[data-hot] > .dk-edge-line {
+  display: block; top: 4px; bottom: auto; height: 2px; background: var(--dk-hot);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--dk-hot) 75%, transparent);
+}
+.v05[data-border="off"] .dk-head[data-hot] > .dk-head-line { height: 2px; background: var(--dk-hot); }
+.v05[data-border="off"] .dk-split[data-hot] > .dk-split-line { top: 4px; height: 2px; background: var(--dk-hot); }

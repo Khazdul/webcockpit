@@ -199,6 +199,22 @@ with no stage of their own. Remove a line when it is done.
 
 ## Session log
 
+### 2026-11-28 (night) — Dock look, mockup round 1 (no stage yet)
+
+- **Done:** the owner wants a dock to be one unit (a side bar with one
+  shared border, panes without frames of their own). Grilled the idea;
+  his six decisions are in `notes/research/dock-mockups/README.md`.
+  Built a mockup base with real captured pane content and six variants
+  (sparse 01–02, engraved 03–04, crafted 05–06); published as
+  https://claude.ai/artifact/CtUkWR4ZLpnNsDNLYM9D7P.
+- **Next:** the owner's reaction to round 1; then round 2 (the
+  survivors, Paper, the weather on a dock shape) toward three themes.
+  A stage file and an ADR come when the direction is chosen.
+- **Open:** font sizes other than the default untried in the mockup;
+  the weather worker's dock model; what a pane's own colour does while
+  docked.
+- **Commits:** this one.
+
 ### 2026-11-28 (end) — Stage 81 part F, a lasting block of an image
 
 - The owner asked for a lasting block. Built by a worktree agent, merged: /admin → Shared looks looks up a name, shows its image, "Block image" / "Block all images of this player", a "Blocked images" list with Unblock; the Worker refuses a blocked copy (403 `image_blocked` / `images_blocked`) and never serves it; migration 0011 (`look_block`); the picker tells the player; /privacy and About say it; ADR 0177. Also fixed: a look changed and back before its report went now sends the newest.

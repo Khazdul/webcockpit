@@ -1,0 +1,16 @@
+{
+  "id": "00",
+  "name": "Mall",
+  "lede": "Ingen design: varje krok i grunden har fått en synlig regel, så att man ser vad som finns att rita på.",
+  "ideas": [
+    "Kanten mot spelet: en linje mitt i remsan, ett upprepat motiv och ändstycken.",
+    "Rubrikerna: en platta, titel i Cinzel, en glyf i accentfärgen och fyra ornamentkrokar.",
+    "Delningen mellan banorna: en linje med ändstycken, under rubrikraden.",
+    "Kant av: kanten försvinner, rubrikerna blir tystare. Genomskinlig: plattorna blir tunnare och texten får skugga.",
+    "Accenten syns bara i rubrikens glyf."
+  ],
+  "edge": 2,
+  "head": 1,
+  "split": 1,
+  "accent": "glyfen i rubriken"
+}

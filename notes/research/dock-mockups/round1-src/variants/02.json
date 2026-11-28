@@ -1,0 +1,18 @@
+{
+  "id": "02",
+  "name": "Dubbellinje",
+  "lede": "Glipan mot spelet finns kvar, och i den löper en fin dubbellinje runt spelet. Rubrikerna är centrerade och infällda i en linje mellan två små romber.",
+  "ideas": [
+    "Kanten mot spelet: två hårlinjer, den starkare intill dockans yta; de slutar en rad före skärmkanten i en liten romb.",
+    "Rubrikerna: centrerad Cinzel i en linje som tonar ut mot sidorna, med en romb på var sida om titeln. Linjen är också greppet.",
+    "Delningen mellan banorna: en hårlinje med en romb i var ände.",
+    "Alla dockor: båda linjerna svänger runt spelets hörn; mellan två dockor fylls glipan i och bara en tyst söm blir kvar.",
+    "Kant av: dubbellinjen och ändromberna försvinner, glipan står kvar. Genomskinlig: slöjan släcks, linjerna blir starkare över himlen och titeln får en mörk skugga.",
+    "Accenten fyller rubrikens två romber med rutans egen färg."
+  ],
+  "edge": 2,
+  "head": 1,
+  "split": 1,
+  "edgeRow": 1,
+  "accent": "rubrikens två romber"
+}

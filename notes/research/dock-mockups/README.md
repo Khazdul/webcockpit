@@ -1,0 +1,57 @@
+# Dock look: the dock as one unit — mockups and owner decisions
+
+Research for a coming stage (not yet numbered). The owner wants a dock
+to feel like a side bar: one coherent unit that is part of the client,
+with one shared border that does not run along the screen edges, panes
+without border, background or colour of their own, and a discreet
+separation between them. Floating panes stay as today (ADR 0123).
+
+## Files
+
+- `round1-docks.html` — round 1 (2026-11-28): six variants, two in each
+  of three directions (sparse 01–02, engraved 03–04, crafted 05–06),
+  plus "Idag". Controls: tint, border, glass/clear, black/weather behind,
+  accent, layout (default / all docks), grips.
+  Artifact: https://claude.ai/artifact/CtUkWR4ZLpnNsDNLYM9D7P
+- `round1-src/` — sources: `BRIEF.md` (the owner's wishes, the geometry
+  budget, the states, and the base's markup, hooks and tools),
+  `base.html`, `build.mjs` (`node build.mjs out.html [NN…]`), `shot.mjs`,
+  `capture/` (real pane content and tokens captured from the app),
+  `variants/NN.css|json`. `variants/00` is a hook template, not a design.
+  **`variants/03.css` and `04.css` are generated**: edit
+  `work-03/03.src.css` / `work-04/04.src.css` or the `gen.mjs` beside
+  them and rerun it. The work folders' screenshots are not committed.
+
+The mockups are throwaway CSS over a simplified dock structure; never
+copy them as is.
+
+## Owner decisions so far (2026-11-28)
+
+1. All docks share one look and one set of settings: think one frame
+   round the game pane that the docks share.
+2. The gap between dock and game: whatever looks best.
+3. A dock can be tinted glass or fully clear like a pane, and the
+   weather shows through it the same way.
+4. Three selectable dock themes, one the default; they may differ a lot
+   and need not be TUI-like. One should be sparse.
+5. The new look applies to every user at the update.
+6. A per-pane accent in a dock is open: try both.
+
+## Known things round 1 glosses over
+
+- Dark page only. Paper is for round 2, for the variants that survive.
+- The cell is fixed at 10 × 19 px (the content is captured at that
+  size), so font sizes 6–32 are untried.
+- The weather worker models panes by rim and hood (snow, glints, light):
+  it needs a dock shape. Not designed yet.
+- A pane's stored colour, border and background while docked: proposed
+  to be kept and ignored, and to return when it floats. Not decided.
+- With the border off a 2-cell edge leaves an empty band; the build
+  could give the room back.
+- Hooks the variant authors missed, for a round-2 base: which end of a
+  heading faces the game (and which lane is the inner one), a per-side
+  gap, `data-meets` on the edge itself, arm stubs in joints.
+
+## Owner feedback, in order
+
+(none yet: round 1 is out for review)

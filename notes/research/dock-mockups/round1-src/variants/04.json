@@ -1,0 +1,18 @@
+{
+  "id": "04",
+  "name": "Gravyrlist",
+  "lede": "En smal graverad list runt spelet, ritad med en enda ljus penna: linjer, handskraffering som tätnar och glesnar, och en liten hörnplatta där dockorna möts. Ytan går ända fram till spelet, utan glapp.",
+  "ideas": [
+    "Kanten mot spelet: en cell bred, en tunn linje, skraffering i grupper som löses upp i prickar, och en tjock och en tunn linje närmast spelet. Samma list på alla fyra sidor.",
+    "Ändar och möten: listen sluter sig i en spets vid skärmkanten. Där dockorna möts sitter en hörnplatta med en fyrbladig ros. Mellan två dockor blir listen en enda tyst linje.",
+    "Rubrikerna: en hårfin handdragen linje ovanför, titeln i kapitäler och en enda liten kvist efter titeln.",
+    "Delningen mellan banorna är samma hårlinje, som slutar i tre prickar.",
+    "Pennan följer färgtonen. Kant av tar bort listen, rubrikernas linjer och ytans korn håller ihop dockan. Genomskinlig lägger en skugga under listen och titlarna.",
+    "Accenten färgar kvisten efter titeln."
+  ],
+  "edge": 1,
+  "head": 1,
+  "split": 1,
+  "edgeRow": 0.5,
+  "accent": "kvisten efter titeln"
+}
