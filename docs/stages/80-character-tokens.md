@@ -6,8 +6,10 @@ token on the map and in the Group pane, and group members get tokens too.
 The creator of a set of MUME token pictures asked for them to be
 integrated. This file is the spec and the brief for the build.
 
-**Status: built, owner testing** (the night run of 2026-11-26/27, parts
-A–F, all done; on `main` and on staging; not released). The brainstorm
+**Status: released 0.24.0 (2026-11-28)** on the owner's word, before his
+test of step 5 (the night run of 2026-11-26/27, parts A–F; part G after
+his feedback of 2026-11-28). The flag `looks` is off in production: the
+owner turns it on from /admin → Flags and limits. The brainstorm
 and two mockup rounds were held and every point was decided (below). The
 test guide is under "Test guide".
 
@@ -1197,7 +1199,9 @@ Back cancels. The screenshots for your verdict (Goal 12), in
   subrace, sex and library token to the service; own images are never
   sent. Turn it off in the look dialog or the settings, which removes your
   entry. The privacy page says what is stored and for how long. (Behind
-  the `looks` flag: say here whether it is on with the release.)
+  the `looks` flag, off at the release.)
+- The map has its own NPC visibility, Off | Labeled | All (Settings →
+  Mapper and the map's gear); Labeled by default.
 - Phone and tablet: the look picker as a page, tokens in the Group view
   and in the lens at its closest level.
 
@@ -1454,6 +1458,8 @@ Back cancels. The screenshots for your verdict (Goal 12), in
      Every way the client learns your own HP (`Char.Vitals`, the hidden
      poll) or a member's (`Group.Update`, the fight card's `buffer-hits`)
      should move the arcs as far as possible.
+- 2026-11-28, on the hidden `group` with the poll for NPC arcs: no.
+  Release at once ("Du kan publicera direkt"); he tests on the live site.
 
 ## The kickoff prompt
 
