@@ -102,6 +102,11 @@ import {
   splitHits,
 } from './comm-view';
 import { type IconName, iconSvg } from './icons';
+import { libraryNow, loadLibrary, onLibrary } from '../looks/library';
+import { SELF_COLOR, ringCss } from '../looks/ring';
+import { type CommLook, type CommSelf, CommLooks, commSlot, selfKey } from './comm-looks';
+import { type TokenFace, type TokenIcon, clusterEl, faceDisc, faceKey, paintToken } from './token';
+import { type ClusterMember, clusterPick } from './token-model';
 import { type PaneTooltip, installPaneTooltip, setTip } from './pane-tooltip';
 import { paneShade } from './shade';
 import { PaneShell } from './pane';
@@ -151,10 +156,29 @@ const isGroupItem = (i: ThreadItem): i is GroupItem => 'kind' in i;
 const entryOf = (i: ThreadItem): ChatEntry | null => (isGroupItem(i) ? (i.kind === 'msg' ? i.entry : null) : i);
 const tsOf = (i: ThreadItem): number => (isGroupItem(i) ? (i.kind === 'msg' ? i.entry.msg.ts : i.note.ts) : i.msg.ts);
 
+/** The type icon a token falls back to (an NPC whose picture fails). */
+const NPC_ICON: TokenIcon = { icon: 'npc', color: 'var(--cm-dim)' };
+
+/** A grey for a member the hue table does not know (yet), as the Group pane's. */
+const NO_HUE = 0x8c8c8c;
+
+/** The R3 ring for a Comm colour (CSS): the colour muted 25 % toward grey 140, as `ringCss`. */
+const inkRing = (ink: string): string => `color-mix(in srgb, ${ink} 75%, rgb(140 140 140))`;
+
+/** What a column entry's disc shows instead of its initial or icon: a key, and how to paint it. */
+interface AvPaint {
+  key: string;
+  paint: () => Node;
+}
+
 /** One row of the chat column. */
 interface ColRow {
   el: HTMLButtonElement;
   av: HTMLSpanElement;
+  /** The pin's icon (null: a chat's initial). */
+  icon: IconName | null;
+  /** What the disc shows: '' the initial or icon, else the token's key. */
+  avKey: string;
   name: HTMLElement;
   age: HTMLElement;
   snip: HTMLElement;
@@ -251,6 +275,14 @@ export class CommPane extends PaneShell {
   /** When the column's texts were last written, and the catch-up timer. */
   private colTextAt = -Infinity;
   private colTextTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The looks Comm draws (ADR 0174); `on` is false where none are drawn. */
+  private readonly tk: CommLooks;
+  /** A look changed: the thread's tokens are painted again on the next render. */
+  private tokensDirty = false;
+  /** What your own look depended on at the last check (`selfKey`). */
+  private selfLookKey = '';
+  /** What the Group entry's cluster depends on in the game (members, hues, leader). */
+  private clusterGame = '';
 
   constructor(ctx: PaneContext, opts: CommPaneOptions = {}) {
     super(ctx, 'comm');
@@ -269,6 +301,9 @@ export class CommPane extends PaneShell {
       return b;
     };
     this.writeClipboard = opts.writeClipboard ?? ((text) => navigator.clipboard.writeText(text));
+    // Looks where they are drawn (the live app; not the log player, the replay bundle or a test without a store).
+    const looks = ctx.looks && !ctx.player ? ctx.looks : null;
+    this.tk = new CommLooks({ looks, library: libraryNow, self: () => this.selfNow() });
     this.root = div('wc-comm');
     this.col = div('wc-cm-col');
     this.pins = div('wc-cm-pins');
@@ -358,6 +393,28 @@ export class CommPane extends PaneShell {
       }),
     );
     this.own(ctx.game.subscribe((part) => part === 'group' && this.syncRoster()));
+    if (looks) {
+      // A choice (or the picker's preview), the directory, an own image; the manifest's load.
+      this.own(looks.subscribe(() => this.lookChanged()));
+      this.own(onLibrary(() => this.lookChanged()));
+      this.selfLookKey = selfKey(this.selfNow());
+      this.own(
+        ctx.game.subscribe((part) => {
+          if (part === 'char' || part === 'info') {
+            const k = selfKey(this.selfNow());
+            if (k === this.selfLookKey) return;
+            this.selfLookKey = k;
+            this.lookChanged();
+          } else if (part === 'group') {
+            // The cluster follows the members, their hues and the leader; not their vitals.
+            const k = this.clusterGameKey();
+            if (k === this.clusterGame) return;
+            this.clusterGame = k;
+            this.markDirty();
+          }
+        }),
+      );
+    }
     this.own(() => this.list.dispose());
     this.own(() => {
       this.io?.disconnect();
@@ -369,6 +426,114 @@ export class CommPane extends PaneShell {
     // Hidden (0 × 0): no age ticks; the next render on show starts them again.
     this.own(this.onResize((c, r) => c === 0 && r === 0 && this.stopAges()));
     this.syncRoster();
+  }
+
+  // ------------------------------------------------------------------ looks
+
+  /** Your character as the looks need it. */
+  private selfNow(): CommSelf {
+    const g = this.ctx.game;
+    const sv = g.char.statusVars;
+    const str = (v: unknown): string | null => (typeof v === 'string' ? v : null);
+    return { name: g.char.name, race: str(sv.get('race')), subrace: str(sv.get('subrace')), sex: g.sex };
+  }
+
+  private lookChanged(): void {
+    this.tokensDirty = true;
+    this.markDirty();
+  }
+
+  /** The group's players as the cluster draws them, the leader and the hues: a key. */
+  private clusterGameKey(): string {
+    const g = this.ctx.game;
+    const ms = g.group.list().filter((m) => m.type !== 'npc' && m.name.trim() !== '');
+    return `${g.leader.leader ?? ''}|${g.char.name ?? ''}|${ms.map((m) => `${m.id}:${m.name}:${g.groupTable.colorOf(m.id) ?? ''}`).join(',')}`;
+  }
+
+  /**
+   * The Group entry's cluster (ADR 0174): you and the group's players, the
+   * leader whole (yourself when it is not known), the others small, `+n`.
+   * Null (the icon as before) without a group, where no looks are drawn,
+   * or when no one's look in it is known. Unknown looks in it are drawn as
+   * the map draws them (the silhouette): the cluster stands for the group.
+   */
+  private groupCluster(): AvPaint | null {
+    if (!this.tk.on || !this.chats.hasGroup) return null;
+    const g = this.ctx.game;
+    const face = (r: CommLook, ring: string): TokenFace => ({ look: r.look, alt: r.alt, ring, src: r.src });
+    const list: ClusterMember<TokenFace>[] = [];
+    let known = false;
+    const me = this.tk.resolve('self');
+    if (me) {
+      known ||= me.known;
+      list.push({ name: g.char.name ?? '', self: true, face: face(me, ringCss(SELF_COLOR)) });
+    }
+    for (const m of g.group.list()) {
+      if (m.type === 'npc' || m.name.trim() === '') continue;
+      const r = this.tk.resolve(commSlot(m.name, false, false));
+      if (!r) continue;
+      known ||= r.known;
+      list.push({ name: m.name, self: false, face: face(r, ringCss(g.groupTable.colorOf(m.id) ?? NO_HUE)) });
+    }
+    if (!known) return null;
+    const l = g.leader;
+    const pick = clusterPick(list, l.leader === null ? null : l.is('self', g.char.name) ? 'self' : l.leader);
+    if (!pick) return null;
+    const doc = this.ctx.doc;
+    const key = `${[pick.lead, ...pick.small].map(faceKey).join(',')}+${pick.more}`;
+    return { key, paint: () => clusterEl(doc, pick.lead, pick.small, pick.more) };
+  }
+
+  /** A private chat's disc: the person's token when the look is known, else null (the initial). */
+  private chatToken(name: string, ink: string): AvPaint | null {
+    const r = this.tk.face(commSlot(name, false, false));
+    if (!r) return null;
+    const ring = inkRing(ink);
+    const doc = this.ctx.doc;
+    return { key: `${r.key}|${ring}`, paint: () => faceDisc(doc, { look: r.look, alt: r.alt, ring, src: r.src }, NPC_ICON) };
+  }
+
+  /**
+   * A token slot before a sender's name (ADR 0174): one text row high, its
+   * ring in the sender's colour; hidden (no room taken) while the look is
+   * not known, so that a look that becomes known later shows in place.
+   * Null where no looks are drawn (nothing is built).
+   */
+  private slotEl(talker: string, npc: boolean, mine: boolean, ink: string): HTMLElement | null {
+    if (!this.tk.on) return null;
+    const slot = commSlot(cleanName(talker), npc, mine);
+    if (npc && !libraryNow()) void loadLibrary();
+    const el = this.ctx.doc.createElement('span');
+    el.className = 'wc-cm-tk';
+    el.dataset.tk = slot;
+    el.style.setProperty('--c', inkRing(ink));
+    this.paintSlot(el, this.tk.face(slot));
+    return el;
+  }
+
+  /** Paints a slot with `face` (null: hidden); does nothing when it shows that already. */
+  private paintSlot(el: HTMLElement, face: CommLook | null): void {
+    const key = face?.key ?? '';
+    if (el.dataset.k === key && el.dataset.k !== undefined) return;
+    el.dataset.k = key;
+    if (!face) {
+      el.hidden = true;
+      el.replaceChildren();
+      return;
+    }
+    el.hidden = false;
+    let disc = el.firstElementChild as HTMLElement | null;
+    if (!disc) {
+      disc = this.ctx.doc.createElement('span');
+      el.append(disc);
+    }
+    paintToken(this.ctx.doc, disc, face.look, face.alt, NPC_ICON, face.src);
+  }
+
+  /** After a look changed: every slot in the thread shows the new answer (only the changed ones are painted). */
+  private refreshSlots(): void {
+    this.tk.reset();
+    for (const el of this.list.el.querySelectorAll<HTMLElement>('.wc-cm-tk')) this.paintSlot(el, this.tk.face(el.dataset.tk ?? ''));
   }
 
   // ------------------------------------------------------------------ data
@@ -1031,6 +1196,10 @@ export class CommPane extends PaneShell {
     // The phone with Comm closed: nothing to draw, and drawing would mark a view as open (read).
     if (this.phone && !this.phone.open) return;
     if (this.root.parentNode !== this.content) this.content.replaceChildren(this.root);
+    if (this.tokensDirty) {
+      this.tokensDirty = false;
+      this.refreshSlots();
+    }
     const s = this.ctx.settings.get();
     const shade = paneShade(s, 'comm');
     const light = paneLight(s, 'comm');
@@ -1177,6 +1346,7 @@ export class CommPane extends PaneShell {
       selected: open === PUBLIC,
       dim: false,
       tip: 'Public channels',
+      av: null,
       list,
       texts,
       force,
@@ -1193,6 +1363,7 @@ export class CommPane extends PaneShell {
       selected: open === GROUP,
       dim: !hasGroup,
       tip: hasGroup ? `Group: ${roster.join(', ')}` : 'Not in a group',
+      av: this.groupCluster(),
       list,
       texts,
       force,
@@ -1206,9 +1377,10 @@ export class CommPane extends PaneShell {
       keep.add(c.key);
       const row = this.chatRow(c);
       const last = c.entries[c.entries.length - 1];
+      const ink = personInk(c.color, this.inks.light, this.inks.bg, 'var(--cm-self)');
       this.updateRow(row, {
         name: c.name,
-        ink: personInk(c.color, this.inks.light, this.inks.bg, 'var(--cm-self)'),
+        ink,
         initial: c.name.replace(/^\*/, '').charAt(0).toUpperCase(),
         age: ago(c.lastNear, now),
         snip: last ? snippet(last.msg, last.mine) : '',
@@ -1217,6 +1389,7 @@ export class CommPane extends PaneShell {
         selected: open === c.key,
         dim: false,
         tip: `${c.name} · ${agoText(c.lastNear, now)}`,
+        av: this.chatToken(c.name, ink),
         list,
         texts,
         force,
@@ -1300,7 +1473,7 @@ export class CommPane extends PaneShell {
     badge.className = 'wc-cm-badge';
     badge.hidden = true;
     el.append(av, et, badge);
-    return { el, av, name, age, snip, badge, sig: '', text: '', unread: 0 };
+    return { el, av, icon, avKey: '', name, age, snip, badge, sig: '', text: '', unread: 0 };
   }
 
   private updateRow(
@@ -1316,6 +1489,8 @@ export class CommPane extends PaneShell {
       selected: boolean;
       dim: boolean;
       tip: string;
+      /** The token (or the Group's cluster) in the disc, or null: the initial or the icon. */
+      av: AvPaint | null;
       list: boolean;
       /** The snippet, age and tooltip may be written now. */
       texts: boolean;
@@ -1324,13 +1499,21 @@ export class CommPane extends PaneShell {
   ): void {
     const texts = v.texts || r.sig === '';
     const text = texts ? `${v.list ? `${v.age}|${v.snip}` : ''}|${v.tip}` : r.text;
-    const sig = `${v.name}|${v.ink}|${v.initial}|${text}|${v.unread}|${v.selected}|${v.dim}|${v.list}`;
+    const avKey = v.av?.key ?? '';
+    const sig = `${v.name}|${v.ink}|${v.initial}|${avKey}|${text}|${v.unread}|${v.selected}|${v.dim}|${v.list}`;
     if (sig === r.sig && !v.force) return;
     r.sig = sig;
     r.text = text;
     // Only what changed is written (an unchanged write still restyles in Firefox).
     setProp(r.el, '--pc', v.ink);
-    if (v.initial !== null) setText(r.av, v.initial);
+    if (avKey !== r.avKey) {
+      r.avKey = avKey;
+      r.av.classList.toggle('has-tk', v.av !== null);
+      if (v.av) r.av.replaceChildren(v.av.paint());
+      else if (r.icon) r.av.replaceChildren(iconSvg(this.ctx.doc, r.icon, 'wc-cm-i'));
+      else r.av.replaceChildren();
+    }
+    if (!v.av && v.initial !== null) setText(r.av, v.initial);
     setText(r.name, v.name);
     if (texts) {
       if (v.list) {
@@ -1371,7 +1554,10 @@ export class CommPane extends PaneShell {
     if (!others) others = this.chats.unreadTotal > 0;
     toggle(this.unfoldBtn, 'data-unread', others);
     this.unfoldBtn.setAttribute('aria-label', others ? 'Show the chat list · unread in other chats' : 'Show the chat list');
-    const sig = `${open}|${this.inks.light}|${this.inks.bg}`;
+    const chat = open === PUBLIC || open === GROUP ? null : (this.chats.chat(open) ?? null);
+    const chatInk = chat ? personInk(chat.color, this.inks.light, this.inks.bg, 'var(--cm-self)') : '';
+    const token = chat ? this.chatToken(chat.name, chatInk) : null;
+    const sig = `${open}|${this.inks.light}|${this.inks.bg}|${token?.key ?? ''}`;
     if (this.chip.dataset.sig === sig && !force) return;
     this.chip.dataset.sig = sig;
     const doc = this.ctx.doc;
@@ -1383,10 +1569,13 @@ export class CommPane extends PaneShell {
       name.textContent = open === PUBLIC ? 'Public' : 'Group';
       this.chip.style.setProperty('--pc', 'var(--cm-self)');
     } else {
-      const c = this.chats.chat(open)!;
-      av.textContent = c.name.replace(/^\*/, '').charAt(0).toUpperCase();
+      const c = chat!;
+      if (token) {
+        av.classList.add('has-tk');
+        av.append(token.paint());
+      } else av.textContent = c.name.replace(/^\*/, '').charAt(0).toUpperCase();
       name.textContent = c.name;
-      this.chip.style.setProperty('--pc', personInk(c.color, this.inks.light, this.inks.bg, 'var(--cm-self)'));
+      this.chip.style.setProperty('--pc', chatInk);
     }
     this.chip.replaceChildren(av, name);
     this.chip.setAttribute('aria-label', `Open chat: ${name.textContent}. Click to show the chat list`);
@@ -1493,7 +1682,10 @@ export class CommPane extends PaneShell {
     d.className = 'wc-cm-note';
     const b = doc.createElement('b');
     b.textContent = n.name;
-    b.style.color = personInk(this.chats.colorOf(n.name), this.inks.light, this.inks.bg, 'var(--cm-self)');
+    const ink = personInk(this.chats.colorOf(n.name), this.inks.light, this.inks.bg, 'var(--cm-self)');
+    b.style.color = ink;
+    const tk = this.slotEl(n.name, false, false, ink);
+    if (tk) d.append(tk);
     d.append(b, doc.createTextNode(` ${n.kind} the group`));
     return d;
   }
@@ -1508,6 +1700,8 @@ export class CommPane extends PaneShell {
     if (e.mine) row.dataset.mine = '';
     setTip(row, `${channelLabel({ name: m.channel, caption: DEFAULT_CAPTIONS[m.channel] ?? '' })} · ${clock(m.ts)}`, null, null);
     const verb = channelInk(m.channel, this.inks.light, this.inks.bg);
+    // The sender's token goes before the first name (the sender's; a later one is the destination).
+    let sender = true;
     for (const seg of formatComm(m)) {
       if (seg.role === 'verb') appendStyled(doc, row, seg.text, verb, 'wc-cm-vb');
       else if (seg.role === 'talkerYou' || seg.role === 'talkerOther') {
@@ -1519,7 +1713,14 @@ export class CommPane extends PaneShell {
         const span = doc.createElement('span');
         span.className = 'wc-cm-nm';
         span.textContent = nameText;
-        span.style.color = seg.role === 'talkerYou' ? 'var(--cm-self)' : personInk(this.chats.colorOf(nameText), this.inks.light, this.inks.bg, 'var(--cm-self)');
+        const you = seg.role === 'talkerYou';
+        const ink = you ? 'var(--cm-self)' : personInk(this.chats.colorOf(nameText), this.inks.light, this.inks.bg, 'var(--cm-self)');
+        span.style.color = ink;
+        if (sender) {
+          sender = false;
+          const tk = you || m.talker.trim() ? this.slotEl(you ? '' : m.talker, !you && m.talkerType === 'npc', you || e.mine, ink) : null;
+          if (tk) row.append(tk);
+        }
         row.append(span);
         if (tail) row.append(doc.createTextNode(tail));
       } else appendStyled(doc, row, seg.text, '', 'wc-cm-tx');
@@ -1542,6 +1743,9 @@ export class CommPane extends PaneShell {
     const b = bubbleText(m);
     const bt = doc.createElement('div');
     bt.className = 'wc-cm-bt';
+    // The sender's token at the bubble's start (a bubble shows no name).
+    const tk = this.slotEl(m.talker, m.talkerType === 'npc', e.mine, ink);
+    if (tk) bt.append(tk);
     appendStyled(doc, bt, b.text, '', '');
     // The channel and time: beside the bubble on hover only, taking no
     // height (owner's first test); in the DOM for readers and copy.

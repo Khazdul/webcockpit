@@ -70,10 +70,11 @@
   place-items: center;
   overflow: hidden;
   border-radius: 50%;
-  font-size: 0.4em;
+  font-size: 0.36em;
   font-weight: bold;
   line-height: 1;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.08em;
+  white-space: nowrap;
   color: #e8e2d4;
   background: #1a1c20;
   box-shadow: 0 0 0 1px #000;

@@ -131,12 +131,12 @@ export function faceDisc(doc: Document, face: TokenFace, icon: TokenIcon | null,
   return disc;
 }
 
-/** A disc at `s` in its box (percentages of the box, less the ring and outline). */
-function place(e: HTMLElement, s: Spot): void {
+/** A disc at `s` in its box (percentages of the box, less `edge` px of ring and outline each side). */
+function place(e: HTMLElement, s: Spot, edge: number): void {
   const st = e.style;
-  st.left = `calc(${((s.x - s.d / 2) * 100).toFixed(2)}% + 2px)`;
-  st.top = `calc(${((s.y - s.d / 2) * 100).toFixed(2)}% + 2px)`;
-  st.width = st.height = `calc(${(s.d * 100).toFixed(2)}% - 4px)`;
+  st.left = `calc(${((s.x - s.d / 2) * 100).toFixed(2)}% + ${edge}px)`;
+  st.top = `calc(${((s.y - s.d / 2) * 100).toFixed(2)}% + ${edge}px)`;
+  st.width = st.height = `calc(${(s.d * 100).toFixed(2)}% - ${2 * edge}px)`;
 }
 
 /**
@@ -150,16 +150,16 @@ export function clusterEl(doc: Document, lead: TokenFace, small: readonly TokenF
   box.dataset.n = String(1 + small.length + more);
   if (l.more) {
     const m = el(doc, 'span', 'wc-tkc-more', `+${l.moreN}`);
-    place(m, l.more);
+    place(m, l.more, 1);
     box.append(m);
   }
   for (let i = small.length - 1; i >= 0; i--) {
     const d = faceDisc(doc, small[i]!, null, 'is-small');
-    place(d, l.small[i]!);
+    place(d, l.small[i]!, 1.5);
     box.append(d);
   }
   const d = faceDisc(doc, lead, null, 'is-lead');
-  if (small.length > 0 || more > 0) place(d, l.lead);
+  if (small.length > 0 || more > 0) place(d, l.lead, 2);
   box.append(d);
   return box;
 }
