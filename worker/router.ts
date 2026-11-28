@@ -29,6 +29,9 @@
 //                             flag `looks`; stage 81 part E)
 //   GET, DELETE /api/admin/look/<name>
 //                             a row of it, and its removal (worker/lookdir-admin.ts)
+//   GET, POST /api/admin/look-blocks, DELETE /api/admin/look-blocks/<kind>/<id>,
+//   GET /api/admin/look-img/<id>
+//                             blocked images (worker/lookblock.ts; stage 81 part F)
 //   GET  /api/gallery, /api/community, /api/runes
 //                             the community, public (worker/community.ts; flags
 //                             `share` and `gallery`, the board `runes` too)
@@ -65,6 +68,7 @@ import { isPreviewPath, previewImage, watchHtml } from './og.ts';
 import { isPublicPubPath, publicPub } from './pub.ts';
 import { isLookPublicPath, lookPublic } from './lookdir.ts';
 import { lookAdminRoute } from './lookdir-admin.ts';
+import { lookBlockAdminRoute } from './lookblock.ts';
 import { isLookImagePath, lookImage } from './lookimg.ts';
 import { MAX_BEAT_BYTES, adminStats, parseBeat, publicStats, readCapped, recordBeat } from './stats.ts';
 
@@ -251,7 +255,7 @@ export function adminRoute(path: string): Record<string, Handler> | undefined {
   const panel = panelRoute(path);
   const moderation = isModerationPath(path) ? moderationRoute(path) : undefined;
   if (panel || moderation) return { ...moderation, ...panel };
-  const look = lookAdminRoute(path);
+  const look = lookAdminRoute(path) ?? lookBlockAdminRoute(path);
   if (look) return look;
   if (path.startsWith('/api/admin/flags/') && path.length > '/api/admin/flags/'.length) return ADMIN_ROUTES['/api/admin/flags/'];
   return undefined;

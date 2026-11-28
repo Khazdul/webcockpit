@@ -6,9 +6,19 @@
 // go (the Worker serves it no more); the image again brings back the same
 // id; the switch off removes the row and the copy.
 //
+// Stage 81 part F (ADR 0177): a block of A's image. The admin's route needs
+// Cloudflare Access, which `wrangler dev` cannot give, so the test writes
+// what it writes (the block, the cleared row, the copy's row gone) into the
+// same local D1 with `wrangler d1 execute` (worker/test/lookblock.test.ts
+// covers the route itself). Then B no longer gets A's image, A's next copy
+// is refused by the real Worker (403) and A's picker says so; the unblock
+// lets the next session's copy through again, with the same id.
+//
 // The two projects share one local D1: names are unique per run and
 // project, letters only, and each context has an address of its own.
 
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
 import { type Browser, type BrowserContext, type Page, type TestInfo, expect, test } from '@playwright/test';
 import { btn, field, fillCreate, link, openAccount, pageOf, shownCode } from '../e2e/account-pages';
 import { type LoginMock, loginMock } from '../e2e/mume-login-mock';
@@ -143,6 +153,96 @@ test('an own image chosen for a character is the token others see; another look,
   await a.page.evaluate(() => window.__wc!.settings.update({ character: { shareLook: false } }));
   await expect.poll(() => find(b.page, A), { timeout: 20_000 }).toBeUndefined();
   expect((await imageStatus(b.page, id)).status).toBe(404);
+
+  await a.ctx.close();
+  await b.ctx.close();
+});
+
+/** SQL on the run's local D1 (the persist directory of playwright.sync-worker.config.ts). */
+function d1(sql: string): void {
+  const r = spawnSync(resolve('node_modules/.bin/wrangler'), ['d1', 'execute', 'DB', '--local', '--persist-to', resolve('.wrangler/sync-worker-e2e'), '--command', sql], { encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`wrangler d1 execute: ${r.stderr || r.stdout}`);
+}
+
+/** The own image chosen for `name` on A's page (made there); its shelf id. */
+const chooseFace = (page: Page, name: string): Promise<string> =>
+  page.evaluate(async (n) => {
+    const looks = window.__wc!.app.looks!;
+    await looks.images!.ready;
+    const c = document.createElement('canvas');
+    c.width = c.height = 256;
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#8f2a4d';
+    g.fillRect(0, 0, 256, 256);
+    const blob = await new Promise<Blob>((r) => c.toBlob((x) => r(x!), 'image/webp', 0.8));
+    const img = await looks.images!.add(new Uint8Array(await blob.arrayBuffer()), 'face');
+    looks.choose(n, { src: 'own', id: img.id }, true);
+    return img.id;
+  }, name);
+
+const uploads = (page: Page): number[] => {
+  const seen: number[] = [];
+  page.on('response', (r) => {
+    if (r.request().method() === 'PUT' && new URL(r.url()).pathname === '/api/u/look/image') seen.push(r.status());
+  });
+  return seen;
+};
+
+test('a blocked image: others no longer get it, the next copy is refused, the unblock lets it back', async ({ browser }, info) => {
+  test.setTimeout(240_000);
+  const ip = (n: number): string => `10.83.${projectIndex(info)}.${n}`;
+  const tag = letters(Date.now() % 26 ** 6) + letters(projectIndex(info) + 1);
+  const A = `Ab${tag}`;
+  const B = `Bk${tag}`;
+  const a = await device(browser, ip(1));
+  const b = await device(browser, ip(2));
+  await createAccount(a.page, `bl${tag}`.slice(0, 16));
+  let sent = uploads(a.page);
+  const ma = await enter(a.page, A);
+  await enter(b.page, B);
+  play(ma, gmcp('Char.StatusVars', { race: 'Elf', subrace: 'Noldo', level: 30 }));
+  const ref = await chooseFace(a.page, A);
+  await expect.poll(async () => (await find(b.page, A))?.image ?? null, { timeout: 30_000 }).toMatch(/^[A-Za-z0-9_-]{22}$/);
+  const id = (await find(b.page, A))!.image!;
+  expect((await imageStatus(b.page, id)).status).toBe(200);
+  expect(sent).toEqual([200]);
+
+  // The admin blocks the image (what POST /api/admin/look-blocks {kind: 'image'} writes).
+  const name = A.toLowerCase();
+  d1(
+    `INSERT INTO look_block (kind, id, owner, name, created, note) SELECT 'image', image, owner, name, 0, '' FROM look_dir WHERE name = '${name}';` +
+      ` UPDATE look_dir SET image = NULL WHERE image = '${id}'; DELETE FROM look_image WHERE id = '${id}';`,
+  );
+  expect((await find(b.page, A))?.image).toBeNull();
+  expect((await imageStatus(b.page, id)).status).toBe(404);
+
+  // A's client sends the copy again (another look, then the image): the Worker refuses it.
+  await a.page.evaluate((n) => window.__wc!.app.looks!.choose(n, { src: 'lib', id: 'elf-f-noldor' }, true), A);
+  await expect.poll(async () => (await find(b.page, A))?.token ?? null, { timeout: 20_000 }).toBe('elf-f-noldor');
+  await a.page.evaluate(([n, r]) => window.__wc!.app.looks!.choose(n as string, { src: 'own', id: r as string }, true), [A, ref] as const);
+  await expect.poll(() => sent, { timeout: 20_000 }).toEqual([200, 403]);
+  expect((await find(b.page, A))?.image).toBeNull();
+  expect((await imageStatus(b.page, id)).status).toBe(404);
+  // Not again this session; the picker says why, A's own token is still the image.
+  await a.page.waitForTimeout(1500);
+  expect(sent).toEqual([200, 403]);
+  await a.page.locator('.wc-pane-character .wc-cc-disc').click();
+  await expect(a.page.locator('[data-dlg="look"] .wc-looks-share .wc-looks-d')).toHaveText('Not shown to other players: this image was blocked. Write to abuse@mumecockpit.com if you think this is wrong.');
+  await expect(a.page.locator('.wc-pane-character .wc-cc-disc')).toHaveAttribute('data-look', new RegExp(`^own:${ref}`));
+  await a.page.keyboard.press('Escape');
+
+  // The unblock (what DELETE /api/admin/look-blocks/image/<id> writes); A's next session, its memory of the block gone.
+  d1(`DELETE FROM look_block WHERE kind = 'image' AND id = '${id}';`);
+  await a.page.evaluate(() => localStorage.removeItem('wc.lookImgBlock'));
+  await a.page.close();
+  a.page = await a.ctx.newPage();
+  await stubTurnstile(a.page, { auto: true });
+  sent = uploads(a.page);
+  const ma2 = await enter(a.page, A);
+  play(ma2, gmcp('Char.StatusVars', { race: 'Elf', subrace: 'Noldo', level: 30 }));
+  await expect.poll(async () => (await find(b.page, A))?.image ?? null, { timeout: 30_000 }).toBe(id);
+  expect(sent).toEqual([200]);
+  expect((await imageStatus(b.page, id)).status).toBe(200);
 
   await a.ctx.close();
   await b.ctx.close();

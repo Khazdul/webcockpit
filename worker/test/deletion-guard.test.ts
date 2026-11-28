@@ -33,6 +33,9 @@ const ACCOUNT_COLUMNS: Record<string, string> = {
   // Stage 81 part E (migration 0010): the same keyed hash; deletionBatch deletes the copies' rows and
   // afterDeletion their R2 objects (worker/test/lookimg.test.ts proves it for both deletions).
   'look_image.owner': 'a keyed hash, not the id: the public copies are deleted with the account (stage 81 part E)',
+  // Stage 81 part F (migration 0011, ADR 0177): the same keyed hash; deletionBatch deletes the
+  // blocks of the account's images (worker/test/lookblock.test.ts proves it for both deletions).
+  'look_block.owner': 'a keyed hash, not the id: the blocks of its images are deleted with the account (stage 81 part F)',
 };
 
 /** A column whose name says it may hold an account id. */

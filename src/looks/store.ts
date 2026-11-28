@@ -25,6 +25,7 @@
 
 import { STORE, idbDone, idbRequest } from '../core/db';
 import { noteStored, onSynced } from '../core/store-events';
+import type { ImageBlock } from './directory';
 import type { OwnImages } from './images';
 import type { DirectoryLook } from './resolve';
 import { AUTO, type LookRef, lookName, lookRef, sameLook } from './types';
@@ -230,6 +231,7 @@ export class LooksStore {
     refused(name: string | null | undefined): boolean;
     wantNames?(names: Iterable<string>): void;
     dropImage?(ref: string): void;
+    imageBlocked?(name: string | null | undefined, ref: string | null | undefined): ImageBlock | null;
   } | null = null;
 
   /**
@@ -249,6 +251,14 @@ export class LooksStore {
   /** Your character's report was refused this session: another device or account shares the name. */
   shareRefused(name: string | null | undefined): boolean {
     return this.directory?.refused(name) ?? false;
+  }
+
+  /**
+   * Stage 81 part F: why your own image `ref` for `name` is not shown to
+   * other players (the admin blocked it, or every image of yours), or null.
+   */
+  shareBlocked(name: string | null | undefined, ref: string | null | undefined): ImageBlock | null {
+    return this.directory?.imageBlocked?.(name, ref) ?? null;
   }
 
   /** The directory's answers changed: the panes draw again. */

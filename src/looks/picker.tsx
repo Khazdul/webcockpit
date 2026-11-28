@@ -44,7 +44,7 @@ import { SELF_COLOR, ringCss } from './ring';
 import type { LooksStore } from './store';
 import { AUTO, type LookRef, lookName, sameLook } from './types';
 import { type LibFilter, RACE_CHIPS, filterLibrary, libraryCounts } from './filter';
-import { MineTab, type MineKeys } from './mine';
+import { MineTab, type MineKeys, blockedWords } from './mine';
 import './picker.css';
 
 /** An own image's `data:` URL for the previews (the picker's looks store). */
@@ -310,7 +310,7 @@ export function usePickerModel(p: LookPickerOptions & { done(): void }): PickerM
     autoTitle,
     autoText,
     shareOn: s.character.shareLook,
-    shareNote: shareNote(s.character.shareLook, sel, library, looks.shareRefused(name)),
+    shareNote: shareNote(s.character.shareLook, sel, library, looks.shareRefused(name), sel.src === 'own' ? looks.shareBlocked(name, sel.id) : null),
     toggleShare: () => settings.update({ character: { shareLook: !s.character.shareLook } }),
     mineKeys,
     finish,
@@ -440,6 +440,7 @@ const PickerFrame = lookFrame(function PickerFrame(p: FrameProps): VNode {
                   choose={choose}
                   keys={mineKeys}
                   {...(p.canLeave ? { canLeave: p.canLeave } : {})}
+                  {...(who.self ? { self: name } : {})}
                   onRemoved={(id) => {
                     if (sel.src === 'own' && sel.id === id) setSel(AUTO);
                   }}
@@ -471,10 +472,12 @@ const PickerFrame = lookFrame(function PickerFrame(p: FrameProps): VNode {
   );
 });
 
-function shareNote(on: boolean, sel: LookRef, library: Library | null, refused = false): string {
+function shareNote(on: boolean, sel: LookRef, library: Library | null, refused = false, blocked: 'image' | 'owner' | null = null): string {
   if (!on) return 'Off: nothing about your character is sent. Others see the neutral figure.';
   // A 409 this session (spec §9): the name's row is another device's or account's, which this switch cannot remove.
   if (refused) return 'Shared from another device or account: what others see is set there.';
+  // Stage 81 part F: the admin blocked this image, or every image of yours.
+  if (sel.src === 'own' && blocked) return blockedWords(blocked);
   if (sel.src === 'own') return 'Others see this image as your token.';
   if (sel.src === 'lib') return `Others see the library token ${library?.byId.get(sel.id)?.label ?? sel.id}.`;
   return 'Others see the automatic drawing for your race and sex.';

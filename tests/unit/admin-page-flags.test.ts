@@ -3,7 +3,7 @@
 // owner's pick 4b): the flags' switches, and the default limits for every
 // account (built in against now, Save defaults, Back to built in).
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { $, MB, boot, buttonIn, cells, gets, json, limits, modal, route, settle, setup, state, teardown, type, view, writes } from './admin-page-harness.ts';
+import { $, HOSTILE, MB, NOW, boot, buttonIn, cells, gets, json, limits, modal, route, settle, setup, state, teardown, type, view, writes } from './admin-page-harness.ts';
 
 beforeEach(setup);
 afterEach(teardown);
@@ -121,5 +121,87 @@ describe('the admin page: default limits', () => {
     route('GET', '/api/admin/limits', { status: 503, body: { error: 'unavailable' } });
     await boot('#flags');
     expect($('.defaults-sec .err', view()).textContent).toBe('Could not read the default limits: the database is unavailable (503 unavailable)');
+  });
+});
+
+// Stage 81 part F (ADR 0177): a row's shared image, its blocks, and the list of blocked images.
+describe('the admin page: shared looks and blocked images', () => {
+  const IMG = 'Q2xvdWRzQ2xvdWRzQ2xvdW';
+  const OWNER = 'o'.repeat(43);
+  const lookRow = (over: Record<string, unknown> = {}) => ({ name: 'rasta', race: 'elf', subrace: 'noldo', sex: 'female', token: null, updated: NOW, image: IMG, imagesBlocked: false, ...over });
+  const lookUp = async (name: string): Promise<void> => {
+    type($<HTMLInputElement>('#look-name', view()), name);
+    buttonIn($('.looks-sec', view()), 'Look up').click();
+    await settle();
+  };
+
+  it('a row with an image: the picture through the admin route, Block image posts by the name with the note', async () => {
+    route('GET', '/api/admin/limits', json(limits()));
+    route('GET', '/api/admin/look-blocks', json({ blocks: [] }));
+    route('GET', '/api/admin/look/Rasta', json(lookRow()));
+    route('POST', '/api/admin/look-blocks', { status: 204 });
+    await boot('#flags');
+    expect($('#look-blocks', view()).textContent).toBe('No blocked images.');
+    await lookUp('Rasta');
+    const img = $<HTMLImageElement>('#look-image img', view());
+    expect(img.getAttribute('src')).toBe(`/api/admin/look-img/${IMG}`);
+    const sec = $('.looks-sec', view());
+    expect(Array.from(sec.querySelectorAll('.acts button')).map((b) => b.textContent)).toEqual(['Look up', 'Block image', 'Block all images of this player', 'Remove']);
+    buttonIn(sec, 'Block image').click();
+    const m = modal() as HTMLElement;
+    expect(m.querySelector('h3')?.textContent).toBe('Block the image of rasta?');
+    expect(m.textContent).toContain('The same image sent again is refused');
+    type(m.querySelector('input[name=note]') as HTMLInputElement, 'reported by mail');
+    state.calls = [];
+    buttonIn(m, 'Block image').click();
+    await settle();
+    expect(writes()).toEqual([{ path: '/api/admin/look-blocks', method: 'POST', headers: { 'content-type': 'application/json', 'x-wc': '1' }, body: { kind: 'image', name: 'rasta', note: 'reported by mail' } }]);
+    expect($('#mod-status').textContent).toBe('The image of rasta is blocked.');
+  });
+
+  it('Block all images of this player posts kind owner; a blocked owner shows no button for it', async () => {
+    route('GET', '/api/admin/limits', json(limits()));
+    route('GET', '/api/admin/look-blocks', json({ blocks: [] }));
+    route('GET', '/api/admin/look/Rasta', json(lookRow()));
+    route('GET', '/api/admin/look/Dubb', json(lookRow({ name: 'dubb', image: null, imagesBlocked: true })));
+    await boot('#flags');
+    await lookUp('Rasta');
+    buttonIn($('.looks-sec', view()), 'Block all images of this player').click();
+    const m = modal() as HTMLElement;
+    expect(m.querySelector('h3')?.textContent).toBe('Block every image of the player behind rasta?');
+    state.calls = [];
+    buttonIn(m, 'Block all images').click();
+    await settle();
+    expect(writes().map((c) => c.body)).toEqual([{ kind: 'owner', name: 'rasta' }]);
+
+    await lookUp('Dubb');
+    const sec = $('.looks-sec', view());
+    expect(sec.querySelector('#look-image img')).toBeNull();
+    expect($('#look-image', sec).textContent).toBe('No shared image: this player’s images are blocked.');
+    expect(Array.from(sec.querySelectorAll('.acts button')).map((b) => b.textContent)).toEqual(['Look up', 'Remove']);
+  });
+
+  it('the list of blocks, as text, with Unblock: DELETE by kind and id', async () => {
+    route('GET', '/api/admin/limits', json(limits()));
+    route('GET', '/api/admin/look-blocks', json({ blocks: [
+      { kind: 'owner', id: OWNER, name: 'dubb', created: NOW, note: '' },
+      { kind: 'image', id: IMG, name: '', created: NOW - 3_600_000, note: HOSTILE },
+    ] }));
+    route('DELETE', '/api/admin/look-blocks/*', { status: 204 });
+    await boot('#flags');
+    const t = $('#look-blocks table', view());
+    expect(cells(t)).toEqual([
+      ['All images of the player', 'dubb', '2026-11-16 14:00 UTC', '', 'Unblock'],
+      [`Image ${IMG}`, '—', '2026-11-16 13:00 UTC', HOSTILE, 'Unblock'],
+    ]);
+    expect(t.querySelector('img')).toBeNull();
+    buttonIn(t.querySelectorAll('tr')[2] as HTMLElement, 'Unblock').click();
+    const m = modal() as HTMLElement;
+    expect(m.querySelector('h3')?.textContent).toBe(`Unblock the image of ${IMG}?`);
+    state.calls = [];
+    buttonIn(m, 'Unblock').click();
+    await settle();
+    expect(writes()).toEqual([{ path: `/api/admin/look-blocks/image/${IMG}`, method: 'DELETE', headers: { 'content-type': 'application/json', 'x-wc': '1' }, body: {} }]);
+    expect($('#mod-status').textContent).toBe('Unblocked.');
   });
 });

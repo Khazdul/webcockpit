@@ -139,6 +139,7 @@ export function PhoneLookPage(p: PhoneLookPageOptions): VNode {
                       choose={m.setSel}
                       keys={m.mineKeys}
                       {...(p.canLeave ? { canLeave: p.canLeave } : {})}
+                      {...(who.self ? { self: m.name } : {})}
                       onRemoved={(id) => {
                         if (sel.src === 'own' && sel.id === id) m.setSel(AUTO);
                       }}

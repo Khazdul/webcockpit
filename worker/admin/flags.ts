@@ -2,11 +2,16 @@
 // owner's pick 4b): today's flags and their switches (stage 59), and the
 // default limits for every account, edited without a release. An account
 // with a limit of its own keeps it. Stage 80 part E: the directory of
-// shared looks (its rows' count, a row by name and its removal).
+// shared looks (its rows' count, a row by name and its removal). Stage 81
+// part F (ADR 0177): the row's shared image, its blocks and the list of
+// blocked images with their unblock.
 
 export const FLAGS_CSS = `.flags { width: auto; min-width: 28em; }
 .flags-sec, .defaults-sec { margin-bottom: 24px; }
 @media (max-width: 900px) { .flags { min-width: 0; width: 100%; } }
+.looks-sec, .blocks-sec { margin-bottom: 24px; }
+.look-img { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+.look-img img { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; background: var(--track); }
 `;
 
 export const FLAGS_JS = String.raw`
@@ -70,16 +75,104 @@ export const FLAGS_JS = String.raw`
           });
         });
         var row = el('p');
-        row.append(el('b', r.name), document.createTextNode(' — ' + line + ' · updated ' + utc(r.updated) + ' UTC '), rm);
-        lout.replaceChildren(row);
+        row.append(el('b', r.name), document.createTextNode(' — ' + line + ' · updated ' + utc(r.updated) + ' UTC'));
+        // Stage 81 part F: the shared image, and its lasting blocks.
+        var img = el('div', null, 'look-img');
+        img.id = 'look-image';
+        if (r.image) {
+          var pic = el('img');
+          pic.src = '/api/admin/look-img/' + encodeURIComponent(r.image);
+          pic.alt = 'The image ' + r.name + ' shares';
+          pic.width = 96;
+          pic.height = 96;
+          img.append(pic, el('span', 'Shared image ' + r.image, 'muted small'));
+        } else {
+          img.append(el('span', r.imagesBlocked ? 'No shared image: this player’s images are blocked.' : 'No shared image.', 'muted small'));
+        }
+        var acts = el('div', null, 'acts');
+        if (r.image) {
+          acts.append(button('Block image', 'danger', function () {
+            confirmModal({
+              title: 'Block the image of ' + r.name + '?',
+              body: [el('p', 'The image goes now: no other player sees it as the token of any character. The same image sent again is refused, so it does not come back. The player still sees it on their own device.')],
+              ok: 'Block image',
+              done: 'The image of ' + r.name + ' is blocked.',
+              after: rerender,
+              run: function (note) { return post('/api/admin/look-blocks', withNote({ kind: 'image', name: r.name }, note)); },
+            });
+          }));
+        }
+        if (!r.imagesBlocked) {
+          acts.append(button('Block all images of this player', 'danger', function () {
+            confirmModal({
+              title: 'Block every image of the player behind ' + r.name + '?',
+              body: [el('p', 'Every image this player shares goes now, for all their characters, and any image they send later is refused. Their race, sex and library token are still shared.')],
+              ok: 'Block all images',
+              done: 'The images of the player behind ' + r.name + ' are blocked.',
+              after: rerender,
+              run: function (note) { return post('/api/admin/look-blocks', withNote({ kind: 'owner', name: r.name }, note)); },
+            });
+          }));
+        }
+        acts.append(rm);
+        lout.replaceChildren(row, img, acts);
       }, function (e) {
         lmsg.textContent = /not_found|404/.test(String(e.message)) ? 'No row for that name.' : 'Could not read it: ' + e.message;
       });
     });
     var lform = el('div', null, 'acts');
     lform.append(lname, lfind);
-    lsec.append(lcount, el('p', 'What a player’s client reported for a character name (race, sex, a library token). Removal is the remedy when a stranger holds a name its player never reported; it goes to the admin log.', 'muted small'), lform, lmsg, lout);
-    root.append(fsec, dsec, lsec);
+    lsec.append(lcount, el('p', 'What a player’s client reported for a character name (race, sex, a library token, a shared image). Removal is the remedy when a stranger holds a name its player never reported; a block keeps an image from being shown again. Both go to the admin log.', 'muted small'), lform, lmsg, lout);
+
+    // Stage 81 part F: the blocked images and their unblock.
+    var bsec = el('section', null, 'card blocks-sec');
+    bsec.append(el('h3', 'Blocked images'));
+    var bbody = el('div');
+    bbody.id = 'look-blocks';
+    bbody.append(el('p', 'Loading…', 'muted'));
+    bsec.append(el('p', 'An image block covers one image; a player block covers every image of the player behind a name. A blocked image is deleted; unblocking lets the player’s client send it again in a later session.', 'muted small'), bbody);
+    root.append(fsec, dsec, lsec, bsec);
+
+    function loadBlocks() {
+      return api('/api/admin/look-blocks').then(function (b) {
+        if (!b.blocks.length) {
+          bbody.replaceChildren(el('p', 'No blocked images.', 'muted'));
+          return;
+        }
+        var t = el('table', null, 'blocks');
+        var hr = el('tr');
+        ['Block', 'Name', 'Since', 'Note', ''].forEach(function (h) { hr.append(el('th', h)); });
+        var thead = el('thead');
+        thead.append(hr);
+        var tbody = el('tbody');
+        b.blocks.forEach(function (k) {
+          var what = k.kind === 'owner' ? 'All images of the player' : 'Image ' + k.id;
+          var un = button('Unblock', '', function () {
+            confirmModal({
+              title: 'Unblock ' + (k.kind === 'owner' ? 'the images of the player behind ' : 'the image of ') + (k.name || k.id) + '?',
+              body: [el('p', k.kind === 'owner' ? 'The player’s client may send their images again; they show from its next session.' : 'The player’s client may send this image again; it shows from its next session.')],
+              ok: 'Unblock',
+              done: 'Unblocked.',
+              after: rerender,
+              run: function (note) { return write('DELETE', '/api/admin/look-blocks/' + encodeURIComponent(k.kind) + '/' + encodeURIComponent(k.id), withNote({}, note)); },
+            });
+          });
+          var td = el('td');
+          td.append(un);
+          var tr = el('tr');
+          tr.dataset.kind = k.kind;
+          tr.append(el('td', what), el('td', k.name || '—'), el('td', utc(k.created) + ' UTC'), el('td', k.note || ''), td);
+          tbody.append(tr);
+        });
+        t.append(thead, tbody);
+        var box = el('div', null, 'tbox');
+        box.append(t);
+        bbody.replaceChildren(box);
+      }, function (e) {
+        bbody.replaceChildren(el('p', 'Could not read the blocks: ' + e.message, 'err'));
+      });
+    }
+
 
     function loadFlags() {
       return api('/api/admin/stats').then(function (s) {
@@ -183,6 +276,7 @@ export const FLAGS_JS = String.raw`
 
     loadFlags();
     loadDefaults();
+    loadBlocks();
   }
 
   registerView('flags', { title: 'Flags and limits', group: 'site', render: renderFlagsView });

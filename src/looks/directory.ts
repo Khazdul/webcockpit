@@ -27,6 +27,12 @@
 //   only, `shareImage` sends it after the report it belongs to (once per
 //   character, image and session), `dropImage` lets go of a shelf image that
 //   was removed. A row's `image` is the copy's id (`lookImageUrl`).
+// - A blocked image (stage 81 part F, ADR 0177): a PUT refused with 403
+//   `image_blocked` (this copy) or `images_blocked` (every image of the
+//   owner) is remembered for the session and on the device
+//   (`wc.lookImgBlock`, BLOCK_MS), per character and image (`image`) or per
+//   character (`owner`), and not sent again meanwhile; `imageBlocked` tells
+//   the picker, which says so. The player's own view is unchanged.
 
 import { LOOK_FIND_MAX, LOOK_IMAGE_ID_PATTERN, LOOK_IMAGE_REF_PATTERN, LOOK_KEY_PATTERN, LOOK_NAME_PATTERN, LOOK_RACES, LOOK_SEXES, LOOK_SUBRACES, type LookReport } from '../../shared/cloud/api';
 import type { RaceKind, SubraceKind } from '../gmcp/race';
@@ -49,6 +55,12 @@ export const ASK_GAP_MS = 2000;
 export const PAUSE_MS = 60_000;
 export const RETRY_MS = 5 * 60_000;
 export const TIMEOUT_MS = 4000;
+/** Stage 81 part F: what remembers a blocked image on the device, and for how long (then the next session asks once more: an unblock shows). */
+export const LOOK_BLOCK_STORAGE = 'wc.lookImgBlock';
+export const BLOCK_MS = 24 * 3_600_000;
+
+/** Why the copy of an own image is not shown to others: this image was blocked, or every image of the owner. */
+export type ImageBlock = 'image' | 'owner';
 
 export type LookSpace = 'device' | 'account';
 
@@ -131,6 +143,9 @@ export class LookDirectory {
   private imageWanted: { name: string; ref: string; make: MakeCopy } | null = null;
   private readonly imageSent = new Map<string, string>();
   private readonly dropWanted = new Set<string>();
+  /** Stage 81 part F: the refusals as blocked, `image|<name>|<ref>` and `owner|<name>` -> when (this session's never expire). */
+  private readonly blocks = new Map<string, number>();
+  private readonly blockedNow = new Set<string>();
   private busy = false;
   private retrying = false;
   private readonly listeners = new Set<() => void>();
@@ -141,6 +156,66 @@ export class LookDirectory {
     this.idle = o.idle ?? defaultIdle;
     this.timer = o.timer ?? ((fn, ms) => setTimeout(fn, ms));
     this.loadCache();
+    this.loadBlocks();
+  }
+
+  // --- Blocked images (stage 81 part F) ---
+
+  private loadBlocks(): void {
+    let raw: unknown = null;
+    try {
+      const text = this.o.storage?.getItem(LOOK_BLOCK_STORAGE);
+      raw = text ? JSON.parse(text) : null;
+    } catch {
+      raw = null;
+    }
+    const b = raw && typeof raw === 'object' ? (raw as { v?: unknown; blocks?: unknown }) : null;
+    if (!b || b.v !== 1 || !b.blocks || typeof b.blocks !== 'object') return;
+    const now = this.now();
+    for (const [k, at] of Object.entries(b.blocks as Record<string, unknown>)) {
+      if (typeof at !== 'number' || !Number.isFinite(at) || at > now || now - at >= BLOCK_MS) continue;
+      const [kind, name, ref] = k.split('|');
+      if (!name || !LOOK_NAME_PATTERN.test(name)) continue;
+      if (kind === 'owner' ? ref !== undefined : kind !== 'image' || !ref || !LOOK_IMAGE_REF_PATTERN.test(ref)) continue;
+      this.blocks.set(k, at);
+    }
+  }
+
+  private saveBlocks(): void {
+    if (!this.o.storage) return;
+    const now = this.now();
+    const blocks: Record<string, number> = {};
+    for (const [k, at] of this.blocks) if (now - at < BLOCK_MS) blocks[k] = at;
+    try {
+      this.o.storage.setItem(LOOK_BLOCK_STORAGE, JSON.stringify({ v: 1, blocks }));
+    } catch {
+      // Full or blocked: the session remembers it.
+    }
+  }
+
+  private blockedKey(key: string): boolean {
+    if (this.blockedNow.has(key)) return true;
+    const at = this.blocks.get(key);
+    return at !== undefined && this.now() - at < BLOCK_MS;
+  }
+
+  /**
+   * Stage 81 part F: why your own image `ref` for the character `name` is
+   * not shown to other players (`owner`: none of your images is), or null.
+   */
+  imageBlocked(name: string | null | undefined, ref: string | null | undefined): ImageBlock | null {
+    if (!name) return null;
+    const n = name.toLowerCase();
+    if (this.blockedKey(`owner|${n}`)) return 'owner';
+    return ref && this.blockedKey(`image|${n}|${ref}`) ? 'image' : null;
+  }
+
+  private rememberBlock(kind: ImageBlock, name: string, ref: string): void {
+    const key = kind === 'owner' ? `owner|${name}` : `image|${name}|${ref}`;
+    this.blockedNow.add(key);
+    this.blocks.set(key, this.now());
+    this.saveBlocks();
+    this.emit();
   }
 
   // --- The cache ---
@@ -275,7 +350,10 @@ export class LookDirectory {
     const name = r.name.toLowerCase();
     const key = `${space}|${name}`;
     const next = { ...r, name };
-    if (this.refusedNames.has(key) || this.sent.get(key) === JSON.stringify(next)) return;
+    if (this.refusedNames.has(key)) return;
+    // What was sent already, unless another report of the name is still to go (or on its way): this one, the newest, follows it.
+    const other = this.want && this.want.space === space && this.want.r.name === name && JSON.stringify(this.want.r) !== JSON.stringify(next);
+    if (!other && this.sent.get(key) === JSON.stringify(next)) return;
     this.want = { space, r: next };
     this.unshareWanted = null;
     // A report that is not an own image lets the row's copy go (the Worker's
@@ -296,6 +374,11 @@ export class LookDirectory {
     if (this.o.space() !== 'account' || !LOOK_NAME_PATTERN.test(name) || !LOOK_IMAGE_REF_PATTERN.test(ref)) return;
     const n = name.toLowerCase();
     if (this.imageSent.get(n) === ref || this.imageWanted?.ref === ref && this.imageWanted.name === n) return;
+    // Stage 81 part F: refused as blocked: not sent again (this session, nor on this device for BLOCK_MS).
+    if (this.imageBlocked(n, ref)) {
+      if (this.imageWanted?.name === n) this.imageWanted = null;
+      return;
+    }
     this.imageWanted = { name: n, ref, make };
     this.kick();
   }
@@ -422,6 +505,16 @@ export class LookDirectory {
       this.imageSent.set(w.name, w.ref);
       this.imageWanted = null;
       return true;
+    }
+    // Stage 81 part F: blocked by the admin (another 403, a refused Origin, is tried again later).
+    if (res && res.status === 403) {
+      const code = ((await res.json().catch(() => null)) as { error?: unknown } | null)?.error;
+      if (code === 'image_blocked' || code === 'images_blocked') {
+        if (this.imageWanted === w) this.imageWanted = null;
+        this.imageSent.set(w.name, w.ref);
+        this.rememberBlock(code === 'images_blocked' ? 'owner' : 'image', w.name, w.ref);
+        return true;
+      }
     }
     return false;
   }

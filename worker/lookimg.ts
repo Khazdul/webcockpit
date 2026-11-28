@@ -23,6 +23,10 @@
 // - The GET serves a copy only while a row of its owner shows it, with long
 //   immutable caching (a new picture is a new id), `noindex`, `nosniff`, its
 //   own type and a CSP that runs nothing. Nothing of a request is logged.
+// - Stage 81 part F (ADR 0177, worker/lookblock.ts): an upload that would
+//   make a blocked copy, or comes from a blocked owner, is refused (403
+//   `image_blocked` / `images_blocked`) and stores nothing; the GET never
+//   serves a blocked copy (the block deleted it anyway).
 import {
   LOOK_IMAGE_ID_PATTERN,
   LOOK_IMAGE_REF_PATTERN,
@@ -44,6 +48,7 @@ import { accountLookOwner, reportAllowed } from './lookdir.ts';
 import type { D1, Deps, Env, R2 } from './runtime.ts';
 import { error, isOneOf, json } from './runtime.ts';
 import type { Authed } from './sessions.ts';
+import { BLOCKED_COPY, blockedUpload } from './lookblock.ts';
 import { readBytesCapped } from './stats.ts';
 
 export const LOOK_IMAGE_USER_PATH = '/api/u/look/image';
@@ -182,6 +187,9 @@ async function userPut(c: LookCtx): Promise<Response> {
   if (!held) return error('no_look', 409);
   if (held.owner !== owner) return error('look_owned', 409);
   const id = await lookImageId(pepper, owner, ref);
+  // Stage 81 part F (ADR 0177): a blocked copy or owner stores nothing.
+  const blocked = await blockedUpload(c.db, owner, id);
+  if (blocked) return error(blocked, 403);
   const have = await c.db.prepare('SELECT 1 AS x FROM look_image WHERE id = ?1').bind(id).first();
   if (!have) {
     // The object first: a row never names a missing object.
@@ -238,7 +246,7 @@ export async function lookImage(request: Request, env: Env, url: URL, deps: Deps
   if (!db || !bucket) return error('unavailable', 503);
   try {
     const row = await db
-      .prepare('SELECT i.type AS type FROM look_image i WHERE i.id = ?1 AND EXISTS (SELECT 1 FROM look_dir d WHERE d.image = i.id AND d.owner = i.owner)')
+      .prepare(`SELECT i.type AS type FROM look_image i WHERE i.id = ?1 AND EXISTS (SELECT 1 FROM look_dir d WHERE d.image = i.id AND d.owner = i.owner) AND NOT ${BLOCKED_COPY}`)
       .bind(id)
       .first<{ type: string }>();
     if (!row || !isOneOf(LOOK_SHARED_IMAGE_TYPES, row.type)) return error('not_found', 404);
