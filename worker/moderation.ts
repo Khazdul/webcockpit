@@ -290,10 +290,10 @@ async function accountAction(request: Request, env: Env, db: D1, url: URL, now: 
       where: 'EXISTS (SELECT 1 FROM account WHERE id = ?8 AND auth_hash = ?9)',
       binds: [row.id, row.auth_hash],
     });
-    const { deleted, pubs } = deletedBy(results);
+    const { deleted, pubs, lookImages } = deletedBy(results);
     // The password changed between the read and the batch: nothing was done.
     if (!deleted) return error('conflict', 409);
-    await afterDeletion(env, row.id, pubs);
+    await afterDeletion(env, row.id, pubs, lookImages);
     return publicChange(done(), true);
   }
   const line = lineOf(now, who, `account.${action}`, row.name, note);

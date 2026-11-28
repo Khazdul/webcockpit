@@ -10,6 +10,13 @@
 //   DELETE /api/u/look                                                the account
 //   POST   /api/look/find    {names}                                  anonymous
 //
+// Stage 81 part E (ADR 0176): a row may name the public copy of its owner's
+// own image (`image`, worker/lookimg.ts, which has the copy's routes). A
+// report says whether the look is an own image (`own`, optional); one that
+// is not clears the row's image, as a take-over by another owner does, and
+// the switch's DELETE takes the owner's copies with its rows. `find`
+// answers the image's id with the row.
+//
 // The public routes are JSON with `X-WC: 1` and the site's own Origin (the
 // view route's rule, worker/pub.ts), sent with `credentials: 'omit'`; the
 // account's go through accountApi with the session.
@@ -43,11 +50,12 @@ import {
 } from '../shared/cloud/api.ts';
 import { LOOK_TOKEN_IDS } from '../shared/cloud/look-tokens.ts';
 import { hasKeys } from './accounts.ts';
+import { dropAll, dropUnused } from './lookimg.ts';
 import { addressKey } from './address.ts';
 import { HOUR_MS, addressHash } from './attempts.ts';
 import { hmac, toB64url, utf8 } from './bytes.ts';
 import { flags } from './flags.ts';
-import { DAY_MS, type D1, type Deps, type Env, error, isOneOf, json } from './runtime.ts';
+import { DAY_MS, type D1, type Deps, type Env, type R2, error, isOneOf, json } from './runtime.ts';
 import type { Authed } from './sessions.ts';
 import { readCapped } from './stats.ts';
 
@@ -75,9 +83,10 @@ async function keyLookOwner(pepper: string, key: string): Promise<string> {
   return toB64url(await hmac(utf8(pepper), `wc-look|d|${key}`));
 }
 
-/** A report's row, checked field by field (null: not one). */
-export function reportOf(b: Record<string, unknown>): ({ name: string } & LookRow) | null {
-  const { name, race, subrace, sex, token } = b;
+/** A report's row, checked field by field (null: not one); `own` whether its look is an own image. */
+export function reportOf(b: Record<string, unknown>): ({ name: string; own: boolean } & LookRow) | null {
+  const { name, race, subrace, sex, token, own } = b;
+  if (own !== undefined && typeof own !== 'boolean') return null;
   if (typeof name !== 'string' || !LOOK_NAME_PATTERN.test(name)) return null;
   if (race !== null && !isOneOf(LOOK_RACES, race)) return null;
   if (subrace !== null && (typeof subrace !== 'string' || !Object.hasOwn(LOOK_SUBRACES, subrace))) return null;
@@ -85,11 +94,11 @@ export function reportOf(b: Record<string, unknown>): ({ name: string } & LookRo
   if (subrace !== null && LOOK_SUBRACES[subrace as keyof typeof LOOK_SUBRACES] !== race) return null;
   if (sex !== null && !isOneOf(LOOK_SEXES, sex)) return null;
   if (token !== null && (typeof token !== 'string' || !TOKENS.has(token))) return null;
-  return { name: name.toLowerCase(), race, subrace: subrace as LookRow['subrace'], sex, token };
+  return { name: name.toLowerCase(), race, subrace: subrace as LookRow['subrace'], sex, token, own: own === true };
 }
 
-/** The body as an object with exactly `keys`, or null. */
-async function bodyWith(request: Request, keys: readonly string[]): Promise<Record<string, unknown> | null> {
+/** The body as an object with exactly `keys` (and perhaps `optional`), or null. */
+async function bodyWith(request: Request, keys: readonly string[], optional: readonly string[] = []): Promise<Record<string, unknown> | null> {
   const text = await readCapped(request, LOOK_MAX_BODY_BYTES);
   let v: unknown = null;
   try {
@@ -97,10 +106,12 @@ async function bodyWith(request: Request, keys: readonly string[]): Promise<Reco
   } catch {
     v = null;
   }
-  return hasKeys(v, keys) ? v : null;
+  return hasKeys(v, keys, optional) ? v : null;
 }
 
 const REPORT_KEYS = ['name', 'race', 'subrace', 'sex', 'token'] as const;
+/** Stage 81 part E: an older client sends without it. */
+const REPORT_OPTIONAL = ['own'] as const;
 
 /**
  * Counts one report against a counter of the `attempt` table (a window of an
@@ -121,14 +132,18 @@ async function within(db: D1, key: string, now: number): Promise<boolean> {
 }
 
 /** Both counters of a report: the owner's and the address's (hashed under the day's pepper). */
-async function reportAllowed(db: D1, pepper: string, owner: string, address: string, now: number): Promise<boolean> {
+export async function reportAllowed(db: D1, pepper: string, owner: string, address: string, now: number): Promise<boolean> {
   const byOwner = await within(db, `look-o|${owner}`, now);
   const byAddress = await within(db, `look-a|${await addressHash(utf8(pepper), address, now)}`, now);
   return byOwner && byAddress;
 }
 
-/** Writes `row` for `owner` by the owner rule (see the file header). */
-async function store(db: D1, owner: string, row: { name: string } & LookRow, now: number): Promise<Response> {
+/**
+ * Writes `row` for `owner` by the owner rule (see the file header). The
+ * row's image stays only while the same owner reports an own image; a
+ * copy no row shows any more goes after the write.
+ */
+async function store(db: D1, bucket: R2 | undefined, owner: string, row: { name: string; own: boolean } & LookRow, now: number): Promise<Response> {
   const res = await db
     .prepare(
       `INSERT INTO look_dir (name, race, subrace, sex, token, owner, updated)
@@ -137,19 +152,27 @@ async function store(db: D1, owner: string, row: { name: string } & LookRow, now
           OR (SELECT COUNT(*) FROM look_dir WHERE owner = ?6) < ?9
        ON CONFLICT (name) DO UPDATE SET
          race = excluded.race, subrace = excluded.subrace, sex = excluded.sex, token = excluded.token,
+         image = CASE WHEN look_dir.owner = excluded.owner AND ?10 = 1 THEN look_dir.image ELSE NULL END,
          owner = excluded.owner, updated = excluded.updated
        WHERE look_dir.owner = excluded.owner OR look_dir.updated <= ?8`,
     )
-    .bind(row.name, row.race, row.subrace, row.sex, row.token, owner, now, now - LOOK_OWNED_DAYS * DAY_MS, LOOK_NAMES_PER_OWNER)
+    .bind(row.name, row.race, row.subrace, row.sex, row.token, owner, now, now - LOOK_OWNED_DAYS * DAY_MS, LOOK_NAMES_PER_OWNER, row.own ? 1 : 0)
     .run();
-  if ((res.meta.changes ?? 0) > 0) return empty();
+  // A take-over leaves the earlier owner's copy unshown (the GET needs a row
+  // of its owner); the daily cron deletes it.
+  if ((res.meta.changes ?? 0) > 0) {
+    if (!row.own) await dropUnused(db, bucket, owner);
+    return empty();
+  }
   const held = await db.prepare('SELECT owner, updated FROM look_dir WHERE name = ?1').bind(row.name).first<{ owner: string; updated: number }>();
   if (held && held.owner !== owner && held.updated > now - LOOK_OWNED_DAYS * DAY_MS) return error('look_owned', 409);
   return error('too_many_names', 409);
 }
 
-async function forget(db: D1, owner: string): Promise<Response> {
+async function forget(db: D1, bucket: R2 | undefined, owner: string): Promise<Response> {
   await db.prepare('DELETE FROM look_dir WHERE owner = ?1').bind(owner).run();
+  // Stage 81 part E: the owner's public copies with its rows.
+  await dropAll(db, bucket, owner);
   return empty();
 }
 
@@ -181,13 +204,14 @@ export async function lookPublic(request: Request, env: Env, url: URL, deps: Dep
     if (pepper.length < MIN_PEPPER) return error('looks_not_configured', 503);
     const db = env.DB;
     if (!db) return error('unavailable', 503);
-    const b = await bodyWith(request, request.method === 'PUT' ? ['key', ...REPORT_KEYS] : ['key']);
+    const b = await bodyWith(request, request.method === 'PUT' ? ['key', ...REPORT_KEYS] : ['key'], request.method === 'PUT' ? REPORT_OPTIONAL : []);
     if (!b || typeof b.key !== 'string' || !LOOK_KEY_PATTERN.test(b.key)) return badRequest();
     const row = request.method === 'PUT' ? reportOf(b) : null;
     if (request.method === 'PUT' && !row) return badRequest();
     const owner = await keyLookOwner(pepper, b.key);
     if (!(await reportAllowed(db, pepper, owner, address, now))) return error('rate_limited', 429);
-    return row ? await store(db, owner, row, now) : await forget(db, owner);
+    // Logged out there is no shelf, so no own image: `own` is ignored.
+    return row ? await store(db, env.FILES, owner, { ...row, own: false }, now) : await forget(db, env.FILES, owner);
   } catch {
     // A failing database. Nothing of the request is logged.
     return error('unavailable', 503);
@@ -201,11 +225,11 @@ async function find(request: Request, db: D1): Promise<Response> {
   if (!raw.every((n): n is string => typeof n === 'string' && LOOK_NAME_PATTERN.test(n))) return badRequest();
   const names = [...new Set(raw.map((n) => n.toLowerCase()))];
   const { results } = await db
-    .prepare('SELECT name, race, subrace, sex, token FROM look_dir WHERE name IN (SELECT value FROM json_each(?1))')
+    .prepare('SELECT name, race, subrace, sex, token, image FROM look_dir WHERE name IN (SELECT value FROM json_each(?1))')
     .bind(JSON.stringify(names))
     .all<{ name: string } & LookRow>();
   const looks: LookFindAnswer['looks'] = {};
-  for (const r of results) looks[r.name] = { race: r.race, subrace: r.subrace, sex: r.sex, token: r.token };
+  for (const r of results) looks[r.name] = { race: r.race, subrace: r.subrace, sex: r.sex, token: r.token, image: r.image ?? null };
   return json({ looks } satisfies LookFindAnswer);
 }
 
@@ -222,20 +246,20 @@ export interface LookCtx {
 }
 
 async function userPut(c: LookCtx): Promise<Response> {
-  const b = await bodyWith(c.request, REPORT_KEYS);
+  const b = await bodyWith(c.request, REPORT_KEYS, REPORT_OPTIONAL);
   const row = b ? reportOf(b) : null;
   if (!row) return badRequest();
   const pepper = c.env.AUTH_PEPPER ?? '';
   const owner = await accountLookOwner(pepper, (c.auth as Authed).account.id);
   if (!(await reportAllowed(c.db, pepper, owner, c.address, c.now))) return error('rate_limited', 429);
-  return store(c.db, owner, row, c.now);
+  return store(c.db, c.env.FILES, owner, row, c.now);
 }
 
 async function userDelete(c: LookCtx): Promise<Response> {
   const pepper = c.env.AUTH_PEPPER ?? '';
   const owner = await accountLookOwner(pepper, (c.auth as Authed).account.id);
   if (!(await reportAllowed(c.db, pepper, owner, c.address, c.now))) return error('rate_limited', 429);
-  return forget(c.db, owner);
+  return forget(c.db, c.env.FILES, owner);
 }
 
 /** `/api/u/look`'s methods (auth.ts checks the flag `looks` before it). */

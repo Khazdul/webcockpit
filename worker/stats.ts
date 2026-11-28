@@ -32,6 +32,7 @@ import { sweepPubs } from './pub.ts';
 import { sweepPrefixes } from './runs.ts';
 import { pruneSessions } from './sessions.ts';
 import { pruneLookDir } from './lookdir.ts';
+import { sweepLookImages } from './lookimg.ts';
 import { lookCount } from './lookdir-admin.ts';
 
 // --- The beat ---
@@ -367,6 +368,8 @@ export async function runCron(env: Env, cron: string, time: number, deps?: Deps)
       await sweepCommunity(env, time);
       // Stage 80 part E: directory rows not refreshed for 180 days.
       await pruneLookDir(db, time);
+      // Stage 81 part E: the public copies no row shows any more, and stray objects.
+      await sweepLookImages(env, time).catch(() => {});
     }
   } else {
     try {

@@ -30,6 +30,9 @@ const ACCOUNT_COLUMNS: Record<string, string> = {
   // worker/lookdir.ts `accountLookOwner`), so the search below cannot find it; deletionBatch deletes
   // the account's rows by it (worker/test/lookdir.test.ts proves it for both deletions).
   'look_dir.owner': 'a keyed hash, not the id: the rows are deleted with the account (stage 80 part E)',
+  // Stage 81 part E (migration 0010): the same keyed hash; deletionBatch deletes the copies' rows and
+  // afterDeletion their R2 objects (worker/test/lookimg.test.ts proves it for both deletions).
+  'look_image.owner': 'a keyed hash, not the id: the public copies are deleted with the account (stage 81 part E)',
 };
 
 /** A column whose name says it may hold an account id. */
