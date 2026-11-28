@@ -65,7 +65,8 @@ account's encrypted sync only.
   (`directory-feed.ts`) reports `own: true` when the character's stored
   look is an own image, and then `shareImage(name, shelfId, make)`; the
   directory sends the copy after the report (a copy needs its row), once
-  per name, image and session, made only when it is sent. A report without
+  per name, image and session (and again after a report without `own`,
+  which let it go), made only when it is sent. A report without
   `own` (a library look, the automatic one, an older client) clears the
   row's image, so changing your look away from the image removes it
   without a request of its own.
