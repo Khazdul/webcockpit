@@ -1002,10 +1002,11 @@ textarea.wc-cm-rinput {
 /* ------------------------------------------------------------- tokens */
 
 /* Looks (stage 81 part C, ADR 0174): the disc is the shared token
- * (token.css). In the thread one text row high before the sender's name
- * (at a bubble's start), its ring in the sender's colour (`--c`); a slot
- * whose look is not known is `hidden` and takes no room. */
-.wc-cm-tk {
+ * (token.css), its picture a shared background (token.ts `TokenSheet`).
+ * In the thread the slot is the disc itself, one text row high before the
+ * sender's name (at a bubble's start), its ring in the sender's colour
+ * (`--c`); a slot whose look is not known is `hidden` and takes no room. */
+.wc-comm .wc-cm-tk {
   display: inline-block;
   width: 1.1em;
   height: 1.1em;
@@ -1015,7 +1016,7 @@ textarea.wc-cm-rinput {
   user-select: none;
 }
 
-.wc-cm-tk[hidden] {
+.wc-comm .wc-cm-tk[hidden] {
   display: none;
 }
 

@@ -79,19 +79,15 @@ const directory = (page: Page, rows: Record<string, { race: string | null; subra
 
 const choose = (page: Page, name: string, id: string) => page.evaluate(([n, i]) => window.__wc!.app.looks!.choose(n as string, { src: 'lib', id: i as string }), [name, id] as const);
 
-/** Every picture in Comm has loaded (library pictures and the baked drawings). */
-const pictures = (page: Page) =>
-  expect
+/** Every picture in Comm is ready (a shared background: the library's, or the drawing once baked). */
+const pictures = async (page: Page) => {
+  await expect
     .poll(() =>
-      comm(page).evaluate((c) => {
-        const discs = [...c.querySelectorAll<HTMLElement>('.wc-tkd.is-por, .wc-tkd.is-lib')].filter((d) => d.offsetParent !== null);
-        return discs.every((d) => {
-          const img = d.querySelector('img');
-          return !!img && img.complete && img.naturalWidth > 0;
-        });
-      }),
+      comm(page).evaluate((c) => [...c.querySelectorAll<HTMLElement>('.wc-tkd.is-por, .wc-tkd.is-lib')].filter((d) => d.offsetParent !== null).every((d) => /\bwc-tkp-\d+/.test(d.className))),
     )
     .toBe(true);
+  await page.waitForTimeout(300); // the library's pictures decode
+};
 
 const shot = async (page: Page, name: string) => {
   await pictures(page);
@@ -109,7 +105,7 @@ test('a chat shows the token when the look is known, the initial when not; the t
   await expect(entry(page, 'public').locator('.wc-cm-av svg')).toHaveCount(1);
   // Public: your own lines carry your look; Gibur's slot is there but hidden (no room taken).
   await expect(slots(page, 'self').first()).toBeVisible();
-  await expect(slots(page, 'self').first().locator('.wc-tkd')).toHaveAttribute('data-look', 'drawn:dunadan:male');
+  await expect(slots(page, 'self').first()).toHaveAttribute('data-look', 'drawn:dunadan:male');
   await expect(slots(page, 'p:gibur').first()).toBeHidden();
   // The thread's text is unchanged by the slots (an image has no text).
   await expect(thread(page).locator('.wc-comm-msg').last()).toHaveText("You say 'ready when you are'");
@@ -122,9 +118,12 @@ test('a chat shows the token when the look is known, the initial when not; the t
   // An assignment for Gibur: the chat's disc, his lines in Public.
   await choose(page, 'Gibur', 'dwarf-m-warrior');
   await expect(entry(page, 'gibur').locator('.wc-cm-av .wc-tkd')).toHaveAttribute('data-look', 'lib:dwarf-m-warrior');
-  await expect(entry(page, 'gibur').locator('.wc-cm-av img')).toHaveAttribute('src', /\/tokens\/t\/dwarf-m-warrior\.webp$/);
+  // The picture is a shared background: one rule per picture, no <img> per disc.
+  await expect(entry(page, 'gibur').locator('.wc-cm-av .wc-tkd')).toHaveClass(/\bwc-tkp-\d+/);
+  expect(await entry(page, 'gibur').locator('.wc-cm-av .wc-tkd').evaluate((e) => getComputedStyle(e).backgroundImage)).toMatch(/\/tokens\/t\/dwarf-m-warrior\.webp/);
+  await expect(comm(page).locator('img')).toHaveCount(0);
   await expect(slots(page, 'p:gibur').first()).toBeVisible();
-  await expect(slots(page, 'p:gibur').first().locator('.wc-tkd')).toHaveAttribute('data-look', 'lib:dwarf-m-warrior');
+  await expect(slots(page, 'p:gibur').first()).toHaveAttribute('data-look', 'lib:dwarf-m-warrior');
   // The directory's row for Dori (a female dwarf, no token): the drawing.
   await directory(page, { dori: { race: 'dwarf', subrace: null, sex: 'female', token: null } });
   await expect(entry(page, 'dori').locator('.wc-cm-av .wc-tkd')).toHaveAttribute('data-look', 'drawn:dwarf:female');
@@ -188,12 +187,12 @@ test('the Group entry: the leader whole, smaller members, +n; joined and left ca
   await expect(grp.locator('.wc-tkc')).toHaveAttribute('data-n', '5');
   await entry(page, 'group').click();
   const joined = thread(page).locator('.wc-cm-note', { hasText: 'Thorin joined the group' });
-  await expect(joined.locator('.wc-cm-tk .wc-tkd')).toHaveAttribute('data-look', 'lib:dwarf-m-warrior');
+  await expect(joined.locator('.wc-cm-tk')).toHaveAttribute('data-look', 'lib:dwarf-m-warrior');
   // Lindir's look is not known: no token by "left".
   await expect(thread(page).locator('.wc-cm-note', { hasText: 'Lindir left the group' }).locator('.wc-cm-tk:visible')).toHaveCount(0);
   // A group tell in Group: the sender's token.
   await emit(page, 'Comm.Channel.Text', { channel: 'tells', talker: 'Dori', 'talker-type': 'player', text: "Dori tells the group 'trolls at the ford'" });
-  await expect(thread(page).locator('.wc-comm-msg', { hasText: 'trolls at the ford' }).locator('.wc-cm-tk .wc-tkd')).toHaveAttribute('data-look', 'drawn:dwarf:female');
+  await expect(thread(page).locator('.wc-comm-msg', { hasText: 'trolls at the ford' }).locator('.wc-cm-tk')).toHaveAttribute('data-look', 'drawn:dwarf:female');
   await shot(page, '81-c-group');
   await entry(page, 'group').screenshot({ path: `${IMG}/81-c-group-cluster.png` });
   // The group is gone: the icon again.

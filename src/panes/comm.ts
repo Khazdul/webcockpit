@@ -105,7 +105,7 @@ import { type IconName, iconSvg } from './icons';
 import { libraryNow, loadLibrary, onLibrary } from '../looks/library';
 import { SELF_COLOR, ringCss } from '../looks/ring';
 import { type CommLook, type CommSelf, CommLooks, commSlot, selfKey } from './comm-looks';
-import { type TokenFace, type TokenIcon, clusterEl, faceDisc, faceKey, paintToken } from './token';
+import { type TokenFace, type TokenSheet, clusterEl, faceDisc, faceKey, tokenSheet } from './token';
 import { type ClusterMember, clusterPick } from './token-model';
 import { type PaneTooltip, installPaneTooltip, setTip } from './pane-tooltip';
 import { paneShade } from './shade';
@@ -155,9 +155,6 @@ type ThreadItem = ChatEntry | GroupItem;
 const isGroupItem = (i: ThreadItem): i is GroupItem => 'kind' in i;
 const entryOf = (i: ThreadItem): ChatEntry | null => (isGroupItem(i) ? (i.kind === 'msg' ? i.entry : null) : i);
 const tsOf = (i: ThreadItem): number => (isGroupItem(i) ? (i.kind === 'msg' ? i.entry.msg.ts : i.note.ts) : i.msg.ts);
-
-/** The type icon a token falls back to (an NPC whose picture fails). */
-const NPC_ICON: TokenIcon = { icon: 'npc', color: 'var(--cm-dim)' };
 
 /** A grey for a member the hue table does not know (yet), as the Group pane's. */
 const NO_HUE = 0x8c8c8c;
@@ -277,6 +274,8 @@ export class CommPane extends PaneShell {
   private colTextTimer: ReturnType<typeof setTimeout> | null = null;
   /** The looks Comm draws (ADR 0174); `on` is false where none are drawn. */
   private readonly tk: CommLooks;
+  /** The pictures as shared backgrounds (one rule per picture, no <img> per message). */
+  private readonly sheet: TokenSheet;
   /** A look changed: the thread's tokens are painted again on the next render. */
   private tokensDirty = false;
   /** What your own look depended on at the last check (`selfKey`). */
@@ -304,6 +303,7 @@ export class CommPane extends PaneShell {
     // Looks where they are drawn (the live app; not the log player, the replay bundle or a test without a store).
     const looks = ctx.looks && !ctx.player ? ctx.looks : null;
     this.tk = new CommLooks({ looks, library: libraryNow, self: () => this.selfNow() });
+    this.sheet = tokenSheet(ctx.doc);
     this.root = div('wc-comm');
     this.col = div('wc-cm-col');
     this.pins = div('wc-cm-pins');
@@ -397,6 +397,8 @@ export class CommPane extends PaneShell {
       // A choice (or the picker's preview), the directory, an own image; the manifest's load.
       this.own(looks.subscribe(() => this.lookChanged()));
       this.own(onLibrary(() => this.lookChanged()));
+      // A drawing baked, a picture that failed.
+      this.own(this.sheet.subscribe(() => this.lookChanged()));
       this.selfLookKey = selfKey(this.selfNow());
       this.own(
         ctx.game.subscribe((part) => {
@@ -480,8 +482,8 @@ export class CommPane extends PaneShell {
     const pick = clusterPick(list, l.leader === null ? null : l.is('self', g.char.name) ? 'self' : l.leader);
     if (!pick) return null;
     const doc = this.ctx.doc;
-    const key = `${[pick.lead, ...pick.small].map(faceKey).join(',')}+${pick.more}`;
-    return { key, paint: () => clusterEl(doc, pick.lead, pick.small, pick.more) };
+    const key = `${[pick.lead, ...pick.small].map((f) => `${faceKey(f)}=${this.sheet.state(f)}`).join(',')}+${pick.more}`;
+    return { key, paint: () => clusterEl(doc, pick.lead, pick.small, pick.more, this.sheet.paint) };
   }
 
   /** A private chat's disc: the person's token when the look is known, else null (the initial). */
@@ -490,7 +492,8 @@ export class CommPane extends PaneShell {
     if (!r) return null;
     const ring = inkRing(ink);
     const doc = this.ctx.doc;
-    return { key: `${r.key}|${ring}`, paint: () => faceDisc(doc, { look: r.look, alt: r.alt, ring, src: r.src }, NPC_ICON) };
+    const face: TokenFace = { look: r.look, alt: r.alt, ring, src: r.src };
+    return { key: `${r.key}|${ring}|${this.sheet.state(face)}`, paint: () => faceDisc(doc, face, this.sheet.paint) };
   }
 
   /**
@@ -511,23 +514,14 @@ export class CommPane extends PaneShell {
     return el;
   }
 
-  /** Paints a slot with `face` (null: hidden); does nothing when it shows that already. */
+  /** Paints a slot (itself the disc) with `face` (null: hidden); writes only a change. */
   private paintSlot(el: HTMLElement, face: CommLook | null): void {
-    const key = face?.key ?? '';
-    if (el.dataset.k === key && el.dataset.k !== undefined) return;
-    el.dataset.k = key;
     if (!face) {
-      el.hidden = true;
-      el.replaceChildren();
+      if (!el.hidden) el.hidden = true;
       return;
     }
-    el.hidden = false;
-    let disc = el.firstElementChild as HTMLElement | null;
-    if (!disc) {
-      disc = this.ctx.doc.createElement('span');
-      el.append(disc);
-    }
-    paintToken(this.ctx.doc, disc, face.look, face.alt, NPC_ICON, face.src);
+    if (el.hidden) el.hidden = false;
+    this.sheet.paint(el, { look: face.look, alt: face.alt, ring: '', src: face.src }, 'wc-cm-tk');
   }
 
   /** After a look changed: every slot in the thread shows the new answer (only the changed ones are painted). */

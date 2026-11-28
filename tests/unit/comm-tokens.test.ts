@@ -222,14 +222,19 @@ describe('Comm pane tokens', () => {
     const mine = lines[1]!.querySelector<HTMLElement>('.wc-cm-tk')!;
     expect(mine.dataset.tk).toBe('self');
     expect(mine.hidden).toBe(false);
-    expect(mine.querySelector('.wc-tkd')!.getAttribute('data-look')).toBe('drawn:dunadan:male');
+    expect(mine.classList.contains('wc-tkd')).toBe(true);
+    expect(mine.dataset.look).toBe('drawn:dunadan:male');
     c.looks!.choose('Gibur', { src: 'lib', id: 'dwarf-m-warrior' });
     c.flush();
     // The same element, painted.
     expect(c.qa('.wc-comm-msg')[0]).toBe(lines[0]);
     expect(gib.hidden).toBe(false);
-    expect(gib.querySelector('.wc-tkd')!.getAttribute('data-look')).toBe('lib:dwarf-m-warrior');
-    expect(gib.querySelector('img')!.getAttribute('src')).toMatch(/tokens\/t\/dwarf-m-warrior\.webp$/);
+    expect(gib.dataset.look).toBe('lib:dwarf-m-warrior');
+    // The picture: a class whose rule in the sheet is the library's URL; no <img>.
+    const pic = [...gib.classList].find((c) => /^wc-tkp-\d+$/.test(c))!;
+    const rule = document.querySelector('style[data-wc="token-sheet"]')!.textContent!;
+    expect(rule).toMatch(new RegExp(`\\.${pic}\\[class\\]\\{background:url\\("[^"]*tokens/t/dwarf-m-warrior\\.webp"\\)`));
+    expect(c.qa('img')).toHaveLength(0);
   });
 
   it("a chat's disc: the initial, then the token; the Group's cluster while in a group", () => {
