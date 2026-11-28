@@ -116,11 +116,12 @@ test('after a replay: header, tiles, list and card, `ended`, the keys stay with 
   await expect(view(page).locator('.wc-st-tiles')).toBeHidden();
   await expect(view(page).locator('.wc-st-card')).toBeVisible();
 
-  // Reset layout forgets the place: the auto float again.
+  // The Standard layout (the reset, ADR 0175) forgets the place: the auto float again, off as by default.
   await page.locator('.wc-mb[data-mb="panes"]').click();
-  await page.locator('.wc-pop-foot [data-act="reset"]').click();
-  await page.locator('.wc-pop-foot [data-act="reset-yes"]').click();
+  await page.locator('.wc-pop [data-preset="standard"]').click();
   await expect.poll(() => page.evaluate(() => window.__wc!.settings.get().layout.floating.find((f) => f.id === 'statistics')?.auto)).toBe(true);
+  await expect(pane(page)).toBeHidden();
+  await page.locator('.wc-pop-row[data-pane="statistics"]').click();
   await expect(view(page)).toHaveAttribute('data-state', 'run');
   expect(errors).toEqual([]);
 });

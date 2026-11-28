@@ -55,6 +55,33 @@ after 0.24.0 shipped. It has three parts:
 - The preset that matches the current state is marked in the popup.
 - Desktop only. The phone's layout is its own (ADR 0136).
 
+### Presets as built (part B, ADR 0175)
+
+The data is `src/layout/presets.ts`; `tests/unit/layout-presets.test.ts`
+says at once if an edit would be repaired by the store or drop a pane at
+1920 × 1080 or 1366 × 768. Statistics is off and the UI pane at its
+default in all three. Screenshots: `docs/stages/img/81-b-<preset>.png`
+(1920 × 1080) and `81-b-<preset>-1366.png`; the popup in
+`81-b-popup.png` and `81-b-popup-paper.png`.
+
+- **Standard**: `defaultLayout()` and the default pane toggles. The right
+  dock: Character (off) and the map spanning the top, Group (screen edge)
+  and Spells in two 25-cell lanes, Comm and UI spanning the bottom.
+  It is the reset: it also forgets the temporary panes' places.
+- **PvP**: the right dock, two 30-cell lanes. Next to the text:
+  Character (9 rows) and Group (24), both red. At the screen edge: the
+  map (24 rows) and Spells (12). Comm spans the bottom, 6 rows. All
+  framed and glass; the map unframed and clear as by default.
+- **Airy**: one 32-cell lane on the right: Group (12 rows) over Comm
+  (24, it takes what is left); Character and Spells off (kept in that
+  lane). The map floats at its auto spot over the text's top-right
+  corner. Every pane without frame and glass.
+
+Applying keeps the script panes' places and toggles. The state replaced
+is kept in `settings.layoutUndo` (saved, synced with the settings);
+"Previous layout" swaps it back and forth and shows only while it
+differs from what is shown. The matching preset has a dot.
+
 ### Comm tokens
 
 - One place resolves a name to a look (`src/looks/resolve.ts`, as Group
@@ -70,9 +97,9 @@ after 0.24.0 shipped. It has three parts:
 
 ## Tasks
 
-- [ ] A. Menu bar order; `barCells` and the tests follow.
-- [ ] B. Presets: data, apply, Previous layout, Standard replaces Reset,
-      active mark; unit tests and e2e; ADR.
+- [x] A. Menu bar order; `barCells` and the tests follow.
+- [x] B. Presets: data, apply, Previous layout, Standard replaces Reset,
+      active mark; unit tests and e2e; ADR (0175).
 - [ ] C. Comm tokens: shared token module, column (chats, Group
       cluster), thread (messages, notes); unit tests and e2e; ADR.
 - [ ] D. Merge, full e2e alone, test guide, session log.

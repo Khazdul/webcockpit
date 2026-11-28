@@ -22,6 +22,7 @@ import {
   type PaneId,
   type ScriptPaneId,
   appendToDock,
+  builtinLayout,
   defaultDockSize,
   defaultMapFloat,
   defaultStatsFloat,
@@ -58,6 +59,7 @@ import {
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
   type InputSettings,
+  type LayoutSnapshot,
   MAP_HOVER_MODES,
   MAP_HOVER_SIZES,
   type MapperSettings,
@@ -605,6 +607,21 @@ export function migrateWindows(raw: unknown): WindowSettings {
   return out;
 }
 
+/**
+ * The layout undo slot from anything (ADR 0175): null unless it holds a
+ * layout with docks; the layout repaired as any stored one and cut to its
+ * built-in panes, every built-in pane's toggles (a damaged entry: the
+ * default).
+ */
+export function migrateLayoutUndo(raw: unknown): LayoutSnapshot | null {
+  if (!isObj(raw) || !isObj(raw.layout) || !isObj(raw.layout.docks)) return null;
+  const d = defaultSettings().panes;
+  const p = isObj(raw.panes) ? raw.panes : {};
+  const panes = {} as LayoutSnapshot['panes'];
+  for (const id of PANE_IDS) panes[id] = paneEntry(p[id], d[id]);
+  return { layout: builtinLayout(migrateLayout(raw.layout)), panes };
+}
+
 /** The phone's settings from anything (additive in stage 51, ADR 0136 §13: absent is the defaults). */
 export function migratePhone(raw: unknown): PhoneSettings {
   const d = defaultPhoneSettings();
@@ -787,6 +804,7 @@ export function migrateSettings(raw: unknown, opts: MigrateOptions = {}): Settin
     weather: migrateWeather(s.weather, opts.phone ?? false),
     windows: migrateWindows(s.windows),
     phone,
+    layoutUndo: migrateLayoutUndo(s.layoutUndo),
   };
 }
 

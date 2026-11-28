@@ -2,8 +2,12 @@
 // with a toggle switch, the built-in panes first (PANE_IDS order, without
 // MENU_HIDDEN: the UI pane, ADR 0167), then
 // the running script panes under a "Script panes" subhead (label and a
-// dim script name). Reset layout asks inline: `Reset layout?` Reset /
-// Cancel. Every change goes straight to the settings store, and the rows
+// dim script name). Under them the "Layouts" section (stage 81, ADR 0175):
+// one row per preset (src/layout/presets.ts), applied at once with a
+// click, the one the current layout matches marked with a dot; and
+// "Previous layout" while the last preset's undo slot differs from what
+// is shown. Standard replaced the old "Reset layout" and its confirm.
+// Every change goes straight to the settings store, and the rows
 // follow the store and the script panes while open. Statistics is the last
 // built-in row (ADR 0109); switched on without a place of its own it opens
 // as a float centred over the game text.
@@ -13,12 +17,13 @@
 // buttons; Enter or Space press the focused one; Tab and Shift+Tab wrap
 // inside it (popup.ts). A click on a row keeps the focus on that row.
 
-import { forgetTempPlaces } from '../layout/temp-places';
-import { MENU_HIDDEN, PANE_IDS, PANE_LABELS, type PaneId, defaultLayout } from '../layout/types';
+import { activePreset, applyPreset, hasPreviousLayout, restorePreviousLayout } from '../layout/preset-state';
+import { LAYOUT_PRESETS, STANDARD_PRESET } from '../layout/presets';
+import { MENU_HIDDEN, PANE_IDS, PANE_LABELS, type PaneId } from '../layout/types';
 import type { ScriptPaneInfo } from '../layout/cockpit';
 import type { SettingsStore } from '../settings';
 import { paneSettingsOf } from '../settings/types';
-import { arrowFocus, closeButton, ghostButton, plainKey, popupPanel } from './popup';
+import { arrowFocus, closeButton, plainKey, popupPanel } from './popup';
 
 /** The running script panes, following changes (the cockpit's). */
 export interface ScriptPaneSource {
@@ -32,6 +37,8 @@ export interface PanesPopupOptions {
   scriptPanes: ScriptPaneSource;
   /** Close the popup; `refocus` gives the input its focus back. */
   close: (refocus: boolean) => void;
+  /** Its height changed while open (rows came or went): the bar places it again above itself. */
+  resized?: () => void;
 }
 
 export interface PaneRow {
@@ -57,10 +64,12 @@ export function togglePane(settings: SettingsStore, id: PaneId): void {
   });
 }
 
-/** Options → Reset layout's work: the default layout, temporary script panes at their default place. */
+/**
+ * The reset: the Standard preset (ADR 0175; it replaced "Reset layout"),
+ * undoable with "Previous layout", temporary script panes at their default place.
+ */
 export function resetLayout(settings: SettingsStore): void {
-  settings.update({ layout: defaultLayout() });
-  forgetTempPlaces();
+  applyPreset(settings, STANDARD_PRESET);
 }
 
 interface RowEls {
@@ -73,10 +82,11 @@ export class PanesPopup {
   readonly el: HTMLDivElement;
   private readonly o: PanesPopupOptions;
   private readonly list: HTMLDivElement;
-  private readonly foot: HTMLDivElement;
+  private readonly layouts: HTMLDivElement;
+  private readonly presetBtns = new Map<string, HTMLButtonElement>();
+  private readonly prevBtn: HTMLButtonElement;
   private rows = new Map<string, RowEls>();
   private rowKey = '';
-  private confirming = false;
   private readonly offs: Array<() => void> = [];
 
   constructor(o: PanesPopupOptions) {
@@ -91,30 +101,76 @@ export class PanesPopup {
     head.append(title, closeButton(doc, () => o.close(true)));
     this.list = doc.createElement('div');
     this.list.className = 'wc-pop-list';
-    this.foot = doc.createElement('div');
-    this.foot.className = 'wc-pop-foot';
-    this.el.append(head, this.list, this.foot);
+    this.layouts = doc.createElement('div');
+    this.layouts.className = 'wc-pop-layouts';
+    this.prevBtn = this.buildLayouts();
+    this.el.append(head, this.list, this.layouts);
     this.el.addEventListener('keydown', this.onKey);
     this.offs.push(
       o.settings.subscribe(() => this.draw()),
       o.scriptPanes.subscribe(() => this.draw()),
     );
     this.draw();
-    this.drawFoot();
+  }
+
+  /** The "Layouts" section: a row per preset, then "Previous layout"; returns that row. */
+  private buildLayouts(): HTMLButtonElement {
+    const doc = this.o.doc;
+    const sub = doc.createElement('div');
+    sub.className = 'wc-pop-sub';
+    sub.id = 'wc-pop-layouts-h';
+    sub.textContent = 'Layouts';
+    const group = doc.createElement('div');
+    group.setAttribute('role', 'radiogroup');
+    group.setAttribute('aria-labelledby', sub.id);
+    const row = (label: string, mark: HTMLElement, fn: () => void): HTMLButtonElement => {
+      const btn = doc.createElement('button');
+      btn.type = 'button';
+      btn.className = 'wc-pop-row';
+      const lb = doc.createElement('span');
+      lb.className = 'wc-pop-lb';
+      lb.textContent = label;
+      btn.append(lb, mark);
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        fn();
+      });
+      return btn;
+    };
+    for (const p of LAYOUT_PRESETS) {
+      const dot = doc.createElement('span');
+      dot.className = 'wc-pop-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      const btn = row(p.label, dot, () => applyPreset(this.o.settings, p));
+      btn.dataset.preset = p.id;
+      btn.setAttribute('role', 'radio');
+      btn.title = p.description;
+      btn.setAttribute('aria-description', p.description);
+      this.presetBtns.set(p.id, btn);
+      group.append(btn);
+    }
+    const back = doc.createElement('span');
+    back.className = 'wc-pop-back';
+    back.setAttribute('aria-hidden', 'true');
+    back.textContent = '↶';
+    const prev = row('Previous layout', back, () => restorePreviousLayout(this.o.settings));
+    prev.dataset.act = 'previous';
+    prev.hidden = true;
+    prev.title = 'Back to the layout before the last one picked here';
+    this.layouts.append(sub, group, prev);
+    return prev;
   }
 
   private readonly onKey = (e: KeyboardEvent): void => {
     if (e.key === 'Escape' && plainKey(e)) {
       e.preventDefault();
       e.stopPropagation();
-      if (this.confirming) {
-        this.setConfirming(false);
-        return;
-      }
       this.o.close(true);
       return;
     }
-    const items = [...this.list.querySelectorAll<HTMLElement>('button'), ...this.foot.querySelectorAll<HTMLElement>('button')];
+    const items = [...this.list.querySelectorAll<HTMLElement>('button'), ...this.layouts.querySelectorAll<HTMLElement>('button')].filter(
+      (b) => !b.hidden,
+    );
     if (plainKey(e) && arrowFocus(e, items)) e.preventDefault();
   };
 
@@ -123,7 +179,9 @@ export class PanesPopup {
     const doc = this.o.doc;
     const rows = paneRows(this.o.scriptPanes.list());
     const key = rows.map((r) => `${r.id}\u0000${r.label}`).join('\u0001');
+    let grew = false;
     if (key !== this.rowKey) {
+      grew = this.rowKey !== '';
       const focused = [...this.rows].find(([, r]) => r.btn === doc.activeElement)?.[0];
       this.rowKey = key;
       this.rows = new Map();
@@ -162,42 +220,25 @@ export class PanesPopup {
       this.list.replaceChildren(...nodes);
       if (focused) this.rows.get(focused)?.btn.focus({ preventScroll: true });
     }
-    const panes = this.o.settings.get().panes;
+    const s = this.o.settings.get();
     for (const [id, r] of this.rows) {
-      const on = paneSettingsOf(panes, id as PaneId).on;
+      const on = paneSettingsOf(s.panes, id as PaneId).on;
       r.btn.setAttribute('aria-pressed', String(on));
       r.label.classList.toggle('is-off', !on);
       r.toggle.classList.toggle('is-on', on);
     }
-  }
-
-  private setConfirming(on: boolean): void {
-    this.confirming = on;
-    this.drawFoot();
-  }
-
-  private drawFoot(): void {
-    const doc = this.o.doc;
-    const hadFocus = this.foot.contains(doc.activeElement);
-    if (this.confirming) {
-      const q = doc.createElement('span');
-      q.className = 'wc-pop-q';
-      q.textContent = 'Reset layout?';
-      const yes = ghostButton(doc, 'wc-pop-btn is-danger', 'Reset', () => {
-        resetLayout(this.o.settings);
-        this.setConfirming(false);
-      });
-      yes.dataset.act = 'reset-yes';
-      const no = ghostButton(doc, 'wc-pop-btn', 'Cancel', () => this.setConfirming(false));
-      no.dataset.act = 'reset-no';
-      this.foot.replaceChildren(q, yes, no);
-      if (hadFocus) no.focus({ preventScroll: true });
-    } else {
-      const b = ghostButton(doc, 'wc-pop-btn', 'Reset layout', () => this.setConfirming(true));
-      b.dataset.act = 'reset';
-      this.foot.replaceChildren(b);
-      if (hadFocus) b.focus({ preventScroll: true });
+    const active = activePreset(s);
+    for (const [id, btn] of this.presetBtns) {
+      btn.setAttribute('aria-checked', String(id === active));
+      btn.querySelector('.wc-pop-dot')?.classList.toggle('is-on', id === active);
     }
+    const prev = hasPreviousLayout(s);
+    if (!prev && doc.activeElement === this.prevBtn) this.presetBtns.values().next().value?.focus({ preventScroll: true });
+    if (this.prevBtn.hidden === prev) {
+      this.prevBtn.hidden = !prev;
+      grew = true;
+    }
+    if (grew) this.o.resized?.();
   }
 
   dispose(): void {

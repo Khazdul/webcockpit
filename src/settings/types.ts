@@ -124,6 +124,16 @@ export function paneSettingsOf(panes: Readonly<PaneSettingsMap>, id: PaneId): Pa
   return (panes as Readonly<Record<string, PaneSettings | undefined>>)[id] ?? SCRIPT_PANE_DEFAULTS;
 }
 
+/**
+ * The built-in panes' layout and toggles (ADR 0175): what a layout preset
+ * sets, and the one undo slot (`Settings.layoutUndo`) that keeps what the
+ * last preset replaced. `layout` holds the built-in panes only.
+ */
+export interface LayoutSnapshot {
+  layout: LayoutModel;
+  panes: Record<BuiltinPaneId, PaneSettings>;
+}
+
 /** Which unlabeled NPCs the Group pane shows (Inv §2.3, ADR 0016). */
 export type GroupNpcMode = 'off' | 'labeled' | 'all';
 export const GROUP_NPC_MODES: readonly GroupNpcMode[] = ['off', 'labeled', 'all'];
@@ -727,6 +737,11 @@ export interface Settings {
   windows: WindowSettings;
   /** The phone's layout in the live game (ADR 0136 §13); ignored on a computer. */
   phone: PhoneSettings;
+  /**
+   * What the last layout preset replaced (ADR 0175): the Panes popup's
+   * "Previous layout" swaps it back. Null before any preset. Additive.
+   */
+  layoutUndo: LayoutSnapshot | null;
 }
 
 /**
@@ -850,6 +865,7 @@ export function defaultSettings(): Settings {
     weather: { enabled: true, sky: true, daySky: true, precipitation: true, lightning: true, fog: true, darkness: true, body: true, balloons: false },
     windows: { profile: null, scripts: null },
     phone: defaultPhoneSettings(),
+    layoutUndo: null,
   };
 }
 

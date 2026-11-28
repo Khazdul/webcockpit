@@ -197,6 +197,27 @@ export function normalizeDock(d: DockState, dock: DockId): void {
 }
 
 /**
+ * The built-in panes' part of a layout (ADR 0175, presets): a copy of `m`
+ * without the script panes (ordinary and temporary), each dock normalised
+ * again (an emptied lane goes, spans fold into a single lane).
+ */
+export function builtinLayout(m: Readonly<LayoutModel>): LayoutModel {
+  const keep = (ps: readonly DockPane[]): DockPane[] => ps.filter((p) => isBuiltinPaneId(p.id)).map((p) => ({ ...p }));
+  const docks = {} as LayoutModel['docks'];
+  for (const dock of DOCK_IDS) {
+    const d = m.docks[dock];
+    const out: DockState = {
+      lanes: d.lanes.map((l) => ({ size: l.size, panes: keep(l.panes) })),
+      head: keep(d.head),
+      tail: keep(d.tail),
+    };
+    normalizeDock(out, dock);
+    docks[dock] = out;
+  }
+  return { docks, floating: m.floating.filter((f) => isBuiltinPaneId(f.id)).map((f) => ({ ...f })) };
+}
+
+/**
  * Appends `pane` to lane 0 of `dock` in `docks` (mutates), creating the
  * lane at the dock's default size when the dock is empty (ADR 0064:
  * migration of missing built-ins, script-pane placement).

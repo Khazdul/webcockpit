@@ -122,7 +122,7 @@ afterEach(() => {
 });
 
 describe('menu bar layout', () => {
-  it('takes the clock strip’s place: clock, dot | four icons | exit', () => {
+  it('takes the clock strip’s place: clock, dot | profile scripts settings | panes exit', () => {
     const t = setup();
     expect(t.row.lastElementChild).toBe(t.bar.el);
     expect(t.bar.bar.firstElementChild).toBe(t.clockEl);
@@ -133,9 +133,9 @@ describe('menu bar layout', () => {
       'wc-mb-sep',
       'profile',
       'scripts',
-      'panes',
       'settings',
       'wc-mb-sep',
+      'panes',
       'exit',
     ]);
     expect(t.bar.bar.style.width).toBe(`calc(${barCells(false)} * var(--cell-w))`);
@@ -171,7 +171,9 @@ describe('menu bar layout', () => {
     const t = setup({ fullscreen: true });
     const fs = t.btn('fullscreen')!;
     expect(fs).not.toBeNull();
-    expect(fs.previousElementSibling?.className).toBe('wc-mb-sep');
+    // Stage 81: `| PANES FULLSCREEN EXIT`.
+    expect((fs.previousElementSibling as HTMLElement | null)?.dataset.mb).toBe('panes');
+    expect((fs.nextElementSibling as HTMLElement | null)?.dataset.mb).toBe('exit');
     expect(t.bar.bar.style.width).toBe(`calc(${barCells(true)} * var(--cell-w))`);
     expect(t.tip(fs)).toBe('Fullscreen');
     fs.click();
@@ -492,7 +494,7 @@ describe('bar popups', () => {
     const t = setup();
     t.bar.open('panes');
     const pop = t.bar.popupEl!;
-    const items = [...pop.querySelectorAll<HTMLElement>('button')];
+    const items = [...pop.querySelectorAll<HTMLElement>('button')].filter((b) => !b.hidden);
     expect(items.length).toBeGreaterThan(2);
     const last = items[items.length - 1]!;
     // Shift+Tab from the first row goes back over the X to the last button and on.
@@ -577,33 +579,57 @@ describe('Panes popup', () => {
     expect(document.activeElement).toBe(row(t, 'timers'));
     t.key(row(t, 'timers'), 'ArrowUp');
     t.key(row(t, 'character'), 'ArrowUp');
-    expect((document.activeElement as HTMLElement).dataset.act).toBe('reset');
+    // The last row: the last preset (Previous layout is hidden without an undo slot).
+    expect((document.activeElement as HTMLElement).dataset.preset).toBe('airy');
   });
 
-  it('resets the layout after an inline confirm', () => {
+  it('applies a preset at once, marks it, and swaps back with Previous layout (ADR 0175)', () => {
     const t = setup();
     localStorage.setItem(TEMP_PLACES_KEY, '{"a/~b":[1,2,3,4]}');
-    t.settings.update((d) => {
-      d.layout.docks.right.lanes = [];
-    });
     t.bar.open('panes');
-    const foot = () => t.bar.popupEl!.querySelector('.wc-pop-foot')!;
-    const act = (a: string) => foot().querySelector<HTMLButtonElement>(`[data-act="${a}"]`)!;
-    act('reset').click();
-    expect(foot().textContent).toBe('Reset layout?ResetCancel');
-    act('reset-no').click();
-    expect(foot().textContent).toBe('Reset layout');
-    expect(t.settings.get().layout).not.toEqual(defaultLayout());
-    act('reset').click();
-    // Esc in the confirm cancels it, not the popup.
-    t.key(t.bar.popupEl!, 'Escape');
-    expect(t.bar.openPopup).toBe('panes');
-    expect(foot().textContent).toBe('Reset layout');
-    act('reset').click();
-    act('reset-yes').click();
-    expect(t.settings.get().layout).toEqual(defaultLayout());
+    const el = t.bar.popupEl!;
+    const preset = (id: string) => el.querySelector<HTMLButtonElement>(`[data-preset="${id}"]`)!;
+    const prev = el.querySelector<HTMLButtonElement>('[data-act="previous"]')!;
+    const checked = () =>
+      [...el.querySelectorAll('[data-preset]')].filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => (b as HTMLElement).dataset.preset);
+    expect([...el.querySelectorAll('.wc-pop-layouts .wc-pop-row')].map((b) => b.textContent)).toEqual(['Standard', 'PvP', 'Airy', 'Previous layout↶']);
+    expect(el.querySelector('.wc-pop-foot')).toBeNull();
+    expect(prev.hidden).toBe(true);
+    const before = t.settings.get().layout;
+    preset('pvp').click();
+    expect(checked()).toEqual(['pvp']);
+    expect(t.settings.get().panes.group.color).toBe('red');
+    expect(prev.hidden).toBe(false);
+    // Not the reset: the temporary panes' places stay.
+    expect(localStorage.getItem(TEMP_PLACES_KEY)).not.toBeNull();
+    prev.click();
+    expect(t.settings.get().layout).toEqual(before);
+    expect(checked()).not.toContain('pvp');
+    // It toggles: PvP was kept as the previous one.
+    prev.click();
+    expect(checked()).toEqual(['pvp']);
+    // Standard is the reset: the default layout, and the temporary places forgotten.
+    preset('standard').click();
+    expect(checked()).toEqual(['standard']);
+    expect(t.settings.get().layout.docks).toEqual(defaultLayout().docks);
     expect(localStorage.getItem(TEMP_PLACES_KEY)).toBeNull();
-    expect(foot().textContent).toBe('Reset layout');
+    preset('airy').click();
+    expect(checked()).toEqual(['airy']);
+    t.key(el, 'Escape');
+    expect(t.bar.openPopup).toBeNull();
+  });
+
+  it('is placed again when Previous layout comes or goes (it never grows over the bar)', () => {
+    const t = setup();
+    t.bar.open('panes');
+    const el = t.bar.popupEl!;
+    const spy = vi.spyOn(el, 'offsetHeight', 'get');
+    el.querySelector<HTMLButtonElement>('[data-preset="pvp"]')!.click();
+    // placePopup reads the height to put the popup above the bar.
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    t.key(el, 'Escape');
+    expect(t.bar.openPopup).toBeNull();
   });
 });
 
