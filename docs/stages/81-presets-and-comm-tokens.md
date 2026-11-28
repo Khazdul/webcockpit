@@ -235,6 +235,85 @@ differs from what is shown. The matching preset has a dot.
   (15), `tests/e2e/looks-shared.spec.ts` (6 × 2 browsers),
   `tests/e2e-worker/looks-shared-worker.spec.ts` (the real Worker, D1 and R2).
 
+## Part F — a lasting block of an image (the owner, 2026-11-28)
+
+### The owner's decisions
+
+- The admin's removal of a row is not enough: the player's next session
+  sends the image again. The owner wants a **lasting block**: of one image
+  (by its id), and, stronger, of **every image of a player** (the owner
+  behind a row). The rest of the directory keeps working for them.
+- Unblock for both, and a list of current blocks, on /admin next to how
+  looks are managed today (Flags and limits → Shared looks).
+- The player sees a short plain line that the image is not shown to
+  others, with the abuse address; their own view is unchanged.
+- /privacy (and About) say a reported image can be blocked.
+
+### Design (decided by the build, ADR 0177)
+
+- Migration `0011_look_image_blocks.sql`: `look_block (kind, id, owner,
+  name, created, note)`, `(kind, id)` the key; `kind` `image` (the copy's
+  id) or `owner` (the owner hash). No player text; the admin's note cut to
+  200 characters.
+- A block deletes at once (the copy's row and R2 object, `image = NULL` on
+  every row showing it) and refuses later uploads: 403 `image_blocked` /
+  `images_blocked`, nothing stored. The same shelf image keeps its id
+  (ADR 0176), so it stays blocked. The cron touches no block.
+- Delete account deletes the owner's blocks: a new account is a new owner
+  hash, so a kept block could never apply (ADR 0177 "Delete account takes
+  its blocks").
+- The client remembers a refusal for the session and on the device for
+  24 h (`wc.lookImgBlock`), then the next session tries once more, so an
+  unblock shows within a day.
+
+### Tasks
+
+- [x] F1. Worker: `worker/lookblock.ts` (admin list, block, unblock, the
+      admin's view of a copy), the upload's refusal, the GET's guard,
+      `deletionBatch`, migration 0011; the admin row's `image` and
+      `imagesBlocked`.
+- [x] F2. Admin page: the row's image, "Block image", "Block all images of
+      this player", the "Blocked images" list with Unblock.
+- [x] F3. Client: the refusal remembered, not re-sent; the picker's share
+      note and the shelf's line.
+- [x] F4. /privacy and About; ADR 0177; worker, unit and e2e tests.
+- [ ] F5. Staging deploy (migration 0011) with part E's.
+
+### Part F as built (ADR 0177)
+
+- **Routes** (Access; writes with `X-WC` and the Origin):
+  `GET /api/admin/look-blocks`, `POST /api/admin/look-blocks`
+  `{kind: 'image'|'owner', name | image, note?}` (404 nothing named, 409
+  `no_image`, 409 `already_blocked`), `DELETE
+  /api/admin/look-blocks/<kind>/<id>` `{note?}`, `GET
+  /api/admin/look-img/<id>` (the stored copy, `no-store`). Logged as
+  `look.block-image`, `look.block-owner`, `look.unblock-image`,
+  `look.unblock-owner` (the Log view's moderation filter).
+- **Admin page** (Flags and limits → Shared looks): Look up shows the row,
+  the shared image (96 px, through the admin route) and the buttons
+  "Block image", "Block all images of this player" (left out when the
+  player's images are blocked already: "No shared image: this player's
+  images are blocked.") and "Remove", each with the confirm modal and its
+  note. A new card "Blocked images": a table (Block, Name, Since, Note)
+  with "Unblock" and its confirm.
+- **Texts for the player** (the picker's share note, desktop and phone,
+  and My images under the chosen image): "Not shown to other players: this
+  image was blocked. Write to abuse@mumecockpit.com if you think this is
+  wrong." / "Your images are not shown to other players. Write to
+  abuse@mumecockpit.com if you think this is wrong."
+- **/privacy** "Your image": "A reported image can be blocked: it is then
+  deleted from the site and no longer shown to other players, also when it
+  is sent again; you still see it yourself." **About**: "…, and a reported
+  image can be blocked from being shown to others."
+- **A fix on the way**: a look changed and changed back before its report
+  went sent the report in between, not the newest (`report` now compares
+  with what is pending too).
+- **Tests**: `worker/test/lookblock.test.ts` (6), `tests/unit/looks-blocked.test.ts`
+  (9), `tests/unit/admin-page-flags.test.ts` (+3), `tests/e2e/looks-shared.spec.ts`
+  (+2 × 2 browsers), `tests/e2e-worker/looks-shared-worker.spec.ts` (+1 × 2
+  browsers; the block written into the local D1, as `wrangler dev` has no
+  Access).
+
 ## Test guide
 
 On the owner's dev server (5173: restart it first, it keeps the version it
@@ -281,6 +360,27 @@ was started with) or on staging once deployed. Desktop, live game.
 - /privacy → Shared looks: the new "Your image" row and the names asked.
 - Feedback wanted: the line on the shelf, and whether 128 px is sharp
   enough on the map.
+
+### 5. Blocking an image (part F; /admin on staging once deployed)
+- Logged in on a second device or browser, choose an own image for your
+  character (as in step 4) and check that another player sees it.
+- /admin → Flags and limits → Shared looks: look up the character. The
+  row shows the shared image. Press "Block image" (a note is optional) and
+  confirm. The image is gone for the other player at once (after their
+  cached answer, at most a day; a reload after clearing `wc.lookDir` shows
+  it at once), and the "Blocked images" list has the block.
+- On the player's side: open the look picker. The share line says "Not
+  shown to other players: this image was blocked. …", My images says the
+  same under the image; your own token is still the image. Reload and
+  play again: the image is not sent again (no 403 in the network tab).
+- "Block all images of this player": every image of the player goes; the
+  picker says "Your images are not shown to other players. …"; race and
+  library token still work for them.
+- "Unblock" in the list: the image shows again from the player's next
+  session (on the same device within a day, or at once after clearing
+  `wc.lookImgBlock`).
+- /privacy → Shared looks → "Your image": the sentence on blocking.
+- Feedback wanted: the admin page's buttons and the player's wording.
 
 ## Owner feedback
 
