@@ -38,6 +38,7 @@ import { type VitalTone, vitalTone } from '../gmcp/vital-tone';
 import type { Library } from '../looks/library';
 import { type DirectoryLook, type Look, autoMember, resolveMember } from '../looks/resolve';
 import { ringCss } from '../looks/ring';
+import { lookKey } from './token-model';
 import type { LookRef } from '../looks/types';
 import { type IconName, positionIcon, STATUS_ICON } from './icons';
 import { type GroupColors, resolveColor, signalColors } from './palette';
@@ -400,19 +401,8 @@ export function tokenView(m: Member, env: TokenEnv): TokenView {
   return out;
 }
 
-/** What a look draws, as a short key (signatures, `data-look`). */
-export function lookKey(l: Look): string {
-  switch (l.kind) {
-    case 'lib':
-      return `lib:${l.id}`;
-    case 'own':
-      return `own:${l.id}`;
-    case 'drawn':
-      return `drawn:${l.portrait}:${l.portrait === 'neutral' ? '-' : l.sex}`;
-    default:
-      return 'icon';
-  }
-}
+/** What a look draws, as a short key (shared with Comm: token-model.ts). */
+export { lookKey };
 
 /** What a token's structure depends on (its arc is set in place). */
 export const tokenSig = (t: TokenView): string => `${lookKey(t.look)}|${lookKey(t.alt)}|${t.ring}|${t.label}${t.src ? `|${t.src.length}:${t.src.slice(-16)}` : ''}`;

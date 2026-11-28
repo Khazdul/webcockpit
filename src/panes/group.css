@@ -378,53 +378,7 @@ button.wc-gp-tk:focus-visible {
   outline-offset: 3px;
 }
 
-button.wc-gp-tk:hover > .wc-gp-tkd {
-  filter: brightness(1.2);
-}
-
-.wc-gp-tkd {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  border-radius: 50%;
-  background: radial-gradient(circle at 50% 40%, #3a2222, #120c0c 72%);
-  box-shadow: 0 0 0 1px var(--c), 0 0 0 2px #000;
-}
-
-.wc-gp-tkd > img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.wc-gp-tkd.is-por > img {
-  transform: scale(1.2);
-  transform-origin: 50% 12%;
-}
-
-/* A library token is a cut-out bust: on the mockup's grey-brown, so dark figures hold. */
-.wc-gp-tkd.is-lib {
-  background: radial-gradient(circle at 50% 38%, #6f685b, #2a2620 78%);
-}
-
-.wc-gp-tkd.is-lib > img {
-  transform: scale(1.12);
-  transform-origin: 50% 8%;
-}
-
-/* An NPC no picture matches: its type icon in the disc. */
-.wc-gp-tkd.is-icon {
-  display: grid;
-  place-items: center;
-  background: #1a1c20;
-}
-
-.wc-gp-tkd.is-icon > svg {
-  width: 62%;
-  height: 62%;
-}
+button.wc-gp-tk:hover > /* The disc (`.wc-tkd`, token.css) is shared with Comm. */
 
 /* The HP arc: outside the ring and its outline, below full HP (the map's rule). */
 .wc-gp-arc {
