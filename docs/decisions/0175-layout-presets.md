@@ -105,3 +105,10 @@ one file.
   simplicity, as the owner asked for "what you had before the last
   preset".
 - A hand-made layout is never named; it is just "no preset marked".
+
+## Addendum (2026-11-28): trying presets in turn keeps your own layout
+
+Applying a preset while another preset is shown keeps the undo slot when
+the slot holds a layout that is no preset (the player's own). So
+own → Airy → PvP → Standard still gives the own layout back on "Previous
+layout". When the slot holds a preset, it is replaced as before.

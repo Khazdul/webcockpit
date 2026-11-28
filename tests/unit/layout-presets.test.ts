@@ -145,6 +145,18 @@ describe('applying a preset', () => {
     expect(hasPreviousLayout(s.get())).toBe(false);
   });
 
+  it('keeps your own layout in the slot while you try the presets in turn', () => {
+    const s = store();
+    s.update((d) => void (d.panes.comm.color = 'purple'));
+    const mine = layoutState(s.get());
+    applyPreset(s, preset('airy'));
+    applyPreset(s, preset('pvp'));
+    applyPreset(s, preset('standard'));
+    expect(s.get().layoutUndo).toEqual(mine);
+    restorePreviousLayout(s);
+    expect(sameLayoutState(layoutState(s.get()), mine)).toBe(true);
+  });
+
   it('marks no preset once a pane is moved or tinted', () => {
     const s = store();
     applyPreset(s, preset('pvp'));

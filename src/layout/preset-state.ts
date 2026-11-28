@@ -7,7 +7,9 @@
 //   its toggles untouched;
 // - keeps the state it replaced in `Settings.layoutUndo` (one slot, saved
 //   and synced with the rest of the settings), so "Previous layout" swaps
-//   back, and pressing it again swaps forth.
+//   back, and pressing it again swaps forth. Going from a preset to
+//   another keeps a slot that holds the player's own layout (no preset),
+//   so trying the presets in turn never loses it.
 //
 // States are compared by structure (keys in any order), never by identity.
 
@@ -121,8 +123,12 @@ export function applyPreset(settings: SettingsStore, p: Readonly<LayoutPreset>):
     const before = layoutState(d);
     const want = presetState(p);
     if (sameLayoutState(before, want)) return;
+    // Going from one preset to another keeps a slot that holds the player's
+    // own layout (one that is no preset), so trying the presets in turn
+    // never loses it.
+    const keep = activePreset(d) !== null && d.layoutUndo !== null && !LAYOUT_PRESETS.some((q) => sameLayoutState(d.layoutUndo!, presetState(q)));
     applyLayoutState(d, want);
-    d.layoutUndo = before;
+    if (!keep) d.layoutUndo = before;
   });
   if (p.id === 'standard') forgetTempPlaces();
 }
