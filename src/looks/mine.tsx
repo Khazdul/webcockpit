@@ -57,6 +57,11 @@ export function removeWords(users: readonly string[]): string {
 
 export const FULL_WORDS = (max: number): string => `Your shelf is full (${max} of ${max}). Remove an image first.`;
 export const UNDECODABLE_WORDS = 'This file could not be opened as a picture. Try a PNG, JPEG or WebP.';
+/** Stage 81 part F (ADR 0177): an own image the admin blocked, and every image of yours blocked. */
+export const BLOCKED_IMAGE_WORDS = 'Not shown to other players: this image was blocked. Write to abuse@mumecockpit.com if you think this is wrong.';
+export const BLOCKED_IMAGES_WORDS = 'Your images are not shown to other players. Write to abuse@mumecockpit.com if you think this is wrong.';
+export const blockedWords = (b: 'image' | 'owner'): string => (b === 'owner' ? BLOCKED_IMAGES_WORDS : BLOCKED_IMAGE_WORDS);
+
 export const TOO_BIG_WORDS = 'This picture does not fit in 30 KB even at the lowest quality. Zoom in, or try a simpler picture.';
 
 interface MineProps {
@@ -67,6 +72,8 @@ interface MineProps {
   canLeave?: () => boolean;
   /** An image left the shelf (the picker drops it from its selection). */
   onRemoved(id: string): void;
+  /** Stage 81 part F: your character's name when the picker is for yourself (the chosen image's block line). */
+  self?: string;
 }
 
 /** The shelf's limit: the account's, as the last sync heard it, else the default. */
@@ -156,6 +163,7 @@ function Shelf(p: MineProps): VNode {
   const file = useRef<HTMLInputElement>(null);
   const full = list.length >= max;
   const chosen = p.sel.src === 'own' ? (images.get(p.sel.id) ?? null) : null;
+  const blocked = chosen && p.self ? p.looks.shareBlocked(p.self, chosen.id) : null;
 
   useEffect(() => () => crop?.bmp.close(), [crop?.bmp]);
 
@@ -267,6 +275,11 @@ function Shelf(p: MineProps): VNode {
               </button>
             </span>
           </div>
+        )}
+        {blocked && !confirm && (
+          <p class="wc-looks-msg" role="status" data-mine="blocked" data-block={blocked}>
+            {blockedWords(blocked)}
+          </p>
         )}
         {(msg || firstRefused) && (
           <p class="wc-looks-msg" role="status">
