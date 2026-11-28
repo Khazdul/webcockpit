@@ -566,7 +566,7 @@ describe("the privacy page's shared looks section (flag `looks`)", () => {
     const sec = aboutSections(all.text, all.nav).find((x) => x.id === 'looks')!;
     expect(sec.title).toBe('SHARED LOOKS');
     expect(sec.blocks.filter((b) => 'p' in b)).toHaveLength(1);
-    expect(sec.blocks.flatMap((b) => ('kv' in b ? b.kv.map(([k]) => k) : []))).toEqual(['What is sent', 'Tied to', 'What is kept', 'Who can see it', 'Limits', 'Removing it']);
+    expect(sec.blocks.flatMap((b) => ('kv' in b ? b.kv.map(([k]) => k) : []))).toEqual(['What is sent', 'Tied to', 'What is kept', 'Your image', 'Who can see it', 'Limits', 'Removing it']);
   });
 
   it('says the figures and names the Worker and the client keep to', () => {
@@ -576,7 +576,13 @@ describe("the privacy page's shared looks section (flag `looks`)", () => {
     expect(PRIVACY_LOOKS).toContain('not refreshed for 180 days');
     expect(PRIVACY_LOOKS).toContain('wc.lookKey');
     expect(PRIVACY_LOOKS).toContain('not the heartbeat');
-    expect(PRIVACY_LOOKS).toContain('Your own images are never sent');
+    // Stage 81 part E: the image chosen for the character is shown; the others are not sent.
+    expect(PRIVACY_LOOKS).toContain('Your other own images are never sent');
+    expect(PRIVACY_LOOKS).toContain('128 pixels square');
+    expect(PRIVACY_LOOKS).toContain('not encrypted');
+    expect(PRIVACY_LOOKS).toContain('the site sees which names it asks for');
+    expect(PRIVACY_LOOKS).toContain('it does not store them');
+    expect(PRIVACY_LOOKS).toContain('To report an image, write to abuse@mumecockpit.com.');
     expect(PRIVACY_LOOKS).toContain('Show my look to other MUME Cockpit players');
     expect(PRIVACY_LOOKS).not.toContain('WebCockpit');
     expect(aboutTokens(PRIVACY_LOOKS)).toContainEqual({ link: 'abuse@mumecockpit.com', href: 'mailto:abuse@mumecockpit.com' });
@@ -587,6 +593,8 @@ describe("the privacy page's shared looks section (flag `looks`)", () => {
     const p = knows.blocks.map((b) => ('p' in b ? b.p : '')).join(' ');
     expect(p).not.toContain('no character name');
     expect(p).toContain("your character's name with its race, subrace, sex and the library picture you chose");
+    expect(p).toContain('shown to other players as its token');
+    expect(p).toContain('An image can be reported to the abuse address below.');
     expect(p).toContain('180 days');
     expect(p).toContain('Show my look to other MUME Cockpit players');
     expect(p).toContain('removed at once');
