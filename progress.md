@@ -84,6 +84,7 @@
 | 78 | The Character pane film | Built (round 3 is the film, 2026-11-26); the upload is the owner's | `docs/stages/78-character-film.md` |
 | 79 | Balloon smoothness | Done, released 0.23.2 (the owner: a considerable improvement, acceptable; round 2 stays on its branch) | `docs/stages/79-balloon-smoothness.md` |
 | 80 | Looks: portraits you choose, tokens on the map and in Group | Released 0.24.0 (2026-11-28) on the owner's word; step 5 (shared looks) waits for `looks` on in production; ADRs 0169–0173, 0122 addendum | `docs/stages/80-character-tokens.md` |
+| 81 | Layout presets, and tokens in Comm | In progress | `docs/stages/81-presets-and-comm-tokens.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
