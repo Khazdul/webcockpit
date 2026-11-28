@@ -11,6 +11,8 @@
 //   a 128 px copy after the report, only with the switch on; the switch off
 //   sends the DELETE and nothing more; choosing another look reports
 //   without `own`; removing it from the shelf sends its DELETE.
+// - Stage 81 part F (ADR 0177): a copy refused as blocked is not sent
+//   again, and the picker says so (the share note and the shelf).
 import { type Page, type Request, expect, test } from '@playwright/test';
 import { type LoginMock, loginMock } from './mume-login-mock';
 
@@ -60,7 +62,7 @@ async function pngOf(page: Page, color: string, side = 128): Promise<Buffer> {
 }
 
 /** `/api/*`: the flags, the look routes; `find` answers `rows`, the image route `picture`. */
-async function stub(page: Page, o: { looks: boolean; rows?: Record<string, unknown>; picture?: () => Buffer | null }): Promise<{ seen: Seen[]; looks(): Seen[] }> {
+async function stub(page: Page, o: { looks: boolean; rows?: Record<string, unknown>; picture?: () => Buffer | null; upload?: { status: number; body: unknown } }): Promise<{ seen: Seen[]; looks(): Seen[] }> {
   const seen: Seen[] = [];
   await page.context().route('**/api/**', async (route) => {
     const req: Request = route.request();
@@ -85,7 +87,7 @@ async function stub(page: Page, o: { looks: boolean; rows?: Record<string, unkno
       const p = o.picture?.() ?? null;
       return p ? route.fulfill({ status: 200, contentType: 'image/png', body: p, headers: { 'cache-control': 'public, max-age=31536000, immutable' } }) : json({ error: 'not_found' }, 404);
     }
-    if (path === '/api/u/look/image' && req.method() === 'PUT') return json({ image: IMG_ID });
+    if (path === '/api/u/look/image' && req.method() === 'PUT') return o.upload ? json(o.upload.body, o.upload.status) : json({ image: IMG_ID });
     if (path === '/api/look' || path === '/api/u/look' || path === '/api/u/look/image') return route.fulfill({ status: 204 });
     return json({ error: 'not_found' }, 404);
   });
@@ -339,3 +341,40 @@ test('logged out: an own image is never sent (the shelf is the account’s)', as
   await page.waitForTimeout(2000);
   expect(api.looks().filter((l) => l.path.startsWith('/api/u/'))).toEqual([]);
 });
+
+// Stage 81 part F (ADR 0177): the admin blocked the image, or every image of the player.
+const disc = (page: Page) => page.locator('.wc-pane-character .wc-cc-disc');
+const dlg = (page: Page) => page.locator('[data-dlg="look"]');
+
+for (const [code, words, kind] of [
+  ['image_blocked', 'Not shown to other players: this image was blocked. Write to abuse@mumecockpit.com if you think this is wrong.', 'image'],
+  ['images_blocked', 'Your images are not shown to other players. Write to abuse@mumecockpit.com if you think this is wrong.', 'owner'],
+] as const) {
+  test(`a copy refused as ${code}: not sent again, and the picker says so`, async ({ page }) => {
+    const api = await stub(page, { looks: true, upload: { status: 403, body: { error: code } } });
+    await login(page, { account: true });
+    await expect.poll(() => api.looks().filter((l) => l.method === 'PUT' && l.path === '/api/u/look').length, { timeout: 10_000 }).toBe(1);
+    const id = await addImage(page);
+    await choose(page, { src: 'own', id });
+    await expect.poll(() => uploads(api.seen).length, { timeout: 10_000 }).toBe(1);
+    // Another look and the image again: the report goes, the copy does not.
+    await choose(page, { src: 'auto' });
+    await choose(page, { src: 'own', id });
+    await expect.poll(() => api.looks().filter((l) => l.method === 'PUT' && l.path === '/api/u/look').at(-1)!.body).toMatchObject({ own: true });
+    await page.waitForTimeout(1500);
+    expect(uploads(api.seen)).toHaveLength(1);
+    const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('wc.lookImgBlock') ?? 'null'));
+    expect(Object.keys(kept.blocks)).toEqual([kind === 'owner' ? 'owner|rasta' : `image|rasta|${id}`]);
+
+    // The picker: the share note, and the shelf's line under the chosen image.
+    await expect(disc(page)).toHaveAttribute('data-lookable', '');
+    await disc(page).click();
+    await expect(dlg(page)).toBeVisible();
+    await expect(dlg(page).locator('.wc-looks-share .wc-looks-d')).toHaveText(words);
+    await dlg(page).locator('[role="tab"][data-tab="mine"]').click();
+    await expect(dlg(page).locator('[data-mine="blocked"]')).toHaveText(words);
+    await expect(dlg(page).locator('[data-mine="blocked"]')).toHaveAttribute('data-block', kind);
+    // Your own view is unchanged: your token is still the image.
+    await expect(disc(page)).toHaveAttribute('data-look', new RegExp(`^own:${id}`));
+  });
+}
