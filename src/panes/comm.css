@@ -1005,7 +1005,8 @@ textarea.wc-cm-rinput {
  * (token.css), its picture a shared background (token.ts `TokenSheet`).
  * In the thread the slot is the disc itself, one text row high before the
  * sender's name (at a bubble's start), its ring in the sender's colour
- * (`--c`); a slot whose look is not known is `hidden` and takes no room. */
+ * (`--c`); a sender whose look is not known gets none (a later known
+ * look puts one in place; one that goes back to unknown is `hidden`). */
 .wc-comm .wc-cm-tk {
   display: inline-block;
   width: 1.1em;

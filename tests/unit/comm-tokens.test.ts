@@ -207,18 +207,16 @@ describe('Comm pane tokens', () => {
     return { bus, pane, looks, flush, gmcp, say, qa, q: (s: string) => pane.content.querySelector<HTMLElement>(s) };
   }
 
-  it('a slot before the sender: yours known, a stranger hidden; an assignment paints in place', () => {
+  it('a token before the sender: yours known, none for a stranger; an assignment puts it in place', () => {
     const c = comm();
     c.say('tales', 'Gibur', "Gibur narrates 'orcs'");
     c.say('tales', 'you', 'on my way');
     c.flush();
     const lines = c.qa('.wc-comm-msg');
     expect(lines.map((l) => l.textContent)).toEqual(["Gibur narrates 'orcs'", "You narrate 'on my way'"]);
-    const gib = lines[0]!.querySelector<HTMLElement>('.wc-cm-tk')!;
-    expect(gib.dataset.tk).toBe('p:gibur');
-    expect(gib.hidden).toBe(true);
-    // The slot stands right before the name.
-    expect(gib.nextElementSibling!.classList.contains('wc-cm-nm')).toBe(true);
+    // A stranger: no token, only the mark on the name.
+    expect(lines[0]!.querySelector('.wc-cm-tk')).toBeNull();
+    expect(lines[0]!.querySelector<HTMLElement>('.wc-cm-nm')!.dataset.tka).toBe('p:gibur');
     const mine = lines[1]!.querySelector<HTMLElement>('.wc-cm-tk')!;
     expect(mine.dataset.tk).toBe('self');
     expect(mine.hidden).toBe(false);
@@ -226,15 +224,22 @@ describe('Comm pane tokens', () => {
     expect(mine.dataset.look).toBe('drawn:dunadan:male');
     c.looks!.choose('Gibur', { src: 'lib', id: 'dwarf-m-warrior' });
     c.flush();
-    // The same element, painted.
+    // The same line, the token put before the name.
     expect(c.qa('.wc-comm-msg')[0]).toBe(lines[0]);
+    const gib = lines[0]!.querySelector<HTMLElement>('.wc-cm-tk')!;
+    expect(gib.dataset.tk).toBe('p:gibur');
+    expect(gib.nextElementSibling!.classList.contains('wc-cm-nm')).toBe(true);
     expect(gib.hidden).toBe(false);
     expect(gib.dataset.look).toBe('lib:dwarf-m-warrior');
     // The picture: a class whose rule in the sheet is the library's URL; no <img>.
-    const pic = [...gib.classList].find((c) => /^wc-tkp-\d+$/.test(c))!;
+    const pic = [...gib.classList].find((k) => /^wc-tkp-\d+$/.test(k))!;
     const rule = document.querySelector('style[data-wc="token-sheet"]')!.textContent!;
     expect(rule).toMatch(new RegExp(`\\.${pic}\\[class\\]\\{background:url\\("[^"]*tokens/t/dwarf-m-warrior\\.webp"\\)`));
     expect(c.qa('img')).toHaveLength(0);
+    // Back to automatic: the token hides again (no room taken).
+    c.looks!.choose('Gibur', { src: 'auto' });
+    c.flush();
+    expect(gib.hidden).toBe(true);
   });
 
   it("a chat's disc: the initial, then the token; the Group's cluster while in a group", () => {

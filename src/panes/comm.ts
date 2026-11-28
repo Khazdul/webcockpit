@@ -497,20 +497,37 @@ export class CommPane extends PaneShell {
   }
 
   /**
-   * A token slot before a sender's name (ADR 0174): one text row high, its
-   * ring in the sender's colour; hidden (no room taken) while the look is
-   * not known, so that a look that becomes known later shows in place.
-   * Null where no looks are drawn (nothing is built).
+   * Marks `anchor` as the place of a sender's token (ADR 0174): the name
+   * (the slot goes before it) or, `inside`, a bubble's text (the slot goes
+   * first in it). A slot (`span.wc-cm-tk`, itself the disc, one text row
+   * high, its ring in the sender's colour) is built only while the look is
+   * known; an unknown sender costs one attribute, and a look that becomes
+   * known later is put in place by `refreshSlots`. Nothing where no looks
+   * are drawn.
    */
-  private slotEl(talker: string, npc: boolean, mine: boolean, ink: string): HTMLElement | null {
-    if (!this.tk.on) return null;
+  private markSender(anchor: HTMLElement, talker: string, npc: boolean, mine: boolean, ink: string, inside = false): void {
+    if (!this.tk.on) return;
     const slot = commSlot(cleanName(talker), npc, mine);
     if (npc && !libraryNow()) void loadLibrary();
+    anchor.dataset.tka = slot;
+    anchor.dataset.tkc = inkRing(ink);
+    if (inside) anchor.dataset.tki = '';
+    const face = this.tk.face(slot);
+    if (face) this.paintSlot(this.slotAt(anchor, true)!, face);
+  }
+
+  /** The slot of a marked anchor (`make`: built and placed when missing). */
+  private slotAt(anchor: HTMLElement, make: boolean): HTMLElement | null {
+    const inside = anchor.dataset.tki !== undefined;
+    const at = inside ? anchor.firstElementChild : anchor.previousElementSibling;
+    if (at?.classList.contains('wc-cm-tk')) return at as HTMLElement;
+    if (!make) return null;
     const el = this.ctx.doc.createElement('span');
     el.className = 'wc-cm-tk';
-    el.dataset.tk = slot;
-    el.style.setProperty('--c', inkRing(ink));
-    this.paintSlot(el, this.tk.face(slot));
+    el.dataset.tk = anchor.dataset.tka!;
+    el.style.setProperty('--c', anchor.dataset.tkc!);
+    if (inside) anchor.prepend(el);
+    else anchor.before(el);
     return el;
   }
 
@@ -524,10 +541,14 @@ export class CommPane extends PaneShell {
     this.sheet.paint(el, { look: face.look, alt: face.alt, ring: '', src: face.src }, 'wc-cm-tk');
   }
 
-  /** After a look changed: every slot in the thread shows the new answer (only the changed ones are painted). */
+  /** After a look changed: every sender in the thread shows the new answer (only the changed ones are painted). */
   private refreshSlots(): void {
     this.tk.reset();
-    for (const el of this.list.el.querySelectorAll<HTMLElement>('.wc-cm-tk')) this.paintSlot(el, this.tk.face(el.dataset.tk ?? ''));
+    for (const a of this.list.el.querySelectorAll<HTMLElement>('[data-tka]')) {
+      const face = this.tk.face(a.dataset.tka!);
+      const el = this.slotAt(a, face !== null);
+      if (el) this.paintSlot(el, face);
+    }
   }
 
   // ------------------------------------------------------------------ data
@@ -1540,8 +1561,8 @@ export class CommPane extends PaneShell {
 
   private renderTop(force: boolean): void {
     const folded = this.layout.mode === 'folded';
-    this.unfoldBtn.hidden = !folded;
-    this.chip.hidden = !folded;
+    if (this.unfoldBtn.hidden !== !folded) this.unfoldBtn.hidden = !folded;
+    if (this.chip.hidden !== !folded) this.chip.hidden = !folded;
     if (!folded) return;
     const open = this.currentView();
     let others = (open !== PUBLIC && this.chats.publicUnread > 0) || (open !== GROUP && this.chats.groupUnread > 0);
@@ -1588,7 +1609,7 @@ export class CommPane extends PaneShell {
       this.ctx.player === true ||
       this.phone?.readOnly === true ||
       (chat !== null && chat !== undefined && !tellable(chat.name));
-    this.reply.hidden = hide;
+    if (this.reply.hidden !== hide) this.reply.hidden = hide;
     if (hide) return;
     // The phone's reply line follows the play gate: no typing into a prompt or a dead link.
     const live = !this.phone || this.phone.live();
@@ -1678,9 +1699,8 @@ export class CommPane extends PaneShell {
     b.textContent = n.name;
     const ink = personInk(this.chats.colorOf(n.name), this.inks.light, this.inks.bg, 'var(--cm-self)');
     b.style.color = ink;
-    const tk = this.slotEl(n.name, false, false, ink);
-    if (tk) d.append(tk);
     d.append(b, doc.createTextNode(` ${n.kind} the group`));
+    this.markSender(b, n.name, false, false, ink);
     return d;
   }
 
@@ -1710,12 +1730,11 @@ export class CommPane extends PaneShell {
         const you = seg.role === 'talkerYou';
         const ink = you ? 'var(--cm-self)' : personInk(this.chats.colorOf(nameText), this.inks.light, this.inks.bg, 'var(--cm-self)');
         span.style.color = ink;
+        row.append(span);
         if (sender) {
           sender = false;
-          const tk = you || m.talker.trim() ? this.slotEl(you ? '' : m.talker, !you && m.talkerType === 'npc', you || e.mine, ink) : null;
-          if (tk) row.append(tk);
+          if (you || m.talker.trim()) this.markSender(span, you ? '' : m.talker, !you && m.talkerType === 'npc', you || e.mine, ink);
         }
-        row.append(span);
         if (tail) row.append(doc.createTextNode(tail));
       } else appendStyled(doc, row, seg.text, '', 'wc-cm-tx');
     }
@@ -1737,10 +1756,9 @@ export class CommPane extends PaneShell {
     const b = bubbleText(m);
     const bt = doc.createElement('div');
     bt.className = 'wc-cm-bt';
-    // The sender's token at the bubble's start (a bubble shows no name).
-    const tk = this.slotEl(m.talker, m.talkerType === 'npc', e.mine, ink);
-    if (tk) bt.append(tk);
     appendStyled(doc, bt, b.text, '', '');
+    // The sender's token at the bubble's start (a bubble shows no name).
+    this.markSender(bt, m.talker, m.talkerType === 'npc', e.mine, ink, true);
     // The channel and time: beside the bubble on hover only, taking no
     // height (owner's first test); in the DOM for readers and copy.
     const bm = doc.createElement('span');

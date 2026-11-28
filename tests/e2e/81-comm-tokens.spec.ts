@@ -103,10 +103,10 @@ test('a chat shows the token when the look is known, the initial when not; the t
   await expect(entry(page, 'gibur').locator('.wc-cm-av')).toHaveText('G');
   await expect(entry(page, 'gibur').locator('.wc-cm-av .wc-tkd')).toHaveCount(0);
   await expect(entry(page, 'public').locator('.wc-cm-av svg')).toHaveCount(1);
-  // Public: your own lines carry your look; Gibur's slot is there but hidden (no room taken).
+  // Public: your own lines carry your look; Gibur's have none (no room taken).
   await expect(slots(page, 'self').first()).toBeVisible();
   await expect(slots(page, 'self').first()).toHaveAttribute('data-look', 'drawn:dunadan:male');
-  await expect(slots(page, 'p:gibur').first()).toBeHidden();
+  await expect(slots(page, 'p:gibur')).toHaveCount(0);
   // The thread's text is unchanged by the slots (an image has no text).
   await expect(thread(page).locator('.wc-comm-msg').last()).toHaveText("You say 'ready when you are'");
   // The enemy and the NPC-less lines: no token.
