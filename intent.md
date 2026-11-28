@@ -9,7 +9,9 @@
 > added 2026-11-13; with them the "no application server" constraint
 > and the "no accounts" non-goal were replaced. Approved by the owner
 > the same day. Goal 16 (looks and tokens, with the shared directory of
-> looks) added by the owner's decision 2026-11-26.
+> looks) added by the owner's decision 2026-11-26; widened by the owner
+> 2026-11-28 (the names in Comm are asked for too, and an own image
+> chosen for a character is shown to other players).
 > Source: `notes/grilling.md`, rounds 1–3 (2026-09-27).
 
 ## Vision
@@ -179,16 +181,19 @@ reference only.
 16. **Looks and tokens** (owner decision 2026-11-26). A player can
     choose the picture of their character: the client's own drawing by
     race and sex (the default), a picture from a library shipped with
-    the client, or an image of their own, which needs an account and
-    stays private. The picture shows in the Character pane and as a
-    small token on the map and in the Group pane, and group members get
-    tokens too.
+    the client, or an image of their own, which needs an account. The
+    picture shows in the Character pane and as a small token on the map,
+    in the Group pane and in Comm, and other players get tokens too.
     - So that group members who use the client get the right picture,
       every client reports its character's name, race, subrace, sex
       and chosen library picture to the service, and asks it for the
-      names in the player's group. This is on by default, with a
-      switch to turn it off, and the privacy text says so plainly. An
-      own image is never shown to others.
+      names in the player's group and in Comm (2026-11-28). This is on
+      by default, with a switch to turn it off, and the privacy text
+      says so plainly. An own image chosen for a character is shown to
+      other players as that character's token, with the same switch
+      (the owner's word, 2026-11-28); the player is responsible for it,
+      and nobody else can pick it. The player's other own images stay
+      private.
 
 ## Non-goals
 

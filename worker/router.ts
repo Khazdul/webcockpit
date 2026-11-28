@@ -25,6 +25,8 @@
 //   PUT and DELETE /api/look, POST /api/look/find
 //                             the directory of shared looks (worker/lookdir.ts;
 //                             flag `looks`); /api/u/look is the account's
+//   GET /api/look/img/<id>    the public copy of a player's own image (worker/lookimg.ts;
+//                             flag `looks`; stage 81 part E)
 //   GET, DELETE /api/admin/look/<name>
 //                             a row of it, and its removal (worker/lookdir-admin.ts)
 //   GET  /api/gallery, /api/community, /api/runes
@@ -63,6 +65,7 @@ import { isPreviewPath, previewImage, watchHtml } from './og.ts';
 import { isPublicPubPath, publicPub } from './pub.ts';
 import { isLookPublicPath, lookPublic } from './lookdir.ts';
 import { lookAdminRoute } from './lookdir-admin.ts';
+import { isLookImagePath, lookImage } from './lookimg.ts';
 import { MAX_BEAT_BYTES, adminStats, parseBeat, publicStats, readCapped, recordBeat } from './stats.ts';
 
 export { API_HEADERS } from './runtime.ts';
@@ -293,6 +296,7 @@ async function route(request: Request, env: Env, deps: Deps): Promise<Response> 
   if (isAccountPath(path)) return written(url, deps, await accountApi(request, env, url, deps));
   if (isPublicPubPath(path)) return publicPub(request, env, url, deps);
   if (isLookPublicPath(path)) return lookPublic(request, env, url, deps);
+  if (isLookImagePath(path)) return lookImage(request, env, url, deps);
   if (isCommunityPublicPath(path)) return communityPublic(request, env, url, deps);
   return dispatch(request, env, url, deps, Object.hasOwn(ROUTES, path) ? ROUTES[path] : undefined);
 }

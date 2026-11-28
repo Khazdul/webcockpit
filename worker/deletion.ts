@@ -11,6 +11,7 @@
 import type { AccountRow } from './accounts.ts';
 import { deletionStatements } from './community.ts';
 import { TOMBSTONE_SET, dropObjects, tombstones } from './pub.ts';
+import { dropObjects as dropLookObjects } from './lookimg.ts';
 import { emptyPrefix, prefixOf } from './runs.ts';
 import type { D1, D1Result, D1Statement, Env } from './runtime.ts';
 import { ended } from './sessions.ts';
@@ -22,7 +23,8 @@ const STILL = 'EXISTS (SELECT 1 FROM account WHERE id = ?1 AND auth_hash = ?2)';
  * the caller) go before the account row's delete; `lookOwner` (stage 80)
  * names the account's rows of the looks directory. The first statement
  * reads the account's live publications (their payloads go after the
- * transaction); `deletedBy` reads the results.
+ * transaction), the second the public copies of its own images (stage 81
+ * part E; their objects go after it too); `deletedBy` reads the results.
  */
 export function deletionBatch(db: D1, row: Pick<AccountRow, 'id' | 'name_key'>, hash: string, now: number, extra: D1Statement[] = [], lookOwner: string | null = null): D1Statement[] {
   const pubWhere = `account = ?2 AND EXISTS (SELECT 1 FROM account WHERE id = ?2 AND auth_hash = ?3)`;
@@ -31,6 +33,7 @@ export function deletionBatch(db: D1, row: Pick<AccountRow, 'id' | 'name_key'>, 
     // R2, so its tombstone keeps its bytes for the upload or the cron
     // (review fix CR7).
     db.prepare(`SELECT id FROM publication WHERE account = ?1 AND state IN ('active', 'hidden') AND ${STILL}`).bind(row.id, hash),
+    lookOwner ? db.prepare(`SELECT id FROM look_image WHERE owner = ?3 AND ${STILL}`).bind(row.id, hash, lookOwner) : db.prepare('SELECT NULL AS id WHERE 0'),
     db.prepare(`INSERT OR IGNORE INTO reserved_name (name_key) SELECT ?3 WHERE ${STILL}`).bind(row.id, hash, row.name_key),
     ...ended(db, `account = ?1 AND ${STILL}`, [row.id, hash], 'deleted', now),
     // Stage 66 (the deletion guard test): the reasons stay for the cookies
@@ -62,16 +65,23 @@ export function deletionBatch(db: D1, row: Pick<AccountRow, 'id' | 'name_key'>, 
     // Stage 80 part E: the account's rows of the directory of shared looks,
     // owned by `lookOwner` (lookdir.ts `accountLookOwner`: a keyed hash of
     // the id; null without AUTH_PEPPER, when no row can have been written).
-    ...(lookOwner ? [db.prepare(`DELETE FROM look_dir WHERE owner = ?3 AND ${STILL}`).bind(row.id, hash, lookOwner)] : []),
+    ...(lookOwner
+      ? [
+          db.prepare(`DELETE FROM look_dir WHERE owner = ?3 AND ${STILL}`).bind(row.id, hash, lookOwner),
+          // Stage 81 part E: the public copies of its own images (the objects after it).
+          db.prepare(`DELETE FROM look_image WHERE owner = ?3 AND ${STILL}`).bind(row.id, hash, lookOwner),
+        ]
+      : []),
     ...extra,
     db.prepare('DELETE FROM account WHERE id = ?1 AND auth_hash = ?2').bind(row.id, hash),
   ];
 }
 
-/** Whether the batch deleted the account, and the ids of the publications whose payloads are to go. */
-export function deletedBy(results: D1Result<unknown>[]): { deleted: boolean; pubs: string[] } {
+/** Whether the batch deleted the account, the ids of the publications whose payloads are to go and of its looks' public copies. */
+export function deletedBy(results: D1Result<unknown>[]): { deleted: boolean; pubs: string[]; lookImages: string[] } {
   const pubs = ((results[0]?.results ?? []) as { id: string }[]).map((r) => r.id);
-  return { deleted: results.at(-1)?.meta.changes === 1, pubs };
+  const lookImages = ((results[1]?.results ?? []) as { id: string | null }[]).flatMap((r) => (r.id ? [r.id] : []));
+  return { deleted: results.at(-1)?.meta.changes === 1, pubs, lookImages };
 }
 
 /**
@@ -80,7 +90,9 @@ export function deletedBy(results: D1Result<unknown>[]): { deleted: boolean; pub
  * that raced this) leaves objects that belong to no account; the r2_sweep
  * row and the tombstones' bytes make the daily cron delete them again.
  */
-export async function afterDeletion(env: Env, accountId: string, pubs: string[]): Promise<void> {
+export async function afterDeletion(env: Env, accountId: string, pubs: string[], lookImages: string[] = []): Promise<void> {
   if (env.FILES) await emptyPrefix(env.FILES, prefixOf(accountId)).catch(() => {});
   await dropObjects(env, pubs);
+  // Stage 81 part E (the daily cron's sweep catches a failure: no row names them now).
+  await dropLookObjects(env.FILES, lookImages);
 }

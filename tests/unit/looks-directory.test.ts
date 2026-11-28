@@ -3,7 +3,7 @@
 // switch and the flag; the feed from the game; the resolver's use of a row.
 import { beforeEach, describe, expect, it } from 'vitest';
 import { GameState } from '../../src/gmcp/state';
-import { CACHE_MAX, GATHER_MS, HIT_MS, LOOK_CACHE_STORAGE, LOOK_KEY_STORAGE, LookDirectory, MISS_MS, RETRY_MS, rowOf } from '../../src/looks/directory';
+import { ASK_GAP_MS, CACHE_MAX, GATHER_MS, HIT_MS, LOOK_CACHE_STORAGE, LOOK_KEY_STORAGE, LookDirectory, MISS_MS, RETRY_MS, rowOf } from '../../src/looks/directory';
 import { attachDirectory, memberNames, selfReport } from '../../src/looks/directory-feed';
 import { resolveMember } from '../../src/looks/resolve';
 import { LooksStore } from '../../src/looks/store';
@@ -224,6 +224,10 @@ describe('ask', () => {
     const r = rig();
     const names = Array.from({ length: 45 }, (_, i) => `name${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + Math.floor(i / 26))}`);
     r.dir.wantNames(names);
+    await r.tick();
+    expect(r.calls.map((c) => (c.body as { names: string[] }).names.length)).toEqual([40]);
+    // The rest after the gap between two calls (stage 81 part E).
+    r.advance(ASK_GAP_MS);
     await r.tick();
     expect(r.calls.map((c) => (c.body as { names: string[] }).names.length)).toEqual([40, 5]);
   });

@@ -139,18 +139,18 @@ export async function stepQuality(
   return 'big';
 }
 
-/** Draws the crop of `img` onto `canvas` (256 × 256) and encodes it (see the file header). */
-export async function encodeSquare(img: CanvasImageSource, s: CropState, canvas: CanvasLike, target: number): Promise<EncodeResult> {
-  canvas.width = CROP_OUT;
-  canvas.height = CROP_OUT;
+/** Draws the crop of `img` onto `canvas` (`side` px square, 256 by default) and encodes it (see the file header). */
+export async function encodeSquare(img: CanvasImageSource, s: CropState, canvas: CanvasLike, target: number, side: number = CROP_OUT): Promise<EncodeResult> {
+  canvas.width = side;
+  canvas.height = side;
   const g = canvas.getContext('2d');
   if (!g) return { ok: false, why: 'failed' };
-  const r = cropRect(s, CROP_OUT);
+  const r = cropRect(s, side);
   const draw = (ground: string | null): void => {
-    g.clearRect(0, 0, CROP_OUT, CROP_OUT);
+    g.clearRect(0, 0, side, side);
     if (ground) {
       g.fillStyle = ground;
-      g.fillRect(0, 0, CROP_OUT, CROP_OUT);
+      g.fillRect(0, 0, side, side);
     }
     g.imageSmoothingEnabled = true;
     g.imageSmoothingQuality = 'high';

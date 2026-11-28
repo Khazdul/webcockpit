@@ -266,9 +266,11 @@ export function usePickerModel(p: LookPickerOptions & { done(): void }): PickerM
   };
 
   const ownImages = looks.ownIds();
+  // Another player's shared own image is only ever their token: never shown or offered here (stage 81 part E).
+  const memberDir = member?.type === 'npc' ? null : looks.dirFor(member?.name ?? who.name);
   const input = who.self
     ? { race: v.race, subrace: v.subrace, sex, library, ownImages }
-    : { name: member?.name ?? who.name, npc: member?.type === 'npc', library, ownImages, dir: member?.type === 'npc' ? null : looks.dirFor(member?.name ?? who.name) };
+    : { name: member?.name ?? who.name, npc: member?.type === 'npc', library, ownImages, dir: memberDir, noShared: true };
   const shown: Look = who.self ? resolveSelf({ ...(input as Parameters<typeof resolveSelf>[0]), choice: sel }) : resolveMember({ ...(input as Parameters<typeof resolveMember>[0]), choice: sel });
   const auto: Look = who.self ? autoSelf(input as Parameters<typeof autoSelf>[0]) : autoMember(input as Parameters<typeof autoMember>[0]);
   const ring = who.self ? ringCss(SELF_COLOR) : ringCss(0x8fb7ff);
@@ -282,7 +284,9 @@ export function usePickerModel(p: LookPickerOptions & { done(): void }): PickerM
     ? auto.kind === 'drawn' && auto.portrait === 'neutral'
       ? 'Your race is not known yet. It follows your race and sex once the game has said them.'
       : `Follows your race and sex (${v.raceLine ?? 'unknown'}, ${sex})`
-    : sourceLine(auto, library);
+    : memberDir?.image
+      ? 'Shared by the player: an image of their own, shown as their token'
+      : sourceLine(auto, library);
   return {
     who,
     looks,
@@ -471,9 +475,9 @@ function shareNote(on: boolean, sel: LookRef, library: Library | null, refused =
   if (!on) return 'Off: nothing about your character is sent. Others see the neutral figure.';
   // A 409 this session (spec §9): the name's row is another device's or account's, which this switch cannot remove.
   if (refused) return 'Shared from another device or account: what others see is set there.';
-  if (sel.src === 'own') return 'Your own image is never sent. Others see your automatic drawing.';
+  if (sel.src === 'own') return 'Others see this image as your token.';
   if (sel.src === 'lib') return `Others see the library token ${library?.byId.get(sel.id)?.label ?? sel.id}.`;
-  return 'Others see the automatic drawing for your race and sex. Your own images are never sent.';
+  return 'Others see the automatic drawing for your race and sex.';
 }
 
 /** Where a member's automatic look comes from (the picker's line). */

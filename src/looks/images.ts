@@ -11,8 +11,11 @@
 // - A picture is shown from a `data:` URL made from the stored base64 (the
 //   app's CSP allows no `blob:`), cached for the page's life; the map worker
 //   gets its bytes, once (src/map/tokens-feed.ts `ownBytes`).
-// - An own image is never sent to anyone else: nothing here leaves the
-//   device but through the account's encrypted sync.
+// - The shelf leaves the device only through the account's encrypted sync.
+//   Stage 81 part E (ADR 0176): the image chosen for your character is shown
+//   to other players as its token, through a small copy made again on the
+//   device (src/looks/public-copy.ts, sent by src/looks/directory-feed.ts);
+//   the others stay private.
 // - The rows are loaded once; a pulled change (the sync wrote the store,
 //   in this tab or another of the space) is read again at once, also during
 //   play (`onSynced`).

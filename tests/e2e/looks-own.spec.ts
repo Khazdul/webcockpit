@@ -71,7 +71,7 @@ test('logged out: the login card, and no own image is shown anywhere', async ({ 
   await openMine(page);
   const card = dlg(page).locator('[data-mine="login"]');
   await expect(card).toContainText('Log in to use your own images.');
-  await expect(card).toContainText('only you ever see them');
+  await expect(card).toContainText('shown to other players as its token');
   await expect(dlg(page).locator('.wc-looks-shelf')).toHaveCount(0);
   await expect(card.locator('[data-btn="LOGIN"]')).toHaveText('Log in');
   await expect(dlg(page)).not.toContainText('WebCockpit');
@@ -88,7 +88,7 @@ test('in an account: add, crop, save, the portrait and the Group token, a bad fi
   expect(await page.evaluate(() => window.__wc!.app.looks!.ownIds()?.size)).toBe(0);
   await openMine(page);
   await expect(dlg(page).locator('.wc-looks-count')).toContainText('0 of 50 images');
-  await expect(dlg(page).locator('.wc-looks-count')).toContainText('Only you see them');
+  await expect(dlg(page).locator('.wc-looks-count')).toContainText('Private until chosen');
 
   // A file that is no picture: a plain message, no crop.
   await dlg(page).locator('.wc-looks-file').setInputFiles({ name: 'notes.png', mimeType: 'image/png', buffer: Buffer.from('not a picture at all') });

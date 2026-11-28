@@ -42,7 +42,7 @@ describe('PUT /api/look and POST /api/look/find', () => {
   it('stores a report and answers it to anyone, without an owner', async () => {
     expect((await report(KEY_A, 'Glorfindel', { token: 'elf-f-noldor' })).status).toBe(204);
     const looks = await found('glorfindel', 'Nobody');
-    expect(looks).toEqual({ glorfindel: { race: 'elf', subrace: 'noldo', sex: 'female', token: 'elf-f-noldor' } });
+    expect(looks).toEqual({ glorfindel: { race: 'elf', subrace: 'noldo', sex: 'female', token: 'elf-f-noldor', image: null } });
     const [r] = await rows();
     expect(r?.name).toBe('glorfindel');
     // A keyed hash, neither the key nor anything readable.
@@ -53,13 +53,13 @@ describe('PUT /api/look and POST /api/look/find', () => {
   it('a second report of the same owner refreshes the row', async () => {
     await report(KEY_A, 'Rasta', { race: 'human', subrace: null, sex: null });
     expect((await report(KEY_A, 'rasta', { race: 'human', subrace: 'dunadan', sex: 'male' }, { now: NOW + DAY })).status).toBe(204);
-    expect(await found('Rasta')).toEqual({ rasta: { race: 'human', subrace: 'dunadan', sex: 'male', token: null } });
+    expect(await found('Rasta')).toEqual({ rasta: { race: 'human', subrace: 'dunadan', sex: 'male', token: null, image: null } });
     expect((await rows())[0]?.updated).toBe(NOW + DAY);
   });
 
   it('nulls are kept as not known', async () => {
     expect((await report(KEY_A, 'Dubb', { race: null, subrace: null, sex: null, token: null })).status).toBe(204);
-    expect(await found('dubb')).toEqual({ dubb: { race: null, subrace: null, sex: null, token: null } });
+    expect(await found('dubb')).toEqual({ dubb: { race: null, subrace: null, sex: null, token: null, image: null } });
   });
 
   it('find dedupes names in any case, takes at most 40, and refuses what is not a name', async () => {
@@ -129,7 +129,7 @@ describe('the owner rule', () => {
     const refused = await report(KEY_B, 'Rasta', { race: 'orc', subrace: null, token: null }, { now: NOW + 29 * DAY });
     expect(refused.status).toBe(409);
     expect(await errorOf(refused)).toBe('look_owned');
-    expect(await found('rasta')).toEqual({ rasta: { race: 'elf', subrace: 'noldo', sex: 'female', token: 'elf-f-noldor' } });
+    expect(await found('rasta')).toEqual({ rasta: { race: 'elf', subrace: 'noldo', sex: 'female', token: 'elf-f-noldor', image: null } });
     // The other owner's DELETE removes nothing of it.
     expect((await unshare(KEY_B)).status).toBe(204);
     expect((await rows()).length).toBe(1);

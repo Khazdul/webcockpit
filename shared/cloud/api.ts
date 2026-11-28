@@ -1598,6 +1598,16 @@ export interface AdminLogPage {
 //   PUT    /api/u/look        LookReport without `key`         → 204; 409 owned
 //   DELETE /api/u/look        (no body)                        → 204 (the account's rows go)
 //   POST   /api/look/find     { names: string[] } (≤ 40)       → LookFindAnswer
+//
+// Stage 81 part E (ADR 0176): an own image chosen for a character is shown
+// to other players. The account's client sends a small public copy of it,
+// re-encoded on the device; the row then names it (`image`).
+//
+//   PUT    /api/u/look/image?name=<name>&ref=<shelf id>   the picture's bytes
+//                             (Content-Type image/webp, image/png or image/jpeg)
+//                             → LookImageAnswer; 409 `no_look` / `look_owned`
+//   DELETE /api/u/look/image?ref=<shelf id>             → 204 (no row shows it any more)
+//   GET    /api/look/img/<id>                           the picture, anonymous, immutable
 
 /** A character name as the directory keeps it: 2–20 letters (stored in lower case). */
 export const LOOK_NAME_PATTERN = /^[A-Za-z]{2,20}$/;
@@ -1639,6 +1649,12 @@ export interface LookReport {
   subrace: LookSubrace | null;
   sex: LookSex | null;
   token: string | null;
+  /**
+   * Stage 81 part E: the look is an own image, whose public copy follows
+   * (`PUT /api/u/look/image`). Absent or false: the row shows no image (an
+   * image it showed is let go). An older client never sends it.
+   */
+  own?: boolean;
 }
 
 /** A directory row as `find` answers it: no owner, no time. */
@@ -1647,7 +1663,34 @@ export interface LookRow {
   subrace: LookSubrace | null;
   sex: LookSex | null;
   token: string | null;
+  /** Stage 81 part E: the public copy of the player's own image (`lookImageUrl`), or null. An older Worker leaves it out. */
+  image?: string | null;
 }
+
+/** `PUT /api/u/look/image` → the copy's id (its URL is `lookImageUrl(image)`). */
+export interface LookImageAnswer {
+  image: string;
+}
+
+/** A shelf image's id (src/looks/images.ts: base64url of 16 bytes), the `ref` of an upload. */
+export const LOOK_IMAGE_REF_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+/** A public copy's id (a keyed hash, base64url, 22 characters). */
+export const LOOK_IMAGE_ID_PATTERN = /^[A-Za-z0-9_-]{22}$/;
+/** The side the client makes the copy at: the largest token that draws it (the map's 128 px texture). */
+export const LOOK_SHARED_IMAGE_PX = 128;
+/** The sides the Worker takes: a square from this … */
+export const LOOK_SHARED_IMAGE_MIN_PX = 16;
+/** … to this. */
+export const LOOK_SHARED_IMAGE_MAX_PX = 256;
+/** The largest copy, bytes. */
+export const LOOK_SHARED_IMAGE_MAX_BYTES = 16 * 1024;
+/** The types a copy may have. */
+export const LOOK_SHARED_IMAGE_TYPES = ['image/webp', 'image/png', 'image/jpeg'] as const;
+export type LookSharedImageType = (typeof LOOK_SHARED_IMAGE_TYPES)[number];
+/** Where a public copy is served. */
+export const LOOK_IMAGE_URL_PREFIX = '/api/look/img/';
+/** A public copy's URL (same origin: the CSP's img-src and connect-src 'self'). */
+export const lookImageUrl = (id: string): string => `${LOOK_IMAGE_URL_PREFIX}${id}`;
 
 /** `POST /api/look/find` → the names found, by lower-case name; a name not in it has no row. */
 export interface LookFindAnswer {

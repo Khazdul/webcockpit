@@ -239,8 +239,9 @@ export interface CharacterSettings {
   stones: CharacterStones;
   /**
    * Show my look to other MUME Cockpit players (stage 80, ADR 0169): the
-   * character's race, subrace, sex and library token go to the directory.
-   * Own images are never sent.
+   * character's race, subrace, sex and library token go to the directory,
+   * and (stage 81 part E, ADR 0176) a small copy of the own image chosen
+   * for the character, which other players see as its token.
    */
   shareLook: boolean;
 }

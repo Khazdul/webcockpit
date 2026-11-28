@@ -225,7 +225,21 @@ export class LooksStore {
   }
 
   /** The directory of shared looks (part E), set by the app; null: none (the flag off, a replay, tests). */
-  directory: { lookup(name: string | null | undefined): DirectoryLook | null; refused(name: string | null | undefined): boolean } | null = null;
+  directory: {
+    lookup(name: string | null | undefined): DirectoryLook | null;
+    refused(name: string | null | undefined): boolean;
+    wantNames?(names: Iterable<string>): void;
+    dropImage?(ref: string): void;
+  } | null = null;
+
+  /**
+   * Stage 81 part E: a player's name a pane shows (Comm's talkers and chats):
+   * the directory asks for it when it has no fresh answer. Never an NPC or
+   * yourself (the caller's rule).
+   */
+  wantDir(name: string): void {
+    this.directory?.wantNames?.([name]);
+  }
 
   /** The directory's row for a member's name (the resolver's `dir`), or null. */
   dirFor(name: string | null | undefined): DirectoryLook | null {
@@ -274,6 +288,8 @@ export class LooksStore {
       void this.save();
     }
     await this.images?.remove(id);
+    // Stage 81 part E: its public copy goes from every row of the account.
+    this.directory?.dropImage?.(id);
   }
 
   dispose(): void {
