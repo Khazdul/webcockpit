@@ -1,0 +1,13 @@
+{
+  "id": "28",
+  "name": "Lyktans kant II",
+  "lede": "Lyktans järnband runt spelet, nu utan nitar: bara bandet med sin belysta och sin skuggade kant, och rena geringar i hörnen.",
+  "ideas": [
+    "Inga nitar. För att bandet ändå ska synas på Enkel är järnet ljusare, den belysta kanten har två steg och den skuggade kanten är järn i stället för svart.",
+    "Väggen har en hårfin ljuslinje där den möter järnet, så bandet har en kontur även på panelsidan.",
+    "Ytan är som förut lyktans insida: panelfärgen med lampljus och en skugga längs järnet. Rubrikernas ljus är grundens, mjukt åt alla håll.",
+    "Kant av: järnet och avdelarna är borta, ljuset är kvar. Genomskinlig: inget bakom rubrikerna, lampan syns bara som ett svagt sken längs ramen."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

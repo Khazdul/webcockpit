@@ -1,0 +1,12 @@
+{
+  "id": "24",
+  "name": "Flätband, kornigt papper",
+  "lede": "Papperet närmast Bokrankans: mjukt korn, fibrer och en ojämn lavering.",
+  "ideas": [
+    "Papperet: korn, fibrer och lavering som i Bokranka, men utan synligt pixelbrus.",
+    "Flätan svävar över spelet: ingen list på spelsidan, och papperet under den är skuret efter flätans egen kontur, även runt hörnen.",
+    "Skilje mellan staplade rutor är ristade linjer: en mörk linje med en ljus underkant."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

@@ -1,0 +1,36 @@
+/* 00: the template. Not a design: one visible rule per hook, to copy from.
+ * Every selector starts with .v00. Geometry comes from 00.json (edge, edgeRow). */
+
+/* --- the gap: the share of the edge strip the surface leaves free toward the game (0…1) --- */
+.v00 .dkf { --gap: 0.5; }
+
+/* --- the themed surface: paint on the surface's two children, over --dk-base --- */
+/* --dock-x/--dock-y anchor the texture to the screen, so it runs on from dock to dock */
+.v00 .dk-tex { background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--lamp) 5%, transparent) 0 1px, transparent 1px 7px) calc(-1 * var(--dock-x)) calc(-1 * var(--dock-y)) / 1600px 900px; }
+.v00 .dk-light { background: radial-gradient(120% 60% at 50% 0, color-mix(in srgb, var(--lamp) 9%, transparent), transparent 70%); }
+.v00[data-bg="glass"] .dk-tex { opacity: 0.5; }                       /* glass: the same theme, thinner */
+.v00[data-bg="clear"] .dk-tex, .v00[data-bg="clear"] .dk-light { display: none; }   /* clear: no surface at all */
+
+/* --- the edge, lying down: x along it, the game at the bottom, --g px of gap under the surface.
+ * The same rules draw the arms in the joints, so the band turns the corners by itself. --- */
+.v00 .dk-edge-bg { inset: auto 0 var(--g) 0; height: 5px; background: linear-gradient(var(--iron-hi), var(--iron) 40%, var(--iron-lo)); }   /* a band on the surface's rim */
+.v00 .dk-edge-line { bottom: calc(var(--g) + 5px); background: color-mix(in srgb, var(--lamp) 45%, transparent); }
+.v00 .dk-edge-orn {                                                   /* a repeating motif; --off keeps segments in step */
+  inset: auto 0 calc(var(--g) + 1px) 0; height: 3px; opacity: 0.6;
+  background: radial-gradient(circle closest-side, var(--lamp) 0 45%, transparent 70%) calc(-1 * var(--off)) 0 / calc(2 * var(--cell-h)) 3px repeat-x;
+}
+.v00 .dk-edge[data-toward="dock"] { opacity: 0.4; }                   /* between two docks: quieter (the surface lies under it) */
+.v00 .dk-edge[data-toward="dock"][data-meets-b="joint"] .dk-edge-bg { right: calc(-1 * var(--joint)); }   /* …and run on to the frame */
+.v00 .dk-edge[data-meets-a="screen"] .dk-edge-line { background: linear-gradient(90deg, var(--lamp), color-mix(in srgb, var(--lamp) 45%, transparent) calc(3 * var(--cell-h))); }   /* into the screen edge */
+
+/* --- the inside is the base's: tune its tokens, add no structure --- */
+.v00 .dkf { --dk-sep-lit: color-mix(in srgb, var(--lamp) 70%, transparent); }
+.v00 .dk-glyph { width: 0.3em; height: 0.3em; margin-right: 0.45em; transform: rotate(45deg); background: var(--dk-title); }   /* a tiny mark before a title */
+.v00 .dkf { --dk-pool-reach: calc(2 * var(--cell-w)); }                /* the pool of light behind a title: its reach and (--dk-pool) its colour */
+.v00 .dk[data-screen~="b"] .dk-light { background-position-y: bottom; }   /* which sides of a dock are the screen's */
+.v00 .dk-pane[data-lane="inner"] .dk-title-t { letter-spacing: 0.18em; }   /* the lane beside the game */
+
+/* --- states --- */
+.v00[data-border="off"] .dk-light { opacity: 0.6; }                   /* border off: the base hides edge, joints and the lines between panes */
+.v00 .dk-edge[data-hot] > .dk-edge-line { height: 3px; background: var(--dk-hot); }   /* grips: restate the hot colour, the line rule above outranks the base's */
+.v00 .dk-split[data-hot] .dk-split-line { background: var(--dk-hot); }

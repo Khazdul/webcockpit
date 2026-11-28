@@ -21,6 +21,15 @@ separation between them. Floating panes stay as today (ADR 0123).
 - `round2-src/` — round 2 sources, same scheme as round 1; `ref/` holds
   round 1's variants. **`variants/15–18.css` are generated** from
   `work-NN/NN.src.css` + `work-NN/gen.mjs`.
+- `round3-docks.html` — round 3 (2026-11-28): small variations inside
+  the two chosen themes: Ljuskant 21–23 (how a heading is lit),
+  Flätband 24–27 (braid floating over the game, three steps of dark
+  paper, a bolder braid), and 28 Lyktans kant without rivets.
+  Artifact: https://claude.ai/artifact/MHpgmpHsiH6yfRyGpWThTL
+- `round3-src/` — round 3 sources; `ref/` holds the round 2 variants
+  they build on, `owner/` the pictures the owner marked. **All of
+  `variants/21–27.css` are generated** (`work-21/gen.mjs`,
+  `work-24/gen.mjs`).
 - `round1-src/` — sources: `BRIEF.md` (the owner's wishes, the geometry
   budget, the states, and the base's markup, hooks and tools),
   `base.html`, `build.mjs` (`node build.mjs out.html [NN…]`), `shot.mjs`,
@@ -75,4 +84,13 @@ copy them as is.
    per pane is unnecessary. Clear: nothing behind the headings. **Three
    backgrounds**: transparent, glass, and a themed opaque one that is
    the default. Wants more variants and paths.
-2. Round 2 is out for review.
+2. Round 2 (2026-11-28): **two themes remain: 11 Ljuskant II (the
+   best) and 16 Flätband** (the only acceptable ornamented border).
+   Border off must also remove the lines dividing the panes. The lit
+   effect behind a heading must not start with a sharp edge left of the
+   title (`round3-src/owner/`). Flätband: drop the rule on the game
+   side and let the boundary follow the braid's contour so it floats
+   over the game; use 15 Bokranka's paper as surface, less pixelly and
+   more restrained; pane dividers sunken like 12 Skiffer's. Then also
+   asked for 13 Lyktans kant once more, without the rivets.
+3. Round 3 is out for review.

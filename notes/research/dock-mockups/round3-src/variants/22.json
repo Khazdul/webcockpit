@@ -1,0 +1,12 @@
+{
+  "id": "22",
+  "name": "Jämn linje",
+  "lede": "Ingen ljuspöl alls: titeln lyser själv, och avdelaren är en enda jämn, stilla linje tvärs över hela dockan.",
+  "ideas": [
+    "Rubriken: bara titeln med sitt eget sken, ingenting bakom.",
+    "Avdelaren: en jämn, svag linje från den tända kanten till skärmkanten, rakt igenom delningen mellan två filer. Den börjar och slutar ingenstans.",
+    "I övrigt Ljuskant II: en tänd linje mot spelet och en yta som är linjens sken."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

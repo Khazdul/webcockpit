@@ -1,0 +1,12 @@
+{
+  "id": "23",
+  "name": "Ljusstreck",
+  "lede": "Varje titel hänger under ett kort tänt streck på avdelarlinjen, och ljuset faller därifrån ner över titeln, som från kanten in i dockan.",
+  "ideas": [
+    "Rubriken: avdelaren är tänd bara över titelns egen bredd och tonar ut åt båda håll; skenet faller nedåt över titeln.",
+    "Resten av avdelaren är en jämn, mycket svag linje tvärs över dockan.",
+    "Samma språk som kanten mot spelet: en linje och dess sken. I övrigt Ljuskant II."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

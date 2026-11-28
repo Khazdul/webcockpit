@@ -1,0 +1,13 @@
+{
+  "id": "16",
+  "name": "Flätband",
+  "lede": "Ett smalt graverat band runt spelet: två parter som flätar sig om varandra med en liten ruta i varje öga, ristat med en enda ljus penna. Sidan bredvid är skrafferad med samma penna och tonar ut mot skärmkanten.",
+  "ideas": [
+    "Kanten mot spelet: en cell mellan en hårlinje och en ljus list. Linjen sväller där en part går över den andra och tunnas ut där den går under, så flätan syns utan konturer.",
+    "Kanten löper ut i skärmkanten och beskärs där. I hörnen går de två parterna runt sida vid sida som ett enda långt öga.",
+    "Den tematiska ytan: gles handskraffering i dockans färgton närmast ramen, som löses upp och försvinner mot skärmkanten.",
+    "Glas: samma band och svagare skraffering. Genomskinlig: bara flätan, listen och en mörk skugga under dem. Kant av: skrafferingen och rubrikernas linjer håller ihop dockan."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

@@ -1,0 +1,107 @@
+/* 13 Lyktans kant: the lantern's iron band (ADR 0123) as the one frame round the game.
+ * Geometry: edge 1 cell, horizontal edges half a row, so every strip is 10 px and the corners
+ * are true mitres. Lying down (pane side up, game side down) the strip is: a dark hairline, a
+ * hairline that is lit or shadowed by the screen's top left light, the iron body with rivets,
+ * the other hairline, a dark hairline, and 1 px left free toward the game.
+ * The wall behind is the lantern's window grown large: the pane colour, a wash of lamp light,
+ * one pool of light per dock, and a shadow along the iron (drawn by the strips themselves, so
+ * it lies exactly where there is a band and nowhere else). */
+
+.v13 .dkf {
+  --gap: 0.15;                                             /* 1 px of the 10 */
+  --hair: rgb(0 0 0 / 0.9);
+  --band-lit: color-mix(in oklab, var(--iron-hi) 82%, var(--lamp));   /* the lit edge: the lantern's, a little more lamp so it reads on Plain */
+  --band-lo: var(--iron-lo);
+  --band: color-mix(in oklab, var(--iron) 84%, var(--iron-hi));     /* the body: the lantern's iron, a shade lighter */
+  --rivet-stops: color-mix(in srgb, var(--lamp) 70%, #fff) 0 24%, var(--iron-lo) 50% 76%, transparent 98%;
+  --vd: calc(1.4 * var(--cell-h));                         /* the shadow's reach */
+  --vg: rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.17) 40%, transparent;
+  --wash: color-mix(in srgb, var(--lamp) 5%, transparent);
+  --pool: color-mix(in srgb, var(--lamp) 19%, transparent), color-mix(in srgb, var(--lamp) 7%, transparent) 52%, transparent;
+}
+
+/* ---------- the wall: one lamp per dock. Each pool is out before it reaches a neighbouring
+ * dock, so the docks stay one surface without a seam. ---------- */
+.v13 .dk-light { background: radial-gradient(ellipse 58% 64% at 58% 13%, var(--pool)), var(--wash); }
+.v13 .dk[data-dock="left"] .dk-light { background: radial-gradient(ellipse 58% 64% at 42% 13%, var(--pool)), var(--wash); }
+.v13 .dk[data-dock="top"] .dk-light { background: radial-gradient(ellipse 50% 150% at 50% 0, var(--pool)), var(--wash); }
+.v13 .dk[data-dock="bottom"] .dk-light { background: radial-gradient(ellipse 46% 100% at 50% 100%, var(--pool)), var(--wash); }
+/* A breath of grain, so the long gradients do not band. */
+.v13 .dk-tex {
+  opacity: 0.22;
+  background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' seed='5' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 0.9 0 0 0 0 0.75 0 0 0 0.22 -0.08'/></filter><rect width='160' height='160' filter='url(%23n)'/></svg>");
+}
+
+/* ---------- the band ---------- */
+.v13 .dk-pane { z-index: 1; }                              /* pane content lies over the band's shadow */
+.v13 .dk-edge { --hA: var(--band-lit); --hB: var(--band-lo); --sheen: to bottom; --rv: calc(var(--t) - var(--g) - 4px); }
+.v13 .dk-edge[data-side="l"], .v13 .dk-edge[data-side="t"] { --hA: var(--band-lo); --hB: var(--band-lit); --sheen: to top; }
+.v13 .dk-edge > .dk-edge-bg {
+  inset: 0 0 var(--g) 0;
+  background:
+    linear-gradient(to bottom, var(--hair) 0 1px, var(--hA) 1px 2px, transparent 2px calc(100% - 2px), var(--hB) calc(100% - 2px) calc(100% - 1px), var(--hair) calc(100% - 1px)),
+    linear-gradient(var(--sheen), rgb(255 255 255 / 0.1), rgb(255 255 255 / 0) 40%, rgb(0 0 0 / 0.14)),
+    var(--band);
+}
+.v13 .dk-edge > .dk-edge-line { display: none; }
+/* Rivets: one a row from each end of a stretch, the rest shared out evenly between them, so
+ * none is ever cut by a corner or by the screen. Each tile paints half a rivet at either end. */
+.v13 .dk-edge > .dk-edge-orn {
+  inset: 2px calc(var(--cell-h) - var(--rv) / 2) calc(var(--g) + 2px);
+  box-sizing: border-box; border: solid transparent; border-width: 0 calc(var(--rv) / 2);
+  background-image:
+    radial-gradient(circle calc(var(--rv) / 2) at 0 50%, var(--rivet-stops)),
+    radial-gradient(circle calc(var(--rv) / 2) at 100% 50%, var(--rivet-stops));
+  background-origin: padding-box; background-clip: border-box;
+  background-size: calc(7 * var(--cell-h)) 100%; background-repeat: round no-repeat;
+}
+.v13 .dk-edge[data-arm] > .dk-edge-orn { display: none; }
+.v13 .dk-edge[data-toward="dock"] > i { display: none; }  /* between two docks: nothing */
+
+/* The wall lies behind the frame: a shadow along the band, on the pane side. */
+.v13 .dk-edge:not([data-toward="dock"], [data-arm])::before {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: var(--vd);
+  background: linear-gradient(to top, var(--vg));
+}
+/* …and round the outside of a corner (the elbow at the input row is an inside corner: the two
+ * shadows cross there by themselves). */
+.v13 .dk-joint > i { --c: 0 0; inset: calc(-1 * var(--vd)) 0 0 calc(-1 * var(--vd)); background-repeat: no-repeat; }
+.v13 .dk-joint[data-corner="tl"] > i {
+  background-image: radial-gradient(circle var(--vd) at 100% 100%, var(--vg)), linear-gradient(to left, var(--vg)), linear-gradient(to top, var(--vg));
+  background-position: left top, left bottom, right top;
+  background-size: var(--vd) var(--vd), var(--vd) calc(100% - var(--vd)), calc(100% - var(--vd)) var(--vd);
+}
+.v13 .dk-joint[data-corner="tr"] > i {
+  inset: calc(-1 * var(--vd)) calc(-1 * var(--vd)) 0 0;
+  background-image: radial-gradient(circle var(--vd) at 0 100%, var(--vg)), linear-gradient(to right, var(--vg)), linear-gradient(to top, var(--vg));
+  background-position: right top, right bottom, left top;
+  background-size: var(--vd) var(--vd), var(--vd) calc(100% - var(--vd)), calc(100% - var(--vd)) var(--vd);
+}
+.v13 .dk-joint[data-corner="bl"] > i {
+  inset: 0 0 calc(-1 * var(--vd)) calc(-1 * var(--vd));
+  background-image: radial-gradient(circle var(--vd) at 100% 0, var(--vg)), linear-gradient(to left, var(--vg)), linear-gradient(to bottom, var(--vg));
+  background-position: left bottom, left top, right bottom;
+  background-size: var(--vd) var(--vd), var(--vd) calc(100% - var(--vd)), calc(100% - var(--vd)) var(--vd);
+}
+.v13 .dk-joint[data-corner="br"] > i, .v13 .dk-joint[data-corner="in"] > i { display: none; }
+/* The mitre: a hairline seam where two bars meet. */
+.v13 .dk-joint:not([data-corner="in"])::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(to bottom right, transparent calc(50% - 0.75px), rgb(0 0 0 / 0.6) calc(50% - 0.25px) calc(50% + 0.25px), transparent calc(50% + 0.75px));
+}
+.v13 .dk-joint[data-corner="tl"]::after { transform: scaleX(-1); }
+
+/* ---------- glass: the same light, thinner. Clear: no wall; the lamp is a glow along the frame. ---------- */
+.v13[data-bg="glass"] .dk-light { opacity: 0.75; }
+.v13[data-bg="clear"] .dk-light, .v13[data-bg="clear"] .dk-tex { display: none; }
+.v13[data-bg="clear"] .dkf {
+  --vd: var(--cell-h);
+  --vg: color-mix(in srgb, var(--lamp) 22%, transparent), color-mix(in srgb, var(--lamp) 7%, transparent) 45%, transparent;
+}
+
+/* ---------- grips: a thread of amber along the middle of the iron ---------- */
+.v13 .dk-edge[data-hot] > .dk-edge-line {
+  display: block; top: round(down, calc((var(--t) - var(--g)) / 2 - 1px), 1px); bottom: auto; height: 2px;
+  background: var(--dk-hot);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--dk-hot) 55%, transparent);
+}

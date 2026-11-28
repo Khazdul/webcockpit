@@ -1,0 +1,13 @@
+{
+  "id": "13",
+  "name": "Lyktans kant",
+  "lede": "Lyktans järnband runt de flytande panelerna har blivit en enda smal ram runt spelet. Dockan innanför är lyktans insida som vägg: lampljus på panelfärgen.",
+  "ideas": [
+    "Kanten mot spelet är lyktans band: mörkt järn med en svag ton, en belyst och en skuggad hårlinje och nitar med jämna mellanrum. Bandet löper ut i skärmkanten och viker runt hörnen i gering, utan plattor.",
+    "Ytan är panelfärgen med lampans ljus: en ljuspöl per docka som tonar ut mot grannarna, och en skugga längs järnet så att väggen ligger bakom ramen.",
+    "Inget järn inne i dockan: rubriker och avdelare är grundens.",
+    "Glas: samma ljus, tunnare. Genomskinlig: väggen är borta och lampan syns bara som ett sken längs ramen. Kant av: järnet försvinner, ljuset är kvar."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

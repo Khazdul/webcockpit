@@ -1,0 +1,12 @@
+{
+  "id": "21",
+  "name": "Mjuk pöl",
+  "lede": "Den varsammaste ändringen: ljuspölen runt rubriken är mjuk åt alla håll, och avdelarlinjen tonar in där den inte börjar vid den tända kanten.",
+  "ideas": [
+    "Rubriken: en mjuk ljuspöl runt titeln, utan kant åt något håll.",
+    "Avdelaren: börjar på den tända kanten där den finns; annars tonar den in, lyser starkast vid titeln och tonar ut.",
+    "I övrigt Ljuskant II: en tänd linje mot spelet och en yta som är linjens sken."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

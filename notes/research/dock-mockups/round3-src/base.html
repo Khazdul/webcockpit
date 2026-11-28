@@ -1,0 +1,547 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dock-teman runda 3</title>
+<!--
+  Base page of the dock mockups, round 3 (see BRIEF.md, "Markup, tokens and tools").
+  build.mjs fills the placeholders: the app's own CSS and fonts (capture/app.css), the captured
+  pane content and tokens (capture/capture.json), the reference pictures (capture/img/*.webp),
+  and the variants (variants/NN.css + NN.json). Nothing is fetched at run time.
+-->
+<style id="app-css">
+/*APP_CSS*/
+</style>
+<style id="base-css">
+/* ====================================================================
+ * The page round the scene (not part of any variant).
+ * ==================================================================== */
+html, body { margin: 0; padding: 0; height: auto; background: #101012; }
+body {
+  color: #c9c9cf; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; letter-spacing: 0;
+  box-sizing: border-box; min-width: 1632px;
+}
+#bar { position: sticky; top: 0; z-index: 500; background: #17171b; border-bottom: 1px solid #2a2a31; padding: 8px 16px 9px; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; }
+#bar .grp { display: flex; align-items: center; gap: 4px; }
+#bar .lbl { color: #8b8b95; margin-right: 3px; }
+#bar button { font: inherit; color: #c9c9cf; background: #222228; border: 1px solid #34343d; border-radius: 4px; padding: 2px 9px; cursor: pointer; }
+#bar button:hover { border-color: #5a5a66; }
+#bar button[aria-pressed="true"] { background: #e0b352; border-color: #e0b352; color: #17130a; }
+#bar .picker { flex-wrap: wrap; }
+#bar .picker button b { font-weight: 600; margin-right: 5px; opacity: 0.7; }
+#bar .sw { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; border: 1px solid rgb(255 255 255 / 0.25); }
+#bar[data-idag] .dockonly { opacity: 0.35; }
+#stage { padding: 16px; }
+#meta { padding: 0 16px 40px; max-width: 1100px; }
+#meta h2 { margin: 0 0 4px; font-size: 20px; font-weight: 600; color: #f0f0f3; }
+#meta h2 span { color: #8b8b95; font-weight: 400; margin-right: 8px; }
+#meta p { margin: 0 0 8px; font-size: 15px; }
+#meta ul { margin: 0 0 8px; padding-left: 20px; }
+#meta .geo { color: #8b8b95; }
+body[data-bare] #bar, body[data-bare] #meta { display: none; }
+body[data-bare] #stage { padding: 0; }
+body[data-bare] { min-width: 1600px; }
+
+/* ====================================================================
+ * The scene: the client's whole screen, 160 x 47 cells of 10 x 19 px
+ * (the app's default font, Hack 17, in a 1600 x 900 window). The app's
+ * own classes carry the app's own CSS; `.sky` stands for the weather
+ * canvas behind everything.
+ * ==================================================================== */
+.scene { position: relative; width: 1600px; height: 900px; overflow: hidden; background: #000; }
+.scene > .wc-app { position: absolute; inset: 0; height: auto; background: transparent; }
+.scene .wc-cockpit { position: absolute; inset: 0; }
+.scene .sky { position: absolute; inset: 0; background: var(--term-bg) center / 100% 100% no-repeat; }
+.scene[data-behind="weather"] .sky { background-image: var(--sky); }
+.scene .wc-game .wc-scroller { overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
+.scene .wc-game .wc-rows { flex: 0 0 auto; }
+.scene .idag { position: absolute; inset: 0; width: 1600px; height: 900px; display: block; }
+.scene > .wc-app > .wc-cockpit > .wc-pane[data-floating] { z-index: 20; }
+
+/* ====================================================================
+ * The dock frame `.dkf`: every dock of the screen, with the one look they
+ * share. Its tokens are the app's pane tokens (`--pane-bg`, `--pane-border`,
+ * `--pane-fill`, `--pane-shade-*`, set inline by the page for the chosen
+ * tint) and what layout.css derives from them for a pane, so the dock's own
+ * paint can use the lamp and the iron too.
+ * ==================================================================== */
+.dkf {
+  position: absolute; inset: 0; pointer-events: none; z-index: 5;
+  color: var(--term-fg);
+  font-family: var(--font-mono); font-size: var(--font-size); line-height: var(--cell-h);
+  /* As layout.css derives them on `.wc-pane` (ADR 0123). */
+  --lamp-w: min(hypot(a, b) * 60, 1);
+  --lamp: oklab(
+    from var(--pane-border) 0.78
+      calc(a / max(hypot(a, b), 0.0001) * 0.06 * var(--lamp-w) + 0.0291 * (1 - 0.6 * var(--lamp-w)))
+      calc(b / max(hypot(a, b), 0.0001) * 0.06 * var(--lamp-w) + 0.0799 * (1 - 0.6 * var(--lamp-w)))
+  );
+  --iron: oklch(from var(--pane-border) 0.25 min(calc(c * 3), 0.03) h);
+  --iron-hi: oklch(from var(--pane-border) 0.42 min(calc(c * 3), 0.035) h);
+  --iron-lo: oklch(from var(--pane-border) 0.14 min(calc(c * 3), 0.02) h);
+  --frost2: color-mix(in srgb, var(--lamp) 5%, transparent);
+  --frost-edge: color-mix(in srgb, var(--lamp) 24%, transparent);
+  --vignette: rgb(0 0 0 / 0.55);
+  /* The dock's own shorthands. */
+  --dk-ink: var(--pane-shade-vtext);
+  --dk-ink-dim: var(--pane-shade-label);
+  --dk-ink-faint: var(--pane-shade-mid);
+  --dk-line: oklch(from var(--pane-border) calc(l + 0.14) c h);
+  --dk-hot: var(--c-accent, #ffaf00);
+  /* The inside (round 1's 01 Ljuskant): a variant tunes these, not the structure. */
+  --dk-title: color-mix(in srgb, var(--lamp) 75%, #fff);              /* the title's ink */
+  --dk-title-glow: color-mix(in srgb, var(--lamp) 40%, transparent);  /* its halo */
+  --dk-sep-lit: color-mix(in srgb, var(--lamp) 55%, transparent);     /* a separator where the title stands */
+  --dk-sep: color-mix(in srgb, var(--lamp) 20%, transparent);         /* and where it has faded */
+  --dk-pool: color-mix(in srgb, var(--lamp) 15%, transparent);        /* the light behind a title (transparent: none) */
+  --dk-pool-reach: var(--cell-w);                                     /* how far it reaches beyond the title, each side */
+  /* The surface: `--dk-base` is the tint's opaque fill; `--dk-fill` is what the surface is painted with now. */
+  --dk-base: var(--pane-fill, var(--term-bg));
+  --dk-fill: var(--dk-base);
+  --dk-blur: none;
+}
+/* Glass is the app's: opaque over the flat page, 55 % over a blur when the weather is behind. */
+.scene[data-bg="glass"][data-behind="weather"] .dkf {
+  --dk-fill: color-mix(in srgb, var(--dk-base) 55%, transparent);
+  --dk-blur: blur(2.5px) saturate(1.25);
+}
+.scene[data-bg="clear"] .dkf { --dk-fill: transparent; --dk-blur: none; }
+/* Border off: the edge strips' cells go to the surface. */
+.scene[data-border="off"] .dkf { --gap: 0 !important; }
+
+.dk { position: absolute; pointer-events: auto; }
+
+/* The surface: the dock's one background, cut to its shape by the page
+ * (`clip-path`). `--gap` (0…1, a variant's, on `.dkf`) pulls it back from
+ * the game and the input row by that share of the edge strip, in whole
+ * px: `--gv` beside a vertical strip, `--gh` beside a horizontal one. It
+ * always lies under a stretch that faces another dock and under the
+ * joints. Paint texture and light on its two children. */
+.dk-surface {
+  position: absolute; inset: 0;
+  background: var(--dk-fill);
+  -webkit-backdrop-filter: var(--dk-blur); backdrop-filter: var(--dk-blur);
+}
+.dk-surface > i { position: absolute; inset: 0; pointer-events: none; }
+/* Over everything in the dock (a vignette, an inner shadow): empty in the base. */
+.dk > .dk-over { position: absolute; inset: 0; pointer-events: none; }
+
+/* A docked pane: its heading and its body. The heading is 01's: the title
+ * in Cinzel capitals at the left, over the content's first column, under
+ * a line that is lit where the title stands and fades along the pane. */
+.dk-pane { position: absolute; }
+.dk-head {
+  position: absolute; left: 0; right: 0; top: 0; height: var(--cell-h);
+  box-sizing: border-box; padding: 0 calc(var(--cell-w) / 2) 0 var(--cell-w);
+  display: flex; align-items: center;
+  white-space: nowrap; user-select: none; cursor: grab;
+  color: var(--dk-ink-dim);
+}
+.dk-head > * { position: relative; }
+.dk-head > .dk-head-bg { position: absolute; inset: 0; pointer-events: none; }
+/* The pool of light hangs on the title, not on the heading box: an ellipse
+ * round the title's middle, as high as the row and as wide as the title
+ * and `--dk-pool-reach` more each side, so it has faded out at the row's
+ * top and bottom and where the pane begins (the title stands one cell in)
+ * and is never cut by a box. */
+.dk-title > .dk-pool {
+  position: absolute; top: 0; bottom: 0; left: calc(-1 * var(--dk-pool-reach)); right: calc(-1 * var(--dk-pool-reach)); pointer-events: none;
+  background: radial-gradient(ellipse closest-side, var(--dk-pool), color-mix(in srgb, var(--dk-pool) 38%, transparent) 55%, transparent);
+}
+.dk-head > .dk-head-line {
+  position: absolute; left: 0; right: 0; top: 0; height: 1px; cursor: ns-resize;
+  background: linear-gradient(90deg, var(--dk-sep-lit), var(--dk-sep) calc(22 * var(--cell-w)));
+}
+/* No pane above: no line. Under a horizontal edge the edge is the line (unless the border is off). */
+.dk-head[data-first] > .dk-head-line { display: none; }
+.dk-head[data-under-edge] > .dk-head-line { display: none; }
+/* Border off: no lines between panes either (a hot one still shows its grip). */
+.scene[data-border="off"] .dk-head:not([data-hot]) > .dk-head-line, .scene[data-border="off"] .dk-split > .dk-split-cap { display: none; }
+.dk-title { display: flex; align-items: center; flex: 0 0 auto; height: 100%; }
+.dk-title > :not(.dk-pool) { position: relative; }
+.dk-glyph { flex: 0 0 auto; }
+.dk-title-t {
+  font: 700 0.69em/1 "Cinzel", Georgia, serif; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--dk-title);
+  text-shadow: 0 0 calc(0.5 * var(--cell-h)) var(--dk-title-glow);
+  padding-top: 1px;
+}
+.dk-rule { flex: 1 1 0; min-width: 0; height: 0; }
+.dk-btns { display: none; flex: 0 0 auto; align-items: center; height: var(--cell-h); }
+.dk-pane:hover > .dk-head > .dk-btns, .dk-head[data-hover] > .dk-btns { display: flex; }
+.dk-btn { --icon: 0.66em; display: flex; align-items: center; justify-content: center; width: calc(2 * var(--cell-w)); height: var(--cell-h); cursor: pointer; color: var(--dk-ink-dim); }
+.dk-btn > svg { width: var(--icon); height: var(--icon); overflow: visible; }
+.dk-btn[data-btn="close"] { white-space: pre; width: calc(3 * var(--cell-w)); }
+.dk-btn:hover { color: var(--dk-hot); }
+.dk-btn[data-btn="glass"] .wc-look-clear { display: none; }
+.dk-btn[data-btn="glass"] .wc-look-glass { fill-opacity: 0.72; }
+/* Clear: nothing at all behind a heading; the type and the line carry themselves. */
+.scene[data-bg="clear"] .dk-head > .dk-head-bg, .scene[data-bg="clear"] .dk-title > .dk-pool { display: none; }
+.scene[data-bg="clear"] .dk-title-t { text-shadow: 0 0 2px #000, 0 0 5px #000, 0 1px 1px #000; }
+.scene[data-bg="clear"][data-behind="weather"] .dk-head > .dk-head-line {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--lamp) 70%, transparent), color-mix(in srgb, var(--lamp) 32%, transparent) calc(22 * var(--cell-w)));
+}
+
+/* The body is a real `.wc-pane` (the app's content CSS hangs on it) without
+ * a frame, a fill or a place of its own. It carries `data-framed`: the
+ * content is laid out as inside a frame, its hover buttons in the heading
+ * (a borderless pane's content leaves its top row to them, comm.css). */
+.dk .dk-body.wc-pane { background: transparent; }
+.dk .dk-body > .wc-pane-content { left: 0 !important; top: 0 !important; }
+.dk .dk-body.wc-pane-map > .wc-pane-content { left: var(--map-x) !important; top: var(--map-y) !important; }
+
+/* Edge strips and splits are drawn lying down: x runs along the strip, y
+ * across it, and the game (or the input row) is always at the bottom. The
+ * page turns each into place with a transform. `--t` is the thickness,
+ * `--len` the length, `--off` how far along the whole edge the strip
+ * starts, `--g` the surface's gap at its bottom (px). The neutral edge is
+ * one line where the surface ends. */
+.dk-edge, .dk-split { position: absolute; transform-origin: 0 0; }
+.dk-edge { pointer-events: none; }
+.dk-edge > i, .dk-split > i { position: absolute; }
+.dk-edge > .dk-edge-bg, .dk-edge > .dk-edge-orn, .dk-split > .dk-split-orn { inset: 0; }
+.dk-edge > .dk-edge-line { left: 0; right: 0; bottom: var(--g); height: 1px; background: var(--dk-line); }
+/* Between two docks the base draws nothing: the surface runs on and the docks are one. */
+.dk-edge[data-toward="dock"] > .dk-edge-line { display: none; }
+/* The split: nothing at rest but the cap that carries the headings' line across it. */
+.dk-split { cursor: ew-resize; }
+.dk-split > .dk-split-cap { left: 0; top: 0; bottom: 0; width: 1px; background: var(--dk-sep); }
+.dk-split[data-under-edge] > .dk-split-cap { display: none; }
+.dk-split > .dk-split-line { left: var(--cell-h); right: 0; top: round(down, calc(var(--t) / 2), 1px); height: 1px; }
+
+/* Joints: where the frame round the game turns. Each arm is a piece of
+ * edge strip (`.dk-edge[data-arm]`, the same children, lying down the same
+ * way) over the whole box, cut along the box's diagonal, so whatever a
+ * strip draws runs on into the corner and meets its neighbour in a mitre.
+ * The base draws nothing else here. */
+.dk-joint { position: absolute; pointer-events: none; }
+.dk-joint > .dk-arm { position: absolute; inset: 0; }
+.dk-joint > i { position: absolute; inset: 0; }
+
+/* Border off: no edge, no joints. */
+.scene[data-border="off"] .dk-edge, .scene[data-border="off"] .dk-joint { visibility: hidden; }
+
+/* Grips: the line turns amber and gains a pixel; the split shows a faint line. */
+.dk-head[data-hot] > .dk-head-line, .dk-edge[data-hot] > .dk-edge-line {
+  height: 2px; background: var(--dk-hot); box-shadow: 0 0 6px color-mix(in srgb, var(--dk-hot) 50%, transparent);
+}
+.dk-split[data-hot] > .dk-split-line { background: color-mix(in srgb, var(--dk-hot) 45%, transparent); }
+</style>
+<style id="variant-css">
+/*VARIANT_CSS*/
+</style>
+</head>
+<body>
+<div id="bar"></div>
+<div id="stage"><div id="scene" class="scene"></div></div>
+<div id="meta"></div>
+<script>
+'use strict';
+const CAP = /*CAPTURE*/null;
+const IMG = /*IMAGES*/{};
+const VARIANTS = /*VARIANT_META*/[];
+VARIANTS.sort((a, b) => a.id.localeCompare(b.id));
+
+// ------------------------------------------------------------ state
+const TINTS = [['black', 'Plain'], ['red', 'Röd'], ['green', 'Grön'], ['blue', 'Blå'], ['grey', 'Grå'], ['orange', 'Orange'], ['purple', 'Lila']];
+const CONTROLS = [
+  ['tint', 'Färgton', TINTS],
+  ['border', 'Kant', [['on', 'på'], ['off', 'av']]],
+  ['bg', 'Bakgrund', [['themed', 'tematisk'], ['glass', 'glas'], ['clear', 'genomskinlig']]],
+  ['behind', 'Bakom', [['black', 'svart'], ['weather', 'väder']]],
+  ['layout', 'Layout', [['default', 'standard'], ['all', 'alla dockor']], true],
+  ['grips', 'Grepp', [['off', 'av'], ['on', 'på']]],
+];
+const STATE = { v: VARIANTS[0]?.id ?? 'base', tint: 'black', border: 'on', bg: 'themed', behind: 'black', layout: 'default', grips: 'off' };
+const Q = new URLSearchParams(location.search);
+for (const [k, v] of Q) if (k in STATE) STATE[k] = v;
+if (Q.has('bare')) document.body.dataset.bare = '';
+const DEV = Q.has('dev') || !VARIANTS.length;
+
+// ------------------------------------------------------------ the grid
+const [CW, CH] = CAP.chrome.cell; // 10 x 19
+const W = 1600, H = 900, GRID_H = Math.floor(H / CH) * CH; // 160 x 47 cells; 7 px are left under the last row
+const css = (b, extra = '') => `left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px;${extra}`;
+const GEARED = new Set(['character', 'map', 'group', 'timers', 'comm']);
+const tok = (tint, name) => new RegExp(`${name}:\\s*([^;]+)`).exec(CAP.tokens[tint].style)?.[1] ?? '';
+const attr = (pairs) => pairs.map(([k, v]) => ` ${k}="${v.replace(/"/g, '&quot;')}"`).join('');
+
+// ------------------------------------------------------------ captured content
+/** The capture of pane `id` nearest to `cols` x `rows`. */
+function capture(id, cols, rows) {
+  let best = null, score = Infinity;
+  for (const p of Object.values(CAP.panes)) {
+    if (p.id !== id) continue;
+    const s = Math.abs(p.cols - cols) * 100 + Math.abs(p.rows - rows);
+    if (s < score) { best = p; score = s; }
+  }
+  return best;
+}
+/** A capture's content element for the tint state `key` ("red", "red-clear"). */
+function contentHtml(p, key) {
+  let colors = p.colors[key];
+  while (typeof colors === 'string') colors = p.colors[colors];
+  let text = p.full[key];
+  if (!text) { let i = 0; text = p.skel.replace(/\u0001/g, () => colors[i++]); }
+  for (const [u, d] of Object.entries(CAP.urlMap)) text = text.replaceAll(u, d);
+  const [style, html] = text.split('\u0002');
+  return `<div class="${p.contentClass}"${attr(p.contentAttrs)} data-capture="${p.id}@${p.cols}x${p.rows}" style="${style.replace(/"/g, '&quot;')}">${html}</div>`;
+}
+/** Scroll positions are not in the markup: put the captured ones back. */
+function restoreScroll() {
+  for (const c of scene.querySelectorAll('[data-capture]')) {
+    for (const [at, top] of CAP.panes[c.dataset.capture].scroll ?? []) {
+      let el = c;
+      for (const i of at) el = el?.children[i];
+      if (el) el.scrollTop = top;
+    }
+  }
+}
+
+// ------------------------------------------------------------ geometry
+/**
+ * The screen for layout `L`, in px, under a variant's geometry: `E` px of edge toward the
+ * game (1 or 2 cells), `T` px of a horizontal edge (a row, 19, or half a row, 10).
+ * ADR 0101/0102: the default layout leaves room to type, so the right dock runs to the bottom
+ * beside the input row; with every dock the game column is too narrow, so the right dock ends
+ * above the input row, which runs under it to the screen edge, and the bottom dock spans the
+ * screen.
+ *
+ * A dock takes what it takes today with its gap (size + 1) when the edge is 2 cells; with a
+ * 1-cell edge the game gets the cell. A pane's content keeps today's columns (size - 2) with
+ * half a cell of padding each side; headings are one row, bodies whole rows, and the map (the
+ * almanac, the game) takes what is left.
+ */
+function geometry(L, E, T) {
+  const lanes = (rows) => ({ lanes: [{ id: 'timers', cols: 23 }, { id: 'group', cols: 24 }], rows });
+  const rw = E + 49 * CW, rx = W - rw;
+  if (L === 'default') {
+    const iy = GRID_H - CH;
+    return {
+      game: { x: 0, y: 0, w: rx, h: iy }, input: { x: 0, y: iy, w: rx, h: CH },
+      docks: [{ id: 'right', x: rx, y: 0, w: rw, h: H, eL: E, stack: [{ id: 'character', rows: 9 }, { id: 'map', fill: true }, lanes(8), { id: 'comm', rows: 10 }] }],
+      joints: [{ corner: 'in', kind: 'input', x: rx, y: iy, w: E, h: CH, arms: [] }],
+      float: { x: rx - 35 * CW, y: 3 * CH },
+    };
+  }
+  const by = GRID_H - (T + 7 * CH), lw = E + 35 * CW, iy = by - CH, th = 6 * CH + T, gw = rx - lw;
+  return {
+    game: { x: lw, y: th, w: gw, h: iy - th }, input: { x: lw, y: iy, w: W - lw, h: CH },
+    docks: [
+      { id: 'left', x: 0, y: 0, w: lw, h: by, eR: E, cut: th, stack: [{ id: 'almanac/main', fill: true, cols: 34 }, { id: 'mercenaries/main', rows: 6, cols: 34 }] },
+      { id: 'right', x: rx, y: 0, w: rw, h: iy, eL: E, eB: T, cut: th, stack: [{ id: 'character', rows: 9 }, { id: 'map', fill: true }, lanes(6), { id: 'comm', rows: 7 }] },
+      { id: 'top', x: lw, y: 0, w: gw, h: th, eB: T, row: [{ id: 'keymanager/keys', rows: 5, cols: 70 }] },
+      { id: 'bottom', x: 0, y: by, w: W, h: H - by, eT: T, cutX: lw, row: [{ id: 'statistics', rows: 6, cols: 116 }, { id: 'mapsearch/main', rows: 6, cols: 40 }] },
+    ],
+    // Each arm: the side its strip lies on, the triangle of the box it keeps, its place along the whole edge.
+    joints: [
+      { corner: 'tl', kind: 'tee', x: lw - E, y: th - T, w: E, h: T, arms: [['s', 'r', 'game', '0 100%, 100% 100%, 0 0', th - T], ['e', 'b', 'game', '0 0, 100% 0, 100% 100%', 0]] },
+      { corner: 'tr', kind: 'tee', x: rx, y: th - T, w: E, h: T, arms: [['s', 'l', 'game', '0 100%, 100% 100%, 100% 0', th - T, true], ['w', 'b', 'game', '0 0, 100% 0, 0 100%', E + gw]] },
+      { corner: 'bl', kind: 'tee', x: lw - E, y: by, w: E, h: T, arms: [['n', 'r', 'game', '0 0, 100% 0, 0 100%', by], ['e', 't', 'input', '100% 0, 100% 100%, 0 100%', lw - E]] },
+      { corner: 'br', kind: 'elbow', x: rx, y: iy - T, w: E, h: T, arms: [['n', 'l', 'game', '0 0, 100% 0, 0 100%', iy - T, true], ['e', 'b', 'input', '100% 0, 100% 100%, 0 100%', 0]] },
+    ],
+    float: { x: rx - 34 * CW, y: 9 * CH },
+  };
+}
+
+// ------------------------------------------------------------ markup
+const B = CAP.chrome.buttons;
+function headHtml(id, title, o) {
+  const btn = (k, inner) => `<span class="dk-btn" data-btn="${k}">${inner}</span>`;
+  const flags = `${o.first ? ' data-first' : ''}${o.under ? ' data-under-edge' : ''}${o.gameEnd ? ` data-game-end="${o.gameEnd}"` : ''}${o.hot ? ' data-hot' : ''}${o.hover ? ' data-hover' : ''}`;
+  return `<header class="dk-head"${flags}><i class="dk-head-bg"></i><i class="dk-head-line"></i>` +
+    `<span class="dk-title"><i class="dk-pool"></i><i class="dk-glyph"></i><span class="dk-title-t">${title}</span></span><i class="dk-rule"></i>` +
+    `<span class="dk-btns">${GEARED.has(id) ? btn('gear', B.gear) : ''}${btn('color', B.color)}${btn('border', B.border)}${btn('glass', B.glass)}${btn('close', B.close)}</span></header>`;
+}
+
+/**
+ * One docked pane in the px box `b` (dock coordinates): heading on top, body under it with
+ * `padL`/`padR` px beside the content. `cols` x `rows` picks the capture.
+ */
+function paneHtml(id, b, o) {
+  const clear = STATE.bg === 'clear', key = STATE.tint + (clear ? '-clear' : '');
+  const bodyH = b.h - CH, bodyW = b.w - o.padL - o.padR;
+  let title, body;
+  if (id === 'map') {
+    const m = CAP.map, [style, html] = m.text.split('\u0002');
+    title = 'Map';
+    // The whole pane width, the captured map centred on the player.
+    body = `<div class="dk-body wc-pane wc-pane-map" data-pane="map" data-active data-no-outline${clear ? ' data-clear' : ''} style="left:0;top:${CH}px;width:${b.w}px;height:${bodyH}px;--map-x:${Math.round((b.w - m.cols * CW) / 2)}px;--map-y:${Math.round((bodyH - m.rows * CH) / 2)}px">` +
+      `<div class="${m.contentClass}"${attr(m.contentAttrs)} style="${style}">${html}</div></div>`;
+  } else {
+    const p = capture(id, o.cols, o.rows);
+    title = p.title;
+    body = `<div class="dk-body ${p.paneClass}" data-pane="${id}" data-active data-framed${clear ? ' data-clear' : ''} style="left:${o.padL}px;top:${CH}px;width:${bodyW}px;height:${bodyH}px">${contentHtml(p, key)}</div>`;
+  }
+  return `<section class="dk-pane" data-pane="${id}" data-place="${o.place}"${o.lane ? ` data-lane="${o.lane}"` : ''} style="${css(b)}">${headHtml(id, title, o)}${body}</section>`;
+}
+
+/**
+ * A strip lying down (see the CSS): `b` is its px box on screen, `side` the side of the dock
+ * it is on. Returns the style that turns a `len` x `t` box into `b`.
+ */
+function strip(b, side) {
+  const v = side === 'l' || side === 'r';
+  const len = v ? b.h : b.w, t = v ? b.w : b.h;
+  // l: (x,y) -> (t - y, x); r: (y, x); b: as is; t: (x, t - y).
+  const m = side === 'l' ? `matrix(0,1,-1,0,${t},0)` : side === 'r' ? 'matrix(0,1,1,0,0,0)' : side === 't' ? `matrix(1,0,0,-1,0,${t})` : 'none';
+  return `left:${b.x}px;top:${b.y}px;width:${len}px;height:${t}px;transform:${m};--t:${t}px;--len:${len}px;--t-n:${t};--len-n:${len};--g:var(--g${v ? 'v' : 'h'});`;
+}
+const EDGE_KIDS = '<i class="dk-edge-bg"></i><i class="dk-edge-line"></i><i class="dk-edge-orn"></i>';
+function edgeHtml(b, side, o) {
+  return `<div class="dk-edge" data-side="${side}" data-axis="${side === 'l' || side === 'r' ? 'v' : 'h'}" data-toward="${o.toward}" data-meets-a="${o.a}" data-meets-b="${o.b}"${o.arm ? ` data-arm="${o.arm}"` : ''}${o.hot ? ' data-hot' : ''} style="${strip(b, side)}--off:${o.off ?? 0}px;${o.joint ? `--joint:${o.joint}px;` : ''}">${EDGE_KIDS}</div>`;
+}
+function splitHtml(b, kind, o) {
+  return `<div class="dk-split" data-kind="${kind}"${o.under ? ' data-under-edge' : ''}${o.hot ? ' data-hot' : ''} style="${strip(b, 'l')}"><i class="dk-split-cap"></i><i class="dk-split-line"></i><i class="dk-split-orn"></i></div>`;
+}
+
+function dockHtml(d, E, T, grips) {
+  const eL = d.eL ?? 0, eR = d.eR ?? 0, eT = d.eT ?? 0, eB = d.eB ?? 0;
+  const half = CW / 2;
+  const ax = eL, aw = d.w - eL - eR, ay = eT, ah = d.h - eT - eB; // the panes' area
+  const B = (x, y, w, h) => ({ x, y, w, h });
+  let out = '', clip;
+  if (d.stack) {
+    // A side dock: panes stacked, one region of two lanes; the inner lane is the one beside the game.
+    const gameEnd = eL ? 'l' : 'r';
+    const fixed = d.stack.reduce((n, it) => n + CH + (it.fill ? 0 : it.rows * CH), 0);
+    let y = ay, first = true;
+    for (const it of d.stack) {
+      const h = CH + (it.fill ? ah - fixed : it.rows * CH);
+      if (it.lanes) {
+        const [inner, outer] = it.lanes, w1 = half + inner.cols * CW;
+        out += paneHtml(inner.id, B(ax, y, w1, h), { place: 'lane', lane: 'inner', gameEnd, padL: half, padR: 0, cols: inner.cols, rows: it.rows });
+        out += paneHtml(outer.id, B(ax + w1 + CW, y, aw - w1 - CW, h), { place: 'lane', lane: 'outer', padL: 0, padR: half, cols: outer.cols, rows: it.rows });
+        out += splitHtml(B(ax + w1, y, CW, h), 'lane', { hot: grips });
+      } else {
+        out += paneHtml(it.id, B(ax, y, aw, h), { place: 'span', first, gameEnd, hot: grips && it.id === 'map', hover: grips && it.id === 'comm', padL: half, padR: half, cols: it.cols ?? 48, rows: it.rows ?? 20 });
+      }
+      y += h; first = false;
+    }
+  } else {
+    // The top or bottom dock: panes side by side, the first takes the room the others leave.
+    const rest = d.row.slice(1).reduce((n, it) => n + CW + it.cols * CW + half, 0);
+    let x = ax;
+    d.row.forEach((it, i) => {
+      const last = i === d.row.length - 1;
+      const w = d.row.length === 1 ? aw : i === 0 ? aw - rest : it.cols * CW + half;
+      out += paneHtml(it.id, B(x, ay, w, ah), { place: 'row', first: d.id === 'top', under: !!eT, padL: i === 0 ? half : 0, padR: last ? half : 0, cols: it.cols, rows: it.rows });
+      x += w;
+      if (!last) { out += splitHtml(B(x, ay, CW, ah), 'pane', { under: !!eT }); x += CW; }
+    });
+  }
+  // The edges, in segments: toward another dock, toward the game, toward the input row. The
+  // surface's outline: the dock less the gap along what faces the game or the input row.
+  const gv = 'var(--gv)', gh = 'var(--gh)';
+  if (eL || eR) {
+    const side = eL ? 'l' : 'r', ex = eL ? 0 : d.w - eR, bottom = d.h - eB;
+    const hb = eB ? `calc(100% - ${gh})` : '100%', c = d.cut !== undefined ? `calc(${d.cut}px - ${gh})` : null;
+    if (c) {
+      out += edgeHtml(B(ex, 0, E, d.cut - T), side, { toward: 'dock', a: 'screen', b: 'joint', joint: T });
+      out += edgeHtml(B(ex, d.cut, E, bottom - d.cut), side, { toward: 'game', a: 'joint', b: 'joint', off: d.cut, hot: grips && d.id === 'right' });
+    } else out += edgeHtml(B(ex, 0, E, bottom), side, { toward: 'game', a: 'screen', b: 'screen', hot: grips });
+    const xr = `calc(100% - ${gv})`;
+    clip = eL
+      ? (c ? `0 0, 100% 0, 100% ${hb}, ${gv} ${hb}, ${gv} ${c}, 0 ${c}` : `${gv} 0, 100% 0, 100% ${hb}, ${gv} ${hb}`)
+      : (c ? `0 0, 100% 0, 100% ${c}, ${xr} ${c}, ${xr} 100%, 0 100%` : `0 0, ${xr} 0, ${xr} 100%, 0 100%`);
+  }
+  if (eB && d.id === 'right') out += edgeHtml(B(eL, d.h - eB, d.w - eL, eB), 'b', { toward: 'input', a: 'joint', b: 'screen', off: E });
+  if (eB && d.id === 'top') {
+    out += edgeHtml(B(0, d.h - eB, d.w, eB), 'b', { toward: 'game', a: 'joint', b: 'joint', off: E });
+    clip = `0 0, 100% 0, 100% calc(100% - ${gh}), 0 calc(100% - ${gh})`;
+  }
+  if (eT) {
+    out += edgeHtml(B(0, 0, d.cutX - E, eT), 't', { toward: 'dock', a: 'screen', b: 'joint', joint: E });
+    out += edgeHtml(B(d.cutX, 0, d.w - d.cutX, eT), 't', { toward: 'input', a: 'joint', b: 'screen', off: d.cutX });
+    const cx = `calc(${d.cutX}px - ${gv})`;
+    clip = `0 0, ${cx} 0, ${cx} ${gh}, 100% ${gh}, 100% 100%, 0 100%`;
+  }
+  // Where the dock is in the scene, where the game's frame cuts into it, which sides are the screen's.
+  const vars = `--eL:${eL}px;--eR:${eR}px;--eT:${eT}px;--eB:${eB}px;--dock-x:${d.x}px;--dock-y:${d.y}px;--dock-w:${d.w}px;--dock-h:${d.h}px;` +
+    `${d.cut !== undefined ? `--cut-y:${d.cut}px;` : ''}${d.cutX !== undefined ? `--cut-x:${d.cutX}px;` : ''}`;
+  const screen = [d.y === 0 && 't', d.x + d.w === W && 'r', d.y + d.h === H && 'b', d.x === 0 && 'l'].filter(Boolean).join(' ');
+  return `<div class="dk" data-dock="${d.id}" data-screen="${screen}" style="${css(d, vars)}"><div class="dk-surface" style="clip-path:polygon(${clip})"><i class="dk-tex"></i><i class="dk-light"></i></div>${out}<i class="dk-over"></i></div>`;
+}
+
+function jointHtml(j, grips) {
+  const arms = j.arms.map(([arm, side, toward, tri, off, hot]) =>
+    `<div class="dk-arm" data-arm="${arm}" style="clip-path:polygon(${tri})">${edgeHtml({ x: 0, y: 0, w: j.w, h: j.h }, side, { toward, arm, a: arm === 'n' || arm === 'w' ? 'edge' : 'mitre', b: arm === 'n' || arm === 'w' ? 'mitre' : 'edge', off, hot: hot && grips })}</div>`).join('');
+  return `<div class="dk-joint" data-corner="${j.corner}" data-kind="${j.kind}" style="${css(j)}">${arms}<i></i></div>`;
+}
+
+function sceneHtml() {
+  const st = STATE;
+  if (st.v === 'idag') return `<img class="idag" alt="Dagens utseende" src="${IMG[`idag-${st.layout}-${st.behind}`]}">`;
+  const v = VARIANTS.find((x) => x.id === st.v) ?? {};
+  const E = (v.edge === 1 ? 1 : 2) * CW, T = v.edgeRow === 0.5 ? Math.ceil(CH / 2) : CH;
+  const G = geometry(st.layout, E, T);
+  const grips = st.grips === 'on', clear = st.bg === 'clear';
+  const { game, input } = G;
+  // The floating pane, today's lantern frame, as captured.
+  const F = CAP.chrome.float, fx = G.float.x, fy = G.float.y;
+  let float = F.html.replace(/left: [\d.]+px; top: [\d.]+px;/, `left: ${fx}px; top: ${fy}px;`);
+  let hole = '';
+  if (st.behind === 'weather') {
+    // As the app does over the weather: the pane is glass and the game text under it is cut out.
+    float = float.replace('data-floating=""', 'data-floating="" data-weather-see=""');
+    const x0 = fx - game.x, y0 = fy - game.y, x1 = x0 + F.w, y1 = y0 + F.h;
+    hole = `clip-path:polygon(evenodd, 0 0, ${game.w}px 0, ${game.w}px ${game.h}px, 0 ${game.h}px, 0 0, ${x0}px ${y0}px, ${x1}px ${y0}px, ${x1}px ${y1}px, ${x0}px ${y1}px, ${x0}px ${y0}px);`;
+  }
+  // The content's tokens: the clear state's when clear, else the glass state's (themed too).
+  const tokens = CAP.tokens[st.tint + (clear ? '-clear' : '')];
+  const gap = (px) => `round(down, calc(${px}px * var(--gap, 0)), 1px)`;
+  const vars = `--edge:${E}px;--edge-row:${T}px;--gv:${gap(E)};--gh:${gap(T)};`;
+  return `<div class="wc-app"><div class="wc-cockpit"${st.behind === 'weather' ? ' data-weather' : ''}>` +
+    `<div class="sky" style="--sky:url(${IMG[`sky-${st.layout}`]})"></div>` +
+    `<div class="${CAP.chrome.gameClass}" style="${css(game, hole)}"><div class="${CAP.chrome.outputClass}"><div class="wc-scroller"><div class="wc-rows">${CAP.chrome.rows}</div></div></div></div>` +
+    `<div class="wc-input-slot" style="${css(input)}">${CAP.chrome.input}</div>` +
+    `<div class="dkf"${clear ? ' data-clear' : ''} style="${tokens.style};${vars}">` +
+    G.docks.map((d) => dockHtml(d, E, T, grips)).join('') + G.joints.map((j) => jointHtml(j, grips)).join('') +
+    `</div>${float}</div></div>`;
+}
+
+// ------------------------------------------------------------ the page
+const scene = document.getElementById('scene'), bar = document.getElementById('bar'), meta = document.getElementById('meta');
+// The app's root tokens (theme/apply.ts `rootTokens`) and attributes, as captured.
+document.documentElement.setAttribute('style', CAP.chrome.root);
+for (const [k, v] of CAP.chrome.rootAttrs) if (k !== 'data-wc-boot') document.documentElement.setAttribute(k, v);
+
+function apply() {
+  const st = STATE, idag = st.v === 'idag';
+  scene.className = `scene${idag || st.v === 'base' ? '' : ` v${st.v}`}`;
+  for (const k of ['tint', 'border', 'bg', 'behind', 'layout', 'grips']) scene.dataset[k] = st[k];
+  scene.dataset.clear = st.bg === 'clear' ? 'on' : 'off';
+  scene.innerHTML = sceneHtml();
+  restoreScroll();
+  for (const b of bar.querySelectorAll('button')) b.setAttribute('aria-pressed', String(STATE[b.dataset.k] === b.dataset.v));
+  bar.toggleAttribute('data-idag', idag);
+  const v = VARIANTS.find((x) => x.id === st.v);
+  meta.innerHTML = idag
+    ? '<h2>Idag</h2><p>Dagens utseende, som jämförelse: riktiga skärmbilder av klienten. Bara Layout och Bakom påverkar bilden.</p>'
+    : v
+      ? `<h2><span>${v.id}</span>${v.name}</h2><p>${v.lede}</p><ul>${(v.ideas ?? []).map((i) => `<li>${i}</li>`).join('')}</ul>` +
+        `<p class="geo">Kant mot spelet ${v.edge === 1 ? '1 cell' : '2 celler'} · kant mot inmatningsraden ${v.edgeRow === 0.5 ? 'en halv rad' : '1 rad'}</p>`
+      : '<h2>Grund</h2><p>Dockans struktur utan någon variant: enfärgad yta, rubrikerna från Ljuskant, en linje på 1 px mot spelet.</p>';
+  const q = new URLSearchParams(Q);
+  for (const [k, val] of Object.entries(STATE)) q.set(k, val);
+  history.replaceState(null, '', `?${q}`);
+}
+
+const swatch = (t) => `<span class="sw" style="background:${tok(t, '--pane-shade-mid')}"></span>`;
+const picks = [['idag', 'Idag'], ...VARIANTS.map((v) => [v.id, `<b>${v.id}</b>${v.name}`]), ...(DEV ? [['base', 'Grund']] : [])];
+bar.innerHTML =
+  `<div class="grp picker"><span class="lbl">Variant</span>${picks.map(([id, t]) => `<button data-k="v" data-v="${id}">${t}</button>`).join('')}</div>` +
+  CONTROLS.map(([k, label, opts, always]) => `<div class="grp${always || k === 'behind' ? '' : ' dockonly'}"><span class="lbl">${label}</span>${opts.map(([val, t]) => `<button data-k="${k}" data-v="${val}">${k === 'tint' ? swatch(val) : ''}${t}</button>`).join('')}</div>`).join('');
+bar.addEventListener('click', (ev) => {
+  const b = ev.target.closest('button');
+  if (!b) return;
+  STATE[b.dataset.k] = b.dataset.v;
+  apply();
+});
+apply();
+// The first render may have been laid out in a fallback face: once the faces are in, put the scroll positions back again.
+Promise.all([...document.fonts].map((f) => f.load().catch(() => {}))).then(() => document.fonts.ready).then(() => { restoreScroll(); document.body.dataset.ready = ''; });
+</script>
+</body>
+</html>

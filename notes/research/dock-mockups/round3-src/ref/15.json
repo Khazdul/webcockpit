@@ -1,0 +1,13 @@
+{
+  "id": "15",
+  "name": "Bokranka",
+  "lede": "En ranka i stora, lugna former löper i ett band runt spelet, tecknad som porträtten: tonad färg, mörk kontur, skuggsida och en ljus strimma. Dockan är en sida av mörkt papper ur samma bok.",
+  "ideas": [
+    "Kanten mot spelet: två celler mellan en hårlinje och en ljus list. Stammen svänger över bandet och i varje sväng ligger ett stort blad, ibland bär eller en klänge, över en lång upprepning.",
+    "Kanten löper ut i skärmkanten och beskärs där. I hörnen vänder stammen runt spelet med ett blad i vinkeln, och uppe till vänster växer den ur en knopp.",
+    "Den tematiska ytan: mörkt papper med korn och fibrer i dockans färgton under en ojämn bläcklavering.",
+    "Glas: samma band med tunnare papper. Genomskinlig: bandets botten försvinner och rankan står på sin egen kontur. Kant av: papperet går ända fram och håller ihop dockan."
+  ],
+  "edge": 2,
+  "edgeRow": 1
+}

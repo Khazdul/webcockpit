@@ -199,6 +199,20 @@ with no stage of their own. Remove a line when it is done.
 
 ## Session log
 
+### 2026-11-28 (night, last) — Dock look, mockup round 3 (no stage yet)
+
+- **Done:** the owner's verdict on round 2 (README): two themes remain,
+  Ljuskant II and Flätband. Round 3 on a base with a soft heading light
+  and border off removing the inner lines: Ljuskant 21–23, Flätband
+  24–27 (floating braid, paper in three steps, a bolder braid) and 28
+  Lyktans kant without rivets. Published as
+  https://claude.ai/artifact/MHpgmpHsiH6yfRyGpWThTL.
+- **Next:** his picks; then Paper, other font sizes, the weather on a
+  dock shape, and a stage file with an ADR for the build.
+- **Open:** a contoured edge (Flätband) needs the glass blur cut to the
+  same contour in a real build.
+- **Commits:** this one.
+
 ### 2026-11-28 (night, later) — Dock look, mockup round 2 (no stage yet)
 
 - **Done:** the owner's verdict on round 1 (in the mockup README) and

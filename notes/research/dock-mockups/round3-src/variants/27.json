@@ -1,0 +1,13 @@
+{
+  "id": "27",
+  "name": "Flätband, kraftig fläta",
+  "lede": "Papperet från 25 under en kraftigare fläta: tjockare parter och färre, större ögon, så att över och under syns på håll.",
+  "ideas": [
+    "Flätan: tjockare parter, längre ögon och tydligare avbrott där en part går under, fortfarande på en cell.",
+    "Papperet: som 25.",
+    "Flätan svävar över spelet: ingen list på spelsidan, och papperet under den är skuret efter flätans egen kontur, även runt hörnen.",
+    "Skilje mellan staplade rutor är ristade linjer: en mörk linje med en ljus underkant."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}
