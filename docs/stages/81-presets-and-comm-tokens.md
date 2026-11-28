@@ -73,9 +73,48 @@ after 0.24.0 shipped. It has three parts:
 - [ ] A. Menu bar order; `barCells` and the tests follow.
 - [ ] B. Presets: data, apply, Previous layout, Standard replaces Reset,
       active mark; unit tests and e2e; ADR.
-- [ ] C. Comm tokens: shared token module, column (chats, Group
-      cluster), thread (messages, notes); unit tests and e2e; ADR.
+- [x] C. Comm tokens: shared token module, column (chats, Group
+      cluster), thread (messages, notes); unit tests and e2e; ADR 0174.
 - [ ] D. Merge, full e2e alone, test guide, session log.
+
+### Comm tokens as built (part C, ADR 0174)
+
+- Known = the resolver's answer is not the silhouette or the type icon
+  (`knownLook`); Comm asks `resolveSelf` / `resolveMember` per name,
+  memoized (`src/panes/comm-looks.ts`) and asked again when a look, the
+  directory, the library, or your race, sex or name changes.
+- Column: a chat's disc is the token when known, else the initial (list,
+  rail, phone rail, the folded chip). Group, while in a group: you and the
+  group's players as the map's fan (the leader whole at the top, three
+  small along the lower edge, `+n`), rings in the map's hues; unknown
+  members as the silhouette; the icon outside a group or when nobody's
+  look is known.
+- The leader: GMCP has none. `GroupLeader` (`src/gmcp/group-leader.ts`)
+  reads MUME's join and transfer lines, the "is now a group member" line
+  (you added someone) and the `group` table's first row (the leader is
+  listed first, seen in the owner's run logs). Unknown: you first.
+- Thread: a 1.1 em token before the sender's name in Public and Group
+  lines, at the start of every bubble (theirs and yours), and by
+  "joined" / "left". Unknown: nothing, no room taken (the name carries
+  an attribute, so a look that becomes known later puts the token in
+  place).
+- Drawing: `src/panes/token.ts` (+ `token.css`, `token-model.ts`), moved
+  out of `group.ts`; Group still uses `<img>` discs and its arc. Comm
+  paints pictures as shared CSS backgrounds (`TokenSheet`, one rule per
+  picture), no `<img>` per message; drawings baked off the render path.
+- Open point for the owner: the directory is asked only for the group's
+  players (ADR 0173). Asking it for chat partners too would show shared
+  looks for people you only talk with; cheap, no backend change, but the
+  service would then see who talks with whom (the privacy page would
+  have to say so).
+- Cost (for the owner, ADR 0134): with most talkers known, a message's
+  frame is about 1.3 ms longer in Firefox and 1.1 ms in Chromium
+  (median; Firefox 7.4–8.0 against 6.1–7.1 ms), the 1000-message seed
+  6–10 ms longer; no new long frames in a burst. Numbers and what was
+  tried in ADR 0174 "Measurements".
+- Screenshots: `img/81-c-list.png`, `81-c-chat.png`, `81-c-group.png`,
+  `81-c-group-cluster.png`, `81-c-rail-paper.png`, `81-c-list-paper.png`,
+  `81-c-phone.png`.
 
 ## Test guide
 

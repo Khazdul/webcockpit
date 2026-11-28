@@ -545,3 +545,13 @@ Group are unchanged.
   settings (stage 62) go through the same `migrateSettings`.
 - Related: the share link preview (ADR 0158) now draws the MUME Cockpit
   logo alone, about 192 px, at the bottom right, with no wordmark.
+
+## Addendum 2026-11-28: tokens (stage 81 part C)
+
+- A private chat's disc shows the person's token when the look is known
+  (else the initial), the Group entry a cluster of the group's tokens
+  (the leader whole), and the thread a one-row token before the sender's
+  name and by the Group notes. Unknown looks draw nothing. See ADR 0174.
+- The performance rules hold: a message renders once (its token from a
+  memo, a shared CSS background, no `<img>`); a look that changes paints
+  the thread's token slots in place, it does not rebuild the thread.
