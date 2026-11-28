@@ -84,14 +84,14 @@
 | 78 | The Character pane film | Built (round 3 is the film, 2026-11-26); the upload is the owner's | `docs/stages/78-character-film.md` |
 | 79 | Balloon smoothness | Done, released 0.23.2 (the owner: a considerable improvement, acceptable; round 2 stays on its branch) | `docs/stages/79-balloon-smoothness.md` |
 | 80 | Looks: portraits you choose, tokens on the map and in Group | Released 0.24.0 (2026-11-28) on the owner's word; step 5 (shared looks) waits for `looks` on in production; ADRs 0169–0173, 0122 addendum | `docs/stages/80-character-tokens.md` |
-| 81 | Layout presets, tokens in Comm, shared own images | Built on main (2026-11-28), not released; goes out with the coming passes; the two-browser test after the release; ADRs 0174–0176 | `docs/stages/81-presets-and-comm-tokens.md` |
+| 81 | Layout presets, tokens in Comm, shared own images | Built on main (2026-11-28), not released; goes out with the coming passes; the two-browser test after the release; ADRs 0174–0177 | `docs/stages/81-presets-and-comm-tokens.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
 ## Loose ends
 
 - Stage 81, before the release that carries it: deploy to staging first
-  (applies migration 0010; production gets it with the release deploy),
+  (applies migrations 0010 and 0011; production gets them with the release deploy; the Worker's image routes answer 503 without them),
   `test:prod` against staging, then the owner's live two-browser test of
   shared own images. Re-run the Comm bench (`node bench/pane-cost.ts
   --only comm --looks`) against 0.24.0; part E did not measure. Open
@@ -198,6 +198,12 @@ with no stage of their own. Remove a line when it is done.
   refuse that in a worktree.
 
 ## Session log
+
+### 2026-11-28 (end) — Stage 81 part F, a lasting block of an image
+
+- The owner asked for a lasting block. Built by a worktree agent, merged: /admin → Shared looks looks up a name, shows its image, "Block image" / "Block all images of this player", a "Blocked images" list with Unblock; the Worker refuses a blocked copy (403 `image_blocked` / `images_blocked`) and never serves it; migration 0011 (`look_block`); the picker tells the player; /privacy and About say it; ADR 0177. Also fixed: a look changed and back before its report went now sends the newest.
+- Tests: unit 6491 passed; full e2e at 5 workers 2225 passed, 2 failed (`gmcp-panes` passed alone; `looks-own.spec:193` the known flake).
+- Before the release: staging needs migrations 0010 and 0011 before this Worker runs (else image routes answer 503).
 
 ### 2026-11-28 (later) — Stage 81 part E, every known token and shared own images
 
