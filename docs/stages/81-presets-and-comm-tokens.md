@@ -7,7 +7,7 @@ after 0.24.0 shipped. It has three parts:
 2. The Panes popup gets layout presets.
 3. Comm shows tokens (stage 80's looks) in its column and its thread.
 
-**Status: in progress.**
+**Status: owner testing** (built and merged on main 2026-11-28, not pushed).
 
 ## The owner's decisions (2026-11-28)
 
@@ -102,7 +102,7 @@ differs from what is shown. The matching preset has a dot.
       active mark; unit tests and e2e; ADR (0175).
 - [x] C. Comm tokens: shared token module, column (chats, Group
       cluster), thread (messages, notes); unit tests and e2e; ADR 0174.
-- [ ] D. Merge, full e2e alone, test guide, session log.
+- [x] D. Merge, full e2e alone, test guide, session log.
 
 ### Comm tokens as built (part C, ADR 0174)
 
@@ -145,7 +145,36 @@ differs from what is shown. The matching preset has a dot.
 
 ## Test guide
 
-(written when the parts are merged)
+On the owner's dev server (5173: restart it first, it keeps the version it
+was started with) or on staging once deployed. Desktop, live game.
+
+### 1. The menu bar
+- Bottom right: `| Profile Scripts Settings | Panes Fullscreen Exit`.
+  Panes sits in the right-hand group. Does the order feel right?
+
+### 2. Presets (Panes popup → Layouts)
+- Open Panes. Under "Layouts": Standard, PvP, Airy. The one that matches
+  what you see has a dot.
+- Press PvP, then Airy, then Standard. Each applies at once.
+- "Previous layout" gives back your own layout from before the first
+  preset, even after trying several. Press it again: back to the preset.
+- Reload the page: the layout and "Previous layout" are still there.
+- Script panes (e.g. a script's own pane) stay where they were.
+- Feedback wanted: is the menu clear? The presets themselves are for a
+  later session; first impressions are welcome.
+
+### 3. Tokens in Comm
+- Give a player a look (the picker on their Group token, or a name you
+  assigned earlier). Their private chat in the Comm column shows the
+  token instead of the initial. Unknown players keep the initial.
+- In a group: the Group entry shows the leader large and up to three
+  members small with `+n`. The leader is learnt from MUME's lines (join,
+  transfer, the `group` table); type `group` once if it starts wrong.
+- The thread: a small token before the name on every line from someone
+  whose look is known (Public, Group, chats), and by "joined"/"left".
+- Check paper (light) theme and the narrow column (rail).
+- Feedback wanted: size of the thread tokens, the Group cluster, and
+  whether lines without a token read well next to lines with one.
 
 ## Owner feedback
 

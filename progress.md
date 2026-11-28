@@ -84,7 +84,7 @@
 | 78 | The Character pane film | Built (round 3 is the film, 2026-11-26); the upload is the owner's | `docs/stages/78-character-film.md` |
 | 79 | Balloon smoothness | Done, released 0.23.2 (the owner: a considerable improvement, acceptable; round 2 stays on its branch) | `docs/stages/79-balloon-smoothness.md` |
 | 80 | Looks: portraits you choose, tokens on the map and in Group | Released 0.24.0 (2026-11-28) on the owner's word; step 5 (shared looks) waits for `looks` on in production; ADRs 0169–0173, 0122 addendum | `docs/stages/80-character-tokens.md` |
-| 81 | Layout presets, and tokens in Comm | In progress | `docs/stages/81-presets-and-comm-tokens.md` |
+| 81 | Layout presets, and tokens in Comm | Owner testing | `docs/stages/81-presets-and-comm-tokens.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -190,6 +190,16 @@ with no stage of their own. Remove a line when it is done.
   refuse that in a worktree.
 
 ## Session log
+
+### 2026-11-28 — Stage 81, layout presets and tokens in Comm
+
+- The owner asked (after 0.24.0): Panes into the right-hand group of the bar, layout presets in the Panes popup, tokens in Comm. Four questions answered: a preset applies at once with Previous layout; Standard replaces Reset layout; the Group entry in Comm's column gets the leader-first cluster; tokens also by every line in the thread.
+- Built by two worktree agents, merged on main: A (bar order), B (presets Standard/PvP/Airy in `src/layout/presets.ts`, `settings.layoutUndo`, ADR 0175 + addendum: trying presets in turn keeps your own layout), C (shared token module, chat avatars, Group cluster, thread tokens, the leader from MUME's lines, ADR 0174, ADR 0134 addendum).
+- Fixed at the merge: a CSS rule in `group.css` broken by the move (Group's tokens hidden; caught by `looks-directory.spec`).
+- Tests: unit 6446 passed; full e2e at 5 workers 2185 passed, 26 failed; every failure passed when rerun alone except `looks-own.spec` (own image as map token, chromium), which the agent saw fail the same way on 4de318c1.
+- Owner decisions open: (1) Comm costs ~1.1–1.3 ms more per message with most talkers known, the 1000-message seed 6–10 ms longer (ADR 0174 "Measurements"); (2) whether to ask the directory for chat partners' looks too (privacy: the service sees who talks with whom).
+- Next: the owner's test (guide in the stage file); not pushed, not deployed.
+- Commits: 4de318c1, the merges fac29796 and f06b5e07, d225b207, 0d811dd6, and this log.
 
 ### 2026-11-28 — Stage 80 part G, the owner's feedback
 
