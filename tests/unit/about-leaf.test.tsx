@@ -583,6 +583,8 @@ describe("the privacy page's shared looks section (flag `looks`)", () => {
     expect(PRIVACY_LOOKS).toContain('the site sees which names it asks for');
     expect(PRIVACY_LOOKS).toContain('it does not store them');
     expect(PRIVACY_LOOKS).toContain('To report an image, write to abuse@mumecockpit.com.');
+    // Stage 81 part F: a reported image can be blocked.
+    expect(PRIVACY_LOOKS).toContain('A reported image can be blocked: it is then deleted from the site and no longer shown to other players, also when it is sent again');
     expect(PRIVACY_LOOKS).toContain('Show my look to other MUME Cockpit players');
     expect(PRIVACY_LOOKS).not.toContain('WebCockpit');
     expect(aboutTokens(PRIVACY_LOOKS)).toContainEqual({ link: 'abuse@mumecockpit.com', href: 'mailto:abuse@mumecockpit.com' });
@@ -594,7 +596,7 @@ describe("the privacy page's shared looks section (flag `looks`)", () => {
     expect(p).not.toContain('no character name');
     expect(p).toContain("your character's name with its race, subrace, sex and the library picture you chose");
     expect(p).toContain('shown to other players as its token');
-    expect(p).toContain('An image can be reported to the abuse address below.');
+    expect(p).toContain('An image can be reported to the abuse address below, and a reported image can be blocked from being shown to others.');
     expect(p).toContain('180 days');
     expect(p).toContain('Show my look to other MUME Cockpit players');
     expect(p).toContain('removed at once');
