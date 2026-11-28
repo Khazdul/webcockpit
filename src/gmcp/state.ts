@@ -74,6 +74,7 @@ import type { InfoAnswer, PollAnswer } from './info-answer';
 import { InfoModel, SHIELDS_GMCP_KEY, parseShields } from './info-model';
 import { type InfoRead, TypedInfoReader } from './info-typed';
 import { raceKind } from './race';
+import { GroupLeader } from './group-leader';
 import { SEX_LINE_START, type Sex, SexMemory, parseSexLine } from './sex';
 import { TimersHub, type TimersHubOptions } from '../timers/hub';
 
@@ -105,6 +106,8 @@ export class GameState {
   readonly group = new GroupModel();
   /** The members' hues (MMapper's table, stage 80): the map and the Group pane share them. */
   readonly groupTable = new GroupTable(PLAYER_COLOR);
+  /** Who leads the group, from MUME's text (GMCP has no leader; ADR 0174). */
+  readonly leader = new GroupLeader();
   readonly clock: ClockModel;
   /** The info poll's last answer (Stats and Lore, stage 77). */
   readonly info = new InfoModel();
@@ -168,6 +171,7 @@ export class GameState {
       bus.on('text.line', (l) => {
         if (l.text.startsWith(SEX_LINE_START)) this.sexLine(l.text);
         this.typed.line(l);
+        if (!l.prompt && this.leader.line(l.text)) this.emit('group');
       }),
       bus.on('cmd.sent', (c) => {
         if (!c.replay && !c.secret && !this.replay) this.typed.sent(c.text);
@@ -231,7 +235,11 @@ export class GameState {
     } else if (p.startsWith('group.') || p === 'room.info') {
       const hues = p !== 'room.info' && this.groupTable.apply(pkg, data);
       if (this.group.apply(pkg, data) || hues) {
-        if (p !== 'room.info') this.noteGroup();
+        if (p !== 'room.info') {
+          this.noteGroup();
+          // No members: the group is gone, and its leader with it.
+          if (this.group.list().length === 0 && this.group.unlabeled().length === 0) this.leader.forget();
+        }
         this.emit('group');
       }
     } else if (p === SHIELDS_GMCP_KEY) {
@@ -259,6 +267,7 @@ export class GameState {
     this.char.reset();
     this.group.reset();
     this.groupTable.clear();
+    this.leader.forget();
     this.pollListsWound = this.pollListsPoison = false;
     const infoGone = this.info.reset();
     this.sex = this.sexOf = null;

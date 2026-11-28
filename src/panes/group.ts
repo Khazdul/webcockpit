@@ -33,7 +33,8 @@
 //   ring in its hue (`GameState.groupTable`) takes the marker icon's place,
 //   the HP arc outside it below full HP. With `ctx.openLook` it is a button
 //   that opens the look picker for the member; nothing else in a row is
-//   clickable. Engraved drawings are baked once per (portrait, sex).
+//   clickable. The disc is the shared token (token.ts, also Comm's, ADR
+//   0174); the arc and the button are this pane's.
 // - One-line rows are marker (or token), name, up to three icons and `+n`,
 //   then the three mini bars at the right edge, so the bars line up in
 //   every row.
@@ -52,11 +53,9 @@ import type { GroupDisplay } from '../gmcp/group';
 import type { TimerCell } from '../timers/entry';
 import type { PaneContext } from './context';
 import { SecondTick, el, setAttr, setProp, setText } from './dom';
-import { libraryNow, loadLibrary, onLibrary, tokenUrl } from '../looks/library';
-import type { Look } from '../looks/resolve';
+import { libraryNow, loadLibrary, onLibrary } from '../looks/library';
 import {
   COMPACT_ICONS,
-  TOKEN_MAX,
   type BarView,
   type FightView,
   type GroupRows,
@@ -69,7 +68,6 @@ import {
   fightView,
   groupRows,
   groupVitals,
-  lookKey,
   memberSig,
   memberView,
   tankIcon,
@@ -77,11 +75,11 @@ import {
   tokenView,
 } from './group-model';
 import { SVG_NS, ringDash, iconSvg, ringSvg } from './icons';
-import { bucketPx, portraitArt } from './portraits';
 import { type GroupColors, groupColors, resolveColor } from './palette';
 import { PaneShell } from './pane';
 import { type PaneTooltip, installPaneTooltip, setTip } from './pane-tooltip';
 import { paneShade } from './shade';
+import { paintToken } from './token';
 
 // ------------------------------------------------------------------ DOM
 
@@ -177,74 +175,6 @@ function memberBars(doc: Document, box: HTMLElement, v: MemberView, upd: Upd<Mem
 
 // ------------------------------------------------------------------ tokens
 
-/**
- * The engraved drawings baked for tokens, by (portrait, sex): once per
- * page at the largest token's size (src/panes/portraits; a bake runs SVG
- * filters, so never per row or per update).
- */
-const tokenArt = new Map<string, Promise<string | null>>();
-
-function drawnSrc(doc: Document, l: Extract<Look, { kind: 'drawn' }>): Promise<string | null> {
-  const px = bucketPx(Math.ceil(TOKEN_MAX * (doc.defaultView?.devicePixelRatio || 1)));
-  const key = `${l.portrait}|${l.portrait === 'neutral' ? '-' : l.sex}|${px}`;
-  let p = tokenArt.get(key);
-  if (!p) {
-    p = portraitArt(doc, l.portrait, l.sex, 'medium', px).catch(() => null);
-    tokenArt.set(key, p);
-  }
-  return p;
-}
-
-/** Paints `look` into the token's disc; a picture that cannot load falls to `alt` (then the type icon). */
-function paintToken(doc: Document, disc: HTMLElement, look: Look, alt: Look | null, icon: IconView, ownSrc: string | null = null): void {
-  disc.replaceChildren();
-  disc.className = 'wc-gp-tkd';
-  disc.dataset.look = lookKey(look);
-  const fail = (): void => {
-    if (disc.dataset.look !== lookKey(look)) return;
-    paintToken(doc, disc, alt && lookKey(alt) !== lookKey(look) ? alt : { kind: 'icon', from: 'icon' }, null, icon);
-  };
-  if (look.kind === 'lib') {
-    disc.classList.add('is-lib');
-    const img = el(doc, 'img', '');
-    img.alt = '';
-    img.draggable = false;
-    img.addEventListener('error', fail, { once: true });
-    img.src = tokenUrl(look.id, 't');
-    disc.append(img);
-    return;
-  }
-  if (look.kind === 'drawn') {
-    disc.classList.add('is-por');
-    void drawnSrc(doc, look).then((src) => {
-      if (disc.dataset.look !== lookKey(look)) return;
-      if (!src) return fail();
-      const img = el(doc, 'img', '');
-      img.alt = '';
-      img.draggable = false;
-      img.src = src;
-      disc.append(img);
-    });
-    return;
-  }
-  if (look.kind === 'own') {
-    // An own image (part D): its `data:` URL, the whole square cut round.
-    if (!ownSrc) return fail();
-    disc.classList.add('is-own');
-    const img = el(doc, 'img', '');
-    img.alt = '';
-    img.draggable = false;
-    img.addEventListener('error', fail, { once: true });
-    img.src = ownSrc;
-    disc.append(img);
-    return;
-  }
-  // The type icon (an NPC no picture matches).
-  disc.classList.add('is-icon');
-  disc.style.color = icon.color;
-  disc.append(iconSvg(doc, icon.icon, 'wc-gp-i'));
-}
-
 /** The HP arc's width for a token of `d` px (the map's: 3.5 % of the picture, at least 1 px). */
 const arcWidth = (d: number): number => Math.max(1, Math.round(d * 0.035 * 2) / 2);
 
@@ -268,7 +198,7 @@ function tokenEl(doc: Document, v: MemberView, t: TokenView, d: number, upd: Upd
   tk.style.setProperty('--d', `${d}px`);
   tk.style.setProperty('--c', t.ring);
   const disc = el(doc, 'span', 'wc-gp-tkd');
-  paintToken(doc, disc, t.look, t.alt, v.marker, t.src ?? null);
+  paintToken(doc, disc, t.look, t.alt, v.marker, t.src ?? null, 'wc-gp-tkd');
   tk.append(disc);
   // The arc: a dark track and the HP from 12 o'clock, clockwise, outside the ring and its outline.
   const aw = arcWidth(d);

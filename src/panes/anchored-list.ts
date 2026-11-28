@@ -305,7 +305,7 @@ export class AnchoredList<T = unknown> {
 
   private setMore(n: number): void {
     this.hiddenBelow = n;
-    this.more.hidden = n === 0;
+    if (this.more.hidden !== (n === 0)) this.more.hidden = n === 0;
     if (n > 0) {
       const t = this.moreText(n);
       if (this.more.textContent !== t) this.more.textContent = t;

@@ -998,3 +998,43 @@ textarea.wc-cm-rinput {
     transition: none;
   }
 }
+
+/* ------------------------------------------------------------- tokens */
+
+/* Looks (stage 81 part C, ADR 0174): the disc is the shared token
+ * (token.css), its picture a shared background (token.ts `TokenSheet`).
+ * In the thread the slot is the disc itself, one text row high before the
+ * sender's name (at a bubble's start), its ring in the sender's colour
+ * (`--c`); a sender whose look is not known gets none (a later known
+ * look puts one in place; one that goes back to unknown is `hidden`). */
+.wc-comm .wc-cm-tk {
+  display: inline-block;
+  width: 1.1em;
+  height: 1.1em;
+  margin-right: 0.35em;
+  vertical-align: -0.22em;
+  border-radius: 50%;
+  user-select: none;
+}
+
+.wc-comm .wc-cm-tk[hidden] {
+  display: none;
+}
+
+/* A column entry's disc with a token (a chat's look, the Group's cluster):
+ * the token fills it, no tinted backing. */
+.wc-cm-av.has-tk {
+  display: block;
+  background: none;
+  box-shadow: none;
+}
+
+/* The Group's cluster (the leader whole, the others small, `+n`: the map's
+ * fan) reaches a little past the disc, into the entry's padding and gap,
+ * so that the small ones stay readable. */
+.wc-cm-av.has-tk > .wc-tkc {
+  position: relative;
+  width: calc(100% + 0.5em);
+  height: calc(100% + 0.5em);
+  margin: -0.25em;
+}

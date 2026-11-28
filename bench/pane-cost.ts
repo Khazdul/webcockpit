@@ -3,6 +3,7 @@
 //   npx vite build && npx vite preview --port 5301 --strictPort &
 //   node bench/pane-cost.ts --url main=http://localhost:5301[,branch=http://localhost:5302] \
 //     [--browsers firefox,chromium] [--runs 3] [--out bench/results/pane-cost.md] [--quick]
+//     [--only comm] [--looks]
 //
 // Drives the production build through the `?bench` probe at the owner's
 // geometry (1728 × 1000, ratio 2; Firefox through the devPixelsPerPx pref,
@@ -13,7 +14,13 @@
 // builds are measured round-robin (interleaved), `--runs` rounds.
 //
 // Comm (the Comm pane on, Statistics off):
-// - seed:      1000 Comm.Channel.Text in one delivery (the history).
+// - seed:      1000 Comm.Channel.Text in one delivery (the history): the
+//              longest frame that rendered Comm after it, and the pane's
+//              render script summed over those frames.
+// - `--looks` (stage 81, ADR 0174): before the seed, your race is sent and
+//              eight of the twelve talkers get a library look (the store's
+//              `choose`), so most messages carry a token; a build without
+//              Comm tokens ignores them.
 // - isolated:  40 messages 250 ms apart (tells, says, narrates, emotes …,
 //              twelve talkers, some from you): per message the delivery
 //              task (GMCP handlers, microtasks) and the first animation
@@ -74,6 +81,8 @@ const opt = (name: string, def: string): string => {
   return i >= 0 && argv[i + 1] !== undefined ? argv[i + 1]! : def;
 };
 const QUICK = argv.includes('--quick');
+const LOOKS = argv.includes('--looks');
+const ONLY = opt('only', '');
 const URLS = opt('url', '')
   .split(',')
   .filter(Boolean)
@@ -258,6 +267,8 @@ async function login(page: Page): Promise<string> {
 // ------------------------------------------------------------------- comm
 
 interface CommSample {
+  seedFrame: number;
+  seedPane: number;
   isoTask: number[];
   isoFrame: number[];
   isoPane: number[];
@@ -272,8 +283,25 @@ async function measureComm(t: Target, base: string): Promise<CommSample> {
   await installHelpers(page);
   const st = await login(page);
   if (st !== 'playing') console.warn(`  warning: session ${st}, not playing`);
+  if (LOOKS) {
+    await page.evaluate((talkers) => {
+      const app = window.__wcBench!.app! as unknown as {
+        bus: { emit(t: 'gmcp', m: { pkg: string; key: string; data: unknown }): void };
+        looks?: { choose(name: string, look: { src: 'lib'; id: string }): void };
+      };
+      app.bus.emit('gmcp', { pkg: 'Char.StatusVars', key: 'char.statusvars', data: { race: 'Elf', subrace: 'Noldo' } });
+      const ids = ['dwarf-m-warrior', 'elf-f-noldor', 'mount-trained-horse'];
+      talkers.slice(0, 8).forEach((n, i) => app.looks?.choose(n, { src: 'lib', id: ids[i % ids.length]! }));
+    }, TALKERS);
+    await pause(300);
+  }
+  await logOn(page, true);
   for (const b of commSeed()) await send(page, b);
   await pause(1500);
+  const seeded = (await frames(page)).filter((f) => f.after >= 0 && f.panes.includes('comm'));
+  const seedFrame = seeded.length ? Math.max(...seeded.map((f) => f.after)) : NaN;
+  const seedPane = seeded.reduce((a, f) => a + f.paneMs, 0);
+  await logOn(page, false);
   const iso = commOnes(1000, ISOLATED);
   const burst = commOnes(2000, BURST);
   const isoTask: number[] = [];
@@ -314,6 +342,8 @@ async function measureComm(t: Target, base: string): Promise<CommSample> {
   const bf = (await frames(page)).filter((f) => f.after >= 0).map((f) => f.after);
   await closePage(page);
   return {
+    seedFrame,
+    seedPane,
     isoTask,
     isoFrame,
     isoPane,
@@ -418,6 +448,7 @@ for (const name of BROWSERS) {
       console.log(`${name} run ${r + 1}/${RUNS} ${u.label}: comm`);
       const c = await measureComm(t, u.url);
       comm.set(key(name, u.label), [...(comm.get(key(name, u.label)) ?? []), c]);
+      if (ONLY === 'comm') continue;
       console.log(`${name} run ${r + 1}/${RUNS} ${u.label}: statistics`);
       const s = await measureStats(t, u.url);
       stats.set(key(name, u.label), [...(stats.get(key(name, u.label)) ?? []), s]);
@@ -443,7 +474,7 @@ lines.push('');
 lines.push(`${new Date().toISOString()} · ${L.geometryText(OWNER)} · runs ${RUNS} · load ${loadavg()}`);
 lines.push(`Builds: ${URLS.map((u) => `${u.label} = ${u.url}`).join(', ')}. Renderers: ${[...renderers].map(([k, v]) => `${k}: ${v}`).join('; ')}.`);
 lines.push('');
-lines.push('Ranges are over the runs (each run’s median or p95). ms unless named.');
+lines.push(`Ranges are over the runs (each run’s median or p95). ms unless named.${LOOKS ? ' With `--looks`: eight of twelve talkers and you have a look.' : ''}`);
 lines.push('');
 lines.push('| Measure | ' + BROWSERS.flatMap((b) => URLS.map((u) => `${b} ${u.label}`)).join(' | ') + ' |');
 lines.push('|---|' + BROWSERS.flatMap(() => URLS.map(() => '---')).join('|') + '|');
@@ -451,6 +482,7 @@ const row = (label: string, fn: (b: string, u: string) => string) =>
   lines.push(`| ${label} | ` + BROWSERS.flatMap((b) => URLS.map((u) => fn(b, u.label))).join(' | ') + ' |');
 const C = (b: string, u: string) => comm.get(key(b, u)) ?? [];
 const S = (b: string, u: string) => stats.get(key(b, u)) ?? [];
+row('Comm seed (1000 in one delivery): longest frame / pane script', (b, u) => `${range(per(C(b, u), (s) => s.seedFrame))} / ${range(per(C(b, u), (s) => s.seedPane))}`);
 row('Comm: message task, median / p95', (b, u) => `${range(per(C(b, u), (s) => median(s.isoTask)))} / ${range(per(C(b, u), (s) => pct(s.isoTask, 95)))}`);
 row('Comm: frame after a message, median / p95', (b, u) => `${range(per(C(b, u), (s) => median(s.isoFrame)))} / ${range(per(C(b, u), (s) => pct(s.isoFrame, 95)))}`);
 row('Comm: pane render script, median', (b, u) => range(per(C(b, u), (s) => median(s.isoPane))));
