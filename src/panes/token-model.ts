@@ -27,6 +27,8 @@ export function lookKey(l: Look): string {
       return `lib:${l.id}`;
     case 'own':
       return `own:${l.id}`;
+    case 'pub':
+      return `pub:${l.id}`;
     case 'drawn':
       return `drawn:${l.portrait}:${l.portrait === 'neutral' ? '-' : l.sex}`;
     default:

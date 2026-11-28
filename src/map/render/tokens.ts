@@ -39,6 +39,7 @@ function crop(l: TokenLook | null): [number, number, number] {
     case 'lib':
       return [1, 1.12, 0.08];
     case 'own':
+    case 'pub':
       return [1, 1, 0.5];
     default:
       return [1, 1, 0.5];

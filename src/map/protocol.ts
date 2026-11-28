@@ -210,6 +210,8 @@ export type TokenLook =
   | { k: 'lib'; id: string }
   | { k: 'drawn'; portrait: string; sex: 'male' | 'female' }
   | { k: 'own'; id: string }
+  /** Another player's shared own image (stage 81 part E): the worker fetches its public copy. */
+  | { k: 'pub'; id: string }
   | { k: 'none' };
 
 /** The key a picture is kept under in the worker ('' for none). */
@@ -219,6 +221,8 @@ export function tokenKey(l: TokenLook): string {
       return `lib:${l.id}`;
     case 'own':
       return `own:${l.id}`;
+    case 'pub':
+      return `pub:${l.id}`;
     case 'drawn':
       return l.portrait === 'neutral' ? 'drawn:neutral' : `drawn:${l.portrait}:${l.sex}`;
     default:

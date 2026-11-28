@@ -10,17 +10,26 @@
 //   `character.shareLook` off; turning it off sends the DELETE.
 // - Ask: the group's players (never an NPC, never yourself), whenever the
 //   group changes; the directory asks only for names without a fresh answer.
+//   (Comm asks for its talkers itself, through `LooksStore.wantDir`.)
+// - Stage 81 part E (ADR 0176): an own image chosen for your character is
+//   reported as `own`, and its public copy (src/looks/public-copy.ts) is sent
+//   after the report: only with the switch on, logged in (the shelf is
+//   account only) and while the image is on the shelf. The copy is made
+//   when it is sent, never on the game path.
 
 import type { GameState } from '../gmcp/state';
 import type { Settings } from '../settings/types';
-import type { LookDirectory, SelfReport } from './directory';
+import type { LookDirectory, MakeCopy, SelfReport } from './directory';
+import { publicCopy } from './public-copy';
 import { dirKinds } from './resolve';
 import type { LooksStore } from './store';
 
 export interface DirectoryFeedOptions {
   game: GameState;
   looks: LooksStore;
-  dir: Pick<LookDirectory, 'report' | 'unshare' | 'wantNames' | 'subscribe'>;
+  dir: Pick<LookDirectory, 'report' | 'unshare' | 'wantNames' | 'subscribe'> & Partial<Pick<LookDirectory, 'shareImage'>>;
+  /** The public copy of a shelf image (tests: a fake). */
+  copy?: (id: string) => MakeCopy;
   settings: { get(): Readonly<Settings>; subscribe(fn: (next: Readonly<Settings>, prev: Readonly<Settings>) => void): () => void };
 }
 
@@ -32,7 +41,7 @@ export function selfReport(game: GameState, looks: Pick<LooksStore, 'stored'>): 
   const kinds = dirKinds(str(sv.get('race')), str(sv.get('subrace')));
   if (!name || kinds.race === null) return null;
   const stored = looks.stored(name);
-  return { name, race: kinds.race, subrace: kinds.subrace, sex: game.sex, token: stored?.src === 'lib' ? stored.id : null };
+  return { name, race: kinds.race, subrace: kinds.subrace, sex: game.sex, token: stored?.src === 'lib' ? stored.id : null, ...(stored?.src === 'own' ? { own: true } : {}) };
 }
 
 /** The group's players' names (no NPC, not yourself). */
@@ -44,6 +53,7 @@ export function memberNames(game: GameState): string[] {
 /** Starts the feed; returns the function that stops it. */
 export function attachDirectory(o: DirectoryFeedOptions): () => void {
   const { game, looks, dir, settings } = o;
+  const copy = o.copy ?? ((id: string): MakeCopy => () => publicCopy(looks.images?.bytes(id) ?? null));
   // What the report is made of, as GMCP and the store have it: the report is
   // made again only when this changed (a `char` change is mostly vitals).
   let last = '';
@@ -53,11 +63,15 @@ export function attachDirectory(o: DirectoryFeedOptions): () => void {
     const sv = game.char.statusVars;
     const name = game.char.name;
     const l = looks.stored(name);
-    const raw = `${name}|${String(sv.get('race'))}|${String(sv.get('subrace'))}|${game.sex}|${l?.src === 'lib' ? l.id : ''}`;
+    const own = l?.src === 'own' && looks.ownIds()?.has(l.id) ? l.id : null;
+    const raw = `${name}|${String(sv.get('race'))}|${String(sv.get('subrace'))}|${game.sex}|${l?.src === 'lib' ? l.id : ''}|${l?.src === 'own' ? l.id : ''}|${own ?? ''}`;
     if (raw === last) return;
     last = raw;
     const r = selfReport(game, looks);
-    if (r) dir.report(r);
+    if (!r) return;
+    dir.report(r);
+    // The copy follows the report (the directory sends it after its row).
+    if (own) dir.shareImage?.(r.name, own, copy(own));
   };
   const offs = [
     game.subscribe((part) => {

@@ -12,7 +12,9 @@
 //   filters, so never per row, per message or per update) and kept as a
 //   URL: a disc painted after the bake gets it at once, with no promise.
 //   Library pictures are an <img> on the library's URL (the browser's cache
-//   holds one copy); own images their `data:` URL.
+//   holds one copy); own images their `data:` URL; another player's shared
+//   own image (stage 81 part E, `pub`) its public copy's URL, cut as an own
+//   image is (`is-own`).
 // - `clusterEl`: several tokens in one box (Comm's Group entry), placed by
 //   `clusterLayout` (the map's fan); the whole one on top.
 // - The HP arc is the Group pane's own (group.ts).
@@ -20,6 +22,7 @@
 import './token.css';
 import type { Look } from '../looks/resolve';
 import { tokenUrl } from '../looks/library';
+import { lookImageUrl } from '../../shared/cloud/api';
 import { el } from './dom';
 import { type IconName, iconSvg } from './icons';
 import { bucketPx, portraitArt } from './portraits';
@@ -116,6 +119,12 @@ export function paintToken(doc: Document, disc: HTMLElement, look: Look, alt: Lo
     disc.append(picture(doc, ownSrc, fail));
     return;
   }
+  if (look.kind === 'pub') {
+    // Another player's own image (stage 81 part E): its public copy, cut as an own image.
+    disc.classList.add('is-own');
+    disc.append(picture(doc, lookImageUrl(encodeURIComponent(look.id)), fail));
+    return;
+  }
   // The type icon (an NPC no picture matches).
   disc.classList.add('is-icon');
   if (!icon) return;
@@ -203,12 +212,12 @@ export class TokenSheet {
       }
       return p;
     }
-    if (look.kind === 'lib') {
+    if (look.kind === 'lib' || look.kind === 'pub') {
       const key = lookKey(look);
       let p = this.pics.get(key);
       if (!p) {
-        const url = tokenUrl(look.id, 't');
-        const pic: Pic = { cls: this.rule('lib', url), state: 'ok' };
+        const url = look.kind === 'lib' ? tokenUrl(look.id, 't') : lookImageUrl(encodeURIComponent(look.id));
+        const pic: Pic = { cls: this.rule(look.kind === 'lib' ? 'lib' : 'own', url), state: 'ok' };
         p = pic;
         this.pics.set(key, pic);
         const Img = this.doc.defaultView?.Image;
@@ -268,7 +277,7 @@ export class TokenSheet {
       look = face.alt;
       p = this.pic(look, null);
     }
-    const kind = p === null ? 'is-icon' : `is-${look.kind === 'drawn' ? 'por' : look.kind}`;
+    const kind = p === null ? 'is-icon' : `is-${look.kind === 'drawn' ? 'por' : look.kind === 'pub' ? 'own' : look.kind}`;
     const name = `wc-tkd ${kind}${p?.state === 'ok' ? ` ${p.cls}` : ''}${cls ? ` ${cls}` : ''}`;
     if (disc.className !== name) disc.className = name;
     const k = lookKey(face.look);

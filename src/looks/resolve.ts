@@ -6,7 +6,9 @@
 //
 //   #  for yourself                          for a group member
 //   1  your choice for this character        your assignment for that name
-//   2  —                                     the directory's library token for the name
+//   2  —                                     the player's own image shared through the
+//                                            directory (stage 81 part E), else the
+//                                            directory's library token for the name
 //   3  the engraved drawing for your race,   the engraved drawing for the directory's
 //      subrace and sex                       race, subrace and sex
 //   4  the neutral silhouette (race unknown) an NPC: the library picture its name matches
@@ -30,6 +32,10 @@
 //   ensures by passing none, part E), `none` (the replay bundle and the
 //   in-app log player: no looks at all, so yourself is row 3/4 and a member
 //   the type icon, as before stage 80).
+// - A shared own image (`pub`) is only ever that character's token: the
+//   automatic look (`autoMember`, the picker's Automatic card and every
+//   pane's fallback) leaves it out, so it is never offered in the picker,
+//   and a picture that fails falls to the library token or the drawing.
 // - NPCs have no directory row (row 2 and 3 are for players), and are
 //   matched only when the manifest is loaded (`library`); the caller
 //   resolves again when it loads (`onLibrary`).
@@ -50,6 +56,8 @@ export interface DirectoryLook {
   sex: Sex | null;
   /** A library id, or null. */
   token: string | null;
+  /** Stage 81 part E: the public copy of the player's own image (`lookImageUrl`); absent: none. */
+  image?: string;
 }
 
 /** Where the look came from (the picker's line "where the current look comes from"). */
@@ -71,6 +79,8 @@ export type LookSource =
 export type Look =
   | { kind: 'lib'; id: string; from: LookSource }
   | { kind: 'own'; id: string; from: LookSource }
+  /** Another player's own image, shared through the directory (stage 81 part E): its public copy's id. */
+  | { kind: 'pub'; id: string; from: LookSource }
   /** An engraved drawing (`portrait` may be `neutral`: the silhouette) for `sex`. */
   | { kind: 'drawn'; portrait: PortraitId; sex: Sex; from: LookSource }
   /** The marker icon of the member's type (an NPC with no match; every member where no looks are drawn). */
@@ -100,6 +110,8 @@ export interface MemberInput extends Common {
   name: string | null | undefined;
   npc: boolean;
   dir?: DirectoryLook | null;
+  /** Leave the directory's shared own image out (the automatic look; the picker). */
+  noShared?: boolean;
 }
 
 /** Row 1, if it applies: the choice when its picture is there. */
@@ -138,6 +150,7 @@ export function resolveMember(i: MemberInput): Look {
   }
   const d = i.dir;
   if (d) {
+    if (d.image && !i.noShared) return { kind: 'pub', id: d.image, from: 'shared' };
     if (d.token && (!i.library || i.library.has(d.token))) return { kind: 'lib', id: d.token, from: 'shared' };
     const portrait = dirPortrait(d);
     if (portrait) return { kind: 'drawn', portrait, sex: d.sex ?? 'male', from: 'auto' };
@@ -147,7 +160,7 @@ export function resolveMember(i: MemberInput): Look {
 
 /** The automatic look (the picker's Automatic card): row 3/4 for yourself, rows 2–5 for a member, ignoring the choice. */
 export const autoSelf = (i: SelfInput): Look => resolveSelf({ ...i, choice: null });
-export const autoMember = (i: MemberInput): Look => resolveMember({ ...i, choice: null });
+export const autoMember = (i: MemberInput): Look => resolveMember({ ...i, choice: null, noShared: true });
 
 /** A directory row's race kinds from GMCP's text (what a report sends, part E): a bear stays a Beorning. */
 export function dirKinds(race: string | null | undefined, subrace?: string | null): Pick<DirectoryLook, 'race' | 'subrace'> {
@@ -157,7 +170,7 @@ export function dirKinds(race: string | null | undefined, subrace?: string | nul
 /** Two looks draw the same picture. */
 export function sameDrawn(a: Look, b: Look): boolean {
   if (a.kind !== b.kind) return false;
-  if (a.kind === 'lib' || a.kind === 'own') return a.id === (b as { id: string }).id;
+  if (a.kind === 'lib' || a.kind === 'own' || a.kind === 'pub') return a.id === (b as { id: string }).id;
   if (a.kind === 'drawn') return a.portrait === (b as typeof a).portrait && (a.portrait === 'neutral' || a.sex === (b as typeof a).sex);
   return true;
 }

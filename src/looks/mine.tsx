@@ -4,7 +4,7 @@
 // images" and "Crop image").
 //
 //   shelf   a scrolling grid of the images, an Add image slot, the empty
-//           slots up to the limit; "n of 50 images · Only you see them";
+//           slots up to the limit; "n of 50 images · Private until chosen";
 //           the chosen image's Remove (which says how many characters use
 //           it, and puts those back on automatic); a plain line for what
 //           went wrong (a full shelf, a file that is no picture, an image
@@ -15,7 +15,10 @@
 //           and puts it on the shelf, chosen
 //
 // The original file never leaves the browser; only the encoded square is
-// kept (and synced, encrypted, to the account).
+// kept (and synced, encrypted, to the account). Stage 81 part E (ADR 0176):
+// the image chosen for your character is shown to other players as its
+// token (a small copy made again on the device, src/looks/public-copy.ts);
+// the shelf says so, and that the player answers for what they add.
 
 import type { VNode } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
@@ -121,7 +124,7 @@ function LoginCard(p: { canLeave?: () => boolean }): VNode {
         <p>
           <b>Log in to use your own images.</b>
         </p>
-        <p>They are kept in your account, so they follow you to your other devices, and only you ever see them.</p>
+        <p>They are kept in your account, so they follow you to your other devices. The one you choose for your character is shown to other players as its token.</p>
         <p>The library and the automatic drawings work without one.</p>
         <button type="button" class="wc-looks-b is-small" data-btn="LOGIN" tabIndex={-1} onClick={login}>
           Log in
@@ -231,7 +234,7 @@ function Shelf(p: MineProps): VNode {
             </b>{' '}
             images
           </span>
-          <span>Only you see them</span>
+          <span>Private until chosen</span>
         </div>
         {chosen && !confirm && (
           <div class="wc-looks-rm">
@@ -270,6 +273,7 @@ function Shelf(p: MineProps): VNode {
             {msg ?? refusedWords(firstRefused!.label, refused.get(firstRefused!.id)!)}
           </p>
         )}
+        <p class="wc-looks-hint" data-mine="responsible">You are responsible for the images you add. The one you choose for your character is shown to other players as its token.</p>
         <p class="wc-looks-hint">PNG, JPEG or WebP. Cropped to a square here in the browser and saved as 256 × 256.</p>
       </div>
       <input ref={file} class="wc-looks-file" type="file" accept="image/*" hidden tabIndex={-1} onChange={(e) => void picked((e.currentTarget as HTMLInputElement).files?.[0])} />

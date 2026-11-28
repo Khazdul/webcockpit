@@ -5,7 +5,8 @@
 //
 // - Library tokens: fetched by the worker itself (`${lib}<id>.webp`, the
 //   app's own origin: `connect-src 'self'`) and decoded with
-//   createImageBitmap, premultiplied.
+//   createImageBitmap, premultiplied. Another player's shared own image
+//   (stage 81 part E) the same way, from `lookImageUrl(id)`.
 // - Drawings (and part D's own images): the main thread has them (a
 //   drawing needs the DOM to bake). The worker asks once (`tokenArt`); the
 //   answer is a transferred ImageBitmap (or bytes, decoded here). Never a
@@ -19,6 +20,7 @@
 // - Nothing happens per frame: the renderer asks only when it builds a
 //   scene, and `onChange` (a redraw) follows an arrival.
 
+import { lookImageUrl } from '../../../shared/cloud/api';
 import { type TokenLook, tokenKey } from '../protocol';
 import type { TokenImageSource } from '../render/tokens';
 import { TOKEN_PX } from '../render/tokens';
@@ -67,14 +69,15 @@ export class TokenImages implements TokenImageSource {
     }
     this.map.set(key, { pending: true });
     this.trim();
-    if (look.k === 'lib') void this.fetchLib(key, look.id);
+    if (look.k === 'lib') void this.fetchUrl(key, `${this.lib}${encodeURIComponent(look.id)}.webp`);
+    else if (look.k === 'pub') void this.fetchUrl(key, lookImageUrl(encodeURIComponent(look.id)));
     else this.host.ask(key, look);
     return null;
   }
 
-  private async fetchLib(key: string, id: string): Promise<void> {
+  private async fetchUrl(key: string, url: string): Promise<void> {
     try {
-      const r = await this.host.fetch(`${this.lib}${encodeURIComponent(id)}.webp`);
+      const r = await this.host.fetch(url);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       this.settle(key, await this.decode(await r.blob()));
     } catch {

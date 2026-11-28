@@ -38,6 +38,8 @@ export function tokenLook(l: Look): TokenLook {
       return { k: 'lib', id: l.id };
     case 'own':
       return { k: 'own', id: l.id };
+    case 'pub':
+      return { k: 'pub', id: l.id };
     case 'drawn':
       return { k: 'drawn', portrait: l.portrait, sex: l.sex };
     default:
@@ -67,7 +69,7 @@ export interface TokenStateInput {
 const face = (look: Look, alt: Look, hp: number | null): TokenFace => {
   const f: TokenFace = { look: tokenLook(look), hp };
   // A picture that may not load falls back to the drawing (spec §1: one row down).
-  if (look.kind === 'lib' || look.kind === 'own') f.alt = tokenLook(alt);
+  if (look.kind === 'lib' || look.kind === 'own' || look.kind === 'pub') f.alt = tokenLook(alt);
   return f;
 };
 

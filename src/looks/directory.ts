@@ -15,11 +15,20 @@
 // - Unshare (the switch off): `DELETE` of the same family, which removes
 //   every row of the owner. `releaseDevice()` is the take-over at login: the
 //   key's rows go just before the login, and the account reports after it.
-// - Ask: names gathered for GATHER_MS, at most LOOK_FIND_MAX a call; answers
-//   cached in memory and in `localStorage` (`wc.lookDir`), a hit for 24 h and
-//   a miss for 1 h, at most CACHE_MAX names. The caller never asks for NPCs.
+// - Ask: names gathered for GATHER_MS, at most LOOK_FIND_MAX a call, calls
+//   at least ASK_GAP_MS apart (stage 81 part E: Comm's talkers come in a
+//   stream, so a busy channel makes a call every few seconds at most, well
+//   inside the Worker's 60 a minute) and none for PAUSE_MS after a 429;
+//   answers cached in memory and in `localStorage` (`wc.lookDir`), a hit for
+//   24 h and a miss for 1 h, at most CACHE_MAX names. The callers never ask
+//   for NPCs or yourself: the group's players (directory-feed.ts) and every
+//   player Comm draws (src/panes/comm-looks.ts).
+// - The public copy of an own image (stage 81 part E, ADR 0176): logged in
+//   only, `shareImage` sends it after the report it belongs to (once per
+//   character, image and session), `dropImage` lets go of a shelf image that
+//   was removed. A row's `image` is the copy's id (`lookImageUrl`).
 
-import { LOOK_FIND_MAX, LOOK_KEY_PATTERN, LOOK_NAME_PATTERN, LOOK_RACES, LOOK_SEXES, LOOK_SUBRACES, type LookReport } from '../../shared/cloud/api';
+import { LOOK_FIND_MAX, LOOK_IMAGE_ID_PATTERN, LOOK_IMAGE_REF_PATTERN, LOOK_KEY_PATTERN, LOOK_NAME_PATTERN, LOOK_RACES, LOOK_SEXES, LOOK_SUBRACES, type LookReport } from '../../shared/cloud/api';
 import type { RaceKind, SubraceKind } from '../gmcp/race';
 import type { DirectoryLook } from './resolve';
 
@@ -32,8 +41,12 @@ export const LOOK_KEY_STORAGE = 'wc.lookKey';
 export const LOOK_CACHE_STORAGE = 'wc.lookDir';
 export const HIT_MS = 24 * 3_600_000;
 export const MISS_MS = 3_600_000;
-export const CACHE_MAX = 300;
+export const CACHE_MAX = 600;
 export const GATHER_MS = 300;
+/** The least time between two `find`s (stage 81 part E). */
+export const ASK_GAP_MS = 2000;
+/** No `find` for this long after a 429. */
+export const PAUSE_MS = 60_000;
 export const RETRY_MS = 5 * 60_000;
 export const TIMEOUT_MS = 4000;
 
@@ -43,6 +56,9 @@ export type LookSpace = 'device' | 'account';
 export type SelfReport = Omit<LookReport, 'key'>;
 
 type FetchFn = (url: string, init: RequestInit) => Promise<{ ok: boolean; status: number; json(): Promise<unknown> }>;
+
+/** A public copy to send: its picture's bytes and type, made when it is sent (null: it cannot be made). */
+export type MakeCopy = () => Promise<{ type: string; bytes: Uint8Array<ArrayBuffer> } | null>;
 
 export interface DirectoryOptions {
   /** May the directory make a request now (see the file header). */
@@ -78,7 +94,10 @@ export function rowOf(v: unknown): DirectoryLook | null {
   const sex = r.sex === null || isSex(r.sex) ? (r.sex as 'male' | 'female' | null) : undefined;
   const token = r.token === null || (typeof r.token === 'string' && r.token.length <= 64 && TOKEN.test(r.token)) ? (r.token as string | null) : undefined;
   if (race === undefined || subrace === undefined || sex === undefined || token === undefined) return null;
-  return { race, subrace, sex, token };
+  // Stage 81 part E: the public copy of an own image (an older Worker sends none).
+  const image = typeof r.image === 'string' && LOOK_IMAGE_ID_PATTERN.test(r.image) ? r.image : null;
+  if (r.image !== undefined && r.image !== null && image === null) return null;
+  return image ? { race, subrace, sex, token, image } : { race, subrace, sex, token };
 }
 
 const defaultIdle = (fn: () => void): void => {
@@ -98,6 +117,9 @@ export class LookDirectory {
   /** Names whose ask failed, and when: not asked again before RETRY_MS. */
   private readonly failed = new Map<string, number>();
   private gathering = false;
+  /** When the last `find` went, and no `find` before `pausedUntil` (a 429). */
+  private lastAsk = -Infinity;
+  private pausedUntil = 0;
   /** What was last sent per `space|name`, as a signature. */
   private readonly sent = new Map<string, string>();
   /** `space|name` refused with a 409 this session: `true` when another owner holds it (`look_owned`), `false` for the owner's 20 names. */
@@ -105,6 +127,10 @@ export class LookDirectory {
   /** The report to send (the newest), and whether a send or a retry is under way. */
   private want: { space: LookSpace; r: SelfReport } | null = null;
   private unshareWanted: LookSpace | null = null;
+  /** The public copy to send after the report (account only), and what was sent this session (`name` -> ref). */
+  private imageWanted: { name: string; ref: string; make: MakeCopy } | null = null;
+  private readonly imageSent = new Map<string, string>();
+  private readonly dropWanted = new Set<string>();
   private busy = false;
   private retrying = false;
   private readonly listeners = new Set<() => void>();
@@ -187,38 +213,52 @@ export class LookDirectory {
       added = true;
     }
     if (!added || this.gathering) return;
+    this.later(GATHER_MS);
+  }
+
+  private later(ms: number): void {
     this.gathering = true;
-    this.timer(() => this.idle(() => void this.ask()), GATHER_MS);
+    this.timer(() => this.idle(() => void this.ask()), ms);
   }
 
   private async ask(): Promise<void> {
     this.gathering = false;
-    const names = [...this.pending];
-    this.pending.clear();
-    if (names.length === 0 || !(await this.allowed())) return;
-    for (let i = 0; i < names.length; i += LOOK_FIND_MAX) {
-      const part = names.slice(i, i + LOOK_FIND_MAX);
-      for (const n of part) this.asking.add(n);
-      const res = await this.call('POST', '/api/look/find', { names: part }, 'omit');
-      for (const n of part) this.asking.delete(n);
-      const looks = res?.status === 200 ? ((await res.json().catch(() => null)) as { looks?: unknown } | null)?.looks : undefined;
-      const now = this.now();
-      if (!looks || typeof looks !== 'object') {
-        for (const n of part) this.failed.set(n, now);
-        continue;
-      }
-      let changed = false;
-      for (const n of part) {
-        this.failed.delete(n);
-        const got = Object.hasOwn(looks, n) ? rowOf((looks as Record<string, unknown>)[n]) : null;
-        const before = this.cache.get(n)?.look ?? null;
-        this.cache.set(n, { at: now, look: got });
-        if (JSON.stringify(before) !== JSON.stringify(got)) changed = true;
-      }
-      this.trim();
-      this.saveCache();
-      if (changed) this.emit();
+    if (this.pending.size === 0) return;
+    // Calls ASK_GAP_MS apart, none while paused: what is pending waits.
+    const wait = Math.max(this.lastAsk + ASK_GAP_MS, this.pausedUntil) - this.now();
+    if (wait > 0) return this.later(wait);
+    if (!(await this.allowed())) {
+      this.pending.clear();
+      return;
     }
+    const part = [...this.pending].slice(0, LOOK_FIND_MAX);
+    for (const n of part) {
+      this.pending.delete(n);
+      this.asking.add(n);
+    }
+    this.lastAsk = this.now();
+    // The rest after the gap (more may join it meanwhile).
+    if (this.pending.size > 0 && !this.gathering) this.later(ASK_GAP_MS);
+    const res = await this.call('POST', '/api/look/find', { names: part }, 'omit');
+    for (const n of part) this.asking.delete(n);
+    const looks = res?.status === 200 ? ((await res.json().catch(() => null)) as { looks?: unknown } | null)?.looks : undefined;
+    const now = this.now();
+    if (res?.status === 429) this.pausedUntil = now + PAUSE_MS;
+    if (!looks || typeof looks !== 'object') {
+      for (const n of part) this.failed.set(n, now);
+      return;
+    }
+    let changed = false;
+    for (const n of part) {
+      this.failed.delete(n);
+      const got = Object.hasOwn(looks, n) ? rowOf((looks as Record<string, unknown>)[n]) : null;
+      const before = this.cache.get(n)?.look ?? null;
+      this.cache.set(n, { at: now, look: got });
+      if (JSON.stringify(before) !== JSON.stringify(got)) changed = true;
+    }
+    this.trim();
+    this.saveCache();
+    if (changed) this.emit();
   }
 
   // --- Report and unshare ---
@@ -241,10 +281,35 @@ export class LookDirectory {
     this.kick();
   }
 
+  /**
+   * Stage 81 part E: the public copy of the own image `ref` for `name`, sent
+   * after the report (which said `own`), logged in only, once per name,
+   * image and session. `make` makes the picture when it is sent.
+   */
+  shareImage(name: string, ref: string, make: MakeCopy): void {
+    if (this.o.space() !== 'account' || !LOOK_NAME_PATTERN.test(name) || !LOOK_IMAGE_REF_PATTERN.test(ref)) return;
+    const n = name.toLowerCase();
+    if (this.imageSent.get(n) === ref || this.imageWanted?.ref === ref && this.imageWanted.name === n) return;
+    this.imageWanted = { name: n, ref, make };
+    this.kick();
+  }
+
+  /** Stage 81 part E: the shelf image `ref` was removed: no row of the account shows its copy any more. */
+  dropImage(ref: string): void {
+    if (this.o.space() !== 'account' || !LOOK_IMAGE_REF_PATTERN.test(ref)) return;
+    for (const [k, v] of [...this.imageSent]) if (v === ref) this.imageSent.delete(k);
+    if (this.imageWanted?.ref === ref) this.imageWanted = null;
+    this.dropWanted.add(ref);
+    this.kick();
+  }
+
   /** The switch turned off: the owner's rows go (and nothing is reported until `report` again). */
   unshare(): void {
     const space = this.o.space();
     this.want = null;
+    // The rows' DELETE takes the copies too.
+    this.imageWanted = null;
+    this.imageSent.clear();
     for (const k of [...this.sent.keys()]) if (k.startsWith(`${space}|`)) this.sent.delete(k);
     // Without a key no row of the device can exist.
     if (space === 'device' && !this.storedKey()) return;
@@ -276,9 +341,11 @@ export class LookDirectory {
       if (!(await this.allowed())) {
         this.want = null;
         this.unshareWanted = null;
+        this.imageWanted = null;
+        this.dropWanted.clear();
         return;
       }
-      while (this.unshareWanted || this.want) {
+      while (this.unshareWanted || this.want || this.dropWanted.size || this.imageWanted) {
         if (this.unshareWanted) {
           const space = this.unshareWanted;
           const key = space === 'device' ? this.storedKey() : null;
@@ -288,7 +355,11 @@ export class LookDirectory {
           else return this.retryLater();
           continue;
         }
-        const w = this.want!;
+        if (!this.want) {
+          if (!(await this.flushImages())) return this.retryLater();
+          continue;
+        }
+        const w = this.want;
         const sig = JSON.stringify(w.r);
         const res =
           w.space === 'account' ? await this.call('PUT', '/api/u/look', w.r, 'same-origin') : await this.call('PUT', '/api/look', { key: this.key(), ...w.r }, 'omit');
@@ -309,13 +380,53 @@ export class LookDirectory {
     }
   }
 
+  /**
+   * One step of the images (after the report: a copy needs its row): a
+   * removed shelf image's DELETE, else the wanted copy's PUT. False: it
+   * failed, try again later.
+   */
+  private async flushImages(): Promise<boolean> {
+    const ref = this.dropWanted.values().next().value;
+    if (ref !== undefined) {
+      const res = await this.call('DELETE', `/api/u/look/image?ref=${encodeURIComponent(ref)}`, undefined, 'same-origin');
+      if (res && (res.status === 204 || res.status === 400)) {
+        this.dropWanted.delete(ref);
+        return true;
+      }
+      return false;
+    }
+    const w = this.imageWanted;
+    if (!w) return true;
+    let copy: Awaited<ReturnType<MakeCopy>> = null;
+    try {
+      copy = await w.make();
+    } catch {
+      copy = null;
+    }
+    if (this.imageWanted !== w) return true;
+    if (!copy) {
+      // It cannot be made here (no canvas encoder): others see the drawing.
+      this.imageWanted = null;
+      return true;
+    }
+    const res = await this.call('PUT', `/api/u/look/image?name=${encodeURIComponent(w.name)}&ref=${encodeURIComponent(w.ref)}`, copy.bytes, 'same-origin', copy.type);
+    if (this.imageWanted !== w) return true;
+    // Sent, or refused for good (not this owner's row, not a picture it takes): not again this session.
+    if (res && (res.status === 200 || res.status === 409 || res.status === 400 || res.status === 413)) {
+      this.imageSent.set(w.name, w.ref);
+      this.imageWanted = null;
+      return true;
+    }
+    return false;
+  }
+
   /** One retry after RETRY_MS for what is still wanted; a newer change sends at once anyway. */
   private retryLater(): void {
     if (this.retrying) return;
     this.retrying = true;
     this.timer(() => {
       this.retrying = false;
-      if (this.want || this.unshareWanted) this.kick();
+      if (this.want || this.unshareWanted || this.imageWanted || this.dropWanted.size) this.kick();
     }, RETRY_MS);
   }
 
@@ -351,14 +462,16 @@ export class LookDirectory {
     return k;
   }
 
-  private async call(method: string, url: string, body: unknown, credentials: RequestCredentials): Promise<{ status: number; json(): Promise<unknown> } | null> {
+  /** A request; `type` sends `body` as those bytes instead of JSON. */
+  private async call(method: string, url: string, body: unknown, credentials: RequestCredentials, type?: string): Promise<{ status: number; json(): Promise<unknown> } | null> {
     const f = this.o.fetch ?? (globalThis.fetch?.bind(globalThis) as FetchFn | undefined);
     if (!f) return null;
     try {
       const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(TIMEOUT_MS) : undefined;
       const headers: Record<string, string> = { Accept: 'application/json', 'X-WC': '1' };
-      if (body !== undefined) headers['Content-Type'] = 'application/json';
-      return await f(url, { method, credentials, cache: 'no-store', headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}), ...(signal ? { signal } : {}) });
+      if (body !== undefined) headers['Content-Type'] = type ?? 'application/json';
+      const sent = body === undefined ? {} : { body: type ? (body as BodyInit) : JSON.stringify(body) };
+      return await f(url, { method, credentials, cache: 'no-store', headers, ...sent, ...(signal ? { signal } : {}) });
     } catch {
       return null;
     }

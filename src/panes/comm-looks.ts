@@ -11,6 +11,9 @@
 //   (`knownLook`: yourself, an assignment, a directory row, an NPC's
 //   library match), else null (no token). `resolve(slot)` is the look
 //   whatever it is (the Group cluster draws the silhouette too).
+// - Stage 81 part E: every player whose look Comm asks for is asked of the
+//   directory too (`wantDir`, on a memo miss: never an NPC, never yourself),
+//   which gathers the names and asks in batches (src/looks/directory.ts).
 // - `on` is false where no looks are drawn (the log player, the replay
 //   bundle, tests without a looks store: ADR 0169 `mode: 'none'`): every
 //   face is null, so the pane builds no slot at all and draws as before.
@@ -27,6 +30,8 @@ export interface CommLooksStore {
   ownIds(): ReadonlySet<string> | null;
   ownSrc(id: string): string | null;
   dirFor(name: string | null | undefined): DirectoryLook | null;
+  /** Ask the directory for a player's name (stage 81 part E). */
+  wantDir?(name: string): void;
 }
 
 /** Your character as GMCP has it. */
@@ -98,6 +103,7 @@ export class CommLooks {
       alt = autoSelf(i);
     } else {
       const npc = slot.startsWith('n:');
+      if (!npc && name) looks.wantDir?.(name);
       const i = { mode: 'live' as const, name, npc, choice: looks.lookFor(name), library, ownImages, dir: npc ? null : looks.dirFor(name) };
       look = resolveMember(i);
       alt = autoMember(i);
