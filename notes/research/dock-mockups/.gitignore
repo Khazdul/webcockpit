@@ -1,3 +1,5 @@
 # Review screenshots and preview builds: regenerate with shot.mjs / build.mjs.
 round1-src/work-*/*.png
 round1-src/work-*/*.html
+round2-src/work-*/*.png
+round2-src/work-*/*.html

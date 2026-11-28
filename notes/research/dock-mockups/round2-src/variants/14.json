@@ -1,0 +1,13 @@
+{
+  "id": "14",
+  "name": "Mässingslist",
+  "lede": "En smal list av mässing, infälld i mörkt trä, löper runt spelet som på ett instrumentskrin. Med jämna mellanrum vidgas den till en liten ruta.",
+  "ideas": [
+    "Kanten mot spelet är en infälld mässingslist med en graverad mittlinje och rutor (romber) jämnt fördelade på varje sträcka. Listen löper ut i skärmkanten och viker runt hörnen i gering.",
+    "Ytan är mörkt, oljat trä i dockans färgton, med fina fibrer på höjden och ett svagt ljus uppifrån. Träet går ända fram till spelet: listen ligger i det, inte på kanten.",
+    "Färgtonen drar metallen åt sitt håll: mässing på Enkel, koppar på rött, blekare tenn på blått.",
+    "Glas: träets fibrer tunnas ut över glaset. Genomskinlig: bara listen är kvar, med en mörk kontur som bär den över himlen. Kant av: träet tar listens plats."
+  ],
+  "edge": 2,
+  "edgeRow": 1
+}

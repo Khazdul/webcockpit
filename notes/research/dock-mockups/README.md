@@ -13,6 +13,14 @@ separation between them. Floating panes stay as today (ADR 0123).
   plus "Idag". Controls: tint, border, glass/clear, black/weather behind,
   accent, layout (default / all docks), grips.
   Artifact: https://claude.ai/artifact/CtUkWR4ZLpnNsDNLYM9D7P
+- `round2-docks.html` — round 2 (2026-11-28): eight variants (11–18)
+  on a reworked base: the inside is shared and sparse (round 1's 01),
+  three backgrounds (themed opaque as the default, glass, clear), edges
+  that run into the screen and mitre round the game, no accent.
+  Artifact: https://claude.ai/artifact/Cy5Wn1xmGFrr54NQY5TTR7
+- `round2-src/` — round 2 sources, same scheme as round 1; `ref/` holds
+  round 1's variants. **`variants/15–18.css` are generated** from
+  `work-NN/NN.src.css` + `work-NN/gen.mjs`.
 - `round1-src/` — sources: `BRIEF.md` (the owner's wishes, the geometry
   budget, the states, and the base's markup, hooks and tools),
   `base.html`, `build.mjs` (`node build.mjs out.html [NN…]`), `shot.mjs`,
@@ -54,4 +62,17 @@ copy them as is.
 
 ## Owner feedback, in order
 
-(none yet: round 1 is out for review)
+1. Round 1 (2026-11-28): likes the simplicity of **01 Ljuskant**; its
+   headings and separators become the model. Wants **05 Lyktvägg**'s
+   iron only as the border toward the game (not between panes, no
+   junction boxes, no hoods). **03/04**: borders with character, but
+   they must not stop short of the screen edge (that makes the dock
+   look like a floating pane), are not fully designed, and their
+   insides are too busy. Headings left-aligned and sparse, no plates or
+   hoods. Separators between stacked panes discreet (read from "inte
+   ska vara diskreta" in a paragraph asking for less; to confirm). No
+   divider between panes side by side, or a very faint one. The accent
+   per pane is unnecessary. Clear: nothing behind the headings. **Three
+   backgrounds**: transparent, glass, and a themed opaque one that is
+   the default. Wants more variants and paths.
+2. Round 2 is out for review.

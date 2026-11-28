@@ -1,0 +1,117 @@
+/* 02: Dubbellinje. Sparse with a little structure: the gap to the game is kept, and in
+ * it runs a fine double rule that ends in a small lozenge at the screen edge. Headings
+ * are centred small caps set into a rule, between two lozenges (the pane's accent).
+ * Geometry (02.json): edge 2 cells, horizontal edge 1 row, head 1, split 1. */
+
+.v02 .dkf {
+  --k-line: color-mix(in srgb, var(--lamp) 55%, transparent);        /* the rule next to the surface */
+  --k-thin: color-mix(in srgb, var(--lamp) 26%, transparent);        /* its companion, toward the game */
+  --k-quiet: color-mix(in srgb, var(--lamp) 20%, transparent);       /* seams and heading rules */
+  --k-title: color-mix(in srgb, var(--lamp) 72%, #fff);
+  --k-veil: color-mix(in srgb, var(--lamp) 3.5%, transparent);
+  --k-step: 4px;                                                      /* from one rule to the other */
+  --k-loz: 5px;                                                       /* the lozenge's side */
+}
+
+/* --- the surface: stops where the panes start; one flat veil of lamp light --- */
+.v02 .dk { --gap: 1; }
+.v02 .dk-tex { background: var(--k-veil); }
+.v02 .dk-light { background: linear-gradient(180deg, color-mix(in srgb, var(--lamp) 4%, transparent), transparent calc(9 * var(--cell-h))); }
+
+/* --- the edge, lying down (the dock at the top, the game at the bottom) --- */
+.v02 .dk-edge { --ia: 0px; --ib: 0px; }
+.v02 .dk-edge:has(> .dk-end-a[data-meets="screen"]) { --ia: var(--cell-h); }     /* the rules stop short of the screen edge */
+.v02 .dk-edge:has(> .dk-end-b[data-meets="screen"]) { --ib: var(--cell-h); }
+.v02 .dk-edge-bg { display: none; }
+.v02 .dk-edge-line { top: 0; bottom: auto; left: var(--ia); right: var(--ib); background: var(--k-line); }
+.v02 .dk-edge-orn { inset: var(--k-step) var(--ib) auto var(--ia); height: 1px; background: var(--k-thin); }
+/* End pieces: nothing at a joint; at the screen edge a lozenge closes the two rules. */
+.v02 .dk-end { background: none; width: 0; }
+.v02 .dk-end[data-meets="screen"] {
+  top: 0; bottom: auto; width: var(--k-loz); height: var(--k-loz); box-sizing: border-box;
+  border: 1px solid var(--k-line); background: color-mix(in srgb, var(--lamp) 22%, transparent);
+  transform: rotate(45deg);
+}
+.v02 .dk-end-a[data-meets="screen"] { left: calc(var(--ia) - var(--k-loz) - 3px); }
+.v02 .dk-end-b[data-meets="screen"] { right: calc(var(--ib) - var(--k-loz) - 3px); }
+/* Between two docks: the surface is filled in and one quiet seam runs down the middle. */
+.v02 .dk-edge[data-toward="dock"] { --ia: 0px; --ib: 0px; }
+.v02 .dk-edge[data-toward="dock"] .dk-edge-bg { display: block; background: linear-gradient(var(--k-veil), var(--k-veil)), var(--dk-fill); }
+.v02 .dk-edge[data-toward="dock"] .dk-edge-line { top: round(down, calc(var(--t) / 2), 1px); background: var(--k-quiet); }
+.v02 .dk-edge[data-toward="dock"] .dk-edge-orn, .v02 .dk-edge[data-toward="dock"] .dk-end { display: none; }
+
+/* --- joints (screen directions): both rules turn the game's corner --- */
+.v02 .dk-joint { border: 0; }
+.v02 .dk-joint > i { border: 0 solid var(--k-line); }
+.v02 .dk-joint > i:last-child { border-color: var(--k-thin); }
+.v02 .dk-joint[data-corner="tl"] > i { border-left-width: 1px; border-top-width: 1px; }
+.v02 .dk-joint[data-corner="tl"] > i:last-child { inset: var(--k-step) 0 0 var(--k-step); }
+.v02 .dk-joint[data-corner="tr"] > i { border-right-width: 1px; border-top-width: 1px; }
+.v02 .dk-joint[data-corner="tr"] > i:last-child { inset: var(--k-step) var(--k-step) 0 0; }
+.v02 .dk-joint[data-corner="bl"] > i { border-left-width: 1px; border-bottom-width: 1px; }
+.v02 .dk-joint[data-corner="bl"] > i:last-child { inset: 0 0 var(--k-step) var(--k-step); }
+/* The right dock's own corner above the input row: the outer rule turns round it. */
+.v02 .dk-joint[data-corner="br"] > i:first-child { inset: 0 0 auto auto; width: 1px; height: 1px; background: var(--k-line); }
+.v02 .dk-joint[data-corner="br"] > i:last-child { inset: 0 0 auto auto; width: var(--k-step); height: var(--k-step); border-left-width: 1px; border-bottom-width: 1px; }
+.v02 .dk-joint[data-kind="input"] > i { display: none; }
+
+/* --- headings: centred small caps set into a rule, a lozenge on each side --- */
+.v02 .dk-head { gap: calc(0.7 * var(--cell-w)); }
+.v02 .dk-head-line { display: none; }
+.v02 .dk-orn-a, .v02 .dk-rule { flex: 1 1 0; min-width: 0; height: 1px; }
+.v02 .dk-orn-a { background: linear-gradient(90deg, transparent, var(--k-quiet) calc(3 * var(--cell-w)), var(--k-line)); }
+.v02 .dk-rule { background: linear-gradient(270deg, transparent, var(--k-quiet) calc(3 * var(--cell-w)), var(--k-line)); }
+.v02 .dk-title { gap: calc(0.7 * var(--cell-w)); }
+.v02 .dk-title-t {
+  font: 700 0.69em/1 "Cinzel", Georgia, serif; letter-spacing: 0.2em; margin-right: -0.2em; text-transform: uppercase;
+  color: var(--k-title);
+  text-shadow: 0 0 calc(0.45 * var(--cell-h)) color-mix(in srgb, var(--lamp) 35%, transparent);
+  padding-top: 1px;
+}
+.v02 .dk-glyph, .v02 .dk-orn-b {
+  width: var(--k-loz); height: var(--k-loz); box-sizing: border-box; transform: rotate(45deg);
+  border: 1px solid color-mix(in srgb, var(--accent) 80%, transparent);
+}
+.v02 .dk-orn-b { margin-left: 0.2em; }
+.v02 .dk-orn-c, .v02 .dk-orn-d { display: none; }
+/* The buttons take the right-hand rule's place while they show. */
+.v02 .dk-btns { position: absolute; right: calc(var(--cell-w) / 2); top: 0; }
+.v02 .dk-pane:hover > .dk-head > .dk-rule, .v02 .dk-head[data-hover] > .dk-rule {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 12.5 * var(--cell-w)), transparent calc(100% - 11.5 * var(--cell-w)));
+  mask-image: linear-gradient(90deg, #000 calc(100% - 12.5 * var(--cell-w)), transparent calc(100% - 11.5 * var(--cell-w)));
+}
+.v02 .dk-btn { color: var(--dk-ink-dim); }
+
+/* --- the split: a hairline under the heading row, a lozenge at each end --- */
+.v02 .dk-split-line { left: calc(var(--head) + var(--cell-h) / 2); right: calc(var(--cell-h) / 2); background: var(--k-quiet); }
+.v02 .dk-split .dk-end {
+  top: calc(round(down, calc(var(--t) / 2), 1px) - 2px); bottom: auto; width: var(--k-loz); height: var(--k-loz); box-sizing: border-box;
+  border: 1px solid var(--k-line); background: none; transform: rotate(45deg);
+}
+.v02 .dk-split .dk-end-a { left: calc(var(--head) + var(--cell-h) / 2 - var(--k-loz) - 2px); }
+.v02 .dk-split .dk-end-b { right: calc(var(--cell-h) / 2 - var(--k-loz) - 2px); }
+
+/* --- states --- */
+/* Border off: the base hides edges and joints; the seams between docks stay filled, the lozenges go hollow-quiet. */
+.v02[data-border="off"] .dk-edge[data-toward="dock"] .dk-edge-bg { visibility: visible; }
+/* Clear: no veil; a soft shade behind the title keeps it readable over the sky. */
+.v02[data-clear="on"] .dk-tex, .v02[data-clear="on"] .dk-light { display: none; }
+.v02[data-clear="on"] .dk-head-bg {
+  background: radial-gradient(calc(11 * var(--cell-w)) 100% at 50% 50%, rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.35) 55%, transparent);
+}
+.v02[data-clear="on"] .dk-title-t { text-shadow: 0 0 2px #000, 0 0 5px #000, 0 1px 1px #000; }
+.v02[data-clear="on"][data-behind="weather"] .dkf {
+  --k-line: color-mix(in srgb, var(--lamp) 72%, transparent); --k-thin: color-mix(in srgb, var(--lamp) 40%, transparent); --k-quiet: color-mix(in srgb, var(--lamp) 34%, transparent);
+}
+/* Accent: the two lozenges fill with the pane's own colour. */
+.v02[data-accent="on"] .dk-glyph, .v02[data-accent="on"] .dk-orn-b {
+  border-color: var(--accent); background: var(--accent);
+  box-shadow: 0 0 calc(0.3 * var(--cell-h)) color-mix(in srgb, var(--accent) 60%, transparent);
+}
+/* Grips: the rule you drag turns amber. */
+.v02 .dk-head[data-hot] .dk-orn-a { height: 2px; background: linear-gradient(90deg, transparent, var(--dk-hot) calc(3 * var(--cell-w))); }
+.v02 .dk-head[data-hot] .dk-rule { height: 2px; background: linear-gradient(270deg, transparent, var(--dk-hot) calc(3 * var(--cell-w))); }
+.v02 .dk-split[data-hot] .dk-split-line { height: 2px; top: calc(round(down, calc(var(--t) / 2), 1px) - 1px); background: var(--dk-hot); }
+.v02 .dk-split[data-hot] .dk-end { border-color: var(--dk-hot); }
+.v02 .dk-edge[data-hot] .dk-edge-line { height: 2px; top: -1px; background: var(--dk-hot); }
+.v02 .dk-edge[data-hot] .dk-end { border-color: var(--dk-hot); }

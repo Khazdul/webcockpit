@@ -1,0 +1,99 @@
+/* 17 Kartans kant: the dock is the margin of an old map, and the game is the map's face.
+ *
+ * The edge is a cartographer's neatline, drawn in one ink. From the game outward (lying
+ * down: from the bottom up), in px above the surface's rim `--g`:
+ *   0..1   the inner neatline, a hairline
+ *   1..5   the scale bar: one segment inked, one left open, each one text row long on a
+ *          vertical edge and two cells long on a horizontal one
+ *   5..6   the bar's other hairline
+ *   9..11  the border line, 2 px (the resize grip: it is what turns amber)
+ *   11..14 a tick at every segment, on the margin side
+ * Everything is measured from the game, so the 20 px and the 19 px strips carry the same
+ * profile and the rules meet in the mitres. In a corner the bar is inked solid (an L), and
+ * the segments are counted from the corner so that an open one always follows it.
+ *
+ * The surface is the map's dark vellum: an uneven wash, a fine grain and the ghost of
+ * contour lines, all three in the tint's lamp colour through masks (generated tiles). */
+
+.v17 .dkf {
+  --gap: 0.11;                                              /* 2 px of the page between neatline and game */
+  --v-ink: oklch(from var(--lamp) 0.7 calc(c * 0.9) h);    /* the pen's line */
+  --v-fill: oklch(from var(--lamp) 0.5 calc(c * 0.85) h);  /* an inked segment: a little thinner than the line */
+  --v-tick: oklch(from var(--lamp) 0.48 calc(c * 0.8) h);
+  --dk-sep-lit: color-mix(in srgb, var(--lamp) 50%, transparent);
+  --dk-sep: color-mix(in srgb, var(--lamp) 16%, transparent);
+  --dk-pool: color-mix(in srgb, var(--lamp) 9%, transparent);
+}
+
+/* ---------- the vellum ---------- */
+.v17 .dk-light {
+  background: color-mix(in srgb, var(--lamp) 10%, transparent);
+  mask: /*WASH*/ 0 0 / calc(76 * var(--cell-w)) auto;
+}
+.v17 .dk-tex {
+  background: color-mix(in srgb, var(--lamp) 15%, transparent);
+  mask: /*CONTOURS*/ 0 0 / calc(48 * var(--cell-w)) calc(24 * var(--cell-h)), /*GRAIN*/ 0 0 / 240px 240px;
+}
+.v17[data-bg="glass"] .dk-light { opacity: 0.6; }
+.v17[data-bg="clear"] .dk-tex, .v17[data-bg="clear"] .dk-light { display: none; }
+
+/* ---------- the neatline ---------- */
+.v17 .dk-edge { --seg: var(--cell-h); }
+.v17 .dk-edge[data-axis="h"] { --seg: calc(2 * var(--cell-w)); }
+.v17 .dk-edge[data-toward="dock"] > i { display: none; }
+
+/* The scale bar between its two hairlines. */
+.v17 .dk-edge-bg {
+  inset: auto 0 var(--g) 0; height: 6px;
+  --bar: linear-gradient(90deg, var(--v-fill) 50%, transparent 0);
+  --bar-x: calc(-1 * var(--off));
+  background:
+    linear-gradient(var(--v-ink), var(--v-ink)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--v-ink), var(--v-ink)) 0 100% / 100% 1px no-repeat,
+    var(--bar) var(--bar-x) 1px / calc(2 * var(--seg)) 4px repeat-x;
+}
+/* Counted from a corner: an open segment first. */
+.v17 .dk-edge[data-meets-a="joint"] > .dk-edge-bg { --bar-x: var(--seg); }
+.v17 .dk-edge[data-meets-b="joint"] > .dk-edge-bg { --bar-x: 100%; }
+/* Between two corners: half an open segment at each end, and a whole number of segments between. */
+.v17 .dk-edge[data-meets-a="joint"][data-meets-b="joint"] > .dk-edge-bg {
+  background:
+    linear-gradient(var(--v-ink), var(--v-ink)) 0 0 / 100% 1px no-repeat,
+    linear-gradient(var(--v-ink), var(--v-ink)) 0 100% / 100% 1px no-repeat,
+    linear-gradient(90deg, transparent 25%, var(--v-fill) 0 75%, transparent 0) 0 1px / calc(2 * var(--seg)) 4px round no-repeat;
+  background-repeat: no-repeat, no-repeat, round no-repeat;
+}
+/* In a corner the bar is inked solid. */
+.v17 .dk-edge[data-arm] > .dk-edge-bg { background: linear-gradient(var(--v-ink), var(--v-ink)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--v-ink), var(--v-ink)) 0 100% / 100% 1px no-repeat, var(--v-fill); }
+
+/* The border line. */
+.v17 .dk-edge-line { bottom: calc(var(--g) + 9px); height: 2px; background: var(--v-ink); }
+
+/* The ticks. */
+.v17 .dk-edge-orn {
+  inset: auto 0 calc(var(--g) + 11px) 0; height: 3px;
+  background: linear-gradient(90deg, var(--v-tick) 1px, transparent 0) var(--bar-x, calc(-1 * var(--off))) 0 / var(--seg) 100% repeat-x;
+}
+.v17 .dk-edge[data-meets-a="joint"] > .dk-edge-orn { --bar-x: 0px; }
+.v17 .dk-edge[data-meets-b="joint"] > .dk-edge-orn { --bar-x: 100%; }
+.v17 .dk-edge[data-meets-a="joint"][data-meets-b="joint"] > .dk-edge-orn {
+  background: linear-gradient(90deg, transparent 25%, var(--v-tick) 0 calc(25% + 1px), transparent 0 75%, var(--v-tick) 0 calc(75% + 1px), transparent 0) 0 0 / calc(2 * var(--seg)) 100%;
+  background-repeat: round no-repeat;
+}
+.v17 .dk-edge[data-arm] > .dk-edge-orn { display: none; }
+
+/* The corners: the same rings once more on the joint, over the seam the mitre leaves. */
+.v17 .dk-joint > i { --ax: right; --ay: bottom; }
+.v17 .dk-joint[data-corner="tr"] > i { --ax: left; }
+.v17 .dk-joint[data-corner="bl"] > i { --ay: top; }
+.v17 .dk-joint:is([data-corner="tl"], [data-corner="tr"], [data-corner="bl"]) > i {
+  background:
+    /*RINGS-MAX*/;
+}
+.v17 .dk-joint[data-corner="br"] > i {
+  background:
+    /*RINGS-MIN*/;
+}
+
+/* ---------- clear: the open segments get a little night behind them, so the bar reads over a sky ---------- */
+.v17[data-bg="clear"] .dk-edge-bg { background-color: rgb(0 0 0 / 0.45); }

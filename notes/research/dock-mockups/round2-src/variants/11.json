@@ -1,0 +1,13 @@
+{
+  "id": "11",
+  "name": "Ljuskant II",
+  "lede": "En enda tänd linje mot spelet, och en yta som är linjens eget sken: starkast vid linjen, slocknande mot skärmkanten.",
+  "ideas": [
+    "Kanten: en hårfin tänd linje en halv cell från spelet, som löper ut i skärmkanten och runt spelets hörn i ett stycke.",
+    "Den tematiska ytan: dockans färgton som en djup infärgning, belyst från linjen och mörknande mot skärmkanterna. Ingen textur.",
+    "Skenet följer linjen runt hörnen, så dockorna blir en yta utan skarvar.",
+    "Glas: samma sken, tunnare. Genomskinlig: bara linjen. Kant av: linjen försvinner, skenet stannar och håller ihop dockan."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

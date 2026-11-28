@@ -199,6 +199,20 @@ with no stage of their own. Remove a line when it is done.
 
 ## Session log
 
+### 2026-11-28 (night, later) — Dock look, mockup round 2 (no stage yet)
+
+- **Done:** the owner's verdict on round 1 (in the mockup README) and
+  round 2 on a reworked base: a shared sparse inside, three backgrounds
+  (themed opaque as the default, glass, clear), edges that run into the
+  screen and mitre round the game. Eight variants (11–18); published as
+  https://claude.ai/artifact/Cy5Wn1xmGFrr54NQY5TTR7.
+- **Next:** the owner's reaction to round 2; narrow toward three themes,
+  then Paper, other font sizes and the weather on a dock shape.
+- **Open:** "separators discreet" is my reading of his sentence, to
+  confirm; a build needs the frame's cut and a shared texture origin as
+  CSS variables on each dock (every variant author asked for them).
+- **Commits:** this one.
+
 ### 2026-11-28 (night) — Dock look, mockup round 1 (no stage yet)
 
 - **Done:** the owner wants a dock to be one unit (a side bar with one

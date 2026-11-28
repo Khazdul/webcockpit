@@ -1,0 +1,121 @@
+/* 01: Ljuskant. Sparse, no gap to speak of: the dock's surface ends in one lit
+ * hairline half a cell from the game; headings are type on a pool of lamp light.
+ * Geometry (01.json): edge 1 cell, horizontal edge half a row, head 1, split 1. */
+
+.v01 .dkf {
+  --k-line: color-mix(in srgb, var(--lamp) 58%, transparent);        /* the lit edge */
+  --k-quiet: color-mix(in srgb, var(--lamp) 20%, transparent);       /* separators inside the frame */
+  --k-title: color-mix(in srgb, var(--lamp) 75%, #fff);              /* the lantern hood's title colour */
+}
+
+/* --- the surface: one veil of lamp light, strongest along the edge toward the game --- */
+.v01 .dk { --gap: 0.5; --k-reach: calc(9 * var(--cell-w)); }
+.v01 .dk[data-dock="bottom"] { --gap: calc(var(--k-half-b) / var(--eT)); }   /* its strip is 9 px in the mock (--eT says 10): stop the surface on the line */
+.v01 .dk-tex { background: var(--k-veil); }
+.v01 .dk-light { --k-wash: color-mix(in srgb, var(--lamp) 7%, transparent); }
+.v01 .dk[data-dock="right"] .dk-light { background: linear-gradient(90deg, var(--k-wash), transparent var(--k-reach)); }
+.v01 .dk[data-dock="left"] .dk-light { background: linear-gradient(270deg, var(--k-wash), transparent var(--k-reach)); }
+.v01 .dk[data-dock="top"] .dk-light { background: linear-gradient(0deg, var(--k-wash), transparent calc(3 * var(--cell-h))); }
+.v01 .dk[data-dock="bottom"] .dk-light { background: linear-gradient(180deg, var(--k-wash), transparent calc(3 * var(--cell-h))); }
+
+/* --- the edge, lying down (the game at the bottom): a hairline in the middle of the
+ * strip, where the surface stops; its glow falls into the dock, the game keeps half a cell of air --- */
+.v01 .dkf {
+  --k-half: round(down, calc(var(--edge) / 2), 1px);
+  --k-half-b: round(down, calc(var(--cell-h) / 4), 1px);   /* half of the bottom dock's strip: what the half row leaves of a row (mock geometry) */
+  --k-veil: color-mix(in srgb, var(--lamp) 2.5%, transparent);
+}
+.v01 .dk-edge { --h: round(down, calc(var(--t) / 2), 1px); }
+.v01 .dk-edge-bg { inset: 0 0 var(--h) 0; background: linear-gradient(0deg, color-mix(in srgb, var(--lamp) 14%, transparent), transparent); }
+.v01 .dk-edge-line { bottom: var(--h); background: var(--k-line); }
+.v01 .dk-edge-orn { display: none; }
+/* Where the line reaches the screen edge it flares: a short brighter stretch, no end piece. */
+.v01 .dk-end { background: none; }
+.v01 .dk-end[data-meets="screen"] {
+  top: auto; bottom: var(--h); height: 1px; width: calc(3 * var(--cell-h));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--lamp) 60%, #fff), transparent);
+}
+.v01 .dk-end-b[data-meets="screen"] { background: linear-gradient(270deg, color-mix(in srgb, var(--lamp) 60%, #fff), transparent); }
+/* Between two docks: the surface runs on under a quiet seam, so the docks read as one. */
+.v01 .dk-edge[data-toward="dock"] .dk-edge-bg { inset: auto 0 0 0; height: var(--h); background: linear-gradient(var(--k-veil), var(--k-veil)), var(--dk-fill); }
+.v01 .dk-edge[data-toward="dock"] .dk-edge-line { background: var(--k-quiet); }
+.v01 .dk-edge[data-toward="dock"] .dk-end { display: none; }
+
+/* --- joints (screen directions): the lit lines meet square at the game's corner; the
+ * arm that runs on between two docks is the quiet seam, with the surface filled in beside it.
+ * --xr/--xl: where a right/left-facing strip's line stands in the box, --yb/--yt likewise. --- */
+.v01 .dk-joint {
+  border: 0; --fill: linear-gradient(var(--k-veil), var(--k-veil)), var(--dk-fill);
+  --xr: calc(var(--k-half) - 1px); --xl: var(--k-half);
+  --yb: calc(round(down, calc(var(--edge-row) / 2), 1px) - 1px); --yt: var(--k-half-b);
+}
+.v01 .dk-joint > i:first-child { border: 0 solid var(--k-line); }
+.v01 .dk-joint > i:last-child { background: var(--k-quiet); }
+.v01 .dk-joint::before { content: ""; position: absolute; background: var(--fill); }
+.v01 .dk-joint[data-corner="tl"] > i:first-child { inset: var(--yb) 0 0 var(--xr); border-left-width: 1px; border-top-width: 1px; }
+.v01 .dk-joint[data-corner="tl"] > i:last-child { inset: 0 auto auto var(--xr); width: 1px; height: var(--yb); }
+.v01 .dk-joint[data-corner="tl"]::before { inset: 0 0 auto calc(var(--xr) + 1px); height: calc(var(--yb) + 1px); }
+.v01 .dk-joint[data-corner="tr"] > i:first-child { inset: var(--yb) auto 0 0; width: var(--xl); border-right-width: 1px; border-top-width: 1px; }
+.v01 .dk-joint[data-corner="tr"] > i:last-child { inset: 0 auto auto var(--xl); width: 1px; height: var(--yb); }
+.v01 .dk-joint[data-corner="tr"]::before { inset: 0 auto auto 0; width: var(--xl); height: calc(var(--yb) + 1px); }
+.v01 .dk-joint[data-corner="bl"] > i:first-child { inset: 0 0 auto var(--xr); height: var(--yt); border-left-width: 1px; border-bottom-width: 1px; }
+.v01 .dk-joint[data-corner="bl"] > i:last-child { inset: var(--yt) auto auto 0; width: var(--xr); height: 1px; }
+.v01 .dk-joint[data-corner="bl"]::before { inset: 0 auto auto 0; width: var(--xr); height: var(--yt); }
+.v01 .dk-joint[data-corner="br"] > i:first-child { inset: 0 0 auto var(--xl); height: var(--yb); border-left-width: 1px; border-bottom-width: 1px; }
+.v01 .dk-joint[data-corner="br"] > i:last-child, .v01 .dk-joint[data-corner="br"]::before,
+.v01 .dk-joint[data-kind="input"] > i, .v01 .dk-joint[data-kind="input"]::before { display: none; }
+/* Border off: the seams between docks stay filled. */
+.v01[data-border="off"] .dk-edge[data-toward="dock"] .dk-edge-bg, .v01[data-border="off"] .dk-joint:not([data-kind="input"], [data-corner="br"])::before { visibility: visible; }
+
+/* --- headings: Cinzel on a pool of light, under a line that is lit where the title stands --- */
+.v01 .dk-head-bg {
+  background: radial-gradient(calc(15 * var(--cell-w)) 100% at calc(4 * var(--cell-w)) 0, color-mix(in srgb, var(--lamp) 15%, transparent), transparent);
+}
+.v01 .dk-head-line {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--lamp) 55%, transparent), var(--k-quiet) calc(22 * var(--cell-w)));
+}
+.v01 .dk[data-dock="bottom"] .dk-head-line { display: none; }           /* the edge line is right above */
+.v01 .dk-title-t {
+  font: 700 0.69em/1 "Cinzel", Georgia, serif; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--k-title);
+  text-shadow: 0 0 calc(0.5 * var(--cell-h)) color-mix(in srgb, var(--lamp) 40%, transparent);
+  padding-top: 1px;
+}
+.v01 .dk-head { padding-left: var(--cell-w); }                           /* the title stands over the content's left edge */
+.v01 .dk-glyph, .v01 .dk-orn { display: none; }
+.v01 .dk-btn { color: var(--dk-ink-dim); }
+
+/* --- the split: one hairline from the heading row down, fading out --- */
+.v01 .dk-split-line {
+  left: var(--head);
+  background: linear-gradient(90deg, var(--k-quiet), color-mix(in srgb, var(--lamp) 7%, transparent));
+}
+.v01 .dk-split .dk-end { display: none; }
+/* The heading line runs on across the split. */
+.v01 .dk-split::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 1px; background: var(--k-quiet); }
+.v01 .dk[data-dock="bottom"] .dk-split::before { display: none; }
+
+/* --- states --- */
+/* Border off: the base hides edge and joints; the veil and the headings hold the dock together. */
+.v01[data-border="off"] .dk-light { --k-wash: color-mix(in srgb, var(--lamp) 4%, transparent); }
+/* Clear: no veil, no pool; a soft shade behind the title keeps it readable over the sky. */
+.v01[data-clear="on"] .dk-tex, .v01[data-clear="on"] .dk-light { display: none; }
+.v01[data-clear="on"] .dk-edge-bg { opacity: 0.5; }
+.v01[data-clear="on"] .dk-head-bg {
+  background: linear-gradient(90deg, rgb(0 0 0 / 0.42), rgb(0 0 0 / 0.42) calc(7 * var(--cell-w)), transparent calc(20 * var(--cell-w)));
+}
+.v01[data-clear="on"] .dk-title-t { text-shadow: 0 0 2px #000, 0 0 5px #000, 0 1px 1px #000; }
+.v01[data-clear="on"][data-behind="weather"] .dk-head-line {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--lamp) 70%, transparent), color-mix(in srgb, var(--lamp) 32%, transparent) calc(22 * var(--cell-w)));
+}
+/* Accent: the title takes the pane's own colour; nothing is added. */
+.v01[data-accent="on"] .dk-title-t {
+  color: color-mix(in oklab, var(--accent) 78%, #fff);
+  text-shadow: 0 0 calc(0.5 * var(--cell-h)) color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.v01[data-accent="on"][data-clear="on"] .dk-title-t { text-shadow: 0 0 2px #000, 0 0 5px #000, 0 1px 1px #000; }
+/* Grips: the line itself turns amber and gains a pixel. */
+.v01 .dk-head[data-hot] .dk-head-line { height: 2px; background: var(--dk-hot); box-shadow: 0 0 6px color-mix(in srgb, var(--dk-hot) 50%, transparent); }
+.v01 .dk-split[data-hot] .dk-split-line { height: 2px; top: calc(round(down, calc(var(--t) / 2), 1px) - 1px); background: var(--dk-hot); box-shadow: 0 0 6px color-mix(in srgb, var(--dk-hot) 50%, transparent); }
+.v01 .dk-edge[data-hot] .dk-edge-line { height: 2px; background: var(--dk-hot); box-shadow: 0 0 6px color-mix(in srgb, var(--dk-hot) 50%, transparent); }
+.v01 .dk-edge[data-hot] .dk-end { display: none; }

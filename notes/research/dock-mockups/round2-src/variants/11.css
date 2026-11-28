@@ -1,0 +1,103 @@
+/* 11: Ljuskant, refined. One surface that ends in a single lit hairline toward the game; the
+ * line runs into the screen edge and round the game's corners in one piece. The themed surface
+ * is that line's light: a deep dye in the lamp's hue, brightest at the line, dying away toward
+ * the screen edges. No texture, no ornament.
+ * Geometry (11.json): edge 1 cell, horizontal edge half a row (10 / 10 px), so the line stands
+ * 5 px from the game on every side and meets itself in the mitres.
+ *
+ * Mock geometry: `--k-cut` and `--k-cutx` below repeat two numbers of base.html's "all docks"
+ * layout (where the game's frame begins inside a side dock and inside the bottom dock). The app
+ * would hand them to the dock as variables. */
+
+.v11 .dkf {
+  --gap: 0.5;
+  --k-line: color-mix(in srgb, var(--lamp) 64%, transparent);
+  /* the light's fall, from the line (0) to where it has died (100 % of --k-r) */
+  --k-glow: oklch(from var(--lamp) 0.66 calc(c * 1.4) h);   /* the light as it lands: deeper than the lamp itself, a dye and not a haze */
+  --k-fall:
+    color-mix(in srgb, var(--k-glow) calc(11% * var(--k-s)), transparent) 0,
+    color-mix(in srgb, var(--k-glow) calc(7.4% * var(--k-s)), transparent) 7%,
+    color-mix(in srgb, var(--k-glow) calc(4.6% * var(--k-s)), transparent) 19%,
+    color-mix(in srgb, var(--k-glow) calc(2.4% * var(--k-s)), transparent) 38%,
+    color-mix(in srgb, var(--k-glow) calc(0.9% * var(--k-s)), transparent) 64%,
+    transparent 100%;
+  --k-s: 1;                                        /* the light's strength */
+  --k-r: calc(30 * var(--cell-w));                 /* its reach */
+  /* the shade that gathers along a screen edge */
+  --k-v: calc(4 * var(--cell-h));
+  --k-shade: rgb(0 0 0 / 0.46) 0, rgb(0 0 0 / 0.27) 22%, rgb(0 0 0 / 0.11) 55%, transparent 100%;
+  --k-cut: calc(6 * var(--cell-h) + var(--edge-row));
+  --k-cutx: calc(35 * var(--cell-w) + var(--edge));
+}
+
+/* --- the themed surface, 1: the dye (a veil of the lamp's hue over the tint's fill), a breath
+ * of grain so the gradations do not band, and the shade along each screen edge the dock touches --- */
+.v11 .dk-tex {
+  --dye: linear-gradient(color-mix(in srgb, var(--k-glow) 8%, transparent) 0 0);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .05 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  --sT: linear-gradient(180deg, var(--k-shade)) 0 0 / 100% var(--k-v) no-repeat;
+  --sB: linear-gradient(0deg, var(--k-shade)) 0 100% / 100% var(--k-v) no-repeat;
+  --sL: linear-gradient(90deg, var(--k-shade)) 0 0 / var(--k-v) 100% no-repeat;
+  --sR: linear-gradient(270deg, var(--k-shade)) 100% 0 / var(--k-v) 100% no-repeat;
+}
+.v11 .dk[data-dock="right"] .dk-tex { background: var(--sT), var(--sR), var(--sB), var(--grain), var(--dye); }
+.v11[data-layout="all"] .dk[data-dock="right"] .dk-tex { background: var(--sT), var(--sR), var(--grain), var(--dye); }
+.v11 .dk[data-dock="left"] .dk-tex { background: var(--sT), var(--sL), var(--grain), var(--dye); }
+.v11 .dk[data-dock="top"] .dk-tex { background: var(--sT), var(--grain), var(--dye); }
+.v11 .dk[data-dock="bottom"] .dk-tex { background: var(--sB), var(--sL), var(--sR), var(--grain), var(--dye); }
+
+/* --- the themed surface, 2: the line's light. Each dock paints the light of its own stretch of
+ * the line; where the line turns the game's corner the light turns with it (a quarter circle),
+ * so the docks stay one surface with no seam between them. --- */
+.v11 .dk-light { background-repeat: no-repeat; }
+.v11 .dk[data-dock="right"] .dk-light {
+  background: linear-gradient(90deg, var(--k-fall)) var(--gv) 0 / var(--k-r) 100% no-repeat;
+}
+.v11[data-layout="all"] .dk[data-dock="right"] .dk-light {
+  --y: calc(var(--k-cut) - var(--gh));             /* where the top dock's line stands */
+  background:
+    linear-gradient(0deg, var(--k-fall)) var(--gv) calc(100% - var(--gh)) / 100% var(--k-r) no-repeat,
+    linear-gradient(90deg, var(--k-fall)) var(--gv) 100% / var(--k-r) calc(100% - var(--y)) no-repeat,
+    radial-gradient(circle var(--k-r) at 0 100%, var(--k-fall)) var(--gv) calc(var(--y) - var(--k-r)) / var(--k-r) var(--k-r) no-repeat,
+    linear-gradient(0deg, var(--k-fall)) 0 calc(var(--y) - var(--k-r)) / var(--gv) var(--k-r) no-repeat;
+}
+.v11 .dk[data-dock="left"] .dk-light {
+  --y: calc(var(--k-cut) - var(--gh));
+  background:
+    linear-gradient(270deg, var(--k-fall)) calc(100% - var(--gv)) 100% / var(--k-r) calc(100% - var(--y)) no-repeat,
+    radial-gradient(circle var(--k-r) at 100% 100%, var(--k-fall)) calc(100% - var(--gv)) calc(var(--y) - var(--k-r)) / var(--k-r) var(--k-r) no-repeat,
+    linear-gradient(0deg, var(--k-fall)) 100% calc(var(--y) - var(--k-r)) / var(--gv) var(--k-r) no-repeat;
+}
+.v11 .dk[data-dock="top"] .dk-light {
+  background: linear-gradient(0deg, var(--k-fall)) 0 calc(100% - var(--gh)) / 100% var(--k-r) no-repeat;
+}
+.v11 .dk[data-dock="bottom"] .dk-light {
+  --x: calc(var(--k-cutx) - var(--gv));            /* where the left dock's line stands */
+  background:
+    linear-gradient(180deg, var(--k-fall)) var(--x) var(--gh) / 100% var(--k-r) no-repeat,
+    radial-gradient(circle var(--k-r) at 100% 0, var(--k-fall)) calc(var(--x) - var(--k-r)) var(--gh) / var(--k-r) var(--k-r) no-repeat,
+    linear-gradient(270deg, var(--k-fall)) calc(var(--x) - var(--k-r)) 0 / var(--k-r) var(--gh) no-repeat;
+}
+
+/* --- the edge, lying down (the game at the bottom): the hairline on the surface's rim and a
+ * tight bloom on the dock's side of it. The same rules draw the arms, so the line turns the
+ * corners by itself. Nothing toward another dock. --- */
+.v11 .dk-edge-bg {
+  inset: 0 0 var(--g) 0;
+  background: linear-gradient(0deg, color-mix(in srgb, var(--lamp) 17%, transparent), color-mix(in srgb, var(--lamp) 5%, transparent) 55%, transparent);
+}
+.v11 .dk-edge-line { background: var(--k-line); }
+.v11 .dk-edge-orn { display: none; }
+.v11 .dk-edge[data-toward="dock"] .dk-edge-bg { display: none; }
+
+/* --- states --- */
+/* Glass: the same light, thinner; the shade stays out of the sky's way. */
+.v11[data-bg="glass"] .dk-tex { opacity: 0.6; }
+.v11[data-bg="glass"][data-behind="weather"] .dkf { --k-s: 0.8; }
+/* Clear: no surface at all; the line and a little of its bloom are what is left. */
+.v11[data-bg="clear"] .dk-tex, .v11[data-bg="clear"] .dk-light { display: none; }
+.v11[data-bg="clear"] .dk-edge-bg { opacity: 0.6; }
+.v11[data-bg="clear"][data-behind="weather"] .dkf { --k-line: color-mix(in srgb, var(--lamp) 78%, transparent); }
+/* Border off: the line is gone and the surface runs to the game; its light stays, lower,
+ * so the dock still ends in its brightest part. */
+.v11[data-border="off"] .dkf { --k-s: 0.75; }

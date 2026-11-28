@@ -1,0 +1,189 @@
+/* 06 Pärmen: the dock as a leather-bound game master's screen.
+ * The edge toward the game is a book spine: a rounded roll of leather, two cells wide, with
+ * raised bands and gilt lines at a steady pitch, saddle stitching along both sides and brass
+ * caps where it meets the screen edge; brass corner pieces sit where spines meet. The dock's
+ * surface is the cover: the tint's fill with a wash of leather and a fine grain. Panes are
+ * panels sewn together: every boundary (heading rows, the lane split) is a stitched seam, and
+ * each title is a vellum slip in a brass label holder riveted onto its seam.
+ * Leather, thread and brass take their hue from the tint (through --lamp, so Plain and Grey
+ * are brown leather with waxed linen thread). */
+
+.v06 .dkf {
+  --lea: oklch(from var(--lamp) 0.27 calc(c * 0.62) h);
+  --lea-hi: oklch(from var(--lamp) 0.38 calc(c * 0.66) h);
+  --lea-lo: oklch(from var(--lamp) 0.13 calc(c * 0.4) h);
+  --thread: oklch(from var(--lamp) 0.7 calc(c * 0.6) h / 0.8);
+  --brass: color-mix(in oklab, oklch(0.7 0.105 84), var(--lamp) 22%);
+  --brass-hi: color-mix(in oklab, oklch(0.9 0.075 92), var(--lamp) 15%);
+  --brass-lo: color-mix(in oklab, oklch(0.4 0.07 68), var(--lea) 25%);
+  --vellum: color-mix(in oklab, oklch(0.75 0.05 86), var(--lamp) 22%);
+  --vellum-lo: color-mix(in oklab, oklch(0.62 0.06 78), var(--lamp) 22%);
+  --ink: oklch(from var(--lamp) 0.2 calc(c * 0.5) h);
+  --dark: rgb(0 0 0 / 0.85);
+  /* A stitch is 0.7 cell long with 0.3 between: the seam's pitch follows the font. */
+  --st: calc(0.7 * var(--cell-w)); --sp: var(--cell-w);
+  --stitch: repeating-linear-gradient(to right, var(--thread) 0 var(--st), transparent var(--st) var(--sp));
+  --stitch-sh: repeating-linear-gradient(to right, rgb(0 0 0 / 0.7) 0 calc(var(--st) + 1px), transparent calc(var(--st) + 1px) var(--sp));
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.62' numOctaves='3' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.9 0 0 0 0 0.78 0 0 0 0.24 -0.1'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  --pores: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.95' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.5 -0.2'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  --stud: radial-gradient(circle closest-side, var(--brass-hi) 0 18%, var(--brass) 45%, var(--brass-lo) 82%, rgb(0 0 0 / 0.8) 90%, transparent 100%);
+}
+
+/* ---------- the cover: fill, a wash of leather, grain; soft light from above ---------- */
+.v06 .dk { --gap: 0; }
+.v06 .dk-tex {
+  background: var(--pores), var(--grain), color-mix(in srgb, var(--lea) 46%, transparent);
+}
+.v06 .dk-light { --hinge: rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.16) 45%, transparent; --hd: calc(1.2 * var(--cell-h)); }
+.v06 .dk[data-dock="right"] .dk-light { background:
+  linear-gradient(to right, var(--hinge)) var(--eL) 0 / var(--hd) 100% no-repeat,
+  linear-gradient(to top, var(--hinge)) 0 calc(100% - var(--eB)) / 100% calc(var(--hd) * min(1, var(--eB) / 1px)) no-repeat,
+  radial-gradient(140% 55% at 60% 0, color-mix(in srgb, var(--lamp) 9%, transparent), transparent 85%); }
+.v06 .dk[data-dock="left"] .dk-light { background:
+  linear-gradient(to left, var(--hinge)) calc(100% - var(--eR)) 0 / var(--hd) 100% no-repeat,
+  radial-gradient(140% 55% at 40% 0, color-mix(in srgb, var(--lamp) 9%, transparent), transparent 85%); }
+.v06 .dk[data-dock="top"] .dk-light { background:
+  linear-gradient(to top, var(--hinge)) 0 calc(100% - var(--eB)) / 100% var(--hd) no-repeat,
+  radial-gradient(70% 120% at 50% 0, color-mix(in srgb, var(--lamp) 8%, transparent), transparent 90%); }
+.v06 .dk[data-dock="bottom"] .dk-light { background:
+  linear-gradient(to bottom, var(--hinge)) 0 var(--eT) / 100% var(--hd) no-repeat,
+  radial-gradient(70% 120% at 50% 0, color-mix(in srgb, var(--lamp) 6%, transparent), transparent 90%); }
+
+/* ---------- the spine (lying down: pane side up, game side down) ---------- */
+.v06 .dk-edge { --pitch: calc(6 * var(--cell-h)); --at: calc(var(--pitch) / 2 - var(--off)); }
+.v06 .dk-edge-bg {
+  background:
+    /* a raised band with a gilt line each side, every --pitch */
+    linear-gradient(to right,
+      transparent 3px, color-mix(in srgb, var(--brass) 62%, transparent) 3px 4px, transparent 4px 6px,
+      rgb(0 0 0 / 0.5) 8px, rgb(0 0 0 / 0.75) 9px, rgb(255 255 255 / 0.05) 9px, rgb(255 255 255 / 0.17) 11.5px, rgb(255 255 255 / 0.04) 15px, rgb(0 0 0 / 0.75) 15px, rgb(0 0 0 / 0.5) 16px, transparent 19px 20px,
+      color-mix(in srgb, var(--brass) 62%, transparent) 20px 21px, transparent 21px) var(--at) 2px / var(--pitch) calc(100% - 4px) repeat-x,
+    /* blind tooling: a pressed line along each side */
+    linear-gradient(to bottom, transparent 3px, rgb(0 0 0 / 0.5) 3px 4px, rgb(255 255 255 / 0.07) 4px 5px, transparent 5px calc(100% - 5px), rgb(0 0 0 / 0.5) calc(100% - 5px) calc(100% - 4px), rgb(255 255 255 / 0.07) calc(100% - 4px) calc(100% - 3px), transparent calc(100% - 3px)),
+    var(--pores), var(--grain),
+    /* the roll: lit from the cover's side */
+    linear-gradient(to bottom, var(--dark) 0 1px, var(--lea-lo) 1px, var(--lea) 22%, color-mix(in oklab, var(--lea-hi) 85%, #fff) 40%, var(--lea) 64%, var(--lea-lo) calc(100% - 1px), var(--dark) calc(100% - 1px));
+}
+.v06 .dk-edge-line { display: none; }
+.v06 .dk-edge-orn { display: none; }
+/* A brass cap where the spine ends at the screen edge. */
+.v06 .dk-end { display: none; }
+.v06 .dk-edge > .dk-end[data-meets="screen"] {
+  display: block; width: calc(1.5 * var(--cell-w));
+  background:
+    linear-gradient(to right, transparent calc(100% - 4px), var(--brass-lo) calc(100% - 4px) calc(100% - 3px), transparent calc(100% - 3px) calc(100% - 1px), var(--dark) calc(100% - 1px)),
+    linear-gradient(to bottom, var(--dark) 0 1px, var(--brass-lo) 1px, var(--brass) 24%, var(--brass-hi) 40%, var(--brass) 60%, var(--brass-lo) calc(100% - 1px), var(--dark) calc(100% - 1px));
+  box-shadow: 0 0 5px rgb(0 0 0 / 0.6);
+}
+.v06 .dk-edge > .dk-end-b[data-meets="screen"] {
+  background:
+    linear-gradient(to left, transparent calc(100% - 4px), var(--brass-lo) calc(100% - 4px) calc(100% - 3px), transparent calc(100% - 3px) calc(100% - 1px), var(--dark) calc(100% - 1px)),
+    linear-gradient(to bottom, var(--dark) 0 1px, var(--brass-lo) 1px, var(--brass) 24%, var(--brass-hi) 40%, var(--brass) 60%, var(--brass-lo) calc(100% - 1px), var(--dark) calc(100% - 1px));
+}
+
+/* ---------- joints: a brass corner piece with a domed stud ---------- */
+.v06 .dk-joint { border: 0; }
+.v06 .dk-joint > i:first-child {
+  inset: 0;
+  background:
+    var(--stud) 50% 50% / 7px 7px no-repeat,
+    linear-gradient(135deg, var(--brass-hi), var(--brass) 35%, var(--brass-lo));
+  box-shadow: inset 0 0 0 1px var(--dark), inset 0 0 0 2px color-mix(in srgb, var(--brass-hi) 55%, transparent), inset 0 0 0 4px var(--brass), inset 0 0 0 5px color-mix(in srgb, var(--brass-lo) 80%, transparent), 0 0 5px rgb(0 0 0 / 0.6);
+}
+.v06 .dk-joint[data-kind="input"] > i { display: none; }
+
+/* ---------- headings: a label holder riveted onto a stitched seam ---------- */
+.v06 .dk-head { padding: 0 calc(var(--cell-w) / 2) 0 calc(1.5 * var(--cell-w)); gap: 0; }
+.v06 .dk-head > .dk-head-line { background: none; }
+/* The seam: a pressed groove with thread over it, at mid height. */
+.v06 .dk-rule, .v06 .dk-head > .dk-orn-c {
+  height: 3px; align-self: center;
+  background:
+    var(--stitch) 2px 0 / var(--sp) 1px repeat-x,
+    var(--stitch-sh) 2px 1px / var(--sp) 1px repeat-x,
+    linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5)) 0 0 / 100% 2px no-repeat, linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.05)) 0 2px / 100% 1px no-repeat;
+}
+.v06 .dk-head > .dk-orn-c { width: calc(1.5 * var(--cell-w) - 5px); top: calc(50% - 1.5px); background-position: 0 0, 0 1px, 0 0, 0 2px; }
+.v06 .dk-btns { margin-left: calc(var(--cell-w) / 2); }
+.v06 .dk-head[data-first] > .dk-rule, .v06 .dk-head[data-first] > .dk-orn-c,
+.v06 .dk[data-dock="bottom"] .dk-rule, .v06 .dk[data-dock="bottom"] .dk-head > .dk-orn-c { background: none; }
+
+/* The holder's two tabs, each with a screw. */
+.v06 .dk-orn-a, .v06 .dk-orn-b {
+  width: 6px; height: 9px;
+  background:
+    radial-gradient(circle closest-side, var(--ink) 0 55%, color-mix(in srgb, var(--brass-hi) 70%, transparent) 75%, transparent 100%) 50% 50% / 4px 4px no-repeat,
+    linear-gradient(180deg, var(--brass-hi), var(--brass) 40%, var(--brass-lo));
+  box-shadow: 0 0 0 1px var(--dark), 0 1px 3px rgb(0 0 0 / 0.6);
+}
+.v06 .dk-orn-a { border-radius: 3px 0 0 3px; margin-right: 1px; }
+.v06 .dk-orn-b { border-radius: 0 3px 3px 0; margin-left: 1px; }
+/* The holder and the vellum slip in it. */
+.v06 .dk-title {
+  position: relative; box-sizing: border-box; height: calc(var(--cell-h) - 2px); padding: 2px;
+  border-radius: 1.5px;
+  background: linear-gradient(180deg, var(--brass-hi), var(--brass) 30%, var(--brass) 60%, var(--brass-lo));
+  box-shadow: 0 0 0 1px var(--dark), inset 0 0 0 1px color-mix(in srgb, var(--brass-hi) 45%, transparent), 0 2px 4px rgb(0 0 0 / 0.55);
+}
+.v06 .dk-title-t {
+  display: block; height: 100%; box-sizing: border-box; padding: 0 calc(0.7 * var(--cell-w));
+  font: 700 13.5px/1 "Cormorant SC", "Cormorant Garamond", Georgia, serif; letter-spacing: 0.06em; white-space: pre;
+  line-height: calc(var(--cell-h) - 7px);
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--vellum-lo), var(--vellum) 30%, var(--vellum) 75%, var(--vellum-lo));
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.55), inset 0 2px 2px rgb(0 0 0 / 0.3);
+}
+.v06 .dk-glyph { display: none; }
+.v06 .dk-btn { color: color-mix(in srgb, var(--thread) 70%, var(--dk-ink-dim)); }
+
+/* ---------- the lane split: a seam from seam to seam, a stud at each T ---------- */
+.v06 .dk-split > .dk-split-line {
+  left: calc(var(--head) / 2); right: calc(var(--head) / -2); top: calc(50% - 1.5px); height: 3px;
+  background:
+    var(--stitch) 3px 0 / var(--sp) 1px repeat-x,
+    var(--stitch-sh) 3px 1px / var(--sp) 1px repeat-x,
+    linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5)) 0 0 / 100% 2px no-repeat, linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.05)) 0 2px / 100% 1px no-repeat;
+}
+.v06 .dk-split > .dk-end {
+  display: block; width: 7px; height: 7px; top: calc(50% - 3.5px); bottom: auto;
+  background: var(--stud); border-radius: 50%; box-shadow: 0 1px 3px rgb(0 0 0 / 0.7);
+}
+.v06 .dk-split > .dk-end-a { left: calc(var(--head) / 2 - 3.5px); }
+.v06 .dk-split > .dk-end-b { right: calc(var(--head) / -2 - 3.5px); }
+/* Under the spine of the bottom dock: the seam starts at the spine. */
+.v06 .dk-split[data-kind="pane"] > .dk-split-line { left: 0; right: 0; }
+.v06 .dk-split[data-kind="pane"] > .dk-end { display: none; }
+/* The horizontal seam runs on across the split's top. */
+.v06 .dk-split[data-kind="lane"]::before {
+  content: ""; position: absolute; left: calc(var(--head) / 2 - 1.5px); width: 3px; top: 0; bottom: 0;
+  background: linear-gradient(to right, var(--thread) 0 1px, rgb(0 0 0 / 0.6) 1px 2px, transparent 2px);
+}
+
+/* ---------- border off: no spine; the cover, the seams and the labels stay ---------- */
+.v06[data-border="off"] .dk[data-dock="bottom"] .dk-rule, .v06[data-border="off"] .dk[data-dock="bottom"] .dk-head > .dk-orn-c {
+  background: var(--stitch) 2px 0 / var(--sp) 1px repeat-x, var(--stitch-sh) 2px 1px / var(--sp) 1px repeat-x, linear-gradient(rgb(0 0 0 / 0.5), rgb(0 0 0 / 0.5)) 0 0 / 100% 2px no-repeat, linear-gradient(rgb(255 255 255 / 0.05), rgb(255 255 255 / 0.05)) 0 2px / 100% 1px no-repeat;
+}
+.v06[data-border="off"] .dk-split[data-kind="pane"] > .dk-split-line { left: calc(var(--head) / 2); }
+.v06[data-border="off"] .dk-light { --hinge: transparent, transparent; }
+
+/* ---------- clear: no cover; spine, seams and labels stay ---------- */
+.v06[data-clear="on"] .dk-tex { background: none; }
+.v06[data-clear="on"] .dk-light { background: none !important; }
+
+/* ---------- accent: a dyed tab at the slip's left end ---------- */
+.v06[data-accent="on"] .dk-glyph {
+  display: block; position: absolute; left: 3px; top: 3px; bottom: 3px; width: 3px;
+  background: linear-gradient(180deg, var(--accent), var(--accent-deep));
+}
+.v06[data-accent="on"] .dk-title-t { padding-left: calc(0.7 * var(--cell-w) + 3px); }
+
+/* ---------- grips: the thread turns amber where it can be pulled ---------- */
+.v06 .dk-head[data-hot] > .dk-rule, .v06 .dk-head[data-hot] > .dk-orn-c, .v06 .dk-split[data-hot] > .dk-split-line {
+  --stitch: repeating-linear-gradient(to right, color-mix(in srgb, var(--dk-hot) 85%, #fff) 0 var(--st), transparent var(--st) var(--sp));
+  filter: drop-shadow(0 0 3px var(--dk-hot));
+}
+.v06 .dk-edge[data-hot] > .dk-edge-line {
+  display: block; left: 0; right: 0; top: auto; bottom: 4px; height: 1px; opacity: 1;
+  background: color-mix(in srgb, var(--dk-hot) 85%, #fff);
+  filter: drop-shadow(0 0 3px var(--dk-hot));
+}

@@ -1,0 +1,18 @@
+{
+  "id": "01",
+  "name": "Ljuskant",
+  "lede": "Dockan är en enda yta som slutar i en tänd hårlinje en halv cell från spelet. Inget ornament: ljuset och typografin gör jobbet.",
+  "ideas": [
+    "Kanten mot spelet: en hårlinje i lampans färg med ett svagt sken in över dockan; den blir ljusare där den når skärmkanten.",
+    "Rubrikerna: Cinzel i versaler till vänster, över en liten ljuspöl och under en linje som är tänd vid titeln och tonar bort.",
+    "Delningen mellan banorna: en hårlinje som hänger från rubrikraden och tonar ut nedåt.",
+    "Alla dockor: linjerna möts i räta hörn runt spelet; mellan två dockor finns bara en tyst söm, så att ytan hänger ihop.",
+    "Kant av: linjen försvinner, slöjan och rubrikerna håller ihop dockan. Genomskinlig: slöjan släcks och titeln får en mörk skugga bakom sig.",
+    "Accenten färgar bara titelns text; inget läggs till."
+  ],
+  "edge": 1,
+  "head": 1,
+  "split": 1,
+  "edgeRow": 0.5,
+  "accent": "titelns textfärg"
+}

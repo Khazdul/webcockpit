@@ -1,0 +1,13 @@
+{
+  "id": "12",
+  "name": "Skiffer",
+  "lede": "Ingen tänd linje alls. Dockan är en skiva mörk skiffer med en fasad kant, och spelet ligger nedsänkt innanför den.",
+  "ideas": [
+    "Kanten: en fas i skivans eget material. Ljuset kommer uppifrån vänster, så höger och nedre fas är belysta, vänster och övre ligger i skugga, och de möts i hörnen som i en skuren passepartout.",
+    "Den tematiska ytan: skiffer i dockans färgton, med en knappt synlig klyvning och långsam molnighet.",
+    "Insidan: rubriker i krita, avdelare som ritsade linjer i stenen.",
+    "Glas: skivan blir en rökfärgad ruta med samma fas. Genomskinlig: bara fasen, som kanten på en glasskiva. Kant av: skiffern håller ensam ihop dockan."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

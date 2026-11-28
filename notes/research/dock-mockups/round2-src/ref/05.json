@@ -1,0 +1,18 @@
+{
+  "id": "05",
+  "name": "Lyktvägg",
+  "lede": "Lyktans storasyskon: järnbandet runt de flytande panelerna har vuxit till en smidd ram runt spelet, och hela dockan lyses av en enda lampa.",
+  "ideas": [
+    "Kanten mot spelet är lyktans järnband, lika tunt på alla fyra sidor, med nitade plattor där det möter skärmkanten och där dockorna möts.",
+    "Varje panel hänger på en smal järnskena som är nitad i stolpen. Skenan är också greppet för att ändra storlek.",
+    "Rubriken är lyktans huv i litet format: en järnplatta som hänger från skenan, med titeln i Cinzel lyst bakifrån.",
+    "Delningen mellan banorna är en tunn järnstav från skena till skena.",
+    "Färgtonen färgar lampan och ger järnet en svag ton. Kant av: järnet försvinner, huvarna och ljuset är kvar med hårfina linjer. Genomskinlig: väggen försvinner, lampan syns som ett sken längs ramen.",
+    "Accenten är en liten lysande lins i huvens vänstra nit."
+  ],
+  "edge": 1,
+  "head": 1,
+  "split": 1,
+  "edgeRow": 0.5,
+  "accent": "en lysande lins i huvens nit"
+}

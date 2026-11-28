@@ -1,0 +1,12 @@
+{
+  "id": "00",
+  "name": "Mall",
+  "lede": "Ingen design: varje krok i grunden har fått en synlig regel, så att man ser vad som finns att rita på.",
+  "ideas": [
+    "Kanten mot spelet: ett band med en linje och ett upprepat motiv, som löper ut i skärmkanten och runt hörnen.",
+    "Den tematiska ytan: ett rutmönster och ett ljus från kanten, i dockans färgton.",
+    "Glas: mönstret tunnas ut. Genomskinlig: ytan är borta. Kant av: ytan tar kantens plats."
+  ],
+  "edge": 2,
+  "edgeRow": 1
+}

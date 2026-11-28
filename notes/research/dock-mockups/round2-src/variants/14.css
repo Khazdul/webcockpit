@@ -1,0 +1,73 @@
+/* 14 Mässingslist: a brass fillet inlaid in dark wood.
+ * Geometry: edge 2 cells, horizontal edges 1 row (20 and 19 px). The wood runs all the way to
+ * the game (gap 0); the fillet lies in the middle of the strip, anchored to the game side so
+ * that it meets itself in the mitres: 5 px of brass (lit edge, body, an engraved line, body,
+ * shadowed edge) in a 1 px dark channel each side. On every stretch lozenges of the same brass
+ * are shared out evenly, so none is ever cut by a corner or by the screen.
+ * The lozenge is one inline SVG in greys, used twice: as the mask, and as a hard-light layer
+ * over the brass colour, which is how it follows the tint. Two drawings, lit from above and
+ * from below (lying down), because the base turns the strips: the screen's light is top left. */
+
+.v14 .dkf {
+  --gap: 0;
+  /* Brass that leans toward the tint: copper on red, pewter on blue; Plain and Grey: brass. */
+  --br: color-mix(in oklab, oklch(0.6 0.1 80), oklch(from var(--lamp) 0.6 0.085 h) 45%);
+  --br-hi: color-mix(in oklab, oklch(0.85 0.085 90), oklch(from var(--lamp) 0.85 0.065 h) 45%);
+  --br-lo: color-mix(in oklab, oklch(0.4 0.075 68), oklch(from var(--lamp) 0.4 0.07 h) 45%);
+  --br-cut: color-mix(in oklab, oklch(0.24 0.05 60), oklch(from var(--lamp) 0.24 0.05 h) 45%);
+  --ch: rgb(0 0 0 / 0.8);                                   /* the channel the brass lies in */
+  --fb: round(down, calc(0.7 * var(--cell-w)), 1px);        /* the fillet's distance from the game */
+  --fh: round(down, calc(0.5 * var(--cell-w)), 1px);        /* and its height */
+  /* the inside, in brass */
+  --dk-title: color-mix(in oklab, var(--br-hi) 78%, var(--br));
+  --dk-title-glow: color-mix(in srgb, var(--br) 30%, transparent);
+  --dk-sep-lit: color-mix(in srgb, var(--br) 62%, transparent);
+  --dk-sep: color-mix(in srgb, var(--br) 16%, transparent);
+  --dk-pool: color-mix(in srgb, var(--br) 6%, transparent);
+  --loz-a: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 20'><path d='M13 2 L24.5 10.5 L13 19 L1.5 10.5Z' fill='black' fill-opacity='.8'/><path d='M13 3.5 L22.5 10.5 L13 17.5 L3.5 10.5Z' fill='rgb(128,128,128)'/><path d='M13 3.5 L22.5 10.5 L3.5 10.5Z' fill='rgb(150,150,150)'/><path d='M3.5 10.5 L13 17.5 L22.5 10.5Z' fill='rgb(98,98,98)'/><path d='M3.5 10.5 L13 3.5 L22.5 10.5' fill='none' stroke='rgb(232,232,232)' stroke-width='1'/><path d='M3.5 10.5 L13 17.5 L22.5 10.5' fill='none' stroke='rgb(52,52,52)' stroke-width='1'/><path d='M7 10.5 H19' stroke='rgb(30,30,30)' stroke-width='1'/></svg>");
+  --loz-b: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 20'><path d='M13 2 L24.5 10.5 L13 19 L1.5 10.5Z' fill='black' fill-opacity='.8'/><path d='M13 3.5 L22.5 10.5 L13 17.5 L3.5 10.5Z' fill='rgb(128,128,128)'/><path d='M13 3.5 L22.5 10.5 L3.5 10.5Z' fill='rgb(98,98,98)'/><path d='M3.5 10.5 L13 17.5 L22.5 10.5Z' fill='rgb(150,150,150)'/><path d='M3.5 10.5 L13 3.5 L22.5 10.5' fill='none' stroke='rgb(52,52,52)' stroke-width='1'/><path d='M3.5 10.5 L13 17.5 L22.5 10.5' fill='none' stroke='rgb(232,232,232)' stroke-width='1'/><path d='M7 10.5 H19' stroke='rgb(30,30,30)' stroke-width='1'/></svg>");
+  --fibre: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='640'><filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.38 0.006' numOctaves='3' seed='4' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 1.6 0 0 0 -0.55'/></filter><rect width='320' height='640' filter='url(%23n)'/></svg>");
+  --pore: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='320' height='640'><filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.045 0.0025' numOctaves='4' seed='19' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.0 0 0 -0.39'/></filter><rect width='320' height='640' filter='url(%23n)'/></svg>");
+}
+
+/* ---------- the wood: light fibres in the lamp's colour, dark figure, a little light from above.
+ * The grain stands upright in every dock, so the docks are one board without a seam. ---------- */
+.v14 .dk-tex { background: color-mix(in oklab, var(--lamp) 55%, var(--br)); opacity: 0.085; -webkit-mask-image: var(--fibre); mask-image: var(--fibre); }
+.v14 .dk-light {
+  background:
+    var(--pore),
+    linear-gradient(to bottom, color-mix(in srgb, var(--lamp) 7%, transparent), color-mix(in srgb, var(--lamp) 2.5%, transparent) calc(22 * var(--cell-h)));
+}
+.v14 .dk[data-dock="bottom"] .dk-light { background: var(--pore), color-mix(in srgb, var(--lamp) 2.5%, transparent); }
+
+/* ---------- the fillet (lying down: pane side up, game side down) ---------- */
+.v14 .dk-edge { --eA: var(--br-hi); --eB: var(--br-lo); --loz: var(--loz-a); --mA: var(--br); --mB: color-mix(in oklab, var(--br) 78%, var(--br-lo)); }
+.v14 .dk-edge[data-side="l"], .v14 .dk-edge[data-side="t"] { --eA: var(--br-lo); --eB: var(--br-hi); --loz: var(--loz-b); --mA: color-mix(in oklab, var(--br) 78%, var(--br-lo)); --mB: var(--br); }
+.v14 .dk-edge > .dk-edge-bg {
+  inset: auto 0 calc(var(--fb) - 1px) 0; height: calc(var(--fh) + 2px);
+  background:
+    /* a slow sheen along the metal, in step from stretch to stretch */
+    linear-gradient(to right, rgb(255 255 255 / 0), rgb(255 255 255 / 0.2) 30%, rgb(255 255 255 / 0) 55%, rgb(0 0 0 / 0.22) 80%, rgb(0 0 0 / 0)) calc(-1 * var(--off)) 1px / calc(17 * var(--cell-h)) calc(100% - 2px) repeat-x,
+    linear-gradient(to bottom, var(--ch) 0 1px, var(--eA) 1px 2px, var(--mA) 2px calc(50% - 0.5px), var(--br-cut) calc(50% - 0.5px) calc(50% + 0.5px), var(--mB) calc(50% + 0.5px) calc(100% - 2px), var(--eB) calc(100% - 2px) calc(100% - 1px), var(--ch) calc(100% - 1px));
+}
+.v14 .dk-edge > .dk-edge-line { display: none; }
+/* The lozenges: two cells long, as tall as the strip allows. */
+.v14 .dk-edge > .dk-edge-orn {
+  inset: auto 0 0 0; height: calc(2 * var(--cell-w));
+  background: var(--loz) 0 0 / calc(8 * var(--cell-h)) 100% round no-repeat, var(--br);
+  background-blend-mode: hard-light;
+  -webkit-mask: var(--loz) 0 0 / calc(8 * var(--cell-h)) 100% round no-repeat; mask: var(--loz) 0 0 / calc(8 * var(--cell-h)) 100% round no-repeat;
+}
+.v14 .dk-edge[data-arm] > .dk-edge-orn { display: none; }
+.v14 .dk-edge[data-toward="dock"] > i { display: none; }   /* between two docks: one board, nothing */
+
+/* ---------- glass: the fibres thin out. Clear: no wood; the fillet carries itself. ---------- */
+.v14[data-bg="glass"] .dk-tex { opacity: 0.055; }
+.v14[data-bg="glass"] .dk-light { opacity: 0.6; }
+.v14[data-bg="clear"] .dk-tex, .v14[data-bg="clear"] .dk-light { display: none; }
+
+/* ---------- grips: the engraved line fills with amber ---------- */
+.v14 .dk-edge[data-hot] > .dk-edge-line {
+  display: block; bottom: calc(var(--fb) + (var(--fh) - 1px) / 2 - 0.5px); height: 2px;
+  background: var(--dk-hot); box-shadow: 0 0 5px color-mix(in srgb, var(--dk-hot) 60%, transparent);
+}

@@ -1,0 +1,63 @@
+/* 18 Snidad fläta: the dock is panelled in dark oak, and the frame round the game is a
+ * carved beam with a three-strand plait cut in relief along it.
+ *
+ * The beam lies down in 17 px of the strip, measured from the game (2 px of the page stay
+ * free there), the same on the 20 px and the 19 px strips so the corners are true mitres:
+ *   the arris toward the panes, 1 px, lit (the resize grip: it is what turns amber)
+ *   the sunk ground, 15 px, with the plait in relief: three strands, one period per 3 cells
+ *   the arris toward the game, 1 px, dark
+ * The plait is drawn like the client's engravings: a flat fill, an ink outline, a shade
+ * where a strand dives under another, one light stroke along the crown. The fill is the
+ * tint's wood through a mask; ink, shade and sheen are a picture over it. The beam is cut
+ * by the screen wherever it meets it, and by the mitre in a corner, as a carved frame is.
+ *
+ * The surface is the same wood, stained dark: long grain, upright in the side docks and
+ * lying in the top and bottom ones. */
+
+.v18 .dkf {
+  --gap: 0.11;
+  --u: calc(var(--cell-w) / 10);
+  --w-ground: oklch(from var(--lamp) 0.13 0.02 calc(h - 14));
+  --w-body: oklch(from var(--lamp) 0.38 0.06 calc(h - 14));
+  --w-body-lo: oklch(from var(--lamp) 0.31 0.055 calc(h - 14));
+  --w-hi: oklch(from var(--lamp) 0.5 0.065 calc(h - 10));
+  --dk-sep-lit: color-mix(in srgb, var(--lamp) 46%, transparent);
+  --dk-sep: color-mix(in srgb, var(--lamp) 15%, transparent);
+  --dk-pool: color-mix(in srgb, var(--lamp) 10%, transparent);
+}
+
+/* ---------- the panelling ---------- */
+.v18 .dk-light { background: color-mix(in srgb, oklch(from var(--lamp) 0.23 0.04 calc(h - 14)) 46%, transparent); }
+.v18 .dk-tex {
+  background: color-mix(in srgb, var(--lamp) 8%, transparent);
+  mask: /*GRAIN-V*/ 0 0 / 400px 800px;
+}
+.v18 .dk:is([data-dock="top"], [data-dock="bottom"]) .dk-tex { mask: /*GRAIN-H*/ 0 0 / 800px 400px; }
+.v18[data-bg="glass"] .dk-light { opacity: 0.5; }
+.v18[data-bg="glass"] .dk-tex { opacity: 0.55; }
+.v18[data-bg="clear"] .dk-tex, .v18[data-bg="clear"] .dk-light { display: none; }
+
+/* ---------- the beam ---------- */
+.v18 .dk-edge[data-toward="dock"] > i, .v18 .dk-edge[data-toward="dock"]::before { display: none; }
+.v18 .dk-edge > .dk-edge-bg, .v18 .dk-edge > .dk-edge-orn, .v18 .dk-edge::before {
+  position: absolute; inset: auto 0 calc(2 * var(--u)) 0; height: calc(17 * var(--u));
+}
+.v18 .dk-edge > .dk-edge-bg {
+  background: linear-gradient(to bottom, var(--w-hi) 0 calc(1 * var(--u)), #000 0 calc(2 * var(--u)), var(--w-ground) 0 calc(16 * var(--u)), #000 0);
+  box-shadow: 0 0 calc(5 * var(--u)) rgb(0 0 0 / 0.55);
+}
+.v18 .dk-edge::before {                                    /* the strands' wood */
+  content: ""; z-index: 1;
+  background: linear-gradient(to bottom, var(--w-body), var(--w-body-lo));
+  mask: /*PLAIT-FILL*/ calc(-1 * var(--off)) 0 / calc(/*PERIOD*/ * var(--cell-w)) 100% repeat-x;
+}
+.v18 .dk-edge > .dk-edge-orn {                             /* their ink, shade and sheen */
+  z-index: 2;
+  background: /*PLAIT-INK*/ calc(-1 * var(--off)) 0 / calc(/*PERIOD*/ * var(--cell-w)) 100% repeat-x;
+}
+.v18 .dk-edge-line { z-index: 3; bottom: calc(18 * var(--u)); height: 1px; background: transparent; }
+
+/* The mitre: the joiner's seam across the beam. */
+.v18 .dk-joint > i { background: linear-gradient(to bottom left, transparent calc(50% - 0.8px), rgb(0 0 0 / 0.85) calc(50% - 0.3px) calc(50% + 0.3px), transparent calc(50% + 0.8px)); }
+.v18 .dk-joint:is([data-corner="tr"], [data-corner="bl"], [data-corner="br"]) > i { background: linear-gradient(to bottom right, transparent calc(50% - 0.8px), rgb(0 0 0 / 0.85) calc(50% - 0.3px) calc(50% + 0.3px), transparent calc(50% + 0.8px)); }
+.v18 .dk-joint[data-corner="in"] > i { background: none; }

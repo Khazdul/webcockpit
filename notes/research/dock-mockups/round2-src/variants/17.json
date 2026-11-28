@@ -1,0 +1,13 @@
+{
+  "id": "17",
+  "name": "Kartans kant",
+  "lede": "Dockan är marginalen på en gammal karta, och spelet är kartbilden. Kanten är kartritarens ramlinje med en skalstock.",
+  "ideas": [
+    "Kanten mot spelet: en tunn dubbellinje med skalstock (varannan ruta fylld, en ruta per textrad), en kraftigare ramlinje och små skalstreck. Den löper ut i skärmkanten och viker rent runt hörnen.",
+    "Den tematiska ytan: mörkt pergament med ojämn lavering, fint korn och en aning av höjdkurvor, allt i dockans färgton.",
+    "Glas: kurvorna och kornet ligger kvar, laveringen tunnas ut. Genomskinlig: bara ramlinjen och rubrikerna.",
+    "Kant av: pergamentet tar kantens plats och håller ihop dockan."
+  ],
+  "edge": 2,
+  "edgeRow": 1
+}
