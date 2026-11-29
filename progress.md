@@ -88,6 +88,7 @@
 | 82 | The dock as one unit | Released 0.25.0 (2026-11-29) with stage 83's follow-up: Iron, Braid, Light with Paper, the Dock popup, the weather's rims; ADR 0178 | `docs/stages/82-the-dock-as-one-unit.md` |
 | 83 | Dock follow-up (the owner's feedback on stage 82) | Released 0.25.0 (2026-11-29): smooth dock resize, a grip texture on hovered headings, Iron's inside as the lantern, dock columns and splits (ADR 0179; settings version 12), docking from anywhere over a dock, the Docks tab in Settings, Default and three own layouts. The owner will come back to the docks' visual parts | `docs/stages/83-dock-follow-up.md` |
 | 84 | Characters: your characters on the start page | Released 0.26.0, fixes in 0.26.2 (2026-11-29), on the owner's word; he tests it live in production (test guide in the stage file). ADR 0180 | `docs/stages/84-characters.md` |
+| 85 | Dock looks: Iron 100, Braid 111, Light 120 (mockup rounds 5–6) | On staging (2026-11-30), not released; the owner's test next (test guide in the stage file). ADR 0181 | `docs/stages/85-dock-looks.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -207,6 +208,20 @@ with no stage of their own. Remove a line when it is done.
   refuse that in a worktree.
 
 ## Session log
+
+### 2026-11-30 — Stage 85: the dock looks (mockups to staging)
+
+- **Done:** mockup rounds 5 (30 variants) and 6 (narrowed) with the owner;
+  his picks Iron 100, Braid 111, Light 120, one hover for all (small marks
+  in the row's middle, nothing else changes). Built in parallel (A, B, C),
+  merged, unit 6719 passed, full e2e 2384 passed (4 load-flaky pass alone,
+  `looks-own:193` old); Firefox resize bench no slower. ADR 0181. Pushed
+  `main`, deployed to staging only (no release, no tag).
+- **Next:** the owner's test on staging (stage file's test guide), above
+  all the Paper counterparts, which were not mocked up.
+- **Open:** a headed resize bench on mains; `noiseImage` and the surface
+  inks unused (drop if still so after the verdict).
+- **Commits:** c5a2e764…, merge `stage-85` and this one.
 
 ### 2026-11-29 (late night) — 0.26.1 prepared, stage 84 follow-up
 
