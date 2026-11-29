@@ -4,13 +4,15 @@
 // the rest is pure.
 
 import { frameInset, frameThickness } from '../panes/frame';
-import type { Geometry, PaneGeom, PanePlate, Rect } from './protocol';
+import type { Geometry, PaneGeom, PanePlate, Rect, RimSeg } from './protocol';
 
 /** Position tolerance (CSS px) below which a geometry counts as unchanged. */
 export const GEOM_EPS = 0.5;
 
 const near = (a: number, b: number): boolean => Math.abs(a - b) < GEOM_EPS;
 const rectEq = (a: Rect, b: Rect): boolean => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
+const rimsEq = (a: readonly RimSeg[] | undefined, b: readonly RimSeg[] | undefined): boolean =>
+  a === b || (!!a && !!b && a.length === b.length && a.every((r, i) => r.side === b[i]!.side && near(r.a0, b[i]!.a0) && near(r.a1, b[i]!.a1)));
 
 /** What changed between two geometries: 'none' or 'layout'. */
 export function geometryDiff(a: Geometry | null, b: Geometry): 'none' | 'layout' {
@@ -25,7 +27,7 @@ export function geometryDiff(a: Geometry | null, b: Geometry): 'none' | 'layout'
   for (let i = 0; i < a.panes.length; i++) {
     const p = a.panes[i]!, q = b.panes[i]!;
     if (p.id !== q.id || p.label !== q.label || p.floating !== q.floating || p.z !== q.z || p.bg !== q.bg || p.border !== q.border || p.clear !== q.clear) return 'layout';
-    if (!rectEq(p, q) || !rectEq(p.box, q.box)) return 'layout';
+    if (!rectEq(p, q) || !rectEq(p.box, q.box) || !rimsEq(p.rims, q.rims)) return 'layout';
     const ga = p.plate, gb = q.plate;
     if (!ga !== !gb || (ga && gb && (!near(ga.x, gb.x) || !near(ga.w, gb.w) || !near(ga.y1, gb.y1) || ga.lip !== gb.lip || ga.r !== gb.r))) return 'layout';
   }
@@ -67,11 +69,12 @@ const round = (v: number): number => Math.round(v * 2) / 2;
  * `paneFills`, floating panes too): framed, inside the rim less the
  * nameplate (a band from the plate's bottom down and a strip either side of
  * the plate, as layout.css's fill), so rim and plate are glass over the page
- * like the ring outside; unframed, the whole box.
+ * like the ring outside; unframed, the whole box. A dock (`rims`): the
+ * whole box, its band is opaque iron over it.
  */
-export function paneTintRects(p: Pick<PaneGeom, 'x' | 'y' | 'w' | 'h' | 'border' | 'plate'>): Rect[] {
+export function paneTintRects(p: Pick<PaneGeom, 'x' | 'y' | 'w' | 'h' | 'border' | 'plate' | 'rims'>): Rect[] {
   const t = p.border;
-  if (!t) return [{ x: p.x, y: p.y, w: p.w, h: p.h }];
+  if (!t || p.rims) return [{ x: p.x, y: p.y, w: p.w, h: p.h }];
   const x0 = p.x + t, x1 = p.x + p.w - t, y0 = p.y + t, y1 = p.y + p.h - t;
   if (x1 <= x0 || y1 <= y0) return [];
   const pl = p.plate;
@@ -105,6 +108,11 @@ export interface MeasureHost {
   root: HTMLElement;
   /** The game pane container. */
   game: HTMLElement;
+  /**
+   * The shown docks (ADR 0178; the cockpit's `docksForWeather`), each one
+   * more entry with `rims`, as of the last layout. Absent: none.
+   */
+  docks?: () => readonly PaneGeom[];
 }
 
 /** The cell metrics from the root CSS custom properties. */
@@ -119,6 +127,25 @@ function cellOf(root: HTMLElement): Geometry['cell'] {
   return { w: px('--cell-w', size * 0.6), h: px('--cell-h', size * 1.2), size, font: `${size}px ${family}` };
 }
 
+/** A dock as the worker's `PaneGeom` (the dock layer's `DockWeather` has a field or two more). */
+function dockGeom(d: PaneGeom): PaneGeom {
+  return {
+    id: d.id,
+    x: d.x,
+    y: d.y,
+    w: d.w,
+    h: d.h,
+    box: { x: d.box.x, y: d.box.y, w: d.box.w, h: d.box.h },
+    border: d.border,
+    label: d.label,
+    floating: false,
+    z: 0,
+    clear: d.clear,
+    bg: d.bg,
+    rims: (d.rims ?? []).map((r) => ({ side: r.side, a0: r.a0, a1: r.a1 })),
+  };
+}
+
 /** Measures everything the worker needs. Reads layout; call on layout changes only. */
 export function measureGeometry(host: MeasureHost, dpr: number): Geometry {
   const { root, game } = host;
@@ -126,15 +153,16 @@ export function measureGeometry(host: MeasureHost, dpr: number): Geometry {
   const rel = (r: DOMRect): Rect => ({ x: round(r.left - base.left), y: round(r.top - base.top), w: round(r.width), h: round(r.height) });
   const cell = cellOf(root);
   const out = rel(game.getBoundingClientRect());
-  const panes: PaneGeom[] = [];
+  // The docks first: behind every pane (paneFills), as one surface each with its rims (stage 82 part D).
+  const panes: PaneGeom[] = (host.docks?.() ?? []).map(dockGeom);
   const termBg = getComputedStyle(root).getPropertyValue('--term-bg').trim().toLowerCase();
   for (const el of root.querySelectorAll<HTMLElement>(':scope > .wc-pane')) {
     if (el.hidden || el.offsetParent === null) continue;
     const box = rel(el.getBoundingClientRect());
     if (box.w < 2 || box.h < 2) continue;
     const framed = el.hasAttribute('data-framed');
-    // A docked pane (ADR 0178) has no fill of its own: the dock's surface is behind it. Until the
-    // docks are sent themselves (stage 82 part D) it goes as a borderless pane without a tint.
+    // A docked pane (ADR 0178) has no fill of its own: the dock's surface is behind it, sent as its
+    // own entry with the rims. The pane goes as a borderless one without a tint.
     const docked = el.hasAttribute('data-docked');
     const bg = docked ? '' : el.style.getPropertyValue('--pane-bg').trim().toLowerCase();
     const v = (name: string, d: number): number => {
