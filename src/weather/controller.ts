@@ -78,7 +78,7 @@ export function startWeather(d: WeatherHookDeps, onError?: (message: string) => 
   const unsubs: Array<() => void> = [];
   let destroyed = false;
   engine = createWeather(
-    { root: cockpit.el, game: cockpit.gameEl, onLayout: (fn) => cockpit.onLayout(fn), syncHoles: () => cockpit.syncHoles() },
+    { root: cockpit.el, game: cockpit.gameEl, onLayout: (fn) => cockpit.onLayout(fn), syncHoles: () => cockpit.syncHoles(), docks: () => cockpit.docksForWeather() },
     {
       state: signals.state(),
       categories: categoriesOf(settings.get()),

@@ -419,7 +419,7 @@ export class WeatherEngine {
     env.out = g.out;
     env.protect = g.protect;
     env.cell = g.cell;
-    env.textPanes = g.panes.map((p) => ({ id: p.id, x: p.x, y: p.y, w: p.w, h: p.h, border: p.border, label: p.label, floating: p.floating, clear: !!p.clear, plate: p.plate }));
+    env.textPanes = g.panes.map((p) => ({ id: p.id, x: p.x, y: p.y, w: p.w, h: p.h, border: p.border, label: p.label, floating: p.floating, clear: !!p.clear, plate: p.plate, ...(p.rims ? { rims: p.rims } : {}) }));
     // A pane without a frame is no glass in the scene: no shadow, no step in
     // the rays or beams, no rain stopping on it (owner item 53); a clear one
     // neither, framed or not: rain and snow fall inside it, docked or

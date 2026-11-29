@@ -18,6 +18,7 @@
 import { adapt, type ThemeInfo } from '../palette';
 import type { Rect } from '../protocol';
 import { type Ctx, type Cv, type Env, FPS_SLOW, type Module, clamp, ctx2d, mkCanvas, sst } from './env';
+import { rimSpans } from './rimshape';
 
 function makeNoise(seed: number): { fbm: (x: number, y: number, oct: number) => number; rnd: () => number } {
   const P = new Uint8Array(512);
@@ -409,7 +410,10 @@ export function fogModule(): Module {
       speed: 2 + i * 0.6,
       ph: i * 2.1,
     }));
-    const tops = env.panes.map((p) => ({ x0: p.x, x1: p.x + p.w, y: p.y })).sort((a, b) => a.y - b.y || a.x0 - b.x0);
+    // Along every pane's top; a dock's only where its top is rim (ADR 0178).
+    const tops: Seg[] = [];
+    for (const p of env.panes) rimSpans(p, 't', (x0, x1) => tops.push({ x0, x1, y: p.y }));
+    tops.sort((a, b) => a.y - b.y || a.x0 - b.x0);
     const segs: Seg[] = [];
     for (const p of tops) {
       const s = segs.find((q) => Math.abs(q.y - p.y) < 4 && p.x0 - q.x1 < 40 && q.x0 - p.x1 < 40);

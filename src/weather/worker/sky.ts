@@ -44,7 +44,7 @@ import { LEFT_DARK, bandEnd, bandGradient, bandK, bandSolid, leftBandOn } from '
 import { DayLife } from './daylife';
 import { type Ctx, type Cv, type Env, FPS_FAST, FPS_SLOW, FPS_SMOOTH, FPS_STILL, type Module, TAU, clamp, ctx2d, ctx2dCpu, ease, lerp, mkCanvas, sst } from './env';
 import { Glints } from './glint';
-import { plateRects, rimRects } from './rimshape';
+import { hasRim, isDock, plateRects, rimRects } from './rimshape';
 
 /** The moon's time up, real s at game pace: 720 game minutes, one real second each (gametime.ts). */
 const MOON_UP_S = 720;
@@ -1742,7 +1742,8 @@ class Sky {
     const pk = 0.3 + 0.7 * clamp(env.settled.moonPhase, 0, 1);
     f.globalCompositeOperation = this.glints.comp;
     for (const p of env.rims) {
-      if (!p.border) continue;
+      // (a dock: only a top rim; its stretch is what rimRects lights)
+      if (!p.border || (p.rims && !hasRim(p, 't'))) continue;
       const dyEdge = p.y - y;
       const dx = x < p.x ? p.x - x : x > p.x + p.w ? x - (p.x + p.w) : 0;
       const near = Math.exp(-(dyEdge * dyEdge) / (R * R * 2.2)) * Math.exp(-(dx * dx) / (R * R * 5));
@@ -1906,6 +1907,8 @@ class Sky {
     const boxes = this.boxes;
     boxes.length = 0;
     for (const q of env.panes) {
+      // A dock is no shadow box yet (stage 82 part D: dock shadows deferred), so no weaker beam in it either.
+      if (isDock(q)) continue;
       const gp = q.plate, yt = q.y + q.border, x2 = q.x + q.w, y2 = q.y + q.h;
       // the rim's rounded lower corners count as outside: no square corner
       // of the weaker inside beam shows beyond the glass (owner item 45)
@@ -2079,6 +2082,8 @@ class Sky {
     for (let pass = 0; pass < 2; pass++) {
       const ox = pass ? -18 : 18;
       for (const q of env.panes) {
+        // A dock casts no shadow yet (stage 82 part D: deferred, the wedge of a whole dock needs its own design).
+        if (isDock(q)) continue;
         // From the rim's lower edge: the step between the brighter rays
         // outside and the shadow inside lies under the rim (owner feedback
         // 19, 32). The lower corners follow the rim's rounding (three points
