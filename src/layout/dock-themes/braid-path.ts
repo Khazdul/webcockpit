@@ -85,6 +85,39 @@ function arc(cx: number, cy: number, r: number, a0: number, a1: number, steps: n
   });
 }
 
+/** How far (lane units, about a CSS px each) the cut's polyline may leave the contour's samples: a tenth of a device px at ratio 2. */
+const CONTOUR_EPS = 0.04;
+let kept: number[] | null = null;
+
+/**
+ * The indices of the tile's samples (`BRAID_CONTOUR.depth`, ascending, the
+ * first always) that a polyline needs to stay within `CONTOUR_EPS` of all
+ * of them (stage 83 H). A sample every half lane unit made a path of two
+ * points per CSS px along every strip, built, parsed and cut again at
+ * each step of a dock's resize: about a third of them carry the shape.
+ */
+export function keptSamples(): readonly number[] {
+  if (kept) return kept;
+  const d = BRAID_CONTOUR.depth;
+  const n = d.length;
+  const out = [0];
+  for (let a = 0; a < n; ) {
+    // The longest chord from `a` (to the next tile's first sample at most) that no sample between leaves by more than the bound.
+    let b = a + 1;
+    while (b < n) {
+      const c = b + 1;
+      let ok = true;
+      for (let i = a + 1; i < c && ok; i++) ok = Math.abs(d[a]! + ((d[c % n]! - d[a]!) * (i - a)) / (c - a) - d[i]!) <= CONTOUR_EPS;
+      if (!ok) break;
+      b = c;
+    }
+    if (b < n) out.push(b);
+    a = b;
+  }
+  kept = out;
+  return out;
+}
+
 const poly = (pts: readonly (readonly [number, number])[]): string => `M${pts.map(([x, y]) => `${r2(x)} ${r2(y)}`).join('L')}Z`;
 
 /**
@@ -107,14 +140,33 @@ export function stripCut(s: Pick<EdgePx, 'side' | 'px'>, run: BraidRun, lane: nu
     if (s.side === 't') return [x0 + x, y0 + t - y];
     return [x0 + x, y0 + y];
   };
-  // One point per contour sample.
-  const dx = run.per > 0 ? (run.per / C.period) * C.step : len;
   const pts: [number, number][] = [put(0, t)];
-  const n = Math.max(1, Math.ceil(len / dx - 1e-6));
-  for (let i = 0; i <= n; i++) {
-    const x = Math.min(len, i * dx);
-    const xu = run.per > 0 ? ((x + run.phase) / run.per) * C.period : 0;
-    pts.push(put(x, t - Math.min(t, braidDepth(xu) * scale)));
+  const at = (x: number, depth: number): void => void pts.push(put(x, t - Math.min(t, depth * scale)));
+  if (!(run.per > 0)) {
+    at(0, braidDepth(0));
+    at(len, braidDepth(0));
+  } else {
+    // The contour's own samples, thinned (`keptSamples`), between the strip's two ends.
+    const unit = run.per / C.period; // CSS px per lane unit along the strip
+    const u0 = run.phase / unit;
+    const u1 = u0 + len / unit;
+    const keep = keptSamples();
+    const n = C.depth.length;
+    at(0, braidDepth(u0));
+    for (let tile = Math.floor(u0 / (n * C.step)); ; tile++) {
+      let past = false;
+      for (const i of keep) {
+        const u = (tile * n + i) * C.step;
+        if (u <= u0 + 1e-6) continue;
+        if (u >= u1 - 1e-6) {
+          past = true;
+          break;
+        }
+        at((u - u0) * unit, C.depth[i]!);
+      }
+      if (past) break;
+    }
+    at(len, braidDepth(u1));
   }
   pts.push(put(len, t));
   return poly(pts);
