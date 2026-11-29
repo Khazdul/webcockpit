@@ -102,3 +102,22 @@ editor's place (ADR 0143), the login vault.
 ## Not measured
 
 The size of the settings record and of a current HTML replay export.
+
+## Added since: the character records (stage 84, 2026-11-29)
+
+- **IDB store `characters`** (DB version 12, `src/core/db.ts`), out-of-line
+  key the lowercase character name, record `CharacterItem` `{v, name, snap,
+  notes, timeline}` (`src/gmcp/character-record.ts`, ADR 0180). Written only
+  in an account's space (`currentSpace().kind === 'account'`, flag `sync`),
+  never in the device's (guest) space and never in a replay; logging out
+  removes it with the space's database. Owner `src/characters/store.ts`.
+- **Synced** as kind `character` (in `SYNC_KINDS` and `SYNC_KINDS_OPEN`, no
+  flag), one item per character, policy `merge`: the newest `snap.at` and
+  `notes.at` win, the timeline is the union by key (newest 200). The item
+  is an encrypted blob like every other: the server learns that it exists,
+  its size and when it changed, not the character's name. It counts
+  against the small items' budget, a few KB at most.
+- **Remove** on the character page writes a tombstone; playing the
+  character again while logged in makes a fresh record.
+- The portrait chosen on the start page's "Look for <Name>" is the
+  existing `looks` record (kind `looks`), as from the in-game picker.

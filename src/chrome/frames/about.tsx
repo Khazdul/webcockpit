@@ -97,6 +97,7 @@ WHAT IS INSIDE
   Map             Reads MMapper maps and follows you as you move.
   Weather         The sky and weather of Middle-earth over the whole client, driven by the game.
   Runs            Every login is recorded. History on the start page looks back at your runs (Sessions, Spotlights and the Diary). Download saves one as an HTML replay; with an account, Share makes it a link anyone can open, or lists it in the Hall of Fame.
+  Characters      With an account, Characters on the start page keeps a card for each character you play while logged in: what the game last said of its stats, age, belongings and whereabouts, a timeline, your notes and its portrait.
   Community       The logs players have shared to the Hall of Fame, with stars, comments and the log of the day, and Random Runes, a board for short notes. Community on the start page; reading needs no account.
   Phone           Log in, chat and play lightly from a phone, with a layout for the thumb and its own on-screen keyboard. Real play is for a computer.
 
@@ -346,6 +347,7 @@ export const PrivacyFrame = lookFrame(function PrivacyFrame(): VNode {
     [],
   );
   const [page, setPage] = useState<{ text: string; nav: LeafNav; sub: string }>({ text: PRIVACY_TEXT, nav: PRIVACY_NAV, sub: PRIVACY_UPDATED });
+  // (The page's date is the newest of its sections' "Last changed …".)
   // With the flag `accounts` on (stage 62, staging only for now) the account section replaces "Coming later".
   useEffect(() => {
     let alive = true;
@@ -357,14 +359,14 @@ export const PrivacyFrame = lookFrame(function PrivacyFrame(): VNode {
         // With the flag `share` too (stage 64): what a share link makes public.
         if (await flagOn('share')) {
           const sh = await import('./privacy-share');
-          next = { ...sh.withShare(next.text, next.nav, { community: await flagOn('gallery') }), sub: sh.PRIVACY_SHARE_UPDATED };
+          next = { ...sh.withShare(next.text, next.nav, { community: await flagOn('gallery') }), sub: latestChange(next.sub, sh.PRIVACY_SHARE_UPDATED) };
         }
       }
       // With the flag `looks` (stage 80 part E, with or without accounts): what shared looks send and keep.
       if (await flagOn('looks')) {
         const lk = await import('./privacy-looks');
-        const base = next ?? { text: PRIVACY_TEXT, nav: PRIVACY_NAV };
-        next = { ...lk.withLooks(base.text, base.nav), sub: lk.PRIVACY_LOOKS_UPDATED };
+        const base = next ?? { text: PRIVACY_TEXT, nav: PRIVACY_NAV, sub: PRIVACY_UPDATED };
+        next = { ...lk.withLooks(base.text, base.nav), sub: latestChange(base.sub, lk.PRIVACY_LOOKS_UPDATED) };
       }
       if (next && alive) setPage(next);
     })().catch(() => {});
@@ -605,4 +607,16 @@ function Leaf(p: { title: string; text: string; nav: LeafNav; sub: string }): VN
       </div>
     </Box>
   );
+}
+
+const MONTHS = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+
+/** The later of two "Last changed 29 November 2026" lines (the first when either does not read). */
+export function latestChange(a: string, b: string): string {
+  const day = (s: string): number => {
+    const m = /(\d{1,2}) ([A-Za-z]+) (\d{4})$/.exec(s);
+    const mo = m ? MONTHS.indexOf(m[2]!.toLowerCase()) : -1;
+    return m && mo >= 0 ? Number(m[3]) * 10000 + mo * 100 + Number(m[1]) : NaN;
+  };
+  return day(b) > day(a) ? b : a;
 }

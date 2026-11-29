@@ -48,7 +48,7 @@ describe('aboutSections', () => {
 
   it('groups key/value rows and keeps the paragraphs', () => {
     const kv = (id: string) => secs.find((s) => s.id === id)!.blocks.flatMap((b) => ('kv' in b ? b.kv.map(([k]) => k) : []));
-    expect(kv('inside')).toEqual(['Panes', 'Profile', 'Map', 'Weather', 'Runs', 'Community', 'Phone']);
+    expect(kv('inside')).toEqual(['Panes', 'Profile', 'Map', 'Weather', 'Runs', 'Characters', 'Community', 'Phone']);
     expect(kv('credits')).toEqual(['MUME', 'Cockpit', 'MMapper', 'Tilesets', 'Tokens', 'TinTin++', 'Fonts', 'Libraries']);
     expect(kv('mume')).toEqual(['Website', 'Discord']);
     const mume = secs.find((s) => s.id === 'mume')!.blocks;
@@ -444,12 +444,12 @@ describe("the privacy page's account section (flag `accounts`)", () => {
     expect(PRIVACY_ACCOUNTS_NAV.nav).toBe('Accounts');
   });
 
-  it('a paragraph and the six rows, each row one line', () => {
+  it('a paragraph and the seven rows, each row one line', () => {
     const sec = secs.find((x) => x.id === 'accounts')!;
     expect(sec.title).toBe('ACCOUNTS');
     expect(sec.blocks.filter((b) => 'p' in b)).toHaveLength(1);
     const rows = sec.blocks.flatMap((b) => ('kv' in b ? b.kv.map(([k]) => k) : []));
-    expect(rows).toEqual(['What is stored', 'Runs', 'Comm history', 'Sessions', 'Limits', 'Deleting']);
+    expect(rows).toEqual(['What is stored', 'Runs', 'Comm history', 'Characters', 'Sessions', 'Limits', 'Deleting']);
   });
 
   it('says the figures the Worker keeps to', () => {
@@ -458,6 +458,15 @@ describe("the privacy page's account section (flag `accounts`)", () => {
     expect(PRIVACY_ACCOUNTS).toContain('180 days');
     expect(PRIVACY_ACCOUNTS).toContain('after three failed tries');
     expect(PRIVACY_ACCOUNTS).toContain('never more than ten days');
+    expect(PRIVACY_ACCOUNTS).toContain("not the character's name");
+  });
+
+  it("the page's date is the newest of its sections'", async () => {
+    const { latestChange } = await import('../../src/chrome/frames/about');
+    expect(latestChange('Last changed 27 November 2026', 'Last changed 29 November 2026')).toBe('Last changed 29 November 2026');
+    expect(latestChange('Last changed 29 November 2026', 'Last changed 28 November 2026')).toBe('Last changed 29 November 2026');
+    expect(latestChange('Last changed 1 December 2026', 'Last changed 29 November 2026')).toBe('Last changed 1 December 2026');
+    expect(latestChange('Last changed 2 January 2027', 'Last changed 29 December 2026')).toBe('Last changed 2 January 2027');
   });
 });
 

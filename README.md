@@ -145,13 +145,21 @@ achievements as cards that play; and the Diary, which tells your
 characters' deeds as a book. Runs older than 14 days are pruned unless
 you save them.
 
+**Characters.** With an account, the start page's Characters keeps a
+card for each character you play while logged in: the stats as the game
+gave them (base, rerolled, trained, age and current), age and its
+phase, purse, citizenship, where it last was and rented, a timeline of
+levels, rerolls and rents, your notes, and its portrait, chosen on its
+own page. It is a snapshot, never live, and synced encrypted like the
+rest.
+
 **Sharing.** Cut spans from a run, write comments to narrate it, and
 export plain text or a self-contained HTML replay. With an account,
 Share makes the run a link anyone can watch, or lists it in the Hall of
 Fame.
 
 **Accounts and the Community.** An account is optional. It keeps
-profiles, scripts, settings and saved runs in step between devices,
+profiles, scripts, settings, characters and saved runs in step between devices,
 encrypted in the browser with a key that only your password or recovery
 code unlocks. The Community page lists the shared logs, with stars and
 comments. What the server keeps is on the

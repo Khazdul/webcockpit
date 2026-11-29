@@ -153,7 +153,7 @@ for (const on of [true, false]) {
       await expect(heads).toContainText(['WHAT IS SENT', 'WHY', 'WHAT IS KEPT', 'YOUR ADDRESS', 'ACCOUNTS', 'WHO RUNS IT', 'REMOVING IT']);
       await expect(lookBox(page).locator('[data-sec="later"]')).toHaveCount(0);
       await expect(lookBox(page)).toContainText('180 days without use');
-      await expect(lookBox(page).locator('.wc-about-ver')).toHaveText('Last changed 27 November 2026');
+      await expect(lookBox(page).locator('.wc-about-ver')).toHaveText('Last changed 29 November 2026');
       // Its letter jumps (O: Accounts).
       await page.keyboard.press('o');
       await expect(lookBox(page).locator('.wc-about-rail .wc-about-row.is-on')).toHaveAttribute('data-sec-link', 'accounts');
