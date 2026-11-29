@@ -102,20 +102,16 @@ Statuses: Planned, Next, In progress, Owner testing, Done.
   `looks-own.spec.ts:193` in Chromium failed 4 of 4 alone on `main`
   before the stage (it was "1 in 5" at stage 80).
 
-- Stage 81, before the release that carries it: deploy to staging first
-  (applies migrations 0010 and 0011; production gets them with the release deploy; the Worker's image routes answer 503 without them),
-  `test:prod` against staging, then the owner's live two-browser test of
-  shared own images. Re-run the Comm bench (`node bench/pane-cost.ts
-  --only comm --looks`) against 0.24.0; part E did not measure. Open
-  owner question: a lasting block for one image (today only removing
-  the row, which the next session sends again, or suspending the
-  account).
+- Stage 81 (released in 0.25.0; staging and production have migrations
+  0010 and 0011): the owner's live two-browser test of shared own
+  images is still to do. Re-run the Comm bench (`node bench/pane-cost.ts
+  --only comm --looks`); part E did not measure.
 - Stage 80: `phone-own-keyboard-editors.spec.ts:218` (the phone's Lua
   editor on our keys) fails now and then, alone too, also before the
-  stage (2 of 5 at 726af9d7). `looks-own.spec.ts:193` fails about 1 in 5
-  alone (part F's agent saw it before its own commits too). `test:prod`
-  against production expects the flag `looks` and fails until the
-  release that carries it.
+  stage (2 of 5 at 726af9d7). `looks-own.spec.ts:193` in Chromium
+  failed 4 of 4 alone on `main` on 2026-11-29 (it was about 1 in 5 at
+  stage 80): worth a look of its own. (`test:prod` on production passed
+  36 of 36 after 0.25.0.)
 - **Verify when grouped with a troll** (stage 77 H9 step 5, parked by the
   owner 2026-11-25): a troll member's row in Group shows HP and moves
   only, no mana bar (`noMana`, ADR 0166 point 198; built from the run
