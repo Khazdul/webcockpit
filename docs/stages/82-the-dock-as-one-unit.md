@@ -351,6 +351,17 @@ A full run takes about 32 minutes.
   Firefox's lost `:hover` once Timers floated; it hovers the title row
   as `character-card.spec.ts` does.
 
+- After the first full run: `almanac.spec.ts` and `mercenaries.spec.ts`
+  read a docked pane's title from `.wc-pane-frame` (now the heading's);
+  `keymanager.spec.ts` and `pane-buttons.spec.ts` met the Firefox
+  `:hover` quirk again and now move the pointer out and back until the
+  pane is hovered (10/10 on repeat).
+- **A1–C merged to `main`** after the second full e2e on `stage-82`:
+  2260 passed, 7 failed, of which six pass alone (`menubar:163`,
+  `settings-popup:213`, `share-link:230` in Firefox; `looks-directory:102`,
+  `looks-bear:51`, `looks-own:193` in Chromium) and one was the
+  flaky `pane-buttons:364`, fixed.
+
 ## Test guide
 
 Written by the build session as the parts land. It must cover, for the
