@@ -57,7 +57,8 @@ test('mercenaries: enable, hire, the pane row and gauge, orders, cost toggle, pa
 
   await command(page, '#script enable mercenaries');
   await expect(pane(page)).toBeVisible();
-  await expect(pane(page).locator('.wc-pane-frame')).toContainText('Mercenaries');
+  // Docked: its title is in the dock's heading (ADR 0178).
+  await expect(pane(page).locator('.wc-pane-head-t')).toContainText('Mercenaries');
   await expect(prows(page).nth(0)).toHaveText(/^ Autopay \[off\]  Cost \[10s\]\s*$/);
   await expect(prows(page).nth(2)).toHaveText(/^ No mercenaries hired\.\s*$/);
 

@@ -59,7 +59,8 @@ test('almanac: synced clock, NOW, PLAN and LORE tabs, an event added with the ed
 
   await command(page, '#script enable almanac');
   await expect(pane(page)).toBeVisible();
-  await expect(pane(page).locator('.wc-pane-frame')).toContainText('Almanac');
+  // Docked: its title is in the dock's heading (ADR 0178).
+  await expect(pane(page).locator('.wc-pane-head-t')).toContainText('Almanac');
   await expect(prows(page).nth(0)).toHaveText(/^ {2}NOW {3}PLAN {3}LORE/);
   await expect(prows(page).nth(2)).toHaveText(/19 Wedmath 2855\s*$/);
   await expect(prows(page).nth(5)).toHaveText(/ 12 pm ☼ day\s*$/);
