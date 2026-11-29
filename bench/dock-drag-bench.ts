@@ -6,7 +6,7 @@
 //   node bench/dock-drag-bench.ts --url base=http://localhost:5231[,branch=http://localhost:5232]
 //     [--browsers chromium,firefox] [--layouts default,four] [--drags right,bottom,split]
 //     [--runs 3] [--theme iron] [--bg glass] [--weather 1] [--headed 1]
-//     [--input mouse|synthetic] [--hover 1] [--profile 1] [--lines 3000] [--css '<rules>' | --css-file f.css] [--out file.md]
+//     [--quiet <load>] [--input mouse|synthetic] [--hover 1] [--profile 1] [--lines 3000] [--css '<rules>' | --css-file f.css] [--out file.md]
 //
 // Per page: the owner's geometry (1728 × 1000, ratio 2), a fake session
 // with a GMCP login, the map demo walk and `--lines` rows of a real log in
@@ -103,6 +103,7 @@ const HOVER = opt('hover', '0') === '1';
 const SYNTHETIC = opt('input', 'mouse') === 'synthetic';
 /** Headed Firefox as a Wayland client (MOZ_ENABLE_WAYLAND=1) instead of through XWayland. */
 const FF_WAYLAND = opt('ff-wayland', '0') === '1';
+const QUIET = Number(opt('quiet', '0'));
 /** An experiment: CSS added to every page (e.g. a rule that takes a layer away). */
 const CSS = opt('css-file', '') ? readFileSync(opt('css-file', ''), 'utf8') : opt('css', '');
 /** One pointer move per STEP_MS, STEP_PX further: a new cell about every other move. */
@@ -588,13 +589,26 @@ const rows: Array<{ browser: string; url: string; layout: string; drag: string; 
 const profiles: string[] = [];
 const floors: string[] = [];
 for (const b of BROWSERS) {
-  const t = await L.launchTarget(b === 'chromium' ? 'chromium-gpu' : 'firefox', L.OWNER, [], { headless: !HEADED, ...(FF_WAYLAND ? { env: { MOZ_ENABLE_WAYLAND: '1' } } : {}) });
-  {
+  // `--quiet <n>`: wait (20 min at most) until the machine's 1-minute load is under n.
+  for (let i = 0; QUIET > 0 && i < 240 && Number(L.loadavg().split(' ')[0]) >= QUIET; i++) await L.pause(5000);
+  const launch = () => L.launchTarget(b === 'chromium' ? 'chromium-gpu' : 'firefox', L.OWNER, [], { headless: !HEADED, ...(FF_WAYLAND ? { env: { MOZ_ENABLE_WAYLAND: '1' } } : {}) });
+  let t = await launch();
+  // A headed window that cannot show 60 fps (covered, or the machine is busy) measures nothing:
+  // a new window is tried, 8 times at most; the last floor is printed whatever it is.
+  for (let i = 0; ; i++) {
     const page = await open(t, URLS[0]![1], 'default');
-    const fl = `floor ${b} ${HEADED ? 'headed' : 'headless'}: ${await paintFloor(page)}`;
-    console.log(`  ${fl}`);
-    floors.push(fl);
+    const text = await paintFloor(page);
     await L.closePage(page);
+    const fl = `floor ${b} ${HEADED ? 'headed' : 'headless'}: ${text} (load ${L.loadavg()})`;
+    console.log(`  ${fl}`);
+    const moving = Number(text.match(/a small box moving: ([\d.]+)/)?.[1] ?? 0);
+    if (!HEADED || moving < 20 || i >= 7) {
+      floors.push(fl);
+      break;
+    }
+    await t.browser.close();
+    await L.pause(10000);
+    t = await launch();
   }
   for (let run = 1; run <= RUNS; run++) {
     for (const [name, url] of URLS) {
