@@ -1,0 +1,26 @@
+/* The review shell around the mockups: two rows of tabs and a stage. Not part of the look. */
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #0c0b0a; color: #c9c1b4; font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { display: flex; flex-direction: column; }
+.sh-root { display: flex; flex-direction: column; height: 100%; }
+.sh-bar { flex: none; padding: 8px 12px 6px; border-bottom: 1px solid #2a2622; background: #141210; }
+.sh-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sh-row + .sh-row { margin-top: 6px; }
+.sh-title { font-weight: 600; color: #e8dcc6; white-space: nowrap; margin-right: 6px; }
+.sh-seg, .sh-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+.sh-bar button { font: inherit; color: #b8ae9e; background: #1d1a17; border: 1px solid #332e28; border-radius: 4px; padding: 3px 10px; cursor: pointer; white-space: nowrap; }
+.sh-bar button small { color: inherit; opacity: 0.75; margin-left: 4px; }
+.sh-bar button:hover { color: #f0e6d2; border-color: #5a5044; }
+.sh-bar button[aria-pressed="true"] { color: #1a1206; background: #d9b87a; border-color: #d9b87a; }
+.sh-seg button { padding: 4px 12px; font-weight: 600; }
+.sh-note { margin: 6px 0 0; color: #948a7b; max-width: 150ch; }
+.sh-note b { color: #d9c9a8; font-weight: 600; }
+.sh-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; align-items: flex-start; justify-content: center; gap: 24px; padding: 12px 8px; }
+.sh-cell { flex: none; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.sh-cap { color: #8a8070; font-size: 12px; }
+.sh-box { position: relative; overflow: hidden; flex: none; }
+.sh-frame { position: absolute; top: 0; left: 0; display: block; border: 0; background: #000; transform-origin: top left; box-shadow: 0 0 0 1px #2a2622, 0 10px 30px rgba(0, 0, 0, 0.6); }
+.sh-root.is-bare .sh-bar { display: none; }
+.sh-root.is-bare .sh-stage { padding: 0; gap: 0; }
+.sh-root.is-bare .sh-cap { display: none; }
+.sh-root.is-bare .sh-frame { box-shadow: none; }
