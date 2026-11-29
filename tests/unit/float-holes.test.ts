@@ -76,6 +76,29 @@ describe('floatHoles', () => {
     expect(t.fl.map((f) => f.hasAttribute('data-weather-see'))).toEqual([false, false]);
   });
 
+  it('a dock (ADR 0178) is cut as a pane: by a glass float with weather on, marked `data-weather-under`, not by a clear one; no text hole counted', () => {
+    const t = rig([
+      { box: { x: 650, y: 100, w: 100, h: 100 } },
+      { box: { x: 650, y: 300, w: 100, h: 100 }, clear: true },
+    ]);
+    const dock = document.createElement('div');
+    dock.className = 'wc-dock';
+    dock.getBoundingClientRect = () => ({ left: 600, top: 0, width: 400, height: 800, right: 1000, bottom: 800, x: 600, y: 0, toJSON() {} }) as DOMRect;
+    t.input.after(dock);
+    t.root.setAttribute('data-weather', '');
+    t.holes.sync();
+    expect(clip(dock)).toContain('M50 100H');
+    expect(clip(dock)).not.toContain('300H');
+    expect(dock.hasAttribute('data-weather-under')).toBe(true);
+    // Only the game text has a hole from the clear one (it lies over the dock alone here).
+    expect(t.holes.textHoles).toBe(false);
+    // Weather off: no glass float cuts, the clear one cuts no dock.
+    t.root.removeAttribute('data-weather');
+    t.holes.sync();
+    expect(clip(dock)).toBe('');
+    expect(dock.hasAttribute('data-weather-under')).toBe(false);
+  });
+
   it('a clear float cuts no hole in a float below it; a glass float above a clear one does', () => {
     const t = rig([
       { box: { x: 100, y: 100, w: 200, h: 200 }, clear: true, z: 0 },

@@ -639,7 +639,9 @@ export class PlayerHost {
         });
         return;
       }
-      app.cockpit.addPane(pane);
+      // Bare in a dock (ADR 0178): a run carries no `createPane` arguments, so the recorded border
+      // (which a script's `border = false` seeds) stands for it, as before ADR 0178.
+      app.cockpit.addPane(pane, undefined, { bare: this.store !== null && paneSettingsOf(this.store.get().panes, id).border === false });
       this.view?.refresh();
     };
     return {

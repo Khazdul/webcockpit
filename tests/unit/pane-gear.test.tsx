@@ -14,6 +14,7 @@ import { TIMER_COLS_CHOICES, TIMER_WARN_OPTIONS, commChannelRows, setCommChannel
 import { COMM_CHANNEL_ORDER } from '../../src/gmcp/comm';
 import { Cockpit } from '../../src/layout/cockpit';
 import { floatPane } from '../../src/layout/model';
+import type { PaneId } from '../../src/layout/types';
 import { GEAR_ICON, GEAR_PANES, gearLabel, hasGear, lookButtonsFit, lookSlot, paneButtons } from '../../src/layout/pane-buttons';
 import { setDeviceForTest } from '../../src/core/device';
 import { barCells } from '../../src/menubar/menubar';
@@ -135,7 +136,11 @@ describe('the Gear on the panes', () => {
     for (const id of ['map', 'comm', 'timers', 'group', 'character']) {
       const b = t.btns(id);
       expect(b.map((x) => x.dataset.look)).toEqual(['gear', 'color', 'border', 'glass']);
-      expect(b[0]!.style.getPropertyValue('--slot')).toBe('3');
+      // Docked (ADR 0178): the Gear beside the cross, the pane's own look buttons not offered.
+      if (t.c.pane(id as PaneId).docked) {
+        expect(b[0]!.style.getPropertyValue('--slot')).toBe('0');
+        expect(b.map((x) => x.hasAttribute('data-drop'))).toEqual([false, true, true, true]);
+      } else expect(b[0]!.style.getPropertyValue('--slot')).toBe('3');
       expect(b[0]!.getAttribute('role')).toBe('button');
       expect(b[0]!.querySelector('svg')).not.toBeNull();
       expect(b[0]!.dataset.mb).toBe(`pane:${id}`);
@@ -183,7 +188,8 @@ describe('the Gear on the panes', () => {
   it('a narrow framed float drops the Gear first, then Colour …; the cross stays', () => {
     const t = cockpit();
     const drops = () => t.btns('timers').map((b) => b.hasAttribute('data-drop'));
-    expect(drops()).toEqual([false, false, false, false]);
+    // Docked: only the Gear (ADR 0178).
+    expect(drops()).toEqual([false, true, true, true]);
     const seen = new Set<number>();
     // Floating (a docked pane has no hood, ADR 0178), from 33 cells: the hood moves left for them, then they lie over its right part and drop
     // only where they would cover its left end (ADR 0123 "Hood position and hover buttons"); under ten

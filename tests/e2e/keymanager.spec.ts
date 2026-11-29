@@ -6,6 +6,8 @@
 import { type Page, expect, test } from '@playwright/test';
 import type { WebSocketRoute } from '@playwright/test';
 
+/** A pane's title: the lantern's hood, or a docked pane's heading (ADR 0178). */
+const TITLE = '.wc-pane-title, .wc-pane-head-t';
 const IAC = 255;
 const WILL = 251;
 const SB = 250;
@@ -57,7 +59,7 @@ test('keymanager: enable, locate stores a key, a letter casts, Ctrl+S, the pick 
 
   await command(page, '#script enable keymanager');
   await expect(pane(page)).toBeVisible();
-  await expect(pane(page).locator('.wc-pane-frame')).toContainText('Port keys');
+  await expect(pane(page).locator(TITLE).filter({ hasText: /\S/ })).toContainText('Port keys');
   await expect(prows(page).nth(0)).toHaveText(/^ 0 keys +\? {10}$/);
   await expect(prows(page).nth(2)).toHaveText(/^ No keys yet\.\s*$/);
 
@@ -104,7 +106,7 @@ test('keymanager: enable, locate stores a key, a letter casts, Ctrl+S, the pick 
   );
   const field = pane(page, PICK).locator('input.wc-spane-field');
   await expect(pane(page, PICK)).toBeVisible();
-  await expect(pane(page, PICK).locator('.wc-pane-frame')).toContainText('Pick a key');
+  await expect(pane(page, PICK).locator(TITLE).filter({ hasText: /\S/ })).toContainText('Pick a key');
   await expect(field).toHaveValue('cave');
   await expect(field).toBeFocused();
   await expect(prows(page, PICK).nth(4)).toContainText('A hungry warg');
@@ -207,7 +209,7 @@ test('keymanager TV: a watch opens a TV pane from MUME lines, fills it, ends and
   server!.send(bytes('You feel aware of this place.\r\n'));
   const tv = pane(page, 'keymanager/~tv_home');
   await expect(tv).toBeVisible();
-  await expect(tv.locator('.wc-pane-frame')).toContainText('TV $home');
+  await expect(tv.locator(TITLE).filter({ hasText: /\S/ })).toContainText('TV $home');
   // MUME's packet: the line (a green room name), a blank line, a prompt with GA.
   server!.send(bytes('[home] \x1b[32mThe Dark Cave\x1b[0m\r\n\r\n*+ W Mana:Hot>', [IAC, 249]));
   server!.send(bytes('[home] \x1b[31mA troll\x1b[0m arrives from the north.\r\n'));
@@ -304,7 +306,7 @@ test('keymanager TV: a watch opens a TV pane from MUME lines, fills it, ends and
 
   // The end: noted, and the TV closes by itself (tvclose 5 s).
   server!.send(bytes('[home] Your awareness decreases.\r\n'));
-  await expect(tv.locator('.wc-pane-frame')).toContainText('ended');
+  await expect(tv.locator(TITLE).filter({ hasText: /\S/ })).toContainText('ended');
   await expect(page.locator('.wc-output')).toContainText('TV $home: watch ended.');
   await expect(tv).toHaveCount(0, { timeout: 10_000 });
   // tv home opens it again with its lines.
@@ -479,9 +481,14 @@ test('keymanager: borderless, the close cross shows on hover and the ? stays cli
   server!.send(gmcp('Char.Name {"name":"Gittan","fullname":"Gittan the Tester"}'));
   await command(page, '#script enable keymanager');
   await expect(pane(page)).toBeVisible();
+  // Borderless and floating (docked it would have a heading whatever its border, ADR 0178).
   await page.evaluate((id) => window.__wc!.settings.update((d) => {
     d.panes[id as 'a/b'] = { ...d.panes[id as 'a/b']!, border: false };
+    for (const l of d.layout.docks.right.lanes) l.panes = l.panes.filter((p) => p.id !== id);
+    d.layout.docks.right.lanes = d.layout.docks.right.lanes.filter((l) => l.panes.length > 0);
+    d.layout.floating.push({ id: id as 'a/b', x: 20, y: 4, w: 44, h: 8 });
   }), ID);
+  await expect(pane(page)).toHaveAttribute('data-floating', '');
   await expect(pane(page)).not.toHaveAttribute('data-framed', '');
   // The ? at column width-5: four cells after it, then the last column.
   await expect(prows(page).nth(0)).toHaveText(/^ 0 keys +\? {10}$/);

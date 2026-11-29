@@ -133,7 +133,10 @@ export function measureGeometry(host: MeasureHost, dpr: number): Geometry {
     const box = rel(el.getBoundingClientRect());
     if (box.w < 2 || box.h < 2) continue;
     const framed = el.hasAttribute('data-framed');
-    const bg = el.style.getPropertyValue('--pane-bg').trim().toLowerCase();
+    // A docked pane (ADR 0178) has no fill of its own: the dock's surface is behind it. Until the
+    // docks are sent themselves (stage 82 part D) it goes as a borderless pane without a tint.
+    const docked = el.hasAttribute('data-docked');
+    const bg = docked ? '' : el.style.getPropertyValue('--pane-bg').trim().toLowerCase();
     const v = (name: string, d: number): number => {
       const n = parseFloat(el.style.getPropertyValue(name));
       return Number.isFinite(n) ? n : d;

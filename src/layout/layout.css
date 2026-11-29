@@ -65,8 +65,10 @@
  * tokens: see "Paper" below.
  * Nothing here animates and no backdrop filter is added (ADR 0123 "Cost"):
  * it is all static paint, repainted only when a pane is placed or its
- * theme changes. */
-.wc-pane {
+ * theme changes. The docks (docks.css, ADR 0178) take the same tokens
+ * from their own tint. */
+.wc-pane,
+.wc-dock {
   --lamp-w: min(hypot(a, b) * 60, 1);
   --lamp: oklab(
     from var(--pane-border) 0.78
@@ -213,16 +215,17 @@
 /* Borderless (ADR 0095): no iron, hood, brackets or glow; the window light
  * and a softer vignette stay, on the pane's own background (the pane's
  * fill, or with weather on its glass: weather.css), so the content still
- * reads as a lantern. A clear borderless pane has neither. */
-.wc-pane:not([data-framed]) > .wc-pane-rim {
+ * reads as a lantern. A clear borderless pane has neither. A docked pane
+ * (`data-docked`, ADR 0178) has none of it: docks.css. */
+.wc-pane:not([data-framed], [data-docked]) > .wc-pane-rim {
   display: none;
 }
 
-.wc-pane:not([data-framed]) > .wc-pane-frame {
+.wc-pane:not([data-framed], [data-docked]) > .wc-pane-frame {
   inset: 0;
 }
 
-.wc-pane:not([data-framed]) > .wc-pane-frame::before {
+.wc-pane:not([data-framed], [data-docked]) > .wc-pane-frame::before {
   inset: 0;
   clip-path: none;
   background:
@@ -233,7 +236,7 @@
   backdrop-filter: none;
 }
 
-.wc-pane[data-clear]:not([data-framed]) > .wc-pane-frame {
+.wc-pane[data-clear]:not([data-framed], [data-docked]) > .wc-pane-frame {
   display: none;
 }
 
@@ -356,10 +359,11 @@
   z-index: 1;
 }
 
-/* A borderless script pane's top row is a soft grip (ADR 0065): the
+/* A borderless script pane's top row (no title row outside its content:
+ * `data-titled`, so a bare docked one too) is a soft grip (ADR 0065): the
  * cockpit starts a move from the content itself once the pointer
  * travels, so its links stay clickable. */
-.wc-pane-script:not([data-framed]) > .wc-pane-grip {
+.wc-pane-script:not([data-titled]) > .wc-pane-grip {
   pointer-events: none;
 }
 
@@ -439,21 +443,21 @@
  * a soft halo in the pane's background so they stay apart from text and
  * rain under them. A borderless float gives its top-right resize corner
  * to the cross. */
-.wc-pane:not([data-framed]) > :is(.wc-pane-close, .wc-pane-btn) {
+.wc-pane:not([data-framed], [data-docked]) > :is(.wc-pane-close, .wc-pane-btn) {
   background: transparent;
   color: var(--pane-shade-label, var(--pane-border));
   text-shadow: 0 0 2px var(--pane-bg, var(--term-bg)), 0 0 1px var(--pane-bg, var(--term-bg));
 }
 
-.wc-pane:not([data-framed]) > .wc-pane-btn > * {
+.wc-pane:not([data-framed], [data-docked]) > .wc-pane-btn > * {
   filter: drop-shadow(0 0 1px var(--pane-bg, var(--term-bg)));
 }
 
-.wc-pane:not([data-framed]) > .wc-pane-close {
+.wc-pane:not([data-framed], [data-docked]) > .wc-pane-close {
   right: 0;
 }
 
-.wc-pane:not([data-framed]) > .wc-pane-btn {
+.wc-pane:not([data-framed], [data-docked]) > .wc-pane-btn {
   right: calc((3 + 2 * var(--slot, 0)) * var(--cell-w));
 }
 
@@ -579,8 +583,10 @@
  *   --ink       the title's and headers' dark ink, L .3 C min(c × .9, .06)
  *   --shade     the window's edge: the hue at L .48 mixed half with an
  *               umber, at 20 %
- * Static paint only, as the dark lantern: nothing here changes per tick. */
-.wc-pane[data-light] {
+ * Static paint only, as the dark lantern: nothing here changes per tick.
+ * A light dock (docks.css) takes the same tokens. */
+.wc-pane[data-light],
+.wc-dock[data-light] {
   --iron: oklch(from var(--pane-border) 0.66 min(calc(c * 1.15), 0.07) h);
   --iron-hi: oklch(from var(--pane-border) 0.88 min(calc(c * 0.8), 0.05) h);
   --iron-lo: oklch(from var(--pane-border) 0.36 min(calc(c * 0.6), 0.04) h);
@@ -661,7 +667,7 @@
 
 /* Borderless: the parchment light and a softer edge shade on the pane's
  * own background. */
-.wc-pane[data-light]:not([data-framed]) > .wc-pane-frame::before {
+.wc-pane[data-light]:not([data-framed], [data-docked]) > .wc-pane-frame::before {
   background: radial-gradient(125% 90% at 50% 35%, rgb(255 253 245 / 0.4), rgb(255 253 245 / 0.24) 60%, rgb(255 253 245 / 0.18));
   box-shadow: inset 0 0 calc(1.2 * var(--cell-h, 19px)) color-mix(in srgb, var(--shade) 80%, transparent);
 }
@@ -777,7 +783,7 @@
 
 /* Borderless, the icons are in the label shade (round 3): the wheel a
  * little under its full strength, as framed. */
-.wc-pane:not([data-framed]) .wc-look-wheel {
+.wc-pane:not([data-framed], [data-docked]) .wc-look-wheel {
   opacity: 0.75;
 }
 
@@ -803,9 +809,10 @@
  * src/theme/apply.ts. Pointer devices only, not on a phone, not while a
  * drag is on. The map and a script pane made with
  * `createPane{outline = false}` are marked
- * `data-no-outline` and get none (addendum 2). */
+ * `data-no-outline` and get none (addendum 2). A docked pane has none: the
+ * dock shows where it ends (ADR 0178). */
 @media (hover: hover) {
-  .wc-cockpit:not([data-phone-game]) > .wc-pane:not([data-framed]):not([data-no-outline]):hover::after {
+  .wc-cockpit:not([data-phone-game]) > .wc-pane:not([data-framed], [data-docked]):not([data-no-outline]):hover::after {
     content: '';
     position: absolute;
     inset: 0;

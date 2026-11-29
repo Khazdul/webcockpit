@@ -86,12 +86,13 @@ test('the Gear: leftmost, named after the pane; opens Comm settings beside the p
   await expect(g).toBeVisible();
   await expect(g).toHaveAttribute('title', 'Comm settings');
   await expect(g).toHaveAttribute('aria-label', 'Comm settings');
-  // Two cells, right next to Colour, in the cross's row.
+  // Two cells, docked (ADR 0178) right next to the cross in the heading row; no Colour there.
   const gb = (await g.boundingBox())!;
-  const colour = await box(page, '.wc-pane-comm > .wc-pane-btn-color');
+  const cross = await box(page, '.wc-pane-comm > .wc-pane-close');
   expect(gb.width).toBeCloseTo(2 * cw, 1);
-  expect(gb.x + gb.width).toBeCloseTo(colour.x, 1);
-  expect(gb.y).toBeCloseTo(colour.y, 1);
+  expect(gb.x + gb.width).toBeCloseTo(cross.x, 1);
+  expect(gb.y).toBeCloseTo(cross.y, 1);
+  await expect(page.locator('.wc-pane-comm > .wc-pane-btn-color')).toBeHidden();
   // Character has one (stage 77), UI none.
   await expect(gear(page, 'character')).toHaveCount(1);
   await expect(gear(page, 'ui')).toHaveCount(0);

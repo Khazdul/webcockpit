@@ -136,11 +136,12 @@ const BORDERLESS_CROSS = 2;
 
 /**
  * How far into the content the pane's close cross can be pressed, px: a
- * phone has none, a framed pane's is in the title row, a borderless one's
- * over the top row.
+ * phone has none, nor a docked pane with a heading (ADR 0178: the cross is
+ * in the heading row, above the content), a framed pane's is in the title
+ * row, a borderless one's over the top row.
  */
-export function crossDepth(where: { phone: boolean; framed: boolean; rowH: number }): number {
-  if (where.phone) return 0;
+export function crossDepth(where: { phone: boolean; framed: boolean; docked?: boolean; rowH: number }): number {
+  if (where.phone || where.docked) return 0;
   return where.framed ? FRAMED_CROSS : where.rowH + BORDERLESS_CROSS;
 }
 

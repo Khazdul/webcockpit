@@ -48,7 +48,8 @@ test('map search pane: Notes search, results with steps, marks until Clear, diac
 
   await page.evaluate(() => window.__wc!.shell.scripts.setEnabled('mapsearch', true));
   await expect(pane(page)).toBeVisible();
-  await expect(pane(page).locator('.wc-pane-frame')).toContainText('Map search');
+  // The title: the hood when it floats, the heading when docked (ADR 0178).
+  await expect(pane(page).locator('.wc-pane-title, .wc-pane-head-t').filter({ hasText: /\S/ })).toContainText('Map search');
   await expect(prows(page).nth(0)).toHaveText(/^ Query: +\[Find\] \[Close\]\s*$/);
   await expect(prows(page).nth(1)).toHaveText(/^ Search\s*$/);
   await expect(prows(page).nth(2)).toHaveText(/^ \(•\) Name +\( \) Exits\s*$/);
