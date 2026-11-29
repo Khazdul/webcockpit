@@ -249,3 +249,62 @@ list of its characters, and the server sees only encrypted blobs.
   off play. e2e: after the rent and MUME's close, and after an Exit while
   still connected, the record is in the account within 15 s without a
   reload.
+
+## Addendum (2026-11-29): parts E and F as built
+
+- **The picker's subject.** `usePickerModel` takes `who`, the looks
+  store and a plain `PickerSubject` (`name`, `race`, `subrace`, `sex`,
+  `level`, the bars as fractions), or a getter of one, plus an optional
+  `PickerMember` (`name`, `npc`) for another name. The game's are read
+  by `src/looks/picker-subject.ts` (`gameSubject`, a getter read at
+  every render so the dialog's Group row stays live as before;
+  `gameMember`, read when the picker opens, as the old `useMemo` did).
+  The race line on the Automatic card is `raceLine(race, subrace)`, the
+  same words the game state made. The dialog's key ring is
+  `usePickerKeys(model, root, setAt)`, shared with the page. The
+  in-game dialog and the phone's page are otherwise unchanged; their
+  e2e pass as before. `level` is carried but unused by the model: the
+  page draws its ring from the record (`ringOf`), with xp and tp.
+- **The page** (`src/chrome/frames/character-look.tsx`, `.css`, prefix
+  `wc-chl-`) is a frame of the start menu's stack in the large box with
+  History's width, pushed over the character page after the page's
+  looks store has read its record (so it opens on the stored look's
+  tab: Automatic without one). It uses the model with the record's
+  race, subrace, sex and level, full bars, and `canLeave` true (logged
+  in, no game). The selection previews on the page behind through the
+  store's preview; Back, Esc and Cancel drop it, Use this look stores
+  it with `own` (the character is yours) and pops: the `looks` item is
+  pushed as any change off play (e2e: in the account within 20 s). The
+  portrait and the ring moved from characters.tsx to
+  `character-portrait.tsx` for both pages.
+- **The share switch** on the page is the same setting
+  (`character.shareLook`) as the dialog's. On the start page nothing is
+  sent at once: the directory publishes the look when the character is
+  next in the game, as it does for a look chosen while logged out of
+  the game. The note says what others will see. Turned **off** on the
+  page, the start page has no directory feed to hear the setting, so the
+  page asks a directory of its own (`pageDirectory`) to unshare at once
+  (the DELETE of the rows and the image's copy), as `/privacy` promises.
+  A look chosen here that drops a shared own image lets the copy go at
+  the next report, in the game.
+- **Layout.** Wide: the 290 px preview column (the 236 px portrait with
+  a 62 px ring, then the map token and the Group row side by side) and
+  the tabs; the library grid takes `minmax(104px, 1fr)` columns, seven
+  at 1440 × 900 (and at a tablet's 768 portrait, nine), and scrolls in
+  its column. Under 720 px of the page's width, or under 560 px of the
+  window's height (a phone or tablet on its side), one column: the
+  116 px portrait, the map and the Group row in a row as on the phone's
+  look page, the body scrolls, the foot keeps the switch and the two
+  keys (two halves on a narrow page, one row in a low window). On a
+  phone (`html.wc-phone`) the tabs, chips, search and grid get the
+  phone look page's finger sizes (40, 32, 44 px; 56 px tokens).
+- **Tablets** checked at 1024 × 768, 768 × 1024, 800 × 1280, 1280 × 800,
+  1024 × 1366, 1366 × 1024 and 844 × 390, with and without touch: no
+  horizontal scroll on the overview, the character page or the look
+  page; the look page's low-window layout was the one fix.
+- **Privacy.** The account section of `/privacy` has a Characters row;
+  the page's date is the newest of its sections' dates
+  (`latestChange`), so a later section's change is not hidden by an
+  older one's. About has a Characters row in "What is inside"; the
+  README a Characters paragraph. The account page lists no kinds, so it
+  has no count of characters.

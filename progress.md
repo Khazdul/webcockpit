@@ -87,7 +87,7 @@
 | 81 | Layout presets, tokens in Comm, shared own images | Released 0.25.0 (2026-11-29; its presets replaced by stage 83's Default and own layouts); the owner's two-browser test of shared own images is still to do; ADRs 0174–0177 | `docs/stages/81-presets-and-comm-tokens.md` |
 | 82 | The dock as one unit | Released 0.25.0 (2026-11-29) with stage 83's follow-up: Iron, Braid, Light with Paper, the Dock popup, the weather's rims; ADR 0178 | `docs/stages/82-the-dock-as-one-unit.md` |
 | 83 | Dock follow-up (the owner's feedback on stage 82) | Released 0.25.0 (2026-11-29): smooth dock resize, a grip texture on hovered headings, Iron's inside as the lantern, dock columns and splits (ADR 0179; settings version 12), docking from anywhere over a dock, the Docks tab in Settings, Default and three own layouts. The owner will come back to the docks' visual parts | `docs/stages/83-dock-follow-up.md` |
-| 84 | Characters: your characters on the start page | In progress: parts A–D built (2026-11-29); E–F next. ADR 0180 | `docs/stages/84-characters.md` |
+| 84 | Characters: your characters on the start page | Built (2026-11-29), parts A–F, on main, not pushed; waiting for the owner's test (test guide in the stage file). ADR 0180 | `docs/stages/84-characters.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -207,6 +207,27 @@ with no stage of their own. Remove a line when it is done.
   refuse that in a worktree.
 
 ## Session log
+
+### 2026-11-29 (night) — Stage 84 parts E and F: the portrait page, tablets, docs
+
+- **Done:** E: the look picker's model takes `who` + a plain
+  `PickerSubject` (the game's read by `src/looks/picker-subject.ts`),
+  `usePickerKeys` shared; "Look for <Name>" (`character-look.tsx`) opened by
+  PORTRAIT, on the stored look's tab, Use stores the look (synced) and the
+  page and slip show it; one column on a phone and in a low window. F:
+  tablets checked (7 sizes, touch and not), About, `/privacy` (Characters
+  row; the date is the newest section's), README, cloud inventory; the
+  switch turned off on the page unshares at once. Test guide written.
+- **Tests:** vitest 6717 green; build green; full e2e (5 workers, port
+  5291) 2381 passed, 4 failed: `about.spec` ×2 (the new About row, spec
+  fixed, passes), `profile-apply.spec:121` firefox (passes alone),
+  `looks-own.spec.ts:193` chromium (fails as before the stage; its map
+  pixel check, unchanged by the refactor).
+- **Next:** the owner's test (stage file's Test guide), then a release on
+  his word.
+- **Open:** `looks-own:193` chromium; the start page's unshare has no e2e
+  (the fake has no `looks` flag).
+- **Commits:** ec72741f, d4936a31, 38b41570, bccc101f, the unshare fix, and this one.
 
 ### 2026-11-29 (later) — Stage 84 parts C and D: the Characters pages
 

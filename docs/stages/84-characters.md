@@ -7,7 +7,7 @@ characters as cards. Each card opens a full page: the character's stats
 a timeline, notes and the portrait. The game fills these pages while you
 play. This file is the spec and the brief for the build.
 
-**Status: planned (2026-11-29).** Three mockup rounds were held, and round 3
+**Status: built (2026-11-29), parts A–F; waiting for the owner's test.** Three mockup rounds were held, and round 3
 was approved by the owner ("Det här ser bra ut. Kör vidare."). The technical
 decisions are in ADR 0180.
 
@@ -474,12 +474,149 @@ latest text.
   helpers shared with part B's in `characters-play.ts`). ADR 0180 addenda
   "%P measured live" and "parts C and D as built". Screenshots
   `built-page.png`, `built-phone-page.png`, `built-phone-page-scroll.png`.
-- [ ] E. Portrait page (picker refactor)
-- [ ] F. Phone, tablet, docs, full e2e, test guide
+- [x] E. Portrait page (2026-11-29). The picker's model takes `who` and a
+  plain `PickerSubject` (`src/looks/picker-subject.ts` reads the game's);
+  the dialog's keys are `usePickerKeys`; "Look for <Name>"
+  (`src/chrome/frames/character-look.tsx`) in the large box, opened by
+  PORTRAIT, on the stored look's tab; Use stores the look (synced) and the
+  page and the slip show it; one column on a phone. e2e
+  `characters-look.spec.ts`; the in-game picker's e2e pass. Screenshots
+  `built-picker.png`, `built-picker-phone.png`. ADR 0180 addendum "parts E
+  and F as built".
+- [x] F. Phone, tablet, docs, full e2e, test guide (2026-11-29). Tablets
+  checked at 1024 × 768, 768 × 1024, 800 × 1280, 1280 × 800, 1024 × 1366,
+  1366 × 1024 and 844 × 390, touch and not: no horizontal scroll; the look
+  page got a low-window layout. About, `/privacy` (a Characters row; the
+  page's date is the newest section's), the README, the cloud data
+  inventory; the account page lists no kinds. Full e2e at 5 workers: 2381
+  passed, 4 failed; alone: `about.spec` (both browsers, the new About row:
+  the spec updated) and `profile-apply.spec:121` (firefox, passes alone)
+  done; `looks-own.spec.ts:193` (chromium) still fails as before the
+  stage (its map-pixel check, not the picker).
 
 ## Test guide
 
-Written at the end of part F.
+Built on 2026-11-29, parts A–F. Everything is on `main` (not pushed). Not
+on staging and not released.
+
+### Before you start
+
+- **Restart your dev server on 5173**: it serves the version it was
+  started with and knows nothing of this stage. The Characters page needs
+  an account, so start it with the local Worker: `npm run dev:cloud`, and
+  once give the local database the flags `accounts` and `sync`:
+  `npx wrangler d1 execute DB --local --command "INSERT OR REPLACE INTO flag VALUES ('accounts', 1), ('sync', 1)"`.
+  Then make an account (or log in to the one you made before) from the
+  start menu's owner row.
+- Desktop: <http://localhost:5173/>, real MUME, Rasta (or any character
+  of yours). A second browser (or a private window) on the same address
+  for the sync tests.
+- Logged out nothing is collected and the row is not there: that is
+  intended.
+
+### 1. The row and the overview
+
+1. Logged in, the start menu has **Characters** (letter R) directly under
+   your account's row, with the count as its note, e.g. "(3)"; none
+   before your first character.
+2. Open it: the large frame "Characters", your account name and "N
+   characters". With no records: "Play a character while logged in and it
+   shows up here."
+3. The slips: portrait, name, L74, "Tarkhnarb orc · 58, 2nd age", the
+   seven %G values, "played … ago" and the last area. Highest level first,
+   then the name; three columns at full width, two narrower.
+4. Keys: arrows (↑ ↓ by the columns), Home, End, Enter opens, Esc back.
+
+### 2. Playing Rasta while logged in creates and updates his card
+
+1. Log in to MUME as Rasta from the start page. The hidden login poll
+   now also asks `%B | %b | %P` (base, rerolled, play time); nothing shows
+   in the game text.
+2. Type `info` once: its "You have played 2 months, 8 days …" line becomes
+   the Played row's words (without it the row shows the hours of `%P`).
+3. Walk a bit, then `rent` at the Orc Sleeping Warrens (or any keeper):
+   the rent is written at once. MUME closes the connection; go back to
+   the start page.
+4. Characters → Rasta: "As of" is the time of the rent. Whereabouts has
+   the last room, area, "Rented at", "Rent a day" with the coins and
+   "Money lasts" ("ten months"); the Timeline has "Rented at the Orc
+   Sleeping Warrens, Goblin-town" (and "First seen by MUME Cockpit …" the
+   first time).
+
+### 3. The character page
+
+1. Head: the large portrait with the level ring (gold xp, teal tp), the
+   name, "Rasta Fari", "male Tarkhnarb orc · Champion", "As of …", and
+   PORTRAIT, RUNS n, REMOVE in one row.
+2. STATS for Rasta should read:
+   - BASE `%B` 14 15 16 8 10 16 8
+   - REROLLED `%b` the same (he never rerolled)
+   - TRAINED 15 15 16 11 11 15 8
+   - AGE +1.0 +1.0 · +0.3 +1.0 +1.0 +0.3
+   - CURRENT `%G` 16 16 16 11 12 16 8
+3. AGE: years, months, days; "2nd age · 3rd at 64"; the seven phases
+   with the current one marked; POINTS and REGEN for HP, mana and moves
+   (green up, red down).
+4. LIFE AND BELONGINGS: alignment (reddish when evil), purse, citizen,
+   height · weight, played, experience, travel points, war fame.
+
+### 4. Notes sync to a second device
+
+1. On Rasta's page press N (or click NOTES) and type a line. It is saved
+   a second after the last key.
+2. In the second browser, log in to the same account, Characters →
+   Rasta: the note is there within a few seconds (a reload if it is not).
+   Type there; the first browser shows it when it is open on the page.
+
+### 5. RUNS, REMOVE and coming back
+
+1. RUNS (with the count of Rasta's runs) opens History on Sessions with
+   Rasta's pill chosen. All takes the filter off; Esc goes back.
+2. REMOVE asks: "Remove Rasta from your characters? The notes and the
+   timeline go. Your runs stay in History. Rasta comes back if you play
+   it again while logged in." Remove: back on the overview, Rasta gone
+   (also in the second browser after a sync).
+3. Play Rasta again while logged in and leave the game: he is back, with
+   a fresh timeline and no notes.
+
+### 6. PORTRAIT: "Look for Rasta"
+
+1. PORTRAIT opens "Look for Rasta" in the same frame: the preview column
+   (the large portrait with the ring, the map token, the Group row) and
+   the tabs Automatic, Library, My images. It opens on the tab of his
+   current look with nothing newly chosen.
+2. Library: chips (Orcs …), Male/Female, Mounts/Mobs, the search; seven
+   columns at full width. Pick one: the preview follows.
+3. Cancel (or Back, or Esc): the page shows the old portrait.
+4. Pick again and **Use this look**: back on the page with the new
+   portrait; Back: the slip shows it too. Start the game as Rasta: the
+   Character pane has the same look, and the second browser gets it
+   with the sync.
+5. My images: your shelf (Add image works as in the game's dialog).
+6. The switch "Show my look to other MUME Cockpit players" is the same
+   setting as in the game's dialog.
+
+### 7. Phone and tablet
+
+1. Phone (or the browser's device mode, 390 × 844): the row, the
+   overview in one column, the page in the order head, buttons,
+   Timeline, Age, Stats, Life, Whereabouts, Notes; PORTRAIT gives the
+   look page in one column, the preview's three pieces in a row, the
+   switch and Cancel / Use this look at the foot.
+2. A tablet (iPad or 1024 × 768, 768 × 1024, both ways): two columns of
+   slips, the page in three columns or one; the look page side by side
+   or one column. On its side (a low window) the look page is one column
+   that scrolls with the foot in one row.
+
+### Feedback wanted
+
+- The overview and the page with your own characters: is anything you
+  care about missing or wrong (the stats columns, Played, Whereabouts)?
+- The timeline's entries after a few days of play: too many, too few?
+- The look page: is it the in-game picker you know, at the right size?
+- Phone and tablet: a yes or no on the layouts.
+- Whether this goes into the next release (the kind `character` is open
+  with no flag: an older client skips it).
 
 ## Owner feedback
 
