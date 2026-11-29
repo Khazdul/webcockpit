@@ -49,7 +49,7 @@ Not a spec §5 row. It answers the owner's feedback on stage 82
       read, `allocate`, and the cockpit, dock layer, handles and
       weather made to run on it with today's behaviour. Unit tests;
       the existing e2e green.
-- [ ] **I2 — Docking and resizing** (feedback 3; ADR 0179). The drop
+- [x] **I2 — Docking and resizing** (feedback 3; ADR 0179). The drop
       targets (a float docks from anywhere over a dock, Shift floats;
       the game side of a pane splits it; the screen edge and the game
       edge make a whole column), proportional resize from the dock's
@@ -339,9 +339,144 @@ and the app on them; ADR 0179's addendum has the rules that were added)
   split that dissolves leaves its track at the split's width (66 cells
   of plain panes where the lanes model folded to one 33-cell lane).
 
+**I2** (branch `stage-83-i2`; the drop targets, the preview and the
+edge resize of ADR 0179; the geometry is `src/layout/drop-zones.ts`, the
+dispatch `Cockpit.dropTarget`)
+
+- **Where a pane lands** (a right dock; mirrored and turned for the
+  others), for a docked and a floating pane alike, from the moment the
+  pointer is over a shown dock:
+  - *Over a pane*, by the edge of its box the pointer is nearest (px).
+    The side toward the game wins while it is nearer than both ends of the
+    pane along the dock, at most a third of the pane in (`GAME_BAND`): a
+    plain pane is split in two (`splitPane`), a pane in a split gets a new
+    part beside its part. The side toward the screen edge the same way, a
+    quarter in (`EDGE_BAND`), only for a pane in a split whose part is not
+    at the dock's screen edge: a new part there. Everywhere else the upper
+    half is "before", the lower "after". In a 33 × 10 cell pane the game
+    region is a triangle 9 cells deep at mid height; in a tall pane it is
+    11 cells deep.
+  - *The dock's band at the screen edge*: its last two columns (one
+    when the dock is under 20 wide), the last row of the bottom dock (half
+    a row when it is under 6 high), the first half row of the top dock: a
+    new track of the dock's whole length there (`edgeBandCells`).
+  - *The dock's edge strip toward the game*: the gap cell where the border
+    is drawn and one column beyond it into the game (side docks, 2
+    columns in all), the gap row and half a row beyond it (top and bottom,
+    1.5 rows): a new track at the game edge (`gameStripReach`).
+  - A split's first and last row (columns in the top and bottom docks) are
+    the strips of I1, before any pane region.
+  - A new track has the dock's default size, the game's spare room when
+    that is less, and is no target when the pane's minimum does not fit
+    (the pointer then gives what lies under it: the pane's regions, or a
+    float). A pane that is alone in a track of the same dock takes the
+    track along at the size it has.
+  - A target that would change nothing falls through to the next rule and
+    in the end to no target (a pane over its own box).
+  - Shift: the pane floats at the pointer, from a dock or from a float,
+    over a dock and over a hidden dock's edge zone alike. The cockpit
+    listens for the key on the document while it lives and looks up the
+    target again with the pointer's last place.
+- **Tried and changed.** (1) A side bias of 2 (the side wins while nearer
+  than twice the distance to an end): a pane is dragged by its title,
+  which stands at the game side of a right dock's panes, and a drag
+  straight up to reorder then split the pane it ended over (the old
+  layout e2e did exactly that). 1 is the owner's "nearest the side".
+  (2) The game strip reaching one column into the dock: the first column
+  of a pane then made a whole track where the pane's own game side should
+  split it. Now the dock's border is the line: inside it the pane under
+  the pointer, outside it the whole dock.
+- **The preview.** Every dock target shows the insertion bar and a dashed,
+  tinted outline (`.wc-drop-bar` and `.wc-drop-ghost`, both with
+  `data-kind`: `dock`, `span`, `split`, `part`, `track`). The outline is
+  the box the pane gets: its size and its place across the dock from the
+  layout after the drop (one `allocate`, kept per target while the layout
+  stands), laid *along* the dock where the drop is on the layout as it is
+  now (over the pane that is split, over the split that gets a part, over
+  the dock's whole length for a track, from the insertion line for a place
+  in a stack). The plain "box after the drop" was tried first: when the
+  dragged pane leaves a stack of the same dock everything below moves up,
+  and the outline then lay far from the pointer. The bar: across the stack
+  for a place in it, along the game side of the one pane for a split,
+  along the side of the part for a new part, along the dock's whole edge
+  for a track. A float's outline is solid and has no tint. The split, part
+  and track outlines are tinted stronger (24 % of the accent) than a place
+  in a stack (14 %).
+- **Resizing.** The dock's edge calls `scaleDock` with every shown track's
+  size at the press; a bar track (only bare script panes) is `fixed`,
+  unless the dock shows only bars (the innermost then follows, as a lone
+  bar did). The total is clamped between the tracks' minimums and what
+  the game's minimum leaves. One model operation and one allocation a
+  pointer step, as before; `holdSize` is untouched. Track and part
+  boundaries keep their own drags.
+- **Model.** One change: a pane that splits another takes that pane's
+  `desired` (`splitPane`), so the split is as long as the pane was and
+  the track's other panes keep their boxes. With its own default a float
+  dropped on Timers made Timers and the float taller and squeezed the
+  rest.
+- **Bent from the ADR.** (1) The ADR gives a new whole track only at the
+  dock's two edges; I1's "new track from a plain track's own edge bands"
+  is gone, so a track cannot be put *between* two tracks by a drop (drop
+  at an edge, or use a split). (2) With a bar track at the screen edge,
+  the dock's screen-edge band belongs to the bar's rule (the pane joins
+  the next track in, or opens a track just inside the bar), as before: a
+  whole track outside a bar is not offered. A bare script pane dragged
+  over a bar gets the ordinary rules. (3) "The dock grows by a new
+  column" holds while the game has room; a pane moved from a track of its
+  own keeps that track's size, so then the dock does not grow.
+- **What a player can notice.** A floating pane docks wherever the bar
+  shows, anywhere over a dock; moving a float that lies over a dock docks
+  it unless Shift is held. Dragging a title straight up or down still
+  reorders. The game side of a pane splits it and the rest of the dock
+  stays as it is. Dragging the dock's edge widens every column.
+- **Tests.** Unit: `layout-drop-zones` (new), `panes` (the drop targets,
+  rewritten), `layout-model` (`splitPane`'s desired). e2e:
+  `dock-drop.spec.ts` (new: each kind of target from a float, Shift, a
+  new part from either side, the proportional edge with two tracks and
+  with a split, the widths when panes are hidden, the bottom and the top
+  dock), `layout.spec.ts` (the tests that used the old bands and the
+  float's edge zone).
+
 ## Test guide
 
-(written as the parts land)
+### Docking and resizing (part I2)
+
+Open the client, connect or load a log, and make a pane float (drag it
+by its title out over the game text).
+
+1. Drag the float in over the right dock. As soon as the pointer is
+   inside the dock a bar and a dashed, tinted box show where it lands;
+   it does not have to go to the screen edge.
+2. Over a pane, near its top or bottom: the bar lies across the dock,
+   the pane goes above or below.
+3. Over a pane, nearest its left side (the side toward the game text):
+   the box covers half of that pane only. Drop: that pane alone is two
+   columns, the dock is as wide as before, the other panes have not
+   moved. (`docs/stages/img/83-i2-split.png`)
+4. At the screen edge (the dock's last two columns): the box runs the
+   dock's whole height. Drop: a new column of the whole height at the
+   screen edge. (`83-i2-column-edge.png`)
+5. On the dock's border toward the game text (the line itself, or just
+   outside it): the same, a whole column next to the game.
+   (`83-i2-column-game.png`)
+6. With Group and Spells side by side: drop on the left or right side of
+   one of them: a third part in that row. (`83-i2-part.png`)
+7. Hold Shift while dragging over the dock: the pane floats there. Let
+   go of Shift before dropping and the dock target is back.
+8. Make two columns (step 4), then drag the dock's edge toward the game:
+   both columns change width, in proportion. Do the same with Group and
+   Spells side by side in one column.
+9. Hide Group (its cross) while it lies beside Spells: Spells takes the
+   width, the dock is as wide as before. Hide every pane of one whole
+   column: that column goes and the dock is narrower by it.
+10. The same in a bottom or top dock: the side of a pane toward the game
+    text (its upper side in the bottom dock) splits it; the screen edge
+    and the border toward the game make a whole row.
+
+Feedback wanted: are the targets where the hand expects them (the split
+region is the pane's side nearest the game, up to a third of the pane;
+the whole-column band at the screen edge is two columns)? Is the preview
+enough to tell a split from a whole column before dropping?
 
 ## Owner feedback
 
