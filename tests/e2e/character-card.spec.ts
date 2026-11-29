@@ -900,6 +900,57 @@ test('G3: the gear’s Stones switches: Buffs off hides the buff stones live, Fl
   await expect(pop).toBeVisible();
 });
 
+test('stage 86: spells, stored spells and charmies as stones; Auto follows the Spells pane; a charmie’s × forgets it', async ({ page }) => {
+  const game = await play(page);
+  await page.evaluate(() => {
+    const t = window.__wc!.app.game.timers;
+    const now = Date.now();
+    t.debugAdd({ id: 'e2e-spell', name: 'armour', group: 'spell', startedAt: now - 60_000, expiresAt: now + 540_000, expected: 600_000, tracked: true });
+    t.debugAdd({ id: 'e2e-stored', name: 'fireball', group: 'stored', startedAt: null, expiresAt: null, expected: null, tracked: false });
+    t.debugAdd({ id: 'e2e-blind', name: 'an orc', group: 'blind', startedAt: now, expiresAt: now + 60_000, expected: 90_000, tracked: true });
+  });
+  // A controlled mob follows without a charm cast: the charm tracker's own cell.
+  game.play(`An enslaved shadow starts following you.\r\n\r\n${PROMPT}`);
+  // Auto, the Spells pane closed (`play` turns it off): the three, never the blind.
+  await expect.poll(() => ids(page)).toEqual(['e2e-spell', 'e2e-stored', 'charm:1']);
+  await expect(stone(page, 'e2e-spell')).toHaveAttribute('data-tone', 'spell');
+  await expect(stone(page, 'e2e-stored')).toHaveAttribute('data-tone', 'stored');
+  const charm = stone(page, 'charm:1');
+  await expect(charm).toHaveAttribute('data-tone', 'charm');
+  await expect(charm).toHaveAttribute('data-state', 'still');
+  await expect(charm).toHaveAttribute('data-tip-title', 'Enslaved shadow');
+  // Each tone has its group's colour.
+  const tone = (id: string) => stone(page, id).evaluate((e) => getComputedStyle(e).getPropertyValue('--c').trim());
+  const tones = [await tone('e2e-spell'), await tone('e2e-stored'), await tone('charm:1')];
+  expect(new Set(tones).size).toBe(3);
+  for (const c of tones) expect(c).not.toBe('');
+  // The tooltip: the group and the time.
+  await stone(page, 'e2e-spell').hover();
+  await expect(page.locator('.wc-ptip')).toContainText(/Spell · \d+:\d\d left/);
+
+  // The Spells pane opens: Auto hides them; it closes: they are back.
+  await page.evaluate(() => window.__wc!.settings.update({ panes: { timers: { on: true } } }));
+  await expect(page.locator('.wc-pane-timers')).toBeVisible();
+  await expect.poll(() => ids(page)).toEqual([]);
+  // Always: beside the open Spells pane too.
+  await page.evaluate(() => window.__wc!.settings.update({ character: { stones: { spells: 'always' } } }));
+  await expect.poll(() => ids(page)).toEqual(['e2e-spell', 'e2e-stored', 'charm:1']);
+  await page.evaluate(() => window.__wc!.settings.update({ character: { stones: { spells: 'auto' } }, panes: { timers: { on: false } } }));
+  await expect.poll(() => ids(page)).toEqual(['e2e-spell', 'e2e-stored', 'charm:1']);
+
+  // The charmie's × (on hover, as a herblore's) forgets it, as the Spells pane's ×.
+  await expect(stone(page, 'e2e-spell').locator('.wc-cc-stx')).toBeHidden();
+  await charm.hover();
+  const x = charm.locator('.wc-cc-stx');
+  await expect(x).toBeVisible();
+  await x.click();
+  await expect.poll(() => ids(page)).toEqual(['e2e-spell', 'e2e-stored']);
+  expect(await page.evaluate(() => window.__wc!.app.game.timers.view().cells.charm.length)).toBe(0);
+  // Off: none.
+  await page.evaluate(() => window.__wc!.settings.update({ character: { stones: { spells: 'off' } } }));
+  await expect.poll(() => ids(page)).toEqual([]);
+});
+
 test('G4: every click sends its exact command; berserk and the fight have none', async ({ page }) => {
   const game = await play(page);
   const el = (id: string) => card(page).locator(`[data-click="${id}"]`);
