@@ -6,6 +6,11 @@ decisions. It is a plan, not a contract: where the code disagrees,
 follow the code, and log the change in the stage file under "Decisions
 made in the build".
 
+Names that do not exist yet, besides the new modules: `PaneShell.docked`,
+`PaneBox.docked`, the `bare` input to `allocate`, `host.docks`,
+`DOCK_HEAD_ROWS`, `data-titled`, `data-docked`. Line numbers below are
+approximate.
+
 Theme ids in code are `iron`, `braid` and `light` (the UI names Iron,
 Braid, Light; the mockups' working names were Lyktans kant, Flätband,
 Ljuskant, variants 31, 32, 33).
@@ -21,8 +26,8 @@ pointer move/up, `softGrip`; `model.ts` in parts), `src/panes/`
 parts of `comm.css`, `character.css`, `character-layout.ts`, `map.ts`,
 `script-pane.ts`), `src/settings/types.ts` and `migrate.ts`,
 `src/weather/` (`protocol.ts`, `geometry.ts`, `weather.css`,
-`worker/env.ts`, `glint.ts`, `rimshape.ts`, parts of `engine.ts` and
-`weather.ts`), `src/menubar/panes-popup.ts`, `src/share/shared-panes.ts`,
+`worker/env.ts`, `worker/glint.ts`, `worker/rimshape.ts`, parts of
+`worker/engine.ts` and `worker/weather.ts`), `src/menubar/panes-popup.ts`, `src/share/shared-panes.ts`,
 `replay-settings.ts`, `src/player/fit.ts`, `desk-lens.ts`, ADR 0091.
 
 **Not read, so check before relying on the plan there:**
@@ -181,14 +186,15 @@ content", true for framed and for docked with a heading.
 
 - Content CSS and JS that key on `:not([data-framed])` to mean "the
   hover set and grip lie over my top row" move to
-  `:not([data-titled])`: `comm.css` (4 selectors), `character.css` (4),
+  `:not([data-titled])`: `comm.css` (six selectors in three
+  rules, lines 669–680), `character.css` (4),
   `character.ts` (`framed`, `crossDepth`), `script-pane.ts` (`soft`),
   `cockpit.ts` (`softGrip`).
 - `data-framed` keeps meaning "lantern frame".
 - In `layout.css` and `weather.css` every borderless rule
   `:not([data-framed])` becomes `:not([data-framed], [data-docked])`.
-  **Must not be missed:** the four borderless-glass selectors in
-  `weather.css` would otherwise put a `backdrop-filter` on every docked
+  **Must not be missed:** the three borderless-glass selectors in
+  `weather.css` (lines 76, 82, 83) would otherwise put a `backdrop-filter` on every docked
   pane.
 
 ### Drag in and out
@@ -204,7 +210,7 @@ the dock layer follows in the same frame.
 - Resize between stacked panes: the handle is centred on the separator;
   the `borders()` extra bands in `renderHandles` go for docked panes.
 - Lane split: a handle 1 cell wide on the boundary; it draws a faint
-  line only on hover or while dragged.
+  line only while the pointer is on it or drags it.
 - Dock size: the edge strip's handle (exists today).
 - Hot look: handles get `data-kind` and draw their own amber or faint
   line on `:hover` and `[data-hot]`; the cockpit re-marks the dragged
@@ -248,10 +254,13 @@ on `.wc-dock-surface`, the element that carries the clip (as
   With the weather off: no blur, an opaque fill, as today. Themed has no
   filter.
 - **Trap:** nothing on `.wc-dock` or above it may get `filter`,
-  `opacity`, `mask`, `clip-path`, `transform` or `will-change`.
+  `opacity`, `mask`, `transform` or `will-change`, and no `clip-path`
+  except the float holes' one below.
 - **Float holes:** `float-holes.ts` adds `:scope > .wc-dock` to what it
-  clips (as a pane, not text) and marks it `data-weather-under`, so the
-  dock goes to flat glass while a glass float lies over it.
+  clips (as a pane, not text: its inline `clip-path` on the element
+  itself) and marks it `data-weather-under`, so the dock goes to flat
+  glass, without the blur, for as long as a glass float lies over it.
+  The clip and the blur are therefore never on at the same time.
 - Per-dock surfaces, not one full-cockpit surface (that would put the
   whole game text inside the filter's bounds).
 
@@ -311,8 +320,11 @@ read: verify the `newer` path.
 - `LayoutSnapshot` gains `dockLook?: DockLook`. Absent in an old undo
   slot means "leave as is"; `sameLayoutState` ignores it then.
 - `LayoutPreset` gains `dockLook: Partial<DockLook>` without `theme`.
-  `presetState(p, current)` fills missing keys from the current state so
-  `activePreset` still matches.
+  `presetState(p)` takes one argument today (`preset-state.ts`, line 54)
+  and is called in loops by `applyPreset` and `activePreset`; it becomes
+  `presetState(p, current)`, which fills missing keys from the current
+  state so `activePreset` still matches, and those callers change with
+  it.
 - Values: Standard and PvP `{ color: 'black', border: true, background:
   'glass' }`; Airy `{ border: false, background: 'clear' }`.
 
@@ -378,6 +390,9 @@ One optional field on `PaneGeom`; a dock is sent as one more entry.
   `weather.ts` (snow dust only on `t` rims, eaves and drips only on `b`
   rims, the lightning rim bands), `sky.ts` (the top-rim lift and the
   `beamHits` sides), `fog.ts:412` (tops only where there is a `t` rim).
+  All of these are under `src/weather/worker/`. `sky.ts` and `fog.ts`
+  were only grepped, not read: read them before trusting these two
+  points.
 - `paneTintRects`: with `rims`, the whole box.
 - The `env.panes.find(id === 'comm' | 'map')` lookups already tolerate a
   miss.
@@ -402,7 +417,11 @@ with `border: 0`, `bg: null`.
   stored `border`. Unverified: that the `border` argument reaches the
   surface on every run and not only at first placement (check
   `script-surface.ts`, `host.ts`). `isBarLane` keys on the bare flag.
-  The Lua manual's text for `border` needs an update.
+  The Lua manual is `src/editor/lua-api.ts` (lines 693–716): the text
+  for `border` needs an update, and so does the sentence near line 716
+  that says a pane's buttons colour it or drop its border, which is no
+  longer true for a docked pane. The rule for which panes are bare is in
+  the stage file ("Bare script panes") and wins over this bullet.
 - **Borderless hover titles and the outline.** The hover outline and the
   borderless cross and button rules exclude `[data-docked]`.
 - **Map.** `fitFrame` already falls back to content cells when unframed;
@@ -425,10 +444,12 @@ with `border: 0`, `bg: null`.
 - **Veil-watch and float holes.** The dock is clipped under glass
   floats; veils stay text-only. Watch Firefox cost for a path clip on a
   large textured surface.
-- **Phone and tablet (ADR 0136, 0140).** Check which of them use
-  `allocatePhoneGame` and never dock; they are untouched as long as the
-  resolver is driven by placement. Unit test: a phone cockpit never sets
-  `data-docked`.
+- **Phone and tablet (ADR 0136, 0140).** Both use `allocatePhoneGame`
+  (`src/core/device.ts` turns `phone` on with `tablet`; `cockpit.ts`
+  lines 106–108) and never dock; they are untouched as long as the
+  resolver is driven by placement. Only `?tablet=desktop` and a phone in
+  "Desktop site" mode reach the docked path. Unit test: a phone cockpit
+  and a tablet cockpit never set `data-docked`.
 - **Player and run log.** The desktop player uses `Cockpit` (with
   `squeezeSides`) and gets the new docks. The shared replay floats Group
   and Timers and uses the lens for the map (`desk-lens.ts`): lantern
@@ -457,13 +478,30 @@ with `border: 0`, `bg: null`.
 | **A1** | Pure geometry: docked chrome in `allocate` (heading, insets, edge row in the `screen` case, `bare` input), `PaneBox.docked`, `model.ts` sizes, `dock-frame.ts`, `metrics.ts` | `layout/allocate.ts`, `model.ts`, new `dock-frame.ts`, `dock-themes/metrics.ts` | Rewrite `layout-allocate.test.ts`. New `dock-frame.test.ts` (right-only in both input cases, all four, left+bottom, top-only, collapsed, slack). New `dock-metrics.test.ts` (dpr 1/1.25/1.5/2 × sizes 6–32: whole device px, square joints). | With A2 |
 | **A2** | Data: `dockLook`, migrate (v10), `paneLook` and all call sites, VIEW and replay keys, presets and undo | `settings/types.ts`, `migrate.ts`, `theme/apply.ts`, `panes/shade.ts`, `pane-theme.ts`, `ui.ts`, `comm.ts`, `map.ts`, `player/fit.ts`, `share/replay-settings.ts`, `layout/presets.ts`, `preset-state.ts` | Migrate (default, garbage), `theme-apply`, `layout-presets`, `shared-panes`, `player-app` | With A1 |
 | **A3** | DOM: `pane.ts` docked mode, `data-titled`, `dock-layer.ts`, `docks.css` base look, CSS exclusions, handles, float-hole clip, the weather's interim handling. **Testable:** the app runs with unified docks in a plain look. | `panes/pane.ts`, `layout/cockpit.ts`, `layout.css`, new `dock-layer.ts`, `docks.css`, `float-holes.ts`, `weather/weather.css`, `geometry.ts`, `comm.css`, `character.css`, `character.ts`, `script-pane.ts` | `panes.test.ts`, `float-holes.test.ts`. Fix the e2e list in §5. New `dock-look.spec.ts`: strips abut the game rect; the surface reaches the cockpit edges; no `backdrop-filter` on docked panes and one per dock with weather; a float keeps its lantern; drag out and in switches chrome; the game rect is equal with border on and off. | After A1 and A2, alone |
-| **B** | Iron, dark: profile, mitres, paper, scored separators, title pool, glass / clear / themed, border off, hot states. **The owner sees the default.** | `dock-themes/iron.css`, a little of `dock-layer.ts` | e2e screenshots per state into `docs/stages/img/`; a joint pixel check at dpr 1 and 2; the band's pixel row against the mock's (444444 1d1d1d 313131 090909 on Plain at dpr 1) | With C and D |
+| **B** | Iron, dark: profile, mitres, paper, scored separators, title pool, glass / clear / themed, border off, hot states. **The owner sees the default.** | `dock-themes/iron.css`, a little of `dock-layer.ts` | e2e screenshots per state into `docs/stages/img/`; a joint pixel check at dpr 1 and 2; the band's pixel row against the mock's (see "Iron's band" under the table) | With C and D |
 | **C** | UI: the Dock button and popup, the Panes popup "Docks" section, preset values | `menubar/panes-popup.ts`, popup CSS, `layout/pane-buttons.ts`, `model.ts` (`lookPatch`), `cockpit.ts` (`attach`, `syncLook`) | `pane-buttons.test.ts`, `pane-buttons.spec.ts`, `layout-presets.spec.ts`, `popup-focus.spec.ts` | With B and D. In `cockpit.ts` only `attach` and `syncLook`. |
 | **D** | Weather: `rims` protocol, `host.docks`, worker touch points | `weather/protocol.ts`, `geometry.ts`, `index.ts`, `worker/*` | `weather.test.ts`, `weather-engine.test.ts` (rims in `geometryDiff`, `rimRects` spans, scene and rim lists), `weather.spec.ts` | With B and C; needs A3's `weatherGeometry()` |
 | **E1** | Light, dark | `dock-themes/light.css` | Screenshots | With E2 |
 | **E2** | Braid, dark: generator, masks, contour clip (spike first: clip + backdrop-filter in Chromium, fill in Firefox) | `scripts/build-dock-braid.ts`, `braid.gen.css`, `braid-contour.gen.ts`, `braid.css`, the contour hook in `dock-layer.ts` | Generator byte test, contour path unit test, screenshots | With E1. Agree the contour hook's signature in B. |
 | **F** | Paper counterparts of the built themes | The theme files | Contrast checks as ADR 0123 "Paper", screenshots | One worktree per theme |
 | **G** | Player and replay e2e, screenshot scripts, performance numbers, ADR addenda (0065, 0091, 0095, 0123, 0175), the Lua manual, the final test guide | `tests/e2e/player*`, `scripts/*-shots.ts`, docs | Full e2e, alone at 5 workers | Last |
+
+**Iron's band, the reference pixels.** Measured in the mock at device
+scale 1, Plain, themed background, black page, default layout: the right
+dock's edge, read from the game toward the panes at one height, is
+`#000000` (free), `#444444` (the lit hairline), `#1d1d1d` (the body's
+game half), `#313131` (the body's pane half), `#090909` (the dark
+hairline), `#000000` (the contour), then the paper. In
+`notes/research/dock-mockups/round1-src/work-05/default.png` that is
+x = 1103…1106 at y = 600, and the same pixels come out of
+`round4-final.html?v=31`. The alternation of a darker and a lighter half
+is what the owner asked to keep (it looked "too smooth" without it). On
+the left and top sides the order is mirrored.
+
+**Paper before part F.** A3's base look must be readable on Paper: add
+to `dock-look.spec.ts` a check on the light page that a heading's title
+has a contrast of at least 4.5 against the dock surface behind it, in
+glass and in themed.
 
 Performance in G uses the tools in `notes/research/balloons/pacing/` and
 the weather benches: against `main`, glass with rain, in Chromium and
