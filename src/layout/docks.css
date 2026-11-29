@@ -59,6 +59,29 @@
   inset: var(--reach, 0px);
 }
 
+/* The ink of the surface's noise textures (dock-themes/texture.ts, stage
+ * 83 H). A theme declares `--dock-fibres-ink` on its `.wc-dock-tex` and
+ * `--dock-wash-ink` on its `.wc-dock-light`; as the layer's `color` (it has
+ * no text) the browser resolves it, the dock layer reads it (`syncInk`)
+ * and gives the surface the images `--dock-fibres` and `--dock-wash` in
+ * that colour, which the theme tiles as a `background`.
+ * Never a `mask` with an SVG filter on a layer that resizes with a dock:
+ * Firefox rasters the masked layer again at every step of a resize, the
+ * filter with it (230–500 ms a frame, notes/research/dock-drag-stage83.md). */
+/* The ornament's ink (`--dock-orn-ink`, Braid's pen), read the same way
+ * for the drawings on the strips and joints (dock-layer.ts `INKED`). */
+.wc-dock-surface {
+  color: var(--dock-orn-ink, transparent);
+}
+
+.wc-dock-surface > .wc-dock-tex {
+  color: var(--dock-fibres-ink, transparent);
+}
+
+.wc-dock-surface > .wc-dock-light {
+  color: var(--dock-wash-ink, transparent);
+}
+
 /* Glass (as a pane's glass, ADR 0091, weather.css): opaque with nothing
  * behind but the page; over the weather 55 % over a 2.5 px blur; without
  * the blur (Firefox, `data-weather-flat`) and while a glass float lies over
