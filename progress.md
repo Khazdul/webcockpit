@@ -86,6 +86,7 @@
 | 80 | Looks: portraits you choose, tokens on the map and in Group | Released 0.24.0 (2026-11-28) on the owner's word; step 5 (shared looks) waits for `looks` on in production; ADRs 0169–0173, 0122 addendum | `docs/stages/80-character-tokens.md` |
 | 81 | Layout presets, tokens in Comm, shared own images | Built on main (2026-11-28), not released; goes out with the coming passes; the two-browser test after the release; ADRs 0174–0177 | `docs/stages/81-presets-and-comm-tokens.md` |
 | 82 | The dock as one unit | Built on main in the night run (2026-11-29, parts A1–G): Iron, Braid, Light with Paper, the Dock popup, the weather's rims; not released; waits for the owner's test; ADR 0178 | `docs/stages/82-the-dock-as-one-unit.md` |
+| 83 | Dock follow-up (the owner's feedback on stage 82) | In progress (2026-11-29): resize smoothness, heading hover and Iron's inside, dock columns and splits (ADR 0179), Docks tab and own layouts |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 

@@ -1,0 +1,127 @@
+# 0179 — Dock columns and splits
+
+- Status: Accepted (2026-11-29), main session; built in stage 83
+- Related: stage 83 (`docs/stages/83-dock-follow-up.md`), the owner's
+  feedback on stage 82 (item 3). Replaces the dock structure of ADR 0064
+  (lanes) and ADR 0067 (spans). Amends ADR 0014 (where a floating pane
+  docks), ADR 0065 (a script pane's own lane), ADR 0175 (presets).
+
+## Context
+
+A dock is `{ head, lanes, tail }`: lanes of fixed cell width side by
+side, and spanning panes before and after them (ADR 0064, ADR 0067).
+The owner's test of stage 82 showed what that costs:
+
+- The dock's width is the sum of its lanes. Hiding the only shown pane
+  of a lane removes the lane, and the whole dock, spans included,
+  shrinks.
+- Dragging the dock's edge resizes only the lane next to the game.
+- There can be only one group of lanes per dock, and a new lane always
+  runs the lanes' whole length; where to drop to get one is hard to
+  find.
+- A floating pane docks only from a two-cell zone at the screen edge.
+
+## Decision
+
+**The model.** A dock is a list of *columns* from the screen edge
+inward. A column runs the dock's whole length and has a width in cells.
+A column is a stack of *items*; an item is a pane or a *split*. A split
+is two or more *parts* side by side (from the screen edge inward), each
+a stack of panes with a *weight*; the parts share the column's width in
+proportion to their weights. Nothing nests deeper.
+
+```ts
+interface DockState { columns: DockColumn[] }
+interface DockColumn { size: number; items: DockItem[] }      // never empty
+type DockItem = DockPane | DockSplit
+interface DockSplit { parts: DockPart[] }                     // at least two
+interface DockPart { weight: number; panes: DockPane[] }      // never empty
+```
+
+(In the top and bottom docks the same words are turned: a "column" is a
+row of the dock, its `size` a height, a split's parts lie above one
+another. The names in the code may differ; the shape may not.)
+
+`DockPane.desired` keeps its meaning along the dock. A split takes part
+in its column's allocation as today's lane region does.
+
+**Normalising.** A part without panes is removed; a split left with one
+part dissolves into its column (the part's panes take the split's
+place); a column without items is removed.
+
+**Width.** A column's stored `size` is its width whether all its panes
+are shown or not. A split's parts with no shown pane give their width
+to the split's other parts; a split with no shown pane takes no room.
+So hiding a pane inside a split never changes the dock's width. Only a
+column with no shown pane at all is left out, and the dock is that much
+narrower (the whole column is gone, there is nothing else to fill it).
+Minimums still apply: a column is at least as wide as its panes need.
+
+**Resizing.**
+
+- The dock's edge toward the game scales every column in proportion to
+  its width at the start of the drag (whole cells, the rounding spread
+  so the sum follows the pointer; each column at or above its minimum).
+  A column that only holds bare script panes (a bar, ADR 0065) keeps its
+  size. Parts follow by their weights.
+- The boundary between two columns moves cells from one to the other
+  (as `shiftLanes` today).
+- The boundary between two parts of a split moves weight from one to
+  the other; the weights written are the shown cell widths, so later
+  rounding is stable.
+
+**Dropping a pane** (a side dock; turned for top and bottom):
+
+- The upper and lower half of a pane: before or after it in its stack.
+- The side of a pane that faces the game: the pane is split. A pane
+  that is an item of a column becomes a split of two parts, the dropped
+  pane on the game side. A pane inside a split gets a new part beside
+  its own on that side.
+- The side that faces the screen edge, for a pane inside a split whose
+  part is not at the dock's screen edge: a new part on that side.
+- The dock's band at the screen edge: a new column of the dock's whole
+  length at the screen edge. The dock's edge strip toward the game: a
+  new column there. A new column has the dock's default size, less when
+  the game has no room; the dock grows by it.
+- The first and last row of a split: an item of the column before or
+  after the split (today's strips, ADR 0067).
+- **A floating pane gets all of these as soon as the pointer is over a
+  shown dock** (ADR 0014 let it dock only from the screen edge). With
+  Shift held the pane floats wherever it is, so a float can still be
+  put over a dock.
+- The screen edge of a hidden dock opens it, as before.
+
+**Old data.** Settings go to the next version. A dock with one lane
+becomes one column of its panes. A dock with spans becomes one column
+(width: the lanes' sum) of the head panes, a split with a part per lane
+(weight: the lane's size) and the tail panes. A dock with several lanes
+and no spans becomes one column per lane. Every stored layout is
+converted where it is read: the settings record, preset and saved
+layouts, the undo slot, VIEW records in run logs and shared replays,
+share links, cloud sync. Old recordings must keep playing.
+
+**Scripts.** `createPane` with a lane of its own (ADR 0065) makes a
+column at the screen edge, as its lane was. `pane:wantSize` in the top
+or bottom dock sets its column's height when the pane is alone in it.
+
+## Consequences
+
+- The default layout is one 50-cell column: Character, the map, a split
+  (Group | Spells), Comm, UI. It looks as before.
+- Several splits per dock are possible, and a split can be made from
+  any pane.
+- A float can no longer be dropped with the pointer over a dock without
+  Shift.
+- Layouts that had lanes and spans look the same after the migration;
+  a dock of plain lanes keeps fixed columns.
+
+## Alternatives considered
+
+- **Keep lanes and spans, add a stored dock width with lanes as
+  weights.** Fixes the shrinking, but still one lane group per dock and
+  no way to split one pane.
+- **One stored width per dock, columns as weights too.** A column whose
+  panes are all hidden would hand its width to its neighbour, which
+  then becomes twice as wide; and bars (ADR 0065) need fixed cells.
+- **A free tree of splits (any depth).** More than the owner asked for;
+  drop targets and handles become hard to read at depth.

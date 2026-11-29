@@ -501,4 +501,36 @@ screen unlocked, Firefox especially with Light on glass), and the
 
 ## Owner feedback
 
-(after testing)
+**2026-11-29, after testing the night's build.** Followed up in stage 83
+(`docs/stages/83-dock-follow-up.md`).
+
+1. Resizing a dock lags: the edge trails the pointer noticeably and the
+   movement stutters, most with several docks holding several panes.
+2. The light effect on a heading when a docked pane is hovered (Iron and
+   Braid) is not liked. The idea is right (the heading becomes defined,
+   so one sees where to drag); it should be a subtle background texture
+   over the whole heading row, in all three themes, not a light.
+3. Docking and dock sizes:
+   - A floating pane has to be dragged all the way to the screen edge to
+     dock, and can be moved to another column only after that. It should
+     get every possible place as soon as the pointer crosses the dock's
+     edge.
+   - Resizing a dock with two columns changes only the column next to
+     the game. With rows of several columns and panes of the dock's full
+     width in one dock, the dock's width is set by the row with columns:
+     hiding a pane there shrinks the whole dock. A dock's width should
+     not be steered by its panes (unless it must grow to hold one), and
+     panes in columns should resize in proportion when the dock does.
+   - Making columns is not intuitive. Proposal: dropping on the side of
+     a pane that faces the game splits that pane alone into two columns;
+     dragging to the screen edge makes a new column of the dock's whole
+     height.
+4. Iron's themed background does not fit. Iron is the client's default
+   look and should match the floating panes: a background very like a
+   floating pane's (adapted to a dock), and a container for the heading
+   text like a floating pane's plate, simpler, fitted to the dock.
+   Reference picture: `notes/research/dock-mockups/owner-float-reference.png`.
+5. "Docks" leaves the Panes popup for a tab of its own in Settings.
+   "Layouts" offers only a bundled Default (press to go back to it) and
+   layouts the player saves under a name of their own, for example up
+   to three.
