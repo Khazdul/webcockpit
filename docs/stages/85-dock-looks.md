@@ -36,7 +36,7 @@ the three picks are `round5-src/variants/100.css`, `111.css`,
 
 ## Parts
 
-- [ ] **A — Iron** (`src/layout/dock-themes/iron.css`): 100 on the dark
+- [x] **A — Iron** (`src/layout/dock-themes/iron.css`): 100 on the dark
       page; a Paper counterpart in the same spirit.
 - [ ] **B — Braid** (`braid.css`, `texture.ts` if the leather needs
       inked tiles): 111 on the dark page; a Paper counterpart.
@@ -72,6 +72,83 @@ branched from `stage-85` (itself from `main`).
 - Never copy from `/home/ole/MUME`.
 
 ## Decisions made in the build
+
+### A — Iron (branch `stage-85-a`)
+
+- **The band is 93's, stripe for stripe** (`metrics.ts`, shared: Iron's
+  profile only). At E 10, dpr 1, from the game: 2 free px, a hairline of
+  the lamp's glow on the game (16 % of the lamp; a new strip role
+  `glow`), a dark contour, the lit hairline, a 3 px body (its game-side
+  hairline shaded, its pane-side one lit, the middle px the turn between
+  them), the dark hairline, the seam. The band is 8 px where it was 6,
+  and the surface now lies under it (it leaves only the free px and the
+  glow: the mock's `--gap: 0.3`), so the 2 px of surface past the band
+  are gone. The hot line is 2 hairlines in the body's middle. Thinner
+  strips fall back as before. The right dock's band matches the mock's
+  picture to ±2 per channel; the body's middle px differs between the
+  browsers (Chromium 27, Firefox 2d), as gradients inside one px do.
+  Unit tests (metrics, dock frame, the dock layer, the weather's band
+  width 8) follow.
+- **Brackets and rivets on the real joints.** The arms' iron is the
+  brighter bracket iron and runs on 1.3 E (13 px) along each strip from a
+  joint, ending in a dark px; a lamp-lit rivet (5 px at E 10: from the lit
+  hairline to the dark one) sits where the band's middles cross in every
+  convex corner and in the concave elbow, and where a strip runs into the
+  screen (as far from the screen as from the game). A `through` joint
+  (game → input row on a side dock) gets neither: in CSS, a vertical
+  strip toward the input row never has a bracket at its start, and one
+  toward the game has one at its end only in a dock that holds the
+  concave elbow (`:has()`). The joints' mitre test skips the rivet's px
+  on the diagonal.
+- **The heading** is 43's: no plate, the title 3 px into the pane behind a
+  7 px tapering rule (5 px gap), the right rule 2.4 cells after a 6 px
+  gap. Both rules are the title's `::before` and `::after` (flex items
+  beside its text); the right one shrinks when the row is short, and the
+  title's box is capped at the row, so a rule never pushes the title out
+  of its pane. Kept the client's tracking (0.08 em; the mock has 0.1 em)
+  so `fitTitle`'s measure stays right. The pen and the engraving shadows
+  are the mock's; Plain's paler pen is chosen with
+  `.wc-cockpit:has(> .wc-dock[data-tint="black"])` (the tint is the
+  docks' attribute and the panes are their siblings).
+- **The light spot** under each title is the docked pane's `::before`
+  (its first child, so behind the content): 93's ellipse, 5.5 cells wide
+  and 2.6 rows deep, hanging from the row's top, 14 % of the lamp; none
+  when clear. With the border off a step shows at a pane's top edge over
+  a black page where the separator used to cover it; the mock does the
+  same (hidden there by the sky). Left as the mock has it.
+- **The surface** is 93's single fall from the top (9 % / 3 % of the
+  lamp) and the window's vignette, 35 % black on glass over the weather.
+  Part J's lift of the whole ground and its hot spot are gone, as in the
+  mock the owner picked; `dock-grip.spec` now expects that one fall on
+  the dark page (Paper keeps the float's two).
+- **The hover** is `.wc-pane-pool::before`: 63's 14 × 8 px box in the
+  row's middle with six iron rivets (two layers of 5 × 4 px tiles), faded
+  in by docks.css's 120 ms. Iron's brushed-iron grip (`--grip-tex`, its
+  inks) is removed; `syncInk` simply finds no ink for Iron. The hover set
+  takes the mock's lamp-tinted colour. Not handled (as in the mock): in a
+  very narrow pane the rivets can meet the title.
+- **Separators** are 93's: 80 % black with a 55 % lit-iron lip; clear,
+  lit iron with a dark lip.
+- **Paper**: the same structure in the lantern's Paper metal. The band:
+  engraved contour, a white lip where the dark page has the lamp's glow,
+  the white lit hairline, the metal body shaded to lit, the softer
+  shadow seam toward the window (kept from stage 82 F); brackets in the
+  metal's sheen, rivets brass (pewter) domes with a white pin. The
+  surface is unchanged (the parchment window). The title is cut in the
+  lantern's ink 0.03 darker (it held 4.49 : 1 on the glass's parchment;
+  the test's floor goes back from 2.7 to 4.5, as before the plate), with
+  a white lip, between rules in the metal with a white lip and an
+  engraved upper edge; a pale white spot under it; the hover rivets
+  brass with an engraved rim.
+- Tests: `dock-iron.spec` (the band's pixels on the right and left
+  docks, the engraved heading for the plate, the rivet on the joints'
+  diagonal, Paper's band and contrast), `dock-grip.spec` (Iron's grip is
+  the rivets), `dock-texture.test` (only Light declares a noise grip).
+- Pictures (the real client, Chromium, 1600 × 900, the demo fixture):
+  `img/85-a-iron-before-glass-hover.png` → `img/85-a-iron-glass-hover.png`
+  (glass over the weather, Comm hovered), `img/85-a-iron-heading-before.png`
+  → `img/85-a-iron-heading-after.png` (the lower right dock at 2×),
+  `img/85-a-iron-all-docks.png`, `img/85-a-iron-paper.png`.
 
 ## Test guide
 
