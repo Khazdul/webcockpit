@@ -85,7 +85,7 @@
 | 79 | Balloon smoothness | Done, released 0.23.2 (the owner: a considerable improvement, acceptable; round 2 stays on its branch) | `docs/stages/79-balloon-smoothness.md` |
 | 80 | Looks: portraits you choose, tokens on the map and in Group | Released 0.24.0 (2026-11-28) on the owner's word; step 5 (shared looks) waits for `looks` on in production; ADRs 0169–0173, 0122 addendum | `docs/stages/80-character-tokens.md` |
 | 81 | Layout presets, tokens in Comm, shared own images | Built on main (2026-11-28), not released; goes out with the coming passes; the two-browser test after the release; ADRs 0174–0177 | `docs/stages/81-presets-and-comm-tokens.md` |
-| 82 | The dock as one unit | Planned (2026-11-29): three approved themes, plan and ADR 0178 written; to be built in a night run | `docs/stages/82-the-dock-as-one-unit.md` |
+| 82 | The dock as one unit | Built on main in the night run (2026-11-29, parts A1–G): Iron, Braid, Light with Paper, the Dock popup, the weather's rims; not released; waits for the owner's test; ADR 0178 | `docs/stages/82-the-dock-as-one-unit.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -199,6 +199,25 @@ with no stage of their own. Remove a line when it is done.
   refuse that in a worktree.
 
 ## Session log
+
+### 2026-11-29 (night run) — Stage 82 built: the dock as one unit
+
+- **Done:** baseline on `main` (5 load-flaky failures, all pass alone);
+  every part A1–G built by worktree agents, merged and checked against
+  the mockups' screenshots: A1 geometry, A2 `dockLook` (settings v10),
+  A3 the dock layer and base look, B Iron, C the Dock button, popup and
+  Panes "Docks" section, D the weather's `rims`, E1 Light, E2 Braid (the
+  real contour clip, no fallback), F Paper for all three, G player tests,
+  the Lua manual, ADR addenda, headless perf (no measurable cost).
+  A1–C merged after a full e2e; D+E1+E2, F and G each after their own
+  full e2e. Everything is on `main`; nothing waits on a branch.
+- **Next:** the owner's test (the stage file's test guide).
+- **Open:** headed perf (Light on glass in Firefox looked 2 ms busier
+  headless); the `bare` flag in recordings; snow on side edges is a
+  night choice; Iron's and Braid's Paper insides designed separately;
+  `layout.spec.ts:1075` a rare Firefox flake; pictures `82-c-*`,
+  `82-a3-paper`, `82-e1-paper` show the state before E/F.
+- **Commits:** `99520486` (baseline) … `42e5d652` (G merged), on `main`.
 
 ### 2026-11-29 (later) — Stage 82 packaged for a night run
 

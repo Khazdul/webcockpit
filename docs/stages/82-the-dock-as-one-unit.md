@@ -3,7 +3,7 @@
 This stage is not a spec §5 row. The owner asked for it on 2026-11-28
 and approved the look on 2026-11-29 after four mockup rounds.
 
-**Status: planned, not started.** It is meant to be built in one long
+**Status: built in the night run of 2026-11-29 (parts A1–G), on `main`; waiting for the owner's test.** It is meant to be built in one long
 unattended session (a night run) that builds this stage alone (the
 owner, 2026-11-29: the other things he had in mind wait until this is
 finished). Everything a fresh session needs is in
@@ -224,7 +224,7 @@ Details, files and tests for every part are in the plan file.
 - [x] **E2** Braid, dark: generator, masks, the contour cut (spike
       first).
 - [x] **F** Paper counterparts of the built themes.
-- [ ] **G** Player and replay e2e, screenshot scripts, performance
+- [x] **G** Player and replay e2e, screenshot scripts, performance
       numbers against `main`, the Lua manual's `border` text, ADR
       addenda (0065, 0091, 0095, 0123, 0175), the final test guide.
 
@@ -491,9 +491,13 @@ was (brass or pewter metal, parchment, dark ink titles). Float a pane
 next to the dock to compare. Iron's and Braid's insides were designed
 separately; say if they should match more closely.
 
-**Not done** (see the session log in `progress.md`): part G (the player
-and replay pass, the screenshot scripts, the headed performance numbers,
-the Lua manual's `border` text).
+**Also checked:** the desktop player and a shared replay (replay a
+recording: docks as one unit in the player; the shared replay's floating
+panes keep their lanterns), and the Lua manual's `border` text.
+
+**Open after the night:** the headed performance comparison (on mains,
+screen unlocked, Firefox especially with Light on glass), and the
+`bare` flag in recordings.
 
 ## Owner feedback
 
