@@ -255,6 +255,8 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
   let lastSettings: Readonly<Settings> | null = null;
   let hot: DockId | null = null;
   const rootKey = { theme: '', bg: '', border: '' };
+  /** The grip's images on the cockpit, as last written (`syncInk`). */
+  const gripVars = new Map<string, string>();
 
   const make = (tag: string, cls: string): HTMLElement => {
     const e = doc.createElement(tag);
@@ -348,6 +350,18 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
       if (img) inked[`${name}-ink`] = img;
     }
     writeVars(d.el, inked, d.orn);
+    // The headings' grip (stage 83 J, a hovered docked pane's heading row): the theme's
+    // `--grip-tex` in its two inks (`--dock-grip-ink`, `--dock-grip-ink-2`: docks.css puts them in
+    // two colour properties of the surface that paint nothing there). On the cockpit, since the
+    // panes are the docks' siblings; every dock gives the same, the docks share one look.
+    const cs = view?.getComputedStyle?.(d.surface);
+    const tex = style?.getPropertyValue('--grip-tex') ?? '';
+    const grip: Record<string, string> = {};
+    const a = cs ? inkedImage(tex, cs.caretColor) : null;
+    const b = cs ? inkedImage(tex, cs.textDecorationColor) : null;
+    if (a) grip['--dock-grip-a'] = a;
+    if (b) grip['--dock-grip-b'] = b;
+    writeVars(root, grip, gripVars);
   };
 
   const syncDock = (d: DockEls, k: DockPx, f: DockFramePx, vars: Record<string, string>, light: boolean, tint: string, gap: number, ext: Reach, braid: BraidCut | null, inkKey: string): void => {

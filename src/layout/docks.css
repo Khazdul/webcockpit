@@ -72,6 +72,12 @@
  * for the drawings on the strips and joints (dock-layer.ts `INKED`). */
 .wc-dock-surface {
   color: var(--dock-orn-ink, transparent);
+  /* The two inks of the headings' grip (a theme's `--grip-tex`, drawn on
+   * the docked panes' heading rows): carried by two colour properties that
+   * paint nothing on a surface, for the dock layer to read; it sets
+   * `--dock-grip-a` and `--dock-grip-b` on the cockpit. */
+  caret-color: var(--dock-grip-ink, transparent);
+  text-decoration-color: var(--dock-grip-ink-2, transparent);
 }
 
 .wc-dock-surface > .wc-dock-tex {

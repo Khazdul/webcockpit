@@ -60,6 +60,22 @@ describe("Braid's drawings, inked", () => {
     }
   });
 
+  it("a drawing with one filter of another kind (the headings' grip): its last result named, then flooded in sRGB", () => {
+    const tex = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='76'%3E%3Cfilter id='g'%3E%3CfeTurbulence baseFrequency='.008 .55'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.6 -1.05'/%3E%3C/filter%3E%3Crect width='400' height='76' filter='url(%23g)'/%3E%3C/svg%3E")`;
+    const svg = decodeURIComponent(inkedImage(tex, 'rgba(0, 0, 0, 0.4)')!.slice('url("data:image/svg+xml,'.length, -2));
+    expect(svg).toContain("-1.05'/><feMerge result='o'><feMergeNode/></feMerge><feFlood color-interpolation-filters='sRGB' flood-color='rgba(0, 0, 0, 0.4)'/><feComposite color-interpolation-filters='sRGB' operator='in' in2='o'/></filter><rect");
+    // Two filters: not a drawing this knows how to ink.
+    expect(inkedImage(tex.replace('%3Crect', "%3Cfilter id='h'%3E%3C/filter%3E%3Crect"), 'rgb(1, 2, 3)')).toBeNull();
+  });
+
+  it("the themes' grip textures take the ink", () => {
+    for (const file of ['iron', 'light']) {
+      const css = readFileSync(`src/layout/dock-themes/${file}.css`, 'utf8');
+      const tex = css.match(/--grip-tex: (url\("[^"]*"\));/)![1]!;
+      expect(inkedImage(tex, 'rgb(1, 2, 3)'), file).toContain("flood-color='rgb(1%2C%202%2C%203)'");
+    }
+  });
+
   it('no drawing, no ink: null', () => {
     expect(inkedImage('', 'rgb(1, 2, 3)')).toBeNull();
     expect(inkedImage('none', 'rgb(1, 2, 3)')).toBeNull();

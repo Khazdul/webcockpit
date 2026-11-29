@@ -105,7 +105,7 @@ test.describe('a resize drag and the size MUME is told', () => {
 test.describe('the dock surface under a resize', () => {
   for (const theme of ['iron', 'braid', 'light'] as const)
     for (const page0 of ['dark', 'paper'] as const)
-      test(`${theme} on the ${page0} page: no mask on the surface or its layers; its box is the surface's own`, async ({ page }) => {
+      test(`${theme} on the ${page0} page: no mask on the surface, its layers or a heading row; its box is the surface's own`, async ({ page }) => {
         await demo(page);
         await page.evaluate(
           ([t, paper]) =>
@@ -128,8 +128,21 @@ test.describe('the dock surface under a resize', () => {
               const m = cs.maskImage || cs.getPropertyValue('-webkit-mask-image');
               if (m && m !== 'none') masks.push(`${el.className}${pseudo ?? ''}: ${m.slice(0, 40)}`);
             }
+          // The docked panes' heading rows too (the grip, stage 83 J): no image as a mask, on any
+          // layer of a row (a gradient fade on a hovered title is not an image and stays).
+          const rows: string[] = [];
+          const heads = document.querySelectorAll<HTMLElement>('.wc-cockpit > .wc-pane[data-docked] > .wc-pane-head');
+          for (const head of heads)
+            for (const el of [head, ...head.querySelectorAll<HTMLElement>('*')])
+              for (const pseudo of [null, '::before', '::after']) {
+                const cs = getComputedStyle(el, pseudo);
+                const m = cs.maskImage || cs.getPropertyValue('-webkit-mask-image');
+                if (m && m.includes('url(')) rows.push(`${el.className}${pseudo ?? ''}: ${m.slice(0, 40)}`);
+              }
           return {
             masks,
+            rows,
+            heads: heads.length,
             light: dock.hasAttribute('data-light'),
             dockX: dock.style.getPropertyValue('--dock-x'),
             surfaceX: surface.style.getPropertyValue('--dock-x'),
@@ -143,6 +156,8 @@ test.describe('the dock surface under a resize', () => {
           };
         });
         expect(got.masks).toEqual([]);
+        expect(got.heads).toBeGreaterThan(0);
+        expect(got.rows).toEqual([]);
         expect(got.light).toBe(page0 === 'paper');
         expect(got.dockX).toBe('');
         expect(got.surfaceX).toMatch(/px$/);

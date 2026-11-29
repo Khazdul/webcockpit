@@ -227,6 +227,78 @@ ruled out: `notes/research/dock-drag-stage83.md`; the bench:
 - The existing Braid e2e read the strands as masks and counted more
   than 500 path points: changed to the images and to more than 200.
 
+**H, follow-up on the merged branch** (branch `stage-83-h2`, after J and
+H were merged into `stage-83` at `47bb6ee8`).
+
+- **J's grip was a mask with an SVG filter** (`--grip-tex`, Iron and
+  Light: `feTurbulence` masking two flat colours on every docked heading
+  row). Measured before changing it (Firefox, real window, mains,
+  floor 16.7 ms, four docks, 2 runs each of Iron and Light): the pointer
+  taken down the right dock and back so every row's grip fades in and
+  out, 16.7 / 17.2–17.4 ms a frame with 0–1 late frames of 355; a pane
+  dragged by its heading, 16.7 / 17.0–17.1 ms, none late; a dock's
+  resize, where the rows are hidden under the drag's shield, as without
+  it. **So it cost nothing measurable**: a row is one cell high, and it
+  is hidden (`visibility`) whenever its box changes.
+- **Converted all the same**, to keep the rule whole. The themes declare
+  the texture and its two inks on their docks (`--grip-tex`,
+  `--dock-grip-ink`, `--dock-grip-ink-2`); `syncInk` draws the texture
+  in each and sets `--dock-grip-a` and `--dock-grip-b` on the cockpit
+  (the panes are the docks' siblings); the rows tile them as
+  backgrounds. `texture.ts` `inkedImage` now inks any drawing with one
+  filter; the flood is in sRGB (in the filter's linear space a faint ink
+  lost up to 7 grey levels). Braid's grip is a CSS hatch and is
+  untouched. Pixels of a hovered row, old against new, both browsers,
+  the three themes, the dark page and Paper, themed, glass and clear,
+  Plain and blue (48 cases): at most 4 of 255 a channel (Braid 0).
+- **Tests.** `dock-grip.spec.ts` reads the texture as two inked images
+  and expects no mask on the row's layers; `dock-resize.spec.ts` now
+  fails on an image used as a mask anywhere in a docked heading row as
+  well as on the surface (a gradient fade on a hovered title stays).
+- **The bench on the merged branch** (real windows, four docks, rain,
+  glass, 3 drags each, the median; `m` is `47bb6ee8`, `h2` this
+  branch; each browser started only with the 1-minute load under 2.5 and
+  its floor printed: 16.7 ms, no late frame, for all of these).
+  **The battery status read `Discharging` before and after these runs**
+  (the laptop was off the mains for a while), so they must not be set
+  beside the mains numbers above; two other agents ran e2e meanwhile and
+  the load rose during some runs.
+
+  | browser, theme | drag | m: frame interval median / p95 ms, late frames | h2: the same | pointer → shown median / p95 ms, m → h2 |
+  | --- | --- | --- | --- | --- |
+  | Firefox, Iron | right edge | 16.7 / 18.3, 1 of 67 | 16.7 / 17.3, 1 of 67 | 15.5 / 21.5 → 15.8 / 21.4 |
+  | Firefox, Iron | bottom edge | 16.7 / 17.2, 0 of 34 | 16.7 / 17.2, 0 of 34 | 12.9 / 23.2 → 12.9 / 22.3 |
+  | Firefox, Iron | hover down the dock | 16.7 / 17.2, 0 of 355 | 16.7 / 17.2, 0 of 355 | 15.1 / 19.2 → 15.1 / 19.2 |
+  | Firefox, Iron | pane moved by its heading | 16.7 / 17.0, 0 of 149 | 16.7 / 17.0, 0 of 149 | 15.1 / 18.7 → 15.1 / 18.7 |
+  | Firefox, Braid | right edge | 17.0 / 35.0, 12 of 54 | 16.7 / 21.7, 2 of 66 | 16.2 / 26.9 → 15.9 / 25.3 |
+  | Firefox, Braid | bottom edge | 16.7 / 17.1, 0 of 34 | 16.7 / 17.1, 0 of 34 | 13.1 / 24.5 → 12.7 / 24.2 |
+  | Chromium, Iron | right edge | 16.7 / 18.0, 0 of 67 | 16.7 / 18.8, 0 of 67 | 14.8 / 21.7 → 18.7 / 29.1 |
+  | Chromium, Iron | bottom edge | 16.7 / 17.1, 0 of 33 | 16.7 / 17.1, 0 of 33 | 12.1 / 20.8 → 12.3 / 21.2 |
+  | Chromium, Braid | right edge | 16.8 / 33.6, 5 of 62 | 16.7 / 17.7, 2 of 67 | 15.6 / 30.5 → 14.8 / 24.0 |
+  | Chromium, Braid | bottom edge | 16.7 / 17.1, 0 of 34 | 16.6 / 17.3, 1 of 34 | 11.4 / 20.7 → 11.6 / 21.1 |
+
+  Read with care: `m` and `h2` differ only in the grip, which is hidden
+  in a resize, so the differences between the two columns of a resize
+  row are the run-to-run spread (Braid's late frames, Chromium's
+  slower Iron `h2` right drag: its frame work read 10.8 ms against 7.9,
+  with the load rising). What the table does show: on the merged branch
+  a resize holds the display's rate in both browsers with Iron, and
+  hover and pane moves cost nothing.
+- **Not taken.** Mains numbers for the merged branch: when the laptop
+  was back on the mains, the headed Firefox window held 33 ms for
+  anything painted in 8 windows running (the bench's floor guard) while
+  the others' tests had the load at 10–26. **Light in Firefox on the
+  merged branch is open**: its two runs (one on battery with the load at
+  18, one with the 33 ms floor) read 35–55 ms a frame in a resize for
+  `m` and `h2` alike, and the one clean run (mains, floor 16.7 ms,
+  `m`, 2 drags) read 16.7 / 17.7 and 16.8 / 34.1 with 3 and 7 late
+  frames of about 67; before J, Light read 16.7 / 17.3. It should be
+  run again on a quiet machine on mains (`--theme light --quiet 2.5`)
+  before the stage closes; if it holds, J's Light changes are the place
+  to look (not the grip: `m` and `h2` agree).
+- The bench gained `hover` and `move` runs, `--quiet <load>` and a
+  floor guard that opens a new window when the first cannot show 60 fps.
+
 **I1** (branch `stage-83-i1`; the model, the allocation, the migration
 and the app on them; ADR 0179's addendum has the rules that were added)
 
