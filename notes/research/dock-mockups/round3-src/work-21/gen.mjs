@@ -209,14 +209,14 @@ V[33] = {
   head: V[22].head.replace("22's heading", "33's heading (22's)") + `
 /* ---------------------------------------------------------------- 33: quieter lines
  * The owner (2026-11-29): the line toward the game and the lines inside the dock were too bright.
- * About two thirds of 22's strength, in every tint and state. */
+ * About a third of 22's strength (he asked twice: as low as it goes without looking odd), in every tint and state. */
 .vNN .dkf {
-  --k-line: color-mix(in srgb, var(--lamp) 42%, transparent);
-  --dk-sep: color-mix(in srgb, var(--lamp) 15%, transparent);
+  --k-line: color-mix(in srgb, var(--lamp) 24%, transparent);
+  --dk-sep: color-mix(in srgb, var(--lamp) 8%, transparent);
 }
 .vNN[data-bg="clear"][data-behind="weather"] .dkf {
-  --k-line: color-mix(in srgb, var(--lamp) 58%, transparent);
-  --dk-sep: color-mix(in srgb, var(--lamp) 28%, transparent);
+  --k-line: color-mix(in srgb, var(--lamp) 36%, transparent);
+  --dk-sep: color-mix(in srgb, var(--lamp) 16%, transparent);
 }
 /* ---------------------------------------------------------------- 33: Plain
  * A Plain floating pane (layout.css, ADR 0123) is grey iron round a black window with a faint
@@ -226,16 +226,16 @@ V[33] = {
 .vNN[data-tint="black"] .dkf {
   --p-iron: oklch(from var(--iron-hi) 0.7 0.008 80);                   /* the frame's lit iron, as a line of light */
   --k-chroma: 0.5;                                                     /* the light as it lands: a little candle */
-  --k-line: color-mix(in srgb, var(--p-iron) 48%, transparent);
-  --dk-sep: color-mix(in srgb, var(--p-iron) 17%, transparent);
+  --k-line: color-mix(in srgb, var(--p-iron) 28%, transparent);
+  --dk-sep: color-mix(in srgb, var(--p-iron) 9%, transparent);
   --dk-title-glow: color-mix(in srgb, oklch(from var(--lamp) l calc(c * 0.5) h) 34%, transparent);
 }
 .vNN[data-tint="black"] .dk-edge-bg {
   background: linear-gradient(0deg, color-mix(in srgb, var(--k-glow) 20%, transparent), color-mix(in srgb, var(--k-glow) 6%, transparent) 55%, transparent);
 }
 .vNN[data-tint="black"][data-bg="clear"][data-behind="weather"] .dkf {
-  --k-line: color-mix(in srgb, var(--p-iron) 62%, transparent);
-  --dk-sep: color-mix(in srgb, var(--p-iron) 30%, transparent);
+  --k-line: color-mix(in srgb, var(--p-iron) 40%, transparent);
+  --dk-sep: color-mix(in srgb, var(--p-iron) 17%, transparent);
 }
 `,
 };
