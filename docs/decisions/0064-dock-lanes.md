@@ -143,3 +143,15 @@ bottom border above a horizontal one. A pane's top row stays the move grip
 and is never covered. Borderless panes keep the 40 % bands.
 Per pane: each framed pane beside a boundary adds its own full-cell band,
 so a borderless neighbour does not narrow the others.
+
+## Addendum (2026-11-29, stage 83): replaced by ADR 0179
+
+The lanes of this ADR are replaced by the tracks of ADR 0179 (a dock is a
+list of tracks, each a stack of panes and splits). A stored dock of lanes
+is converted where it is read (`migrateLayout`, `legacyDock`): one lane is
+one track, several lanes without spanning panes one track each. What
+stands of this ADR: the order from the screen edge inward, the minimums,
+the shrink order of the top and bottom docks' tracks, the boundary drag
+between two neighbours (`shiftTracks`), and the Lua name `lane = "own"`.
+What does not: a track keeps its stored size whichever of its panes are
+shown, and only a track with no shown pane is left out.

@@ -43,7 +43,7 @@ Not a spec §5 row. It answers the owner's feedback on stage 82
         counterpart.
       - Braid's inside copied Iron's rules in stage 82; Braid keeps its
         present inside (only the hover changes there).
-- [ ] **I1 — The dock model** (feedback 3; ADR 0179). The new
+- [x] **I1 — The dock model** (feedback 3; ADR 0179). The new
       `DockState`, normalising, the model operations, the settings
       migration (version 11) and every other place a stored layout is
       read, `allocate`, and the cockpit, dock layer, handles and
@@ -226,6 +226,118 @@ ruled out: `notes/research/dock-drag-stage83.md`; the bench:
   every step, a floating pane's resize.
 - The existing Braid e2e read the strands as masks and counted more
   than 500 path points: changed to the images and to more than 200.
+
+**I1** (branch `stage-83-i1`; the model, the allocation, the migration
+and the app on them; ADR 0179's addendum has the rules that were added)
+
+- **Names.** A column of ADR 0179 is a *track* in the code (it is a row
+  in the top and bottom docks): `DockState { tracks }`, `DockTrack { size,
+  items }`, `DockItem = DockPane | DockSplit`, `DockSplit { parts }`,
+  `DockPart { weight, panes }` (`src/layout/types.ts`, with `isSplit`,
+  `dockPanes`, `trackPanes`, `emptyDock`, `cloneDock`, `normalizeDock`).
+  A *stack* is a track's items or a part's panes: `StackRef = { track } |
+  { track, item, part }`. `findPane` returns a `PanePlace { dock, track,
+  item, part | null, index }`; a `PaneBox` has the same four fields for
+  `lane`. Tracks and parts are counted from the screen edge inward.
+- **Operations** (`src/layout/model.ts`, pure, each returns its input
+  when nothing changes): `movePane(m, id, dock, stack, index)` (insert
+  before or after a pane in its stack; an index of a track's items that
+  holds a split is "before the split", the next "after"),
+  `moveToNewTrack(m, id, dock, at, size)` (0 the screen edge, the track
+  count the game edge), `moveToNewPart(m, id, dock, { track, item }, at,
+  weight?)`, `splitPane(m, id, target, 'edge' | 'game', weight?)` (a pane
+  that is an item becomes a split of two halves; a pane in a split gets a
+  new part beside its own), `isNoopMove`, `isNoopNewTrack`,
+  `isNoopNewPart`, `floatPane`, `setTrackSize`, `shiftTracks` (cells
+  between two tracks), `shiftParts(m, dock, { track, item }, shown, a, b,
+  delta)` (weight between two parts; writes every shown part's cells as
+  its weight and scales the hidden ones into that unit), `scaleSizes` and
+  `scaleDock(m, dock, tracks, total)` (every listed track in proportion to
+  its size at the start of the drag, whole cells, the sum exact, minimums
+  kept, `fixed` tracks untouched: the caller says which are bars, the
+  model does not know "bare"), `shiftBoundary`, `shiftSplitBoundary(before,
+  after, dock, delta)` (a boundary with a split on one or both sides),
+  `setDesired`, `placeScriptPane`, `wantPaneSize`, `aloneInTrack`.
+- **Allocation** (`allocate.ts`). `DockBox.tracks: TrackBox[]`, each with
+  its `splits: SplitBox[]` and their `parts: PartBox[]` (`lanes`, `spans`
+  and `region` are gone). A track is laid out as ADR 0067 laid out a dock
+  with spans: its panes and one region item per split are split along the
+  dock, then each part inside its split. Across, `shareCells` (ADR 0179
+  addendum) shares the track among the parts that show a pane. The
+  default layout, the legacy layouts and every lanes-and-spans layout of
+  the old unit tests allocate to the same boxes (their numbers are
+  unchanged in `layout-allocate.test.ts`, built through `lanesDock`).
+- **Bent.** (1) ADR 0067's "a squeezed or shrunk dock takes cells from the
+  inner lane first" holds for tracks only; the parts of a split share
+  what is left by weight (a bottom dock of two 10-row lanes under a span,
+  squeezed to 18 rows, was 10 + 8 and is 9 + 9). (2) A stored lane under
+  its minimum: see the ADR's addendum. (3) A drop on a split's strip when
+  the dragged pane is the only pane of the split's other part is a real
+  move now (the split dissolves); the lanes model had no target there.
+- **Where a stored layout is converted.** All through `migrateLayout`
+  (`src/settings/migrate.ts`, by shape; `legacyDock` is the rule):
+  - the settings record: `migrateSettings` (the store's load, its reload
+    from another tab, a record taken from the account);
+  - the undo slot: `migrateLayoutUndo`; the bundled presets are written
+    as tracks (`presets.ts`; PvP is one 60-cell track with a split);
+  - VIEW records in a run log: the player's `view` handler
+    (`app/player-host.ts`: `overlayView`, then `migrateSettings(…,
+    { recorded: true })`);
+  - replay payloads (the HTML replay, a share link's payload, a shared
+    run): `replay/validate.ts`, `replay/page.ts`, `share/payload.ts`, and
+    `share/shared-panes.ts` (`sharedLayout` for the settings and for
+    every VIEW of a shared run);
+  - cloud sync carries the whole settings record (ADR 0152): a version 10
+    record is taken and migrated by the store; a version 10 client sees
+    version 11 as `newer` and leaves it alone.
+  Nothing writes the old shape. The run log has no format version and the
+  payload's schema is unchanged; an older client's reading of a new
+  recording is in the ADR's addendum.
+- **The cockpit now** (`cockpit.ts`; the file header lists the gestures).
+  `dropTarget` has one function per target and one dispatcher:
+  `overTrack(dock, track, x, y, bands)` → in a split: `strip` (first or
+  last row: `span` target before or after the split), `newPart` (a part's
+  cross-axis band: kind `part`), else `insert` into the part; outside a
+  split: in a track that shows a split `span` among the track's own
+  panes (bar and ghost with `data-span`), else `newTrack` (the track's
+  band: kind `track`) or `insert`. The screen-edge zones call `overTrack`
+  with `bands` off. `DropTarget` kinds: `dock { stack, index, open }`,
+  `track { at, size }`, `part { track, item, at }`, `span { track,
+  index, ghost }`, `float`. Drags: `dock` (the edge: still the innermost
+  track, `setTrackSize`; `scaleDock` is ready and not wired), `tracks`,
+  `parts`, `panes`, `span` (`shiftSplitBoundary`). Handles carry `a`/`b`,
+  `span="<track>.<item before>.<item after>"`, `outer`/`inner` (tracks)
+  and with `track` and `item` also parts. `freezeTrack` replaces
+  `freezeDock`.
+- **For I2.** A floating pane still docks only from the edge zones
+  (`if (!isFloating)` in `dropTarget`); Shift is not read. `splitPane`
+  is not called by any gesture yet, so a player can add parts to a split
+  that exists but cannot make a split from a plain track (the lanes
+  model made spans from the region's strips; two plain tracks have no
+  such strip). New tracks come from a plain track's bands only, not from
+  the dock's own edges.
+- **Lua.** Nothing a script sees changed: `getPanes` reports the dock
+  only; `createPane{lane = "own"}` makes track 0; `wantSize` sets the
+  track's height when the pane is the track's only item.
+- **What a player can notice.** With the default layout, switching off
+  Group (or Spells) no longer narrows the dock: the other takes the 50
+  columns. A pane dropped on the left or right band of Group or Spells
+  becomes a third part and the dock keeps its width (it made a new lane
+  and the dock grew). A script pane with a lane of its own in a dock that
+  has a split is a column of the dock's whole height (it sat between the
+  spanning panes); one placed before this stage stays where it was.
+- **Tests.** Unit: `layout-model`, `layout-allocate`, `settings`,
+  `layout-presets`, `panes`, `script-panes`, `player-app`,
+  `player-viewer`, `shared-panes` (old-shape VIEW records and payloads).
+  e2e (port 5251, 5 workers, Firefox and Chromium; not the whole suite):
+  the layout, dock, pane, preset, script pane, looks, player, replay,
+  share, watch, sync and settings specs pass; `looks-own.spec.ts:193`
+  (Chromium) fails, alone too, the known flake of stages 80 and 82 (not
+  checked against a tree without this part). `layout.spec.ts` has the
+  lanes and spans tests as tracks and splits, and a new one for a part
+  from a part's band, the part boundary and a hidden part. In it, a
+  split that dissolves leaves its track at the split's width (66 cells
+  of plain panes where the lanes model folded to one 33-cell lane).
 
 ## Test guide
 
