@@ -392,9 +392,11 @@ test('a borderless pane on hover: the cross at the right edge with the buttons, 
   const hex = l.label.trim();
   const rgb = `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)})`;
   expect(l.ink).toBe(rgb);
-  // A framed pane keeps the cross one cell in.
-  await hover(page, 'timers');
+  // A framed pane keeps the cross one cell in. Over its title row: Playwright's
+  // Firefox drops :hover over the floating Timers' content (character-card.spec.ts).
   const t = await box(page, '.wc-pane-timers');
+  await page.mouse.move(t.x + t.width / 2, t.y + 4);
+  await expect(page.locator('.wc-pane-timers > .wc-pane-close')).toBeVisible();
   expect((await box(page, '.wc-pane-timers > .wc-pane-close')).x).toBeCloseTo(t.x + t.width - 4 * cw, 1);
 });
 

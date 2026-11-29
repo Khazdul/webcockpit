@@ -1142,6 +1142,9 @@ for (const dpr of [1.25, 1.5]) {
         }),
       );
       await expect(page.locator('.wc-pane-comm')).toBeVisible();
+      // The layout follows the settings a frame later: wait for the floats' frames.
+      await expect(page.locator('.wc-pane-ui')).toHaveAttribute('data-framed', '');
+      await expect(page.locator('.wc-pane-comm')).toHaveAttribute('data-docked', '');
       // The dock's edge strips on whole device pixels too, all equally thick.
       const strips = await page.evaluate(() =>
         [...document.querySelectorAll<HTMLElement>('.wc-dock > .wc-dock-edge')].map((el) => {
