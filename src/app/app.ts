@@ -123,6 +123,7 @@ import { currentSpace } from '../core/space';
 import { OutputPane } from '../ui/output-pane';
 import { ClockStrip, STRIP_CELLS } from '../ui/clock-strip';
 import { MenuBar } from '../menubar/menubar';
+import type { LayoutAsk } from '../menubar/panes-popup';
 import type { BarClock } from '../menubar/bar-clock';
 import { canFullscreen, toggleFullscreen } from '../core/fullscreen';
 import { InfoPoll } from '../gmcp/info-poll';
@@ -316,6 +317,8 @@ export interface AppUi {
   openLook?(who: LookTarget): void;
   /** True while an open window holds unsaved changes (the Exit popup warns). */
   windowsUnsaved?(): boolean;
+  /** With the bar: a dialog about the player's own layouts (stage 83 K; the Panes popup's Save, Rename, Save here, Delete). */
+  askLayout?(ask: LayoutAsk, done: (name: string | null) => void): void;
 }
 
 export class App {
@@ -697,6 +700,7 @@ export class App {
             settings: () => this.openSettings(),
             exit: () => barUi.exit(),
             unsaved: () => barUi.windowsUnsaved?.() ?? false,
+            ...(barUi.askLayout ? { askLayout: (ask: LayoutAsk, done: (name: string | null) => void) => barUi.askLayout!(ask, done) } : {}),
             reconnect: () => {
               this.runClient('reconnect', '');
               this.input.focus();

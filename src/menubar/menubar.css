@@ -389,7 +389,7 @@
 }
 
 .wc-pop-panes {
-  /* Wide enough for the Docks section's Background row (stage 82). */
+  /* A saved layout's row: its name (up to 24 characters, cut with an ellipsis past some 20) and three small buttons. */
   width: 21.5em;
 }
 
@@ -471,7 +471,9 @@
   background: var(--sf-on-knob);
 }
 
-/* The Layouts section (stage 81, ADR 0175): presets with a dot for the one shown, then Previous layout. */
+/* The Layouts section (stage 81, ADR 0175; stage 83 K): Default and the
+ * player's own, each with a dot that is lit while it is what is shown,
+ * then Save current as… and Previous layout. */
 .wc-pop-layouts {
   padding: 0 0 0.3em;
   border-top: 1px solid var(--sf-line);
@@ -479,6 +481,18 @@
 
 .wc-pop-layouts > .wc-pop-sub {
   padding-top: 0.46em;
+}
+
+/* A layout row reads from the left: its dot or sign, then its name. */
+.wc-pop .wc-pop-lay {
+  justify-content: flex-start;
+}
+
+.wc-pop-lay > .wc-pop-lb {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-right: 0;
+  text-align: left;
 }
 
 .wc-pop-dot {
@@ -496,10 +510,67 @@
   background: var(--sf-on-track);
 }
 
+/* A saved layout: its row, then Rename, Save here and Delete. */
+.wc-pop-lrow {
+  display: flex;
+  align-items: center;
+  padding-right: 0.62em;
+}
+
+.wc-pop-lrow:hover {
+  background: var(--sf-hover);
+}
+
+.wc-pop .wc-pop-lrow > .wc-pop-lay {
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 0;
+  padding-right: 0.31em;
+}
+
+.wc-pop .wc-pop-mini {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 1.54em;
+  height: 1.54em;
+  border-radius: 3px;
+}
+
+.wc-pop-mini-svg {
+  width: 0.92em;
+  height: 0.92em;
+  fill: none;
+  stroke: var(--sf-dim);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.wc-pop .wc-pop-mini:hover {
+  background: var(--sf-raised);
+}
+
+.wc-pop-mini:hover .wc-pop-mini-svg,
+.wc-pop-mini:focus-visible .wc-pop-mini-svg {
+  stroke: var(--sf-hot);
+}
+
+/* How many of the three are saved, at the end of Save current as…. */
+.wc-pop-n {
+  flex: 0 0 auto;
+  margin-left: 0.6em;
+  color: var(--sf-faint);
+  font-size: 0.92em;
+}
+
 .wc-pop-back {
   flex: 0 0 auto;
-  margin-right: 0.46em;
+  width: 0.77em;
+  margin-right: 0.62em;
   color: var(--sf-dim);
+  text-align: center;
 }
 
 .wc-pop .wc-pop-row:hover .wc-pop-back {
@@ -542,7 +613,7 @@
 }
 
 /* The dock look (stage 82, ADR 0178; dock-look.ts): the Dock popup's rows
- * and the Panes popup's Docks section. A label left, its control right:
+ * (its swatches also in the Settings popup's Docks tab). A label left, its control right:
  * segments as the settings popups' segmented control, the tints as small
  * swatches (the tint's fill with a dot of its colour lifted to the Colour
  * button's wheel lightness, so a dark tint still tells its hue), and the
@@ -684,21 +755,9 @@
   border-color: var(--sf-border-hot);
 }
 
-/* In the Panes popup: a section between the panes and Layouts. */
-.wc-pop-docks {
-  border-top: 1px solid var(--sf-line);
-}
-
-.wc-pop-docks > .wc-pop-sub {
-  padding-top: 0.46em;
-}
-
-.wc-pop-docks > .wc-dk {
-  padding: 0.15em 0 0.3em;
-}
-
-.wc-pop-docks .wc-dk-row {
-  padding: 0 1.09em;
+/* In the Settings popup's Docks tab (stage 83 K) the swatches sit in a settings row. */
+.wc-sp-docks .wc-dk-sws {
+  padding: 2px;
 }
 
 /* Exit (mockup 30a-4). */

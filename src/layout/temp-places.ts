@@ -2,7 +2,7 @@
 // 2026-10-02): the outer rectangle in cells per pane id
 // (`<script>/~<pane>`), kept per device in localStorage. Not in the
 // settings: those are recorded in runs and exported, and a pick window's
-// place is this screen's business. The Standard layout (ADR 0175) forgets them.
+// place is this screen's business. The Default layout (ADR 0175) forgets them.
 
 import type { Rect } from './allocate';
 
@@ -98,7 +98,7 @@ export function onTempPlacesForgotten(fn: () => void): () => void {
   return () => forgotten.delete(fn);
 }
 
-/** Forgets every saved rectangle and group place (the Standard layout preset). */
+/** Forgets every saved rectangle and group place (the Default layout). */
 export function forgetTempPlaces(s?: Storage | null): void {
   try {
     storage(s)?.removeItem(TEMP_PLACES_KEY);

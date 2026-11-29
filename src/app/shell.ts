@@ -123,6 +123,7 @@ import type {
   WindowsHandle,
 } from '../chrome';
 import { followPane, gearPaneOf, placeBeside, placePopup } from '../menubar/popup';
+import type { LayoutAsk } from '../menubar/panes-popup';
 import type { PaneId } from '../layout/types';
 import type { PlayerHost, PlayerInfo, PlayerOpenOptions, PlayerPhone } from './player-host';
 import type { PlayerOpenResult, RunLogOpenResult } from '../chrome/kit/hooks';
@@ -159,6 +160,7 @@ import type { BeatState } from '../../shared/cloud/api.ts';
 
 type ChromeModule = typeof import('../chrome');
 type LookPickerHandle = import('../chrome').LookPickerHandle;
+type LayoutDialogHandle = import('../chrome').LayoutDialogHandle;
 
 /**
  * The chrome chunk: the Shell's, and the watch page's (`<base>r/<id>`,
@@ -690,6 +692,38 @@ export class Shell {
     });
   }
 
+  // ---------------------------------------------------- own-layout dialogs
+
+  /** The open own-layout dialog (stage 83 part K). */
+  private layoutDialog: LayoutDialogHandle | null = null;
+
+  /**
+   * A dialog about the player's own layouts (stage 83 part K; the Panes
+   * popup's Save, Rename, Save here and Delete): the chrome chunk's, over
+   * the whole cockpit. `done` is called once, when it closes; should the
+   * chunk not load or the cockpit be gone, at once with null.
+   */
+  async askLayout(ask: LayoutAsk, done: (name: string | null) => void): Promise<void> {
+    const app = this.appRef;
+    if (!app || !this.inCockpit || this.layoutDialog) return done(null);
+    let chrome: ChromeModule;
+    try {
+      chrome = await this.loadChrome();
+    } catch {
+      return done(null);
+    }
+    if (!this.inCockpit || this.appRef !== app || this.layoutDialog) return done(null);
+    const host = app.el.ownerDocument.createElement('div');
+    app.el.append(host);
+    this.layoutDialog = chrome.mountLayoutDialog(host, this.services(), {
+      ask,
+      onClose: (name) => {
+        this.layoutDialog = null;
+        done(name);
+      },
+    });
+  }
+
   /** The phone's look page for the menu (stage 80 part F): the chrome's page over this app's looks. */
   private lookPageFor(app: App, chrome: ChromeModule): import('../phone').LookPageRender {
     const looks = app.looks!;
@@ -868,6 +902,8 @@ export class Shell {
     // The look picker closes as Cancel would.
     this.lookPicker?.dispose();
     this.lookPicker = null;
+    this.layoutDialog?.dispose();
+    this.layoutDialog = null;
     this.appRef?.menuBar?.setShown(false);
     if (this.appRef) this.appRef.el.style.display = 'none';
     this.markPhoneGame(false);
@@ -1000,6 +1036,7 @@ export class Shell {
               escapeWindow: () => this.windows?.escapeTop() ?? false,
               openLook: (who: LookTarget) => void this.openLook(who),
               windowsUnsaved: () => this.windows?.unsaved() ?? false,
+              askLayout: (ask: LayoutAsk, done: (name: string | null) => void) => void this.askLayout(ask, done),
             }),
       },
       weather: installWeather,

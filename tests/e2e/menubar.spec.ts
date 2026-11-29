@@ -231,9 +231,10 @@ test('#panes opens and closes the popup; the icon toggles it; the Layouts sectio
   await expect(popup(page)).toBeVisible();
   // It takes the keys (ADR 0108).
   await expect(page.locator('.wc-pop-row').first()).toBeFocused();
-  // Standard replaced Reset layout and its confirm (stage 81, ADR 0175).
+  // Default (stage 83 K; Standard before it) replaced Reset layout and its confirm (stage 81, ADR 0175).
   await expect(page.locator('.wc-pop-foot')).toHaveCount(0);
-  await expect(page.locator('.wc-pop-layouts [data-preset]')).toHaveText(['Standard', 'PvP', 'Airy']);
+  await expect(page.locator('.wc-pop-layouts [data-layout]')).toHaveText(['Default']);
+  await expect(page.locator('.wc-pop-layouts [data-act="save"]')).toHaveText('+Save current as…0/3');
   await icon(page, 'panes').click();
   await expect(popup(page)).toHaveCount(0);
   await icon(page, 'panes').click();

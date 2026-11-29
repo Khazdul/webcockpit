@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-// Stage 82 part C (ADR 0178): the dock look controls, the Dock popup and the
-// Panes popup's Docks section.
+// Stage 82 part C (ADR 0178): the dock look controls and the Dock popup.
+// The Panes popup has no Docks section since stage 83 part K (the Settings
+// popup's Docks tab took its place: chrome-popups.test.tsx).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AppStatusView } from '../../src/app/status';
 import { GameState } from '../../src/gmcp/state';
@@ -283,7 +284,7 @@ describe('the menu bar holds the Dock popup', () => {
   });
 });
 
-describe('Panes popup: the Docks section', () => {
+describe('Panes popup: no Docks section (stage 83 K)', () => {
   function panes() {
     const settings = store();
     const row = document.createElement('div');
@@ -310,35 +311,15 @@ describe('Panes popup: the Docks section', () => {
     return { m, el: m.popupEl!, settings };
   }
 
-  it('sits between the panes and Layouts, with the same rows as the Dock popup', () => {
+  it('holds the panes and Layouts only; ↑↓ go from the last pane to Default', () => {
     const t = panes();
-    expect([...t.el.children].map((c) => c.className)).toEqual(['wc-pop-head', 'wc-pop-list', 'wc-pop-docks', 'wc-pop-layouts']);
-    const docks = t.el.querySelector<HTMLElement>('.wc-pop-docks')!;
-    expect(docks.querySelector('.wc-pop-sub')!.textContent).toBe('Docks');
-    expect(shownRows(docks)).toEqual(['theme', 'color', 'border', 'background']);
-    docks.querySelector<HTMLElement>('[data-value="green"]')!.click();
-    expect(t.settings.get().dockLook.color).toBe('green');
-    // The popup stays open.
-    expect(t.m.openPopup).toBe('panes');
-  });
-
-  it('↑↓ pass through a Docks row as one stop', () => {
-    const t = panes();
+    expect([...t.el.children].map((c) => c.className)).toEqual(['wc-pop-head', 'wc-pop-list', 'wc-pop-layouts']);
+    expect(t.el.querySelector('.wc-dk')).toBeNull();
+    expect([...t.el.querySelectorAll('.wc-pop-sub')].map((e) => e.textContent)).toEqual(['Layouts']);
     const last = t.el.querySelector<HTMLElement>('.wc-pop-row[data-pane="statistics"]')!;
     last.focus();
     key(last, 'ArrowDown');
-    expect((document.activeElement as HTMLElement).dataset.value).toBe('iron');
-    key(document.activeElement!, 'ArrowDown');
-    expect((document.activeElement as HTMLElement).dataset.value).toBe('black');
-    key(document.activeElement!, 'ArrowDown');
-    expect((document.activeElement as HTMLElement).dataset.value).toBe('border');
-    key(document.activeElement!, 'ArrowDown');
-    expect((document.activeElement as HTMLElement).dataset.value).toBe('glass');
-    key(document.activeElement!, 'ArrowDown');
-    expect((document.activeElement as HTMLElement).dataset.preset).toBe('standard');
-    key(document.activeElement!, 'ArrowUp');
-    key(document.activeElement!, 'ArrowRight');
-    expect(t.settings.get().dockLook.background).toBe('clear');
-    expect((document.activeElement as HTMLElement).dataset.value).toBe('clear');
+    expect((document.activeElement as HTMLElement).dataset.layout).toBe('default');
+    expect(t.m.openPopup).toBe('panes');
   });
 });
