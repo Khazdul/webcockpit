@@ -1,4 +1,4 @@
-// Builds notes/research/characters-mockups/round1.html (or round2.html with `2`) from build/skel/
+// Builds notes/research/characters-mockups/round1.html (or round2/round3.html with `2` / `3`) from build/skel/
 // (capture.spec.ts, portraits.mjs), data.js, mock.js, mock.css and the shell.
 // One self-contained file: fonts, sky, portraits and CSS inline, no network.
 //
@@ -8,8 +8,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const R2 = process.argv[2] === '2';
-const sfx = R2 ? '2' : '';
+const RN = ['2', '3'].includes(process.argv[2]) ? process.argv[2] : '1';
+const R2 = RN !== '1';
+const sfx = R2 ? RN : '';
 const root = path.resolve(here, '..');
 const repo = path.resolve(root, '../../..');
 const skel = (f) => path.join(here, 'skel', f);
@@ -61,14 +62,16 @@ const each = (fn) => ({ d: fn('d'), p: fn('p') });
 
 const tok = (dir, id) => 'data:image/webp;base64,' + b64(path.join(repo, 'public/tokens', dir, `${id}.webp`));
 const ORCS = ['orc-f-mohruuk', 'orc-f-scarred', 'orc-f-scout', 'orc-f-shaman', 'orc-f-snaga', 'orc-f-stabber', 'orc-f-warrior', 'orc-m-mohruuk', 'orc-m-renegade', 'orc-m-scarred', 'orc-m-shaman', 'orc-m-snaga', 'orc-m-stabber', 'orc-m-warrior', 'orc-m-warrior-2'];
+const TOKENS = JSON.parse(read(path.join(repo, 'public/tokens/tokens.json'))).tokens;
 const DATA = {
   css: fontCss + '\n' + realCss + '\n' + read(path.join(here, `mock${sfx}.css`)),
   attrs: each(htmlAttrs),
   skel: each((v) => ({ start: read(skel(`${v}-in.html`)), box: read(skel(`${v}-hist.html`)) })),
   sky: each((v) => 'data:image/jpeg;base64,' + b64(skel(`${v}-sky.jpg`))),
   P: JSON.parse(read(skel('portraits.json'))),
-  T: Object.fromEntries(ORCS.map((id) => [id, tok('t', id)])),
-  TP: { 'elf-f-scout': tok('p', 'elf-f-scout') },
+  T: Object.fromEntries((RN === '3' ? TOKENS.map((t) => t.id) : ORCS).map((id) => [id, tok('t', id)])),
+  TP: Object.fromEntries(['elf-f-scout', ...(RN === '3' ? ORCS : [])].map((id) => [id, tok('p', id)])),
+  tokens: RN === '3' ? TOKENS.map(({ id, label, group, race, sex }) => ({ id, label, group, race, sex })) : undefined,
   map: 'data:image/png;base64,' + b64(path.join(repo, 'public/map/tilesets/previews/default.png')),
   data: read(path.join(here, `data${sfx}.js`)),
   mock: read(path.join(here, `mock${sfx}.js`)),
@@ -80,7 +83,7 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Characters mockups round ${R2 ? 2 : 1}</title>
+<title>Characters mockups round ${RN}</title>
 <style>
 ${read(path.join(here, 'shell.css'))}
 </style>
@@ -89,7 +92,7 @@ ${read(path.join(here, 'shell.css'))}
 <div class="sh-root" id="sh-root">
 <header class="sh-bar">
   <div class="sh-row">
-    <strong class="sh-title">Characters · round ${R2 ? '2 · the ledger (variant B)' : 1}</strong>
+    <strong class="sh-title">Characters · round ${R2 ? RN + ' · the ledger (variant B)' : 1}</strong>
     ${R2 ? '' : `<nav class="sh-seg" id="sh-var" aria-label="Variant">
       <button type="button" data-v="a">Variant A <small>the Character pane's language</small></button>
       <button type="button" data-v="b">Variant B <small>the start menu's ledger</small></button>
@@ -117,6 +120,6 @@ ${read(path.join(here, `shell${sfx}.js`))}
 </body>
 </html>
 `;
-const outName = R2 ? 'round2.html' : 'round1.html';
+const outName = `round${RN}.html`;
 fs.writeFileSync(path.join(root, outName), html);
 console.log(outName, (html.length / 1024).toFixed(0) + ' KB');

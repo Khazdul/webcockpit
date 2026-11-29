@@ -172,6 +172,55 @@ Build: `node build/gen-data2.mjs`, `node build/build.mjs 2`,
 2's own sources are `data2.js`, `mock2.js`, `mock2.css` and `shell2.js`.
 `build.mjs` and `shoot.mjs` take `2` for round 2.
 
+## Round 3 (2026-11-29): the ledger, refined
+
+Open `round3.html`; rounds 1 and 2 are unchanged. The address works as in round 2
+(`#page.hallas`, `#phone.rasta`, `.bare`).
+
+### The owner's changes
+
+1. Age: the Points and Regen modifiers are green when positive, red when
+   negative, and neutral at 0.
+2. Notes starts on the same line as Age and Life and belongings: the
+   page below the head is three columns from one line (Age + Stats | Life and
+   belongings + Whereabouts | Notes). The Timeline, top right beside the
+   head, is a fixed-height (196 px) well that scrolls, with a fade at its foot. More invented
+   entries were added (Rasta has 15; Azrubel, Aldereth and Hallas got more too) so that it
+   scrolls. Notes fills its column down to the foot of Whereabouts.
+3. Alignment is now the first row of Life and belongings, in italic, red-ish
+   for the evil ones.
+4. "As of 29 Nov 16:57" is in the head under the race line, faint italic, and is
+   gone from the bottom right.
+5. The head's buttons are **Portrait**, **Runs 23** and **Remove**. Remove has the
+   kit's own trash icon (`look-icons.tsx` `trash`) in the quiet danger style.
+   The old Remove button and "The runs stay in History." under Notes are gone.
+6. The overview has no sorting control; it is always highest level first.
+7. On the phone the head is portrait and name, then the three buttons in one row across
+   the width, then the Timeline box (230 px), Age, Stats, Life, Whereabouts and Notes.
+
+8. **Look for Rasta is a page, not a pop-up.** Portrait opens it in the big
+   frame, with the title "Look for Rasta" on the frame and Back to the page. Its content stays close to the
+   stage 80 picker:
+   - **Left: Preview.** The chosen look is shown large (236 px) with the level ring as on the page, above the map token and the Group row.
+   - **Right: the tabs.**
+     - Automatic: the engraved drawing.
+     - Library: all 125 community tokens, with the picker's chips (race, Male/Female, Mounts/Mobs) and search, all working. The grid now has 7 columns.
+     - My images: the shelf of 8 with Add image, which takes a real file here and crops it to a 256 px square.
+   - **Footer:** the "Show my look to other MUME Cockpit players" switch with its note, then Cancel and Use this look. Both go back to the page. After Use this look, the page and the overview show the new portrait for the rest of the session in the file.
+   - **Phone:** the page in one column, after `src/looks/phone-page.tsx`: the portrait, map and Group previews in one row; then the tabs, chips, search and 4-column grid; then the switch and the two buttons full width.
+   - Size: round3.html is now 2.5 MB, because the whole library (125 thumbnails) and the orcs' large pictures are inside it.
+
+### Screens (`img/r3-*.jpg`)
+
+`r3-start`, `r3-overview`, `r3-page` (Rasta), `r3-page-hallas`,
+`r3-page-brokkr`, `r3-picker` (the look page, Library, Orcs),
+`r3-picker-phone` (the overview and the look page on the phone),
+`r3-phone`, `r3-phone-scroll`.
+
+Sources: `data3.js` (`data2.js` plus the extra timeline entries),
+`mock3.js`, `mock3.css` and `shell3.js`. Build with `node build/build.mjs 3`
+and shoot with `node build/shoot.mjs 3`.
+
 ### How it is made (`build/`)
 
     WC_E2E_PORT=5487 npx vite --port 5487 --strictPort      # never 5173
