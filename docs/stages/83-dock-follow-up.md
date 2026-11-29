@@ -26,7 +26,7 @@ Not a spec §5 row. It answers the owner's feedback on stage 82
       text's wrap, the map) may catch up when the pointer rests or on
       release, as long as nothing jumps or flashes. NAWS is sent once,
       at the end. Numbers before and after go in this file.
-- [ ] **J — Headings and Iron's inside** (feedback 2 and 4).
+- [x] **J — Headings and Iron's inside** (feedback 2 and 4).
       - Hover: no light on a hovered heading in any theme. The whole
         heading row gets a subtle background texture while its pane is
         hovered (Iron, Braid, Light; dark and Paper), enough to read as
@@ -100,6 +100,58 @@ Stage 82's (same day): unit 6491 passed; full e2e 5 load-flaky
 failures that pass alone (listed in the stage 82 file).
 
 ## Decisions made in the build
+
+**J (headings and Iron's inside)**
+
+- What the owner saw as a light on hover was the title's pool of light
+  growing: on hover the title's box ran to the pane's right edge (for
+  the fade under the hover buttons) and the pool followed it. The
+  title's box now keeps its size on hover; the fade is measured from the
+  row's width (`100cqw`, the heading is a size container).
+- The grip is `.wc-pane-pool` (the whole heading row): hidden at rest,
+  faded in over 120 ms while its pane is hovered (`docks.css`); each
+  theme gives it a texture in two tones, a light and a dark one, so it
+  defines the row on themed, glass and clear alike:
+  - Iron: brushed iron, long fine horizontal streaks (a stretched noise
+    mask) in the lit iron over the same streaks in black; on Paper
+    engraved streaks over white ones.
+  - Braid: a fine weave, thin diagonal strands in the pen crossed by
+    strands in shadow; on Paper engraved, crossed in white.
+  - Light: a fine grain, specks of the lamp's hue and specks of shade;
+    on Paper the hood's ink and white.
+  The hover buttons are later siblings of the heading and paint over it.
+- Iron's surface is the lantern window's (`layout.css`
+  `.wc-pane-frame::before`): the same two falls of light and the same
+  vignette on the surface's two layers, over the surface's fill, so the
+  seven tints and the glass work as on a float (glass keeps the full
+  light over the 55 % fill, as a float's glass does). The fibres and
+  the wash are gone. Clear still has no surface.
+- The fall of light is per dock. Per pane was tried: every pane then
+  begins with a lit step at its separator, which reads as a row of
+  boxes. Differing from the float: the wide fall is a little weaker
+  (16 % / 5 % of the lamp for 19 % / 6 %), the hot spot at the top is
+  10 % for 16 % (no hood hangs there), and the lamp lifts the whole
+  ground by 4 % (Plain 5.5 %), because a dock is taller than a lantern
+  and its lower panes would stand on black.
+- Iron's plate is the title's own box: the hood's iron and sheen, a dark
+  hairline round it, a lit line under its top edge and one along its
+  bottom, a soft shadow, the hood's lettering and glow. No rivets, all
+  four corners round (3 px), a px free above and two below, nothing
+  outside the row. It begins 2 px inside the pane and pads the title by
+  0.7 cell, so in Iron a title stands 4 px right of the content's first
+  column (10 × 19 cell); `fitTitle` and the cell geometry are unchanged
+  (the plate ends inside the three cells kept for the cross). On Paper
+  the plate is the hood's `--metal` with its engraved outline. The plate
+  stays on clear (it is the title's container, not a surface). Iron's
+  pool of light is gone; Braid keeps its pool.
+- On Paper a title's ink now stands on the plate's metal, as a hood's
+  title does: about 2.9 : 1 on brass, where it was over 4.5 on bare
+  parchment. The test's floor went from 4.5 to 2.7.
+- Braid's inside is unchanged; its pool's reach became the title box's
+  padding so the hover mask no longer cuts it.
+- Tests: `dock-grip.spec.ts` (new), `dock-iron.spec.ts` (the plate for
+  the pool; the mitre test allows the surface px beyond the band to
+  differ between two docks, each lit by its own light).
 
 ## Test guide
 

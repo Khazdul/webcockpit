@@ -153,8 +153,8 @@ test.describe('Iron', () => {
     for (const b of scored) expect(b).toMatch(/0px 1px 0px/);
     await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'clear' } }));
     await expect(page.locator('.wc-cockpit[data-dock-bg="clear"]')).toHaveCount(1);
-    // Nothing behind a heading when clear: no pool.
-    expect(await page.locator('.wc-pane[data-pane="map"] .wc-pane-head-t').evaluate((t) => getComputedStyle(t, '::before').display)).toBe('none');
+    // Clear has no surface; the title keeps its plate (stage 83 part J).
+    expect(await page.locator('.wc-pane[data-pane="map"] .wc-pane-head-t').evaluate((t) => getComputedStyle(t, '::before').backgroundImage)).toContain('linear-gradient');
     await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'themed', border: false } }));
     await expect(page.locator('.wc-cockpit[data-dock-border="off"]')).toHaveCount(1);
     expect(await seps()).toEqual([]);
@@ -162,24 +162,47 @@ test.describe('Iron', () => {
     await expect(page.locator('.wc-pane[data-pane="map"] .wc-pane-head-t')).toBeVisible();
   });
 
-  test("a heading's pool of light has faded out before the pane's edge: no step left of the title", async ({ page }) => {
+  test("a heading's title sits on an iron plate inside its row and its pane; no pool of light (stage 83 part J)", async ({ page }) => {
     await demo(page);
     await reference(page);
     await fourDocks(page);
     const heads = await page.locator('.wc-cockpit > .wc-pane[data-docked][data-titled]').evaluateAll((ps) =>
       ps.map((p) => {
         const t = p.querySelector('.wc-pane-head-t')!;
+        const head = p.querySelector('.wc-pane-head')!.getBoundingClientRect();
         const cs = getComputedStyle(t, '::before');
-        return { id: (p as HTMLElement).dataset.pane!, pane: p.getBoundingClientRect().x, poolLeft: t.getBoundingClientRect().x + parseFloat(cs.left), img: cs.backgroundImage };
+        const b = t.getBoundingClientRect();
+        const pr = p.getBoundingClientRect();
+        return {
+          id: (p as HTMLElement).dataset.pane!,
+          pane: [pr.left, pr.right],
+          head: [head.top, head.bottom],
+          // The plate: the title's box less the pseudo-element's insets.
+          plate: [b.left + parseFloat(cs.left), b.right - parseFloat(cs.right), b.top + parseFloat(cs.top), b.bottom - parseFloat(cs.bottom)],
+          img: cs.backgroundImage,
+          color: cs.backgroundColor,
+          shadow: cs.boxShadow,
+          radius: cs.borderTopLeftRadius,
+          text: t.textContent,
+        };
       }),
     );
     expect(heads.length).toBeGreaterThan(3);
     for (const g of heads) {
-      // The pool's box starts inside the pane, so the pane's edge never cuts it.
-      expect(g.poolLeft, g.id).toBeGreaterThanOrEqual(g.pane - 0.01);
-      // An ellipse that ends transparent at its own box.
-      expect(g.img, g.id).toMatch(/^radial-gradient\((ellipse )?closest-side/);
-      expect(g.img, g.id).toMatch(/(transparent|rgba\(0, 0, 0, 0\))\)$/);
+      const [l, r, top, bottom] = g.plate as [number, number, number, number];
+      // Inside the pane, with room for its outline; inside the row, nothing above it.
+      expect(l, g.id).toBeGreaterThanOrEqual(g.pane[0]! + 1);
+      expect(r, g.id).toBeLessThanOrEqual(g.pane[1]! - 1);
+      expect(top, g.id).toBeGreaterThanOrEqual(g.head[0]! + 1);
+      expect(bottom, g.id).toBeLessThanOrEqual(g.head[1]! - 1);
+      expect(g.head[1]! - g.head[0]!, g.id).toBeCloseTo(19, 1);
+      // The hood's metal: a sheen over the iron, a bevel and an outline; not a light.
+      expect(g.img, g.id).toMatch(/^linear-gradient\(/);
+      expect(g.img, g.id).not.toContain('radial-gradient');
+      expect(g.color, g.id).not.toBe('rgba(0, 0, 0, 0)');
+      expect(g.shadow, g.id).toContain('inset');
+      expect(parseFloat(g.radius), g.id).toBeGreaterThan(0);
+      expect(g.text, g.id).not.toBe('');
     }
   });
 
@@ -235,8 +258,10 @@ for (const dpr of [1, 2]) {
       for (const corner of ['tl', 'br']) {
         const { n, m } = await joint(page, corner);
         expect(n).toBeGreaterThan(4);
+        // The px past the band show the surface (under the band's shadow): two docks meet there, each lit by
+        // its own fall of light (stage 83 part J), so the tolerance is 6 grey levels (a swapped hairline is tens).
         for (let y = 0; y < n; y++)
-          for (let x = 0; x < n; x++) expect(Math.abs(m[y]![x]! - m[x]![y]!), `${corner} (${x}, ${y}) vs (${y}, ${x})`).toBeLessThanOrEqual(3);
+          for (let x = 0; x < n; x++) expect(Math.abs(m[y]![x]! - m[x]![y]!), `${corner} (${x}, ${y}) vs (${y}, ${x})`).toBeLessThanOrEqual(6);
         // No seam: every pixel on the diagonal has the colour of a line it joins, one of its
         // four neighbours (an antialiased cut through two half-covered arms leaves it darker than all).
         for (let i = 0; i < n; i++) {
@@ -369,7 +394,7 @@ const ratio = (a: Rgb, b: Rgb): number => {
 test.describe('Iron on Paper', () => {
   test.use({ viewport: { width: 1600, height: 900 } });
 
-  test("a heading's ink reads ≥ 4.5 against the parchment behind it, in glass and themed", async ({ page }) => {
+  test("a heading's ink reads against its plate as a hood's title does (≥ 2.7), in glass and themed", async ({ page }) => {
     await demo(page);
     await fourDocks(page);
     for (const bg of ['glass', 'themed'] as const) {
@@ -382,8 +407,9 @@ test.describe('Iron on Paper', () => {
           const r = e.getBoundingClientRect();
           return { x: r.x, y: r.y, w: r.width, h: r.height, ink: getComputedStyle(e).color };
         });
-        // The surface behind the title: its whole row read from the screen (pool and paper), the lightest and the darkest pixel.
-        const row = await devicePixels(page, { x: Math.round(t.x), y: Math.round(t.y), width: Math.round(t.w), height: Math.round(t.h) });
+        // What lies behind the title: its plate (stage 83 part J), read from the screen inside the plate's
+        // outline and lit line (3 px in from the title box's edges), on the line above the glyphs.
+        const row = await devicePixels(page, { x: Math.round(t.x) + 3, y: Math.round(t.y) + 3, width: Math.round(t.w) - 6, height: 1 });
         const ink = await page.evaluate((c) => {
           const cv = document.createElement('canvas');
           cv.width = cv.height = 1;
@@ -395,7 +421,9 @@ test.describe('Iron on Paper', () => {
         // The background is the row's top line (above the glyphs).
         const bgs = Array.from({ length: row.w }, (_, x) => row.at(x, 0));
         const worst = Math.min(...bgs.map((b) => ratio(ink as Rgb, b)));
-        expect(worst, `${bg} ${id} ink ${t.ink} bg ${hex(bgs[0]!)}`).toBeGreaterThanOrEqual(4.5);
+        // On the plate the ink stands on the lantern's Paper metal, as a floating pane's hood title does (about 2.9 : 1
+        // on brass; it was 4.5 on bare parchment before stage 83 part J): no worse than the hood.
+        expect(worst, `${bg} ${id} ink ${t.ink} bg ${hex(bgs[0]!)}`).toBeGreaterThanOrEqual(2.7);
         // Dark ink on a light sheet.
         expect(lum(ink as Rgb)).toBeLessThan(0.1);
       }
@@ -448,14 +476,15 @@ test.describe('Iron on Paper', () => {
     expect(L(lip)).toBeGreaterThanOrEqual(L(above) - 0.01);
   });
 
-  test('clear has no shadow and no pool; border off removes band and separators; the dark page is unchanged', async ({ page }) => {
+  test('clear has no shadow and keeps the plate; border off removes band and separators; the dark page is unchanged', async ({ page }) => {
     await demo(page);
     await paper(page, { background: 'clear' });
     await fourDocks(page);
     const t = page.locator('.wc-pane[data-pane="map"] .wc-pane-head-t');
-    expect(await t.evaluate((e) => getComputedStyle(e, '::before').display)).toBe('none');
+    // The title keeps its plate (the lantern's Paper metal) with and without a surface; no pool of light.
+    expect(await t.evaluate((e) => getComputedStyle(e, '::before').backgroundImage)).toMatch(/^linear-gradient\(/);
     await paper(page, { background: 'themed' });
-    expect(await t.evaluate((e) => getComputedStyle(e, '::before').backgroundImage)).toMatch(/^radial-gradient\((ellipse )?closest-side/);
+    expect(await t.evaluate((e) => getComputedStyle(e, '::before').backgroundImage)).toMatch(/^linear-gradient\(/);
     await paper(page, { border: false });
     await expect(page.locator('.wc-cockpit[data-dock-border="off"]')).toHaveCount(1);
     expect(await page.locator('.wc-dock > :is(.wc-dock-edge, .wc-dock-joint, .wc-dock-sep)').evaluateAll((els) => els.filter((e) => getComputedStyle(e).display !== 'none').length)).toBe(0);
