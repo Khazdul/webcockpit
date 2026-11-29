@@ -72,7 +72,7 @@ describe("Braid's drawings, inked", () => {
     for (const file of ['iron', 'light']) {
       const css = readFileSync(`src/layout/dock-themes/${file}.css`, 'utf8');
       const tex = css.match(/--grip-tex: (url\("[^"]*"\));/)![1]!;
-      expect(inkedImage(tex, 'rgb(1, 2, 3)'), file).toContain("flood-color='rgb(1%2C%202%2C%203)'");
+      expect(inkedImage(tex, 'rgb(1, 2, 3)'), file).toContain("flood-color='rgb%281%2C%202%2C%203%29'");
     }
   });
 
