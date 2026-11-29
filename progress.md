@@ -86,7 +86,7 @@
 | 80 | Looks: portraits you choose, tokens on the map and in Group | Released 0.24.0 (2026-11-28) on the owner's word; step 5 (shared looks) waits for `looks` on in production; ADRs 0169–0173, 0122 addendum | `docs/stages/80-character-tokens.md` |
 | 81 | Layout presets, tokens in Comm, shared own images | Built on main (2026-11-28), not released; goes out with the coming passes; the two-browser test after the release; ADRs 0174–0177 | `docs/stages/81-presets-and-comm-tokens.md` |
 | 82 | The dock as one unit | Built on main in the night run (2026-11-29, parts A1–G): Iron, Braid, Light with Paper, the Dock popup, the weather's rims; not released; waits for the owner's test; ADR 0178 | `docs/stages/82-the-dock-as-one-unit.md` |
-| 83 | Dock follow-up (the owner's feedback on stage 82) | In progress (2026-11-29): resize smoothness, heading hover and Iron's inside, dock columns and splits (ADR 0179), Docks tab and own layouts |
+| 83 | Dock follow-up (the owner's feedback on stage 82) | Built on main (2026-11-29), not released: smooth dock resize, a grip texture on hovered headings, Iron's inside as the lantern, dock columns and splits (ADR 0179; settings version 12), docking from anywhere over a dock, the Docks tab in Settings, Default and three own layouts; waits for the owner's test |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -200,6 +200,26 @@ with no stage of their own. Remove a line when it is done.
   refuse that in a worktree.
 
 ## Session log
+
+### 2026-11-29 (day) — Stage 83 built: dock follow-up
+
+- **Done:** the owner's five points on stage 82, built by worktree
+  agents and merged: H (Firefox re-rastered SVG-filter masks on every
+  resize step, 390 → 16.7 ms per frame; one NAWS per drag), J (a grip
+  texture on a hovered heading in all themes; Iron's surface and title
+  plate after the lantern), I1 (docks as tracks, splits and parts, ADR
+  0179, settings 11), I2 (a float docks anywhere over a dock, Shift
+  floats; the game side of a pane splits it, the dock's edges make whole
+  columns; the edge scales all columns), K (Docks tab in Settings;
+  Default and three own layouts, settings 12; Standard, PvP, Airy gone).
+- **Checked:** full e2e alone, 2363 passed, 6 failed: four pass alone,
+  `watch-sandbox:115` fixed, `looks-own:193` fails on `main` too.
+- **Next:** the owner's test (the stage 83 file's test guide).
+- **Open:** `looks-own.spec.ts:193` in Chromium fails alone on `main`;
+  Braid in Firefox drops a few frames in a four-dock resize; the left
+  dock and bar columns under a real drag are unit-tested only; no fresh
+  review of the whole diff; an old tab can write the docks back empty.
+- **Commits:** `cdb74a5e` (plan) … the merge of `stage-83`, on `main`.
 
 ### 2026-11-29 (night run) — Stage 82 built: the dock as one unit
 

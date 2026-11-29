@@ -4,7 +4,7 @@ Not a spec §5 row. It answers the owner's feedback on stage 82
 (2026-11-29; the five items are quoted in
 `docs/stages/82-the-dock-as-one-unit.md`, "Owner feedback").
 
-**Status: in progress (2026-11-29).**
+**Status: built on `main` (2026-11-29, parts H–K and the closing); waiting for the owner's test.**
 
 ## Read first
 
@@ -65,7 +65,7 @@ Not a spec §5 row. It answers the owner's feedback on stage 82
       held (ADR 0175: the built-in panes' places and toggles, the dock
       look without the theme). Standard, PvP and Airy are removed. The
       undo slot stays.
-- [ ] **Z — Closing.** Full e2e alone, review of the whole diff, ADR
+- [x] **Z — Closing.** Full e2e alone, review of the whole diff, ADR
       addenda, the test guide, `progress.md`.
 
 Order: H and J in parallel (different files); then I1; then I2 and K in
@@ -604,7 +604,57 @@ dispatch `Cockpit.dropTarget`)
   dock), `layout.spec.ts` (the tests that used the old bands and the
   float's edge zone).
 
+**Z (closing, main session)**
+
+- Full e2e alone at 5 workers on the merged `stage-83` (`8346480c`):
+  2363 passed, 86 skipped, 6 failed. Four pass alone
+  (`81-comm-tokens:162`, `layout:478` ×3, `looks-own:84` in Firefox;
+  `script-panes:423`, K's suspected flake, 5 of 5). Two did not:
+  - `watch-sandbox.spec.ts:115`, both browsers: the test's pattern for
+    "a `url(` that is not a data URL" took every quoted data URL as
+    one, and H2's grip textures are the first quoted data URLs in an
+    inline style of the replay page. The pattern is corrected, and
+    `sealUrl` (`dock-themes/texture.ts`) percent-encodes the brackets
+    inside the inked images so the SVG's own `url(#g)` is no second
+    `url(`. The file, the dock specs and the unit tests pass after it.
+  - `looks-own.spec.ts:193` in Chromium fails alone, and fails 4 of 4
+    on `main` at `cdb74a5e` as well: it is older than this stage (a
+    loose end in `progress.md`), not looked into here.
+- Light in Firefox after J (H2's open point): headed, mains (`Full`
+  before and after), floor 16.7 ms, load 2.5, four docks, 3 drags,
+  before J (`stage-83-h`) against the merged branch: right edge
+  16.7 / 25.4 ms median / p95 with 4 of 63 frames over 25 ms, against
+  16.7 / 21.7 with 3 of 66; none over 50 ms in either; pointer to shown
+  16.8 against 15.8 ms. J did not slow Light. The bottom edge on the
+  merged branch: 16.7 / 24.8, 1 of 33.
+- ADR 0179 has an addendum for the drop targets as built.
+- Not done: a review of the whole diff by a fresh reader; the left dock
+  and bar columns under a real drag (unit tests only).
+
 ## Test guide
+
+Restart the dev server on 5173 first. Your settings go to version 12 at
+the first load (docks become columns and splits; they should look as
+before). Close tabs of older versions: an old tab can write the docks
+back empty.
+
+### Resize, headings and Iron (parts H and J)
+
+1. Drag the edge of each dock, in Firefox and Chromium, with all four
+   docks filled, in Iron, Braid and Light: the edge should follow the
+   pointer (it moves a cell at a time). Braid in Firefox may still lose
+   a frame now and then.
+2. Hover docked panes in each theme, dark and Paper, on themed, glass
+   and clear: the whole heading row gets a texture (brushed iron, a
+   weave, a grain), no light. Is it visible enough in Iron; is Light's
+   grain too noisy?
+3. Iron, themed, with a floating pane beside the dock
+   (`img/83-j-iron-themed.png`): do the dock's ground and the title
+   plates read as the floating panes' family? The fall of light is one
+   per dock and a little weaker than a float's; titles stand 4 px
+   further in than the content; on Paper the title's ink on the plate
+   has less contrast than before.
+
 
 ### Docking and resizing (part I2)
 

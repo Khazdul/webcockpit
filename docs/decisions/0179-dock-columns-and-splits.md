@@ -167,3 +167,30 @@ or bottom dock sets its column's height when the pane is alone in it.
   tab wrote it reads the docks as empty and, if it then saves, stores that.
 - **Presets** keep their script panes by track and by the track's n-th
   split (`withScriptPanes`).
+
+## Addendum (2026-11-29): the drop targets and the resize as built (stage 83 part I2)
+
+The stage file's "I2" entry has the numbers. Against "Dropping a pane":
+
+- **Over a pane the nearest edge of its box decides**, not a fixed band:
+  the side toward the game wins up to a third of the pane in (a split of
+  a plain pane, a new part beside a pane's part in a split), the side
+  toward the screen edge up to a quarter in and only for a part that is
+  not at the dock's screen edge; elsewhere the upper half is "before" and
+  the lower half "after".
+- **A whole column comes only from the dock's two edges**: the band at
+  the screen edge (two columns of a side dock, one when the dock is
+  under 20 wide) and the edge strip toward the game (the gap cell and one
+  column of the game). It cannot be dropped between two columns.
+- A bar column at the screen edge keeps ADR 0065's rule: no whole column
+  outside a bar.
+- A pane that is alone in a column and is moved to a new column of the
+  same dock takes its column's size along; the dock does not grow.
+- `splitPane` gives the new pane the target's `desired`, so the split is
+  as long as the pane was and the dock's other panes keep their boxes.
+- Every dock target shows a bar and a dashed outline of the box the pane
+  gets (`data-kind` `dock`, `span`, `split`, `part`, `track`).
+- Shift floats the dragged pane anywhere, and re-targets at once when
+  pressed or released.
+- The dock's edge scales every shown column from its size at the press
+  (`scaleDock`); bar columns are fixed unless the dock shows only bars.
