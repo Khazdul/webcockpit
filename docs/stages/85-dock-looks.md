@@ -150,6 +150,79 @@ branched from `stage-85` (itself from `main`).
   → `img/85-a-iron-heading-after.png` (the lower right dock at 2×),
   `img/85-a-iron-all-docks.png`, `img/85-a-iron-paper.png`.
 
+**B (Braid, branch `stage-85-b`)**
+
+- Only `braid.css` changed (and the tests); `docks.css`, `texture.ts`,
+  `dock-layer.ts` and `metrics.ts` are untouched. The band, the corners,
+  the contour clip, the edge line and the scored separators are as they
+  were.
+- **The leather** is the surface's two layers: the dye
+  (`oklch(0.5 0.07 55)` at 9 %) on `.wc-dock-tex`, 72's pebbled grain on
+  its `::after` (200 px tile, 32 %) and the mottle on its `::before`
+  (800 px, 7 %), both anchored to the screen as the fibres were; the
+  radial darkening toward the sides on `.wc-dock-light`; glass 60 %. The
+  grain and the mottle do not follow the tint (black and a fixed brown),
+  so they are static `--braid-pebble` and `--braid-mottle` images tiled as
+  backgrounds, not inked tiles: Braid now declares no `--dock-fibres-ink`
+  or `--dock-wash-ink`, and no theme uses `noiseImage` any more (left in
+  `texture.ts` for Z to keep or drop). The lamp's lift under the old paper
+  is gone, as in the mockup.
+- **The braid's backing** in the real client is the surface itself (cut
+  to the braid's contour), so it is the same leather with no extra
+  element; the mockup's backing was 10 % darker than the surface beside
+  it, which the real surface gets from its own darkening toward the
+  sides. Not copied.
+- **The label** is the title's own box, as Iron's plate (so the hover
+  fade's mask keeps it whole and it never grows): it begins 2 px inside
+  the pane, 2 px free above and below, the text 6 px into it and a px
+  lower than centred (measured against the mockup: same size, colour
+  within 4 of 255, the text on the same row), tracked 0.13 em, brown ink
+  without a halo. The paper is 72's cream drawn 18 % toward the pen; on
+  the docked panes the pen is computed from the pane's `--lamp` (panes
+  have no `data-tint`, so Plain's paler pen applies only on the dock: a
+  difference of about 1 of 255 in the paper). The hover set takes the
+  paper's colour at 70 %.
+- **No end rules on the label.** 72's and 111's CSS draw a thin brown
+  rule at each end inside the label, but under the paper, where it never
+  shows: the approved pictures have none, so the client has none. Clear
+  (no paper): the label's outline in the paper at 45 %, the ink cream with
+  the dark halo.
+- **Titles keep the client's case** ("Comm", Cinzel's small capitals),
+  where the mockup set them in capitals; every theme shows titles so.
+- **The grip draws only the stitches**: `--grip-tex` is three
+  cross-stitches (16 × 6) through a filter that does nothing, so the
+  dock layer's `inkedImage` floods the thread (`--dock-grip-ink`, the
+  paper at 62 %, clear 85 %) and its shade (`--dock-grip-ink-2`, black
+  0.47, clear 0.8) into two images; `.wc-pane-pool::after` lays them in
+  the row's middle at whole px, the shade a px lower (the mockup's 1 px
+  drop shadow, as an image: no filter, no mask). Clear adds the mockup's
+  1.5 px dark halo as a `drop-shadow` on that 16 × 7 box (its box never
+  changes with a resize). The weave and the title's pool are gone.
+- **Paper's counterpart**: a pale buff leather (the parchment's light at
+  30 % and a light tan dye over the tint's wash, the same grain at 8 % and
+  mottle at 9 %, an umber darkening at 12 %); labels of a whiter paper
+  with a hairline of the engraving round them and a warm shadow, the same
+  brown ink with a white lip; the stitches in the dark metal (`--iron-lo`)
+  with a white lip under them; clear: the label's outline in the ink.
+- **Tests**: `dock-braid.spec.ts` gains a contrast test of the ink on its
+  label on the dark page (7 tints × glass and themed, ≥ 4.5:1) and reads
+  Paper's contrast on the label too; its contour test hides the
+  leather's layers (it looks for one flat surface colour, which a grain
+  is not). `dock-grip.spec.ts`: Braid's grip is two inked images like the
+  others (clear inks it a little stronger: the same drawing); "Braid
+  keeps its own inside" became the label and leather test.
+  `dock-resize.spec.ts`: Braid declares no surface ink; the tint test
+  follows Braid's strands (`--braid-band-ink`) instead of the fibres.
+  `dock-texture.test.ts` inks Braid's `--grip-tex` too. These files are
+  shared with A and C: the Braid lines merge by hand if they conflict.
+- **Resize cost**: the leather is tiled background images and gradients,
+  nothing masked. The bench (`bench/dock-drag-bench.ts`, Firefox
+  headless, four docks, right edge, glass, rain, 3 runs) ran with the
+  machine at load 13–15 (the other builders' tests): base 46–69 ms, this
+  branch 51–88 ms a frame median, against a floor of 31 ms for one moving
+  box; no conclusion can be drawn from it. Z should run it headed on the
+  merged branch.
+
 ## Test guide
 
 ## Owner feedback

@@ -162,7 +162,8 @@ test.describe('the dock surface under a resize', () => {
         expect(got.dockX).toBe('');
         expect(got.surfaceX).toMatch(/px$/);
         // A texture exactly where the theme declares an ink for it: the noise as an image in that
-        // colour, tiled as a background. Braid has both; Light draws its own grain and has none.
+        // colour, tiled as a background. Braid's leather (stage 85 B) and Light's grain are drawings
+        // that do not follow the tint: neither declares an ink.
         const none = (c: string): boolean => c === 'transparent' || /^rgba\(0, 0, 0, 0\)$/.test(c);
         for (const [ink, image, bg] of [[got.fibresInk, got.fibres, got.fibresBg], [got.washInk, got.wash, got.washBg]] as const) {
           if (none(ink)) {
@@ -172,20 +173,19 @@ test.describe('the dock surface under a resize', () => {
           expect(decodeURIComponent(image)).toContain(`<feFlood flood-color='${ink}'/>`);
           expect(bg).toContain('data:image/svg+xml');
         }
-        if (theme === 'braid') expect(none(got.fibresInk) || none(got.washInk)).toBe(false);
-        if (theme === 'light') expect(none(got.fibresInk) && none(got.washInk)).toBe(true);
+        if (theme === 'braid' || theme === 'light') expect(none(got.fibresInk) && none(got.washInk)).toBe(true);
       });
 
-  test('a new tint: the fibres take its lamp colour', async ({ page }) => {
+  test("a new tint: Braid's strands take its pen", async ({ page }) => {
     await demo(page);
     await page.evaluate(() => window.__wc!.settings.update({ weather: { enabled: false }, appearance: { bg: '#000000' }, dockLook: { theme: 'braid', color: 'black', border: true, background: 'themed' } }));
     await frames(page, 3);
-    const fibres = () => page.evaluate(() => document.querySelector<HTMLElement>('.wc-dock-surface')!.style.getPropertyValue('--dock-fibres'));
-    const plain = await fibres();
+    const strands = () => page.evaluate(() => document.querySelector<HTMLElement>('.wc-cockpit > .wc-dock')!.style.getPropertyValue('--braid-band-ink'));
+    const plain = await strands();
     expect(plain).toContain('data:image/svg+xml');
     await page.evaluate(() => window.__wc!.settings.update({ dockLook: { color: 'blue' } }));
-    await expect.poll(fibres).not.toBe(plain);
+    await expect.poll(strands).not.toBe(plain);
     await page.evaluate(() => window.__wc!.settings.update({ dockLook: { color: 'black' } }));
-    await expect.poll(fibres).toBe(plain);
+    await expect.poll(strands).toBe(plain);
   });
 });

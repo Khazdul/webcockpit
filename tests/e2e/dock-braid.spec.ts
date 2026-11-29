@@ -1,11 +1,12 @@
 // Stage 82 part E2 (ADR 0178): Braid on the dark page. A bold two-strand
 // braid floats over the game: no rule on the game side, and the surface
 // under it is cut to the braid's own contour (the surface's clip), so the
-// game shows between its scallops; the strands turn every corner; inside as
-// Iron. Border off removes braid and separators, the headings stay. On
+// game shows between its scallops; the strands turn every corner; inside
+// (stage 85 B) leather, scored separators, each title on a paper label in
+// brown ink. Border off removes braid and separators, the headings stay. On
 // Paper (part F) the same structure in the lantern's Paper metal: the braid
 // in the tint's brass or pewter with engraved outlines, cut to its contour,
-// engraved separators, the titles in the hood's ink over a white pool.
+// engraved separators, pale leather, the titles on labels of whiter paper.
 //
 // WC_SHOTS=<dir> saves the stage pictures (docs/stages/img/82-e2-*.png):
 // the default (glass), themed, clear, border off, all four docks, the narrow
@@ -122,8 +123,10 @@ test.describe('Braid', () => {
 
   test('the braid floats over the game: the surface is cut to its contour, the game shows between its scallops', async ({ page }) => {
     await demo(page);
-    // A light tint, so the surface stands apart from the game's black.
+    // A light tint, so the surface stands apart from the game's black; the leather's grain and its
+    // darkening toward the sides (stage 85 B) hidden, so the surface is one colour to find.
     await braid(page, { color: 'blue' });
+    await page.addStyleTag({ content: '.wc-dock-surface > i { display: none !important; }' });
     await expect.poll(async () => (await stripBox(page, 'right', 'l')).w).toBe(10);
     await page.waitForTimeout(300);
     // The surface's clip follows the contour: many points, not the box less a rectangle.
@@ -224,6 +227,28 @@ test.describe('Braid', () => {
     }).toPass();
   });
 
+  test('stage 85 B: a title reads on its paper label (≥ 4.5:1) in every tint, glass and themed', async ({ page }) => {
+    await demo(page);
+    await braid(page);
+    await fourDocks(page);
+    await page.mouse.move(700, 450);
+    for (const color of ['black', 'orange', 'blue', 'red', 'green', 'purple', 'grey'] as const) {
+      for (const bg of ['glass', 'themed'] as const) {
+        await page.evaluate((l) => window.__wc!.settings.update({ dockLook: l as never }), { color, background: bg });
+        await expect(page.locator(`.wc-cockpit[data-dock-bg="${bg}"] > .wc-dock[data-tint="${color}"]`).first()).toBeAttached();
+        await page.waitForTimeout(150);
+        for (const id of ['group', 'comm', 'character', 'timers']) {
+          const t = page.locator(`.wc-pane[data-pane="${id}"] .wc-pane-head-t`);
+          const ink = await inkRgb(page, await t.evaluate((e) => getComputedStyle(e).color));
+          const px = await devicePixels(page, labelTop((await t.boundingBox())!));
+          let worst = Infinity;
+          for (let x = 0; x < px.w; x++) worst = Math.min(worst, contrast(ink, px.at(x, 0)));
+          expect(worst, `${color} ${bg} ${id}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+  });
+
   test('the edge handle lights its strip and arms in amber', async ({ page }) => {
     await demo(page);
     await braid(page);
@@ -257,6 +282,20 @@ function contrast(a: readonly number[], b: readonly number[]): number {
   const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number];
   return (x + 0.05) / (y + 0.05);
 }
+
+/** The rows of a title's paper label above its capitals (the label is the title's box less 2 px above and below), inside its rounded ends. */
+const labelTop = (box: { x: number; y: number; width: number }) => ({ x: Math.round(box.x) + 3, y: Math.round(box.y) + 3, width: Math.round(box.width) - 6, height: 2 });
+
+/** An ink's rgb through a 1 × 1 canvas. */
+const inkRgb = (page: Page, ink: string): Promise<number[]> =>
+  page.evaluate((c) => {
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = 1;
+    const g = cv.getContext('2d')!;
+    g.fillStyle = c;
+    g.fillRect(0, 0, 1, 1);
+    return Array.from(g.getImageData(0, 0, 1, 1).data.slice(0, 3));
+  }, ink);
 
 const PAPER = { bg: '#f4ecd8', fg: '#000000' };
 
@@ -329,10 +368,11 @@ test.describe('Braid on Paper', () => {
     const seps = await page.locator('.wc-dock > .wc-dock-sep').evaluateAll((els) => els.map((e) => getComputedStyle(e).boxShadow));
     expect(seps.length).toBeGreaterThan(0);
     for (const b of seps) expect(b).toMatch(/rgba\(255, 255, 255, 0\.65\) 0px 1px 0px/);
-    // Docked headings in the hood's ink with a white lip, over a white pool.
-    const head = await page.locator('.wc-pane[data-pane="map"] .wc-pane-head-t').evaluate((t) => ({ shadow: getComputedStyle(t).textShadow, pool: getComputedStyle(t, '::before').backgroundImage }));
-    expect(head.shadow).toMatch(/rgba\(255, 255, 255, 0\.7\)/);
-    expect(head.pool).toMatch(/radial-gradient\(.*rgba\(255, 255, 255, 0\.5\)/);
+    // Docked headings in brown ink with a white lip, on a label of paper (a gradient with a shadow).
+    const head = await page.locator('.wc-pane[data-pane="map"] .wc-pane-head-t').evaluate((t) => ({ shadow: getComputedStyle(t).textShadow, label: getComputedStyle(t, '::before').backgroundImage, cast: getComputedStyle(t, '::before').boxShadow }));
+    expect(head.shadow).toMatch(/rgba\(255, 255, 255, 0\.6\)/);
+    expect(head.label).toMatch(/^linear-gradient/);
+    expect(head.cast).not.toBe('none');
 
     // Hot: the amber line without a glow.
     const h = (await page.locator('.wc-handle[data-kind="edge"][data-dock="right"]').first().boundingBox())!;
@@ -380,8 +420,8 @@ test.describe('Braid on Paper', () => {
             g.fillRect(0, 0, 1, 1);
             return Array.from(g.getImageData(0, 0, 1, 1).data.slice(0, 3));
           }, ink);
-          // What lies behind the title: its box's top row (above the capitals), the pool included; the worst px.
-          const px = await devicePixels(page, { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: 2 });
+          // What lies behind the title: its label's top rows (above the capitals), inside its ends; the worst px.
+          const px = await devicePixels(page, labelTop(box));
           let worst = Infinity;
           for (let x = 0; x < px.w; x++) worst = Math.min(worst, contrast(inkRgb, px.at(x, 0)));
           report.push(`${color} ${bg} ${id} ${worst.toFixed(2)}`);
