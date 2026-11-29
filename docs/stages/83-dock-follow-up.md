@@ -4,7 +4,7 @@ Not a spec §5 row. It answers the owner's feedback on stage 82
 (2026-11-29; the five items are quoted in
 `docs/stages/82-the-dock-as-one-unit.md`, "Owner feedback").
 
-**Status: built on `main` (2026-11-29, parts H–K and the closing); waiting for the owner's test.**
+**Status: done. Tested by the owner (2026-11-29) and released in 0.25.0.**
 
 ## Read first
 
@@ -726,4 +726,9 @@ clear enough; should a saved layout also keep the dock theme.
 
 ## Owner feedback
 
-(after testing)
+**2026-11-29, after an overview test in Firefox:** everything feels
+good and stays as it is; in function it all seems to work. Release it.
+
+For a later session (the owner will come back to it): the visual parts
+of the docks, namely the heading text, the background textures and the
+hover texture on the heading row.
