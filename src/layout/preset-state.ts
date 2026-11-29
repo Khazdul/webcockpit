@@ -23,15 +23,13 @@ import { LAYOUT_PRESETS } from './presets';
 import { forgetTempPlaces } from './temp-places';
 import {
   DOCK_IDS,
-  type DockId,
-  type DockPane,
-  type DockState,
-  type LaneRef,
+  type DockPart,
+  type DockTrack,
   type LayoutModel,
   PANE_IDS,
   builtinLayout,
-  defaultDockSize,
   isBuiltinPaneId,
+  isSplit,
   normalizeDock,
 } from './types';
 
@@ -71,44 +69,61 @@ export function sameLayoutState(a: Readonly<LayoutSnapshot>, b: Readonly<LayoutS
   return a.dockLook && b.dockLook ? canonical(a) === canonical(b) : canonical(bare(a)) === canonical(bare(b));
 }
 
-/** The list of `d` that a script pane found at `ref` goes to, made when missing. */
-function targetList(d: DockState, dock: DockId, ref: LaneRef, laneSize: number | undefined): { list: DockPane[]; append: boolean } {
-  if (ref === 'head' || ref === 'tail') {
-    // Spans exist only with two lanes or more: else the pane joins lane 0 (the head at its front, the tail at its end).
-    if (d.lanes.length >= 2) return { list: ref === 'head' ? d.head : d.tail, append: false };
-    if (d.lanes.length === 0) d.lanes.push({ size: defaultDockSize(dock), panes: [] });
-    return { list: d.lanes[0]!.panes, append: ref === 'tail' };
-  }
-  if (ref < d.lanes.length) return { list: d.lanes[ref]!.panes, append: false };
-  // A lane the new layout does not have: a new lane after its own, at the old lane's width.
-  const lane = { size: laneSize ?? defaultDockSize(dock), panes: [] as DockPane[] };
-  d.lanes.push(lane);
-  return { list: lane.panes, append: true };
-}
-
 /**
  * `target` (built-in panes only) with the script panes of `current` put
- * back where they were: the same dock, the same lane or span, the same
- * index (clamped), a lane the target lacks made after its lanes; floating
- * script panes at their index in the stack (clamped).
+ * back where they were (ADR 0175, on the tracks of ADR 0179): the same
+ * dock and the same track, a track the target lacks made after its tracks
+ * at the old one's size. In the track, a pane that was an item goes to the
+ * same index of the items (clamped). A pane that was in a part of the
+ * track's n-th split goes to the same part and index of the target
+ * track's n-th split (a part that split lacks is made after its parts, at
+ * the old weight); when the target track has no such split it becomes an
+ * item at the index the split had. Floating script panes go to their
+ * index in the stack (clamped).
  */
 export function withScriptPanes(target: Readonly<LayoutModel>, current: Readonly<LayoutModel>): LayoutModel {
   const out = clone(target) as LayoutModel;
+  const at = (i: number, n: number): number => Math.min(i, n);
   for (const dock of DOCK_IDS) {
-    const src = current.docks[dock];
     const dst = out.docks[dock];
-    const put = (list: readonly DockPane[], ref: LaneRef, laneSize?: number): void => {
-      list.forEach((p, i) => {
-        if (isBuiltinPaneId(p.id)) return;
-        const t = targetList(dst, dock, ref, laneSize);
-        if (t.append) t.list.push({ ...p });
-        else t.list.splice(Math.min(i, t.list.length), 0, { ...p });
+    current.docks[dock].tracks.forEach((src, k) => {
+      /** The target's track `k`, made at the source's size when a script pane needs it. */
+      const track = (): DockTrack => {
+        if (k < dst.tracks.length) return dst.tracks[k]!;
+        const t: DockTrack = { size: src.size, items: [] };
+        dst.tracks.push(t);
+        return t;
+      };
+      let nth = -1;
+      src.items.forEach((it, i) => {
+        if (isSplit(it)) nth++;
+        const ordinal = nth;
+        if (!isSplit(it)) {
+          if (isBuiltinPaneId(it.id)) return;
+          const t = track();
+          t.items.splice(at(i, t.items.length), 0, { ...it });
+          return;
+        }
+        it.parts.forEach((part, pi) => {
+          part.panes.forEach((p, j) => {
+            if (isBuiltinPaneId(p.id)) return;
+            const t = track();
+            const host = t.items.filter(isSplit)[ordinal];
+            if (!host) {
+              t.items.splice(at(i, t.items.length), 0, { ...p });
+              return;
+            }
+            let dp: DockPart | undefined = host.parts[pi];
+            if (!dp) {
+              dp = { weight: part.weight, panes: [] };
+              host.parts.push(dp);
+            }
+            dp.panes.splice(at(j, dp.panes.length), 0, { ...p });
+          });
+        });
       });
-    };
-    put(src.head, 'head');
-    src.lanes.forEach((l, k) => put(l.panes, k, l.size));
-    put(src.tail, 'tail');
-    normalizeDock(dst, dock);
+    });
+    normalizeDock(dst);
   }
   // Floating script panes at their index in the current stack (front to back order kept for a round trip).
   current.floating.forEach((f, i) => {

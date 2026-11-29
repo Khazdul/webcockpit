@@ -27,15 +27,20 @@ async function fourDocks(page: Page): Promise<void> {
       const mv = (id: 'group' | 'timers' | 'comm' | 'map' | 'character', dock: 'left' | 'right' | 'top' | 'bottom', size: number): void => {
         for (const k of ['left', 'right', 'top', 'bottom'] as const) {
           const D = d.layout.docks[k];
-          for (const l of D.lanes) l.panes = l.panes.filter((p) => p.id !== id);
-          D.lanes = D.lanes.filter((l) => l.panes.length > 0);
-          D.head = D.head.filter((p) => p.id !== id);
-          D.tail = D.tail.filter((p) => p.id !== id);
+          // ADR 0179: out of the tracks' own items and the splits' parts; an emptied part or track goes, a split of one part dissolves.
+          D.tracks = D.tracks.flatMap((t) => {
+            const items = t.items.flatMap((i): typeof t.items => {
+              if (!('parts' in i)) return [i].filter((p) => p.id !== id);
+              const parts = i.parts.map((q) => ({ ...q, panes: q.panes.filter((p) => p.id !== id) })).filter((q) => q.panes.length > 0);
+              return parts.length > 1 ? [{ parts }] : parts.flatMap((q) => q.panes);
+            });
+            return items.length > 0 ? [{ ...t, items }] : [];
+          });
         }
         d.layout.floating = d.layout.floating.filter((f) => f.id !== id);
-        const lanes = d.layout.docks[dock].lanes;
-        if (lanes.length) lanes[0]!.panes.push({ id, desired: 12 });
-        else lanes.push({ size, panes: [{ id, desired: 12 }] });
+        const tracks = d.layout.docks[dock].tracks;
+        if (tracks.length) tracks[0]!.items.push({ id, desired: 12 });
+        else tracks.push({ size, items: [{ id, desired: 12 }] });
       };
       mv('group', 'left', 30);
       mv('timers', 'top', 6);

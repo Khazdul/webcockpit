@@ -83,11 +83,15 @@ async function place(page: Page, cols: number, rows: number): Promise<void> {
     ({ cols, rows }) =>
       window.__wc!.settings.update((d) => {
         const R = d.layout.docks.right;
-        for (const l of [R.head, ...R.lanes.map((x) => x.panes), R.tail]) {
-          const i = l.findIndex((p) => p.id === 'character');
-          if (i >= 0) l.splice(i, 1);
-        }
-        R.lanes = R.lanes.filter((l) => l.panes.length > 0);
+        // ADR 0179: out of the tracks' own items and the splits' parts; an emptied part or track goes, a split of one part dissolves.
+        R.tracks = R.tracks.flatMap((t) => {
+          const items = t.items.flatMap((i): typeof t.items => {
+            if (!('parts' in i)) return [i].filter((p) => p.id !== 'character');
+            const parts = i.parts.map((q) => ({ ...q, panes: q.panes.filter((p) => p.id !== 'character') })).filter((q) => q.panes.length > 0);
+            return parts.length > 1 ? [{ parts }] : parts.flatMap((q) => q.panes);
+          });
+          return items.length > 0 ? [{ ...t, items }] : [];
+        });
         const f = d.panes.character.border ? 2 : 0;
         d.layout.floating = [...d.layout.floating.filter((x) => x.id !== 'character'), { id: 'character', x: 1, y: 1, w: cols + f, h: rows + f }];
       }),

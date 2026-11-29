@@ -174,7 +174,7 @@ describe('Map search under the map (FloatPane.below)', () => {
   it('without a shown map float: at the top-right corner of the game pane, at its stored size', () => {
     const off = allocate(input0078(174, 51, adr0078Layout(), { ...shown, map: false }));
     expect(rect(off, FIND)).toEqual({ x: 133 - 36, y: 0, w: 36, h: 15 });
-    const docked = allocate(input0078(174, 51, movePane(adr0078Layout(), 'map', 'left', 0, 0), shown));
+    const docked = allocate(input0078(174, 51, movePane(adr0078Layout(), 'map', 'left', { track: 0 }, 0), shown));
     expect(rect(docked, FIND)!.y).toBe(0);
     expect(rect(docked, FIND)!.x + 36).toBe(docked.game.x + docked.game.w);
   });

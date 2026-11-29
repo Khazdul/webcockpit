@@ -88,6 +88,38 @@ describe('a shared payload carries Map, Timers and Group only', () => {
     expect(JSON.stringify(v.layout)).not.toContain('myscript');
   });
 
+  it('a VIEW and settings recorded with lanes and spans (before ADR 0179) are shared, and validated, as tracks', () => {
+    // The run's VIEW holds a dock of one lane (`runText`): the shared VIEW holds one track, without the script pane.
+    const view = build().runs[0]!.text.split('\n').find((l) => l.includes('\x1bVIEW'))!;
+    const layout = (JSON.parse(view.slice(view.indexOf('{'))) as { layout: { docks: { right: unknown } } }).layout;
+    const right = layout.docks.right as { tracks: { size: number; items: unknown[] }[] };
+    expect(right.tracks).toHaveLength(1);
+    expect(right.tracks[0]!.size).toBe(30);
+    // The built-in panes the VIEW leaves out join the track after these.
+    expect(right.tracks[0]!.items.slice(0, 2)).toEqual([{ id: 'comm', desired: 10 }, { id: 'timers', desired: 5 }]);
+    // Lanes under a spanning pane: one track with a split, also for a payload an older client made.
+    const old = JSON.parse(JSON.stringify(build())) as ReplayPayload;
+    (old.settings as unknown as { version: number; layout: unknown }).version = 10;
+    (old.settings as unknown as { layout: unknown }).layout = {
+      docks: {
+        right: {
+          lanes: [
+            { size: 25, panes: [{ id: 'group', desired: 80 }] },
+            { size: 25, panes: [{ id: 'timers', desired: 80 }] },
+          ],
+          head: [{ id: 'map', desired: 330 }],
+          tail: [{ id: 'comm', desired: 125 }],
+        },
+      },
+      floating: [],
+    };
+    const want = [{ id: 'map', desired: 330 }, { parts: [{ weight: 25, panes: [{ id: 'group', desired: 80 }] }, { weight: 25, panes: [{ id: 'timers', desired: 80 }] }] }, { id: 'comm', desired: 125 }];
+    for (const l of [sharedSettings(old.settings).layout, validatePayload(JSON.parse(JSON.stringify(old)))!.settings.layout]) {
+      expect(l.docks.right.tracks[0]!.size).toBe(50);
+      expect(l.docks.right.tracks[0]!.items.slice(0, 3)).toEqual(want);
+    }
+  });
+
   it('is still a valid schema-1 payload, and the filter changes nothing more on it', () => {
     const p = build();
     const v = validatePayload(JSON.parse(JSON.stringify(p)));

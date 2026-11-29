@@ -28,7 +28,7 @@
 // and the UI pane (left out of the popup, ADR 0167) keeps its default.
 
 import { DEFAULT_DOCK_LOOK, DEFAULT_SETTINGS, type DockLook, type PaneSettings } from '../settings/types';
-import { type BuiltinPaneId, type DockState, type LayoutModel, defaultLayout, defaultMapFloat, defaultStatsFloat, isBuiltinPaneId } from './types';
+import { type BuiltinPaneId, type DockState, type LayoutModel, defaultLayout, defaultMapFloat, defaultStatsFloat, emptyDock, isBuiltinPaneId } from './types';
 
 /** A preset's id (stable: tests and the popup's `data-preset` use it). */
 export type PresetId = 'standard' | 'pvp' | 'airy';
@@ -53,7 +53,7 @@ export interface LayoutPreset {
   dockLook: PresetDockLook;
 }
 
-const EMPTY_DOCK = (): DockState => ({ lanes: [], head: [], tail: [] });
+const EMPTY_DOCK = (): DockState => emptyDock();
 
 /** The default toggles of a built-in pane (a fresh copy). */
 const dflt = (id: BuiltinPaneId): PaneSettings => ({ ...DEFAULT_SETTINGS.panes[id] });
@@ -61,10 +61,10 @@ const dflt = (id: BuiltinPaneId): PaneSettings => ({ ...DEFAULT_SETTINGS.panes[i
 // ---------------------------------------------------------------- Standard
 
 /**
- * Standard: today's default layout (ADR 0078, ADR 0092) and the default
- * toggles, what "Reset layout" gave before. The right dock: Character and
- * the map over two lanes (Group at the edge, Spells inside), Comm and UI
- * under them; Statistics floats, off.
+ * Standard: today's default layout (ADR 0078, ADR 0092, ADR 0179) and the
+ * default toggles, what "Reset layout" gave before. The right dock:
+ * Character and the map over a split (Group at the edge, Spells inside),
+ * Comm and UI under it; Statistics floats, off.
  */
 const STANDARD: LayoutPreset = {
   id: 'standard',
@@ -91,10 +91,11 @@ const STANDARD: LayoutPreset = {
 // --------------------------------------------------------------------- PvP
 
 /**
- * PvP: fight first. The right dock has two 30-cell lanes. Next to the
- * game text (the inner lane) Character on top and Group under it, both
- * red so the fight panes stand out; at the screen edge the map, large,
- * and Spells under it. Comm spans the bottom, a few rows only.
+ * PvP: fight first. The right dock is one 60-cell track: a split of two
+ * halves over Comm. Next to the game text (the inner part) Character on
+ * top and Group under it, both red so the fight panes stand out; at the
+ * screen edge the map, large, and Spells under it. Comm lies under the
+ * split, a few rows only.
  */
 const PVP: LayoutPreset = {
   id: 'pvp',
@@ -104,28 +105,34 @@ const PVP: LayoutPreset = {
     docks: {
       left: EMPTY_DOCK(),
       right: {
-        lanes: [
-          // Lane 0, at the screen edge: the map large, Spells under it.
+        tracks: [
           {
-            size: 30,
-            panes: [
-              { id: 'map', desired: 24 },
-              { id: 'timers', desired: 12 },
+            size: 60,
+            items: [
+              {
+                parts: [
+                  // Part 0, at the screen edge: the map large, Spells under it.
+                  {
+                    weight: 30,
+                    panes: [
+                      { id: 'map', desired: 24 },
+                      { id: 'timers', desired: 12 },
+                    ],
+                  },
+                  // Part 1, next to the game text: Character, then Group taking the rest.
+                  {
+                    weight: 30,
+                    panes: [
+                      { id: 'character', desired: 9 },
+                      { id: 'group', desired: 24 },
+                    ],
+                  },
+                ],
+              },
+              { id: 'comm', desired: 6 },
+              { id: 'ui', desired: 5 },
             ],
           },
-          // Lane 1, next to the game text: Character, then Group taking the rest.
-          {
-            size: 30,
-            panes: [
-              { id: 'character', desired: 9 },
-              { id: 'group', desired: 24 },
-            ],
-          },
-        ],
-        head: [],
-        tail: [
-          { id: 'comm', desired: 6 },
-          { id: 'ui', desired: 5 },
         ],
       },
       top: EMPTY_DOCK(),
@@ -149,7 +156,7 @@ const PVP: LayoutPreset = {
 // -------------------------------------------------------------------- Airy
 
 /**
- * Airy: few panes, no frames, clear. One narrow lane on the right with
+ * Airy: few panes, no frames, clear. One narrow track on the right with
  * Group over Comm; the map floats over the game text's top-right corner.
  * Character and Spells are off (they keep their place in the dock for
  * when they are switched on).
@@ -162,10 +169,10 @@ const AIRY: LayoutPreset = {
     docks: {
       left: EMPTY_DOCK(),
       right: {
-        lanes: [
+        tracks: [
           {
             size: 32,
-            panes: [
+            items: [
               { id: 'character', desired: 9 },
               // Group's rows, then Comm takes what is left of the window (the leftover goes to Comm first).
               { id: 'group', desired: 12 },
@@ -175,8 +182,6 @@ const AIRY: LayoutPreset = {
             ],
           },
         ],
-        head: [],
-        tail: [],
       },
       top: EMPTY_DOCK(),
       bottom: EMPTY_DOCK(),

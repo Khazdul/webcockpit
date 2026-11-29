@@ -111,22 +111,10 @@ const FEED = [...framesOf(fixture('gmcp-demo.log')), ...framesOf(fixture('map-de
 
 const FOUR = {
   docks: {
-    left: {
-      lanes: [{ size: 30, panes: [{ id: 'character', desired: 12 }, { id: 'timers', desired: 200 }] }],
-      head: [],
-      tail: [],
-    },
-    right: {
-      lanes: [{ size: 44, panes: [{ id: 'map', desired: 200 }, { id: 'group', desired: 200 }] }],
-      head: [],
-      tail: [],
-    },
-    top: { lanes: [{ size: 6, panes: [{ id: 'ui', desired: 60 }] }], head: [], tail: [] },
-    bottom: {
-      lanes: [{ size: 12, panes: [{ id: 'comm', desired: 80 }, { id: 'statistics', desired: 80 }] }],
-      head: [],
-      tail: [],
-    },
+    left: { tracks: [{ size: 30, items: [{ id: 'character', desired: 12 }, { id: 'timers', desired: 200 }] }] },
+    right: { tracks: [{ size: 44, items: [{ id: 'map', desired: 200 }, { id: 'group', desired: 200 }] }] },
+    top: { tracks: [{ size: 6, items: [{ id: 'ui', desired: 60 }] }] },
+    bottom: { tracks: [{ size: 12, items: [{ id: 'comm', desired: 80 }, { id: 'statistics', desired: 80 }] }] },
   },
   floating: [],
 };

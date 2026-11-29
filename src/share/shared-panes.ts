@@ -22,7 +22,7 @@
 // Pure.
 
 import { RECORD, formatRecord } from '../capture/format';
-import { type BuiltinPaneId, PANE_COLORS, PANE_IDS, type PaneColor, type PaneId, isBuiltinPaneId } from '../layout/types';
+import { type BuiltinPaneId, PANE_COLORS, PANE_IDS, type PaneColor, type PaneId, dockPanes, isBuiltinPaneId } from '../layout/types';
 import type { LayoutModel } from '../layout/types';
 import { parseView } from '../player/fit';
 import { defaultSettings } from '../settings/types';
@@ -69,7 +69,7 @@ export function sharedLayout(raw: unknown): LayoutModel {
 function scriptPanesOf(l: LayoutModel): Set<PaneId> {
   const out = new Set<PaneId>();
   for (const dock of Object.values(l.docks)) {
-    for (const p of [...dock.head, ...dock.lanes.flatMap((x) => x.panes), ...dock.tail]) if (!isBuiltinPaneId(p.id)) out.add(p.id);
+    for (const p of dockPanes(dock)) if (!isBuiltinPaneId(p.id)) out.add(p.id);
   }
   for (const f of l.floating) if (!isBuiltinPaneId(f.id)) out.add(f.id);
   return out;

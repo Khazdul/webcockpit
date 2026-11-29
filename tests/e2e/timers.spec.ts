@@ -23,7 +23,7 @@ async function demoDone(page: Page): Promise<void> {
   // (off by default since the pane is Spells, ADR 0166 point 172).
   await page.evaluate(() =>
     window.__wc!.settings.update((d) => {
-      for (const p of d.layout.docks.right.lanes[0]!.panes) if (p.id === 'timers') p.desired = 24;
+      for (const p of d.layout.docks.right.tracks[0]!.items) if ('id' in p && p.id === 'timers') p.desired = 24;
       for (const g of ['herb', 'buff', 'debuff'] as const) d.timers.groups[g].enabled = true;
     }),
   );

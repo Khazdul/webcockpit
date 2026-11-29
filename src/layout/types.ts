@@ -137,95 +137,171 @@ export interface DockPane {
 }
 
 /**
- * One lane of a dock (ADR 0064): a column of a left/right dock (`size` is
- * its width, panes stacked top to bottom) or a row of the top/bottom dock
- * (`size` is its height, panes left to right).
+ * One part of a split (ADR 0179): a stack of panes that shares its track's
+ * size with the split's other parts in proportion to `weight`.
  */
-export interface DockLane {
-  /** Width in cells (left/right) or height in cells (top/bottom). */
-  size: number;
-  /** Panes in stack order (top→bottom, or left→right for the top/bottom dock). Never empty. */
+export interface DockPart {
+  /** Its share of the track's size among the split's parts (≥ 1; a drag writes the shown cells). */
+  weight: number;
+  /** Panes in stack order (top→bottom, or left→right in the top/bottom dock). Never empty. */
   panes: DockPane[];
 }
 
 /**
- * One dock (ADR 0064, ADR 0067): its lanes from the screen edge inward
- * (lane 0 touches the screen edge), and the spanning panes before and
- * after the lanes. No lane is empty; a dock without panes has
- * `lanes: []`.
- *
- * A spanning pane covers the whole dock across all its lanes: `head`
- * panes are stacked above the lanes in a left/right dock (left of them in
- * the top/bottom dock), `tail` panes below (right of) them, in stack
- * order. `desired` keeps its meaning along the lane axis. Invariant: the
- * spans are empty unless the dock has at least two lanes (a dock that
- * goes down to one lane folds them into it, `normalizeDock`).
+ * A split (ADR 0179): two or more parts side by side across the track, from
+ * the screen edge inward (part 0 is nearest the screen edge). Along the
+ * dock it takes part in its track's stack as one item.
  */
-export interface DockState {
-  lanes: DockLane[];
-  head: DockPane[];
-  tail: DockPane[];
+export interface DockSplit {
+  parts: DockPart[];
 }
 
-/** A place in a dock (ADR 0067): a lane index, or the spans before (`head`) or after (`tail`) the lanes. */
-export type LaneRef = number | 'head' | 'tail';
+/** One item of a track's stack: a pane, or a split of panes side by side. Nothing nests deeper. */
+export type DockItem = DockPane | DockSplit;
 
-/** The pane list of `d` that `lane` names, or undefined for a lane index out of range. */
-export function laneList(d: Readonly<DockState>, lane: LaneRef): DockPane[] | undefined {
-  return lane === 'head' ? d.head : lane === 'tail' ? d.tail : d.lanes[lane]?.panes;
-}
-
-/** Every pane of a dock in stack order: the head spans, lane by lane, the tail spans. */
-export function dockPanes(d: Readonly<DockState>): DockPane[] {
-  return [...d.head, ...d.lanes.flatMap((l) => l.panes), ...d.tail];
+/** True for a split item. */
+export function isSplit(i: Readonly<DockItem>): i is DockSplit {
+  return 'parts' in i;
 }
 
 /**
- * Restores the dock invariants of `d` (mutates): empty lanes removed
- * (ADR 0064), and with fewer than two lanes the spans fold into lane 0,
- * the head at its front and the tail at its end (ADR 0067); lane 0 is
- * made at `dock`'s default size when only spans are left.
+ * One track of a dock (ADR 0179, which calls it a *column*): a column of
+ * a left/right dock (`size` is its width, items stacked top to bottom) or
+ * a row of the top/bottom dock (`size` is its height, items left to
+ * right). It runs the dock's whole length.
  */
-export function normalizeDock(d: DockState, dock: DockId): void {
-  d.lanes = d.lanes.filter((l) => l.panes.length > 0);
-  if (d.lanes.length >= 2 || (d.head.length === 0 && d.tail.length === 0)) return;
-  if (d.lanes.length === 0) d.lanes.push({ size: defaultDockSize(dock), panes: [] });
-  const lane = d.lanes[0]!;
-  lane.panes = [...d.head, ...lane.panes, ...d.tail];
-  d.head = [];
-  d.tail = [];
+export interface DockTrack {
+  /** Width in cells (left/right) or height in cells (top/bottom), whether all its panes are shown or not. */
+  size: number;
+  /** Items in stack order (top→bottom, or left→right for the top/bottom dock). Never empty. */
+  items: DockItem[];
+}
+
+/**
+ * One dock (ADR 0179): its tracks from the screen edge inward (track 0
+ * touches the screen edge). No track is empty; a dock without panes has
+ * `tracks: []`. Invariants (`normalizeDock`): no part without panes, no
+ * split with fewer than two parts, no track without items.
+ */
+export interface DockState {
+  tracks: DockTrack[];
+}
+
+/** A dock without panes (a fresh object). */
+export function emptyDock(): DockState {
+  return { tracks: [] };
+}
+
+/**
+ * A stack of a dock (ADR 0179): a track's items (`{ track }`), or the
+ * panes of one part of the split at `item` of that track.
+ */
+export type StackRef = { track: number; item?: undefined; part?: undefined } | { track: number; item: number; part: number };
+
+/**
+ * Where a docked pane sits (`findPane`): its dock and track, the item of
+ * the track that is the pane or the split that holds it, the part of that
+ * split (null for a pane that is an item itself), and its index in its
+ * stack (the track's items, or the part's panes).
+ */
+export interface PanePlace {
+  dock: DockId;
+  track: number;
+  item: number;
+  part: number | null;
+  index: number;
+}
+
+/** The stack a place lies in. */
+export function stackOf(at: Readonly<Pick<PanePlace, 'track' | 'item' | 'part'>>): StackRef {
+  return at.part === null ? { track: at.track } : { track: at.track, item: at.item, part: at.part };
+}
+
+/** True when two stack references name the same stack. */
+export function sameStack(a: Readonly<StackRef>, b: Readonly<StackRef>): boolean {
+  return a.track === b.track && a.item === b.item && a.part === b.part;
+}
+
+/** The list of `d` that `ref` names (a track's items or a part's panes), or undefined when there is none. */
+export function stackList(d: Readonly<DockState>, ref: Readonly<StackRef>): DockItem[] | undefined {
+  const t = d.tracks[ref.track];
+  if (!t) return undefined;
+  if (ref.part === undefined) return t.items;
+  const it = t.items[ref.item];
+  return it && isSplit(it) ? it.parts[ref.part]?.panes : undefined;
+}
+
+/** Every pane of a track in stack order, a split's panes part by part. */
+export function trackPanes(t: Readonly<DockTrack>): DockPane[] {
+  return t.items.flatMap((i) => (isSplit(i) ? i.parts.flatMap((p) => p.panes) : [i]));
+}
+
+/** Every pane of a dock: track by track from the screen edge, each in stack order. */
+export function dockPanes(d: Readonly<DockState>): DockPane[] {
+  return d.tracks.flatMap(trackPanes);
+}
+
+/** A deep copy of a dock. */
+export function cloneDock(d: Readonly<DockState>): DockState {
+  return {
+    tracks: d.tracks.map((t) => ({
+      size: t.size,
+      items: t.items.map((i): DockItem =>
+        isSplit(i) ? { parts: i.parts.map((p) => ({ weight: p.weight, panes: p.panes.map((x) => ({ ...x })) })) } : { ...i },
+      ),
+    })),
+  };
+}
+
+/**
+ * Restores the dock invariants of `d` (mutates; ADR 0179 "Normalising"):
+ * a part without panes is removed, a split left with one part dissolves
+ * into its track (the part's panes take the split's place), a track
+ * without items is removed.
+ */
+export function normalizeDock(d: DockState): void {
+  for (const t of d.tracks) {
+    t.items = t.items.flatMap((i): DockItem[] => {
+      if (!isSplit(i)) return [i];
+      const parts = i.parts.filter((p) => p.panes.length > 0);
+      if (parts.length === 0) return [];
+      if (parts.length === 1) return parts[0]!.panes;
+      i.parts = parts;
+      return [i];
+    });
+  }
+  d.tracks = d.tracks.filter((t) => t.items.length > 0);
 }
 
 /**
  * The built-in panes' part of a layout (ADR 0175, presets): a copy of `m`
  * without the script panes (ordinary and temporary), each dock normalised
- * again (an emptied lane goes, spans fold into a single lane).
+ * again (an emptied part or track goes, a split of one part dissolves).
  */
 export function builtinLayout(m: Readonly<LayoutModel>): LayoutModel {
-  const keep = (ps: readonly DockPane[]): DockPane[] => ps.filter((p) => isBuiltinPaneId(p.id)).map((p) => ({ ...p }));
+  const keep = (ps: readonly DockPane[]): DockPane[] => ps.filter((p) => isBuiltinPaneId(p.id));
   const docks = {} as LayoutModel['docks'];
   for (const dock of DOCK_IDS) {
-    const d = m.docks[dock];
-    const out: DockState = {
-      lanes: d.lanes.map((l) => ({ size: l.size, panes: keep(l.panes) })),
-      head: keep(d.head),
-      tail: keep(d.tail),
-    };
-    normalizeDock(out, dock);
+    const out = cloneDock(m.docks[dock]);
+    for (const t of out.tracks) {
+      t.items = t.items.filter((i) => isSplit(i) || isBuiltinPaneId(i.id));
+      for (const i of t.items) if (isSplit(i)) for (const p of i.parts) p.panes = keep(p.panes);
+    }
+    normalizeDock(out);
     docks[dock] = out;
   }
   return { docks, floating: m.floating.filter((f) => isBuiltinPaneId(f.id)).map((f) => ({ ...f })) };
 }
 
 /**
- * Appends `pane` to lane 0 of `dock` in `docks` (mutates), creating the
- * lane at the dock's default size when the dock is empty (ADR 0064:
- * migration of missing built-ins, script-pane placement).
+ * Appends `pane` to track 0 of `dock` in `docks` (mutates) as its last
+ * item, creating the track at the dock's default size when the dock is
+ * empty (migration of missing built-ins, script-pane placement).
  */
 export function appendToDock(docks: LayoutModel['docks'], dock: DockId, pane: DockPane): void {
-  const lanes = docks[dock].lanes;
-  if (lanes.length === 0) lanes.push({ size: defaultDockSize(dock), panes: [] });
-  lanes[0]!.panes.push(pane);
+  const tracks = docks[dock].tracks;
+  if (tracks.length === 0) tracks.push({ size: defaultDockSize(dock), items: [] });
+  tracks[0]!.items.push(pane);
 }
 
 /**
@@ -294,7 +370,7 @@ export const DEFAULT_BOTTOM_DOCK_SIZE = 10;
 /** Default height of the top dock in cells. */
 export const DEFAULT_TOP_DOCK_SIZE = 10;
 
-/** The size a dock (its first lane) opens at, and the default size of a new lane (ADR 0064). */
+/** The size a dock (its first track) opens at, and the default size of a new track (ADR 0064, ADR 0179). */
 export function defaultDockSize(dock: DockId): number {
   if (dock === 'top') return DEFAULT_TOP_DOCK_SIZE;
   if (dock === 'bottom') return DEFAULT_BOTTOM_DOCK_SIZE;
@@ -314,24 +390,26 @@ export const EVEN_SHARE_DESIRED = 200;
 /**
  * Desired rows of the default right dock's shared panes (ADR 0078, ADR
  * 0092). Like `EVEN_SHARE_DESIRED` they are larger than any window, so the
- * dock always runs in `scaled` mode: Character (head) is reserved, and
+ * dock always runs in `scaled` mode: Character is reserved, and
  * the rest is split in proportion to `desired − min`. With Character and
- * UI off (the new-player default) the map takes about 58 %, the lanes 17 %
+ * UI off (the new-player default) the map takes about 58 %, the split 17 %
  * and Comm 25 % (owner, 2026-11-01): in a 72-row dock the map 42, the
- * lanes 12 and Comm 18 outer rows; in a 174 × 51 window (the dock the full
+ * split 12 and Comm 18 outer rows; in a 174 × 51 window (the dock the full
  * 51 rows beside the input row, ADR 0102) 29, 9 and 13.
  */
 export const DEFAULT_SHARE = {
-  /** The map, spanning both lanes under Character (stage 28 new-player defaults). */
+  /** The map, under Character (stage 28 new-player defaults). */
   map: 330,
-  /** Each lane's pane: the region's `desired − min` is `lanes + frame − (1 + frame)` = 79. */
-  lanes: 80,
+  /** Each pane of the split: the split's `desired − min` is `parts + frame − (1 + frame)` = 79. */
+  parts: 80,
   comm: 125,
   ui: 31,
 } as const;
 
-/** Width of each of the default right dock's two lanes (ADR 0078, ADR 0092): 50 cells in all. */
-export const DEFAULT_LANE_SIZE = 25;
+/** Width of the default right dock's one track (ADR 0078, ADR 0092, ADR 0179). */
+export const DEFAULT_RIGHT_SIZE = 50;
+/** Weight of each of the two parts of the default right dock's split (Group, Spells): half the track each. */
+export const DEFAULT_PART_WEIGHT = 25;
 
 /** The Map search pane's id (bundled `mapsearch`, ADR 0077), placed by the default layout (ADR 0078). */
 export const MAPSEARCH_PANE: ScriptPaneId = 'mapsearch/main';
@@ -340,34 +418,39 @@ export const MAPSEARCH_FLOAT_H = 15;
 
 /**
  * A fresh copy of the default layout (ADR 0010, ADR 0023, ADR 0078, ADR
- * 0092). The right dock: Character and the map spanning the top, then two
- * lanes side by side (Group at the screen edge, Timers inside), then Comm
- * and UI spanning the bottom. The Map search pane is an `auto` float under
- * the map; with the map docked that is the game pane's top-right corner.
- * It takes that place once its script creates it. Statistics floats,
- * centred over the game pane (ADR 0109).
+ * 0092, ADR 0179). The right dock is one track: Character and the map,
+ * then a split (Group at the screen edge, Timers inside), then Comm and
+ * UI. The Map search pane is an `auto` float under the map; with the map
+ * docked that is the game pane's top-right corner. It takes that place
+ * once its script creates it. Statistics floats, centred over the game
+ * pane (ADR 0109).
  */
 export function defaultLayout(): LayoutModel {
   return {
     docks: {
-      left: { lanes: [], head: [], tail: [] },
+      left: emptyDock(),
       right: {
         // Key order as `migrateLayout` writes it, so the default is stable under migration.
-        lanes: [
-          { size: DEFAULT_LANE_SIZE, panes: [{ id: 'group', desired: DEFAULT_SHARE.lanes }] },
-          { size: DEFAULT_LANE_SIZE, panes: [{ id: 'timers', desired: DEFAULT_SHARE.lanes }] },
-        ],
-        head: [
-          { id: 'character', desired: DEFAULT_PANE_DESIRED.character },
-          { id: 'map', desired: DEFAULT_SHARE.map },
-        ],
-        tail: [
-          { id: 'comm', desired: DEFAULT_SHARE.comm },
-          { id: 'ui', desired: DEFAULT_SHARE.ui },
+        tracks: [
+          {
+            size: DEFAULT_RIGHT_SIZE,
+            items: [
+              { id: 'character', desired: DEFAULT_PANE_DESIRED.character },
+              { id: 'map', desired: DEFAULT_SHARE.map },
+              {
+                parts: [
+                  { weight: DEFAULT_PART_WEIGHT, panes: [{ id: 'group', desired: DEFAULT_SHARE.parts }] },
+                  { weight: DEFAULT_PART_WEIGHT, panes: [{ id: 'timers', desired: DEFAULT_SHARE.parts }] },
+                ],
+              },
+              { id: 'comm', desired: DEFAULT_SHARE.comm },
+              { id: 'ui', desired: DEFAULT_SHARE.ui },
+            ],
+          },
         ],
       },
-      top: { lanes: [], head: [], tail: [] },
-      bottom: { lanes: [], head: [], tail: [] },
+      top: emptyDock(),
+      bottom: emptyDock(),
     },
     floating: [defaultMapSearchFloat(), defaultStatsFloat()],
   };

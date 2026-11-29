@@ -23,7 +23,7 @@ async function cockpitHeights(page: Page): Promise<void> {
   await page.evaluate(() =>
     window.__wc!.settings.update((d) => {
       const want: Record<string, number> = { character: 9, timers: 8, group: 6, comm: 10, ui: 5 };
-      for (const p of d.layout.docks.right.lanes[0]!.panes) p.desired = want[p.id] ?? p.desired;
+      for (const p of d.layout.docks.right.tracks[0]!.items) if ('id' in p) p.desired = want[p.id] ?? p.desired;
     }),
   );
 }
@@ -60,6 +60,29 @@ async function origin(page: Page): Promise<{ x: number; y: number }> {
 }
 
 const ORDER = ['character', 'timers', 'group', 'comm', 'ui'];
+
+/** Every pane id of a dock: track by track from the screen edge, a split's panes part by part (ADR 0179). */
+const dockIds = (page: Page, dock: 'left' | 'right' | 'top' | 'bottom'): Promise<string[]> =>
+  page.evaluate(
+    (dock) =>
+      window.__wc!.settings.get().layout.docks[dock].tracks.flatMap((t) =>
+        t.items.flatMap((i) => ('parts' in i ? i.parts.flatMap((q) => q.panes) : [i])).map((p) => p.id),
+      ),
+    dock,
+  );
+
+/**
+ * A dock's tracks as pane ids (ADR 0179): per track its items in stack order, a pane as its id, a
+ * split as the list of its parts (from the screen edge inward), each a list of ids.
+ */
+const dockShape = (page: Page, dock: 'left' | 'right' | 'top' | 'bottom' = 'right') =>
+  page.evaluate(
+    (dock) =>
+      window.__wc!.settings.get().layout.docks[dock].tracks.map((t) =>
+        t.items.map((i) => ('parts' in i ? i.parts.map((q) => q.panes.map((p) => p.id)) : i.id)),
+      ),
+    dock,
+  );
 
 /** The input row's case (ADR 0102): `game` (wide) or `screen` (narrow, under the right dock). */
 const inputSpan = (page: Page): Promise<string | undefined> => page.evaluate(() => window.__wc!.app.cockpit.layout?.inputSpan);
@@ -113,8 +136,8 @@ test('default layout (wide case, ADR 0102): game left, the input row under it as
   await page.evaluate(
     (r) =>
       window.__wc!.settings.update((d) => {
-        const lane = d.layout.docks.right.lanes[0]!;
-        lane.panes = lane.panes.filter((p) => p.id !== 'character' && p.id !== 'ui');
+        const track = d.layout.docks.right.tracks[0]!;
+        track.items = track.items.filter((p) => 'parts' in p || (p.id !== 'character' && p.id !== 'ui'));
         d.layout.floating.push({ id: 'character', x: 2, y: 1, w: 33, h: 11 }, { id: 'ui', x: 2, y: r - 12, w: 33, h: 7 });
       }),
     rows,
@@ -227,8 +250,8 @@ test('toggles, colours and borders apply live; a borderless pane has no frame', 
   // Floating: no iron and no hood; the window light stays on its own purple (ADR 0123).
   await page.evaluate(() =>
     window.__wc!.settings.update((d) => {
-      const lane = d.layout.docks.right.lanes[0]!;
-      lane.panes = lane.panes.filter((p) => p.id !== 'group');
+      const track = d.layout.docks.right.tracks[0]!;
+      track.items = track.items.filter((p) => 'parts' in p || p.id !== 'group');
       d.layout.floating.push({ id: 'group', x: 2, y: 2, w: 30, h: 6 });
     }),
   );
@@ -262,7 +285,7 @@ test('drag a pane by its title row to the left dock', async ({ page }) => {
   expect(await inputSpan(page)).toBe('screen');
   expect(await box(page, '.wc-pane-comm')).toMatchObject({ height: rows * ch });
   expect(await box(page, '.wc-input-slot')).toEqual({ x: 34 * cw, y: (rows - 1) * ch, width: (cols - 34) * cw, height: ch });
-  const left = await page.evaluate(() => window.__wc!.settings.get().layout.docks.left.lanes.flatMap((l) => l.panes).map((p) => p.id));
+  const left = await dockIds(page, 'left');
   expect(left).toEqual(['comm']);
   await expect(page.locator('.wc-input-field')).toBeFocused();
 
@@ -273,7 +296,7 @@ test('drag a pane by its title row to the left dock', async ({ page }) => {
   await page.mouse.move(o.x + ui.x + 6 * cw, o.y + 2 * ch, { steps: 8 });
   await page.mouse.up();
   await expect
-    .poll(() => page.evaluate(() => window.__wc!.settings.get().layout.docks.right.lanes.flatMap((l) => l.panes).map((p) => p.id)))
+    .poll(() => dockIds(page, 'right'))
     .toEqual(['ui', 'character', 'timers', 'group']);
 });
 
@@ -299,7 +322,7 @@ test('drag a pane to the top screen edge opens the top dock', async ({ page }) =
   // Wide case (ADR 0102): the input row as wide as the game pane.
   expect(await box(page, '.wc-input-slot')).toEqual({ x: 0, y: (rows - 1) * ch, width: (cols - 34) * cw, height: ch });
   const top = await page.evaluate(() => window.__wc!.settings.get().layout.docks.top);
-  expect(top).toEqual({ lanes: [{ size: 10, panes: [{ id: 'comm', desired: 30 }] }], head: [], tail: [] });
+  expect(top).toEqual({ tracks: [{ size: 10, items: [{ id: 'comm', desired: 30 }] }] });
 
   // The gap row under the top dock resizes it.
   const gapY = o.y + 10 * ch + ch / 2;
@@ -472,12 +495,13 @@ test('docked panes resize from the edge cell and the separators, not from their 
   expect(await page.locator('.wc-handle[data-kind="sep"]').count()).toBe(4);
 });
 
-test('dock lanes: a second column by drag, lane boundary resize, reload, empty lane removed', async ({ page }) => {
+test('dock tracks: a second column by drag, track boundary resize, reload, empty track removed', async ({ page }) => {
   const { cw, ch, cols, rows } = await open(page);
   const o = await origin(page);
+  // The legacy layout's right dock is one track of plain panes (no split): its edge bands make tracks.
   const lanes = () =>
     page.evaluate(() =>
-      window.__wc!.settings.get().layout.docks.right.lanes.map((l) => [l.size, l.panes.map((p) => p.id)] as const),
+      window.__wc!.settings.get().layout.docks.right.tracks.map((t) => [t.size, t.items.map((p) => ('id' in p ? p.id : 'split'))] as const),
     );
 
   // The right column's height for a game column `g` cells wide (ADR 0102): the full
@@ -555,14 +579,14 @@ test('dock lanes: a second column by drag, lane boundary resize, reload, empty l
   expect(await box(page, '.wc-pane-comm')).toMatchObject({ x: (cols - 38) * cw, y: 0, width: 38 * cw });
 });
 
-test('dock lanes: a second row in the bottom dock from the upper edge band', async ({ page }) => {
+test('dock tracks: a second row in the bottom dock from the upper edge band', async ({ page }) => {
   const { cw, ch, cols, rows } = await open(page);
   const o = await origin(page);
   await page.evaluate(() =>
     window.__wc!.settings.update((d) => {
-      const lane = d.layout.docks.right.lanes[0]!;
-      d.layout.docks.bottom.lanes = [{ size: 10, panes: lane.panes.filter((p) => p.id === 'comm') }];
-      lane.panes = lane.panes.filter((p) => p.id !== 'comm');
+      const track = d.layout.docks.right.tracks[0]!;
+      d.layout.docks.bottom.tracks = [{ size: 10, items: track.items.filter((p) => 'id' in p && p.id === 'comm') }];
+      track.items = track.items.filter((p) => 'parts' in p || p.id !== 'comm');
     }),
   );
   await expect.poll(() => box(page, '.wc-pane-comm')).toMatchObject({ y: (rows - 10) * ch, height: 10 * ch });
@@ -575,7 +599,7 @@ test('dock lanes: a second row in the bottom dock from the upper edge band', asy
   expect((await box(page, '.wc-drop-bar')).width).toBe(cols * cw);
   await page.mouse.up();
   await expect
-    .poll(() => page.evaluate(() => window.__wc!.settings.get().layout.docks.bottom.lanes.map((l) => [l.size, l.panes.map((p) => p.id)])))
+    .poll(() => page.evaluate(() => window.__wc!.settings.get().layout.docks.bottom.tracks.map((t) => [t.size, t.items.map((p) => ('id' in p ? p.id : 'split'))])))
     .toEqual([
       [10, ['comm']],
       [10, ['ui']],
@@ -583,14 +607,6 @@ test('dock lanes: a second row in the bottom dock from the upper edge band', asy
   await expect.poll(() => box(page, '.wc-pane-ui')).toEqual({ x: 0, y: (rows - 20) * ch, width: cols * cw, height: 10 * ch });
   expect(await box(page, '.wc-input-slot')).toMatchObject({ y: (rows - 22) * ch });
 });
-
-/** The right dock's spans and lanes as pane ids (ADR 0067). */
-const rightShape = (page: Page) =>
-  page.evaluate(() => {
-    const d = window.__wc!.settings.get().layout.docks.right;
-    const ids = (l: { id: string }[]) => l.map((p) => p.id);
-    return { head: ids(d.head), lanes: d.lanes.map((l) => ids(l.panes)), tail: ids(d.tail) };
-  });
 
 /** Presses at (x, y) cockpit px, moves to (x2, y2) in steps (the drop is the caller's). */
 async function dragTo(page: Page, from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> {
@@ -600,18 +616,28 @@ async function dragTo(page: Page, from: { x: number; y: number }, to: { x: numbe
   await page.mouse.move(o.x + to.x, o.y + to.y, { steps: 8 });
 }
 
-test('spanning panes: the map across two right columns, a pane under it, resize, dissolve, fold, reload', async ({ page }) => {
+test('splits: the map over a split of two right parts, a pane under it, resize, reload, a part emptied dissolves the split', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const { cw, ch, cols } = await open(page);
-  // Two right columns of 33: lane 0 (outer) = Character, Timers, Group, UI; lane 1 = Comm, Map.
+  // One right track of 66 with a split (ADR 0179; what two lanes of 33 with a span migrate to):
+  // part 0 (at the screen edge) = Character, Timers, Group, UI; part 1 = Comm, Map.
   await page.evaluate(() =>
     window.__wc!.settings.update((d) => {
-      const lane = d.layout.docks.right.lanes[0]!;
-      const take = (ids: string[]) => lane.panes.filter((p) => ids.includes(p.id));
-      d.layout.docks.right.lanes = [
-        { size: 33, panes: take(['character', 'timers', 'group', 'ui']) },
-        { size: 33, panes: [...take(['comm']), { id: 'map', desired: 20 }] },
+      const track = d.layout.docks.right.tracks[0]!;
+      const take = (ids: string[]) => track.items.flatMap((p) => ('id' in p && ids.includes(p.id) ? [p] : []));
+      d.layout.docks.right.tracks = [
+        {
+          size: 66,
+          items: [
+            {
+              parts: [
+                { weight: 33, panes: take(['character', 'timers', 'group', 'ui']) },
+                { weight: 33, panes: [...take(['comm']), { id: 'map', desired: 20 }] },
+              ],
+            },
+          ],
+        },
       ];
       d.layout.floating = d.layout.floating.filter((f) => f.id !== 'map');
       d.panes.map.on = true;
@@ -620,8 +646,8 @@ test('spanning panes: the map across two right columns, a pane under it, resize,
   const dockX = (cols - 66) * cw;
   await expect.poll(() => box(page, '.wc-pane-map')).toMatchObject({ x: dockX, width: 33 * cw });
 
-  // Map by its title row to the region's first row over the outer column:
-  // a dock-wide bar and a dashed outline of the box it gets.
+  // Map by its title row to the split's first row over the outer part:
+  // a track-wide bar and a dashed outline of the box it gets.
   let map = await box(page, '.wc-pane-map');
   await dragTo(page, { x: map.x + 6 * cw, y: map.y + ch / 2 }, { x: (cols - 20) * cw, y: ch / 2 });
   await expect(page.locator('.wc-drop-bar')).toBeVisible();
@@ -633,33 +659,26 @@ test('spanning panes: the map across two right columns, a pane under it, resize,
   expect(ghost).toMatchObject({ x: dockX, y: 0, width: 66 * cw });
   await page.mouse.up();
   await expect(page.locator('.wc-drop-ghost')).toBeHidden();
-  await expect.poll(() => rightShape(page)).toEqual({
-    head: ['map'],
-    lanes: [['character', 'timers', 'group', 'ui'], ['comm']],
-    tail: [],
-  });
+  // An item of the track, just before the split.
+  await expect.poll(() => dockShape(page)).toEqual([['map', [['character', 'timers', 'group', 'ui'], ['comm']]]]);
   await expect.poll(() => box(page, '.wc-pane-map')).toEqual(ghost);
   map = await box(page, '.wc-pane-map');
-  // The columns below it.
+  // The parts below it.
   expect(await box(page, '.wc-pane-character')).toMatchObject({ x: (cols - 33) * cw, y: map.height, width: 33 * cw });
   expect(await box(page, '.wc-pane-comm')).toMatchObject({ x: dockX, y: map.height, width: 33 * cw });
   await expect(page.locator('.wc-input-field')).toBeFocused();
 
-  // UI into the span stack, under the map (the lower half of the map).
+  // UI into the track's own stack, under the map (the lower half of the map).
   let ui = await box(page, '.wc-pane-ui');
   await dragTo(page, { x: ui.x + 6 * cw, y: ui.y + ch / 2 }, { x: dockX + 40 * cw, y: map.y + map.height - 1.5 * ch });
   await expect(page.locator('.wc-drop-bar')).toHaveAttribute('data-span', '');
   await expect(page.locator('.wc-drop-ghost')).toBeVisible();
   await page.mouse.up();
-  await expect.poll(() => rightShape(page)).toEqual({
-    head: ['map', 'ui'],
-    lanes: [['character', 'timers', 'group'], ['comm']],
-    tail: [],
-  });
+  await expect.poll(() => dockShape(page)).toEqual([['map', 'ui', [['character', 'timers', 'group'], ['comm']]]]);
   await expect.poll(() => box(page, '.wc-pane-ui')).toMatchObject({ x: dockX, y: map.height, width: 66 * cw });
 
-  // The boundary between the spans and the columns (the lower part of
-  // UI's last row): UI grows, the first pane of each column shrinks.
+  // The boundary between the track's panes and the split (the lower part of
+  // UI's last row): UI grows, the first pane of each part shrinks.
   ui = await box(page, '.wc-pane-ui');
   const char0 = await box(page, '.wc-pane-character');
   const comm0 = await box(page, '.wc-pane-comm');
@@ -667,6 +686,13 @@ test('spanning panes: the map across two right columns, a pane under it, resize,
   const hx = (await origin(page)).x + dockX + 20 * cw;
   const oy = (await origin(page)).y;
   expect(await page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x!, y!)!).cursor, [hx, oy + hy])).toBe('row-resize');
+  // The handle names the track and the items either side of the boundary (ADR 0179): UI (item 1) and the split (item 2).
+  await expect(page.locator('.wc-handle[data-span]')).toHaveCount(1);
+  await expect(page.locator('.wc-handle[data-span]')).toHaveAttribute('data-span', '0.1.2');
+  // And the boundary between the two parts: their indexes in the split, with its track and item.
+  const partHandle = page.locator('.wc-handle[data-outer][data-item]');
+  await expect(partHandle).toHaveCount(1);
+  expect(await partHandle.evaluate((h: HTMLElement) => ({ ...h.dataset }))).toMatchObject({ kind: 'split', dock: 'right', track: '0', item: '2', outer: '0', inner: '1' });
   await page.mouse.move(hx, oy + hy);
   await page.mouse.down();
   await page.mouse.move(hx, oy + hy + 3 * ch, { steps: 4 });
@@ -685,74 +711,161 @@ test('spanning panes: the map across two right columns, a pane under it, resize,
   await expect.poll(() => box(page, '.wc-pane-ui')).toEqual(ui);
   expect(await box(page, '.wc-pane-map')).toEqual(map);
 
-  // The upper half of the outer column's first pane, below its title row:
-  // into that column, no span.
+  // The upper half of the outer part's first pane, below its title row:
+  // into that part, no track-wide bar.
   const char1 = await box(page, '.wc-pane-character');
   await dragTo(page, { x: ui.x + 6 * cw, y: ui.y + ch / 2 }, { x: char1.x + 10 * cw, y: char1.y + 1.5 * ch });
   await expect(page.locator('.wc-drop-bar')).toBeVisible();
   await expect(page.locator('.wc-drop-bar')).not.toHaveAttribute('data-span');
   await expect(page.locator('.wc-drop-ghost')).toBeHidden();
   await page.mouse.up();
-  await expect.poll(() => rightShape(page)).toEqual({
-    head: ['map'],
-    lanes: [['ui', 'character', 'timers', 'group'], ['comm']],
-    tail: [],
-  });
+  await expect.poll(() => dockShape(page)).toEqual([['map', [['ui', 'character', 'timers', 'group'], ['comm']]]]);
 
-  // The map back into the inner column: the span is gone.
+  // The map back into the inner part: the track holds the split only.
   map = await box(page, '.wc-pane-map');
   const comm = await box(page, '.wc-pane-comm');
   await dragTo(page, { x: map.x + 6 * cw, y: map.y + ch / 2 }, { x: comm.x + 10 * cw, y: comm.y + comm.height - 2 * ch });
   await page.mouse.up();
-  await expect.poll(() => rightShape(page)).toEqual({
-    head: [],
-    lanes: [['ui', 'character', 'timers', 'group'], ['comm', 'map']],
-    tail: [],
-  });
+  await expect.poll(() => dockShape(page)).toEqual([[[['ui', 'character', 'timers', 'group'], ['comm', 'map']]]]);
   await expect.poll(() => box(page, '.wc-pane-map')).toMatchObject({ x: dockX, width: 33 * cw });
 
-  // With the map spanning again, emptying the inner column folds the span
-  // into the one column left.
+  // With the map above the split again, emptying the inner part dissolves the split into its
+  // track: the outer part's panes become items in its place.
   await page.evaluate(() =>
     window.__wc!.settings.update((d) => {
-      const r = d.layout.docks.right;
-      r.head = r.lanes[1]!.panes.filter((p) => p.id === 'map');
-      r.lanes[1]!.panes = r.lanes[1]!.panes.filter((p) => p.id !== 'map');
+      const track = d.layout.docks.right.tracks[0]!;
+      const split = track.items[0]!;
+      if (!('parts' in split)) throw new Error('no split');
+      const inner = split.parts[1]!;
+      track.items.unshift(...inner.panes.filter((p) => p.id === 'map'));
+      inner.panes = inner.panes.filter((p) => p.id !== 'map');
     }),
   );
-  await expect.poll(() => rightShape(page)).toMatchObject({ head: ['map'] });
+  await expect.poll(() => dockShape(page)).toEqual([['map', [['ui', 'character', 'timers', 'group'], ['comm']]]]);
   await expect.poll(() => box(page, '.wc-pane-map')).toMatchObject({ x: dockX, y: 0, width: 66 * cw });
   const comm2 = await box(page, '.wc-pane-comm');
   const group = await box(page, '.wc-pane-group');
   await dragTo(page, { x: comm2.x + 6 * cw, y: comm2.y + ch / 2 }, { x: group.x + 10 * cw, y: group.y + group.height - 2 * ch });
   await page.mouse.up();
-  await expect.poll(() => rightShape(page)).toEqual({
-    head: [],
-    lanes: [['map', 'ui', 'character', 'timers', 'group', 'comm']],
-    tail: [],
-  });
-  await expect.poll(() => box(page, '.wc-pane-map')).toMatchObject({ x: (cols - 33) * cw, y: 0, width: 33 * cw });
+  await expect.poll(() => dockShape(page)).toEqual([['map', 'ui', 'character', 'timers', 'group', 'comm']]);
+  // ADR 0179 "Width": the track keeps its 66 cells (the lanes model folded the dock to the one lane left, 33 wide).
+  expect(await page.evaluate(() => window.__wc!.settings.get().layout.docks.right.tracks.map((t) => t.size))).toEqual([66]);
+  await expect.poll(() => box(page, '.wc-pane-comm')).toMatchObject({ x: dockX, width: 66 * cw });
+  expect(await box(page, '.wc-pane-map')).toMatchObject({ x: dockX, y: 0, width: 66 * cw });
   expect(errors).toEqual([]);
 });
 
-test('spanning panes: a bottom-dock span covers both rows; a float joins a span from the edge zone', async ({ page }) => {
-  const { cw, ch, cols, rows } = await open(page);
-  // Bottom dock: two rows, Comm (outer) and UI.
+test('splits: a part from the edge band of a part, the part boundary, a hidden part gives its width to the others (ADR 0179)', async ({ page }) => {
+  const { cw, ch, cols } = await open(page);
+  // One right track of 60: Character, then a split Group (at the screen edge) | Timers, then Comm and UI.
   await page.evaluate(() =>
     window.__wc!.settings.update((d) => {
-      const lane = d.layout.docks.right.lanes[0]!;
-      const take = (id: 'comm' | 'ui') => ({ id, desired: 30 });
-      d.layout.docks.bottom.lanes = [
-        { size: 10, panes: [take('comm')] },
-        { size: 10, panes: [take('ui')] },
+      d.layout.docks.right.tracks = [
+        {
+          size: 60,
+          items: [
+            { id: 'character', desired: 9 },
+            {
+              parts: [
+                { weight: 30, panes: [{ id: 'group', desired: 10 }] },
+                { weight: 30, panes: [{ id: 'timers', desired: 10 }] },
+              ],
+            },
+            { id: 'comm', desired: 10 },
+            { id: 'ui', desired: 5 },
+          ],
+        },
       ];
-      lane.panes = lane.panes.filter((p) => p.id !== 'comm' && p.id !== 'ui');
+    }),
+  );
+  const dockX = (cols - 60) * cw;
+  await expect.poll(() => box(page, '.wc-pane-timers')).toMatchObject({ x: dockX, width: 30 * cw });
+  expect(await box(page, '.wc-pane-group')).toMatchObject({ x: (cols - 30) * cw, width: 30 * cw });
+  const gameW = (await box(page, '.wc-game')).width;
+
+  // Comm to the game-side (left) edge band of Timers' part: a bar along that part's edge, and a new
+  // part there. The track keeps its width and the three parts share it (before ADR 0179 such a drop
+  // made a new lane and the dock grew).
+  const timers = await box(page, '.wc-pane-timers');
+  const comm = await box(page, '.wc-pane-comm');
+  await dragTo(page, { x: comm.x + 6 * cw, y: comm.y + ch / 2 }, { x: timers.x + cw / 2, y: timers.y + 3 * ch });
+  await expect(page.locator('.wc-drop-bar')).toBeVisible();
+  await expect(page.locator('.wc-drop-bar')).not.toHaveAttribute('data-span');
+  const bar = await box(page, '.wc-drop-bar');
+  expect(Math.abs(bar.x + bar.width / 2 - dockX)).toBeLessThanOrEqual(1);
+  expect(bar.height).toBe(timers.height);
+  await page.mouse.up();
+  await expect.poll(() => dockShape(page)).toEqual([['character', [['group'], ['timers'], ['comm']], 'ui']]);
+  expect(await page.evaluate(() => window.__wc!.settings.get().layout.docks.right.tracks.map((t) => t.size))).toEqual([60]);
+  await expect.poll(() => box(page, '.wc-pane-comm')).toMatchObject({ x: dockX, y: timers.y });
+  expect((await box(page, '.wc-game')).width).toBe(gameW);
+  const widths = async (): Promise<number[]> => {
+    const out: number[] = [];
+    for (const id of ['group', 'timers', 'comm']) out.push(Math.round((await box(page, `.wc-pane-${id}`)).width / cw));
+    return out;
+  };
+  const w0 = await widths();
+  expect(w0.reduce((a, b) => a + b, 0)).toBe(60);
+  await expect(page.locator('.wc-input-field')).toBeFocused();
+
+  // The boundary between the parts of Timers and Comm moves cells between the two; the track and the game keep their widths.
+  await expect(page.locator('.wc-handle[data-outer][data-item]')).toHaveCount(2);
+  const o = await origin(page);
+  const t1 = await box(page, '.wc-pane-timers');
+  const bx = o.x + t1.x - 2;
+  const by = o.y + t1.y + 3 * ch;
+  expect(await page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x!, y!)!).cursor, [bx, by])).toBe('col-resize');
+  await page.mouse.move(bx, by);
+  await page.mouse.down();
+  await page.mouse.move(bx + 4 * cw, by, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(widths).toEqual([w0[0]!, w0[1]! - 4, w0[2]! + 4]);
+  expect((await box(page, '.wc-game')).width).toBe(gameW);
+  // The weights written are the shown cell widths.
+  expect(
+    await page.evaluate(() => {
+      const split = window.__wc!.settings.get().layout.docks.right.tracks[0]!.items[1]!;
+      return 'parts' in split ? split.parts.map((q) => q.weight) : null;
+    }),
+  ).toEqual([w0[0]!, w0[1]! - 4, w0[2]! + 4]);
+
+  // Hiding the one pane of a part gives its width to the other parts: the dock is as wide as before
+  // (ADR 0179 "Width"; a lane whose panes were all hidden was left out and the dock got narrower).
+  await page.evaluate(() => window.__wc!.settings.update({ panes: { comm: { on: false } } }));
+  await expect(page.locator('.wc-pane-comm')).toBeHidden();
+  await expect.poll(async () => (await widths()).slice(0, 2).reduce((a, b) => a + b, 0)).toBe(60);
+  expect(await box(page, '.wc-pane-timers')).toMatchObject({ x: dockX });
+  expect((await box(page, '.wc-game')).width).toBe(gameW);
+  expect(await box(page, '.wc-pane-character')).toMatchObject({ x: dockX, width: 60 * cw });
+});
+
+test('splits: a bottom-dock pane before a split covers both rows; a float joins a track with a split from the edge zone', async ({ page }) => {
+  const { cw, ch, cols, rows } = await open(page);
+  // Bottom dock: one track of 20 rows with a split, Comm (at the screen edge) under UI.
+  await page.evaluate(() =>
+    window.__wc!.settings.update((d) => {
+      const track = d.layout.docks.right.tracks[0]!;
+      const take = (id: 'comm' | 'ui') => ({ id, desired: 30 });
+      d.layout.docks.bottom.tracks = [
+        {
+          size: 20,
+          items: [
+            {
+              parts: [
+                { weight: 10, panes: [take('comm')] },
+                { weight: 10, panes: [take('ui')] },
+              ],
+            },
+          ],
+        },
+      ];
+      track.items = track.items.filter((p) => 'parts' in p || (p.id !== 'comm' && p.id !== 'ui'));
     }),
   );
   // The bottom dock spans the screen width (ADR 0101).
   const dockW = cols;
   await expect.poll(() => box(page, '.wc-pane-ui')).toMatchObject({ y: (rows - 20) * ch, height: 10 * ch });
-  // Group to the left end of the rows (the region's first columns): a
+  // Group to the left end of the rows (the split's first columns): a
   // vertical bar the whole dock high, an outline of the box.
   const group = await box(page, '.wc-pane-group');
   await dragTo(page, { x: group.x + 6 * cw, y: group.y + ch / 2 }, { x: 1.5 * cw, y: (rows - 5) * ch });
@@ -761,35 +874,41 @@ test('spanning panes: a bottom-dock span covers both rows; a float joins a span 
   await expect(page.locator('.wc-drop-ghost')).toBeVisible();
   const ghost = await box(page, '.wc-drop-ghost');
   await page.mouse.up();
-  await expect
-    .poll(() => page.evaluate(() => window.__wc!.settings.get().layout.docks.bottom.head.map((p) => p.id)))
-    .toEqual(['group']);
-  // The span covers both rows at the left end; the rows are to its right.
+  await expect.poll(() => dockShape(page, 'bottom')).toEqual([['group', [['comm'], ['ui']]]]);
+  // It covers both rows at the left end; the rows are to its right.
   await expect.poll(() => box(page, '.wc-pane-group')).toEqual(ghost);
   const g = await box(page, '.wc-pane-group');
   expect(g).toMatchObject({ x: 0, y: (rows - 20) * ch, height: 20 * ch });
   expect(await box(page, '.wc-pane-ui')).toMatchObject({ x: g.width, y: (rows - 20) * ch, width: dockW * cw - g.width });
   expect(await box(page, '.wc-pane-comm')).toMatchObject({ x: g.width, y: (rows - 10) * ch });
 
-  // Right dock: two columns with UI spanning at the top; Comm floats.
+  // Right dock: one track of 63 with UI over a split of two parts; Comm floats.
   await page.evaluate(() =>
     window.__wc!.settings.update((d) => {
-      d.layout.docks.bottom = { lanes: [], head: [], tail: [] };
+      d.layout.docks.bottom = { tracks: [] };
       d.layout.docks.right = {
-        head: [{ id: 'ui', desired: 6 }],
-        lanes: [
-          { size: 33, panes: [{ id: 'character', desired: 9 }, { id: 'timers', desired: 8 }] },
-          { size: 30, panes: [{ id: 'group', desired: 6 }] },
+        tracks: [
+          {
+            size: 63,
+            items: [
+              { id: 'ui', desired: 6 },
+              {
+                parts: [
+                  { weight: 33, panes: [{ id: 'character', desired: 9 }, { id: 'timers', desired: 8 }] },
+                  { weight: 30, panes: [{ id: 'group', desired: 6 }] },
+                ],
+              },
+            ],
+          },
         ],
-        tail: [],
       };
       d.layout.floating = [...d.layout.floating, { id: 'comm', x: 5, y: 5, w: 30, h: 10 }];
     }),
   );
   await expect.poll(() => box(page, '.wc-pane-ui')).toMatchObject({ x: (cols - 63) * cw, y: 0, width: 63 * cw });
   const ui = await box(page, '.wc-pane-ui');
-  // Over the span stack the float stays a float; at the right screen edge
-  // at the span's height it joins the span (upper half: before UI).
+  // Over the track's own panes the float stays a float; at the right screen edge
+  // at UI's height it joins them (upper half: before UI).
   const comm = await box(page, '.wc-pane-comm');
   await dragTo(page, { x: comm.x + 4 * cw, y: comm.y + ch / 2 }, { x: (cols - 30) * cw, y: ui.y + ch * 1.5 });
   await expect(page.locator('.wc-drop-bar')).toBeHidden();
@@ -797,7 +916,7 @@ test('spanning panes: a bottom-dock span covers both rows; a float joins a span 
   await page.mouse.move(o.x + cols * cw - cw / 2, o.y + ui.y + ch * 1.5, { steps: 4 });
   await expect(page.locator('.wc-drop-bar')).toHaveAttribute('data-span', '');
   await page.mouse.up();
-  await expect.poll(() => rightShape(page)).toEqual({ head: ['comm', 'ui'], lanes: [['character', 'timers'], ['group']], tail: [] });
+  await expect.poll(() => dockShape(page)).toEqual([['comm', 'ui', [['character', 'timers'], ['group']]]]);
   await expect.poll(() => box(page, '.wc-pane-comm')).toMatchObject({ x: (cols - 63) * cw, y: 0, width: 63 * cw });
 });
 
@@ -833,15 +952,15 @@ test('narrow window collapses the side dock and restores it when widened', async
 async function threeDocks(page: Page): Promise<void> {
   await page.evaluate(() =>
     window.__wc!.settings.update((d) => {
-      const lane = d.layout.docks.right.lanes[0]!;
-      d.layout.docks.left.lanes = [{ size: 20, panes: lane.panes.filter((p) => p.id === 'group') }];
-      d.layout.docks.bottom.lanes = [{ size: 8, panes: lane.panes.filter((p) => p.id === 'comm') }];
-      lane.panes = lane.panes.filter((p) => p.id !== 'group' && p.id !== 'comm');
+      const track = d.layout.docks.right.tracks[0]!;
+      d.layout.docks.left.tracks = [{ size: 20, items: track.items.filter((p) => 'id' in p && p.id === 'group') }];
+      d.layout.docks.bottom.tracks = [{ size: 8, items: track.items.filter((p) => 'id' in p && p.id === 'comm') }];
+      track.items = track.items.filter((p) => 'parts' in p || (p.id !== 'group' && p.id !== 'comm'));
     }),
   );
 }
 
-/** The docks' gap resize handles (not the lane, pane, border or span ones). */
+/** The docks' gap resize handles (not the track, part, pane, border or split-boundary ones). */
 const dockHandles = (page: Page) =>
   page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('.wc-handle[data-dock]:not([data-border]):not([data-a]):not([data-outer]):not([data-span])')].map((h) => ({
@@ -1020,7 +1139,7 @@ test('floating pane: drop over the game, move, resize, reload, dock again', asyn
   await page.mouse.up();
   await expect.poll(() => floating(page)).toEqual([]);
   await expect
-    .poll(() => page.evaluate(() => window.__wc!.settings.get().layout.docks.right.lanes.flatMap((l) => l.panes).map((p) => p.id)))
+    .poll(() => dockIds(page, 'right'))
     .toEqual(['comm', 'character', 'timers', 'group', 'ui']);
   await expect(page.locator('.wc-pane-comm')).not.toHaveAttribute('data-floating');
   expect(await box(page, '.wc-pane-comm')).toMatchObject({ x: (cols - 33) * cw, y: 0, width: 33 * cw });
@@ -1031,8 +1150,8 @@ test('floating panes come to front on a press and stay inside a smaller window',
   const o = await origin(page);
   await page.evaluate(() =>
     window.__wc!.settings.update((d) => {
-      const lane = d.layout.docks.right.lanes[0]!;
-      lane.panes = lane.panes.filter((p) => p.id !== 'comm' && p.id !== 'ui');
+      const track = d.layout.docks.right.tracks[0]!;
+      track.items = track.items.filter((p) => 'parts' in p || (p.id !== 'comm' && p.id !== 'ui'));
       d.layout.floating = [
         { id: 'comm', x: 60, y: 30, w: 30, h: 12 },
         { id: 'ui', x: 70, y: 35, w: 30, h: 12 },
@@ -1080,9 +1199,9 @@ test('a tall docked pane dragged out floats at the standard 36 × 14 size', asyn
   // runs from the top down to the edge row above the input row (ADR 0178).
   await page.evaluate(() =>
     window.__wc!.settings.update((d) => {
-      const lane = d.layout.docks.right.lanes[0]!;
-      d.layout.docks.left.lanes = [{ size: 33, panes: lane.panes.filter((p) => p.id !== 'comm') }];
-      lane.panes = lane.panes.filter((p) => p.id === 'comm');
+      const track = d.layout.docks.right.tracks[0]!;
+      d.layout.docks.left.tracks = [{ size: 33, items: track.items.filter((p) => 'parts' in p || p.id !== 'comm') }];
+      track.items = track.items.filter((p) => 'id' in p && p.id === 'comm');
     }),
   );
   await expect.poll(() => box(page, '.wc-pane-comm')).toMatchObject({ y: 0, height: (rows - 2) * ch });
@@ -1133,10 +1252,8 @@ for (const dpr of [1.25, 1.5]) {
       await page.evaluate(() =>
         window.__wc!.settings.update((d) => {
           const R = d.layout.docks.right;
-          const all = [...R.head, ...R.lanes.flatMap((l) => l.panes), ...R.tail];
-          R.head = [];
-          R.tail = [];
-          R.lanes = [{ size: 33, panes: all.filter((p) => p.id === 'comm') }];
+          const all = R.tracks.flatMap((t) => t.items.flatMap((i) => ('parts' in i ? i.parts.flatMap((q) => q.panes) : [i])));
+          R.tracks = [{ size: 33, items: all.filter((p) => p.id === 'comm') }];
           const out = all.filter((p) => p.id !== 'comm');
           out.forEach((p, i) => d.layout.floating.push({ id: p.id, x: 3 + i * 7, y: 2 + i * 6, w: 31, h: 11 }));
         }),

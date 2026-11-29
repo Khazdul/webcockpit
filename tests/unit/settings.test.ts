@@ -2,7 +2,8 @@ import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CaptureStore } from '../../src/capture/store';
 import { DB_NAME, DB_VERSION, openWebcockpitDb } from '../../src/core/db';
-import { DEFAULT_SHARE, PANE_IDS, defaultMapFloat, defaultStatsFloat, dockPanes } from '../../src/layout/types';
+import { allocate } from '../../src/layout/allocate';
+import { DEFAULT_SHARE, type DockPane, PANE_IDS, defaultMapFloat, defaultStatsFloat, dockPanes, trackPanes } from '../../src/layout/types';
 import { legacyLayout, legacySettings } from './legacy-defaults';
 import { INPUT_COLOR_IDS } from '../../src/theme/presets';
 import {
@@ -28,6 +29,7 @@ import {
   defaultTimersSettings,
   TIMER_COLOR_HEX,
   migrateGroup,
+  migrateLayout,
   migrateSettings,
   readAppearanceMirror,
   viewSnapshot,
@@ -146,27 +148,54 @@ describe('migrateSettings', () => {
     expect(migrateSettings({ panes: { 's/x': { on: true } } }).panes['s/x']!.glass).toBe(true);
   });
 
-  it('default layout (ADR 0078, ADR 0092): Character and the map over two lanes (Group at the edge, Timers inside), then Comm and UI (no pane bar, ADR 0111); Map search under the map', () => {
+  it('default layout (ADR 0078, ADR 0092, ADR 0179): one 50-cell track, Character and the map over a split (Group at the edge, Timers inside), then Comm and UI (no pane bar, ADR 0111); Map search under the map', () => {
     const right = DEFAULT_SETTINGS.layout.docks.right;
-    expect(right.head).toEqual([
-      { id: 'character', desired: 9 },
-      { id: 'map', desired: DEFAULT_SHARE.map },
-    ]);
-    expect(right.lanes).toEqual([
-      { size: 25, panes: [{ id: 'group', desired: DEFAULT_SHARE.lanes }] },
-      { size: 25, panes: [{ id: 'timers', desired: DEFAULT_SHARE.lanes }] },
-    ]);
-    expect(right.tail).toEqual([
-      { id: 'comm', desired: DEFAULT_SHARE.comm },
-      { id: 'ui', desired: DEFAULT_SHARE.ui },
-    ]);
+    expect(right).toEqual({
+      tracks: [
+        {
+          size: 50,
+          items: [
+            { id: 'character', desired: 9 },
+            { id: 'map', desired: DEFAULT_SHARE.map },
+            {
+              parts: [
+                { weight: 25, panes: [{ id: 'group', desired: DEFAULT_SHARE.parts }] },
+                { weight: 25, panes: [{ id: 'timers', desired: DEFAULT_SHARE.parts }] },
+              ],
+            },
+            { id: 'comm', desired: DEFAULT_SHARE.comm },
+            { id: 'ui', desired: DEFAULT_SHARE.ui },
+          ],
+        },
+      ],
+    });
+    // Stable under the migration, and what the lanes-and-spans default (settings version 10) becomes.
+    expect(migrateLayout(DEFAULT_SETTINGS.layout)).toEqual(DEFAULT_SETTINGS.layout);
+    expect(JSON.stringify(migrateLayout(DEFAULT_SETTINGS.layout))).toBe(JSON.stringify(DEFAULT_SETTINGS.layout));
+    const v10 = {
+      docks: {
+        left: { lanes: [], head: [], tail: [] },
+        right: {
+          lanes: [
+            { size: 25, panes: [{ id: 'group', desired: 80 }] },
+            { size: 25, panes: [{ id: 'timers', desired: 80 }] },
+          ],
+          head: [{ id: 'character', desired: 9 }, { id: 'map', desired: 330 }],
+          tail: [{ id: 'comm', desired: 125 }, { id: 'ui', desired: 31 }],
+        },
+        top: { lanes: [], head: [], tail: [] },
+        bottom: { lanes: [], head: [], tail: [] },
+      },
+      floating: DEFAULT_SETTINGS.layout.floating,
+    };
+    expect(migrateLayout(v10)).toEqual(DEFAULT_SETTINGS.layout);
     // Statistics: an auto float centred over the game pane, off (ADR 0109).
     expect(DEFAULT_SETTINGS.layout.floating).toEqual([
       { id: 'mapsearch/main', x: 0, y: 0, w: 36, h: 15, auto: true, below: 'map' },
       { id: 'statistics', x: 0, y: 0, w: 82, h: 26, auto: true },
     ]);
     expect(DEFAULT_SETTINGS.panes.statistics).toEqual({ on: false, color: 'black', border: true, glass: true });
-    expect(DEFAULT_SETTINGS.layout.docks.left.lanes).toEqual([]);
+    expect(DEFAULT_SETTINGS.layout.docks.left.tracks).toEqual([]);
     expect(DEFAULT_SETTINGS.panes.timers).toEqual({ on: true, color: 'black', border: true, glass: true });
     // Character off; UI off and without a frame; Map search off; no pane bar entry.
     expect(DEFAULT_SETTINGS.panes.character).toEqual({ on: false, color: 'black', border: true, glass: true });
@@ -674,15 +703,15 @@ describe('migrateSettings', () => {
         },
       },
     });
-    // The shape before ADR 0064 (one strip) becomes one lane.
-    expect(s.layout.docks.left).toEqual({ lanes: [{ size: 20, panes: [{ id: 'comm', desired: 12 }] }], head: [], tail: [] });
-    expect(s.layout.docks.right.lanes).toHaveLength(1);
-    expect(s.layout.docks.right.lanes[0]!.size).toBe(1);
-    expect(s.layout.docks.right.lanes[0]!.panes.map((p) => p.id)).toEqual(['ui', 'character', 'timers', 'group']);
-    expect(s.layout.docks.right.lanes[0]!.panes[0]).toEqual({ id: 'ui', desired: 5 });
-    expect(s.layout.docks.bottom).toEqual({ lanes: [], head: [], tail: [] });
+    // The shape before ADR 0064 (one strip) becomes one track.
+    expect(s.layout.docks.left).toEqual({ tracks: [{ size: 20, items: [{ id: 'comm', desired: 12 }] }] });
+    expect(s.layout.docks.right.tracks).toHaveLength(1);
+    expect(s.layout.docks.right.tracks[0]!.size).toBe(1);
+    expect(dockPanes(s.layout.docks.right).map((p) => p.id)).toEqual(['ui', 'character', 'timers', 'group']);
+    expect(s.layout.docks.right.tracks[0]!.items[0]).toEqual({ id: 'ui', desired: 5 });
+    expect(s.layout.docks.bottom).toEqual({ tracks: [] });
     // Layouts stored before the top dock existed get an empty one.
-    expect(s.layout.docks.top).toEqual({ lanes: [], head: [], tail: [] });
+    expect(s.layout.docks.top).toEqual({ tracks: [] });
     const all = Object.values(s.layout.docks).flatMap((d) => dockPanes(d).map((p) => p.id));
     // The map floats at its default spot (ADR 0020), Statistics at its own (ADR 0109).
     expect(s.layout.floating).toEqual([defaultMapFloat(), defaultStatsFloat()]);
@@ -712,23 +741,23 @@ describe('migrateLayout: floating panes', () => {
       defaultStatsFloat(),
     ]);
     expect(dockPanes(s.layout.docks.right).map((p) => p.id)).toEqual(['character', 'timers', 'ui']);
-    expect(s.layout.docks.top).toEqual({ lanes: [], head: [], tail: [] });
+    expect(s.layout.docks.top).toEqual({ tracks: [] });
   });
 
   it('gives an older layout a floating list with only the map and Statistics, and a top dock', () => {
     const s = migrateSettings({ layout: { docks: { right: { size: 40, panes: [] } } } });
     expect(s.layout.floating).toEqual([defaultMapFloat(), defaultStatsFloat()]);
-    expect(s.layout.docks.top.lanes).toEqual([]);
-    // An empty old dock has no lanes; the missing panes make lane 0 at the default size.
-    expect(s.layout.docks.right.lanes.map((l) => l.size)).toEqual([33]);
+    expect(s.layout.docks.top.tracks).toEqual([]);
+    // An empty old dock has no tracks; the missing panes make track 0 at the default size.
+    expect(s.layout.docks.right.tracks.map((l) => l.size)).toEqual([33]);
     expect(dockPanes(s.layout.docks.right)).toHaveLength(5);
     const kept = migrateSettings({ layout: { docks: { right: { size: 40, panes: [{ id: 'ui', desired: 5 }] } } } });
-    expect(kept.layout.docks.right.lanes.map((l) => l.size)).toEqual([40]);
+    expect(kept.layout.docks.right.tracks.map((l) => l.size)).toEqual([40]);
   });
 });
 
-describe('migrateLayout: dock lanes (ADR 0064)', () => {
-  it('keeps lanes, repairs each, removes empty ones and keeps every pane once', () => {
+describe('migrateLayout: a dock of lanes (ADR 0064) becomes tracks (ADR 0179)', () => {
+  it('lanes without spans: one track per lane, each repaired, empty ones removed, every pane once', () => {
     const s = migrateSettings({
       layout: {
         docks: {
@@ -747,41 +776,39 @@ describe('migrateLayout: dock lanes (ADR 0064)', () => {
         },
       },
     });
-    const r = s.layout.docks.right.lanes;
-    expect(r.map((l) => l.panes.map((p) => p.id))).toEqual([['character', 'timers'], ['group'], ['comm']]);
+    const r = s.layout.docks.right.tracks;
+    expect(r.map((l) => l.items.map((p) => (p as DockPane).id))).toEqual([['character', 'timers'], ['group'], ['comm']]);
     expect(r[0]!.size).toBe(30);
     expect(r[1]!.size).toBe(33);
     expect(r[2]!.size).toBeLessThan(99999);
-    expect(s.layout.docks.bottom).toEqual({ lanes: [{ size: 4, panes: [{ id: 'ui', desired: 30 }] }], head: [], tail: [] });
-    expect(s.layout.docks.top).toEqual({ lanes: [], head: [], tail: [] });
+    expect(s.layout.docks.bottom).toEqual({ tracks: [{ size: 4, items: [{ id: 'ui', desired: 30 }] }] });
+    expect(s.layout.docks.top).toEqual({ tracks: [] });
     // The new shape survives a second migration unchanged.
     expect(migrateSettings(s).layout).toEqual(s.layout);
   });
 
-  it('appends missing built-ins to lane 0 of the right dock', () => {
+  it('appends missing built-ins to track 0 of the right dock', () => {
     const s = migrateSettings({
       layout: { docks: { right: { lanes: [{ size: 25, panes: [{ id: 'ui', desired: 5 }] }, { size: 20, panes: [{ id: 'comm', desired: 4 }] }] } } },
     });
-    expect(s.layout.docks.right.lanes.map((l) => l.panes.map((p) => p.id))).toEqual([
+    expect(s.layout.docks.right.tracks.map((l) => trackPanes(l).map((p) => p.id))).toEqual([
       ['ui', 'character', 'timers', 'group'],
       ['comm'],
     ]);
   });
 });
 
-describe('migrateLayout: spanning panes (ADR 0067)', () => {
-  const ids = (l: readonly { id: string }[]) => l.map((p) => p.id);
+describe('migrateLayout: lanes with spanning panes (ADR 0067) become one track with a split (ADR 0179)', () => {
   const lane = (size: number, ...panes: string[]) => ({ size, panes: panes.map((id) => ({ id, desired: 4 })) });
+  const P = (id: string, desired = 4) => ({ id, desired });
 
-  it('gives an old layout empty spans in every dock', () => {
-    const s = migrateSettings({ layout: { docks: { right: { lanes: [lane(33, 'ui')] } } } });
-    for (const d of ['left', 'right', 'top', 'bottom'] as const) {
-      expect(s.layout.docks[d].head).toEqual([]);
-      expect(s.layout.docks[d].tail).toEqual([]);
-    }
+  it('one lane: one track of its panes', () => {
+    const s = migrateSettings({ layout: { docks: { right: { lanes: [lane(33, 'ui')], head: [], tail: [] } } } });
+    expect(s.layout.docks.right).toEqual({ tracks: [{ size: 33, items: [P('ui'), P('character', 9), P('timers', 8), P('group', 6), P('comm', 10)] }] });
+    for (const d of ['left', 'top', 'bottom'] as const) expect(s.layout.docks[d]).toEqual({ tracks: [] });
   });
 
-  it('keeps spans of a dock with two lanes', () => {
+  it('spans: one track as wide as the lanes together, the head panes, a split with a part per lane weighted by its size, the tail panes', () => {
     const s = migrateSettings({
       layout: {
         docks: {
@@ -789,15 +816,28 @@ describe('migrateLayout: spanning panes (ADR 0067)', () => {
         },
       },
     });
-    const r = s.layout.docks.right;
-    expect(r.head).toEqual([{ id: 'map', desired: 12 }]);
-    expect(r.tail).toEqual([{ id: 'ui', desired: 5 }]);
-    expect(r.lanes.map((l) => ids(l.panes))).toEqual([['character', 'timers', 'comm'], ['group']]);
+    expect(s.layout.docks.right).toEqual({
+      tracks: [
+        {
+          size: 53,
+          items: [
+            P('map', 12),
+            { parts: [{ weight: 33, panes: [P('character'), P('timers'), P('comm')] }, { weight: 20, panes: [P('group')] }] },
+            P('ui', 5),
+          ],
+        },
+      ],
+    });
     expect(s.layout.floating.some((f) => f.id === 'map')).toBe(false);
     expect(migrateSettings(s).layout).toEqual(s.layout);
+    // A tail alone, three lanes.
+    const t = migrateLayout({ docks: { bottom: { lanes: [lane(1, 'k/bar'), lane(6, 'comm'), lane(5, 'ui')], head: [], tail: [P('group', 30)] } }, floating: [] });
+    expect(t.docks.bottom).toEqual({
+      tracks: [{ size: 12, items: [{ parts: [{ weight: 1, panes: [P('k/bar')] }, { weight: 6, panes: [P('comm')] }, { weight: 5, panes: [P('ui')] }] }, P('group', 30)] }],
+    });
   });
 
-  it('folds spans into lane 0 when a dock has fewer than two lanes', () => {
+  it('spans with fewer than two lanes fold into the one track, as the lanes model folded them', () => {
     const s = migrateSettings({
       layout: {
         docks: {
@@ -806,11 +846,11 @@ describe('migrateLayout: spanning panes (ADR 0067)', () => {
         },
       },
     });
-    expect(s.layout.docks.right.head).toEqual([]);
-    expect(s.layout.docks.right.tail).toEqual([]);
-    expect(ids(s.layout.docks.right.lanes[0]!.panes)).toEqual(['map', 'character', 'timers', 'ui', 'comm']);
-    // Spans alone: lane 0 at the default size.
-    expect(s.layout.docks.left).toEqual({ lanes: [{ size: 33, panes: [{ id: 'group', desired: 6 }] }], head: [], tail: [] });
+    expect(s.layout.docks.right.tracks).toHaveLength(1);
+    expect(s.layout.docks.right.tracks[0]!.size).toBe(33);
+    expect(s.layout.docks.right.tracks[0]!.items.map((p) => (p as DockPane).id)).toEqual(['map', 'character', 'timers', 'ui', 'comm']);
+    // Spans alone: one track at the default size.
+    expect(s.layout.docks.left).toEqual({ tracks: [{ size: 33, items: [{ id: 'group', desired: 6 }] }] });
     expect(migrateSettings(s).layout).toEqual(s.layout);
   });
 
@@ -827,40 +867,136 @@ describe('migrateLayout: spanning panes (ADR 0067)', () => {
         },
       },
     });
-    const r = s.layout.docks.right;
-    expect(r.head).toEqual([{ id: 'ui', desired: 5 }]);
-    expect(r.lanes.map((l) => ids(l.panes))).toEqual([['character', 'timers'], ['group', 'comm']]);
-    expect(r.tail).toEqual([{ id: 'map', desired: 4 }]);
+    expect(s.layout.docks.right.tracks[0]!.items).toEqual([
+      P('ui', 5),
+      { parts: [{ weight: 33, panes: [P('character'), P('timers')] }, { weight: 20, panes: [P('group'), P('comm')] }] },
+      P('map'),
+    ]);
     // The map in the right tail came first; the bottom dock's lane is gone.
-    expect(s.layout.docks.bottom).toEqual({ lanes: [], head: [], tail: [] });
-    const all = [...Object.values(s.layout.docks).flatMap(dockPanes), ...s.layout.floating].map((p) => p.id);
+    expect(s.layout.docks.bottom).toEqual({ tracks: [] });
+    const all = [...Object.values(s.layout.docks).flatMap((d) => dockPanes(d)), ...s.layout.floating].map((p) => p.id);
     expect(all.sort()).toEqual([...PANE_IDS].sort());
     expect(migrateSettings(s).layout).toEqual(s.layout);
   });
 
-  it('a layout patch leaves no stale span: a model always writes its spans', () => {
-    const store = new SettingsStore({ factory: null, storage: null, win: null });
-    store.update({
+  it('allocates to the same boxes as the lanes it came from (the sizes of ADR 0067)', () => {
+    const s = migrateSettings({
+      panes: Object.fromEntries(PANE_IDS.map((id) => [id, { on: id !== 'statistics', color: 'black', border: true, glass: true }])),
       layout: {
         docks: {
-          right: { head: [{ id: 'map', desired: 12 }], lanes: [lane(33, 'character', 'timers', 'comm', 'ui'), lane(20, 'group')], tail: [] },
+          right: {
+            head: [{ id: 'map', desired: 20 }],
+            lanes: [
+              { size: 33, panes: [{ id: 'character', desired: 9 }, { id: 'timers', desired: 8 }, { id: 'comm', desired: 10 }, { id: 'ui', desired: 5 }] },
+              { size: 20, panes: [{ id: 'group', desired: 6 }] },
+            ],
+            tail: [],
+          },
         },
-      } as never,
+        floating: [],
+      },
     });
-    expect(ids(store.get().layout.docks.right.head)).toEqual(['map']);
-    // A whole model (as model operations return) without the span replaces it.
+    const r = allocate({ layout: s.layout, panes: s.panes, cols: 200, rows: 70, barCells: 26 });
+    const rect = (id: string) => r.panes.find((p) => p.id === id)!.rect;
+    // tests/unit/layout-allocate.test.ts at stage 82: the map 34 rows over a 33 | 20 region of 36.
+    expect(r.docks.right!.rect).toEqual({ x: 147, y: 0, w: 53, h: 70 });
+    expect(rect('map')).toEqual({ x: 147, y: 0, w: 53, h: 34 });
+    expect(rect('character')).toEqual({ x: 167, y: 34, w: 33, h: 10 });
+    expect(rect('group')).toEqual({ x: 147, y: 34, w: 20, h: 36 });
+  });
+});
+
+describe('migrateLayout: tracks and splits (ADR 0179)', () => {
+  const P = (id: string, desired = 4) => ({ id, desired });
+
+  it('repairs a stored dock of tracks: sizes and weights clamped, garbage dropped, every pane once, normalised', () => {
+    const m = migrateLayout({
+      docks: {
+        right: {
+          tracks: [
+            {
+              size: 'x',
+              items: [
+                P('character', 9),
+                'junk',
+                { id: 'nope', desired: 1 },
+                {
+                  parts: [
+                    { weight: 0, panes: [P('group'), P('character')] },
+                    { weight: 'w', panes: [] },
+                    'garbage',
+                    { weight: 99999, panes: [P('timers'), { desired: 2 }] },
+                  ],
+                },
+                { parts: [{ weight: 3, panes: [P('comm')] }, { weight: 2, panes: [P('group')] }] },
+                { parts: 'nope' },
+                P('character', 3),
+              ],
+            },
+            { size: 20, items: [] },
+            'garbage',
+            { size: 12, items: [{ parts: [{ weight: 5, panes: [] }] }] },
+            { size: -4, items: [P('ui', 5)] },
+          ],
+        },
+        top: { tracks: 'nope' },
+        left: { tracks: [{ size: 7 }] },
+      },
+      floating: [],
+    });
+    expect(m.docks.right).toEqual({
+      tracks: [
+        // The split of one part left (Group was taken already) dissolved: Comm is an item.
+        { size: 33, items: [P('character', 9), { parts: [{ weight: 1, panes: [P('group')] }, { weight: 1000, panes: [P('timers')] }] }, P('comm')] },
+        { size: 1, items: [P('ui', 5)] },
+      ],
+    });
+    expect(m.docks.top).toEqual({ tracks: [] });
+    expect(m.docks.left).toEqual({ tracks: [] });
+    expect(migrateLayout(m)).toEqual(m);
+    expect(JSON.stringify(migrateLayout(m))).toBe(JSON.stringify(m));
+  });
+
+  it('a dock that names tracks is read as tracks, whatever else it holds', () => {
+    const m = migrateLayout({ docks: { right: { tracks: [{ size: 30, items: [P('ui', 5)] }], lanes: [{ size: 20, panes: [P('comm')] }], head: [P('group')] } }, floating: [] });
+    expect(m.docks.right.tracks[0]!.size).toBe(30);
+    expect(m.docks.right.tracks[0]!.items[0]).toEqual(P('ui', 5));
+    expect(m.docks.right.tracks).toHaveLength(1);
+  });
+
+  it('settings of version 10 come out as version 11 with the same panes in the same places', () => {
+    const v10 = {
+      version: 10,
+      layout: {
+        docks: {
+          left: { lanes: [{ size: 30, panes: [P('comm', 12)] }], head: [], tail: [] },
+          right: { lanes: [{ size: 25, panes: [P('group', 80)] }, { size: 25, panes: [P('timers', 80)] }], head: [P('character', 9)], tail: [P('ui', 31)] },
+          top: { lanes: [], head: [], tail: [] },
+          bottom: { lanes: [{ size: 6, panes: [P('k/bar', 40)] }, { size: 8, panes: [P('map', 30)] }], head: [], tail: [] },
+        },
+        floating: [],
+      },
+    };
+    const s = migrateSettings(v10);
+    expect(s.version).toBe(11);
+    expect(SETTINGS_VERSION).toBe(11);
+    expect(s.layout.docks.left).toEqual({ tracks: [{ size: 30, items: [P('comm', 12)] }] });
+    expect(s.layout.docks.right).toEqual({
+      tracks: [{ size: 50, items: [P('character', 9), { parts: [{ weight: 25, panes: [P('group', 80)] }, { weight: 25, panes: [P('timers', 80)] }] }, P('ui', 31)] }],
+    });
+    // Several lanes and no span: one track per lane.
+    expect(s.layout.docks.bottom).toEqual({ tracks: [{ size: 6, items: [P('k/bar', 40)] }, { size: 8, items: [P('map', 30)] }] });
+  });
+
+  it('a layout patch replaces a dock whole when it names its tracks', () => {
+    const store = new SettingsStore({ factory: null, storage: null, win: null });
     const m = structuredClone(store.get().layout);
-    m.docks.right.lanes[1]!.panes.unshift(m.docks.right.head.shift()!);
+    // A whole model (as model operations return).
+    m.docks.right.tracks[0]!.items.pop();
+    m.docks.left = { tracks: [{ size: 20, items: [P('ui', 5) as DockPane] }] };
     store.update({ layout: m });
-    expect(store.get().layout.docks.right.head).toEqual([]);
-    expect(ids(store.get().layout.docks.right.lanes[1]!.panes)).toEqual(['map', 'group']);
-    // A patch that names only the lanes keeps the stored spans; the head wins over a duplicate.
-    store.update({ layout: { docks: { right: { head: [{ id: 'ui', desired: 5 }] } } } as never });
-    store.update({ layout: { docks: { right: { lanes: [lane(33, 'character', 'ui'), lane(20, 'group', 'timers')] } } } as never });
-    const r = store.get().layout.docks.right;
-    expect(ids(r.head)).toEqual(['ui']);
-    // comm, missing now, joins lane 0 as a missing built-in.
-    expect(r.lanes.map((l) => ids(l.panes))).toEqual([['character', 'comm'], ['group', 'timers']]);
+    expect(dockPanes(store.get().layout.docks.right).map((p) => p.id)).toEqual(['character', 'map', 'group', 'timers', 'comm']);
+    expect(store.get().layout.docks.left).toEqual({ tracks: [{ size: 20, items: [P('ui', 5)] }] });
   });
 });
 
@@ -986,13 +1122,13 @@ describe('SettingsStore', () => {
     const s = make({ factory: new IDBFactory() });
     await s.load();
     s.update({ layout: legacyLayout() });
-    s.update({ layout: { docks: { right: { lanes: [{ size: 30, panes: [{ id: 'ui', desired: 7 }] }] } } } });
+    s.update({ layout: { docks: { right: { tracks: [{ size: 30, items: [{ id: 'ui', desired: 7 }] }] } } } });
     const right = s.get().layout.docks.right;
-    expect(right.lanes).toHaveLength(1);
-    expect(right.lanes[0]!.size).toBe(30);
+    expect(right.tracks).toHaveLength(1);
+    expect(right.tracks[0]!.size).toBe(30);
     // The migration re-adds the panes the patch left out.
-    expect(right.lanes[0]!.panes[0]).toEqual({ id: 'ui', desired: 7 });
-    expect(right.lanes[0]!.panes).toHaveLength(5);
+    expect(right.tracks[0]!.items[0]).toEqual({ id: 'ui', desired: 7 });
+    expect(right.tracks[0]!.items).toHaveLength(5);
   });
 
   it('persists debounced, reloads, and mirrors appearance', async () => {

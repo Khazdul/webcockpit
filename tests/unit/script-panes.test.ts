@@ -8,8 +8,8 @@ import { describe, expect, it } from 'vitest';
 import { TRUECOLOR, shadeColor } from '../../src/core/types';
 import { allocate } from '../../src/layout/allocate';
 import { Cockpit } from '../../src/layout/cockpit';
-import { findFloat, findPane, floatPane, movePane, moveToNewLane, placeScriptPane, setLaneSize, togglePatch } from '../../src/layout/model';
-import { type LayoutModel, PANE_COLORS, defaultLayout, dockPanes, isScriptPaneId, isTempPaneId, scriptPaneId, tempPaneId } from '../../src/layout/types';
+import { findFloat, findPane, floatPane, movePane, moveToNewTrack, placeScriptPane, setTrackSize, splitPane, togglePatch } from '../../src/layout/model';
+import { type DockPane, type LayoutModel, PANE_COLORS, defaultLayout, dockPanes, isScriptPaneId, isTempPaneId, scriptPaneId, tempPaneId, trackPanes } from '../../src/layout/types';
 import { createPaneContext } from '../../src/panes/context';
 import { MAX_LINE_CELLS, MAX_ROW_GAUGES, PaneContent, overlay, plain } from '../../src/panes/script-content';
 import { paneTheme, themeFill, themeKey } from '../../src/panes/pane-theme';
@@ -222,13 +222,13 @@ describe('script pane ids in the layout and the settings', () => {
 
   it('places a new pane at the end of its dock or as an auto float, once', () => {
     let m = placeScriptPane(legacyLayout(), id, { dock: 'left', rows: 6, cols: 20 });
-    expect(m.docks.left.lanes).toEqual([{ size: 33, panes: [{ id, desired: 6 }] }]);
+    expect(m.docks.left.tracks).toEqual([{ size: 33, items: [{ id, desired: 6 }] }]);
     expect(placeScriptPane(m, id, { dock: 'top', rows: 1, cols: 1 })).toBe(m);
     m = placeScriptPane(legacyLayout(), id, { dock: 'bottom', rows: 6, cols: 40 });
-    expect(m.docks.bottom.lanes).toEqual([{ size: 10, panes: [{ id, desired: 40 }] }]);
+    expect(m.docks.bottom.tracks).toEqual([{ size: 10, items: [{ id, desired: 40 }] }]);
     // A dock with lanes: the end of lane 0.
-    const two = moveToNewLane(legacyLayout(), 'ui', 'right', 1, 20);
-    expect(placeScriptPane(two, id, { dock: 'right', rows: 4, cols: 9 }).docks.right.lanes.map((l) => l.panes.map((p) => p.id))).toEqual([
+    const two = moveToNewTrack(legacyLayout(), 'ui', 'right', 1, 20);
+    expect(placeScriptPane(two, id, { dock: 'right', rows: 4, cols: 9 }).docks.right.tracks.map((l) => trackPanes(l).map((p) => p.id))).toEqual([
       ['character', 'timers', 'group', 'comm', id],
       ['ui'],
     ]);
@@ -257,7 +257,7 @@ describe('script pane ids in the layout and the settings', () => {
   it('drops a script pane right after the map when the dock is too short', () => {
     // A 6-row bottom dock leaves the right dock 11 rows: Character, Timers, Group and UI at their
     // minimums with their headings (10) but not the script pane too (ADR 0178).
-    const layout = placeScriptPane(setLaneSize(movePane(legacyLayout(), 'comm', 'bottom', 0, 0), 'bottom', 0, 6), id, { dock: 'right', rows: 6, cols: 20 });
+    const layout = placeScriptPane(setTrackSize(movePane(legacyLayout(), 'comm', 'bottom', { track: 0 }, 0), 'bottom', 0, 6), id, { dock: 'right', rows: 6, cols: 20 });
     const r = allocate({ layout, panes: legacySettings().panes, present, cols: 160, rows: 18 });
     expect(r.hidden[0]).toBe(id);
   });
@@ -276,13 +276,13 @@ describe('script pane ids in the layout and the settings', () => {
     raw.panes[id] = { on: false, color: 'red', border: 'yes' };
     raw.panes['bad id'] = { on: true };
     raw.panes['x/y'] = 'garbage';
-    raw.layout.docks.left.lanes[0].panes.push({ id, desired: 3 }, { id: 'nope/', desired: 2 }, { id: 'a/b', desired: 'x' });
+    raw.layout.docks.left.tracks[0].items.push({ id, desired: 3 }, { id: 'nope/', desired: 2 }, { id: 'a/b', desired: 'x' });
     raw.layout.floating.push({ id: 'c/d', x: 1, y: 2, w: 30, h: 9, auto: true });
     const s = migrateSettings(raw);
     expect(s.panes[id]).toEqual({ on: false, color: 'red', border: true, glass: true });
     expect('bad id' in s.panes).toBe(false);
     expect('x/y' in s.panes).toBe(false);
-    expect(s.layout.docks.left.lanes[0]!.panes).toEqual([
+    expect(s.layout.docks.left.tracks[0]!.items).toEqual([
       { id, desired: 6 },
       { id: 'a/b', desired: 8 },
     ]);
@@ -616,7 +616,7 @@ describe('ScriptPane and the cockpit surface', () => {
     expect(t0.light).toBe(false);
     // Not a colour change: no call.
     settings.update((d) => {
-      d.layout.docks.left.lanes[0]!.size += 1;
+      d.layout.docks.left.tracks[0]!.size += 1;
     });
     await Promise.resolve();
     expect(calls).toBe(0);
@@ -708,7 +708,7 @@ describe('ScriptPane and the cockpit surface', () => {
       onLink: () => {},
       onResize: (c, r) => sizes.push(`${c}x${r}`),
     });
-    expect(findPane(settings.get().layout, id)).toEqual({ dock: 'left', lane: 0, index: 0 });
+    expect(findPane(settings.get().layout, id)).toEqual({ dock: 'left', track: 0, item: 0, part: null, index: 0 });
     expect(settings.get().panes[id]).toEqual({ on: true, color: 'black', border: true, glass: true });
     flush();
     const el = cockpit.el.querySelector<HTMLElement>(`.wc-pane[data-pane="${id}"]`)!;
@@ -723,8 +723,8 @@ describe('ScriptPane and the cockpit surface', () => {
     expect(el.querySelector('.wc-pane-content')!.textContent).toContain('hello');
     // The user moves it; close; open again: it is where the user put it.
     settings.update((d) => {
-      d.layout.docks.left.lanes = [];
-      d.layout.docks.bottom.lanes = [{ size: 10, panes: [{ id, desired: 40 }] }];
+      d.layout.docks.left.tracks = [];
+      d.layout.docks.bottom.tracks = [{ size: 10, items: [{ id, desired: 40 }] }];
     });
     view.setOn(false);
     expect(view.isOn()).toBe(false);
@@ -732,13 +732,13 @@ describe('ScriptPane and the cockpit surface', () => {
     flush();
     expect(cockpit.el.querySelector(`.wc-pane[data-pane="${id}"]`)).toBeNull();
     expect(cockpit.scriptPanes()).toEqual([]);
-    expect(findPane(settings.get().layout, id)).toEqual({ dock: 'bottom', lane: 0, index: 0 });
+    expect(findPane(settings.get().layout, id)).toEqual({ dock: 'bottom', track: 0, item: 0, part: null, index: 0 });
     expect(settings.get().panes[id]!.on).toBe(false);
     surface.open({ id, place: { dock: 'left', rows: 5, cols: 20 } }, new PaneContent('Mercs'), { onLink: () => {}, onResize: () => {} });
-    expect(findPane(settings.get().layout, id)).toEqual({ dock: 'bottom', lane: 0, index: 0 });
+    expect(findPane(settings.get().layout, id)).toEqual({ dock: 'bottom', track: 0, item: 0, part: null, index: 0 });
     // A reset layout places an open pane again.
     settings.update({ layout: legacyLayout() });
-    expect(findPane(settings.get().layout, id)).toEqual({ dock: 'left', lane: 0, index: 0 });
+    expect(findPane(settings.get().layout, id)).toEqual({ dock: 'left', track: 0, item: 0, part: null, index: 0 });
   });
 
   it('a click on a link calls onLink; hovering shows the hint and a pointer', () => {
@@ -1325,18 +1325,18 @@ describe('ScriptPane and the cockpit surface', () => {
       const r = rig();
       openBar(r);
       expect(r.settings.get().panes[BAR]).toEqual({ on: true, color: 'black', border: false, glass: true });
-      expect(r.settings.get().layout.docks.bottom.lanes).toEqual([{ size: 1, panes: [{ id: BAR, desired: 80 }] }]);
+      expect(r.settings.get().layout.docks.bottom.tracks).toEqual([{ size: 1, items: [{ id: BAR, desired: 80 }] }]);
       const box = r.cockpit.layout!.panes.find((p) => p.id === BAR)!;
       expect(box).toMatchObject({ dock: 'bottom', framed: false, rect: { y: 49, h: 1 } });
       // Reset layout: placed again the same way.
       r.settings.update({ layout: legacyLayout() });
-      expect(r.settings.get().layout.docks.bottom.lanes).toEqual([{ size: 1, panes: [{ id: BAR, desired: 80 }] }]);
+      expect(r.settings.get().layout.docks.bottom.tracks).toEqual([{ size: 1, items: [{ id: BAR, desired: 80 }] }]);
     });
 
     it('placed in the right dock: the bottom of lane 0 (the last pane), again after Reset layout', () => {
       const r = rig();
       openBar(r, { dock: 'right', rows: 1, cols: 30, border: false });
-      const ids = (): string[] => r.settings.get().layout.docks.right.lanes[0]!.panes.map((p) => p.id);
+      const ids = (): string[] => r.settings.get().layout.docks.right.tracks[0]!.items.map((p) => (p as DockPane).id);
       expect(ids().at(-1)).toBe(BAR);
       expect(ids().length).toBeGreaterThan(1);
       const box = r.cockpit.layout!.panes.find((p) => p.id === BAR)!;
@@ -1490,7 +1490,7 @@ describe('ScriptPane and the cockpit surface', () => {
       const r = rig();
       openBar(r, { ...barPlace, dock: 'top' });
       r.settings.update((d) => {
-        d.layout = moveToNewLane(d.layout, 'comm', 'top', 1, 6);
+        d.layout = moveToNewTrack(d.layout, 'comm', 'top', 1, 6);
       });
       r.flush();
       const handle = r.cockpit.el.querySelector<HTMLElement>('.wc-handle[data-outer]')!;
@@ -1499,22 +1499,22 @@ describe('ScriptPane and the cockpit surface', () => {
       const second = scriptPaneId('other', 'bar');
       r.surface.open({ id: second, place: { ...barPlace, dock: 'top' } }, new PaneContent('x'), { onLink: () => {}, onResize: () => {} });
       r.settings.update((d) => {
-        d.layout = movePane(d.layout, 'comm', 'right', 0, 0);
+        d.layout = movePane(d.layout, 'comm', 'right', { track: 0 }, 0);
       });
       r.flush();
-      expect(r.settings.get().layout.docks.top.lanes.map((l) => l.size)).toEqual([1, 1]);
+      expect(r.settings.get().layout.docks.top.tracks.map((l) => l.size)).toEqual([1, 1]);
       expect(r.cockpit.el.querySelector('.wc-handle[data-outer]')).toBeNull();
     });
 
-    it('an edge-zone drop does not join a bar lane: the next lane in, else a new lane inside the bar', () => {
+    it('an edge-zone drop does not join a bar track: the next track in, else a new track inside the bar', () => {
       const r = rig();
       openBar(r);
-      expect(r.cockpit.dropTarget(400, 995, 'map')).toMatchObject({ kind: 'lane', dock: 'bottom', at: 1 });
+      expect(r.cockpit.dropTarget(400, 995, 'map')).toMatchObject({ kind: 'track', dock: 'bottom', at: 1 });
       r.settings.update((d) => {
-        d.layout = moveToNewLane(d.layout, 'comm', 'bottom', 1, 6);
+        d.layout = moveToNewTrack(d.layout, 'comm', 'bottom', 1, 6);
       });
       r.flush();
-      expect(r.cockpit.dropTarget(400, 995, 'map')).toMatchObject({ kind: 'dock', dock: 'bottom', lane: 1 });
+      expect(r.cockpit.dropTarget(400, 995, 'map')).toMatchObject({ kind: 'dock', dock: 'bottom', stack: { track: 1 } });
     });
 
     it('states() lists the panes in Options order; setOn switches them; onLayout and onStates follow', () => {
@@ -1544,16 +1544,16 @@ describe('ScriptPane and the cockpit surface', () => {
       const r = rig();
       const { view } = openBar(r);
       expect(view.want!(2)).toBe(true);
-      expect(r.settings.get().layout.docks.bottom.lanes[0]!.size).toBe(2);
+      expect(r.settings.get().layout.docks.bottom.tracks[0]!.size).toBe(2);
       r.settings.update((d) => {
-        d.layout = setLaneSize(d.layout, 'bottom', 0, 4);
+        d.layout = setTrackSize(d.layout, 'bottom', 0, 4);
       });
       expect(view.want!(2)).toBe(true);
-      expect(r.settings.get().layout.docks.bottom.lanes[0]!.size).toBe(4);
+      expect(r.settings.get().layout.docks.bottom.tracks[0]!.size).toBe(4);
       expect(view.want!(1)).toBe(true);
-      expect(r.settings.get().layout.docks.bottom.lanes[0]!.size).toBe(1);
+      expect(r.settings.get().layout.docks.bottom.tracks[0]!.size).toBe(1);
       r.settings.update((d) => {
-        d.layout = movePane(d.layout, BAR, 'right', 0, 0);
+        d.layout = movePane(d.layout, BAR, 'right', { track: 0 }, 0);
       });
       expect(view.dock!()).toBe('right');
       expect(view.want!(7)).toBe(true);
@@ -1565,17 +1565,19 @@ describe('ScriptPane and the cockpit surface', () => {
       expect(view.want!(3)).toBe(false);
     });
 
-    it('want(): a spanning pane is never alone in a lane; only cols apply in the bottom dock (ADR 0067)', () => {
+    it('want(): a pane that shares its track does not set its height; only cols apply in the bottom dock (ADR 0179)', () => {
       const r = rig();
       const { view } = openBar(r);
       r.settings.update((d) => {
-        let m = moveToNewLane(d.layout, 'comm', 'bottom', 1, 6);
-        m = moveToNewLane(m, 'ui', 'bottom', 2, 6);
-        d.layout = movePane(m, BAR, 'bottom', 'head', 0);
+        // The bar beside a split of Comm and UI, in one track (ADR 0179).
+        let m = moveToNewTrack(d.layout, 'comm', 'bottom', 1, 6);
+        m = splitPane(m, 'ui', 'comm', 'game');
+        d.layout = movePane(m, BAR, 'bottom', { track: 1 }, 0);
       });
-      const lanes = () => r.settings.get().layout.docks.bottom.lanes.map((l) => l.size);
+      const lanes = () => r.settings.get().layout.docks.bottom.tracks.map((l) => l.size);
       const before = lanes();
-      expect(r.settings.get().layout.docks.bottom.head.map((p) => p.id)).toEqual([BAR]);
+      expect(dockPanes(r.settings.get().layout.docks.bottom).map((p) => p.id)).toEqual([BAR, 'comm', 'ui']);
+      expect(r.settings.get().layout.docks.bottom.tracks).toHaveLength(1);
       expect(view.dock!()).toBe('bottom');
       expect(view.want!(3)).toBe(false);
       expect(lanes()).toEqual(before);

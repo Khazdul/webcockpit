@@ -484,8 +484,15 @@ test('keymanager: borderless, the close cross shows on hover and the ? stays cli
   // Borderless and floating (docked it would have a heading whatever its border, ADR 0178).
   await page.evaluate((id) => window.__wc!.settings.update((d) => {
     d.panes[id as 'a/b'] = { ...d.panes[id as 'a/b']!, border: false };
-    for (const l of d.layout.docks.right.lanes) l.panes = l.panes.filter((p) => p.id !== id);
-    d.layout.docks.right.lanes = d.layout.docks.right.lanes.filter((l) => l.panes.length > 0);
+    // ADR 0179: out of the tracks' own items and the splits' parts; an emptied part or track goes, a split of one part dissolves.
+    d.layout.docks.right.tracks = d.layout.docks.right.tracks.flatMap((t) => {
+      const items = t.items.flatMap((i): typeof t.items => {
+        if (!('parts' in i)) return [i].filter((p) => p.id !== id);
+        const parts = i.parts.map((q) => ({ ...q, panes: q.panes.filter((p) => p.id !== id) })).filter((q) => q.panes.length > 0);
+        return parts.length > 1 ? [{ parts }] : parts.flatMap((q) => q.panes);
+      });
+      return items.length > 0 ? [{ ...t, items }] : [];
+    });
     d.layout.floating.push({ id: id as 'a/b', x: 20, y: 4, w: 44, h: 8 });
   }), ID);
   await expect(pane(page)).toHaveAttribute('data-floating', '');

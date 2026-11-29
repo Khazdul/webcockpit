@@ -77,7 +77,7 @@ describe('dock layer: what a resize step writes', () => {
     const s = defaultSettings();
     const frame = (size: number) => {
       const layout = structuredClone(s.layout);
-      layout.docks.right.lanes[0]!.size = size;
+      layout.docks.right.tracks[0]!.size = size;
       const r = allocate({ layout, panes: s.panes, present: new Set(), cols: 160, rows: 50, barCells: 0 });
       return dockFrame(r);
     };

@@ -849,7 +849,12 @@ export function viewSnapshot(s: Readonly<Settings>): ViewSnapshot {
 // 10: the dock as one unit (ADR 0178): `dockLook`, the defaults for every
 //    record without one (nothing seeded from pane colours). The bump makes a
 //    stale v9 tab see a v10 record as `newer` (ADR 0152) and leave it alone.
-export const SETTINGS_VERSION = 10;
+// 11: dock tracks and splits (ADR 0179): `layout` (and the undo slot's)
+//    holds `docks[d].tracks` for `{ lanes, head, tail }`. `migrateLayout`
+//    converts by shape, at any version. The bump makes a v10 tab see a v11
+//    record as `newer` (ADR 0152) and leave it alone: it would read the
+//    new shape as four empty docks.
+export const SETTINGS_VERSION = 11;
 
 /**
  * The appearance values that were the defaults before ADR 0078 (DejaVu
