@@ -208,6 +208,18 @@ with no stage of their own. Remove a line when it is done.
 
 ## Session log
 
+### 2026-11-29 (late night) — 0.26.1 prepared, stage 84 follow-up
+
+- **Done:** the owner's live test found that a look chosen on the start
+  page's "Look for <Name>" did not reach the game until a reload (the
+  game's looks store is made once per tab). Fixed (`08b9c9b2`: looks and
+  own images read again on another store's write; unit test), released
+  as 0.26.1 to **staging only** (run 46312798935, `test:prod` 36 passed).
+  The owner asked for the %B/%b/%G under the stats headings to go
+  (`fda6563b`), on main, to ship with the next release.
+- **Next:** tag `v0.26.1` (the commit `41eb042c`, or a 0.26.2 that also
+  carries `fda6563b`) and deploy production on the owner's word.
+
 ### 2026-11-29 (night) — Release 0.26.0 (stage 84)
 
 - **Done:** on the owner's word, released before his test. Local
