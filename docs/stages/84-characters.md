@@ -7,7 +7,7 @@ characters as cards. Each card opens a full page: the character's stats
 a timeline, notes and the portrait. The game fills these pages while you
 play. This file is the spec and the brief for the build.
 
-**Status: built (2026-11-29), parts A–F; waiting for the owner's test.** Three mockup rounds were held, and round 3
+**Status: released 0.26.0 (2026-11-29) on the owner's word; the owner tests it live in production.** Three mockup rounds were held, and round 3
 was approved by the owner ("Det här ser bra ut. Kör vidare."). The technical
 decisions are in ADR 0180.
 
