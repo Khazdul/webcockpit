@@ -568,7 +568,8 @@ const SHOTS: Record<string, Shot> = {
 
   'discord-export-editor': (b) => exportEditor(b, 'discord-export-editor'),
 
-  // The pointer on the Group pane in fog and light rain: its Colour, Border and Background buttons.
+  // The pointer on the Group pane in fog and light rain: its hover buttons (docked: Gear, Dock and the
+  // cross since stage 82; floating: Colour, Border and Background too).
   'discord-pane-hover': (b) =>
     gameplay(b, 'discord-pane-hover', () => ({ ...DAY, weather: "'", fog: '=' }), async (page) => {
       await sleep(15_000);
