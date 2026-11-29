@@ -8,11 +8,13 @@
 //     .wc-dock [data-dock=left|right|top|bottom] [data-screen="t r b"] [data-light] [data-tint=<PaneColor>]
 //              before the panes; its box is the dock's whole box (dock-frame.ts `FrameDock.box`:
 //              its panes, the edge strip and the slack to the screen's edge); the tint tokens
-//              (`--pane-bg`, `--pane-border`, `--pane-fill`, `--pane-shade-*`), the box
-//              (`--dock-x/y/w/h`), the strip profile (`--edge`, `--hair`, `--strip-*`, `--mark-*`)
+//              (`--pane-bg`, `--pane-border`, `--pane-fill`, `--pane-shade-*`), the strip
+//              profile (`--edge`, `--hair`, `--strip-*`, `--mark-*`)
 //       .wc-dock-surface > i.wc-dock-tex + i.wc-dock-light
 //              the fill, the glass blur and the clip (the dock less its cuts toward the game,
-//              `surfacePath`), all on this one element
+//              `surfacePath`), all on this one element; the dock's box (`--dock-x/y/w/h`) and
+//              the noise textures in the theme's colours (`--dock-fibres`, `--dock-wash`:
+//              `syncInk`, dock-themes/texture.ts) for its two layers
 //       .wc-dock-edge [data-side] [data-axis=v|h] [data-toward=game|input] [data-meets-a|b=screen|joint] [data-hot]
 //              > i.wc-dock-edge-bg + i.wc-dock-edge-line + i.wc-dock-edge-orn
 //              a strip, drawn lying down: a `--len` × `--t` box, x along the strip, y across it,
@@ -40,6 +42,7 @@ import type { DockLook, Settings } from '../settings/types';
 import { type DockFrame, type DockFramePx, type DockPx, type EdgePx, type FrameCell, type JointPx, type PxBox, type SepPx, type Side, dockFramePx, edgeThickness, surfacePath } from './dock-frame';
 import { type BraidRun, braidRuns, braidSurfacePath } from './dock-themes/braid-path';
 import { type StripMetrics, themeMetrics } from './dock-themes/metrics';
+import { inkedImage, noInk, noiseImage } from './dock-themes/texture';
 import type { DockId } from './types';
 
 /** A stretch of a dock's outline that faces the game or the input row (screen px along that side). */
@@ -208,6 +211,13 @@ function placeBox(el: HTMLElement, b: PxBox): void {
   st.height = px(b.h);
 }
 
+/**
+ * The themes' mask drawings that the layer inks (`syncInk`, texture.ts `inkedImage`): for each
+ * custom property here that a theme sets on its docks, the dock gets `<name>-ink`, the same
+ * drawing as an image in the theme's `--dock-orn-ink`. Braid's (braid.gen.css).
+ */
+const INKED = ['--braid-band', '--braid-corner', '--braid-elbow'] as const;
+
 /** An element with a key of what it was last drawn with. */
 interface Keyed {
   el: HTMLElement;
@@ -222,6 +232,15 @@ interface DockEls {
   /** The surface's reach under its neighbours, as last written. */
   ext: string;
   vars: Map<string, string>;
+  /** The surface's own properties (`--dock-x/y/w/h`), as last written. */
+  box: Map<string, string>;
+  /** The surface's two layers, and what their textures were last made for (`syncInk`). */
+  tex: HTMLElement;
+  wash: HTMLElement;
+  inkKey: string;
+  ink: Map<string, string>;
+  /** The inked drawings on the dock (`INKED`), as last written. */
+  orn: Map<string, string>;
   edges: Map<string, Keyed & { owner: DockId; line: HTMLElement[] }>;
   joints: Map<string, Keyed & { arms: { el: HTMLElement; owner: DockId }[] }>;
   seps: Map<string, Keyed>;
@@ -271,13 +290,15 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
     el.dataset.dock = id;
     el.setAttribute('aria-hidden', 'true');
     const surface = make('div', 'wc-dock-surface') as HTMLDivElement;
-    surface.append(make('i', 'wc-dock-tex'), make('i', 'wc-dock-light'));
+    const tex = make('i', 'wc-dock-tex');
+    const wash = make('i', 'wc-dock-light');
+    surface.append(tex, wash);
     el.append(surface);
     // Before the panes: after the last dock, else after the anchor (the input row).
     const prev = [...docks.values()].pop()?.el ?? after();
     if (prev) prev.after(el);
     else root.prepend(el);
-    d = { el, surface, key: '', clip: '', ext: '', vars: new Map(), edges: new Map(), joints: new Map(), seps: new Map() };
+    d = { el, surface, key: '', clip: '', ext: '', vars: new Map(), box: new Map(), tex, wash, inkKey: '', ink: new Map(), orn: new Map(), edges: new Map(), joints: new Map(), seps: new Map() };
     docks.set(id, d);
     return d;
   };
@@ -296,7 +317,40 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
     if (rootKey.border !== border) root.dataset.dockBorder = rootKey.border = border;
   };
 
-  const syncDock = (d: DockEls, k: DockPx, f: DockFramePx, vars: Record<string, string>, light: boolean, tint: string, gap: number, ext: Reach, braid: BraidCut | null): void => {
+  /**
+   * The surface's noise textures in the theme's colours (dock-themes/texture.ts, stage 83 H):
+   * `--dock-fibres` and `--dock-wash` on the surface, images in the colours the theme declares
+   * as `--dock-fibres-ink` and `--dock-wash-ink` (docks.css makes them the two layers' `color`,
+   * so the browser resolves `var(--lamp)` and the like), and the theme's inked drawings on the
+   * dock (`INKED`). Read only when `key` changes (the
+   * theme, the background, the tint, the tokens): a computed style, never per layout.
+   */
+  const syncInk = (d: DockEls, key: string): void => {
+    if (key === d.inkKey) return;
+    const view = doc.defaultView;
+    const read = (el: HTMLElement): string => view?.getComputedStyle?.(el).color ?? '';
+    const fibres = read(d.tex);
+    const wash = read(d.wash);
+    // No style yet (a detached root, a test DOM): asked again at the next layout.
+    if (fibres === '' && wash === '') return;
+    d.inkKey = key;
+    const out: Record<string, string> = {};
+    if (!noInk(fibres)) out['--dock-fibres'] = noiseImage('fibres', fibres);
+    if (!noInk(wash)) out['--dock-wash'] = noiseImage('wash', wash);
+    writeVars(d.surface, out, d.ink);
+    // The theme's drawings on the strips and joints (Braid's strands), in the ornament's ink
+    // (`--dock-orn-ink`, the surface's `color`): `--braid-band` → `--braid-band-ink`, and so on.
+    const orn = read(d.surface);
+    const style = view?.getComputedStyle?.(d.el);
+    const inked: Record<string, string> = {};
+    for (const name of INKED) {
+      const img = style ? inkedImage(style.getPropertyValue(name), orn) : null;
+      if (img) inked[`${name}-ink`] = img;
+    }
+    writeVars(d.el, inked, d.orn);
+  };
+
+  const syncDock = (d: DockEls, k: DockPx, f: DockFramePx, vars: Record<string, string>, light: boolean, tint: string, gap: number, ext: Reach, braid: BraidCut | null, inkKey: string): void => {
     const key = `${k.px.x},${k.px.y},${k.px.w},${k.px.h}|${k.screen.join(' ')}`;
     if (key !== d.key) {
       d.key = key;
@@ -305,7 +359,12 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
     }
     d.el.toggleAttribute('data-light', light);
     if (d.el.dataset.tint !== tint) d.el.dataset.tint = tint;
-    writeVars(d.el, { ...vars, '--dock-x': px(k.px.x), '--dock-y': px(k.px.y), '--dock-w': px(k.px.w), '--dock-h': px(k.px.h) }, d.vars);
+    writeVars(d.el, vars, d.vars);
+    // The box on the surface, not on the dock (stage 83 H): a custom property is inherited, so on
+    // the dock every strip, joint and separator was restyled at each step of a resize. Only the
+    // surface's layers read it (a texture stays anchored to the screen).
+    writeVars(d.surface, { '--dock-x': px(k.px.x), '--dock-y': px(k.px.y), '--dock-w': px(k.px.w), '--dock-h': px(k.px.h) }, d.box);
+    syncInk(d, inkKey);
     // Under a neighbouring dock painted after it the surface reaches on
     // (`reachUnder`), so its glass blur reads the sky beyond its own edge,
     // and is clipped back to its box (plan §7 risk 3).
@@ -479,9 +538,11 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
       // The map's order is the docks' order in the DOM (a new dock goes after the last).
       const order = [...docks.keys()];
       const braid = look.theme === 'braid' ? braidCut(f, m, dpr, look.border) : null;
+      // All that a theme's ink colours can depend on (`syncInk`).
+      const inkKey = `${look.theme}|${look.background}|${light}|${look.color}|${JSON.stringify(vars)}`;
       for (const k of f.docks) {
         const later = f.docks.filter((o) => order.indexOf(o.id) > order.indexOf(k.id));
-        syncDock(docks.get(k.id)!, k, f, vars, light, look.color, gap, reachUnder(k, later), braid);
+        syncDock(docks.get(k.id)!, k, f, vars, light, look.color, gap, reachUnder(k, later), braid, inkKey);
       }
       markHot();
     },

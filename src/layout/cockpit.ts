@@ -636,11 +636,11 @@ export class Cockpit {
   private pgBottomFits: ((lift: number) => boolean) | null = null;
   /** Phone game layout: the last layout left the wanted reserve out (no rows, or `pgBottomFits` said no). */
   private pgBottomRefused = false;
-  /** Phone game layout: a band is being dragged (`holdPhoneSize`): the game's size is not reported until it ends. */
+  /** A drag the layout follows is on (`holdSize`: a phone band, a desktop resize): the game's size is not reported until it ends. */
   private pgHold = false;
-  /** Phone game layout: counts the calls of `holdPhoneSize`, so a late end knows it was overtaken. */
+  /** Counts the calls of `holdSize`, so a late end knows it was overtaken. */
   private pgHoldTurn = 0;
-  /** Phone game layout: the size kept back while `pgHold`, and who gets it. */
+  /** The size kept back while `pgHold`, and who gets it. */
   private pgHeld: { cols: number; rows: number } | null = null;
   private pgSizeSend: ((cols: number, rows: number) => void) | null = null;
   /** Phone game layout: Ctrl/Alt+1…9 (`setPhonePageKey`). */
@@ -1452,12 +1452,13 @@ export class Cockpit {
   }
 
   /**
-   * Phone game layout: wraps the game text's size report (NAWS) so that
-   * `holdPhoneSize` can keep it back while a band is dragged. Without the
-   * phone game layout it returns `send` itself: nothing is wrapped.
+   * Wraps the game text's size report (NAWS) so that it can be kept back
+   * while the layout follows a drag: a band of the phone's game layout
+   * (`holdPhoneSize`), and on the desktop a resize of a dock, a lane or a
+   * pane boundary (`holdSize`, stage 83 H: a dock's edge dragged over 50
+   * columns told MUME 50 window sizes before).
    */
   phoneSizeGate(send: (cols: number, rows: number) => void): (cols: number, rows: number) => void {
-    if (!this.phone) return send;
     this.pgSizeSend = send;
     return (cols, rows) => {
       if (this.pgHold) this.pgHeld = { cols, rows };
@@ -1474,7 +1475,16 @@ export class Cockpit {
    * frame's layout) are in.
    */
   holdPhoneSize(on: boolean): void {
-    if (!this.phone) return;
+    if (this.phone) this.holdSize(on);
+  }
+
+  /**
+   * A drag that the layout follows began (true) or ended (false): see
+   * `holdPhoneSize`. The desktop's resize drags call it from the press and
+   * from `endDrag` (a cancelled drag too: the size is then the old one
+   * again and the session sends nothing, telnet.ts).
+   */
+  private holdSize(on: boolean): void {
     // A new drag before the last one's end has run takes the hold over: that end then does nothing.
     const turn = ++this.pgHoldTurn;
     if (on) {
@@ -2055,6 +2065,8 @@ export class Cockpit {
       handle.toggleAttribute('data-hot', true);
       this.showShield(handle.dataset.axis!);
       this.markEdge();
+      // The game's size is told once, after the release (`endDrag`).
+      this.holdSize(true);
     } else {
       return;
     }
@@ -2291,6 +2303,8 @@ export class Cockpit {
   }
 
   private endDrag(): void {
+    // A resize held the game's size back (`holdSize`): the last one goes out after the release's relayout.
+    if (this.drag && this.drag.kind !== 'move' && this.drag.kind !== 'float') this.holdSize(false);
     this.drag = null;
     this.hotHandle = null;
     for (const h of this.handlesEl.querySelectorAll('[data-hot]')) h.removeAttribute('data-hot');
