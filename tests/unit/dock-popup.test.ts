@@ -28,8 +28,9 @@ const checked = (el: HTMLElement, row: string): string[] =>
 afterEach(() => document.body.replaceChildren());
 
 describe('the built dock themes', () => {
-  it('are Iron first and Light (stage 82 part E1), so the Theme row shows', () => {
+  it('start with Iron and hold Braid (E2) and Light (E1), so the Theme row shows; with one theme it is hidden', () => {
     expect(BUILT_DOCK_THEMES[0]).toBe('iron');
+    expect(BUILT_DOCK_THEMES).toContain('braid');
     expect(BUILT_DOCK_THEMES).toContain('light');
     expect(dockLookRows()).toEqual(['theme', 'color', 'border', 'background']);
     expect(dockLookRows(['iron'])).toEqual(['color', 'border', 'background']);
@@ -178,9 +179,7 @@ describe('Dock popup', () => {
     rows[0]!.focus();
     key(rows[0]!, 'ArrowDown');
     expect(document.activeElement).toBe(rows[1]);
-    key(rows[1]!, 'ArrowDown');
-    key(rows[2]!, 'ArrowDown');
-    key(rows[3]!, 'ArrowDown');
+    for (let i = 1; i < rows.length; i++) key(rows[i]!, 'ArrowDown');
     expect(document.activeElement).toBe(rows[0]);
     key(rows[0]!, 'Escape');
     expect(t.close).toHaveBeenCalledWith(true);

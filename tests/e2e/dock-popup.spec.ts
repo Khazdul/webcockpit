@@ -137,8 +137,12 @@ test.describe('the dock look UI', () => {
     expect(p.x + p.width).toBeGreaterThan(b.x);
     expect(await page.evaluate(() => !!document.activeElement?.closest('.wc-pop-dock'))).toBe(true);
     await expect(pop.locator('.wc-pop-title')).toHaveText('Dock look');
-    // More than one theme built (Iron and Light since part E1): the Theme row shows.
+    // More than one theme built (Iron, Braid, Light): the Theme row on top.
     await expect(pop.locator('.wc-dk-row:visible .wc-dk-l')).toHaveText(['Theme', 'Colour', 'Border', 'Background']);
+    await pop.locator('[data-row="theme"] [data-value="braid"]').click();
+    await expect(cockpit(page)).toHaveAttribute('data-dock-theme', 'braid');
+    await pop.locator('[data-row="theme"] [data-value="iron"]').click();
+    await expect(cockpit(page)).toHaveAttribute('data-dock-theme', 'iron');
     await expect(pop.locator('.wc-dk-sw')).toHaveCount(7);
     if (SHOTS && test.info().project.name === 'chromium') {
       await page.waitForTimeout(300);
