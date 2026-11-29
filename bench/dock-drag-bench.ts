@@ -32,6 +32,10 @@
 // - handler: the pointermove listeners' own time (sum per event);
 // - sizes: the window sizes the session was told (NAWS) in the drag and
 //   after its release; output re-wraps cannot be counted from outside.
+// Before the drags the bench prints each browser window's floor (the rAF
+// pace with nothing painted and with one small box moving): a headed
+// window that is covered, and headless Firefox always, cannot show 60 fps
+// whatever the page does.
 // With `--profile 1` (Chromium): a CPU profile of one drag (self time by
 // function) and the trace's main-thread time by kind (style, layout,
 // paint …).

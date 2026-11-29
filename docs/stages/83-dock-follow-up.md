@@ -15,7 +15,7 @@ Not a spec §5 row. It answers the owner's feedback on stage 82
 
 ## Parts
 
-- [ ] **H — Dock resize follows the pointer** (feedback 1). Dragging a
+- [x] **H — Dock resize follows the pointer** (feedback 1). Dragging a
       dock's edge (and the boundaries inside a dock) trails the pointer
       and stutters, worst with several docks of several panes. Measure
       first (what runs per pointer move: allocation, DOM writes, each
@@ -100,6 +100,69 @@ Stage 82's (same day): unit 6491 passed; full e2e 5 load-flaky
 failures that pass alone (listed in the stage 82 file).
 
 ## Decisions made in the build
+
+**H** (branch `stage-83-h`; the measurements, the method and what was
+ruled out: `notes/research/dock-drag-stage83.md`; the bench:
+`bench/dock-drag-bench.ts`).
+
+- **What was slow.** In Firefox a dock's resize ran at 2–5 frames a
+  second. Iron's and Braid's surface textures (and Braid's strands) were
+  CSS masks made of an SVG `feTurbulence` filter over a flat colour;
+  Firefox rasters a masked layer again whenever its box changes, the
+  filter with it, off the main thread. Light has no such mask and was
+  never slow. Chromium was not measurably slow.
+- **Numbers** (real windows, mains: battery status `Full` before and
+  after, screen unlocked; 1728 × 1000 at ratio 2, rain, glass, the
+  pointer at 500 px/s; the median over 3 drags; before → after):
+
+  | browser, theme, layout, drag | frame interval median / p95 ms | pointer → shown, median / p95 ms |
+  | --- | --- | --- |
+  | Firefox, Iron, default, right edge | 208.9 / 225.0 → 16.7 / 17.2 | 113 / 210 → 13.6 / 19.7 |
+  | Firefox, Iron, four docks, right edge | 393.4 / 418.7 → 16.6 / 17.3 | 250 / 410 → 15.1 / 21.0 |
+  | Firefox, Iron, four docks, bottom edge | 16.8 / 449.9 → 16.7 / 17.2 | 221 / 436 → 12.8 / 22.5 |
+  | Firefox, Braid, four docks, right edge | 417.2 / 423.3 → 16.7 / 21.8 | 256 / 415 → 16.1 / 22.0 |
+  | Chromium, Iron, four docks, right edge | 16.8 / 17.7 → 16.7 / 18.1 | 13.9 / 21.9 → 14.0 / 21.0 |
+  | Chromium, Braid, four docks, right edge | 16.7 / 18.3 → 16.7 / 27.9 | 16.0 / 26.2 → 15.4 / 26.9 |
+
+  Headless Firefox (software WebRender, whose own floor is 20–39 ms a
+  frame for one moving box): four docks, right edge 433 → 101 ms a
+  frame; headless Chromium 16.7 ms before and after.
+- **NAWS.** MUME was told a window size at every step of a drag (54–57
+  in one drag of the right dock's edge). Now none during the drag and
+  one two frames after the release, for a dock's edge, a lane, a span
+  and a pane boundary; a drag that ends where it began sends nothing.
+- **Changed.** The textures and Braid's drawings are images in the
+  theme's colours, tiled as backgrounds (`dock-themes/texture.ts`; the
+  dock layer reads the colours a theme declares as `--dock-fibres-ink`,
+  `--dock-wash-ink` and `--dock-orn-ink` when the look changes). The old
+  and the new page differ by at most 4 of 255 a channel. The dock's box
+  variables moved from `.wc-dock` to its surface (a resize step restyled
+  every strip and joint). Braid's contour clip has about a third of its
+  points (within 0.04 px). The float holes read the cockpit's box only
+  when there is a float.
+- **A rule for the themes: no `mask` with an SVG filter on anything
+  whose box changes when a dock is resized** (docks.css says so;
+  `tests/e2e/dock-resize.spec.ts` fails on a mask on the surface or its
+  layers in any theme). **Part J changes Iron's inside in the same
+  `iron.css` rules:** its texture must stay a background image, and the
+  merge will touch the fibres and wash rules of both parts.
+- **Not deferred.** The game text's re-wrap and the panes' own renders
+  were measured and are small (a layout of about 47 objects, 1.5–2.8 ms
+  a step: the scrollback's chunks keep it so), so they follow every
+  step; nothing waits for the release but NAWS.
+- **Left.** Braid in Firefox with four docks still loses a few frames
+  in some drags (0–9 of about 60; its contour clip and the strands'
+  tile cost about 3 ms a step each). Chromium loses 0–5 frames of 67 in
+  some four-dock drags in both builds (its main thread is at 7.5 ms a
+  step: each pane and dock resolves many relative-colour custom
+  properties again when its box changes; a wrapper for the box would
+  spare it, a restructure for I1/I2 to weigh). The edge moves a cell at
+  a time, so the pointer leads it by up to a cell at any frame rate.
+  Not measured: a real mouse (the bench makes the pointer events in the
+  page), battery power, the weather worker's cost of a new geometry at
+  every step, a floating pane's resize.
+- The existing Braid e2e read the strands as masks and counted more
+  than 500 path points: changed to the images and to more than 200.
 
 ## Test guide
 
