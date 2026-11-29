@@ -5,11 +5,13 @@
 // subtle texture in the theme's material (Iron: brushed iron; Braid: a
 // fine weave; Light: a fine grain), on the dark page and on Paper; nothing
 // of it is there otherwise, and nothing lights up (the title's box, and
-// what a theme draws behind the title, keep their size).
+// what a theme draws behind the title, keep their size). Since stage 85
+// Iron's grip is only six small rivets in the row's middle.
 //
 // Iron matches the floating panes: the dock's surface carries the lantern
-// window's fall of light and vignette, once per dock (never on a pane),
-// and a narrow pane's title still fits on its plate.
+// window's fall of light and vignette, once per dock (never on a pane;
+// since stage 85 mock 100's single fall from the top on the dark page),
+// and a narrow pane's title still fits inside it.
 //
 // WC_SHOTS=<dir> saves the stage pictures (docs/stages/img/83-j-*.png).
 import { type Page, expect, test } from '@playwright/test';
@@ -89,7 +91,12 @@ const grip = (page: Page, id: string) =>
     const pb = pool.getBoundingClientRect();
     const hb = head.getBoundingClientRect();
     const before = getComputedStyle(t, '::before');
+    // Iron's rivets (stage 85): the pool's `::before`, in the row's middle.
+    const sb = getComputedStyle(pool, '::before');
+    const sw = parseFloat(sb.width), sh = parseFloat(sb.height);
+    const sx = parseFloat(sb.left) + sw / 2, sy = parseFloat(sb.top) + sh / 2;
     return {
+      studs: sb.content === 'none' ? null : { w: sw, h: sh, size: sb.backgroundSize, mid: Math.abs(sx - pb.width / 2) < 0.6 && Math.abs(sy - pb.height / 2) < 0.6 },
       opacity: Number(cs.opacity),
       visibility: cs.visibility,
       // The texture: every image the pool and its two layers paint.
@@ -120,12 +127,19 @@ test.describe('the grip: a texture on a hovered heading row', () => {
         const hot = await grip(page, 'comm');
         expect(hot.visibility).toBe('visible');
         expect(hot.wholeRow).toBe(true);
-        // A fine repeating texture: a tiled noise in the theme's two inks (Iron, Light: images the dock
-        // layer makes, texture.ts) or a hatch (Braid); never a glow, never a mask.
-        expect(hot.texture).toMatch(theme === 'braid' ? /repeating-linear-gradient/ : /url\("data:image\/svg\+xml/);
+        // A fine repeating texture: a tiled noise in the theme's two inks (Light: images the dock layer
+        // makes, texture.ts) or a hatch (Braid); never a glow, never a mask. Iron (stage 85): only six
+        // small rivets in the row's middle, two layers of 5 x 4 px tiles over a 14 x 8 px box.
         expect(hot.masks).toEqual([]);
-        if (theme !== 'braid') expect(decodeURIComponent(hot.texture).match(/<feFlood [^>]*flood-color='[^']+'\/>/g)).toHaveLength(2);
-        expect(hot.texture).not.toContain('radial-gradient');
+        if (theme === 'iron') {
+          expect(hot.texture).toMatch(/^radial-gradient\(circle at 42% 38%, .*\), radial-gradient\(circle/);
+          expect(hot.texture).not.toContain('url(');
+          expect(hot.studs).toEqual({ w: 14, h: 8, size: '5px 4px, 5px 4px', mid: true });
+        } else {
+          expect(hot.texture).toMatch(theme === 'braid' ? /repeating-linear-gradient/ : /url\("data:image\/svg\+xml/);
+          if (theme !== 'braid') expect(decodeURIComponent(hot.texture).match(/<feFlood [^>]*flood-color='[^']+'\/>/g)).toHaveLength(2);
+          expect(hot.texture).not.toContain('radial-gradient');
+        }
         // Nothing lights up: the title's box, what lies behind it and its halo are as at rest.
         expect(hot.title).toEqual(rest.title);
         expect(hot.behind).toBe(rest.behind);
@@ -175,10 +189,11 @@ test.describe("Iron's inside matches the floating panes", () => {
         });
         return { tex: tex.backgroundImage, vignette: light.boxShadow, float: float.backgroundImage, floatShadow: float.boxShadow, docked };
       });
-      // The float's two falls of light, in the same order and shapes.
+      // On Paper the float's two falls of light, in the same order and shapes; on the dark page (stage 85,
+      // mock 100) the lantern window's one wide fall from the top.
       const shapes = (s: string): string[] => [...s.matchAll(/radial-gradient\(([^,]+at [^,]+),/g)].map((m) => m[1]!);
       expect(shapes(got.float)).toHaveLength(2);
-      expect(shapes(got.tex)).toEqual(shapes(got.float));
+      expect(shapes(got.tex)).toEqual(paper ? shapes(got.float) : ['120% 80% at 50% 0px']);
       // And its vignette (an inset shadow of the same depth).
       const depth = (s: string): string | undefined => s.split(/,(?![^(]*\))/).map((p) => p.trim()).find((p) => p.includes('inset') && /0px 0px [\d.]+px 0px/.test(p))?.match(/0px 0px ([\d.]+)px/)?.[1];
       expect(depth(got.vignette)).toBeDefined();
@@ -189,7 +204,7 @@ test.describe("Iron's inside matches the floating panes", () => {
     });
   }
 
-  test('a narrow pane keeps its title on the plate, inside the pane', async ({ page }) => {
+  test('a narrow pane keeps its title and rules inside the pane', async ({ page }) => {
     await page.setViewportSize({ width: 1000, height: 700 });
     await demo(page);
     await look(page, 'iron', false);
