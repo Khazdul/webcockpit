@@ -206,9 +206,9 @@ with one Dock button), and they give the freed column to the game.
 
 Details, files and tests for every part are in the plan file.
 
-- [ ] **A1** Geometry: docked chrome in `allocate`, `dock-frame.ts`,
+- [x] **A1** Geometry: docked chrome in `allocate`, `dock-frame.ts`,
       theme metrics. Unit tests.
-- [ ] **A2** Data: `dockLook` in settings, migration to version 10, the
+- [x] **A2** Data: `dockLook` in settings, migration to version 10, the
       `paneLook` resolver and its call sites, view and replay keys,
       presets and the undo slot. Unit tests.
 - [ ] **A3** DOM: the docked mode of a pane, `data-titled`, the dock
@@ -247,7 +247,39 @@ A full run takes about 32 minutes.
 
 ## Decisions made in the build
 
-(none yet)
+**A1 (geometry)**
+
+- `PaneBox.docked = { head: 0|1, inset }`; a docked pane's `content` is
+  the rect less the heading row and, with the inset, one column narrower;
+  the DOM shifts it by `padL` (`dockInset`). Only the map has no inset.
+- Bare script panes keep the half-cell insets and lose only the heading.
+- Until the cockpit passes `bare`, a script pane with its stored border
+  off counts as bare (keeps ADR 0065 bars one row high in between).
+- `DockBox.edgeRow` (narrow input case): the code had no gap row there,
+  so the plan was followed (the right dock is one row shorter).
+- Iron's band, measured in `round1-src/work-05/default.png` at y 300 and
+  600: 2 px free toward the game before the contour (the plan said 0);
+  `themeMetrics('iron', 10, 1)` is free 2, six 1 px marks, grip at 4.
+- Light: free `floor(E/2)`, one hairline. Braid: the braid fills E less
+  a hairline; the edge line takes the strip's last px on the pane side.
+- The default layout's map gains one row (30) at 174 × 51; framed docked
+  panes gain one row and one column as planned.
+
+**A2 (data)**
+
+- Plain's id is `'black'`. `paneLook(s, id, docked)` beside
+  `paneSettingsOf`; `docked` is a required argument of `paneTokens`,
+  `paneLight`, `applyPaneTheme`, `paneShade`, `paneTheme` so the
+  typecheck finds every call site.
+- `PaneShell.docked` / `setDocked` / `onDocked`; docking fires a script
+  pane's `onTheme` even when the colours come out the same.
+- The Gear popup asks a new `ChromeServices.paneDocked(id)`.
+- The undo slot keeps the whole dock look, theme included; a preset sets
+  everything but the theme.
+- Sync (ADR 0152): another device on version 9 sees the record as
+  `newer` and never pushes over it. A stale version-9 tab in the same
+  browser does write its record back without `dockLook`; the next load
+  then gives the defaults (the accepted loss, in the test guide).
 
 ## Test guide
 
