@@ -297,6 +297,21 @@ describe('geometry diff', () => {
     expect(geometryDiff(n, n3)).toBe('layout');
     expect(geometryDiff(n, n)).toBe('none');
   });
+  it('a dock\'s rims are part of its frame (ADR 0178, stage 82 part D)', () => {
+    const dock = (rims?: { side: 't' | 'b' | 'l' | 'r'; a0: number; a1: number }[]) => {
+      const g = geom();
+      g.panes.unshift({ id: 'dock:right', x: 1202, y: 0, w: 398, h: 980, border: 6, label: '', floating: false, z: 0, clear: false, bg: null, box: { x: 1200, y: 0, w: 400, h: 980 }, ...(rims ? { rims } : {}) });
+      return g;
+    };
+    const a = dock([{ side: 'l', a0: 0, a1: 960 }]);
+    expect(geometryDiff(a, dock([{ side: 'l', a0: 0, a1: 960 }]))).toBe('none');
+    expect(geometryDiff(a, dock([{ side: 'l', a0: 0.2, a1: 960.3 }]))).toBe('none');
+    expect(geometryDiff(a, dock([{ side: 'l', a0: 0, a1: 940 }]))).toBe('layout');
+    expect(geometryDiff(a, dock([{ side: 'r', a0: 0, a1: 960 }]))).toBe('layout');
+    expect(geometryDiff(a, dock([{ side: 'l', a0: 0, a1: 960 }, { side: 'b', a0: 1200, a1: 1600 }]))).toBe('layout');
+    expect(geometryDiff(a, dock())).toBe('layout');
+    expect(geometryDiff(dock(), dock())).toBe('none');
+  });
   it('ignores sub-pixel jitter', () => {
     const g = geom({ out: { x: 0.2, y: 0, w: 1200.3, h: 980 } });
     expect(geometryDiff(geom(), g)).toBe('none');
@@ -324,6 +339,8 @@ describe('geometry diff', () => {
     ]);
     expect(paneTintRects({ ...p, plate: undefined })).toEqual([{ x: 106, y: 56, w: 188, h: 88 }]);
     expect(paneTintRects({ ...p, border: 0 })).toEqual([{ x: 100, y: 50, w: 200, h: 100 }]);
+    // a dock: its whole box (its band is opaque over it), no hood
+    expect(paneTintRects({ ...p, rims: [{ side: 'l', a0: 50, a1: 150 }] })).toEqual([{ x: 100, y: 50, w: 200, h: 100 }]);
   });
   const area = (rs: { w: number; h: number }[]) => rs.reduce((s, r) => s + r.w * r.h, 0);
   it('cut rects: a rect less others, as disjoint rects', () => {

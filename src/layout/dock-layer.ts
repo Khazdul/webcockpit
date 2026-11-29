@@ -31,12 +31,14 @@
 // dock a backdrop root and the surface's glass would blur nothing. The
 // strips' transforms are on siblings of the surface, never its ancestors.
 //
-// `weatherGeometry()` gives what the weather needs of the docks (part D
-// wires it into `measureGeometry`): until then the docks are not sent.
+// `weatherGeometry()` gives what the weather needs of the docks: the
+// cockpit's `docksForWeather` hands it to the weather's `measureGeometry`
+// (stage 82 part D), one scene entry per dock with its `rims`.
 
 import { dockLight, dockTokens } from '../theme/apply';
 import type { DockLook, Settings } from '../settings/types';
 import { type DockFrame, type DockFramePx, type DockPx, type EdgePx, type FrameCell, type JointPx, type PxBox, type SepPx, type Side, dockFramePx, edgeThickness, surfacePath } from './dock-frame';
+import { type BraidRun, braidRuns, braidSurfacePath } from './dock-themes/braid-path';
 import { type StripMetrics, themeMetrics } from './dock-themes/metrics';
 import type { DockId } from './types';
 
@@ -294,7 +296,7 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
     if (rootKey.border !== border) root.dataset.dockBorder = rootKey.border = border;
   };
 
-  const syncDock = (d: DockEls, k: DockPx, f: DockFramePx, vars: Record<string, string>, light: boolean, tint: string, gap: number, ext: Reach): void => {
+  const syncDock = (d: DockEls, k: DockPx, f: DockFramePx, vars: Record<string, string>, light: boolean, tint: string, gap: number, ext: Reach, braid: BraidCut | null): void => {
     const key = `${k.px.x},${k.px.y},${k.px.w},${k.px.h}|${k.screen.join(' ')}`;
     if (key !== d.key) {
       d.key = key;
@@ -307,7 +309,10 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
     // Under a neighbouring dock painted after it the surface reaches on
     // (`reachUnder`), so its glass blur reads the sky beyond its own edge,
     // and is clipped back to its box (plan §7 risk 3).
-    const clip = k.cuts.length || ext.l || ext.t || ext.r || ext.b ? `path(evenodd, "${surfacePath(k, ext.l, ext.t)}")` : '';
+    // Braid (part E2): the cuts follow the braid's contour (dock-themes/braid-path.ts).
+    const clip = braid && braid.lane > 0 && k.cuts.length
+      ? `path(evenodd, "${braidSurfacePath(k, f.edges, braid.runs, f.joints, braid.lane, ext.l, ext.t)}")`
+      : k.cuts.length || ext.l || ext.t || ext.r || ext.b ? `path(evenodd, "${surfacePath(k, ext.l, ext.t)}")` : '';
     const ek = `${ext.t} ${ext.r} ${ext.b} ${ext.l}`;
     if (ek !== d.ext) {
       d.ext = ek;
@@ -323,9 +328,10 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
     const rel = (b: PxBox): PxBox => ({ x: r4(b.x - k.px.x), y: r4(b.y - k.px.y), w: b.w, h: b.h });
 
     // The strips of this dock.
-    const edges = f.edges.filter((e) => e.dock === k.id);
     const seenE = new Set<string>();
-    for (const s of edges) {
+    for (const [i, s] of f.edges.entries()) {
+      if (s.dock !== k.id) continue;
+      const run = braid?.runs[i] ?? null;
       const id = `${s.side}|${s.toward}|${s.axis}|${s.line}|${s.a}`;
       seenE.add(id);
       let e = d.edges.get(id);
@@ -337,7 +343,7 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
       }
       const b = rel(s.px);
       const off = s.axis === 'v' ? s.px.y : s.px.x;
-      const ek = `${b.x},${b.y},${b.w},${b.h}|${s.meetsA}|${s.meetsB}|${off}|${gap}`;
+      const ek = `${b.x},${b.y},${b.w},${b.h}|${s.meetsA}|${s.meetsB}|${off}|${gap}|${run ? `${run.per},${run.phase}` : ''}`;
       if (ek === e.key) continue;
       e.key = ek;
       const ds = e.el.dataset;
@@ -347,6 +353,14 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
       ds.meetsA = s.meetsA;
       ds.meetsB = s.meetsB;
       layStrip(e.el, b, s.side, off, gap);
+      // Braid: the strip's period and its place in its run (braid.css).
+      if (run) {
+        e.el.style.setProperty('--braid-per', px(run.per));
+        e.el.style.setProperty('--braid-phase', px(run.phase));
+      } else {
+        e.el.style.removeProperty('--braid-per');
+        e.el.style.removeProperty('--braid-phase');
+      }
     }
     for (const [id, e] of [...d.edges]) {
       if (seenE.has(id)) continue;
@@ -464,9 +478,10 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
       }
       // The map's order is the docks' order in the DOM (a new dock goes after the last).
       const order = [...docks.keys()];
+      const braid = look.theme === 'braid' ? braidCut(f, m, dpr, look.border && !light) : null;
       for (const k of f.docks) {
         const later = f.docks.filter((o) => order.indexOf(o.id) > order.indexOf(k.id));
-        syncDock(docks.get(k.id)!, k, f, vars, light, look.color, gap, reachUnder(k, later));
+        syncDock(docks.get(k.id)!, k, f, vars, light, look.color, gap, reachUnder(k, later), braid);
       }
       markHot();
     },
@@ -531,6 +546,21 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
       hot = null;
     },
   };
+}
+
+/**
+ * Braid's runs and lane (part E2): the strips' periods (always, for the
+ * band's tiles) and, when `cut` (border on, the dark page), the lane the
+ * surface's contour clip is drawn for; null lane: the plain cut.
+ */
+interface BraidCut {
+  runs: BraidRun[];
+  lane: number;
+}
+
+function braidCut(f: DockFramePx, m: StripMetrics, dpr: number, cut: boolean): BraidCut {
+  const lane = r4(m.E / dpr);
+  return { runs: braidRuns(f.edges, lane), lane: cut ? lane : 0 };
 }
 
 /** How far (CSS px) a dock's glass reaches under a neighbouring dock to read the sky there: about three times the blur's 2.5 px. */

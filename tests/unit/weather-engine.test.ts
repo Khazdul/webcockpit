@@ -9,6 +9,8 @@ import { leftBandOn, setLeftBand } from '../../src/weather/worker/band';
 import { type Ctx, type Env, FPS_FAST, FPS_SLOW, FPS_SMOOTH, FPS_STILL, type Module } from '../../src/weather/worker/env';
 import { weatherModule } from '../../src/weather/worker/weather';
 import { Glints } from '../../src/weather/worker/glint';
+import { hasRim, onRim, plateRects, rimRects, rimSpans } from '../../src/weather/worker/rimshape';
+import { beamHits } from '../../src/weather/worker/beams';
 import { themeInfo } from '../../src/weather/palette';
 import { ALL_CATEGORIES, DEFAULT_STATE, type Geometry, type MainToWorker, type PaneGeom } from '../../src/weather/protocol';
 
@@ -553,6 +555,175 @@ describe('frame glints', () => {
       for (const [x, y] of [[104.5, 50.5], [100.5, 54.5], [104.5, 249.5], [499.5, 54.5]] as const) expect(covers(bs, x, y)).toBe(true);
     }
     g.dpr = 1;
+  });
+});
+
+describe('docks in the scene (ADR 0178, stage 82 part D)', () => {
+  /** The right dock: its band toward the game from y 0 to 560, the input row's edge under it (b). */
+  const dock = (o: Partial<PaneGeom> = {}): PaneGeom => ({
+    id: 'dock:right',
+    x: 600,
+    y: 0,
+    w: 200,
+    h: 560,
+    border: 6,
+    label: '',
+    floating: false,
+    z: 0,
+    clear: false,
+    bg: null,
+    box: { x: 598, y: 0, w: 202, h: 560 },
+    rims: [{ side: 'l', a0: 0, a1: 560 }],
+    ...o,
+  });
+  /** A docked pane: borderless, no tint (it lies on the dock's surface). */
+  const docked: PaneGeom = { id: 'group', x: 610, y: 20, w: 180, h: 200, border: 0, label: 'Group', floating: false, z: 0, clear: false, bg: null, box: { x: 610, y: 20, w: 180, h: 200 } };
+
+  it('a dock is one entry: glass in the scene and a lit rim, its rims carried; its docked panes are neither', () => {
+    let seen: Env | null = null;
+    const m = { ...mod('sky', FPS_SLOW), frame(env: Env) { seen = env; return true; } };
+    const h = harness([m]);
+    h.send({ t: 'geom', g: { ...geom, panes: [dock(), docked] } });
+    h.run(100);
+    expect(seen!.panes.map((p) => p.id)).toEqual(['dock:right']);
+    expect(seen!.rims.map((p) => p.id)).toEqual(['dock:right']);
+    expect(seen!.panes[0]!.rims).toEqual([{ side: 'l', a0: 0, a1: 560 }]);
+    expect(seen!.panes[0]!.plate).toBeUndefined();
+    expect(seen!.textPanes.map((p) => p.id)).toEqual(['dock:right', 'group']);
+    // a pane has no `rims` key at all
+    expect('rims' in seen!.textPanes[1]!).toBe(false);
+    // clear: its rim still lit, no glass; border off: neither (as a borderless pane)
+    h.send({ t: 'geom', g: { ...geom, panes: [dock({ clear: true }), docked] } });
+    h.run(50);
+    expect(seen!.panes).toEqual([]);
+    expect(seen!.rims.map((p) => p.id)).toEqual(['dock:right']);
+    h.send({ t: 'geom', g: { ...geom, panes: [dock({ border: 0 }), docked] } });
+    h.run(50);
+    expect(seen!.panes).toEqual([]);
+    expect(seen!.rims).toEqual([]);
+  });
+
+  it('a glass dock with a tint fills its whole box; its docked panes none', () => {
+    expect(paneFills([dock({ bg: '#102030' }), docked])).toEqual([{ x: 600, y: 0, w: 200, h: 560, bg: '#102030' }]);
+  });
+
+  it('rim spans: a pane\'s whole side, a dock\'s rims on that side clamped to its box', () => {
+    const d = dock({ rims: [{ side: 'l', a0: -20, a1: 300 }, { side: 'l', a0: 400, a1: 700 }, { side: 'b', a0: 590, a1: 900 }] });
+    const spans = (p: PaneGeom, s: 't' | 'b' | 'l' | 'r') => {
+      const o: number[][] = [];
+      rimSpans(p, s, (a, b) => void o.push([a, b]));
+      return o;
+    };
+    expect(spans(d, 'l')).toEqual([[0, 300], [400, 560]]);
+    expect(spans(d, 'b')).toEqual([[600, 800]]);
+    expect(spans(d, 't')).toEqual([]);
+    expect([hasRim(d, 't'), hasRim(d, 'r'), hasRim(d, 'l')]).toEqual([false, false, true]);
+    expect([onRim(d, 'l', 350), onRim(d, 'l', 350, 60), onRim(d, 'l', 100)]).toEqual([false, true, true]);
+    expect(spans(docked, 't')).toEqual([[610, 790]]);
+    expect(onRim(docked, 'r', 100)).toBe(true);
+  });
+
+  it('rimRects on a dock: only its rims, square cornered, `th` deep from the outer edge; never a hood', () => {
+    const d = dock({ rims: [{ side: 'l', a0: 0, a1: 300 }, { side: 't', a0: 650, a1: 750 }], plate: { x: 640, w: 40, y1: 20, lip: 2, r: 4 } });
+    for (const dpr of [1, 2]) {
+      const out: number[] = [];
+      rimRects(out, d, 'l', -100, 1000, 6, dpr);
+      expect(out).toEqual([600, 0, 6, 300]);
+      out.length = 0;
+      rimRects(out, d, 'l', 100, 200, 2, dpr);
+      expect(out).toEqual([600, 100, 2, 100]);
+      out.length = 0;
+      rimRects(out, d, 't', 0, 1000, 3, dpr);
+      expect(out).toEqual([650, 0, 100, 3]);
+      out.length = 0;
+      for (const s of ['r', 'b'] as const) rimRects(out, d, s, 0, 1000, 6, dpr);
+      plateRects(out, d, 0, 1000, dpr);
+      expect(out).toEqual([]);
+    }
+    // a pane keeps its rounded corners: the corner column is shallower than the middle
+    const pane = { x: 100, y: 50, w: 400, h: 200, border: 6 };
+    const o: number[] = [];
+    rimRects(o, pane, 't', 100, 500, 6, 1);
+    expect(o[1]).toBeGreaterThan(50);
+  });
+
+  it('glints on a dock only along its rims; a sparkle only on one', () => {
+    const g = new Glints(themeInfo('#000000'));
+    g.dpr = 1;
+    const f = new FakeCanvas(800, 600).ctx as unknown as Ctx & { args: unknown[][] };
+    const d = dock();
+    g.line(f, d, 't', 700, 80, 1, 1);
+    expect(f.args).toEqual([]);
+    g.line(f, d, 'l', 200, 80, 1, 1);
+    const lit = f.args.filter((a) => a[0] !== g.spark);
+    expect(lit.length).toBe(1);
+    expect(lit[0]!.slice(5)).toEqual([600, 160, 6, 80]);
+    expect(f.args.some((a) => a[0] === g.spark)).toBe(true);
+    // near: the shooting star by the dock's top edge (no rim there) adds nothing; by its game-side edge one glint
+    expect(g.near([d], 700, 2, 48, 1, 0, 0.7, 70)).toBe(false);
+    expect(g.near([d], 590, 200, 48, 1, 0, 0.7, 70)).toBe(true);
+  });
+
+  it('a beam glints on a dock only where it crosses a rim', () => {
+    const sx = 100, sy = -300;
+    const at = (x: number, y: number) => ({ a: Math.atan2(y - sy, x - sx), hw: 0.01, k: 1 });
+    // into the dock through its top (the screen's edge, no rim) and out through its right: nothing
+    expect(beamHits([dock()], sx, sy, at(700, 0), [])).toHaveLength(0);
+    // through the game-side rim
+    const hits = beamHits([dock()], sx, sy, at(600, 300), []);
+    expect(hits.map((h) => h.side)).toEqual(['l']);
+    expect(hits[0]!.c).toBeCloseTo(300, 3);
+  });
+
+  describe('the weather module', () => {
+    let dm: unknown;
+    beforeEach(() => {
+      dm = (globalThis as Record<string, unknown>).DOMMatrix;
+      (globalThis as Record<string, unknown>).DOMMatrix ??= class {};
+    });
+    afterEach(() => {
+      (globalThis as Record<string, unknown>).DOMMatrix = dm;
+    });
+    /** Snow on a scene with `d` and a docked pane: the front layer's copies of the dusting canvases [source w, h, dest x, y, w, h]. */
+    const snowOn = (d: PaneGeom): number[][] => {
+      const h = harness([weatherModule()]);
+      h.send({ t: 'state', s: { ...DEFAULT_STATE, weather: '*' }, instant: true });
+      h.run(500);
+      h.send({ t: 'geom', g: { ...geom, panes: [d, docked] } });
+      (h.front as { args: unknown[][] }).args.length = 0;
+      h.run(3000);
+      return (h.front as { args: unknown[][] }).args
+        .filter((a) => a[0] instanceof FakeCanvas && a.length === 9)
+        .map((a) => [(a[0] as FakeCanvas).width, (a[0] as FakeCanvas).height, ...(a.slice(5) as number[])])
+        // the dusting (W wide) and the cling (CLING_W per side rim, H tall) only
+        .filter(([w, hh]) => w === 800 || (hh === 600 && w! <= 12));
+    };
+
+    it('snow rests on a dock\'s top rim only, square ended, and clings along its side rim; never on its docked panes', () => {
+      const side = snowOn(dock());
+      // no top rim: no dusting row, only the cling down the game-side band, from the band's outer edge, above the mask
+      expect(side.filter(([w]) => w === 800)).toEqual([]);
+      const cling = side.filter(([, hh]) => hh === 600);
+      expect(cling.length).toBeGreaterThan(0);
+      for (const [, , x, y, w, hh] of cling) expect([x, y, w, y! + hh!]).toEqual([600, 0, 3, 520]);
+      // a top rim (a dock under the game, say): the dusting along it, only there
+      const top = snowOn(dock({ y: 300, h: 260, box: { x: 598, y: 300, w: 202, h: 260 }, rims: [{ side: 't', a0: 650, a1: 750 }] }));
+      const rows = top.filter(([w]) => w === 800);
+      expect(rows.length).toBeGreaterThan(0);
+      for (const [, , x, y, w] of rows) expect([x, y, w]).toEqual([650, 300, 100]);
+      expect(top.filter(([, hh]) => hh === 600)).toEqual([]);
+      // nothing anywhere at a docked pane's top
+      expect([...side, ...top].some(([, , , y]) => y === docked.y)).toBe(false);
+    });
+
+    it('rain and lightning over a dock run without errors (no rivulets, no hood)', () => {
+      const h = harness([weatherModule()]);
+      h.send({ t: 'state', s: { ...DEFAULT_STATE, weather: '"' }, instant: true });
+      h.send({ t: 'geom', g: { ...geom, panes: [dock({ rims: [{ side: 'l', a0: 0, a1: 400 }, { side: 'b', a0: 0, a1: 800 }], h: 400 }), docked] } });
+      h.run(3000);
+      h.send({ t: 'event', name: 'strike' });
+      expect(() => h.run(3000)).not.toThrow();
+    });
   });
 });
 

@@ -200,8 +200,9 @@ test('the Dock popup (stage 82) takes the focus on its first row; Tab cycles in 
   await pane.locator('> .wc-pane-btn-dock').click();
   const pop = page.locator('.wc-pop-dock');
   await expect(pop).toBeVisible();
-  // The first row's chosen swatch (the close X is not the first stop).
-  await expect(pop.locator('.wc-dk-sw[aria-checked="true"]')).toBeFocused();
+  // The first row's chosen choice (the close X is not the first stop): the
+  // Theme row's Iron since more than one theme is built (parts E1, E2).
+  await expect(pop.locator('[data-row="theme"] [aria-checked="true"]')).toBeFocused();
   for (let i = 0; i < 10; i++) {
     await page.keyboard.press(i % 3 === 2 ? 'Shift+Tab' : 'Tab');
     expect(await focusIn(page, '.wc-pop-dock')).toBe(true);

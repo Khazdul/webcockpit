@@ -156,7 +156,18 @@ export interface PanePlate {
   r: number;
 }
 
-/** A shown pane, in CSS px relative to the canvases. */
+/**
+ * A stretch of a dock's outline that is rim (ADR 0178, stage 82 part D):
+ * it faces the game or the input row. `a0` … `a1` (`a0` < `a1`) are CSS px
+ * along that side of the box: x on `t` / `b`, y on `l` / `r`.
+ */
+export interface RimSeg {
+  side: 't' | 'b' | 'l' | 'r';
+  a0: number;
+  a1: number;
+}
+
+/** A shown pane (or a dock, `rims`), in CSS px relative to the canvases. */
 export interface PaneGeom extends Rect {
   /** `data-pane` (character, timers, group, comm, ui, map, script ids). */
   id: string;
@@ -181,6 +192,12 @@ export interface PaneGeom extends Rect {
   box: Rect;
   /** The nameplate hanging from the top rim (absent without a title). */
   plate?: PanePlate;
+  /**
+   * A dock (`id` `dock:<id>`, ADR 0178): only these stretches of the box's
+   * outline are rim, `border` px deep, with square corners; never a
+   * nameplate. Absent: a pane, its whole frame a rim as before.
+   */
+  rims?: RimSeg[];
 }
 
 export interface Geometry {

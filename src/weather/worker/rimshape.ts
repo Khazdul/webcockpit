@@ -6,11 +6,16 @@
 // sides) one device px wide, so no square corner shows outside the band. Only
 // rects: no paths or clips on the GPU canvas (ADR 0091); the columns meet on
 // whole device px, so an additive fill leaves no seam between them.
+//
+// A dock (ADR 0178, stage 82 part D) is a box whose outline is rim only
+// along its `rims` (the stretches that face the game or the input row):
+// square corners, no hood. `rimSpans`, `hasRim` and `onRim` answer "is
+// this side rim, and where"; for a pane the whole side is.
 
 import { RIM_R } from '../../panes/frame';
-import type { PanePlate } from '../protocol';
+import type { PanePlate, RimSeg } from '../protocol';
 
-/** A frame box (env.panes): the band's outer edge, its thickness, the hood. */
+/** A frame box (env.panes): the band's outer edge, its thickness, the hood; a dock's `rims`. */
 export interface RimBox {
   x: number;
   y: number;
@@ -18,9 +23,49 @@ export interface RimBox {
   h: number;
   border: number;
   plate?: Pick<PanePlate, 'x' | 'w' | 'y1' | 'r'>;
+  /** A dock: only these stretches are rim (protocol `PaneGeom.rims`); absent, a pane's whole frame. */
+  rims?: readonly RimSeg[];
 }
 
 export type RimSide = 't' | 'b' | 'l' | 'r';
+
+/** True for a dock (it has `rims`), which has no hood, no rounded corners and casts no shadow yet. */
+export const isDock = (p: { rims?: readonly RimSeg[] }): boolean => p.rims !== undefined;
+
+/**
+ * Calls `fn(a0, a1)` for every stretch of `side` that is rim, within the
+ * box (x on t/b, y on l/r): a pane's whole side, a dock's `rims` on that
+ * side. Returns how many there were.
+ */
+export function rimSpans(p: Pick<RimBox, 'x' | 'y' | 'w' | 'h' | 'rims'>, side: RimSide, fn?: (a0: number, a1: number) => void): number {
+  const horiz = side === 't' || side === 'b';
+  const lo = horiz ? p.x : p.y, hi = horiz ? p.x + p.w : p.y + p.h;
+  if (!p.rims) {
+    if (hi > lo) fn?.(lo, hi);
+    return hi > lo ? 1 : 0;
+  }
+  let n = 0;
+  for (const r of p.rims) {
+    if (r.side !== side) continue;
+    const a0 = Math.max(lo, r.a0), a1 = Math.min(hi, r.a1);
+    if (a1 - a0 <= 1e-6) continue;
+    fn?.(a0, a1);
+    n++;
+  }
+  return n;
+}
+
+/** Whether `side` has any rim (a pane's always does). */
+export const hasRim = (p: Pick<RimBox, 'x' | 'y' | 'w' | 'h' | 'rims'>, side: RimSide): boolean => rimSpans(p, side) > 0;
+
+/** Whether the point `c` along `side` (x on t/b, y on l/r) lies on its rim, give or take `pad` px. A pane: always within the side. */
+export function onRim(p: Pick<RimBox, 'x' | 'y' | 'w' | 'h' | 'rims'>, side: RimSide, c: number, pad = 0): boolean {
+  const horiz = side === 't' || side === 'b';
+  const lo = horiz ? p.x : p.y, hi = horiz ? p.x + p.w : p.y + p.h;
+  if (!p.rims) return c >= lo - pad && c <= hi + pad;
+  for (const r of p.rims) if (r.side === side && c >= Math.max(lo, r.a0) - pad && c <= Math.min(hi, r.a1) + pad) return true;
+  return false;
+}
 
 /** How far in from the box edge the rounded outer edge lies, `u` px along the line from the corner (0 ≤ u ≤ R). */
 function cornerDepth(R: number, u: number): number {
@@ -32,9 +77,23 @@ function cornerDepth(R: number, u: number): number {
  * Pushes (x, y, w, h) rects onto `out` covering the stretch `[a0, a1]` (x
  * on t/b, y on l/r) of the rim's `side`, `th` px deep from its outer edge
  * (no deeper than the rim), the rounded outer corners (frame.ts RIM_R)
- * followed in device-px columns.
+ * followed in device-px columns. A dock: only where `side` is rim, square
+ * cornered.
  */
 export function rimRects(out: number[], p: RimBox, side: RimSide, a0: number, a1: number, th: number, dpr: number): void {
+  if (p.rims) {
+    if (th <= 0) return;
+    const dep = Math.min(th, Math.max(th, p.border));
+    rimSpans(p, side, (r0, r1) => {
+      const s0 = Math.max(a0, r0), s1 = Math.min(a1, r1);
+      if (s1 - s0 <= 1e-6) return;
+      if (side === 't') out.push(s0, p.y, s1 - s0, dep);
+      else if (side === 'b') out.push(s0, p.y + p.h - dep, s1 - s0, dep);
+      else if (side === 'l') out.push(p.x, s0, dep, s1 - s0);
+      else out.push(p.x + p.w - dep, s0, dep, s1 - s0);
+    });
+    return;
+  }
   const d = dpr > 0 ? dpr : 1;
   const R = Math.min(RIM_R, p.border || th);
   const horiz = side === 't' || side === 'b';
@@ -79,7 +138,7 @@ export function rimRects(out: number[], p: RimBox, side: RimSide, a0: number, a1
  */
 export function plateRects(out: number[], p: RimBox, a0: number, a1: number, dpr: number): void {
   const g = p.plate;
-  if (!g) return;
+  if (!g || p.rims) return;
   const d = dpr > 0 ? dpr : 1;
   const yt = p.y + p.border, H = g.y1 - yt;
   if (H <= 0) return;

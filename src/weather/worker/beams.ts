@@ -19,6 +19,7 @@
 
 import { lerp, sst } from './env';
 import type { FrameBox, Side } from './glint';
+import { onRim } from './rimshape';
 
 export interface Beam {
   /** The beam's middle, radians (canvas: 0 = right, π/2 = down). */
@@ -270,7 +271,7 @@ const inBox = (p: FrameBox, x: number, y: number): boolean => x > p.x && x < p.x
 /**
  * Where beam `b` from (sx, sy) crosses the frame lines of the first pane it
  * meets (owner item 86): written to `out` (cleared first), nearest first.
- * Borderless panes are skipped. `solid` (default `panes`): the panes whose
+ * Borderless panes are skipped; of a dock only its rims count. `solid` (default `panes`): the panes whose
  * glass weakens a hit inside them (a clear pane's rims glint, but it has
  * no glass inside, ADR 0095 round 3).
  */
@@ -283,6 +284,8 @@ export function beamHits(panes: readonly FrameBox[], sx: number, sy: number, b: 
   const dx = Math.cos(b.a), dy = Math.sin(b.a), tw = Math.tan(b.hw) * 2;
   const add = (p: FrameBox, side: Side, t: number, c: number, w: number, lo: number, hi: number): void => {
     if (t <= 0 || c < lo - w / 2 || c > hi + w / 2) return;
+    // a dock: only the stretches of its outline that are rim (ADR 0178)
+    if (p.rims && !onRim(p, side, c, w / 2)) return;
     const n = out.length;
     const h = spare[n] ?? (spare[n] = { p, side, c, len: w, t, enter: false, att: 1 });
     h.p = p;

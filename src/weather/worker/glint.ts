@@ -11,9 +11,9 @@
 // (ADR 0091).
 
 import { adapt, type ThemeInfo } from '../palette';
-import type { PanePlate } from '../protocol';
+import type { PanePlate, RimSeg } from '../protocol';
 import { type Ctx, type Cv, clamp, ctx2d, mkCanvas } from './env';
-import { plateRects, rimRects } from './rimshape';
+import { onRim, plateRects, rimRects } from './rimshape';
 
 /** A frame line: the frame box and its line thickness (env.panes). */
 export interface FrameBox {
@@ -24,6 +24,8 @@ export interface FrameBox {
   border: number;
   /** The nameplate (env.panes): a glint on the top rim lights it too (owner item 49); no sparkle over the title. */
   plate?: Pick<PanePlate, 'x' | 'w' | 'y1' | 'lip' | 'r'>;
+  /** A dock (env.Pane `rims`): only these stretches of its outline glint, square cornered. */
+  rims?: readonly RimSeg[];
 }
 
 export type Side = 't' | 'b' | 'l' | 'r';
@@ -92,7 +94,8 @@ export class Glints {
    * corners (owner item 45); on the top rim it takes the nameplate with it,
    * fillets and rounded corners included: the plate is the rim's glass
    * (owner item 49; before, only the rim's 2 px lip above the title, owner
-   * feedback 32). No sparkle over the title.
+   * feedback 32). No sparkle over the title. A dock lights only its rims
+   * (rimshape.ts), the sparkle only on one.
    */
   line(f: Ctx, p: FrameBox, side: Side, c: number, len: number, a: number, spark = 0): void {
     const b = Math.max(1, p.border);
@@ -116,7 +119,7 @@ export class Glints {
     // the sparkle is 9 px across: not where it would reach over the title
     const g0 = pl ? pl.x - pl.r : 0, g1 = pl ? pl.x + pl.w + pl.r : 0;
     const onPlate = pl !== undefined && c > g0 - 4.5 && c < g1 + 4.5;
-    if (spark > 0.02 && c >= lo && c <= hi && !onPlate) {
+    if (spark > 0.02 && c >= lo && c <= hi && !onPlate && (!p.rims || onRim(p, side, c))) {
       const x = horiz ? c : side === 'l' ? p.x + b / 2 : p.x + p.w - b / 2;
       const y = horiz ? (side === 't' ? p.y + b / 2 : p.y + p.h - b / 2) : c;
       f.globalAlpha = clamp(a * spark, 0, 1);
@@ -146,6 +149,8 @@ export class Glints {
         const side = SIDES[i]!;
         const d = i === 0 ? Math.abs(y - p.y) : i === 1 ? Math.abs(y - (p.y + p.h)) : i === 2 ? Math.abs(x - p.x) : Math.abs(x - (p.x + p.w));
         if (d > r) continue;
+        // a dock: only where that side is rim
+        if (p.rims && !onRim(p, side, i < 2 ? x : y)) continue;
         const s = k * (1 - d / r);
         this.add(p, side, i < 2 ? x : y, len, s, T, dur, i < 2 ? v : 0);
         any = true;

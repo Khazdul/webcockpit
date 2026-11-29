@@ -29,6 +29,7 @@ import {
   type FrameStats,
   type Geometry,
   type MainToWorker,
+  type PaneGeom,
   type ThemeColors,
   type WeatherEvent,
   type WeatherState,
@@ -50,6 +51,11 @@ export interface WeatherHost {
    * the root `data-weather`, which changes them, and before each measure.
    */
   syncHoles?: () => void;
+  /**
+   * The shown docks for the scene (Cockpit.docksForWeather, ADR 0178): one
+   * entry each, with `rims`, as of the last layout (measureGeometry).
+   */
+  docks?: () => readonly PaneGeom[];
 }
 
 export interface WeatherOptions {

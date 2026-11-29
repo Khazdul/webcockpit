@@ -2,7 +2,7 @@
 
 import type { Mix } from '../director';
 import type { ThemeInfo } from '../palette';
-import type { Categories, PanePlate, Rect, WeatherEvent, WeatherState } from '../protocol';
+import type { Categories, PanePlate, Rect, RimSeg, WeatherEvent, WeatherState } from '../protocol';
 
 export type Ctx = OffscreenCanvasRenderingContext2D;
 export type Cv = OffscreenCanvas;
@@ -16,6 +16,12 @@ export interface Pane extends Rect {
   clear: boolean;
   /** The nameplate (protocol `PaneGeom.plate`): the rim's glass, lit with the top rim (owner items 42, 49). */
   plate?: PanePlate;
+  /**
+   * A dock (protocol `PaneGeom.rims`, ADR 0178): only these stretches are
+   * rim, square cornered, no hood (rimshape.ts `rimSpans`, `isDock`).
+   * Absent: a pane, its whole frame a rim.
+   */
+  rims?: readonly RimSeg[];
 }
 
 export interface Env {

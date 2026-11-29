@@ -8,7 +8,7 @@
 import type { DockTheme } from '../../settings/types';
 
 /** The themes that are built, in the order the Theme row shows them. */
-export const BUILT_DOCK_THEMES: readonly DockTheme[] = ['iron'];
+export const BUILT_DOCK_THEMES: readonly DockTheme[] = ['iron', 'braid', 'light'];
 
 /** Each theme's name in the client (the owner's decision 3). */
 export const DOCK_THEME_LABELS: Readonly<Record<DockTheme, string>> = {
