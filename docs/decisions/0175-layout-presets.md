@@ -112,3 +112,12 @@ Applying a preset while another preset is shown keeps the undo slot when
 the slot holds a layout that is no preset (the player's own). So
 own → Airy → PvP → Standard still gives the own layout back on "Previous
 layout". When the slot holds a preset, it is replaced as before.
+
+## Addendum: presets carry the dock look (stage 82, 2026-11-29, ADR 0178)
+
+`LayoutPreset.dockLook` sets everything of `dockLook` but the theme:
+Standard and PvP Plain, border on, glass; Airy border off, clear.
+`presetState(p, current)` fills a preset's missing keys from the current
+look so `activePreset` still matches; the undo slot keeps the whole dock
+look, theme included, and an old slot without one leaves the look alone.
+PvP's red fight panes show their colour only when floating.
