@@ -71,7 +71,7 @@ test('hovering a pane shows Colour, Border and Background left of the cross; cli
   await page.mouse.move(2, 2);
   await float(page, { timers: { x: 2, y: 2, w: 33, h: 12 } });
   // The look buttons; the Gear left of them (ADR 0107) is pane-gear.spec.ts's.
-  const btns = page.locator('.wc-pane-timers > .wc-pane-btn:not(.wc-pane-btn-gear)');
+  const btns = page.locator('.wc-pane-timers > .wc-pane-btn:not(.wc-pane-btn-gear, .wc-pane-btn-dock)');
   await expect(btns).toHaveCount(3);
   await expect(btns.first()).toBeHidden();
   await hover(page, 'timers');
@@ -151,7 +151,7 @@ test('the look buttons hide while a pane is dragged; a narrow pane lays them ove
   expect(await after('.wc-pane-timers > .wc-pane-frame')).toBe('none');
   await expect(page.locator('.wc-pane-timers .wc-pane-title > span')).toHaveCSS('opacity', '1');
   await hover(page, 'timers');
-  const all = page.locator('.wc-pane-timers > .wc-pane-btn');
+  const all = page.locator('.wc-pane-timers > .wc-pane-btn:not(.wc-pane-btn-dock)');
   for (const b of await all.all()) await expect(b).toBeVisible();
   expect(await after('.wc-pane-timers > .wc-pane-frame')).toBe('block');
   expect(await after('.wc-pane-timers .wc-pane-title')).toBe('block');
@@ -176,7 +176,7 @@ test('the look buttons hide while a pane is dragged; a narrow pane lays them ove
   await expect(page.locator('.wc-pane-timers > .wc-pane-close')).toBeVisible();
   await expect(page.locator('.wc-pane-timers > .wc-pane-btn-gear')).toBeHidden();
   // What stays is the buttons next to the cross.
-  const drops = await page.locator('.wc-pane-timers > .wc-pane-btn').evaluateAll((els) => els.map((e) => e.hasAttribute('data-drop')));
+  const drops = await page.locator('.wc-pane-timers > .wc-pane-btn:not(.wc-pane-btn-dock)').evaluateAll((els) => els.map((e) => e.hasAttribute('data-drop')));
   expect(drops[0]).toBe(true);
   expect(drops).toEqual([...drops].sort().reverse());
   // Never over the hood's left end and rivet.
@@ -260,9 +260,12 @@ test('a script pane made without a cross has no look buttons; the built-in panes
   await expect(bar.locator('> .wc-pane-btn:visible')).toHaveCount(0);
   await expect(bar.locator('> .wc-pane-close:visible')).toHaveCount(0);
   // Built-in panes all have them; Timers, Group, Comm and Character the Gear too (ADR 0107, stage 77).
-  for (const id of ['timers', 'group', 'comm', 'character']) await expect(page.locator(`.wc-pane-${id} > .wc-pane-btn:not(.wc-pane-btn-gear)`)).toHaveCount(3);
+  for (const id of ['timers', 'group', 'comm', 'character']) await expect(page.locator(`.wc-pane-${id} > .wc-pane-btn:not(.wc-pane-btn-gear, .wc-pane-btn-dock)`)).toHaveCount(3);
   for (const id of ['timers', 'group', 'comm', 'character']) await expect(page.locator(`.wc-pane-${id} > .wc-pane-btn-gear`)).toHaveCount(1);
-  await expect(page.locator('.wc-pane-ui > .wc-pane-btn')).toHaveCount(3);
+  await expect(page.locator('.wc-pane-ui > .wc-pane-btn:not(.wc-pane-btn-dock)')).toHaveCount(3);
+  // And the Dock button (ADR 0178), shown only while docked; the bar made without a cross has one too, hidden with its cross.
+  for (const id of ['timers', 'group', 'comm', 'character', 'ui']) await expect(page.locator(`.wc-pane-${id} > .wc-pane-btn-dock`)).toHaveCount(1);
+  await expect(bar.locator('> .wc-pane-btn-dock')).toHaveCount(1);
 });
 
 test('a clear pane has no fill and no blur, weather off and on; a clear float hides only the game text under it', async ({ page }) => {
@@ -368,7 +371,7 @@ test('a borderless pane on hover: the cross at the right edge with the buttons, 
   const cross = await box(page, '.wc-pane-comm > .wc-pane-close');
   expect(cross.x + cross.width).toBeCloseTo(pane.x + pane.width, 1);
   expect(cross.y).toBeCloseTo(pane.y, 1);
-  const btns = await Promise.all((await page.locator('.wc-pane-comm > .wc-pane-btn:not(.wc-pane-btn-gear)').all()).map((b) => b.boundingBox()));
+  const btns = await Promise.all((await page.locator('.wc-pane-comm > .wc-pane-btn:not(.wc-pane-btn-gear, .wc-pane-btn-dock)').all()).map((b) => b.boundingBox()));
   btns.forEach((b, i) => expect(b!.x + b!.width).toBeCloseTo(cross.x - (2 - i) * 2 * cw, 1));
   // No name tag (ADR 0087 withdrawn), no title bar, no boxes: only the ink.
   await expect(page.locator('.wc-pane-name')).toHaveCount(0);
