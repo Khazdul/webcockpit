@@ -48,6 +48,7 @@ export {
 export { type StatsPaneHandle, type StatsPaneOptions, mountStatsPane } from './stats-pane';
 export { type LookPickerHandle, type LookPickerOptions, mountLookPicker } from '../looks/picker';
 export { type PhoneLookPageOptions, phoneLookPage } from '../looks/phone-page';
+export { type LayoutDialogHandle, type LayoutDialogOptions, mountLayoutDialog } from './layout-dialogs';
 // The look kit's controls the phone layer's settings page uses (ADR 0136 §10): handed to it by the
 // shell, so the phone chunk does not import the kit and split it out of this chunk.
 export { Seg, Toggle } from './kit/look-controls';

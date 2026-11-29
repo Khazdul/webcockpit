@@ -121,3 +121,44 @@ Standard and PvP Plain, border on, glass; Airy border off, clear.
 look so `activePreset` still matches; the undo slot keeps the whole dock
 look, theme included, and an old slot without one leaves the look alone.
 PvP's red fight panes show their colour only when floating.
+
+## Addendum: Default and the player's own layouts replace the presets (stage 83 part K, 2026-11-29)
+
+The owner's feedback on stage 82: one bundled layout, Default, to go
+back to, and layouts of one's own saved under a name, up to three.
+
+- Standard, PvP and Airy are removed. `src/layout/presets.ts` holds
+  `defaultNamedLayout()`: `defaultLayout()` without script panes,
+  `DEFAULT_SETTINGS`' built-in pane entries and `DEFAULT_DOCK_LOOK`
+  without the theme, which is exactly what Standard held. Default is the
+  reset and forgets the temporary panes' places.
+- `Settings.savedLayouts: SavedLayout[]` (`{ name, layout, panes,
+  dockLook }`, the dock look's colour, border and background): at most
+  three, a name of 1–24 characters, unique without regard to case, not
+  "Default". In the settings record, so saved in IndexedDB and synced
+  (ADR 0152). Settings version 12: the shape only gains the list, and
+  the bump keeps a version 11 tab from writing the record back without
+  it. `migrateSavedLayouts` repairs every entry as the undo slot is
+  repaired and drops what cannot be a layout.
+- Applying a saved layout is applying a preset: built-in panes and the
+  dock look set, script panes left where they are (`withScriptPanes`),
+  the replaced state in the undo slot. The addendum of 2026-11-28 holds
+  for "named layouts" (Default and the saved ones) in place of
+  "presets". Saving, renaming, overwriting and deleting change the list
+  only: not what is shown, not the undo slot.
+- Matching: every row whose state equals the present one is marked
+  (`aria-current`), so a layout saved while Default shows marks both.
+  The rows are buttons in a group, not radios.
+- The popup: Default, the saved rows (each with Rename, Save here,
+  Delete), "Save current as…" with a count, "Previous layout". Naming and
+  the yes-or-no questions are look kit dialogs over the cockpit
+  (`src/chrome/layout-dialogs.tsx`); a taken name is refused there;
+  with three saved, saving asks which one to replace.
+- The log player and the shared replay keep their own Reset layout and
+  offer neither Default nor saving.
+
+Alternatives: an inline name field in the popup (no kit to reuse, and
+the popup is plain DOM outside the frame stacks); overwriting on a
+duplicate name after a confirm (two meanings for one field; the row has
+a button for it); keeping PvP and Airy as examples (the owner asked for
+Default only).

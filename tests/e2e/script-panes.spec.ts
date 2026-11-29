@@ -251,9 +251,9 @@ test('a temporary pane floats centred, stays out of Options and the settings, an
   await expect.poll(sentText).toContain('chose a\r\n');
   await expect(temp).toHaveCount(0);
 
-  // The Panes popup's Standard layout (the reset, ADR 0175) forgets the place: centred again.
+  // The Panes popup's Default layout (the reset, ADR 0175) forgets the place: centred again.
   await page.locator('.wc-mb[data-mb="panes"]').click();
-  await page.locator('.wc-pop [data-preset="standard"]').click();
+  await page.locator('.wc-pop [data-layout="default"]').click();
   await page.locator('.wc-mb[data-mb="panes"]').click();
   await expect(page.locator('.wc-pop')).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('webcockpit.tempPanes'))).toBeNull();

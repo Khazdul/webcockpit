@@ -54,7 +54,7 @@ Not a spec §5 row. It answers the owner's feedback on stage 82
       the game side of a pane splits it; the screen edge and the game
       edge make a whole column), proportional resize from the dock's
       edge, weights between parts. e2e.
-- [ ] **K — Docks tab and own layouts** (feedback 5). The Panes popup
+- [x] **K — Docks tab and own layouts** (feedback 5). The Panes popup
       loses its "Docks" section; Settings gets a "Docks" tab with
       Theme, Colour, Border and Background (the Dock button's popup in
       a docked heading stays). "Layouts" in the Panes popup: one
@@ -339,9 +339,133 @@ and the app on them; ADR 0179's addendum has the rules that were added)
   split that dissolves leaves its track at the split's width (66 cells
   of plain panes where the lanes model folded to one 33-cell lane).
 
+**K** (branch `stage-83-k`; the Docks tab, Default and own layouts;
+addenda in ADR 0175 and ADR 0178)
+
+- **The Docks tab.** Settings has five tabs: Appearance, Text input,
+  Mapper, Docks, Weather effects. Docks is an opening line and four rows
+  in the neighbouring pages' controls (`Row`, `Segmented`, `Toggle`):
+  Theme, Colour (the Dock popup's seven swatches, one tab stop, ←→),
+  Border, Background. It writes `dockLook` through `setDockLook`, the
+  same as the Dock popup, which is unchanged. The Settings popup went
+  from 452 to 480 px so the five tabs fit on one line; every page is
+  that much wider. Phone and tablet never mount the Settings popup (they
+  have the phone's settings page, `src/phone/settings-page.tsx`), so
+  nothing is filtered: the tab does not exist there.
+- **The Panes popup** has the panes and Layouts only, and keeps its
+  21.5 em: a saved row needs it for a 24-character name and three
+  buttons (a longer name than fits ends in an ellipsis, the full name is
+  the tooltip).
+- **Default against Standard.** No difference: Standard was built from
+  `defaultLayout()` (without the Map search pane), `DEFAULT_SETTINGS`'
+  pane entries and `DEFAULT_DOCK_LOOK` without the theme, and Default
+  (`defaultNamedLayout()`, `src/layout/presets.ts`) is built the same
+  way. It is still the reset: it forgets the temporary panes' places.
+- **Own layouts.** `Settings.savedLayouts: SavedLayout[]`, each `{ name,
+  layout, panes, dockLook }` with the built-in panes only and the dock
+  look's colour, border and background (all three, never the theme). At
+  most three; a name is 1–24 characters (counted as characters), blanks
+  cut and runs of blanks made one; unique without regard to case; and
+  not "Default". The functions are in `src/layout/preset-state.ts`
+  (`saveLayout`, `applySavedLayout`, `renameLayout`, `overwriteLayout`,
+  `deleteLayout`, `layoutNameError`, `activeLayouts`).
+- **Chosen where the brief left it open.**
+  - A taken name is refused in the dialog (`"X" already exists.`), as a
+    taken profile name is; replacing is its own button on the row.
+  - Delete and "save here" ask first (y/N; any other key cancels).
+    Neither touches what is shown or the undo slot.
+  - With three saved, "Save current as…" asks which one to replace
+    (1 2 3, ↑↓ Enter, a click); the one chosen keeps its name.
+  - Every row that matches the present state is marked
+    (`aria-current`, a lit dot), not only the first: a layout saved
+    while Default shows marks both. The rows are buttons in a group, no
+    longer radios.
+  - The dot is left of the name on layout rows (it was at the right),
+    so the three small buttons can end the row.
+  - The undo rule of ADR 0175's addendum is kept for named layouts:
+    going from one named layout to another keeps a slot that holds a
+    layout with no name.
+- **The dialogs** are the look kit's `Dialog` and `Field`
+  (`src/chrome/layout-dialogs.tsx`), mounted in a frame stack of their
+  own over the whole cockpit as the look picker is, at z-index 300, above
+  the Panes popup, which stays open under the veil and takes the focus
+  back on the row the dialog was about. Path: `PanesPopup.askLayout` →
+  `MenuBarActions.askLayout` → `AppUi.askLayout` → `Shell.askLayout` →
+  `chrome.mountLayoutDialog`. Without it (unit tests, no chrome) the
+  popup shows saved layouts to apply and no Save row or row buttons.
+- **Keys.** ↑↓ walk the pane rows and the layout rows; in a saved row
+  ←→ go between the row and its three buttons, which Tab also reaches;
+  Enter or Space press. Esc in a dialog cancels it and the popup has the
+  keys again; Esc in the popup gives them to the game input.
+- **Settings version 12.** The only change is `savedLayouts` (absent:
+  empty). The bump is for sync (ADR 0152): a version 11 tab would drop
+  the list and write the record back without it; now it sees 12 as
+  `newer` and leaves it alone. `migrateSavedLayouts` repairs on every
+  load and every store write: the layout through `migrateLayout` and
+  `builtinLayout`, pane entries and dock look value by value, the name
+  cleaned and cut to 24; an entry without a name or a layout, a name
+  twice, and everything past three are dropped.
+- **No stored active preset.** The mark was always worked out from the
+  state, so there was nothing to migrate away. An undo slot that holds
+  PvP or Airy is still a layout to go back to.
+- **Size.** Three layouts with 24-character names add under 8 kB of
+  JSON to the settings record (a unit test holds it there); the sync's
+  small-item limit is 2 MB.
+- **The players** (log player, shared replay) have their own Panes
+  popup (`src/player/view.ts`): pane switches and their own "Reset
+  layout" (back to the recorded layout). It never showed the presets or
+  the dock controls, and it shows neither Default nor saving now;
+  unchanged, with an e2e assertion.
+- **Removed.** Standard, PvP and Airy (`LAYOUT_PRESETS`, `applyPreset`,
+  `activePreset`, `presetState`), the popup's Docks section and its CSS,
+  the pictures `81-b-*.png` and `82-c-panes-popup.png`. The two layouts
+  live on as test data in `tests/unit/layout-presets.test.ts`. Help
+  texts: `#panes`, `#settings`, and the script manual's "Standard
+  layout" is "Default layout".
+- **Tests.** Unit 6653 passed (`layout-presets`, `menubar`,
+  `chrome-popups`, `dock-popup`, `settings`). e2e on port 5271, 5
+  workers, Firefox, Chromium and the phone project: the menubar,
+  settings, layouts, dock, layout, pane, player, replay, share-link and
+  sync specs, 458 passed, 30 skipped, 1 failed:
+  `script-panes.spec.ts:423` in Firefox (the grab cursor on a bare
+  docked script pane). Alone on this branch it passed 2 of 3 runs, and
+  1 of 1 on the tree before this part: a flake, not looked into.
+- **Not done.** No unit test mounts the dialogs (the e2e covers them).
+  The Docks tab has no picture of each theme (stage 82 and part J have
+  those).
+
 ## Test guide
 
 (written as the parts land)
+
+### Docks tab and own layouts (part K)
+
+Pictures: `img/83-k-docks-tab.png`, `83-k-docks-tab-paper.png`,
+`83-k-layouts.png`, `83-k-layouts-paper.png`, `83-k-save-prompt.png`,
+`83-k-replace.png`.
+
+1. Open Settings (the bar's icon or `#settings`) and the Docks tab.
+   Change Theme, Colour, Border and Background: every dock follows at
+   once, a floating pane keeps its own look.
+2. Hover a docked pane's heading and press its Dock button: the same
+   four controls, showing what you just chose.
+3. Open Panes: there is no Docks section. Layouts has Default and
+   "Save current as…".
+4. Move a pane, switch one off, then press Default: the first layout is
+   back, the dot is lit. "Previous layout" gives yours back.
+5. "Save current as…": type a name, Enter. The row appears with a lit
+   dot. Try an empty name, "Default" and a name you already used.
+6. Press Default, then your saved row: it comes back at once.
+7. On the saved row: the pencil renames, the arrow saves the present
+   layout over it (asks first), the cross deletes it (asks first).
+8. Save three, then "Save current as…" again: it asks which to replace.
+9. Reload the page: the saved layouts are still there. With an account,
+   they follow to another computer.
+10. With the keyboard: `#panes`, ↑↓ to a saved row, → to its buttons,
+    Enter; Esc closes and the game has the keys.
+
+Feedback wanted: is three the right number; are the three small buttons
+clear enough; should a saved layout also keep the dock theme.
 
 ## Owner feedback
 

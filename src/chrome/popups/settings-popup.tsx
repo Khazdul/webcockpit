@@ -1,12 +1,12 @@
 // The Settings popup (stage 30 S5, mockup 30a-3, ADR 0107): above the
-// menu bar's Settings icon, four tabs of modern controls. Every change goes
+// menu bar's Settings icon, five tabs of modern controls. Every change goes
 // straight to the settings store and applies live (ADR 0010). The start
 // page lost Options in stage 32 and the phone's ESC menu its Options pages
 // in stage 55; the phone has its own settings page (src/phone). The pure
 // helpers are in ../appearance-model.ts and ../weather-model.ts.
 //
 //   SETTINGS                                                   ×
-//   Appearance  Text input  Mapper  Weather effects
+//   Appearance  Text input  Mapper  Docks  Weather effects
 //   Font              [DejaVu Sans Mono      v]
 //   Size              ───●──────── 15 px
 //   …
@@ -25,6 +25,11 @@
 //   is not in a list is shown by its hex and kept (`colorChoices`).
 // - Text input: auto-clear, autosuggest, cursor style, cursor blink.
 // - Mapper: popups/mapper-settings.tsx (also the map pane's gear popup).
+// - Docks (stage 83 part K, ADR 0178 addendum; it was a section of the
+//   Panes popup): the one look of every dock, `dockLook`. Theme (only
+//   while more than one is built), Colour (the seven pane tints, the Dock
+//   popup's swatches), Border and Background. A docked pane's Dock button
+//   opens the same four in its own popup (src/menubar/dock-look.ts).
 // - Weather effects: the master switch (the rest dims while it is off; a
 //   browser without OffscreenCanvas is told so), the categories with their
 //   help, and Blue day sky under Sky.
@@ -42,7 +47,10 @@ import {
   SCROLLBACK_CHOICES,
   type WeatherSettings,
 } from '../../settings';
-import type { AppearanceSettings, FontId } from '../../settings/types';
+import { DOCK_BACKGROUNDS, type AppearanceSettings, type DockBackground, type DockTheme, type FontId } from '../../settings/types';
+import { BUILT_DOCK_THEMES, DOCK_THEME_LABELS } from '../../layout/dock-themes/built';
+import { PANE_COLORS, type PaneColor } from '../../layout/types';
+import { DOCK_BG_LABELS, dockLookRows, setDockLook, tintToken } from '../../menubar/dock-look';
 import { inputColor } from '../../theme/apply';
 import { FONTS, effectiveFont, fontChoices } from '../../theme/fonts';
 import {
@@ -51,6 +59,7 @@ import {
   INPUT_COLORS,
   INPUT_COLOR_IDS,
   type NamedColor,
+  PANE_TINTS,
   TERMINAL_BG_PRESETS,
   TERMINAL_FG_PRESETS,
   backgroundPatch,
@@ -70,16 +79,17 @@ import {
 } from '../appearance-model';
 import { BALLOONS_ROW, DAY_SKY_HELP, MASTER_HELP, WEATHER_ROWS, WEATHER_UNSUPPORTED } from '../weather-model';
 import { useServices, useSettings } from '../kit/hooks';
-import { type Choice, type DropdownOption, Dropdown, GhostButton, Row, Segmented, Slider, SwatchGrid, Tabs, Toggle } from './controls';
+import { type Choice, type DropdownOption, Dropdown, GhostButton, Row, Segmented, Slider, SwatchGrid, Tabs, Toggle, stepIndex } from './controls';
 import { MapperSettings } from './mapper-settings';
 import { type PopupPlace, PopupPanel, useHold } from './panel';
 
-export type SettingsTab = 'appearance' | 'input' | 'mapper' | 'weather';
+export type SettingsTab = 'appearance' | 'input' | 'mapper' | 'docks' | 'weather';
 
 export const SETTINGS_TABS: readonly Choice<SettingsTab>[] = [
   { value: 'appearance', label: 'Appearance' },
   { value: 'input', label: 'Text input' },
   { value: 'mapper', label: 'Mapper' },
+  { value: 'docks', label: 'Docks' },
   { value: 'weather', label: 'Weather effects' },
 ];
 
@@ -123,6 +133,7 @@ export function SettingsPopup(p: SettingsPopupProps): VNode {
     appearance: () => <AppearancePage />,
     input: () => <TextInputPage />,
     mapper: () => <MapperSettings />,
+    docks: () => <DocksPage />,
     weather: () => <WeatherPage />,
   };
   return (
@@ -440,6 +451,78 @@ function TextInputPage(): VNode {
       </Row>
       <Row label="Cursor blink">
         <Toggle label="Cursor blink" on={a.cursorBlink} onChange={(cursorBlink) => settings.update({ appearance: { cursorBlink } })} />
+      </Row>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- docks
+
+export const DOCK_THEME_CHOICES: readonly Choice<DockTheme>[] = BUILT_DOCK_THEMES.map((t) => ({ value: t, label: DOCK_THEME_LABELS[t] }));
+export const DOCK_BG_CHOICES: readonly Choice<DockBackground>[] = DOCK_BACKGROUNDS.map((b) => ({ value: b, label: DOCK_BG_LABELS[b] }));
+
+/** The seven pane tints as swatches, one chosen (`role=radiogroup`; ←→ pick the next). The Dock popup's look (menubar.css `.wc-dk-sw`). */
+function TintSwatches(p: { value: PaneColor; onChange: (c: PaneColor) => void; label: string }): VNode {
+  const ref = useRef<HTMLSpanElement>(null);
+  const at = PANE_COLORS.indexOf(p.value);
+  const onKey = (e: KeyboardEvent): void => {
+    if (e.ctrlKey || e.altKey || e.metaKey || e.key === 'ArrowUp' || e.key === 'ArrowDown') return;
+    const next = stepIndex(e.key, Math.max(0, at), PANE_COLORS.length);
+    if (next === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    p.onChange(PANE_COLORS[next]!);
+    ref.current?.querySelectorAll<HTMLElement>('.wc-dk-sw')[next]?.focus({ preventScroll: true });
+  };
+  return (
+    <span class="wc-dk-sws" role="radiogroup" aria-label={p.label} ref={ref} onKeyDown={onKey}>
+      {PANE_COLORS.map((c, i) => {
+        const on = i === at;
+        return (
+          <button
+            type="button"
+            role="radio"
+            class={`wc-dk-sw${on ? ' is-on' : ''}`}
+            aria-checked={on ? 'true' : 'false'}
+            aria-label={PANE_TINTS[c].label}
+            title={PANE_TINTS[c].label}
+            tabIndex={on || (at < 0 && i === 0) ? 0 : -1}
+            data-value={c}
+            style={{ '--sw-bg': `var(--pane-bg-${tintToken(c)})`, '--sw-ink': `var(--pane-border-${tintToken(c)})` }}
+            onClick={(e) => {
+              e.stopPropagation();
+              p.onChange(c);
+            }}
+          >
+            <i />
+          </button>
+        );
+      })}
+    </span>
+  );
+}
+
+/** The look of every dock at once (ADR 0178): the rows of the Dock popup, as a settings page. */
+function DocksPage(): VNode {
+  const { settings } = useServices();
+  const l = useSettings().dockLook;
+  const rows = dockLookRows();
+  return (
+    <div class="wc-sp-docks">
+      <p class="wc-sp-dk-note">The look of every dock. A floating pane keeps its own colour, frame and glass.</p>
+      {rows.includes('theme') && (
+        <Row label="Theme" class="wc-sp-dk-theme">
+          <Segmented label="Theme" value={l.theme} options={DOCK_THEME_CHOICES} onChange={(theme) => setDockLook(settings, { theme })} />
+        </Row>
+      )}
+      <Row label="Colour" class="wc-sp-dk-color">
+        <TintSwatches label="Colour" value={l.color} onChange={(color) => setDockLook(settings, { color })} />
+      </Row>
+      <Row label="Border" top help="The edge toward the game text and the lines between panes" class="wc-sp-dk-border">
+        <Toggle label="Border" on={l.border} onChange={(border) => setDockLook(settings, { border })} />
+      </Row>
+      <Row label="Background" top help="Themed is the theme's own surface; Clear is none" class="wc-sp-dk-background">
+        <Segmented label="Background" value={l.background} options={DOCK_BG_CHOICES} onChange={(background) => setDockLook(settings, { background })} />
       </Row>
     </div>
   );

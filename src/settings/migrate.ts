@@ -66,6 +66,7 @@ import {
   FONT_SIZE_MAX,
   FONT_SIZE_MIN,
   type InputSettings,
+  LAYOUT_NAME_MAX,
   type LayoutSnapshot,
   MAP_HOVER_MODES,
   MAP_HOVER_SIZES,
@@ -97,6 +98,8 @@ import {
   type PaneSettings,
   type PaneSettingsMap,
   SCRIPT_PANE_DEFAULTS,
+  SAVED_LAYOUTS_MAX,
+  type SavedLayout,
   SCROLLBACK_CHOICES,
   SETTINGS_VERSION,
   TIMER_GROUPS_ON_CARD,
@@ -695,6 +698,41 @@ export function migrateLayoutUndo(raw: unknown): LayoutSnapshot | null {
   return out;
 }
 
+/** A layout name as stored: outer blanks cut, inner runs of blanks one space. Not cut to length. */
+export function cleanLayoutName(raw: string): string {
+  return raw.replace(/\s+/g, ' ').trim();
+}
+
+/** The same name to a player (names differ by more than case). */
+export const sameLayoutName = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+/**
+ * The player's own layouts from anything (stage 83 part K, settings
+ * version 12): an entry is kept when it has a name and a layout with
+ * docks, and is repaired like the undo slot (the layout as any stored one,
+ * cut to its built-in panes; a damaged pane entry or dock look value takes
+ * the default). The name is cleaned and cut to `LAYOUT_NAME_MAX`
+ * characters; an entry without one, or with a name an earlier entry has,
+ * is dropped, and so is everything after the first `SAVED_LAYOUTS_MAX`.
+ */
+export function migrateSavedLayouts(raw: unknown): SavedLayout[] {
+  if (!Array.isArray(raw)) return [];
+  const d = defaultSettings().panes;
+  const out: SavedLayout[] = [];
+  for (const x of raw as unknown[]) {
+    if (out.length >= SAVED_LAYOUTS_MAX) break;
+    if (!isObj(x) || typeof x.name !== 'string' || !isObj(x.layout) || !isObj(x.layout.docks)) continue;
+    const name = [...cleanLayoutName(x.name)].slice(0, LAYOUT_NAME_MAX).join('').trim();
+    if (name === '' || out.some((o) => sameLayoutName(o.name, name))) continue;
+    const p = isObj(x.panes) ? x.panes : {};
+    const panes = {} as SavedLayout['panes'];
+    for (const id of PANE_IDS) panes[id] = paneEntry(p[id], d[id]);
+    const { color, border, background } = migrateDockLook(x.dockLook);
+    out.push({ name, layout: builtinLayout(migrateLayout(x.layout)), panes, dockLook: { color, border, background } });
+  }
+  return out;
+}
+
 /**
  * The dock look from anything (ADR 0178, settings version 10): absent or
  * garbage is the defaults (Iron, Plain, border on, glass) and each field is
@@ -896,6 +934,7 @@ export function migrateSettings(raw: unknown, opts: MigrateOptions = {}): Settin
     phone,
     layoutUndo: migrateLayoutUndo(s.layoutUndo),
     dockLook: migrateDockLook(s.dockLook),
+    savedLayouts: migrateSavedLayouts(s.savedLayouts),
   };
 }
 

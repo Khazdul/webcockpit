@@ -24,6 +24,7 @@ import { seasonNow } from '../../src/chrome/mapper-model';
 import { TILESET_CARDS } from '../../src/map/tilesets';
 import { tabbables } from '../../src/chrome/popups/panel';
 import { CURSOR_CHOICES, SETTINGS_TABS, colorOptions, scrollbackOptions } from '../../src/chrome/popups/settings-popup';
+import { PANE_COLORS } from '../../src/layout/types';
 import { ProfileStore } from '../../src/profiles';
 import { SettingsStore } from '../../src/settings';
 import { CellMetrics } from '../../src/theme/cells';
@@ -104,7 +105,7 @@ describe('control kit helpers', () => {
     expect(scrollbackOptions(7000).map((o) => o.value)).toEqual([5000, 7000, 10000, 20000, 50000]);
     expect(CURSOR_CHOICES.map((c) => c.label)).toEqual(['Block', 'Bar', 'Underline']);
     expect(HOVER_CHOICES.map((c) => c.value)).toEqual(['off', 'minimal', 'full']);
-    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(['Appearance', 'Text input', 'Mapper', 'Weather effects']);
+    expect(SETTINGS_TABS.map((t) => t.label)).toEqual(['Appearance', 'Text input', 'Mapper', 'Docks', 'Weather effects']);
   });
 
   it('describes the map file', () => {
@@ -456,7 +457,7 @@ describe('settings popups surface', () => {
     expect(t.pops.close()).toBe(false);
   });
 
-  it('a press gives the keys to the control pressed; Tab wraps inside; four pages, one visible', () => {
+  it('a press gives the keys to the control pressed; Tab wraps inside; five pages, one visible', () => {
     const t = surface();
     act(() => t.pops.open('settings', t.place));
     const el = t.panel()!;
@@ -464,9 +465,10 @@ describe('settings popups surface', () => {
       'appearance',
       'input',
       'mapper',
+      'docks',
       'weather',
     ]);
-    expect([...el.querySelectorAll('.wc-sp-page.is-off')].length).toBe(3);
+    expect([...el.querySelectorAll('.wc-sp-page.is-off')].length).toBe(4);
     const tab = el.querySelector<HTMLElement>('.wc-ck-tab[data-tab="input"]')!;
     const down = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
     act(() => {
@@ -703,5 +705,41 @@ describe('Settings popup tabs', () => {
     expect(wx.querySelector('.wc-sp-wx-fog')!.classList.contains('is-dim')).toBe(false);
     click(wx.querySelector('.wc-ck-tg[aria-label="Fog"]'));
     expect(t.s().weather.fog).toBe(false);
+  });
+
+  it('Docks: Theme, Colour, Border and Background act on every dock (stage 83 K)', () => {
+    const t = surface();
+    act(() => t.pops.open('settings', t.place));
+    click(t.panel()!.querySelector('.wc-ck-tab[data-tab="docks"]'));
+    const dk = t.page('docks');
+    expect(dk.classList.contains('is-off')).toBe(false);
+    expect([...dk.querySelectorAll('.wc-ck-row > .wc-ck-l')].map((l) => l.firstChild!.textContent)).toEqual(['Theme', 'Colour', 'Border', 'Background']);
+    const checked = (row: string) => [...dk.querySelectorAll<HTMLElement>(`.wc-sp-dk-${row} [aria-checked="true"]`)].map((b) => b.dataset.value);
+    expect(checked('theme')).toEqual(['iron']);
+    expect(checked('color')).toEqual(['black']);
+    expect(checked('background')).toEqual(['glass']);
+    expect([...dk.querySelectorAll('.wc-sp-dk-theme .wc-ck-sg')].map((b) => b.textContent)).toEqual(['Iron', 'Braid', 'Light']);
+    expect([...dk.querySelectorAll<HTMLElement>('.wc-sp-dk-color .wc-dk-sw')].map((b) => b.dataset.value)).toEqual([...PANE_COLORS]);
+    expect([...dk.querySelectorAll('.wc-sp-dk-background .wc-ck-sg')].map((b) => b.textContent)).toEqual(['Themed', 'Glass', 'Clear']);
+    click(dk.querySelector('.wc-sp-dk-theme [data-value="light"]'));
+    click(dk.querySelector('.wc-sp-dk-color [data-value="green"]'));
+    click(dk.querySelector('.wc-ck-tg[aria-label="Border"]'));
+    click(dk.querySelector('.wc-sp-dk-background [data-value="clear"]'));
+    expect(t.s().dockLook).toEqual({ theme: 'light', color: 'green', border: false, background: 'clear' });
+    expect(checked('color')).toEqual(['green']);
+    // The swatches are one tab stop; ←→ pick the next tint and take the focus along.
+    const sw = dk.querySelectorAll<HTMLElement>('.wc-sp-dk-color .wc-dk-sw');
+    expect([...sw].filter((b) => b.tabIndex === 0).map((b) => b.dataset.value)).toEqual(['green']);
+    const at = PANE_COLORS.indexOf('green');
+    sw[at]!.focus();
+    keydown(sw[at]!, 'ArrowRight');
+    expect(t.s().dockLook.color).toBe(PANE_COLORS[(at + 1) % PANE_COLORS.length]);
+    expect((document.activeElement as HTMLElement).dataset.value).toBe(t.s().dockLook.color);
+    // It follows the store (a layout applied, the Dock popup, another tab).
+    act(() => t.svc.settings.update((d) => void (d.dockLook = { theme: 'braid', color: 'red', border: true, background: 'themed' })));
+    expect(checked('theme')).toEqual(['braid']);
+    expect(checked('color')).toEqual(['red']);
+    expect(checked('background')).toEqual(['themed']);
+    expect(dk.querySelector('.wc-ck-tg[aria-label="Border"]')!.getAttribute('aria-checked')).toBe('true');
   });
 });

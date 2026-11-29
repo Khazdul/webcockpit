@@ -978,8 +978,8 @@ describe('migrateLayout: tracks and splits (ADR 0179)', () => {
       },
     };
     const s = migrateSettings(v10);
-    expect(s.version).toBe(11);
-    expect(SETTINGS_VERSION).toBe(11);
+    expect(s.version).toBe(SETTINGS_VERSION);
+    expect(SETTINGS_VERSION).toBeGreaterThanOrEqual(11);
     expect(s.layout.docks.left).toEqual({ tracks: [{ size: 30, items: [P('comm', 12)] }] });
     expect(s.layout.docks.right).toEqual({
       tracks: [{ size: 50, items: [P('character', 9), { parts: [{ weight: 25, panes: [P('group', 80)] }, { weight: 25, panes: [P('timers', 80)] }] }, P('ui', 31)] }],
