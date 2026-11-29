@@ -223,7 +223,7 @@ Details, files and tests for every part are in the plan file.
 - [x] **E1** Light, dark.
 - [x] **E2** Braid, dark: generator, masks, the contour cut (spike
       first).
-- [ ] **F** Paper counterparts of the built themes.
+- [x] **F** Paper counterparts of the built themes.
 - [ ] **G** Player and replay e2e, screenshot scripts, performance
       numbers against `main`, the Lua manual's `border` text, ADR
       addenda (0065, 0091, 0095, 0123, 0175), the final test guide.
@@ -483,10 +483,17 @@ Are the headings right (size, case, the dim pool behind the title)?
 What you are asked: do Braid and Light read like mocks 32 and 33? Is
 the snow on the side edges welcome?
 
-**Not built or not yet on `main`** (see the session log in
-`progress.md`): Paper counterparts (F; until they land, Paper has the
-plain base look, readable but unfinished), the player and replay pass
-and the headed performance numbers (G).
+**Also on `main` (F): Paper.** Switch to the light page and go through
+the three themes again (glass, themed, clear, border off, a warm and a
+cool colour). Paper was never mocked, so this is the night's own design:
+the dock should read as the same theme translated the way the lantern
+was (brass or pewter metal, parchment, dark ink titles). Float a pane
+next to the dock to compare. Iron's and Braid's insides were designed
+separately; say if they should match more closely.
+
+**Not done** (see the session log in `progress.md`): part G (the player
+and replay pass, the screenshot scripts, the headed performance numbers,
+the Lua manual's `border` text).
 
 ## Owner feedback
 
