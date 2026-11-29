@@ -103,3 +103,17 @@ borderless ones without a fill.
   and floating panes.
 - **Carrying a user's pane colour over to the dock.** The owner chose
   the same start for everyone.
+
+## Addendum: the Docks section moved to Settings (stage 83 part K, 2026-11-29)
+
+"Settings in two places" now reads: the Dock button's popup in a docked
+heading, and a **Docks tab in the Settings popup** (Theme, Colour,
+Border, Background, in the settings pages' controls). The Panes popup's
+"Docks" section is gone, at the owner's request after stage 82. Both
+write `dockLook` through `setDockLook`. The Settings popup is 480 px
+wide (452 before) for its five tabs. Phone and tablet have no Settings
+popup and no docks, so the tab is not there.
+
+A layout the player saves (ADR 0175's addendum of the same day) holds
+the dock look's colour, border and background, never the theme, as a
+preset did.

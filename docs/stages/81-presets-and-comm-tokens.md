@@ -62,7 +62,8 @@ says at once if an edit would be repaired by the store or drop a pane at
 1920 × 1080 or 1366 × 768. Statistics is off and the UI pane at its
 default in all three. Screenshots: `docs/stages/img/81-b-<preset>.png`
 (1920 × 1080) and `81-b-<preset>-1366.png`; the popup in
-`81-b-popup.png` and `81-b-popup-paper.png`.
+`81-b-popup.png` and `81-b-popup-paper.png`. (Removed with the three
+presets in stage 83 part K; see ADR 0175's addendum.)
 
 - **Standard**: `defaultLayout()` and the default pane toggles. The right
   dock: Character (off) and the map spanning the top, Group (screen edge)
