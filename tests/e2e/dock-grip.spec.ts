@@ -2,8 +2,9 @@
 // Iron's inside.
 //
 // The grip: while a docked pane is hovered its whole heading row shows a
-// subtle texture in the theme's material (Iron: brushed iron; Braid: a
-// fine weave; Light: a fine grain), on the dark page and on Paper; nothing
+// subtle texture in the theme's material (Iron: brushed iron; Braid, since
+// stage 85 B: three cross-stitches in the row's middle; Light: a fine
+// grain), on the dark page and on Paper; nothing
 // of it is there otherwise, and nothing lights up (the title's box, and
 // what a theme draws behind the title, keep their size).
 //
@@ -120,11 +121,11 @@ test.describe('the grip: a texture on a hovered heading row', () => {
         const hot = await grip(page, 'comm');
         expect(hot.visibility).toBe('visible');
         expect(hot.wholeRow).toBe(true);
-        // A fine repeating texture: a tiled noise in the theme's two inks (Iron, Light: images the dock
-        // layer makes, texture.ts) or a hatch (Braid); never a glow, never a mask.
-        expect(hot.texture).toMatch(theme === 'braid' ? /repeating-linear-gradient/ : /url\("data:image\/svg\+xml/);
+        // A fine texture: a drawing in the theme's two inks (images the dock layer makes, texture.ts:
+        // Iron's and Light's tiled noise, Braid's stitches and their shade); never a glow, never a mask.
+        expect(hot.texture).toMatch(/url\("data:image\/svg\+xml/);
         expect(hot.masks).toEqual([]);
-        if (theme !== 'braid') expect(decodeURIComponent(hot.texture).match(/<feFlood [^>]*flood-color='[^']+'\/>/g)).toHaveLength(2);
+        expect(decodeURIComponent(hot.texture).match(/<feFlood [^>]*flood-color='[^']+'\/>/g)).toHaveLength(2);
         expect(hot.texture).not.toContain('radial-gradient');
         // Nothing lights up: the title's box, what lies behind it and its halo are as at rest.
         expect(hot.title).toEqual(rest.title);
@@ -138,7 +139,11 @@ test.describe('the grip: a texture on a hovered heading row', () => {
         await look(page, theme, paper, { background: 'clear' });
         await hoverHead(page, 'comm');
         await expect.poll(async () => (await grip(page, 'comm')).opacity).toBe(1);
-        expect((await grip(page, 'comm')).texture).toBe(hot.texture);
+        // (Braid's stitches are a little stronger over the game: the same drawing in other inks.)
+        const bare = (await grip(page, 'comm')).texture;
+        const drawing = (t: string): string => decodeURIComponent(t).replace(/flood-color='[^']*'/g, '');
+        if (theme === 'braid') expect(drawing(bare)).toBe(drawing(hot.texture));
+        else expect(bare).toBe(hot.texture);
       });
     }
   }
@@ -208,20 +213,35 @@ test.describe("Iron's inside matches the floating panes", () => {
     }
   });
 
-  test("Braid keeps its own inside: no plate, the title's pool as before", async ({ page }) => {
+  test('Braid (stage 85 B): each title on a paper label inside the pane, the dock in leather', async ({ page }) => {
     await demo(page);
     await look(page, 'braid', false);
     const got = await page.locator('.wc-pane-comm .wc-pane-head-t').evaluate((t) => {
       const b = getComputedStyle(t, '::before');
-      return { img: b.backgroundImage, shadow: b.boxShadow, x: t.getBoundingClientRect().x - t.closest('.wc-pane')!.getBoundingClientRect().x, pad: getComputedStyle(t).paddingLeft };
+      return { img: b.backgroundImage, shadow: b.boxShadow, top: b.top, bottom: b.bottom, x: t.getBoundingClientRect().x - t.closest('.wc-pane')!.getBoundingClientRect().x, pad: getComputedStyle(t).paddingLeft, halo: getComputedStyle(t).textShadow };
     });
-    expect(got.img).toMatch(/^radial-gradient\((ellipse )?closest-side/);
-    expect(got.shadow).toBe('none');
-    // The title's text stands where it stood: over the content's first column.
+    // The paper: a gradient with a shadow under it, a px or two free of the row above and below; no halo on the ink.
+    expect(got.img).toMatch(/^linear-gradient/);
+    expect(got.shadow).not.toBe('none');
+    expect([got.top, got.bottom]).toEqual(['2px', '2px']);
+    expect(got.halo).toBe('none');
+    // The label begins 2 px inside the pane; the text stands 6 px into it, a few px right of the content's first column.
+    expect(got.x).toBeCloseTo(2, 1);
+    expect(parseFloat(got.pad)).toBeCloseTo(6, 1);
     const tx = await page.locator('.wc-pane-comm').evaluate((p) => parseFloat((p as HTMLElement).style.getPropertyValue('--dock-title-x')));
-    expect(got.x + parseFloat(got.pad)).toBeCloseTo(tx, 1);
-    const tex = await page.locator('.wc-cockpit > .wc-dock > .wc-dock-surface > .wc-dock-tex').first().evaluate((e) => getComputedStyle(e).backgroundImage);
-    expect(tex).not.toContain('radial-gradient');
+    expect(got.x + parseFloat(got.pad)).toBeGreaterThanOrEqual(tx);
+    // The leather: a grain and a mottle tiled as images, a radial darkening toward the dock's sides.
+    const tex = await page.locator('.wc-cockpit > .wc-dock > .wc-dock-surface').first().evaluate((s) => {
+      const t = s.querySelector('.wc-dock-tex')!;
+      return [getComputedStyle(t, '::after').backgroundImage, getComputedStyle(t, '::before').backgroundImage, getComputedStyle(s.querySelector('.wc-dock-light')!).backgroundImage];
+    });
+    expect(tex[0]).toMatch(/^url\("data:image\/svg\+xml/);
+    expect(tex[1]).toMatch(/^url\("data:image\/svg\+xml/);
+    expect(tex[2]).toMatch(/^radial-gradient/);
+    // Clear: no paper; the label is its outline.
+    await look(page, 'braid', false, { background: 'clear' });
+    const clear = await page.locator('.wc-pane-comm .wc-pane-head-t').evaluate((t) => [getComputedStyle(t, '::before').display, getComputedStyle(t, '::after').borderTopWidth]);
+    expect(clear).toEqual(['none', '1px']);
   });
 });
 

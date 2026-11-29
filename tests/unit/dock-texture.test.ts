@@ -69,7 +69,7 @@ describe("Braid's drawings, inked", () => {
   });
 
   it("the themes' grip textures take the ink", () => {
-    for (const file of ['iron', 'light']) {
+    for (const file of ['iron', 'light', 'braid']) {
       const css = readFileSync(`src/layout/dock-themes/${file}.css`, 'utf8');
       const tex = css.match(/--grip-tex: (url\("[^"]*"\));/)![1]!;
       expect(inkedImage(tex, 'rgb(1, 2, 3)'), file).toContain("flood-color='rgb%281%2C%202%2C%203%29'");
