@@ -28,9 +28,11 @@ const checked = (el: HTMLElement, row: string): string[] =>
 afterEach(() => document.body.replaceChildren());
 
 describe('the built dock themes', () => {
-  it('are Iron alone for now, so the Theme row is hidden', () => {
-    expect(BUILT_DOCK_THEMES).toEqual(['iron']);
-    expect(dockLookRows()).toEqual(['color', 'border', 'background']);
+  it('are Iron first and Light (stage 82 part E1), so the Theme row shows', () => {
+    expect(BUILT_DOCK_THEMES[0]).toBe('iron');
+    expect(BUILT_DOCK_THEMES).toContain('light');
+    expect(dockLookRows()).toEqual(['theme', 'color', 'border', 'background']);
+    expect(dockLookRows(['iron'])).toEqual(['color', 'border', 'background']);
     expect(dockLookRows(['iron', 'light'])).toEqual(['theme', 'color', 'border', 'background']);
     expect(DOCK_THEME_LABELS).toEqual({ iron: 'Iron', braid: 'Braid', light: 'Light' });
   });
@@ -39,7 +41,7 @@ describe('the built dock themes', () => {
 describe('dock look controls', () => {
   it('show Colour, Border and Background with one built theme; Theme too with more, one segment per built theme', () => {
     const s = store();
-    const one = new DockLookControls({ doc: document, settings: s });
+    const one = new DockLookControls({ doc: document, settings: s, themes: ['iron'] });
     expect(shownRows(one.el)).toEqual(['color', 'border', 'background']);
     const three = new DockLookControls({ doc: document, settings: s, themes: ['iron', 'braid', 'light'] });
     expect(shownRows(three.el)).toEqual(['theme', 'color', 'border', 'background']);
@@ -103,9 +105,9 @@ describe('dock look controls', () => {
     const c = new DockLookControls({ doc: document, settings: s });
     document.body.append(c.el);
     const stops = () => c.rows().map((b) => b.dataset.value);
-    expect(stops()).toEqual(['black', 'border', 'glass']);
+    expect(stops()).toEqual(['iron', 'black', 'border', 'glass']);
     // Only the chosen segment or swatch of each row is tabbable.
-    expect([...c.el.querySelectorAll<HTMLElement>('.wc-dk-row:not([hidden]) button')].filter((b) => b.tabIndex >= 0).map((b) => b.dataset.value)).toEqual(['black', 'border', 'glass']);
+    expect([...c.el.querySelectorAll<HTMLElement>('.wc-dk-row:not([hidden]) button')].filter((b) => b.tabIndex >= 0).map((b) => b.dataset.value)).toEqual(['iron', 'black', 'border', 'glass']);
     const plain = c.el.querySelector<HTMLElement>('[data-value="black"]')!;
     plain.focus();
     key(plain, 'ArrowLeft');
@@ -124,7 +126,7 @@ describe('dock look controls', () => {
     expect(e.defaultPrevented).toBe(true);
     expect(s.get().dockLook.background).toBe('clear');
     expect((document.activeElement as HTMLElement).dataset.value).toBe('clear');
-    expect(stops()).toEqual(['black', 'border', 'clear']);
+    expect(stops()).toEqual(['iron', 'black', 'border', 'clear']);
     // ↑↓ and modified keys are the container's.
     expect(key(document.activeElement!, 'ArrowDown').defaultPrevented).toBe(false);
     expect(key(document.activeElement!, 'ArrowRight', { ctrlKey: true }).defaultPrevented).toBe(false);
@@ -178,6 +180,7 @@ describe('Dock popup', () => {
     expect(document.activeElement).toBe(rows[1]);
     key(rows[1]!, 'ArrowDown');
     key(rows[2]!, 'ArrowDown');
+    key(rows[3]!, 'ArrowDown');
     expect(document.activeElement).toBe(rows[0]);
     key(rows[0]!, 'Escape');
     expect(t.close).toHaveBeenCalledWith(true);
@@ -313,7 +316,7 @@ describe('Panes popup: the Docks section', () => {
     expect([...t.el.children].map((c) => c.className)).toEqual(['wc-pop-head', 'wc-pop-list', 'wc-pop-docks', 'wc-pop-layouts']);
     const docks = t.el.querySelector<HTMLElement>('.wc-pop-docks')!;
     expect(docks.querySelector('.wc-pop-sub')!.textContent).toBe('Docks');
-    expect(shownRows(docks)).toEqual(['color', 'border', 'background']);
+    expect(shownRows(docks)).toEqual(['theme', 'color', 'border', 'background']);
     docks.querySelector<HTMLElement>('[data-value="green"]')!.click();
     expect(t.settings.get().dockLook.color).toBe('green');
     // The popup stays open.
@@ -325,6 +328,8 @@ describe('Panes popup: the Docks section', () => {
     const last = t.el.querySelector<HTMLElement>('.wc-pop-row[data-pane="statistics"]')!;
     last.focus();
     key(last, 'ArrowDown');
+    expect((document.activeElement as HTMLElement).dataset.value).toBe('iron');
+    key(document.activeElement!, 'ArrowDown');
     expect((document.activeElement as HTMLElement).dataset.value).toBe('black');
     key(document.activeElement!, 'ArrowDown');
     expect((document.activeElement as HTMLElement).dataset.value).toBe('border');
