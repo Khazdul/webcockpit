@@ -26,3 +26,12 @@ video/out/
 dist-site/
 .wrangler/
 .dev.vars*
+
+# Dock mockups: work screenshots and the release pictures stay local
+notes/research/dock-mockups/round5-src/work-*/**/*.png
+notes/research/dock-mockups/round5-src/work-*/*.png
+notes/research/dock-mockups/round5-src/work-*/**/*.html
+notes/research/dock-mockups/round5-src/work-*/*.html
+notes/research/dock-mockups/round5-src/work-all/
+notes/research/dock-mockups/round5-src/work-setup/
+notes/research/dock-mockups/release-0.27/
