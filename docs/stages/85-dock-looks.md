@@ -73,6 +73,64 @@ branched from `stage-85` (itself from `main`).
 
 ## Decisions made in the build
 
+### C — Light (branch `stage-85-c`)
+
+- **The line through the heading is the heading's own**: in Light the
+  heading row is a flex row: `::before` the stub (from the pane's edge
+  to the content's inset, half a cell), the title (in the flow now, a gap
+  of 0.65 × the title's size each side, so it stands 12–13 px in from the
+  pane as in the mockup, not over the content's first column), `::after`
+  the line to the pane's other edge (lit beside the title, 40 % 5 cells
+  on, faded 16 cells on, as 62). Both are a hairline (`--dock-hair`) at
+  the row's middle in whole device px (`--dock-head-mid`, 10 px of 19);
+  the dock layer writes both on the cockpit. Not on the title's pseudo
+  elements: the title's hover fade is a mask, and a mask clips whatever
+  overflows its box.
+- **The run to the lit edge and the dot are the dock's**: a pane clips
+  its paint (`contain: strict`), so the old separator's trick (a shadow
+  out of its box) cannot reach the edge from a heading. `dock-frame.ts`
+  gains `nodes` (every titled pane of a side dock against its edge toward
+  the game, the first one included: the strip's stretch beside its
+  heading row) and `dock-layer.ts` draws them as `.wc-dock-node
+  [data-game-end]` (hidden in `docks.css` and with the border off; only
+  Light shows them). Light paints the run (flat at the line's faded ink)
+  and a 3 px dot on the lit line.
+- **The separators are hidden** in Light (the line through each heading
+  divides the panes). The handle between stacked panes still sits on the
+  row's top and shows the base's amber hot line there with Light's glow
+  (as in the mockup, whose hot state is the base's); new e2e test.
+- **The hover set paints over the line's faded end.** In the mockup the
+  buttons' margin shortens the flex rule on hover; in the client the
+  buttons are absolute siblings, so keeping the line unchanged on hover
+  (the owner's rule) means it runs on under them at its faintest (7–8 %).
+  Not masked under the buttons: that would be a change on hover.
+- **Surface**: no grain and no veil, on the dark page and on Paper
+  (only the line's fall of light and the screen edges' shade). The edge
+  line therefore reads a little darker than before (#4c4742 / bloom
+  #231e19 for #56504a / #332c26, Plain, themed), which is mockup 120's
+  pixel; the tests take the new values.
+- **Grip**: the grain texture (`--grip-tex`, two inks) is gone; the pool
+  draws 63's six studs on its `::before` (14 × 8 px, two tiled radial
+  gradients) in the row's middle. The dock layer now makes no grip image
+  for Light.
+- **Paper**: the line is cut in the edge's ink (`--iron-lo` 38 % beside
+  the title, 10 % faded) with a white lip under it (a 1 px shadow; on the
+  run a third background layer), the dot a drop of the same ink at 62 %;
+  the studs white above and `--ink` 80 % below; clear over the weather a
+  little stronger. Border off hides the lines through the headings
+  (visibility, so the title keeps its place) as on the dark page.
+- Clear over the weather: the line 46 % / 16 % (62's values). Plain uses
+  the lantern's lit iron grey, 34 / 8 / 48 %.
+- Shared files touched: `dock-frame.ts`, `dock-layer.ts`, `docks.css`
+  (`.wc-dock-node`, hidden by default and with the border off),
+  `tests/unit/dock-texture.test.ts` (the grip-ink test only checks the
+  themes that still declare `--grip-tex`), `tests/e2e/dock-grip.spec.ts`
+  (Light's grip is two radial gradients in a 14 × 8 box).
+- Pictures: `img/85-c-before-glass-hover.png`, `85-c-after-glass-hover.png`,
+  `85-c-after-all-glass-hover.png`, `85-c-before-paper.png`,
+  `85-c-after-paper.png`, and the mockup `85-c-mockup-120-glass-hover.png`
+  (the real client's demo has no clouds in its sky; the mockup's has).
+
 ## Test guide
 
 ## Owner feedback
