@@ -497,17 +497,25 @@ test('keymanager: borderless, the close cross shows on hover and the ? stays cli
   await expect(close).toBeHidden();
   const qcol = (await prows(page).nth(0).textContent())!.indexOf('?');
   const q = await cellAt(page, 0, qcol);
-  await page.mouse.move(q.x, q.y);
-  await expect(close).toBeVisible();
+  // Playwright's Firefox drops the document's :hover over this floating
+  // script pane's text now and then, and again when the ?'s tooltip comes up
+  // (group-pane.spec.ts): the pointer goes out and back onto the ?'s cell
+  // until the pane is hovered, and the cross and buttons are read while it is.
+  const cw = (await cellAt(page, 0, qcol + 1)).x - q.x;
+  const first = pane(page).locator('.wc-pane-btn-color');
+  let nudge = 0;
+  await expect(async () => {
+    if (nudge > 0) await page.mouse.move(5, 5);
+    await page.mouse.move(q.x + (nudge++ % 3) - 1, q.y);
+    await expect(close).toBeVisible({ timeout: 300 });
+    await expect(first).toBeVisible({ timeout: 300 });
+    // The look buttons (ADR 0095) start one empty cell after the ?'s cell: at its centre + 1.5 cells.
+    expect(Math.abs((await first.boundingBox())!.x - (q.x + 1.5 * cw))).toBeLessThan(1);
+  }).toPass();
   await expect(pane(page)).not.toHaveAttribute('data-no-cross', '');
   // The ? is the content's (a link with its tooltip), left of the cross.
   const inContent = await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('.wc-pane-content'), q);
   expect(inContent).toBe(true);
   await expect(page.locator('.wc-spane-tip')).toContainText('help');
-  // The look buttons (ADR 0095) start one empty cell after the ?'s cell: at its centre + 1.5 cells.
-  const cw = (await cellAt(page, 0, qcol + 1)).x - q.x;
-  const first = pane(page).locator('.wc-pane-btn-color');
-  await expect(first).toBeVisible();
-  expect(Math.abs((await first.boundingBox())!.x - (q.x + 1.5 * cw))).toBeLessThan(1);
   expect(errors).toEqual([]);
 });
