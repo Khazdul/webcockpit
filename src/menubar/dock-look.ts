@@ -1,8 +1,11 @@
 // The dock look controls (stage 82 part C, ADR 0178, the owner's decisions
-// 2, 5, 8 and 10): one component drawn in two places, the Dock popup that a
-// docked pane's Dock button opens (`DockPopup`, anchored to the button) and
-// the "Docks" section of the Panes popup (panes-popup.ts). Four compact
-// rows, each acting at once on every dock (`settings.dockLook`):
+// 2, 5, 8 and 10): the Dock popup that a docked pane's Dock button opens
+// (`DockPopup`, anchored to the button). The same four settings are the
+// Settings popup's Docks tab (src/chrome/popups/settings-popup.tsx, stage
+// 83 part K; until then a "Docks" section of the Panes popup), which uses
+// `setDockLook`, `dockLookRows`, `tintToken` and the labels from here.
+// Four compact rows, each acting at once on every dock
+// (`settings.dockLook`):
 //
 //   Theme       [Iron|Braid|Light]   one segment per built theme; the row is
 //                                    hidden while only one is built
@@ -18,8 +21,8 @@
 // row and apply it (a radio group: the focus follows); Tab and Shift+Tab go
 // from row to row (one tab stop per row, the chosen segment or swatch);
 // Space and Enter press the focused control. ↑↓ are the container's: the
-// Dock popup moves between its rows, the Panes popup between all its rows.
-// The controls follow the store while shown (another tab, a preset, undo).
+// Dock popup moves between its rows.
+// The controls follow the store while shown (another tab, a layout, undo).
 //
 // The Dock popup is held by the menu bar like its own popups (one popup at
 // a time, Esc in the input, the cockpit hidden: menubar.ts `toggleDock`).

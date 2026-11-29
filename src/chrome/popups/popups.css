@@ -22,8 +22,8 @@
 }
 
 .wc-sp-settings {
-  /* 452 px. */
-  width: 34.77em;
+  /* 480 px: the five tabs side by side (stage 83 K added Docks; 452 px before). */
+  width: 36.92em;
 }
 
 /* Gear popups (beside their pane): each as wide as its content needs. */
@@ -117,6 +117,15 @@
 }
 
 /* --------------------------------------------------------------- rows */
+
+/* The Docks tab's opening line (stage 83 K): what the page acts on. */
+.wc-sp-dk-note {
+  margin: 0;
+  padding: 0.15em 1.077em 0.46em;
+  color: var(--sf-faint);
+  font-size: 0.846em;
+  line-height: 1.27;
+}
 
 .wc-ck-row {
   display: flex;
