@@ -190,15 +190,17 @@ export function placePopup(el: HTMLElement, icon: Element, bar: Element): void {
 }
 
 /**
- * Places `el` (position: fixed) next to `anchor`: below it when it fits
- * (or has the more room), else above, centred on it, inside the viewport;
- * capped in height (the body scrolls) when neither side has the room.
+ * Places `el` (position: fixed) next to `anchor` (an element, or a box in
+ * viewport px): below it when it fits (or has the more room), else above,
+ * centred on it, inside the viewport; capped in height (the body scrolls)
+ * when neither side has the room.
  */
-export function placeNear(el: HTMLElement, anchor: Element): void {
+export function placeNear(el: HTMLElement, anchor: Element | ScreenBox): void {
   const win = el.ownerDocument.defaultView;
   const vw = win?.innerWidth ?? 0;
   const vh = win?.innerHeight ?? 0;
-  const a = anchor.getBoundingClientRect();
+  const b = 'getBoundingClientRect' in anchor ? anchor.getBoundingClientRect() : anchor;
+  const a = { left: b.left, top: b.top, bottom: b.bottom, width: b.right - b.left };
   el.style.maxHeight = '';
   const w = el.offsetWidth;
   const h = el.offsetHeight;
