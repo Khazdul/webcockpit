@@ -87,8 +87,10 @@ const grip = (page: Page, id: string) =>
     return {
       opacity: Number(cs.opacity),
       visibility: cs.visibility,
-      // The texture: every image the pool and its two layers paint or are masked by.
-      texture: layers.map((l) => [l.backgroundImage, l.maskImage || l.webkitMaskImage || 'none'].filter((v) => v !== 'none').join(' ')).join(' '),
+      // The texture: every image the pool and its two layers paint.
+      texture: layers.map((l) => l.backgroundImage).filter((v) => v !== 'none').join(' '),
+      // Never through a mask (stage 83 H: Firefox rasters a masked row again whenever its box changes).
+      masks: layers.map((l) => l.maskImage || l.webkitMaskImage || 'none').filter((v) => v !== 'none'),
       wholeRow: Math.abs(pb.width - hb.width) < 0.01 && Math.abs(pb.height - hb.height) < 0.01,
       title: [tb.x, tb.width],
       behind: before.content === 'none' ? '' : `${before.backgroundImage}|${before.width}`,
@@ -113,8 +115,11 @@ test.describe('the grip: a texture on a hovered heading row', () => {
         const hot = await grip(page, 'comm');
         expect(hot.visibility).toBe('visible');
         expect(hot.wholeRow).toBe(true);
-        // A fine repeating texture: a tiled noise mask (Iron, Light) or a hatch (Braid); never a glow.
+        // A fine repeating texture: a tiled noise in the theme's two inks (Iron, Light: images the dock
+        // layer makes, texture.ts) or a hatch (Braid); never a glow, never a mask.
         expect(hot.texture).toMatch(theme === 'braid' ? /repeating-linear-gradient/ : /url\("data:image\/svg\+xml/);
+        expect(hot.masks).toEqual([]);
+        if (theme !== 'braid') expect(decodeURIComponent(hot.texture).match(/<feFlood [^>]*flood-color='[^']+'\/>/g)).toHaveLength(2);
         expect(hot.texture).not.toContain('radial-gradient');
         // Nothing lights up: the title's box, what lies behind it and its halo are as at rest.
         expect(hot.title).toEqual(rest.title);

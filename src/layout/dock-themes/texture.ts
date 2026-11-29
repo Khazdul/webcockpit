@@ -69,20 +69,32 @@ export function noInk(color: string): boolean {
  * `--braid-elbow`), as the generator encodes it in a data URL.
  */
 const FILTER_END = "operator='out'/%3E%3C/filter%3E";
+/** The end of a filter element in a data URL, as the themes' CSS writes it. */
+const FILTER_CLOSE = '%3C/filter%3E';
 
 /**
  * A mask drawing as an image in `color`: `image` is a CSS `url("data:…")`
  * of an SVG whose drawing goes through one filter ending as `FILTER_END`
- * (Braid's band, corner and elbow); the result is the same SVG with
+ * (Braid's band, corner and elbow) or, failing that, through exactly one
+ * filter of any kind (the grip's noise); the result is the same SVG with
  * `color` flooded in at the drawing's alpha, which is what the flat
  * `color` under that mask painted. Null when `image` is not such a
  * drawing (the caller then leaves the ornament out, and
  * tests/unit/dock-texture.test.ts fails on the generated file).
  */
 export function inkedImage(image: string, color: string): string | null {
-  const at = image.lastIndexOf(FILTER_END);
-  if (!image.trim().startsWith('url(') || at < 0 || noInk(color)) return null;
+  if (!image.trim().startsWith('url(') || noInk(color)) return null;
   const c = encodeURIComponent(color.replace(/['"<>&]/g, ''));
-  const end = `operator='out' result='o'/%3E%3CfeFlood flood-color='${c}'/%3E%3CfeComposite operator='in' in2='o'/%3E%3C/filter%3E`;
-  return image.slice(0, at) + end + image.slice(at + FILTER_END.length);
+  const at = image.lastIndexOf(FILTER_END);
+  if (at >= 0) {
+    const end = `operator='out' result='o'/%3E%3CfeFlood flood-color='${c}'/%3E%3CfeComposite operator='in' in2='o'/%3E%3C/filter%3E`;
+    return image.slice(0, at) + end + image.slice(at + FILTER_END.length);
+  }
+  // Any other drawing with one filter (the headings' grip, `--grip-tex` in iron.css and
+  // light.css): its last result is named by a merge of itself, then flooded the same way.
+  const close = image.lastIndexOf(FILTER_CLOSE);
+  if (close < 0 || image.indexOf(FILTER_CLOSE) !== close) return null;
+  // The flood and its cut in sRGB: in the filter's default linear space a faint ink loses grey levels to rounding.
+  const end = `%3CfeMerge result='o'%3E%3CfeMergeNode/%3E%3C/feMerge%3E%3CfeFlood color-interpolation-filters='sRGB' flood-color='${c}'/%3E%3CfeComposite color-interpolation-filters='sRGB' operator='in' in2='o'/%3E`;
+  return image.slice(0, close) + end + image.slice(close);
 }

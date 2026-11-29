@@ -31,6 +31,10 @@
 /* ------------------------------------------------------------ tokens */
 
 .wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) {
+  /* The headings' grip (below): its two inks; the dock layer draws the
+   * texture in them (docks.css). */
+  --dock-grip-ink: color-mix(in srgb, color-mix(in srgb, var(--iron-hi) 70%, var(--lamp)) 55%, transparent);
+  --dock-grip-ink-2: rgb(0 0 0 / 0.4);
   /* The pen: the lamp's hue, a little paler. */
   --iron-pen: oklch(from var(--lamp) 0.8 calc(c * 0.75) h);
   /* The sheet's tone over the tint's fill. */
@@ -220,31 +224,26 @@
  * (docks.css shows and hides `.wc-pane-pool`): long fine streaks in the
  * lit iron and, a little down, the same streaks in black, so the row is
  * defined on the paper, on the glass and with no surface at all (clear). */
-.wc-cockpit[data-dock-theme="iron"] > .wc-pane[data-docked] > .wc-pane-head > .wc-pane-pool {
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock {
   --grip-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='76'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008 .55' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 2.6 -1.05'/%3E%3C/filter%3E%3Crect width='400' height='76' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+
+.wc-cockpit[data-dock-theme="iron"] > .wc-pane[data-docked] > .wc-pane-head > .wc-pane-pool {
   background: none;
 }
 
+/* Images in the two inks (`--dock-grip-a`, `--dock-grip-b` on the cockpit,
+ * dock-layer.ts `syncInk`), tiled: never a mask (stage 83 H, docks.css). */
 .wc-cockpit[data-dock-theme="iron"] > .wc-pane[data-docked] > .wc-pane-head > .wc-pane-pool::before,
 .wc-cockpit[data-dock-theme="iron"] > .wc-pane[data-docked] > .wc-pane-head > .wc-pane-pool::after {
   content: "";
   position: absolute;
   inset: 0;
-  -webkit-mask: var(--grip-tex) 0 0 / 400px 76px;
-  mask: var(--grip-tex) 0 0 / 400px 76px;
+  background: var(--dock-grip-a, none) 0 0 / 400px 76px;
 }
 
 .wc-cockpit[data-dock-theme="iron"] > .wc-pane[data-docked] > .wc-pane-head > .wc-pane-pool::after {
-  -webkit-mask-position: 130px 31px;
-  mask-position: 130px 31px;
-}
-
-.wc-cockpit[data-dock-theme="iron"] > .wc-pane[data-docked]:not([data-light]) > .wc-pane-head > .wc-pane-pool::before {
-  background: color-mix(in srgb, color-mix(in srgb, var(--iron-hi) 70%, var(--lamp)) 55%, transparent);
-}
-
-.wc-cockpit[data-dock-theme="iron"] > .wc-pane[data-docked]:not([data-light]) > .wc-pane-head > .wc-pane-pool::after {
-  background: rgb(0 0 0 / 0.4);
+  background: var(--dock-grip-b, none) 130px 31px / 400px 76px;
 }
 
 /* ======================================================================
@@ -267,6 +266,10 @@
 /* ------------------------------------------------------------ tokens */
 
 .wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] {
+  /* The headings' grip: the metal brushed, engraved streaks over white ones; the dock layer
+   * draws the texture in them (docks.css). */
+  --dock-grip-ink: color-mix(in srgb, var(--engrave) 34%, transparent);
+  --dock-grip-ink-2: rgb(255 255 255 / 0.5);
   /* The sheet's tone over the tint's wash: the lantern window's warm white. */
   --iron-lift: rgb(255 253 245 / 0.3);
   /* The band: the lantern's Paper metal and its two hairlines. */
@@ -390,13 +393,4 @@
     inset 0 calc(-1 * var(--plate-hair)) 0 rgb(255 255 255 / 0.5),
     0 0 0 var(--plate-hair) var(--engrave),
     var(--metal-drop);
-}
-
-/* The grip: the metal brushed, engraved streaks over white ones. */
-.wc-cockpit[data-dock-theme="iron"] > .wc-pane[data-docked][data-light] > .wc-pane-head > .wc-pane-pool::before {
-  background: color-mix(in srgb, var(--engrave) 34%, transparent);
-}
-
-.wc-cockpit[data-dock-theme="iron"] > .wc-pane[data-docked][data-light] > .wc-pane-head > .wc-pane-pool::after {
-  background: rgb(255 255 255 / 0.5);
 }
