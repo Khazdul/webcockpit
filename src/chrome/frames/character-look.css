@@ -1,0 +1,327 @@
+/* "Look for <Name>" (character-look.tsx; stage 84 part E), after the round
+ * 3 mockup's "Change portrait" (notes/research/characters-mockups/
+ * build/mock3.css): the look picker's pieces (src/looks/picker.css,
+ * `wc-looks-*`) laid out as a page of the large box. Wide: the preview
+ * column and the tabs side by side, the library's grid scrolls inside its
+ * column. Narrow (the `wc-page` container under 720 px, or a low window):
+ * one column that scrolls as a whole, as on the phone's look page
+ * (src/looks/phone-page.css). The foot (the switch, Cancel, Use this look)
+ * stays. Prefix `wc-chl-`. */
+
+.wc-chl-body {
+  display: flex;
+  flex-direction: column;
+}
+
+.wc-chl-page.wc-looks {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 290px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 0 34px;
+  align-items: stretch;
+  padding: 2px 2px 8px;
+}
+
+/* ------------------------------------------------------------ the preview */
+
+.wc-chl-prev {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.wc-chl-rule {
+  align-self: stretch;
+  margin-bottom: 14px;
+}
+
+.wc-chl-pwrap {
+  position: relative;
+  display: block;
+  width: 236px;
+  height: 236px;
+}
+
+.wc-chl-pwrap .wc-ch-por.wc-chl-por {
+  width: 236px;
+  height: 236px;
+}
+
+.wc-chl-pwrap .wc-ch-ring {
+  --ring: 62px;
+  right: -16px;
+  bottom: -16px;
+}
+
+.wc-chl-pieces {
+  align-self: stretch;
+  display: flex;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.wc-chl-piece {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.wc-chl-piece.is-row {
+  flex: 1 1 auto;
+}
+
+.wc-chl-prev .wc-looks-sub {
+  font: 600 9px/1.2 var(--lk-display, serif);
+  letter-spacing: 0.12em;
+  color: var(--lk-dim);
+}
+
+.wc-chl-prev .wc-looks-mapbit {
+  width: 110px;
+  height: 110px;
+  background-size: 165px 165px;
+  background-position: -27px -27px;
+}
+
+.wc-chl-prev .wc-looks-row {
+  width: 100%;
+}
+
+/* ------------------------------------------------------------ the tabs */
+
+.wc-chl-main.wc-looks-main {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wc-chl-main .wc-looks-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* The library: seven columns at 1440 × 900, its grid scrolls in the column. */
+.wc-chl-main .wc-looks-grid {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: none;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+  gap: 8px 6px;
+}
+
+.wc-chl-main .wc-looks-it {
+  padding: 10px 2px 8px;
+}
+
+.wc-chl-main .wc-looks-n {
+  font-size: 10.5px;
+}
+
+.wc-chl-main .wc-looks-auto {
+  max-width: 520px;
+}
+
+/* ------------------------------------------------------------ the foot */
+
+.wc-chl-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px 24px;
+  margin: 6px 14px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--lk-rule);
+}
+
+.wc-chl-share {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  font: 13px/1.4 var(--lk-mono);
+  color: var(--lk-text);
+}
+
+.wc-chl-share .wc-lk-toggle {
+  flex: none;
+  margin-top: 1px;
+}
+
+.wc-chl-share b {
+  display: block;
+  font-weight: 600;
+}
+
+.wc-chl-note {
+  display: block;
+  font-size: 12px;
+  color: var(--lk-dim);
+}
+
+.wc-chl-btns {
+  flex: none;
+  flex-wrap: nowrap;
+  gap: 10px;
+}
+
+/* ------------------------------------------------------------ narrow: one column */
+
+@container wc-page (max-width: 720px) {
+  .wc-chl-page.wc-looks {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    flex: none;
+  }
+
+  .wc-chl-rule {
+    display: none;
+  }
+
+  /* The preview's three pieces in a row, as on the phone's look page. */
+  .wc-chl-prev {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .wc-chl-pwrap,
+  .wc-chl-pwrap .wc-ch-por.wc-chl-por {
+    flex: none;
+    width: 116px;
+    height: 116px;
+  }
+
+  .wc-chl-pwrap .wc-ch-ring {
+    --ring: 44px;
+    right: -9px;
+    bottom: -9px;
+  }
+
+  .wc-chl-pieces {
+    flex: 1 1 auto;
+    margin-top: 0;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .wc-chl-prev .wc-looks-mapbit {
+    width: 84px;
+    height: 84px;
+    background-size: 126px 126px;
+    background-position: -21px -21px;
+  }
+
+  .wc-chl-piece.is-row {
+    flex: 1 1 110px;
+  }
+
+  .wc-chl-main .wc-looks-pane {
+    flex: none;
+  }
+
+  /* The grid scrolls with the page (no scroller inside a scroller). */
+  .wc-chl-main .wc-looks-grid {
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+    overflow: visible;
+    margin: 0;
+    padding: 0;
+  }
+
+  .wc-chl-foot {
+    flex-wrap: wrap;
+  }
+
+  .wc-chl-btns {
+    flex: 1 1 100%;
+  }
+
+  .wc-chl-btns .wc-lk-btn {
+    flex: 1 1 0;
+    justify-content: center;
+  }
+}
+
+/* A low window (a phone or a tablet on its side): the page scrolls as a whole. */
+@media (max-height: 560px) {
+  .wc-chl-page.wc-looks {
+    flex: none;
+  }
+
+  .wc-chl-main .wc-looks-grid {
+    overflow: visible;
+  }
+}
+
+/* ------------------------------------------------------------ the phone */
+
+html.wc-phone .wc-chl-main .wc-looks-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-self: stretch;
+}
+
+html.wc-phone .wc-chl-main .wc-looks-tabs > button {
+  height: 40px;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+}
+
+html.wc-phone .wc-chl-main .wc-looks-chips {
+  gap: 6px;
+}
+
+html.wc-phone .wc-chl-main .wc-looks-chips + .wc-looks-chips {
+  margin-top: 0;
+}
+
+html.wc-phone .wc-chl-main .wc-looks-chip {
+  position: relative;
+  box-sizing: border-box;
+  height: 32px;
+  padding: 0 11px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 16px;
+  font-size: 13px;
+}
+
+/* Each chip takes a finger with a margin of its own. */
+html.wc-phone .wc-chl-main .wc-looks-chip::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+}
+
+html.wc-phone .wc-chl-main .wc-looks-search {
+  height: 44px;
+  font-size: 15px;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+html.wc-phone .wc-chl-main .wc-looks-it {
+  min-height: 96px;
+  padding: 8px 1px 6px;
+}
+
+/* (The grid's tokens are sized inline; the phone's look page draws them at 56 px.) */
+html.wc-phone .wc-chl-main .wc-looks-it .wc-looks-tk {
+  --d: 56px !important;
+}
+
+html.wc-phone .wc-chl-share {
+  font-size: 13.5px;
+}
+
+html.wc-phone .wc-chl-btns .wc-lk-btn {
+  height: 44px;
+}

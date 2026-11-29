@@ -4,6 +4,7 @@
 // characters-record.spec.ts and characters-pages.spec.ts.
 
 import { type Browser, type Page, expect } from '@playwright/test';
+import { SEED_CHARACTERS } from '../fixtures/characters-seed';
 import { ANSWER_FIELDS, ANSWER_VITALS, GA, XML_PROMPT, answerPulse, pollNonce, wire } from '../fixtures/info-poll-answer';
 import { NAME } from './account-pages';
 import { type FakeAccountServer, fakeAccountApi } from './cloud-account-fake';
@@ -81,3 +82,35 @@ export async function playRasta(page: Page, m: LoginMock, o: { rent?: boolean } 
   await expect(page.locator('.wc-app')).toHaveAttribute('data-status', /^disconnected/);
 }
 
+/** The ten records of the mockups into the account's database (then a reload reads them). */
+export async function seedCharacters(page: Page, now = Date.now()): Promise<void> {
+  const recs = SEED_CHARACTERS.map((c) => ({
+    name: c.name,
+    snap: {
+      ...c.snap,
+      at: now - c.ago,
+      played: { ...(c.snap.played as object), at: now - c.ago },
+      room: { ...(c.snap.room as object), at: now - c.ago },
+      ...(c.snap.rent ? { rent: { ...(c.snap.rent as object), at: now - c.ago } } : {}),
+    },
+    notes: { text: c.notes, at: c.notes ? now - c.ago : 0 },
+    timeline: c.timeline.map((e) => ({ key: e.key, at: now - e.ago, kind: e.kind, text: e.text })),
+  }));
+  await page.evaluate(
+    async ({ db, recs }) => {
+      const conn = await new Promise<IDBDatabase>((res, rej) => {
+        const r = indexedDB.open(db);
+        r.onsuccess = () => res(r.result);
+        r.onerror = () => rej(r.error);
+      });
+      await new Promise<void>((res, rej) => {
+        const t = conn.transaction('characters', 'readwrite');
+        for (const r of recs) t.objectStore('characters').put(r, r.name.toLowerCase());
+        t.oncomplete = () => res();
+        t.onerror = () => rej(t.error);
+      });
+      conn.close();
+    },
+    { db: DB, recs },
+  );
+}

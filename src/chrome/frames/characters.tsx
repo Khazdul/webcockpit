@@ -36,8 +36,8 @@
 //   count: its runs, local and the account's).
 // - REMOVE asks first; the record goes (the sync's tombstone) and the page
 //   goes back to the overview.
-// - PORTRAIT: the seam for part E's look page (`openPortrait`); until then
-//   it says where the portrait is chosen.
+// - PORTRAIT opens "Look for <Name>" in the same frame (character-look.tsx,
+//   stage 84 part E): the look picker's content as a page.
 // - Keys: Tab and the arrows walk the buttons, Enter presses; P and R are
 //   Portrait's and Runs', N puts the keyboard in the notes (Esc leaves
 //   them); Esc goes back.
@@ -69,8 +69,6 @@ import {
 } from '../../characters/view';
 import { AGE_NAMES } from '../../gmcp/age';
 import { type CharacterItem, NOTES_MAX, characterKey } from '../../gmcp/character-record';
-import { portraitArt } from '../../panes/portraits';
-import { tokenUrl } from '../../looks/library';
 import { type Look, resolveSelf } from '../../looks/resolve';
 import type { Purse } from '../../gmcp/character-record';
 import { useServices } from '../kit/hooks';
@@ -78,6 +76,8 @@ import { Box, BoxBody, BoxFoot, Dialog, GlassButton, LookFlash, Rule, TextArea, 
 import { type Nav, useIsTop, useKeys, useNav } from '../kit/stack';
 import { HISTORY_MAX_W } from './history-model';
 import { openHistory } from './history';
+import { CharacterLookFrame } from './character-look';
+import { Ring, usePortrait } from './character-portrait';
 import './characters.css';
 
 /** Opens the overview over the start menu. */
@@ -144,30 +144,6 @@ function useLooksVersion(): number {
 function lookOf(it: CharacterItem): Look {
   const looks = pageLooks();
   return resolveSelf({ race: it.snap.race, subrace: it.snap.subrace, sex: it.snap.sex, choice: looks.lookFor(it.name), ownImages: looks.images?.ids() ?? null });
-}
-
-/** A look's picture: a library file, an own image, or the engraved drawing baked at `css` px. */
-function usePortrait(look: Look, css: number): { src: string | null; lib: boolean } {
-  const [baked, setBaked] = useState<{ key: string; src: string | null } | null>(null);
-  const key = look.kind === 'drawn' ? `${look.portrait}|${look.sex}|${css}` : '';
-  useEffect(() => {
-    if (look.kind !== 'drawn') return;
-    const doc = globalThis.document;
-    if (!doc) return;
-    let live = true;
-    const px = Math.ceil(css * (doc.defaultView?.devicePixelRatio || 1));
-    void portraitArt(doc, look.portrait, look.sex, 'large', px).then(
-      (src) => live && setBaked({ key, src }),
-      () => live && setBaked({ key, src: null }),
-    );
-    return () => {
-      live = false;
-    };
-  }, [key]);
-  if (look.kind === 'lib') return { src: tokenUrl(look.id, css > 64 ? 'p' : 't'), lib: true };
-  if (look.kind === 'own') return { src: pageLooks().images?.src(look.id) ?? null, lib: false };
-  if (look.kind === 'drawn') return { src: baked?.key === key ? baked.src : null, lib: false };
-  return { src: null, lib: false };
 }
 
 function Portrait(p: { item: CharacterItem; css: number; class?: string }): VNode {
@@ -356,7 +332,9 @@ export const CharacterFrame = lookFrame(function CharacterFrame(p: { name: strin
     };
   }, [key]);
 
-  const portrait = (): void => openPortrait(nav, p.name);
+  const portrait = (): void => {
+    if (item) openPortrait(nav, item);
+  };
   const showRuns = (): void => {
     if (runCount) openHistory(nav, 'sessions', { character: item?.name ?? p.name });
   };
@@ -431,12 +409,10 @@ export const CharacterFrame = lookFrame(function CharacterFrame(p: { name: strin
   );
 });
 
-/**
- * The seam for part E's look page ("Look for <Name>" in the big frame).
- * Until it is built PORTRAIT says where a portrait is chosen today.
- */
-export function openPortrait(nav: Nav, name: string): void {
-  nav.flash(`${name}'s portrait is chosen in the game for now: click the portrait in the Character pane.`, 'ok', 8000);
+/** PORTRAIT: "Look for <Name>" in the same frame (stage 84 part E, character-look.tsx). */
+export function openPortrait(nav: Nav, item: CharacterItem): void {
+  // The stored look is read first: the page opens on its tab.
+  void pageLooks().ready.then(() => nav.push(<CharacterLookFrame item={item} />));
 }
 
 interface Notes {
@@ -496,26 +472,6 @@ function useNotes(key: string, item: CharacterItem | null): Notes {
     onCommit: () => void save(),
     flush: save,
   };
-}
-
-function Ring(p: { item: CharacterItem }): VNode | null {
-  const r = ringOf(p.item.snap);
-  if (!r) return null;
-  const r1 = 16.2;
-  const r2 = 13.4;
-  const L1 = 2 * Math.PI * r1;
-  const L2 = 2 * Math.PI * r2;
-  return (
-    <span class="wc-ch-ring" title={r.tip} data-level={r.level}>
-      <svg viewBox="0 0 36 36" aria-hidden="true">
-        <circle class="t" cx="18" cy="18" r={r1} />
-        <circle class="x" cx="18" cy="18" r={r1} stroke-dasharray={`${L1 * r.xp} ${L1}`} />
-        <circle class="tt" cx="18" cy="18" r={r2} />
-        <circle class="p" cx="18" cy="18" r={r2} stroke-dasharray={`${L2 * r.tp} ${L2}`} />
-      </svg>
-      <b data-long={r.level > 99 ? '' : undefined}>{r.level}</b>
-    </span>
-  );
 }
 
 function Coins(p: { purse: Purse }): VNode {

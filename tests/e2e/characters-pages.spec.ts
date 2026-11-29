@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { type Browser, type Page, expect, test } from '@playwright/test';
 import { SEED_CHARACTERS } from '../fixtures/characters-seed';
 import { NAME, PASSWORD, PHONE_Q, SKY, accountRow, frame, openStart } from './account-pages';
-import { DB, device, playRasta } from './characters-play';
+import { DB, device, playRasta, seedCharacters } from './characters-play';
 import { FakeAccountServer, seedAccount } from './cloud-account-fake';
 import { awayFromMenu, getIdb, logIn } from './sync-pages';
 
@@ -36,38 +36,7 @@ function syncServer(): FakeAccountServer {
   return server;
 }
 
-/** The ten records of the mockups into the account's database (then a reload reads them). */
-async function seed(page: Page, now = Date.now()): Promise<void> {
-  const recs = SEED_CHARACTERS.map((c) => ({
-    name: c.name,
-    snap: {
-      ...c.snap,
-      at: now - c.ago,
-      played: { ...(c.snap.played as object), at: now - c.ago },
-      room: { ...(c.snap.room as object), at: now - c.ago },
-      ...(c.snap.rent ? { rent: { ...(c.snap.rent as object), at: now - c.ago } } : {}),
-    },
-    notes: { text: c.notes, at: c.notes ? now - c.ago : 0 },
-    timeline: c.timeline.map((e) => ({ key: e.key, at: now - e.ago, kind: e.kind, text: e.text })),
-  }));
-  await page.evaluate(
-    async ({ db, recs }) => {
-      const conn = await new Promise<IDBDatabase>((res, rej) => {
-        const r = indexedDB.open(db);
-        r.onsuccess = () => res(r.result);
-        r.onerror = () => rej(r.error);
-      });
-      await new Promise<void>((res, rej) => {
-        const t = conn.transaction('characters', 'readwrite');
-        for (const r of recs) t.objectStore('characters').put(r, r.name.toLowerCase());
-        t.oncomplete = () => res();
-        t.onerror = () => rej(t.error);
-      });
-      conn.close();
-    },
-    { db: DB, recs },
-  );
-}
+const seed = seedCharacters;
 
 async function shot(page: Page, name: string): Promise<void> {
   const dir = process.env.WC_CHAR_SHOTS;
