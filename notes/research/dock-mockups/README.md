@@ -106,4 +106,9 @@ copy them as is.
    border of 27 (bold braid), everything else as 26. **Ljuskant**: 22
    (even line), but on Plain the lines light grey and the glow only
    slightly orange, matching a Plain floating pane.
-4. The final three (31–33) are out for review.
+4. The finals (2026-11-29): 31's band was "too smooth", not like
+   round 1's. Cause: a lighter body with shading that followed the
+   light gave an even gradient. Restored 05's exact profile (lit
+   hairline, darker game half, lighter pane half, dark hairline), which
+   is what gives the ribbed look; the pixels now match round 1.
+   Republished, out for review.

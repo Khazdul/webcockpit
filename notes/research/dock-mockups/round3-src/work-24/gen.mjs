@@ -155,23 +155,25 @@ const braidClear = (id) => `/* --- glass over the sky: the backing is the glass'
 `;
 const ironEdge = (id) => `/* --- the edge, lying down (pane side up, the game at the bottom): the paper to y 2, the band
  * y 2..8 (a dark contour, a hairline, 4 px of iron, a hairline, a dark contour), 2 px free toward
- * the game. One light from the screen's upper left: the hairline that faces it is lit, the other
- * lies in shade, and the body is lit on that half. The same rules draw the arms, so the band
+ * the game. Colours and profile are 05's: a lit hairline toward the screen's upper left, a dark
+ * one on the other side, and a body whose pane half is a shade lighter than its game half, which
+ * gives the band its ribbed look. The same rules draw the arms, so the band
  * turns the corners as clean mitres. --- */
 .v${id} .dkf {
-  --i-body: color-mix(in oklab, var(--iron) 72%, var(--iron-hi));
-  --i-lit: color-mix(in oklab, var(--iron-hi) 84%, var(--lamp));
-  --i-lo: color-mix(in oklab, var(--iron-lo) 60%, var(--iron));
-  --i-hair: rgb(0 0 0 / 0.85);
+  /* round 1's 05 exactly: the owner found a lighter, graded body too smooth */
+  --i-body: var(--iron);
+  --i-lit: color-mix(in srgb, var(--iron-hi) 80%, transparent);
+  --i-lo: var(--iron-lo);
+  --i-hair: rgb(0 0 0 / 0.9);
 }
-.v${id} .dk-edge { --hA: var(--i-lit); --hB: var(--i-lo); --sheen: to bottom; }
-.v${id} .dk-edge:is([data-side="l"], [data-side="t"]) { --hA: var(--i-lo); --hB: var(--i-lit); --sheen: to top; }
+.v${id} .dk-edge { --hA: var(--i-lit); --hB: var(--i-lo); }
+.v${id} .dk-edge:is([data-side="l"], [data-side="t"]) { --hA: var(--i-lo); --hB: var(--i-lit); }
 .v${id} .dk-edge[data-toward="dock"] { display: none; }
 .v${id} .dk-edge > .dk-edge-bg {
   inset: 0;
   background:
     linear-gradient(to bottom, rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.34) 2px, var(--i-hair) 2px 3px, var(--hA) 3px 4px, transparent 4px 6px, var(--hB) 6px 7px, var(--i-hair) 7px 8px, transparent 8px),
-    linear-gradient(var(--sheen), transparent 3px, rgb(255 255 255 / 0.1) 3px 5px, rgb(0 0 0 / 0.14) 5px 7px, transparent 7px),
+    linear-gradient(to bottom, transparent 3px, rgb(255 255 255 / 0.07) 3px 5px, rgb(0 0 0 / 0.12) 5px 7px, transparent 7px),
     linear-gradient(to bottom, transparent 3px, var(--i-body) 3px 7px, transparent 7px);
 }
 .v${id} .dk-edge > .dk-edge-orn { display: none; }
@@ -185,7 +187,7 @@ const ironEdge = (id) => `/* --- the edge, lying down (pane side up, the game at
 .v${id}[data-bg="clear"] .dk-edge > .dk-edge-bg {
   background:
     linear-gradient(to bottom, transparent 2px, var(--i-hair) 2px 3px, var(--hA) 3px 4px, transparent 4px 6px, var(--hB) 6px 7px, var(--i-hair) 7px 8px, transparent 8px),
-    linear-gradient(var(--sheen), transparent 3px, rgb(255 255 255 / 0.1) 3px 5px, rgb(0 0 0 / 0.14) 5px 7px, transparent 7px),
+    linear-gradient(to bottom, transparent 3px, rgb(255 255 255 / 0.07) 3px 5px, rgb(0 0 0 / 0.12) 5px 7px, transparent 7px),
     linear-gradient(to bottom, transparent 3px, var(--i-body) 3px 7px, transparent 7px);
 }
 
