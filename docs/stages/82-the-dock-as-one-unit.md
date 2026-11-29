@@ -232,6 +232,19 @@ Details, files and tests for every part are in the plan file.
 
 (the failures on `main` before the stage starts)
 
+Taken 2026-11-29/30 on `main` at `d5058997`, on mains power. Unit tests:
+6491 passed, 2 skipped. Typecheck: clean. Full e2e at 5 workers on port
+5199: 2222 passed, 54 skipped, 5 failed, and all five pass when rerun
+alone (load-flaky, not regressions):
+
+- [firefox] `layout.spec.ts:772` too-small window shows a notice and recovers
+- [firefox] `weather-balloons.spec.ts:452` stage 79 compositor flight
+- [firefox] `windows.spec.ts:199` focus follows presses
+- [chromium] `looks-own.spec.ts:193` own image as a map token
+- [phone] `phone-community-page.spec.ts:139` All runs from the dashboard
+
+A full run takes about 32 minutes.
+
 ## Decisions made in the build
 
 (none yet)
