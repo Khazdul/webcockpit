@@ -198,11 +198,14 @@ test.describe('Braid', () => {
     await narrow(page);
     const elbow = page.locator('.wc-dock-joint[data-kind="concave"] > i');
     await expect(elbow).toHaveCount(1);
-    await expect.poll(() => masked('.wc-dock-joint[data-kind="concave"] > i')).toBe(true);
-    const em = await elbow.evaluate((i) => getComputedStyle(i).maskImage || getComputedStyle(i).webkitMaskImage);
+    // The narrow layout can rebuild the joint after its mask first shows
+    // (seen under load in Firefox): read the mask again until it holds.
     const cm = marks.find((m) => m.corner === 'tr')!.mask;
-    expect(em).toMatch(/^url\(/);
-    expect(em).not.toBe(cm);
+    await expect(async () => {
+      const em = await elbow.evaluate((i) => getComputedStyle(i).maskImage || getComputedStyle(i).webkitMaskImage);
+      expect(em).toMatch(/^url\(/);
+      expect(em).not.toBe(cm);
+    }).toPass();
   });
 
   test('the edge handle lights its strip and arms in amber', async ({ page }) => {
