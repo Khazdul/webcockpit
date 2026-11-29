@@ -21,7 +21,7 @@
 //   play (`onSynced`).
 
 import { STORE, idbDone, idbRequest } from '../core/db';
-import { noteStored, onSynced } from '../core/store-events';
+import { noteStored, onStored, onSynced } from '../core/store-events';
 import type { FullReason } from '../cloud/sync/types';
 
 export interface OwnImage {
@@ -97,7 +97,13 @@ export class OwnImages {
     this.openDb = o.openDb ?? null;
     this.now = o.now ?? Date.now;
     this.ready = this.load();
-    this.off = this.enabled ? onSynced((kind) => kind === 'lookImage' && void this.load()) : () => {};
+    // A pulled change, or a write of another shelf of this tab (the start page's look page, stage 84).
+    const offSynced = this.enabled ? onSynced((kind) => kind === 'lookImage' && void this.load()) : () => {};
+    const offStored = this.enabled ? onStored((kind) => kind === 'lookImage' && void this.load()) : () => {};
+    this.off = () => {
+      offSynced();
+      offStored();
+    };
   }
 
   private async load(): Promise<void> {

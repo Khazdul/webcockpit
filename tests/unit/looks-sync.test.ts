@@ -215,6 +215,19 @@ describe('a pulled change is taken in at once', () => {
     images.dispose();
   });
 
+  it('two stores of one tab: a look chosen in one (the start page) is read by the other (the game) at once', async () => {
+    const open = deviceSpace(new IDBFactory());
+    const game = new LooksStore({ openDb: open, now: () => NOW });
+    const page = new LooksStore({ openDb: open, now: () => NOW + 1 });
+    await game.ready;
+    await page.ready;
+    expect(game.lookFor('Rasta')).toBeNull();
+    page.choose('Rasta', { src: 'lib', id: 'orc-m-renegade' });
+    await vi.waitFor(() => expect(game.lookFor('Rasta')).toEqual({ src: 'lib', id: 'orc-m-renegade' }));
+    game.dispose();
+    page.dispose();
+  });
+
   it('a save merges into what is stored: a pull the store has not read yet is never overwritten', async () => {
     const open = deviceSpace(new IDBFactory());
     const looks = new LooksStore({ openDb: open, now: () => NOW });

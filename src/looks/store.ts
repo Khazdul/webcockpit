@@ -24,7 +24,7 @@
 //   a change of the shelf is a change of the looks for the panes.
 
 import { STORE, idbDone, idbRequest } from '../core/db';
-import { noteStored, onSynced } from '../core/store-events';
+import { noteStored, onStored, onSynced } from '../core/store-events';
 import type { ImageBlock } from './directory';
 import type { OwnImages } from './images';
 import type { DirectoryLook } from './resolve';
@@ -134,9 +134,12 @@ export class LooksStore {
     this.ready = this.load();
     if (this.images) this.offs.push(this.images.subscribe(() => this.changed()));
     if (this.openDb) this.offs.push(onSynced((kind) => kind === 'looks' && void this.load()));
+    // Another store of this tab wrote (the start page's "Look for <Name>", stage 84): the game's store,
+    // made once per tab, reads again, or it keeps the look it had until a reload.
+    if (this.openDb) this.offs.push(onStored((kind) => kind === 'looks' && void this.load()));
   }
 
-  /** Reads the stored record (at start, and after the sync wrote it). */
+  /** Reads the stored record (at start, after the sync wrote it, and after any store of this tab wrote it). */
   private async load(): Promise<void> {
     if (!this.openDb) return;
     try {
