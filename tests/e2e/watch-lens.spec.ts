@@ -122,6 +122,13 @@ test('the desktop lens: no keys, the Panes popup has Map, Group and Timers; drag
   await expect(group).toBeVisible();
   await expect(timers).toBeVisible();
   await expect(group).toHaveAttribute('data-floating', '');
+  // Stage 82 (ADR 0178): they float in their lantern frames, the map in the lens, nothing docked.
+  for (const p of [group, timers]) {
+    await expect(p).toHaveAttribute('data-floating', '');
+    await expect(p).toHaveAttribute('data-framed', '');
+    await expect(p).not.toHaveAttribute('data-docked', '');
+  }
+  await expect(r.locator('.wc-pane[data-pane="map"]')).not.toHaveAttribute('data-docked', '');
   // Floating at the bottom right, Timers above Group, the same height, a row's air between, under the lens.
   await expect
     .poll(async () => {
