@@ -312,7 +312,7 @@ export function weatherModule(): Module {
   /** The corner eaves this far in from the frame box's sides (under the rounded corner's flat part). */
   const EAVE_IN = 2.2;
   /** The snow on a dock's side rim: this wide at most (px from the band's game-side edge), this strong against a top rim's. */
-  const CLING_W = 3, CLING_A = 0.7;
+  const CLING_W = 3, CLING_A = 0.85;
   let W = 0, H = 0, fadeTop = 0;
   const RN = 340;
   const rx = new Float32Array(RN), ry = new Float32Array(RN), rs = new Float32Array(RN), rl = new Float32Array(RN);

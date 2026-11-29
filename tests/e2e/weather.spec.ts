@@ -230,3 +230,81 @@ test('#weather demo: turns the effects on, captions each step, ends unpinned and
   await expect(page.locator('.wc-rows .wc-row').filter({ hasText: 'Weather demo stopped.' })).toHaveCount(1);
   expect(errors).toEqual([]);
 });
+
+// Stage 82 part D (ADR 0178): a dock is one entry in the worker's scene,
+// with `rims` along the stretches that face the game; its docked panes go
+// as borderless ones without a tint.
+test('the worker is told the docks: the right dock with its rim along the game side, its panes borderless (stage 82 D)', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/?replay');
+  await expect(page.locator('.wc-pane-character')).toBeVisible();
+  await page.evaluate(() => window.__wc!.settings.update({ weather: { enabled: true } }));
+  await expect(page.locator('.wc-cockpit[data-weather]')).toHaveCount(1);
+  const geo = () => page.evaluate(() => window.__wc!.app.weather!.controller!.engine.geometry());
+  const dockOf = async () => (await geo()).panes.find((p) => p.id === 'dock:right');
+  await expect.poll(async () => (await dockOf())?.rims?.length ?? 0).toBeGreaterThan(0);
+  const g = await geo();
+  const dock = g.panes.find((p) => p.id === 'dock:right')!;
+  const gameRight = g.out.x + g.out.w;
+  // Its game side is rim from the top of the game down past its bottom (the input row's edge too).
+  const l = dock.rims!.filter((r) => r.side === 'l');
+  expect(l.length).toBeGreaterThan(0);
+  expect(Math.min(...l.map((r) => r.a0))).toBeLessThanOrEqual(g.out.y + 1);
+  expect(Math.max(...l.map((r) => r.a1))).toBeGreaterThanOrEqual(g.out.y + g.out.h - 1);
+  // No rim on the screen's edges.
+  expect(dock.rims!.filter((r) => r.side === 't' || r.side === 'r')).toEqual([]);
+  // The box from just right of the game (the band's outer edge, in the edge column) to the screen's edge.
+  expect(dock.x).toBeGreaterThanOrEqual(gameRight - 0.5);
+  expect(dock.x - gameRight).toBeLessThan(g.cell.w);
+  expect(dock.x + dock.w).toBeCloseTo(g.W, 0);
+  expect(dock.border).toBeGreaterThan(0);
+  expect(dock.plate).toBeUndefined();
+  expect([dock.clear, dock.floating, dock.z]).toEqual([false, false, 0]);
+  // The docks first; every docked pane borderless, without a tint, inside the dock.
+  expect(g.panes[0]!.id).toMatch(/^dock:/);
+  const docked = g.panes.filter((p) => !p.id.startsWith('dock:') && !p.floating);
+  expect(docked.map((p) => p.id)).toContain('character');
+  for (const p of docked) {
+    expect([p.id, p.border, p.bg, p.rims]).toEqual([p.id, 0, null, undefined]);
+    expect(p.box.x).toBeGreaterThanOrEqual(dock.box.x - 0.5);
+  }
+  // The border off: the dock sends no band; clear: `clear`.
+  await page.evaluate(() => window.__wc!.settings.update({ dockLook: { border: false } }));
+  await expect.poll(async () => (await dockOf())?.border).toBe(0);
+  await page.evaluate(() => window.__wc!.settings.update({ dockLook: { border: true, background: 'clear' } }));
+  await expect.poll(async () => (await dockOf())?.clear).toBe(true);
+  expect((await dockOf())!.border).toBeGreaterThan(0);
+  expect(errors).toEqual([]);
+});
+
+// WC_SHOTS=<dir> (chromium): the stage pictures of part D, the default
+// layout: snow clinging to the right dock's game-side band (and none on
+// its docked panes), and a sunrise's light glinting on that edge.
+test('stage 82 D pictures: snow on the right dock\'s edge, light on it', async ({ page }) => {
+  const SHOTS = process.env.WC_SHOTS;
+  test.skip(!SHOTS || test.info().project.name !== 'chromium', 'WC_SHOTS (chromium) only');
+  test.setTimeout(150_000);
+  await page.goto('/?fixture=gmcp-demo.log&speed=0');
+  await expect(page.locator('.wc-rows .wc-row').filter({ hasText: '[SYSTEM] Replay finished.' })).toHaveCount(1);
+  await page.evaluate(async () => {
+    await window.__wc!.weather();
+  });
+  await expect(page.locator('.wc-cockpit[data-weather]')).toHaveCount(1);
+  await expect(page.locator('.wc-pane-map .wc-pane-content')).toHaveAttribute('data-map-state', /^(ready|loaded)$/, { timeout: 15_000 });
+  await page.mouse.move(400, 300);
+  // Snow by day, built up 4× faster: the dusting settles over half a minute.
+  await page.evaluate(() => {
+    window.__weather!.jump({ clock: 'day', light: '*', sunU: 0.5, moonUp: false, moonU: -1, weather: '*', fog: '' });
+    window.__weather!.setSpeed(4);
+  });
+  await page.waitForTimeout(35_000);
+  await page.screenshot({ path: `${SHOTS}/82-d-snow.png` });
+  // A clear sunrise, 22 s before the day: its beams cross the dock's edge and glint there.
+  await page.evaluate(() => {
+    window.__weather!.setSpeed(1);
+    window.__weather!.jump({ clock: 'night', light: '', sunU: -1, weather: ' ', dayAt: Date.now() + 40_000 });
+  });
+  await page.waitForTimeout(18_000);
+  await page.screenshot({ path: `${SHOTS}/82-d-glint.png` });
+});
