@@ -281,3 +281,28 @@ export function applyPaneTheme(el: HTMLElement, s: Readonly<Settings>, paneId: P
   el.toggleAttribute('data-light', paneLight(s, paneId, docked));
   el.toggleAttribute('data-clear', !paneLook(s, paneId, docked).glass);
 }
+
+/**
+ * The dock's tint tokens (ADR 0178): the same `--pane-bg`, `--pane-border`,
+ * `--pane-fill` and shade ramp as `paneTokens` gives a docked pane, from
+ * `s.dockLook` (src/layout/dock-layer.ts sets them on every `.wc-dock`).
+ */
+export function dockTokens(s: Readonly<Settings>): Record<string, string> {
+  const { color, background } = s.dockLook;
+  const glass = background !== 'clear';
+  const bg = s.appearance.bg;
+  const t: Record<string, string> = {
+    '--pane-bg': paneContentBg(color, bg, glass),
+    '--pane-border': paneBorder(color, bg),
+    '--pane-fill': paneEffectiveBg(color, bg),
+  };
+  const shades = paneShades(color, bg, glass);
+  for (const role of SHADE_ROLES) t[shadeVar(role)] = shades[role];
+  return t;
+}
+
+/** Whether the docks' surface (and so a docked pane's content) is light under `s` (a clear dock: the page). */
+export function dockLight(s: Readonly<Settings>): boolean {
+  const { color, background } = s.dockLook;
+  return paneIsLight(color, s.appearance.bg, background !== 'clear');
+}

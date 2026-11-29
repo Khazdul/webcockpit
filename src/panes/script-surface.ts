@@ -156,7 +156,10 @@ export class CockpitPaneSurface implements ScriptPaneSurface {
     this.open_.set(id, spec.place);
     this.ensurePlaced();
     this.unsub ??= this.settings.subscribe(() => this.ensurePlaced());
-    this.cockpit.addPane(pane);
+    // Bare in a dock (no heading, ADR 0178, ADR 0065): this run's own `createPane{border = false}`,
+    // not the stored border (which seeds the floating look only, `ensurePlaced`).
+    const bare = spec.place.border === false;
+    this.cockpit.addPane(pane, undefined, { bare });
     let closed = false;
     let lastWant = '';
     let lastApplies = false;
@@ -173,7 +176,7 @@ export class CockpitPaneSurface implements ScriptPaneSurface {
         if (key === lastWant) return lastApplies;
         lastWant = key;
         lastApplies = side || alone || cols !== undefined;
-        const m = wantPaneSize(s.layout, id, rows, cols, paneSettingsOf(s.panes, id).border);
+        const m = wantPaneSize(s.layout, id, rows, cols, !bare);
         if (m !== s.layout) this.settings.update({ layout: m });
         return lastApplies;
       },

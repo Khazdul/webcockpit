@@ -97,7 +97,7 @@ import type { PaneId } from '../layout/types';
 import type { PaneContext } from './context';
 import { forwardWheel } from './anchored-list';
 import { CellLine, INDICATOR_FG, RowList, centre } from './grid';
-import { PaneShell } from './pane';
+import { PaneShell, placementTitled } from './pane';
 import { type HoverStyle, type PaneContent, type PaneField, type PaneGauge, type PaneLine, type PaneLink } from './script-content';
 import { fillFor, paneShade } from './shade';
 import { type ShadeRole, hoverLift } from '../theme/color';
@@ -710,7 +710,7 @@ export class ScriptPane extends PaneShell {
   override place(...args: Parameters<PaneShell['place']>): void {
     super.place(...args);
     const p = args[0];
-    this.soft = !!p && !p.framed;
+    this.soft = !!p && !placementTitled(p);
     this.updateCross();
     // Hidden: no hover. Moved or resized: whatever is under the pointer now.
     if (!args[0]) this.clearPointer();
@@ -778,7 +778,7 @@ export class ScriptPane extends PaneShell {
   /** The pointer is on the grip or the soft grip row (not on a link). */
   private grabbing = false;
 
-  /** Placed without a frame: the top screen row is a soft grip (ADR 0065, 0084). */
+  /** Placed without a title row outside the content (no frame, no docked heading): the top screen row is a soft grip (ADR 0065, 0084, 0178). */
   private soft = false;
 
   /** `y` client px lies in the top screen row of a borderless pane. */

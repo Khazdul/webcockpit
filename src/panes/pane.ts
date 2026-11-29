@@ -8,6 +8,17 @@
 //     .wc-pane-frame                     the frame box and its glow; ::before is the lamp-lit window
 //       .wc-pane-title > span            the hood and its label
 //     .wc-pane-content                   the inner area, `cols` × `rows` cells
+//     .wc-pane-head                      docked only (ADR 0178): the heading row, made at the first docking
+//       i.wc-pane-pool                   the theme's light behind the title (empty in the base look)
+//       span.wc-pane-head-t              the title, left-aligned over the content's first column
+//
+// Attributes the cockpit's placement sets: `data-framed` (the lantern
+// frame: a floating pane with its border on), `data-docked` (drawn in a
+// dock: no rim, frame or background of its own; the dock layer draws the
+// surface, src/layout/dock-layer.ts), `data-titled` (the pane has a title
+// row outside its content: framed, or docked with a heading; content CSS
+// that needs to know whether the hover set and the grip lie over its top
+// row keys on `:not([data-titled])`), `data-floating`.
 //
 // Writing a pane (ADR 0016 "Package notes"):
 //
@@ -86,7 +97,22 @@ export interface PanePlacement {
   framed: boolean;
   /** Set for a floating pane: its z-order (0 = backmost). */
   floating?: number;
+  /**
+   * Set for a pane drawn in a dock (ADR 0178; never with `framed`): `head`
+   * heading rows at the top of `rect` (0 for a bare script pane), and the
+   * content's half-cell insets in CSS px (`dockInset`; 0 for the map).
+   * The content box is `content` shifted right by `padL`.
+   */
+  docked?: { head: 0 | 1; padL: number; padR: number };
 }
+
+/** True when a pane placed at `p` has a title row outside its content (framed, or docked with a heading). */
+export function placementTitled(p: Pick<PanePlacement, 'framed' | 'docked'> | null | undefined): boolean {
+  return !!p && (p.framed || (p.docked?.head ?? 0) > 0);
+}
+
+/** Cells at a docked heading's right end that the hover set's cross takes (the title stays left of it). */
+const DOCK_HEAD_CROSS = 3;
 
 /** The label's fade before the hover set over the hood, in cells (layout.css `data-hood-cover`). */
 const COVER_FADE = 1.5;
@@ -115,6 +141,10 @@ export class PaneShell {
   /** The label text inside the title (its box trimmed to the capitals, so they centre on the hood). */
   private readonly labelEl: HTMLSpanElement;
   private geomKey = '';
+  /** The docked heading (made at the first docking), its title and the title it shows. */
+  private headEl: HTMLDivElement | null = null;
+  private headTitleEl: HTMLSpanElement | null = null;
+  private headKey = '';
   private _frameLine: FrameGeometry | null = null;
   private _plate: FramePlate | null = null;
   /** The label as the hood shows it (`fitTitle`; empty without a hood). */
@@ -382,17 +412,21 @@ export class PaneShell {
       return;
     }
     const { rect, content } = p;
+    const docked = p.framed ? undefined : p.docked;
+    // Docked or floating decides the look (ADR 0178): first, so the content renders in it.
+    this.setDocked(docked !== undefined);
     const st = this.el.style;
     st.left = `${rect.x * cell.w}px`;
     st.top = `${rect.y * cell.h}px`;
     st.width = `${rect.w * cell.w}px`;
     st.height = `${rect.h * cell.h}px`;
     const cs = this.content.style;
-    cs.left = `${(content.x - rect.x) * cell.w}px`;
+    cs.left = `${(content.x - rect.x) * cell.w + (docked?.padL ?? 0)}px`;
     cs.top = `${(content.y - rect.y) * cell.h}px`;
     cs.width = `${content.w * cell.w}px`;
     cs.height = `${content.h * cell.h}px`;
     if (p.framed) this.placeFrame(rect, cell);
+    this.placeHead(docked, rect, cell);
     // No hood (no room for one): no title.
     const label = p.framed && this._plate ? this._title : '';
     if (label !== this.frameKey) {
@@ -402,11 +436,64 @@ export class PaneShell {
       else this.titleEl.replaceChildren();
     }
     this.el.toggleAttribute('data-framed', p.framed);
+    this.el.toggleAttribute('data-docked', docked !== undefined);
+    this.el.toggleAttribute('data-titled', placementTitled(p));
     this.el.toggleAttribute('data-floating', p.floating !== undefined);
     st.zIndex = p.floating === undefined ? '' : String(FLOAT_Z + p.floating);
     this.el.hidden = false;
     this._visible = true;
     this.setSize(content.w, content.h);
+  }
+
+  /**
+   * The docked heading (ADR 0178): one row at the top with the label,
+   * left-aligned over the content's first column (`padL`) in the title
+   * font, fitted to the row less the hover set's cross. Made at the first
+   * docking; empty (and hidden by CSS) otherwise. Writes only on a change.
+   */
+  private placeHead(docked: PanePlacement['docked'], rect: Rect, cell: PaneCell): void {
+    const head = docked?.head ?? 0;
+    if (!head && !this.headEl) return;
+    const doc = this.ctx.doc;
+    let title = '';
+    let size = 0;
+    if (docked && head) {
+      size = titlePx(cell.h);
+      const room = rect.w * cell.w - docked.padL - DOCK_HEAD_CROSS * cell.w;
+      title = fitTitle(this._label, room, (t) => titleWidth(doc, t, size));
+    }
+    const key = docked && head ? `${title}|${size}|${docked.padL}|${docked.padR}` : '';
+    if (key === this.headKey) return;
+    this.headKey = key;
+    if (!this.headEl) {
+      const h = doc.createElement('div');
+      h.className = 'wc-pane-head';
+      h.setAttribute('aria-hidden', 'true');
+      const pool = doc.createElement('i');
+      pool.className = 'wc-pane-pool';
+      const t = doc.createElement('span');
+      t.className = 'wc-pane-head-t';
+      h.append(pool, t);
+      // Under the grip and the hover set (later siblings), over the content.
+      this.content.after(h);
+      this.headEl = h;
+      this.headTitleEl = t;
+    }
+    this.headTitleEl!.textContent = title;
+    const st = this.el.style;
+    if (docked && head) {
+      st.setProperty('--dock-pad-l', `${docked.padL}px`);
+      st.setProperty('--dock-pad-r', `${docked.padR}px`);
+      st.setProperty('--title-px', `${size}px`);
+    } else {
+      st.removeProperty('--dock-pad-l');
+      st.removeProperty('--dock-pad-r');
+    }
+  }
+
+  /** The title the docked heading shows ('' when the pane is not docked with a heading). */
+  get headTitle(): string {
+    return this.headKey ? (this.headTitleEl?.textContent ?? '') : '';
   }
 
   /**

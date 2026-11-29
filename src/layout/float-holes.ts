@@ -11,7 +11,8 @@
 //   float          weather on                         weather off
 //   glass          see-through (`data-weather-see`);  nothing: the float
 //                  holes in the game text, the input  is opaque
-//                  line, the docked panes and the
+//                  line, the docked panes, the docks
+//                  (`.wc-dock`, ADR 0178) and the
 //                  floats below it
 //   clear          holes in the game text and the input line only: the
 //                  weather (or the page) and the panes under it show, the
@@ -91,10 +92,12 @@ export function geckoEngine(ua: string = typeof navigator === 'undefined' ? '' :
  * copy of the back layer in a canvas of its own was presented apart and now
  * and then ran a frame off: a lit rectangle in a lightning flicker). What
  * lies under it is clipped out instead: the game text and the input line,
- * the docked panes and the floats below it. A clip makes an element a
- * backdrop root, so the glass of a clipped pane would blur nothing: a pane
- * with a hole is marked `data-weather-under` and gets the glass without blur
- * (weather.css, as in Firefox) while covered.
+ * the docked panes, the docks' own elements (dock-layer.ts: a dock is cut
+ * as a pane, by a clip on `.wc-dock` itself) and the floats below it. A
+ * clip makes an element a backdrop root, so the glass of a clipped pane or
+ * dock would blur nothing: a pane or dock with a hole is marked
+ * `data-weather-under` and gets the glass without blur (weather.css,
+ * docks.css, as in Firefox) while covered.
  *
  * A clear float (`data-clear`, ADR 0095 round 1), weather on or off, cuts
  * holes in the game text and the input line only: what else lies under it
@@ -110,6 +113,9 @@ export interface FloatHoles {
   /** True while the game text or the input line has a hole (not a veil). */
   readonly textHoles: boolean;
 }
+
+/** A pane or a dock: cut by glass floats only, and marked `data-weather-under` while cut (not text). */
+const paneLike = (el: HTMLElement): boolean => el.classList.contains('wc-pane') || el.classList.contains('wc-dock');
 
 export function floatHoles(root: HTMLElement, opts: { veils?: boolean } = {}): FloatHoles {
   /** The clip each element got from here (to leave it alone when unchanged and to undo it). */
@@ -185,9 +191,9 @@ export function floatHoles(root: HTMLElement, opts: { veils?: boolean } = {}): F
       // Veils in place of the holes in the game text and the input line.
       syncVeils(useVeils ? floats.map((f) => f.r) : []);
       if (floats.length) {
-        for (const el of root.querySelectorAll<HTMLElement>(':scope > .wc-game, :scope > .wc-input-slot, :scope > .wc-pane')) {
+        for (const el of root.querySelectorAll<HTMLElement>(':scope > .wc-game, :scope > .wc-input-slot, :scope > .wc-dock, :scope > .wc-pane')) {
           if (el.hidden) continue;
-          const text = !el.classList.contains('wc-pane');
+          const text = !paneLike(el);
           if (text && useVeils) continue;
           const self = floats.find((f) => f.el === el);
           const r = self?.r ?? rel(el);
@@ -202,12 +208,12 @@ export function floatHoles(root: HTMLElement, opts: { veils?: boolean } = {}): F
           if (clip) next.set(el, clip);
         }
       }
-      textHoles = [...next.keys()].some((el) => !el.classList.contains('wc-pane'));
+      textHoles = [...next.keys()].some((el) => !paneLike(el));
       for (const el of [...clips.keys()]) if (!next.has(el)) unclip(el);
       for (const [el, clip] of next) {
         if (clips.get(el) === clip) continue;
         el.style.setProperty('clip-path', clip);
-        el.toggleAttribute('data-weather-under', el.classList.contains('wc-pane'));
+        el.toggleAttribute('data-weather-under', paneLike(el));
         clips.set(el, clip);
       }
     },

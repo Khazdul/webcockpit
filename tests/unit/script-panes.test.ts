@@ -1060,6 +1060,47 @@ describe('ScriptPane and the cockpit surface', () => {
     expect(btn('color').title).toBe('Colour: Red');
   });
 
+  it('bare in a dock (ADR 0178): `border = false` on this run gives no heading, whatever is stored; a stored border off still gets one', () => {
+    const { settings, cockpit, surface, flush } = rig();
+    const bar = scriptPaneId('s', 'bar');
+    const view = surface.open({ id: bar, place: { dock: 'top', rows: 1, cols: 20, border: false } }, new PaneContent('Bar'), { onLink: () => {}, onResize: () => {} });
+    flush();
+    cockpit.relayoutNow();
+    const el = () => cockpit.el.querySelector<HTMLElement>(`.wc-pane[data-pane="${bar}"]`)!;
+    expect(el().hasAttribute('data-docked')).toBe(true);
+    expect(el().hasAttribute('data-titled')).toBe(false);
+    expect(cockpit.layout!.panes.find((p) => p.id === bar)!.docked).toEqual({ head: 0, inset: true });
+    // `pane:wantSize(1)`: a one-row bar lane, one row high (no heading; ADR 0065).
+    view.want!(1);
+    flush();
+    cockpit.relayoutNow();
+    expect(cockpit.layout!.panes.find((p) => p.id === bar)!.rect.h).toBe(1);
+    // The user turned its border on while it floated: still bare in the dock (this run's argument).
+    settings.update({ panes: { [bar]: { border: true } } });
+    flush();
+    expect(el().hasAttribute('data-titled')).toBe(false);
+    view.close();
+    // The next run makes it with the border: a heading, though the stored border is off now.
+    settings.update({ panes: { [bar]: { border: false } } });
+    surface.open({ id: bar, place: { dock: 'top', rows: 1, cols: 20 } }, new PaneContent('Bar'), { onLink: () => {}, onResize: () => {} });
+    flush();
+    cockpit.relayoutNow();
+    expect(el().hasAttribute('data-titled')).toBe(true);
+    expect(cockpit.layout!.panes.find((p) => p.id === bar)!.docked!.head).toBe(1);
+  });
+
+  it('a temporary pane never takes the docked path (ADR 0178)', () => {
+    const { cockpit, surface, flush } = rig();
+    const id = tempPaneId('s', 'pick');
+    surface.open({ id, place: { dock: 'right', rows: 4, cols: 20 }, temporary: { rows: 4, cols: 20 } }, new PaneContent('Pick'), { onLink: () => {}, onResize: () => {} });
+    flush();
+    cockpit.relayoutNow();
+    const el = cockpit.el.querySelector<HTMLElement>(`.wc-pane[data-pane="${id}"]`)!;
+    expect(el.hasAttribute('data-floating')).toBe(true);
+    expect(el.hasAttribute('data-docked')).toBe(false);
+    expect(cockpit.pane(id).docked).toBe(false);
+  });
+
   describe('temporary panes', () => {
     const spec = (id = tempPaneId('s', 'pick')) => ({
       id,

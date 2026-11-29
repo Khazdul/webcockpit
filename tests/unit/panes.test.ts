@@ -9,6 +9,7 @@ import type { ConnState } from '../../src/core/types';
 import { createPaneContext, lazyDb } from '../../src/panes/context';
 import { PaneShell } from '../../src/panes/pane';
 import { SettingsStore } from '../../src/settings';
+import { setDeviceForTest } from '../../src/core/device';
 import { barCells } from '../../src/menubar/menubar';
 import { floatPane, movePane, moveToNewLane, setLaneSize } from '../../src/layout/model';
 
@@ -385,7 +386,7 @@ describe('PaneShell render and active state', () => {
 });
 
 describe('Cockpit', () => {
-  function make(width: number, height: number) {
+  function make(width: number, height: number, opts: { onGear?: (id: string) => void } = {}) {
     document.body.innerHTML = '';
     const root = document.createElement('div');
     document.body.append(root);
@@ -401,6 +402,7 @@ describe('Cockpit', () => {
       settings,
       cells: { get: () => ({ w: 10, h: 20 }), subscribe: () => () => {} },
       requestFrame: (cb) => frames.push(cb),
+      ...(opts.onGear ? { onGear: opts.onGear } : {}),
     });
     Object.defineProperty(c.el, 'clientWidth', { get: () => size.width, configurable: true });
     Object.defineProperty(c.el, 'clientHeight', { get: () => size.height, configurable: true });
@@ -434,6 +436,11 @@ describe('Cockpit', () => {
 
   it('hover buttons (ADR 0095): Colour, Border, Background before the cross; each click changes the setting and its label', () => {
     const { c, settings, flush } = make(1200, 1000);
+    // On a floating pane (a docked one shows the dock's, ADR 0178: below).
+    settings.update((d) => {
+      d.layout = floatPane(legacySettings().layout, 'timers', { x: 10, y: 5, w: 40, h: 14 });
+    });
+    flush();
     const el = c.pane('timers').el;
     const btns = [...el.querySelectorAll<HTMLElement>('.wc-pane-btn')];
     expect(btns.map((b) => b.dataset.look)).toEqual(['color', 'border', 'glass']);
@@ -478,7 +485,8 @@ describe('Cockpit', () => {
   it("a narrow framed float moves the hood left, then lays the buttons over it, and drops them, Colour first, only past its left end (ADR 0095, ADR 0123; docked panes have no hood, ADR 0178)", () => {
     const { c, settings, flush } = make(1200, 1000);
     const drops = () => [...c.pane('timers').el.querySelectorAll<HTMLElement>('.wc-pane-btn')].map((b) => b.hasAttribute('data-drop'));
-    expect(drops()).toEqual([false, false, false]);
+    // Docked, the pane's own look buttons are not offered (ADR 0178).
+    expect(drops()).toEqual([true, true, true]);
     // Timers floating, narrower and narrower (a docked pane has no hood, ADR 0178).
     const seen = new Set<number>();
     const covered = new Set<string | null>();
@@ -511,7 +519,7 @@ describe('Cockpit', () => {
     expect([...covered].sort()).toEqual(['', 'all', null].sort());
   });
 
-  it('borderless (round 3): no name tag, nothing to keep clear: every button shows even in a narrow lane', () => {
+  it('borderless (round 3): no name tag, nothing to keep clear: every button shows even on a narrow float', () => {
     const { c, settings, flush } = make(1200, 1000);
     settings.update({ panes: { timers: { border: false } } });
     flush();
@@ -519,13 +527,59 @@ describe('Cockpit', () => {
     expect(el.hasAttribute('data-framed')).toBe(false);
     expect(c.el.querySelectorAll('.wc-pane-name, .wc-pane[data-tooltip]')).toHaveLength(0);
     const drops = () => [...el.querySelectorAll<HTMLElement>('.wc-pane-btn')].map((b) => b.hasAttribute('data-drop'));
-    // A narrow lane: the pane is 9 + 3 cells wide at least, room for all three (the pure rule: pane-buttons.test.ts).
+    // A narrow float: 12 cells, room for all three beside the cross (the pure rule: pane-buttons.test.ts).
     settings.update((d) => {
-      d.layout = moveToNewLane(legacySettings().layout, 'timers', 'right', 1, 2);
+      d.layout = floatPane(legacySettings().layout, 'timers', { x: 10, y: 5, w: 12, h: 8 });
     });
     flush();
-    expect(parseFloat(el.style.width)).toBeGreaterThanOrEqual(90);
+    expect(el.hasAttribute('data-framed')).toBe(false);
     expect(drops()).toEqual([false, false, false]);
+  });
+
+  it('a docked pane (ADR 0178): heading, insets, no frame; the Gear beside the cross, no look buttons; floating again restores them', () => {
+    const { c, settings, flush } = make(1200, 1000, { onGear: () => {} });
+    const shell = c.pane('timers');
+    const el = shell.el;
+    expect(el.hasAttribute('data-docked')).toBe(true);
+    expect(el.hasAttribute('data-titled')).toBe(true);
+    expect(el.hasAttribute('data-framed')).toBe(false);
+    expect(shell.docked).toBe(true);
+    // The heading: the label, left at the half-cell inset (cells 10 px: 5 px).
+    expect(el.querySelector('.wc-pane-head-t')!.textContent).toBe('Spells');
+    expect(shell.headTitle).toBe('Spells');
+    expect(el.style.getPropertyValue('--dock-pad-l')).toBe('5px');
+    // The content under the heading, shifted by the inset, one column narrower than the pane.
+    expect(shell.content.style.left).toBe('5px');
+    expect(shell.content.style.top).toBe('20px');
+    expect(parseFloat(shell.content.style.width)).toBe(parseFloat(el.style.width) - 10);
+    const btns = [...el.querySelectorAll<HTMLElement>('.wc-pane-btn')];
+    expect(btns.map((b) => b.dataset.look)).toEqual(['gear', 'color', 'border', 'glass']);
+    expect(btns.map((b) => b.hasAttribute('data-drop'))).toEqual([false, true, true, true]);
+    expect(btns[0]!.style.getPropertyValue('--slot')).toBe('0');
+    // Floating: the lantern frame, the look buttons again, the Gear back at its slot.
+    settings.update((d) => {
+      d.layout = floatPane(legacySettings().layout, 'timers', { x: 10, y: 5, w: 40, h: 14 });
+    });
+    flush();
+    expect(el.hasAttribute('data-docked')).toBe(false);
+    expect(el.hasAttribute('data-framed')).toBe(true);
+    expect(el.hasAttribute('data-titled')).toBe(true);
+    expect(shell.docked).toBe(false);
+    expect(shell.headTitle).toBe('');
+    expect(shell.content.style.left).not.toBe('5px');
+    expect(btns.map((b) => b.hasAttribute('data-drop'))).toEqual([false, false, false, false]);
+    expect(btns[0]!.style.getPropertyValue('--slot')).toBe('3');
+    // Borderless and floating: no title row outside the content.
+    settings.update({ panes: { timers: { border: false } } });
+    flush();
+    expect(el.hasAttribute('data-titled')).toBe(false);
+    // Docked again: the stored border has no effect there.
+    settings.update((d) => {
+      d.layout = legacySettings().layout;
+    });
+    flush();
+    expect(el.hasAttribute('data-docked')).toBe(true);
+    expect(el.hasAttribute('data-titled')).toBe(true);
   });
 
   it('lays out the default in whole cells', () => {
@@ -775,5 +829,132 @@ describe('Cockpit', () => {
     flush();
     expect(settings.get().layout.floating.find((f) => f.id === 'comm')).toEqual({ id: 'comm', x: 80, y: 10, w: 30, h: 12 });
     expect(comm.visible).toBe(true);
+  });
+});
+
+describe('the docks as one unit (ADR 0178, dock-layer.ts)', () => {
+  function make(width = 1200, height = 1000) {
+    document.body.innerHTML = '';
+    const root = document.createElement('div');
+    document.body.append(root);
+    const settings = new SettingsStore({ factory: null, storage: null, win: null });
+    settings.update((d) => {
+      Object.assign(d, legacySettings());
+    });
+    const frames: (() => void)[] = [];
+    const c = new Cockpit({
+      root,
+      settings,
+      cells: { get: () => ({ w: 10, h: 20 }), subscribe: () => () => {} },
+      requestFrame: (cb) => frames.push(cb),
+    });
+    Object.defineProperty(c.el, 'clientWidth', { get: () => width, configurable: true });
+    Object.defineProperty(c.el, 'clientHeight', { get: () => height, configurable: true });
+    const flush = () => {
+      while (frames.length) frames.shift()!();
+    };
+    c.setBarCells(barCells(true));
+    flush();
+    c.relayoutNow();
+    return { c, settings, flush };
+  }
+  const docks = (c: Cockpit) => [...c.el.querySelectorAll<HTMLElement>(':scope > .wc-dock')];
+
+  it('draws each shown dock before the panes: surface, strips, separators; the look on the cockpit', () => {
+    const { c } = make();
+    const ds = docks(c);
+    expect(ds.map((d) => d.dataset.dock)).toEqual(['right']);
+    const d = ds[0]!;
+    // Before every pane, after the input row.
+    expect(c.inputEl.nextElementSibling).toBe(d);
+    expect(d.compareDocumentPosition(c.pane('ui').el) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(d.dataset.screen).toBe('t r b');
+    expect([c.el.dataset.dockTheme, c.el.dataset.dockBg, c.el.dataset.dockBorder]).toEqual(['iron', 'glass', 'on']);
+    // The dock's box runs from the game's right edge to the cockpit's (the gap column is its edge cell).
+    expect([d.style.left, d.style.top, d.style.width, d.style.height]).toEqual(['860px', '0px', '340px', '1000px']);
+    // Tint tokens on the dock (Plain: the page).
+    expect(d.style.getPropertyValue('--pane-fill')).not.toBe('');
+    expect(d.style.getPropertyValue('--edge')).toBe('10px');
+    // The surface leaves Iron's band free toward the game (8 px of the 10).
+    const surface = d.querySelector<HTMLElement>(':scope > .wc-dock-surface')!;
+    expect(surface.style.clipPath).toContain('M0 0H8V');
+    // One strip, beside the game then beside the input row: lying down, turned onto the dock's left side.
+    const edges = [...d.querySelectorAll<HTMLElement>(':scope > .wc-dock-edge')];
+    expect(edges.map((e) => [e.dataset.side, e.dataset.toward])).toEqual([['l', 'game'], ['l', 'input']]);
+    expect(edges[0]!.style.transform).toBe('matrix(0, 1, -1, 0, 10, 0)');
+    expect(edges[0]!.style.getPropertyValue('--g')).toBe('8px');
+    // A separator on top of every pane with a pane above it.
+    expect(d.querySelectorAll(':scope > .wc-dock-sep').length).toBe(c.layout!.panes.filter((p) => p.dock === 'right').length - 1);
+    // No panes are framed or own a background in a dock.
+    for (const p of c.layout!.panes.filter((b) => b.dock === 'right')) expect(c.pane(p.id).el.hasAttribute('data-docked')).toBe(true);
+  });
+
+  it('writes only on a change; follows border off and clear; follows the docks shown', () => {
+    const { c, settings, flush } = make();
+    const d = docks(c)[0]!;
+    const edge = d.querySelector<HTMLElement>('.wc-dock-edge')!;
+    c.relayoutNow();
+    expect(docks(c)[0]).toBe(d);
+    expect(d.querySelector('.wc-dock-edge')).toBe(edge);
+    settings.update({ dockLook: { ...settings.get().dockLook, border: false, background: 'clear' } });
+    flush();
+    expect([c.el.dataset.dockBg, c.el.dataset.dockBorder]).toEqual(['clear', 'off']);
+    // Border off: nothing cut toward the game; the game keeps its size.
+    expect(d.querySelector<HTMLElement>('.wc-dock-surface')!.style.clipPath).toBe('');
+    expect(c.gameEl.style.width).toBe('860px');
+    // A pane in the left dock opens it.
+    settings.update((s) => {
+      s.layout = movePane(s.layout, 'group', 'left', 0, 0);
+      s.layout = setLaneSize(s.layout, 'left', 0, 24);
+    });
+    flush();
+    expect(docks(c).map((x) => x.dataset.dock).sort()).toEqual(['left', 'right']);
+  });
+
+  it('the edge handle lights its strip; a drag keeps it and the dragged handle hot', () => {
+    const { c } = make();
+    const h = c.el.querySelector<HTMLElement>('.wc-handle[data-kind="edge"][data-dock="right"]')!;
+    expect(h).not.toBeNull();
+    h.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
+    const edge = () => c.el.querySelector<HTMLElement>('.wc-dock[data-dock="right"] > .wc-dock-edge')!;
+    expect(edge().hasAttribute('data-hot')).toBe(true);
+    c.el.dispatchEvent(new PointerEvent('pointerleave'));
+    expect(edge().hasAttribute('data-hot')).toBe(false);
+    // Separators and splits: `sep` handles centred on the separator line.
+    const sep = c.el.querySelector<HTMLElement>('.wc-handle[data-kind="sep"]')!;
+    const b = c.layout!.panes.find((p) => p.id === sep.dataset.b)!;
+    expect(parseFloat(sep.style.top) + parseFloat(sep.style.height) / 2).toBe(b.rect.y * 20);
+    sep.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, pointerId: 1, clientX: 900, clientY: b.rect.y * 20 }));
+    c.relayoutNow();
+    expect(c.el.querySelector<HTMLElement>('.wc-handle[data-kind="sep"][data-hot]')?.dataset.b).toBe(sep.dataset.b);
+    c.el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1 }));
+    c.relayoutNow();
+    expect(c.el.querySelector('.wc-handle[data-hot]')).toBeNull();
+  });
+
+  it('weatherGeometry: one entry per shown dock, its rims toward the game and the input row', () => {
+    const { c } = make();
+    const w = c.docksForWeather();
+    expect(w).toHaveLength(1);
+    expect(w[0]).toMatchObject({ id: 'dock:right', dock: 'right', floating: false, z: 0, clear: false, bg: null, label: '' });
+    expect(w[0]!.rims).toEqual([{ side: 'l', a0: 0, a1: 1000 }]);
+    // The surface box starts at the band (Iron: 2 px free).
+    expect(w[0]!.x).toBe(862);
+    expect(w[0]!.border).toBe(6);
+  });
+
+  it('a phone and a tablet never dock a pane nor draw a dock (ADR 0136, 0140)', () => {
+    for (const flags of [{ touch: true, phone: true }, { touch: true, phone: true, tablet: true }]) {
+      setDeviceForTest(flags);
+      try {
+        const { c } = make(800, 1200);
+        expect(c.el.querySelectorAll('[data-docked]')).toHaveLength(0);
+        expect(docks(c)).toHaveLength(0);
+        for (const id of ['map', 'comm', 'character'] as const) expect(c.pane(id).docked).toBe(false);
+        c.dispose();
+      } finally {
+        setDeviceForTest({ touch: false, phone: false });
+      }
+    }
   });
 });

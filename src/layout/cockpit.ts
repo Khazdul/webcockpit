@@ -8,6 +8,8 @@
 //                       a narrow game column on under the right dock to the screen's
 //                       right edge (ADR 0101, ADR 0102); before the panes in paint
 //                       order (see the constructor)
+//     .wc-dock × 0–4    the docks as one unit each (src/layout/dock-layer.ts, ADR 0178): surface,
+//                       edge strips toward the game, joints, separators; before the panes
 //     .wc-pane × 6      pane shells (src/panes/pane.ts; the map included), then script panes
 //     .wc-handles       invisible resize handles over the gaps, lane and pane boundaries
 //     .wc-drop-bar      insertion bar while a pane is dragged to a dock
@@ -131,6 +133,9 @@
 
 import { onTitleFont } from '../panes/title-font';
 import './layout.css';
+import './docks.css';
+import { type DockLayer, type DockWeather, dockLayer } from './dock-layer';
+import { dockFrame, dockInset } from './dock-frame';
 import { type CellSource, type PaneContext, createPaneContext } from '../panes/context';
 import { PANE_FACTORIES } from '../panes/factories';
 import type { PaneCell, PaneShell } from '../panes/pane';
@@ -523,6 +528,14 @@ export class Cockpit {
   private readonly closers = new Map<PaneId, HTMLDivElement>();
   /** The holes under floating panes (float-holes.ts), recut after every layout. */
   private readonly holes: FloatHoles;
+  /** The docks' own elements (dock-layer.ts, ADR 0178), drawn after every layout. */
+  private readonly dockEls: DockLayer;
+  /** Script panes that are bare in a dock: their script made them with `border = false` (ADR 0178, ADR 0065). */
+  private readonly bare = new Set<PaneId>();
+  /** The handle being dragged (`handleKey`), marked `data-hot` after every `renderHandles`. */
+  private hotHandle: string | null = null;
+  /** The dock whose edge handle is under the pointer (its strip is hot). */
+  private hoverEdge: DockId | null = null;
   /** Hover buttons by pane (the Gear, Colour, Border, Background, ADR 0095), from the left; none on temporary panes. */
   private readonly lookers = new Map<PaneId, { what: PaneButton; el: HTMLDivElement }[]>();
   private readonly onGear: ((id: PaneId) => void) | null;
@@ -636,6 +649,7 @@ export class Cockpit {
     };
     this.el = div('wc-cockpit');
     this.holes = floatHoles(this.el);
+    this.dockEls = dockLayer(this.el, () => this.inputEl);
     this.gameEl = div('wc-game');
     this.inputEl = div('wc-input-slot');
     this.handlesEl = div('wc-handles');
@@ -675,6 +689,8 @@ export class Cockpit {
     this.el.addEventListener('mousedown', this.onMouseDown);
     this.el.addEventListener('click', this.onClickCapture, true);
     this.el.addEventListener('mouseup', this.onMouseUp);
+    this.el.addEventListener('pointerover', this.onPointerOver);
+    this.el.addEventListener('pointerleave', this.onPointerOver);
 
     this.unsubs.push(
       this.settings.subscribe((next, prev) => {
@@ -794,29 +810,56 @@ export class Cockpit {
   private syncLook(id: PaneId, shell: PaneShell, s: Readonly<Settings>, paneW: number, cellW: number): void {
     if (this.phone) return;
     const btns = this.lookers.get(id) ?? [];
-    const framed = shell.el.hasAttribute('data-framed');
-    // Framed: the hood was moved left for them where it could; what still does not fit lies over the
-    // hood's right part (an iron shelf under it on hover), and only buttons that would cover its left
-    // end drop (ADR 0123 "Hood position and hover buttons"). A borderless pane has nothing to keep
-    // clear (ADR 0095 round 3: no name tag).
-    const { fit, cover } = framed
-      ? hoverFit(paneW, cellW, btns.length, shell.titleEnd, shell.titleKeep)
-      : { fit: lookButtonsFit(paneW, cellW, 0, CROSS_CELLS_BORDERLESS, btns.length, 0), cover: null };
-    // A script pane made without a cross shows no hover set (ADR 0084 addendum).
-    shell.coverHood(shell.el.hasAttribute('data-no-cross') ? null : cover);
+    if (shell.docked) this.syncDockedLook(shell, btns, paneW, cellW);
+    else {
+      const framed = shell.el.hasAttribute('data-framed');
+      // Framed: the hood was moved left for them where it could; what still does not fit lies over the
+      // hood's right part (an iron shelf under it on hover), and only buttons that would cover its left
+      // end drop (ADR 0123 "Hood position and hover buttons"). A borderless pane has nothing to keep
+      // clear (ADR 0095 round 3: no name tag).
+      const { fit, cover } = framed
+        ? hoverFit(paneW, cellW, btns.length, shell.titleEnd, shell.titleKeep)
+        : { fit: lookButtonsFit(paneW, cellW, 0, CROSS_CELLS_BORDERLESS, btns.length, 0), cover: null };
+      // A script pane made without a cross shows no hover set (ADR 0084 addendum).
+      shell.coverHood(shell.el.hasAttribute('data-no-cross') ? null : cover);
+      btns.forEach(({ what, el: b }, i) => {
+        // Dropped from the left: the first `n - fit` go (the Gear first).
+        b.toggleAttribute('data-drop', i < btns.length - fit);
+        setSlot(b, lookSlot(what));
+      });
+    }
     if (!btns.length) return;
+    // The labels and states follow the pane's own settings, shown or not (a docked pane keeps them for when it floats).
     const p = paneSettingsOf(s.panes, id);
-    btns.forEach(({ what, el: b }, i) => {
-      // Dropped from the left: the first `n - fit` go (the Gear first).
-      b.toggleAttribute('data-drop', i < btns.length - fit);
-      if (what === 'gear') return;
+    for (const { what, el: b } of btns) {
+      if (what === 'gear') continue;
       const text = lookLabel(what, p);
       if (b.title !== text) {
         b.title = text;
         b.setAttribute('aria-label', text);
       }
       b.toggleAttribute('data-on', lookOn(what, p));
-    });
+    }
+  }
+
+  /**
+   * The hover set of a docked pane (ADR 0178, the owner's decision 10): in
+   * its heading, the cross at the right edge and the Gear beside it where
+   * the pane has one. The pane's own Colour, Border and Background are not
+   * offered while it is docked: the dock has one look for all its panes
+   * (stage 82 part C adds the Dock button here, beside the Gear). The Gear
+   * drops when the heading is too narrow for it.
+   */
+  private syncDockedLook(shell: PaneShell, btns: readonly { what: PaneButton; el: HTMLDivElement }[], paneW: number, cellW: number): void {
+    shell.coverHood(null);
+    const gear = btns.find((b) => b.what === 'gear');
+    const fit = gear ? lookButtonsFit(paneW, cellW, 0, CROSS_CELLS_BORDERLESS, 1, 0) : 0;
+    for (const { what, el: b } of btns) {
+      if (what === 'gear') {
+        b.toggleAttribute('data-drop', fit < 1);
+        setSlot(b, 0);
+      } else b.toggleAttribute('data-drop', true);
+    }
   }
 
   /**
@@ -852,7 +895,7 @@ export class Cockpit {
    * the next layout, where the settings place it. The caller owns the
    * shell and disposes it after `removePane`.
    */
-  addPane(shell: PaneShell, temp?: TempPaneOptions): void {
+  addPane(shell: PaneShell, temp?: TempPaneOptions, opts: { bare?: boolean } = {}): void {
     const ok = temp ? isTempPaneId(shell.id) : isScriptPaneId(shell.id);
     if (!ok || this.disposed) throw new Error(`addPane: ${shell.id} is not a ${temp ? 'temporary ' : ''}script pane`);
     if (this.shells.has(shell.id)) throw new Error(`addPane: ${shell.id} is already shown`);
@@ -885,6 +928,8 @@ export class Cockpit {
     this.attach(shell, this.handlesEl);
     if (temp) this.scheduleRelayout();
     else {
+      if (opts.bare) this.bare.add(shell.id);
+      else this.bare.delete(shell.id);
       this.present.add(shell.id);
       this.paneChanged();
     }
@@ -920,6 +965,7 @@ export class Cockpit {
   /** Takes script pane `id` off the cockpit; its place in the settings stays. */
   removePane(id: PaneId): void {
     const temp = this.temps.delete(id);
+    this.bare.delete(id);
     if (!this.present.delete(id) && !temp) return;
     const shell = this.shells.get(id);
     this.shells.delete(id);
@@ -1033,6 +1079,7 @@ export class Cockpit {
       rows: Math.floor(H / cell.h + 1e-6),
       barCells: this.inputBar,
       squeezeSides: this.squeezeSides,
+      bare: this.bare,
     });
     const r = base.tooSmall || this.temps.size === 0 ? base : { ...base, panes: [...base.panes, ...this.tempBoxes(base, layout)] };
     this.last = r;
@@ -1052,6 +1099,8 @@ export class Cockpit {
     const lensMapOn = lens !== null && paneSettingsOf(s.panes, 'map').on;
     this.deskLensRect = lens && lensMapOn && !r.tooSmall ? lensCells(lens, cell, r.cols, r.rows) : null;
     this.deskLensLaidBox = this.deskLensRect && lens;
+    const dpr = this.el.ownerDocument.defaultView?.devicePixelRatio || 1;
+    const inset = dockInset(cell.w, dpr);
     for (const [id, shell] of this.shells) {
       shell.applyTheme(s);
       const b = boxes.get(id);
@@ -1065,12 +1114,16 @@ export class Cockpit {
           continue;
         }
       }
+      // Docked (ADR 0178): the heading and the half-cell insets (none for the map).
+      const docked = b?.docked && { head: b.docked.head, padL: b.docked.inset ? inset.padL : 0, padR: b.docked.inset ? inset.padR : 0 };
       shell.place(
-        b ? { rect: b.rect, content: b.content, framed: b.framed, floating: b.dock === 'float' ? b.index : undefined } : null,
+        b ? { rect: b.rect, content: b.content, framed: b.framed, floating: b.dock === 'float' ? b.index : undefined, ...(docked ? { docked } : {}) } : null,
         cell,
       );
       if (b) this.syncLook(id, shell, s, b.rect.w * cell.w, cell.w);
     }
+    // The docks behind their panes, before the float holes (they clip a dock too).
+    this.dockEls.sync(r.tooSmall ? null : dockFrame(r), s.dockLook, cell, s, { W, H, dpr });
     this.renderHandles(r, cell);
     // Synchronously, before this layout is painted: what a float now covers is clipped out in the same frame.
     this.holes.sync();
@@ -1083,6 +1136,15 @@ export class Cockpit {
    */
   syncHoles(): void {
     if (!this.disposed) this.holes.sync();
+  }
+
+  /**
+   * The shown docks for the weather (ADR 0178, dock-layer.ts
+   * `weatherGeometry`), as of the last layout; empty on a phone. Stage 82
+   * part D sends them.
+   */
+  docksForWeather(): DockWeather[] {
+    return this.dockEls.weatherGeometry();
   }
 
   /** True while a float cuts a hole in the game text or the input line (float-holes.ts). */
@@ -1699,14 +1761,25 @@ export class Cockpit {
     else if (hadFocus || this.el.ownerDocument.activeElement === this.el.ownerDocument.body) this.onFocusInput();
   }
 
+  /**
+   * The resize handles (invisible boxes over the boundaries; ADR 0012,
+   * 0064, 0067, 0178), each with `data-kind`: `edge` over a dock's edge
+   * cell (the gap toward the game: its strip turns hot through the dock
+   * layer), `sep` between stacked panes, lanes or a span stack and the
+   * lanes, centred on the separator, and `split` between panes side by
+   * side, one cell wide over the two half-cell insets. The dragged one is
+   * marked `data-hot` again after every render (`hotHandle`).
+   */
   private renderHandles(r: LayoutResult, cell: { w: number; h: number }): void {
     const doc = this.el.ownerDocument;
     const frag = doc.createDocumentFragment();
-    const add = (rect: Rect, axis: 'x' | 'y', data: Record<string, string>): void => {
+    const add = (rect: Rect, axis: 'x' | 'y', kind: 'edge' | 'sep' | 'split', data: Record<string, string>): void => {
       const h = doc.createElement('div');
       h.className = 'wc-handle';
       h.dataset.axis = axis;
+      h.dataset.kind = kind;
       Object.assign(h.dataset, data);
+      if (this.hotHandle !== null && handleKey(h) === this.hotHandle) h.toggleAttribute('data-hot', true);
       const st = h.style;
       st.left = `${rect.x}px`;
       st.top = `${rect.y}px`;
@@ -1716,42 +1789,22 @@ export class Cockpit {
     };
     if (!r.tooSmall) {
       const hz = Math.max(4, Math.round(cell.h * 0.4));
-      const wz = Math.max(3, Math.round(cell.w * 0.4));
+      // A boundary between two docked panes or lanes: a `y` line centred on the separator,
+      // an `x` line one cell wide (the two half-cell insets either side of it).
+      const sepAt = (x: number, w: number, at: number, data: Record<string, string>): void =>
+        add({ x: x * cell.w, y: at * cell.h - hz / 2, w: w * cell.w, h: hz }, 'y', 'sep', data);
+      const splitAt = (at: number, y: number, h: number, data: Record<string, string>): void =>
+        add({ x: (at - 0.5) * cell.w, y: y * cell.h, w: cell.w, h: h * cell.h }, 'x', 'split', data);
       for (const dock of Object.values(r.docks)) {
         const d = dock.rect;
-        const docked = r.panes.filter((p) => p.dock === dock.id);
-        // The whole border cell of each framed pane on one side of the
-        // boundary at cell `at` (an `x` line across rows lo..hi, a `y` line
-        // across columns lo..hi) grabs too, so the drawn line itself does.
-        // Never a pane's top row: that is its move grip.
-        const borders = (axis: 'x' | 'y', at: number, lo: number, hi: number, after: boolean, data: Record<string, string>): void => {
-          const band = { ...data, border: '' };
-          for (const p of docked) {
-            if (!p.framed) continue;
-            const q = p.rect;
-            const [s0, len, c0, clen] = axis === 'x' ? [q.x, q.w, q.y, q.h] : [q.y, q.h, q.x, q.w];
-            if ((after ? s0 : s0 + len) !== at) continue;
-            const a = Math.max(lo, c0);
-            const b = Math.min(hi, c0 + clen);
-            if (a >= b) continue;
-            const at0 = after ? at : at - 1;
-            if (axis === 'x') add({ x: at0 * cell.w, y: a * cell.h, w: cell.w, h: (b - a) * cell.h }, 'x', band);
-            else add({ x: a * cell.w, y: at0 * cell.h, w: (b - a) * cell.w, h: cell.h }, 'y', band);
-          }
-        };
         if (dock.id === 'right') {
-          add({ x: (d.x - DOCK_GAP) * cell.w, y: 0, w: DOCK_GAP * cell.w, h: d.h * cell.h }, 'x', { dock: 'right' });
-          borders('x', d.x, 0, d.h, true, { dock: 'right' });
+          add({ x: (d.x - DOCK_GAP) * cell.w, y: 0, w: DOCK_GAP * cell.w, h: d.h * cell.h }, 'x', 'edge', { dock: 'right' });
         } else if (dock.id === 'left') {
-          add({ x: (d.x + d.w) * cell.w, y: 0, w: DOCK_GAP * cell.w, h: d.h * cell.h }, 'x', { dock: 'left' });
-          borders('x', d.x + d.w, 0, d.h, false, { dock: 'left' });
+          add({ x: (d.x + d.w) * cell.w, y: 0, w: DOCK_GAP * cell.w, h: d.h * cell.h }, 'x', 'edge', { dock: 'left' });
         } else if (dock.id === 'top') {
-          add({ x: d.x * cell.w, y: (d.y + d.h) * cell.h, w: d.w * cell.w, h: DOCK_GAP * cell.h }, 'y', { dock: 'top' });
-          borders('y', d.y + d.h, d.x, d.x + d.w, false, { dock: 'top' });
+          add({ x: d.x * cell.w, y: (d.y + d.h) * cell.h, w: d.w * cell.w, h: DOCK_GAP * cell.h }, 'y', 'edge', { dock: 'top' });
         } else {
-          add({ x: d.x * cell.w, y: (d.y - DOCK_GAP) * cell.h, w: d.w * cell.w, h: DOCK_GAP * cell.h }, 'y', {
-            dock: 'bottom',
-          });
+          add({ x: d.x * cell.w, y: (d.y - DOCK_GAP) * cell.h, w: d.w * cell.w, h: DOCK_GAP * cell.h }, 'y', 'edge', { dock: 'bottom' });
         }
         const side = isSideDock(dock.id);
         // Pane boundaries in each lane and in each span stack (ADR 0067).
@@ -1766,21 +1819,13 @@ export class Cockpit {
             const a = boxes[i]!;
             const b = boxes[i + 1]!;
             const data = { dock: dock.id, a: a.id, b: b.id };
-            if (side) {
-              add({ x: l.x * cell.w, y: b.rect.y * cell.h - hz, w: l.w * cell.w, h: hz }, 'y', data);
-              borders('y', b.rect.y, l.x, l.x + l.w, false, data);
-            } else {
-              add({ x: b.rect.x * cell.w - wz, y: l.y * cell.h, w: wz, h: l.h * cell.h }, 'x', data);
-              borders('x', b.rect.x, l.y, l.y + l.h, false, data);
-              borders('x', b.rect.x, l.y, l.y + l.h, true, data);
-            }
+            if (side) sepAt(l.x, l.w, b.rect.y, data);
+            else splitAt(b.rect.x, l.y, l.h, data);
           }
         }
-        // Lane boundaries (ADR 0064), like pane boundaries: the right
-        // (lower) part of the left (upper) lane's last column (row). A
-        // 1-row lane (a borderless script pane, ADR 0065) keeps its row:
-        // the handle goes on the upper part of the lower lane's first row
-        // then, and two 1-row lanes get none.
+        // Lane boundaries (ADR 0064). A 1-row lane (a bare script pane,
+        // ADR 0065) keeps its row: the handle goes on the upper part of
+        // the lower lane's first row then, and two 1-row lanes get none.
         for (let k = 0; k + 1 < dock.lanes.length; k++) {
           const outer = dock.lanes[k]!;
           const inner = dock.lanes[k + 1]!;
@@ -1788,37 +1833,40 @@ export class Cockpit {
           const first = towardEdge ? outer.rect : inner.rect;
           const second = towardEdge ? inner.rect : outer.rect;
           const data = { dock: dock.id, outer: String(outer.index), inner: String(inner.index) };
-          if (side) {
-            add({ x: (first.x + first.w) * cell.w - wz, y: first.y * cell.h, w: wz, h: first.h * cell.h }, 'x', data);
-            borders('x', first.x + first.w, first.y, first.y + first.h, false, data);
-            borders('x', first.x + first.w, first.y, first.y + first.h, true, data);
-          } else if (first.h > 1) {
-            add({ x: first.x * cell.w, y: (first.y + first.h) * cell.h - hz, w: first.w * cell.w, h: hz }, 'y', data);
-            borders('y', first.y + first.h, first.x, first.x + first.w, false, data);
-          } else if (second.h > 1) {
-            add({ x: second.x * cell.w, y: second.y * cell.h, w: second.w * cell.w, h: hz }, 'y', data);
-          }
+          if (side) splitAt(first.x + first.w, first.y, first.h, data);
+          else if (first.h > 1 && second.h > 1) sepAt(first.x, first.w, first.y + first.h, data);
+          else if (first.h > 1) add({ x: first.x * cell.w, y: (first.y + first.h) * cell.h - hz, w: first.w * cell.w, h: hz }, 'y', 'sep', data);
+          else if (second.h > 1) add({ x: second.x * cell.w, y: second.y * cell.h, w: second.w * cell.w, h: hz }, 'y', 'sep', data);
         }
-        // Span stack ↔ lanes (ADR 0067), like a pane boundary: the lower
-        // (right) part of the last row (column) before the boundary, across
-        // the whole dock.
+        // Span stack ↔ lanes (ADR 0067), like a pane boundary, across the whole dock.
         const g = dock.region;
         for (const sp of g ? dock.spans : []) {
           const data = { dock: dock.id, span: sp.side };
           const at = sp.side === 'head' ? (side ? g!.y : g!.x) : side ? g!.y + g!.h : g!.x + g!.w;
-          if (side) {
-            add({ x: d.x * cell.w, y: at * cell.h - hz, w: d.w * cell.w, h: hz }, 'y', data);
-            borders('y', at, d.x, d.x + d.w, false, data);
-          } else {
-            add({ x: at * cell.w - wz, y: d.y * cell.h, w: wz, h: d.h * cell.h }, 'x', data);
-            borders('x', at, d.y, d.y + d.h, false, data);
-            borders('x', at, d.y, d.y + d.h, true, data);
-          }
+          if (side) sepAt(d.x, d.w, at, data);
+          else splitAt(at, d.y, d.h, data);
         }
       }
     }
     this.handlesEl.replaceChildren(frag);
   }
+
+  /** Marks the edge strip of `dock` hot (its handle hovered or dragged), or none. */
+  private markEdge(): void {
+    const d = this.drag;
+    const dragged = d && d.kind === 'dock' ? d.dock : null;
+    this.dockEls.setHot(dragged ?? (this.drag ? null : this.hoverEdge));
+  }
+
+  /** The pointer moved onto another element: an edge handle under it lights its dock's strip. */
+  private readonly onPointerOver = (e: PointerEvent): void => {
+    const t = e.type === 'pointerleave' ? null : (e.target as HTMLElement | null);
+    const h = t?.closest?.<HTMLElement>('.wc-handle[data-kind="edge"]');
+    const dock = (h?.dataset.dock as DockId | undefined) ?? null;
+    if (dock === this.hoverEdge) return;
+    this.hoverEdge = dock;
+    this.markEdge();
+  };
 
   // ------------------------------------------------------------- pointers
 
@@ -1970,7 +2018,10 @@ export class Cockpit {
         const rest = lanes.slice(0, -1).reduce((n, l) => n + cross(l), 0);
         this.drag = { kind: 'dock', dock, lane: innermost.index, rest, min: innermost.min, pointerId: e.pointerId, base };
       }
+      this.hotHandle = handleKey(handle);
+      handle.toggleAttribute('data-hot', true);
       this.showShield(handle.dataset.axis!);
+      this.markEdge();
     } else {
       return;
     }
@@ -1998,12 +2049,13 @@ export class Cockpit {
 
   /**
    * True when `t` (pressed at cockpit row `row`) is the top content row of
-   * a borderless, ordinary script pane, and not one of its text fields or
+   * an ordinary script pane with no title row outside its content
+   * (`data-titled`: borderless, or bare in a dock), and not one of its text fields or
    * its scroll indicator: a soft grip (ADR 0065).
    */
   private softGrip(t: HTMLElement, row: number): boolean {
     const pane = t.closest<HTMLElement>('.wc-pane-script');
-    if (!pane || pane.hasAttribute('data-framed') || !this.el.contains(pane)) return false;
+    if (!pane || pane.hasAttribute('data-titled') || !this.el.contains(pane)) return false;
     const id = pane.dataset.pane as PaneId;
     if (this.temps.has(id) || !this.present.has(id)) return false;
     if (t.closest('.wc-spane-field, .wc-spane-more, .wc-pane-close, .wc-pane-btn, .wc-float-handle')) return false;
@@ -2207,6 +2259,9 @@ export class Cockpit {
 
   private endDrag(): void {
     this.drag = null;
+    this.hotHandle = null;
+    for (const h of this.handlesEl.querySelectorAll('[data-hot]')) h.removeAttribute('data-hot');
+    this.markEdge();
     this.preview = null;
     this.tempPreview = null;
     this.ghosts.clear();
@@ -2333,7 +2388,7 @@ export class Cockpit {
       if (!low && pos < cross - depth) return undefined;
       const room = side ? r.game.w - GAME_MIN_COLS : r.game.h - GAME_MIN_ROWS;
       const size = Math.min(defaultDockSize(dock), room);
-      if (size < paneCrossMin(id, dock, isTemp || paneSettingsOf(s.panes, id).border)) return undefined;
+      if (size < paneCrossMin(id, dock, isTemp || !this.bare.has(id))) return undefined;
       // The low (left/upper) band faces the screen edge in the left/top dock.
       const towardEdge = low === (dock === 'left' || dock === 'top');
       const at = towardEdge ? lane.index : lane.index + 1;
@@ -2358,7 +2413,7 @@ export class Cockpit {
       }
       const key = `${id}|${dock.id}|${side}|${index}|${r.cols}x${r.rows}`;
       if (!this.ghosts.has(key)) {
-        const res = allocate({ layout: moved, panes: s.panes, present: this.present, cols: r.cols, rows: r.rows, barCells: this.inputBar, squeezeSides: this.squeezeSides });
+        const res = allocate({ layout: moved, panes: s.panes, present: this.present, cols: r.cols, rows: r.rows, barCells: this.inputBar, squeezeSides: this.squeezeSides, bare: this.bare });
         this.ghosts.set(key, res.panes.find((p) => p.id === id)?.rect ?? null);
       }
       const d = dock.rect;
@@ -2462,7 +2517,7 @@ export class Cockpit {
         const room = side ? r.game.w - GAME_MIN_COLS : r.game.h - GAME_MIN_ROWS;
         const size = Math.min(defaultDockSize(shown.id), room);
         const at = edgeLane.index + 1;
-        if (size < paneCrossMin(id, shown.id, paneSettingsOf(s.panes, id).border) || isNoopNewLane(layout, id, shown.id, at)) return null;
+        if (size < paneCrossMin(id, shown.id, !this.bare.has(id)) || isNoopNewLane(layout, id, shown.id, at)) return null;
         const l = edgeLane.rect;
         const edge = shown.id === 'left' ? l.x + l.w : shown.id === 'right' ? l.x : shown.id === 'top' ? l.y + l.h : l.y;
         const bar = side
@@ -2503,9 +2558,21 @@ export class Cockpit {
   }
 }
 
-/** A shown lane of only borderless script panes: a bar (ADR 0065). */
+/** A shown lane of only bare script panes (no heading, ADR 0178): a bar (ADR 0065). */
 function isBarLane(lane: LaneBox, r: LayoutResult): boolean {
-  return lane.panes.every((id) => isScriptPaneId(id) && r.panes.some((p) => p.id === id && !p.framed));
+  return lane.panes.every((id) => isScriptPaneId(id) && r.panes.some((p) => p.id === id && p.docked?.head === 0));
+}
+
+/** Sets a hover button's slot from the cross (layout.css `--slot`), writing only on a change. */
+function setSlot(el: HTMLElement, slot: number): void {
+  const v = String(slot);
+  if (el.style.getPropertyValue('--slot') !== v) el.style.setProperty('--slot', v);
+}
+
+/** What identifies a resize handle across renders (its boundary), for `data-hot`. */
+function handleKey(h: HTMLElement): string {
+  const d = h.dataset;
+  return [d.dock, d.a, d.b, d.outer, d.inner, d.span].map((v) => v ?? '').join('|');
 }
 
 const sameRect = (a: Rect, b: Rect): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
