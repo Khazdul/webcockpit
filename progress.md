@@ -87,6 +87,7 @@
 | 81 | Layout presets, tokens in Comm, shared own images | Released 0.25.0 (2026-11-29; its presets replaced by stage 83's Default and own layouts); the owner's two-browser test of shared own images is still to do; ADRs 0174–0177 | `docs/stages/81-presets-and-comm-tokens.md` |
 | 82 | The dock as one unit | Released 0.25.0 (2026-11-29) with stage 83's follow-up: Iron, Braid, Light with Paper, the Dock popup, the weather's rims; ADR 0178 | `docs/stages/82-the-dock-as-one-unit.md` |
 | 83 | Dock follow-up (the owner's feedback on stage 82) | Released 0.25.0 (2026-11-29): smooth dock resize, a grip texture on hovered headings, Iron's inside as the lantern, dock columns and splits (ADR 0179; settings version 12), docking from anywhere over a dock, the Docks tab in Settings, Default and three own layouts. The owner will come back to the docks' visual parts | `docs/stages/83-dock-follow-up.md` |
+| 84 | Characters: your characters on the start page | Planned (2026-11-29): mockup round 3 approved, spec in the stage file, ADR 0180 | `docs/stages/84-characters.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -206,6 +207,19 @@ with no stage of their own. Remove a line when it is done.
   refuse that in a worktree.
 
 ## Session log
+
+### 2026-11-29 (night) — Stage 84 planned: Characters
+
+- **Done:** the owner's brief for a Characters page (start menu, logged
+  in only, own characters, snapshot never live; stats as %B Base, %b
+  Rerolled, Trained, Age, %G Current). Three mockup rounds
+  (`notes/research/characters-mockups/`), variant B chosen, round 3
+  approved ("Det här ser bra ut. Kör vidare."). Spec and parts A–F in
+  `docs/stages/84-characters.md`; ADR 0180 (sync kind `character`, merge
+  per part, collected only while logged in, %B/%b in the login poll).
+- **Next:** stage 84 part A (played-time code, rent line variants), then B.
+- **Open:** whether older clients skip an unknown sync kind (part B).
+- **Commits:** fbee51e5, 4e82914e, f62f1dca, and this one.
 
 ### 2026-11-29 (evening) — Release 0.25.0
 
