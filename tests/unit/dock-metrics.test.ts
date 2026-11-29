@@ -70,6 +70,10 @@ describe('themeMetrics', () => {
     expect(m.marks.map((k) => k.px)).toEqual([2, 2, 2, 2, 2, 2]);
     expect(m.free).toBe(4);
     expect(m.surfaceGap).toBe(16);
+    // A strip a little thinner keeps the body's halves a hairline each; the free and inner px give way.
+    const t = themeMetrics('iron', 18, 2);
+    expect(t.marks.map((k) => [k.role, k.px])).toEqual([['contour', 2], ['hair-game', 2], ['body-game', 2], ['body-pane', 2], ['hair-pane', 2], ['contour', 2]]);
+    expect(t.free + (t.E - t.surfaceGap)).toBe(6);
   });
 
   it('whole device px for dpr 1, 1.25, 1.5, 2 and font sizes 6 to 32, on every text grid; one E for both orientations (square joints)', () => {

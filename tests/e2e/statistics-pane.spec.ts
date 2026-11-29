@@ -71,7 +71,7 @@ test('switched on before any run: a centred float over the game text with the em
   // Its buttons: Colour, Border, Background and the cross; no Gear.
   await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
   await expect(pane(page).locator('.wc-pane-btn-gear')).toHaveCount(0);
-  await expect(pane(page).locator('.wc-pane-btn')).toHaveCount(3);
+  await expect(pane(page).locator('.wc-pane-btn:not(.wc-pane-btn-dock)')).toHaveCount(3);
   await expect(field(page)).toBeFocused();
   // Off again from the popup: hidden, and the auto place is kept.
   await togglePane(page);

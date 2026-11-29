@@ -2,7 +2,9 @@
 // with a toggle switch, the built-in panes first (PANE_IDS order, without
 // MENU_HIDDEN: the UI pane, ADR 0167), then
 // the running script panes under a "Script panes" subhead (label and a
-// dim script name). Under them the "Layouts" section (stage 81, ADR 0175):
+// dim script name). Under them the "Docks" section (stage 82, ADR 0178):
+// the dock look's rows, the same component as the Dock popup
+// (dock-look.ts). Then the "Layouts" section (stage 81, ADR 0175):
 // one row per preset (src/layout/presets.ts), applied at once with a
 // click, the one the current layout matches marked with a dot; and
 // "Previous layout" while the last preset's undo slot differs from what
@@ -14,7 +16,7 @@
 //
 // It takes the focus when it opens, on its first row (ADR 0108): Esc
 // closes and gives the game its keys back; ↑↓ move between the rows and
-// buttons; Enter or Space press the focused one; Tab and Shift+Tab wrap
+// buttons (a Docks row counts as one; ←→ change it); Enter or Space press the focused one; Tab and Shift+Tab wrap
 // inside it (popup.ts). A click on a row keeps the focus on that row.
 
 import { activePreset, applyPreset, hasPreviousLayout, restorePreviousLayout } from '../layout/preset-state';
@@ -23,6 +25,7 @@ import { MENU_HIDDEN, PANE_IDS, PANE_LABELS, type PaneId } from '../layout/types
 import type { ScriptPaneInfo } from '../layout/cockpit';
 import type { SettingsStore } from '../settings';
 import { paneSettingsOf } from '../settings/types';
+import { DockLookControls } from './dock-look';
 import { arrowFocus, closeButton, plainKey, popupPanel } from './popup';
 
 /** The running script panes, following changes (the cockpit's). */
@@ -82,6 +85,7 @@ export class PanesPopup {
   readonly el: HTMLDivElement;
   private readonly o: PanesPopupOptions;
   private readonly list: HTMLDivElement;
+  private readonly docks: DockLookControls;
   private readonly layouts: HTMLDivElement;
   private readonly presetBtns = new Map<string, HTMLButtonElement>();
   private readonly prevBtn: HTMLButtonElement;
@@ -101,10 +105,17 @@ export class PanesPopup {
     head.append(title, closeButton(doc, () => o.close(true)));
     this.list = doc.createElement('div');
     this.list.className = 'wc-pop-list';
+    const docks = doc.createElement('div');
+    docks.className = 'wc-pop-docks';
+    const dockSub = doc.createElement('div');
+    dockSub.className = 'wc-pop-sub';
+    dockSub.textContent = 'Docks';
+    this.docks = new DockLookControls({ doc, settings: o.settings });
+    docks.append(dockSub, this.docks.el);
     this.layouts = doc.createElement('div');
     this.layouts.className = 'wc-pop-layouts';
     this.prevBtn = this.buildLayouts();
-    this.el.append(head, this.list, this.layouts);
+    this.el.append(head, this.list, docks, this.layouts);
     this.el.addEventListener('keydown', this.onKey);
     this.offs.push(
       o.settings.subscribe(() => this.draw()),
@@ -168,9 +179,11 @@ export class PanesPopup {
       this.o.close(true);
       return;
     }
-    const items = [...this.list.querySelectorAll<HTMLElement>('button'), ...this.layouts.querySelectorAll<HTMLElement>('button')].filter(
-      (b) => !b.hidden,
-    );
+    const items = [
+      ...this.list.querySelectorAll<HTMLElement>('button'),
+      ...this.docks.rows(),
+      ...this.layouts.querySelectorAll<HTMLElement>('button'),
+    ].filter((b) => !b.hidden);
     if (plainKey(e) && arrowFocus(e, items)) e.preventDefault();
   };
 
@@ -243,6 +256,7 @@ export class PanesPopup {
 
   dispose(): void {
     for (const off of this.offs.splice(0)) off();
+    this.docks.dispose();
     this.el.remove();
   }
 }

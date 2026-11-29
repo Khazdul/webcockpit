@@ -1,0 +1,219 @@
+/* Iron, the dark page (ADR 0178; stage 82 part B; the approved mock 31
+ * "Lyktans kant", notes/research/dock-mockups/round3-src/variants/31.css).
+ *
+ * The edge toward the game and the input row is round 1's 05 iron band
+ * alone: a dark contour, a lit and a shadowed hairline round a body whose
+ * game half is a shade darker than its pane half (what makes the band
+ * ribbed rather than smooth: the owner's feedback 4), a dark contour, and
+ * the small shadow the band casts on the paper. Every stripe is a whole
+ * device px from the dock layer's strip profile (dock-themes/metrics.ts,
+ * written as `--strip-*` and `--mark-*`). The light comes from the
+ * screen's top left: the game-side hairline is lit on the right and bottom
+ * docks' strips (`data-side` l, t), the pane-side one on the left and top
+ * docks' (r, b). The arms in the joints are the same strips clipped on the
+ * diagonal, so the band turns every corner as a clean mitre.
+ *
+ * Inside: a nearly even dark paper (a flat lift of the lamp, a hint of
+ * fibre, a slow wash of black, anchored to the screen so it runs on from
+ * dock to dock), scored separators (a dark line with a lit lower lip), a
+ * dim pool of light round each title that has faded out before the pane's
+ * edge.
+ *
+ * Only the dark page: a light dock (`data-light`, Paper) keeps the base
+ * look of docks.css until part F. Child combinators only, scoped to the
+ * cockpit's `data-dock-theme`. The trap of docks.css holds: nothing here
+ * goes on `.wc-dock` or the cockpit but custom properties. */
+
+/* ------------------------------------------------------------ tokens */
+
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) {
+  /* The pen: the lamp's hue, a little paler. */
+  --iron-pen: oklch(from var(--lamp) 0.8 calc(c * 0.75) h);
+  /* The sheet's tone over the tint's fill. */
+  --iron-lift: color-mix(in srgb, var(--lamp) 4%, transparent);
+  /* The band: round 1's 05 (the lantern's iron, its lit and shadowed edge). */
+  --iron-body: var(--iron);
+  --iron-lit: color-mix(in srgb, var(--iron-hi) 80%, transparent);
+  --iron-dark: var(--iron-lo);
+  --iron-contour: rgb(0 0 0 / 0.9);
+  /* The separators: a score and its lip. */
+  --iron-score: rgb(0 0 0 / 0.6);
+  --iron-lip: color-mix(in srgb, var(--iron-pen) 15%, transparent);
+}
+
+.wc-cockpit[data-dock-theme="iron"][data-dock-bg="clear"] > .wc-dock:not([data-light]) {
+  /* No sheet to score: pen lines with a dark lip. */
+  --iron-score: color-mix(in srgb, var(--iron-pen) 30%, transparent);
+  --iron-lip: rgb(0 0 0 / 0.55);
+}
+
+/* Plain: the lamp is the candle; a touch paler pen and a touch more lift. */
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-tint="black"]:not([data-light]) {
+  --iron-pen: oklch(from var(--lamp) 0.75 calc(c * 0.72) h);
+  --iron-lift: color-mix(in srgb, var(--lamp) 5.5%, transparent);
+}
+
+/* ----------------------------------------------------- the paper */
+
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) > .wc-dock-surface > .wc-dock-tex {
+  background: var(--iron-lift);
+}
+
+/* Fibres: the lamp's colour through a fine, stretched noise, very faint. */
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) > .wc-dock-surface > .wc-dock-tex::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--lamp);
+  opacity: 0.028;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.016 .1' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.8 -0.85'/%3E%3CfeGaussianBlur stdDeviation='1.2'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23g)'/%3E%3C/svg%3E") calc(-1 * var(--dock-x, 0px)) calc(-1 * var(--dock-y, 0px)) / 320px 320px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.016 .1' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.8 -0.85'/%3E%3CfeGaussianBlur stdDeviation='1.2'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23g)'/%3E%3C/svg%3E") calc(-1 * var(--dock-x, 0px)) calc(-1 * var(--dock-y, 0px)) / 320px 320px;
+}
+
+/* The wash: a slow, uneven shade of black. */
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) > .wc-dock-surface > .wc-dock-light {
+  background: #000;
+  opacity: 0.2;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0022 .003' numOctaves='2' seed='21' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 -1.2'/%3E%3C/filter%3E%3Crect width='900' height='900' filter='url(%23g)'/%3E%3C/svg%3E") calc(-1 * var(--dock-x, 0px)) calc(-1 * var(--dock-y, 0px)) / 900px 900px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0022 .003' numOctaves='2' seed='21' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 -1.2'/%3E%3C/filter%3E%3Crect width='900' height='900' filter='url(%23g)'/%3E%3C/svg%3E") calc(-1 * var(--dock-x, 0px)) calc(-1 * var(--dock-y, 0px)) / 900px 900px;
+}
+
+/* Glass: the sheet thinner, so the weather shows through. */
+.wc-cockpit[data-dock-theme="iron"][data-dock-bg="glass"] > .wc-dock:not([data-light]) > .wc-dock-surface > .wc-dock-tex {
+  opacity: 0.65;
+}
+
+.wc-cockpit[data-dock-theme="iron"][data-dock-bg="glass"] > .wc-dock:not([data-light]) > .wc-dock-surface > .wc-dock-light {
+  opacity: 0.13;
+}
+
+/* ------------------------------------------------------- the band */
+
+/* A strip lies down: x along it, y across it, the game at the bottom. The
+ * stops, from the bottom (the game) up: p0 the band's start (after the free
+ * px), p1 the game-side hairline, p2 the body's game half, p3 its pane
+ * half, p4 the pane-side hairline, p5 the second contour, p6 the band's
+ * end; above it the surface. A thin strip without contours (metrics.ts)
+ * falls back to hairlines round the body. */
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) > .wc-dock-edge,
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) > .wc-dock-joint > .wc-dock-arm > .wc-dock-edge {
+  --p0: var(--strip-band-at, 0px);
+  --p1: var(--mark-hair-game-at, var(--p0));
+  --p2: var(--mark-body-game-at, var(--p1));
+  --p3: var(--mark-body-pane-at, var(--p2));
+  --p4: var(--mark-hair-pane-at, var(--p3));
+  --p5: var(--mark-contour-2-at, calc(var(--p4) + var(--mark-hair-pane, 0px)));
+  --p6: calc(var(--strip-band-at, 0px) + var(--strip-band, 0px));
+  --h-game: var(--iron-dark);
+  --h-pane: var(--iron-lit);
+  /* The shadow the band casts on the paper (none when clear: no paper). */
+  --iron-cast: rgb(0 0 0 / 0.34) var(--p6), rgb(0 0 0 / 0.1) 100%;
+}
+
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) > .wc-dock-edge:is([data-side="l"], [data-side="t"]),
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) > .wc-dock-joint > .wc-dock-arm > .wc-dock-edge:is([data-side="l"], [data-side="t"]) {
+  --h-game: var(--iron-lit);
+  --h-pane: var(--iron-dark);
+}
+
+.wc-cockpit[data-dock-theme="iron"][data-dock-bg="clear"] > .wc-dock:not([data-light]) > .wc-dock-edge,
+.wc-cockpit[data-dock-theme="iron"][data-dock-bg="clear"] > .wc-dock:not([data-light]) > .wc-dock-joint > .wc-dock-arm > .wc-dock-edge {
+  --iron-cast: transparent var(--p6);
+}
+
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) > .wc-dock-edge > .wc-dock-edge-bg,
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) > .wc-dock-joint > .wc-dock-arm > .wc-dock-edge > .wc-dock-edge-bg {
+  background:
+    /* contours and hairlines, and the cast shadow above */
+    linear-gradient(to top,
+      transparent var(--p0),
+      var(--iron-contour) var(--p0) var(--p1),
+      var(--h-game) var(--p1) var(--p2),
+      transparent var(--p2) var(--p4),
+      var(--h-pane) var(--p4) var(--p5),
+      var(--iron-contour) var(--p5) var(--p6),
+      var(--iron-cast)),
+    /* the ribbing: the game half darker, the pane half lighter */
+    linear-gradient(to top,
+      transparent var(--p1),
+      rgb(0 0 0 / 0.12) var(--p1) var(--p3),
+      rgb(255 255 255 / 0.07) var(--p3) var(--p5),
+      transparent var(--p5)),
+    /* the iron */
+    linear-gradient(to top,
+      transparent var(--p1),
+      var(--iron-body) var(--p1) var(--p5),
+      transparent var(--p5));
+}
+
+/* The base's hairline goes; the grip is an amber line down the middle of
+ * the iron while the edge's handle is under the pointer or dragged. */
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) > .wc-dock-edge > .wc-dock-edge-line,
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) > .wc-dock-joint > .wc-dock-arm > .wc-dock-edge > .wc-dock-edge-line {
+  display: none;
+}
+
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) > .wc-dock-edge[data-hot] > .wc-dock-edge-line,
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) > .wc-dock-joint > .wc-dock-arm > .wc-dock-edge[data-hot] > .wc-dock-edge-line {
+  display: block;
+  bottom: var(--strip-grip-at, 0px);
+  height: var(--strip-grip, 2px);
+  background: var(--dock-hot);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--dock-hot) 75%, transparent);
+}
+
+/* ------------------------------------------------- the separators */
+
+/* Scored: a dark line with a lit lower lip, the same from end to end. */
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock:not([data-light]) > .wc-dock-sep {
+  background: var(--iron-score);
+  box-shadow: 0 var(--hair, 1px) 0 var(--iron-lip);
+}
+
+/* The grips inside a dock: the separator's handle in amber with a glow,
+ * the lane split's faint line. */
+.wc-cockpit[data-dock-theme="iron"] > .wc-handles > .wc-handle[data-kind="sep"]::after {
+  box-shadow: 0 0 6px color-mix(in srgb, var(--c-accent) 50%, transparent);
+}
+
+.wc-cockpit[data-dock-theme="iron"] > .wc-handles > .wc-handle[data-kind="split"]::after {
+  background: color-mix(in srgb, var(--c-accent) 40%, transparent);
+}
+
+/* ---------------------------------------------------- the headings */
+
+/* The title: candle ink with a soft halo; behind it a dim pool of light,
+ * an ellipse round the title that has faded to nothing at its own box. Its
+ * box reaches at most as far left as the title stands from the pane's edge
+ * (`--dock-title-x`), so nothing is cut there: no step left of the title
+ * (owner feedback 2, twice). */
+.wc-cockpit[data-dock-theme="iron"] > .wc-pane[data-docked]:not([data-light]) > .wc-pane-head > .wc-pane-head-t {
+  z-index: 0;
+  color: color-mix(in srgb, var(--lamp) 75%, #fff);
+  text-shadow: 0 0 calc(0.5 * var(--cell-h)) color-mix(in srgb, var(--lamp) 40%, transparent);
+}
+
+.wc-cockpit[data-dock-theme="iron"] > .wc-pane[data-docked]:not([data-light]) > .wc-pane-head > .wc-pane-head-t::before {
+  --reach: min(var(--cell-w), var(--dock-title-x, 0px));
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--reach));
+  right: calc(-1 * var(--reach));
+  pointer-events: none;
+  background: radial-gradient(ellipse closest-side,
+    color-mix(in srgb, var(--lamp) 11%, transparent),
+    color-mix(in srgb, var(--lamp) 4.2%, transparent) 55%,
+    transparent);
+}
+
+/* Clear: nothing behind a heading; the base's dark halo keeps the title apart from the weather. */
+.wc-cockpit[data-dock-theme="iron"][data-dock-bg="clear"] > .wc-pane[data-docked]:not([data-light]) > .wc-pane-head > .wc-pane-head-t {
+  text-shadow: 0 0 2px #000, 0 0 5px #000, 0 1px 1px #000;
+}
+
+.wc-cockpit[data-dock-theme="iron"][data-dock-bg="clear"] > .wc-pane[data-docked]:not([data-light]) > .wc-pane-head > .wc-pane-head-t::before {
+  display: none;
+}

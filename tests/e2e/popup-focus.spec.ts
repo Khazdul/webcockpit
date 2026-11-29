@@ -191,3 +191,32 @@ test('a macro opens a popup with the focus in it', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(field(page)).toBeFocused();
 });
+
+test('the Dock popup (stage 82) takes the focus on its first row; Tab cycles in it; Esc and a click outside give the keys back', async ({ page }) => {
+  await offline(page);
+  const pane = page.locator('.wc-pane[data-docked][data-titled]').filter({ has: page.locator('> .wc-pane-btn-dock') }).first();
+  const b = (await pane.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 3, b.y + 4);
+  await pane.locator('> .wc-pane-btn-dock').click();
+  const pop = page.locator('.wc-pop-dock');
+  await expect(pop).toBeVisible();
+  // The first row's chosen swatch (the close X is not the first stop).
+  await expect(pop.locator('.wc-dk-sw[aria-checked="true"]')).toBeFocused();
+  for (let i = 0; i < 10; i++) {
+    await page.keyboard.press(i % 3 === 2 ? 'Shift+Tab' : 'Tab');
+    expect(await focusIn(page, '.wc-pop-dock')).toBe(true);
+  }
+  // Page Down stays in it.
+  await page.keyboard.press('PageDown');
+  expect(await focusIn(page, '.wc-pop-dock')).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(anyPop(page)).toHaveCount(0);
+  await expect(field(page)).toBeFocused();
+  // Opened again, a click in the game closes it (a bar popup stays; this one is a dropdown of its button).
+  await page.mouse.move(b.x + b.width / 3, b.y + 4);
+  await pane.locator('> .wc-pane-btn-dock').click();
+  await expect(pop).toBeVisible();
+  await page.locator('.wc-output').click({ position: { x: 20, y: 20 } });
+  await expect(anyPop(page)).toHaveCount(0);
+  await expect(field(page)).toBeFocused();
+});

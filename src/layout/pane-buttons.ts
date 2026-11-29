@@ -9,6 +9,16 @@
 //   framed:      … [Gear][Colour][Border][Background][ × ]▕   the last cell is the corner's
 //   borderless:  … [Gear][Colour][Border][Background][ × ]    the cross at the right edge
 //
+// A docked pane (ADR 0178, the owner's decision 10) shows none of the
+// pane's own look buttons: its heading has the Gear (where the pane has
+// one), the Dock button and the cross, the cross at the right edge:
+//
+//   docked:      … [Gear][Dock][ × ]    the title fades under the set on hover
+//
+// The Dock button opens the Dock popup (src/menubar/dock-look.ts), which
+// changes the look of every dock at once. It exists where the cockpit has
+// a dock handler (the App with a menu bar), like the Gear.
+//
 // The Gear (stage 30 S6, ADR 0095 addendum 30c) is on the Map, Comm,
 // Timers, Group and Character (stage 77) panes only (`GEAR_PANES`), where the cockpit has a gear
 // handler (the App's settings popups): it opens the pane's settings popup.
@@ -39,8 +49,8 @@ import { PANE_TINTS } from '../theme/presets';
 /** The buttons from the left, Colour first; the cross comes after them. */
 export const PANE_LOOKS: readonly PaneLook[] = ['color', 'border', 'glass'];
 
-/** A hover button: a look button or the Gear (left of them). */
-export type PaneButton = PaneLook | 'gear';
+/** A hover button: a look button, the Gear (left of them) or the Dock button (docked panes only). */
+export type PaneButton = PaneLook | 'gear' | 'dock';
 
 /** The panes with a Gear (their settings popup, ADR 0107). */
 export const GEAR_PANES: readonly string[] = ['map', 'comm', 'timers', 'group', 'character'];
@@ -48,10 +58,31 @@ export const GEAR_PANES: readonly string[] = ['map', 'comm', 'timers', 'group', 
 /** True when pane `id` has a Gear. */
 export const hasGear = (id: string): boolean => GEAR_PANES.includes(id);
 
-/** A pane's hover buttons from the left: the Gear first where it has one. */
-export function paneButtons(gear: boolean): readonly PaneButton[] {
-  return gear ? ['gear', ...PANE_LOOKS] : PANE_LOOKS;
+/**
+ * A pane's hover buttons from the left: the Gear first where it has one,
+ * then the Dock button where there is one, then the look buttons. A
+ * floating pane shows the Gear and the look buttons, a docked one the Gear
+ * and the Dock button (`floatButtons`, `dockedButtons`).
+ */
+export function paneButtons(gear: boolean, dock = false): readonly PaneButton[] {
+  return [...(gear ? (['gear'] as const) : []), ...(dock ? (['dock'] as const) : []), ...PANE_LOOKS];
 }
+
+/** The buttons a floating pane shows, from the left: all but the Dock button. */
+export const floatButtons = <T extends { what: PaneButton }>(btns: readonly T[]): T[] => btns.filter((b) => b.what !== 'dock');
+
+/** The buttons a docked pane shows, from the left: the Gear and the Dock button (no look buttons). */
+export const dockedButtons = <T extends { what: PaneButton }>(btns: readonly T[]): T[] => btns.filter((b) => b.what === 'gear' || b.what === 'dock');
+
+/** The Dock button's tooltip and aria-label. */
+export const DOCK_LABEL = 'Dock look';
+
+/**
+ * The slot from the cross (0: next to it) of each of a docked pane's
+ * buttons `set` (from the left, as `dockedButtons` gives them): the last
+ * one next to the cross.
+ */
+export const dockedSlot = (set: readonly { what: PaneButton }[], what: PaneButton): number => set.length - 1 - set.findIndex((b) => b.what === what);
 
 /** The Gear's tooltip and aria-label: `Comm settings`. */
 export const gearLabel = (paneLabel: string): string => `${paneLabel} settings`;
@@ -127,8 +158,13 @@ export function hoverFit(
   return { fit, cover: hoodEnd > 0 && x < hoodEnd - 1e-6 ? x : null };
 }
 
-/** The slot from the cross (0: next to it) of button `what`, for its CSS place; the Gear's is 3. */
+/**
+ * The slot from the cross (0: next to it) of button `what` on a floating
+ * pane, for its CSS place; the Gear's is 3. (The Dock button is a docked
+ * pane's, `dockedSlot`; 0 here.)
+ */
 export function lookSlot(what: PaneButton): number {
+  if (what === 'dock') return 0;
   return what === 'gear' ? PANE_LOOKS.length : PANE_LOOKS.length - 1 - PANE_LOOKS.indexOf(what);
 }
 
@@ -142,6 +178,17 @@ export const GEAR_ICON =
   '<circle cx="12" cy="12" r="8.2" stroke-width="3.6" stroke-dasharray="3.2 3.24"/>' +
   '<circle cx="12" cy="12" r="5.6" stroke-width="2.4"/>' +
   '<circle cx="12" cy="12" r="1.9" stroke-width="2"/>' +
+  '</svg>';
+
+/**
+ * The Dock button's icon: a side bar beside a window. viewBox 12 × 12, the
+ * window the Border icon's rounded outline (a little wider than high), the
+ * bar a filled strip inside its right side; no ids.
+ */
+export const DOCK_ICON =
+  '<svg viewBox="0 0 12 12" aria-hidden="true">' +
+  '<rect x="1" y="2" width="10" height="8" rx="2" fill="none" stroke="currentColor" stroke-width="1.25"/>' +
+  '<path d="M7.25 2.6h1.5a1.65 1.65 0 0 1 1.65 1.65v3.5a1.65 1.65 0 0 1-1.65 1.65h-1.5z" fill="currentColor"/>' +
   '</svg>';
 
 /**

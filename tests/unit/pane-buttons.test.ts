@@ -1,6 +1,22 @@
 // Pane hover buttons (ADR 0095): labels, states and what fits.
 import { describe, expect, it } from 'vitest';
-import { CROSS_CELLS_BORDERLESS, CROSS_CELLS_FRAMED, LOOK_ICONS, PANE_LOOKS, hoverFit, lookButtonsFit, lookLabel, lookOn, lookSlot } from '../../src/layout/pane-buttons';
+import {
+  CROSS_CELLS_BORDERLESS,
+  CROSS_CELLS_FRAMED,
+  DOCK_ICON,
+  DOCK_LABEL,
+  LOOK_ICONS,
+  PANE_LOOKS,
+  dockedButtons,
+  dockedSlot,
+  floatButtons,
+  hoverFit,
+  lookButtonsFit,
+  lookLabel,
+  lookOn,
+  lookSlot,
+  paneButtons,
+} from '../../src/layout/pane-buttons';
 
 const P = { on: true, color: 'black' as const, border: true, glass: true };
 
@@ -55,7 +71,31 @@ describe('pane look buttons', () => {
     expect(hoverFit(100, 10, 4, 0, 0)).toEqual({ fit: 3, cover: null });
   });
 
+  it('a docked pane shows [Gear][Dock][ × ], a floating one the Gear and the look buttons (ADR 0178)', () => {
+    expect(paneButtons(false)).toEqual(['color', 'border', 'glass']);
+    expect(paneButtons(true)).toEqual(['gear', 'color', 'border', 'glass']);
+    expect(paneButtons(true, true)).toEqual(['gear', 'dock', 'color', 'border', 'glass']);
+    const all = paneButtons(true, true).map((what) => ({ what }));
+    expect(floatButtons(all).map((b) => b.what)).toEqual(['gear', 'color', 'border', 'glass']);
+    const set = dockedButtons(all);
+    expect(set.map((b) => b.what)).toEqual(['gear', 'dock']);
+    // The Dock button next to the cross, the Gear left of it; without a Gear the Dock button alone.
+    expect(dockedSlot(set, 'dock')).toBe(0);
+    expect(dockedSlot(set, 'gear')).toBe(1);
+    expect(dockedSlot(dockedButtons(paneButtons(false, true).map((what) => ({ what }))), 'dock')).toBe(0);
+    // A floating pane's slots are unchanged by the Dock button.
+    expect(lookSlot('gear')).toBe(3);
+    // Both fit a heading of seven cells (cross 3 + two buttons); the Dock button alone at five or six; none narrower.
+    expect(lookButtonsFit(70, 10, 0, CROSS_CELLS_BORDERLESS, 2, 0)).toBe(2);
+    expect(lookButtonsFit(60, 10, 0, CROSS_CELLS_BORDERLESS, 2, 0)).toBe(1);
+    expect(lookButtonsFit(50, 10, 0, CROSS_CELLS_BORDERLESS, 2, 0)).toBe(1);
+    expect(lookButtonsFit(40, 10, 0, CROSS_CELLS_BORDERLESS, 2, 0)).toBe(0);
+    expect(DOCK_LABEL).toBe('Dock look');
+  });
+
   it('icons are inline SVG or CSS, without ids (they repeat in every pane)', () => {
+    expect(DOCK_ICON).toMatch(/^<svg /);
+    expect(DOCK_ICON).not.toMatch(/\bid=/);
     for (const k of PANE_LOOKS) expect(LOOK_ICONS[k]).not.toMatch(/\bid=/);
     expect(LOOK_ICONS.border).toMatch(/^<svg /);
     expect(LOOK_ICONS.glass).toContain('wc-look-clear');
