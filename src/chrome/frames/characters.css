@@ -546,15 +546,6 @@
   text-align: left;
 }
 
-.wc-ch-tbl th small {
-  display: block;
-  margin-top: 3px;
-  font: 9.5px var(--wc-ch-mono);
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--lk-faint);
-}
-
 .wc-ch-tbl td {
   padding: 5px 6px;
   text-align: right;

@@ -626,17 +626,11 @@ function CharacterPage(p: {
             <thead>
               <tr>
                 <th />
-                <th>
-                  Base<small>%B</small>
-                </th>
-                <th>
-                  Rerolled<small>%b</small>
-                </th>
+                <th>Base</th>
+                <th>Rerolled</th>
                 <th>Trained</th>
                 <th>Age</th>
-                <th>
-                  Current<small>%G</small>
-                </th>
+                <th>Current</th>
               </tr>
             </thead>
             <tbody>
