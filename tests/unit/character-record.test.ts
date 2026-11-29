@@ -52,7 +52,7 @@ function rastaFields(o: { level?: string; years?: string; g?: string; citizen?: 
 }
 
 /** A login poll's answer text (between the sentinels). */
-const loginAnswer = (fields = rastaFields(), base = RASTA_B, rerolled = RASTA_B, played = '1,652'): string[] => [[...fields, ...ANSWER_VITALS, base, rerolled, played].join(INFO_SEPARATOR) + INFO_SEPARATOR];
+const loginAnswer = (fields = rastaFields(), base = RASTA_B, rerolled = RASTA_B, played = '1674'): string[] => [[...fields, ...ANSWER_VITALS, base, rerolled, played].join(INFO_SEPARATOR) + INFO_SEPARATOR];
 const laterAnswer = (fields = rastaFields()): string[] => [[...fields, ...ANSWER_VITALS].join(INFO_SEPARATOR) + INFO_SEPARATOR];
 
 describe('the login poll form (part A: %B, %b and %P)', () => {
@@ -61,7 +61,9 @@ describe('the login poll form (part A: %B, %b and %P)', () => {
   });
   it('reads %B, %b and %P after the vitals; a later poll has none', () => {
     const a = parsePollAnswer(loginAnswer())!;
-    expect(a.login).toEqual({ base: st(RASTA_B), rerolled: st(RASTA_B), playedHours: 1652 });
+    // %P measured live 2026-11-29: `[1674]` (whole hours, no comma); a comma is read too.
+    expect(a.login).toEqual({ base: st(RASTA_B), rerolled: st(RASTA_B), playedHours: 1674 });
+    expect(parsePollAnswer(loginAnswer(undefined, RASTA_B, RASTA_B, '1,674'))!.login?.playedHours).toBe(1674);
     expect(a.info.abilities.dex.unaffected).toBe(11);
     expect(a.vitals.hp).toBe(357);
     expect(parsePollAnswer(laterAnswer())!.login).toBeUndefined();
@@ -300,7 +302,7 @@ describe('the write moments (spec §2, an injected clock)', () => {
       age: { years: 58, months: 9, days: 19 },
       stats: { base: st(RASTA_B), rerolled: st(RASTA_B), current: st(RASTA_G) },
       purse: { gold: 380, silver: 5, copper: 49 },
-      played: { hours: 1652 },
+      played: { hours: 1674 },
       room: { name: 'Orc Sleeping Warrens', area: 'Goblin-town', id: 15653542 },
       height: 'four feet eleven',
       weight: 'eight stone and five pounds',

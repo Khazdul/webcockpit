@@ -268,7 +268,7 @@ describe('InfoPoll: the login poll asks %B, %b and %P (stage 84, ADR 0180)', () 
     expect(answerFits({ cols: 80, rows: 24 }, 0, LOGIN_ANSWER_CHARS)).toBe(true);
     expect(answerFits({ cols: 80, rows: 17 }, 0, LOGIN_ANSWER_CHARS)).toBe(false);
     // The measured fields (Rasta's sample with his %B and %b) stay under the estimate.
-    const sample = [...ANSWER_FIELDS, '357', '375', '88', '121', '68', '112', 'Str:14 Int:15 Wis:16 Dex:8 Con:10 Wil:16 Per:8', 'Str:14 Int:15 Wis:16 Dex:8 Con:10 Wil:16 Per:8', '1652'].join(' | ');
+    const sample = [...ANSWER_FIELDS, '357', '375', '88', '121', '68', '112', 'Str:14 Int:15 Wis:16 Dex:8 Con:10 Wil:16 Per:8', 'Str:14 Int:15 Wis:16 Dex:8 Con:10 Wil:16 Per:8', '1674'].join(' | ');
     expect(sample.replace(/\x1b\[[0-9;]*m/g, '').length + 30).toBeLessThan(LOGIN_ANSWER_CHARS);
   });
 });
