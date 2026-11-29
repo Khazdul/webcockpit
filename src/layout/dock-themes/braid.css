@@ -20,9 +20,9 @@
  * pane's edge. The rules are Iron's under this theme's attribute (iron.css
  * is scoped to Iron alone).
  *
- * Only the dark page: a light dock (`data-light`, Paper) keeps the base look
- * of docks.css and the plain straight cut until part F. Child combinators
- * only. The trap of docks.css holds: nothing here goes on `.wc-dock` or the
+ * Paper (`data-light`, part F) has its own section at the end: the same
+ * structure in pewter and brass, as the lantern's Paper (ADR 0123). Child
+ * combinators only. The trap of docks.css holds: nothing here goes on `.wc-dock` or the
  * cockpit but custom properties. */
 
 /* ------------------------------------------------------------ tokens */
@@ -206,5 +206,185 @@
 }
 
 .wc-cockpit[data-dock-theme="braid"][data-dock-bg="clear"] > .wc-pane[data-docked]:not([data-light]) > .wc-pane-head > .wc-pane-head-t::before {
+  display: none;
+}
+
+/* ======================================================================
+ * Paper: the braid in brass and pewter (stage 82 part F; as the lantern's
+ * "Tenn och mässing", ADR 0123 "Paper", layout.css "Paper"). A light dock
+ * (`data-light`: any dock on a light page; its tint a pale wash of its hue)
+ * keeps the dark page's structure: the braid floats over the game with the
+ * surface cut to its contour (the same clip), the edge line a hairline of
+ * the pen on the panes' side, scored separators, a pool behind each title.
+ * The light of the dark page becomes the metal and ink of the lantern's
+ * Paper: the pen is the tint's brass (Plain, Orange, Red) or pewter (the
+ * cool tints, Grey) between the lantern's `--iron` and `--iron-lo`, so the
+ * braid stands from the page about as the lantern's band does; it casts a
+ * small warm shadow instead of a glow. Inside the paper is the lantern's
+ * parchment (a warm white over the tint's wash, fibres in the dark metal,
+ * a slow umber wash), the separators are engraved (a dark line with a
+ * white lower lip), the title is the hood's engraved ink with a white lip,
+ * over a pool of white light (the lantern's spot under the hood). The
+ * tokens `--iron*`, `--engrave`, `--ink`, `--shade` are the light dock's
+ * (layout.css). */
+
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] {
+  /* The pen: the lantern's metal, its strands outlined in the engraving. */
+  --braid-pen: var(--iron);
+  --braid-hair: color-mix(in srgb, var(--engrave) 40%, transparent);
+  /* The braid's shadow on the game and the paper. */
+  --braid-cast: rgb(50 35 10 / 0.32);
+  /* The parchment's light over the tint's wash. */
+  --braid-lift: rgb(255 253 245 / 0.34);
+  /* The separators: an engraved line and its white lip. */
+  --braid-score: color-mix(in srgb, var(--iron-lo) 34%, transparent);
+  --braid-lip: rgb(255 255 255 / 0.65);
+}
+
+.wc-cockpit[data-dock-theme="braid"][data-dock-bg="clear"] > .wc-dock[data-light] {
+  /* No sheet: the score in the pen with a light lip that keeps it off the sky. */
+  --braid-score: color-mix(in srgb, var(--braid-pen) 40%, transparent);
+  --braid-lip: rgb(255 253 245 / 0.6);
+}
+
+/* ----------------------------------------------------- the parchment */
+
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > .wc-dock-surface > .wc-dock-tex {
+  background: var(--braid-lift);
+}
+
+/* Fibres: the dark metal through the dark page's noise, very faint. */
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > .wc-dock-surface > .wc-dock-tex::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--iron-lo);
+  opacity: 0.05;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.016 .1' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.8 -0.85'/%3E%3CfeGaussianBlur stdDeviation='1.2'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23g)'/%3E%3C/svg%3E") calc(-1 * var(--dock-x, 0px)) calc(-1 * var(--dock-y, 0px)) / 320px 320px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.016 .1' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.8 -0.85'/%3E%3CfeGaussianBlur stdDeviation='1.2'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23g)'/%3E%3C/svg%3E") calc(-1 * var(--dock-x, 0px)) calc(-1 * var(--dock-y, 0px)) / 320px 320px;
+}
+
+/* The wash: the lantern window's umber edge shade, slow and uneven. */
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > .wc-dock-surface > .wc-dock-light {
+  background: #7a5a2a;
+  opacity: 0.05;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0022 .003' numOctaves='2' seed='21' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 -1.2'/%3E%3C/filter%3E%3Crect width='900' height='900' filter='url(%23g)'/%3E%3C/svg%3E") calc(-1 * var(--dock-x, 0px)) calc(-1 * var(--dock-y, 0px)) / 900px 900px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0022 .003' numOctaves='2' seed='21' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 -1.2'/%3E%3C/filter%3E%3Crect width='900' height='900' filter='url(%23g)'/%3E%3C/svg%3E") calc(-1 * var(--dock-x, 0px)) calc(-1 * var(--dock-y, 0px)) / 900px 900px;
+}
+
+/* Glass: the sheet thinner, so the weather shows through. */
+.wc-cockpit[data-dock-theme="braid"][data-dock-bg="glass"] > .wc-dock[data-light] > .wc-dock-surface > .wc-dock-tex {
+  opacity: 0.65;
+}
+
+.wc-cockpit[data-dock-theme="braid"][data-dock-bg="glass"] > .wc-dock[data-light] > .wc-dock-surface > .wc-dock-light {
+  opacity: 0.035;
+}
+
+/* ------------------------------------------------------- the braid */
+
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > .wc-dock-edge > .wc-dock-edge-orn {
+  background: var(--braid-pen);
+  -webkit-mask: var(--braid-band) calc(-1 * var(--braid-phase, 0px)) 0 / calc(var(--braid-per, 40px) * var(--braid-periods)) 100% repeat-x;
+  mask: var(--braid-band) calc(-1 * var(--braid-phase, 0px)) 0 / calc(var(--braid-per, 40px) * var(--braid-periods)) 100% repeat-x;
+}
+
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > .wc-dock-joint > .wc-dock-arm > .wc-dock-edge > .wc-dock-edge-orn {
+  display: none;
+}
+
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > .wc-dock-edge > .wc-dock-edge-line,
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > .wc-dock-joint > .wc-dock-arm > .wc-dock-edge > .wc-dock-edge-line {
+  bottom: var(--mark-line-at, var(--g, 0px));
+  height: var(--mark-line, var(--hair, 1px));
+  background: var(--braid-hair);
+}
+
+/* Hot: the line in amber, two hairlines over the lane's edge; no glow on
+ * paper (it reads as a smudge, ADR 0123), a white lip instead. */
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > .wc-dock-edge[data-hot] > .wc-dock-edge-line,
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > .wc-dock-joint > .wc-dock-arm > .wc-dock-edge[data-hot] > .wc-dock-edge-line {
+  bottom: var(--strip-grip-at, 0px);
+  height: var(--strip-grip, 2px);
+  background: var(--dock-hot);
+  box-shadow: 0 0 0 var(--hair, 1px) rgb(255 255 255 / 0.55);
+}
+
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > .wc-dock-joint > i {
+  --m: calc(var(--braid-margin) * var(--edge) / 10);
+  --sz: calc(var(--edge) + 2 * var(--m));
+  background: var(--braid-pen);
+  -webkit-mask: var(--braid-corner) calc(-1 * var(--m)) calc(-1 * var(--m)) / var(--sz) var(--sz) no-repeat;
+  mask: var(--braid-corner) calc(-1 * var(--m)) calc(-1 * var(--m)) / var(--sz) var(--sz) no-repeat;
+}
+
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > .wc-dock-joint[data-kind="concave"] > i {
+  -webkit-mask-image: var(--braid-elbow);
+  mask-image: var(--braid-elbow);
+}
+
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > .wc-dock-joint[data-corner="tl"] > i {
+  transform: scale(-1, 1);
+}
+
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > .wc-dock-joint[data-corner="bl"] > i {
+  transform: scale(-1, -1);
+}
+
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > .wc-dock-joint[data-corner="br"][data-kind="convex"] > i {
+  transform: scale(1, -1);
+}
+
+/* The braid casts the lantern's small warm shadow on what lies under it
+ * (the strips are turned, so the shadow is round, not offset). */
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > :is(.wc-dock-edge, .wc-dock-joint) {
+  filter: drop-shadow(0 0 0.4px var(--engrave)) drop-shadow(0 0 0.4px var(--engrave)) drop-shadow(0 0 1px var(--braid-cast));
+}
+
+/* Clear: no surface; the braid on a light halo that keeps it off the sky. */
+.wc-cockpit[data-dock-theme="braid"][data-dock-bg="clear"] > .wc-dock[data-light] > :is(.wc-dock-edge, .wc-dock-joint) {
+  filter: drop-shadow(0 0 0.4px var(--engrave)) drop-shadow(0 0 0.4px var(--engrave)) drop-shadow(0 0 1.5px rgb(255 253 245 / 0.9));
+}
+
+/* ------------------------------------------------- the separators */
+
+.wc-cockpit[data-dock-theme="braid"] > .wc-dock[data-light] > .wc-dock-sep {
+  background: var(--braid-score);
+  box-shadow: 0 var(--hair, 1px) 0 var(--braid-lip);
+}
+
+/* ---------------------------------------------------- the headings */
+
+/* The title: the hood's engraved ink (a white lip under it); behind it a
+ * pool of white light, the lantern's spot under the hood, that has faded
+ * to nothing at its own box (no step left of the title, as on the dark page). */
+.wc-cockpit[data-dock-theme="braid"] > .wc-pane[data-docked][data-light] > .wc-pane-head > .wc-pane-head-t {
+  z-index: 0;
+  color: var(--ink);
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.7);
+}
+
+.wc-cockpit[data-dock-theme="braid"] > .wc-pane[data-docked][data-light] > .wc-pane-head > .wc-pane-head-t::before {
+  --reach: min(var(--cell-w), var(--dock-title-x, 0px));
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--reach));
+  right: calc(-1 * var(--reach));
+  pointer-events: none;
+  background: radial-gradient(ellipse closest-side,
+    rgb(255 255 255 / 0.5),
+    rgb(255 255 255 / 0.2) 55%,
+    transparent);
+}
+
+/* Clear: nothing behind a heading; a parchment halo keeps the title off the sky. */
+.wc-cockpit[data-dock-theme="braid"][data-dock-bg="clear"] > .wc-pane[data-docked][data-light] > .wc-pane-head > .wc-pane-head-t {
+  text-shadow: 0 0 2px rgb(255 253 245), 0 0 5px rgb(255 253 245 / 0.8), 0 1px 0 rgb(255 255 255 / 0.7);
+}
+
+.wc-cockpit[data-dock-theme="braid"][data-dock-bg="clear"] > .wc-pane[data-docked][data-light] > .wc-pane-head > .wc-pane-head-t::before {
   display: none;
 }

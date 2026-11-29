@@ -349,3 +349,14 @@ The bundled `panebar` script is removed; the menu bar's Panes popup (ADR
 pane once (ADR 0111). The Lua API of this ADR (`getPanes`, `setPaneOn`,
 `sysPanesChanged`, `short`, `border`, `lane = "own"`, the soft grip, the
 shades) stays as it is.
+
+## Addendum: bare script panes in a dock (stage 82, 2026-11-29, ADR 0178)
+
+A docked pane no longer has a lantern frame; it gets a one-row heading.
+A script pane whose script calls `createPane` with `border = false` is
+*bare* in a dock: no heading, so 1-row bars stay 1 row. The flag is the
+script's own argument on this run (carried from `createPane` to the
+surface on every run), not the user's stored Border setting, which now
+only affects the floating look. Bare panes keep the half-cell insets.
+The player has no `createPane` arguments and takes a script pane as bare
+when its recorded stored border is off.

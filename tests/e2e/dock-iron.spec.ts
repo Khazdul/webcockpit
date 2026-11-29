@@ -9,6 +9,11 @@
 // default (glass), themed, clear, border off, all four docks, the narrow
 // input row, a warm and a cool tint, the hot edge, and a joint at device
 // scale 1 and 2.
+//
+// Part F, Paper: the same band in the lantern's Paper metal (engraved
+// contours, a white lit hairline, the metal's ribbed halves), parchment
+// inside, engraved separators, the titles in dark ink. Contrast is read
+// from screenshots (82-f-iron-*.png with WC_SHOTS).
 import { type Page, expect, test } from '@playwright/test';
 import { dprTest, expectDpr } from './dpr';
 
@@ -313,4 +318,190 @@ test.describe('stage pictures', () => {
       await ctx.close();
     });
   }
+});
+
+/** Paper `#f4ecd8`, no weather, the four docks; one pane (UI) floating over the game, as the lantern to compare with. */
+async function paper(page: Page, look: Record<string, unknown> = {}): Promise<void> {
+  await page.evaluate(
+    (l) =>
+      window.__wc!.settings.update({
+        weather: { enabled: false },
+        appearance: { bg: '#f4ecd8', fg: '#000000', font: 'hack', size: 17 },
+        dockLook: { theme: 'iron', color: 'black', border: true, background: 'glass', ...l },
+      }),
+    look,
+  );
+  await expect(page.locator('.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light]').first()).toBeAttached();
+}
+
+async function floatUi(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    window.__wc!.settings.update((d) => {
+      for (const k of ['left', 'right', 'top', 'bottom'] as const) {
+        const D = d.layout.docks[k];
+        for (const l of D.lanes) l.panes = l.panes.filter((p) => p.id !== 'ui');
+        D.lanes = D.lanes.filter((l) => l.panes.length > 0);
+        D.head = D.head.filter((p) => p.id !== 'ui');
+        D.tail = D.tail.filter((p) => p.id !== 'ui');
+      }
+      d.layout.floating = d.layout.floating.filter((f) => f.id !== 'ui');
+      d.layout.floating.push({ id: 'ui', x: 70, y: 12, w: 36, h: 9 });
+      d.panes.ui.on = true;
+      // Framed (a new profile's UI pane is borderless): the lantern on Paper.
+      d.panes.ui.border = true;
+    }),
+  );
+  await expect(page.locator('.wc-pane[data-pane="ui"][data-framed][data-light]')).toHaveCount(1);
+}
+
+const lum = (c: Rgb): number => {
+  const f = (v: number) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+};
+const ratio = (a: Rgb, b: Rgb): number => {
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number];
+  return (x + 0.05) / (y + 0.05);
+};
+
+test.describe('Iron on Paper', () => {
+  test.use({ viewport: { width: 1600, height: 900 } });
+
+  test("a heading's ink reads ≥ 4.5 against the parchment behind it, in glass and themed", async ({ page }) => {
+    await demo(page);
+    await fourDocks(page);
+    for (const bg of ['glass', 'themed'] as const) {
+      await paper(page, { background: bg });
+      await expect(page.locator(`.wc-cockpit[data-dock-bg="${bg}"]`)).toHaveCount(1);
+      await page.mouse.move(800, 450);
+      await page.waitForTimeout(300);
+      for (const id of ['group', 'comm', 'character', 'timers', 'map']) {
+        const t = await page.locator(`.wc-pane[data-pane="${id}"] .wc-pane-head-t`).evaluate((e) => {
+          const r = e.getBoundingClientRect();
+          return { x: r.x, y: r.y, w: r.width, h: r.height, ink: getComputedStyle(e).color };
+        });
+        // The surface behind the title: its whole row read from the screen (pool and paper), the lightest and the darkest pixel.
+        const row = await devicePixels(page, { x: Math.round(t.x), y: Math.round(t.y), width: Math.round(t.w), height: Math.round(t.h) });
+        const ink = await page.evaluate((c) => {
+          const cv = document.createElement('canvas');
+          cv.width = cv.height = 1;
+          const g = cv.getContext('2d')!;
+          g.fillStyle = c;
+          g.fillRect(0, 0, 1, 1);
+          return Array.from(g.getImageData(0, 0, 1, 1).data.slice(0, 3));
+        }, t.ink);
+        // The background is the row's top line (above the glyphs).
+        const bgs = Array.from({ length: row.w }, (_, x) => row.at(x, 0));
+        const worst = Math.min(...bgs.map((b) => ratio(ink as Rgb, b)));
+        expect(worst, `${bg} ${id} ink ${t.ink} bg ${hex(bgs[0]!)}`).toBeGreaterThanOrEqual(4.5);
+        // Dark ink on a light sheet.
+        expect(lum(ink as Rgb)).toBeLessThan(0.1);
+      }
+    }
+  });
+
+  test('the band is light metal with engraved contours, a white lit hairline and ribbed halves; separators are quiet', async ({ page }) => {
+    await demo(page);
+    await paper(page, { background: 'themed' });
+    await fourDocks(page);
+    await expect.poll(async () => (await stripBox(page, 'right', 'l')).w).toBe(10);
+    await page.mouse.move(800, 450);
+    await page.waitForTimeout(300);
+    const s = await stripBox(page, 'right', 'l');
+    const row = await devicePixels(page, { x: s.x, y: Math.round(s.y + s.h * 0.6), width: s.w + 4, height: 1 });
+    const g = Array.from({ length: row.w }, (_, i) => row.at(i, 0));
+    // From the game: 2 free px (the page), contour, lit hairline, body game half, pane half, dark hairline, contour, paper.
+    const [page0, , c1, lit, bodyG, bodyP, dark, c2] = g as Rgb[];
+    const surface = g[g.length - 1]!;
+    const L = (c: Rgb) => lum(c);
+    expect(L(c1!), g.map(hex).join(' ')).toBeLessThan(0.05);
+    // The pane-side contour a softer shadow than the engraved outer one, still darker than the shadowed hairline.
+    expect(L(c2!), g.map(hex).join(' ')).toBeGreaterThan(L(c1!));
+    expect(L(c2!), g.map(hex).join(' ')).toBeLessThan(L(dark!));
+    // The metal is mid-light: well darker than the page, well lighter than the contours.
+    expect(L(bodyG!)).toBeGreaterThan(0.15);
+    expect(L(bodyP!)).toBeLessThan(L(page0!) * 0.8);
+    // Ribbed: the pane half lighter than the game half; the lit hairline the lightest stripe, the dark one below the body.
+    expect(L(bodyP!)).toBeGreaterThan(L(bodyG!) * 1.08);
+    expect(L(lit!)).toBeGreaterThan(L(bodyP!));
+    expect(L(dark!)).toBeLessThan(L(bodyG!));
+    // Plain on Paper is brass: warm.
+    expect(bodyG![0]).toBeGreaterThan(bodyG![2]! + 10);
+    // The edge is visible against the surface, the surface still light.
+    expect(ratio(c1!, surface)).toBeGreaterThan(7);
+    expect(L(surface)).toBeGreaterThan(0.7);
+
+    // A separator: an engraved line that is visible but quiet against the sheet.
+    const sep = await page.locator('.wc-dock[data-dock="right"] > .wc-dock-sep').first().evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width };
+    });
+    const col = await devicePixels(page, { x: Math.round(sep.x + sep.w / 2), y: Math.round(sep.y) - 3, width: 1, height: 7 });
+    const cut = col.at(0, 3);
+    const above = col.at(0, 0);
+    const lip = col.at(0, 4);
+    const r = ratio(cut, above);
+    expect(r, `sep ${hex(cut)} on ${hex(above)}`).toBeGreaterThan(1.15);
+    expect(r, `sep ${hex(cut)} on ${hex(above)}`).toBeLessThan(2.2);
+    expect(L(lip)).toBeGreaterThanOrEqual(L(above) - 0.01);
+  });
+
+  test('clear has no shadow and no pool; border off removes band and separators; the dark page is unchanged', async ({ page }) => {
+    await demo(page);
+    await paper(page, { background: 'clear' });
+    await fourDocks(page);
+    const t = page.locator('.wc-pane[data-pane="map"] .wc-pane-head-t');
+    expect(await t.evaluate((e) => getComputedStyle(e, '::before').display)).toBe('none');
+    await paper(page, { background: 'themed' });
+    expect(await t.evaluate((e) => getComputedStyle(e, '::before').backgroundImage)).toMatch(/^radial-gradient\((ellipse )?closest-side/);
+    await paper(page, { border: false });
+    await expect(page.locator('.wc-cockpit[data-dock-border="off"]')).toHaveCount(1);
+    expect(await page.locator('.wc-dock > :is(.wc-dock-edge, .wc-dock-joint, .wc-dock-sep)').evaluateAll((els) => els.filter((e) => getComputedStyle(e).display !== 'none').length)).toBe(0);
+    await expect(t).toBeVisible();
+  });
+});
+
+test.describe('stage pictures, Paper', () => {
+  test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1600, height: 900 } });
+  test.skip(!SHOTS, 'WC_SHOTS not set');
+
+  const shot = async (page: Page, name: string): Promise<void> => {
+    await expect(page.locator('.wc-pane-map .wc-pane-content')).toHaveAttribute('data-map-state', /^(ready|loaded)$/, { timeout: 15_000 });
+    await page.mouse.move(500, 450);
+    await page.waitForTimeout(2500);
+    await page.screenshot({ path: `${SHOTS}/82-f-iron-${name}.png` });
+  };
+
+  test('Iron on Paper: default (glass), themed, clear, border off, all docks, tints; a floating lantern beside', async ({ page }) => {
+    test.setTimeout(120_000);
+    test.skip(test.info().project.name !== 'chromium', 'chromium only');
+    await demo(page);
+    // The new user's defaults on Paper (weather as it comes).
+    await page.evaluate(() => window.__wc!.settings.update({ appearance: { bg: '#f4ecd8', fg: '#000000' } }));
+    await floatUi(page);
+    await shot(page, 'default');
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'themed' } }));
+    await shot(page, 'themed');
+    await fourDocks(page);
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'glass' } }));
+    await shot(page, 'all-docks');
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'themed' } }));
+    await shot(page, 'all-docks-themed');
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'clear' } }));
+    await shot(page, 'clear');
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'glass', border: false } }));
+    await shot(page, 'border-off');
+    await page.evaluate(() => window.__wc!.settings.update((d) => {
+        d.dockLook = { ...d.dockLook, border: true, background: 'themed', color: 'orange' };
+        d.panes.ui.color = 'orange';
+      }));
+    await shot(page, 'tint-orange');
+    await page.evaluate(() => window.__wc!.settings.update((d) => {
+        d.dockLook = { ...d.dockLook, color: 'blue' };
+        d.panes.ui.color = 'blue';
+      }));
+    await shot(page, 'tint-blue');
+  });
 });

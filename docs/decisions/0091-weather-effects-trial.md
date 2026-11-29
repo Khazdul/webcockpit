@@ -1553,3 +1553,16 @@ incapacitated, dying), which wins. `Group.Remove` of your id, a new
 `Group.Set`, a reset and a new character clear it. (First tracked in the
 bridge itself, 0.1.70: `Group.Set` comes at login, before the effects are
 loaded, so it never learned your id. The model is always running.)
+
+## Addendum: docks as one surface (stage 82, 2026-11-29, ADR 0178)
+
+Each shown dock is one more scene entry `dock:<id>` with `rims`, the
+stretches of its outline that face the game and the input row; with
+`rims` a pane has square corners and never a plate or hood. Docked
+panes are sent as borderless panes without a fill. Glints, beam hits,
+the sun's lift, splashes, drips, eaves, lightning ledges and fog wisps
+land on rims only; snow clings sparsely down side rims because no dock
+has a game-facing top in the usual layouts. Dock shadows, rivulets,
+the braid's contour and light round a mitre are deferred. The dock's
+glass blur sits once per dock on its surface element; the whole-device-
+pixel rules hold for the dock's edge strips and joints.

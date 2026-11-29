@@ -478,7 +478,7 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
       }
       // The map's order is the docks' order in the DOM (a new dock goes after the last).
       const order = [...docks.keys()];
-      const braid = look.theme === 'braid' ? braidCut(f, m, dpr, look.border && !light) : null;
+      const braid = look.theme === 'braid' ? braidCut(f, m, dpr, look.border) : null;
       for (const k of f.docks) {
         const later = f.docks.filter((o) => order.indexOf(o.id) > order.indexOf(k.id));
         syncDock(docks.get(k.id)!, k, f, vars, light, look.color, gap, reachUnder(k, later), braid);
@@ -550,7 +550,8 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
 
 /**
  * Braid's runs and lane (part E2): the strips' periods (always, for the
- * band's tiles) and, when `cut` (border on, the dark page), the lane the
+ * band's tiles) and, when `cut` (border on; the dark page and Paper, part
+ * F), the lane the
  * surface's contour clip is drawn for; null lane: the plain cut.
  */
 interface BraidCut {

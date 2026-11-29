@@ -1,6 +1,6 @@
 # 0178 — The dock as one unit
 
-- Status: Accepted (2026-11-29); not yet built (stage 82)
+- Status: Accepted (2026-11-29); built in stage 82 (2026-11-29 night run), see the stage file's "Decisions made in the build"
 - Related: stage 82 (`docs/stages/82-the-dock-as-one-unit.md` and its
   plan file). Amends ADR 0123 (the lantern frame now belongs to
   floating panes only), ADR 0095 (hover buttons on a docked pane), ADR

@@ -452,3 +452,12 @@ fifth), and the owner picked **B, half the glow, without the polish**:
 - Cost: none (a smaller static shadow). The mockup (a scratch script that
   injected the five variants, not kept) and its pick are in the stage 77
   file, "Owner feedback".
+
+## The lantern belongs to floating panes (stage 82, 2026-11-29, ADR 0178)
+
+Docked panes no longer wear the lantern frame. A dock is one unit with
+one border toward the game in one of three themes (Iron, the default,
+whose band is round 1's lantern-wall profile; Braid; Light), each with a
+Paper counterpart translated as this ADR's Paper section translated the
+lantern (brass for Plain, Orange and Red, pewter for the cool tints;
+dark ink titles with a white lip). Floating panes are unchanged.

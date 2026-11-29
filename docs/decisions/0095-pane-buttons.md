@@ -282,3 +282,13 @@ opens the pane's settings popup beside the pane.
 - **Cost:** the last twelve cells of a framed pane's top row (eleven
   borderless) are covered on hover on the four panes, two more than
   before.
+
+## Addendum: docked panes (stage 82, 2026-11-29, ADR 0178)
+
+A docked pane's heading shows on hover its Gear (where it has one), one
+Dock button ("Dock look") and the cross; a narrow heading drops the
+Gear first, then the Dock button, and the title fades under the set.
+The Dock button opens the Dock look popup (Theme, Colour, Border,
+Background, acting on all docks). Colour, Border and Background are not
+offered on a docked pane: its own stored look is kept and returns when
+it floats. Floating panes keep the buttons above unchanged.
