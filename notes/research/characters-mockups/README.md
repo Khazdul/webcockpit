@@ -98,6 +98,80 @@ modifiers.
 - The picker is drawn with its real classes (stage 80) on desktop only; the
   phone's own look page is not drawn.
 
+## Round 2 (2026-11-29): the ledger (variant B) only
+
+Open `round2.html` (1.3 MB, no network). `round1.html` is unchanged. There
+is no variant switch now. The screen switch has Start menu, Overview, Character page,
+Change portrait and Phone. The address is `#page.hallas`, `#phone.rasta`, …
+(add `.bare` for the stage alone).
+
+### The owner's changes
+
+1. Overview: the `%G` values are plain (no green or red). The subtitle "as the
+   game last told it, last played first" and the footer "Green and red …"
+   are gone. The head says "olorin · 10 characters", and the foot only "122
+   runs in History · kept with your account".
+2. Page: ABILITIES became **STATS**, with the owner's definitions. The columns are:
+   Base `%B` (at creation), Rerolled `%b` (after a reroll), Trained
+   (`%G` − age, rounded), Age (`help age`'s ability modifier, linear between
+   the brackets by the race's factor, one decimal, `·` for 0), and Current `%G`.
+   A changed Rerolled or Trained value is lit. A one-line legend under the table
+   gives the definitions.
+3. The snapshot strip with the green dot is gone; a faint "As of 29 Nov
+   16:57" sits at the very bottom right of the page.
+4. The "xp · tp to level 75" text is gone. The level ring sits on the
+   portrait's lower right corner, like a token's ring. The portrait grew from 132 to
+   178 px (116 on the phone).
+5. The Timeline is at the top right, with Notes and Remove under it. The
+   rest is two columns under the head: Age and Stats, then Life and
+   belongings and Whereabouts. Everything is still on one 1440 × 900 screen.
+6. Phone: the same, in one column: head (with the ring on the portrait),
+   Age, Stats, Life and belongings, Whereabouts, Timeline, Notes, Remove,
+   "As of".
+
+### The stats under the definitions
+
+The age modifier is the one the Character pane's table uses
+(`src/gmcp/age.ts`, `AGE_MODIFIERS.abilities`, interpolated as `ageAt`). It
+is copied into the mockup. Rasta (orc, 58 y 9 m 19 d, 2nd age, 68 % of the way
+to the 3rd) gets age +1.0 +1.0 · +0.3 +1.0 +1.0 +0.3. With his real `%G` 16 16
+16 11 12 16 8, that makes him **Trained 15 15 16 11 11 15 8**. Since his Base and
+Rerolled are both 14 15 16 8 10 16 8, he has trained Str +1, Dex +3 and Con +1,
+and neglected Wil −1. The invented characters come from
+`build/gen-data2.mjs` (Base, Rerolled and Trained chosen, then `%G` =
+round(Trained + age)):
+
+- **Rerolled:** Azrubel, Brokkr and Dorlas (each with a "Rerolled: …" line in the timeline).
+- **Trained:** Azrubel, Aldereth, Brokkr, Hallas (Wil +2, Per −1), Dorlas and Nimloth.
+- **Untouched:** Hrodgar, Lugrash and Gittan.
+
+### Screens (`img/r2-*.jpg`)
+
+| File | Shows |
+|---|---|
+| `r2-start.jpg` | The start menu with the Characters row (unchanged from round 1) |
+| `r2-overview.jpg` | The ten slips, plain `%G` |
+| `r2-page.jpg` | Rasta's page |
+| `r2-page-hallas.jpg` | Hallas (6th age: negative ages, trained Wil and Per) |
+| `r2-page-brokkr.jpg` | Brokkr (rerolled and trained, empty notes) |
+| `r2-picker.jpg` | The look picker over the page |
+| `r2-phone.jpg`, `r2-phone-scroll.jpg` | Phone: overview and page, top and scrolled to the end |
+
+### Decided here
+
+- Age is shown to one decimal, but Trained is computed from the unrounded
+  modifier. So Hallas's Str reads 14 (current), −1.5 (age), 15 (trained),
+  not 16: the true modifier is −1.46.
+- A changed Rerolled or Trained value is lit (brighter), not coloured.
+- On the phone, the Timeline comes after Whereabouts (not straight after
+  the head), so the order reads as on the desktop's left half first.
+- The overview slips keep "L74" as text (the ring is on the page only).
+
+Build: `node build/gen-data2.mjs`, `node build/build.mjs 2`,
+`node build/shoot.mjs 2` (from this folder's parent paths as above). Round
+2's own sources are `data2.js`, `mock2.js`, `mock2.css` and `shell2.js`.
+`build.mjs` and `shoot.mjs` take `2` for round 2.
+
 ### How it is made (`build/`)
 
     WC_E2E_PORT=5487 npx vite --port 5487 --strictPort      # never 5173

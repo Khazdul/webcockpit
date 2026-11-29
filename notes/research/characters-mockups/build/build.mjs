@@ -1,4 +1,4 @@
-// Builds notes/research/characters-mockups/round1.html from build/skel/
+// Builds notes/research/characters-mockups/round1.html (or round2.html with `2`) from build/skel/
 // (capture.spec.ts, portraits.mjs), data.js, mock.js, mock.css and the shell.
 // One self-contained file: fonts, sky, portraits and CSS inline, no network.
 //
@@ -8,6 +8,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const R2 = process.argv[2] === '2';
+const sfx = R2 ? '2' : '';
 const root = path.resolve(here, '..');
 const repo = path.resolve(root, '../../..');
 const skel = (f) => path.join(here, 'skel', f);
@@ -60,7 +62,7 @@ const each = (fn) => ({ d: fn('d'), p: fn('p') });
 const tok = (dir, id) => 'data:image/webp;base64,' + b64(path.join(repo, 'public/tokens', dir, `${id}.webp`));
 const ORCS = ['orc-f-mohruuk', 'orc-f-scarred', 'orc-f-scout', 'orc-f-shaman', 'orc-f-snaga', 'orc-f-stabber', 'orc-f-warrior', 'orc-m-mohruuk', 'orc-m-renegade', 'orc-m-scarred', 'orc-m-shaman', 'orc-m-snaga', 'orc-m-stabber', 'orc-m-warrior', 'orc-m-warrior-2'];
 const DATA = {
-  css: fontCss + '\n' + realCss + '\n' + read(path.join(here, 'mock.css')),
+  css: fontCss + '\n' + realCss + '\n' + read(path.join(here, `mock${sfx}.css`)),
   attrs: each(htmlAttrs),
   skel: each((v) => ({ start: read(skel(`${v}-in.html`)), box: read(skel(`${v}-hist.html`)) })),
   sky: each((v) => 'data:image/jpeg;base64,' + b64(skel(`${v}-sky.jpg`))),
@@ -68,8 +70,8 @@ const DATA = {
   T: Object.fromEntries(ORCS.map((id) => [id, tok('t', id)])),
   TP: { 'elf-f-scout': tok('p', 'elf-f-scout') },
   map: 'data:image/png;base64,' + b64(path.join(repo, 'public/map/tilesets/previews/default.png')),
-  data: read(path.join(here, 'data.js')),
-  mock: read(path.join(here, 'mock.js')),
+  data: read(path.join(here, `data${sfx}.js`)),
+  mock: read(path.join(here, `mock${sfx}.js`)),
 };
 const json = (o) => JSON.stringify(o).replace(/<\/(script)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
 
@@ -78,7 +80,7 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Characters mockups round 1</title>
+<title>Characters mockups round ${R2 ? 2 : 1}</title>
 <style>
 ${read(path.join(here, 'shell.css'))}
 </style>
@@ -87,11 +89,11 @@ ${read(path.join(here, 'shell.css'))}
 <div class="sh-root" id="sh-root">
 <header class="sh-bar">
   <div class="sh-row">
-    <strong class="sh-title">Characters · round 1</strong>
-    <nav class="sh-seg" id="sh-var" aria-label="Variant">
+    <strong class="sh-title">Characters · round ${R2 ? '2 · the ledger (variant B)' : 1}</strong>
+    ${R2 ? '' : `<nav class="sh-seg" id="sh-var" aria-label="Variant">
       <button type="button" data-v="a">Variant A <small>the Character pane's language</small></button>
       <button type="button" data-v="b">Variant B <small>the start menu's ledger</small></button>
-    </nav>
+    </nav>`}
   </div>
   <div class="sh-row">
     <nav class="sh-tabs" id="sh-scr" aria-label="Screen">
@@ -110,10 +112,11 @@ ${read(path.join(here, 'shell.css'))}
 const MK_DATA = ${json(DATA)};
 </script>
 <script>
-${read(path.join(here, 'shell.js'))}
+${read(path.join(here, `shell${sfx}.js`))}
 </script>
 </body>
 </html>
 `;
-fs.writeFileSync(path.join(root, 'round1.html'), html);
-console.log('round1.html', (html.length / 1024).toFixed(0) + ' KB');
+const outName = R2 ? 'round2.html' : 'round1.html';
+fs.writeFileSync(path.join(root, outName), html);
+console.log(outName, (html.length / 1024).toFixed(0) + ' KB');

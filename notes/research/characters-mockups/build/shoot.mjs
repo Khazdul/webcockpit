@@ -1,10 +1,11 @@
-// Screenshots of every screen of round1.html into ../img/ (headless Chromium).
-//   node notes/research/characters-mockups/build/shoot.mjs [filter]
+// Screenshots of every screen of round1.html (or round2.html with `2`) into ../img/ (headless Chromium).
+//   node notes/research/characters-mockups/build/shoot.mjs [2] [filter]
 import { chromium } from '@playwright/test';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
-const file = pathToFileURL(path.join(here, '..', 'round1.html')).href;
+const R2 = process.argv[2] === '2';
+const file = pathToFileURL(path.join(here, '..', R2 ? 'round2.html' : 'round1.html')).href;
 const out = path.join(here, '..', 'img');
 const D = [1440, 900], P = [804, 844];
 const SHOTS = [
@@ -24,9 +25,19 @@ const SHOTS = [
   ['b-phone', 'b.phone.rasta', P],
   ['b-phone-scroll', 'b.phone.rasta.stats.scroll', P],
 ];
-const only = process.argv[2];
+const SHOTS2 = [
+  ['r2-start', 'start', D],
+  ['r2-overview', 'overview', D],
+  ['r2-page', 'page.rasta', D],
+  ['r2-page-hallas', 'page.hallas', D],
+  ['r2-page-brokkr', 'page.brokkr', D],
+  ['r2-picker', 'picker.rasta', D],
+  ['r2-phone', 'phone.rasta', P],
+  ['r2-phone-scroll', 'phone.rasta.scroll', P],
+];
+const only = process.argv[R2 ? 3 : 2];
 const browser = await chromium.launch();
-for (const [name, hash, [w, h]] of SHOTS) {
+for (const [name, hash, [w, h]] of R2 ? SHOTS2 : SHOTS) {
   if (only && !name.includes(only)) continue;
   const page = await browser.newPage({ viewport: { width: w, height: h } });
   await page.goto(`${file}#${hash}.bare`);
