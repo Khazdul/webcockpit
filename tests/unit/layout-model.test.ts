@@ -482,17 +482,19 @@ describe('splits (ADR 0179; the spans of ADR 0067)', () => {
     expect(weights(e, 'right', 0, 1)).toEqual([16, 17]);
     // A weight for the new part: the target keeps the rest of the track.
     expect(weights(splitPane(L(), 'group', 'timers', 'game', 10), 'right', 0, 1)).toEqual([23, 10]);
-    // A floating pane docks with the default for the axis.
+    // The new pane is as long as the pane it splits (stage 83 I2): the split takes the room that pane had.
     const f = splitPane(L(), 'map', 'ui', 'game');
     expect(shape(f, 'right')).toEqual([['character', 'timers', 'group', 'comm', [['ui'], ['map']]]]);
-    expect(desired(f, 'right', 'map')).toBe(20);
+    expect(desired(f, 'right', 'map')).toBe(desired(f, 'right', 'ui'));
+    expect(desired(f, 'right', 'ui')).toBe(desired(L(), 'right', 'ui'));
     expect(findFloat(f, 'map')).toBe(-1);
     everyPaneOnce(f);
-    // Across axes the desired size is reset; along the same axis it is kept.
+    // Across axes and along the same axis alike.
     const b = splitPane(movePane(setDesired(L(), { group: 14 }), 'comm', 'bottom', { track: 0 }, 0), 'group', 'comm', 'edge');
     expect(shape(b, 'bottom')).toEqual([[[['group'], ['comm']]]]);
-    expect(desired(b, 'bottom', 'group')).toBe(DEFAULT_BOTTOM_DESIRED);
-    expect(desired(splitPane(setDesired(L(), { group: 14 }), 'group', 'ui', 'game'), 'right', 'group')).toBe(14);
+    expect(desired(b, 'bottom', 'group')).toBe(desired(b, 'bottom', 'comm'));
+    const u = splitPane(setDesired(L(), { group: 14 }), 'group', 'ui', 'game');
+    expect(desired(u, 'right', 'group')).toBe(desired(u, 'right', 'ui'));
   });
 
   it('splitPane changes nothing for the pane itself, an unknown pane or a target that is not docked', () => {

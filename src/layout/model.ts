@@ -230,7 +230,9 @@ export function isNoopNewPart(m: LayoutModel, id: PaneId, dock: DockId, at: { tr
  * - a target inside a split gets a new part beside its own on that side
  *   (`moveToNewPart`, an equal share unless `weight` is given).
  *
- * `desired` follows the axis rule of `movePane`. Returns `m` when the
+ * `desired` follows the axis rule of `movePane` for a new part of a split
+ * that exists; a pane that splits another takes that pane's `desired`, so
+ * the split is as long as the pane was. Returns `m` when the
  * target is not docked, `id` is unknown or the target itself, or nothing
  * would change.
  */
@@ -242,6 +244,9 @@ export function splitPane(m: LayoutModel, id: PaneId, target: PaneId, side: 'edg
   const track = out.docks[at.dock].tracks[at.track]!;
   const kept = track.items[at.item] as DockPane;
   const entry = take(out, id, at.dock)!;
+  // As long as the pane it splits, so the split takes the room that pane had and the track's
+  // other panes keep theirs (stage 83 part I2).
+  entry.desired = kept.desired;
   const size = Math.max(2, track.size);
   const wNew = weight === undefined ? Math.floor(size / 2) : clamp(Math.round(weight), 1, size - 1);
   const mine: DockPart = { weight: size - wNew, panes: [kept] };
