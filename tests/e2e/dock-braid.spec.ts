@@ -2,12 +2,16 @@
 // braid floats over the game: no rule on the game side, and the surface
 // under it is cut to the braid's own contour (the surface's clip), so the
 // game shows between its scallops; the strands turn every corner; inside as
-// Iron. Border off removes braid and separators, the headings stay.
+// Iron. Border off removes braid and separators, the headings stay. On
+// Paper (part F) the same structure in the lantern's Paper metal: the braid
+// in the tint's brass or pewter with engraved outlines, cut to its contour,
+// engraved separators, the titles in the hood's ink over a white pool.
 //
 // WC_SHOTS=<dir> saves the stage pictures (docs/stages/img/82-e2-*.png):
 // the default (glass), themed, clear, border off, all four docks, the narrow
 // input row (the elbow), a warm and a cool tint, the hot edge, and a corner
-// at device scale 1 and 2.
+// at device scale 1 and 2; and 82-f-braid-*.png, Paper beside a floating
+// lantern (default, themed, all docks, clear, border off, two tints, a corner).
 import { type Page, expect, test } from '@playwright/test';
 
 const SHOTS = process.env.WC_SHOTS;
@@ -220,18 +224,172 @@ test.describe('Braid', () => {
     await expect(lines).toHaveCount(0);
   });
 
-  test('Paper keeps the base look: readable, a plain straight cut', async ({ page }) => {
+});
+
+/** WCAG contrast of two sRGB colours (0–255). */
+function contrast(a: readonly number[], b: readonly number[]): number {
+  const lum = (c: readonly number[]): number => {
+    const f = (v: number): number => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * f(c[0]!) + 0.7152 * f(c[1]!) + 0.0722 * f(c[2]!);
+  };
+  const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p) as [number, number];
+  return (x + 0.05) / (y + 0.05);
+}
+
+const PAPER = { bg: '#f4ecd8', fg: '#000000' };
+
+/** Paper as the owner's light page; one pane floats over the game in its lantern frame, to compare. */
+async function paper(page: Page): Promise<void> {
+  await page.evaluate((a) => window.__wc!.settings.update({ appearance: a }), PAPER);
+  await expect(page.locator('.wc-dock[data-light]').first()).toBeAttached();
+}
+
+async function floatUi(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    window.__wc!.settings.update((d) => {
+      for (const k of ['left', 'right', 'top', 'bottom'] as const) {
+        const D = d.layout.docks[k];
+        for (const l of D.lanes) l.panes = l.panes.filter((p) => p.id !== 'ui');
+        D.lanes = D.lanes.filter((l) => l.panes.length > 0);
+        D.head = D.head.filter((p) => p.id !== 'ui');
+        D.tail = D.tail.filter((p) => p.id !== 'ui');
+      }
+      d.layout.floating = d.layout.floating.filter((f) => f.id !== 'ui');
+      d.layout.floating.push({ id: 'ui', x: 72, y: 16, w: 34, h: 9 });
+      d.panes.ui.on = true;
+      d.panes.ui.border = true;
+      d.panes.ui.glass = true;
+    }),
+  );
+  await expect(page.locator('.wc-pane[data-pane="ui"][data-framed][data-light]')).toBeVisible();
+}
+
+test.describe('Braid on Paper', () => {
+  test.use({ viewport: { width: 1600, height: 900 } });
+
+  test('the braid in the metal, cut to its contour; no glow; the inside as the lantern\'s Paper', async ({ page }) => {
+    await demo(page);
+    await braid(page, { background: 'glass' });
+    await fourDocks(page);
+    await paper(page);
+    const right = page.locator('.wc-dock[data-dock="right"]');
+    await expect(right).toHaveAttribute('data-light', '');
+    // The same structure as the dark page: the surface cut to the braid's contour, the strips masked.
+    await expect.poll(() => right.locator('.wc-dock-surface').evaluate((e) => e.style.clipPath.split('L').length)).toBeGreaterThan(500);
+    const orn = await right.locator('.wc-dock-edge > .wc-dock-edge-orn').first().evaluate((e) => ({ mask: getComputedStyle(e).maskImage || getComputedStyle(e).webkitMaskImage, bg: getComputedStyle(e).backgroundColor }));
+    expect(orn.mask).toMatch(/^url\("data:image\/svg\+xml/);
+    // The pen is the lantern's metal (it stands from the page as the band's body does: not ink, not the dark page's
+    // light), its strands outlined in the engraving and casting a small warm shadow, not a glow.
+    const pen = await page.evaluate((c) => {
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 1;
+      const g = cv.getContext('2d')!;
+      g.fillStyle = c;
+      g.fillRect(0, 0, 1, 1);
+      return Array.from(g.getImageData(0, 0, 1, 1).data.slice(0, 3));
+    }, orn.bg);
+    const page_ = [0xf4, 0xec, 0xd8];
+    expect(contrast(pen, page_)).toBeGreaterThan(2);
+    expect(contrast(pen, page_)).toBeLessThan(4);
+    const filter = await right.locator('.wc-dock-edge').first().evaluate((e) => getComputedStyle(e).filter);
+    expect(filter.match(/drop-shadow/g)?.length).toBe(3);
+    expect(filter).toMatch(/rgba\(50, 35, 10, 0\.32\)/);
+    // Engraved separators: a line with a white lip.
+    const seps = await page.locator('.wc-dock > .wc-dock-sep').evaluateAll((els) => els.map((e) => getComputedStyle(e).boxShadow));
+    expect(seps.length).toBeGreaterThan(0);
+    for (const b of seps) expect(b).toMatch(/rgba\(255, 255, 255, 0\.65\) 0px 1px 0px/);
+    // Docked headings in the hood's ink with a white lip, over a white pool.
+    const head = await page.locator('.wc-pane[data-pane="map"] .wc-pane-head-t').evaluate((t) => ({ shadow: getComputedStyle(t).textShadow, pool: getComputedStyle(t, '::before').backgroundImage }));
+    expect(head.shadow).toMatch(/rgba\(255, 255, 255, 0\.7\)/);
+    expect(head.pool).toMatch(/radial-gradient\(.*rgba\(255, 255, 255, 0\.5\)/);
+
+    // Hot: the amber line without a glow.
+    const h = (await page.locator('.wc-handle[data-kind="edge"][data-dock="right"]').first().boundingBox())!;
+    await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+    const lines = page.locator('.wc-dock .wc-dock-edge[data-hot] > .wc-dock-edge-line');
+    await expect.poll(() => lines.count()).toBeGreaterThan(1);
+    for (const sh of await lines.evaluateAll((els) => els.map((e) => getComputedStyle(e).boxShadow))) expect(sh).toMatch(/0px 0px 0px 1px/);
+    await page.mouse.move(700, 450);
+
+    // Clear: a light halo round the braid; nothing behind a heading.
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'clear' } }));
+    await expect(page.locator('.wc-cockpit[data-dock-bg="clear"]')).toHaveCount(1);
+    await expect.poll(() => right.locator('.wc-dock-edge').first().evaluate((e) => getComputedStyle(e).filter)).toMatch(/rgba?\(255, 253, 245/);
+    expect(await page.locator('.wc-pane[data-pane="map"] .wc-pane-head-t').evaluate((t) => getComputedStyle(t, '::before').display)).toBe('none');
+
+    // Border off: no braid, no separators, the plain clip; the headings stay.
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'glass', border: false } }));
+    await expect(page.locator('.wc-cockpit[data-dock-border="off"]')).toHaveCount(1);
+    expect(await page.locator('.wc-dock > :is(.wc-dock-edge, .wc-dock-joint, .wc-dock-sep)').evaluateAll((els) => els.filter((e) => getComputedStyle(e).display !== 'none').length)).toBe(0);
+    for (const c of await page.locator('.wc-dock > .wc-dock-surface').evaluateAll((els) => els.map((e) => (e as HTMLElement).style.clipPath))) expect(c.split('L').length).toBeLessThan(3);
+    await expect(page.locator('.wc-pane[data-pane="map"] .wc-pane-head-t')).toBeVisible();
+  });
+
+  test('a heading reads against the dock (≥ 4.5:1), the separators and the edge line show but stay quiet', async ({ page }) => {
     await demo(page);
     await braid(page);
-    await page.evaluate(() => window.__wc!.settings.update({ appearance: { bg: '#f4ecd8', fg: '#000000' } }));
-    await expect(page.locator('.wc-dock[data-light]').first()).toBeAttached();
-    const clip = await page.locator('.wc-dock[data-dock="right"] > .wc-dock-surface').evaluate((e) => e.style.clipPath);
-    expect(clip.split('L').length).toBeLessThan(3);
-    // The base's line toward the game shows; no braid.
-    const line = await page.locator('.wc-dock[data-dock="right"] > .wc-dock-edge > .wc-dock-edge-line').first().evaluate((e) => getComputedStyle(e).backgroundColor);
-    expect(line).not.toBe('rgba(0, 0, 0, 0)');
-    expect(await page.locator('.wc-dock[data-dock="right"] > .wc-dock-edge > .wc-dock-edge-orn').first().evaluate((e) => getComputedStyle(e).maskImage || 'none')).toBe('none');
-    await expect(page.locator('.wc-cockpit > .wc-pane[data-docked][data-titled] .wc-pane-head-t').first()).toBeVisible();
+    await fourDocks(page);
+    await paper(page);
+    await page.mouse.move(700, 450);
+    const report: string[] = [];
+    for (const color of ['black', 'orange', 'blue', 'red', 'green', 'purple', 'grey'] as const) {
+      for (const bg of ['glass', 'themed'] as const) {
+        await page.evaluate((l) => window.__wc!.settings.update({ dockLook: l as never }), { color, background: bg });
+        await expect(page.locator(`.wc-cockpit[data-dock-bg="${bg}"] > .wc-dock[data-tint="${color}"]`).first()).toBeAttached();
+        await page.waitForTimeout(150);
+        for (const id of ['group', 'comm', 'character', 'timers']) {
+          const t = page.locator(`.wc-pane[data-pane="${id}"] .wc-pane-head-t`);
+          const box = (await t.boundingBox())!;
+          const ink = await t.evaluate((e) => getComputedStyle(e).color);
+          const inkRgb = await page.evaluate((c) => {
+            const cv = document.createElement('canvas');
+            cv.width = cv.height = 1;
+            const g = cv.getContext('2d')!;
+            g.fillStyle = c;
+            g.fillRect(0, 0, 1, 1);
+            return Array.from(g.getImageData(0, 0, 1, 1).data.slice(0, 3));
+          }, ink);
+          // What lies behind the title: its box's top row (above the capitals), the pool included; the worst px.
+          const px = await devicePixels(page, { x: Math.round(box.x), y: Math.round(box.y), width: Math.round(box.width), height: 2 });
+          let worst = Infinity;
+          for (let x = 0; x < px.w; x++) worst = Math.min(worst, contrast(inkRgb, px.at(x, 0)));
+          report.push(`${color} ${bg} ${id} ${worst.toFixed(2)}`);
+          expect(worst, `${color} ${bg} ${id} ink ${ink}`).toBeGreaterThanOrEqual(4.5);
+        }
+      }
+    }
+    console.log(`heading contrast on Paper:\n${report.join('\n')}`);
+
+    // Plain, themed: a separator and the edge line stand from the paper, quietly (well under the title's contrast).
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { color: 'black', background: 'themed' } }));
+    await page.waitForTimeout(150);
+    const sep = await page.locator('.wc-dock[data-dock="right"] > .wc-dock-sep').first().evaluate((e) => {
+      const r = e.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width };
+    });
+    const sp = await devicePixels(page, { x: Math.round(sep.x + 40), y: Math.round(sep.y) - 3, width: 1, height: 6 });
+    const sepC = contrast(sp.at(0, 3), sp.at(0, 0));
+    // The edge line lies under the braid's outline: read its colour over the paper beside it.
+    const s = await stripBox(page, 'right', 'l');
+    const ep = await devicePixels(page, { x: Math.round(s.x + s.w) + 3, y: Math.round(s.y + 300), width: 1, height: 1 });
+    const hair = await page.locator('.wc-dock[data-dock="right"] > .wc-dock-edge > .wc-dock-edge-line').first().evaluate((e) => {
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 1;
+      const g = cv.getContext('2d')!;
+      g.fillStyle = getComputedStyle(e).backgroundColor;
+      g.fillRect(0, 0, 1, 1);
+      return Array.from(g.getImageData(0, 0, 1, 1).data);
+    });
+    const under = ep.at(0, 0);
+    const lineC = contrast([0, 1, 2].map((i) => (hair[i]! * hair[3]! + under[i]! * (255 - hair[3]!)) / 255), under);
+    console.log(`separator ${sepC.toFixed(2)}, edge line ${lineC.toFixed(2)}`);
+    expect(sepC).toBeGreaterThan(1.1);
+    expect(sepC).toBeLessThan(2);
+    expect(lineC).toBeGreaterThan(1.1);
+    expect(lineC).toBeLessThan(3);
   });
 });
 
@@ -273,6 +431,54 @@ test.describe('stage pictures', () => {
     await shot(page, 'hot-edge', { x: h.x + h.width / 2, y: h.y + h.height / 2 });
     await narrow(page);
     await shot(page, 'narrow');
+  });
+
+  test('Braid on Paper: default (glass), themed, clear, border off, all docks, tints, beside a floating lantern', async ({ page }) => {
+    test.setTimeout(120_000);
+    test.skip(test.info().project.name !== 'chromium', 'chromium only');
+    const pshot = async (name: string): Promise<void> => {
+      await expect(page.locator('.wc-pane-map .wc-pane-content')).toHaveAttribute('data-map-state', /^(ready|loaded)$/, { timeout: 15_000 });
+      await page.mouse.move(500, 450);
+      await page.waitForTimeout(2500);
+      await page.screenshot({ path: `${SHOTS}/82-f-braid-${name}.png` });
+    };
+    await demo(page);
+    await set(page, { theme: 'braid' });
+    await paper(page);
+    await floatUi(page);
+    await pshot('default');
+    await set(page, { background: 'themed' });
+    await pshot('themed');
+    await fourDocks(page);
+    await floatUi(page);
+    await set(page, { background: 'glass' });
+    await pshot('all-docks');
+    await set(page, { background: 'clear' });
+    await pshot('clear');
+    await set(page, { background: 'glass', border: false });
+    await pshot('border-off');
+    await set(page, { border: true, background: 'themed', color: 'orange' });
+    await pshot('tint-orange');
+    await set(page, { color: 'blue' });
+    await pshot('tint-blue');
+  });
+
+  test('Braid on Paper: a corner at device scale 2', async ({ browser, baseURL }) => {
+    test.skip(test.info().project.name !== 'chromium', 'chromium only');
+    const ctx = await browser.newContext({ deviceScaleFactor: 2, viewport: { width: 1600, height: 900 }, storageState: { cookies: [], origins: [] }, ...(baseURL ? { baseURL } : {}) });
+    const page = await ctx.newPage();
+    await demo(page);
+    await braid(page, { background: 'glass' });
+    await fourDocks(page);
+    await paper(page);
+    await page.mouse.move(800, 450);
+    await page.waitForTimeout(800);
+    const j = await page.locator('.wc-dock-joint[data-corner="tr"]').evaluate((e) => {
+      const b = e.getBoundingClientRect();
+      return { x: b.x, y: b.y };
+    });
+    await page.screenshot({ path: `${SHOTS}/82-f-braid-corner-dpr2.png`, clip: { x: Math.round(j.x) - 110, y: Math.round(j.y) - 50, width: 200, height: 120 } });
+    await ctx.close();
   });
 
   for (const dpr of [1, 2]) {
