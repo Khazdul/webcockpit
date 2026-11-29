@@ -215,9 +215,9 @@ Details, files and tests for every part are in the plan file.
       layer, a plain base look, handles, float holes, the weather's
       interim handling. The app runs with unified docks. e2e
       `dock-look.spec.ts`; the existing frame-measuring specs fixed.
-- [ ] **B** Iron, dark: band, mitres, paper, scored separators, the
+- [x] **B** Iron, dark: band, mitres, paper, scored separators, the
       three backgrounds, border off, grips. Screenshots.
-- [ ] **C** Settings UI: the Dock button and its popup, the "Docks"
+- [x] **C** Settings UI: the Dock button and its popup, the "Docks"
       section of the Panes popup, preset values.
 - [ ] **D** Weather: the `rims` protocol and the worker.
 - [ ] **E1** Light, dark.
@@ -301,6 +301,55 @@ A full run takes about 32 minutes.
 - `dockLayer.sync` takes a fifth argument, the view `{ W, H, dpr }`.
 - Not checked yet: block-art seams at dpr 1.25 and 1.5, and pane-tooltip
   anchoring against the content offset.
+
+**B (Iron, dark)**
+
+- The band on the right edge matches the reference pixels exactly
+  (`#444444 #1d1d1d #313131 #090909` after 2 px free); on the left and
+  top docks the hairlines swap as in the mock, the game half stays the
+  darker one.
+- Mitres are cut as a staircase on the device grid (`armClip` with the
+  box's device size): a plain diagonal clip left a darker seam.
+- The title's pool of light is an ellipse on the title's `::before`
+  whose reach ends inside the pane, so nothing steps in from the left.
+- Titles stay mixed-case Cinzel at the lantern's size (the mock forces
+  capitals with wider tracking; `fitTitle` measures mixed case and
+  narrow panes would overflow). They stand half a cell in, the mock's a
+  whole cell.
+- Blur seams between docks (plan risk 3): a dock's surface reaches 8 px
+  under a dock painted after it only; a faint mirror seam is left over
+  sharp high-contrast backdrops, none seen over the sky.
+- Firefox cost (risk 4): headless rAF shows no difference between Iron,
+  Iron without textures and the base look. Headed numbers wait for a
+  daytime session (part G).
+- At dpr 2 Iron's body halves are kept at least a hairline each (1 px
+  halves read smooth).
+
+**C (settings UI)**
+
+- Docked heading on hover: Gear, Dock, cross (right to left from the
+  edge); a narrow heading drops the Gear first, then the Dock button.
+  Bare script panes get the Dock button beside their cross.
+- The popup is titled "Dock look"; the Panes popup's section is
+  "Docks"; "Colour" as in the rest of the code. The Panes popup is
+  0.2em wider so the Background row fits.
+- Swatches: a tint's fill with a dot of its colour lifted to the colour
+  wheel's lightness (dark tints are otherwise black on black).
+- Closing the popup gives the keys back to the game input, as the Gear
+  popup does (hover buttons never take focus, ADR 0095). Any press
+  outside closes it; it also closes when its pane leaves the dock.
+- The Theme row is hidden while `BUILT_DOCK_THEMES`
+  (`src/layout/dock-themes/built.ts`) holds one theme.
+- Airy sets only border and background, so a colour change keeps Airy
+  marked as the active preset.
+
+**Tests fixed after A3**
+
+- `layout.spec.ts` (frames at 1.25/1.5) read the DOM before the layout
+  followed its settings update; it now waits.
+- `pane-buttons.spec.ts` (borderless hover, Firefox) met Playwright
+  Firefox's lost `:hover` once Timers floated; it hovers the title row
+  as `character-card.spec.ts` does.
 
 ## Test guide
 
