@@ -460,7 +460,7 @@ function stonesEl(doc: Document, clock: StoneClock) {
    */
   const set = (rows: StoneRows, size: number, gap: number, bar: number, x0 = 0): boolean => {
     let k = `${rows.per}|${size}|${gap}|${bar}|${x0}`;
-    for (const e of rows.entries) k += e.k === 'stone' ? `|${e.stone.id}:${e.stone.icon}:${e.stone.tone}:${e.stone.herbKey ?? ''}:${e.stone.expiresAt}:${e.stone.kind === 'flag' ? e.stone.about : ''}` : e.k === 'more' ? `|+${e.rest.length}` : '|+';
+    for (const e of rows.entries) k += e.k === 'stone' ? `|${e.stone.id}:${e.stone.icon}:${e.stone.tone}:${e.stone.herbKey ?? ''}:${e.stone.charmId ?? ''}:${e.stone.expiresAt}:${e.stone.kind === 'flag' ? e.stone.about : ''}` : e.k === 'more' ? `|+${e.rest.length}` : '|+';
     if (k === key) return false;
     key = k;
     const warnAt = (): number => clock.warnAt();
@@ -482,8 +482,12 @@ function stonesEl(doc: Document, clock: StoneClock) {
         setAttr(s.el, 'data-dim', st.dim ? '' : null);
         setAttr(s.el, 'data-act', null);
         setAttr(s.el, 'data-id', st.id);
-        setHidden(s.x, st.herbKey === null);
-        setAttr(s.x, 'data-key', st.herbKey);
+        // The × stops a herblore or forgets a charmie (stage 86), as the Spells pane's.
+        const charm = st.charmId ?? null;
+        setHidden(s.x, st.herbKey === null && charm === null);
+        setAttr(s.x, 'data-key', st.herbKey ?? charm);
+        setAttr(s.x, 'data-act', charm !== null ? 'charmx' : 'herbx');
+        setAttr(s.x, 'aria-label', charm !== null ? 'Forget this charmie' : 'Stop this herblore');
         setLiveTip(s.el, () => stoneTip(st, clock.now(), warnAt()).tip, st.label, `cc:st:${st.id}`);
       } else {
         s.stone = null;
@@ -526,14 +530,14 @@ function stonesEl(doc: Document, clock: StoneClock) {
   };
 
   /**
-   * The herblore stone whose × a tap has shown (touch, ADR 0166 point 158),
-   * or none. False when no shown stone has `id`.
+   * The herblore or charmie stone whose × a tap has shown (touch, ADR 0166
+   * point 158), or none. False when no shown stone has `id`.
    */
   const setArmed = (id: string | null): boolean => {
     let found = false;
     for (let i = 0; i < used; i++) {
       const s = slots[i]!;
-      const on = id !== null && s.stone?.id === id && s.stone.herbKey !== null;
+      const on = id !== null && s.stone?.id === id && (s.stone.herbKey !== null || (s.stone.charmId ?? null) !== null);
       if (on) found = true;
       setAttr(s.el, 'data-armed', on ? '' : null);
     }
@@ -575,7 +579,8 @@ function stonesEl(doc: Document, clock: StoneClock) {
 
 /**
  * The `+n`'s list (ADR 0166 point 120): the stones that have no room, one
- * row each with its icon, name and time; a herblore's × stops it. In the
+ * row each with its icon, name and time; a herblore's × stops it, a
+ * charmie's forgets it (stage 86). In the
  * menu surface colours, under the `+n`; Esc and a press outside close it.
  */
 export class StoneList extends PopupMenu {
@@ -585,6 +590,7 @@ export class StoneList extends PopupMenu {
     doc: Document,
     private readonly onStop: (herbKey: string) => void,
     onClose: () => void,
+    private readonly onDrop: (charmId: string) => void = () => {},
   ) {
     super(doc, 'wc-tm-menu wc-cc-list', 'More stones', onClose);
   }
@@ -602,7 +608,7 @@ export class StoneList extends PopupMenu {
 
   private fill(rest: readonly Stone[], colors: Readonly<Record<StoneTone, string>>, now: number, warnAt: number): void {
     const times = rest.map((s) => stoneClock(s, now, warnAt));
-    const key = rest.map((s, i) => `${s.id}:${s.herbKey ?? ''}:${times[i]}:${colors[s.tone]}`).join('|');
+    const key = rest.map((s, i) => `${s.id}:${s.herbKey ?? ''}:${s.charmId ?? ''}:${times[i]}:${colors[s.tone]}`).join('|');
     if (key === this.key) return;
     this.key = key;
     const doc = this.doc;
@@ -622,6 +628,13 @@ export class StoneList extends PopupMenu {
           x.dataset.key = s.herbKey;
           x.setAttribute('aria-label', `Stop ${s.label}`);
           row.append(x);
+        } else if (s.charmId != null) {
+          const x = el(doc, 'button', 'wc-cc-lx', '×');
+          x.type = 'button';
+          x.tabIndex = -1;
+          x.dataset.charm = s.charmId;
+          x.setAttribute('aria-label', `Forget ${s.label}`);
+          row.append(x);
         }
         return row;
       }),
@@ -630,6 +643,11 @@ export class StoneList extends PopupMenu {
 
   protected pressed(target: HTMLElement): void {
     const x = target.closest<HTMLElement>('.wc-cc-lx');
+    if (x?.dataset.charm) {
+      this.hide();
+      this.onDrop(x.dataset.charm);
+      return;
+    }
     if (!x?.dataset.key) return;
     this.hide();
     this.onStop(x.dataset.key);
@@ -889,7 +907,9 @@ export interface CardHandlers {
   more(anchor: HTMLElement): void;
   /** A herblore stone's ×. */
   stop(herbKey: string): void;
-  /** On touch: a tap showed this herblore stone's × (its id), or a tap elsewhere hid it (null). */
+  /** A charmie stone's × (its Timers cell id: `dropCharm`). */
+  drop?(charmId: string): void;
+  /** On touch: a tap showed this herblore or charmie stone's × (its id), or a tap elsewhere hid it (null). */
   arm(id: string | null): void;
   /** The portrait was clicked (stage 80: the look picker), while `setLookable(true)`. */
   look?(): void;
@@ -941,6 +961,12 @@ export class CardDom {
       down = e.pointerType;
       setAttr(stonesBox, 'data-touch', e.pointerType === 'mouse' ? null : '');
     };
+    // A stone's ×: a herblore's stops it, a charmie's forgets it.
+    const remove = (x: HTMLElement): void => {
+      if (!x.dataset.key) return;
+      if (x.dataset.act === 'charmx') on.drop?.(x.dataset.key);
+      else on.stop(x.dataset.key);
+    };
     stonesBox.addEventListener('pointerover', pointer);
     stonesBox.addEventListener('pointerdown', pointer);
     stonesBox.addEventListener('click', (e) => {
@@ -952,7 +978,7 @@ export class CardDom {
         const x = st?.dataset.k === 'stone' ? st.querySelector<HTMLElement>('.wc-cc-stx') : null;
         if (st && x && !x.hidden && x.dataset.key) {
           e.stopPropagation();
-          if (st.hasAttribute('data-armed')) on.stop(x.dataset.key);
+          if (st.hasAttribute('data-armed')) remove(x);
           else if (st.dataset.id) on.arm(st.dataset.id);
           return;
         }
@@ -960,9 +986,9 @@ export class CardDom {
       }
       const act = typeof t?.closest === 'function' ? t.closest<HTMLElement>('[data-act]') : null;
       if (!act || !stonesBox.contains(act)) return;
-      if (act.dataset.act === 'herbx') {
+      if (act.dataset.act === 'herbx' || act.dataset.act === 'charmx') {
         e.stopPropagation();
-        if (act.dataset.key) on.stop(act.dataset.key);
+        remove(act);
       } else if (act.dataset.act === 'herbadd') on.add(act);
       else if (act.dataset.act === 'more') on.more(act);
     });

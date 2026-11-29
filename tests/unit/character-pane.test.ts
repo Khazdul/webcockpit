@@ -584,6 +584,99 @@ describe('the stones (stage 77 F2a, drawn since F2b)', () => {
     expect(t.q('.wc-cc-st .wc-cc-stx').hidden).toBe(true);
   });
 
+  describe('the Spells pane’s groups as stones (stage 86)', () => {
+    const spellSetup = () => {
+      const t = setup();
+      t.game.timers.debugAdd(cell('spell:armour', 'spell', 60_000, 120_000));
+      t.game.timers.debugAdd(cell('stored:fireball', 'stored', null, null));
+      t.game.timers.debugAdd(cell('charm:1', 'charm', 99 * 60_000, null));
+      t.game.timers.debugAdd(cell('blind:orc', 'blind', 30_000, 60_000));
+      t.flush();
+      return t;
+    };
+
+    it('Auto: none while the Spells pane is on, shown when it closes, gone when it opens again', () => {
+      const t = spellSetup();
+      expect(t.settings.get().panes.timers.on).toBe(true);
+      expect(kinds(t)).toEqual(['add']);
+      t.settings.update({ panes: { timers: { on: false } } });
+      t.flush();
+      expect(kinds(t)).toEqual(['add', 'spell:armour', 'stored:fireball', 'charm:1']);
+      expect(t.q('.wc-cc-st[data-id="stored:fireball"]').dataset.tone).toBe('stored');
+      expect(t.q('.wc-cc-st[data-id="charm:1"]').dataset.state).toBe('still');
+      t.settings.update({ panes: { timers: { on: true } } });
+      t.flush();
+      expect(kinds(t)).toEqual(['add']);
+    });
+
+    it('Always shows them beside the Spells pane, Off never', () => {
+      const t = spellSetup();
+      t.settings.update({ character: { stones: { spells: 'always' } } });
+      t.flush();
+      expect(kinds(t)).toEqual(['add', 'spell:armour', 'stored:fireball', 'charm:1']);
+      t.settings.update({ character: { stones: { spells: 'off' } }, panes: { timers: { on: false } } });
+      t.flush();
+      expect(kinds(t)).toEqual(['add']);
+    });
+
+    it("a charmie's × forgets it, as the Spells pane's; a spell has none", () => {
+      const t = spellSetup();
+      t.settings.update({ character: { stones: { spells: 'always' } } });
+      t.flush();
+      expect(t.q('.wc-cc-st[data-id="spell:armour"] .wc-cc-stx').hidden).toBe(true);
+      const x = t.q('.wc-cc-st[data-id="charm:1"] .wc-cc-stx');
+      expect(x.hidden).toBe(false);
+      expect(x.dataset.act).toBe('charmx');
+      x.click();
+      t.flush();
+      expect(t.game.timers.view(Date.now()).cells.charm).toEqual([]);
+      expect(kinds(t)).toEqual(['add', 'spell:armour', 'stored:fireball']);
+    });
+
+    it("on touch a charmie's first tap shows its ×, a tap on it forgets", () => {
+      const t = spellSetup();
+      t.settings.update({ character: { stones: { spells: 'always' } } });
+      t.flush();
+      const stone = (): HTMLElement => t.q('.wc-cc-st[data-id="charm:1"]');
+      const press = (e: HTMLElement): void => {
+        for (const type of ['pointerover', 'pointerdown', 'pointerup']) e.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch' }));
+        e.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+        t.flush();
+      };
+      press(stone().querySelector<HTMLElement>('.wc-cc-sti')!);
+      expect(stone().hasAttribute('data-armed')).toBe(true);
+      expect(t.game.timers.view(Date.now()).cells.charm).toHaveLength(1);
+      press(stone().querySelector<HTMLElement>('.wc-cc-stx')!);
+      expect(t.game.timers.view(Date.now()).cells.charm).toEqual([]);
+    });
+
+    it("a charmie in the `+n` list has its ×, which forgets it", () => {
+      const t = setup({ cols: 34, rows: 9 });
+      t.settings.update({ character: { stones: { spells: 'always' } } });
+      for (let i = 0; i < 40; i++) t.game.timers.debugAdd(cell(`b${String(i).padStart(2, '0')}`, 'buff', null, null));
+      t.game.timers.debugAdd(cell('charm:1', 'charm', null, null));
+      t.flush();
+      // Charmies rank last: it is among the hidden.
+      expect(kinds(t)).not.toContain('charm:1');
+      stones(t).at(-1)!.click();
+      const row = document.querySelector<HTMLElement>('.wc-cc-list .wc-cc-lr[data-id="charm:1"]')!;
+      const x = row.querySelector<HTMLElement>('.wc-cc-lx')!;
+      expect(x.dataset.charm).toBe('charm:1');
+      x.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+      t.flush();
+      expect(t.game.timers.view(Date.now()).cells.charm).toEqual([]);
+    });
+
+    it('read-only in a log player: no × on a charmie', () => {
+      const t = setup({ player: true });
+      t.settings.update({ character: { stones: { spells: 'always' } } });
+      t.game.timers.debugAdd(cell('charm:1', 'charm', null, null));
+      t.flush();
+      expect(kinds(t)).toEqual(['charm:1']);
+      expect(t.q('.wc-cc-st .wc-cc-stx').hidden).toBe(true);
+    });
+  });
+
   describe('the herblore × on touch (G7b, ADR 0166 point 158)', () => {
     /** A tap or a click: the pointer's events, then the click. */
     const press = (t: ReturnType<typeof setup>, e: HTMLElement, pointerType: 'touch' | 'mouse'): void => {

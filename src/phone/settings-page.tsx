@@ -37,6 +37,7 @@ import type {
   CharacterPollEvery,
   CharacterPollOn,
   CharacterStones,
+  SpellStonesMode,
   FontId,
   GroupAwayMode,
   GroupNpcMode,
@@ -640,7 +641,7 @@ export const CHARACTER_FETCH_GROUP: SettingsGroup = {
 };
 
 /** The Character gear's stone switches (src/chrome/pane-options-model.ts, held equal by a unit test). */
-export const CHARACTER_STONE_NAMES: readonly { key: keyof CharacterStones; label: string }[] = [
+export const CHARACTER_STONE_NAMES: readonly { key: Exclude<keyof CharacterStones, 'spells'>; label: string }[] = [
   { key: 'buffs', label: 'Buffs' },
   { key: 'debuffs', label: 'Debuffs' },
   { key: 'herblores', label: 'Herblores' },
@@ -648,20 +649,37 @@ export const CHARACTER_STONE_NAMES: readonly { key: keyof CharacterStones; label
   { key: 'sanctuary', label: 'Your sanctuary' },
 ];
 
+/** The Spells mode's choices (src/chrome/pane-options-model.ts `SPELL_STONES_CHOICES`, held equal by a unit test). */
+export const SPELL_STONES_OPTIONS: readonly { value: string; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'always', label: 'Always' },
+  { value: 'off', label: 'Off' },
+];
+
 /** Character: the stone groups the card shows (stage 77 F2a). */
 export const CHARACTER_STONES_GROUP: SettingsGroup = {
   id: 'character-stones',
   title: 'Stones',
-  rows: CHARACTER_STONE_NAMES.map(
-    (r): SettingsRow => ({
-      kind: 'toggle',
-      id: `character-stone-${r.key}`,
-      label: r.label,
-      get: (s) => s.character.stones[r.key],
-      set: (on) => ({ character: { stones: { [r.key]: on } } }),
-    }),
-  ),
-  caption: 'Flags: poisoned, blind, snared, wounded, hungry, thirsty.',
+  rows: [
+    ...CHARACTER_STONE_NAMES.map(
+      (r): SettingsRow => ({
+        kind: 'toggle',
+        id: `character-stone-${r.key}`,
+        label: r.label,
+        get: (s) => s.character.stones[r.key],
+        set: (on) => ({ character: { stones: { [r.key]: on } } }),
+      }),
+    ),
+    {
+      kind: 'seg',
+      id: 'character-stone-spells',
+      label: 'Spells',
+      options: SPELL_STONES_OPTIONS,
+      get: (s) => s.character.stones.spells,
+      set: (v) => ({ character: { stones: { spells: v as SpellStonesMode } } }),
+    },
+  ],
+  caption: 'Flags: poisoned, blind, snared, wounded, hungry, thirsty. Spells: Spells, Stored and Charmies; Auto while Spells is off in the strip.',
 };
 
 /** Character: your look (stage 80 part F: the look page) and its sharing with other players (part E; the picker's switch too). */

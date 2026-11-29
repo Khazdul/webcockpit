@@ -398,9 +398,20 @@ describe('gear popup contents', () => {
     }
     expect(t.host.textContent).toContain('Poisoned, blind, snared');
     click(t.host.querySelector('[aria-label="Herblores"]'));
-    expect(t.s().character.stones).toEqual({ buffs: true, debuffs: true, herblores: false, flags: true, sanctuary: true });
+    expect(t.s().character.stones).toEqual({ buffs: true, debuffs: true, herblores: false, flags: true, sanctuary: true, spells: 'auto' });
     click(t.host.querySelector('[aria-label="Herblores"]'));
     expect(t.s().character.stones.herblores).toBe(true);
+  });
+
+  it('Character: the Spells stones, Auto / Always / Off (stage 86)', () => {
+    const t = mountWith(<CharacterSettings />);
+    const seg = t.host.querySelector('[role="radiogroup"][aria-label="Spells"]')!;
+    expect([...seg.querySelectorAll('[role=radio]')].map((b) => b.textContent)).toEqual(['Auto', 'Always', 'Off']);
+    expect(t.host.textContent).toContain('Auto: while the Spells pane is closed');
+    click(seg.querySelector('[data-value="always"]'));
+    expect(t.s().character.stones.spells).toBe('always');
+    click(t.host.querySelector('[aria-label="Spells"] [data-value="off"]'));
+    expect(t.s().character.stones).toMatchObject({ spells: 'off', buffs: true });
   });
 
   it('Character: Fetch Stats and Lore from the game', () => {

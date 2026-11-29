@@ -4,9 +4,12 @@
 // Node; the card (F2b) draws it.
 //
 //   stoneView     the stones from the Timers view (buffs, debuffs,
-//                 herblores; your own sanctuary) and your GMCP flags
+//                 herblores; your own sanctuary; the Spells pane's
+//                 Spells, Stored and Charmies, stage 86) and your GMCP flags
 //                 (poison, blind, snared, wound, hungry, thirsty), in the
 //                 display order, filtered by `character.stones`
+//   spellStonesOn whether the Spells pane's groups are stones now (the
+//                 `character.stones.spells` mode and the pane's visibility)
 //   stoneTime     a stone's time at `now`: fill, countdown, ending soon
 //   stoneTip      its tooltip
 //   keepStones    the overflow: which stay when only `cap` fit (point 120)
@@ -26,28 +29,31 @@
 // - One wound stone however many wounds; its tooltip lists the wound
 //   lines of your latest list that had them (`wounds`, ADR 0166 addendum
 //   36).
+// - Blinds and others' sanctuary are never stones (the owner, stage 86):
+//   only the Spells pane shows them.
 // - Each stone's icon is its pick (stage 77 H8, `stone-icons.ts`), chosen
 //   here when the list is built; the group's generic icon for the rest.
 
 import type { MemberFlags } from '../gmcp/group';
-import type { CharacterStones } from '../settings/types';
+import type { CharacterStones, PaneSettingsMap, PhoneSettings, SpellStonesMode } from '../settings/types';
 import { capitalise } from '../gmcp/char';
 import {
   type HerbEntry,
   type TimerCell,
   type TimersView,
   barPct,
+  charmMinutes,
   countdownText,
   exactText,
   isTimed,
 } from '../timers/entry';
 import type { IconName } from './icons';
-import { SANCT_STONE, affectStoneIcon, flagStoneIcon, herbStoneIcon } from './stone-icons';
+import { SANCT_STONE, affectStoneIcon, charmStoneIcon, flagStoneIcon, herbStoneIcon, spellStoneIcon } from './stone-icons';
 
 // -------------------------------------------------------------------- stones
 
 /** Where a stone comes from. */
-export type StoneKind = 'buff' | 'debuff' | 'herb' | 'flag' | 'sanct';
+export type StoneKind = 'buff' | 'debuff' | 'herb' | 'flag' | 'sanct' | 'spell' | 'stored' | 'charm';
 
 /** Your GMCP flags that are stones (ADR 0166 addendum 16, round 12 item 5). */
 export const STONE_FLAGS = ['poison', 'blind', 'snared', 'wound', 'hungry', 'thirsty'] as const;
@@ -77,13 +83,16 @@ export const HERB_POTION = 'potion';
 export const SANCT_FLAG_ID = 'flag:sanctuary';
 
 /** The colour a stone is drawn in: a Timers group's colour (flags and a herblore's debuff phase in the debuffs'). */
-export type StoneTone = 'buff' | 'debuff' | 'herb' | 'sanct';
+export type StoneTone = 'buff' | 'debuff' | 'herb' | 'sanct' | 'spell' | 'stored' | 'charm';
 
-/** The `+n` priority of each kind, most urgent first (after ending soon). */
-const KIND_RANK: Readonly<Record<StoneKind, number>> = { flag: 1, sanct: 1, debuff: 2, herb: 3, buff: 4 };
+/** Every tone (the card's colour properties `--st-<tone>`). */
+export const STONE_TONES: readonly StoneTone[] = ['buff', 'debuff', 'herb', 'sanct', 'spell', 'stored', 'charm'];
 
-/** The display order of the kinds: herblores, buffs, debuffs, your sanctuary, flags. */
-const KIND_ORDER: readonly StoneKind[] = ['herb', 'buff', 'debuff', 'sanct', 'flag'];
+/** The `+n` priority of each kind, most urgent first (after ending soon): spells and stored with the buffs, charmies last. */
+export const KIND_RANK: Readonly<Record<StoneKind, number>> = { flag: 1, sanct: 1, debuff: 2, herb: 3, buff: 4, spell: 4, stored: 4, charm: 5 };
+
+/** The display order of the kinds: herblores, buffs, spells, stored, debuffs, your sanctuary, flags, charmies. */
+export const KIND_ORDER: readonly StoneKind[] = ['herb', 'buff', 'spell', 'stored', 'debuff', 'sanct', 'flag', 'charm'];
 
 /** The group line of a stone's tooltip. */
 const KIND_LABEL: Readonly<Record<StoneKind, string>> = {
@@ -92,6 +101,9 @@ const KIND_LABEL: Readonly<Record<StoneKind, string>> = {
   herb: 'Herblore',
   flag: 'GMCP flag',
   sanct: 'Sanctuary',
+  spell: 'Spell',
+  stored: 'Stored',
+  charm: 'Charmie',
 };
 
 /** One stone: what does not change with the clock. */
@@ -111,6 +123,10 @@ export interface Stone {
   tracked: boolean;
   /** A herblore's catalogue key while it may be stopped (its ×); null in a log player. */
   herbKey: string | null;
+  /** A charmie's Timers cell id while it may be dropped (its ×, `dropCharm`); null in a log player and for the rest. Absent: null. */
+  charmId?: string | null;
+  /** A charmie: when it was charmed, ms (its minutes in the tooltip); null for a permanent one. Absent: null. */
+  startedAt?: number | null;
   /** A herblore in its debuff phase. */
   herbDebuff: boolean;
   /** The tooltip's lines under the title: the wounds; null for the rest. */
@@ -128,8 +144,10 @@ export interface StoneViewInput {
   wounds?: readonly string[];
   /** Your light wounds (`GroupModel.selfLightWounds`): lines while GMCP has no wound; absent: none. */
   lightWounds?: readonly string[];
-  /** The shown groups (`character.stones`). */
+  /** The shown groups (`character.stones`; its `spells` mode is read through `spells`). */
   show: CharacterStones;
+  /** The Spells pane's Spells, Stored and Charmies are stones (`spellStonesOn`). Absent: false. */
+  spells?: boolean;
   /** A log player (`ctx.player`): read-only, no `+` and no ×. */
   player: boolean;
 }
@@ -146,12 +164,46 @@ export interface StoneView {
   key: string;
 }
 
+function stoneIcon(c: TimerCell, kind: StoneKind): IconName {
+  switch (kind) {
+    case 'herb':
+      return herbStoneIcon(c.herbKey);
+    case 'sanct':
+      return SANCT_STONE.icon;
+    case 'spell':
+    case 'stored':
+      // One icon per spell name, active or stored (stage 86 decision 4): the colour tells them apart.
+      return spellStoneIcon(c.name, kind);
+    case 'charm':
+      return charmStoneIcon(c.name);
+    default:
+      return affectStoneIcon(c.name, kind as 'buff' | 'debuff');
+  }
+}
+
 function fromCell(c: TimerCell, kind: StoneKind, player: boolean): Stone {
   const herbDebuff = kind === 'herb' && c.phase === 'debuff';
   // Its own pick (stage 77 H8): a herblore's is the same in every phase, so
   // a debuff phase is drawn in the debuffs' colour (the round pages' red stone).
-  const icon: IconName =
-    kind === 'herb' ? herbStoneIcon(c.herbKey) : kind === 'sanct' ? SANCT_STONE.icon : affectStoneIcon(c.name, kind as 'buff' | 'debuff');
+  const icon = stoneIcon(c, kind);
+  if (kind === 'charm') {
+    // No countdown (it counts up to its cap): a full bar, no time (`still`).
+    return {
+      id: c.id,
+      kind,
+      icon,
+      tone: 'charm',
+      label: capitalise(c.name),
+      expiresAt: null,
+      expected: null,
+      tracked: true,
+      herbKey: null,
+      charmId: player ? null : c.id,
+      startedAt: c.expiresAt === null ? null : c.startedAt,
+      herbDebuff: false,
+      about: null,
+    };
+  }
   return {
     id: c.id,
     kind,
@@ -224,12 +276,18 @@ function byExpiry(a: Stone, b: Stone): number {
 export function stoneView(inp: StoneViewInput): StoneView {
   const { view, flags, show, player } = inp;
   const wounds = inp.wounds ?? [];
-  const by: Record<StoneKind, Stone[]> = { herb: [], buff: [], debuff: [], sanct: [], flag: [] };
+  const by: Record<StoneKind, Stone[]> = { herb: [], buff: [], spell: [], stored: [], debuff: [], sanct: [], flag: [], charm: [] };
   if (show.herblores) for (const c of view.cells.herb) by.herb.push(fromCell(c, 'herb', player));
   const herbing = view.cells.herb.length > 0;
   const keep = (c: TimerCell): boolean => !(herbing && c.name.toLowerCase() === HERB_POTION);
   if (show.buffs) for (const c of view.cells.buff) if (keep(c)) by.buff.push(fromCell(c, 'buff', player));
   if (show.debuffs) for (const c of view.cells.debuff) if (keep(c)) by.debuff.push(fromCell(c, 'debuff', player));
+  if (inp.spells) {
+    // Blinds and others' sanctuary stay in the Spells pane (the owner, stage 86).
+    for (const c of view.cells.spell) by.spell.push(fromCell(c, 'spell', player));
+    for (const c of view.cells.stored) by.stored.push(fromCell(c, 'stored', player));
+    for (const c of view.cells.charm) by.charm.push(fromCell(c, 'charm', player));
+  }
   if (show.sanctuary) {
     // Yours only: a member's carries its name in `target`.
     const own = view.cells.sanct.find((c) => c.target === undefined);
@@ -263,11 +321,30 @@ export function stoneView(inp: StoneViewInput): StoneView {
     const light = inp.lightWounds ?? [];
     if (!flags.wound && light.length > 0) by.flag.push(fromLightWounds(light));
   }
-  const stones = KIND_ORDER.flatMap((k) => by[k].sort(byExpiry));
+  // Charmies keep the Spells pane's order (oldest first): none has an expiry to sort by.
+  const stones = KIND_ORDER.flatMap((k) => (k === 'charm' ? by[k] : by[k].sort(byExpiry)));
   const canStartHerb = show.herblores && !player;
   let key = canStartHerb ? '+' : '-';
-  for (const s of stones) key += `|${s.id}:${s.expiresAt}:${s.expected}:${s.tracked ? 1 : 0}:${s.herbKey ?? ''}:${s.herbDebuff ? 1 : 0}${s.kind === 'flag' ? `:${s.about}` : ''}`;
+  for (const s of stones) key += `|${s.id}:${s.expiresAt}:${s.expected}:${s.tracked ? 1 : 0}:${s.herbKey ?? ''}:${s.charmId ?? ''}:${s.startedAt ?? ''}:${s.herbDebuff ? 1 : 0}${s.kind === 'flag' ? `:${s.about}` : ''}`;
   return { stones, canStartHerb, herbs: view.herbs, key };
+}
+
+/**
+ * The Spells pane is shown (stage 86 decision 3): on a computer it is on
+ * (`panes.timers.on`: in the layout, not closed); on a phone it is on in
+ * the strip (`phone.strip`).
+ */
+export function spellsPaneShown(panes: Pick<PaneSettingsMap, 'timers'>, phone: Pick<PhoneSettings, 'strip'>, onPhone: boolean): boolean {
+  return onPhone ? phone.strip.panes.some((e) => e.id === 'timers' && e.on) : panes.timers.on;
+}
+
+/**
+ * The Spells pane's Spells, Stored and Charmies are stones: `always`;
+ * `auto` while the Spells pane is not shown (`spellsPaneShown`); never
+ * with `off`. Pure.
+ */
+export function spellStonesOn(mode: SpellStonesMode, paneShown: boolean): boolean {
+  return mode === 'always' || (mode === 'auto' && !paneShown);
 }
 
 // ---------------------------------------------------------------------- time
@@ -305,6 +382,16 @@ export function stoneTime(s: Stone, now: number, warnAt: number): StoneTime {
 export function stoneTip(s: Stone, now: number, warnAt: number): { title: string; tip: string } {
   const t = stoneTime(s, now, warnAt);
   const lines: string[] = [];
+  if (s.kind === 'spell' || s.kind === 'stored') {
+    // The group and the time left (stage 86): `Spell · 3:12 left`, `Stored` untracked.
+    const word = KIND_LABEL[s.kind];
+    return { title: s.label, tip: t.state === 'timed' ? `${word} · ${exactText(t.remaining! / 1000)} left` : word };
+  }
+  if (s.kind === 'charm') {
+    // Its minutes since it was charmed, or `permanent` (an enslaved shadow).
+    const mins = s.startedAt != null ? charmMinutes({ startedAt: s.startedAt, expiresAt: now } as TimerCell, now) : null;
+    return { title: s.label, tip: `Charmie · ${mins === null ? 'permanent' : `${mins} min`}` };
+  }
   // The time left and the wounds, nothing else (notes/research/character-tooltips.md
   // T16–T30): the colour, the bar, the ending mark and the × say the rest.
   if (t.state === 'timed') lines.push(`${exactText(t.remaining! / 1000)} left`);
@@ -314,7 +401,7 @@ export function stoneTip(s: Stone, now: number, warnAt: number): { title: string
 
 // ------------------------------------------------------------------ overflow
 
-/** The `+n` rank: ending soon 0, flags (and your sanctuary) 1, debuffs 2, herblores 3, buffs 4. */
+/** The `+n` rank: ending soon 0, flags (and your sanctuary) 1, debuffs 2, herblores 3, buffs, spells and stored 4, charmies 5. */
 export function stoneRank(s: Stone, now: number, warnAt: number): number {
   return stoneTime(s, now, warnAt).ending ? 0 : KIND_RANK[s.kind];
 }

@@ -368,7 +368,7 @@ describe('migrateSettings', () => {
     const poll = {
       pollEvery: 10,
       pollOn: { mood: true, position: true, equipment: true, affects: true, herblore: true },
-      stones: { buffs: true, debuffs: true, herblores: true, flags: true, sanctuary: true },
+      stones: { buffs: true, debuffs: true, herblores: true, flags: true, sanctuary: true, spells: 'auto' },
       shareLook: true,
     };
     expect(migrateSettings({ version: 7 }).character).toEqual({ fetchInfo: true, height: 'auto', ...poll });
@@ -393,7 +393,7 @@ describe('migrateSettings', () => {
   });
 
   it('the stone switches (stage 77 F2a): all on, checked, additive', () => {
-    const all = { buffs: true, debuffs: true, herblores: true, flags: true, sanctuary: true };
+    const all = { buffs: true, debuffs: true, herblores: true, flags: true, sanctuary: true, spells: 'auto' };
     expect(migrateSettings({ character: { fetchInfo: false } }).character.stones).toEqual(all);
     expect(migrateSettings({ character: { stones: 'x' } }).character.stones).toEqual(all);
     const c = migrateSettings({ character: { stones: { buffs: false, flags: 'no', sanctuary: false, gone: false } } }).character;

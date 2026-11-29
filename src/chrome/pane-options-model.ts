@@ -41,7 +41,7 @@ import {
   type TimersSettings,
 } from '../settings';
 import { PICKER_COLORS } from '../panes/palette';
-import type { CharacterHeight, CharacterPollOn, CharacterSettings, CharacterStones, GroupSettings } from '../settings/types';
+import type { CharacterHeight, CharacterPollOn, CharacterSettings, CharacterStones, GroupSettings, SpellStonesMode } from '../settings/types';
 import type { TimerGroup } from '../timers/entry';
 
 // ------------------------------------------------------------------ comm
@@ -194,14 +194,26 @@ export const CHARACTER_POLL_ON_ROWS: readonly { key: keyof CharacterPollOn; labe
   { key: 'herblore', label: 'Herblore started' },
 ];
 
+/** The stone groups that are a switch (all of `character.stones` but the Spells mode). */
+export type CharacterStoneSwitch = { [K in keyof CharacterStones]: CharacterStones[K] extends boolean ? K : never }[keyof CharacterStones];
+
 /** The card's stone groups (`character.stones`, stage 77 F2a), each a switch. */
-export const CHARACTER_STONE_ROWS: readonly { key: keyof CharacterStones; label: string; help?: string }[] = [
+export const CHARACTER_STONE_ROWS: readonly { key: CharacterStoneSwitch; label: string; help?: string }[] = [
   { key: 'buffs', label: 'Buffs' },
   { key: 'debuffs', label: 'Debuffs' },
   { key: 'herblores', label: 'Herblores', help: 'And the + that starts one' },
   { key: 'flags', label: 'Flags', help: 'Poisoned, blind, snared, wounded, hungry, thirsty' },
   { key: 'sanctuary', label: 'Your sanctuary' },
 ];
+
+/** The Spells pane's groups as stones (`character.stones.spells`, stage 86). */
+export const SPELL_STONES_CHOICES: readonly { value: SpellStonesMode; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'always', label: 'Always' },
+  { value: 'off', label: 'Off' },
+];
+export const SPELL_STONES_LABEL = 'Spells';
+export const SPELL_STONES_HELP = 'Auto: while the Spells pane is closed';
 
 /** Writes `patch` into the Character settings. */
 export function setCharacter(settings: SettingsStore, patch: Partial<CharacterSettings>): void {
