@@ -51,9 +51,12 @@
   background: var(--dock-fill);
 }
 
+/* The surface may reach under a neighbouring dock (dock-layer.ts
+ * `reachUnder`, `--reach`: top right bottom left) for its blur; its layers
+ * keep to the dock's box, so a texture stays anchored to it. */
 .wc-dock-surface > i {
   position: absolute;
-  inset: 0;
+  inset: var(--reach, 0px);
 }
 
 /* Glass (as a pane's glass, ADR 0091, weather.css): opaque with nothing

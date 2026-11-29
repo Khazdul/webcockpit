@@ -134,6 +134,7 @@
 import { onTitleFont } from '../panes/title-font';
 import './layout.css';
 import './docks.css';
+import './dock-themes/iron.css';
 import { type DockLayer, type DockWeather, dockLayer } from './dock-layer';
 import { dockFrame, dockInset } from './dock-frame';
 import { type CellSource, type PaneContext, createPaneContext } from '../panes/context';
