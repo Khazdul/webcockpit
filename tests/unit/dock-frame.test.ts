@@ -157,6 +157,23 @@ describe('dockFrame', () => {
     expect(f.seps.filter((s) => s.dock === 'bottom')).toEqual([{ dock: 'bottom', y: b.rect.y + 4, x0: 0, x1: 120, gameEnd: null }]);
   });
 
+  it("headings' ends at the game: every titled pane against a side dock's edge toward the game, none away from it or in the top and bottom docks", () => {
+    const r = lay(120, 50, allFour());
+    const f = dockFrame(r);
+    const R = r.docks.right!, L = r.docks.left!;
+    const right = r.panes.filter((p) => p.dock === 'right' && p.docked?.head && p.rect.x === R.rect.x);
+    const left = r.panes.filter((p) => p.dock === 'left' && p.docked?.head && p.rect.x + p.rect.w === L.rect.x + L.rect.w);
+    expect(right.length).toBeGreaterThan(0);
+    expect(left.length).toBeGreaterThan(0);
+    expect(f.nodes.filter((n) => n.dock === 'right')).toEqual(right.map((p) => ({ dock: 'right', y: p.rect.y, x0: f.game.x + f.game.w, x1: R.rect.x, gameEnd: 'l' })));
+    expect(f.nodes.filter((n) => n.dock === 'left')).toEqual(left.map((p) => ({ dock: 'left', y: p.rect.y, x0: L.rect.x + L.rect.w, x1: f.game.x, gameEnd: 'r' })));
+    expect(f.nodes.filter((n) => n.dock === 'top' || n.dock === 'bottom')).toEqual([]);
+    // In px: the strip's stretch beside the heading row.
+    const px = dockFramePx(f, { w: 10, h: 19 }, 1, 1200, 950, themeMetrics('light', 10, 1));
+    const n = px.nodes.find((k) => k.dock === 'right')!;
+    expect(n.px).toEqual({ x: (f.game.x + f.game.w) * 10, y: n.y * 19, w: 10, h: 19 });
+  });
+
   it('collapsed docks take no part: the frame is as without them', () => {
     const narrow = lay(63, 30);
     expect(narrow.collapsed).toEqual(['right']);

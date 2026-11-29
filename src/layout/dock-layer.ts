@@ -26,6 +26,13 @@
 //              here, over the whole E × E box, clipped on the diagonal (a mitre)
 //         i    empty, over the joint box
 //       .wc-dock-sep [data-game-end=l|r]   a separator between stacked panes (a hairline)
+//       .wc-dock-node [data-game-end=l|r]  a side dock's heading row where it meets the edge
+//              toward the game: the strip's stretch beside it (dock-frame.ts `FrameNode`);
+//              hidden but in Light, which carries its headings' line on to the lit edge here
+//
+// On the cockpit, for the docked panes' headings (the docks' siblings): `--dock-hair` (a
+// hairline in CSS px) and `--dock-head-mid` (the heading row's middle, whole device px down
+// from its top).
 //
 // The trap (plan §2 "Glass blur once per dock"): nothing on `.wc-dock` or
 // above it gets `filter`, `opacity`, `mask`, `transform` or `will-change`,
@@ -244,6 +251,7 @@ interface DockEls {
   edges: Map<string, Keyed & { owner: DockId; line: HTMLElement[] }>;
   joints: Map<string, Keyed & { arms: { el: HTMLElement; owner: DockId }[] }>;
   seps: Map<string, Keyed>;
+  nodes: Map<string, Keyed>;
 }
 
 export function dockLayer(root: HTMLElement, after: () => Element | null): DockLayer {
@@ -257,6 +265,8 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
   const rootKey = { theme: '', bg: '', border: '' };
   /** The grip's images on the cockpit, as last written (`syncInk`). */
   const gripVars = new Map<string, string>();
+  /** The headings' hairline and middle on the cockpit, as last written. */
+  const headVars = new Map<string, string>();
 
   const make = (tag: string, cls: string): HTMLElement => {
     const e = doc.createElement(tag);
@@ -300,7 +310,7 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
     const prev = [...docks.values()].pop()?.el ?? after();
     if (prev) prev.after(el);
     else root.prepend(el);
-    d = { el, surface, key: '', clip: '', ext: '', vars: new Map(), box: new Map(), tex, wash, inkKey: '', ink: new Map(), orn: new Map(), edges: new Map(), joints: new Map(), seps: new Map() };
+    d = { el, surface, key: '', clip: '', ext: '', vars: new Map(), box: new Map(), tex, wash, inkKey: '', ink: new Map(), orn: new Map(), edges: new Map(), joints: new Map(), seps: new Map(), nodes: new Map() };
     docks.set(id, d);
     return d;
   };
@@ -513,6 +523,32 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
       e.el.remove();
       d.seps.delete(id);
     }
+
+    // The headings' ends at the game.
+    const nodes = f.nodes.filter((n) => n.dock === k.id);
+    const seenN = new Set<string>();
+    nodes.forEach((n, i) => {
+      const id = String(i);
+      seenN.add(id);
+      let e = d.nodes.get(id);
+      if (!e) {
+        const el = make('i', 'wc-dock-node');
+        d.el.append(el);
+        e = { el, key: '' };
+        d.nodes.set(id, e);
+      }
+      const b = rel(n.px);
+      const nk = `${b.x},${b.y},${b.w},${b.h}|${n.gameEnd}`;
+      if (nk === e.key) return;
+      e.key = nk;
+      placeBox(e.el, b);
+      e.el.dataset.gameEnd = n.gameEnd;
+    });
+    for (const [id, e] of [...d.nodes]) {
+      if (seenN.has(id)) continue;
+      e.el.remove();
+      d.nodes.delete(id);
+    }
   };
 
   const clearAll = (): void => {
@@ -538,6 +574,7 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
       last = f;
       const gap = look.border ? r4(m.surfaceGap / dpr) : 0;
       const vars = { ...dockTokens(settings), ...stripVars(m, dpr, look.border) };
+      writeVars(root, { '--dock-hair': px(r4(m.hair / dpr)), '--dock-head-mid': px(r4(Math.ceil((cell.h * dpr) / 2) / dpr)) }, headVars);
       const light = dockLight(settings);
       const shown = new Set<DockId>();
       for (const k of f.docks) {

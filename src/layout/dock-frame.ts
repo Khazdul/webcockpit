@@ -134,6 +134,24 @@ export interface FrameSep {
   gameEnd: 'l' | 'r' | null;
 }
 
+/**
+ * A docked heading's end at the edge toward the game (cells): the strip's
+ * stretch beside a side dock's heading row, from the grid line at the game
+ * (`x0` in the right dock, `x1` in the left) to the pane's edge. Light
+ * carries the line through its heading on to the lit edge here (the pane
+ * clips its own paint); the other themes draw nothing in it.
+ */
+export interface FrameNode {
+  dock: DockId;
+  /** The heading row's grid line (the pane's top). */
+  y: number;
+  /** Its extent, grid lines (`x0` < `x1`). */
+  x0: number;
+  x1: number;
+  /** Which end of the heading meets the game: `l` in the right dock, `r` in the left. */
+  gameEnd: 'l' | 'r';
+}
+
 /** The whole frame (cells). */
 export interface DockFrame {
   cols: number;
@@ -145,13 +163,14 @@ export interface DockFrame {
   edges: FrameEdge[];
   joints: FrameJoint[];
   seps: FrameSep[];
+  nodes: FrameNode[];
 }
 
 const SIDES: readonly Side[] = ['t', 'r', 'b', 'l'];
 
 /** The docks' outline, the frame round the game and the separators of layout `r`, in cells (see the file header). */
 export function dockFrame(r: LayoutResult): DockFrame {
-  const out: DockFrame = { cols: r.cols, rows: r.rows, game: r.game, input: r.input, docks: [], edges: [], joints: [], seps: [] };
+  const out: DockFrame = { cols: r.cols, rows: r.rows, game: r.game, input: r.input, docks: [], edges: [], joints: [], seps: [], nodes: [] };
   if (r.tooSmall) return out;
   const { cols, rows } = r;
   const G = r.game;
@@ -225,6 +244,13 @@ export function dockFrame(r: LayoutResult): DockFrame {
       out.seps.push({ dock: d, ...m, gameEnd });
     }
   }
+
+  // The headings' ends at the game: every titled pane of a side dock against its edge toward the game.
+  for (const p of r.panes) {
+    if (!p.docked?.head) continue;
+    if (p.dock === 'right' && R && p.rect.x === R.rect.x && p.rect.x > gR) out.nodes.push({ dock: 'right', y: p.rect.y, x0: gR, x1: p.rect.x, gameEnd: 'l' });
+    else if (p.dock === 'left' && L && p.rect.x + p.rect.w === L.rect.x + L.rect.w && gx > p.rect.x + p.rect.w) out.nodes.push({ dock: 'left', y: p.rect.y, x0: p.rect.x + p.rect.w, x1: gx, gameEnd: 'r' });
+  }
   return out;
 }
 
@@ -279,6 +305,12 @@ export interface SepPx extends FrameSep {
   px: PxBox;
 }
 
+/** A heading's end at the game in CSS px, relative to the cockpit. */
+export interface NodePx extends FrameNode {
+  /** Its box: the strip's stretch beside the heading row, one row high. */
+  px: PxBox;
+}
+
 /** The frame in CSS px (`dockFramePx`). */
 export interface DockFramePx {
   /** The strip thickness, device px, and in CSS px. */
@@ -289,6 +321,7 @@ export interface DockFramePx {
   edges: EdgePx[];
   joints: JointPx[];
   seps: SepPx[];
+  nodes: NodePx[];
 }
 
 /**
@@ -394,7 +427,9 @@ export function dockFramePx(
     return { ...s, px: box(X(s.x0), y, X(s.x1), round4(y + hair)) };
   });
 
-  return { E, e, dpr: d, docks, edges, joints, seps };
+  const nodes: NodePx[] = frame.nodes.map((n) => ({ ...n, px: box(Xi(n.x0), Yi(n.y), Xi(n.x1), Yi(n.y + 1)) }));
+
+  return { E, e, dpr: d, docks, edges, joints, seps, nodes };
 }
 
 /** The intersection of `a` and `b`, or null when it is empty. */
