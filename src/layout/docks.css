@@ -158,8 +158,17 @@
   background: var(--dock-sep);
 }
 
+/* A side dock's heading row where it meets the edge toward the game
+ * (dock-layer.ts; the strip's stretch beside the row): nothing in the base
+ * look; Light draws its headings' line on to the lit edge in it. */
+.wc-dock-node {
+  position: absolute;
+  display: none;
+  pointer-events: none;
+}
+
 /* Border off: no edge, no joints, no separators; the headings stay. */
-.wc-cockpit[data-dock-border="off"] > .wc-dock > :is(.wc-dock-edge, .wc-dock-joint, .wc-dock-sep) {
+.wc-cockpit[data-dock-border="off"] > .wc-dock > :is(.wc-dock-edge, .wc-dock-joint, .wc-dock-sep, .wc-dock-node) {
   display: none;
 }
 

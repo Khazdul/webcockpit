@@ -2,9 +2,9 @@
 // Iron's inside.
 //
 // The grip: while a docked pane is hovered its whole heading row shows a
-// subtle texture in the theme's material (Iron: brushed iron; Braid, since
-// stage 85 B: three cross-stitches in the row's middle; Light: a fine
-// grain), on the dark page and on Paper; nothing
+// subtle texture in the theme's material; since stage 85 only small marks in
+// the row's middle (Iron: six rivets; Braid: three cross-stitches; Light:
+// six studs), on the dark page and on Paper; nothing
 // of it is there otherwise, and nothing lights up (the title's box, and
 // what a theme draws behind the title, keep their size). Since stage 85
 // Iron's grip is only six small rivets in the row's middle.
@@ -108,6 +108,8 @@ const grip = (page: Page, id: string) =>
       title: [tb.x, tb.width],
       behind: before.content === 'none' ? '' : `${before.backgroundImage}|${before.width}`,
       shadow: getComputedStyle(t).textShadow,
+      // The marks' box (Light: the studs on the pool's `::before`).
+      marks: [layers[1]!.width, layers[1]!.height],
     };
   });
 
@@ -128,14 +130,17 @@ test.describe('the grip: a texture on a hovered heading row', () => {
         const hot = await grip(page, 'comm');
         expect(hot.visibility).toBe('visible');
         expect(hot.wholeRow).toBe(true);
-        // A fine drawing in the theme's two inks (images the dock layer makes, texture.ts: Light's tiled
-        // noise, Braid's stitches and their shade); never a glow, never a mask. Iron (stage 85): only six
-        // small rivets in the row's middle, two layers of 5 x 4 px tiles over a 14 x 8 px box.
+        // Since stage 85 only small marks in the row's middle; never a glow, never a mask. Iron: six rivets,
+        // two layers of 5 x 4 px tiles over a 14 x 8 px box. Light: six studs in a 14 x 8 px box (two tiled
+        // gradients). Braid: three cross-stitches, its two inked images (texture.ts).
         expect(hot.masks).toEqual([]);
         if (theme === 'iron') {
           expect(hot.texture).toMatch(/^radial-gradient\(circle at 42% 38%, .*\), radial-gradient\(circle/);
           expect(hot.texture).not.toContain('url(');
           expect(hot.studs).toEqual({ w: 14, h: 8, size: '5px 4px, 5px 4px', mid: true });
+        } else if (theme === 'light') {
+          expect(hot.texture.match(/radial-gradient/g)).toHaveLength(2);
+          expect(hot.marks).toEqual(['14px', '8px']);
         } else {
           expect(hot.texture).toMatch(/url\("data:image\/svg\+xml/);
           expect(decodeURIComponent(hot.texture).match(/<feFlood [^>]*flood-color='[^']+'\/>/g)).toHaveLength(2);

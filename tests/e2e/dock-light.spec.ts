@@ -1,11 +1,15 @@
 // Stage 82 part E1 (ADR 0178, the owner's decision 3): Light on the dark
 // page. Picked through the Dock popup's Theme row (two themes are built).
 // The edge toward the game is one quiet lit hairline on the surface's rim,
-// half the strip from the game, as strong as in the approved mock 33 (the
-// mock's pixels at device scale 1 and 2, Plain, themed, the black page: the
-// line #56504a, its bloom #332c26 beside it); it turns the game's corners as
-// one clean line; nothing lies behind a heading but the surface; border off
+// half the strip from the game, as strong as in the approved mock 33 and, on
+// the smooth surface of stage 85, mock 120 (its pixels at device scale 1 and
+// 2, Plain, themed, the black page: the line #4c4742, its bloom #231e19
+// beside it); it turns the game's corners as one clean line; nothing lies behind a heading but the surface; border off
 // leaves no line and no separators, the headings stay.
+//
+// Stage 85 C (mockup 120): the separators are gone; each title is set into a
+// hairline through its heading row, which beside the game runs on to the
+// lit line and ends in a dot on it; the surface is smooth (no grain).
 //
 // WC_SHOTS=<dir> saves the stage pictures (docs/stages/img/82-e1-*.png): the
 // default (glass), themed, clear, border off, all four docks, a warm and a
@@ -120,6 +124,29 @@ async function acrossRight(page: Page): Promise<Rgb[]> {
   return Array.from({ length: row.w - ox }, (_, i) => row.at(ox + i, 0));
 }
 
+/**
+ * Pane `id`'s heading row read in device px (dpr 1) from the right dock's
+ * game edge to the pane's right edge: the row of the line through it
+ * (`--dock-head-mid` down), the row 3 px under it, and where the pane and
+ * its title begin and end (px from the game edge).
+ */
+async function headRows(page: Page, id: string): Promise<{ line: Rgb[]; under: Rgb[]; lip: Rgb[]; pane: number; t0: number; t1: number; end: number }> {
+  const s = await stripBox(page, 'right', 'l');
+  const g = await page.locator(`.wc-pane-${id}`).evaluate((p) => {
+    const hb = p.querySelector('.wc-pane-head')!.getBoundingClientRect();
+    const tb = p.querySelector('.wc-pane-head-t')!.getBoundingClientRect();
+    const mid = parseFloat(getComputedStyle(p.closest('.wc-cockpit')!).getPropertyValue('--dock-head-mid'));
+    return { y: hb.y + mid, x: hb.x, r: hb.right, t0: tb.x, t1: tb.right };
+  });
+  const x0 = Math.round(s.x);
+  const width = Math.round(g.r) - x0;
+  const read = async (dy: number): Promise<Rgb[]> => {
+    const d = await devicePixels(page, { x: x0, y: Math.round(g.y) + dy, width, height: 1 });
+    return Array.from({ length: d.w }, (_, i) => d.at(i, 0));
+  };
+  return { line: await read(0), under: await read(3), lip: await read(1), pane: Math.round(g.x) - x0, t0: Math.round(g.t0) - x0, t1: Math.round(g.t1) - x0, end: width };
+}
+
 /** Opens the Dock popup from the Comm pane's heading. */
 async function openDockPopup(page: Page): Promise<void> {
   const b = (await page.locator('.wc-pane-comm').boundingBox())!;
@@ -157,11 +184,11 @@ test.describe('Light', () => {
     await page.waitForTimeout(300);
     const got = await acrossRight(page);
     const at = got.map(hex).join(' ');
-    // Five free px, the line, its bloom (the mock 33 at scale 1: #56504a #332c26 #2e2822).
+    // Five free px, the line, its bloom (the mock 120 at scale 1: #4c4742 #231e19 #1d1915; no veil since stage 85).
     for (let i = 0; i < 5; i++) expect(close(got[i]!, [0, 0, 0], 1), `free px ${i}: ${at}`).toBe(true);
-    expect(close(got[5]!, rgb('#56504a'), 4), `line: ${at}`).toBe(true);
-    expect(close(got[6]!, rgb('#332c26'), 5), `bloom: ${at}`).toBe(true);
-    expect(close(got[7]!, rgb('#2e2822'), 6), `bloom 2: ${at}`).toBe(true);
+    expect(close(got[5]!, rgb('#4c4742'), 4), `line: ${at}`).toBe(true);
+    expect(close(got[6]!, rgb('#231e19'), 5), `bloom: ${at}`).toBe(true);
+    expect(close(got[7]!, rgb('#1d1915'), 6), `bloom 2: ${at}`).toBe(true);
     // One hairline: the px beside it are much darker than the line.
     expect(grey(got[6]!)).toBeLessThan(grey(got[5]!) - 25);
     // Iron grey, only slightly warm: R ≥ B, at most 14 levels apart (the mock's: 12).
@@ -196,7 +223,9 @@ test.describe('Light', () => {
       }),
     );
     for (const s of styles) expect(s).toEqual(['none', 'none', 'none', 'rgba(0, 0, 0, 0)', 'none', 'rgba(0, 0, 0, 0)']);
-    // In pixels: the Map's heading row with its title hidden is the same as with the whole heading hidden.
+    // In pixels: the Map's heading row with its title hidden is the same as with the whole heading
+    // hidden but on the line through it (the hairline `--dock-head-mid` down; Plain's lit iron).
+    const mid = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('.wc-cockpit')!).getPropertyValue('--dock-head-mid')));
     const b = (await page.locator('.wc-pane-map > .wc-pane-head').boundingBox())!;
     const clip = { x: Math.round(b.x), y: Math.round(b.y), width: Math.round(b.width), height: Math.round(b.height) };
     await page.addStyleTag({ content: '.wc-pane-map > .wc-pane-head > .wc-pane-head-t { visibility: hidden !important; }' });
@@ -206,43 +235,74 @@ test.describe('Light', () => {
     await page.waitForTimeout(100);
     const z = await devicePixels(page, clip);
     let worst = 0;
-    for (let y = 0; y < a.h; y++) for (let x = 0; x < a.w; x++) worst = Math.max(worst, ...a.at(x, y).map((v, i) => Math.abs(v - z.at(x, y)[i]!)));
+    let onLine = 0;
+    for (let y = 0; y < a.h; y++)
+      for (let x = 0; x < a.w; x++) {
+        const dv = Math.max(...a.at(x, y).map((v, i) => Math.abs(v - z.at(x, y)[i]!)));
+        if (y === mid) onLine = Math.max(onLine, dv);
+        else worst = Math.max(worst, dv);
+      }
     expect(worst).toBeLessThanOrEqual(1);
+    expect(onLine).toBeGreaterThan(8);
   });
 
-  test('separators are one even quiet line that stands on the lit line; border off leaves no line and no separators, the headings stay', async ({ page }) => {
+  test('no separators: each title sits in a hairline through its row, lit beside the title, that runs on to the lit edge and ends in a dot there; border off leaves no line, the headings stay', async ({ page }) => {
     await demo(page);
     await reference(page);
     await fourDocks(page);
-    const seps = page.locator('.wc-dock[data-dock="right"] > .wc-dock-sep');
-    expect(await seps.count()).toBeGreaterThan(0);
-    const sep = await seps.first().evaluate((e) => {
-      const r = e.getBoundingClientRect();
-      const cs = getComputedStyle(e);
-      return { x: r.x, y: r.y, w: r.width, bg: cs.backgroundColor, bgi: cs.backgroundImage, shadow: cs.boxShadow };
-    });
-    // Even: a flat colour, no gradient; its shadow carries it out to the line.
-    expect(sep.bgi).toBe('none');
-    expect(sep.shadow).toMatch(/-4px 0px 0px/);
-    const s = await stripBox(page, 'right', 'l');
-    const row = await devicePixels(page, { x: Math.round(s.x), y: Math.round(sep.y), width: 60, height: 1 });
-    const line = await devicePixels(page, { x: Math.round(s.x), y: Math.round(sep.y) + 3, width: 60, height: 1 });
-    // On the separator's row from the line on (px 5 is the edge line) it is brighter than the row under it, without a gap.
-    for (let i = 6; i < 60; i++) expect(grey(row.at(i, 0)), `sep px ${i}`).toBeGreaterThan(grey(line.at(i, 0)));
-    // Very quiet: a few levels only.
-    expect(grey(row.at(40, 0)) - grey(line.at(40, 0))).toBeLessThan(12);
+    await page.mouse.move(700, 450);
+    await page.waitForTimeout(300);
+    const visible = (sel: string) => page.locator(sel).evaluateAll((els) => els.filter((e) => (e as HTMLElement).checkVisibility()).length);
+    expect(await page.locator('.wc-dock[data-dock="right"] > .wc-dock-sep').count()).toBeGreaterThan(0);
+    expect(await visible('.wc-dock > .wc-dock-sep')).toBe(0);
+    // A heading end on the edge for each heading of a side dock beside the game (the first one's too).
+    expect(await visible('.wc-dock[data-dock="right"] > .wc-dock-node[data-game-end="l"]')).toBeGreaterThanOrEqual(2);
+    expect(await visible('.wc-dock[data-dock="left"] > .wc-dock-node[data-game-end="r"]')).toBeGreaterThanOrEqual(1);
+    const h = await headRows(page, 'map');
+    const at = `${h.line.map(hex).join(' ')} | ${h.under.map(hex).join(' ')}`;
+    const lit = (i: number): number => grey(h.line[i]!) - grey(h.under[i]!);
+    // The dot on the lit line (5 px from the game) stands out of it; the line runs on from it into the pane.
+    expect(grey(h.line[5]!), at).toBeGreaterThan(grey(h.under[5]!) + 10);
+    for (let i = 6; i < h.t0 - 8; i++) expect(lit(i), `before the title, px ${i}: ${at}`).toBeGreaterThan(2);
+    // The room each side of the title (`--t-gap`, 7.6 px at Hack 17), then the line to the pane's end.
+    for (let i = h.t0 - 6; i < h.t0; i++) expect(Math.abs(lit(i)), `gap before, px ${i}: ${at}`).toBeLessThanOrEqual(3);
+    for (let i = h.t1 + 1; i < h.t1 + 7; i++) expect(Math.abs(lit(i)), `gap after, px ${i}: ${at}`).toBeLessThanOrEqual(3);
+    for (let i = h.t1 + 9; i < h.end; i++) expect(lit(i), `after the title, px ${i}: ${at}`).toBeGreaterThan(1);
+    // Lit near the title, faded 20 cells on; quiet even there.
+    expect(lit(h.t1 + 10), at).toBeGreaterThan(lit(h.t1 + 200) + 10);
+    expect(lit(h.t1 + 10), at).toBeLessThan(80);
+    // The title is where the mock has it: the stub (half a cell) and the gap in from the pane.
+    expect(h.t0 - h.pane).toBeGreaterThanOrEqual(12);
+    expect(h.t0 - h.pane).toBeLessThanOrEqual(14);
 
     await page.evaluate(() => window.__wc!.settings.update({ dockLook: { border: false } }));
     await expect(page.locator('.wc-cockpit[data-dock-border="off"]')).toHaveCount(1);
-    const visible = (sel: string) => page.locator(sel).evaluateAll((els) => els.filter((e) => (e as HTMLElement).checkVisibility()).length);
     expect(await visible('.wc-dock .wc-dock-edge-line')).toBe(0);
     expect(await visible('.wc-dock .wc-dock-edge-bg')).toBe(0);
     expect(await visible('.wc-dock > .wc-dock-sep')).toBe(0);
+    expect(await visible('.wc-dock > .wc-dock-node')).toBe(0);
+    expect(await page.locator('.wc-pane-map > .wc-pane-head').evaluate((e) => [getComputedStyle(e, '::before').visibility, getComputedStyle(e, '::after').visibility])).toEqual(['hidden', 'hidden']);
     await expect(page.locator('.wc-pane[data-pane="map"] .wc-pane-head-t')).toBeVisible();
     // The light stays (lower) and starts at the game: the first px beside the game is lit, not black.
     await page.waitForTimeout(200);
     const off = await acrossRight(page);
-    expect(grey(off[0]!), off.map(hex).join(' ')).toBeGreaterThan(15);
+    expect(grey(off[0]!), off.map(hex).join(' ')).toBeGreaterThan(8); // the mock 120: #0d0b09 (no veil)
+  });
+
+  test('the handle between stacked panes still shows its hot line, in amber on the row top', async ({ page }) => {
+    await demo(page);
+    await reference(page);
+    await fourDocks(page);
+    const h = page.locator('.wc-handle[data-kind="sep"]').first();
+    const b = (await h.boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await expect.poll(() => h.evaluate((e) => getComputedStyle(e, '::after').display)).toBe('block');
+    await page.waitForTimeout(100);
+    const d = await devicePixels(page, { x: Math.round(b.x + b.width / 2), y: Math.floor(b.y + b.height / 2) - 1, width: 1, height: 2 });
+    const c = [d.at(0, 0), d.at(0, 1)].sort((p, q) => grey(q) - grey(p))[0]!;
+    // Amber: bright, red well above blue.
+    expect(c[0] - c[2], hex(c)).toBeGreaterThan(60);
+    expect(grey(c), hex(c)).toBeGreaterThan(90);
   });
 
   test('clear: no surface and no light on it; the line and a little bloom stay', async ({ page }) => {
@@ -314,11 +374,11 @@ for (const dpr of [1, 2]) {
       const first = got.findIndex((c) => grey(c) > 30);
       const E = Math.round((await stripBox(page, 'right', 'l')).w * dpr);
       expect(first, at).toBe(Math.floor(E / 2));
-      for (let i = 0; i < dpr; i++) expect(close(got[first + i]!, rgb('#56504a'), 5), `line px ${i}: ${at}`).toBe(true);
+      for (let i = 0; i < dpr; i++) expect(close(got[first + i]!, rgb('#4c4742'), 5), `line px ${i}: ${at}`).toBe(true);
       expect(grey(got[first + dpr]!), at).toBeLessThan(grey(got[first]!) - 25);
-      expect(close(got[first + dpr]!, rgb('#332c26'), 6), `bloom: ${at}`).toBe(true);
+      expect(close(got[first + dpr]!, rgb('#231e19'), 8), `bloom: ${at}`).toBe(true);
       // The joints: symmetric about their diagonal, and the line runs through them as an L of the same colour
-      // (read without the grain, whose noise is not symmetric).
+      // (read without the surface's layers).
       await page.addStyleTag({ content: '.wc-dock-tex { visibility: hidden !important; }' });
       await page.waitForTimeout(200);
       const line = grey((await acrossRight(page))[first]!);
@@ -470,24 +530,25 @@ test.describe('Light on Paper', () => {
     console.log(`Paper heading contrast: ${worst.join(', ')}`);
   });
 
-  test('separators are one even faint ink line that stands on the edge line; the tints colour the line (brass, pewter)', async ({ page }) => {
+  test('the line through each heading is a faint ink line with a white lip, on to the edge line and a dot there; the tints colour the edge line (brass, pewter)', async ({ page }) => {
     await demo(page);
     await fourDocks(page);
     await paper(page);
     await page.mouse.move(700, 450);
     await page.waitForTimeout(300);
-    const sep = await page.locator('.wc-dock[data-dock="right"] > .wc-dock-sep').first().evaluate((e) => {
-      const r = e.getBoundingClientRect();
-      return { y: r.y, bgi: getComputedStyle(e).backgroundImage, shadow: getComputedStyle(e).boxShadow };
-    });
-    expect(sep.bgi).toBe('none');
-    expect(sep.shadow).toMatch(/-4px 0px 0px/);
-    const s = await stripBox(page, 'right', 'l');
-    const row = await devicePixels(page, { x: Math.round(s.x), y: Math.round(sep.y), width: 60, height: 1 });
-    const under = await devicePixels(page, { x: Math.round(s.x), y: Math.round(sep.y) + 3, width: 60, height: 1 });
-    for (let i = 6; i < 60; i++) expect(grey(row.at(i, 0)), `sep px ${i}`).toBeLessThan(grey(under.at(i, 0)));
-    // Very quiet: a few levels only.
-    expect(grey(under.at(40, 0)) - grey(row.at(40, 0))).toBeLessThan(12);
+    const visible = (sel: string) => page.locator(sel).evaluateAll((els) => els.filter((e) => (e as HTMLElement).checkVisibility()).length);
+    expect(await visible('.wc-dock > .wc-dock-sep')).toBe(0);
+    const h = await headRows(page, 'map');
+    const at = `${h.line.map(hex).join(' ')} | ${h.under.map(hex).join(' ')}`;
+    const ink = (i: number): number => grey(h.under[i]!) - grey(h.line[i]!);
+    // The dot on the edge line, the line on into the pane, darker than the parchment under it.
+    expect(ink(5), at).toBeGreaterThan(10);
+    for (let i = 6; i < h.t0 - 8; i++) expect(ink(i), `before the title, px ${i}: ${at}`).toBeGreaterThan(2);
+    for (let i = h.t1 + 9; i < h.end; i++) expect(ink(i), `after the title, px ${i}: ${at}`).toBeGreaterThan(1);
+    expect(ink(h.t1 + 10), at).toBeGreaterThan(ink(h.t1 + 200) + 6);
+    // Quiet, and cut: the lip under it is lighter than the parchment further down.
+    expect(ink(h.t1 + 10), at).toBeLessThan(70);
+    expect(grey(h.lip[h.t1 + 10]!), at).toBeGreaterThan(grey(h.under[h.t1 + 10]!) + 2);
     // A cool tint gives a pewter line: B at least R.
     await paper(page, { color: 'blue' });
     await page.waitForTimeout(300);
@@ -502,9 +563,9 @@ test.describe('Light on Paper', () => {
     // Border off: no line, the light stays and starts at the game.
     await paper(page, { border: false });
     await page.waitForTimeout(300);
-    const visible = (sel: string) => page.locator(sel).evaluateAll((els) => els.filter((e) => (e as HTMLElement).checkVisibility()).length);
     expect(await visible('.wc-dock .wc-dock-edge-orn')).toBe(0);
     expect(await visible('.wc-dock > .wc-dock-sep')).toBe(0);
+    expect(await visible('.wc-dock > .wc-dock-node')).toBe(0);
     const off = await acrossRight(page);
     // (On paper the parchment's light is whiter, not brighter: it shows in blue.)
     expect(off[0]![2], off.map(hex).join(' ')).toBeGreaterThan(rgb(PAPER)[2] + 3);

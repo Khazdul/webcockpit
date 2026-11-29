@@ -6,10 +6,16 @@
  * the surface's rim, half the strip from the game (dock-themes/metrics.ts:
  * `free` = floor(E / 2), the surface leaves those px uncovered), with a
  * tight bloom on the dock's side of it. The themed surface is that line's
- * light dying away into the dock (30 cells), a veil of the lamp's hue, a
- * breath of grain and the shade that gathers along the screen's edges. No
- * pool of light behind the titles; one even, very quiet separator across
- * the dock that runs out of its pane to stand on the lit line.
+ * light dying away into the dock (30 cells) and the shade that gathers
+ * along the screen's edges, nothing else: smooth, no grain, no veil (stage
+ * 85 C, mockup 120 "I linjen på Kapitäl", from 61 Kapitäl). No pool of
+ * light behind the titles. The separators between stacked panes are gone:
+ * every heading's title is set into a hairline through the row's middle
+ * (from 62 I linjen), a stub before it, the line after it lit near the
+ * title and faded away along the pane, and where a heading meets the edge
+ * beside the game the line runs on to the lit line and ends in a small dot
+ * on it. On hover six small studs show in the row's middle (from 63
+ * Frost); nothing else changes.
  *
  * The line's light is painted by the line itself: each strip's `::before`
  * lies above it (the strips lie down, dock-layer.ts `stripTransform`: x
@@ -59,25 +65,15 @@
     transparent 100%;
   /* How deep the shade along a screen edge gathers. */
   --l-v: calc(4 * var(--cell-h, 19px));
-  /* How far a separator runs out of its pane to stand on the line. */
-  --l-reach: calc(var(--edge, 10px) - var(--strip-gap, 0px) - var(--hair, 1px));
 }
 
 /* The dark page. */
 .wc-cockpit[data-dock-theme="light"] > .wc-dock:not([data-light]) {
-  /* The headings' grip (below): its two inks; the dock layer draws the
-   * texture in them (docks.css). */
-  --dock-grip-ink: color-mix(in srgb, oklch(from var(--lamp) 0.74 calc(c * 0.6) h) 34%, transparent);
-  --dock-grip-ink-2: rgb(0 0 0 / 0.45);
-  /* The edge line and the separators. */
+  /* The edge line. */
   --l-line: color-mix(in srgb, var(--lamp) 24%, transparent);
-  --l-sep: color-mix(in srgb, var(--lamp) 8%, transparent);
   /* The light as it lands: deeper than the lamp itself, a dye and not a haze. */
   --l-chroma: 1.4;
   --l-glow: oklch(from var(--lamp) 0.66 calc(c * var(--l-chroma)) h);
-  /* The veil of the lamp's hue over the whole surface, and the grain (white). */
-  --l-veil: color-mix(in srgb, var(--l-glow) 8%, transparent);
-  --l-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .05 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   /* The shade that gathers along a screen edge. */
   --l-shade: rgb(0 0 0 / 0.46) 0, rgb(0 0 0 / 0.27) 22%, rgb(0 0 0 / 0.11) 55%, transparent 100%;
   /* The title's halo. */
@@ -98,7 +94,6 @@
   --l-iron: oklch(0.7 0.008 80);
   --l-chroma: 0.5;
   --l-line: color-mix(in srgb, var(--l-iron) 28%, transparent);
-  --l-sep: color-mix(in srgb, var(--l-iron) 9%, transparent);
   --l-title-glow: color-mix(in srgb, oklch(from var(--lamp) l calc(c * 0.5) h) 34%, transparent);
 }
 
@@ -116,30 +111,25 @@
   --l-m: 0.6;
 }
 
-/* Clear over the weather: the lines stand alone against the sky, a little stronger. */
+/* Clear over the weather: the line stands alone against the sky, a little stronger. */
 .wc-cockpit[data-dock-theme="light"][data-dock-bg="clear"][data-weather] > .wc-dock:not([data-light]) {
   --l-line: color-mix(in srgb, var(--lamp) 36%, transparent);
-  --l-sep: color-mix(in srgb, var(--lamp) 16%, transparent);
 }
 
 .wc-cockpit[data-dock-theme="light"][data-dock-bg="clear"][data-weather] > .wc-dock[data-tint="black"]:not([data-light]) {
   --l-line: color-mix(in srgb, var(--l-iron) 40%, transparent);
-  --l-sep: color-mix(in srgb, var(--l-iron) 17%, transparent);
 }
 
 /* -------------------------------------------------- the surface */
 
-/* The veil over the tint's fill, a breath of grain so the gradations do
- * not band, and the shade along each screen edge the dock touches. */
+/* The shade along each screen edge the dock touches, over the tint's fill:
+ * nothing else (no grain, no veil: stage 85 C). */
 .wc-cockpit[data-dock-theme="light"] > .wc-dock[data-dock] > .wc-dock-surface > .wc-dock-tex {
   --sT: none;
   --sR: none;
   --sB: none;
   --sL: none;
-  background:
-    var(--sT), var(--sR), var(--sB), var(--sL),
-    var(--l-grain) calc(-1 * var(--dock-x, 0px)) calc(-1 * var(--dock-y, 0px)) / 180px 180px,
-    linear-gradient(var(--l-veil) 0 0);
+  background: var(--sT), var(--sR), var(--sB), var(--sL);
 }
 
 .wc-cockpit[data-dock-theme="light"] > .wc-dock[data-screen~="t"][data-dock] > .wc-dock-surface > .wc-dock-tex {
@@ -158,7 +148,7 @@
   --sL: linear-gradient(90deg, var(--l-shade)) 0 0 / var(--l-v) 100% no-repeat;
 }
 
-/* Glass: the veil and the shade thinner, so the sky keeps its own. */
+/* Glass: the shade thinner, so the sky keeps its own. */
 .wc-cockpit[data-dock-theme="light"][data-dock-bg="glass"] > .wc-dock[data-dock] > .wc-dock-surface > .wc-dock-tex {
   opacity: 0.6;
 }
@@ -342,26 +332,110 @@
 
 /* ------------------------------------------------- the separators */
 
-/* One even, very quiet line across the dock; beside the game it runs out of
- * its pane to stand on the lit line (a shadow of itself, outside its box). */
+/* None: the line through each heading divides the panes (below). The
+ * handle between stacked panes still lies on the row's top line and shows
+ * the base's hot line there, in amber with a glow (the mock's). */
 .wc-cockpit[data-dock-theme="light"] > .wc-dock[data-dock] > .wc-dock-sep {
-  background: var(--l-sep);
+  display: none;
 }
 
-.wc-cockpit[data-dock-theme="light"] > .wc-dock[data-dock] > .wc-dock-sep[data-game-end="l"] {
-  box-shadow: calc(-1 * var(--l-reach)) 0 0 var(--l-sep);
-}
-
-.wc-cockpit[data-dock-theme="light"] > .wc-dock[data-dock] > .wc-dock-sep[data-game-end="r"] {
-  box-shadow: var(--l-reach) 0 0 var(--l-sep);
-}
-
-/* The grips inside a dock: the separator's handle in amber with a glow (the mock's). */
 .wc-cockpit[data-dock-theme="light"] > .wc-handles > .wc-handle[data-kind="sep"]::after {
   box-shadow: 0 0 6px color-mix(in srgb, var(--c-accent) 50%, transparent);
 }
 
 /* ---------------------------------------------------- the headings */
+
+/* The line through the heading (mockup 120, from 62 I linjen), on the
+ * docked panes and on the docks' heading ends (`.wc-dock-node`, the strip's
+ * stretch beside a side dock's heading row, where the line meets the lit
+ * edge: the pane clips its own paint). Its inks: lit beside the title,
+ * faded where it has run 16 cells on; the dot on the lit edge. */
+.wc-cockpit[data-dock-theme="light"] > :is(.wc-dock[data-dock], .wc-pane[data-docked]) {
+  --t-lit: color-mix(in srgb, var(--lamp) 30%, transparent);
+  --t-far: color-mix(in srgb, var(--lamp) 7%, transparent);
+  --t-dot: color-mix(in srgb, var(--lamp) 42%, transparent);
+  /* The room between the line and the title, each side. */
+  --t-gap: calc(0.65 * var(--title-px, 11.75px));
+}
+
+.wc-cockpit[data-dock-theme="light"]:has(> .wc-dock[data-tint="black"]) > :is(.wc-dock[data-dock], .wc-pane[data-docked]):not([data-light]) {
+  --t-lit: color-mix(in srgb, oklch(0.7 0.008 80) 34%, transparent);
+  --t-far: color-mix(in srgb, oklch(0.7 0.008 80) 8%, transparent);
+  --t-dot: color-mix(in srgb, oklch(0.7 0.008 80) 48%, transparent);
+}
+
+/* Clear over the weather: the line stands alone against the sky. */
+.wc-cockpit[data-dock-theme="light"][data-dock-bg="clear"][data-weather] > :is(.wc-dock[data-dock], .wc-pane[data-docked]):not([data-light]) {
+  --t-lit: color-mix(in srgb, var(--lamp) 46%, transparent);
+  --t-far: color-mix(in srgb, var(--lamp) 16%, transparent);
+}
+
+/* The row: the stub (`::before`, from the pane's edge to the content's
+ * inset), the title, and the line (`::after`) to the pane's other edge,
+ * each a hairline on the row's middle (`--dock-head-mid`, whole device px,
+ * from the dock layer). The title stands the gap right of the stub; its
+ * box keeps its size on hover, the line is the heading's own and nothing of
+ * it is styled on hover (the hover set paints over its faded end). */
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked][data-titled] > .wc-pane-head {
+  display: flex;
+}
+
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked][data-titled] > .wc-pane-head::before,
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked][data-titled] > .wc-pane-head::after {
+  content: "";
+  flex: none;
+  align-self: flex-start;
+  margin-top: var(--dock-head-mid, 10px);
+  height: var(--dock-hair, 1px);
+  pointer-events: none;
+}
+
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked][data-titled] > .wc-pane-head::before {
+  width: var(--dock-title-x, 5px);
+  background: linear-gradient(90deg, var(--t-far), var(--t-lit));
+}
+
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked][data-titled] > .wc-pane-head::after {
+  flex: 1 1 0;
+  min-width: 0;
+  margin-left: var(--t-gap);
+  background: linear-gradient(90deg, var(--t-lit), color-mix(in srgb, var(--t-lit) 40%, transparent) calc(5 * var(--cell-w, 10px)), var(--t-far) calc(16 * var(--cell-w, 10px)));
+}
+
+/* The title in the row's flow; `--head-x` (the hover fade's origin) where it now begins. */
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked][data-titled] > .wc-pane-head > .wc-pane-head-t {
+  --head-x: calc(var(--dock-title-x, 0px) + var(--t-gap));
+  position: relative;
+  left: auto;
+  flex: none;
+  margin-left: var(--t-gap);
+}
+
+/* The heading's end at the game: the line on from the pane's edge to the lit
+ * line (`--strip-gap` from the game, a hairline thick), and a dot on it. */
+.wc-cockpit[data-dock-theme="light"]:not([data-dock-border="off"]) > .wc-dock[data-dock] > .wc-dock-node {
+  --n-at: calc(var(--strip-gap, 5px) + var(--hair, 1px) / 2);
+  --n-y: calc(var(--dock-head-mid, 10px) + var(--hair, 1px) / 2);
+  display: block;
+}
+
+.wc-cockpit[data-dock-theme="light"] > .wc-dock[data-dock] > .wc-dock-node[data-game-end="l"] {
+  background:
+    radial-gradient(circle at var(--n-at) var(--n-y), var(--t-dot) 1.1px, transparent 1.7px),
+    linear-gradient(var(--t-far) 0 0) var(--n-at) var(--dock-head-mid, 10px) / 100% var(--hair, 1px) no-repeat;
+}
+
+.wc-cockpit[data-dock-theme="light"] > .wc-dock[data-dock] > .wc-dock-node[data-game-end="r"] {
+  background:
+    radial-gradient(circle at calc(100% - var(--n-at)) var(--n-y), var(--t-dot) 1.1px, transparent 1.7px),
+    linear-gradient(var(--t-far) 0 0) 0 var(--dock-head-mid, 10px) / calc(100% - var(--n-at)) var(--hair, 1px) no-repeat;
+}
+
+/* Border off: no lines between the panes, so none through the headings either (the nodes go with the edge). */
+.wc-cockpit[data-dock-theme="light"][data-dock-border="off"] > .wc-pane[data-docked][data-titled] > .wc-pane-head::before,
+.wc-cockpit[data-dock-theme="light"][data-dock-border="off"] > .wc-pane[data-docked][data-titled] > .wc-pane-head::after {
+  visibility: hidden;
+}
 
 /* The title: candle ink with a soft halo; nothing behind it. */
 .wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked]:not([data-light]) > .wc-pane-head > .wc-pane-head-t {
@@ -389,22 +463,17 @@
  * side of it (the lantern band's lit line inside its engraved edge), and
  * the light that dies away into the dock becomes the parchment's light (the
  * lantern window's warm white, `rgb(255 253 245)`), brightest at the line
- * and gone 30 cells in. No veil (the tint's pale wash is the dye); the
- * shade along the screen's edges is the lantern window's umber `--shade`;
- * the grain is dark. The separators are the same even line in faint ink,
- * the titles the hood's dark ink with its light lip. The structure above is
- * shared: only colours and strengths here. */
+ * and gone 30 cells in. Smooth: no veil (the tint's pale wash is the dye)
+ * and no grain; the shade along the screen's edges is the lantern window's
+ * umber `--shade`. The line through each heading is cut in the same ink
+ * as the edge, darker beside the title, with a white lip under it, and its
+ * dot is a drop of that ink; the studs are engraved (shade below, white
+ * above). The titles are the hood's dark ink with its light lip. The
+ * structure above is shared: only colours and strengths here. */
 .wc-cockpit[data-dock-theme="light"] > .wc-dock[data-light] {
-  /* The headings' grip on Paper: specks of the hood's ink and of white; the dock layer
-   * draws the texture in them (docks.css). */
-  --dock-grip-ink: color-mix(in srgb, var(--ink) 19%, transparent);
-  --dock-grip-ink-2: rgb(255 255 255 / 0.6);
   --l-line: color-mix(in srgb, var(--iron-lo) 30%, transparent);
-  --l-sep: color-mix(in srgb, var(--iron-lo) 7%, transparent);
   --l-glow: rgb(255 253 245);
   --l-k: 3.6;
-  --l-veil: transparent;
-  --l-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 .04 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   --l-shade:
     color-mix(in srgb, var(--shade) 75%, transparent) 0,
     color-mix(in srgb, var(--shade) 42%, transparent) 22%,
@@ -415,7 +484,6 @@
 /* Clear over the weather: the line a little stronger against the sky. */
 .wc-cockpit[data-dock-theme="light"][data-dock-bg="clear"][data-weather] > .wc-dock[data-light] {
   --l-line: color-mix(in srgb, var(--iron-lo) 40%, transparent);
-  --l-sep: color-mix(in srgb, var(--iron-lo) 14%, transparent);
 }
 
 /* The lit lip: white beside the line, gone half the strip in. */
@@ -435,6 +503,40 @@
   box-shadow: none;
 }
 
+/* The line through the heading, engraved: the edge's ink, a white lip under it. */
+.wc-cockpit[data-dock-theme="light"] > :is(.wc-dock[data-light], .wc-pane[data-docked][data-light]) {
+  --t-lit: color-mix(in srgb, var(--iron-lo) 38%, transparent);
+  --t-far: color-mix(in srgb, var(--iron-lo) 10%, transparent);
+  --t-dot: color-mix(in srgb, var(--iron-lo) 62%, transparent);
+  --t-lip: rgb(255 255 255 / 0.55);
+  --stud-hi: rgb(255 255 255 / 0.9);
+  --stud-lo: color-mix(in srgb, var(--ink) 80%, transparent);
+}
+
+.wc-cockpit[data-dock-theme="light"][data-dock-bg="clear"][data-weather] > :is(.wc-dock[data-light], .wc-pane[data-docked][data-light]) {
+  --t-lit: color-mix(in srgb, var(--iron-lo) 56%, transparent);
+  --t-far: color-mix(in srgb, var(--iron-lo) 18%, transparent);
+}
+
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked][data-titled][data-light] > .wc-pane-head::before,
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked][data-titled][data-light] > .wc-pane-head::after {
+  box-shadow: 0 var(--dock-hair, 1px) 0 var(--t-lip);
+}
+
+.wc-cockpit[data-dock-theme="light"] > .wc-dock[data-light] > .wc-dock-node[data-game-end="l"] {
+  background:
+    radial-gradient(circle at var(--n-at) var(--n-y), var(--t-dot) 1.1px, transparent 1.7px),
+    linear-gradient(var(--t-far) 0 0) var(--n-at) var(--dock-head-mid, 10px) / 100% var(--hair, 1px) no-repeat,
+    linear-gradient(var(--t-lip) 0 0) var(--n-at) calc(var(--dock-head-mid, 10px) + var(--hair, 1px)) / 100% var(--hair, 1px) no-repeat;
+}
+
+.wc-cockpit[data-dock-theme="light"] > .wc-dock[data-light] > .wc-dock-node[data-game-end="r"] {
+  background:
+    radial-gradient(circle at calc(100% - var(--n-at)) var(--n-y), var(--t-dot) 1.1px, transparent 1.7px),
+    linear-gradient(var(--t-far) 0 0) 0 var(--dock-head-mid, 10px) / calc(100% - var(--n-at)) var(--hair, 1px) no-repeat,
+    linear-gradient(var(--t-lip) 0 0) 0 calc(var(--dock-head-mid, 10px) + var(--hair, 1px)) / calc(100% - var(--n-at)) var(--hair, 1px) no-repeat;
+}
+
 /* The title: the hood's dark ink, engraved (a light lip under it). */
 .wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked][data-light] > .wc-pane-head > .wc-pane-head-t {
   color: var(--ink);
@@ -447,31 +549,28 @@
 }
 
 /* ======================================================================
- * The grip (stage 83 part J; docks.css shows `.wc-pane-pool` while its
- * pane is hovered): the whole heading row in a fine grain, this theme's
- * quiet material (the surface's breath of grain, coarser): specks of the
- * lamp's hue (Plain: the iron grey's) and, between them, specks of shade.
- * No light and no line: the grain alone defines the row, on the surface,
- * on the glass and with no surface (clear). */
+ * The grip (docks.css shows `.wc-pane-pool` while its pane is hovered):
+ * six small studs, two rows of three, in the row's middle, lit above and
+ * shaded below (mockup 120, from 63 Frost). Nothing else on the row: the
+ * title and the line through it are the same with and without the hover. */
 
-.wc-cockpit[data-dock-theme="light"] > .wc-dock {
-  --grip-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='76'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42 .5' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 4 -1.75'/%3E%3C/filter%3E%3Crect width='240' height='76' filter='url(%23g)'/%3E%3C/svg%3E");
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked] {
+  --stud-hi: color-mix(in srgb, oklch(from var(--lamp) 0.82 calc(c * 0.6) h) 60%, transparent);
+  --stud-lo: rgb(0 0 0 / 0.7);
 }
 
 .wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked] > .wc-pane-head > .wc-pane-pool {
   background: none;
 }
 
-/* Images in the two inks (`--dock-grip-a`, `--dock-grip-b` on the cockpit,
- * dock-layer.ts `syncInk`), tiled: never a mask (stage 83 H, docks.css). */
-.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked] > .wc-pane-head > .wc-pane-pool::before,
-.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked] > .wc-pane-head > .wc-pane-pool::after {
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked] > .wc-pane-head > .wc-pane-pool::before {
   content: "";
   position: absolute;
-  inset: 0;
-  background: var(--dock-grip-a, none) 0 0 / 240px 76px;
-}
-
-.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked] > .wc-pane-head > .wc-pane-pool::after {
-  background: var(--dock-grip-b, none) 97px 38px / 240px 76px;
+  top: calc(50% - 4px);
+  left: calc(50% - 7px);
+  width: 14px;
+  height: 8px;
+  background:
+    radial-gradient(circle at 50% 40%, var(--stud-hi) 0 0.9px, transparent 1.4px) 0 0 / 5px 4px,
+    radial-gradient(circle at 50% 65%, var(--stud-lo) 0 1.1px, transparent 1.6px) 0 0 / 5px 4px;
 }
