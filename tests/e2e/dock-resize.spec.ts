@@ -135,6 +135,9 @@ test.describe('the dock surface under a resize', () => {
             surfaceX: surface.style.getPropertyValue('--dock-x'),
             fibres: surface.style.getPropertyValue('--dock-fibres'),
             wash: surface.style.getPropertyValue('--dock-wash'),
+            // The inks the theme declares (docks.css: the layers' `color`), transparent for none.
+            fibresInk: getComputedStyle(surface.querySelector('.wc-dock-tex')!).color,
+            washInk: getComputedStyle(surface.querySelector('.wc-dock-light')!).color,
             fibresBg: getComputedStyle(surface.querySelector('.wc-dock-tex')!, '::after').backgroundImage,
             washBg: getComputedStyle(surface.querySelector('.wc-dock-light')!).backgroundImage,
           };
@@ -143,22 +146,24 @@ test.describe('the dock surface under a resize', () => {
         expect(got.light).toBe(page0 === 'paper');
         expect(got.dockX).toBe('');
         expect(got.surfaceX).toMatch(/px$/);
-        if (theme === 'light') {
-          // Light draws its own grain (a background already) and declares no ink.
-          expect(got.fibres).toBe('');
-          expect(got.wash).toBe('');
-        } else {
-          // The noise as images in the theme's colours, tiled as backgrounds.
-          expect(decodeURIComponent(got.fibres)).toMatch(/<feFlood flood-color='(rgb|oklab|oklch|color)\([^']+\)'\/>/);
-          expect(decodeURIComponent(got.wash)).toMatch(/<feFlood flood-color='rgb\((0, 0, 0|122, 90, 42)\)'\/>/);
-          expect(got.fibresBg).toContain('data:image/svg+xml');
-          expect(got.washBg).toContain('data:image/svg+xml');
+        // A texture exactly where the theme declares an ink for it: the noise as an image in that
+        // colour, tiled as a background. Braid has both; Light draws its own grain and has none.
+        const none = (c: string): boolean => c === 'transparent' || /^rgba\(0, 0, 0, 0\)$/.test(c);
+        for (const [ink, image, bg] of [[got.fibresInk, got.fibres, got.fibresBg], [got.washInk, got.wash, got.washBg]] as const) {
+          if (none(ink)) {
+            expect(image).toBe('');
+            continue;
+          }
+          expect(decodeURIComponent(image)).toContain(`<feFlood flood-color='${ink}'/>`);
+          expect(bg).toContain('data:image/svg+xml');
         }
+        if (theme === 'braid') expect(none(got.fibresInk) || none(got.washInk)).toBe(false);
+        if (theme === 'light') expect(none(got.fibresInk) && none(got.washInk)).toBe(true);
       });
 
   test('a new tint: the fibres take its lamp colour', async ({ page }) => {
     await demo(page);
-    await page.evaluate(() => window.__wc!.settings.update({ weather: { enabled: false }, appearance: { bg: '#000000' }, dockLook: { theme: 'iron', color: 'black', border: true, background: 'themed' } }));
+    await page.evaluate(() => window.__wc!.settings.update({ weather: { enabled: false }, appearance: { bg: '#000000' }, dockLook: { theme: 'braid', color: 'black', border: true, background: 'themed' } }));
     await frames(page, 3);
     const fibres = () => page.evaluate(() => document.querySelector<HTMLElement>('.wc-dock-surface')!.style.getPropertyValue('--dock-fibres'));
     const plain = await fibres();
