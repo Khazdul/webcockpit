@@ -363,16 +363,18 @@ describe('one-row script pane placement and sizes (ADR 0065)', () => {
   const BAR = 'mybar/bar' as PaneId;
   const own = { rows: 1, cols: 80, lane: 'own' as const };
 
-  it("lane 'own' opens a new lane 0 at the screen edge of every dock, sized to the pane and frame", () => {
+  it("lane 'own' opens a new lane 0 at the screen edge of every dock, sized to the pane and its docked chrome (ADR 0178)", () => {
     const b = placeScriptPane(legacyLayout(), BAR, { dock: 'bottom', ...own, border: false });
     expect(b.docks.bottom.lanes).toEqual([{ size: 1, panes: [{ id: BAR, desired: 80 }] }]);
     const t = placeScriptPane(moveToNewLane(legacyLayout(), 'comm', 'top', 0, 6), BAR, { dock: 'top', ...own, border: true });
-    expect(t.docks.top.lanes.map((l) => [l.size, l.panes.map((p) => p.id)])).toEqual([[3, [BAR]], [6, ['comm']]]);
+    // 1 row and its heading.
+    expect(t.docks.top.lanes.map((l) => [l.size, l.panes.map((p) => p.id)])).toEqual([[2, [BAR]], [6, ['comm']]]);
     const r = placeScriptPane(legacyLayout(), BAR, { dock: 'right', rows: 6, cols: 8, lane: 'own', border: false });
     expect(r.docks.right.lanes.map((l) => [l.size, l.panes.map((p) => p.id)])).toEqual([[10, [BAR]], [33, ['character', 'timers', 'group', 'comm', 'ui']]]);
     expect(r.docks.right.lanes[0]!.panes[0]!.desired).toBe(6);
     const l = placeScriptPane(legacyLayout(), BAR, { dock: 'left', rows: 6, cols: 20, lane: 'own' });
-    expect(l.docks.left.lanes).toEqual([{ size: 22, panes: [{ id: BAR, desired: 6 }] }]);
+    // 20 columns and the two half insets.
+    expect(l.docks.left.lanes).toEqual([{ size: 21, panes: [{ id: BAR, desired: 6 }] }]);
     // Placed already: nothing changes. A float ignores the lane.
     expect(placeScriptPane(b, BAR, { dock: 'top', ...own })).toBe(b);
     const f = placeScriptPane(legacyLayout(), BAR, { dock: 'float', ...own });
@@ -393,7 +395,8 @@ describe('one-row script pane placement and sizes (ADR 0065)', () => {
     const two = wantPaneSize(b, BAR, 2, undefined, false);
     expect(two.docks.bottom.lanes[0]!.size).toBe(2);
     expect(wantPaneSize(two, BAR, 2, undefined, false)).toBe(two);
-    expect(wantPaneSize(b, BAR, 2, undefined, true).docks.bottom.lanes[0]!.size).toBe(4);
+    // Titled (not bare): the rows and the heading (ADR 0178).
+    expect(wantPaneSize(b, BAR, 2, undefined, true).docks.bottom.lanes[0]!.size).toBe(3);
     expect(wantPaneSize(b, BAR, 1, 50, false).docks.bottom.lanes[0]).toEqual({ size: 1, panes: [{ id: BAR, desired: 50 }] });
     // Shared lane: the rows are the lane's, not the pane's.
     const shared = movePane(b, 'comm', 'bottom', 0, 1);

@@ -3,7 +3,7 @@
 // so the result can go straight into `settings.update`.
 
 import { type PaneSettings, type PaneSettingsMap, paneSettingsOf } from '../settings/types';
-import { DEFAULT_BOTTOM_DESIRED, FRAME_CELLS, type Rect, isSideDock, laneMin, minContent, paneCrossMin } from './allocate';
+import { DEFAULT_BOTTOM_DESIRED, FRAME_CELLS, type Rect, dockedChrome, isSideDock, laneMin, minContent, paneCrossMin } from './allocate';
 import {
   DOCK_IDS,
   type DockId,
@@ -392,12 +392,17 @@ export interface ScriptPanePlace {
   rows: number;
   /** Wanted content columns (the top/bottom dock, a float). */
   cols: number;
-  /** Framed (default true); written to the pane's settings entry at first placement (ADR 0065). */
+  /**
+   * Framed (default true); written to the pane's settings entry at first
+   * placement (ADR 0065). `false` also makes the pane bare in a dock (no
+   * heading row, ADR 0178), which sizes its own lane.
+   */
   border?: boolean;
   /**
    * `own`: a new lane of its own at the dock's screen edge (lane 0), as
    * wide (left/right: `cols`) or high (top/bottom: `rows`) as the pane plus
-   * its frame (ADR 0065). Ignored for a float.
+   * its docked chrome (ADR 0065, ADR 0178: the insets across a side dock,
+   * the heading row across the top/bottom dock). Ignored for a float.
    */
   lane?: 'own';
 }
@@ -424,9 +429,9 @@ export function placeScriptPane(m: LayoutModel, id: PaneId, place: ScriptPanePla
   const side = isSideDock(place.dock);
   const entry = { id, desired: Math.max(minContent(id, place.dock), side ? rows : cols) };
   if (place.lane === 'own') {
-    const framed = place.border ?? true;
-    const size = (side ? cols : rows) + (framed ? FRAME_CELLS : 0);
-    out.docks[place.dock].lanes.unshift({ size: Math.max(paneCrossMin(id, place.dock, framed), size), panes: [entry] });
+    const titled = place.border ?? true;
+    const size = (side ? cols : rows) + dockedChrome(id, place.dock, !titled).cross;
+    out.docks[place.dock].lanes.unshift({ size: Math.max(paneCrossMin(id, place.dock, titled), size), panes: [entry] });
     return out;
   }
   appendToDock(out.docks, place.dock, entry);
@@ -436,18 +441,19 @@ export function placeScriptPane(m: LayoutModel, id: PaneId, place: ScriptPanePla
 /**
  * `m` with the size docked pane `id` asks for (`pane:wantSize`, ADR 0065):
  * in a side dock `rows` becomes its desired rows; in the top/bottom dock
- * `rows` sets its lane's height (plus the frame) only when it is alone in
- * the lane (never for a spanning pane, ADR 0067: its height is the
- * dock's), and `cols`, when given, its desired columns. A floating pane,
- * an unknown one or a request that changes nothing returns `m`.
+ * `rows` sets its lane's height (plus the heading row when `titled`, ADR
+ * 0178; false for a bare pane) only when it is alone in the lane (never
+ * for a spanning pane, ADR 0067: its height is the dock's), and `cols`,
+ * when given, its desired columns. A floating pane, an unknown one or a
+ * request that changes nothing returns `m`.
  */
-export function wantPaneSize(m: LayoutModel, id: PaneId, rows: number, cols: number | undefined, framed: boolean): LayoutModel {
+export function wantPaneSize(m: LayoutModel, id: PaneId, rows: number, cols: number | undefined, titled: boolean): LayoutModel {
   const at = findPane(m, id);
   if (!at) return m;
   if (isSideDock(at.dock)) return setDesired(m, { [id]: rows });
   let out = m;
   if (typeof at.lane === 'number' && listAt(m, at).length === 1) {
-    const size = Math.max(paneCrossMin(id, at.dock, framed), Math.round(rows) + (framed ? FRAME_CELLS : 0));
+    const size = Math.max(paneCrossMin(id, at.dock, titled), Math.round(rows) + dockedChrome(id, at.dock, !titled).cross);
     out = setLaneSize(out, at.dock, at.lane, size);
   }
   if (cols !== undefined) out = setDesired(out, { [id]: cols });

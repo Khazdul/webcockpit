@@ -8,6 +8,7 @@ import {
   allocate,
   allocateAxis,
   clampFloat,
+  dockedChrome,
   floatMin,
   inputFitsGameColumn,
   minRows,
@@ -172,23 +173,41 @@ describe('allocate', () => {
     expect(r.game).toEqual({ x: 0, y: 0, w: 86, h: 49 });
     expect(r.panes.map((p) => p.id)).toEqual([...DOCKED_BY_DEFAULT]);
     const heights = r.panes.map((p) => p.content.h);
-    expect(heights).toEqual([9, 8, 7, 8, 8]); // Character 9, the other 31 rows split about evenly (ADR 0023)
+    // Character 9, the other 36 rows split evenly (ADR 0023); each pane has one heading row (ADR 0178).
+    expect(heights).toEqual([9, 9, 9, 9, 9]);
     let y = 0;
     for (const p of r.panes) {
       expect(p.rect.y).toBe(y);
       expect(p.rect.x).toBe(87);
-      expect(p.content).toEqual({ x: 88, y: y + 1, w: 31, h: p.rect.h - 2 });
+      // Docked chrome (ADR 0178): the heading row, then the content one column narrower (the two half insets).
+      expect(p.framed).toBe(false);
+      expect(p.docked).toEqual({ head: 1, inset: true });
+      expect(p.content).toEqual({ x: 87, y: y + 1, w: 32, h: p.rect.h - 1 });
       y += p.rect.h;
     }
     expect(y).toBe(50);
     expect(r.hidden).toEqual([]);
   });
 
-  it('gives an unframed pane its full rectangle as content', () => {
+  it('ignores the stored border of a docked pane: it keeps its heading (ADR 0178)', () => {
     const r = allocate(input(120, 50, legacyLayout(), toggles([], ['timers'])));
     const t = r.panes.find((p) => p.id === 'timers')!;
     expect(t.framed).toBe(false);
-    expect(t.content).toEqual(t.rect);
+    expect(t.docked).toEqual({ head: 1, inset: true });
+    expect(t.content).toEqual({ x: t.rect.x, y: t.rect.y + 1, w: t.rect.w - 1, h: t.rect.h - 1 });
+    expect(allocate(input(120, 50)).panes).toEqual(r.panes);
+  });
+
+  it('gives the docked map no inset: its content is the rect under the heading (ADR 0178)', () => {
+    const m = movePane(legacyLayout(), 'map', 'right', 0, 0);
+    const r = allocate(input(120, 50, m, toggles([], [], true)));
+    const map = r.panes.find((p) => p.id === 'map')!;
+    expect(map.docked).toEqual({ head: 1, inset: false });
+    expect(map.content).toEqual({ x: map.rect.x, y: map.rect.y + 1, w: map.rect.w, h: map.rect.h - 1 });
+    // In the bottom dock the map adds nothing along the dock: its rect is its content width.
+    const b = allocate(input(120, 50, movePane(legacyLayout(), 'map', 'bottom', 0, 0), toggles([], [], true)));
+    const bm = b.panes.find((p) => p.id === 'map')!;
+    expect(bm.content).toEqual({ x: bm.rect.x, y: bm.rect.y + 1, w: bm.rect.w, h: bm.rect.h - 1 });
   });
 
   it('leaves out panes that are off and hides a dock with no pane on', () => {
@@ -202,11 +221,15 @@ describe('allocate', () => {
 
   it('drops panes when the window is short, without touching the toggles', () => {
     const r = allocate(input(120, 18));
-    // Wide case: the right dock's 18 rows = every minimum with frames (17) plus one, to UI.
+    // Wide case: the right dock's 18 rows = every minimum with its heading (12) plus 6, so
+    // Character is reserved its 9 (ADR 0178: a heading row where a frame took two).
     expect(r.hidden).toEqual([]);
-    expect(r.panes.map((p) => p.content.h)).toEqual([3, 1, 1, 1, 2]);
-    // Narrow case (the bar without room to type beside it): 17 rows above the input row, every minimum.
-    expect(allocate(input(120, 18, legacyLayout(), toggles(), 40)).panes.map((p) => p.content.h)).toEqual([3, 1, 1, 1, 1]);
+    expect(r.panes.map((p) => p.content.h)).toEqual([9, 1, 1, 1, 1]);
+    // Narrow case (the bar without room to type beside it): 17 rows above the input row, the
+    // last of them the edge row toward it (ADR 0178): 16 for the panes.
+    const n = allocate(input(120, 18, legacyLayout(), toggles(), 40));
+    expect(n.docks.right!.edgeRow).toEqual({ x: 87, y: 16, w: 33, h: 1 });
+    expect(n.panes.map((p) => p.content.h)).toEqual([4, 2, 1, 2, 2]);
     const r17 = allocate(input(120, 17));
     expect(r17.tooSmall).toBe(true);
   });
@@ -236,7 +259,10 @@ describe('allocate', () => {
     const both = allocate(input(120, 40, m));
     // Without a bottom dock the left dock runs to the bottom, beside the input row.
     expect(both.docks.left!.rect).toEqual({ x: 0, y: 0, w: 20, h: 40 });
-    expect(both.docks.right!.rect).toEqual({ x: 87, y: 0, w: 33, h: 39 });
+    // Narrow: the right dock's last row above the input row is its edge row (ADR 0178).
+    expect(both.docks.right!.rect).toEqual({ x: 87, y: 0, w: 33, h: 38 });
+    expect(both.docks.right!.edgeRow).toEqual({ x: 87, y: 38, w: 33, h: 1 });
+    expect(both.docks.left!.edgeRow).toBeUndefined();
     expect(both.game).toEqual({ x: 21, y: 0, w: 120 - 21 - 34, h: 39 });
     // The input row starts at the game pane and runs under the right dock to the screen edge.
     expect(both.input).toEqual({ x: 21, y: 39, w: 120 - 21, h: 1 });
@@ -314,10 +340,13 @@ describe('allocate', () => {
     // The right dock runs down beside the input row to the gap row.
     expect(r.docks.right!.rect).toEqual({ x: 87, y: 0, w: 33, h: 39 });
     const [comm, ui] = r.panes.filter((p) => p.dock === 'bottom');
-    expect(comm!.rect).toEqual({ x: 0, y: 40, w: 32, h: 10 });
+    // Comm's 30 columns plus its two half insets (ADR 0178).
+    expect(comm!.rect).toEqual({ x: 0, y: 40, w: 31, h: 10 });
+    expect(comm!.content).toEqual({ x: 0, y: 41, w: 30, h: 9 });
     // UI takes the leftover columns, out to the screen edge.
-    expect(ui!.rect).toEqual({ x: 32, y: 40, w: 120 - 32, h: 10 });
-    expect(ui!.content.h).toBe(8);
+    expect(ui!.rect).toEqual({ x: 31, y: 40, w: 120 - 31, h: 10 });
+    expect(ui!.content.h).toBe(9);
+    expect(r.docks.right!.edgeRow).toBeUndefined();
   });
 
   it('shrinks the bottom dock to keep the game pane 5 rows high, then hides it', () => {
@@ -328,10 +357,11 @@ describe('allocate', () => {
     expect(r.input).toEqual({ x: 0, y: 5, w: 86, h: 1 });
     expect(r.docks.bottom!.rect).toEqual({ x: 0, y: 7, w: 120, h: 11 });
     // Wide case: the right dock keeps the game pane's 5 rows and the input
-    // row's; its panes drop in DROP_ORDER until UI is left (ADR 0101, 0102).
+    // row's; its panes drop in DROP_ORDER until Character (3 + its heading)
+    // and UI (1 + 1) fit (ADR 0101, 0102, 0178).
     expect(r.docks.right!.rect).toEqual({ x: 87, y: 0, w: 33, h: 6 });
-    expect(r.docks.right!.panes).toEqual(['ui']);
-    expect(r.hidden).toEqual(['group', 'timers', 'character']);
+    expect(r.docks.right!.panes).toEqual(['character', 'ui']);
+    expect(r.hidden).toEqual(['group', 'timers']);
     // A lane below the minimum is shown at the minimum (ADR 0064).
     const small = allocate(input(120, 18, setLaneSize(m, 'bottom', 0, 2)));
     expect(small.docks.bottom!.rect.h).toBe(3);
@@ -354,7 +384,8 @@ describe('allocate', () => {
     expect(t.rect).toEqual({ x: 21, y: 0, w: 120 - 21 - 34, h: 10 });
     expect(r.game).toEqual({ x: 21, y: 11, w: 120 - 21 - 34, h: 49 - 11 });
     expect(r.docks.left!.rect).toEqual({ x: 0, y: 0, w: 20, h: 50 });
-    expect(r.docks.right!.rect).toEqual({ x: 87, y: 0, w: 33, h: 49 });
+    expect(r.docks.right!.rect).toEqual({ x: 87, y: 0, w: 33, h: 48 });
+    expect(r.docks.right!.edgeRow).toEqual({ x: 87, y: 48, w: 33, h: 1 });
     const comm = r.panes.find((p) => p.id === 'comm')!;
     expect(comm).toMatchObject({ dock: 'top', index: 0, rect: t.rect });
     expect(r.panes.map((p) => p.dock)).toEqual(['left', 'right', 'right', 'right', 'top']);
@@ -428,7 +459,9 @@ describe('allocate', () => {
       const l = r.docks.left;
       if (l) expect(l.rect).toMatchObject({ y: 0, h: b ? b.rect.y - 1 : rows });
       if (l) expect(l.rect.y + l.rect.h).toBe(r.input.y + 1);
-      if (rd) expect(rd.rect).toMatchObject({ y: 0, h: r.inputSpan === 'screen' ? r.input.y : r.input.y + 1 });
+      // Narrow: the right dock's last row is its edge row toward the input row (ADR 0178).
+      if (rd) expect(rd.rect).toMatchObject({ y: 0, h: r.inputSpan === 'screen' ? r.input.y - 1 : r.input.y + 1 });
+      if (rd) expect(rd.edgeRow).toEqual(r.inputSpan === 'screen' ? { x: rd.rect.x, y: r.input.y - 1, w: rd.rect.w, h: 1 } : undefined);
       if (rd) expect(rd.rect.x + rd.rect.w).toBe(cols);
     }
     expect([...seen].sort()).toEqual(['game', 'screen']);
@@ -524,18 +557,20 @@ describe('allocate: dock lanes (ADR 0064)', () => {
   it('puts two lanes of the right dock side by side, lane 0 at the screen edge (narrow case)', () => {
     const r = allocate(input(120, 50, rightTwo()));
     const d = r.docks.right!;
-    expect(d.rect).toEqual({ x: 67, y: 0, w: 53, h: 49 });
+    // The last row above the input row is the edge row (ADR 0178).
+    expect(d.rect).toEqual({ x: 67, y: 0, w: 53, h: 48 });
+    expect(d.edgeRow).toEqual({ x: 67, y: 48, w: 53, h: 1 });
     expect(d.lanes.map((l) => [l.index, l.rect])).toEqual([
-      [0, { x: 87, y: 0, w: 33, h: 49 }],
-      [1, { x: 67, y: 0, w: 20, h: 49 }],
+      [0, { x: 87, y: 0, w: 33, h: 48 }],
+      [1, { x: 67, y: 0, w: 20, h: 48 }],
     ]);
     expect(d.panes).toEqual(['character', 'timers', 'comm', 'ui', 'group']);
     expect(r.game).toEqual({ x: 0, y: 0, w: 66, h: 49 });
     const group = r.panes.find((p) => p.id === 'group')!;
-    expect(group).toMatchObject({ dock: 'right', lane: 1, index: 0, rect: { x: 67, y: 0, w: 20, h: 49 } });
-    // Each lane is split along its length on its own: lane 0 fills the height above the input row.
+    expect(group).toMatchObject({ dock: 'right', lane: 1, index: 0, rect: { x: 67, y: 0, w: 20, h: 48 } });
+    // Each lane is split along its length on its own: lane 0 fills the height above the edge row.
     const lane0 = r.panes.filter((p) => p.lane === 0);
-    expect(lane0.reduce((n, p) => n + p.rect.h, 0)).toBe(49);
+    expect(lane0.reduce((n, p) => n + p.rect.h, 0)).toBe(48);
     expect(r.input).toEqual({ x: 0, y: 49, w: 120, h: 1 });
     expect(r.panes.map((p) => p.id)).toEqual(['character', 'timers', 'comm', 'ui', 'group']);
   });
@@ -622,24 +657,48 @@ describe('allocate: dock lanes (ADR 0064)', () => {
 
 describe('allocate: per-lane minimum (ADR 0065)', () => {
   const BAR = 'mybar/bar' as PaneId;
-  /** Built-in toggles plus the bar, present, borderless unless `framed`. */
-  const withBar = (framed = false): Pick<AllocateInput, 'panes' | 'present'> => ({
+  /** Built-in toggles plus the bar, present, bare in a dock (its script's `border = false`, ADR 0178) unless `framed`. */
+  const withBar = (framed = false): Pick<AllocateInput, 'panes' | 'present' | 'bare'> => ({
     panes: { ...toggles(), [BAR]: { on: true, border: framed } },
     present: new Set<PaneId>([BAR]),
+    ...(framed ? {} : { bare: new Set<PaneId>([BAR]) }),
   });
   const barLayout = (size = 1): LayoutModel =>
     placeScriptPane(legacyLayout(), BAR, { dock: 'bottom', rows: size, cols: 80, border: false, lane: 'own' });
 
-  it('a borderless script pane alone in a bottom lane is one row, the input row right above the gap', () => {
+  it('a bare script pane alone in a bottom lane is one row, the input row right above the gap', () => {
     const r = allocate({ ...input(120, 40, barLayout()), ...withBar() });
     expect(r.docks.bottom!.lanes.map((l) => [l.index, l.rect.h, l.min])).toEqual([[0, 1, 1]]);
     expect(r.docks.bottom!.rect).toEqual({ x: 0, y: 39, w: 120, h: 1 });
-    expect(r.panes.find((p) => p.id === BAR)).toMatchObject({ rect: { x: 0, y: 39, w: 120, h: 1 }, content: { h: 1 }, framed: false });
+    // No heading; the half insets still apply (ADR 0178).
+    expect(r.panes.find((p) => p.id === BAR)).toMatchObject({
+      rect: { x: 0, y: 39, w: 120, h: 1 },
+      content: { x: 0, y: 39, w: 119, h: 1 },
+      framed: false,
+      docked: { head: 0, inset: true },
+    });
     expect(r.input.y).toBe(37);
   });
 
-  it('a framed script pane lane is at least 3; a lane with a built-in keeps the dock minimum', () => {
-    expect(allocate({ ...input(120, 40, barLayout()), ...withBar(true) }).docks.bottom!.lanes[0]!.rect.h).toBe(3);
+  it('bare follows the `bare` input only: the stored border does not matter in a dock (ADR 0178)', () => {
+    // Stored border off, not bare: a heading, a 2-row lane.
+    const titled = allocate({ ...input(120, 40, barLayout()), panes: { ...toggles(), [BAR]: { on: true, border: false } }, present: new Set([BAR]), bare: new Set() });
+    expect(titled.panes.find((p) => p.id === BAR)!.docked).toEqual({ head: 1, inset: true });
+    expect(titled.docks.bottom!.lanes[0]!.rect.h).toBe(2);
+    // Stored border on, bare: no heading.
+    const bare = allocate({ ...input(120, 40, barLayout()), ...withBar(true), bare: new Set([BAR]) });
+    expect(bare.panes.find((p) => p.id === BAR)!.docked).toEqual({ head: 0, inset: true });
+    // A built-in pane is never bare.
+    const b = allocate({ ...input(120, 40), bare: new Set<PaneId>(['comm']) });
+    expect(b.panes.find((p) => p.id === 'comm')!.docked!.head).toBe(1);
+    expect(allocate(input(120, 40, legacyLayout(), toggles([], ['comm']))).panes.find((p) => p.id === 'comm')!.docked!.head).toBe(1);
+    // Without the input (interim, until the cockpit passes it): a script pane with its stored border off is bare.
+    const legacy = allocate({ ...input(120, 40, barLayout()), panes: { ...toggles(), [BAR]: { on: true, border: false } }, present: new Set([BAR]) });
+    expect(legacy.panes.find((p) => p.id === BAR)!.docked).toEqual({ head: 0, inset: true });
+  });
+
+  it('a titled script pane lane is at least 2; a lane with a built-in keeps the dock minimum', () => {
+    expect(allocate({ ...input(120, 40, barLayout()), ...withBar(true) }).docks.bottom!.lanes[0]!.rect.h).toBe(2);
     // Comm joins the bar's lane: the lane is at least 3 rows again.
     const m = movePane(barLayout(), 'comm', 'bottom', 0, 1);
     const r = allocate({ ...input(120, 40, m), ...withBar() });
@@ -663,12 +722,21 @@ describe('allocate: per-lane minimum (ADR 0065)', () => {
     expect(shrinkLanes([1, 10], 4, [1, 3])).toEqual([1, 3]);
   });
 
-  it('paneCrossMin: side docks SIDE_DOCK_MIN; built-ins 3; script panes 1 + frame', () => {
+  it('paneCrossMin: side docks SIDE_DOCK_MIN; built-ins 3; script panes 1 + the heading', () => {
     expect(paneCrossMin(BAR, 'right', false)).toBe(SIDE_DOCK_MIN);
     expect(paneCrossMin('comm', 'bottom', false)).toBe(3);
     expect(paneCrossMin('comm', 'top', true)).toBe(3);
     expect(paneCrossMin(BAR, 'top', false)).toBe(1);
-    expect(paneCrossMin(BAR, 'bottom', true)).toBe(3);
+    expect(paneCrossMin(BAR, 'bottom', true)).toBe(2);
+  });
+
+  it('dockedChrome: the heading along a side dock, the insets along the top/bottom dock; the map has no inset', () => {
+    expect(dockedChrome('comm', 'right', false)).toEqual({ head: 1, inset: true, along: 1, cross: 1 });
+    expect(dockedChrome('comm', 'bottom', false)).toEqual({ head: 1, inset: true, along: 1, cross: 1 });
+    expect(dockedChrome('map', 'left', false)).toEqual({ head: 1, inset: false, along: 1, cross: 0 });
+    expect(dockedChrome('map', 'top', false)).toEqual({ head: 1, inset: false, along: 0, cross: 1 });
+    expect(dockedChrome(BAR, 'right', true)).toEqual({ head: 0, inset: true, along: 0, cross: 1 });
+    expect(dockedChrome(BAR, 'bottom', true)).toEqual({ head: 0, inset: true, along: 1, cross: 0 });
   });
 
   it('built-in layouts allocate as before', () => {
@@ -718,17 +786,18 @@ describe('allocate: spanning panes (ADR 0067)', () => {
     const dock = r.docks.right!;
     // The full 70 rows: the input row stays in the game column (ADR 0102).
     expect(dock.rect).toEqual({ x: 147, y: 0, w: 53, h: 70 });
-    // Region desired 40 (lane 0), map 22: the 8 left over go to the map (it ranks above the region's best, UI).
-    expect(rect(r, 'map')).toEqual({ x: 147, y: 0, w: 53, h: 30 });
-    expect(dock.spans).toEqual([{ side: 'head', rect: { x: 147, y: 0, w: 53, h: 30 }, panes: ['map'], mode: 'fit' }]);
-    expect(dock.region).toEqual({ x: 147, y: 30, w: 53, h: 40 });
+    // Region desired 36 (lane 0 with its four headings), map 22 + 1: the 11 left over go to the
+    // map (it ranks above the region's best, UI).
+    expect(rect(r, 'map')).toEqual({ x: 147, y: 0, w: 53, h: 34 });
+    expect(dock.spans).toEqual([{ side: 'head', rect: { x: 147, y: 0, w: 53, h: 34 }, panes: ['map'], mode: 'fit' }]);
+    expect(dock.region).toEqual({ x: 147, y: 34, w: 53, h: 36 });
     expect(dock.lanes.map((l) => l.rect)).toEqual([
-      { x: 167, y: 30, w: 33, h: 40 },
-      { x: 147, y: 30, w: 20, h: 40 },
+      { x: 167, y: 34, w: 33, h: 36 },
+      { x: 147, y: 34, w: 20, h: 36 },
     ]);
-    expect(rect(r, 'character')).toEqual({ x: 167, y: 30, w: 33, h: 11 });
-    expect(rect(r, 'group')!.y).toBe(30);
-    expect(box(r, 'map')).toMatchObject({ dock: 'right', lane: 'head', index: 0, framed: true });
+    expect(rect(r, 'character')).toEqual({ x: 167, y: 34, w: 33, h: 10 });
+    expect(rect(r, 'group')!.y).toBe(34);
+    expect(box(r, 'map')).toMatchObject({ dock: 'right', lane: 'head', index: 0, framed: false, docked: { head: 1, inset: false } });
     expect(dock.panes).toEqual(['map', 'character', 'timers', 'comm', 'ui', 'group']);
     expect(r.panes.slice(0, 2).map((p) => p.id)).toEqual(['map', 'character']);
   });
@@ -738,12 +807,12 @@ describe('allocate: spanning panes (ADR 0067)', () => {
     m = movePane(m, 'ui', 'right', 'tail', 0);
     const r = allocate(input(200, 70, m, toggles([], [], true)));
     const dock = r.docks.right!;
-    // ui: 5 + 2 at the bottom of the screen; the region (map in lane 1) takes the rest.
-    expect(rect(r, 'ui')).toEqual({ x: 147, y: 63, w: 53, h: 7 });
-    expect(dock.region).toEqual({ x: 147, y: 0, w: 53, h: 63 });
+    // ui: 5 + its heading at the bottom of the screen; the region (map in lane 1) takes the rest.
+    expect(rect(r, 'ui')).toEqual({ x: 147, y: 64, w: 53, h: 6 });
+    expect(dock.region).toEqual({ x: 147, y: 0, w: 53, h: 64 });
     expect(dock.spans.map((s) => s.side)).toEqual(['tail']);
-    // In lane 1 the map takes the region's leftover.
-    expect(rect(r, 'map')).toEqual({ x: 147, y: 0, w: 20, h: 63 - 8 });
+    // In lane 1 the map takes the region's leftover (Group: 6 + 1).
+    expect(rect(r, 'map')).toEqual({ x: 147, y: 0, w: 20, h: 64 - 7 });
     expect(box(r, 'ui')).toMatchObject({ lane: 'tail', index: 0 });
   });
 
@@ -786,35 +855,41 @@ describe('allocate: spanning panes (ADR 0067)', () => {
     const g = rect(r, 'group')!;
     expect(g).toMatchObject({ x: 0, y: 40, h: 20 });
     // The region's best pane (UI) ranks above Group: the region takes the leftover.
-    expect(g.w).toBe(32);
-    expect(b.region).toEqual({ x: 32, y: 40, w: 168, h: 20 });
+    // Group's 30 columns and its two half insets (ADR 0178).
+    expect(g.w).toBe(31);
+    expect(b.region).toEqual({ x: 31, y: 40, w: 169, h: 20 });
     expect(b.lanes.map((l) => l.rect)).toEqual([
-      { x: 32, y: 50, w: 168, h: 10 },
-      { x: 32, y: 40, w: 168, h: 10 },
+      { x: 31, y: 50, w: 169, h: 10 },
+      { x: 31, y: 40, w: 169, h: 10 },
     ]);
   });
 
   it('drops from the spans and the binding lane only when the minimums do not fit (narrow case)', () => {
     const S = 's/p' as PaneId;
     const A = 'a/x' as PaneId;
-    // 17 rows above the input row. Head: timers, ui (6); lane 0: character, comm, group, a/x (14, binding); lane 1: s/p (3).
+    const A2 = 'a/y' as PaneId;
+    const A3 = 'a/z' as PaneId;
+    // 16 rows above the edge row (ADR 0178). Head: timers, ui (4); lane 0: character, comm, group,
+    // a/x, a/y, a/z (14, binding); lane 1: s/p (2). Every minimum with its heading.
     let m = legacyLayout();
     m = placeScriptPane(m, A, { dock: 'right', rows: 1, cols: 10 });
+    m = placeScriptPane(m, A2, { dock: 'right', rows: 1, cols: 10 });
+    m = placeScriptPane(m, A3, { dock: 'right', rows: 1, cols: 10 });
     m = placeScriptPane(m, S, { dock: 'right', rows: 1, cols: 10 });
     m = moveToNewLane(m, S, 'right', 1, 15);
     m = movePane(m, 'timers', 'right', 'head', 0);
     m = movePane(m, 'ui', 'right', 'head', 1);
-    m = setDesired(m, { character: 3, comm: 1, group: 1, timers: 1, ui: 1, [A]: 1, [S]: 1 });
-    const r = allocate({ ...input(100, 18, m), present: new Set([S, A]) });
+    m = setDesired(m, { character: 3, comm: 1, group: 1, timers: 1, ui: 1, [A]: 1, [A2]: 1, [A3]: 1, [S]: 1 });
+    const r = allocate({ ...input(100, 18, m), present: new Set([S, A, A2, A3]) });
     // Plain DROP_ORDER would drop s/p (the last script pane); it is in a lane that frees nothing.
-    expect(r.hidden).toEqual([A]);
+    expect(r.hidden).toEqual([A3]);
     expect(box(r, S)).toBeDefined();
-    // The map in a span is dropped first.
-    const mm = movePane(twoRight(), 'map', 'right', 'head', 0);
+    // The map in a span is dropped first: a 3-row bottom dock leaves the right dock 12 rows.
+    const mm = setLaneSize(movePane(movePane(twoRight(), 'map', 'right', 'head', 0), 'group', 'bottom', 0, 0), 'bottom', 0, 3);
     const rm = allocate(input(100, 18, mm, toggles([], [], true)));
     expect(rm.hidden).toEqual(['map']);
     expect(rm.docks.right!.spans).toEqual([]);
-    expect(rm.docks.right!.region).toEqual({ x: 47, y: 0, w: 53, h: 17 });
+    expect(rm.docks.right!.region).toEqual({ x: 67, y: 0, w: 33, h: 12 });
   });
 
   it('a span pane that is off or absent takes no part; spans without a shown lane fill the dock', () => {
@@ -857,7 +932,7 @@ describe('allocate: spanning panes (ADR 0067)', () => {
     m = placeScriptPane(m, B2, { dock: 'bottom', rows: 1, cols: 20, border: false, lane: 'own' });
     m = movePane(m, 'comm', 'bottom', 'head', 0);
     const panes = { ...toggles(), [B1]: { on: true, border: false }, [B2]: { on: true, border: false } };
-    const r = allocate({ ...input(200, 60, m, panes), present: new Set([B1, B2]) });
+    const r = allocate({ ...input(200, 60, m, panes), present: new Set([B1, B2]), bare: new Set([B1, B2]) });
     const d = r.docks.bottom!;
     expect(d.rect.h).toBe(3);
     expect(d.lanes.map((l) => l.rect.h)).toEqual([1, 2]);
@@ -886,10 +961,12 @@ describe('allocate: narrow case, the input row under the right dock (ADR 0101)',
     // The game pane keeps its width between the side docks; the input row runs on to the screen edge.
     expect(r.game).toEqual({ x: 21, y: 0, w: 130 - 21 - 34, h: 38 });
     expect(r.input).toEqual({ x: 21, y: 38, w: 130 - 21, h: 1 });
-    // The right dock ends right above the input row; its last pane touches it.
-    expect(r.docks.right!.rect).toEqual({ x: 97, y: 0, w: 33, h: 38 });
+    // The right dock ends right above the input row; its last row is the edge row toward it (ADR 0178),
+    // which its last pane touches.
+    expect(r.docks.right!.rect).toEqual({ x: 97, y: 0, w: 33, h: 37 });
+    expect(r.docks.right!.edgeRow).toEqual({ x: 97, y: 37, w: 33, h: 1 });
     const right = r.panes.filter((p) => p.dock === 'right');
-    expect(right.at(-1)!.rect.y + right.at(-1)!.rect.h).toBe(r.input.y);
+    expect(right.at(-1)!.rect.y + right.at(-1)!.rect.h).toBe(r.input.y - 1);
     expect(r.hidden).toEqual([]);
   });
 
@@ -964,21 +1041,28 @@ describe('allocate: narrow case, the input row under the right dock (ADR 0101)',
     let m = movePane(legacyLayout(), 'comm', 'top', 0, 0);
     m = movePane(m, 'ui', 'bottom', 0, 0);
     m = setLaneSize(setLaneSize(m, 'top', 0, 40), 'bottom', 0, 40);
-    // 110 columns: a 76-cell game column, 48 to type. 18 rows: top 3 + gap + game 5 = the right dock's 9 rows above the input row; bottom 7.
+    // 110 columns: a 76-cell game column, 48 to type. 18 rows: top 3 + gap + game 5 = the right dock's 9 rows above
+    // the input row, the last its edge row (ADR 0178); bottom 7.
     const r = allocate(input(110, 18, m));
     expect(r.inputSpan).toBe('screen');
     expect(r.docks.top!.rect.h).toBe(3);
     expect(r.docks.bottom!.rect).toEqual({ x: 0, y: 11, w: 110, h: 7 });
     expect(r.game).toEqual({ x: 0, y: 4, w: 76, h: 5 });
-    expect(r.docks.right!.rect).toEqual({ x: 77, y: 0, w: 33, h: 9 });
-    // Character 5 + Timers 3 fit; Group drops (DROP_ORDER).
-    expect(r.docks.right!.panes).toEqual(['character', 'timers']);
-    expect(r.hidden).toEqual(['group']);
+    expect(r.docks.right!.rect).toEqual({ x: 77, y: 0, w: 33, h: 8 });
+    // Character 3 + 1, Timers 1 + 1 and Group 1 + 1 fit exactly (a heading row where a frame took two).
+    expect(r.docks.right!.panes).toEqual(['character', 'timers', 'group']);
+    expect(r.hidden).toEqual([]);
+    // A script pane more does not fit: it drops first (after the map, ADR 0053).
+    const X = 'x/y' as PaneId;
+    const u = allocate({ ...input(110, 18, placeScriptPane(m, X, { dock: 'right', rows: 1, cols: 10 })), present: new Set([X]) });
+    expect(u.docks.right!.panes).toEqual(['character', 'timers', 'group']);
+    expect(u.hidden).toEqual([X]);
     // Taller windows give it the rows back.
     for (let rows = 18; rows <= 60; rows++) {
       const t = allocate(input(110, rows, m));
       const d = t.docks.right!;
-      expect(d.rect.y + d.rect.h).toBe(t.input.y);
+      expect(d.rect.y + d.rect.h).toBe(t.input.y - 1);
+      expect(d.edgeRow).toEqual({ x: d.rect.x, y: t.input.y - 1, w: d.rect.w, h: 1 });
       expect(d.panes.length).toBeGreaterThan(0);
       expect(t.game.h).toBeGreaterThanOrEqual(5);
     }
@@ -991,9 +1075,11 @@ describe('allocate: narrow case, the input row under the right dock (ADR 0101)',
     // A 76-cell game column: narrow.
     const r = allocate(input(130, 50, m));
     const ui = r.panes.find((p) => p.id === 'ui')!.rect;
-    expect(ui.y + ui.h).toBe(r.input.y);
+    // It ends at the edge row, right above the input row (ADR 0178).
+    expect(ui.y + ui.h).toBe(r.input.y - 1);
     expect(r.input).toEqual({ x: 0, y: 38, w: 130, h: 1 });
-    expect(r.docks.right!.rect).toEqual({ x: 77, y: 0, w: 53, h: 38 });
+    expect(r.docks.right!.rect).toEqual({ x: 77, y: 0, w: 53, h: 37 });
+    expect(r.docks.right!.edgeRow).toEqual({ x: 77, y: 37, w: 53, h: 1 });
     expect(r.docks.bottom!.rect).toEqual({ x: 0, y: 40, w: 130, h: 10 });
     // Wide (a 106-cell game column): the tail span ends at the gap row, beside the input row.
     const w = allocate(input(160, 50, m));
@@ -1038,8 +1124,9 @@ describe("allocate: the input row's case (ADR 0102)", () => {
     expect(r.game).toEqual({ x: 21, y: 0, w: 65, h: 38 });
     expect(r.input).toEqual({ x: 21, y: 38, w: 99, h: 1 });
     expect(r.docks.left!.rect).toEqual({ x: 0, y: 0, w: 20, h: 39 });
-    // The right dock ends right above the input row.
-    expect(r.docks.right!.rect).toEqual({ x: 87, y: 0, w: 33, h: 38 });
+    // The right dock ends right above the input row, its last row the edge row (ADR 0178).
+    expect(r.docks.right!.rect).toEqual({ x: 87, y: 0, w: 33, h: 37 });
+    expect(r.docks.right!.edgeRow).toEqual({ x: 87, y: 37, w: 33, h: 1 });
     expect(r.docks.bottom!.rect).toEqual({ x: 0, y: 40, w: 120, h: 10 });
   });
 
@@ -1055,7 +1142,9 @@ describe("allocate: the input row's case (ADR 0102)", () => {
     expect(typing(below)).toBe(49);
     expect(below.inputSpan).toBe('screen');
     expect(below.input).toEqual({ x: 0, y: 39, w: 111, h: 1 });
-    expect(below.docks.right!.rect).toEqual({ x: 78, y: 0, w: 33, h: 39 });
+    expect(below.docks.right!.rect).toEqual({ x: 78, y: 0, w: 33, h: 38 });
+    expect(below.docks.right!.edgeRow).toEqual({ x: 78, y: 38, w: 33, h: 1 });
+    expect(at.docks.right!.edgeRow).toBeUndefined();
     // The game pane is the same in both cases: only the input row and the right dock change.
     expect(inputFitsGameColumn(78, BAR_FS)).toBe(true);
     expect(inputFitsGameColumn(77, BAR_FS)).toBe(false);
@@ -1098,7 +1187,7 @@ describe("allocate: the input row's case (ADR 0102)", () => {
     expect(both.collapsed).toEqual([]);
     expect(both.game.w).toBe(GAME_MIN_COLS);
     expect(both.inputSpan).toBe('screen');
-    expect(both.docks.right!.rect.h).toBe(39);
+    expect(both.docks.right!.rect.h).toBe(38);
     // One column less: the left dock collapses and the 80-cell game column leaves 52 to type: wide.
     const r = allocate(input(114, 40, m));
     expect(r.collapsed).toEqual(['left']);
@@ -1127,15 +1216,16 @@ describe("allocate: the input row's case (ADR 0102)", () => {
     expect(b.docks.right!.rect.h).toBe(b.docks.bottom!.rect.y - 1);
     expect(b.docks.left!.rect.h).toBe(b.docks.bottom!.rect.y - 1);
     expect(b.docks.bottom!.rect).toMatchObject({ x: 0, w: 160 });
-    // Narrow, no bottom dock: the right dock ends above the input row, the left one at the bottom.
+    // Narrow, no bottom dock: the right dock ends above the input row (its last row the edge row), the left one at the bottom.
     const c = allocate(input(130, 50, plain));
     expect(c.inputSpan).toBe('screen');
-    expect(c.docks.right!.rect.h).toBe(49);
+    expect(c.docks.right!.rect.h).toBe(48);
+    expect(c.docks.right!.edgeRow!.y).toBe(48);
     expect(c.docks.left!.rect.h).toBe(50);
     expect(c.input).toEqual({ x: c.game.x, y: 49, w: 130 - c.game.x, h: 1 });
     // Narrow, bottom dock: the right dock above the input row, the left one at the gap row.
     const d = allocate(input(130, 50, withBottom));
-    expect(d.docks.right!.rect.h).toBe(d.input.y);
+    expect(d.docks.right!.rect.h).toBe(d.input.y - 1);
     expect(d.docks.left!.rect.h).toBe(d.input.y + 1);
     expect(d.docks.bottom!.rect).toMatchObject({ x: 0, w: 130 });
   });
