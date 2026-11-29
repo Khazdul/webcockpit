@@ -32,6 +32,10 @@
 //   (ADR 0108), by a click, a `#` command or a macro: Panes on its first
 //   row, Exit on its panel (Y, Esc, 0–5). Closing it with the focus in it
 //   gives the keys to the game input.
+// - The Dock popup (stage 82, ADR 0178; src/menubar/dock-look.ts): a
+//   docked pane's Dock button toggles it (`toggleDock`), placed next to
+//   that button; held like the bar's own popups. A press outside it closes
+//   it too.
 // - Adopted popups (ADR 0107): the chrome chunk draws the Settings popup
 //   (and the pane gear popups) and hands each one to the bar when it opens
 //   (`adopt`), so the one-popup rule, Esc in the input and hiding the
@@ -72,6 +76,7 @@ import { BarClock, CLOCK_APPROX_CELLS, CLOCK_CELLS } from './bar-clock';
 import { ExitPopup } from './exit-popup';
 import { ICON, strokeIcon } from './icons';
 import { PanesPopup, type ScriptPaneSource } from './panes-popup';
+import { DockPopup } from './dock-look';
 import { focusPopup, placePopup, watchInput } from './popup';
 import { type LinkInput, NO_RTT_MS, captureNote, clockTip, linkDot, linkTip, showDisconnected } from './status-text';
 import { Tooltip } from './tooltip';
@@ -82,11 +87,11 @@ export type PopupId = 'panes' | 'exit';
  * A popup the bar holds: one of its own, or one the chrome drew and handed
  * over (ADR 0107): `settings`, or a pane's gear popup `pane:<id>`.
  */
-export type BarPopupKey = PopupId | 'settings' | `pane:${string}`;
+export type BarPopupKey = PopupId | 'dock' | 'settings' | `pane:${string}`;
 
 /** A popup drawn outside the bar (the chrome's Settings and gear popups, ADR 0107). */
 export interface AdoptedPopup {
-  key: Exclude<BarPopupKey, PopupId>;
+  key: Exclude<BarPopupKey, PopupId | 'dock'>;
   /** Its panel: focus in it counts as focus in the popup. */
   el: HTMLElement;
   /** Closes it without telling the bar back (the bar already let go). */
@@ -160,8 +165,12 @@ interface OpenPopup {
   id: BarPopupKey;
   el: HTMLElement;
   dispose(): void;
-  /** Drawn and placed by the bar (Panes, Exit); false for an adopted one. */
+  /** Drawn and placed by the bar (Panes, Exit, Dock); false for an adopted one. */
   own: boolean;
+  /** Places it, where it is not above its bar icon (the Dock popup, next to its button). */
+  place?: () => void;
+  /** The Dock popup's button. */
+  anchor?: HTMLElement;
 }
 
 export class MenuBar {
@@ -178,6 +187,8 @@ export class MenuBar {
   private readonly buttons = new Map<string, HTMLButtonElement>();
   private fsPath: SVGPathElement | null = null;
   private pop: OpenPopup | null = null;
+  /** The open Dock popup (`toggleDock`). */
+  private dockPopup: DockPopup | null = null;
   /** The current or last connection is live (not a replay). */
   private live = false;
   private prevConn: AppStatusState['conn'] = 'idle';
@@ -342,6 +353,46 @@ export class MenuBar {
   }
 
   /**
+   * A docked pane's Dock button (ADR 0178): opens the Dock popup next to
+   * `anchor`, or closes it when it is open for that button (another
+   * button's press moves it there).
+   */
+  toggleDock(anchor: HTMLElement): void {
+    const was = this.pop?.id === 'dock' ? this.pop.anchor : null;
+    this.closePopup();
+    if (was === anchor) return;
+    this.tooltip.hide();
+    const p = new DockPopup({ doc: this.doc, settings: this.o.settings, anchor, close: (refocus) => void this.closePopup(refocus) });
+    this.dockPopup = p;
+    this.pop = {
+      id: 'dock',
+      el: p.el,
+      dispose: () => {
+        this.dockPopup = null;
+        p.dispose();
+      },
+      own: true,
+      place: () => p.place(),
+      anchor,
+    };
+    this.o.layer.append(p.el);
+    p.place();
+    focusPopup(p.el);
+  }
+
+  /**
+   * After a cockpit layout: the open Dock popup follows its button, and
+   * closes when the button's pane is no longer shown and docked (hidden,
+   * dragged out, removed).
+   */
+  followDock(): void {
+    const p = this.pop;
+    if (p?.id !== 'dock') return;
+    if (this.dockPopup?.anchored) p.place?.();
+    else this.closePopup();
+  }
+
+  /**
    * A popup drawn outside the bar opened (ADR 0107): the open one closes,
    * and this one is held until it closes itself (`release`) or the bar
    * closes it (another popup, Esc in the input, hiding).
@@ -424,6 +475,7 @@ export class MenuBar {
     const p = this.pop;
     // An adopted popup places itself.
     if (!p?.own) return;
+    if (p.place) return p.place();
     const icon = this.buttons.get(p.id);
     if (icon) placePopup(p.el, icon, this.bar);
   };

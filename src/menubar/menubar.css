@@ -389,7 +389,8 @@
 }
 
 .wc-pop-panes {
-  width: 20.3em;
+  /* Wide enough for the Docks section's Background row (stage 82). */
+  width: 21.5em;
 }
 
 .wc-pop-list {
@@ -538,6 +539,166 @@
 
 .wc-pop-btn.is-danger .wc-pop-k {
   color: var(--sf-danger-border);
+}
+
+/* The dock look (stage 82, ADR 0178; dock-look.ts): the Dock popup's rows
+ * and the Panes popup's Docks section. A label left, its control right:
+ * segments as the settings popups' segmented control, the tints as small
+ * swatches (the tint's fill with a dot of its colour lifted to the Colour
+ * button's wheel lightness, so a dark tint still tells its hue), and the
+ * Panes popup's switch. */
+.wc-pop-dock {
+  min-width: 18.5em;
+}
+
+.wc-dk {
+  padding: 0.3em 0 0.46em;
+}
+
+.wc-dk-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.62em;
+  height: 2.15em;
+  padding: 0 0.92em;
+}
+
+.wc-dk-row[hidden] {
+  display: none;
+}
+
+.wc-dk-l {
+  color: var(--sf-fg);
+  white-space: nowrap;
+}
+
+.wc-dk-seg {
+  display: flex;
+  flex: 0 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--sf-border);
+  border-radius: 3px;
+  font-size: 0.92em;
+}
+
+.wc-pop .wc-dk-sg {
+  height: 1.84em;
+  padding: 0 0.58em;
+  border-left: 1px solid var(--sf-border);
+  color: var(--sf-dim);
+  line-height: 1.84em;
+  white-space: nowrap;
+}
+
+.wc-pop .wc-dk-sg:first-child {
+  border-left: 0;
+}
+
+.wc-pop .wc-dk-sg:hover {
+  background: var(--sf-hover);
+  color: var(--sf-fg);
+}
+
+.wc-pop .wc-dk-sg.is-on {
+  background: var(--sf-raised);
+  color: var(--sf-hot);
+}
+
+.wc-pop .wc-dk-sg:focus-visible {
+  outline-offset: -1px;
+}
+
+.wc-dk-sws {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 0.31em;
+}
+
+.wc-pop .wc-dk-sw {
+  --wheel-l: 0.74;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.38em;
+  height: 1.38em;
+  border-radius: 3px;
+  background: var(--sw-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--sf-hot) 18%, transparent);
+}
+
+:root[data-light] .wc-pop .wc-dk-sw {
+  --wheel-l: 0.62;
+}
+
+.wc-dk-sw > i {
+  width: 0.46em;
+  height: 0.46em;
+  border-radius: 50%;
+  background: oklch(from var(--sw-ink) var(--wheel-l) min(calc(c * 8), 0.12) h);
+}
+
+.wc-pop .wc-dk-sw:hover {
+  box-shadow: inset 0 0 0 1px var(--sf-border-hot);
+}
+
+.wc-pop .wc-dk-sw.is-on {
+  box-shadow: 0 0 0 1px var(--sf-bg), 0 0 0 2px var(--sf-hot);
+}
+
+.wc-pop .wc-dk-sw:focus-visible {
+  outline-offset: 3px;
+}
+
+.wc-pop .wc-dk-tg {
+  position: relative;
+  flex: 0 0 auto;
+  width: 2em;
+  height: 1.077em;
+  border: 1px solid var(--sf-border);
+  border-radius: 0.54em;
+  background: var(--sf-field);
+}
+
+.wc-dk-tg i {
+  position: absolute;
+  top: 0.154em;
+  left: 0.154em;
+  width: 0.615em;
+  height: 0.615em;
+  border-radius: 50%;
+  background: var(--sf-off);
+}
+
+.wc-pop .wc-dk-tg.is-on {
+  border-color: var(--sf-on-track);
+  background: var(--sf-on-track);
+}
+
+.wc-dk-tg.is-on i {
+  left: 1.077em;
+  background: var(--sf-on-knob);
+}
+
+.wc-pop .wc-dk-tg:hover {
+  border-color: var(--sf-border-hot);
+}
+
+/* In the Panes popup: a section between the panes and Layouts. */
+.wc-pop-docks {
+  border-top: 1px solid var(--sf-line);
+}
+
+.wc-pop-docks > .wc-pop-sub {
+  padding-top: 0.46em;
+}
+
+.wc-pop-docks > .wc-dk {
+  padding: 0.15em 0 0.3em;
+}
+
+.wc-pop-docks .wc-dk-row {
+  padding: 0 1.09em;
 }
 
 /* Exit (mockup 30a-4). */

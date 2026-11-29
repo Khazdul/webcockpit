@@ -580,6 +580,8 @@ export class App {
       onFocusInput: () => this.input.focus(),
       paneContext,
       ...(this.appUi?.bar && this.appUi.togglePaneSettings ? { onGear: (id: PaneId) => this.appUi?.togglePaneSettings?.(id) } : {}),
+      // The Dock button (ADR 0178): the Dock popup, held by the menu bar.
+      ...(this.appUi?.bar ? { onDock: (_id: PaneId, button: HTMLElement) => this.menuBar?.toggleDock(button) } : {}),
       // The phone's layout over a replay (stage 55): a player App's cockpit, without a command line.
       ...(opts.phoneReplay ? { phoneReplay: opts.phoneReplay } : {}),
       // A player's window may be a phone's width (the shared replay in its frame): a side dock gives up columns before it collapses.
@@ -702,7 +704,12 @@ export class App {
           },
         })
       : null;
-    if (this.menuBar) this.clockStrip = this.menuBar.clock;
+    if (this.menuBar) {
+      this.clockStrip = this.menuBar.clock;
+      // The Dock popup follows its button, or closes when its pane is no longer docked and shown.
+      const bar = this.menuBar;
+      this.unsubs.push(this.cockpit.onLayout(() => bar.followDock()));
+    }
     // Without the bar the clock strip ends the input row (ADR 0102 counts it).
     else this.cockpit.setBarCells(STRIP_CELLS);
     this.writeBack = this.profiles
