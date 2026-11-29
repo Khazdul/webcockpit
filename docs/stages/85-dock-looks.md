@@ -7,7 +7,7 @@ Not a spec §5 row. The owner's visual pass over the three dock themes
 `BRIEF-round6.md`). Nothing about how the dock works changes: only how
 it looks.
 
-**Status: on staging (2026-11-30), not released.** The owner asked for it
+**Status: released 0.27.0 (2026-11-30)** after the owner's look at staging ("ser bra ut"). The owner asked for it
 to be built and put on staging directly.
 
 ## The owner's picks
