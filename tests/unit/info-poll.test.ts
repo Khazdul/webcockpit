@@ -15,6 +15,7 @@ import {
   REPEAT_SETTLE_MS,
   SETTLE_MS,
   UNANSWERED_MS,
+  LOGIN_ANSWER_CHARS,
   answerFits,
   isEquipmentLine,
 } from '../../src/gmcp/info-poll';
@@ -247,6 +248,28 @@ describe('InfoPoll: the login poll', () => {
     expect(t.game.info.answer).toBeNull();
     t.wait(SETTLE_MS);
     expect(t.polls()).toHaveLength(1); // the new socket's
+  });
+});
+
+describe('InfoPoll: the login poll asks %B, %b and %P (stage 84, ADR 0180)', () => {
+  it('the login poll only: the later polls ask the card fields alone', () => {
+    const t = setup();
+    t.ready();
+    expect(t.polls()[0]).toContain(' | %J | %B | %b | %P | %f]WC');
+    t.wait(30_001);
+    t.poll.open();
+    expect(t.polls()).toHaveLength(2);
+    expect(t.polls()[1]).toContain(' | %J | %f]WC');
+    expect(t.polls()[1]).not.toContain('%B');
+  });
+
+  it("the login poll's answer still fits Rasta's window (225 × 63) and a small one (80 × 24), not 80 × 17", () => {
+    expect(answerFits({ cols: 225, rows: 63 }, 2, LOGIN_ANSWER_CHARS)).toBe(true);
+    expect(answerFits({ cols: 80, rows: 24 }, 0, LOGIN_ANSWER_CHARS)).toBe(true);
+    expect(answerFits({ cols: 80, rows: 17 }, 0, LOGIN_ANSWER_CHARS)).toBe(false);
+    // The measured fields (Rasta's sample with his %B and %b) stay under the estimate.
+    const sample = [...ANSWER_FIELDS, '357', '375', '88', '121', '68', '112', 'Str:14 Int:15 Wis:16 Dex:8 Con:10 Wil:16 Per:8', 'Str:14 Int:15 Wis:16 Dex:8 Con:10 Wil:16 Per:8', '1652'].join(' | ');
+    expect(sample.replace(/\x1b\[[0-9;]*m/g, '').length + 30).toBeLessThan(LOGIN_ANSWER_CHARS);
   });
 });
 

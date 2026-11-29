@@ -17,7 +17,7 @@
 // show and Stats and Lore keep their quiet text.
 
 import { ABILITIES } from './age';
-import { type InfoAnswer, emptyAnswer } from './info-answer';
+import { type InfoAnswer, type LoginAnswer, emptyAnswer } from './info-answer';
 import type { InfoRead } from './info-typed';
 
 /** The private GMCP package of the shields record in a run log (ADR 0166 addendum 41). */
@@ -67,6 +67,16 @@ export class InfoModel {
   at: number | null = null;
   /** A whole poll answer is in `answer`. */
   complete = false;
+  /**
+   * The login poll's %B, %b and %P (stage 84, ADR 0180), with when they
+   * came: kept over the later polls, which do not ask them.
+   */
+  login: (LoginAnswer & { at: number }) | null = null;
+
+  /** The login poll's own fields, received now. */
+  applyLogin(login: LoginAnswer, now: number): void {
+    this.login = { ...login, at: now };
+  }
 
   apply(answer: InfoAnswer, now: number): void {
     this.answer = answer;
@@ -107,6 +117,7 @@ export class InfoModel {
 
   /** Forgets the answer; true when there was one. */
   reset(): boolean {
+    this.login = null;
     if (this.answer === null) return false;
     this.answer = null;
     this.at = null;

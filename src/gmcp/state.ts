@@ -20,7 +20,8 @@
 //                     Char.Name; set by the poll's probe (`applySex`) and
 //                     by a `You are a male|female <own race>.` line on the
 //                     bus (a plain `info` the player typed); a replay's
-//                     line sets it and is not remembered
+//                     line sets it and is not remembered; the character
+//                     record's sex seeds it (`seedSex`, stage 84)
 //   typed reads     → `game.info` merged (info-typed.ts, ADR 0166 addendum
 //                     18 point 96): the answer to the player's own `stat`,
 //                     `info`/`inf` or `info <format>` (a live `cmd.sent`,
@@ -282,6 +283,7 @@ export class GameState {
    * when it was sent (`char.vitalsMark()`), null when none was taken.
    */
   applyPoll(answer: PollAnswer, mark: number | null): void {
+    if (answer.login) this.info.applyLogin(answer.login, this.now());
     this.applyInfo(answer.info);
     if (this.char.applyPolled(answer.vitals, mark)) this.emit('char');
     if (answer.affects !== null) this.timers.reconcileAffects(answer.affects);
@@ -322,6 +324,16 @@ export class GameState {
     if (this.sex === sex) return;
     this.sex = sex;
     this.emit('char');
+  }
+
+  /**
+   * The character record's sex (stage 84, ADR 0180 point 8): taken, and
+   * remembered, when none is known for the character being played, so a
+   * device that synced the record does not probe.
+   */
+  seedSex(name: string, sex: Sex): void {
+    if (this.char.name?.toLowerCase() !== name.toLowerCase() || this.sex !== null) return;
+    this.applySex(sex);
   }
 
   /** A line that may be a plain `info`'s first: only with the character's own race. */

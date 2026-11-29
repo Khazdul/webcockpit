@@ -30,6 +30,12 @@
 // `parsePollAnswer` splits at the last `|`: before it the fields (as
 // `parseInfoAnswer` reads them), after it the affects. A vital in a fight
 // is `xxx`: no value (null). Unreadable affects are null, the rest kept.
+//
+// The login poll (stage 84 part B, ADR 0180 addendum) asks three more
+// after the vitals, before `%f`: `LOGIN_FIELDS`, `%B` (the base abilities
+// chosen at creation), `%b` (after a reroll) and `%P` (the time played, in
+// hours). They almost never change, so only the login poll asks them. Its
+// answer has three more fields; a count that is neither form is no answer.
 
 import { ABILITIES, type Ability } from './age';
 import { stripAnsi } from './comm';
@@ -87,9 +93,27 @@ export const AFFECTS_CODE = '%f';
 /** `%f`'s header when an affect is on. */
 export const AFFECTS_HEADER = 'Affected by:';
 
-/** The poll's format between its sentinels. */
-export function pollFormat(): string {
-  return [...INFO_FIELDS, ...POLL_VITALS].map((f) => f.code).join(INFO_SEPARATOR) + INFO_SEPARATOR + AFFECTS_CODE;
+/** What the login poll asks after the vitals (stage 84, ADR 0180 addendum): %B, %b and %P. */
+export const LOGIN_FIELDS = [
+  { key: 'base', code: '%B' },
+  { key: 'rerolled', code: '%b' },
+  { key: 'played', code: '%P' },
+] as const;
+
+/** The poll's format between its sentinels; `login`: with `LOGIN_FIELDS`. */
+export function pollFormat(login = false): string {
+  const fields = login ? [...INFO_FIELDS, ...POLL_VITALS, ...LOGIN_FIELDS] : [...INFO_FIELDS, ...POLL_VITALS];
+  return fields.map((f) => f.code).join(INFO_SEPARATOR) + INFO_SEPARATOR + AFFECTS_CODE;
+}
+
+/** The login poll's own fields, read. Null: that field could not be read. */
+export interface LoginAnswer {
+  /** `%B`: the base abilities at creation. */
+  base: Record<Ability, number> | null;
+  /** `%b`: the base abilities after a reroll. */
+  rerolled: Record<Ability, number> | null;
+  /** `%P`: the time played, in whole hours. */
+  playedHours: number | null;
 }
 
 /** A poll's answer, read. */
@@ -98,6 +122,8 @@ export interface PollAnswer {
   vitals: PolledVitals;
   /** The affects' names as listed (none: empty), or null when the list could not be read. */
   affects: string[] | null;
+  /** The login poll's %B, %b and %P; absent in any other poll's answer. */
+  login?: LoginAnswer;
 }
 
 /** Between the fields. The answer wraps at its spaces, so it is split at `|` alone. */
@@ -195,12 +221,24 @@ export function parsePollAnswer(lines: readonly string[]): PollAnswer | null {
   const head = [...plain.slice(0, at), plain[at]!.slice(0, cut)];
   const tail = [plain[at]!.slice(cut + 1), ...plain.slice(at + 1)];
   const parts = head.join(' ').replace(/\s+/g, ' ').split('|');
-  if (parts.length !== INFO_FIELDS.length + POLL_VITALS.length) return null;
+  const plainCount = INFO_FIELDS.length + POLL_VITALS.length;
+  const login = parts.length === plainCount + LOGIN_FIELDS.length;
+  if (parts.length !== plainCount && !login) return null;
   const info = parseInfoAnswer([parts.slice(0, INFO_FIELDS.length).join('|')]);
   if (!info) return null;
   const vitals = {} as PolledVitals;
   POLL_VITALS.forEach(({ key }, i) => (vitals[key] = numberOf(parts[INFO_FIELDS.length + i]!.trim())));
-  return { info, vitals, affects: affectsOf(tail) };
+  const out: PollAnswer = { info, vitals, affects: affectsOf(tail) };
+  if (login) {
+    const f = (i: number): string => parts[plainCount + i]!.trim();
+    out.login = { base: unaffectedOf(f(0)), rerolled: unaffectedOf(f(1)), playedHours: hoursOf(f(2)) };
+  }
+  return out;
+}
+
+/** `%P`: whole hours, with or without thousands' commas. */
+function hoursOf(s: string): number | null {
+  return /^(?:\d{1,3}(?:,\d{3})+|\d+)$/.test(s) ? Number(s.replaceAll(',', '')) : null;
 }
 
 /**
@@ -291,8 +329,8 @@ function numberOf(s: string): number | null {
   return /^[+-]?\d+$/.test(s) ? Number(s) : null;
 }
 
-/** `%G`: `Str:16 Int:16 …`, all seven or null. */
-function unaffectedOf(s: string): Record<Ability, number> | null {
+/** `%G` (and `%B`, `%b`): `Str:16 Int:16 …`, all seven or null. */
+export function unaffectedOf(s: string): Record<Ability, number> | null {
   const labelled = new Map<string, number>();
   for (const m of s.matchAll(/([a-z]+): ?([+-]?\d+)(?= |$)/gi)) labelled.set(m[1]!.toLowerCase(), Number(m[2]));
   const out = {} as Record<Ability, number>;

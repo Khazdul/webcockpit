@@ -3,7 +3,8 @@
 // are injected. What hides the answer is info-filter.ts.
 //
 // Why a poll is sent:
-// - Login: once per connection and character, for the wimpy.
+// - Login: once per connection and character, for the wimpy; it also asks
+//   %B, %b and %P for the character record (stage 84, ADR 0180).
 // - `open()`, the card shows Status, Stats or Lore: at once when the data
 //   is older than 30 s or no poll has answered yet, then every `everyMs()`
 //   (a setting, 10 s by default; ADR 0166 addenda 18 and 20) while one
@@ -143,6 +144,12 @@ export const PROBE_MIN_ROWS = 30;
  * vitals add about 40 (stage 77 H9).
  */
 export const ANSWER_CHARS = 600;
+/**
+ * The login poll's answer: %B and %b (about 46 characters each, Rasta's
+ * `Str:14 Int:15 Wis:16 Dex:8 Con:10 Wil:16 Per:8`), %P and three
+ * separators (stage 84 part A, ADR 0180 addendum).
+ */
+export const LOGIN_ANSWER_CHARS = ANSWER_CHARS + 120;
 /** Rows beside the answer: the blank lines and the prompt, and a margin. */
 export const ANSWER_SPARE_ROWS = 4;
 /**
@@ -156,10 +163,10 @@ export const ANSWER_AFFECT_MARGIN = 3;
  * The answer of a poll fits a window of this size without MUME's pager,
  * with `affects` affects known to be on (stage 77 H9: each a row of its own).
  */
-export function answerFits(size: { cols: number; rows: number } | null, affects = 0): boolean {
+export function answerFits(size: { cols: number; rows: number } | null, affects = 0, chars = ANSWER_CHARS): boolean {
   if (size === null) return true;
   const list = affects + ANSWER_AFFECT_MARGIN + 2;
-  return Math.ceil(ANSWER_CHARS / Math.max(1, size.cols)) + list + ANSWER_SPARE_ROWS <= size.rows;
+  return Math.ceil(chars / Math.max(1, size.cols)) + list + ANSWER_SPARE_ROWS <= size.rows;
 }
 
 export interface InfoPollOptions {
@@ -522,7 +529,8 @@ export class InfoPoll {
   private blocked(): string | null {
     if (this.o.passwordMode()) return 'password mode';
     if (this.noteWaiting()) return 'MUME holds your commands (waiting)';
-    if (!answerFits(this.o.windowSize?.() ?? null, this.o.affectCount?.() ?? 0)) return "the answer would not fit the window: MUME's pager";
+    const chars = this.loginDue ? LOGIN_ANSWER_CHARS : ANSWER_CHARS;
+    if (!answerFits(this.o.windowSize?.() ?? null, this.o.affectCount?.() ?? 0, chars)) return "the answer would not fit the window: MUME's pager";
     return this.gate();
   }
 
@@ -553,7 +561,9 @@ export class InfoPoll {
     const tall = rows !== null && rows >= PROBE_MIN_ROWS;
     const probe = tall && this.loginDue && this.character !== null && !this.probed.has(this.character) && this.o.needSex?.() === true;
     const probeNonce = probe ? (this.o.nonce?.() ?? randomNonce()) : null;
-    const text = probeNonce === null ? infoCommand(nonce) : `${infoCommand(nonce)}\r\n${sexProbeCommand(probeNonce)}`;
+    // The login poll asks %B, %b and %P too (stage 84, ADR 0180 addendum).
+    const command = infoCommand(nonce, this.loginDue);
+    const text = probeNonce === null ? command : `${command}\r\n${sexProbeCommand(probeNonce)}`;
     if (!this.o.send(text)) return false;
     this.filter.expect(nonce);
     if (probeNonce !== null) {

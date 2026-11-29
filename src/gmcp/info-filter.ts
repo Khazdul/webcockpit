@@ -83,9 +83,9 @@ export type PollKind = 'fields' | 'sex';
 export const startSentinel = (nonce: string, kind: PollKind = 'fields'): string => `${MARK}${nonce}${kind === 'sex' ? '{' : '['}`;
 export const endSentinel = (nonce: string, kind: PollKind = 'fields'): string => `${kind === 'sex' ? '}' : ']'}${MARK}${nonce}`;
 
-/** The poll's command. ASCII (ADR 0166 point 1). */
-export function infoCommand(nonce: string): string {
-  return `info ${startSentinel(nonce)}${pollFormat()}${endSentinel(nonce)}`;
+/** The poll's command. ASCII (ADR 0166 point 1). `login`: the login poll's, with %B, %b and %P (stage 84). */
+export function infoCommand(nonce: string, login = false): string {
+  return `info ${startSentinel(nonce)}${pollFormat(login)}${endSentinel(nonce)}`;
 }
 
 /** The sex probe's command: a plain `info` between two sentinel `info`s, three lines. ASCII. */
