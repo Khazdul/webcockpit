@@ -71,6 +71,17 @@ describe('the layout tells the worker', () => {
     expect('noBand' in desk).toBe(false);
   });
 
+  it('the docks come from the host (stage 82 part D): first, as plain PaneGeoms with their rims', () => {
+    const h = host(false);
+    const d = { id: 'dock:right', dock: 'right', x: 1202, y: 0, w: 398, h: 980, border: 6, label: '', floating: false as const, z: 0 as const, clear: false, bg: '#102030', box: { x: 1200, y: 0, w: 400, h: 980 }, rims: [{ side: 'l' as const, a0: 0, a1: 960 }] };
+    const g = measureGeometry({ ...h, docks: () => [d] }, 1);
+    expect(g.panes).toEqual([{ id: 'dock:right', x: 1202, y: 0, w: 398, h: 980, border: 6, label: '', floating: false, z: 0, clear: false, bg: '#102030', box: { x: 1200, y: 0, w: 400, h: 980 }, rims: [{ side: 'l', a0: 0, a1: 960 }] }]);
+    // the host's objects are copied, not kept
+    d.rims[0]!.a1 = 900;
+    expect(g.panes[0]!.rims![0]!.a1).toBe(960);
+    expect(measureGeometry(h, 1).panes).toEqual([]);
+  });
+
   it('a change of it is a layout change; absent and false are the same', () => {
     const g: Geometry = measureGeometry(host(false), 1);
     expect(geometryDiff(g, { ...g })).toBe('none');

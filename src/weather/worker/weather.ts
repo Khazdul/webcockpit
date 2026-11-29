@@ -12,6 +12,9 @@
 //   snow    flakes as particles plus far tiles of dots. Snow enters from the
 //           top and builds up over ~25 s; gusts swirl the flakes; a faint
 //           dusting gathers along the top rims (on the glass) and melts afterwards.
+//           A dock (ADR 0178, `rims`) is one box, rim only along its rims:
+//           rain splashes and snow rests only on its top rims, a little snow
+//           clings along its side rims, its bottom rims drip; no rivulets.
 //           When it stops, flakes, far tiles and dusting fade out over
 //           SNOW_FADE_S while they fall on (owner item 91), then are cleared.
 // Everything is tinted from env.mix (day neutral, moon silver, torch amber,
@@ -22,7 +25,7 @@ import { RIM_R } from '../../panes/frame';
 import { adapt, adaptCss, type Rgb, type ThemeInfo } from '../palette';
 import { type Ctx, type Cv, type Env, FPS_BURST, FPS_FAST, FPS_SLOW, FPS_SMOOTH, type Module, type Pane, TAU, clamp, ctx2d, ctx2dCpu, mkCanvas, rr } from './env';
 import { LEFT_SOLID, bandEnd, bandGradient, bandK, bandSolid, leftDark } from './band';
-import { plateRects, rimRects } from './rimshape';
+import { isDock, onRim, plateRects, rimRects, rimSpans } from './rimshape';
 
 /**
  * Snow that begins starts at this much of its build-up at once (owner item
@@ -77,6 +80,10 @@ interface WPane extends Pane {
   /** The width (px) of fresh rain started just below it, in the dry lee under it (0: none). */
   shelter: number;
   dustRow: number;
+  /** A dock's side rims that snow clings to (x of the band's game-side edge, the rim's y span, the side): flat x, y0, y1, side (0 l, 1 r). */
+  cling: number[];
+  /** The cling canvas's column of its first side rim (makeCling). */
+  clingAt: number;
 }
 
 interface Tile {
@@ -304,6 +311,8 @@ export function weatherModule(): Module {
   const RIV_OUT = 0.5, RIV_CORNER = 3;
   /** The corner eaves this far in from the frame box's sides (under the rounded corner's flat part). */
   const EAVE_IN = 2.2;
+  /** The snow on a dock's side rim: this wide at most (px from the band's game-side edge), this strong against a top rim's. */
+  const CLING_W = 3, CLING_A = 0.7;
   let W = 0, H = 0, fadeTop = 0;
   const RN = 340;
   const rx = new Float32Array(RN), ry = new Float32Array(RN), rs = new Float32Array(RN), rl = new Float32Array(RN);
@@ -323,7 +332,7 @@ export function weatherModule(): Module {
   let tiles: Tile[] | null = null, snCount = 0, snowAmt = 0, snowFills: string[] | null = null, snowCol: Rgb = [0, 0, 0], snowColAge = 1;
   // snowFade starts at 0: nothing to fade until snow begins (it started at 1
   // and faded for SNOW_FADE_S on every page load, asking the fast rate for nothing)
-  let dustCv: Cv | null = null, snowWind = 0, snowT = 0, snowFade = 0;
+  let dustCv: Cv | null = null, clingCv: Cv | null = null, snowWind = 0, snowT = 0, snowFade = 0;
   let gNext = 9, gAge = -1, gDur = 5, gDir = 1, gPow = 1, gShift = 0, gE = 0;
   let prevW: string | null | undefined = undefined, prevSnowMix = 0, prevRainMix = 0;
 
@@ -381,11 +390,23 @@ export function weatherModule(): Module {
   }
   function buildPanes(env: Env): void {
     panes = env.panes.map((p) => {
-      // the corner eaves under the rim's rounded lower corners, where they still touch the bottom edge
-      const ce = p.border ? EAVE_IN : 1.2;
-      const eaves = [p.x + ce, p.x + p.w - ce];
-      const n = Math.max(1, Math.round(p.w / 95));
-      for (let k = 0; k < n; k++) eaves.push(p.x + p.w * (0.12 + 0.76 * ((k + R() * 0.8) / n)));
+      const eaves: number[] = [];
+      const cling: number[] = [];
+      if (isDock(p)) {
+        // A dock drips only from its bottom rims (square ends, no corner eaves); snow clings to its side rims.
+        rimSpans(p, 'b', (a0, a1) => {
+          const n = Math.max(1, Math.round((a1 - a0) / 95));
+          for (let k = 0; k < n; k++) eaves.push(a0 + (a1 - a0) * (0.12 + 0.76 * ((k + R() * 0.8) / n)));
+        });
+        rimSpans(p, 'l', (a0, a1) => void cling.push(p.x, a0, a1, 0));
+        rimSpans(p, 'r', (a0, a1) => void cling.push(p.x + p.w, a0, a1, 1));
+      } else {
+        // the corner eaves under the rim's rounded lower corners, where they still touch the bottom edge
+        const ce = p.border ? EAVE_IN : 1.2;
+        eaves.push(p.x + ce, p.x + p.w - ce);
+        const n = Math.max(1, Math.round(p.w / 95));
+        for (let k = 0; k < n; k++) eaves.push(p.x + p.w * (0.12 + 0.76 * ((k + R() * 0.8) / n)));
+      }
       return {
         ...p,
         x2: p.x + p.w,
@@ -397,9 +418,11 @@ export function weatherModule(): Module {
         bead: Float32Array.from(eaves, () => R()),
         rate: Float32Array.from(eaves, () => 0.5 + R()),
         dust: 0,
-        eavesOk: p.y + p.h < env.protect.fadeTop - 4,
+        eavesOk: eaves.length > 0 && p.y + p.h < env.protect.fadeTop - 4,
         shelter: 0,
         dustRow: 0,
+        cling,
+        clingAt: 0,
       };
     });
     shelterW = 0;
@@ -574,6 +597,50 @@ export function weatherModule(): Module {
       }
       p.dustRow = k * Hs;
     });
+    makeCling(env);
+  }
+  /**
+   * The snow that clings to a dock's side rims (stage 82 part D): sparse
+   * flecks down the band's game-side edge, a few reaching into the band,
+   * one column CLING_W px wide per side rim (from the pane's `clingAt` on),
+   * mirrored on a right-hand rim. Only docks have any.
+   */
+  function makeCling(env: Env): void {
+    const d = env.dpr;
+    let n = 0;
+    for (const p of panes) n += p.cling.length / 4;
+    clingCv = null;
+    if (!n) return;
+    clingCv = mkCanvas(n * CLING_W * d, H * d);
+    const g = ctx2d(clingCv);
+    g.setTransform(d, 0, 0, d, 0, 0);
+    const dc = adapt([240, 244, 252], th);
+    const dcs = `${dc[0]},${dc[1]},${dc[2]}`;
+    let col = 0;
+    panes.forEach((p, k) => {
+      const c = p.cling;
+      p.clingAt = col;
+      for (let i = 0; i < c.length; i += 4) {
+        const x0 = col * CLING_W, right = c[i + 3] === 1;
+        // x of a fleck `u` px in from the game-side edge, `w` wide
+        const at = (u: number, w: number): number => (right ? x0 + CLING_W - u - w : x0 + u);
+        const y0 = Math.max(0, c[i + 1]!), y1 = Math.min(H, c[i + 2]!);
+        for (let y = y0; y < y1; y += 1) {
+          const v = env.fbm(y * 0.07, k * 3.1 + i * 1.7 + 11.3);
+          if (v < 0.34) continue;
+          g.fillStyle = `rgba(${dcs},${(0.35 + 0.45 * clamp((v - 0.34) * 3, 0, 1)).toFixed(2)})`;
+          g.fillRect(at(0, 1), y, 1, 1);
+          const reach = clamp((v - 0.5) * 6, 0, 2);
+          if (reach > 0.2) {
+            g.fillStyle = `rgba(${dcs},0.35)`;
+            g.fillRect(at(1, reach), y, reach, 1);
+          }
+        }
+        g.fillStyle = `rgba(${dcs},0.8)`;
+        for (let j = 0; j < (y1 - y0) / 14; j++) g.fillRect(at(Math.floor(R() * 2), 1), Math.floor(rr(y0, y1)), 1, 1);
+        col++;
+      }
+    });
   }
 
   // ================================================================= lightning
@@ -674,7 +741,8 @@ export function weatherModule(): Module {
   function pickTarget(env: Env): { x: number; y: number; ledge: boolean } {
     const p = env.protect;
     // (nothing lands in the left band, owner item 99)
-    const ledges = env.panes.filter((q) => q.y > 60 && q.id !== 'map' && q.x + q.w / 2 > bE + 40);
+    // (a dock is a ledge only along a top rim)
+    const ledges = env.panes.filter((q) => q.y > 60 && q.id !== 'map' && q.x + q.w / 2 > bE + 40 && (!q.rims || rimSpans(q, 't') > 0));
     const comm0 = env.panes.find((q) => q.id === 'comm');
     const comm = comm0 && comm0.x + comm0.w / 2 > bE + 40 ? comm0 : undefined;
     // Ground strikes land in the right part of the output, where lines tend to end (no text tracking, owner feedback 9).
@@ -682,6 +750,16 @@ export function weatherModule(): Module {
     const u = R();
     if (u < 0.34 && ledges.length) {
       const q = ledges[(R() * ledges.length) | 0]!;
+      if (q.rims) {
+        let x = q.x + q.w / 2, best = -1;
+        rimSpans(q, 't', (a0, a1) => {
+          if (a1 - a0 > best) {
+            best = a1 - a0;
+            x = a0 + R() * (a1 - a0);
+          }
+        });
+        return { x, y: q.y + q.border * 0.5, ledge: true };
+      }
       return { x: q.x + q.border + R() * (q.w - 2 * q.border), y: q.y + q.border * 0.5, ledge: true };
     }
     if (u < 0.55 && comm) return { x: comm.x + comm.w * rr(0.25, 0.75), y: comm.y + comm.h - comm.border - 1, ledge: false };
@@ -1311,7 +1389,7 @@ export function weatherModule(): Module {
           for (let k = 0; k < panes.length; k++) {
             const p = panes[k]!;
             if (x < p.x || x > p.x2 || y < p.y || y > p.y2) continue;
-            if (oy <= p.y + 1) {
+            if (oy <= p.y + 1 && (!p.rims || onRim(p, 't', x))) {
               p.wetIn += 1;
               if (splashBudget > 0 && R() < 0.55) {
                 splashBudget--;
@@ -1365,7 +1443,8 @@ export function weatherModule(): Module {
             }
           }
         }
-        if (R() < dt * p.wet * (0.08 + 0.6 * heavy) * out) {
+        // (none down a dock's sides yet: stage 82 part D, deferred)
+        if (!p.rims && R() < dt * p.wet * (0.08 + 0.6 * heavy) * out) {
           for (let i = 0; i < VN; i++) {
             if (!va[i]) {
               va[i] = 1;
@@ -1477,7 +1556,7 @@ export function weatherModule(): Module {
         let hit = false;
         for (let k = 0; k < panes.length; k++) {
           const p = panes[k]!;
-          if (fx[i]! >= p.x && fx[i]! <= p.x2 && oy <= p.y && fy[i]! > p.y) {
+          if (fx[i]! >= p.x && fx[i]! <= p.x2 && oy <= p.y && fy[i]! > p.y && (!p.rims || onRim(p, 't', fx[i]!))) {
             splash(fx[i]!, p.y, true);
             p.wet = Math.min(1, p.wet + 0.01);
             hit = true;
@@ -1699,6 +1778,22 @@ export function weatherModule(): Module {
           if (dk < 0.02 || !p.border) continue;
           busy = true;
           f.globalAlpha = dk * (0.4 + 0.5 * lum);
+          if (p.rims) {
+            // A dock: on its top rims only, square ends; flecks down its side rims (makeCling).
+            const h = Math.min(4, p.border);
+            rimSpans(p, 't', (a0, a1) => f.drawImage(dustCv!, a0 * d, p.dustRow * d, (a1 - a0) * d, h * d, a0, p.y, a1 - a0, h));
+            if (clingCv) {
+              const c = p.cling, w = Math.min(CLING_W, p.border);
+              f.globalAlpha = dk * CLING_A * (0.4 + 0.5 * lum);
+              for (let i = 0; i < c.length; i += 4) {
+                const y0 = Math.max(0, c[i + 1]!), y1 = Math.min(fadeTop, c[i + 2]!);
+                if (y1 <= y0) continue;
+                const right = c[i + 3] === 1, sx = (p.clingAt + i / 4) * CLING_W + (right ? CLING_W - w : 0);
+                f.drawImage(clingCv, sx * d, y0 * d, w * d, (y1 - y0) * d, right ? c[i]! - w : c[i]!, y0, w, y1 - y0);
+              }
+            }
+            continue;
+          }
           // On the top rim's glass, inside its rounded corners (it was a
           // band above the rim, read as speckled artifacts outside the
           // frame: owner item 48); the rim runs on above the nameplate.
