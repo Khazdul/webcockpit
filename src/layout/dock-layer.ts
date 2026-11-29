@@ -31,8 +31,9 @@
 // dock a backdrop root and the surface's glass would blur nothing. The
 // strips' transforms are on siblings of the surface, never its ancestors.
 //
-// `weatherGeometry()` gives what the weather needs of the docks (part D
-// wires it into `measureGeometry`): until then the docks are not sent.
+// `weatherGeometry()` gives what the weather needs of the docks: the
+// cockpit's `docksForWeather` hands it to the weather's `measureGeometry`
+// (stage 82 part D), one scene entry per dock with its `rims`.
 
 import { dockLight, dockTokens } from '../theme/apply';
 import type { DockLook, Settings } from '../settings/types';
