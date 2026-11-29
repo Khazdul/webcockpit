@@ -3,7 +3,7 @@
 //
 // The grip: while a docked pane is hovered its whole heading row shows a
 // subtle texture in the theme's material (Iron: brushed iron; Braid: a
-// fine weave; Light: a fine grain), on the dark page and on Paper; nothing
+// fine weave; Light, since stage 85: six small studs), on the dark page and on Paper; nothing
 // of it is there otherwise, and nothing lights up (the title's box, and
 // what a theme draws behind the title, keep their size).
 //
@@ -100,6 +100,8 @@ const grip = (page: Page, id: string) =>
       title: [tb.x, tb.width],
       behind: before.content === 'none' ? '' : `${before.backgroundImage}|${before.width}`,
       shadow: getComputedStyle(t).textShadow,
+      // The marks' box (Light: the studs on the pool's `::before`).
+      marks: [layers[1]!.width, layers[1]!.height],
     };
   });
 
@@ -120,12 +122,18 @@ test.describe('the grip: a texture on a hovered heading row', () => {
         const hot = await grip(page, 'comm');
         expect(hot.visibility).toBe('visible');
         expect(hot.wholeRow).toBe(true);
-        // A fine repeating texture: a tiled noise in the theme's two inks (Iron, Light: images the dock
-        // layer makes, texture.ts) or a hatch (Braid); never a glow, never a mask.
-        expect(hot.texture).toMatch(theme === 'braid' ? /repeating-linear-gradient/ : /url\("data:image\/svg\+xml/);
+        // A fine repeating texture: a tiled noise in the theme's two inks (Iron: images the dock
+        // layer makes, texture.ts) or a hatch (Braid); never a glow, never a mask. Light (stage 85 C):
+        // six small studs, two rows of three, in a 14 × 8 px box (two tiled gradients of 1–2 px dots).
         expect(hot.masks).toEqual([]);
-        if (theme !== 'braid') expect(decodeURIComponent(hot.texture).match(/<feFlood [^>]*flood-color='[^']+'\/>/g)).toHaveLength(2);
-        expect(hot.texture).not.toContain('radial-gradient');
+        if (theme === 'light') {
+          expect(hot.texture.match(/radial-gradient/g)).toHaveLength(2);
+          expect(hot.marks).toEqual(['14px', '8px']);
+        } else {
+          expect(hot.texture).toMatch(theme === 'braid' ? /repeating-linear-gradient/ : /url\("data:image\/svg\+xml/);
+          if (theme !== 'braid') expect(decodeURIComponent(hot.texture).match(/<feFlood [^>]*flood-color='[^']+'\/>/g)).toHaveLength(2);
+          expect(hot.texture).not.toContain('radial-gradient');
+        }
         // Nothing lights up: the title's box, what lies behind it and its halo are as at rest.
         expect(hot.title).toEqual(rest.title);
         expect(hot.behind).toBe(rest.behind);
