@@ -477,3 +477,55 @@ describe('PlayerHost input colour (ADR 0035)', () => {
     expect(v.appearance.inputColor).toBe('sage');
   });
 });
+
+describe('PlayerHost dock look (ADR 0178)', () => {
+  /** The chain with the first VIEW replaced by `view` (or no VIEW at all). */
+  function open(view: object | null) {
+    const c = twoRunChain();
+    const lines = c[0]!.text.split('\n');
+    const i = lines.findIndex((l) => l.includes('VIEW'));
+    if (view === null) lines.splice(i, 1);
+    else lines[i] = makeLog(BASE_US, [{ at: 0.0002, view }]).trimEnd();
+    c[0]!.text = lines.join('\n');
+    const root = document.createElement('div');
+    root.style.cssText = 'width:1200px;height:800px';
+    document.body.appendChild(root);
+    const wall = new FakeWall();
+    const viewer = new SettingsStore({ factory: null, storage: null, win: null });
+    void viewer.load();
+    viewer.update({ dockLook: { theme: 'light', color: 'green', border: false, background: 'themed' } });
+    const host = new PlayerHost({ root, settings: viewer, wall, onClose: () => {} });
+    host.openChain(c, [], { character: 'Rasta', level: 42 });
+    const eng = host.engine!;
+    eng.pause();
+    eng.seek(1500);
+    wall.flush();
+    const s = () => (host.app as unknown as { settings: SettingsStore }).settings.get();
+    return { host, s };
+  }
+
+  it('plays the recorded dock look', () => {
+    const { host, s } = open({ appearance: { size: 14 }, dockLook: { theme: 'iron', color: 'red', border: true, background: 'clear' } });
+    expect(s().dockLook).toEqual({ theme: 'iron', color: 'red', border: true, background: 'clear' });
+    host.dispose();
+  });
+
+  it('a VIEW recorded before stage 82 (no dock look) shows the viewer’s own', () => {
+    const { host, s } = open({ appearance: { size: 14 } });
+    expect(s().dockLook).toEqual({ theme: 'light', color: 'green', border: false, background: 'themed' });
+    host.dispose();
+  });
+
+  it('a damaged recorded dock look is checked field by field', () => {
+    const { host, s } = open({ appearance: { size: 14 }, dockLook: { theme: 'url(x)', color: 'blue', border: 'yes', background: 'clear' } });
+    expect(s().dockLook).toEqual({ theme: 'iron', color: 'blue', border: true, background: 'clear' });
+    host.dispose();
+  });
+
+  it('a VIEW record carries the dock look', () => {
+    const s = new SettingsStore({ factory: null, storage: null, win: null });
+    s.update({ dockLook: { color: 'grey' } });
+    const v = JSON.parse(JSON.stringify(viewSnapshot(s.get()))) as { dockLook: { color: string } };
+    expect(v.dockLook.color).toBe('grey');
+  });
+});
