@@ -46,12 +46,14 @@ surface runs to the screen edge.
 today, so the game keeps its columns and rows and NAWS does not change.
 A docked pane's content gains the cells its frame used, less the heading
 row. Every strip has one thickness (the smaller of a cell's width and
-half its height, in whole device pixels), so joints are square and
+half its height rounded up, in whole device pixels), so joints are square and
 profiles mitre at every font size. Turning the border off moves nothing.
 
 **The inside** is the same structure in every theme: sparse headings, a
 discreet separator between stacked panes, nothing between panes side by
-side except a faint line while gripped.
+side except a faint line while the pointer is on that boundary or drags
+it. A script pane whose script asks for `border = false` is bare in a
+dock: no heading.
 
 **Settings in two places.** A docked pane's heading shows, on hover, its
 Gear (where it has one), one Dock button and the close cross; the Dock
@@ -79,7 +81,9 @@ borderless ones without a fill.
   costs a whole row on the cell grid.
 - Content rules that asked "is this pane framed" to mean "does it have a
   title row" move to a new `data-titled`.
-- `SETTINGS_VERSION` goes to 10.
+- The settings version goes up by one.
+- Phone and tablet are untouched: a tablet uses the phone's layout (ADR
+  0140), which has no docks.
 - Deferred: the weather's shadows of docks, rivulets on vertical edges
   and the braid's contour in the worker.
 

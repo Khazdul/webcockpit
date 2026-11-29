@@ -35,8 +35,14 @@ toward the game. Floating panes stay exactly as they are.
 
 The mockups are throwaway CSS over a simplified structure. The build
 re-derives the look in the real code and does not copy them wholesale;
-their colours, profiles and proportions are the reference. Where this
-file and a mockup disagree, this file wins.
+their colours, profiles and proportions are the reference.
+
+**Which document wins:** this file, then ADR 0178, then the plan file,
+then the mockups. On facts about the code, the code wins over all of
+them (log the difference under "Decisions made in the build"). Known
+places where the mockups are out of date: they still draw Colour, Border
+and Background buttons in docked headings (decision 10 replaces them
+with one Dock button), and they give the freed column to the game.
 
 ## The owner's decisions
 
@@ -57,7 +63,9 @@ file and a mockup disagree, this file wins.
      titles; one even, very quiet separator across the dock. On Plain
      the lines are iron grey and the glow only slightly warm. The line
      strengths are the final low ones (edge 24 % of the lamp, separators
-     8 %; more over the weather when clear).
+     8 %; more over the weather when clear). "Iron grey" here means the
+     light grey of the lantern frame's lit iron, as in `33.css`
+     (`oklch(0.7 0.008 80)` before the alpha), not a dark grey.
 4. **The default for every user is Iron, glass, Plain, border on.** The
    new look applies to everyone at the update. A user's coloured docked
    panes do not colour the dock.
@@ -73,7 +81,8 @@ file and a mockup disagree, this file wins.
 7. **Inside every theme:** one heading row per pane with a left-aligned
    title; no plates, hoods or per-pane ornaments; a discreet separator
    between stacked panes; nothing between panes that stand side by side
-   except a faint line while that boundary is gripped. Nothing in a
+   except a faint line while the pointer is on that boundary or drags
+   it. Nothing in a
    heading may begin with a visible step (the owner marked this twice).
 8. **Border off** removes the edge and also the separator lines between
    panes. **Headings stay visible** (they are the grips).
@@ -99,14 +108,29 @@ file and a mockup disagree, this file wins.
   does not move anything either.
 - The strip is half a row thick on horizontal edges but allocation still
   spends a whole row there; the other half is dock surface.
-- A script pane created with `border = false` (ADR 0065 bars) is bare in
-  a dock: no heading.
+- **Bare script panes.** A docked script pane has no heading exactly
+  when its script calls `createPane` with `border = false` (ADR 0065
+  bars). That is the script's own argument on this run, which today only
+  seeds the stored setting (`src/panes/script-surface.ts`, about line
+  320), so it has to be carried as a runtime flag. The user's stored
+  Border setting affects only the floating look: a pane the user made
+  borderless still gets a heading in a dock, and a bar the user framed
+  while it floated is still bare in a dock.
+- **Per-pane look controls for a docked pane.** Wherever a pane's own
+  Colour, Border or Background is offered outside its hover buttons (the
+  Gear popup `chrome/popups/pane-settings.tsx`, any settings page under
+  `src/chrome/`; the planning pass did not read the pages), hide those
+  controls while the pane is docked.
+- **The Theme row** is hidden while only one theme is built.
 - Presets (stage 81): Standard and PvP get Iron's defaults (Plain,
   border on, glass); Airy gets border off and clear. A preset does not
   set the theme. PvP's red fight panes no longer show when docked; the
   owner will go through the presets in a later session.
-- The phone layout is untouched. The tablet and the desktop player use
-  the cockpit and get the new docks.
+- **Phone and tablet are untouched.** A tablet uses the phone's layout
+  (ADR 0140; `src/core/device.ts` turns `phone` on with `tablet`, and
+  the cockpit then uses `allocatePhoneGame`), so neither draws docks.
+  Only the desktop, the desktop player, `?tablet=desktop` and a phone in
+  "Desktop site" mode reach the docked path.
 - The default map (borderless and clear today) now sits on the dock's
   glass. Told to the owner in the test guide.
 - Paper (the light page) gets a counterpart of each theme, designed in
@@ -114,7 +138,12 @@ file and a mockup disagree, this file wins.
 - Weather, first version: a dock is one surface; its game-facing edge is
   a rim where snow can rest and light can glint; no hoods. Shadows of
   docks, rivulets and the braid's contour in the worker are deferred.
-- `SETTINGS_VERSION` goes to 10.
+- `SETTINGS_VERSION` goes up by one (it is 9 today, so 10, unless
+  another stage of the same night took 10 first: then the next free
+  number, and the migration steps in merge order). If a stale tab of an
+  older version can still write the record back without `dockLook`, the
+  migration's defaults apply again and the user loses a chosen dock
+  look: accept it, and note it in the test guide.
 
 ## Rules for an unattended run
 
@@ -131,17 +160,40 @@ file and a mockup disagree, this file wins.
   not get done, each built theme must still be readable on Paper (the
   base look in A3 is derived from the page's tokens for that reason),
   and the test guide says Paper is unfinished.
-- **Branch and merge.** Work on a branch `stage-82` (worktrees branch
-  from `main` by name; a worktree agent gets its own `WC_E2E_PORT`,
-  never 5173, links `node_modules` and never adds that link). Merge to
-  `main` only when unit tests, typecheck and the full e2e pass; if the
-  stage is not green by the end, leave it on its branch with notes in
-  this file. No push, no release, no version bump: those are the
-  owner's.
+- **The night's order.** If a night-run file exists (the owner prepares
+  one with the other two stages; look for it in `docs/stages/` and in
+  the last entries of `progress.md`), it decides the order of the
+  stages, who runs the full e2e when, and the ADR numbers. Without one:
+  this stage alone, as written here.
+- **Baseline first.** Before any change, run unit tests, typecheck and
+  the full e2e on `main` and write the failures that already exist under
+  "Baseline" below. "Green" then means: nothing fails that did not fail
+  in the baseline (after rerunning a failing file alone).
+- **Every e2e run sets `WC_E2E_PORT`** to a free port that is not 5173,
+  in the main checkout too: `playwright.config.ts` defaults to 5173 with
+  `reuseExistingServer`, and 5173 is the owner's server.
+- **Branches.** Work on a branch `stage-82` from `main`. Worktrees
+  branch from `main` or `stage-82` by name; a worktree agent links
+  `node_modules` and never adds that link.
+- **A part is done** when its own unit and e2e tests and the typecheck
+  pass, it is merged into `stage-82`, and its box here is ticked. A part
+  that cannot be finished is not merged: it stays on a branch of its own
+  (`stage-82-<part>`), named here with what is missing.
+- **Merging to `main`.** First when A1–C are done and the full e2e is
+  green on `stage-82`. After that each later part is built on its own
+  branch from `main` and merged only when the full e2e is green with it;
+  a part that breaks it stays on its branch. No push, no release, no
+  change of the app's version in `package.json`: those are the owner's.
 - **e2e runs alone.** Full e2e at 5 workers with no building agent
-  running; rerun a failing file alone before calling it a regression;
-  restore `docs/stages/img` after a full run unless the pictures are
-  this stage's own.
+  running; rerun a failing file alone before calling it a regression.
+  This stage's own pictures are named `docs/stages/img/82-*.png`; after
+  a full run restore every other file in that folder
+  (`git checkout -- docs/stages/img`, then put the `82-*` ones back).
+- **Performance numbers (part G)** from a real window are valid only on
+  mains power with the screen unlocked (`CLAUDE.md`, "Measuring
+  smoothness"). In an unattended night take only the headless benches
+  and leave the headed comparison as an open task for a daytime
+  session.
 - **Parts that may run in parallel** are marked in the plan. A3 is done
   alone.
 - **Keep this file current:** tick the tasks, and write the test guide
@@ -173,6 +225,10 @@ Details, files and tests for every part are in the plan file.
       numbers against `main`, the Lua manual's `border` text, ADR
       addenda (0065, 0091, 0095, 0123, 0175), the final test guide.
 
+## Baseline
+
+(the failures on `main` before the stage starts)
+
 ## Decisions made in the build
 
 (none yet)
@@ -194,7 +250,10 @@ owner in the browser:
 - Paper;
 - what differs from the mockups (the one column, the half row of extra
   surface in the top and bottom docks, the map on glass) and anything
-  that was deferred.
+  that was deferred. In particular: until part D is in, the weather does
+  not know the docks (no snow or light on the edge), and until part F is
+  in, Paper has only the plain base look.
+- that a tablet and a phone look as before.
 
 ## Owner feedback
 
