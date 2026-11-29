@@ -97,7 +97,10 @@ function iron(E: number, h: number): Omit<StripMetrics, 'theme' | 'E' | 'dpr' | 
     let free = Math.round(E * 0.2);
     let inner = Math.round(E * 0.2);
     let body = E - free - inner - 4 * h;
-    while (body < 2 && (free > 0 || inner > 0)) {
+    // Each half of the body at least a hairline (part B: at dpr 2 and E 18
+    // two 1 px halves read smooth, not ribbed); the free px and the inner
+    // px give way first.
+    while (body < 2 * h && (free > 0 || inner > 0)) {
       if (inner >= free && inner > 0) inner--;
       else free--;
       body++;
