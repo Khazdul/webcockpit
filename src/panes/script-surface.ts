@@ -151,7 +151,7 @@ export class CockpitPaneSurface implements ScriptPaneSurface {
       onFocusInput: () => this.cockpit.focusInput(),
     });
     pane.onResize((c, r) => events.onResize(c, r));
-    const unwatch = this.watchTheme(id, events);
+    const unwatch = this.watchTheme(id, events, pane);
     if (spec.temporary) return this.openTemp(spec.id, spec.temporary, pane, events, unwatch);
     this.open_.set(id, spec.place);
     this.ensurePlaced();
@@ -188,7 +188,7 @@ export class CockpitPaneSurface implements ScriptPaneSurface {
       size: () => ({ cols: pane.cols, rows: pane.rows }),
       focusField: (n, select) => pane.focusField(n, select),
       wheel: (on) => pane.setWheel(on ? (dx, dy) => events.onWheel?.(dx, dy) ?? false : null),
-      theme: () => paneTheme(this.settings.get(), id),
+      theme: () => paneTheme(this.settings.get(), id, pane.docked),
       close: () => {
         if (closed) return;
         closed = true;
@@ -236,7 +236,7 @@ export class CockpitPaneSurface implements ScriptPaneSurface {
         this.cockpit.removePane(id);
         pane.dispose();
       },
-      theme: () => paneTheme(this.settings.get(), id),
+      theme: () => paneTheme(this.settings.get(), id, pane.docked),
       placement: () => tempPlacement(this.cockpit.tempPane(id) ?? { ...size, rect: null, on: false }),
       dock: () => 'float',
       want: () => false,
@@ -282,16 +282,19 @@ export class CockpitPaneSurface implements ScriptPaneSurface {
   }
 
   /**
-   * Calls `events.onTheme` in a microtask after a settings change that
-   * changed pane `id`'s colours (ADR 0090). Returns the unsubscribe.
+   * Calls `events.onTheme` in a microtask after a settings change, or a
+   * dock or undock of `pane` (ADR 0178: docked, it takes the dock's look),
+   * that changed pane `id`'s colours (ADR 0090). Returns the unsubscribe.
    */
-  private watchTheme(id: ScriptPaneId, events: ScriptPaneEvents): () => void {
+  private watchTheme(id: ScriptPaneId, events: ScriptPaneEvents, pane: ScriptPane): () => void {
     if (!events.onTheme) return () => {};
-    let key = themeKey(paneTheme(this.settings.get(), id));
+    // The docked flag in the key: docking fires `onTheme` even when the colours come out the same.
+    const now = (): string => `${pane.docked}|${themeKey(paneTheme(this.settings.get(), id, pane.docked))}`;
+    let key = now();
     let queued = false;
     let live = true;
-    const off = this.settings.subscribe(() => {
-      const k = themeKey(paneTheme(this.settings.get(), id));
+    const check = (): void => {
+      const k = now();
       if (k === key) return;
       key = k;
       if (queued) return;
@@ -300,10 +303,13 @@ export class CockpitPaneSurface implements ScriptPaneSurface {
         queued = false;
         if (live) events.onTheme?.();
       });
-    });
+    };
+    const off = this.settings.subscribe(check);
+    const offDocked = pane.onDocked(check);
     return () => {
       live = false;
       off();
+      offDocked();
     };
   }
 

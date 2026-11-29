@@ -436,7 +436,7 @@ export class ScriptPane extends PaneShell {
 
   protected override render(): void {
     const s = this.ctx.settings.get();
-    const { ramp, light, bg } = paneShade(s, this.id);
+    const { ramp, light, bg } = paneShade(s, this.id, this.docked);
     const ansi = s.appearance.ansi;
     const fg = s.appearance.fg;
     const c = this.model;
@@ -559,7 +559,7 @@ export class ScriptPane extends PaneShell {
   private syncFields(ramp?: Ramp): void {
     const c = this.model;
     if (!this.onField || (c.fields.length === 0 && this.inputs.size === 0)) return;
-    if (!ramp) ramp = paneShade(this.ctx.settings.get(), this.id).ramp;
+    if (!ramp) ramp = paneShade(this.ctx.settings.get(), this.id, this.docked).ramp;
     // The value shade on the band, as a gauge label on its track: readable
     // in light and dark tints (ADR 0055 feedback).
     const color = ramp.vtext;

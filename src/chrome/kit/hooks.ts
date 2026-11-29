@@ -12,6 +12,7 @@ import type { ScriptLibrary } from '../../scripts';
 import type { NoticeState, Notices } from '../../app/notices';
 import type { PlayerHost } from '../../app/player-host';
 import type { ScriptPaneInfo } from '../../layout/cockpit';
+import type { PaneId } from '../../layout/types';
 
 /**
  * How opening the log player went (`Shell.openPlayer`, the whole-window
@@ -101,6 +102,11 @@ export interface ChromeServices {
    * "Look…" row is not shown).
    */
   openLook?: (who: { name: string; self: boolean }) => void;
+  /**
+   * Whether pane `id` is drawn docked now (its shell's `docked`, ADR 0178):
+   * a docked pane takes the dock's look (`paneLook`). Absent: never docked.
+   */
+  paneDocked?: (id: PaneId) => boolean;
 }
 
 export const ServicesCtx = createContext<ChromeServices | null>(null);

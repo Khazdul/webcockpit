@@ -399,7 +399,7 @@ export class CharacterPane extends PaneShell {
     this.pending.expire(now);
     const v = ctx.game.char.view();
     const name = v.name ?? '—';
-    const { ramp, light } = paneShade(s, 'character');
+    const { ramp, light } = paneShade(s, 'character', this.docked);
     const stones = this.stones;
 
     const box = this.box(name, vitalDigits(v.vitals), s.character.height, stones, v.mana);

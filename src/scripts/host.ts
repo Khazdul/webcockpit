@@ -2247,7 +2247,7 @@ export class ScriptHost {
 
   /** Pane `p`'s colours now; without a surface (tests, the bench), the default settings'. */
   private themeOf(p: PaneReg): PaneTheme {
-    return p.view.theme?.() ?? paneTheme(DEFAULT_SETTINGS, p.id);
+    return p.view.theme?.() ?? paneTheme(DEFAULT_SETTINGS, p.id, false);
   }
 
   /** Pane `p`'s colours changed: its `onTheme` handler gets the new theme (ADR 0090). */

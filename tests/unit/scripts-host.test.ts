@@ -1624,7 +1624,7 @@ describe('panes', () => {
       { panes },
     );
     // Without a surface theme: the default settings' colours for the pane.
-    const d = paneTheme(DEFAULT_SETTINGS, 'th/th' as never);
+    const d = paneTheme(DEFAULT_SETTINGS, 'th/th' as never, false);
     const hex = (c: string) => c.toLowerCase();
     expect(t.sent[0]).toBe(`false ${hex(d.bg)} ${hex(d.fg)} ${d.ramp.track} ${d.ramp.paneBg} ${d.ramp.vtext} ${d.ramp.glow}`);
     expect(t.sent[1]).toBe(`#0000aa ${hex(DEFAULT_SETTINGS.appearance.ansi[1]!)}`);

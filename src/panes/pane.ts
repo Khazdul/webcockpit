@@ -38,7 +38,7 @@
 
 import type { ConnState } from '../core/types';
 import { applyPaneTheme } from '../theme/apply';
-import { type Settings, paneSettingsOf } from '../settings/types';
+import { type Settings, paneLook } from '../settings/types';
 import type { Rect } from '../layout/allocate';
 import { type BuiltinPaneId, PANE_LABELS, type PaneId, isBuiltinPaneId } from '../layout/types';
 import type { PaneContext } from './context';
@@ -138,6 +138,10 @@ export class PaneShell {
   private frameKey = '';
   private _label: string;
   private themeKey = '';
+  /** The settings `applyTheme` last drew with (`setDocked` draws again with them). */
+  private themed: Readonly<Settings> | null = null;
+  private _docked = false;
+  private readonly dockedListeners = new Set<(docked: boolean) => void>();
   private _cols = 0;
   private _rows = 0;
   private _visible = false;
@@ -277,6 +281,7 @@ export class PaneShell {
     this.disposed = true;
     for (const u of this.unsubs.splice(0)) u();
     this.listeners.clear();
+    this.dockedListeners.clear();
   }
 
   /**
@@ -315,16 +320,51 @@ export class PaneShell {
   }
 
   /**
+   * True while the cockpit draws this pane docked (ADR 0178): it then takes
+   * the dock's look (`paneLook`) instead of its own stored colour, border
+   * and glass. Set from the placement (`setDocked`), never from the layout
+   * model: a phone, a tablet and the desk lens have panes that the model
+   * docks but that are not drawn docked. False until set.
+   */
+  get docked(): boolean {
+    return this._docked;
+  }
+
+  /**
+   * Cockpit only: whether the pane is drawn docked. A change applies the
+   * theme again (with the settings of the last `applyTheme`, else the
+   * live ones), so the pane re-renders in its new look, and tells the
+   * `onDocked` listeners (a script pane's `onTheme`).
+   */
+  setDocked(docked: boolean): void {
+    if (docked === this._docked) return;
+    this._docked = docked;
+    this.applyTheme(this.themed ?? this.ctx.settings.get());
+    for (const fn of [...this.dockedListeners]) fn(docked);
+  }
+
+  /** Calls `fn(docked)` after every change of `docked`. Returns the unsubscribe function. */
+  onDocked(fn: (docked: boolean) => void): () => void {
+    this.dockedListeners.add(fn);
+    return () => this.dockedListeners.delete(fn);
+  }
+
+  /**
    * Re-applies the pane colour tokens (every relayout). Marks the pane
    * dirty when its colour or the appearance changed, since renders may
-   * derive colours from them (shade ramp).
+   * derive colours from them (shade ramp). Docked, the colours are the
+   * dock's (`paneLook`, ADR 0178).
    */
   applyTheme(s: Readonly<Settings>): void {
-    applyPaneTheme(this.el, s, this.id);
+    this.themed = s;
+    applyPaneTheme(this.el, s, this.id, this._docked);
     const a = s.appearance;
-    const p = paneSettingsOf(s.panes, this.id);
+    const p = paneLook(s, this.id, this._docked);
+    const d = s.dockLook;
     // The glass background too: a clear pane's text follows the page (ADR 0095).
-    const key = `${p.color}|${p.glass}|${a.fg}|${a.bg}|${a.ansi.join(',')}`;
+    // Docked, the dock look as a whole (its theme and border may change how content draws).
+    const dock = this._docked ? `docked|${d.theme}|${d.color}|${d.border}|${d.background}` : 'floating';
+    const key = `${p.color}|${p.glass}|${a.fg}|${a.bg}|${a.ansi.join(',')}|${dock}`;
     if (key !== this.themeKey) {
       this.themeKey = key;
       this.markDirty();

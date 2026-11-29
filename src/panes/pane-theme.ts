@@ -5,7 +5,7 @@
 // tells a script when they change, `pane:onTheme`) and the ScriptPane's
 // render share one definition.
 //
-// - `paneTheme(settings, id)` resolves it now (nothing cached; it is a few
+// - `paneTheme(settings, id, docked)` resolves it now (nothing cached; it is a few
 //   HSL conversions, as `paneShade`).
 // - `themeKey` is equal for two themes that draw the same: the surface
 //   compares it after every settings change.
@@ -75,9 +75,9 @@ export interface PaneTheme {
   ansi: readonly string[];
 }
 
-/** The theme of pane `id` under `s`. */
-export function paneTheme(s: Readonly<Settings>, id: PaneId): PaneTheme {
-  const { ramp, light, bg } = paneShade(s, id);
+/** The theme of pane `id` under `s`; `docked`: its shell is drawn docked (the dock's look, ADR 0178). */
+export function paneTheme(s: Readonly<Settings>, id: PaneId, docked: boolean): PaneTheme {
+  const { ramp, light, bg } = paneShade(s, id, docked);
   return { light, bg, fg: paneInk(s.appearance.fg, bg, light).base, ramp, ansi: s.appearance.ansi };
 }
 

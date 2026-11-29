@@ -1216,6 +1216,7 @@ export class Shell {
       scriptRunning: (name) => this.appRef?.scriptRunning(name) ?? null,
       playedCharacter: () => this.appRef?.game.timers.characterName ?? null,
       ...(device().phone ? {} : { openLook: (who: LookTarget) => void this.openLook(who) }),
+      paneDocked: (id) => this.appRef?.cockpit.pane(id)?.docked ?? false,
       scriptPanes: {
         list: () => this.appRef?.cockpit.scriptPanes() ?? [],
         subscribe: (fn) => this.appRef?.cockpit.onScriptPanes(fn) ?? (() => {}),

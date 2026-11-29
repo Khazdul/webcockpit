@@ -80,7 +80,7 @@ import { mix, paneContentBg } from '../theme/color';
 import { colorToCss } from '../ui/palette';
 import { OWN_KEYS_ATTR } from '../ui/input-pane';
 import { type StyleRun, gmcpKey } from '../core/types';
-import { COMM_LIST_WIDTH_MAX, COMM_LIST_WIDTH_MIN } from '../settings/types';
+import { COMM_LIST_WIDTH_MAX, COMM_LIST_WIDTH_MIN, paneLook } from '../settings/types';
 import { AnchoredList, type ListMetrics } from './anchored-list';
 import {
   type ColumnLayout,
@@ -1216,9 +1216,10 @@ export class CommPane extends PaneShell {
       this.refreshSlots();
     }
     const s = this.ctx.settings.get();
-    const shade = paneShade(s, 'comm');
-    const light = paneLight(s, 'comm');
-    const { color, glass } = s.panes.comm;
+    const shade = paneShade(s, 'comm', this.docked);
+    const light = paneLight(s, 'comm', this.docked);
+    // The look the pane draws with: docked, the dock's (ADR 0178).
+    const { color, glass } = paneLook(s, 'comm', this.docked);
     const bg = mix(paneContentBg(color, s.appearance.bg, glass), '#000000', COMM_EDGE_SHADE);
     const inksChanged = light !== this.inks.light || bg !== this.inks.bg;
     this.inks = { light, bg };
