@@ -60,6 +60,25 @@ copy them as is.
 5. The new look applies to every user at the update.
 6. A per-pane accent in a dock is open: try both.
 
+## Decisions for the build (2026-11-29)
+
+These replace the earlier ones where they differ.
+
+- **The three final themes are approved and selectable**; in the client
+  they are called **Iron** (Lyktans kant), **Braid** (Flätband) and
+  **Light** (Ljuskant).
+- **The default for everyone is Iron with a glass background** (not the
+  themed opaque one, which stays as a choice), colour Plain.
+- **Where the dock's settings sit:** a docked pane's heading shows, on
+  hover, its own Gear (where it has one), one new **Dock button** and
+  the close cross. The Dock button opens a small popup with Theme,
+  Colour, Border and Background, which act on all docks. The same
+  controls are in the Panes popup in the menu bar. A floating pane
+  keeps today's buttons.
+- **Headings stay visible with the border off** (they are the grips).
+- **Migration:** every user starts at Iron, glass, Plain. A pane's own
+  colour, border and background are kept and return when it floats.
+
 ## Known things round 1 glosses over
 
 - Dark page only. Paper is for round 2, for the variants that survive.
