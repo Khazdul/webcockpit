@@ -236,3 +236,15 @@ WebP. `build.mjs` puts them together with `data.js`, `mock.js`, `mock.css`
 and the shell. The frame, hood, Back, kit buttons, pills, section rules and
 the picker are the built classes; the cards, slips and page contents are
 `mka-*` / `mkb-*`.
+
+## The built pages (stage 84 parts C and D, 2026-11-29)
+
+`img/built-overview.png`, `img/built-page.png` (1440 × 900) and
+`img/built-phone-overview.png`, `img/built-phone-page.png`,
+`img/built-phone-page-scroll.png` (390 × 844): the client's pages with the
+ten characters of round 3 seeded (`tests/fixtures/characters-seed.ts`),
+taken by `tests/e2e/characters-pages.spec.ts` with `WC_CHAR_SHOTS=<dir>`.
+What differs from round 3: the account's name is the test account's; the
+level ring's gold arc is the real xp through the level (Rasta's is short);
+RUNS is off and shows 0 where the seeded characters have no runs; the sky
+is the tests' evening.

@@ -87,7 +87,7 @@
 | 81 | Layout presets, tokens in Comm, shared own images | Released 0.25.0 (2026-11-29; its presets replaced by stage 83's Default and own layouts); the owner's two-browser test of shared own images is still to do; ADRs 0174–0177 | `docs/stages/81-presets-and-comm-tokens.md` |
 | 82 | The dock as one unit | Released 0.25.0 (2026-11-29) with stage 83's follow-up: Iron, Braid, Light with Paper, the Dock popup, the weather's rims; ADR 0178 | `docs/stages/82-the-dock-as-one-unit.md` |
 | 83 | Dock follow-up (the owner's feedback on stage 82) | Released 0.25.0 (2026-11-29): smooth dock resize, a grip texture on hovered headings, Iron's inside as the lantern, dock columns and splits (ADR 0179; settings version 12), docking from anywhere over a dock, the Docks tab in Settings, Default and three own layouts. The owner will come back to the docks' visual parts | `docs/stages/83-dock-follow-up.md` |
-| 84 | Characters: your characters on the start page | In progress: parts A and B built (2026-11-29); C–F next. ADR 0180 | `docs/stages/84-characters.md` |
+| 84 | Characters: your characters on the start page | In progress: parts A–D built (2026-11-29); E–F next. ADR 0180 | `docs/stages/84-characters.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -207,6 +207,21 @@ with no stage of their own. Remove a line when it is done.
   refuse that in a worktree.
 
 ## Session log
+
+### 2026-11-29 (later) — Stage 84 parts C and D: the Characters pages
+
+- **Done:** the start menu row Characters (R, cameo icon, the count as its
+  note; logged in, in the account's space only; the phone's menu too); the
+  overview (slips in the large box, level first, three columns at 1440 × 900,
+  empty state, keys); the character page (ring, Timeline box, Age, Stats,
+  Life, Whereabouts, Notes synced; Runs → History filtered by the pill;
+  Remove with its question; Portrait a seam for part E). The part B sync gap
+  fixed (a record written as the game closes is pushed 5 s later). `%P`
+  measured live (`[1674]`); Played shows MUME's words, else the hours.
+  Screenshots `notes/research/characters-mockups/img/built-*.png`.
+- **Next:** part E (picker refactor, "Look for <Name>" page), then F.
+- **Open:** `looks-own.spec.ts:193` chromium still fails (as on 5a2452d2).
+- **Commits:** 650e2f51, 4d2600a0, 20a8fbda and the docs commit.
 
 ### 2026-11-29 (late) — Stage 84 parts A and B: the character record
 

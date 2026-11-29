@@ -455,8 +455,25 @@ latest text.
   pushed and pulled by a second desktop; logged out → none). ADR 0180
   addendum "part B as built". For part C: `CharacterStore.list()` and
   `onSynced('character')` are there to read the records.
-- [ ] C. Start menu row and overview
-- [ ] D. Character page
+- [x] C. Start menu row and overview (2026-11-29). Row `characters` (R,
+  the kit icon `cameo`, the count as its note) under the owner row, logged
+  in and in the account's space only, the phone's menu too; the overview in
+  the large box (History's width), three columns at 1440 × 900, level first,
+  the empty state, the keys. `src/characters/view.ts` (pure),
+  `src/characters/page-data.ts`, `src/chrome/frames/characters.tsx`.
+  Screenshots `notes/research/characters-mockups/img/built-overview.png`,
+  `built-phone-overview.png`.
+- [x] D. Character page (2026-11-29). Head with the ring, Timeline box,
+  Age, Stats (Rasta's columns as the spec), Life, Whereabouts, Notes
+  (1 s / blur, synced), Runs → History's Sessions with the character's
+  pill, Remove with its question; PORTRAIT a seam for part E (says where
+  to choose it today). The part B sync gap (a record written as the game
+  closes was not pushed until the next period) fixed in the sync runtime.
+  `%P` measured live (`[1674]`); Played shows MUME's words, else the hours.
+  Unit `characters-view.test.ts`; e2e `characters-pages.spec.ts` (the
+  helpers shared with part B's in `characters-play.ts`). ADR 0180 addenda
+  "%P measured live" and "parts C and D as built". Screenshots
+  `built-page.png`, `built-phone-page.png`, `built-phone-page-scroll.png`.
 - [ ] E. Portrait page (picker refactor)
 - [ ] F. Phone, tablet, docs, full e2e, test guide
 

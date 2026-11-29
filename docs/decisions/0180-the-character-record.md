@@ -171,3 +171,81 @@ list of its characters, and the server sees only encrypted blobs.
   at 5 s, like Comm and timers); off play a write notes `character` and is
   pushed 5 s later. A pulled change is noted (`noteSynced('character')`)
   for the pages of part C.
+
+## Addendum (2026-11-29): %P measured live
+
+- **`info [%P]` answers `[1674]`** for Rasta (the owner, 2026-11-29: whole
+  hours, no comma; the reader still takes commas). In the same session a
+  plain `info` said "You have played 2 months, 8 days, and 21 hours (real
+  time). Session: 30 mins." The two do not convert exactly (MUME's month
+  is not known), so neither is made from the other.
+- **The Played row** shows MUME's words when the record has them ("2
+  months, 8 days, 21 hours"), else the hours ("1,674 hours"); with both,
+  the words, and the hours as the value's tooltip. The tests use 1674.
+
+## Addendum (2026-11-29): parts C and D as built
+
+- **The row.** `StartRowKey` `characters`, letter R, the kit icon `cameo`,
+  directly after `owner`, only while somebody is logged in and the page is
+  in that account's space (`StartMenuInput.characters`). Its note is the
+  count of records ("(10)", as Profile's name); with none, no note. The
+  count (`CharacterStore.count`) is read when the menu is the top frame and
+  after every write of a record (`onCharactersChanged`: `noteStored` and
+  `noteSynced` of `character`). The phone's start menu is the same
+  component, so it has the row too.
+- **Where the pages live.** `src/chrome/frames/characters.tsx` (+ `.css`),
+  exported through the account pages' lazy chunk (`openCharacters`), as
+  Community's, so no chunk of its own splits the start page's. The pure
+  part is `src/characters/view.ts` (unit-tested); the records and the
+  looks for the portraits are `src/characters/page-data.ts`: one
+  `CharacterStore` and one `LooksStore` (with the own images) per page
+  load, on the current space's database. The portraits resolve with
+  `resolveSelf` as the Character pane does; drawings are baked at the
+  shown size × the device pixel ratio.
+- **The frame** is the large box with History's width cap (1180 px), so
+  the overview and the page sit in the same frame as History. The columns
+  follow the page's own width (the `wc-page` container): three slips from
+  1000 px, two to 640, then one; the page goes to one column under 760 px.
+- **TRAINED brighter** when it differs from REROLLED (or BASE without
+  %b). Alignment is "evil" (reddish) when its words hold evil, corrupt,
+  wicked, malicious, Morgoth, Sauron or dark: MUME's scale is words, and
+  this is a look, nothing is decided by it.
+- **Height and weight** are kept as MUME's words (part B); the page reads
+  the number words back for "4′11″ · 8 st 5 lb", and shows the words as
+  they are when they do not read.
+- **The ring** on the portrait: xp through the level by the level table
+  and `toNext.xp` (gold), tp toward the next (teal), as the token's.
+- **Notes**: saved 1 s after the last key and when the field is left
+  (its `change`), and on leaving the page; written with
+  `CharacterStore.edit`, which never makes a removed record again. A pull
+  while the page is open puts the pulled notes in only when nothing typed
+  here waits. The `at` is at least the stored one + 1, so a typed note
+  always wins the merge on its own device.
+- **RUNS** counts the runs (not the sessions) of `meta.character` equal
+  to the name, any case, local and the account's
+  (`listSessions(…, {remote: true})`), and opens History on Sessions with
+  that character's pill chosen (`openHistory(nav, 'sessions', {character})`).
+  History already had a character filter (the pills: All and one per
+  character), so no chip was added: All takes it off. RUNS is off with 0
+  runs.
+- **REMOVE** asks with the spec's words (`Dialog` `remove-character`),
+  removes the record (the sync's tombstone) and goes back to the overview
+  with a flash.
+- **PORTRAIT** is a seam for part E (`openPortrait` in characters.tsx):
+  until the look page exists it says, in the frame's flash, that the
+  portrait is chosen in the game (the Character pane). The in-game dialog
+  needs a `GameState`, which the start page has not: that is part E's
+  refactor.
+- **Keys.** Overview: the arrows (↑ ↓ by the grid's columns), Tab, Home,
+  End, Enter, Esc. Page: Tab and the arrows walk Portrait, Runs, Remove;
+  Enter presses; P and R; N puts the keyboard in the notes; Esc leaves the
+  field, then the page.
+- **The sync gap of part B.** Leaving the game started a sync at once,
+  which could run before the closing game's last snapshot was written (the
+  cockpit still holds the game lock while it closes, so that write counted
+  as "in play" and asked for no push). Now leaving the game also asks for
+  a sync 5 s later, and a `character` write while the game is no longer the
+  view (`isPlaying()` false, whatever the lock) is pushed as any change
+  off play. e2e: after the rent and MUME's close, and after an Exit while
+  still connected, the record is in the account within 15 s without a
+  reload.
