@@ -124,14 +124,69 @@ export function paneSettingsOf(panes: Readonly<PaneSettingsMap>, id: PaneId): Pa
   return (panes as Readonly<Record<string, PaneSettings | undefined>>)[id] ?? SCRIPT_PANE_DEFAULTS;
 }
 
+/** The look of every dock (ADR 0178): which theme draws the docks. */
+export type DockTheme = 'iron' | 'braid' | 'light';
+export const DOCK_THEMES: readonly DockTheme[] = ['iron', 'braid', 'light'];
+
+/**
+ * A dock's background (ADR 0178): `themed` (opaque, the theme's own
+ * surface), `glass` (as a pane's glass: the weather shows through with the
+ * blur) or `clear` (no surface).
+ */
+export type DockBackground = 'themed' | 'glass' | 'clear';
+export const DOCK_BACKGROUNDS: readonly DockBackground[] = ['themed', 'glass', 'clear'];
+
+/**
+ * The one look all docks share (ADR 0178). A docked pane draws with it and
+ * ignores its own stored colour, border and glass (they apply again when
+ * it floats).
+ */
+export interface DockLook {
+  theme: DockTheme;
+  /** One of the pane tints; `black` is Plain. */
+  color: PaneColor;
+  /** The edge toward the game and the separators between stacked panes. */
+  border: boolean;
+  background: DockBackground;
+}
+
+/** What every user starts with (ADR 0178): Iron, Plain, border on, glass. */
+export const DEFAULT_DOCK_LOOK: Readonly<DockLook> = Object.freeze({ theme: 'iron', color: 'black', border: true, background: 'glass' });
+
+/** The look a pane draws with (`paneLook`): its own toggles floating, the dock's when docked. */
+export interface PaneLook {
+  color: PaneColor;
+  glass: boolean;
+  border: boolean;
+}
+
+/**
+ * The look pane `id` draws with (ADR 0178). `docked` is whether its shell is
+ * drawn docked (the placement, never `s.layout`: a phone, a tablet and the
+ * desk lens have docked panes in the model that are not drawn docked).
+ * Docked: the dock's colour and border, glass unless the dock is clear.
+ * Floating: the pane's own stored toggles. Nothing stored is changed.
+ */
+export function paneLook(s: Readonly<Pick<Settings, 'panes' | 'dockLook'>>, id: PaneId, docked: boolean): PaneLook {
+  if (docked) {
+    const d = s.dockLook;
+    return { color: d.color, glass: d.background !== 'clear', border: d.border };
+  }
+  const p = paneSettingsOf(s.panes, id);
+  return { color: p.color, glass: p.glass, border: p.border };
+}
+
 /**
  * The built-in panes' layout and toggles (ADR 0175): what a layout preset
  * sets, and the one undo slot (`Settings.layoutUndo`) that keeps what the
- * last preset replaced. `layout` holds the built-in panes only.
+ * last preset replaced. `layout` holds the built-in panes only. `dockLook`
+ * (ADR 0178): absent in an undo slot stored before stage 82, which then
+ * leaves the dock look as it is.
  */
 export interface LayoutSnapshot {
   layout: LayoutModel;
   panes: Record<BuiltinPaneId, PaneSettings>;
+  dockLook?: DockLook;
 }
 
 /** Which unlabeled NPCs the Group pane shows (Inv §2.3, ADR 0016). */
@@ -743,6 +798,8 @@ export interface Settings {
    * "Previous layout" swaps it back. Null before any preset. Additive.
    */
   layoutUndo: LayoutSnapshot | null;
+  /** The one look of every dock (ADR 0178). */
+  dockLook: DockLook;
 }
 
 /**
@@ -750,7 +807,7 @@ export interface Settings {
  * input line's behaviour and the profile). Recorded in the run capture as a
  * `VIEW` record (ADR 0016).
  */
-export type ViewSnapshot = Pick<Settings, 'appearance' | 'panes' | 'layout' | 'group' | 'comm' | 'timers'>;
+export type ViewSnapshot = Pick<Settings, 'appearance' | 'panes' | 'layout' | 'group' | 'comm' | 'timers' | 'dockLook'>;
 
 /** The `ViewSnapshot` of `s` (shares its objects; serialise, do not mutate). */
 export function viewSnapshot(s: Readonly<Settings>): ViewSnapshot {
@@ -761,6 +818,7 @@ export function viewSnapshot(s: Readonly<Settings>): ViewSnapshot {
     group: s.group,
     comm: s.comm,
     timers: s.timers,
+    dockLook: s.dockLook,
   };
 }
 
@@ -788,7 +846,10 @@ export function viewSnapshot(s: Readonly<Settings>): ViewSnapshot {
 //    the mark has not had it, and gets it the first time it is migrated
 //    with Character on (also a v8 record written while Character was off,
 //    or by a page that never ran the step). A v9 record has the mark.
-export const SETTINGS_VERSION = 9;
+// 10: the dock as one unit (ADR 0178): `dockLook`, the defaults for every
+//    record without one (nothing seeded from pane colours). The bump makes a
+//    stale v9 tab see a v10 record as `newer` (ADR 0152) and leave it alone.
+export const SETTINGS_VERSION = 10;
 
 /**
  * The appearance values that were the defaults before ADR 0078 (DejaVu
@@ -867,6 +928,7 @@ export function defaultSettings(): Settings {
     windows: { profile: null, scripts: null },
     phone: defaultPhoneSettings(),
     layoutUndo: null,
+    dockLook: { ...DEFAULT_DOCK_LOOK },
   };
 }
 

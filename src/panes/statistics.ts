@@ -96,7 +96,7 @@ export class StatsPane extends PaneShell {
   /** The shade of this pane on the content element (written only when it changes). */
   private shadeKey = '';
   private paint(): void {
-    const shade = paneShade(this.ctx.settings.get(), 'statistics');
+    const shade = paneShade(this.ctx.settings.get(), 'statistics', this.docked);
     const key = `${shade.light ? 1 : 0}|${shade.ramp.vtext}|${shade.ramp.label}|${shade.ramp.track}`;
     if (key === this.shadeKey) return;
     this.shadeKey = key;

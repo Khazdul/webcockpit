@@ -246,14 +246,18 @@ describe('script pane ids in the layout and the settings', () => {
     const r = allocate({ ...base, present });
     const box = r.panes.find((p) => p.id === id)!;
     expect(box.dock).toBe('right');
-    expect(box.framed).toBe(true);
+    // Docked: no lantern frame, a heading and the half insets (ADR 0178).
+    expect(box.framed).toBe(false);
+    expect(box.docked).toEqual({ head: 1, inset: true });
     // Off in the settings: not shown.
     const off = allocate({ ...base, present, panes: { ...panes, [id]: { on: false, color: 'black', border: true, glass: true } } });
     expect(off.panes.some((p) => p.id === id)).toBe(false);
   });
 
   it('drops a script pane right after the map when the dock is too short', () => {
-    const layout = placeScriptPane(legacyLayout(), id, { dock: 'right', rows: 6, cols: 20 });
+    // A 6-row bottom dock leaves the right dock 11 rows: Character, Timers, Group and UI at their
+    // minimums with their headings (10) but not the script pane too (ADR 0178).
+    const layout = placeScriptPane(setLaneSize(movePane(legacyLayout(), 'comm', 'bottom', 0, 0), 'bottom', 0, 6), id, { dock: 'right', rows: 6, cols: 20 });
     const r = allocate({ layout, panes: legacySettings().panes, present, cols: 160, rows: 18 });
     expect(r.hidden[0]).toBe(id);
   });
@@ -608,7 +612,7 @@ describe('ScriptPane and the cockpit surface', () => {
       onTheme: () => calls++,
     });
     const t0 = view.theme!();
-    expect(t0).toEqual(paneTheme(settings.get(), id));
+    expect(t0).toEqual(paneTheme(settings.get(), id, false));
     expect(t0.light).toBe(false);
     // Not a colour change: no call.
     settings.update((d) => {
@@ -647,6 +651,54 @@ describe('ScriptPane and the cockpit surface', () => {
     expect(calls).toBe(2);
   });
 
+  it('docking and undocking the shell fire onTheme; docked, theme() is the dock look (ADR 0178)', async () => {
+    const { settings, cockpit, surface } = rig();
+    const id = scriptPaneId('dk', 'main');
+    let calls = 0;
+    const view = surface.open({ id, place: { dock: 'left', rows: 5, cols: 20 } }, new PaneContent('T'), {
+      onLink: () => {},
+      onResize: () => {},
+      onTheme: () => calls++,
+    });
+    settings.update((d) => {
+      d.panes[id] = { ...paneSettingsOf(d.panes, id), color: 'red' };
+      d.dockLook = { ...d.dockLook, color: 'blue' };
+    });
+    await Promise.resolve();
+    calls = 0;
+    const shell = cockpit.pane(id);
+    expect(shell.docked).toBe(false);
+    expect(view.theme!()).toEqual(paneTheme(settings.get(), id, false));
+    shell.setDocked(true);
+    await Promise.resolve();
+    expect(calls).toBe(1);
+    expect(view.theme!()).toEqual(paneTheme(settings.get(), id, true));
+    expect(view.theme!().bg).not.toBe(paneTheme(settings.get(), id, false).bg);
+    // A dock look change reaches a docked pane only.
+    settings.update((d) => void (d.dockLook = { ...d.dockLook, color: 'green' }));
+    await Promise.resolve();
+    expect(calls).toBe(2);
+    shell.setDocked(false);
+    await Promise.resolve();
+    expect(calls).toBe(3);
+    settings.update((d) => void (d.dockLook = { ...d.dockLook, color: 'purple' }));
+    await Promise.resolve();
+    expect(calls).toBe(3);
+    // Docking fires even when the colours come out the same (Plain both ways).
+    settings.update((d) => {
+      d.panes[id] = { ...paneSettingsOf(d.panes, id), color: 'black' };
+      d.dockLook = { ...d.dockLook, color: 'black' };
+    });
+    await Promise.resolve();
+    calls = 0;
+    shell.setDocked(true);
+    await Promise.resolve();
+    expect(calls).toBe(1);
+    // The pane's own stored look is untouched.
+    expect(settings.get().panes[id]).toMatchObject({ color: 'black', border: true, glass: true });
+    view.close();
+  });
+
   it('places a new pane, shows it while open and keeps its place after close', () => {
     const { settings, cockpit, surface, flush } = rig();
     const id = scriptPaneId('merc', 'main');
@@ -661,7 +713,8 @@ describe('ScriptPane and the cockpit surface', () => {
     flush();
     const el = cockpit.el.querySelector<HTMLElement>(`.wc-pane[data-pane="${id}"]`)!;
     expect(el.hidden).toBe(false);
-    expect(el.querySelector('.wc-pane-frame')!.textContent).toContain('Mercs');
+    // Docked, the pane has no lantern frame and so no hood (ADR 0178); its heading's title is part A3's.
+    expect(el.hasAttribute('data-framed')).toBe(false);
     expect(cockpit.scriptPanes()).toEqual([{ id, script: 'merc', title: 'Mercs' }]);
     expect(sizes.length).toBeGreaterThan(0);
     content.append(plain('hello'));
@@ -1007,6 +1060,47 @@ describe('ScriptPane and the cockpit surface', () => {
     expect(btn('color').title).toBe('Colour: Red');
   });
 
+  it('bare in a dock (ADR 0178): `border = false` on this run gives no heading, whatever is stored; a stored border off still gets one', () => {
+    const { settings, cockpit, surface, flush } = rig();
+    const bar = scriptPaneId('s', 'bar');
+    const view = surface.open({ id: bar, place: { dock: 'top', rows: 1, cols: 20, border: false } }, new PaneContent('Bar'), { onLink: () => {}, onResize: () => {} });
+    flush();
+    cockpit.relayoutNow();
+    const el = () => cockpit.el.querySelector<HTMLElement>(`.wc-pane[data-pane="${bar}"]`)!;
+    expect(el().hasAttribute('data-docked')).toBe(true);
+    expect(el().hasAttribute('data-titled')).toBe(false);
+    expect(cockpit.layout!.panes.find((p) => p.id === bar)!.docked).toEqual({ head: 0, inset: true });
+    // `pane:wantSize(1)`: a one-row bar lane, one row high (no heading; ADR 0065).
+    view.want!(1);
+    flush();
+    cockpit.relayoutNow();
+    expect(cockpit.layout!.panes.find((p) => p.id === bar)!.rect.h).toBe(1);
+    // The user turned its border on while it floated: still bare in the dock (this run's argument).
+    settings.update({ panes: { [bar]: { border: true } } });
+    flush();
+    expect(el().hasAttribute('data-titled')).toBe(false);
+    view.close();
+    // The next run makes it with the border: a heading, though the stored border is off now.
+    settings.update({ panes: { [bar]: { border: false } } });
+    surface.open({ id: bar, place: { dock: 'top', rows: 1, cols: 20 } }, new PaneContent('Bar'), { onLink: () => {}, onResize: () => {} });
+    flush();
+    cockpit.relayoutNow();
+    expect(el().hasAttribute('data-titled')).toBe(true);
+    expect(cockpit.layout!.panes.find((p) => p.id === bar)!.docked!.head).toBe(1);
+  });
+
+  it('a temporary pane never takes the docked path (ADR 0178)', () => {
+    const { cockpit, surface, flush } = rig();
+    const id = tempPaneId('s', 'pick');
+    surface.open({ id, place: { dock: 'right', rows: 4, cols: 20 }, temporary: { rows: 4, cols: 20 } }, new PaneContent('Pick'), { onLink: () => {}, onResize: () => {} });
+    flush();
+    cockpit.relayoutNow();
+    const el = cockpit.el.querySelector<HTMLElement>(`.wc-pane[data-pane="${id}"]`)!;
+    expect(el.hasAttribute('data-floating')).toBe(true);
+    expect(el.hasAttribute('data-docked')).toBe(false);
+    expect(cockpit.pane(id).docked).toBe(false);
+  });
+
   describe('temporary panes', () => {
     const spec = (id = tempPaneId('s', 'pick')) => ({
       id,
@@ -1294,8 +1388,10 @@ describe('ScriptPane and the cockpit surface', () => {
       expect(pane.content.style.cursor).toBe('pointer');
       pane.content.dispatchEvent(new PointerEvent('pointermove', at(65, 25)));
       expect(pane.content.style.cursor).toBe('');
-      // Framed: the frame's title row is the grip; the top content row is not.
+      // Framed (floating: a docked pane has no frame, ADR 0178): the frame's title row is the grip; the
+      // top content row is not.
       r.settings.update((d) => {
+        d.layout = floatPane(d.layout, BAR, { x: 10, y: 5, w: 34, h: 6 });
         d.panes[BAR] = { ...d.panes[BAR]!, border: true };
       });
       r.flush();

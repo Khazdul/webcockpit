@@ -12,7 +12,7 @@ import { validatePayload } from '../../src/replay/validate';
 import { defaultSettings } from '../../src/settings';
 import { defaultExportDoc } from '../../src/share/edits';
 import { type ReplayPayload, buildReplayPayload } from '../../src/share/payload';
-import { SHARED_PANES, needsShared, sharedPayload } from '../../src/share/shared-panes';
+import { SHARED_PANES, needsShared, sharedPayload, sharedSettings } from '../../src/share/shared-panes';
 import { BASE_US, FakeWall, makeLog, meta } from './player-helpers';
 
 const us = (s: number) => BASE_US + Math.round(s * 1e6);
@@ -94,6 +94,25 @@ describe('a shared payload carries Map, Timers and Group only', () => {
     expect(v.schema).toBe(1);
     expect(v.runs.map((r) => r.text)).toEqual(p.runs.map((r) => r.text));
     expect(sharedPayload(p)).toEqual(p);
+  });
+});
+
+describe('the dock look in a payload (ADR 0178)', () => {
+  it('a shared payload keeps the dock look, through the filter and the validator', () => {
+    const s = settingsWithEverything();
+    s.dockLook = { theme: 'iron', color: 'purple', border: false, background: 'clear' };
+    const p = buildReplayPayload([{ meta: meta('Rasta/a', BASE_US), text: runText() }], [], defaultExportDoc('Rasta/a'), s);
+    expect(p.settings.dockLook).toEqual(s.dockLook);
+    expect(sharedSettings(p.settings).dockLook).toEqual(s.dockLook);
+    expect(validatePayload(JSON.parse(JSON.stringify(p))).settings.dockLook).toEqual(s.dockLook);
+  });
+
+  it('a payload made before stage 82 (no dock look) validates with the defaults; a damaged one is checked', () => {
+    const p = JSON.parse(JSON.stringify(build())) as { settings: Record<string, unknown> };
+    delete p.settings.dockLook;
+    expect(validatePayload(p).settings.dockLook).toEqual(defaultSettings().dockLook);
+    p.settings.dockLook = { color: 'nope', background: 'themed' };
+    expect(validatePayload(p).settings.dockLook).toEqual({ ...defaultSettings().dockLook, background: 'themed' });
   });
 });
 

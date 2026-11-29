@@ -10,7 +10,7 @@
 // "Re-resolve every frame"). It is a few HSL conversions, cheap enough.
 
 import type { PaneId } from '../layout/types';
-import { type Settings, paneSettingsOf } from '../settings/types';
+import { type Settings, paneLook } from '../settings/types';
 import { type ShadeRole, paneContentBg, paneHs, isLight, shadeRamp, washout } from '../theme/color';
 
 export interface PaneShade {
@@ -22,9 +22,12 @@ export interface PaneShade {
   bg: string;
 }
 
-/** The shade ramp of pane `id` under `s`, resolved now. */
-export function paneShade(s: Readonly<Settings>, id: PaneId): PaneShade {
-  const { color, glass } = paneSettingsOf(s.panes, id);
+/**
+ * The shade ramp of pane `id` under `s`, resolved now. `docked`: its shell
+ * is drawn docked (`PaneShell.docked`), so it takes the dock's look (ADR 0178).
+ */
+export function paneShade(s: Readonly<Settings>, id: PaneId, docked: boolean): PaneShade {
+  const { color, glass } = paneLook(s, id, docked);
   const termBg = s.appearance.bg;
   // A clear pane's content is on the page (ADR 0095).
   const bg = paneContentBg(color, termBg, glass);

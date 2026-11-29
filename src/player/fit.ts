@@ -34,7 +34,7 @@ export function playerFontSize(
 }
 
 /** The parts of the settings a VIEW record carries. */
-export const VIEW_KEYS = ['appearance', 'panes', 'layout', 'group', 'comm', 'timers'] as const;
+export const VIEW_KEYS = ['appearance', 'panes', 'layout', 'group', 'comm', 'timers', 'dockLook'] as const;
 
 /** A VIEW payload as a partial snapshot (known keys holding objects), or null. */
 export function parseView(json: string): Partial<ViewSnapshot> | null {

@@ -9,6 +9,7 @@ import {
   boldFg,
   boldTokens,
   inputColor,
+  paneLight,
   paneTokens,
   rootTokens,
   shadeVar,
@@ -164,7 +165,7 @@ describe('pane tokens', () => {
   it('sets bg, border, seven shades and data-light, recomputed every call', () => {
     const s = legacySettings();
     s.panes.timers.color = 'red';
-    const t = paneTokens(s, 'timers');
+    const t = paneTokens(s, 'timers', false);
     expect(t['--pane-bg']).toBe('#1a0e0e');
     expect(t['--pane-border']).toBe('#2e2222');
     expect(t['--pane-fill']).toBe('#1a0e0e');
@@ -174,39 +175,39 @@ describe('pane tokens', () => {
     expect(shadeVar('paneBg')).toBe('--pane-shade-pane-bg');
 
     const el = document.createElement('div');
-    applyPaneTheme(el, s, 'character');
+    applyPaneTheme(el, s, 'character', false);
     expect(el.style.getPropertyValue('--pane-border')).toBe('#292929');
     expect(el.hasAttribute('data-light')).toBe(false);
     const paper = migrateSettings({ appearance: { bg: '#f4ecd8' } });
-    applyPaneTheme(el, paper, 'character');
+    applyPaneTheme(el, paper, 'character', false);
     expect(el.hasAttribute('data-light')).toBe(true);
     expect(el.style.getPropertyValue('--pane-bg')).toBe('#f4ecd8');
     // A tint on paper is a pale wash of its hue, a light pane too (ADR 0123 "Paper").
     paper.panes.timers.color = 'red';
-    applyPaneTheme(el, paper, 'timers');
+    applyPaneTheme(el, paper, 'timers', false);
     expect(el.hasAttribute('data-light')).toBe(true);
     expect(el.style.getPropertyValue('--pane-bg')).toBe(paneEffectiveBg('red', '#f4ecd8'));
     expect(el.style.getPropertyValue('--pane-bg')).not.toBe('#f4ecd8');
-    for (const id of PANE_IDS) expect(Object.keys(paneTokens(s, id))).toHaveLength(10);
+    for (const id of PANE_IDS) expect(Object.keys(paneTokens(s, id, false))).toHaveLength(10);
   });
 
   it('a clear pane (ADR 0095): the page as its background, its tint kept for the rim, data-clear set', () => {
     const paper = migrateSettings({ appearance: { bg: '#f4ecd8' } });
     paper.panes.timers.color = 'red';
     paper.panes.timers.glass = false;
-    const t = paneTokens(paper, 'timers');
+    const t = paneTokens(paper, 'timers', false);
     expect(t['--pane-bg']).toBe('#f4ecd8');
     expect(t['--pane-border']).toBe(paneBorder('red', '#f4ecd8'));
     // Its tint's fill stays known: a clear pane's cards lie on it (ADR 0123 `--card-back`); on paper the pale wash.
     expect(t['--pane-fill']).toBe(paneEffectiveBg('red', '#f4ecd8'));
     expect(t['--pane-shade-pane-bg']).toBe(paneShades('red', '#f4ecd8', false).paneBg);
     const el = document.createElement('div');
-    applyPaneTheme(el, paper, 'timers');
+    applyPaneTheme(el, paper, 'timers', false);
     // Its text sits on the light page.
     expect(el.hasAttribute('data-light')).toBe(true);
     expect(el.hasAttribute('data-clear')).toBe(true);
     paper.panes.timers.glass = true;
-    applyPaneTheme(el, paper, 'timers');
+    applyPaneTheme(el, paper, 'timers', false);
     // Glass on paper: the pale red wash, light as well.
     expect(el.hasAttribute('data-light')).toBe(true);
     expect(el.hasAttribute('data-clear')).toBe(false);
@@ -214,9 +215,37 @@ describe('pane tokens', () => {
     const dark = migrateSettings({ appearance: { bg: '#000000' } });
     dark.panes.timers.color = 'red';
     dark.panes.timers.glass = false;
-    expect(paneTokens(dark, 'timers')['--pane-fill']).toBe('#1a0e0e');
-    applyPaneTheme(el, dark, 'timers');
+    expect(paneTokens(dark, 'timers', false)['--pane-fill']).toBe('#1a0e0e');
+    applyPaneTheme(el, dark, 'timers', false);
     expect(el.hasAttribute('data-light')).toBe(false);
+  });
+
+  it('a docked pane takes the dock look (ADR 0178): its colour, glass unless clear; the stored look is untouched', () => {
+    const s = legacySettings();
+    s.panes.timers = { ...s.panes.timers, color: 'red', glass: false };
+    s.dockLook = { theme: 'iron', color: 'blue', border: true, background: 'glass' };
+    const before = JSON.stringify(s.panes);
+    // Docked: the dock's blue on glass, not the pane's clear red.
+    expect(paneTokens(s, 'timers', true)).toEqual(paneTokens({ ...s, panes: { ...s.panes, timers: { ...s.panes.timers, color: 'blue', glass: true } } }, 'timers', false));
+    // Floating: the pane's own.
+    expect(paneTokens(s, 'timers', false)['--pane-bg']).toBe('#000000');
+    expect(paneTokens(s, 'timers', false)['--pane-border']).toBe(paneBorder('red', '#000000'));
+    const el = document.createElement('div');
+    applyPaneTheme(el, s, 'timers', true);
+    expect(el.hasAttribute('data-clear')).toBe(false);
+    applyPaneTheme(el, s, 'timers', false);
+    expect(el.hasAttribute('data-clear')).toBe(true);
+    // A clear dock: docked panes are clear; themed is a surface, so not clear.
+    s.dockLook = { ...s.dockLook, background: 'clear' };
+    applyPaneTheme(el, s, 'timers', true);
+    expect(el.hasAttribute('data-clear')).toBe(true);
+    s.dockLook = { ...s.dockLook, background: 'themed' };
+    applyPaneTheme(el, s, 'timers', true);
+    expect(el.hasAttribute('data-clear')).toBe(false);
+    // On paper a Plain dock is light whatever the pane's own tint.
+    const paper = migrateSettings({ appearance: { bg: '#f4ecd8' }, panes: { group: { color: 'red', glass: false } } });
+    expect(paneLight(paper, 'group', true)).toBe(true);
+    expect(JSON.stringify(s.panes)).toBe(before);
   });
 });
 

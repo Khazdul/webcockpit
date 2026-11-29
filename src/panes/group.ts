@@ -496,7 +496,7 @@ export class GroupPane extends PaneShell {
   protected override render(): void {
     const s = this.ctx.settings.get();
     const doc = this.ctx.doc;
-    const shade = paneShade(s, 'group');
+    const shade = paneShade(s, 'group', this.docked);
     const light = shade.light;
     const colors = groupColors(light);
     this.theme(shade.ramp, light);

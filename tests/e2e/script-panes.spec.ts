@@ -139,8 +139,8 @@ test('a script pane floats, docks, toggles, takes clicks and comes back where it
   const docked = await pane(page).boundingBox();
   const cockpit = await page.locator('.wc-cockpit').boundingBox();
   expect(docked!.x).toBe(cockpit!.x);
-  // Alone in the left dock it takes the whole height, the dock width minus the frame.
-  await expect(prows(page).nth(2)).toHaveText(/^size \d+x31\s*$/);
+  // Alone in the left dock it takes the whole height less its heading row (ADR 0178).
+  await expect(prows(page).nth(2)).toHaveText(/^size \d+x32\s*$/);
 
   // Disabling the script removes the pane; its place and colour stay.
   await command(page, '#script disable panes');
@@ -420,7 +420,7 @@ p:setLink(1, 1, 4, function() send("go") end, "Go")
 p:setLink(1, 26, 3, function() send("x") end, "X")
 `;
 
-test('a script pane has a grab cursor on its top row and a close cross on hover; a borderless one an outline', async ({ page }) => {
+test('a script pane has a grab cursor on its top row and a close cross on hover; a borderless float an outline, a bare docked one none', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.routeWebSocket('wss://mume.org/ws-play/', (ws) => ws.send(Buffer.from([IAC, WILL, GMCP])));
@@ -439,6 +439,27 @@ test('a script pane has a grab cursor on its top row and a close cross on hover;
   const outline = () => sp.evaluate((e) => getComputedStyle(e, '::after').boxShadow);
   const close = sp.locator('.wc-pane-close');
   const content = sp.locator('.wc-pane-content');
+
+  // Docked and bare (`border = false`, ADR 0178): no heading, the top row a
+  // soft grip, the cross on hover, no outline (the dock shows where it ends).
+  await expect(sp).toHaveAttribute('data-docked', '');
+  await expect(sp).not.toHaveAttribute('data-titled', '');
+  const dc = (await content.boundingBox())!;
+  await page.mouse.move(dc.x + 12.5 * cell.w, dc.y + 0.5 * cell.h);
+  await expect(content).toHaveCSS('cursor', 'grab');
+  await expect(close).toBeVisible();
+  expect(await outline()).toBe('none');
+
+  // Floating, borderless: the outline (ADR 0084).
+  await page.evaluate((id) =>
+    window.__wc!.settings.update((d) => {
+      for (const l of d.layout.docks.right.lanes) l.panes = l.panes.filter((p) => p.id !== id);
+      d.layout.docks.right.lanes = d.layout.docks.right.lanes.filter((l) => l.panes.length > 0);
+      d.layout.floating.push({ id: id as 'a/b', x: 10, y: 5, w: 30, h: 4 });
+    }),
+  id);
+  await expect(sp).toHaveAttribute('data-floating', '');
+  await expect(sp).not.toHaveAttribute('data-framed', '');
   const before = (await sp.boundingBox())!;
 
   // Not hovered: no cross, no outline.

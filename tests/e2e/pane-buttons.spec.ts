@@ -35,12 +35,43 @@ async function hover(page: Page, id: string): Promise<void> {
 
 const panes = (page: Page) => page.evaluate(() => window.__wc!.settings.get().panes);
 
+/**
+ * Floats the panes of `rects` there (cells). A docked pane shows the dock's
+ * look, not its own, and none of these buttons (ADR 0178): the per-pane look
+ * is a floating pane's.
+ */
+async function float(page: Page, rects: Record<string, { x: number; y: number; w: number; h: number }>): Promise<void> {
+  await page.evaluate(
+    (r) =>
+      window.__wc!.settings.update((d) => {
+        for (const [id, b] of Object.entries(r)) {
+          for (const k of ['left', 'right', 'top', 'bottom'] as const) {
+            const D = d.layout.docks[k];
+            for (const l of D.lanes) l.panes = l.panes.filter((p) => p.id !== id);
+            D.lanes = D.lanes.filter((l) => l.panes.length > 0);
+            D.head = D.head.filter((p) => p.id !== id);
+            D.tail = D.tail.filter((p) => p.id !== id);
+          }
+          d.layout.floating = [...d.layout.floating.filter((f) => f.id !== id), { id: id as 'comm', ...b }];
+          d.panes[id as 'comm'].on = true;
+        }
+      }),
+    rects,
+  );
+  for (const id of Object.keys(rects)) await expect(page.locator(`.wc-pane-${id}`)).toHaveAttribute('data-floating', '');
+}
+
 test('hovering a pane shows Colour, Border and Background left of the cross; clicks change the pane, keep the focus, start no drag', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const { cw } = await open(page);
+  // Docked, the pane's own look buttons are not offered (ADR 0178); floating they are.
+  await hover(page, 'timers');
+  await expect(page.locator('.wc-pane-timers > .wc-pane-btn-color')).toBeHidden();
+  await page.mouse.move(2, 2);
+  await float(page, { timers: { x: 2, y: 2, w: 33, h: 12 } });
   // The look buttons; the Gear left of them (ADR 0107) is pane-gear.spec.ts's.
-  const btns = page.locator('.wc-pane-timers > .wc-pane-btn:not(.wc-pane-btn-gear)');
+  const btns = page.locator('.wc-pane-timers > .wc-pane-btn:not(.wc-pane-btn-gear, .wc-pane-btn-dock)');
   await expect(btns).toHaveCount(3);
   await expect(btns.first()).toBeHidden();
   await hover(page, 'timers');
@@ -66,8 +97,8 @@ test('hovering a pane shows Colour, Border and Background left of the cross; cli
   await expect(page.locator('.wc-input-field')).toBeFocused();
   for (let i = 0; i < 6; i++) await colour.click();
   expect((await panes(page)).timers.color).toBe('black');
-  // No drag started: still docked.
-  expect(await page.evaluate(() => window.__wc!.settings.get().layout.floating.map((f) => f.id))).not.toContain('timers');
+  // No drag started: still where it was.
+  expect(await page.evaluate(() => window.__wc!.settings.get().layout.floating.find((f) => f.id === 'timers'))).toMatchObject({ x: 2, y: 2, w: 33, h: 12 });
 
   const border = page.locator('.wc-pane-timers > .wc-pane-btn-border');
   await border.click();
@@ -78,6 +109,7 @@ test('hovering a pane shows Colour, Border and Background left of the cross; cli
   await expect(page.locator('.wc-pane-timers')).toHaveAttribute('data-framed', '');
 
   const glass = page.locator('.wc-pane-timers > .wc-pane-btn-glass');
+  await hover(page, 'timers');
   await glass.click();
   await expect(page.locator('.wc-pane-timers')).toHaveAttribute('data-clear', '');
   await expect(glass).toHaveAttribute('title', 'Background: clear');
@@ -88,6 +120,7 @@ test('hovering a pane shows Colour, Border and Background left of the cross; cli
 
 test('the look buttons hide while a pane is dragged; a narrow pane lays them over the hood, a narrower drops them from the left', async ({ page }) => {
   const { cw, ch } = await open(page);
+  await float(page, { timers: { x: 2, y: 2, w: 33, h: 12 } });
   // Drag Timers by its title row: the buttons go with the cross.
   const t = await box(page, '.wc-pane-timers');
   await page.mouse.move(t.x + 2 * cw, t.y + ch / 2);
@@ -103,22 +136,10 @@ test('the look buttons hide while a pane is dragged; a narrow pane lays them ove
   await expect(page.locator('.wc-drag-shield')).toBeHidden();
   await expect(page.locator('.wc-cockpit')).not.toHaveAttribute('data-shield');
 
-  // A narrow lane of its own (ADR 0123 "Hood position and hover buttons"): the hood, moved left as far as it
+  // A narrow float (ADR 0123 "Hood position and hover buttons"): the hood, moved left as far as it
   // goes (its left edge at the fourth cell), still reaches under the set: every button shows, over the
   // hood's right part, on an iron shelf, the label faded before it. At rest the hood and label are whole.
-  const lane = (size: number) =>
-    page.evaluate((n) =>
-      window.__wc!.settings.update((d) => {
-        const R = d.layout.docks.right;
-        const all = [...R.head, ...R.lanes.flatMap((l) => l.panes), ...R.tail];
-        R.head = [];
-        R.tail = [];
-        R.lanes = [
-          { size: 30, panes: all.filter((p) => p.id !== 'timers') },
-          { size: n, panes: all.filter((p) => p.id === 'timers') },
-        ];
-      }),
-    size);
+  const lane = (size: number) => float(page, { timers: { x: 2, y: 2, w: size, h: 12 } });
   const after = (sel: string) => page.locator(sel).evaluate((el) => getComputedStyle(el, '::after').display);
   await lane(17);
   await page.mouse.move(2, 2);
@@ -130,7 +151,7 @@ test('the look buttons hide while a pane is dragged; a narrow pane lays them ove
   expect(await after('.wc-pane-timers > .wc-pane-frame')).toBe('none');
   await expect(page.locator('.wc-pane-timers .wc-pane-title > span')).toHaveCSS('opacity', '1');
   await hover(page, 'timers');
-  const all = page.locator('.wc-pane-timers > .wc-pane-btn');
+  const all = page.locator('.wc-pane-timers > .wc-pane-btn:not(.wc-pane-btn-dock)');
   for (const b of await all.all()) await expect(b).toBeVisible();
   expect(await after('.wc-pane-timers > .wc-pane-frame')).toBe('block');
   expect(await after('.wc-pane-timers .wc-pane-title')).toBe('block');
@@ -155,7 +176,7 @@ test('the look buttons hide while a pane is dragged; a narrow pane lays them ove
   await expect(page.locator('.wc-pane-timers > .wc-pane-close')).toBeVisible();
   await expect(page.locator('.wc-pane-timers > .wc-pane-btn-gear')).toBeHidden();
   // What stays is the buttons next to the cross.
-  const drops = await page.locator('.wc-pane-timers > .wc-pane-btn').evaluateAll((els) => els.map((e) => e.hasAttribute('data-drop')));
+  const drops = await page.locator('.wc-pane-timers > .wc-pane-btn:not(.wc-pane-btn-dock)').evaluateAll((els) => els.map((e) => e.hasAttribute('data-drop')));
   expect(drops[0]).toBe(true);
   expect(drops).toEqual([...drops].sort().reverse());
   // Never over the hood's left end and rivet.
@@ -185,6 +206,7 @@ async function lum(page: Page, sel: string, prop: string, pseudo: string | null 
 
 test('Paper: light metal with a dark engraved title, a tint is a pale wash, the shelf and the hover set match (ADR 0123 "Paper")', async ({ page }) => {
   await open(page);
+  await float(page, { timers: { x: 2, y: 2, w: 33, h: 12 }, group: { x: 40, y: 2, w: 33, h: 12 } });
   // Dark: iron and a lit title.
   expect(await lum(page, '.wc-pane-timers > .wc-pane-rim', 'background-color')).toBeLessThan(0.05);
   expect(await lum(page, '.wc-pane-timers .wc-pane-title', 'color')).toBeGreaterThan(0.4);
@@ -208,19 +230,8 @@ test('Paper: light metal with a dark engraved title, a tint is a pale wash, the 
   const red = await page.locator('.wc-pane-group').evaluate((el) => el.style.getPropertyValue('--pane-bg'));
   expect(red).not.toBe('#f4ecd8');
   expect(red).not.toBe('#1a0e0e');
-  // A narrow lane: the shelf and the fade in the same light metal, the set in dark ink on it.
-  await page.evaluate((n) =>
-    window.__wc!.settings.update((d) => {
-      const R = d.layout.docks.right;
-      const all = [...R.head, ...R.lanes.flatMap((l) => l.panes), ...R.tail];
-      R.head = [];
-      R.tail = [];
-      R.lanes = [
-        { size: 30, panes: all.filter((p) => p.id !== 'timers') },
-        { size: n, panes: all.filter((p) => p.id === 'timers') },
-      ];
-    }),
-  17);
+  // A narrow float: the shelf and the fade in the same light metal, the set in dark ink on it.
+  await float(page, { timers: { x: 2, y: 2, w: 17, h: 12 } });
   await page.mouse.move(2, 2);
   await expect(page.locator('.wc-pane-timers')).toHaveAttribute('data-hood-cover', /^(all)?$/);
   await hover(page, 'timers');
@@ -249,9 +260,12 @@ test('a script pane made without a cross has no look buttons; the built-in panes
   await expect(bar.locator('> .wc-pane-btn:visible')).toHaveCount(0);
   await expect(bar.locator('> .wc-pane-close:visible')).toHaveCount(0);
   // Built-in panes all have them; Timers, Group, Comm and Character the Gear too (ADR 0107, stage 77).
-  for (const id of ['timers', 'group', 'comm', 'character']) await expect(page.locator(`.wc-pane-${id} > .wc-pane-btn:not(.wc-pane-btn-gear)`)).toHaveCount(3);
+  for (const id of ['timers', 'group', 'comm', 'character']) await expect(page.locator(`.wc-pane-${id} > .wc-pane-btn:not(.wc-pane-btn-gear, .wc-pane-btn-dock)`)).toHaveCount(3);
   for (const id of ['timers', 'group', 'comm', 'character']) await expect(page.locator(`.wc-pane-${id} > .wc-pane-btn-gear`)).toHaveCount(1);
-  await expect(page.locator('.wc-pane-ui > .wc-pane-btn')).toHaveCount(3);
+  await expect(page.locator('.wc-pane-ui > .wc-pane-btn:not(.wc-pane-btn-dock)')).toHaveCount(3);
+  // And the Dock button (ADR 0178), shown only while docked; the bar made without a cross has one too, hidden with its cross.
+  for (const id of ['timers', 'group', 'comm', 'character', 'ui']) await expect(page.locator(`.wc-pane-${id} > .wc-pane-btn-dock`)).toHaveCount(1);
+  await expect(bar.locator('> .wc-pane-btn-dock')).toHaveCount(1);
 });
 
 test('a clear pane has no fill and no blur, weather off and on; a clear float hides only the game text under it', async ({ page }) => {
@@ -272,6 +286,8 @@ test('a clear pane has no fill and no blur, weather off and on; a clear float hi
       d.panes.map.glass = true;
     }),
   );
+  // Comm floats too, beside it: its own look is a floating pane's (ADR 0178).
+  await float(page, { comm: { x: 45, y: 2, w: 30, h: 14 } });
   const look = (id: string) =>
     page.locator(`.wc-pane-${id}`).evaluate((el) => {
       const cs = getComputedStyle(el);
@@ -299,6 +315,8 @@ test('a clear pane has no fill and no blur, weather off and on; a clear float hi
   await expect(page.locator('.wc-pane-group')).toHaveAttribute('data-weather-see', '');
   expect(await look('comm')).toMatchObject({ own: 'rgba(0, 0, 0, 0)', fill: 'none', blur: 'none', rim: 'block' });
   expect(await look('group')).toMatchObject({ own: 'rgba(0, 0, 0, 0)', fill: 'none', blur: 'none' });
+  // Comm (a float now, ADR 0178) back to glass, so only Group's holes are left in the game text.
+  await page.evaluate(() => window.__wc!.settings.update({ panes: { comm: { glass: true } } }));
   // The clear float hides the game text under it (a hole in the game pane at its box), weather on …
   const g = await box(page, '.wc-pane-group');
   const game = await box(page, '.wc-game');
@@ -318,8 +336,8 @@ test('a clear pane has no fill and no blur, weather off and on; a clear float hi
   await expect.poll(gameClip).toMatch(hole);
 
   // Over a docked pane: no hole in it, weather on or off; a glass float cuts one with weather on.
-  const right = await box(page, '.wc-pane-comm');
-  const paneClip = () => page.evaluate(() => document.querySelector<HTMLElement>('.wc-pane-comm')!.style.clipPath);
+  const right = await box(page, '.wc-pane-timers');
+  const paneClip = () => page.evaluate(() => document.querySelector<HTMLElement>('.wc-pane-timers')!.style.clipPath);
   const cockpit = await box(page, '.wc-cockpit');
   const at2 = { x: Math.floor((right.x - cockpit.x) / cw) - 10, y: Math.floor((right.y - cockpit.y) / ch) + 1 };
   await page.evaluate((p) => window.__wc!.settings.update((d) => {
@@ -335,7 +353,9 @@ test('a clear pane has no fill and no blur, weather off and on; a clear float hi
   await expect(page.locator('.wc-cockpit[data-weather]')).toHaveCount(0);
   await expect.poll(paneClip).toBe('');
 
-  // Back to glass: the fill comes back.
+  // Clear again, then back to glass: the fill comes back.
+  await page.evaluate(() => window.__wc!.settings.update({ panes: { comm: { glass: false } } }));
+  await expect(page.locator('.wc-pane-comm')).toHaveAttribute('data-clear', '');
   await page.evaluate(() => window.__wc!.settings.update({ panes: { comm: { glass: true } } }));
   await expect(page.locator('.wc-pane-comm')).not.toHaveAttribute('data-clear', '');
   expect((await look('comm')).fill).not.toBe('none');
@@ -343,6 +363,7 @@ test('a clear pane has no fill and no blur, weather off and on; a clear float hi
 
 test('a borderless pane on hover: the cross at the right edge with the buttons, no background, no name tag', async ({ page }) => {
   const { cw } = await open(page);
+  await float(page, { comm: { x: 2, y: 2, w: 33, h: 14 }, timers: { x: 40, y: 2, w: 33, h: 12 } });
   await page.evaluate(() => window.__wc!.settings.update({ panes: { comm: { border: false, color: 'blue' } } }));
   await expect(page.locator('.wc-pane-comm')).not.toHaveAttribute('data-framed', '');
   await hover(page, 'comm');
@@ -350,7 +371,7 @@ test('a borderless pane on hover: the cross at the right edge with the buttons, 
   const cross = await box(page, '.wc-pane-comm > .wc-pane-close');
   expect(cross.x + cross.width).toBeCloseTo(pane.x + pane.width, 1);
   expect(cross.y).toBeCloseTo(pane.y, 1);
-  const btns = await Promise.all((await page.locator('.wc-pane-comm > .wc-pane-btn:not(.wc-pane-btn-gear)').all()).map((b) => b.boundingBox()));
+  const btns = await Promise.all((await page.locator('.wc-pane-comm > .wc-pane-btn:not(.wc-pane-btn-gear, .wc-pane-btn-dock)').all()).map((b) => b.boundingBox()));
   btns.forEach((b, i) => expect(b!.x + b!.width).toBeCloseTo(cross.x - (2 - i) * 2 * cw, 1));
   // No name tag (ADR 0087 withdrawn), no title bar, no boxes: only the ink.
   await expect(page.locator('.wc-pane-name')).toHaveCount(0);
@@ -371,14 +392,24 @@ test('a borderless pane on hover: the cross at the right edge with the buttons, 
   const hex = l.label.trim();
   const rgb = `rgb(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)})`;
   expect(l.ink).toBe(rgb);
-  // A framed pane keeps the cross one cell in.
-  await hover(page, 'timers');
+  // A framed pane keeps the cross one cell in. Playwright's Firefox drops the
+  // document's :hover over a floating pane now and then (keymanager.spec.ts):
+  // the pointer goes out and back onto the title row until the cross shows,
+  // and the cross is measured while it does.
   const t = await box(page, '.wc-pane-timers');
-  expect((await box(page, '.wc-pane-timers > .wc-pane-close')).x).toBeCloseTo(t.x + t.width - 4 * cw, 1);
+  const tc = page.locator('.wc-pane-timers > .wc-pane-close');
+  let nudge = 0;
+  await expect(async () => {
+    await page.mouse.move(5, 5);
+    await page.mouse.move(t.x + t.width / 2 + (nudge++ % 3) - 1, t.y + 4);
+    await expect(tc).toBeVisible({ timeout: 300 });
+    expect((await tc.boundingBox())!.x).toBeCloseTo(t.x + t.width - 4 * cw, 1);
+  }).toPass();
 });
 
 test('a borderless glass pane gets the glass with weather on; weather off it is opaque, clear it is clear', async ({ page }) => {
   await open(page);
+  await float(page, { comm: { x: 2, y: 2, w: 33, h: 14 } });
   await page.evaluate(() => window.__wc!.settings.update({ panes: { comm: { border: false, color: 'blue' } } }));
   const look = () =>
     page.locator('.wc-pane-comm').evaluate((el) => {
@@ -405,6 +436,7 @@ test('a borderless glass pane gets the glass with weather on; weather off it is 
 
 test('the look is kept over a reload', async ({ page }) => {
   await open(page);
+  await float(page, { group: { x: 2, y: 2, w: 33, h: 12 } });
   await hover(page, 'group');
   await page.locator('.wc-pane-group > .wc-pane-btn-color').click();
   await page.locator('.wc-pane-group > .wc-pane-btn-glass').click();
@@ -431,6 +463,7 @@ test('the weather knows which panes are clear, at once, and follows a clear floa
       d.weather.enabled = true;
     }),
   );
+  await float(page, { comm: { x: 60, y: 4, w: 30, h: 12 } });
   await expect(page.locator('.wc-cockpit[data-weather]')).toHaveCount(1);
   const pane = (id: string) =>
     page.evaluate((i) => {

@@ -661,7 +661,7 @@ describe('migrateSettings', () => {
 
   it('viewSnapshot picks the screen settings', () => {
     const v = viewSnapshot(DEFAULT_SETTINGS);
-    expect(Object.keys(v).sort()).toEqual(['appearance', 'comm', 'group', 'layout', 'panes', 'timers']);
+    expect(Object.keys(v).sort()).toEqual(['appearance', 'comm', 'dockLook', 'group', 'layout', 'panes', 'timers']);
     expect(v.layout).toBe(DEFAULT_SETTINGS.layout);
   });
 

@@ -100,15 +100,16 @@
   box-sizing: border-box;
 }
 
-/* With no border the title row's grip lies over the top row (layout.css):
+/* With no title row outside the content (`data-titled`: no frame, not a
+ * docked heading) the grip lies over the top row (layout.css):
  * what is pressed, scrolled or hovered here is above it, and the rest lets
  * the pane be dragged. */
-.wc-pane:not([data-framed]) .wc-cc {
+.wc-pane:not([data-titled]) .wc-cc {
   z-index: 2;
   pointer-events: none;
 }
 
-.wc-pane:not([data-framed]) .wc-cc :is(button, .wc-cc-ring, .wc-cc-scroll, .wc-cc-f, .wc-cc-vital, .wc-cc-shield, .wc-cc-st, .wc-cc-purse) {
+.wc-pane:not([data-titled]) .wc-cc :is(button, .wc-cc-ring, .wc-cc-scroll, .wc-cc-f, .wc-cc-vital, .wc-cc-shield, .wc-cc-st, .wc-cc-purse) {
   pointer-events: auto;
 }
 
@@ -235,12 +236,12 @@
   display: none;
 }
 
-/* Without the border the name over the frame drags the pane: only the frame below it clicks. */
-.wc-pane:not([data-framed]) .wc-cc-disc[data-lookable] {
+/* Without a title row (`data-titled`) the name over the frame drags the pane: only the frame below it clicks. */
+.wc-pane:not([data-titled]) .wc-cc-disc[data-lookable] {
   pointer-events: none;
 }
 
-.wc-pane:not([data-framed]) .wc-cc-disc[data-lookable] > .wc-cc-hit {
+.wc-pane:not([data-titled]) .wc-cc-disc[data-lookable] > .wc-cc-hit {
   display: block;
   position: absolute;
   inset: 30% 0 0;

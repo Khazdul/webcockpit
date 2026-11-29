@@ -206,18 +206,18 @@ with one Dock button), and they give the freed column to the game.
 
 Details, files and tests for every part are in the plan file.
 
-- [ ] **A1** Geometry: docked chrome in `allocate`, `dock-frame.ts`,
+- [x] **A1** Geometry: docked chrome in `allocate`, `dock-frame.ts`,
       theme metrics. Unit tests.
-- [ ] **A2** Data: `dockLook` in settings, migration to version 10, the
+- [x] **A2** Data: `dockLook` in settings, migration to version 10, the
       `paneLook` resolver and its call sites, view and replay keys,
       presets and the undo slot. Unit tests.
-- [ ] **A3** DOM: the docked mode of a pane, `data-titled`, the dock
+- [x] **A3** DOM: the docked mode of a pane, `data-titled`, the dock
       layer, a plain base look, handles, float holes, the weather's
       interim handling. The app runs with unified docks. e2e
       `dock-look.spec.ts`; the existing frame-measuring specs fixed.
-- [ ] **B** Iron, dark: band, mitres, paper, scored separators, the
+- [x] **B** Iron, dark: band, mitres, paper, scored separators, the
       three backgrounds, border off, grips. Screenshots.
-- [ ] **C** Settings UI: the Dock button and its popup, the "Docks"
+- [x] **C** Settings UI: the Dock button and its popup, the "Docks"
       section of the Panes popup, preset values.
 - [ ] **D** Weather: the `rims` protocol and the worker.
 - [ ] **E1** Light, dark.
@@ -232,9 +232,135 @@ Details, files and tests for every part are in the plan file.
 
 (the failures on `main` before the stage starts)
 
+Taken 2026-11-29/30 on `main` at `d5058997`, on mains power. Unit tests:
+6491 passed, 2 skipped. Typecheck: clean. Full e2e at 5 workers on port
+5199: 2222 passed, 54 skipped, 5 failed, and all five pass when rerun
+alone (load-flaky, not regressions):
+
+- [firefox] `layout.spec.ts:772` too-small window shows a notice and recovers
+- [firefox] `weather-balloons.spec.ts:452` stage 79 compositor flight
+- [firefox] `windows.spec.ts:199` focus follows presses
+- [chromium] `looks-own.spec.ts:193` own image as a map token
+- [phone] `phone-community-page.spec.ts:139` All runs from the dashboard
+
+A full run takes about 32 minutes.
+
 ## Decisions made in the build
 
-(none yet)
+**A1 (geometry)**
+
+- `PaneBox.docked = { head: 0|1, inset }`; a docked pane's `content` is
+  the rect less the heading row and, with the inset, one column narrower;
+  the DOM shifts it by `padL` (`dockInset`). Only the map has no inset.
+- Bare script panes keep the half-cell insets and lose only the heading.
+- Until the cockpit passes `bare`, a script pane with its stored border
+  off counts as bare (keeps ADR 0065 bars one row high in between).
+- `DockBox.edgeRow` (narrow input case): the code had no gap row there,
+  so the plan was followed (the right dock is one row shorter).
+- Iron's band, measured in `round1-src/work-05/default.png` at y 300 and
+  600: 2 px free toward the game before the contour (the plan said 0);
+  `themeMetrics('iron', 10, 1)` is free 2, six 1 px marks, grip at 4.
+- Light: free `floor(E/2)`, one hairline. Braid: the braid fills E less
+  a hairline; the edge line takes the strip's last px on the pane side.
+- The default layout's map gains one row (30) at 174 × 51; framed docked
+  panes gain one row and one column as planned.
+
+**A2 (data)**
+
+- Plain's id is `'black'`. `paneLook(s, id, docked)` beside
+  `paneSettingsOf`; `docked` is a required argument of `paneTokens`,
+  `paneLight`, `applyPaneTheme`, `paneShade`, `paneTheme` so the
+  typecheck finds every call site.
+- `PaneShell.docked` / `setDocked` / `onDocked`; docking fires a script
+  pane's `onTheme` even when the colours come out the same.
+- The Gear popup asks a new `ChromeServices.paneDocked(id)`.
+- The undo slot keeps the whole dock look, theme included; a preset sets
+  everything but the theme.
+- Sync (ADR 0152): another device on version 9 sees the record as
+  `newer` and never pushes over it. A stale version-9 tab in the same
+  browser does write its record back without `dockLook`; the next load
+  then gives the defaults (the accepted loss, in the test guide).
+
+**A3 (DOM)**
+
+- The map has no inset, but its heading title sits at the half-cell
+  inset so every title lines up.
+- A heading title is fitted to its row less the cross's three cells.
+- Docked hover set until part C: cross at the right edge, the Gear
+  beside it; Colour, Border and Background are not offered.
+- The surface's clip uses the theme's `surfaceGap`, so the band lies in
+  front of the surface.
+- No element for a `through` joint: the strip runs on.
+- Handles carry `data-kind` `edge`, `sep` or `split`; the old border
+  bands of docked panes are gone.
+- The player has no `createPane` arguments, so it takes a script pane as
+  bare when its recorded stored border is off (part G may improve this).
+- Per-pane look controls outside the hover buttons: none exist (the Gear
+  popup and `src/chrome/` only have timer and group colours), so nothing
+  needed hiding.
+- `dockLayer.sync` takes a fifth argument, the view `{ W, H, dpr }`.
+- Not checked yet: block-art seams at dpr 1.25 and 1.5, and pane-tooltip
+  anchoring against the content offset.
+
+**B (Iron, dark)**
+
+- The band on the right edge matches the reference pixels exactly
+  (`#444444 #1d1d1d #313131 #090909` after 2 px free); on the left and
+  top docks the hairlines swap as in the mock, the game half stays the
+  darker one.
+- Mitres are cut as a staircase on the device grid (`armClip` with the
+  box's device size): a plain diagonal clip left a darker seam.
+- The title's pool of light is an ellipse on the title's `::before`
+  whose reach ends inside the pane, so nothing steps in from the left.
+- Titles stay mixed-case Cinzel at the lantern's size (the mock forces
+  capitals with wider tracking; `fitTitle` measures mixed case and
+  narrow panes would overflow). They stand half a cell in, the mock's a
+  whole cell.
+- Blur seams between docks (plan risk 3): a dock's surface reaches 8 px
+  under a dock painted after it only; a faint mirror seam is left over
+  sharp high-contrast backdrops, none seen over the sky.
+- Firefox cost (risk 4): headless rAF shows no difference between Iron,
+  Iron without textures and the base look. Headed numbers wait for a
+  daytime session (part G).
+- At dpr 2 Iron's body halves are kept at least a hairline each (1 px
+  halves read smooth).
+
+**C (settings UI)**
+
+- Docked heading on hover: Gear, Dock, cross (right to left from the
+  edge); a narrow heading drops the Gear first, then the Dock button.
+  Bare script panes get the Dock button beside their cross.
+- The popup is titled "Dock look"; the Panes popup's section is
+  "Docks"; "Colour" as in the rest of the code. The Panes popup is
+  0.2em wider so the Background row fits.
+- Swatches: a tint's fill with a dot of its colour lifted to the colour
+  wheel's lightness (dark tints are otherwise black on black).
+- Closing the popup gives the keys back to the game input, as the Gear
+  popup does (hover buttons never take focus, ADR 0095). Any press
+  outside closes it; it also closes when its pane leaves the dock.
+- The Theme row is hidden while `BUILT_DOCK_THEMES`
+  (`src/layout/dock-themes/built.ts`) holds one theme.
+- Airy sets only border and background, so a colour change keeps Airy
+  marked as the active preset.
+
+**Tests fixed after A3**
+
+- `layout.spec.ts` (frames at 1.25/1.5) read the DOM before the layout
+  followed its settings update; it now waits.
+- `pane-buttons.spec.ts` (borderless hover, Firefox) met Playwright
+  Firefox's lost `:hover` once Timers floated; it hovers the title row
+  as `character-card.spec.ts` does.
+
+- After the first full run: `almanac.spec.ts` and `mercenaries.spec.ts`
+  read a docked pane's title from `.wc-pane-frame` (now the heading's);
+  `keymanager.spec.ts` and `pane-buttons.spec.ts` met the Firefox
+  `:hover` quirk again and now move the pointer out and back until the
+  pane is hovered (10/10 on repeat).
+- **A1–C merged to `main`** after the second full e2e on `stage-82`:
+  2260 passed, 7 failed, of which six pass alone (`menubar:163`,
+  `settings-popup:213`, `share-link:230` in Firefox; `looks-directory:102`,
+  `looks-bear:51`, `looks-own:193` in Chromium) and one was the
+  flaky `pane-buttons:364`, fixed.
 
 ## Test guide
 

@@ -117,7 +117,9 @@ export class CharacterPane extends PaneShell {
   private closed = false;
   /** Where the phone shows the pane (the cockpit's attributes, set before it places it). */
   private phone: CardBox['phone'];
+  /** How the pane was last placed: framed, docked (with a heading: ADR 0178), or neither. */
   private framed = false;
+  private headed = false;
   /** The stones, and whether a Timers or a group change has made them old. */
   private stoneList: StoneView | null = null;
   private stonesStale = true;
@@ -214,9 +216,11 @@ export class CharacterPane extends PaneShell {
     }
     const phone = this.el.hasAttribute('data-phone-side') ? 'side' : this.el.hasAttribute('data-phone-strip') ? 'strip' : undefined;
     const framed = p?.framed ?? false;
-    if (phone !== this.phone || framed !== this.framed) {
+    const headed = !framed && (p?.docked?.head ?? 0) > 0;
+    if (phone !== this.phone || framed !== this.framed || headed !== this.headed) {
       this.phone = phone;
       this.framed = framed;
+      this.headed = headed;
       this.markDirty();
     }
     this.syncInfo();
@@ -399,7 +403,7 @@ export class CharacterPane extends PaneShell {
     this.pending.expire(now);
     const v = ctx.game.char.view();
     const name = v.name ?? '—';
-    const { ramp, light } = paneShade(s, 'character');
+    const { ramp, light } = paneShade(s, 'character', this.docked);
     const stones = this.stones;
 
     const box = this.box(name, vitalDigits(v.vitals), s.character.height, stones, v.mana);
@@ -513,7 +517,7 @@ export class CharacterPane extends PaneShell {
       nameEm: this.nameEm.em,
       digits,
       phone: this.phone,
-      cross: crossDepth({ phone: this.phone !== undefined, framed: this.framed, rowH: cell.h }),
+      cross: crossDepth({ phone: this.phone !== undefined, framed: this.framed, docked: this.headed, rowH: cell.h }),
       stones: stones.stones.length,
       add: stones.canStartHerb,
       mana,

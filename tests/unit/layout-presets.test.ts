@@ -8,6 +8,7 @@ import {
   applyPreset,
   hasPreviousLayout,
   layoutState,
+  presetState,
   restorePreviousLayout,
   sameLayoutState,
   withScriptPanes,
@@ -142,6 +143,9 @@ describe('applying a preset', () => {
       d.layout = JSON.parse(JSON.stringify(mine.layout));
       Object.assign(d.panes, JSON.parse(JSON.stringify(mine.panes)));
     });
+    // The dock look is part of the state (ADR 0178): Airy's is still shown.
+    expect(hasPreviousLayout(s.get())).toBe(true);
+    s.update((d) => void (d.dockLook = { ...mine.dockLook! }));
     expect(hasPreviousLayout(s.get())).toBe(false);
   });
 
@@ -202,5 +206,88 @@ describe('the undo slot in the settings', () => {
     const again = migrateSettings(JSON.parse(JSON.stringify(s.get())));
     expect(again.layoutUndo).toEqual(s.get().layoutUndo);
     expect(hasPreviousLayout(again)).toBe(true);
+  });
+});
+
+describe('the dock look in presets (ADR 0178)', () => {
+  it('Standard and PvP set Plain, border on, glass; Airy border off and clear; none sets the theme', () => {
+    expect(STANDARD_PRESET.dockLook).toEqual({ color: 'black', border: true, background: 'glass' });
+    expect(preset('pvp').dockLook).toEqual({ color: 'black', border: true, background: 'glass' });
+    expect(preset('airy').dockLook).toEqual({ border: false, background: 'clear' });
+    for (const p of LAYOUT_PRESETS) expect('theme' in p.dockLook).toBe(false);
+  });
+
+  it('presetState fills the keys a preset leaves out from the current look', () => {
+    const cur = { theme: 'light', color: 'green', border: true, background: 'themed' } as const;
+    expect(presetState(preset('airy'), cur).dockLook).toEqual({ theme: 'light', color: 'green', border: false, background: 'clear' });
+    expect(presetState(STANDARD_PRESET, cur).dockLook).toEqual({ theme: 'light', color: 'black', border: true, background: 'glass' });
+  });
+
+  it('applying sets the look but keeps the theme and the colour Airy leaves out; the active preset still matches', () => {
+    const s = store();
+    s.update((d) => void (d.dockLook = { theme: 'braid', color: 'blue', border: true, background: 'themed' }));
+    const mine = s.get().dockLook;
+    applyPreset(s, preset('airy'));
+    expect(s.get().dockLook).toEqual({ theme: 'braid', color: 'blue', border: false, background: 'clear' });
+    expect(activePreset(s.get())).toBe('airy');
+    // A theme change keeps the preset marked; any other look change unmarks it.
+    s.update((d) => void (d.dockLook.theme = 'iron'));
+    expect(activePreset(s.get())).toBe('airy');
+    s.update((d) => void (d.dockLook.border = true));
+    expect(activePreset(s.get())).toBeNull();
+    s.update((d) => void (d.dockLook.border = false));
+    // Previous layout gives the look back with the layout.
+    restorePreviousLayout(s);
+    expect(s.get().dockLook).toEqual(mine);
+    expect(activePreset(s.get())).toBeNull();
+  });
+
+  it('a look change alone unmarks Standard', () => {
+    const s = store();
+    expect(activePreset(s.get())).toBe('standard');
+    s.update((d) => void (d.dockLook.background = 'clear'));
+    expect(activePreset(s.get())).toBeNull();
+    applyPreset(s, STANDARD_PRESET);
+    expect(s.get().dockLook.background).toBe('glass');
+  });
+
+  it('trying presets in turn keeps your own slot, whatever the theme', () => {
+    const s = store();
+    s.update((d) => void (d.dockLook = { theme: 'light', color: 'red', border: true, background: 'glass' }));
+    const mine = layoutState(s.get());
+    applyPreset(s, preset('airy'));
+    applyPreset(s, preset('pvp'));
+    expect(s.get().layoutUndo).toEqual(mine);
+  });
+
+  it('a slot that is a preset under another theme still counts as a preset, and is replaced', () => {
+    const s = store();
+    // Standard is shown; PvP makes Standard (Iron) the slot.
+    applyPreset(s, preset('pvp'));
+    s.update((d) => void (d.dockLook.theme = 'light'));
+    applyPreset(s, preset('airy'));
+    expect(sameLayoutState(s.get().layoutUndo!, presetState(preset('pvp'), s.get().dockLook))).toBe(true);
+  });
+
+  it('an undo slot without a look (stored before stage 82) leaves the look alone and matches without it', () => {
+    const s = store();
+    s.update((d) => void (d.dockLook = { theme: 'iron', color: 'grey', border: false, background: 'themed' }));
+    const old = layoutState(s.get());
+    delete old.dockLook;
+    s.update((d) => void (d.layoutUndo = JSON.parse(JSON.stringify(old))));
+    expect(hasPreviousLayout(s.get())).toBe(false);
+    applyPreset(s, preset('pvp'));
+    s.update((d) => void (d.layoutUndo = JSON.parse(JSON.stringify(old))));
+    restorePreviousLayout(s);
+    // The layout came back; the look stayed PvP's.
+    expect(s.get().dockLook).toEqual({ theme: 'iron', color: 'black', border: true, background: 'glass' });
+  });
+
+  it('the undo slot keeps its look through the migration, and only a well-formed one', () => {
+    const slot = layoutState(defaultSettings());
+    expect(migrateLayoutUndo(JSON.parse(JSON.stringify(slot)))!.dockLook).toEqual(DEFAULT_SETTINGS.dockLook);
+    const noLook = { layout: slot.layout, panes: slot.panes };
+    expect('dockLook' in migrateLayoutUndo(noLook)!).toBe(false);
+    expect(migrateLayoutUndo({ ...noLook, dockLook: { theme: 'x', color: 'red' } })!.dockLook).toEqual({ ...DEFAULT_SETTINGS.dockLook, color: 'red' });
   });
 });

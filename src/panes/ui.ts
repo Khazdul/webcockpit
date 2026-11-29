@@ -17,6 +17,7 @@
 
 import './panes.css';
 import type { UiMessage, UiMessageKind, UiMessagePart } from '../core/types';
+import { paneLook } from '../settings/types';
 import { paneLight } from '../theme/apply';
 import { darkInk, fitContrast, lightShift, paneContentBg } from '../theme/color';
 import { AnchoredList, type ListMetrics, forwardWheel } from './anchored-list';
@@ -201,9 +202,10 @@ export class UiPane extends PaneShell {
   protected override render(): void {
     if (this.root.parentNode !== this.content) this.content.replaceChildren(this.root);
     const s = this.ctx.settings.get();
-    const light = paneLight(s, 'ui');
-    // On a light pane every colour is held to 4.5:1 against it (ADR 0041).
-    const bg = paneContentBg(s.panes.ui.color, s.appearance.bg, s.panes.ui.glass);
+    const light = paneLight(s, 'ui', this.docked);
+    // On a light pane every colour is held to 4.5:1 against it (ADR 0041). Docked: the dock's look (ADR 0178).
+    const look = paneLook(s, 'ui', this.docked);
+    const bg = paneContentBg(look.color, s.appearance.bg, look.glass);
     const ink = (c: string): string => fitContrast(c, bg, 4.5, '#000000');
     const col = (c: string): string => (light ? ink(lightShift(c)) : c);
     const base = light ? ink(darkInk(bg)) : UI_COLORS.base;

@@ -1,0 +1,270 @@
+/* The docks as one unit (ADR 0178; stage 82 plan §2): the structure the
+ * dock layer draws (src/layout/dock-layer.ts, which has the element map
+ * and the variables) and the docked panes' chrome (src/panes/pane.ts), in
+ * a plain base look derived from the page's tokens: a flat surface in the
+ * dock's tint, one hairline toward the game and the input row, plain
+ * separators between stacked panes, left-aligned titles in the lantern's
+ * title face. It reads on the dark page and on Paper; the themes
+ * (src/layout/dock-themes/<theme>.css) restyle it, scoped
+ * `.wc-cockpit[data-dock-theme=…] > …`.
+ *
+ * Tokens on `.wc-dock` (the tint's, as a docked pane has them, set by the
+ * dock layer; `--lamp`, `--iron*` from layout.css):
+ *   --dock-base   the tint's opaque fill (`--pane-fill`; Plain: the page)
+ *   --dock-fill   what the surface is painted with now (themed: the base;
+ *                 glass: the base, or 55 % of it over the blur with the
+ *                 weather behind; clear: nothing)
+ *   --dock-line   the base look's edge line, --dock-sep its separators,
+ *                 --dock-hot the grips' hot colour
+ *   --dock-title  the headings' ink
+ *
+ * The trap: nothing here, or in a theme, may put `filter`, `opacity`,
+ * `mask`, `transform`, `clip-path` or `will-change` on `.wc-dock` or the
+ * cockpit: the dock would become a backdrop root and its glass would blur
+ * nothing (the float holes' clip on `.wc-dock` switches it to flat glass
+ * for as long as it is there, `data-weather-under`). The surface carries
+ * the fill, the blur and the clip together. */
+
+.wc-dock {
+  --dock-base: var(--pane-fill, var(--term-bg));
+  --dock-fill: var(--dock-base);
+  --dock-line: color-mix(in srgb, var(--term-fg) 38%, transparent);
+  --dock-sep: color-mix(in srgb, var(--term-fg) 16%, transparent);
+  --dock-hot: var(--c-accent);
+  --dock-title: color-mix(in srgb, var(--lamp) 72%, #fff);
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+}
+
+.wc-dock[data-light] {
+  --dock-line: color-mix(in srgb, var(--term-fg) 42%, transparent);
+  --dock-sep: color-mix(in srgb, var(--term-fg) 20%, transparent);
+  --dock-title: var(--pane-shade-vtext, var(--term-fg));
+}
+
+/* The surface: the dock's box less its cuts toward the game (an inline
+ * `clip-path`, dock-layer.ts). Its two layers are the themes'. */
+.wc-dock-surface {
+  position: absolute;
+  inset: 0;
+  background: var(--dock-fill);
+}
+
+/* The surface may reach under a neighbouring dock (dock-layer.ts
+ * `reachUnder`, `--reach`: top right bottom left) for its blur; its layers
+ * keep to the dock's box, so a texture stays anchored to it. */
+.wc-dock-surface > i {
+  position: absolute;
+  inset: var(--reach, 0px);
+}
+
+/* Glass (as a pane's glass, ADR 0091, weather.css): opaque with nothing
+ * behind but the page; over the weather 55 % over a 2.5 px blur; without
+ * the blur (Firefox, `data-weather-flat`) and while a glass float lies over
+ * the dock (`data-weather-under`, float-holes.ts: its hole clip makes the
+ * dock a backdrop root) 64 % and no blur. Themed is opaque, always. */
+.wc-cockpit[data-dock-bg="glass"][data-weather] > .wc-dock > .wc-dock-surface {
+  background: color-mix(in srgb, var(--dock-base) 55%, transparent);
+  -webkit-backdrop-filter: blur(2.5px) saturate(1.25);
+  backdrop-filter: blur(2.5px) saturate(1.25);
+}
+
+.wc-cockpit[data-dock-bg="glass"][data-weather][data-weather-flat] > .wc-dock > .wc-dock-surface,
+.wc-cockpit[data-dock-bg="glass"][data-weather] > .wc-dock[data-weather-under] > .wc-dock-surface {
+  background: color-mix(in srgb, var(--dock-base) 64%, transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Clear: no surface at all. */
+.wc-cockpit[data-dock-bg="clear"] > .wc-dock > .wc-dock-surface {
+  display: none;
+}
+
+/* The strips lie down (dock-layer.ts `stripTransform`): x along the strip,
+ * y across it, the game at the bottom; the base look's line lies on the
+ * surface's rim (`--g` up from the bottom). */
+.wc-dock-edge {
+  position: absolute;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.wc-dock-edge > i {
+  position: absolute;
+}
+
+.wc-dock-edge > :is(.wc-dock-edge-bg, .wc-dock-edge-orn) {
+  inset: 0;
+}
+
+.wc-dock-edge > .wc-dock-edge-line {
+  left: 0;
+  right: 0;
+  bottom: var(--g, 0px);
+  height: var(--hair, 1px);
+  background: var(--dock-line);
+}
+
+/* Hot (the edge's resize handle under the pointer or dragged): the line in
+ * the accent, a hairline more. */
+.wc-dock-edge[data-hot] > .wc-dock-edge-line {
+  height: calc(2 * var(--hair, 1px));
+  background: var(--dock-hot);
+}
+
+.wc-dock-joint {
+  position: absolute;
+  pointer-events: none;
+}
+
+.wc-dock-joint > :is(.wc-dock-arm, i) {
+  position: absolute;
+  inset: 0;
+}
+
+.wc-dock-sep {
+  position: absolute;
+  background: var(--dock-sep);
+}
+
+/* Border off: no edge, no joints, no separators; the headings stay. */
+.wc-cockpit[data-dock-border="off"] > .wc-dock > :is(.wc-dock-edge, .wc-dock-joint, .wc-dock-sep) {
+  display: none;
+}
+
+/* ------------------------------------------------------- docked panes */
+
+/* A docked pane has no frame, background or colour of its own: the dock's
+ * surface is behind it. */
+.wc-cockpit > .wc-pane[data-docked] {
+  background: transparent;
+}
+
+.wc-pane[data-docked] > :is(.wc-pane-rim, .wc-pane-frame) {
+  display: none;
+}
+
+/* The heading (pane.ts `placeHead`): one row, the title at the left over
+ * the content's first column (`--dock-title-x`), in the lantern's title face
+ * and size; nothing in it begins with a visible step. Under the grip, which
+ * covers the same row. */
+.wc-pane-head {
+  display: none;
+}
+
+.wc-pane[data-docked][data-titled] > .wc-pane-head {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: var(--cell-h);
+  pointer-events: none;
+  user-select: none;
+}
+
+.wc-pane-head > .wc-pane-pool {
+  position: absolute;
+  inset: 0;
+}
+
+.wc-pane-head > .wc-pane-head-t {
+  position: absolute;
+  left: var(--dock-title-x, 0px);
+  top: 0;
+  height: var(--cell-h);
+  display: flex;
+  align-items: center;
+  font-family: "Cinzel", Georgia, "Times New Roman", serif;
+  font-size: var(--title-px, 11.75px);
+  font-weight: 700;
+  font-variant-ligatures: none;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  white-space: pre;
+  color: color-mix(in srgb, var(--lamp) 72%, #fff);
+}
+
+.wc-pane[data-docked][data-light] > .wc-pane-head > .wc-pane-head-t {
+  color: var(--pane-shade-vtext, var(--term-fg));
+}
+
+/* Clear: nothing behind a heading; a dark halo keeps the title apart from the weather. */
+.wc-pane[data-docked][data-clear]:not([data-light]) > .wc-pane-head > .wc-pane-head-t {
+  text-shadow: 0 0 2px #000, 0 0 5px #000;
+}
+
+/* The hover set in the heading row: no box behind it, the cross at the
+ * right edge and the Gear beside it (cockpit.ts `syncLook`; the look
+ * buttons are the dock's, not the pane's). */
+.wc-pane[data-docked] > :is(.wc-pane-close, .wc-pane-btn) {
+  background: transparent;
+  color: var(--pane-shade-label, var(--pane-border));
+}
+
+.wc-pane[data-docked] > .wc-pane-close {
+  right: 0;
+}
+
+.wc-pane[data-docked] > .wc-pane-btn {
+  right: calc((3 + 2 * var(--slot, 0)) * var(--cell-w));
+}
+
+.wc-pane[data-docked] > .wc-pane-btn > * {
+  transform: translateY(0.06em);
+}
+
+/* The Dock button whose popup is open (src/menubar/dock-look.ts): lit in
+ * the hover accent while it shows, as an open Gear. */
+.wc-cockpit .wc-pane > .wc-pane-btn.wc-pane-btn-dock[data-open] {
+  color: var(--c-accent);
+}
+
+/* On hover the title fades out under the hover set (`[Gear][Dock][ × ]`,
+ * `--hover-cells` from the right edge, cockpit.ts `syncDockedLook`), over
+ * a cell and a half before it. The title's box runs to the pane's right
+ * edge meanwhile, so the mask is measured from there. */
+.wc-cockpit:not([data-shield]) > .wc-pane[data-docked][data-titled]:not([data-no-cross]):hover > .wc-pane-head > .wc-pane-head-t {
+  right: 0;
+  --fade-end: calc(var(--hover-cells, 3) * var(--cell-w));
+  -webkit-mask-image: linear-gradient(to left, transparent var(--fade-end), #000 calc(var(--fade-end) + 1.5 * var(--cell-w)));
+  mask-image: linear-gradient(to left, transparent var(--fade-end), #000 calc(var(--fade-end) + 1.5 * var(--cell-w)));
+}
+
+/* -------------------------------------------------------- the handles */
+
+/* Resize handles in and round the docks (cockpit.ts `renderHandles`):
+ * `data-kind` `edge` (the dock's size; its strip turns hot through the dock
+ * layer), `sep` (between stacked panes or lanes: centred on the separator,
+ * the accent line while hot) and `split` (between panes side by side:
+ * one cell wide, a faint line only while hot). Hot: under the pointer, or
+ * dragged (`data-hot`: the drag shield covers the pointer then). */
+.wc-handle:is([data-kind="sep"], [data-kind="split"])::after {
+  content: '';
+  position: absolute;
+  display: none;
+  pointer-events: none;
+}
+
+.wc-handle[data-kind="sep"]::after {
+  left: 0;
+  right: 0;
+  top: calc(50% - 1px);
+  height: 2px;
+  background: var(--c-accent);
+}
+
+.wc-handle[data-kind="split"]::after {
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 0.5px);
+  width: 1px;
+  background: color-mix(in srgb, var(--c-accent) 45%, transparent);
+}
+
+.wc-cockpit:not([data-shield]) > .wc-handles > .wc-handle:is([data-kind="sep"], [data-kind="split"]):hover::after,
+.wc-handle:is([data-kind="sep"], [data-kind="split"])[data-hot]::after {
+  display: block;
+}

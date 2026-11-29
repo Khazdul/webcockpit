@@ -1,0 +1,316 @@
+// Stage 82 part B (ADR 0178): Iron, the default dock theme, on the dark
+// page. The band toward the game is round 1's 05 to the pixel (the plan's
+// "Iron's band, the reference pixels": lit hairline, a darker game half, a
+// lighter pane half, a dark hairline), mirrored on the left and top docks;
+// the joints are clean mitres (symmetric, no seam along the diagonal) at
+// device scale 1 and 2.
+//
+// WC_SHOTS=<dir> saves the stage pictures (docs/stages/img/82-b-*.png): the
+// default (glass), themed, clear, border off, all four docks, the narrow
+// input row, a warm and a cool tint, the hot edge, and a joint at device
+// scale 1 and 2.
+import { type Page, expect, test } from '@playwright/test';
+import { dprTest, expectDpr } from './dpr';
+
+const SHOTS = process.env.WC_SHOTS;
+const DEMO = '/?fixture=gmcp-demo.log&speed=0';
+
+async function demo(page: Page): Promise<void> {
+  await page.goto(DEMO);
+  await expect(page.locator('.wc-rows .wc-row').filter({ hasText: '[SYSTEM] Replay finished.' })).toHaveCount(1);
+}
+
+/** Every built-in pane on, Group left, Spells top, Comm bottom, the rest right: all four docks. */
+async function fourDocks(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    window.__wc!.settings.update((d) => {
+      const mv = (id: 'group' | 'timers' | 'comm' | 'map' | 'character', dock: 'left' | 'right' | 'top' | 'bottom', size: number): void => {
+        for (const k of ['left', 'right', 'top', 'bottom'] as const) {
+          const D = d.layout.docks[k];
+          for (const l of D.lanes) l.panes = l.panes.filter((p) => p.id !== id);
+          D.lanes = D.lanes.filter((l) => l.panes.length > 0);
+          D.head = D.head.filter((p) => p.id !== id);
+          D.tail = D.tail.filter((p) => p.id !== id);
+        }
+        d.layout.floating = d.layout.floating.filter((f) => f.id !== id);
+        const lanes = d.layout.docks[dock].lanes;
+        if (lanes.length) lanes[0]!.panes.push({ id, desired: 12 });
+        else lanes.push({ size, panes: [{ id, desired: 12 }] });
+      };
+      mv('group', 'left', 30);
+      mv('timers', 'top', 6);
+      mv('comm', 'bottom', 8);
+      mv('character', 'right', 34);
+      mv('map', 'right', 34);
+      for (const id of ['group', 'timers', 'comm', 'character', 'map'] as const) d.panes[id].on = true;
+    }),
+  );
+  await expect(page.locator('.wc-cockpit > .wc-dock')).toHaveCount(4);
+}
+
+/** Iron, Plain, themed, border on, no weather, the black page, the new user's Hack 17 (a 10 × 19 cell, E 10 at dpr 1, as the mock): the reference state. */
+async function reference(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    window.__wc!.settings.update({
+      weather: { enabled: false },
+      appearance: { bg: '#000000', font: 'hack', size: 17 },
+      dockLook: { theme: 'iron', color: 'black', border: true, background: 'themed' },
+    }),
+  );
+  await expect(page.locator('.wc-cockpit[data-dock-theme="iron"][data-dock-bg="themed"][data-dock-border="on"]')).toHaveCount(1);
+  await expect(page.locator('.wc-cockpit[data-weather]')).toHaveCount(0);
+}
+
+type Rgb = [number, number, number];
+
+/** The device pixels of the CSS box `clip` (a screenshot decoded in the page): `at(x, y)` in device px from its corner. */
+async function devicePixels(page: Page, clip: { x: number; y: number; width: number; height: number }): Promise<{ w: number; h: number; at: (x: number, y: number) => Rgb }> {
+  const png = await page.screenshot({ clip }).catch(async () => {
+    await page.waitForTimeout(200);
+    return page.screenshot({ clip });
+  });
+  const { w, h, data } = await page.evaluate(async (b64) => {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const bmp = await createImageBitmap(new Blob([bytes], { type: 'image/png' }));
+    const cv = document.createElement('canvas');
+    cv.width = bmp.width;
+    cv.height = bmp.height;
+    const g = cv.getContext('2d')!;
+    g.drawImage(bmp, 0, 0);
+    return { w: cv.width, h: cv.height, data: Array.from(g.getImageData(0, 0, cv.width, cv.height).data) };
+  }, png.toString('base64'));
+  return {
+    w,
+    h,
+    at: (x, y) => {
+      const i = (y * w + x) * 4;
+      return [data[i]!, data[i + 1]!, data[i + 2]!];
+    },
+  };
+}
+
+const hex = (c: Rgb): string => `#${c.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+const close = (a: Rgb, b: Rgb, eps: number): boolean => a.every((v, i) => Math.abs(v - b[i]!) <= eps);
+const rgb = (h: string): Rgb => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)) as Rgb;
+
+/** The box of a dock's edge strip on `side` (the dock's own side), CSS px. */
+const stripBox = (page: Page, dock: string, side: string) =>
+  page.locator(`.wc-dock[data-dock="${dock}"] > .wc-dock-edge[data-side="${side}"]`).first().evaluate((e) => {
+    const r = e.getBoundingClientRect();
+    return { x: r.x, y: r.y, w: r.width, h: r.height };
+  });
+
+test.describe('Iron', () => {
+  test.use({ viewport: { width: 1600, height: 900 } });
+
+  test("the band is round 1's 05 to the pixel: the right dock's edge read from the game, and mirrored on the left", async ({ page }) => {
+    await demo(page);
+    await reference(page);
+    // The default layout: the right dock alone (the mock's reference shot).
+    // E 10 once the font has been applied and the frame laid out again.
+    await expect.poll(async () => (await stripBox(page, 'right', 'l')).w).toBe(10);
+    await page.waitForTimeout(300);
+    const s = await stripBox(page, 'right', 'l');
+    const y = Math.round(s.y + s.h * 0.6);
+    const row = await devicePixels(page, { x: s.x - 2, y, width: s.w + 4, height: 1 });
+    const got = Array.from({ length: row.w }, (_, i) => row.at(i, 0));
+    // From the game: two free px, the dark contour, the lit hairline, the body's game half,
+    // its pane half, the dark hairline, the contour; then the paper (and the band's shadow on it).
+    const want = ['#000000', '#000000', '#000000', '#000000', '#000000', '#444444', '#1d1d1d', '#313131', '#090909', '#000000'];
+    // ±2: Firefox rounds the mixes a level apart.
+    want.forEach((w, i) => expect(close(got[i]!, rgb(w), 2), `px ${i}: ${got.map(hex).join(' ')}`).toBe(true));
+    // The paper beyond is lighter than the contour and warm (the lamp's lift).
+    const paper = got[got.length - 1]!;
+    expect(paper[0]).toBeGreaterThan(paper[2]);
+    expect(paper[0]).toBeGreaterThan(4);
+
+    // The left dock's strip, read from the game leftward: the same band with its hairlines swapped
+    // (the light from the screen's top left lights the pane side there); the body's game half stays the darker.
+    await fourDocks(page);
+    await expect.poll(async () => (await stripBox(page, 'left', 'r')).w).toBe(10);
+    await page.waitForTimeout(300);
+    const l = await stripBox(page, 'left', 'r');
+    const ly = Math.round(l.y + l.h * 0.6);
+    const lrow = await devicePixels(page, { x: l.x, y: ly, width: l.w, height: 1 });
+    const lgot = Array.from({ length: lrow.w }, (_, i) => lrow.at(lrow.w - 1 - i, 0));
+    const lwant = ['#000000', '#000000', '#000000', '#090909', '#1e1e1e', '#303030', '#484848', '#000000'];
+    lwant.forEach((w, i) => expect(close(lgot[i]!, rgb(w), 3), `left px ${i}: ${lgot.map(hex).join(' ')}`).toBe(true));
+  });
+
+  test('clear keeps the band without its shadow; border off removes band, joints and separators, the headings stay', async ({ page }) => {
+    await demo(page);
+    await reference(page);
+    await fourDocks(page);
+    const seps = () => page.locator('.wc-dock > .wc-dock-sep').evaluateAll((els) => els.filter((e) => getComputedStyle(e).display !== 'none').map((e) => getComputedStyle(e).boxShadow));
+    // Scored separators: a dark line with a lit lip under it.
+    const scored = await seps();
+    expect(scored.length).toBeGreaterThan(0);
+    for (const b of scored) expect(b).toMatch(/0px 1px 0px/);
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'clear' } }));
+    await expect(page.locator('.wc-cockpit[data-dock-bg="clear"]')).toHaveCount(1);
+    // Nothing behind a heading when clear: no pool.
+    expect(await page.locator('.wc-pane[data-pane="map"] .wc-pane-head-t').evaluate((t) => getComputedStyle(t, '::before').display)).toBe('none');
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'themed', border: false } }));
+    await expect(page.locator('.wc-cockpit[data-dock-border="off"]')).toHaveCount(1);
+    expect(await seps()).toEqual([]);
+    expect(await page.locator('.wc-dock > :is(.wc-dock-edge, .wc-dock-joint)').evaluateAll((els) => els.filter((e) => getComputedStyle(e).display !== 'none').length)).toBe(0);
+    await expect(page.locator('.wc-pane[data-pane="map"] .wc-pane-head-t')).toBeVisible();
+  });
+
+  test("a heading's pool of light has faded out before the pane's edge: no step left of the title", async ({ page }) => {
+    await demo(page);
+    await reference(page);
+    await fourDocks(page);
+    const heads = await page.locator('.wc-cockpit > .wc-pane[data-docked][data-titled]').evaluateAll((ps) =>
+      ps.map((p) => {
+        const t = p.querySelector('.wc-pane-head-t')!;
+        const cs = getComputedStyle(t, '::before');
+        return { id: (p as HTMLElement).dataset.pane!, pane: p.getBoundingClientRect().x, poolLeft: t.getBoundingClientRect().x + parseFloat(cs.left), img: cs.backgroundImage };
+      }),
+    );
+    expect(heads.length).toBeGreaterThan(3);
+    for (const g of heads) {
+      // The pool's box starts inside the pane, so the pane's edge never cuts it.
+      expect(g.poolLeft, g.id).toBeGreaterThanOrEqual(g.pane - 0.01);
+      // An ellipse that ends transparent at its own box.
+      expect(g.img, g.id).toMatch(/^radial-gradient\((ellipse )?closest-side/);
+      expect(g.img, g.id).toMatch(/(transparent|rgba\(0, 0, 0, 0\))\)$/);
+    }
+  });
+
+  test('the edge handle lights its strip and arms in amber', async ({ page }) => {
+    await demo(page);
+    await reference(page);
+    await fourDocks(page);
+    const h = page.locator('.wc-handle[data-kind="edge"][data-dock="right"]').first();
+    const b = (await h.boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    const lines = page.locator('.wc-dock .wc-dock-edge[data-hot] > .wc-dock-edge-line');
+    await expect.poll(() => lines.count()).toBeGreaterThan(1);
+    const shown = await lines.evaluateAll((els) => els.map((e) => [getComputedStyle(e).display, getComputedStyle(e).backgroundColor]));
+    for (const [display, bg] of shown) {
+      expect(display).toBe('block');
+      expect(bg).not.toBe('rgba(0, 0, 0, 0)');
+    }
+    // Not hot: no line.
+    await page.mouse.move(700, 450);
+    await expect(lines).toHaveCount(0);
+  });
+});
+
+/** The device pixels of a joint box: `m[y][x]` as grey levels, the box `n` × `n`. */
+async function joint(page: Page, corner: string): Promise<{ n: number; m: number[][] }> {
+  const r = await page.locator(`.wc-dock-joint[data-corner="${corner}"]`).evaluate((e) => {
+    const b = e.getBoundingClientRect();
+    return { x: b.x, y: b.y, w: b.width, h: b.height, dpr: devicePixelRatio };
+  });
+  // A clip on whole CSS px round the box (a screenshot's clip is rounded), the box found in it by device px.
+  const clip = { x: Math.floor(r.x) - 1, y: Math.floor(r.y) - 1, width: Math.ceil(r.w) + 3, height: Math.ceil(r.h) + 3 };
+  const d = await devicePixels(page, clip);
+  const ox = Math.round((r.x - clip.x) * r.dpr);
+  const oy = Math.round((r.y - clip.y) * r.dpr);
+  const n = Math.round(r.w * r.dpr);
+  expect(Math.round(r.h * r.dpr)).toBe(n);
+  const m = Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => d.at(ox + x, oy + y).reduce((a, v) => a + v, 0) / 3));
+  return { n, m };
+}
+
+for (const dpr of [1, 2]) {
+  dprTest.describe(`Iron's joints at device scale ${dpr}`, () => {
+    dprTest.use({ dpr });
+
+    dprTest('the mitres are symmetric and have no seam along the diagonal', async ({ dprPage: page }) => {
+      await page.setViewportSize({ width: 1600, height: 900 });
+      await demo(page);
+      await expectDpr(page, dpr);
+      await reference(page);
+      await fourDocks(page);
+      // tl and br join two strips of the same profile: the box is symmetric about its diagonal
+      // through the frame's corner (tl: the main diagonal; br: the main diagonal too, the corner at its far end).
+      for (const corner of ['tl', 'br']) {
+        const { n, m } = await joint(page, corner);
+        expect(n).toBeGreaterThan(4);
+        for (let y = 0; y < n; y++)
+          for (let x = 0; x < n; x++) expect(Math.abs(m[y]![x]! - m[x]![y]!), `${corner} (${x}, ${y}) vs (${y}, ${x})`).toBeLessThanOrEqual(3);
+        // No seam: every pixel on the diagonal has the colour of a line it joins, one of its
+        // four neighbours (an antialiased cut through two half-covered arms leaves it darker than all).
+        for (let i = 0; i < n; i++) {
+          const d = m[i]![i]!;
+          const nb = [m[i]![i + 1], m[i + 1]?.[i], m[i]![i - 1], m[i - 1]?.[i]].filter((v): v is number => v !== undefined);
+          expect(Math.min(...nb.map((v) => Math.abs(v - d))), `${corner} diagonal ${i}: ${d} vs ${nb.join('/')}`).toBeLessThanOrEqual(3);
+        }
+      }
+    });
+  });
+}
+
+test.describe('stage pictures', () => {
+  // The current defaults (a new profile), as the owner sees them.
+  test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 1600, height: 900 } });
+  test.skip(!SHOTS, 'WC_SHOTS not set');
+
+  const shot = async (page: Page, name: string, hover?: { x: number; y: number }): Promise<void> => {
+    await expect(page.locator('.wc-pane-map .wc-pane-content')).toHaveAttribute('data-map-state', /^(ready|loaded)$/, { timeout: 15_000 });
+    await page.mouse.move(hover?.x ?? 500, hover?.y ?? 450);
+    await page.waitForTimeout(2500);
+    await page.screenshot({ path: `${SHOTS}/82-b-${name}.png` });
+  };
+
+  test('Iron: default (glass), themed, clear, border off, all docks, narrow, tints, hot edge', async ({ page }) => {
+    test.setTimeout(120_000);
+    test.skip(test.info().project.name !== 'chromium', 'chromium only');
+    await demo(page);
+    await shot(page, 'default');
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'themed' } }));
+    await shot(page, 'themed');
+    await fourDocks(page);
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'glass' } }));
+    await shot(page, 'all-docks');
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'themed' } }));
+    await shot(page, 'all-docks-themed');
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'clear' } }));
+    await shot(page, 'clear');
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { background: 'glass', border: false } }));
+    await shot(page, 'border-off');
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { border: true, background: 'themed', color: 'orange' } }));
+    await shot(page, 'tint-orange');
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { color: 'blue' } }));
+    await shot(page, 'tint-blue');
+    await page.evaluate(() => window.__wc!.settings.update({ dockLook: { color: 'black' } }));
+    const h = (await page.locator('.wc-handle[data-kind="edge"][data-dock="right"]').first().boundingBox())!;
+    await shot(page, 'hot-edge', { x: h.x + h.width / 2, y: h.y + h.height / 2 });
+    // The narrow case: two side docks leave too little room to type; the input row runs on under the right dock.
+    await page.setViewportSize({ width: 1200, height: 900 });
+    await page.evaluate(() =>
+      window.__wc!.settings.update((d) => {
+        for (const k of ['left', 'right', 'top', 'bottom'] as const) {
+          const D = d.layout.docks[k];
+          for (const l of D.lanes) l.panes = l.panes.filter((p) => p.id !== 'comm' && p.id !== 'timers');
+          D.lanes = D.lanes.filter((l) => l.panes.length > 0);
+        }
+        d.layout.docks.left.lanes = [{ size: 33, panes: [{ id: 'comm', desired: 12 }] }];
+      }),
+    );
+    await expect.poll(() => page.evaluate(() => window.__wc!.app.cockpit.layout?.inputSpan)).toBe('screen');
+    await shot(page, 'narrow');
+  });
+
+  for (const dpr of [1, 2]) {
+    test(`a joint at device scale ${dpr}`, async ({ browser, baseURL }) => {
+      test.skip(test.info().project.name !== 'chromium', 'chromium only');
+      const ctx = await browser.newContext({ deviceScaleFactor: dpr, viewport: { width: 1600, height: 900 }, storageState: { cookies: [], origins: [] }, ...(baseURL ? { baseURL } : {}) });
+      const page = await ctx.newPage();
+      await demo(page);
+      await reference(page);
+      await fourDocks(page);
+      await page.mouse.move(800, 450);
+      await page.waitForTimeout(500);
+      const j = await page.locator('.wc-dock-joint[data-corner="tl"]').evaluate((e) => {
+        const b = e.getBoundingClientRect();
+        return { x: b.x, y: b.y };
+      });
+      await page.screenshot({ path: `${SHOTS}/82-b-joint-dpr${dpr}.png`, clip: { x: Math.round(j.x) - 90, y: Math.round(j.y) - 50, width: 200, height: 120 } });
+      await ctx.close();
+    });
+  }
+});

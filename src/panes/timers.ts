@@ -440,7 +440,7 @@ export class TimersPane extends PaneShell {
   protected override render(): void {
     if (this.root.parentNode !== this.content) this.content.replaceChildren(this.root);
     const s = this.ctx.settings.get();
-    const shade = paneShade(s, 'timers');
+    const shade = paneShade(s, 'timers', this.docked);
     const now = this.ctx.now();
     const cells = this.ctx.cells.get();
     const ro = this.ctx.player === true;

@@ -161,6 +161,54 @@ test.describe('layout presets', () => {
     expect(errors).toEqual([]);
   });
 
+  test('the dock look (stage 82): a change through the Docks rows unmarks a preset unless it still matches; Previous layout gives the dock look back', async ({ page }) => {
+    const errors = watchErrors(page);
+    await demo(page);
+    await openPanes(page);
+    const docks = popup(page).locator('.wc-pop-docks');
+    const dockLook = async () => (await settings(page)).dockLook;
+    // The player's own layout, its docks green: kept in the undo slot by the first preset.
+    await docks.locator('.wc-dk-sw[data-value="green"]').click();
+    expect((await dockLook()).color).toBe('green');
+    await preset(page, 'standard').click();
+    await expect.poll(() => checked(page)).toEqual(['standard']);
+    expect(await dockLook()).toEqual({ theme: 'iron', color: 'black', border: true, background: 'glass' });
+    // Another colour is no preset; back to Plain is Standard again.
+    await docks.locator('.wc-dk-sw[data-value="red"]').click();
+    await expect.poll(() => checked(page)).toEqual([]);
+    await docks.locator('.wc-dk-sw[data-value="black"]').click();
+    await expect.poll(() => checked(page)).toEqual(['standard']);
+    // The same through the Dock popup on a docked heading.
+    await page.keyboard.press('Escape');
+    const comm = (await pane(page, 'comm').boundingBox())!;
+    await page.mouse.move(comm.x + comm.width / 3, comm.y + 4);
+    await pane(page, 'comm').locator('> .wc-pane-btn-dock').click();
+    await page.locator('.wc-pop-dock [data-value="themed"]').click();
+    await page.keyboard.press('Escape');
+    await openPanes(page);
+    await expect.poll(() => checked(page)).toEqual([]);
+    await docks.locator('[data-value="glass"]').click();
+    await expect.poll(() => checked(page)).toEqual(['standard']);
+    // Airy sets border off and clear, and leaves the colour: a colour change keeps it marked, the border does not.
+    await preset(page, 'airy').click();
+    await expect.poll(() => checked(page)).toEqual(['airy']);
+    expect(await dockLook()).toEqual({ theme: 'iron', color: 'black', border: false, background: 'clear' });
+    await expect(docks.locator('.wc-dk-tg')).toHaveAttribute('aria-checked', 'false');
+    await expect(docks.locator('[data-value="clear"]')).toHaveAttribute('aria-checked', 'true');
+    await docks.locator('.wc-dk-sw[data-value="blue"]').click();
+    await expect.poll(() => checked(page)).toEqual(['airy']);
+    await docks.locator('.wc-dk-tg').click();
+    await expect.poll(() => checked(page)).toEqual([]);
+    // Previous layout: the player's own layout (ADR 0175 addendum) with its green docks, and the rows follow it.
+    await previous(page).click();
+    await expect.poll(() => checked(page)).toEqual([]);
+    expect(await dockLook()).toEqual({ theme: 'iron', color: 'green', border: true, background: 'glass' });
+    await expect(docks.locator('.wc-dk-sw[data-value="green"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(docks.locator('[data-value="glass"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(page.locator('.wc-cockpit')).toHaveAttribute('data-dock-border', 'on');
+    expect(errors).toEqual([]);
+  });
+
   test('a script pane keeps its place and toggles; the popup on Paper', async ({ page }) => {
     await demo(page);
     // A floating script pane entry and its toggles, as a script would leave them.
