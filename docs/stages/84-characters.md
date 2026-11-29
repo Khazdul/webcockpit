@@ -436,8 +436,25 @@ latest text.
 
 - [x] Mockup rounds 1–3, round 3 approved (2026-11-29)
 - [x] This file and ADR 0180
-- [ ] A. Measure: played-time code, rent variants, %B/%b in the poll
-- [ ] B. Record, sync kind, collection, timeline
+- [x] A. Measure: played-time code, rent variants, %B/%b in the poll
+  (2026-11-29). `help info format` has `%P` (playtime in hours): the login
+  poll asks `%B | %b | %P` after the vitals. Seven rent samples (wardens,
+  a crouched orc, an innkeeper, a steward, a camp, an offer) in
+  `tests/fixtures/rent-lines.ts`; no "not enough money" line in any log.
+  The login answer is about 105 characters longer: `LOGIN_ANSWER_CHARS`
+  720; Rasta's 225 × 63 fits, 80 × 24 fits, 80 × 17 waits. ADR 0180
+  addendum "what part A measured".
+- [x] B. Record, sync kind, collection, timeline (2026-11-29). Kind
+  `character` open with no flag (an older client skips it: tested);
+  DB version 12, store `characters`; `src/gmcp/character-record.ts`
+  (record, merge, decode, timeline, rent reader, `CharacterCollector`),
+  `src/characters/store.ts`; App collects only in an account's space and
+  not in a replay; the sex bridge (`GameState.seedSex`). Unit tests
+  `character-record.test.ts` (32), `character-sync.test.ts` (4); e2e
+  `characters-record.spec.ts` (Rasta's log logged in → his record,
+  pushed and pulled by a second desktop; logged out → none). ADR 0180
+  addendum "part B as built". For part C: `CharacterStore.list()` and
+  `onSynced('character')` are there to read the records.
 - [ ] C. Start menu row and overview
 - [ ] D. Character page
 - [ ] E. Portrait page (picker refactor)

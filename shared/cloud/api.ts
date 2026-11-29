@@ -468,13 +468,13 @@ export const OTHER_SESSIONS = 'others';
  * kind, and so are the limits but for `lookImage`, which has a budget of
  * its own (`lookImages`, `lookImageMaxBytes`, `lookBytes`).
  */
-export const SYNC_KINDS = ['profile', 'script', 'scriptData', 'settings', 'run', 'exportDoc', 'comm', 'timers', 'lookImage', 'looks'] as const;
+export const SYNC_KINDS = ['profile', 'script', 'scriptData', 'settings', 'run', 'exportDoc', 'comm', 'timers', 'lookImage', 'looks', 'character'] as const;
 export type SyncKind = (typeof SYNC_KINDS)[number];
 /**
  * The kinds the server accepts whatever the flags. With the flag `runs` on
  * it accepts `run` and `exportDoc` as well (worker/sync.ts `openKinds`).
  */
-export const SYNC_KINDS_OPEN: readonly SyncKind[] = ['profile', 'script', 'settings', 'scriptData', 'comm', 'timers', 'lookImage', 'looks'];
+export const SYNC_KINDS_OPEN: readonly SyncKind[] = ['profile', 'script', 'settings', 'scriptData', 'comm', 'timers', 'lookImage', 'looks', 'character'];
 /** The kind of the own images (stage 80, ADR 0172): counted against the look limits, not the small items'. */
 export const LOOK_IMAGE_KIND: SyncKind = 'lookImage';
 

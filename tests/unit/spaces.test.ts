@@ -389,13 +389,17 @@ describe('database version 10', () => {
   });
 });
 
-describe('database version 11 (stage 80)', () => {
-  it('adds the empty looks and lookImages stores and keeps the runs', async () => {
+describe('database versions 11 (stage 80) and 12 (stage 84)', () => {
+  it('adds the empty looks, lookImages and characters stores and keeps the runs', async () => {
     const f = new IDBFactory();
     await version9(f);
     const db = await openWebcockpitDb(f, DB_NAME, { create: true });
-    expect(DB_VERSION).toBe(11);
-    expect(db.version).toBe(11);
+    expect(DB_VERSION).toBe(12);
+    expect(db.version).toBe(12);
+    expect([...db.objectStoreNames]).toContain(STORE.characters);
+    const c = db.transaction(STORE.characters, 'readonly').objectStore(STORE.characters);
+    expect(c.keyPath).toBeNull();
+    expect(await idbRequest(c.count())).toBe(0);
     expect([...db.objectStoreNames]).toEqual(expect.arrayContaining([STORE.runCloud, STORE.looks, STORE.lookImages]));
     const tx = db.transaction(['runs', STORE.looks, STORE.lookImages], 'readwrite');
     expect(await idbRequest(tx.objectStore('runs').getAll())).toHaveLength(1);

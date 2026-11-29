@@ -13,6 +13,7 @@ import type { Settings } from '../../settings/types';
 import type { ExportDoc } from '../../share/edits';
 import type { TimersRecord } from '../../timers/archive';
 import type { LookEntry } from '../../looks/store';
+import type { CharacterItem } from '../../gmcp/character-record';
 
 // --- Items ---
 
@@ -117,6 +118,8 @@ export interface ItemRecords {
   exportDoc: ExportDocItem;
   lookImage: LookImageItem;
   looks: LooksItem;
+  /** Stage 84 (ADR 0180): one record per character, local key the lowercase name. */
+  character: CharacterItem;
 }
 
 /** The kinds with a body format in this client. */

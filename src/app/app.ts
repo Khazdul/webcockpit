@@ -120,6 +120,8 @@ import { attachDirectory } from '../looks/directory-feed';
 import { pageDirectory } from '../looks/directory-app';
 import { OwnImages } from '../looks/images';
 import { currentSpace } from '../core/space';
+import { CharacterCollector } from '../gmcp/character-record';
+import { CharacterStore } from '../characters/store';
 import { OutputPane } from '../ui/output-pane';
 import { ClockStrip, STRIP_CELLS } from '../ui/clock-strip';
 import { MenuBar } from '../menubar/menubar';
@@ -338,6 +340,8 @@ export class App {
   readonly script: ScriptEngine;
   /** Character, group and clock state (src/gmcp/state.ts), shared with the panes. */
   readonly game: GameState;
+  /** The character records (stage 84, ADR 0180): collected in an account's space only; none in a log player. */
+  readonly characters: CharacterCollector | null;
   /** The hidden info poll (stage 77, ADR 0166); none in a log player. */
   readonly infoPoll: InfoPoll | null;
   /** The chosen looks (stage 80, ADR 0169), in the current space; none in a log player (it draws no looks). */
@@ -497,6 +501,17 @@ export class App {
         }),
       );
     }
+    // After the game state: its reset on a lost connection comes first, and the collector writes its draft.
+    this.characters = player
+      ? null
+      : new CharacterCollector({
+          bus,
+          game: this.game,
+          store: new CharacterStore(openDb),
+          now,
+          scheduler: opts.scheduler ?? realScheduler,
+          enabled: () => currentSpace().kind === 'account',
+        });
     this.settings = opts.settings ?? new SettingsStore({ factory: null, storage: null, win: null });
     this.profiles = opts.profiles ?? null;
     // Shared looks (stage 80 part E, ADR 0173): your report and the members'
@@ -784,6 +799,7 @@ export class App {
     // While the recorder still listens: what is held goes out.
     this.infoPoll?.dispose();
     this.session.dispose();
+    this.characters?.dispose();
     for (const u of this.unsubs.splice(0)) u();
     void this.writeBack?.flush();
     this.hostRef?.dispose();

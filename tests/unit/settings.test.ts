@@ -1021,7 +1021,7 @@ describe('database', () => {
     });
     const cap = await CaptureStore.open(factory);
     expect(cap.db.version).toBe(DB_VERSION);
-    expect([...cap.db.objectStoreNames].sort()).toEqual(['comm', 'exports', 'mapIds', 'maps', 'profiles', 'runChunks', 'runCloud', 'lookImages', 'looks', 'runEvents', 'runs', 'scriptData', 'scripts', 'settings', 'sync', 'syncMeta', 'timers'].sort());
+    expect([...cap.db.objectStoreNames].sort()).toEqual(['characters', 'comm', 'exports', 'mapIds', 'maps', 'profiles', 'runChunks', 'runCloud', 'lookImages', 'looks', 'runEvents', 'runs', 'scriptData', 'scripts', 'settings', 'sync', 'syncMeta', 'timers'].sort());
     expect((await cap.listRuns()).map((r) => r.runId)).toEqual(['A/1']);
     cap.close();
   });

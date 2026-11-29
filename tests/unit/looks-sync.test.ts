@@ -77,10 +77,10 @@ function deviceSpace(factory: IDBFactory, name = 'webcockpit-u-ole'): OpenDb {
 }
 
 describe('the kinds lists (N1)', () => {
-  it('both kinds are known and open on the server, synced by the client in the order lookImage, looks (last)', () => {
+  it('both kinds are known and open on the server, synced by the client in the order lookImage, looks (then stage 84 character)', () => {
     expect(SYNC_KINDS).toEqual(expect.arrayContaining(['lookImage', 'looks']));
     expect(SYNC_KINDS_OPEN).toEqual(expect.arrayContaining(['lookImage', 'looks']));
-    expect(SYNC_SPECS.map((s) => s.kind).slice(-2)).toEqual(['lookImage', 'looks']);
+    expect(SYNC_SPECS.map((s) => s.kind).slice(-3)).toEqual(['lookImage', 'looks', 'character']);
     expect(ITEM_SPECS.lookImage).toBe(lookImageSpec);
     expect(ITEM_SPECS.looks).toBe(looksSpec);
     // A copy not in the account keeps both (Log out's list), and they have words.

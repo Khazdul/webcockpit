@@ -15,6 +15,7 @@ export const SMALL_KIND_WORDS = [
   ['timers', 'timers'],
   ['looks', 'looks'],
   ['lookImage', 'own images'],
+  ['character', 'characters'],
 ] as const satisfies readonly (readonly [Unsynced['kind'], string])[];
 
 /** The names of the small kinds among `list`, in order, each once ("settings", "script data", "Comm history"; `timers` too unless left out). */

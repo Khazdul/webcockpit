@@ -51,6 +51,14 @@
 //               (`mergeLooks`: per name the newest `at`), so a choice made
 //               since the scan is kept and pushed next.
 //
+// The characters (stage 84, ADR 0180):
+//
+//   character   one row per character (store `characters`, out-of-line
+//               keys: the lowercase name), the record as it is
+//               (`characterFields`). A put is merged into what is stored
+//               (`mergeCharacter`), so a snapshot written since the scan
+//               is kept and pushed next.
+//
 // The last-writer kinds settings and scriptData skip a put or remove over
 // a value changed since the engine's scan (`list(kind, {scan})`): the
 // player's change is then pushed at the next round.
@@ -91,6 +99,7 @@ import { type TimersRecord, TimersArchive } from '../../timers/archive';
 import { deviceType } from '../device-info';
 import { COMM_DAY_PATTERN, ITEM_SPECS, itemHashes, lookImageFields, looksBody, runItemMeta } from '../sync/items';
 import { LOOKS_KEY, mergeLooks, parseLooks } from '../../looks/store';
+import { characterFields, characterKey, mergeCharacter } from '../../gmcp/character-record';
 import type { Body, CommItem, CommPieceRecord, LocalBatch, LocalItem, LocalItems, RunItem, SettingsItem, SyncMeta, SyncRecord, SyncRecords } from '../sync/types';
 import type { RunCloudRow, RunCloudStore, RunRows } from '../runs/types';
 import type { RunChunk, RunMeta } from '../../capture/store';
@@ -428,6 +437,20 @@ export function idbLocalItems(open: OpenDb, hooks: LocalHooks = {}, o: LocalOpti
       }
       return out;
     }
+    if (kind === 'character') {
+      const t = await tx(open, [STORE.characters], 'readonly');
+      const done = idbDone(t);
+      const os = t.objectStore(STORE.characters);
+      const [keys, rows] = await Promise.all([idbRequest(os.getAllKeys()), idbRequest(os.getAll()) as Promise<unknown[]>]);
+      await done;
+      const out: LocalItem[] = [];
+      rows.forEach((r, i) => {
+        const it = characterFields(r);
+        // A row under another key than its name's is no item (never written so).
+        if (it && keys[i] === characterKey(it.name)) out.push({ key: characterKey(it.name), body: it as unknown as Body });
+      });
+      return out;
+    }
     if (kind === 'looks') {
       const t = await tx(open, [STORE.looks], 'readonly');
       const done = idbDone(t);
@@ -518,6 +541,22 @@ export function idbLocalItems(open: OpenDb, hooks: LocalHooks = {}, o: LocalOpti
       for (const b of batch.put) {
         const it = lookImageFields(b);
         if (it) os.put(it);
+      }
+      await done;
+      return undefined;
+    }
+    if (kind === 'character') {
+      const t = await tx(open, [STORE.characters], 'readwrite');
+      const done = idbDone(t);
+      const os = t.objectStore(STORE.characters);
+      for (const key of batch.remove) os.delete(key);
+      for (const b of batch.put) {
+        const it = characterFields(b);
+        if (!it) continue;
+        const key = characterKey(it.name);
+        // Merged into what is stored now: a snapshot or a note written since the scan stays.
+        const cur = characterFields(await idbRequest(os.get(key)));
+        os.put(cur ? mergeCharacter(cur, it) : it, key);
       }
       await done;
       return undefined;

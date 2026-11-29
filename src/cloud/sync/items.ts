@@ -20,6 +20,7 @@ import { SETTINGS_VERSION } from '../../settings/types';
 import { normalizeExportDoc } from '../../share/edits';
 import { toBase64Url } from '../crypto/base64url';
 import { LOOKS_KEY, mergeLooks, parseLooks } from '../../looks/store';
+import { CHARACTER_VERSION, type CharacterItem, characterFields, characterKey, mergeCharacter } from '../../gmcp/character-record';
 import type { Body, CommItem, CommPieceRecord, ExportDocItem, ItemKind, LookImageItem, LooksItem, ProfileItem, RunItem, ScriptDataItem, ScriptItem, SettingsItem, TimersItem } from './types';
 
 /**
@@ -451,6 +452,32 @@ export const looksSpec: KindSpec = {
   },
 };
 
+// --- Characters (stage 84, ADR 0180) ---
+
+/**
+ * `character`: one item per character, keyed by the lowercase name; merged
+ * per part (src/gmcp/character-record.ts `mergeCharacter`): the snapshot
+ * and the notes by their newest `at`, the timeline as a union by key.
+ */
+export const characterSpec: KindSpec = {
+  kind: 'character',
+  version: CHARACTER_VERSION,
+  policy: 'merge',
+  key: (b) => characterKey((b as unknown as CharacterItem).name),
+  decode(raw) {
+    const r = checkVersion(raw, CHARACTER_VERSION);
+    if ('refused' in r) return r.refused;
+    const body = characterFields(r.fields);
+    return body ? { ok: true, body: body as unknown as Body } : UNREADABLE;
+  },
+  merge(local, remote) {
+    const l = characterFields(local);
+    const r = characterFields(remote);
+    if (!l || !r) return (r ?? l ?? remote) as unknown as Body;
+    return mergeCharacter(l, r) as unknown as Body;
+  },
+};
+
 /** Every kind this client syncs, by kind. */
 export const ITEM_SPECS: Readonly<Record<ItemKind, KindSpec>> = {
   profile: profileSpec,
@@ -463,14 +490,16 @@ export const ITEM_SPECS: Readonly<Record<ItemKind, KindSpec>> = {
   exportDoc: exportDocSpec,
   lookImage: lookImageSpec,
   looks: looksSpec,
+  character: characterSpec,
 };
 
 /**
  * The kinds the app syncs without the flag `runs`, in the order a sync
  * handles them (ADR 0152, ADR 0172): profile, script, settings, scriptData,
- * timers, comm, lookImage, looks (an image before the looks that name it).
+ * timers, comm, lookImage, looks (an image before the looks that name it),
+ * character (stage 84, ADR 0180).
  */
-export const SYNC_SPECS: readonly KindSpec[] = [profileSpec, scriptSpec, settingsSpec, scriptDataSpec, timersSpec, commSpec, lookImageSpec, looksSpec];
+export const SYNC_SPECS: readonly KindSpec[] = [profileSpec, scriptSpec, settingsSpec, scriptDataSpec, timersSpec, commSpec, lookImageSpec, looksSpec, characterSpec];
 
 /** The kinds of runs in the cloud (ADR 0153), after the others: run, exportDoc. */
 export const RUN_SPECS: readonly KindSpec[] = [runSpec, exportDocSpec];

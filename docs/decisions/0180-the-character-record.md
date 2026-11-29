@@ -113,3 +113,61 @@ list of its characters, and the server sees only encrypted blobs.
   quote, so an `offer` records nothing. `lasts` is the words as sent
   ("at least nineteen years", "ten months", "a very long time"); a camp's
   rent has `camp: true` and a price of nothing.
+
+## Addendum (2026-11-29): part B as built
+
+- **An older client skips the kind.** The 0.25.0 engine reads a pulled
+  item of a kind it has no spec for as `newer`: it keeps the blob in its
+  sync record, emits nothing, and its rounds never visit the kind, so the
+  sync ends `synced`, not `update` (`remote.ts` accepts any kind string in
+  `/changes`). Once updated, the retry of `newer` records reads the blob
+  it kept. Tested in `tests/unit/character-sync.test.ts` with the specs of
+  0.25.0. **So no flag:** the kind is open from this release.
+- **Collected only in an account's space**: `CharacterCollector`'s
+  `enabled` is `currentSpace().kind === 'account'`. That needs the flag
+  `sync` too (without it a login does not change space). In a replay
+  nothing is collected (the replay flag of `conn.state`). The device's
+  database has the store (one schema for both, version 12) but it stays
+  empty.
+- **Local store**: `characters`, out-of-line keys (the lowercase name).
+  `CharacterStore.update` reads, applies and writes in one transaction;
+  the sync adapter merges a put into what is stored (`mergeCharacter`),
+  as `looks` does. The kind is not "in use" during play: a merge loses
+  nothing.
+- **The draft.** The collector rebuilds its snapshot at every change of
+  the game state (`char`, `info`, Room.Info, the rent and played lines)
+  and writes it at the moments of point 5. A lost connection resets the
+  game state before the collector hears of it, so the last draft is what
+  the disconnect writes.
+- **"A change"** is a change of the snapshot without its times, the room
+  and `played.at` (`snapshotSignature`). A change inside the 5 minutes
+  after the last write is written when they end; a rent and the leaving
+  moments are written at once, but never two writes within 2 s (a rent
+  then the disconnect it causes become one or two writes).
+- **A snapshot write keeps what it lacks**: the new snapshot is laid over
+  the one before (`mergeSnapshot`), so a connection whose login poll did
+  not answer still keeps %B/%b from before.
+- **Level** is the poll's `%l`, else the level of Char.Vitals' xp, else
+  Char.StatusVars'. `toNext` is from StatusVars' `next-level-xp` and
+  `next-level-tp` (less the xp and tp, never below 0), else the level
+  tables. `height` and `weight` are written back into MUME's words from
+  the numbers the poll read ("four feet eleven", "eight stone and five
+  pounds"): the answer's own text is not kept.
+- **Timeline details** left open by the spec: the citizen entries use
+  `%c`'s words ("Became a citizen of GoblinTown"); `trained` records a
+  rise only (a fall is the rounding at an age's change) and only while
+  `%b` is unchanged; `reroll` needs both `%b`s, and no entry when `%B`
+  itself differs; `fame` and `alignment` need a known value before; a rent
+  reads "Rented at the <room>, <area>" (no "the" when the room's name
+  starts with an article) and a camp "Camped at …". All entries of one
+  write carry the snapshot's `at`.
+- **The sex bridge**: at a character's first Char.Name of a connection the
+  collector reads the record; when the game knows no sex for it,
+  `GameState.seedSex` takes the record's (and remembers it in
+  `SexMemory`), so `sexNeeded()` is false and the login poll sends no
+  probe. A probe's answer, or a typed `info`'s sex line, is in the next
+  snapshot (`game.sex`).
+- **Syncing** rides the play schedule (a write during play does not push
+  at 5 s, like Comm and timers); off play a write notes `character` and is
+  pushed 5 s later. A pulled change is noted (`noteSynced('character')`)
+  for the pages of part C.
