@@ -462,11 +462,31 @@ Are the headings right (size, case, the dim pool behind the title)?
   can write the settings back without the dock look; the next load then
   shows the default dock again. Close old tabs after the update.
 
-**Not built or not yet on `main`** (see "Status at the end of the night"
-below): the weather on the dock edge (part D), the Light and Braid
-themes (E1, E2), Paper counterparts (F; until then Paper has the plain
-base look, readable but unfinished), the player/replay pass and the
-headed performance numbers (G).
+**Also on `main` (D, E1, E2): the weather on the edge, Light and Braid.**
+
+7. **Themes.** The Dock popup and the Panes popup now have a Theme row:
+   Iron, Braid, Light. Try each in Themed / Glass / Clear, with the
+   border on and off, in Plain and in a warm and a cool colour.
+   - Braid: the bold braid floats over the game; the dock's surface is
+     cut along the braid's own outline, so the game shows between the
+     strands.
+   - Light: one quiet hairline toward the game whose light dies away
+     into the dock; no pool behind the titles; on Plain the line is the
+     lantern's light iron grey.
+8. **Weather** (turn it on, try snow, rain and a sunrise): glints and
+   light land on the dock's edge, not on each docked pane. Snow clings
+   sparsely down the side edges, because no dock has a top edge toward
+   the game in the usual layouts (a choice made in the night: say if
+   you would rather have no snow there). Dock shadows and rivulets are
+   not built.
+
+What you are asked: do Braid and Light read like mocks 32 and 33? Is
+the snow on the side edges welcome?
+
+**Not built or not yet on `main`** (see the session log in
+`progress.md`): Paper counterparts (F; until they land, Paper has the
+plain base look, readable but unfinished), the player and replay pass
+and the headed performance numbers (G).
 
 ## Owner feedback
 
