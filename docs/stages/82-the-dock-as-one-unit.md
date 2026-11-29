@@ -219,9 +219,9 @@ Details, files and tests for every part are in the plan file.
       three backgrounds, border off, grips. Screenshots.
 - [x] **C** Settings UI: the Dock button and its popup, the "Docks"
       section of the Panes popup, preset values.
-- [ ] **D** Weather: the `rims` protocol and the worker.
-- [ ] **E1** Light, dark.
-- [ ] **E2** Braid, dark: generator, masks, the contour cut (spike
+- [x] **D** Weather: the `rims` protocol and the worker.
+- [x] **E1** Light, dark.
+- [x] **E2** Braid, dark: generator, masks, the contour cut (spike
       first).
 - [ ] **F** Paper counterparts of the built themes.
 - [ ] **G** Player and replay e2e, screenshot scripts, performance
@@ -356,6 +356,55 @@ A full run takes about 32 minutes.
   `keymanager.spec.ts` and `pane-buttons.spec.ts` met the Firefox
   `:hover` quirk again and now move the pointer out and back until the
   pane is hovered (10/10 on repeat).
+**D (weather)**
+
+- Each dock is one entry `dock:<id>` with `rims` (its game- and
+  input-facing stretches), sent first; docked panes stay borderless
+  entries without a fill. Glints, beam hits, the sun's lift, rain
+  splashes, drips, eaves, lightning ledges and fog wisps only land on
+  rims; dock shadows, the weaker beam inside a dock and rivulets are
+  skipped.
+- Snow: no dock has a visible top rim in the usual layouts (side docks
+  face the game sideways, the bottom dock's top lies under the input
+  row), so snow clings sparsely down the band's game-side edge
+  (`makeCling` in `worker/weather.ts`); top rims get the normal dusting.
+- Border off: the dock is treated as a borderless pane is today (no lit
+  rim, no snow, no glints); its tint still shows. A clear dock keeps its
+  lit edge but is not glass.
+- Checked on Iron's real band after the merge: glints and snow sit on
+  it at dpr 1.
+
+**E1 (Light)**
+
+- On Plain the line is iron grey `oklch(0.7 0.008 80)` at 28 %, the
+  separators at 9 % (the mock's numbers); other tints the lamp at 24 % /
+  8 %; clear over the weather 36 / 16.
+- The light hangs on the edge strips and the joints (a quarter circle
+  round each game corner), not on the surface, because the surface does
+  not know where the corners are; with the border off those elements
+  still draw, carrying only the light.
+- Lines are placed by translation, not offsets: at dpr 2 Chromium drew a
+  fractional `bottom` a device px off. The base look's line uses
+  `bottom` and may show the same (not changed).
+- Titles mixed case, as Iron.
+
+**E2 (Braid)**
+
+- The spike kept the real contour clip (`clip-path: path(evenodd, …)` on
+  the surface with its blur): no artefacts, the same headless frame rate
+  as a straight clip in Chromium and Firefox. The fallback was not
+  needed.
+- The braid fills the whole strip (A1's "E less a hairline" looked
+  thinner than the mock); the edge line keeps the strip's last px.
+- The contour is sampled over the whole 8-period tile, so it follows
+  every eye's jitter; touching strips on one line form one run of whole
+  periods, so the phase carries through the game-to-input joint.
+- Iron's paper, separator and heading rules are repeated under Braid's
+  attribute (folding both into `:is()` is a later tidy-up).
+- The theme order in the popup is Iron, Braid, Light.
+- Clear's halo is a `drop-shadow` filter on the strips; its Firefox cost
+  is not measured (part G).
+
 - **A1–C merged to `main`** after the second full e2e on `stage-82`:
   2260 passed, 7 failed, of which six pass alone (`menubar:163`,
   `settings-popup:213`, `share-link:230` in Firefox; `looks-directory:102`,
