@@ -112,3 +112,6 @@ copy them as is.
    hairline, darker game half, lighter pane half, dark hairline), which
    is what gives the ribbed look; the pixels now match round 1.
    Republished, out for review.
+5. Then: Ljuskant's lines less bright, both the one toward the game
+   and the ones inside. 33 now draws them at about two thirds of 22's
+   strength in every tint and state. Republished.
