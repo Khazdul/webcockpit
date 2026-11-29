@@ -286,3 +286,40 @@ export function unconfirmedAffects(): string[] {
     .filter(([, p]) => p.confirmed === false)
     .map(([n]) => n);
 }
+
+// ------------------------------------------------- spells, stored, charmies
+// Stage 86 (spells as stones): the Spells pane's own groups as stones. The
+// picks land in SPELL_STONE and CHARM_STONE (stage 86 part I, the round 3
+// page `notes/research/stone-icons/round3.html`); until then the generics.
+
+/** A spell (the Spells group and Stored: one icon per spell name, lower case) → its pick. */
+export const SPELL_STONE: Readonly<Record<string, StonePick>> = {};
+
+/** A charmie (its name, lower case: `enslaved shadow`, `wood elf`, …) → its pick. */
+export const CHARM_STONE: Readonly<Record<string, StonePick>> = {};
+
+/** The generic icon of the Spells pane's groups as stones. */
+export const GENERIC_SPELL_STONE = {
+  spell: 'spell',
+  stored: 'spell',
+  charm: 'charm',
+} as const satisfies Record<string, IconName>;
+
+const SPELL_MEMO: Record<'spell' | 'stored', Map<string, IconName>> = { spell: new Map(), stored: new Map() };
+
+/** A spell's icon, in the Spells group or Stored: its pick, else the group's generic. */
+export function spellStoneIcon(name: string, group: 'spell' | 'stored'): IconName {
+  const memo = SPELL_MEMO[group];
+  let icon = memo.get(name);
+  if (icon === undefined) {
+    icon = usable(SPELL_STONE[name.trim().toLowerCase()]) ?? GENERIC_SPELL_STONE[group];
+    memo.set(name, icon);
+  }
+  return icon;
+}
+
+/** A charmie's icon: its pick by name (articles stripped), else the generic charmie. */
+export function charmStoneIcon(name: string): IconName {
+  const n = name.trim().toLowerCase().replace(/^(a|an|the) /, '');
+  return usable(CHARM_STONE[n]) ?? GENERIC_SPELL_STONE.charm;
+}
