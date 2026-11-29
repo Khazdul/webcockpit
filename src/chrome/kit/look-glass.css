@@ -163,6 +163,14 @@
   height: 13px;
 }
 
+/* A small figure after the label (Runs 23; stage 84). */
+.wc-lk-btn-n {
+  margin-left: 2px;
+  font: 11px/1 var(--lk-mono);
+  letter-spacing: 0;
+  color: var(--lk-dim);
+}
+
 /* Icon-only: square (its `title` is its name). */
 .wc-lk-btn.is-icon {
   width: 34px;

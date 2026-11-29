@@ -55,6 +55,8 @@ export interface GlassButtonProps {
   icon?: IconName | IconDraw;
   /** The icon after the label (Next →). */
   iconAfter?: boolean;
+  /** A small figure after the label, in the dim mono (Runs 23; stage 84). */
+  note?: string;
   /** Keep the icon on the phone (glass buttons drop their icons there). */
   keepIcon?: boolean;
   /** `data-btn` (tests and the page's own lookups). */
@@ -107,6 +109,7 @@ export function GlassButton(p: GlassButtonProps): VNode {
     >
       {!p.iconAfter && icon}
       {p.label !== undefined && <KeyLabel text={p.label} letter={p.letter} />}
+      {p.note !== undefined && <small class="wc-lk-btn-n">{p.note}</small>}
       {p.iconAfter && icon}
     </button>
   );

@@ -72,7 +72,9 @@ export type IconName =
   | 'cloudOff'
   // Stage 64 C1 (round 12's glyphs): share links.
   | 'link'
-  | 'flag';
+  | 'flag'
+  // Stage 84 (the characters mockups, round 3), 18 × 18: a cameo (the start menu's Characters row, a character's Portrait).
+  | 'cameo';
 
 /** A page's own line icon: its drawing (paths, stroke: currentColor) and its viewBox side (default 16). */
 export type IconDraw = { draw: ComponentChildren; box?: number };
@@ -241,6 +243,14 @@ export const ICONS: Record<IconName, ComponentChildren> = {
   // Stage 64 C1 (round 12's glyphs), 16 × 16: a chain link (share links), a flag (a hidden run; Report).
   link: <path d="M6.6 9.4 9.4 6.6M7.3 4.6 8.5 3.4a2.7 2.7 0 0 1 3.8 3.8L11.1 8.4M8.7 11.4 7.5 12.6a2.7 2.7 0 0 1-3.8-3.8L4.9 7.6" />,
   flag: <path d="M4 14V2.6M4 3.2h7.6L9.8 5.9l1.8 2.8H4" />,
+  // Stage 84, 18 × 18: a framed head and shoulders.
+  cameo: (
+    <>
+      <rect x="2.5" y="1.75" width="13" height="14.5" rx="2" />
+      <circle cx="9" cy="7" r="2.6" />
+      <path d="M4.6 16.2c.4-2.9 2.2-4.4 4.4-4.4s4 1.5 4.4 4.4" />
+    </>
+  ),
 };
 
 /** The size of each icon's drawing (its viewBox side): the start menu's are 18 (door 22), the skip buttons 24, the rest 16. */
@@ -253,6 +263,7 @@ const ICON_BOX: Partial<Record<IconName, number>> = {
   quill: 18,
   info: 18,
   key: 18,
+  cameo: 18,
   back10: 24,
   fwd10: 24,
 };

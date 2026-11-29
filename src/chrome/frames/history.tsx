@@ -199,23 +199,27 @@ function useOffline(): boolean {
  * not kept across a change. The run log and the Spotlights viewer stand
  * over the tab they were opened from, so Back returns to it.
  */
-export const HistoryFrame = lookFrame(function HistoryFrame(p: { tab?: HistoryTab }): VNode {
+export const HistoryFrame = lookFrame(function HistoryFrame(p: { tab?: HistoryTab; character?: string }): VNode {
   const [tab, setTab] = useState<HistoryTab>(p.tab ?? 'sessions');
   const value = useMemo((): HistoryTabsValue => ({ tab, go: setTab }), [tab]);
   return (
     <HistoryTabsCtx.Provider value={value}>
-      {tab === 'sessions' ? <SessionsPage key="sessions" /> : tab === 'spotlights' ? <SpotlightsTab key="spotlights" /> : <DiaryPage key="diary" />}
+      {tab === 'sessions' ? <SessionsPage key="sessions" character={p.character} /> : tab === 'spotlights' ? <SpotlightsTab key="spotlights" /> : <DiaryPage key="diary" />}
     </HistoryTabsCtx.Provider>
   );
 });
 
-/** Opens History on `tab` (default Sessions) over the current frame. */
-export function openHistory(nav: Nav, tab: HistoryTab = 'sessions'): void {
-  nav.push(<HistoryFrame tab={tab} />);
+/**
+ * Opens History on `tab` (default Sessions) over the current frame;
+ * `character`: Sessions filtered to that character's pill (a character
+ * page's Runs, stage 84), any case. All takes the filter off.
+ */
+export function openHistory(nav: Nav, tab: HistoryTab = 'sessions', o: { character?: string } = {}): void {
+  nav.push(o.character ? <HistoryFrame tab={tab} character={o.character} /> : <HistoryFrame tab={tab} />);
 }
 
 /** The Sessions tab: the History page of stage 45, under History's tab strip. */
-export function SessionsPage(): VNode {
+export function SessionsPage(p: { character?: string | undefined } = {}): VNode {
   const { runs, openRunLog } = useServices();
   const nav = useNav();
   const isTop = useIsTop();
@@ -228,7 +232,7 @@ export function SessionsPage(): VNode {
   const [cloudFig, setCloudFig] = useState(() => runsView().cloud);
   const offline = useOffline();
   const [fetching, setFetching] = useState<{ id: string; done: number; total: number } | null>(null);
-  const [filter, setFilter] = useState<string | null>(null);
+  const [filter, setFilter] = useState<string | null>(p.character ?? null);
   const [sort, setSort] = useState<HistorySort>(DEFAULT_HISTORY_SORT);
   const [cursorId, setCursorId] = useState<string | null>(null);
   const [cursorIdx, setCursorIdx] = useState(0);
@@ -304,7 +308,7 @@ export function SessionsPage(): VNode {
   // Pills: All + one per character with sessions. A filter whose last
   // session went falls back to All.
   const names = useMemo(() => pillNames(all ?? []), [all]);
-  const pill = filter !== null && names.includes(filter) ? filter : null;
+  const pill = filter === null ? null : (names.find((n) => n.toLowerCase() === filter.toLowerCase()) ?? null);
   const pillIdx = pill === null ? 0 : names.indexOf(pill) + 1;
 
   // Sorted once per change of the list, the pill or the sort (not per key).

@@ -9,7 +9,8 @@
 // profile's name, Scripts, History) and *everybody's* (Community), and
 // About as the panel's last, quiet row. Each row has a small line icon
 // (About none). Keys: ↑↓ (and Tab), Home / End, Enter / Space, and the
-// shortcut letter marked in each label (E P S H C A); the owner row's U
+// shortcut letter marked in each label (E R P S H C A; R is Characters',
+// stage 84: under the owner row, logged in, with its count); the owner row's U
 // works unseen (its texts hold no u). L and the old C (Spotlights,
 // Credits) are gone: Spotlights and the Diary are tabs of History. The
 // mouse selects on hover and activates on a click; a tap activates. No
@@ -96,6 +97,7 @@ export interface StartItem extends MenuItem {
 
 const ICONS: Partial<Record<StartRowKey, IconName>> = {
   enter: 'door',
+  characters: 'cameo',
   profile: 'person',
   scripts: 'scroll',
   history: 'hourglass',
@@ -105,6 +107,7 @@ const ICONS: Partial<Record<StartRowKey, IconName>> = {
 const LABELS: Record<StartRowKey, string> = {
   enter: 'Enter MUME',
   owner: 'Account',
+  characters: 'Characters',
   profile: 'Profile',
   scripts: 'Scripts',
   history: 'History',
@@ -132,7 +135,10 @@ export const StartMain = lookFrame(function StartMain(p: StartMainProps): VNode 
   // Community (stage 65): the flags `share` and `gallery`, the counter, the lazy page.
   const community = useCommunityRow(isTop);
   const openCommunityPage = useCommunityPage(nav);
-  const entries = startMenu({ owner: account !== null, scripts: !!services.scripts, community });
+  // Characters (stage 84): logged in, in the account's space; the count of its records.
+  const characters = useCharactersRow(account?.name ?? null, isTop);
+  const openCharactersPage = useCharactersPage(nav);
+  const entries = startMenu({ owner: account !== null, characters, scripts: !!services.scripts, community });
   const sync = useSyncView(services, nav, isTop);
   // Runs in the cloud (stage 63 C2): "does not fit" where the save was asked (after an Exit: here), the move's line.
   useDoesNotFit(nav);
@@ -148,6 +154,7 @@ export const StartMain = lookFrame(function StartMain(p: StartMainProps): VNode 
     enter: { activate: p.onEnter },
     // What a press opens is the model's (`opens`): Log in for a guest, the Account page logged in.
     owner: owner ? { owner, activate: () => openAccount(owner.opens) } : {},
+    characters: { ...(characters && characters.count > 0 ? { note: String(characters.count) } : {}), activate: openCharactersPage },
     profile: { note: profile, activate: () => nav.push(<ProfileFrame />) },
     scripts: { activate: () => nav.push(<ScriptsFrame />) },
     history: { activate: () => openHistory(nav) },
@@ -531,6 +538,52 @@ function useWatchReturn(openAccount: (opens: OwnerView['opens']) => void): void 
       if (s.enabled === true) openAccount('login');
     });
   }, []);
+}
+
+// ------------------------------------------------------------ Characters (stage 84)
+
+/**
+ * The Characters row (stage 84 §3, ADR 0180): shown only while somebody
+ * is logged in and the page is in that account's space (a guest has no
+ * characters); its note is the count of the records ("10"), none while
+ * there are none. The count is read when the menu is the top frame and
+ * after every write of a record (the sync's pull, another tab's).
+ */
+function useCharactersRow(name: string | null, isTop: boolean): { count: number } | null {
+  const on = name !== null && currentSpace().kind === 'account';
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!on || !isTop) return;
+    let live = true;
+    const read = (): void => {
+      void import('../../characters/page-data').then((m) => m.characterStore().count()).then((c) => live && setN(c), () => {});
+    };
+    read();
+    const offP = import('../../characters/page-data').then((m) => m.onCharactersChanged(read));
+    return () => {
+      live = false;
+      void offP.then((off) => off());
+    };
+  }, [on, isTop]);
+  return on ? { count: n } : null;
+}
+
+/** Opens the Characters overview (in the account pages' chunk, as Community). */
+function useCharactersPage(nav: ReturnType<typeof useNav>): () => void {
+  const loading = useRef(false);
+  return () => {
+    if (loading.current) return;
+    loading.current = true;
+    const depth = nav.depth();
+    void import('./account')
+      .then((m) => {
+        if (nav.depth() === depth) m.openCharacters(nav);
+      })
+      .catch(() => nav.flash('The Characters page could not be loaded. Check the connection and try again.', 'fail'))
+      .finally(() => {
+        loading.current = false;
+      });
+  };
 }
 
 // ------------------------------------------------------------ Community (stage 65 C1)

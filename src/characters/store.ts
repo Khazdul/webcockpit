@@ -44,6 +44,19 @@ export class CharacterStore implements CharacterStorePort {
     }
   }
 
+  /** How many records there are (the start menu's row); 0 without a database. */
+  async count(): Promise<number> {
+    try {
+      const t = (await this.open()).transaction(STORE.characters, 'readonly');
+      const done = idbDone(t);
+      const n = await idbRequest(t.objectStore(STORE.characters).count());
+      await done;
+      return n;
+    } catch {
+      return 0;
+    }
+  }
+
   async get(key: string): Promise<CharacterItem | null> {
     try {
       const t = (await this.open()).transaction(STORE.characters, 'readonly');
@@ -65,6 +78,28 @@ export class CharacterStore implements CharacterStorePort {
       os.put(next, key);
       await done;
       noteStored('character');
+      return next;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Changes a record that is there (the page's notes, part D): `fn` gets
+   * it and returns the new one; a record that is gone (removed on another
+   * device meanwhile) is not made again. Resolves to what was written, or
+   * null.
+   */
+  async edit(key: string, fn: (cur: CharacterItem) => CharacterItem): Promise<CharacterItem | null> {
+    try {
+      const t = (await this.open()).transaction(STORE.characters, 'readwrite');
+      const done = idbDone(t);
+      const os = t.objectStore(STORE.characters);
+      const cur = characterFields(await idbRequest(os.get(key)));
+      const next = cur ? fn(cur) : null;
+      if (next) os.put(next, key);
+      await done;
+      if (next) noteStored('character');
       return next;
     } catch {
       return null;

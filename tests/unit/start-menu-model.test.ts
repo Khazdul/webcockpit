@@ -29,6 +29,14 @@ describe('the start menu: its forms', () => {
     ]);
   });
 
+  it('stage 84: Characters directly under the owner row, only with it and logged in (a count, even 0)', () => {
+    expect(shape({ owner: true, characters: { count: 10 }, scripts: true, community: null })).toEqual(['enter', '──', 'owner', 'characters', 'profile', 'scripts', 'history', 'about']);
+    expect(shape({ owner: true, characters: { count: 0 }, scripts: true, community: null })).toContain('characters');
+    expect(shape({ owner: true, characters: null, scripts: true, community: null })).not.toContain('characters');
+    expect(shape({ owner: false, characters: { count: 3 }, scripts: true, community: null })).not.toContain('characters');
+    expect(startRows({ owner: true, characters: { count: 1 }, scripts: true, community: { count: 0 } }).map((r) => r.letter)).toEqual(['e', 'u', 'r', 'p', 's', 'h', 'c', 'a']);
+  });
+
   it('gallery without accounts: Community and its rule, no owner row', () => {
     expect(shape({ owner: false, scripts: true, community: { count: 0 } })).toEqual(['enter', '──', 'profile', 'scripts', 'history', '──', 'community', 'about']);
   });

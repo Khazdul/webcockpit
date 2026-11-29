@@ -9,6 +9,7 @@
 //   play         Enter MUME                       E
 //   ──◆──
 //   mine         the owner row (flag `accounts`)  U (not shown)
+//                Characters (<count>)             R (logged in, in the account's space; stage 84)
 //                Profile (<the profile>)          P
 //                Scripts                          S
 //                History                          H
@@ -22,13 +23,15 @@
 // nothing.
 
 /** A row's key: its `data-key` and the menu cursor's identity. */
-export type StartRowKey = 'enter' | 'owner' | 'profile' | 'scripts' | 'history' | 'community' | 'about';
+export type StartRowKey = 'enter' | 'owner' | 'characters' | 'profile' | 'scripts' | 'history' | 'community' | 'about';
 
 export type StartEntry = { kind: 'row'; key: StartRowKey; letter: string } | { kind: 'rule' };
 
 export interface StartMenuInput {
   /** The owner row is shown (the flag `accounts` is on and the row has come in). */
   owner: boolean;
+  /** The Characters row (stage 84): logged in, in the account's space; its count of records. null: not shown. */
+  characters?: { count: number } | null;
   /** The Scripts row (the shell always has the script library; some tests mount the page without it). */
   scripts: boolean;
   /** Community is shown (the flag `gallery`, stage 65); null: not shown. */
@@ -39,6 +42,7 @@ export interface StartMenuInput {
 export const START_LETTERS: Readonly<Record<StartRowKey, string>> = {
   enter: 'e',
   owner: 'u',
+  characters: 'r',
   profile: 'p',
   scripts: 's',
   history: 'h',
@@ -52,6 +56,7 @@ const row = (key: StartRowKey): StartEntry => ({ kind: 'row', key, letter: START
 export function startMenu(input: StartMenuInput): StartEntry[] {
   const out: StartEntry[] = [row('enter'), { kind: 'rule' }];
   if (input.owner) out.push(row('owner'));
+  if (input.owner && input.characters) out.push(row('characters'));
   out.push(row('profile'));
   if (input.scripts) out.push(row('scripts'));
   out.push(row('history'));
