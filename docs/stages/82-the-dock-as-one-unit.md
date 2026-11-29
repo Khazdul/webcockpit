@@ -4,8 +4,9 @@ This stage is not a spec §5 row. The owner asked for it on 2026-11-28
 and approved the look on 2026-11-29 after four mockup rounds.
 
 **Status: planned, not started.** It is meant to be built in one long
-unattended session (a night run), together with two unrelated stages
-that have their own stage files. Everything a fresh session needs is in
+unattended session (a night run) that builds this stage alone (the
+owner, 2026-11-29: the other things he had in mind wait until this is
+finished). Everything a fresh session needs is in
 this file, in `82-the-dock-as-one-unit-plan.md` (the technical plan) and
 in ADR 0178.
 
@@ -160,11 +161,13 @@ with one Dock button), and they give the freed column to the game.
   not get done, each built theme must still be readable on Paper (the
   base look in A3 is derived from the page's tokens for that reason),
   and the test guide says Paper is unfinished.
-- **The night's order.** If a night-run file exists (the owner prepares
-  one with the other two stages; look for it in `docs/stages/` and in
-  the last entries of `progress.md`), it decides the order of the
-  stages, who runs the full e2e when, and the ADR numbers. Without one:
-  this stage alone, as written here.
+- **This stage is the night's only work.** Do not start anything else,
+  and do not tidy or refactor outside what the parts need.
+- **At the end, or when the session has to stop:** tick the tasks, fill
+  in the test guide for what is built, write the session entry in
+  `progress.md` (what is merged to `main`, what waits on which branch
+  and why, what is next), update the stage table, and commit. Stop any
+  dev server the run started.
 - **Baseline first.** Before any change, run unit tests, typecheck and
   the full e2e on `main` and write the failures that already exist under
   "Baseline" below. "Green" then means: nothing fails that did not fail

@@ -208,9 +208,9 @@ with no stage of their own. Remove a line when it is done.
   everyone). Wrote `docs/stages/82-the-dock-as-one-unit.md`, its plan
   file and ADR 0178 from a planning pass over the code; a cold read of
   them by a fresh agent followed.
-- **Next:** the owner prepares two unrelated stages in another session;
-  a third session builds all three overnight. Stage 82 starts at part
-  A1 and A2 (parallel), then A3.
+- **Next:** a night run builds stage 82 alone (the owner dropped the
+  idea of two more stages the same night). It starts with the baseline,
+  then parts A1 and A2 (parallel), then A3.
 - **Open:** nothing that blocks; the plan lists what its author did not
   read.
 - **Commits:** this one and the next.
