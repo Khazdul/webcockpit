@@ -39,7 +39,7 @@ async function seed(page: Page, version: number, characterOn: boolean): Promise<
         version: number;
         appearance: unknown;
         panes: { character: { on: boolean }; timers: { on: boolean } };
-        layout: { docks: { right: { lanes: { panes: { id: string }[] }[] } } };
+        layout: { docks: { right: { tracks: { items: { id?: string }[] }[] } } };
         timers: { groups: Record<string, { enabled: boolean }>; stonesOff?: boolean };
       };
       const v = await new Promise<Rec>((resolve, reject) => {
@@ -61,7 +61,7 @@ async function seed(page: Page, version: number, characterOn: boolean): Promise<
       });
       db.close();
       localStorage.setItem('webcockpit.appearance', JSON.stringify(v.appearance));
-      const docked = v.layout.docks.right.lanes.flatMap((l) => l.panes.map((p) => p.id));
+      const docked = v.layout.docks.right.tracks.flatMap((t) => t.items.map((p) => p.id));
       return { version: v.version, character: v.panes.character.on, docked, groups: v.timers.groups.herb!.enabled };
     },
     [version, characterOn] as const,

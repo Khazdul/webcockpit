@@ -53,10 +53,15 @@ const size = (page: Page, rows: number, cols = 44) =>
     ([r, c]) =>
       window.__wc!.settings.update((d) => {
         const R = d.layout.docks.right;
-        for (const l of [R.head, ...R.lanes.map((x) => x.panes), R.tail]) {
-          const i = l.findIndex((p) => p.id === 'group');
-          if (i >= 0) l.splice(i, 1);
-        }
+        // ADR 0179: out of the tracks' own items and the splits' parts; an emptied part or track goes, a split of one part dissolves.
+        R.tracks = R.tracks.flatMap((t) => {
+          const items = t.items.flatMap((i): typeof t.items => {
+            if (!('parts' in i)) return [i].filter((p) => p.id !== 'group');
+            const parts = i.parts.map((q) => ({ ...q, panes: q.panes.filter((p) => p.id !== 'group') })).filter((q) => q.panes.length > 0);
+            return parts.length > 1 ? [{ parts }] : parts.flatMap((q) => q.panes);
+          });
+          return items.length > 0 ? [{ ...t, items }] : [];
+        });
         d.layout.floating = [...d.layout.floating.filter((f) => f.id !== 'group'), { id: 'group', x: 4, y: 2, w: c, h: r + 2 }];
         d.panes.group.on = true;
       }),

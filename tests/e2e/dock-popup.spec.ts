@@ -52,10 +52,15 @@ async function floatPane(page: Page, id: string, r: { x: number; y: number; w: n
       window.__wc!.settings.update((d) => {
         for (const k of ['left', 'right', 'top', 'bottom'] as const) {
           const D = d.layout.docks[k];
-          for (const l of D.lanes) l.panes = l.panes.filter((p) => p.id !== id);
-          D.lanes = D.lanes.filter((l) => l.panes.length > 0);
-          D.head = D.head.filter((p) => p.id !== id);
-          D.tail = D.tail.filter((p) => p.id !== id);
+          // ADR 0179: out of the tracks' own items and the splits' parts; an emptied part or track goes, a split of one part dissolves.
+          D.tracks = D.tracks.flatMap((t) => {
+            const items = t.items.flatMap((i): typeof t.items => {
+              if (!('parts' in i)) return [i].filter((p) => p.id !== id);
+              const parts = i.parts.map((q) => ({ ...q, panes: q.panes.filter((p) => p.id !== id) })).filter((q) => q.panes.length > 0);
+              return parts.length > 1 ? [{ parts }] : parts.flatMap((q) => q.panes);
+            });
+            return items.length > 0 ? [{ ...t, items }] : [];
+          });
         }
         d.layout.floating = [...d.layout.floating.filter((f) => f.id !== id), { id: id as 'comm', ...r }];
         d.panes[id as 'comm'] = { ...d.panes[id as 'comm'], on: true, ...own };
@@ -232,7 +237,7 @@ test.describe('the dock look UI', () => {
     await page.evaluate(() =>
       window.__wc!.settings.update((d) => {
         d.layout.floating = d.layout.floating.filter((f) => f.id !== 'comm');
-        d.layout.docks.right.lanes[0]!.panes.push({ id: 'comm', desired: 10 });
+        d.layout.docks.right.tracks[0]!.items.push({ id: 'comm', desired: 10 });
       }),
     );
     await expect(comm).toHaveAttribute('data-docked', '');

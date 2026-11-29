@@ -43,10 +43,15 @@ async function layout(page: Page, w: number, h: number, paper = false): Promise<
     ([w, h, paper]) =>
       window.__wc!.settings.update((d) => {
         for (const side of [d.layout.docks.left, d.layout.docks.right]) {
-          for (const l of [side.head, ...side.lanes.map((x) => x.panes), side.tail]) {
-            const i = l.findIndex((p) => p.id === 'comm');
-            if (i >= 0) l.splice(i, 1);
-          }
+          // ADR 0179: out of the tracks' own items and the splits' parts; an emptied part or track goes, a split of one part dissolves.
+          side.tracks = side.tracks.flatMap((t) => {
+            const items = t.items.flatMap((i): typeof t.items => {
+              if (!('parts' in i)) return [i].filter((p) => p.id !== 'comm');
+              const parts = i.parts.map((q) => ({ ...q, panes: q.panes.filter((p) => p.id !== 'comm') })).filter((q) => q.panes.length > 0);
+              return parts.length > 1 ? [{ parts }] : parts.flatMap((q) => q.panes);
+            });
+            return items.length > 0 ? [{ ...t, items }] : [];
+          });
         }
         d.layout.floating = [...d.layout.floating.filter((f) => f.id !== 'comm'), { id: 'comm', x: 4, y: 2, w: w as number, h: h as number }];
         d.panes.comm.on = true;
