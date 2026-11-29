@@ -212,12 +212,12 @@ describe('dockFramePx', () => {
     // The edge row's strip lies against the input row, in the row's lower part, to the slack's end.
     expect(h!.px).toEqual({ x: 870, y: 49 * 19 - 10, w: W - 870, h: 10 });
     expect(px.joints[0]!.px).toEqual({ x: 860, y: 49 * 19 - 10, w: 10, h: 10 });
-    // The surface leaves the band and the free px uncovered (Iron: 8 of 10), as one L.
+    // The surface leaves the free px and the band's glow uncovered (Iron: 3 of 10), as one L.
     expect(d.cuts).toEqual([
-      { x: 0, y: 0, w: 8, h: 49 * 19 - 8 },
-      { x: 0, y: 49 * 19 - 8, w: W - 860, h: 8 },
+      { x: 0, y: 0, w: 3, h: 49 * 19 - 3 },
+      { x: 0, y: 49 * 19 - 3, w: W - 860, h: 3 },
     ]);
-    expect(surfacePath(d)).toBe(`M0 0H${W - 860}V931H0ZM0 0H8V923H0ZM0 923H${W - 860}V931H0Z`);
+    expect(surfacePath(d)).toBe(`M0 0H${W - 860}V931H0ZM0 0H3V928H0ZM0 928H${W - 860}V931H0Z`);
     // Wide: the strip runs to the screen bottom, through the slack.
     const w = dockFramePx(dockFrame(lay(120, 50)), cell, 1, W, H, iron(cell, 1));
     expect(w.edges.map((e) => e.px)).toEqual([

@@ -962,14 +962,14 @@ describe('the docks as one unit (ADR 0178, dock-layer.ts)', () => {
     // Tint tokens on the dock (Plain: the page).
     expect(d.style.getPropertyValue('--pane-fill')).not.toBe('');
     expect(d.style.getPropertyValue('--edge')).toBe('10px');
-    // The surface leaves Iron's band free toward the game (8 px of the 10).
+    // The surface leaves Iron's free px and glow toward the game (3 px of the 10) and lies under the band.
     const surface = d.querySelector<HTMLElement>(':scope > .wc-dock-surface')!;
-    expect(surface.style.clipPath).toContain('M0 0H8V');
+    expect(surface.style.clipPath).toContain('M0 0H3V');
     // One strip, beside the game then beside the input row: lying down, turned onto the dock's left side.
     const edges = [...d.querySelectorAll<HTMLElement>(':scope > .wc-dock-edge')];
     expect(edges.map((e) => [e.dataset.side, e.dataset.toward])).toEqual([['l', 'game'], ['l', 'input']]);
     expect(edges[0]!.style.transform).toBe('matrix(0, 1, -1, 0, 10, 0)');
-    expect(edges[0]!.style.getPropertyValue('--g')).toBe('8px');
+    expect(edges[0]!.style.getPropertyValue('--g')).toBe('3px');
     // A separator on top of every pane with a pane above it.
     expect(d.querySelectorAll(':scope > .wc-dock-sep').length).toBe(c.layout!.panes.filter((p) => p.dock === 'right').length - 1);
     // No panes are framed or own a background in a dock.
@@ -1027,7 +1027,7 @@ describe('the docks as one unit (ADR 0178, dock-layer.ts)', () => {
     expect(w[0]!.rims).toEqual([{ side: 'l', a0: 0, a1: 1000 }]);
     // The surface box starts at the band (Iron: 2 px free).
     expect(w[0]!.x).toBe(862);
-    expect(w[0]!.border).toBe(6);
+    expect(w[0]!.border).toBe(8);
   });
 
   it('a phone and a tablet never dock a pane nor draw a dock (ADR 0136, 0140)', () => {

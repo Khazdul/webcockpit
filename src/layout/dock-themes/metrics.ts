@@ -13,16 +13,18 @@
 // (notes/research/dock-mockups/round3-src/variants/31.css, 32.css, 33.css)
 // and scale with E and the device pixel ratio. Parts B and E refine them.
 //
-// - Iron (31.css, round 1's 05 band; plan "Iron's band, the reference
-//   pixels", measured in round1-src/work-05/default.png at y 600, x 1100…1109
-//   for the right dock): 2 px free toward the game, then a 6 px band: a
-//   dark contour, the game-side hairline, the body's game half (darker),
-//   its pane half (lighter), the pane-side hairline, a dark contour; then 2
-//   px of the dock's surface. The surface leaves the free px and the band
-//   uncovered (the mock's `--gap: 0.8`). Which hairline is lit depends on
-//   the side (light from the screen's top left: on the right and bottom
-//   docks the game-side one, on the left and top docks the pane-side one);
-//   that is the CSS's business, not this table's.
+// - Iron (stage 85: mockup 100's band, from round 5's 93 Lyktshuven,
+//   notes/research/dock-mockups/round5-src/variants/100.css; at E 10, dpr 1,
+//   from the game): 2 px free, the lamp's small glow on the game (a
+//   hairline), then the lantern's iron band: a dark contour, the game-side
+//   hairline, a 3 px body (shaded toward the game, lit toward the panes in
+//   the CSS), the pane-side hairline, a dark seam against the surface. The
+//   surface covers the strip up to the glow (the mock's `--gap: 0.3`), under
+//   the band. Which hairline is lit depends on the side (light from the
+//   screen's top left: on the right and bottom docks the game-side one, on
+//   the left and top docks the pane-side one); that is the CSS's business,
+//   not this table's. (Stages 82 and 83 had round 1's 05 band here: two
+//   body halves and 2 px of surface past the band.)
 // - Braid (32.css): the braid fills the whole strip, which the surface
 //   leaves (`--gap: 1`); a hairline at the panes' side is the edge line and
 //   the grip.
@@ -34,6 +36,7 @@ export type DockThemeId = 'iron' | 'braid' | 'light';
 
 /** What a stripe of the strip is. */
 export type StripRole =
+  | 'glow'
   | 'contour'
   | 'hair-game'
   | 'body-game'
@@ -92,26 +95,23 @@ function stack(at: number, parts: readonly [StripRole, number][]): StripMark[] {
 }
 
 function iron(E: number, h: number): Omit<StripMetrics, 'theme' | 'E' | 'dpr' | 'hair'> {
-  if (E >= 4 * h + 2) {
-    // The reference at E 10, dpr 1: 2 free, 1 + 1 + 1 + 1 + 1 + 1 band, 2 surface.
+  if (E >= 5 * h + 2) {
+    // The reference at E 10, dpr 1: 2 free, then glow 1, contour 1, lit 1, body 3, dark 1, seam 1.
     let free = Math.round(E * 0.2);
-    let inner = Math.round(E * 0.2);
-    let body = E - free - inner - 4 * h;
-    // Each half of the body at least a hairline (part B: at dpr 2 and E 18
-    // two 1 px halves read smooth, not ribbed); the free px and the inner
-    // px give way first.
-    while (body < 2 * h && (free > 0 || inner > 0)) {
-      if (inner >= free && inner > 0) inner--;
-      else free--;
+    let body = E - free - 5 * h;
+    // The body at least two hairlines (its shaded and its lit stripe); the free px give way first.
+    while (body < 2 * h && free > 0) {
+      free--;
       body++;
     }
     const bg = Math.floor(body / 2);
-    const marks = stack(free, [['contour', h], ['hair-game', h], ['body-game', bg], ['body-pane', body - bg], ['hair-pane', h], ['contour', h]]);
-    const band = 4 * h + body;
-    return { free, band: { at: free, px: band }, marks, surfaceGap: free + band, grip: { at: free + 2 * h, px: body } };
+    const marks = stack(free, [['glow', h], ['contour', h], ['hair-game', h], ['body-game', bg], ['body-pane', body - bg], ['hair-pane', h], ['contour', h]]);
+    // The hot line: two hairlines (or the body) down the middle of the iron.
+    const g = Math.min(2 * h, body);
+    return { free, band: { at: free, px: E - free }, marks, surfaceGap: free + h, grip: { at: free + 3 * h + Math.floor((body - g) / 2), px: g } };
   }
   if (E >= 2 * h + 2) {
-    // Too thin for the contours: the two hairlines round the body.
+    // Too thin for the glow and the contours: the two hairlines round the body.
     const body = E - 2 * h;
     const bg = Math.floor(body / 2);
     const marks = stack(0, [['hair-game', h], ['body-game', bg], ['body-pane', body - bg], ['hair-pane', h]]);

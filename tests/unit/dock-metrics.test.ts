@@ -29,22 +29,23 @@ function sane(m: StripMetrics): void {
 }
 
 describe('themeMetrics', () => {
-  it("Iron at E 10, dpr 1 is round 1's band: 2 free, contour, lit, game half, pane half, dark, contour, 2 of surface", () => {
+  it("Iron at E 10, dpr 1 is mock 100's band (stage 85): 2 free, glow, contour, lit, a 3 px body, dark, seam", () => {
     const m = themeMetrics('iron', 10, 1);
     expect(m.free).toBe(2);
     expect(m.marks.map((k) => [k.role, k.at, k.px])).toEqual([
-      ['contour', 2, 1],
-      ['hair-game', 3, 1],
-      ['body-game', 4, 1],
-      ['body-pane', 5, 1],
-      ['hair-pane', 6, 1],
-      ['contour', 7, 1],
+      ['glow', 2, 1],
+      ['contour', 3, 1],
+      ['hair-game', 4, 1],
+      ['body-game', 5, 1],
+      ['body-pane', 6, 2],
+      ['hair-pane', 8, 1],
+      ['contour', 9, 1],
     ]);
-    expect(m.band).toEqual({ at: 2, px: 6 });
-    // The surface leaves the free px and the band (the mock's --gap 0.8).
-    expect(m.surfaceGap).toBe(8);
-    // The grip: the amber line down the middle of the iron (31.css: top 4px, 2px high).
-    expect(m.grip).toEqual({ at: 4, px: 2 });
+    expect(m.band).toEqual({ at: 2, px: 8 });
+    // The surface leaves the free px and the glow, and lies under the band (the mock's --gap 0.3).
+    expect(m.surfaceGap).toBe(3);
+    // The grip: the amber line down the middle of the iron (the mock's: 2 px, 3 px from the pane side).
+    expect(m.grip).toEqual({ at: 5, px: 2 });
   });
 
   it('Light at E 10: one hairline half the strip from the game, on the surface rim', () => {
@@ -67,13 +68,13 @@ describe('themeMetrics', () => {
   it('scales with the ratio: hairlines max(1, round(dpr)), Iron at dpr 2 twice the reference', () => {
     expect(RATIOS.map(hairline)).toEqual([1, 1, 2, 2]);
     const m = themeMetrics('iron', 20, 2);
-    expect(m.marks.map((k) => k.px)).toEqual([2, 2, 2, 2, 2, 2]);
+    expect(m.marks.map((k) => k.px)).toEqual([2, 2, 2, 3, 3, 2, 2]);
     expect(m.free).toBe(4);
-    expect(m.surfaceGap).toBe(16);
-    // A strip a little thinner keeps the body's halves a hairline each; the free and inner px give way.
-    const t = themeMetrics('iron', 18, 2);
-    expect(t.marks.map((k) => [k.role, k.px])).toEqual([['contour', 2], ['hair-game', 2], ['body-game', 2], ['body-pane', 2], ['hair-pane', 2], ['contour', 2]]);
-    expect(t.free + (t.E - t.surfaceGap)).toBe(6);
+    expect(m.surfaceGap).toBe(6);
+    // A strip much thinner keeps the body two hairlines (its shaded and its lit stripe); the free px give way.
+    const t = themeMetrics('iron', 16, 2);
+    expect(t.marks.map((k) => [k.role, k.px])).toEqual([['glow', 2], ['contour', 2], ['hair-game', 2], ['body-game', 2], ['body-pane', 2], ['hair-pane', 2], ['contour', 2]]);
+    expect(t.free).toBe(2);
   });
 
   it('whole device px for dpr 1, 1.25, 1.5, 2 and font sizes 6 to 32, on every text grid; one E for both orientations (square joints)', () => {
@@ -97,7 +98,7 @@ describe('themeMetrics', () => {
         }
   });
 
-  it('degrades on thin strips without breaking: Iron drops its contours, then its hairlines', () => {
+  it('degrades on thin strips without breaking: Iron drops its glow and contours, then its hairlines', () => {
     for (const E of [1, 2, 3, 4, 5, 6, 7]) for (const t of THEMES) for (const dpr of RATIOS) sane(themeMetrics(t, E, dpr));
     expect(themeMetrics('iron', 4, 1).marks.map((k) => k.role)).toEqual(['hair-game', 'body-game', 'body-pane', 'hair-pane']);
     expect(themeMetrics('iron', 1, 1).marks.map((k) => k.role)).toEqual(['line']);
