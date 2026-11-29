@@ -9,7 +9,7 @@ import { type DockFramePx, type PxBox, dockFrame, dockFramePx } from '../../src/
 import { BRAID_CONTOUR } from '../../src/layout/dock-themes/braid-contour.gen';
 import { braidDepth, braidRuns, braidSurfacePath, jointCut, keptSamples, stripCut } from '../../src/layout/dock-themes/braid-path';
 import { themeMetrics } from '../../src/layout/dock-themes/metrics';
-import { movePane, setLaneSize } from '../../src/layout/model';
+import { movePane, setTrackSize } from '../../src/layout/model';
 import { type LayoutModel, PANE_IDS } from '../../src/layout/types';
 
 describe('the Braid generator', () => {
@@ -43,12 +43,12 @@ const toggles = (): AllocateInput['panes'] =>
   Object.fromEntries(PANE_IDS.map((id) => [id, { on: id !== 'map' && id !== 'statistics', border: true }])) as AllocateInput['panes'];
 const lay = (cols: number, rows: number, layout: LayoutModel = legacyLayout(), bar = 26): LayoutResult => allocate({ layout, panes: toggles(), cols, rows, barCells: bar });
 const allFour = (): LayoutModel => {
-  let m = movePane(legacyLayout(), 'comm', 'left', 0, 0);
-  m = setLaneSize(m, 'left', 0, 20);
-  m = movePane(m, 'group', 'top', 0, 0);
-  m = setLaneSize(m, 'top', 0, 5);
-  m = movePane(m, 'ui', 'bottom', 0, 0);
-  return setLaneSize(m, 'bottom', 0, 6);
+  let m = movePane(legacyLayout(), 'comm', 'left', { track: 0 }, 0);
+  m = setTrackSize(m, 'left', 0, 20);
+  m = movePane(m, 'group', 'top', { track: 0 }, 0);
+  m = setTrackSize(m, 'top', 0, 5);
+  m = movePane(m, 'ui', 'bottom', { track: 0 }, 0);
+  return setTrackSize(m, 'bottom', 0, 6);
 };
 
 /** The sub-paths of path data made of M, L, H, V and Z (as braid-path.ts and surfacePath write it). */

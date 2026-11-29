@@ -3,6 +3,7 @@
 // a player App runs on the replay clock and echoes the recorded commands,
 // PlayerHost applies VIEW records (also after a rebuilding seek), maps the
 // markers and closes on ESC.
+import { allocate } from '../../src/layout/allocate';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { App } from '../../src/app/app';
 import { PlayerHost } from '../../src/app/player-host';
@@ -199,9 +200,9 @@ describe('PlayerHost', () => {
     const store = () => (host.app as unknown as { settings: SettingsStore }).settings;
     // The viewer drags a pane: the cockpit writes the layout to the App's store.
     store().update((d) => {
-      d.layout = movePane(d.layout, 'group', 'left', 0, 0);
+      d.layout = movePane(d.layout, 'group', 'left', { track: 0 }, 0);
     });
-    expect(host.viewerOverrides.layout?.docks.left.lanes[0]?.panes.map((p) => p.id)).toEqual(['group']);
+    expect(host.viewerOverrides.layout?.docks.left.tracks[0]?.items).toMatchObject([{ id: 'group' }]);
     host.setViewer({ ...host.viewerOverrides, font: 'large', theme: 'paper', panes: { comm: false } });
     const check = () => {
       const s = store().get();
@@ -209,7 +210,7 @@ describe('PlayerHost', () => {
       expect(s.appearance.bg).toBe('#f4ecd8');
       expect(s.panes.timers.color).toBe('black');
       expect(s.panes.comm.on).toBe(false);
-      expect(s.layout.docks.left.lanes[0]?.panes.map((p) => p.id)).toEqual(['group']);
+      expect(s.layout.docks.left.tracks[0]?.items).toMatchObject([{ id: 'group' }]);
     };
     check();
     eng.seek(3500); // past the second VIEW
@@ -223,7 +224,7 @@ describe('PlayerHost', () => {
     // Reset: the recorded layout and panes; font and theme stay.
     host.setViewer(resetLayout(host.viewerOverrides));
     expect(store().get().panes.comm.on).toBe(true);
-    expect(store().get().layout.docks.left.lanes).toEqual([]);
+    expect(store().get().layout.docks.left.tracks).toEqual([]);
     expect(store().get().appearance.size).toBe(18);
     // Default theme: the recorded colours again.
     host.setViewer({ ...host.viewerOverrides, theme: 'default', font: 'default' });
@@ -527,5 +528,88 @@ describe('PlayerHost dock look (ADR 0178)', () => {
     s.update({ dockLook: { color: 'grey' } });
     const v = JSON.parse(JSON.stringify(viewSnapshot(s.get()))) as { dockLook: { color: string } };
     expect(v.dockLook.color).toBe('grey');
+  });
+});
+
+describe('PlayerHost dock layouts (ADR 0179)', () => {
+  /** The first run with its first VIEW replaced by `view`, played to 1.5 s. */
+  function open(view: object) {
+    const c = twoRunChain();
+    const lines = c[0]!.text.split('\n');
+    const i = lines.findIndex((l) => l.includes('VIEW'));
+    lines[i] = makeLog(BASE_US, [{ at: 0.0002, view }]).trimEnd();
+    c[0]!.text = lines.join('\n');
+    const root = document.createElement('div');
+    root.style.cssText = 'width:1200px;height:800px';
+    document.body.appendChild(root);
+    const wall = new FakeWall();
+    const viewer = new SettingsStore({ factory: null, storage: null, win: null });
+    void viewer.load();
+    const host = new PlayerHost({ root, settings: viewer, wall, onClose: () => {} });
+    host.openChain(c, [], { character: 'Rasta', level: 42 });
+    host.engine!.pause();
+    host.engine!.seek(1500);
+    wall.flush();
+    const s = () => (host.app as unknown as { settings: SettingsStore }).settings.get();
+    return { host, s };
+  }
+  const P = (id: string, desired: number) => ({ id, desired });
+
+  it('plays a VIEW recorded with lanes and spans (before settings version 11): the same panes, in tracks', () => {
+    // As a client of stage 82 wrote it: the left dock one lane, the right dock two lanes under a spanning Character.
+    const { host, s } = open({
+      appearance: { size: 14 },
+      layout: {
+        docks: {
+          left: { lanes: [{ size: 30, panes: [P('comm', 12)] }], head: [], tail: [] },
+          right: {
+            lanes: [
+              { size: 25, panes: [P('group', 80)] },
+              { size: 20, panes: [P('timers', 80)] },
+            ],
+            head: [P('character', 9)],
+            tail: [P('ui', 31)],
+          },
+          top: { lanes: [], head: [], tail: [] },
+          bottom: { lanes: [{ size: 6, panes: [P('map', 30)] }, { size: 4, panes: [P('statistics', 30)] }], head: [], tail: [] },
+        },
+        floating: [],
+      },
+    });
+    const docks = s().layout.docks;
+    expect(docks.left).toEqual({ tracks: [{ size: 30, items: [P('comm', 12)] }] });
+    expect(docks.right).toEqual({
+      tracks: [{ size: 45, items: [P('character', 9), { parts: [{ weight: 25, panes: [P('group', 80)] }, { weight: 20, panes: [P('timers', 80)] }] }, P('ui', 31)] }],
+    });
+    // Lanes without a span: a track each.
+    expect(docks.bottom).toEqual({ tracks: [{ size: 6, items: [P('map', 30)] }, { size: 4, items: [P('statistics', 30)] }] });
+    expect(docks.top).toEqual({ tracks: [] });
+    // And it lays out: Group (at the screen edge) and Timers side by side in the right dock, 25 and 20 columns.
+    const on = Object.fromEntries(Object.keys(s().panes).map((id) => [id, { on: true, border: true }]));
+    const boxes = allocate({ layout: s().layout, panes: on, cols: 200, rows: 60 }).panes;
+    const group = boxes.find((b) => b.id === 'group')!;
+    const timers = boxes.find((b) => b.id === 'timers')!;
+    expect(group.rect.y).toBe(timers.rect.y);
+    expect([timers.rect.x, timers.rect.w, group.rect.x, group.rect.w]).toEqual([155, 20, 175, 25]);
+    host.dispose();
+  });
+
+  it('plays a VIEW recorded with tracks, and a live VIEW snapshot carries tracks', () => {
+    const layout = {
+      docks: {
+        left: { tracks: [] },
+        right: { tracks: [{ size: 40, items: [P('comm', 12), { parts: [{ weight: 3, panes: [P('group', 6)] }, { weight: 1, panes: [P('timers', 8)] }] }] }] },
+        top: { tracks: [] },
+        bottom: { tracks: [] },
+      },
+      floating: [],
+    };
+    const { host, s } = open({ appearance: { size: 14 }, layout });
+    expect(s().layout.docks.right.tracks[0]!.size).toBe(40);
+    // The built-in panes the record leaves out join the track after these.
+    expect(s().layout.docks.right.tracks[0]!.items.slice(0, 2)).toEqual(layout.docks.right.tracks[0]!.items);
+    host.dispose();
+    const v = JSON.parse(JSON.stringify(viewSnapshot(new SettingsStore({ factory: null, storage: null, win: null }).get()))) as { layout: { docks: { right: Record<string, unknown> } } };
+    expect(Object.keys(v.layout.docks.right)).toEqual(['tracks']);
   });
 });

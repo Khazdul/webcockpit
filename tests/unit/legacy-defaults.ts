@@ -6,35 +6,55 @@ import {
   DEFAULT_PANE_DESIRED,
   DEFAULT_SIDE_DOCK_SIZE,
   DOCKED_BY_DEFAULT,
+  type DockId,
+  type DockPane,
+  type DockState,
   EVEN_SHARE_DESIRED,
+  type FloatPane,
   type LayoutModel,
   PANE_IDS,
   defaultMapFloat,
   defaultMapSearchFloat,
   defaultStatsFloat,
 } from '../../src/layout/types';
+import { legacyDock } from '../../src/settings/migrate';
 import { LEGACY_MAPPER, type Settings, defaultSettings } from '../../src/settings/types';
+
+/** A dock as the lanes model wrote it (ADR 0064, ADR 0067): what `lanesDock` takes. */
+export interface LanesDock {
+  lanes: { size: number; panes: DockPane[] }[];
+  head?: DockPane[];
+  tail?: DockPane[];
+}
+
+/**
+ * A dock written as lanes and spans (ADR 0064, ADR 0067), as the tracks
+ * it migrates to (ADR 0179 "Old data", `legacyDock`): one lane is one
+ * track, lanes without spans are tracks, lanes with spans are one track
+ * with a split. For tests written against the lanes model.
+ */
+export function lanesDock(d: LanesDock, dock: DockId = 'right'): DockState {
+  return legacyDock(dock, d.head ?? [], d.lanes, d.tail ?? []);
+}
 
 /** The default layout before ADR 0078 (with the Statistics float every layout has since ADR 0109). */
 export function legacyLayout(): LayoutModel {
   return {
     docks: {
-      left: { lanes: [], head: [], tail: [] },
+      left: { tracks: [] },
       right: {
-        lanes: [
+        tracks: [
           {
             size: DEFAULT_SIDE_DOCK_SIZE,
-            panes: DOCKED_BY_DEFAULT.map((id) => ({
+            items: DOCKED_BY_DEFAULT.map((id) => ({
               id,
               desired: id === 'character' ? DEFAULT_PANE_DESIRED.character : EVEN_SHARE_DESIRED,
             })),
           },
         ],
-        head: [],
-        tail: [],
       },
-      top: { lanes: [], head: [], tail: [] },
-      bottom: { lanes: [], head: [], tail: [] },
+      top: { tracks: [] },
+      bottom: { tracks: [] },
     },
     floating: [defaultMapFloat(), defaultStatsFloat()],
   };
@@ -66,11 +86,18 @@ export const ADR0078_SHARE = { lanes: 81, comm: 211, ui: 31 } as const;
 /** `DEFAULT_LANE_SIZE` of ADR 0078: 40 cells in all. */
 export const ADR0078_LANE_SIZE = 20;
 
-/** The default layout of ADR 0078. */
-export function adr0078Layout(): LayoutModel {
+/** A whole layout as the lanes model stored it (settings before version 11). */
+export interface LanesLayout {
+  docks: Record<DockId, Required<LanesDock>>;
+  floating: FloatPane[];
+}
+
+/** The default layout of ADR 0078 as it was stored then: lanes and spans (ADR 0064, ADR 0067). */
+export function adr0078Stored(): LanesLayout {
+  const empty = (): Required<LanesDock> => ({ lanes: [], head: [], tail: [] });
   return {
     docks: {
-      left: { lanes: [], head: [], tail: [] },
+      left: empty(),
       right: {
         lanes: [
           { size: ADR0078_LANE_SIZE, panes: [{ id: 'group', desired: ADR0078_SHARE.lanes }] },
@@ -82,10 +109,19 @@ export function adr0078Layout(): LayoutModel {
           { id: 'ui', desired: ADR0078_SHARE.ui },
         ],
       },
-      top: { lanes: [], head: [], tail: [] },
-      bottom: { lanes: [], head: [], tail: [] },
+      top: empty(),
+      bottom: empty(),
     },
     floating: [defaultMapFloat(), defaultMapSearchFloat()],
+  };
+}
+
+/** The default layout of ADR 0078, as the tracks it migrates to (ADR 0179): one 40-cell track with a split. */
+export function adr0078Layout(): LayoutModel {
+  const s = adr0078Stored();
+  return {
+    docks: { left: { tracks: [] }, right: lanesDock(s.docks.right), top: { tracks: [] }, bottom: { tracks: [] } },
+    floating: s.floating,
   };
 }
 

@@ -9,19 +9,19 @@ import { DOCK_IDS, type LayoutModel, type PaneId, defaultLayout, defaultStatsFlo
 import { BUNDLED_SCRIPTS, NEW_USER_SCRIPTS, ScriptLibrary } from '../../src/scripts';
 import { SETTINGS_KEY, SETTINGS_VERSION, SettingsStore, defaultSettings, migrateSettings } from '../../src/settings';
 import { RETIRED_PANES } from '../../src/settings/migrate';
-import { adr0078Layout } from './legacy-defaults';
+import { type LanesLayout, adr0078Layout, adr0078Stored } from './legacy-defaults';
 
 const BAR = 'panebar/bar' as PaneId;
 const BAR_TOGGLE = { on: true, color: 'black', border: false, glass: true } as const;
 
-/** Every pane id the layout holds: docks (head, lanes, tail) and floats. */
+/** Every pane id the layout holds: docks and floats. */
 const ids = (m: LayoutModel): PaneId[] => [...DOCK_IDS.flatMap((d) => dockPanes(m.docks[d]).map((p) => p.id)), ...m.floating.map((f) => f.id)];
 
-/** Settings as a version-2 install stored them: the ADR 0078 layout with the bar last in the right dock's tail. */
-function storedV2(): Record<string, unknown> {
-  const s = JSON.parse(JSON.stringify(defaultSettings())) as Record<string, unknown> & { panes: Record<string, unknown>; layout: LayoutModel };
+/** Settings as a version-2 install stored them: the ADR 0078 layout (lanes and spans) with the bar last in the right dock's tail. */
+function storedV2(): Record<string, unknown> & { layout: LanesLayout } {
+  const s = JSON.parse(JSON.stringify(defaultSettings())) as Record<string, unknown> & { panes: Record<string, unknown>; layout: LanesLayout };
   s.version = 2;
-  s.layout = adr0078Layout();
+  s.layout = adr0078Stored();
   s.layout.docks.right.tail.push({ id: BAR, desired: 1 });
   s.panes[BAR] = { ...BAR_TOGGLE };
   s.panes['mine/main'] = { on: true, color: 'red', border: true, glass: true };
@@ -39,7 +39,7 @@ describe('settings: the pane bar is dropped from settings stored before version 
     const s = migrateSettings(raw);
     expect(s.version).toBe(SETTINGS_VERSION);
     expect(ids(s.layout)).not.toContain(BAR);
-    expect(s.layout.docks.right.tail.map((p) => p.id)).toEqual(['comm', 'ui']);
+    expect(dockPanes(s.layout.docks.right).map((p) => p.id)).toEqual(['character', 'group', 'timers', 'comm', 'ui']);
     expect('panebar/bar' in s.panes).toBe(false);
     // Another script pane keeps its toggle; the rest of the layout is the stored one (plus the Statistics float, ADR 0109).
     expect(s.panes['mine/main']).toEqual({ on: true, color: 'red', border: true, glass: true });
@@ -50,15 +50,15 @@ describe('settings: the pane bar is dropped from settings stored before version 
 
   it('drops it from a float, from a lane of its own (no empty lane left) and from the anchor of a float below it', () => {
     const raw = storedV2();
-    const layout = raw.layout as LayoutModel;
+    const layout = raw.layout;
     layout.docks.right.tail.pop();
     layout.docks.bottom.lanes = [{ size: 1, panes: [{ id: BAR, desired: 80 }] }];
     const s = migrateSettings(raw);
     expect(ids(s.layout)).not.toContain(BAR);
-    expect(s.layout.docks.bottom.lanes).toEqual([]);
+    expect(s.layout.docks.bottom.tracks).toEqual([]);
 
     const floated = storedV2();
-    const fl = floated.layout as LayoutModel;
+    const fl = floated.layout;
     fl.docks.right.tail.pop();
     fl.floating.push({ id: BAR, x: 3, y: 4, w: 40, h: 1 }, { id: 'mine/main', x: 0, y: 0, w: 30, h: 8, auto: true, below: BAR });
     const f = migrateSettings(floated);
@@ -79,10 +79,10 @@ describe('settings: the pane bar is dropped from settings stored before version 
     expect(migrateSettings(JSON.parse(JSON.stringify(once)))).toEqual(once);
     const v3 = JSON.parse(JSON.stringify(once)) as Record<string, unknown> & { panes: Record<string, unknown>; layout: LayoutModel };
     v3.panes[BAR] = { ...BAR_TOGGLE };
-    v3.layout.docks.bottom.lanes = [{ size: 1, panes: [{ id: BAR, desired: 80 }] }];
+    v3.layout.docks.bottom.tracks = [{ size: 1, items: [{ id: BAR, desired: 80 }] }];
     const kept = migrateSettings(v3);
     expect(kept.panes[BAR]).toEqual(BAR_TOGGLE);
-    expect(kept.layout.docks.bottom.lanes).toEqual([{ size: 1, panes: [{ id: BAR, desired: 80 }] }]);
+    expect(kept.layout.docks.bottom.tracks).toEqual([{ size: 1, items: [{ id: BAR, desired: 80 }] }]);
   });
 
   it('a fresh install has no bar: not in the default layout, the toggles or the bundle', () => {

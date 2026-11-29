@@ -2,7 +2,7 @@
 // the recorded settings; cycles; reset.
 import { adr0078Settings, legacyLayout } from './legacy-defaults';
 import { describe, expect, it } from 'vitest';
-import { PANE_IDS } from '../../src/layout/types';
+import { PANE_IDS, isSplit } from '../../src/layout/types';
 import { overlayView } from '../../src/player/fit';
 import {
   VIEWER_FONTS,
@@ -18,7 +18,7 @@ import {
   withPane,
 } from '../../src/player/viewer';
 import { defaultSettings, migrateSettings } from '../../src/settings';
-import { movePane, moveToNewLane } from '../../src/layout/model';
+import { movePane, splitPane } from '../../src/layout/model';
 
 describe('viewer overrides', () => {
   it('no overrides leave the settings as recorded', () => {
@@ -66,7 +66,7 @@ describe('viewer overrides', () => {
   });
 
   it('pane toggles and the layout win over a later VIEW record', () => {
-    const layout = movePane(legacyLayout(), 'group', 'left', 0, 0);
+    const layout = movePane(legacyLayout(), 'group', 'left', { track: 0 }, 0);
     let o = withPane(noOverrides(), 'comm', false);
     o = withPane(o, 'map', true);
     o = withLayout(o, layout);
@@ -86,30 +86,64 @@ describe('viewer overrides', () => {
   it('withLayout copies; reset drops panes and layout, keeps font and theme', () => {
     const layout = legacyLayout();
     const o = withLayout({ ...noOverrides(), font: 'large', theme: 'paper' }, layout);
-    layout.docks.right.lanes[0]!.size = 99;
-    expect(o.layout!.docks.right.lanes[0]!.size).not.toBe(99);
+    layout.docks.right.tracks[0]!.size = 99;
+    expect(o.layout!.docks.right.tracks[0]!.size).not.toBe(99);
     const r = resetLayout(withPane(o, 'ui', false));
     expect(r).toEqual({ font: 'large', theme: 'paper' });
     expect(hasLayoutOverride(r)).toBe(false);
   });
 
-  it('spans survive the viewer layout and a replay migration (ADR 0067)', () => {
-    let layout = moveToNewLane(legacyLayout(), 'group', 'right', 1, 20);
-    layout = movePane(layout, 'ui', 'right', 'head', 0);
+  it('a split survives the viewer layout and a replay migration; a recording of lanes and spans plays as tracks (ADR 0179)', () => {
+    const layout = movePane(splitPane(legacyLayout(), 'group', 'timers', 'game'), 'ui', 'right', { track: 0 }, 0);
+    const shape = (m: typeof layout) => m.docks.right.tracks.map((t) => t.items.map((i) => (isSplit(i) ? i.parts.map((p) => p.panes.map((x) => x.id)) : i.id)));
+    const want = [['ui', 'character', [['timers'], ['group']], 'comm']];
+    expect(shape(layout)).toEqual(want);
     const o = withLayout(noOverrides(), layout);
-    layout.docks.right.head.length = 0;
-    expect(o.layout!.docks.right.head.map((p) => p.id)).toEqual(['ui']);
+    layout.docks.right.tracks.length = 0;
+    expect(shape(o.layout!)).toEqual(want);
     const s = defaultSettings();
     applyViewer(s, o);
-    expect(s.layout.docks.right.head.map((p) => p.id)).toEqual(['ui']);
+    expect(shape(s.layout)).toEqual(want);
     // A recorded settings payload (replay page, VIEW) goes through migrateSettings.
-    const replay = migrateSettings(JSON.parse(JSON.stringify(s)));
+    const replay = migrateSettings(JSON.parse(JSON.stringify(s)), { recorded: true });
     expect(replay.layout).toEqual(s.layout);
-    // An old recording without spans gets empty ones.
-    const old = JSON.parse(JSON.stringify(defaultSettings()));
-    delete old.layout.docks.right.head;
-    delete old.layout.docks.right.tail;
-    expect(migrateSettings(old).layout.docks.right).toMatchObject({ head: [], tail: [] });
+    // A recording made before ADR 0179 holds lanes and spans: the same panes, in one track with a split.
+    const old = JSON.parse(JSON.stringify(defaultSettings())) as Record<string, unknown>;
+    old.version = 10;
+    old.layout = {
+      docks: {
+        left: { lanes: [], head: [], tail: [] },
+        right: {
+          lanes: [
+            { size: 33, panes: [{ id: 'character', desired: 9 }, { id: 'comm', desired: 10 }] },
+            { size: 20, panes: [{ id: 'timers', desired: 8 }, { id: 'group', desired: 6 }] },
+          ],
+          head: [{ id: 'ui', desired: 5 }],
+          tail: [{ id: 'map', desired: 20 }],
+        },
+        top: { lanes: [], head: [], tail: [] },
+        bottom: { lanes: [], head: [], tail: [] },
+      },
+      floating: [],
+    };
+    const played = migrateSettings(old, { recorded: true });
+    expect(played.layout.docks.right).toEqual({
+      tracks: [
+        {
+          size: 53,
+          items: [
+            { id: 'ui', desired: 5 },
+            {
+              parts: [
+                { weight: 33, panes: [{ id: 'character', desired: 9 }, { id: 'comm', desired: 10 }] },
+                { weight: 20, panes: [{ id: 'timers', desired: 8 }, { id: 'group', desired: 6 }] },
+              ],
+            },
+            { id: 'map', desired: 20 },
+          ],
+        },
+      ],
+    });
   });
 
   it('cycles wrap both ways; labels', () => {

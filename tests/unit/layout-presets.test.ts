@@ -14,7 +14,7 @@ import {
   withScriptPanes,
 } from '../../src/layout/preset-state';
 import { LAYOUT_PRESETS, STANDARD_PRESET } from '../../src/layout/presets';
-import { MAPSEARCH_PANE, PANE_IDS, builtinLayout, defaultLayout, dockPanes, isBuiltinPaneId } from '../../src/layout/types';
+import { type DockSplit, MAPSEARCH_PANE, PANE_IDS, builtinLayout, defaultLayout, dockPanes, isBuiltinPaneId } from '../../src/layout/types';
 import { resetLayout } from '../../src/menubar/panes-popup';
 import { SettingsStore } from '../../src/settings';
 import { migrateLayout, migrateLayoutUndo, migrateSettings } from '../../src/settings/migrate';
@@ -82,9 +82,10 @@ describe('applying a preset', () => {
   it('sets the built-in panes and keeps script panes where they were, with their toggles', () => {
     const s = store();
     s.update((d) => {
-      // A script pane in the head span, one in lane 1, one floating; and their toggles.
-      d.layout.docks.right.head.unshift({ id: 'keys/a', desired: 4 });
-      d.layout.docks.right.lanes[1]!.panes.push({ id: 'keys/b', desired: 5 });
+      // A script pane first in the track, one in part 1 of its split, one floating; and their toggles.
+      const track = d.layout.docks.right.tracks[0]!;
+      (track.items[2] as DockSplit).parts[1]!.panes.push({ id: 'keys/b', desired: 5 });
+      track.items.unshift({ id: 'keys/a', desired: 4 });
       d.layout.floating.push({ id: 'keys/c', x: 3, y: 4, w: 20, h: 6 });
       d.panes['keys/a'] = { on: true, color: 'blue', border: false, glass: true };
     });
@@ -94,33 +95,51 @@ describe('applying a preset', () => {
     expect(activePreset(after)).toBe('pvp');
     expect(after.panes['keys/a']).toEqual(before.panes['keys/a']);
     expect(after.panes[MAPSEARCH_PANE]).toEqual(before.panes[MAPSEARCH_PANE]);
-    // PvP's right dock has two lanes: the spans and lanes keep their script panes.
-    expect(after.layout.docks.right.head.map((p) => p.id)).toEqual(['keys/a']);
-    expect(after.layout.docks.right.lanes[1]!.panes.map((p) => p.id)).toEqual(['character', 'keys/b', 'group']); // its index (1) kept
+    // PvP's right dock has a split too: the track and the split's part keep their script panes.
+    const pvp = after.layout.docks.right.tracks[0]!.items;
+    expect(pvp[0]).toEqual({ id: 'keys/a', desired: 4 });
+    expect((pvp[1] as DockSplit).parts[1]!.panes.map((p) => p.id)).toEqual(['character', 'keys/b', 'group']); // its index (1) kept
     expect(after.layout.floating.find((f) => f.id === 'keys/c')).toEqual({ id: 'keys/c', x: 3, y: 4, w: 20, h: 6 });
     expect(after.layout.floating.find((f) => f.id === MAPSEARCH_PANE)).toEqual(before.layout.floating.find((f) => f.id === MAPSEARCH_PANE));
-    // Airy has one lane: a span's script pane joins it; a pane of lane 1 gets a lane 1 of its own.
+    // Airy has one track and no split: both join the track, the split's pane where the split was.
     applyPreset(s, preset('airy'));
     const right = s.get().layout.docks.right;
-    expect(right.lanes[0]!.panes[0]!.id).toBe('keys/a');
-    expect(right.lanes[1]).toEqual({ size: 30, panes: [{ id: 'keys/b', desired: 5 }] });
+    expect(right.tracks).toHaveLength(1);
+    expect(right.tracks[0]!.items.slice(0, 3)).toEqual([{ id: 'keys/a', desired: 4 }, { id: 'keys/b', desired: 5 }, { id: 'character', desired: 9 }]);
     expect(activePreset(s.get())).toBe('airy');
   });
 
-  it('a lane the preset does not have is made for a script pane, at its width', () => {
+  it('a track the preset does not have is made for a script pane, at its width', () => {
     const cur = defaultLayout();
-    cur.docks.left.lanes = [{ size: 12, panes: [{ id: 'x/y', desired: 3 }] }];
-    cur.docks.right.lanes.push({ size: 17, panes: [{ id: 'x/z', desired: 3 }] });
+    cur.docks.left.tracks = [{ size: 12, items: [{ id: 'x/y', desired: 3 }] }];
+    cur.docks.right.tracks.push({ size: 17, items: [{ id: 'x/z', desired: 3 }] });
     const out = withScriptPanes(preset('airy').layout, cur);
-    expect(out.docks.left.lanes).toEqual([{ size: 12, panes: [{ id: 'x/y', desired: 3 }] }]);
-    expect(out.docks.right.lanes[1]).toEqual({ size: 17, panes: [{ id: 'x/z', desired: 3 }] });
+    expect(out.docks.left.tracks).toEqual([{ size: 12, items: [{ id: 'x/y', desired: 3 }] }]);
+    expect(out.docks.right.tracks[1]).toEqual({ size: 17, items: [{ id: 'x/z', desired: 3 }] });
+  });
+
+  it('a part the preset’s split does not have is made for a script pane, at its weight; without a split it joins the track', () => {
+    const cur = defaultLayout();
+    const split = cur.docks.right.tracks[0]!.items[2] as DockSplit;
+    split.parts.push({ weight: 7, panes: [{ id: 'x/y', desired: 3 }] });
+    // PvP: its split (item 0) gets a third part.
+    const pvp = withScriptPanes(preset('pvp').layout, cur).docks.right.tracks[0]!.items;
+    expect((pvp[0] as DockSplit).parts.map((p) => [p.weight, p.panes.map((x) => x.id)])).toEqual([
+      [30, ['map', 'timers']],
+      [30, ['character', 'group']],
+      [7, ['x/y']],
+    ]);
+    // Standard, where it came from: the same place again.
+    expect(withScriptPanes(preset('standard').layout, cur).docks.right).toEqual(cur.docks.right);
+    // Airy: no split, an item of the track where the split was.
+    expect(withScriptPanes(preset('airy').layout, cur).docks.right.tracks[0]!.items[2]).toEqual({ id: 'x/y', desired: 3 });
   });
 
   it('keeps an undo slot that Previous layout swaps back and forth', () => {
     const s = store();
     s.update((d) => {
       d.panes.comm.color = 'purple';
-      d.layout.docks.right.lanes[0]!.size = 20;
+      d.layout.docks.right.tracks[0]!.size = 20;
     });
     const mine = layoutState(s.get());
     expect(s.get().layoutUndo).toBeNull();
