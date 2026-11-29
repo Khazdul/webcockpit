@@ -77,7 +77,14 @@ const URLS = opt('url', '')
 if (URLS.length === 0) throw new Error('--url name=http://…[,name=…] is required');
 const BROWSERS = opt('browsers', 'chromium,firefox').split(',') as Array<'chromium' | 'firefox'>;
 const LAYOUTS = opt('layouts', 'default,four').split(',') as Array<'default' | 'four'>;
-const DRAGS = opt('drags', 'right,bottom,split').split(',') as Array<'right' | 'bottom' | 'split'>;
+/**
+ * `hover` and `move` (stage 83 H, the headings' grip) always use Playwright's real mouse, since
+ * `:hover` does not follow events made in the page: `hover` takes the pointer down the right dock
+ * and back with no button (every heading's grip fades in and out), `move` drags the right dock's
+ * first pane by its heading 300 px down and back and drops it where it was.
+ */
+type Drag = 'right' | 'bottom' | 'split' | 'hover' | 'move';
+const DRAGS = opt('drags', 'right,bottom,split').split(',') as Array<Drag>;
 const RUNS = Number(opt('runs', '3'));
 const THEME = opt('theme', 'iron');
 const BG = opt('bg', 'glass');
@@ -232,8 +239,20 @@ async function install(page: Page): Promise<void> {
 type Raw = { moves: Array<[number, number, number]>; frames: Array<[number, number]>; relayouts: number; sizes: string[]; blocks: number[]; script: number[] };
 
 /** Where a drag starts (CSS px on the page) and its axis and direction toward the game. */
-async function grip(page: Page, drag: 'right' | 'bottom' | 'split'): Promise<{ x: number; y: number; dx: number; dy: number } | null> {
+async function grip(page: Page, drag: Drag): Promise<{ x: number; y: number; dx: number; dy: number; travel?: number } | null> {
   return page.evaluate((kind) => {
+    if (kind === 'hover') {
+      const d = document.querySelector<HTMLElement>('.wc-cockpit > .wc-dock[data-dock="right"]');
+      if (!d) return null;
+      const r = d.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + 6, dx: 0, dy: 1, travel: r.height - 12 };
+    }
+    if (kind === 'move') {
+      const heads = [...document.querySelectorAll<HTMLElement>('.wc-cockpit > .wc-pane[data-docked] > .wc-pane-head')].map((h) => h.getBoundingClientRect());
+      const d = document.querySelector<HTMLElement>('.wc-cockpit > .wc-dock[data-dock="right"]')?.getBoundingClientRect();
+      const h = heads.filter((r) => d && r.left >= d.left - 1 && r.width > 0).sort((a, b) => a.top - b.top)[0];
+      return h ? { x: h.left + h.width / 2, y: h.top + h.height / 2, dx: 0, dy: 1, travel: 300 } : null;
+    }
     const sel =
       kind === 'split'
         ? '.wc-handle[data-dock="right"][data-a]'
@@ -249,10 +268,14 @@ async function grip(page: Page, drag: 'right' | 'bottom' | 'split'): Promise<{ x
   }, drag);
 }
 
-async function dragOnce(page: Page, drag: 'right' | 'bottom' | 'split'): Promise<DragResult | null> {
+async function dragOnce(page: Page, drag: Drag): Promise<DragResult | null> {
   const g = await grip(page, drag);
   if (!g) return null;
-  const travel = drag === 'right' ? TRAVEL : Math.min(TRAVEL, 140);
+  const real = drag === 'hover' || drag === 'move';
+  const synthetic = SYNTHETIC && !real;
+  // Where the pointer rests at the end: two cells in (the release leaves a changed layout), or back at the start.
+  const rest = real ? 0 : 20;
+  const travel = g.travel ?? (drag === 'right' ? TRAVEL : Math.min(TRAVEL, 140));
   await page.mouse.move(g.x, g.y);
   await L.pause(100);
   // The page's own pace with nothing dragged: 1 s of frames before the press.
@@ -284,7 +307,7 @@ async function dragOnce(page: Page, drag: 'right' | 'bottom' | 'split'): Promise
       dd.script = [];
       dd.on = true;
     });
-  if (SYNTHETIC) {
+  if (synthetic) {
     // Pointer events made in the page, the pointer's place taken from the clock (a hand
     // does not slow down when frames are late). Toward the game, back, then two cells in.
     await reset();
@@ -312,7 +335,7 @@ async function dragOnce(page: Page, drag: 'right' | 'bottom' | 'split'): Promise
       { g, steps, px: STEP_PX, ms: STEP_MS, hover: HOVER },
     );
   } else {
-    if (!HOVER) await page.mouse.down();
+    if (!HOVER && drag !== 'hover') await page.mouse.down();
     await reset();
     const t0 = performance.now();
     let k = 0;
@@ -324,8 +347,7 @@ async function dragOnce(page: Page, drag: 'right' | 'bottom' | 'split'): Promise
       const wait = t0 + k * STEP_MS - performance.now();
       if (wait > 0) await L.pause(wait);
     }
-    // The pointer rests two cells in from the start, so the release leaves a changed layout.
-    await page.mouse.move(g.x + g.dx * 20, g.y + g.dy * 20);
+    await page.mouse.move(g.x + g.dx * rest, g.y + g.dy * rest);
   }
   await L.pause(250);
   const raw = await page.evaluate(() => {
@@ -334,12 +356,12 @@ async function dragOnce(page: Page, drag: 'right' | 'bottom' | 'split'): Promise
     return { moves: dd.moves, frames: dd.frames, relayouts: dd.relayouts, sizes: dd.sizes.slice(), blocks: dd.blocks, script: dd.script };
   });
   await page.evaluate(() => ((window as unknown as { __dd: Raw }).__dd.sizes = []));
-  if (SYNTHETIC) {
+  if (synthetic) {
     await page.evaluate(
       (g) => document.querySelector('.wc-cockpit')!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: g.x + g.dx * 20, clientY: g.y + g.dy * 20, pointerId: 1, isPrimary: true, button: 0 })),
       g,
     );
-  } else await page.mouse.up();
+  } else if (!HOVER && drag !== 'hover') await page.mouse.up();
   await L.pause(700);
   const after = await page.evaluate(() => (window as unknown as { __dd: Raw }).__dd.sizes.length);
   const panes = await page.evaluate(() => document.querySelectorAll('.wc-cockpit > .wc-pane:not([hidden])').length);
@@ -412,7 +434,7 @@ async function open(t: import('./lib').Target, url: string, layout: 'default' | 
 type ProfNode = { id: number; callFrame: { functionName: string; url: string; lineNumber: number }; children?: number[] };
 
 /** Chromium: a CPU profile and a trace of one drag; prints self time by function and main-thread time by kind. */
-async function profile(t: import('./lib').Target, url: string, layout: 'default' | 'four', drag: 'right' | 'bottom' | 'split'): Promise<string[]> {
+async function profile(t: import('./lib').Target, url: string, layout: 'default' | 'four', drag: Drag): Promise<string[]> {
   const page = await open(t, url, layout);
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Profiler.enable');
