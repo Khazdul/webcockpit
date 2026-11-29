@@ -7,8 +7,8 @@ Not a spec §5 row. The owner's visual pass over the three dock themes
 `BRIEF-round6.md`). Nothing about how the dock works changes: only how
 it looks.
 
-**Status: building.** The owner asked for it to be built and put on
-staging directly.
+**Status: on staging (2026-11-30), not released.** The owner asked for it
+to be built and put on staging directly.
 
 ## The owner's picks
 
@@ -38,11 +38,11 @@ the three picks are `round5-src/variants/100.css`, `111.css`,
 
 - [x] **A — Iron** (`src/layout/dock-themes/iron.css`): 100 on the dark
       page; a Paper counterpart in the same spirit.
-- [ ] **B — Braid** (`braid.css`, `texture.ts` if the leather needs
+- [x] **B — Braid** (`braid.css`, `texture.ts` if the leather needs
       inked tiles): 111 on the dark page; a Paper counterpart.
-- [ ] **C — Light** (`light.css`): 120 on the dark page; a Paper
+- [x] **C — Light** (`light.css`): 120 on the dark page; a Paper
       counterpart.
-- [ ] **Z — Closing**: merge, full e2e alone, review, ADR 0181, test
+- [x] **Z — Closing**: merge, full e2e alone, review, ADR 0181, test
       guide, staging deploy, `progress.md`.
 
 A, B and C in parallel on `stage-85-a|b|c`, each in its own worktree,
@@ -281,6 +281,55 @@ branched from `stage-85` (itself from `main`).
   `85-c-after-paper.png`, and the mockup `85-c-mockup-120-glass-hover.png`
   (the real client's demo has no clouds in its sky; the mockup's has).
 
+### Z — Closing (main session)
+
+- Merged A, B and C on `stage-85`; the shared tests (`dock-grip.spec.ts`,
+  `dock-texture.test.ts`) merged by hand: each theme keeps its own grip
+  check (Iron's rivets, Braid's inked stitches, Light's studs).
+- Unit 6719 passed, 2 skipped; typecheck clean. Full e2e at 5 workers
+  (alone, load 10 at the start from another session): 2384 passed, 5
+  failed; four pass alone (`hall-of-fame:28` firefox, `layout:923`
+  firefox, `account-page:219`, `watch-page:386`); `looks-own:193`
+  (chromium) fails since before stage 84, as logged there.
+- Resize cost, Firefox headless (four docks, right edge, glass, rain,
+  3 runs, power Charging, load 2–5; floor about 31 ms): frame interval
+  median base → branch: Iron 42.8/42.2/32.8 → 34.1/32.0/…, Braid
+  27.6/35.0/34.2 → 30.5/26.6/…, Light 36.6/42.0/40.7 → 43.2/33.3/…;
+  p95 Iron 214 → 193, Braid 133 → 145, Light 276 → 184. No theme got
+  slower beyond the noise; Light and Iron lost their noise grips. A
+  headed run on mains is still to do.
+- `noiseImage` and the fibres/wash inks in `texture.ts` and
+  `dock-layer.ts` are now used by no theme; left in place (Light's
+  Paper and the floats may want them back), to be removed if still
+  unused after the owner's verdict.
+- ADR 0181.
+
 ## Test guide
+
+On staging (<https://webcockpit-staging.olevong.workers.dev>), a computer,
+glass over the weather first (your usual), then themed, clear, border off,
+a tint or two, all four docks, and Paper. Settings → Docks switches the
+theme.
+
+1. **Iron** (the default): titles engraved between two short iron rules,
+   no plate; a faint lamp light under each title; the iron band toward
+   the game with brighter brackets and rivets in the corners and where it
+   meets the screen. Is it mockup 100?
+2. **Braid**: the leather surface, the titles on paper labels, the braid
+   as before. Is it mockup 111?
+3. **Light**: the title sits in a hairline through the row, a small dot
+   where the line meets the lit edge beside the game, a smooth surface.
+   Is it mockup 120?
+4. **Hover** in all three: hold the pointer over a docked pane. Only the
+   small marks in the middle of its heading appear (rivets, stitches,
+   studs) and the buttons at the right. Nothing else on the row may
+   change.
+5. **Drag** a dock's edge and a boundary between panes: does it still
+   follow the pointer (Firefox too)? Does the resize line still light
+   amber in Light, where the separators are now the heading's line?
+6. **Paper**: the counterparts were not in the mockups. Do they fit?
+
+Feedback wanted: anything that differs from the mockup you picked, the
+Paper versions, and whether the hover marks are the right size.
 
 ## Owner feedback
