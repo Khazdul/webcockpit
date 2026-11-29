@@ -211,6 +211,21 @@ with no stage of their own. Remove a line when it is done.
 
 ## Session log
 
+### 2026-11-29 (evening) — Release 0.25.0
+
+- **Done:** the owner tested stage 83 in Firefox (all good, kept as it
+  is) and asked for the release. `build:site --target staging` locally
+  36 passed; staging deployed (run 46284772130, migrations 0010 and
+  0011), `test:prod` there 35 passed, 1 failed (`update-notice:6` in
+  Chromium, 6 of 6 alone); tagged `v0.25.0` = `39535ad2`, production
+  deployed (run 46285295721), `test:prod` on mumecockpit.com 36 passed.
+  The stage's worktrees and branches are removed.
+- **Next:** the owner's two-browser test of shared own images (stage
+  81); later the docks' visual parts (heading text, background textures,
+  the hover texture), see "Loose ends".
+- **Open:** the stage 83 line under "Loose ends".
+- **Commits:** `39535ad2` (`v0.25.0`) and this one.
+
 ### 2026-11-29 (day) — Stage 83 built: dock follow-up
 
 - **Done:** the owner's five points on stage 82, built by worktree
