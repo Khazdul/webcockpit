@@ -5,7 +5,7 @@
 // when it goes, and its style written only when its own values change.
 //
 //   .wc-cockpit [data-dock-theme=iron|braid|light] [data-dock-bg=themed|glass|clear] [data-dock-border=on|off]
-//     .wc-dock [data-dock=left|right|top|bottom] [data-screen="t r b"] [data-light]
+//     .wc-dock [data-dock=left|right|top|bottom] [data-screen="t r b"] [data-light] [data-tint=<PaneColor>]
 //              before the panes; its box is the dock's whole box (dock-frame.ts `FrameDock.box`:
 //              its panes, the edge strip and the slack to the screen's edge); the tint tokens
 //              (`--pane-bg`, `--pane-border`, `--pane-fill`, `--pane-shade-*`), the box
@@ -119,15 +119,45 @@ export function stripTransform(side: Side, t: number): string {
  * arm's side of the diagonal through the frame's corner. A vertical arm
  * (n, s) of a convex joint keeps the corner beside the game corner along
  * the box's bottom or top; a concave elbow the other way round.
+ *
+ * With `n` (the box's side in device px) and `dpr` the diagonal is a
+ * staircase on the device grid (part B): every pixel of the box belongs
+ * wholly to one arm, the ones on the diagonal to the arm whose half lies
+ * on the side where the box's x runs from the frame's corner, so no pixel
+ * is the antialiased mix of two half-covered arms (a seam along the
+ * mitre). Without them, the straight diagonal in percentages.
  */
-export function armClip(j: Pick<JointPx, 'dx' | 'dy' | 'kind'>, dir: 'n' | 's' | 'e' | 'w'): string {
+export function armClip(j: Pick<JointPx, 'dx' | 'dy' | 'kind'>, dir: 'n' | 's' | 'e' | 'w', n?: number, dpr = 1): string {
   // The frame's corner in the box (0 or 100 %): a box left of the corner has it on its right.
   const cx = j.dx < 0 ? 1 : 0;
   const cy = j.dy < 0 ? 1 : 0;
   const vertical = dir === 'n' || dir === 's';
   const third = vertical !== (j.kind === 'concave') ? [1 - cx, cy] : [cx, 1 - cy];
-  const p = (x: number, y: number): string => `${x * 100}% ${y * 100}%`;
-  return `polygon(${p(cx, cy)}, ${p(third[0]!, third[1]!)}, ${p(1 - cx, 1 - cy)})`;
+  if (n === undefined || !(n >= 1) || !(dpr > 0)) {
+    const p = (x: number, y: number): string => `${x * 100}% ${y * 100}%`;
+    return `polygon(${p(cx, cy)}, ${p(third[0]!, third[1]!)}, ${p(1 - cx, 1 - cy)})`;
+  }
+  // In a frame where the corner is (0, 0) and the opposite corner (k, k):
+  // `low` is the half below the diagonal (y < x, the third corner at (k, 0)),
+  // and it takes the diagonal's pixels.
+  const k = Math.max(1, Math.round(n));
+  const low = (cx ? 1 - third[0]! : third[0]!) === 1;
+  const pts: [number, number][] = [];
+  if (low) {
+    // Every pixel with column ≥ row: along the near side, up the far one, down the steps.
+    pts.push([0, 0], [k, 0], [k, k]);
+    for (let i = k - 1; i >= 0; i--) pts.push([i, i + 1], [i, i]);
+  } else {
+    // Every pixel with column < row: up the near side, along the far one, down the steps.
+    pts.push([0, 1], [0, k], [k - 1, k]);
+    for (let i = k - 1; i >= 1; i--) pts.push([i, i], [i - 1, i]);
+  }
+  const out = pts.map(([x, y]) => {
+    const X = cx ? k - x : x;
+    const Y = cy ? k - y : y;
+    return `${r4(X / dpr)}px ${r4(Y / dpr)}px`;
+  });
+  return `polygon(${out.filter((p, i) => p !== out[i - 1]).join(', ')})`;
 }
 
 /** The marks as CSS variables: `--mark-<role>[-n]-at` and `--mark-<role>[-n]` (CSS px; `-2` for a role's second mark). */
@@ -187,6 +217,8 @@ interface DockEls {
   surface: HTMLDivElement;
   key: string;
   clip: string;
+  /** The surface's reach under its neighbours, as last written. */
+  ext: string;
   vars: Map<string, string>;
   edges: Map<string, Keyed & { owner: DockId; line: HTMLElement[] }>;
   joints: Map<string, Keyed & { arms: { el: HTMLElement; owner: DockId }[] }>;
@@ -243,7 +275,7 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
     const prev = [...docks.values()].pop()?.el ?? after();
     if (prev) prev.after(el);
     else root.prepend(el);
-    d = { el, surface, key: '', clip: '', vars: new Map(), edges: new Map(), joints: new Map(), seps: new Map() };
+    d = { el, surface, key: '', clip: '', ext: '', vars: new Map(), edges: new Map(), joints: new Map(), seps: new Map() };
     docks.set(id, d);
     return d;
   };
@@ -262,7 +294,7 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
     if (rootKey.border !== border) root.dataset.dockBorder = rootKey.border = border;
   };
 
-  const syncDock = (d: DockEls, k: DockPx, f: DockFramePx, vars: Record<string, string>, light: boolean, gap: number): void => {
+  const syncDock = (d: DockEls, k: DockPx, f: DockFramePx, vars: Record<string, string>, light: boolean, tint: string, gap: number, ext: Reach): void => {
     const key = `${k.px.x},${k.px.y},${k.px.w},${k.px.h}|${k.screen.join(' ')}`;
     if (key !== d.key) {
       d.key = key;
@@ -270,8 +302,19 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
       d.el.dataset.screen = k.screen.join(' ');
     }
     d.el.toggleAttribute('data-light', light);
+    if (d.el.dataset.tint !== tint) d.el.dataset.tint = tint;
     writeVars(d.el, { ...vars, '--dock-x': px(k.px.x), '--dock-y': px(k.px.y), '--dock-w': px(k.px.w), '--dock-h': px(k.px.h) }, d.vars);
-    const clip = k.cuts.length ? `path(evenodd, "${surfacePath(k)}")` : '';
+    // Under a neighbouring dock painted after it the surface reaches on
+    // (`reachUnder`), so its glass blur reads the sky beyond its own edge,
+    // and is clipped back to its box (plan §7 risk 3).
+    const clip = k.cuts.length || ext.l || ext.t || ext.r || ext.b ? `path(evenodd, "${surfacePath(k, ext.l, ext.t)}")` : '';
+    const ek = `${ext.t} ${ext.r} ${ext.b} ${ext.l}`;
+    if (ek !== d.ext) {
+      d.ext = ek;
+      const st = d.surface.style;
+      st.inset = `${px(-ext.t)} ${px(-ext.r)} ${px(-ext.b)} ${px(-ext.l)}`;
+      st.setProperty('--reach', `${px(ext.t)} ${px(ext.r)} ${px(ext.b)} ${px(ext.l)}`);
+    }
     if (clip !== d.clip) {
       d.clip = clip;
       if (clip) d.surface.style.clipPath = clip;
@@ -336,7 +379,7 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
       for (const a of j.arms) {
         const arm = make('div', 'wc-dock-arm');
         arm.dataset.arm = a.dir;
-        arm.style.clipPath = armClip(j, a.dir);
+        arm.style.clipPath = armClip(j, a.dir, Math.round(j.px.w * f.dpr), f.dpr);
         const s = edgeEl();
         const ds = s.dataset;
         ds.arm = a.dir;
@@ -412,12 +455,18 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
       const shown = new Set<DockId>();
       for (const k of f.docks) {
         shown.add(k.id);
-        syncDock(dockEls(k.id), k, f, vars, light, gap);
+        dockEls(k.id);
       }
       for (const [id, d] of [...docks]) {
         if (shown.has(id)) continue;
         d.el.remove();
         docks.delete(id);
+      }
+      // The map's order is the docks' order in the DOM (a new dock goes after the last).
+      const order = [...docks.keys()];
+      for (const k of f.docks) {
+        const later = f.docks.filter((o) => order.indexOf(o.id) > order.indexOf(k.id));
+        syncDock(docks.get(k.id)!, k, f, vars, light, look.color, gap, reachUnder(k, later));
       }
       markHot();
     },
@@ -482,6 +531,42 @@ export function dockLayer(root: HTMLElement, after: () => Element | null): DockL
       hot = null;
     },
   };
+}
+
+/** How far (CSS px) a dock's glass reaches under a neighbouring dock to read the sky there: about three times the blur's 2.5 px. */
+export const SURFACE_REACH = 8;
+
+/** A surface's reach past each side of its dock's box, CSS px. */
+export interface Reach {
+  l: number;
+  t: number;
+  r: number;
+  b: number;
+}
+
+/**
+ * The sides of `k` that lie against one of `later` (the docks painted after
+ * it), each `SURFACE_REACH`, else 0. Only toward a later dock: a backdrop
+ * filter reads what is painted before it, so a surface reaching under an
+ * earlier dock would blur that dock's fill into its edge (a dark line along
+ * the seam). The later dock's blur keeps to its own box (mirrored at its
+ * edge, continuous in value with its neighbour's).
+ */
+export function reachUnder(k: Pick<DockPx, 'id' | 'px'>, later: readonly Pick<DockPx, 'id' | 'px'>[]): Reach {
+  const e = 0.01;
+  const a = k.px;
+  const out = { l: 0, t: 0, r: 0, b: 0 };
+  for (const o of later) {
+    if (o.id === k.id) continue;
+    const b = o.px;
+    const overV = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > e;
+    const overH = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > e;
+    if (overV && Math.abs(b.x + b.w - a.x) < e) out.l = SURFACE_REACH;
+    if (overV && Math.abs(a.x + a.w - b.x) < e) out.r = SURFACE_REACH;
+    if (overH && Math.abs(b.y + b.h - a.y) < e) out.t = SURFACE_REACH;
+    if (overH && Math.abs(a.y + a.h - b.y) < e) out.b = SURFACE_REACH;
+  }
+  return out;
 }
 
 /** `rims` with touching stretches of one side merged, sorted by side and start. */

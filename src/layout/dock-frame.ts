@@ -430,10 +430,11 @@ function disjoint(rs: readonly PxBox[]): PxBox[] {
 
 /**
  * The surface's clip for dock `k` as SVG path data in its own box's
- * coordinates, for `clip-path: path(evenodd, '…')`: the box less its cuts.
+ * coordinates, for `clip-path: path(evenodd, '…')`: the box less its cuts;
+ * moved by (`ox`, `oy`) for a surface that reaches past the box's top left.
  */
-export function surfacePath(k: DockPx): string {
+export function surfacePath(k: DockPx, ox = 0, oy = 0): string {
   const n = (v: number): string => String(round4(v));
-  const rect = (r: PxBox): string => `M${n(r.x)} ${n(r.y)}H${n(r.x + r.w)}V${n(r.y + r.h)}H${n(r.x)}Z`;
+  const rect = (r: PxBox): string => `M${n(r.x + ox)} ${n(r.y + oy)}H${n(r.x + ox + r.w)}V${n(r.y + oy + r.h)}H${n(r.x + ox)}Z`;
   return rect({ x: 0, y: 0, w: k.px.w, h: k.px.h }) + k.cuts.map(rect).join('');
 }
