@@ -364,25 +364,60 @@ A full run takes about 32 minutes.
 
 ## Test guide
 
-Written by the build session as the parts land. It must cover, for the
-owner in the browser:
+Restart the dev server on 5173 first (it keeps the version it was
+started with). Pictures of every state are in `docs/stages/img/82-*.png`.
 
-- the default after an update (an existing profile with coloured docked
-  panes: the dock is Iron, glass, Plain; a pane dragged out floats in
-  its old colour);
-- each built theme in the three backgrounds, with the border on and off,
-  in two or three colours, with the weather on;
-- the Dock button and the Panes popup's "Docks" section;
-- moving a pane by its heading, resizing between stacked panes, between
-  lanes and at the game edge;
-- all four docks at once (the frame's corners);
-- Paper;
-- what differs from the mockups (the one column, the half row of extra
-  surface in the top and bottom docks, the map on glass) and anything
-  that was deferred. In particular: until part D is in, the weather does
-  not know the docks (no snow or light on the edge), and until part F is
-  in, Paper has only the plain base look.
-- that a tablet and a phone look as before.
+**On `main` now (A1–C): the docks as one unit, Iron, the Dock popup.**
+
+1. **The default after the update.** Open your usual profile (with
+   coloured docked panes if you have them). Every dock should be Iron
+   with a glass background in Plain: a thin ribbed iron band only toward
+   the game and the input row, nothing along the screen edges, the
+   surface running out to them. A docked pane has no frame and no
+   colour of its own, just a heading row with a left-aligned title. Drag
+   a pane out by its heading: it floats in its old lantern frame and its
+   old colour. Drag it back: the frame goes again.
+2. **The Dock button.** Hover a docked heading: Gear (where the pane
+   has one), the new Dock button and the cross. The Dock button opens
+   "Dock look" with Colour, Border and Background (Theme is hidden while
+   only Iron exists). Try two or three colours, Themed / Glass / Clear,
+   and the border off (the band and the separators go, the headings
+   stay, nothing moves). Turn on the weather and look at glass.
+3. **The Panes popup** in the menu bar has the same controls as a
+   "Docks" section between the panes and Layouts. The presets now set
+   the dock look too (Standard and PvP: Plain, border, glass; Airy:
+   border off, clear).
+4. **Moving and resizing.** Move a pane by its heading; resize between
+   stacked panes (on the separator), between two lanes side by side (a
+   faint line shows only while the pointer is on it) and at the game
+   edge (the band lights amber).
+5. **All four docks at once**: the band should turn the game's corners
+   as one frame with clean mitres, and run into the screen edges.
+6. **A phone and a tablet** should look exactly as before.
+
+What you are asked: does Iron in the real client read like mock 31?
+Are the headings right (size, case, the dim pool behind the title)?
+
+**What differs from the mockups, on purpose:**
+
+- The docks are one column wider than in the mock (the freed column went
+  to pane content, so the game keeps its size and nothing reflows at the
+  update). The top and bottom docks have half a row more surface,
+  because the half-row edge still costs a whole row on the cell grid.
+- The default map, borderless and clear until now, sits on the dock's
+  glass.
+- Titles are mixed-case Cinzel at the lantern frame's size; the mock
+  had wider spaced capitals.
+- PvP's red fight panes show their colour only when floating.
+- A browser tab of the old version left open while you use the new one
+  can write the settings back without the dock look; the next load then
+  shows the default dock again. Close old tabs after the update.
+
+**Not built or not yet on `main`** (see "Status at the end of the night"
+below): the weather on the dock edge (part D), the Light and Braid
+themes (E1, E2), Paper counterparts (F; until then Paper has the plain
+base look, readable but unfinished), the player/replay pass and the
+headed performance numbers (G).
 
 ## Owner feedback
 
