@@ -238,7 +238,9 @@ export class PageSync implements Runtime {
           return;
         }
         // A look chosen and an own image added or removed are the player's own acts, as a profile's edit (stage 80, ADR 0172).
-        if (kind === 'profile' || kind === 'script' || kind === 'looks' || kind === 'lookImage' || !inPlay()) this.soon();
+        // A character record written once the game is no longer the view (stage 84: the closing game's last
+        // snapshot, written while the cockpit still holds the game lock) is pushed as any change off play.
+        if (kind === 'profile' || kind === 'script' || kind === 'looks' || kind === 'lookImage' || !inPlay() || (kind === 'character' && !isPlaying())) this.soon();
       }),
     );
     this.offs.push(
@@ -247,6 +249,9 @@ export class PageSync implements Runtime {
         if (!on) {
           void sessionLostLater();
           void this.leftGame();
+          // What the closing game writes after this sync has read the stores (the last character
+          // snapshot) goes 5 s later, not at the next period (stage 84).
+          this.soon();
         }
       }),
     );
