@@ -90,17 +90,39 @@ test('default layout (wide case, ADR 0102): game left, the input row under it as
     expect(b.x).toBe((cols - 33) * cw);
     expect(b.width).toBe(33 * cw);
     expect(b.y).toBe(y);
-    heights.push(Math.round(b.height / ch) - 2);
+    // One heading row each (ADR 0178).
+    heights.push(Math.round(b.height / ch) - 1);
     y += b.height;
   }
   expect(y).toBe(rows * ch); // the right column reaches the bottom of the window, beside the input row
   // Character keeps 9 content rows; the other four share the rest evenly (ADR 0023).
   expect(heights[0]).toBe(9);
-  expect(heights.reduce((a, b) => a + b, 0)).toBe(rows - 2 * ORDER.length);
+  expect(heights.reduce((a, b) => a + b, 0)).toBe(rows - ORDER.length);
   expect(Math.max(...heights.slice(1)) - Math.min(...heights.slice(1))).toBeLessThanOrEqual(1);
+  // Docked (ADR 0178): no frame, the title in the heading; the dock's surface behind (opaque, weather off).
+  await expect(page.locator('.wc-pane-character')).toHaveAttribute('data-docked', '');
+  await expect(page.locator('.wc-pane-character .wc-pane-head-t')).toHaveText('Character');
+  expect(await page.locator('.wc-pane-character .wc-pane-frame').evaluate((e) => getComputedStyle(e).display)).toBe('none');
+  const docked = await page.locator('.wc-pane-timers').evaluate((el) => ({
+    ring: getComputedStyle(el).backgroundColor,
+    surface: getComputedStyle(document.querySelector('.wc-dock[data-dock="right"] > .wc-dock-surface')!).backgroundColor,
+  }));
+  expect(docked).toEqual({ ring: 'rgba(0, 0, 0, 0)', surface: 'rgb(0, 0, 0)' }); // None: the terminal background
 
+  // Floating, the lantern (ADR 0091 "Frames", ADR 0123): Character and UI as wide as the dock was.
+  await page.evaluate(
+    (r) =>
+      window.__wc!.settings.update((d) => {
+        const lane = d.layout.docks.right.lanes[0]!;
+        lane.panes = lane.panes.filter((p) => p.id !== 'character' && p.id !== 'ui');
+        d.layout.floating.push({ id: 'character', x: 2, y: 1, w: 33, h: 11 }, { id: 'ui', x: 2, y: r - 12, w: 33, h: 7 });
+      }),
+    rows,
+  );
+  await expect(page.locator('.wc-pane-character')).toHaveAttribute('data-framed', '');
+  await expect(page.locator('.wc-pane-ui')).toHaveAttribute('data-framed', '');
   // An iron band the same inset from every edge of the outer cells, a hood centred on it holding
-  // the title (ADR 0091 "Frames", ADR 0123).
+  // the title.
   await expect(page.locator('.wc-pane-character .wc-pane-frame')).toHaveText('Character');
   // The title face loads when the first hood shows; the hoods are re-placed then.
   await expect.poll(() => page.evaluate(() => document.fonts.check('700 12px Cinzel'))).toBe(true);
@@ -182,11 +204,6 @@ test('default layout (wide case, ADR 0102): game left, the input row under it as
   expect(geo.titleZ).toBe('2');
   expect(geo.titleFont).toMatch(/^"?Cinzel"?,/);
   expect(geo.titlePx).toBeCloseTo(Math.round(ch * 0.62 * 4) / 4, 2);
-  const colors = await page.locator('.wc-pane-timers').evaluate((el) => ({
-    ring: getComputedStyle(el).backgroundColor,
-    bg: getComputedStyle(el.querySelector('.wc-pane-frame')!, '::before').backgroundColor,
-  }));
-  expect(colors).toMatchObject({ ring: 'rgba(0, 0, 0, 0)', bg: 'rgb(0, 0, 0)' }); // None: the terminal background
   await expect(page.locator('.wc-input-field')).toBeFocused();
   expect(errors).toEqual([]);
 });
@@ -197,15 +214,29 @@ test('toggles, colours and borders apply live; a borderless pane has no frame', 
   const set = (patch: object) => page.evaluate((p) => window.__wc!.settings.update(p), patch);
   await set({ panes: { group: { on: false } } });
   await expect(page.locator('.wc-pane-group')).toBeHidden();
-  expect((await box(page, '.wc-pane-comm')).y).toBe((11 + 10) * ch);
+  // Character and Spells above it: 9 + 8 content rows and a heading each (ADR 0178).
+  expect((await box(page, '.wc-pane-comm')).y).toBe((10 + 9) * ch);
   await set({ panes: { group: { on: true, color: 'purple', border: false } } });
   await expect(page.locator('.wc-pane-group')).toBeVisible();
-  // No iron and no hood; the window light stays (ADR 0123).
+  // Docked, its own colour and border have no effect: the heading stays, no fill of its own (ADR 0178).
+  await expect(page.locator('.wc-pane-group')).toHaveAttribute('data-titled', '');
+  await expect(page.locator('.wc-pane-group .wc-pane-head-t')).toHaveText('Group');
+  expect((await box(page, '.wc-pane-group')).height).toBe(7 * ch);
+  expect(await page.locator('.wc-pane-group').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgba(0, 0, 0, 0)');
+  await expect(page.locator('.wc-pane-ui .wc-pane-head-t')).toHaveText('UI');
+  // Floating: no iron and no hood; the window light stays on its own purple (ADR 0123).
+  await page.evaluate(() =>
+    window.__wc!.settings.update((d) => {
+      const lane = d.layout.docks.right.lanes[0]!;
+      lane.panes = lane.panes.filter((p) => p.id !== 'group');
+      d.layout.floating.push({ id: 'group', x: 2, y: 2, w: 30, h: 6 });
+    }),
+  );
+  await expect(page.locator('.wc-pane-group')).toHaveAttribute('data-floating', '');
   await expect(page.locator('.wc-pane-group .wc-pane-rim')).toBeHidden();
   await expect(page.locator('.wc-pane-group .wc-pane-title')).toBeEmpty();
   expect((await box(page, '.wc-pane-group')).height).toBe(6 * ch);
   expect(await page.locator('.wc-pane-group').evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(22, 16, 28)');
-  await expect(page.locator('.wc-pane-ui .wc-pane-frame')).toHaveText('UI');
 });
 
 test('drag a pane by its title row to the left dock', async ({ page }) => {
@@ -322,21 +353,22 @@ test('dock and pane resize persist across a reload', async ({ page }) => {
   await page.mouse.up();
   await expect.poll(() => box(page, '.wc-pane-character')).toMatchObject({ width: 38 * cw });
 
-  // The boundary between Character and Timers (bottom of Character's frame).
-  const by = o.y + 11 * ch - 2;
+  // The boundary between Character and Timers: the separator on Timers' top, 9 content rows and a heading down (ADR 0178).
+  const by = o.y + 10 * ch;
   await page.mouse.move(o.x + (cols - 20) * cw, by);
   await page.mouse.down();
   await page.mouse.move(o.x + (cols - 20) * cw, by + 2 * ch, { steps: 4 });
   await page.mouse.up();
-  await expect.poll(() => box(page, '.wc-pane-character')).toMatchObject({ height: 13 * ch });
+  await expect.poll(() => box(page, '.wc-pane-character')).toMatchObject({ height: 12 * ch });
   await expect(page.locator('.wc-input-field')).toBeFocused();
+  const timers = (await box(page, '.wc-pane-timers')).height;
 
   await page.evaluate(() => window.__wc!.settings.flush());
   await page.reload();
   await expect(page.locator('.wc-cockpit')).toBeVisible();
   await metrics(page);
-  await expect.poll(() => box(page, '.wc-pane-character')).toMatchObject({ width: 38 * cw, height: 13 * ch });
-  expect((await box(page, '.wc-pane-timers')).height).toBe(8 * ch);
+  await expect.poll(() => box(page, '.wc-pane-character')).toMatchObject({ width: 38 * cw, height: 12 * ch });
+  expect((await box(page, '.wc-pane-timers')).height).toBe(timers);
 });
 
 test('a drag shows its cursor on a shield over the cockpit, gone after the drop', async ({ page }) => {
@@ -364,8 +396,8 @@ test('a drag shows its cursor on a shield over the cockpit, gone after the drop'
   await expect.poll(() => box(page, '.wc-pane-character')).toMatchObject({ width: 36 * cw });
   expect((await at(o.x + 100, o.y + 100)).shield).toBe(false);
 
-  // Boundary between two panes: row-resize.
-  const by = o.y + 11 * ch - 2;
+  // Boundary between two panes (the separator on the lower one's top, ADR 0178): row-resize.
+  const by = o.y + 10 * ch;
   await page.mouse.move(o.x + (cols - 20) * cw, by);
   await page.mouse.down();
   await page.mouse.move(o.x + (cols - 20) * cw, by + ch, { steps: 3 });
@@ -420,24 +452,24 @@ test('a drag shows its cursor on a shield over the cockpit, gone after the drop'
   expect((await box(page, '.wc-pane-comm .wc-float-handle[data-edge="s"]')).height).toBe(ch);
 });
 
-test('docked framed panes resize from the drawn border line itself', async ({ page }) => {
+test('docked panes resize from the edge cell and the separators, not from their own sides (ADR 0178)', async ({ page }) => {
   const { cw, ch } = await open(page);
   const o = await origin(page);
   const cursorAt = (x: number, y: number) =>
     page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x!, y!)!).cursor, [x, y]);
   const c = await box(page, '.wc-pane-character');
-  // The right dock's left border (mid-cell) resizes like the gap beside it.
-  expect(await cursorAt(o.x + c.x + cw / 2, o.y + c.y + 3 * ch)).toBe('col-resize');
-  // The bottom border between two stacked panes (mid-cell) resizes them.
-  expect(await cursorAt(o.x + c.x + 5 * cw, o.y + c.y + c.height - ch / 2)).toBe('row-resize');
-  // A borderless pane in the same dock leaves the framed ones' borders wide.
-  await page.evaluate(() => window.__wc!.settings.update({ panes: { group: { border: false } } }));
-  // No iron and no hood; the window light stays (ADR 0123).
-  await expect(page.locator('.wc-pane-group .wc-pane-rim')).toBeHidden();
-  await expect(page.locator('.wc-pane-group .wc-pane-title')).toBeEmpty();
-  expect(await cursorAt(o.x + c.x + cw / 2, o.y + c.y + 3 * ch)).toBe('col-resize');
-  const g = await box(page, '.wc-pane-group');
-  expect(await cursorAt(o.x + g.x + cw / 2, o.y + g.y + 3 * ch)).not.toBe('col-resize');
+  // The edge cell left of the right dock (the strip toward the game) resizes the dock.
+  expect(await cursorAt(o.x + c.x - cw / 2, o.y + c.y + 3 * ch)).toBe('col-resize');
+  // The pane's own left side (its half-cell inset) does not: no frame there any more.
+  expect(await cursorAt(o.x + c.x + cw / 4, o.y + c.y + 3 * ch)).not.toBe('col-resize');
+  // The separator on the next pane's top: row-resize either side of the line.
+  expect(await cursorAt(o.x + c.x + 5 * cw, o.y + c.y + c.height - 2)).toBe('row-resize');
+  expect(await cursorAt(o.x + c.x + 5 * cw, o.y + c.y + c.height + 2)).toBe('row-resize');
+  // A row up it is the pane's own again.
+  expect(await cursorAt(o.x + c.x + 5 * cw, o.y + c.y + c.height - ch)).not.toBe('row-resize');
+  // The handles say what they are.
+  expect(await page.locator('.wc-handle[data-kind="edge"]').count()).toBe(1);
+  expect(await page.locator('.wc-handle[data-kind="sep"]').count()).toBe(4);
 });
 
 test('dock lanes: a second column by drag, lane boundary resize, reload, empty lane removed', async ({ page }) => {
@@ -863,17 +895,18 @@ test('dock structure, narrow case (ADR 0101): the right dock above the input row
   expect(await box(page, '.wc-pane-group')).toEqual({ x: 0, y: 0, width: 20 * cw, height: (rows - 9) * ch });
   expect(await box(page, '.wc-game')).toEqual({ x: 21 * cw, y: 0, width: gw * cw, height: (rows - 10) * ch });
   expect(await box(page, '.wc-input-slot')).toEqual({ x: 21 * cw, y: (rows - 10) * ch, width: (cols - 21) * cw, height: ch });
+  // Its panes end a row above the input row: that last row is the edge row toward it (ADR 0178).
   const ui = await box(page, '.wc-pane-ui');
-  expect(ui.y + ui.height).toBe((rows - 10) * ch);
+  expect(ui.y + ui.height).toBe((rows - 11) * ch);
   expect(ui.x).toBe((cols - 33) * cw);
   // The menu bar ends at the screen edge, under the right dock.
   const bar = await box(page, '.wc-menubar');
   expect(bar.y).toBe((rows - 10) * ch);
   expect(Math.abs(bar.x + bar.width - cols * cw)).toBeLessThanOrEqual(0.5);
   expect(bar.x).toBeGreaterThanOrEqual(ui.x);
-  // The right dock's resize handle ends above the input row; the bottom one spans the screen.
+  // The right dock's resize handle ends above its edge row; the bottom one spans the screen.
   const handles = await dockHandles(page);
-  expect(handles.find((h) => h.dock === 'right')).toMatchObject({ top: 0, height: (rows - 10) * ch });
+  expect(handles.find((h) => h.dock === 'right')).toMatchObject({ top: 0, height: (rows - 11) * ch });
   expect(handles.find((h) => h.dock === 'left')).toMatchObject({ top: 0, height: (rows - 9) * ch });
   expect(handles.find((h) => h.dock === 'bottom')).toMatchObject({ left: 0, width: cols * cw, top: (rows - 9) * ch });
 
@@ -1044,7 +1077,7 @@ test('a tall docked pane dragged out floats at the standard 36 × 14 size', asyn
   const { cw, ch, rows } = await open(page, 1200);
   const o = await origin(page);
   // Comm alone in the right column, a left dock as wide: the narrow case (ADR 0102), so it
-  // runs from the top down to the input row.
+  // runs from the top down to the edge row above the input row (ADR 0178).
   await page.evaluate(() =>
     window.__wc!.settings.update((d) => {
       const lane = d.layout.docks.right.lanes[0]!;
@@ -1052,7 +1085,7 @@ test('a tall docked pane dragged out floats at the standard 36 × 14 size', asyn
       lane.panes = lane.panes.filter((p) => p.id === 'comm');
     }),
   );
-  await expect.poll(() => box(page, '.wc-pane-comm')).toMatchObject({ y: 0, height: (rows - 1) * ch });
+  await expect.poll(() => box(page, '.wc-pane-comm')).toMatchObject({ y: 0, height: (rows - 2) * ch });
   const comm = await box(page, '.wc-pane-comm');
   await page.mouse.move(o.x + comm.x + 4 * cw + cw / 2, o.y + ch / 2);
   await page.mouse.down();
@@ -1075,12 +1108,9 @@ test('hovering a pane shows a close cross in its title row; clicking it hides th
   const timers = await box(page, '.wc-pane-timers');
   await page.mouse.move(o.x + timers.x + 4 * cw, o.y + timers.y + 3 * ch);
   await expect(close).toBeVisible();
-  // " × " in the title row, one cell in from the right edge; on a frame, just under the rim (ADR 0091 "Frames").
+  // " × " in the docked pane's heading row, at its right edge (ADR 0178; on a frame it sits one cell in, under the rim).
   const cross = await box(page, '.wc-pane-timers .wc-pane-close');
-  expect(cross).toMatchObject({ x: timers.x + timers.width - 4 * cw, width: 3 * cw });
-  expect(cross.y).toBeGreaterThan(timers.y + 3);
-  expect(cross.y).toBeLessThan(timers.y + ch * 0.6);
-  expect(cross.y + cross.height).toBeCloseTo(timers.y + ch, 1);
+  expect(cross).toMatchObject({ x: timers.x + timers.width - 3 * cw, width: 3 * cw, y: timers.y, height: ch });
   await expect(page.locator('.wc-pane-character .wc-pane-close')).toBeHidden();
 
   await close.click();
@@ -1099,20 +1129,32 @@ for (const dpr of [1.25, 1.5]) {
       await page.goto('/?replay');
       await expect(page.locator('.wc-pane-character')).toBeVisible();
       await expectDpr(page, dpr);
-      // Two right columns, as in the owner's report.
+      // The frames on floats (docked panes have none, ADR 0178), Comm docked.
       await page.evaluate(() =>
         window.__wc!.settings.update((d) => {
           const R = d.layout.docks.right;
           const all = [...R.head, ...R.lanes.flatMap((l) => l.panes), ...R.tail];
           R.head = [];
           R.tail = [];
-          R.lanes = [
-            { size: 33, panes: all.filter((p) => p.id !== 'comm') },
-            { size: 33, panes: all.filter((p) => p.id === 'comm') },
-          ];
+          R.lanes = [{ size: 33, panes: all.filter((p) => p.id === 'comm') }];
+          const out = all.filter((p) => p.id !== 'comm');
+          out.forEach((p, i) => d.layout.floating.push({ id: p.id, x: 3 + i * 7, y: 2 + i * 6, w: 31, h: 11 }));
         }),
       );
       await expect(page.locator('.wc-pane-comm')).toBeVisible();
+      // The dock's edge strips on whole device pixels too, all equally thick.
+      const strips = await page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('.wc-dock > .wc-dock-edge')].map((el) => {
+          const r = el.getBoundingClientRect();
+          const d = devicePixelRatio;
+          return { t: (el.dataset.axis === 'v' ? r.width : r.height) * d, e: [r.left, r.top, r.right, r.bottom].map((v) => v * d) };
+        }),
+      );
+      expect(strips.length).toBeGreaterThanOrEqual(1);
+      for (const f of strips) {
+        for (const v of f.e) expect(Math.abs(v - Math.round(v))).toBeLessThan(0.05);
+        expect(Math.abs(f.t - strips[0]!.t)).toBeLessThan(0.05);
+      }
       const frames = await page.evaluate(() =>
         [...document.querySelectorAll<HTMLElement>('.wc-cockpit > .wc-pane[data-framed]')]
           .filter((el) => !el.hidden)

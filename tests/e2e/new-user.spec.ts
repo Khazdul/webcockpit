@@ -67,7 +67,9 @@ test('new install: Hack 17, the docked map over two lanes, the weather on, Map s
   const menubar = (await page.locator('.wc-menubar').boundingBox())!;
   expect(menubar.x + menubar.width).toBeCloseTo(input.x + input.width, 0);
   expect(menubar.x + menubar.width).toBeLessThan(comm.x);
-  await expect(pane(page, 'comm')).toHaveAttribute('data-framed', '');
+  // Docked: one unit with its dock, no lantern frame of its own (ADR 0178).
+  await expect(pane(page, 'comm')).toHaveAttribute('data-docked', '');
+  await expect(pane(page, 'comm')).not.toHaveAttribute('data-framed', '');
 
   // The Map search pane is off.
   expect(await page.evaluate((id) => window.__wc!.settings.get().panes[id as 'map']?.on, FIND)).toBe(false);
