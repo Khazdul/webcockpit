@@ -19,9 +19,9 @@
  * dim pool of light round each title that has faded out before the pane's
  * edge.
  *
- * Only the dark page: a light dock (`data-light`, Paper) keeps the base
- * look of docks.css until part F. Child combinators only, scoped to the
- * cockpit's `data-dock-theme`. The trap of docks.css holds: nothing here
+ * The light page (`data-light`, Paper) has its own section at the end:
+ * the same structure in the lantern's Paper metal (ADR 0123 "Paper").
+ * Child combinators only, scoped to the cockpit's `data-dock-theme`. The trap of docks.css holds: nothing here
  * goes on `.wc-dock` or the cockpit but custom properties. */
 
 /* ------------------------------------------------------------ tokens */
@@ -215,5 +215,182 @@
 }
 
 .wc-cockpit[data-dock-theme="iron"][data-dock-bg="clear"] > .wc-pane[data-docked]:not([data-light]) > .wc-pane-head > .wc-pane-head-t::before {
+  display: none;
+}
+
+/* ======================================================================
+ * Paper (stage 82 part F): Iron on the light page, translated as the
+ * lantern frame was (ADR 0123 "Paper", "Tenn och mässing"; layout.css
+ * "Paper"). The same band, stripe for stripe, in the lantern's light
+ * metal: `--iron` (brass for Plain, Orange and Red; pewter for the cool
+ * tints and Grey, from `--pane-border`, layout.css), the contours engraved
+ * (`--engrave`), the lit hairline the lantern's white line (75 %), the
+ * shadowed one its `--iron-lo` 45 %, the body's game half shaded and its
+ * pane half lit by the lantern's sheen, and the band's shadow on the
+ * paper the frame's small warm shadow. Inside: parchment (a warm white
+ * lift, umber fibres, a slow umber wash, anchored to the screen as on the
+ * dark page), engraved separators (a cut line with a white lower lip),
+ * the titles in `--ink` with a white lip, and behind each title a pale
+ * spot of light (the window's white spot under the lantern's hood) where
+ * the dark page has the lamp's pool. No glow: on paper it is a smudge.
+ * The same trap: custom properties only on `.wc-dock`. */
+
+/* ------------------------------------------------------------ tokens */
+
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] {
+  /* The sheet's tone over the tint's wash: the lantern window's warm white. */
+  --iron-lift: rgb(255 253 245 / 0.3);
+  /* The band: the lantern's Paper metal and its two hairlines. */
+  --iron-body: var(--iron);
+  --iron-lit: rgb(255 255 255 / 0.75);
+  --iron-dark: color-mix(in srgb, var(--iron-lo) 45%, transparent);
+  --iron-contour: var(--engrave);
+  /* The pane-side contour softer: the lantern's edge toward its window is
+   * a shadow, not a cut; only the outer edge is engraved. */
+  --iron-contour-2: color-mix(in srgb, var(--iron-lo) 75%, transparent);
+  /* The separators: an engraved cut and its white lip. */
+  --iron-score: color-mix(in srgb, var(--engrave) 32%, transparent);
+  --iron-lip: rgb(255 255 255 / 0.6);
+}
+
+/* ----------------------------------------------------- the paper */
+
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] > .wc-dock-surface > .wc-dock-tex {
+  background: var(--iron-lift);
+}
+
+/* Fibres: umber through the dark page's fine, stretched noise, very faint. */
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] > .wc-dock-surface > .wc-dock-tex::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #7a5a2a;
+  opacity: 0.05;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.016 .1' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.8 -0.85'/%3E%3CfeGaussianBlur stdDeviation='1.2'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23g)'/%3E%3C/svg%3E") calc(-1 * var(--dock-x, 0px)) calc(-1 * var(--dock-y, 0px)) / 320px 320px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.016 .1' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.8 -0.85'/%3E%3CfeGaussianBlur stdDeviation='1.2'/%3E%3C/filter%3E%3Crect width='320' height='320' filter='url(%23g)'/%3E%3C/svg%3E") calc(-1 * var(--dock-x, 0px)) calc(-1 * var(--dock-y, 0px)) / 320px 320px;
+}
+
+/* The wash: the dark page's slow, uneven shade, in the lantern's umber. */
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] > .wc-dock-surface > .wc-dock-light {
+  background: #7a5a2a;
+  opacity: 0.07;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0022 .003' numOctaves='2' seed='21' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 -1.2'/%3E%3C/filter%3E%3Crect width='900' height='900' filter='url(%23g)'/%3E%3C/svg%3E") calc(-1 * var(--dock-x, 0px)) calc(-1 * var(--dock-y, 0px)) / 900px 900px;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.0022 .003' numOctaves='2' seed='21' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 3 -1.2'/%3E%3C/filter%3E%3Crect width='900' height='900' filter='url(%23g)'/%3E%3C/svg%3E") calc(-1 * var(--dock-x, 0px)) calc(-1 * var(--dock-y, 0px)) / 900px 900px;
+}
+
+/* Glass: the sheet thinner, as on the dark page. */
+.wc-cockpit[data-dock-theme="iron"][data-dock-bg="glass"] > .wc-dock[data-light] > .wc-dock-surface > .wc-dock-tex {
+  opacity: 0.65;
+}
+
+.wc-cockpit[data-dock-theme="iron"][data-dock-bg="glass"] > .wc-dock[data-light] > .wc-dock-surface > .wc-dock-light {
+  opacity: 0.045;
+}
+
+/* ------------------------------------------------------- the band */
+
+/* The stops as on the dark page (p0…p6, the game at the bottom). */
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] > .wc-dock-edge,
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] > .wc-dock-joint > .wc-dock-arm > .wc-dock-edge {
+  --p0: var(--strip-band-at, 0px);
+  --p1: var(--mark-hair-game-at, var(--p0));
+  --p2: var(--mark-body-game-at, var(--p1));
+  --p3: var(--mark-body-pane-at, var(--p2));
+  --p4: var(--mark-hair-pane-at, var(--p3));
+  --p5: var(--mark-contour-2-at, calc(var(--p4) + var(--mark-hair-pane, 0px)));
+  --p6: calc(var(--strip-band-at, 0px) + var(--strip-band, 0px));
+  --h-game: var(--iron-dark);
+  --h-pane: var(--iron-lit);
+  /* The lantern frame's small warm shadow, cast on the parchment. */
+  --iron-cast: rgb(50 35 10 / 0.2) var(--p6), rgb(50 35 10 / 0.05) 100%;
+}
+
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] > .wc-dock-edge:is([data-side="l"], [data-side="t"]),
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] > .wc-dock-joint > .wc-dock-arm > .wc-dock-edge:is([data-side="l"], [data-side="t"]) {
+  --h-game: var(--iron-lit);
+  --h-pane: var(--iron-dark);
+}
+
+.wc-cockpit[data-dock-theme="iron"][data-dock-bg="clear"] > .wc-dock[data-light] > .wc-dock-edge,
+.wc-cockpit[data-dock-theme="iron"][data-dock-bg="clear"] > .wc-dock[data-light] > .wc-dock-joint > .wc-dock-arm > .wc-dock-edge {
+  --iron-cast: transparent var(--p6);
+}
+
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] > .wc-dock-edge > .wc-dock-edge-bg,
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] > .wc-dock-joint > .wc-dock-arm > .wc-dock-edge > .wc-dock-edge-bg {
+  background:
+    /* engraved contours, the hairlines, and the cast shadow above */
+    linear-gradient(to top,
+      transparent var(--p0),
+      var(--iron-contour) var(--p0) var(--p1),
+      var(--h-game) var(--p1) var(--p2),
+      transparent var(--p2) var(--p4),
+      var(--h-pane) var(--p4) var(--p5),
+      var(--iron-contour-2) var(--p5) var(--p6),
+      var(--iron-cast)),
+    /* the ribbing: the game half shaded, the pane half in the sheen */
+    linear-gradient(to top,
+      transparent var(--p1),
+      rgb(0 0 0 / 0.1) var(--p1) var(--p3),
+      rgb(255 255 255 / 0.22) var(--p3) var(--p5),
+      transparent var(--p5)),
+    /* the metal */
+    linear-gradient(to top,
+      transparent var(--p1),
+      var(--iron-body) var(--p1) var(--p5),
+      transparent var(--p5));
+}
+
+/* The base's hairline goes; the grip is the amber line down the metal. */
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] > .wc-dock-edge > .wc-dock-edge-line,
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] > .wc-dock-joint > .wc-dock-arm > .wc-dock-edge > .wc-dock-edge-line {
+  display: none;
+}
+
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] > .wc-dock-edge[data-hot] > .wc-dock-edge-line,
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] > .wc-dock-joint > .wc-dock-arm > .wc-dock-edge[data-hot] > .wc-dock-edge-line {
+  display: block;
+  bottom: var(--strip-grip-at, 0px);
+  height: var(--strip-grip, 2px);
+  background: var(--dock-hot);
+  box-shadow: 0 0 4px color-mix(in srgb, var(--dock-hot) 55%, transparent);
+}
+
+/* ------------------------------------------------- the separators */
+
+.wc-cockpit[data-dock-theme="iron"] > .wc-dock[data-light] > .wc-dock-sep {
+  background: var(--iron-score);
+  box-shadow: 0 var(--hair, 1px) 0 var(--iron-lip);
+}
+
+/* ---------------------------------------------------- the headings */
+
+/* The title cut in dark ink with a white lip (the lantern's hood title);
+ * behind it a pale spot of light, faded out before the pane's edge as the
+ * dark page's pool. */
+.wc-cockpit[data-dock-theme="iron"] > .wc-pane[data-docked][data-light] > .wc-pane-head > .wc-pane-head-t {
+  z-index: 0;
+  color: var(--ink, var(--pane-shade-vtext, var(--term-fg)));
+  text-shadow: 0 1px 0 rgb(255 255 255 / 0.7);
+}
+
+.wc-cockpit[data-dock-theme="iron"] > .wc-pane[data-docked][data-light] > .wc-pane-head > .wc-pane-head-t::before {
+  --reach: min(var(--cell-w), var(--dock-title-x, 0px));
+  content: "";
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--reach));
+  right: calc(-1 * var(--reach));
+  pointer-events: none;
+  background: radial-gradient(ellipse closest-side,
+    rgb(255 253 245 / 0.55),
+    rgb(255 253 245 / 0.22) 55%,
+    transparent);
+}
+
+/* Clear: nothing behind a heading; the ink and its lip read on the page. */
+.wc-cockpit[data-dock-theme="iron"][data-dock-bg="clear"] > .wc-pane[data-docked][data-light] > .wc-pane-head > .wc-pane-head-t::before {
   display: none;
 }
