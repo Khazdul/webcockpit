@@ -110,12 +110,12 @@ test.describe('layouts', () => {
     await expect.poll(() => shown(page)).toEqual(['comm', 'group', 'map', 'timers']);
     // What a new user gets: the default layout, pane toggles and dock look; the theme stays the player's.
     const want = await page.evaluate(async () => {
-      const [t, l] = await Promise.all([import('/src/settings/types.ts'), import('/src/layout/types.ts')]);
+      const [t, l] = await Promise.all([(import('/src/settings/types.ts' as string) as Promise<typeof import('../../src/settings/types')>), (import('/src/layout/types.ts' as string) as Promise<typeof import('../../src/layout/types')>)]);
       const d = t.defaultSettings();
       return { layout: l.builtinLayout(d.layout), panes: Object.fromEntries(l.PANE_IDS.map((id: string) => [id, (d.panes as Record<string, unknown>)[id]])) };
     });
     const got = await page.evaluate(async () => {
-      const l = await import('/src/layout/types.ts');
+      const l = await (import('/src/layout/types.ts' as string) as Promise<typeof import('../../src/layout/types')>);
       const s = window.__wc!.settings.get();
       return { layout: l.builtinLayout(s.layout), panes: Object.fromEntries(l.PANE_IDS.map((id: string) => [id, (s.panes as Record<string, unknown>)[id]])) };
     });
