@@ -110,7 +110,7 @@ import type { AssetSource, MapPaneHost, MapSource, WorkerToMain } from '../map/p
 import { mumeMonth, resolveTileset, type Tileset, tilesetOverlay } from '../map/tilesets';
 import { MAP_BG_TRANSPARENT, mapBgEffective } from '../map/backgrounds';
 import { paneContentBg } from '../theme/color';
-import { paneSettingsOf } from '../settings/types';
+import { paneLook } from '../settings/types';
 import { MapHover } from './map-hover';
 import { MapLoading } from './map-loading';
 import { PaneShell, type PaneContext } from './pane';
@@ -557,7 +557,8 @@ export class MapPane extends PaneShell {
   private background(): string {
     if (this.lens) return this.lens.background;
     const s = this.ctx.settings.get();
-    const p = paneSettingsOf(s.panes, 'map');
+    // Docked: the dock's look (ADR 0178).
+    const p = paneLook(s, 'map', this.docked);
     return mapBgEffective(s.mapper.background, paneContentBg(p.color, s.appearance.bg, p.glass));
   }
 

@@ -608,7 +608,7 @@ describe('ScriptPane and the cockpit surface', () => {
       onTheme: () => calls++,
     });
     const t0 = view.theme!();
-    expect(t0).toEqual(paneTheme(settings.get(), id));
+    expect(t0).toEqual(paneTheme(settings.get(), id, false));
     expect(t0.light).toBe(false);
     // Not a colour change: no call.
     settings.update((d) => {
@@ -645,6 +645,54 @@ describe('ScriptPane and the cockpit surface', () => {
     });
     await Promise.resolve();
     expect(calls).toBe(2);
+  });
+
+  it('docking and undocking the shell fire onTheme; docked, theme() is the dock look (ADR 0178)', async () => {
+    const { settings, cockpit, surface } = rig();
+    const id = scriptPaneId('dk', 'main');
+    let calls = 0;
+    const view = surface.open({ id, place: { dock: 'left', rows: 5, cols: 20 } }, new PaneContent('T'), {
+      onLink: () => {},
+      onResize: () => {},
+      onTheme: () => calls++,
+    });
+    settings.update((d) => {
+      d.panes[id] = { ...paneSettingsOf(d.panes, id), color: 'red' };
+      d.dockLook = { ...d.dockLook, color: 'blue' };
+    });
+    await Promise.resolve();
+    calls = 0;
+    const shell = cockpit.pane(id);
+    expect(shell.docked).toBe(false);
+    expect(view.theme!()).toEqual(paneTheme(settings.get(), id, false));
+    shell.setDocked(true);
+    await Promise.resolve();
+    expect(calls).toBe(1);
+    expect(view.theme!()).toEqual(paneTheme(settings.get(), id, true));
+    expect(view.theme!().bg).not.toBe(paneTheme(settings.get(), id, false).bg);
+    // A dock look change reaches a docked pane only.
+    settings.update((d) => void (d.dockLook = { ...d.dockLook, color: 'green' }));
+    await Promise.resolve();
+    expect(calls).toBe(2);
+    shell.setDocked(false);
+    await Promise.resolve();
+    expect(calls).toBe(3);
+    settings.update((d) => void (d.dockLook = { ...d.dockLook, color: 'purple' }));
+    await Promise.resolve();
+    expect(calls).toBe(3);
+    // Docking fires even when the colours come out the same (Plain both ways).
+    settings.update((d) => {
+      d.panes[id] = { ...paneSettingsOf(d.panes, id), color: 'black' };
+      d.dockLook = { ...d.dockLook, color: 'black' };
+    });
+    await Promise.resolve();
+    calls = 0;
+    shell.setDocked(true);
+    await Promise.resolve();
+    expect(calls).toBe(1);
+    // The pane's own stored look is untouched.
+    expect(settings.get().panes[id]).toMatchObject({ color: 'black', border: true, glass: true });
+    view.close();
   });
 
   it('places a new pane, shows it while open and keeps its place after close', () => {

@@ -46,6 +46,10 @@ import {
   COMM_LIST_WIDTH_MIN,
   type CommSettings,
   CURSOR_STYLES,
+  DEFAULT_DOCK_LOOK,
+  DOCK_BACKGROUNDS,
+  DOCK_THEMES,
+  type DockLook,
   CHARACTER_HEIGHTS,
   CHARACTER_POLL_EVERY,
   type CharacterPollEvery,
@@ -619,7 +623,27 @@ export function migrateLayoutUndo(raw: unknown): LayoutSnapshot | null {
   const p = isObj(raw.panes) ? raw.panes : {};
   const panes = {} as LayoutSnapshot['panes'];
   for (const id of PANE_IDS) panes[id] = paneEntry(p[id], d[id]);
-  return { layout: builtinLayout(migrateLayout(raw.layout)), panes };
+  const out: LayoutSnapshot = { layout: builtinLayout(migrateLayout(raw.layout)), panes };
+  // A slot stored before stage 82 has no dock look: it leaves the dock look as it is (ADR 0178).
+  if (isObj(raw.dockLook)) out.dockLook = migrateDockLook(raw.dockLook);
+  return out;
+}
+
+/**
+ * The dock look from anything (ADR 0178, settings version 10): absent or
+ * garbage is the defaults (Iron, Plain, border on, glass) and each field is
+ * checked by itself. Nothing is seeded from the panes' own colours (the
+ * owner's decision): every user starts at the defaults.
+ */
+export function migrateDockLook(raw: unknown): DockLook {
+  const d = DEFAULT_DOCK_LOOK;
+  const x = isObj(raw) ? raw : {};
+  return {
+    theme: oneOf(x.theme, DOCK_THEMES, d.theme),
+    color: oneOf(x.color, PANE_COLORS, d.color),
+    border: bool(x.border, d.border),
+    background: oneOf(x.background, DOCK_BACKGROUNDS, d.background),
+  };
 }
 
 /** The phone's settings from anything (additive in stage 51, ADR 0136 §13: absent is the defaults). */
@@ -805,6 +829,7 @@ export function migrateSettings(raw: unknown, opts: MigrateOptions = {}): Settin
     windows: migrateWindows(s.windows),
     phone,
     layoutUndo: migrateLayoutUndo(s.layoutUndo),
+    dockLook: migrateDockLook(s.dockLook),
   };
 }
 

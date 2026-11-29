@@ -113,11 +113,11 @@ export function CommSettings(): VNode {
 }
 
 export function TimersSettings(): VNode {
-  const { settings } = useServices();
+  const { settings, paneDocked } = useServices();
   const s = useSettings();
   const t = s.timers;
-  // Auto stands for the Timers pane's own side (dark or light).
-  const light = paneShade(s, 'timers').light;
+  // Auto stands for the Timers pane's own side (dark or light), in the look it draws with (docked: the dock's).
+  const light = paneShade(s, 'timers', paneDocked?.('timers') ?? false).light;
   const grid = t.layout === 'grid' || TIMER_GROUPS.some((g) => t.groups[g].layout === 'grid');
   return (
     <div class="wc-sp-timers">
@@ -197,11 +197,11 @@ export function TimersSettings(): VNode {
 }
 
 export function GroupSettings(): VNode {
-  const { settings } = useServices();
+  const { settings, paneDocked } = useServices();
   const s = useSettings();
   const g = s.group;
-  // Auto stands for the Group pane's own side (dark or light).
-  const light = paneShade(s, 'group').light;
+  // Auto stands for the Group pane's own side (dark or light), in the look it draws with (docked: the dock's).
+  const light = paneShade(s, 'group', paneDocked?.('group') ?? false).light;
   return (
     <div class="wc-sp-group">
       <Row label="Show players" help="Allies, and players of other races in your group">

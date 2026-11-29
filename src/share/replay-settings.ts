@@ -13,7 +13,7 @@ import type { Settings } from '../settings';
  * never leaves the device in a payload, whatever a future version adds to
  * `Settings`.
  */
-export const REPLAY_SETTINGS_KEYS = ['version', 'appearance', 'panes', 'layout', 'group', 'comm', 'timers', 'output', 'mapper', 'weather'] as const;
+export const REPLAY_SETTINGS_KEYS = ['version', 'appearance', 'panes', 'layout', 'group', 'comm', 'timers', 'output', 'mapper', 'weather', 'dockLook'] as const;
 
 export type ReplaySettings = Pick<Settings, (typeof REPLAY_SETTINGS_KEYS)[number]>;
 

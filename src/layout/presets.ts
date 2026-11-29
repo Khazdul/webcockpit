@@ -21,10 +21,13 @@
 // spot (the map: the game text's top-right corner, 21 % × 27 % of the
 // window) until it is moved.
 //
+// Each preset also sets the docks' look (ADR 0178): colour, border and
+// background, never the theme (that stays the player's).
+//
 // Statistics stays off in every preset (it is a live-only page, ADR 0109),
 // and the UI pane (left out of the popup, ADR 0167) keeps its default.
 
-import { DEFAULT_SETTINGS, type PaneSettings } from '../settings/types';
+import { DEFAULT_DOCK_LOOK, DEFAULT_SETTINGS, type DockLook, type PaneSettings } from '../settings/types';
 import { type BuiltinPaneId, type DockState, type LayoutModel, defaultLayout, defaultMapFloat, defaultStatsFloat, isBuiltinPaneId } from './types';
 
 /** A preset's id (stable: tests and the popup's `data-preset` use it). */
@@ -32,6 +35,9 @@ export type PresetId = 'standard' | 'pvp' | 'airy';
 
 /** The built-in panes' toggles, every built-in pane once. */
 export type BuiltinPaneSettings = Record<BuiltinPaneId, PaneSettings>;
+
+/** What a preset sets of the dock look (ADR 0178): any of colour, border and background, never the theme. */
+export type PresetDockLook = Partial<Omit<DockLook, 'theme'>>;
 
 export interface LayoutPreset {
   id: PresetId;
@@ -43,6 +49,8 @@ export interface LayoutPreset {
   layout: LayoutModel;
   /** Each built-in pane's on, tint, frame and glass. */
   panes: BuiltinPaneSettings;
+  /** The docks' look it sets; a key left out keeps the current value. */
+  dockLook: PresetDockLook;
 }
 
 const EMPTY_DOCK = (): DockState => ({ lanes: [], head: [], tail: [] });
@@ -76,6 +84,8 @@ const STANDARD: LayoutPreset = {
     map: dflt('map'),
     statistics: dflt('statistics'),
   },
+  // The default dock look (Plain, border on, glass).
+  dockLook: { color: DEFAULT_DOCK_LOOK.color, border: DEFAULT_DOCK_LOOK.border, background: DEFAULT_DOCK_LOOK.background },
 };
 
 // --------------------------------------------------------------------- PvP
@@ -132,6 +142,8 @@ const PVP: LayoutPreset = {
     map: { on: true, color: 'black', border: false, glass: false },
     statistics: dflt('statistics'),
   },
+  // Docked, the red of Character and Group does not show (ADR 0178): the dock has one look.
+  dockLook: { color: 'black', border: true, background: 'glass' },
 };
 
 // -------------------------------------------------------------------- Airy
@@ -180,6 +192,8 @@ const AIRY: LayoutPreset = {
     map: { on: true, color: 'black', border: false, glass: false },
     statistics: dflt('statistics'),
   },
+  // No edge, no surface; the colour stays the player's.
+  dockLook: { border: false, background: 'clear' },
 };
 
 /** The presets in the popup's order. */

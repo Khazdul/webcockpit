@@ -16,15 +16,15 @@ describe('shade ramp', () => {
   it('is resolved from the pane colour each call, dark or light', () => {
     const s = defaultSettings();
     s.panes.group.color = 'green';
-    const a = paneShade(s, 'group');
+    const a = paneShade(s, 'group', false);
     expect(a.light).toBe(false);
     expect(a.bg).toBe('#0e1a0e');
     s.panes.group.color = 'purple';
-    const b = paneShade(s, 'group');
+    const b = paneShade(s, 'group', false);
     expect(b.ramp.track).not.toBe(a.ramp.track);
     s.panes.group.color = 'black';
     s.appearance.bg = '#f4ecd8'; // paper
-    const c = paneShade(s, 'group');
+    const c = paneShade(s, 'group', false);
     expect(c.light).toBe(true);
     expect(c.ramp.track).not.toBe(b.ramp.track);
   });

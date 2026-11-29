@@ -12,9 +12,12 @@
 //   so trying the presets in turn never loses it.
 //
 // States are compared by structure (keys in any order), never by identity.
+// A state also holds the docks' look (ADR 0178); a preset sets only some
+// of it (never the theme) and takes the rest from the state it is applied
+// to, and an undo slot stored before stage 82 has none and leaves it alone.
 
 import type { SettingsStore } from '../settings';
-import type { LayoutSnapshot, PaneSettings, Settings } from '../settings/types';
+import type { DockLook, LayoutSnapshot, PaneSettings, Settings } from '../settings/types';
 import type { LayoutPreset, PresetId } from './presets';
 import { LAYOUT_PRESETS } from './presets';
 import { forgetTempPlaces } from './temp-places';
@@ -47,17 +50,25 @@ function canonical(v: unknown): string {
 export function layoutState(s: Readonly<Settings>): LayoutSnapshot {
   const panes = {} as LayoutSnapshot['panes'];
   for (const id of PANE_IDS) panes[id] = { ...(s.panes[id] as PaneSettings) };
-  return { layout: builtinLayout(s.layout), panes };
+  return { layout: builtinLayout(s.layout), panes, dockLook: { ...s.dockLook } };
 }
 
-/** A preset as a state (a fresh copy). */
-export function presetState(p: Readonly<LayoutPreset>): LayoutSnapshot {
-  return { layout: builtinLayout(p.layout), panes: clone(p.panes) };
+/**
+ * A preset as a state (a fresh copy). The dock look's keys the preset
+ * leaves out (always the theme) come from `current`, the dock look it is
+ * applied to or compared with.
+ */
+export function presetState(p: Readonly<LayoutPreset>, current: Readonly<DockLook>): LayoutSnapshot {
+  return { layout: builtinLayout(p.layout), panes: clone(p.panes), dockLook: { ...current, ...p.dockLook } };
 }
 
-/** True when two states are the same by structure. */
+/**
+ * True when two states are the same by structure. The dock look counts
+ * only when both hold one (an undo slot from before stage 82 has none).
+ */
 export function sameLayoutState(a: Readonly<LayoutSnapshot>, b: Readonly<LayoutSnapshot>): boolean {
-  return canonical(a) === canonical(b);
+  const bare = (x: Readonly<LayoutSnapshot>): LayoutSnapshot => ({ layout: x.layout, panes: x.panes });
+  return a.dockLook && b.dockLook ? canonical(a) === canonical(b) : canonical(bare(a)) === canonical(bare(b));
 }
 
 /** The list of `d` that a script pane found at `ref` goes to, made when missing. */
@@ -110,6 +121,8 @@ export function withScriptPanes(target: Readonly<LayoutModel>, current: Readonly
 export function applyLayoutState(draft: Settings, state: Readonly<LayoutSnapshot>): void {
   draft.layout = withScriptPanes(state.layout, draft.layout);
   for (const id of PANE_IDS) draft.panes[id] = { ...state.panes[id] };
+  // Absent (an undo slot from before stage 82): the dock look stays as it is.
+  if (state.dockLook) draft.dockLook = { ...state.dockLook };
 }
 
 /**
@@ -121,12 +134,14 @@ export function applyLayoutState(draft: Settings, state: Readonly<LayoutSnapshot
 export function applyPreset(settings: SettingsStore, p: Readonly<LayoutPreset>): void {
   settings.update((d) => {
     const before = layoutState(d);
-    const want = presetState(p);
+    const want = presetState(p, d.dockLook);
     if (sameLayoutState(before, want)) return;
     // Going from one preset to another keeps a slot that holds the player's
     // own layout (one that is no preset), so trying the presets in turn
-    // never loses it.
-    const keep = activePreset(d) !== null && d.layoutUndo !== null && !LAYOUT_PRESETS.some((q) => sameLayoutState(d.layoutUndo!, presetState(q)));
+    // never loses it. The slot is a preset when it matches one completed
+    // from its own dock look (its theme is never the preset's).
+    const slot = d.layoutUndo;
+    const keep = activePreset(d) !== null && slot !== null && !LAYOUT_PRESETS.some((q) => sameLayoutState(slot, presetState(q, slot.dockLook ?? d.dockLook)));
     applyLayoutState(d, want);
     if (!keep) d.layoutUndo = before;
   });
@@ -152,5 +167,5 @@ export function restorePreviousLayout(settings: SettingsStore): void {
 /** The preset the current state matches, or null. */
 export function activePreset(s: Readonly<Settings>, presets: readonly LayoutPreset[] = LAYOUT_PRESETS): PresetId | null {
   const now = layoutState(s);
-  return presets.find((p) => sameLayoutState(now, presetState(p)))?.id ?? null;
+  return presets.find((p) => sameLayoutState(now, presetState(p, s.dockLook)))?.id ?? null;
 }

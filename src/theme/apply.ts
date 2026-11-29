@@ -37,7 +37,7 @@
 // cached (Inv §10.5).
 
 import { PANE_COLORS, type PaneId } from '../layout/types';
-import { type AppearanceSettings, type Settings, paneSettingsOf } from '../settings/types';
+import { type AppearanceSettings, type Settings, paneLook } from '../settings/types';
 import {
   SHADE_ROLES,
   type ShadeRole,
@@ -249,9 +249,11 @@ export function appearanceChanged(a: Readonly<AppearanceSettings>, b: Readonly<A
  * The per-pane custom properties for `paneId` under `s`. A clear pane
  * (ADR 0095) has the page's background as `--pane-bg` (its content's
  * background) and keeps its tint's `--pane-border` (the rim's glass).
+ * `docked`: the pane's shell is drawn docked, so it takes the dock's look
+ * (`paneLook`, ADR 0178).
  */
-export function paneTokens(s: Readonly<Settings>, paneId: PaneId): Record<string, string> {
-  const { color, glass } = paneSettingsOf(s.panes, paneId);
+export function paneTokens(s: Readonly<Settings>, paneId: PaneId, docked: boolean): Record<string, string> {
+  const { color, glass } = paneLook(s, paneId, docked);
   const bg = s.appearance.bg;
   const t: Record<string, string> = {
     '--pane-bg': paneContentBg(color, bg, glass),
@@ -265,8 +267,8 @@ export function paneTokens(s: Readonly<Settings>, paneId: PaneId): Record<string
 }
 
 /** Whether `paneId`'s content sits on a light background under `s` (a clear pane: the page, ADR 0095). */
-export function paneLight(s: Readonly<Settings>, paneId: PaneId): boolean {
-  const p = paneSettingsOf(s.panes, paneId);
+export function paneLight(s: Readonly<Settings>, paneId: PaneId, docked: boolean): boolean {
+  const p = paneLook(s, paneId, docked);
   return paneIsLight(p.color, s.appearance.bg, p.glass);
 }
 
@@ -274,8 +276,8 @@ export function paneLight(s: Readonly<Settings>, paneId: PaneId): boolean {
  * Sets the pane tokens, `data-light` and `data-clear` (the glass
  * background off, ADR 0095; layout.css, weather.css) on a pane element.
  */
-export function applyPaneTheme(el: HTMLElement, s: Readonly<Settings>, paneId: PaneId): void {
-  for (const [k, v] of Object.entries(paneTokens(s, paneId))) el.style.setProperty(k, v);
-  el.toggleAttribute('data-light', paneLight(s, paneId));
-  el.toggleAttribute('data-clear', !paneSettingsOf(s.panes, paneId).glass);
+export function applyPaneTheme(el: HTMLElement, s: Readonly<Settings>, paneId: PaneId, docked: boolean): void {
+  for (const [k, v] of Object.entries(paneTokens(s, paneId, docked))) el.style.setProperty(k, v);
+  el.toggleAttribute('data-light', paneLight(s, paneId, docked));
+  el.toggleAttribute('data-clear', !paneLook(s, paneId, docked).glass);
 }
