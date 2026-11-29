@@ -22,11 +22,11 @@ function covered(clip: string, n: number, dpr: number): Set<string> {
 
 describe('armClip staircase', () => {
   const joints = [
-    { corner: 'tl', j: { dx: -1, dy: -1, kind: 'convex' as const }, arms: ['e', 's'] as const },
-    { corner: 'tr', j: { dx: 1, dy: -1, kind: 'convex' as const }, arms: ['w', 's'] as const },
-    { corner: 'bl', j: { dx: -1, dy: 1, kind: 'convex' as const }, arms: ['n', 'e'] as const },
-    { corner: 'br', j: { dx: 1, dy: 1, kind: 'convex' as const }, arms: ['n', 'w'] as const },
-    { corner: 'br concave', j: { dx: 1, dy: -1, kind: 'concave' as const }, arms: ['n', 'e'] as const },
+    { corner: 'tl', j: { dx: -1 as -1 | 1, dy: -1 as -1 | 1, kind: 'convex' as const }, arms: ['e', 's'] as const },
+    { corner: 'tr', j: { dx: 1 as -1 | 1, dy: -1 as -1 | 1, kind: 'convex' as const }, arms: ['w', 's'] as const },
+    { corner: 'bl', j: { dx: -1 as -1 | 1, dy: 1 as -1 | 1, kind: 'convex' as const }, arms: ['n', 'e'] as const },
+    { corner: 'br', j: { dx: 1 as -1 | 1, dy: 1 as -1 | 1, kind: 'convex' as const }, arms: ['n', 'w'] as const },
+    { corner: 'br concave', j: { dx: 1 as -1 | 1, dy: -1 as -1 | 1, kind: 'concave' as const }, arms: ['n', 'e'] as const },
   ];
   for (const { corner, j, arms } of joints)
     for (const [n, dpr] of [[10, 1], [20, 2], [13, 1.25], [1, 1]] as const)
