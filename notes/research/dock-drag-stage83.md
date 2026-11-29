@@ -201,13 +201,15 @@ nothing had to be deferred to the release.
 - The weather gets the new geometry one frame after the layout, once a
   step (it was not a measured cost on the main thread; what the worker
   does with it was not measured).
-- **For part J** (Iron's inside becomes the floating pane's background
-  fitted to a dock, in the same `iron.css` rules this part changed): the
-  lantern pane has no mask with an SVG filter today (layout.css has two
-  small gradient masks only), so a copy of it is safe; a new texture
-  must be a background image (`texture.ts`), never a mask, or the
-  200–400 ms frames come back. The e2e guard fails then. A floating
-  pane's own resize was not measured.
+- **Part J** landed on `stage-83` while this was built and is not in
+  these numbers. It replaced Iron's fibres and wash with the lantern's
+  light (gradients and an inset shadow: no mask), so Iron's surface has
+  no texture image after the merge and Braid's is the one that needs
+  this fix. J's grip texture on a hovered docked heading is a mask with
+  an SVG filter on a row as wide as its pane; the row is hidden while a
+  drag's shield is up, so it should cost nothing in a resize (read in
+  the CSS, not measured). The bench should be run again on the merged
+  branch. A floating pane's own resize was not measured.
 - Real-pointer runs (Playwright's mouse) and battery power were not
   measured; nor was a tint other than Plain or the Paper page in the
   bench (the pixels were compared, the pace was not).

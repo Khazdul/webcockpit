@@ -143,9 +143,20 @@ ruled out: `notes/research/dock-drag-stage83.md`; the bench:
 - **A rule for the themes: no `mask` with an SVG filter on anything
   whose box changes when a dock is resized** (docks.css says so;
   `tests/e2e/dock-resize.spec.ts` fails on a mask on the surface or its
-  layers in any theme). **Part J changes Iron's inside in the same
-  `iron.css` rules:** its texture must stay a background image, and the
-  merge will touch the fibres and wash rules of both parts.
+  layers in any theme).
+- **Merging with part J** (it landed on `stage-83` while this part was
+  built; this branch does not hold it and was not merged or tested with
+  it). `iron.css` conflicts in the surface's two rules on each page: J
+  replaced Iron's fibres and wash with the lantern's light (gradients
+  and an inset shadow, no mask), so **take J's rules whole** and drop
+  this part's `--dock-fibres-ink`, `--dock-wash-ink` and `background:
+  var(--dock-fibres…)` / `var(--dock-wash…)` lines in `iron.css`; Iron
+  then declares no ink and gets no texture, which the e2e allows.
+  `braid.css` and `docks.css` merge by themselves. J's grip texture on a
+  hovered heading is a mask with an SVG filter (`--grip-tex`), on a row
+  that is hidden while a drag's shield is up: read, not measured; the
+  bench should be run once more on the merged branch (Iron and Braid,
+  Firefox, headed).
 - **Not deferred.** The game text's re-wrap and the panes' own renders
   were measured and are small (a layout of about 47 objects, 1.5–2.8 ms
   a step: the scrollback's chunks keep it so), so they follow every
