@@ -68,7 +68,7 @@ test('the leaf: small wordmark and version, sections, rail with letters, seal; E
     'WHAT THE SITE KNOWS',
     'LICENCE',
   ]);
-  await expect(lookBox(page).locator('[data-sec="inside"] .wc-lk-kv dt')).toHaveText(['Panes', 'Profile', 'Map', 'Weather', 'Runs', 'Community', 'Phone']);
+  await expect(lookBox(page).locator('[data-sec="inside"] .wc-lk-kv dt')).toHaveText(['Panes', 'Profile', 'Map', 'Weather', 'Runs', 'Characters', 'Community', 'Phone']);
   await expect(lookBox(page).locator('[data-sec="credits"] .wc-lk-kv dt').first()).toHaveText('MUME');
   await expect(lookBox(page).locator('.wc-about-colophon img')).toHaveCount(1);
   // The rail: ten rows, each with its letter; the intro lit at the top.

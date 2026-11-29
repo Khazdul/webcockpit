@@ -110,7 +110,7 @@ export const CharacterLookFrame = lookFrame(function CharacterLookFrame(p: { ite
         </BoxBody>
         <BoxFoot class="wc-chl-foot">
           <div class="wc-chl-share" data-row="character-share-look">
-            <Toggle label="Show my look to other MUME Cockpit players" on={m.shareOn} only="switch" onChange={() => m.toggleShare()} />
+            <Toggle label="Show my look to other MUME Cockpit players" on={m.shareOn} only="switch" onChange={(on) => share(m, on)} />
             <div>
               <b>Show my look to other MUME Cockpit players</b>
               <span class="wc-chl-note">{m.shareNote}</span>
@@ -125,6 +125,18 @@ export const CharacterLookFrame = lookFrame(function CharacterLookFrame(p: { ite
     </OwnSrc.Provider>
   );
 });
+
+/**
+ * The share switch. Turned off here, with no game to hear the setting
+ * (the game's directory feed sends the DELETE there), the rows and the
+ * image's copy are removed at once all the same, as the privacy page
+ * says. Turned on, the look is sent when the character is next in the
+ * game.
+ */
+function share(m: PickerModel, on: boolean): void {
+  m.toggleShare();
+  if (!on) void import('../../looks/directory-app').then((d) => d.pageDirectory(() => false).unshare());
+}
 
 /** The preview column: the large portrait with the level ring, the map token, the Group row. */
 function LookPreview(p: { m: PickerModel; item: CharacterItem }): VNode {
