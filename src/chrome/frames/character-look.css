@@ -219,7 +219,7 @@
   }
 
   .wc-chl-piece.is-row {
-    flex: 1 1 110px;
+    flex: 0 1 200px;
   }
 
   .wc-chl-main .wc-looks-pane {
@@ -248,16 +248,76 @@
   }
 }
 
-/* A low window (a phone or a tablet on its side): the page scrolls as a whole. */
+/* A low window (a phone or a tablet on its side): the same one column, the page scrolls as a whole. */
+
 @media (max-height: 560px) {
   .wc-chl-page.wc-looks {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
     flex: none;
   }
 
+  .wc-chl-rule {
+    display: none;
+  }
+
+  /* The preview's three pieces in a row, as on the phone's look page. */
+  .wc-chl-prev {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 14px;
+  }
+
+  .wc-chl-pwrap,
+  .wc-chl-pwrap .wc-ch-por.wc-chl-por {
+    flex: none;
+    width: 116px;
+    height: 116px;
+  }
+
+  .wc-chl-pwrap .wc-ch-ring {
+    --ring: 44px;
+    right: -9px;
+    bottom: -9px;
+  }
+
+  .wc-chl-pieces {
+    flex: 1 1 auto;
+    margin-top: 0;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .wc-chl-prev .wc-looks-mapbit {
+    width: 84px;
+    height: 84px;
+    background-size: 126px 126px;
+    background-position: -21px -21px;
+  }
+
+  .wc-chl-piece.is-row {
+    flex: 0 1 200px;
+  }
+
+  .wc-chl-main .wc-looks-pane {
+    flex: none;
+  }
+
+  /* The grid scrolls with the page (no scroller inside a scroller). */
   .wc-chl-main .wc-looks-grid {
+    grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
     overflow: visible;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* The foot stays one row: the switch, then the two keys. */
+  .wc-chl-foot {
+    padding-top: 8px;
   }
 }
+
 
 /* ------------------------------------------------------------ the phone */
 
