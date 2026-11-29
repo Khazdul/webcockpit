@@ -7,7 +7,7 @@ characters as cards. Each card opens a full page: the character's stats
 a timeline, notes and the portrait. The game fills these pages while you
 play. This file is the spec and the brief for the build.
 
-**Status: released 0.26.0 (2026-11-29) on the owner's word; the owner tests it live in production.** Three mockup rounds were held, and round 3
+**Status: released 0.26.0, fixes in 0.26.2 (2026-11-29); the owner's live test of the portrait passed. The rest of the test guide is the owner's to go through when he plays.** Three mockup rounds were held, and round 3
 was approved by the owner ("Det här ser bra ut. Kör vidare."). The technical
 decisions are in ADR 0180.
 
@@ -620,4 +620,11 @@ on staging and not released.
 
 ## Owner feedback
 
-(none yet)
+- **2026-11-29, live in production (0.26.0):** a portrait changed on the
+  start page's "Look for Rasta" did not show in the game after logging in
+  as Rasta again. Cause: the game's looks store is made once per tab and
+  did not read a write by the page's store. Fixed in 0.26.2 (`08b9c9b2`).
+- **2026-11-29:** remove %B, %b and %G under the stats columns' headings
+  (`fda6563b`, in 0.26.2).
+- **2026-11-29, live in production (0.26.2):** changing the portrait now
+  works as expected (the owner).
