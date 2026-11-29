@@ -29,15 +29,20 @@ async function fourDocks(page: Page): Promise<void> {
       const mv = (id: 'group' | 'timers' | 'comm' | 'map' | 'character', dock: 'left' | 'right' | 'top' | 'bottom', size: number): void => {
         for (const k of ['left', 'right', 'top', 'bottom'] as const) {
           const D = d.layout.docks[k];
-          for (const l of D.lanes) l.panes = l.panes.filter((p) => p.id !== id);
-          D.lanes = D.lanes.filter((l) => l.panes.length > 0);
-          D.head = D.head.filter((p) => p.id !== id);
-          D.tail = D.tail.filter((p) => p.id !== id);
+          // ADR 0179: out of the tracks' own items and the splits' parts; an emptied part or track goes, a split of one part dissolves.
+          D.tracks = D.tracks.flatMap((t) => {
+            const items = t.items.flatMap((i): typeof t.items => {
+              if (!('parts' in i)) return [i].filter((p) => p.id !== id);
+              const parts = i.parts.map((q) => ({ ...q, panes: q.panes.filter((p) => p.id !== id) })).filter((q) => q.panes.length > 0);
+              return parts.length > 1 ? [{ parts }] : parts.flatMap((q) => q.panes);
+            });
+            return items.length > 0 ? [{ ...t, items }] : [];
+          });
         }
         d.layout.floating = d.layout.floating.filter((f) => f.id !== id);
-        const lanes = d.layout.docks[dock].lanes;
-        if (lanes.length) lanes[0]!.panes.push({ id, desired: 12 });
-        else lanes.push({ size, panes: [{ id, desired: 12 }] });
+        const tracks = d.layout.docks[dock].tracks;
+        if (tracks.length) tracks[0]!.items.push({ id, desired: 12 });
+        else tracks.push({ size, items: [{ id, desired: 12 }] });
       };
       mv('group', 'left', 30);
       mv('timers', 'top', 6);
@@ -57,10 +62,17 @@ async function narrow(page: Page): Promise<void> {
     window.__wc!.settings.update((d) => {
       for (const k of ['left', 'right', 'top', 'bottom'] as const) {
         const D = d.layout.docks[k];
-        for (const l of D.lanes) l.panes = l.panes.filter((p) => p.id !== 'comm' && p.id !== 'timers');
-        D.lanes = D.lanes.filter((l) => l.panes.length > 0);
+        // ADR 0179: out of the tracks' own items and the splits' parts; an emptied part or track goes, a split of one part dissolves.
+        D.tracks = D.tracks.flatMap((t) => {
+          const items = t.items.flatMap((i): typeof t.items => {
+            if (!('parts' in i)) return [i].filter((p) => p.id !== 'comm' && p.id !== 'timers');
+            const parts = i.parts.map((q) => ({ ...q, panes: q.panes.filter((p) => p.id !== 'comm' && p.id !== 'timers') })).filter((q) => q.panes.length > 0);
+            return parts.length > 1 ? [{ parts }] : parts.flatMap((q) => q.panes);
+          });
+          return items.length > 0 ? [{ ...t, items }] : [];
+        });
       }
-      d.layout.docks.left.lanes = [{ size: 33, panes: [{ id: 'comm', desired: 12 }] }];
+      d.layout.docks.left.tracks = [{ size: 33, items: [{ id: 'comm', desired: 12 }] }];
     }),
   );
   await expect.poll(() => page.evaluate(() => window.__wc!.app.cockpit.layout?.inputSpan)).toBe('screen');
@@ -117,13 +129,17 @@ test.describe('Braid', () => {
     // The surface's clip follows the contour: many points, not the box less a rectangle.
     const clip = await page.locator('.wc-dock[data-dock="right"] > .wc-dock-surface').evaluate((e) => e.style.clipPath);
     expect(clip).toMatch(/^path\(evenodd, /);
-    expect(clip.split('L').length).toBeGreaterThan(500);
-    // The braid is drawn: a masked ornament with its period, the arms only carry the line.
+    // (The contour's samples are thinned since stage 83 H: about one point per 2 px of strip.)
+    expect(clip.split('L').length).toBeGreaterThan(200);
+    // The braid is drawn: its drawing inked in the pen and tiled with its period (an image, not a mask:
+    // stage 83 H, dock-resize.spec.ts), the arms only carry the line.
     const orn = await page.locator('.wc-dock[data-dock="right"] > .wc-dock-edge > .wc-dock-edge-orn').first().evaluate((e) => {
       const cs = getComputedStyle(e);
-      return { mask: cs.maskImage || cs.webkitMaskImage, per: getComputedStyle(e.parentElement!).getPropertyValue('--braid-per') };
+      return { image: cs.backgroundImage, mask: cs.maskImage || cs.webkitMaskImage || 'none', per: getComputedStyle(e.parentElement!).getPropertyValue('--braid-per') };
     });
-    expect(orn.mask).toMatch(/^url\("data:image\/svg\+xml/);
+    expect(orn.image).toMatch(/^url\("data:image\/svg\+xml/);
+    expect(decodeURIComponent(orn.image)).toMatch(/<feFlood flood-color='[^']+'\/>/);
+    expect(orn.mask).toBe('none');
     expect(parseFloat(orn.per)).toBeGreaterThan(30);
 
     // Across the strip, read from the game: its first px is never the surface (no rule, no paper on the game side);
@@ -153,8 +169,8 @@ test.describe('Braid', () => {
     await fourDocks(page);
     const joints = page.locator('.wc-dock > .wc-dock-joint');
     await expect(joints).toHaveCount(4);
-    // Cold, a mask can take a frame longer than the elements.
-    const masked = (sel: string) => page.locator(sel).evaluateAll((els) => els.length > 0 && els.every((i) => /^url\(/.test(getComputedStyle(i).maskImage || getComputedStyle(i).webkitMaskImage)));
+    // Cold, a drawing can take a frame longer than the elements.
+    const masked = (sel: string) => page.locator(sel).evaluateAll((els) => els.length > 0 && els.every((i) => /^url\(/.test(getComputedStyle(i).backgroundImage)));
     await expect.poll(() => masked('.wc-dock > .wc-dock-joint > i')).toBe(true);
     const marks = await joints.evaluateAll((els) =>
       els.map((j) => {
@@ -162,7 +178,7 @@ test.describe('Braid', () => {
         const cs = getComputedStyle(i);
         const armOrn = [...j.querySelectorAll('.wc-dock-edge-orn')].map((o) => getComputedStyle(o).display);
         const armLine = [...j.querySelectorAll('.wc-dock-edge-line')].map((o) => getComputedStyle(o).display);
-        return { corner: (j as HTMLElement).dataset.corner, mask: cs.maskImage || cs.webkitMaskImage, transform: cs.transform, armOrn, armLine };
+        return { corner: (j as HTMLElement).dataset.corner, mask: cs.backgroundImage, transform: cs.transform, armOrn, armLine };
       }),
     );
     for (const m of marks) {
@@ -198,11 +214,11 @@ test.describe('Braid', () => {
     await narrow(page);
     const elbow = page.locator('.wc-dock-joint[data-kind="concave"] > i');
     await expect(elbow).toHaveCount(1);
-    // The narrow layout can rebuild the joint after its mask first shows
-    // (seen under load in Firefox): read the mask again until it holds.
+    // The narrow layout can rebuild the joint after its drawing first shows
+    // (seen under load in Firefox): read the drawing again until it holds.
     const cm = marks.find((m) => m.corner === 'tr')!.mask;
     await expect(async () => {
-      const em = await elbow.evaluate((i) => getComputedStyle(i).maskImage || getComputedStyle(i).webkitMaskImage);
+      const em = await elbow.evaluate((i) => getComputedStyle(i).backgroundImage);
       expect(em).toMatch(/^url\(/);
       expect(em).not.toBe(cm);
     }).toPass();
@@ -255,10 +271,15 @@ async function floatUi(page: Page): Promise<void> {
     window.__wc!.settings.update((d) => {
       for (const k of ['left', 'right', 'top', 'bottom'] as const) {
         const D = d.layout.docks[k];
-        for (const l of D.lanes) l.panes = l.panes.filter((p) => p.id !== 'ui');
-        D.lanes = D.lanes.filter((l) => l.panes.length > 0);
-        D.head = D.head.filter((p) => p.id !== 'ui');
-        D.tail = D.tail.filter((p) => p.id !== 'ui');
+        // ADR 0179: out of the tracks' own items and the splits' parts; an emptied part or track goes, a split of one part dissolves.
+        D.tracks = D.tracks.flatMap((t) => {
+          const items = t.items.flatMap((i): typeof t.items => {
+            if (!('parts' in i)) return [i].filter((p) => p.id !== 'ui');
+            const parts = i.parts.map((q) => ({ ...q, panes: q.panes.filter((p) => p.id !== 'ui') })).filter((q) => q.panes.length > 0);
+            return parts.length > 1 ? [{ parts }] : parts.flatMap((q) => q.panes);
+          });
+          return items.length > 0 ? [{ ...t, items }] : [];
+        });
       }
       d.layout.floating = d.layout.floating.filter((f) => f.id !== 'ui');
       d.layout.floating.push({ id: 'ui', x: 72, y: 16, w: 34, h: 9 });
@@ -280,9 +301,13 @@ test.describe('Braid on Paper', () => {
     await paper(page);
     const right = page.locator('.wc-dock[data-dock="right"]');
     await expect(right).toHaveAttribute('data-light', '');
-    // The same structure as the dark page: the surface cut to the braid's contour, the strips masked.
-    await expect.poll(() => right.locator('.wc-dock-surface').evaluate((e) => e.style.clipPath.split('L').length)).toBeGreaterThan(500);
-    const orn = await right.locator('.wc-dock-edge > .wc-dock-edge-orn').first().evaluate((e) => ({ mask: getComputedStyle(e).maskImage || getComputedStyle(e).webkitMaskImage, bg: getComputedStyle(e).backgroundColor }));
+    // The same structure as the dark page: the surface cut to the braid's contour, the strips drawn in the pen
+    // (the drawing inked as an image since stage 83 H; the ink is in its flood).
+    await expect.poll(() => right.locator('.wc-dock-surface').evaluate((e) => e.style.clipPath.split('L').length)).toBeGreaterThan(200);
+    const orn = await right.locator('.wc-dock-edge > .wc-dock-edge-orn').first().evaluate((e) => {
+      const image = getComputedStyle(e).backgroundImage;
+      return { mask: image, bg: decodeURIComponent(image).match(/<feFlood flood-color='([^']+)'/)?.[1] ?? '' };
+    });
     expect(orn.mask).toMatch(/^url\("data:image\/svg\+xml/);
     // The pen is the lantern's metal (it stands from the page as the band's body does: not ink, not the dark page's
     // light), its strands outlined in the engraving and casting a small warm shadow, not a glow.

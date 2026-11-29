@@ -136,7 +136,9 @@ test('a hostile payload stays text: no element of its markup, no script of its o
     handlers: [...document.querySelectorAll('*')].flatMap((e) =>
       [...e.attributes].filter((a) => /^on/i.test(a.name) || (/^(href|src|action|formaction|xlink:href)$/i.test(a.name) && /javascript:/i.test(a.value))).map((a) => a.name),
     ),
-    urls: [...document.querySelectorAll<HTMLElement>('[style]')].filter((e) => /url\(\s*['"]?(?!data:)/i.test(e.getAttribute('style') ?? '')).length,
+    // Any `url(` that is not a data URL, quoted or not (the docks' inked textures are quoted data URLs
+    // whose inner brackets are percent-encoded, `sealUrl`).
+    urls: [...document.querySelectorAll<HTMLElement>('[style]')].filter((e) => /url\(\s*(?!['"]?data:)/i.test(e.getAttribute('style') ?? '')).length,
   }));
   expect(seen.pwned).toBe(0);
   // An old payload's panes (its VIEW turns Comm and UI on; a script pane, Comm text): none shows, none is built.

@@ -5,7 +5,7 @@ import { type AllocateInput, type LayoutResult, type Rect, allocate } from '../.
 import { type DockFrame, type DockFramePx, dockFrame, dockFramePx, dockInset, edgeThickness, surfacePath } from '../../src/layout/dock-frame';
 import { themeMetrics } from '../../src/layout/dock-themes/metrics';
 import { type LayoutModel, PANE_IDS, type PaneId } from '../../src/layout/types';
-import { movePane, moveToNewLane, setLaneSize } from '../../src/layout/model';
+import { movePane, moveToNewTrack, setTrackSize } from '../../src/layout/model';
 
 const toggles = (off: PaneId[] = []): AllocateInput['panes'] =>
   Object.fromEntries(PANE_IDS.map((id) => [id, { on: id !== 'map' && id !== 'statistics' && !off.includes(id), border: true }])) as AllocateInput['panes'];
@@ -15,12 +15,12 @@ const lay = (cols: number, rows: number, layout: LayoutModel = legacyLayout(), b
 
 /** Left (20): Comm; right: Character, Timers, UI; top: Group; bottom: UI moved there. */
 const allFour = (): LayoutModel => {
-  let m = movePane(legacyLayout(), 'comm', 'left', 0, 0);
-  m = setLaneSize(m, 'left', 0, 20);
-  m = movePane(m, 'group', 'top', 0, 0);
-  m = setLaneSize(m, 'top', 0, 5);
-  m = movePane(m, 'ui', 'bottom', 0, 0);
-  return setLaneSize(m, 'bottom', 0, 6);
+  let m = movePane(legacyLayout(), 'comm', 'left', { track: 0 }, 0);
+  m = setTrackSize(m, 'left', 0, 20);
+  m = movePane(m, 'group', 'top', { track: 0 }, 0);
+  m = setTrackSize(m, 'top', 0, 5);
+  m = movePane(m, 'ui', 'bottom', { track: 0 }, 0);
+  return setTrackSize(m, 'bottom', 0, 6);
 };
 
 /** Every cell of the grid lies in exactly one dock box, the game pane or the input row (where docks are shown). */
@@ -112,10 +112,10 @@ describe('dockFrame', () => {
   });
 
   it('left and bottom docks: the left strip from the screen top to the bottom joint, the bottom strip to the screen edge', () => {
-    let m = movePane(legacyLayout(), 'comm', 'left', 0, 0);
-    m = setLaneSize(m, 'left', 0, 20);
-    m = movePane(m, 'ui', 'bottom', 0, 0);
-    m = setLaneSize(m, 'bottom', 0, 6);
+    let m = movePane(legacyLayout(), 'comm', 'left', { track: 0 }, 0);
+    m = setTrackSize(m, 'left', 0, 20);
+    m = movePane(m, 'ui', 'bottom', { track: 0 }, 0);
+    m = setTrackSize(m, 'bottom', 0, 6);
     const r = lay(120, 40, m, 26, ['character', 'timers', 'group']);
     expect(r.docks.right).toBeUndefined();
     const f = dockFrame(r);
@@ -137,7 +137,7 @@ describe('dockFrame', () => {
   });
 
   it('top dock only: one strip from screen edge to screen edge, no joints', () => {
-    const m = setLaneSize(movePane(legacyLayout(), 'comm', 'top', 0, 0), 'top', 0, 6);
+    const m = setTrackSize(movePane(legacyLayout(), 'comm', 'top', { track: 0 }, 0), 'top', 0, 6);
     const r = lay(120, 40, m, 26, ['character', 'timers', 'group', 'ui']);
     const f = dockFrame(r);
     expect(f.docks).toEqual([{ id: 'top', box: { x: 0, y: 0, w: 120, h: 7 }, screen: ['t', 'r', 'l'] }]);
@@ -147,9 +147,9 @@ describe('dockFrame', () => {
   });
 
   it('separators: between stacked lanes of the bottom dock, merged across touching panes; never on the first row', () => {
-    let m = moveToNewLane(legacyLayout(), 'comm', 'bottom', 0, 6);
-    m = moveToNewLane(m, 'ui', 'bottom', 1, 4);
-    m = movePane(m, 'group', 'bottom', 1, 1);
+    let m = moveToNewTrack(legacyLayout(), 'comm', 'bottom', 0, 6);
+    m = moveToNewTrack(m, 'ui', 'bottom', 1, 4);
+    m = movePane(m, 'group', 'bottom', { track: 1 }, 1);
     const r = lay(120, 50, m);
     const f = dockFrame(r);
     const b = r.docks.bottom!;
@@ -168,7 +168,7 @@ describe('dockFrame', () => {
   });
 
   it('every strip lies on the edge of I and its joint ends land on joints, over many layouts', () => {
-    const layouts = [legacyLayout(), allFour(), setLaneSize(movePane(legacyLayout(), 'comm', 'top', 0, 0), 'top', 0, 4)];
+    const layouts = [legacyLayout(), allFour(), setTrackSize(movePane(legacyLayout(), 'comm', 'top', { track: 0 }, 0), 'top', 0, 4)];
     for (const m of layouts)
       for (const [c, rw, bar] of [[120, 50, 26], [100, 30, 26], [200, 60, 60], [90, 20, 0], [160, 40, 40]] as const) {
         const r = lay(c, rw, m, bar);

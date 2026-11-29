@@ -2,11 +2,13 @@
 // settings UI. A docked pane's heading shows [Gear][Dock][ × ] on hover;
 // the Dock button opens the Dock popup next to it, whose rows (Colour,
 // Border, Background; Theme while more than one theme is built) change
-// every dock at once. The same rows are the Panes popup's Docks section. A
-// floating pane keeps its own look and its own buttons.
+// every dock at once. The same four settings are the Settings popup's Docks
+// tab (stage 83 part K; the Panes popup's Docks section until then, which
+// is gone). A floating pane keeps its own look and its own buttons.
 //
 // WC_SHOTS=<dir> saves docs/stages/img/82-c-dock-popup.png (the popup open
-// on a docked heading) and 82-c-panes-popup.png.
+// on a docked heading), 83-k-docks-tab.png (the Settings popup's Docks tab)
+// and 83-k-docks-tab-paper.png.
 import { type Page, expect, test } from '@playwright/test';
 
 const SHOTS = process.env.WC_SHOTS;
@@ -52,10 +54,15 @@ async function floatPane(page: Page, id: string, r: { x: number; y: number; w: n
       window.__wc!.settings.update((d) => {
         for (const k of ['left', 'right', 'top', 'bottom'] as const) {
           const D = d.layout.docks[k];
-          for (const l of D.lanes) l.panes = l.panes.filter((p) => p.id !== id);
-          D.lanes = D.lanes.filter((l) => l.panes.length > 0);
-          D.head = D.head.filter((p) => p.id !== id);
-          D.tail = D.tail.filter((p) => p.id !== id);
+          // ADR 0179: out of the tracks' own items and the splits' parts; an emptied part or track goes, a split of one part dissolves.
+          D.tracks = D.tracks.flatMap((t) => {
+            const items = t.items.flatMap((i): typeof t.items => {
+              if (!('parts' in i)) return [i].filter((p) => p.id !== id);
+              const parts = i.parts.map((q) => ({ ...q, panes: q.panes.filter((p) => p.id !== id) })).filter((q) => q.panes.length > 0);
+              return parts.length > 1 ? [{ parts }] : parts.flatMap((q) => q.panes);
+            });
+            return items.length > 0 ? [{ ...t, items }] : [];
+          });
         }
         d.layout.floating = [...d.layout.floating.filter((f) => f.id !== id), { id: id as 'comm', ...r }];
         d.panes[id as 'comm'] = { ...d.panes[id as 'comm'], on: true, ...own };
@@ -232,7 +239,7 @@ test.describe('the dock look UI', () => {
     await page.evaluate(() =>
       window.__wc!.settings.update((d) => {
         d.layout.floating = d.layout.floating.filter((f) => f.id !== 'comm');
-        d.layout.docks.right.lanes[0]!.panes.push({ id: 'comm', desired: 10 });
+        d.layout.docks.right.tracks[0]!.items.push({ id: 'comm', desired: 10 });
       }),
     );
     await expect(comm).toHaveAttribute('data-docked', '');
@@ -250,42 +257,113 @@ test.describe('the dock look UI', () => {
     await expect(dockPop(page)).toHaveCount(0);
   });
 
-  test('the Panes popup has the same rows as a Docks section between the panes and Layouts', async ({ page }) => {
+  test('the Settings popup’s Docks tab: each control changes all docks at once; the Panes popup has no Docks section', async ({ page }) => {
     const errors = watchErrors(page);
     await demo(page);
-    await floatPane(page, 'timers', { x: 4, y: 3, w: 34, h: 12 }, { color: 'blue' });
+    // Panes in two docks, so "all docks" is more than one: Comm to the left dock.
+    await page.evaluate(() =>
+      window.__wc!.settings.update((d) => {
+        const right = d.layout.docks.right;
+        for (const t of right.tracks) t.items = t.items.filter((i) => 'parts' in i || i.id !== 'comm');
+        d.layout.docks.left.tracks = [{ size: 40, items: [{ id: 'comm', desired: 20 }] }];
+      }),
+    );
+    await expect(page.locator('.wc-cockpit > .wc-dock')).toHaveCount(2);
+    await floatPane(page, 'timers', { x: 60, y: 3, w: 34, h: 12 }, { color: 'blue' });
     const floatBg = await page.locator('.wc-pane-timers').evaluate((el) => getComputedStyle(el).getPropertyValue('--pane-bg'));
     const tints0 = await dockTints(page);
-    await page.locator('.wc-mb[data-mb="panes"]').click();
-    const pop = panesPop(page);
-    await expect(pop).toBeVisible();
-    expect(await pop.evaluate((el) => [...el.children].map((c) => c.className))).toEqual(['wc-pop-head', 'wc-pop-list', 'wc-pop-docks', 'wc-pop-layouts']);
-    const docks = pop.locator('.wc-pop-docks');
-    await expect(docks.locator('.wc-pop-sub')).toHaveText('Docks');
-    await expect(docks.locator('.wc-dk-row:visible .wc-dk-l')).toHaveText(['Theme', 'Colour', 'Border', 'Background']);
-    // Nothing is cut off: the widest row fits.
-    const fit = await docks.locator('.wc-dk-row').evaluateAll((els) => els.map((e) => `${(e as HTMLElement).dataset.row} ${e.scrollWidth} ${e.clientWidth}`));
-    expect(await docks.locator('.wc-dk-row').evaluateAll((els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1)), fit.join(', ')).toBe(true);
-    if (SHOTS && test.info().project.name === 'chromium') await pop.screenshot({ path: `${SHOTS}/82-c-panes-popup.png` });
+    expect(tints0).toHaveLength(2);
 
-    await docks.locator('.wc-dk-sw[data-value="purple"]').click();
-    await expect.poll(() => dockTints(page)).not.toEqual(tints0);
-    await docks.locator('.wc-dk-tg').click();
-    await expect(cockpit(page)).toHaveAttribute('data-dock-border', 'off');
-    await docks.locator('[data-value="clear"]').click();
-    await expect(cockpit(page)).toHaveAttribute('data-dock-bg', 'clear');
-    expect(await look(page)).toEqual({ theme: 'iron', color: 'purple', border: false, background: 'clear' });
-    expect(await page.locator('.wc-pane-timers').evaluate((el) => getComputedStyle(el).getPropertyValue('--pane-bg'))).toBe(floatBg);
-    // The section's row is one stop for ↑↓; ←→ change it.
-    await docks.locator('[data-value="clear"]').focus();
-    await page.keyboard.press('ArrowLeft');
-    await expect(cockpit(page)).toHaveAttribute('data-dock-bg', 'glass');
-    await page.keyboard.press('ArrowDown');
-    await expect(pop.locator('[data-preset="standard"]')).toBeFocused();
-    await page.keyboard.press('ArrowUp');
-    await page.keyboard.press('ArrowUp');
-    await expect(docks.locator('.wc-dk-tg')).toBeFocused();
+    // The Panes popup: panes and Layouts, nothing of the docks.
+    await page.locator('.wc-mb[data-mb="panes"]').click();
+    const panes = panesPop(page);
+    await expect(panes).toBeVisible();
+    expect(await panes.evaluate((el) => [...el.children].map((c) => c.className))).toEqual(['wc-pop-head', 'wc-pop-list', 'wc-pop-layouts']);
+    await expect(panes.locator('.wc-pop-sub')).toHaveText(['Layouts']);
+    await expect(panes.locator('.wc-dk, .wc-dk-row, .wc-pop-docks')).toHaveCount(0);
+    await expect(panes.getByText('Docks')).toHaveCount(0);
+
+    // Settings → Docks (the Panes popup closes: one popup at a time).
+    await page.locator('.wc-mb[data-mb="settings"]').click();
+    const pop = page.locator('.wc-sp-settings');
     await expect(pop).toBeVisible();
+    await expect(panes).toHaveCount(0);
+    await expect(pop.locator('.wc-ck-tab')).toHaveText(['Appearance', 'Text input', 'Mapper', 'Docks', 'Weather effects']);
+    // The five tabs fit the popup's width.
+    expect(await pop.locator('.wc-ck-tabs').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await pop.locator('.wc-ck-tab[data-tab="docks"]').click();
+    const docks = pop.locator('.wc-sp-page[data-page="docks"]');
+    await expect(docks).toBeVisible();
+    await expect(docks.locator('.wc-ck-row > .wc-ck-l')).toHaveText([/^Theme/, /^Colour/, /^Border/, /^Background/]);
+    // Nothing is cut off: every row fits.
+    expect(await docks.locator('.wc-ck-row').evaluateAll((els) => els.every((e) => e.scrollWidth <= e.clientWidth + 1))).toBe(true);
+    // It shows the look as it is.
+    await expect(docks.locator('.wc-sp-dk-theme [aria-checked="true"]')).toHaveText('Iron');
+    await expect(docks.locator('.wc-sp-dk-color [aria-checked="true"]')).toHaveAttribute('data-value', 'black');
+    await expect(docks.locator('.wc-sp-dk-border [role="switch"]')).toHaveAttribute('aria-checked', 'true');
+    await expect(docks.locator('.wc-sp-dk-background [aria-checked="true"]')).toHaveText('Glass');
+    if (SHOTS && test.info().project.name === 'chromium') {
+      await page.mouse.move(700, 300);
+      await page.waitForTimeout(300);
+      await pop.screenshot({ path: `${SHOTS}/83-k-docks-tab.png` });
+    }
+
+    // Theme: both docks at once (the theme is the cockpit's).
+    await docks.locator('.wc-sp-dk-theme [data-value="braid"]').click();
+    await expect(cockpit(page)).toHaveAttribute('data-dock-theme', 'braid');
+    await docks.locator('.wc-sp-dk-theme [data-value="light"]').click();
+    await expect(cockpit(page)).toHaveAttribute('data-dock-theme', 'light');
+    await docks.locator('.wc-sp-dk-theme [data-value="iron"]').click();
+    await expect(cockpit(page)).toHaveAttribute('data-dock-theme', 'iron');
+    // Colour: every dock takes the tint, the same one.
+    await docks.locator('.wc-sp-dk-color [data-value="purple"]').click();
+    await expect.poll(async () => (await dockTints(page)).every((t, i) => t !== tints0[i])).toBe(true);
+    const tinted = await dockTints(page);
+    expect(tinted).toHaveLength(2);
+    expect(new Set(tinted).size).toBe(1);
+    await expect(docks.locator('.wc-sp-dk-color [data-value="purple"]')).toHaveAttribute('aria-checked', 'true');
+    // Border and Background.
+    await docks.locator('.wc-sp-dk-border [role="switch"]').click();
+    await expect(cockpit(page)).toHaveAttribute('data-dock-border', 'off');
+    await docks.locator('.wc-sp-dk-background [data-value="clear"]').click();
+    await expect(cockpit(page)).toHaveAttribute('data-dock-bg', 'clear');
+    await docks.locator('.wc-sp-dk-background [data-value="themed"]').click();
+    await expect(cockpit(page)).toHaveAttribute('data-dock-bg', 'themed');
+    expect(await look(page)).toEqual({ theme: 'iron', color: 'purple', border: false, background: 'themed' });
+    // The floating pane keeps its own look.
+    expect(await page.locator('.wc-pane-timers').evaluate((el) => getComputedStyle(el).getPropertyValue('--pane-bg'))).toBe(floatBg);
+
+    // The keys: ←→ change a row's choice and keep the focus in it; Tab goes on to the next row.
+    await docks.locator('.wc-sp-dk-background [data-value="themed"]').focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(cockpit(page)).toHaveAttribute('data-dock-bg', 'glass');
+    await expect(docks.locator('.wc-sp-dk-background [data-value="glass"]')).toBeFocused();
+    await docks.locator('.wc-sp-dk-color [data-value="purple"]').focus();
+    await page.keyboard.press('Home');
+    await expect.poll(async () => (await look(page)).color).toBe('black');
+    await expect(docks.locator('.wc-sp-dk-color [data-value="black"]')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(docks.locator('.wc-sp-dk-border [role="switch"]')).toBeFocused();
+    await page.keyboard.press(' ');
+    await expect(cockpit(page)).toHaveAttribute('data-dock-border', 'on');
+
+    // It follows the Dock popup's change when opened again; Esc gives the keys back to the game.
+    await page.keyboard.press('Escape');
+    await expect(pop).toHaveCount(0);
+    await expect(field(page)).toBeFocused();
+    await page.evaluate(() => window.__wc!.settings.update((d) => void (d.dockLook.color = 'green')));
+    await page.locator('.wc-mb[data-mb="settings"]').click();
+    // The tab chosen last is kept while the page lives.
+    await expect(docks).toBeVisible();
+    await expect(docks.locator('.wc-sp-dk-color [aria-checked="true"]')).toHaveAttribute('data-value', 'green');
+    // On Paper the swatches read too.
+    await page.evaluate(() => window.__wc!.settings.update({ appearance: { bg: '#f4ecd8' } }));
+    const sw = await docks.locator('.wc-dk-sw[data-value="red"] > i').evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(sw).not.toBe('rgba(0, 0, 0, 0)');
+    if (SHOTS && test.info().project.name === 'chromium') {
+      await page.waitForTimeout(300);
+      await pop.screenshot({ path: `${SHOTS}/83-k-docks-tab-paper.png` });
+    }
     expect(errors).toEqual([]);
   });
 
@@ -302,7 +380,7 @@ test.describe('the dock look UI', () => {
   });
 });
 
-test('the player: no Dock button on its docked panes, no dock controls in its Panes popup', async ({ page }) => {
+test('the player: no Dock button on its docked panes; its Panes popup has no dock controls and no layouts to save, only its own Reset layout', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 820 });
   await page.goto('/?player=runs-demo.jsonl.gz');
   const player = page.locator('.wc-player');
@@ -314,5 +392,9 @@ test('the player: no Dock button on its docked panes, no dock controls in its Pa
   const panes = box.locator('.wc-pc-pop[data-pop="panes"]');
   await expect(panes).toBeVisible();
   await expect(panes.locator('.wc-dk, .wc-dk-row')).toHaveCount(0);
+  // Stage 83 part K: no Default row and no saving in a player; its Reset layout (back to the recorded layout) is its own.
+  await expect(panes.locator('.wc-pop-lay, .wc-pop-layouts, [data-act="save"], [data-layout]')).toHaveCount(0);
+  await expect(panes.getByText(/Save current|Default/)).toHaveCount(0);
+  await expect(panes.locator('[data-set="reset"]')).toHaveText('Reset layout');
   await expect(page.locator('.wc-pop-dock')).toHaveCount(0);
 });

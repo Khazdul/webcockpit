@@ -211,7 +211,7 @@ describe('map pane layout in replays', () => {
     overlayView(s, parseView(JSON.stringify({ panes: d.panes, layout: d.layout }))!);
     const m = migrateSettings(s);
     expect(m.layout.floating.find((x) => x.id === 'map')).toBeUndefined();
-    expect(m.layout.docks.right.head.map((p) => p.id)).toEqual(['character', 'map']);
+    expect(m.layout.docks.right.tracks[0]!.items.slice(0, 2)).toMatchObject([{ id: 'character' }, { id: 'map' }]);
     expect(m.panes.character.on).toBe(false);
   });
 });

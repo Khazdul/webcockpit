@@ -22,8 +22,8 @@ describe('the dock look setting', () => {
   });
 
   it('is settings version 10', () => {
-    expect(SETTINGS_VERSION).toBe(10);
-    expect(migrateSettings({ version: 9 }).version).toBe(10);
+    expect(SETTINGS_VERSION).toBeGreaterThanOrEqual(10);
+    expect(migrateSettings({ version: 9 }).version).toBe(SETTINGS_VERSION);
   });
 
   it('absent or garbage gives the defaults', () => {

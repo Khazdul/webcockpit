@@ -13,7 +13,7 @@
 //     .wc-pane × 6      pane shells (src/panes/pane.ts; the map included), then script panes
 //     .wc-handles       invisible resize handles over the gaps, lane and pane boundaries
 //     .wc-drop-bar      insertion bar while a pane is dragged to a dock
-//     .wc-drop-ghost    outline where a pane dragged over the game will float (or the box a span drop gives)
+//     .wc-drop-ghost    outline where a pane dragged over the game will float, or of the box a drop in a dock gives
 //     .wc-too-small     "Window too small" (below 60 × 18 cells)
 //     .wc-drag-shield   transparent cover with the drag cursor while a drag runs (the cockpit
 //                       has `data-shield` meanwhile: layout.css hides the hover set by it)
@@ -39,26 +39,51 @@
 //   row's bottom, the right one there too or, when the input row runs
 //   under the right dock, at its top; the bottom one runs along the whole
 //   bottom edge.
-// - Lanes (ADR 0064): a dock is a list of lanes from the screen edge
-//   inward, columns of a side dock, rows of the top/bottom dock. Over the
-//   middle of a lane the pane goes into that lane; over a lane's
-//   cross-axis edge band (clamp(floor(cross / 5), 1, 3) cells: the left
-//   and right bands of a column, the upper and lower bands of a row) it
-//   goes into a new lane beside it, and the bar runs along the whole lane
-//   boundary. A lane the last pane leaves is removed.
-// - Spanning panes (ADR 0067): in a dock with two or more shown lanes (or
-//   with spans already) the region's first row (side dock; the first
-//   clamp(floor(len / 10), 1, 3) columns in the top/bottom dock) is a
-//   strip that appends the pane to the spans before the lanes, and its
-//   last row (columns) a strip that puts it first in the spans after
-//   them. Over a span stack the pane goes into the stack like into a
-//   lane. Both show a dock-wide bar (`.wc-drop-bar[data-span]`) and a
-//   dashed outline (`.wc-drop-ghost[data-span]`) of the box the pane
-//   gets. A dock that goes down to one lane folds its spans into it.
+// - Tracks and splits (ADR 0179; lanes and spans in ADR 0064, 0067): a
+//   dock is a list of tracks from the screen edge inward, columns of a
+//   side dock, rows of the top/bottom dock; a track is a stack of panes
+//   and splits, a split parts side by side, each a stack of panes. Where a
+//   dragged pane lands (ADR 0179 "Dropping a pane", stage 83 part I2; the
+//   geometry is src/layout/drop-zones.ts), for a docked and a floating
+//   pane alike, as soon as the pointer is over a shown dock:
+//   - Over a pane, its box is cut by the edge the pointer is nearest. Its
+//     ends along the dock: the dragged pane goes into that pane's stack,
+//     before it from its first half and after it from its second. Its side
+//     toward the game (at most a third of it): a pane that is an item of
+//     its track is split in two, the dragged pane on the game side
+//     (`splitPane`); a pane in a split gets a new part beside its part
+//     there. Its side toward the screen edge (a quarter), only for a pane
+//     in a split whose part is not at the dock's screen edge: a new part on
+//     that side. The track keeps its width in each case.
+//   - The dock's band at the screen edge (two columns, a row of the bottom
+//     dock, half a row of the top dock; `edgeBandCells`): a new track of
+//     the dock's whole length there. The dock's edge strip toward the game
+//     (its gap cell and a column, or half a row, beyond it into the game):
+//     a new track at the game edge. It has the dock's default size, less
+//     when the game has no room, and is no target when the pane's minimum
+//     does not fit; a pane alone in a track of that dock takes its track
+//     along at its size.
+//   - A split's first row (side dock; the first clamp(floor(len / 10), 1,
+//     3) columns in the top/bottom dock) is a strip that puts the pane
+//     into the track just before the split, its last row (columns) one
+//     that puts it just after.
+//   - A bar track at the screen edge (only bare script panes, ADR 0065)
+//     stays the bar's: a pane with a heading dropped on it joins the next
+//     track in, or opens a new track just inside the bar.
+//   - With Shift held the pane floats wherever it is; the key changes the
+//     target at once.
+//   The preview is the insertion bar (`.wc-drop-bar`, `data-kind`; in a
+//   track that shows a split, among the track's own panes, track-wide and
+//   `data-span`) and a dashed, tinted outline (`.wc-drop-ghost[data-kind]`)
+//   of the box the pane gets: its size and place across the dock from the
+//   layout after the drop, laid along the dock where the drop is now.
+//   A part or track the last pane leaves is removed, and a split left
+//   with one part dissolves into its track.
 // - Floating panes (ADR 0014): drop a docked pane over the game area and it
 //   floats there at the standard size, 36 × 14 cells (an outline shows
 //   where). Drag a floating pane
-//   by its title row to move it; drop it on a screen-edge zone to dock it.
+//   by its title row to move it; over a dock it docks (above), with Shift
+//   it stays a float there.
 //   Its edges and corners resize it. Pressing on it brings it to front.
 // - Hovering a pane shows a close cross (`.wc-pane-close`, " × ") in its
 //   title row, one cell in from the right edge (borderless: at the edge,
@@ -82,15 +107,17 @@
 //   click calls `onGear(id)`, which toggles the pane's settings popup; the
 //   cockpit never imports the chrome. `markGear(id)` marks the Gear whose
 //   popup is open (`data-open`). The Gear is dropped first when narrow.
-// - Drag the gap between the game pane and a dock to resize the dock (its
-//   innermost lane), the boundary between two lanes (the right part of the
-//   left lane's last column, or the lower part of the upper lane's last
-//   row) to move cells between them, or the boundary between two panes of
-//   a lane or span stack (the lower part of the upper pane's last row, or
-//   the right part of the left pane's last column) to resize them. The
-//   boundary between a span stack and the lanes (ADR 0067) moves cells
-//   between the span pane next to it and, in every lane, the pane next to
-//   it.
+// - Drag the gap between the game pane and a dock to resize the dock
+//   (every track in proportion to its size at the press, a bar track
+//   fixed, minimums kept, `scaleDock`; the parts of a split follow by
+//   their weights), the boundary between two tracks or two parts of a
+//   split (the right part of the left one's last column, or the lower part
+//   of the upper one's last row) to move cells between them, or the
+//   boundary between two panes of a stack (the lower part of the upper
+//   pane's last row, or the right part of the left pane's last column) to
+//   resize them. A boundary of a track's stack with a split on one side or
+//   both moves cells between the panes that end at it and those that begin
+//   at it, in every part.
 // - Every drag previews live and writes the settings once, on release.
 // - Grips and handles never take focus; after a drag or a click the focus
 //   goes back to the input (Inv §1.3).
@@ -159,11 +186,12 @@ import {
   type LayoutResult,
   MIN_VIEW_COLS,
   MIN_VIEW_ROWS,
+  type DockBox,
   type PaneBox,
   type Rect,
-  type DockBox,
-  type LaneBox,
-  type SpanBox,
+  type PartBox,
+  type SplitBox,
+  type TrackBox,
   allocate,
   clampFloat,
   floatMin,
@@ -172,24 +200,30 @@ import {
   paneCrossMin,
 } from './allocate';
 import {
+  aloneInTrack,
   findFloat,
   findPane,
   floatPane,
-  isNoopMove,
-  isNoopNewLane,
+  isNoopNewPart,
+  isNoopNewTrack,
   movePane,
-  moveToNewLane,
+  moveToNewPart,
+  moveToNewTrack,
   raisePane,
   resizeRect,
+  scaleDock,
   setDesired,
   setFloatRect,
-  setLaneSize,
+  setTrackSize,
   shiftBoundary,
-  shiftLanes,
-  shiftSpanBoundary,
+  shiftParts,
+  shiftSplitBoundary,
+  shiftTracks,
+  splitPane,
   lookPatch,
   togglePatch,
 } from './model';
+import { type PaneZone, edgeBandCells, gameStripReach, paneZone } from './drop-zones';
 import { type FloatHoles, floatHoles } from './float-holes';
 import {
   CROSS_CELLS_BORDERLESS,
@@ -225,6 +259,7 @@ import {
   PANE_SHORT,
   type PaneId,
   type ScriptPaneId,
+  type StackRef,
   isBuiltinPaneId,
   isScriptPaneId,
   isTempPaneId,
@@ -392,44 +427,121 @@ export interface CockpitOptions {
 }
 
 /**
- * Where a dragged pane would land: a place in a dock lane, a new lane of a
- * dock (ADR 0064; `bar` is the insertion bar in px relative to the
- * cockpit) or a floating rectangle (`rect`, outer cells).
+ * Where a dragged pane would land (ADR 0179 "Dropping a pane"): a place in
+ * a stack of a dock, a new track of a dock, a new part of a split, a split
+ * of one pane, or a floating rectangle (`rect`, outer cells). Every dock
+ * target has `bar`, the insertion bar in px relative to the cockpit, and
+ * `ghost`, the box the pane would get (cells; null when the drop would not
+ * show it).
  */
 export type DropTarget =
   | {
       kind: 'dock';
       dock: DockId;
-      /** The model lane (`movePane`); 0 when the dock has no lanes yet. */
-      lane: number;
-      /** Index in that lane (`movePane`). */
+      /** The model stack (`movePane`): a track's items or a part of a split; track 0 when the dock has no tracks yet. */
+      stack: StackRef;
+      /** Index in that stack (`movePane`). */
       index: number;
-      /** The dock is not shown now; the drop opens it (lane 0) at its default size. */
+      /** The dock is not shown now; the drop opens it (track 0) at its default size. */
       open: boolean;
       bar: Rect;
+      ghost: Rect | null;
     }
   | {
-      kind: 'lane';
+      /** A new track of the dock's whole length (`moveToNewTrack`). */
+      kind: 'track';
       dock: DockId;
-      /** Lane position of the new lane (`moveToNewLane`): 0 at the screen edge. */
+      /** Track position of the new track: 0 at the screen edge. */
       at: number;
       /** Its size in cells across the dock. */
       size: number;
       bar: Rect;
+      ghost: Rect | null;
     }
   | {
-      /** Into the spans before (`head`) or after (`tail`) the lanes (ADR 0067). */
+      /** A new part of the split at `item` of `track` (`moveToNewPart`). */
+      kind: 'part';
+      dock: DockId;
+      track: number;
+      item: number;
+      /** Part position of the new part: 0 toward the screen edge. */
+      at: number;
+      bar: Rect;
+      ghost: Rect | null;
+    }
+  | {
+      /** Pane `target`, an item of its track, becomes a split of two parts, the dragged pane on its game side (`splitPane`). */
+      kind: 'split';
+      dock: DockId;
+      target: PaneId;
+      bar: Rect;
+      ghost: Rect | null;
+    }
+  | {
+      /** Into the items of a track that shows a split (ADR 0179; the spans of ADR 0067). */
       kind: 'span';
       dock: DockId;
-      side: 'head' | 'tail';
-      /** Index in that span list (`movePane`). */
+      track: number;
+      /** Index in the track's items (`movePane`). */
       index: number;
-      /** The dock-wide insertion bar (px). */
+      /** The track-wide insertion bar (px). */
       bar: Rect;
-      /** The box the pane would get (cells), or null when the drop would not show it. */
       ghost: Rect | null;
     }
   | { kind: 'float'; rect: Rect };
+
+/**
+ * Where a drop's outline lies along the dock, on the layout as it is now
+ * (the dragged pane may leave a stack of the same dock, and the box it
+ * gets in the layout after the drop then lies somewhere else than the
+ * place the pointer is at): over the cells [`from`, `to`), or with its own
+ * length from `at`, kept inside [`lo`, `hi`).
+ */
+type GhostFit = { from: number; to: number } | { at: number; lo: number; hi: number };
+
+/** A dock target before its outline is known (`DropTarget` without `ghost`), with how to lay the outline. */
+type DockDrop<T = Exclude<DropTarget, { kind: 'float' }>> = T extends unknown ? Omit<T, 'ghost'> & { fit?: GhostFit } : never;
+
+/** The extent of `r` along `dock`: rows of a side dock, columns of the top and bottom docks. */
+function alongOf(dock: DockId, r: Rect): { from: number; to: number } {
+  return isSideDock(dock) ? { from: r.y, to: r.y + r.h } : { from: r.x, to: r.x + r.w };
+}
+
+/** The outline `g` (the box after the drop) laid along `dock` as `fit` says. */
+function fitGhost(dock: DockId, g: Rect, fit: GhostFit | undefined): Rect {
+  if (!fit) return g;
+  const side = isSideDock(dock);
+  let start: number;
+  let len: number;
+  if ('from' in fit) {
+    start = fit.from;
+    len = fit.to - fit.from;
+  } else {
+    len = Math.min(side ? g.h : g.w, fit.hi - fit.lo);
+    start = Math.max(fit.lo, Math.min(fit.hi - len, fit.at));
+  }
+  return side ? { ...g, y: start, h: len } : { ...g, x: start, w: len };
+}
+
+/** The layout after pane `id` is dropped on `t` (the drop itself, and the outline's allocation). */
+function applyDrop(m: LayoutModel, id: PaneId, t: DockDrop | DropTarget): LayoutModel {
+  switch (t.kind) {
+    case 'float':
+      return floatPane(m, id, t.rect);
+    case 'track':
+      return moveToNewTrack(m, id, t.dock, t.at, t.size);
+    case 'part':
+      return moveToNewPart(m, id, t.dock, { track: t.track, item: t.item }, t.at);
+    case 'split':
+      return splitPane(m, id, t.target, 'game');
+    case 'span':
+      return movePane(m, id, t.dock, { track: t.track }, t.index);
+    case 'dock': {
+      const out = movePane(m, id, t.dock, t.stack, t.index);
+      return t.open ? setTrackSize(out, t.dock, 0, defaultDockSize(t.dock)) : out;
+    }
+  }
+}
 
 /** Resize handles of a floating pane, by the edges they move. */
 const FLOAT_EDGES = ['n', 's', 'e', 'w', 'nw', 'ne', 'sw', 'se'] as const;
@@ -455,6 +567,10 @@ type Drag =
       grab: { x: number; y: number };
       active: boolean;
       target: DropTarget | null;
+      /** The pointer's last place (cockpit px) and whether Shift was down: a Shift press or release finds the target again. */
+      x: number;
+      y: number;
+      shift: boolean;
       /**
        * A soft grip (ADR 0065): pressed on a borderless script pane's top
        * content row. Nothing is captured until the pointer moves past
@@ -476,23 +592,40 @@ type Drag =
       temp: boolean;
     }
   | {
-      /** The gap handle: resizes the innermost shown lane `lane`; `rest` is the other shown lanes' cells. */
+      /**
+       * The gap handle (ADR 0179 "Resizing"): every shown track scales in
+       * proportion to its size at the press (`scaleDock`); a bar (only
+       * bare script panes, ADR 0065) is `fixed`.
+       */
       kind: 'dock';
       dock: DockId;
-      lane: number;
-      rest: number;
-      /** The innermost lane's minimum (`LaneBox.min`). */
-      min: number;
+      tracks: { track: number; size: number; min: number; fixed: boolean }[];
       pointerId: number;
       base: LayoutModel;
     }
   | {
-      /** A lane boundary: cells move between `outer` and `inner` (shown sizes at the press). */
-      kind: 'lanes';
+      /** A track boundary: cells move between `outer` and `inner` (shown sizes at the press). */
+      kind: 'tracks';
       dock: DockId;
       pointerId: number;
-      outer: { lane: number; size: number; min: number };
-      inner: { lane: number; size: number; min: number };
+      outer: { track: number; size: number; min: number };
+      inner: { track: number; size: number; min: number };
+      cell0: number;
+      base: LayoutModel;
+    }
+  | {
+      /**
+       * A boundary between two parts of the split at `at` (ADR 0179): cells
+       * move between part `outer` and part `inner`; `shown` is every shown
+       * part with its size at the press (`shiftParts`).
+       */
+      kind: 'parts';
+      dock: DockId;
+      pointerId: number;
+      at: { track: number; item: number };
+      shown: { part: number; size: number; min: number }[];
+      outer: number;
+      inner: number;
       cell0: number;
       base: LayoutModel;
     }
@@ -507,17 +640,16 @@ type Drag =
     }
   | {
       /**
-       * The boundary between a span stack and the lanes (ADR 0067): `span`
-       * is the span pane next to it, `edge` the pane next to it in every
-       * shown lane (content sizes at the press). `sign` is +1 for the head
-       * (the span grows as the boundary moves away from it), -1 for the tail.
+       * A boundary of a track's stack beside a split (ADR 0179; a span
+       * stack and the lanes in ADR 0067): `before` are the panes that end
+       * at it, `after` those that begin at it (content sizes at the press;
+       * `shiftSplitBoundary`).
        */
       kind: 'span';
       dock: DockId;
       pointerId: number;
-      span: { id: PaneId; size: number };
-      edge: { id: PaneId; size: number }[];
-      sign: number;
+      before: { id: PaneId; size: number }[];
+      after: { id: PaneId; size: number }[];
       cell0: number;
       base: LayoutModel;
     };
@@ -583,7 +715,7 @@ export class Cockpit {
   private inputBar = 0;
   private preview: LayoutModel | null = null;
   private drag: Drag | null = null;
-  /** Span drop outlines of the running drag by target (ADR 0067), so a move over the same target allocates once. */
+  /** Drop outlines of the running drag by target (`dropGhost`, ADR 0179), so a move over the same target allocates once. */
   private readonly ghosts = new Map<string, Rect | null>();
   /** The layout the cached outlines were computed for. */
   private ghostsOf: LayoutModel | null = null;
@@ -636,11 +768,11 @@ export class Cockpit {
   private pgBottomFits: ((lift: number) => boolean) | null = null;
   /** Phone game layout: the last layout left the wanted reserve out (no rows, or `pgBottomFits` said no). */
   private pgBottomRefused = false;
-  /** Phone game layout: a band is being dragged (`holdPhoneSize`): the game's size is not reported until it ends. */
+  /** A drag the layout follows is on (`holdSize`: a phone band, a desktop resize): the game's size is not reported until it ends. */
   private pgHold = false;
-  /** Phone game layout: counts the calls of `holdPhoneSize`, so a late end knows it was overtaken. */
+  /** Counts the calls of `holdSize`, so a late end knows it was overtaken. */
   private pgHoldTurn = 0;
-  /** Phone game layout: the size kept back while `pgHold`, and who gets it. */
+  /** The size kept back while `pgHold`, and who gets it. */
   private pgHeld: { cols: number; rows: number } | null = null;
   private pgSizeSend: ((cols: number, rows: number) => void) | null = null;
   /** Phone game layout: Ctrl/Alt+1…9 (`setPhonePageKey`). */
@@ -708,6 +840,13 @@ export class Cockpit {
     this.el.addEventListener('mouseup', this.onMouseUp);
     this.el.addEventListener('pointerover', this.onPointerOver);
     this.el.addEventListener('pointerleave', this.onPointerOver);
+    // Shift floats a dragged pane (ADR 0179): the key itself moves the target.
+    doc.addEventListener('keydown', this.onShift, true);
+    doc.addEventListener('keyup', this.onShift, true);
+    this.unsubs.push(() => {
+      doc.removeEventListener('keydown', this.onShift, true);
+      doc.removeEventListener('keyup', this.onShift, true);
+    });
 
     this.unsubs.push(
       this.settings.subscribe((next, prev) => {
@@ -1452,12 +1591,13 @@ export class Cockpit {
   }
 
   /**
-   * Phone game layout: wraps the game text's size report (NAWS) so that
-   * `holdPhoneSize` can keep it back while a band is dragged. Without the
-   * phone game layout it returns `send` itself: nothing is wrapped.
+   * Wraps the game text's size report (NAWS) so that it can be kept back
+   * while the layout follows a drag: a band of the phone's game layout
+   * (`holdPhoneSize`), and on the desktop a resize of a dock, a lane or a
+   * pane boundary (`holdSize`, stage 83 H: a dock's edge dragged over 50
+   * columns told MUME 50 window sizes before).
    */
   phoneSizeGate(send: (cols: number, rows: number) => void): (cols: number, rows: number) => void {
-    if (!this.phone) return send;
     this.pgSizeSend = send;
     return (cols, rows) => {
       if (this.pgHold) this.pgHeld = { cols, rows };
@@ -1474,7 +1614,16 @@ export class Cockpit {
    * frame's layout) are in.
    */
   holdPhoneSize(on: boolean): void {
-    if (!this.phone) return;
+    if (this.phone) this.holdSize(on);
+  }
+
+  /**
+   * A drag that the layout follows began (true) or ended (false): see
+   * `holdPhoneSize`. The desktop's resize drags call it from the press and
+   * from `endDrag` (a cancelled drag too: the size is then the old one
+   * again and the session sends nothing, telnet.ts).
+   */
+  private holdSize(on: boolean): void {
     // A new drag before the last one's end has run takes the hold over: that end then does nothing.
     const turn = ++this.pgHoldTurn;
     if (on) {
@@ -1695,7 +1844,7 @@ export class Cockpit {
         this.tempPreview?.id === id ? this.tempPreview.rect : (tiled.get(id) ?? t.rect ?? tempDefaultRect(g, w, h, t.at));
       const rect = clampFloat(want, floatMin(id, true), r.cols, r.rows);
       const content = { x: rect.x + 1, y: rect.y + 1, w: rect.w - 2, h: rect.h - 2 };
-      out.push({ id, dock: 'float', lane: 0, index: index++, rect, content, framed: true });
+      out.push({ id, dock: 'float', track: 0, item: 0, part: null, index: index++, rect, content, framed: true });
     }
     return out;
   }
@@ -1796,12 +1945,16 @@ export class Cockpit {
 
   /**
    * The resize handles (invisible boxes over the boundaries; ADR 0012,
-   * 0064, 0067, 0178), each with `data-kind`: `edge` over a dock's edge
-   * cell (the gap toward the game: its strip turns hot through the dock
-   * layer), `sep` between stacked panes, lanes or a span stack and the
-   * lanes, centred on the separator, and `split` between panes side by
-   * side, one cell wide over the two half-cell insets. The dragged one is
-   * marked `data-hot` again after every render (`hotHandle`).
+   * 0178, 0179), each with `data-kind`: `edge` over a dock's edge cell
+   * (the gap toward the game: its strip turns hot through the dock
+   * layer), `sep` between things stacked above one another, centred on
+   * the separator, and `split` between things side by side, one cell wide
+   * over the two half-cell insets. What a handle moves is in its data:
+   * `a` and `b` (two panes of a stack), `span` (a boundary of a track's
+   * stack beside a split: `<track>.<item before>.<item after>`), `outer`
+   * and `inner` (two tracks, or with `track` and `item` two parts of that
+   * split). The dragged one is marked `data-hot` again after every render
+   * (`hotHandle`).
    */
   private renderHandles(r: LayoutResult, cell: { w: number; h: number }): void {
     const doc = this.el.ownerDocument;
@@ -1840,44 +1993,60 @@ export class Cockpit {
           add({ x: d.x * cell.w, y: (d.y - DOCK_GAP) * cell.h, w: d.w * cell.w, h: DOCK_GAP * cell.h }, 'y', 'edge', { dock: 'bottom' });
         }
         const side = isSideDock(dock.id);
-        // Pane boundaries in each lane and in each span stack (ADR 0067).
-        const stacks: { rect: Rect; lane: LaneBox['index'] | SpanBox['side'] }[] = [
-          ...dock.lanes.map((l) => ({ rect: l.rect, lane: l.index })),
-          ...dock.spans.map((sp) => ({ rect: sp.rect, lane: sp.side })),
-        ];
-        for (const lane of stacks) {
-          const l = lane.rect;
-          const boxes = r.panes.filter((p) => p.dock === dock.id && p.lane === lane.lane);
-          for (let i = 0; i + 1 < boxes.length; i++) {
-            const a = boxes[i]!;
-            const b = boxes[i + 1]!;
-            const data = { dock: dock.id, a: a.id, b: b.id };
-            if (side) sepAt(l.x, l.w, b.rect.y, data);
-            else splitAt(b.rect.x, l.y, l.h, data);
-          }
-        }
-        // Lane boundaries (ADR 0064). A 1-row lane (a bare script pane,
-        // ADR 0065) keeps its row: the handle goes on the upper part of
-        // the lower lane's first row then, and two 1-row lanes get none.
-        for (let k = 0; k + 1 < dock.lanes.length; k++) {
-          const outer = dock.lanes[k]!;
-          const inner = dock.lanes[k + 1]!;
-          const towardEdge = dock.id === 'left' || dock.id === 'top';
-          const first = towardEdge ? outer.rect : inner.rect;
-          const second = towardEdge ? inner.rect : outer.rect;
-          const data = { dock: dock.id, outer: String(outer.index), inner: String(inner.index) };
+        const towardEdge = dock.id === 'left' || dock.id === 'top';
+        // A boundary across the dock between two neighbours `outer` and `inner` (tracks, or parts of
+        // a split). A 1-row one (a bare script pane, ADR 0065) keeps its row: the handle goes on the
+        // upper part of the lower one's first row then, and two 1-row neighbours get none.
+        const crossAt = (outer: Rect, inner: Rect, data: Record<string, string>): void => {
+          const first = towardEdge ? outer : inner;
+          const second = towardEdge ? inner : outer;
           if (side) splitAt(first.x + first.w, first.y, first.h, data);
           else if (first.h > 1 && second.h > 1) sepAt(first.x, first.w, first.y + first.h, data);
           else if (first.h > 1) add({ x: first.x * cell.w, y: (first.y + first.h) * cell.h - hz, w: first.w * cell.w, h: hz }, 'y', 'sep', data);
           else if (second.h > 1) add({ x: second.x * cell.w, y: second.y * cell.h, w: second.w * cell.w, h: hz }, 'y', 'sep', data);
+        };
+        // The boundaries between the panes of one stack, across `l` (a track or a part).
+        const stackAt = (l: Rect, boxes: readonly PaneBox[], splits: readonly SplitBox[] = []): void => {
+          for (let i = 0; i + 1 < boxes.length; i++) {
+            const a = boxes[i]!;
+            const b = boxes[i + 1]!;
+            // Two panes with a split between them: that boundary is the split's.
+            if (splits.some((sp) => sp.item > a.item && sp.item < b.item)) continue;
+            const data = { dock: dock.id, a: a.id, b: b.id };
+            if (side) sepAt(l.x, l.w, b.rect.y, data);
+            else splitAt(b.rect.x, l.y, l.h, data);
+          }
+        };
+        const tracks = dock.tracks;
+        for (const t of tracks) {
+          const own = r.panes.filter((p) => p.dock === dock.id && p.track === t.index);
+          stackAt(t.rect, own.filter((p) => p.part === null), t.splits);
+          for (const sp of t.splits) {
+            for (const part of sp.parts) stackAt(part.rect, own.filter((p) => p.item === sp.item && p.part === part.index));
+            // Part boundaries (ADR 0179).
+            for (let k = 0; k + 1 < sp.parts.length; k++) {
+              const outer = sp.parts[k]!;
+              const inner = sp.parts[k + 1]!;
+              crossAt(outer.rect, inner.rect, { dock: dock.id, track: String(t.index), item: String(sp.item), outer: String(outer.index), inner: String(inner.index) });
+            }
+          }
+          // A split and what lies before and after it in the track's stack (ADR 0179), across the whole track.
+          const entries = trackEntries(r, dock.id, t);
+          for (let k = 0; k + 1 < entries.length; k++) {
+            const a = entries[k]!;
+            const b = entries[k + 1]!;
+            if (!('parts' in a) && !('parts' in b)) continue;
+            const data = { dock: dock.id, span: `${t.index}.${a.item}.${b.item}` };
+            const at = side ? b.rect.y : b.rect.x;
+            if (side) sepAt(t.rect.x, t.rect.w, at, data);
+            else splitAt(at, t.rect.y, t.rect.h, data);
+          }
         }
-        // Span stack ↔ lanes (ADR 0067), like a pane boundary, across the whole dock.
-        const g = dock.region;
-        for (const sp of g ? dock.spans : []) {
-          const data = { dock: dock.id, span: sp.side };
-          const at = sp.side === 'head' ? (side ? g!.y : g!.x) : side ? g!.y + g!.h : g!.x + g!.w;
-          if (side) sepAt(d.x, d.w, at, data);
-          else splitAt(at, d.y, d.h, data);
+        // Track boundaries (ADR 0179).
+        for (let k = 0; k + 1 < tracks.length; k++) {
+          const outer = tracks[k]!;
+          const inner = tracks[k + 1]!;
+          crossAt(outer.rect, inner.rect, { dock: dock.id, outer: String(outer.index), inner: String(inner.index) });
         }
       }
     }
@@ -1950,7 +2119,7 @@ export class Cockpit {
       const id = grip.dataset.grip as PaneId;
       const b = boxOf(id);
       const grab = b ? { x: Math.floor(x / cell.w) - b.rect.x, y: Math.floor(y / cell.h) - b.rect.y } : { x: 0, y: 0 };
-      this.drag = { kind: 'move', id, pointerId: e.pointerId, x0: x, y0: y, grab, active: false, target: null };
+      this.drag = { kind: 'move', id, pointerId: e.pointerId, x0: x, y0: y, grab, active: false, target: null, x, y, shift: e.shiftKey };
     } else if (!handle && this.contentGrip(t, e)) {
       // A script pane's own grip cells (`pane:setGrip`, ADR 0065 round
       // 1): a move as from the title row, the grabbing cursor at once,
@@ -1958,7 +2127,7 @@ export class Cockpit {
       const id = t.closest<HTMLElement>('.wc-pane')!.dataset.pane as PaneId;
       const b = boxOf(id);
       const grab = b ? { x: Math.floor(x / cell.w) - b.rect.x, y: Math.floor(y / cell.h) - b.rect.y } : { x: 0, y: 0 };
-      this.drag = { kind: 'move', id, pointerId: e.pointerId, x0: x, y0: y, grab, active: false, target: null };
+      this.drag = { kind: 'move', id, pointerId: e.pointerId, x0: x, y0: y, grab, active: false, target: null, x, y, shift: e.shiftKey };
       this.swallowClick = true;
       this.shells.get(id)?.cancelPress();
       this.showShield('move');
@@ -1970,7 +2139,7 @@ export class Cockpit {
       const id = pane.dataset.pane as PaneId;
       const b = boxOf(id)!;
       const grab = { x: Math.floor(x / cell.w) - b.rect.x, y: Math.floor(y / cell.h) - b.rect.y };
-      this.drag = { kind: 'move', id, pointerId: e.pointerId, x0: x, y0: y, grab, active: false, target: null, soft: true };
+      this.drag = { kind: 'move', id, pointerId: e.pointerId, x0: x, y0: y, grab, active: false, target: null, x, y, shift: e.shiftKey, soft: true };
       return;
     } else if (handle) {
       const dock = handle.dataset.dock as DockId;
@@ -1982,19 +2151,13 @@ export class Cockpit {
         if (!a || !b) return;
         const side = isSideDock(dock);
         const size = (p: PaneBox): number => (side ? p.content.h : p.content.w);
-        // A lane that is short of space is frozen at what it shows now, so
-        // the boundary follows the pointer exactly (ADR 0012). A dock with
-        // spans (ADR 0067) is frozen whole: its lanes and spans share the
-        // dock's length.
+        // A track that is short of space is frozen at what it shows now, so
+        // the boundary follows the pointer exactly (ADR 0012). A track
+        // with a split (ADR 0179) is always frozen: its panes and parts
+        // share the track's length.
         let frozen = base;
-        const db = this.last.docks[dock];
-        if (db && db.spans.length > 0) {
-          frozen = this.freezeDock(base, dock);
-        } else if (db?.lanes.find((l) => l.index === a.lane)?.mode === 'scaled') {
-          const all: Partial<Record<PaneId, number>> = {};
-          for (const p of this.last.panes) if (p.dock === dock && p.lane === a.lane) all[p.id] = size(p);
-          frozen = setDesired(base, all);
-        }
+        const tb = this.last.docks[dock]?.tracks.find((t) => t.index === a.track);
+        if (tb && (tb.splits.length > 0 || tb.mode === 'scaled')) frozen = this.freezeTrack(base, dock, tb.index);
         this.drag = {
           kind: 'panes',
           dock,
@@ -2005,56 +2168,88 @@ export class Cockpit {
           base: frozen,
         };
       } else if (handle.dataset.span) {
-        const db = this.last.docks[dock];
-        const which = handle.dataset.span === 'tail' ? 'tail' : 'head';
-        const sp = db?.spans.find((x) => x.side === which);
-        if (!db || !sp || db.lanes.length === 0) return;
+        const [ti, ai, bi] = handle.dataset.span.split('.').map(Number) as [number, number, number];
+        const tb = this.last.docks[dock]?.tracks.find((t) => t.index === ti);
+        if (!tb) return;
         const side = isSideDock(dock);
         const size = (p: PaneBox): { id: PaneId; size: number } => ({ id: p.id, size: side ? p.content.h : p.content.w });
-        const boxes = (lane: PaneBox['lane']): PaneBox[] => this.last!.panes.filter((p) => p.dock === dock && p.lane === lane);
-        const own = boxes(which);
-        const spanBox = which === 'head' ? own[own.length - 1] : own[0];
-        const edge = db.lanes.map((l) => boxes(l.index)).map((bs) => (which === 'head' ? bs[0] : bs[bs.length - 1]));
-        if (!spanBox || edge.some((e) => !e)) return;
+        const own = this.last.panes.filter((p) => p.dock === dock && p.track === ti);
+        // The panes of item `item` that touch the boundary: the pane itself, or one of every shown part.
+        const touching = (item: number, last: boolean): PaneBox[] | null => {
+          const sp = tb.splits.find((x) => x.item === item);
+          if (!sp) return own.filter((p) => p.item === item && p.part === null);
+          const out: PaneBox[] = [];
+          for (const part of sp.parts) {
+            const bs = own.filter((p) => p.item === item && p.part === part.index);
+            const b = last ? bs[bs.length - 1] : bs[0];
+            if (!b) return null;
+            out.push(b);
+          }
+          return out;
+        };
+        const before = touching(ai, true);
+        const after = touching(bi, false);
+        if (!before?.length || !after?.length) return;
         this.drag = {
           kind: 'span',
           dock,
           pointerId: e.pointerId,
-          span: size(spanBox),
-          edge: edge.map((b) => size(b!)),
-          sign: which === 'head' ? 1 : -1,
+          before: before.map(size),
+          after: after.map(size),
           cell0: side ? Math.floor(y / cell.h) : Math.floor(x / cell.w),
-          base: this.freezeDock(base, dock),
+          base: this.freezeTrack(base, dock, ti),
         };
-      } else if (handle.dataset.outer && handle.dataset.inner) {
-        const lanes = this.last.docks[dock]?.lanes ?? [];
+      } else if (handle.dataset.outer && handle.dataset.inner && handle.dataset.item) {
+        const at = { track: Number(handle.dataset.track), item: Number(handle.dataset.item) };
+        const sp = this.last.docks[dock]?.tracks.find((t) => t.index === at.track)?.splits.find((x) => x.item === at.item);
+        const outer = Number(handle.dataset.outer);
+        const inner = Number(handle.dataset.inner);
+        if (!sp || !sp.parts.some((q) => q.index === outer) || !sp.parts.some((q) => q.index === inner)) return;
         const side = isSideDock(dock);
-        const lb = (i: string): LaneBox | undefined => lanes.find((l) => l.index === Number(i));
-        const outer = lb(handle.dataset.outer);
-        const inner = lb(handle.dataset.inner);
-        if (!outer || !inner) return;
-        const cross = (l: LaneBox): number => (side ? l.rect.w : l.rect.h);
         this.drag = {
-          kind: 'lanes',
+          kind: 'parts',
           dock,
           pointerId: e.pointerId,
-          outer: { lane: outer.index, size: cross(outer), min: outer.min },
-          inner: { lane: inner.index, size: cross(inner), min: inner.min },
+          at,
+          shown: sp.parts.map((q) => ({ part: q.index, size: side ? q.rect.w : q.rect.h, min: q.min })),
+          outer,
+          inner,
+          cell0: side ? Math.floor(x / cell.w) : Math.floor(y / cell.h),
+          base,
+        };
+      } else if (handle.dataset.outer && handle.dataset.inner) {
+        const tracks = this.last.docks[dock]?.tracks ?? [];
+        const side = isSideDock(dock);
+        const tb = (i: string): TrackBox | undefined => tracks.find((t) => t.index === Number(i));
+        const outer = tb(handle.dataset.outer);
+        const inner = tb(handle.dataset.inner);
+        if (!outer || !inner) return;
+        const cross = (t: TrackBox): number => (side ? t.rect.w : t.rect.h);
+        this.drag = {
+          kind: 'tracks',
+          dock,
+          pointerId: e.pointerId,
+          outer: { track: outer.index, size: cross(outer), min: outer.min },
+          inner: { track: inner.index, size: cross(inner), min: inner.min },
           cell0: side ? Math.floor(x / cell.w) : Math.floor(y / cell.h),
           base,
         };
       } else {
-        const lanes = this.last.docks[dock]?.lanes ?? [];
-        const innermost = lanes[lanes.length - 1];
-        if (!innermost) return;
-        const cross = (l: LaneBox): number => (isSideDock(dock) ? l.rect.w : l.rect.h);
-        const rest = lanes.slice(0, -1).reduce((n, l) => n + cross(l), 0);
-        this.drag = { kind: 'dock', dock, lane: innermost.index, rest, min: innermost.min, pointerId: e.pointerId, base };
+        const shown = this.last.docks[dock]?.tracks ?? [];
+        if (!shown.length) return;
+        const last = this.last;
+        const cross = (t: TrackBox): number => (isSideDock(dock) ? t.rect.w : t.rect.h);
+        const tracks = shown.map((t) => ({ track: t.index, size: cross(t), min: t.min, fixed: isBarTrack(t, last) }));
+        // A dock of bars only: its innermost one follows the edge, as a lone bar always did.
+        if (tracks.every((t) => t.fixed)) tracks[tracks.length - 1]!.fixed = false;
+        this.drag = { kind: 'dock', dock, tracks, pointerId: e.pointerId, base };
       }
       this.hotHandle = handleKey(handle);
       handle.toggleAttribute('data-hot', true);
       this.showShield(handle.dataset.axis!);
       this.markEdge();
+      // The game's size is told once, after the release (`endDrag`).
+      this.holdSize(true);
     } else {
       return;
     }
@@ -2069,14 +2264,14 @@ export class Cockpit {
   };
 
   /**
-   * `m` with every shown pane of `dock` frozen at the content size it
-   * shows now (its `desired` along the dock), so a resize in a dock with
-   * spans (ADR 0067) moves only the cells it should.
+   * `m` with every shown pane of track `track` of `dock` frozen at the
+   * content size it shows now (its `desired` along the dock), so a resize
+   * in a track with a split (ADR 0179) moves only the cells it should.
    */
-  private freezeDock(m: LayoutModel, dock: DockId): LayoutModel {
+  private freezeTrack(m: LayoutModel, dock: DockId, track: number): LayoutModel {
     const side = isSideDock(dock);
     const all: Partial<Record<PaneId, number>> = {};
-    for (const p of this.last?.panes ?? []) if (p.dock === dock) all[p.id] = side ? p.content.h : p.content.w;
+    for (const p of this.last?.panes ?? []) if (p.dock === dock && p.track === track) all[p.id] = side ? p.content.h : p.content.w;
     return setDesired(m, all);
   }
 
@@ -2168,7 +2363,10 @@ export class Cockpit {
         this.showShield('move');
         this.shells.get(d.id)!.el.toggleAttribute('data-dragging', true);
       }
-      d.target = this.dropTarget(x, y, d.id, d.grab);
+      d.x = x;
+      d.y = y;
+      d.shift = e.shiftKey;
+      d.target = this.dropTarget(x, y, d.id, d.grab, d.shift);
       this.showTarget(d.target);
       return;
     }
@@ -2187,8 +2385,9 @@ export class Cockpit {
       return;
     }
     if (d.kind === 'dock') {
-      // The dock's new outer size from the pointer, then the innermost lane
-      // takes the change; the other lanes keep their cells (ADR 0064).
+      // The dock's new outer size from the pointer; every track takes its
+      // share of it, in proportion to its size at the press (ADR 0179
+      // "Resizing"). One model operation and one allocation a step.
       const H = r.rows;
       let size: number;
       let max: number;
@@ -2204,24 +2403,24 @@ export class Cockpit {
         const other = r.docks[d.dock === 'right' ? 'left' : 'right'];
         max = r.cols - GAME_MIN_COLS - DOCK_GAP - (other ? other.rect.w + DOCK_GAP : 0);
       }
-      const min = d.min;
-      max -= d.rest;
+      const min = d.tracks.reduce((n, t) => n + (t.fixed ? t.size : t.min), 0);
       if (max < min) return;
-      this.setPreview(setLaneSize(d.base, d.dock, d.lane, Math.max(min, Math.min(max, size - d.rest))));
+      this.setPreview(scaleDock(d.base, d.dock, d.tracks, Math.max(min, Math.min(max, size))));
       return;
     }
     if (d.kind === 'span') {
       const side = isSideDock(d.dock);
       const moved = (side ? Math.floor(y / cell.h) : Math.floor(x / cell.w)) - d.cell0;
-      this.setPreview(setDesired(d.base, shiftSpanBoundary(d.span, d.edge, d.dock, d.sign * moved)));
+      this.setPreview(setDesired(d.base, shiftSplitBoundary(d.before, d.after, d.dock, moved)));
       return;
     }
-    if (d.kind === 'lanes') {
+    if (d.kind === 'tracks' || d.kind === 'parts') {
       const side = isSideDock(d.dock);
       const moved = (side ? Math.floor(x / cell.w) : Math.floor(y / cell.h)) - d.cell0;
-      // The outer lane grows when the boundary moves away from the screen edge.
+      // The outer one grows when the boundary moves away from the screen edge.
       const sign = d.dock === 'left' || d.dock === 'top' ? 1 : -1;
-      this.setPreview(shiftLanes(d.base, d.dock, d.outer, d.inner, sign * moved));
+      if (d.kind === 'tracks') this.setPreview(shiftTracks(d.base, d.dock, d.outer, d.inner, sign * moved));
+      else this.setPreview(shiftParts(d.base, d.dock, d.at, d.shown, d.outer, d.inner, sign * moved));
       return;
     }
     const side = isSideDock(d.dock);
@@ -2251,21 +2450,7 @@ export class Cockpit {
       if (d.active && d.target) {
         const t = d.target;
         this.settings.update((draft) => {
-          if (t.kind === 'float') {
-            draft.layout = floatPane(draft.layout, d.id, t.rect);
-            return;
-          }
-          if (t.kind === 'lane') {
-            draft.layout = moveToNewLane(draft.layout, d.id, t.dock, t.at, t.size);
-            return;
-          }
-          if (t.kind === 'span') {
-            draft.layout = movePane(draft.layout, d.id, t.dock, t.side, t.index);
-            return;
-          }
-          let m = movePane(draft.layout, d.id, t.dock, t.lane, t.index);
-          if (t.open) m = setLaneSize(m, t.dock, 0, defaultDockSize(t.dock));
-          draft.layout = m;
+          draft.layout = applyDrop(draft.layout, d.id, t);
         });
       }
     } else if (this.preview) {
@@ -2291,6 +2476,8 @@ export class Cockpit {
   }
 
   private endDrag(): void {
+    // A resize held the game's size back (`holdSize`): the last one goes out after the release's relayout.
+    if (this.drag && this.drag.kind !== 'move' && this.drag.kind !== 'float') this.holdSize(false);
     this.drag = null;
     this.hotHandle = null;
     for (const h of this.handlesEl.querySelectorAll('[data-hot]')) h.removeAttribute('data-hot');
@@ -2337,34 +2524,90 @@ export class Cockpit {
     });
   }
 
+  /**
+   * Shows where the dragged pane would land: over the game the outline of
+   * the float; in a dock the insertion bar and a dashed, tinted outline of
+   * the box the pane gets (`data-kind`: `dock`, `span`, `split`, `part` or
+   * `track`), so a split of one pane, a new part and a new whole track read
+   * apart before the drop.
+   */
   private showTarget(t: DropTarget | null): void {
-    const ghost = t?.kind === 'float' ? t.rect : t?.kind === 'span' ? t.ghost : null;
+    const docked = t !== null && t.kind !== 'float';
+    const ghost = !t ? null : t.kind === 'float' ? t.rect : t.ghost;
     const span = t?.kind === 'span';
-    this.barEl.hidden = t?.kind !== 'dock' && t?.kind !== 'lane' && !span;
+    this.barEl.hidden = !docked;
     this.ghostEl.hidden = !ghost;
     this.barEl.toggleAttribute('data-span', span);
     this.ghostEl.toggleAttribute('data-span', span);
-    if (t?.kind === 'dock' || t?.kind === 'lane' || t?.kind === 'span') {
+    if (docked) {
       placePx(this.barEl, t.bar);
       this.barEl.dataset.dock = t.dock;
+      this.barEl.dataset.kind = t.kind;
+      this.ghostEl.dataset.kind = t.kind;
+    } else {
+      delete this.barEl.dataset.kind;
+      delete this.ghostEl.dataset.kind;
     }
     if (ghost) placeEl(this.ghostEl, ghost, this.cells.get());
+  }
+
+  /** Shift went down or up while a pane is dragged: the target follows at once, without a pointer move (ADR 0179). */
+  private readonly onShift = (e: KeyboardEvent): void => {
+    const d = this.drag;
+    if (e.key !== 'Shift' || !d || d.kind !== 'move' || !d.active) return;
+    const shift = e.type === 'keydown';
+    if (shift === d.shift) return;
+    d.shift = shift;
+    d.target = this.dropTarget(d.x, d.y, d.id, d.grab, shift);
+    this.showTarget(d.target);
+  };
+
+  /**
+   * The outline of dock target `t` for pane `id` (cells), or null when the
+   * drop would not show the pane: the box it gets in the layout after the
+   * drop (allocated; its size and its place across the dock), laid along
+   * the dock where the drop is on the layout as it is now (`GhostFit`).
+   * The allocation is kept per target while the layout stands, so a
+   * pointer that moves over one target allocates once.
+   */
+  private dropGhost(id: PaneId, t: DockDrop, r: LayoutResult, s: Readonly<Settings>): Rect | null {
+    if (this.ghostsOf !== s.layout) {
+      this.ghosts.clear();
+      this.ghostsOf = s.layout;
+    }
+    const { bar: _bar, fit, ...what } = t;
+    const key = `${id}|${r.cols}x${r.rows}|${JSON.stringify(what)}`;
+    let g = this.ghosts.get(key);
+    if (g === undefined) {
+      const res = allocate({
+        layout: applyDrop(s.layout, id, t),
+        panes: s.panes,
+        present: this.present,
+        cols: r.cols,
+        rows: r.rows,
+        barCells: this.inputBar,
+        squeezeSides: this.squeezeSides,
+        bare: this.bare,
+      });
+      g = res.panes.find((p) => p.id === id)?.rect ?? null;
+      this.ghosts.set(key, g);
+    }
+    return g && fitGhost(t.dock, g, fit);
   }
 
   /**
    * Where pane `id` dragged to (x, y) px would land, or null (the drop
    * changes nothing). `grab` is the pressed cell relative to the pane's
    * top-left cell, so a floating pane keeps its offset under the pointer.
+   * `float` (Shift held): the pane floats wherever the pointer is.
    *
-   * A docked pane docks anywhere over a shown dock (into a lane, or into a
-   * new lane from a lane's cross-axis edge band, ADR 0064, or into the
-   * spans from a span stack or the region's strips, ADR 0067) and on the screen
-   * edge of a hidden dock; a floating pane docks only from the screen-edge zones
-   * (2 cells; the top one half a row) — it may lie over a dock, and moving
-   * it there must not dock it.
-   * Anywhere else the pane floats.
+   * A pane, docked or floating, docks anywhere over a shown dock (ADR 0179
+   * "Dropping a pane"; the geometry is src/layout/drop-zones.ts and the
+   * file header) and on the screen edge of a hidden dock (2 cells; the top
+   * one half a row). Anywhere else, and always for a temporary pane, it
+   * floats.
    */
-  dropTarget(x: number, y: number, id: PaneId, grab: { x: number; y: number } = { x: 0, y: 0 }): DropTarget | null {
+  dropTarget(x: number, y: number, id: PaneId, grab: { x: number; y: number } = { x: 0, y: 0 }, float = false): DropTarget | null {
     const r = this.last;
     if (!r || r.tooSmall) return null;
     const cell = this.cells.get();
@@ -2377,6 +2620,8 @@ export class Cockpit {
     // A temporary pane only floats: no dock takes it.
     const isTemp = this.temps.has(id);
     const isFloating = isTemp || findFloat(layout, id) >= 0;
+    // The dragged pane has a heading row when docked (not a bare script pane, ADR 0065).
+    const titled = isTemp || !this.bare.has(id);
     const W = r.cols * cell.w;
     const clampBar = (b: Rect): Rect => {
       const bx = Math.max(0, Math.min(W - b.w, b.x));
@@ -2384,191 +2629,262 @@ export class Cockpit {
       return { ...b, x: bx, y: by };
     };
 
-    // Into a lane: before the first pane whose middle is past the pointer.
-    const insert = (dock: DockId, lane: LaneBox): DropTarget | null => {
-      const d = lane.rect;
-      const side = isSideDock(dock);
-      const boxes = r.panes.filter((p) => p.dock === dock && p.lane === lane.index);
-      const lastBox = boxes[boxes.length - 1]!;
-      let index = lastBox.index + 1;
-      let at = side ? lastBox.rect.y + lastBox.rect.h : lastBox.rect.x + lastBox.rect.w;
-      for (const b of boxes) {
-        const mid = side ? b.rect.y + b.rect.h / 2 : b.rect.x + b.rect.w / 2;
-        if ((side ? cy : cx) < mid) {
-          index = b.index;
-          at = side ? b.rect.y : b.rect.x;
-          break;
-        }
-      }
-      if (isNoopMove(layout, id, dock, lane.index, index)) return null;
-      const bar = side
-        ? { x: d.x * cell.w, y: at * cell.h - T / 2, w: d.w * cell.w, h: T }
-        : { x: at * cell.w - T / 2, y: d.y * cell.h, w: T, h: d.h * cell.h };
-      return { kind: 'dock', dock, lane: lane.index, index, open: false, bar: clampBar(bar) };
+    const inRect = (d: Rect, px: number, py: number): boolean => px >= d.x && px < d.x + d.w && py >= d.y && py < d.y + d.h;
+    // The low (left/upper) side of a box faces the screen edge in the left and top docks.
+    const lowIsEdge = (dock: DockId): boolean => dock === 'left' || dock === 'top';
+    const done = (t: DockDrop): DropTarget => {
+      const { fit: _fit, ...target } = t;
+      return { ...target, ghost: this.dropGhost(id, t, r, s) } as DropTarget;
     };
 
-    // A new lane (ADR 0064) from a lane's cross-axis edge band: the left
-    // and right bands of a column, the upper and lower bands of a row.
-    // `undefined` when the pointer is not in a band or the game pane leaves
-    // no room for a new lane (the in-lane insert applies then).
-    const newLane = (dock: DockId, lane: LaneBox): DropTarget | null | undefined => {
-      const l = lane.rect;
+    // Into the stack of the pane under (px, py), among `boxes` (the shown
+    // panes of one stack): before it from its first half, after
+    // it from its second. Null when no pane is there.
+    const place = (dock: DockId, boxes: readonly PaneBox[], px: number, py: number): { index: number; at: number } | null => {
       const side = isSideDock(dock);
-      const cross = side ? l.w : l.h;
-      const depth = Math.max(1, Math.min(3, Math.floor(cross / 5)));
-      const pos = side ? cx - l.x : cy - l.y;
-      const low = pos < depth;
-      if (!low && pos < cross - depth) return undefined;
-      const room = side ? r.game.w - GAME_MIN_COLS : r.game.h - GAME_MIN_ROWS;
-      const size = Math.min(defaultDockSize(dock), room);
-      if (size < paneCrossMin(id, dock, isTemp || !this.bare.has(id))) return undefined;
-      // The low (left/upper) band faces the screen edge in the left/top dock.
-      const towardEdge = low === (dock === 'left' || dock === 'top');
-      const at = towardEdge ? lane.index : lane.index + 1;
-      if (isNoopNewLane(layout, id, dock, at)) return null;
+      const pos = side ? py : px;
+      for (const b of boxes) {
+        const start = side ? b.rect.y : b.rect.x;
+        const len = side ? b.rect.h : b.rect.w;
+        if (pos < start || pos >= start + len) continue;
+        return pos < start + len / 2 ? { index: b.index, at: start } : { index: b.index + 1, at: start + len };
+      }
+      return null;
+    };
+    // The insertion bar across `d` at `at` cells along the dock.
+    const barAcross = (dock: DockId, d: Rect, at: number): Rect =>
+      clampBar(
+        isSideDock(dock)
+          ? { x: d.x * cell.w, y: at * cell.h - T / 2, w: d.w * cell.w, h: T }
+          : { x: at * cell.w - T / 2, y: d.y * cell.h, w: T, h: d.h * cell.h },
+      );
+    // The bar along the edge of `l` (a dock, a part or a pane) at its low (left/upper) or high side.
+    const barAlong = (dock: DockId, l: Rect, low: boolean): Rect => {
+      const side = isSideDock(dock);
       const edge = side ? (low ? l.x : l.x + l.w) : low ? l.y : l.y + l.h;
-      const bar = side
-        ? { x: edge * cell.w - T / 2, y: l.y * cell.h, w: T, h: l.h * cell.h }
-        : { x: l.x * cell.w, y: edge * cell.h - T / 2, w: l.w * cell.w, h: T };
-      return { kind: 'lane', dock, at, size, bar: clampBar(bar) };
+      return clampBar(
+        side
+          ? { x: edge * cell.w - T / 2, y: l.y * cell.h, w: T, h: l.h * cell.h }
+          : { x: l.x * cell.w, y: edge * cell.h - T / 2, w: l.w * cell.w, h: T },
+      );
     };
 
-    // Into a span list (ADR 0067) at `index`, with a dock-wide bar at `at`
-    // (cells along the dock) and an outline of the box the pane gets.
-    // `undefined` when the result would not keep the pane in the span (a
-    // dock left with one lane folds its spans) or the move changes nothing.
-    const span = (dock: DockBox, side: 'head' | 'tail', index: number, at: number): DropTarget | undefined => {
-      const moved = movePane(layout, id, dock.id, side, index);
-      if (moved === layout || findPane(moved, id)?.lane !== side) return undefined;
-      if (this.ghostsOf !== layout) {
-        this.ghosts.clear();
-        this.ghostsOf = layout;
-      }
-      const key = `${id}|${dock.id}|${side}|${index}|${r.cols}x${r.rows}`;
-      if (!this.ghosts.has(key)) {
-        const res = allocate({ layout: moved, panes: s.panes, present: this.present, cols: r.cols, rows: r.rows, barCells: this.inputBar, squeezeSides: this.squeezeSides, bare: this.bare });
-        this.ghosts.set(key, res.panes.find((p) => p.id === id)?.rect ?? null);
-      }
-      const d = dock.rect;
-      const bar = isSideDock(dock.id)
-        ? { x: d.x * cell.w, y: at * cell.h - T / 2, w: d.w * cell.w, h: T }
-        : { x: at * cell.w - T / 2, y: d.y * cell.h, w: T, h: d.h * cell.h };
-      return { kind: 'span', dock: dock.id, side, index, bar: clampBar(bar), ghost: this.ghosts.get(key)! };
+    // Into a stack (a track without a shown split, or a part) at the pane under (px, py).
+    const insert = (dock: DockId, stack: StackRef, area: Rect, boxes: readonly PaneBox[], px: number, py: number): DockDrop | null => {
+      const at = place(dock, boxes, px, py);
+      if (!at || movePane(layout, id, dock, stack, at.index) === layout) return null;
+      const { from: lo, to: hi } = alongOf(dock, area);
+      return { kind: 'dock', dock, stack, index: at.index, open: false, bar: barAcross(dock, area, at.at), fit: { at: at.at, lo, hi } };
     };
 
-    // Into a span stack: before the first pane whose middle is past the pointer.
-    const intoStack = (dock: DockBox, sp: SpanBox): DropTarget | null => {
-      const side = isSideDock(dock.id);
-      const boxes = r.panes.filter((p) => p.dock === dock.id && p.lane === sp.side);
-      const lastBox = boxes[boxes.length - 1]!;
-      let index = lastBox.index + 1;
-      let at = side ? lastBox.rect.y + lastBox.rect.h : lastBox.rect.x + lastBox.rect.w;
-      for (const b of boxes) {
-        const mid = side ? b.rect.y + b.rect.h / 2 : b.rect.x + b.rect.w / 2;
-        if ((side ? cy : cx) < mid) {
-          index = b.index;
-          at = side ? b.rect.y : b.rect.x;
-          break;
-        }
-      }
-      return span(dock, sp.side, index, at) ?? null;
+    // The size of a new track of `dock`: its default, less when the game
+    // pane has no room for that; null when the dragged pane's minimum does
+    // not fit.
+    const freshSize = (dock: DockId): number | null => {
+      const room = isSideDock(dock) ? r.game.w - GAME_MIN_COLS : r.game.h - GAME_MIN_ROWS;
+      const size = Math.min(defaultDockSize(dock), room);
+      return size < paneCrossMin(id, dock, titled) ? null : size;
     };
 
-    // The region's strips (ADR 0067): its first row (columns) appends to
-    // the head spans, its last row (columns) puts the pane first in the
-    // tail spans. Only in a dock with two shown lanes or with spans.
-    const strip = (dock: DockBox): DropTarget | undefined => {
-      const g = dock.region;
-      if (!g || (dock.lanes.length < 2 && dock.spans.length === 0)) return undefined;
-      if (!(cx >= g.x && cx < g.x + g.w && cy >= g.y && cy < g.y + g.h)) return undefined;
-      const side = isSideDock(dock.id);
+    // A new track of the dock's whole length (ADR 0179), at its screen
+    // edge or at its game edge; the bar runs along that edge of the dock.
+    // A pane that is alone in a track of this dock takes the track there at
+    // the size it has. `undefined`: no room, or the drop changes nothing.
+    const newTrack = (dock: DockBox, where: 'edge' | 'game'): DockDrop | undefined => {
+      const at = where === 'edge' ? dock.tracks[0]!.index : dock.tracks[dock.tracks.length - 1]!.index + 1;
+      if (isNoopNewTrack(layout, id, dock.id, at)) return undefined;
+      const from = findPane(layout, id);
+      const own = from && from.dock === dock.id && aloneInTrack(layout, from) ? layout.docks[dock.id].tracks[from.track]!.size : null;
+      const size = own ?? freshSize(dock.id);
+      if (size === null) return undefined;
+      return { kind: 'track', dock: dock.id, at, size, bar: barAlong(dock.id, dock.rect, (where === 'edge') === lowIsEdge(dock.id)), fit: alongOf(dock.id, dock.rect) };
+    };
+
+    // A new part (ADR 0179) beside `part` of a split, on its side toward
+    // the game or toward the screen edge; the bar runs along that side of
+    // the part. `undefined` when the track is too narrow for one more part
+    // or the drop changes nothing (the insert applies then).
+    const newPart = (dock: DockId, t: TrackBox, sp: SplitBox, part: PartBox, toward: 'edge' | 'game'): DockDrop | undefined => {
+      const cross = isSideDock(dock) ? sp.rect.w : sp.rect.h;
+      const need = sp.parts.reduce((n, q) => n + (q.panes.length === 1 && q.panes[0] === id ? 0 : q.min), 0);
+      if (cross - need < paneCrossMin(id, dock, titled)) return undefined;
+      const at = toward === 'edge' ? part.index : part.index + 1;
+      if (isNoopNewPart(layout, id, dock, { track: t.index, item: sp.item }, at)) return undefined;
+      return { kind: 'part', dock, track: t.index, item: sp.item, at, bar: barAlong(dock, part.rect, (toward === 'edge') === lowIsEdge(dock)), fit: alongOf(dock, sp.rect) };
+    };
+
+    // Pane `b`, an item of track `t`, split in two with the dragged pane
+    // on its game side (ADR 0179); the bar runs along that side of the
+    // pane. `undefined` when the track is too narrow for two parts or `b`
+    // is the dragged pane (the insert applies then).
+    const split = (dock: DockId, t: TrackBox, b: PaneBox): DockDrop | undefined => {
+      if (b.id === id) return undefined;
+      const cross = isSideDock(dock) ? t.rect.w : t.rect.h;
+      if (cross < paneCrossMin(b.id, dock, b.docked?.head !== 0) + paneCrossMin(id, dock, titled)) return undefined;
+      return { kind: 'split', dock, target: b.id, bar: barAlong(dock, b.rect, !lowIsEdge(dock)), fit: alongOf(dock, b.rect) };
+    };
+
+    // Into the items of a track that shows a split (ADR 0179; the spans of
+    // ADR 0067) at `index`, with a track-wide bar at `at` (cells along the
+    // dock). `undefined` when the move changes nothing.
+    const span = (dock: DockId, t: TrackBox, index: number, at: number): DockDrop | undefined => {
+      if (movePane(layout, id, dock, { track: t.index }, index) === layout) return undefined;
+      const { from: lo, to: hi } = alongOf(dock, t.rect);
+      return { kind: 'span', dock, track: t.index, index, bar: barAcross(dock, t.rect, at), fit: { at, lo, hi } };
+    };
+
+    // A split's strips (ADR 0179; ADR 0067): its first row (columns) puts
+    // the pane into the track just before the split, its last row
+    // (columns) just after. Not for a split that is all its track shows
+    // and shows one part (it looks like a plain track).
+    const strip = (dock: DockId, t: TrackBox, sp: SplitBox, px: number, py: number): DockDrop | undefined => {
+      const g = sp.rect;
+      if (sp.parts.length < 2 && trackEntries(r, dock, t).length < 2) return undefined;
+      const side = isSideDock(dock);
       const depth = side ? 1 : Math.max(1, Math.min(3, Math.floor(g.w / 10)));
-      const pos = side ? cy - g.y : cx - g.x;
+      const pos = side ? py - g.y : px - g.x;
       const len = side ? g.h : g.w;
       const start = side ? g.y : g.x;
-      if (pos < depth) return span(dock, 'head', layout.docks[dock.id].head.length, start);
-      if (pos >= len - depth) return span(dock, 'tail', 0, start + len);
+      if (pos < depth) return span(dock, t, sp.item, start);
+      if (pos >= len - depth) return span(dock, t, sp.item + 1, start + len);
       return undefined;
     };
 
-    if (!isFloating) {
-      for (const dock of Object.values(r.docks)) {
-        for (const sp of dock.spans) {
-          const d = sp.rect;
-          if (cx >= d.x && cx < d.x + d.w && cy >= d.y && cy < d.y + d.h) return intoStack(dock, sp);
-        }
-        const st = strip(dock);
+    // Over track `t` of `dock` at (px, py): the region of the pane under
+    // the pointer decides (`paneZone`, in px).
+    const overTrack = (dock: DockBox, t: TrackBox, px: number, py: number): DockDrop | null => {
+      const did = dock.id;
+      const own = r.panes.filter((p) => p.dock === did && p.track === t.index);
+      const zone = (b: PaneBox, sides: { game: boolean; edge: boolean }): PaneZone =>
+        paneZone(px * cell.w, py * cell.h, { x: b.rect.x * cell.w, y: b.rect.y * cell.h, w: b.rect.w * cell.w, h: b.rect.h * cell.h }, did, sides);
+      const sp = t.splits.find((q) => inRect(q.rect, px, py));
+      if (sp) {
+        const st = strip(did, t, sp, px, py);
         if (st) return st;
-        for (const lane of dock.lanes) {
-          const d = lane.rect;
-          if (!(cx >= d.x && cx < d.x + d.w && cy >= d.y && cy < d.y + d.h)) continue;
-          const t = newLane(dock.id, lane);
-          return t !== undefined ? t : insert(dock.id, lane);
+        const part = sp.parts.find((q) => inRect(q.rect, px, py));
+        if (!part) return null;
+        const boxes = own.filter((p) => p.item === sp.item && p.part === part.index);
+        const b = boxes.find((p) => inRect(p.rect, px, py));
+        if (b) {
+          // The side toward the screen edge of the part at the dock's screen edge is the dock's own band.
+          const outermost = t === dock.tracks[0] && part === sp.parts[0];
+          const z = zone(b, { game: true, edge: !outermost });
+          const np = z === 'game' || z === 'edge' ? newPart(did, t, sp, part, z) : undefined;
+          if (np) return np;
         }
+        return insert(did, { track: t.index, item: sp.item, part: part.index }, part.rect, boxes, px, py);
       }
-    }
+      const direct = own.filter((p) => p.part === null);
+      const b = direct.find((p) => inRect(p.rect, px, py));
+      if (b && zone(b, { game: true, edge: false }) === 'game') {
+        const cut = split(did, t, b);
+        if (cut) return cut;
+      }
+      if (t.splits.length > 0) {
+        // Among the track's own panes, beside a split: the track-wide bar.
+        const at = place(did, direct, px, py);
+        return at ? (span(did, t, at.index, at.at) ?? null) : null;
+      }
+      return insert(did, { track: t.index }, t.rect, direct, px, py);
+    };
 
-    // Screen-edge zones: a shown dock takes the pane into the lane at the
-    // screen edge, at the pointer; a hidden one (not collapsed) opens with
-    // one lane at its default size. The zones follow the docks' extent
-    // (ADR 0101, ADR 0102): the left one down to the input row's bottom
-    // (where the gap row above the bottom dock starts), the right one there
-    // too, or down to the input row's top when the input row runs under the
-    // right dock (for a hidden right dock: when it would at its default
-    // size), the top one over the game column, the bottom one along the
-    // whole bottom edge below those.
-    const E = EDGE_CELLS;
-    if (!isTemp && cy >= 0 && cy < H) {
-      const inGameCol = cx >= r.game.x && cx < r.game.x + r.game.w;
-      const leftEnd = r.input.y + r.input.h;
-      const underRight = r.docks.right
-        ? r.inputSpan === 'screen'
-        : !inputFitsGameColumn(r.game.w - defaultDockSize('right') - DOCK_GAP, this.inputBar);
-      const rightEnd = underRight ? r.input.y : leftEnd;
-      const zone: DockId | null =
-        cx < E && cy < leftEnd ? 'left'
-        : cx >= r.cols - E && cy < rightEnd ? 'right'
-        : cy < TOP_EDGE_ROWS && inGameCol ? 'top'
-        : cy >= H - E ? 'bottom'
-        : null;
-      const shown = zone ? r.docks[zone] : undefined;
-      // Over a span stack along the dock (ADR 0067): into that stack.
-      const sideZone = zone === 'left' || zone === 'right';
-      const stack = shown?.spans.find((sp) =>
-        sideZone ? cy >= sp.rect.y && cy < sp.rect.y + sp.rect.h : cx >= sp.rect.x && cx < sp.rect.x + sp.rect.w,
-      );
-      if (shown && stack) return intoStack(shown, stack);
-      if (shown) {
-        // A bar lane at the screen edge (only borderless script panes,
-        // ADR 0065) stays the bar's: the pane joins the next lane in, or
-        // opens a new lane just inside the bar.
-        const edgeLane = shown.lanes[0]!;
-        if (!isBarLane(edgeLane, r)) return insert(shown.id, edgeLane);
-        const next = shown.lanes[1];
-        if (next) return insert(shown.id, next);
-        const side = isSideDock(shown.id);
-        const room = side ? r.game.w - GAME_MIN_COLS : r.game.h - GAME_MIN_ROWS;
-        const size = Math.min(defaultDockSize(shown.id), room);
-        const at = edgeLane.index + 1;
-        if (size < paneCrossMin(id, shown.id, !this.bare.has(id)) || isNoopNewLane(layout, id, shown.id, at)) return null;
-        const l = edgeLane.rect;
-        const edge = shown.id === 'left' ? l.x + l.w : shown.id === 'right' ? l.x : shown.id === 'top' ? l.y + l.h : l.y;
-        const bar = side
-          ? { x: edge * cell.w - T / 2, y: l.y * cell.h, w: T, h: l.h * cell.h }
-          : { x: l.x * cell.w, y: edge * cell.h - T / 2, w: l.w * cell.w, h: T };
-        return { kind: 'lane', dock: shown.id, at, size, bar: clampBar(bar) };
+    // Over shown dock `dock` at (px, py), a point inside its box.
+    const overDock = (dock: DockBox, px: number, py: number): DockDrop | null => {
+      const did = dock.id;
+      const d = dock.rect;
+      const first = dock.tracks[0]!;
+      if (titled && isBarTrack(first, r) && inRect(first.rect, px, py)) {
+        // A bar track at the screen edge (only bare script panes, ADR
+        // 0065) stays the bar's: the pane joins the next track in, at the
+        // pointer along the dock, or opens a new track just inside the bar.
+        const next = dock.tracks[1];
+        if (next) {
+          const n = next.rect;
+          return overTrack(dock, next, Math.max(n.x, Math.min(n.x + n.w - 0.5, px)), Math.max(n.y, Math.min(n.y + n.h - 0.5, py)));
+        }
+        const size = freshSize(did);
+        const at = first.index + 1;
+        if (size === null || isNoopNewTrack(layout, id, did, at)) return null;
+        // The bar's inner edge: its high side in the left/top dock.
+        return { kind: 'track', dock: did, at, size, bar: barAlong(did, first.rect, !lowIsEdge(did)), fit: alongOf(did, d) };
       }
-      if (zone && !r.collapsed.includes(zone)) {
-        const g = r.game;
-        // Each bar along the extent the dock opens with (ADR 0101).
-        const bar: Record<DockId, Rect> = {
-          left: { x: 0, y: 0, w: 2 * T, h: leftEnd * cell.h },
-          right: { x: W - 2 * T, y: 0, w: 2 * T, h: rightEnd * cell.h },
-          top: { x: g.x * cell.w, y: 0, w: g.w * cell.w, h: 2 * T },
-          bottom: { x: 0, y: H * cell.h - 2 * T, w: W, h: 2 * T },
-        };
-        const index = layout.docks[zone].lanes[0]?.panes.length ?? 0;
-        return { kind: 'dock', dock: zone, lane: 0, index, open: true, bar: bar[zone] };
+      // The band at the screen edge: a new track of the dock's whole length there.
+      const fromEdge = did === 'left' ? px - d.x : did === 'right' ? d.x + d.w - px : did === 'top' ? py - d.y : d.y + d.h - py;
+      if (fromEdge < edgeBandCells(did, isSideDock(did) ? d.w : d.h)) {
+        const nt = newTrack(dock, 'edge');
+        if (nt) return nt;
+      }
+      const t = dock.tracks.find((q) => inRect(q.rect, px, py));
+      return t ? overTrack(dock, t, px, py) : null;
+    };
+
+    // The strip toward the game (ADR 0179): the dock's gap cell, where its
+    // border is drawn, and `gameStripReach` beyond it into the game.
+    const gameStrip = (dock: DockBox): Rect => {
+      const d = dock.rect;
+      const depth = DOCK_GAP + gameStripReach(dock.id);
+      if (dock.id === 'right') return { x: d.x - depth, y: d.y, w: depth, h: d.h };
+      if (dock.id === 'left') return { x: d.x + d.w, y: d.y, w: depth, h: d.h };
+      if (dock.id === 'top') return { x: d.x, y: d.y + d.h, w: d.w, h: depth };
+      return { x: d.x, y: d.y - depth, w: d.w, h: depth };
+    };
+
+    if (!isTemp && !float) {
+      const docks = Object.values(r.docks);
+      // Inside a dock: the pane under the pointer, or the dock's band at the screen edge.
+      for (const dock of docks) {
+        if (!inRect(dock.rect, cx, cy)) continue;
+        const t = overDock(dock, cx, cy);
+        return t && done(t);
+      }
+      // Outside every dock: a dock's strip toward the game.
+      for (const dock of docks) {
+        const nt = inRect(gameStrip(dock), cx, cy) ? newTrack(dock, 'game') : undefined;
+        if (nt) return done(nt);
+      }
+
+      // Screen-edge zones: a hidden dock (not collapsed) opens with its
+      // first track at its default size; a shown one takes the pane as at
+      // the nearest point of its box (its edge row, ADR 0178, is not in
+      // it). The zones follow the docks' extent
+      // (ADR 0101, ADR 0102): the left one down to the input row's bottom
+      // (where the gap row above the bottom dock starts), the right one there
+      // too, or down to the input row's top when the input row runs under the
+      // right dock (for a hidden right dock: when it would at its default
+      // size), the top one over the game column, the bottom one along the
+      // whole bottom edge below those.
+      const E = EDGE_CELLS;
+      if (cy >= 0 && cy < H) {
+        const inGameCol = cx >= r.game.x && cx < r.game.x + r.game.w;
+        const leftEnd = r.input.y + r.input.h;
+        const underRight = r.docks.right
+          ? r.inputSpan === 'screen'
+          : !inputFitsGameColumn(r.game.w - defaultDockSize('right') - DOCK_GAP, this.inputBar);
+        const rightEnd = underRight ? r.input.y : leftEnd;
+        const zone: DockId | null =
+          cx < E && cy < leftEnd ? 'left'
+          : cx >= r.cols - E && cy < rightEnd ? 'right'
+          : cy < TOP_EDGE_ROWS && inGameCol ? 'top'
+          : cy >= H - E ? 'bottom'
+          : null;
+        const shown = zone ? r.docks[zone] : undefined;
+        if (shown) {
+          const d = shown.rect;
+          const t = overDock(shown, Math.max(d.x, Math.min(d.x + d.w - 0.01, cx)), Math.max(d.y, Math.min(d.y + d.h - 0.01, cy)));
+          return t && done(t);
+        }
+        if (zone && !r.collapsed.includes(zone)) {
+          const g = r.game;
+          // Each bar along the extent the dock opens with (ADR 0101).
+          const bar: Record<DockId, Rect> = {
+            left: { x: 0, y: 0, w: 2 * T, h: leftEnd * cell.h },
+            right: { x: W - 2 * T, y: 0, w: 2 * T, h: rightEnd * cell.h },
+            top: { x: g.x * cell.w, y: 0, w: g.w * cell.w, h: 2 * T },
+            bottom: { x: 0, y: H * cell.h - 2 * T, w: W, h: 2 * T },
+          };
+          const index = layout.docks[zone].tracks[0]?.items.length ?? 0;
+          return done({ kind: 'dock', dock: zone, stack: { track: 0 }, index, open: true, bar: bar[zone] });
+        }
       }
     }
 
@@ -2591,9 +2907,18 @@ export class Cockpit {
   }
 }
 
-/** A shown lane of only bare script panes (no heading, ADR 0178): a bar (ADR 0065). */
-function isBarLane(lane: LaneBox, r: LayoutResult): boolean {
-  return lane.panes.every((id) => isScriptPaneId(id) && r.panes.some((p) => p.id === id && p.docked?.head === 0));
+/** A shown track of only bare script panes (no heading, ADR 0178): a bar (ADR 0065). */
+function isBarTrack(t: TrackBox, r: LayoutResult): boolean {
+  return t.panes.every((id) => isScriptPaneId(id) && r.panes.some((p) => p.id === id && p.docked?.head === 0));
+}
+
+/**
+ * The shown entries of track `t` of `dock` in stack order: its own panes
+ * (`PaneBox`, `part` null) and its splits (`SplitBox`), by model item.
+ */
+function trackEntries(r: LayoutResult, dock: DockId, t: TrackBox): (PaneBox | SplitBox)[] {
+  const own = r.panes.filter((p) => p.dock === dock && p.track === t.index && p.part === null);
+  return [...own, ...t.splits].sort((a, b) => a.item - b.item);
 }
 
 /** Sets a hover button's slot from the cross (layout.css `--slot`), writing only on a change. */
@@ -2605,7 +2930,7 @@ function setSlot(el: HTMLElement, slot: number): void {
 /** What identifies a resize handle across renders (its boundary), for `data-hot`. */
 function handleKey(h: HTMLElement): string {
   const d = h.dataset;
-  return [d.dock, d.a, d.b, d.outer, d.inner, d.span].map((v) => v ?? '').join('|');
+  return [d.dock, d.a, d.b, d.track, d.item, d.outer, d.inner, d.span].map((v) => v ?? '').join('|');
 }
 
 const sameRect = (a: Rect, b: Rect): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;

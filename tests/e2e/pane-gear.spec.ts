@@ -61,13 +61,17 @@ async function moveComm(page: Page, place: 'left' | 'float'): Promise<void> {
   await page.evaluate((place) =>
     window.__wc!.settings.update((d) => {
       for (const R of Object.values(d.layout.docks)) {
-        for (const l of [R.head, ...R.lanes.map((x) => x.panes), R.tail]) {
-          const i = l.findIndex((p) => p.id === 'comm');
-          if (i >= 0) l.splice(i, 1);
-        }
-        R.lanes = R.lanes.filter((x) => x.panes.length > 0);
+        // ADR 0179: out of the tracks' own items and the splits' parts; an emptied part or track goes, a split of one part dissolves.
+        R.tracks = R.tracks.flatMap((t) => {
+          const items = t.items.flatMap((i): typeof t.items => {
+            if (!('parts' in i)) return [i].filter((p) => p.id !== 'comm');
+            const parts = i.parts.map((q) => ({ ...q, panes: q.panes.filter((p) => p.id !== 'comm') })).filter((q) => q.panes.length > 0);
+            return parts.length > 1 ? [{ parts }] : parts.flatMap((q) => q.panes);
+          });
+          return items.length > 0 ? [{ ...t, items }] : [];
+        });
       }
-      if (place === 'left') d.layout.docks.left.lanes = [{ size: 40, panes: [{ id: 'comm', desired: 10 }] }];
+      if (place === 'left') d.layout.docks.left.tracks = [{ size: 40, items: [{ id: 'comm', desired: 10 }] }];
       else d.layout.floating = [...d.layout.floating, { id: 'comm', x: 30, y: 6, w: 40, h: 16 }];
       d.panes.comm.on = true;
     }), place);

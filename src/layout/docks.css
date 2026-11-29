@@ -59,6 +59,35 @@
   inset: var(--reach, 0px);
 }
 
+/* The ink of the surface's noise textures (dock-themes/texture.ts, stage
+ * 83 H). A theme declares `--dock-fibres-ink` on its `.wc-dock-tex` and
+ * `--dock-wash-ink` on its `.wc-dock-light`; as the layer's `color` (it has
+ * no text) the browser resolves it, the dock layer reads it (`syncInk`)
+ * and gives the surface the images `--dock-fibres` and `--dock-wash` in
+ * that colour, which the theme tiles as a `background`.
+ * Never a `mask` with an SVG filter on a layer that resizes with a dock:
+ * Firefox rasters the masked layer again at every step of a resize, the
+ * filter with it (230–500 ms a frame, notes/research/dock-drag-stage83.md). */
+/* The ornament's ink (`--dock-orn-ink`, Braid's pen), read the same way
+ * for the drawings on the strips and joints (dock-layer.ts `INKED`). */
+.wc-dock-surface {
+  color: var(--dock-orn-ink, transparent);
+  /* The two inks of the headings' grip (a theme's `--grip-tex`, drawn on
+   * the docked panes' heading rows): carried by two colour properties that
+   * paint nothing on a surface, for the dock layer to read; it sets
+   * `--dock-grip-a` and `--dock-grip-b` on the cockpit. */
+  caret-color: var(--dock-grip-ink, transparent);
+  text-decoration-color: var(--dock-grip-ink-2, transparent);
+}
+
+.wc-dock-surface > .wc-dock-tex {
+  color: var(--dock-fibres-ink, transparent);
+}
+
+.wc-dock-surface > .wc-dock-light {
+  color: var(--dock-wash-ink, transparent);
+}
+
 /* Glass (as a pane's glass, ADR 0091, weather.css): opaque with nothing
  * behind but the page; over the weather 55 % over a 2.5 px blur; without
  * the blur (Firefox, `data-weather-flat`) and while a glass float lies over
@@ -163,16 +192,43 @@
   height: var(--cell-h);
   pointer-events: none;
   user-select: none;
+  /* The title's hover fade is measured from the row's right edge (`cqw`). */
+  container-type: size;
 }
 
+/* The grip (stage 83 part J): the whole heading row, hidden; while its
+ * pane is hovered it fades in quickly, showing the theme's texture (a
+ * fine, low-contrast grain in the theme's own material: it tells that the
+ * row is the handle to drag the pane by). Never a light, and nothing of it
+ * is there without the hover, so no row is boxed in a resting dock. The
+ * base look's: a fine hatch in the title's ink. */
 .wc-pane-head > .wc-pane-pool {
   position: absolute;
   inset: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 120ms ease-out, visibility 0s 120ms;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--dock-title, var(--term-fg)) 14%, transparent) 0 1px, transparent 1px 4px);
 }
 
+.wc-cockpit:not([data-shield]) > .wc-pane[data-docked][data-titled]:hover > .wc-pane-head > .wc-pane-pool {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 120ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wc-pane-head > .wc-pane-pool {
+    transition: none;
+  }
+}
+
+/* `--head-x`: where the title's box begins (a theme that puts the title in
+ * a container moves the box and pads it: Iron's plate). */
 .wc-pane-head > .wc-pane-head-t {
+  --head-x: var(--dock-title-x, 0px);
   position: absolute;
-  left: var(--dock-title-x, 0px);
+  left: var(--head-x);
   top: 0;
   height: var(--cell-h);
   display: flex;
@@ -224,13 +280,16 @@
 
 /* On hover the title fades out under the hover set (`[Gear][Dock][ × ]`,
  * `--hover-cells` from the right edge, cockpit.ts `syncDockedLook`), over
- * a cell and a half before it. The title's box runs to the pane's right
- * edge meanwhile, so the mask is measured from there. */
+ * a cell and a half before it. The title's box keeps its size (what a
+ * theme draws behind the title must not grow on hover: stage 83 part J),
+ * so the mask is measured in the box from the row's width (`100cqw`, the
+ * heading is the container); a mask that ends past the box hides nothing. */
 .wc-cockpit:not([data-shield]) > .wc-pane[data-docked][data-titled]:not([data-no-cross]):hover > .wc-pane-head > .wc-pane-head-t {
-  right: 0;
-  --fade-end: calc(var(--hover-cells, 3) * var(--cell-w));
-  -webkit-mask-image: linear-gradient(to left, transparent var(--fade-end), #000 calc(var(--fade-end) + 1.5 * var(--cell-w)));
-  mask-image: linear-gradient(to left, transparent var(--fade-end), #000 calc(var(--fade-end) + 1.5 * var(--cell-w)));
+  --fade-end: calc(100cqw - var(--head-x) - var(--hover-cells, 3) * var(--cell-w));
+  -webkit-mask-image: linear-gradient(to right, #000 calc(var(--fade-end) - 1.5 * var(--cell-w)), transparent var(--fade-end));
+  mask-image: linear-gradient(to right, #000 calc(var(--fade-end) - 1.5 * var(--cell-w)), transparent var(--fade-end));
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
 }
 
 /* -------------------------------------------------------- the handles */

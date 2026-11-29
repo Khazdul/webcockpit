@@ -11,7 +11,8 @@ import { PaneShell } from '../../src/panes/pane';
 import { SettingsStore } from '../../src/settings';
 import { setDeviceForTest } from '../../src/core/device';
 import { barCells } from '../../src/menubar/menubar';
-import { floatPane, movePane, moveToNewLane, setLaneSize } from '../../src/layout/model';
+import { floatPane, movePane, moveToNewTrack, setTrackSize, splitPane } from '../../src/layout/model';
+import { type LayoutModel, isSplit } from '../../src/layout/types';
 
 describe('frame', () => {
   it('puts an equal-thickness band the same inset from every edge, the cell height over BAND_DIV thick', () => {
@@ -362,7 +363,7 @@ describe('PaneShell render and active state', () => {
     t.show();
     t.flush();
     const n = t.p.renders;
-    s.update({ layout: { docks: { right: { lanes: [{ size: 40, panes: [{ id: 'group', desired: 6 }] }] } } } });
+    s.update({ layout: { docks: { right: { tracks: [{ size: 40, items: [{ id: 'group', desired: 6 }] }] } } } });
     t.p.applyTheme(s.get());
     t.flush();
     expect(t.p.renders).toBe(n);
@@ -632,10 +633,10 @@ describe('Cockpit', () => {
   it('finds drop targets: dock positions, edges of hidden docks, floating over the game', () => {
     const { c } = make(1200, 1000); // 120 × 50, right dock x 87..119
     // Over the top half of Character → before it; no-op for Character itself.
-    expect(c.dropTarget(900, 30, 'comm')).toMatchObject({ dock: 'right', index: 0, open: false });
-    expect(c.dropTarget(900, 30, 'character')).toBeNull();
+    expect(c.dropTarget(1000, 30, 'comm')).toMatchObject({ dock: 'right', index: 0, open: false });
+    expect(c.dropTarget(1000, 30, 'character')).toBeNull();
     // Below the last pane's middle → after UI.
-    expect(c.dropTarget(900, 970, 'character')).toMatchObject({ dock: 'right', index: 5 });
+    expect(c.dropTarget(1000, 970, 'character')).toMatchObject({ dock: 'right', index: 5 });
     expect(c.dropTarget(5, 400, 'comm')).toMatchObject({ dock: 'left', index: 0, open: true });
     expect(c.dropTarget(400, 970, 'comm')).toMatchObject({ dock: 'bottom', open: true });
     // Wide case (ADR 0102): the right dock runs to the bottom, so its last row is
@@ -653,7 +654,10 @@ describe('Cockpit', () => {
     // A grab offset past the standard width is cut to it.
     expect(c.dropTarget(400, 400, 'comm', { x: 50, y: 0 })).toEqual({ kind: 'float', rect: { x: 5, y: 20, w: 36, h: 14 } });
     // Clamped into the window (it may cover the input row).
-    expect(c.dropTarget(850, 900, 'comm')).toEqual({ kind: 'float', rect: { x: 84, y: 36, w: 36, h: 14 } });
+    expect(c.dropTarget(840, 900, 'comm')).toEqual({ kind: 'float', rect: { x: 84, y: 36, w: 36, h: 14 } });
+    // With Shift it floats wherever it is (ADR 0179): over the dock, on a screen edge.
+    expect(c.dropTarget(1000, 30, 'comm', { x: 0, y: 0 }, true)).toMatchObject({ kind: 'float' });
+    expect(c.dropTarget(5, 400, 'comm', { x: 0, y: 0 }, true)).toEqual({ kind: 'float', rect: { x: 0, y: 20, w: 36, h: 14 } });
   });
 
   it("follows the input row's case (ADR 0102): the input slot, the right dock, its gap handle, the edge zones", () => {
@@ -697,99 +701,178 @@ describe('Cockpit', () => {
     expect(c.dropTarget(1195, 990, 'map')).toMatchObject({ dock: 'right', open: true, bar: { y: 0, h: 1000 } });
   });
 
-  it('finds new-lane targets on the edge bands of a lane (ADR 0064)', () => {
-    const { c, settings, flush } = make(1200, 1000); // 120 × 50, right dock x 87..119: bands 3 cells
-    // The inner (left) band: a new lane inside lane 0; the outer band: at the screen edge.
-    expect(c.dropTarget(880, 400, 'comm')).toMatchObject({ kind: 'lane', dock: 'right', at: 1, size: 33 });
-    expect(c.dropTarget(1195, 400, 'comm')).toMatchObject({ kind: 'lane', dock: 'right', at: 0, size: 33 });
-    // The bar runs along the whole lane boundary (wide case: the full height).
-    expect(c.dropTarget(880, 400, 'comm')).toMatchObject({ bar: { y: 0, h: 1000 } });
-    // Just inside the band: into the lane as before.
-    expect(c.dropTarget(900, 30, 'comm')).toMatchObject({ kind: 'dock', dock: 'right', lane: 0, index: 0 });
+  it("finds the regions of a pane: its halves along the dock, its side toward the game splits it (ADR 0179)", () => {
+    const { c, settings, flush } = make(1200, 1000); // 120 × 50, right dock x 87..119, 10 × 20 px cells
+    const timers = c.layout!.panes.find((p) => p.id === 'timers')!;
+    const mid = (timers.rect.y + timers.rect.h / 2) * 20;
+    // The game side of Timers, at mid height: Timers is split, Comm gets the half toward the game.
+    const cut = c.dropTarget(900, mid, 'comm');
+    expect(cut).toMatchObject({ kind: 'split', dock: 'right', target: 'timers' });
+    // The outline: the half the pane gets, over Timers as it lies now (Comm leaves the same stack,
+    // so after the drop the two halves are taller than that).
+    expect(cut).toMatchObject({ ghost: { x: 87, y: timers.rect.y, w: 16, h: timers.rect.h } });
+    // The bar runs along that side of Timers only.
+    expect(cut).toMatchObject({ bar: { y: timers.rect.y * 20, h: timers.rect.h * 20 } });
+    // The band is a third of the pane (11 of 33 cells) …
+    // … while that side is the nearest edge: Timers is 10 rows (200 px), so 9 cells in at mid height.
+    expect(c.dropTarget(960, mid, 'comm')).toMatchObject({ kind: 'split' });
+    expect(c.dropTarget(980, mid, 'comm')).toMatchObject({ kind: 'dock', stack: { track: 0 } });
+    // It gives way to the halves near the pane's ends: 3 cells in, half a row from its top.
+    expect(c.dropTarget(900, timers.rect.y * 20 + 10, 'comm')).toMatchObject({ kind: 'dock', index: timers.index });
+    // The side toward the screen edge is a place in the stack (the last two columns are the dock's band).
+    expect(c.dropTarget(1170, mid, 'comm')).toMatchObject({ kind: 'dock', stack: { track: 0 } });
+    // A pane is not split by itself: its own halves, no move.
+    expect(c.dropTarget(900, mid, 'timers')).toBeNull();
+    // Every dock target has the box the pane would get.
+    expect(c.dropTarget(1000, 30, 'comm')).toMatchObject({ kind: 'dock', index: 0, ghost: { x: 87, y: 0, w: 33 } });
+    // A track too narrow for two parts (under 20 cells) is not split.
     settings.update((d) => {
-      d.layout = moveToNewLane(d.layout, 'group', 'right', 1, 20);
+      d.layout = setTrackSize(d.layout, 'right', 0, 18);
     });
     flush();
-    // Lane 1 is x 67..86 (bands 3 cells): alone there, a new lane beside it is no move.
-    expect(c.dropTarget(680, 400, 'group')).toBeNull();
-    expect(c.dropTarget(860, 400, 'group')).toBeNull();
-    // Its middle: into lane 1; a pane of lane 0 there joins lane 1.
-    expect(c.dropTarget(760, 400, 'group')).toBeNull();
-    expect(c.dropTarget(760, 900, 'comm')).toMatchObject({ kind: 'dock', dock: 'right', lane: 1, index: 1 });
-    // The game pane is 66 wide: a new lane gets 33, then less when room runs out.
-    expect(c.dropTarget(680, 400, 'comm')).toMatchObject({ kind: 'lane', at: 2, size: 33 });
-    settings.update((d) => {
-      d.layout = setLaneSize(d.layout, 'right', 1, 50);
-    });
-    flush(); // game 36 wide: room for 6 < 10, so the band is no target
-    expect(c.dropTarget(380, 400, 'comm')).toMatchObject({ kind: 'dock', dock: 'right', lane: 1 });
+    expect(c.dropTarget(1030, 500, 'character')).toMatchObject({ kind: 'dock', stack: { track: 0 } });
   });
 
-  it('finds span targets on the region strips and over span stacks (ADR 0067)', () => {
-    const { c, settings, flush } = make(1200, 1000); // 120 × 50, 10 × 20 px cells
-    // One lane: no strips, the first row is the in-lane insert.
-    expect(c.dropTarget(900, 10, 'comm')).toMatchObject({ kind: 'dock', lane: 0, index: 0 });
+  it("finds new-track targets on the dock's band at the screen edge and its strip toward the game (ADR 0179)", () => {
+    const { c, settings, flush } = make(1200, 1000); // 120 × 50, right dock x 87..119, its gap cell 86
+    // The strip toward the game: the gap cell and the cell beyond it. A new track at the game edge.
+    for (const x of [855, 865]) expect(c.dropTarget(x, 400, 'comm')).toMatchObject({ kind: 'track', dock: 'right', at: 1, size: 33 });
+    expect(c.dropTarget(845, 400, 'comm')).toMatchObject({ kind: 'float' });
+    // Inside the dock's border the pane under the pointer is split.
+    expect(c.dropTarget(875, 100, 'comm')).toMatchObject({ kind: 'split', target: 'character' });
+    // The band at the screen edge, two cells: a new track there.
+    expect(c.dropTarget(1195, 400, 'comm')).toMatchObject({ kind: 'track', dock: 'right', at: 0, size: 33 });
+    expect(c.dropTarget(1185, 400, 'comm')).toMatchObject({ kind: 'track', at: 0 });
+    expect(c.dropTarget(1175, 400, 'comm')).toMatchObject({ kind: 'dock', stack: { track: 0 } });
+    // The bar runs along the whole dock (wide case: the full height), and so does the box.
+    // The outline is as wide as the new track and lies along the dock as it is now.
+    expect(c.dropTarget(865, 400, 'comm')).toMatchObject({ bar: { y: 0, h: 1000 }, ghost: { x: 54, y: 0, w: 33, h: 50 } });
+    expect(c.dropTarget(1195, 400, 'comm')).toMatchObject({ bar: { y: 0, h: 1000 }, ghost: { x: 87, y: 0, w: 33, h: 50 } });
     settings.update((d) => {
-      d.layout = moveToNewLane(d.layout, 'group', 'right', 1, 20);
+      d.layout = moveToNewTrack(d.layout, 'group', 'right', 1, 20);
     });
-    flush(); // dock x 67..119: lane 1 x 67..86, lane 0 x 87..119
-    // The region's first row: append to the head spans, a dock-wide bar and the box comm would get.
+    flush();
+    // Track 1 is x 67..86: alone there, a new track at the game edge is no move, nor its own box.
+    expect(c.dropTarget(675, 400, 'group')).toBeNull();
+    expect(c.dropTarget(860, 400, 'group')).toBeNull();
+    expect(c.dropTarget(760, 400, 'group')).toBeNull();
+    // To the screen edge it takes its track along at its size.
+    expect(c.dropTarget(1195, 400, 'group')).toMatchObject({ kind: 'track', at: 0, size: 20 });
+    // A pane of track 0 joins track 1 from its middle.
+    expect(c.dropTarget(760, 900, 'comm')).toMatchObject({ kind: 'dock', dock: 'right', stack: { track: 1 }, index: 1 });
+    // Two plain tracks have no strips: the first row is the insert.
+    expect(c.dropTarget(900, 10, 'comm')).toMatchObject({ kind: 'dock', stack: { track: 0 }, index: 0 });
+    // The game pane is 66 wide: a new track gets 33, then less when room runs out.
+    expect(c.dropTarget(665, 400, 'comm')).toMatchObject({ kind: 'track', at: 2, size: 33 });
+    settings.update((d) => {
+      d.layout = setTrackSize(d.layout, 'right', 1, 50);
+    });
+    flush(); // game 36 wide: room for 6 < 10, so neither edge is a target: the pane under the pointer, or a float
+    expect(c.dropTarget(365, 400, 'comm')).toMatchObject({ kind: 'float' });
+    expect(c.dropTarget(380, 400, 'comm')).toMatchObject({ kind: 'split', target: 'group' });
+    expect(c.dropTarget(1195, 30, 'comm')).toMatchObject({ kind: 'dock', stack: { track: 0 }, index: 0 });
+  });
+
+  /** The right dock as one 53-cell track that is one split: part 0 (33) = character, timers, comm, ui; part 1 (20) = group. */
+  const splitRight = (m: LayoutModel): LayoutModel => {
+    let out = setTrackSize(m, 'right', 0, 53);
+    out = splitPane(out, 'group', 'character', 'game', 20);
+    (['timers', 'comm', 'ui'] as const).forEach((id, k) => (out = movePane(out, id, 'right', { track: 0, item: 0, part: 0 }, k + 1)));
+    return out;
+  };
+
+  it('finds the strips of a split and the targets beside it (ADR 0179; the spans of ADR 0067)', () => {
+    const { c, settings, flush } = make(1200, 1000); // 120 × 50, 10 × 20 px cells
+    // A track without a split: no strips, the first row is the insert.
+    expect(c.dropTarget(900, 10, 'comm')).toMatchObject({ kind: 'dock', stack: { track: 0 }, index: 0 });
+    settings.update((d) => {
+      d.layout = splitRight(d.layout);
+    });
+    flush(); // dock x 67..119: part 1 x 67..86, part 0 x 87..119
+    expect(c.layout!.docks.right!.tracks[0]!.splits[0]!.parts.map((q) => [q.rect.x, q.rect.w])).toEqual([[87, 33], [67, 20]]);
+    // The split's first row: into the track before it, a track-wide bar and the box comm would get.
     const head = c.dropTarget(900, 10, 'comm');
-    expect(head).toMatchObject({ kind: 'span', dock: 'right', side: 'head', index: 0 });
+    expect(head).toMatchObject({ kind: 'span', dock: 'right', track: 0, index: 0 });
     expect(head).toMatchObject({ bar: { x: 670, w: 530 }, ghost: { x: 67, y: 0, w: 53 } });
     // A 66-cell game column leaves 38 to type: the narrow case (ADR 0102), the dock ends above the input row.
     expect(c.layout!.inputSpan).toBe('screen');
-    // Its last row (above its edge row, ADR 0178): first in the tail spans.
-    expect(c.dropTarget(760, 950, 'comm')).toMatchObject({ kind: 'span', side: 'tail', index: 0, ghost: { x: 67, w: 53 } });
+    // Its last row (above its edge row, ADR 0178): into the track after it.
+    expect(c.dropTarget(760, 950, 'comm')).toMatchObject({ kind: 'span', track: 0, index: 1, ghost: { x: 67, w: 53 } });
     // The input row under it is not the dock's (ADR 0101): the bottom edge zone there.
     expect(c.dropTarget(760, 990, 'comm')).toMatchObject({ kind: 'dock', dock: 'bottom', open: true });
-    // The second row: the in-lane insert as before.
-    expect(c.dropTarget(900, 30, 'comm')).toMatchObject({ kind: 'dock', lane: 0, index: 0 });
-    // group is alone in lane 1: a span would fold the dock, so no span target.
-    expect(c.dropTarget(760, 10, 'group')).toBeNull();
+    // The second row: the insert into the part.
+    expect(c.dropTarget(1000, 30, 'comm')).toMatchObject({ kind: 'dock', stack: { track: 0, item: 0, part: 0 }, index: 0 });
+    // group is alone in part 1: out of it the split dissolves, a real move (the lanes model had no target here).
+    expect(c.dropTarget(760, 10, 'group')).toMatchObject({ kind: 'span', track: 0, index: 0 });
+    // The side of a pane in a part that faces the game: a new part beside its part there, the bar along the part.
+    expect(c.dropTarget(880, 400, 'comm')).toMatchObject({ kind: 'part', dock: 'right', track: 0, item: 0, at: 1, bar: { y: 0, h: 960 } });
+    expect(c.dropTarget(680, 400, 'comm')).toMatchObject({ kind: 'part', at: 2 });
+    // Three parts share the 53 cells: the new one gets 18 of them.
+    expect(c.dropTarget(680, 400, 'comm')).toMatchObject({ ghost: { x: 67, w: 18 } });
+    // Its side toward the screen edge, in a part that is not at the dock's screen edge: a new part on that side.
+    expect(c.dropTarget(860, 400, 'comm')).toMatchObject({ kind: 'part', at: 1 });
+    // The part at the dock's screen edge has no such side: the dock's band (a new whole track), then the stack.
+    expect(c.dropTarget(1195, 400, 'comm')).toMatchObject({ kind: 'track', at: 0 });
+    expect(c.dropTarget(1170, 400, 'group')).toMatchObject({ kind: 'dock', stack: { track: 0, item: 0, part: 0 } });
+    // Alone in its part: a new part beside it is no move.
+    expect(c.dropTarget(680, 400, 'group')).toBeNull();
+    expect(c.dropTarget(860, 400, 'group')).toBeNull();
     settings.update((d) => {
-      d.layout = movePane(d.layout, 'comm', 'right', 'head', 0);
+      d.layout = movePane(d.layout, 'comm', 'right', { track: 0 }, 0);
     });
     flush();
-    const r = c.layout!.docks.right!;
-    expect(r.spans.map((s) => [s.side, s.panes])).toEqual([['head', ['comm']]]);
+    const comm = c.layout!.panes.find((p) => p.id === 'comm')!;
+    expect(comm).toMatchObject({ track: 0, item: 0, part: null });
     expect(c.pane('comm').el.style.width).toBe('530px');
-    // Over the span stack: before comm (upper half) or after it (lower half).
-    const comm = r.spans[0]!.rect;
-    expect(c.dropTarget(700, comm.y * 20 + 10, 'ui')).toMatchObject({ kind: 'span', side: 'head', index: 0 });
-    expect(c.dropTarget(700, (comm.y + comm.h) * 20 - 10, 'ui')).toMatchObject({ kind: 'span', side: 'head', index: 1 });
-    expect(c.dropTarget(700, comm.y * 20 + 10, 'comm')).toBeNull();
-    // The span ↔ lanes handle, across the dock.
-    const handle = c.el.querySelector<HTMLElement>('.wc-handle[data-span="head"]')!;
+    // Over a pane of the track beside the split: before it (upper half) or after it (lower half).
+    expect(c.dropTarget(700, comm.rect.y * 20 + 10, 'ui')).toMatchObject({ kind: 'span', track: 0, index: 0 });
+    expect(c.dropTarget(700, (comm.rect.y + comm.rect.h) * 20 - 10, 'ui')).toMatchObject({ kind: 'span', track: 0, index: 1 });
+    expect(c.dropTarget(700, comm.rect.y * 20 + 10, 'comm')).toBeNull();
+    // Its side toward the game: that pane alone is split, a second split in the track.
+    expect(c.dropTarget(700, (comm.rect.y + comm.rect.h / 2) * 20, 'ui')).toMatchObject({ kind: 'split', target: 'comm', ghost: { x: 67, y: comm.rect.y, w: 26 } });
+    // The handle between the pane and the split, across the track.
+    const handle = c.el.querySelector<HTMLElement>('.wc-handle[data-span="0.0.1"]')!;
     expect(handle.dataset.dock).toBe('right');
     expect(handle.style.left).toBe('670px');
     expect(handle.style.width).toBe('530px');
+    // The handle between the two parts, and those between the panes of a part.
+    const parts = c.el.querySelector<HTMLElement>('.wc-handle[data-track="0"][data-item="1"][data-outer="0"][data-inner="1"]')!;
+    expect(parts.dataset.kind).toBe('split');
+    expect(c.el.querySelectorAll('.wc-handle[data-a]')).toHaveLength(2);
+    expect(c.el.querySelector('.wc-handle[data-a="comm"]')).toBeNull();
   });
 
-  it('finds span strips at the ends of the bottom dock rows (ADR 0067)', () => {
+  it('finds the strips at the ends of a split of the bottom dock (ADR 0179; ADR 0067)', () => {
     const { c, settings, flush } = make(1200, 1000);
     settings.update((d) => {
-      let m = moveToNewLane(d.layout, 'comm', 'bottom', 0, 10);
-      m = moveToNewLane(m, 'ui', 'bottom', 1, 10);
-      d.layout = m;
+      // One 20-row track: a split of Comm (at the screen edge) and UI, 10 rows each.
+      d.layout = splitPane(moveToNewTrack(d.layout, 'comm', 'bottom', 0, 20), 'ui', 'comm', 'game');
     });
     flush(); // bottom dock x 0..119 (the full width, ADR 0101: strips 3 columns), rows 30..49
     const b = c.layout!.docks.bottom!;
     expect(b.rect).toMatchObject({ x: 0, w: 120, y: 30, h: 20 });
-    expect(c.dropTarget(15, 900, 'group')).toMatchObject({ kind: 'span', dock: 'bottom', side: 'head', index: 0 });
+    expect(b.tracks[0]!.splits[0]!.parts.map((q) => [q.rect.y, q.rect.h])).toEqual([[40, 10], [30, 10]]);
+    expect(c.dropTarget(15, 900, 'group')).toMatchObject({ kind: 'span', dock: 'bottom', track: 0, index: 0 });
     expect(c.dropTarget(15, 900, 'group')).toMatchObject({ ghost: { x: 0, y: 30, h: 20 } });
-    expect(c.dropTarget(1175, 650, 'group')).toMatchObject({ kind: 'span', side: 'tail', index: 0 });
+    expect(c.dropTarget(1175, 650, 'group')).toMatchObject({ kind: 'span', track: 0, index: 1 });
     // Under the right dock, short of the strip: the rows as before.
-    expect(c.dropTarget(1000, 650, 'group')).toMatchObject({ kind: 'dock', dock: 'bottom' });
+    expect(c.dropTarget(1000, 720, 'group')).toMatchObject({ kind: 'dock', dock: 'bottom', stack: { track: 0, item: 0, part: 1 } });
     // Inside the strips: the rows as before.
-    expect(c.dropTarget(400, 900, 'group')).toMatchObject({ kind: 'dock', dock: 'bottom' });
+    expect(c.dropTarget(400, 900, 'group')).toMatchObject({ kind: 'dock', dock: 'bottom', stack: { track: 0, item: 0, part: 0 } });
+    // Turned (ADR 0179): the upper side of a pane faces the game. A new part above UI's, or between the two.
+    expect(c.dropTarget(400, 620, 'group')).toMatchObject({ kind: 'part', dock: 'bottom', at: 2, ghost: { x: 0, y: 30, w: 120 } });
+    expect(c.dropTarget(400, 820, 'group')).toMatchObject({ kind: 'part', at: 1 });
+    expect(c.dropTarget(400, 780, 'group')).toMatchObject({ kind: 'part', at: 1 });
+    // The dock's last row: a new track of the dock's whole width at the screen edge; its gap row: one at the game edge.
+    expect(c.dropTarget(400, 990, 'group')).toMatchObject({ kind: 'track', dock: 'bottom', at: 0, bar: { x: 0, w: 1200 } });
+    expect(c.dropTarget(400, 590, 'group')).toMatchObject({ kind: 'track', dock: 'bottom', at: 1, bar: { x: 0, w: 1200 } });
   });
 
-  it('places floating panes over the rest and docks them only from the screen edges', () => {
+  it('places floating panes over the rest; a float docks from anywhere over a dock, and floats there with Shift (ADR 0179)', () => {
     const { c, settings, size, flush } = make(1200, 1000);
     settings.update((d) => {
-      const lane = d.layout.docks.right.lanes[0]!;
-      lane.panes = lane.panes.filter((p) => p.id !== 'comm' && p.id !== 'ui');
+      const track = d.layout.docks.right.tracks[0]!;
+      track.items = track.items.filter((p) => isSplit(p) || (p.id !== 'comm' && p.id !== 'ui'));
       d.layout.floating = [
         { id: 'comm', x: 80, y: 10, w: 30, h: 12 },
         { id: 'ui', x: 5, y: 5, w: 20, h: 6 },
@@ -806,12 +889,16 @@ describe('Cockpit', () => {
     expect([comm.cols, comm.rows]).toEqual([28, 10]);
     expect(comm.el.style.left).toBe('800px');
     expect(comm.el.querySelectorAll('.wc-float-handle')).toHaveLength(8);
-    // Over the right dock but not at the screen edge: still floats.
-    expect(c.dropTarget(1000, 400, 'comm')).toMatchObject({ kind: 'float' });
+    // Over the right dock a float gets every place a docked pane gets: a stack, a split, a new track.
+    expect(c.dropTarget(1000, 30, 'comm')).toMatchObject({ kind: 'dock', dock: 'right', stack: { track: 0 }, index: 0 });
+    expect(c.dropTarget(900, 100, 'comm')).toMatchObject({ kind: 'split', target: 'character' });
+    expect(c.dropTarget(865, 400, 'comm')).toMatchObject({ kind: 'track', at: 1 });
+    // With Shift it stays a float there.
+    expect(c.dropTarget(1000, 400, 'comm', { x: 0, y: 0 }, true)).toEqual({ kind: 'float', rect: { x: 90, y: 20, w: 30, h: 12 } });
     // A docked pane dropped there goes into the dock.
     expect(c.dropTarget(1000, 30, 'group')).toMatchObject({ kind: 'dock', dock: 'right' });
-    // The right edge zone docks it into the shown right dock; the left one opens the left dock.
-    expect(c.dropTarget(1195, 30, 'comm')).toMatchObject({ kind: 'dock', dock: 'right', index: 0, open: false });
+    // The right dock's band at the screen edge takes it into a new track; the left edge zone opens the left dock.
+    expect(c.dropTarget(1195, 30, 'comm')).toMatchObject({ kind: 'track', dock: 'right', at: 0 });
     expect(c.dropTarget(5, 400, 'comm')).toMatchObject({ kind: 'dock', dock: 'left', open: true });
     // Its own place is no move.
     expect(c.dropTarget(800, 200, 'comm')).toBeNull();
@@ -904,8 +991,8 @@ describe('the docks as one unit (ADR 0178, dock-layer.ts)', () => {
     expect(c.gameEl.style.width).toBe('860px');
     // A pane in the left dock opens it.
     settings.update((s) => {
-      s.layout = movePane(s.layout, 'group', 'left', 0, 0);
-      s.layout = setLaneSize(s.layout, 'left', 0, 24);
+      s.layout = movePane(s.layout, 'group', 'left', { track: 0 }, 0);
+      s.layout = setTrackSize(s.layout, 'left', 0, 24);
     });
     flush();
     expect(docks(c).map((x) => x.dataset.dock).sort()).toEqual(['left', 'right']);

@@ -71,16 +71,20 @@ const PAPER = { bg: '#f4ecd8', fg: '#000000', ansi: PAPER_PALETTE };
  * it either floating at the top-left of the game pane or docked.
  */
 export function cellSettings(c: Cell): unknown {
+  // One track (ADR 0179): Character, Group | Spells side by side (Spells alone when Group is the pane under test), then the rest.
+  const timers = { id: 'timers', desired: 80 };
   const dockRight = {
-    lanes: [
-      { size: 25, panes: c.pane === 'group' ? [] : [{ id: 'group', desired: 80 }] },
-      { size: 25, panes: [{ id: 'timers', desired: 80 }] },
-    ].filter((l) => l.panes.length > 0),
-    head: [{ id: 'character', desired: 9 }],
-    tail: [
-      ...(c.pane === 'comm' ? [] : [{ id: 'comm', desired: 125 }]),
-      { id: 'ui', desired: 31 },
-      ...(c.place === 'dock' ? [{ id: c.pane, desired: 125 }] : []),
+    tracks: [
+      {
+        size: c.pane === 'group' ? 25 : 50,
+        items: [
+          { id: 'character', desired: 9 },
+          c.pane === 'group' ? timers : { parts: [{ weight: 25, panes: [{ id: 'group', desired: 80 }] }, { weight: 25, panes: [timers] }] },
+          ...(c.pane === 'comm' ? [] : [{ id: 'comm', desired: 125 }]),
+          { id: 'ui', desired: 31 },
+          ...(c.place === 'dock' ? [{ id: c.pane, desired: 125 }] : []),
+        ],
+      },
     ],
   };
   const floating = c.place === 'float' ? [{ id: c.pane, x: 2, y: 2, w: c.size.w, h: c.size.h, auto: false }] : [];
@@ -93,10 +97,10 @@ export function cellSettings(c: Cell): unknown {
     ...(c.paper ? { appearance: PAPER } : {}),
     layout: {
       docks: {
-        left: { lanes: [], head: [], tail: [] },
+        left: { tracks: [] },
         right: dockRight,
-        top: { lanes: [], head: [], tail: [] },
-        bottom: { lanes: [], head: [], tail: [] },
+        top: { tracks: [] },
+        bottom: { tracks: [] },
       },
       floating,
     },

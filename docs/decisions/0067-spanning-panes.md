@@ -195,3 +195,17 @@ Owner decisions:
 - A lane whose panes are all dropped while spans are shown leaves the
   region; its cross share goes to the innermost lane left (the same rule
   as a span wider than the lanes).
+
+## Addendum (2026-11-29, stage 83): replaced by ADR 0179
+
+`head`, `tail` and the lanes' region are replaced by the split of ADR
+0179: a stored dock with spanning panes becomes one track as wide as its
+lanes together, holding the head panes, a split with a part per lane (its
+weight the lane's size) and the tail panes (`migrateLayout`,
+`legacyDock`). The split is the region item of this ADR in the split along
+the track (`~region/<item>` now, one per split), with the same minimum,
+desired size, rank and drop rule. What does not stand: the parts share the
+track's width by their weights (no "innermost lane takes the rest", and a
+squeezed dock no longer takes from the inner lane first); a part with no
+shown pane gives its width to the other parts; there is no folding, a
+split left with one part dissolves; and a track can hold several splits.

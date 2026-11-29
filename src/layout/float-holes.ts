@@ -164,8 +164,11 @@ export function floatHoles(root: HTMLElement, opts: { veils?: boolean } = {}): F
   return {
     sync() {
       const weather = root.hasAttribute('data-weather');
-      const base = root.getBoundingClientRect();
+      // Read only once a float is found (stage 83 H): with none there is nothing to measure,
+      // and the read would force the style and layout of the relayout that called this.
+      let base: DOMRect | null = null;
       const rel = (el: HTMLElement) => {
+        base ??= root.getBoundingClientRect();
         const r = el.getBoundingClientRect();
         return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height };
       };

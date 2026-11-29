@@ -1,6 +1,8 @@
 # 0179 — Dock columns and splits
 
-- Status: Accepted (2026-11-29), main session; built in stage 83
+- Status: Accepted (2026-11-29), main session; the model, the allocation
+  and the migration built in stage 83 part I1 (addendum below), the
+  drop targets and the proportional edge drag in part I2
 - Related: stage 83 (`docs/stages/83-dock-follow-up.md`), the owner's
   feedback on stage 82 (item 3). Replaces the dock structure of ADR 0064
   (lanes) and ADR 0067 (spans). Amends ADR 0014 (where a floating pane
@@ -125,3 +127,70 @@ or bottom dock sets its column's height when the pane is alone in it.
   then becomes twice as wide; and bars (ADR 0065) need fixed cells.
 - **A free tree of splits (any depth).** More than the owner asked for;
   drop targets and handles become hard to read at depth.
+
+## Addendum (2026-11-29, stage 83 part I1): as built
+
+- **Names.** The code calls a column a *track* (`DockState.tracks`,
+  `DockTrack { size, items }`), because in the top and bottom docks it is
+  a row; split, part and weight are as above. The shape is this ADR's.
+- **Sharing whole cells.** The parts of a split (and the tracks in
+  `scaleDock`) get whole cells by the Sainte-Laguë divisor rule
+  (`shareCells`): every share starts at its minimum and each further cell
+  goes to the share furthest behind its proportion. Weights that sum to
+  the width give the weights themselves, and one cell more in the total is
+  one cell more for exactly one share and never a cell less for another.
+  Largest-remainder rounding was tried first and can take a cell from one
+  share as the total grows, which would make a boundary step backward
+  under a dragged edge.
+- **A new part** from a drop takes an equal share: its weight is the mean
+  of the split's weights. A pane split in two gets two halves of its
+  track. The track keeps its size.
+- **Converted by shape, not by version.** `migrateLayout` reads a dock
+  that names `tracks` as tracks and anything else as lanes and spans (or
+  the one strip before ADR 0064), whatever version the record says, so
+  one function serves the settings record, the undo slot, VIEW records,
+  replay payloads and shared runs. Recordings and payloads have no layout
+  version of their own.
+- **Lane sizes under the minimum.** A stored lane narrower than its
+  minimum counted as the minimum, so a dock of spans with such a lane was
+  wider than the sum of its stored sizes. The track it becomes is as wide
+  as the stored sizes together (at least what its parts need), so such a
+  dock can come out a few cells narrower. Docks whose lanes were at or
+  above the minimum allocate to the same boxes.
+- **An older client.** A tab or device still on settings version 10
+  leaves a version 11 record from the account alone (`newer`, ADR 0152).
+  It does not know tracks: a recording, a shared replay or a share link
+  made by a new client plays there with its four docks read as empty, so
+  the built-in panes come up in one right dock at the default sizes and
+  the map floats. The local settings store has no version guard between
+  two tabs of one browser: an old tab that re-reads the record after a new
+  tab wrote it reads the docks as empty and, if it then saves, stores that.
+- **Presets** keep their script panes by track and by the track's n-th
+  split (`withScriptPanes`).
+
+## Addendum (2026-11-29): the drop targets and the resize as built (stage 83 part I2)
+
+The stage file's "I2" entry has the numbers. Against "Dropping a pane":
+
+- **Over a pane the nearest edge of its box decides**, not a fixed band:
+  the side toward the game wins up to a third of the pane in (a split of
+  a plain pane, a new part beside a pane's part in a split), the side
+  toward the screen edge up to a quarter in and only for a part that is
+  not at the dock's screen edge; elsewhere the upper half is "before" and
+  the lower half "after".
+- **A whole column comes only from the dock's two edges**: the band at
+  the screen edge (two columns of a side dock, one when the dock is
+  under 20 wide) and the edge strip toward the game (the gap cell and one
+  column of the game). It cannot be dropped between two columns.
+- A bar column at the screen edge keeps ADR 0065's rule: no whole column
+  outside a bar.
+- A pane that is alone in a column and is moved to a new column of the
+  same dock takes its column's size along; the dock does not grow.
+- `splitPane` gives the new pane the target's `desired`, so the split is
+  as long as the pane was and the dock's other panes keep their boxes.
+- Every dock target shows a bar and a dashed outline of the box the pane
+  gets (`data-kind` `dock`, `span`, `split`, `part`, `track`).
+- Shift floats the dragged pane anywhere, and re-targets at once when
+  pressed or released.
+- The dock's edge scales every shown column from its size at the press
+  (`scaleDock`); bar columns are fixed unless the dock shows only bars.

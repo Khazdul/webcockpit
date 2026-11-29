@@ -1,0 +1,41 @@
+/* The own-layout dialogs (stage 83 part K; layout-dialogs.tsx): the look
+ * kit's Dialog on a layer over the whole cockpit, above the Panes popup
+ * (menubar.css `.wc-pop`, 260) that stays open under its veil. */
+.wc-ld-host {
+  position: fixed;
+  inset: 0;
+  z-index: 300;
+}
+
+.wc-ld-host > .wc-stack,
+.wc-ld-host .wc-frame {
+  position: absolute;
+  inset: 0;
+}
+
+/* A layout's name inside a question: as it is spelled. */
+.wc-ld-name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.wc-ld-rows {
+  margin: 8px 0 2px;
+  text-align: left;
+}
+
+.wc-ld-rows > .wc-lk-row {
+  justify-content: space-between;
+}
+
+.wc-ld-pname {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wc-ld-key {
+  flex: none;
+}

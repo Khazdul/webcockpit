@@ -132,7 +132,7 @@ test('a script pane floats, docks, toggles, takes clicks and comes back where it
   await page.evaluate((id) =>
     window.__wc!.settings.update((d) => {
       d.layout.floating = d.layout.floating.filter((f) => f.id !== id);
-      d.layout.docks.left.lanes = [{ size: 33, panes: [{ id: id as 'a/b', desired: 6 }] }];
+      d.layout.docks.left.tracks = [{ size: 33, items: [{ id: id as 'a/b', desired: 6 }] }];
     }),
   ID);
   await expect(pane(page)).not.toHaveAttribute('data-floating', '');
@@ -147,7 +147,7 @@ test('a script pane floats, docks, toggles, takes clicks and comes back where it
   await expect(pane(page)).toHaveCount(0);
   const kept = await page.evaluate((id) => {
     const s = window.__wc!.settings.get();
-    return { left: s.layout.docks.left.lanes.flatMap((l) => l.panes).map((p) => p.id), color: s.panes[id as 'a/b']?.color };
+    return { left: s.layout.docks.left.tracks.flatMap((t) => t.items).map((p) => ('id' in p ? p.id : 'split')), color: s.panes[id as 'a/b']?.color };
   }, ID);
   expect(kept).toEqual({ left: [ID], color: 'red' });
 
@@ -251,9 +251,9 @@ test('a temporary pane floats centred, stays out of Options and the settings, an
   await expect.poll(sentText).toContain('chose a\r\n');
   await expect(temp).toHaveCount(0);
 
-  // The Panes popup's Standard layout (the reset, ADR 0175) forgets the place: centred again.
+  // The Panes popup's Default layout (the reset, ADR 0175) forgets the place: centred again.
   await page.locator('.wc-mb[data-mb="panes"]').click();
-  await page.locator('.wc-pop [data-preset="standard"]').click();
+  await page.locator('.wc-pop [data-layout="default"]').click();
   await page.locator('.wc-mb[data-mb="panes"]').click();
   await expect(page.locator('.wc-pop')).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('webcockpit.tempPanes'))).toBeNull();
@@ -453,8 +453,15 @@ test('a script pane has a grab cursor on its top row and a close cross on hover;
   // Floating, borderless: the outline (ADR 0084).
   await page.evaluate((id) =>
     window.__wc!.settings.update((d) => {
-      for (const l of d.layout.docks.right.lanes) l.panes = l.panes.filter((p) => p.id !== id);
-      d.layout.docks.right.lanes = d.layout.docks.right.lanes.filter((l) => l.panes.length > 0);
+      // ADR 0179: out of the tracks' own items and the splits' parts; an emptied part or track goes, a split of one part dissolves.
+      d.layout.docks.right.tracks = d.layout.docks.right.tracks.flatMap((t) => {
+        const items = t.items.flatMap((i): typeof t.items => {
+          if (!('parts' in i)) return [i].filter((p) => p.id !== id);
+          const parts = i.parts.map((q) => ({ ...q, panes: q.panes.filter((p) => p.id !== id) })).filter((q) => q.panes.length > 0);
+          return parts.length > 1 ? [{ parts }] : parts.flatMap((q) => q.panes);
+        });
+        return items.length > 0 ? [{ ...t, items }] : [];
+      });
       d.layout.floating.push({ id: id as 'a/b', x: 10, y: 5, w: 30, h: 4 });
     }),
   id);

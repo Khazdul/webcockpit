@@ -9,7 +9,8 @@ import { TEMP_PLACES_KEY } from '../../src/layout/temp-places';
 import { PANE_IDS, defaultLayout } from '../../src/layout/types';
 import { ExitPopup, ratingFromKey } from '../../src/menubar/exit-popup';
 import { MenuBar, type MenuBarActions, barCells } from '../../src/menubar/menubar';
-import { paneRows } from '../../src/menubar/panes-popup';
+import { applyDefaultLayout, deleteLayout, renameLayout, saveLayout } from '../../src/layout/preset-state';
+import { type LayoutAsk, type LayoutAsker, paneRows } from '../../src/menubar/panes-popup';
 import { TIP_DELAY_MS } from '../../src/menubar/tooltip';
 import type { LiveRuns } from '../../src/runs/live';
 import { SettingsStore } from '../../src/settings';
@@ -51,7 +52,7 @@ function fakeRuns(o: { anchor?: string | null; saved?: number; save?: (r: number
   return { runs: runs as unknown as LiveRuns, saveChain };
 }
 
-function setup(opts: { runs?: LiveRuns; fullscreen?: boolean } = {}) {
+function setup(opts: { runs?: LiveRuns; fullscreen?: boolean; askLayout?: LayoutAsker } = {}) {
   document.body.replaceChildren();
   if (opts.fullscreen) Object.assign(document.documentElement, { requestFullscreen: vi.fn(() => Promise.resolve()) });
   const row = document.createElement('div');
@@ -80,12 +81,13 @@ function setup(opts: { runs?: LiveRuns; fullscreen?: boolean } = {}) {
     panes = p;
     for (const f of [...paneFns]) f();
   };
-  const actions: { [K in keyof MenuBarActions]: ReturnType<typeof vi.fn> } = {
+  const actions: { [K in keyof Omit<MenuBarActions, 'askLayout'>]: ReturnType<typeof vi.fn> } & Pick<MenuBarActions, 'askLayout'> = {
     profile: vi.fn(),
     scripts: vi.fn(),
     settings: vi.fn(),
     exit: vi.fn(),
     reconnect: vi.fn(),
+    ...(opts.askLayout ? { askLayout: opts.askLayout } : {}),
   };
   const focusInput = vi.fn(() => input.focus());
   const cells: number[] = [];
@@ -579,53 +581,157 @@ describe('Panes popup', () => {
     expect(document.activeElement).toBe(row(t, 'timers'));
     t.key(row(t, 'timers'), 'ArrowUp');
     t.key(row(t, 'character'), 'ArrowUp');
-    // The last row: the last preset (Previous layout is hidden without an undo slot).
-    expect((document.activeElement as HTMLElement).dataset.preset).toBe('airy');
+    // The last row: Default (without the dialogs there is no Save row; Previous layout is hidden without an undo slot).
+    expect((document.activeElement as HTMLElement).dataset.layout).toBe('default');
   });
 
-  it('applies a preset at once, marks it, and swaps back with Previous layout (ADR 0175)', () => {
+  /** Two saved layouts: the panes red, and Comm off. */
+  const saveTwo = (t: ReturnType<typeof setup>) => {
+    t.settings.update((d) => void (d.panes.group.color = 'red'));
+    saveLayout(t.settings, 'Fight');
+    t.settings.update((d) => void (d.panes.comm.on = false));
+    saveLayout(t.settings, 'Quiet');
+    applyDefaultLayout(t.settings);
+    t.settings.update((d) => void (d.layoutUndo = null));
+  };
+  const layoutRows = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>('.wc-pop-layouts .wc-pop-row')].filter((b) => !b.hidden).map((b) => b.textContent);
+  const current = (el: HTMLElement) => [...el.querySelectorAll('.wc-pop-lay[aria-current="true"]')].map((b) => b.querySelector('.wc-pop-lb')!.textContent);
+  const saved = (el: HTMLElement, name: string) => el.querySelector<HTMLElement>(`.wc-pop-lrow[data-saved="${name}"]`)!;
+
+  it('Layouts: Default and the saved ones apply at once, are marked, and Previous layout swaps back (ADR 0175, stage 83 K)', () => {
     const t = setup();
+    saveTwo(t);
     localStorage.setItem(TEMP_PLACES_KEY, '{"a/~b":[1,2,3,4]}');
     t.bar.open('panes');
     const el = t.bar.popupEl!;
-    const preset = (id: string) => el.querySelector<HTMLButtonElement>(`[data-preset="${id}"]`)!;
     const prev = el.querySelector<HTMLButtonElement>('[data-act="previous"]')!;
-    const checked = () =>
-      [...el.querySelectorAll('[data-preset]')].filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => (b as HTMLElement).dataset.preset);
-    expect([...el.querySelectorAll('.wc-pop-layouts .wc-pop-row')].map((b) => b.textContent)).toEqual(['Standard', 'PvP', 'Airy', 'Previous layout↶']);
-    expect(el.querySelector('.wc-pop-foot')).toBeNull();
+    // No Standard, PvP or Airy; without the dialogs no Save row and no row buttons.
+    expect(layoutRows(el)).toEqual(['Default', 'Fight', 'Quiet']);
+    expect(el.querySelector('.wc-pop-mini')).toBeNull();
+    expect(el.querySelector<HTMLElement>('[data-act="save"]')!.hidden).toBe(true);
+    expect(current(el)).toEqual(['Default']);
     expect(prev.hidden).toBe(true);
     const before = t.settings.get().layout;
-    preset('pvp').click();
-    expect(checked()).toEqual(['pvp']);
+    saved(el, 'Fight').querySelector<HTMLElement>('.wc-pop-lay')!.click();
+    expect(current(el)).toEqual(['Fight']);
+    expect(el.querySelector('.wc-pop-dot.is-on')!.parentElement!.textContent).toBe('Fight');
     expect(t.settings.get().panes.group.color).toBe('red');
     expect(prev.hidden).toBe(false);
     // Not the reset: the temporary panes' places stay.
     expect(localStorage.getItem(TEMP_PLACES_KEY)).not.toBeNull();
     prev.click();
     expect(t.settings.get().layout).toEqual(before);
-    expect(checked()).not.toContain('pvp');
-    // It toggles: PvP was kept as the previous one.
+    expect(current(el)).toEqual(['Default']);
+    // It toggles: Fight was kept as the previous one.
     prev.click();
-    expect(checked()).toEqual(['pvp']);
-    // Standard is the reset: the default layout, and the temporary places forgotten.
-    preset('standard').click();
-    expect(checked()).toEqual(['standard']);
+    expect(current(el)).toEqual(['Fight']);
+    // Default is the reset: the default layout, and the temporary places forgotten.
+    el.querySelector<HTMLElement>('[data-layout="default"]')!.click();
+    expect(current(el)).toEqual(['Default']);
     expect(t.settings.get().layout.docks).toEqual(defaultLayout().docks);
+    expect(t.settings.get().panes.group.color).toBe('black');
     expect(localStorage.getItem(TEMP_PLACES_KEY)).toBeNull();
-    preset('airy').click();
-    expect(checked()).toEqual(['airy']);
+    saved(el, 'Quiet').querySelector<HTMLElement>('.wc-pop-lay')!.click();
+    expect(current(el)).toEqual(['Quiet']);
+    expect(t.settings.get().panes.comm.on).toBe(false);
+    // A change by hand unmarks every row.
+    t.settings.update((d) => void (d.panes.map.on = false));
+    expect(current(el)).toEqual([]);
     t.key(el, 'Escape');
     expect(t.bar.openPopup).toBeNull();
+    expect(t.focusInput).toHaveBeenCalled();
   });
 
-  it('is placed again when Previous layout comes or goes (it never grows over the bar)', () => {
+  it('Layouts: with the dialogs, Save current as… and a saved row’s Rename, Save here and Delete ask first', () => {
+    const asks: Array<{ ask: LayoutAsk; done: (name: string | null) => void }> = [];
+    const t = setup({ askLayout: (ask, done) => void asks.push({ ask, done }) });
+    saveTwo(t);
+    t.bar.open('panes');
+    const el = t.bar.popupEl!;
+    expect(layoutRows(el)).toEqual(['Default', 'Fight', 'Quiet', '+Save current as…2/3']);
+    const mini = (name: string, act: string) => saved(el, name).querySelector<HTMLButtonElement>(`.wc-pop-mini[data-act="${act}"]`)!;
+    expect([...saved(el, 'Fight').querySelectorAll<HTMLElement>('.wc-pop-mini')].map((b) => [b.dataset.act, b.getAttribute('aria-label')])).toEqual([
+      ['rename', 'Rename: Fight'],
+      ['overwrite', 'Save the present layout here: Fight'],
+      ['delete', 'Delete: Fight'],
+    ]);
+    const save = el.querySelector<HTMLButtonElement>('[data-act="save"]')!;
+    save.click();
+    mini('Fight', 'rename').click();
+    mini('Quiet', 'overwrite').click();
+    mini('Quiet', 'delete').click();
+    expect(asks.map((a) => a.ask)).toEqual([{ kind: 'save' }, { kind: 'rename', name: 'Fight' }, { kind: 'overwrite', name: 'Quiet' }, { kind: 'delete', name: 'Quiet' }]);
+    // Nothing changed by the press itself; the popup stays open under the dialog.
+    expect(t.settings.get().savedLayouts.map((l) => l.name)).toEqual(['Fight', 'Quiet']);
+    expect(t.bar.openPopup).toBe('panes');
+    // The dialog saved a third: its row comes, the count follows, and the focus goes to it when the dialog closes.
+    saveLayout(t.settings, 'Third');
+    expect(layoutRows(el)).toEqual(['Default', 'Fight', 'Quiet', 'Third', '+Save current as…3/3']);
+    asks[0]!.done('Third');
+    expect(document.activeElement).toBe(saved(el, 'Third').querySelector('.wc-pop-lay'));
+    // Three are saved: Save asks which one to replace.
+    save.click();
+    expect(asks.at(-1)!.ask).toEqual({ kind: 'replace' });
+    // A dialog that closes without a layout gives the focus to the Save row.
+    asks.at(-1)!.done(null);
+    expect(document.activeElement).toBe(save);
+    // A rename while a row's button has the focus keeps the focus in that row.
+    mini('Fight', 'rename').focus();
+    renameLayout(t.settings, 'Fight', 'Brawl');
+    expect(document.activeElement).toBe(mini('Brawl', 'rename'));
+    // A delete: the row goes, and the focus stays in the list.
+    mini('Third', 'delete').focus();
+    deleteLayout(t.settings, 'Third');
+    expect(layoutRows(el)).toEqual(['Default', 'Brawl', 'Quiet', '+Save current as…2/3']);
+    expect(document.activeElement).toBe(mini('Quiet', 'delete'));
+    // The popup closed before the dialog did: the keys go to the game input.
+    mini('Quiet', 'rename').click();
+    t.bar.closePopup();
+    t.focusInput.mockClear();
+    asks.at(-1)!.done('Quiet');
+    expect(t.focusInput).toHaveBeenCalledOnce();
+  });
+
+  it('Layouts: ↑↓ walk the rows, ←→ a saved row’s buttons', () => {
+    const t = setup({ askLayout: () => {} });
+    saveTwo(t);
+    t.bar.open('panes');
+    const el = t.bar.popupEl!;
+    const dflt = el.querySelector<HTMLElement>('[data-layout="default"]')!;
+    const fight = saved(el, 'Fight');
+    dflt.focus();
+    t.key(dflt, 'ArrowDown');
+    expect(document.activeElement).toBe(fight.querySelector('.wc-pop-lay'));
+    t.key(document.activeElement as HTMLElement, 'ArrowRight');
+    t.key(document.activeElement as HTMLElement, 'ArrowRight');
+    expect((document.activeElement as HTMLElement).dataset.act).toBe('overwrite');
+    t.key(document.activeElement as HTMLElement, 'ArrowRight');
+    t.key(document.activeElement as HTMLElement, 'ArrowRight');
+    expect((document.activeElement as HTMLElement).dataset.act).toBe('delete');
+    // ↓ from a row's button goes to the next row.
+    t.key(document.activeElement as HTMLElement, 'ArrowDown');
+    expect(document.activeElement).toBe(saved(el, 'Quiet').querySelector('.wc-pop-lay'));
+    t.key(document.activeElement as HTMLElement, 'ArrowLeft');
+    expect(document.activeElement).toBe(saved(el, 'Quiet').querySelector('.wc-pop-lay'));
+    t.key(document.activeElement as HTMLElement, 'ArrowDown');
+    expect((document.activeElement as HTMLElement).dataset.act).toBe('save');
+    // Wraps to the first pane row.
+    t.key(document.activeElement as HTMLElement, 'ArrowDown');
+    expect((document.activeElement as HTMLElement).dataset.pane).toBe('character');
+  });
+
+  it('is placed again when a layout row or Previous layout comes or goes (it never grows over the bar)', () => {
     const t = setup();
     t.bar.open('panes');
     const el = t.bar.popupEl!;
     const spy = vi.spyOn(el, 'offsetHeight', 'get');
-    el.querySelector<HTMLButtonElement>('[data-preset="pvp"]')!.click();
+    saveLayout(t.settings, 'Mine');
     // placePopup reads the height to put the popup above the bar.
+    expect(spy).toHaveBeenCalled();
+    spy.mockClear();
+    t.settings.update((d) => void (d.panes.comm.on = false));
+    el.querySelector<HTMLButtonElement>('[data-layout="default"]')!.click();
+    expect(el.querySelector<HTMLElement>('[data-act="previous"]')!.hidden).toBe(false);
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
     t.key(el, 'Escape');

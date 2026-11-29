@@ -189,6 +189,28 @@ export interface LayoutSnapshot {
   dockLook?: DockLook;
 }
 
+/** What a saved layout keeps of the dock look (ADR 0178): colour, border and background, never the theme. */
+export type SavedDockLook = Omit<DockLook, 'theme'>;
+
+/**
+ * A layout the player saved under a name (stage 83 part K, ADR 0175
+ * addendum): what a bundled preset held. The built-in panes' places
+ * (`layout` holds them only) and toggles, and the dock look without the
+ * theme. At most `SAVED_LAYOUTS_MAX` of them in `Settings.savedLayouts`.
+ */
+export interface SavedLayout {
+  /** 1 to `LAYOUT_NAME_MAX` characters, trimmed; unique without regard to case. */
+  name: string;
+  layout: LayoutModel;
+  panes: Record<BuiltinPaneId, PaneSettings>;
+  dockLook: SavedDockLook;
+}
+
+/** How many layouts of their own a player can save. */
+export const SAVED_LAYOUTS_MAX = 3;
+/** The longest name of a saved layout, in characters. */
+export const LAYOUT_NAME_MAX = 24;
+
 /** Which unlabeled NPCs the Group pane shows (Inv §2.3, ADR 0016). */
 export type GroupNpcMode = 'off' | 'labeled' | 'all';
 export const GROUP_NPC_MODES: readonly GroupNpcMode[] = ['off', 'labeled', 'all'];
@@ -800,6 +822,11 @@ export interface Settings {
   layoutUndo: LayoutSnapshot | null;
   /** The one look of every dock (ADR 0178). */
   dockLook: DockLook;
+  /**
+   * The player's own layouts (stage 83 part K; settings version 12): the
+   * Panes popup's rows under Default, in the order they were saved.
+   */
+  savedLayouts: SavedLayout[];
 }
 
 /**
@@ -849,7 +876,16 @@ export function viewSnapshot(s: Readonly<Settings>): ViewSnapshot {
 // 10: the dock as one unit (ADR 0178): `dockLook`, the defaults for every
 //    record without one (nothing seeded from pane colours). The bump makes a
 //    stale v9 tab see a v10 record as `newer` (ADR 0152) and leave it alone.
-export const SETTINGS_VERSION = 10;
+// 11: dock tracks and splits (ADR 0179): `layout` (and the undo slot's)
+//    holds `docks[d].tracks` for `{ lanes, head, tail }`. `migrateLayout`
+//    converts by shape, at any version. The bump makes a v10 tab see a v11
+//    record as `newer` (ADR 0152) and leave it alone: it would read the
+//    new shape as four empty docks.
+// 12: the player's own layouts (stage 83 part K): `savedLayouts`, empty
+//    for every record without it. The bump makes a v11 tab see a v12
+//    record as `newer` (ADR 0152) and leave it alone: it would drop the
+//    saved layouts and write the record back without them.
+export const SETTINGS_VERSION = 12;
 
 /**
  * The appearance values that were the defaults before ADR 0078 (DejaVu
@@ -929,6 +965,7 @@ export function defaultSettings(): Settings {
     phone: defaultPhoneSettings(),
     layoutUndo: null,
     dockLook: { ...DEFAULT_DOCK_LOOK },
+    savedLayouts: [],
   };
 }
 

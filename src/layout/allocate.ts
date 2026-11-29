@@ -73,62 +73,61 @@
 //   always at least that high (plus the top dock and its gap row); a side
 //   dock loses the bottom dock with its gap row, and in the narrow case
 //   the right dock the input row too. A side dock too short for its
-//   panes drops them in DROP_ORDER like any lane; one pane at its
+//   panes drops them in DROP_ORDER like any track; one pane at its
 //   minimum always fits, so a shown side dock is never empty.
-// - Each dock is a list of lanes (ADR 0064), from the screen edge inward:
-//   columns of a side dock, rows of the top/bottom dock. A side dock with
-//   two lanes (lane 0 at the screen edge):
+// - Each dock is a list of tracks (ADR 0179; lanes in ADR 0064), from the
+//   screen edge inward: columns of a side dock, rows of the top/bottom
+//   dock. A side dock with two tracks (track 0 at the screen edge):
 //
-//     +----------------+--+--------+--------+
-//     |      game      |g | lane 1 | lane 0 |
-//     |                |a | (inner)| (outer)|
+//     +----------------+--+---------+---------+
+//     |      game      |g | track 1 | track 0 |
+//     |                |a | (inner) | (outer) |
 //
-//   Lanes in a dock touch (no gap). A lane takes part only if one of its
-//   panes is shown; a side dock is as wide as the sum of its shown lanes
-//   (each at least SIDE_DOCK_MIN), the top/bottom dock as high as the sum
-//   of its lanes (each at least its minimum: the dock minimum when it
-//   holds a built-in pane, else its script panes' minimum rows plus the
-//   heading, so a bare script pane can be a 1-row lane; ADR 0065, 0178).
-// - Along a lane (as along a whole dock before lanes), panes get their `desired` content size if everything
-//   fits, the leftover going to the highest-priority pane; otherwise
-//   Character is reserved first and the rest scale between minimum and
-//   desired; if even the minimums do not fit, panes are dropped in order
-//   (`allocateAxis`). A docked pane adds its chrome (`dockedChrome`): its
-//   heading row along a side dock, its two half-cell insets (one cell)
-//   along the top/bottom dock. A framed floating pane adds two cells on
-//   each axis.
-// - Spanning panes (ADR 0067): a dock with two or more lanes can hold
-//   panes that span all its lanes, stacked before (`head`) and after
-//   (`tail`) the lanes block, which is then the dock's *region*. In a
-//   side dock the spans sit above and below the columns at the dock's
-//   full width; in the top/bottom dock left and right of the rows at its
-//   full height:
+//   Tracks in a dock touch (no gap). A track takes part only if one of its
+//   panes is shown, and then at its stored size whether all its panes are
+//   shown or not; it is at least as wide as its shown panes need (each
+//   pane's `paneCrossMin`, a split the sum of its shown parts' minimums:
+//   SIDE_DOCK_MIN in a side dock; in the top/bottom dock the dock minimum
+//   for a built-in pane, else a script pane's minimum rows plus the
+//   heading, so a bare script pane can be a 1-row track; ADR 0065, 0178).
+//   A dock is as wide (high) as the sum of its shown tracks.
+// - Along a track its items are stacked. A pane gets its `desired` content
+//   size if everything fits, the leftover going to the highest-priority
+//   pane; otherwise Character is reserved first and the rest scale between
+//   minimum and desired; if even the minimums do not fit, panes are dropped
+//   in order (`allocateAxis`). A docked pane adds its chrome
+//   (`dockedChrome`): its heading row along a side dock, its two half-cell
+//   insets (one cell) along the top/bottom dock. A framed floating pane
+//   adds two cells on each axis.
+// - Splits (ADR 0179; lanes with spans in ADR 0067): an item of a track
+//   can be a split, two or more parts side by side across the track, each
+//   a stack of panes. In a side dock, and in the top/bottom dock:
 //
 //     +-----------------+        +------+-----------------+------+
-//     |   head span     |        | head |     lane 1      | tail |
-//     +--------+--------+        | span +-----------------+ span |
-//     | lane 1 | lane 0 |        |      |     lane 0      |      |
+//     |      pane       |        | pane |     part 1      | pane |
+//     +--------+--------+        |      +-----------------+      |
+//     | part 1 | part 0 |        |      |     part 0      |      |
 //     +--------+--------+        +------+-----------------+------+
-//     |   tail span     |
+//     |      pane       |
 //     +-----------------+
 //
-//   Along the dock the spans and the region are split with `allocateAxis`
-//   as one stack; the region is a pseudo item whose minimum and desired
-//   size are the largest of its lanes' sums, and each lane is then split
-//   along the region's length. Without a shown spanning pane a dock is
-//   laid out exactly as before.
-// - Narrow collapse: a side dock (all its lanes) is hidden when the game
+//   Along the track a split is a pseudo item whose minimum and desired
+//   size are the largest of its parts' sums; each part is then split along
+//   the split's length. Across the track the parts that have a shown pane
+//   share the track's whole width in proportion to their weights
+//   (`shareCells`), each at least its minimum; a part with no shown pane
+//   takes no room, and a split with no shown pane is left out of the stack.
+// - Narrow collapse: a side dock (all its tracks) is hidden when the game
 //   pane would get fewer than GAME_MIN_COLS columns. With `squeezeSides`
 //   (the log player's Apps, whose window may be a phone's width: the
 //   shared replay in its frame) a side dock first gives up columns down to
-//   its minimum, its lanes from the inside as a dragged dock, the right
+//   its minimum, its tracks from the inside as a dragged dock, the right
 //   dock first; it collapses only when its minimum does not fit either.
-//   Without it the Map alone (a span over both default lanes, 50 columns)
-//   collapsed in a 60-column replay that showed it beside Group (one
-//   25-column lane): stage 65 feedback round 2. The model is
+//   Without it the Map alone (50 columns) collapsed in a 60-column replay:
+//   stage 65 feedback round 2. The model is
 //   untouched, so the dock comes back as soon as the window is wide enough
 //   again. A top/bottom dock that must shrink takes rows from its inner
-//   lanes first, each down to its minimum, and collapses when its lanes
+//   tracks first, each down to its minimum, and collapses when its tracks
 //   cannot all get their minimum.
 // - Floating panes (ADR 0014) lie over everything else (the game pane, the
 //   input line and the docks) and do not change the docked allocation.
@@ -148,13 +147,13 @@ import {
   type BuiltinPaneId,
   DEFAULT_SIDE_DOCK_SIZE,
   type DockId,
-  type LaneRef,
   type LayoutModel,
   type PaneId,
   STATS_FLOAT,
   defaultPaneRows,
   dockPanes,
   isBuiltinPaneId,
+  isSplit,
 } from './types';
 
 /** Smallest game pane (Inv §2.1 MAIN_MIN; ADR 0010). */
@@ -181,8 +180,8 @@ export const SIDE_DOCK_MIN = 10;
 export const BOTTOM_DOCK_MIN = 3;
 export const TOP_DOCK_MIN = 3;
 
-/** Smallest lane of `dock` for the built-in panes (ADR 0064): SIDE_DOCK_MIN, TOP_DOCK_MIN or BOTTOM_DOCK_MIN. */
-export function laneMin(dock: DockId): number {
+/** Smallest track (or part of a split) of `dock` for the built-in panes: SIDE_DOCK_MIN, TOP_DOCK_MIN or BOTTOM_DOCK_MIN. */
+export function trackMin(dock: DockId): number {
   return dock === 'top' ? TOP_DOCK_MIN : dock === 'bottom' ? BOTTOM_DOCK_MIN : SIDE_DOCK_MIN;
 }
 /** Rows of the input line. */
@@ -239,7 +238,7 @@ export const DROP_ORDER: readonly BuiltinPaneId[] = ['map', 'statistics', 'group
 
 /**
  * The ids of `live` by leftover priority: the built-in order, then script
- * panes in stack order. An item with `rankAs` (a dock's region, ADR 0067)
+ * panes in stack order. An item with `rankAs` (a split's region, ADR 0179)
  * ranks as that pane.
  */
 function leftoverOrder(live: readonly { id: PaneId; rankAs?: PaneId }[]): PaneId[] {
@@ -273,7 +272,7 @@ export const isSideDock = (d: DockId): boolean => d === 'left' || d === 'right';
  * - `inset`: its content is inset half a cell left and right (together
  *   DOCK_INSET_CELLS); false for the map, whose body is the whole width;
  * - `along`, `cross`: the cells the chrome adds along the dock's axis
- *   (`AxisItem.frame`) and across it (to a lane's size): a side dock
+ *   (`AxisItem.frame`) and across it (to a track's size): a side dock
  *   stacks vertically, so along is the heading and across the insets; the
  *   top/bottom dock the other way round.
  */
@@ -285,15 +284,15 @@ export function dockedChrome(id: PaneId, dock: DockId, bare: boolean): { head: 0
 }
 
 /**
- * The smallest size across `dock` (lane width or height, chrome included)
+ * The smallest size across `dock` (a track's or part's width or height, chrome included)
  * that pane `id` needs (ADR 0065, ADR 0178): SIDE_DOCK_MIN in a side dock;
  * in the top/bottom dock the dock minimum for a built-in pane, and a
  * script pane's minimum rows plus its heading (none for a bare pane: a
- * 1-row lane). `titled` is false for a bare pane (`AllocateInput.bare`).
+ * 1-row track). `titled` is false for a bare pane (`AllocateInput.bare`).
  */
 export function paneCrossMin(id: PaneId, dock: DockId, titled: boolean): number {
   if (isSideDock(dock)) return SIDE_DOCK_MIN;
-  if (isBuiltinPaneId(id)) return laneMin(dock);
+  if (isBuiltinPaneId(id)) return trackMin(dock);
   return SCRIPT_MIN_ROWS + (titled ? DOCK_HEAD_ROWS : 0);
 }
 
@@ -394,7 +393,7 @@ export interface AxisItem {
   min: number;
   /** Cells the chrome adds along the axis (a docked pane's `dockedChrome(...).along`). */
   frame: number;
-  /** A dock's region (ADR 0067): never reserved, never dropped. */
+  /** A split's region (ADR 0179): never reserved, never dropped. */
   region?: boolean;
   /** Ranks for the leftover as this pane (a region: its highest-priority member). */
   rankAs?: PaneId;
@@ -568,12 +567,13 @@ export interface PaneBox {
   id: PaneId;
   /** The dock, or `float` for a floating pane. */
   dock: DockId | 'float';
-  /**
-   * Index of the lane in the dock's model `lanes`, or the span (`head`,
-   * `tail`, ADR 0067) that holds the pane (0 for a floating pane).
-   */
-  lane: LaneRef;
-  /** Index of the pane in its model list (lane, span or `floating`: its z-order). */
+  /** Index of the track in the dock's model `tracks` (0 for a floating pane). */
+  track: number;
+  /** Index in the track's items of the pane itself or of the split that holds it (0 for a floating pane). */
+  item: number;
+  /** Index of its part in that split, or null for a pane that is an item itself (and for a floating pane). */
+  part: number | null;
+  /** Index of the pane in its model stack (the track's items, the part's panes, or `floating`: its z-order). */
   index: number;
   /** Outer rectangle (frame or docked chrome included). */
   rect: Rect;
@@ -589,44 +589,54 @@ export interface PaneBox {
   docked?: DockedChrome;
 }
 
-/** A shown lane of a dock (ADR 0064). */
-export interface LaneBox {
-  /** Index of the lane in the dock's model `lanes`. */
+/** A shown part of a split (ADR 0179). */
+export interface PartBox {
+  /** Index of the part in the split's model `parts`. */
   index: number;
   rect: Rect;
   /** Shown panes in order. */
   panes: PaneId[];
   /** `fit` or `scaled` (see AxisResult). */
   mode: 'fit' | 'scaled';
-  /** Its smallest size across the dock: the largest `paneCrossMin` of its shown panes (ADR 0065). */
+  /** Its smallest size across the dock: the largest `paneCrossMin` of its shown panes. */
   min: number;
 }
 
-/** A shown stack of spanning panes (ADR 0067): before (`head`) or after (`tail`) the lanes. */
-export interface SpanBox {
-  side: 'head' | 'tail';
-  /** The whole stack, across the dock's full width (side dock) or height (top/bottom). */
+/** A shown split of a track (ADR 0179): at least one of its parts is shown. */
+export interface SplitBox {
+  /** Index of the split in the track's model `items`. */
+  item: number;
+  /** The whole split: the track's full width (side dock) or height (top/bottom), its length along the track. */
   rect: Rect;
-  /** Shown panes in order. */
+  /** Shown parts in model order (from the screen edge inward). */
+  parts: PartBox[];
+}
+
+/** A shown track of a dock (ADR 0179). */
+export interface TrackBox {
+  /** Index of the track in the dock's model `tracks`. */
+  index: number;
+  rect: Rect;
+  /** Shown panes in order: item by item, a split's panes part by part. */
   panes: PaneId[];
-  /** `fit` or `scaled`: the split along the dock (spans and region together). */
+  /** `fit` or `scaled`: the split of the track's stack along the dock (panes and splits together). */
   mode: 'fit' | 'scaled';
+  /** Its smallest size across the dock: what its shown panes need (ADR 0065). */
+  min: number;
+  /** Its shown splits, in stack order. */
+  splits: SplitBox[];
 }
 
 export interface DockBox {
   id: DockId;
-  /** The whole dock: its spans and its shown lanes. */
+  /** The whole dock: its shown tracks. */
   rect: Rect;
-  /** Shown panes in order: head spans, lane by lane, tail spans. */
+  /** Shown panes in order: track by track from the screen edge, each in stack order. */
   panes: PaneId[];
-  /** `scaled` if any lane or span stack is (see AxisResult). */
+  /** `scaled` if any track or part is (see AxisResult). */
   mode: 'fit' | 'scaled';
-  /** Shown lanes in model order (from the screen edge inward); their rects cover the region only. */
-  lanes: LaneBox[];
-  /** Shown span stacks (ADR 0067), head before tail; empty without spanning panes. */
-  spans: SpanBox[];
-  /** The lanes block (the whole dock without spans), or null when no lane is shown. */
-  region: Rect | null;
+  /** Shown tracks in model order (from the screen edge inward). */
+  tracks: TrackBox[];
   /**
    * The right dock in the narrow case (`inputSpan` = `screen`) only: its
    * last row, under `rect`, as wide as it, which holds the edge strip
@@ -660,9 +670,9 @@ export interface LayoutResult {
   /** Docks with panes switched on that are hidden for lack of space. */
   collapsed: DockId[];
   /**
-   * Shown panes, dock by dock (left, right, top, bottom), lane by lane from
-   * the screen edge inward, in stack order, then the floating panes bottom
-   * to top.
+   * Shown panes, dock by dock (left, right, top, bottom), track by track
+   * from the screen edge inward, in stack order (a split's panes part by
+   * part), then the floating panes bottom to top.
    */
   panes: PaneBox[];
   /** Panes switched on but not shown: dropped by allocation or in a collapsed dock. */
@@ -687,85 +697,134 @@ function isBare(input: AllocateInput, id: PaneId): boolean {
   return input.panes[id]?.border === false;
 }
 
-/** A lane that takes part in allocation: at least one pane shown (ADR 0064). */
-interface LaneItems {
-  /** Index in the dock's model `lanes`. */
+/** A part of a split that takes part in allocation: at least one pane shown. */
+interface PartItems {
+  /** Index in the split's model `parts`. */
   index: number;
-  /** Wanted size across the dock's axis (at least `min`). */
-  size: number;
-  /** Smallest size across the dock's axis: the largest `paneCrossMin` of its shown panes (ADR 0065). */
+  weight: number;
+  /** Smallest size across the dock: the largest `paneCrossMin` of its shown panes. */
   min: number;
   items: AxisItem[];
 }
 
-function laneItems(input: AllocateInput, dock: DockId): LaneItems[] {
-  const out: LaneItems[] = [];
-  input.layout.docks[dock].lanes.forEach((lane, index) => {
-    const items: AxisItem[] = [];
-    let min = 0;
-    for (const p of lane.panes) {
-      if (!shownToggle(input, p.id)) continue;
-      const bare = isBare(input, p.id);
-      items.push({ id: p.id, desired: p.desired, min: minContent(p.id, dock), frame: dockedChrome(p.id, dock, bare).along });
-      min = Math.max(min, paneCrossMin(p.id, dock, !bare));
-    }
-    if (items.length > 0) out.push({ index, size: Math.max(min, lane.size), min, items });
-  });
-  return out;
+/** One entry of a track's stack that takes part: a shown pane, or a split with a shown part. */
+type StackItems = { item: number; pane: AxisItem; parts?: undefined } | { item: number; pane?: undefined; parts: PartItems[] };
+
+/** A track that takes part in allocation: at least one pane shown (ADR 0179). */
+interface TrackItems {
+  /** Index in the dock's model `tracks`. */
+  index: number;
+  /** Wanted size across the dock's axis: the stored size, at least `min`. */
+  size: number;
+  /** Smallest size across the dock's axis: what its shown panes need (ADR 0065). */
+  min: number;
+  stack: StackItems[];
 }
 
-/** Shown spanning panes of a dock (ADR 0067) and the lanes; the dock's wanted and smallest size across. */
+/** The shown tracks of a dock; its wanted and smallest size across. */
 interface DockItems {
-  lanes: LaneItems[];
-  head: AxisItem[];
-  tail: AxisItem[];
-  /** Wanted size across the dock (frame included). */
+  tracks: TrackItems[];
+  /** Wanted size across the dock. */
   size: number;
   /** Smallest size across the dock. */
   min: number;
 }
 
-/** The pseudo id of a dock's region in the split along the dock (ADR 0067). */
-const REGION_ID = '~region' as PaneId;
-
 function dockItems(input: AllocateInput, dock: DockId): DockItems {
-  const lanes = laneItems(input, dock);
-  let spanMin = 0;
-  const spanItems = (list: readonly { id: PaneId; desired: number }[]): AxisItem[] => {
-    const items: AxisItem[] = [];
-    for (const p of list) {
-      if (!shownToggle(input, p.id)) continue;
-      const bare = isBare(input, p.id);
-      items.push({ id: p.id, desired: p.desired, min: minContent(p.id, dock), frame: dockedChrome(p.id, dock, bare).along });
-      spanMin = Math.max(spanMin, paneCrossMin(p.id, dock, !bare));
-    }
-    return items;
-  };
-  const d = input.layout.docks[dock];
-  const head = spanItems(d.head);
-  const tail = spanItems(d.tail);
-  const laneSum = sum(lanes.map((l) => l.size));
-  const laneMins = sum(lanes.map((l) => l.min));
-  if (head.length + tail.length === 0) return { lanes, head, tail, size: laneSum, min: laneMins };
-  // A span is as wide (high) as the dock: the sum of the shown lanes, or,
-  // when no lane is shown, of the stored lane sizes; never below the
-  // spans' own cross minimum.
-  const base = lanes.length > 0 ? laneSum : sum(d.lanes.map((l) => Math.max(1, l.size)));
-  return { lanes, head, tail, size: Math.max(spanMin, base), min: Math.max(spanMin, laneMins) };
+  const tracks: TrackItems[] = [];
+  input.layout.docks[dock].tracks.forEach((track, index) => {
+    const axis = (list: readonly { id: PaneId; desired: number }[]): { items: AxisItem[]; min: number } => {
+      const items: AxisItem[] = [];
+      let min = 0;
+      for (const p of list) {
+        if (!shownToggle(input, p.id)) continue;
+        const bare = isBare(input, p.id);
+        items.push({ id: p.id, desired: p.desired, min: minContent(p.id, dock), frame: dockedChrome(p.id, dock, bare).along });
+        min = Math.max(min, paneCrossMin(p.id, dock, !bare));
+      }
+      return { items, min };
+    };
+    const stack: StackItems[] = [];
+    let min = 0;
+    track.items.forEach((it, item) => {
+      if (!isSplit(it)) {
+        const a = axis([it]);
+        if (a.items.length === 0) return;
+        stack.push({ item, pane: a.items[0]! });
+        min = Math.max(min, a.min);
+        return;
+      }
+      const parts: PartItems[] = [];
+      it.parts.forEach((part, k) => {
+        const a = axis(part.panes);
+        if (a.items.length > 0) parts.push({ index: k, weight: part.weight, min: a.min, items: a.items });
+      });
+      if (parts.length === 0) return;
+      stack.push({ item, parts });
+      min = Math.max(min, sum(parts.map((x) => x.min)));
+    });
+    if (stack.length > 0) tracks.push({ index, size: Math.max(min, track.size), min, stack });
+  });
+  return { tracks, size: sum(tracks.map((t) => t.size)), min: sum(tracks.map((t) => t.min)) };
 }
 
+/** The pseudo id of the split at `item` in the split along its track (ADR 0179). */
+const regionId = (item: number): PaneId => `~region/${item}` as PaneId;
+
 /**
- * Shrinks `sizes` (lane sizes from the screen edge inward) to `total`
- * cells: the inner lanes give up cells first, each down to its own
+ * Shrinks `sizes` (track sizes from the screen edge inward) to `total`
+ * cells: the inner tracks give up cells first, each down to its own
  * minimum in `mins` (ADR 0065).
  */
-export function shrinkLanes(sizes: number[], total: number, mins: readonly number[]): number[] {
+export function shrinkTracks(sizes: number[], total: number, mins: readonly number[]): number[] {
   const out = [...sizes];
   let excess = sum(out) - total;
   for (let k = out.length - 1; k >= 0 && excess > 0; k--) {
     const give = Math.max(0, Math.min(excess, out[k]! - (mins[k] ?? 0)));
     out[k] = out[k]! - give;
     excess -= give;
+  }
+  return out;
+}
+
+/**
+ * Shares `total` whole cells in proportion to `weights` (ADR 0179: the
+ * parts of a split by their weights, a dock's tracks by their sizes), each
+ * share at least its minimum in `mins`. The shares sum to `total` exactly.
+ *
+ * Every share starts at its minimum and the cells left are handed out one
+ * at a time, each to the share that is furthest behind its proportion
+ * (the largest `weight / (2 × cells + 1)`: the Sainte-Laguë divisor rule;
+ * the earlier share on a tie). So weights that sum to the total give the
+ * weights themselves, a share whose proportion is under its minimum keeps
+ * the minimum while the others share the rest, and one cell more in
+ * `total` is one cell more for exactly one share and never a cell less
+ * for another: a dragged edge moves no boundary backward.
+ *
+ * When `total` is less than the minimums' sum the later shares give up
+ * cells first (as `shrinkTracks`), so the sum still holds.
+ */
+export function shareCells(total: number, weights: readonly number[], mins: readonly number[] = []): number[] {
+  const n = weights.length;
+  const out = weights.map((_, i) => Math.max(0, Math.round(mins[i] ?? 0)));
+  if (n === 0) return out;
+  const all = Math.max(0, Math.round(total));
+  let rest = all - sum(out);
+  if (rest <= 0) return shrinkTracks(out, all, []);
+  let w = weights.map((x) => (Number.isFinite(x) && x > 0 ? x : 0));
+  if (w.every((x) => x === 0)) w = w.map(() => 1);
+  for (; rest > 0; rest--) {
+    let best = 0;
+    let top = -1;
+    for (let i = 0; i < n; i++) {
+      const q = w[i]! / (2 * out[i]! + 1);
+      // A relative margin, so two equal proportions tie whatever the float says.
+      if (q > top * (1 + 1e-12)) {
+        top = q;
+        best = i;
+      }
+    }
+    out[best]!++;
   }
   return out;
 }
@@ -789,7 +848,7 @@ export function allocate(input: AllocateInput): LayoutResult {
   if (cols < MIN_VIEW_COLS || rows < MIN_VIEW_ROWS) {
     res.tooSmall = true;
     res.game = { x: 0, y: 0, w: cols, h: Math.max(0, rows - INPUT_ROWS) };
-    const all = [...Object.values(input.layout.docks).flatMap(dockPanes), ...input.layout.floating];
+    const all = [...Object.values(input.layout.docks).flatMap((d) => dockPanes(d)), ...input.layout.floating];
     res.hidden = all.map((p) => p.id).filter((id) => shownToggle(input, id) !== null);
     return res;
   }
@@ -800,13 +859,10 @@ export function allocate(input: AllocateInput): LayoutResult {
     top: dockItems(input, 'top'),
     bottom: dockItems(input, 'bottom'),
   };
-  const ids = (d: DockId): PaneId[] => [
-    ...dk[d].head.map((i) => i.id),
-    ...dk[d].lanes.flatMap((l) => l.items.map((i) => i.id)),
-    ...dk[d].tail.map((i) => i.id),
-  ];
-  /** The dock has a shown pane (in a lane or a span). */
-  const has = (d: DockId): boolean => dk[d].lanes.length + dk[d].head.length + dk[d].tail.length > 0;
+  const ids = (d: DockId): PaneId[] =>
+    dk[d].tracks.flatMap((t) => t.stack.flatMap((e) => (e.pane ? [e.pane.id] : e.parts.flatMap((p) => p.items.map((i) => i.id)))));
+  /** The dock has a shown pane. */
+  const has = (d: DockId): boolean => dk[d].tracks.length > 0;
   const want = (d: DockId): number => dk[d].size;
   const need = (d: DockId, on: boolean): number => (on && has(d) ? want(d) + DOCK_GAP : 0);
 
@@ -846,8 +902,8 @@ export function allocate(input: AllocateInput): LayoutResult {
   // high above the input row, which is never dropped. The bottom dock is
   // sized first; if that leaves the top dock less than its minimum, the
   // bottom dock gives up rows down to its own minimum. A dock's minimum is
-  // its lane minimum times its shown lanes; a dock that still gets less is
-  // collapsed. A shrunk dock takes the rows from its inner lanes first.
+  // the sum of its shown tracks' minimums; a dock that still gets less is
+  // collapsed. A shrunk dock takes the rows from its inner tracks first.
   const avail = rows - INPUT_ROWS - GAME_MIN_ROWS;
   const minOf = (d: DockId): number => dk[d].min;
   let bottomH = has('bottom') ? Math.min(want('bottom'), avail - DOCK_GAP) : 0;
@@ -880,136 +936,137 @@ export function allocate(input: AllocateInput): LayoutResult {
   res.inputSpan = underRight ? 'screen' : 'game';
   res.input = { x: gx, y: rows - below - INPUT_ROWS, w: underRight ? cols - gx : gw, h: INPUT_ROWS };
 
-  // One pane's box at `at` along `area` (the stack's rectangle).
+  // One pane's box at `pos` along `area` (the stack's rectangle).
   const paneBox = (
     dock: DockId,
-    lane: LaneRef,
-    model: readonly { id: PaneId }[],
+    at: { track: number; item: number; part: number | null; index: number },
     area: Rect,
-    at: number,
+    pos: number,
     id: PaneId,
     size: number,
   ): number => {
     const side = isSideDock(dock);
     const ch = dockedChrome(id, dock, isBare(input, id));
     const len = size + ch.along;
-    const r: Rect = side ? { x: area.x, y: at, w: area.w, h: len } : { x: at, y: area.y, w: len, h: area.h };
+    const r: Rect = side ? { x: area.x, y: pos, w: area.w, h: len } : { x: pos, y: area.y, w: len, h: area.h };
     const iw = ch.inset ? DOCK_INSET_CELLS : 0;
     const c: Rect = { x: r.x, y: r.y + ch.head, w: Math.max(0, r.w - iw), h: Math.max(0, r.h - ch.head) };
-    const index = model.findIndex((p) => p.id === id);
-    res.panes.push({ id, dock, lane, index, rect: r, content: c, framed: false, docked: { head: ch.head, inset: ch.inset } });
-    return at + len;
+    res.panes.push({ id, dock, ...at, rect: r, content: c, framed: false, docked: { head: ch.head, inset: ch.inset } });
+    return pos + len;
   };
 
-  // A dock's lanes from its screen edge inward inside `rect` (the whole
-  // dock, or its region when it has spans); each lane is split along its
-  // length like a whole dock was before (allocateAxis).
-  const placeLanes = (dock: DockId, rect: Rect, lanes: readonly LaneItems[], box: DockBox): void => {
+  // `w` cells across `rect`, `off` cells in from the dock's screen edge.
+  const across = (dock: DockId, rect: Rect, off: number, w: number): Rect =>
+    dock === 'left' ? { x: rect.x + off, y: rect.y, w, h: rect.h }
+    : dock === 'right' ? { x: rect.x + rect.w - off - w, y: rect.y, w, h: rect.h }
+    : dock === 'top' ? { x: rect.x, y: rect.y + off, w: rect.w, h: w }
+    : { x: rect.x, y: rect.y + rect.h - off - w, w: rect.w, h: w };
+
+  // A split's shown parts inside its rect `rect` (ADR 0179): they share its
+  // whole width by their weights, and each is split along the rect's length.
+  const placeParts = (dock: DockId, track: number, item: number, rect: Rect, parts: readonly PartItems[], box: DockBox, tb: TrackBox): void => {
     const side = isSideDock(dock);
-    const cross = side ? rect.w : rect.h;
-    const sizes = shrinkLanes(lanes.map((l) => l.size), cross, lanes.map((l) => l.min));
-    // Spans wider than the lanes (ADR 0067): the innermost lane takes the rest.
-    const short = cross - sum(sizes);
-    if (short > 0 && sizes.length > 0) sizes[sizes.length - 1]! += short;
+    const sizes = shareCells(side ? rect.w : rect.h, parts.map((p) => p.weight), parts.map((p) => p.min));
+    const sb: SplitBox = { item, rect, parts: [] };
+    const model = input.layout.docks[dock].tracks[track]!.items[item] as { parts: { panes: { id: PaneId }[] }[] };
     let off = 0;
-    lanes.forEach((lane, k) => {
-      const w = sizes[k]!;
-      const lr: Rect =
-        dock === 'left' ? { x: rect.x + off, y: rect.y, w, h: rect.h }
-        : dock === 'right' ? { x: rect.x + rect.w - off - w, y: rect.y, w, h: rect.h }
-        : dock === 'top' ? { x: rect.x, y: rect.y + off, w: rect.w, h: w }
-        : { x: rect.x, y: rect.y + rect.h - off - w, w: rect.w, h: w };
-      off += w;
-      const ax = allocateAxis(lane.items, side ? lr.h : lr.w);
+    parts.forEach((part, k) => {
+      const pr = across(dock, rect, off, sizes[k]!);
+      off += sizes[k]!;
+      const ax = allocateAxis(part.items, side ? pr.h : pr.w);
       res.hidden.push(...ax.dropped);
       if (ax.mode === 'empty') return;
-      const shown = ax.sizes.map((s) => s.id);
-      box.lanes.push({ index: lane.index, rect: lr, panes: shown, mode: ax.mode, min: lane.min });
-      box.panes.push(...shown);
+      const shown = ax.sizes.map((x) => x.id);
+      sb.parts.push({ index: part.index, rect: pr, panes: shown, mode: ax.mode, min: part.min });
+      tb.panes.push(...shown);
       if (ax.mode === 'scaled') box.mode = 'scaled';
-      const model = input.layout.docks[dock].lanes[lane.index]!.panes;
-      let at = side ? lr.y : lr.x;
-      for (const { id, size } of ax.sizes) at = paneBox(dock, lane.index, model, lr, at, id, size);
+      const list = model.parts[part.index]!.panes;
+      let pos = side ? pr.y : pr.x;
+      for (const { id, size } of ax.sizes) {
+        pos = paneBox(dock, { track, item, part: part.index, index: list.findIndex((p) => p.id === id) }, pr, pos, id, size);
+      }
     });
+    if (sb.parts.length > 0) tb.splits.push(sb);
   };
 
-  const place = (dock: DockId, rect: Rect): void => {
-    const k = dk[dock];
-    const box: DockBox = { id: dock, rect, panes: [], mode: 'fit', lanes: [], spans: [], region: null };
-    if (k.head.length + k.tail.length === 0) {
-      box.region = rect;
-      placeLanes(dock, rect, k.lanes, box);
-    } else {
-      placeSpans(dock, rect, k, box);
-    }
-    if (box.lanes.length + box.spans.length > 0) res.docks[dock] = box;
-  };
-
-  // A dock with spanning panes (ADR 0067): spans and region split along
-  // the dock as one stack, then the lanes inside the region.
-  const placeSpans = (dock: DockId, rect: Rect, k: DockItems, box: DockBox): void => {
+  // One track inside its rect: its panes and splits are split along the
+  // dock as one stack (each split a region item), then each split's parts
+  // inside its region.
+  const placeTrack = (dock: DockId, rect: Rect, t: TrackItems, box: DockBox): void => {
     const side = isSideDock(dock);
     const len = side ? rect.h : rect.w;
     const outer = (items: readonly AxisItem[]): number => sum(items.map((i) => i.min + i.frame));
-    let head = [...k.head];
-    let tail = [...k.tail];
-    let lanes = k.lanes.map((l) => ({ ...l, items: [...l.items] }));
-    const regionMin = (): number => Math.max(0, ...lanes.map((l) => outer(l.items)));
-    // Too short for every minimum: drop from the spans and the lanes that
-    // set the region's minimum (the others would free nothing).
-    while (outer(head) + outer(tail) + regionMin() > len) {
-      const rm = regionMin();
-      const binding = rm > 0 ? lanes.filter((l) => outer(l.items) === rm).flatMap((l) => l.items) : [];
-      const pool = [...head, ...binding, ...tail];
+    let stack: StackItems[] = t.stack.map((e) => (e.pane ? e : { item: e.item, parts: e.parts.map((p) => ({ ...p, items: [...p.items] })) }));
+    const regionMin = (parts: readonly PartItems[]): number => Math.max(0, ...parts.map((p) => outer(p.items)));
+    const need = (): number => sum(stack.map((e) => (e.pane ? e.pane.min + e.pane.frame : regionMin(e.parts))));
+    // Too short for every minimum: drop from the panes and from the parts
+    // that set a split's minimum (the others would free nothing).
+    while (need() > len) {
+      const pool = stack.flatMap((e) => {
+        if (e.pane) return [e.pane];
+        const rm = regionMin(e.parts);
+        return rm > 0 ? e.parts.filter((p) => outer(p.items) === rm).flatMap((p) => p.items) : [];
+      });
       if (pool.length === 0) break;
       const victim = dropVictim(pool);
       res.hidden.push(victim);
-      head = head.filter((i) => i.id !== victim);
-      tail = tail.filter((i) => i.id !== victim);
-      for (const l of lanes) l.items = l.items.filter((i) => i.id !== victim);
+      stack = stack.filter((e) => e.pane?.id !== victim);
+      for (const e of stack) if (e.parts) for (const p of e.parts) p.items = p.items.filter((i) => i.id !== victim);
     }
-    lanes = lanes.filter((l) => l.items.length > 0);
-    const members = lanes.flatMap((l) => l.items);
-    const region: AxisItem[] =
-      lanes.length === 0
-        ? []
-        : [
-            {
-              id: REGION_ID,
-              min: regionMin(),
-              desired: Math.max(...lanes.map((l) => sum(l.items.map((i) => Math.max(i.min, Math.round(i.desired)) + i.frame)))),
-              frame: 0,
-              region: true,
-              rankAs: leftoverOrder(members)[0]!,
-            },
-          ];
-    const ax = allocateAxis([...head, ...region, ...tail], len);
+    // A part that lost every pane gives its width to the others; a split without parts leaves the stack.
+    stack = stack.flatMap((e): StackItems[] => {
+      if (e.pane) return [e];
+      const parts = e.parts.filter((p) => p.items.length > 0);
+      return parts.length > 0 ? [{ item: e.item, parts }] : [];
+    });
+    const items: AxisItem[] = stack.map((e) => {
+      if (e.pane) return e.pane;
+      return {
+        id: regionId(e.item),
+        min: regionMin(e.parts),
+        desired: Math.max(...e.parts.map((p) => sum(p.items.map((i) => Math.max(i.min, Math.round(i.desired)) + i.frame)))),
+        frame: 0,
+        region: true,
+        rankAs: leftoverOrder(e.parts.flatMap((p) => p.items))[0]!,
+      };
+    });
+    const ax = allocateAxis(items, len);
     res.hidden.push(...ax.dropped);
     if (ax.mode === 'empty') return;
     if (ax.mode === 'scaled') box.mode = 'scaled';
-    const d = input.layout.docks[dock];
-    let at = side ? rect.y : rect.x;
-    const stack = (s: 'head' | 'tail', items: readonly { id: PaneId; size: number }[]): void => {
-      if (items.length === 0) return;
-      const start = at;
-      for (const { id, size } of items) at = paneBox(dock, s, d[s], rect, at, id, size);
-      const r: Rect = side ? { x: rect.x, y: start, w: rect.w, h: at - start } : { x: start, y: rect.y, w: at - start, h: rect.h };
-      box.spans.push({ side: s, rect: r, panes: items.map((i) => i.id), mode: ax.mode === 'scaled' ? 'scaled' : 'fit' });
-    };
-    const ri = ax.sizes.findIndex((s) => s.id === REGION_ID);
-    const before = ri < 0 ? ax.sizes.filter((s) => head.some((h) => h.id === s.id)) : ax.sizes.slice(0, ri);
-    const after = ri < 0 ? ax.sizes.filter((s) => tail.some((t) => t.id === s.id)) : ax.sizes.slice(ri + 1);
-    stack('head', before);
-    box.panes.push(...before.map((s) => s.id));
-    if (ri >= 0) {
-      const size = ax.sizes[ri]!.size;
-      const r: Rect = side ? { x: rect.x, y: at, w: rect.w, h: size } : { x: at, y: rect.y, w: size, h: rect.h };
-      box.region = r;
-      placeLanes(dock, r, lanes, box);
-      at += size;
+    const tb: TrackBox = { index: t.index, rect, panes: [], mode: ax.mode, min: t.min, splits: [] };
+    let pos = side ? rect.y : rect.x;
+    for (const { id, size } of ax.sizes) {
+      const e = stack.find((x) => (x.pane ? x.pane.id === id : regionId(x.item) === id))!;
+      if (e.pane) {
+        tb.panes.push(id);
+        pos = paneBox(dock, { track: t.index, item: e.item, part: null, index: e.item }, rect, pos, id, size);
+        continue;
+      }
+      const r: Rect = side ? { x: rect.x, y: pos, w: rect.w, h: size } : { x: pos, y: rect.y, w: size, h: rect.h };
+      placeParts(dock, t.index, e.item, r, e.parts, box, tb);
+      pos += size;
     }
-    stack('tail', after);
-    box.panes.push(...after.map((s) => s.id));
+    if (tb.panes.length === 0) return;
+    box.tracks.push(tb);
+    box.panes.push(...tb.panes);
+  };
+
+  // A dock's tracks from its screen edge inward inside `rect`.
+  const place = (dock: DockId, rect: Rect): void => {
+    const k = dk[dock];
+    const box: DockBox = { id: dock, rect, panes: [], mode: 'fit', tracks: [] };
+    const cross = isSideDock(dock) ? rect.w : rect.h;
+    const sizes = shrinkTracks(k.tracks.map((t) => t.size), cross, k.tracks.map((t) => t.min));
+    // More room than the tracks ask for: the innermost takes the rest.
+    const short = cross - sum(sizes);
+    if (short > 0 && sizes.length > 0) sizes[sizes.length - 1]! += short;
+    let off = 0;
+    k.tracks.forEach((t, i) => {
+      placeTrack(dock, across(dock, rect, off, sizes[i]!), t, box);
+      off += sizes[i]!;
+    });
+    if (box.tracks.length > 0) res.docks[dock] = box;
   };
   // ADR 0101, 0102: the left dock ends at the gap row above the bottom
   // dock, the right dock there too or (narrow case) above the input row;
@@ -1052,7 +1109,7 @@ export function allocate(input: AllocateInput): LayoutResult {
           : scriptAutoFloatRect(res.game, f, mapAuto);
     const r = clampFloat(want, floatMin(f.id, framed), cols, rows);
     const c: Rect = framed ? { x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2 } : { ...r };
-    res.panes.push({ id: f.id, dock: 'float', lane: 0, index, rect: r, content: c, framed });
+    res.panes.push({ id: f.id, dock: 'float', track: 0, item: 0, part: null, index, rect: r, content: c, framed });
   });
   return res;
 }

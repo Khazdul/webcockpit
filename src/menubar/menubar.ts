@@ -75,7 +75,7 @@ import { isLight } from '../theme/color';
 import { BarClock, CLOCK_APPROX_CELLS, CLOCK_CELLS } from './bar-clock';
 import { ExitPopup } from './exit-popup';
 import { ICON, strokeIcon } from './icons';
-import { PanesPopup, type ScriptPaneSource } from './panes-popup';
+import { type LayoutAsk, type LayoutAsker, PanesPopup, type ScriptPaneSource } from './panes-popup';
 import { DockPopup } from './dock-look';
 import { focusPopup, placePopup, watchInput } from './popup';
 import { type LinkInput, NO_RTT_MS, captureNote, clockTip, linkDot, linkTip, showDisconnected } from './status-text';
@@ -112,6 +112,12 @@ export interface MenuBarActions {
   reconnect(): void;
   /** True while a window holds unsaved changes: the Exit popup warns (ADR 0103). */
   unsaved?(): boolean;
+  /**
+   * Draws a dialog about the player's own layouts over the cockpit (stage
+   * 83 K; the chrome chunk's) and calls `done` when it closes. Absent: the
+   * Panes popup offers no saving.
+   */
+  askLayout?: LayoutAsker;
 }
 
 export interface MenuBarOptions {
@@ -335,7 +341,24 @@ export class MenuBar {
     const close = (refocus: boolean): void => void this.closePopup(refocus);
     const p =
       id === 'panes'
-        ? new PanesPopup({ doc: this.doc, settings: o.settings, scriptPanes: o.scriptPanes, close, resized: () => this.place() })
+        ? new PanesPopup({
+            doc: this.doc,
+            settings: o.settings,
+            scriptPanes: o.scriptPanes,
+            close,
+            resized: () => this.place(),
+            // The own-layout dialogs (stage 83 K): the popup stays open under one; should it
+            // be gone when the dialog closes, the keys go back to the game input.
+            ...(o.actions.askLayout
+              ? {
+                  askLayout: (ask: LayoutAsk, done: (name: string | null) => void) =>
+                    o.actions.askLayout!(ask, (name) => {
+                      if (this.pop?.el === p.el) done(name);
+                      else o.focusInput();
+                    }),
+                }
+              : {}),
+          })
         : new ExitPopup({
             doc: this.doc,
             runs: o.runs,

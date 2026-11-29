@@ -7,9 +7,9 @@ import { legacyLayout } from './legacy-defaults';
 import { type AllocateInput, type LayoutResult, type Rect, allocate } from '../../src/layout/allocate';
 import { type DockFramePx, type PxBox, dockFrame, dockFramePx } from '../../src/layout/dock-frame';
 import { BRAID_CONTOUR } from '../../src/layout/dock-themes/braid-contour.gen';
-import { braidDepth, braidRuns, braidSurfacePath, jointCut, stripCut } from '../../src/layout/dock-themes/braid-path';
+import { braidDepth, braidRuns, braidSurfacePath, jointCut, keptSamples, stripCut } from '../../src/layout/dock-themes/braid-path';
 import { themeMetrics } from '../../src/layout/dock-themes/metrics';
-import { movePane, setLaneSize } from '../../src/layout/model';
+import { movePane, setTrackSize } from '../../src/layout/model';
 import { type LayoutModel, PANE_IDS } from '../../src/layout/types';
 
 describe('the Braid generator', () => {
@@ -43,12 +43,12 @@ const toggles = (): AllocateInput['panes'] =>
   Object.fromEntries(PANE_IDS.map((id) => [id, { on: id !== 'map' && id !== 'statistics', border: true }])) as AllocateInput['panes'];
 const lay = (cols: number, rows: number, layout: LayoutModel = legacyLayout(), bar = 26): LayoutResult => allocate({ layout, panes: toggles(), cols, rows, barCells: bar });
 const allFour = (): LayoutModel => {
-  let m = movePane(legacyLayout(), 'comm', 'left', 0, 0);
-  m = setLaneSize(m, 'left', 0, 20);
-  m = movePane(m, 'group', 'top', 0, 0);
-  m = setLaneSize(m, 'top', 0, 5);
-  m = movePane(m, 'ui', 'bottom', 0, 0);
-  return setLaneSize(m, 'bottom', 0, 6);
+  let m = movePane(legacyLayout(), 'comm', 'left', { track: 0 }, 0);
+  m = setTrackSize(m, 'left', 0, 20);
+  m = movePane(m, 'group', 'top', { track: 0 }, 0);
+  m = setTrackSize(m, 'top', 0, 5);
+  m = movePane(m, 'ui', 'bottom', { track: 0 }, 0);
+  return setTrackSize(m, 'bottom', 0, 6);
 };
 
 /** The sub-paths of path data made of M, L, H, V and Z (as braid-path.ts and surfacePath write it). */
@@ -150,6 +150,30 @@ describe("the Braid's contour cut", () => {
     const xs = pts.map(([x]) => x - s.px.x);
     expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
     for (const [x, y] of pts.slice(1, -1)) expect(x - s.px.x).toBeCloseTo(braidDepth(((y - s.px.y) / runs[0]!.per) * BRAID_CONTOUR.period), 1);
+    // Thinned (stage 83 H): the polyline stays within a tenth of a px of the contour everywhere along the strip,
+    // with far fewer points than its samples (one per half px).
+    const line = pts.slice(1, -1).map(([x, y]) => [y - s.px.y, x - s.px.x] as const);
+    for (let y = 0.25; y < s.px.h; y += 0.25) {
+      const i = line.findIndex(([at]) => at >= y);
+      const [a, b] = [line[Math.max(0, i - 1)]!, line[i < 0 ? line.length - 1 : i]!];
+      const d = b[0] === a[0] ? a[1] : a[1] + ((b[1] - a[1]) * (y - a[0])) / (b[0] - a[0]);
+      expect(Math.abs(d - braidDepth((y / runs[0]!.per) * BRAID_CONTOUR.period))).toBeLessThan(0.1);
+    }
+    expect(pts.length).toBeLessThan(s.px.h);
+    expect(pts.length).toBeGreaterThan(s.px.h / 20);
+  });
+
+  it('the thinned samples: the first of the tile always, ascending, each chord within the bound of the samples it skips', () => {
+    const keep = keptSamples();
+    const d = BRAID_CONTOUR.depth;
+    expect(keep[0]).toBe(0);
+    expect(keep.length).toBeLessThan(d.length / 2);
+    for (let k = 0; k < keep.length; k++) {
+      const a = keep[k]!;
+      const c = keep[k + 1] ?? d.length;
+      expect(c).toBeGreaterThan(a);
+      for (let i = a + 1; i < c; i++) expect(Math.abs(d[a]! + ((d[c % d.length]! - d[a]!) * (i - a)) / (c - a) - d[i]!)).toBeLessThanOrEqual(0.04 + 1e-9);
+    }
   });
 
   it('a joint is cut round the right corner: convex round the game corner, the elbow round the dock corner', () => {
