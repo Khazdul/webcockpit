@@ -13,7 +13,7 @@ import { ServicesCtx } from '../../src/chrome/kit/hooks';
 import { TIMER_COLS_CHOICES, TIMER_WARN_OPTIONS, commChannelRows, setCommChannel, warnAtOf } from '../../src/chrome/pane-options-model';
 import { COMM_CHANNEL_ORDER } from '../../src/gmcp/comm';
 import { Cockpit } from '../../src/layout/cockpit';
-import { moveToNewLane } from '../../src/layout/model';
+import { floatPane } from '../../src/layout/model';
 import { GEAR_ICON, GEAR_PANES, gearLabel, hasGear, lookButtonsFit, lookSlot, paneButtons } from '../../src/layout/pane-buttons';
 import { setDeviceForTest } from '../../src/core/device';
 import { barCells } from '../../src/menubar/menubar';
@@ -180,17 +180,17 @@ describe('the Gear on the panes', () => {
     expect(t.gear('timers')!.hasAttribute('data-open')).toBe(false);
   });
 
-  it('a narrow pane drops the Gear first, then Colour …; the cross stays', () => {
+  it('a narrow framed float drops the Gear first, then Colour …; the cross stays', () => {
     const t = cockpit();
     const drops = () => t.btns('timers').map((b) => b.hasAttribute('data-drop'));
     expect(drops()).toEqual([false, false, false, false]);
     const seen = new Set<number>();
-    // From the default 33 cells: the hood moves left for them, then they lie over its right part and drop
+    // Floating (a docked pane has no hood, ADR 0178), from 33 cells: the hood moves left for them, then they lie over its right part and drop
     // only where they would cover its left end (ADR 0123 "Hood position and hover buttons"); under ten
     // cells there is no hood, so the cross and a button still fit.
     for (let w = 33; w >= 8; w--) {
       t.settings.update((d) => {
-        d.layout = moveToNewLane(legacySettings().layout, 'timers', 'right', 1, w);
+        d.layout = floatPane(legacySettings().layout, 'timers', { x: 10, y: 5, w, h: 10 });
       });
       t.flush();
       const d = drops();

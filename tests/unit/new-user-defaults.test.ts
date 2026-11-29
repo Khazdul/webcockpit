@@ -69,7 +69,7 @@ describe('new-player settings (ADR 0092)', () => {
 });
 
 describe('default layout (ADR 0092)', () => {
-  it("lays out the owner's 174 × 51 window: dock 50 wide, the full height (wide case); the map 29, the lanes 9, Comm 13 (owner, 2026-11-01)", () => {
+  it("lays out the owner's 174 × 51 window: dock 50 wide, the full height (wide case); the map 31, the lanes 8, Comm 12 (owner, 2026-11-01; ADR 0178)", () => {
     const r = allocate(input(174, 51));
     expect(r.hidden).toEqual([]);
     // The right dock: 50 cells after a one-cell gap, all 51 rows: a 123-cell
@@ -80,11 +80,14 @@ describe('default layout (ADR 0092)', () => {
     expect(r.input).toEqual({ x: 0, y: 50, w: 123, h: 1 });
     expect(r.docks.right!.mode).toBe('scaled');
     expect(rect(r, 'character')).toBeUndefined();
-    expect(rect(r, 'map')).toEqual({ x: 124, y: 0, w: 50, h: 29 });
+    // Every docked pane has a heading row (ADR 0178): the panes keep their content rows
+    // (Group and Timers 7, Comm 11) and the map gets the row a frame no longer takes (30).
+    expect(rect(r, 'map')).toEqual({ x: 124, y: 0, w: 50, h: 31 });
+    expect(content(r, 'map')!.h).toBe(30);
     // Group at the screen edge (lane 0), Timers inside it (lane 1), 25 each.
-    expect(rect(r, 'group')).toEqual({ x: 149, y: 29, w: 25, h: 9 });
-    expect(rect(r, 'timers')).toEqual({ x: 124, y: 29, w: 25, h: 9 });
-    expect(rect(r, 'comm')).toEqual({ x: 124, y: 38, w: 50, h: 13 });
+    expect(rect(r, 'group')).toEqual({ x: 149, y: 31, w: 25, h: 8 });
+    expect(rect(r, 'timers')).toEqual({ x: 124, y: 31, w: 25, h: 8 });
+    expect(rect(r, 'comm')).toEqual({ x: 124, y: 39, w: 50, h: 12 });
     // UI is off: Comm ends at the screen bottom, beside the input row.
     expect(rect(r, 'ui')).toBeUndefined();
     // No floats: the map is docked, Map search and Statistics are off.
@@ -93,17 +96,19 @@ describe('default layout (ADR 0092)', () => {
     expect(defaultLayout().floating.map((f) => f.id)).toEqual([FIND, 'statistics']);
   });
 
-  it('with Character, UI and Map search on: Character 11, the map 21, the lanes 7, Comm 9, UI 3; Map search at the top-right corner', () => {
+  it('with Character, UI and Map search on: Character 10, the map 23, the lanes 6, Comm 8, UI 4; Map search at the top-right corner', () => {
     const r = allocate(input(174, 51, defaultLayout(), { character: true, ui: true, [FIND]: true }));
     expect(r.hidden).toEqual([]);
-    expect(rect(r, 'character')).toEqual({ x: 124, y: 0, w: 50, h: 11 });
+    expect(rect(r, 'character')).toEqual({ x: 124, y: 0, w: 50, h: 10 });
     expect(content(r, 'character')!.h).toBe(9);
-    expect(rect(r, 'map')).toEqual({ x: 124, y: 11, w: 50, h: 21 });
-    expect(rect(r, 'group')).toEqual({ x: 149, y: 32, w: 25, h: 7 });
-    expect(rect(r, 'timers')).toEqual({ x: 124, y: 32, w: 25, h: 7 });
-    expect(rect(r, 'comm')).toEqual({ x: 124, y: 39, w: 50, h: 9 });
-    // UI without a frame: three rows of messages, the last the screen's bottom row.
-    expect(rect(r, 'ui')).toEqual({ x: 124, y: 48, w: 50, h: 3 });
+    expect(rect(r, 'map')).toEqual({ x: 124, y: 10, w: 50, h: 23 });
+    expect(rect(r, 'group')).toEqual({ x: 149, y: 33, w: 25, h: 6 });
+    expect(rect(r, 'timers')).toEqual({ x: 124, y: 33, w: 25, h: 6 });
+    expect(rect(r, 'comm')).toEqual({ x: 124, y: 39, w: 50, h: 8 });
+    // UI (borderless when floating) has a heading in the dock (ADR 0178): three rows of messages
+    // under it, the last the screen's bottom row.
+    expect(rect(r, 'ui')).toEqual({ x: 124, y: 47, w: 50, h: 4 });
+    expect(content(r, 'ui')!.h).toBe(3);
     expect(r.panes.find((p) => p.id === 'ui')!.framed).toBe(false);
     // No map float to sit under: the game pane's top-right corner, 36 × 15.
     expect(rect(r, FIND)).toEqual({ x: 87, y: 0, w: 36, h: 15 });
@@ -121,7 +126,8 @@ describe('default layout (ADR 0092)', () => {
     for (const id of ['character', 'map', 'group', 'timers', 'comm', 'ui'] as PaneId[]) expect(content(small, id)!.h).toBeGreaterThanOrEqual(1);
     // 100 columns: a 49-cell game column, too narrow to type beside the bar: the dock ends above the input row (ADR 0101).
     expect(small.inputSpan).toBe('screen');
-    expect(small.docks.right!.rect.h).toBe(29);
+    // Its last row there is the edge row toward the input row (ADR 0178).
+    expect(small.docks.right!.rect.h).toBe(28);
   });
 
   it('a pane switched off gives its rows to the others; Group and Timers off leave the map and Comm the dock', () => {
@@ -133,17 +139,18 @@ describe('default layout (ADR 0092)', () => {
 });
 
 describe('default layout (ADR 0078)', () => {
-  it("lays out the owner's 174 × 51 window: dock 40 wide, 51 rows; Character 9, the lanes 9, Comm 22, UI 5 (no pane bar since ADR 0111)", () => {
+  it("lays out the owner's 174 × 51 window: dock 40 wide, 51 rows; Character 10, the lanes 10, Comm 25, UI 6 (no pane bar since ADR 0111; ADR 0178)", () => {
     const r = allocate(input0078(174, 51));
     expect(r.hidden).toEqual([]);
     // Wide case (ADR 0102): the dock runs the full height beside the input row.
     expect(r.docks.right!.rect).toEqual({ x: 134, y: 0, w: 40, h: 51 });
     expect(r.game).toEqual({ x: 0, y: 0, w: 133, h: 50 });
-    expect(rect(r, 'character')).toEqual({ x: 134, y: 0, w: 40, h: 11 });
-    expect(rect(r, 'group')).toEqual({ x: 154, y: 11, w: 20, h: 11 });
-    expect(rect(r, 'timers')).toEqual({ x: 134, y: 11, w: 20, h: 11 });
-    expect(rect(r, 'comm')).toEqual({ x: 134, y: 22, w: 40, h: 24 });
-    expect(rect(r, 'ui')).toEqual({ x: 134, y: 46, w: 40, h: 5 });
+    // Docked headings (ADR 0178): one row each where a frame took two.
+    expect(rect(r, 'character')).toEqual({ x: 134, y: 0, w: 40, h: 10 });
+    expect(rect(r, 'group')).toEqual({ x: 154, y: 10, w: 20, h: 10 });
+    expect(rect(r, 'timers')).toEqual({ x: 134, y: 10, w: 20, h: 10 });
+    expect(rect(r, 'comm')).toEqual({ x: 134, y: 20, w: 40, h: 25 });
+    expect(rect(r, 'ui')).toEqual({ x: 134, y: 45, w: 40, h: 6 });
     // The map: 21 % × 27 % at the game pane's top-right corner. Map search is off.
     expect(rect(r, 'map')).toEqual({ x: 96, y: 0, w: 37, h: 14 });
     expect(rect(r, FIND)).toBeUndefined();

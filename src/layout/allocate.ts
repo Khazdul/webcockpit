@@ -59,8 +59,16 @@
 //   side dock; one gap row separates the top dock from the game pane and
 //   the input row and the side docks from the bottom dock. In the narrow
 //   case the input row sits directly under the game pane and the right
-//   dock. Panes inside a dock touch (their frames separate them, as in
-//   Cockpit).
+//   dock. Panes inside a dock touch. Since ADR 0178 the gap is the dock's
+//   *edge cell*: the edge strip toward the game is drawn in it
+//   (src/layout/dock-frame.ts). In the narrow case the right dock's last
+//   row is its edge row toward the input row (`DockBox.edgeRow`): its
+//   panes get one row less.
+// - Docked chrome (ADR 0178): a docked pane has no lantern frame. It has
+//   DOCK_HEAD_ROWS heading row at the top of its rect (none for a *bare*
+//   script pane, `AllocateInput.bare`), and its content is inset half a
+//   cell left and right (the map takes no inset). See `dockedChrome` and
+//   `PaneBox.docked` for the exact contract. Floating panes keep the frame.
 // - Heights: the game pane keeps GAME_MIN_ROWS, so the right dock is
 //   always at least that high (plus the top dock and its gap row); a side
 //   dock loses the bottom dock with its gap row, and in the narrow case
@@ -79,13 +87,16 @@
 //   panes is shown; a side dock is as wide as the sum of its shown lanes
 //   (each at least SIDE_DOCK_MIN), the top/bottom dock as high as the sum
 //   of its lanes (each at least its minimum: the dock minimum when it
-//   holds a built-in pane, else its script panes' minimum rows plus frame,
-//   so a borderless script pane can be a 1-row lane; ADR 0065).
+//   holds a built-in pane, else its script panes' minimum rows plus the
+//   heading, so a bare script pane can be a 1-row lane; ADR 0065, 0178).
 // - Along a lane (as along a whole dock before lanes), panes get their `desired` content size if everything
 //   fits, the leftover going to the highest-priority pane; otherwise
 //   Character is reserved first and the rest scale between minimum and
 //   desired; if even the minimums do not fit, panes are dropped in order
-//   (`allocateAxis`). A framed pane adds two cells on each axis.
+//   (`allocateAxis`). A docked pane adds its chrome (`dockedChrome`): its
+//   heading row along a side dock, its two half-cell insets (one cell)
+//   along the top/bottom dock. A framed floating pane adds two cells on
+//   each axis.
 // - Spanning panes (ADR 0067): a dock with two or more lanes can hold
 //   panes that span all its lanes, stacked before (`head`) and after
 //   (`tail`) the lanes block, which is then the dock's *region*. In a
@@ -152,10 +163,19 @@ export const GAME_MIN_ROWS = 5;
 /** Below this the "Window too small" screen replaces the view (Inv §2.1). */
 export const MIN_VIEW_COLS = 60;
 export const MIN_VIEW_ROWS = 18;
-/** Cells a frame adds on each axis (top+bottom rows or left+right columns). */
+/** Cells a (floating pane's) lantern frame adds on each axis (top+bottom rows or left+right columns). */
 export const FRAME_CELLS = 2;
-/** Gap between the game column and a side dock, the top dock and the game pane, or the input row and side docks and the bottom dock (ADR 0101, ADR 0102). */
+/**
+ * The edge cell: the gap between the game column and a side dock, the top
+ * dock and the game pane, or the input row and side docks and the bottom
+ * dock (ADR 0101, ADR 0102). Since ADR 0178 the dock's edge strip toward
+ * the game is drawn in it.
+ */
 export const DOCK_GAP = 1;
+/** Heading rows of a docked pane (ADR 0178): its title row, the grip. A bare script pane has none. */
+export const DOCK_HEAD_ROWS = 1;
+/** Cells the two half-cell insets of a docked pane's content add across its width (ADR 0178); the map has none. */
+export const DOCK_INSET_CELLS = 1;
 /** Narrowest side dock and lowest top/bottom dock (cells, frame included). */
 export const SIDE_DOCK_MIN = 10;
 export const BOTTOM_DOCK_MIN = 3;
@@ -246,15 +266,35 @@ function dropVictim(live: readonly { id: PaneId; region?: boolean }[]): PaneId {
 export const isSideDock = (d: DockId): boolean => d === 'left' || d === 'right';
 
 /**
- * The smallest size across `dock` (lane width or height, frame included)
- * that pane `id` needs (ADR 0065): SIDE_DOCK_MIN in a side dock; in the
- * top/bottom dock the dock minimum for a built-in pane, and a script
- * pane's minimum rows plus its frame (1 row without a border).
+ * The chrome of pane `id` docked in `dock` (ADR 0178), in cells:
+ *
+ * - `head`: heading rows at the top of its rect, DOCK_HEAD_ROWS, or 0 for
+ *   a bare script pane;
+ * - `inset`: its content is inset half a cell left and right (together
+ *   DOCK_INSET_CELLS); false for the map, whose body is the whole width;
+ * - `along`, `cross`: the cells the chrome adds along the dock's axis
+ *   (`AxisItem.frame`) and across it (to a lane's size): a side dock
+ *   stacks vertically, so along is the heading and across the insets; the
+ *   top/bottom dock the other way round.
  */
-export function paneCrossMin(id: PaneId, dock: DockId, framed: boolean): number {
+export function dockedChrome(id: PaneId, dock: DockId, bare: boolean): { head: 0 | 1; inset: boolean; along: number; cross: number } {
+  const head: 0 | 1 = bare ? 0 : DOCK_HEAD_ROWS;
+  const inset = id !== 'map';
+  const w = inset ? DOCK_INSET_CELLS : 0;
+  return isSideDock(dock) ? { head, inset, along: head, cross: w } : { head, inset, along: w, cross: head };
+}
+
+/**
+ * The smallest size across `dock` (lane width or height, chrome included)
+ * that pane `id` needs (ADR 0065, ADR 0178): SIDE_DOCK_MIN in a side dock;
+ * in the top/bottom dock the dock minimum for a built-in pane, and a
+ * script pane's minimum rows plus its heading (none for a bare pane: a
+ * 1-row lane). `titled` is false for a bare pane (`AllocateInput.bare`).
+ */
+export function paneCrossMin(id: PaneId, dock: DockId, titled: boolean): number {
   if (isSideDock(dock)) return SIDE_DOCK_MIN;
   if (isBuiltinPaneId(id)) return laneMin(dock);
-  return SCRIPT_MIN_ROWS + (framed ? FRAME_CELLS : 0);
+  return SCRIPT_MIN_ROWS + (titled ? DOCK_HEAD_ROWS : 0);
 }
 
 /** Minimum content size of `id` along the axis of `dock`. */
@@ -352,7 +392,7 @@ export interface AxisItem {
   desired: number;
   /** Minimum content cells. */
   min: number;
-  /** Cells the frame adds (0 or FRAME_CELLS). */
+  /** Cells the chrome adds along the axis (a docked pane's `dockedChrome(...).along`). */
   frame: number;
   /** A dock's region (ADR 0067): never reserved, never dropped. */
   region?: boolean;
@@ -465,6 +505,7 @@ export interface Rect {
 
 export interface PaneToggle {
   on: boolean;
+  /** The lantern frame of a floating pane. A docked pane ignores it (ADR 0178; see `AllocateInput.bare`). */
   border: boolean;
 }
 
@@ -493,6 +534,34 @@ export interface AllocateInput {
    * the narrow collapse alone, as in the game.
    */
   squeezeSides?: boolean;
+  /**
+   * Script panes that are *bare* in a dock (ADR 0178, ADR 0065): their
+   * script called `createPane` with `border = false` on this run. A bare
+   * docked pane has no heading row. Independent of the stored
+   * `PaneToggle.border`, which affects only floating panes.
+   *
+   * Absent (interim, until the cockpit passes the runtime flag; stage 82
+   * part A3): the script panes whose stored border is off, the reading
+   * before ADR 0178, so a bar stays one row. Pass a set, empty for none,
+   * to get the ADR 0178 rule.
+   */
+  bare?: ReadonlySet<PaneId>;
+}
+
+/**
+ * How a docked pane is drawn (ADR 0178), in cells. The pane's `rect` is
+ * its slot; its `content` is the rect less `head` rows at the top and, when
+ * `inset`, one column less wide (`content.x` = `rect.x`, `content.w` =
+ * `rect.w - 1`): the DOM shifts the content right by the left half-cell
+ * inset in px (`dockInset` in dock-frame.ts), so the two half insets add
+ * up to the one cell. Without `inset` (the map) the content is the rect's
+ * full width.
+ */
+export interface DockedChrome {
+  /** Heading rows at the top of the rect: DOCK_HEAD_ROWS, or 0 for a bare script pane. */
+  head: 0 | 1;
+  /** Half-cell insets left and right (true for every pane but the map). */
+  inset: boolean;
 }
 
 export interface PaneBox {
@@ -506,11 +575,18 @@ export interface PaneBox {
   lane: LaneRef;
   /** Index of the pane in its model list (lane, span or `floating`: its z-order). */
   index: number;
-  /** Outer rectangle (frame included). */
+  /** Outer rectangle (frame or docked chrome included). */
   rect: Rect;
-  /** Content rectangle (the rect minus the frame). */
+  /**
+   * Content rectangle: a floating pane's rect minus the frame; a docked
+   * pane's rect minus its heading row and, when inset, one column (see
+   * `DockedChrome`).
+   */
   content: Rect;
+  /** The pane wears the lantern frame: a floating pane with its border on. Always false when docked. */
   framed: boolean;
+  /** Set for a docked pane (absent for a floating one): its chrome (ADR 0178). */
+  docked?: DockedChrome;
 }
 
 /** A shown lane of a dock (ADR 0064). */
@@ -551,6 +627,13 @@ export interface DockBox {
   spans: SpanBox[];
   /** The lanes block (the whole dock without spans), or null when no lane is shown. */
   region: Rect | null;
+  /**
+   * The right dock in the narrow case (`inputSpan` = `screen`) only: its
+   * last row, under `rect`, as wide as it, which holds the edge strip
+   * toward the input row (ADR 0178). Its panes lie in `rect`, one row
+   * shorter than the dock. Absent otherwise.
+   */
+  edgeRow?: Rect;
 }
 
 export interface LayoutResult {
@@ -597,6 +680,13 @@ function shownToggle(input: AllocateInput, id: PaneId): PaneToggle | null {
   return t?.on ? t : null;
 }
 
+/** Pane `id` is bare in a dock (`AllocateInput.bare`; script panes only). */
+function isBare(input: AllocateInput, id: PaneId): boolean {
+  if (isBuiltinPaneId(id)) return false;
+  if (input.bare) return input.bare.has(id);
+  return input.panes[id]?.border === false;
+}
+
 /** A lane that takes part in allocation: at least one pane shown (ADR 0064). */
 interface LaneItems {
   /** Index in the dock's model `lanes`. */
@@ -614,10 +704,10 @@ function laneItems(input: AllocateInput, dock: DockId): LaneItems[] {
     const items: AxisItem[] = [];
     let min = 0;
     for (const p of lane.panes) {
-      const t = shownToggle(input, p.id);
-      if (!t) continue;
-      items.push({ id: p.id, desired: p.desired, min: minContent(p.id, dock), frame: t.border ? FRAME_CELLS : 0 });
-      min = Math.max(min, paneCrossMin(p.id, dock, t.border));
+      if (!shownToggle(input, p.id)) continue;
+      const bare = isBare(input, p.id);
+      items.push({ id: p.id, desired: p.desired, min: minContent(p.id, dock), frame: dockedChrome(p.id, dock, bare).along });
+      min = Math.max(min, paneCrossMin(p.id, dock, !bare));
     }
     if (items.length > 0) out.push({ index, size: Math.max(min, lane.size), min, items });
   });
@@ -644,10 +734,10 @@ function dockItems(input: AllocateInput, dock: DockId): DockItems {
   const spanItems = (list: readonly { id: PaneId; desired: number }[]): AxisItem[] => {
     const items: AxisItem[] = [];
     for (const p of list) {
-      const t = shownToggle(input, p.id);
-      if (!t) continue;
-      items.push({ id: p.id, desired: p.desired, min: minContent(p.id, dock), frame: t.border ? FRAME_CELLS : 0 });
-      spanMin = Math.max(spanMin, paneCrossMin(p.id, dock, t.border));
+      if (!shownToggle(input, p.id)) continue;
+      const bare = isBare(input, p.id);
+      items.push({ id: p.id, desired: p.desired, min: minContent(p.id, dock), frame: dockedChrome(p.id, dock, bare).along });
+      spanMin = Math.max(spanMin, paneCrossMin(p.id, dock, !bare));
     }
     return items;
   };
@@ -801,12 +891,13 @@ export function allocate(input: AllocateInput): LayoutResult {
     size: number,
   ): number => {
     const side = isSideDock(dock);
-    const framed = shownToggle(input, id)!.border;
-    const len = size + (framed ? FRAME_CELLS : 0);
+    const ch = dockedChrome(id, dock, isBare(input, id));
+    const len = size + ch.along;
     const r: Rect = side ? { x: area.x, y: at, w: area.w, h: len } : { x: at, y: area.y, w: len, h: area.h };
-    const c: Rect = framed ? { x: r.x + 1, y: r.y + 1, w: Math.max(0, r.w - 2), h: Math.max(0, r.h - 2) } : { ...r };
+    const iw = ch.inset ? DOCK_INSET_CELLS : 0;
+    const c: Rect = { x: r.x, y: r.y + ch.head, w: Math.max(0, r.w - iw), h: Math.max(0, r.h - ch.head) };
     const index = model.findIndex((p) => p.id === id);
-    res.panes.push({ id, dock, lane, index, rect: r, content: c, framed });
+    res.panes.push({ id, dock, lane, index, rect: r, content: c, framed: false, docked: { head: ch.head, inset: ch.inset } });
     return at + len;
   };
 
@@ -922,9 +1013,17 @@ export function allocate(input: AllocateInput): LayoutResult {
   };
   // ADR 0101, 0102: the left dock ends at the gap row above the bottom
   // dock, the right dock there too or (narrow case) above the input row;
-  // the bottom dock spans the screen.
+  // the bottom dock spans the screen. In the narrow case the right dock's
+  // last row is its edge row toward the input row (ADR 0178): its panes
+  // get the rows above it.
   if (showL) place('left', { x: 0, y: 0, w: leftW, h: rows - below });
-  if (showR) place('right', { x: cols - rightW, y: 0, w: rightW, h: rows - below - (underRight ? INPUT_ROWS : 0) });
+  if (showR) {
+    const h = rows - below - (underRight ? INPUT_ROWS : 0);
+    const edge = underRight ? DOCK_GAP : 0;
+    place('right', { x: cols - rightW, y: 0, w: rightW, h: h - edge });
+    const rd = res.docks.right;
+    if (rd && edge > 0) rd.edgeRow = { x: cols - rightW, y: h - edge, w: rightW, h: edge };
+  }
   if (topH > 0) place('top', { x: gx, y: 0, w: gw, h: topH });
   if (bottomH > 0) place('bottom', { x: 0, y: rows - bottomH, w: cols, h: bottomH });
 

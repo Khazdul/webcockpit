@@ -10,7 +10,7 @@ import { createPaneContext, lazyDb } from '../../src/panes/context';
 import { PaneShell } from '../../src/panes/pane';
 import { SettingsStore } from '../../src/settings';
 import { barCells } from '../../src/menubar/menubar';
-import { movePane, moveToNewLane, setLaneSize } from '../../src/layout/model';
+import { floatPane, movePane, moveToNewLane, setLaneSize } from '../../src/layout/model';
 
 describe('frame', () => {
   it('puts an equal-thickness band the same inset from every edge, the cell height over BAND_DIV thick', () => {
@@ -475,16 +475,16 @@ describe('Cockpit', () => {
     expect(c.dragging).toBe(false);
   });
 
-  it('a narrow pane moves the hood left, then lays the buttons over it, and drops them, Colour first, only past its left end (ADR 0095, ADR 0123)', () => {
+  it("a narrow framed float moves the hood left, then lays the buttons over it, and drops them, Colour first, only past its left end (ADR 0095, ADR 0123; docked panes have no hood, ADR 0178)", () => {
     const { c, settings, flush } = make(1200, 1000);
     const drops = () => [...c.pane('timers').el.querySelectorAll<HTMLElement>('.wc-pane-btn')].map((b) => b.hasAttribute('data-drop'));
     expect(drops()).toEqual([false, false, false]);
-    // Two lanes: Timers in a narrower and narrower one.
+    // Timers floating, narrower and narrower (a docked pane has no hood, ADR 0178).
     const seen = new Set<number>();
     const covered = new Set<string | null>();
     for (let w = 30; w >= 8; w--) {
       settings.update((d) => {
-        d.layout = moveToNewLane(legacySettings().layout, 'timers', 'right', 1, w);
+        d.layout = floatPane(legacySettings().layout, 'timers', { x: 10, y: 5, w, h: 10 });
       });
       flush();
       const shell = c.pane('timers');
@@ -539,12 +539,12 @@ describe('Cockpit', () => {
     expect(c.inputEl.style.width).toBe('860px');
     expect(c.pane('character').el.style.left).toBe('870px');
     expect(c.pane('character').rows).toBe(9);
-    expect(c.pane('ui').rows).toBe(8); // the right column runs the full 50 rows
+    expect(c.pane('ui').rows).toBe(9); // the right column runs the full 50 rows; one heading row per pane (ADR 0178)
     const ui = c.pane('ui').el;
     expect(parseFloat(ui.style.top) + parseFloat(ui.style.height)).toBe(1000);
     expect(c.el.querySelectorAll('.wc-handle:not([data-border])')).toHaveLength(5); // dock gap + 4 boundaries
-    // Each framed pane's border cell: 5 toward the game, 4 bottom borders above the next pane.
-    expect(c.el.querySelectorAll('.wc-handle[data-border]')).toHaveLength(9);
+    // Docked panes have no frame (ADR 0178): no border-cell handles.
+    expect(c.el.querySelectorAll('.wc-handle[data-border]')).toHaveLength(0);
 
   });
 
@@ -557,7 +557,7 @@ describe('Cockpit', () => {
     expect(c.pane('ui').visible).toBe(false);
     expect(c.pane('group').visible).toBe(false);
     expect(c.pane('character').rows).toBe(9);
-    expect(c.pane('timers').rows + c.pane('comm').rows).toBe(44 - 9); // the rest of 50 rows shared without UI and Group
+    expect(c.pane('timers').rows + c.pane('comm').rows).toBe(47 - 9); // the rest of 50 rows less three headings (ADR 0178), without UI and Group
   });
 
   it('shows the too-small state and makes the view inert', () => {
@@ -622,8 +622,9 @@ describe('Cockpit', () => {
     resize(900);
     expect(c.layout!.inputSpan).toBe('screen');
     expect(c.inputEl.style.width).toBe('900px');
-    expect(gap().style.height).toBe('980px');
-    expect(c.dropTarget(895, 970, 'comm')).toMatchObject({ dock: 'right' });
+    // The right dock ends at its edge row, the row above the input row (ADR 0178).
+    expect(gap().style.height).toBe('960px');
+    expect(c.dropTarget(895, 950, 'comm')).toMatchObject({ dock: 'right' });
     expect(c.dropTarget(895, 990, 'comm')).toMatchObject({ kind: 'dock', dock: 'bottom', open: true, bar: { x: 0, w: 900 } });
     // Without a bar the same column leaves 54 to type: wide again.
     c.setBarCells(0);
@@ -684,8 +685,8 @@ describe('Cockpit', () => {
     expect(head).toMatchObject({ bar: { x: 670, w: 530 }, ghost: { x: 67, y: 0, w: 53 } });
     // A 66-cell game column leaves 38 to type: the narrow case (ADR 0102), the dock ends above the input row.
     expect(c.layout!.inputSpan).toBe('screen');
-    // Its last row: first in the tail spans.
-    expect(c.dropTarget(760, 970, 'comm')).toMatchObject({ kind: 'span', side: 'tail', index: 0, ghost: { x: 67, w: 53 } });
+    // Its last row (above its edge row, ADR 0178): first in the tail spans.
+    expect(c.dropTarget(760, 950, 'comm')).toMatchObject({ kind: 'span', side: 'tail', index: 0, ghost: { x: 67, w: 53 } });
     // The input row under it is not the dock's (ADR 0101): the bottom edge zone there.
     expect(c.dropTarget(760, 990, 'comm')).toMatchObject({ kind: 'dock', dock: 'bottom', open: true });
     // The second row: the in-lane insert as before.

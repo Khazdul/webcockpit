@@ -246,14 +246,18 @@ describe('script pane ids in the layout and the settings', () => {
     const r = allocate({ ...base, present });
     const box = r.panes.find((p) => p.id === id)!;
     expect(box.dock).toBe('right');
-    expect(box.framed).toBe(true);
+    // Docked: no lantern frame, a heading and the half insets (ADR 0178).
+    expect(box.framed).toBe(false);
+    expect(box.docked).toEqual({ head: 1, inset: true });
     // Off in the settings: not shown.
     const off = allocate({ ...base, present, panes: { ...panes, [id]: { on: false, color: 'black', border: true, glass: true } } });
     expect(off.panes.some((p) => p.id === id)).toBe(false);
   });
 
   it('drops a script pane right after the map when the dock is too short', () => {
-    const layout = placeScriptPane(legacyLayout(), id, { dock: 'right', rows: 6, cols: 20 });
+    // A 6-row bottom dock leaves the right dock 11 rows: Character, Timers, Group and UI at their
+    // minimums with their headings (10) but not the script pane too (ADR 0178).
+    const layout = placeScriptPane(setLaneSize(movePane(legacyLayout(), 'comm', 'bottom', 0, 0), 'bottom', 0, 6), id, { dock: 'right', rows: 6, cols: 20 });
     const r = allocate({ layout, panes: legacySettings().panes, present, cols: 160, rows: 18 });
     expect(r.hidden[0]).toBe(id);
   });
@@ -709,7 +713,8 @@ describe('ScriptPane and the cockpit surface', () => {
     flush();
     const el = cockpit.el.querySelector<HTMLElement>(`.wc-pane[data-pane="${id}"]`)!;
     expect(el.hidden).toBe(false);
-    expect(el.querySelector('.wc-pane-frame')!.textContent).toContain('Mercs');
+    // Docked, the pane has no lantern frame and so no hood (ADR 0178); its heading's title is part A3's.
+    expect(el.hasAttribute('data-framed')).toBe(false);
     expect(cockpit.scriptPanes()).toEqual([{ id, script: 'merc', title: 'Mercs' }]);
     expect(sizes.length).toBeGreaterThan(0);
     content.append(plain('hello'));
@@ -1342,8 +1347,10 @@ describe('ScriptPane and the cockpit surface', () => {
       expect(pane.content.style.cursor).toBe('pointer');
       pane.content.dispatchEvent(new PointerEvent('pointermove', at(65, 25)));
       expect(pane.content.style.cursor).toBe('');
-      // Framed: the frame's title row is the grip; the top content row is not.
+      // Framed (floating: a docked pane has no frame, ADR 0178): the frame's title row is the grip; the
+      // top content row is not.
       r.settings.update((d) => {
+        d.layout = floatPane(d.layout, BAR, { x: 10, y: 5, w: 34, h: 6 });
         d.panes[BAR] = { ...d.panes[BAR]!, border: true };
       });
       r.flush();
