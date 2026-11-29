@@ -55,6 +55,7 @@ import { type BuiltinPaneId, PANE_LABELS, type PaneId, isBuiltinPaneId } from '.
 import type { PaneContext } from './context';
 import { type FrameGeometry, type FramePlate, HOOD_PAD, fitTitle, frameArm, frameGeometry, frameHolePath, framePlate, frameRimPath, frameSeams, hoodRoom, titlePx } from './frame';
 import { titleWidth } from './title-font';
+import { dockInset } from '../layout/dock-frame';
 
 export type { PaneContext } from './context';
 
@@ -447,7 +448,8 @@ export class PaneShell {
 
   /**
    * The docked heading (ADR 0178): one row at the top with the label,
-   * left-aligned over the content's first column (`padL`) in the title
+   * left-aligned over the content's first column (`padL`; the map, with
+ * no inset, at the same half cell) in the title
    * font, fitted to the row less the hover set's cross. Made at the first
    * docking; empty (and hidden by CSS) otherwise. Writes only on a change.
    */
@@ -457,12 +459,15 @@ export class PaneShell {
     const doc = this.ctx.doc;
     let title = '';
     let size = 0;
+    // The title at the content's inset; a pane without one (the map) puts it there all the same, so titles align.
+    const dpr = doc.defaultView?.devicePixelRatio ?? 1;
+    const tx = docked ? docked.padL || dockInset(cell.w, dpr).padL : 0;
     if (docked && head) {
       size = titlePx(cell.h);
-      const room = rect.w * cell.w - docked.padL - DOCK_HEAD_CROSS * cell.w;
+      const room = rect.w * cell.w - tx - DOCK_HEAD_CROSS * cell.w;
       title = fitTitle(this._label, room, (t) => titleWidth(doc, t, size));
     }
-    const key = docked && head ? `${title}|${size}|${docked.padL}|${docked.padR}` : '';
+    const key = docked && head ? `${title}|${size}|${tx}|${docked.padR}` : '';
     if (key === this.headKey) return;
     this.headKey = key;
     if (!this.headEl) {
@@ -482,11 +487,11 @@ export class PaneShell {
     this.headTitleEl!.textContent = title;
     const st = this.el.style;
     if (docked && head) {
-      st.setProperty('--dock-pad-l', `${docked.padL}px`);
+      st.setProperty('--dock-title-x', `${tx}px`);
       st.setProperty('--dock-pad-r', `${docked.padR}px`);
       st.setProperty('--title-px', `${size}px`);
     } else {
-      st.removeProperty('--dock-pad-l');
+      st.removeProperty('--dock-title-x');
       st.removeProperty('--dock-pad-r');
     }
   }

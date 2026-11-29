@@ -547,7 +547,7 @@ describe('Cockpit', () => {
     // The heading: the label, left at the half-cell inset (cells 10 px: 5 px).
     expect(el.querySelector('.wc-pane-head-t')!.textContent).toBe('Spells');
     expect(shell.headTitle).toBe('Spells');
-    expect(el.style.getPropertyValue('--dock-pad-l')).toBe('5px');
+    expect(el.style.getPropertyValue('--dock-title-x')).toBe('5px');
     // The content under the heading, shifted by the inset, one column narrower than the pane.
     expect(shell.content.style.left).toBe('5px');
     expect(shell.content.style.top).toBe('20px');

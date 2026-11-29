@@ -144,7 +144,7 @@
 }
 
 /* The heading (pane.ts `placeHead`): one row, the title at the left over
- * the content's first column (`--dock-pad-l`), in the lantern's title face
+ * the content's first column (`--dock-title-x`), in the lantern's title face
  * and size; nothing in it begins with a visible step. Under the grip, which
  * covers the same row. */
 .wc-pane-head {
@@ -169,7 +169,7 @@
 
 .wc-pane-head > .wc-pane-head-t {
   position: absolute;
-  left: var(--dock-pad-l, 0px);
+  left: var(--dock-title-x, 0px);
   top: 0;
   height: var(--cell-h);
   display: flex;
