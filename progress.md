@@ -85,6 +85,7 @@
 | 79 | Balloon smoothness | Done, released 0.23.2 (the owner: a considerable improvement, acceptable; round 2 stays on its branch) | `docs/stages/79-balloon-smoothness.md` |
 | 80 | Looks: portraits you choose, tokens on the map and in Group | Released 0.24.0 (2026-11-28) on the owner's word; step 5 (shared looks) waits for `looks` on in production; ADRs 0169–0173, 0122 addendum | `docs/stages/80-character-tokens.md` |
 | 81 | Layout presets, tokens in Comm, shared own images | Built on main (2026-11-28), not released; goes out with the coming passes; the two-browser test after the release; ADRs 0174–0177 | `docs/stages/81-presets-and-comm-tokens.md` |
+| 82 | The dock as one unit | Planned (2026-11-29): three approved themes, plan and ADR 0178 written; to be built in a night run | `docs/stages/82-the-dock-as-one-unit.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -198,6 +199,21 @@ with no stage of their own. Remove a line when it is done.
   refuse that in a worktree.
 
 ## Session log
+
+### 2026-11-29 (later) — Stage 82 packaged for a night run
+
+- **Done:** the owner approved the three dock themes (Iron the default,
+  with glass; Braid; Light) and answered the last detail questions (the
+  Dock button and popup, headings always visible, the names, Plain for
+  everyone). Wrote `docs/stages/82-the-dock-as-one-unit.md`, its plan
+  file and ADR 0178 from a planning pass over the code; a cold read of
+  them by a fresh agent followed.
+- **Next:** the owner prepares two unrelated stages in another session;
+  a third session builds all three overnight. Stage 82 starts at part
+  A1 and A2 (parallel), then A3.
+- **Open:** nothing that blocks; the plan lists what its author did not
+  read.
+- **Commits:** this one and the next.
 
 ### 2026-11-29 — Dock look, the three final themes (no stage yet)
 
