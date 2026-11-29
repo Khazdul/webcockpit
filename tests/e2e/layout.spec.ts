@@ -498,7 +498,7 @@ test('docked panes resize from the edge cell and the separators, not from their 
 test('dock tracks: a second column by drag, track boundary resize, reload, empty track removed', async ({ page }) => {
   const { cw, ch, cols, rows } = await open(page);
   const o = await origin(page);
-  // The legacy layout's right dock is one track of plain panes (no split): its edge bands make tracks.
+  // The legacy layout's right dock is one track of plain panes (no split).
   const lanes = () =>
     page.evaluate(() =>
       window.__wc!.settings.get().layout.docks.right.tracks.map((t) => [t.size, t.items.map((p) => ('id' in p ? p.id : 'split'))] as const),
@@ -508,13 +508,14 @@ test('dock tracks: a second column by drag, track boundary resize, reload, empty
   // height when the input row leaves 50 cells to type, else down to the input row.
   const colH = async (g: number): Promise<number> => ((await wideFor(page, g)) ? rows : rows - 1) * ch;
 
-  // Drag Comm to the inner (left) edge band of the right column: a vertical
-  // bar along the whole column edge, and a new column inside it.
+  // Drag Comm to the dock's edge strip toward the game (its gap cell, ADR 0179): a vertical
+  // bar along the whole dock edge, and a new column inside it.
   const comm = await box(page, '.wc-pane-comm');
   await page.mouse.move(o.x + comm.x + 6 * cw, o.y + comm.y + ch / 2);
   await page.mouse.down();
-  await page.mouse.move(o.x + (cols - 33) * cw + cw / 2, o.y + 300, { steps: 8 });
+  await page.mouse.move(o.x + (cols - 34) * cw + cw / 2, o.y + 300, { steps: 8 });
   await expect(page.locator('.wc-drop-bar')).toBeVisible();
+  await expect(page.locator('.wc-drop-bar')).toHaveAttribute('data-kind', 'track');
   const bar = await box(page, '.wc-drop-bar');
   expect(bar.height).toBe(await colH(cols - 34));
   expect(Math.abs(bar.x + bar.width / 2 - (cols - 33) * cw)).toBeLessThanOrEqual(1);
@@ -545,15 +546,15 @@ test('dock tracks: a second column by drag, track boundary resize, reload, empty
   expect(await box(page, '.wc-pane-comm')).toMatchObject({ x: (cols - 66) * cw, width: 28 * cw });
   expect(await box(page, '.wc-game')).toMatchObject({ width: gameW });
 
-  // The gap next to the game pane resizes the inner column only.
+  // The gap next to the game pane resizes the dock: both columns in proportion (ADR 0179), 66 → 63 cells.
   const gapX = o.x + (cols - 67) * cw + cw / 2;
   await page.mouse.move(gapX, o.y + 300);
   await page.mouse.down();
   await page.mouse.move(gapX + 3 * cw, o.y + 300, { steps: 3 });
   await page.mouse.up();
   await expect.poll(lanes).toEqual([
-    [38, ['character', 'timers', 'group', 'ui']],
-    [25, ['comm']],
+    [36, ['character', 'timers', 'group', 'ui']],
+    [27, ['comm']],
   ]);
   await expect.poll(() => box(page, '.wc-game')).toMatchObject({ width: (cols - 64) * cw });
 
@@ -563,8 +564,8 @@ test('dock tracks: a second column by drag, track boundary resize, reload, empty
   await expect(page.locator('.wc-cockpit')).toBeVisible();
   await metrics(page);
   const h64 = await colH(cols - 64);
-  await expect.poll(() => box(page, '.wc-pane-comm')).toEqual({ x: (cols - 63) * cw, y: 0, width: 25 * cw, height: h64 });
-  expect(await box(page, '.wc-pane-character')).toMatchObject({ x: (cols - 38) * cw, width: 38 * cw });
+  await expect.poll(() => box(page, '.wc-pane-comm')).toEqual({ x: (cols - 63) * cw, y: 0, width: 27 * cw, height: h64 });
+  expect(await box(page, '.wc-pane-character')).toMatchObject({ x: (cols - 36) * cw, width: 36 * cw });
 
   // Moving the last pane out of the inner column removes it; the game pane
   // gets the space back.
@@ -574,12 +575,12 @@ test('dock tracks: a second column by drag, track boundary resize, reload, empty
   await page.mouse.move(o.x + (cols - 20) * cw, o.y + 2 * ch, { steps: 8 });
   await expect(page.locator('.wc-drop-bar')).toBeVisible();
   await page.mouse.up();
-  await expect.poll(lanes).toEqual([[38, ['comm', 'character', 'timers', 'group', 'ui']]]);
-  await expect.poll(() => box(page, '.wc-game')).toMatchObject({ width: (cols - 39) * cw });
-  expect(await box(page, '.wc-pane-comm')).toMatchObject({ x: (cols - 38) * cw, y: 0, width: 38 * cw });
+  await expect.poll(lanes).toEqual([[36, ['comm', 'character', 'timers', 'group', 'ui']]]);
+  await expect.poll(() => box(page, '.wc-game')).toMatchObject({ width: (cols - 37) * cw });
+  expect(await box(page, '.wc-pane-comm')).toMatchObject({ x: (cols - 36) * cw, y: 0, width: 36 * cw });
 });
 
-test('dock tracks: a second row in the bottom dock from the upper edge band', async ({ page }) => {
+test('dock tracks: a second row in the bottom dock from its edge strip toward the game', async ({ page }) => {
   const { cw, ch, cols, rows } = await open(page);
   const o = await origin(page);
   await page.evaluate(() =>
@@ -590,11 +591,11 @@ test('dock tracks: a second row in the bottom dock from the upper edge band', as
     }),
   );
   await expect.poll(() => box(page, '.wc-pane-comm')).toMatchObject({ y: (rows - 10) * ch, height: 10 * ch });
-  // UI to the upper band of the bottom row: a horizontal bar, a new row above it.
+  // UI to the gap row above the bottom dock (ADR 0179): a horizontal bar, a new row above it.
   const ui = await box(page, '.wc-pane-ui');
   await page.mouse.move(o.x + ui.x + 6 * cw, o.y + ui.y + ch / 2);
   await page.mouse.down();
-  await page.mouse.move(o.x + 300, o.y + (rows - 10) * ch + ch / 2, { steps: 8 });
+  await page.mouse.move(o.x + 300, o.y + (rows - 11) * ch + ch / 2, { steps: 8 });
   await expect(page.locator('.wc-drop-bar')).toBeVisible();
   expect((await box(page, '.wc-drop-bar')).width).toBe(cols * cw);
   await page.mouse.up();
@@ -717,7 +718,9 @@ test('splits: the map over a split of two right parts, a pane under it, resize, 
   await dragTo(page, { x: ui.x + 6 * cw, y: ui.y + ch / 2 }, { x: char1.x + 10 * cw, y: char1.y + 1.5 * ch });
   await expect(page.locator('.wc-drop-bar')).toBeVisible();
   await expect(page.locator('.wc-drop-bar')).not.toHaveAttribute('data-span');
-  await expect(page.locator('.wc-drop-ghost')).toBeHidden();
+  // The outline of the box it gets, in the part (every dock target has one, stage 83 I2).
+  await expect(page.locator('.wc-drop-ghost')).toHaveAttribute('data-kind', 'dock');
+  expect(await box(page, '.wc-drop-ghost')).toMatchObject({ x: char1.x, width: 33 * cw });
   await page.mouse.up();
   await expect.poll(() => dockShape(page)).toEqual([['map', [['ui', 'character', 'timers', 'group'], ['comm']]]]);
 
@@ -839,7 +842,7 @@ test('splits: a part from the edge band of a part, the part boundary, a hidden p
   expect(await box(page, '.wc-pane-character')).toMatchObject({ x: dockX, width: 60 * cw });
 });
 
-test('splits: a bottom-dock pane before a split covers both rows; a float joins a track with a split from the edge zone', async ({ page }) => {
+test('splits: a bottom-dock pane before a split covers both rows; a float joins a track with a split from over its panes', async ({ page }) => {
   const { cw, ch, cols, rows } = await open(page);
   // Bottom dock: one track of 20 rows with a split, Comm (at the screen edge) under UI.
   await page.evaluate(() =>
@@ -907,13 +910,10 @@ test('splits: a bottom-dock pane before a split covers both rows; a float joins 
   );
   await expect.poll(() => box(page, '.wc-pane-ui')).toMatchObject({ x: (cols - 63) * cw, y: 0, width: 63 * cw });
   const ui = await box(page, '.wc-pane-ui');
-  // Over the track's own panes the float stays a float; at the right screen edge
-  // at UI's height it joins them (upper half: before UI).
+  // Over the track's own panes the float joins them (ADR 0179: a float docks from anywhere over a
+  // dock): the upper half of UI, before it.
   const comm = await box(page, '.wc-pane-comm');
   await dragTo(page, { x: comm.x + 4 * cw, y: comm.y + ch / 2 }, { x: (cols - 30) * cw, y: ui.y + ch * 1.5 });
-  await expect(page.locator('.wc-drop-bar')).toBeHidden();
-  const o = await origin(page);
-  await page.mouse.move(o.x + cols * cw - cw / 2, o.y + ui.y + ch * 1.5, { steps: 4 });
   await expect(page.locator('.wc-drop-bar')).toHaveAttribute('data-span', '');
   await page.mouse.up();
   await expect.poll(() => dockShape(page)).toEqual([['comm', 'ui', [['character', 'timers'], ['group']]]]);
@@ -1125,17 +1125,16 @@ test('floating pane: drop over the game, move, resize, reload, dock again', asyn
   await metrics(page);
   await expect.poll(() => box(page, '.wc-pane-comm')).toEqual({ x: x * cw, y: y * ch, width: 43 * cw, height: 16 * ch });
 
-  // Over the right dock (not at the edge) it stays floating; at the right
-  // screen edge it docks into the right column where the bar shows.
+  // Over the right dock it docks where the bar shows (ADR 0179: no need to go to the screen
+  // edge), with the outline of the box it gets.
   g = await grip('comm', 3);
   await page.mouse.move(g.x, g.y);
   await page.mouse.down();
   await page.mouse.move(o.x + (cols - 20) * cw, o.y + 3 * ch, { steps: 6 });
-  await expect(page.locator('.wc-drop-ghost')).toBeVisible();
-  await expect(page.locator('.wc-drop-bar')).toBeHidden();
-  await page.mouse.move(o.x + cols * cw - cw / 2, o.y + 3 * ch, { steps: 4 });
   await expect(page.locator('.wc-drop-bar')).toBeVisible();
   await expect(page.locator('.wc-drop-bar')).toHaveAttribute('data-dock', 'right');
+  await expect(page.locator('.wc-drop-ghost')).toHaveAttribute('data-kind', 'dock');
+  expect(await box(page, '.wc-drop-ghost')).toMatchObject({ x: (cols - 33) * cw, y: 0, width: 33 * cw });
   await page.mouse.up();
   await expect.poll(() => floating(page)).toEqual([]);
   await expect

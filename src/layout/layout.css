@@ -917,9 +917,22 @@
   border: 2px solid var(--c-accent);
 }
 
-/* The box a pane dropped into a dock's spans gets (ADR 0067). */
-.wc-drop-ghost[data-span] {
+/* The box a pane dropped into a dock gets (ADR 0179; `data-kind` is the
+ * target: dock, span, split, part, track): dashed and tinted, so it reads
+ * as a place in the dock, not as a float. A split of one pane, a new part
+ * and a new whole track differ by the box itself; the bar marks the edge
+ * the pane goes in at. */
+.wc-drop-ghost[data-kind] {
   border-style: dashed;
+  background: color-mix(in srgb, var(--c-accent) 14%, transparent);
+}
+
+/* A new part or track, or a pane split in two: the tint is stronger than
+ * a place in a stack that exists. */
+.wc-drop-ghost[data-kind='split'],
+.wc-drop-ghost[data-kind='part'],
+.wc-drop-ghost[data-kind='track'] {
+  background: color-mix(in srgb, var(--c-accent) 24%, transparent);
 }
 
 .wc-drop-bar[hidden],
