@@ -211,7 +211,7 @@ Details, files and tests for every part are in the plan file.
 - [x] **A2** Data: `dockLook` in settings, migration to version 10, the
       `paneLook` resolver and its call sites, view and replay keys,
       presets and the undo slot. Unit tests.
-- [ ] **A3** DOM: the docked mode of a pane, `data-titled`, the dock
+- [x] **A3** DOM: the docked mode of a pane, `data-titled`, the dock
       layer, a plain base look, handles, float holes, the weather's
       interim handling. The app runs with unified docks. e2e
       `dock-look.spec.ts`; the existing frame-measuring specs fixed.
@@ -280,6 +280,27 @@ A full run takes about 32 minutes.
   `newer` and never pushes over it. A stale version-9 tab in the same
   browser does write its record back without `dockLook`; the next load
   then gives the defaults (the accepted loss, in the test guide).
+
+**A3 (DOM)**
+
+- The map has no inset, but its heading title sits at the half-cell
+  inset so every title lines up.
+- A heading title is fitted to its row less the cross's three cells.
+- Docked hover set until part C: cross at the right edge, the Gear
+  beside it; Colour, Border and Background are not offered.
+- The surface's clip uses the theme's `surfaceGap`, so the band lies in
+  front of the surface.
+- No element for a `through` joint: the strip runs on.
+- Handles carry `data-kind` `edge`, `sep` or `split`; the old border
+  bands of docked panes are gone.
+- The player has no `createPane` arguments, so it takes a script pane as
+  bare when its recorded stored border is off (part G may improve this).
+- Per-pane look controls outside the hover buttons: none exist (the Gear
+  popup and `src/chrome/` only have timer and group colours), so nothing
+  needed hiding.
+- `dockLayer.sync` takes a fifth argument, the view `{ W, H, dpr }`.
+- Not checked yet: block-art seams at dpr 1.25 and 1.5, and pane-tooltip
+  anchoring against the content offset.
 
 ## Test guide
 
