@@ -1,0 +1,14 @@
+{
+  "id": "112",
+  "name": "Braid, bräda",
+  "lede": "Braid idag med rubriken från 81 Fängelsevägg: varje titel på en liten hyvlad bräda med ett band i var ände, i flätans färger.",
+  "ideas": [
+    "Från 81: brädan bakom titeln, lika hög som raden, med ett band i var ände och en liten skugga under.",
+    "Anpassat till Braid: banden är mörk metall med en kant i flätans färg, träet lutar lite mot färgtonen, titeln i en ljus ton av flätan.",
+    "Från 50: flätan, papperet och de ristade skiljelinjerna.",
+    "Hovring (efter 63): samma knutsnöre som 110; 81:s järnbeslag vid hovring är borta, brädan ändras inte."
+  ],
+  "changes": [3, 5],
+  "edge": 1,
+  "edgeRow": 0.5
+}

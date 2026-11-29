@@ -1,0 +1,91 @@
+/* 52 Knutkartusch: the title in a small cartouche drawn by a cord: two runs of the pen above and
+ * below the title that close to a point at each end and end there in a little loop (a knot). It
+ * replaces the pool of light. On hover the cartouche answers (the cord sharpens and thickens,
+ * the inside darkens, it casts a small shadow) while the row stays still. Between stacked panes a
+ * scored line with one eye of the braid in its middle; where the braid runs into the screen a
+ * small clasp holds its end. Today's braid and paper otherwise. */
+
+.v52 .dkf {
+  --gap: 1;
+  --e-pen: oklch(from var(--lamp) 0.8 calc(c * 0.75) h);
+  --e-hair: color-mix(in srgb, var(--e-pen) 30%, transparent);
+  --p-lift: color-mix(in srgb, var(--lamp) 4%, transparent);
+  --e-score: rgb(0 0 0 / 0.6);
+  --e-lip: color-mix(in srgb, var(--e-pen) 15%, transparent);
+  --dk-sep-lit: var(--e-score);
+  --dk-sep: var(--e-score);
+  /* the cartouche: its cord, its inside */
+  --k-cord: color-mix(in srgb, var(--e-pen) 48%, transparent);
+  --k-fill: linear-gradient(color-mix(in srgb, var(--lamp) 7%, transparent) 0 0), linear-gradient(rgb(0 0 0 / 0.22) 0 0);
+  --dk-pool-reach: 9px;
+}
+.v52[data-tint="black"] .dkf { --e-pen: oklch(from var(--lamp) 0.75 calc(c * 0.72) h); --p-lift: color-mix(in srgb, var(--lamp) 5.5%, transparent); }
+.v52[data-bg="clear"] .dkf { --e-score: color-mix(in srgb, var(--e-pen) 30%, transparent); --e-lip: rgb(0 0 0 / 0.55); --k-cord: color-mix(in srgb, var(--e-pen) 62%, transparent); }
+
+/* --- the paper (today's) --- */
+.v52 .dk-tex { background: var(--p-lift); }
+.v52 .dk-tex::after { content: ""; position: absolute; inset: 0; background: {{FIBRES}} calc(-1 * var(--dock-x)) calc(-1 * var(--dock-y)) / 320px 320px; opacity: 0.028; }
+.v52 .dk-light { background: {{WASH}} calc(-1 * var(--dock-x)) calc(-1 * var(--dock-y)) / 900px 900px; opacity: 0.2; }
+.v52[data-bg="glass"] .dk-tex { opacity: 0.65; }
+.v52[data-bg="glass"] .dk-light { opacity: 0.13; }
+.v52[data-bg="clear"] .dk-tex, .v52[data-bg="clear"] .dk-light { display: none; }
+
+{{>_braid.part}}
+/* --- the clasps: where a stretch of the braid runs into the screen, a small metal band holds
+ * its end (a foot that touches the screen edge: it is the strip's first or last 6 px). --- */
+.v52 .dk-edge:not([data-toward="dock"], [data-arm])[data-meets-a="screen"]::before,
+.v52 .dk-edge:not([data-toward="dock"], [data-arm])[data-meets-b="screen"]::after {
+  content: ""; position: absolute; z-index: 1; top: 1px; bottom: 0; width: 6px; left: 0;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.75) 0 1px, transparent 1px 5px, rgb(0 0 0 / 0.75) 5px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--e-pen) 90%, #fff), var(--e-pen) 40%, color-mix(in srgb, var(--e-pen) 55%, #000));
+  border-radius: 1px;
+}
+.v52 .dk-edge[data-meets-b="screen"]::after { left: auto; right: 0; }
+
+/* --- the title in its cartouche (on the pool's box, which keeps its size on hover): the fill on
+ * ::before, the cord on ::after, both masks (no filter). The caps are 9 px: the cord's point
+ * stands half a cell left of the title and the box begins at the pane's edge. --- */
+.v52 .dk-title > .dk-pool { background: none; }
+.v52 .dk-title > .dk-pool::before, .v52 .dk-title > .dk-pool::after { content: ""; position: absolute; inset: 0; mask-repeat: no-repeat; }
+.v52 .dk-title > .dk-pool::before {
+  background: var(--k-fill);
+  mask-image: {{CARTOUCHE_FILL_L}}, {{CARTOUCHE_FILL_R}}, linear-gradient(#000 0 0);
+  mask-position: 0 0, 100% 0, 9px 3.5px;
+  mask-size: 9px 19px, 9px 19px, calc(100% - 18px) 12px;
+}
+.v52 .dk-title > .dk-pool::after {
+  background: var(--k-cord);
+  mask-image: {{CARTOUCHE_L}}, {{CARTOUCHE_R}}, linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  mask-position: 0 0, 100% 0, 9px 3px, 9px 15px;
+  mask-size: 9px 19px, 9px 19px, calc(100% - 18px) 1px, calc(100% - 18px) 1px;
+}
+/* clear: the cord alone, on a dark halo; no fill behind the title */
+.v52[data-bg="clear"] .dk-title > .dk-pool { display: block; filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.9)); }
+.v52[data-bg="clear"] .dk-title > .dk-pool::before { display: none; }
+
+/* --- hover: the cartouche answers, the row stays still. The cord sharpens (brighter, thicker
+ * caps, 1.5 px runs), the inside darkens, and it lifts on a small shadow. --- */
+.v52 :is(.dk-pane:hover > .dk-head, .dk-head[data-hover]) > .dk-title > .dk-pool { filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.85)); }
+.v52 :is(.dk-pane:hover > .dk-head, .dk-head[data-hover]) > .dk-title > .dk-pool::after {
+  background: color-mix(in srgb, var(--e-pen) 92%, #fff);
+  mask-image: {{CARTOUCHE_L_HOT}}, {{CARTOUCHE_R_HOT}}, linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  mask-position: 0 0, 100% 0, 9px 2.75px, 9px 14.75px;
+  mask-size: 9px 19px, 9px 19px, calc(100% - 18px) 1.5px, calc(100% - 18px) 1.5px;
+}
+.v52 :is(.dk-pane:hover > .dk-head, .dk-head[data-hover]) > .dk-title > .dk-pool::before {
+  background: linear-gradient(color-mix(in srgb, var(--lamp) 9%, transparent) 0 0), linear-gradient(rgb(0 0 0 / 0.5) 0 0);
+}
+.v52[data-bg="clear"] :is(.dk-pane:hover > .dk-head, .dk-head[data-hover]) > .dk-title > .dk-pool::before { display: block; background: rgb(0 0 0 / 0.55); }
+
+/* --- separators: scored, and in the middle one eye of the braid (it goes with the line) --- */
+.v52 .dk-head:not([data-hot]) > .dk-head-line { box-shadow: 0 1px 0 var(--e-lip); }
+.v52 .dk-head > .dk-head-line::after {
+  content: ""; position: absolute; left: calc(50% - 9px); top: -3px; width: 18px; height: 7px;
+  background: color-mix(in srgb, var(--e-pen) 55%, transparent); mask: {{SEP_KNOT}} 0 0 / 100% 100% no-repeat;
+  filter: drop-shadow(0 1px 0 rgb(0 0 0 / 0.7));
+}
+.v52 .dk-head[data-hot] > .dk-head-line::after { display: none; }
+.v52 .dk-split > .dk-split-cap { box-shadow: 1px 0 0 var(--e-lip); }
+.v52[data-bg="clear"] .dk-head:not([data-hot]) > .dk-head-line { background: var(--e-score); }
+.v52 .dk-split[data-hot] > .dk-split-line { background: color-mix(in srgb, var(--dk-hot) 40%, transparent); }

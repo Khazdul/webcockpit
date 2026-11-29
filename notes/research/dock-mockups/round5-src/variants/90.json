@@ -1,0 +1,13 @@
+{
+  "id": "90",
+  "name": "Startmenyn",
+  "lede": "Dockan som startmenyns upplysta fönster: menyns fina linje med små romber som kant, lampans sken uppifrån, och rubriken blir en glasknapp under pekaren.",
+  "ideas": [
+    "Kanten (1) och skiljet (4): startmenyns tunna varma linje, den under ENTER MUME och mellan citatet och namnet, med en liten romb i hörnen, mitt på varje sträcka och mitt på skiljet.",
+    "Ytan (2): menyfönstrets glas, en varm mörk slöja med lampans ljusfläck uppifrån och fönstrets mörkare kanter; på glas över vädret samma slöja.",
+    "Rubriken (5) står fri som menyns rader; hovring (3, b): titeln blir en av startsidans glasknappar med ljus överkant, raden står still.",
+    "Ornament (6): bara rombarna. Lånar från startmenyn: linjen med romb, glasknappen, fönstrets sken och färgerna."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

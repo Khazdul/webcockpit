@@ -1,0 +1,98 @@
+/* 40 Iron idag: today's Iron (stage 83 part J), ported from src/layout/dock-themes/iron.css and
+ * docks.css as the reference for 41-46. Started from ref/31.css; what changed since:
+ * - the surface is the lantern window's light (two radial falls and the lift, the vignette as an
+ *   inset shadow), no fibres, no wash, no masks; glass keeps the full light; clear has none;
+ * - the band uses the real stops (metrics.ts at E 10, dpr 1): 2 px free, contour, game hairline,
+ *   body game half (shaded), body pane half (lit), pane hairline, contour, then the cast shadow;
+ * - each title on its small iron plate (the hood's iron, bevel and lettering), the title in
+ *   Cinzel mixed case (small caps) at 0.08em, 4 px right of the content's first column; the pool
+ *   of light is gone; the plate and its glow stay on clear;
+ * - the hover grip: brushed iron along the whole row, two layers of stretched noise (lit iron,
+ *   and black a little lower). In the client the dock layer inks the noise in the tint's colours;
+ *   here the inks are baked into the data URIs at Plain's values (a background image, no mask).
+ * Hand-written; no generator. */
+
+.v40 .dkf {
+  --gap: 0.8;                                    /* 2 px free + the 6 px band: the surface covers 2 px of the strip */
+  --i-pen: oklch(from var(--lamp) 0.8 calc(c * 0.75) h);
+  --i-lift: color-mix(in srgb, var(--lamp) 4%, transparent);
+  --i-body: var(--iron);
+  --i-lit: color-mix(in srgb, var(--iron-hi) 80%, transparent);
+  --i-dark: var(--iron-lo);
+  --i-contour: rgb(0 0 0 / 0.9);
+  --i-score: rgb(0 0 0 / 0.6);
+  --i-lip: color-mix(in srgb, var(--i-pen) 15%, transparent);
+  --dk-pool: transparent;
+  --dk-title: color-mix(in srgb, var(--lamp) 75%, #fff);
+}
+.v40[data-tint="black"] .dkf { --i-pen: oklch(from var(--lamp) 0.75 calc(c * 0.72) h); --i-lift: color-mix(in srgb, var(--lamp) 5.5%, transparent); }
+.v40[data-bg="clear"] .dkf { --i-score: color-mix(in srgb, var(--i-pen) 30%, transparent); --i-lip: rgb(0 0 0 / 0.55); }
+
+/* --- the window: the lantern's fall of light, once per dock, and its vignette --- */
+.v40 .dk-tex {
+  background:
+    radial-gradient(38% calc(2.6 * var(--cell-h)) at 50% 0, color-mix(in srgb, var(--lamp) 10%, transparent), transparent),
+    radial-gradient(120% 80% at 50% 28%, color-mix(in srgb, var(--lamp) 16%, transparent), color-mix(in srgb, var(--lamp) 5%, transparent) 55%, transparent 88%),
+    var(--i-lift);
+}
+.v40 .dk-light { box-shadow: inset 0 0 calc(1.3 * var(--cell-h)) var(--vignette); }
+.v40[data-bg="clear"] .dk-tex, .v40[data-bg="clear"] .dk-light { display: none; }
+
+/* --- the band, lying down (the game at the bottom). Stops from the bottom: p0 2 (after the free
+ * px), p1 3, p2 4, p3 5, p4 6, p5 7, p6 8; above p6 the surface and the band's cast shadow. --- */
+.v40 .dk-edge { --p0: 2px; --p1: 3px; --p2: 4px; --p3: 5px; --p4: 6px; --p5: 7px; --p6: 8px; --h-game: var(--i-dark); --h-pane: var(--i-lit); --i-cast: rgb(0 0 0 / 0.34) var(--p6), rgb(0 0 0 / 0.1) 100%; }
+.v40 .dk-edge:is([data-side="l"], [data-side="t"]) { --h-game: var(--i-lit); --h-pane: var(--i-dark); }
+.v40[data-bg="clear"] .dk-edge { --i-cast: transparent var(--p6); }
+.v40 .dk-edge[data-toward="dock"] { display: none; }
+.v40 .dk-edge > .dk-edge-bg {
+  inset: 0;
+  background:
+    linear-gradient(to top, transparent var(--p0), var(--i-contour) var(--p0) var(--p1), var(--h-game) var(--p1) var(--p2), transparent var(--p2) var(--p4), var(--h-pane) var(--p4) var(--p5), var(--i-contour) var(--p5) var(--p6), var(--i-cast)),
+    linear-gradient(to top, transparent var(--p1), rgb(0 0 0 / 0.12) var(--p1) var(--p3), rgb(255 255 255 / 0.07) var(--p3) var(--p5), transparent var(--p5)),
+    linear-gradient(to top, transparent var(--p1), var(--i-body) var(--p1) var(--p5), transparent var(--p5));
+}
+.v40 .dk-edge > .dk-edge-orn { display: none; }
+.v40 .dk-edge > .dk-edge-line { display: none; }
+.v40 .dk-edge[data-hot] > .dk-edge-line {
+  display: block; bottom: var(--p2); top: auto; height: 2px; background: var(--dk-hot);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--dk-hot) 75%, transparent);
+}
+
+/* --- the separators: scored, a dark line with a lit lower lip, the same from end to end --- */
+.v40 .dk-head:not([data-hot]) > .dk-head-line,
+.v40.scene[data-bg] .dk-head:not([data-hot]) > .dk-head-line { background: var(--i-score); box-shadow: 0 1px 0 var(--i-lip); }
+.v40 .dk-split > .dk-split-cap { background: var(--i-score); box-shadow: 1px 0 0 var(--i-lip); }
+.v40 .dk-split[data-hot] > .dk-split-line { background: color-mix(in srgb, var(--dk-hot) 40%, transparent); }
+
+/* --- the headings: the title on a small iron plate. The plate is the title's own box: it begins
+ * 2 px inside the pane, pads the title 0.7 cell, leaves a px free above and two below. --- */
+.v40 .dk-glyph { display: none; }
+.v40 .dk-title { margin-left: calc(2px - var(--cell-w)); }
+.v40.scene .dk-pane .dk-title-t {
+  position: relative; z-index: 0; box-sizing: border-box; display: flex; align-items: center; height: var(--cell-h);
+  padding: 0 calc(0.7 * var(--cell-w) - 0.08em) 1px calc(0.7 * var(--cell-w));
+  font: 700 11.75px/1 "Cinzel", Georgia, serif; letter-spacing: 0.08em; text-transform: none;
+  color: color-mix(in srgb, var(--lamp) 75%, #fff);
+  text-shadow: 0 0 4px color-mix(in srgb, var(--lamp) 85%, transparent), 0 0 10px color-mix(in srgb, var(--lamp) 45%, transparent);
+}
+.v40 .dk-title-t::before {
+  content: ""; position: absolute; z-index: -1; inset: 1px 1px 2px; border-radius: 3px; pointer-events: none;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(0 0 0 / 0.15)), var(--iron);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--iron-hi) 80%, transparent),
+    inset 0 -1px 0 var(--iron-hi),
+    0 0 0 1px rgb(0 0 0 / 0.9),
+    0 1px 3px rgb(0 0 0 / 0.5);
+}
+
+/* --- the hover row: shown on clear too (it is the grip, not a surface; empty at rest) --- */
+.v40.scene[data-bg="clear"] .dk-head > .dk-head-bg { display: block; }
+
+/* --- the hover grip: brushed iron along the whole row (long fine streaks in the lit iron and,
+ * 31 px down and 130 px along, the same streaks in black) --- */
+.v40 .dk-pane:hover > .dk-head > .dk-head-bg,
+.v40 .dk-head[data-hover] > .dk-head-bg {
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='76'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008 .55' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 .47 0 0 0 0 .43 0 0 0 0 .38 0 0 0 1.43 -.58'/%3E%3C/filter%3E%3Crect width='400' height='76' filter='url(%23g)'/%3E%3C/svg%3E") 0 0 / 400px 76px,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='76'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008 .55' numOctaves='2' seed='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.04 -.42'/%3E%3C/filter%3E%3Crect width='400' height='76' filter='url(%23g)'/%3E%3C/svg%3E") 130px 31px / 400px 76px;
+}

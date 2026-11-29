@@ -1,0 +1,13 @@
+{
+  "id": "121",
+  "name": "Kapitäler i linjen",
+  "lede": "Som 120, men titeln i linjen är satt i 61 Kapitäls små kapitäler i stället för appens Cinzel.",
+  "ideas": [
+    "Från 62 I linjen: hårlinjen genom raden, stumpen, ljuset nära titeln och pricken vid kanten.",
+    "Från 61 Kapitäl: titelns typsnitt (Cormorant SC, små kapitäler, lite större, med mjukt sken), den släta ytan och kanten mot spelet.",
+    "Från 63 Frost: vid hovring sex små knoppar mitt på raden; inget annat ändras."
+  ],
+  "changes": [2, 3, 4, 5, 6],
+  "edge": 1,
+  "edgeRow": 0.5
+}

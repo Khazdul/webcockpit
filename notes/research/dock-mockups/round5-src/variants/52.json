@@ -1,0 +1,14 @@
+{
+  "id": "52",
+  "name": "Knutkartusch",
+  "lede": "Rubriken ligger i en liten kartusch av snöre med en knut i varje ände, i stället för ljuset bakom titeln.",
+  "ideas": [
+    "Rubrikens ruta: ett snöre över och under titeln som möts i en spets och slutar i en liten ögla.",
+    "Hovring: kartuschen svarar, raden står still: snöret blir skarpare och tjockare, insidan mörkare, och den lyfts på en liten skugga.",
+    "Skiljet: den ristade linjen med ett av flätans ögon mitt på.",
+    "Ornament: en liten metallklämma håller flätans ände där den går ut i skärmkanten.",
+    "Ändrar: 3 (hovring), 4 (skilje), 5 (rubrikens ruta), 6 (ornament)."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

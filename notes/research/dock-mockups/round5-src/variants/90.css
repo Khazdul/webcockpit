@@ -1,0 +1,120 @@
+/* 90 Startmenyn: the start menu's lit window brought into the dock.
+ * - Edge: the menu's fine rule (the one under ENTER MUME and between the quote and its author):
+ *   a warm hairline on the surface's rim with a small inlaid diamond where the frame turns a
+ *   corner and one in the middle of each long stretch; it runs into the screen edge.
+ * - Surface: the menu window's glass: the lamp's hot spot from the top and its wide fall, a
+ *   warm dark veil (the window's rgba(14,11,9)), the window's inner vignette.
+ * - Separator: the same rule, faded at both ends, with a diamond in its middle.
+ * - Heading: nothing at rest (the menu's labels stand free); the title in the menu's ink.
+ * - Hover (b, the title box reacts): the title becomes one of the start page's glass buttons
+ *   (a glossy pane with a lit lip and a fine edge); the row itself stays still.
+ * Geometry (90.json): edge 1 cell, horizontal edge half a row (10 / 10 px). */
+
+.v90 .dkf {
+  --gap: 0.5;
+  /* the kit's colours, in the tint's lamp (Plain: the candle, i.e. the kit's own warm amber) */
+  --m-rule: color-mix(in srgb, var(--lamp) 46%, transparent);
+  --m-rule-soft: color-mix(in srgb, var(--lamp) 20%, transparent);
+  --m-dia-edge: color-mix(in srgb, var(--lamp) 55%, transparent);
+  --m-veil: color-mix(in srgb, oklch(from var(--lamp) 0.17 calc(c * 0.35) h) 42%, transparent);
+  --m-hot: color-mix(in srgb, var(--lamp) 14%, transparent);
+  --m-fall: color-mix(in srgb, var(--lamp) 8%, transparent);
+  --m-fall2: color-mix(in srgb, var(--lamp) 3%, transparent);
+  /* the inside */
+  --dk-title: color-mix(in srgb, var(--lamp) 68%, #fff);
+  --dk-title-glow: color-mix(in srgb, var(--lamp) 22%, transparent);
+  --dk-pool: color-mix(in srgb, var(--lamp) 9%, transparent);
+  --dk-pool-reach: var(--cell-w);
+  --dk-sep-lit: var(--m-rule-soft);
+  --dk-sep: var(--m-rule-soft);
+  /* the glass button (look-tokens.css --lk-glass-hot, in the lamp's hue) */
+  --m-glass: linear-gradient(180deg,
+    color-mix(in srgb, var(--lamp) 26%, transparent),
+    color-mix(in srgb, var(--lamp) 10%, transparent) 48%,
+    color-mix(in srgb, var(--lamp) 5%, transparent) 52%,
+    color-mix(in srgb, var(--lamp) 14%, transparent));
+  --m-glass-edge: color-mix(in srgb, var(--lamp) 42%, transparent);
+  --m-glass-lip: color-mix(in srgb, color-mix(in srgb, var(--lamp) 40%, #fff) 55%, transparent);
+  --m-on: color-mix(in srgb, var(--lamp) 30%, #fff);
+}
+
+/* --- the surface: the menu window. Its warm veil (tex), the lamp from the top of each dock and
+ * a wide fall below it (light), the window's inner vignette (over). --- */
+.v90 .dk-tex { background: var(--m-veil); }
+.v90 .dk-light {
+  background:
+    radial-gradient(60% calc(5 * var(--cell-h)) at 50% 0, var(--m-hot), transparent),
+    radial-gradient(130% 70% at 50% 22%, var(--m-fall), var(--m-fall2) 60%, transparent 92%);
+}
+.v90 .dk[data-dock="bottom"] .dk-light { background: radial-gradient(70% 120% at 50% 0, var(--m-fall), var(--m-fall2) 60%, transparent 92%); }
+.v90 .dk-over { box-shadow: inset 0 0 calc(2 * var(--cell-h)) rgb(0 0 0 / 0.35); }
+.v90[data-bg="glass"] .dk-tex { opacity: 0.8; }
+.v90[data-bg="glass"][data-behind="weather"] .dk-tex { opacity: 1; }
+.v90[data-bg="glass"][data-behind="weather"] .dk-over { box-shadow: inset 0 0 calc(2 * var(--cell-h)) rgb(0 0 0 / 0.25); }
+.v90[data-bg="clear"] .dk-tex, .v90[data-bg="clear"] .dk-light, .v90[data-bg="clear"] .dk-over { display: none; }
+
+/* --- the edge, lying down (pane side up, the game at the bottom): one warm hairline on the
+ * surface's rim and a dark one under it toward the game, so it reads on a bright sky. --- */
+.v90 .dk-edge-bg { inset: auto 0 calc(var(--g) - 1px) 0; height: 1px; background: rgb(0 0 0 / 0.5); }
+.v90 .dk-edge:not([data-hot]) > .dk-edge-line { bottom: var(--g); background: var(--m-rule); }
+.v90 .dk-edge[data-toward="dock"] > :is(.dk-edge-bg, .dk-edge-orn) { display: none; }
+/* the diamond in the middle of each stretch toward the game or the input row */
+.v90 .dk-edge-orn { display: none; }
+.v90 .dk-edge:not([data-arm], [data-toward="dock"]) > .dk-edge-orn {
+  display: block; inset: auto; left: calc(50% - 4px); bottom: calc(var(--g) - 3px); width: 7px; height: 7px;
+  box-sizing: border-box; transform: rotate(45deg);
+  background: var(--dk-base); border: 1px solid var(--m-dia-edge);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55);
+}
+.v90[data-bg="clear"] .dk-edge-orn { background: #000; }
+.v90 .dk-edge[data-hot] > .dk-edge-line { bottom: calc(var(--g) - 1px); }
+
+/* --- the joints: a diamond where the rule turns the corner (on the rule's crossing point: the
+ * rim is --g from the game, i.e. 5 px into a 10 px box from the game's sides) --- */
+.v90 .dk-joint > i { --d: 7px; }
+.v90 .dk-joint > i::before {
+  content: ""; position: absolute; width: var(--d); height: var(--d); box-sizing: border-box;
+  left: calc(var(--jx) - var(--d) / 2); top: calc(var(--jy) - var(--d) / 2);
+  transform: rotate(45deg);
+  background: var(--dk-base); border: 1px solid var(--m-dia-edge);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55);
+}
+.v90 .dk-joint[data-corner="tl"] > i { --jx: calc(100% - 5px); --jy: calc(100% - 5px); }
+.v90 .dk-joint[data-corner="tr"] > i { --jx: 5px; --jy: calc(100% - 5px); }
+.v90 .dk-joint[data-corner="bl"] > i { --jx: calc(100% - 5px); --jy: 5px; }
+.v90 .dk-joint[data-corner="br"] > i { --jx: 5px; --jy: 5px; }
+.v90 .dk-joint[data-corner="in"] > i { --jx: 5px; --jy: 50%; }
+.v90 .dk-joint[data-corner="in"] > i::before { display: none; }
+.v90[data-bg="clear"] .dk-joint > i::before { background: #000; }
+
+/* --- the separator: the menu's rule, faded at both ends, a diamond in its middle --- */
+.v90 .dk-head:not([data-hot]) > .dk-head-line {
+  background: linear-gradient(90deg, transparent, var(--m-rule-soft) 18%, var(--m-rule-soft) 82%, transparent);
+}
+.v90 .dk-head:not([data-first], [data-under-edge]) > .dk-head-line::after {
+  content: ""; position: absolute; left: calc(50% - 2.5px); top: -2px; width: 5px; height: 5px; box-sizing: border-box;
+  transform: rotate(45deg); background: var(--dk-base); border: 1px solid color-mix(in srgb, var(--lamp) 38%, transparent);
+}
+.v90 .dk-head[data-hot] > .dk-head-line::after { display: none; }
+.v90[data-border="off"] .dk-head > .dk-head-line::after { display: none; }
+.v90[data-bg="clear"] .dk-head > .dk-head-line::after { background: #000; }
+.v90 .dk-split:not([data-hot]) > .dk-split-cap { background: transparent; }
+
+/* --- the heading: the menu label's type. --- */
+.v90 .dk-title-t { letter-spacing: 0.16em; }
+
+/* --- hover: the title becomes a glass button; the light behind it is the button. --- */
+.v90 .dk-pane:hover > .dk-head .dk-pool, .v90 .dk-head[data-hover] .dk-pool {
+  display: block; left: calc(-0.55 * var(--cell-w)); right: calc(-0.7 * var(--cell-w)); top: 2px; bottom: 2px;
+  border-radius: 3px;
+  background: var(--m-glass);
+  box-shadow:
+    inset 0 1px 0 var(--m-glass-lip),
+    inset 0 0 0 1px var(--m-glass-edge),
+    0 1px 2px rgb(0 0 0 / 0.55);
+}
+.v90 .dk-pane:hover > .dk-head .dk-title-t, .v90 .dk-head[data-hover] .dk-title-t {
+  color: var(--m-on); text-shadow: 0 1px 1px rgb(0 0 0 / 0.6);
+}
+.v90 .dk-btn { color: color-mix(in srgb, var(--lamp) 55%, var(--dk-ink-dim)); }
+.v90 .dk-btn:hover { color: var(--m-on); }

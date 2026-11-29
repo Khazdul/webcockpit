@@ -1,0 +1,123 @@
+/* 42 Fliken: the plate becomes a tab that hangs from the separator. The scored separator is
+ * replaced by a thin iron wire (a lit px over a dark one) and each title's plate hangs from it:
+ * flat on top, joined to the wire, round at the bottom. On hover the row stays still and the tab
+ * reacts: it drops a px, its lower edge catches the light and the lettering sharpens.
+ * Assembled from 40's rules plus its own (the second half of this file); edit either half. */
+
+/* ===== 40's rules (Iron idag), copied and rescoped; this variant's own rules follow below. ===== */
+.v42 .dkf {
+  --gap: 0.8;                                    /* 2 px free + the 6 px band: the surface covers 2 px of the strip */
+  --i-pen: oklch(from var(--lamp) 0.8 calc(c * 0.75) h);
+  --i-lift: color-mix(in srgb, var(--lamp) 4%, transparent);
+  --i-body: var(--iron);
+  --i-lit: color-mix(in srgb, var(--iron-hi) 80%, transparent);
+  --i-dark: var(--iron-lo);
+  --i-contour: rgb(0 0 0 / 0.9);
+  --i-score: rgb(0 0 0 / 0.6);
+  --i-lip: color-mix(in srgb, var(--i-pen) 15%, transparent);
+  --dk-pool: transparent;
+  --dk-title: color-mix(in srgb, var(--lamp) 75%, #fff);
+}
+.v42[data-tint="black"] .dkf { --i-pen: oklch(from var(--lamp) 0.75 calc(c * 0.72) h); --i-lift: color-mix(in srgb, var(--lamp) 5.5%, transparent); }
+.v42[data-bg="clear"] .dkf { --i-score: color-mix(in srgb, var(--i-pen) 30%, transparent); --i-lip: rgb(0 0 0 / 0.55); }
+
+/* --- the window: the lantern's fall of light, once per dock, and its vignette --- */
+.v42 .dk-tex {
+  background:
+    radial-gradient(38% calc(2.6 * var(--cell-h)) at 50% 0, color-mix(in srgb, var(--lamp) 10%, transparent), transparent),
+    radial-gradient(120% 80% at 50% 28%, color-mix(in srgb, var(--lamp) 16%, transparent), color-mix(in srgb, var(--lamp) 5%, transparent) 55%, transparent 88%),
+    var(--i-lift);
+}
+.v42 .dk-light { box-shadow: inset 0 0 calc(1.3 * var(--cell-h)) var(--vignette); }
+.v42[data-bg="clear"] .dk-tex, .v42[data-bg="clear"] .dk-light { display: none; }
+
+/* --- the band, lying down (the game at the bottom). Stops from the bottom: p0 2 (after the free
+ * px), p1 3, p2 4, p3 5, p4 6, p5 7, p6 8; above p6 the surface and the band's cast shadow. --- */
+.v42 .dk-edge { --p0: 2px; --p1: 3px; --p2: 4px; --p3: 5px; --p4: 6px; --p5: 7px; --p6: 8px; --h-game: var(--i-dark); --h-pane: var(--i-lit); --i-cast: rgb(0 0 0 / 0.34) var(--p6), rgb(0 0 0 / 0.1) 100%; }
+.v42 .dk-edge:is([data-side="l"], [data-side="t"]) { --h-game: var(--i-lit); --h-pane: var(--i-dark); }
+.v42[data-bg="clear"] .dk-edge { --i-cast: transparent var(--p6); }
+.v42 .dk-edge[data-toward="dock"] { display: none; }
+.v42 .dk-edge > .dk-edge-bg {
+  inset: 0;
+  background:
+    linear-gradient(to top, transparent var(--p0), var(--i-contour) var(--p0) var(--p1), var(--h-game) var(--p1) var(--p2), transparent var(--p2) var(--p4), var(--h-pane) var(--p4) var(--p5), var(--i-contour) var(--p5) var(--p6), var(--i-cast)),
+    linear-gradient(to top, transparent var(--p1), rgb(0 0 0 / 0.12) var(--p1) var(--p3), rgb(255 255 255 / 0.07) var(--p3) var(--p5), transparent var(--p5)),
+    linear-gradient(to top, transparent var(--p1), var(--i-body) var(--p1) var(--p5), transparent var(--p5));
+}
+.v42 .dk-edge > .dk-edge-orn { display: none; }
+.v42 .dk-edge > .dk-edge-line { display: none; }
+.v42 .dk-edge[data-hot] > .dk-edge-line {
+  display: block; bottom: var(--p2); top: auto; height: 2px; background: var(--dk-hot);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--dk-hot) 75%, transparent);
+}
+
+/* --- the separators: scored, a dark line with a lit lower lip, the same from end to end --- */
+.v42 .dk-head:not([data-hot]) > .dk-head-line,
+.v42.scene[data-bg] .dk-head:not([data-hot]) > .dk-head-line { background: var(--i-score); box-shadow: 0 1px 0 var(--i-lip); }
+.v42 .dk-split > .dk-split-cap { background: var(--i-score); box-shadow: 1px 0 0 var(--i-lip); }
+.v42 .dk-split[data-hot] > .dk-split-line { background: color-mix(in srgb, var(--dk-hot) 40%, transparent); }
+
+/* --- the headings: the title on a small iron plate. The plate is the title's own box: it begins
+ * 2 px inside the pane, pads the title 0.7 cell, leaves a px free above and two below. --- */
+.v42 .dk-glyph { display: none; }
+.v42 .dk-title { margin-left: calc(2px - var(--cell-w)); }
+.v42.scene .dk-pane .dk-title-t {
+  position: relative; z-index: 0; box-sizing: border-box; display: flex; align-items: center; height: var(--cell-h);
+  padding: 0 calc(0.7 * var(--cell-w) - 0.08em) 1px calc(0.7 * var(--cell-w));
+  font: 700 11.75px/1 "Cinzel", Georgia, serif; letter-spacing: 0.08em; text-transform: none;
+  color: color-mix(in srgb, var(--lamp) 75%, #fff);
+  text-shadow: 0 0 4px color-mix(in srgb, var(--lamp) 85%, transparent), 0 0 10px color-mix(in srgb, var(--lamp) 45%, transparent);
+}
+.v42 .dk-title-t::before {
+  content: ""; position: absolute; z-index: -1; inset: 1px 1px 2px; border-radius: 3px; pointer-events: none;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(0 0 0 / 0.15)), var(--iron);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--iron-hi) 80%, transparent),
+    inset 0 -1px 0 var(--iron-hi),
+    0 0 0 1px rgb(0 0 0 / 0.9),
+    0 1px 3px rgb(0 0 0 / 0.5);
+}
+
+/* --- the hover row: shown on clear too (it is the grip, not a surface; empty at rest) --- */
+.v42.scene[data-bg="clear"] .dk-head > .dk-head-bg { display: block; }
+
+/* ===== 42's own rules ===== */
+.v42 .dkf {
+  --w-lit: color-mix(in srgb, var(--iron-hi) 85%, var(--lamp) 15%);
+  --w-dark: rgb(0 0 0 / 0.85);
+}
+/* --- the separator: an iron wire, 2 px, the same from end to end (also across the split) --- */
+.v42 .dk-head:not([data-hot]) > .dk-head-line,
+.v42.scene[data-bg] .dk-head:not([data-hot]) > .dk-head-line { z-index: 1; height: 3px; background: linear-gradient(var(--w-dark) 0 1px, var(--w-lit) 1px 2px, var(--iron-lo) 2px); box-shadow: 0 1px 1px rgb(0 0 0 / 0.4); }
+.v42 .dk-split > .dk-split-cap { width: 3px; background: linear-gradient(90deg, var(--w-dark) 0 1px, var(--w-lit) 1px 2px, var(--iron-lo) 2px); box-shadow: none; }
+
+/* --- the tab: flat on top, flush with the row's top (the wire), round below --- */
+.v42 .dk-title-t::before {
+  inset: 0 1px 2px; border-radius: 0 0 4px 4px;
+  background: linear-gradient(180deg, rgb(0 0 0 / 0.12), rgb(255 255 255 / 0.05) 70%, rgb(0 0 0 / 0.1)), var(--iron);
+  box-shadow:
+    inset 0 -1px 0 color-mix(in srgb, var(--iron-hi) 90%, transparent),
+    1px 0 0 rgb(0 0 0 / 0.9), -1px 0 0 rgb(0 0 0 / 0.9), 0 1px 0 rgb(0 0 0 / 0.9),
+    0 2px 3px rgb(0 0 0 / 0.45);
+  transition: bottom 90ms ease-out;
+}
+/* a first pane has no wire: its tab hangs from the dock's top (the screen edge or the band) */
+
+/* --- hover: the tab reacts, the row stays --- */
+.v42 .dk-pane:hover > .dk-head .dk-title-t::before,
+.v42 .dk-head[data-hover] .dk-title-t::before {
+  bottom: 1px;
+  background: linear-gradient(180deg, rgb(0 0 0 / 0.08), rgb(255 255 255 / 0.09) 70%, rgb(0 0 0 / 0.06)), var(--iron);
+  box-shadow:
+    inset 0 -1px 0 color-mix(in srgb, var(--i-pen) 55%, transparent),
+    inset 1px 0 0 color-mix(in srgb, var(--iron-hi) 60%, transparent),
+    inset -1px 0 0 color-mix(in srgb, var(--iron-hi) 60%, transparent),
+    1px 0 0 #000, -1px 0 0 #000, 0 1px 0 #000,
+    2px 0 0 color-mix(in srgb, var(--i-pen) 40%, transparent), -2px 0 0 color-mix(in srgb, var(--i-pen) 40%, transparent), 0 2px 0 color-mix(in srgb, var(--i-pen) 40%, transparent),
+    0 3px 3px rgb(0 0 0 / 0.55);
+}
+.v42.scene .dk-pane:hover > .dk-head .dk-title-t,
+.v42.scene .dk-head[data-hover] .dk-title-t {
+  color: color-mix(in srgb, var(--lamp) 55%, #fff);
+  text-shadow: 0 0 3px color-mix(in srgb, var(--lamp) 55%, transparent), 0 1px 0 rgb(0 0 0 / 0.6);
+}

@@ -1,0 +1,13 @@
+{
+  "id": "60",
+  "name": "Light idag",
+  "lede": "Referensen: dagens riktiga Light i klienten, så som den ser ut nu, att jämföra de andra med.",
+  "ideas": [
+    "En tyst tänd hårlinje mot spelet, runt hörnen och ut i skärmkanten; ytan är linjens sken med lite korn och skugga mot skärmkanterna.",
+    "Rubriker i Cinzel som i appen (versal + kapitäler), utan ljuspöl; en jämn, mycket svag avdelare.",
+    "Hovring: hela rubrikraden får ett grovt korn i lampans ton och i skugga (dagens grepp)."
+  ],
+  "changes": [],
+  "edge": 1,
+  "edgeRow": 0.5
+}

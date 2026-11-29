@@ -1,0 +1,34 @@
+/* 112 Braid, bräda: today's Braid (50) with 81 Fängelsevägg's heading box: each title on a small
+ * board of planed wood with a band at each end. On Braid the bands are not iron but the braid's
+ * pen laid over dark metal (lit edge in the pen's colour), the wood is a dark stain that leans a
+ * little toward the tint's lamp, and the title is in a pale tone of the pen, so the board reads
+ * as part of the braid's set. 81's hover (the iron strap to the buttons) is dropped; the hover is
+ * 110's knotted cord. Braid's paper, braid and separators stay. */
+
+{{>braid}}
+.v112 .dkf {
+  --wood: color-mix(in oklab, oklch(0.36 0.05 60) 65%, oklch(from var(--lamp) 0.36 calc(c * 0.4) h));
+  --wood-dk: color-mix(in oklab, var(--wood) 70%, #000);
+  --fe: oklch(from var(--e-pen) 0.46 calc(c * 0.55) h);
+  --fe-hi: oklch(from var(--e-pen) 0.74 calc(c * 0.8) h);
+  --fe-lo: oklch(from var(--e-pen) 0.3 calc(c * 0.5) h);
+  --dk-title: oklch(from var(--e-pen) 0.9 calc(c * 0.45) h);
+  --dk-title-glow: transparent;
+}
+
+/* --- the heading (81): a small board with a band at each end, as high as the row --- */
+.v112 .dk-title > .dk-pool {
+  top: 1px; bottom: 0; left: -0.8em; right: -0.8em;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.8) 0 1px, var(--fe-hi) 1px 2px, var(--fe) 2px 5px, rgb(0 0 0 / 0.8) 5px 6px, transparent 6px calc(100% - 6px), rgb(0 0 0 / 0.8) calc(100% - 6px) calc(100% - 5px), var(--fe) calc(100% - 5px) calc(100% - 2px), var(--fe-lo) calc(100% - 2px) calc(100% - 1px), rgb(0 0 0 / 0.8) calc(100% - 1px)),
+    linear-gradient(to bottom, rgb(255 230 190 / 0.08), transparent 35%, rgb(0 0 0 / 0.3)),
+    repeating-linear-gradient(to bottom, var(--wood) 0 2px, color-mix(in oklab, var(--wood) 60%, var(--wood-dk)) 2px 3px, var(--wood) 3px 5px, var(--wood-dk) 5px 6px),
+    var(--wood);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.75);
+}
+.v112 .dk-title-t { text-shadow: 0 1px 1px rgb(0 0 0 / 0.9); }
+.v112[data-bg="clear"] .dk-title-t { text-shadow: 0 0 2px #000, 0 0 5px #000, 0 1px 1px #000; }
+.v112 .dk-btn { color: color-mix(in srgb, var(--dk-title) 60%, var(--dk-ink-dim)); }
+
+{{>_grip.part}}
+.v112 .dkf { --mark: {{KNOTS}}; --mark-w: 18px; --mark-h: 6px; }

@@ -1,0 +1,13 @@
+{
+  "id": "70",
+  "name": "Alvsilver",
+  "lede": "Kallt silver som i Lothlórien: en tunn silverlinje mot spelet med en smal ranka bredvid, ett månljus över ytan och titeln i en spetsbågad kartusch.",
+  "ideas": [
+    "Ändrar 1, 2, 3, 5 och 6. Kanten: en silverlinje och en ranka med blad, ända ut i skärmkanten och runt hörnen; i fogarna en liten bladros.",
+    "Ytan: slät, med ett svagt månsken uppifrån höger och ett långt diagonalt skimmer.",
+    "Rubriken: titeln i tunna kapitäler inuti en kartusch med spetsiga ändar. Hovra: kartuschen skärps (ljusare kontur, mörk skugga under), raden står still.",
+    "Skiljelinjen: en silverhårlinje som tonar in och ut i båda ändar."
+  ],
+  "edge": 2,
+  "edgeRow": 1
+}

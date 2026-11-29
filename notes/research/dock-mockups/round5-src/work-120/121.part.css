@@ -1,0 +1,19 @@
+/* 121: Kapitäler i linjen. 120 with one thing changed: the title in the line is 61 Kapitäl's
+ * (Cormorant SC small capitals, a little larger, with its soft halo) instead of today's Cinzel,
+ * so the whole heading is drawn from the same pair the surface comes from. Surface and edge from
+ * 61, the line from 62, the hover 63's studs as is; no other hover change. */
+@include 61-surface
+@include 62-line
+
+/* --- from 61 Kapitäl, (5): the title's face --- */
+.vNN .dk-title-t {
+  font: 400 calc(var(--cell-h) * 17 / 19)/1 "Cormorant SC", Georgia, serif;
+  letter-spacing: 0.07em;
+  text-transform: none;               /* a capital and small capitals */
+  font-weight: 600;                   /* the face is regular only: synthetic bold, so it holds on glass */
+  padding-top: 0;
+  text-shadow: 0 0 calc(0.4 * var(--cell-h)) var(--dk-title-glow);
+}
+.vNN[data-bg="clear"] .dk-title-t { text-shadow: 0 0 2px #000, 0 0 5px #000, 0 1px 1px #000; }
+
+@include 63-studs

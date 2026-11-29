@@ -1,0 +1,13 @@
+{
+  "id": "61",
+  "name": "Kapitäl",
+  "lede": "Rubriken är bara typografi: kapitäler med en hårlinje som löper ut åt höger, och hovring som ett mjukt skuggband.",
+  "ideas": [
+    "Titeln i Cormorant SC, små kapitäler, med en tunn linje från titeln åt höger som dör ut.",
+    "Hovring: raden får ett mjukt band av skugga, mörkast i mitten; inget mönster, inget ljus.",
+    "Ytan är slät: bara linjens sken och skuggan mot skärmkanterna, utan korn och färgslöja."
+  ],
+  "changes": [2, 3, 5],
+  "edge": 1,
+  "edgeRow": 0.5
+}

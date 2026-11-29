@@ -1,0 +1,13 @@
+{
+  "id": "42",
+  "name": "Fliken",
+  "lede": "Plattan blir en flik som hänger i skiljelinjen, och skiljelinjen blir en tunn järntråd.",
+  "ideas": [
+    "Ändrar 3, 4 och 5.",
+    "Skilje: en järntråd, två-tre pixlar med en belyst rad, i stället för den ristade linjen.",
+    "Rubriken: plattan är rak upptill och sitter ihop med tråden, rundad nertill.",
+    "Hovring: raden står still, fliken sänks en pixel, får en ljus kant och skarpare text."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

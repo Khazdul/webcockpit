@@ -1,0 +1,13 @@
+{
+  "id": "32",
+  "name": "Flätband",
+  "lede": "En kraftig graverad fläta som svävar över spelet, kring ett nästan slätt mörkt papper.",
+  "ideas": [
+    "Flätan: tjocka parter och stora ögon på en cell, så att över och under syns på håll.",
+    "Papperet: nästan jämnt, med en långsam mjuk lavering och en aning fiber.",
+    "Flätan svävar över spelet: ingen list på spelsidan, och papperet under den är skuret efter flätans egen kontur, även runt hörnen.",
+    "Skilje mellan staplade rutor är ristade linjer: en mörk linje med en ljus underkant."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

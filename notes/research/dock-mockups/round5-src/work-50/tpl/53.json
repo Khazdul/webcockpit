@@ -1,0 +1,14 @@
+{
+  "id": "53",
+  "name": "Läder och söm",
+  "lede": "Dockan blir mörkt läder med sömmar, och hovringen ett grepp som ser ut som en sydd rem.",
+  "ideas": [
+    "Ytan: mörkt läder med fin narv och en långsam flammighet, i dockans färgton.",
+    "Rubriken: titeln ligger på ett litet läderband med kluvna ändar och en sydd fåll.",
+    "Hovring: raden blir lite mörkare och får en rad stygn längs över- och underkanten, som en rem man tar i.",
+    "Skiljet är en söm, och kantlinjen mot rutorna ett löpande stygn; flätan är densamma.",
+    "Ändrar: 1 (kantlinjen), 2 (bakgrund), 3 (hovring), 4 (skilje), 5 (rubrikens ruta)."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

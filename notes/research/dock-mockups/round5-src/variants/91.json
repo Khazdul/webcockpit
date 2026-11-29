@@ -1,0 +1,13 @@
+{
+  "id": "91",
+  "name": "Menyraden",
+  "lede": "Dockan i menyradens spökstil: grå, skarp och platt, med menyradens lodstreck efter rubriken och dess mjuka vita tvätt under pekaren.",
+  "ideas": [
+    "Kanten (1): en enda skarp grå hårlinje utan sken; en liten ring som menyradens klocka i hörnen och där inmatningsraden slutar.",
+    "Ytan (2): platt som menyns paneler, utan ljus och utan värme; på glas en neutral rök så att texten läses.",
+    "Rubriken (5): titeln avslutas av ett av menyradens lodräta streck, som en grupp i menyraden. Skiljet (4): en jämn grå linje utan tänd ände.",
+    "Hovring (3, a): menyradens vita tvätt med rundade hörn över hela raden, titeln blir vit; knapparna får egen tvätt. Lånar: menyradens grå, streck, tvätt och klockring."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

@@ -1,0 +1,135 @@
+/* 93 Lyktshuven: the dock as one big lantern pane (layout.css .wc-pane-frame, ADR 0123 "Lykta").
+ * - Edge: the lantern's iron band (a dark seam on the window's side, a lit and a shadowed hairline
+ *   round the iron, a dark contour, and the lantern's small lamp glow on the game's side); at every
+ *   corner of the frame the lantern's corner bracket (brighter iron, ending in a dark hairline)
+ *   and a lamp-lit rivet, and a rivet where the band runs into the screen.
+ * - Surface: the lantern window: the tint's fill, the lamp's wide fall from the top, the window's
+ *   vignette round the dock, and a hot spot under every hood, as under the lantern's hood.
+ * - Heading box: the hood. Each title sits on a small iron hood that hangs from the separator,
+ *   rounded below, a recessed rivet each side, the title in the lamp's colour as if lit through it.
+ * - Separator: the band's thin cousin: a dark line with a lit iron lip; the hoods hang from it.
+ * - Hover (b, the title box reacts): the hood is polished to the start menu's lacquered plate (a
+ *   mirror horizon, a lit top edge, one specular spot, bright rivets); the row stays still.
+ * Geometry (93.json): edge 1 cell, horizontal edge half a row (10 / 10 px). */
+
+.v93 .dkf {
+  --gap: 0.3;
+  --h-lit: color-mix(in srgb, var(--iron-hi) 80%, transparent);
+  --h-rivet: radial-gradient(circle closest-side, var(--iron-lo) 0 52%, color-mix(in srgb, var(--iron-hi) 85%, transparent) 70%, transparent 96%);
+  --h-lamp-rivet: radial-gradient(circle closest-side, color-mix(in srgb, var(--lamp) 70%, #fff) 0 30%, var(--iron-lo) 52% 74%, transparent 96%);
+  --h-bracket: linear-gradient(var(--iron-hi), color-mix(in srgb, var(--iron-hi) 65%, var(--iron)));
+  --dk-pool: transparent;
+  --dk-title: color-mix(in srgb, var(--lamp) 75%, #fff);
+  --dk-title-glow: color-mix(in srgb, var(--lamp) 60%, transparent);
+  --dk-sep-lit: rgb(0 0 0 / 0.8);
+  --dk-sep: rgb(0 0 0 / 0.8);
+}
+
+/* --- the surface: the lantern window --- */
+.v93 .dk-tex { background: radial-gradient(120% 80% at 50% 0, color-mix(in srgb, var(--lamp) 9%, transparent), color-mix(in srgb, var(--lamp) 3%, transparent) 55%, transparent 88%); }
+.v93 .dk-light { box-shadow: inset 0 0 calc(1.3 * var(--cell-h)) var(--vignette); }
+.v93 .dk-pane::before {
+  content: ""; position: absolute; left: 0; right: 0; top: 0; height: calc(3 * var(--cell-h)); pointer-events: none;
+  background: radial-gradient(calc(5.5 * var(--cell-w)) calc(2.6 * var(--cell-h)) at calc(5.5 * var(--cell-w)) 0, color-mix(in srgb, var(--lamp) 14%, transparent), transparent);
+}
+.v93[data-bg="glass"][data-behind="weather"] .dk-light { box-shadow: inset 0 0 calc(1.3 * var(--cell-h)) rgb(0 0 0 / 0.35); }
+.v93[data-bg="clear"] .dk-tex, .v93[data-bg="clear"] .dk-light, .v93[data-bg="clear"] .dk-pane::before { display: none; }
+
+/* --- the edge, lying down (the window up, the game at the bottom): y 0 a dark seam, y 1 the lit
+ * (or shadowed) hairline, y 2..4 iron with the lantern's sheen, y 5 the other hairline, y 6 the
+ * dark contour, y 7 the lamp's small glow toward the game. The light comes from the screen's top
+ * left, so the lit hairline swaps sides with the strip's side. --- */
+.v93 .dk-edge { --hA: var(--h-lit); --hB: var(--iron-lo); --body: var(--iron); }
+.v93 .dk-edge:is([data-side="l"], [data-side="t"]) { --hA: var(--iron-lo); --hB: var(--h-lit); }
+.v93 .dk-edge-bg {
+  inset: 0;
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / 0.9) 0 1px, var(--hA) 1px 2px, transparent 2px 5px, var(--hB) 5px 6px, rgb(0 0 0 / 0.9) 6px 7px, color-mix(in srgb, var(--lamp) 16%, transparent) 7px 8px, transparent 8px),
+    linear-gradient(to bottom, transparent 2px, rgb(255 255 255 / 0.08) 2px 3px, rgb(0 0 0 / 0.14) 4px 5px, transparent 5px),
+    linear-gradient(to bottom, transparent 1px, var(--body) 1px 6px, transparent 6px);
+}
+.v93 .dk-edge:not([data-hot]) > .dk-edge-line { display: none; }
+.v93 .dk-edge[data-hot] > .dk-edge-line { bottom: auto; top: 3px; }
+.v93 .dk-edge[data-toward="dock"] > :is(.dk-edge-bg, .dk-edge-orn) { display: none; }
+/* the corner bracket: the arms in the joints are brighter iron, and so is the strip's first
+ * 13 px out of a joint, ending in a dark hairline */
+.v93 .dk-edge[data-arm] { --body: var(--iron-hi); }
+.v93 .dk-edge-orn { --ea: none; --eb: none; background: var(--ea), var(--eb); }
+.v93 .dk-edge[data-meets-a="joint"]:not([data-toward="dock"]) > .dk-edge-orn {
+  --ea: linear-gradient(90deg, color-mix(in srgb, var(--iron-hi) 75%, var(--iron)) 0 12px, rgb(0 0 0 / 0.75) 12px 13px, transparent 13px) 0 2px / 13px 3px no-repeat;
+}
+.v93 .dk-edge[data-meets-b="joint"]:not([data-toward="dock"]) > .dk-edge-orn {
+  --eb: linear-gradient(270deg, color-mix(in srgb, var(--iron-hi) 75%, var(--iron)) 0 12px, rgb(0 0 0 / 0.75) 12px 13px, transparent 13px) 100% 2px / 13px 3px no-repeat;
+}
+/* a lamp-lit rivet where the band runs into the screen */
+.v93 .dk-edge[data-meets-a="screen"]:not([data-toward="dock"]) > .dk-edge-orn { --ea: var(--h-lamp-rivet) 4px 1px / 5px 5px no-repeat; }
+.v93 .dk-edge[data-meets-b="screen"]:not([data-toward="dock"]) > .dk-edge-orn { --eb: var(--h-lamp-rivet) calc(100% - 4px) 1px / 5px 5px no-repeat; }
+
+/* --- the joints: a lamp-lit rivet on the band's corner (3.5 px into the band from the window) --- */
+.v93 .dk-joint > i::before {
+  content: ""; position: absolute; width: 5px; height: 5px;
+  left: calc(var(--jx) - 2.5px); top: calc(var(--jy) - 2.5px); background: var(--h-lamp-rivet);
+}
+.v93 .dk-joint[data-corner="tl"] > i { --jx: calc(100% - 6.5px); --jy: calc(100% - 6.5px); }
+.v93 .dk-joint[data-corner="tr"] > i { --jx: 6.5px; --jy: calc(100% - 6.5px); }
+.v93 .dk-joint[data-corner="bl"] > i { --jx: calc(100% - 6.5px); --jy: 6.5px; }
+.v93 .dk-joint[data-corner="br"] > i { --jx: 6.5px; --jy: 6.5px; }
+.v93 .dk-joint[data-corner="in"] > i::before { display: none; }
+
+/* --- the separator: a dark line with a lit iron lip; the hoods hang from it --- */
+.v93 .dk-head:not([data-hot]) > .dk-head-line { background: rgb(0 0 0 / 0.8); box-shadow: 0 1px 0 color-mix(in srgb, var(--iron-hi) 55%, transparent); }
+.v93 .dk-split:not([data-hot]) > .dk-split-cap { background: rgb(0 0 0 / 0.8); box-shadow: 1px 0 0 color-mix(in srgb, var(--iron-hi) 40%, transparent); }
+.v93[data-bg="clear"] .dk-head:not([data-hot]) > .dk-head-line { background: color-mix(in srgb, var(--iron-hi) 90%, transparent); box-shadow: 0 1px 0 rgb(0 0 0 / 0.6); }
+
+/* --- the hood: on the title box. It starts 3 px in from the pane's side (the text moves 3 px). --- */
+.v93 .dk-title {
+  --hood-d: max(3px, calc(0.34 * var(--cell-w)));
+  align-self: flex-start; height: calc(var(--cell-h) - 2px); box-sizing: border-box;
+  margin-left: calc(-1 * var(--cell-w) + 3px); padding: 0 calc(1.3 * var(--cell-w)) 0 calc(1.3 * var(--cell-w));
+  border-radius: 0 0 6px 6px;
+  background:
+    var(--h-rivet) left calc(0.62 * var(--cell-w) - var(--hood-d) / 2) top 50% / var(--hood-d) var(--hood-d) no-repeat,
+    var(--h-rivet) right calc(0.62 * var(--cell-w) - var(--hood-d) / 2) top 50% / var(--hood-d) var(--hood-d) no-repeat,
+    linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(0 0 0 / 0.15)),
+    var(--iron);
+  box-shadow:
+    inset 0 1px 0 rgb(0 0 0 / 0.9),
+    inset 0 2px 0 var(--h-lit),
+    inset 0 -1px 0 var(--iron-hi),
+    0 0 0 1px rgb(0 0 0 / 0.9),
+    0 2px 5px rgb(0 0 0 / 0.5);
+  clip-path: inset(0 -8px -8px -8px);
+}
+.v93 .dk-title-t {
+  letter-spacing: 0.08em; padding-top: 1px;
+  text-shadow: 0 0 4px color-mix(in srgb, var(--lamp) 85%, transparent), 0 0 10px color-mix(in srgb, var(--lamp) 45%, transparent);
+}
+/* Clear keeps the hood (it is the lantern's iron, not a light): only the base's dark title shadow goes. */
+.v93[data-bg="clear"] .dk-title-t { text-shadow: 0 0 4px color-mix(in srgb, var(--lamp) 70%, transparent), 0 1px 1px #000; }
+
+/* --- hover: the hood polished to the start menu's lacquered plate --- */
+.v93 .dk-pane:hover > .dk-head > .dk-title, .v93 .dk-head[data-hover] > .dk-title {
+  --hood-d: max(4px, calc(0.42 * var(--cell-w)));
+  background:
+    radial-gradient(circle at 36% 30%, #fff6e4 0 12%, color-mix(in srgb, var(--lamp) 60%, var(--iron-hi)) 26%, var(--iron) 62%, #0b0807 100%) left calc(0.62 * var(--cell-w) - var(--hood-d) / 2) top 50% / var(--hood-d) var(--hood-d) no-repeat,
+    radial-gradient(circle at 36% 30%, #fff6e4 0 12%, color-mix(in srgb, var(--lamp) 60%, var(--iron-hi)) 26%, var(--iron) 62%, #0b0807 100%) right calc(0.62 * var(--cell-w) - var(--hood-d) / 2) top 50% / var(--hood-d) var(--hood-d) no-repeat,
+    radial-gradient(34% 70% at 30% 8%, rgb(255 247 232 / 0.42), rgb(255 236 206 / 0.12) 40%, transparent 72%),
+    linear-gradient(104deg, transparent 58%, rgb(255 240 220 / 0.12) 62%, transparent 70%),
+    linear-gradient(180deg,
+      oklch(from var(--iron-hi) calc(l + 0.1) c h) 0%,
+      var(--iron-hi) 30%, var(--iron) 46%, oklch(from var(--iron-lo) calc(l - 0.07) c h) 53%,
+      var(--iron) 70%, var(--iron-hi) 92%, oklch(from var(--iron-hi) calc(l + 0.05) c h) 100%);
+  box-shadow:
+    inset 0 1px 0 rgb(0 0 0 / 0.9),
+    inset 0 2px 0 color-mix(in srgb, color-mix(in srgb, var(--lamp) 35%, #fff) 80%, transparent),
+    inset 0 -1px 0 color-mix(in srgb, var(--lamp) 40%, transparent),
+    inset 1px 0 0 rgb(255 232 206 / 0.18),
+    inset -1px 0 0 rgb(255 232 206 / 0.1),
+    0 0 0 1px #000,
+    0 3px 8px rgb(0 0 0 / 0.6);
+}
+.v93 .dk-pane:hover > .dk-head .dk-title-t, .v93 .dk-head[data-hover] .dk-title-t {
+  color: color-mix(in srgb, var(--lamp) 45%, #fff);
+}
+.v93 .dk-btn { color: color-mix(in srgb, var(--lamp) 50%, var(--dk-ink-dim)); }
+.v93 .dk-btn:hover { color: color-mix(in srgb, var(--lamp) 40%, #fff); }

@@ -1,0 +1,7 @@
+/* 114 Braid, linje mörkast: 111 (Braid with 72's paper label and 63's grip as cross-stitches) on a surface after
+ * 62 I linjen instead of the leather. Tone: well darker than 62: a thin veil, a short weak fall, deep shade at the screen edges. */
+
+{{>braid}}
+{{>_line.part}}
+.v114 .dkf { --k-dye: 3%; --k-s0: 0.55; --k-s: 0.55; --k-r: calc(18 * var(--cell-w)); --k-sh: 1.5; --k-v: calc(6 * var(--cell-h)); --paper-pen: 18%; }
+{{>_label.part}}

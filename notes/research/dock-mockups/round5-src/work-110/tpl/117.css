@@ -1,0 +1,7 @@
+/* 117 Braid, linje ljus: 111 (Braid with 72's paper label and 63's grip as cross-stitches) on a surface after
+ * 62 I linjen instead of the leather. Tone: a little lighter than 62: a stronger veil and a brighter, tighter fall at the braid. */
+
+{{>braid}}
+{{>_line.part}}
+.v117 .dkf { --k-dye: 11%; --k-s0: 1.3; --k-s: 1.3; --k-r: calc(24 * var(--cell-w)); --k-sh: 0.9; --paper-pen: 18%; }
+{{>_label.part}}

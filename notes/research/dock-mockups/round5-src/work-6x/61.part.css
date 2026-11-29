@@ -1,0 +1,39 @@
+/* 61: Kapitäl. Today's Light with three things changed: (2) the surface is smooth light only (no
+ * grain, no veil: the line's fall of light and the shade along the screen's edges are all), (5)
+ * the heading is typography alone, the title in Cormorant SC small capitals with a hairline that
+ * runs from it to the right and dies away, and (3) the hover is tone only: a soft band of shade
+ * across the row, darkest in its middle, gone at its top and bottom. Edge, separator as today. */
+
+/* --- (2) smooth: the light without the grain and the veil --- */
+.vNN .dk-tex { --grain: none; --dye: none; }
+
+/* --- (5) small capitals and a hairline to the right --- */
+.vNN .dkf { --t-rule: color-mix(in srgb, var(--lamp) 20%, transparent); }
+.vNN[data-tint="black"] .dkf { --t-rule: color-mix(in srgb, var(--p-iron) 24%, transparent); }
+.vNN[data-bg="clear"][data-behind="weather"] .dkf { --t-rule: color-mix(in srgb, var(--lamp) 34%, transparent); }
+.vNN .dk-title-t {
+  font: 400 calc(var(--cell-h) * 17 / 19)/1 "Cormorant SC", Georgia, serif;
+  letter-spacing: 0.07em;
+  text-transform: none;               /* a capital and small capitals */
+  font-weight: 600;                   /* the face is regular only: synthetic bold, so it holds on glass */
+  padding-top: 0;
+  text-shadow: 0 0 calc(0.4 * var(--cell-h)) var(--dk-title-glow);
+}
+.vNN[data-bg="clear"] .dk-title-t { text-shadow: 0 0 2px #000, 0 0 5px #000, 0 1px 1px #000; }
+.vNN .dk-rule {
+  align-self: center; height: 1px; margin: 1px 0 0 0.55em;
+  background: linear-gradient(90deg, var(--t-rule), color-mix(in srgb, var(--t-rule) 35%, transparent) calc(8 * var(--cell-w)), transparent calc(22 * var(--cell-w)));
+}
+.vNN[data-border="off"] .dk-rule { opacity: 0.6; }
+
+/* --- (3) the hover: a band of shade, uniform along the row (no step anywhere), soft at top and
+ * bottom; beside the game it runs out to the lit line as the separator does --- */
+.vNN .dk-head::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  opacity: 0; transition: opacity 120ms ease-out;
+  background: linear-gradient(180deg, rgb(0 0 0 / 0) 0, rgb(0 0 0 / 0.42) 28%, rgb(0 0 0 / 0.42) 72%, rgb(0 0 0 / 0) 100%);
+}
+.vNN .dk-head[data-game-end="l"]::before { left: calc(-1 * var(--k-reach)); }
+.vNN .dk-head[data-game-end="r"]::before { right: calc(-1 * var(--k-reach)); }
+.vNN[data-bg="clear"] .dk-head::before { background: linear-gradient(180deg, rgb(0 0 0 / 0) 0, rgb(0 0 0 / 0.5) 30%, rgb(0 0 0 / 0.5) 70%, rgb(0 0 0 / 0) 100%); }
+.vNN .dk-pane:hover > .dk-head::before, .vNN .dk-head[data-hover]::before { opacity: 1; }

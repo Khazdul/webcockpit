@@ -1,0 +1,97 @@
+/* 53 Läder och söm: the dock as dark leather, the braid a thong on it. The sheet: a warm lift, a
+ * fine pebbled grain (pores and their lit rims, filter noise used as background images) under a
+ * slow mottling. Each title on a small leather ribbon with swallowtail ends; between stacked panes
+ * a stitched seam; the edge line on the panes' side a running stitch. The hover is a grip that
+ * reads as a strap: the row darkens and gets a row of stitches along its top and its bottom. */
+
+.v53 .dkf {
+  --gap: 1;
+  --e-pen: oklch(from var(--lamp) 0.8 calc(c * 0.75) h);
+  --e-hair: color-mix(in srgb, var(--e-pen) 30%, transparent);
+  --p-lift: color-mix(in srgb, oklch(from var(--lamp) 0.55 calc(c * 1.2) h) 9%, transparent);
+  --e-thread: color-mix(in srgb, var(--e-pen) 42%, transparent);
+  --e-hole: rgb(0 0 0 / 0.55);
+  --dk-pool: transparent;
+  --l-ribbon: color-mix(in srgb, oklch(from var(--lamp) 0.5 calc(c * 1.1) h) 30%, transparent);
+}
+.v53[data-tint="black"] .dkf { --e-pen: oklch(from var(--lamp) 0.75 calc(c * 0.72) h); --p-lift: color-mix(in srgb, oklch(from var(--lamp) 0.55 calc(c * 1.2) h) 11%, transparent); }
+.v53[data-bg="clear"] .dkf { --e-thread: color-mix(in srgb, var(--e-pen) 55%, transparent); --e-hole: rgb(0 0 0 / 0.7); }
+
+/* --- the leather: lift, grain (pores dark, rims lit), mottling, a faint sheen from the top --- */
+.v53 .dk-tex { background: var(--p-lift); }
+.v53 .dk-tex::before, .v53 .dk-tex::after { content: ""; position: absolute; inset: 0; }
+.v53 .dk-tex::before { background: {{LEATHER_PORES}} calc(-1 * var(--dock-x)) calc(-1 * var(--dock-y)) / 240px 240px; opacity: 0.5; }
+.v53 .dk-tex::after { background: {{LEATHER_RIMS}} calc(-1 * var(--dock-x) + 1px) calc(-1 * var(--dock-y) + 1px) / 240px 240px; opacity: 0.1; }
+.v53 .dk-light {
+  background:
+    radial-gradient(130% 70% at 40% 0, color-mix(in srgb, var(--lamp) 6%, transparent), transparent 70%),
+    {{LEATHER_MOTTLE}} calc(-1 * var(--dock-x)) calc(-1 * var(--dock-y)) / 600px 600px;
+}
+.v53[data-bg="glass"] .dk-tex { opacity: 0.6; }
+.v53[data-bg="glass"] .dk-light { opacity: 0.6; }
+.v53[data-bg="clear"] .dk-tex, .v53[data-bg="clear"] .dk-light { display: none; }
+
+{{>_braid.part}}
+/* the edge line on the panes' side: a running stitch instead of the hairline */
+.v53 .dk-edge:not([data-hot]) > .dk-edge-line {
+  background: repeating-linear-gradient(90deg, var(--e-thread) 0 4px, transparent 4px 7px);
+  background-position-x: calc(-1 * var(--off));
+}
+
+/* --- the title on a ribbon: a strip of lighter leather, 13 px high, with swallowtail ends and a
+ * stitched hem; it sits on the pool's box (one cell past the title each side). --- */
+.v53 .dkf { --dk-pool-reach: 8px; }
+.v53 .dk-title > .dk-pool {
+  top: 3px; bottom: 3px;
+  background:
+    linear-gradient(to bottom, rgb(255 255 255 / 0.06), transparent 40%, rgb(0 0 0 / 0.25)),
+    var(--l-ribbon);
+  mask: {{RIBBON_L}} 0 0 / 7px 100% no-repeat, {{RIBBON_R}} 100% 0 / 7px 100% no-repeat, linear-gradient(#000 0 0) 7px 0 / calc(100% - 14px) 100% no-repeat;
+  filter: drop-shadow(0 1px 0 rgb(0 0 0 / 0.6));
+}
+.v53 .dk-title > .dk-pool::after {
+  content: ""; position: absolute; left: 6px; right: 6px; top: 1px; bottom: 1px;
+  background:
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--e-pen) 32%, transparent) 0 2px, transparent 2px 4px) 0 0 / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--e-pen) 32%, transparent) 0 2px, transparent 2px 4px) 0 100% / 100% 1px no-repeat;
+}
+.v53 .dk-title-t { text-shadow: 0 1px 0 rgb(0 0 0 / 0.75), 0 0 calc(0.5 * var(--cell-h)) var(--dk-title-glow); }
+/* clear: no ribbon */
+.v53[data-bg="clear"] .dk-title > .dk-pool { display: none; }
+
+/* --- separators: a stitched seam: a dark fold with short stitches on its lit lip --- */
+.v53.scene .dk-head:not([data-hot]) > .dk-head-line {
+  height: 3px;
+  background:
+    linear-gradient(rgb(0 0 0 / 0.55) 0 1px, transparent 1px),
+    repeating-linear-gradient(90deg, var(--e-thread) 0 3px, transparent 3px 6px) 0 2px / 100% 1px no-repeat;
+}
+.v53 .dk-split > .dk-split-cap {
+  width: 3px;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.55) 0 1px, transparent 1px),
+    repeating-linear-gradient(var(--e-thread) 0 3px, transparent 3px 6px) 2px 0 / 1px 100% no-repeat;
+}
+.v53 .dk-split[data-hot] > .dk-split-line { background: color-mix(in srgb, var(--dk-hot) 40%, transparent); }
+
+/* --- hover: a strap. The row a shade darker, with a row of stitches (thread and its hole's
+ * shadow) 2 px in from its top and its bottom, uniform along the row. Over the opaque black the
+ * row lifts a touch instead of darkening. --- */
+.v53 .dk-pane:hover > .dk-head > .dk-head-bg, .v53 .dk-head[data-hover] > .dk-head-bg {
+  display: block;
+  background:
+    repeating-linear-gradient(90deg, var(--e-thread) 0 4px, transparent 4px 7px) 0 4px / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, var(--e-hole) 0 4px, transparent 4px 7px) 1px 5px / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, var(--e-thread) 0 4px, transparent 4px 7px) 0 calc(100% - 4px) / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, var(--e-hole) 0 4px, transparent 4px 7px) 1px calc(100% - 3px) / 100% 1px no-repeat,
+    linear-gradient(to bottom, rgb(0 0 0 / 0.3), rgb(0 0 0 / 0.18) 50%, rgb(0 0 0 / 0.3));
+}
+.v53[data-bg="themed"] :is(.dk-pane:hover > .dk-head, .dk-head[data-hover]) > .dk-head-bg,
+.v53[data-bg="glass"]:not([data-behind="weather"]) :is(.dk-pane:hover > .dk-head, .dk-head[data-hover]) > .dk-head-bg {
+  background:
+    repeating-linear-gradient(90deg, var(--e-thread) 0 4px, transparent 4px 7px) 0 4px / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, var(--e-hole) 0 4px, transparent 4px 7px) 1px 5px / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, var(--e-thread) 0 4px, transparent 4px 7px) 0 calc(100% - 4px) / 100% 1px no-repeat,
+    repeating-linear-gradient(90deg, var(--e-hole) 0 4px, transparent 4px 7px) 1px calc(100% - 3px) / 100% 1px no-repeat,
+    color-mix(in srgb, var(--lamp) 5%, transparent);
+}

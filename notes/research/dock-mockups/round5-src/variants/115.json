@@ -1,0 +1,17 @@
+{
+  "id": "115",
+  "name": "Braid, linje mörk",
+  "lede": "Som 111 men med 62:s yta i stället för lädret, mörkare än 62: ett långt lågt ljusfall och skugga som samlas mot dockans fot.",
+  "ideas": [
+    "Från 111: flätan mot spelet och i hörnen, de ristade skiljelinjerna, pappersetiketten och korsstygnen vid hovring (inget annat ändras vid hovring).",
+    "Från 62 I linjen: ytan i stället för lädret – en slöja av lampans ljus, 62:s fina korn, ljuset som faller in från kanten mot spelet och skuggan mot skärmkanterna; samma yta under flätan.",
+    "Ton: mörkare. Ljuset når långt men svagt; nedtill mörknar dockan."
+  ],
+  "changes": [
+    2,
+    3,
+    5
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

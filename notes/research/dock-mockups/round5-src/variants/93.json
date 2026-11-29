@@ -1,0 +1,13 @@
+{
+  "id": "93",
+  "name": "Lyktshuven",
+  "lede": "Dockan som en enda stor lykta: lyktans järnband med hörnbeslag och nitar som kant, och varje rubrik på en liten huv som blir startmenyns blanka lackplåt under pekaren.",
+  "ideas": [
+    "Kanten (1) och ornamenten (6): den flytande lyktans järnband med sitt lilla sken mot spelet; i varje hörn lyktans ljusare hörnbeslag och en nit som lampan lyser på, och en nit där bandet går ut i skärmkanten.",
+    "Ytan (2): lyktans fönster: lampans sken uppifrån, fönstrets mörka kanter, och en ljusfläck under varje huv, som under lyktans huv.",
+    "Rubriken (5): varje titel på en liten järnhuv med rundade nederhörn och en nit på var sida, som hänger från skiljet: en mörk linje med en ljus järnkant (4).",
+    "Hovring (3, b): huven poleras till startmenyns blanka lackplåt, med spegelrand, ljus överkant och blanka nitar; raden står still."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

@@ -1,0 +1,65 @@
+/* 63: Frost. Today's Light as a pane of frosted glass: (2) a faint sheen that crosses each dock
+ * on the diagonal over a finer, whiter
+ * frost instead of the grain; (4) the separator is a gap with a shadow: a lit lip and a soft
+ * shade falling from it onto the pane below; (5) a short upright tick in the lamp's light before
+ * each title; (3) the hover is a coarse but quiet grip: six studs (two rows of three) in the
+ * row's middle, lit above and shaded below, like a drag handle; nothing else on the row;
+ * (6) the edge ends at the screen in a short cross-tick. */
+
+/* --- (2) frost and sheen --- */
+.vNN .dk-tex {
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.6' numOctaves='1' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .09 0 0 0 -.015'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") calc(-1 * var(--dock-x)) calc(-1 * var(--dock-y)) / 160px 160px;
+}
+.vNN .dk-over {
+  /* one sheen per dock, across its box, and a breath of light along its top */
+  background:
+    linear-gradient(112deg, transparent 18%, rgb(255 255 255 / 0.025) 30%, rgb(255 255 255 / 0.07) 37%, rgb(255 255 255 / 0.03) 44%, transparent 58%),
+    linear-gradient(180deg, rgb(255 255 255 / 0.03), transparent calc(6 * var(--cell-h)));
+}
+.vNN[data-bg="clear"] .dk-over { display: none; }
+
+/* --- (4) the separator: a lit lip and a shade under it (3 px). Hot: the base's. --- */
+.vNN .dkf {
+  --s-lip: color-mix(in srgb, var(--lamp) 12%, transparent);
+}
+.vNN[data-tint="black"] .dkf { --s-lip: color-mix(in srgb, var(--p-iron) 14%, transparent); }
+.vNN[data-bg="clear"][data-behind="weather"] .dkf { --s-lip: color-mix(in srgb, var(--lamp) 24%, transparent); }
+.vNN .dkf .dk-pane .dk-head:not([data-hot]) > .dk-head-line {
+  height: 4px;
+  background: linear-gradient(180deg, var(--s-lip) 0 1px, rgb(0 0 0 / 0.42) 1px, rgb(0 0 0 / 0.16) 2px, transparent 4px);
+}
+
+/* --- (5) a tick before the title --- */
+.vNN .dk-glyph {
+  width: 2px; height: calc(0.5 * var(--cell-h)); margin: 1px 0.5em 0 0;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--lamp) 70%, transparent), color-mix(in srgb, var(--lamp) 30%, transparent));
+}
+.vNN[data-tint="black"] .dk-glyph { background: linear-gradient(180deg, color-mix(in srgb, var(--p-iron) 75%, transparent), color-mix(in srgb, var(--p-iron) 35%, transparent)); }
+.vNN[data-bg="clear"] .dk-glyph { box-shadow: 0 0 3px #000; }
+
+/* --- (3) the hover: six studs in the row's middle --- */
+.vNN .dkf {
+  --stud-hi: color-mix(in srgb, oklch(from var(--lamp) 0.82 calc(c * 0.6) h) 60%, transparent);
+}
+.vNN .dk-head::after {
+  content: ""; position: absolute; top: calc(50% - 4px); left: calc(50% - 7px); width: 14px; height: 8px;
+  pointer-events: none; opacity: 0; transition: opacity 120ms ease-out;
+  background:
+    radial-gradient(circle at 50% 40%, var(--stud-hi) 0 0.9px, transparent 1.4px) 0 0 / 5px 4px,
+    radial-gradient(circle at 50% 65%, rgb(0 0 0 / 0.7) 0 1.1px, transparent 1.6px) 0 0 / 5px 4px;
+}
+.vNN .dk-pane:hover > .dk-head::after, .vNN .dk-head[data-hover]::after { opacity: 1; }
+
+/* --- (6) the edge's foot at the screen: a cross-tick on the line, 3 px in --- */
+.vNN .dk-edge:is([data-meets-a="screen"], [data-meets-b="screen"]) > .dk-edge-orn {
+  display: block; inset: auto auto calc(var(--g) - 3px) 3px; width: 1px; height: 7px;
+  background: color-mix(in srgb, var(--lamp) 45%, transparent);
+}
+.vNN .dk-edge[data-meets-b="screen"]:not([data-meets-a="screen"]) > .dk-edge-orn { left: auto; right: 3px; }
+.vNN .dk-edge[data-meets-a="screen"][data-meets-b="screen"] > .dk-edge-orn {
+  left: 0; right: 0; width: auto;
+  background:
+    linear-gradient(color-mix(in srgb, var(--lamp) 45%, transparent) 0 0) 3px 0 / 1px 100% no-repeat,
+    linear-gradient(color-mix(in srgb, var(--lamp) 45%, transparent) 0 0) calc(100% - 3px) 0 / 1px 100% no-repeat;
+}
+.vNN .dk-edge[data-toward="dock"] > .dk-edge-orn { display: none; }

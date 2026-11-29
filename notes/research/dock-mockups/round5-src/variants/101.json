@@ -1,0 +1,12 @@
+{
+  "id": "101",
+  "name": "Järn: starkare ljus",
+  "lede": "Som 100, men titeln står i ett starkare och tätare ljus, linjerna är längre, och hovringen är tre nitar på rad.",
+  "ideas": [
+    "Rubriken från 43 Graverad, med längre linjer: den högra smalnar av och tonar ut över fyra tecken.",
+    "Bakgrunden och kanten från 93 Lyktshuven; ljusfläcken runt titeln (också från 93) är starkare och tätare, så titeln tydligt står i lampans ljus.",
+    "Hovring som 63 Frost, i järn: tre nitar på rad mitt i raden, som kantens nitar fast mindre. Inget annat ändras under pekaren."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

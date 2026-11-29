@@ -1,0 +1,13 @@
+{
+  "id": "92",
+  "name": "Natthimmel",
+  "lede": "Startsidans natthimmel i ytan och ordmärkets mithril i kanten: en mörkblå himmel med några få stjärnor, en tunn smidd list med silverblå inläggning och nitar.",
+  "ideas": [
+    "Ytan (2): himlen efter skymningen, mörkblå som mörknar uppåt, ett svagt månsken och mycket glesa svaga stjärnor; den löper som en himmel genom alla dockor, och tunnare på glas över vädret.",
+    "Kanten (1) och ornamenten (6): listerna under MUME, kring COCKPIT: en tunn smidd list med inlagd mithril och små mithrilnitar i hörnen och innan den går ut i skärmkanten.",
+    "Rubriken (5) och skiljet (4): ingen linje över rubriken; efter titeln börjar samma list med en nit och bleknar längs rutan, som COCKPIT står mellan sina lister. Den listen skiljer staplade rutor.",
+    "Hovring (3, c): listen blir en rad runda mithrilnitar, ett grepp att ta i; resten av raden står still."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

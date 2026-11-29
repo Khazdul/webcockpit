@@ -1,0 +1,13 @@
+{
+  "id": "83",
+  "name": "Handskrift",
+  "lede": "En illuminerad handskrift, den rika varianten: mörk pergament, en målad bård mot spelet och en röd initial på blå grund före varje rubrik.",
+  "ideas": [
+    "Ändrar 1, 2, 3, 4, 5 och 6 (rik ornamentik).",
+    "Kanten mot spelet: två röda linjer kring ett blått band med guldprickar, en guldknopp i varje hörn och en guldfot vid skärmen.",
+    "Ytan: mörk pergament med fiber och svaga linjerade rader. Glas: pergamentet tunnas ut.",
+    "Rubriken börjar med en röd initial på blå grund och följs av en radutfyllnad i penna. Hovra: ett band av varm ton över raden. Skilje: en röd dubbellinje."
+  ],
+  "edge": 2,
+  "edgeRow": 1
+}

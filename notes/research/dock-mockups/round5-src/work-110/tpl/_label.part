@@ -1,0 +1,29 @@
+/* --- the paper label's colours (72's paper, mixed toward the braid's pen by --paper-pen) --- */
+.vNN .dkf {
+  --paper: color-mix(in oklab, oklch(0.83 0.04 84) calc(100% - var(--paper-pen, 18%)), var(--e-pen));
+  --paper-lo: color-mix(in oklab, oklch(0.74 0.045 78) calc(100% - var(--paper-pen, 18%)), var(--e-pen));
+  --ink: oklch(0.3 0.05 50);
+  --dk-title: var(--ink);
+  --dk-title-glow: transparent;
+}
+/* --- the heading (72): a paper label pasted on the leather, a thin brown rule at each end inside
+ * it, the title in brown ink --- */
+.vNN .dk-title-t { letter-spacing: 0.13em; margin-right: -0.13em; text-shadow: none; padding-top: 2px; }
+.vNN .dk-glyph { width: 0; }
+.vNN .dk-title > .dk-pool {
+  top: 2px; bottom: 2px; left: -6px; right: -6px; border-radius: 1px;
+  background: linear-gradient(var(--paper), var(--paper) 60%, var(--paper-lo));
+  box-shadow: 0 1px 1.5px rgb(0 0 0 / 0.65), inset 0 0 2px oklch(0.6 0.05 70 / 0.6);
+}
+.vNN .dk-title::before {
+  content: ""; position: absolute; top: 4px; bottom: 4px; left: -4px; right: -4px; pointer-events: none;
+  border-left: 1px solid oklch(0.45 0.05 55 / 0.45); border-right: 1px solid oklch(0.45 0.05 55 / 0.45);
+}
+/* clear: no paper; the label is its outline and the ink turns cream (72's) */
+.vNN[data-bg="clear"] .dkf { --dk-title: var(--paper); }
+.vNN[data-bg="clear"] .dk-title::before { top: 2px; bottom: 2px; left: -6px; right: -6px; border: 1px solid color-mix(in srgb, var(--paper) 45%, transparent); border-radius: 1px; }
+.vNN .dk-btn { color: color-mix(in srgb, var(--paper) 70%, transparent); }
+
+{{>_grip.part}}
+.vNN .dkf { --mark: {{STITCHES}}; --mark-w: 16px; --mark-h: 6px; --mark-ink: color-mix(in srgb, var(--paper) 62%, transparent); }
+.vNN[data-bg="clear"] .dkf { --mark-ink: color-mix(in srgb, var(--paper) 85%, transparent); }

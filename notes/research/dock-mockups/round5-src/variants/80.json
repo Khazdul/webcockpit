@@ -1,0 +1,13 @@
+{
+  "id": "80",
+  "name": "Grimoar",
+  "lede": "Dockan som en äventyrares trollbok: mörkt färgat läder, en förgylld kant och mässingshörn där ramen svänger.",
+  "ideas": [
+    "Ändrar 1, 2, 3, 4, 5 och 6.",
+    "Kanten mot spelet: läderbandets mörka invik med en förgylld dubbellinje; mässingshörn med en spik vid varje hörn och där kanten möter skärmen.",
+    "Ytan: läder i dockans färgton med narv och ojämn ton. Glas: läderslöjan tunnas ut men narven syns.",
+    "Rubriken står präglad i guld på ett mörkt läderband. Hovra: bandet höjs och de gyllene linjerna tar ljus, raden ligger still. Skilje: en tryckt dubbel guldlinje."
+  ],
+  "edge": 2,
+  "edgeRow": 1
+}

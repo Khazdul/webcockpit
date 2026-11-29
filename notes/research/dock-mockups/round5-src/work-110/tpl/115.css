@@ -1,0 +1,7 @@
+/* 115 Braid, linje mörk: 111 (Braid with 72's paper label and 63's grip as cross-stitches) on a surface after
+ * 62 I linjen instead of the leather. Tone: darker than 62: a long low fall, and shade gathering toward each dock's foot. */
+
+{{>braid}}
+{{>_line.part}}
+.v115 .dkf { --k-dye: 5%; --k-s0: 0.8; --k-s: 0.8; --k-r: calc(42 * var(--cell-w)); --k-sh: 1.2; --k-extra: linear-gradient(to bottom, transparent 35%, rgb(0 0 0 / 0.2)); --paper-pen: 18%; }
+{{>_label.part}}

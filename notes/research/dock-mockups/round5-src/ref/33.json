@@ -1,0 +1,12 @@
+{
+  "id": "33",
+  "name": "Ljuskant",
+  "lede": "Den slutliga Ljuskant: Jämn linje, med Plain i samma färger som en vanlig flytande ruta, ljusgrå linjer och bara lite varmt sken.",
+  "ideas": [
+    "En tänd hårlinje mot spelet, runt hörnen och ut i skärmkanten; ytan är linjens sken.",
+    "Rubriker utan ljuspöl, och en jämn, stilla avdelare tvärs över hela dockan.",
+    "Plain: linjerna är ljusgrå som lyktramens järn, och skenet har bara en svag ton av stearinljus. Övriga färgtoner är som i Jämn linje."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

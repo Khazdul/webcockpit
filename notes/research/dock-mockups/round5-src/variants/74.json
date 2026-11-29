@@ -1,0 +1,13 @@
+{
+  "id": "74",
+  "name": "Kartan",
+  "lede": "Kanten ritad som en kartas ram: en graderad ramlinje mot spelet, mörkt kartpapper med svaga höjdkurvor, och titlarna i kursiv i en kartusch.",
+  "ideas": [
+    "Ändrar alla sex. Kanten: två bläcklinjer med växlande fyllda fält mellan sig och en tunn yttre linje, som på en kartas ram; i fogarna en hörnruta.",
+    "Ytan: mörkt kartpapper med svaga höjdkurvor kring några toppar, som löper vidare från docka till docka.",
+    "Rubriken: titeln i kursiva versaler i en kartusch med inskurna hörn. Hovra: en skalstock med streck längs raden, ett grepp, som tonar ut före knapparna.",
+    "Skiljelinjen: en stig, streck och punkt."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

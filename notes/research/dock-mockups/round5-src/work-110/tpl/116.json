@@ -1,0 +1,17 @@
+{
+  "id": "116",
+  "name": "Braid, linje som 62",
+  "lede": "Som 111 men med 62:s yta i stället för lädret, i 62:s egen ton.",
+  "ideas": [
+    "Från 111: flätan mot spelet och i hörnen, de ristade skiljelinjerna, pappersetiketten och korsstygnen vid hovring (inget annat ändras vid hovring).",
+    "Från 62 I linjen: ytan i stället för lädret – en slöja av lampans ljus, 62:s fina korn, ljuset som faller in från kanten mot spelet och skuggan mot skärmkanterna; samma yta under flätan.",
+    "Ton: som 62 (samma slöja, ljusfall och skugga)."
+  ],
+  "changes": [
+    2,
+    3,
+    5
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

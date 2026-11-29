@@ -1,0 +1,13 @@
+/* --- the hover (after 63): a small mark in the row's middle that says "take hold here", drawn in
+ * the braid's pen with a 1 px shade under it, as 63's studs are lit above and shaded below.
+ * Nothing else on the row changes. --mark is the drawing (a mask), --mark-w/-h its size. --- */
+.vNN .dkf { --mark-ink: color-mix(in srgb, var(--e-pen) 72%, transparent); --mark-shade: rgb(0 0 0 / 0.75); }
+.vNN[data-bg="clear"] .dkf { --mark-ink: color-mix(in srgb, var(--e-pen) 88%, transparent); --mark-shade: rgb(0 0 0 / 0.95); }
+.vNN .dk-head::after {
+  content: ""; position: absolute; top: calc(50% - var(--mark-h) / 2); left: calc(50% - var(--mark-w) / 2);
+  width: var(--mark-w); height: var(--mark-h); pointer-events: none; opacity: 0; transition: opacity 120ms ease-out;
+  background: var(--mark-ink); mask: var(--mark) 0 0 / 100% 100% no-repeat;
+  filter: drop-shadow(0 1px 0 var(--mark-shade));
+}
+.vNN[data-bg="clear"] .dk-head::after { filter: drop-shadow(0 1px 0 var(--mark-shade)) drop-shadow(0 0 1.5px rgb(0 0 0 / 0.8)); }
+.vNN .dk-pane:hover > .dk-head::after, .vNN .dk-head[data-hover]::after { opacity: 1; }

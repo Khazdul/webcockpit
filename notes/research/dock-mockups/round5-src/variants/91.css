@@ -1,0 +1,81 @@
+/* 91 Menyraden: the dock in the menu bar's ghost look (src/menubar/menubar.css, ADR 0099).
+ * The bar sits on the page with no panel of its own: grey line icons, thin upright separators
+ * 65 % of a cell high, a soft white wash with 3 px corners under the button you point at, and
+ * the clock's small ring (brass by day). The dock takes exactly that:
+ * - Edge: one crisp neutral hairline on the surface's rim (the tint's own grey, no glow); a small
+ *   ring like the bar's clock where the frame turns a corner and where the input row ends.
+ * - Surface: flat, the menu surfaces' panel (the tint's fill with a breath of lift); on glass a
+ *   neutral smoke so the text reads; nothing warm, no light.
+ * - Separator: one even neutral line across the pane, no lit end.
+ * - Heading box: the title closed by one of the bar's upright separators, as the bar closes a group.
+ * - Hover (a, tone only): the bar's hover wash across the whole row, with its 3 px corners; the
+ *   title and the ticks turn the bar's hot white. The buttons get their own wash under the pointer.
+ * Geometry (91.json): edge 1 cell, horizontal edge half a row (10 / 10 px). */
+
+.v91 .dkf {
+  --gap: 0.5;
+  --b-line: color-mix(in srgb, oklch(from var(--pane-border) calc(l + 0.2) calc(c * 0.6) h) 75%, transparent);
+  --b-sep: color-mix(in srgb, oklch(from var(--pane-border) calc(l + 0.1) calc(c * 0.6) h) 70%, transparent);
+  --b-tick: color-mix(in srgb, var(--pane-shade-mid) 80%, transparent);
+  --b-ic: var(--pane-shade-mid);
+  --b-hot: oklch(from var(--pane-shade-vtext) calc(l + 0.12) c h);
+  --b-wash: rgb(255 255 255 / 0.085);
+  --b-ring: #d9a54a;                                     /* the clock's day ring */
+  --dk-title: var(--pane-shade-label);
+  --dk-title-glow: transparent;
+  --dk-pool: transparent;
+  --dk-sep-lit: var(--b-sep);
+  --dk-sep: var(--b-sep);
+}
+
+/* --- the surface: flat. A breath of lift (themed), a neutral smoke over the weather (glass). --- */
+.v91 .dk-tex { background: rgb(255 255 255 / 0.018); }
+.v91[data-bg="glass"][data-behind="weather"] .dk-tex { background: rgb(0 0 0 / 0.16); }
+.v91 .dk-light { display: none; }
+.v91[data-bg="clear"] .dk-tex { display: none; }
+
+/* --- the edge: one hairline on the rim, a dark hairline on the game's side of it so it holds on
+ * a bright sky --- */
+.v91 .dk-edge-bg { inset: auto 0 calc(var(--g) - 1px) 0; height: 1px; background: rgb(0 0 0 / 0.45); }
+.v91 .dk-edge:not([data-hot]) > .dk-edge-line { background: var(--b-line); }
+.v91 .dk-edge-orn { display: none; }
+.v91 .dk-edge[data-toward="dock"] > .dk-edge-bg { display: none; }
+.v91 .dk-edge[data-hot] > .dk-edge-line { bottom: calc(var(--g) - 1px); }
+
+/* --- the joints: the clock's ring on the line's turning point (5 px from the game's sides) --- */
+.v91 .dk-joint > i::before {
+  content: ""; position: absolute; width: 9px; height: 9px; box-sizing: border-box; border-radius: 50%;
+  left: calc(var(--jx) - 4.5px); top: calc(var(--jy) - 4.5px);
+  border: 1.35px solid color-mix(in srgb, var(--b-ring) 85%, transparent);
+  background: var(--dk-base);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.5);
+}
+.v91[data-bg="clear"] .dk-joint > i::before { background: #000; }
+.v91 .dk-joint[data-corner="tl"] > i { --jx: calc(100% - 5px); --jy: calc(100% - 5px); }
+.v91 .dk-joint[data-corner="tr"] > i { --jx: 5px; --jy: calc(100% - 5px); }
+.v91 .dk-joint[data-corner="bl"] > i { --jx: calc(100% - 5px); --jy: 5px; }
+.v91 .dk-joint[data-corner="br"] > i { --jx: 5px; --jy: 5px; }
+.v91 .dk-joint[data-corner="in"] > i { --jx: 5px; --jy: calc(100% - 5px); }
+
+/* --- the separator: even, neutral, nothing lit --- */
+.v91 .dk-split:not([data-hot]) > .dk-split-cap { background: var(--b-sep); }
+
+/* --- the heading: the title closed by an upright tick, as the bar closes a group --- */
+.v91 .dk-title-t { letter-spacing: 0.15em; font-size: 0.66em; }
+.v91 .dk-title::after {
+  content: ""; position: absolute; right: calc(-0.9 * var(--cell-w)); top: 17.5%; width: 1px; height: 65%;
+  background: var(--b-tick);
+}
+.v91[data-bg="clear"] .dk-title-t { color: var(--pane-shade-vtext); }
+
+/* --- hover: the bar's wash under the whole row; the title and its ticks turn hot --- */
+.v91 .dk-pane:hover > .dk-head > .dk-head-bg, .v91 .dk-head[data-hover] > .dk-head-bg {
+  display: block; inset: 1px 2px 1px 2px; border-radius: 3px; background: var(--b-wash);
+}
+.v91[data-bg="clear"] .dk-pane:hover > .dk-head > .dk-head-bg, .v91[data-bg="clear"] .dk-head[data-hover] > .dk-head-bg {
+  background: rgb(255 255 255 / 0.1);
+}
+.v91 .dk-pane:hover > .dk-head .dk-title-t, .v91 .dk-head[data-hover] .dk-title-t { color: var(--b-hot); }
+.v91 .dk-pane:hover > .dk-head .dk-title::after, .v91 .dk-head[data-hover] .dk-title::after { background: var(--pane-shade-label); }
+.v91 .dk-btn { color: var(--b-ic); border-radius: 3px; }
+.v91 .dk-btn:hover { color: var(--b-hot); background: var(--b-wash); }

@@ -1,0 +1,30 @@
+/* 111 Braid, läder och etikett: today's Braid (50) with 72 Röda boken's surface and heading box.
+ * The surface is 72's dark tan leather (a warm dye, a pebbled grain, a slow mottle, a soft
+ * darkening toward the dock's sides) instead of the paper; the braid's own backing under the
+ * band is the same leather, so the band still floats on the dock's material. Each title sits on
+ * 72's cream paper label in brown ink, the paper drawn a breath toward the braid's pen so it
+ * belongs to it. Hover: three small cross-stitches in the row's middle (63's grip, in thread). */
+
+{{>braid}}
+/* --- the leather (72), replacing the paper's fibres and wash --- */
+.v111 .dkf {
+  --l-dye: color-mix(in srgb, oklch(0.5 0.07 55) 9%, transparent);
+}
+.v111 .dk-tex { background: var(--l-dye); }
+.v111 .dk-tex::after { opacity: 0.32; background: {{PEBBLE}} calc(-1 * var(--dock-x)) calc(-1 * var(--dock-y)) / 200px 200px; }
+.v111 .dk-tex::before { content: ""; position: absolute; inset: 0; opacity: 0.07; background: {{MOTTLE}} calc(-1 * var(--dock-x)) calc(-1 * var(--dock-y)) / 800px 800px; }
+.v111 .dk-light { opacity: 1; background: radial-gradient(ellipse 120% 70% at 50% 40%, transparent 50%, rgb(0 0 0 / 0.22)); }
+.v111[data-bg="glass"] .dk-tex { opacity: 0.6; }
+.v111[data-bg="glass"] .dk-light { opacity: 0.6; }
+/* the braid's backing (and the corners'): the leather's dye and its darkening over the fill, cut to
+ * the contour; the grain on the backing's own ::after, at the surface's strength */
+.v111 .dk-edge > .dk-edge-bg, .v111 .dk-joint::before {
+  background: linear-gradient(rgb(0 0 0 / 0.1) 0 0), linear-gradient(var(--l-dye) 0 0), var(--dk-fill);
+}
+.v111 .dk-edge > .dk-edge-bg::after { content: ""; position: absolute; inset: 0; opacity: 0.32; background: {{PEBBLE}} calc(-1 * var(--off, 0px)) 0 / 200px 200px; }
+.v111[data-bg="glass"] .dk-edge > .dk-edge-bg, .v111[data-bg="glass"] .dk-joint::before {
+  background: linear-gradient(rgb(0 0 0 / 0.06) 0 0), linear-gradient(color-mix(in srgb, oklch(0.5 0.07 55) 5.4%, transparent) 0 0), var(--dk-fill);
+}
+.v111[data-bg="glass"] .dk-edge > .dk-edge-bg::after { opacity: 0.19; }
+
+{{>_label.part}}

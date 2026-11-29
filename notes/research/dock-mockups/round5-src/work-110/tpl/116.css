@@ -1,0 +1,7 @@
+/* 116 Braid, linje som 62: 111 (Braid with 72's paper label and 63's grip as cross-stitches) on a surface after
+ * 62 I linjen instead of the leather. Tone: 62's own values (veil 8 %, fall 11 % over 30 cells, 62's shade). */
+
+{{>braid}}
+{{>_line.part}}
+.v116 .dkf {  --paper-pen: 18%; }
+{{>_label.part}}

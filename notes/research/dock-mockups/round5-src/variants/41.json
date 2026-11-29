@@ -1,0 +1,13 @@
+{
+  "id": "41",
+  "name": "Sänkt platta",
+  "lede": "Minsta steget från idag: plattan sitter nedsänkt i ytan i stället för att sväva, och hovring är bara ton.",
+  "ideas": [
+    "Ändrar 2, 3 och 5.",
+    "Rubriken: plattan är plattare och fyrkantigare, med en ristad kant runt och en ljus underkant, utan skugga.",
+    "Ytan: samma lyktljus, något mjukare vinjett och ljuset räcker längre ner.",
+    "Hovring: raden ligger i ett band av skugga med en ljus kant under, inget mönster."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

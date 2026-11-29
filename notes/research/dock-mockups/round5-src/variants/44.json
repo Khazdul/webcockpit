@@ -1,0 +1,13 @@
+{
+  "id": "44",
+  "name": "Järnskena",
+  "lede": "Plattan sitter på en järnskena som löper längs raden, och skenan blir handtaget vid hovring.",
+  "ideas": [
+    "Ändrar 1, 3, 5 och 6.",
+    "Rubriken: från plattan går en smal skena mitt i raden till rutans slut, och slutar där knapparna börjar.",
+    "Hovring: skenan växer till ett handtag med fina tvärräfflor; raden bakom är stilla.",
+    "Prydnad: en rund knopp i varje hörn av kanten och en ändkapsyl där bandet går ut i skärmkanten."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

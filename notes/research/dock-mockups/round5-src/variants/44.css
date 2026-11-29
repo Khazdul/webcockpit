@@ -1,0 +1,128 @@
+/* 44 Järnskena: the plate is part of an iron rail. From each plate a thin rail of the same iron
+ * runs along the middle of the row to the pane's end (it stops where the hover buttons begin,
+ * since it is the flex spacer, `.dk-rule`), with a rounded end. On hover the rail is the grip:
+ * it grows into a file-cut handle (fine vertical ridges) while the row behind stays still.
+ * Ornament: a round boss where the band turns a corner, and an end cap where the band runs into
+ * the screen edge.
+ * Assembled from 40's rules plus its own (the second half of this file); edit either half. */
+
+/* ===== 40's rules (Iron idag), copied and rescoped; this variant's own rules follow below. ===== */
+.v44 .dkf {
+  --gap: 0.8;                                    /* 2 px free + the 6 px band: the surface covers 2 px of the strip */
+  --i-pen: oklch(from var(--lamp) 0.8 calc(c * 0.75) h);
+  --i-lift: color-mix(in srgb, var(--lamp) 4%, transparent);
+  --i-body: var(--iron);
+  --i-lit: color-mix(in srgb, var(--iron-hi) 80%, transparent);
+  --i-dark: var(--iron-lo);
+  --i-contour: rgb(0 0 0 / 0.9);
+  --i-score: rgb(0 0 0 / 0.6);
+  --i-lip: color-mix(in srgb, var(--i-pen) 15%, transparent);
+  --dk-pool: transparent;
+  --dk-title: color-mix(in srgb, var(--lamp) 75%, #fff);
+}
+.v44[data-tint="black"] .dkf { --i-pen: oklch(from var(--lamp) 0.75 calc(c * 0.72) h); --i-lift: color-mix(in srgb, var(--lamp) 5.5%, transparent); }
+.v44[data-bg="clear"] .dkf { --i-score: color-mix(in srgb, var(--i-pen) 30%, transparent); --i-lip: rgb(0 0 0 / 0.55); }
+
+/* --- the window: the lantern's fall of light, once per dock, and its vignette --- */
+.v44 .dk-tex {
+  background:
+    radial-gradient(38% calc(2.6 * var(--cell-h)) at 50% 0, color-mix(in srgb, var(--lamp) 10%, transparent), transparent),
+    radial-gradient(120% 80% at 50% 28%, color-mix(in srgb, var(--lamp) 16%, transparent), color-mix(in srgb, var(--lamp) 5%, transparent) 55%, transparent 88%),
+    var(--i-lift);
+}
+.v44 .dk-light { box-shadow: inset 0 0 calc(1.3 * var(--cell-h)) var(--vignette); }
+.v44[data-bg="clear"] .dk-tex, .v44[data-bg="clear"] .dk-light { display: none; }
+
+/* --- the band, lying down (the game at the bottom). Stops from the bottom: p0 2 (after the free
+ * px), p1 3, p2 4, p3 5, p4 6, p5 7, p6 8; above p6 the surface and the band's cast shadow. --- */
+.v44 .dk-edge { --p0: 2px; --p1: 3px; --p2: 4px; --p3: 5px; --p4: 6px; --p5: 7px; --p6: 8px; --h-game: var(--i-dark); --h-pane: var(--i-lit); --i-cast: rgb(0 0 0 / 0.34) var(--p6), rgb(0 0 0 / 0.1) 100%; }
+.v44 .dk-edge:is([data-side="l"], [data-side="t"]) { --h-game: var(--i-lit); --h-pane: var(--i-dark); }
+.v44[data-bg="clear"] .dk-edge { --i-cast: transparent var(--p6); }
+.v44 .dk-edge[data-toward="dock"] { display: none; }
+.v44 .dk-edge > .dk-edge-bg {
+  inset: 0;
+  background:
+    linear-gradient(to top, transparent var(--p0), var(--i-contour) var(--p0) var(--p1), var(--h-game) var(--p1) var(--p2), transparent var(--p2) var(--p4), var(--h-pane) var(--p4) var(--p5), var(--i-contour) var(--p5) var(--p6), var(--i-cast)),
+    linear-gradient(to top, transparent var(--p1), rgb(0 0 0 / 0.12) var(--p1) var(--p3), rgb(255 255 255 / 0.07) var(--p3) var(--p5), transparent var(--p5)),
+    linear-gradient(to top, transparent var(--p1), var(--i-body) var(--p1) var(--p5), transparent var(--p5));
+}
+.v44 .dk-edge > .dk-edge-orn { display: none; }
+.v44 .dk-edge > .dk-edge-line { display: none; }
+.v44 .dk-edge[data-hot] > .dk-edge-line {
+  display: block; bottom: var(--p2); top: auto; height: 2px; background: var(--dk-hot);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--dk-hot) 75%, transparent);
+}
+
+/* --- the separators: scored, a dark line with a lit lower lip, the same from end to end --- */
+.v44 .dk-head:not([data-hot]) > .dk-head-line,
+.v44.scene[data-bg] .dk-head:not([data-hot]) > .dk-head-line { background: var(--i-score); box-shadow: 0 1px 0 var(--i-lip); }
+.v44 .dk-split > .dk-split-cap { background: var(--i-score); box-shadow: 1px 0 0 var(--i-lip); }
+.v44 .dk-split[data-hot] > .dk-split-line { background: color-mix(in srgb, var(--dk-hot) 40%, transparent); }
+
+/* --- the headings: the title on a small iron plate. The plate is the title's own box: it begins
+ * 2 px inside the pane, pads the title 0.7 cell, leaves a px free above and two below. --- */
+.v44 .dk-glyph { display: none; }
+.v44 .dk-title { margin-left: calc(2px - var(--cell-w)); }
+.v44.scene .dk-pane .dk-title-t {
+  position: relative; z-index: 0; box-sizing: border-box; display: flex; align-items: center; height: var(--cell-h);
+  padding: 0 calc(0.7 * var(--cell-w) - 0.08em) 1px calc(0.7 * var(--cell-w));
+  font: 700 11.75px/1 "Cinzel", Georgia, serif; letter-spacing: 0.08em; text-transform: none;
+  color: color-mix(in srgb, var(--lamp) 75%, #fff);
+  text-shadow: 0 0 4px color-mix(in srgb, var(--lamp) 85%, transparent), 0 0 10px color-mix(in srgb, var(--lamp) 45%, transparent);
+}
+.v44 .dk-title-t::before {
+  content: ""; position: absolute; z-index: -1; inset: 1px 1px 2px; border-radius: 3px; pointer-events: none;
+  background: linear-gradient(180deg, rgb(255 255 255 / 0.08), rgb(0 0 0 / 0.15)), var(--iron);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--iron-hi) 80%, transparent),
+    inset 0 -1px 0 var(--iron-hi),
+    0 0 0 1px rgb(0 0 0 / 0.9),
+    0 1px 3px rgb(0 0 0 / 0.5);
+}
+
+/* --- the hover row: shown on clear too (it is the grip, not a surface; empty at rest) --- */
+.v44.scene[data-bg="clear"] .dk-head > .dk-head-bg { display: block; }
+
+/* ===== 44's own rules ===== */
+/* --- the rail: 3 px of iron (lit top px, body, shadowed px) in a dark contour, from under the
+ * plate's right end to half a cell short of the pane's end --- */
+.v44 .dk-title { z-index: 1; }
+.v44 .dk-rule {
+  align-self: center; height: 3px; margin: 0 calc(0.5 * var(--cell-w)) 0 -4px; border-radius: 0 2px 2px 0;
+  background: linear-gradient(color-mix(in srgb, var(--iron-hi) 90%, transparent) 0 1px, var(--iron) 1px 2px, var(--iron-lo) 2px);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.85), 0 2px 2px rgb(0 0 0 / 0.4);
+}
+.v44 .dk-btns { margin-left: calc(-0.5 * var(--cell-w)); }
+/* the plate a shade squarer at its right end, where the rail is welded on */
+.v44 .dk-title-t::before { border-radius: 3px 2px 2px 3px; }
+
+/* --- hover: the rail becomes a file-cut handle, 7 px high, ridged every 3 px --- */
+.v44 .dk-pane:hover > .dk-head > .dk-rule,
+.v44 .dk-head[data-hover] > .dk-rule {
+  height: 7px; margin-top: -1px; border-radius: 0 3px 3px 0;
+  background:
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--iron-hi) 95%, var(--lamp) 5%) 0 1px, var(--iron) 1px 2px, rgb(0 0 0 / 0.75) 2px 3px),
+    var(--iron);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06), inset 0 -2px 0 rgb(0 0 0 / 0.35), 0 0 0 1px rgb(0 0 0 / 0.9), 0 2px 2px rgb(0 0 0 / 0.45);
+}
+
+/* --- ornament: a boss on every corner of the band (the joint box is 10 x 10, the band's middle
+ * its centre) --- */
+.v44 .dk-joint:not([data-corner="in"]) > i {
+  inset: 0; border-radius: 50%;
+  background: radial-gradient(circle at 36% 32%, color-mix(in srgb, var(--iron-hi) 80%, #fff 20%) 0 1px, var(--iron-hi) 1.5px, var(--iron) 55%, var(--iron-lo));
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.9), 1px 1px 2px rgb(0 0 0 / 0.6);
+}
+/* …and an end cap where the band runs into the screen: 6 px of iron a px wider than the band
+ * each side, with a dark seam toward the band */
+.v44 .dk-edge:is([data-meets-a="screen"], [data-meets-b="screen"]) > .dk-edge-orn {
+  display: block; inset: 0;
+  --cap: linear-gradient(to top, transparent 1px, #000 1px 2px, var(--iron-lo) 2px 3px, var(--iron) 3px 6px, color-mix(in srgb, var(--iron-hi) 90%, transparent) 6px 8px, #000 8px 9px, transparent 9px);
+}
+.v44 .dk-edge > .dk-edge-orn {
+  --capA: linear-gradient(90deg, transparent 6px, rgb(0 0 0 / 0.8) 6px 7px, transparent 7px) 0 0 / 8px 100% no-repeat, var(--cap) 0 0 / 6px 100% no-repeat;
+  --capB: linear-gradient(90deg, transparent 1px, rgb(0 0 0 / 0.8) 1px 2px, transparent 2px) 100% 0 / 8px 100% no-repeat, var(--cap) 100% 0 / 6px 100% no-repeat;
+}
+.v44 .dk-edge[data-meets-a="screen"]:not([data-meets-b="screen"]) > .dk-edge-orn { background: var(--capA); }
+.v44 .dk-edge[data-meets-b="screen"]:not([data-meets-a="screen"]) > .dk-edge-orn { background: var(--capB); }
+.v44 .dk-edge[data-meets-a="screen"][data-meets-b="screen"] > .dk-edge-orn { background: var(--capA), var(--capB); }

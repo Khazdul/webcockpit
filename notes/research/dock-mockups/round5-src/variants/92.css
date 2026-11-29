@@ -1,0 +1,107 @@
+/* 92 Natthimmel: the start page's night sky and the wordmark's mithril in the dock.
+ * - Surface: the sky after dusk (look.ts: zenith #020309, the band #050816, the horizon #0a1022),
+ *   a navy that darkens upward, mixed into the tint's fill and anchored to the screen so the
+ *   docks are one sky; a cool breath of moonlight from the top; a very sparse field of faint stars
+ *   (a tiled SVG of dots, no filter). On glass over the weather: the same veil, thinner.
+ * - Edge: the rules that hold COCKPIT under the wordmark: a thin forged rule with a silvery
+ *   mithril inlay (the wordmark's night metal, turquoise in it), and mithril rivets where it turns
+ *   a corner and before it runs into the screen edge.
+ * - Separator / heading box: no line over the heading. The title is followed by the same rule,
+ *   starting with a rivet beside the word and fading along the pane, as COCKPIT stands between its
+ *   rules; that rule is what divides stacked panes.
+ * - Hover (c, a coarse grip): the rule turns into a row of round mithril studs, a handle to take
+ *   hold of; nothing else on the row changes.
+ * Geometry (92.json): edge 1 cell, horizontal edge half a row (10 / 10 px). */
+
+.v92 .dkf {
+  --gap: 0.5;
+  /* the wordmark's night metal (ADR 0126, tint c "Turkos", night) */
+  --n-hi: #cff6f7;
+  --n-mid: #6cc0c6;
+  --n-lo: #245a62;
+  --n-rv: radial-gradient(circle at 38% 32%, #eafeff 0 14%, #6cbcc2 38%, #163a40 78%, transparent 84%);
+  --n-inlay-a: color-mix(in srgb, var(--n-hi) 62%, transparent);
+  --n-inlay-b: color-mix(in srgb, var(--n-mid) 45%, var(--n-lo));
+  /* the sky: tint's share in the mix */
+  --n-tint: 55%;
+  --n-top: color-mix(in oklab, var(--dk-base) var(--n-tint), #03050d);
+  --n-bot: color-mix(in oklab, var(--dk-base) var(--n-tint), #0d1531);
+  --n-moon: rgb(185 200 242 / 0.06);
+  --n-star: 1;
+  /* the inside: moon-silver ink */
+  --dk-title: color-mix(in oklab, color-mix(in srgb, var(--lamp) 70%, #fff) 45%, #d4e6ea);
+  --dk-title-glow: rgb(150 190 220 / 0.22);
+  --dk-pool: rgb(170 200 235 / 0.07);
+  --dk-sep-lit: transparent;
+  --dk-sep: transparent;
+}
+.v92[data-tint="black"] .dkf { --n-tint: 20%; }
+
+/* --- the surface --- */
+.v92 .dk-tex {
+  background:
+    linear-gradient(180deg, var(--n-top), var(--n-bot)) calc(-1 * var(--dock-x)) calc(-1 * var(--dock-y)) / 1600px 900px no-repeat;
+}
+.v92 .dk-light {
+  opacity: var(--n-star);
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='420' height='300'%3E%3Cg fill='%23dfe8ff'%3E%3Ccircle cx='37' cy='41' r='.7' opacity='.55'/%3E%3Ccircle cx='211' cy='17' r='.55' opacity='.4'/%3E%3Ccircle cx='318' cy='96' r='.8' opacity='.6'/%3E%3Ccircle cx='122' cy='158' r='.5' opacity='.35'/%3E%3Ccircle cx='268' cy='221' r='.65' opacity='.45'/%3E%3Ccircle cx='391' cy='263' r='.5' opacity='.35'/%3E%3Ccircle cx='64' cy='271' r='.6' opacity='.4'/%3E%3C/g%3E%3C/svg%3E") calc(-1 * var(--dock-x)) calc(-1 * var(--dock-y)) / 420px 300px,
+    radial-gradient(70% 45% at 72% 0, var(--n-moon), transparent) calc(-1 * var(--dock-x)) calc(-1 * var(--dock-y)) / 1600px 900px no-repeat;
+}
+.v92[data-bg="glass"] .dk-tex { opacity: 0.85; }
+.v92[data-bg="glass"][data-behind="weather"] .dk-tex { opacity: 0.6; }
+.v92[data-bg="glass"][data-behind="weather"] .dkf { --n-star: 0.7; }
+.v92[data-bg="clear"] .dk-tex, .v92[data-bg="clear"] .dk-light { display: none; }
+
+/* --- the edge, lying down (pane side up, the game at the bottom): rows 3–6 of the strip, centred
+ * on the surface's rim: a dark contour, the inlay's lit and dark band, a dark contour. --- */
+.v92 .dk-edge-bg {
+  inset: 0;
+  background: linear-gradient(to bottom, transparent 3px, rgb(0 0 0 / 0.8) 3px 4px, var(--n-inlay-a) 4px 5px, var(--n-inlay-b) 5px 6px, rgb(0 0 0 / 0.8) 6px 7px, rgb(0 0 0 / 0.25) 7px 8px, transparent 8px);
+}
+.v92 .dk-edge:not([data-hot]) > .dk-edge-line { display: none; }
+.v92 .dk-edge[data-hot] > .dk-edge-line { bottom: 4px; }
+.v92 .dk-edge[data-toward="dock"] > :is(.dk-edge-bg, .dk-edge-orn) { display: none; }
+/* a rivet before the rule runs into the screen */
+.v92 .dk-edge-orn { --rv: none; --rv2: none; background: var(--rv), var(--rv2); }
+.v92 .dk-edge[data-meets-a="screen"] > .dk-edge-orn { --rv: var(--n-rv) 5px 2px / 7px 7px no-repeat; }
+.v92 .dk-edge[data-meets-b="screen"] > .dk-edge-orn { --rv2: var(--n-rv) calc(100% - 5px) 2px / 7px 7px no-repeat; }
+
+/* --- the joints: a mithril rivet on the rule's turning point (5 px from the game's sides) --- */
+.v92 .dk-joint > i::before {
+  content: ""; position: absolute; width: 7px; height: 7px;
+  left: calc(var(--jx) - 3.5px); top: calc(var(--jy) - 3.5px);
+  background: var(--n-rv); border-radius: 50%; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6);
+}
+.v92 .dk-joint[data-corner="tl"] > i { --jx: calc(100% - 5px); --jy: calc(100% - 5px); }
+.v92 .dk-joint[data-corner="tr"] > i { --jx: 5px; --jy: calc(100% - 5px); }
+.v92 .dk-joint[data-corner="bl"] > i { --jx: calc(100% - 5px); --jy: 5px; }
+.v92 .dk-joint[data-corner="br"] > i { --jx: 5px; --jy: 5px; }
+.v92 .dk-joint[data-corner="in"] > i::before { display: none; }
+
+/* --- the heading: the title, then the rule (a rivet beside the word, the inlaid line fading
+ * along the pane). It divides stacked panes, so it goes when the border is off. --- */
+.v92 .dk-split:not([data-hot]) > .dk-split-cap { display: none; }
+.v92 .dk-title-t { letter-spacing: 0.2em; }
+.v92 .dk-rule {
+  align-self: center; height: 7px; margin: 0 var(--cell-w) 0 calc(0.55 * var(--cell-w));
+  background:
+    var(--n-rv) 0 0 / 7px 7px no-repeat,
+    linear-gradient(90deg, rgb(0 0 0 / 0.75), rgb(0 0 0 / 0.75) 40%, transparent) 6px 2px / calc(100% - 6px) 1px no-repeat,
+    linear-gradient(90deg, var(--n-inlay-a), color-mix(in srgb, var(--n-hi) 14%, transparent) 55%, transparent) 6px 3px / calc(100% - 6px) 1px no-repeat,
+    linear-gradient(90deg, var(--n-inlay-b), transparent 60%) 6px 4px / calc(100% - 6px) 1px no-repeat;
+}
+.v92[data-border="off"] .dk-rule { visibility: hidden; }
+.v92[data-bg="clear"] .dk-title-t { color: color-mix(in oklab, var(--dk-title) 80%, #fff); }
+
+/* --- hover: the rule becomes a row of mithril studs (a grip), from the rivet to the buttons --- */
+.v92 .dk-pane:hover > .dk-head > .dk-rule, .v92 .dk-head[data-hover] > .dk-rule {
+  visibility: visible;
+  height: 11px;
+  background:
+    radial-gradient(circle 1.6px at 4.3px 4px, rgb(226 246 248 / 0.85), transparent) 0 0 / 12px 11px repeat-x,
+    radial-gradient(circle 4.6px at 5.5px 5.5px, color-mix(in srgb, var(--n-mid) 45%, var(--iron-hi)) 0 25%, color-mix(in srgb, var(--n-lo) 50%, var(--iron)) 65%, #050708 90%, transparent 100%) 0 0 / 12px 11px repeat-x;
+}
+.v92 .dk-pane:hover > .dk-head .dk-title-t, .v92 .dk-head[data-hover] .dk-title-t { color: color-mix(in oklab, var(--dk-title) 70%, #fff); }
+.v92 .dk-btn { color: color-mix(in oklab, var(--dk-ink-dim) 60%, #a9c4cc); }
+.v92 .dk-btn:hover { color: #e2f6f8; }

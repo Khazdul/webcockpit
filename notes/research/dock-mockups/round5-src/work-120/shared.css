@@ -1,0 +1,70 @@
+/* @block 61-surface */
+/* --- from 61 Kapitäl, (2) smooth: the line's fall of light and the shade along the screen's
+ * edges, without the grain and the veil. The edge toward the game is 61's, which is today's
+ * (the core above): nothing to add. --- */
+.vNN .dk-tex { --grain: none; --dye: none; }
+
+/* @block 62-line */
+/* --- from 62 I linjen, (5)(4)(6) at rest: the title set into a hairline through the row's
+ * middle, a stub before it, the line after it lit near the title and faded to a breath; a tiny
+ * node where the line stands on the lit edge beside the game. 62's hover (the line lifting, the
+ * ink clearing, the line drawing back from the buttons) is dropped. --- */
+.vNN .dkf {
+  --t-lit: color-mix(in srgb, var(--lamp) 30%, transparent);     /* the line beside the title */
+  --t-far: color-mix(in srgb, var(--lamp) 7%, transparent);      /* and where it has faded */
+  --t-dot: color-mix(in srgb, var(--lamp) 42%, transparent);
+  --t-stub: calc(var(--cell-w) / 2);                             /* the stub before the title */
+}
+.vNN[data-tint="black"] .dkf {
+  --t-lit: color-mix(in srgb, var(--p-iron) 34%, transparent);
+  --t-far: color-mix(in srgb, var(--p-iron) 8%, transparent);
+  --t-dot: color-mix(in srgb, var(--p-iron) 48%, transparent);
+}
+.vNN[data-bg="clear"][data-behind="weather"] .dkf {
+  --t-lit: color-mix(in srgb, var(--lamp) 46%, transparent);
+  --t-far: color-mix(in srgb, var(--lamp) 16%, transparent);
+}
+/* The row's top line: only the grip now (its hot state is the base's). */
+.vNN .dk-head { --h-line: transparent; padding-left: 0; }
+.vNN .dk-head[data-game-end="l"] { --t-out: var(--k-reach); }
+.vNN .dk-head[data-game-end="r"] { --t-out: var(--k-reach); }
+.vNN .dk-glyph {
+  align-self: center; height: 1px; width: var(--t-stub); margin: 1px 0.45em 0 calc(-1 * var(--t-out, 0px));
+  padding-left: var(--t-out, 0px);
+  background: linear-gradient(90deg, var(--t-far), var(--t-lit));
+}
+.vNN .dk-head[data-game-end="l"] .dk-glyph::before {
+  content: ""; position: absolute; left: -1px; top: -1px; width: 3px; height: 3px; border-radius: 50%;
+  background: var(--t-dot);
+}
+.vNN .dk-rule {
+  align-self: center; height: 1px; margin: 1px calc(-0.5 * var(--cell-w)) 0 0.45em;
+  background: linear-gradient(90deg, var(--t-lit), color-mix(in srgb, var(--t-lit) 40%, transparent) calc(5 * var(--cell-w)), var(--t-far) calc(16 * var(--cell-w)));
+}
+.vNN .dk-head[data-game-end="r"] .dk-rule { margin-right: calc(-1 * var(--k-reach)); }
+.vNN .dk-head[data-game-end="r"] .dk-rule::after {
+  content: ""; position: absolute; right: -1px; top: -1px; width: 3px; height: 3px; border-radius: 50%;
+  background: var(--t-dot);
+}
+/* The buttons (which only exist on hover) keep a cell's room from the line: a margin on them,
+ * so nothing of the line or the title itself is styled on hover. */
+.vNN .dk-btns { margin-left: calc(1.5 * var(--cell-w)); }
+.vNN .dk-head[data-game-end="r"] > .dk-btns { margin-left: calc(1.5 * var(--cell-w) + var(--k-reach)); }
+/* Border off: no lines between panes, so none through the headings either. */
+.vNN[data-border="off"] .dk-glyph, .vNN[data-border="off"] .dk-rule { visibility: hidden; }
+
+/* @block 63-studs */
+/* --- from 63 Frost, (3) the hover, as is: six studs (two rows of three) in the row's middle,
+ * lit above and shaded below; nothing else on the row. --- */
+.vNN .dkf {
+  --stud-hi: color-mix(in srgb, oklch(from var(--lamp) 0.82 calc(c * 0.6) h) 60%, transparent);
+}
+.vNN .dk-head::after {
+  content: ""; position: absolute; top: calc(50% - 4px); left: calc(50% - 7px); width: 14px; height: 8px;
+  pointer-events: none; opacity: 0; transition: opacity 120ms ease-out;
+  background:
+    radial-gradient(circle at 50% 40%, var(--stud-hi) 0 0.9px, transparent 1.4px) 0 0 / 5px 4px,
+    radial-gradient(circle at 50% 65%, rgb(0 0 0 / 0.7) 0 1.1px, transparent 1.6px) 0 0 / 5px 4px;
+}
+.vNN .dk-pane:hover > .dk-head::after, .vNN .dk-head[data-hover]::after { opacity: 1; }
+

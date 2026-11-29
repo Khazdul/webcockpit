@@ -1,0 +1,13 @@
+{
+  "id": "120",
+  "name": "I linjen på Kapitäl",
+  "lede": "Rubriken från 62 I linjen (titeln i en hårlinje som lyser nära titeln) på 61 Kapitäls släta yta och kant, med 63 Frosts knoppar vid hovring.",
+  "ideas": [
+    "Från 62 I linjen: titeln (som i appen) sitter i en hårlinje genom raden; en kort stump före, linjen efter bleknar bort åt höger, en liten prick där linjen möter kanten mot spelet.",
+    "Från 61 Kapitäl: slät yta utan korn och färgslöja, bara linjens sken och skuggan mot skärmkanterna; kanten mot spelet som idag.",
+    "Från 63 Frost: vid hovring sex små knoppar mitt på raden. Inget annat ändras: linjen och titeln är desamma med och utan hovring."
+  ],
+  "changes": [2, 3, 4, 5, 6],
+  "edge": 1,
+  "edgeRow": 0.5
+}

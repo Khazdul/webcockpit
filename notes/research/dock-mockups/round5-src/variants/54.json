@@ -1,0 +1,14 @@
+{
+  "id": "54",
+  "name": "Knutverk",
+  "lede": "Flätband på riktigt rikt vis: en bred fyrflätad kant i nordisk knutstil, knutar i hörnen och en anfang i varje rubrik.",
+  "ideas": [
+    "Kanten: två celler bred, fyra parter som går över och under om vartannat, och svävar över spelet som i dag.",
+    "Ornament: en Salomos knut på en rund knapp där ramen svänger, och en där inmatningsraden möter dockan.",
+    "Ytan: ett mycket svagt knutmönster i papperet. Rubriken: första bokstaven större, i en liten ram, som en anfang.",
+    "Hovring: flätan själv, inskuren i raden, ett grovt grepp. Skiljet: en liten tvåpartsfläta.",
+    "Ändrar: 1 (kant), 2 (bakgrund), 3 (hovring), 4 (skilje), 5 (rubrik), 6 (ornament)."
+  ],
+  "edge": 2,
+  "edgeRow": 1
+}

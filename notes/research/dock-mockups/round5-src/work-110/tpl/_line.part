@@ -1,0 +1,79 @@
+/* --- the surface, after 62 I linjen (60's core): a veil of the lamp's light over the tint's fill
+ * (--k-dye), 62's fine grain, the fall of light from the edge toward the game (strength --k-s,
+ * reach --k-r; it turns the game's corners as a quarter circle), the shade that gathers along each
+ * screen edge the dock touches (strength --k-sh, depth --k-v), and an optional whole-dock layer
+ * (--k-extra). It replaces 50's paper (fibres and wash). With the braid's gap of 1 the surface
+ * begins where the strip ends (--gv, --gh), so the fall starts at the braid. --- */
+.vNN .dkf {
+  --k-dye: 8%; --k-s: 1; --k-r: calc(30 * var(--cell-w)); --k-sh: 1; --k-v: calc(4 * var(--cell-h)); --k-extra: linear-gradient(transparent 0 0);
+  --k-tex-o: 1;
+  --k-chroma: 1.4;
+  --k-glow: oklch(from var(--lamp) 0.66 calc(c * var(--k-chroma)) h);
+  --k-fall:
+    color-mix(in srgb, var(--k-glow) calc(11% * var(--k-s)), transparent) 0,
+    color-mix(in srgb, var(--k-glow) calc(7.4% * var(--k-s)), transparent) 7%,
+    color-mix(in srgb, var(--k-glow) calc(4.6% * var(--k-s)), transparent) 19%,
+    color-mix(in srgb, var(--k-glow) calc(2.4% * var(--k-s)), transparent) 38%,
+    color-mix(in srgb, var(--k-glow) calc(0.9% * var(--k-s)), transparent) 64%,
+    transparent 100%;
+  --k-shade: rgb(0 0 0 / calc(0.46 * var(--k-sh))) 0, rgb(0 0 0 / calc(0.27 * var(--k-sh))) 22%, rgb(0 0 0 / calc(0.11 * var(--k-sh))) 55%, transparent 100%;
+}
+.vNN[data-tint="black"] .dkf { --k-chroma: 0.5; }
+.vNN[data-tint="grey"] .dkf { --k-chroma: 0.4; }
+.vNN[data-tint="orange"] .dkf { --k-chroma: 0.95; }
+.vNN[data-bg="glass"] .dkf { --k-tex-o: 0.6; }
+.vNN[data-bg="glass"][data-behind="weather"] .dkf { --k-s: calc(0.8 * var(--k-s0, 1)); }
+.vNN[data-border="off"] .dkf { --k-s: calc(0.75 * var(--k-s0, 1)); }
+
+.vNN .dk-tex {
+  --sT: linear-gradient(transparent 0 0); --sR: var(--sT); --sB: var(--sT); --sL: var(--sT);
+  opacity: var(--k-tex-o);
+  background: var(--sT), var(--sR), var(--sB), var(--sL), var(--k-extra),
+    {{GRAIN62}} calc(-1 * var(--dock-x)) calc(-1 * var(--dock-y)) / 180px 180px,
+    linear-gradient(color-mix(in srgb, var(--k-glow) var(--k-dye), transparent) 0 0);
+}
+.vNN .dk-tex::after { display: none; }
+.vNN .dk[data-screen~="t"] .dk-tex { --sT: linear-gradient(180deg, var(--k-shade)) 0 0 / 100% var(--k-v) no-repeat; }
+.vNN .dk[data-screen~="b"] .dk-tex { --sB: linear-gradient(0deg, var(--k-shade)) 0 100% / 100% var(--k-v) no-repeat; }
+.vNN .dk[data-screen~="l"] .dk-tex { --sL: linear-gradient(90deg, var(--k-shade)) 0 0 / var(--k-v) 100% no-repeat; }
+.vNN .dk[data-screen~="r"] .dk-tex { --sR: linear-gradient(270deg, var(--k-shade)) 100% 0 / var(--k-v) 100% no-repeat; }
+
+/* the fall of light from the edge (60's, per dock; turns with the game's corners) */
+.vNN .dk-light { opacity: 1; --y: max(0px, calc(var(--cut-y, 0px) - var(--gh))); --x: max(0px, calc(var(--cut-x, 0px) - var(--gv))); --foot: linear-gradient(transparent 0 0); }
+.vNN[data-bg="glass"] .dk-light { opacity: 1; }
+.vNN .dk[data-dock="right"]:not([data-screen~="b"]) .dk-light {
+  --foot: linear-gradient(0deg, var(--k-fall)) var(--gv) calc(100% - var(--gh)) / 100% var(--k-r) no-repeat;
+}
+.vNN .dk[data-dock="right"] .dk-light {
+  background:
+    var(--foot),
+    linear-gradient(90deg, var(--k-fall)) var(--gv) 100% / var(--k-r) calc(100% - var(--y)) no-repeat,
+    radial-gradient(circle var(--k-r) at 0 100%, var(--k-fall)) var(--gv) calc(var(--y) - var(--k-r)) / var(--k-r) var(--k-r) no-repeat,
+    linear-gradient(0deg, var(--k-fall)) 0 calc(var(--y) - var(--k-r)) / var(--gv) var(--k-r) no-repeat;
+}
+.vNN .dk[data-dock="left"] .dk-light {
+  background:
+    linear-gradient(270deg, var(--k-fall)) calc(100% - var(--gv)) 100% / var(--k-r) calc(100% - var(--y)) no-repeat,
+    radial-gradient(circle var(--k-r) at 100% 100%, var(--k-fall)) calc(100% - var(--gv)) calc(var(--y) - var(--k-r)) / var(--k-r) var(--k-r) no-repeat,
+    linear-gradient(0deg, var(--k-fall)) 100% calc(var(--y) - var(--k-r)) / var(--gv) var(--k-r) no-repeat;
+}
+.vNN .dk[data-dock="top"] .dk-light {
+  background: linear-gradient(0deg, var(--k-fall)) 0 calc(100% - var(--gh)) / 100% var(--k-r) no-repeat;
+}
+.vNN .dk[data-dock="bottom"] .dk-light {
+  background:
+    linear-gradient(180deg, var(--k-fall)) var(--x) var(--gh) / 100% var(--k-r) no-repeat,
+    radial-gradient(circle var(--k-r) at 100% 0, var(--k-fall)) calc(var(--x) - var(--k-r)) var(--gh) / var(--k-r) var(--k-r) no-repeat,
+    linear-gradient(270deg, var(--k-fall)) calc(var(--x) - var(--k-r)) 0 / var(--k-r) var(--gh) no-repeat;
+}
+
+/* the braid's backing (and the corners'): what the surface is at the braid, the light at its
+ * strongest over the veil and the fill, cut to the contour; the grain on the backing's ::after */
+.vNN .dk-edge > .dk-edge-bg, .vNN .dk-joint::before {
+  background:
+    linear-gradient(color-mix(in srgb, var(--k-glow) calc(11% * var(--k-s)), transparent) 0 0),
+    linear-gradient(color-mix(in srgb, var(--k-glow) calc(var(--k-dye) * var(--k-tex-o)), transparent) 0 0),
+    var(--dk-fill);
+}
+.vNN .dk-edge > .dk-edge-bg::after { content: ""; position: absolute; inset: 0; opacity: var(--k-tex-o); background: {{GRAIN62}} calc(-1 * var(--off, 0px)) 0 / 180px 180px; }
+.vNN[data-border="off"] .dk-edge > .dk-edge-bg::after { display: none; }

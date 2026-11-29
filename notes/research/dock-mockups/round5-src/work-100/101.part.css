@@ -1,0 +1,12 @@
+/* ---------------------------------------------------------------- 101's own: a stronger, tighter
+ * light round the title, longer rules, and the band's own lamp-lit rivets as the hover */
+.vNN .dkf { --spot: 22%; --spot-w: calc(6 * var(--cell-w)); --spot-h: calc(2.2 * var(--cell-h)); --rule-l: 10px; --rule-r: calc(4 * var(--cell-w)); }
+/* the right rule tapers out over its whole length and fades, a drawn-out forged point */
+.vNN .dk-title::after { clip-path: polygon(0 0, 100% 45%, 100% 55%, 0 100%); mask: linear-gradient(90deg, #000 40%, transparent); }
+/* three rivets in a row, 7 px apart, as the band's rivets but smaller and unlit */
+.vNN .dk-head::after {
+  top: calc(50% - 2px); left: calc(50% - 10px); width: 20px; height: 4px;
+  background:
+    radial-gradient(circle at 40% 36%, color-mix(in srgb, var(--lamp) 55%, #fff) 0 0.55px, transparent 1px) 0 0 / 7px 4px,
+    radial-gradient(circle closest-side, var(--iron-hi) 0 35%, var(--iron) 60%, rgb(0 0 0 / 0.85) 80%, transparent 100%) 0 0 / 7px 4px;
+}

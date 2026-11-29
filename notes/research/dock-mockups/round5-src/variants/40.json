@@ -1,0 +1,13 @@
+{
+  "id": "40",
+  "name": "Iron idag",
+  "lede": "Dagens Iron som referens: lyktans ljus uppifrån, varje titel på en liten järnplatta, ristade skiljelinjer och borstat järn under raden vid hovring.",
+  "ideas": [
+    "Kanten mot spelet: dagens smala järnband med en belyst och en skuggad hårlinje.",
+    "Ytan: lyktfönstrets ljus, en gång per docka, med vinjett. Glas behåller ljuset; genomskinlig har ingen yta.",
+    "Rubriken: titeln på en järnplatta med rundade hörn, lyktans text och glöd.",
+    "Hovring: borstat järn längs hela rubrikraden. Ändrar ingenting (referens)."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

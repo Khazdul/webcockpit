@@ -1,0 +1,64 @@
+/* 64: Flik. Today's Light with the title on a tiny tab: (5) a hairline tab with rounded lower
+ * corners hangs from the separator round each title, the faintest wash of the lamp inside it;
+ * (4) the separator is a dashed hairline; (3) the hover is the tab's: its outline sharpens and
+ * its wash deepens a little, the row itself stays still; (2) each dock gets a very faint
+ * vertical gradient (a little light at its top, a little shade at its foot) in place of the
+ * veil; (1) the edge's line gets a soft shadow on the game's side, so the dock reads as a sheet
+ * lying a hair above the game. */
+
+.vNN .dkf {
+  --tab-line: color-mix(in srgb, var(--lamp) 14%, transparent);
+  --tab-wash: color-mix(in srgb, var(--lamp) 5%, transparent);
+  --dash: color-mix(in srgb, var(--lamp) 16%, transparent);
+}
+.vNN[data-tint="black"] .dkf {
+  --tab-line: color-mix(in srgb, var(--p-iron) 22%, transparent);
+  --tab-wash: color-mix(in srgb, var(--p-iron) 5%, transparent);
+  --dash: color-mix(in srgb, var(--p-iron) 18%, transparent);
+}
+.vNN[data-bg="clear"][data-behind="weather"] .dkf {
+  --tab-line: color-mix(in srgb, var(--lamp) 32%, transparent);
+  --dash: color-mix(in srgb, var(--lamp) 28%, transparent);
+}
+/* Hover: the tab sharpens. */
+.vNN .dk-pane:hover > .dk-head, .vNN .dk-head[data-hover] {
+  --tab-line: color-mix(in srgb, var(--lamp) 52%, transparent);
+  --tab-wash: color-mix(in srgb, var(--lamp) 10%, transparent);
+}
+.vNN[data-tint="black"] .dk-pane:hover > .dk-head, .vNN[data-tint="black"] .dk-head[data-hover] {
+  --tab-line: color-mix(in srgb, var(--p-iron) 52%, transparent);
+  --tab-wash: color-mix(in srgb, var(--p-iron) 9%, transparent);
+}
+
+/* --- (5) the tab: from the separator down, round the title; the title a cell in --- */
+.vNN .dk-head { padding-left: var(--cell-w); }
+.vNN .dk-title::before {
+  content: ""; position: absolute; top: 0; bottom: 1px; left: -0.55em; right: -0.55em; pointer-events: none;
+  box-sizing: border-box;
+  border: 1px solid var(--tab-line); border-top: 0; border-radius: 0 0 3px 3px;
+  background: linear-gradient(180deg, var(--tab-wash), color-mix(in srgb, var(--tab-wash) 40%, transparent));
+  transition: border-color 120ms ease-out;
+}
+.vNN[data-bg="clear"] .dk-title::before { background: rgb(0 0 0 / 0.35); }
+.vNN[data-border="off"] .dk-title::before { border-color: transparent; }
+.vNN[data-border="off"] .dk-pane:hover > .dk-head .dk-title::before,
+.vNN[data-border="off"] .dk-head[data-hover] .dk-title::before { border-color: var(--tab-line); border-top: 1px solid var(--tab-line); }
+/* A heading with nothing above it: the tab closes at its top as well. */
+.vNN .dk-head[data-first] .dk-title::before { border-top: 1px solid var(--tab-line); border-radius: 3px; top: 1px; }
+
+/* --- (4) the dashed separator --- */
+.vNN .dk-head { --h-line: repeating-linear-gradient(90deg, var(--dash) 0 3px, transparent 3px 6px); }
+.vNN[data-bg="clear"][data-behind="weather"] .dk-head { --h-line: repeating-linear-gradient(90deg, var(--dash) 0 3px, transparent 3px 6px); }
+.vNN .dk-split > .dk-split-cap { background: none; }
+
+/* --- (2) the per-dock gradient in place of the veil --- */
+.vNN .dk-tex {
+  --dye: linear-gradient(180deg, color-mix(in srgb, var(--k-glow) 7%, transparent), transparent 45%, rgb(0 0 0 / 0.16));
+}
+
+/* --- (1) the edge: a shadow under the line on the game's side (in the gap) --- */
+.vNN .dk-edge:not([data-toward="dock"]) > .dk-edge-orn {
+  display: block; inset: auto 0 0 0; height: var(--g);
+  background: linear-gradient(180deg, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0.18) 50%, transparent);
+}
+.vNN[data-bg="clear"] .dk-edge > .dk-edge-orn { opacity: 0.6; }

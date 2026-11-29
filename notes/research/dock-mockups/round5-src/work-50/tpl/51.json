@@ -1,0 +1,13 @@
+{
+  "id": "51",
+  "name": "Slätt och snöre",
+  "lede": "Samma fläta, men ett slätt papper med bara ljus, ett tunt snöre mellan rutorna och en hovring som bara är ton.",
+  "ideas": [
+    "Ytan: inget fiber eller lavering, bara ett långsamt ljus uppifrån och lite skugga mot skärmkanten.",
+    "Skiljet: ett tunt tvinnat snöre i pennans färg i stället för den ristade linjen.",
+    "Hovring: raden får ett band av skugga över vädret, ett svagt band av ljus på svart. Inget mönster.",
+    "Ändrar: 2 (bakgrund), 3 (hovring), 4 (skilje)."
+  ],
+  "edge": 1,
+  "edgeRow": 0.5
+}

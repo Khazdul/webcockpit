@@ -1,0 +1,11 @@
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { chromium } from '@playwright/test';
+const [target] = process.argv.slice(2);
+const [file, query = ''] = target.split('?');
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 1600, height: 900 } });
+await page.goto(`${pathToFileURL(path.resolve(file))}?${query}&bare`);
+await page.waitForSelector('body[data-ready]');
+console.log(await page.evaluate(() => [...document.querySelectorAll('.dk-edge:not([data-arm]), .dk-joint')].map((e) => { const r = e.getBoundingClientRect(); return `${e.className} ${[...e.attributes].filter(a=>a.name.startsWith('data')).map(a=>a.name+'='+a.value).join(' ')} @${r.x|0},${r.y|0} ${r.width|0}x${r.height|0}`; }).join('\n')));
+await browser.close();

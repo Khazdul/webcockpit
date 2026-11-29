@@ -1,0 +1,14 @@
+{
+  "id": "64",
+  "name": "Flik",
+  "lede": "Varje titel hänger i en liten flik av hårlinje under en streckad avdelare, och vid hovring skärps fliken medan raden står still.",
+  "ideas": [
+    "Titeln sitter i en liten flik med rundade nedre hörn, som hänger ner från avdelaren.",
+    "Avdelaren är en streckad hårlinje; kanten mot spelet har en mjuk skugga på spelets sida, som ett blad som ligger ovanpå.",
+    "Ytan: i stället för färgslöjan en svag tona per docka, lite ljusare upptill och mörkare nertill.",
+    "Hovring: flikens kant blir tydligare och dess ton lite djupare; inget annat rör sig."
+  ],
+  "changes": [1, 2, 3, 4, 5],
+  "edge": 1,
+  "edgeRow": 0.5
+}

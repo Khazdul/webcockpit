@@ -1,0 +1,41 @@
+/* 113 Braid, lapp: today's Braid (50) with 82 Krogtavla's heading box: each title on a torn scrap
+ * of parchment pinned with a nail, a little askew. On Braid the parchment leans a little toward the
+ * braid's pen (so it is the same paper as the pen's light), the nail is a dark metal touched by the
+ * pen. 82's hover (the note pressed flat and lifted) is dropped; the hover is 110's knotted cord.
+ * Braid's paper, braid and separators stay. */
+
+{{>braid}}
+.v113 .dkf {
+  --parch: color-mix(in oklab, oklch(0.74 0.045 82) 80%, var(--e-pen));
+  --parch-ink: oklch(0.27 0.04 55);
+  --nail-hi: oklch(from var(--e-pen) 0.75 calc(c * 0.3) h);
+  --dk-title: var(--parch-ink);
+  --dk-title-glow: transparent;
+}
+
+/* --- the heading (82): a pinned scrap of parchment, a little askew, a nail at its left; its shadow
+ * is cast by the whole title (the parchment is clipped to its torn outline) --- */
+.v113 .dk-title > .dk-pool {
+  top: 2px; bottom: 1px; left: -0.5em; right: -0.65em;
+  background:
+    radial-gradient(120% 140% at 30% 20%, rgb(255 250 235 / 0.18), transparent 60%),
+    linear-gradient(to bottom, transparent 60%, rgb(90 60 20 / 0.18)),
+    var(--parch);
+  clip-path: polygon(0 8%, 6% 0, 40% 6%, 70% 0, 100% 5%, 98% 50%, 100% 96%, 66% 100%, 30% 93%, 3% 100%, 1% 60%);
+}
+.v113 .dk-title { transform: rotate(-1.8deg); filter: drop-shadow(0 1px 0.5px rgb(0 0 0 / 0.8)); }
+.v113 .dk-pane:is([data-lane="outer"], [data-pane="map"]) .dk-title { transform: rotate(1.3deg); }
+.v113 .dk-glyph {
+  width: 5px; height: 5px; margin-right: 0.4em; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, var(--nail-hi), oklch(0.4 0.01 70) 55%, oklch(0.2 0.01 70));
+  box-shadow: 0.5px 1px 0.5px rgb(0 0 0 / 0.7);
+}
+.v113 .dk-title-t { text-shadow: none; }
+/* clear: no parchment, the title in its colour, straight */
+.v113[data-bg="clear"] .dkf { --dk-title: var(--parch); }
+.v113[data-bg="clear"] .dk-title { transform: none; filter: none; }
+.v113[data-bg="clear"] .dk-title-t { text-shadow: 0 0 2px #000, 0 0 5px #000, 0 1px 1px #000; }
+.v113 .dk-btn { color: color-mix(in srgb, var(--parch) 65%, var(--dk-ink-dim)); }
+
+{{>_grip.part}}
+.v113 .dkf { --mark: {{KNOTS}}; --mark-w: 18px; --mark-h: 6px; }

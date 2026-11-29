@@ -1,0 +1,7 @@
+/* 120: I linjen på Kapitäl. Round 6's straight Light mix: 61 Kapitäl's surface (smooth light,
+ * no grain, no veil) and its edge toward the game (today's lit hairline); 62 I linjen's heading
+ * (today's Cinzel title set into a hairline through the row's middle, lit near the title, a node
+ * on the lit edge); 63 Frost's hover as is (six small studs mid-row). No other hover change. */
+@include 61-surface
+@include 62-line
+@include 63-studs

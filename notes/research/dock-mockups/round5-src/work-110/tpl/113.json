@@ -1,0 +1,14 @@
+{
+  "id": "113",
+  "name": "Braid, lapp",
+  "lede": "Braid idag med rubriken från 82 Krogtavla: varje titel på en fastspikad pergamentlapp, lite på sned, i flätans ljus.",
+  "ideas": [
+    "Från 82: den rivna pergamentlappen med en spik till vänster, lite på sned, med skugga under.",
+    "Anpassat till Braid: pergamentet har dragits mot flätans färg, spikens glans likaså.",
+    "Från 50: flätan, papperet och de ristade skiljelinjerna.",
+    "Hovring (efter 63): samma knutsnöre som 110; 82:s lyft vid hovring är borta, lappen ändras inte."
+  ],
+  "changes": [3, 5],
+  "edge": 1,
+  "edgeRow": 0.5
+}

@@ -1,0 +1,59 @@
+/* 51 Slätt och snöre: today's braid on a smooth sheet with light only (no fibres, no wash: a slow
+ * fall of the lamp's light from each dock's top, a shade toward its outer side), a thin twisted
+ * cord between stacked panes, and a hover that is tone alone: the row lies in a band of shade
+ * (light on the opaque black, where shade cannot show). The pool and the braid are today's. */
+
+.v51 .dkf {
+  --gap: 1;
+  --e-pen: oklch(from var(--lamp) 0.8 calc(c * 0.75) h);
+  --e-hair: color-mix(in srgb, var(--e-pen) 30%, transparent);
+  --p-lift: color-mix(in srgb, var(--lamp) 4%, transparent);
+  --e-cord: color-mix(in srgb, var(--e-pen) 34%, transparent);
+  --e-cord-lo: rgb(0 0 0 / 0.55);
+  --dk-pool: color-mix(in srgb, var(--lamp) 11%, transparent);
+  --dk-pool-reach: var(--cell-w);
+}
+.v51[data-tint="black"] .dkf { --e-pen: oklch(from var(--lamp) 0.75 calc(c * 0.72) h); --p-lift: color-mix(in srgb, var(--lamp) 5.5%, transparent); }
+.v51[data-bg="clear"] .dkf { --e-cord: color-mix(in srgb, var(--e-pen) 45%, transparent); --e-cord-lo: rgb(0 0 0 / 0.7); }
+
+/* --- the sheet: smooth, light only. A flat lift, a long fall of light from the dock's top and a
+ * soft shade toward the dock's screen side (per dock, no texture). --- */
+.v51 .dk-tex { background: var(--p-lift); }
+.v51 .dk-light {
+  background:
+    linear-gradient(to bottom, color-mix(in srgb, var(--lamp) 6%, transparent), transparent min(60%, 420px)),
+    radial-gradient(140% 90% at 30% 0, color-mix(in srgb, var(--lamp) 4%, transparent), transparent 70%);
+}
+.v51 .dk[data-dock="right"] .dk-light::after, .v51 .dk[data-dock="left"] .dk-light::after { content: ""; position: absolute; inset: 0; }
+.v51 .dk[data-dock="right"] .dk-light::after { background: linear-gradient(to left, rgb(0 0 0 / 0.18), transparent 35%); }
+.v51 .dk[data-dock="left"] .dk-light::after { background: linear-gradient(to right, rgb(0 0 0 / 0.18), transparent 35%); }
+.v51[data-bg="glass"] .dk-tex { opacity: 0.65; }
+.v51[data-bg="glass"] .dk-light { opacity: 0.8; }
+.v51[data-bg="clear"] .dk-tex, .v51[data-bg="clear"] .dk-light { display: none; }
+
+{{>_braid.part}}
+/* --- separators: a thin twisted cord, 3 px: short slanted turns in the pen over a dark core,
+ * the same from end to end. The split carries it standing. --- */
+.v51.scene .dk-head:not([data-hot]) > .dk-head-line {
+  top: -1px; height: 3px;
+  background:
+    repeating-linear-gradient(115deg, transparent 0 1px, var(--e-cord) 1px 2.6px, transparent 2.6px 3.4px),
+    linear-gradient(transparent 1px, var(--e-cord-lo) 1px 2px, transparent 2px);
+}
+.v51 .dk-split > .dk-split-cap {
+  left: -1px; width: 3px;
+  background:
+    repeating-linear-gradient(25deg, transparent 0 1px, var(--e-cord) 1px 2.6px, transparent 2.6px 3.4px),
+    linear-gradient(90deg, transparent 1px, var(--e-cord-lo) 1px 2px, transparent 2px);
+}
+.v51 .dk-split[data-hot] > .dk-split-line { background: color-mix(in srgb, var(--dk-hot) 40%, transparent); }
+
+/* --- hover: tone alone. The row in a band of shade, a touch deeper at its middle; over the
+ * opaque black (themed, or glass with nothing behind) a band of the lamp's light instead. --- */
+.v51 .dk-pane:hover > .dk-head > .dk-head-bg, .v51 .dk-head[data-hover] > .dk-head-bg {
+  display: block;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--lamp) 6%, transparent), color-mix(in srgb, var(--lamp) 9%, transparent) 50%, color-mix(in srgb, var(--lamp) 6%, transparent));
+}
+.v51[data-behind="weather"]:is([data-bg="glass"], [data-bg="clear"]) :is(.dk-pane:hover > .dk-head, .dk-head[data-hover]) > .dk-head-bg {
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.32), rgb(0 0 0 / 0.44) 50%, rgb(0 0 0 / 0.32));
+}

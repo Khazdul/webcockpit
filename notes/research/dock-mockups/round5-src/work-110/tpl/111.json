@@ -1,0 +1,14 @@
+{
+  "id": "111",
+  "name": "Braid, läder och etikett",
+  "lede": "Braid med ytan och rubriken från 72 Röda boken: mörkt läder i stället för papperet och varje titel på en gräddvit pappersetikett; flätan mot spelet är kvar.",
+  "ideas": [
+    "Från 72: lädret (fint narv, en svag fläckighet, mörkare mot kanterna) och etiketten med brunt bläck och en tunn linje i var ände.",
+    "Från 50: flätan mot spelet och i hörnen, och de ristade skiljelinjerna; under flätan ligger samma läder.",
+    "Etikettens papper har dragits en aning mot flätans färg så att de hör ihop.",
+    "Hovring (efter 63): tre små korsstygn i tråd mitt på raden; etiketten ändras inte."
+  ],
+  "changes": [2, 3, 5],
+  "edge": 1,
+  "edgeRow": 0.5
+}

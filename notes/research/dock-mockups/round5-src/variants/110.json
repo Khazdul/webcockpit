@@ -1,0 +1,13 @@
+{
+  "id": "110",
+  "name": "Braid, knutar",
+  "lede": "Braid idag (50) med bara hovringen ändrad: ett kort snöre med tre små knutar mitt på raden, som 63:s knoppar.",
+  "ideas": [
+    "Allt utom hovringen är 50 Braid idag: flätan, papperet, de ristade skiljelinjerna, ljuset runt titeln.",
+    "Hovring (från 63): tre små knutar på en tunn tråd, i flätans färg med en liten skugga under, mitt på raden.",
+    "Väven över hela raden är borta; titeln och raden ändras inte vid hovring."
+  ],
+  "changes": [3],
+  "edge": 1,
+  "edgeRow": 0.5
+}

@@ -1,0 +1,7 @@
+/* 110 Braid, knutar: today's Braid (50) with only the hover changed. The weave over the whole row is
+ * gone; instead a short knotted cord (three small knots on a hairline of thread) shows in the row's
+ * middle, 63's grip in the braid's pen. Everything else is 50's. */
+
+{{>braid}}
+{{>_grip.part}}
+.v110 .dkf { --mark: {{KNOTS}}; --mark-w: 18px; --mark-h: 6px; }

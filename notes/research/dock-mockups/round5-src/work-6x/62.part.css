@@ -1,0 +1,68 @@
+/* 62: I linjen. Today's Light with the separator moved into the heading: (5) the title is set into
+ * a hairline that runs through the row's middle, a short stub before it and the line after it;
+ * (4) that line is lit only near the title and fades both ways to a breath (the separator on the
+ * row's top is gone at rest; it stays the grip, hot); (6) where the stub meets the lit edge
+ * beside the game, a tiny dot, like a node on the line; (3) the hover makes the title react: the
+ * line near the title lifts and the ink clears to the lamp's white; nothing behind the row.
+ * Surface and edge as today. */
+
+.vNN .dkf {
+  --t-lit: color-mix(in srgb, var(--lamp) 30%, transparent);     /* the line beside the title */
+  --t-far: color-mix(in srgb, var(--lamp) 7%, transparent);      /* and where it has faded */
+  --t-dot: color-mix(in srgb, var(--lamp) 42%, transparent);
+  --t-stub: calc(var(--cell-w) / 2);                                     /* the stub before the title */
+}
+.vNN[data-tint="black"] .dkf {
+  --t-lit: color-mix(in srgb, var(--p-iron) 34%, transparent);
+  --t-far: color-mix(in srgb, var(--p-iron) 8%, transparent);
+  --t-dot: color-mix(in srgb, var(--p-iron) 48%, transparent);
+}
+.vNN[data-bg="clear"][data-behind="weather"] .dkf {
+  --t-lit: color-mix(in srgb, var(--lamp) 46%, transparent);
+  --t-far: color-mix(in srgb, var(--lamp) 16%, transparent);
+}
+/* Hover: the line near the title lifts. */
+.vNN .dk-pane:hover > .dk-head, .vNN .dk-head[data-hover] {
+  --t-lit: color-mix(in srgb, var(--lamp) 72%, transparent);
+}
+.vNN[data-tint="black"] .dk-pane:hover > .dk-head, .vNN[data-tint="black"] .dk-head[data-hover] {
+  --t-lit: color-mix(in srgb, var(--p-iron) 78%, transparent);
+}
+
+/* The row's top line: only the grip now (its hot state is the base's). */
+.vNN .dk-head { --h-line: transparent; padding-left: 0; }
+.vNN .dk-head[data-game-end="l"] { --t-out: var(--k-reach); }
+.vNN .dk-head[data-game-end="r"] { --t-out: var(--k-reach); }
+
+/* The stub: from the pane's edge (beside the game, from the lit line) to the title, brightening
+ * toward it. */
+.vNN .dk-glyph {
+  align-self: center; height: 1px; width: var(--t-stub); margin: 1px 0.45em 0 calc(-1 * var(--t-out, 0px));
+  padding-left: var(--t-out, 0px);
+  background: linear-gradient(90deg, var(--t-far), var(--t-lit));
+}
+/* The node where the stub stands on the lit edge. */
+.vNN .dk-head[data-game-end="l"] .dk-glyph::before {
+  content: ""; position: absolute; left: -1px; top: -1px; width: 3px; height: 3px; border-radius: 50%;
+  background: var(--t-dot);
+}
+/* The line after the title: lit at the title, gone to a breath some cells on, to the pane's end. */
+.vNN .dk-rule {
+  align-self: center; height: 1px; margin: 1px calc(-0.5 * var(--cell-w)) 0 0.45em;
+  background: linear-gradient(90deg, var(--t-lit), color-mix(in srgb, var(--t-lit) 40%, transparent) calc(5 * var(--cell-w)), var(--t-far) calc(16 * var(--cell-w)));
+}
+.vNN .dk-head[data-game-end="r"] .dk-rule { margin-right: calc(-1 * var(--k-reach)); }
+.vNN .dk-head[data-game-end="r"] .dk-rule::after {
+  content: ""; position: absolute; right: -1px; top: -1px; width: 3px; height: 3px; border-radius: 50%;
+  background: var(--t-dot);
+}
+/* With the buttons out, the line runs under them no more: it stops a cell before them. */
+.vNN .dk-pane:hover > .dk-head > .dk-rule, .vNN .dk-head[data-hover] > .dk-rule { margin-right: var(--cell-w); }
+
+/* Border off: no lines between panes, so none through the headings either. */
+.vNN[data-border="off"] .dk-glyph, .vNN[data-border="off"] .dk-rule { visibility: hidden; }
+
+/* The title: today's, one notch apart from its line; on hover the ink clears. */
+.vNN .dk-pane:hover > .dk-head .dk-title-t, .vNN .dk-head[data-hover] .dk-title-t {
+  color: color-mix(in srgb, var(--lamp) 30%, #fff);
+}

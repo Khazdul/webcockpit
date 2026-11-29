@@ -1,0 +1,12 @@
+import { chromium } from '@playwright/test';
+const b = await chromium.launch();
+const p = await b.newPage({ viewport: { width: 1600, height: 900 } });
+await p.goto('http://localhost:5173/');
+await p.waitForTimeout(4000);
+await p.screenshot({ path: 'work-90/real-start.png' });
+await p.mouse.move(800, 450);
+await p.waitForTimeout(500);
+const box = await p.locator('.wc-lk-box').first().boundingBox().catch(()=>null);
+console.log(JSON.stringify(box));
+if (box) await p.screenshot({ path: 'work-90/real-menu@2.png', clip: { x: box.x-20, y: box.y-20, width: box.width+40, height: Math.min(box.height+40, 600) } });
+await b.close();

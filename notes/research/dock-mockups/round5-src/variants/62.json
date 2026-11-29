@@ -1,0 +1,13 @@
+{
+  "id": "62",
+  "name": "I linjen",
+  "lede": "Titeln sitter i en hårlinje genom rubrikraden, linjen lyser bara nära titeln, och vid hovring lyfter linjen och titeln klarnar.",
+  "ideas": [
+    "Avdelaren flyttar ner i rubriken: en kort stump, titeln, sedan linjen som bleknar bort åt höger.",
+    "Linjen är tänd bara närmast titeln; mot spelet slutar stumpen i en liten prick på kantlinjen.",
+    "Hovring: inget bakom raden; linjen vid titeln blir ljusare och titeln vitare."
+  ],
+  "changes": [3, 4, 5, 6],
+  "edge": 1,
+  "edgeRow": 0.5
+}

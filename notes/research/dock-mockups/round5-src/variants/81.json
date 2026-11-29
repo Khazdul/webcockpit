@@ -1,0 +1,13 @@
+{
+  "id": "81",
+  "name": "Fängelsevägg",
+  "lede": "En stenmur i ett fängelsehål: svaga stenblock i varmt, stilla ljus uppifrån, ett järnband med beslag mot spelet och rubriker på små träskyltar.",
+  "ideas": [
+    "Ändrar 1, 2, 3, 4, 5 och 6.",
+    "Kanten mot spelet: ett järnband som hålls av beslag med två nitar, i takt längs hela kanten; järnplåt i hörnen.",
+    "Ytan: huggna stenblock med fogar och grus, svagt, med ljus som faller uppifrån. Glas: stenen tunnas ut.",
+    "Rubriken på en liten bräda med ett järnband i var ände. Hovra: ett nitat järnbeslag löper från brädan till knapparna, som ett handtag. Skilje: en murfog."
+  ],
+  "edge": 2,
+  "edgeRow": 1
+}
