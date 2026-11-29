@@ -11,7 +11,12 @@
 // Stage 45 owner feedback (2026-11-08, ADR 0130): the run log plays in
 // History's big box over the sky; Fullscreen puts the player alone in the
 // browser's fullscreen, and leaving it any way puts it back in the box.
-import { type Page, expect, test } from '@playwright/test';
+// Stage 82 G (ADR 0178): the desktop player draws its docks as one unit;
+// a log that recorded a dock look plays with it, an older one with the
+// viewer's own.
+import { readFileSync } from 'node:fs';
+import { gunzipSync, gzipSync } from 'node:zlib';
+import { type BrowserContext, type Page, expect, test } from '@playwright/test';
 import { pinDemoClock } from './demo-clock';
 import { openLongPlayer, openStart, playerBack, playerClock } from './look';
 
@@ -774,4 +779,73 @@ test('the hood plate floats over the player: the player fills the box’s window
   expect(g.hood.bottom).toBeGreaterThan(g.player.top);
   expect(g.hoodOnTop).toBe(true);
   expect(g.beside).toBe(true);
+});
+
+/** Sets the viewer's own dock look in the dev app and saves it. */
+async function setDockLook(page: Page, look: object): Promise<void> {
+  await page.goto('/');
+  await page.waitForFunction(() => window.__wc !== undefined);
+  await page.evaluate(async (l) => {
+    const s = window.__wc!.settings as unknown as { update(p: object): void; flush(): Promise<void> };
+    s.update({ dockLook: l });
+    await s.flush();
+  }, look);
+}
+
+/** Serves the demo backup with `dockLook` in every recorded VIEW, as a log recorded after stage 82 carries it. */
+async function demoWithDockLook(ctx: BrowserContext, look: object): Promise<void> {
+  const text = gunzipSync(readFileSync('tests/fixtures/runs-demo.jsonl.gz')).toString('utf8');
+  const json = JSON.stringify(JSON.stringify(look)).slice(1, -1);
+  const marked = text.replaceAll('\\"layout\\":{', `\\"dockLook\\":${json},\\"layout\\":{`);
+  expect(marked).not.toBe(text);
+  const body = gzipSync(Buffer.from(marked, 'utf8'));
+  await ctx.route('**/__fixtures/runs-demo.jsonl.gz', (route) => route.fulfill({ body, contentType: 'application/gzip' }));
+}
+
+/** The player cockpit's dock look as its root attributes say it. */
+const playerDock = (page: Page) =>
+  player(page)
+    .locator('.wc-cockpit')
+    .first()
+    .evaluate((el: HTMLElement) => `${el.dataset.dockTheme}/${el.dataset.dockBg}/${el.dataset.dockBorder}`);
+
+test('the desktop player draws its docks as one unit: dock layers, docked panes without a lantern frame', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 820 });
+  await page.goto('/?player=runs-demo.jsonl.gz');
+  await expect(player(page).locator('.wc-output')).toContainText('Rivendell Stables');
+  const docked = player(page).locator('.wc-pane[data-docked]');
+  await expect(docked.first()).toBeVisible();
+  expect(await docked.count()).toBeGreaterThan(1);
+  // One dock layer per shown dock, each with its surface and an edge strip toward the game.
+  const docks = player(page).locator('.wc-cockpit > .wc-dock');
+  expect(await docks.count()).toBeGreaterThan(0);
+  await expect(docks.first().locator('> .wc-dock-surface')).toHaveCount(1);
+  expect(await player(page).locator('.wc-dock > .wc-dock-edge').count()).toBeGreaterThan(0);
+  // A docked pane takes the dock's look: no lantern frame of its own.
+  expect(await docked.evaluateAll((els) => els.filter((e) => e.hasAttribute('data-framed')).length)).toBe(0);
+});
+
+test('a log recorded with a dock look plays with it; an older log shows the viewer’s own look', async ({ browser }) => {
+  const own = { theme: 'braid', color: 'blue', border: true, background: 'themed' };
+  const rec = { theme: 'light', color: 'red', border: false, background: 'clear' };
+  // An old log (the demo backup has no dockLook in its VIEW): the viewer's own look.
+  const a = await browser.newContext({ viewport: { width: 1400, height: 820 } });
+  const pa = await a.newPage();
+  await setDockLook(pa, own);
+  await pa.goto('/?player=runs-demo.jsonl.gz');
+  await expect(player(pa).locator('.wc-output')).toContainText('Rivendell Stables');
+  await expect.poll(() => playerDock(pa)).toBe('braid/themed/on');
+  await expect(player(pa).locator('.wc-cockpit > .wc-dock').first()).toHaveAttribute('data-tint', 'blue');
+  await a.close();
+  // A log with a recorded dock look: that look, and the viewer's settings untouched.
+  const b = await browser.newContext({ viewport: { width: 1400, height: 820 } });
+  await demoWithDockLook(b, rec);
+  const pb = await b.newPage();
+  await setDockLook(pb, own);
+  await pb.goto('/?player=runs-demo.jsonl.gz');
+  await expect(player(pb).locator('.wc-output')).toContainText('Rivendell Stables');
+  await expect.poll(() => playerDock(pb)).toBe('light/clear/off');
+  await expect(player(pb).locator('.wc-cockpit > .wc-dock').first()).toHaveAttribute('data-tint', 'red');
+  expect(await pb.evaluate(() => window.__wc!.settings.get().dockLook)).toEqual(own);
+  await b.close();
 });
