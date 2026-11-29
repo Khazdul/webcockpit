@@ -87,7 +87,7 @@
 | 81 | Layout presets, tokens in Comm, shared own images | Released 0.25.0 (2026-11-29; its presets replaced by stage 83's Default and own layouts); the owner's two-browser test of shared own images is still to do; ADRs 0174–0177 | `docs/stages/81-presets-and-comm-tokens.md` |
 | 82 | The dock as one unit | Released 0.25.0 (2026-11-29) with stage 83's follow-up: Iron, Braid, Light with Paper, the Dock popup, the weather's rims; ADR 0178 | `docs/stages/82-the-dock-as-one-unit.md` |
 | 83 | Dock follow-up (the owner's feedback on stage 82) | Released 0.25.0 (2026-11-29): smooth dock resize, a grip texture on hovered headings, Iron's inside as the lantern, dock columns and splits (ADR 0179; settings version 12), docking from anywhere over a dock, the Docks tab in Settings, Default and three own layouts. The owner will come back to the docks' visual parts | `docs/stages/83-dock-follow-up.md` |
-| 84 | Characters: your characters on the start page | Planned (2026-11-29): mockup round 3 approved, spec in the stage file, ADR 0180 | `docs/stages/84-characters.md` |
+| 84 | Characters: your characters on the start page | In progress: parts A and B built (2026-11-29); C–F next. ADR 0180 | `docs/stages/84-characters.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -207,6 +207,25 @@ with no stage of their own. Remove a line when it is done.
   refuse that in a worktree.
 
 ## Session log
+
+### 2026-11-29 (late) — Stage 84 parts A and B: the character record
+
+- **Done:** A: `help info format` has `%P` (playtime, hours), so the login
+  poll asks `%B | %b | %P` (later polls do not); `LOGIN_ANSWER_CHARS` 720
+  still fits Rasta's 225 × 63 and 80 × 24. Rent lines of every log as
+  fixtures (wardens, inns, a steward, a camp, an offer; no "not enough
+  money" line seen). B: sync kind `character` (open, no flag: an older
+  client skips it, tested), DB v12 store `characters`,
+  `src/gmcp/character-record.ts` (merge, decode, timeline, rent reader,
+  collector), `src/characters/store.ts`, sex bridge. ADR 0180 addenda.
+- **Tests:** vitest 6703 passed; e2e `characters-record` + sync/info-poll/
+  looks/spaces/character-card: 169 passed, 5 looks failures under load;
+  rerun alone all pass except `looks-own:193` (chromium), which fails on
+  `5a2452d2` too.
+- **Next:** stage 84 part C (start menu row and overview).
+- **Open:** `%P`'s answer not yet seen live; leaving a game after MUME
+  closed it did not start a sync in the e2e (a reload does).
+- **Commits:** 395cb8ec, 20f43b0a, and this one.
 
 ### 2026-11-29 (night) — Stage 84 planned: Characters
 
