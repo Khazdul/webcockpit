@@ -33,7 +33,7 @@
 // of this is in the cold-start chunk.
 
 import type { Cockpit } from '../layout/cockpit';
-import { type ScriptPanePlace, findFloat, findPane, placeScriptPane, togglePatch, wantPaneSize } from '../layout/model';
+import { type ScriptPanePlace, aloneInTrack, findFloat, findPane, placeScriptPane, togglePatch, wantPaneSize } from '../layout/model';
 import type { TempPaneAt } from '../layout/cockpit';
 import { saveTempPlace, tempPlace } from '../layout/temp-places';
 import { type DockId, type LayoutModel, PANE_IDS, type PaneId, type ScriptPaneId, isBuiltinPaneId, isScriptPaneId } from '../layout/types';
@@ -99,7 +99,7 @@ export interface ScriptPaneView {
    * The same request again at the same place changes nothing, so a size
    * the player dragged stays until the script asks for another. True when
    * the request applies where the pane is (a side dock, alone in its
-   * top/bottom lane, or `cols` given); false for a float.
+   * top/bottom track, or `cols` given); false for a float.
    */
   want?(rows: number, cols?: number): boolean;
   /** Starts (true) or stops reporting the wheel to `events.onWheel` (`pane:onWheel`, ADR 0072). */
@@ -169,10 +169,10 @@ export class CockpitPaneSurface implements ScriptPaneSurface {
         const s = this.settings.get();
         const at = findPane(s.layout, id);
         if (!at) return false;
-        // A spanning pane (ADR 0067) is never alone in a lane: only `cols` applies in the top/bottom dock.
-        const alone = typeof at.lane === 'number' && s.layout.docks[at.dock].lanes[at.lane]!.panes.length === 1;
+        // A pane that shares its track (ADR 0179) does not set its height: only `cols` applies in the top/bottom dock.
+        const alone = aloneInTrack(s.layout, at);
         const side = at.dock === 'left' || at.dock === 'right';
-        const key = `${at.dock}|${at.lane}|${alone}|${rows}|${cols ?? ''}`;
+        const key = `${at.dock}|${at.track}|${alone}|${rows}|${cols ?? ''}`;
         if (key === lastWant) return lastApplies;
         lastWant = key;
         lastApplies = side || alone || cols !== undefined;

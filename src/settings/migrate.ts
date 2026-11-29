@@ -14,7 +14,10 @@
 import {
   DEFAULT_PANE_DESIRED,
   DOCK_IDS,
-  type DockLane,
+  type DockId,
+  type DockItem,
+  type DockPart,
+  type DockState,
   type DockPane,
   type LayoutModel,
   PANE_COLORS,
@@ -247,17 +250,51 @@ function migratePanes(raw: unknown, drop: ReadonlySet<PaneId> = NONE): PaneSetti
 }
 
 /**
- * A valid layout from anything: known dock ids only, sizes clamped, each
- * pane id at most once (docks first, each dock's head spans, lane by lane,
- * its tail spans, then `floating`; first occurrence wins), empty lanes
- * removed, spans folded into lane 0 of a dock with fewer than two lanes
- * (ADR 0067; a layout without spans gets empty ones), and any built-in pane missing from
- * every dock and from `floating` appended to lane 0 of the right dock (made
- * at its default size if the dock is empty) with its default height (the map instead
- * floats at its default spot, `defaultMapFloat`, and Statistics at its own,
- * `defaultStatsFloat`). A dock missing from an
- * older layout (the top dock) comes back empty. A dock of the shape before
- * ADR 0064 (`{ size, panes }`) becomes one lane.
+ * A dock of the lanes model (ADR 0064, ADR 0067) as tracks (ADR 0179 "Old
+ * data"): `lanes` from the screen edge inward (none of them empty), the
+ * spanning panes before (`head`) and after (`tail`) them.
+ */
+export function legacyDock(
+  dock: DockId,
+  head: DockPane[],
+  lanes: { size: number; panes: DockPane[] }[],
+  tail: DockPane[],
+): DockState {
+  if (lanes.length >= 2 && head.length + tail.length === 0) {
+    return { tracks: lanes.map((l) => ({ size: l.size, items: [...l.panes] })) };
+  }
+  if (lanes.length >= 2) {
+    const size = Math.min(MAX_CELLS, lanes.reduce((n, l) => n + l.size, 0));
+    return { tracks: [{ size, items: [...head, { parts: lanes.map((l) => ({ weight: l.size, panes: l.panes })) }, ...tail] }] };
+  }
+  // One lane, or spans alone: one track (that model folded the spans into lane 0).
+  const items = [...head, ...(lanes[0]?.panes ?? []), ...tail];
+  return { tracks: items.length > 0 ? [{ size: lanes[0]?.size ?? defaultDockSize(dock), items }] : [] };
+}
+
+/**
+ * A valid layout from anything: known dock ids only, sizes and weights
+ * clamped, each pane id at most once (docks first, each dock in stack
+ * order, then `floating`; first occurrence wins), every dock normalised
+ * (ADR 0179: no empty part, no split of one part, no empty track), and any
+ * built-in pane missing from every dock and from `floating` appended to
+ * track 0 of the right dock (made at its default size if the dock is
+ * empty) with its default height (the map instead floats at its default
+ * spot, `defaultMapFloat`, and Statistics at its own, `defaultStatsFloat`).
+ * A dock missing from an older layout (the top dock) comes back empty.
+ *
+ * Older shapes are converted by their shape, whatever version the record
+ * says, so the same function reads a settings record, a preset's or the
+ * undo slot's layout, a VIEW record of a run log, a shared replay and a
+ * share link (ADR 0179 "Old data"; `legacyDock`):
+ *
+ * - a dock of the shape before ADR 0064 (`{ size, panes }`) is one track;
+ * - a dock of lanes (ADR 0064, ADR 0067: `{ lanes, head, tail }`) with one
+ *   lane is one track of its panes (spans folded in, as that model did);
+ *   with spans it is one track as wide as the lanes together, holding the
+ *   head panes, a split with a part per lane (its weight the lane's size)
+ *   and the tail panes; with several lanes and no span one track per lane.
+ *
  * Script panes with a well-formed id keep their place (at most
  * MAX_SCRIPT_PANES); a missing one is placed again when its script creates
  * it (ADR 0053). Ids in `drop` (retired panes) are left out, and a float
@@ -276,32 +313,61 @@ export function migrateLayout(raw: unknown, drop: ReadonlySet<PaneId> = NONE): L
     seen.add(id);
     return true;
   };
+  const pane = (p: unknown): DockPane | null => {
+    if (!isObj(p)) return null;
+    const id = p.id;
+    if (!take(id)) return null;
+    return { id, desired: int(p.desired, 1, MAX_CELLS, defaultPaneRows(id)) };
+  };
+  const list = (raw: unknown): DockPane[] => {
+    const panes: DockPane[] = [];
+    for (const p of Array.isArray(raw) ? raw : []) {
+      const e = pane(p);
+      if (e) panes.push(e);
+    }
+    return panes;
+  };
   const out = { docks: {}, floating: [] } as unknown as LayoutModel;
   for (const dock of DOCK_IDS) {
     const x = isObj(docksRaw[dock]) ? (docksRaw[dock] as Obj) : {};
-    // Before ADR 0064 a dock was one strip `{ size, panes }`: lane 0 now.
-    const lanesRaw: unknown[] = Array.isArray(x.lanes) ? x.lanes : [{ size: x.size, panes: x.panes }];
-    const list = (raw: unknown): DockPane[] => {
-      const panes: DockPane[] = [];
-      for (const p of Array.isArray(raw) ? raw : []) {
-        if (!isObj(p)) continue;
-        const id = p.id;
-        if (!take(id)) continue;
-        panes.push({ id, desired: int(p.desired, 1, MAX_CELLS, defaultPaneRows(id)) });
+    const size = (v: unknown): number => int(v, 1, MAX_CELLS, defaultDockSize(dock));
+    let state: DockState;
+    if (Array.isArray(x.tracks)) {
+      state = { tracks: [] };
+      for (const t of x.tracks) {
+        if (!isObj(t)) continue;
+        const items: DockItem[] = [];
+        for (const i of Array.isArray(t.items) ? t.items : []) {
+          if (isObj(i) && Array.isArray(i.parts)) {
+            const parts: DockPart[] = [];
+            for (const q of i.parts) {
+              if (!isObj(q)) continue;
+              const panes = list(q.panes);
+              if (panes.length > 0) parts.push({ weight: int(q.weight, 1, MAX_CELLS, 1), panes });
+            }
+            items.push({ parts });
+            continue;
+          }
+          const e = pane(i);
+          if (e) items.push(e);
+        }
+        state.tracks.push({ size: size(t.size), items });
       }
-      return panes;
-    };
-    // Spanning panes (ADR 0067): the head wins over the lanes, the lanes over the tail.
-    const head = list(x.head);
-    const lanes: DockLane[] = [];
-    for (const l of lanesRaw) {
-      if (!isObj(l)) continue;
-      const panes = list(l.panes);
-      if (panes.length > 0) lanes.push({ size: int(l.size, 1, MAX_CELLS, defaultDockSize(dock)), panes });
+    } else {
+      // Before ADR 0064 a dock was one strip `{ size, panes }`: one lane.
+      const lanesRaw: unknown[] = Array.isArray(x.lanes) ? x.lanes : [{ size: x.size, panes: x.panes }];
+      // Spanning panes (ADR 0067): the head wins over the lanes, the lanes over the tail.
+      const head = list(x.head);
+      const lanes: { size: number; panes: DockPane[] }[] = [];
+      for (const l of lanesRaw) {
+        if (!isObj(l)) continue;
+        const panes = list(l.panes);
+        if (panes.length > 0) lanes.push({ size: size(l.size), panes });
+      }
+      state = legacyDock(dock, head, lanes, list(x.tail));
     }
-    const tail = list(x.tail);
-    out.docks[dock] = { lanes, head, tail };
-    normalizeDock(out.docks[dock], dock);
+    normalizeDock(state);
+    out.docks[dock] = state;
   }
   for (const f of isObj(raw) && Array.isArray(raw.floating) ? raw.floating : []) {
     if (!isObj(f)) continue;

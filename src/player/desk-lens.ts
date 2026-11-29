@@ -38,7 +38,7 @@
 import './desk-lens.css';
 import type { Cockpit, PhoneLensSpot } from '../layout/cockpit';
 import type { MapPane } from '../panes/map';
-import { type DockId, DOCK_IDS, type LayoutModel, normalizeDock } from '../layout/types';
+import { type DockId, DOCK_IDS, type LayoutModel, isSplit, normalizeDock } from '../layout/types';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
@@ -205,10 +205,11 @@ export function deskPanesLayout(layout: LayoutModel, r: DeskPaneRects): LayoutMo
   const mine = (id: string): boolean => id === 'group' || id === 'timers';
   for (const dock of DOCK_IDS as readonly DockId[]) {
     const d = out.docks[dock];
-    d.head = d.head.filter((p) => !mine(p.id));
-    d.tail = d.tail.filter((p) => !mine(p.id));
-    for (const lane of d.lanes) lane.panes = lane.panes.filter((p) => !mine(p.id));
-    normalizeDock(d, dock);
+    for (const t of d.tracks) {
+      t.items = t.items.filter((i) => isSplit(i) || !mine(i.id));
+      for (const i of t.items) if (isSplit(i)) for (const part of i.parts) part.panes = part.panes.filter((p) => !mine(p.id));
+    }
+    normalizeDock(d);
   }
   out.floating = out.floating.filter((f) => !mine(f.id));
   out.floating.push({ id: 'group', ...r.group }, { id: 'timers', ...r.timers });
