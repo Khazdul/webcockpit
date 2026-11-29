@@ -437,3 +437,47 @@
 .wc-cockpit[data-dock-theme="light"][data-dock-bg="clear"] > .wc-pane[data-docked][data-light] > .wc-pane-head > .wc-pane-head-t {
   text-shadow: 0 1px 0 rgb(255 255 255 / 0.7), 0 0 4px rgb(255 253 245 / 0.9);
 }
+
+/* ======================================================================
+ * The grip (stage 83 part J; docks.css shows `.wc-pane-pool` while its
+ * pane is hovered): the whole heading row in a fine grain, this theme's
+ * quiet material (the surface's breath of grain, coarser): specks of the
+ * lamp's hue (Plain: the iron grey's) and, between them, specks of shade.
+ * No light and no line: the grain alone defines the row, on the surface,
+ * on the glass and with no surface (clear). */
+
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked] > .wc-pane-head > .wc-pane-pool {
+  --grip-tex: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='76'%3E%3Cfilter id='g' x='0' y='0' width='100%25' height='100%25'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.42 .5' numOctaves='2' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix type='matrix' values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 4 -1.75'/%3E%3C/filter%3E%3Crect width='240' height='76' filter='url(%23g)'/%3E%3C/svg%3E");
+  background: none;
+}
+
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked] > .wc-pane-head > .wc-pane-pool::before,
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked] > .wc-pane-head > .wc-pane-pool::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  -webkit-mask: var(--grip-tex) 0 0 / 240px 76px;
+  mask: var(--grip-tex) 0 0 / 240px 76px;
+}
+
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked] > .wc-pane-head > .wc-pane-pool::after {
+  -webkit-mask-position: 97px 38px;
+  mask-position: 97px 38px;
+}
+
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked]:not([data-light]) > .wc-pane-head > .wc-pane-pool::before {
+  background: color-mix(in srgb, oklch(from var(--lamp) 0.74 calc(c * 0.6) h) 34%, transparent);
+}
+
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked]:not([data-light]) > .wc-pane-head > .wc-pane-pool::after {
+  background: rgb(0 0 0 / 0.45);
+}
+
+/* Paper: specks of the hood's ink and of white. */
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked][data-light] > .wc-pane-head > .wc-pane-pool::before {
+  background: color-mix(in srgb, var(--ink) 19%, transparent);
+}
+
+.wc-cockpit[data-dock-theme="light"] > .wc-pane[data-docked][data-light] > .wc-pane-head > .wc-pane-pool::after {
+  background: rgb(255 255 255 / 0.6);
+}
