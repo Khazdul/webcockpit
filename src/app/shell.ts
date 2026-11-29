@@ -144,6 +144,7 @@ import { uiValue } from './ui-messages';
 import { MapStore } from '../map/store';
 import { NEW_USER_SCRIPTS, ScriptLibrary } from '../scripts';
 import { type LookTarget, lazyDb } from '../panes/context';
+import { gameMember, gameSubject } from '../looks/picker-subject';
 import { setPlaying } from '../core/playing';
 import { followSpace, holdGameLock, reloadToStart, spaceMessagePending } from '../core/space';
 import { type Notices, noticeIndicators } from './notices';
@@ -681,7 +682,8 @@ export class Shell {
     this.lookPicker = chrome.mountLookPicker(host, this.services(), {
       who,
       looks: app.looks,
-      game: app.game,
+      subject: gameSubject(app.game),
+      member: who.self ? null : gameMember(app.game, who.name),
       focusInput: () => app.input.focus(),
       onClose: () => (this.lookPicker = null),
       // My images' Log in leaves the page for the start page: not while a game is connected (stage 80 part D).
@@ -733,7 +735,8 @@ export class Shell {
       chrome.phoneLookPage((services ??= this.services()), {
         who,
         looks,
-        game: app.game,
+        subject: gameSubject(app.game),
+        member: who.self ? null : gameMember(app.game, who.name),
         focusInput: () => {},
         done,
         canLeave: () => {

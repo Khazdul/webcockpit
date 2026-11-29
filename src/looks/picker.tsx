@@ -23,14 +23,19 @@
 //   ↓ from the search into the grid, Enter or Space presses what has the
 //   focus (Enter on the selected picture uses it), Esc cancels. The game
 //   input has the focus again after it closes (`focusInput`).
+// - It knows the character only by `who` and a plain `PickerSubject`
+//   (race, subrace, sex, level, the bars; picker-subject.ts reads the
+//   game's), so the start page's "Look for <Name>" (stage 84 part E,
+//   src/chrome/frames/character-look.tsx) shares the model, the keys
+//   (`usePickerKeys`) and the tabs.
 // - Every text a player reads says MUME Cockpit, never WebCockpit.
 // - The CSS prefix is `wc-looks-` (`wc-lk-` is the look kit's own).
 
 import type { VNode } from 'preact';
 import { createContext, render } from 'preact';
 import { useContext, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
-import type { GameState } from '../gmcp/state';
 import type { Sex } from '../gmcp/sex';
+import { raceLine } from '../gmcp/race';
 import { Dialog, type DialogButton } from '../chrome/kit/look-overlay';
 import { lookFrame } from '../chrome/kit/look';
 import { FrameStack, useKeyLayer } from '../chrome/kit/stack';
@@ -55,10 +60,36 @@ export interface LookPickerTarget {
   self: boolean;
 }
 
+/**
+ * What the picker knows of the character (stage 84 part E: no GameState,
+ * so the start page's "Look for <Name>" shares the picker). Every field
+ * may be missing: the race then is not known, the sex is male, the bars
+ * are full.
+ */
+export interface PickerSubject {
+  /** As the game spells it (else `who.name`). */
+  name?: string | null;
+  race?: string | null;
+  subrace?: string | null;
+  sex?: Sex | null;
+  level?: number | null;
+  /** The vitals as fractions for the preview's Group row; `mana` null: no mana bar. */
+  vitals?: { hp: number; mana: number | null; mv: number } | null;
+}
+
+/** A group member the picker is for (`who.self` false), as the game knew it when the picker opened. */
+export interface PickerMember {
+  name: string;
+  npc: boolean;
+}
+
 export interface LookPickerOptions {
   who: LookPickerTarget;
   looks: LooksStore;
-  game: GameState;
+  /** Yourself: a plain value, or a getter read at every render (the game's, live). */
+  subject: PickerSubject | (() => PickerSubject);
+  /** Another name: the group member it is, if any. */
+  member?: PickerMember | null;
   /** Gives the game input its focus back. */
   focusInput(): void;
   /** The dialog closed (Cancel, Use, Esc). */
@@ -220,13 +251,10 @@ export interface PickerModel {
 export function usePickerModel(p: LookPickerOptions & { done(): void }): PickerModel {
   const { settings } = useServices();
   const s = useSettings();
-  const { who, looks, game } = p;
-  const v = game.char.view();
-  const sex: Sex = game.sex ?? 'male';
-  const member = useMemo(
-    () => (who.self ? null : ([...game.group.list(), ...game.group.unlabeled()].find((m) => lookName(m.name) === lookName(who.name)) ?? null)),
-    [who.name],
-  );
+  const { who, looks } = p;
+  const v: PickerSubject = (typeof p.subject === 'function' ? p.subject() : p.subject) ?? {};
+  const sex: Sex = v.sex ?? 'male';
+  const member = who.self ? null : (p.member ?? null);
   const base = useMemo<LookRef>(() => looks.stored(who.name) ?? AUTO, []);
   const [sel, setSel] = useState<LookRef>(base);
   const [tab, setTab] = useState<Tab>(base.src === 'lib' ? 'lib' : base.src === 'own' ? 'mine' : 'auto');
@@ -267,23 +295,20 @@ export function usePickerModel(p: LookPickerOptions & { done(): void }): PickerM
 
   const ownImages = looks.ownIds();
   // Another player's shared own image is only ever their token: never shown or offered here (stage 81 part E).
-  const memberDir = member?.type === 'npc' ? null : looks.dirFor(member?.name ?? who.name);
+  const memberDir = member?.npc ? null : looks.dirFor(member?.name ?? who.name);
   const input = who.self
-    ? { race: v.race, subrace: v.subrace, sex, library, ownImages }
-    : { name: member?.name ?? who.name, npc: member?.type === 'npc', library, ownImages, dir: memberDir, noShared: true };
+    ? { race: v.race ?? null, subrace: v.subrace ?? null, sex, library, ownImages }
+    : { name: member?.name ?? who.name, npc: member?.npc === true, library, ownImages, dir: memberDir, noShared: true };
   const shown: Look = who.self ? resolveSelf({ ...(input as Parameters<typeof resolveSelf>[0]), choice: sel }) : resolveMember({ ...(input as Parameters<typeof resolveMember>[0]), choice: sel });
   const auto: Look = who.self ? autoSelf(input as Parameters<typeof autoSelf>[0]) : autoMember(input as Parameters<typeof autoMember>[0]);
   const ring = who.self ? ringCss(SELF_COLOR) : ringCss(0x8fb7ff);
-  const vit = (k: 'hp' | 'mana' | 'mp'): number => {
-    const x = v.vitals[k];
-    return x.value !== null && x.max ? Math.max(0, Math.min(1, x.value / x.max)) : 1;
-  };
+  const vit = v.vitals ?? { hp: 1, mana: 1, mv: 1 };
   const name = who.self ? (v.name ?? who.name) : who.name;
   const autoTitle = auto.kind === 'drawn' ? (auto.portrait === 'neutral' ? 'Neutral figure' : 'Engraved drawing') : auto.kind === 'lib' ? (library?.byId.get(auto.id)?.label ?? auto.id) : 'The marker icon';
   const autoText = who.self
     ? auto.kind === 'drawn' && auto.portrait === 'neutral'
       ? 'Your race is not known yet. It follows your race and sex once the game has said them.'
-      : `Follows your race and sex (${v.raceLine ?? 'unknown'}, ${sex})`
+      : `Follows your race and sex (${raceLine(v.race ?? null, v.subrace ?? null) ?? 'unknown'}, ${sex})`
     : memberDir?.image
       ? 'Shared by the player: an image of their own, shown as their token'
       : sourceLine(auto, library);
@@ -304,9 +329,9 @@ export function usePickerModel(p: LookPickerOptions & { done(): void }): PickerM
     ring,
     name,
     tileset: s.mapper.tileset,
-    hp: vit('hp'),
-    mana: v.mana ? vit('mana') : null,
-    mv: vit('mp'),
+    hp: vit.hp,
+    mana: vit.mana,
+    mv: vit.mv,
     autoTitle,
     autoText,
     shareOn: s.character.shareLook,
@@ -318,33 +343,32 @@ export function usePickerModel(p: LookPickerOptions & { done(): void }): PickerM
   };
 }
 
-const PickerFrame = lookFrame(function PickerFrame(p: FrameProps): VNode {
-  const m = usePickerModel(p);
-  const { who, looks, sel, setSel, tab, setTab, filter, setFilter, lib, shown, auto, ring, name, mineKeys, autoTitle, autoText } = m;
-  const [at, setAt] = useState<string | null>(null);
-  const ref = useRef<HTMLDivElement>(null);
+/**
+ * The picker's keys (see the file header) over `root()` (the dialog, or the
+ * start page's look page): a key layer of the frame it is in. `setAt`
+ * hears the `data-btn` of what took the focus (the dialog's buttons).
+ */
+export function usePickerKeys(m: PickerModel, root: () => HTMLElement | null | undefined, setAt: (btn: string | null) => void = () => {}): void {
+  const { mineKeys, setTab, lib } = m;
   const finishRef = useRef<(keep: boolean) => void>(() => {});
-  const finish = m.finish;
-  finishRef.current = finish;
-
-  // Keys: the dialog's ring (see the file header).
+  finishRef.current = m.finish;
   useKeyLayer((e, nk) => {
-    const root = ref.current?.closest<HTMLElement>('.wc-lk-dialog');
-    if (!root) return false;
-    const doc = root.ownerDocument;
-    const cur = doc.activeElement instanceof HTMLElement && root.contains(doc.activeElement) ? doc.activeElement : null;
+    const el = root();
+    if (!el) return false;
+    const doc = el.ownerDocument;
+    const cur = doc.activeElement instanceof HTMLElement && el.contains(doc.activeElement) ? doc.activeElement : null;
     // The search field (the crop's zoom slider keeps its own arrows).
     const field = cur?.tagName === 'INPUT' && (cur as HTMLInputElement).type === 'search';
     // My images: the crop's picture and zoom (MineTab).
     if (cur && mineKeys.current?.(cur, e, nk)) return true;
-    const go = (el: HTMLElement | undefined): void => {
-      if (!el) return;
-      el.focus({ preventScroll: false });
-      el.scrollIntoView?.({ block: 'nearest' });
-      setAt(el.dataset.btn ?? null);
+    const go = (to: HTMLElement | undefined): void => {
+      if (!to) return;
+      to.focus({ preventScroll: false });
+      to.scrollIntoView?.({ block: 'nearest' });
+      setAt(to.dataset.btn ?? null);
     };
     if (nk === 'tab' || nk === 'backtab') {
-      const all = focusables(root);
+      const all = focusables(el);
       const i = cur ? all.indexOf(cur) : -1;
       go(all[(i + (nk === 'tab' ? 1 : -1) + all.length) % all.length]);
       return true;
@@ -354,20 +378,20 @@ const PickerFrame = lookFrame(function PickerFrame(p: FrameProps): VNode {
       const i = TABS.findIndex((t) => t.id === cur.dataset.tab);
       const next = TABS[(i + (nk === 'right' ? 1 : -1) + TABS.length) % TABS.length]!;
       setTab(next.id);
-      requestAnimationFrame(() => go(root.querySelector<HTMLElement>(`[data-tab="${next.id}"]`) ?? undefined));
+      requestAnimationFrame(() => go(el.querySelector<HTMLElement>(`[data-tab="${next.id}"]`) ?? undefined));
       return true;
     }
     if (cur.classList.contains('wc-looks-it') && (nk === 'left' || nk === 'right' || nk === 'up' || nk === 'down')) {
-      const items = [...root.querySelectorAll<HTMLElement>('.wc-looks-it')];
+      const items = [...el.querySelectorAll<HTMLElement>('.wc-looks-it')];
       go(items[gridMove(items, items.indexOf(cur), nk)]);
       return true;
     }
     if (field && nk === 'down') {
-      go(root.querySelector<HTMLElement>('.wc-looks-it') ?? undefined);
+      go(el.querySelector<HTMLElement>('.wc-looks-it') ?? undefined);
       return true;
     }
     if (field && e.key === 'Enter') {
-      go(root.querySelector<HTMLElement>('.wc-looks-it') ?? undefined);
+      go(el.querySelector<HTMLElement>('.wc-looks-it') ?? undefined);
       return true;
     }
     if (!field && nk === 'activate') {
@@ -382,12 +406,21 @@ const PickerFrame = lookFrame(function PickerFrame(p: FrameProps): VNode {
   // The focus starts on the selected picture, or the tab.
   useLayoutEffect(() => {
     const t = setTimeout(() => {
-      const root = ref.current?.closest<HTMLElement>('.wc-lk-dialog');
-      const el = root?.querySelector<HTMLElement>('.wc-looks-it[aria-pressed="true"], .wc-looks-auto') ?? root?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-      el?.focus({ preventScroll: true });
+      const el = root();
+      const to = el?.querySelector<HTMLElement>('.wc-looks-it[aria-pressed="true"], .wc-looks-auto') ?? el?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+      to?.focus({ preventScroll: true });
     }, 0);
     return () => clearTimeout(t);
   }, [lib !== null]);
+}
+
+const PickerFrame = lookFrame(function PickerFrame(p: FrameProps): VNode {
+  const m = usePickerModel(p);
+  const { who, looks, sel, setSel, tab, setTab, filter, setFilter, lib, shown, auto, ring, name, mineKeys, autoTitle, autoText } = m;
+  const [at, setAt] = useState<string | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  const finish = m.finish;
+  usePickerKeys(m, () => ref.current?.closest<HTMLElement>('.wc-lk-dialog'), setAt);
 
   const choose = (look: LookRef): void => setSel(look);
 

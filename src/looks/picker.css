@@ -6,6 +6,11 @@
   position: fixed;
   inset: 0;
   z-index: 60;
+}
+
+/* The picker's colours: the game's dialog (the host) and the start page's look page (stage 84 part E). */
+.wc-looks-host,
+.wc-looks-vars {
   --lks-ink: #e6e2d8;
   --lks-ink-dim: #a29d91;
   --lks-dim: #8f8c84;
