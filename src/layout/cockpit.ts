@@ -190,10 +190,15 @@ import { type FloatHoles, floatHoles } from './float-holes';
 import {
   CROSS_CELLS_BORDERLESS,
   CROSS_CELLS_FRAMED,
+  DOCK_ICON,
+  DOCK_LABEL,
   GEAR_ICON,
   LOOK_BUTTON_CELLS,
   LOOK_ICONS,
   type PaneButton,
+  dockedButtons,
+  dockedSlot,
+  floatButtons,
   gearLabel,
   hasGear,
   hoverFit,
@@ -359,6 +364,12 @@ export interface CockpitOptions {
    * popup). Without it no pane has a Gear.
    */
   onGear?: (id: PaneId) => void;
+  /**
+   * The Dock button's click on docked pane `id` (ADR 0178, the owner's
+   * decision 10: the App toggles the Dock popup, anchored to `button`).
+   * Without it no docked pane has a Dock button.
+   */
+  onDock?: (id: PaneId, button: HTMLElement) => void;
   /**
    * With the phone flag: the phone's layout is mounted over a replay (the
    * run log player and Spotlights on a phone or tablet, stage 55). No
@@ -539,6 +550,7 @@ export class Cockpit {
   /** Hover buttons by pane (the Gear, Colour, Border, Background, ADR 0095), from the left; none on temporary panes. */
   private readonly lookers = new Map<PaneId, { what: PaneButton; el: HTMLDivElement }[]>();
   private readonly onGear: ((id: PaneId) => void) | null;
+  private readonly onDock: ((id: PaneId, button: HTMLElement) => void) | null;
   /** The pane whose Gear popup is open (`markGear`). */
   private gearOpen: PaneId | null = null;
   /** Script panes added with `addPane` (ADR 0053). */
@@ -636,6 +648,7 @@ export class Cockpit {
     this.cells = opts.cells;
     this.onFocusInput = opts.onFocusInput ?? (() => {});
     this.onGear = opts.onGear ?? null;
+    this.onDock = opts.onDock ?? null;
     this.requestFrame =
       opts.requestFrame ??
       (typeof requestAnimationFrame === 'function'
@@ -755,7 +768,8 @@ export class Cockpit {
     // The Gear and the look buttons (ADR 0095) before the cross; a temporary pane has no settings to change.
     if (!this.temps.has(id)) {
       const gear = this.onGear !== null && hasGear(id);
-      const btns = paneButtons(gear).map((what) => {
+      // The Dock button (ADR 0178) shows while the pane is docked, the look buttons while it floats (`syncLook`).
+      const btns = paneButtons(gear, this.onDock !== null).map((what) => {
         const b = div(`wc-pane-btn wc-pane-btn-${what}`);
         b.setAttribute('role', 'button');
         b.dataset.look = what;
@@ -767,6 +781,12 @@ export class Cockpit {
           b.setAttribute('aria-label', text);
           b.dataset.mb = `pane:${id}`;
           b.addEventListener('click', () => this.onGear?.(id));
+        } else if (what === 'dock') {
+          b.innerHTML = DOCK_ICON;
+          b.title = DOCK_LABEL;
+          b.setAttribute('aria-label', DOCK_LABEL);
+          b.setAttribute('aria-haspopup', 'dialog');
+          b.addEventListener('click', () => this.onDock?.(id, b));
         } else {
           b.innerHTML = LOOK_ICONS[what];
           b.addEventListener('click', () => this.settings.update(lookPatch(this.settings.get().panes, id, what)));
@@ -777,7 +797,7 @@ export class Cockpit {
       this.lookers.set(id, btns);
     }
     // The cells the hover set covers at the top right, so the hood keeps left of them where it can (ADR 0123).
-    shell.hoverCells = CROSS_CELLS_FRAMED + LOOK_BUTTON_CELLS * (this.lookers.get(id)?.length ?? 0);
+    shell.hoverCells = CROSS_CELLS_FRAMED + LOOK_BUTTON_CELLS * floatButtons(this.lookers.get(id) ?? []).length;
     const close = div('wc-pane-close');
     close.textContent = ' × ';
     close.setAttribute('role', 'button');
@@ -809,9 +829,13 @@ export class Cockpit {
    */
   private syncLook(id: PaneId, shell: PaneShell, s: Readonly<Settings>, paneW: number, cellW: number): void {
     if (this.phone) return;
-    const btns = this.lookers.get(id) ?? [];
-    if (shell.docked) this.syncDockedLook(shell, btns, paneW, cellW);
+    const all = this.lookers.get(id) ?? [];
+    if (shell.docked) this.syncDockedLook(shell, all, paneW, cellW);
     else {
+      // The Dock button is a docked pane's.
+      for (const b of all) if (b.what === 'dock') b.el.toggleAttribute('data-drop', true);
+      shell.el.style.removeProperty('--hover-cells');
+      const btns = floatButtons(all);
       const framed = shell.el.hasAttribute('data-framed');
       // Framed: the hood was moved left for them where it could; what still does not fit lies over the
       // hood's right part (an iron shelf under it on hover), and only buttons that would cover its left
@@ -828,11 +852,11 @@ export class Cockpit {
         setSlot(b, lookSlot(what));
       });
     }
-    if (!btns.length) return;
+    if (!all.length) return;
     // The labels and states follow the pane's own settings, shown or not (a docked pane keeps them for when it floats).
     const p = paneSettingsOf(s.panes, id);
-    for (const { what, el: b } of btns) {
-      if (what === 'gear') continue;
+    for (const { what, el: b } of all) {
+      if (what === 'gear' || what === 'dock') continue;
       const text = lookLabel(what, p);
       if (b.title !== text) {
         b.title = text;
@@ -844,22 +868,27 @@ export class Cockpit {
 
   /**
    * The hover set of a docked pane (ADR 0178, the owner's decision 10): in
-   * its heading, the cross at the right edge and the Gear beside it where
-   * the pane has one. The pane's own Colour, Border and Background are not
-   * offered while it is docked: the dock has one look for all its panes
-   * (stage 82 part C adds the Dock button here, beside the Gear). The Gear
-   * drops when the heading is too narrow for it.
+   * its heading, `[Gear][Dock][ × ]`, the cross at the right edge, the Dock
+   * button beside it (it opens the Dock popup: the look of every dock) and
+   * the Gear left of that where the pane has one. The pane's own Colour,
+   * Border and Background are not offered while it is docked: the dock has
+   * one look for all its panes. A heading too narrow for the set drops the
+   * Gear first, then the Dock button; the title fades under what shows
+   * (`--hover-cells`, docks.css). A bare script pane (no heading) shows the
+   * same set over its top content row, as it shows its cross.
    */
-  private syncDockedLook(shell: PaneShell, btns: readonly { what: PaneButton; el: HTMLDivElement }[], paneW: number, cellW: number): void {
+  private syncDockedLook(shell: PaneShell, all: readonly { what: PaneButton; el: HTMLDivElement }[], paneW: number, cellW: number): void {
     shell.coverHood(null);
-    const gear = btns.find((b) => b.what === 'gear');
-    const fit = gear ? lookButtonsFit(paneW, cellW, 0, CROSS_CELLS_BORDERLESS, 1, 0) : 0;
-    for (const { what, el: b } of btns) {
-      if (what === 'gear') {
-        b.toggleAttribute('data-drop', fit < 1);
-        setSlot(b, 0);
-      } else b.toggleAttribute('data-drop', true);
+    const set = dockedButtons(all);
+    const fit = lookButtonsFit(paneW, cellW, 0, CROSS_CELLS_BORDERLESS, set.length, 0);
+    for (const { what, el: b } of all) {
+      const at = set.findIndex((x) => x.what === what);
+      // Dropped from the left: the first `n - fit` go (the Gear first).
+      b.toggleAttribute('data-drop', at < 0 || at < set.length - fit);
+      if (at >= 0) setSlot(b, dockedSlot(set, what));
     }
+    const cells = String(CROSS_CELLS_BORDERLESS + LOOK_BUTTON_CELLS * fit);
+    if (shell.el.style.getPropertyValue('--hover-cells') !== cells) shell.el.style.setProperty('--hover-cells', cells);
   }
 
   /**

@@ -213,6 +213,23 @@
   transform: translateY(0.06em);
 }
 
+/* The Dock button whose popup is open (src/menubar/dock-look.ts): lit in
+ * the hover accent while it shows, as an open Gear. */
+.wc-cockpit .wc-pane > .wc-pane-btn.wc-pane-btn-dock[data-open] {
+  color: var(--c-accent);
+}
+
+/* On hover the title fades out under the hover set (`[Gear][Dock][ × ]`,
+ * `--hover-cells` from the right edge, cockpit.ts `syncDockedLook`), over
+ * a cell and a half before it. The title's box runs to the pane's right
+ * edge meanwhile, so the mask is measured from there. */
+.wc-cockpit:not([data-shield]) > .wc-pane[data-docked][data-titled]:not([data-no-cross]):hover > .wc-pane-head > .wc-pane-head-t {
+  right: 0;
+  --fade-end: calc(var(--hover-cells, 3) * var(--cell-w));
+  -webkit-mask-image: linear-gradient(to left, transparent var(--fade-end), #000 calc(var(--fade-end) + 1.5 * var(--cell-w)));
+  mask-image: linear-gradient(to left, transparent var(--fade-end), #000 calc(var(--fade-end) + 1.5 * var(--cell-w)));
+}
+
 /* -------------------------------------------------------- the handles */
 
 /* Resize handles in and round the docks (cockpit.ts `renderHandles`):
