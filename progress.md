@@ -6709,4 +6709,7 @@ Newest first.
   under load and passed alone).
 - **Released 0.30.0** on the owner's word ("Publicera direkt"): `v0.30.0` =
   `0e5881a1`, deploy green, `test:prod` 36 passed.
-- **Next:** the owner's test on the phone and the iPad.
+- **Owner, live (2026-11-30):** "Ser bra ut."
+- **Next:** the next stage is the owner's choice. The dev server on 5173
+  still runs an older version until it is restarted (`about.spec`,
+  `cloud-stats.spec`).
