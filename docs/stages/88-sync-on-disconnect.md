@@ -1,6 +1,6 @@
 # Stage 88: Sync on the game connection's end
 
-**Status: built on branch `stage-88`, waiting for the owner's test.**
+**Status: done. Released 0.29.1 (2026-11-30); the owner verified it live.**
 
 ## The problem
 
@@ -34,7 +34,7 @@ Exit session pushed at once.
 - [x] Unit tests: a character write in play syncs at 5 s; the game's end syncs at 5 s (one sync with the closing snapshot); a replay's end notes nothing
 - [x] Typecheck, unit tests, the sync and characters e2e specs
 - [x] ADR 0152 addendum, ADR 0180 note
-- [ ] The owner's test
+- [x] The owner's test
 
 ## Test guide
 
@@ -48,3 +48,8 @@ Exit session pushed at once.
 
 Feedback wanted: is the record on the phone current every time, and does
 anything feel slower when the connection closes?
+
+## Owner feedback
+
+- 2026-11-30: verified live in production (quit in the game on the
+  desktop, the character updated on the phone). No further remarks.
