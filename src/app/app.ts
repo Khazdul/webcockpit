@@ -119,6 +119,7 @@ import { LooksStore } from '../looks/store';
 import { attachDirectory } from '../looks/directory-feed';
 import { pageDirectory } from '../looks/directory-app';
 import { OwnImages } from '../looks/images';
+import { noteGameEnded } from '../core/game-ended';
 import { currentSpace } from '../core/space';
 import { CharacterCollector } from '../gmcp/character-record';
 import { CharacterStore } from '../characters/store';
@@ -887,6 +888,8 @@ export class App {
         break;
       case 'disconnected':
         void this.writeBack?.flush();
+        // The live game's end is a sync moment (stage 88): the sync pushes 5 s later. A flag test and a timer.
+        if (!this.player && !this.replaying && !s.replay) noteGameEnded();
         this.onDisconnected(s.reason ?? '');
         break;
     }
