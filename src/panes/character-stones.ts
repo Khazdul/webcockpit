@@ -378,6 +378,12 @@ export function stoneTime(s: Stone, now: number, warnAt: number): StoneTime {
   return { state, remaining, fill: barPct(cell, now), text: countdownText(remaining / 1000), ending: remaining / 1000 <= warnAt };
 }
 
+/** A charmie stone's minutes since it was charmed (0–99, the Spells pane's count), or null: permanent, or not a charmie. */
+export function charmStoneMinutes(s: Stone, now: number): number | null {
+  if (s.kind !== 'charm' || s.startedAt == null) return null;
+  return charmMinutes({ startedAt: s.startedAt, expiresAt: now } as TimerCell, now);
+}
+
 /** A stone's tooltip at `now`. */
 export function stoneTip(s: Stone, now: number, warnAt: number): { title: string; tip: string } {
   const t = stoneTime(s, now, warnAt);
@@ -389,7 +395,7 @@ export function stoneTip(s: Stone, now: number, warnAt: number): { title: string
   }
   if (s.kind === 'charm') {
     // Its minutes since it was charmed, or `permanent` (an enslaved shadow).
-    const mins = s.startedAt != null ? charmMinutes({ startedAt: s.startedAt, expiresAt: now } as TimerCell, now) : null;
+    const mins = charmStoneMinutes(s, now);
     return { title: s.label, tip: `Charmie · ${mins === null ? 'permanent' : `${mins} min`}` };
   }
   // The time left and the wounds, nothing else (notes/research/character-tooltips.md

@@ -1,6 +1,7 @@
 // The Character card's stones (stage 77 F2a, ADR 0166 addenda 22 and 23):
 // the stone view, the `+n` priority, the rows, the purse steps and the
 // compact card's short forms.
+import { stoneClock } from '../../src/panes/character-dom';
 import { charmStoneIcon, spellStoneIcon } from '../../src/panes/stone-icons';
 import { describe, expect, it } from 'vitest';
 import { STATUS_FLAGS, type MemberFlags } from '../../src/gmcp/group';
@@ -248,6 +249,9 @@ describe('the Spells pane’s groups as stones (stage 86)', () => {
     expect(tip('stored:lightning bolt')).toEqual({ title: 'Lightning bolt', tip: 'Stored' });
     expect(tip('charm:2')).toEqual({ title: 'Huge troll', tip: 'Charmie · 21 min' });
     expect(tip('charm:1')).toEqual({ title: 'Enslaved shadow', tip: 'Charmie · permanent' });
+    // The `+n` list's time: a charmie's minutes as the Spells pane counts them, a permanent one `on`.
+    const clock = (id: string) => stoneClock(v.stones.find((s) => s.id === id)!, NOW, 20);
+    expect([clock('charm:2'), clock('charm:1'), clock('spell:bless')]).toEqual(['21m', 'on', 'on']);
     // The others' tooltips stay as they were.
     expect(tip('affect:shield')).toEqual({ title: 'Shield', tip: '1:40 left' });
   });

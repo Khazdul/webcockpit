@@ -26,7 +26,7 @@ import {
   VITAL_LABEL,
   type VitalView,
 } from './character-model';
-import { type Purse, type Stone, type StoneRows, type StoneTone, purseTip, stoneTime, stoneTip } from './character-stones';
+import { type Purse, type Stone, type StoneRows, type StoneTone, charmStoneMinutes, purseTip, stoneTime, stoneTip } from './character-stones';
 import { el, isSyntheticMouseOver, isTouchType, setAttr, setHidden, setProp, setText } from './dom';
 import { type IconName, SVG_NS, iconSvg, setIconSvg } from './icons';
 import { setLiveTip, setTip } from './pane-tooltip';
@@ -404,8 +404,10 @@ export interface StoneClock {
 /** A fill fraction in half-percent steps, so a long stone's bar is not written every second. */
 const fillOf = (f: number): string => (Math.round(Math.max(0, Math.min(1, f)) * 200) / 200).toFixed(3);
 
-/** The `+n`'s and the list's time: the countdown, or `on`. */
+/** The `+n`'s and the list's time: the countdown, a charmie's minutes (`21m`, as the Spells pane), or `on`. */
 export function stoneClock(s: Stone, now: number, warnAt: number): string {
+  const mins = charmStoneMinutes(s, now);
+  if (mins !== null) return `${mins}m`;
   const t = stoneTime(s, now, warnAt);
   return t.text ?? 'on';
 }
