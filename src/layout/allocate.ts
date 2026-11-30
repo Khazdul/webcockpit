@@ -336,17 +336,23 @@ export function autoFloatRect(game: Rect, cols: number, rows: number): Rect {
   return { x: game.x + game.w - w, y: game.y, w, h };
 }
 
+/** The Statistics pane's `auto` float's gap to the game pane's top and right edges, in cells (ADR 0183). */
+export const STATS_AUTO_INSET = { x: 3, y: 1 } as const;
+
 /**
- * The rectangle of the Statistics pane's `auto` float (ADR 0109): its
- * stored size (STATS_FLOAT) cut to the game pane, centred over it.
+ * The rectangle of the Statistics pane's `auto` float (ADR 0109, ADR
+ * 0183): its stored size cut to the game pane, near its top right corner
+ * (`STATS_AUTO_INSET` in from the edges while the game pane has room).
  */
 export function statsAutoFloatRect(game: Rect, size: { w: number; h: number }): Rect {
   const w = Math.max(1, Math.min(size.w, game.w));
   const h = Math.max(1, Math.min(size.h, game.h));
-  return { x: game.x + Math.floor((game.w - w) / 2), y: game.y + Math.floor((game.h - h) / 2), w, h };
+  const dx = Math.min(STATS_AUTO_INSET.x, game.w - w);
+  const dy = Math.min(STATS_AUTO_INSET.y, game.h - h);
+  return { x: game.x + game.w - w - dx, y: game.y + dy, w, h };
 }
 
-/** The rectangle of a built-in pane's `auto` float: the map's corner, or Statistics centred. */
+/** The rectangle of a built-in pane's `auto` float: the map's corner, or Statistics' (ADR 0183). */
 function builtinAutoRect(id: PaneId, g: { w: number; h: number }, game: Rect, cols: number, rows: number): Rect {
   return id === 'statistics' ? statsAutoFloatRect(game, g) : autoFloatRect(game, cols, rows);
 }

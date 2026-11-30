@@ -14,8 +14,8 @@ import { xpToNextLevel } from '../../src/gmcp/levels';
 import { STATS_FEED_MS, STATS_REFRESH_MS, StatsFeed, type StatsFeedOptions } from '../../src/chrome/stats-feed';
 import { barScale, extendsKills, fmtAge, fmtRunClock, killEntries, raterOf, scaleBands, scalePos, tilesOf } from '../../src/chrome/stats-pane-model';
 import type { AppStatusView } from '../../src/app/status';
-import { type AllocateInput, allocate, defaultFloatSize, statsAutoFloatRect } from '../../src/layout/allocate';
-import { LIVE_ONLY, PANE_IDS, PANE_LABELS, PANE_SHORT, STATS_FLOAT, defaultLayout, type PaneId } from '../../src/layout/types';
+import { type AllocateInput, allocate, defaultFloatSize, statsAutoFloatRect, STATS_AUTO_INSET } from '../../src/layout/allocate';
+import { LIVE_ONLY, PANE_IDS, PANE_LABELS, PANE_SHORT, DEFAULT_STATS_FLOAT, STATS_FLOAT, defaultLayout, type PaneId } from '../../src/layout/types';
 import { createPaneContext, type StatsPaneView } from '../../src/panes/context';
 import { PANE_FACTORIES } from '../../src/panes/factories';
 import { StatsPane } from '../../src/panes/statistics';
@@ -106,8 +106,11 @@ describe('Statistics pane id', () => {
     expect(PANE_SHORT.statistics).toBe('STAT');
     expect(defaultSettings().panes.statistics.on).toBe(false);
     expect(LIVE_ONLY.has('statistics')).toBe(true);
-    expect(defaultLayout().floating.find((f) => f.id === 'statistics')).toEqual({ id: 'statistics', x: 0, y: 0, w: 82, h: 26, auto: true });
+    // Its auto float in the default layout is 46 × 20 (ADR 0183); undocked from a dock it is 82 × 26.
+    expect(defaultLayout().floating.find((f) => f.id === 'statistics')).toEqual({ id: 'statistics', x: 0, y: 0, w: 46, h: 20, auto: true });
+    expect(DEFAULT_STATS_FLOAT).toEqual({ w: 46, h: 20 });
     expect(defaultFloatSize('statistics')).toEqual({ ...STATS_FLOAT });
+    expect(STATS_FLOAT).toEqual({ w: 82, h: 26 });
     expect(PANE_FACTORIES.statistics(createPaneContext({ doc: document }))).toBeInstanceOf(StatsPane);
   });
 
@@ -125,16 +128,20 @@ describe('Statistics pane id', () => {
   const toggles = (statsOn: boolean): AllocateInput['panes'] =>
     Object.fromEntries(PANE_IDS.map((id) => [id, { on: id === 'statistics' ? statsOn : id !== 'map', border: true }])) as AllocateInput['panes'];
 
-  it('switched on, it floats centred over the game pane at 82 × 26, cut to a smaller game pane', () => {
+  it('switched on, it floats near the game pane\'s top right corner at 46 × 20, 3 cells in and 1 down, cut to a smaller game pane (ADR 0183)', () => {
     const r = allocate({ layout: legacyLayout(), panes: toggles(true), cols: 200, rows: 60, barCells: 26 });
     const p = r.panes.find((b) => b.id === 'statistics')!;
     expect(p.dock).toBe('float');
-    expect(p.rect).toEqual(statsAutoFloatRect(r.game, STATS_FLOAT));
-    expect(p.rect.w).toBe(82);
-    expect(p.rect.h).toBe(26);
-    expect(Math.abs(p.rect.x + p.rect.w / 2 - (r.game.x + r.game.w / 2))).toBeLessThanOrEqual(1);
-    expect(p.content).toEqual({ x: p.rect.x + 1, y: p.rect.y + 1, w: 80, h: 24 });
+    expect(p.rect).toEqual(statsAutoFloatRect(r.game, DEFAULT_STATS_FLOAT));
+    expect(p.rect.w).toBe(46);
+    expect(p.rect.h).toBe(20);
+    expect(STATS_AUTO_INSET).toEqual({ x: 3, y: 1 });
+    expect(p.rect.x + p.rect.w).toBe(r.game.x + r.game.w - 3);
+    expect(p.rect.y).toBe(r.game.y + 1);
+    expect(p.content).toEqual({ x: p.rect.x + 1, y: p.rect.y + 1, w: 44, h: 18 });
+    // Cut to a smaller game pane; the inset shrinks to the room left.
     expect(statsAutoFloatRect({ x: 0, y: 0, w: 70, h: 20 }, STATS_FLOAT)).toEqual({ x: 0, y: 0, w: 70, h: 20 });
+    expect(statsAutoFloatRect({ x: 10, y: 5, w: 48, h: 21 }, DEFAULT_STATS_FLOAT)).toEqual({ x: 10, y: 6, w: 46, h: 20 });
     // Off: not shown, not hidden for space.
     const off = allocate({ layout: legacyLayout(), panes: toggles(false), cols: 200, rows: 60, barCells: 26 });
     expect(off.panes.some((b) => b.id === 'statistics')).toBe(false);

@@ -389,27 +389,26 @@ export const EVEN_SHARE_DESIRED = 200;
 
 /**
  * Desired rows of the default right dock's shared panes (ADR 0078, ADR
- * 0092). Like `EVEN_SHARE_DESIRED` they are larger than any window, so the
- * dock always runs in `scaled` mode: Character is reserved, and
- * the rest is split in proportion to `desired − min`. With Character and
- * UI off (the new-player default) the map takes about 58 %, the split 17 %
- * and Comm 25 % (owner, 2026-11-01): in a 72-row dock the map 42, the
- * split 12 and Comm 18 outer rows; in a 174 × 51 window (the dock the full
- * 51 rows beside the input row, ADR 0102) 29, 9 and 13.
+ * 0092, ADR 0183). Like `EVEN_SHARE_DESIRED` they are larger than any
+ * window, so the dock always runs in `scaled` mode: Character is reserved,
+ * and the rest is split in proportion to `desired − min`. The order is
+ * Character, Group, Map, Spells, Comm (the owner's picture, 2026-11-30):
+ * with all of them on, Group about an eighth, the map about two fifths,
+ * Spells a fifth and Comm a quarter; with Spells off (the Default) the
+ * others share its room.
  */
 export const DEFAULT_SHARE = {
-  /** The map, under Character (stage 28 new-player defaults). */
-  map: 330,
-  /** Each pane of the split: the split's `desired − min` is `parts + frame − (1 + frame)` = 79. */
-  parts: 80,
-  comm: 125,
+  group: 80,
+  /** The map, under Group. */
+  map: 280,
+  /** Spells, under the map (off in the Default). */
+  timers: 150,
+  comm: 200,
   ui: 31,
 } as const;
 
 /** Width of the default right dock's one track (ADR 0078, ADR 0092, ADR 0179). */
 export const DEFAULT_RIGHT_SIZE = 50;
-/** Weight of each of the two parts of the default right dock's split (Group, Spells): half the track each. */
-export const DEFAULT_PART_WEIGHT = 25;
 
 /** The Map search pane's id (bundled `mapsearch`, ADR 0077), placed by the default layout (ADR 0078). */
 export const MAPSEARCH_PANE: ScriptPaneId = 'mapsearch/main';
@@ -418,12 +417,12 @@ export const MAPSEARCH_FLOAT_H = 15;
 
 /**
  * A fresh copy of the default layout (ADR 0010, ADR 0023, ADR 0078, ADR
- * 0092, ADR 0179). The right dock is one track: Character and the map,
- * then a split (Group at the screen edge, Timers inside), then Comm and
- * UI. The Map search pane is an `auto` float under the map; with the map
- * docked that is the game pane's top-right corner. It takes that place
- * once its script creates it. Statistics floats, centred over the game
- * pane (ADR 0109).
+ * 0092, ADR 0179, ADR 0183). The right dock is one track: Character,
+ * Group, the map, Spells, Comm and UI, each the track's full width. The
+ * Map search pane is an `auto` float under the map; with the map docked
+ * that is the game pane's top-right corner. It takes that place once its
+ * script creates it. Statistics floats near the game pane's top right
+ * corner (ADR 0109, ADR 0183).
  */
 export function defaultLayout(): LayoutModel {
   return {
@@ -436,13 +435,9 @@ export function defaultLayout(): LayoutModel {
             size: DEFAULT_RIGHT_SIZE,
             items: [
               { id: 'character', desired: DEFAULT_PANE_DESIRED.character },
+              { id: 'group', desired: DEFAULT_SHARE.group },
               { id: 'map', desired: DEFAULT_SHARE.map },
-              {
-                parts: [
-                  { weight: DEFAULT_PART_WEIGHT, panes: [{ id: 'group', desired: DEFAULT_SHARE.parts }] },
-                  { weight: DEFAULT_PART_WEIGHT, panes: [{ id: 'timers', desired: DEFAULT_SHARE.parts }] },
-                ],
-              },
+              { id: 'timers', desired: DEFAULT_SHARE.timers },
               { id: 'comm', desired: DEFAULT_SHARE.comm },
               { id: 'ui', desired: DEFAULT_SHARE.ui },
             ],
@@ -468,13 +463,16 @@ export function defaultMapSearchFloat(): FloatPane {
  */
 export const STATS_FLOAT = { w: 82, h: 26 } as const;
 
+/** Outer size of the Statistics pane's float in the default layout (ADR 0183): the narrow layout. */
+export const DEFAULT_STATS_FLOAT = { w: 46, h: 20 } as const;
+
 /**
- * The Statistics pane's place until the user gives it one (ADR 0109): an
- * `auto` float that `allocate` centres over the game pane. It is off by
- * default, so it shows only once switched on.
+ * The Statistics pane's place until the user gives it one (ADR 0109, ADR
+ * 0183): an `auto` float that `allocate` puts near the game pane's top
+ * right corner. It is off by default, so it shows only once switched on.
  */
 export function defaultStatsFloat(): FloatPane {
-  return { id: 'statistics', x: 0, y: 0, w: STATS_FLOAT.w, h: STATS_FLOAT.h, auto: true };
+  return { id: 'statistics', x: 0, y: 0, w: DEFAULT_STATS_FLOAT.w, h: DEFAULT_STATS_FLOAT.h, auto: true };
 }
 
 /** The map's first floating entry: placed by `allocate` until the user moves it (ADR 0020). */

@@ -1,5 +1,5 @@
-// New-user defaults (ADR 0078, ADR 0092): the default layout as allocated
-// (Character and the map over Group | Timers, then Comm and UI; in the
+// New-user defaults (ADR 0078, ADR 0092, ADR 0183): the default layout as
+// allocated (Character, Group, the map, Spells, Comm and UI in one track; in the
 // owner's window down to the screen bottom beside the input row (ADR
 // 0102); the Map search pane floating at the game pane's top-right
 // corner),
@@ -45,12 +45,14 @@ const rect = (r: LayoutResult, id: PaneId): Rect | undefined => r.panes.find((p)
 const content = (r: LayoutResult, id: PaneId): Rect | undefined => r.panes.find((p) => p.id === id)?.content;
 
 describe('new-player settings (ADR 0092)', () => {
-  it('Character, UI and Map search off; the map borderless; the weather on; Shimrod on a transparent map', () => {
+  it('Character on; Spells, Statistics, UI and Map search off (ADR 0183); the map borderless; the weather on; Shimrod on a transparent map', () => {
     const s = defaultSettings();
-    expect(s.panes.character.on).toBe(false);
+    expect(s.panes.character.on).toBe(true);
+    expect(s.panes.timers.on).toBe(false);
+    expect(s.panes.statistics.on).toBe(false);
     expect(s.panes.ui.on).toBe(false);
     expect(s.panes[FIND]!.on).toBe(false);
-    for (const id of ['map', 'group', 'timers', 'comm'] as PaneId[]) expect(s.panes[id]!.on).toBe(true);
+    for (const id of ['character', 'map', 'group', 'comm'] as PaneId[]) expect(s.panes[id]!.on).toBe(true);
     expect(s.weather.enabled).toBe(true);
     expect(s.panes.map.border).toBe(false);
     expect(s.mapper.tileset).toBe('shimrod');
@@ -68,8 +70,8 @@ describe('new-player settings (ADR 0092)', () => {
   });
 });
 
-describe('default layout (ADR 0092)', () => {
-  it("lays out the owner's 174 × 51 window: dock 50 wide, the full height (wide case); the map 31, the lanes 8, Comm 12 (owner, 2026-11-01; ADR 0178)", () => {
+describe('default layout (ADR 0092, ADR 0183)', () => {
+  it("lays out the owner's 174 × 51 window: dock 50 wide, the full height (wide case); Character 10, Group 6, the map 21, Comm 14 (ADR 0178, ADR 0183)", () => {
     const r = allocate(input(174, 51));
     expect(r.hidden).toEqual([]);
     // The right dock: 50 cells after a one-cell gap, all 51 rows: a 123-cell
@@ -79,15 +81,16 @@ describe('default layout (ADR 0092)', () => {
     expect(r.inputSpan).toBe('game');
     expect(r.input).toEqual({ x: 0, y: 50, w: 123, h: 1 });
     expect(r.docks.right!.mode).toBe('scaled');
-    expect(rect(r, 'character')).toBeUndefined();
-    // Every docked pane has a heading row (ADR 0178): the panes keep their content rows
-    // (Group and Timers 7, Comm 11) and the map gets the row a frame no longer takes (30).
-    expect(rect(r, 'map')).toEqual({ x: 124, y: 0, w: 50, h: 31 });
-    expect(content(r, 'map')!.h).toBe(30);
-    // Group at the screen edge (lane 0), Timers inside it (lane 1), 25 each.
-    expect(rect(r, 'group')).toEqual({ x: 149, y: 31, w: 25, h: 8 });
-    expect(rect(r, 'timers')).toEqual({ x: 124, y: 31, w: 25, h: 8 });
-    expect(rect(r, 'comm')).toEqual({ x: 124, y: 39, w: 50, h: 12 });
+    // One track, each pane the dock's full width, with a heading row (ADR 0178):
+    // Character on top (its reserved 9 content rows), then Group, the map and Comm.
+    expect(rect(r, 'character')).toEqual({ x: 124, y: 0, w: 50, h: 10 });
+    expect(content(r, 'character')!.h).toBe(9);
+    expect(rect(r, 'group')).toEqual({ x: 124, y: 10, w: 50, h: 6 });
+    expect(rect(r, 'map')).toEqual({ x: 124, y: 16, w: 50, h: 21 });
+    expect(content(r, 'map')!.h).toBe(20);
+    // Spells is off: its spells show as Character stones (ADR 0182).
+    expect(rect(r, 'timers')).toBeUndefined();
+    expect(rect(r, 'comm')).toEqual({ x: 124, y: 37, w: 50, h: 14 });
     // UI is off: Comm ends at the screen bottom, beside the input row.
     expect(rect(r, 'ui')).toBeUndefined();
     // No floats: the map is docked, Map search and Statistics are off.
@@ -96,15 +99,25 @@ describe('default layout (ADR 0092)', () => {
     expect(defaultLayout().floating.map((f) => f.id)).toEqual([FIND, 'statistics']);
   });
 
-  it('with Character, UI and Map search on: Character 10, the map 23, the lanes 6, Comm 8, UI 4; Map search at the top-right corner', () => {
-    const r = allocate(input(174, 51, defaultLayout(), { character: true, ui: true, [FIND]: true }));
+  it('with Spells on: Group 5, the map 17, Spells 8, Comm 11 (ADR 0183)', () => {
+    const r = allocate(input(174, 51, defaultLayout(), { timers: true }));
+    expect(r.hidden).toEqual([]);
+    expect(rect(r, 'character')).toEqual({ x: 124, y: 0, w: 50, h: 10 });
+    expect(rect(r, 'group')).toEqual({ x: 124, y: 10, w: 50, h: 5 });
+    expect(rect(r, 'map')).toEqual({ x: 124, y: 15, w: 50, h: 17 });
+    expect(rect(r, 'timers')).toEqual({ x: 124, y: 32, w: 50, h: 8 });
+    expect(rect(r, 'comm')).toEqual({ x: 124, y: 40, w: 50, h: 11 });
+  });
+
+  it('with Spells, UI and Map search on: Character 10, Group 5, the map 15, Spells 7, Comm 10, UI 4; Map search at the top-right corner', () => {
+    const r = allocate(input(174, 51, defaultLayout(), { timers: true, ui: true, [FIND]: true }));
     expect(r.hidden).toEqual([]);
     expect(rect(r, 'character')).toEqual({ x: 124, y: 0, w: 50, h: 10 });
     expect(content(r, 'character')!.h).toBe(9);
-    expect(rect(r, 'map')).toEqual({ x: 124, y: 10, w: 50, h: 23 });
-    expect(rect(r, 'group')).toEqual({ x: 149, y: 33, w: 25, h: 6 });
-    expect(rect(r, 'timers')).toEqual({ x: 124, y: 33, w: 25, h: 6 });
-    expect(rect(r, 'comm')).toEqual({ x: 124, y: 39, w: 50, h: 8 });
+    expect(rect(r, 'group')).toEqual({ x: 124, y: 10, w: 50, h: 5 });
+    expect(rect(r, 'map')).toEqual({ x: 124, y: 15, w: 50, h: 15 });
+    expect(rect(r, 'timers')).toEqual({ x: 124, y: 30, w: 50, h: 7 });
+    expect(rect(r, 'comm')).toEqual({ x: 124, y: 37, w: 50, h: 10 });
     // UI (borderless when floating) has a heading in the dock (ADR 0178): three rows of messages
     // under it, the last the screen's bottom row.
     expect(rect(r, 'ui')).toEqual({ x: 124, y: 47, w: 50, h: 4 });
@@ -115,7 +128,7 @@ describe('default layout (ADR 0092)', () => {
   });
 
   it('every pane keeps room in a small window; a taller one gives the map and Comm more', () => {
-    const all = { character: true, ui: true };
+    const all = { timers: true, ui: true };
     const tall = allocate(input(200, 70, defaultLayout(), all));
     const base = allocate(input(174, 51, defaultLayout(), all));
     expect(content(tall, 'map')!.h).toBeGreaterThan(content(base, 'map')!.h);
@@ -130,8 +143,9 @@ describe('default layout (ADR 0092)', () => {
     expect(small.docks.right!.rect.h).toBe(28);
   });
 
-  it('a pane switched off gives its rows to the others; Group and Timers off leave the map and Comm the dock', () => {
-    const r = allocate(input(174, 51, defaultLayout(), { group: false, timers: false }));
+  it('a pane switched off gives its rows to the others; Character and Group off leave the map and Comm the dock', () => {
+    const r = allocate(input(174, 51, defaultLayout(), { character: false, group: false }));
+    expect(rect(r, 'character')).toBeUndefined();
     expect(rect(r, 'group')).toBeUndefined();
     expect(rect(r, 'map')!.h + rect(r, 'comm')!.h).toBe(51);
     expect(rect(r, 'comm')!.h).toBeGreaterThan(13);

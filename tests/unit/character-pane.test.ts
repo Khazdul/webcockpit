@@ -595,23 +595,23 @@ describe('the stones (stage 77 F2a, drawn since F2b)', () => {
       return t;
     };
 
-    it('Auto: none while the Spells pane is on, shown when it closes, gone when it opens again', () => {
+    it('Auto: shown while the Spells pane is off (the default, ADR 0183), gone when it opens, shown again when it closes', () => {
       const t = spellSetup();
-      expect(t.settings.get().panes.timers.on).toBe(true);
-      expect(kinds(t)).toEqual(['add']);
-      t.settings.update({ panes: { timers: { on: false } } });
-      t.flush();
+      expect(t.settings.get().panes.timers.on).toBe(false);
       expect(kinds(t)).toEqual(['add', 'spell:armour', 'stored:fireball', 'charm:1']);
       expect(t.q('.wc-cc-st[data-id="stored:fireball"]').dataset.tone).toBe('stored');
       expect(t.q('.wc-cc-st[data-id="charm:1"]').dataset.state).toBe('still');
       t.settings.update({ panes: { timers: { on: true } } });
       t.flush();
       expect(kinds(t)).toEqual(['add']);
+      t.settings.update({ panes: { timers: { on: false } } });
+      t.flush();
+      expect(kinds(t)).toEqual(['add', 'spell:armour', 'stored:fireball', 'charm:1']);
     });
 
     it('Always shows them beside the Spells pane, Off never', () => {
       const t = spellSetup();
-      t.settings.update({ character: { stones: { spells: 'always' } } });
+      t.settings.update({ character: { stones: { spells: 'always' } }, panes: { timers: { on: true } } });
       t.flush();
       expect(kinds(t)).toEqual(['add', 'spell:armour', 'stored:fireball', 'charm:1']);
       t.settings.update({ character: { stones: { spells: 'off' } }, panes: { timers: { on: false } } });

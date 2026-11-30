@@ -41,7 +41,7 @@ async function placeFloat(page: Page, x: number, y: number, w: number, h: number
   );
 }
 
-test('switched on before any run: a centred float over the game text with the empty layout; off again', async ({ page }) => {
+test('switched on before any run: a float near the game pane\'s top right corner with the empty layout; off again', async ({ page }) => {
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.goto('/?replay');
@@ -62,12 +62,15 @@ test('switched on before any run: a centred float over the game text with the em
   await expect(view(page).locator('.wc-st-card .wc-st-mob')).toHaveText(/^\s*$/);
   expect((await view(page).locator('.wc-st-card').boundingBox())!.height).toBeGreaterThan(40);
   if (SHOTS) await pane(page).screenshot({ path: `${SHOTS}/statistics-empty-${test.info().project.name}.png` });
-  // Inside the game pane, about centred over it.
+  // Inside the game pane, 46 × 20 cells, 3 cells in from its right edge and 1 down from its top (ADR 0183).
   const g = (await page.locator('.wc-game').boundingBox())!;
   const p = (await pane(page).boundingBox())!;
   expect(p.x).toBeGreaterThanOrEqual(g.x - 1);
   expect(p.x + p.width).toBeLessThanOrEqual(g.x + g.width + 1);
-  expect(Math.abs(p.x + p.width / 2 - (g.x + g.width / 2))).toBeLessThan(20);
+  const cw = p.width / 46;
+  const ch = p.height / 20;
+  expect(Math.abs(g.x + g.width - (p.x + p.width) - 3 * cw)).toBeLessThan(2);
+  expect(Math.abs(p.y - g.y - ch)).toBeLessThan(2);
   // Its buttons: Colour, Border, Background and the cross; no Gear.
   await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
   await expect(pane(page).locator('.wc-pane-btn-gear')).toHaveCount(0);

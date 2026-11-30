@@ -107,7 +107,7 @@ test.describe('layouts', () => {
     await expect.poll(() => current(page)).toEqual(['Default']);
     await expect(dflt(page).locator('.wc-pop-dot')).toHaveClass(/is-on/);
     await expect(previous(page)).toBeVisible();
-    await expect.poll(() => shown(page)).toEqual(['comm', 'group', 'map', 'timers']);
+    await expect.poll(() => shown(page)).toEqual(['character', 'comm', 'group', 'map']);
     // What a new user gets: the default layout, pane toggles and dock look; the theme stays the player's.
     const want = await page.evaluate(async () => {
       const [t, l] = await Promise.all([(import('/src/settings/types.ts' as string) as Promise<typeof import('../../src/settings/types')>), (import('/src/layout/types.ts' as string) as Promise<typeof import('../../src/layout/types')>)]);
@@ -146,7 +146,7 @@ test.describe('layouts', () => {
     await dflt(page).click();
     await expect.poll(() => current(page)).toEqual(['Default']);
 
-    // A layout of the player's own: Spells off, Group red, the docks blue and without a border.
+    // A layout of the player's own: Spells on (off in Default, ADR 0183), Group red, the docks blue and without a border.
     await popup(page).locator('.wc-pop-row[data-pane="timers"]').click();
     await page.evaluate(() =>
       window.__wc!.settings.update((d) => {
@@ -168,47 +168,47 @@ test.describe('layouts', () => {
     await page.keyboard.type('default');
     await page.keyboard.press('Enter');
     await expect(save.locator('[role="alert"]')).toContainText('bundled');
-    await save.locator('input').fill('No spells');
+    await save.locator('input').fill('With spells');
     await shot(page, '83-k-save-prompt');
     // Blanks round the name and runs of them inside it are cleaned.
-    await save.locator('input').fill('  No   spells ');
+    await save.locator('input').fill('  With   spells ');
     await page.keyboard.press('Enter');
     await expect(save).toHaveCount(0);
-    expect(await names(page)).toEqual(['No spells']);
+    expect(await names(page)).toEqual(['With spells']);
     // The focus is back in the popup, on the new row, which is what is shown.
-    await expect(saved(page, 'No spells')).toBeFocused();
-    await expect.poll(() => current(page)).toEqual(['No spells']);
+    await expect(saved(page, 'With spells')).toBeFocused();
+    await expect.poll(() => current(page)).toEqual(['With spells']);
     await expect(saveRow(page).locator('.wc-pop-n')).toHaveText('1/3');
     const first = (await settings(page)).savedLayouts[0]!;
-    expect(first.panes.timers.on).toBe(false);
+    expect(first.panes.timers.on).toBe(true);
     expect(first.panes.group.color).toBe('red');
     expect(first.dockLook).toEqual({ color: 'blue', border: false, background: 'glass' });
 
     // Esc in the dialog cancels; a taken name (whatever the case) is refused.
     await saveRow(page).click();
     await expect(dialog(page, 'save')).toBeVisible();
-    await page.keyboard.type('NO SPELLS');
+    await page.keyboard.type('WITH SPELLS');
     await page.keyboard.press('Enter');
-    await expect(dialog(page, 'save').locator('[role="alert"]')).toHaveText('"No spells" already exists.');
+    await expect(dialog(page, 'save').locator('[role="alert"]')).toHaveText('"With spells" already exists.');
     await page.keyboard.press('Escape');
     await expect(dialog(page, 'save')).toHaveCount(0);
     await expect(popup(page)).toBeVisible();
     await expect(saveRow(page)).toBeFocused();
-    expect(await names(page)).toEqual(['No spells']);
+    expect(await names(page)).toEqual(['With spells']);
 
-    // Default, then the saved one again: applied at once, Spells off and the docks blue.
+    // Default, then the saved one again: applied at once, Spells on and the docks blue.
     await dflt(page).click();
-    await expect.poll(() => shown(page)).toEqual(['comm', 'group', 'map', 'timers']);
-    await saved(page, 'No spells').click();
-    await expect.poll(() => current(page)).toEqual(['No spells']);
-    await expect.poll(() => shown(page)).toEqual(['comm', 'group', 'map']);
+    await expect.poll(() => shown(page)).toEqual(['character', 'comm', 'group', 'map']);
+    await saved(page, 'With spells').click();
+    await expect.poll(() => current(page)).toEqual(['With spells']);
+    await expect.poll(() => shown(page)).toEqual(['character', 'comm', 'group', 'map', 'timers']);
     expect((await settings(page)).dockLook).toMatchObject({ color: 'blue', border: false });
     await expect(previous(page)).toBeVisible();
 
     // Rename: the name selected in the dialog, Enter renames, the row follows.
-    await mini(page, 'No spells', 'rename').click();
+    await mini(page, 'With spells', 'rename').click();
     const ren = dialog(page, 'rename');
-    await expect(ren.locator('input')).toHaveValue('No spells');
+    await expect(ren.locator('input')).toHaveValue('With spells');
     await page.keyboard.type('Quiet');
     await page.keyboard.press('Enter');
     await expect(ren).toHaveCount(0);
@@ -266,7 +266,7 @@ test.describe('layouts', () => {
     expect(await rows(page)).toEqual(['Default', 'Quiet', 'Second', 'Third', 'Save current as…', 'Previous layout']);
     await expect.poll(() => current(page)).toEqual(['Second']);
     await saved(page, 'Quiet').click();
-    await expect.poll(() => shown(page)).toEqual(['group', 'map']);
+    await expect.poll(() => shown(page)).toEqual(['character', 'group', 'map', 'timers']);
 
     // Delete asks first: Cancel keeps it, Y deletes it; what is shown stays.
     await mini(page, 'Third', 'delete').click();
@@ -412,7 +412,7 @@ test('at 1366×768 Default shows its panes, none dropped, and a long name fits i
   await openPanes(page);
   await dflt(page).click();
   await expect.poll(() => current(page)).toEqual(['Default']);
-  await expect.poll(() => shown(page)).toEqual(['comm', 'group', 'map', 'timers']);
+  await expect.poll(() => shown(page)).toEqual(['character', 'comm', 'group', 'map']);
   // The longest name: 24 characters; the row's buttons stay inside the popup.
   await saveAs(page, 'W'.repeat(24));
   const row = (await savedRow(page, 'W'.repeat(24)).boundingBox())!;

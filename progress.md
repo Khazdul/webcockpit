@@ -90,6 +90,7 @@
 | 84 | Characters: your characters on the start page | Released 0.26.0, fixes in 0.26.2 (2026-11-29), on the owner's word; he tests it live in production (test guide in the stage file). ADR 0180 | `docs/stages/84-characters.md` |
 | 85 | Dock looks: Iron 100, Braid 111, Light 120 (mockup rounds 5–6) | Released 0.27.0 (2026-11-30) on the owner's word after his look at staging. ADR 0181 | `docs/stages/85-dock-looks.md` |
 | 86 | Spells as stones in the Character pane (Auto / Always / Off) | Done, released 0.28.0 and 0.28.1 (2026-11-30) on the owner's word ("Det här blir bra. Publicera."); his icon picks from rounds 3 and 4. ADR 0182 | `docs/stages/86-spells-as-stones.md` |
+| 87 | A new Default layout (Character, Group, Map, Spells, Comm; Spells and Statistics off) | Building (2026-11-30); ADR 0183 | `docs/stages/87-default-layout.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -6611,3 +6612,17 @@ Newest first.
   - Password ECHO signal.
   - Whether the raw capture is taken before substitution.
 - **Commits:** 3f1a3be…4016cdd, plus this one.
+
+### 2026-11-30 — Stage 87: a new Default layout
+
+- **Done:** the owner asked that a layout also show and hide panes; it
+  already did (ADR 0175). The Default changed (ADR 0183): right dock
+  Character, Group, Map, Spells, Comm; Spells and Statistics off,
+  Character on; Statistics floats 46 × 20 near the game's top right.
+  New users start with it. Tests updated; vitest green, full e2e green
+  apart from `looks-own:193` (fails on main too) and a flaky
+  `menu-sub-morph:174`.
+- **Next:** staging and the owner's test (guide in the stage file).
+- **Open:** `looks-own.spec.ts:193` fails on main (own image as map token).
+- **Commits:** stage-87 branch.
+

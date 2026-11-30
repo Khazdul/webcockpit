@@ -132,7 +132,7 @@ test('round 2: the balloons are under every pane, docked and floating, in every 
         l.append(p);
       }
       const docked = [...document.querySelectorAll<HTMLElement>('.wc-cockpit > .wc-pane:not([data-floating]):not([hidden])')].find((e) => e.offsetWidth > 50)!;
-      const el = where === 'float' ? document.querySelector<HTMLElement>('.wc-pane[data-floating]:not([hidden])')! : where === 'docked' ? docked : document.querySelector<HTMLElement>('.wc-game')!;
+      const el = where === 'float' ? document.querySelector<HTMLElement>('.wc-pane[data-pane="statistics"][data-floating]:not([hidden])')! : where === 'docked' ? docked : document.querySelector<HTMLElement>('.wc-game')!;
       const r = el.getBoundingClientRect();
       // the bare text: the game pane's left part, above the input row, clear of the floating pane
       const x = where === 'text' ? r.left + 40 : r.left + r.width / 2;

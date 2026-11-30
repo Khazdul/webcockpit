@@ -1,7 +1,7 @@
-// A new install (ADR 0078, ADR 0092): an empty browser starts with Hack 17
-// and bright bold, the right dock with the map (Character above it, off)
-// over Group | Timers, then Comm and a frameless UI pane (off); the
-// weather on, Shimrod on a transparent map. The Map search script runs
+// A new install (ADR 0078, ADR 0092, ADR 0183): an empty browser starts
+// with Hack 17 and bright bold, the right dock with Character, Group, the
+// map, Spells (off) and Comm, each the dock's full width, then a frameless
+// UI pane (off); the weather on, Shimrod on a transparent map. The Map search script runs
 // (the only bundled script on; the pane bar is gone, ADR 0111), the Map
 // search pane is off and opens at the game pane's top-right corner. A
 // reload does not enable the script again once turned off. The rest of the suite starts as an existing
@@ -18,7 +18,7 @@ async function enabled(page: Page): Promise<string[]> {
   return page.evaluate(() => window.__wc!.shell.scripts.enabledNames());
 }
 
-test('new install: Hack 17, the docked map over two lanes, the weather on, Map search off until opened at the corner', async ({ page }) => {
+test('new install: Hack 17, Character, Group, the map and Comm docked in one column, the weather on, Map search off until opened at the corner', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/?replay');
@@ -27,10 +27,11 @@ test('new install: Hack 17, the docked map over two lanes, the weather on, Map s
   const s = await page.evaluate(() => window.__wc!.settings.get());
   expect(s.appearance).toMatchObject({ font: 'hack', size: 17, boldBright: true });
   await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--font-mono'))).toContain('Hack');
-  // ADR 0092: the weather on, Shimrod on a transparent map; Character and UI off.
+  // ADR 0092: the weather on, Shimrod on a transparent map; UI off. ADR 0183: Character on, Spells off.
   expect(s.weather.enabled).toBe(true);
   expect(s.mapper).toMatchObject({ tileset: 'shimrod', background: 'transparent' });
-  expect(s.panes.character.on).toBe(false);
+  expect(s.panes.character.on).toBe(true);
+  expect(s.panes.timers.on).toBe(false);
   expect(s.panes.ui.on).toBe(false);
   expect(s.layout.floating.map((f) => f.id)).toEqual([FIND, 'statistics']);
   expect(s.panes.statistics.on).toBe(false);
@@ -41,20 +42,22 @@ test('new install: Hack 17, the docked map over two lanes, the weather on, Map s
   expect(await page.evaluate(() => window.__wc!.shell.scripts.get('panebar'))).toBeNull();
   expect('panebar/bar' in s.panes).toBe(false);
   await expect(pane(page, FIND)).toBeHidden();
-  await expect(pane(page, 'character')).toBeHidden();
+  await expect(pane(page, 'timers')).toBeHidden();
   await expect(pane(page, 'ui')).toBeHidden();
+  await expect(pane(page, 'character')).toBeVisible();
+  const character = await box(page, 'character');
   const map = await box(page, 'map');
   const group = await box(page, 'group');
-  const timers = await box(page, 'timers');
   const comm = await box(page, 'comm');
-  // The map docked across the dock at the top; Group at the screen edge, Timers beside it, both under the map.
-  expect(map.y).toBeLessThan(1);
-  expect(map.x).toBeCloseTo(timers.x, 0);
-  expect(map.width).toBeCloseTo(timers.width + group.width, 0);
-  expect(group.x).toBeGreaterThan(timers.x);
-  expect(group.y).toBeCloseTo(timers.y, 0);
-  expect(group.y).toBeGreaterThanOrEqual(map.y + map.height - 1);
-  expect(comm.y).toBeGreaterThanOrEqual(group.y + group.height - 1);
+  // One column, each pane the dock's full width: Character at the top, then Group, the map and Comm.
+  expect(character.y).toBeLessThan(1);
+  for (const b of [group, map, comm]) {
+    expect(b.x).toBeCloseTo(character.x, 0);
+    expect(b.width).toBeCloseTo(character.width, 0);
+  }
+  expect(group.y).toBeGreaterThanOrEqual(character.y + character.height - 1);
+  expect(map.y).toBeGreaterThanOrEqual(group.y + group.height - 1);
+  expect(comm.y).toBeGreaterThanOrEqual(map.y + map.height - 1);
   expect(map.height).toBeGreaterThan(group.height);
   // The owner's window is wide (ADR 0102): Comm is the dock's last pane and runs down
   // beside the input row, which ends at the game pane's right edge with the menu bar

@@ -298,10 +298,35 @@ describe('saving a layout of your own', () => {
 });
 
 describe('applying a layout', () => {
+  /**
+   * The default layout with Group | Spells as a split under the map (the
+   * Default's shape before ADR 0183): a current layout with a split for the
+   * script panes to sit in.
+   */
+  const splitLayout = (): ReturnType<typeof defaultLayout> => {
+    const m = defaultLayout();
+    const track = m.docks.right.tracks[0]!;
+    const desired = (id: string): number => (track.items.find((it) => 'id' in it && it.id === id) as { desired: number }).desired;
+    track.items = [
+      { id: 'character', desired: desired('character') },
+      { id: 'map', desired: desired('map') },
+      {
+        parts: [
+          { weight: 25, panes: [{ id: 'group', desired: desired('group') }] },
+          { weight: 25, panes: [{ id: 'timers', desired: desired('timers') }] },
+        ],
+      },
+      { id: 'comm', desired: desired('comm') },
+      { id: 'ui', desired: desired('ui') },
+    ];
+    return m;
+  };
+
   it('sets the built-in panes and keeps script panes where they were, with their toggles', () => {
     const s = withSaved();
     s.update((d) => {
       // A script pane first in the track, one in part 1 of its split, one floating; and their toggles.
+      d.layout = splitLayout();
       const track = d.layout.docks.right.tracks[0]!;
       (track.items[2] as DockSplit).parts[1]!.panes.push({ id: 'keys/b', desired: 5 });
       track.items.unshift({ id: 'keys/a', desired: 4 });
@@ -341,7 +366,7 @@ describe('applying a layout', () => {
   });
 
   it('a part the layout’s split does not have is made for a script pane, at its weight; without a split it joins the track', () => {
-    const cur = defaultLayout();
+    const cur = splitLayout();
     const split = cur.docks.right.tracks[0]!.items[2] as DockSplit;
     split.parts.push({ weight: 7, panes: [{ id: 'x/y', desired: 3 }] });
     const fight = withScriptPanes(FIGHT.layout, cur).docks.right.tracks[0]!.items;
@@ -350,8 +375,10 @@ describe('applying a layout', () => {
       [30, ['character', 'group']],
       [7, ['x/y']],
     ]);
-    // Default, where it came from: the same place again.
-    expect(withScriptPanes(defaultNamedLayout().layout, cur).docks.right).toEqual(cur.docks.right);
+    // The layout it came from: the same place again.
+    expect(withScriptPanes(splitLayout(), cur).docks.right).toEqual(cur.docks.right);
+    // Default has no split since ADR 0183: an item of the track where the split was.
+    expect(withScriptPanes(defaultNamedLayout().layout, cur).docks.right.tracks[0]!.items[2]).toEqual({ id: 'x/y', desired: 3 });
     // Airy: no split, an item of the track where the split was.
     expect(withScriptPanes(AIRY.layout, cur).docks.right.tracks[0]!.items[2]).toEqual({ id: 'x/y', desired: 3 });
   });
