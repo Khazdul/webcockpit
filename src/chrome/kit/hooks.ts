@@ -96,6 +96,8 @@ export interface ChromeServices {
   notices?: Notices;
   /** The character in play in this tab (`Char.Name`), or null: the sync holds its pulled timers (ADR 0152). */
   playedCharacter?: () => string | null;
+  /** This tab's cockpit replays a log (not a live game): the sync keeps no last push ready (stage 89, ADR 0184). */
+  replaying?: () => boolean;
   /**
    * Opens the look picker (stage 80 §5) for a character, closing the open
    * settings popup. Absent: no look picker here (the Character gear's

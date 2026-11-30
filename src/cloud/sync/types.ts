@@ -384,3 +384,18 @@ export interface Unsynced {
   name: string | null;
   change: 'new' | 'edit' | 'delete';
 }
+
+/**
+ * A push made ready ahead of time (`SyncEngine.preparePushes`, stage 89,
+ * ADR 0184): a dirty item's sealed blob and the rev it is based on, to be
+ * sent as it is when the page goes away. Nothing is written for it.
+ */
+export interface PreparedPush {
+  kind: SyncKind;
+  /** The local key. */
+  key: string;
+  serverId: string;
+  /** The record's rev (0 for an item never on the server): the PUT's `If-Match`. */
+  baseRev: number;
+  blob: Uint8Array<ArrayBuffer>;
+}

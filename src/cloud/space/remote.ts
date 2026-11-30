@@ -47,6 +47,14 @@ function isChanges(v: unknown): v is SyncChanges {
 
 const isWritten = (v: unknown): v is SyncWritten => isObj(v) && whole(v.rev) && whole(v.seq) && isUsage(v.usage);
 
+/** The path of an item (`PUT` and `DELETE`). */
+export const itemPath = (kind: SyncKind, id: string): string => `/api/u/sync/items/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`;
+
+/** The headers of a `PUT` of a blob on base rev `rev` (`X-WC: 1`, the server's CSRF rule). */
+export function putHeaders(rev: number): Record<string, string> {
+  return { Accept: 'application/json', 'X-WC': '1', 'If-Match': String(rev), 'Content-Type': 'application/octet-stream' };
+}
+
 export function fetchRemote(fetchFn: SyncFetch | undefined = globalThis.fetch?.bind(globalThis) as SyncFetch | undefined, timeoutMs = SYNC_TIMEOUT_MS): Remote {
   async function call(method: 'GET' | 'PUT' | 'DELETE', path: string, o: { rev?: number; body?: Uint8Array } = {}): Promise<{ status: number; data: unknown }> {
     if (!fetchFn) throw new RemoteError('offline');
@@ -99,8 +107,6 @@ export function fetchRemote(fetchFn: SyncFetch | undefined = globalThis.fetch?.b
     if (status === 413 && isObj(data) && FULL.includes(data.error as string)) return { status: 'full', error: data.error as FullReason };
     throw new RemoteError('refused', { status });
   }
-
-  const itemPath = (kind: SyncKind, id: string): string => `/api/u/sync/items/${encodeURIComponent(kind)}/${encodeURIComponent(id)}`;
 
   return {
     async changes(since, limit) {

@@ -50,6 +50,7 @@ import {
   type SyncRecord,
   type SyncRecords,
   type SyncStatus,
+  type PreparedPush,
   type Unsynced,
   RemoteError,
 } from './types';
@@ -198,6 +199,51 @@ export class SyncEngine {
       item: (spec, key) => this.codec.serverId(spec.kind, key),
       record: (rec) => rec.serverId,
     });
+  }
+
+  /**
+   * The pushes a sync would start with for the dirty items of `kinds`
+   * (in that order), sealed and ready, without a pull and without writing
+   * anything (stage 89, ADR 0184: the page's last push when it goes away).
+   * Dirty: the local hash differs from the record's, or there is no
+   * record; an item whose record is not `synced` (held, newer,
+   * unreadable, full) or whose body cannot be hashed is left out. `want`
+   * picks the local keys before anything is hashed. It yields to the game
+   * between kinds and between the items it hashes.
+   *
+   * The records are read before the local items, as a sync's round does:
+   * a base rev is never newer than the local copy it is sent with, so a
+   * prepared push either lands on the version this copy grew from or is
+   * answered `409` (ADR 0151, "The order makes every cut-off safe").
+   */
+  async preparePushes(kinds: readonly SyncKind[], o: { want?: (kind: SyncKind, key: string) => boolean } = {}): Promise<PreparedPush[]> {
+    const recs = new Map<string, SyncRecord>();
+    for (const r of await this.records.list()) recs.set(recId(r.kind, r.serverId), r);
+    const out: PreparedPush[] = [];
+    let first = true;
+    for (const kind of kinds) {
+      const spec = this.specByKind.get(kind);
+      if (!spec) continue;
+      if (!first) await this.yieldToGame();
+      first = false;
+      let items = 0;
+      for (const li of await this.local.list(kind)) {
+        if (o.want && !o.want(kind, li.key)) continue;
+        if (items++ > 0) await this.yieldToGame(); // between items too: one Comm piece's hash and seal at a time
+        const sid = await this.codec.serverId(kind, li.key);
+        const rec = recs.get(recId(kind, sid)) ?? null;
+        if (rec && rec.state !== 'synced') continue;
+        let hash: string;
+        try {
+          hash = (await itemHashes(spec, li.body)).hash;
+        } catch {
+          continue; // not JSON: the sync leaves it alone too
+        }
+        if (rec && rec.hash === hash) continue;
+        out.push({ kind, key: li.key, serverId: sid, baseRev: rec?.rev ?? 0, blob: await this.codec.seal(spec, sid, li.body) });
+      }
+    }
+    return out;
   }
 
   // --- One sync ---
