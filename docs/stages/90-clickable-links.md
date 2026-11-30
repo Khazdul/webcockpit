@@ -1,6 +1,6 @@
 # Stage 90: Clickable links in game output
 
-**Status: built (2026-11-30), waits for the owner's test.** ADR 0187.
+**Status: released 0.31.0 (2026-12-01); the owner tests it live.** ADR 0187.
 
 ## Background
 
