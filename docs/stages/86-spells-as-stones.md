@@ -1,6 +1,6 @@
 # Stage 86: Spells as stones in the Character pane
 
-**Status: on staging (2026-11-30), owner testing.**
+**Status: done, released 0.28.0 and 0.28.1 (2026-11-30) on the owner's word.**
 
 ## The owner's request (2026-11-30, translated)
 
