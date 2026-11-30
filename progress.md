@@ -6684,5 +6684,7 @@ Newest first.
   `float`: headless Firefox (software WebRender) 16.6 / 17.6 ms interval,
   receipt → painted p95 19.4 ms, from the first line; Chromium the same.
 - **Tests:** unit green; the float e2e files green (two load flakes pass alone).
-- **Next:** the owner tries it on 5173; a release on his word. If text under
-  a pane hurts reading, a setting can bring the holes back.
+- **Released 0.29.3** on the owner's word ("publicera direkt"): `v0.29.3` =
+  `951fbe07`, deploy green, `test:prod` 36 passed.
+- **Next:** the owner tests it live. If text under a pane hurts reading, a
+  setting can bring the holes back; float glass may want to be lighter.
