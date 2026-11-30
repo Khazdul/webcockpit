@@ -6660,3 +6660,13 @@ Newest first.
   window mid-game, check the phone).
 - **Commits:** c4f7fbd9, a9dea615, c1293175, a8094f19 on `stage-89`,
   plus this one.
+
+### 2026-11-30 — Fix: the benches under Node 26
+
+- **Done:** `script-bench.ts` crashed (`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`:
+  parameter properties in `src/gmcp/info-typed.ts` and `src/gmcp/sex.ts`,
+  which Node's strip-only TypeScript refuses), so `npm run bench` stopped
+  early. Both are plain fields now; script and lua benches run and pass,
+  browser-bench starts. Typecheck and unit tests green. No release needed.
+- **Open:** other files still use parameter properties; a bench that comes
+  to import one fails the same way (fix it the same way).
