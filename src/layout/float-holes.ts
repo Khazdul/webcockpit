@@ -1,35 +1,28 @@
 // Holes under floating panes (ADR 0091 "Engine", item 57; ADR 0095 and its
-// round 1 addendum). The cockpit (cockpit.ts) owns them and calls `sync()`
-// after every relayout, synchronously, before the layout is painted, so a
-// moved float and its holes move in one frame; the weather (weather/index.ts)
-// calls it too when it marks or unmarks the cockpit `data-weather` and
-// before it measures. Layout changes only, never per frame.
+// round 1 addendum; ADR 0185). The cockpit (cockpit.ts) owns them and calls
+// `sync()` after every relayout, synchronously, before the layout is
+// painted, so a moved float and its holes move in one frame; the weather
+// (weather/index.ts) calls it too when it marks or unmarks the cockpit
+// `data-weather` and before it measures. Layout changes only, never per
+// frame.
 //
-// A hole is a `clip-path` on what lies under a float (`holeClip`), so the
-// float shows what is behind that instead:
+// A hole is a `clip-path` on a pane or a dock under a float (`holeClip`),
+// so the float shows what is behind that instead:
 //
 //   float          weather on                         weather off
 //   glass          see-through (`data-weather-see`);  nothing: the float
-//                  holes in the game text, the input  is opaque
-//                  line, the docked panes, the docks
-//                  (`.wc-dock`, ADR 0178) and the
-//                  floats below it
-//   clear          holes in the game text and the input line only: the
-//                  weather (or the page) and the panes under it show, the
-//                  game text does not (owner round 1)
+//                  holes in the docked panes, the     is opaque
+//                  docks (`.wc-dock`, ADR 0178) and
+//                  the floats below it
+//   clear          no holes: what lies under it shows through it, the
+//                  game text too
 //
-// Veils (stage 50, ADR 0135): in Firefox, once `setVeils(true)` (App's
-// FloatVeilWatch, src/layout/veil-watch.ts: text that keeps reaching the
-// screen late while there are holes), the game text and the input line get
-// no hole. A veil, a plain box in the page colour at the float's place,
-// painted right above them and below every pane, hides the text instead.
-// Why: in Firefox's software WebRender a path clip on the game text costs a
-// re-raster of the masked text under the float on every new line (12–14
-// fps with a large framed float, bench/frame-matrix.ts); a veil is one
-// rectangle. The cost: with the weather on, the weather no longer shows
-// through those floats (they look as with the weather off). A live image of
-// the weather's canvas (`-moz-element`) kept the look but froze Firefox for
-// 10 s now and then when it first painted (ADR 0135).
+// The game text and the input line never get a hole (ADR 0185, owner
+// 2026-11-30): they show through a see-through float, as the weather and
+// the balloons do. A hole there was a path clip on the scrolling text,
+// which made Firefox's software WebRender re-raster the masked text on
+// every new line (ADR 0135), and the veils that replaced it in Firefox hid
+// the weather and the balloons in and round the float.
 //
 // The rest is pure.
 
@@ -79,83 +72,35 @@ export function holeClip(w: number, h: number, holes: readonly Rect[]): string {
   return `path(evenodd, "${rect(box)}${parts.map(rect).join('')}")`;
 }
 
-/** Firefox (Gecko): the only engine whose compositor the veils are for. */
-export function geckoEngine(ua: string = typeof navigator === 'undefined' ? '' : navigator.userAgent): boolean {
-  return /\bGecko\/\d/.test(ua);
-}
-
 /**
  * See-through floating panes (owner feedback 3, 13, 18, item 57; ADR 0091
  * "Engine"). With weather on a glass float has no fill of its own
  * (`data-weather-see`), like a docked pane: the back layer shows through it
  * directly, so it always shows the very frame the weather round it shows (a
  * copy of the back layer in a canvas of its own was presented apart and now
- * and then ran a frame off: a lit rectangle in a lightning flicker). What
- * lies under it is clipped out instead: the game text and the input line,
- * the docked panes, the docks' own elements (dock-layer.ts: a dock is cut
- * as a pane, by a clip on `.wc-dock` itself) and the floats below it. A
- * clip makes an element a backdrop root, so the glass of a clipped pane or
- * dock would blur nothing: a pane or dock with a hole is marked
- * `data-weather-under` and gets the glass without blur (weather.css,
- * docks.css, as in Firefox) while covered.
+ * and then ran a frame off: a lit rectangle in a lightning flicker). The
+ * docked panes, the docks' own elements (dock-layer.ts: a dock is cut as a
+ * pane, by a clip on `.wc-dock` itself) and the floats below it are clipped
+ * out; the game text and the input line are not (ADR 0185). A clip makes an
+ * element a backdrop root, so the glass of a clipped pane or dock would
+ * blur nothing: a pane or dock with a hole is marked `data-weather-under`
+ * and gets the glass without blur (weather.css, docks.css, as in Firefox)
+ * while covered.
  *
- * A clear float (`data-clear`, ADR 0095 round 1), weather on or off, cuts
- * holes in the game text and the input line only: what else lies under it
- * shows through it, the game text does not.
+ * A clear float (`data-clear`, ADR 0095 round 1) cuts no hole: what lies
+ * under it shows through it.
  */
 export interface FloatHoles {
-  /** Recuts the holes (and moves the veils) for the current layout. */
+  /** Recuts the holes for the current layout. */
   sync(): void;
-  /** Undoes every hole, mark and veil. */
+  /** Undoes every hole and mark. */
   clear(): void;
-  /** Veils instead of holes in the game text and the input line (ADR 0135); takes effect at the next `sync`. */
-  setVeils(on: boolean): void;
-  /** True while the game text or the input line has a hole (not a veil). */
-  readonly textHoles: boolean;
 }
 
-/** A pane or a dock: cut by glass floats only, and marked `data-weather-under` while cut (not text). */
-const paneLike = (el: HTMLElement): boolean => el.classList.contains('wc-pane') || el.classList.contains('wc-dock');
-
-export function floatHoles(root: HTMLElement, opts: { veils?: boolean } = {}): FloatHoles {
+export function floatHoles(root: HTMLElement): FloatHoles {
   /** The clip each element got from here (to leave it alone when unchanged and to undo it). */
   const clips = new Map<HTMLElement, string>();
   const see = new Set<HTMLElement>();
-  let useVeils = opts.veils ?? false;
-  let textHoles = false;
-  /** The veils shown, in float order (reused while the floats stay). */
-  const veils: HTMLElement[] = [];
-  /** Last style per veil, to touch the DOM only on a change. */
-  const veilKeys: string[] = [];
-  const doc = root.ownerDocument;
-  const syncVeils = (rects: readonly { x: number; y: number; w: number; h: number }[]): void => {
-    while (veils.length > rects.length) {
-      veils.pop()!.remove();
-      veilKeys.pop();
-    }
-    // Right after the input line: above the game text and the input line, below every pane.
-    const anchor = root.querySelector<HTMLElement>(':scope > .wc-input-slot') ?? root.querySelector<HTMLElement>(':scope > .wc-game');
-    rects.forEach((r, i) => {
-      let v = veils[i];
-      if (!v) {
-        v = doc.createElement('div');
-        v.className = 'wc-float-veil';
-        v.setAttribute('aria-hidden', 'true');
-        veils.push(v);
-        veilKeys.push('');
-      }
-      const prev = i === 0 ? anchor : veils[i - 1]!;
-      if (prev && v.previousElementSibling !== prev) prev.after(v);
-      const key = `${r.x} ${r.y} ${r.w} ${r.h}`;
-      if (veilKeys[i] === key) return;
-      veilKeys[i] = key;
-      const st = v.style;
-      st.left = `${r.x}px`;
-      st.top = `${r.y}px`;
-      st.width = `${r.w}px`;
-      st.height = `${r.h}px`;
-    });
-  };
   const unclip = (el: HTMLElement): void => {
     el.style.removeProperty('clip-path');
     el.removeAttribute('data-weather-under');
@@ -163,6 +108,7 @@ export function floatHoles(root: HTMLElement, opts: { veils?: boolean } = {}): F
   };
   return {
     sync() {
+      // Weather off, a glass float is opaque and a clear one cuts nothing: no holes, no marks.
       const weather = root.hasAttribute('data-weather');
       // Read only once a float is found (stage 83 H): with none there is nothing to measure,
       // and the read would force the style and layout of the relayout that called this.
@@ -173,37 +119,31 @@ export function floatHoles(root: HTMLElement, opts: { veils?: boolean } = {}): F
         return { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height };
       };
       const floats: { el: HTMLElement; r: ReturnType<typeof rel>; z: number; i: number; clear: boolean }[] = [];
-      for (const el of root.querySelectorAll<HTMLElement>(':scope > .wc-pane[data-floating]')) {
-        if (el.hidden) continue;
-        const clear = el.hasAttribute('data-clear');
-        // Weather off, a glass float is opaque: it needs no holes.
-        if (!weather && !clear) continue;
-        const r = rel(el);
-        if (r.w <= 0 || r.h <= 0) continue;
-        floats.push({ el, r, z: Number(el.style.zIndex) || 0, i: floats.length, clear });
+      if (weather) {
+        for (const el of root.querySelectorAll<HTMLElement>(':scope > .wc-pane[data-floating]')) {
+          if (el.hidden) continue;
+          const r = rel(el);
+          if (r.w <= 0 || r.h <= 0) continue;
+          floats.push({ el, r, z: Number(el.style.zIndex) || 0, i: floats.length, clear: el.hasAttribute('data-clear') });
+        }
       }
       // See-through: every float while the weather runs.
-      const seeNow = weather ? floats : [];
-      for (const el of see) if (!seeNow.some((f) => f.el === el)) el.removeAttribute('data-weather-see');
+      for (const el of see) if (!floats.some((f) => f.el === el)) el.removeAttribute('data-weather-see');
       see.clear();
-      for (const f of seeNow) {
+      for (const f of floats) {
         f.el.setAttribute('data-weather-see', '');
         see.add(f.el);
       }
       const next = new Map<HTMLElement, string>();
-      // Veils in place of the holes in the game text and the input line.
-      syncVeils(useVeils ? floats.map((f) => f.r) : []);
-      if (floats.length) {
-        for (const el of root.querySelectorAll<HTMLElement>(':scope > .wc-game, :scope > .wc-input-slot, :scope > .wc-dock, :scope > .wc-pane')) {
+      // Only glass floats cut: a clear one lets everything under it show.
+      const cutters = floats.filter((f) => !f.clear);
+      if (cutters.length) {
+        for (const el of root.querySelectorAll<HTMLElement>(':scope > .wc-dock, :scope > .wc-pane')) {
           if (el.hidden) continue;
-          const text = !paneLike(el);
-          if (text && useVeils) continue;
           const self = floats.find((f) => f.el === el);
           const r = self?.r ?? rel(el);
           if (r.w <= 0 || r.h <= 0) continue;
-          const holes = floats
-            // A clear float hides only the game text and the input line under it.
-            .filter((f) => text || !f.clear)
+          const holes = cutters
             .filter((f) => f !== self && (!self || f.z > self.z || (f.z === self.z && f.i > self.i)))
             .filter((f) => f.r.x < r.x + r.w && f.r.x + f.r.w > r.x && f.r.y < r.y + r.h && f.r.y + f.r.h > r.y)
             .map((f) => ({ x: f.r.x - r.x, y: f.r.y - r.y, w: f.r.w, h: f.r.h }));
@@ -211,26 +151,16 @@ export function floatHoles(root: HTMLElement, opts: { veils?: boolean } = {}): F
           if (clip) next.set(el, clip);
         }
       }
-      textHoles = [...next.keys()].some((el) => !paneLike(el));
       for (const el of [...clips.keys()]) if (!next.has(el)) unclip(el);
       for (const [el, clip] of next) {
         if (clips.get(el) === clip) continue;
         el.style.setProperty('clip-path', clip);
-        el.toggleAttribute('data-weather-under', paneLike(el));
+        el.setAttribute('data-weather-under', '');
         clips.set(el, clip);
       }
     },
-    setVeils(on: boolean) {
-      useVeils = on;
-    },
-    get textHoles() {
-      return textHoles;
-    },
     clear() {
       for (const el of [...clips.keys()]) unclip(el);
-      textHoles = false;
-      for (const v of veils.splice(0)) v.remove();
-      veilKeys.length = 0;
       for (const el of see) el.removeAttribute('data-weather-see');
       see.clear();
     },

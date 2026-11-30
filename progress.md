@@ -6670,3 +6670,19 @@ Newest first.
   browser-bench starts. Typecheck and unit tests green. No release needed.
 - **Open:** other files still use parameter properties; a bench that comes
   to import one fails the same way (fix it the same way).
+
+### 2026-11-30 — Fix: floats show the weather, the balloons and the game text (ADR 0185)
+
+- **Done:** the owner (Firefox): floats showed no weather (glass or clear),
+  no balloons behind them, and a black strip round their frames. All three
+  were ADR 0135's veils (opaque boxes the size of the float's element),
+  which `FloatVeilWatch` had switched on. Reproduced headless. Fix, on his
+  wish to see the game text through floats: no hole in the game text or the
+  input line at all, so the veils and the watch are gone; panes, docks and
+  lower floats keep their holes under glass floats with weather on.
+- **Speed:** the text clip was the one measured cost (ADR 0135). browser-bench
+  `float`: headless Firefox (software WebRender) 16.6 / 17.6 ms interval,
+  receipt → painted p95 19.4 ms, from the first line; Chromium the same.
+- **Tests:** unit green; the float e2e files green (two load flakes pass alone).
+- **Next:** the owner tries it on 5173; a release on his word. If text under
+  a pane hurts reading, a setting can bring the holes back.

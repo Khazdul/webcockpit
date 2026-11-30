@@ -325,25 +325,14 @@ test('a clear pane has no fill and no blur, weather off and on; a clear float hi
   await expect(page.locator('.wc-pane-group')).toHaveAttribute('data-weather-see', '');
   expect(await look('comm')).toMatchObject({ own: 'rgba(0, 0, 0, 0)', fill: 'none', blur: 'none', rim: 'block' });
   expect(await look('group')).toMatchObject({ own: 'rgba(0, 0, 0, 0)', fill: 'none', blur: 'none' });
-  // Comm (a float now, ADR 0178) back to glass, so only Group's holes are left in the game text.
+  // No float, glass or clear, cuts the game text (ADR 0185): it shows through them, weather on …
   await page.evaluate(() => window.__wc!.settings.update({ panes: { comm: { glass: true } } }));
-  // The clear float hides the game text under it (a hole in the game pane at its box), weather on …
-  const g = await box(page, '.wc-pane-group');
-  const game = await box(page, '.wc-game');
-  // (Browsers write the path back spaced: "M 45 136 H".)
-  const at = (v: number) => String(Math.round(v * 100) / 100);
-  const hole = new RegExp(`M ?${at(g.x - game.x)} ${at(g.y - game.y)} ?H`);
-  await expect.poll(gameClip).toMatch(hole);
-  // … and off (the page shows there then).
+  expect(await gameClip()).toBe('');
+  // … and off.
   await page.evaluate(() => window.__wc!.settings.update({ weather: { enabled: false } }));
   await expect(page.locator('.wc-cockpit[data-weather]')).toHaveCount(0);
-  await expect.poll(gameClip).toMatch(hole);
   await expect(page.locator('.wc-pane-group')).not.toHaveAttribute('data-weather-see', '');
-  // Glass, weather off: opaque, no hole.
-  await page.evaluate(() => window.__wc!.settings.update({ panes: { group: { glass: true } } }));
-  await expect.poll(gameClip).toBe('');
-  await page.evaluate(() => window.__wc!.settings.update({ panes: { group: { glass: false } } }));
-  await expect.poll(gameClip).toMatch(hole);
+  expect(await gameClip()).toBe('');
 
   // Over a docked pane: no hole in it, weather on or off; a glass float cuts one with weather on.
   const right = await box(page, '.wc-pane-timers');
@@ -355,8 +344,9 @@ test('a clear pane has no fill and no blur, weather off and on; a clear float hi
   }), at2);
   await page.evaluate(() => window.__wc!.settings.update({ weather: { enabled: true } }));
   await expect(page.locator('.wc-cockpit[data-weather]')).toHaveCount(1);
-  await expect.poll(gameClip).not.toBe('');
+  await expect(page.locator('.wc-pane-group')).toHaveAttribute('data-weather-see', '');
   expect(await paneClip()).toBe('');
+  expect(await gameClip()).toBe('');
   await page.evaluate(() => window.__wc!.settings.update({ panes: { group: { glass: true } } }));
   await expect.poll(paneClip).not.toBe('');
   await page.evaluate(() => window.__wc!.settings.update({ weather: { enabled: false }, panes: { group: { glass: false } } }));

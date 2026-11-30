@@ -1,6 +1,6 @@
 # 0135 — Veils under floats in Firefox's software compositor; the `#perf` overlay
 
-- Status: Proposed (stage 50): the veils' look trade-off and the `#perf` overlay await the owner
+- Status: Proposed (stage 50); the veils and the watch superseded by ADR 0185 (2026-11-30), the `#perf` overlay stands
 - Date: 2026-11-10
 - Related: ADR 0091 (weather engine, holes under floats, item 57), ADR
   0095 (clear panes), ADR 0123 (the Lykta frame), ADR 0047 (`#perf`, and

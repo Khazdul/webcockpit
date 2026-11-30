@@ -1319,22 +1319,6 @@ export class Cockpit {
     return this.dockEls.weatherGeometry();
   }
 
-  /** True while a float cuts a hole in the game text or the input line (float-holes.ts). */
-  get textHoles(): boolean {
-    return this.holes.textHoles;
-  }
-
-  /**
-   * Veils instead of holes in the game text and the input line from now on
-   * (ADR 0135, float-holes.ts): App's FloatVeilWatch switches when text
-   * keeps reaching the screen late under them.
-   */
-  useFloatVeils(): void {
-    if (this.disposed) return;
-    this.holes.setVeils(true);
-    this.holes.sync();
-  }
-
   /**
    * Phone only: Ctrl/Alt+1…9, `index` 0 for the first key: the phone
    * layer's pane strip answers (`setPhonePageKey`, ADR 0136 §5). False

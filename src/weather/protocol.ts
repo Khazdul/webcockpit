@@ -175,7 +175,7 @@ export interface PaneGeom extends Rect {
   border: number;
   /** The pane label. */
   label: string;
-  /** A floating pane: above the game text, see-through to the back layer (what lies under it is clipped out, index.ts `floatHoles`). */
+  /** A floating pane: above the game text, see-through to the back layer (the panes under it are clipped out, index.ts `floatHoles`; the game text shows through, ADR 0185). */
   floating: boolean;
   /** Stacking order of a floating pane (higher is in front); 0 for a docked one. */
   z: number;

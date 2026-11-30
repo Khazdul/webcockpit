@@ -94,7 +94,7 @@ test('panes are see-through with weather on: docked at once, a float at once and
   const fill = () => group.evaluate((el) => getComputedStyle(el.querySelector('.wc-pane-frame')!, '::before').backgroundColor);
   /** A pane's own fill (see-through: transparent). */
   const own = (sel: string) => page.evaluate((s) => getComputedStyle(document.querySelector(s)!).backgroundColor, sel);
-  /** The game text's clip (owner item 57: the text under a float is clipped out, the back layer shows through the float). */
+  /** The game text's clip: none (ADR 0185: the text shows through a float, over the back layer). */
   const gameClip = () => page.evaluate(() => document.querySelector<HTMLElement>('.wc-game')!.style.clipPath);
   await expect(group).toHaveAttribute('data-floating', '');
   expect(await fill()).toBe('rgb(0, 0, 0)');
@@ -103,7 +103,7 @@ test('panes are see-through with weather on: docked at once, a float at once and
   await expect(page.locator('.wc-cockpit[data-weather]')).toHaveCount(1);
   // Docked panes turn to light glass with the first frame: the pane colour at 55 % over a light blur
   // under the lamp's light (ADR 0091 "Frames", ADR 0123 "Window"); the band is opaque iron, no blur
-  // there; the float gets the same glass (item 50) over a hole in the game text (item 57).
+  // there; the float gets the same glass (item 50), the game text showing through it (ADR 0185).
   // Firefox (`data-weather-flat`): no blur, a denser tint (64 %, a float too).
   const glass = await page.locator('.wc-pane-character').evaluate((el) => {
     const f = getComputedStyle(el.querySelector('.wc-pane-frame')!, '::before');
@@ -124,11 +124,10 @@ test('panes are see-through with weather on: docked at once, a float at once and
   await expect(group).toHaveAttribute('data-weather-see', '');
   expect(await fill()).toMatch(alpha(glass.flat ? '0\\.64' : '0\\.55'));
   expect(await own('.wc-pane-group')).toBe('rgba(0, 0, 0, 0)');
-  expect(await gameClip()).toMatch(/^path\(evenodd, "M -64 -64 H .*Z M /);
+  expect(await gameClip()).toBe('');
   await expect(page.locator('canvas.wc-weather-float')).toHaveCount(0);
 
-  // Moving it: see-through in the same frame, the hole in the game text moves with it.
-  const before = await gameClip();
+  // Moving it: see-through in the same frame, still no hole in the game text.
   const moved = await page.evaluate(() => {
     window.__wc!.settings.update((d) => {
       d.layout.floating = d.layout.floating.map((f) => (f.id === 'group' ? { ...f, x: 9, y: 14 } : f));
@@ -138,7 +137,7 @@ test('panes are see-through with weather on: docked at once, a float at once and
     return [g.hasAttribute('data-weather-see'), document.querySelector<HTMLElement>('.wc-game')!.style.clipPath];
   });
   expect(moved[0]).toBe(true);
-  expect(moved[1]).not.toBe(before);
+  expect(moved[1]).toBe('');
 
   // Over the map (another float): both stay see-through, the lower one holed where the upper one lies
   // (and its glass without blur there: a clip would leave the blur nothing behind it).

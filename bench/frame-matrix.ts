@@ -122,7 +122,6 @@ const CATALOG: Cell[] = [
   // The `#perf` overlay on (ADR 0135): its own cost, against the same cell without it.
   cell({ name: 'overlay-dock', place: 'dock', script: OVERLAY_ON }),
   cell({ name: 'overlay-large', script: OVERLAY_ON }),
-  cell({ name: 'proto-plainveil', css: '.wc-float-veil { background-image: none !important; }' }),
   cell({ name: 'proto-floatlayer', css: '.wc-cockpit > .wc-pane[data-floating] { will-change: transform; }' }),
   cell({ name: 'proto-framelayer', css: '.wc-pane-rim, .wc-pane-frame, .wc-pane-title { will-change: transform; }' }),
   cell({ name: 'stats-large-clear-noweather', glass: false, weather: false }),
@@ -197,7 +196,7 @@ for (let run = 1; run <= RUNS; run++) {
         const r = await F.measureCell(t, c, { base, logText, texts: QUICK ? 20 : 60, keys: QUICK ? 15 : 40 });
         rows.push({ mode, browser: b, compositor, cell: c.name, run, load, r });
         console.log(
-          `  ${c.name.padEnd(24)} fps ${f1(r.fps).padStart(5)}  interval ${f1(r.interval.median)}/${f1(r.interval.p95)}  worst ${f1(r.worst)}  busy ${f1(r.busy.median)}/${f1(r.busy.p95)}  text ${f1(r.text.median)}/${f1(r.text.p95)}  key ${f1(r.key.median)}/${f1(r.key.p95)}  [${r.rect}${r.weatherRunning ? ', weather' : ''}${r.veils ? ', veils' : ''}] load ${load}`,
+          `  ${c.name.padEnd(24)} fps ${f1(r.fps).padStart(5)}  interval ${f1(r.interval.median)}/${f1(r.interval.p95)}  worst ${f1(r.worst)}  busy ${f1(r.busy.median)}/${f1(r.busy.p95)}  text ${f1(r.text.median)}/${f1(r.text.p95)}  key ${f1(r.key.median)}/${f1(r.key.p95)}  [${r.rect}${r.weatherRunning ? ', weather' : ''}] load ${load}`,
         );
       }
       await t.browser.close();
@@ -221,7 +220,7 @@ const md = [
   sep,
   ...rows.map(
     (x) =>
-      `| ${x.mode} | ${x.browser} | ${x.cell}${x.r.veils ? " (veils)" : ""} | ${x.run} | ${f1(x.r.fps)} | ${f1(x.r.interval.median)} / ${f1(x.r.interval.p95)} | ${f1(x.r.worst)} | ${f1(x.r.busy.median)} / ${f1(x.r.busy.p95)} | ${f1(x.r.text.median)} / ${f1(x.r.text.p95)} | ${f1(x.r.key.median)} / ${f1(x.r.key.p95)} | ${x.load} |`,
+      `| ${x.mode} | ${x.browser} | ${x.cell} | ${x.run} | ${f1(x.r.fps)} | ${f1(x.r.interval.median)} / ${f1(x.r.interval.p95)} | ${f1(x.r.worst)} | ${f1(x.r.busy.median)} / ${f1(x.r.busy.p95)} | ${f1(x.r.text.median)} / ${f1(x.r.text.p95)} | ${f1(x.r.key.median)} / ${f1(x.r.key.p95)} | ${x.load} |`,
   ),
   '',
 ];

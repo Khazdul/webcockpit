@@ -123,8 +123,6 @@ export interface CellResult {
   key: Dist;
   /** The pane's float rectangle as shown (CSS px), to check the cell took. */
   rect: string;
-  /** Veils under the floats at the end (ADR 0135), not holes in the text. */
-  veils: boolean;
   weatherRunning: boolean;
 }
 
@@ -189,8 +187,7 @@ export async function measureCell(t: Target, c: Cell, o: CellOptions): Promise<C
 
   // Text receipt → painted.
   const N = o.texts ?? 60;
-  // A warm-up long enough for App's FloatVeilWatch (ADR 0135) to decide
-  // (24 judged frames over at least 4 s): the measured frames are the steady state.
+  // A warm-up: the measured frames are the steady state.
   const WARM = 60;
   const total = await page.evaluate(([text, k]) => window.__wcBench!.loadFrames(text!, 1, k!), [o.logText, N + WARM] as const);
   const text: number[] = [];
@@ -248,7 +245,6 @@ export async function measureCell(t: Target, c: Cell, o: CellOptions): Promise<C
     const C = (window as unknown as { __kk: { keys: Array<{ t0: number; paint: number }> } }).__kk;
     return C.keys.filter((k) => k.paint > 0).map((k) => k.paint - k.t0);
   });
-  const veils = await page.evaluate(() => document.querySelector('.wc-float-veil') !== null);
   const all = await page.evaluate(() => {
     const m = (window as unknown as { __ff: { d: number[]; run: boolean } }).__ff;
     m.run = false;
@@ -257,7 +253,7 @@ export async function measureCell(t: Target, c: Cell, o: CellOptions): Promise<C
   await closePage(page);
   const iv = dist(idle);
   const mean = idle.reduce((a, b) => a + b, 0) / Math.max(1, idle.length);
-  return { interval: iv, fps: 1000 / mean, worst: Math.max(...all), text: dist(text), busy: dist(busy), key: dist(keys), rect, weatherRunning, veils };
+  return { interval: iv, fps: 1000 / mean, worst: Math.max(...all), text: dist(text), busy: dist(busy), key: dist(keys), rect, weatherRunning };
 }
 
 // ------------------------------------------------------------ compositor

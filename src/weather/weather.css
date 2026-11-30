@@ -26,10 +26,10 @@
  * their interiors (as in the prototype). A pane whose background differs
  * from the terminal's gets that background painted by the worker under the
  * back layer, inside its rim less the nameplate, so its tint stays. A
- * floating pane is over the game text: what lies under it (the text, docked
- * panes, lower floats) is clipped out (index.ts `floatHoles`, which marks it
+ * floating pane is over the game text: the docked panes and lower floats
+ * under it are clipped out (index.ts `floatHoles`, which marks it
  * `data-weather-see`), so it shows the back layer itself, the same frame as
- * round it (owner item 57). */
+ * round it (owner item 57), with the game text over that (ADR 0185). */
 .wc-cockpit[data-weather] > .wc-pane:not([data-floating]),
 .wc-cockpit[data-weather] > .wc-pane[data-floating][data-weather-see] {
   background: transparent;

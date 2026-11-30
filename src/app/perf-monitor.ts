@@ -236,8 +236,8 @@ export class PerfMonitor {
   /**
    * Called with each received → shown measurement: the flush frame's start
    * (monitor clock, ms), the latency (ms) and the flush's script time (ms),
-   * right after it is stored: App's FloatVeilWatch (ADR 0135). Null:
-   * nothing is called.
+   * right after it is stored (a hook for benches and tools; ADR 0135 used
+   * it for the float veils, retired by ADR 0185). Null: nothing is called.
    */
   onShown: ((t: number, ms: number, script: number) => void) | null = null;
 

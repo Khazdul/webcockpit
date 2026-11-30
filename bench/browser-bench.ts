@@ -546,7 +546,7 @@ const legacy: Row[] = [];
 
 /** Runs `fn` with a log line (and the load average) around it. */
 const floatShow = (r: import('./float-frame').CellResult) =>
-  `frame interval idle ${f1(r.interval.median)} / ${f1(r.interval.p95)}, under text ${f1(r.busy.median)} / ${f1(r.busy.p95)}; receipt → painted ${fd(r.text)}; letter → rendered ${fd(r.key)}${r.veils ? '; veils' : ''}`;
+  `frame interval idle ${f1(r.interval.median)} / ${f1(r.interval.p95)}, under text ${f1(r.busy.median)} / ${f1(r.busy.p95)}; receipt → painted ${fd(r.text)}; letter → rendered ${fd(r.key)}`;
 
 async function step<T>(label: string, fn: () => Promise<T>, show: (r: T) => string): Promise<T> {
   const la = loadavg();
@@ -879,7 +879,6 @@ if (results.some((r) => r.float)) {
       opt1(r.float, (f) => `${f1(f.framed.text.median)} / ${f1(f.framed.text.p95)} vs ${f1(f.dock.text.median)} / ${f1(f.dock.text.p95)} ${pass(floatPass(f))}`)],
     ['', 'typed letter → rendered, float / docked: median / p95 (ms)', (r) =>
       opt1(r.float, (f) => `${f1(f.framed.key.median)} / ${f1(f.framed.key.p95)} vs ${f1(f.dock.key.median)} / ${f1(f.dock.key.p95)}`)],
-    ['', 'veils under the float (ADR 0135: Firefox once text keeps arriving late)', (r) => opt1(r.float, (f) => (f.framed.veils ? 'yes' : 'no'))],
   ]);
 }
 
