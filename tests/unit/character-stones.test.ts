@@ -190,18 +190,18 @@ describe('the Spells pane’s groups as stones (stage 86)', () => {
       timed('herb:haste', 'haste (active)', 'herb', 200, 360, { herbKey: 'haste' }),
     ]);
 
-  it('the kinds, in the display order: herb, buff, spell, stored, debuff, sanct, flag, charm', () => {
-    expect(KIND_ORDER).toEqual(['herb', 'buff', 'spell', 'stored', 'debuff', 'sanct', 'flag', 'charm']);
+  it('the kinds, in the display order: herb, buff, debuff, sanct, flag, spell, stored, charm', () => {
+    expect(KIND_ORDER).toEqual(['herb', 'buff', 'debuff', 'sanct', 'flag', 'spell', 'stored', 'charm']);
     const v = stoneView({ view: spells(), flags: { ...noFlags(), snared: true }, show: ALL, spells: true, player: false });
     expect(v.stones.map((s) => [s.id, s.kind, s.tone])).toEqual([
       ['herb:haste', 'herb', 'herb'],
       ['affect:shield', 'buff', 'buff'],
+      ['affect:winded', 'debuff', 'debuff'],
+      ['flag:snared', 'flag', 'debuff'],
       ['spell:armour', 'spell', 'spell'],
       ['spell:bless', 'spell', 'spell'],
       ['stored:fireball', 'stored', 'stored'],
       ['stored:lightning bolt', 'stored', 'stored'],
-      ['affect:winded', 'debuff', 'debuff'],
-      ['flag:snared', 'flag', 'debuff'],
       ['charm:1', 'charm', 'charm'],
       ['charm:2', 'charm', 'charm'],
     ]);
