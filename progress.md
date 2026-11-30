@@ -93,6 +93,7 @@
 | 87 | A new Default layout (Character, Group, Map, Spells, Comm; Spells and Statistics off) | Done, released 0.29.0 (2026-11-30) on the owner's word; ADR 0183 with addendum 1 | `docs/stages/87-default-layout.md` |
 | 88 | Sync on the game connection's end (a character write and the disconnect push at 5 s in play) | Released 0.29.1 (2026-11-30) on the owner's word; the owner verified it live (2026-11-30). ADR 0152 addendum (2026-11-30) | `docs/stages/88-sync-on-disconnect.md` |
 | 89 | A quick push when the tab closes (keepalive push of dirty small items on hidden, no pull first) | Released 0.29.2 (2026-11-30); the owner verified it live. ADR 0184 | `docs/stages/89-last-push-on-close.md` |
+| 90 | Clickable links in game output (MUME's `<link href>` in XML mode) | Investigation done (2026-11-30); waits for the owner's answers on look/click and which links | `docs/stages/90-clickable-links.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -6713,3 +6714,14 @@ Newest first.
 - **Next:** the next stage is the owner's choice. The dev server on 5173
   still runs an older version until it is restarted (`about.spec`,
   `cloud-stats.spec`).
+
+### 2026-11-30 — Stage 90 started: clickable links (investigation)
+
+- **Done:** looked into MUME's three news items. `link` and WebSocket pings
+  and the Char.Vitals precision change need no work. Links: MUME sends
+  `<link href="…">` in XML mode (`help change_url`, `help change_xml`); the
+  owner's `change url` says auto is on for us. The assembler already parses
+  the tag with its `href`; nothing renders it, substitutions and run logs drop it.
+  A WebSocket probe at the login prompt showed no links there.
+- **Next:** the owner's answers (click behaviour, MUME links only or bare
+  URLs too), then ADR and build per `docs/stages/90-clickable-links.md`.
