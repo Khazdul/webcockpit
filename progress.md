@@ -6707,4 +6707,6 @@ Newest first.
 - **Tests:** typecheck and unit green; the phone, character-card, weather,
   sync and watch e2e files green (a watch-page fullscreen test failed once
   under load and passed alone).
-- **Next:** the owner's test on the phone and the iPad; release on his word.
+- **Released 0.30.0** on the owner's word ("Publicera direkt"): `v0.30.0` =
+  `0e5881a1`, deploy green, `test:prod` 36 passed.
+- **Next:** the owner's test on the phone and the iPad.
