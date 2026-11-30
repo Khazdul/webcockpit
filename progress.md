@@ -91,6 +91,8 @@
 | 85 | Dock looks: Iron 100, Braid 111, Light 120 (mockup rounds 5–6) | Released 0.27.0 (2026-11-30) on the owner's word after his look at staging. ADR 0181 | `docs/stages/85-dock-looks.md` |
 | 86 | Spells as stones in the Character pane (Auto / Always / Off) | Done, released 0.28.0 and 0.28.1 (2026-11-30) on the owner's word ("Det här blir bra. Publicera."); his icon picks from rounds 3 and 4. ADR 0182 | `docs/stages/86-spells-as-stones.md` |
 | 87 | A new Default layout (Character, Group, Map, Spells, Comm; Spells and Statistics off) | Done, released 0.29.0 (2026-11-30) on the owner's word; ADR 0183 with addendum 1 | `docs/stages/87-default-layout.md` |
+| 88 | Sync on the game connection's end (a character write and the disconnect push at 5 s in play) | Built on branch stage-88, waiting for the owner's test. ADR 0152 addendum (2026-11-30) | `docs/stages/88-sync-on-disconnect.md` |
+| 89 | A quick push when the tab closes (keepalive push of dirty small items on hidden, no pull first) | Planned, not started | |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -6626,3 +6628,16 @@ Newest first.
   main before this stage too; `menu-sub-morph.spec.ts:174` is flaky.
 - **Commits:** e9c67ea8, 5bb032c3, 2f2721a5 (release), a0155180 (merge),
   plus this one.
+
+### 2026-11-30 — Stage 88: sync when the game connection ends
+
+- **Done:** the owner asked when account data is saved (a character looked
+  stale on his phone after a quit in the game on the desktop). Cause: a
+  quit while the cockpit stays the view counted as play, so the record
+  rode the 5-minute period. Now a character write pushes at 5 s also in
+  play, and a live connection's end (`src/core/game-ended.ts`) starts a
+  sync 5 s later (ADR 0152 addendum, ADR 0180 note). Typecheck, unit
+  (6738 passed) and the sync/characters e2e (31 passed) green.
+- **Next:** the owner's test (stage file's guide), then merge and release.
+  Stage 89 (a keepalive push when the tab closes) is planned.
+- **Commits:** 259e9d2f, 832927af, 1d830e37 on `stage-88`, plus this one.

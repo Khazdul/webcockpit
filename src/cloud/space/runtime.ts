@@ -14,12 +14,15 @@
 // The engine syncs on: the page's load, the start page shown again (the
 // game left), 5 s after a change was stored, every 5 minutes (on the start
 // page and in play), the tab visible again (off play) or hidden (in play),
-// and at the `retryAt` of a failed sync. During play only a profile or
-// script change notes at 5 s; a store write of `settings`, `scriptData`,
-// `comm` or `timers` starts nothing (the cockpit writes its settings by
-// itself: pane sizes, window rects; the rest per second, per message, per
-// tick): they ride the play schedule (ADR 0152 "When the small kinds
-// push", as amended by the stage 62 review). Every call is
+// and at the `retryAt` of a failed sync. During play only a profile,
+// script, look or character record change notes at 5 s; a store write of
+// `settings`, `scriptData`, `comm` or `timers` starts nothing (the cockpit
+// writes its settings by itself: pane sizes, window rects; the rest per
+// second, per message, per tick): they ride the play schedule (ADR 0152
+// "When the small kinds push", as amended by the stage 62 review). The end
+// of this tab's live game connection (src/core/game-ended.ts; not a
+// replay, not a log player) notes at 5 s too, though the cockpit stays
+// the view (stage 88, ADR 0152 addendum of 2026-11-30). Every call is
 // fire-and-forget: nothing on the game path awaits it (§7.0 rule 1). While
 // a game plays on the space, in this tab or another (the game lock), the
 // selected profile, the enabled scripts and their data, this device
@@ -51,6 +54,7 @@
 import type { SyncKind } from '../../../shared/cloud/api.ts';
 import type { RunMeta } from '../../capture/store';
 import { STORE, idbDone, idbRequest } from '../../core/db';
+import { onGameEnded } from '../../core/game-ended';
 import { currentSpace, gameRunningElsewhere, holdingGameLock, spaceId } from '../../core/space';
 import { onStored } from '../../core/store-events';
 import type { ProfileStore } from '../../profiles/store';
@@ -238,11 +242,17 @@ export class PageSync implements Runtime {
           return;
         }
         // A look chosen and an own image added or removed are the player's own acts, as a profile's edit (stage 80, ADR 0172).
-        // A character record written once the game is no longer the view (stage 84: the closing game's last
-        // snapshot, written while the cockpit still holds the game lock) is pushed as any change off play.
-        if (kind === 'profile' || kind === 'script' || kind === 'looks' || kind === 'lookImage' || !inPlay() || (kind === 'character' && !isPlaying())) this.soon();
+        // A character record is written rarely (the login poll, at most once per 5 minutes, a rent, the game's
+        // end): it notes at 5 s in play too (stage 88), so the other devices see it soon.
+        if (kind === 'profile' || kind === 'script' || kind === 'looks' || kind === 'lookImage' || kind === 'character' || !inPlay()) this.soon();
       }),
     );
+    // This tab's live game connection ended (quit, a lost link) while the cockpit stays the view: what the
+    // game left (Comm, timers, settings, script data, the closing character snapshot) is pushed 5 s later,
+    // not at the next period (stage 88). The collector's snapshot is written at once on the disconnect and
+    // its own note moves the timer on, so the sync reads it. Pulled changes stay held while the cockpit is
+    // the view (the in-use rules are unchanged).
+    this.offs.push(onGameEnded(() => this.soon()));
     this.offs.push(
       onPlaying((on) => {
         this.period(true);

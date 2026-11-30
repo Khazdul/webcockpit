@@ -526,3 +526,41 @@ count), the seed (`seedRecord`, F1) and the write hook.
   about 9 days 6 hours), which the sync's re-adds already did since F9.
 - **`ScriptLibrary.reload()`** drops a data record no longer in the
   database (a sync delete), unless it holds `store` values not flushed.
+
+## Addendum (2026-11-30, stage 88): pushes when the game connection ends
+
+**What was wrong.** "In play" (`src/core/playing.ts`) is the cockpit being
+the view, not the game connection being open. A player who quits in the
+game (MUME closes the connection) and stays in the cockpit was still in
+play for the sync: the character record's closing snapshot (ADR 0180,
+written at once on the disconnect), the last Comm, timers, settings and
+script data rode the 5-minute play schedule. The owner saw a stale
+character on his phone right after quitting on the desktop. Only Exit
+session (the start page shown again) pushed promptly.
+
+**What changed.**
+
+- **A `character` write always notes the 5 s sync**, in play too. Its
+  writes are rare (the login poll, at most one per 5 minutes, a rent, the
+  game's end), unlike Comm, timers and settings. The runtime's condition
+  is now `profile | script | looks | lookImage | character | !inPlay()`;
+  the stage 84 special case (`character && !isPlaying()`) is folded in.
+- **The end of the live game connection is a sync moment.** A new
+  dependency-free signal, `src/core/game-ended.ts` (`noteGameEnded()` /
+  `onGameEnded(fn)`, in the style of `playing.ts` and `store-events.ts`),
+  is called by the App on `conn.state` → `disconnected`, never for a
+  replay (`replay` flag or the App replaying) and never in a log player
+  App (the watch page and the log player). The runtime listens and calls
+  `soon()`: a sync 5 s later. The collector writes its closing snapshot at
+  once on the same `disconnected`; that write's own note moves the 5 s
+  timer on, so the one sync reads it. On the game path this is a function
+  call and a timer (§7.0 rule 1); the runtime is not coupled to the bus.
+- **Unchanged:** pulled changes stay held while the cockpit is the view
+  (the in-use rules, the game lock); Comm, timers, settings and script
+  data writes during a live game still ride the play schedule; a tab
+  closed mid-game still has only the hidden-tab sync (a quick keepalive
+  push on hide is planned as stage 89).
+
+Tested in `tests/unit/cloud-space-kinds.test.ts` ("pushes in play when
+the game ends") and `tests/unit/app.test.ts` ("the game connection's
+end").
