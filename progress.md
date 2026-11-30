@@ -89,6 +89,7 @@
 | 83 | Dock follow-up (the owner's feedback on stage 82) | Released 0.25.0 (2026-11-29): smooth dock resize, a grip texture on hovered headings, Iron's inside as the lantern, dock columns and splits (ADR 0179; settings version 12), docking from anywhere over a dock, the Docks tab in Settings, Default and three own layouts. The owner will come back to the docks' visual parts | `docs/stages/83-dock-follow-up.md` |
 | 84 | Characters: your characters on the start page | Released 0.26.0, fixes in 0.26.2 (2026-11-29), on the owner's word; he tests it live in production (test guide in the stage file). ADR 0180 | `docs/stages/84-characters.md` |
 | 85 | Dock looks: Iron 100, Braid 111, Light 120 (mockup rounds 5–6) | Released 0.27.0 (2026-11-30) on the owner's word after his look at staging. ADR 0181 | `docs/stages/85-dock-looks.md` |
+| 86 | Spells as stones in the Character pane (Auto / Always / Off) | Owner testing: on staging (2026-11-30, no release); icon round 3 for his picks. ADR 0182 | `docs/stages/86-spells-as-stones.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -208,6 +209,25 @@ with no stage of their own. Remove a line when it is done.
   refuse that in a worktree.
 
 ## Session log
+
+### 2026-11-30 (night) — Stage 86: spells as stones (to staging)
+
+- **Done:** the owner's request (spells, stored spells and charmies as
+  Character stones; blinds and others' sanctuary only in Spells; the
+  charmie ×; short tooltips; `character.stones.spells` Auto/Always/Off,
+  Auto default). Built in parallel: A (feature, `stage-86-a`) and I (icon
+  round 3: five proposals for 42 spells and 4 charmies, Claude's picks
+  built). ADR 0182. Unit 6737 green; full e2e 2386 passed, 5 failed under
+  load, 4 pass alone, `looks-own:193` old. Staging run 46330432287;
+  `test:prod` on staging timed out on the map and the menu right after
+  the deploy (cold caches, 2 a.m. network), then 35 of 36 with one
+  worker and the last alone passed; the local `build:site` passed 36.
+- **Next:** the owner's look on staging (test guide in the stage file) and
+  his icon picks from round3.html (artifact
+  https://claude.ai/artifact/J2tzrZYZPQZ1KiGuzZoork).
+- **Open:** whether Spells/Stored/Charmies should be separate choices; the
+  `+n` list shows a charmie's time as `on`, not its minutes.
+- **Commits:** a6274964…4ab4524d (merge `stage-86`) and this one.
 
 ### 2026-11-30 — Stage 85: the dock looks (mockups to staging)
 

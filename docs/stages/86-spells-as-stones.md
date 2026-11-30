@@ -1,6 +1,6 @@
 # Stage 86: Spells as stones in the Character pane
 
-**Status: in progress (2026-11-30, overnight build for the owner's look on staging).**
+**Status: on staging (2026-11-30), owner testing.**
 
 ## The owner's request (2026-11-30, translated)
 
@@ -49,7 +49,7 @@
 - [x] I. Icons: `notes/research/stone-icons/round3.html` with five proposals
       per item, `picks3.md` with the picks, the picks in
       `src/panes/stone-icons.ts` (`SPELL_STONE`, `CHARM_STONE`).
-- [ ] Merge, full unit + e2e, ADR 0182, staging deploy, test guide.
+- [x] Merge, full unit + e2e, ADR 0182, staging deploy, test guide.
 
 ## Test guide
 
