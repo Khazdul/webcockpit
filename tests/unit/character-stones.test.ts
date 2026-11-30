@@ -1,6 +1,7 @@
 // The Character card's stones (stage 77 F2a, ADR 0166 addenda 22 and 23):
 // the stone view, the `+n` priority, the rows, the purse steps and the
 // compact card's short forms.
+import { charmStoneIcon, spellStoneIcon } from '../../src/panes/stone-icons';
 import { describe, expect, it } from 'vitest';
 import { STATUS_FLAGS, type MemberFlags } from '../../src/gmcp/group';
 import { ALERTNESS_STEPS, CARRYING_STEPS, MOOD_STEPS, SPELL_EFFORT_STEPS } from '../../src/gmcp/char';
@@ -217,9 +218,12 @@ describe('the Spells pane’s groups as stones (stage 86)', () => {
   it('a spell and a stored one share the icon lookup; a charmie has its own', () => {
     const v = stoneView({ view: spells(), flags: noFlags(), show: ALL, spells: true, player: false });
     const by = (id: string): Stone => v.stones.find((s) => s.id === id)!;
-    expect(by('spell:armour').icon).toBe('spell');
-    expect(by('stored:fireball').icon).toBe('spell');
-    expect(by('charm:1').icon).toBe('charm');
+    // The round 3 picks (stage 86 part I): one icon per spell name, active or stored.
+    expect(by('spell:armour').icon).toBe(spellStoneIcon('armour', 'stored'));
+    expect(by('spell:armour').icon).toBe('st-sp-armour');
+    expect(by('stored:fireball').icon).toBe(spellStoneIcon('fireball', 'spell'));
+    expect(by('charm:1').icon).toBe('st-ch-enslaved-shadow');
+    expect(charmStoneIcon('a big orc')).toBe('charm');
   });
 
   it('a charmie: a full bar and no time, its × (`charmId`) but none in a log player', () => {
