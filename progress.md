@@ -6740,7 +6740,8 @@ Newest first.
 - **Commits:** 7741d9e2, bee73db3, b896ce17, ada85359.
 - **Released 0.31.0** on the owner's word ("publicera direkt istället så
   testar jag skarpt"): `v0.31.0` = `52298109`; the first deploy run failed
-  on a Cloudflare API 503 at upload, the rerun was green; `test:prod` 36 passed.- **Owner, live (2026-12-01):** "testat och det ser bra ut."
+  on a Cloudflare API 503 at upload, the rerun was green; `test:prod` 36 passed.
+- **Owner, live (2026-12-01):** "testat och det ser bra ut."
 - **Next:** the next stage is the owner's choice. Loose ends of stage 90:
   replays have no links (run log format unchanged), a link inside
   substituted text is lost. The dev server on 5173 still runs an older
