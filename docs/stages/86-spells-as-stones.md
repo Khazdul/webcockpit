@@ -46,7 +46,7 @@
       `panes.timers.on` on a computer, `phone.strip` on a phone, by
       `device().phone`; `spellsPaneShown` / `spellStonesOn` in
       `character-stones.ts`.)
-- [ ] I. Icons: `notes/research/stone-icons/round3.html` with five proposals
+- [x] I. Icons: `notes/research/stone-icons/round3.html` with five proposals
       per item, `picks3.md` with the picks, the picks in
       `src/panes/stone-icons.ts` (`SPELL_STONE`, `CHARM_STONE`).
 - [ ] Merge, full unit + e2e, ADR 0182, staging deploy, test guide.
