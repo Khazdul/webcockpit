@@ -29,6 +29,14 @@
 // type's settings and the played character's timers (every character's,
 // for a game in another tab) are "in use": the engine holds pulled
 // changes to them until the game ends. Comm is never in use.
+// A tab closed mid-game dies before that hidden-tab sync is through, so
+// during a live game (this tab's cockpit, not a replay or a log player)
+// the pushes of the small kinds are kept ready (last-push.ts, stage 89,
+// ADR 0184): a few seconds after a write of `character`, `timers`,
+// `settings`, `scriptData` or `comm`, the engine seals the dirty items
+// (`preparePushes`: no pull, no write) and on `pagehide`, or hidden in
+// play, they go out at once with `keepalive` (at most ~60 KiB, the played
+// character first), once; the next sync adopts them.
 // Log out and Delete account pause the sync; when they fail it goes on.
 // After each sync the move goes on (move.ts), the events become
 // messages, and the status feeds the owner row and the Account page.
@@ -76,6 +84,7 @@ import type { FullReason, InUse, LocalItems, Remote, SyncEvent, SyncLock, SyncOu
 import { type SyncHost, isPlaying, markKeptBoth, onPlaying, patchSyncView, postSyncMessage } from '../sync-view';
 import { finishHandBacks, lockedNotice, onSyncControl, reconcile, sessionLost, sessionLostLater, spacesOn, thisDeviceLabel } from './flows';
 import { type OpenDb, type ProfileChanges, type SettingsWritten, idbLocalItems, idbRunCloudStore, idbSyncRecords, readMeta, settleSettingsSeed, thisDeviceType, updateMeta } from './local';
+import { type KeepaliveFetch, LastPush } from './last-push';
 import { continueMove, moveRuns, moveState, unreachable } from './move';
 import { type SyncWrite, applyWritten, listenWritten, notifyWritten } from './notify';
 import { fetchRemote } from './remote';
@@ -99,6 +108,8 @@ interface Host {
   settings: SettingsStore;
   /** The character in play in this tab (`Char.Name`), or null. */
   playedCharacter?: () => string | null;
+  /** This tab's cockpit replays a log (the `replay` command): no last push (stage 89). */
+  replaying?: () => boolean;
 }
 
 export interface Runtime {
@@ -149,6 +160,8 @@ export interface PageSyncOptions {
   body?: RunBodyPort;
   /** The queue's lock (default the Web Lock `runsLockName(space)`). */
   runsLock?: SyncLock;
+  /** The last push's fetch (default `fetch`). */
+  keepalive?: KeepaliveFetch;
 }
 
 /** The sync of a page in an account's space (exported for the tests). */
@@ -169,6 +182,8 @@ export class PageSync implements Runtime {
   private readonly type = thisDeviceType();
   /** The engine's local ports, shared by the counts and the in-use check (one Comm cache). */
   private readonly local;
+  /** The pushes kept ready for the page's end during play (stage 89, ADR 0184). */
+  readonly lastPush: LastPush;
 
   constructor(
     private readonly host: Host,
@@ -195,6 +210,13 @@ export class PageSync implements Runtime {
       events: { emit: (e) => this.event(e) },
       lock: webSyncLock(),
       specs: o.runs ? SYNC_SPECS_WITH_RUNS : SYNC_SPECS,
+    });
+    this.lastPush = new LastPush({
+      prepare: (kinds, po) => this.engine.preparePushes(kinds, po),
+      // A live game is this tab's cockpit (the game lock: not a log player, not the offline cockpit), not a replay, the sync running.
+      active: () => !this.stopped && !this.paused && isPlaying() && holdingGameLock() && !(this.host.replaying?.() ?? false),
+      played: () => this.host.playedCharacter?.() ?? null,
+      ...(o.keepalive ? { fetch: o.keepalive } : {}),
     });
     if (o.runs) {
       this.runs = new PageRuns({
@@ -245,6 +267,8 @@ export class PageSync implements Runtime {
         // A character record is written rarely (the login poll, at most once per 5 minutes, a rent, the game's
         // end): it notes at 5 s in play too (stage 88), so the other devices see it soon.
         if (kind === 'profile' || kind === 'script' || kind === 'looks' || kind === 'lookImage' || kind === 'character' || !inPlay()) this.soon();
+        // In play: the small kinds' pushes are made ready a few seconds later, for a tab closed mid-game (stage 89).
+        this.lastPush.noted(kind);
       }),
     );
     // This tab's live game connection ended (quit, a lost link) while the cockpit stays the view: what the
@@ -257,6 +281,8 @@ export class PageSync implements Runtime {
       onPlaying((on) => {
         this.period(true);
         if (!on) {
+          // The start page syncs at once: nothing is kept ready off play.
+          this.lastPush.clear();
           void sessionLostLater();
           void this.leftGame();
           // What the closing game writes after this sync has read the stores (the last character
@@ -269,13 +295,23 @@ export class PageSync implements Runtime {
     if (doc) {
       // In play, hidden: the last minutes are pushed before a phone puts the tab away (ADR 0152).
       // Off play, visible again: what came meanwhile (stage 61).
+      // In play, hidden, the ready pushes go first (keepalive), the full sync beside them (one of the two gets a 409; stage 89).
       const vis = (): void => {
         const hidden = doc.visibilityState === 'hidden';
+        if (inPlay() && hidden) this.lastPush.fire();
         if (inPlay() ? hidden : !hidden) this.run();
       };
       doc.addEventListener('visibilitychange', vis);
       this.offs.push(() => doc.removeEventListener('visibilitychange', vis));
     }
+    // The page goes away (a tab or window closed, a reload): the ready pushes go out with keepalive (stage 89, ADR 0184).
+    const win = (globalThis as { window?: EventTarget }).window;
+    if (win && typeof win.addEventListener === 'function') {
+      const hide = (): void => void this.lastPush.fire();
+      win.addEventListener('pagehide', hide);
+      this.offs.push(() => win.removeEventListener('pagehide', hide));
+    }
+    this.offs.push(() => this.lastPush.stop());
     this.period(true);
     void this.lines();
     this.run();
@@ -299,6 +335,7 @@ export class PageSync implements Runtime {
   pause(): void {
     if (this.stopped) return;
     this.paused = true;
+    this.lastPush.clear();
     if (this.changeTimer) clearTimeout(this.changeTimer);
     if (this.retryTimer) clearTimeout(this.retryTimer);
     if (this.periodTimer) clearInterval(this.periodTimer);
