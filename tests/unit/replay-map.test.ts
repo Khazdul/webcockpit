@@ -205,13 +205,15 @@ describe('map pane layout in replays', () => {
     expect(m3.layout.floating.find((x) => x.id === 'map')).toMatchObject({ auto: true });
   });
 
-  it('replays a docked map from a VIEW recorded with the new-player defaults (ADR 0092)', () => {
+  it('replays a docked map from a VIEW recorded with the new-player defaults (ADR 0092, ADR 0183)', () => {
     const d = defaultSettings();
     const s = migrateSettings(adr0078Settings());
     overlayView(s, parseView(JSON.stringify({ panes: d.panes, layout: d.layout }))!);
     const m = migrateSettings(s);
     expect(m.layout.floating.find((x) => x.id === 'map')).toBeUndefined();
-    expect(m.layout.docks.right.tracks[0]!.items.slice(0, 2)).toMatchObject([{ id: 'character' }, { id: 'map' }]);
-    expect(m.panes.character.on).toBe(false);
+    expect(m.layout.docks.right.tracks[0]!.items.slice(0, 3)).toMatchObject([{ id: 'character' }, { id: 'group' }, { id: 'map' }]);
+    // Character on and Spells off, as recorded (the ADR 0078 settings it lands on have Spells on).
+    expect(m.panes.character.on).toBe(true);
+    expect(m.panes.timers.on).toBe(false);
   });
 });

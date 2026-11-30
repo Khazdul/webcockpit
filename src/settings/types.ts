@@ -941,12 +941,13 @@ export function defaultSettings(): Settings {
       boldBright: true,
     },
     panes: {
-      character: { on: false, color: 'black', border: true, glass: true },
-      timers: { on: true, color: 'black', border: true, glass: true },
+      // Character on, Spells off (ADR 0183): its spells show as Character stones (Auto, ADR 0182).
+      character: { on: true, color: 'black', border: true, glass: true },
+      timers: { on: false, color: 'black', border: true, glass: true },
       group: { on: true, color: 'black', border: true, glass: true },
       comm: { on: true, color: 'black', border: true, glass: true },
       ui: { on: false, color: 'black', border: false, glass: true },
-      map: { on: true, color: 'black', border: false, glass: false },
+      map: { on: true, color: 'black', border: true, glass: true },
       // Off for everyone until switched on in the Panes popup (ADR 0109).
       statistics: { on: false, color: 'black', border: true, glass: true },
       // The pre-placed bundled script pane (ADR 0078): Map search starts

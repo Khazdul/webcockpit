@@ -716,12 +716,12 @@ describe('splits (ADR 0179; the spans of ADR 0067)', () => {
     expect(o.docks.right.tracks.map((t) => t.size)).toEqual([21, 33]);
   });
 
-  it('the default layout: one 50-cell track, Character, the map, Group | Spells, Comm, UI', () => {
+  it('the default layout (ADR 0183): one 50-cell track, Character, Group, the map, Spells, Comm, UI; no split', () => {
     const m = defaultLayout();
-    expect(shape(m, 'right')).toEqual([['character', 'map', [['group'], ['timers']], 'comm', 'ui']]);
+    expect(shape(m, 'right')).toEqual([['character', 'group', 'map', 'timers', 'comm', 'ui']]);
     expect(m.docks.right.tracks[0]!.size).toBe(50);
-    expect(weights(m, 'right', 0, 2)).toEqual([25, 25]);
-    expect(findPane(m, 'timers')).toEqual({ dock: 'right', track: 0, item: 2, part: 1, index: 0 });
+    expect(m.docks.right.tracks[0]!.items.some((it) => 'parts' in it)).toBe(false);
+    expect(findPane(m, 'timers')).toEqual({ dock: 'right', track: 0, item: 3, part: null, index: 3 });
     for (const d of ['left', 'top', 'bottom'] as const) expect(m.docks[d]).toEqual({ tracks: [] });
   });
 });

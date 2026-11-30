@@ -51,12 +51,15 @@ describe('viewer overrides', () => {
     };
     for (const [theme, [bg, fg]] of Object.entries(want)) {
       const s = defaultSettings();
+      // Spells on, as a recording may have it (it is off for a new player since ADR 0183).
+      s.panes.timers.on = true;
       applyViewer(s, { ...noOverrides(), theme: theme as keyof typeof want });
       expect([s.appearance.bg, s.appearance.fg]).toEqual([bg, fg]);
       expect(PANE_IDS.map((id) => s.panes[id].color)).toEqual(PANE_IDS.map(() => 'black'));
       // Borders and on/off stay as recorded.
       expect(s.panes.timers.border).toBe(true);
       expect(s.panes.timers.on).toBe(true);
+      expect(s.panes.ui.on).toBe(false);
     }
     const s = defaultSettings();
     s.panes.timers.color = 'red';

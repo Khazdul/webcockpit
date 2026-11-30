@@ -130,6 +130,8 @@ export function adr0078Settings(): Settings {
   const s = defaultSettings();
   s.panes.character = { ...s.panes.character, on: true };
   s.panes.ui = { ...s.panes.ui, on: true };
+  // Spells (timers) was on until ADR 0183 turned it off for new users.
+  s.panes.timers = { ...s.panes.timers, on: true };
   s.weather = { ...s.weather, enabled: false };
   s.mapper = { ...s.mapper, ...LEGACY_MAPPER };
   s.layout = adr0078Layout();

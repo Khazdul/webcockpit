@@ -92,10 +92,10 @@ describe('migrateSettings', () => {
     // A stored record is an existing user's: no mapper section means the MMapper look.
     const d = defaultSettings();
     d.mapper = { ...d.mapper, tileset: 'default', background: '#2e3436' };
-    // And from before version 8, with Character off: Herblores, Buffs and Debuffs as they were, on (ADR 0166 point 172).
-    for (const g of ['herb', 'buff', 'debuff'] as const) d.timers.groups[g].enabled = true;
-    // Their one-time switch not had yet (Character is off): it waits for Character (ADR 0166 addendum 30).
-    d.timers.stonesOff = false;
+    // No pane map: the new-user toggles, Character on (ADR 0183), so the one-time switch of a record
+    // from before version 8 runs (ADR 0166 point 172, addendum 30): Herblores, Buffs and Debuffs off,
+    // marked, as a new player's.
+    expect(d.panes.character.on).toBe(true);
     for (const raw of [undefined, null, 42, 'x', [], {}]) {
       expect(migrateSettings(raw)).toEqual(d);
     }
@@ -131,8 +131,9 @@ describe('migrateSettings', () => {
     expect(migrateSettings({ panes: { map: { on: true, border: false } } }).panes.map.border).toBe(false);
   });
 
-  it('a new player\'s map is clear (ADR 0092 addendum); a stored map without the glass setting stays glass', () => {
-    expect(migrateSettings(undefined).panes.map.glass).toBe(false);
+  it('a new player\'s map floats framed and glass (ADR 0183 addendum); a stored map without the glass setting stays glass', () => {
+    expect(migrateSettings(undefined).panes.map.glass).toBe(true);
+    expect(migrateSettings(undefined).panes.map.border).toBe(true);
     expect(migrateSettings({ panes: { map: { on: true, border: false } } }).panes.map.glass).toBe(true);
     expect(migrateSettings({ panes: { map: 'x' } }).panes.map.glass).toBe(true);
     expect(migrateSettings({ panes: { map: { glass: false } } }).panes.map.glass).toBe(false);
@@ -148,7 +149,7 @@ describe('migrateSettings', () => {
     expect(migrateSettings({ panes: { 's/x': { on: true } } }).panes['s/x']!.glass).toBe(true);
   });
 
-  it('default layout (ADR 0078, ADR 0092, ADR 0179): one 50-cell track, Character and the map over a split (Group at the edge, Timers inside), then Comm and UI (no pane bar, ADR 0111); Map search under the map', () => {
+  it('default layout (ADR 0078, ADR 0092, ADR 0179, ADR 0183): one 50-cell track, Character, Group, the map, Spells, Comm and UI (no pane bar, ADR 0111); Map search under the map', () => {
     const right = DEFAULT_SETTINGS.layout.docks.right;
     expect(right).toEqual({
       tracks: [
@@ -156,20 +157,17 @@ describe('migrateSettings', () => {
           size: 50,
           items: [
             { id: 'character', desired: 9 },
+            { id: 'group', desired: DEFAULT_SHARE.group },
             { id: 'map', desired: DEFAULT_SHARE.map },
-            {
-              parts: [
-                { weight: 25, panes: [{ id: 'group', desired: DEFAULT_SHARE.parts }] },
-                { weight: 25, panes: [{ id: 'timers', desired: DEFAULT_SHARE.parts }] },
-              ],
-            },
+            { id: 'timers', desired: DEFAULT_SHARE.timers },
             { id: 'comm', desired: DEFAULT_SHARE.comm },
             { id: 'ui', desired: DEFAULT_SHARE.ui },
           ],
         },
       ],
     });
-    // Stable under the migration, and what the lanes-and-spans default (settings version 10) becomes.
+    // Stable under the migration; the lanes-and-spans default (settings version 10) becomes the
+    // tracks default of ADR 0179 (Character and the map over Group | Timers), not today's.
     expect(migrateLayout(DEFAULT_SETTINGS.layout)).toEqual(DEFAULT_SETTINGS.layout);
     expect(JSON.stringify(migrateLayout(DEFAULT_SETTINGS.layout))).toBe(JSON.stringify(DEFAULT_SETTINGS.layout));
     const v10 = {
@@ -188,17 +186,37 @@ describe('migrateSettings', () => {
       },
       floating: DEFAULT_SETTINGS.layout.floating,
     };
-    expect(migrateLayout(v10)).toEqual(DEFAULT_SETTINGS.layout);
-    // Statistics: an auto float centred over the game pane, off (ADR 0109).
+    expect(migrateLayout(v10)).toEqual({
+      ...DEFAULT_SETTINGS.layout,
+      docks: {
+        ...DEFAULT_SETTINGS.layout.docks,
+        right: {
+          tracks: [
+            {
+              size: 50,
+              items: [
+                { id: 'character', desired: 9 },
+                { id: 'map', desired: 330 },
+                { parts: [{ weight: 25, panes: [{ id: 'group', desired: 80 }] }, { weight: 25, panes: [{ id: 'timers', desired: 80 }] }] },
+                { id: 'comm', desired: 125 },
+                { id: 'ui', desired: 31 },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    // Statistics: an auto float near the game pane's top right corner, 46 × 20, off (ADR 0109, ADR 0183).
     expect(DEFAULT_SETTINGS.layout.floating).toEqual([
       { id: 'mapsearch/main', x: 0, y: 0, w: 36, h: 15, auto: true, below: 'map' },
-      { id: 'statistics', x: 0, y: 0, w: 82, h: 26, auto: true },
+      { id: 'statistics', x: 0, y: 0, w: 46, h: 20, auto: true },
     ]);
     expect(DEFAULT_SETTINGS.panes.statistics).toEqual({ on: false, color: 'black', border: true, glass: true });
     expect(DEFAULT_SETTINGS.layout.docks.left.tracks).toEqual([]);
-    expect(DEFAULT_SETTINGS.panes.timers).toEqual({ on: true, color: 'black', border: true, glass: true });
-    // Character off; UI off and without a frame; Map search off; no pane bar entry.
-    expect(DEFAULT_SETTINGS.panes.character).toEqual({ on: false, color: 'black', border: true, glass: true });
+    // Spells off (ADR 0183): its spells show as Character stones (ADR 0182).
+    expect(DEFAULT_SETTINGS.panes.timers).toEqual({ on: false, color: 'black', border: true, glass: true });
+    // Character on (ADR 0183); UI off and without a frame; Map search off; no pane bar entry.
+    expect(DEFAULT_SETTINGS.panes.character).toEqual({ on: true, color: 'black', border: true, glass: true });
     expect(DEFAULT_SETTINGS.panes.ui).toEqual({ on: false, color: 'black', border: false, glass: true });
     expect('panebar/bar' in DEFAULT_SETTINGS.panes).toBe(false);
     expect(DEFAULT_SETTINGS.panes['mapsearch/main']).toEqual({ on: false, color: 'black', border: true, glass: true });
@@ -460,7 +478,7 @@ describe('migrateSettings', () => {
   });
 
   it('adds the timers options with defaults (ADR 0122)', () => {
-    const s = migrateSettings({ appearance: {}, profile: 'pvp' });
+    const s = migrateSettings({ appearance: {}, profile: 'pvp', panes: { character: { on: false } } });
     // A record from before version 8 with Character off: Herblores, Buffs and Debuffs on, their old default.
     const d = defaultTimersSettings();
     for (const g of ['herb', 'buff', 'debuff'] as const) d.groups[g].enabled = true;
@@ -995,7 +1013,7 @@ describe('migrateLayout: tracks and splits (ADR 0179)', () => {
     m.docks.right.tracks[0]!.items.pop();
     m.docks.left = { tracks: [{ size: 20, items: [P('ui', 5) as DockPane] }] };
     store.update({ layout: m });
-    expect(dockPanes(store.get().layout.docks.right).map((p) => p.id)).toEqual(['character', 'map', 'group', 'timers', 'comm']);
+    expect(dockPanes(store.get().layout.docks.right).map((p) => p.id)).toEqual(['character', 'group', 'map', 'timers', 'comm']);
     expect(store.get().layout.docks.left).toEqual({ tracks: [{ size: 20, items: [P('ui', 5)] }] });
   });
 });

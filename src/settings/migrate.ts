@@ -231,7 +231,8 @@ function paneEntry(raw: unknown, d: Readonly<PaneSettings>): PaneSettings {
  * Every built-in pane, then the script panes with a well-formed id (at
  * most MAX_SCRIPT_PANES). Stored toggles never take the new-user script
  * pane entries of `defaultSettings()` (ADR 0078), and a stored map whose
- * UI entry is damaged keeps the UI frame on (the default before ADR 0078).
+ * UI entry is damaged keeps the UI frame on (the default before ADR 0078),
+ * and one whose Spells entry is damaged keeps Spells on (before ADR 0183).
  * A missing map (a new user, garbage) is the defaults. Ids in `drop`
  * (retired panes) are left out.
  */
@@ -241,6 +242,8 @@ function migratePanes(raw: unknown, drop: ReadonlySet<PaneId> = NONE): PaneSetti
   // A damaged entry in a stored map takes the defaults before ADR 0078/0092.
   d.ui = { ...d.ui, on: true, border: true };
   d.character = { ...d.character, on: true };
+  // Spells was on for everyone before ADR 0183.
+  d.timers = { ...d.timers, on: true };
   d.map = { ...d.map, border: true, glass: true };
   const p = raw;
   const out = {} as PaneSettingsMap;
@@ -393,7 +396,7 @@ export function migrateLayout(raw: unknown, drop: ReadonlySet<PaneId> = NONE): L
   // joins the right dock. The map goes first (backmost), under panes the
   // user already floats.
   if (!seen.has('map')) out.floating.unshift(defaultMapFloat());
-  // Statistics (ADR 0109): its auto float, in front, centred over the game pane.
+  // Statistics (ADR 0109): its auto float, in front, near the game pane's top right corner (ADR 0183).
   if (!seen.has('statistics')) out.floating.push(defaultStatsFloat());
   for (const id of PANE_IDS) {
     if (!seen.has(id) && id !== 'map' && id !== 'statistics') appendToDock(out.docks, 'right', { id, desired: DEFAULT_PANE_DESIRED[id] });

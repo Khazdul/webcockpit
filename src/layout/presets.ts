@@ -38,7 +38,7 @@ export interface NamedLayout {
 export const DEFAULT_LAYOUT_LABEL = 'Default';
 
 /** The Default row's tooltip and accessible description. */
-export const DEFAULT_LAYOUT_DESCRIPTION = 'The layout the client starts with: map, Group, Spells and Comm on the right';
+export const DEFAULT_LAYOUT_DESCRIPTION = 'The layout the client starts with: Character, Group, map and Comm on the right';
 
 /** The bundled Default layout (a fresh copy): the new user's built-in panes and dock look. */
 export function defaultNamedLayout(): NamedLayout {
