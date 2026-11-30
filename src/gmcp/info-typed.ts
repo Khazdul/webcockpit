@@ -283,8 +283,12 @@ export interface TypedInfoReaderOptions {
 export class TypedInfoReader {
   private waiting: { cmd: TypedCommand; at: number }[] = [];
   private paragraph: string[] = [];
+  private readonly o: TypedInfoReaderOptions;
 
-  constructor(private readonly o: TypedInfoReaderOptions) {}
+  // A plain field, not a parameter property: the benches load this file under Node's strip-only TypeScript.
+  constructor(o: TypedInfoReaderOptions) {
+    this.o = o;
+  }
 
   /** A command the player sent (after aliases). */
   sent(text: string): void {

@@ -59,7 +59,12 @@ type Kept = Sex | 'unknown';
 const isKept = (v: unknown): v is Kept => isSex(v) || v === 'unknown';
 
 export class SexMemory {
-  constructor(private readonly storage: Storage | null) {}
+  private readonly storage: Storage | null;
+
+  // A plain field, not a parameter property: the benches load this file under Node's strip-only TypeScript.
+  constructor(storage: Storage | null) {
+    this.storage = storage;
+  }
 
   /** The sex remembered for `name`, or null. */
   get(name: string): Sex | null {
