@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stone icons round 4</title>
+<meta name="description" content="Stage 86 part I: round 4 of the spell stone icons. Shield and armour as five pairs of shields, strength, shroud and protection from evil, with the owner's round 3 picks now built.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=JetBrains+Mono:wght@400;600;700;800&family=Source+Sans+3:wght@400;600;700&display=swap">
+<style>
+/* Stage 86 part I: stone icons, round 4 (shield and armour, strength, shroud,
+   protection from evil). The look and the code of round3.html. */
+:root {
+  color-scheme: light;
+  /* the page (light) */
+  --wall: #f4efe4; --wall2: #fbf8f1; --ink: #2d2619; --ink-dim: #6b604b; --rule: #ddd3bf;
+  --lamp: #7a5a1e; --lamp-hot: #3b2b10; --lamp-bg: rgba(122,90,30,.09); --seg-bg: #efe8da; --seg-line: #cfc3aa; --on-ink: #fbf8f1;
+  --tag-line: #cdbf9f; --answer-bg: #fffdf8;
+  /* the Character pane, always dark (the stones are seen on it) */
+  --pane-bg: #12161f; --pane-ink: #8f8c84; --crit: #ff4d4d;
+  /* the group colours (the Spells pane's own; Stored gold, #8a6a00 on a light pane) */
+  --g-spell: #66b2ff; --g-stored: #e2b93b; --g-charm: #B388FF; --g-tank: #8f8c84;
+  --display: "Cinzel", Georgia, serif;
+  --mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+  --body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --wall: #0a0c10; --wall2: #11141a; --ink: #e6e2d8; --ink-dim: #a29d91; --rule: #262a32;
+    --lamp: #e9cf9f; --lamp-hot: #fbe7c2; --lamp-bg: rgba(233,207,159,.07); --seg-bg: #161a21; --seg-line: #333944; --on-ink: #1b160d;
+    --tag-line: #3a3f49; --answer-bg: #0d1015;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --wall: #0a0c10; --wall2: #11141a; --ink: #e6e2d8; --ink-dim: #a29d91; --rule: #262a32;
+  --lamp: #e9cf9f; --lamp-hot: #fbe7c2; --lamp-bg: rgba(233,207,159,.07); --seg-bg: #161a21; --seg-line: #333944; --on-ink: #1b160d;
+  --tag-line: #3a3f49; --answer-bg: #0d1015;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--wall); color: var(--ink); font: 16px/1.55 var(--body); overflow-x: hidden; }
+.page { max-width: 1240px; margin: 0 auto; padding: 36px 16px 80px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: .04em; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(28px, 4vw, 42px); color: var(--lamp-hot); }
+h2 { font-size: 22px; color: var(--lamp); }
+h3 { font-size: 15px; letter-spacing: .05em; color: var(--ink); }
+p { margin: 0; max-width: 78ch; }
+.lede { color: var(--ink-dim); font-size: 17px; margin-top: 10px; }
+.eyebrow { font: 600 12px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-dim); margin-bottom: 8px; }
+code { font-family: var(--mono); font-size: 13px; color: var(--lamp); overflow-wrap: anywhere; }
+section { margin-top: 48px; }
+.sec-head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; border-top: 1px solid var(--rule); padding-top: 22px; }
+.sec-head p { color: var(--ink-dim); }
+.notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 10px; margin-top: 18px; }
+.notes div { font-size: 14.5px; color: var(--ink-dim); border-left: 2px solid var(--lamp); padding: 2px 0 2px 10px; }
+.notes b { color: var(--ink); font-weight: 600; }
+.ctlrow { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; margin-top: 18px; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--seg-line); border-radius: 7px; overflow: hidden; }
+.seg button { all: unset; cursor: pointer; font: 600 13px/1 var(--body); padding: 8px 10px; color: var(--ink-dim); background: var(--seg-bg); }
+.seg button + button { border-left: 1px solid var(--seg-line); }
+.seg button:hover { color: var(--ink); }
+.seg button:focus-visible { outline: 2px solid var(--lamp); outline-offset: -2px; }
+.seg button.on { background: var(--lamp); color: var(--on-ink); }
+.ctl { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-dim); flex-wrap: wrap; }
+
+/* ------------------------------------------------ a stone (the card's .wc-cc-st) */
+.st { position: relative; display: inline-block; flex: none; width: var(--s); height: calc(var(--s) + 3px); }
+.st .ib { position: absolute; left: 0; top: 0; width: var(--s); height: var(--s); border-radius: 3px; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--c) 22%, rgb(0 0 0 / .5));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c) 60%, transparent), 0 0 0 1px rgb(0 0 0 / .6); }
+.st .ib svg { width: 74%; height: 74%; stroke: var(--c); fill: none; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.st .tb { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 1px; background: rgb(0 0 0 / .6); overflow: hidden; }
+.st .tb i { display: block; height: 100%; width: 100%; background: var(--c); transform: scaleX(var(--f, .6)); transform-origin: left; }
+.st.big { --s: 48px; height: 54px; }
+.st.big .tb { height: 5px; border-radius: 2px; }
+.st.big .ib { border-radius: 9px; }
+.st.big .ib svg { stroke-width: 2; }
+
+/* ------------------------------------------------ what changed */
+.changed { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; background: var(--wall2); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; }
+.changed > li { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.changed ul { margin: 0; padding: 0; }
+.changed .txt { font-size: 14.5px; }
+.changed .txt b { font-weight: 600; }
+.chg { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 4px 14px; }
+.chg span.it { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; min-width: 0; padding: 2px 0; border-bottom: 1px solid var(--rule); }
+.chg .realbg { padding: 3px 4px; display: flex; gap: 4px; align-items: flex-end; }
+.chg .nm { font: 600 12.5px/1.25 var(--mono); min-width: 0; overflow-wrap: anywhere; }
+.chg .nm i { font: 12px/1.25 var(--body); font-style: normal; color: var(--ink-dim); }
+.swatch { display: inline-flex; gap: 6px; align-items: center; }
+
+/* ------------------------------------------------ the item cards */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 14px; }
+.grid.wide { grid-template-columns: 1fr; }
+.card { background: var(--wall2); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; scroll-margin-top: 12px; }
+.card .hd { display: flex; align-items: baseline; gap: 8px 10px; flex-wrap: wrap; }
+.card .hd h3 { font-family: var(--mono); letter-spacing: 0; font-size: 15px; font-weight: 700; }
+.chip { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--c); align-self: center; }
+.tag { font: 600 11px/1.6 var(--mono); padding: 0 6px; border-radius: 4px; border: 1px solid var(--tag-line); color: var(--ink-dim); }
+.card .why { font-size: 13.5px; color: var(--ink-dim); }
+.card .mine { font-size: 13.5px; color: var(--ink); }
+.card .mine b { color: var(--lamp); font-family: var(--mono); font-size: 12.5px; }
+.refs { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; font-size: 12.5px; color: var(--ink-dim); }
+.refs .rf { display: inline-flex; gap: 6px; align-items: center; }
+.refs .realbg { padding: 3px 4px; display: inline-flex; gap: 4px; align-items: flex-end; }
+.props { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.props.six { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.prop { all: unset; position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 2px 6px; border-radius: 8px; border: 1px solid transparent; background: var(--lamp-bg); min-width: 0; }
+.prop:hover { border-color: var(--tag-line); }
+.prop:focus-visible { outline: 2px solid var(--lamp); outline-offset: 1px; }
+.prop.cur { border-color: var(--lamp); border-style: dashed; }
+.prop.pick { border-color: var(--lamp); border-style: solid; box-shadow: inset 0 0 0 1px var(--lamp); }
+.prop .flag { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); font: 700 9.5px/1.5 var(--body); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+  padding: 0 5px; border-radius: 4px; background: var(--lamp); color: var(--on-ink); }
+.prop .real { display: flex; align-items: flex-end; gap: 5px; }
+.prop .pairbig { display: flex; gap: 6px; align-items: flex-start; }
+.prop .pairbig > span { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.prop .who { font: 600 10px/1 var(--mono); color: var(--ink-dim); }
+.prop .id { font: 700 11px/1.2 var(--mono); color: var(--lamp); text-align: center; overflow-wrap: anywhere; }
+.prop .lb { font: 12px/1.25 var(--body); color: var(--ink-dim); text-align: center; min-height: 2.5em; overflow-wrap: anywhere; hyphens: auto; }
+.realbg { padding: 4px 5px; border-radius: 4px; background: var(--pane-bg); box-shadow: inset 0 0 0 1px rgba(233,207,159,.10); }
+.s16 { --s: 16px; } .s12 { --s: 12px; }
+
+/* ------------------------------------------------ the sample row and the answer */
+.bench { background: var(--wall2); border: 1px solid var(--rule); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px; margin-top: 18px; }
+.bench .win { background: var(--pane-bg); border-radius: 4px; padding: 10px; display: flex; flex-direction: column; gap: 6px; max-width: 100%; overflow: hidden; }
+.bench .row { display: flex; flex-wrap: wrap; gap: 3px; }
+.bench .row.s24 .st { --s: 24px; height: 28px; } .bench .row.s24 { gap: 6px; }
+.lbl { font: 600 11px/1.3 var(--mono); color: var(--pane-ink); letter-spacing: .04em; }
+.lbl.pg { color: var(--ink-dim); }
+.answer { font: 13px/1.5 var(--mono); color: var(--ink); background: var(--answer-bg); border: 1px dashed var(--tag-line); border-radius: 6px; padding: 8px 12px; word-break: break-word; }
+@media (max-width: 720px) {
+  .props.pairs { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; }
+}
+@media (max-width: 480px) {
+  .props { gap: 4px; }
+  .props.six { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 14px; }
+  .prop { padding: 8px 0 6px; }
+  .prop .lb { font-size: 11px; }
+  .prop .id { font-size: 10px; }
+  .prop .real { flex-direction: column; align-items: center; gap: 3px; }
+  .st.big { --s: 40px; height: 45px; }
+  .prop .flag { font-size: 8.5px; padding: 0 3px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="eyebrow">Stage 86 · part I · stone icons · round 4</div>
+  <h1>Stone icons: shields, strength, shroud, protection</h1>
+  <p class="lede">New proposals for the five spells still open after round 3: shield and armour as a pair of shields,
+    strength, shroud and protection from evil. Each is drawn as the card draws it: one colour, a line icon on the stone,
+    the time bar under it, at the card's sizes (16 px and 12 px, on the Character pane's dark ground) and large (48 px).</p>
+
+  <section id="changed" style="margin-top:28px">
+    <div class="sec-head"><h2>What changed</h2></div>
+    <ul class="changed">
+      <li><div class="txt"><b>Your round 3 picks are built.</b> These stones now show your proposal (the name, then the number you chose):</div>
+        <div class="chg" id="chg"></div></li>
+      <li><div class="txt"><b>Shroud</b> shows round 3's 3, the cloak drawn close, until you choose below. Shield, armour, strength and
+        protection from evil keep the round 3 icons that are built (shield 2, armour 1, strength 3, protection from evil 4).</div></li>
+      <li><div class="txt"><b>Stored is gold now</b>, no longer magenta: <span class="swatch"><span class="realbg chg" id="gold"></span>
+        <code>#e2b93b</code> on the dark pane, <code>#8a6a00</code> on a light one.</span> The pages use the gold.</div></li>
+    </ul>
+  </section>
+
+  <div class="notes">
+    <div><b>How to answer.</b> Name an item and a number, e.g. <code>strength 3</code> or <code>shield and armour 2</code>, or click proposals: your picks collect in the box below.</div>
+    <div><b>Current</b> (a tag and a dashed frame) is what the build shows now. Shroud and protection from evil show it first; click it to keep it.</div>
+    <div><b>Shield and armour come in pairs.</b> Shield <i>n</i> and armour <i>n</i> are drawn on the same shield, so they read as siblings: armour soaks up a blow (absorb), shield makes it miss (dodge).</div>
+    <div><b>One icon per spell.</b> Shield, armour and shroud can also be stored: the same icon in Stored gold. Use the colour switch to see either.</div>
+  </div>
+  <div class="ctlrow">
+    <div class="ctl">Spell colour <span class="seg" id="tone"><button class="on" data-v="spell">Spells blue</button><button data-v="stored">Stored gold</button></span></div>
+    <div class="ctl">Page <span class="seg" id="theme"><button class="on" data-v="">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></span></div>
+  </div>
+
+  <section id="sample">
+    <div class="sec-head"><h2>Together</h2>
+      <p>Every spell stone as the build has it now, side by side on the pane's ground. The five open items show the current icon
+        until you click a proposal; then yours.</p></div>
+    <div class="bench">
+      <div class="win">
+        <div class="lbl">16 px</div><div class="row s16" id="row16"></div>
+        <div class="lbl">12 px</div><div class="row s12" id="row12"></div>
+        <div class="lbl">×1.5</div><div class="row s24" id="row24"></div>
+      </div>
+      <div>
+        <div class="lbl pg">Your picks so far (copy this as the answer)</div>
+        <div class="answer" id="answer">(none yet)</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pairs"><div class="sec-head"><h2>Shield and armour</h2>
+    <p>Both drawn as shields, five pairs. Shield gives a plus in dodge: the blow misses or glances off. Armour gives a plus in
+      absorb: the blow is soaked up, the shield is thick, riveted or takes the hit. Pick a pair (or name a shield and an armour from
+      different pairs if you like).</p></div>
+    <div class="grid wide" data-g="pair"></div></section>
+  <section id="open"><div class="sec-head"><h2>Strength, shroud, protection from evil</h2>
+    <p>Strength: five new ways. Shroud: round 3's cloak and five on that idea. Protection from evil: the righteous sword and five more.</p></div>
+    <div class="grid" data-g="item"></div></section>
+</div>
+
+<script>
+// ----------------------------------------------------------- shape helpers (24 × 24 view box)
+/* DATA START */
+const f = (n) => +n.toFixed(2);
+const C = (x, y, r) => `M${f(x - r)} ${f(y)}a${r} ${r} 0 1 0 ${f(2 * r)} 0a${r} ${r} 0 1 0 ${f(-2 * r)} 0`;
+const E = (x, y, rx, ry) => `M${f(x - rx)} ${f(y)}a${rx} ${ry} 0 1 0 ${f(2 * rx)} 0a${rx} ${ry} 0 1 0 ${f(-2 * rx)} 0`;
+const D = (x, y) => `M${x} ${y}h.01`;
+/** A four-point spark of radius r (as round 3). */
+const SP = (x, y, r) => { const k = r * 0.3; return `M${f(x)} ${f(y - r)}L${f(x + k)} ${f(y - k)}L${f(x + r)} ${f(y)}L${f(x + k)} ${f(y + k)}L${f(x)} ${f(y + r)}L${f(x - k)} ${f(y + k)}L${f(x - r)} ${f(y)}L${f(x - k)} ${f(y - k)}z`; };
+/** An arrowhead at (x, y) pointing along (dx, dy), arms of length l. */
+const AH = (x, y, dx, dy, l = 3.4) => {
+  const n = Math.hypot(dx, dy), ux = dx / n, uy = dy / n, c = Math.cos(0.7), s = Math.sin(0.7);
+  const a = [-ux * c + uy * s, -uy * c - ux * s], b = [-ux * c - uy * s, -uy * c + ux * s];
+  return `M${f(x + a[0] * l)} ${f(y + a[1] * l)}L${f(x)} ${f(y)}L${f(x + b[0] * l)} ${f(y + b[1] * l)}`;
+};
+/** A polyline [[x, y], …] drawn as dashes (dash and gap along the line). */
+const DASH = (pts, dash, gap) => {
+  let out = '', on = true, left = dash;
+  for (let i = 1; i < pts.length; i++) {
+    let [x0, y0] = pts[i - 1]; const [x1, y1] = pts[i];
+    let len = Math.hypot(x1 - x0, y1 - y0);
+    while (len > 1e-6) {
+      const step = Math.min(left, len), t = step / len;
+      const xs = x0 + (x1 - x0) * t, ys = y0 + (y1 - y0) * t;
+      if (on) out += `M${f(x0)} ${f(y0)}L${f(xs)} ${f(ys)} `;
+      x0 = xs; y0 = ys; len -= step; left -= step;
+      if (left <= 1e-6) { on = !on; left = on ? dash : gap; }
+    }
+  }
+  return out.trim();
+};
+/** A small horned head (a chin arc and two horns) centred at (x, y). */
+const HORNED = (x, y) => `M${f(x - 2.6)} ${f(y)}a2.6 2.6 0 0 0 5.2 0 M${f(x - 2.6)} ${f(y)}c-1-1-1.3-2.6-.7-4.4 M${f(x + 2.6)} ${f(y)}c1-1 1.3-2.6.7-4.4`;
+
+// the references (not proposals)
+const TANK = 'M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z';
+const SANCT = 'M12 7.2a2.2 2.2 0 1 0 0 4.4a2.2 2.2 0 1 0 0-4.4 M7.5 20.5c0-3.2 2-5.3 4.5-5.3s4.5 2.1 4.5 5.3 M12 1.8v2.4 M5.4 4.4l1.6 1.7 M18.6 4.4L17 6.1 M2.4 10.8h2.4 M19.2 10.8h2.4';
+const R3_SHIELD = 'M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z M12 7.9L13.08 10.42L15.6 11.5L13.08 12.58L12 15.1L10.92 12.58L8.4 11.5L10.92 10.42z';
+const R3_ARMOUR = 'M3 5h18v14H3z M3 12h18 M9 5v7 M15 12v7';
+const HERB_STRENGTH = 'M4 19c0-6 3-11 6-14h3v3l-3 2c4-1 9 1 9 5 0 3-3 4-6 4z';
+const R3_STRENGTH = 'M3 6h15l3 2v1h-4c-1 2-3 3-5 3v4h3v4H7v-4h3v-4C7 12 4 10 3 6z';
+const ENCHANT = 'M3 13h13l3 1.5v1h-3c-1 1.5-2.5 2-4 2v3H7v-3c-2 0-3.5-1.5-4-4.5z M16 2.5L17.05 4.95L19.5 6L17.05 7.05L16 9.5L14.95 7.05L12.5 6L14.95 4.95z';
+const R3_SHROUD = 'M12 3c-4 0-6 4-6 8l-2 10h16l-2-10c0-4-2-8-6-8z M12 3v18';
+const R3_PFE = 'M12 3v13 M8.5 16h7 M12 16v5 M6 6L4.5 4.5 M18 6l1.5-1.5 M4 11h2 M18 11h2';
+const SHADOW_VEIL = 'M4 21c0-9 3-17 8-17s8 8 8 17 M9 12h.01 M15 12h.01 M8 21h8';
+const CREATE_LIGHT = 'M9 11h6v10H9z M12 11V9 M12 3c-1.5 2-2 3-2 4a2 2 0 0 0 4 0c0-1-.5-2-2-4z';
+
+// the shields of the pairs
+const FLAT = 'M4.5 4h15v7c0 5.3-3.4 8.7-7.5 10.3-4.1-1.6-7.5-5-7.5-10.3z';
+const FLAT_L = 'M3 7.5h12v5c0 4.3-2.7 7.2-6 8.5-3.3-1.3-6-4.2-6-8.5z';
+const HEAT_L = 'M9 6l6 2.5v4c0 4.2-2.6 7-6 8.5-3.4-1.5-6-4.3-6-8.5v-4z';
+const KITE = 'M12 2.5l7 3-1 8.5-6 7.5-6-7.5-1-8.5z';
+const KITE_L = 'M9 3.5l6 2.5-.8 7.5L9 20l-5.2-6.5L3 6z';
+const ARCH = 'M5 9a7 5 0 0 1 14 0v2c0 5-3 8.5-7 10-4-1.5-7-5-7-10z';
+const ARCH_L = 'M3 10a6 4.5 0 0 1 12 0v1.5c0 4.5-2.6 7.5-6 9-3.4-1.5-6-4.5-6-9z';
+
+// [n] [shield label, d] [armour label, d] the idea
+const PAIRS = [
+  ['a round shield',
+    ['a round shield, moving fast', C(14.5, 12, 7) + ' ' + D(14.5, 12) + ' M1.5 8.5h3.5 M1 12h3 M1.5 15.5h3.5'],
+    ['a studded round shield', C(12, 12, 9) + ' ' + D(12, 12) + ' ' + D(12, 6.8) + ' ' + D(16.5, 9.4) + ' ' + D(16.5, 14.6) + ' ' + D(12, 17.2) + ' ' + D(7.5, 14.6) + ' ' + D(7.5, 9.4)]],
+  ['an arrow',
+    ['an arrow glancing off', HEAT_L + ' M22 2.5l-5.8 5.8 M16.2 8.3l5.3 5.5 ' + AH(21.5, 13.8, 1, 1.04)],
+    ['an arrow stuck fast', HEAT_L + ' M21.5 2.5L12 12 M19 2.5l2.5 2.5 M17 4.5l2.5 2.5']],
+  ['a flat-topped shield',
+    ['a blow sliding over', FLAT_L + ' M4.5 3.5c6-2 13-1 16.5 5.5 ' + AH(21, 9, 0.6, 1)],
+    ['a riveted, banded shield', FLAT + ' M4.5 9h15 M8 6.5h.01 M16 6.5h.01 M12 14h.01']],
+  ['a kite shield',
+    ['an arrow swerving round', KITE_L + ' M18 3c4 3.5 4 11.5 0 16 ' + AH(18, 19, -0.9, 0.9)],
+    ['a kite of layered plates', KITE + ' M5.5 9h13 M6.3 13.5h11.4']],
+  ['an arched shield',
+    ['an arrow passing by', ARCH_L + ' M20 3v16 ' + AH(20, 19, 0, 1) + ' M17 6.5v3'],
+    ['a shield within a shield', ARCH + ' M8.5 9.5a3.5 2.5 0 0 1 7 0v1.5c0 2.8-1.6 4.8-3.5 5.8-1.9-1-3.5-3-3.5-5.8z']],
+];
+
+// [id, name, also, note, current [label, d] | null, refs [[label, d]], props [[label, d] × 5], why]
+const ITEMS = [
+  ['strength', 'strength', '', '1560 s. “You feel stronger.” Built: round 3’s anvil (strength 3). Enchant now has an anvil too (your enchant 5), so the anvil would make two anvils on the card.',
+    null,
+    [['the herblore Strength (built)', HERB_STRENGTH], ['strength 3, the anvil (built)', R3_STRENGTH], ['enchant 5 (built)', ENCHANT]],
+    [
+      ['an arm with a muscle (close to the herblore’s)', 'M3 19h12a4 4 0 0 0 4-4V6a2.5 2.5 0 0 0-2.5-2.5h-1A2.5 2.5 0 0 0 13 6v6C11.5 8.5 6 8 3 13z M13 8h6'],
+      ['a strongman’s double flex', C(12, 6, 2.4) + ' M2.5 4v5.5l5 2.5h9l5-2.5V4 M8 12l1 9 M16 12l-1 9'],
+      ['a boulder held high', C(12, 5, 3.6) + ' M5 3.5v5l4.5 3.5h5L19 8.5v-5 M9.5 12v9 M14.5 12v9'],
+      ['a broken chain', 'M2 12a3.5 3.5 0 0 1 3.5-3.5h1.5a3.5 3.5 0 0 1 0 7H5.5A3.5 3.5 0 0 1 2 12z M17.5 8.5h1a3.5 3.5 0 0 1 0 7h-1 M15 12h.01 M12 5v3 M12 16v3'],
+      ['a raised fist, power', 'M7.5 9h9v5a2.5 2.5 0 0 1-2.5 2.5h-4A2.5 2.5 0 0 1 7.5 14z M7.5 12h9 M10 16.5V22 M14 16.5V22 M12 2.5V5 M5 4l1.6 1.8 M19 4l-1.6 1.8'],
+    ], 'ideas for “stronger”; 1 is an arm with a muscle as you asked, but it is close to the herblore’s arm (another flexed arm): pick it only if the two may look alike'],
+  ['shroud', 'shroud', 'also stored', '1600 s, a blow may end it. “You are surrounded by a misty shroud.” You are hidden: a cloak that hides you.',
+    ['a cloak drawn close (round 3’s 3)', R3_SHROUD],
+    [['shadow-veil (a hood with eyes)', SHADOW_VEIL]],
+    [
+      ['a cloak fading at its hem', 'M6 15v-4c0-4 2-8 6-8s6 4 6 8v4 M12 3v12 M4.5 18.5h.01 M8.5 18.5h.01 M15.5 18.5h.01 M19.5 18.5h.01 M6.5 21.5h.01 M12 21h.01 M17.5 21.5h.01'],
+      ['a cloak with an empty hood', 'M12 2.5c-4.5 0-6.5 4.5-6.5 8.5L4 21h16l-1.5-10c0-4-2-8.5-6.5-8.5z ' + E(12, 9.5, 2.6, 3.4) + ' M12 13v8'],
+      ['a cloak half into dots', 'M12 3c-4 0-6 4-6 8l-2 10h8V3 M14.5 4h.01 M16.8 7.2h.01 M17.6 11h.01 M18.4 14.5h.01 M19.2 18h.01 M15 21h.01 M15 10.5h.01 M15.5 15.5h.01'],
+      ['a cloak in a dashed line', DASH([[12, 3], [8.2, 4.6], [6.4, 7.8], [6, 11], [4, 21], [20, 21], [18, 11], [17.6, 7.8], [15.8, 4.6], [12, 3]], 2.4, 2.1) + ' ' + DASH([[12, 6], [12, 21]], 2.4, 2.1)],
+      ['a cloak, mist below', 'M7 12.5V11c0-4 2-8 5-8s5 4 5 8v1.5 M12 3v9.5 M3 16h12 M9 19.5h12'],
+    ], 'a cloak that hides you; 2 keeps clear of the shadow-veil hood by having no eyes and a long cloak'],
+  ['protection-from-evil', 'protection from evil', '', '1650 s. “You have a righteous feeling!” Evil mobs hit you less often.',
+    ['a righteous sword (round 3’s 4)', R3_PFE],
+    [['your sanctuary', SANCT], ['create light (a candle)', CREATE_LIGHT]],
+    [
+      ['a ward the horns cannot cross', C(10, 14, 6.5) + ' ' + D(10, 14) + ' ' + HORNED(19, 6.5)],
+      ['a shield with a star of light', ARCH + ' M12 8.5v7 M9 10.2l6 3.6 M15 10.2l-6 3.6'],
+      ['a raised palm, horns back', 'M5 21v-9 M5 12V6.5a1.5 1.5 0 0 1 3 0V11 M8 11V5a1.5 1.5 0 0 1 3 0v6 M11 11V6.5a1.5 1.5 0 0 1 3 0V16c0 3-2 5-5 5H5 M9.5 1v1.5 ' + HORNED(19.5, 14)],
+      ['a blow bouncing off a halo', E(9, 5.5, 4.5, 1.8) + ' ' + C(9, 11.5, 2.6) + ' M3 21c0-3.5 2.6-6 6-6s6 2.5 6 6 M22 10l-6.8-3.6 M15.2 6.4l4.5-4.4 ' + AH(19.7, 2, 1, -0.98, 3)],
+      ['a candle-lit ward', 'M9.5 13h5v8h-5z M12 4c-1.6 2.2-2.2 3.4-2.2 4.4a2.2 2.2 0 0 0 4.4 0c0-1-.6-2.2-2.2-4.4z M4.5 6.5a11 11 0 0 0 0 13 M19.5 6.5a11 11 0 0 1 0 13'],
+    ], 'evil kept off you; 5 is near create light’s candle (the ward arcs tell them apart), 2 near the shield pair'],
+];
+/* DATA END */
+
+// The owner's round 3 picks, now built (the literal paths of stone-icons.ts).
+const BUILT = [
+  ['spell', 'breath of briskness', 3, 'M13 3l4 8-1 9h3 M13 3l-3 8-4 8 M2 9h4 M2 13h3'],
+  ['spell', 'detect magic', 2, 'M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z M12 8.8L12.96 11.04L15.2 12L12.96 12.96L12 15.2L11.04 12.96L8.8 12L11.04 11.04z'],
+  ['spell', 'sense life', 5, 'M12 12h.01 M7.5 12a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0 M4 6a10 10 0 0 0 0 12 M20 6a10 10 0 0 1 0 12'],
+  ['spell', 'night vision', 2, 'M2 15c3-4 6-5.5 10-5.5s7 1.5 10 5.5c-3 4-6 5.5-10 5.5s-7-1.5-10-5.5z M10 15a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M13 2.5a3.5 3.5 0 1 0 3.8 4.6 2.7 2.7 0 0 1-3.8-4.6z'],
+  ['stored', 'detect invisibility', 2, 'M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z M12 9h.01 M15 12h.01 M12 15h.01 M9 12h.01'],
+  ['stored', 'locate magic', 4, 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M12 12l6.4-6.4 M8 12.4L8.78 14.22L10.6 15L8.78 15.78L8 17.6L7.22 15.78L5.4 15L7.22 14.22z'],
+  ['stored', 'burning hands', 3, 'M6 21v-6 M10 21v-8 M14 21v-8 M18 21v-6 M6 10c-1-1-1-3 0-5 1 2 2 3 0 5 M10 8c-1-1-1-3 0-5 1 2 2 3 0 5 M14 8c-1-1-1-3 0-5 1 2 2 3 0 5 M18 10c-1-1-1-3 0-5 1 2 2 3 0 5'],
+  ['stored', 'find the path', 2, 'M4 20h.01 M7 17.5h.01 M10 15.5h.01 M13 13h.01 M15 10h.01 M17 6l3 3 M20 6l-3 3'],
+  ['stored', 'locate', 3, 'M4 10.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0 M15.3 15.3L20 20 M7.5 8.5h6v4.5h-6z'],
+  ['stored', 'call familiar', 5, 'M3 10h12a4 4 0 1 1-4 4H3z M15 6.5l2-2 M18.5 8.5l2-1'],
+  ['stored', 'shocking grasp', 5, 'M5 4l2 4-2 3 2 4 M11 3l2 4-2 4 2 4-2 4 M17 4l2 4-2 3 2 4'],
+  ['stored', 'teleport', 3, 'M3 12h4 M17 12h4 M18 9l3 3-3 3 M10.5 12h.01 M13.5 12h.01'],
+  ['stored', 'store', 4, 'M6 3h12 M6 21h12 M7 3c0 5 5 6 5 9s-5 4-5 9 M17 3c0 5-5 6-5 9s5 4 5 9 M12 17h.01'],
+  ['stored', 'locate life', 5, 'M4 10.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0 M15.3 15.3L20 20 M5.5 10.5h2.2l1.3-2.5 2 5 1.3-2.5h2'],
+  ['stored', 'call lightning', 5, 'M6 3l-2 5h3l-2 5 M13 3l-2 5h3l-2 5 M20 3l-2 5h3l-2 5 M3 21h18'],
+  ['stored', 'enchant', 5, ENCHANT],
+  ['stored', 'scry', 4, 'M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M12 1v2 M12 21v2'],
+  ['stored', 'fireball', 3, 'M12 3l2 5 5-2-2 5 5 1-5 3 3 5-5-2-1 5-2-5-5 3 2-5-5-2 5-2-3-4 5 1z'],
+  ['stored', 'magic blast', 5, 'M5.5 14.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0 M10 8.3V6h4v2.3 M12 6c0-2 1.5-3 3-3 M18 2.5l1.5-1 M18.5 4.5h2'],
+  ['stored', 'watch room', 1, 'M6 21V8a6 6 0 0 1 12 0v13 M4 21h16 M8.5 13c1-1.5 2.2-2.2 3.5-2.2s2.5.7 3.5 2.2c-1 1.5-2.2 2.2-3.5 2.2s-2.5-.7-3.5-2.2z'],
+  ['charm', 'enslaved shadow', 2, 'M7 21V10a5 5 0 0 1 10 0v11 M10 10h.01 M14 10h.01 M3 15h4 M17 15h4'],
+  ['charm', 'dreadful warg', 5, 'M3 13l6-7 3-3 2 5 7 2-2 4h-6l3 3-3 3H8z M10 10h.01'],
+];
+// The rest of the built spell stones (Claude's round 3 picks the owner kept), for the row.
+const KEPT = [
+  ['spell', 'bless', 'M12 2l1.6 4.4L18 8l-4.4 1.6L12 14l-1.6-4.4L6 8l4.4-1.6z M7 18l-1 3 M12 18v3 M17 18l1 3'],
+  ['spell', 'detect evil', 'M3 15c3-4 6-5.5 9-5.5s6 1.5 9 5.5c-3 4-6 5.5-9 5.5s-6-1.5-9-5.5z M10 15a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M8 9.5C6 8 5.5 6 6 3.5 M16 9.5c2-1.5 2.5-3.5 2-6'],
+  ['stored', 'magic missile', 'M16 4L17.2 6.8L20 8L17.2 9.2L16 12L14.8 9.2L12 8L14.8 6.8z M3 21l7-7 M3 15.5l4-4 M8.5 21l4-4'],
+  ['stored', 'ventriloquate', 'M8 4h13v9h-7l-4 4v-4H8z M3.5 19h.01 M5.5 15.5h.01'],
+  ['stored', 'chill touch', 'M12 2v20 M3.3 7l17.4 10 M3.3 17L20.7 7 M9 4l3 2 3-2 M9 20l3-2 3 2'],
+  ['stored', 'create light', CREATE_LIGHT],
+  ['stored', 'earthquake', 'M3 20l6-10 3 4 3-5 6 11z M1.5 9v4 M22.5 9v4'],
+  ['stored', 'block door', 'M6 3h12v18H6z M3 12h18'],
+  ['stored', 'lightning bolt', 'M15 2L8 11h7l-7 11 M8 22v-5 M8 22l4-3'],
+  ['stored', 'control weather', 'M7 20h9a3.8 3.8 0 0 0 .5-7.6 5 5 0 0 0-9.4 1.5A3.1 3.1 0 0 0 7 20z M13 7.5a4 4 0 0 1 7 3.5 M16.5 2.5v1.5 M21.5 5.5l-1 1 M10.5 4.5l1 1'],
+  ['stored', 'colour spray', 'M12 4l7 13H5z M2 12l6.5-1 M15.5 10l6-3 M16.5 12h5.5 M17 14l5 3'],
+  ['stored', 'charm', 'M4 3.5h16 M7 3.5v8 M17 3.5v8 M12 3.5v3 M10 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M8 18c0-3 1.8-5 4-5s4 2 4 5 M7 11.5l2 2.5 M17 11.5l-2 2.5'],
+  ['stored', 'sleep', 'M4 6h6l-6 7h6 M13 12h6l-6 7h6'],
+  ['stored', 'dispel magic', 'M12 4L14.4 9.6L20 12L14.4 14.4L12 20L9.6 14.4L4 12L9.6 9.6z M3 3l18 18'],
+  ['stored', 'silence', 'M3 5h14v9H9l-4 4v-4H3z M3 3l18 18'],
+  ['stored', 'identify', 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M12 11v6 M12 7.5v.01'],
+  ['stored', 'portal', 'M5 12a7 9.5 0 1 0 14 0a7 9.5 0 1 0 -14 0 M8.5 12a3.5 6 0 1 0 7 0a3.5 6 0 1 0 -7 0'],
+];
+
+// ----------------------------------------------------------- rendering
+const FILLS = [0.82, 0.55, 0.3, 0.68, 0.12, 0.45];
+const COL = { spell: 'var(--g-spell)', stored: 'var(--g-stored)', charm: 'var(--g-charm)', tank: 'var(--g-tank)' };
+let toneMode = 'spell';
+const tone = () => COL[toneMode];
+const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const stone = (d, f, cls = '') =>
+  `<span class="st ${cls}" style="--f:${f}"><span class="ib">${svg(d)}</span><span class="tb"><i></i></span></span>`;
+const small = (d, f) => `${stone(d, f, 's16')}${stone(d, f, 's12')}`;
+const esc = (s) => s.replace(/"/g, '&quot;');
+const picks = {};
+
+function build() {
+  // what changed
+  document.getElementById('chg').innerHTML = BUILT.map(([g, nm, n, d]) =>
+    `<span class="it" style="--c:${COL[g]}"><span class="realbg">${small(d, 0.6)}</span><span class="nm">${nm} ${n}</span></span>`).join('');
+  document.getElementById('gold').innerHTML = `<span style="--c:var(--g-stored);display:contents">${small(BUILT[12][3], 0.6)}</span>`;
+  // the pairs
+  const pg = document.querySelector('.grid[data-g="pair"]');
+  const refs = [['the tank (not a spell)', TANK, 'tank'], ['round 3 shield 2 (built)', R3_SHIELD], ['round 3 armour 1 (built)', R3_ARMOUR], ['your sanctuary', SANCT]]
+    .map(([lb, d, c]) => `<span class="rf" style="--c:${c ? COL[c] : tone()}"><span class="realbg">${small(d, 0.6)}</span>${lb}</span>`).join('');
+  const pp = PAIRS.map(([idea, [sl, sd], [al, ad]], i) => {
+    const n = i + 1, fl = FILLS[i];
+    return `<button class="prop${picks.pair === n ? ' pick' : ''}" data-s="pair" data-n="${n}" title="shield and armour ${n}: ${esc(sl)} / ${esc(al)}">
+      <span class="real realbg">${small(sd, fl)}</span><span class="real realbg">${small(ad, FILLS[i + 1])}</span>
+      <span class="pairbig"><span>${stone(sd, fl, 'big')}<span class="who">shield</span></span><span>${stone(ad, FILLS[i + 1], 'big')}<span class="who">armour</span></span></span>
+      <span class="id">pair ${n}</span><span class="lb">${idea}: <b>shield</b> ${sl}; <b>armour</b> ${al}</span></button>`;
+  }).join('');
+  pg.innerHTML = `<div class="card" id="c-pairs" style="--c:${tone()}">
+    <div class="hd"><span class="chip"></span><h3>shield · armour</h3><span class="tag">also stored</span></div>
+    <div class="why">Shield 1560 s, “You feel protected.” Armour 1100 s, “A blue transparent wall slowly appears around you.” For comparison (not proposals):</div>
+    <div class="refs">${refs}</div>
+    <div class="props pairs">${pp}</div>
+    <div class="mine">Current: round 3’s <b>shield-2</b> and <b>armour-1</b> stay built until you pick a pair.</div></div>`;
+  // the other items
+  const ig = document.querySelector('.grid[data-g="item"]');
+  ig.innerHTML = ITEMS.map(([id, name, also, note, cur, rfs, props, why]) => {
+    const all = cur ? [[cur[0], cur[1], 0], ...props.map((p, i) => [p[0], p[1], i + 1])] : props.map((p, i) => [p[0], p[1], i + 1]);
+    const ps = all.map(([lb, d, n], i) => {
+      const fl = FILLS[i];
+      const key = n === 0 ? 'current' : n;
+      return `<button class="prop${n === 0 ? ' cur' : ''}${picks[id] === key ? ' pick' : ''}" data-s="${id}" data-n="${key}" title="${name} ${key}: ${esc(lb)}">
+        ${n === 0 ? '<span class="flag">current</span>' : ''}
+        <span class="real realbg">${small(d, fl)}</span>${stone(d, fl, 'big')}
+        <span class="id">${n === 0 ? 'current' : `${id}-${n}`}</span><span class="lb">${lb}</span></button>`;
+    }).join('');
+    const rf = rfs.map(([lb, d]) => `<span class="rf"><span class="realbg">${small(d, 0.6)}</span>${lb}</span>`).join('');
+    const tag = also ? `<span class="tag">${also}</span>` : '';
+    return `<div class="card" id="c-${id}" style="--c:${tone()}">
+      <div class="hd"><span class="chip"></span><h3>${name}</h3>${tag}</div>
+      <div class="why">${note}</div>${rf ? `<div class="refs">For comparison: ${rf}</div>` : ''}
+      <div class="props${cur ? ' six' : ''}">${ps}</div>
+      <div class="mine">Notes: ${why}.</div></div>`;
+  }).join('');
+  drawRow();
+}
+const CURD = { strength: R3_STRENGTH, shroud: R3_SHROUD, 'protection-from-evil': R3_PFE };
+function drawRow() {
+  const pn = picks.pair;
+  const sh = pn ? PAIRS[pn - 1][1][1] : R3_SHIELD, ar = pn ? PAIRS[pn - 1][2][1] : R3_ARMOUR;
+  const open = ITEMS.map(([id, , , , , , props]) => {
+    const k = picks[id];
+    return ['spell', k && k !== 'current' ? props[k - 1][1] : CURD[id]];
+  });
+  const ent = [
+    ...BUILT.filter((b) => b[0] === 'spell').map((b) => [b[0], b[3]]),
+    ['spell', sh], ['spell', ar], ...open,
+    ...KEPT.filter((k) => k[0] === 'spell').map((k) => [k[0], k[2]]),
+    ...BUILT.filter((b) => b[0] !== 'spell').map((b) => [b[0], b[3]]),
+    ...KEPT.filter((k) => k[0] !== 'spell').map((k) => [k[0], k[2]]),
+  ];
+  const html = ent.map(([g, d], i) => `<span style="--c:${COL[g]};display:contents">${stone(d, FILLS[i % 5])}</span>`).join('');
+  for (const z of ['16', '12', '24']) document.getElementById(`row${z}`).innerHTML = html;
+  const ans = [];
+  if (picks.pair) ans.push(`shield and armour ${picks.pair}`);
+  for (const [id, name] of ITEMS) if (picks[id] !== undefined) ans.push(`${name} ${picks[id]}`);
+  document.getElementById('answer').textContent = ans.length ? ans.join(', ') : '(none yet)';
+}
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('.prop'); if (!b) return;
+  const id = b.dataset.s, n = b.dataset.n === 'current' ? 'current' : +b.dataset.n;
+  if (picks[id] === n) delete picks[id]; else picks[id] = n;
+  document.querySelectorAll(`.prop[data-s="${id}"]`).forEach((x) => x.classList.toggle('pick', String(picks[id]) === x.dataset.n));
+  drawRow();
+});
+document.getElementById('tone').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#tone button').forEach((x) => x.classList.toggle('on', x === b));
+  toneMode = b.dataset.v;
+  build();
+});
+document.getElementById('theme').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#theme button').forEach((x) => x.classList.toggle('on', x === b));
+  if (b.dataset.v) document.documentElement.dataset.theme = b.dataset.v; else delete document.documentElement.dataset.theme;
+});
+build();
+</script>
+</body>
+</html>
