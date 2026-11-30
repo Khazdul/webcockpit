@@ -171,6 +171,10 @@ list of its characters, and the server sees only encrypted blobs.
   at 5 s, like Comm and timers); off play a write notes `character` and is
   pushed 5 s later. A pulled change is noted (`noteSynced('character')`)
   for the pages of part C.
+  *Amended by stage 88 (ADR 0152 addendum of 2026-11-30): a `character`
+  write notes at 5 s in play too (the writes are rare), and the end of the
+  live game connection asks for a sync 5 s later, so a record written when
+  MUME closes the connection is pushed while the cockpit stays the view.*
 
 ## Addendum (2026-11-29): %P measured live
 
