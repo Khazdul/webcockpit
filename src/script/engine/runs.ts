@@ -2,7 +2,7 @@
 // and replace a range of text (substitute). Runs follow the Line contract:
 // sorted, non-overlapping, default-style gaps, adjacent equal runs merged.
 
-import type { StyleRun } from '../../core/types';
+import type { StyleRun, XmlSpan } from '../../core/types';
 import { type Style, isDefaultStyle, pushRun } from './color';
 
 /** The style at `pos` (a copy without range), or {} in a gap. */
@@ -82,4 +82,20 @@ export function splice(
     else if (r.end > end) pushRun(out, { ...r, start: end + delta, end: r.end + delta });
   }
   return { text: text.slice(0, start) + ins + text.slice(end), runs: out };
+}
+
+/**
+ * The `link` spans of `tags` that a substitution of `[start, end)` leaves
+ * whole: those before it as they are, those after it moved by `delta`.
+ * A link the substitution touches, and every other kind of span, is dropped
+ * (ADR 0187).
+ */
+export function keepLinks(tags: readonly XmlSpan[], start: number, end: number, delta: number): XmlSpan[] {
+  const out: XmlSpan[] = [];
+  for (const t of tags) {
+    if (t.tag !== 'link') continue;
+    if (t.end <= start) out.push(t);
+    else if (t.start >= end) out.push({ ...t, start: t.start + delta, end: t.end + delta });
+  }
+  return out;
 }

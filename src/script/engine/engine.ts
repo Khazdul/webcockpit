@@ -25,7 +25,7 @@
 // runaway #N repeats.
 
 import type { Bus } from '../../core/bus';
-import { type BusEvents, type Line, type StyleRun, isPrivateGmcp, nowUs } from '../../core/types';
+import { type BusEvents, type Line, type StyleRun, type XmlSpan, isPrivateGmcp, nowUs } from '../../core/types';
 import { type CommandEntry, resolveCommand, scriptCommandArgs } from '../commands';
 import { checkBraces, parseProfile } from '../doc';
 import { parseColored } from './color';
@@ -35,7 +35,7 @@ import { GateCache } from './gate';
 import { type CompiledPattern, argsFrom, compilePattern, globalRe, isOneLine, matchPattern, wholeArgs } from './pattern';
 import { CLASS_OF, MESSAGE_CLASSES, type MessageClass, type Report, type ReportItem, type ReportStateRow, resolveMessageClass } from './report';
 import type { Style } from './color';
-import { overlay, splice, styleAt } from './runs';
+import { keepLinks, overlay, splice, styleAt } from './runs';
 import {
   DEFAULT_PRIORITY,
   DefineError,
@@ -1167,6 +1167,8 @@ export class ScriptEngine {
     let runs: StyleRun[] = line.runs;
     let changed = false;
     let substituted = false;
+    // A substituted line keeps only the links it leaves whole (ADR 0187).
+    let tags: XmlSpan[] = line.tags;
     // Each substitute sees the text as the ones before it left it, so the
     // jump table is dropped as soon as the text changes.
     const subGate = this.gates.gate(subs);
@@ -1186,6 +1188,7 @@ export class ScriptEngine {
         const col = parseColored(rep, styleAt(runs, m.index));
         const start = m.index;
         const out = splice(text, runs, start, start + m[0].length, col.text, col.runs);
+        if (tags.length > 0) tags = keepLinks(tags, start, start + m[0].length, col.text.length - m[0].length);
         text = out.text;
         runs = out.runs;
         changed = substituted = true;
@@ -1221,7 +1224,7 @@ export class ScriptEngine {
       }
     }
     if (!changed) return line;
-    return { ...line, text, runs, tags: substituted ? [] : line.tags };
+    return { ...line, text, runs, tags: substituted && tags === line.tags ? [] : tags };
   }
 
   private globalFor(c: CompiledPattern): RegExp {
