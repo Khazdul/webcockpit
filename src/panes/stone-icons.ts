@@ -1,6 +1,7 @@
 // The stones' own icons (stage 77 H8, ADR 0166 addendum 34): the owner's
-// picks of `notes/research/stone-icons/picks.md` (rounds 1–2), taken from
-// the round pages exactly (`round1.html`, `round2.html`: the same 24 × 24
+// picks of `notes/research/stone-icons/picks.md` (rounds 1–2), and Claude's
+// of `picks3.md` (round 3, the spells and charmies of stage 86), taken from
+// the round pages exactly (`round1.html`–`round3.html`: the same 24 × 24
 // view box, one path `d`, drawn as a stroke like the rest of `icons.ts`).
 //
 //   STONE_ICONS       the picked paths that are not already in `icons.ts`
@@ -8,7 +9,11 @@
 //   HERB_STONE        a herblore (the catalogue key) → its pick, every phase
 //   FLAG_STONE        a GMCP flag that is a stone → its pick
 //   GENERIC_STONE     the generic icon of each group, for the rest
-//   affectStoneIcon, herbStoneIcon, flagStoneIcon   the lookups
+//   SPELL_STONE       a spell, active or stored (one icon) → its pick (round 3)
+//   CHARM_STONE       a known charmie → its pick (round 3)
+//   GENERIC_SPELL_STONE   the generics of spells, stored spells, charmies
+//   affectStoneIcon, herbStoneIcon, flagStoneIcon,
+//   spellStoneIcon, charmStoneIcon   the lookups
 //
 // A pick marked `confirmed: false` is an affect the app does not recognise
 // yet (picks.md, "Not recognised yet"): it keeps its group's generic icon
@@ -145,6 +150,104 @@ export const STONE_ICONS = {
   'st-generic-herb': 'M10 2.5h4 M10.5 2.5v5a7 7 0 1 0 3 0v-5 M9 16c0-2 2-4 6-4 0 3-2 4-6 4z',
   /** The generic flag, flag 4: a question mark (no flag reaches it today). */
   'st-generic-flag': 'M9 9a3 3 0 1 1 4 2.8c-1 .5-1 1.2-1 2.2 M12 18h.01',
+
+  // ------------------------------------------- spells (stage 86, round 3)
+  /** breath of briskness 1: fast-forward chevrons. */
+  'st-sp-breath-of-briskness': 'M4 6l7 6-7 6 M13 6l7 6-7 6',
+  /** shield 2: a shield with a spark. */
+  'st-sp-shield': 'M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z M12 7.9L13.08 10.42L15.6 11.5L13.08 12.58L12 15.1L10.92 12.58L8.4 11.5L10.92 10.42z',
+  /** armour 1: a wall of bricks. */
+  'st-sp-armour': 'M3 5h18v14H3z M3 12h18 M9 5v7 M15 12v7',
+  /** strength 3: an anvil. */
+  'st-sp-strength': 'M3 6h15l3 2v1h-4c-1 2-3 3-5 3v4h3v4H7v-4h3v-4C7 12 4 10 3 6z',
+  /** detect magic 1: a lens on a spark. */
+  'st-sp-detect-magic':
+    'M4 10.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0 M15.3 15.3L20 20 M10.5 6.9L11.58 9.42L14.1 10.5L11.58 11.58L10.5 14.1L9.42 11.58L6.9 10.5L9.42 9.42z',
+  /** bless 1: a star shining down. */
+  'st-sp-bless': 'M12 2l1.6 4.4L18 8l-4.4 1.6L12 14l-1.6-4.4L6 8l4.4-1.6z M7 18l-1 3 M12 18v3 M17 18l1 3',
+  /** detect evil 2: an eye under horns. */
+  'st-sp-detect-evil':
+    'M3 15c3-4 6-5.5 9-5.5s6 1.5 9 5.5c-3 4-6 5.5-9 5.5s-6-1.5-9-5.5z M10 15a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M8 9.5C6 8 5.5 6 6 3.5 M16 9.5c2-1.5 2.5-3.5 2-6',
+  /** sense life 1: a heartbeat. */
+  'st-sp-sense-life': 'M2 12h5l2-6 4 12 2-6h7',
+  /** shroud 1: bands of mist. */
+  'st-sp-shroud': 'M4 6h11 M9 10h11 M4 14h11 M9 18h11',
+  /** night vision 3: an owl's face. */
+  'st-sp-night-vision':
+    'M4.5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0 M12.5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0 M8 12h.01 M16 12h.01 M11 17l1 2 1-2 M5 5.5l3 3 M19 5.5l-3 3',
+  /** protection from evil 4: a righteous sword. */
+  'st-sp-protection-from-evil': 'M12 3v13 M8.5 16h7 M12 16v5 M6 6L4.5 4.5 M18 6l1.5-1.5 M4 11h2 M18 11h2',
+  /** magic missile 1: a spark with a trail. */
+  'st-sp-magic-missile': 'M16 4L17.2 6.8L20 8L17.2 9.2L16 12L14.8 9.2L12 8L14.8 6.8z M3 21l7-7 M3 15.5l4-4 M8.5 21l4-4',
+  /** ventriloquate 1: a voice from over there. */
+  'st-sp-ventriloquate': 'M8 4h13v9h-7l-4 4v-4H8z M3.5 19h.01 M5.5 15.5h.01',
+  /** detect invisibility 4: a half-seen figure. */
+  'st-sp-detect-invisibility': 'M9.5 6a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M6 20c0-4 2.5-7 6-7 M15 14h.01 M17 16.8h.01 M18 20h.01',
+  /** create light 2: a candle. */
+  'st-sp-create-light': 'M9 11h6v10H9z M12 11V9 M12 3c-1.5 2-2 3-2 4a2 2 0 0 0 4 0c0-1-.5-2-2-4z',
+  /** locate magic 2: a map pin with a spark. */
+  'st-sp-locate-magic':
+    'M12 21.5s-6.5-5.7-6.5-11.5a6.5 6.5 0 0 1 13 0c0 5.8-6.5 11.5-6.5 11.5z M12 7L12.9 9.1L15 10L12.9 10.9L12 13L11.1 10.9L9 10L11.1 9.1z',
+  /** burning hands 2: a flame in a cupped hand. */
+  'st-sp-burning-hands': 'M3 14c2 4 5 6 9 6s7-2 9-6 M12 15.5c-2.5 0-3.5-1.5-3.5-3.5 0-2.5 3.5-3.5 3.5-7 2 2 3.5 3.5 3.5 7 0 2-1 3.5-3.5 3.5z',
+  /** find the path 1: a signpost. */
+  'st-sp-find-the-path': 'M12 3v18 M12 5h7l2 2.5-2 2.5h-7 M12 12H5l-2 2.5L5 17h7',
+  /** locate 1: a crosshair. */
+  'st-sp-locate':
+    'M4.5 12a7.5 7.5 0 1 0 15 0a7.5 7.5 0 1 0 -15 0 M12 2v3.5 M12 18.5V22 M2 12h3.5 M18.5 12H22 M10.5 12a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0',
+  /** call familiar 1: birds in flight. */
+  'st-sp-call-familiar': 'M2 12c3.5-1.5 6.5-.5 9 3.5 2.5-4 5.5-5 9-3.5 M12 6c1.5-.7 3-.2 4 1.5 1-1.7 2.5-2.2 4-1.5',
+  /** shocking grasp 4: a gripping hand, a bolt. */
+  'st-sp-shocking-grasp': 'M17 4.5a8.5 8.5 0 1 0 0 15 M14 7l-3.5 5h4.5l-3.5 5',
+  /** earthquake 2: a shaking mountain. */
+  'st-sp-earthquake': 'M3 20l6-10 3 4 3-5 6 11z M1.5 9v4 M22.5 9v4',
+  /** teleport 2: a figure dissolving. */
+  'st-sp-teleport':
+    'M6.8 6a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0 -4.4 0 M4.5 18c0-3.2 2-5.5 4.5-5.5 M14 7h.01 M17 10h.01 M14.5 14h.01 M19 15h.01 M13 18.5h.01 M18 19.5h.01',
+  /** block door 1: a barred door. */
+  'st-sp-block-door': 'M6 3h12v18H6z M3 12h18',
+  /** lightning bolt 1: a striking bolt. */
+  'st-sp-lightning-bolt': 'M15 2L8 11h7l-7 11 M8 22v-5 M8 22l4-3',
+  /** control weather 1: a sun behind a cloud. */
+  'st-sp-control-weather':
+    'M7 20h9a3.8 3.8 0 0 0 .5-7.6 5 5 0 0 0-9.4 1.5A3.1 3.1 0 0 0 7 20z M13 7.5a4 4 0 0 1 7 3.5 M16.5 2.5v1.5 M21.5 5.5l-1 1 M10.5 4.5l1 1',
+  /** colour spray 2: a prism. */
+  'st-sp-colour-spray': 'M12 4l7 13H5z M2 12l6.5-1 M15.5 10l6-3 M16.5 12h5.5 M17 14l5 3',
+  /** locate life 4: a sweep finds a figure. */
+  'st-sp-locate-life':
+    'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M12 12l6.4-6.4 M6.6 13.5a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0 -2.8 0 M5.8 18c0-1.6 1-2.4 2.2-2.4s2.2.8 2.2 2.4',
+  /** call lightning 1: a cloud and its bolt. */
+  'st-sp-call-lightning': 'M7 15h10a3.8 3.8 0 0 0 .6-7.6A5.3 5.3 0 0 0 7.2 6.5 4.3 4.3 0 0 0 7 15z M13 15l-3 4h4l-2 3',
+  /** enchant 1: a sword with a spark. */
+  'st-sp-enchant': 'M20 4L9.5 14.5 M7 12l5 5 M9.5 14.5L4 20 M18 13.5L19.05 15.95L21.5 17L19.05 18.05L18 20.5L16.95 18.05L14.5 17L16.95 15.95z',
+  /** scry 1: a palantír. */
+  'st-sp-scry': 'M5 10a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M7.5 16l-1.5 5h12l-1.5-5 M8.5 8a4 4 0 0 1 3-3',
+  /** charm 2: puppet strings. */
+  'st-sp-charm':
+    'M4 3.5h16 M7 3.5v8 M17 3.5v8 M12 3.5v3 M10 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M8 18c0-3 1.8-5 4-5s4 2 4 5 M7 11.5l2 2.5 M17 11.5l-2 2.5',
+  /** fireball 1: a ball of fire in flight. */
+  'st-sp-fireball': 'M10 9a5 5 0 1 0 10 0a5 5 0 1 0 -10 0 M11 13.5c-3 2-5 5-6.5 8 M10 9.5c-3 1-5.5 2.5-7 4.5 M15.5 15c-1 3-3 5-5.5 6.5',
+  /** dispel magic 1: a spark struck through. */
+  'st-sp-dispel-magic': 'M12 4L14.4 9.6L20 12L14.4 14.4L12 20L9.6 14.4L4 12L9.6 9.6z M3 3l18 18',
+  /** magic blast 3: a shockwave. */
+  'st-sp-magic-blast':
+    'M9.5 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0 M7.5 7.5a7 7 0 0 0 0 9 M16.5 7.5a7 7 0 0 1 0 9 M4.5 4a12 12 0 0 0 0 16 M19.5 4a12 12 0 0 1 0 16',
+  /** watch room 2: a house with an eye. */
+  'st-sp-watch-room': 'M3 11l9-7 9 7 M5 10v10h14V10 M8.5 15c1-1.5 2.2-2.2 3.5-2.2s2.5.7 3.5 2.2c-1 1.5-2.2 2.2-3.5 2.2s-2.5-.7-3.5-2.2z',
+  /** silence 2: a speech bubble struck. */
+  'st-sp-silence': 'M3 5h14v9H9l-4 4v-4H3z M3 3l18 18',
+  /** identify 2: an i in a ring. */
+  'st-sp-identify': 'M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M12 11v6 M12 7.5v.01',
+  /** portal 1: an oval gate. */
+  'st-sp-portal': 'M5 12a7 9.5 0 1 0 14 0a7 9.5 0 1 0 -14 0 M8.5 12a3.5 6 0 1 0 7 0a3.5 6 0 1 0 -7 0',
+
+  // ------------------------------------------------ charmies (round 3)
+  /** enslaved shadow 1: a ghost. */
+  'st-ch-enslaved-shadow': 'M6 21V10a6 6 0 0 1 12 0v11l-2-2-2 2-2-2-2 2-2-2z M10 10h.01 M14 10h.01',
+  /** wood elf 1: a bow and arrow. */
+  'st-ch-wood-elf': 'M6 3c8 3 8 15 0 18 M6 3v18 M3 12h16 M16 9l3 3-3 3',
+  /** dreadful warg 1: a wolf's head. */
+  'st-ch-dreadful-warg': 'M4 4l4 5h8l4-5v8l-3 5-5 4-5-4-3-5z M9 13h.01 M15 13h.01',
 } as const;
 
 export type StoneIconName = keyof typeof STONE_ICONS;
@@ -288,17 +391,69 @@ export function unconfirmedAffects(): string[] {
 }
 
 // ------------------------------------------------- spells, stored, charmies
-// Stage 86 (spells as stones): the Spells pane's own groups as stones. The
-// picks land in SPELL_STONE and CHARM_STONE (stage 86 part I, the round 3
-// page `notes/research/stone-icons/round3.html`); until then the generics.
+// Stage 86 (spells as stones): the Spells pane's own groups as stones.
+// SPELL_STONE and CHARM_STONE hold Claude's picks of the round 3 page
+// (`notes/research/stone-icons/round3.html`, `picks3.md`), pending the
+// owner's choice. Four picks reuse an icon already drawn: chill touch the
+// debuff's snowflake, store the Stored group's held spark, sleep the slept
+// flag's Zz, and the generic charmie (charmie 1) the Spells pane's heart.
 
 /** A spell (the Spells group and Stored: one icon per spell name, lower case) → its pick. */
-export const SPELL_STONE: Readonly<Record<string, StonePick>> = {};
+export const SPELL_STONE: Readonly<Record<string, StonePick>> = {
+  // the timed spells (sanctuary has its own stone)
+  'breath of briskness': { icon: 'st-sp-breath-of-briskness', pick: 'breath-of-briskness-1' },
+  shield: { icon: 'st-sp-shield', pick: 'shield-2' },
+  armour: { icon: 'st-sp-armour', pick: 'armour-1' },
+  strength: { icon: 'st-sp-strength', pick: 'strength-3' },
+  'detect magic': { icon: 'st-sp-detect-magic', pick: 'detect-magic-1' },
+  bless: { icon: 'st-sp-bless', pick: 'bless-1' },
+  'detect evil': { icon: 'st-sp-detect-evil', pick: 'detect-evil-2' },
+  'sense life': { icon: 'st-sp-sense-life', pick: 'sense-life-1' },
+  shroud: { icon: 'st-sp-shroud', pick: 'shroud-1' },
+  'night vision': { icon: 'st-sp-night-vision', pick: 'night-vision-3' },
+  'protection from evil': { icon: 'st-sp-protection-from-evil', pick: 'protection-from-evil-4' },
+  // the storable spells that are not timed spells
+  'magic missile': { icon: 'st-sp-magic-missile', pick: 'magic-missile-1' },
+  ventriloquate: { icon: 'st-sp-ventriloquate', pick: 'ventriloquate-1' },
+  'detect invisibility': { icon: 'st-sp-detect-invisibility', pick: 'detect-invisibility-4' },
+  'chill touch': { icon: 'st-chill-touch', pick: 'chill-touch-1' },
+  'create light': { icon: 'st-sp-create-light', pick: 'create-light-2' },
+  'locate magic': { icon: 'st-sp-locate-magic', pick: 'locate-magic-2' },
+  'burning hands': { icon: 'st-sp-burning-hands', pick: 'burning-hands-2' },
+  'find the path': { icon: 'st-sp-find-the-path', pick: 'find-the-path-1' },
+  locate: { icon: 'st-sp-locate', pick: 'locate-1' },
+  'call familiar': { icon: 'st-sp-call-familiar', pick: 'call-familiar-1' },
+  'shocking grasp': { icon: 'st-sp-shocking-grasp', pick: 'shocking-grasp-4' },
+  earthquake: { icon: 'st-sp-earthquake', pick: 'earthquake-2' },
+  teleport: { icon: 'st-sp-teleport', pick: 'teleport-2' },
+  'block door': { icon: 'st-sp-block-door', pick: 'block-door-1' },
+  'lightning bolt': { icon: 'st-sp-lightning-bolt', pick: 'lightning-bolt-1' },
+  'control weather': { icon: 'st-sp-control-weather', pick: 'control-weather-1' },
+  store: { icon: 'stored', pick: 'store-1' },
+  'colour spray': { icon: 'st-sp-colour-spray', pick: 'colour-spray-2' },
+  'locate life': { icon: 'st-sp-locate-life', pick: 'locate-life-4' },
+  'call lightning': { icon: 'st-sp-call-lightning', pick: 'call-lightning-1' },
+  enchant: { icon: 'st-sp-enchant', pick: 'enchant-1' },
+  scry: { icon: 'st-sp-scry', pick: 'scry-1' },
+  charm: { icon: 'st-sp-charm', pick: 'charm-2' },
+  sleep: { icon: 'slept', pick: 'sleep-1' },
+  fireball: { icon: 'st-sp-fireball', pick: 'fireball-1' },
+  'dispel magic': { icon: 'st-sp-dispel-magic', pick: 'dispel-magic-1' },
+  'magic blast': { icon: 'st-sp-magic-blast', pick: 'magic-blast-3' },
+  'watch room': { icon: 'st-sp-watch-room', pick: 'watch-room-2' },
+  silence: { icon: 'st-sp-silence', pick: 'silence-2' },
+  identify: { icon: 'st-sp-identify', pick: 'identify-2' },
+  portal: { icon: 'st-sp-portal', pick: 'portal-1' },
+};
 
 /** A charmie (its name, lower case: `enslaved shadow`, `wood elf`, …) → its pick. */
-export const CHARM_STONE: Readonly<Record<string, StonePick>> = {};
+export const CHARM_STONE: Readonly<Record<string, StonePick>> = {
+  'enslaved shadow': { icon: 'st-ch-enslaved-shadow', pick: 'enslaved-shadow-1' },
+  'wood elf': { icon: 'st-ch-wood-elf', pick: 'wood-elf-1' },
+  'dreadful warg': { icon: 'st-ch-dreadful-warg', pick: 'dreadful-warg-1' },
+};
 
-/** The generic icon of the Spells pane's groups as stones. */
+/** The generic icon of the Spells pane's groups as stones: the sparkle; the charmie heart (charmie 1). */
 export const GENERIC_SPELL_STONE = {
   spell: 'spell',
   stored: 'spell',
