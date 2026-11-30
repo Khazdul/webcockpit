@@ -320,6 +320,60 @@ describe('LastPush (prepare and fire)', () => {
     expect(lp.fire()).toBe(0);
     expect(sent).toEqual([]);
   });
+
+  it('starts the preparation from an idle callback after the delay; one wait for a burst; a clear drops a waiting one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const idle: (() => void)[] = [];
+    const prepare = vi.fn(async (): Promise<PreparedPush[]> => []);
+    const lp = new LastPush({ prepare, active: () => true, played: () => null, fetch: () => {}, delayMs: 1000, idle: (fn) => idle.push(fn) });
+    lp.noted('comm');
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(idle).toHaveLength(1);
+    expect(prepare).not.toHaveBeenCalled();
+    lp.noted('timers'); // waiting for idle: no second timer
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(idle).toHaveLength(1);
+    idle.shift()!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    lp.noted('comm');
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(idle).toHaveLength(1);
+    lp.clear(); // the game left while it waited
+    idle.shift()!();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    lp.noted('comm'); // and a later write schedules again
+    await vi.advanceTimersByTimeAsync(1100);
+    expect(idle).toHaveLength(1);
+  });
+
+  it('a Comm piece sealed over the budget is not wanted again in the same game; a smaller piece and a new game are', async () => {
+    const day = utcDay(Date.now());
+    const sizes: Record<string, number> = { [day]: 70 * 1024, [`${day}.2`]: 5000 };
+    const asked: string[][] = [];
+    const prepare = vi.fn(async (_k: readonly string[], o: { want: (kind: PreparedPush['kind'], key: string) => boolean }): Promise<PreparedPush[]> => {
+      const keys = [day, `${day}.2`, '2026-01-01'].filter((k) => o.want('comm', k));
+      asked.push(keys);
+      return keys.map((key) => ({ kind: 'comm' as const, key, serverId: key, baseRev: 1, blob: new Uint8Array(sizes[key] ?? 10) }));
+    });
+    const lp = new LastPush({ prepare, active: () => true, played: () => null, fetch: () => {}, idle: (fn) => fn() });
+    await lp.prepare();
+    expect(asked[0]).toEqual([day, `${day}.2`]); // other days are never wanted
+    expect(lp.skipped()).toEqual([day]);
+    expect(lp.requests().map((r) => r.key)).toEqual([`${day}.2`]);
+    // The next preparation does not even ask for the big piece; a fire keeps that (the same game).
+    await lp.prepare();
+    expect(asked[1]).toEqual([`${day}.2`]);
+    lp.fire();
+    await lp.prepare();
+    expect(asked[2]).toEqual([`${day}.2`]);
+    // The game left (clear): the next game measures it again.
+    lp.clear();
+    await lp.prepare();
+    expect(asked[3]).toEqual([day, `${day}.2`]);
+    expect(LAST_PUSH_BUDGET).toBeLessThan(70 * 1024);
+  });
 });
 
 // --- The page (runtime.ts) ---

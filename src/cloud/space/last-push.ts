@@ -21,7 +21,11 @@
 // popup).
 //
 // On the game path (a Comm append, a timers save): a set test, a flag test
-// and at most one timer.
+// and at most one timer. The preparation itself starts when the page is
+// idle after the delay (`requestIdleCallback`, at most 2 s later; a
+// `setTimeout` where there is none), and a Comm piece whose sealed body was
+// over the budget once is not hashed or sealed again in the same game: it
+// only grows, and it could never go (ADR 0184, "Addendum: cost in play").
 
 import type { SyncKind } from '../../../shared/cloud/api.ts';
 import { characterKey } from '../../gmcp/character-record';
@@ -35,6 +39,26 @@ export const LAST_PUSH_KINDS: readonly SyncKind[] = ['character', 'timers', 'set
 export const LAST_PUSH_DELAY_MS = 4000;
 /** The body bytes kept ready at most (the browsers' keepalive budget is 64 KiB per page). */
 export const LAST_PUSH_BUDGET = 60 * 1024;
+/** The longest wait for an idle moment after the delay (ms). */
+export const LAST_PUSH_IDLE_TIMEOUT_MS = 2000;
+
+/** Runs `fn` when the page is idle (`requestIdleCallback` with a timeout; else a macrotask). */
+export function whenIdle(fn: () => void): void {
+  const w = globalThis as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => unknown };
+  if (typeof w.requestIdleCallback === 'function') w.requestIdleCallback(fn, { timeout: LAST_PUSH_IDLE_TIMEOUT_MS });
+  else setTimeout(fn, 0);
+}
+
+/**
+ * The e2e's probe (`window.__wcLastPushProbe`, never set by the app):
+ * `off` prepares nothing, `measure` puts a `performance.measure`
+ * (`wc-last-push-prepare`) around each preparation.
+ */
+interface LastPushProbe {
+  off?: boolean;
+  measure?: boolean;
+}
+const probe = (): LastPushProbe | undefined => (globalThis as { __wcLastPushProbe?: LastPushProbe }).__wcLastPushProbe;
 
 /** One request ready to go. */
 export interface LastRequest {
@@ -89,6 +113,8 @@ export interface LastPushOptions {
   fetch?: KeepaliveFetch;
   delayMs?: number;
   budget?: number;
+  /** Runs the preparation when the page is idle after the delay (default `whenIdle`). */
+  idle?: (fn: () => void) => void;
 }
 
 /** The prepared last push of a page (wired by `PageSync.start`). */
@@ -101,6 +127,12 @@ export class LastPush {
   /** A write came during a preparation: one more after it. */
   private again = false;
   private stopped = false;
+  /**
+   * Today's Comm pieces whose sealed body was over the budget at a
+   * preparation of this game: left out of the next ones before anything is
+   * hashed (a piece only grows during its day). Forgotten on `clear`.
+   */
+  private readonly tooBig = new Set<string>();
   private readonly now: () => number;
 
   constructor(private readonly o: LastPushOptions) {
@@ -116,10 +148,20 @@ export class LastPush {
 
   private schedule(): void {
     if (this.timer || !this.o.active()) return;
+    const epoch = this.epoch;
     this.timer = setTimeout(() => {
-      this.timer = null;
-      void this.prepare();
+      // Still "scheduled" until the idle callback runs: a write meanwhile starts no second timer.
+      (this.o.idle ?? whenIdle)(() => {
+        if (epoch !== this.epoch) return; // cleared (or fired) meanwhile: `clear` reset the timer
+        this.timer = null;
+        void this.prepare();
+      });
     }, this.o.delayMs ?? LAST_PUSH_DELAY_MS);
+  }
+
+  /** Today's Comm pieces left out as too big (tests). */
+  skipped(): readonly string[] {
+    return [...this.tooBig];
   }
 
   /** The requests ready now (tests, the e2e). */
@@ -130,19 +172,27 @@ export class LastPush {
   /** Makes the requests ready now. */
   async prepare(): Promise<void> {
     if (this.stopped || !this.o.active()) return;
+    const pr = probe();
+    if (pr?.off) return;
     const epoch = this.epoch;
     this.preparing = true;
     this.again = false;
+    const budget = this.o.budget ?? LAST_PUSH_BUDGET;
+    const t0 = pr?.measure ? performance.now() : 0;
     try {
       const now = this.now();
-      const prepared = await this.o.prepare(LAST_PUSH_KINDS, { want: (kind, key) => kind !== 'comm' || isToday(key, now) });
+      for (const key of this.tooBig) if (!isToday(key, now)) this.tooBig.delete(key); // a new day
+      const want = (kind: SyncKind, key: string): boolean => kind !== 'comm' || (isToday(key, now) && !this.tooBig.has(key));
+      const prepared = await this.o.prepare(LAST_PUSH_KINDS, { want });
       if (epoch === this.epoch && !this.stopped && this.o.active()) {
-        this.ready = lastRequests(prepared, { played: this.o.played(), now, ...(this.o.budget !== undefined ? { budget: this.o.budget } : {}) });
+        for (const p of prepared) if (p.kind === 'comm' && p.blob.byteLength > budget) this.tooBig.add(p.key);
+        this.ready = lastRequests(prepared, { played: this.o.played(), now, budget });
       }
     } catch {
       // A local port failed: nothing is ready; the next write tries again.
     } finally {
       this.preparing = false;
+      if (pr?.measure) performance.measure('wc-last-push-prepare', { start: t0, end: performance.now() });
     }
     if (this.again) {
       this.again = false;
@@ -157,7 +207,7 @@ export class LastPush {
    */
   fire(): number {
     const reqs = this.ready;
-    this.clear();
+    this.drop();
     if (this.stopped || !reqs.length || !this.o.active()) return 0;
     const f = this.o.fetch ?? (globalThis.fetch?.bind(globalThis) as KeepaliveFetch | undefined);
     if (!f) return 0;
@@ -174,8 +224,14 @@ export class LastPush {
     return n;
   }
 
-  /** Drops what is ready and a preparation in flight (the game left, Log out). */
+  /** Drops what is ready and a preparation in flight (the game left, Log out); the next game measures its Comm again. */
   clear(): void {
+    this.drop();
+    this.tooBig.clear();
+  }
+
+  /** Drops what is ready and a preparation in flight (a fire: the same game goes on). */
+  private drop(): void {
     this.epoch++;
     this.ready = [];
     if (this.timer) clearTimeout(this.timer);

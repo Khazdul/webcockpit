@@ -208,7 +208,8 @@ export class SyncEngine {
    * Dirty: the local hash differs from the record's, or there is no
    * record; an item whose record is not `synced` (held, newer,
    * unreadable, full) or whose body cannot be hashed is left out. `want`
-   * picks the local keys before anything is hashed.
+   * picks the local keys before anything is hashed. It yields to the game
+   * between kinds and between the items it hashes.
    *
    * The records are read before the local items, as a sync's round does:
    * a base rev is never newer than the local copy it is sent with, so a
@@ -225,8 +226,10 @@ export class SyncEngine {
       if (!spec) continue;
       if (!first) await this.yieldToGame();
       first = false;
+      let items = 0;
       for (const li of await this.local.list(kind)) {
         if (o.want && !o.want(kind, li.key)) continue;
+        if (items++ > 0) await this.yieldToGame(); // between items too: one Comm piece's hash and seal at a time
         const sid = await this.codec.serverId(kind, li.key);
         const rec = recs.get(recId(kind, sid)) ?? null;
         if (rec && rec.state !== 'synced') continue;
