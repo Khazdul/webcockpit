@@ -92,7 +92,7 @@
 | 86 | Spells as stones in the Character pane (Auto / Always / Off) | Done, released 0.28.0 and 0.28.1 (2026-11-30) on the owner's word ("Det här blir bra. Publicera."); his icon picks from rounds 3 and 4. ADR 0182 | `docs/stages/86-spells-as-stones.md` |
 | 87 | A new Default layout (Character, Group, Map, Spells, Comm; Spells and Statistics off) | Done, released 0.29.0 (2026-11-30) on the owner's word; ADR 0183 with addendum 1 | `docs/stages/87-default-layout.md` |
 | 88 | Sync on the game connection's end (a character write and the disconnect push at 5 s in play) | Released 0.29.1 (2026-11-30) on the owner's word; the owner verified it live (2026-11-30). ADR 0152 addendum (2026-11-30) | `docs/stages/88-sync-on-disconnect.md` |
-| 89 | A quick push when the tab closes (keepalive push of dirty small items on hidden, no pull first) | Built on branch stage-89, waiting for release. ADR 0184 | `docs/stages/89-last-push-on-close.md` |
+| 89 | A quick push when the tab closes (keepalive push of dirty small items on hidden, no pull first) | Released 0.29.2 (2026-11-30); the owner's live test is open. ADR 0184 | `docs/stages/89-last-push-on-close.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -6651,7 +6651,12 @@ Newest first.
   with `keepalive` on `pagehide` or hidden in play; the next sync adopts
   them (ADR 0184). Typecheck, unit (6758 passed), sync e2e green (one
   Firefox load failure passed alone).
-- **Next:** release on the owner's word, then his test (close the window
-  mid-game, check the phone).
+- **Cost in play** (owner's question): preparation on idle, an over-budget
+  Comm piece skipped; measured in Chromium and Firefox with 1000/3000 Comm
+  messages: no frame gap over one frame, no long task (ADR 0184 addendum,
+  `bench/results/last-push-cost.md`). `script-bench.ts` crashes under
+  Node 26 on main too (a parameter property in `src/gmcp/info-typed.ts`).
+- **Released** 0.29.2 on the owner's word. **Next:** his test (close the
+  window mid-game, check the phone).
 - **Commits:** c4f7fbd9, a9dea615, c1293175, a8094f19 on `stage-89`,
   plus this one.
