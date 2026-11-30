@@ -35,6 +35,9 @@ import {
   CHARACTER_POLL_EVERY_CHOICES,
   CHARACTER_POLL_ON_ROWS,
   CHARACTER_STONE_ROWS,
+  SPELL_STONES_CHOICES,
+  SPELL_STONES_HELP,
+  SPELL_STONES_LABEL,
   COMM_CHAT_WINDOW_CHOICES,
   NPC_MODE_CHOICES,
   TIMER_COLS_CHOICES,
@@ -279,6 +282,14 @@ export function CharacterSettings(): VNode {
           <Toggle label={r.label} on={s.character.stones[r.key]} onChange={(on) => setCharacter(settings, { stones: { ...s.character.stones, [r.key]: on } })} />
         </Row>
       ))}
+      <Row label={SPELL_STONES_LABEL} help={SPELL_STONES_HELP}>
+        <Segmented
+          label={SPELL_STONES_LABEL}
+          value={s.character.stones.spells}
+          options={SPELL_STONES_CHOICES}
+          onChange={(spells) => setCharacter(settings, { stones: { ...s.character.stones, spells } })}
+        />
+      </Row>
     </div>
   );
 }

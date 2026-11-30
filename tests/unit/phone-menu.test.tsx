@@ -20,6 +20,7 @@ import {
   CHARACTER_STONES_GROUP,
   CHARACTER_LOOK_GROUP,
   CHARACTER_STONE_NAMES,
+  SPELL_STONES_OPTIONS,
   GROUP_AWAY_OPTIONS,
   GROUP_GROUP,
   GROUP_NPC_OPTIONS,
@@ -42,6 +43,7 @@ import {
   CHARACTER_POLL_EVERY_CHOICES,
   CHARACTER_POLL_ON_ROWS,
   CHARACTER_STONE_ROWS,
+  SPELL_STONES_CHOICES,
   NPC_MODE_CHOICES,
   TIMER_COLS_CHOICES,
   TIMER_LAYOUT_CHOICES,
@@ -649,6 +651,7 @@ describe('the Character sub-page (stage 77 F1, F2a)', () => {
     expect(CHARACTER_EVERY_OPTIONS).toEqual(CHARACTER_POLL_EVERY_CHOICES);
     expect(CHARACTER_POLL_ON_NAMES).toEqual(CHARACTER_POLL_ON_ROWS);
     expect(CHARACTER_STONE_NAMES).toEqual(CHARACTER_STONE_ROWS.map(({ key, label }) => ({ key, label })));
+    expect(SPELL_STONES_OPTIONS).toEqual(SPELL_STONES_CHOICES);
     expect(SETTINGS_PAGES.character!.groups).toEqual([CHARACTER_FETCH_GROUP, CHARACTER_STONES_GROUP, CHARACTER_LOOK_GROUP]);
   });
 
@@ -691,11 +694,17 @@ describe('the Character sub-page (stage 77 F1, F2a)', () => {
       'toggle:character-stone-herblores',
       'toggle:character-stone-flags',
       'toggle:character-stone-sanctuary',
+      'seg:character-stone-spells',
     ]);
     const flags = rows[3];
     if (flags?.kind !== 'toggle') throw new Error('row kind');
     expect(flags.get(d)).toBe(true);
     expect(flags.set(false, d)).toEqual({ character: { stones: { flags: false } } });
+    // Stage 86: the Spells pane's groups as stones, Auto / Always / Off.
+    const spells = rows[5];
+    if (spells?.kind !== 'seg') throw new Error('row kind');
+    expect(spells.get(d)).toBe('auto');
+    expect(spells.set('always', d)).toEqual({ character: { stones: { spells: 'always' } } });
   });
 
   it('opens from the Panes group; a switch writes the shared key', () => {
@@ -708,7 +717,7 @@ describe('the Character sub-page (stage 77 F1, F2a)', () => {
     tap(menu.host.querySelector('[data-row="character-on-equipment"] [role="switch"]'));
     expect(settings.get().character.pollOn).toEqual({ mood: true, position: true, equipment: false, affects: true, herblore: true });
     tap(menu.host.querySelector('[data-row="character-stone-buffs"] [role="switch"]'));
-    expect(settings.get().character.stones).toEqual({ buffs: false, debuffs: true, herblores: true, flags: true, sanctuary: true });
+    expect(settings.get().character.stones).toEqual({ buffs: false, debuffs: true, herblores: true, flags: true, sanctuary: true, spells: 'auto' });
   });
 });
 

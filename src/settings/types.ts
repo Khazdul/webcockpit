@@ -302,7 +302,17 @@ export interface CharacterStones {
   flags: boolean;
   /** Your own sanctuary. */
   sanctuary: boolean;
+  /**
+   * The Spells pane's Spells, Stored and Charmies (stage 86): `auto` while
+   * the Spells pane is not shown (a computer: closed; a phone: off in the
+   * strip), `always`, or `off`. Blinds and others' sanctuary are never stones.
+   */
+  spells: SpellStonesMode;
 }
+
+/** When the Spells pane's groups are stones on the card (`character.stones.spells`, stage 86). */
+export const SPELL_STONES_MODES = ['auto', 'always', 'off'] as const;
+export type SpellStonesMode = (typeof SPELL_STONES_MODES)[number];
 
 /** The Character gear (stage 77, ADR 0166). */
 export interface CharacterSettings {
@@ -951,7 +961,7 @@ export function defaultSettings(): Settings {
       height: 'auto',
       pollEvery: 10,
       pollOn: { mood: true, position: true, equipment: true, affects: true, herblore: true },
-      stones: { buffs: true, debuffs: true, herblores: true, flags: true, sanctuary: true },
+      stones: { buffs: true, debuffs: true, herblores: true, flags: true, sanctuary: true, spells: 'auto' },
       shareLook: true,
     },
     comm: { filters: Object.fromEntries(COMM_PUBLIC_DEFAULT_OFF.map((c) => [c, false])), npcs: false, chatWindow: 30, folded: false, listWidth: null },

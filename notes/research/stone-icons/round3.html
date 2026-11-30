@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stone icons round 3</title>
+<meta name="description" content="Stage 86 part I: five icon proposals for every spell (active and stored), every known charmie and a generic charmie, as stones on the Character card.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=JetBrains+Mono:wght@400;600;700;800&family=Source+Sans+3:wght@400;600;700&display=swap">
+<style>
+/* Stage 86 part I: stone icons, round 3 (spells, stored spells, charmies).
+   The look and the stone of round1.html (src/panes/character.css .wc-cc-st*). */
+:root {
+  color-scheme: light;
+  /* the page (light) */
+  --wall: #f4efe4; --wall2: #fbf8f1; --ink: #2d2619; --ink-dim: #6b604b; --rule: #ddd3bf;
+  --lamp: #7a5a1e; --lamp-hot: #3b2b10; --lamp-bg: rgba(122,90,30,.09); --seg-bg: #efe8da; --seg-line: #cfc3aa; --on-ink: #fbf8f1;
+  --tag-line: #cdbf9f; --answer-bg: #fffdf8;
+  /* the Character pane, always dark (the stones are seen on it) */
+  --pane-bg: #12161f; --pane-ink: #8f8c84; --crit: #ff4d4d;
+  /* the group colours (the Spells pane's own) */
+  --g-spell: #66b2ff; --g-stored: #ff66ff; --g-charm: #B388FF;
+  --display: "Cinzel", Georgia, serif;
+  --mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
+  --body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --wall: #0a0c10; --wall2: #11141a; --ink: #e6e2d8; --ink-dim: #a29d91; --rule: #262a32;
+    --lamp: #e9cf9f; --lamp-hot: #fbe7c2; --lamp-bg: rgba(233,207,159,.07); --seg-bg: #161a21; --seg-line: #333944; --on-ink: #1b160d;
+    --tag-line: #3a3f49; --answer-bg: #0d1015;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --wall: #0a0c10; --wall2: #11141a; --ink: #e6e2d8; --ink-dim: #a29d91; --rule: #262a32;
+  --lamp: #e9cf9f; --lamp-hot: #fbe7c2; --lamp-bg: rgba(233,207,159,.07); --seg-bg: #161a21; --seg-line: #333944; --on-ink: #1b160d;
+  --tag-line: #3a3f49; --answer-bg: #0d1015;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--wall); color: var(--ink); font: 16px/1.55 var(--body); overflow-x: hidden; }
+.page { max-width: 1240px; margin: 0 auto; padding: 36px 16px 80px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 700; letter-spacing: .04em; margin: 0; text-wrap: balance; }
+h1 { font-size: clamp(28px, 4vw, 42px); color: var(--lamp-hot); }
+h2 { font-size: 22px; color: var(--lamp); }
+h3 { font-size: 15px; letter-spacing: .05em; color: var(--ink); }
+p { margin: 0; max-width: 78ch; }
+.lede { color: var(--ink-dim); font-size: 17px; margin-top: 10px; }
+.eyebrow { font: 600 12px/1 var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-dim); margin-bottom: 8px; }
+code { font-family: var(--mono); font-size: 13px; color: var(--lamp); overflow-wrap: anywhere; }
+section { margin-top: 48px; }
+.sec-head { display: flex; flex-direction: column; gap: 6px; margin-bottom: 18px; border-top: 1px solid var(--rule); padding-top: 22px; }
+.sec-head p { color: var(--ink-dim); }
+.notes { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 10px; margin-top: 18px; }
+.notes div { font-size: 14.5px; color: var(--ink-dim); border-left: 2px solid var(--lamp); padding: 2px 0 2px 10px; }
+.notes b { color: var(--ink); font-weight: 600; }
+.ctlrow { display: flex; flex-wrap: wrap; gap: 10px 20px; align-items: center; margin-top: 18px; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--seg-line); border-radius: 7px; overflow: hidden; }
+.seg button { all: unset; cursor: pointer; font: 600 13px/1 var(--body); padding: 8px 10px; color: var(--ink-dim); background: var(--seg-bg); }
+.seg button + button { border-left: 1px solid var(--seg-line); }
+.seg button:hover { color: var(--ink); }
+.seg button:focus-visible { outline: 2px solid var(--lamp); outline-offset: -2px; }
+.seg button.on { background: var(--lamp); color: var(--on-ink); }
+.ctl { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--ink-dim); flex-wrap: wrap; }
+
+/* ------------------------------------------------ a stone (the card's .wc-cc-st) */
+.st { position: relative; display: inline-block; flex: none; width: var(--s); height: calc(var(--s) + 3px); }
+.st .ib { position: absolute; left: 0; top: 0; width: var(--s); height: var(--s); border-radius: 3px; display: grid; place-items: center;
+  background: color-mix(in srgb, var(--c) 22%, rgb(0 0 0 / .5));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--c) 60%, transparent), 0 0 0 1px rgb(0 0 0 / .6); }
+.st .ib svg { width: 74%; height: 74%; stroke: var(--c); fill: none; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; display: block; }
+.st .tb { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; border-radius: 1px; background: rgb(0 0 0 / .6); overflow: hidden; }
+.st .tb i { display: block; height: 100%; width: 100%; background: var(--c); transform: scaleX(var(--f, .6)); transform-origin: left; }
+.st.untimed .ib { box-shadow: none; outline: 1px dashed color-mix(in srgb, var(--c) 70%, transparent); outline-offset: -1px; }
+.st.untimed .tb { display: none; }
+.st.big { --s: 48px; height: 54px; }
+.st.big .tb { height: 5px; border-radius: 2px; }
+.st.big .ib { border-radius: 9px; }
+.st.big .ib svg { stroke-width: 2; }
+
+/* ------------------------------------------------ the summary */
+.sum { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 4px 18px; margin-top: 14px;
+  background: var(--wall2); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px; }
+.sum h3 { grid-column: 1 / -1; margin: 8px 0 4px; color: var(--lamp); }
+.sum h3:first-child { margin-top: 0; }
+.sum a { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; align-items: center; color: inherit; text-decoration: none; padding: 3px 0; border-bottom: 1px solid var(--rule); min-width: 0; }
+.sum a:hover .nm { text-decoration: underline; }
+.sum .realbg { padding: 3px 4px; display: flex; gap: 4px; align-items: flex-end; }
+.sum .nm { font: 600 13px/1.25 var(--mono); }
+.sum .pk { font: 12.5px/1.25 var(--body); color: var(--ink-dim); min-width: 0; }
+.sum .pk b { font: 700 12px/1 var(--mono); color: var(--lamp); }
+
+/* ------------------------------------------------ the item cards */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 560px), 1fr)); gap: 14px; }
+.card { background: var(--wall2); border: 1px solid var(--rule); border-radius: 10px; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; scroll-margin-top: 12px; }
+.card .hd { display: flex; align-items: baseline; gap: 8px 10px; flex-wrap: wrap; }
+.card .hd h3 { font-family: var(--mono); letter-spacing: 0; font-size: 15px; font-weight: 700; }
+.chip { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--c); align-self: center; }
+.tag { font: 600 11px/1.6 var(--mono); padding: 0 6px; border-radius: 4px; border: 1px solid var(--tag-line); color: var(--ink-dim); }
+.card .why { font-size: 13.5px; color: var(--ink-dim); }
+.card .mine { font-size: 13.5px; color: var(--ink); }
+.card .mine b { color: var(--lamp); font-family: var(--mono); font-size: 12.5px; }
+.props { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.prop { all: unset; position: relative; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 2px 6px; border-radius: 8px; border: 1px solid transparent; background: var(--lamp-bg); min-width: 0; }
+.prop:hover { border-color: var(--tag-line); }
+.prop:focus-visible { outline: 2px solid var(--lamp); outline-offset: 1px; }
+.prop.mypick { border-color: var(--lamp); border-style: dashed; }
+.prop.pick { border-color: var(--lamp); border-style: solid; box-shadow: inset 0 0 0 1px var(--lamp); }
+.prop .flag { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); font: 700 9.5px/1.5 var(--body); letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+  padding: 0 5px; border-radius: 4px; background: var(--lamp); color: var(--on-ink); }
+.prop .real { display: flex; align-items: flex-end; gap: 5px; }
+.prop .id { font: 700 11px/1.2 var(--mono); color: var(--lamp); text-align: center; overflow-wrap: anywhere; }
+.prop .lb { font: 12px/1.25 var(--body); color: var(--ink-dim); text-align: center; min-height: 2.5em; overflow-wrap: anywhere; hyphens: auto; }
+.realbg { padding: 4px 5px; border-radius: 4px; background: var(--pane-bg); box-shadow: inset 0 0 0 1px rgba(233,207,159,.10); }
+.s16 { --s: 16px; } .s12 { --s: 12px; }
+
+/* ------------------------------------------------ the sample row and the answer */
+.bench { background: var(--wall2); border: 1px solid var(--rule); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 12px; margin-top: 18px; }
+.bench .win { background: var(--pane-bg); border-radius: 4px; padding: 10px; display: flex; flex-direction: column; gap: 6px; max-width: 100%; overflow: hidden; }
+.bench .row { display: flex; flex-wrap: wrap; gap: 3px; }
+.bench .row.s24 .st { --s: 24px; height: 28px; } .bench .row.s24 { gap: 6px; }
+.lbl { font: 600 11px/1.3 var(--mono); color: var(--pane-ink); letter-spacing: .04em; }
+.lbl.pg { color: var(--ink-dim); }
+.answer { font: 13px/1.5 var(--mono); color: var(--ink); background: var(--answer-bg); border: 1px dashed var(--tag-line); border-radius: 6px; padding: 8px 12px; word-break: break-word; }
+@media (max-width: 480px) {
+  .props { gap: 4px; }
+  .prop { padding: 8px 0 6px; }
+  .prop .lb { font-size: 11px; }
+  .prop .id { font-size: 10px; }
+  .prop .real { flex-direction: column; align-items: center; gap: 3px; }
+  .st.big { --s: 40px; height: 45px; }
+  .prop .flag { font-size: 8.5px; padding: 0 3px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="eyebrow">Stage 86 · part I · stone icons · round 3</div>
+  <h1>Stone icons: spells and charmies</h1>
+  <p class="lede">Five proposals for every spell the Character card can now show as a stone (active, and stored), for each
+    known charmie and for a generic charmie. Each is drawn as the card draws it: one colour, a line icon on the stone,
+    the time bar under it. Shown at the card's sizes (16 px and 12 px, on the Character pane's dark ground) and large (48 px).</p>
+  <div class="notes">
+    <div><b>How to answer.</b> Name an item and a number, e.g. <code>bless 3</code>, or click proposals: your picks collect in the box below.</div>
+    <div><b>My pick</b> is marked on each item (a tag and a dashed frame); it is what the build shows until you choose.</div>
+    <div><b>One icon per spell.</b> An active spell and a stored one share it; only the colour differs: Spells blue, Stored magenta. Use the colour switch to see either.</div>
+    <div><b>Pairs.</b> Related spells use the same number for the same idea where they can (the <i>detect</i> spells: 1 a lens, 2 an eye; the <i>locate</i> spells: 1 a crosshair, 2 a map pin), so one answer can cover a family.</div>
+    <div><b>Dashed</b> stones are untimed (the enslaved shadow and the dreadful warg stay until ×); the others show a part-drained bar.</div>
+    <div><b>Already used elsewhere</b> (avoided as picks): the tank's shield, the Elsewhere pin, the herblore Strength's arm, Seeing's eye, Shadows' crescent, the haste bolt, the bloodlust fangs, the foe's claws.</div>
+  </div>
+  <div class="ctlrow">
+    <div class="ctl">Spell colour <span class="seg" id="tone"><button class="on" data-v="as">As used</button><button data-v="spell">Spells blue</button><button data-v="stored">Stored magenta</button></span></div>
+    <div class="ctl">Page <span class="seg" id="theme"><button class="on" data-v="">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></span></div>
+  </div>
+
+  <section id="summary">
+    <div class="sec-head"><h2>My picks at a glance</h2>
+      <p>Item → the proposal I built in. Click a row to jump to its five proposals.</p></div>
+    <div class="sum" id="sum"></div>
+  </section>
+
+  <section id="sample">
+    <div class="sec-head"><h2>Together</h2>
+      <p>The picks side by side on the pane's ground, as a row of stones would show them. Your own picks (click a proposal) replace mine here.</p></div>
+    <div class="bench">
+      <div class="win">
+        <div class="lbl">16 px</div><div class="row s16" id="row16"></div>
+        <div class="lbl">12 px</div><div class="row s12" id="row12"></div>
+        <div class="lbl">×1.5</div><div class="row s24" id="row24"></div>
+      </div>
+      <div>
+        <div class="lbl pg">Your picks so far (copy this as the answer)</div>
+        <div class="answer" id="answer">(none yet)</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="spells"><div class="sec-head"><h2>Spells</h2>
+    <p>The timed spells you have on you (the Spells group, blue). Your own sanctuary keeps its stone and is not here.
+      Five of these can also be stored (tag <code>also stored</code>).</p></div>
+    <div class="grid" data-g="timed"></div></section>
+  <section id="stored"><div class="sec-head"><h2>Stored spells</h2>
+    <p>The storable spells that are not timed spells on you (the Stored group, magenta). Chill touch 1 is the stone of the chill it puts on you.</p></div>
+    <div class="grid" data-g="stored"></div></section>
+  <section id="charmies"><div class="sec-head"><h2>Charmies</h2>
+    <p>The generic charmie (any charmed mob) and the three followers the app knows by name (violet).</p></div>
+    <div class="grid" data-g="charm"></div></section>
+</div>
+
+<script>
+// ----------------------------------------------------------- shape helpers (24 × 24 view box)
+/* DATA START */
+const f = (n) => +n.toFixed(2);
+const C = (x, y, r) => `M${f(x - r)} ${f(y)}a${r} ${r} 0 1 0 ${f(2 * r)} 0a${r} ${r} 0 1 0 ${f(-2 * r)} 0`;
+const E = (x, y, rx, ry) => `M${f(x - rx)} ${f(y)}a${rx} ${ry} 0 1 0 ${f(2 * rx)} 0a${rx} ${ry} 0 1 0 ${f(-2 * rx)} 0`;
+const D = (x, y) => `M${x} ${y}h.01`;
+/** A four-point spark of radius r (the Spells group's sparkle, simplified). */
+const SP = (x, y, r) => { const k = r * 0.3; return `M${f(x)} ${f(y - r)}L${f(x + k)} ${f(y - k)}L${f(x + r)} ${f(y)}L${f(x + k)} ${f(y + k)}L${f(x)} ${f(y + r)}L${f(x - k)} ${f(y + k)}L${f(x - r)} ${f(y)}L${f(x - k)} ${f(y - k)}z`; };
+/** A small heart centred near (x, y), w wide. */
+const HT = (x, y, w) => { const h = w / 2; return `M${f(x)} ${f(y + h * 0.9)}s${f(-h)} ${f(-h * 0.6)} ${f(-h)} ${f(-h * 1.3)}a${f(h / 2)} ${f(h / 2)} 0 0 1 ${f(h)} ${f(-h * 0.3)} ${f(h / 2)} ${f(h / 2)} 0 0 1 ${f(h)} ${f(h * 0.3)}c0 ${f(h * 0.7)} ${f(-h)} ${f(h * 1.3)} ${f(-h)} ${f(h * 1.3)}z`; };
+const EYE = 'M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z';
+const LENS = C(10.5, 10.5, 6.5) + ' M15.3 15.3L20 20';
+const PIN = 'M12 21.5s-6.5-5.7-6.5-11.5a6.5 6.5 0 0 1 13 0c0 5.8-6.5 11.5-6.5 11.5z';
+const CROSS = C(12, 12, 7.5) + ' M12 2v3.5 M12 18.5V22 M2 12h3.5 M18.5 12H22';
+const CLOUD = 'M7 15h10a3.8 3.8 0 0 0 .6-7.6A5.3 5.3 0 0 0 7.2 6.5 4.3 4.3 0 0 0 7 15z';
+const HEATER = 'M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z';
+const BUBBLE = 'M3 5h14v9H9l-4 4v-4H3z';
+const FIG = (x, y, s = 1) => C(x, y, 2.2 * s) + ` M${f(x - 4.5 * s)} ${f(y + 9.5 * s)}c0-${f(3.2 * s)} ${f(2 * s)} ${f(-5.3 * s)} ${f(4.5 * s)} ${f(-5.3 * s)}s${f(4.5 * s)} ${f(2.1 * s)} ${f(4.5 * s)} ${f(5.3 * s)}`;
+const HEART = 'M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.5A4 4 0 0 1 19 10c0 5.5-7 10-7 10z';
+const SNOW = 'M12 2v20 M3.3 7l17.4 10 M3.3 17L20.7 7 M9 4l3 2 3-2 M9 20l3-2 3 2';
+const ZZ = 'M4 6h6l-6 7h6 M13 12h6l-6 7h6';
+const STOREDI = 'M12 7l1.5 3.5L17 12l-3.5 1.5L12 17l-1.5-3.5L7 12l3.5-1.5z M6.5 4.5a9 9 0 0 0 0 15 M17.5 4.5a9 9 0 0 1 0 15';
+const HORNS = 'M8 9.5C6 8 5.5 6 6 3.5 M16 9.5c2-1.5 2.5-3.5 2-6';
+
+// [group, id, name, also, timed, note, [[label, d] × 5], pick (1–5), why]
+const S = [];
+const add = (g, id, name, also, timed, note, props, pick, why) => S.push({ g, id, name, also, timed, note, props, pick, why });
+
+// ---------------------------------------------------------------- timed spells
+add('timed', 'breath-of-briskness', 'breath of briskness', '', true, '180 s. “An energy begins to flow within your legs as your body becomes lighter.”', [
+  ['fast-forward chevrons', 'M4 6l7 6-7 6 M13 6l7 6-7 6'],
+  ['a spring underfoot', 'M5 20.5h14 M8 18l8-2.5-8-2.5 8-2.5-8-2.5 M5 5.5h14'],
+  ['striding legs, speed lines', 'M13 3l4 8-1 9h3 M13 3l-3 8-4 8 M2 9h4 M2 13h3'],
+  ['a wing', 'M3 18c6 0 12-5 15-13 3 5 2 10-1 13-3 2-8 2-14 0z M8 16c4-1 7-3 9-7'],
+  ['a leap over the ground', 'M3 18c3-9 9-12 15-10 M15 5l3 3-3 3 M3 21h6'],
+], 1, 'two chevrons are the plainest “faster” at 12 px and like nothing else on the card');
+add('timed', 'shield', 'shield', 'also stored', true, '1560 s. “You feel protected.” / “Your magical shield wears off.”', [
+  ['a round shield, its boss', C(12, 12, 9) + ' ' + C(12, 12, 2.5)],
+  ['a shield with a spark', HEATER + ' ' + SP(12, 11.5, 3.6)],
+  ['a dome over you', 'M3 20a9 9 0 0 1 18 0 M2 20h20 ' + C(12, 12.6, 1.8) + ' M9 20c0-2 1.2-3.4 3-3.4s3 1.4 3 3.4'],
+  ['a kite shield, a band', 'M12 2l7 3-1 9-6 8-6-8-1-9z M5.4 9h13.2'],
+  ['an arrow stopped by a wall', 'M16 3v18 M20 3v18 M3 12h9 M9 9l3 3-3 3'],
+], 2, 'a shield is what the spell is; the spark tells it from the tank shield (a plain outline) and from armour');
+add('timed', 'armour', 'armour', 'also stored', true, '1100 s, a blow may end it. “A blue transparent wall slowly appears around you.”', [
+  ['a wall of bricks', 'M3 5h18v14H3z M3 12h18 M9 5v7 M15 12v7'],
+  ['you inside a wall', 'M3.5 3h17v18h-17z ' + FIG(12, 8.5, 0.85)],
+  ['chain-mail rings', C(8, 9, 4) + ' ' + C(16, 9, 4) + ' ' + C(12, 15.5, 4)],
+  ['a helm', 'M5 19v-7a7 7 0 0 1 14 0v7 M5 13h14 M12 13v6'],
+  ['a glass pane before you', 'M14 3h7v18h-7z M17.5 6.5l-1.5 2 M18.5 10l-2 3 ' + FIG(7, 9, 0.9)],
+], 1, '“a wall appears around you”: the bricks read at any size and stand apart from the shield');
+add('timed', 'strength', 'strength', '', true, '1560 s. “You feel stronger.” (The herblore Strength already has the flexed arm.)', [
+  ['a war hammer', 'M5 3h14v6H5z M12 9v12'],
+  ['bull’s horns', 'M3 4c0 5 3 8 9 8s9-3 9-8 M8 11.5v3a4 4 0 0 0 8 0v-3'],
+  ['an anvil', 'M3 6h15l3 2v1h-4c-1 2-3 3-5 3v4h3v4H7v-4h3v-4C7 12 4 10 3 6z'],
+  ['a fist', 'M6 11V8a2 2 0 0 1 4 0v3 M10 10V7a2 2 0 0 1 4 0v3 M14 10V8a2 2 0 0 1 4 0v6c0 4-2.5 7-6 7s-6-3-6-7v-3z'],
+  ['a broad arrow up', 'M12 3l8 8h-5v10H9V11H4z'],
+], 3, 'the anvil is solid and heavy at 12 px; it keeps clear of the herblore’s arm and the buff arrow');
+add('timed', 'detect-magic', 'detect magic', 'also stored', true, '2400 s. “You become sensitive of magical auras.”', [
+  ['a lens on a spark', LENS + ' ' + SP(10.5, 10.5, 3.6)],
+  ['an eye, a spark for the pupil', EYE + ' ' + SP(12, 12, 3.2)],
+  ['a wand and its aura', 'M3 21l10-10 M14 4a6 6 0 0 1 6 6 M14 7.5a2.5 2.5 0 0 1 2.5 2.5'],
+  ['a gem in its aura', 'M12 6.5l4 5-4 6-4-6z M5 5a9.5 9.5 0 0 0 0 14 M19 5a9.5 9.5 0 0 1 0 14'],
+  ['a spark sending out waves', SP(7, 17, 3.5) + ' M8 8a9 9 0 0 1 8 8 M9 3.5a13.5 13.5 0 0 1 11.5 11.5'],
+], 1, 'the lens says “detect”, the spark says “magic”; the eye proposals crowd Seeing, alertness and Blood of Sauron');
+add('timed', 'bless', 'bless', '', true, '480 s. “You begin to feel the light of Aman shine upon you.”', [
+  ['a star shining down', 'M12 2l1.6 4.4L18 8l-4.4 1.6L12 14l-1.6-4.4L6 8l4.4-1.6z M7 18l-1 3 M12 18v3 M17 18l1 3'],
+  ['the Two Trees', C(8, 8, 4) + ' ' + C(16, 8, 4) + ' M8 12v9 M16 12v9 M4 21h16'],
+  ['dawn over the western sea', 'M3 17h18 M7 17a5 5 0 0 1 10 0 M12 8.5V5 M6.5 11L4 8.5 M17.5 11L20 8.5 M7 21h10'],
+  ['a halo over your head', E(12, 4, 5, 1.8) + ' ' + C(12, 11, 3) + ' M5 21c0-3.5 3-6 7-6s7 2.5 7 6'],
+  ['an eight-rayed star', 'M12 3v18 M3 12h18 M5.6 5.6l12.8 12.8 M18.4 5.6L5.6 18.4'],
+], 1, 'the light of Aman falling on you: a star with rays down, unlike the sun of sunlight or sanctuary’s figure');
+add('timed', 'detect-evil', 'detect evil', '', true, '3600 s. “You feel aware of all that is foul and evil.” Ends: “You sense the red in your vision disappear.”', [
+  ['a lens on a horned head', LENS + ' ' + C(10.5, 12, 2) + ' M9 10.6L8 7.6 M12 10.6l1-3'],
+  ['an eye under horns', 'M3 15c3-4 6-5.5 9-5.5s6 1.5 9 5.5c-3 4-6 5.5-9 5.5s-6-1.5-9-5.5z ' + C(12, 15, 2) + ' ' + HORNS],
+  ['a great spider', C(12, 12, 2.8) + ' M10 10L5 5 M9.2 12H3 M10 14l-5 5 M14 10l5-5 M14.8 12H21 M14 14l5 5'],
+  ['an iron crown', 'M4 18L3 7l5 4 4-7 4 7 5-4-1 11z'],
+  ['a skull', 'M12 3a7 7 0 0 0-7 7c0 2.5 1 4 3 5v4h8v-4c2-1 3-2.5 3-5a7 7 0 0 0-7-7z M9 11h.01 M15 11h.01 M10.5 19v-2 M13.5 19v-2'],
+], 2, 'the eye (seeing) under horns (evil) reads as one sign; the lens’s little head is too small at 12 px');
+add('timed', 'sense-life', 'sense life', '', true, '3200 s. “You feel your awareness improve.”', [
+  ['a heartbeat', 'M2 12h5l2-6 4 12 2-6h7'],
+  ['a lens on a heartbeat', LENS + ' M5.5 10.5h2.2l1.3-2.5 2 5 1.3-2.5h2'],
+  ['ripples from a figure', FIG(12, 7.5, 0.95) + ' M4.5 5a10 10 0 0 0 0 14 M19.5 5a10 10 0 0 1 0 14'],
+  ['a sprout', 'M12 21v-9 M12 12c0-4-3-7-8-7 0 4 3 7 8 7z M12 15c0-3 3-6 7-6 0 4-3 6-7 6z'],
+  ['a pulse spreading', D(12, 12) + ' ' + C(12, 12, 4.5) + ' M4 6a10 10 0 0 0 0 12 M20 6a10 10 0 0 1 0 12'],
+], 1, 'the pulse line is life itself, one stroke, clear at 12 px');
+add('timed', 'shroud', 'shroud', 'also stored', true, '1600 s, a blow may end it. “You are surrounded by a misty shroud.”', [
+  ['bands of mist', 'M4 6h11 M9 10h11 M4 14h11 M9 18h11'],
+  ['a figure in the mist', C(12, 5.5, 2) + ' M8 12.5c0-2.5 1.8-4 4-4s4 1.5 4 4 M3 15.5h7 M14 15.5h7 M5 19.5h14'],
+  ['a cloak drawn close', 'M12 3c-4 0-6 4-6 8l-2 10h16l-2-10c0-4-2-8-6-8z M12 3v18'],
+  ['mist swirling round', 'M4 12c0-4 4-7 8-7 M20 12c0 4-4 7-8 7 M7.5 15c-1-4 1.5-7 4.5-7 M16.5 9c1 4-1.5 7-4.5 7'],
+  ['a veil', 'M3 4h18 M5 4c0 6 2 10 0 17 M12 4c0 6 2 10 0 17 M19 4c0 6 2 10 0 17'],
+], 1, 'mist is the spell; four staggered bands stay legible small and differ from the shadow-veil’s hood');
+add('timed', 'night-vision', 'night vision', 'also stored', true, '2650 s. “Your eyes tingle.” / “Your vision blurs.”', [
+  ['a lens on the moon', LENS + ' M11.5 7a3.6 3.6 0 1 0 2.6 5.2 2.8 2.8 0 0 1-2.6-5.2z'],
+  ['an eye under the moon', 'M2 15c3-4 6-5.5 10-5.5s7 1.5 10 5.5c-3 4-6 5.5-10 5.5s-7-1.5-10-5.5z ' + C(12, 15, 2) + ' M13 2.5a3.5 3.5 0 1 0 3.8 4.6 2.7 2.7 0 0 1-3.8-4.6z'],
+  ['an owl’s face', C(8, 12, 3.5) + ' ' + C(16, 12, 3.5) + ' ' + D(8, 12) + ' ' + D(16, 12) + ' M11 17l1 2 1-2 M5 5.5l3 3 M19 5.5l-3 3'],
+  ['field glasses', C(7, 15, 4) + ' ' + C(17, 15, 4) + ' M7 11V5h3v4 M17 11V5h-3v4 M11 15h2'],
+  ['an eye in the dark', C(12, 12, 9) + ' M6 12c2-3 4-4 6-4s4 1 6 4c-2 3-4 4-6 4s-4-1-6-4z ' + D(12, 12)],
+], 3, 'the owl sees in the dark and is no other eye on the card (Seeing, alertness, Blood of Sauron are)');
+add('timed', 'protection-from-evil', 'protection from evil', '', true, '1650 s. “You have a righteous feeling!”', [
+  ['horns, forbidden', C(12, 12, 9) + ' M5.6 5.6l12.8 12.8 M9 17c-2-1.5-2.5-4.5-1.5-8 M15 17c2-1.5 2.5-4.5 1.5-8'],
+  ['a warding palm', 'M7 12V6a1.5 1.5 0 0 1 3 0v5 M10 11V4.5a1.5 1.5 0 0 1 3 0V11 M13 11V5.5a1.5 1.5 0 0 1 3 0V13 M16 12V8.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-5-3l-2.5-4a1.5 1.5 0 0 1 2.5-1.6L7 13'],
+  ['a ring of protection', C(12, 12, 9.5) + ' ' + FIG(12, 9, 0.8)],
+  ['a righteous sword', 'M12 3v13 M8.5 16h7 M12 16v5 M6 6L4.5 4.5 M18 6l1.5-1.5 M4 11h2 M18 11h2'],
+  ['a shield, an arrow up', HEATER + ' M12 16V8 M9 11l3-3 3 3'],
+], 4, 'righteousness as a raised sword with light; distinct from the shield spells, and simpler than the palm');
+
+// ---------------------------------------------------------------- storable only
+add('stored', 'magic-missile', 'magic missile', '', true, 'Storable. The first bolt of a mage.', [
+  ['a spark with a trail', SP(16, 8, 4) + ' M3 21l7-7 M3 15.5l4-4 M8.5 21l4-4'],
+  ['an arrow', 'M5 19L19 5 M12 5h7v7 M4 15v5h5'],
+  ['three darts', 'M3 6h11 M11 3l3 3-3 3 M3 12h15 M15 9l3 3-3 3 M3 18h11 M11 15l3 3-3 3'],
+  ['an orb in flight', C(16, 12, 4) + ' M3 9h6 M2 12h7 M3 15h6'],
+  ['a dart', 'M20 4l-6 16-3-7-7-3z'],
+], 1, 'a spark with its trail: magic, and moving; the fireball’s flame-trail is its fiery cousin');
+add('stored', 'ventriloquate', 'ventriloquate', '', true, 'Storable. Your voice from somewhere else.', [
+  ['a voice from over there', 'M8 4h13v9h-7l-4 4v-4H8z M3.5 19h.01 M5.5 15.5h.01'],
+  ['a voice from nowhere', D(5, 12) + ' M9 8a5 5 0 0 1 0 8 M13 5a9 9 0 0 1 0 14 M17 2.5a12.5 12.5 0 0 1 0 19'],
+  ['a voice thrown', 'M3 19c0-6 3-10 9-11 M9 5l3 3-3 3 M14 11h7v6h-4l-3 3z'],
+  ['a puppet’s head', C(12, 8.5, 5) + ' M8 13v3.5h8V13 M9.5 16.5v4.5 M14.5 16.5v4.5'],
+  ['quotation marks', 'M5 8c-1.5 1-2 2.5-2 4.5h4v4H3v-4 M14 8c-1.5 1-2 2.5-2 4.5h4v4h-4v-4'],
+], 1, 'a speech bubble whose tail trails off to dots: speech that comes from elsewhere');
+add('stored', 'detect-invisibility', 'detect invisibility', '', true, 'Storable.', [
+  ['a lens on a faint figure', LENS + ' ' + D(10.5, 7.5) + ' ' + D(8, 11) + ' ' + D(13, 11) + ' ' + D(9, 14) + ' ' + D(12, 14)],
+  ['an eye, a dotted pupil', EYE + ' ' + D(12, 9) + ' ' + D(15, 12) + ' ' + D(12, 15) + ' ' + D(9, 12)],
+  ['a dotted figure', 'M12 3.5h.01 M9 8h.01 M15 8h.01 M7.5 12h.01 M16.5 12h.01 M8.5 16h.01 M15.5 16h.01 M9.5 20h.01 M14.5 20h.01'],
+  ['a half-seen figure', C(12, 6, 2.5) + ' M6 20c0-4 2.5-7 6-7 M15 14h.01 M17 16.8h.01 M18 20h.01'],
+  ['a frame around someone', 'M3 7V3h4 M17 3h4v4 M21 17v4h-4 M7 21H3v-4 ' + FIG(12, 8.5, 0.85)],
+], 4, 'a figure half drawn, half dots: the unseen made seen, and still a figure at 12 px');
+add('stored', 'chill-touch', 'chill touch', '', true, 'Storable. On you it is the chill touch debuff, whose stone is chill touch 1 (round 1).', [
+  ['a snowflake (the debuff’s stone)', SNOW],
+  ['icicles', 'M4 4h16 M6 4l2 7 2-7 M10 4l2 12 2-12 M14 4l2 7 2-7'],
+  ['a falling thermometer', 'M8 4a2 2 0 0 1 4 0v10a4 4 0 1 1-4 0z M10 17v.01 M18 6v10 M15.5 13.5L18 16l2.5-2.5'],
+  ['a frosted hand', 'M8 21v-7l-2.5-3.5a1.4 1.4 0 0 1 2.3-1.6L9 10.5V4.5a1.4 1.4 0 0 1 2.8 0V10 M11.8 10V3.5a1.4 1.4 0 0 1 2.8 0V10 M14.6 10V5a1.4 1.4 0 0 1 2.8 0v9c0 4-2 7-5 7z M20 2.5v4 M18 4.5h4'],
+  ['an ice crystal', 'M12 2l8.5 5v10L12 22l-8.5-5V7z M12 7v10 M7.7 9.5l8.6 5 M16.3 9.5l-8.6 5'],
+], 1, 'the stone you get when it is cast on you; one sign for the spell and its chill');
+add('stored', 'create-light', 'create light', '', true, 'Storable.', [
+  ['a lantern', 'M9 4h6 M12 2v2 M8 7l1-3h6l1 3v10l-1 3H9l-1-3z M8 12h8'],
+  ['a candle', 'M9 11h6v10H9z M12 11V9 M12 3c-1.5 2-2 3-2 4a2 2 0 0 0 4 0c0-1-.5-2-2-4z'],
+  ['a torch', 'M10 22l-1-11h6l-1 11z M12 2.5c-3 3-4 4.5-4 6.5h8c0-2-1-3.5-4-6.5z'],
+  ['a star-glass', 'M10 3h4 M10.5 3v3c-3 1-5 4-5 8a6.5 6.5 0 0 0 13 0c0-4-2-7-5-8V3 ' + SP(12, 14, 3)],
+  ['a glowing orb', C(12, 14, 5) + ' M12 3v2.5 M5 6.5l1.7 1.7 M19 6.5l-1.7 1.7'],
+], 2, 'a candle is light and nothing else; the lantern and orb blur into round shapes at 12 px');
+add('stored', 'locate-magic', 'locate magic', '', true, 'Storable.', [
+  ['a crosshair on a spark', CROSS + ' ' + SP(12, 12, 3.2)],
+  ['a map pin with a spark', PIN + ' ' + SP(12, 10, 3)],
+  ['a dowsing rod, a spark', 'M12 21v-8 M12 13L6 4 M12 13l6-9 ' + SP(12, 5, 2.6)],
+  ['a sweep finds a spark', C(12, 12, 9) + ' M12 12l6.4-6.4 ' + SP(8, 15, 2.6)],
+  ['a spark in ripples', SP(12, 12, 3) + ' ' + C(12, 12, 6.5) + ' M3 8a10 10 0 0 0 0 8 M21 8a10 10 0 0 1 0 8'],
+], 2, 'a pin (where) holding a spark (magic): bigger than the crosshair’s mark, and its own shape among the locate spells');
+add('stored', 'burning-hands', 'burning hands', '', true, 'Storable.', [
+  ['two flames', 'M8 21c-3 0-4-2-4-4 0-3 3-4 3-8 2 2 4 4 4 8 0 2-1 4-3 4z M16 21c-3 0-4-2-4-4 0-3 3-4 3-8 2 2 4 4 4 8 0 2-1 4-3 4z'],
+  ['a flame in a cupped hand', 'M3 14c2 4 5 6 9 6s7-2 9-6 M12 15.5c-2.5 0-3.5-1.5-3.5-3.5 0-2.5 3.5-3.5 3.5-7 2 2 3.5 3.5 3.5 7 0 2-1 3.5-3.5 3.5z'],
+  ['fire from the fingertips', 'M6 21v-6 M10 21v-8 M14 21v-8 M18 21v-6 M6 10c-1-1-1-3 0-5 1 2 2 3 0 5 M10 8c-1-1-1-3 0-5 1 2 2 3 0 5 M14 8c-1-1-1-3 0-5 1 2 2 3 0 5 M18 10c-1-1-1-3 0-5 1 2 2 3 0 5'],
+  ['a cone of fire', 'M3 12l17-7v14z M10 12h.01 M14 9.5v.01 M14 14.5v.01'],
+  ['a hand aflame', 'M6 21v-6l-2-4 M18 21v-6l2-4 M6 15h12 M9 11c-1.5-1.5-1.5-4 0-7 1.5 2.5 3 4 0 7 M15 11c-1.5-1.5-1.5-4 0-7 1.5 2.5 3 4 0 7'],
+], 2, 'the hand and the flame together in two strokes; the campfire (comfortable) has logs, not a hand');
+add('stored', 'find-the-path', 'find the path', '', true, 'Storable.', [
+  ['a signpost', 'M12 3v18 M12 5h7l2 2.5-2 2.5h-7 M12 12H5l-2 2.5L5 17h7'],
+  ['a dotted way to the X', 'M4 20h.01 M7 17.5h.01 M10 15.5h.01 M13 13h.01 M15 10h.01 M17 6l3 3 M20 6l-3 3'],
+  ['a compass', C(12, 12, 9) + ' M15.5 8.5l-2 5-5 2 2-5z'],
+  ['a winding road', 'M6 21c0-6 11-5 11-10 0-3-3-6-6-8'],
+  ['a turn ahead', 'M5 21v-8a5 5 0 0 1 5-5h9 M15 4l4 4-4 4'],
+], 1, 'a signpost shows the way at a glance and is no other stone');
+add('stored', 'locate', 'locate', '', true, 'Storable. Locate an object by name.', [
+  ['a crosshair', CROSS + ' ' + C(12, 12, 1.5)],
+  ['a map pin on a gem', PIN + ' M12 7l2.6 3-2.6 3-2.6-3z'],
+  ['a lens on a box', LENS + ' M7.5 8.5h6v4.5h-6z'],
+  ['a sweep finds a blip', C(12, 12, 9) + ' M12 12l6.4-6.4 ' + C(8, 15.5, 1.3)],
+  ['a dowsing rod', 'M12 21v-8 M12 13L6 4 M12 13l6-9'],
+], 1, 'the crosshair: “find it”, clean at every size; locate magic takes the pin, locate life the sweep');
+add('stored', 'call-familiar', 'call familiar', '', true, 'Storable. A familiar answers.', [
+  ['birds in flight', 'M2 12c3.5-1.5 6.5-.5 9 3.5 2.5-4 5.5-5 9-3.5 M12 6c1.5-.7 3-.2 4 1.5 1-1.7 2.5-2.2 4-1.5'],
+  ['a cat’s head', 'M5 21V5l4 4h6l4-4v16z M9 14h.01 M15 14h.01 M11 17.5h2'],
+  ['a summoning bell', 'M6 17v-6a6 6 0 0 1 12 0v6l2 2H4z M10 21.5h4'],
+  ['a bat', 'M12 9l-2-2v3c-3-2-6-2-9 0 2 1 3 3 3 5 2-1 4-1 5 1 1-1 2-2 3-2s2 1 3 2c1-2 3-2 5-1 0-2 1-4 3-5-3-2-6-2-9 0V7z'],
+  ['a whistle', 'M3 10h12a4 4 0 1 1-4 4H3z M15 6.5l2-2 M18.5 8.5l2-1'],
+], 1, 'birds on the wing: a familiar coming, in two strokes; the cat’s head would sit too close to the warg’s');
+add('stored', 'shocking-grasp', 'shocking grasp', '', true, 'Storable.', [
+  ['a fist and sparks', 'M7 12h9v6a3 3 0 0 1-3 3h-3a3 3 0 0 1-3-3z M7 15h3 M5 8L3 6 M11.5 8V4.5 M18 8l2-2'],
+  ['an arc between two poles', 'M5 21v-4 M19 3v4 M5 17l3-4h4l2-3h2l3-3'],
+  ['a spark at a fingertip', 'M9 21V12a2 2 0 0 1 4 0v9 M11 7V3.5 M7 8L5 6 M15 8l2-2 M16 12l2 1.2-1.6 1.6 2.1 1.2'],
+  ['a gripping hand, a bolt', 'M17 4.5a8.5 8.5 0 1 0 0 15 M14 7l-3.5 5h4.5l-3.5 5'],
+  ['crackling claws', 'M5 4l2 4-2 3 2 4 M11 3l2 4-2 4 2 4-2 4 M17 4l2 4-2 3 2 4'],
+], 4, 'a hand closing (the arc) around a bolt: the grasp and the shock in one');
+add('stored', 'earthquake', 'earthquake', '', true, 'Storable.', [
+  ['the ground split', 'M2 10h7l1.5 3-2 3.5 2 4.5 M22 10h-8l-1 3.5 2 3-1.5 4.5 M4 6l1.5 1.5 M20 6l-1.5 1.5'],
+  ['a shaking mountain', 'M3 20l6-10 3 4 3-5 6 11z M1.5 9v4 M22.5 9v4'],
+  ['a seismograph', 'M2 12h3l1.5-3 2 7 2-11 2 13 2-9 1.5 5 1-2h5'],
+  ['a cracked rock', 'M4 18l2-9 6-5 7 5 1 9z M12 4l-1 5 3 3-2 6'],
+  ['falling rocks', 'M3 21h18 M6 16l3-3 3 2-1 3H7z M14 9l2-3 3 1v3l-3 1z M10 6l1-2'],
+], 2, 'a mountain with tremor lines says “the earth shakes” at 12 px; the split ground blurs small, the seismograph reads as the heartbeat');
+add('stored', 'teleport', 'teleport', '', true, 'Storable.', [
+  ['a dotted jump', C(5, 18, 2) + ' M7 14h.01 M9.5 10h.01 M13 7.5h.01 M16.5 8h.01 ' + C(19, 17, 2)],
+  ['a figure dissolving', C(9, 6, 2.2) + ' M4.5 18c0-3.2 2-5.5 4.5-5.5 M14 7h.01 M17 10h.01 M14.5 14h.01 M19 15h.01 M13 18.5h.01 M18 19.5h.01'],
+  ['a broken arrow', 'M3 12h4 M17 12h4 M18 9l3 3-3 3 M10.5 12h.01 M13.5 12h.01'],
+  ['a beam of light', 'M8 3v18 M16 3v18 M6 3h12 M6 21h12 M12 8v.01 M12 12v.01 M12 16v.01'],
+  ['two rings and an arc', C(5, 17, 2.5) + ' ' + C(19, 7, 2.5) + ' M7.5 15.5c2-5 5.5-7.5 9-7.5'],
+], 2, 'you, going to dots: the vanishing, not just the moving; the portal keeps the gate');
+add('stored', 'block-door', 'block door', '', true, 'Storable.', [
+  ['a barred door', 'M6 3h12v18H6z M3 12h18'],
+  ['a door with an X', 'M6 3h12v18H6z M9 8l6 8 M15 8l-6 8'],
+  ['a padlock', 'M8 11V7a4 4 0 0 1 8 0v4 M6 11h12v10H6z M12 15v2'],
+  ['a planked arch', 'M6 21V9a6 6 0 0 1 12 0v12 M4 13h16 M4 17h16'],
+  ['a door and a stop hand', 'M3 3h9v18H3z M16 13V8a1.3 1.3 0 0 1 2.6 0v5 M18.6 12V7a1.3 1.3 0 0 1 2.6 0v8a5 5 0 0 1-5 5h-1l-2-3'],
+], 1, 'a door with a beam across it: simple, and it is what the spell does');
+add('stored', 'lightning-bolt', 'lightning bolt', '', true, 'Storable. (Haste already has the outlined bolt.)', [
+  ['a striking bolt', 'M15 2L8 11h7l-7 11 M8 22v-5 M8 22l4-3'],
+  ['a bolt from the hand', 'M3 21l4-4 M6 14l3 3 M9 15l5-5h-3l5-6 M16 4l-1 4h3'],
+  ['a bolt in a ring', C(12, 12, 9) + ' M13.5 6l-4 6h5l-4 6'],
+  ['a bolt across', 'M2 9l7 3-2 2 8 3-1 2 8 2'],
+  ['a bolt to the ground', 'M13 2l-4 8h5l-4 8 M4 21h16 M7 19l-1 2 M17 19l1 2'],
+], 1, 'a line bolt with an arrowhead, moving: apart from haste’s outlined bolt and from call lightning’s cloud');
+add('stored', 'control-weather', 'control weather', '', true, 'Storable.', [
+  ['a sun behind a cloud', 'M7 20h9a3.8 3.8 0 0 0 .5-7.6 5 5 0 0 0-9.4 1.5A3.1 3.1 0 0 0 7 20z M13 7.5a4 4 0 0 1 7 3.5 M16.5 2.5v1.5 M21.5 5.5l-1 1 M10.5 4.5l1 1'],
+  ['a weather vane', 'M12 21V7 M6 7h12 M15 4l3 3-3 3 M8 21h8 M8 13l4-2 4 2'],
+  ['a cloud on a cycle', CLOUD + ' M6 18.5c1.5 2.5 10.5 2.5 12 0 M15.5 18h2.5v2.5'],
+  ['a swirl of wind', 'M3 8h10a3 3 0 1 0-3-3 M3 12h15a3 3 0 1 1-3 3 M3 16h6'],
+  ['sun and rain', C(8, 8, 4) + ' M8 1.5v1 M1.5 8h1 M15 13v3 M18 12v3 M21 13v3 M12 17v3 M15 19v2'],
+], 1, 'sun and cloud together say “weather”; the vane is too thin small, and the swirl is second wind’s');
+add('stored', 'store', 'store', '', true, 'Storable. The spell that holds another spell.', [
+  ['a held spark (the Stored icon)', STOREDI],
+  ['a chest', 'M4 10h16v10H4z M4 10a8 4 0 0 1 16 0 M11 13h2v2h-2z'],
+  ['a jar with a spark', 'M8 3h8 M7 6h10v13a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2z ' + SP(12, 13, 3.5)],
+  ['an hourglass with a spark', 'M6 3h12 M6 21h12 M7 3c0 5 5 6 5 9s-5 4-5 9 M17 3c0 5-5 6-5 9s5 4 5 9 ' + D(12, 17)],
+  ['a box, an arrow in', 'M4 11h16v10H4z M12 2v9 M8 7l4 4 4-4'],
+], 1, 'the Spells pane’s own “held spark”: storing is exactly what it shows');
+add('stored', 'colour-spray', 'colour spray', '', true, 'Storable.', [
+  ['a rainbow', 'M3 18a9 9 0 0 1 18 0 M7 18a5 5 0 0 1 10 0 M11 18a1 1 0 0 1 2 0'],
+  ['a prism', 'M12 4l7 13H5z M2 12l6.5-1 M15.5 10l6-3 M16.5 12h5.5 M17 14l5 3'],
+  ['a fan of rays', 'M3 12l18-7 M3 12l18 0 M3 12l18 7'],
+  ['a spray of drops', 'M4 12h.01 M9 7h.01 M10 12h.01 M9 17h.01 M15 4h.01 M16 9h.01 M16 15h.01 M15 20h.01 M21 12h.01'],
+  ['a burst of colour', C(12, 12, 3) + ' M12 3v3 M12 18v3 M3 12h3 M18 12h3 M6 6l2 2 M16 16l2 2 M6 18l2-2 M16 8l2-2'],
+], 2, 'light into a prism, rays out: “colour” without colour; the rainbow, in one stroke colour, is just arcs');
+add('stored', 'locate-life', 'locate life', '', true, 'Storable.', [
+  ['a crosshair on a heart', CROSS + ' ' + HT(12, 11.5, 6.5)],
+  ['a map pin with a heart', PIN + ' ' + HT(12, 9.5, 6)],
+  ['a pin on a heartbeat', 'M2 18h5l1.5-3 2 5 1.5-2h10 M14 4a3 3 0 0 1 3-1 3 3 0 0 1 3 3c0 2.5-3 5-3 5s-3-2.5-3-5'],
+  ['a sweep finds a figure', C(12, 12, 9) + ' M12 12l6.4-6.4 ' + C(8, 13.5, 1.4) + ' M5.8 18c0-1.6 1-2.4 2.2-2.4s2.2.8 2.2 2.4'],
+  ['a heartbeat under a lens', LENS + ' M5.5 10.5h2.2l1.3-2.5 2 5 1.3-2.5h2'],
+], 4, 'the sweep that finds someone: life found far off; sense life keeps the heartbeat, locate the crosshair');
+add('stored', 'call-lightning', 'call lightning', '', true, 'Storable. Out of doors, from the storm.', [
+  ['a cloud and its bolt', CLOUD + ' M13 15l-3 4h4l-2 3'],
+  ['a raised hand, a bolt', 'M8 21v-6l-2-4 M14 21v-6l2-4 M8 15h6 M15 2l-3 4h3l-2 4'],
+  ['a bolt on a tree', 'M12 21v-6 M8 15h8l-4-7z M15 2l-2 4h3l-2 3'],
+  ['a storm over the land', CLOUD + ' M3 21h18 M9 15l-1 3 M13 15l-2 4h3l-2 2'],
+  ['three bolts falling', 'M6 3l-2 5h3l-2 5 M13 3l-2 5h3l-2 5 M20 3l-2 5h3l-2 5 M3 21h18'],
+], 1, 'a storm cloud with its bolt: unmistakable, and apart from the lightning bolt spell’s bare bolt');
+add('stored', 'enchant', 'enchant', '', true, 'Storable. Enchants a weapon.', [
+  ['a sword with a spark', 'M20 4L9.5 14.5 M7 12l5 5 M9.5 14.5L4 20 ' + SP(18, 17, 3.5)],
+  ['a ring with a gem', C(12, 15, 6) + ' M9.5 9l2.5-4 2.5 4'],
+  ['a gem with a spark', 'M3 10l3-5h8l3 5-7 10z M3 10h14 ' + SP(19.5, 15.5, 2.8)],
+  ['a rune on a blade', 'M12 2v15 M8 17h8 M12 17v5 M10 6l2 2 2-2 M10 10l2 2 2-2'],
+  ['an anvil and a spark', 'M3 13h13l3 1.5v1h-3c-1 1.5-2.5 2-4 2v3H7v-3c-2 0-3.5-1.5-4-4.5z ' + SP(16, 6, 3.5)],
+], 1, 'a weapon with a spark is what enchant makes; the gem reads as treasure, the ring as charm');
+add('stored', 'scry', 'scry', '', true, 'Storable. See another place.', [
+  ['a palantír', C(12, 10, 7) + ' M7.5 16l-1.5 5h12l-1.5-5 M8.5 8a4 4 0 0 1 3-3'],
+  ['an eye in a globe', C(12, 12, 9) + ' M6.5 12c2-2.5 3.5-3.5 5.5-3.5s3.5 1 5.5 3.5c-2 2.5-3.5 3.5-5.5 3.5s-3.5-1-5.5-3.5z ' + D(12, 12)],
+  ['a mirror', E(12, 9, 6, 7) + ' M12 16v5 M8 21h8 M9 7a3 4 0 0 1 3-3'],
+  ['a far-seeing eye', EYE + ' ' + C(12, 12, 2.5) + ' M12 1v2 M12 21v2'],
+  ['a window on elsewhere', 'M3 4h18v14H3z M3 14l5-5 4 4 3-3 6 6 M15 8h.01 M8 21h8'],
+], 1, 'the seeing-stone of the Dúnedain: a globe on a stand, and no other round stone has a stand');
+add('stored', 'charm', 'charm', '', true, 'Storable. Makes a charmie (the charmie stones are below).', [
+  ['a heart with a spark', 'M10 21s-6.5-4.2-6.5-9.3a3.7 3.7 0 0 1 6.5-2.3 3.7 3.7 0 0 1 6.5 2.3c0 5.1-6.5 9.3-6.5 9.3z ' + SP(19, 5, 3)],
+  ['puppet strings', 'M4 3.5h16 M7 3.5v8 M17 3.5v8 M12 3.5v3 ' + C(12, 9, 2) + ' M8 18c0-3 1.8-5 4-5s4 2 4 5 M7 11.5l2 2.5 M17 11.5l-2 2.5'],
+  ['a swinging pendant', 'M8 3h8 M12 3v9 ' + C(12, 15, 3) + ' M5.5 13a7 7 0 0 0 1.5 5 M18.5 13a7 7 0 0 1-1.5 5'],
+  ['a collar and lead', C(8, 16, 4.5) + ' M11.2 12.8L16.5 7.5 ' + C(18.5, 5.5, 2.5)],
+  ['the charmie heart', HEART],
+], 2, 'strings on a puppet are control; the heart stays the charmie’s, so the spell and its result do not look alike');
+add('stored', 'sleep', 'sleep', '', true, 'Storable. Your target falls into a magical sleep.', [
+  ['Zz (the slept flag)', ZZ],
+  ['a pillow', 'M3 10c0-2 1-3 3-3h12c2 0 3 1 3 3v4c0 2-1 3-3 3H6c-2 0-3-1-3-3z M7 7c1 3 1 7 0 10 M17 7c-1 3-1 7 0 10'],
+  ['sand falling', 'M4 4h16 M8 8h.01 M12 7h.01 M16 8h.01 M10 12h.01 M14 12h.01 M12 16h.01 M7 20h10'],
+  ['a closed eye, z', 'M3 13c3 3.5 6 4.5 9 4.5s6-1 9-4.5 M16 3h5l-5 5h5'],
+  ['a nodding head', C(12, 10, 6) + ' M9 9.5h2 M13 9.5h2 M10.5 13.5h3 M17 2l2 1.5'],
+], 1, 'Zz is the slept flag your target then shows: one sign for the cause and the effect');
+add('stored', 'fireball', 'fireball', '', true, 'Storable.', [
+  ['a ball of fire in flight', C(15, 9, 5) + ' M11 13.5c-3 2-5 5-6.5 8 M10 9.5c-3 1-5.5 2.5-7 4.5 M15.5 15c-1 3-3 5-5.5 6.5'],
+  ['a flame in a ring', C(12, 12, 9) + ' M12 17c-2.5 0-3.5-1.5-3.5-3.5 0-2.5 3.5-3.5 3.5-7 2 2 3.5 3.5 3.5 7 0 2-1 3.5-3.5 3.5z'],
+  ['an explosion', 'M12 3l2 5 5-2-2 5 5 1-5 3 3 5-5-2-1 5-2-5-5 3 2-5-5-2 5-2-3-4 5 1z'],
+  ['a flame', 'M12 21c-4 0-6-3-6-6 0-5 5-6 5-12 3 2 7 6 7 12 0 3-2 6-6 6z'],
+  ['a fireball, its rays', C(12, 12, 4.5) + ' M12 2.5v3 M12 18.5v3 M2.5 12h3 M18.5 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2'],
+], 1, 'a ball with a flaming trail: fire and flight; the flame alone is too near the campfire');
+add('stored', 'dispel-magic', 'dispel magic', '', true, 'Storable.', [
+  ['a spark struck through', SP(12, 12, 8) + ' M3 3l18 18'],
+  ['a spark, forbidden', C(12, 12, 9) + ' M5.6 5.6l12.8 12.8 ' + SP(12, 12, 4.5)],
+  ['a spark scattering', SP(8, 12, 5) + ' M15 8h.01 M18 11h.01 M16 15h.01 M20 16h.01 M19 6h.01'],
+  ['a snuffed candle', 'M9 12h6v9H9z M12 12v-2 M5 5l5 5 M10 5l-5 5'],
+  ['a spark sinking', SP(12, 8, 5) + ' M12 15v6 M9 18l3 3 3-3'],
+], 1, 'the spell sign, struck out, as the “unable to” debuffs are; big and plain at 12 px');
+add('stored', 'magic-blast', 'magic blast', '', true, 'Storable.', [
+  ['a spark that bursts', SP(12, 12, 4) + ' M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M5 19l2-2 M17 7l2-2'],
+  ['a cracked orb', C(12, 12, 8) + ' M12 4l-1 4 3 3-2 3 2 6 M4.5 9.5l3.5 1.5'],
+  ['a shockwave', C(12, 12, 2.5) + ' M7.5 7.5a7 7 0 0 0 0 9 M16.5 7.5a7 7 0 0 1 0 9 M4.5 4a12 12 0 0 0 0 16 M19.5 4a12 12 0 0 1 0 16'],
+  ['a blast from the hand', 'M3 21l5-5 M6 13l5 5 M11 13l9-9 M14 14l7-2 M10 10l2-7'],
+  ['a bomb, its fuse lit', C(12, 14.5, 6.5) + ' M10 8.3V6h4v2.3 M12 6c0-2 1.5-3 3-3 M18 2.5l1.5-1 M18.5 4.5h2'],
+], 3, 'the wave that goes out from the blast; the bursting spark is too near the generic spell sparkle');
+add('stored', 'watch-room', 'watch room', '', true, 'Storable. Watch a room from afar.', [
+  ['an eye in a doorway', 'M6 21V8a6 6 0 0 1 12 0v13 M4 21h16 M8.5 13c1-1.5 2.2-2.2 3.5-2.2s2.5.7 3.5 2.2c-1 1.5-2.2 2.2-3.5 2.2s-2.5-.7-3.5-2.2z'],
+  ['a house with an eye', 'M3 11l9-7 9 7 M5 10v10h14V10 M8.5 15c1-1.5 2.2-2.2 3.5-2.2s2.5.7 3.5 2.2c-1 1.5-2.2 2.2-3.5 2.2s-2.5-.7-3.5-2.2z'],
+  ['an eye in a frame', 'M3 3h18v18H3z M6 12c2-3 4-4 6-4s4 1 6 4c-2 3-4 4-6 4s-4-1-6-4z ' + D(12, 12)],
+  ['a keyhole', C(12, 9, 4) + ' M10 12.5l-1.5 8.5h7L14 12.5'],
+  ['a watchtower', 'M8 21l1-12h6l1 12 M7 9h10 M7 9V5h10v4 M10 5V3 M14 5V3 M6 21h12'],
+], 2, 'a room you watch: a roof says “a place”, the eye “watched”; the tower reads as a building only');
+add('stored', 'silence', 'silence', '', true, 'Storable. Your target cannot cast or speak.', [
+  ['a finger to the lips', 'M5 14c2-1.5 4.5-2 7-2s5 .5 7 2c-2 1.5-4.5 2-7 2s-5-.5-7-2z M12 4v15'],
+  ['a speech bubble struck', BUBBLE + ' M3 3l18 18'],
+  ['a muted horn', 'M3 9h4l5-4v14l-5-4H3z M16 9l5 6 M21 9l-5 6'],
+  ['stitched lips', 'M4 12c3-3 13-3 16 0-3 3-13 3-16 0z M8 9l1 6 M12 9v6 M16 9l-1 6'],
+  ['a bell struck', 'M6 17v-6a6 6 0 0 1 12 0v6l2 2H4z M10 21.5h4 M3 3l18 18'],
+], 2, 'no speech: the ventriloquate bubble, struck out; one family of two');
+add('stored', 'identify', 'identify', '', true, 'Storable. Learn what an object is.', [
+  ['a label', 'M3 12V3h9l9 9-9 9z M7.5 7.5h.01'],
+  ['an i in a ring', C(12, 12, 9) + ' M12 11v6 M12 7.5v.01'],
+  ['a lens on a gem', LENS + ' M7 9.5l1.5-2h4l1.5 2-3.5 4z'],
+  ['a scroll', 'M7 4h11a2 2 0 0 1 0 4H7 M7 4a2 2 0 0 0 0 4v10a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V8 M10 12h7 M10 16h5'],
+  ['a rune stone', 'M7 21l-2-10 3-8h8l3 8-2 10z M10 8l4 4-4 4'],
+], 2, 'the “i” is information, read at 12 px without thought; the label reads as a price');
+add('stored', 'portal', 'portal', '', true, 'Storable. A gate others can step through.', [
+  ['an oval gate', E(12, 12, 7, 9.5) + ' ' + E(12, 12, 3.5, 6)],
+  ['an archway, a spark', 'M6 21V10a6 6 0 0 1 12 0v11 M4 21h16 ' + SP(12, 13, 3.2)],
+  ['a swirl in a ring', C(12, 12, 9) + ' M12 11.5a1 1 0 0 1 1 1 2 2 0 0 1-2 2 3 3 0 0 1-3-3 4 4 0 0 1 4-4 5 5 0 0 1 5 5'],
+  ['a door, light through', 'M5 3h10v18H5z M15 3l4 2v14l-4 2 M12 12h.01'],
+  ['two linked gates', E(7, 12, 4, 7) + ' ' + E(17, 12, 4, 7)],
+], 1, 'a gate of light, ring within ring: the classic portal, and the swirl is haggardness’s');
+
+// ---------------------------------------------------------------- charmies
+add('charm', 'charmie', 'a charmie (generic)', '', true, 'Any charmed mob the app does not know by name. 99 min cap.', [
+  ['a heart (today’s charmie icon)', HEART],
+  ['a lead and collar', C(8, 16, 4.5) + ' M11.2 12.8L16.5 7.5 ' + C(18.5, 5.5, 2.5)],
+  ['a follower', FIG(8, 6, 1) + ' ' + FIG(17, 11, 0.75)],
+  ['a bowed head', C(13, 8, 2.5) + ' M5 21c0-5 3-9 7-9 M11 12c3 0 5 2 6 4'],
+  ['a heart on a chain', HT(15, 9.5, 11) + ' M9 14l-2 2 M6 17l-2 2 M8.3 14.7l-.6.6'],
+], 1, 'the Spells pane’s own charmie icon: the same sign in the pane and on the card, and it reads at 12 px');
+add('charm', 'enslaved-shadow', 'enslaved shadow', '', false, 'Permanent: only × removes it.', [
+  ['a ghost', 'M6 21V10a6 6 0 0 1 12 0v11l-2-2-2 2-2-2-2 2-2-2z M10 10h.01 M14 10h.01'],
+  ['a shadow in a shackle', 'M7 21V10a5 5 0 0 1 10 0v11 M10 10h.01 M14 10h.01 M3 15h4 M17 15h4'],
+  ['a figure and its shadow', FIG(8, 5, 0.9) + ' M12 21l8-3 M8 21h4'],
+  ['eyes in the dark', E(8, 12, 2, 3) + ' ' + E(16, 12, 2, 3)],
+  ['a dark flame', 'M12 21c-4 0-6-3-6-6 0-5 5-6 5-12 3 2 7 6 7 12 0 3-2 6-6 6z M10 14h.01 M14 14h.01'],
+], 1, 'a sheet of shadow with eyes is what an enslaved shadow is; not a hood (the shadow-veil)');
+add('charm', 'wood-elf', 'wood elf', '', true, '99 min; leaves on its own (“A wood elf leaves and vanishes into the distance.”).', [
+  ['a bow and arrow', 'M6 3c8 3 8 15 0 18 M6 3v18 M3 12h16 M16 9l3 3-3 3'],
+  ['a pointed ear', 'M9 21c-2-2-2.5-5-1-8L5 3l8 4c3 1 4.5 4 3.5 7-.8 2.4-3 3-3.5 5a2.5 2.5 0 0 1-4 2z'],
+  ['an arrow', 'M4 20L19 5 M14 5h5v5 M4 20v-4.5 M4 20h4.5 M7 17v-3.5 M7 17h3.5'],
+  ['a head with pointed ears', C(12, 12, 5.5) + ' M6.7 10.5L2 6.5 M17.3 10.5l4.7-4'],
+  ['three trees of Mirkwood', 'M5 21l3-13 3 13z M13 21l3-17 3 17z M3 21h18'],
+], 1, 'the archers of the Woodland Realm: a drawn bow, unlike any stone; the ear clashes with heightened senses');
+add('charm', 'dreadful-warg', 'dreadful warg', '', false, 'Permanent; replaces the oldest enslaved shadow.', [
+  ['a wolf’s head', 'M4 4l4 5h8l4-5v8l-3 5-5 4-5-4-3-5z M9 13h.01 M15 13h.01'],
+  ['a paw print', C(12, 16, 4) + ' ' + C(5.5, 10, 1.6) + ' ' + C(9.5, 5.5, 1.6) + ' ' + C(14.5, 5.5, 1.6) + ' ' + C(18.5, 10, 1.6)],
+  ['a howling wolf', 'M6 21l1-6-3-3 4-2 2-7 3 5 5 1-3 4 1 8 M14 9h.01'],
+  ['eyes in the night', 'M3 10l7 2.5-1 2.5-5-1.5z M21 10l-7 2.5 1 2.5 5-1.5z'],
+  ['a snarling muzzle', 'M3 13l6-7 3-3 2 5 7 2-2 4h-6l3 3-3 3H8z M10 10h.01'],
+], 1, 'a wolf’s head with ears and eyes is a warg at 12 px; the claws are the foe’s and the fangs bloodlust’s');
+/* DATA END */
+
+// ----------------------------------------------------------- rendering
+const FILLS = [0.82, 0.55, 0.3, 0.68, 0.12];
+const COL = { spell: 'var(--g-spell)', stored: 'var(--g-stored)', charm: 'var(--g-charm)' };
+let toneMode = 'as';
+const toneOf = (s) => s.g === 'charm' ? 'charm' : toneMode === 'as' ? (s.g === 'timed' ? 'spell' : 'stored') : toneMode;
+const svg = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const stone = (d, timed, f, cls = '') =>
+  `<span class="st ${timed ? '' : 'untimed'} ${cls}" style="--f:${f}"><span class="ib">${svg(d)}</span><span class="tb"><i></i></span></span>`;
+const picks = {};
+const byId = Object.fromEntries(S.map((s) => [s.id, s]));
+
+function build() {
+  document.querySelectorAll('.grid').forEach((g) => { g.innerHTML = ''; });
+  for (const s of S) {
+    const host = document.querySelector(`.grid[data-g="${s.g}"]`);
+    const props = s.props.map(([lb, d], i) => {
+      const n = i + 1, fl = FILLS[i];
+      const mine = n === s.pick;
+      return `<button class="prop${mine ? ' mypick' : ''}${picks[s.id] === n ? ' pick' : ''}" data-s="${s.id}" data-n="${n}" title="${s.name} ${n}: ${lb}">
+        ${mine ? '<span class="flag">my pick</span>' : ''}
+        <span class="real realbg">${stone(d, s.timed, fl, 's16')}${stone(d, s.timed, fl, 's12')}</span>
+        ${stone(d, s.timed, fl, 'big')}
+        <span class="id">${s.id}-${n}</span><span class="lb">${lb}</span></button>`;
+    }).join('');
+    const tag = s.also ? `<span class="tag">${s.also}</span>` : '';
+    const ut = s.timed ? '' : '<span class="tag">untimed</span>';
+    host.insertAdjacentHTML('beforeend', `<div class="card" id="c-${s.id}" style="--c:${COL[toneOf(s)]}">
+      <div class="hd"><span class="chip"></span><h3>${s.name}</h3>${tag}${ut}</div>
+      <div class="why">${s.note}</div><div class="props">${props}</div>
+      <div class="mine">My pick: <b>${s.id}-${s.pick}</b>, ${s.props[s.pick - 1][0]}: ${s.why}.</div></div>`);
+  }
+  // the summary
+  const grp = { timed: 'Spells', stored: 'Stored spells', charm: 'Charmies' };
+  let h = '';
+  for (const g of ['timed', 'stored', 'charm']) {
+    h += `<h3>${grp[g]}</h3>`;
+    for (const s of S.filter((x) => x.g === g)) {
+      const d = s.props[s.pick - 1][1];
+      h += `<a href="#c-${s.id}" style="--c:${COL[toneOf(s)]}"><span class="realbg">${stone(d, s.timed, 0.6, 's16')}${stone(d, s.timed, 0.6, 's12')}</span>
+        <span class="nm">${s.name}</span><span class="pk"><b>${s.pick}</b> ${s.props[s.pick - 1][0]}</span></a>`;
+    }
+  }
+  document.getElementById('sum').innerHTML = h;
+  drawRow();
+}
+function drawRow() {
+  const ent = S.map((s) => { const n = picks[s.id] || s.pick; return { s, d: s.props[n - 1][1] }; });
+  const html = ent.map((e, i) => `<span style="--c:${COL[toneOf(e.s)]};display:contents">${stone(e.d, e.s.timed, FILLS[i % 5])}</span>`).join('');
+  for (const z of ['16', '12', '24']) document.getElementById(`row${z}`).innerHTML = html;
+  const ans = Object.entries(picks).map(([id, n]) => `${byId[id].name} ${n}`);
+  document.getElementById('answer').textContent = ans.length ? ans.join(', ') : '(none yet)';
+}
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('.prop'); if (!b) return;
+  const id = b.dataset.s, n = +b.dataset.n;
+  if (picks[id] === n) delete picks[id]; else picks[id] = n;
+  document.querySelectorAll(`.prop[data-s="${id}"]`).forEach((x) => x.classList.toggle('pick', picks[id] === +x.dataset.n));
+  drawRow();
+});
+document.getElementById('tone').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#tone button').forEach((x) => x.classList.toggle('on', x === b));
+  toneMode = b.dataset.v;
+  build();
+});
+document.getElementById('theme').addEventListener('click', (ev) => {
+  const b = ev.target.closest('button'); if (!b) return;
+  document.querySelectorAll('#theme button').forEach((x) => x.classList.toggle('on', x === b));
+  if (b.dataset.v) document.documentElement.dataset.theme = b.dataset.v; else delete document.documentElement.dataset.theme;
+});
+build();
+</script>
+</body>
+</html>

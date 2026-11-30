@@ -29,7 +29,12 @@
 //   it); which stay beside a `+n` is read at each render, as ending soon
 //   moves a stone up. While a shown stone counts down the card's one timer
 //   wakes on the wall-clock second, and a tick writes only the bars.
-// - The herblore `+` opens the Timers pane's menu, a herblore's × stops it,
+// - The Spells pane's Spells, Stored and Charmies are stones by
+//   `character.stones.spells` (stage 86): `auto` follows the Spells pane's
+//   visibility in the settings (`panes.timers.on`; on a phone, on in the
+//   strip), so opening or closing it rebuilds the list.
+// - The herblore `+` opens the Timers pane's menu, a herblore's × stops it
+//   and a charmie's forgets it (`dropCharm`, the Spells pane's ×),
 //   the `+n` lists the rest (none in a log player: read-only). On touch
 //   (the pointer's type) a first tap shows the ×, a tap on it stops; an
 //   untapped × goes after `ARMED_MS`, woken by the same one timer.
@@ -39,7 +44,9 @@ import { type VitalKind, VITAL_KINDS } from '../gmcp/bands';
 import type { CharView } from '../gmcp/char';
 import type { InfoAnswer } from '../gmcp/info-answer';
 import { type CardBox, type CardLayout, cardLayout, crossDepth } from './character-layout';
-import { type StoneRows, type StoneTone, purseFit, stoneRows } from './character-stones';
+import { STONE_TONES, type StoneRows, type StoneTone, purseFit, spellStonesOn, spellsPaneShown, stoneRows } from './character-stones';
+import { device } from '../core/device';
+import type { Settings } from '../settings/types';
 import {
   type CardEnv,
   type CardTab,
@@ -89,9 +96,11 @@ export { ARMED_MS };
 /** The parts that are written one by one. */
 type Part = 'layout' | 'theme' | 'tones' | 'fight' | 'name' | 'portrait' | 'ring' | 'icons' | 'status' | 'shields' | 'stones' | 'armed' | 'purse' | 'tab' | 'more' | 'hp' | `bar-${VitalKind}`;
 
-const STONE_TONES: readonly StoneTone[] = ['buff', 'debuff', 'herb', 'sanct'];
 /** No places: the compact card's icons with no stones beside them. */
 const NO_ROWS: StoneRows = { entries: [], hidden: [], per: 2, rows: 0, rowsNeed: 0, stoneH: 0, height: 0, free: 0 };
+
+/** The Spells pane is shown (`spellsPaneShown`, on a phone: on in the strip). */
+const spellsWhere = (s: Settings): boolean => spellsPaneShown(s.panes, s.phone, device().phone);
 
 export class CharacterPane extends PaneShell {
   private readonly tip: PaneTooltip;
@@ -125,7 +134,7 @@ export class CharacterPane extends PaneShell {
   private stonesStale = true;
   /** The stones beside the `+n` at the last render (its list). */
   private hiddenStones: StoneView['stones'] = [];
-  private stoneColors: Record<StoneTone, string> = { buff: '', debuff: '', herb: '', sanct: '' };
+  private stoneColors = Object.fromEntries(STONE_TONES.map((t) => [t, ''])) as Record<StoneTone, string>;
   /** On touch, the herblore stone whose × a tap has shown, and until when. */
   private armed: { id: string; until: number } | null = null;
   private readonly herbMenu: HerbMenu;
@@ -141,6 +150,7 @@ export class CharacterPane extends PaneShell {
         add: (anchor) => this.openHerbs(anchor),
         more: (anchor) => this.openMore(anchor),
         stop: (key) => this.stopHerb(key),
+        drop: (id) => this.dropCharm(id),
         arm: (id) => this.arm(id),
         look: () => this.openLook(),
       },
@@ -153,7 +163,12 @@ export class CharacterPane extends PaneShell {
       },
       () => {},
     );
-    this.stoneMenu = new StoneList(ctx.doc, (key) => this.stopHerb(key), () => {});
+    this.stoneMenu = new StoneList(
+      ctx.doc,
+      (key) => this.stopHerb(key),
+      () => {},
+      (id) => this.dropCharm(id),
+    );
     this.tip = installPaneTooltip(ctx.doc);
     // A press never takes the focus from the input (a phone's keyboard would go).
     this.content.addEventListener('mousedown', (e) => e.preventDefault());
@@ -177,7 +192,8 @@ export class CharacterPane extends PaneShell {
     );
     this.own(
       ctx.settings.subscribe((next, prev) => {
-        if (next.character.stones !== prev.character.stones) this.stonesStale = true;
+        // The Spells pane's groups follow its visibility (`auto`): on, off, in the phone's strip.
+        if (next.character.stones !== prev.character.stones || spellsWhere(next) !== spellsWhere(prev)) this.stonesStale = true;
         if (next.character !== prev.character || next.group.colors !== prev.group.colors) this.markDirty();
       }),
     );
@@ -256,12 +272,14 @@ export class CharacterPane extends PaneShell {
   get stones(): StoneView {
     if (this.stonesStale || this.stoneList === null) {
       const { ctx } = this;
+      const s = ctx.settings.get();
       this.stoneList = stoneView({
         view: ctx.game.timers.view(ctx.now()),
         flags: ctx.game.group.selfFlags,
         wounds: ctx.game.group.selfWounds,
         lightWounds: ctx.game.group.selfLightWounds,
-        show: ctx.settings.get().character.stones,
+        show: s.character.stones,
+        spells: spellStonesOn(s.character.stones.spells, spellsWhere(s)),
         player: ctx.player === true,
       });
       this.stonesStale = false;
@@ -317,7 +335,15 @@ export class CharacterPane extends PaneShell {
     this.markDirty();
   }
 
-  /** A tap showed a herblore stone's × (`id`), or hid it (null). */
+  /** A charmie stone's ×: forgets it, as the Spells pane's × (`dropCharm`). */
+  private dropCharm(id: string): void {
+    this.armed = null;
+    if (this.ctx.player) return;
+    this.ctx.game.timers.dropCharm(id);
+    this.markDirty();
+  }
+
+  /** A tap showed a herblore or charmie stone's × (`id`), or hid it (null). */
   private arm(id: string | null): void {
     if (this.ctx.player && id !== null) return;
     this.armed = id === null ? null : { id, until: this.ctx.now() + ARMED_MS };
