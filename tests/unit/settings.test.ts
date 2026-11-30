@@ -131,8 +131,9 @@ describe('migrateSettings', () => {
     expect(migrateSettings({ panes: { map: { on: true, border: false } } }).panes.map.border).toBe(false);
   });
 
-  it('a new player\'s map is clear (ADR 0092 addendum); a stored map without the glass setting stays glass', () => {
-    expect(migrateSettings(undefined).panes.map.glass).toBe(false);
+  it('a new player\'s map floats framed and glass (ADR 0183 addendum); a stored map without the glass setting stays glass', () => {
+    expect(migrateSettings(undefined).panes.map.glass).toBe(true);
+    expect(migrateSettings(undefined).panes.map.border).toBe(true);
     expect(migrateSettings({ panes: { map: { on: true, border: false } } }).panes.map.glass).toBe(true);
     expect(migrateSettings({ panes: { map: 'x' } }).panes.map.glass).toBe(true);
     expect(migrateSettings({ panes: { map: { glass: false } } }).panes.map.glass).toBe(false);

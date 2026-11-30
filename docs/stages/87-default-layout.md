@@ -1,6 +1,6 @@
 # Stage 87: A new Default layout that also shows and hides panes
 
-**Status: building (2026-11-30).**
+**Status: done, released 0.29.0 (2026-11-30) on the owner's word.**
 
 ## The owner's request (2026-11-30, translated)
 
@@ -32,7 +32,9 @@
 - [x] `defaultLayout()`, `DEFAULT_SHARE`, default toggles, Statistics' float (ADR 0183)
 - [x] Unit and e2e tests updated to the new default (vitest 6736 passed; full e2e 2384 passed, the rest load-only or not ours: `looks-own.spec.ts:193` fails on main too, `menu-sub-morph.spec.ts:174` flaky)
 - [x] A damaged Spells entry in stored settings keeps Spells on (as before)
-- [ ] On staging; the owner's test
+- [x] The owner's look ("tycker det ser bra ut")
+- [x] A map dragged out of the dock has its frame and glass by default (ADR 0183 addendum 1)
+- [x] Released 0.29.0
 
 ## Test guide
 
@@ -54,3 +56,11 @@ switching it on.
 
 Feedback wanted: the panes' heights in the dock, Statistics' size and
 place, and whether Character on by default is right for new players.
+
+## The owner's feedback (2026-11-30, translated)
+
+> Looks good. One small detail: a map pane dragged out of the dock should
+> have borders and glass background on by default. When that is fixed,
+> publish at once.
+
+→ `panes.map` border and glass on in the defaults (ADR 0183 addendum 1).

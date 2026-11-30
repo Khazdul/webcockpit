@@ -47,3 +47,12 @@ one already shows and hides panes. What changes is the Default itself.
 - Choosing Default now hides Spells and Statistics and shows Character,
   whatever was on before; "Previous layout" brings the old state back.
 - A phone is unaffected: its strip has its own order and toggles.
+
+## Addendum 1 (2026-11-30): the map floats framed and glass
+
+The owner: a map dragged out of the dock should have its frame and glass
+background by default. New settings (and so the Default) have
+`panes.map` border and glass on; docked it draws with the dock's look as
+every docked pane does (ADR 0178), so the dock is unchanged. This
+replaces the clear, borderless new-player map of ADR 0092 (and its
+addendum) for the floating map. Stored settings keep their own toggles.

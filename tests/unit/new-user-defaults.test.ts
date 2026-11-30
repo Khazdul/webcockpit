@@ -45,7 +45,7 @@ const rect = (r: LayoutResult, id: PaneId): Rect | undefined => r.panes.find((p)
 const content = (r: LayoutResult, id: PaneId): Rect | undefined => r.panes.find((p) => p.id === id)?.content;
 
 describe('new-player settings (ADR 0092)', () => {
-  it('Character on; Spells, Statistics, UI and Map search off (ADR 0183); the map borderless; the weather on; Shimrod on a transparent map', () => {
+  it('Character on; Spells, Statistics, UI and Map search off (ADR 0183); the map framed and glass when floated (ADR 0183 addendum); the weather on; Shimrod on a transparent map', () => {
     const s = defaultSettings();
     expect(s.panes.character.on).toBe(true);
     expect(s.panes.timers.on).toBe(false);
@@ -54,7 +54,8 @@ describe('new-player settings (ADR 0092)', () => {
     expect(s.panes[FIND]!.on).toBe(false);
     for (const id of ['character', 'map', 'group', 'comm'] as PaneId[]) expect(s.panes[id]!.on).toBe(true);
     expect(s.weather.enabled).toBe(true);
-    expect(s.panes.map.border).toBe(false);
+    expect(s.panes.map.border).toBe(true);
+    expect(s.panes.map.glass).toBe(true);
     expect(s.mapper.tileset).toBe('shimrod');
     expect(s.mapper.background).toBe('transparent');
   });
