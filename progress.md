@@ -89,7 +89,7 @@
 | 83 | Dock follow-up (the owner's feedback on stage 82) | Released 0.25.0 (2026-11-29): smooth dock resize, a grip texture on hovered headings, Iron's inside as the lantern, dock columns and splits (ADR 0179; settings version 12), docking from anywhere over a dock, the Docks tab in Settings, Default and three own layouts. The owner will come back to the docks' visual parts | `docs/stages/83-dock-follow-up.md` |
 | 84 | Characters: your characters on the start page | Released 0.26.0, fixes in 0.26.2 (2026-11-29), on the owner's word; he tests it live in production (test guide in the stage file). ADR 0180 | `docs/stages/84-characters.md` |
 | 85 | Dock looks: Iron 100, Braid 111, Light 120 (mockup rounds 5–6) | Released 0.27.0 (2026-11-30) on the owner's word after his look at staging. ADR 0181 | `docs/stages/85-dock-looks.md` |
-| 86 | Spells as stones in the Character pane (Auto / Always / Off) | Owner testing: on staging (2026-11-30, no release); icon round 3 for his picks. ADR 0182 | `docs/stages/86-spells-as-stones.md` |
+| 86 | Spells as stones in the Character pane (Auto / Always / Off) | Owner testing: on staging (2026-11-30, no release); his icon picks from rounds 3 and 4 built. ADR 0182 | `docs/stages/86-spells-as-stones.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -209,6 +209,18 @@ with no stage of their own. Remove a line when it is done.
   refuse that in a worktree.
 
 ## Session log
+
+### 2026-11-30 (day) — Stage 86: the owner's first look, icon round 4
+
+- **Done:** the owner's feedback: Stored in gold (its raspberry read as a
+  debuff; Spells pane too), stones ordered herb, buff, debuff, sanct,
+  flag, spell, stored, charm; the Spells pane draws the stones' icons;
+  his round 3 picks built; round 4 (shield/armour pairs, strength,
+  shroud, protection from evil) and his picks from it built. ADR 0182
+  addendum 1. Unit green; Timers, Character and phone pane e2e green.
+  Staging redeployed, `test:prod` there 36 passed.
+- **Next:** the owner's further look on staging; a release on his word.
+- **Commits:** 8b856874…, merges `stage-86-b`, `stage-86-c`.
 
 ### 2026-11-30 (night) — Stage 86: spells as stones (to staging)
 
