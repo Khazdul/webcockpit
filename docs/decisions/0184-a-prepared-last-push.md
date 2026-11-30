@@ -146,3 +146,46 @@ large and a saved run goes up through the Exit popup's queue.
   would have made; one that does not costs a `409`.
 - The shell's chrome services gain `replaying()` (the App's
   `isReplaying`), so a replay in the cockpit prepares nothing.
+
+## Addendum: cost in play (2026-11-30)
+
+Timers write every ~250 ms in a fight and Comm writes per message, so in
+practice a preparation runs every ~4 s for the whole game, and today's
+Comm piece (dirty after every message) is hashed and sealed each time.
+Node, the same laptop: canonical JSON + encode of the piece 0.23 ms at
+200 messages, 1.2 ms at 1000, 3.9 ms at 3000, before the async SHA-256,
+gzip and AES-GCM. Two safeguards were added:
+
+1. **Prepared on idle.** After the 4 s delay the preparation starts from
+   `requestIdleCallback` (timeout 2 s; a `setTimeout(0)` where there is
+   none, Safari), and `preparePushes` yields to the game between the
+   items it hashes as well as between kinds. A write while it waits for
+   idle starts no second timer; `clear` drops a waiting one. The game
+   path of `noted()` is unchanged (a set test, a flag test, a timer).
+2. **A Comm piece that cannot fit is skipped.** A piece of today whose
+   sealed body was over `LAST_PUSH_BUDGET` at a preparation is no longer
+   wanted in the same game (`want` returns false: not hashed, not
+   encoded, not sealed): a piece only grows during its day. Forgotten at
+   a new UTC day and on `clear` (the game left, a pause); kept across a
+   `fire` (a tab hidden and shown again is the same game). The next piece
+   (`day.2`, past 1 MB of JSON) is small again and is prepared. The
+   listing of Comm itself still runs (it is what finds `day.2`).
+
+**Measured** (`bench/last-push-cost.spec.ts`, results in
+`bench/results/last-push-cost.md`; headless Chromium 153 and Firefox 155,
+laptop on mains): a logged-in live game, today's Comm at 1000 and 3000
+messages, then 45 s of a tell every 500 ms and a timers line every 3 s.
+With the last push off, before the safeguards and after, no run had a
+rAF gap over 17.7 ms or (Chromium) a long task; the longest gap was one
+frame (16.7 / 17.5 ms) in every run. A preparation takes 50–110 ms of
+wall time, in small slices, mostly waiting on IndexedDB and the async
+crypto. At 3000 messages the day's piece seals to ~65 KB, over the
+budget: before, it was sealed every ~4 s for nothing (prepare median
+108 / 110 ms Chromium / Firefox); after, it is skipped (78 / 98 ms).
+
+`npm run bench` (spec §1.3) does not log in, so it never runs the
+account sync or the last push; on `main` and on this branch its budget
+lines agree within run-to-run noise.
+
+So: not felt in play on this laptop, and the waste at a large Comm day
+is gone. Not measured: a real window on battery, a phone.

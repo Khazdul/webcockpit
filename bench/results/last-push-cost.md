@@ -46,5 +46,5 @@ frames; most of it is waiting (IndexedDB, WebCrypto, CompressionStream,
 the macrotask yields). At 3000 messages the day's piece seals to ~65 KB,
 over the 60 KiB budget: before the safeguards it was hashed, gzipped and
 sealed every ~4 s for nothing; after, it is skipped (the wall time drops
-by 10–30 ms; the rest is the Comm listing, which re-sorts the day's last
+by 10–30 ms; the rest is most likely the Comm listing, which re-sorts the day's last
 piece). Headless only: a real window on battery may differ.

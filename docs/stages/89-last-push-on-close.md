@@ -48,6 +48,14 @@ meanwhile.
       before it, once
 - [x] Typecheck, unit tests, the sync and characters e2e specs
 - [x] ADR 0184
+- [x] Cost in play (ADR 0184 addendum): the preparation starts on idle
+      (`requestIdleCallback`, 2 s timeout) and yields between items; a
+      Comm piece sealed over the budget is skipped for the rest of the
+      game; unit tests for both
+- [x] Measured: `bench/last-push-cost.spec.ts` (results in
+      `bench/results/last-push-cost.md`: no long task, no frame gap, on
+      or off, at 1000 and 3000 Comm messages); `npm run bench` on `main`
+      and the branch (it does not run the sync)
 - [ ] The owner's test
 
 ## Test guide
