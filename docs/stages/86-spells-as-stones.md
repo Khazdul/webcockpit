@@ -103,3 +103,8 @@ stones, and your icon picks.
 
 Round 4 picks (round 4's numbers, confirmed by the owner): shield and
 armour pair 4, strength 1, shroud 3, protection from evil 4. Built.
+
+## The owner's closing word (2026-11-30)
+
+Spells, Stored and Charmies stay one choice ("vi behåller det som det är
+nu"); he comes back if anything should change.

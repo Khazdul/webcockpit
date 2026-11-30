@@ -218,10 +218,11 @@ with no stage of their own. Remove a line when it is done.
   charmie's minutes (`21m`) in the `+n` list instead of `on`; released as
   0.28.1 (staging run 46451238920, production run 46452450718,
   `test:prod` 36 passed on both).
-- **Next:** the owner's live use; whether Spells, Stored and Charmies
-  should be separate choices (he has not asked).
-- **Open:** the full e2e suite last ran on the first stage 86 build
-  (later changes ran the Timers, Character and phone pane specs).
+- **Next:** the owner's live use. Spells, Stored and Charmies stay one
+  choice (the owner: keep it as it is; he comes back if needed).
+- **Tests after release:** full e2e on `main` at 0.28.1 (5 workers,
+  alone): 2387 passed, 4 failed under load; 3 pass alone,
+  `looks-own:193` old (Loose ends).
 
 ### 2026-11-30 (day) — Stage 86: the owner's first look, icon round 4
 
