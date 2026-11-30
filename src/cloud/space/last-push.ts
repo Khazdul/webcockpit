@@ -57,6 +57,9 @@ export function whenIdle(fn: () => void): void {
 interface LastPushProbe {
   off?: boolean;
   measure?: boolean;
+  /** With `measure`: the last preparation's bodies (kind, key, bytes) and the Comm pieces left out as too big. */
+  last?: { kind: SyncKind; key: string; bytes: number }[];
+  skipped?: string[];
 }
 const probe = (): LastPushProbe | undefined => (globalThis as { __wcLastPushProbe?: LastPushProbe }).__wcLastPushProbe;
 
@@ -187,6 +190,10 @@ export class LastPush {
       if (epoch === this.epoch && !this.stopped && this.o.active()) {
         for (const p of prepared) if (p.kind === 'comm' && p.blob.byteLength > budget) this.tooBig.add(p.key);
         this.ready = lastRequests(prepared, { played: this.o.played(), now, budget });
+        if (pr?.measure) {
+          pr.last = prepared.map((p) => ({ kind: p.kind, key: p.key, bytes: p.blob.byteLength }));
+          pr.skipped = [...this.tooBig];
+        }
       }
     } catch {
       // A local port failed: nothing is ready; the next write tries again.
