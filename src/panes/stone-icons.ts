@@ -154,12 +154,12 @@ export const STONE_ICONS = {
   // ------------------------------------------- spells (stage 86, round 3)
   /** breath of briskness 3: striding legs, speed lines (the owner's pick). */
   'st-sp-breath-of-briskness': 'M13 3l4 8-1 9h3 M13 3l-3 8-4 8 M2 9h4 M2 13h3',
-  /** shield 2: a shield with a spark. */
-  'st-sp-shield': 'M12 3l7 3v5c0 5-3 8.5-7 10-4-1.5-7-5-7-10V6z M12 7.9L13.08 10.42L15.6 11.5L13.08 12.58L12 15.1L10.92 12.58L8.4 11.5L10.92 10.42z',
-  /** armour 1: a wall of bricks. */
-  'st-sp-armour': 'M3 5h18v14H3z M3 12h18 M9 5v7 M15 12v7',
-  /** strength 3: an anvil. */
-  'st-sp-strength': 'M3 6h15l3 2v1h-4c-1 2-3 3-5 3v4h3v4H7v-4h3v-4C7 12 4 10 3 6z',
+  /** shield 4 (round 4, the owner's pair 4): a kite shield, an arrow swerving round it (dodge). */
+  'st-sp-shield': 'M9 3.5l6 2.5-.8 7.5L9 20l-5.2-6.5L3 6z M18 3c4 3.5 4 11.5 0 16 M21.39 18.71L18 19L18.29 15.61',
+  /** armour 4 (round 4, the owner's pair 4): a kite of layered plates (absorb). */
+  'st-sp-armour': 'M12 2.5l7 3-1 8.5-6 7.5-6-7.5-1-8.5z M5.5 9h13 M6.3 13.5h11.4',
+  /** strength 1 (round 4): an arm with a muscle. */
+  'st-sp-strength': 'M3 19h12a4 4 0 0 0 4-4V6a2.5 2.5 0 0 0-2.5-2.5h-1A2.5 2.5 0 0 0 13 6v6C11.5 8.5 6 8 3 13z M13 8h6',
   /** detect magic 2: an eye, a spark for the pupil (the owner's pick). */
   'st-sp-detect-magic':
     'M2 12c3-5 6-7 10-7s7 2 10 7c-3 5-6 7-10 7s-7-2-10-7z M12 8.8L12.96 11.04L15.2 12L12.96 12.96L12 15.2L11.04 12.96L8.8 12L11.04 11.04z',
@@ -170,13 +170,13 @@ export const STONE_ICONS = {
     'M3 15c3-4 6-5.5 9-5.5s6 1.5 9 5.5c-3 4-6 5.5-9 5.5s-6-1.5-9-5.5z M10 15a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M8 9.5C6 8 5.5 6 6 3.5 M16 9.5c2-1.5 2.5-3.5 2-6',
   /** sense life 5: a pulse spreading (the owner's pick). */
   'st-sp-sense-life': 'M12 12h.01 M7.5 12a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0 M4 6a10 10 0 0 0 0 12 M20 6a10 10 0 0 1 0 12',
-  /** shroud 3: a cloak drawn close (the owner's current pick, round 4 has more). */
-  'st-sp-shroud': 'M12 3c-4 0-6 4-6 8l-2 10h16l-2-10c0-4-2-8-6-8z M12 3v18',
+  /** shroud 3 (round 4): a cloak half dissolved into dots. */
+  'st-sp-shroud': 'M12 3c-4 0-6 4-6 8l-2 10h8V3 M14.5 4h.01 M16.8 7.2h.01 M17.6 11h.01 M18.4 14.5h.01 M19.2 18h.01 M15 21h.01 M15 10.5h.01 M15.5 15.5h.01',
   /** night vision 2: an eye under the moon (the owner's pick). */
   'st-sp-night-vision':
     'M2 15c3-4 6-5.5 10-5.5s7 1.5 10 5.5c-3 4-6 5.5-10 5.5s-7-1.5-10-5.5z M10 15a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M13 2.5a3.5 3.5 0 1 0 3.8 4.6 2.7 2.7 0 0 1-3.8-4.6z',
-  /** protection from evil 4: a righteous sword. */
-  'st-sp-protection-from-evil': 'M12 3v13 M8.5 16h7 M12 16v5 M6 6L4.5 4.5 M18 6l1.5-1.5 M4 11h2 M18 11h2',
+  /** protection from evil 4 (round 4): a blow bouncing off a halo. */
+  'st-sp-protection-from-evil': 'M4.5 5.5a4.5 1.8 0 1 0 9 0a4.5 1.8 0 1 0 -9 0 M6.4 11.5a2.6 2.6 0 1 0 5.2 0a2.6 2.6 0 1 0 -5.2 0 M3 21c0-3.5 2.6-6 6-6s6 2.5 6 6 M22 10l-6.8-3.6 M15.2 6.4l4.5-4.4 M16.71 2.23L19.7 2L19.41 4.99',
   /** magic missile 1: a spark with a trail. */
   'st-sp-magic-missile': 'M16 4L17.2 6.8L20 8L17.2 9.2L16 12L14.8 9.2L12 8L14.8 6.8z M3 21l7-7 M3 15.5l4-4 M8.5 21l4-4',
   /** ventriloquate 1: a voice from over there. */
@@ -404,16 +404,16 @@ export function unconfirmedAffects(): string[] {
 export const SPELL_STONE: Readonly<Record<string, StonePick>> = {
   // the timed spells (sanctuary has its own stone)
   'breath of briskness': { icon: 'st-sp-breath-of-briskness', pick: 'breath-of-briskness-3' },
-  shield: { icon: 'st-sp-shield', pick: 'shield-2' },
-  armour: { icon: 'st-sp-armour', pick: 'armour-1' },
-  strength: { icon: 'st-sp-strength', pick: 'strength-3' },
+  shield: { icon: 'st-sp-shield', pick: 'shield-r4-4' },
+  armour: { icon: 'st-sp-armour', pick: 'armour-r4-4' },
+  strength: { icon: 'st-sp-strength', pick: 'strength-r4-1' },
   'detect magic': { icon: 'st-sp-detect-magic', pick: 'detect-magic-2' },
   bless: { icon: 'st-sp-bless', pick: 'bless-1' },
   'detect evil': { icon: 'st-sp-detect-evil', pick: 'detect-evil-2' },
   'sense life': { icon: 'st-sp-sense-life', pick: 'sense-life-5' },
-  shroud: { icon: 'st-sp-shroud', pick: 'shroud-3' },
+  shroud: { icon: 'st-sp-shroud', pick: 'shroud-r4-3' },
   'night vision': { icon: 'st-sp-night-vision', pick: 'night-vision-2' },
-  'protection from evil': { icon: 'st-sp-protection-from-evil', pick: 'protection-from-evil-4' },
+  'protection from evil': { icon: 'st-sp-protection-from-evil', pick: 'protection-from-evil-r4-4' },
   // the storable spells that are not timed spells
   'magic missile': { icon: 'st-sp-magic-missile', pick: 'magic-missile-1' },
   ventriloquate: { icon: 'st-sp-ventriloquate', pick: 'ventriloquate-1' },
