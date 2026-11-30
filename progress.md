@@ -93,7 +93,7 @@
 | 87 | A new Default layout (Character, Group, Map, Spells, Comm; Spells and Statistics off) | Done, released 0.29.0 (2026-11-30) on the owner's word; ADR 0183 with addendum 1 | `docs/stages/87-default-layout.md` |
 | 88 | Sync on the game connection's end (a character write and the disconnect push at 5 s in play) | Released 0.29.1 (2026-11-30) on the owner's word; the owner verified it live (2026-11-30). ADR 0152 addendum (2026-11-30) | `docs/stages/88-sync-on-disconnect.md` |
 | 89 | A quick push when the tab closes (keepalive push of dirty small items on hidden, no pull first) | Released 0.29.2 (2026-11-30); the owner verified it live. ADR 0184 | `docs/stages/89-last-push-on-close.md` |
-| 90 | Clickable links in game output (MUME's `<link href>` in XML mode) | Investigation done (2026-11-30); waits for the owner's answers on look/click and which links | `docs/stages/90-clickable-links.md` |
+| 90 | Clickable links in game output (MUME's `<link href>` in XML mode) | Built on main (2026-12-01), not released; waits for the owner's test. ADR 0187 | `docs/stages/90-clickable-links.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -6725,3 +6725,16 @@ Newest first.
   A WebSocket probe at the login prompt showed no links there.
 - **Next:** the owner's answers (click behaviour, MUME links only or bare
   URLs too), then ADR and build per `docs/stages/90-clickable-links.md`.
+
+### 2026-12-01 — Stage 90 built: clickable links
+
+- **Done:** the owner's answers (a click opens a new tab, a drag selects;
+  only MUME's `<link>` tags; play must not get slower). A subagent built it:
+  anchors in the output pane, a delegated press/click pair for drag vs click,
+  substitutes keep whole links (ADR 0187). Lines without links: no
+  measurable change (renderLine micro-bench and browser-bench, both on battery).
+- **Tests:** typecheck, unit green; links, phone-links and output e2e green.
+- **Next:** the owner tests on the dev server (test guide in the stage file),
+  then a release on his word. Loose ends: replays have no links (run log
+  format unchanged); a link inside substituted text is lost.
+- **Commits:** 7741d9e2, bee73db3, b896ce17, ada85359.
