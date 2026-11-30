@@ -6628,3 +6628,16 @@ Newest first.
   main before this stage too; `menu-sub-morph.spec.ts:174` is flaky.
 - **Commits:** e9c67ea8, 5bb032c3, 2f2721a5 (release), a0155180 (merge),
   plus this one.
+
+### 2026-11-30 — Stage 88: sync when the game connection ends
+
+- **Done:** the owner asked when account data is saved (a character looked
+  stale on his phone after a quit in the game on the desktop). Cause: a
+  quit while the cockpit stays the view counted as play, so the record
+  rode the 5-minute period. Now a character write pushes at 5 s also in
+  play, and a live connection's end (`src/core/game-ended.ts`) starts a
+  sync 5 s later (ADR 0152 addendum, ADR 0180 note). Typecheck, unit
+  (6738 passed) and the sync/characters e2e (31 passed) green.
+- **Next:** the owner's test (stage file's guide), then merge and release.
+  Stage 89 (a keepalive push when the tab closes) is planned.
+- **Commits:** 259e9d2f, 832927af, 1d830e37 on `stage-88`, plus this one.
