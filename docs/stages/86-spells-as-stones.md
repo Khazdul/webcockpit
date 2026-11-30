@@ -78,3 +78,23 @@ logged in to MUME with a caster:
 Feedback wanted: whether Auto behaves as you meant, whether Spells, Stored
 and Charmies belong under one choice (or separate), the order of the
 stones, and your icon picks.
+
+## The owner's feedback (2026-11-30, round 1, translated)
+
+- Stored spells' colour clashed with Debuffs: Stored needs a hue of its own.
+  → Stored is gold (`#e2b93b` dark, `#8a6a00` light), in the Spells pane too.
+- Order: herblores, buffs, debuffs, sanctuary, spells, stored, charmies.
+  → `KIND_ORDER` herb, buff, debuff, sanct, flag, spell, stored, charm (the
+  flags stay beside sanctuary, where they were).
+- Icon picks (round 3 numbers): breath of briskness 3, detect magic 2,
+  sense life 5, shroud 3, night vision 2; stored: detect invisibility 2,
+  locate magic 4, burning hands 3, find the path 2, locate 3, call
+  familiar 5, shocking grasp 5, teleport 3, store 4, locate life 5, call
+  lightning 5, enchant 5, scry 4, fireball 3, magic blast 5, watch room 1;
+  charmies: enslaved shadow 2, dreadful warg 5.
+- New proposals (round 4): shield and armour both as similar shields
+  (armour: absorb; shield: dodge), strength another way (an arm with a
+  muscle), shroud building on a hiding cloak, protection from evil (the
+  current pick is the best so far).
+- Also (main session): the Spells pane's spell, stored and charmie items
+  use the same icons as their stones, as buffs and debuffs already did.
