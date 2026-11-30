@@ -1,6 +1,6 @@
 # 0185 — The game text shows through see-through floats; no veils
 
-- Status: Accepted (2026-11-30), main session, on the owner's report and wish
+- Status: Accepted (2026-11-30), main session, on the owner's report and wish; released 0.29.3, verified live by the owner
 - Related: ADR 0091 ("Engine", item 57: holes under floats), ADR 0095
   (clear panes, round 1: "the game text does not show"), ADR 0135 (veils
   in Firefox; its veils and `FloatVeilWatch` are retired here), ADR 0159

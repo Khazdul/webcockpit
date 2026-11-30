@@ -6686,5 +6686,7 @@ Newest first.
 - **Tests:** unit green; the float e2e files green (two load flakes pass alone).
 - **Released 0.29.3** on the owner's word ("publicera direkt"): `v0.29.3` =
   `951fbe07`, deploy green, `test:prod` 36 passed.
-- **Next:** the owner tests it live. If text under a pane hurts reading, a
-  setting can bring the holes back; float glass may want to be lighter.
+- **Owner, live (2026-11-30):** "fungerar fint. Det ser okej ut." No
+  setting for the holes and no lighter float glass wanted for now.
+- **Next:** the next stage from spec §5. The dev server on 5173 still runs
+  0.29.2 until it is restarted (`about.spec`, `cloud-stats.spec`).
