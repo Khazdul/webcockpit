@@ -91,8 +91,8 @@ export const STONE_TONES: readonly StoneTone[] = ['buff', 'debuff', 'herb', 'san
 /** The `+n` priority of each kind, most urgent first (after ending soon): spells and stored with the buffs, charmies last. */
 export const KIND_RANK: Readonly<Record<StoneKind, number>> = { flag: 1, sanct: 1, debuff: 2, herb: 3, buff: 4, spell: 4, stored: 4, charm: 5 };
 
-/** The display order of the kinds: herblores, buffs, spells, stored, debuffs, your sanctuary, flags, charmies. */
-export const KIND_ORDER: readonly StoneKind[] = ['herb', 'buff', 'spell', 'stored', 'debuff', 'sanct', 'flag', 'charm'];
+/** The display order of the kinds (the owner, 2026-11-30): herblores, buffs, debuffs, your sanctuary, flags, spells, stored, charmies. */
+export const KIND_ORDER: readonly StoneKind[] = ['herb', 'buff', 'debuff', 'sanct', 'flag', 'spell', 'stored', 'charm'];
 
 /** The group line of a stone's tooltip. */
 const KIND_LABEL: Readonly<Record<StoneKind, string>> = {

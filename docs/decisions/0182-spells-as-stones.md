@@ -42,3 +42,13 @@ shows.
 8. The icons are Claude's picks from round 3
    (`notes/research/stone-icons/round3.html`, five proposals each,
    `picks3.md`), pending the owner's choice.
+
+## Addendum 1 (2026-11-30, the owner's first look)
+
+- Stored's Auto colour is gold (`#e2b93b` dark, `#8a6a00` light), not the
+  raspberry of ADR 0122 (`#d6407e`/`#8e1a50`), which read as a debuff. It
+  changes the Spells pane's Stored group too (a stored `auto` follows).
+- The display order is herb, buff, debuff, sanct, flag, spell, stored,
+  charm (point 4 replaced).
+- The Spells pane's Spells, Stored and Charmies items draw the stones'
+  icons (`spellStoneIcon`, `charmStoneIcon`), as buffs and debuffs do.

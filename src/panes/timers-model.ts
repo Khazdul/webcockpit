@@ -38,7 +38,7 @@ import {
 } from '../timers/entry';
 import { capitalise } from '../gmcp/char';
 import { type IconName, TIMER_GROUP_ICON } from './icons';
-import { affectStoneIcon, herbStoneIcon } from './stone-icons';
+import { affectStoneIcon, charmStoneIcon, herbStoneIcon, spellStoneIcon } from './stone-icons';
 import { resolveColor } from './palette';
 
 export type TimerItemKind = 'timed' | 'still' | 'untimed' | 'charm';
@@ -167,14 +167,19 @@ export function timerGroupColor(setting: ColorSetting, g: TimerGroup, light: boo
 
 function itemOf(c: TimerCell, s: TimersSettings, now: number): TimerItem {
   // The same icon as the cell's stone on the card (stage 77 H8): a buff's,
-  // a debuff's and a herblore's pick (a herblore's in every phase), the
-  // group's generic for the rest; the other groups their group icon.
+  // a debuff's and a herblore's pick (a herblore's in every phase), a
+  // spell's, a stored spell's and a charmie's (stage 86), the group's
+  // generic for the rest; the other groups their group icon.
   const herb = c.group === 'herb' || c.id.startsWith('herb:');
   const icon: IconName = herb
     ? herbStoneIcon(c.herbKey)
     : c.group === 'buff' || c.group === 'debuff'
       ? affectStoneIcon(c.name, c.group)
-      : TIMER_GROUP_ICON[c.group];
+      : c.group === 'spell' || c.group === 'stored'
+        ? spellStoneIcon(c.name, c.group)
+        : c.group === 'charm'
+          ? charmStoneIcon(c.name)
+          : TIMER_GROUP_ICON[c.group];
   const base = {
     id: c.id,
     group: c.group,
