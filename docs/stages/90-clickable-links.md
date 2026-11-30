@@ -1,6 +1,6 @@
 # Stage 90: Clickable links in game output
 
-**Status: released 0.31.0 (2026-12-01); the owner tests it live.** ADR 0187.
+**Status: done. Released 0.31.0 (2026-12-01); the owner verified it live.** ADR 0187.
 
 ## Background
 
@@ -86,7 +86,7 @@ this to auto, on, or off." In the game the owner's `change url` says:
 - [x] Investigation (above)
 - [x] The owner's answers
 - [x] Plan, ADR 0187, build, tests, benchmark before/after
-- [ ] The owner's test and feedback
+- [x] The owner's test and feedback
 
 ## Test guide (owner)
 
@@ -110,4 +110,5 @@ Anything slower or odd in play?
 
 ## Feedback
 
-(none yet)
+- Owner, live (2026-12-01): "testat och det ser bra ut." No changes
+  wanted to the look or the click.

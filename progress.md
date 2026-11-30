@@ -93,7 +93,7 @@
 | 87 | A new Default layout (Character, Group, Map, Spells, Comm; Spells and Statistics off) | Done, released 0.29.0 (2026-11-30) on the owner's word; ADR 0183 with addendum 1 | `docs/stages/87-default-layout.md` |
 | 88 | Sync on the game connection's end (a character write and the disconnect push at 5 s in play) | Released 0.29.1 (2026-11-30) on the owner's word; the owner verified it live (2026-11-30). ADR 0152 addendum (2026-11-30) | `docs/stages/88-sync-on-disconnect.md` |
 | 89 | A quick push when the tab closes (keepalive push of dirty small items on hidden, no pull first) | Released 0.29.2 (2026-11-30); the owner verified it live. ADR 0184 | `docs/stages/89-last-push-on-close.md` |
-| 90 | Clickable links in game output (MUME's `<link href>` in XML mode) | Released 0.31.0 (2026-12-01) on the owner's word ("publicera direkt"); he tests it live. ADR 0187 | `docs/stages/90-clickable-links.md` |
+| 90 | Clickable links in game output (MUME's `<link href>` in XML mode) | Done, released 0.31.0 (2026-12-01) on the owner's word; the owner verified it live. ADR 0187 | `docs/stages/90-clickable-links.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -6740,4 +6740,8 @@ Newest first.
 - **Commits:** 7741d9e2, bee73db3, b896ce17, ada85359.
 - **Released 0.31.0** on the owner's word ("publicera direkt istället så
   testar jag skarpt"): `v0.31.0` = `52298109`; the first deploy run failed
-  on a Cloudflare API 503 at upload, the rerun was green; `test:prod` 36 passed.
+  on a Cloudflare API 503 at upload, the rerun was green; `test:prod` 36 passed.- **Owner, live (2026-12-01):** "testat och det ser bra ut."
+- **Next:** the next stage is the owner's choice. Loose ends of stage 90:
+  replays have no links (run log format unchanged), a link inside
+  substituted text is lost. The dev server on 5173 still runs an older
+  version until it is restarted (`about.spec`, `cloud-stats.spec`).
