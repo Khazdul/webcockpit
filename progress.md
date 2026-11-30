@@ -6642,3 +6642,16 @@ Newest first.
   `test:prod` 36 passed. **Next:** the owner's live test (stage file).
   Stage 89 (a keepalive push when the tab closes) is planned.
 - **Commits:** 259e9d2f, 832927af, 1d830e37 on `stage-88`, plus this one.
+
+### 2026-11-30 — Stage 89: a prepared last push when the tab closes
+
+- **Done:** during a live game the dirty small items (character first,
+  timers, settings, script data, today's Comm; ≤60 KiB) are sealed 4 s
+  after a write (`engine.preparePushes`, no pull, no write) and sent
+  with `keepalive` on `pagehide` or hidden in play; the next sync adopts
+  them (ADR 0184). Typecheck, unit (6758 passed), sync e2e green (one
+  Firefox load failure passed alone).
+- **Next:** release on the owner's word, then his test (close the window
+  mid-game, check the phone).
+- **Commits:** c4f7fbd9, a9dea615, c1293175, a8094f19 on `stage-89`,
+  plus this one.
