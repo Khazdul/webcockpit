@@ -58,8 +58,9 @@ describe('phone settings', () => {
   it('defaults: the lens shown, opening at its nearest zoom (0.6.1\'s middle), on a computer and on a phone', () => {
     expect(defaultPhoneSettings().lens).toMatchObject({ show: true, opensAt: 'z1' });
     expect(defaultSettings().phone).toEqual(defaultPhoneSettings());
-    // A new phone has had the one-time defaults (the mark); nothing else differs.
-    expect(phoneDefaultSettings().phone).toEqual({ ...defaultPhoneSettings(), defaults: PHONE_DEFAULTS_MARK });
+    // A new phone has had the one-time defaults (the mark) and the Spells pane is off in its strip (ADR 0186); nothing else differs.
+    const strip = { panes: defaultPhoneSettings().strip.panes.map((e) => (e.id === 'timers' ? { ...e, on: false } : e)) };
+    expect(phoneDefaultSettings().phone).toEqual({ ...defaultPhoneSettings(), strip, defaults: PHONE_DEFAULTS_MARK });
   });
 
   it('settings stored before stage 51 get the defaults, with no version bump', () => {
@@ -202,6 +203,10 @@ describe('the phone\'s one-time defaults (stage 52)', () => {
     return s;
   };
 
+  /** Set 4's parts of a patch (ADR 0186): the spells as stones Always, and the strip given. */
+  const ALWAYS = { stones: { spells: 'always' } };
+  const strip = (...e: [string, boolean][]) => ({ panes: e.map(([id, on]) => ({ id, on })) });
+
   it('the mark is the settings\' (the phone chunk cannot import it as a value)', () => {
     expect(DEFAULTS_MARK).toBe(PHONE_DEFAULTS_MARK);
   });
@@ -214,15 +219,18 @@ describe('the phone\'s one-time defaults (stage 52)', () => {
     expect(phoneDefaultsAtStart(s, false)).not.toBeNull();
   });
 
-  it('a tablet (ADR 0140): stored settings below the mark are the desktop cockpit\'s and are never patched', () => {
+  it('a tablet (ADR 0140): stored settings below the mark are the desktop cockpit\'s and get set 4 alone (ADR 0186)', () => {
     const s = defaultSettings();
-    expect(phoneDefaultsAtStart(s, false, true)).toBeNull();
+    expect(phoneDefaultsAtStart(s, false, true)).toEqual({
+      character: ALWAYS,
+      phone: { strip: strip(['character', true], ['timers', false], ['group', true], ['statistics', true]), defaults: 4 },
+    });
     expect(phoneDefaultsAtStart(s, true, true)).toBeNull();
     // A phone, as before.
     expect(phoneDefaultsAtStart(s, false, false)).toEqual(phoneDefaultsPatch(s));
   });
 
-  it('a new phone starts with them and is marked: Herblores off, the time text off, Character first in the strip; nothing to apply', () => {
+  it('a new phone starts with them and is marked: Herblores off, the time text off, Character first in the strip, Spells off in it, spells as stones Always; nothing to apply', () => {
     const s = phoneDefaultSettings();
     expect(s.timers.groups.herb.enabled).toBe(false);
     expect(s.timers.timeText).toBe(false);
@@ -235,7 +243,9 @@ describe('the phone\'s one-time defaults (stage 52)', () => {
     expect(phoneDefaultsPatch(s)).toBeNull();
     // The other timer groups and strip panes are as on a computer.
     expect({ ...s.timers.groups, herb: null }).toEqual({ ...defaultSettings().timers.groups, herb: null });
-    expect(s.phone.strip.panes.filter((e) => e.on).map((e) => e.id)).toEqual(['character', 'timers', 'group', 'statistics']);
+    expect(s.phone.strip.panes.filter((e) => e.on).map((e) => e.id)).toEqual(['character', 'group', 'statistics']);
+    expect(s.character.stones.spells).toBe('always');
+    expect(defaultSettings().character.stones.spells).toBe('auto');
   });
 
   it('a computer\'s defaults are not changed: the time text on, and no mark (Herblores off everywhere since Spells, ADR 0166 point 172)', () => {
@@ -254,10 +264,10 @@ describe('the phone\'s one-time defaults (stage 52)', () => {
       expect(s.timers.timeText).toBe(true);
       expect(s.phone.strip.panes.every((e) => e.on)).toBe(true);
     }
-    expect([migratePhone({ defaults: 1 }).defaults, migratePhone({ defaults: 7 }).defaults, migratePhone({ defaults: -1 }).defaults, migratePhone({ defaults: 'x' }).defaults]).toEqual([1, 3, 0, 0]);
+    expect([migratePhone({ defaults: 1 }).defaults, migratePhone({ defaults: 7 }).defaults, migratePhone({ defaults: -1 }).defaults, migratePhone({ defaults: 'x' }).defaults]).toEqual([1, 4, 0, 0]);
   });
 
-  it('applied once: Herblores off, the time text off, the mark; a strip in the player\'s order is kept', () => {
+  it('applied once: Herblores off, the time text off, the mark; set 4 moves Character first in the player\'s order', () => {
     const raw = stored050();
     (raw.phone as { strip: unknown }).strip = { panes: [{ id: 'statistics', on: false }, { id: 'character', on: true }, { id: 'timers', on: true }, { id: 'group', on: true }] };
     const store = new SettingsStore({ factory: null, storage: null, win: null });
@@ -267,16 +277,19 @@ describe('the phone\'s one-time defaults (stage 52)', () => {
     // Character is on in the strip: set 3 turns its stones' groups off in Spells too.
     expect(patch).toEqual({
       timers: { groups: { herb: { enabled: false }, buff: { enabled: false }, debuff: { enabled: false } }, timeText: false, signal: 'pulse' },
-      phone: { defaults: 3 },
+      character: ALWAYS,
+      phone: { strip: strip(['character', true], ['statistics', false], ['timers', false], ['group', true]), defaults: 4 },
     });
     store.update(patch!);
     const after = store.get();
     expect(after.timers.groups.herb.enabled).toBe(false);
     expect(after.timers.timeText).toBe(false);
     expect(after.timers.signal).toBe('pulse');
-    expect(after.phone.defaults).toBe(3);
+    expect(after.phone.defaults).toBe(4);
+    expect(after.character.stones.spells).toBe('always');
     // Nothing else moved.
-    expect({ ...after, timers: null, phone: null }).toEqual({ ...before, timers: null, phone: null });
+    expect({ ...after, timers: null, phone: null, character: null }).toEqual({ ...before, timers: null, phone: null, character: null });
+    expect({ ...after.character, stones: null }).toEqual({ ...before.character, stones: null });
     const others = (t: typeof after.timers) => ({ ...t, timeText: null, signal: null, groups: { ...t.groups, herb: null, buff: null, debuff: null } });
     expect(others(after.timers)).toEqual(others(before.timers));
     expect({ ...after.phone, strip: null, defaults: null }).toEqual({ ...before.phone, strip: null, defaults: null });
@@ -305,9 +318,10 @@ describe('the phone\'s one-time defaults (stage 52)', () => {
       expect(patch).toEqual({
         // Set 3: Character is on now, so its stones' groups go from Spells.
         timers: { groups: { herb: { enabled: false }, buff: { enabled: false }, debuff: { enabled: false } } },
+        character: ALWAYS,
         phone: {
-          strip: { panes: [{ id: 'character', on: true }, { id: 'timers', on: true }, { id: 'group', on: false }, { id: 'statistics', on: true }] },
-          defaults: 3,
+          strip: { panes: [{ id: 'character', on: true }, { id: 'timers', on: false }, { id: 'group', on: false }, { id: 'statistics', on: true }] },
+          defaults: 4,
         },
       });
       const store = new SettingsStore({ factory: null, storage: null, win: null });
@@ -318,13 +332,16 @@ describe('the phone\'s one-time defaults (stage 52)', () => {
       expect(phoneDefaultsPatch(store.get())).toBeNull();
     });
 
-    it('an order of the player\'s is theirs, Character on or off in it', () => {
+    it('an order of the player\'s: set 2 leaves it, set 4 moves Character first and on, Spells off (ADR 0186)', () => {
       const order = ['group', 'timers', 'character', 'statistics'];
-      expect(phoneDefaultsPatch(marked(1, order, ['character']))).toEqual({ phone: { defaults: 3 } });
-      // Character on (the player's): set 3 alone.
+      const s4 = strip(['character', true], ['group', true], ['timers', false], ['statistics', true]);
+      // Character was off: set 3 does not come.
+      expect(phoneDefaultsPatch(marked(1, order, ['character']))).toEqual({ character: ALWAYS, phone: { strip: s4, defaults: 4 } });
+      // Character on (the player's): set 3 too.
       expect(phoneDefaultsPatch(marked(1, order, []))).toEqual({
         timers: { groups: { herb: { enabled: false }, buff: { enabled: false }, debuff: { enabled: false } } },
-        phone: { defaults: 3 },
+        character: ALWAYS,
+        phone: { strip: s4, defaults: 4 },
       });
     });
 
@@ -334,10 +351,13 @@ describe('the phone\'s one-time defaults (stage 52)', () => {
       expect((patch.phone as { strip: { panes: unknown[] } }).strip.panes[0]).toEqual({ id: 'character', on: true });
     });
 
-    it('a tablet: with a mark as a phone, without one never', () => {
-      expect(phoneDefaultsAtStart(marked(1, OLD, ['character']), false, true)).not.toBeNull();
+    it('a tablet: with a mark as a phone, without one set 4 alone', () => {
+      expect(phoneDefaultsAtStart(marked(1, OLD, ['character']), false, true)).toEqual(phoneDefaultsPatch(marked(1, OLD, ['character'])));
       expect(phoneDefaultsAtStart(marked(1, OLD, ['character']), true, true)).toBeNull();
-      expect(phoneDefaultsAtStart(marked(0, OLD, ['character']), false, true)).toBeNull();
+      expect(phoneDefaultsAtStart(marked(0, OLD, ['character']), false, true)).toEqual({
+        character: ALWAYS,
+        phone: { strip: strip(['character', true], ['timers', false], ['group', true], ['statistics', true]), defaults: 4 },
+      });
     });
   });
 
@@ -354,7 +374,11 @@ describe('the phone\'s one-time defaults (stage 52)', () => {
       const store = new SettingsStore({ factory: null, storage: null, win: null });
       store.update(() => at2(true));
       const patch = phoneDefaultsPatch(store.get())!;
-      expect(patch).toEqual({ timers: { groups: { herb: { enabled: false }, buff: { enabled: false }, debuff: { enabled: false } } }, phone: { defaults: 3 } });
+      expect(patch).toEqual({
+        timers: { groups: { herb: { enabled: false }, buff: { enabled: false }, debuff: { enabled: false } } },
+        character: ALWAYS,
+        phone: { strip: strip(['character', true], ['timers', false], ['group', true], ['statistics', true]), defaults: 4 },
+      });
       store.update(patch);
       const g = store.get().timers.groups;
       expect([g.herb.enabled, g.buff.enabled, g.debuff.enabled, g.spell.enabled, g.sanct.enabled]).toEqual([false, false, false, true, true]);
@@ -363,8 +387,29 @@ describe('the phone\'s one-time defaults (stage 52)', () => {
       expect(store.get().timers.groups.buff.enabled).toBe(true);
     });
 
-    it('Character off in the strip: they stay, only the mark', () => {
-      expect(phoneDefaultsPatch(at2(false))).toEqual({ phone: { defaults: 3 } });
+    it('Character off in the strip: they stay; set 4 turns Character on', () => {
+      expect(phoneDefaultsPatch(at2(false))).toEqual({
+        character: ALWAYS,
+        phone: { strip: strip(['character', true], ['timers', false], ['group', true], ['statistics', true]), defaults: 4 },
+      });
+    });
+  });
+
+  describe('set 4 (ADR 0186): Character first, Spells off in the strip, spells as stones Always', () => {
+    it('a phone at mark 3 gets set 4 alone, once; the player\'s later choices stay', () => {
+      const s = phoneDefaultSettings();
+      s.phone.defaults = 3;
+      s.character.stones.spells = 'auto';
+      s.phone.strip.panes = [{ id: 'timers', on: true }, { id: 'group', on: true }, { id: 'character', on: false }, { id: 'statistics', on: true }];
+      const store = new SettingsStore({ factory: null, storage: null, win: null });
+      store.update(() => s);
+      const patch = phoneDefaultsPatch(store.get())!;
+      expect(patch).toEqual({ character: ALWAYS, phone: { strip: strip(['character', true], ['timers', false], ['group', true], ['statistics', true]), defaults: 4 } });
+      store.update(patch);
+      expect(store.get().character.stones.spells).toBe('always');
+      expect(store.get().character.stones.buffs).toBe(true);
+      store.update({ character: { stones: { spells: 'off' } }, phone: { strip: { panes: store.get().phone.strip.panes.map((e) => ({ ...e, on: true })) } } });
+      expect(phoneDefaultsPatch(store.get())).toBeNull();
     });
   });
 

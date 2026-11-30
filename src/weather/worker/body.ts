@@ -1,7 +1,7 @@
 // Body module (port of the v4 prototype, notes/research/weather-world/modules/body.js):
 // the character's position shown on the screen (front layer).
-//   sleeping       "z z Z" float up from a quiet spot above the prompt, plus a
-//                  gentle breathing darkening of the screen edges
+//   sleeping       a gentle breathing darkening of the screen edges (the
+//                  floating "z z Z" are gone, the owner 2026-11-30)
 //   resting        a very faint, slow edge darkening
 //   stunned        the impact hits the corners/edges: a cool and a warm corner
 //                  flare that jolt apart (damped shake) and a shaken dark edge
@@ -10,8 +10,7 @@
 //   dying          more of them; a wide reddish wash pulses with the heartbeat
 //                  (incapacitated slow and weak, dying faster and stronger).
 //                  On recovery the spatters dry (darken) and fade.
-// Sprites are built once at init/resize. The letters are drawn with the
-// client font if the worker has it, else the generic monospace.
+// Sprites are built once at init/resize.
 
 import { adapt, type Rgb } from '../palette';
 import { type Cv, type Env, FPS_FAST, FPS_SLOW, type Module, TAU, clamp, ctx2d, ease, mkCanvas, sst } from './env';
@@ -47,17 +46,6 @@ interface Spl {
   /** Its top-left corner on the canvas, device px. */
   bx: number;
   by: number;
-}
-interface Z {
-  born: number;
-  big: boolean;
-  sway: number;
-  dx: number;
-}
-interface Letter {
-  c: Cv;
-  w: number;
-  h: number;
 }
 
 function vignette(rgb: Rgb, inner: number, power: number): Cv {
@@ -114,23 +102,6 @@ function wash(rgb: Rgb): Cv {
 }
 /** The heartbeat wash's composite (washDeep, washHot, vigRed) before its one upscale: the vignette's size. */
 const WASH_W = 192, WASH_H = 120;
-
-function letters(env: Env): { z: Letter; Z: Letter; base: number } {
-  const size = Math.round(env.cell.size * 1.6), dpr = env.dpr;
-  const font = env.cell.font.replace(/^[\d.]+px/, `${size}px`) + ', monospace';
-  const col = adapt([154, 166, 182], env.theme, 0.25, 0.6);
-  const mk = (ch: string): Letter => {
-    const c = mkCanvas(size * dpr, size * 1.3 * dpr), g = ctx2d(c);
-    g.scale(dpr, dpr);
-    g.font = font;
-    g.textAlign = 'center';
-    g.textBaseline = 'middle';
-    g.fillStyle = `rgb(${col[0]},${col[1]},${col[2]})`;
-    g.fillText(ch, size / 2, size * 0.65);
-    return { c, w: size, h: size * 1.3 };
-  };
-  return { z: mk('z'), Z: mk('Z'), base: size };
-}
 
 function spatter(seed: number, dpr: number): Spatter {
   let s = seed;
@@ -220,15 +191,10 @@ export function bodyModule(): Module {
     jx: 1,
     jy: 0,
     hb: 0,
-    z: [] as Z[],
-    zNext: 0,
-    zSeq: 0,
     spl: [] as Spl[],
     sprites: [] as Spatter[],
-    zx: 0,
-    zy: 0,
-    zRise: 0,
-    L: null as ReturnType<typeof letters> | null,
+    /** A first resize has come (the canvas has its size). */
+    sized: false,
     vigDark: null as Cv | null,
     vigRed: null as Cv | null,
     cornCool: null as Cv | null,
@@ -240,29 +206,6 @@ export function bodyModule(): Module {
     /** The ratio the spatter sprites were drawn at. */
     spriteDpr: 1,
   };
-
-  function placeZ(env: Env): void {
-    const out = env.out;
-    const ch = env.cell.h, cw = env.cell.w;
-    const fadeTop = env.protect.fadeTop;
-    const rise = ch * 7;
-    let best: { score: number; x: number; y: number } | null = null;
-    for (let x = out.x + out.w * 0.45; x < out.x + out.w * 0.9; x += cw * 2) {
-      for (let y0 = fadeTop - ch * 0.5; y0 > fadeTop - ch * 8 && y0 - rise > 0; y0 -= ch) {
-        const x0 = x - cw, x1 = x + cw * 4, y1 = y0 - rise;
-        let overlap = 0;
-        for (const p of env.textPanes) {
-          const ox = Math.min(x1 + cw * 2, p.x + p.w) - Math.max(x0, p.x), oy = Math.min(y0 + ch, p.y + p.h) - Math.max(y1, p.y);
-          if (ox > 0 && oy > 0) overlap += ox * oy * 4;
-        }
-        const score = overlap + (fadeTop - y0) * cw * 2 + Math.abs(out.x + out.w * 0.8 - x) * cw * 0.6;
-        if (!best || score < best.score) best = { score, x, y: y0 };
-      }
-    }
-    S.zx = best ? best.x : out.x + out.w * 0.7;
-    S.zy = best ? best.y : fadeTop - ch;
-    S.zRise = rise;
-  }
 
   function placeSpatter(env: Env, sp: Spatter): { x: number; y: number } {
     const W = env.W, H = env.H, p = env.protect;
@@ -355,8 +298,7 @@ export function bodyModule(): Module {
     },
     resize(env) {
       if (!S.ready) return;
-      S.L = letters(env);
-      placeZ(env);
+      S.sized = true;
       // the spatters are drawn at the device's ratio: rebuilt when it changes (they were kept at init's)
       if (env.dpr !== S.spriteDpr) buildSprites(env.dpr);
     },
@@ -369,13 +311,9 @@ export function bodyModule(): Module {
         S.jx = Math.cos(a);
         S.jy = Math.sin(a) * 0.6;
       }
-      if (to === 'sleeping') {
-        S.zNext = S.t + 0.6;
-        S.zSeq = 0;
-      }
     },
     frame(env, dt) {
-      if (!S.ready || !S.L) return false;
+      if (!S.ready || !S.sized) return false;
       S.t += dt;
       const t = S.t, pos = env.cats.body ? env.settled.position : 'standing', m = env.mix;
       S.sleep = m.sleeping;
@@ -392,7 +330,7 @@ export function bodyModule(): Module {
         }
       }
       const target = pos === 'dying' ? 12 : pos === 'incapacitated' ? 6 : 0;
-      if (S.sleep < 0.01 && S.rest < 0.01 && S.stun < 0.01 && S.down < 0.01 && flashAge > 3 && !anyBlood && !S.z.length && !target) return false;
+      if (S.sleep < 0.01 && S.rest < 0.01 && S.stun < 0.01 && S.down < 0.01 && flashAge > 3 && !anyBlood && !target) return false;
 
       const fr = env.front, W = env.W, H = env.H;
 
@@ -405,32 +343,6 @@ export function bodyModule(): Module {
       if (vd > 0.005) {
         fr.globalAlpha = clamp(vd, 0, 1);
         fr.drawImage(S.vigDark!, 0, 0, W, H);
-      }
-
-      if (S.sleep > 0.5 && t >= S.zNext) {
-        const k = S.zSeq % 3;
-        S.z.push({ born: t, big: k === 2, sway: Math.random() * TAU, dx: (k - 1) * 0.4 });
-        S.zSeq++;
-        S.zNext = t + (k === 2 ? 3.4 : 1.15);
-      }
-      if (S.z.length) {
-        const L = S.L, life = 5.2;
-        for (let i = S.z.length - 1; i >= 0; i--) {
-          const z = S.z[i]!, age = t - z.born;
-          if (age > life) {
-            S.z.splice(i, 1);
-            continue;
-          }
-          const p = age / life;
-          const sz = (z.big ? 1.25 : 0.85) * (0.85 + 0.35 * p);
-          const x = S.zx + p * 26 + Math.sin(age * 1.3 + z.sway) * 5 + z.dx * 8;
-          const y = S.zy - p * S.zRise;
-          const a = sst(0, 0.12, p) * (1 - sst(0.55, 1, p)) * 0.7 * Math.max(S.sleep, 0.25);
-          if (a < 0.005) continue;
-          const sp = z.big ? L.Z : L.z, w = sp.w * sz, h = sp.h * sz;
-          fr.globalAlpha = a;
-          fr.drawImage(sp.c, x - w / 2, y - h / 2, w, h);
-        }
       }
 
       if (flashAge < 3) {
@@ -547,7 +459,7 @@ export function bodyModule(): Module {
       return true;
     },
     fps() {
-      // Floating z z Z and the resting/sleeping vignette are slow; a stun
+      // The resting/sleeping vignette is slow; a stun
       // (shake, flare), fresh blood and the heartbeat wash need the fast rate.
       let fresh = false;
       for (const o of S.spl) if (o.a > 0 && S.t - o.born < 0.3) fresh = true;
@@ -555,7 +467,6 @@ export function bodyModule(): Module {
     },
     destroy() {
       S.ready = false;
-      S.z.length = 0;
       S.spl.length = 0;
     },
   };

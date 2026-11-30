@@ -61,7 +61,7 @@ function watchErrors(page: Page): string[] {
 /** All four built-in panes in the strip and the Herblores timers on, as before stage 52's phone defaults. */
 async function fullStrip(page: Page, order: readonly string[] = ['timers', 'group', 'character', 'statistics']): Promise<void> {
   // The layer's one-time defaults first, so they do not land on what is set here.
-  await expect.poll(async () => (await phone(page)).defaults).toBe(3);
+  await expect.poll(async () => (await phone(page)).defaults).toBe(4);
   await page.evaluate((order) => {
     const s = window.__wc!.settings;
     s.update({ timers: { groups: { herb: { enabled: true } } }, phone: { strip: { panes: order.map((id) => ({ id: id as 'timers', on: true })) } } });
@@ -479,8 +479,8 @@ test('Statistics shows the live run of a replay, as a page of the strip', async 
   await page.goto('/?fixture=gmcp-demo.log&speed=3&phone=1');
   await expect(page.locator('.wc-rows .wc-row').filter({ hasText: 'An orc scout is dead! R.I.P.' }).first()).toBeAttached({ timeout: 20_000 });
   await expect(page.locator('.wc-ph-pad')).toBeVisible();
-  // The phone's default strip: Character, Timers, Group, Statistics.
-  await page.keyboard.press('Control+4');
+  // The phone's default strip: Character, Group, Statistics (Spells off, ADR 0186).
+  await page.keyboard.press('Control+3');
   await expect(stripPane(page)).toHaveAttribute('data-pane', 'statistics');
   const stats = stripPane(page).locator('.wc-st');
   await expect(stats).toBeVisible();
@@ -510,20 +510,21 @@ const herbOn = (page: Page) => page.evaluate(() => window.__wc!.settings.get().t
 const stripOn = (page: Page) => page.evaluate(() => window.__wc!.settings.get().phone.strip.panes.filter((e) => e.on).map((e) => e.id));
 const herbGroup = (page: Page) => pane(page, 'timers').locator('.wc-tm-g[data-group="herb"], .wc-tm-g').filter({ hasText: /Herblore/i });
 
-test('a new phone: Character is the first page of the strip and the Herblores timers are off; both can be switched', async ({ page }) => {
+test('a new phone: Character is the first page of the strip, Spells off in it, the Herblores timers off; all can be switched', async ({ page }) => {
   const errors = watchErrors(page);
   await openPhone(page, false);
   await play(page);
-  const first = ['character', 'timers', 'group', 'statistics'];
+  const first = ['character', 'group', 'statistics'];
   expect(await stripOn(page)).toEqual(first);
   expect(await herbOn(page)).toBe(false);
-  expect((await phone(page)).defaults).toBe(3);
+  expect((await phone(page)).defaults).toBe(4);
+  expect(await page.evaluate(() => window.__wc!.settings.get().character.stones.spells)).toBe('always');
   await sat(page, 'panes').tap();
-  await expect(dots(page)).toHaveCount(4);
+  await expect(dots(page)).toHaveCount(3);
   expect(await dots(page).evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.page))).toEqual(first);
   await expect(stripPane(page)).toHaveAttribute('data-pane', 'character');
   await expect(herbGroup(page)).toHaveCount(0);
-  // The player's own choice: Character off and Herblores on stay over a reload (the defaults are not applied again).
+  // The player's own choice: Character off, Spells and Herblores on stay over a reload (the defaults are not applied again).
   await page.evaluate(() => {
     const s = window.__wc!.settings;
     s.update({ timers: { groups: { herb: { enabled: true } } }, phone: { strip: { panes: s.get().phone.strip.panes.map((e) => ({ ...e, on: e.id !== 'character' })) } } });
@@ -540,7 +541,7 @@ test('a new phone: Character is the first page of the strip and the Herblores ti
   expect(errors).toEqual([]);
 });
 
-test('a phone that had Character off from the old defaults gets it first and on, once', async ({ page }) => {
+test('a phone that had Character off from the old defaults gets it first and on, once; Spells goes off (set 4)', async ({ page }) => {
   await openPhone(page, false);
   await page.evaluate(async () => {
     const s = window.__wc!.settings;
@@ -550,13 +551,13 @@ test('a phone that had Character off from the old defaults gets it first and on,
   });
   await page.reload();
   await expect(page.locator('.wc-ph-pad')).toBeVisible();
-  await expect.poll(async () => (await phone(page)).defaults).toBe(3);
-  expect(await stripOn(page)).toEqual(['character', 'timers', 'group', 'statistics']);
+  await expect.poll(async () => (await phone(page)).defaults).toBe(4);
+  expect(await stripOn(page)).toEqual(['character', 'group', 'statistics']);
   await sat(page, 'panes').tap();
   await expect(stripPane(page)).toHaveAttribute('data-pane', 'character');
 });
 
-test('settings stored by 0.5.0 (no mark): Herblores is switched off once at the start, the player\'s order is kept', async ({ page }) => {
+test('settings stored by 0.5.0 (no mark): Herblores is switched off once at the start; set 4 puts Character first and Spells off', async ({ page }) => {
   const errors = watchErrors(page);
   await openPhone(page, false);
   // What 0.5.0 left in storage: every pane in the strip, in an order of the player's, Herblores on, no mark.
@@ -568,10 +569,10 @@ test('settings stored by 0.5.0 (no mark): Herblores is switched off once at the 
   });
   await page.reload();
   await expect(page.locator('.wc-ph-pad')).toBeVisible();
-  await expect.poll(async () => (await phone(page)).defaults).toBe(3);
+  await expect.poll(async () => (await phone(page)).defaults).toBe(4);
   expect(await herbOn(page)).toBe(false);
-  // The order and the switches are the player's.
-  expect((await phone(page)).strip.panes.map((e) => `${e.id}:${e.on}`)).toEqual(['statistics:true', 'character:true', 'timers:true', 'group:true']);
+  // Set 4 (ADR 0186): Character first, Spells off; the others as the player had them.
+  expect((await phone(page)).strip.panes.map((e) => `${e.id}:${e.on}`)).toEqual(['character:true', 'statistics:true', 'timers:false', 'group:true']);
   // Switched back on: kept over the next start.
   await fullStrip(page, ['statistics', 'character', 'timers', 'group']);
   await page.evaluate(() => window.__wc!.settings.flush());
@@ -580,7 +581,7 @@ test('settings stored by 0.5.0 (no mark): Herblores is switched off once at the 
   await page.waitForTimeout(300);
   expect(await herbOn(page)).toBe(true);
   expect(await stripOn(page)).toEqual(['statistics', 'character', 'timers', 'group']);
-  expect((await phone(page)).defaults).toBe(3);
+  expect((await phone(page)).defaults).toBe(4);
   expect(errors).toEqual([]);
 });
 

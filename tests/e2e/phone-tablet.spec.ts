@@ -289,18 +289,21 @@ test.describe('a tablet: the flags and the stored settings', () => {
     }
   });
 
-  test('settings stored on the tablet are kept: the phone\'s one-time defaults are not applied', async ({ page }) => {
+  test('settings stored on the tablet are kept: of the phone\'s one-time defaults only set 4 is applied (ADR 0186)', async ({ page }) => {
     // (Every spec starts as an existing install: tests/e2e/legacy-state.ts.)
     await page.goto('/?replay');
     await expect(pad(page)).toBeVisible();
     await page.evaluate(() => window.__wc!.settings.load());
     await frames(page);
+    await expect.poll(() => page.evaluate(() => window.__wc!.settings.get().phone.defaults)).toBe(4);
     const got = await page.evaluate(() => {
       const s = window.__wc!.settings.get();
-      return { mark: s.phone.defaults, herb: s.timers.groups.herb.enabled, timeText: s.timers.timeText, signal: s.timers.signal };
+      const strip = s.phone.strip.panes.map((e) => `${e.id}:${e.on}`);
+      return { mark: s.phone.defaults, herb: s.timers.groups.herb.enabled, timeText: s.timers.timeText, signal: s.timers.signal, spells: s.character.stones.spells, strip };
     });
     // (Herblores is off as stored: off by default since the pane is Spells, ADR 0166 point 172.)
-    expect(got).toEqual({ mark: 0, herb: false, timeText: true, signal: 'text' });
+    // Sets 1–3 are not applied (the time text stays); set 4 is: Character first, Spells off, stones Always.
+    expect(got).toEqual({ mark: 4, herb: false, timeText: true, signal: 'text', spells: 'always', strip: ['character:true', 'timers:false', 'group:true', 'statistics:true'] });
   });
 });
 
@@ -319,7 +322,7 @@ test.describe('a phone (the control: the same checks at a phone\'s size)', () =>
     expect(rowOf(b.height, 4)).toBeGreaterThanOrEqual(44);
     expect(rowOf(b.height, 4)).toBeLessThanOrEqual(49);
     expect((await box(key(okb(page), 'k'))).width).toBeCloseTo(356 / 11, 0);
-    await expect.poll(() => page.evaluate(() => window.__wc!.settings.get().phone.defaults)).toBe(3);
+    await expect.poll(() => page.evaluate(() => window.__wc!.settings.get().phone.defaults)).toBe(4);
     expect(await page.evaluate(() => window.__wc!.settings.get().timers.groups.herb.enabled)).toBe(false);
   });
 });
@@ -374,7 +377,7 @@ test.describe('a phone in Desktop-site mode: its screen, a window that is not a 
     await expect(html(page)).toHaveClass(/\bwc-phone-game\b/);
     await expect(page.locator('.wc-mb-bar')).toHaveCount(0);
     // A phone, not a tablet: the phone's one-time defaults are applied.
-    await expect.poll(() => page.evaluate(() => window.__wc!.settings.get().phone.defaults)).toBe(3);
+    await expect.poll(() => page.evaluate(() => window.__wc!.settings.get().phone.defaults)).toBe(4);
     expect(errors).toEqual([]);
   });
 });

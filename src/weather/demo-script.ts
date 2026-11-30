@@ -238,7 +238,7 @@ export const DEMO_STEPS: readonly DemoStep[] = [
   },
   {
     title: 'Sleeping',
-    look: 'z z Z floats up',
+    look: 'the screen edges darken and breathe',
     signal: 'Char.Vitals position = sleeping',
     dur: 4,
     acts: [[0, pin({ position: 'sleeping' })]],

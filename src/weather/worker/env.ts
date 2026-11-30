@@ -54,7 +54,7 @@ export interface Env {
    * strikes on its ledge) uses `panes`. One list each, no extra pass.
    */
   rims: Pane[];
-  /** Every shown pane, framed or not: only for placing things away from pane text (the floating z z Z, blood). */
+  /** Every shown pane, framed or not: only for placing things away from pane text (blood). */
   textPanes: Pane[];
   out: Rect;
   protect: { solidTop: number; fadeTop: number; left: number };

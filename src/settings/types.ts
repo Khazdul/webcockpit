@@ -706,9 +706,10 @@ export interface PhoneKeyboardSettings {
 /**
  * The newest set of one-time phone defaults (`PhoneSettings.defaults`): 1 is Herblores off and the Timers pane's
  * time text off with the Pulse signal, 2 is Character first and on in the strip, 3 is Herblores, Buffs and Debuffs
- * off in the Spells pane where Character is on in the strip (ADR 0166 point 172).
+ * off in the Spells pane where Character is on in the strip (ADR 0166 point 172), 4 is Character first and on and
+ * the Spells pane off in the strip, with the spells as Character stones Always (ADR 0186).
  */
-export const PHONE_DEFAULTS_MARK = 3;
+export const PHONE_DEFAULTS_MARK = 4;
 
 /** How many hot key slots the phone stores (stage 52: two columns of three). */
 export const PHONE_HOTKEY_COUNT = 6;
@@ -1002,6 +1003,9 @@ export function phoneDefaultSettings(): Settings {
   s.timers.timeText = false;
   // Without the text the "Time text" signal would show nothing: ending soon pulses instead.
   s.timers.signal = 'pulse';
+  // The owner (ADR 0186): the Spells pane is not a page of the strip; its spells are Character stones, Always.
+  s.phone.strip.panes = s.phone.strip.panes.map((e) => (e.id === 'timers' ? { ...e, on: false } : e));
+  s.character.stones.spells = 'always';
   s.phone.defaults = PHONE_DEFAULTS_MARK;
   return s;
 }

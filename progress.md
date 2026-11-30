@@ -6694,3 +6694,17 @@ Newest first.
   stays unmerged: no visible gain measured; the owner: nothing more on the
   balloons for now, they work well enough. The dev server on 5173 still
   runs 0.29.2 until it is restarted (`about.spec`, `cloud-stats.spec`).
+
+### 2026-11-30 — Fix: phone and tablet defaults (set 4), no floating z z Z (ADR 0186)
+
+- **Done:** the owner's four points. On phone and tablet the Spells pane is
+  off in the strip, Character is first and on (so it is the page shown
+  first), and the spells are Character stones Always: a new phone starts
+  that way, and stored phones and tablets get it once as one-time set 4
+  (`PHONE_DEFAULTS_MARK` 4). An unmarked tablet gets set 4 alone. A
+  computer's defaults do not change. The weather's floating z z Z while
+  asleep are gone. The breathing edge darkening stays.
+- **Tests:** typecheck and unit green; the phone, character-card, weather,
+  sync and watch e2e files green (a watch-page fullscreen test failed once
+  under load and passed alone).
+- **Next:** the owner's test on the phone and the iPad; release on his word.

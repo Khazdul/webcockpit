@@ -274,8 +274,9 @@ for (const viewport of SCREENS) {
       for (let i = 1; i <= 4; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: sx - 40 * i, y: sy + i, id: 0 }] });
       await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await cdp.detach();
-      await expect(stripPane(page)).toHaveAttribute('data-pane', 'timers');
-      await expect(plate).toHaveText('Spells');
+      // Spells is off in a new phone's strip (ADR 0186): Group is next.
+      await expect(stripPane(page)).toHaveAttribute('data-pane', 'group');
+      await expect(plate).toHaveText('Group');
       // Closed again: everything back at the left edge.
       await page.waitForTimeout(450);
       await sat(page, 'panes').tap();
