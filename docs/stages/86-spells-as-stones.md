@@ -98,3 +98,8 @@ stones, and your icon picks.
   current pick is the best so far).
 - Also (main session): the Spells pane's spell, stored and charmie items
   use the same icons as their stones, as buffs and debuffs already did.
+
+## The owner's feedback (2026-11-30, round 2)
+
+Round 4 picks (round 4's numbers, confirmed by the owner): shield and
+armour pair 4, strength 1, shroud 3, protection from evil 4. Built.

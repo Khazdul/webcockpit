@@ -91,3 +91,10 @@ Built in; they replace Claude's picks above.
   ways to show it; the anvil, strength 3, is built), protection from evil
   (the righteous sword, 4, stays the current pick; five more ideas).
 - Every other item keeps Claude's pick above.
+
+## The owner's round 4 picks (2026-11-30)
+
+From `round4.html` (its own numbers): shield and armour pair 4 (a kite
+shield an arrow swerves round; a kite of layered plates), strength 1 (an
+arm with a muscle), shroud 3 (a cloak half dissolved into dots),
+protection from evil 4 (a blow bouncing off a halo). All built.
