@@ -1,12 +1,14 @@
 # Stone icons: round 3 picks (spells and charmies, 2026-11-30)
 
-From `round3.html` (stage 86 part I). **These are Claude's picks, pending
-the owner's choice.** They are built in (`SPELL_STONE`, `CHARM_STONE` in
-`src/panes/stone-icons.ts`) so the stones have icons on staging; the owner
-can name another proposal per item (`bless 3`) and it is swapped in.
+From `round3.html` (stage 86 part I). The lists below are Claude's picks;
+the owner's choice of 2026-11-30 (at the end) replaces them where it names
+another proposal. What is built in (`SPELL_STONE`, `CHARM_STONE` in
+`src/panes/stone-icons.ts`) is the owner's pick where there is one, else
+Claude's.
 
 One icon per spell name: an active spell (Spells blue `#66b2ff`) and a
-stored one (Stored magenta `#ff66ff`) share it. Charmies are violet
+stored one (Stored gold `#e2b93b`, `#8a6a00` on a light pane; magenta
+`#ff66ff` until stage 86 B) share it. Charmies are violet
 `#B388FF`. `n` is the proposal number on the page.
 
 ## Spells (timed; sanctuary keeps its own stone)
@@ -63,6 +65,29 @@ the detect spells (1 a lens, 2 an eye) and the locate spells (1 a
 crosshair, 2 a map pin, 4 a sweep). The picks mix them on purpose so that
 neighbours on the card differ in shape, not only in a small inner mark.
 
-## Owner's choice
+## The owner's picks (2026-11-30)
 
-(to be filled in after the owner has seen `round3.html`)
+Built in; they replace Claude's picks above.
+
+- Spells: breath of briskness 3 (striding legs, speed lines) · detect
+  magic 2 (an eye, a spark for the pupil) · sense life 5 (a pulse
+  spreading) · night vision 2 (an eye under the moon).
+- Stored: detect invisibility 2 (an eye, a dotted pupil) · locate magic 4
+  (a sweep finds a spark) · burning hands 3 (fire from the fingertips) ·
+  find the path 2 (a dotted way to the X) · locate 3 (a lens on a box) ·
+  call familiar 5 (a whistle) · shocking grasp 5 (crackling claws) ·
+  teleport 3 (a broken arrow) · store 4 (an hourglass with a spark; no
+  longer the Stored group's held spark) · locate life 5 (a heartbeat under
+  a lens) · call lightning 5 (three bolts falling) · enchant 5 (an anvil
+  and a spark) · scry 4 (a far-seeing eye) · fireball 3 (an explosion) ·
+  magic blast 5 (a bomb, its fuse lit) · watch room 1 (an eye in a
+  doorway).
+- Charmies: enslaved shadow 2 (a shadow in a shackle) · dreadful warg 5 (a
+  snarling muzzle).
+- Shroud 3 (a cloak drawn close) is the current pick, with alternatives
+  on that idea in `round4.html`.
+- Still open, in `round4.html`: shield and armour (as a pair of shields;
+  Claude's shield 2 and armour 1 are built until then), strength (other
+  ways to show it; the anvil, strength 3, is built), protection from evil
+  (the righteous sword, 4, stays the current pick; five more ideas).
+- Every other item keeps Claude's pick above.

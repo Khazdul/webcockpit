@@ -19,7 +19,7 @@
   /* the Character pane, always dark (the stones are seen on it) */
   --pane-bg: #12161f; --pane-ink: #8f8c84; --crit: #ff4d4d;
   /* the group colours (the Spells pane's own) */
-  --g-spell: #66b2ff; --g-stored: #ff66ff; --g-charm: #B388FF;
+  --g-spell: #66b2ff; --g-stored: #e2b93b; /* Stored gold (palette.ts; #8a6a00 on a light pane) */ --g-charm: #B388FF;
   --display: "Cinzel", Georgia, serif;
   --mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, monospace;
   --body: "Source Sans 3", "Segoe UI", system-ui, sans-serif;
@@ -145,13 +145,13 @@ section { margin-top: 48px; }
   <div class="notes">
     <div><b>How to answer.</b> Name an item and a number, e.g. <code>bless 3</code>, or click proposals: your picks collect in the box below.</div>
     <div><b>My pick</b> is marked on each item (a tag and a dashed frame); it is what the build shows until you choose.</div>
-    <div><b>One icon per spell.</b> An active spell and a stored one share it; only the colour differs: Spells blue, Stored magenta. Use the colour switch to see either.</div>
+    <div><b>One icon per spell.</b> An active spell and a stored one share it; only the colour differs: Spells blue, Stored gold. Use the colour switch to see either.</div>
     <div><b>Pairs.</b> Related spells use the same number for the same idea where they can (the <i>detect</i> spells: 1 a lens, 2 an eye; the <i>locate</i> spells: 1 a crosshair, 2 a map pin), so one answer can cover a family.</div>
     <div><b>Dashed</b> stones are untimed (the enslaved shadow and the dreadful warg stay until ×); the others show a part-drained bar.</div>
     <div><b>Already used elsewhere</b> (avoided as picks): the tank's shield, the Elsewhere pin, the herblore Strength's arm, Seeing's eye, Shadows' crescent, the haste bolt, the bloodlust fangs, the foe's claws.</div>
   </div>
   <div class="ctlrow">
-    <div class="ctl">Spell colour <span class="seg" id="tone"><button class="on" data-v="as">As used</button><button data-v="spell">Spells blue</button><button data-v="stored">Stored magenta</button></span></div>
+    <div class="ctl">Spell colour <span class="seg" id="tone"><button class="on" data-v="as">As used</button><button data-v="spell">Spells blue</button><button data-v="stored">Stored gold</button></span></div>
     <div class="ctl">Page <span class="seg" id="theme"><button class="on" data-v="">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button></span></div>
   </div>
 
@@ -182,7 +182,7 @@ section { margin-top: 48px; }
       Five of these can also be stored (tag <code>also stored</code>).</p></div>
     <div class="grid" data-g="timed"></div></section>
   <section id="stored"><div class="sec-head"><h2>Stored spells</h2>
-    <p>The storable spells that are not timed spells on you (the Stored group, magenta). Chill touch 1 is the stone of the chill it puts on you.</p></div>
+    <p>The storable spells that are not timed spells on you (the Stored group, gold). Chill touch 1 is the stone of the chill it puts on you.</p></div>
     <div class="grid" data-g="stored"></div></section>
   <section id="charmies"><div class="sec-head"><h2>Charmies</h2>
     <p>The generic charmie (any charmed mob) and the three followers the app knows by name (violet).</p></div>
