@@ -888,6 +888,19 @@
   --c: var(--st-sanct);
 }
 
+/* The Spells pane's groups as stones (stage 86): Spells, Stored, Charmies. */
+.wc-cc-st[data-tone="spell"] {
+  --c: var(--st-spell);
+}
+
+.wc-cc-st[data-tone="stored"] {
+  --c: var(--st-stored);
+}
+
+.wc-cc-st[data-tone="charm"] {
+  --c: var(--st-charm);
+}
+
 .wc-cc-sti {
   position: absolute;
   top: 0;

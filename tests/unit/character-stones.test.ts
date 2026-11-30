@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { STATUS_FLAGS, type MemberFlags } from '../../src/gmcp/group';
 import { ALERTNESS_STEPS, CARRYING_STEPS, MOOD_STEPS, SPELL_EFFORT_STEPS } from '../../src/gmcp/char';
 import {
+  KIND_ORDER,
+  KIND_RANK,
   SANCT_FLAG_ID,
   SHORT_FORMS,
   type Stone,
@@ -19,8 +21,11 @@ import {
   stoneTime,
   stoneTip,
   stoneView,
+  spellStonesOn,
+  spellsPaneShown,
   stonesPerRow,
 } from '../../src/panes/character-stones';
+import { migrateSettings } from '../../src/settings/migrate';
 import { defaultSettings } from '../../src/settings';
 import { type TimerCell, emptyView } from '../../src/timers/entry';
 
@@ -147,7 +152,7 @@ describe('stoneView', () => {
     expect(ids({ ...ALL, herblores: false })).not.toContain('herb:haste');
     expect(ids({ ...ALL, sanctuary: false })).not.toContain('affect:sanctuary');
     expect(ids({ ...ALL, flags: false })).not.toContain('flag:snared');
-    expect(ids({ buffs: false, debuffs: false, herblores: false, flags: false, sanctuary: false })).toEqual([]);
+    expect(ids({ buffs: false, debuffs: false, herblores: false, flags: false, sanctuary: false, spells: 'off' })).toEqual([]);
     expect(stoneView({ view, flags, show: { ...ALL, herblores: false }, player: false }).canStartHerb).toBe(false);
   });
 
@@ -165,6 +170,117 @@ describe('stoneView', () => {
     expect(stoneView({ view: viewWith([timed('affect:shield', 'shield', 'buff', 100)]), flags: noFlags(), show: ALL, player: false }).key).toBe(k1);
     expect(stoneView({ view: viewWith([timed('affect:shield', 'shield', 'buff', 200)]), flags: noFlags(), show: ALL, player: false }).key).not.toBe(k1);
     expect(stoneView({ view: a, flags: noFlags(), show: ALL, player: true }).key).not.toBe(k1);
+  });
+});
+
+describe('the Spells pane’s groups as stones (stage 86)', () => {
+  const spells = () =>
+    viewWith([
+      timed('spell:armour', 'armour', 'spell', 192, 600),
+      cell({ id: 'spell:bless', name: 'bless', group: 'spell', startedAt: null, tracked: false }),
+      timed('stored:fireball', 'fireball', 'stored', 4320, 7200),
+      cell({ id: 'stored:lightning bolt', name: 'lightning bolt', group: 'stored', startedAt: null, tracked: false }),
+      cell({ id: 'charm:1', name: 'enslaved shadow', group: 'charm', startedAt: NOW - 60_000, expiresAt: null }),
+      cell({ id: 'charm:2', name: 'huge troll', group: 'charm', startedAt: NOW - 21 * 60_000 - 5000, expiresAt: NOW + 78 * 60_000 }),
+      timed('blind:orc', 'orc', 'blind', 30, 60),
+      timed('sanct:Theoden', 'sanctuary', 'sanct', 200, 600, { target: 'Theoden' }),
+      timed('affect:shield', 'shield', 'buff', 100),
+      timed('affect:winded', 'winded', 'debuff', 50),
+      timed('herb:haste', 'haste (active)', 'herb', 200, 360, { herbKey: 'haste' }),
+    ]);
+
+  it('the kinds, in the display order: herb, buff, spell, stored, debuff, sanct, flag, charm', () => {
+    expect(KIND_ORDER).toEqual(['herb', 'buff', 'spell', 'stored', 'debuff', 'sanct', 'flag', 'charm']);
+    const v = stoneView({ view: spells(), flags: { ...noFlags(), snared: true }, show: ALL, spells: true, player: false });
+    expect(v.stones.map((s) => [s.id, s.kind, s.tone])).toEqual([
+      ['herb:haste', 'herb', 'herb'],
+      ['affect:shield', 'buff', 'buff'],
+      ['spell:armour', 'spell', 'spell'],
+      ['spell:bless', 'spell', 'spell'],
+      ['stored:fireball', 'stored', 'stored'],
+      ['stored:lightning bolt', 'stored', 'stored'],
+      ['affect:winded', 'debuff', 'debuff'],
+      ['flag:snared', 'flag', 'debuff'],
+      ['charm:1', 'charm', 'charm'],
+      ['charm:2', 'charm', 'charm'],
+    ]);
+  });
+
+  it('blinds and others’ sanctuary are never stones; none of the three without `spells`', () => {
+    const on = stoneView({ view: spells(), flags: noFlags(), show: ALL, spells: true, player: false }).stones.map((s) => s.id);
+    expect(on).not.toContain('blind:orc');
+    expect(on).not.toContain('sanct:Theoden');
+    const off = stoneView({ view: spells(), flags: noFlags(), show: ALL, spells: false, player: false }).stones.map((s) => s.kind);
+    expect(off).toEqual(['herb', 'buff', 'debuff']);
+  });
+
+  it('a spell and a stored one share the icon lookup; a charmie has its own', () => {
+    const v = stoneView({ view: spells(), flags: noFlags(), show: ALL, spells: true, player: false });
+    const by = (id: string): Stone => v.stones.find((s) => s.id === id)!;
+    expect(by('spell:armour').icon).toBe('spell');
+    expect(by('stored:fireball').icon).toBe('spell');
+    expect(by('charm:1').icon).toBe('charm');
+  });
+
+  it('a charmie: a full bar and no time, its × (`charmId`) but none in a log player', () => {
+    const v = stoneView({ view: spells(), flags: noFlags(), show: ALL, spells: true, player: false });
+    const shadow = v.stones.find((s) => s.id === 'charm:1')!;
+    const troll = v.stones.find((s) => s.id === 'charm:2')!;
+    expect(stoneTime(troll, NOW, 20)).toMatchObject({ state: 'still', fill: 1, text: null, ending: false });
+    expect([shadow.charmId, troll.charmId, troll.herbKey]).toEqual(['charm:1', 'charm:2', null]);
+    const p = stoneView({ view: spells(), flags: noFlags(), show: ALL, spells: true, player: true });
+    expect(p.stones.filter((s) => s.kind === 'charm').map((s) => s.charmId)).toEqual([null, null]);
+    // The key changes with the charmies.
+    const fewer = viewWith([...spells().cells.charm.slice(0, 1)]);
+    expect(stoneView({ view: fewer, flags: noFlags(), show: ALL, spells: true, player: false }).key).not.toBe(v.key);
+  });
+
+  it('the tooltips: short, the group and the time', () => {
+    const v = stoneView({ view: spells(), flags: noFlags(), show: ALL, spells: true, player: false });
+    const tip = (id: string) => stoneTip(v.stones.find((s) => s.id === id)!, NOW, 20);
+    expect(tip('spell:armour')).toEqual({ title: 'Armour', tip: 'Spell · 3:12 left' });
+    expect(tip('spell:bless')).toEqual({ title: 'Bless', tip: 'Spell' });
+    expect(tip('stored:fireball')).toEqual({ title: 'Fireball', tip: 'Stored · 1:12:00 left' });
+    expect(tip('stored:lightning bolt')).toEqual({ title: 'Lightning bolt', tip: 'Stored' });
+    expect(tip('charm:2')).toEqual({ title: 'Huge troll', tip: 'Charmie · 21 min' });
+    expect(tip('charm:1')).toEqual({ title: 'Enslaved shadow', tip: 'Charmie · permanent' });
+    // The others' tooltips stay as they were.
+    expect(tip('affect:shield')).toEqual({ title: 'Shield', tip: '1:40 left' });
+  });
+
+  it('the `+n` rank: spells and stored with the buffs, charmies after', () => {
+    expect([KIND_RANK.buff, KIND_RANK.spell, KIND_RANK.stored, KIND_RANK.charm]).toEqual([4, 4, 4, 5]);
+    const v = stoneView({ view: spells(), flags: noFlags(), show: ALL, spells: true, player: false });
+    const charm = v.stones.find((s) => s.id === 'charm:2')!;
+    expect(stoneRank(charm, NOW, 20)).toBe(5);
+    const { hidden } = keepStones(v.stones, v.stones.length - 2, NOW, 20);
+    expect(hidden.map((s) => s.kind)).toEqual(['charm', 'charm']);
+  });
+
+  it('Auto, Always, Off: Auto while the Spells pane is not shown', () => {
+    expect(spellStonesOn('auto', false)).toBe(true);
+    expect(spellStonesOn('auto', true)).toBe(false);
+    expect(spellStonesOn('always', true)).toBe(true);
+    expect(spellStonesOn('always', false)).toBe(true);
+    expect(spellStonesOn('off', false)).toBe(false);
+    expect(spellStonesOn('off', true)).toBe(false);
+  });
+
+  it('the Spells pane is shown: on (a computer), on in the strip (a phone)', () => {
+    const d = defaultSettings();
+    const strip = (on: boolean) => ({ strip: { panes: d.phone.strip.panes.map((e) => (e.id === 'timers' ? { ...e, on } : e)) } });
+    expect(spellsPaneShown({ timers: { ...d.panes.timers, on: true } }, strip(false), false)).toBe(true);
+    expect(spellsPaneShown({ timers: { ...d.panes.timers, on: false } }, strip(true), false)).toBe(false);
+    expect(spellsPaneShown({ timers: { ...d.panes.timers, on: true } }, strip(false), true)).toBe(false);
+    expect(spellsPaneShown({ timers: { ...d.panes.timers, on: false } }, strip(true), true)).toBe(true);
+  });
+
+  it('the setting: `auto` by default, when missing and when invalid; a choice is kept', () => {
+    expect(ALL.spells).toBe('auto');
+    expect(migrateSettings({ character: { stones: { buffs: false } } }).character.stones.spells).toBe('auto');
+    expect(migrateSettings({ character: { stones: { spells: 'sometimes' } } }).character.stones.spells).toBe('auto');
+    expect(migrateSettings({ character: { stones: { spells: 'always' } } }).character.stones.spells).toBe('always');
+    expect(migrateSettings({ character: { stones: { spells: 'off' } } }).character.stones.spells).toBe('off');
   });
 });
 

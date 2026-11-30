@@ -54,6 +54,8 @@ import {
   DOCK_THEMES,
   type DockLook,
   CHARACTER_HEIGHTS,
+  SPELL_STONES_MODES,
+  type SpellStonesMode,
   CHARACTER_POLL_EVERY,
   type CharacterPollEvery,
   type CharacterHeight,
@@ -441,6 +443,8 @@ export function migrateCharacter(raw: unknown): CharacterSettings {
     herblores: bool(so.herblores, d.stones.herblores),
     flags: bool(so.flags, d.stones.flags),
     sanctuary: bool(so.sanctuary, d.stones.sanctuary),
+    // Stage 86, additive (no version): missing or invalid reads `auto`.
+    spells: SPELL_STONES_MODES.includes(so.spells as SpellStonesMode) ? (so.spells as SpellStonesMode) : d.stones.spells,
   };
   return { fetchInfo: bool(c.fetchInfo, d.fetchInfo), height, pollEvery, pollOn, stones, shareLook: bool(c.shareLook, d.shareLook) };
 }

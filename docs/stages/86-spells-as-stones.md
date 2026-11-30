@@ -39,10 +39,13 @@
 
 ## Tasks
 
-- [ ] A. Model, settings and UI: `stoneView` kinds `spell`, `stored`,
+- [x] A. Model, settings and UI: `stoneView` kinds `spell`, `stored`,
       `charm`; the mode in the desktop gear and the phone settings page;
       Auto from the Spells pane's visibility; tooltips; the charmie ×;
-      unit and e2e tests.
+      unit and e2e tests. (Branch `stage-86-a`. Auto reads the settings:
+      `panes.timers.on` on a computer, `phone.strip` on a phone, by
+      `device().phone`; `spellsPaneShown` / `spellStonesOn` in
+      `character-stones.ts`.)
 - [ ] I. Icons: `notes/research/stone-icons/round3.html` with five proposals
       per item, `picks3.md` with the picks, the picks in
       `src/panes/stone-icons.ts` (`SPELL_STONE`, `CHARM_STONE`).
