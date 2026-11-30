@@ -6691,5 +6691,6 @@ Newest first.
 - **Next:** spec §5's plan is all built; the next stage is the owner's
   choice. The owner (2026-11-30): `gallery` and `runes` are open in
   production, the docks are done. Stage 79 round 2 (`stage-79-round-2`)
-  stays unmerged: no visible gain measured. The dev server on 5173 still
+  stays unmerged: no visible gain measured; the owner: nothing more on the
+  balloons for now, they work well enough. The dev server on 5173 still
   runs 0.29.2 until it is restarted (`about.spec`, `cloud-stats.spec`).
