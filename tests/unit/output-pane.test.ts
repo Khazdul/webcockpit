@@ -805,3 +805,119 @@ describe('OutputPane split scrollback (ADR 0117)', () => {
     expect(t.tailRows()).toHaveLength(10);
   });
 });
+
+describe('links (ADR 0187)', () => {
+  const linked = (text: string, runs: StyleRun[], tags: Line['tags']): Line => ({ ...line(text, false, runs), tags });
+  const link = (start: number, end: number, href: string) => ({ tag: 'link', start, end, attrs: { href } });
+
+  it('a line without link tags builds the same DOM as before', () => {
+    const runs: StyleRun[] = [{ start: 0, end: 4, fg: 3 }, { start: 6, end: 9, bold: true }];
+    const plain = line('abcdefghijk', false, runs);
+    const tagged = linked('abcdefghijk', runs, [{ tag: 'room', start: 0, end: 11 }, { tag: 'name', start: 0, end: 4 }]);
+    expect(renderLine(document, tagged, 80).outerHTML).toBe(renderLine(document, plain, 80).outerHTML);
+    expect(renderLine(document, plain, 80).outerHTML).toBe(
+      '<div class="wc-row"><span class="wc-f3">abcd</span>ef<span class="wc-fbd wc-bold">ghi</span>jk</div>',
+    );
+  });
+
+  it('wraps the link range in an anchor, split at run boundaries, text as text', () => {
+    // "See <b>ht</b>tps://x.org now": the link crosses the end of a run.
+    const text = 'See https://x.org now';
+    const runs: StyleRun[] = [{ start: 0, end: 6, fg: 2 }, { start: 10, end: 17, fg: 3 }];
+    const row = renderLine(document, linked(text, runs, [link(4, 17, 'https://x.org/?a=1&b=<2>')]), 80);
+    expect(row.textContent).toBe(text);
+    const a = row.querySelector('a')!;
+    expect(a.getAttribute('href')).toBe('https://x.org/?a=1&b=%3C2%3E');
+    expect(a.getAttribute('target')).toBe('_blank');
+    expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(a.getAttribute('draggable')).toBe('false');
+    expect(a.className).toBe('wc-link');
+    expect(a.textContent).toBe('https://x.org');
+    expect(Array.from(a.children).map((c) => [c.className, c.textContent])).toEqual([
+      ['wc-f2', 'ht'],
+      ['', 'tps:'],
+      ['wc-f3', '//x.org'],
+    ]);
+    expect(row.innerHTML).toBe(
+      '<span class="wc-f2">See </span><a class="wc-link" href="https://x.org/?a=1&amp;b=%3C2%3E" target="_blank" rel="noopener noreferrer" draggable="false">' +
+        '<span class="wc-f2">ht</span><span>tps:</span><span class="wc-f3">//x.org</span></a> now',
+    );
+  });
+
+  it('several links per line, each its own anchor; out-of-order and overlapping tags are tidied', () => {
+    const text = 'a https://one.org b http://two.org c';
+    const row = renderLine(
+      document,
+      linked(text, [], [link(20, 34, 'http://two.org'), link(2, 17, 'https://one.org'), link(5, 25, 'https://over.org')]),
+      80,
+    );
+    const as = Array.from(row.querySelectorAll('a'));
+    expect(as.map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+      ['https://one.org', 'https://one.org/'],
+      ['http://two.org', 'http://two.org/'],
+    ]);
+    expect(row.textContent).toBe(text);
+  });
+
+  it('only http and https become links; the rest is plain text as before', () => {
+    const text = 'click me';
+    const plain = renderLine(document, line(text, false, [{ start: 0, end: 5, fg: 3 }]), 80).outerHTML;
+    for (const href of ['javascript:alert(1)', 'JaVaScRiPt:alert(1)', 'data:text/html,x', 'file:///etc/passwd', 'vbscript:x', 'not a url', '', '//x.org']) {
+      const row = renderLine(document, linked(text, [{ start: 0, end: 5, fg: 3 }], [link(0, 5, href)]), 80);
+      expect(row.querySelector('a'), href).toBeNull();
+      expect(row.outerHTML).toBe(plain);
+    }
+    const noAttr = renderLine(document, linked(text, [], [{ tag: 'link', start: 0, end: 5 }]), 80);
+    expect(noAttr.querySelector('a')).toBeNull();
+    // An empty or out-of-text range is ignored; one past the end is clamped.
+    expect(renderLine(document, linked(text, [], [link(3, 3, 'https://x.org')]), 80).querySelector('a')).toBeNull();
+    expect(renderLine(document, linked(text, [], [link(6, 99, 'https://x.org')]), 80).querySelector('a')!.textContent).toBe('me');
+  });
+
+  it('a link line never becomes a background row', () => {
+    const text = 'abcdefgh';
+    const runs: StyleRun[] = [0, 2, 4, 6].map((s, i) => ({ start: s, end: s + 2, bg: i + 1 }));
+    expect(renderLine(document, line(text, false, runs), 80).querySelector('.wc-bgrow')).not.toBeNull();
+    const row = renderLine(document, linked(text, runs, [link(2, 6, 'https://x.org')]), 80);
+    expect(row.querySelector('.wc-bgrow')).toBeNull();
+    expect(row.querySelector('a')!.textContent).toBe('cdef');
+  });
+
+  it('the split tail clone keeps the anchor', () => {
+    const row = renderLine(document, linked('go https://x.org', [], [link(3, 16, 'https://x.org')]), 80);
+    const c = row.cloneNode(true) as HTMLElement;
+    expect(c.querySelector('a')!.outerHTML).toBe(row.querySelector('a')!.outerHTML);
+  });
+
+  it('a click on a link is let through, unless it ends a drag that selected text', () => {
+    const t = setup();
+    t.bus.emit('text.line', linked('go https://x.org', [], [link(3, 16, 'https://x.org')]));
+    t.runFrames();
+    const a = t.pane.el.querySelector('a.wc-link')!;
+    document.getSelection()!.removeAllRanges();
+    const click = () => {
+      const e = new MouseEvent('click', { bubbles: true, cancelable: true });
+      a.firstChild!.dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    const up = () => a.firstChild!.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+    expect(click()).toBe(false);
+    up();
+    expect(click()).toBe(false);
+    // A drag selected the link's text: the mouseup copies it, the click opens nothing.
+    document.getSelection()!.selectAllChildren(a);
+    up();
+    expect(t.clip).toHaveBeenCalledWith('https://x.org');
+    document.getSelection()!.removeAllRanges();
+    expect(click()).toBe(true);
+    // Only that one click.
+    expect(click()).toBe(false);
+    // A left press lifts the href until the button comes up anywhere.
+    a.firstChild!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    expect(a.hasAttribute('href')).toBe(false);
+    window.dispatchEvent(new MouseEvent('mouseup'));
+    expect(a.getAttribute('href')).toBe('https://x.org/');
+    a.firstChild!.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 1 }));
+    expect(a.getAttribute('href')).toBe('https://x.org/');
+  });
+});

@@ -377,6 +377,25 @@ describe('display pipeline', () => {
     ]);
   });
 
+  it('a substitute keeps the links it leaves whole, moved, and drops the rest (ADR 0187)', () => {
+    const t = setup();
+    t.e.input('#substitute {Help} {HELP ME}');
+    const text = 'Help at https://a.org and https://b.org/Help';
+    const tags = [
+      { tag: 'room', start: 0, end: 4 },
+      { tag: 'link', start: 8, end: 21, attrs: { href: 'https://a.org' } },
+      { tag: 'link', start: 26, end: 44, attrs: { href: 'https://b.org/Help' } },
+    ];
+    t.bus.emit('text.line', { text, runs: [], tags, prompt: false, raw: text, ts: 0 });
+    const out = t.shown[0]!.line;
+    expect(out.text).toBe('HELP ME at https://a.org and https://b.org/HELP ME');
+    expect(out.tags).toEqual([{ tag: 'link', start: 11, end: 24, attrs: { href: 'https://a.org' } }]);
+    expect(out.text.slice(11, 24)).toBe('https://a.org');
+    // A line without tags still gets an empty list.
+    t.recv('Help');
+    expect(t.shown[1]!.line.tags).toEqual([]);
+  });
+
   it('partials get substitutes and highlights, no actions, no gags', () => {
     const t = setup();
     t.e.input('#sub {Name} {NAME};#hi {NAME} {red};#gag {Name};#action {Name} {x}');
