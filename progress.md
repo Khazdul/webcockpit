@@ -92,7 +92,7 @@
 | 86 | Spells as stones in the Character pane (Auto / Always / Off) | Done, released 0.28.0 and 0.28.1 (2026-11-30) on the owner's word ("Det här blir bra. Publicera."); his icon picks from rounds 3 and 4. ADR 0182 | `docs/stages/86-spells-as-stones.md` |
 | 87 | A new Default layout (Character, Group, Map, Spells, Comm; Spells and Statistics off) | Done, released 0.29.0 (2026-11-30) on the owner's word; ADR 0183 with addendum 1 | `docs/stages/87-default-layout.md` |
 | 88 | Sync on the game connection's end (a character write and the disconnect push at 5 s in play) | Released 0.29.1 (2026-11-30) on the owner's word; the owner verified it live (2026-11-30). ADR 0152 addendum (2026-11-30) | `docs/stages/88-sync-on-disconnect.md` |
-| 89 | A quick push when the tab closes (keepalive push of dirty small items on hidden, no pull first) | Released 0.29.2 (2026-11-30); the owner's live test is open. ADR 0184 | `docs/stages/89-last-push-on-close.md` |
+| 89 | A quick push when the tab closes (keepalive push of dirty small items on hidden, no pull first) | Released 0.29.2 (2026-11-30); the owner verified it live. ADR 0184 | `docs/stages/89-last-push-on-close.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 

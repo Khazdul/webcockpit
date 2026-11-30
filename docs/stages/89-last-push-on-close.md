@@ -1,6 +1,6 @@
 # Stage 89: A quick push when the tab closes mid-game
 
-**Status: built on branch `stage-89`, waiting for release.**
+**Status: done. Released 0.29.2 (2026-11-30); the owner verified it live.**
 
 ## The problem
 
@@ -56,7 +56,7 @@ meanwhile.
       `bench/results/last-push-cost.md`: no long task, no frame gap, on
       or off, at 1000 and 3000 Comm messages); `npm run bench` on `main`
       and the branch (it does not run the sync)
-- [ ] The owner's test
+- [x] The owner's test
 
 ## Test guide
 
@@ -80,3 +80,8 @@ window mid-game, also in Firefox; does anything feel slower during play
 ## Owner feedback
 
 (none yet)
+
+## Owner feedback
+
+- 2026-11-30: tested live in production (the browser closed mid-game,
+  the phone updated): "fungerar bra". No further remarks.
