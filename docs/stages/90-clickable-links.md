@@ -1,7 +1,6 @@
 # Stage 90: Clickable links in game output
 
-**Status: investigation done (2026-11-30); the plan waits for the owner's
-answers to the open questions.**
+**Status: built (2026-11-30), waits for the owner's test.** ADR 0187.
 
 ## Background
 
@@ -47,28 +46,68 @@ this to auto, on, or off." In the game the owner's `change url` says:
    WebSocket pings itself. The Char.Vitals precision change gives us better
    data through the existing exact/band logic (`src/gmcp/char.ts`).
 
-## Open questions for the owner
+## The owner's answers (2026-11-30)
 
-- How a link looks and is clicked: one click opens a new tab, and a drag
-  over it still selects and copies (recommended). Or Ctrl/Cmd+click only.
-- Which links: only MUME's `<link>` tags (recommended to start with). Or
-  also bare `https://` text, e.g. a URL a player narrates or in a replay.
+- A plain click opens a new tab; a drag over a link still selects and
+  copies; a tap on a phone opens it.
+- Only MUME's own `<link>` tags; no linkified bare URLs.
+- Hard requirement: play must not get slower in any way.
 
-## Draft plan
+## As built
 
-1. Output pane: a row with `link` tags gets `<a>` elements for those
-   ranges (`href` only `http:`/`https:`, `target=_blank`,
-   `rel="noopener noreferrer"`), text still through text nodes. A drag
-   still selects. Split-scrollback clones keep the links.
-2. Script engine: a substitution keeps a `link` tag when its range is
-   untouched, or maps it. Decided in an ADR.
-3. Optional: run logs keep the links (format change, ADR 0016 addendum) so
-   replays show them.
-4. Tests: unit (tag → anchor ranges, scheme filter), e2e with a replay
-   fixture holding `<link>`.
+1. **Output pane** (`src/ui/output-pane.ts` `renderLine`): a line whose
+   XML spans include `link` gets `<a class="wc-link" target="_blank"
+   rel="noopener noreferrer" draggable="false">` over each link range
+   with an `http:`/`https:` `href` (anything else is plain text). The text
+   is cut at run and link boundaries; text stays text nodes. Look: the
+   run's colour, a faint dotted underline in that colour, solid on hover,
+   pointer cursor (`src/ui/ui.css`). Lines without a link tag are built
+   exactly as before after a scan of their few XML spans.
+2. **Drag and click**: Chromium never starts a selection on a press in a
+   link, so a press lifts the link's `href` until the button comes up
+   (one delegated `mousedown`); a click that ends a selecting drag opens
+   nothing (one delegated `click`). The split scrollback's tail clones
+   keep the links.
+3. **Substitutes** keep the links they leave whole, moved; a link inside
+   replaced text is lost (`keepLinks`, `src/script/engine/runs.ts`).
+4. **Run logs**: unchanged; a replay shows the URL as plain text.
+5. **Tests**: `tests/unit/output-pane.test.ts` (links: identical DOM
+   without links, ranges across runs, several links, scheme filter,
+   background rows, clones, click after drag),
+   `tests/unit/script-engine.test.ts` (substitute keeps links),
+   `tests/e2e/links.spec.ts` (attributes and look, click opens a tab,
+   drag selects and copies and opens nothing, split tail),
+   `tests/e2e/phone-links.spec.ts` (tap opens a tab).
+6. **Cost** (ADR 0187, Consequences): no measurable change on lines
+   without links; a link line ≈ 1.6–3.3 µs more to build.
 
 ## Tasks
 
 - [x] Investigation (above)
-- [ ] The owner's answers
-- [ ] Plan, ADR, build, test guide
+- [x] The owner's answers
+- [x] Plan, ADR 0187, build, tests, benchmark before/after
+- [ ] The owner's test and feedback
+
+## Test guide (owner)
+
+Open the dev build and enter MUME (XML mode is on by itself; `change
+url` should say "auto, which is on for your client").
+
+1. Type `help discord`, and `help change url`. The URLs show in their
+   usual yellow with a faint dotted underline; under the mouse it turns
+   solid and the cursor is a hand.
+2. Click a URL: it opens in a new tab. The game tab keeps the focus in
+   the command line when you come back.
+3. Drag over a URL (start inside it, and once start before it): the text
+   is selected and copied (paste somewhere to check); no tab opens.
+4. Scroll back (PgUp) so the split shows, with the link in the lower
+   part: click it there too.
+5. On the phone (or tablet): tap a URL; it opens in a new tab.
+
+Feedback wanted: is the underline too faint, too strong, or right? Should
+a single click open the link, or should it need Ctrl/Cmd+click after all?
+Anything slower or odd in play?
+
+## Feedback
+
+(none yet)
