@@ -43,7 +43,7 @@
 
 import { touchInteraction } from '../core/device';
 import type { Bus } from '../core/bus';
-import type { BusEvents, Color, Line, StyleRun } from '../core/types';
+import type { BusEvents, Color, Line, StyleRun, XmlSpan } from '../core/types';
 import { PLAYING_COMMANDS } from '../net/session';
 import { colorToCss } from './palette';
 
@@ -200,6 +200,10 @@ export class OutputPane {
   private wheelRest = 0;
   /** The selection clamp of a mouse drag while split (onSelectStart), until just after its mouseup. */
   private selClamp: (() => void) | null = null;
+  /** True when the last mouseup ended a drag that selected text (the click that follows opens no link). */
+  private selectedOnUp = false;
+  /** A pressed link whose `href` is lifted until the button comes up (onLinkPress). */
+  private pressedLink: { a: Element; href: string } | null = null;
 
   /** Rows of watched anchor lines (ADR 0077 room notes): null until flushed. */
   private readonly anchorRows = new WeakMap<Line, HTMLElement | null>();
@@ -291,6 +295,8 @@ export class OutputPane {
 
     this.scroller.addEventListener('scroll', this.onScroll, { passive: true });
     this.scroller.addEventListener('mouseup', this.onMouseUp);
+    this.el.addEventListener('mousedown', this.onLinkPress);
+    this.el.addEventListener('click', this.onLinkClick);
     if (this.wheelScale !== 1) this.scroller.addEventListener('wheel', this.onWheel, { passive: false });
 
     if (typeof ResizeObserver !== 'undefined') {
@@ -1131,12 +1137,55 @@ export class OutputPane {
     this.scroller.scrollTop += step;
   };
 
+  /**
+   * A click on a link opens it (a plain `<a target=_blank>`), unless the
+   * press was a drag that selected text: the selection is then the point
+   * (it has just been copied), not the link (ADR 0187). The mouseup before
+   * the click has already given the input the focus, which may have
+   * dropped the selection, so it is the mouseup that tells.
+   */
+  private readonly onLinkClick = (e: MouseEvent): void => {
+    if (!this.selectedOnUp) return;
+    this.selectedOnUp = false;
+    const t = e.target as Element | null;
+    if (t && typeof t.closest === 'function' && t.closest('a.wc-link')) e.preventDefault();
+  };
+
+  /**
+   * Chromium never starts a selection on a press inside an `<a href>`
+   * (only with Alt), whatever `draggable` says. So a left press on a link
+   * lifts its `href` until the button comes up: the press then selects as
+   * on any text, and the click that follows still finds the link whole
+   * (ADR 0187).
+   */
+  private readonly onLinkPress = (e: MouseEvent): void => {
+    this.restoreLink();
+    if (e.button !== 0 || e.altKey) return;
+    const t = e.target as Element | null;
+    const a = t && typeof t.closest === 'function' ? t.closest('a.wc-link') : null;
+    const href = a?.getAttribute('href');
+    if (!a || !href) return;
+    a.removeAttribute('href');
+    this.pressedLink = { a, href };
+    this.el.ownerDocument.defaultView?.addEventListener('mouseup', this.restoreLink, { capture: true, once: true });
+  };
+
+  private readonly restoreLink = (): void => {
+    const p = this.pressedLink;
+    if (!p) return;
+    this.pressedLink = null;
+    p.a.setAttribute('href', p.href);
+    this.el.ownerDocument.defaultView?.removeEventListener('mouseup', this.restoreLink, { capture: true });
+  };
+
   private readonly onMouseUp = (): void => {
+    this.selectedOnUp = false;
     // A tap on a touch device neither copies nor refocuses (ADR 0075).
     if (touchInteraction()) return;
     this.selClamp?.();
     const sel = this.el.ownerDocument.getSelection();
     const text = sel && !sel.isCollapsed ? sel.toString() : '';
+    this.selectedOnUp = text !== '';
     if (text && sel && this.el.contains(sel.anchorNode)) {
       this.writeClipboard(text).catch(() => {
         /* clipboard denied: the selection stays for manual copy */
@@ -1213,6 +1262,9 @@ export class OutputPane {
     this.resizeObserver?.disconnect();
     this.scroller.removeEventListener('scroll', this.onScroll);
     this.scroller.removeEventListener('mouseup', this.onMouseUp);
+    this.el.removeEventListener('mousedown', this.onLinkPress);
+    this.el.removeEventListener('click', this.onLinkClick);
+    this.restoreLink();
     this.scroller.removeEventListener('wheel', this.onWheel);
     if (this.splitEls) {
       this.splitEls.bar.removeEventListener('pointerdown', this.onBarDown);
@@ -1310,8 +1362,120 @@ export function renderStyled(doc: Document, r: StyledRow): HTMLElement {
 export function renderLine(doc: Document, line: Line, cols = 0): HTMLElement {
   const row = doc.createElement('div');
   row.className = line.prompt ? 'wc-row wc-prompt' : 'wc-row';
+  // MUME's <link> tags (ADR 0187). The only extra work for a line without
+  // one is this scan over its few XML spans.
+  const tags = line.tags;
+  for (let i = 0; i < tags.length; i++) {
+    if (tags[i]!.tag === 'link') {
+      const links = linkRanges(line);
+      if (links) {
+        fillLinkedRow(doc, row, line, links);
+        return row;
+      }
+      break;
+    }
+  }
   if (!(cols > 0 && fillBackgroundRow(doc, row, line, cols))) fillRow(doc, row, line);
   return row;
+}
+
+/** A link range over `Line.text`, with its checked URL. */
+interface LinkRange {
+  start: number;
+  end: number;
+  href: string;
+}
+
+/**
+ * The line's `link` spans that can become anchors: an `href` that parses
+ * as an `http:` or `https:` URL, a non-empty range inside the text, not
+ * overlapping an earlier one. Null when none qualifies (the row is then
+ * built as any other).
+ */
+function linkRanges(line: Line): LinkRange[] | null {
+  const n = line.text.length;
+  let out: LinkRange[] | null = null;
+  for (const t of line.tags) {
+    if (t.tag !== 'link') continue;
+    const href = safeHref(t);
+    const start = Math.max(0, t.start);
+    const end = Math.min(n, t.end);
+    if (href === null || end <= start) continue;
+    (out ??= []).push({ start, end, href });
+  }
+  if (!out) return null;
+  out.sort((a, b) => a.start - b.start);
+  let w = 0;
+  for (const r of out) if (w === 0 || r.start >= out[w - 1]!.end) out[w++] = r;
+  out.length = w;
+  return out;
+}
+
+/** The span's `href` as a normalised URL when its scheme is `http:` or `https:`, else null. */
+export function safeHref(t: XmlSpan): string | null {
+  const raw = t.attrs?.href;
+  if (!raw) return null;
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return null;
+  }
+  return u.protocol === 'http:' || u.protocol === 'https:' ? u.href : null;
+}
+
+/**
+ * A row with links: the text is cut where a style run or a link starts or
+ * ends. Each piece inside a link is a span (styled by its run, or plain) in
+ * that link's `<a>`, so the underline is drawn in the run's own colour;
+ * outside links the pieces are as `fillRow` makes them. Text stays text
+ * nodes. The anchor is not draggable, so a drag over it selects.
+ */
+function fillLinkedRow(doc: Document, row: HTMLElement, line: Line, links: LinkRange[]): void {
+  const text = line.text;
+  const runs = line.runs;
+  const n = text.length;
+  let ri = 0;
+  let li = 0;
+  let a: HTMLAnchorElement | null = null;
+  let aFor: LinkRange | null = null;
+  let pos = 0;
+  while (pos < n) {
+    while (ri < runs.length && runs[ri]!.end <= pos) ri++;
+    while (li < links.length && links[li]!.end <= pos) li++;
+    const r = ri < runs.length ? runs[ri]! : null;
+    const l = li < links.length ? links[li]! : null;
+    const inRun = r !== null && r.start <= pos;
+    const inLink = l !== null && l.start <= pos;
+    let next = n;
+    if (r) next = Math.min(next, inRun ? r.end : r.start);
+    if (l) next = Math.min(next, inLink ? l.end : l.start);
+    const piece = text.slice(pos, next);
+    if (inLink) {
+      if (aFor !== l) {
+        aFor = l;
+        a = doc.createElement('a');
+        a.className = 'wc-link';
+        a.href = l.href;
+        a.target = '_blank';
+        a.rel = 'noopener noreferrer';
+        a.setAttribute('draggable', 'false');
+        row.appendChild(a);
+      }
+      const span = doc.createElement('span');
+      if (inRun) styleSpan(span, r);
+      span.textContent = piece;
+      a!.appendChild(span);
+    } else if (inRun) {
+      const span = doc.createElement('span');
+      styleSpan(span, r);
+      span.textContent = piece;
+      row.appendChild(span);
+    } else {
+      row.appendChild(doc.createTextNode(piece));
+    }
+    pos = next;
+  }
 }
 
 /** A line needs at least this many background runs to become a background row. */

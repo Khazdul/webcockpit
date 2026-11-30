@@ -316,6 +316,25 @@ body {
 /* Blink is rendered static (no animation, intent Goal 1). */
 .wc-blink { text-decoration: underline dotted; }
 
+/* MUME's <link> tags (ADR 0187): the run's own colour, a faint dotted
+   underline in that colour on every piece (the pieces are spans, so a link
+   over two runs is underlined in each run's colour), solid on hover. */
+.wc-link {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-user-drag: none;
+}
+.wc-link > span {
+  text-decoration: underline dotted 1px;
+  text-decoration-color: color-mix(in srgb, currentcolor 60%, transparent);
+  text-underline-offset: 0.15em;
+}
+.wc-link:hover > span {
+  text-decoration-style: solid;
+  text-decoration-color: currentcolor;
+}
+
 /* ------------------------------------------------------------------- input */
 
 .wc-input {
