@@ -30,6 +30,7 @@ import type { CommItem, SettingsItem, SyncKeys } from '../../src/cloud/sync/type
 import { resetSyncViewForTests, setPlaying, takeSyncMessage } from '../../src/cloud/sync-view';
 import { STORE, idbDone, idbRequest, openDeviceDb, openWebcockpitDb } from '../../src/core/db';
 import { resetSpaceForTests, writeSpaceRecord } from '../../src/core/space';
+import { noteGameEnded } from '../../src/core/game-ended';
 import { noteStored } from '../../src/core/store-events';
 import { CommArchive } from '../../src/gmcp/comm-archive';
 import { type Answer, ServerModel } from './cloud-sync-model';
@@ -377,5 +378,48 @@ describe('the triggers (the play schedule)', () => {
     await flush(10);
     expect(sync.mock.calls.length).toBe(n0 + 6);
     ps.stop();
+  });
+});
+
+describe('pushes in play when the game ends (stage 88)', () => {
+  it('a character write in play notes at 5 s; the game connection\'s end notes at 5 s, while the cockpit stays the view', async () => {
+    writeSpaceRecord({ nameKey: 'ole', state: 'open' });
+    resetSpaceForTests();
+    await prepareAccountSpace('ole', { fresh: true, deviceLabel: 'x' });
+    const sync = vi.spyOn(SyncEngine.prototype, 'sync').mockResolvedValue({ type: 'busy', retryAt: Date.now() + 3_600_000 });
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] });
+    const host = { profiles: { get: async () => null }, settings: { get: () => ({ profile: 'default' }), reload: async () => 'same' } };
+    vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
+    const ps = new PageSync(host as never, 'ole', 'Ole', keys).start();
+    const flush = async (ms: number): Promise<void> => {
+      await vi.advanceTimersByTimeAsync(ms);
+    };
+    await flush(10);
+    const n0 = sync.mock.calls.length;
+    setPlaying(true);
+    // A character record written in play (the login poll, a rent).
+    noteStored('character');
+    await flush(4000);
+    expect(sync.mock.calls.length).toBe(n0);
+    await flush(2000);
+    expect(sync.mock.calls.length).toBe(n0 + 1);
+    // The game connection closes; the cockpit stays the view. Comm and timers wrote meanwhile (no note in play).
+    noteStored('comm');
+    noteGameEnded();
+    await flush(1000);
+    // The collector's closing snapshot is written: the timer moves on, so the sync reads it.
+    noteStored('character');
+    await flush(4500);
+    expect(sync.mock.calls.length).toBe(n0 + 1);
+    await flush(1000);
+    expect(sync.mock.calls.length).toBe(n0 + 2);
+    // One sync for both, not two.
+    await flush(10_000);
+    expect(sync.mock.calls.length).toBe(n0 + 2);
+    ps.stop();
+    // Stopped: the end of a game starts nothing.
+    noteGameEnded();
+    await flush(6000);
+    expect(sync.mock.calls.length).toBe(n0 + 2);
   });
 });

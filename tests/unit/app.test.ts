@@ -6,6 +6,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from '../../src/app/app';
 import { formatStatus } from '../../src/app/status';
+import { onGameEnded } from '../../src/core/game-ended';
 import type { LockManagerLike } from '../../src/capture/recorder';
 import { RunStore as CaptureStore } from '../../src/runs/store';
 import { DEFAULT_GMCP_MODULES } from '../../src/net/gmcp';
@@ -239,5 +240,30 @@ describe('App wiring against MUME opening bytes', () => {
     expect(seen).toHaveLength(1);
     expect(JSON.parse(seen[0]!).panes.comm.color).toBe('red');
     expect(t.app.cockpit.paneContext.sender).toBe(t.app.session);
+  });
+});
+
+describe('the game connection\'s end (stage 88)', () => {
+  it('a live connection that closes notes the game ended; a replay that ends does not', async () => {
+    let ended = 0;
+    const off = onGameEnded(() => ended++);
+    try {
+      const live = setup();
+      live.app.connectLive();
+      const sock = live.sockets[0]!;
+      sock.open();
+      expect(ended).toBe(0);
+      sock.drop('closed by server (code 1006)');
+      expect(live.app.session.state).toBe('disconnected');
+      expect(ended).toBe(1);
+
+      const rep = setup();
+      rep.app.startReplay('1790366274272195 \x1b[32mMain Passageway\x1b[0m\n', 'x.log', 0);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(rep.app.session.state).toBe('disconnected');
+      expect(ended).toBe(1);
+    } finally {
+      off();
+    }
   });
 });
