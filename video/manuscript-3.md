@@ -1,6 +1,6 @@
 # Presentation film 3 — manuscript
 
-Draft 9 (2026-12-01): the owner's round 4 (the storm clears smoothly, the library by its Dwarves and Trolls groups, the watch page at once; 0.31.1's Characters page). Draft 8 (2026-12-01): the owner's round 3 (Comm floated and docked, the portraits browsed, Paper only, the desktop moving on at the hand-over, the dock 48 wide). Draft 7: the owner's round 2 (stage file, "Owner feedback, round 2"): no dock looks, spells as runes, the Discord link, the portrait only shown. Draft 6: the owner's round 1 on the preview (stage file, "Owner feedback, round 1"). Draft 5: the pony is the run's own. Draft 4: the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
+Draft 10 (2026-12-01): the owner's round 5 (the dock in as one, the watch player at 0.5×); the master. Draft 9 (2026-12-01): the owner's round 4 (the storm clears smoothly, the library by its Dwarves and Trolls groups, the watch page at once; 0.31.1's Characters page). Draft 8 (2026-12-01): the owner's round 3 (Comm floated and docked, the portraits browsed, Paper only, the desktop moving on at the hand-over, the dock 48 wide). Draft 7: the owner's round 2 (stage file, "Owner feedback, round 2"): no dock looks, spells as runes, the Discord link, the portrait only shown. Draft 6: the owner's round 1 on the preview (stage file, "Owner feedback, round 1"). Draft 5: the pony is the run's own. Draft 4: the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
 given in the session, not committed). A general film of the whole client
 as it stands at 0.31, built on film 2 (`manuscript-2.md`, 0.21): the same
 music ("Sunset Plains", 5:29.67, played once) and the same length. Times
@@ -75,7 +75,8 @@ are rebalanced to land on the music's end.
 1. Gittan logs in in Bree. No panes. MUME's Discord notice has its
    address as a clickable link (XML mode, draft 7).
 2. At once **Panes** (menu bar) → **Default**. The right dock comes in: Character,
-   Group, Map, Comm; Iron, Plain, Glass. No caption (draft 6).
+   Group, Map, Comm; Iron, Plain, Glass, all in one moment (draft 10). No
+   caption (draft 6).
 3. The tour, by the game rather than by clicks: Gittan takes her pony
    and groups it, and it enters Group as it is grouped; Eilwen's tell arrives in
    Comm and Gittan answers on its reply line (*heading out to hunt wolves,
@@ -174,7 +175,8 @@ show the new dock), and no balloon on the tablet or the phone.
    the warlords, players online, the shared runs under New.
    Caption: *Runs shared by players are published for the community.*
 2. One run's watch page opens as a frame on the start surface (the morph)
-   and plays from the big play button, its text one size smaller; a click
+   and plays from the big play button at 0.5× (draft 10), its text one size
+   smaller; a click
    on the rail where something dies, and it plays on until the death is
    seen; Back morphs to Community.
 

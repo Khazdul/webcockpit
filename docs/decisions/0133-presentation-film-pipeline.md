@@ -973,3 +973,27 @@ left band.
   load, so a tell's token is there from its first frame.
 - **The end follows the song.** The card is up 6.5 s before the end; the
   picture and the music fade over the last second.
+
+## Addendum (2026-12-01): film 3, rounds 3–6 and the master
+
+- **Weather continuity.** A pinned change through the dev hook's
+  `__weather.jump` is instant. A change on camera goes through the
+  controller's smooth pin instead
+  (`__wc.app.weather.controller.pin(p, { smooth: true })`), which eases
+  as the game's own changes do. A cut between two takes sits where both
+  show the same settled sky.
+- **Cuts in the composition for what the client loads.** The dock's
+  first draw after Default (the map file read, the card's art) and the
+  watch page's log decode both take one to three seconds in a fresh
+  page. `Film3` cuts these stretches out, each at a marker the take sets
+  when the page is ready (`dock-ready`, `watch-up`). Warming off camera
+  helps only within the same document (the library's portraits are
+  decoded ahead in take B's page).
+- **A device left can play on** (`desktopRunsTo`): the device act's
+  desktop keeps moving while it dims.
+- **Spells as stones in a fed run.** A segment's prime must not re-send
+  `Char.Name`: the client reloads the character's timers on it. A
+  staged poll answer must say "affects not read" (`null`), not `[]`.
+- **Battery.** The master's real-time takes were recorded on battery:
+  15–18 fps captured (the recorder holds frames to 60). The stepped
+  balloon take is unaffected.

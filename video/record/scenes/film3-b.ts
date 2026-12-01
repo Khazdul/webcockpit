@@ -352,7 +352,11 @@ export const film3B: Scene = {
       .catch(() => false);
     if (!smaller) console.warn('  the player text could not be made smaller');
     await calm(big, 'watch-play', 'Play', 0.8);
-    await sleep(2500);
+    await sleep(300);
+    // half speed (owner round 5, item 2): the player's key 2
+    await page.keyboard.press('2');
+    marks.mark('watch-half', 'the player at 0.5×');
+    await sleep(2200);
     // a death on the rail at the right: a click there, and it plays on so the death is seen
     const death = fl2.locator('.wc-player-mark[data-kinds*="K"], .wc-player-mark[data-kinds*="D"]').first();
     if (await death.count().catch(() => 0)) {

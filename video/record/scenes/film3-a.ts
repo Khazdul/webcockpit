@@ -66,46 +66,46 @@ const ARRIVE_AFTER_MS = 650;
 
 /** The run's segments after the arrival (film2-a's, moved for Default and the dock's looks). */
 export const SEGMENTS3: Segment[] = [
-  { name: 'pony', at: 27.4, ex: ex({ from: 5.6, to: 9.0, primeFrom: 5.6, speed: 1.6, maxGap: 0.8 }), typeDelay: 80 },
-  { name: 'fountain', at: 29.6, ex: ex({ from: 9.0, to: 15.8, primeFrom: 9.0, speed: 2.4, maxGap: 0.6, drop: [[12.05, 12.3], [13.85, 14.0]], dropCmds: [/^label /] }), typeDelay: 80 },
-  { name: 'public', at: 33.0, ex: ex({ from: 15.8, to: 15.8 }), staged: [commStep(BREE3_ARRIVAL_COMM[0]!, MERC_PROMPT)] },
-  { name: 'eilwen', at: 34.4, ex: ex({ from: 15.8, to: 15.8 }), staged: [commStep(BREE3_ARRIVAL_COMM[1]!, MERC_PROMPT)] },
-  { name: 'merc-arrives', at: 47.6, ex: ex({ from: 64.6, to: 64.6 }), staged: [{ out: Buffer.concat(['', 'A citizen mercenary has arrived from the west.', '', MERC_PROMPT].map(lineBytes)) }] },
-  { name: 'merc', at: 48.8, ex: ex({ from: 64.6, to: 65.5, primeFrom: 15.8, speed: 1 }), typeDelay: 45 },
-  { name: 'merc-gold', at: 52.5, ex: ex({ from: 67.5, to: 68.0, primeFrom: 65.5, speed: 1 }), typeDelay: 45 },
-  { name: 'merc-group', at: 54.6, ex: ex({ from: 70.7, to: 71.3, primeFrom: 68.0, speed: 1 }), typeDelay: 45 },
-  { name: 'gate', at: 93.4, ex: ex({ from: 80.6, to: 83.7, primeFrom: 71.4, speed: 2.2, maxGap: 0.5 }), typeDelay: 55 },
-  { name: 'casts', at: 96.8, ex: ex({ from: 84.5, to: 94.0, primeFrom: 83.7, speed: 2, maxGap: 0.6 }), typeDelay: 55 },
+  { name: 'pony', at: 31.5, ex: ex({ from: 5.6, to: 9.0, primeFrom: 5.6, speed: 1.6, maxGap: 0.8 }), typeDelay: 80 },
+  { name: 'fountain', at: 33.7, ex: ex({ from: 9.0, to: 15.8, primeFrom: 9.0, speed: 2.4, maxGap: 0.6, drop: [[12.05, 12.3], [13.85, 14.0]], dropCmds: [/^label /] }), typeDelay: 80 },
+  { name: 'public', at: 37.1, ex: ex({ from: 15.8, to: 15.8 }), staged: [commStep(BREE3_ARRIVAL_COMM[0]!, MERC_PROMPT)] },
+  { name: 'eilwen', at: 38.5, ex: ex({ from: 15.8, to: 15.8 }), staged: [commStep(BREE3_ARRIVAL_COMM[1]!, MERC_PROMPT)] },
+  { name: 'merc-arrives', at: 51.7, ex: ex({ from: 64.6, to: 64.6 }), staged: [{ out: Buffer.concat(['', 'A citizen mercenary has arrived from the west.', '', MERC_PROMPT].map(lineBytes)) }] },
+  { name: 'merc', at: 52.9, ex: ex({ from: 64.6, to: 65.5, primeFrom: 15.8, speed: 1 }), typeDelay: 45 },
+  { name: 'merc-gold', at: 56.6, ex: ex({ from: 67.5, to: 68.0, primeFrom: 65.5, speed: 1 }), typeDelay: 45 },
+  { name: 'merc-group', at: 58.7, ex: ex({ from: 70.7, to: 71.3, primeFrom: 68.0, speed: 1 }), typeDelay: 45 },
+  { name: 'gate', at: 95.9, ex: ex({ from: 80.6, to: 83.7, primeFrom: 71.4, speed: 2.2, maxGap: 0.5 }), typeDelay: 55 },
+  { name: 'casts', at: 99.3, ex: ex({ from: 84.5, to: 94.0, primeFrom: 83.7, speed: 2, maxGap: 0.6 }), typeDelay: 55 },
   // from here the film shows the stepped take film3-balloon (the same steps on the frame clock)
-  { name: 'walk', at: 104.5, ex: ex({ from: 94.4, to: 103.6, primeFrom: 94.0, speed: 2, maxGap: 0.5, drop: [[98.6, 98.85]] }), typeDelay: 55 },
-  { name: 'wolf1', at: 109.5, ex: ex({ from: 103.6, to: 116.6, primeFrom: 103.6, speed: 1.4, maxGap: 1.2, dropCmds: [/^get coins/] }), typeDelay: 70 },
-  { name: 'look', at: 124.3, ex: ex({ from: 116.6, to: 119.0, primeFrom: 116.6, speed: 1, maxGap: 0.8, dropCmds: [/^get coins/] }), typeDelay: 70 },
+  { name: 'walk', at: 107.0, ex: ex({ from: 94.4, to: 103.6, primeFrom: 94.0, speed: 2, maxGap: 0.5, drop: [[98.6, 98.85]] }), typeDelay: 55 },
+  { name: 'wolf1', at: 112.0, ex: ex({ from: 103.6, to: 116.6, primeFrom: 103.6, speed: 1.4, maxGap: 1.2, dropCmds: [/^get coins/] }), typeDelay: 70 },
+  { name: 'look', at: 126.8, ex: ex({ from: 116.6, to: 119.0, primeFrom: 116.6, speed: 1, maxGap: 0.8, dropCmds: [/^get coins/] }), typeDelay: 70 },
 ];
 
 const UI = {
-  panes: 23.6,
-  default: 24.6,
-  chat: 37.4,
-  reply: 39.0,
-  replyAnswers: [44.0, 45.6] as const,
-  settings: 58.5,
-  weatherTab: 60.5,
-  weatherOn: 62.8,
-  balloonsOn: 65.4,
-  appearance: 67.8,
+  panes: 23.0,
+  default: 23.8,
+  chat: 41.5,
+  reply: 43.1,
+  replyAnswers: [48.1, 49.7] as const,
+  settings: 61.0,
+  weatherTab: 63.0,
+  weatherOn: 65.3,
+  balloonsOn: 67.9,
+  appearance: 70.3,
   backgrounds: [
-    ['#f4ecd8', 70.0],
-    ['#000000', 74.0],
+    ['#f4ecd8', 72.5],
+    ['#000000', 76.5],
   ] as const,
-  settingsClose: 76.0,
+  settingsClose: 78.5,
   // Comm out of the right dock to float, to the top dock, back to its place; its chat list folded (owner round 3)
-  commFloat: 78.0,
-  commTop: 82.4,
-  commBack: 86.8,
-  commFold: 91.0,
+  commFloat: 80.5,
+  commTop: 84.9,
+  commBack: 89.3,
+  commFold: 93.5,
 } as const;
 
-export const SKY3 = { rain: 82.4, heavy: 85.4, strike: 88.4, strikeLeadMs: 210, clear: 95.0 } as const;
+export const SKY3 = { rain: 84.9, heavy: 87.9, strike: 90.9, strikeLeadMs: 210, clear: 97.5 } as const;
 /** The clear night after the storm, its light fog kept (the fog moves slowly: it would still be thinning at the cut to film3-balloon). */
 export const AFTER_STORM = { ...CLEAR_NIGHT, fog: '-' } as const;
 const SKY = SKY3;
@@ -230,6 +230,16 @@ export const film3A: Scene = {
           for (const t of d.layout.docks.right.tracks) t.size = w;
         });
       }, DOCK_W);
+      // (owner round 5, item 1) when every pane of the dock is drawn: the map read and the card's portrait in;
+      // the composition cuts from the press to this moment, so the dock comes in as one
+      void (async () => {
+        await page.locator('.wc-pane-map .wc-pane-content[data-map-state="loaded"]').waitFor({ timeout: 15_000 }).catch(() => console.warn('  the map did not load'));
+        await page
+          .waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('.wc-pane[data-pane="character"] img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 8000 })
+          .catch(() => console.warn('  the card art is late'));
+        await sleep(450);
+        marks.mark('dock-ready', 'every pane drawn');
+      })();
       await sleep(300);
       await close();
       const ons = await page.evaluate(() => {

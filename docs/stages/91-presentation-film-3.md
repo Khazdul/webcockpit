@@ -71,8 +71,8 @@ are, for reference):
 - [x] Takes: Bree and the dock, the wilds, the wolves with the balloon (preview quality).
 - [x] The device act on 0.31, with the phone's new pane sequence (preview quality).
 - [x] Take B: Profile, Scripts, History, Characters, Community, dawn (preview quality).
-- [ ] Full cut, music, owner feedback rounds.
-- [ ] Master and 4K.
+- [x] Full cut, music, owner feedback rounds (rounds 1–5).
+- [x] Master and 4K (2026-12-01).
 
 ## Round 1 (preview, 2026-12-01)
 
@@ -723,4 +723,111 @@ Open `~/Downloads/film3-r5-preview.mp4` and check:
 - the Library with all portraits, then Dwarves and Trolls (4:10–4:24);
 - the watch page coming up (4:54);
 - Gittan's stats on 0.31.1 (3:58).
+
+### Owner feedback, round 5 (2026-12-01)
+
+1. At Panes → Default the dock comes in in pieces (some parts before
+   others): it must feel like one moment, all panes together.
+2. The Community log player at 0.5× speed.
+
+Then the full-quality version at once (no further preview).
+
+## Round 6 and master (2026-12-01)
+
+The owner's round 5 is done, and the full-quality film was made at once,
+as he asked. All takes were recorded in the film's own capture modes:
+`intel-1.2-png`, with the tablet at `intel-1.5-png`, and `film3-balloon`
+frame-stepped. `Film3` was then rendered at full scale with
+`npm run render -- Film3 --out webcockpit-film3`. Manuscript draft 10.
+
+| Film | Beat |
+|---|---|
+| 0:05.0 | Night start page, logged in; shooting star |
+| 0:11.5 | Enter MUME |
+| 0:22.6 | Bree, no panes; the Discord link |
+| 0:26.7 | Panes → Default: the whole dock in one moment |
+| 0:28.2 | The pony enters Group |
+| 0:35.2 | Thyra on Public; Eilwen's tell |
+| 0:39.8 | Reply in Comm |
+| 0:55.4 | The mercenary joins Group |
+| 1:02.0 | Weather effects on |
+| 1:04.6 | Balloons on |
+| 1:09.3 | Paper |
+| 1:13.2 | Black |
+| 1:19.2 | Comm floats |
+| 1:21.6 | Rain |
+| 1:23.8 | Comm in the top dock |
+| 1:27.6 | The strike |
+| 1:28.6 | Comm back in the right dock |
+| 1:30.3 | Comm's chat list folded |
+| 1:32.6 | Out of the West Gate |
+| 1:34.2 | The storm clears (eased) |
+| 1:36.0 | Spells: runes on the card |
+| 1:43.7 | The walk (stepped take) |
+| 1:48.7 | The first wolf |
+| 1:57.7 | The kill: the balloon |
+| 2:03.5 | `l`: the second wolf |
+| 2:05.3 | Act 4: the tablet (the desktop moves on as it dims) |
+| 2:29.4 | The phone |
+| 2:37.7 | Strip on Character |
+| 2:41.5 | Swipe to Group |
+| 2:46.9 | Comm opened, then taller |
+| 2:50.9 | Tells from Eilwen and Hamlin |
+| 2:55.3 | Two chats |
+| 3:00.7 | Comm closed |
+| 3:01.9 | Back to the desktop |
+| 3:12.6 | Profile: `cl` → `cast 'lightning bolt'` |
+| 3:27.8 | Scripts shown |
+| 3:36.4 | Exit |
+| 3:40.1 | Account caption |
+| 3:47.8 | Characters: five slips |
+| 3:56.5 | Gittan's page |
+| 4:08.5 | Portrait: Library |
+| 4:14.1 | Dwarves |
+| 4:18.7 | Trolls |
+| 4:27.4 | Runs: her sessions |
+| 4:43.1 | Community overview |
+| 4:53.4 | Watch page (its load cut) |
+| 4:56.2 | Played at 0.5× |
+| 5:00.3 | A death on the rail; plays on |
+| 5:09.2 | Back, Back |
+| 5:14.7 | Night start page; the dawn |
+| 5:23.2 | End card: MUME Cockpit 0.31 |
+| 5:29.7 | End with the song (1 s fade) |
+
+### Files
+
+| File | What | Size |
+|---|---|---|
+| `video/out/webcockpit-film3-master.mov` | ProRes 4444, 1920×1080, 12-bit | 22.6 GB |
+| `video/out/webcockpit-film3.mp4` | HEVC 10-bit, 1920×1080 | 84 MB |
+| `video/out/webcockpit-film3-youtube.mp4` | H.264, 3840×2160 (the YouTube upload) | 882 MB |
+| `video/out/webcockpit-film3-h264.mp4` | H.264, 1920×1080 | 127 MB |
+| `video/out/webcockpit-film3-720p.mp4` | H.264, 1280×720 (phone) | 26 MB |
+
+All are 5:29.67. The h264 and 720p files are copied to `~/Downloads/`.
+
+### Round 5's items
+
+- **The dock in as one.** In a fresh page the dock's panes draw over 2–3
+  s: headings first, then the card, then the map ("Loading map…"). The
+  take sets a `dock-ready` marker once the map has loaded and the card's
+  art is in. `Film3` cuts from 0.05 s after Default's press, with the
+  popup still up, to that marker. The 50→48 width change falls inside
+  the cut. Checked frame by frame: the frame before the cut has no dock;
+  from the frame after it every pane is drawn and nothing changes.
+- **The player at 0.5×.** The player's own key `2`, pressed after Play.
+
+### Checks on the full-quality takes
+
+- The contact sheet: `video/out/webcockpit-film3-contact.png`.
+- `record/motion.ts` over the stepped balloon take, from the balloon's
+  first showing to the take's end: 60 new pictures a second, 0 repeated
+  frames, the longest hold 33 ms.
+- The joins: the dock cut, A to the stepped take (the same settled sky),
+  the hand-over, the watch page's cut.
+- The real-time takes were recorded on battery, so their capture rate is
+  15–18 fps, held to 60. Scrolling text in them may look less fluid than
+  at the ADR's measured rate on mains; the balloon's stretch, being
+  stepped, is not affected.
 

@@ -48,7 +48,22 @@ const CARD_S = 6.5;
 
 /** Film s where act 4 starts (take A's `sync`). */
 /** Film s where take A gives way to the stepped balloon take (both at the walk's start). */
-const cutAt = (a: TimelineFile): number => marker(a, 'segment', 'walk').t - marker(a, 'film0').t;
+/**
+ * Take A's s (from film0) → film s: the dock's loading after Default's press is cut out (owner round 5,
+ * item 1), from DEFAULT_SHOW_S after the press to its `dock-ready` (every pane drawn), so it comes in as one.
+ */
+const DEFAULT_SHOW_S = 0.05;
+function aGap(a: TimelineFile): { at: number; to: number } {
+  const f0 = marker(a, 'film0').t;
+  const at = marker(a, 'default').t - f0 + DEFAULT_SHOW_S;
+  const ready = a.markers.find((x) => x.kind === 'dock-ready');
+  return { at, to: ready ? ready.t - f0 : at };
+}
+export const fromA = (a: TimelineFile, s: number): number => {
+  const g = aGap(a);
+  return s < g.at ? s : s < g.to ? g.at : s - (g.to - g.at);
+};
+const cutAt = (a: TimelineFile): number => fromA(a, marker(a, 'segment', 'walk').t - marker(a, 'film0').t);
 /** The balloon take's s at the cut. */
 const balloonAt = (bl: TimelineFile): number => marker(bl, 'segment', 'walk').t;
 const act4At = (a: TimelineFile, bl: TimelineFile): number => cutAt(a) + marker(bl, 'sync').t - balloonAt(bl);
@@ -107,7 +122,8 @@ export function Film3({ a, balloon, tablet, phone, b }: Film3Props) {
   if (!a || !balloon || !tablet || !phone || !b) return null;
   const f0 = marker(a, 'film0').t;
   /** Film s of take A's marker. */
-  const m = (kind: string, label?: string): number => marker(a, kind, label).t - f0;
+  const m = (kind: string, label?: string): number => fromA(a, marker(a, kind, label).t - f0);
+  const gap = aGap(a);
   const plan = film3Plan(a, balloon, b);
   /** Film s of take B's marker. */
   const mb = (kind: string, label?: string): number => plan.fromB(marker(b, kind, label).t - plan.b0);
@@ -126,10 +142,16 @@ export function Film3({ a, balloon, tablet, phone, b }: Film3Props) {
 
   return (
     <AbsoluteFill style={{ backgroundColor: 'black' }}>
-      <Sequence durationInFrames={f(cut)}>
+      <Sequence durationInFrames={f(gap.at)}>
         <AbsoluteFill>
           <OffthreadVideo src={staticFile(`recordings/${a.scene}.mp4`)} trimBefore={f(f0)} muted style={{ width: '100%', height: '100%' }} />
           <Cursor tl={a} startS={f0} restS={2.5} />
+        </AbsoluteFill>
+      </Sequence>
+      <Sequence from={f(gap.at)} durationInFrames={f(cut) - f(gap.at)}>
+        <AbsoluteFill>
+          <OffthreadVideo src={staticFile(`recordings/${a.scene}.mp4`)} trimBefore={f(f0 + gap.to)} muted style={{ width: '100%', height: '100%' }} />
+          <Cursor tl={a} startS={f0 + gap.to} restS={2.5} />
         </AbsoluteFill>
       </Sequence>
       {/* the walk, the first wolf and its balloon, frame-stepped (owner round 1, item 9) */}
