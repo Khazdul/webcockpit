@@ -1,6 +1,6 @@
 # Presentation film 3 — manuscript
 
-Draft 7 (2026-12-01): the owner's round 2 (stage file, "Owner feedback, round 2"): no dock looks, spells as runes, the Discord link, the portrait only shown. Draft 6: the owner's round 1 on the preview (stage file, "Owner feedback, round 1"). Draft 5: the pony is the run's own. Draft 4: the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
+Draft 8 (2026-12-01): the owner's round 3 (Comm floated and docked, the portraits browsed, Paper only, the desktop moving on at the hand-over, the dock 48 wide). Draft 7: the owner's round 2 (stage file, "Owner feedback, round 2"): no dock looks, spells as runes, the Discord link, the portrait only shown. Draft 6: the owner's round 1 on the preview (stage file, "Owner feedback, round 1"). Draft 5: the pony is the run's own. Draft 4: the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
 given in the session, not committed). A general film of the whole client
 as it stands at 0.31, built on film 2 (`manuscript-2.md`, 0.21): the same
 music ("Sunset Plains", 5:29.67, played once) and the same length. Times
@@ -87,15 +87,18 @@ are rebalanced to land on the music's end.
    *Your character, your group, the map and your conversations – each in
    a pane of its own.*
 4. **Settings** → Weather effects: **Weather effects** on, then
-   **Balloons** on. Appearance: backgrounds Paper, Teal (about 4 s
-   each), back to Black. No font list.
+   **Balloons** on. Appearance: the background Paper (about 4 s), back
+   to Black (draft 8: no Teal). No font list.
    Caption: *Customise colours, weather and more.*
 
 ### 2 · The wilds (1:16–1:46)
 
 1. Rain, heavy rain, the strike in the street.
-2. The rain goes on a while over the dock (Iron · Plain · Glass the
-   whole film, draft 7: no dock looks, no caption).
+2. In the rain (draft 8): Comm dragged out of the right dock to float,
+   then to the top dock, then back to its place in the right dock; its
+   chat list folded away. Caption (top left): *Panes can float as windows
+   or dock along any side of the screen.* The dock is Iron · Plain · Glass
+   and two cells narrower than Default's the whole film.
 3. Out through the West Gate with the pony and the mercenary. The spells
    are cast and each appears as a rune (stone) on the Character card as
    it lands.
@@ -118,7 +121,8 @@ are rebalanced to land on the music's end.
 As film 2's device act, recorded again on 0.31 (the desktop frames now
 show the new dock), and no balloon on the tablet or the phone.
 
-1. Desktop, the wide view; the tablet picks up. Caption: *The same
+1. Desktop, the wide view; the tablet picks up; the desktop's game and
+   its balloon move on as it dims (draft 8). Caption: *The same
    session, picked up on a tablet, then on a phone.*
 2. The tablet: the fight, `butch corpse` on our keyboard; the map lens
    moved and pulled larger, the four taps on the glass.
@@ -156,7 +160,8 @@ show the new dock), and no balloon on the tablet or the phone.
    belongings, whereabouts and rent, the timeline, the notes. Caption:
    *Each character is remembered: stats, belongings, where they rent and
    a timeline of their life.*
-5. **Portrait**: the look picker opened, shown, closed (nothing chosen).
+5. **Portrait**: the look picker opened, the library browsed (a row of
+   portraits, a scroll, another row), nothing chosen, closed.
 6. **Runs**: her sessions listed (none opened). Caption: *Every session is
    saved under the character's Runs.* No History replay.
 7. Back.

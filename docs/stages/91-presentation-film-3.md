@@ -491,3 +491,18 @@ Open `~/Downloads/film3-r3-preview.mp4` and check:
 Feedback wanted: anything still off before the full-quality takes and
 the master.
 
+### Owner feedback, round 3 (2026-12-01)
+
+1. At the hand-over to the tablet the desktop's picture (the game, the
+   balloon) freezes as it goes dark: it must keep moving, the balloon
+   flying on smoothly, while the desktop is seen.
+2. Gittan's portrait page: browse the portraits so the range is seen,
+   choose none, close.
+3. Backgrounds: only Paper as the example, then back to Black (no Teal).
+4. A new moment after Settings (about 1:20–1:33, with the weather behind
+   it): Comm dragged out of the right dock to float, then to the top
+   dock, then back to its place in the right dock. Caption (top left):
+   "Panes can float as windows or dock along any side of the screen."
+5. Then Comm's chat list folded away. The whole right dock two
+   characters narrower, throughout the film.
+
