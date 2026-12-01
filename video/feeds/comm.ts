@@ -77,3 +77,18 @@ export const BREE_TELLS: CommLine[] = [
   { channel: 'tells', talker: 'Hamlin', text: 'Prancing Pony in ten? I owe you a pint' },
   { channel: 'tells', talker: 'Hamlin', text: 'bring the fur, Barliman buys them' },
 ];
+
+/** Film 3, act 1: Thyra (a Dwarf, Public) instead of Oswin, then Eilwen's first tell (invented names, with shared looks in the film's fakes). */
+export const BREE3_ARRIVAL_COMM: CommLine[] = [
+  { channel: 'tales', talker: 'Thyra', text: 'anyone selling arrows in Bree?' },
+  { channel: 'tells', talker: 'Eilwen', text: 'evening! heading out tonight?' },
+];
+
+/** Film 3's act 1 talk in order, for the takes that start later. */
+export function breeAct1Comm3(prompt: string): (Step & { out: Buffer })[] {
+  return [
+    ...BREE3_ARRIVAL_COMM.map((m) => commStep(m, prompt)),
+    commMine(BREE_REPLY.to, BREE_REPLY.text, prompt),
+    ...BREE_REPLY_ANSWERS.map((m) => commStep(m, prompt)),
+  ];
+}
