@@ -38,3 +38,14 @@ export function noPonyLabel(body: string): string | null {
   if (body.startsWith('\x1bGMCP ')) return body.replace(/"label":"MINE"/g, '"label":0').replace(/"labels":\["MINE"\]/g, '"labels":[]');
   return body.replace(/ \(MINE\)'s/g, "'s").replace(/ \(MINE\)/g, '');
 }
+
+/**
+ * Film 3's lines (owner round 1 on film 3, item 7): the pony unlabelled as
+ * everywhere, and Gittan's moves steady at her real 93 of 93 (the run's own
+ * jumped while she rode, which read oddly on the card).
+ */
+export function film3Line(body: string): string | null {
+  const b = noPonyLabel(body);
+  if (b === null || !b.startsWith('\x1bGMCP Char.Vitals ')) return b;
+  return b.replace(/"maxmp":\d+/, '"maxmp":93').replace(/"mp":\d+/, '"mp":93').replace(/"mp-string":"[^"]*"/, '"mp-string":"unwearied"');
+}

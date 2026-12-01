@@ -26,7 +26,8 @@ import { type DevWindow, type Step, lineBytes, play, sleep } from '../../../scri
 import { DEVICES3 as DEVICES } from '../../src/devices.ts';
 import { arrival } from '../../feeds/arrival.ts';
 import { BREE3_ARRIVAL_COMM, BREE_REPLY, BREE_REPLY_ANSWERS, commMine, commStep } from '../../feeds/comm.ts';
-import { BREE_RUN, FILM_BACKUP, noPonyLabel } from '../../feeds/film.ts';
+import { BREE_RUN, FILM_BACKUP, film3Line } from '../../feeds/film.ts';
+import { applyGittanInfo, infoResponder } from '../lib/film3-info.ts';
 import { readCapture } from '../lib/community.ts';
 import { CLEAR_NIGHT, FILM_PAGE, freshStart, shootingStar } from '../lib/film-state.ts';
 import { film3Server, serveFilm3 } from '../lib/film3-cloud.ts';
@@ -49,8 +50,8 @@ interface Segment {
   staged?: Step[];
 }
 
-const ex = (e: Omit<Excerpt, 'run' | 'rewrite'>): Excerpt => ({ run: BREE_RUN, rewrite: noPonyLabel, ...e });
-const MERC_PROMPT = '*# R Mana:Burning>';
+const ex = (e: Omit<Excerpt, 'run' | 'rewrite'>): Excerpt => ({ run: BREE_RUN, rewrite: film3Line, ...e });
+export const MERC_PROMPT = '*# R Mana:Burning>';
 
 const OPEN = { shoot: 5.0, enter: 11.5, name: 20.0, password: 22.0 } as const;
 const ARRIVE_AFTER_MS = 650;
@@ -59,52 +60,52 @@ const ARRIVE_AFTER_MS = 650;
 export const SEGMENTS3: Segment[] = [
   { name: 'pony', at: 27.4, ex: ex({ from: 5.6, to: 9.0, primeFrom: 5.6, speed: 1.6, maxGap: 0.8 }), typeDelay: 80 },
   { name: 'fountain', at: 29.6, ex: ex({ from: 9.0, to: 15.8, primeFrom: 9.0, speed: 2.4, maxGap: 0.6, drop: [[12.05, 12.3], [13.85, 14.0]], dropCmds: [/^label /] }), typeDelay: 80 },
-  { name: 'public', at: 32.6, ex: ex({ from: 15.8, to: 15.8 }), staged: [commStep(BREE3_ARRIVAL_COMM[0]!, MERC_PROMPT)] },
-  { name: 'eilwen', at: 33.8, ex: ex({ from: 15.8, to: 15.8 }), staged: [commStep(BREE3_ARRIVAL_COMM[1]!, MERC_PROMPT)] },
-  { name: 'merc-arrives', at: 45.6, ex: ex({ from: 64.6, to: 64.6 }), staged: [{ out: Buffer.concat(['', 'A citizen mercenary has arrived from the west.', '', MERC_PROMPT].map(lineBytes)) }] },
-  { name: 'merc', at: 46.8, ex: ex({ from: 64.6, to: 65.5, primeFrom: 15.8, speed: 1 }), typeDelay: 45 },
-  { name: 'merc-gold', at: 50.5, ex: ex({ from: 67.5, to: 68.0, primeFrom: 65.5, speed: 1 }), typeDelay: 45 },
-  { name: 'merc-group', at: 52.6, ex: ex({ from: 70.7, to: 71.3, primeFrom: 68.0, speed: 1 }), typeDelay: 45 },
-  { name: 'gate', at: 92.0, ex: ex({ from: 80.6, to: 83.7, primeFrom: 71.4, speed: 2.2, maxGap: 0.5 }), typeDelay: 55 },
-  { name: 'casts', at: 95.4, ex: ex({ from: 84.5, to: 94.0, primeFrom: 83.7, speed: 2, maxGap: 0.6 }), typeDelay: 55 },
-  { name: 'walk', at: 102.8, ex: ex({ from: 94.4, to: 103.6, primeFrom: 94.0, speed: 2, maxGap: 0.5, drop: [[98.6, 98.85]] }), typeDelay: 55 },
-  // the first wolf to its kill (116.25 s of the run): the balloon rises with the kill's sign
-  { name: 'wolf1', at: 107.6, ex: ex({ from: 103.6, to: 116.6, primeFrom: 103.6, speed: 1.4, maxGap: 1.2, dropCmds: [/^get coins/] }), typeDelay: 70 },
-  // the balloon held about 6 s, then `l`: the second wolf (the device act's clock starts at its end)
-  { name: 'look', at: 123.4, ex: ex({ from: 116.6, to: 119.0, primeFrom: 116.6, speed: 1, maxGap: 0.8, dropCmds: [/^get coins/] }), typeDelay: 70 },
+  { name: 'public', at: 33.0, ex: ex({ from: 15.8, to: 15.8 }), staged: [commStep(BREE3_ARRIVAL_COMM[0]!, MERC_PROMPT)] },
+  { name: 'eilwen', at: 34.4, ex: ex({ from: 15.8, to: 15.8 }), staged: [commStep(BREE3_ARRIVAL_COMM[1]!, MERC_PROMPT)] },
+  { name: 'merc-arrives', at: 47.6, ex: ex({ from: 64.6, to: 64.6 }), staged: [{ out: Buffer.concat(['', 'A citizen mercenary has arrived from the west.', '', MERC_PROMPT].map(lineBytes)) }] },
+  { name: 'merc', at: 48.8, ex: ex({ from: 64.6, to: 65.5, primeFrom: 15.8, speed: 1 }), typeDelay: 45 },
+  { name: 'merc-gold', at: 52.5, ex: ex({ from: 67.5, to: 68.0, primeFrom: 65.5, speed: 1 }), typeDelay: 45 },
+  { name: 'merc-group', at: 54.6, ex: ex({ from: 70.7, to: 71.3, primeFrom: 68.0, speed: 1 }), typeDelay: 45 },
+  { name: 'gate', at: 93.4, ex: ex({ from: 80.6, to: 83.7, primeFrom: 71.4, speed: 2.2, maxGap: 0.5 }), typeDelay: 55 },
+  { name: 'casts', at: 96.8, ex: ex({ from: 84.5, to: 94.0, primeFrom: 83.7, speed: 2, maxGap: 0.6 }), typeDelay: 55 },
+  // from here the film shows the stepped take film3-balloon (the same steps on the frame clock)
+  { name: 'walk', at: 104.5, ex: ex({ from: 94.4, to: 103.6, primeFrom: 94.0, speed: 2, maxGap: 0.5, drop: [[98.6, 98.85]] }), typeDelay: 55 },
+  { name: 'wolf1', at: 109.5, ex: ex({ from: 103.6, to: 116.6, primeFrom: 103.6, speed: 1.4, maxGap: 1.2, dropCmds: [/^get coins/] }), typeDelay: 70 },
+  { name: 'look', at: 124.3, ex: ex({ from: 116.6, to: 119.0, primeFrom: 116.6, speed: 1, maxGap: 0.8, dropCmds: [/^get coins/] }), typeDelay: 70 },
 ];
 
 const UI = {
   panes: 23.6,
   default: 24.6,
-  chat: 36.4,
-  reply: 38.0,
-  replyAnswers: [42.4, 43.8] as const,
-  settings: 56.0,
-  weatherTab: 58.0,
-  weatherOn: 60.0,
-  balloonsOn: 62.4,
-  appearance: 64.6,
+  chat: 37.4,
+  reply: 39.0,
+  replyAnswers: [44.0, 45.6] as const,
+  settings: 58.5,
+  weatherTab: 60.5,
+  weatherOn: 62.8,
+  balloonsOn: 65.4,
+  appearance: 67.8,
   backgrounds: [
-    ['#f4ecd8', 66.6],
-    ['#002b36', 69.2],
-    ['#000000', 71.8],
+    ['#f4ecd8', 70.0],
+    ['#002b36', 73.0],
+    ['#000000', 76.0],
   ] as const,
-  settingsClose: 73.4,
-  dockHover: 80.0,
-  dockBtn: 81.2,
+  settingsClose: 77.8,
+  dockHover: 84.0,
+  dockBtn: 85.4,
+  // Braid with the tint Grey, held, then Iron (owner round 1, item 6: no Light; the dock ends Iron · Grey · Glass)
   looks: [
-    ['theme', 'braid', 82.8],
-    ['theme', 'light', 85.4],
-    ['theme', 'iron', 88.0],
-    ['tint', 'blue', 89.6],
+    ['theme', 'braid', 87.4],
+    ['tint', 'grey', 88.2],
+    ['theme', 'iron', 90.0],
   ] as const,
-  dockClose: 91.2,
+  dockClose: 91.8,
 } as const;
 
-const SKY = { rain: 75.4, heavy: 77.4, strike: 79.2, strikeLeadMs: 210, clear: 100.6 } as const;
+export const SKY3 = { rain: 79.4, heavy: 81.4, strike: 83.4, strikeLeadMs: 210, clear: 102.0 } as const;
+const SKY = SKY3;
 
-function segmentSteps(runs: Map<string, Run>, seg: Segment): Step[] {
+export function segmentSteps(runs: Map<string, Run>, seg: Segment): Step[] {
   if (seg.staged) return seg.staged.map((s) => ({ ...s, at: 0 }));
   const f = excerptFeed(runs, seg.ex);
   return [...f.prime.map((s) => ({ ...s, at: 0 })), ...f.steps];
@@ -154,6 +155,8 @@ async function opening(page: Page, marks: Marks, login: LoginMock, arrive: Retur
   marks.mark('arrive', 'Gittan arrives');
   await until(arrivedAt + arrive.from * 1000);
   await play(page, server, arrive.steps, { typeDelay: 110, onStep: (st) => ('cmd' in st ? marks.mark('cmd', st.cmd) : undefined) });
+  // her real info, as the client's login poll would bring it
+  await applyGittanInfo(page);
   for (const k of ['banner', 'name', 'password'] as const) {
     const t = login.at[k];
     if (t !== undefined) marks.markAt(t, k, `MUME: ${k}`);
@@ -173,10 +176,11 @@ export const film3A: Scene = {
   async setup(page) {
     await serveFilm3(page, await film3Server());
     await prepareFilm3(page);
-    const login = await mockMumeLogin(page);
+    const info = infoResponder(MERC_PROMPT);
+    const login = await mockMumeLogin(page, { onLine: (l, ws) => void info.line(l, ws) });
     const runs = loadBackup(FILM_BACKUP);
     const tail = deviceSteps3(runs).filter((s) => (s.at ?? 0) < (DEVICES.toTablet + 1.5) * 1000);
-    return { login, arrival: arrival({ to: 5.6, speed: 2 }), tail, segments: SEGMENTS3.map((s) => ({ seg: s, steps: segmentSteps(runs, s) })) };
+    return { info, login, arrival: arrival({ to: 5.6, speed: 2, rewrite: film3Line }), tail, segments: SEGMENTS3.map((s) => ({ seg: s, steps: segmentSteps(runs, s) })) };
   },
 
   async run({ page, marks }, state) {
@@ -189,7 +193,10 @@ export const film3A: Scene = {
       for (const { seg, steps } of segs) {
         await until(T(seg.at));
         marks.mark('segment', seg.name);
+        // her shield and armour are cast in this segment: the hidden poll answers her shields with them on
+        if (seg.name === 'walk') (state.info as ReturnType<typeof infoResponder>).spelled(true);
         await play(page, server, steps, { typeDelay: seg.typeDelay ?? 70, onStep: (st) => ('cmd' in st ? marks.mark('cmd', st.cmd) : undefined) });
+        if (seg.name === 'casts') await applyGittanInfo(page, true);
         if (seg.name === 'look') syncAt = T(seg.at) + excerptFeed(loadBackup(FILM_BACKUP), seg.ex).durationMs;
       }
       await until(syncAt);
@@ -313,6 +320,8 @@ export const film3A: Scene = {
         .then(() => true, () => false);
       marks.mark('balloon', ok ? 'the balloon is up' : 'no balloon element seen');
       if (!ok) console.warn('  no balloon element seen (check the picture)');
+      const sh = await page.locator('.wc-pane[data-pane="character"]').first().textContent().catch(() => '');
+      if (!/50/.test(sh ?? '')) console.warn('  the Character card may not show OB 50');
     })();
 
     await Promise.all([game, ui, sky, balloon]);

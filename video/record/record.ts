@@ -30,6 +30,7 @@ import { film2A } from './scenes/film2-a.ts';
 import { film2B } from './scenes/film2-b.ts';
 import { film3A } from './scenes/film3-a.ts';
 import { film3B } from './scenes/film3-b.ts';
+import { film3Balloon } from './scenes/film3-balloon.ts';
 import { film3Phone, film3Tablet } from './scenes/film3-devices.ts';
 import { part1 } from './scenes/part1.ts';
 import { takeA } from './scenes/take-a.ts';
@@ -47,6 +48,7 @@ const SCENES: Record<string, Scene> = {
   'film2-b': film2B,
   'film3-a': film3A,
   'film3-b': film3B,
+  'film3-balloon': film3Balloon,
   'film3-tablet': film3Tablet,
   'film3-phone': film3Phone,
   'balloons-fountain': balloonsFountain,

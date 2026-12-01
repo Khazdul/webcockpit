@@ -55,7 +55,7 @@ function textOf(b: Buffer): string {
 }
 
 /** Routes MUME's WebSocket to the mocked login. Register before Enter MUME. */
-export async function mockMumeLogin(page: Page): Promise<LoginMock> {
+export async function mockMumeLogin(page: Page, o: { onLine?: (line: string, ws: WebSocketRoute) => void } = {}): Promise<LoginMock> {
   if (!existsSync(CAPTURE)) throw new Error('no private/mume-login.json: run `node record/capture-login.ts` once');
   const frames = (JSON.parse(readFileSync(CAPTURE, 'utf8')) as { frames: { t: number; b64: string }[] }).frames;
   let socket: WebSocketRoute | null = null;
@@ -78,8 +78,10 @@ export async function mockMumeLogin(page: Page): Promise<LoginMock> {
       line += textOf(raw);
       let nl: number;
       while ((nl = line.indexOf('\n')) >= 0) {
+        const got = line.slice(0, nl);
         line = line.slice(nl + 1);
-        if (stage === 'name') {
+        if (stage === 'done') o.onLine?.(got, ws);
+        else if (stage === 'name') {
           stage = 'password';
           at.name = Date.now();
           setTimeout(() => ws.send(Buffer.concat([Buffer.from([IAC, WILL, ECHO]), Buffer.from('Password: ', 'latin1'), Buffer.from([IAC, GA])])), 260);

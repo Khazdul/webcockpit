@@ -62,13 +62,14 @@ export function Root() {
         height={HEIGHT}
         fps={FPS}
         durationInFrames={FPS * 330}
-        defaultProps={{ a: null, tablet: null, phone: null, b: null } satisfies Film3Props}
+        defaultProps={{ a: null, balloon: null, tablet: null, phone: null, b: null } satisfies Film3Props}
         calculateMetadata={async ({ props }) => {
           const a = await loadTimeline(FILM3_TAKES.a);
+          const balloon = await loadTimeline(FILM3_TAKES.balloon);
           const b = await loadTimeline(FILM3_TAKES.b);
           return {
-            durationInFrames: Math.floor(film3Length(a, b) * FPS),
-            props: { ...props, a, b, tablet: await loadTimeline(FILM3_TAKES.tablet), phone: await loadTimeline(FILM3_TAKES.phone) },
+            durationInFrames: Math.floor(film3Length(a, balloon, b) * FPS),
+            props: { ...props, a, balloon, b, tablet: await loadTimeline(FILM3_TAKES.tablet), phone: await loadTimeline(FILM3_TAKES.phone) },
           };
         }}
       />

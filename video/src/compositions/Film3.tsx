@@ -21,12 +21,14 @@ import { Tip } from './Film';
 
 export interface Film3Props extends Record<string, unknown> {
   a: TimelineFile | null;
+  /** The stepped balloon stretch (film3-balloon): from take A's walk to the device act's desktop part. */
+  balloon: TimelineFile | null;
   tablet: TimelineFile | null;
   phone: TimelineFile | null;
   b: TimelineFile | null;
 }
 
-export const FILM3_TAKES = { a: 'film3-a', tablet: 'film3-tablet', phone: 'film3-phone', b: 'film3-b' } as const;
+export const FILM3_TAKES = { a: 'film3-a', balloon: 'film3-balloon', tablet: 'film3-tablet', phone: 'film3-phone', b: 'film3-b' } as const;
 
 /** The version as the film names it: major and minor (0.17). */
 const VERSION = pkg.version.split('.').slice(0, 2).join('.');
@@ -38,14 +40,18 @@ const VERSION = pkg.version.split('.').slice(0, 2).join('.');
  * tail, and the last frame is the music's last.
  */
 const MUSIC_S = 329.68;
-const TAIL_FROM_S = 323.0;
-/** The end card should be up by the music's last bars (a warning in the studio's console otherwise). */
-const CARD_LATEST_S = 318.5;
-/** Where the card comes when the film leaves room for it: about 6.5 s before the tail. */
-const CARD_AT_S = 316.5;
+/** The picture and the music fade over the film's last second (owner round 1, item 18: no click at the end). */
+const FADE_S = 1.0;
+
+/** The end card is up this long before the end (owner round 1, item 17: about 5–7 s). */
+const CARD_S = 6.5;
 
 /** Film s where act 4 starts (take A's `sync`). */
-const act4At = (a: TimelineFile): number => marker(a, 'sync').t - marker(a, 'film0').t;
+/** Film s where take A gives way to the stepped balloon take (both at the walk's start). */
+const cutAt = (a: TimelineFile): number => marker(a, 'segment', 'walk').t - marker(a, 'film0').t;
+/** The balloon take's s at the cut. */
+const balloonAt = (bl: TimelineFile): number => marker(bl, 'segment', 'walk').t;
+const act4At = (a: TimelineFile, bl: TimelineFile): number => cutAt(a) + marker(bl, 'sync').t - balloonAt(bl);
 
 /** The dissolve from the start page at night to the same page at sunrise (act 8), s: slow (owner round 3), it runs under the end card. */
 const DAWN_DISSOLVE_S = 7.5;
@@ -57,11 +63,11 @@ const DAWN_AFTER_S = 0.5;
  * cut out (owner round 1), and the account's reload; the night start page dissolves into the dawn one
  * (the take reloads the start page at sunrise between them, off the film).
  */
-export function film3Plan(a: TimelineFile, b: TimelineFile) {
+export function film3Plan(a: TimelineFile, bl: TimelineFile, b: TimelineFile) {
   const b0 = marker(b, 'film0').t;
   /** Take B s from its film0. */
   const tb = (kind: string): number => marker(b, kind).t - b0;
-  const at5 = act4At(a) + DEVICES.end;
+  const at5 = act4At(a, bl) + DEVICES.end;
   /** Take B stretches [from, to) in take s, each fading in over `fade` s on top of the one before. */
   const spans: { from: number; to: number; fade: number }[] = [
     { from: 0, to: tb('start-again') + DAWN_AFTER_S + DAWN_DISSOLVE_S, fade: 0 },
@@ -81,27 +87,29 @@ export function film3Plan(a: TimelineFile, b: TimelineFile) {
   };
   // the card on the music's last bars, at least a moment after the night start page is back (the dawn may still be coming in under it)
   const dawnIn = pieces.at(-1)!.at + DAWN_DISSOLVE_S;
-  const cardFrom = Math.max(fromB(tb('start-again')) + 2.5, CARD_AT_S);
-  if (dawnIn > TAIL_FROM_S - 1.0) console.warn(`Film3: the dawn is in only at ${dawnIn.toFixed(1)} s, near the tail's fade (${TAIL_FROM_S} s)`);
-  if (cardFrom > CARD_LATEST_S) console.warn(`Film3: the end card comes at ${cardFrom.toFixed(1)} s, after the music's last bars (${CARD_LATEST_S} s)`);
-  return { b0, at5, pieces, fromB, dawnIn, cardFrom, fadeFrom: TAIL_FROM_S, end: MUSIC_S };
+  const cardFrom = MUSIC_S - CARD_S;
+  const nightAt = fromB(tb('start-again'));
+  if (cardFrom < nightAt + 2) console.warn(`Film3: the night start page is back only at ${nightAt.toFixed(1)} s, the card is at ${cardFrom.toFixed(1)} s`);
+  console.log(`Film3: the night start page at ${nightAt.toFixed(1)} s, the dawn in at ${dawnIn.toFixed(1)} s, the card at ${cardFrom.toFixed(1)} s`);
+  return { b0, at5, pieces, fromB, dawnIn, cardFrom, fadeFrom: MUSIC_S - FADE_S, end: MUSIC_S };
 }
 
 /** The film's length, s. */
-export const film3Length = (a: TimelineFile, b: TimelineFile): number => film3Plan(a, b).end;
+export const film3Length = (a: TimelineFile, bl: TimelineFile, b: TimelineFile): number => film3Plan(a, bl, b).end;
 
-export function Film3({ a, tablet, phone, b }: Film3Props) {
+export function Film3({ a, balloon, tablet, phone, b }: Film3Props) {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
-  if (!a || !tablet || !phone || !b) return null;
+  if (!a || !balloon || !tablet || !phone || !b) return null;
   const f0 = marker(a, 'film0').t;
   /** Film s of take A's marker. */
   const m = (kind: string, label?: string): number => marker(a, kind, label).t - f0;
-  const plan = film3Plan(a, b);
+  const plan = film3Plan(a, balloon, b);
   /** Film s of take B's marker. */
   const mb = (kind: string, label?: string): number => plan.fromB(marker(b, kind, label).t - plan.b0);
   const span = (from: number, to: number) => ({ from: f(from), dur: Math.max(1, f(to) - f(from)) });
-  const at4 = act4At(a);
+  const at4 = act4At(a, balloon);
+  const cut = cutAt(a);
   const tips = a.markers
     .filter((x) => x.kind === 'tip' && x.box)
     .map((x) => ({ from: x.t - f0, to: (a.markers.find((e) => e.kind === 'tip-end' && e.label === x.label && e.t >= x.t)?.t ?? x.t + 1.2) - f0, text: x.label, box: x.box! }));
@@ -109,18 +117,25 @@ export function Film3({ a, tablet, phone, b }: Film3Props) {
   const ease = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.inOut(Easing.quad) } as const;
   const black = interpolate(frame, [0, f(1.4), f(plan.fadeFrom), durationInFrames - 1], [1, 0, 0, 1], ease);
   // the music once, at full volume to its own end (a short fade in at the start only)
-  const volume = (fr: number): number => interpolate(fr, [0, f(0.4)], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  // and down to silence over the last second, so the last frame is silent
+  const volume = (fr: number): number => interpolate(fr, [0, f(0.4), durationInFrames - 1 - f(FADE_S), durationInFrames - 1], [0, 1, 1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
 
   return (
     <AbsoluteFill style={{ backgroundColor: 'black' }}>
-      <Sequence durationInFrames={f(at4)}>
+      <Sequence durationInFrames={f(cut)}>
         <AbsoluteFill>
           <OffthreadVideo src={staticFile(`recordings/${a.scene}.mp4`)} trimBefore={f(f0)} muted style={{ width: '100%', height: '100%' }} />
           <Cursor tl={a} startS={f0} restS={2.5} />
         </AbsoluteFill>
       </Sequence>
+      {/* the walk, the first wolf and its balloon, frame-stepped (owner round 1, item 9) */}
+      <Sequence from={f(cut)} durationInFrames={f(at4) - f(cut)}>
+        <AbsoluteFill>
+          <OffthreadVideo src={staticFile(`recordings/${balloon.scene}.mp4`)} trimBefore={f(balloonAt(balloon))} muted style={{ width: '100%', height: '100%' }} />
+        </AbsoluteFill>
+      </Sequence>
       <Sequence from={f(at4)} durationInFrames={f(plan.at5) - f(at4)}>
-        <DevicesAct desktop={a} tablet={tablet} phone={phone} next={b} nextAt={plan.b0} sched={DEVICES} />
+        <DevicesAct desktop={balloon} tablet={tablet} phone={phone} next={b} nextAt={plan.b0} sched={DEVICES} />
       </Sequence>
       {/* acts 5-8: take B in its pieces (act 4's camera ends on its first frame; the dawn dissolves in) */}
       {plan.pieces.map((p, i) => (
@@ -143,24 +158,22 @@ export function Film3({ a, tablet, phone, b }: Film3Props) {
       ))}
       {/* act 0 */}
       <LowerThird {...span(1.5, 10.5)} text={[`Live demo of WebCockpit ${VERSION}`, 'Try it at mumecockpit.com']} />
-      {/* act 1 */}
-      <LowerThird {...span(m('default') + 0.6, m('default') + 5.0)} text="One click gives you the standard dock." />
-      <LowerThird {...span(m('segment', 'eilwen') + 0.4, m('segment', 'merc-group') + 2.0)} text="Your character, your group, the map and your conversations – each in a pane of its own." />
-      <LowerThird {...span(m('settings') + 0.4, m('settings-closed') + 0.3)} text="Customise colours, weather and more." />
-      {/* act 2 */}
-      <LowerThird {...span(m('dock-popup') - 0.6, m('dock-done') + 1.0)} text="Make the dock your own – its look, its panes and their place." />
-      <LowerThird {...span(m('segment', 'casts') + 2.0, m('segment', 'casts') + 7.0)} text="Spells and their timers show on your character." />
-      {/* act 5 */}
+      {/* acts 1-3 (owner round 1, items 1-5): top left in the game, clear of the dock */}
+      <LowerThird {...span(m('segment', 'eilwen') + 5.4, m('segment', 'merc-group') + 3.0)} top={56} text={['Your character, your group,', 'the map and your conversations –', 'each in a pane of its own.']} />
+      <LowerThird {...span(m('settings') + 0.4, m('settings-closed') + 0.3)} top={56} text="Customise colours, weather and more." />
+      <LowerThird {...span(m('dock-popup') - 0.6, m('dock-done') + 1.4)} top={56} text={['Make the dock your own –', 'its look, its panes and their place.']} />
+      <LowerThird {...span(m('segment', 'casts') + 2.0, m('segment', 'casts') + 7.5)} top={56} text={['Spells, buffs, debuffs and more are', 'shown as runes on your character.']} />
+      {/* act 5 on: bottom left (Profile, Scripts and the start menu) */}
       <LowerThird {...span(mb('profile-caption'), mb('profile-closed') + 0.2)} text="Open the profile to create aliases, actions and keys." />
       <LowerThird {...span(mb('scripts-caption'), mb('scripts-closed') + 0.4)} text="Write your own Lua scripts for anything more complex." />
-      {/* act 6 */}
-      <LowerThird {...span(mb('history') + 0.5, mb('history-closed'))} text="Every session is saved and can be replayed." />
+      {/* act 6: the account first, then the characters */}
       <LowerThird {...span(mb('owner') - 0.4, mb('owner-done') + 0.4)} text={['Create an account and log in – everything in the client', 'is kept in sync across your devices.']} />
       <LowerThird {...span(mb('gittan-up') + 0.3, mb('gittan-done'))} text={['Each character is remembered: stats, belongings,', 'where they rent and a timeline of their life.']} />
+      <LowerThird {...span(mb('runs-up') + 0.2, mb('runs-done') + 0.3)} text="Every session is saved under the character's Runs." />
       {/* act 7 */}
       <LowerThird {...span(mb('community-up') + 0.3, mb('watch') + 0.2)} text="Runs shared by players are published for the community." />
       {/* act 8: the end card, centred low over the start page at sunrise */}
-      <LowerThird from={f(plan.cardFrom)} dur={durationInFrames - f(plan.cardFrom) + f(1)} text={[`WebCockpit ${VERSION}`, 'mumecockpit.com · Free and open source']} center />
+      <LowerThird from={f(plan.cardFrom)} dur={durationInFrames - f(plan.cardFrom) + f(1)} text={[`MUME Cockpit ${VERSION}`, 'mumecockpit.com · Free and open source']} center />
       <AbsoluteFill style={{ backgroundColor: 'black', opacity: black }} />
       <Audio src={staticFile('music/sunset-plains.wav')} volume={volume} />
     </AbsoluteFill>

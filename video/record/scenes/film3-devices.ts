@@ -12,7 +12,8 @@ import { type DevWindow, GMCP, IAC, WILL, type Step, gmcpBytes, sleep } from '..
 import { DEVICES3 as DEVICES } from '../../src/devices.ts';
 import { arrival } from '../../feeds/arrival.ts';
 import { BREE_TELLS, breeAct1Comm3, commStep } from '../../feeds/comm.ts';
-import { BREE_RUN, FILM_BACKUP, noPonyLabel } from '../../feeds/film.ts';
+import { BREE_RUN, FILM_BACKUP, film3Line } from '../../feeds/film.ts';
+import { applyGittanInfo, infoResponder } from '../lib/film3-info.ts';
 import { CLEAR_NIGHT, FILM_PAGE } from '../lib/film-state.ts';
 import { film3Server, serveFilm3 } from '../lib/film3-cloud.ts';
 import { prepareFilm3 } from '../lib/film3-state.ts';
@@ -35,7 +36,7 @@ const EXCERPT: Omit<Excerpt, 'from' | 'to'> = {
   maxGap: 1.5,
   drop: [[122.3, 125.6]],
   dropCmds: [/^get coins/, /^l$/],
-  rewrite: noPonyLabel,
+  rewrite: film3Line,
 };
 const TO = 152.1;
 
@@ -114,7 +115,7 @@ function devicesScene(device: Device): Scene {
 
     async setup(page) {
       await serveFilm3(page, await film3Server());
-      await prepareFilm3(page, { defaultLayout: true, weather: true, blueDock: true });
+      await prepareFilm3(page, { defaultLayout: true, weather: true, finalDock: true });
       // the strip about 5 rows and its band, Comm at its least (it is dragged taller on camera)
       await page.evaluate(() => {
         const wc = (window as unknown as { __wc: { settings: { update(fn: (d: { phone: { stripRows: number | null; commRows: number | null } }) => void): void } } }).__wc;
@@ -125,11 +126,22 @@ function devicesScene(device: Device): Scene {
       });
       await sleep(600);
       // A mocked MUME (nothing reaches mume.org): pings answered, everything else ignored.
+      const info = infoResponder('*# R Mana:Hot>');
+      info.spelled(true);
       let server: WebSocketRoute | null = null;
       await page.routeWebSocket('wss://mume.org/ws-play/', (ws) => {
         server = ws;
+        let line = '';
         ws.onMessage((m) => {
-          if (Buffer.from(m as Buffer).includes('Core.Ping')) ws.send(gmcpBytes('Core.Ping'));
+          const raw = Buffer.from(m as Buffer);
+          if (raw.includes('Core.Ping')) ws.send(gmcpBytes('Core.Ping'));
+          // Gittan's real info (the hidden poll): her shields with the spells on, as at the wolves
+          line += raw.toString('latin1').replace(/\xff[\xfa-\xfe][\s\S]*?(\xff\xf0|$)/g, '');
+          let nl: number;
+          while ((nl = line.indexOf('\n')) >= 0) {
+            info.line(line.slice(0, nl), ws);
+            line = line.slice(nl + 1);
+          }
         });
         ws.send(Buffer.from([IAC, WILL, GMCP]));
       });
@@ -141,7 +153,7 @@ function devicesScene(device: Device): Scene {
       await sleep(800);
       const ws = server as WebSocketRoute | null;
       if (!ws) throw new Error('the client never opened its socket');
-      const a = arrival();
+      const a = arrival({ rewrite: film3Line });
       ws.send('out' in a.arrive ? a.arrive.out : Buffer.alloc(0));
       await sleep(500);
       // Film 2's act 1 talk (staged, invented names; Gittan's reply too), so Messages holds it later as on the desktop
@@ -149,7 +161,7 @@ function devicesScene(device: Device): Scene {
       await sleep(300);
       // The run fast to the fight: its server side only, in sends of about 32 KiB.
       const runs = loadBackup(FILM_BACKUP);
-      const before = excerptFeed(runs, { run: BREE_RUN, from: 0.5, to: FROM, primeFrom: 0.5, rewrite: noPonyLabel });
+      const before = excerptFeed(runs, { run: BREE_RUN, from: 0.5, to: FROM, primeFrom: 0.5, rewrite: film3Line });
       let buf: Buffer[] = [];
       let size = 0;
       for (const st of before.steps) {
@@ -170,6 +182,7 @@ function devicesScene(device: Device): Scene {
         .waitFor({ timeout: 30_000 })
         .catch(() => console.warn('  the map did not load'));
       if (mobile) await page.locator('.wc-cockpit[data-phone-game]').waitFor({ timeout: 5000 });
+      await applyGittanInfo(page, true);
       // the films' clear night, as film 2's desktop take leaves it before the wolves
       await page.evaluate(async (pin) => {
         const w = window as unknown as DevWindow;

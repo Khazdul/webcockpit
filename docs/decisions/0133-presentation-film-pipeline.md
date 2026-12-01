@@ -950,3 +950,26 @@ left band.
   `--scale=0.5`, as the Character film's rounds. Take A is recorded in real
   time, not stepped: the balloon may move less smoothly than in the
   balloon film; the master's take A should be judged for it.
+
+## Addendum (2026-12-01): film 3, round 2
+
+- **A stepped stretch spliced into a real-time take.** The balloon must
+  rise without a stutter (owner round 1, item 9), but take A's settings,
+  Comm and dock moves run on wall-clock waits. So only the stretch from
+  the walk into the hills to the device act's desktop part is its own
+  frame-stepped take (`film3-balloon`). Off camera it is brought to take
+  A's moment by the same login, Default, segments and Comm lines sent
+  fast. `Film3` cuts from take A to it at both takes' `walk` marker, and
+  the device act's desktop is this take, from its `sync`.
+- **Gittan's info through the dev hook.** The mocked socket sends no XML
+  prompts, so the client never sends its hidden `info` poll
+  (`isGamePrompt`). The scenes therefore apply her real answer with
+  `__wc.app.game.applyPoll`, a dev-server hook as `__weather.jump` is
+  (`record/lib/film3-info.ts`, values from her runs of 2026-11-29). With
+  it the card shows OB, DB, PB and armour. Her Characters record is
+  written from the same values after Exit. Her moves are rewritten in
+  the excerpts to a steady 93 of 93 (`film3Line`).
+- **The talkers' looks are pre-cached** in `wc.lookDir` before each page
+  load, so a tell's token is there from its first frame.
+- **The end follows the song.** The card is up 6.5 s before the end; the
+  picture and the music fade over the last second.
