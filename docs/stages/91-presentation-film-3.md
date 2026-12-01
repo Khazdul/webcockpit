@@ -35,10 +35,38 @@ Pipeline: ADR 0133, `video/README.md`.
   man), Thyra (Dwarf, woman).
 - Community as an overview; no export editor or Hall of Fame publish.
 
+## Plan (2026-12-01, the manuscript approved as draft 5)
+
+Pipeline: ADR 0133 and `video/README.md`. Film 3 is built from film 2's
+code, kept beside it (film 2's scenes, composition and takes stay as they
+are, for reference):
+
+- **Takes.** `film3-a` (acts 0–3: night, Bree and the dock, the wilds,
+  the wolves with the balloon; from film2-a), the device takes on 0.31
+  (`film3-tablet`, `film3-phone`; the phone's new pane sequence), and
+  `film3-b` (acts 5–8: Profile, Scripts shown, History, Characters,
+  Community, dawn; from film2-b).
+- **State.** `record/lib/film-state.ts` (or a film-3 variant): a new
+  profile (stage 87's Default after Panes → Default), Group's NPCs All,
+  logged in from the start with the film's fake account, the Characters
+  records (Gittan plus Durgin, Linnadhel, Tobold, Grubnak) and the Comm
+  talkers' looks (Eilwen, Hamlin, Thyra) in the cloud fakes, balloons off
+  until switched on on camera.
+- **Composition.** `Film3` in `src/compositions/`, registered in
+  `src/Root.tsx`, the music laid under once; the film ends with it.
+- **Rounds.** Each round first as a **preview** (as the Character film's
+  rounds 2–3): the takes at `--mode intel-0.6-png` (or the fastest mode
+  that keeps the timing), the composition at `--scale=0.5`, H.264
+  960×540, yuv420p, AAC, faststart, copied to
+  `~/Downloads/film3-rN-preview.mp4` with a contact sheet. The full
+  quality takes, the master and 4K only after the owner approves a
+  preview.
+
 ## Tasks
 
 - [x] Manuscript drafts 2–5 (`video/manuscript-3.md`).
-- [ ] Owner's approval of draft 5.
+- [x] Owner's approval of draft 5 (2026-12-01).
+- [ ] Round 1 preview.
 - [ ] Staged characters in the cloud fakes; logged-in start.
 - [ ] Takes: Bree and the dock, the wilds, the wolves with the balloon.
 - [ ] The device act on 0.31, with the phone's new pane sequence.
