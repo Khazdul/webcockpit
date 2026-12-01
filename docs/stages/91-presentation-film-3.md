@@ -385,3 +385,18 @@ Open `~/Downloads/film3-r2-preview.mp4` and check each round 1 item:
 Feedback wanted: whether the end and the pace feel right now, and
 anything still off.
 
+### Owner feedback, round 2 (2026-12-01)
+
+1. The Discord link at Gittan's login does not look clickable: it must
+   be a link, as MUME sends it in XML mode (stage 90, ADR 0187).
+2. Her spells (armour, shield, invis) do not show as runes on the
+   Character card: they must, each as it lands.
+3. Remove the dock's looks entirely (the Dock popup, Braid, its
+   caption). The dock stays Iron · Plain · Glass the whole film.
+4. Portrait: no other portrait chosen; open the portrait view, show it,
+   close it.
+5. Paper and Teal: each held 1 s longer.
+6. Recompose so it flows, the length the same (5:29.67, ending with the
+   song and its 1 s fade); the freed time to less hurried holds, not to
+   the end view.
+

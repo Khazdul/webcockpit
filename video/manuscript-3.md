@@ -1,6 +1,6 @@
 # Presentation film 3 — manuscript
 
-Draft 6 (2026-12-01): the owner's round 1 on the preview (stage file, "Owner feedback, round 1"). Draft 5: the pony is the run's own. Draft 4: the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
+Draft 7 (2026-12-01): the owner's round 2 (stage file, "Owner feedback, round 2"): no dock looks, spells as runes, the Discord link, the portrait only shown. Draft 6: the owner's round 1 on the preview (stage file, "Owner feedback, round 1"). Draft 5: the pony is the run's own. Draft 4: the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
 given in the session, not committed). A general film of the whole client
 as it stands at 0.31, built on film 2 (`manuscript-2.md`, 0.21): the same
 music ("Sunset Plains", 5:29.67, played once) and the same length. Times
@@ -72,7 +72,8 @@ are rebalanced to land on the music's end.
 
 ### 1 · Bree and the dock (0:22–1:16)
 
-1. Gittan logs in in Bree. No panes.
+1. Gittan logs in in Bree. No panes. MUME's Discord notice has its
+   address as a clickable link (XML mode, draft 7).
 2. At once **Panes** (menu bar) → **Default**. The right dock comes in: Character,
    Group, Map, Comm; Iron, Plain, Glass. No caption (draft 6).
 3. The tour, by the game rather than by clicks: Gittan takes her pony
@@ -86,21 +87,18 @@ are rebalanced to land on the music's end.
    *Your character, your group, the map and your conversations – each in
    a pane of its own.*
 4. **Settings** → Weather effects: **Weather effects** on, then
-   **Balloons** on. Appearance: backgrounds Paper, Teal (about 2.5 s
+   **Balloons** on. Appearance: backgrounds Paper, Teal (about 4 s
    each), back to Black. No font list.
    Caption: *Customise colours, weather and more.*
 
 ### 2 · The wilds (1:16–1:46)
 
 1. Rain, heavy rain, the strike in the street.
-2. In the rain, a docked heading's **Dock** button: **Braid** with the
-   tint **Grey**, held 1–2 s, then back to **Iron** (Grey kept). No Light.
-   Glass stays on, so the rain shows through the dock. The dock ends as
-   **Iron · Grey · Glass** and stays so for the rest of the film.
-   Caption: *Make the dock your own – its look, its panes and their
-   place.*
-3. Out through the West Gate with the pony and the mercenary. The spells are cast and appear as stones on
-   the Character card.
+2. The rain goes on a while over the dock (Iron · Plain · Glass the
+   whole film, draft 7: no dock looks, no caption).
+3. Out through the West Gate with the pony and the mercenary. The spells
+   are cast and each appears as a rune (stone) on the Character card as
+   it lands.
    Caption: *Spells, buffs, debuffs and more are shown as runes on your
    character.*
 
@@ -158,8 +156,7 @@ show the new dock), and no balloon on the tablet or the phone.
    belongings, whereabouts and rent, the timeline, the notes. Caption:
    *Each character is remembered: stats, belongings, where they rent and
    a timeline of their life.*
-5. **Portrait**: the look picker, another portrait tried, Back to the one
-   she had.
+5. **Portrait**: the look picker opened, shown, closed (nothing chosen).
 6. **Runs**: her sessions listed (none opened). Caption: *Every session is
    saved under the character's Runs.* No History replay.
 7. Back.
