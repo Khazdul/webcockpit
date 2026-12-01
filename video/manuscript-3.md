@@ -1,6 +1,6 @@
 # Presentation film 3 — manuscript
 
-Draft 8 (2026-12-01): the owner's round 3 (Comm floated and docked, the portraits browsed, Paper only, the desktop moving on at the hand-over, the dock 48 wide). Draft 7: the owner's round 2 (stage file, "Owner feedback, round 2"): no dock looks, spells as runes, the Discord link, the portrait only shown. Draft 6: the owner's round 1 on the preview (stage file, "Owner feedback, round 1"). Draft 5: the pony is the run's own. Draft 4: the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
+Draft 9 (2026-12-01): the owner's round 4 (the storm clears smoothly, the library by its Dwarves and Trolls groups, the watch page at once; 0.31.1's Characters page). Draft 8 (2026-12-01): the owner's round 3 (Comm floated and docked, the portraits browsed, Paper only, the desktop moving on at the hand-over, the dock 48 wide). Draft 7: the owner's round 2 (stage file, "Owner feedback, round 2"): no dock looks, spells as runes, the Discord link, the portrait only shown. Draft 6: the owner's round 1 on the preview (stage file, "Owner feedback, round 1"). Draft 5: the pony is the run's own. Draft 4: the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
 given in the session, not committed). A general film of the whole client
 as it stands at 0.31, built on film 2 (`manuscript-2.md`, 0.21): the same
 music ("Sunset Plains", 5:29.67, played once) and the same length. Times
@@ -107,7 +107,8 @@ are rebalanced to land on the music's end.
 
 ### 3 · The wolves (1:46–2:12)
 
-1. The storm clears; the walk into the hills; the first wolf: the room,
+1. The storm clears, its clouds thinning away (never in one step); the
+   walk into the hills; the first wolf: the room,
    the attack, Tod joins, the bolt, the kill. Group shows Gittan, the
    pony and the mercenary through the fight.
 2. **The balloon** rises with the kill's sign, wholly smooth (this
@@ -160,8 +161,9 @@ show the new dock), and no balloon on the tablet or the phone.
    belongings, whereabouts and rent, the timeline, the notes. Caption:
    *Each character is remembered: stats, belongings, where they rent and
    a timeline of their life.*
-5. **Portrait**: the look picker opened, the library browsed (a row of
-   portraits, a scroll, another row), nothing chosen, closed.
+5. **Portrait**: the look picker opened; Library, every portrait there at
+   once; a few seconds; the **Dwarves** group, then **Trolls**; closed,
+   nothing chosen (draft 9).
 6. **Runs**: her sessions listed (none opened). Caption: *Every session is
    saved under the character's Runs.* No History replay.
 7. Back.

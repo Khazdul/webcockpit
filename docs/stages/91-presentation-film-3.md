@@ -599,3 +599,18 @@ Open `~/Downloads/film3-r4-preview.mp4` and check:
 - the portraits browsed (4:06);
 - the pace.
 
+### Owner feedback, round 4 (2026-12-01)
+
+1. At about 1:43 the weather jumps behind the game (the clouds go in one
+   step): the weather must never jump; continuous across every cut and
+   segment.
+2. At about 4:10 the library's portraits come in late: all must show at
+   once when Library opens. No portrait pressed, no scroll. Instead:
+   Library, a few seconds, the Dwarves group, then Trolls; closed,
+   nothing chosen.
+3. At about 4:56 the Community log player is slow to come up and looks
+   laggy: it must come up almost at once.
+
+(Also: 0.31.1's Characters page, TRAINED as whole points over REROLLED
+with one decimal, no stats footnote: take B re-recorded on it.)
+
