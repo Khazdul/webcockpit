@@ -66,16 +66,129 @@ are, for reference):
 
 - [x] Manuscript drafts 2–5 (`video/manuscript-3.md`).
 - [x] Owner's approval of draft 5 (2026-12-01).
-- [ ] Round 1 preview.
-- [ ] Staged characters in the cloud fakes; logged-in start.
-- [ ] Takes: Bree and the dock, the wilds, the wolves with the balloon.
-- [ ] The device act on 0.31, with the phone's new pane sequence.
-- [ ] Take B: Profile, Scripts, History, Characters, Community, dawn.
+- [x] Round 1 preview (2026-12-01): `~/Downloads/film3-r1-preview.mp4`.
+- [x] Staged characters in the cloud fakes; logged-in start.
+- [x] Takes: Bree and the dock, the wilds, the wolves with the balloon (preview quality).
+- [x] The device act on 0.31, with the phone's new pane sequence (preview quality).
+- [x] Take B: Profile, Scripts, History, Characters, Community, dawn (preview quality).
 - [ ] Full cut, music, owner feedback rounds.
 - [ ] Master and 4K.
 
-## Test guide
+## Round 1 (preview, 2026-12-01)
 
-To come with the first draft cut.
+The owner's review copy: `/home/ole/Downloads/film3-r1-preview.mp4`
+(960×540 H.264, yuv420p, AAC, faststart, 5:29.67). The takes `film3-a`,
+`film3-tablet`, `film3-phone` and `film3-b` at `--mode intel-0.6-png`,
+`Film3` rendered at `--scale=0.5`. Timing and story are the cut's; only
+the sharpness is not. Code: `video/record/scenes/film3-*.ts`,
+`video/record/lib/film3-state.ts`, `film3-cloud.ts`,
+`video/src/compositions/Film3.tsx`, `DEVICES3` in `video/src/devices.ts`;
+ADR 0133 addendum of 2026-12-01.
+
+| Film | Beat |
+|---|---|
+| 0:05.0 | Night start page, logged in; shooting star |
+| 0:11.5 | Enter MUME; welcome, name, masked password |
+| 0:22.7 | Gittan in Bree, no panes |
+| 0:26.4 | Panes → Default: the dock comes in (Iron · Plain · Glass) |
+| 0:27.4 | The pony led and grouped: it enters Group |
+| 0:33.8 | Thyra on Public, Eilwen's tell in Comm (tokens) |
+| 0:38.0 | Gittan answers in Comm's reply line; Eilwen twice |
+| 0:52.6 | The mercenary joins Group |
+| 1:00.0 | Settings: Weather effects on |
+| 1:02.4 | Balloons on |
+| 1:06.6 | Background Paper |
+| 1:09.2 | Teal |
+| 1:11.8 | Black |
+| 1:15.4 | Rain, heavy rain |
+| 1:19.2 | The strike |
+| 1:22.8 | Map's Dock button: Braid |
+| 1:25.4 | Light |
+| 1:28.0 | Iron |
+| 1:29.6 | Tint Blue: Iron · Blue · Glass |
+| 1:32.0 | Out of the West Gate |
+| 1:35.4 | Spells: stones on the Character card |
+| 1:40.6 | The storm clears; the walk |
+| 1:47.6 | The first wolf |
+| 1:57.1 | The kill: the balloon rises, held about 6 s |
+| 2:03.4 | `l`: the second wolf |
+| 2:05.2 | Act 4: `k wolf`; wide view; the tablet picks up |
+| 2:29.3 | The phone picks up |
+| 2:32.1 | The walk into Bree on the compass |
+| 2:37.6 | Strip opened on Character |
+| 2:41.4 | Swipe to Group (pony, mercenary) |
+| 2:45.2 | Strip closed |
+| 2:46.8 | Comm opened |
+| 2:48.8 | Comm dragged taller |
+| 2:50.8 | Tells from Eilwen and Hamlin (tokens) |
+| 2:55.2 | Eilwen's chat |
+| 2:57.8 | Hamlin's chat |
+| 3:00.6 | Comm closed |
+| 3:01.8 | Back to the desktop (take B) |
+| 3:12.5 | Profile: `fk` → `kill wolf` |
+| 3:25.5 | Scripts window shown |
+| 3:34.2 | Exit to the night start page |
+| 3:42.3 | History: the Bree log player in the wolf fight (7.5 s) |
+| 3:53.9 | The owner row under the account caption |
+| 4:00.4 | Characters: five slips |
+| 4:06.9 | Gittan's page |
+| 4:30.2 | Community overview |
+| 4:39.5 | A run's watch page (the morph), played |
+| 4:47.4 | Back to Community, Back |
+| 4:52.6 | Night start page; the dawn dissolves in |
+| 5:16.5 | End card |
+| 5:29.7 | End, with the music |
+
+### Deviations from the manuscript
+
+- **The phone's Comm opens at the top, not from below.** In 0.31 Comm
+  opens from its lens key, under the strip; nothing is pulled up from the
+  bottom. It opens at 8 rows, set off camera. Its least is about 7 rows,
+  so "about 5" is not possible. Its band is then dragged down to make it
+  taller. The strip is not pulled down either: it opens on Character from
+  the panes key, at 10 rows set off camera. The same key puts Character
+  away.
+- **Group lists the pony and the mercenary**, not Gittan herself: Group
+  shows the others, and Gittan is on the Character card.
+- **The phone's tells arrive while Comm is open.** Film 2 had them during
+  the walk; this way the tokens are seen as the tells come in.
+- **The times run early** against the manuscript's grid. Act 4 starts at
+  2:05 (not 2:12), act 5 at 3:12 and Community at 4:30. The night start
+  page is back at 4:53, so the night page and the dawn under the end card
+  hold for about 35 s. Round 2 should rebalance this: longer holds on the
+  dock looks, Characters and Community, or a slower act 1.
+- **Gittan's page shows only what the client collected from the run**:
+  level, XP and the last room. Age, belongings and rent are empty, because
+  the run has no `info` and no rent. The page fits without scrolling, so
+  the "calm pass" is a still.
+- **The balloon is recorded in real time**, not frame-stepped, so it may
+  step a little. At 0.6 scale it is small and low in the frame.
+- **Comm's Says shows `You say 'open'`**, from the run's `sa open` at the
+  gate.
+
+### Test guide
+
+Open `~/Downloads/film3-r1-preview.mp4` and check each act:
+
+- Default brings in the dock, and the pony enters Group.
+- Settings: weather on, balloons on, then the backgrounds.
+- The dock's looks: Braid, Light, Iron, then the tint Blue.
+- The balloon after the first wolf.
+- The phone: Character, Group, then Comm with the tokens.
+- Scripts is only shown.
+- History.
+- The account caption.
+- Characters: five slips, then Gittan's page.
+- Community and the watch page.
+- The dawn.
+
+Feedback wanted:
+
+- The pace of each act. The film runs about 30 s early before the end
+  card: where should it hold longer?
+- The phone's Comm: it opens at the top; is its height right?
+- The balloon's size and how long it is held.
+- The captions' wording and timing.
+- Anything that reads wrong.
 
 ## Owner feedback
