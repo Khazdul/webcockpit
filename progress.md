@@ -6800,3 +6800,9 @@ Newest first.
 - Preview: `~/Downloads/film3-r4-preview.mp4`; manuscript draft 8.
 - Next: the owner's feedback.
 
+
+### 2026-12-01 — Characters page: TRAINED column (owner request, between stage 91 rounds)
+
+- TRAINED is now what training moved a stat: %G − the unrounded age modifier − REROLLED (BASE without a reroll), signed, one decimal, "·" for 0. Training gives fractions and %G is rounded, so it is ±0.5. Negative is normal: training one stat up trains another down, not 1:1 (so no zero-sum constraint to sharpen it).
+- AGE was already interpolated per `help age`; unchanged. The stats footnote removed.
+- Commits: `cf02df86`, `1662d9a6`. Stage 91 continues as before.
