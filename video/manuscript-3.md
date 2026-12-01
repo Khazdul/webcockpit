@@ -1,6 +1,6 @@
 # Presentation film 3 — manuscript
 
-Draft 4 (2026-12-01): the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
+Draft 5 (2026-12-01): the pony is the run's own. Draft 4: the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
 given in the session, not committed). A general film of the whole client
 as it stands at 0.31, built on film 2 (`manuscript-2.md`, 0.21): the same
 music ("Sunset Plains", 5:29.67, played once) and the same length. Times
@@ -32,17 +32,15 @@ are rebalanced to land on the music's end.
   Characters row is in the menu. No Create account or Log in page on
   camera.
 - **The game.** The Bree session `Gittan/2026-11-08T12-07-39`,
-  time-compressed, in real order. Only the weather, the Comm lines and
-  the pony are staged. A new profile, so the dock is stage 87's
+  time-compressed, in real order. Only the weather and the Comm lines are
+  staged. A new profile, so the dock is stage 87's
   Default.
-- **The pony is staged** (new; the film run has none). Gittan's pony, a
-  domesticated pony, stands outside the inn and joins her there: it is
-  added to Group (`Group.Add`, an NPC, as the mercenary) and she rides it
-  (`ride pony`, the prompt's `R`, `Char.Vitals` `ride`). Its wording
-  follows MUME's real riding lines in the owner's runs ("…and start
-  riding it.", "You stop riding …"), to be checked by the owner. From then
-  on Group holds Gittan, the mercenary and the pony, through the wolves
-  and on the tablet and the phone.
+- **The pony is the run's own** (excerpt `pony`, 0:07–0:24 of the run):
+  Gittan takes her pony in Bree right after logging in and groups it; it
+  enters Group at that moment. Unlabelled, as in film 2. Group's NPC
+  setting is **All** (not "only labelled"), so every NPC shows: the pony
+  and then the mercenary. From then on Group holds Gittan, the pony and
+  the mercenary, through the wolves and on the tablet and the phone.
 - **The pointer and the touches** as in film 2: a hand's motion, about 2 s
   rest before each settings click or touch.
 
@@ -68,15 +66,16 @@ are rebalanced to land on the music's end.
 
 ### 1 · Bree and the dock (0:22–1:16)
 
-1. Gittan arrives in the Prancing Pony. No panes.
-2. **Panes** (menu bar) → **Default**. The right dock comes in: Character,
+1. Gittan logs in in Bree. No panes.
+2. At once **Panes** (menu bar) → **Default**. The right dock comes in: Character,
    Group, Map, Comm; Iron, Plain, Glass.
    Caption: *One click gives you the standard dock.*
-3. The tour, by the game rather than by clicks: Eilwen's tell arrives in
+3. The tour, by the game rather than by clicks: Gittan takes her pony
+   and groups it, and it enters Group as it is grouped; Eilwen's tell arrives in
    Comm and Gittan answers on its reply line (*heading out to hunt wolves,
    hoping for a wolf fur!*; *saw a pack just outside the west gate
    earlier*, *be safe!*); the mercenary refuses 10 silver, takes 1 gold
-   and appears in Group; the Character card shows the
+   and joins the pony in Group; the Character card shows the
    vitals and the position; the map follows.
    Caption: *Your character, your group, the map and your conversations –
    each in a pane of its own.*
@@ -87,16 +86,14 @@ are rebalanced to land on the music's end.
 
 ### 2 · The wilds (1:16–1:46)
 
-1. Out of the inn. Outside, Gittan's pony stands by the sign; it joins
-   Group and she mounts it (staged, see Rules). The rain begins: rain,
-   heavy rain, the strike in the street.
+1. Rain, heavy rain, the strike in the street.
 2. In the rain, a docked heading's **Dock** button: **Braid** (held about
    2.5 s), **Light** (about 2.5 s), back to **Iron**, then the tint
    **Blue**. Glass stays on, so the rain shows through the dock. The dock
    ends as **Iron · Blue · Glass** and stays so for the rest of the film.
    Caption: *Make the dock your own – its look, its panes and their
    place.*
-3. Out through the West Gate on the pony, the mercenary following. The spells are cast and appear as stones on
+3. Out through the West Gate with the pony and the mercenary. The spells are cast and appear as stones on
    the Character card.
    Caption: *Spells and their timers show on your character.*
 
@@ -104,7 +101,7 @@ are rebalanced to land on the music's end.
 
 1. The storm clears; the walk into the hills; the first wolf: the room,
    the attack, Tod joins, the bolt, the kill. Group shows Gittan, the
-   mercenary and the pony through the fight.
+   pony and the mercenary through the fight.
 2. **The balloon** rises with the kill's sign. The film stays on the
    desktop while it is readable (about 5–6 s) and then glides away for a
    few seconds more. No caption.
@@ -177,16 +174,13 @@ fades with the music's tail.
   as film 2.
 - **Comm:** `feeds/comm.ts`; the talkers' looks in the cloud fakes'
   directory (new).
-- **The pony:** staged steps in the feed (new), after the real lines of
-  the walk out of the inn.
+- **The pony:** the excerpt `pony` (`noPonyLabel` keeps it unlabelled).
 - **Characters:** Gittan's record from the film run; the four invented
   records staged in the cloud fakes (new).
 - **Community:** `private/community/`.
 
 ## Open
 
-- The pony's lines: the owner checks the staged wording (where it waits,
-  `ride`, the room line while riding).
 
 - The phone's Comm drag: how much taller (to be judged on the take).
 - Where the time lands once recorded: act 4 grows with the phone's panes;

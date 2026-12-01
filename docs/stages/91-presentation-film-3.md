@@ -1,6 +1,6 @@
 # Stage 91 — Presentation film 3
 
-Status: **In progress** (manuscript draft 4, 2026-12-01).
+Status: **In progress** (manuscript draft 5, 2026-12-01).
 
 ## Goal
 
@@ -28,16 +28,17 @@ Pipeline: ADR 0133, `video/README.md`.
 - Characters: Gittan plus four invented characters of mixed races.
 - Scripts: the window only shown under a caption; no Mercenaries, no
   settings, no script pane.
-- A staged pony joins Group outside the inn; Gittan rides it out, so
-  Group holds her, the mercenary and the pony through the wolves.
+- The run's own pony enters Group when Gittan groups it after logging
+  in (Group's NPCs: All, not only labelled); Group holds her, the pony
+  and the mercenary through the wolves.
 - Comm's talkers have tokens: Eilwen (Elf, woman), Hamlin (Hobbit,
   man), Thyra (Dwarf, woman).
 - Community as an overview; no export editor or Hall of Fame publish.
 
 ## Tasks
 
-- [x] Manuscript drafts 2–4 (`video/manuscript-3.md`).
-- [ ] Owner's approval of draft 4.
+- [x] Manuscript drafts 2–5 (`video/manuscript-3.md`).
+- [ ] Owner's approval of draft 5.
 - [ ] Staged characters in the cloud fakes; logged-in start.
 - [ ] Takes: Bree and the dock, the wilds, the wolves with the balloon.
 - [ ] The device act on 0.31, with the phone's new pane sequence.
