@@ -65,6 +65,7 @@ import {
   SCENE,
   type Step,
   connect,
+  feedParts,
   fightSteps,
   gameFeed,
   gmcpBytes,
@@ -212,11 +213,11 @@ async function gameplay(
   name: string,
   pin: (now: number) => Pin,
   then: (page: Page) => Promise<void | Buffer>,
-  o: { prepare?: (page: Page) => Promise<void>; fight?: Fight; clock?: number; extra?: Step[] } = {},
+  o: { prepare?: (page: Page) => Promise<void>; fight?: Fight; clock?: number; extra?: Step[]; feed?: Step[] } = {},
 ): Promise<void> {
   const { ctx, page } = await newPage(browser);
   if (o.clock !== undefined) await page.clock.setSystemTime(o.clock);
-  await live(page, [...gameFeed(o.fight), ...(o.extra ?? [])], o.prepare);
+  await live(page, [...(o.feed ?? gameFeed(o.fight)), ...(o.extra ?? [])], o.prepare);
   await weather(page);
   await jump(page, { ...SCENE, ...pin(Date.now()) });
   const png = await then(page);
@@ -448,9 +449,16 @@ function readmeGame(
       report(`${OUT}${name}.jpg`);
       return SKIP;
     },
-    // The card is filled in before the fight, so its bars show the fight's vitals.
-    { fight: 'none', extra: [...CARD_STEPS, ...fightSteps(o.fight ?? 'mid'), ...(o.extra ?? [])] },
+    // The card is filled in right after the login, so the `stat` answer has scrolled away by the fight.
+    { feed: cardFeed(o.fight ?? 'mid'), extra: o.extra ?? [] },
   );
+}
+
+/** The gameplay feed with CARD_STEPS right after its login, then `fight`. */
+function cardFeed(fight: Fight): Step[] {
+  const feed = gameFeed('none');
+  const at = feedParts().login.length;
+  return [...feed.slice(0, at), ...CARD_STEPS, ...feed.slice(at), ...fightSteps(fight)];
 }
 
 /** Returned by a `then` that saved its own picture: `gameplay` saves none. */
@@ -486,7 +494,7 @@ async function readmePhone(browser: Browser, name: string, then: (page: Page) =>
   await startMenu(page);
   await page.locator('.wc-start .wc-sm-item[data-key="enter"]').tap();
   await page.waitForFunction(() => /^(login|playing)/.test(document.querySelector('.wc-app')?.getAttribute('data-status') ?? ''));
-  await play(page, server!, [...gameFeed('none'), ...CARD_STEPS, ...fightSteps('mid')]);
+  await play(page, server!, cardFeed('mid'));
   await page.locator('.wc-input-field').fill('');
   await page.locator('.wc-cockpit[data-phone-game]').waitFor();
   await weather(page);
@@ -528,7 +536,13 @@ const SHOTS: Record<string, Shot> = {
   // The Map pane alone, on Hill Road.
   map: (b) => readmeGame(b, 'map', () => ({ ...DAY, weather: ' ' }), (page) => paneShot(page, 'map')),
   // A clear night, the moon up.
-  'weather-night': (b) => readmeGame(b, 'weather-night', () => ({ ...NIGHT, weather: ' ', moonUp: true, moonU: 0.35 }), () => sleep(3000)),
+  'weather-night': (b) =>
+    readmeGame(
+      b,
+      'weather-night',
+      (now) => ({ ...NIGHT, weather: ' ', moonUp: true, moonPhase: 1, moonRiseAt: now - 450_000, moonSetAt: now + 295_000 }),
+      () => sleep(3000),
+    ),
   // Lightning in heavy rain by night: the brightest of eight strikes.
   'weather-lightning': (b) =>
     readmeGame(b, 'weather-lightning', () => ({ ...NIGHT, weather: '"', moonUp: false }), async (page) => {
