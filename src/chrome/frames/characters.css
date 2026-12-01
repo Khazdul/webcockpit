@@ -590,16 +590,6 @@
   background: rgb(233 196 124 / 0.06);
 }
 
-.wc-ch-legend {
-  margin: 8px 0 0;
-  font: italic 500 13px/1.3 var(--lk-serif);
-  color: var(--lk-faint);
-}
-
-.wc-ch-legend i {
-  font: normal 11px var(--wc-ch-mono);
-}
-
 /* LIFE AND BELONGINGS, WHEREABOUTS: dotted leaders. */
 .wc-ch-leads {
   margin: 0;

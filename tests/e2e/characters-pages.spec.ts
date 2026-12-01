@@ -192,7 +192,7 @@ test("Rasta's game: pushed after Exit; his stats; notes sync; Runs opens History
   await expect(charPage(a.page)).toBeVisible();
   expect(await column(a.page, 'base')).toEqual(['14', '15', '16', '8', '10', '16', '8']);
   expect(await column(a.page, 'age')).toEqual(['+1.0', '+1.0', '·', '+0.3', '+1.0', '+1.0', '+0.3']);
-  expect(await column(a.page, 'trained')).toEqual(['15', '15', '16', '11', '11', '15', '8']);
+  expect(await column(a.page, 'trained')).toEqual(['+1', '·', '·', '+3', '+1', '−1', '·']);
   expect(await column(a.page, 'current')).toEqual(['16', '16', '16', '11', '12', '16', '8']);
   expect(await column(a.page, 'rerolled')).toEqual(['14', '15', '16', '8', '10', '16', '8']);
   await expect(charPage(a.page).locator('.wc-ch-pname')).toHaveText('Rasta');

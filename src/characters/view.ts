@@ -6,8 +6,11 @@
 // - Nothing here is live: every value is the snapshot's, and a missing one
 //   is "—" (never invented).
 // - The order is the level, highest first (no level: last), then the name.
-// - TRAINED is round(%G − the unrounded age modifier) (`trainedOf`); AGE is
-//   that modifier with one decimal, "·" for 0.
+// - TRAINED is what training added: round(%G − the unrounded age modifier)
+//   (`trainedOf`) less REROLLED (BASE without a reroll), signed, "·" for 0.
+//   Whole points: training adds whole points, and of the whole numbers only
+//   one rounds to %G with that age, so the integer is exact, not a guess.
+//   AGE is the modifier with one decimal, "·" for 0.
 // - The citizen names are `%c`'s words, as the Character pane shows them
 //   ("GoblinTown"), joined with " · ".
 
@@ -146,6 +149,11 @@ export function ageMod(v: number): string {
   return Math.abs(v) < 0.05 ? '·' : signed(v, 1);
 }
 
+/** Whole points, "·" for 0: "+2", "−1". */
+export function trainedMod(v: number): string {
+  return v === 0 ? '·' : signed(v);
+}
+
 export function statRows(s: CharacterSnapshot): StatRow[] {
   const b = s.stats?.base;
   const r = s.stats?.rerolled;
@@ -158,7 +166,7 @@ export function statRows(s: CharacterSnapshot): StatRow[] {
     label: ABILITY_SHORT[k],
     base: num(b, k),
     rerolled: num(r, k),
-    trained: num(t, k),
+    trained: t && (r ?? b) ? trainedMod(t[k] - (r ?? b)![k]) : NONE,
     age: age ? ageMod(age.abilities[k]) : NONE,
     current: num(g, k),
     rerolledMoved: !!b && !!r && b[k] !== r[k],

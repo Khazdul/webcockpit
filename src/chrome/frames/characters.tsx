@@ -654,9 +654,6 @@ function CharacterPage(p: {
               ))}
             </tbody>
           </table>
-          <p class="wc-ch-legend">
-            Base: at creation. Rerolled: after a reroll. Trained: current less age. Age: what <i>help age</i> gives now. Current: what the game uses.
-          </p>
         </section>
         <section class="wc-ch-col2">
           <Rule title="Life and belongings" id="life" />
