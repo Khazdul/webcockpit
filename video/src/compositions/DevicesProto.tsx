@@ -31,7 +31,7 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { AbsoluteFill, Audio, Easing, Freeze, interpolate, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { LowerThird } from '../components/Caption';
-import { DEVICES } from '../devices';
+import { DEVICES as DEVICES_FILM2, type DeviceSchedule } from '../devices';
 import { FPS, HEIGHT, type TimelineFile, WIDTH, f, marker } from '../timeline';
 
 export interface DevicesProtoProps extends Record<string, unknown> {
@@ -44,7 +44,7 @@ export const DEVICES_TAKES = { desktop: 'devices-desktop', tablet: 'devices-tabl
 type Dev = keyof typeof DEVICES_TAKES;
 
 /** The film's length, s. */
-export const DEVICES_PROTO_S = DEVICES.end;
+export const DEVICES_PROTO_S = DEVICES_FILM2.end;
 
 export interface Rect {
   x: number;
@@ -102,7 +102,7 @@ const CAMS: Record<'desk' | 'all' | 'tablet' | 'phone', Cam> = {
  * `dip` > 0 is one continuous move that goes out through a wider view on the
  * way (the zoom in log space bowed down by `dip` at the middle).
  */
-const MOVES: [number, number, Cam, Cam, number][] = [
+const movesOf = (DEVICES: DeviceSchedule): [number, number, Cam, Cam, number][] => [
   [3.4, 5.0, CAMS.desk, CAMS.all, 0],
   [DEVICES.tabletIn, DEVICES.tabletIn + 1.5, CAMS.all, CAMS.tablet, 0],
   [DEVICES.tabletOut, DEVICES.tabletOut + 1.4, CAMS.tablet, CAMS.all, 0],
@@ -115,9 +115,10 @@ const ease = Easing.bezier(0.45, 0, 0.2, 1);
 /** The return's ease: a little softer at both ends (no whip). */
 const easeBack = Easing.bezier(0.5, 0, 0.3, 1);
 
-function camAt(t: number): Cam {
-  let cam = MOVES[0]![2];
-  for (const [a, b, from, to, dip] of MOVES) {
+function camAt(t: number, sched: DeviceSchedule): Cam {
+  const moves = movesOf(sched);
+  let cam = moves[0]![2];
+  for (const [a, b, from, to, dip] of moves) {
     if (t < a) break;
     if (t >= b) {
       cam = to;
@@ -134,11 +135,11 @@ function camAt(t: number): Cam {
 // ---------------------------------------------------------------- live and asleep
 
 /** When each device is the live one, s. */
-const LIVE: Record<Dev, [number, number]> = {
+const liveOf = (DEVICES: DeviceSchedule): Record<Dev, [number, number]> => ({
   desktop: [-Infinity, DEVICES.toTablet],
   tablet: [DEVICES.toTablet, DEVICES.toPhone],
   phone: [DEVICES.toPhone, DEVICES.back],
-};
+});
 /** Back to the desktop: the monitor wakes on the next take this long into the return. */
 const BACK_WAKE_S = 0.5;
 /** A device left holds its last picture this long, then its screen goes dark over SLEEP_S. */
@@ -150,8 +151,8 @@ const WAKE_S = 0.3;
 const ASLEEP = 0.93;
 
 /** The screen's darkness (0 lit, 1 black) and the moment it shows (null: live). */
-function screenState(t: number, d: Dev): { dark: number; frozenAt: number | null; live: number } {
-  const [from, to] = LIVE[d];
+function screenState(t: number, d: Dev, sched: DeviceSchedule): { dark: number; frozenAt: number | null; live: number } {
+  const [from, to] = liveOf(sched)[d];
   if (t < from) return { dark: 1, frozenAt: from, live: 0 };
   if (t < to) return { dark: from === -Infinity ? 0 : interpolate(t, [from, from + WAKE_S], [1, 0], { extrapolateRight: 'clamp' }), frozenAt: null, live: 1 };
   const dark = interpolate(t, [to + HOLD_S, to + HOLD_S + SLEEP_S], [0, ASLEEP], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.inOut(Easing.quad) });
@@ -303,14 +304,15 @@ export function Slab(o: { s: Rect; k: number; bezel: number; radius: number; glo
  * frame at `nextAt`, full-frame, so the film goes on in it without a cut.
  * Without it the act ends on the phone.
  */
-export function DevicesAct({ desktop, tablet, phone, next, nextAt }: { desktop: TimelineFile; tablet: TimelineFile; phone: TimelineFile; next?: TimelineFile; nextAt?: number }) {
+export function DevicesAct({ desktop, tablet, phone, next, nextAt, sched = DEVICES_FILM2 }: { desktop: TimelineFile; tablet: TimelineFile; phone: TimelineFile; next?: TimelineFile; nextAt?: number; sched?: DeviceSchedule }) {
+  const DEVICES = sched;
   const frame = useCurrentFrame();
   const t = frame / FPS;
   const back = next !== undefined && nextAt !== undefined;
-  const cam = back ? camAt(t) : camAt(Math.min(t, DEVICES.back));
+  const cam = back ? camAt(t, sched) : camAt(Math.min(t, DEVICES.back), sched);
   const toFrame = (r: Rect): Rect => ({ x: (r.x - cam.x) * cam.z + WIDTH / 2, y: (r.y - cam.y) * cam.z + HEIGHT / 2, w: r.w * cam.z, h: r.h * cam.z });
   const k = cam.z;
-  const st = { desktop: screenState(t, 'desktop'), tablet: screenState(t, 'tablet'), phone: back ? screenState(t, 'phone') : screenState(Math.min(t, DEVICES.back - 0.01), 'phone') };
+  const st = { desktop: screenState(t, 'desktop', sched), tablet: screenState(t, 'tablet', sched), phone: back ? screenState(t, 'phone', sched) : screenState(Math.min(t, DEVICES.back - 0.01), 'phone', sched) };
   // the glow marks the live device only while all three are seen
   const wide = interpolate(k, [CAMS.all.z * 1.02, CAMS.all.z * 1.15], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
   // Going in to the phone, the sleeping desktop and tablet fade into the dark: only the phone is seen;

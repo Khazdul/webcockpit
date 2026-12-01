@@ -7,6 +7,7 @@ import { CHARACTER_END_S, CHARACTER_TAKE, Character, type CharacterProps } from 
 import { DEVICES_PROTO_S, DEVICES_TAKES, DevicesProto, type DevicesProtoProps } from './compositions/DevicesProto';
 import { Film, type FilmProps, ending } from './compositions/Film';
 import { FILM2_TAKES, Film2, type Film2Props, film2Length } from './compositions/Film2';
+import { FILM3_TAKES, Film3, type Film3Props, film3Length } from './compositions/Film3';
 import { PART1_END_BEAT, Part1, type Part1Props } from './compositions/Part1';
 import { TestBree, type TestBreeProps } from './compositions/TestBree';
 import { DecodeTest } from './DecodeTest';
@@ -50,6 +51,24 @@ export function Root() {
               tablet: await loadTimeline(DEVICES_TAKES.tablet),
               phone: await loadTimeline(DEVICES_TAKES.phone),
             },
+          };
+        }}
+      />
+      {/* Film 3 (video/manuscript-3.md, stage 91): acts 0-8. */}
+      <Composition
+        id="Film3"
+        component={Film3}
+        width={WIDTH}
+        height={HEIGHT}
+        fps={FPS}
+        durationInFrames={FPS * 330}
+        defaultProps={{ a: null, tablet: null, phone: null, b: null } satisfies Film3Props}
+        calculateMetadata={async ({ props }) => {
+          const a = await loadTimeline(FILM3_TAKES.a);
+          const b = await loadTimeline(FILM3_TAKES.b);
+          return {
+            durationInFrames: Math.floor(film3Length(a, b) * FPS),
+            props: { ...props, a, b, tablet: await loadTimeline(FILM3_TAKES.tablet), phone: await loadTimeline(FILM3_TAKES.phone) },
           };
         }}
       />

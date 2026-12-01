@@ -21,6 +21,8 @@ npm run record -- take-b                     # the film's take B (1:33–3:10)
 npm run record -- part1                      # part 1 alone (public/recordings/part1.*)
 npm run record -- part1 --mode intel-2       # another capture mode (record/lib/browser.ts)
 npm run record -- devices-desktop            # film 2's device takes: also devices-tablet, devices-phone
+npm run record -- film3-a                    # film 3 (manuscript-3.md): take A; also film3-tablet, film3-phone, film3-b
+npm run record -- film3-a --mode intel-0.6-png   # the same at preview quality (a round's preview)
 npm run record -- balloons-fountain          # the balloon film's one take (frame-stepped: 12–15 min)
 npm run record -- character-tour             # the Character pane film's one take (frame-stepped, about 15 min)
 node record/character-runs.ts <Gittan-…log>  # its run, from the run-log export → private/character-runs.jsonl.gz (once)
@@ -83,6 +85,8 @@ npm run studio                       # Remotion Studio in the browser
 npm run render -- Film --out webcockpit-demo   # the whole film: out/webcockpit-demo-master.mov (ProRes 4444), then
                                      #   webcockpit-demo.mp4 (HEVC 10-bit), -youtube.mp4 (4K H.264, the upload), -h264.mp4
 npm run render -- Film --out webcockpit-demo --no-4k   # without the YouTube 4K variant
+npx remotion render src/index.ts Film3 out/film3-rN.mp4 --scale=0.5   # film 3's preview (then ffmpeg: yuv420p, AAC, faststart)
+npm run render -- Film3 --out webcockpit-film3   # film 3's master and its films
 npm run render -- Balloons --out balloon-film-r4   # the balloon film (manuscript-balloons.md), with its YouTube 4K file
 npm run render -- Character --out character-film-r1   # the Character pane film (manuscript-character.md)
 npm run render -- Part1              # the same for part 1 alone
