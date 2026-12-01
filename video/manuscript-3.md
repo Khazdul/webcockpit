@@ -1,6 +1,6 @@
 # Presentation film 3 — manuscript
 
-Draft 2 (2026-12-01), with the owner's answers to draft 1 (draft 1 was
+Draft 3 (2026-12-01): Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
 given in the session, not committed). A general film of the whole client
 as it stands at 0.31, built on film 2 (`manuscript-2.md`, 0.21): the same
 music ("Sunset Plains", 5:29.67, played once) and the same length. Times
@@ -38,6 +38,7 @@ are rebalanced to land on the music's end.
 - Comm, Group, Map and Timers switched on one by one; Group dragged to the
   dock with Border and Background; the Timers pane.
 - The font list in Settings.
+- The Mercenaries script switched on, its pane and its settings.
 - Spotlights (Rasta's PvP).
 - Create account with the recovery code.
 - The export editor, the comment and the Hall of Fame share dialog.
@@ -115,14 +116,15 @@ show the new dock), and no balloon on the tablet or the phone.
 5. Back to the desktop: the phone sleeps, the camera goes out and in to
    the monitor, which wakes on the inn's sign (take B). No cut.
 
-### 5 · Make it yours (3:10–3:40)
+### 5 · Make it yours (3:10–3:32)
 
-As film 2, a little tighter: **Profile** (`fk` → `kill wolf`, Lite form),
-caption *Open the profile to create aliases, actions and keys.*;
-**Scripts**: Almanac, **Mercenaries** on, cost 20 and autopay. Caption
-*A Lua scripting engine for anything more complex.*
+1. **Profile**: `fk` → `kill wolf` on the Lite form, closed. Caption:
+   *Open the profile to create aliases, actions and keys.*
+2. **Scripts**: the window opened and held a few seconds, nothing switched
+   on or changed (no Mercenaries, no settings, no new pane). Caption:
+   *Write your own Lua scripts for anything more complex.*
 
-### 6 · Memory and your characters (3:40–4:28)
+### 6 · Memory and your characters (3:32–4:24)
 
 1. Exit to the start page (night).
 2. **History**: Sessions, the Bree session's log player in the wolf fight,
@@ -138,7 +140,7 @@ caption *Open the profile to create aliases, actions and keys.*;
    rent and a timeline of their life.*
 6. Back.
 
-### 7 · Community (4:28–5:10)
+### 7 · Community (4:24–5:10)
 
 1. The **Community** page as an overview: the published log, Random Runes,
    the warlords, players online, the shared runs under New.
@@ -166,4 +168,4 @@ fades with the music's tail.
 
 - The phone's Comm drag: how much taller (to be judged on the take).
 - Where the time lands once recorded: act 4 grows with the phone's panes;
-  act 5 and Community give back first if the cut runs long.
+  Community and the Characters page give back first if the cut runs long.

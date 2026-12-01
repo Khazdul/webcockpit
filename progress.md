@@ -94,7 +94,7 @@
 | 88 | Sync on the game connection's end (a character write and the disconnect push at 5 s in play) | Released 0.29.1 (2026-11-30) on the owner's word; the owner verified it live (2026-11-30). ADR 0152 addendum (2026-11-30) | `docs/stages/88-sync-on-disconnect.md` |
 | 89 | A quick push when the tab closes (keepalive push of dirty small items on hidden, no pull first) | Released 0.29.2 (2026-11-30); the owner verified it live. ADR 0184 | `docs/stages/89-last-push-on-close.md` |
 | 90 | Clickable links in game output (MUME's `<link href>` in XML mode) | Done, released 0.31.0 (2026-12-01) on the owner's word; the owner verified it live. ADR 0187 | `docs/stages/90-clickable-links.md` |
-| 91 | Presentation film 3 (the whole client at 0.31; Default, dock looks, Characters, Community) | In progress (manuscript draft 2) | `docs/stages/91-presentation-film-3.md` |
+| 91 | Presentation film 3 (the whole client at 0.31; Default, dock looks, Characters, Community) | In progress (manuscript draft 3) | `docs/stages/91-presentation-film-3.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -6767,5 +6767,6 @@ Newest first.
   looks ending on Iron · Blue · Glass, one balloon after the first wolf,
   the phone's Character/Group/Comm, Characters with four invented
   characters, Community as an overview; stage file 91.
-- **Next:** the owner's approval of draft 2, then the staged characters,
+- **Draft 3:** Scripts only shown (no Mercenaries, settings or pane).
+- **Next:** the owner's approval of draft 3, then the staged characters,
   the logged-in start and the takes.

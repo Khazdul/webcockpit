@@ -1,6 +1,6 @@
 # Stage 91 — Presentation film 3
 
-Status: **In progress** (manuscript draft 2, 2026-12-01).
+Status: **In progress** (manuscript draft 3, 2026-12-01).
 
 ## Goal
 
@@ -26,12 +26,14 @@ Pipeline: ADR 0133, `video/README.md`.
 - History's replay about 7–8 s. Spotlights removed.
 - The account as a caption only; logged in from the start.
 - Characters: Gittan plus four invented characters of mixed races.
+- Scripts: the window only shown under a caption; no Mercenaries, no
+  settings, no script pane.
 - Community as an overview; no export editor or Hall of Fame publish.
 
 ## Tasks
 
-- [x] Manuscript draft 2 (`video/manuscript-3.md`).
-- [ ] Owner's approval of draft 2.
+- [x] Manuscript drafts 2 and 3 (`video/manuscript-3.md`).
+- [ ] Owner's approval of draft 3.
 - [ ] Staged characters in the cloud fakes; logged-in start.
 - [ ] Takes: Bree and the dock, the wilds, the wolves with the balloon.
 - [ ] The device act on 0.31, with the phone's new pane sequence.
