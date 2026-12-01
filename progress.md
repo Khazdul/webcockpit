@@ -6806,3 +6806,4 @@ Newest first.
 - TRAINED is now what training moved a stat: %G − the unrounded age modifier − REROLLED (BASE without a reroll), signed, one decimal, "·" for 0. Training gives fractions and %G is rounded, so it is ±0.5. Negative is normal: training one stat up trains another down, not 1:1 (so no zero-sum constraint to sharpen it).
 - AGE was already interpolated per `help age`; unchanged. The stats footnote removed.
 - Commits: `cf02df86`, `1662d9a6`. Stage 91 continues as before.
+- **Released 0.31.1** on the owner's word ("publicera"): `v0.31.1` = `7619fbdc`, deploy green, `test:prod` 36 passed. (`git push` of main hung after the remote had updated; killed, the tag pushed alone.)
