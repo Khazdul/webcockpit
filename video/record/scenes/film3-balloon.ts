@@ -53,7 +53,7 @@ export const film3Balloon: Scene = {
     await page.keyboard.type('starlight\n', { delay: 30 });
     await sleep(700);
     const server = login.server()!;
-    const a = arrival({ to: 5.6, speed: 2, rewrite: film3Line });
+    const a = arrival({ to: 5.6, speed: 2, rewrite: film3Line }, { xmlLink: true });
     server.send('out' in a.arrive ? a.arrive.out : Buffer.alloc(0));
     await play(page, server, a.steps.map(({ at: _at, ...s }) => s as Step));
     // Panes → Default, as take A
@@ -82,6 +82,10 @@ export const film3Balloon: Scene = {
     await page.locator('.wc-input-field').focus();
     await page.mouse.move(700, 870);
     await sleep(4000);
+    if (process.env.FILM3_DEBUG) {
+      const d = await page.evaluate(() => JSON.stringify((window as unknown as { __wc: { app: { game: { timers: { snapshot(): unknown } } } } }).__wc.app.game.timers.snapshot()).slice(0, 600));
+      console.log(`  timers: ${d}`);
+    }
     const segs = SEGMENTS3.slice(FROM).map((s) => ({ seg: s, steps: segmentSteps(runs, s), ms: excerptFeed(runs, s.ex).durationMs }));
     const tail = deviceSteps3(runs).filter((s) => (s.at ?? 0) < (DEVICES.toTablet + 1.5) * 1000);
     return { server, segs, tail };

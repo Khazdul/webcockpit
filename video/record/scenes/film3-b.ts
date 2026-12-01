@@ -85,7 +85,7 @@ export const film3B: Scene = {
     await page.keyboard.type('starlight\n', { delay: 30 });
     await sleep(500);
     const server = login.server()!;
-    const a = arrival({ rewrite: film3Line });
+    const a = arrival({ rewrite: film3Line }, { xmlLink: true });
     server.send('out' in a.arrive ? a.arrive.out : Buffer.alloc(0));
     // The run fast to the sign, where act 4's phone left it (the pony never labelled).
     const runs = loadBackup(FILM_BACKUP);
@@ -258,24 +258,21 @@ export const film3B: Scene = {
     console.log(`  ${names.length} slips: ${names.map((n) => n.trim().split(/\s+/)[0]).join(', ')}`);
     if (names.length !== 5) console.warn(`  ${names.length} slips, not 5`);
     await pointer.moveTo(1180, 700);
-    await sleep(5500);
+    await sleep(7500);
     await calm(slips.filter({ hasText: 'Gittan' }).first(), 'gittan', "Gittan's page", 1.0);
     const cp = frame().locator('[data-page="character"]');
     await cp.waitFor({ timeout: 10_000 }).catch(() => console.warn("  no Gittan's page"));
     marks.mark('gittan-up', "Gittan's page");
     await pointer.moveTo(1000, 640);
-    await sleep(7500);
+    await sleep(9000);
     marks.mark('gittan-done', "Gittan's page read");
     // Portrait: the look picker, another library portrait tried, then Back (the look she had stays)
     await calm(frame().locator('[data-btn="PORTRAIT"]').first(), 'portrait', 'Portrait', 1.0);
     const lp = frame().locator('[data-page="character-look"]');
     await lp.waitFor({ timeout: 10_000 }).catch(() => console.warn('  no look picker'));
-    await sleep(1200);
-    await calm(lp.locator('.wc-looks-tabs [data-tab="lib"]').first(), 'library', 'Library', 0.8);
-    await lp.locator('.wc-looks-grid .wc-looks-it').first().waitFor({ timeout: 8000 }).catch(() => console.warn('  no library portraits'));
-    await sleep(500);
-    await calm(lp.locator('.wc-looks-grid .wc-looks-it').nth(2), 'portrait-try', 'another portrait', 1.0);
-    await sleep(2200);
+    // (owner round 2, item 4) shown only: no other portrait chosen
+    await pointer.moveTo(900, 560);
+    await sleep(3500);
     await calm(backBtn(), 'portrait-back', 'Back: the portrait she had', 0.8);
     await cp.waitFor({ timeout: 10_000 }).catch(() => {});
     await sleep(1800);
@@ -301,7 +298,7 @@ export const film3B: Scene = {
     await cy.locator('[data-box="players"]').waitFor({ timeout: 10_000 }).catch(() => console.warn('  no players online'));
     marks.mark('community-up', 'the Community page');
     await pointer.moveTo(1240, 520);
-    await sleep(9500);
+    await sleep(11000);
     const real = c.runs[0]!;
     await calm(cy.locator('.wc-cy-row', { hasText: real.title }).first(), 'watch', real.title, 0.8);
     await page.waitForURL(`**/r/${real.id}**`, { timeout: 15_000 });

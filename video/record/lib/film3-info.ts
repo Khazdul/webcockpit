@@ -131,6 +131,6 @@ export async function applyGittanInfo(page: import('@playwright/test').Page, spe
     const vitals = { hp: null, maxhp: null, mana: null, maxmana: null, mp: null, maxmp: null };
     const game = (window as unknown as { __wc: { app: { game: { applyPoll(a: unknown, m: number | null): void; applySex(s: string): void; char: { vitalsMark(): number | null } } } } }).__wc.app.game;
     game.applySex('female');
-    game.applyPoll({ info, vitals, affects: [], login: { base, rerolled: base, playedHours: 450 } }, game.char.vitalsMark());
+    game.applyPoll({ info, vitals, affects: null, login: { base, rerolled: base, playedHours: 450 } }, game.char.vitalsMark());
   }, sh);
 }

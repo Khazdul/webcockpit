@@ -49,7 +49,7 @@ export interface Film3Prep {
   weather?: boolean;
   /** Balloons on with the weather (default true; off for a take whose fast pre-play would launch some). */
   balloons?: boolean;
-  /** The dock's look the film ends act 2 on (Iron · Grey · Glass since owner round 1). */
+  /** (Unused since owner round 2: the dock stays Iron · Plain · Glass the whole film.) */
   finalDock?: boolean;
 }
 
@@ -87,7 +87,7 @@ export async function prepareFilm3(page: Page, o: Film3Prep = {}): Promise<void>
         d.profile = 'khazdul';
         d.group.npcMode = 'all';
         if (d.timers.groups.herb) d.timers.groups.herb.enabled = false;
-        d.dockLook = { theme: 'iron', color: o.finalDock ? 'grey' : 'black', border: true, background: 'glass' };
+        d.dockLook = { theme: 'iron', color: 'black', border: true, background: 'glass' };
       });
       await wc.shell.profiles.init();
       if (!(await wc.shell.profiles.get('khazdul'))) throw new Error('the bundled khazdul profile is missing');

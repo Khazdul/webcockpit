@@ -12,9 +12,8 @@
 //          Eilwen's two answers; the mercenary (10 silver refused, 1 gold,
 //          grouped); Settings: Weather effects on, Balloons on; Appearance:
 //          Paper, Teal, Black
-//   act 2  rain, heavy rain, the strike; the Map heading's Dock button:
-//          Braid, Light, Iron, the tint Blue (Glass stays); out of the West
-//          Gate; the spells (stones on the Character card)
+//   act 2  rain, heavy rain, the strike (the dock stays Iron · Plain ·
+//          Glass); out of the West Gate; the spells (stones on the card)
 //   act 3  the storm clears; the walk; the first wolf to its kill, whose
 //          balloon rises: held about 6 s on the desktop; `l` and the second
 //          wolf's `k wolf` from the `sync` marker (the device act's clock)
@@ -87,28 +86,22 @@ const UI = {
   appearance: 67.8,
   backgrounds: [
     ['#f4ecd8', 70.0],
-    ['#002b36', 73.0],
-    ['#000000', 76.0],
+    ['#002b36', 74.0],
+    ['#000000', 78.0],
   ] as const,
-  settingsClose: 77.8,
-  dockHover: 84.0,
-  dockBtn: 85.4,
-  // Braid with the tint Grey, held, then Iron (owner round 1, item 6: no Light; the dock ends Iron · Grey · Glass)
-  looks: [
-    ['theme', 'braid', 87.4],
-    ['tint', 'grey', 88.2],
-    ['theme', 'iron', 90.0],
-  ] as const,
-  dockClose: 91.8,
+  settingsClose: 80.0,
 } as const;
 
-export const SKY3 = { rain: 79.4, heavy: 81.4, strike: 83.4, strikeLeadMs: 210, clear: 102.0 } as const;
+export const SKY3 = { rain: 82.4, heavy: 85.4, strike: 88.4, strikeLeadMs: 210, clear: 102.0 } as const;
 const SKY = SKY3;
 
 export function segmentSteps(runs: Map<string, Run>, seg: Segment): Step[] {
   if (seg.staged) return seg.staged.map((s) => ({ ...s, at: 0 }));
   const f = excerptFeed(runs, seg.ex);
-  return [...f.prime.map((s) => ({ ...s, at: 0 })), ...f.steps];
+  // (owner round 2, item 2) not `Char.Name` again: the client reloads the character's timers on it,
+  // which dropped the spells just cast, so they never showed as stones on the card
+  const prime = f.prime.filter((s) => !('out' in s && s.out.includes('Char.Name')));
+  return [...prime.map((s) => ({ ...s, at: 0 })), ...f.steps];
 }
 
 async function opening(page: Page, marks: Marks, login: LoginMock, arrive: ReturnType<typeof arrival>, pointer: Pointer) {
@@ -180,7 +173,7 @@ export const film3A: Scene = {
     const login = await mockMumeLogin(page, { onLine: (l, ws) => void info.line(l, ws) });
     const runs = loadBackup(FILM_BACKUP);
     const tail = deviceSteps3(runs).filter((s) => (s.at ?? 0) < (DEVICES.toTablet + 1.5) * 1000);
-    return { info, login, arrival: arrival({ to: 5.6, speed: 2, rewrite: film3Line }), tail, segments: SEGMENTS3.map((s) => ({ seg: s, steps: segmentSteps(runs, s) })) };
+    return { info, login, arrival: arrival({ to: 5.6, speed: 2, rewrite: film3Line }, { xmlLink: true }), tail, segments: SEGMENTS3.map((s) => ({ seg: s, steps: segmentSteps(runs, s) })) };
   },
 
   async run({ page, marks }, state) {
@@ -274,26 +267,8 @@ export const film3A: Scene = {
       marks.mark('settings-closed', 'Settings closes');
       await pointer.moveTo(800, 560);
 
-      // The dock's looks from the Map heading's Dock button: Braid, Light, Iron, then the tint Blue
-      const map = page.locator('.wc-pane[data-pane="map"]').first();
-      const mbx = await map.boundingBox();
-      if (mbx) await pointer.hoverPoint(mbx.x + mbx.width * 0.4, mbx.y + 8, T(UI.dockHover));
-      const dockBtn = map.locator('.wc-pane-btn-dock').first();
-      await dockBtn.waitFor({ state: 'visible', timeout: 2500 }).catch(() => console.warn('  no Dock button on Map'));
-      marks.markAt(await pointer.clickAt(dockBtn, T(UI.dockBtn), { quick: true }), 'dock-popup', 'Dock look');
-      const pop = page.locator('.wc-pop-dock');
-      await pop.waitFor({ timeout: 3000 }).catch(() => console.warn('  no Dock popup'));
-      await sleep(300);
-      for (const [kind, v, at] of UI.looks) {
-        const el = kind === 'theme' ? pop.locator(`.wc-dk-row[data-row="theme"] button.wc-dk-sg[data-value="${v}"]`) : pop.locator(`button.wc-dk-sw[data-tint="${v}"]`);
-        marks.markAt(await pointer.clickAt(el.first(), T(at), { quick: true }), 'look', v);
-      }
-      await until(T(UI.dockClose));
-      await close();
-      const look = await page.evaluate(() => JSON.stringify((window as unknown as { __wc: { settings: { get(): { dockLook: unknown } } } }).__wc.settings.get().dockLook));
-      console.log(`  the dock: ${look}`);
-      marks.mark('dock-done', 'the dock Iron · Blue · Glass');
-      await pointer.hoverAt(page.locator('.wc-input-field'), T(UI.dockClose + 2.0));
+      // (owner round 2, item 3: no dock looks; the dock stays Iron · Plain · Glass)
+      await pointer.hoverAt(page.locator('.wc-input-field'), T(UI.settingsClose + 2.0));
     })();
 
     const sky = (async () => {

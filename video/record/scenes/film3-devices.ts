@@ -153,7 +153,7 @@ function devicesScene(device: Device): Scene {
       await sleep(800);
       const ws = server as WebSocketRoute | null;
       if (!ws) throw new Error('the client never opened its socket');
-      const a = arrival({ rewrite: film3Line });
+      const a = arrival({ rewrite: film3Line }, { xmlLink: true });
       ws.send('out' in a.arrive ? a.arrive.out : Buffer.alloc(0));
       await sleep(500);
       // Film 2's act 1 talk (staged, invented names; Gittan's reply too), so Messages holds it later as on the desktop

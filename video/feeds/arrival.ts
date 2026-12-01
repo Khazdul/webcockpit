@@ -23,7 +23,13 @@ import { BREE_RUN, FILM_BACKUP, noPonyLabel } from './film.ts';
 export const ARRIVAL_EXCERPT: Excerpt = { run: BREE_RUN, from: 0.5, to: 8.5, dropCmds: [/^change width/], rewrite: noPonyLabel };
 
 /** MUME's notice after the room on a (re)connect, from the owner's Cockpit log (2026-09-26). */
-const DISCORD = 'MUME has a community _Discord_ channel that you can reach at \x1b[33mhttps://discord.gg/XkZN55am9a\x1b[0m';
+const DISCORD_URL = 'https://discord.gg/XkZN55am9a';
+const DISCORD = `MUME has a community _Discord_ channel that you can reach at \x1b[33m${DISCORD_URL}\x1b[0m`;
+/**
+ * The same notice as MUME sends it in XML mode (stage 90, ADR 0187): the
+ * client's `<xml>` switch first, the address in a `<link>` tag (film 3).
+ */
+const DISCORD_XML = `<xml>MUME has a community _Discord_ channel that you can reach at <link href="${DISCORD_URL}">\x1b[33m${DISCORD_URL}\x1b[0m</link>`;
 
 export interface Arrival {
   /** At once after the password: the GMCP before the run and the staged room. */
@@ -35,7 +41,7 @@ export interface Arrival {
 }
 
 /** `o` changes the excerpt that plays on (take A ends it before `lead pony` and plays it faster). */
-export function arrival(o: Partial<Excerpt> = {}): Arrival {
+export function arrival(o: Partial<Excerpt> = {}, x: { xmlLink?: boolean } = {}): Arrival {
   const runs = loadBackup(FILM_BACKUP);
   const run = runs.get(BREE_RUN)!;
   const feed = excerptFeed(runs, { ...ARRIVAL_EXCERPT, ...o });
@@ -54,7 +60,7 @@ export function arrival(o: Partial<Excerpt> = {}): Arrival {
       people = (JSON.parse(l.body.slice('\x1bGMCP Room.Chars.Set '.length)) as { desc: string }[]).map((c) => c.desc);
     }
   }
-  const text = ['', `\x1b[32m${room}\x1b[0m`, ...people, `Exits: ${exits}.`, '', DISCORD, '', '', '![>'];
+  const text = ['', `\x1b[32m${room}\x1b[0m`, ...people, `Exits: ${exits}.`, '', x.xmlLink ? DISCORD_XML : DISCORD, '', '', '![>'];
   const arrive: Step = { out: Buffer.concat([...feed.prime.map((s) => ('out' in s ? s.out : Buffer.alloc(0))), ...text.map(lineBytes)]) };
   return { arrive, steps: feed.steps, from: ARRIVAL_EXCERPT.from };
 }
