@@ -52,6 +52,8 @@ export interface DeviceSchedule {
   back: number;
   backS: number;
   end: number;
+  /** The desktop's picture keeps playing (dimming) after it is left, to this s: film 3 (its balloon flies on). */
+  desktopRunsTo?: number;
 }
 
 /**
@@ -76,4 +78,6 @@ export const DEVICES3 = {
   commClose: 55.4,
   back: 56.6,
   end: 56.6 + DEVICES.backS,
+  /** (owner round 3, item 1) the desktop and its balloon move on until the camera is in on the tablet */
+  desktopRunsTo: DEVICES.tabletIn + 1.6,
 } as const;

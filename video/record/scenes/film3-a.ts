@@ -20,6 +20,8 @@
 //
 // Staged: the weather, the mercenary's arrival line, the Comm lines
 // (invented names; their looks in the film's fakes: record/lib/film3-cloud.ts).
+import { writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import type { Locator, Page } from '@playwright/test';
 import { type DevWindow, type Step, lineBytes, play, sleep } from '../../../scripts/lib/mume-feed.ts';
 import { DEVICES3 as DEVICES } from '../../src/devices.ts';
@@ -40,6 +42,13 @@ import type { Marks } from '../lib/timeline.ts';
 import { deviceSteps3 } from './film3-devices.ts';
 
 const SEED = 20261201;
+
+/** The cockpit's cell (CSS px) at 1600 × 900. */
+const CELL = { w: 10, h: 900 / 49 } as const;
+/** The right dock's width (cells): Default's 50 less two (owner round 3, item 5). */
+export const DOCK_W = 48;
+/** Take A's layout once Comm is back and folded, which the later desktop takes start from. */
+export const LAYOUT_FILE = fileURLToPath(new URL('../../public/recordings/film3-a.layout.json', import.meta.url));
 
 interface Segment {
   name: string;
@@ -86,10 +95,14 @@ const UI = {
   appearance: 67.8,
   backgrounds: [
     ['#f4ecd8', 70.0],
-    ['#002b36', 74.0],
-    ['#000000', 78.0],
+    ['#000000', 74.0],
   ] as const,
-  settingsClose: 80.0,
+  settingsClose: 76.0,
+  // Comm out of the right dock to float, to the top dock, back to its place; its chat list folded (owner round 3)
+  commFloat: 78.0,
+  commTop: 82.4,
+  commBack: 86.8,
+  commFold: 91.0,
 } as const;
 
 export const SKY3 = { rain: 82.4, heavy: 85.4, strike: 88.4, strikeLeadMs: 210, clear: 102.0 } as const;
@@ -208,6 +221,13 @@ export const film3A: Scene = {
       await def.waitFor({ state: 'visible', timeout: 3000 }).catch(() => console.warn('  no Default in Panes'));
       await sleep(350);
       marks.markAt(await pointer.clickAt(def, T(UI.default), { quick: true }), 'default', 'Default');
+      // the right dock two cells narrower than Default's (owner round 3, item 5), in the same moment
+      await page.evaluate((w) => {
+        const wc = (window as unknown as { __wc: { settings: { update(fn: (d: { layout: { docks: { right: { tracks: { size: number }[] } } } }) => void): void } } }).__wc;
+        wc.settings.update((d) => {
+          for (const t of d.layout.docks.right.tracks) t.size = w;
+        });
+      }, DOCK_W);
       await sleep(300);
       await close();
       const ons = await page.evaluate(() => {
@@ -268,7 +288,58 @@ export const film3A: Scene = {
       await pointer.moveTo(800, 560);
 
       // (owner round 2, item 3: no dock looks; the dock stays Iron · Plain · Glass)
-      await pointer.hoverAt(page.locator('.wc-input-field'), T(UI.settingsClose + 2.0));
+      // Comm: out of the right dock to float, then to the top dock, then back to its place in the right dock
+      const cmPane = (): Locator => page.locator('.wc-pane[data-pane="comm"]').first();
+      const grab = async (at: number): Promise<void> => {
+        const bx = (await cmPane().boundingBox())!;
+        await pointer.hoverPoint(bx.x + Math.min(bx.width * 0.35, 120), bx.y + CELL.h * 0.5, T(at) - 900);
+      };
+      const where = async (): Promise<string> =>
+        page.evaluate(() => {
+          const l = (window as unknown as { __wc: { settings: { get(): { layout: { docks: Record<string, { tracks: { items: { id?: string }[] }[] }>; floating: { id: string }[] } } } } }).__wc.settings.get().layout;
+          for (const [k, d] of Object.entries(l.docks)) if (d.tracks.some((t) => t.items.some((i) => i.id === 'comm'))) return k;
+          return l.floating.some((f) => f.id === 'comm') ? 'floating' : '?';
+        });
+      type Tracks = { tracks: { items: { id?: string; desired?: number }[] }[] };
+      const commDesired = await page.evaluate(() => {
+        const r = (window as unknown as { __wc: { settings: { get(): { layout: { docks: { right: { tracks: { items: { id?: string; desired?: number }[] }[] } } } } } } }).__wc.settings.get().layout.docks.right;
+        for (const t of r.tracks) for (const i of t.items) if (i.id === 'comm') return i.desired ?? null;
+        return null;
+      });
+      await grab(UI.commFloat);
+      marks.markAt(await pointer.dragTo(640, 360, T(UI.commFloat), { ms: 1300, holdMs: 400 }), 'comm-float', 'Comm floats');
+      await sleep(400);
+      console.log(`  Comm: ${await where()}`);
+      await grab(UI.commTop);
+      marks.markAt(await pointer.dragTo(800, 3, T(UI.commTop), { ms: 1300, holdMs: 600 }), 'comm-top', 'Comm in the top dock');
+      await sleep(400);
+      console.log(`  Comm: ${await where()}`);
+      await grab(UI.commBack);
+      // back under the map, at the right dock's foot
+      marks.markAt(await pointer.dragTo(1460, 880, T(UI.commBack), { ms: 1500, holdMs: 700 }), 'comm-back', 'Comm back in the right dock');
+      // at the height it had before (a drop gives it the room at the dock's foot)
+      if (commDesired !== null)
+        await page.evaluate((h) => {
+          const wc = (window as unknown as { __wc: { settings: { update(fn: (d: { layout: { docks: { right: Tracks } } }) => void): void } } }).__wc;
+          wc.settings.update((d) => {
+            for (const t of d.layout.docks.right.tracks) for (const i of t.items) if (i.id === 'comm') i.desired = h;
+          });
+        }, commDesired);
+      await sleep(500);
+      const order = await page.evaluate(() => JSON.stringify((window as unknown as { __wc: { settings: { get(): { layout: { docks: { right: unknown } } } } } }).__wc.settings.get().layout.docks.right));
+      console.log(`  right dock: ${order}`);
+      // its chat list folded away (the handle at the list's edge)
+      const handle = cmPane().locator('.wc-cm-handle').first();
+      await handle.waitFor({ state: 'visible', timeout: 2000 }).catch(() => console.warn('  no chat list handle'));
+      marks.markAt(await pointer.clickAt(handle, T(UI.commFold)), 'comm-fold', 'the chat list folded');
+      await sleep(600);
+      // the layout as it now stands, for the later takes (film3-balloon, film3-b)
+      const layout = await page.evaluate(() => {
+        const st = (window as unknown as { __wc: { settings: { get(): { layout: unknown; comm: unknown } } } }).__wc.settings.get();
+        return JSON.stringify({ layout: st.layout, comm: st.comm });
+      });
+      writeFileSync(LAYOUT_FILE, layout);
+      await pointer.hoverAt(page.locator('.wc-input-field'), T(UI.commFold + 1.5));
     })();
 
     const sky = (async () => {

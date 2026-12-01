@@ -153,6 +153,11 @@ const ASLEEP = 0.93;
 /** The screen's darkness (0 lit, 1 black) and the moment it shows (null: live). */
 function screenState(t: number, d: Dev, sched: DeviceSchedule): { dark: number; frozenAt: number | null; live: number } {
   const [from, to] = liveOf(sched)[d];
+  // a desktop left that keeps playing (film 3): it dims as usual, its picture moves on
+  if (d === 'desktop' && sched.desktopRunsTo !== undefined && t >= to && t < sched.desktopRunsTo) {
+    const dark = interpolate(t, [to + HOLD_S, to + HOLD_S + SLEEP_S], [0, ASLEEP], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.inOut(Easing.quad) });
+    return { dark, frozenAt: null, live: interpolate(t, [to, to + HOLD_S + SLEEP_S], [1, 0], { extrapolateRight: 'clamp' }) };
+  }
   if (t < from) return { dark: 1, frozenAt: from, live: 0 };
   if (t < to) return { dark: from === -Infinity ? 0 : interpolate(t, [from, from + WAKE_S], [1, 0], { extrapolateRight: 'clamp' }), frozenAt: null, live: 1 };
   const dark = interpolate(t, [to + HOLD_S, to + HOLD_S + SLEEP_S], [0, ASLEEP], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp', easing: Easing.inOut(Easing.quad) });

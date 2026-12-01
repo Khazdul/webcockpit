@@ -98,3 +98,16 @@ export async function prepareFilm3(page: Page, o: Film3Prep = {}): Promise<void>
   );
   await page.waitForTimeout(600);
 }
+
+/** Take A's layout and Comm settings after its Comm moves (`film3-a.layout.json`), into the page's settings. */
+export async function applyTakeALayout(page: Page, file: string): Promise<void> {
+  const saved = JSON.parse(readFileSync(file, 'utf8')) as { layout: unknown; comm: unknown };
+  await page.evaluate((v) => {
+    const wc = (window as unknown as { __wc: { settings: { update(fn: (d: { layout: unknown; comm: unknown }) => void): void } } }).__wc;
+    wc.settings.update((d) => {
+      d.layout = v.layout;
+      d.comm = v.comm;
+    });
+  }, saved);
+  await page.waitForTimeout(500);
+}

@@ -20,11 +20,11 @@ import { FILM_BACKUP, film3Line } from '../../feeds/film.ts';
 import { CLEAR_NIGHT, FILM_NIGHT, freshStart } from '../lib/film-state.ts';
 import { film3Server, serveFilm3 } from '../lib/film3-cloud.ts';
 import { applyGittanInfo, infoResponder } from '../lib/film3-info.ts';
-import { prepareFilm3 } from '../lib/film3-state.ts';
+import { applyTakeALayout, prepareFilm3 } from '../lib/film3-state.ts';
 import { mockMumeLogin } from '../lib/mume-login.ts';
 import { excerptFeed, loadBackup } from '../lib/run-feed.ts';
 import type { Scene } from '../lib/scene.ts';
-import { MERC_PROMPT, SEGMENTS3, film3Page, segmentSteps } from './film3-a.ts';
+import { LAYOUT_FILE, MERC_PROMPT, SEGMENTS3, film3Page, segmentSteps } from './film3-a.ts';
 import { deviceSteps3 } from './film3-devices.ts';
 
 /** The take's first frame is this long before the walk (film s). */
@@ -72,6 +72,8 @@ export const film3Balloon: Scene = {
       await sleep(150);
     }
     info.spelled(true);
+    // take A's layout after its Comm moves (the chat list folded): after the chat was opened
+    await applyTakeALayout(page, LAYOUT_FILE);
     await applyGittanInfo(page, true);
     await page.evaluate(async (pin) => {
       const w = window as unknown as DevWindow;
@@ -87,7 +89,9 @@ export const film3Balloon: Scene = {
       console.log(`  timers: ${d}`);
     }
     const segs = SEGMENTS3.slice(FROM).map((s) => ({ seg: s, steps: segmentSteps(runs, s), ms: excerptFeed(runs, s.ex).durationMs }));
-    const tail = deviceSteps3(runs).filter((s) => (s.at ?? 0) < (DEVICES.toTablet + 1.5) * 1000);
+    // the desktop's game on to the camera's move in on the tablet (only the game's output once the tablet has it)
+    const runTo = (DEVICES.desktopRunsTo ?? DEVICES.toTablet) + 0.6;
+    const tail = deviceSteps3(runs).filter((s) => (s.at ?? 0) < runTo * 1000 && ((s.at ?? 0) < DEVICES.toTablet * 1000 || 'out' in s));
     return { server, segs, tail };
   },
 
@@ -131,7 +135,7 @@ export const film3Balloon: Scene = {
     await clock.until(syncAt);
     mark('sync', 'run 119 s: the device act');
     await playOn(state.tail as Step[], syncAt, 70);
-    await clock.until(syncAt + (DEVICES.toTablet + 1.5) * 1000);
+    await clock.until(syncAt + ((DEVICES.desktopRunsTo ?? DEVICES.toTablet) + 1.0) * 1000);
     mark('active-end', 'the take');
   },
 };

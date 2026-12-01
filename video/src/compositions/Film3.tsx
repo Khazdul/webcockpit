@@ -161,6 +161,7 @@ export function Film3({ a, balloon, tablet, phone, b }: Film3Props) {
       {/* acts 1-3 (owner round 1, items 1-5): top left in the game, clear of the dock */}
       <LowerThird {...span(m('segment', 'eilwen') + 5.4, m('segment', 'merc-group') + 3.0)} top={56} text={['Your character, your group,', 'the map and your conversations –', 'each in a pane of its own.']} />
       <LowerThird {...span(m('settings') + 0.4, m('settings-closed') + 0.3)} top={56} text="Customise colours, weather and more." />
+      <LowerThird {...span(m('comm-float') - 1.2, m('comm-fold') + 1.6)} top={56} text={['Panes can float as windows or dock', 'along any side of the screen.']} />
       <LowerThird {...span(m('segment', 'casts') + 2.0, m('segment', 'casts') + 7.5)} top={56} text={['Spells, buffs, debuffs and more are', 'shown as runes on your character.']} />
       {/* act 5 on: bottom left (Profile, Scripts and the start menu) */}
       <LowerThird {...span(mb('profile-caption'), mb('profile-closed') + 0.2)} text="Open the profile to create aliases, actions and keys." />

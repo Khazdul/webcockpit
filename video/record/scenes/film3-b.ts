@@ -21,8 +21,8 @@ import { BREE_RUN, FILM_BACKUP, film3Line } from '../../feeds/film.ts';
 import { applyGittanInfo, infoResponder } from '../lib/film3-info.ts';
 import type { CommunityFakes } from '../lib/community.ts';
 import { film3Server, seedCharacters, serveFilm3 } from '../lib/film3-cloud.ts';
-import { prepareFilm3 } from '../lib/film3-state.ts';
-import { film3Page } from './film3-a.ts';
+import { applyTakeALayout, prepareFilm3 } from '../lib/film3-state.ts';
+import { LAYOUT_FILE, film3Page } from './film3-a.ts';
 import { CLEAR_NIGHT, FILM_NIGHT, FILM_SKY, freshStart } from '../lib/film-state.ts';
 import { filmUi } from '../lib/film-ui.ts';
 import { Pointer, seeded } from '../lib/mouse.ts';
@@ -64,6 +64,7 @@ export const film3B: Scene = {
     // the Default panes and the dock as act 2 leaves it (Iron · Blue · Glass), weather and balloons on
     await prepareFilm3(page, { defaultLayout: true, weather: true, finalDock: true, balloons: false });
     await seedCharacters(page, ['Durgin', 'Linnadhel', 'Tobold', 'Grubnak']);
+    await applyTakeALayout(page, LAYOUT_FILE);
     await page.evaluate(() => {
       const wc = (window as unknown as { __wc: { settings: { update(fn: (d: { windows: Record<string, unknown> }) => void): void } } }).__wc;
       // the windows a little shorter than their default, so the lower thirds sit below them (cells)
@@ -258,22 +259,41 @@ export const film3B: Scene = {
     console.log(`  ${names.length} slips: ${names.map((n) => n.trim().split(/\s+/)[0]).join(', ')}`);
     if (names.length !== 5) console.warn(`  ${names.length} slips, not 5`);
     await pointer.moveTo(1180, 700);
-    await sleep(7500);
+    await sleep(5000);
     await calm(slips.filter({ hasText: 'Gittan' }).first(), 'gittan', "Gittan's page", 1.0);
     const cp = frame().locator('[data-page="character"]');
     await cp.waitFor({ timeout: 10_000 }).catch(() => console.warn("  no Gittan's page"));
     marks.mark('gittan-up', "Gittan's page");
     await pointer.moveTo(1000, 640);
-    await sleep(9000);
+    await sleep(6500);
     marks.mark('gittan-done', "Gittan's page read");
     // Portrait: the look picker, another library portrait tried, then Back (the look she had stays)
     await calm(frame().locator('[data-btn="PORTRAIT"]').first(), 'portrait', 'Portrait', 1.0);
     const lp = frame().locator('[data-page="character-look"]');
     await lp.waitFor({ timeout: 10_000 }).catch(() => console.warn('  no look picker'));
-    // (owner round 2, item 4) shown only: no other portrait chosen
-    await pointer.moveTo(900, 560);
-    await sleep(3500);
-    await calm(backBtn(), 'portrait-back', 'Back: the portrait she had', 0.8);
+    // (owner round 3, item 2) the library browsed, nothing chosen: the pointer over a row of portraits, a scroll, another row
+    await sleep(900);
+    await calm(lp.locator('.wc-looks-tabs [data-tab="lib"]').first(), 'library', 'Library', 0.8);
+    const items = lp.locator('.wc-looks-grid .wc-looks-it');
+    await items.first().waitFor({ timeout: 8000 }).catch(() => console.warn('  no library portraits'));
+    await sleep(600);
+    for (const i of [0, 1, 2, 3, 4, 5, 6]) {
+      await pointer.hoverAt(items.nth(i), Date.now() + 450, { quick: true }).catch(() => {});
+      await sleep(150);
+    }
+    for (let i = 0; i < 8; i++) {
+      await page.mouse.wheel(0, 90);
+      await sleep(220);
+    }
+    await sleep(500);
+    const n = await items.count();
+    for (const i of [Math.min(n - 1, 30), Math.min(n - 1, 31), Math.min(n - 1, 32), Math.min(n - 1, 33)]) {
+      await pointer.hoverAt(items.nth(i), Date.now() + 500, { quick: true }).catch(() => {});
+      await sleep(200);
+    }
+    marks.mark('portrait-browsed', 'the library browsed');
+    await sleep(500);
+    await calm(backBtn(), 'portrait-back', 'Back: nothing chosen', 0.8);
     await cp.waitFor({ timeout: 10_000 }).catch(() => {});
     await sleep(1800);
     // Runs: her sessions in History (none opened)
@@ -281,7 +301,7 @@ export const film3B: Scene = {
     await frame().locator('.wc-hist .wc-lk-tr').first().waitFor({ timeout: 10_000 }).catch(() => console.warn('  no runs list'));
     marks.mark('runs-up', "Gittan's runs");
     await pointer.moveTo(1150, 700);
-    await sleep(7000);
+    await sleep(5000);
     marks.mark('runs-done', 'the runs read');
     await calm(backBtn(), 'runs-back', "Back to Gittan's page", 0.8);
     await sleep(900);
@@ -298,7 +318,7 @@ export const film3B: Scene = {
     await cy.locator('[data-box="players"]').waitFor({ timeout: 10_000 }).catch(() => console.warn('  no players online'));
     marks.mark('community-up', 'the Community page');
     await pointer.moveTo(1240, 520);
-    await sleep(11000);
+    await sleep(8000);
     const real = c.runs[0]!;
     await calm(cy.locator('.wc-cy-row', { hasText: real.title }).first(), 'watch', real.title, 0.8);
     await page.waitForURL(`**/r/${real.id}**`, { timeout: 15_000 });
@@ -330,7 +350,7 @@ export const film3B: Scene = {
     if (await death.count().catch(() => 0)) {
       await calm(death, 'watch-death', 'a death on the rail', 1.0);
     } else console.warn('  no death marker on the rail');
-    await sleep(8500);
+    await sleep(7000);
     await calm(page.locator('.wc-watch-page .wc-lk-back').first(), 'watch-back', 'Back', 0.8);
     await page.locator('.wc-watch-page').waitFor({ state: 'detached', timeout: 15_000 }).catch(() => console.warn('  the watch page stays'));
     await page.locator('.wc-start .wc-cy').first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => console.warn('  no Community page after Back'));
