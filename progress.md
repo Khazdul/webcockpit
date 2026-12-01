@@ -6820,4 +6820,4 @@ Newest first.
 - Full-quality takes and `npm run render -- Film3 --out webcockpit-film3`: master, HEVC, 4K YouTube, h264, plus a 720p copy; manuscript draft 10; ADR 0133 addendum.
 - Open: the real-time takes were recorded on battery (15–18 fps captured); re-record on mains if the owner finds the text scrolling uneven.
 
-- **Owner, after 0.31.1:** no decimals on TRAINED (false precision): whole points again, signed, "·" for 0; AGE keeps one decimal. Not yet released.
+- **Owner, after 0.31.1:** no decimals on TRAINED (false precision): whole points again, signed, "·" for 0; AGE keeps one decimal. **Released 0.31.2** ("publicera"): `v0.31.2` = `b688c6b4`, deploy green, `test:prod` 36 passed.
