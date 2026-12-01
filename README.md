@@ -7,7 +7,7 @@ page connects straight to MUME. It is the browser sibling of
 aims for tt++-level features and latency.
 
 <p align="center">
-<img alt="A fight in Tharbad: the game text, the character card, the map and the chats" src="docs/img/hero.jpg" />
+<img alt="A fight on Hill Road in Bree: the game text and the right dock with the Character card, Group, the map and Comm" src="docs/img/hero.jpg" />
 </p>
 
 <p align="center">
@@ -21,8 +21,8 @@ aims for tt++-level features and latency.
 - **Nothing to install.** Open a link and play; the browser connects
   straight to MUME, with nothing in between.
 - **Panes driven by GMCP:** a character card, spell timers, group,
-  chats, the map and live XP statistics. Dock them on any side or let
-  them float.
+  chats, the map and live XP statistics, docked down the right side
+  from the start. Dock them on any side or let them float.
 - **A map** that reads MMapper files and follows you as you move.
 - **MUME's sky and weather in real time** over the whole client: sun
   and moon on the game clock, rain, fog, lightning and snow.
@@ -42,7 +42,7 @@ with a layout made for the thumb. Real play needs a computer.
 <div align="center">
 <img width="190" alt="A fight on a phone" src="docs/img/phone-game.jpg" />
 <img width="190" alt="A chat on a phone" src="docs/img/phone-chat.jpg" />
-<img width="190" alt="Spell timers on a phone" src="docs/img/phone-timers.jpg" />
+<img width="190" alt="The Character card on a phone" src="docs/img/phone-character.jpg" />
 </div>
 
 To run it locally you need [Node.js](https://nodejs.org) 24 or newer:
@@ -67,16 +67,21 @@ keyboard.
 
 **Connection.** The browser talks to `wss://mume.org/ws-play/`
 directly, with full GMCP and a keep-alive that shows your round-trip
-time. Nobody in between sees your password.
+time. Nobody in between sees your password. MUME's links in the game
+text can be clicked.
 
-**Panes.** Character, Spells, Group, Communication, Map and the live
-Statistics of the run. Dock them on any side, in several columns or
-rows, or let them float over the game. Each can be resized, reordered
-and toggled, and has its own colour, border and frosted or clear
-background.
+**Panes and docks.** Character, Spells, Group, Communication, Map and
+the live Statistics of the run. A new player starts with Character,
+Group, Map and Comm docked down the right side. A dock is one unit with
+its own look: three themes (engraved Iron, leather Braid and Light),
+a colour, a border and a glass, themed or clear background. Dock panes
+on any side, in several columns or rows, or let them float over the
+game with their own colour, frame and glass. Default brings the first
+layout back, and up to three layouts of your own are saved by name.
 
-**Character.** A card with your portrait and level, your vitals, mood
-and position, and tabs for stats and lore.
+**Character.** A card with your portrait and level, your vitals, mood,
+position and OB, DB, PB and armour, your spells and charmies as small
+stones, and tabs for stats and lore.
 
 **Comm and Statistics.** Comm is a conversation pane: the public
 channels you pick, your group, and one chat per person, with search and
@@ -94,11 +99,12 @@ you keep playing, and each has a command (`#profile`, `#settings` and so
 on) that a macro can bind.
 
 **Appearance.** Fifteen bundled monospace fonts, font size, padding,
-the ANSI palette and the cursor. Changes apply immediately.
+the ANSI palette and the cursor, and the docks' look in Settings →
+Docks. Changes apply immediately.
 
 <div align="center">
 <img width="400" alt="Start page at sunrise" src="docs/img/startpage.jpg" />
-<img width="400" alt="Appearance options on a paper background" src="docs/img/appearance.jpg" />
+<img width="400" alt="The Paper background with the docks in Light and Settings open on Docks" src="docs/img/appearance.jpg" />
 </div>
 
 **Profiles.** Actions, aliases, highlights, macros, substitutes, gags,
@@ -132,7 +138,7 @@ to show. The drawing runs in a worker, so text and keys are never
 slowed.
 
 <div align="center">
-<img width="400" alt="The map outside Bree" src="docs/img/map.jpg" />
+<img width="400" alt="The Map pane in Bree" src="docs/img/map.jpg" />
 <img width="400" alt="A clear night over the map" src="docs/img/weather-night.jpg" />
 <img width="400" alt="Lightning in heavy rain" src="docs/img/weather-lightning.jpg" />
 <img width="400" alt="Balloons on a clear day" src="docs/img/weather-balloons.jpg" />

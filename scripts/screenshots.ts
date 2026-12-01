@@ -15,7 +15,12 @@
 //   text is the owner's real runs. The takes are not in git: record them
 //   first (`cd video && npm run record -- <take>`). JPEG, 1600 px wide,
 //   or the pane or phone alone at its own size.
-// - `lua-editor`, which no film shows: the browser shot below.
+// - Browser shots: `lua-editor`, and (since 2026-12-01, when the films
+//   no longer showed the new-player layout of stage 87) the game pictures
+//   `hero`, `character-pane`, `comm-pane`, `map`, `weather-night`,
+//   `weather-lightning`, `appearance` and the phone's `phone-game`,
+//   `phone-chat` and `phone-character` (`readmeGame`, `readmePhone`): an
+//   empty profile, so the right dock as a new player gets it. JPEG.
 //
 // The browser shots start the dev server on WC_SHOT_PORT (default 5188)
 // unless one answers there already, and drive Chromium at 1600×900 CSS px,
@@ -48,9 +53,12 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { type Browser, type BrowserContext, type Locator, type Page, chromium, firefox as firefoxType } from '@playwright/test';
+import { type Browser, type BrowserContext, type Locator, type Page, type WebSocketRoute, chromium, firefox as firefoxType } from '@playwright/test';
 import {
   DAY,
+  GMCP,
+  IAC,
+  WILL,
   type Fight,
   NIGHT,
   type Pin,
@@ -170,23 +178,10 @@ interface Frame {
 }
 
 const FRAMES: Record<string, Frame> = {
-  // The fight in the Tharbad bakery: the game text, the Character card, the map and Comm.
-  hero: { take: 'character-tour', t: 118 },
-  'phone-game': { take: 'devices-phone', t: 10, native: true },
-  'phone-chat': { take: 'devices-phone', t: 40, native: true },
-  'phone-timers': { take: 'devices-phone', t: 44, native: true },
-  // The floating Character card on its Status tab, and the floating Comm pane with Eilwen's chat.
-  'character-pane': { take: 'character-tour', t: 39, crop: '560:444:386:308' },
-  'comm-pane': { take: 'film2-a', t: 44.2, crop: '664:462:1246:22' },
   // The start page at sunrise, logged in.
   startpage: { take: 'film2-b', t: 160 },
-  // Settings' Appearance tab on the Paper background.
-  appearance: { take: 'film2-a', t: 72 },
   // The Scripts window on the mercenary tracker.
   scripts: { take: 'film2-b', t: 34 },
-  map: { take: 'film2-a', t: 113 },
-  'weather-night': { take: 'film2-a', t: 122 },
-  'weather-lightning': { take: 'film2-a', t: 83.4 },
   'weather-balloons': { take: 'balloons-fountain', t: 45 },
   spotlights: { take: 'film2-b', t: 54 },
   // A Hall of Fame run on its watch page.
@@ -225,7 +220,7 @@ async function gameplay(
   await weather(page);
   await jump(page, { ...SCENE, ...pin(Date.now()) });
   const png = await then(page);
-  await shot(page, name, png ?? undefined);
+  if (png !== SKIP) await shot(page, name, png ?? undefined);
   await ctx.close();
 }
 
@@ -406,7 +401,151 @@ async function exportEditor(browser: Browser, name: string, player?: string): Pr
   await c2.close();
 }
 
+// ------------------------------------------------------------ the README's game shots
+
+/**
+ * Rasta's whole Character card: his vitals (the login feed has none) and a
+ * `stat` answer for the Status shields, read as the player's own `stat`.
+ */
+const CARD_STEPS: Step[] = [
+  {
+    out: gmcpBytes(
+      `Char.Vitals ${JSON.stringify({ hp: 172, 'hp-string': 'Healthy', maxhp: 172, mana: 40, 'mana-string': 'Full', maxmana: 40, mp: 131, 'mp-string': 'Rested', maxmp: 131, xp: 5_770_000, tp: 41_500, alertness: 'normal', mood: 'brave', 'spell-effort': 'normal', position: 'standing', wimpy: 30 })}`,
+    ),
+  },
+  { cmd: 'stat' },
+  {
+    out: Buffer.concat([
+      lineBytes('OB: 92%, DB: 38%, PB: 71%, Armour: 44%. Wimpy: 30. Mood: brave.'),
+      lineBytes('Needed: 20,000 xp, 500 tp. Gold: 82. Alert: normal.'),
+      lineBytes(''),
+      lineBytes('*=>'),
+    ]),
+  },
+];
+
+/** A README picture of the client in the new-player layout: the gameplay feed with the card filled in, then `then`. */
+function readmeGame(
+  b: Browser,
+  name: string,
+  pin: (now: number) => Pin,
+  then: (page: Page) => Promise<void | Buffer>,
+  o: { fight?: Fight; extra?: Step[] } = {},
+): Promise<void> {
+  return gameplay(
+    b,
+    name,
+    pin,
+    async (page) => {
+      await page.mouse.move(5, VIEWPORT.height * 0.5);
+      await sleep(2500);
+      const png = await then(page);
+      // JPEG at 1600 px wide, as the film frames were.
+      const big = png ?? (await page.screenshot());
+      const tmp = `${TMP}${name}.png`;
+      writeFileSync(tmp, big);
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', "scale='min(1600,iw)':-2:flags=lanczos", '-q:v', '2', `${OUT}${name}.jpg`]);
+      report(`${OUT}${name}.jpg`);
+      return SKIP;
+    },
+    // The card is filled in before the fight, so its bars show the fight's vitals.
+    { fight: 'none', extra: [...CARD_STEPS, ...fightSteps(o.fight ?? 'mid'), ...(o.extra ?? [])] },
+  );
+}
+
+/** Returned by a `then` that saved its own picture: `gameplay` saves none. */
+const SKIP = Buffer.alloc(0);
+
+/** A pane's own picture (device pixels), with `margin` CSS px of the client around it. */
+async function paneShot(page: Page, pane: string, margin = 0): Promise<Buffer> {
+  const box = (await page.locator(`.wc-pane[data-pane="${pane}"]`).boundingBox())!;
+  const x = Math.max(0, box.x - margin), y = Math.max(0, box.y - margin);
+  const clip = { x, y, width: Math.min(VIEWPORT.width, box.x + box.width + margin) - x, height: Math.min(VIEWPORT.height, box.y + box.height + margin) - y };
+  return page.screenshot({ clip });
+}
+
+/**
+ * A README picture on a phone (390×844 CSS, touch, device scale 2): the
+ * gameplay feed with the card and the fight in the phone's game layout, by
+ * night, then `then` (its taps) before the picture.
+ */
+async function readmePhone(browser: Browser, name: string, then: (page: Page) => Promise<void>): Promise<void> {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, baseURL: BASE });
+  await pinGameMoment(ctx);
+  const page = await ctx.newPage();
+  page.on('pageerror', (e) => console.warn(`  page error: ${e.message}`));
+  let server: WebSocketRoute | null = null;
+  await page.routeWebSocket('wss://mume.org/ws-play/', (ws) => {
+    server = ws;
+    ws.onMessage((m) => {
+      if (Buffer.from(m as Buffer).includes('Core.Ping')) ws.send(gmcpBytes('Core.Ping'));
+    });
+    ws.send(Buffer.from([IAC, WILL, GMCP]));
+  });
+  await page.goto('/');
+  await startMenu(page);
+  await page.locator('.wc-start .wc-sm-item[data-key="enter"]').tap();
+  await page.waitForFunction(() => /^(login|playing)/.test(document.querySelector('.wc-app')?.getAttribute('data-status') ?? ''));
+  await play(page, server!, [...gameFeed('none'), ...CARD_STEPS, ...fightSteps('mid')]);
+  await page.locator('.wc-input-field').fill('');
+  await page.locator('.wc-cockpit[data-phone-game]').waitFor();
+  await weather(page);
+  await jump(page, { ...SCENE, ...NIGHT, weather: ' ' });
+  await sleep(1500);
+  await then(page);
+  await sleep(1500);
+  const tmp = `${TMP}${name}.png`;
+  await page.screenshot({ path: tmp });
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-q:v', '2', `${OUT}${name}.jpg`]);
+  report(`${OUT}${name}.jpg`);
+  await ctx.close();
+}
+
 const SHOTS: Record<string, Shot> = {
+  // The README's phone pictures: the game, a chat in Messages, the pane strip on the Character card.
+  'phone-game': (b) => readmePhone(b, 'phone-game', async () => {}),
+  'phone-chat': (b) =>
+    readmePhone(b, 'phone-chat', async (page) => {
+      await page.locator('.wc-ph-sat[data-sat="comm"]:visible').tap();
+      await sleep(600);
+      await page.locator('.wc-pane[data-pane="comm"] .wc-cm-ent[data-key="gibur"]:visible').tap();
+    }),
+  'phone-character': (b) =>
+    readmePhone(b, 'phone-character', async (page) => {
+      await page.locator('.wc-ph-sat[data-sat="panes"]:visible').tap();
+    }),
+  // The README's game pictures, in the new-player layout (the right dock: Character, Group, Map, Comm).
+  hero: (b) => readmeGame(b, 'hero', () => ({ ...DAY, weather: ' ' }), async () => {}),
+  // The docked Character card and the docked Comm pane on Gibur's chat, each alone.
+  'character-pane': (b) => readmeGame(b, 'character-pane', () => ({ ...DAY, weather: ' ' }), (page) => paneShot(page, 'character')),
+  'comm-pane': (b) =>
+    readmeGame(b, 'comm-pane', () => ({ ...DAY, weather: ' ' }), async (page) => {
+      await page.locator('.wc-cm-ent[data-key="gibur"]').click();
+      await page.mouse.move(5, VIEWPORT.height * 0.5);
+      await sleep(1500);
+      return paneShot(page, 'comm');
+    }),
+  // The Map pane alone, on Hill Road.
+  map: (b) => readmeGame(b, 'map', () => ({ ...DAY, weather: ' ' }), (page) => paneShot(page, 'map')),
+  // A clear night, the moon up.
+  'weather-night': (b) => readmeGame(b, 'weather-night', () => ({ ...NIGHT, weather: ' ', moonUp: true, moonU: 0.35 }), () => sleep(3000)),
+  // Lightning in heavy rain by night: the brightest of eight strikes.
+  'weather-lightning': (b) =>
+    readmeGame(b, 'weather-lightning', () => ({ ...NIGHT, weather: '"', moonUp: false }), async (page) => {
+      await sleep(6000);
+      return brightestStrike(page, 8);
+    }),
+  // Paper with the docks in Light, Settings open on its Docks tab.
+  appearance: (b) =>
+    readmeGame(b, 'appearance', () => ({ ...DAY, weather: ' ' }), async (page) => {
+      await paper(page);
+      await page.evaluate(() => window.__wc!.settings.update({ dockLook: { theme: 'light' } }));
+      await barOpen(page, 'settings');
+      await page.locator('.wc-ck-tab[data-tab="docks"]').click();
+      await page.locator('.wc-sp-page[data-page="docks"]').waitFor();
+      await page.mouse.move(5, VIEWPORT.height * 0.5);
+      await sleep(1500);
+    }),
   // Snow by day, built up on the pane tops (at the game's pace). Firefox: its worker canvases draw the
   // far snow layers as dots; headless Chromium's pattern fills showed few of them.
   'weather-snow': async () => gameplay(await firefox(), 'weather-snow', () => ({ ...DAY, weather: '*' }), () => sleep(90_000)),
@@ -982,7 +1121,7 @@ const WATCH_AT = 0.97;
 // ------------------------------------------------------------ main
 
 /** What a run without arguments makes: the README's pictures. */
-const README_SET = [...Object.keys(FRAMES), 'lua-editor'];
+const README_SET = [...Object.keys(FRAMES), 'hero', 'character-pane', 'comm-pane', 'map', 'weather-night', 'weather-lightning', 'appearance', 'phone-game', 'phone-chat', 'phone-character', 'lua-editor'];
 
 const known = [...Object.keys(FRAMES), ...Object.keys(SHOTS)];
 const wanted = process.argv.slice(2).length ? process.argv.slice(2) : README_SET;

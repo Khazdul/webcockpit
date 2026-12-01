@@ -6746,3 +6746,15 @@ Newest first.
   replays have no links (run log format unchanged), a link inside
   substituted text is lost. The dev server on 5173 still runs an older
   version until it is restarted (`about.spec`, `cloud-stats.spec`).
+
+### 2026-12-01 — README pictures in the new-player layout
+
+- **Done:** the README's game pictures (hero, Character, Comm, Map, night,
+  lightning, appearance) and the phone's three are browser shots again
+  (`scripts/screenshots.ts` `readmeGame`, `readmePhone`): an empty profile,
+  so the right dock of stage 87; the card filled in with vitals and a
+  `stat` answer. `phone-timers` became `phone-character` (Spells is off on
+  a phone since 0.30.0). README text: docks and their looks, own layouts,
+  the card's shields and stones, clickable links.
+- **Kept as film frames:** startpage, scripts, spotlights, shared-run,
+  weather-balloons (balloons are off for a new player).
