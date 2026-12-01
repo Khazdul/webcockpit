@@ -261,3 +261,127 @@ End and timing:
 18. The film ends when the song ends, with a fade over the last second so
     the sound is at 0 on the last frame.
 
+## Round 2 (preview, 2026-12-01)
+
+The owner's review copy: `/home/ole/Downloads/film3-r2-preview.mp4`
+(960×540 H.264, yuv420p, AAC, faststart, 5:29.67). It covers every item
+of the owner's round 1. Manuscript draft 6; ADR 0133 addendum "film 3,
+round 2".
+
+| Film | Beat |
+|---|---|
+| 0:05.0 | Night start page, logged in; shooting star |
+| 0:11.5 | Enter MUME; welcome, name, masked password |
+| 0:22.7 | Gittan in Bree, no panes |
+| 0:26.7 | Panes → Default: the dock comes in (Iron · Plain · Glass) |
+| 0:27.4 | The pony led and grouped: it enters Group |
+| 0:34.4 | Thyra on Public; Eilwen's tell in Comm |
+| 0:39.0 | Answer in Comm's reply line; Eilwen twice |
+| 0:54.6 | The mercenary joins Group |
+| 1:02.8 | Settings: Weather effects on |
+| 1:05.4 | Balloons on |
+| 1:10.0 | Paper |
+| 1:13.0 | Teal |
+| 1:16.0 | Black |
+| 1:19.4 | Rain, heavy rain |
+| 1:23.4 | The strike |
+| 1:27.4 | Dock: Braid |
+| 1:28.2 | Tint Grey (held) |
+| 1:30.0 | Iron: Iron · Grey · Glass |
+| 1:33.4 | Out of the West Gate |
+| 1:36.8 | Spells: runes on the card; OB/DB/PB/ABS with them |
+| 1:44.5 | Cut to the stepped take: the walk |
+| 1:49.5 | The first wolf |
+| 1:58.5 | The kill: the balloon rises (stepped, smooth) |
+| 2:04.3 | `l`: the second wolf |
+| 2:06.1 | Act 4: `k wolf`, wide view; the tablet |
+| 2:30.2 | The phone picks up |
+| 2:33.0 | The walk into Bree |
+| 2:38.5 | Strip on Character |
+| 2:42.3 | Swipe to Group |
+| 2:46.1 | Strip closed |
+| 2:47.7 | Comm opened |
+| 2:49.7 | Comm dragged taller |
+| 2:51.7 | Tells: Eilwen, Hamlin (tokens at once) |
+| 2:56.1 | Eilwen's chat |
+| 2:58.7 | Hamlin's chat |
+| 3:01.5 | Comm closed |
+| 3:02.7 | Back to the desktop |
+| 3:13.4 | Profile: `cl` → `cast 'lightning bolt'` |
+| 3:28.5 | Scripts window shown |
+| 3:37.3 | Exit |
+| 3:40.8 | Owner row: the account caption |
+| 3:48.5 | Characters: five slips |
+| 3:57.0 | Gittan's page |
+| 4:06.9 | Portrait: Library, another tried |
+| 4:16.5 | Back: her own portrait |
+| 4:20.5 | Runs: her sessions (none opened) |
+| 4:38.1 | Community overview |
+| 4:51.7 | Watch page (morph); text smaller |
+| 4:58.3 | A death on the rail; plays on |
+| 5:08.6 | Back to Community, Back |
+| 5:13.8 | Night start page; dawn dissolves in |
+| 5:23.2 | End card: MUME Cockpit 0.31 |
+| 5:29.7 | End, with the song (fade over the last second) |
+
+### How the feedback was met
+
+- Captions: in the game, top left in two or three short lines, clear of
+  the dock. From Profile on, bottom left. The Default caption is gone.
+- Dock: Braid with the tint Grey, held about 2.6 s, then Iron. It ends Iron
+  · Grey · Glass, in every later take too.
+- Card: OB, DB, PB and ABS, the purse and the stats are Gittan's real
+  values from her 2026-11-29 runs. They are applied through the dev hook,
+  because the mock sends no XML prompts and so the client never polls.
+  OB 50, DB 18, PB 60, ABS 38 hold until her spells; then DB 59 and ABS 70
+  (her own values with shield and armour on). Moves stay at 93 of 93.
+- Balloon: the walk, the wolf and the balloon are a frame-stepped take
+  (`film3-balloon`) spliced in at the walk. `record/motion.ts` over the
+  balloon's span (from it first showing to the end of the take): 60 new
+  pictures a second, 0 repeated frames, the longest hold 33 ms.
+- Phone: the talkers' looks are pre-cached, so Hamlin's token is there
+  from his first tell.
+- Profile: `cl` → `cast 'lightning bolt'`.
+- Start menu: the account caption first, then Characters. The five slips
+  are full; Gittan's page has her real age, stats, belongings, rent (The
+  Crown of Arnor Inn, Fornost, 7g 14s a day) and a timeline. Then
+  Portrait (Library, another portrait tried, Back), then Runs (her
+  sessions listed, none opened). No History replay.
+- Community: the player's text one size smaller (Medium); a click on a
+  kill on the rail, then about 8 s of play.
+- End: the night start page is back at 5:14 and dissolves to the dawn.
+  The card reads "MUME Cockpit 0.31" and is up 6.5 s. Picture and sound
+  fade over the last second, with the song.
+
+### Deviations and open points
+
+- **The end time.** The owner wrote "start the end view by 4:53 at the
+  latest", but also "the film ends with the song", which ends at 5:29.67.
+  Both cannot hold, so I kept the song's length, shortened the end view to
+  about 15 s and gave the freed time to the holds before it. The end view
+  therefore starts at 5:14, not 4:53.
+- **The phone's Comm** still opens at the top, under the strip, as 0.31
+  does.
+- **The act 0 caption** still reads "Live demo of WebCockpit 0.31". Only
+  the end card was renamed.
+- **In the stepped stretch** the pointer is not drawn; it rests out of
+  sight.
+- **The film's alignment text for Gittan** is her `info` line ("must have
+  been sent to Arda…"), not a single word.
+
+### Test guide
+
+Open `~/Downloads/film3-r2-preview.mp4` and check each round 1 item:
+
+- caption places and wording;
+- the dock's Braid and Grey, then Iron;
+- the card's shields and moves from 1:40 on;
+- the balloon after the first wolf (about 1:58);
+- Hamlin's token;
+- the Characters page and Gittan's page, Portrait and Runs;
+- the player's death;
+- the end.
+
+Feedback wanted: whether the end and the pace feel right now, and
+anything still off.
+

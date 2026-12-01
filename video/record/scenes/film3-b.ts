@@ -258,13 +258,13 @@ export const film3B: Scene = {
     console.log(`  ${names.length} slips: ${names.map((n) => n.trim().split(/\s+/)[0]).join(', ')}`);
     if (names.length !== 5) console.warn(`  ${names.length} slips, not 5`);
     await pointer.moveTo(1180, 700);
-    await sleep(3500);
+    await sleep(5500);
     await calm(slips.filter({ hasText: 'Gittan' }).first(), 'gittan', "Gittan's page", 1.0);
     const cp = frame().locator('[data-page="character"]');
     await cp.waitFor({ timeout: 10_000 }).catch(() => console.warn("  no Gittan's page"));
     marks.mark('gittan-up', "Gittan's page");
     await pointer.moveTo(1000, 640);
-    await sleep(5500);
+    await sleep(7500);
     marks.mark('gittan-done', "Gittan's page read");
     // Portrait: the look picker, another library portrait tried, then Back (the look she had stays)
     await calm(frame().locator('[data-btn="PORTRAIT"]').first(), 'portrait', 'Portrait', 1.0);
@@ -284,7 +284,7 @@ export const film3B: Scene = {
     await frame().locator('.wc-hist .wc-lk-tr').first().waitFor({ timeout: 10_000 }).catch(() => console.warn('  no runs list'));
     marks.mark('runs-up', "Gittan's runs");
     await pointer.moveTo(1150, 700);
-    await sleep(5500);
+    await sleep(7000);
     marks.mark('runs-done', 'the runs read');
     await calm(backBtn(), 'runs-back', "Back to Gittan's page", 0.8);
     await sleep(900);
@@ -301,7 +301,7 @@ export const film3B: Scene = {
     await cy.locator('[data-box="players"]').waitFor({ timeout: 10_000 }).catch(() => console.warn('  no players online'));
     marks.mark('community-up', 'the Community page');
     await pointer.moveTo(1240, 520);
-    await sleep(7500);
+    await sleep(9500);
     const real = c.runs[0]!;
     await calm(cy.locator('.wc-cy-row', { hasText: real.title }).first(), 'watch', real.title, 0.8);
     await page.waitForURL(`**/r/${real.id}**`, { timeout: 15_000 });
@@ -313,13 +313,16 @@ export const film3B: Scene = {
     const big = fl2.locator('.wc-poster-play').first();
     await big.waitFor({ state: 'visible', timeout: 5000 }).catch(() => console.warn('  no big play button'));
     // the text one size smaller (the player's own viewer setting)
-    const fr = page.frames().find((f) => f !== page.mainFrame() && /\/(embed|r)\//.test(f.url())) ?? page.frames().find((f) => f !== page.mainFrame());
+    const fr = await (await page.locator('.wc-watch-slot iframe').first().elementHandle())?.contentFrame();
+    // (the player's Display popup, pressed in one go: open, Medium, closed)
     const smaller = await fr
       ?.evaluate(() => {
-        const h = (window as unknown as { __wc?: { shell?: { playerHost?: { setViewer(o: unknown): void; viewerOverrides: Record<string, unknown> } } } }).__wc?.shell?.playerHost;
-        if (!h) return false;
-        h.setViewer({ ...h.viewerOverrides, font: 'medium' });
-        return true;
+        const open = document.querySelector<HTMLElement>('[data-act="display"]');
+        open?.click();
+        const b = document.querySelector<HTMLElement>('[data-font="medium"]');
+        b?.click();
+        open?.click();
+        return !!b;
       })
       .catch(() => false);
     if (!smaller) console.warn('  the player text could not be made smaller');
@@ -330,7 +333,7 @@ export const film3B: Scene = {
     if (await death.count().catch(() => 0)) {
       await calm(death, 'watch-death', 'a death on the rail', 1.0);
     } else console.warn('  no death marker on the rail');
-    await sleep(6500);
+    await sleep(8500);
     await calm(page.locator('.wc-watch-page .wc-lk-back').first(), 'watch-back', 'Back', 0.8);
     await page.locator('.wc-watch-page').waitFor({ state: 'detached', timeout: 15_000 }).catch(() => console.warn('  the watch page stays'));
     await page.locator('.wc-start .wc-cy').first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => console.warn('  no Community page after Back'));
