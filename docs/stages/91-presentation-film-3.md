@@ -831,3 +831,29 @@ All are 5:29.67. The h264 and 720p files are copied to `~/Downloads/`.
   at the ADR's measured rate on mains; the balloon's stretch, being
   stepped, is not affected.
 
+### Owner feedback, round 6 (2026-12-02, on the master)
+
+The main problem: lag everywhere in the real-time takes. Hover highlights
+trail the pointer (menus, dropdowns, the colour list); a dragged pane
+trails it; there is about 0.5–1 s from a click to its reaction (Eilwen in
+Comm, the Settings toggles); the Characters click and every start-menu
+step lag; even the night sky behind the start menu stutters. This is the
+15–18 fps capture on battery, with the drawn pointer ahead of the page.
+
+Fix at the root: every film 3 take frame-stepped, the pointer and the
+page on one clock. Then:
+
+1. At about 0:26, the open Panes menu held 1–2 s longer before Default.
+2. At about 1:57, the lightning bolt lands at once after "You start to
+   concentrate…": a real one takes 1–2 s.
+3. At about 2:23, about 0.5–1 s after `butch corpse` before the fur.
+4. The Profile caption: "Open the profile to create basic settings."
+5. Gittan's Characters page on 0.31.2 (TRAINED in whole points again).
+6. At about 5:17, no sunrise: the night sky as it is. From about 5:18
+   everything fades to black but the MUME Cockpit logo; at about 5:24 the
+   caption with the version and the link. The film ends with the song
+   and its 1 s fade.
+7. The version in full, as released: 0.31.2, in the end card and in the
+   act 0 caption ("Live demo of MUME Cockpit 0.31.2 / Try it at
+   mumecockpit.com"). No "WebCockpit" anywhere on screen.
+

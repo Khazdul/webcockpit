@@ -1,6 +1,6 @@
 # Presentation film 3 — manuscript
 
-Draft 10 (2026-12-01): the owner's round 5 (the dock in as one, the watch player at 0.5×); the master. Draft 9 (2026-12-01): the owner's round 4 (the storm clears smoothly, the library by its Dwarves and Trolls groups, the watch page at once; 0.31.1's Characters page). Draft 8 (2026-12-01): the owner's round 3 (Comm floated and docked, the portraits browsed, Paper only, the desktop moving on at the hand-over, the dock 48 wide). Draft 7: the owner's round 2 (stage file, "Owner feedback, round 2"): no dock looks, spells as runes, the Discord link, the portrait only shown. Draft 6: the owner's round 1 on the preview (stage file, "Owner feedback, round 1"). Draft 5: the pony is the run's own. Draft 4: the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
+Draft 11 (2026-12-02): the owner's round 6 on the master (every take frame-stepped; the Panes menu held; the bolt's and the butchering's pauses; the Profile caption; no dawn, the logo alone at the end; the full version, MUME Cockpit throughout). Draft 10 (2026-12-01): the owner's round 5 (the dock in as one, the watch player at 0.5×); the master. Draft 9 (2026-12-01): the owner's round 4 (the storm clears smoothly, the library by its Dwarves and Trolls groups, the watch page at once; 0.31.1's Characters page). Draft 8 (2026-12-01): the owner's round 3 (Comm floated and docked, the portraits browsed, Paper only, the desktop moving on at the hand-over, the dock 48 wide). Draft 7: the owner's round 2 (stage file, "Owner feedback, round 2"): no dock looks, spells as runes, the Discord link, the portrait only shown. Draft 6: the owner's round 1 on the preview (stage file, "Owner feedback, round 1"). Draft 5: the pony is the run's own. Draft 4: the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
 given in the session, not committed). A general film of the whole client
 as it stands at 0.31, built on film 2 (`manuscript-2.md`, 0.21): the same
 music ("Sunset Plains", 5:29.67, played once) and the same length. Times
@@ -66,8 +66,8 @@ are rebalanced to land on the music's end.
 
 - The start page at night, logged in, Community and Characters in the
   menu; the shooting star at about 0:05.
-- Lower third: *Live demo of WebCockpit 0.31 / Try it at
-  mumecockpit.com* (the version read at render time).
+- Lower third: *Live demo of MUME Cockpit 0.31.2 / Try it at
+  mumecockpit.com* (the full version read at render time, draft 11).
 - Enter MUME, the welcome screen, the name and the masked password.
 
 ### 1 · Bree and the dock (0:22–1:16)
@@ -180,12 +180,12 @@ show the new dock), and no balloon on the tablet or the phone.
    on the rail where something dies, and it plays on until the death is
    seen; Back morphs to Community.
 
-### 8 · Dawn (the last ~15 s)
+### 8 · The end (draft 11)
 
-The night start page, short, dissolving into sunrise; the end card
-*MUME Cockpit 0.31 / mumecockpit.com · Free and open source* up about
-6.5 s before the end. The film ends with the song: picture and sound fade
-over the last second.
+The night start page stays (no sunrise). From about 5:18 everything but
+the MUME Cockpit logo fades to black; at about 5:24 the card *MUME
+Cockpit 0.31.2 / mumecockpit.com · Free and open source*. The film ends
+with the song: picture and sound fade over the last second.
 
 ## Sources
 
