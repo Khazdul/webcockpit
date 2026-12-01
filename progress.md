@@ -94,7 +94,7 @@
 | 88 | Sync on the game connection's end (a character write and the disconnect push at 5 s in play) | Released 0.29.1 (2026-11-30) on the owner's word; the owner verified it live (2026-11-30). ADR 0152 addendum (2026-11-30) | `docs/stages/88-sync-on-disconnect.md` |
 | 89 | A quick push when the tab closes (keepalive push of dirty small items on hidden, no pull first) | Released 0.29.2 (2026-11-30); the owner verified it live. ADR 0184 | `docs/stages/89-last-push-on-close.md` |
 | 90 | Clickable links in game output (MUME's `<link href>` in XML mode) | Done, released 0.31.0 (2026-12-01) on the owner's word; the owner verified it live. ADR 0187 | `docs/stages/90-clickable-links.md` |
-| 91 | Presentation film 3 (the whole client at 0.31; Default, dock looks, Characters, Community) | In progress: round 2 preview for the owner (`~/Downloads/film3-r2-preview.mp4`) | `docs/stages/91-presentation-film-3.md` |
+| 91 | Presentation film 3 (the whole client at 0.31; Default, dock looks, Characters, Community) | In progress: round 3 preview for the owner (`~/Downloads/film3-r3-preview.mp4`) | `docs/stages/91-presentation-film-3.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -6787,4 +6787,10 @@ Newest first.
 - Preview: `~/Downloads/film3-r2-preview.mp4`; manuscript draft 6; ADR 0133 addendum.
 - Open: the owner's "end by 4:53" conflicts with the song's 5:29.67; kept the song and a ~15 s end view.
 - Next: the owner's feedback on round 2.
+
+### 2026-12-01 — Stage 91, round 3 preview
+
+- The owner's round 2: the Discord link sent as MUME does in XML mode; spells now runes on the card (the film's prime re-sent `Char.Name`, which reloads the timers, and the staged poll's `affects: []` reconciled them away); no dock looks (Iron · Plain · Glass throughout); Portrait only shown; Paper and Teal 1 s longer; length kept.
+- Preview: `~/Downloads/film3-r3-preview.mp4`; manuscript draft 7.
+- Next: the owner's feedback; then the full-quality takes and the master.
 

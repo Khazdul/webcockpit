@@ -400,3 +400,94 @@ anything still off.
    song and its 1 s fade); the freed time to less hurried holds, not to
    the end view.
 
+## Round 3 (preview, 2026-12-01)
+
+The owner's review copy: `/home/ole/Downloads/film3-r3-preview.mp4`
+(960×540 H.264, yuv420p, AAC, faststart, 5:29.67). Manuscript draft 7.
+
+| Film | Beat |
+|---|---|
+| 0:05.0 | Night start page, logged in; shooting star |
+| 0:11.5 | Enter MUME |
+| 0:22.7 | Bree, no panes; the Discord address a link |
+| 0:26.6 | Panes → Default: the dock (Iron · Plain · Glass) |
+| 0:27.4 | The pony enters Group |
+| 0:34.4 | Thyra on Public; Eilwen's tell |
+| 0:39.0 | Reply in Comm; Eilwen twice |
+| 0:54.6 | The mercenary joins Group |
+| 1:02.8 | Weather effects on |
+| 1:05.4 | Balloons on |
+| 1:10.1 | Paper (4 s) |
+| 1:14.0 | Teal (4 s) |
+| 1:18.0 | Black |
+| 1:22.4 | Rain, heavy rain |
+| 1:28.4 | The strike |
+| 1:33.4 | Out of the West Gate |
+| 1:36.8 | Spells: a rune for each on the card |
+| 1:44.5 | The walk (stepped take) |
+| 1:49.5 | The first wolf |
+| 1:58.5 | The kill: the balloon |
+| 2:04.3 | `l`: the second wolf |
+| 2:06.1 | Act 4: wide view, the tablet |
+| 2:30.2 | The phone |
+| 2:38.5 | Strip on Character |
+| 2:42.3 | Swipe to Group |
+| 2:47.7 | Comm opened, then taller |
+| 2:51.7 | Tells from Eilwen and Hamlin |
+| 2:56.1 | Two chats |
+| 3:01.5 | Comm closed |
+| 3:02.7 | Back to the desktop |
+| 3:13.4 | Profile: `cl` → `cast 'lightning bolt'` |
+| 3:28.3 | Scripts shown |
+| 3:36.7 | Exit |
+| 3:40.2 | Account caption |
+| 3:47.9 | Characters: five slips |
+| 3:58.3 | Gittan's page |
+| 4:09.8 | Portrait view shown, closed |
+| 4:19.6 | Runs: her sessions |
+| 4:37.2 | Community overview |
+| 4:52.5 | Watch page, smaller text |
+| 4:59.0 | A death on the rail; plays on |
+| 5:09.3 | Back, Back |
+| 5:14.4 | Night start page; the dawn |
+| 5:23.2 | End card: MUME Cockpit 0.31 |
+| 5:29.7 | End with the song (1 s fade) |
+
+### How round 2's items were met
+
+- **The Discord link.** MUME's notice is sent as in XML mode: `<xml>`
+  first, then the address in `<link href>` (`arrival(…, { xmlLink })`).
+  The client draws it as a link, with the dotted underline.
+- **Spells as runes.** There were two causes, both in the film's feed
+  and state, none in the product:
+  - Each segment's prime sent `Char.Name` again, and the client reloads
+    the character's timers on it, which dropped the spells just cast.
+    The prime now leaves `Char.Name` out.
+  - The staged info poll answered "no affects" (`affects: []`), which
+    reconciles the spells away. It now answers `null` (not read).
+
+  Shield, armour and shroud now land as three runes on the card, one as
+  each spell lands (checked on frames at about 1:37–1:42).
+- **No dock looks.** The Dock popup, Braid and the dock caption are gone.
+  The dock is Iron · Plain · Glass in every take.
+- **Portrait.** The view is opened, held about 3.5 s and closed; nothing
+  is chosen.
+- **Paper and Teal** are held 4 s each, 1 s longer than before.
+- **The length** stays 5:29.67 with the song and its 1 s fade. The time
+  freed by the dock went to a longer rain before the gate. The time freed
+  by the portrait went to the slips, Gittan's page and Community. The end
+  view still starts at about 5:14.
+
+### Test guide
+
+Open `~/Downloads/film3-r3-preview.mp4` and check:
+
+- the Discord link at 0:23;
+- the runes as the spells land (about 1:37–1:42);
+- that no dock looks are left;
+- the Portrait view at about 4:10;
+- the pace overall.
+
+Feedback wanted: anything still off before the full-quality takes and
+the master.
+
