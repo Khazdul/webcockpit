@@ -146,7 +146,7 @@ show the new dock), and no balloon on the tablet or the phone.
 ### 5 · Make it yours (3:10–3:32)
 
 1. **Profile**: `cl` → `cast 'lightning bolt'` on the Lite form, closed. Caption:
-   *Open the profile to create aliases, actions and keys.*
+   *Open the profile to create basic settings.* (draft 11)
 2. **Scripts**: the window opened and held a few seconds, nothing switched
    on or changed (no Mercenaries, no settings, no new pane). Caption:
    *Write your own Lua scripts for anything more complex.*
