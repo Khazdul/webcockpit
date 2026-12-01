@@ -614,3 +614,113 @@ Open `~/Downloads/film3-r4-preview.mp4` and check:
 (Also: 0.31.1's Characters page, TRAINED as whole points over REROLLED
 with one decimal, no stats footnote: take B re-recorded on it.)
 
+## Round 5 (preview, 2026-12-01)
+
+The owner's review copy: `/home/ole/Downloads/film3-r5-preview.mp4`
+(960×540 H.264, yuv420p, AAC, faststart, 5:29.67). Manuscript draft 9.
+Recorded on 0.31.1: the recorder's dev server on 5189 was started fresh
+on the current `main`.
+
+| Film | Beat |
+|---|---|
+| 0:05.0 | Night start page, logged in; shooting star |
+| 0:11.5 | Enter MUME |
+| 0:22.7 | Bree, no panes; the Discord link |
+| 0:26.6 | Panes → Default (dock 48 wide) |
+| 0:27.4 | The pony enters Group |
+| 0:34.4 | Thyra on Public; Eilwen's tell |
+| 0:39.0 | Reply in Comm |
+| 0:54.6 | The mercenary joins Group |
+| 1:02.8 | Weather effects on |
+| 1:05.4 | Balloons on |
+| 1:10.1 | Paper (4 s) |
+| 1:14.0 | Black |
+| 1:20.1 | Comm floats |
+| 1:22.4 | Rain |
+| 1:24.6 | Comm in the top dock |
+| 1:28.4 | The strike |
+| 1:29.4 | Comm back in the right dock |
+| 1:31.0 | Comm's chat list folded |
+| 1:33.4 | Out of the West Gate |
+| 1:35.0 | The storm clears (eased) |
+| 1:36.8 | Spells: runes on the card |
+| 1:44.5 | The walk (stepped take; the sky matches) |
+| 1:49.5 | The first wolf |
+| 1:58.5 | The kill: the balloon |
+| 2:04.3 | `l`: the second wolf |
+| 2:06.1 | Act 4: the tablet (the desktop moves on as it dims) |
+| 2:30.2 | The phone |
+| 2:38.5 | Strip on Character |
+| 2:42.3 | Swipe to Group |
+| 2:47.7 | Comm opened, then taller |
+| 2:51.7 | Tells from Eilwen and Hamlin |
+| 2:56.1 | Two chats |
+| 3:01.5 | Comm closed |
+| 3:02.7 | Back to the desktop |
+| 3:13.4 | Profile: `cl` → `cast 'lightning bolt'` |
+| 3:28.4 | Scripts shown |
+| 3:38.6 | Exit |
+| 3:42.0 | Account caption |
+| 3:49.7 | Characters: five slips |
+| 3:57.8 | Gittan's page (0.31.1) |
+| 4:09.7 | Portrait: Library, all at once |
+| 4:15.1 | Dwarves |
+| 4:19.5 | Trolls |
+| 4:27.9 | Runs: her sessions |
+| 4:43.5 | Community overview |
+| 4:53.8 | Watch page: the morph, then its player ready (load cut) |
+| 5:00.7 | A death on the rail; plays on |
+| 5:09.5 | Back, Back |
+| 5:14.7 | Night start page; the dawn |
+| 5:23.2 | End card: MUME Cockpit 0.31 |
+| 5:29.7 | End with the song (1 s fade) |
+
+### How round 4's items were met
+
+- **The weather.** The jump at about 1:43 was the storm's end. The dev
+  hook's `jump` pins at once, so the clouds went in one frame. The clear
+  is now the weather controller's smooth pin (eased, as the game's own
+  changes are). It also comes earlier, at 1:35, and keeps the rain's
+  light fog, which moves slowly and would still have been thinning at the
+  cut. The stepped take starts on the same settled sky (clear night, light
+  fog).
+
+  The film's joins:
+  - Take A to the stepped take at 1:44.5: checked frame against frame,
+    the sky and the text match.
+  - The device act's camera move from the desktop to the other devices,
+    and the monitor waking on take B: different screens by design, under
+    the dimming.
+  - Take B's own cut at the watch page: inside the morph, with no sky
+    behind it.
+  - The dawn dissolve.
+
+  In the r5 preview's frames from 1:33 to 1:47 the clouds thin over about
+  5 s, with no step.
+- **The portraits.** Every library portrait is decoded off camera in take
+  B's page, which stays the same document to the end. All 125 are there
+  in the frame the Library opens (checked 0.3–1.2 s after the press). The
+  pointer now goes only to the tabs and chips: Library, 3 s, Dwarves,
+  Trolls, Back. No portrait is pressed and nothing is scrolled.
+- **The watch page.** Warming it off camera did not shorten its load: the
+  iframe is a new document, and it decodes a 4.4 MB log. So the
+  composition cuts the 1.6 s load: the morph's first 0.3 s, then straight
+  to its player with the big play button.
+- **0.31.1's Characters page** shows TRAINED as whole points over
+  REROLLED with one decimal. The staged records fit; Gittan's rows read
+  as on the live page.
+
+### Deviations
+
+- The watch page "comes up at once" by a cut in the composition, not by a
+  faster load.
+
+### Test guide
+
+Open `~/Downloads/film3-r5-preview.mp4` and check:
+
+- the storm clearing (1:35–1:45);
+- the Library with all portraits, then Dwarves and Trolls (4:10–4:24);
+- the watch page coming up (4:54);
+- Gittan's stats on 0.31.1 (3:58).
+

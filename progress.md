@@ -94,7 +94,7 @@
 | 88 | Sync on the game connection's end (a character write and the disconnect push at 5 s in play) | Released 0.29.1 (2026-11-30) on the owner's word; the owner verified it live (2026-11-30). ADR 0152 addendum (2026-11-30) | `docs/stages/88-sync-on-disconnect.md` |
 | 89 | A quick push when the tab closes (keepalive push of dirty small items on hidden, no pull first) | Released 0.29.2 (2026-11-30); the owner verified it live. ADR 0184 | `docs/stages/89-last-push-on-close.md` |
 | 90 | Clickable links in game output (MUME's `<link href>` in XML mode) | Done, released 0.31.0 (2026-12-01) on the owner's word; the owner verified it live. ADR 0187 | `docs/stages/90-clickable-links.md` |
-| 91 | Presentation film 3 (the whole client at 0.31; Default, dock looks, Characters, Community) | In progress: round 4 preview for the owner (`~/Downloads/film3-r4-preview.mp4`) | `docs/stages/91-presentation-film-3.md` |
+| 91 | Presentation film 3 (the whole client at 0.31; Default, dock looks, Characters, Community) | In progress: round 5 preview for the owner (`~/Downloads/film3-r5-preview.mp4`) | `docs/stages/91-presentation-film-3.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -6807,3 +6807,10 @@ Newest first.
 - AGE was already interpolated per `help age`; unchanged. The stats footnote removed.
 - Commits: `cf02df86`, `1662d9a6`. Stage 91 continues as before.
 - **Released 0.31.1** on the owner's word ("publicera"): `v0.31.1` = `7619fbdc`, deploy green, `test:prod` 36 passed. (`git push` of main hung after the remote had updated; killed, the tag pushed alone.)
+
+### 2026-12-01 — Stage 91, round 5 preview
+
+- The owner's round 4: the storm clears eased (the controller's smooth pin, earlier, the fog kept) so the cut to the stepped take matches; library portraits decoded ahead in take B's page, Library → Dwarves → Trolls; the watch page's 1.6 s load cut in the composition; take B on 0.31.1's Characters page.
+- Preview: `~/Downloads/film3-r5-preview.mp4`; manuscript draft 9.
+- Next: the owner's feedback; then full quality and the master.
+
