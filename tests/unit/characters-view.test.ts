@@ -49,9 +49,9 @@ describe("Rasta's stats columns (spec §5)", () => {
     expect(col('base')).toEqual(['14', '15', '16', '8', '10', '16', '8']);
     expect(col('rerolled')).toEqual(['14', '15', '16', '8', '10', '16', '8']);
     expect(col('age')).toEqual(['+1.0', '+1.0', '·', '+0.3', '+1.0', '+1.0', '+0.3']);
-    expect(col('trained')).toEqual(['+1', '·', '·', '+3', '+1', '−1', '·']);
+    expect(col('trained')).toEqual(['+1.0', '·', '·', '+2.7', '+1.0', '−1.0', '−0.3']);
     expect(col('current')).toEqual(['16', '16', '16', '11', '12', '16', '8']);
-    expect(statRows(RASTA).map((r) => r.trainedMoved)).toEqual([true, false, false, true, true, true, false]);
+    expect(statRows(RASTA).map((r) => r.trainedMoved)).toEqual([true, false, false, true, true, true, true]);
   });
   it('without %B/%b those columns are "—", and TRAINED too (nothing to train from)', () => {
     const s = { ...RASTA, stats: { current: RASTA.stats!.current! } };

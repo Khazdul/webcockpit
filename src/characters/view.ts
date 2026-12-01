@@ -6,16 +6,16 @@
 // - Nothing here is live: every value is the snapshot's, and a missing one
 //   is "—" (never invented).
 // - The order is the level, highest first (no level: last), then the name.
-// - TRAINED is what training added: round(%G − the unrounded age modifier)
-//   (`trainedOf`) less REROLLED (BASE without a reroll), signed, "·" for 0.
-//   Whole points: training adds whole points, and of the whole numbers only
-//   one rounds to %G with that age, so the integer is exact, not a guess.
+// - TRAINED is what training added: %G − the unrounded age modifier −
+//   REROLLED (BASE without a reroll), one decimal, signed, "·" for 0.
+//   Training adds fractions and %G is rounded, so it is the middle of a
+//   one-point window: ±0.5 at most.
 //   AGE is the modifier with one decimal, "·" for 0.
 // - The citizen names are `%c`'s words, as the Character pane shows them
 //   ("GoblinTown"), joined with " · ".
 
 import { ABILITIES, AGE_NAMES, type Ability } from '../gmcp/age';
-import { type CharacterItem, type CharacterSnapshot, type Purse, snapshotAge, trainedOf } from '../gmcp/character-record';
+import { type CharacterItem, type CharacterSnapshot, type Purse, snapshotAge } from '../gmcp/character-record';
 import { tpForLevel, xpForLevel } from '../gmcp/levels';
 import { raceLine } from '../gmcp/race';
 
@@ -149,16 +149,14 @@ export function ageMod(v: number): string {
   return Math.abs(v) < 0.05 ? '·' : signed(v, 1);
 }
 
-/** Whole points, "·" for 0: "+2", "−1". */
-export function trainedMod(v: number): string {
-  return v === 0 ? '·' : signed(v);
-}
 
 export function statRows(s: CharacterSnapshot): StatRow[] {
   const b = s.stats?.base;
   const r = s.stats?.rerolled;
   const g = s.stats?.current;
-  const t = trainedOf(s);
+  const ref = r ?? b;
+  /** %G less age less REROLLED (BASE), unrounded; null without them. */
+  const trained = (k: Ability): number | null => (g && age && ref ? g[k] - age.abilities[k] - ref[k] : null);
   const age = snapshotAge(s);
   const num = (st: Record<Ability, number> | null | undefined, k: Ability): string => (st ? String(st[k]) : NONE);
   return ABILITIES.map((k) => ({
@@ -166,11 +164,11 @@ export function statRows(s: CharacterSnapshot): StatRow[] {
     label: ABILITY_SHORT[k],
     base: num(b, k),
     rerolled: num(r, k),
-    trained: t && (r ?? b) ? trainedMod(t[k] - (r ?? b)![k]) : NONE,
+    trained: trained(k) === null ? NONE : ageMod(trained(k)!),
     age: age ? ageMod(age.abilities[k]) : NONE,
     current: num(g, k),
     rerolledMoved: !!b && !!r && b[k] !== r[k],
-    trainedMoved: !!t && !!(r ?? b) && t[k] !== (r ?? b)![k],
+    trainedMoved: trained(k) !== null && Math.abs(trained(k)!) >= 0.05,
   }));
 }
 
