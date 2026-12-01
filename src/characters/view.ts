@@ -6,10 +6,10 @@
 // - Nothing here is live: every value is the snapshot's, and a missing one
 //   is "—" (never invented).
 // - The order is the level, highest first (no level: last), then the name.
-// - TRAINED is what training added: %G − the unrounded age modifier −
-//   REROLLED (BASE without a reroll), one decimal, signed, "·" for 0.
-//   Training adds fractions and %G is rounded, so it is the middle of a
-//   one-point window: ±0.5 at most.
+// - TRAINED is what training moved: %G − the unrounded age modifier −
+//   REROLLED (BASE without a reroll), rounded to a whole point, signed,
+//   "·" for 0. Training moves fractions but %G is rounded, so a decimal
+//   would claim a precision the game does not give (owner, 2026-12-01).
 //   AGE is the modifier with one decimal, "·" for 0.
 // - The citizen names are `%c`'s words, as the Character pane shows them
 //   ("GoblinTown"), joined with " · ".
@@ -150,13 +150,18 @@ export function ageMod(v: number): string {
 }
 
 
+/** Whole points, "·" for 0: "+2", "−1". */
+export function trainedMod(v: number): string {
+  return v === 0 ? '·' : signed(v);
+}
+
 export function statRows(s: CharacterSnapshot): StatRow[] {
   const b = s.stats?.base;
   const r = s.stats?.rerolled;
   const g = s.stats?.current;
   const ref = r ?? b;
-  /** %G less age less REROLLED (BASE), unrounded; null without them. */
-  const trained = (k: Ability): number | null => (g && age && ref ? g[k] - age.abilities[k] - ref[k] : null);
+  /** %G less age less REROLLED (BASE), whole points (never −0); null without them. */
+  const trained = (k: Ability): number | null => (g && age && ref ? Math.round(g[k] - age.abilities[k] - ref[k]) || 0 : null);
   const age = snapshotAge(s);
   const num = (st: Record<Ability, number> | null | undefined, k: Ability): string => (st ? String(st[k]) : NONE);
   return ABILITIES.map((k) => ({
@@ -164,11 +169,11 @@ export function statRows(s: CharacterSnapshot): StatRow[] {
     label: ABILITY_SHORT[k],
     base: num(b, k),
     rerolled: num(r, k),
-    trained: trained(k) === null ? NONE : ageMod(trained(k)!),
+    trained: trained(k) === null ? NONE : trainedMod(trained(k)!),
     age: age ? ageMod(age.abilities[k]) : NONE,
     current: num(g, k),
     rerolledMoved: !!b && !!r && b[k] !== r[k],
-    trainedMoved: trained(k) !== null && Math.abs(trained(k)!) >= 0.05,
+    trainedMoved: !!trained(k),
   }));
 }
 
