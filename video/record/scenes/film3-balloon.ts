@@ -17,14 +17,14 @@ import { DEVICES3 as DEVICES } from '../../src/devices.ts';
 import { arrival } from '../../feeds/arrival.ts';
 import { BREE_REPLY, BREE_REPLY_ANSWERS, commMine, commStep } from '../../feeds/comm.ts';
 import { FILM_BACKUP, film3Line } from '../../feeds/film.ts';
-import { CLEAR_NIGHT, FILM_NIGHT, freshStart } from '../lib/film-state.ts';
+import { FILM_NIGHT, freshStart } from '../lib/film-state.ts';
 import { film3Server, serveFilm3 } from '../lib/film3-cloud.ts';
 import { applyGittanInfo, infoResponder } from '../lib/film3-info.ts';
 import { applyTakeALayout, prepareFilm3 } from '../lib/film3-state.ts';
 import { mockMumeLogin } from '../lib/mume-login.ts';
 import { excerptFeed, loadBackup } from '../lib/run-feed.ts';
 import type { Scene } from '../lib/scene.ts';
-import { LAYOUT_FILE, MERC_PROMPT, SEGMENTS3, film3Page, segmentSteps } from './film3-a.ts';
+import { AFTER_STORM, LAYOUT_FILE, MERC_PROMPT, SEGMENTS3, film3Page, segmentSteps } from './film3-a.ts';
 import { deviceSteps3 } from './film3-devices.ts';
 
 /** The take's first frame is this long before the walk (film s). */
@@ -79,7 +79,7 @@ export const film3Balloon: Scene = {
       const w = window as unknown as DevWindow;
       await w.__wc!.weather();
       w.__weather!.jump(pin);
-    }, CLEAR_NIGHT);
+    }, AFTER_STORM);
     await page.locator('.wc-input-field').fill('');
     await page.locator('.wc-input-field').focus();
     await page.mouse.move(700, 870);

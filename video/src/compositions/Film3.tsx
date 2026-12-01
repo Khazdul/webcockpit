@@ -57,6 +57,8 @@ const act4At = (a: TimelineFile, bl: TimelineFile): number => cutAt(a) + marker(
 const DAWN_DISSOLVE_S = 7.5;
 /** The dissolve starts this long after the night start page is back. */
 const DAWN_AFTER_S = 0.5;
+/** The watch page's morph shown this long before the cut to its ready player. */
+const WATCH_MORPH_S = 0.3;
 
 /**
  * Where acts 5-8 lie in the film (s): take B in pieces. The Log in page is
@@ -70,7 +72,9 @@ export function film3Plan(a: TimelineFile, bl: TimelineFile, b: TimelineFile) {
   const at5 = act4At(a, bl) + DEVICES.end;
   /** Take B stretches [from, to) in take s, each fading in over `fade` s on top of the one before. */
   const spans: { from: number; to: number; fade: number }[] = [
-    { from: 0, to: tb('start-again') + DAWN_AFTER_S + DAWN_DISSOLVE_S, fade: 0 },
+    // the watch page's load cut out (owner round 4, item 3): from the morph's first moment to its player, ready
+    { from: 0, to: tb('watch') + WATCH_MORPH_S, fade: 0 },
+    { from: tb('watch-up') - 0.05, to: tb('start-again') + DAWN_AFTER_S + DAWN_DISSOLVE_S, fade: 0 },
     { from: tb('dawn'), to: Infinity, fade: DAWN_DISSOLVE_S },
   ];
   const pieces: { at: number; from: number; to: number; fade: number }[] = [];

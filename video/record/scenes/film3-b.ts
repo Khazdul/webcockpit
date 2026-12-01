@@ -77,6 +77,23 @@ export const film3B: Scene = {
     info.spelled(true);
     const login = await mockMumeLogin(page, { onLine: (l, ws) => void info.line(l, ws) });
     await freshStart(page, FILM_NIGHT, 'cloudtest');
+    // every library portrait decoded off camera in this page (it stays the same document to the end), held,
+    // so the picker's lazy images are there at once on camera (owner round 4, item 2)
+    await page.evaluate(async () => {
+      const m = (await (await fetch('/tokens/tokens.json')).json()) as { tokens: { id: string }[] };
+      const keep: HTMLImageElement[] = [];
+      await Promise.all(
+        m.tokens.flatMap((t) =>
+          ['t', 'p'].map(async (sz) => {
+            const i = new Image();
+            i.src = `/tokens/${sz}/${t.id}.webp`;
+            keep.push(i);
+            await i.decode().catch(() => {});
+          }),
+        ),
+      );
+      (window as unknown as { __filmImgs?: unknown }).__filmImgs = keep;
+    });
     await page.keyboard.press('Enter');
     await page.waitForFunction(() => /^login/.test(document.querySelector('.wc-app')?.getAttribute('data-status') ?? ''));
     await sleep(1500);
@@ -271,28 +288,19 @@ export const film3B: Scene = {
     await calm(frame().locator('[data-btn="PORTRAIT"]').first(), 'portrait', 'Portrait', 1.0);
     const lp = frame().locator('[data-page="character-look"]');
     await lp.waitFor({ timeout: 10_000 }).catch(() => console.warn('  no look picker'));
-    // (owner round 3, item 2) the library browsed, nothing chosen: the pointer over a row of portraits, a scroll, another row
+    // (owner round 4, item 2) the library, all its portraits up at once (warmed off camera); two groups chosen
+    // by their chips, Dwarves then Trolls; no portrait pressed, no scroll
     await sleep(900);
     await calm(lp.locator('.wc-looks-tabs [data-tab="lib"]').first(), 'library', 'Library', 0.8);
-    const items = lp.locator('.wc-looks-grid .wc-looks-it');
-    await items.first().waitFor({ timeout: 8000 }).catch(() => console.warn('  no library portraits'));
-    await sleep(600);
-    for (const i of [0, 1, 2, 3, 4, 5, 6]) {
-      await pointer.hoverAt(items.nth(i), Date.now() + 450, { quick: true }).catch(() => {});
-      await sleep(150);
-    }
-    for (let i = 0; i < 8; i++) {
-      await page.mouse.wheel(0, 90);
-      await sleep(220);
-    }
-    await sleep(500);
-    const n = await items.count();
-    for (const i of [Math.min(n - 1, 30), Math.min(n - 1, 31), Math.min(n - 1, 32), Math.min(n - 1, 33)]) {
-      await pointer.hoverAt(items.nth(i), Date.now() + 500, { quick: true }).catch(() => {});
-      await sleep(200);
-    }
+    await lp.locator('.wc-looks-grid .wc-looks-it').first().waitFor({ timeout: 8000 }).catch(() => console.warn('  no library portraits'));
+    await pointer.moveTo(1240, 300);
+    await sleep(3000);
+    const chip = (t: string): Locator => lp.locator('.wc-looks-chip', { hasText: t }).first();
+    await calm(chip('Dwarves'), 'chip-dwarves', 'Dwarves', 0.8);
+    await sleep(2600);
+    await calm(chip('Trolls'), 'chip-trolls', 'Trolls', 0.8);
+    await sleep(2600);
     marks.mark('portrait-browsed', 'the library browsed');
-    await sleep(500);
     await calm(backBtn(), 'portrait-back', 'Back: nothing chosen', 0.8);
     await cp.waitFor({ timeout: 10_000 }).catch(() => {});
     await sleep(1800);

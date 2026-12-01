@@ -105,7 +105,9 @@ const UI = {
   commFold: 91.0,
 } as const;
 
-export const SKY3 = { rain: 82.4, heavy: 85.4, strike: 88.4, strikeLeadMs: 210, clear: 102.0 } as const;
+export const SKY3 = { rain: 82.4, heavy: 85.4, strike: 88.4, strikeLeadMs: 210, clear: 95.0 } as const;
+/** The clear night after the storm, its light fog kept (the fog moves slowly: it would still be thinning at the cut to film3-balloon). */
+export const AFTER_STORM = { ...CLEAR_NIGHT, fog: '-' } as const;
 const SKY = SKY3;
 
 export function segmentSteps(runs: Map<string, Run>, seg: Segment): Step[] {
@@ -354,7 +356,11 @@ export const film3A: Scene = {
       await page.evaluate(() => (window as unknown as DevWindow).__weather!.emit('strike', { storm: true }));
       marks.markAt(T(SKY.strike), 'strike', 'the strike');
       await until(T(SKY.clear));
-      await jump({ ...CLEAR_NIGHT });
+      // (owner round 4, item 1) eased, not at once: the controller's smooth pin (the dev hook's `jump` snaps)
+      await page.evaluate((p) => {
+        const w = window as unknown as { __wc: { app: { weather: { controller: { pin(p: unknown, o?: { smooth?: boolean }): void } | null } } } };
+        w.__wc.app.weather.controller?.pin(p, { smooth: true });
+      }, AFTER_STORM);
       marks.mark('clear', 'the storm clears');
     })();
 
