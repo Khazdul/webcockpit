@@ -1,6 +1,6 @@
 # Presentation film 3 — manuscript
 
-Draft 5 (2026-12-01): the pony is the run's own. Draft 4: the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
+Draft 6 (2026-12-01): the owner's round 1 on the preview (stage file, "Owner feedback, round 1"). Draft 5: the pony is the run's own. Draft 4: the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
 given in the session, not committed). A general film of the whole client
 as it stands at 0.31, built on film 2 (`manuscript-2.md`, 0.21): the same
 music ("Sunset Plains", 5:29.67, played once) and the same length. Times
@@ -10,7 +10,9 @@ are rebalanced to land on the music's end.
 ## Rules (carried from film 2 unless marked)
 
 - **Captions.** Few, plain and descriptive; one lower-third style; no
-  chapter cards; no voiceover; no tt++.
+  chapter cards; no voiceover; no tt++. In the game (acts 1–3) they sit
+  top left, clear of the dock; from Profile on, and on the start menu to
+  the end, bottom left (draft 6).
 - **Balloons: one, on the desktop** (new). Balloons are switched on in
   Settings → Weather effects; the first wolf's kill sends one. None on the
   tablet or the phone (balloons are desktop only). No level-up, no
@@ -31,6 +33,10 @@ are rebalanced to land on the music's end.
   session from the night page on, so the owner row shows its name and the
   Characters row is in the menu. No Create account or Log in page on
   camera.
+- **Gittan's real values** (draft 6): her OB, DB, PB and armour, stats,
+  age, purse and rent from her runs of 2026-11-29 (`info`, `stat`,
+  `info %b`, `info %B`, `rent`), answered to the client's own `info`
+  poll; her moves steady at 93 of 93.
 - **The game.** The Bree session `Gittan/2026-11-08T12-07-39`,
   time-compressed, in real order. Only the weather and the Comm lines are
   staged. A new profile, so the dock is stage 87's
@@ -68,8 +74,7 @@ are rebalanced to land on the music's end.
 
 1. Gittan logs in in Bree. No panes.
 2. At once **Panes** (menu bar) → **Default**. The right dock comes in: Character,
-   Group, Map, Comm; Iron, Plain, Glass.
-   Caption: *One click gives you the standard dock.*
+   Group, Map, Comm; Iron, Plain, Glass. No caption (draft 6).
 3. The tour, by the game rather than by clicks: Gittan takes her pony
    and groups it, and it enters Group as it is grouped; Eilwen's tell arrives in
    Comm and Gittan answers on its reply line (*heading out to hunt wolves,
@@ -77,8 +82,9 @@ are rebalanced to land on the music's end.
    earlier*, *be safe!*); the mercenary refuses 10 silver, takes 1 gold
    and joins the pony in Group; the Character card shows the
    vitals and the position; the map follows.
-   Caption: *Your character, your group, the map and your conversations –
-   each in a pane of its own.*
+   Caption (top left, three lines, from about 5 s after Eilwen's tell):
+   *Your character, your group, the map and your conversations – each in
+   a pane of its own.*
 4. **Settings** → Weather effects: **Weather effects** on, then
    **Balloons** on. Appearance: backgrounds Paper, Teal (about 2.5 s
    each), back to Black. No font list.
@@ -87,24 +93,26 @@ are rebalanced to land on the music's end.
 ### 2 · The wilds (1:16–1:46)
 
 1. Rain, heavy rain, the strike in the street.
-2. In the rain, a docked heading's **Dock** button: **Braid** (held about
-   2.5 s), **Light** (about 2.5 s), back to **Iron**, then the tint
-   **Blue**. Glass stays on, so the rain shows through the dock. The dock
-   ends as **Iron · Blue · Glass** and stays so for the rest of the film.
+2. In the rain, a docked heading's **Dock** button: **Braid** with the
+   tint **Grey**, held 1–2 s, then back to **Iron** (Grey kept). No Light.
+   Glass stays on, so the rain shows through the dock. The dock ends as
+   **Iron · Grey · Glass** and stays so for the rest of the film.
    Caption: *Make the dock your own – its look, its panes and their
    place.*
 3. Out through the West Gate with the pony and the mercenary. The spells are cast and appear as stones on
    the Character card.
-   Caption: *Spells and their timers show on your character.*
+   Caption: *Spells, buffs, debuffs and more are shown as runes on your
+   character.*
 
 ### 3 · The wolves (1:46–2:12)
 
 1. The storm clears; the walk into the hills; the first wolf: the room,
    the attack, Tod joins, the bolt, the kill. Group shows Gittan, the
    pony and the mercenary through the fight.
-2. **The balloon** rises with the kill's sign. The film stays on the
-   desktop while it is readable (about 5–6 s) and then glides away for a
-   few seconds more. No caption.
+2. **The balloon** rises with the kill's sign, wholly smooth (this
+   stretch frame-stepped). The film stays on the desktop while it is
+   readable (about 5–6 s) and then glides away for a few seconds more. No
+   caption.
 3. `l` shows the second wolf; its `k wolf` starts act 4 without a cut.
 
 ### 4 · Everywhere (2:12–3:10)
@@ -124,34 +132,37 @@ show the new dock), and no balloon on the tablet or the phone.
    - A swipe to **Group** (Gittan, the mercenary, the pony); held.
    - Character folded away; **Comm** pulled up from below, about 5 rows,
      then dragged taller to show the sheet can be made larger.
-   - Tells from Eilwen and Hamlin, each with their token; a few chats opened in turn; Comm
-     closed.
+   - Tells from Eilwen and Hamlin, each with their token from the first
+     frame (no icon first); a few chats opened in turn; Comm closed.
+   (0.31: the strip opens from the lens's panes key and Comm from its
+   Comm key, under the strip; Comm is dragged taller by its band.)
 5. Back to the desktop: the phone sleeps, the camera goes out and in to
    the monitor, which wakes on the inn's sign (take B). No cut.
 
 ### 5 · Make it yours (3:10–3:32)
 
-1. **Profile**: `fk` → `kill wolf` on the Lite form, closed. Caption:
+1. **Profile**: `cl` → `cast 'lightning bolt'` on the Lite form, closed. Caption:
    *Open the profile to create aliases, actions and keys.*
 2. **Scripts**: the window opened and held a few seconds, nothing switched
    on or changed (no Mercenaries, no settings, no new pane). Caption:
    *Write your own Lua scripts for anything more complex.*
 
-### 6 · Memory and your characters (3:32–4:24)
+### 6 · Your characters (draft 6)
 
 1. Exit to the start page (night).
-2. **History**: Sessions, the Bree session's log player in the wolf fight,
-   about 7–8 s. Caption: *Every session is saved and can be replayed.*
-3. Back to the menu. Caption over the owner row: *Create an account and
-   log in – everything in the client is kept in sync across your
-   devices.*
-4. **Characters**: the slips, Gittan among the four invented ones.
-5. **Gittan's page**: Base, Rerolled, Trained and Current stats, age,
-   belongings, whereabouts and rent, the timeline, the notes, Runs. A calm
-   pass over the page.
-   Caption: *Each character is remembered: stats, belongings, where they
-   rent and a timeline of their life.*
-6. Back.
+2. Caption over the owner row: *Create an account and log in –
+   everything in the client is kept in sync across your devices.*
+3. **Characters**: the five slips with their stats, Gittan among the four
+   invented ones.
+4. **Gittan's page**: Base, Rerolled, Trained and Current stats, age,
+   belongings, whereabouts and rent, the timeline, the notes. Caption:
+   *Each character is remembered: stats, belongings, where they rent and
+   a timeline of their life.*
+5. **Portrait**: the look picker, another portrait tried, Back to the one
+   she had.
+6. **Runs**: her sessions listed (none opened). Caption: *Every session is
+   saved under the character's Runs.* No History replay.
+7. Back.
 
 ### 7 · Community (4:24–5:10)
 
@@ -159,14 +170,16 @@ show the new dock), and no balloon on the tablet or the phone.
    the warlords, players online, the shared runs under New.
    Caption: *Runs shared by players are published for the community.*
 2. One run's watch page opens as a frame on the start surface (the morph)
-   and plays a few seconds from the big play button; Back morphs to
-   Community.
+   and plays from the big play button, its text one size smaller; a click
+   on the rail where something dies, and it plays on until the death is
+   seen; Back morphs to Community.
 
-### 8 · Dawn (5:10–5:29.67)
+### 8 · Dawn (the last ~15 s)
 
-The night page dissolves slowly into sunrise under the end card:
-*WebCockpit 0.31 / mumecockpit.com · Free and open source*. The picture
-fades with the music's tail.
+The night start page, short, dissolving into sunrise; the end card
+*MUME Cockpit 0.31 / mumecockpit.com · Free and open source* up about
+6.5 s before the end. The film ends with the song: picture and sound fade
+over the last second.
 
 ## Sources
 

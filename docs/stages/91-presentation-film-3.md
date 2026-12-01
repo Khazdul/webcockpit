@@ -192,3 +192,72 @@ Feedback wanted:
 - Anything that reads wrong.
 
 ## Owner feedback
+
+### Owner feedback, round 1 (2026-12-01)
+
+Captions:
+
+1. Remove "One click gives you the standard dock."
+2. "Your character, your group, the map and your conversations – each in
+   a pane of its own." about 5 s later, top left, wrapped to about half
+   its width.
+3. In the game, every caption top left instead of bottom left, never over
+   the dock.
+4. Except from Profile and Scripts on, and for everything on the start
+   menu to the end: those bottom left.
+5. "Spells and their timers show on your character" becomes "Spells,
+   buffs, debuffs and more are shown as runes on your character."
+
+Dock looks:
+
+6. Braid shown with the tint Grey, held 1–2 s, then back to Iron with the
+   final setting. Never Light. The final dock is Iron · Grey · Glass.
+
+Character card:
+
+7. From about 1:40 the moves bar jumps up and down: keep it steady and
+   real.
+8. OB, DB, PB and ABS are missing on the desktop and on the phone: they
+   must show. (Addendum: Gittan's real values from the owner's runs of
+   2026-11-29, not staged ones.)
+
+Balloon:
+
+9. It stutters as it rises: it must be wholly smooth (frame-stepped,
+   checked with `record/motion.ts`).
+
+Phone:
+
+10. Hamlin's tell shows a message icon first and then the portrait pops
+    in: the token must be there from the start.
+
+Profile:
+
+11. `cl` = `cast 'lightning bolt'` instead of `fk` → `kill wolf`.
+
+Start menu:
+
+12. First the account caption (everything synced), then Characters.
+13. Every character with full information: the slips' stats and every
+    detail on Gittan's page (age, belongings, whereabouts, rent, timeline,
+    notes, Base/Rerolled/Trained/Current). Gittan's are her real values;
+    the four others staged.
+14. On Gittan's page, choosing a portrait: open Portrait, try another,
+    back to the one she had.
+15. Then Runs from Gittan's page instead of History's replay (no run
+    opened, no playback); the replay caption adapted.
+
+Community:
+
+16. The log player's text one size smaller; longer in the player: a click
+    on the rail where something dies, and a few seconds more so the death
+    is seen.
+
+End and timing:
+
+17. The end view (night → dawn) far too long; the end card reads "MUME
+    Cockpit 0.31 / mumecockpit.com · Free and open source", up about
+    5–7 s, then the film ends. The time freed gives the rest more room.
+18. The film ends when the song ends, with a fade over the last second so
+    the sound is at 0 on the last frame.
+
