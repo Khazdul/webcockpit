@@ -506,3 +506,96 @@ the master.
 5. Then Comm's chat list folded away. The whole right dock two
    characters narrower, throughout the film.
 
+## Round 4 (preview, 2026-12-01)
+
+The owner's review copy: `/home/ole/Downloads/film3-r4-preview.mp4`
+(960×540 H.264, yuv420p, AAC, faststart, 5:29.67). Manuscript draft 8.
+
+| Film | Beat |
+|---|---|
+| 0:05.0 | Night start page, logged in; shooting star |
+| 0:11.5 | Enter MUME |
+| 0:22.7 | Bree, no panes; the Discord link |
+| 0:26.6 | Panes → Default (the dock 48 wide, Iron · Plain · Glass) |
+| 0:27.4 | The pony enters Group |
+| 0:34.4 | Thyra on Public; Eilwen's tell |
+| 0:39.0 | Reply in Comm |
+| 0:54.6 | The mercenary joins Group |
+| 1:02.8 | Weather effects on |
+| 1:05.4 | Balloons on |
+| 1:10.1 | Paper (4 s) |
+| 1:14.0 | Black |
+| 1:20.1 | Comm dragged out: floats |
+| 1:22.4 | Rain |
+| 1:24.6 | Comm in the top dock |
+| 1:28.4 | The strike |
+| 1:29.3 | Comm back in the right dock |
+| 1:31.0 | Comm's chat list folded |
+| 1:33.4 | Out of the West Gate |
+| 1:36.8 | Spells: runes on the card |
+| 1:44.5 | The walk (stepped take) |
+| 1:49.5 | The first wolf |
+| 1:58.5 | The kill: the balloon |
+| 2:04.3 | `l`: the second wolf |
+| 2:06.1 | Act 4: wide view; the tablet (the desktop and its balloon move on as it dims) |
+| 2:30.2 | The phone |
+| 2:38.5 | Strip on Character |
+| 2:42.3 | Swipe to Group |
+| 2:47.7 | Comm opened, then taller |
+| 2:51.7 | Tells from Eilwen and Hamlin |
+| 2:56.1 | Two chats |
+| 3:01.5 | Comm closed |
+| 3:02.7 | Back to the desktop |
+| 3:13.4 | Profile: `cl` → `cast 'lightning bolt'` |
+| 3:28.1 | Scripts shown |
+| 3:36.7 | Exit |
+| 3:40.3 | Account caption |
+| 3:48.0 | Characters: five slips |
+| 3:56.9 | Gittan's page |
+| 4:05.9 | Portrait: the library browsed, nothing chosen |
+| 4:25.8 | Runs: her sessions |
+| 4:41.7 | Community overview |
+| 4:56.6 | Watch page, smaller text |
+| 5:03.3 | A death on the rail; plays on |
+| 5:12.0 | Back, Back |
+| 5:17.5 | Night start page; the dawn |
+| 5:23.2 | End card: MUME Cockpit 0.31 |
+| 5:29.7 | End with the song (1 s fade) |
+
+### How round 3's items were met
+
+- **The hand-over to the tablet.** The desktop goes on playing while it
+  dims, until the camera is in on the tablet: the device act's new
+  `desktopRunsTo` (`DEVICES3`). The stepped balloon take now runs that
+  far, so the balloon flies on smoothly. After the hand-over only the
+  game's output plays on the desktop; no commands are typed there.
+- **Portrait.** The Library tab, the pointer over a row of portraits, a
+  scroll, another row; nothing chosen; Back.
+- **Backgrounds.** Paper only, then Black.
+- **Comm moved.** In the rain, Comm is dragged out of the right dock to
+  float, then to the top dock, then back to its place at the dock's
+  foot, at its old height. Then its chat list is folded. The caption,
+  top left: "Panes can float as windows or dock along any side of the
+  screen."
+- **The dock 48 wide.** The width is set in the same moment as Default's
+  click (Default itself is 50), so the dock comes in at 48. The later
+  desktop takes start from take A's saved layout
+  (`film3-a.layout.json`). The Character card fits.
+
+### Deviations
+
+- The Comm caption's wording is the coordinator's example as given.
+- The night start page is back at 5:17.5 (5:14 in round 3), because the
+  portraits' browse is longer. The end view is about 12 s.
+- The phone keeps its own layout: its Comm chat list is not folded,
+  since its chats are opened from that list.
+
+### Test guide
+
+Open `~/Downloads/film3-r4-preview.mp4` and check:
+
+- Comm floated, docked at the top and back, then folded (1:20–1:31);
+- the dimming desktop with the balloon still flying (2:06–2:16);
+- the portraits browsed (4:06);
+- the pace.
+
