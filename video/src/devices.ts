@@ -42,3 +42,38 @@ export const DEVICES = {
   /** The act's end (s from sync): `back + backS`. The takes run a little past it. */
   end: 52.9,
 } as const;
+
+/** What the device act's composition reads of a schedule (film 2's DEVICES, film 3's DEVICES3). */
+export interface DeviceSchedule {
+  toTablet: number;
+  tabletIn: number;
+  tabletOut: number;
+  toPhone: number;
+  back: number;
+  backS: number;
+  end: number;
+}
+
+/**
+ * Film 3's device act (video/manuscript-3.md act 4, stage 91): film 2's
+ * schedule to the walk into Bree, then the phone's panes (0.31): the strip
+ * opened on Character, held; a swipe to Group, held; the strip closed; Comm
+ * opened from its lens key and its band dragged down (taller); the tells
+ * from Eilwen and Hamlin arrive in it, two chats opened in turn; Comm closed.
+ */
+export const DEVICES3 = {
+  ...DEVICES,
+  /** No tells during the walk (they come while Comm is open). */
+  tells: [] as number[],
+  stripOpen: 32.4,
+  swipeGroup: 36.2,
+  stripClose: 40.0,
+  commOpen: 41.6,
+  commTaller: 43.6,
+  commTells: [45.6, 47.0, 48.2],
+  chatA: 50.0,
+  chatB: 52.6,
+  commClose: 55.4,
+  back: 56.6,
+  end: 56.6 + DEVICES.backS,
+} as const;
