@@ -254,11 +254,10 @@ export const film3B: Scene = {
       }
       h.setViewer({ ...h.viewerOverrides, font: 'small', layout });
     });
-    // into the second wolf's fight (run 118 s), and play
+    // into the second wolf's fight (run 118 s; the engine's time is ms), and play
     await sleep(900);
-    await page.evaluate(`${engine}.seek(118e6)`).catch(() => {});
-    await sleep(300);
-    await page.evaluate(`${engine}.seek(118e6)`).catch(() => {});
+    await page.evaluate(`${engine}.seek(118000)`).catch(() => {});
+    await page.evaluate(`${engine}.play()`).catch(() => {});
     marks.mark('player', 'the wolf fight plays');
     await sleep(7500);
     await page.keyboard.press('Escape');

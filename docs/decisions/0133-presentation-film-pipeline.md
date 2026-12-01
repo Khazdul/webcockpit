@@ -921,3 +921,32 @@ The balloon take is 1918 px wide at x 2 of the 1920 px frame
 cells, and only that width puts the map exactly one row's height from both
 the top and the right edge. The two columns are black on the sky's black
 left band.
+
+## Addendum (2026-12-01): film 3, round 1 preview
+
+- **Film 3 has its own state** (`video/record/lib/film3-state.ts`): film 2's
+  `prepareFilm` no longer fits 0.31's settings (the docks are tracks since
+  settings version 11; `right.lanes` and `right.tail` are gone, and it
+  throws), so film 2's scenes cannot be re-recorded as they stand. Film 3
+  starts from a new profile with every pane off and applies Panes →
+  Default on camera; the later takes start with Default's panes on and the
+  dock at Iron · Blue · Glass.
+- **Logged in for real, off camera** (`video/record/lib/film3-cloud.ts`):
+  the film's fake account logs in through the start page's Log in on the
+  cloud fakes before the settings are written, so the settings, the runs
+  and the characters live in the account's own space, as a user's would.
+  The `logIn` helper of `community.ts` (cookie and hint only, no keys) is
+  not enough for that.
+- **Shared looks for invented talkers**: `/api/look/find` is answered by a
+  route in the recorder (the account fake has no looks endpoint), so Comm
+  draws Eilwen's, Hamlin's and Thyra's tokens through the product's own
+  directory. No product change.
+- **Characters**: the four invented records are written into the
+  account's `characters` store; Gittan's is the one the client collects
+  from the run played logged in.
+- **The device act takes a schedule** (`DevicesAct`'s `sched`, default
+  film 2's `DEVICES`); film 3 uses `DEVICES3`, whose phone part is longer.
+- **Previews**: every take at `--mode intel-0.6-png` and the composition at
+  `--scale=0.5`, as the Character film's rounds. Take A is recorded in real
+  time, not stepped: the balloon may move less smoothly than in the
+  balloon film; the master's take A should be judged for it.
