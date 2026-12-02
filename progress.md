@@ -6842,3 +6842,7 @@ Newest first.
 
 - The owner's round 8: the Superb balloon rated by the client itself (six small kills staged off camera, the kill's experience staged) and its caption "Balloons.. 😋" from the rise to the camera's move out. Full-quality stepped takes A, balloon and dawn; the master and its films in `video/out/webcockpit-film3-*`; the h264 and 720p in `~/Downloads`.
 
+### 2026-12-02 — Stage 91, round 10 and the master
+
+- The owner's round 9: commands in the game's input line (the focus was left in Comm's reply line), the balloon caption "Hot weather balloons. Because of reasons..", the kill's own 642 xp still Superb (smaller staged kills), the pointer over the log player (frame events timed by the page), the encryption caption, the superseded film 3 outputs deleted. Master and films in `video/out/webcockpit-film3-*`; h264 and 720p in `~/Downloads`.
+

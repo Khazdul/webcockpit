@@ -71,8 +71,9 @@ export const film3Balloon: Scene = {
     const setBalloons = (on: boolean) =>
       page.evaluate((v) => (window as unknown as { __wc: { settings: { update(fn: (d: { weather: { balloons: boolean } }) => void): void } } }).__wc.settings.update((d) => (d.weather.balloons = v)), on);
     await setBalloons(false);
-    // (their experience runs up to just under the run's own, so the run's next figures go on rising)
-    const base = 28_338_143 - (PRIOR_KILLS + 1) * PRIOR_XP;
+    // (the client counts a kill's experience from the kill before it: the last of these ends on the run's
+    // figure just before the wolf's death, 28,338,334, so the wolf's balloon reads the run's own 471)
+    const base = 28_338_334 - PRIOR_KILLS * PRIOR_XP;
     server.send(gmcpBytes(`Char.Vitals ${JSON.stringify({ xp: base })}`));
     for (let i = 0; i < PRIOR_KILLS; i++) {
       server.send(Buffer.concat([lineBytes(''), lineBytes('A rabbit is dead! R.I.P.'), lineBytes('You receive your share of experience.'), gmcpBytes(`Char.Vitals ${JSON.stringify({ xp: base + (i + 1) * PRIOR_XP })}`), lineBytes(MERC_PROMPT)]));

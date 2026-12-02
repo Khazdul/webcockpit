@@ -1077,3 +1077,43 @@ All are 5:29.67. The h264 and the 720p copy are in `~/Downloads/`.
    before it is stored."
 6. Clean up the superseded film 3 outputs and preview copies.
 
+## Round 10 and master (2026-12-02)
+
+The full-quality master, made at once. Take A, the balloon take and take
+B were re-recorded stepped at full quality; the tablet, phone and dawn
+takes are round 9's.
+
+- **Commands in the game's input line.** After Gittan's answer in Comm,
+  the keyboard focus stayed in Comm's reply line, so every later typed
+  command went there as a tell. The film's command typing now puts the
+  focus on the game's input line first, in every desktop take. Only the
+  tell to Eilwen is typed in Comm; the tablet and the phone type on their
+  own keyboard.
+- **The balloon's caption** reads "Hot weather balloons. Because of
+  reasons.." (top left), from the balloon's rise (2:01.5) to the camera's
+  first move out (2:12.0).
+- **The kill's experience.** Nothing is inflated any more. The client
+  counts the wolf's kill at 642 xp: from the run's own GMCP, 28,338,163
+  at the fight's start to 28,338,805 after the kill. The run's last
+  figure before the kill is 28,338,334, a 471 step, but the client counts
+  from the fight's start. The six staged rabbits are 150 xp each, so 642
+  is above 2.5 × the median, and the client rates it Superb itself. The
+  balloon's sign reads "A starved grey wolf, 642 xp, Superb".
+- **The pointer over the log player.** The watch page's frame keeps its
+  own clock on the frame clock, so its pointer events came with far-off
+  times and the overlay never drew them. The page now times them as they
+  arrive (`browser.ts`). On the frames the pointer is drawn on the rail's
+  click at 5:03.7, and on the big play button before it.
+- **The encryption caption.** "Everything is encrypted in your browser
+  before it is stored." (the owner's choice) follows the account caption,
+  bottom left. The account caption runs from 3:42.2 and gives way at
+  3:47.8; the encryption caption runs from 3:48.1 to 3:52.4.
+- **Cleanup.** Deleted:
+  - in `video/out/`: `film3-r1…r8-preview.mp4`, `film3-r1…r4-contact.png`
+    and `fail-film3-b.png`;
+  - in `~/Downloads/`: `film3-r1…r8-preview.mp4`;
+  - the probe logs in the session's scratchpad.
+
+  Kept: the master set, its 720p copy, the current takes, and everything
+  of film 2, the balloon film and the character film.
+
