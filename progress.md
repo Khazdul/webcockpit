@@ -6834,3 +6834,7 @@ Newest first.
 - Content: Panes menu held, the bolt's and the butchering's pauses, the Profile caption, no dawn (the logo alone, then the card), the full version 0.31.2, MUME Cockpit throughout.
 - Master and films in `video/out/webcockpit-film3-*`; the h264, the 720p copy and `film3-r7-preview.mp4` are in `~/Downloads`.
 
+### 2026-12-02 — Stage 91, round 8 preview
+
+- The owner's round 7: the panes caption bottom left; the weather from its switch (a late worker on the frame clock keeps its own time); the dawn again (new stepped take `film3-dawn`). Preview `~/Downloads/film3-r8-preview.mp4`; manuscript draft 12. No master this round.
+

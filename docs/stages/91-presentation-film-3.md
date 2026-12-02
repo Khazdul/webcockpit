@@ -988,3 +988,28 @@ All are 5:29.67. The h264, 720p and preview files are copied to
    into the sunrise under the end card (as in round 6), the card about
    5–7 s before the end, the song and its 1 s fade.
 
+## Round 8 (preview, 2026-12-02)
+
+The owner's review copy: `/home/ole/Downloads/film3-r8-preview.mp4`
+(960×540, 5:29.67). No master. Take A and the new dawn take were
+re-recorded stepped at preview size; the other takes are round 7's,
+already stepped at full quality.
+
+- **The panes caption** is bottom left.
+- **The weather from its switch.** A worker born after the page's freeze
+  (the weather's, which starts when Weather effects is switched on) was
+  set to the page's film clock. That clock lags real time by the take's
+  slowness, so the worker's time went about 100 s negative and it drew
+  nothing until its time passed 0. A late worker now keeps its own time
+  and is stepped by the page's 1/60 s (`frame-clock.ts`); timers set in
+  real time keep their waits.
+  - On the frames, the night sky comes in the frame after the switch
+    (66.4 s dark, 66.8 s the sky), and the rain and the strike show.
+  - At the join of take A and the balloon take the sky is the same.
+  - The other joins are unchanged: the hand-over dims, the monitor wakes
+    on take B, and the dawn dissolves.
+- **The dawn again.** A stepped take at sunrise (`film3-dawn`) dissolves
+  in over the night start page. The card "MUME Cockpit 0.31.2 /
+  mumecockpit.com · Free and open source" is up 6.5 s before the end.
+  The last 0.1 s of sound is at most −48 dB.
+
