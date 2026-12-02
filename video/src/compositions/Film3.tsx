@@ -23,12 +23,14 @@ export interface Film3Props extends Record<string, unknown> {
   a: TimelineFile | null;
   /** The stepped balloon stretch (film3-balloon): from take A's walk to the device act's desktop part. */
   balloon: TimelineFile | null;
+  /** The start page at sunrise (film3-dawn). */
+  dawn: TimelineFile | null;
   tablet: TimelineFile | null;
   phone: TimelineFile | null;
   b: TimelineFile | null;
 }
 
-export const FILM3_TAKES = { a: 'film3-a', balloon: 'film3-balloon', tablet: 'film3-tablet', phone: 'film3-phone', b: 'film3-b' } as const;
+export const FILM3_TAKES = { a: 'film3-a', balloon: 'film3-balloon', dawn: 'film3-dawn', tablet: 'film3-tablet', phone: 'film3-phone', b: 'film3-b' } as const;
 
 /** The version as the film names it: major and minor (0.17). */
 const VERSION = pkg.version;
@@ -44,7 +46,7 @@ const MUSIC_S = 329.68;
 const FADE_S = 1.0;
 
 /** The end card is up this long before the end (owner round 1, item 17: about 5–7 s). */
-const CARD_S = 5.67;
+const CARD_S = 6.5;
 /** (owner round 6, item 6) From this film s all but the start page's logo fades to black, over LOGO_FADE_S. */
 const LOGO_FROM_S = 318.0;
 const LOGO_FADE_S = 2.5;
@@ -98,9 +100,9 @@ export function film3Plan(a: TimelineFile, bl: TimelineFile, b: TimelineFile) {
       ? [
           { from: 0, to: tb('watch') + WATCH_MORPH_S, fade: 0 },
           // (owner round 6, item 6) no dawn: the night start page to the end
-          { from: tb('watch-up') - 0.05, to: Infinity, fade: 0 },
+          { from: tb('watch-up') - 0.05, to: tb('start-again') + DAWN_AFTER_S + DAWN_DISSOLVE_S, fade: 0 },
         ]
-      : [{ from: 0, to: Infinity, fade: 0 }]),
+      : [{ from: 0, to: tb('start-again') + DAWN_AFTER_S + DAWN_DISSOLVE_S, fade: 0 }]),
   ];
   const pieces: { at: number; from: number; to: number; fade: number }[] = [];
   let at = at5;
@@ -115,18 +117,21 @@ export function film3Plan(a: TimelineFile, bl: TimelineFile, b: TimelineFile) {
     return pieces.at(-1)!.at + (s - pieces.at(-1)!.from);
   };
   // the card on the music's last bars, at least a moment after the night start page is back (the dawn may still be coming in under it)
-  const dawnIn = pieces.at(-1)!.at + DAWN_DISSOLVE_S;
+  // the dawn take dissolves in over the night start page's last DAWN_DISSOLVE_S (owner round 7, item 3)
+  const last = pieces.at(-1)!;
+  const dawnAt = last.at + (last.to - last.from) - DAWN_DISSOLVE_S;
+  const dawnIn = dawnAt + DAWN_DISSOLVE_S;
   const cardFrom = MUSIC_S - CARD_S;
   const nightAt = fromB(tb('start-again'));
   if (cardFrom < nightAt + 2) console.warn(`Film3: the night start page is back only at ${nightAt.toFixed(1)} s, the card is at ${cardFrom.toFixed(1)} s`);
   console.log(`Film3: the night start page at ${nightAt.toFixed(1)} s, the dawn in at ${dawnIn.toFixed(1)} s, the card at ${cardFrom.toFixed(1)} s`);
-  return { b0, at5, pieces, fromB, dawnIn, cardFrom, fadeFrom: MUSIC_S - FADE_S, end: MUSIC_S };
+  return { b0, at5, pieces, fromB, dawnAt, dawnIn, cardFrom, fadeFrom: MUSIC_S - FADE_S, end: MUSIC_S };
 }
 
 /** The film's length, s. */
 export const film3Length = (a: TimelineFile, bl: TimelineFile, b: TimelineFile): number => film3Plan(a, bl, b).end;
 
-export function Film3({ a, balloon, tablet, phone, b }: Film3Props) {
+export function Film3({ a, balloon, tablet, phone, b, dawn }: Film3Props) {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
   if (!a || !balloon || !tablet || !phone || !b) return null;
@@ -189,6 +194,14 @@ export function Film3({ a, balloon, tablet, phone, b }: Film3Props) {
           </AbsoluteFill>
         </Sequence>
       ))}
+      {/* the start page at sunrise, dissolving in over the night one */}
+      {dawn ? (
+        <Sequence from={f(plan.dawnAt)}>
+          <AbsoluteFill style={{ opacity: interpolate(frame, [f(plan.dawnAt), f(plan.dawnIn)], [0, 1], ease) }}>
+            <OffthreadVideo src={staticFile(`recordings/${dawn.scene}.mp4`)} trimBefore={f(marker(dawn, 'dawn').t)} muted style={{ width: '100%', height: '100%' }} />
+          </AbsoluteFill>
+        </Sequence>
+      ) : null}
       {tips.map((t, i) => (
         <Tip key={i} {...t} />
       ))}
@@ -197,7 +210,7 @@ export function Film3({ a, balloon, tablet, phone, b }: Film3Props) {
       {/* acts 1-3 (owner round 1, items 1-5): top left in the game, clear of the dock */}
       <LowerThird {...span(m('segment', 'eilwen') + 5.4, m('segment', 'merc-group') + 3.0)} top={56} text={['Your character, your group,', 'the map and your conversations –', 'each in a pane of its own.']} />
       <LowerThird {...span(m('settings') + 0.4, m('settings-closed') + 0.3)} top={56} text="Customise colours, weather and more." />
-      <LowerThird {...span(m('comm-float') - 1.2, m('comm-fold') + 1.6)} top={56} text={['Panes can float as windows or dock', 'along any side of the screen.']} />
+      <LowerThird {...span(m('comm-float') - 1.2, m('comm-fold') + 1.6)} text={['Panes can float as windows or dock', 'along any side of the screen.']} />
       <LowerThird {...span(m('segment', 'casts') + 2.0, m('segment', 'casts') + 7.5)} top={56} text={['Spells, buffs, debuffs and more are', 'shown as runes on your character.']} />
       {/* act 5 on: bottom left (Profile, Scripts and the start menu) */}
       <LowerThird {...span(mb('profile-caption'), mb('profile-closed') + 0.2)} text="Open the profile to create basic settings." />
@@ -209,20 +222,6 @@ export function Film3({ a, balloon, tablet, phone, b }: Film3Props) {
       {/* act 7 */}
       <LowerThird {...span(mb('community-up') + 0.3, mb('watch') + 0.2)} text="Runs shared by players are published for the community." />
       {/* act 8: the end card, centred low over the start page at sunrise */}
-      {/* everything but the logo to black, the night sky with it */}
-      <AbsoluteFill style={{ pointerEvents: 'none' }}>
-        <div
-          style={{
-            position: 'absolute',
-            left: LOGO.x,
-            top: LOGO.y,
-            width: LOGO.w,
-            height: LOGO.h,
-            borderRadius: 40,
-            boxShadow: `0 0 70px 2600px rgba(0, 0, 0, ${interpolate(frame, [f(LOGO_FROM_S), f(LOGO_FROM_S + LOGO_FADE_S)], [0, 1], ease)})`,
-          }}
-        />
-      </AbsoluteFill>
       <LowerThird from={f(plan.cardFrom)} dur={durationInFrames - f(plan.cardFrom) + f(1)} text={[`MUME Cockpit ${VERSION}`, 'mumecockpit.com · Free and open source']} center />
       <AbsoluteFill style={{ backgroundColor: 'black', opacity: black }} />
       <Audio src={staticFile('music/sunset-plains.wav')} volume={volume} />

@@ -169,22 +169,42 @@ function clockShim(): void {
     reads = 0;
   };
   const freezeAt = (abs: number): void => {
+    // timers set in real time keep their wait: a worker born after the page's freeze has a clock far
+    // from its own (its first step's), which left its start-up timers due a long film time away (film 3:
+    // the weather switched on on camera drew nothing for its first ~100 s)
+    const shift = abs - origin - realNow();
     v = abs - origin;
     dateOff = realDateNow() - abs;
     manual = true;
+    for (const t of timers.values()) {
+      t.due += shift;
+      nativeClear(t.native);
+      if (t.due <= v) t.native = nativeSet(() => fire(idOf(t)), 0);
+    }
+  };
+  const idOf = (t: Timer): number => {
+    for (const [k, x] of timers) if (x === t) return k;
+    return -1;
   };
   const painted = (): Promise<void> => new Promise((r) => nativeRaf(() => r()));
   const bus = new BroadcastChannel('wc-film-frames');
 
   if (inWorker) {
+    /** A late worker's clock: the page's less this (ms). */
+    let lag = 0;
     const me = `${g.name}-${realNow()}-${Math.random()}`;
     bus.onmessage = async (e: MessageEvent<{ k: string; abs: number; seq: number }>) => {
       const { k, abs, seq } = e.data;
       if (k === 'freeze') freezeAt(abs);
       else if (k === 'step') {
-        // born after the freeze (a pane switched on on camera): it joins the clock at its first step
-        if (!manual) freezeAt(abs - 1000 / 60);
-        await runTo(abs - origin);
+        // born after the freeze (a pane switched on on camera): it joins the clock at its first step, its
+        // own time going on from where it is (the page's lags the real one by the take's slowness: a late
+        // worker set to it went negative, and the weather drew nothing until it came past 0)
+        if (!manual) {
+          lag = abs - 1000 / 60 - (origin + realNow());
+          freezeAt(abs - 1000 / 60 - lag);
+        }
+        await runTo(abs - lag - origin);
         await painted(); // an OffscreenCanvas commits with the worker's own frame
       } else if (k !== 'who') return;
       bus.postMessage({ k: 'done', seq, from: me });

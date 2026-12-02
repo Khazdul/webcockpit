@@ -216,6 +216,13 @@ export const film3A: Scene = {
   },
 
   async setup(page) {
+    if (process.env.FILM3_PROBE2) {
+      page.on('console', (m) => console.log(`  [page ${m.type()}] ${m.text().slice(0, 200)}`));
+      page.on('worker', (w) => {
+        console.log(`  [worker] ${w.url()}`);
+        w.on('console', (m) => console.log(`  [worker ${m.type()}] ${m.text().slice(0, 200)}`));
+      });
+    }
     await serveFilm3(page, await film3Server());
     await prepareFilm3(page);
     const info = infoResponder(MERC_PROMPT);
@@ -336,6 +343,23 @@ export const film3A: Scene = {
         w.__weather!.jump(pin);
       }, CLEAR_NIGHT);
       await choose(sp.locator('.wc-sp-wx-balloons .wc-ck-tg').first(), UI.balloonsOn, 'balloons-on', 'Balloons on');
+      if (process.env.FILM3_PROBE2) {
+        await d.sleep(1500);
+        const pr = await page.evaluate(() => {
+          const w = window as unknown as { __weather?: unknown; __wc: { settings: { get(): { weather: unknown } } } };
+          const cv = [...document.querySelectorAll('canvas')].map((c) => `${c.className}:${c.width}x${c.height}:${getComputedStyle(c).opacity}:${getComputedStyle(c).display}`);
+          return JSON.stringify({ hook: !!w.__weather, st: w.__wc.settings.get().weather, cv });
+        });
+        console.log(`  PROBE2 ${pr}`);
+        for (const w of page.workers()) {
+          if (!w.url().includes('weather')) continue;
+          const a1 = await w.evaluate(() => [performance.now(), typeof (self as unknown as { __frames?: unknown }).__frames]);
+          await d.sleep(500);
+          const a2 = await w.evaluate(() => [performance.now()]);
+          console.log(`  PROBE2 worker ${JSON.stringify(a1)} ${JSON.stringify(a2)}`);
+        }
+        throw new Error('probe2 stop');
+      }
       const bal = await page.evaluate(() => (window as unknown as { __wc: { settings: { get(): { weather: { enabled: boolean; balloons: boolean } } } } }).__wc.settings.get().weather);
       if (!bal.enabled || !bal.balloons) console.warn(`  weather ${bal.enabled}, balloons ${bal.balloons}`);
       marks.markAt(await pointer.clickAt(tab('appearance'), T(UI.appearance)), 'tab', 'appearance');
