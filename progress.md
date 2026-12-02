@@ -6861,3 +6861,13 @@ Newest first.
   round 11 beat table (stage file).
 - **Open:** the phone's Comm opens at the top and keeps its chat list (as
   0.31 does).
+
+### 2026-12-03 — Fix between stages: accented character names
+
+- **Done:** a player's Endlîng and Râada never showed in Characters: every
+  character-name check was `[A-Za-z]`, so the record was written but
+  dropped on each read. Now `\p{L}` in the character record, the looks
+  directory (client and Worker), the admin look lookup and the phone's
+  login rule (ADR 0188). Unit and Worker tests added; full vitest green.
+- **Next:** release, so the player gets it; not yet tested in the browser.
+- **Commits:** ad8b2002 and this log.
