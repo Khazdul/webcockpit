@@ -1609,8 +1609,8 @@ export interface AdminLogPage {
 //   DELETE /api/u/look/image?ref=<shelf id>             → 204 (no row shows it any more)
 //   GET    /api/look/img/<id>                           the picture, anonymous, immutable
 
-/** A character name as the directory keeps it: 2–20 letters (stored in lower case). */
-export const LOOK_NAME_PATTERN = /^[A-Za-z]{2,20}$/;
+/** A character name as the directory keeps it: 2–20 letters, accented ones too (`Endlîng`; stored in lower case). */
+export const LOOK_NAME_PATTERN = /^\p{L}{2,20}$/u;
 /** The race kinds a report may carry (src/gmcp/race.ts `RaceKind`; a unit test keeps them in step). */
 export const LOOK_RACES = ['numenorean', 'halfelf', 'elf', 'dwarf', 'hobbit', 'troll', 'beorning', 'orc', 'human'] as const;
 /** The subrace kinds (src/gmcp/race.ts `SubraceKind`), each with its race kind. */

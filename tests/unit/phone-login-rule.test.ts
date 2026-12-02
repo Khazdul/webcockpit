@@ -81,9 +81,11 @@ describe('the capture and the question', () => {
 
   it('holds nothing of what is typed but one name-shaped line, and nothing once the login prompts are left', () => {
     // Not the shape of a name: never held.
-    for (const typed of ['correct-horse-9', 'p4ssword', 'two words', 'x', 'a'.repeat(21), 'né']) {
+    for (const typed of ['correct-horse-9', 'p4ssword', 'two words', 'x', 'a'.repeat(21), 'n3', 'Râada!']) {
       expect(run([connecting, login, plain(typed)]).state.lastPlain).toBeNull();
     }
+    // Accented letters are letters: MUME has names like Endlîng and Râada.
+    for (const name of ['Endlîng', 'Râada']) expect(run([connecting, login, plain(name)]).state.lastPlain).toBe(name);
     // A line that is not a name forgets the candidate before it.
     expect(run([connecting, login, plain('rasta'), plain('1')]).state.lastPlain).toBeNull();
     // After a secret was kept, plain lines are not looked at.

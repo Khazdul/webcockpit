@@ -58,7 +58,7 @@ export const FLAGS_JS = String.raw`
       lmsg.textContent = '';
       lout.replaceChildren();
       var name = lname.value.trim();
-      if (!/^[A-Za-z]{2,20}$/.test(name)) {
+      if (!/^\p{L}{2,20}$/u.test(name)) {
         lmsg.textContent = 'A character name is 2 to 20 letters.';
         return;
       }

@@ -83,7 +83,7 @@ export const EXPIRE_MS = 3 * 60 * 60 * 1000;
 /** How long the question stays up unanswered, ms. */
 export const ASK_MS = 60_000;
 /** What a name candidate looks like: letters only. Nothing else typed at the login prompts is kept. */
-export const NAME_SHAPE = /^[A-Za-z]{2,20}$/;
+export const NAME_SHAPE = /^\p{L}{2,20}$/u;
 
 export interface LoginRuleState {
   /** The real connection: not up, at the login prompts, or in play. */

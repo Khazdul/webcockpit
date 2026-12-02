@@ -62,6 +62,12 @@ describe('PUT /api/look and POST /api/look/find', () => {
     expect(await found('dubb')).toEqual({ dubb: { race: null, subrace: null, sex: null, token: null, image: null } });
   });
 
+  it('keeps and finds a name with accented letters (Endlîng, Râada)', async () => {
+    expect((await report(KEY_A, 'Endlîng')).status).toBe(204);
+    expect((await report(KEY_B, 'Râada')).status).toBe(204);
+    expect(Object.keys(await found('ENDLÎNG', 'râada')).sort()).toEqual(['endlîng', 'râada']);
+  });
+
   it('find dedupes names in any case, takes at most 40, and refuses what is not a name', async () => {
     await report(KEY_A, 'Rasta');
     expect(Object.keys(await found('RASTA', 'rasta', 'Rasta'))).toEqual(['rasta']);
@@ -79,7 +85,7 @@ describe('validation of a report', () => {
     ['a name of 21 letters', { name: 'x'.repeat(21) }],
     ['a name with a digit', { name: 'Rasta2' }],
     ['a name with a space', { name: 'Ra sta' }],
-    ['a name with a letter outside a-z', { name: 'Rästa' }],
+    ['a name with a mark that is not a letter', { name: 'Ra_sta' }],
     ['a race of MUME’s text', { race: 'Elf' }],
     ['an unknown race', { race: 'ent' }],
     ['a subrace of another race', { race: 'human', subrace: 'noldo' }],

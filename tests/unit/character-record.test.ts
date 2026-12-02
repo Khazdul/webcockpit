@@ -119,6 +119,13 @@ describe('decode', () => {
     expect(characterSpec.decode({ ...body, snap: { level: 3 } }).ok).toBe(false);
     expect(characterSpec.decode({ ...body, notes: { text: 'x'.repeat(4001), at: 1 } }).ok).toBe(false);
     expect(characterSpec.key(item() as never)).toBe('rasta');
+    // Accented names are names (a player's Endlîng and Râada were dropped by an ASCII-only check).
+    for (const name of ['Endlîng', 'Râada']) {
+      expect(characterSpec.decode({ ...body, name })).toEqual({ ok: true, body: { ...item({ timeline: [entry('first', 1)] }), name } });
+      expect(characterFields({ ...item(), name })?.name).toBe(name);
+    }
+    expect(characterSpec.key({ ...item(), name: 'Endlîng' } as never)).toBe('endlîng');
+    for (const name of ['Rasta1', 'two words', 'x'.repeat(33)]) expect(characterSpec.decode({ ...body, name }).ok).toBe(false);
   });
   it('drops a snapshot field or a timeline entry of a wrong form, keeps the rest, and sorts the timeline', () => {
     const it = characterFields({

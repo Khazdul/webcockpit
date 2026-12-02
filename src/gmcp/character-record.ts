@@ -214,7 +214,7 @@ function entryFields(x: unknown): TimelineEntry | null {
 export function characterFields(x: unknown): CharacterItem | null {
   if (!isObj(x)) return null;
   const { name, snap, notes, timeline } = x;
-  if (typeof name !== 'string' || !/^[A-Za-z][A-Za-z'-]{0,31}$/.test(name)) return null;
+  if (typeof name !== 'string' || !/^\p{L}[\p{L}'-]{0,31}$/u.test(name)) return null;
   const s = snapshotFields(snap);
   if (!s) return null;
   if (!isObj(notes) || typeof notes.text !== 'string' || notes.text.length > NOTES_MAX || !isTime(notes.at)) return null;
