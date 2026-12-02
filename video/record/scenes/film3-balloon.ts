@@ -12,7 +12,7 @@
 // `l`, the second wolf's `k wolf` (sync) and the device act's first
 // seconds, on the frame clock.
 import type { WebSocketRoute } from '@playwright/test';
-import { type DevWindow, type Step, play, sleep } from '../../../scripts/lib/mume-feed.ts';
+import { type DevWindow, type Step, gmcpBytes, lineBytes, play, sleep } from '../../../scripts/lib/mume-feed.ts';
 import { DEVICES3 as DEVICES } from '../../src/devices.ts';
 import { arrival } from '../../feeds/arrival.ts';
 import { BREE_REPLY, BREE_REPLY_ANSWERS, commMine, commStep } from '../../feeds/comm.ts';
@@ -24,11 +24,17 @@ import { applyTakeALayout, prepareFilm3 } from '../lib/film3-state.ts';
 import { mockMumeLogin } from '../lib/mume-login.ts';
 import { excerptFeed, loadBackup } from '../lib/run-feed.ts';
 import type { Scene } from '../lib/scene.ts';
+import { balloonList } from '../lib/balloon-state.ts';
 import { AFTER_STORM, LAYOUT_FILE, MERC_PROMPT, SEGMENTS3, film3Page, segmentSteps } from './film3-a.ts';
 import { deviceSteps3 } from './film3-devices.ts';
 
 /** The take's first frame is this long before the walk (film s). */
 const LEAD_S = 1.0;
+/** The staged experience of the first wolf's kill (owner round 8: the Superb balloon). */
+const KILL_XP = 40_000;
+/** The earlier session's kills and their experience each. */
+const PRIOR_KILLS = 6;
+const PRIOR_XP = 1200;
 const FROM = SEGMENTS3.findIndex((s) => s.name === 'walk');
 
 export const film3Balloon: Scene = {
@@ -43,19 +49,34 @@ export const film3Balloon: Scene = {
     await prepareFilm3(page, { weather: true, finalDock: true });
     const info = infoResponder(MERC_PROMPT);
     const login = await mockMumeLogin(page, { onLine: (l, ws) => void info.line(l, ws) });
-    await freshStart(page, FILM_NIGHT, 'cloudtest');
-    await page.keyboard.press('Enter');
-    await page.waitForFunction(() => /^login/.test(document.querySelector('.wc-app')?.getAttribute('data-status') ?? ''));
-    await sleep(1500);
-    await page.locator('.wc-input-field').focus();
-    await page.keyboard.type('Gittan\n', { delay: 30 });
-    await sleep(400);
-    await page.keyboard.type('starlight\n', { delay: 30 });
-    await sleep(700);
-    const server = login.server()!;
+    const enter = async (): Promise<WebSocketRoute> => {
+      await freshStart(page, FILM_NIGHT, 'cloudtest');
+      await page.keyboard.press('Enter');
+      await page.waitForFunction(() => /^login/.test(document.querySelector('.wc-app')?.getAttribute('data-status') ?? ''));
+      await sleep(1500);
+      await page.locator('.wc-input-field').focus();
+      await page.keyboard.type('Gittan\n', { delay: 30 });
+      await sleep(400);
+      await page.keyboard.type('starlight\n', { delay: 30 });
+      await sleep(700);
+      return login.server()!;
+    };
+    const server = await enter();
     const a = arrival({ to: 5.6, speed: 2, rewrite: film3Line }, { xmlLink: true });
     server.send('out' in a.arrive ? a.arrive.out : Buffer.alloc(0));
     await play(page, server, a.steps.map(({ at: _at, ...s }) => s as Step));
+    // (owner round 8, item 2) Six small kills first, off camera and far above what the cut shows, with the
+    // balloons off: the client then has a median to rate the first wolf by (with fewer than five kills
+    // it says "calibrating"), and it rates the wolf Superb by its staged experience
+    const setBalloons = (on: boolean) =>
+      page.evaluate((v) => (window as unknown as { __wc: { settings: { update(fn: (d: { weather: { balloons: boolean } }) => void): void } } }).__wc.settings.update((d) => (d.weather.balloons = v)), on);
+    await setBalloons(false);
+    for (let i = 0; i < PRIOR_KILLS; i++) {
+      server.send(Buffer.concat([lineBytes(''), lineBytes('A rabbit is dead! R.I.P.'), lineBytes('You receive your share of experience.'), gmcpBytes(`Char.Vitals ${JSON.stringify({ xp: 28_338_143 + (i + 1) * PRIOR_XP })}`), lineBytes(MERC_PROMPT)]));
+      await sleep(700);
+    }
+    await sleep(1500);
+    await setBalloons(true);
     // Panes → Default, as take A
     await page.locator('.wc-mb[data-mb="panes"]').click();
     await page.locator('.wc-pop-panes button.wc-pop-lay[data-layout="default"]').click();
@@ -91,7 +112,20 @@ export const film3Balloon: Scene = {
     const segs = SEGMENTS3.slice(FROM).map((s) => ({ seg: s, steps: segmentSteps(runs, s), ms: excerptFeed(runs, s.ex).durationMs }));
     // the desktop's game on to the camera's move in on the tablet (only the game's output once the tablet has it)
     const runTo = (DEVICES.desktopRunsTo ?? DEVICES.toTablet) + 0.6;
-    const tail = deviceSteps3(runs).filter((s) => (s.at ?? 0) < runTo * 1000 && ((s.at ?? 0) < DEVICES.toTablet * 1000 || 'out' in s));
+    const tail0 = deviceSteps3(runs).filter((s) => (s.at ?? 0) < runTo * 1000 && ((s.at ?? 0) < DEVICES.toTablet * 1000 || 'out' in s));
+    // (owner round 8, item 2) the first wolf's kill rated Superb by the client itself: from its death on,
+    // the GMCP experience runs KILL_XP higher, so the kill's XP is well past 2.5 × the chain's median
+    let dead = false;
+    const bump = (st: Step): Step => {
+      if (!('out' in st)) return st;
+      let t = st.out.toString('latin1');
+      if (!dead && t.includes('is dead! R.I.P.')) dead = true;
+      if (!dead) return st;
+      t = t.replace(/"xp":(\d+)/g, (_m, n: string) => `"xp":${Number(n) + KILL_XP}`);
+      return { ...st, out: Buffer.from(t, 'latin1') };
+    };
+    for (const sg of segs) sg.steps = sg.steps.map(bump);
+    const tail = tail0.map(bump);
     return { server, segs, tail };
   },
 
@@ -107,6 +141,17 @@ export const film3Balloon: Scene = {
     marks.markAt(t0, 'active', 'the take');
     marks.markAt(t0, 'start', 'the take starts');
     const mark = (kind: string, label: string): void => marks.markAt(clock.now(), kind, label);
+    // the balloon's rise noted in its frame (the composition's caption starts there)
+    let watchBalloon = false;
+    clock.onFrame = async () => {
+      if (!watchBalloon) return;
+      const list = await balloonList(page).catch(() => []);
+      if (list.length) {
+        watchBalloon = false;
+        mark('balloon-up', `${list[0]!.face}`);
+        console.log(`  the balloon: ${JSON.stringify(list[0])}`);
+      }
+    };
 
     /** A segment's steps on the clock: output at its time, a command typed then (its Enter after the keys). */
     const playOn = async (steps: Step[], at0: number, typeDelay: number): Promise<void> => {
@@ -133,6 +178,7 @@ export const film3Balloon: Scene = {
     for (const { seg, steps, ms } of segs) {
       await clock.until(T(seg.at));
       mark('segment', seg.name);
+      if (seg.name === 'wolf1') watchBalloon = true;
       await playOn(steps, T(seg.at), seg.typeDelay ?? 70);
       if (seg.name === 'look') syncAt = T(seg.at) + ms;
     }

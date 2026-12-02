@@ -212,6 +212,10 @@ export function Film3({ a, balloon, tablet, phone, b, dawn }: Film3Props) {
       <LowerThird {...span(m('settings') + 0.4, m('settings-closed') + 0.3)} top={56} text="Customise colours, weather and more." />
       <LowerThird {...span(m('comm-float') - 1.2, m('comm-fold') + 1.6)} text={['Panes can float as windows or dock', 'along any side of the screen.']} />
       <LowerThird {...span(m('segment', 'casts') + 2.0, m('segment', 'casts') + 7.5)} top={56} text={['Spells, buffs, debuffs and more are', 'shown as runes on your character.']} />
+      {/* (owner round 8, item 1) from the balloon's rise to the camera's first move out to the devices */}
+      {balloon.markers.some((x) => x.kind === 'balloon-up') ? (
+        <LowerThird {...span(cut + marker(balloon, 'balloon-up').t - balloonAt(balloon), at4 + 3.4)} top={56} text={'Balloons.. \u{1F60B}'} />
+      ) : null}
       {/* act 5 on: bottom left (Profile, Scripts and the start menu) */}
       <LowerThird {...span(mb('profile-caption'), mb('profile-closed') + 0.2)} text="Open the profile to create basic settings." />
       <LowerThird {...span(mb('scripts-caption'), mb('scripts-closed') + 0.4)} text="Write your own Lua scripts for anything more complex." />
