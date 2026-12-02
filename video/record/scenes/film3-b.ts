@@ -283,7 +283,10 @@ export const film3B: Scene = {
     const ownerRow = page.locator('.wc-start .wc-sm-item[data-key="owner"]').first();
     await pointer.hoverAt(ownerRow, d.now() + 1400);
     mk('owner', 'the owner row');
-    await d.sleep(6000);
+    await d.sleep(5000);
+    // the encryption caption's half (owner round 9, item 5)
+    mk('owner-mid', 'the second caption');
+    await d.sleep(4500);
     mk('owner-done', 'the account caption read');
 
     // Characters: the slips; Gittan's page, a calm pass; Back

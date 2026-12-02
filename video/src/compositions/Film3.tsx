@@ -34,6 +34,8 @@ export const FILM3_TAKES = { a: 'film3-a', balloon: 'film3-balloon', dawn: 'film
 
 /** The version as the film names it: major and minor (0.17). */
 const VERSION = pkg.version;
+/** The caption after the account's (owner round 9, item 5; placeholder until the owner's wording). */
+const ENCRYPTION_CAPTION: string | string[] = 'Everything is encrypted in your browser before it is stored.';
 
 /**
  * The film ends with the music (owner round 1, item 10): "Sunset Plains" is
@@ -214,13 +216,15 @@ export function Film3({ a, balloon, tablet, phone, b, dawn }: Film3Props) {
       <LowerThird {...span(m('segment', 'casts') + 2.0, m('segment', 'casts') + 7.5)} top={56} text={['Spells, buffs, debuffs and more are', 'shown as runes on your character.']} />
       {/* (owner round 8, item 1) from the balloon's rise to the camera's first move out to the devices */}
       {balloon.markers.some((x) => x.kind === 'balloon-up') ? (
-        <LowerThird {...span(cut + marker(balloon, 'balloon-up').t - balloonAt(balloon), at4 + 3.4)} top={56} text={'Balloons.. \u{1F60B}'} />
+        <LowerThird {...span(cut + marker(balloon, 'balloon-up').t - balloonAt(balloon), at4 + 3.4)} top={56} text="Hot weather balloons. Because of reasons.." />
       ) : null}
       {/* act 5 on: bottom left (Profile, Scripts and the start menu) */}
       <LowerThird {...span(mb('profile-caption'), mb('profile-closed') + 0.2)} text="Open the profile to create basic settings." />
       <LowerThird {...span(mb('scripts-caption'), mb('scripts-closed') + 0.4)} text="Write your own Lua scripts for anything more complex." />
       {/* act 6: the account first, then the characters */}
-      <LowerThird {...span(mb('owner') - 0.4, mb('owner-done') + 0.4)} text={['Create an account and log in – everything in the client', 'is kept in sync across your devices.']} />
+      <LowerThird {...span(mb('owner') - 0.4, mb('owner-mid') + 0.2)} text={['Create an account and log in – everything in the client', 'is kept in sync across your devices.']} />
+      {/* (owner round 9, item 5) the wording is the owner's, still to come: ENCRYPTION_CAPTION */}
+      <LowerThird {...span(mb('owner-mid') + 0.5, mb('owner-done') + 0.4)} text={ENCRYPTION_CAPTION} />
       <LowerThird {...span(mb('gittan-up') + 0.3, mb('gittan-done'))} text={['Each character is remembered: stats, belongings,', 'where they rent and a timeline of their life.']} />
       <LowerThird {...span(mb('runs-up') + 0.2, mb('runs-done') + 0.3)} text="Every session is saved under the character's Runs." />
       {/* act 7 */}

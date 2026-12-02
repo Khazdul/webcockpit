@@ -199,7 +199,9 @@ export async function newPage(browser: Browser, mode: CaptureMode, baseURL: stri
       if (!e) return;
       const f = [...document.querySelectorAll('iframe')].find((x) => x.contentWindow === m.source);
       const r = f?.getBoundingClientRect();
-      log.push(e.x !== undefined && r ? { ...e, x: e.x + r.left + (f!.clientLeft ?? 0), y: (e.y ?? 0) + r.top + (f!.clientTop ?? 0) } : e);
+      // timed by the page's clock as it arrives (a stepped take's frame keeps its own: film 3's watch page)
+      const at = t();
+      log.push(e.x !== undefined && r ? { ...e, at, x: e.x + r.left + (f!.clientLeft ?? 0), y: (e.y ?? 0) + r.top + (f!.clientTop ?? 0) } : { ...e, at });
     });
     // The page's own long frames (over 40 ms between animation frames), to tell a hitch in the
     // client from one in the capture (record/intervals.ts)

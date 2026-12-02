@@ -30,11 +30,11 @@ import { deviceSteps3 } from './film3-devices.ts';
 
 /** The take's first frame is this long before the walk (film s). */
 const LEAD_S = 1.0;
-/** The staged experience of the first wolf's kill (owner round 8: the Superb balloon). */
-const KILL_XP = 40_000;
+/** Added to the run's experience from the first wolf's death on: none since owner round 9 (the kill's own 471 xp, Superb against the rabbits' 150). */
+const KILL_XP = 0;
 /** The earlier session's kills and their experience each. */
 const PRIOR_KILLS = 6;
-const PRIOR_XP = 1200;
+const PRIOR_XP = 150;
 const FROM = SEGMENTS3.findIndex((s) => s.name === 'walk');
 
 export const film3Balloon: Scene = {
@@ -71,8 +71,11 @@ export const film3Balloon: Scene = {
     const setBalloons = (on: boolean) =>
       page.evaluate((v) => (window as unknown as { __wc: { settings: { update(fn: (d: { weather: { balloons: boolean } }) => void): void } } }).__wc.settings.update((d) => (d.weather.balloons = v)), on);
     await setBalloons(false);
+    // (their experience runs up to just under the run's own, so the run's next figures go on rising)
+    const base = 28_338_143 - (PRIOR_KILLS + 1) * PRIOR_XP;
+    server.send(gmcpBytes(`Char.Vitals ${JSON.stringify({ xp: base })}`));
     for (let i = 0; i < PRIOR_KILLS; i++) {
-      server.send(Buffer.concat([lineBytes(''), lineBytes('A rabbit is dead! R.I.P.'), lineBytes('You receive your share of experience.'), gmcpBytes(`Char.Vitals ${JSON.stringify({ xp: 28_338_143 + (i + 1) * PRIOR_XP })}`), lineBytes(MERC_PROMPT)]));
+      server.send(Buffer.concat([lineBytes(''), lineBytes('A rabbit is dead! R.I.P.'), lineBytes('You receive your share of experience.'), gmcpBytes(`Char.Vitals ${JSON.stringify({ xp: base + (i + 1) * PRIOR_XP })}`), lineBytes(MERC_PROMPT)]));
       await sleep(700);
     }
     await sleep(1500);
@@ -164,6 +167,11 @@ export const film3Balloon: Scene = {
           // typed so that its Enter lands at its time (owner round 6, item 2: the bolt then lands its
           // 1–2 s after the concentration, not at once after a late Enter)
           await clock.until(at0 + (st.at ?? 0) - st.cmd.length * typeDelay - 120);
+          // (owner round 9, item 1) a command goes in the game's input line, never in Comm's reply line
+          await page.evaluate(() => {
+            const i = document.querySelector<HTMLElement>('.wc-input-field');
+            if (i && document.activeElement !== i) i.focus();
+          });
           mark('cmd', st.cmd);
           for (const ch of st.cmd) {
             await page.keyboard.type(ch);

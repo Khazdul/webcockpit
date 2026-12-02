@@ -20,6 +20,11 @@ export async function playOn(page: Page, d: Driver, mk: Mk, server: WebSocketRou
     } else if ('cmd' in st) {
       const keys = st.cmd.length * typeDelay;
       await d.until(at - keys - 120);
+      // (owner round 9, item 1) a command goes in the game's input line, never in Comm's reply line
+      await page.evaluate(() => {
+        const i = document.querySelector<HTMLElement>('.wc-input-field');
+        if (i && document.activeElement !== i) i.focus();
+      });
       mk('cmd', st.cmd);
       for (const ch of st.cmd) {
         await page.keyboard.type(ch);
