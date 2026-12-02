@@ -22,7 +22,7 @@
 // (invented names; their looks in the film's fakes: record/lib/film3-cloud.ts).
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import type { Locator, Page } from '@playwright/test';
+import type { Locator, Page, WebSocketRoute } from '@playwright/test';
 import { type DevWindow, type Step, lineBytes, play, sleep } from '../../../scripts/lib/mume-feed.ts';
 import { DEVICES3 as DEVICES } from '../../src/devices.ts';
 import { arrival } from '../../feeds/arrival.ts';
@@ -39,6 +39,8 @@ import { type LoginMock, mockMumeLogin } from '../lib/mume-login.ts';
 import { type Excerpt, type Run, excerptFeed, loadBackup } from '../lib/run-feed.ts';
 import type { Scene } from '../lib/scene.ts';
 import type { Marks } from '../lib/timeline.ts';
+import { Driver, guardPointer } from '../lib/stepped-driver.ts';
+import { type Mk, playOn } from '../lib/stepped-feed.ts';
 import { deviceSteps3 } from './film3-devices.ts';
 
 const SEED = 20261201;
@@ -83,8 +85,9 @@ export const SEGMENTS3: Segment[] = [
 ];
 
 const UI = {
-  panes: 23.0,
-  default: 23.8,
+  panes: 25.6,
+  // the open Panes menu held about 2 s before Default (owner round 6, item 1)
+  default: 27.8,
   chat: 41.5,
   reply: 43.1,
   replyAnswers: [48.1, 49.7] as const,
@@ -119,27 +122,40 @@ export function segmentSteps(runs: Map<string, Run>, seg: Segment): Step[] {
   return [...prime.map((s) => ({ ...s, at: 0 })), ...f.steps];
 }
 
-async function opening(page: Page, marks: Marks, login: LoginMock, arrive: ReturnType<typeof arrival>, pointer: Pointer) {
-  await freshStart(page, undefined, 'cloudtest');
-  await page.locator('.wc-start .wc-sm-item[data-key="characters"]').first().waitFor({ timeout: 20_000 }).catch(() => console.warn('  no Characters in the menu'));
-  await page.keyboard.press('ArrowUp');
-  await sleep(300);
-  marks.mark('start', 'the start page is up');
-  marks.mark('active', 'the take');
-  const film0 = Date.now() + 1200;
+async function opening(page: Page, d: Driver, mk: Mk, marks: Marks, login: LoginMock, arrive: ReturnType<typeof arrival>, pointer: Pointer) {
+  mk('start', 'the start page is up');
+  mk('active', 'the take');
+  const film0 = d.now() + 1200;
   marks.markAt(film0, 'film0', 'film 0:00');
   const T = (s: number): number => film0 + s * 1000;
-  const until = async (ms: number): Promise<void> => {
-    const w = ms - Date.now();
-    if (w > 0) await sleep(w);
-  };
-  await pointer.place(1240, 770);
+  const until = d.until;
   await until(T(OPEN.shoot));
   await shootingStar(page, { x: 0.64, y: 0.05, dir: 1, angle: 0.48 });
-  marks.mark('shoot', 'a shooting star');
+  mk('shoot', 'a shooting star');
   const menu = (key: string) => page.locator(`.wc-start .wc-sm-item[data-key="${key}"] .wc-sm-label`).first();
   marks.markAt(await pointer.clickAt(menu('enter'), T(OPEN.enter)), 'enter', 'Enter MUME');
-  await page.waitForFunction(() => /^login/.test(document.querySelector('.wc-app')?.getAttribute('data-status') ?? ''));
+  await d.waitFor(() => page.evaluate(() => /^login/.test(document.querySelector('.wc-app')?.getAttribute('data-status') ?? '')));
+  // On the frame clock the start page's own zoom and fade (delayed Web Animations) do not run: the
+  // same zoom and fade played here, undelayed, from the leave's end (enter-transition.ts: zoom 1.12
+  // over 5.85 s from 0.45 s, the fade over 4 s from 2.3 s), then the surface out of the way.
+  await d.sleep(450);
+  await page.evaluate(() => {
+    const host = document.querySelector<HTMLElement>('.wc-start > .wc-start-skyhost');
+    host?.animate([{ transform: 'scale(1)', transformOrigin: '50% 45%' }, { transform: 'scale(1.12)', transformOrigin: '50% 45%' }], { duration: 5850, easing: 'cubic-bezier(0.35, 0, 0.25, 1)', fill: 'forwards' });
+  });
+  await d.sleep(1850);
+  await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>('.wc-start');
+    el?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 4000, easing: 'cubic-bezier(0.5, 0, 0.7, 0.6)', fill: 'forwards' });
+  });
+  await d.sleep(4100);
+  await page.evaluate(() => {
+    const el = document.querySelector<HTMLElement>('.wc-start');
+    if (el) {
+      el.style.visibility = 'hidden';
+      el.style.pointerEvents = 'none';
+    }
+  });
   const input = page.locator('.wc-input-field');
   await input.focus();
   const rnd = seeded(SEED + 1);
@@ -149,7 +165,7 @@ async function opening(page: Page, marks: Marks, login: LoginMock, arrive: Retur
     await until(enterAt - total);
     for (const [i, ch] of [...text].entries()) {
       await page.keyboard.type(ch);
-      await sleep(gaps[i]!);
+      await d.sleep(gaps[i]!);
     }
     await until(enterAt);
     await page.keyboard.press('Enter');
@@ -160,10 +176,26 @@ async function opening(page: Page, marks: Marks, login: LoginMock, arrive: Retur
   const arrivedAt = T(OPEN.password) + ARRIVE_AFTER_MS;
   await until(arrivedAt);
   server.send('out' in arrive.arrive ? arrive.arrive.out : Buffer.alloc(0));
-  marks.mark('arrive', 'Gittan arrives');
+  mk('arrive', 'Gittan arrives');
   await until(arrivedAt + arrive.from * 1000);
-  await play(page, server, arrive.steps, { typeDelay: 110, onStep: (st) => ('cmd' in st ? marks.mark('cmd', st.cmd) : undefined) });
+  await playOn(page, d, mk, server, arrive.steps, d.now(), 110);
   // her real info, as the client's login poll would bring it
+  if (process.env.FILM3_PROBE) {
+    const pr = await page.evaluate(() => {
+      const out: string[] = [];
+      for (const sel of ['.wc-app', '.wc-cockpit', '.wc-start', '.wc-output', 'body']) {
+        const el = document.querySelector(sel) as HTMLElement | null;
+        if (!el) { out.push(`${sel}: none`); continue; }
+        const cs = getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        out.push(`${sel}: op ${cs.opacity} vis ${cs.visibility} disp ${cs.display} ${Math.round(r.width)}x${Math.round(r.height)} anims ${el.getAnimations({ subtree: false }).map((a) => `${a.constructor.name}:${a.playState}:${a.currentTime}`).join(',')}`);
+      }
+      out.push(`all anims: ${document.getAnimations().map((a) => `${(a.effect as KeyframeEffect | null)?.target instanceof Element ? ((a.effect as KeyframeEffect).target as Element).className.toString().slice(0, 30) : '?'}:${a.playState}:${Math.round(Number(a.currentTime))}`).slice(0, 15).join(' | ')}`);
+      return out.join('\n');
+    });
+    console.log(pr);
+    throw new Error('probe stop');
+  }
   await applyGittanInfo(page);
   for (const k of ['banner', 'name', 'password'] as const) {
     const t = login.at[k];
@@ -177,6 +209,8 @@ export const film3Page = () => ({ ...FILM_PAGE, now: readCapture().capturedAt + 
 
 export const film3A: Scene = {
   mode: 'intel-1.2-png',
+  // (owner round 6) frame-stepped: the pointer and the page on one clock
+  stepped: { workers: 0, x: 0 },
   get page() {
     return film3Page();
   },
@@ -188,31 +222,54 @@ export const film3A: Scene = {
     const login = await mockMumeLogin(page, { onLine: (l, ws) => void info.line(l, ws) });
     const runs = loadBackup(FILM_BACKUP);
     const tail = deviceSteps3(runs).filter((s) => (s.at ?? 0) < (DEVICES.toTablet + 1.5) * 1000);
+    // the start page, settled, before the clock stands still
+    await freshStart(page, undefined, 'cloudtest');
+    await page.locator('.wc-start .wc-sm-item[data-key="characters"]').first().waitFor({ timeout: 20_000 }).catch(() => console.warn('  no Characters in the menu'));
+    await page.keyboard.press('ArrowUp');
+    await page.mouse.move(1240, 770);
+    await sleep(1500);
     return { info, login, arrival: arrival({ to: 5.6, speed: 2, rewrite: film3Line }, { xmlLink: true }), tail, segments: SEGMENTS3.map((s) => ({ seg: s, steps: segmentSteps(runs, s) })) };
   },
 
-  async run({ page, marks }, state) {
-    const pointer = new Pointer(page, SEED);
-    const { T, until, server } = await opening(page, marks, state.login as LoginMock, state.arrival as ReturnType<typeof arrival>, pointer);
+  async run({ page, marks, clock }, state) {
+    if (!clock) throw new Error('film3-a runs on the frame clock');
+    const d = new Driver(clock);
+    const mk: Mk = (k, l, box) => marks.markAt(d.now(), k, l, box);
+    await clock.frame();
+    const pointer = guardPointer(new Pointer(page, SEED, { x: 1240, y: 770 }, { now: d.now, sleep: d.sleep, frame: d.frame }), d);
+    let T: (s: number) => number = () => Infinity;
+    let until = d.until;
+    let server: WebSocketRoute | null = null;
+    let opened = false;
+    const open = async (): Promise<void> => {
+      const o = await opening(page, d, mk, marks, state.login as LoginMock, state.arrival as ReturnType<typeof arrival>, pointer);
+      T = o.T;
+      until = o.until;
+      server = o.server;
+      opened = true;
+    };
     const segs = state.segments as { seg: Segment; steps: Step[] }[];
     let syncAt = 0;
 
-    const game = (async () => {
+    const game = async (): Promise<void> => {
+      await d.waitFor(() => opened, 120_000);
+      const server_ = server!;
       for (const { seg, steps } of segs) {
         await until(T(seg.at));
-        marks.mark('segment', seg.name);
+        mk('segment', seg.name);
         // her shield and armour are cast in this segment: the hidden poll answers her shields with them on
         if (seg.name === 'walk') (state.info as ReturnType<typeof infoResponder>).spelled(true);
-        await play(page, server, steps, { typeDelay: seg.typeDelay ?? 70, onStep: (st) => ('cmd' in st ? marks.mark('cmd', st.cmd) : undefined) });
+        await playOn(page, d, mk, server_, steps, T(seg.at), seg.typeDelay ?? 70);
         if (seg.name === 'casts') await applyGittanInfo(page, true);
         if (seg.name === 'look') syncAt = T(seg.at) + excerptFeed(loadBackup(FILM_BACKUP), seg.ex).durationMs;
       }
       await until(syncAt);
       marks.markAt(syncAt, 'sync', 'run 119 s: the device act');
-      await play(page, server, state.tail as Step[], { typeDelay: 70, onStep: (st) => ('cmd' in st ? marks.mark('cmd', st.cmd) : undefined) });
-    })();
+      await playOn(page, d, mk, server_, state.tail as Step[], syncAt, 70);
+    };
 
-    const ui = (async () => {
+    const ui = async (): Promise<void> => {
+      await open();
       const u = filmUi(page, pointer, marks);
       const { mb, close } = u;
       const choose = (el: Locator, at: number, kind: string, label: string, wait = 2.0): Promise<void> => u.choose(el, T(at), kind, label, wait);
@@ -220,8 +277,8 @@ export const film3A: Scene = {
       // Panes → Default: the right dock comes in
       await pointer.clickAt(mb('panes'), T(UI.panes));
       const def = page.locator('.wc-pop-panes button.wc-pop-lay[data-layout="default"]');
-      await def.waitFor({ state: 'visible', timeout: 3000 }).catch(() => console.warn('  no Default in Panes'));
-      await sleep(350);
+      if (!(await d.visible(def, 3000))) console.warn('  no Default in Panes');
+      await d.sleep(350);
       marks.markAt(await pointer.clickAt(def, T(UI.default), { quick: true }), 'default', 'Default');
       // the right dock two cells narrower than Default's (owner round 3, item 5), in the same moment
       await page.evaluate((w) => {
@@ -232,15 +289,9 @@ export const film3A: Scene = {
       }, DOCK_W);
       // (owner round 5, item 1) when every pane of the dock is drawn: the map read and the card's portrait in;
       // the composition cuts from the press to this moment, so the dock comes in as one
-      void (async () => {
-        await page.locator('.wc-pane-map .wc-pane-content[data-map-state="loaded"]').waitFor({ timeout: 15_000 }).catch(() => console.warn('  the map did not load'));
-        await page
-          .waitForFunction(() => [...document.querySelectorAll<HTMLImageElement>('.wc-pane[data-pane="character"] img')].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 8000 })
-          .catch(() => console.warn('  the card art is late'));
-        await sleep(450);
-        marks.mark('dock-ready', 'every pane drawn');
-      })();
-      await sleep(300);
+      // (stepped since owner round 6: the dock's first draw costs no film time; the marker only notes it)
+      mk('dock-ready', 'every pane drawn');
+      await d.sleep(300);
       await close();
       const ons = await page.evaluate(() => {
         const st = (window as unknown as { __wc: { settings: { get(): { panes: Record<string, { on?: boolean }> } } } }).__wc.settings.get();
@@ -254,22 +305,22 @@ export const film3A: Scene = {
       await choose(cm.locator('.wc-cm-ent[aria-label^="Eilwen"]').first(), UI.chat, 'chat', 'Eilwen', 1.6);
       const reply = cm.locator('.wc-cm-rinput, .wc-cm-reply input').first();
       marks.markAt(await pointer.clickAt(reply, T(UI.reply)), 'reply', 'the reply line');
-      await sleep(250);
+      await d.sleep(250);
       const rr = seeded(SEED + 7);
       for (const ch of BREE_REPLY.text) {
         await page.keyboard.type(ch);
-        await sleep(30 + rr() * 25);
+        await d.sleep(30 + rr() * 25);
       }
-      await sleep(300);
+      await d.sleep(300);
       await page.keyboard.press('Enter');
-      marks.mark('reply-sent', 'the reply sent');
-      await sleep(150);
-      server.send(commMine(BREE_REPLY.to, BREE_REPLY.text, MERC_PROMPT).out);
-      if (Date.now() > T(UI.replyAnswers[0]!) - 900) console.warn(`  the reply was sent late: ${((Date.now() - T(0)) / 1000).toFixed(1)} s`);
+      mk('reply-sent', 'the reply sent');
+      await d.sleep(150);
+      server!.send(commMine(BREE_REPLY.to, BREE_REPLY.text, MERC_PROMPT).out);
+      if (d.now() > T(UI.replyAnswers[0]!) - 900) console.warn(`  the reply was sent late: ${((d.now() - T(0)) / 1000).toFixed(1)} s`);
       for (const [i, m] of BREE_REPLY_ANSWERS.entries()) {
         await until(T(UI.replyAnswers[i]!));
-        server.send(commStep(m, MERC_PROMPT).out);
-        marks.mark('reply-answer', m.text);
+        server!.send(commStep(m, MERC_PROMPT).out);
+        mk('reply-answer', m.text);
       }
       await pointer.moveTo(760, 640);
 
@@ -296,7 +347,7 @@ export const film3A: Scene = {
       }
       await until(T(UI.settingsClose));
       await close();
-      marks.mark('settings-closed', 'Settings closes');
+      mk('settings-closed', 'Settings closes');
       await pointer.moveTo(800, 560);
 
       // (owner round 2, item 3: no dock looks; the dock stays Iron · Plain · Glass)
@@ -320,11 +371,11 @@ export const film3A: Scene = {
       });
       await grab(UI.commFloat);
       marks.markAt(await pointer.dragTo(640, 360, T(UI.commFloat), { ms: 1300, holdMs: 400 }), 'comm-float', 'Comm floats');
-      await sleep(400);
+      await d.sleep(400);
       console.log(`  Comm: ${await where()}`);
       await grab(UI.commTop);
       marks.markAt(await pointer.dragTo(800, 3, T(UI.commTop), { ms: 1300, holdMs: 600 }), 'comm-top', 'Comm in the top dock');
-      await sleep(400);
+      await d.sleep(400);
       console.log(`  Comm: ${await where()}`);
       await grab(UI.commBack);
       // back under the map, at the right dock's foot
@@ -337,14 +388,14 @@ export const film3A: Scene = {
             for (const t of d.layout.docks.right.tracks) for (const i of t.items) if (i.id === 'comm') i.desired = h;
           });
         }, commDesired);
-      await sleep(500);
+      await d.sleep(500);
       const order = await page.evaluate(() => JSON.stringify((window as unknown as { __wc: { settings: { get(): { layout: { docks: { right: unknown } } } } } }).__wc.settings.get().layout.docks.right));
       console.log(`  right dock: ${order}`);
       // its chat list folded away (the handle at the list's edge)
       const handle = cmPane().locator('.wc-cm-handle').first();
-      await handle.waitFor({ state: 'visible', timeout: 2000 }).catch(() => console.warn('  no chat list handle'));
+      if (!(await d.visible(handle, 2000))) console.warn('  no chat list handle');
       marks.markAt(await pointer.clickAt(handle, T(UI.commFold)), 'comm-fold', 'the chat list folded');
-      await sleep(600);
+      await d.sleep(600);
       // the layout as it now stands, for the later takes (film3-balloon, film3-b)
       const layout = await page.evaluate(() => {
         const st = (window as unknown as { __wc: { settings: { get(): { layout: unknown; comm: unknown } } } }).__wc.settings.get();
@@ -352,16 +403,17 @@ export const film3A: Scene = {
       });
       writeFileSync(LAYOUT_FILE, layout);
       await pointer.hoverAt(page.locator('.wc-input-field'), T(UI.commFold + 1.5));
-    })();
+    };
 
-    const sky = (async () => {
+    const sky = async (): Promise<void> => {
+      await d.waitFor(() => opened, 120_000);
       const jump = (pin: Record<string, unknown>) => page.evaluate((p) => (window as unknown as DevWindow).__weather!.jump(p), pin);
       await until(T(SKY.rain));
       await jump({ weather: "'", fog: '-' });
-      marks.mark('rain', 'clouds and light rain');
+      mk('rain', 'clouds and light rain');
       await until(T(SKY.heavy));
       await jump({ weather: '"', fog: '-' });
-      marks.mark('heavy', 'heavy rain');
+      mk('heavy', 'heavy rain');
       await until(T(SKY.strike) - SKY.strikeLeadMs);
       await page.evaluate(() => (window as unknown as DevWindow).__weather!.emit('strike', { storm: true }));
       marks.markAt(T(SKY.strike), 'strike', 'the strike');
@@ -371,24 +423,15 @@ export const film3A: Scene = {
         const w = window as unknown as { __wc: { app: { weather: { controller: { pin(p: unknown, o?: { smooth?: boolean }): void } | null } } } };
         w.__wc.app.weather.controller?.pin(p, { smooth: true });
       }, AFTER_STORM);
-      marks.mark('clear', 'the storm clears');
-    })();
+      mk('clear', 'the storm clears');
+    };
 
-    // the balloon: noted when it is up
-    const balloon = (async () => {
-      await until(T(SEGMENTS3.find((s) => s.name === 'wolf1')!.at));
-      const ok = await page
-        .waitForFunction(() => document.querySelector('.wc-balloon, [data-balloon], .wc-wx-balloon') !== null, null, { timeout: 25_000 })
-        .then(() => true, () => false);
-      marks.mark('balloon', ok ? 'the balloon is up' : 'no balloon element seen');
-      if (!ok) console.warn('  no balloon element seen (check the picture)');
-      const sh = await page.locator('.wc-pane[data-pane="character"]').first().textContent().catch(() => '');
-      if (!/50/.test(sh ?? '')) console.warn('  the Character card may not show OB 50');
-    })();
-
-    await Promise.all([game, ui, sky, balloon]);
-    await until(syncAt + (DEVICES.toTablet + 1.5) * 1000);
-    marks.mark('active-end', 'the take');
+    const end = async (): Promise<void> => {
+      await d.waitFor(() => syncAt > 0, 300_000);
+      await d.until(syncAt + (DEVICES.toTablet + 1.5) * 1000);
+      mk('active-end', 'the take');
+    };
+    await d.run([ui, game, sky, end]);
   },
 };
 

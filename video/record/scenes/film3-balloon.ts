@@ -111,16 +111,20 @@ export const film3Balloon: Scene = {
     /** A segment's steps on the clock: output at its time, a command typed then (its Enter after the keys). */
     const playOn = async (steps: Step[], at0: number, typeDelay: number): Promise<void> => {
       for (const st of steps) {
-        await clock.until(at0 + (st.at ?? 0));
         if ('out' in st) {
+          await clock.until(at0 + (st.at ?? 0));
           server.send(st.out);
           await sleep(40);
         } else if ('cmd' in st) {
+          // typed so that its Enter lands at its time (owner round 6, item 2: the bolt then lands its
+          // 1–2 s after the concentration, not at once after a late Enter)
+          await clock.until(at0 + (st.at ?? 0) - st.cmd.length * typeDelay - 120);
           mark('cmd', st.cmd);
           for (const ch of st.cmd) {
             await page.keyboard.type(ch);
             await clock.sleep(typeDelay);
           }
+          await clock.until(at0 + (st.at ?? 0));
           await page.keyboard.press('Enter');
         }
       }

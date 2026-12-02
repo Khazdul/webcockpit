@@ -20,6 +20,7 @@ import { prepareFilm3 } from '../lib/film3-state.ts';
 import { seeded } from '../lib/mouse.ts';
 import { type Excerpt, type Run, excerptFeed, loadBackup } from '../lib/run-feed.ts';
 import type { Scene } from '../lib/scene.ts';
+import { Driver } from '../lib/stepped-driver.ts';
 import { readCapture } from '../lib/community.ts';
 
 type Device = 'tablet' | 'phone';
@@ -39,6 +40,8 @@ const EXCERPT: Omit<Excerpt, 'from' | 'to'> = {
   rewrite: film3Line,
 };
 const TO = 152.1;
+/** The butchering's pause before its result, ms. */
+const BUTCH_MS = 800;
 
 /** Camera rolls, then this long before the clock's 0 (`sync`), ms. */
 const LEAD_MS = 2500;
@@ -56,7 +59,13 @@ export function deviceSteps3(runs: Map<string, Run>): Step[] {
   const lastOut = Math.max(...walk.steps.filter((s) => 'out' in s).map((s) => s.at ?? 0));
   const walkSteps = walk.steps.filter((s, i) => !('cmd' in s && ((i > 0 && 'cmd' in walk.steps[i - 1]!) || lastOut - (s.at ?? 0) < 350)));
   const tells = BREE_TELLS.map((m, i) => ({ ...commStep(m, '*# R Mana:Hot>'), at: DEVICES.commTells[i]! * 1000 }));
-  return [...fight.steps, ...walkSteps.map((s) => ({ ...s, at: (s.at ?? 0) + shift })), ...tells].sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+  // (owner round 6, item 3) a moment between `butch corpse` and its fur, as the butchering takes
+  let butch = false;
+  const fightSteps = fight.steps.map((st) => {
+    if ('cmd' in st) butch = /^butch/.test(st.cmd);
+    return butch && 'out' in st ? { ...st, at: (st.at ?? 0) + BUTCH_MS } : st;
+  });
+  return [...fightSteps, ...walkSteps.map((s) => ({ ...s, at: (s.at ?? 0) + shift })), ...tells].sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
 }
 
 const DIRS: Record<string, string> = { n: 'north', e: 'east', s: 'south', w: 'west', u: 'up', d: 'down' };
@@ -69,9 +78,13 @@ async function aim(page: Page, selector: string, rnd: () => number): Promise<{ x
 }
 
 /** A finger's press at `p` (CSS px), held `holdMs`: pointerdown, then up and the click. */
+/** The take's clock: real time in setup, the frame clock's in run (owner round 6: stepped). */
+let fsleep: (ms: number) => Promise<void> = sleep;
+let fnow: () => number = Date.now;
+
 async function touchAt(cdp: CDPSession, p: { x: number; y: number }, holdMs = 70): Promise<void> {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p.x, y: p.y, radiusX: 6, radiusY: 6, force: 1 }] });
-  await sleep(holdMs);
+  await fsleep(holdMs);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 }
 
@@ -87,17 +100,17 @@ const touch = async (cdp: CDPSession, page: Page, selector: string, rnd: () => n
 async function drag(cdp: CDPSession, from: { x: number; y: number }, to: { x: number; y: number }, ms: number, holdMs = 0): Promise<void> {
   const pt = (x: number, y: number) => [{ x, y, radiusX: 6, radiusY: 6, force: 1 }];
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(from.x, from.y) });
-  if (holdMs) await sleep(holdMs);
-  const t0 = Date.now();
+  if (holdMs) await fsleep(holdMs);
+  const t0 = fnow();
   for (;;) {
-    const u = Math.min(1, (Date.now() - t0) / ms);
+    const u = Math.min(1, (fnow() - t0) / ms);
     // eased out: a finger sets off at once and settles
     const k = 1 - (1 - u) ** 2;
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(from.x + (to.x - from.x) * k, from.y + (to.y - from.y) * k) });
     if (u >= 1) break;
-    await sleep(12);
+    await fsleep(1000 / 60);
   }
-  await sleep(40);
+  await fsleep(40);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 }
 
@@ -111,6 +124,8 @@ function devicesScene(device: Device): Scene {
   return {
     // the tablet at DPR 1.5: the camera goes in on it (about 1400 px wide on the frame)
     mode: device === 'tablet' ? 'intel-1.5-png' : 'intel-1.2-png',
+    // (owner round 6) frame-stepped, on one clock with the touches
+    stepped: { workers: 2, x: 0 },
     page: { ...FILM_PAGE, now: readCapture().capturedAt + 60_000, viewport, mobile: true },
 
     async setup(page) {
@@ -195,18 +210,21 @@ function devicesScene(device: Device): Scene {
       return { server: ws, steps };
     },
 
-    async run({ page, marks }, state) {
+    async run({ page, marks, clock }, state) {
+      if (!clock) throw new Error('the device takes run on the frame clock');
+      const d = new Driver(clock);
+      fsleep = d.sleep;
+      fnow = d.now;
+      await clock.frame();
+      const mk = (k: string, l: string): void => marks.markAt(d.now(), k, l);
       const server = state.server as WebSocketRoute;
       const steps = state.steps as Step[];
-      const t0 = Date.now();
-      marks.mark('active', 'the take');
+      const t0 = d.now();
+      mk('active', 'the take');
       const sync = t0 + LEAD_MS;
       marks.markAt(sync, 'sync', `run ${FROM} s`);
       const S = (s: number): number => sync + s * 1000;
-      const until = async (ms: number): Promise<void> => {
-        const w = ms - Date.now();
-        if (w > 0) await sleep(w);
-      };
+      const until = d.until;
       const rnd = seeded(20261117);
       const cdp: CDPSession | null = await page.context().newCDPSession(page);
       let kbdUp = false;
@@ -217,7 +235,7 @@ function devicesScene(device: Device): Scene {
           // a keyboard: 70 ms a key, as take A
           const lead = cmd.length * 70 + 40;
           await until(at - lead);
-          marks.mark('cmd', cmd);
+          mk('cmd', cmd);
           await page.locator('.wc-input-field').focus();
           await page.keyboard.type(cmd, { delay: 70 });
           await page.keyboard.press('Enter');
@@ -226,7 +244,7 @@ function devicesScene(device: Device): Scene {
         const dir = DIRS[cmd];
         if (dir && !kbdUp) {
           await until(at - 40);
-          marks.mark('cmd', cmd);
+          mk('cmd', cmd);
           await touch(cdp, page, `.wc-ph-key[data-cmd="${dir}"]`, rnd, 60 + rnd() * 40);
           return;
         }
@@ -235,10 +253,10 @@ function devicesScene(device: Device): Scene {
         const typing = gaps.reduce((s, g) => s + g, 0);
         const open = kbdUp ? 0 : 650;
         await until(at - typing - open);
-        marks.mark('cmd', cmd);
+        mk('cmd', cmd);
         if (!kbdUp) {
           await touch(cdp, page, '.wc-input-slot .wc-input-field', rnd, 80);
-          await page.locator('.wc-ph-okb').waitFor({ timeout: 2000 });
+          if (!(await d.visible(page.locator('.wc-ph-okb'), 2000))) console.warn('  no keyboard');
           kbdUp = true;
         }
         // the keys' places, found before the first press (they stay put while the keyboard is up)
@@ -253,29 +271,30 @@ function devicesScene(device: Device): Scene {
         }
         await until(at);
         await touchAt(cdp, enter, 70);
-        marks.mark('enter', cmd);
+        mk('enter', cmd);
       };
 
       // the keyboard folds away a moment after a command, so the compass is back for the walk
       const fold = async (): Promise<void> => {
         if (!cdp || !kbdUp) return;
-        await sleep(650);
+        await d.sleep(650);
         // (a held touch on Hide keyboard gives no click here: Playwright's tap does)
-        await page.locator('.wc-ph-okb-k[data-act="fold"]').first().tap();
-        await page.locator('.wc-ph-okb').waitFor({ state: 'hidden', timeout: 1500 }).catch(() => console.warn('  the keyboard did not fold'));
+        await touch(cdp, page, '.wc-ph-okb-k[data-act="fold"]', rnd, 70);
+        if (!(await d.waitFor(async () => !(await page.locator('.wc-ph-okb').first().isVisible().catch(() => false)), 1500))) console.warn('  the keyboard did not fold');
         kbdUp = false;
-        marks.mark('fold', 'the keyboard folds');
+        mk('fold', 'the keyboard folds');
       };
 
       // Commands and server output on one clock: a command's typing runs while earlier output arrives.
-      const out = (async () => {
+      const out = async (): Promise<void> => {
         for (const st of steps) {
           if (!('out' in st)) continue;
           await until(sync + (st.at ?? 0));
           server.send(st.out);
+          await new Promise((r) => setTimeout(r, 30));
         }
-      })();
-      const cmds = (async () => {
+      };
+      const cmds = async (): Promise<void> => {
         const list = steps.filter((s): s is Step & { cmd: string } => 'cmd' in s);
         for (const [i, st] of list.entries()) {
           await command(st.cmd, sync + (st.at ?? 0));
@@ -283,7 +302,7 @@ function devicesScene(device: Device): Scene {
           // folded after a command unless another word follows soon
           if (kbdUp && (!next || DIRS[next.cmd] || (next.at ?? 0) - (st.at ?? 0) > 2500)) await fold();
         }
-      })();
+      };
       /** The lens's box now (CSS px): its centre and radius. */
       const lens = async (): Promise<{ x: number; y: number; r: number } | null> => {
         const b = await page.locator('.wc-ph-lens').first().boundingBox();
@@ -299,7 +318,7 @@ function devicesScene(device: Device): Scene {
         if (!l1) return console.warn('  no lens on the tablet');
         console.log(`  the lens: ${(2 * l1.r).toFixed(0)} px at ${l1.x.toFixed(0)}, ${l1.y.toFixed(0)}`);
         await drag(c, { x: l1.x + 8, y: l1.y + 6 }, { x: l1.x - 90, y: l1.y + 58 }, 850);
-        marks.mark('ui', 'lens moved');
+        mk('ui', 'lens moved');
         await until(S(DEVICES.lensResize));
         const l2 = await lens();
         if (!l2) return;
@@ -308,8 +327,8 @@ function devicesScene(device: Device): Scene {
         const from = { x: l2.x + l2.r * 0.42, y: l2.y + l2.r * 0.34 };
         const k = grow / 2 / Math.hypot(0.42, 0.34);
         await drag(c, from, { x: from.x + 0.42 * k, y: from.y + 0.34 * k }, 900, 650);
-        marks.mark('ui', 'lens larger');
-        await sleep(300);
+        mk('ui', 'lens larger');
+        await d.sleep(300);
         const l3 = await lens();
         if (l3) console.log(`  the lens: ${(2 * l2.r).toFixed(0)} → ${(2 * l3.r).toFixed(0)} px`);
         const level = async (): Promise<string> => (await page.locator('.wc-ph-lens-glass').first().getAttribute('aria-label').catch(() => null)) ?? '?';
@@ -317,21 +336,22 @@ function devicesScene(device: Device): Scene {
           await until(S(at));
           const l = (await lens()) ?? l3!;
           await touchAt(c, { x: l.x + (rnd() - 0.5) * l.r * 0.5, y: l.y + (rnd() - 0.2) * l.r * 0.4 }, 80 + rnd() * 40);
-          marks.mark('ui', 'lens zoom');
-          await sleep(250);
+          mk('ui', 'lens zoom');
+          await d.sleep(250);
           console.log(`  the lens zoom: ${await level()}`);
         }
       };
 
       // The phone's own steps (src/devices.ts), each after a rest: Messages, the pane strip.
-      const ui = (async () => {
+      const ui = async (): Promise<void> => {
         if (device === 'tablet' && cdp) return tabletLens(cdp);
         if (device !== 'phone' || !cdp) return;
         const tap = async (at: number, sel: string, label: string): Promise<void> => {
           await until(S(at));
           const el = page.locator(sel).first();
-          await el.tap({ timeout: 3000 }).catch((e: Error) => console.warn(`  ${label}: ${e.message.split('\n')[0]}`));
-          marks.mark('ui', label);
+          await d.visible(el, 3000);
+          await touch(cdp, page, sel, rnd, 80).catch((e: Error) => console.warn(`  ${label}: ${e.message.split('\n')[0]}`));
+          mk('ui', label);
         };
         const comm = '.wc-ph-sat[data-sat="comm"]:visible';
         const panes = '.wc-ph-sat[data-sat="panes"]:visible';
@@ -339,7 +359,7 @@ function devicesScene(device: Device): Scene {
         const stripPane = async (): Promise<string> => (await page.locator('.wc-cockpit > .wc-pane[data-phone-strip]').first().getAttribute('data-pane').catch(() => null)) ?? '?';
         // the strip opens on Character (about 5 rows), held so it can be read
         await tap(DEVICES.stripOpen, panes, 'panes open');
-        await sleep(400);
+        await d.sleep(400);
         console.log(`  the strip shows ${await stripPane()}`);
         // a swipe left: the next page, Group (Gittan, the pony, the mercenary)
         await until(S(DEVICES.swipeGroup) - 150);
@@ -348,8 +368,8 @@ function devicesScene(device: Device): Scene {
         else {
           const y = b.y + b.height * 0.55;
           await drag(cdp, { x: b.x + b.width * 0.78, y }, { x: b.x + b.width * 0.3, y: y + 6 }, 300);
-          marks.mark('ui', 'swipe to Group');
-          await sleep(500);
+          mk('ui', 'swipe to Group');
+          await d.sleep(500);
           const p = await stripPane();
           if (p !== 'group') console.warn(`  the swipe shows ${p}, not group`);
         }
@@ -364,17 +384,19 @@ function devicesScene(device: Device): Scene {
           const before = await pane();
           const from = { x: grip.x + grip.width * 0.3, y: grip.y + grip.height / 2 };
           await drag(cdp, from, { x: from.x + 4, y: from.y + 170 }, 900, 120);
-          marks.mark('ui', 'Comm taller');
-          await sleep(300);
+          mk('ui', 'Comm taller');
+          await d.sleep(300);
           console.log(`  Comm: ${before.toFixed(0)} → ${(await pane()).toFixed(0)} px`);
         }
         await tap(DEVICES.chatA, chat(BREE_TELLS[0]!.talker), `chat ${BREE_TELLS[0]!.talker}`);
         await tap(DEVICES.chatB, chat(BREE_TELLS[1]!.talker), `chat ${BREE_TELLS[1]!.talker}`);
         await tap(DEVICES.commClose, comm, 'Comm closed');
-      })();
-      await Promise.all([out, cmds, ui]);
-      await until(S(endS));
-      marks.mark('active-end', 'the take');
+      };
+      const end = async (): Promise<void> => {
+        await until(S(endS));
+        mk('active-end', 'the take');
+      };
+      await d.run([out, cmds, ui, end]);
     },
   };
 }

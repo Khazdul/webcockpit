@@ -29,6 +29,8 @@ import { Pointer, seeded } from '../lib/mouse.ts';
 import { mockMumeLogin } from '../lib/mume-login.ts';
 import { excerptFeed, loadBackup } from '../lib/run-feed.ts';
 import type { Scene } from '../lib/scene.ts';
+import { Driver, guardPointer } from '../lib/stepped-driver.ts';
+import { type Mk, playOn } from '../lib/stepped-feed.ts';
 
 const SEED = 20261202;
 
@@ -54,6 +56,8 @@ async function setClock(page: Page, moment: number): Promise<void> {
 
 export const film3B: Scene = {
   mode: 'intel-1.2-png',
+  // (owner round 6) frame-stepped: the pointer and the page on one clock
+  stepped: { workers: 2, x: 0 },
   get page() {
     return film3Page();
   },
@@ -142,20 +146,21 @@ export const film3B: Scene = {
     return { c, server, inn: inn.steps, talk: talk.steps };
   },
 
-  async run({ page, marks }, state) {
+  async run({ page, marks, clock }, state) {
+    if (!clock) throw new Error('film3-b runs on the frame clock');
+    const d = new Driver(clock);
+    const mk: Mk = (k, l, box) => marks.markAt(d.now(), k, l, box);
+    await clock.frame();
     const server = state.server as WebSocketRoute;
     const c = state.c as CommunityFakes;
-    marks.mark('active', 'the take');
+    mk('active', 'the take');
     // the device act's camera comes back to the monitor on the take's last 3.6 s before film0: a still sign
-    const film0 = Date.now() + 4500;
+    const film0 = d.now() + 4500;
     marks.markAt(film0, 'film0', 'act 5');
     const T = (s: number): number => film0 + s * 1000;
-    const nowS = (): number => (Date.now() - film0) / 1000;
-    const until = async (ms: number): Promise<void> => {
-      const w = ms - Date.now();
-      if (w > 0) await sleep(w);
-    };
-    const pointer = new Pointer(page, SEED, { x: 1500, y: 860 });
+    const nowS = (): number => (d.now() - film0) / 1000;
+    const until = d.until;
+    const pointer = guardPointer(new Pointer(page, SEED, { x: 1500, y: 860 }, { now: d.now, sleep: d.sleep, frame: d.frame }), d);
     const u = filmUi(page, pointer, marks);
     const { mb } = u;
     void seeded;
@@ -163,7 +168,7 @@ export const film3B: Scene = {
     const type = async (text: string, lo = 70, hi = 150): Promise<void> => {
       for (const ch of text) {
         await page.keyboard.type(ch);
-        await sleep(lo + rnd() * (hi - lo));
+        await d.sleep(lo + rnd() * (hi - lo));
       }
     };
     /** The pointer onto `el`, a rest of `wait` s so the eye finds it, the press `wait` s after it arrives; from `after` s (film) at the earliest. */
@@ -177,24 +182,37 @@ export const film3B: Scene = {
     /** A menu-bar icon: the pointer slowly to it, its tooltip shows, held at least a second, the click. */
     const iconClick = async (id: string, arrive: number, kind: string): Promise<void> => {
       await pointer.hoverAt(mb(id), T(arrive), { slow: true });
-      await page.locator('.wc-mb-tip').waitFor({ state: 'visible', timeout: 3000 }).catch(() => {});
-      marks.mark('tooltip', id);
-      marks.markAt(await pointer.pressAt(Math.max(T(arrive + 1.3), Date.now() + 1000)), kind, id);
+      await d.visible(page.locator('.wc-mb-tip'), 3000);
+      mk('tooltip', id);
+      marks.markAt(await pointer.pressAt(Math.max(T(arrive + 1.3), d.now() + 1000)), kind, id);
     };
     const frame = (): Locator => page.locator('.wc-start .wc-frame:not([hidden])');
     const menu = (key: string): Locator => page.locator(`.wc-start .wc-sm-item[data-key="${key}"] .wc-sm-label`).first();
     const backBtn = (): Locator => frame().locator('.wc-lk-back').first();
 
     // ---------------------------------------------------------------- act 5: the game behind
-    const game = (async () => {
+    let left = false;
+    const game = async (): Promise<void> => {
       await until(T(0.3));
-      marks.mark('segment', 'inn');
-      await play(page, server, state.inn as Step[], { typeDelay: 85, onStep: (s) => ('cmd' in s ? marks.mark('cmd', s.cmd) : undefined) });
-      marks.mark('segment', 'monologue');
-      await play(page, server, state.talk as Step[]);
-    })();
+      mk('segment', 'inn');
+      await playOn(page, d, mk, server, state.inn as Step[], T(0.3), 85).catch(() => {});
+      mk('segment', 'monologue');
+      // (the game is left at Exit: from then on nothing more is sent)
+      const talk = (state.talk as Step[]).filter((st) => 'out' in st);
+      const at0 = d.now();
+      for (const st of talk) {
+        await d.until(at0 + (st.at ?? 0));
+        if (left) return;
+        try {
+          server.send((st as { out: Buffer }).out);
+        } catch {
+          return;
+        }
+        await new Promise((res) => setTimeout(res, 30));
+      }
+    };
+    const main = async (): Promise<void> => {
     // (the game is left at Exit; its steps then go nowhere)
-    void game.catch(() => {});
 
     // Profile: the caption, the icon, the alias on the Lite form (no Editor since owner round 3), about 2 s, closed
     marks.markAt(T(2.4), 'profile-caption', 'the Profile caption');
@@ -202,49 +220,50 @@ export const film3B: Scene = {
     const pe = page.locator('.wc-win[data-win="profile"] .wc-frame:not([hidden]) .wc-pe');
     await calm(pe.locator('.wc-pe-rit[data-rail="alias"]'), 'alias-rail', 'Aliases', 0.8);
     await calm(pe.locator('[data-btn="NEW"]'), 'alias-new', 'New entry', 0.8);
-    await sleep(350);
+    await d.sleep(350);
     await type('cl');
-    await sleep(250);
+    await d.sleep(250);
     await page.keyboard.press('Tab');
-    await sleep(200);
+    await d.sleep(200);
     await type("cast 'lightning bolt'");
-    await sleep(500);
+    await d.sleep(500);
     await page.keyboard.press('Escape');
-    marks.mark('alias', "cl → cast 'lightning bolt'");
-    await sleep(1300);
+    mk('alias', "cl → cast 'lightning bolt'");
+    await d.sleep(1300);
     const x = page.locator('.wc-win[data-win="profile"] .wc-win-x');
     if (await x.count()) await calm(x.first(), 'profile-closed', 'the Profile window closes', 0.5);
     else {
       await page.keyboard.press('Escape');
-      marks.mark('profile-closed', 'the Profile window closes');
+      mk('profile-closed', 'the Profile window closes');
     }
 
     // Scripts: the window opened and held a few seconds, nothing switched on or changed
-    await sleep(300);
-    marks.mark('scripts-caption', 'the Scripts caption');
+    await d.sleep(300);
+    mk('scripts-caption', 'the Scripts caption');
     await iconClick('scripts', nowS() + 1.8, 'scripts');
     const sw = page.locator('.wc-win[data-win="scripts"]');
-    await sw.waitFor({ timeout: 3000 }).catch(() => console.warn('  no Scripts window'));
+    if (!(await d.visible(sw, 3000))) console.warn('  no Scripts window');
     await pointer.moveTo(900, 420);
-    await sleep(3200);
+    await d.sleep(3200);
     const sx = page.locator('.wc-win[data-win="scripts"] .wc-win-x');
     if (await sx.count()) await calm(sx.first(), 'scripts-closed', 'the Scripts window closes', 0.5);
     else {
       await page.keyboard.press('Escape');
-      marks.mark('scripts-closed', 'the Scripts window closes');
+      mk('scripts-closed', 'the Scripts window closes');
     }
-    if (!(await sw.waitFor({ state: 'hidden', timeout: 1500 }).then(() => true, () => false))) await page.keyboard.press('Escape');
-    await sleep(700);
+    if (!(await d.waitFor(async () => !(await sw.isVisible().catch(() => false)), 1500))) await page.keyboard.press('Escape');
+    await d.sleep(700);
 
     // ---------------------------------------------------------------- act 6: memory and the account
     // the start page shows the same night a little later (the game's clock is the film's)
     await setClock(page, ACT6_NIGHT);
     // (a plain click: the icon's tooltip was seen at Profile and Scripts)
-    marks.markAt(await pointer.clickAt(mb('exit'), Date.now() + 1300), 'exit-icon', 'exit');
-    marks.markAt(await pointer.clickAt(page.locator('.wc-pop-exit [data-act="exit"]'), Date.now() + 900, { quick: true }), 'exit', 'Exit');
-    await page.locator('.wc-start').waitFor();
+    marks.markAt(await pointer.clickAt(mb('exit'), d.now() + 1300), 'exit-icon', 'exit');
+    marks.markAt(await pointer.clickAt(page.locator('.wc-pop-exit [data-act="exit"]'), d.now() + 900, { quick: true }), 'exit', 'Exit');
+    await d.visible(page.locator('.wc-start'), 15_000);
+    left = true;
     // The take's own live run out of History: only the film's runs.
-    await sleep(800);
+    await d.sleep(800);
     const removed = await page.evaluate(async () => {
       type S = { id: string; saved: boolean };
       const lib = (await (window as unknown as { __wc: { runs(): Promise<{ listSessions(n: number): Promise<S[]>; remove(s: S): Promise<void> }> } }).__wc.runs());
@@ -258,85 +277,85 @@ export const film3B: Scene = {
 
     // Gittan's record with her real values (her runs of 2026-11-29), written now the game is left
     await seedCharacters(page);
-    await sleep(600);
+    await d.sleep(600);
 
     // the owner row, under the account caption (no Log in page: the session is the account's already)
     const ownerRow = page.locator('.wc-start .wc-sm-item[data-key="owner"]').first();
-    await pointer.hoverAt(ownerRow, Date.now() + 1400);
-    marks.mark('owner', 'the owner row');
-    await sleep(6000);
-    marks.mark('owner-done', 'the account caption read');
+    await pointer.hoverAt(ownerRow, d.now() + 1400);
+    mk('owner', 'the owner row');
+    await d.sleep(6000);
+    mk('owner-done', 'the account caption read');
 
     // Characters: the slips; Gittan's page, a calm pass; Back
     await calm(menu('characters'), 'characters', 'Characters', 0.8);
-    await frame().locator('[data-page="characters"]').waitFor({ timeout: 10_000 }).catch(() => console.warn('  no Characters page'));
+    if (!(await d.visible(frame().locator('[data-page="characters"]'), 10_000))) console.warn('  no Characters page');
     const slips = frame().locator('.wc-ch-slip');
-    await slips.first().waitFor({ timeout: 10_000 }).catch(() => {});
+    await d.visible(slips.first(), 10_000);
     const names = await slips.allTextContents();
     console.log(`  ${names.length} slips: ${names.map((n) => n.trim().split(/\s+/)[0]).join(', ')}`);
     if (names.length !== 5) console.warn(`  ${names.length} slips, not 5`);
     await pointer.moveTo(1180, 700);
-    await sleep(5000);
+    await d.sleep(5000);
     await calm(slips.filter({ hasText: 'Gittan' }).first(), 'gittan', "Gittan's page", 1.0);
     const cp = frame().locator('[data-page="character"]');
-    await cp.waitFor({ timeout: 10_000 }).catch(() => console.warn("  no Gittan's page"));
-    marks.mark('gittan-up', "Gittan's page");
+    if (!(await d.visible(cp, 10_000))) console.warn("  no Gittan's page");
+    mk('gittan-up', "Gittan's page");
     await pointer.moveTo(1000, 640);
-    await sleep(6500);
-    marks.mark('gittan-done', "Gittan's page read");
+    await d.sleep(6500);
+    mk('gittan-done', "Gittan's page read");
     // Portrait: the look picker, another library portrait tried, then Back (the look she had stays)
     await calm(frame().locator('[data-btn="PORTRAIT"]').first(), 'portrait', 'Portrait', 1.0);
     const lp = frame().locator('[data-page="character-look"]');
-    await lp.waitFor({ timeout: 10_000 }).catch(() => console.warn('  no look picker'));
+    if (!(await d.visible(lp, 10_000))) console.warn('  no look picker');
     // (owner round 4, item 2) the library, all its portraits up at once (warmed off camera); two groups chosen
     // by their chips, Dwarves then Trolls; no portrait pressed, no scroll
-    await sleep(900);
+    await d.sleep(900);
     await calm(lp.locator('.wc-looks-tabs [data-tab="lib"]').first(), 'library', 'Library', 0.8);
-    await lp.locator('.wc-looks-grid .wc-looks-it').first().waitFor({ timeout: 8000 }).catch(() => console.warn('  no library portraits'));
+    if (!(await d.visible(lp.locator('.wc-looks-grid .wc-looks-it').first(), 8000))) console.warn('  no library portraits');
     await pointer.moveTo(1240, 300);
-    await sleep(3000);
+    await d.sleep(3000);
     const chip = (t: string): Locator => lp.locator('.wc-looks-chip', { hasText: t }).first();
     await calm(chip('Dwarves'), 'chip-dwarves', 'Dwarves', 0.8);
-    await sleep(2600);
+    await d.sleep(2600);
     await calm(chip('Trolls'), 'chip-trolls', 'Trolls', 0.8);
-    await sleep(2600);
-    marks.mark('portrait-browsed', 'the library browsed');
+    await d.sleep(2600);
+    mk('portrait-browsed', 'the library browsed');
     await calm(backBtn(), 'portrait-back', 'Back: nothing chosen', 0.8);
-    await cp.waitFor({ timeout: 10_000 }).catch(() => {});
-    await sleep(1800);
+    await d.visible(cp, 10_000);
+    await d.sleep(1800);
     // Runs: her sessions in History (none opened)
     await calm(frame().locator('[data-btn="RUNS"]').first(), 'runs', 'Runs', 1.0);
-    await frame().locator('.wc-hist .wc-lk-tr').first().waitFor({ timeout: 10_000 }).catch(() => console.warn('  no runs list'));
-    marks.mark('runs-up', "Gittan's runs");
+    if (!(await d.visible(frame().locator('.wc-hist .wc-lk-tr').first(), 10_000))) console.warn('  no runs list');
+    mk('runs-up', "Gittan's runs");
     await pointer.moveTo(1150, 700);
-    await sleep(5000);
-    marks.mark('runs-done', 'the runs read');
+    await d.sleep(5000);
+    mk('runs-done', 'the runs read');
     await calm(backBtn(), 'runs-back', "Back to Gittan's page", 0.8);
-    await sleep(900);
+    await d.sleep(900);
     await calm(backBtn(), 'gittan-back', 'Back to the slips', 0.8);
-    await sleep(900);
+    await d.sleep(900);
     await calm(backBtn(), 'characters-back', 'Back to the start page', 0.8);
-    await sleep(800);
+    await d.sleep(800);
 
     // ---------------------------------------------------------------- act 7: community
     await calm(menu('community'), 'community', 'Community', 0.8);
     const cy = frame().locator('.wc-cy');
-    await cy.locator('.wc-cy-row').first().waitFor({ timeout: 15_000 });
-    await cy.locator('.wc-cy-note').first().waitFor({ timeout: 10_000 }).catch(() => console.warn('  no Random Runes notes'));
-    await cy.locator('[data-box="players"]').waitFor({ timeout: 10_000 }).catch(() => console.warn('  no players online'));
-    marks.mark('community-up', 'the Community page');
+    await d.visible(cy.locator('.wc-cy-row').first(), 15_000);
+    if (!(await d.visible(cy.locator('.wc-cy-note').first(), 10_000))) console.warn('  no Random Runes notes');
+    if (!(await d.visible(cy.locator('[data-box="players"]'), 10_000))) console.warn('  no players online');
+    mk('community-up', 'the Community page');
     await pointer.moveTo(1240, 520);
-    await sleep(8000);
+    await d.sleep(8000);
     const real = c.runs[0]!;
     await calm(cy.locator('.wc-cy-row', { hasText: real.title }).first(), 'watch', real.title, 0.8);
-    await page.waitForURL(`**/r/${real.id}**`, { timeout: 15_000 });
-    await page.locator('.wc-watch-page[data-watch="playing"]').waitFor({ timeout: 30_000 });
+    await d.waitFor(() => page.url().includes(`/r/${real.id}`), 15_000);
+    await d.visible(page.locator('.wc-watch-page[data-watch="playing"]'), 30_000);
     const fl2 = page.frameLocator('.wc-watch-slot iframe');
-    await fl2.locator('.wc-player').waitFor({ timeout: 30_000 });
-    marks.mark('watch-up', 'the watch page');
-    await sleep(300);
+    await d.visible(fl2.locator('.wc-player'), 30_000);
+    mk('watch-up', 'the watch page');
+    await d.sleep(300);
     const big = fl2.locator('.wc-poster-play').first();
-    await big.waitFor({ state: 'visible', timeout: 5000 }).catch(() => console.warn('  no big play button'));
+    if (!(await d.visible(big, 5000))) console.warn('  no big play button');
     // the text one size smaller (the player's own viewer setting)
     const fr = await (await page.locator('.wc-watch-slot iframe').first().elementHandle())?.contentFrame();
     // (the player's Display popup, pressed in one go: open, Medium, closed)
@@ -352,53 +371,36 @@ export const film3B: Scene = {
       .catch(() => false);
     if (!smaller) console.warn('  the player text could not be made smaller');
     await calm(big, 'watch-play', 'Play', 0.8);
-    await sleep(300);
+    await d.sleep(300);
     // half speed (owner round 5, item 2): the player's key 2
     await page.keyboard.press('2');
-    marks.mark('watch-half', 'the player at 0.5×');
-    await sleep(2200);
+    mk('watch-half', 'the player at 0.5×');
+    await d.sleep(2200);
     // a death on the rail at the right: a click there, and it plays on so the death is seen
     const death = fl2.locator('.wc-player-mark[data-kinds*="K"], .wc-player-mark[data-kinds*="D"]').first();
     if (await death.count().catch(() => 0)) {
       await calm(death, 'watch-death', 'a death on the rail', 1.0);
     } else console.warn('  no death marker on the rail');
-    await sleep(7000);
+    await d.sleep(7000);
     await calm(page.locator('.wc-watch-page .wc-lk-back').first(), 'watch-back', 'Back', 0.8);
-    await page.locator('.wc-watch-page').waitFor({ state: 'detached', timeout: 15_000 }).catch(() => console.warn('  the watch page stays'));
-    await page.locator('.wc-start .wc-cy').first().waitFor({ state: 'visible', timeout: 15_000 }).catch(() => console.warn('  no Community page after Back'));
-    marks.mark('community-again', 'the Community page again');
-    await sleep(900);
+    if (!(await d.waitFor(async () => (await page.locator('.wc-watch-page').count()) === 0, 15_000))) console.warn('  the watch page stays');
+    if (!(await d.visible(page.locator('.wc-start .wc-cy').first(), 15_000))) console.warn('  no Community page after Back');
+    mk('community-again', 'the Community page again');
+    await d.sleep(900);
     await calm(backBtn(), 'community-back', 'Back to the start page', 0.8);
-    await page.locator('.wc-start .wc-sm-item[data-key="enter"]').first().waitFor({ state: 'visible', timeout: 10_000 });
-    await sleep(700);
+    await d.visible(page.locator('.wc-start .wc-sm-item[data-key="enter"]').first(), 10_000);
+    await d.sleep(700);
     // the hand leaves the mouse, low on the right
     await pointer.moveTo(1580, 880);
-    marks.mark('start-again', 'the start page at night');
-    await sleep(1100);
-    marks.mark('night', 'the night start page: the dissolve to sunrise starts');
+    mk('start-again', 'the start page at night');
+    await d.sleep(1100);
+    mk('night', 'the night start page: the dissolve to sunrise starts');
 
-    // ---------------------------------------------------------------- act 8: dawn
-    // Off the film (under the dissolve's far side): MUME's clock moved on to sunrise and the start
-    // page loaded again, so its sky is the sunrise's. The quote stays out: the end card's place.
-    // (The night page is held for the whole dissolve, about 7.5 s since owner round 3.)
-    await sleep(8000);
-    await setClock(page, DAWN);
-    await page.addInitScript(() => {
-      const put = () => {
-        const st = document.createElement('style');
-        st.textContent = '.wc-start .wc-sm-quote { opacity: 0 !important; }';
-        document.head.appendChild(st);
-      };
-      if (document.head) put();
-      else document.addEventListener('DOMContentLoaded', put);
-    });
-    await page.goto(`/?skyWeather=${FILM_SKY}&cloudtest`);
-    await startMenu(page);
-    await page.locator('.wc-start .wc-sm-item[data-key="owner"]', { hasText: 'demo' }).waitFor({ timeout: 20_000 }).catch(() => console.warn('  the dawn start page does not name the account'));
-    await sleep(2500);
-    marks.mark('dawn', 'the start page at sunrise, settled');
-    // the start page under the end card until the music's tail has faded (Film2 times the card by the music)
-    await sleep(30_000);
-    marks.mark('active-end', 'the take');
+    // ---------------------------------------------------------------- act 8 (owner round 6, item 6): no dawn;
+    // the night start page held under the end's fade to the logo and the card
+    await d.sleep(30_000);
+    mk('active-end', 'the take');
+  };
+  await d.run([main, game]);
   },
 };

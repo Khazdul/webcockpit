@@ -230,10 +230,12 @@ function clockShim(): void {
   let seq = 0;
   let waiting: ((from: string) => void) | null = null;
   let workers = new Set<string>();
+  /** A child frame on the page's clock: the workers are the page's, it steps none of them. */
+  let alone = false;
   bus.onmessage = (e: MessageEvent<{ k: string; seq: number; from: string }>) => {
     if (e.data.k === 'done' && e.data.seq === seq) waiting?.(e.data.from);
     // a worker born after the freeze: waited for from the next step on
-    else if (e.data.k === 'hello' && manual) workers.add(e.data.from);
+    else if (e.data.k === 'hello' && manual && !alone) workers.add(e.data.from);
   };
   const tell = (k: string, abs: number): Promise<Set<string>> =>
     new Promise((resolve, reject) => {
@@ -260,8 +262,9 @@ function clockShim(): void {
 
   g.__frames = {
     /** Time stands still from here; returns its epoch ms and how many workers follow. */
-    async freeze() {
-      workers = await tell('who', 0);
+    async freeze(child = false) {
+      alone = child;
+      workers = child ? new Set() : await tell('who', 0);
       const abs = origin + realNow();
       for (const a of document.getAnimations()) hold(a, false);
       freezeAt(abs);
@@ -281,7 +284,7 @@ function clockShim(): void {
 }
 
 interface FramesWindow {
-  __frames: { freeze(): Promise<{ abs: number; workers: number }>; step(abs: number): Promise<void> };
+  __frames: { freeze(child?: boolean): Promise<{ abs: number; workers: number }>; step(abs: number): Promise<void> };
 }
 
 /** How a stepped take's frame lies in the recording's. */
@@ -378,12 +381,42 @@ export class FrameClock {
     return this.recorded;
   }
 
+  /** Child frames (an iframe: film 3's watch page) and their clock's offset from the page's. */
+  private children = new WeakMap<object, number>();
+
+  /**
+   * Child frames step with the page (film 3, owner round 6): one born after the freeze is frozen at
+   * its first frame and from then on moved by the page's 1/60 s, so an iframe's player plays at the
+   * film's pace too. (A frame without the clock's script is left alone.)
+   */
+  private async stepFrames(t: number): Promise<void> {
+    for (const fr of this.page.frames()) {
+      if (fr === this.page.mainFrame()) continue;
+      try {
+        let off = this.children.get(fr);
+        if (off === undefined) {
+          const r = await fr.evaluate(() => {
+            const f = (window as unknown as Partial<FramesWindow>).__frames;
+            return f ? f.freeze(true) : null;
+          });
+          if (!r) continue;
+          off = t - r.abs;
+          this.children.set(fr, off);
+        }
+        await fr.evaluate((abs) => (window as unknown as FramesWindow).__frames.step(abs), t - off);
+      } catch {
+        // a frame that went away mid-step
+      }
+    }
+  }
+
   /** The next frame. */
   frame = async (): Promise<void> => {
     this.n++;
     const t = this.now();
     while (this.due.length && this.due[0]!.at <= t) await this.due.shift()!.run();
     await this.page.evaluate((abs) => (window as unknown as FramesWindow).__frames.step(abs), t);
+    await this.stepFrames(t);
     if (!this.sink) return;
     const shot = await this.cdp!.send('Page.captureScreenshot', { format: 'png', optimizeForSpeed: true, captureBeyondViewport: false });
     const stdin = this.sink.proc.stdin!;

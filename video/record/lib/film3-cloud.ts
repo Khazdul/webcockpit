@@ -129,6 +129,13 @@ export async function serveFilm3(page: Page, c: CommunityFakes): Promise<void> {
     await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ looks }) });
   });
   await page.route(/\/api\/u\/look(\/image)?$/, (r) => r.fulfill({ status: 204 }));
+  // (owner round 6) the start page's corner reads "MUME Cockpit", as the film names the client throughout
+  await page.addInitScript(() => {
+    const fix = (): void => {
+      for (const el of document.querySelectorAll('.wc-alm-v')) if (el.textContent?.includes('WebCockpit')) el.textContent = el.textContent.replace('WebCockpit', 'MUME Cockpit');
+    };
+    new MutationObserver(fix).observe(document, { subtree: true, childList: true, characterData: true });
+  });
   // the looks already in the directory's cache (owner round 1, item 10): a tell's token is there from
   // its first frame, never a message icon that the portrait replaces
   await page.addInitScript((looks) => {

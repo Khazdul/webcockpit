@@ -31,7 +31,7 @@ export interface Film3Props extends Record<string, unknown> {
 export const FILM3_TAKES = { a: 'film3-a', balloon: 'film3-balloon', tablet: 'film3-tablet', phone: 'film3-phone', b: 'film3-b' } as const;
 
 /** The version as the film names it: major and minor (0.17). */
-const VERSION = pkg.version.split('.').slice(0, 2).join('.');
+const VERSION = pkg.version;
 
 /**
  * The film ends with the music (owner round 1, item 10): "Sunset Plains" is
@@ -44,7 +44,12 @@ const MUSIC_S = 329.68;
 const FADE_S = 1.0;
 
 /** The end card is up this long before the end (owner round 1, item 17: about 5–7 s). */
-const CARD_S = 6.5;
+const CARD_S = 5.67;
+/** (owner round 6, item 6) From this film s all but the start page's logo fades to black, over LOGO_FADE_S. */
+const LOGO_FROM_S = 318.0;
+const LOGO_FADE_S = 2.5;
+/** The start page's logo (MUME, COCKPIT) in the frame, px: the hole the black leaves. */
+const LOGO = { x: 640, y: 125, w: 640, h: 215 } as const;
 
 /** Film s where act 4 starts (take A's `sync`). */
 /** Film s where take A gives way to the stepped balloon take (both at the walk's start). */
@@ -57,7 +62,7 @@ function aGap(a: TimelineFile): { at: number; to: number } {
   const f0 = marker(a, 'film0').t;
   const at = marker(a, 'default').t - f0 + DEFAULT_SHOW_S;
   const ready = a.markers.find((x) => x.kind === 'dock-ready');
-  return { at, to: ready ? ready.t - f0 : at };
+  return { at, to: ready ? Math.max(at, ready.t - f0) : at };
 }
 export const fromA = (a: TimelineFile, s: number): number => {
   const g = aGap(a);
@@ -88,9 +93,14 @@ export function film3Plan(a: TimelineFile, bl: TimelineFile, b: TimelineFile) {
   /** Take B stretches [from, to) in take s, each fading in over `fade` s on top of the one before. */
   const spans: { from: number; to: number; fade: number }[] = [
     // the watch page's load cut out (owner round 4, item 3): from the morph's first moment to its player, ready
-    { from: 0, to: tb('watch') + WATCH_MORPH_S, fade: 0 },
-    { from: tb('watch-up') - 0.05, to: tb('start-again') + DAWN_AFTER_S + DAWN_DISSOLVE_S, fade: 0 },
-    { from: tb('dawn'), to: Infinity, fade: DAWN_DISSOLVE_S },
+    // (stepped since owner round 6 the page is up at once: then no cut)
+    ...(tb('watch-up') - tb('watch') > 0.6
+      ? [
+          { from: 0, to: tb('watch') + WATCH_MORPH_S, fade: 0 },
+          // (owner round 6, item 6) no dawn: the night start page to the end
+          { from: tb('watch-up') - 0.05, to: Infinity, fade: 0 },
+        ]
+      : [{ from: 0, to: Infinity, fade: 0 }]),
   ];
   const pieces: { at: number; from: number; to: number; fade: number }[] = [];
   let at = at5;
@@ -183,14 +193,14 @@ export function Film3({ a, balloon, tablet, phone, b }: Film3Props) {
         <Tip key={i} {...t} />
       ))}
       {/* act 0 */}
-      <LowerThird {...span(1.5, 10.5)} text={[`Live demo of WebCockpit ${VERSION}`, 'Try it at mumecockpit.com']} />
+      <LowerThird {...span(1.5, 10.5)} text={[`Live demo of MUME Cockpit ${VERSION}`, 'Try it at mumecockpit.com']} />
       {/* acts 1-3 (owner round 1, items 1-5): top left in the game, clear of the dock */}
       <LowerThird {...span(m('segment', 'eilwen') + 5.4, m('segment', 'merc-group') + 3.0)} top={56} text={['Your character, your group,', 'the map and your conversations –', 'each in a pane of its own.']} />
       <LowerThird {...span(m('settings') + 0.4, m('settings-closed') + 0.3)} top={56} text="Customise colours, weather and more." />
       <LowerThird {...span(m('comm-float') - 1.2, m('comm-fold') + 1.6)} top={56} text={['Panes can float as windows or dock', 'along any side of the screen.']} />
       <LowerThird {...span(m('segment', 'casts') + 2.0, m('segment', 'casts') + 7.5)} top={56} text={['Spells, buffs, debuffs and more are', 'shown as runes on your character.']} />
       {/* act 5 on: bottom left (Profile, Scripts and the start menu) */}
-      <LowerThird {...span(mb('profile-caption'), mb('profile-closed') + 0.2)} text="Open the profile to create aliases, actions and keys." />
+      <LowerThird {...span(mb('profile-caption'), mb('profile-closed') + 0.2)} text="Open the profile to create basic settings." />
       <LowerThird {...span(mb('scripts-caption'), mb('scripts-closed') + 0.4)} text="Write your own Lua scripts for anything more complex." />
       {/* act 6: the account first, then the characters */}
       <LowerThird {...span(mb('owner') - 0.4, mb('owner-done') + 0.4)} text={['Create an account and log in – everything in the client', 'is kept in sync across your devices.']} />
@@ -199,6 +209,20 @@ export function Film3({ a, balloon, tablet, phone, b }: Film3Props) {
       {/* act 7 */}
       <LowerThird {...span(mb('community-up') + 0.3, mb('watch') + 0.2)} text="Runs shared by players are published for the community." />
       {/* act 8: the end card, centred low over the start page at sunrise */}
+      {/* everything but the logo to black, the night sky with it */}
+      <AbsoluteFill style={{ pointerEvents: 'none' }}>
+        <div
+          style={{
+            position: 'absolute',
+            left: LOGO.x,
+            top: LOGO.y,
+            width: LOGO.w,
+            height: LOGO.h,
+            borderRadius: 40,
+            boxShadow: `0 0 70px 2600px rgba(0, 0, 0, ${interpolate(frame, [f(LOGO_FROM_S), f(LOGO_FROM_S + LOGO_FADE_S)], [0, 1], ease)})`,
+          }}
+        />
+      </AbsoluteFill>
       <LowerThird from={f(plan.cardFrom)} dur={durationInFrames - f(plan.cardFrom) + f(1)} text={[`MUME Cockpit ${VERSION}`, 'mumecockpit.com · Free and open source']} center />
       <AbsoluteFill style={{ backgroundColor: 'black', opacity: black }} />
       <Audio src={staticFile('music/sunset-plains.wav')} volume={volume} />
