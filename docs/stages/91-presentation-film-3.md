@@ -1023,3 +1023,40 @@ already stepped at full quality.
 
 Then the full-quality master directly.
 
+## Round 9 and master (2026-12-02)
+
+The full-quality master, made at once. Take A, the balloon take and the
+dawn take were re-recorded stepped at full quality; the tablet, phone and
+B takes are round 7's. Rendered with
+`npm run render -- Film3 --out webcockpit-film3`.
+
+| File | Size |
+|---|---|
+| `video/out/webcockpit-film3-master.mov` (ProRes 4444) | 23.0 GB |
+| `video/out/webcockpit-film3.mp4` (HEVC 10-bit) | 94 MB |
+| `video/out/webcockpit-film3-youtube.mp4` (3840×2160) | 926 MB |
+| `video/out/webcockpit-film3-h264.mp4` (1080p) | 133 MB |
+| `video/out/webcockpit-film3-720p.mp4` | 27 MB |
+
+All are 5:29.67. The h264 and the 720p copy are in `~/Downloads/`.
+
+- **The Superb balloon, rated by the client.** The balloon take sends six
+  small kills off camera before the walk, with the balloons switched off
+  meanwhile. The client then has a median (with fewer than five kills it
+  says "calibrating"). From the first wolf's death on, the run's GMCP
+  experience runs 40,000 higher, so the kill's experience (the balloon's
+  sign reads 40,642) is far past 2.5 × the median, and the client picks
+  Superb itself. The take logs `face: "superb"`.
+- **"Balloons.. 😋"** (U+1F60B, colour emoji through Noto Color Emoji),
+  top left. It comes in on the balloon's rise (`balloon-up`, 2:01.5) and
+  has faded by the camera's first move out to the devices (2:12.0). On the
+  frames: 2:01.45 has no caption, 2:01.8 has it, 2:11.95 has none, and
+  the camera moves after.
+- **Checks.**
+  - The balloon (`record/motion.ts`): 60 new pictures a second, 0
+    repeated.
+  - The weather from its switch: the sky is in at 66.8 s, and the rain
+    moves (18 of 60 frames repeat, never two in a row).
+  - The join of take A and the balloon take: the same sky.
+  - The end: the last 0.1 s of sound is at most −47.9 dB.
+

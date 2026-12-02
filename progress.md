@@ -6838,3 +6838,7 @@ Newest first.
 
 - The owner's round 7: the panes caption bottom left; the weather from its switch (a late worker on the frame clock keeps its own time); the dawn again (new stepped take `film3-dawn`). Preview `~/Downloads/film3-r8-preview.mp4`; manuscript draft 12. No master this round.
 
+### 2026-12-02 — Stage 91, round 9 and the master
+
+- The owner's round 8: the Superb balloon rated by the client itself (six small kills staged off camera, the kill's experience staged) and its caption "Balloons.. 😋" from the rise to the camera's move out. Full-quality stepped takes A, balloon and dawn; the master and its films in `video/out/webcockpit-film3-*`; the h264 and 720p in `~/Downloads`.
+
