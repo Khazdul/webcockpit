@@ -94,7 +94,7 @@
 | 88 | Sync on the game connection's end (a character write and the disconnect push at 5 s in play) | Released 0.29.1 (2026-11-30) on the owner's word; the owner verified it live (2026-11-30). ADR 0152 addendum (2026-11-30) | `docs/stages/88-sync-on-disconnect.md` |
 | 89 | A quick push when the tab closes (keepalive push of dirty small items on hidden, no pull first) | Released 0.29.2 (2026-11-30); the owner verified it live. ADR 0184 | `docs/stages/89-last-push-on-close.md` |
 | 90 | Clickable links in game output (MUME's `<link href>` in XML mode) | Done, released 0.31.0 (2026-12-01) on the owner's word; the owner verified it live. ADR 0187 | `docs/stages/90-clickable-links.md` |
-| 91 | Presentation film 3 (the whole client at 0.31; Default, dock looks, Characters, Community) | Master made 2026-12-01: `video/out/webcockpit-film3-*` (h264 and 720p in `~/Downloads`); awaiting the owner's look | `docs/stages/91-presentation-film-3.md` |
+| 91 | Presentation film 3 (the whole client at 0.31.2; Default, Characters, Community, the balloon) | Done (2026-12-03, round 11 is the film; the owner uploads the 4K file to YouTube) | `docs/stages/91-presentation-film-3.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -6850,3 +6850,14 @@ Newest first.
 
 - The balloon caption "Hot air balloons. Because why not."; the master set re-rendered (no new takes); h264 and 720p in `~/Downloads`.
 
+### 2026-12-03 — Stage 91, presentation film 3: done
+
+- **Done:** rounds 1–11 with the owner; every take frame-stepped (no lag
+  on battery); the master set `video/out/webcockpit-film3-*` (5:29.67,
+  4K `-youtube.mp4` sent to the owner's phone by Taildrop for the upload),
+  h264 and 720p in `~/Downloads`. Superseded previews deleted; the current
+  takes stay in `video/public/recordings/` for re-renders.
+- **YouTube:** title "MUME Cockpit demo (v0.31.2)", chapters from the
+  round 11 beat table (stage file).
+- **Open:** the phone's Comm opens at the top and keeps its chat list (as
+  0.31 does).

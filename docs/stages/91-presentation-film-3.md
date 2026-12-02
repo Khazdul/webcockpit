@@ -1,6 +1,6 @@
 # Stage 91 — Presentation film 3
 
-Status: **In progress** (manuscript draft 5, 2026-12-01).
+Status: **Done** (2026-12-03, round 11 is the film; the 4K file goes to YouTube).
 
 ## Goal
 
