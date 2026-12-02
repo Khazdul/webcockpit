@@ -1060,3 +1060,20 @@ All are 5:29.67. The h264 and the 720p copy are in `~/Downloads/`.
   - The join of take A and the balloon take: the same sky.
   - The end: the last 0.1 s of sound is at most −47.9 dB.
 
+### Owner feedback, round 9 (2026-12-02, on the round 9 master)
+
+1. From about 0:50, commands keep being typed in Comm's reply line. Only
+   the tells to Eilwen go there; every other command goes in the game's
+   input line. Check the whole film.
+2. The balloon's caption, no smiley: "Hot weather balloons. Because of
+   reasons..", same timing.
+3. The wolf kill's experience on the balloon is wrong: the run's own (or
+   789), still Superb, rated by the client (the staged earlier kills
+   lower instead).
+4. About 5:01, the pointer is not drawn as it clicks the log player's
+   rail. Draw it there, and wherever else it is missing in take B.
+5. About 3:42, a caption on encryption after the account caption.
+   Wording pending; placeholder "Everything is encrypted in your browser
+   before it is stored."
+6. Clean up the superseded film 3 outputs and preview copies.
+
