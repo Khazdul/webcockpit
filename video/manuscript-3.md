@@ -1,6 +1,6 @@
 # Presentation film 3 — manuscript
 
-Draft 11 (2026-12-02): the owner's round 6 on the master (every take frame-stepped; the Panes menu held; the bolt's and the butchering's pauses; the Profile caption; no dawn, the logo alone at the end; the full version, MUME Cockpit throughout). Draft 10 (2026-12-01): the owner's round 5 (the dock in as one, the watch player at 0.5×); the master. Draft 9 (2026-12-01): the owner's round 4 (the storm clears smoothly, the library by its Dwarves and Trolls groups, the watch page at once; 0.31.1's Characters page). Draft 8 (2026-12-01): the owner's round 3 (Comm floated and docked, the portraits browsed, Paper only, the desktop moving on at the hand-over, the dock 48 wide). Draft 7: the owner's round 2 (stage file, "Owner feedback, round 2"): no dock looks, spells as runes, the Discord link, the portrait only shown. Draft 6: the owner's round 1 on the preview (stage file, "Owner feedback, round 1"). Draft 5: the pony is the run's own. Draft 4: the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
+Draft 12 (2026-12-02): the owner's round 7 (the panes caption bottom left, the weather from its switch, the dawn again). Draft 11 (2026-12-02): the owner's round 6 on the master (every take frame-stepped; the Panes menu held; the bolt's and the butchering's pauses; the Profile caption; no dawn, the logo alone at the end; the full version, MUME Cockpit throughout). Draft 10 (2026-12-01): the owner's round 5 (the dock in as one, the watch player at 0.5×); the master. Draft 9 (2026-12-01): the owner's round 4 (the storm clears smoothly, the library by its Dwarves and Trolls groups, the watch page at once; 0.31.1's Characters page). Draft 8 (2026-12-01): the owner's round 3 (Comm floated and docked, the portraits browsed, Paper only, the desktop moving on at the hand-over, the dock 48 wide). Draft 7: the owner's round 2 (stage file, "Owner feedback, round 2"): no dock looks, spells as runes, the Discord link, the portrait only shown. Draft 6: the owner's round 1 on the preview (stage file, "Owner feedback, round 1"). Draft 5: the pony is the run's own. Draft 4: the pony, and tokens in Comm. Draft 3: Scripts only shown, not used. Draft 2: the owner's answers to draft 1 (draft 1 was
 given in the session, not committed). A general film of the whole client
 as it stands at 0.31, built on film 2 (`manuscript-2.md`, 0.21): the same
 music ("Sunset Plains", 5:29.67, played once) and the same length. Times
@@ -97,8 +97,8 @@ are rebalanced to land on the music's end.
 1. Rain, heavy rain, the strike in the street.
 2. In the rain (draft 8): Comm dragged out of the right dock to float,
    then to the top dock, then back to its place in the right dock; its
-   chat list folded away. Caption (top left): *Panes can float as windows
-   or dock along any side of the screen.* The dock is Iron · Plain · Glass
+   chat list folded away. Caption (bottom left, draft 12): *Panes can float
+   as windows or dock along any side of the screen.* The dock is Iron · Plain · Glass
    and two cells narrower than Default's the whole film.
 3. Out through the West Gate with the pony and the mercenary. The spells
    are cast and each appears as a rune (stone) on the Character card as
@@ -180,12 +180,12 @@ show the new dock), and no balloon on the tablet or the phone.
    on the rail where something dies, and it plays on until the death is
    seen; Back morphs to Community.
 
-### 8 · The end (draft 11)
+### 8 · Dawn (draft 12)
 
-The night start page stays (no sunrise). From about 5:18 everything but
-the MUME Cockpit logo fades to black; at about 5:24 the card *MUME
-Cockpit 0.31.2 / mumecockpit.com · Free and open source*. The film ends
-with the song: picture and sound fade over the last second.
+The night start page dissolves slowly into sunrise under the end card:
+*MUME Cockpit 0.31.2 / mumecockpit.com · Free and open source*, up about
+6.5 s before the end. The film ends with the song: picture and sound
+fade over the last second.
 
 ## Sources
 

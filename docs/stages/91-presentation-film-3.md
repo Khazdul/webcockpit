@@ -977,3 +977,14 @@ All are 5:29.67. The h264, 720p and preview files are copied to
   "MUME Cockpit 0.31.2" (a film-side text swap), and both captions read
   MUME Cockpit 0.31.2.
 
+### Owner feedback, round 7 (2026-12-02, on the round 7 master)
+
+1. The caption "Panes can float as windows or dock along any side of the
+   screen." bottom left, not top left (never over the dock).
+2. When Weather effects is switched on, no weather shows at all. It must
+   come in the moment the switch is on, as live. No weather jump at any
+   join.
+3. The logo-only ending goes: back to the night start page dissolving
+   into the sunrise under the end card (as in round 6), the card about
+   5–7 s before the end, the song and its 1 s fade.
+
