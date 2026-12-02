@@ -1013,3 +1013,13 @@ already stepped at full quality.
   mumecockpit.com · Free and open source" is up 6.5 s before the end.
   The last 0.1 s of sound is at most −48 dB.
 
+### Owner feedback, round 8 (2026-12-02, on the round 8 preview)
+
+1. The moment the balloon rises after the first wolf, a caption
+   "Balloons.. 😋" (a colour emoji), top left, gone at the very moment the
+   camera starts out to the devices.
+2. The balloon the Superb one, picked by the client itself (the kill's
+   experience staged) rather than a forced skin.
+
+Then the full-quality master directly.
+
