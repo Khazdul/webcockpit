@@ -997,3 +997,22 @@ left band.
 - **Battery.** The master's real-time takes were recorded on battery:
   15–18 fps captured (the recorder holds frames to 60). The stepped
   balloon take is unaffected.
+
+## Addendum (2026-12-02): film 3, every take frame-stepped
+
+- **Parallel tracks on one frame clock** (`record/lib/stepped-driver.ts`):
+  a scene's tracks wait with the driver's `until` and `sleep`. A frame is
+  stepped only when every track waits, so the pointer, the typed keys and
+  the server's output share the page's clock whatever the machine's
+  power. Never use Playwright's own waits inside a stepped run: a locator
+  wait, `click`, `tap` and `waitForFunction` all wait in real time while
+  the clock stands still. Use the driver's `visible` and `waitFor`, which
+  step frames. `guardPointer` makes the pointer wait for its element in
+  frames.
+- **Delayed Web Animations do not run** on the clock. Start-page
+  transitions with a delay are replayed by the scene, undelayed.
+- **Child frames** (iframes) are frozen when they appear and stepped by
+  the page's 1/60 s (`FrameClock.stepFrames`), with none of the page's
+  workers.
+- **A stepped scene with its own viewport** (a tablet, a phone) records at
+  that size (`record.ts`).

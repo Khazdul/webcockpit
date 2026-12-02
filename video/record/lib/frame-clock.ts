@@ -394,16 +394,25 @@ export class FrameClock {
       if (fr === this.page.mainFrame()) continue;
       try {
         let off = this.children.get(fr);
+        if (off !== undefined && Number.isNaN(off)) continue;
         if (off === undefined) {
-          const r = await fr.evaluate(() => {
-            const f = (window as unknown as Partial<FramesWindow>).__frames;
-            return f ? f.freeze(true) : null;
-          });
+          const r = await Promise.race([
+            fr.evaluate(() => {
+              const f = (window as unknown as Partial<FramesWindow>).__frames;
+              return f ? f.freeze(true) : null;
+            }),
+            new Promise<null>((res) => setTimeout(() => res(null), 3000)),
+          ]);
           if (!r) continue;
           off = t - r.abs;
           this.children.set(fr, off);
         }
-        await fr.evaluate((abs) => (window as unknown as FramesWindow).__frames.step(abs), t - off);
+        // (a frame on its way out may never answer: it is dropped after a moment)
+        const ok = await Promise.race([
+          fr.evaluate((abs) => (window as unknown as FramesWindow).__frames.step(abs), t - off).then(() => true),
+          new Promise<boolean>((r) => setTimeout(() => r(false), 3000)),
+        ]);
+        if (!ok) this.children.set(fr, Number.NaN);
       } catch {
         // a frame that went away mid-step
       }

@@ -6827,3 +6827,10 @@ Newest first.
 - The owner asked whether `help age`'s integers are rounded samples of curves (and continue past 7th). Kept the linear model: help says linear with STR exactly 0.5 at 21, and Bullebu's log (Silvan, 242.5 y, 17.5 y past 7th) matches the 7th-age row exactly with a clean CON +2 / PER −2 training trade.
 - Mob-rips and the fountain of youth return a character to the start of the 1st age, never younger (the model already holds still there).
 - Parked idea: log (age, %G, maxima) samples at each change; a %G flip is an exact point (sum = x.5), testing the model, the post-7th question, and giving an exact TRAINED. Not built, the owner's call.
+
+### 2026-12-02 — Stage 91, round 7 and the master
+
+- Every film 3 take frame-stepped at full quality (a driver for parallel tracks, child frames on the clock, the Enter transition replayed): clicks react within 0–1 frames, the watch player at true 0.5×.
+- Content: Panes menu held, the bolt's and the butchering's pauses, the Profile caption, no dawn (the logo alone, then the card), the full version 0.31.2, MUME Cockpit throughout.
+- Master and films in `video/out/webcockpit-film3-*`; the h264, the 720p copy and `film3-r7-preview.mp4` are in `~/Downloads`.
+

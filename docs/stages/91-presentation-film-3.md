@@ -857,3 +857,123 @@ page on one clock. Then:
    act 0 caption ("Live demo of MUME Cockpit 0.31.2 / Try it at
    mumecockpit.com"). No "WebCockpit" anywhere on screen.
 
+## Round 7 and master (2026-12-02)
+
+Every film 3 take is now frame-stepped at full quality, and the master
+was made without a further preview, as the owner asked. The battery state
+at each take: discharging for A, the balloon take, the tablet and the
+phone; not charging for the final B. Stepped capture does not depend on
+it. `Film3` was rendered with
+`npm run render -- Film3 --out webcockpit-film3`; the preview and the
+phone copy are downscaled from its h264.
+
+| Film | Beat |
+|---|---|
+| 0:05.0 | Night start page, logged in; shooting star |
+| 0:11.5 | Enter MUME (the start page zooms and fades) |
+| 0:22.7 | Bree, no panes; the Discord link |
+| 0:27.8 | Panes → Default (menu held about 2 s): the dock in one moment |
+| 0:31.5 | The pony enters Group |
+| 0:38.5 | Thyra on Public; Eilwen's tell |
+| 0:43.1 | Reply in Comm |
+| 0:58.7 | The mercenary joins Group |
+| 1:05.3 | Weather effects on |
+| 1:07.9 | Balloons on |
+| 1:12.5 | Paper |
+| 1:16.5 | Black |
+| 1:22.5 | Comm floats |
+| 1:24.9 | Rain |
+| 1:27.0 | Comm in the top dock |
+| 1:30.9 | The strike |
+| 1:31.7 | Comm back in the right dock |
+| 1:33.5 | Comm's chat list folded |
+| 1:35.9 | Out of the West Gate |
+| 1:37.5 | The storm clears (eased) |
+| 1:39.3 | Spells: runes on the card |
+| 1:47.0 | The walk (balloon take) |
+| 1:52.0 | The first wolf; the bolt lands ~1.6 s after its concentration |
+| 2:01.0 | The kill: the balloon |
+| 2:06.8 | `l`: the second wolf |
+| 2:08.6 | Act 4: the tablet; `butch corpse`, its fur 0.8 s later |
+| 2:32.7 | The phone |
+| 2:41.0 | Strip on Character |
+| 2:44.8 | Swipe to Group |
+| 2:50.2 | Comm opened, then taller |
+| 2:54.2 | Tells from Eilwen and Hamlin |
+| 2:58.6 | Two chats |
+| 3:04.0 | Comm closed |
+| 3:05.2 | Back to the desktop |
+| 3:15.9 | Profile: `cl` → `cast 'lightning bolt'` |
+| 3:30.6 | Scripts shown |
+| 3:39.1 | Exit |
+| 3:42.5 | Account caption |
+| 3:50.2 | Characters: five slips |
+| 3:57.9 | Gittan's page (0.31.2) |
+| 4:09.6 | Portrait: Library |
+| 4:15.1 | Dwarves |
+| 4:19.4 | Trolls |
+| 4:27.7 | Runs: her sessions |
+| 4:43.3 | Community overview |
+| 4:53.6 | Watch page (up at once) |
+| 4:56.1 | Played at 0.5× |
+| 5:00.2 | A death on the rail; plays on |
+| 5:08.9 | Back, Back |
+| 5:13.8 | Night start page |
+| 5:18.0 | All but the logo fades to black |
+| 5:24.0 | End card: MUME Cockpit 0.31.2 |
+| 5:29.7 | End with the song (1 s fade) |
+
+### Files
+
+| File | What | Size |
+|---|---|---|
+| `video/out/webcockpit-film3-master.mov` | ProRes 4444, 1920×1080 | 22.0 GB |
+| `video/out/webcockpit-film3.mp4` | HEVC 10-bit, 1920×1080 | 90 MB |
+| `video/out/webcockpit-film3-youtube.mp4` | H.264, 3840×2160 | 871 MB |
+| `video/out/webcockpit-film3-h264.mp4` | H.264, 1920×1080 | 119 MB |
+| `video/out/webcockpit-film3-720p.mp4` | H.264, 1280×720 | 26 MB |
+| `video/out/film3-r7-preview.mp4` | H.264, 960×540 | 18 MB |
+
+All are 5:29.67. The h264, 720p and preview files are copied to
+`~/Downloads/`.
+
+### How every take runs stepped
+
+- **One clock for parallel tracks** (`record/lib/stepped-driver.ts`). The
+  game, the pointer, the sky and the device act's touches each wait in
+  film time. A frame is stepped only when every track waits.
+  - Server output and typed keys therefore land in their frame.
+  - A command is typed so that its Enter lands at its time
+    (`record/lib/stepped-feed.ts`). This also gives the lightning bolt its
+    ~1.6 s after "You start to concentrate…".
+  - Elements are waited for in frames, never with Playwright's own waits,
+    which wait in real time while the clock stands still.
+- **The start page's Enter transition.** Its zoom and fade are delayed Web
+  Animations, and those do not run on the clock. Take A plays the same
+  zoom and fade itself, undelayed, at the same times.
+- **Child frames on the clock.** The watch page's iframe is frozen when it
+  comes and then stepped by the page's 1/60 s (`frame-clock.ts`), so the
+  player runs at 0.5× of film time: its own clock goes 2 s per 4 s of film.
+- **Devices.** The tablet and phone record at their own size.
+
+### Checks
+
+- **Clicks.** The picture reacts 0–1 frames after the release, for every
+  press in A and B; the reply line's focus took 3 frames.
+- **Drags.** The drag outline follows the pointer in the same frame. It
+  snaps to the cell grid, so 35–70 % of the frames in a drag repeat while
+  the pointer is still inside a cell. That is the client's own behaviour,
+  not lag.
+- **The balloon.** `record/motion.ts` gives 60 new pictures a second with
+  no repeats in its span.
+- **The dock.** In one frame after Default; no load shows on the stepped
+  clock.
+- **The joins.** A to the balloon take has the same sky; the hand-over is
+  as before. The watch page needs no cut now.
+- **The end.** The night start page, then all but the logo fades from
+  5:18, then the card at 5:24. The last 0.1 s of sound is at most −48 dB
+  (mean −59 dB).
+- **Names.** No "WebCockpit" on screen: the start page's corner reads
+  "MUME Cockpit 0.31.2" (a film-side text swap), and both captions read
+  MUME Cockpit 0.31.2.
+
