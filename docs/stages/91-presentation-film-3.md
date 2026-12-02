@@ -1117,3 +1117,15 @@ takes are round 9's.
   Kept: the master set, its 720p copy, the current takes, and everything
   of film 2, the balloon film and the character film.
 
+### Owner feedback, round 10 (2026-12-02)
+
+1. The balloon's caption: "Hot air balloons. Because why not." (same
+   place and timing).
+
+## Round 11 and master (2026-12-02)
+
+Only the caption changed; there was no re-recording. The full master set
+was re-rendered with `npm run render -- Film3 --out webcockpit-film3`
+(master, HEVC, 4K YouTube, h264), plus the 720p copy. The h264 and the
+720p copy are in `~/Downloads/`.
+

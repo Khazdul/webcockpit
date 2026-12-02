@@ -216,7 +216,7 @@ export function Film3({ a, balloon, tablet, phone, b, dawn }: Film3Props) {
       <LowerThird {...span(m('segment', 'casts') + 2.0, m('segment', 'casts') + 7.5)} top={56} text={['Spells, buffs, debuffs and more are', 'shown as runes on your character.']} />
       {/* (owner round 8, item 1) from the balloon's rise to the camera's first move out to the devices */}
       {balloon.markers.some((x) => x.kind === 'balloon-up') ? (
-        <LowerThird {...span(cut + marker(balloon, 'balloon-up').t - balloonAt(balloon), at4 + 3.4)} top={56} text="Hot weather balloons. Because of reasons.." />
+        <LowerThird {...span(cut + marker(balloon, 'balloon-up').t - balloonAt(balloon), at4 + 3.4)} top={56} text="Hot air balloons. Because why not." />
       ) : null}
       {/* act 5 on: bottom left (Profile, Scripts and the start menu) */}
       <LowerThird {...span(mb('profile-caption'), mb('profile-closed') + 0.2)} text="Open the profile to create basic settings." />
