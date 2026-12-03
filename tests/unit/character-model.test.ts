@@ -11,7 +11,6 @@ import {
   Pending,
   TabState,
   clickCommand,
-  dataAge,
   hpTip,
   iconsView,
   loadSignal,
@@ -451,20 +450,7 @@ describe('Lore (decision 18)', () => {
   });
 });
 
-describe("the data's age and the quiet state", () => {
-  it('seconds, minutes, hours, and when it changes', () => {
-    expect(dataAge(1000, 13_500, true, 40)).toEqual({ text: 'info 12 s ago', changesAt: 14_000 });
-    expect(dataAge(0, 125_000, true, 40)).toEqual({ text: 'info 2 min ago', changesAt: 180_000 });
-    expect(dataAge(0, 7_300_000, true, 40).text).toBe('info 2 h ago');
-    expect(dataAge(5000, 0, true, 40).text).toBe('info 0 s ago');
-  });
-
-  it('the longest wording that fits', () => {
-    expect([13, 12, 8, 4, 3].map((n) => dataAge(0, 12_000, true, n).text)).toEqual(['info 12 s ago', '12 s ago', '12 s ago', '12 s', '']);
-    expect(dataAge(0, 12_000, false, 40).text).toBe('info 12 s ago · fetch off');
-    expect(dataAge(0, 12_000, false, 12).text).toBe('fetch off');
-  });
-
+describe('the quiet state', () => {
   it('no data: waiting, off, a replay', () => {
     expect(quietText({ replay: false, fetch: true })).toContain('No data yet');
     expect(quietText({ replay: false, fetch: false })).toContain('off');

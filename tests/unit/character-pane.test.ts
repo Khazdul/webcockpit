@@ -447,22 +447,15 @@ describe('cost', () => {
     mo.disconnect();
   });
 
-  it('no timer unless something shown needs one, none while hidden', () => {
+  it('no timer unless something shown needs one', () => {
     const t = setup();
     expect(t.timers()).toBe(0);
     t.answer();
     expect(t.timers()).toBe(0);
+    // No data's age on Stats (2026-12-03): nothing there counts.
     t.tab('stats');
-    expect(t.timers()).toBe(1);
-    const age = t.q('.wc-cc-data-age').textContent;
-    t.wait(2100);
-    expect(t.q('.wc-cc-data-age').textContent).not.toBe(age);
-    expect(t.timers()).toBe(1);
-    t.hide();
     expect(t.timers()).toBe(0);
-    t.show();
-    t.flush();
-    expect(t.timers()).toBe(1);
+    expect(t.q('.wc-cc-data-age').textContent).toBe('\u00a0');
     t.tab('status');
     expect(t.timers()).toBe(0);
   });

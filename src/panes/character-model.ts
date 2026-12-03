@@ -573,19 +573,7 @@ export function loreView(a: InfoAnswer, race: string | null): LoreView {
   };
 }
 
-// --------------------------------------------------------------- data's age
-
-/** The data's age: the longest wording in `chars` (`info 12 s ago`, `12 s ago`, `12 s`, none), and when it changes. */
-export function dataAge(at: number, now: number, fetch: boolean, chars: number): { text: string; changesAt: number } {
-  const s = Math.max(0, Math.floor((now - at) / 1000));
-  const unit = s < 60 ? 1 : s < 3600 ? 60 : 3600;
-  const n = Math.floor(s / unit);
-  const name = unit === 1 ? 's' : unit === 60 ? 'min' : 'h';
-  const wordings = [`info ${n} ${name} ago`, `${n} ${name} ago`, `${n} ${name}`];
-  if (!fetch) wordings.unshift(`${wordings[0]} · fetch off`, 'fetch off');
-  const text = wordings.find((t) => t.length <= chars) ?? '';
-  return { text, changesAt: at + (n + 1) * unit * 1000 };
-}
+// --------------------------------------------------------------- no data
 
 /** What Stats and Lore say without data. */
 export function quietText(o: { replay: boolean; fetch: boolean }): string {

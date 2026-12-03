@@ -20,7 +20,7 @@
 //   whichever tab it shows (Status counts too, ADR 0166 addenda 16 and 18:
 //   the shields will be there). In a fight the poll itself waits.
 // - One timer at most, and only for what shows: a pending mark's end and
-//   the next change of "info 12 s ago". None while hidden.
+//   a counting stone's next second. None while hidden.
 // - A click sends with `sendCommand` (no alias, echoed as typed) and
 //   never takes the focus from the input.
 // - The stones (character-stones.ts, F2a; drawn since F2b): the list is
@@ -54,7 +54,6 @@ import {
   Pending,
   TabState,
   clickCommand,
-  dataAge,
   hpTip,
   iconsView,
   loreView,
@@ -83,7 +82,7 @@ import { HerbMenu } from './timers';
 import { timerGroupColor } from './timers-model';
 import { onTitleFont, titleWidth } from './title-font';
 
-/** What the `↓ more` beside the data's age takes, and its arrow alone. */
+/** What the `↓ more` under the data takes, and its arrow alone. */
 const MORE_CHARS = 7;
 const MORE_ARROW_CHARS = 2;
 
@@ -476,12 +475,12 @@ export class CharacterPane extends PaneShell {
     if (this.changed('shields', answer ? `${answer.ob}|${answer.db}|${answer.pb}|${answer.abs}` : '-')) card.status.setShields(shieldsView(answer));
 
     this.renderVitals(v, layout, groupVitals(s, light), light);
-    const changesAt = this.renderTab(v, now, s.character.fetchInfo);
+    this.renderTab(v, s.character.fetchInfo);
     const tick = this.renderStones(stones, layout, now, s.timers.warnAt);
 
     if (this.wrote) this.tip.refresh();
     let wake: number | null = null;
-    for (const at of [this.pending.nextAt(), changesAt, tick, this.armed?.until ?? null]) if (at !== null) wake = wake === null ? at : Math.min(wake, at);
+    for (const at of [this.pending.nextAt(), tick, this.armed?.until ?? null]) if (at !== null) wake = wake === null ? at : Math.min(wake, at);
     if (wake === null) this.stopTimer();
     else this.armTimer(wake, now);
   }
@@ -567,31 +566,26 @@ export class CharacterPane extends PaneShell {
     }
   }
 
-  /** The tab and its data. Returns when the data's age line changes next. */
-  private renderTab(v: CharView, now: number, fetch: boolean): number | null {
+  /** The tab and its data. Nothing on it changes with time (no data's age since 2026-12-03, the owner's wish). */
+  private renderTab(v: CharView, fetch: boolean): void {
     const { card } = this;
     const tab = this.tabs.shown;
     const { answer, at } = this.ctx.game.info;
     let quiet: string | null = null;
-    let age = '';
-    let changesAt: number | null = null;
+    // The line under the data: only the arrow of what is below, in the room it has.
+    let line = false;
     if (tab !== 'status') {
       if (answer && at !== null) {
-        const chars = this.layout!.info.ageChars;
-        // Room is kept for the arrow of what is below.
-        const d = dataAge(at, now, fetch, chars - MORE_ARROW_CHARS);
-        age = d.text;
-        if (age !== '') changesAt = d.changesAt;
+        line = this.layout!.info.ageChars >= MORE_ARROW_CHARS;
         this.fillInfo(tab, v, answer);
       } else {
         quiet = quietText({ replay: this.replay || this.ctx.player === true, fetch });
       }
     }
-    const moreWord = age.length + MORE_CHARS <= this.layout!.info.ageChars;
-    if (this.changed('tab', `${tab}|${quiet}|${age}|${moreWord}`)) card.setTab(tab, quiet, age, moreWord);
+    const moreWord = MORE_CHARS <= this.layout!.info.ageChars;
+    if (this.changed('tab', `${tab}|${quiet}|${line}|${moreWord}`)) card.setTab(tab, quiet, line, moreWord);
     // The layout too: what fits is another then. Stats' stones' row first (point 168).
-    if (this.changed('more', `${tab}|${this.infoWrites}|${quiet}|${age === ''}|${this.drawn.get('layout')}`)) card.fitStats();
-    return changesAt;
+    if (this.changed('more', `${tab}|${this.infoWrites}|${quiet}|${line}|${this.drawn.get('layout')}`)) card.fitStats();
   }
 
   private fillInfo(tab: 'stats' | 'lore', v: CharView, answer: InfoAnswer): void {

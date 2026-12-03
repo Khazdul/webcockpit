@@ -1015,7 +1015,7 @@ export class CardDom {
   }
 
   /** The selected tab and its content: the data, or `quiet`. */
-  setTab(tab: CardTab, quiet: string | null, age: string, moreWord: boolean): void {
+  setTab(tab: CardTab, quiet: string | null, line: boolean, moreWord: boolean): void {
     for (const { id, b } of this.tabEls) setAttr(b, 'aria-selected', String(id === tab));
     setAttr(this.root, 'data-tab', tab);
     setAttr(this.main, 'aria-label', tab.charAt(0).toUpperCase() + tab.slice(1));
@@ -1025,8 +1025,9 @@ export class CardDom {
     setHidden(this.lore.box, tab !== 'lore' || quiet !== null);
     setHidden(this.quiet, quiet === null);
     setText(this.quiet, quiet ?? '');
-    setHidden(this.age, tab === 'status' || age === '');
-    setText(this.age, age);
+    // The line holds only the arrow of what is below; a no-break space keeps its height.
+    setHidden(this.age, tab === 'status' || !line);
+    setText(this.age, '\u00a0');
     setAttr(this.age, 'data-word', moreWord ? '' : null);
     this.showStones(tab);
     if (tab === this.tab) return;

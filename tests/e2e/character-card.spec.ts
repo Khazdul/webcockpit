@@ -215,7 +215,8 @@ test('Stats and Lore from the poll; the tabs keep the focus in the input', async
   await expect(card(page).locator('.wc-cc-age-name')).toHaveText('2nd age');
   await expect(card(page).locator('.wc-cc-next')).toHaveText('3rd at 64');
   await expect(card(page).locator('.wc-cc-mod')).toHaveText(['+14', '−1', '+7', '+1.4', '+2.2', '+2.4']);
-  await expect(card(page).locator('.wc-cc-data-age')).toHaveText(/^info \d+ s ago$/);
+  // No data's age under the data (2026-12-03): the line holds only the arrow of what is below.
+  await expect(card(page).locator('.wc-cc-data-age')).not.toContainText('ago');
   await tab(page, 'lore').click();
   const field = (key: string) => card(page).locator(`.wc-cc-lore [data-key="${key}"] .wc-cc-bv`);
   await expect(field('race')).toHaveText('Tarkhnarb orc');
