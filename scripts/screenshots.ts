@@ -522,6 +522,19 @@ const SHOTS: Record<string, Shot> = {
     readmePhone(b, 'phone-character', async (page) => {
       await page.locator('.wc-ph-sat[data-sat="panes"]:visible').tap();
     }),
+  // The same two with our keyboard up (a tap on the command field), outside the README's set.
+  'phone-keyboard': (b) =>
+    readmePhone(b, 'phone-keyboard', async (page) => {
+      await page.locator('.wc-input-slot .wc-input-field').tap();
+      await page.locator('.wc-ph-okb').waitFor();
+    }),
+  'phone-character-keyboard': (b) =>
+    readmePhone(b, 'phone-character-keyboard', async (page) => {
+      await page.locator('.wc-ph-sat[data-sat="panes"]:visible').tap();
+      await sleep(600);
+      await page.locator('.wc-input-slot .wc-input-field').tap();
+      await page.locator('.wc-ph-okb').waitFor();
+    }),
   // The README's game pictures, in the new-player layout (the right dock: Character, Group, Map, Comm).
   hero: (b) => readmeGame(b, 'hero', () => ({ ...DAY, weather: ' ' }), async () => {}),
   // The docked Character card and the docked Comm pane on Gibur's chat, each alone.
