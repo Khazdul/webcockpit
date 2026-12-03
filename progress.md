@@ -6879,3 +6879,15 @@ Newest first.
   the About page. Full e2e 2364 passed before; `v0.31.3` = `238b843`,
   deploy green, `test:prod` 36 passed.
 - **Next:** the owner groups with Endlîng again to see the portrait.
+
+### 2026-12-03 — Release 0.31.4: Windows Alt codes
+
+- **Done:** a player's Alt+Numpad macros left ☺/♥ in the line (Windows
+  types the Alt code's character on Alt's keyup). The input line now drops
+  that character after a consumed Alt+Numpad macro (ADR 0026 addendum,
+  unit test). Released 0.31.4, deploy green, `test:prod` 36 passed.
+- **E2e:** the full run reused the owner's 5173 server (up since 11-25)
+  and failed 41, all green on a fresh server (`WC_E2E_PORT`) except
+  `looks-own.spec.ts:193` (chromium), which fails at 0.31.3 too.
+- **Open:** that test; not yet tried on a real Windows machine.
+- **Commits:** de6fceff, 0def7dba and this log.
