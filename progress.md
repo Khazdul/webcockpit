@@ -6888,6 +6888,7 @@ Newest first.
   unit test). Released 0.31.4, deploy green, `test:prod` 36 passed.
 - **E2e:** the full run reused the owner's 5173 server (up since 11-25)
   and failed 41, all green on a fresh server (`WC_E2E_PORT`) except
-  `looks-own.spec.ts:193` (chromium), which fails at 0.31.3 too.
-- **Open:** that test; not yet tried on a real Windows machine.
-- **Commits:** de6fceff, 0def7dba and this log.
+  `looks-own.spec.ts:193`: its one screenshot after 800 ms came before
+  the own token was drawn; it now polls (the feature was fine).
+- **Open:** the Alt-code fix not yet tried on a real Windows machine.
+- **Commits:** de6fceff, 0def7dba, the test fix and this log.
