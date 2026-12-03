@@ -454,6 +454,14 @@ function readmeGame(
   );
 }
 
+/** The film's Bree session from the Prancing Pony's sign to the barman's errand (Fornost), at once: no fight. */
+async function breeFeed(): Promise<Step[]> {
+  const { loadBackup, excerptFeed } = await import('../video/record/lib/run-feed.ts');
+  const { BREE_RUN, FILM_BACKUP, film3Line } = await import('../video/feeds/film.ts');
+  const f = excerptFeed(loadBackup(FILM_BACKUP), { run: BREE_RUN, from: 152, to: 198, rewrite: film3Line });
+  return [...f.prime, ...f.steps.map((s) => ('cmd' in s ? { cmd: s.cmd } : { out: s.out }))];
+}
+
 /** The gameplay feed with CARD_STEPS right after its login, then `fight`. */
 function cardFeed(fight: Fight): Step[] {
   const feed = gameFeed('none');
@@ -477,7 +485,12 @@ async function paneShot(page: Page, pane: string, margin = 0): Promise<Buffer> {
  * gameplay feed with the card and the fight in the phone's game layout, by
  * night, then `then` (its taps) before the picture.
  */
-async function readmePhone(browser: Browser, name: string, then: (page: Page) => Promise<void>): Promise<void> {
+async function readmePhone(
+  browser: Browser,
+  name: string,
+  then: (page: Page) => Promise<void>,
+  o: { feed?: () => Promise<Step[]>; paper?: boolean } = {},
+): Promise<void> {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, baseURL: BASE });
   await pinGameMoment(ctx);
   const page = await ctx.newPage();
@@ -494,9 +507,10 @@ async function readmePhone(browser: Browser, name: string, then: (page: Page) =>
   await startMenu(page);
   await page.locator('.wc-start .wc-sm-item[data-key="enter"]').tap();
   await page.waitForFunction(() => /^(login|playing)/.test(document.querySelector('.wc-app')?.getAttribute('data-status') ?? ''));
-  await play(page, server!, cardFeed('mid'));
+  await play(page, server!, o.feed ? await o.feed() : cardFeed('mid'));
   await page.locator('.wc-input-field').fill('');
   await page.locator('.wc-cockpit[data-phone-game]').waitFor();
+  if (o.paper) await paper(page);
   await weather(page);
   await jump(page, { ...SCENE, ...NIGHT, weather: ' ' });
   await sleep(1500);
@@ -535,6 +549,30 @@ const SHOTS: Record<string, Shot> = {
       await page.locator('.wc-input-slot .wc-input-field').tap();
       await page.locator('.wc-ph-okb').waitFor();
     }),
+  // Calm ones with the keyboard up: Gittan in the Prancing Pony's lounge, the barman's errand (the film's
+  // Bree session, video/private/, not in git); dark and Paper, with and without the Character card.
+  ...Object.fromEntries(
+    (['dark', 'paper'] as const).flatMap((look) =>
+      [false, true].map((card) => {
+        const name = `phone-bree${card ? '-character' : ''}-keyboard-${look}`;
+        const shot: Shot = (b) =>
+          readmePhone(
+            b,
+            name,
+            async (page) => {
+              if (card) {
+                await page.locator('.wc-ph-sat[data-sat="panes"]:visible').tap();
+                await sleep(600);
+              }
+              await page.locator('.wc-input-slot .wc-input-field').tap();
+              await page.locator('.wc-ph-okb').waitFor();
+            },
+            { feed: breeFeed, paper: look === 'paper' },
+          );
+        return [name, shot];
+      }),
+    ),
+  ),
   // The README's game pictures, in the new-player layout (the right dock: Character, Group, Map, Comm).
   hero: (b) => readmeGame(b, 'hero', () => ({ ...DAY, weather: ' ' }), async () => {}),
   // The docked Character card and the docked Comm pane on Gibur's chat, each alone.
