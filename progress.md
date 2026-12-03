@@ -6908,3 +6908,19 @@ Newest first.
   (no full e2e run: a one-pane change); `v0.31.5` = `c2ac1422`, deploy
   green, `test:prod` 36 passed.
 - **Commits:** c2ac1422 and this log.
+
+### 2026-12-03 — Research: why tt++ feels snappier (latency)
+
+- **Asked:** tt++ in kitty feels a little faster from command to text
+  than WebCockpit in Firefox. Results in `notes/research/latency/`.
+- **Measured:** WebSocket and TLS telnet answer alike (0.2 ms apart);
+  MUME answers on a pulse (45–323 ms at the name prompt). Server text →
+  picture handed to the compositor (`commit-bench.mjs`, Wayland log):
+  kitty 8.0 ms median / 11.8 p90, Firefox 10.5 / 24.8. Our code is done
+  after 2.3 ms; the rest is Firefox, which repaints the whole page for
+  any change.
+- **Done:** `#perf` has `cmd -> first reply` (ADR 0047 addendum). Unit
+  6767 passed, `perf.spec` 4 passed. Not released.
+- **Next:** find what makes Firefox repaint the whole content area per
+  line; rerun the bench with panes at work and a split reply.
+- **Commits:** 3f7423f4, 862c229c, and this log.
