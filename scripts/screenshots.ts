@@ -489,7 +489,7 @@ async function readmePhone(
   browser: Browser,
   name: string,
   then: (page: Page) => Promise<void>,
-  o: { feed?: () => Promise<Step[]>; paper?: boolean } = {},
+  o: { feed?: () => Promise<Step[]>; paper?: boolean; after?: (page: Page) => Promise<void>; pin?: Pin } = {},
 ): Promise<void> {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, baseURL: BASE });
   await pinGameMoment(ctx);
@@ -511,8 +511,9 @@ async function readmePhone(
   await page.locator('.wc-input-field').fill('');
   await page.locator('.wc-cockpit[data-phone-game]').waitFor();
   if (o.paper) await paper(page);
+  await o.after?.(page);
   await weather(page);
-  await jump(page, { ...SCENE, ...NIGHT, weather: ' ' });
+  await jump(page, { ...SCENE, ...NIGHT, weather: ' ', ...o.pin });
   await sleep(1500);
   await then(page);
   await sleep(1500);
@@ -567,7 +568,14 @@ const SHOTS: Record<string, Shot> = {
               await page.locator('.wc-input-slot .wc-input-field').tap();
               await page.locator('.wc-ph-okb').waitFor();
             },
-            { feed: breeFeed, paper: look === 'paper' },
+            {
+              feed: breeFeed,
+              paper: look === 'paper',
+              // Gittan's real `info` (the film's), so the card's shields have their values
+              after: async (page) => (await import('../video/record/lib/film3-info.ts')).applyGittanInfo(page),
+              // a clear night without the moon: the stars, no moonlit glow
+              pin: { moonUp: false, moonU: -1 },
+            },
           );
         return [name, shot];
       }),
