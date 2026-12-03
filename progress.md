@@ -6924,3 +6924,13 @@ Newest first.
 - **Next:** find what makes Firefox repaint the whole content area per
   line; rerun the bench with panes at work and a split reply.
 - **Commits:** 3f7423f4, 862c229c, and this log.
+
+### 2026-12-04 — Release 0.31.6
+
+- **Released 0.31.6** at the owner's word: `#perf` has `cmd -> first
+  reply` (ADR 0047 addendum). Unit 6767 passed, typecheck clean,
+  `perf.spec` 4 passed (no full e2e run: a small change, the machine in
+  use); `v0.31.6` = `8a1eeec5`, deploy green, `test:prod` 36 passed.
+- **Next:** the owner installs Chromium and compares by feel (`info`);
+  a `#perf` report from a real session; `notes/research/latency/`.
+- **Commits:** 8a1eeec5 and this log.
