@@ -72,14 +72,24 @@ Inside Firefox (the page's own marks, same clock):
   whole content area damaged (`0, 170, 3456, 1944`) and, most times, a
   second commit 6–25 ms later with the whole window damaged. One DOM
   change stands behind both (checked with a MutationObserver).
-- Something in the page makes Firefox repaint everything at 3456 × 1944
-  for each line. Finding it should shorten DOM changed → handed over and
-  may remove the slow fifth.
+- The cause is the weather's two page-sized canvases
+  (`.wc-weather-layer`): hidden with CSS, the damage is the text's own
+  area and the caret's. The second, whole-window commit stays (Firefox's
+  own; a bare page was only tried without Marionette).
+- It did not make the hand-over faster in 25 sends (median 11 against
+  6–7 ms in the runs beside it, within the noise of a machine in use), and
+  the owner feels no difference with the weather and every pane off. Not
+  the cause of what he feels.
+
+A second round the same evening (100 sends, the window half as wide, the
+machine in use): Firefox 8.6 ms median / 22.3 p90, kitty 7.7 / 12.2. The
+same picture: alike at the median, Firefox a frame late one time in five.
 
 ## 3. Not measured yet
 
 - The same with the panes at work (a real `look` also carries GMCP for
   the map and the room), and with a reply in two segments (`split`).
 - Light on the screen (a camera, or presentation feedback).
+- Chromium: the bench's `chromium` mode does not connect yet.
 - Send → first reply inside the game: `#perf` has `cmd -> first reply`
   since 2026-12-03 (ADR 0047 addendum). `info` is not bound to the pulse.

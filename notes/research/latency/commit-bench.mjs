@@ -1,7 +1,7 @@
 // Server text -> the window's frame handed to the compositor, for tt++ in kitty and
 // for WebCockpit in the real Firefox, on a Wayland desktop. No MUME, no camera.
 //
-//   node commit-bench.mjs <kitty|tmux|firefox> [sends=200] [split=0] [warm=20]
+//   node commit-bench.mjs <kitty|tmux|firefox|chromium> [sends=200] [split=0] [warm=20]
 //
 // A loopback server plays MUME: telnet on TCP for tt++, the same bytes over a
 // WebSocket for WebCockpit (a production build served by `vite preview`, URL in
@@ -167,31 +167,63 @@ async function startClient() {
     return;
   }
   const profile = path.join(tmp, 'profile');
-  fs.mkdirSync(profile);
-  fs.writeFileSync(
-    path.join(profile, 'user.js'),
-    [
-      ['browser.shell.checkDefaultBrowser', false],
-      ['browser.aboutwelcome.enabled', false],
-      ['startup.homepage_welcome_url', ''],
-      ['startup.homepage_welcome_url.additional', ''],
-      ['datareporting.policy.dataSubmissionEnabled', false],
-      ['toolkit.telemetry.reporting.policy.firstRun', false],
-      ['browser.startup.homepage_override.mstone', 'ignore'],
-      ['app.update.enabled', false],
-      ['browser.tabs.warnOnClose', false],
-      ['privacy.reduceTimerPrecision', false], // the page's own clock at 20 µs for the two marks below
-    ]
-      .map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`)
-      .join('\n'),
-  );
-  child = spawn('firefox', ['--no-remote', '--new-instance', '--profile', profile, '-marionette', '-remote-allow-system-access', 'about:blank'], {
-    env: { ...env, MOZ_ENABLE_WAYLAND: '1' },
-    stdio: ['ignore', 'ignore', logFd],
-  });
-  const m = marionette();
-  await m.open();
-  await m.call('WebDriver:Navigate', { url: WC_URL });
+  let m; // { run(script, args), enter() }
+  if (mode === 'chromium') {
+    // A Chromium binary in CHROMIUM, driven over the DevTools protocol. NOT WORKING YET (2026-12-03):
+    // the start page is up but Enter MUME never opens the socket; no Chromium number exists.
+    child = spawn(process.env.CHROMIUM, ['--ozone-platform=wayland', `--user-data-dir=${profile}`, '--remote-debugging-port=9333', '--no-first-run', '--no-default-browser-check', WC_URL], { env, stdio: ['ignore', 'ignore', logFd] });
+    let target;
+    for (let i = 0; i < 100 && !target; i++) {
+      await sleep(200);
+      target = await fetch('http://127.0.0.1:9333/json').then((r) => r.json()).then((l) => l.find((t) => t.type === 'page' && t.url.startsWith(WC_URL))).catch(() => undefined);
+    }
+    const cdp = new WebSocket(target.webSocketDebuggerUrl);
+    await new Promise((r) => (cdp.onopen = r));
+    let id = 0;
+    const waits = new Map();
+    cdp.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      waits.get(msg.id)?.(msg);
+      waits.delete(msg.id);
+    };
+    const call = (method, params = {}) => new Promise((res) => (waits.set(++id, res), cdp.send(JSON.stringify({ id, method, params }))));
+    m = {
+      run: async (script, args = []) => (await call('Runtime.evaluate', { expression: `(function () { ${script} }).apply(null, ${JSON.stringify(args)})`, returnByValue: true })).result?.result?.value,
+      enter: async () => {
+        await call('Page.bringToFront');
+        await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+        await call('Input.dispatchKeyEvent', { type: 'char', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13 });
+        await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+      },
+    };
+  } else {
+    fs.mkdirSync(profile);
+    fs.writeFileSync(
+      path.join(profile, 'user.js'),
+      [
+        ['browser.shell.checkDefaultBrowser', false],
+        ['browser.aboutwelcome.enabled', false],
+        ['startup.homepage_welcome_url', ''],
+        ['startup.homepage_welcome_url.additional', ''],
+        ['datareporting.policy.dataSubmissionEnabled', false],
+        ['toolkit.telemetry.reporting.policy.firstRun', false],
+        ['browser.startup.homepage_override.mstone', 'ignore'],
+        ['app.update.enabled', false],
+        ['browser.tabs.warnOnClose', false],
+        ['privacy.reduceTimerPrecision', false], // the page's own clock at 20 µs for the two marks below
+      ]
+        .map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`)
+        .join('\n'),
+    );
+    child = spawn('firefox', ['--no-remote', '--new-instance', '--profile', profile, '-marionette', '-remote-allow-system-access', 'about:blank'], {
+      env: { ...env, MOZ_ENABLE_WAYLAND: '1' },
+      stdio: ['ignore', 'ignore', logFd],
+    });
+    const mm = marionette();
+    await mm.open();
+    await mm.call('WebDriver:Navigate', { url: WC_URL });
+    m = { run: mm.run, enter: () => mm.call('WebDriver:PerformActions', { actions: [{ type: 'key', id: 'k', actions: [{ type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }] }] }) };
+  }
   const ready = `return !!document.querySelector('.wc-start .wc-sm-item.is-sel')`;
   for (let i = 0; i < 100 && !(await m.run(ready)); i++) await sleep(200);
   await m.run(
@@ -206,10 +238,12 @@ async function startClient() {
        .observe(document.documentElement, { childList: true, subtree: true, characterData: true });`,
   );
   startClient.marks = async () => m.run('return { ...window.__lat, all: window.__all ?? null }');
+  // WC_CSS: extra CSS for the page (bisecting what makes Firefox repaint). WC_SETUP: a script before Enter MUME.
+  if (process.env.WC_CSS) await m.run(`const s = document.createElement('style'); s.textContent = arguments[0]; document.head.append(s);`, [process.env.WC_CSS]);
   if (process.env.WC_SETUP) await m.run(process.env.WC_SETUP);
-  await m.call('WebDriver:PerformActions', {
-    actions: [{ type: 'key', id: 'k', actions: [{ type: 'keyDown', value: '' }, { type: 'keyUp', value: '' }] }],
-  });
+  // WC_EVAL: a script run after the sends; its result is printed.
+  startClient.evalEnd = async () => (process.env.WC_EVAL ? m.run(process.env.WC_EVAL) : undefined);
+  await m.enter();
   startClient.info = async () =>
     m.run(`return { ua: navigator.userAgent, dpr: devicePixelRatio, w: innerWidth, h: innerHeight, state: document.querySelector('.wc-app') ? 'cockpit' : 'start', blink: document.documentElement.dataset.cursorBlink ?? null }`);
 }
@@ -243,6 +277,7 @@ for (let k = 1; k <= N; k++) {
 }
 await sleep(500);
 const end = clock();
+const evalEnd = startClient.evalEnd ? await startClient.evalEnd().catch((e) => String(e)) : undefined;
 const marks = startClient.marks ? await startClient.marks().catch(() => null) : null;
 finish(0);
 
@@ -265,6 +300,7 @@ function report() {
   const dones = []; // frame callback done times
   const frameCbs = new Set();
   const attached = new Set();
+  const damage = new Map(); // damage rectangle -> commits in the run
   const re = /^\[\s*(\d+):(\d+):(\d+)\.(\d+)\]\s+(?:\{[^}]*\}\s+)?(->)?\s*(\w+)#(\d+)\.(\w+)\((.*)\)/;
   for (const line of fs.readFileSync(logPath, 'latin1').split('\n')) {
     const m = re.exec(line);
@@ -272,6 +308,9 @@ function report() {
     const t = ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * 1000 + Number(`0.${m[4]}`) * 1000;
     // Only a commit with a new buffer is a picture: Firefox also commits bare frame requests (its vsync source).
     if (m[5] && m[6] === 'wl_surface' && m[8] === 'attach') attached.add(m[7]);
+    else if (m[5] && m[6] === 'wl_surface' && m[8] === 'damage_buffer') {
+      if (t >= sends[0] && t <= end) damage.set(m[9], (damage.get(m[9]) ?? 0) + 1);
+    }
     else if (m[5] && m[6] === 'wl_surface' && m[8] === 'commit') {
       if (attached.delete(m[7])) commits.push([t, m[7]]);
     } else if (m[5] && m[6] === 'wl_surface' && m[8] === 'frame') {
@@ -329,5 +368,7 @@ function report() {
   row('send -> commit', first);
   row('send -> frame shown', shown);
   console.log(`  commits per send: ${Object.entries(hist).map(([k, v]) => `${k}×${v}`).join(' ')}   log: ${logPath}`);
+  console.log(`  damage: ${[...damage.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([d, n]) => `[${d}]×${n}`).join('  ')}`);
+  if (evalEnd !== undefined) console.log(typeof evalEnd === 'string' ? evalEnd : JSON.stringify(evalEnd, null, 1));
   if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ sends, commits: ct, dones, marks, midnight }));
 }
