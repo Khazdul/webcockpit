@@ -88,7 +88,7 @@ describe('aboutTokens', () => {
   it('finds every link: web addresses over https, the site files under the base', () => {
     const links = aboutTokens(ABOUT_TEXT, '/app/').flatMap((t) => ('link' in t ? [[t.link, t.href]] : []));
     expect(links).toEqual([
-      ['youtu.be/6fVwlGGckUg', 'https://youtu.be/6fVwlGGckUg'],
+      ['youtu.be/tzQQyqaQVZc', 'https://youtu.be/tzQQyqaQVZc'],
       ['mume.org', 'https://mume.org'],
       ['discord.gg/XkZN55am9a', 'https://discord.gg/XkZN55am9a'],
       ['docs.mume.org/resources/newcomers', 'https://docs.mume.org/resources/newcomers'],

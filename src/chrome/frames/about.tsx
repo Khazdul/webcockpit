@@ -60,7 +60,7 @@ import { accountsEnabled } from '../../cloud/account/state';
 import { flagOn } from '../../cloud/config';
 import { PRIVACY_NAV, PRIVACY_TEXT, PRIVACY_UPDATED } from './privacy-text';
 
-export const ABOUT_TEXT = `WebCockpit is a MUD client for MUME, built for fast PvP. It runs in your browser from a link: nothing to install, and no server between you and the game. It is modelled on Cockpit, a terminal client for MUME, and aims to look and feel the same. A short demo shows it in play: youtu.be/6fVwlGGckUg
+export const ABOUT_TEXT = `WebCockpit is a MUD client for MUME, built for fast PvP. It runs in your browser from a link: nothing to install, and no server between you and the game. It is modelled on Cockpit, a terminal client for MUME, and aims to look and feel the same. A short demo shows it in play: youtu.be/tzQQyqaQVZc
 
 MUME — MULTI-USERS IN MIDDLE-EARTH
 MUME is a free, text-based multiplayer game set in Tolkien's Middle-earth in the late Third Age, the years before the War of the Ring. It has run continuously since 1991, is kept alive by a volunteer community, and is one of the oldest active DikuMUDs.

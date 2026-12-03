@@ -11,7 +11,7 @@ aims for tt++-level features and latency.
 </p>
 
 <p align="center">
-<a href="https://youtu.be/6fVwlGGckUg"><b>▶ Watch the demo on YouTube</b></a>
+<a href="https://youtu.be/tzQQyqaQVZc"><b>▶ Watch the demo on YouTube</b></a>
 &nbsp;·&nbsp;
 <a href="https://mumecockpit.com/"><b>Play now at mumecockpit.com</b></a>
 </p>

@@ -77,7 +77,7 @@ describe('About text', () => {
     expect(links).toEqual(
       expect.arrayContaining([
         'https://mume.org',
-        'https://youtu.be/6fVwlGGckUg',
+        'https://youtu.be/tzQQyqaQVZc',
         'https://discord.gg/XkZN55am9a',
         'https://github.com/MUME/MMapper',
         'https://tintin.mudhalla.net',
