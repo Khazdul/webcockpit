@@ -6900,3 +6900,11 @@ Newest first.
   arrow, and the pane's timer no longer runs for it. `dataAge` removed.
 - **Tests:** unit character-model/pane, e2e `character-card.spec` 60 passed.
 - **Commits:** 94f1d9f3 and this log.
+
+### 2026-12-03 — Release 0.31.5
+
+- **Released 0.31.5** ("publicera"): no data's age under the Character
+  pane's Stats and Lore. Unit 6761 passed, `character-card.spec` 60 passed
+  (no full e2e run: a one-pane change); `v0.31.5` = `c2ac1422`, deploy
+  green, `test:prod` 36 passed.
+- **Commits:** c2ac1422 and this log.
