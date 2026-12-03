@@ -103,6 +103,7 @@ interface Measure {
 
 const MEASURES: readonly Measure[] = [
   { label: 'key -> send', ring: 'keys', col: 'v', unit: 'ms' },
+  { label: 'cmd -> first reply', ring: 'replies', col: 'v', unit: 'ms' },
   { label: 'input delay', ring: 'events', col: 'v', unit: 'ms', supported: (v) => v.eventTiming, note: (v) => `events over ${v.eventThreshold} ms`, missing: 'not supported' },
   { label: 'frame script', ring: 'frames', col: 'v', unit: 'ms' },
   { label: 'received -> shown', ring: 'shown', col: 'v', unit: 'ms' },
@@ -112,6 +113,7 @@ const MEASURES: readonly Measure[] = [
   { label: 'socket buffer', ring: 'sends', col: 'v', unit: 'B' },
 ];
 
+/** The longest label, `cmd -> first reply`; the count column's padding keeps them apart. */
 const LABEL_W = 18;
 const COUNT_W = 6;
 const NUM_W = 7;
@@ -192,6 +194,7 @@ const ms = (x: number): string => `${num(x, 'ms')} ms`;
 /** What each ring's entries say, for `#perf worst`. */
 const MOMENTS: ReadonlyArray<{ ring: keyof PerfRings; what: string; context: (e: RingEntry, v: PerfView) => string }> = [
   { ring: 'keys', what: 'key -> send', context: (e, v) => v.keyKinds[e.a] ?? '' },
+  { ring: 'replies', what: 'cmd -> first reply', context: (e, v) => v.keyKinds[e.a] ?? '' },
   { ring: 'events', what: 'input delay', context: (e) => `${e.label}, handler ${ms(e.b)}, to paint ${ms(e.a)}` },
   { ring: 'frames', what: 'frame script', context: (e) => `${plural(e.a, 'row')}, ${plural(e.b, 'run')}` },
   { ring: 'shown', what: 'received -> shown', context: (e) => `${plural(e.a, 'row')}, script ${ms(e.b)}` },

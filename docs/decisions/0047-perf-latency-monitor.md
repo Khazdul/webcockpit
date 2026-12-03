@@ -136,3 +136,65 @@ flag. The details are in ADR 0135.
     stretch, and so does the next text's wait.
   - That is why the overlay shows fps and the worst frame next to the
     latency. No web API gives a frame's presentation time in Firefox.
+
+## Addendum (2026-12-03): `cmd -> first reply`
+
+Owner request: see the network and server part of a command's latency in
+real play, apart from the client's own received → shown. MUME handles
+most commands on a pulse of about 250 ms (`info` is not bound to it), so
+this is where most of a command's wait is.
+
+- **The measure.** From a key's command being written to the socket to
+  the next frame the socket delivers. A new ring, `replies`: 2048
+  entries, value in ms, context Enter or macro (as key → send), time =
+  when the reply came. About 64 KB more, allocated at start.
+- **How it is taken.**
+  - It starts where key → send ends: in `sent()`, on the first write of
+    a typed line or a macro, with the `performance.now()` that write
+    already reads. Nothing is added before `ws.send`, and no clock read
+    after it.
+  - It ends in `received()`, which Session calls through a new hook,
+    `onFrameStart`, at the top of its socket data handler, before the
+    bus and the telnet parser see the bytes. With no command waiting
+    that is one compare; with one, one `performance.now()` and a ring
+    write. No allocation, no listener per line, no timer.
+- **What starts it.** Only what key → send measures: the first write in
+  the keydown of an Enter or a macro key. GMCP writes, telnet
+  negotiation replies, keepalives and commands from timers or triggers
+  do not. A line run without a keydown (a click) is not measured, as it
+  is not in key → send either.
+- **One command waits at a time.** Several commands sent before any data
+  arrived give one measurement, from the first of them: the later ones
+  do not move the start. So the `count` is at most key → send's, and
+  lower when keys are pressed faster than the game answers.
+- **What counts as the reply: any socket frame.** Text, a GMCP message
+  or a telnet negotiation, whatever it holds. Replies are not matched to
+  commands, on purpose (the client cannot know what answers what, and
+  parsing first would put the client's own work in the figure).
+  - Known and accepted noise: output that was on its way anyway (another
+    player's say, a GMCP update, a keepalive's pong) can arrive first and
+    count. That only makes single values too low, never too high. Read
+    the median and the percentiles; in a busy room the low end means
+    little.
+  - A command that the game answers with nothing waits until the next
+    frame of any kind, and gives a high value.
+- **What forgets a waiting command.** No measurement is stored when:
+  - the connection closes (App calls `dropReply()` on `disconnected`);
+  - the page is hidden or shown while it waits (any `visibilitychange`):
+    a hidden page's events may be held back, so the time would not be
+    the network's. Simpler than received → shown's clamp, and the loss is
+    one sample;
+  - `#perf reset` runs.
+- **The command.** A row `cmd -> first reply` directly under
+  `key -> send` in `#perf report`; in `#perf worst` with the key kind as
+  context; emptied by `#perf reset`. The label is as wide as the label
+  column (18); the count column's padding keeps them apart.
+
+      measure            count median    p95    p99    max
+      key -> send          412    0.2    0.6    1.1    4.8 ms
+      cmd -> first reply   388    164    291    340    912 ms
+
+- **Not in the live overlay.** Its three lines stay as they are (ADR
+  0135); the measure is one for the report.
+- **In `?replay`** the replay socket's frames count like any other, and
+  the figure describes the replay's pacing: harmless, as the rest.

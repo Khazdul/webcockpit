@@ -130,6 +130,12 @@ export interface SessionOptions {
    */
   onSend?: (bytes: number, buffered: number) => void;
   /**
+   * An inbound frame arrived from the socket, before anything reads it
+   * (any frame: text, GMCP, telnet negotiation). The latency monitor's
+   * cmd -> first reply (ADR 0047, addendum 2026-12-03).
+   */
+  onFrameStart?: () => void;
+  /**
    * An inbound frame has been parsed to its end (its start is the bus's
    * `net.bytesIn`). Sends made here still carry the frame's time.
    */
@@ -154,6 +160,7 @@ export class Session implements Sender {
   private replayConn = false;
   private readonly clockUs: () => number;
   private readonly onSend: ((bytes: number, buffered: number) => void) | null;
+  private readonly onFrameStart: (() => void) | null;
   private readonly onFrameEnd: (() => void) | null;
   /**
    * Automatic login for the session (ADR 0141; phones and tablets only, set
@@ -167,6 +174,7 @@ export class Session implements Sender {
     this.bus = opts.bus;
     this.clockUs = opts.clockUs ?? nowUs;
     this.onSend = opts.onSend ?? null;
+    this.onFrameStart = opts.onFrameStart ?? null;
     this.onFrameEnd = opts.onFrameEnd ?? null;
     this.socketFactory = opts.socketFactory ?? (() => new WebSocketTransport());
     this.telnet = new Telnet({
@@ -271,6 +279,7 @@ export class Session implements Sender {
     };
     sock.onData = (bytes) => {
       if (this.socket !== sock) return;
+      this.onFrameStart?.();
       this.bus.emit('net.bytesIn', bytes);
       const ts = this.clockUs();
       this.frameTs = ts;

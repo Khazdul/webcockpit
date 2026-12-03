@@ -61,6 +61,8 @@ test('#perf report summarises key -> send and output frames; worst; reset', asyn
   await expect(rows.filter({ hasText: /^ {2}measure +count +median +p95 +p99 +max$/ })).toHaveCount(1);
   // Three typed lines and a macro, each sent from its keydown.
   await expect(rows.filter({ hasText: /^ {2}key -> send +4( +[\d.]+){4} ms$/ })).toHaveCount(1);
+  // Each typed line got its reply before the next; nothing has answered the macro.
+  await expect(rows.filter({ hasText: /^ {2}cmd -> first reply +3( +[\d.]+){4} ms$/ })).toHaveCount(1);
   await expect(rows.filter({ hasText: /^ {2}frame script +[1-9]\d* / })).toHaveCount(1);
   await expect(rows.filter({ hasText: /^ {2}received -> shown +[1-9]\d* / })).toHaveCount(1);
   await expect(rows.filter({ hasText: /^ {2}socket buffer +[1-9]\d* .* B$/ })).toHaveCount(1);
@@ -71,7 +73,7 @@ test('#perf report summarises key -> send and output frames; worst; reset', asyn
 
   await type('#perf worst');
   await expect(rows.filter({ hasText: '#perf worst, slowest first' })).toHaveCount(1);
-  const moment = /^ {2}\d\d:\d\d:\d\d +\d+s ago {2}(key -> send|frame script|received -> shown|input delay|long frame) +[\d.]+ ms/;
+  const moment = /^ {2}\d\d:\d\d:\d\d +\d+s ago {2}(key -> send|cmd -> first reply|frame script|received -> shown|input delay|long frame) +[\d.]+ ms/;
   await expect(rows.filter({ hasText: moment }).first()).toBeVisible();
 
   await type('#perf reset');
@@ -79,6 +81,7 @@ test('#perf report summarises key -> send and output frames; worst; reset', asyn
   await type('#perf rep');
   await expect(rows.filter({ hasText: /^#perf last/ })).toHaveCount(2);
   await expect(rows.filter({ hasText: /^ {2}key -> send +0 / })).toHaveCount(1);
+  await expect(rows.filter({ hasText: /^ {2}cmd -> first reply +0 / })).toHaveCount(1);
   await type('#perf bogus');
   await expect(rows.filter({ hasText: '[SYSTEM] Usage: #perf [report | worst | reset]' })).toHaveCount(1);
   expect(sentText()).not.toContain('#perf');

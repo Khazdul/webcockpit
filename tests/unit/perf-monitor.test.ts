@@ -84,17 +84,50 @@ describe('Ring', () => {
   });
 });
 
-/** A fake window: `event` is what `keyStart` reads. */
-function fakeWin(): { win: Window & typeof globalThis; setEvent: (e: { type: string; timeStamp: number } | undefined) => void } {
-  const w: Record<string, unknown> = { event: undefined, document: { hidden: false, addEventListener() {}, removeEventListener() {} } };
-  return { win: w as unknown as Window & typeof globalThis, setEvent: (e) => (w.event = e) };
+/** A fake window: `event` is what `keyStart` reads; `setHidden` hides or shows the page. */
+function fakeWin(): {
+  win: Window & typeof globalThis;
+  setEvent: (e: { type: string; timeStamp: number } | undefined) => void;
+  setHidden: (hidden: boolean) => void;
+} {
+  const listeners: Array<() => void> = [];
+  const document = {
+    hidden: false,
+    addEventListener(_type: string, fn: () => void) {
+      listeners.push(fn);
+    },
+    removeEventListener() {},
+  };
+  const w: Record<string, unknown> = { event: undefined, document };
+  return {
+    win: w as unknown as Window & typeof globalThis,
+    setEvent: (e) => (w.event = e),
+    setHidden: (hidden) => {
+      document.hidden = hidden;
+      for (const fn of listeners) fn();
+    },
+  };
 }
 
-function monitor(): { m: PerfMonitor; clock: { t: number }; setEvent: ReturnType<typeof fakeWin>['setEvent'] } {
+function monitor(): {
+  m: PerfMonitor;
+  clock: { t: number };
+  setEvent: ReturnType<typeof fakeWin>['setEvent'];
+  setHidden: ReturnType<typeof fakeWin>['setHidden'];
+  /** A key at the current time whose command is written `after` ms later. */
+  key: (kind: number, after?: number) => void;
+} {
   const clock = { t: 1000 };
-  const { win, setEvent } = fakeWin();
+  const { win, setEvent, setHidden } = fakeWin();
   const m = new PerfMonitor({ win, now: () => clock.t, timeOrigin: 1_700_000_000_000 });
-  return { m, clock, setEvent };
+  const key = (kind: number, after = 0): void => {
+    setEvent({ type: 'keydown', timeStamp: clock.t });
+    m.keyStart(kind);
+    clock.t += after;
+    m.sent(5, 5);
+    m.keyEnd();
+  };
+  return { m, clock, setEvent, setHidden, key };
 }
 
 describe('PerfMonitor', () => {
@@ -125,6 +158,112 @@ describe('PerfMonitor', () => {
     m.sent(4, 4);
     expect(m.rings.keys.size).toBe(0);
     expect(m.rings.sends.size).toBe(3);
+  });
+
+  it("measures cmd -> first reply from the key's write to the next frame received", () => {
+    const { m, clock, key } = monitor();
+    key(KEY_MACRO, 2);
+    clock.t += 180;
+    m.received();
+    expect(m.rings.replies.size).toBe(1);
+    expect(m.rings.replies.entry(0)).toEqual({ t: 1182, v: 180, a: KEY_MACRO, b: 0, label: '' });
+    // The frames that follow belong to no command.
+    clock.t += 50;
+    m.received();
+    m.received();
+    expect(m.rings.replies.size).toBe(1);
+  });
+
+  it('measures from the first of several commands sent before any data', () => {
+    const { m, clock, key } = monitor();
+    key(KEY_ENTER);
+    clock.t += 100;
+    key(KEY_MACRO);
+    clock.t += 100;
+    key(KEY_MACRO);
+    clock.t += 40;
+    m.received();
+    expect(m.rings.keys.size).toBe(3);
+    expect(m.rings.replies.size).toBe(1);
+    expect(m.rings.replies.entry(0)).toMatchObject({ v: 240, a: KEY_ENTER });
+    // The next command waits again.
+    key(KEY_MACRO);
+    clock.t += 30;
+    m.received();
+    expect(m.rings.replies.entry(1)).toMatchObject({ v: 30, a: KEY_MACRO });
+  });
+
+  it("only a key's write waits for a reply, and only its first", () => {
+    const { m, clock, setEvent } = monitor();
+    // A write outside a key: GMCP, a telnet reply, a keepalive, a timer's command.
+    m.sent(4, 4);
+    clock.t += 20;
+    m.received();
+    expect(m.rings.replies.size).toBe(0);
+    // A key whose line sends twice: the second write does not move the start.
+    setEvent({ type: 'keydown', timeStamp: clock.t });
+    m.keyStart(KEY_ENTER);
+    m.sent(5, 5);
+    clock.t += 10;
+    m.sent(5, 10);
+    m.keyEnd();
+    clock.t += 10;
+    m.received();
+    expect(m.rings.replies.column()).toEqual(Float64Array.of(20));
+  });
+
+  it('reads the clock on a received frame only while a command waits', () => {
+    let reads = 0;
+    let t = 1000;
+    const { win, setEvent } = fakeWin();
+    const m = new PerfMonitor({ win, now: () => (reads++, t), timeOrigin: 0 });
+    reads = 0;
+    m.received();
+    m.received();
+    expect(reads).toBe(0);
+    setEvent({ type: 'keydown', timeStamp: t });
+    m.keyStart(KEY_ENTER);
+    m.sent(5, 5);
+    m.keyEnd();
+    expect(reads).toBe(1);
+    t += 7;
+    m.received();
+    m.received();
+    expect(reads).toBe(2);
+  });
+
+  it('forgets the waiting command on a disconnect, a visibility change and a reset', () => {
+    const { m, clock, key, setHidden } = monitor();
+    key(KEY_ENTER);
+    m.dropReply();
+    clock.t += 5000;
+    m.received();
+    expect(m.rings.replies.size).toBe(0);
+
+    key(KEY_ENTER);
+    setHidden(true);
+    clock.t += 60_000;
+    m.received();
+    setHidden(false);
+    m.received();
+    expect(m.rings.replies.size).toBe(0);
+
+    key(KEY_ENTER);
+    setHidden(true);
+    setHidden(false);
+    m.received();
+    expect(m.rings.replies.size).toBe(0);
+
+    key(KEY_ENTER);
+    m.reset();
+    m.received();
+    expect(m.rings.replies.size).toBe(0);
+
+    // And measures again afterwards.
+    key(KEY_ENTER);
+    clock.t += 12;
+    m.received();
+    expect(m.rings.replies.column()).toEqual(Float64Array.of(12));
   });
 
   it('records a frame and received -> shown after the frame rendered', () => {
@@ -222,6 +361,8 @@ describe('#perf formatting', () => {
       clock.t += i / 10;
       m.sent(5, 5);
       m.keyEnd();
+      clock.t += i * 20;
+      m.received();
     }
     m.flushed(clock.t, 4, { rows: 10, runs: 30, receivedUs: (m.timeOrigin + clock.t - 5) * 1000 });
     clock.t += 8;
@@ -232,14 +373,15 @@ describe('#perf formatting', () => {
     expect(lines[0]).toBe('#perf last 12m 04s, firefox 132, pixel ratio 2');
     expect(lines[1]).toBe('  measure            count median    p95    p99    max');
     expect(lines[2]).toBe('  key -> send           20    1.0    1.9    2.0    2.0 ms');
-    expect(lines[3]).toBe('  input delay            0      -      -      -      - ms  not supported');
-    expect(lines[4]).toBe('  frame script           1    4.0    4.0    4.0    4.0 ms');
-    expect(lines[5]).toBe('  received -> shown      1     13     13     13     13 ms');
-    expect(lines[6]).toBe('  rows per frame         1     10     10     10     10');
-    expect(lines[7]).toBe('  runs per frame         1     30     30     30     30');
-    expect(lines[8]).toBe('  long frames            0      -      -      -      - ms  chromium only');
-    expect(lines[9]).toBe('  socket buffer         20      5      5      5      5 B');
-    expect(rows).toHaveLength(10);
+    expect(lines[3]).toBe('  cmd -> first reply    20    200    380    400    400 ms');
+    expect(lines[4]).toBe('  input delay            0      -      -      -      - ms  not supported');
+    expect(lines[5]).toBe('  frame script           1    4.0    4.0    4.0    4.0 ms');
+    expect(lines[6]).toBe('  received -> shown      1     13     13     13     13 ms');
+    expect(lines[7]).toBe('  rows per frame         1     10     10     10     10');
+    expect(lines[8]).toBe('  runs per frame         1     30     30     30     30');
+    expect(lines[9]).toBe('  long frames            0      -      -      -      - ms  chromium only');
+    expect(lines[10]).toBe('  socket buffer         20      5      5      5      5 B');
+    expect(rows).toHaveLength(11);
     expect(rows.every((r) => r.cls === 'wc-msg')).toBe(true);
     expect(rows[0]!.segs[0]).toEqual({ text: '#perf', cls: 'wc-syn-cmd' });
   });
@@ -261,6 +403,8 @@ describe('#perf formatting', () => {
     clock.t = 1030;
     m.sent(5, 5);
     m.keyEnd();
+    clock.t = 1090;
+    m.received();
     m.flushed(1100, 45, { rows: 44, runs: 2400, receivedUs: (m.timeOrigin + 1090) * 1000 });
     clock.t = 1280;
     m.rendered();
@@ -269,6 +413,7 @@ describe('#perf formatting', () => {
     expect(worstMoments(m).map((w) => [w.what, w.v])).toEqual([
       ['received -> shown', 190],
       ['long frame', 150],
+      ['cmd -> first reply', 60],
       ['frame script', 45],
       ['key -> send', 30],
     ]);
@@ -276,8 +421,9 @@ describe('#perf formatting', () => {
     expect(lines[0]).toBe('#perf worst, slowest first');
     expect(lines[1]).toBe('  21:03:12  2m 05s ago  received -> shown    190 ms  44 rows, script 45 ms');
     expect(lines[2]).toBe('  21:03:12  2m 05s ago  long frame           150 ms  blocking 100 ms, forced layout 80 ms, FrameRequestCallback flush (index.js) 140 ms');
-    expect(lines[3]).toBe('  21:03:12  2m 05s ago  frame script          45 ms  44 rows, 2400 runs');
-    expect(lines[4]).toBe('  21:03:12  2m 05s ago  key -> send           30 ms  macro');
+    expect(lines[3]).toBe('  21:03:12  2m 05s ago  cmd -> first reply    60 ms  macro');
+    expect(lines[4]).toBe('  21:03:12  2m 05s ago  frame script          45 ms  44 rows, 2400 runs');
+    expect(lines[5]).toBe('  21:03:12  2m 05s ago  key -> send           30 ms  macro');
   });
 
   it('cuts a row to the pane', () => {
@@ -292,8 +438,10 @@ describe('#perf formatting', () => {
     const { m } = monitor();
     expect((perfOutput('worst', m, env) as StyledRow[]).map(text)).toEqual(['#perf worst none']);
     m.sent(1, 1);
+    m.rings.replies.push(1, 200);
     expect((perfOutput('reset', m, env) as StyledRow[]).map(text)).toEqual(['#perf cleared']);
     expect(m.rings.sends.size).toBe(0);
+    expect(m.rings.replies.size).toBe(0);
     expect(perfOutput('bogus', m, env)).toBe(PERF_USAGE);
     expect(perfOutput('', m, env)).toBe(PERF_USAGE);
     expect(PERF_USAGE).toBe('Usage: #perf [report | worst | reset]');

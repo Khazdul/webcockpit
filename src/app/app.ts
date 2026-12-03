@@ -483,7 +483,9 @@ export class App {
       ...(opts.clockUs ? { clockUs: opts.clockUs } : {}),
       onMssp: (vars) => this.game.mssp(vars),
       ...(poll ? { onFrameEnd: () => poll.frameEnd() } : {}),
-      ...(perf ? { onSend: (bytes: number, buffered: number) => perf.sent(bytes, buffered) } : {}),
+      ...(perf
+        ? { onSend: (bytes: number, buffered: number) => perf.sent(bytes, buffered), onFrameStart: () => perf.received() }
+        : {}),
     });
     // Before the panes and the script engine: models are current when
     // they react to the same message.
@@ -876,6 +878,8 @@ export class App {
         if (!(this.player && this.quietLogin)) this.sys(`${this.charName || 'Character'} logged in.`);
         break;
       case 'disconnected':
+        // A command still waiting for its first reply never gets one (ADR 0047).
+        this.perf?.dropReply();
         void this.writeBack?.flush();
         // The live game's end is a sync moment (stage 88): the sync pushes 5 s later. A flag test and a timer.
         if (!this.player && !this.replaying && !s.replay) noteGameEnded();

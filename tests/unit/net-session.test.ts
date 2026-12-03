@@ -43,6 +43,19 @@ describe('Session state machine', () => {
     expect(writes).toEqual([[6, 42]]);
   });
 
+  it('calls onFrameStart for each inbound frame, before it is read (ADR 0047)', () => {
+    const order: string[] = [];
+    const sock = new FakeSocket();
+    const bus = new Bus();
+    bus.on('net.bytesIn', () => order.push('bytesIn'));
+    const s = new Session({ bus, sink: new RecSink(), socketFactory: () => sock, onFrameStart: () => order.push('start'), onFrameEnd: () => order.push('end') });
+    s.connect();
+    sock.open();
+    sock.data(gmcp('Core.Goodbye'));
+    sock.data(utf8('Hello.\r\n'));
+    expect(order).toEqual(['start', 'bytesIn', 'end', 'start', 'bytesIn', 'end']);
+  });
+
   it('goes idle → connecting → login → playing → disconnected', () => {
     const m = make();
     expect(m.s.state).toBe('idle');

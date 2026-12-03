@@ -8,6 +8,10 @@
 //   first write a typed line or a macro makes in its keydown (App wraps
 //   `onCommand` / `onMacroKey` in `keyStart` / `keyEnd`; the keydown is
 //   `window.event`).
+// - cmd → first reply: from that same write (the moment key → send ends)
+//   to the next frame the socket delivers, whatever it holds (Session's
+//   `onFrameStart`). Network and server time, not the client's. Only one
+//   command waits at a time: the first one sent since data last arrived.
 // - socket buffer: `ws.bufferedAmount` just after each write (Session's
 //   `onSend`). It includes the bytes just written.
 // - output frames: the output pane's frame scheduler is wrapped. A frame
@@ -20,7 +24,8 @@
 //
 // Overhead (ADR 0044 rules 1 and 6): no listener runs per line, nothing
 // runs while nothing happens (no timer, no rAF loop), a measurement is a
-// few typed-array writes, and nothing reads layout.
+// few typed-array writes, and nothing reads layout. A received frame costs
+// one compare, and one clock read only while a command waits for its reply.
 
 /** A DOMHighResTimeStamp clock (ms, `performance.now()`). */
 export type Clock = () => number;
@@ -169,7 +174,7 @@ export interface FlushSource {
 }
 
 /** Ring sizes (ADR 0047): a few thousand entries, about 200 KB in all. */
-export const RING_SIZES = { keys: 2048, sends: 2048, frames: 4096, events: 512, loaf: 256 } as const;
+export const RING_SIZES = { keys: 2048, replies: 2048, sends: 2048, frames: 4096, events: 512, loaf: 256 } as const;
 
 /** How a key sent: Enter on a typed line, or a macro. Stored as `a`. */
 export const KEY_ENTER = 0;
@@ -184,6 +189,8 @@ export const EVENT_THRESHOLD_MS = 16;
 export interface PerfRings {
   /** v = key -> send ms, a = KEY_ENTER | KEY_MACRO. */
   keys: Ring;
+  /** v = cmd -> first reply ms, a = KEY_ENTER | KEY_MACRO; t = when the reply came. */
+  replies: Ring;
   /** v = bufferedAmount after the write (bytes), a = bytes written. */
   sends: Ring;
   /** v = flush script ms, a = rows, b = style runs. */
@@ -247,6 +254,12 @@ export class PerfMonitor {
   /** The current key's `timeStamp` while a typed line or macro runs; NaN otherwise. */
   private keyTs = NaN;
   private keyKind = KEY_ENTER;
+  /**
+   * When the command that waits for its first reply was written (the end
+   * of its key → send); NaN: none waits. Not moved by later commands.
+   */
+  private cmdTs = NaN;
+  private cmdKind = KEY_ENTER;
   private channel: MessageChannel | null = null;
   private readonly pend = new Float64Array(PEND_FIELDS * PEND_MAX);
   private pending = 0;
@@ -261,6 +274,7 @@ export class PerfMonitor {
     this.since = this.now();
     this.rings = {
       keys: new Ring(RING_SIZES.keys),
+      replies: new Ring(RING_SIZES.replies),
       sends: new Ring(RING_SIZES.sends),
       frames: new Ring(RING_SIZES.frames),
       shown: new Ring(RING_SIZES.frames),
@@ -315,8 +329,36 @@ export class PerfMonitor {
     if (this.keyTs === this.keyTs) {
       this.rings.keys.push(t, Math.max(0, t - this.keyTs), this.keyKind);
       this.keyTs = NaN;
+      // The first command since data last arrived waits for the reply.
+      if (this.cmdTs !== this.cmdTs) {
+        this.cmdTs = t;
+        this.cmdKind = this.keyKind;
+      }
     }
     this.rings.sends.push(t, buffered, bytes);
+  }
+
+  /**
+   * A frame arrived from the socket (any frame: text, GMCP or telnet
+   * negotiation). Ends cmd → first reply for the command that waits; one
+   * compare when none does. The frame is not matched to the command:
+   * output that was on its way anyway counts as the reply.
+   */
+  received(): void {
+    const t0 = this.cmdTs;
+    if (t0 !== t0) return;
+    this.cmdTs = NaN;
+    const t = this.now();
+    this.rings.replies.push(t, Math.max(0, t - t0), this.cmdKind);
+  }
+
+  /**
+   * Forgets the command that waits for its reply: the connection closed,
+   * or the page was hidden or shown meanwhile (a hidden page's events may
+   * be held back, so the time would not be the network's).
+   */
+  dropReply(): void {
+    this.cmdTs = NaN;
   }
 
   // ---------------------------------------------------------------- frames
@@ -377,6 +419,7 @@ export class PerfMonitor {
   }
 
   private readonly onVisibility = (): void => {
+    this.cmdTs = NaN;
     if (this.win && !this.win.document.hidden) this.shownAt = this.now();
   };
 
@@ -406,6 +449,7 @@ export class PerfMonitor {
   reset(): void {
     for (const r of Object.values(this.rings) as Ring[]) r.clear();
     this.pending = 0;
+    this.cmdTs = NaN;
     this.since = this.now();
   }
 
