@@ -6892,3 +6892,11 @@ Newest first.
   the own token was drawn; it now polls (the feature was fine).
 - **Open:** the Alt-code fix not yet tried on a real Windows machine.
 - **Commits:** de6fceff, 0def7dba, the test fix and this log.
+
+### 2026-12-03 — Fix between stages: no data's age in the Character pane
+
+- **Done:** at the owner's wish Stats and Lore no longer show "info N s
+  ago" under the data (nor "fetch off"); the line keeps only the ↓ more
+  arrow, and the pane's timer no longer runs for it. `dataAge` removed.
+- **Tests:** unit character-model/pane, e2e `character-card.spec` 60 passed.
+- **Commits:** 94f1d9f3 and this log.
