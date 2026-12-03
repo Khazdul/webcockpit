@@ -406,6 +406,34 @@ describe('InputPane keys', () => {
     pane.dispose();
   });
 
+  it('drops the Windows Alt-code character after an Alt+Numpad macro', () => {
+    document.body.innerHTML = '';
+    const root = document.createElement('div');
+    document.body.append(root);
+    const macros: string[] = [];
+    const pane = new InputPane(new Bus(), root, {
+      sender: { sendCommand: () => {}, sendGmcp: () => {} },
+      onMacroKey: (k) => (macros.push(k), true),
+    });
+    const field = pane.input;
+    field.focus();
+    const down = new KeyboardEvent('keydown', { key: '1', code: 'Numpad1', altKey: true, bubbles: true, cancelable: true });
+    // jsdom reports AltGraph whenever Alt is down; Windows' Alt is not AltGr.
+    Object.defineProperty(down, 'getModifierState', { value: (m: string) => m === 'Alt' });
+    document.body.dispatchEvent(down);
+    expect(down.defaultPrevented).toBe(true);
+    expect(macros).toEqual(['Alt+Numpad1']);
+    field.dispatchEvent(new KeyboardEvent('keyup', { key: 'Alt', code: 'AltLeft', bubbles: true }));
+    const smiley = new InputEvent('beforeinput', { inputType: 'insertText', data: '☺', bubbles: true, cancelable: true });
+    field.dispatchEvent(smiley);
+    expect(smiley.defaultPrevented).toBe(true);
+    // Only that one character: the next one types.
+    const next = new InputEvent('beforeinput', { inputType: 'insertText', data: 'a', bubbles: true, cancelable: true });
+    field.dispatchEvent(next);
+    expect(next.defaultPrevented).toBe(false);
+    pane.dispose();
+  });
+
   it('word helpers', () => {
     expect(wordStartBefore('ab cd', 5)).toBe(3);
     expect(wordStartBefore('ab cd  ', 7)).toBe(3);

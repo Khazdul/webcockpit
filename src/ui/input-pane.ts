@@ -386,6 +386,13 @@ export class InputPane {
     null;
   /** Code of a consumed dead key until its keyup (Firefox repeats the keydown). */
   private deadEcho: string | null = null;
+  /**
+   * Windows Alt codes: after a macro consumed Alt+Numpad<n>, Windows still
+   * types the code's character (Alt+1 = ☺) when Alt is released. Set until
+   * that character is dropped, the next other key, or shortly after Alt's keyup.
+   */
+  private altCodeGuard = false;
+  private altCodeTimer: ReturnType<typeof setTimeout> | null = null;
   /** True while the pane itself blurs and refocuses to end a composition. */
   private cancellingComposition = false;
   private readonly unsubs: Array<() => void> = [];
@@ -477,6 +484,7 @@ export class InputPane {
     f.name = 'wc-cmd-' + Math.random().toString(36).slice(2);
     if (this.ownKeyboard) markOwnKeyboard(f, true);
     const ev: HTMLElement = f;
+    ev.addEventListener('beforeinput', this.onAltCodeInput);
     ev.addEventListener('input', this.onInput);
     ev.addEventListener('compositionstart', this.onComposition);
     ev.addEventListener('compositionupdate', this.onComposition);
@@ -792,6 +800,7 @@ export class InputPane {
     this.setLeaveGuard(false);
     this.doc.removeEventListener('keydown', this.onKeyDown, true);
     this.doc.removeEventListener('keyup', this.onKeyUp, true);
+    this.endAltCodeGuard();
     this.doc.removeEventListener('selectionchange', this.onSelectionChange);
     this.doc.removeEventListener('mouseup', this.onDocMouseUp);
     this.doc.defaultView?.removeEventListener('focus', this.onWindowFocus);
@@ -962,6 +971,7 @@ export class InputPane {
       this.deadSnap = null;
       this.deadEcho = null;
     }
+    if (this.altCodeGuard && !(e.altKey && e.code.startsWith('Numpad')) && e.key !== 'Alt') this.endAltCodeGuard();
     learnKeyLabel(e);
     if (this.strayTab(e)) {
       // A stray focus (ADR 0108): the keys go back to the line, nothing else.
@@ -977,6 +987,7 @@ export class InputPane {
       const before = this.doc.activeElement;
       if (this.runMacro(e)) {
         e.preventDefault();
+        if (e.altKey && !e.ctrlKey && !e.metaKey && e.code.startsWith('Numpad')) this.startAltCodeGuard();
         if (away && this.doc.activeElement === before) this.input.focus({ preventScroll: true });
         return;
       }
@@ -1038,6 +1049,31 @@ export class InputPane {
     if (isOwnKey(e)) return;
     if (e.key === 'Enter') this.enterDown = false;
     if (e.code === this.deadEcho) this.deadEcho = null;
+    // The Alt code's character comes with Alt's keyup; give it a moment, then stop guarding.
+    if (this.altCodeGuard && e.key === 'Alt') {
+      if (this.altCodeTimer) clearTimeout(this.altCodeTimer);
+      this.altCodeTimer = setTimeout(() => this.endAltCodeGuard(), 300);
+    }
+  };
+
+  private startAltCodeGuard(): void {
+    if (this.altCodeTimer) clearTimeout(this.altCodeTimer);
+    this.altCodeTimer = null;
+    this.altCodeGuard = true;
+  }
+
+  private endAltCodeGuard(): void {
+    if (this.altCodeTimer) clearTimeout(this.altCodeTimer);
+    this.altCodeTimer = null;
+    this.altCodeGuard = false;
+  }
+
+  /** Drops the character Windows types for an Alt code a macro consumed. */
+  private readonly onAltCodeInput = (e: InputEvent): void => {
+    if (!this.altCodeGuard || e.inputType !== 'insertText') return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    this.endAltCodeGuard();
   };
 
   /**

@@ -75,3 +75,13 @@ character in the input line.
   rebind keys when a profile moves between keyboards.
 - The Keyboard Map API is Chromium-only, so learning from keydowns gives
   Firefox users the right labels after they have used the key once.
+
+## Addendum (2026-12-03): Windows Alt codes
+
+On Windows, Alt+Numpad<n> is also an Alt code: when Alt is released,
+Windows types the code's character (Alt+1 = ☺, Alt+3 = ♥) whatever the
+keydown's `preventDefault` did. After a macro consumed an Alt+Numpad
+key, the input line drops the next `insertText` (`beforeinput`); the
+guard ends with that character, with any other key, or 300 ms after
+Alt's keyup. A player's report: Alt+numpad bindings left a smiley in
+the line.
