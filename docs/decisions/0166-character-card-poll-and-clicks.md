@@ -2005,3 +2005,12 @@ wants the shields there; Stats and Lore stay empty in a log (decided).
      MUME's own `Dunadan` without accents), though MUME's `info` line
      names the subrace alone ("a male Fallohide", "a male Hill Troll").
      Asked: keep it, Men alone without "man", or MUME's form for all.
+
+## Addendum 48 (2026-12-03): no data's age under Stats and Lore
+
+265. **The data's age is gone** (the owner, 2026-12-03: it kept counting
+     and said nothing worth the motion). Stats and Lore no longer show
+     "info 12 s ago" (nor "· fetch off") under the data; decision 44's
+     row stays and holds only the `↓ more` arrow, and the card arms no
+     timer for it. With no data the quiet text still says when fetching
+     is off. Released in 0.31.5.

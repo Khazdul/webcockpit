@@ -287,7 +287,7 @@ export interface CardLayout {
    */
   compact: { cellsW: number; mid: number; letterGap: number; flat: boolean } | null;
   info: {
-    /** What the line with the data's age may be long, 0: no room for it. */
+    /** What the line under the data (its ↓ more; no data's age since 2026-12-03) may be long, 0: no room for it. */
     ageChars: number;
     agePx: number;
     dense: boolean;
