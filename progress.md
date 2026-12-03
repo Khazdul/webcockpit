@@ -6871,3 +6871,11 @@ Newest first.
   login rule (ADR 0188). Unit and Worker tests added; full vitest green.
 - **Next:** release, so the player gets it; not yet tested in the browser.
 - **Commits:** ad8b2002 and this log.
+
+### 2026-12-03 — Release 0.31.3
+
+- **Released 0.31.3** ("publicera"): accented character names (ADR 0188)
+  and the new official demo film `youtu.be/tzQQyqaQVZc` in the README and
+  the About page. Full e2e 2364 passed before; `v0.31.3` = `238b843`,
+  deploy green, `test:prod` 36 passed.
+- **Next:** the owner groups with Endlîng again to see the portrait.
