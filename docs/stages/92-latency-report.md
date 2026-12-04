@@ -110,4 +110,18 @@ Feedback wanted:
   its length.
 
 ## Feedback
+**2026-12-04, evening (after the review loop).** The owner's direction:
+
+- The report and the About text are **not to be published yet**. See the
+  report as a working paper for ourselves: it tells us the conditions we
+  work under. Both may be rewritten from scratch once the improvement work
+  has landed, depending on where the numbers are then.
+- Next: a long investigation session that tries the improvement paths
+  found (`notes/research/latency/webcockpit-ideas.md`) and others that
+  turn up, to improve the response time where it can be improved.
+
+Consequence for releases: `main` carries the `RESPONSE TIME` section in
+About and `public/latency.html`, unpushed. **No release from `main` until
+the owner has decided what happens to them** (publish, rewrite, or take
+the section and the link out of the release).
 

@@ -95,7 +95,7 @@
 | 89 | A quick push when the tab closes (keepalive push of dirty small items on hidden, no pull first) | Released 0.29.2 (2026-11-30); the owner verified it live. ADR 0184 | `docs/stages/89-last-push-on-close.md` |
 | 90 | Clickable links in game output (MUME's `<link href>` in XML mode) | Done, released 0.31.0 (2026-12-01) on the owner's word; the owner verified it live. ADR 0187 | `docs/stages/90-clickable-links.md` |
 | 91 | Presentation film 3 (the whole client at 0.31.2; Default, Characters, Community, the balloon) | Done (2026-12-03, round 11 is the film; the owner uploads the 4K file to YouTube) | `docs/stages/91-presentation-film-3.md` |
-| 92 | The latency report (a plain-words page at `/latency` against tt++ in kitty, and About's Response time section) | Owner testing (2026-12-04). ADR 0189 | `docs/stages/92-latency-report.md` |
+| 92 | The latency report (a plain-words page at `/latency` against tt++ in kitty, and About's Response time section) | On hold (2026-12-04): reviewed and rebuilt, **not to be published yet** by the owner's word; a working paper for the improvement work (stage 93). No release from `main` until the owner decides about the About section and the page. ADR 0189 |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7002,4 +7002,24 @@ Newest first.
   repo in `~/.cache/webcockpit-latency/`.
 - **Not released, not pushed.** Commits: f4ac6aa6, 66e6c4d3, 2388e0ba,
   c1bfd398 and the two after.
+
+### 2026-12-04 (late): stage 92 closed for now, handover
+
+- **Owner's direction:** do not publish the report or the About text yet;
+  the report is a working paper for us. Next session: a long
+  investigation of the improvement paths
+  (`notes/research/latency/webcockpit-ideas.md`), as stage 93.
+- **Release hold:** `main` is 17 commits ahead of `origin` and carries the
+  About section and `latency.html`. Nothing is released from it until the
+  owner decides about them.
+- **Kept outside the repo** (the scratchpad is a tmpfs):
+  `~/.cache/webcockpit-latency/` has the raw dumps, Mudlet 5.1.2 unpacked
+  and the built `xkeys`/`xfit`. The production build for the bench
+  (`vite build --outDir <tmp>/dist`, preview on 5412) must be rebuilt.
+- **Bench facts for the next session:** the text's commit is the one whose
+  damage covers `.wc-output` (`review/scripts/r3text.mjs`); the quiet page
+  (weather and blink off) with `WC_GMCP=vitals` gives one commit per reply
+  and is the exact scene; vary the delay (`WC_DELAY=45 WC_JITTER=15`);
+  `wtype` keys need the window focused on an untouched workspace;
+  `MozAfterPaint` records nothing.
 
