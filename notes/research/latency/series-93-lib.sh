@@ -84,7 +84,7 @@ pre_script() {
   echo "return new Promise((res, rej) => { const o = indexedDB.open('webcockpit'); o.onerror = () => rej(o.error); o.onsuccess = () => { const db = o.result; const tx = db.transaction('settings', 'readwrite'); tx.objectStore('settings').put($rec, 'main'); tx.oncomplete = () => { db.close(); res('settings stored'); }; tx.onerror = () => rej(tx.error); }; });"
 }
 # WC_VERIFY: what the page shows of the settings (blink, weather, the panes with a width).
-VERIFY_PAGE='return { blink: document.documentElement.dataset.cursorBlink ?? null, weather: document.querySelector(".wc-cockpit")?.hasAttribute("data-weather") ?? null, weatherLayers: document.querySelectorAll(".wc-weather-layer:not([hidden])").length, panes: [...document.querySelectorAll(".wc-pane")].filter((p) => p.offsetWidth > 0).map((p) => p.className.replace(/wc-pane-?/g, "").trim()).join(",") }'
+VERIFY_PAGE='return { blink: document.documentElement.dataset.cursorBlink ?? null, weather: document.querySelector(".wc-cockpit")?.hasAttribute("data-weather") ?? null, weatherLayers: document.querySelectorAll(".wc-weather-layer:not([hidden])").length, panes: [...document.querySelectorAll(".wc-pane")].filter((p) => p.offsetWidth > 0).map((p) => p.className.replace(/wc-pane-?/g, "").trim()).join(","), trial: window.__wcTrial ? { flags: window.__wcTrial.flags, mapPosts: window.__wcTrial.mapPosts, mapFrames: window.__wcTrial.mapFrames, mapRenderRequests: window.__wcTrial.mapRenderRequests, outFlushes: window.__wcTrial.outFlushes } : null }'
 
 # ------------------------------------------------------------------- the runs
 
@@ -120,6 +120,8 @@ run() {
       if [ "$st" != - ]; then WC_PRE=$(pre_script "$(state_filter "$st")") || exit 1; export WC_PRE; fi
     fi
     for kv in "$@"; do export "$kv"; done
+    # WC_TRIAL=flag,flag: the trial build's switches (localStorage 'wc-trial'), set before the page is loaded again.
+    if [ "$M" != kitty ] && [ -n "$WC_TRIAL" ]; then export WC_PRE="localStorage.setItem('wc-trial', '$WC_TRIAL'); ${WC_PRE:-return 'trial set'}"; fi
     timeout 600 node "$BENCH" "$M" "$n" 0 "$WARM" 2>&1
   ) | sed 's/   log:.*//' > "$log"
   cat "$log" >> "$OUT"

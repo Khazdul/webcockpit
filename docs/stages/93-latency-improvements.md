@@ -64,7 +64,7 @@ Ideas 1, 2, 4, 7 and 11 follow in the order the data gives.
 
 - [x] Prep: bench marks, verification, profiler, pane switches, series script
 - [x] M1: panes on / off / one at a time
-- [ ] M2: Firefox Profiler
+- [x] M2: Firefox Profiler
 - [ ] M3: flush in the message task (verified) and follow-up trials
 - [ ] M4: idea 12 and the Enter path
 - [ ] M5: confirmation series
@@ -121,12 +121,84 @@ run), states and runs, result (median / p90), verdict.
   (`~/.cache/webcockpit-latency/s93/m2/*.profile.json`).
 - The profiler does not move the number: 25.9 with it against 26.2 (all
   on), 7.3 against 6.6 (map off), first-commit rule.
-- Reading: in progress.
+- **Reading** (markers; native stacks were not symbolicated, the worker
+  thread not recorded). The page's side is the same with and without the
+  map: message 0.3 ms, an immediate refresh tick at 1.2 ms (rAF, style,
+  layout, paint, 4 ms), the display list with the compositor at 5.4 ms.
+  The 20 ms are in the parent's compositor:
+  - With the map on, every paint of the page comes with an
+    `ImageBridgeTransaction` (412 in the recording, 0 with the map off;
+    one per `ForwardDPTransaction`). Within 0.1 ms of it a
+    `CompositeToTarget` runs before the scene is built and is skipped
+    (`SkippedComposite`, "No reason to generate frame": 35 against 0).
+  - That used up the compositor's one composite outside vsync. The real
+    one waits for the first `VsyncTimestamp` after idle, a median of 18 ms
+    later (the vsync source starts cold), and the commit leaves at 25.9.
+  - With the map off the first composite comes after the scene build and
+    runs at once: commit at 7.3 ms.
+  - The map's worker draws nothing per reply (no `Worker.postMessage`, no
+    map-rectangle commits). The canvas being in the page is enough.
+  - Enter → reply: the same skip happens at the `l` key's paint (the key's
+    picture leaves 25 ms after the key, the echo 37 ms after Enter). When
+    the reply comes the compositor is still on vsync, so the text takes
+    the vsync after its paint: 20–24 ms.
+  - Nothing ticks between replies; vsync runs about 200 ms after each
+    composite and stops.
+  - Also: every text paint damages the whole window and rasterises an SVG
+    data-URI image 8 times (blob images).
+- **Reading of the code** (trial agent): a text line, a room name, a
+  prompt and Char.Vitals never reach the map's worker (only a move
+  failure line, the map's GMCP packages and each sent command do), so the
+  bench's unprompted reply posts and draws nothing there.
+
+### M3, 2026-12-04 19:44: the canvas, and the flush in the message task
+
+Trial build `dist-trial1` (branch `trial/93-map`, cec00e53; without flags
+it is `main`), all panes on, still page, unprompted, two shuffled rounds.
+
+- **Hypothesis A:** the map's canvas as an item of the page's display
+  list is what sends the image-bridge update. **Predictions:** canvas
+  `display:none` and `visibility:hidden` give the map-off figure (about
+  6.5 / 7.5 in default Firefox); `will-change: transform` on the canvas
+  and `contain: strict` on the pane leave it at 26 (unknown, a guess);
+  base is 26 as in M1.
+- **Hypothesis B (idea 5, redone verified):** the output flush in the
+  message task (`out-task`), and the side panes too (`out+panes`).
+  **Predictions:** default Firefox unchanged (the wait is in the
+  compositor); `frame_rate` 0 and Chromium at most 1 ms sooner.
+- **Runs:** 28 × 120 sends, 19:44–20:20, mains, unlocked, none invalid;
+  every flag read back from the page (`verify=`), and the page's own
+  counters: the map's worker drew 0 frames in 120 replies in every run.
+  Raw: `~/.cache/webcockpit-latency/s93/m3.txt`, dumps in `m3/`.
+- **Result,** reply → the commit with the text, median / p90 ms, round 1,
+  round 2:
+
+  | State | Firefox | Firefox `frame_rate` 0 | Chromium |
+  |---|---|---|---|
+  | base | 26.1 / 26.9, 26.3 / 28.7 | 7.4 / 8.1, 7.3 / 8.1 | 9.7 / 13.5, 10.0 / 14.7 |
+  | `out-task` | 26.2 / 27.2, 26.3 / 27.2 | 7.3 / 8.2, 7.2 / 8.3 | 9.5 / 12.5, 9.4 / 13.0 |
+  | `out+panes` | 26.4 / 27.6, 26.2 / 26.8 | 7.3 / 8.1, 7.2 / 8.2 | 9.5 / 13.0, 9.6 / 12.7 |
+  | canvas `visibility:hidden` | **6.5 / 7.5, 6.7 / 7.4** | | |
+  | canvas `display:none` | **7.1 / 7.9, 6.8 / 7.6** | | |
+  | canvas `will-change:transform` | 26.3 / 27.3, 26.3 / 27.3 | | |
+  | pane `contain:strict` | 26.2 / 27.0, 26.3 / 27.5 | | |
+
+  kitty + tt++: 6.7 / 10.8, 6.7 / 10.5.
+- **Verdict A: confirmed.** The canvas being painted is the cost; a
+  hidden canvas gives the map-off figure. A layer of its own or
+  containment does not help. Next: show the map by a path without the
+  placeholder canvas (trial build 2).
+- **Verdict B: no gain, closed.** The flush in the message task was
+  active (the flag read back; the `.wc-output` mark came 1.0 ms after the
+  message instead of 1.6) and moved no picture: the earlier mark is eaten
+  by the same paint. See "Dead ends".
 
 ## Dead ends (do not try again)
 
 | What | Numbers | Why it is closed |
 |---|---|---|
+| The output flush in the message task instead of the animation frame (idea 5), also with the side panes' renders | M3, verified active, two rounds: Firefox 26.2–26.4 against 26.1–26.3; `frame_rate` 0 7.2–7.3 against 7.3–7.4; Chromium 9.4–9.6 against 9.7–10.0 (p90 12.5–13.0 against 13.5–14.7) | The page paints in an immediate refresh tick about 1 ms after the message either way; the DOM change is 0.6 ms earlier and the picture is not. Chromium's 0.3 ms is inside the run-to-run spread |
+| `will-change: transform` on the map's canvas; `contain: strict` on the map pane | M3: 26.3 and 26.2–26.3 against 26.2 | The canvas still sends its image-bridge update with every paint |
 
 ## Test guide (owner)
 
