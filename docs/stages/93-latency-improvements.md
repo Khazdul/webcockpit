@@ -65,8 +65,8 @@ Ideas 1, 2, 4, 7 and 11 follow in the order the data gives.
 - [x] Prep: bench marks, verification, profiler, pane switches, series script
 - [x] M1: panes on / off / one at a time
 - [x] M2: Firefox Profiler
-- [ ] M3: flush in the message task (verified) and follow-up trials
-- [ ] M4: idea 12 and the Enter path
+- [x] M3: flush in the message task (verified) and follow-up trials
+- [x] M4: the map without the placeholder canvas; idea 12's probe
 - [ ] M5: confirmation series
 - [ ] Method review
 - [ ] Build what held (tests, ADR)
@@ -193,12 +193,96 @@ it is `main`), all panes on, still page, unprompted, two shuffled rounds.
   message instead of 1.6) and moved no picture: the earlier mark is eaten
   by the same paint. See "Dead ends".
 
+### M4, 2026-12-04 20:29: the map without the placeholder canvas
+
+Trial build 2 (`dist-trial2`, trial/93-map 518bb46d). The worker draws as
+today into a canvas of its own and hands each finished frame to the page:
+`map-bitmap` (a `bitmaprenderer` canvas), `map-2d` (a 2D canvas),
+`map-img` (PNG into an `<img>`, a diagnostic), `map-mainwebgl` (WebGL on
+the page's own canvas, no worker). Checked pixel-identical to the base in
+headless Firefox at DPR 1. Scenes: still page unprompted, still page after
+a command, the default page unprompted. Also `warm`: one compositor-only
+animation kept alive (idea 12's probe). 44 runs, two shuffled rounds.
+
+- **Hypothesis:** only a canvas whose frames come from another thread (a
+  placeholder of an OffscreenCanvas) rides the image bridge.
+  **Predictions:** default Firefox, still page, unprompted: `map-bitmap`
+  and `map-img` about 6.5–7 (the map-off figure); `map-2d` uncertain
+  (Firefox's accelerated 2D canvas may use the same path), `map-mainwebgl`
+  stays at 26. After a command: base about 23–24, `map-bitmap` at best
+  the map-off figure for that scene (measured here as `c map-off`),
+  guessed 12–20. `frame_rate` 0 and Chromium: no change. `warm`: 10–16
+  (the text takes the next vsync instead of a cold start). Default page:
+  no change with `map-bitmap` (the weather's two canvases are placeholders
+  too and animate).
+- **Runs:** 44 × 120 sends, 20:29–21:25, mains, unlocked, none invalid,
+  flags read back. Raw: `~/.cache/webcockpit-latency/s93/m4.txt`, `m4/`.
+- **Result,** reply → the commit with the text, median / p90 ms, round 1,
+  round 2. Still page, unprompted:
+
+  | Map shown by | Firefox | Firefox `frame_rate` 0 | Chromium |
+  |---|---|---|---|
+  | base (placeholder of the worker's canvas) | 26.4 / 27.3, 26.3 / 27.6 | 7.3 / 8.1, 7.3 / 8.1 | 9.4 / 13.9, 10.0 / 13.8 |
+  | `map-2d` | **6.8 / 7.8, 6.8 / 7.7** | 7.3 / 8.2, 7.3 / 8.3 | 10.0 / 13.6, 9.5 / 13.6 |
+  | `map-bitmap` | 8.7 / 9.6, 8.8 / 9.7 | 9.3 / 10.4, 9.3 / 10.4 | 9.4 / 13.7, 9.4 / 12.8 |
+  | `map-img` | 6.7 / 7.6, 6.7 / 7.7 | | |
+  | `map-mainwebgl` | 6.8 / 7.7, 6.7 / 7.9 | | |
+  | base + `warm` | 28.1 / 34.2, 27.3 / 33.9 | | |
+
+  Still page, after a command (default Firefox; key → the text's commit
+  minus the server's wait in brackets): base 18.9 / 30.5, 17.4 / 30.5
+  (19.5, 18.0); map pane off 18.9 / 31.6, 17.6 / 31.7 (19.7, 18.4);
+  `map-2d` 19.7 / 32.7, 20.4 / 31.6 (20.3, 20.9); `map-bitmap`
+  20.3 / 29.7, 19.4 / 32.0 (21.2, 20.6). kitty: 5.9 / 9.8, 6.6 / 9.9
+  (12.0, 11.2); unprompted 6.0 / 9.8, 6.5 / 10.5.
+
+  Default page (weather and blink on), unprompted, rule T (20–38 % of
+  first commits are not the text's): Firefox base 13.8 / 20.8,
+  16.4 / 21.8; `map-bitmap` 17.5 / 24.6, 16.4 / 23.2. `frame_rate` 0:
+  base 12.1 / 17.3, 11.7 / 17.1; `map-bitmap` 13.3 / 17.0, 15.8 / 17.2.
+- **Verdict:**
+  - **`map-2d` holds for unprompted text on a still page: 26.3 → 6.8 ms
+    in default Firefox,** the map-off figure, level with kitty's median
+    and ahead in the slow tenth. Nothing changes for `frame_rate` 0 or
+    Chromium.
+  - The hypothesis was too wide: WebGL on the page's own canvas
+    (`map-mainwebgl`) is as fast. Only the placeholder of a worker's
+    canvas costs. `map-bitmap` is 2 ms slower than `map-2d` in both
+    Firefox configurations: not the way.
+  - **After a command the map does not matter:** base, map off and both
+    trial paths are within the run-to-run spread (17.4–20.4). The key's
+    own picture puts the compositor on vsync (it stays there about
+    200 ms), and the reply takes the vsync after its paint. The profile's
+    "the skip happens at the key" was true and beside the point.
+  - **The default page does not gain** (as predicted): the weather keeps
+    the compositor on vsync whatever the map does.
+  - **`warm` is worse** (prediction wrong): 27–28 ms. On vsync the page's
+    tick waits for a vsync (the DOM mark comes 9–10 ms after the message
+    instead of 0.8) and the composite takes the one after. So a still
+    page that composites at once is the fast state, and anything that
+    keeps frames coming (weather, the caret's blink?) costs default
+    Firefox 7–10 ms on unprompted text. Idea 12 is answered by this: once
+    the map's canvas is fixed the still page is the faster one.
+
+### M5, 2026-12-04 21:27: `map-2d` when the map moves, and after a command
+
+- **Question:** does `map-2d` hold when the reply moves the map (the
+  worker's frame now reaches the page by a message and is painted by the
+  page), in all three browsers, unprompted and after a command?
+- **Predictions:** still page, unprompted, map moves: default Firefox
+  26–27 → 8–10; `frame_rate` 0 and Chromium within 1 ms of the base.
+  After a command (text only, map moves): no difference in any browser.
+  Default page: no difference. The character card's noise texture off:
+  0.5–1 ms sooner at most.
+
 ## Dead ends (do not try again)
 
 | What | Numbers | Why it is closed |
 |---|---|---|
 | The output flush in the message task instead of the animation frame (idea 5), also with the side panes' renders | M3, verified active, two rounds: Firefox 26.2–26.4 against 26.1–26.3; `frame_rate` 0 7.2–7.3 against 7.3–7.4; Chromium 9.4–9.6 against 9.7–10.0 (p90 12.5–13.0 against 13.5–14.7) | The page paints in an immediate refresh tick about 1 ms after the message either way; the DOM change is 0.6 ms earlier and the picture is not. Chromium's 0.3 ms is inside the run-to-run spread |
 | `will-change: transform` on the map's canvas; `contain: strict` on the map pane | M3: 26.3 and 26.2–26.3 against 26.2 | The canvas still sends its image-bridge update with every paint |
+| A compositor-only animation kept alive so the compositor stays on vsync (idea 12's probe) | M4: 28.1 / 34.2, 27.3 / 33.9 against 26.4, 26.3 (and 6.8 with the map's canvas fixed) | On vsync the page's tick and the composite each wait for a vsync |
+| The map's frames into a `bitmaprenderer` canvas | M4: 8.7–8.8 against 6.8 for a 2D canvas; `frame_rate` 0 9.3 against 7.3 | 2 ms slower per paint than a 2D canvas in Firefox |
 
 ## Test guide (owner)
 
