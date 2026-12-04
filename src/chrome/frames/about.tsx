@@ -13,7 +13,9 @@
 // site's own files (LICENSE.txt, THIRD_PARTY_NOTICES.md, fonts/README.md,
 // served at the site root, see vite.config.ts) are links that open in a new
 // tab; game commands (#help, ?safe, help newbie, who ranger, ...) are set in
-// the terminal font. The text was cut down for newcomers on 2026-11-08 (ADR
+// the terminal font, and so are the names of the Firefox setting in "Response
+// time" (stage 92, ADR 0189), whose report is the site's own static page
+// latency.html. The text was cut down for newcomers on 2026-11-08 (ADR
 // 0132 addendum): Getting started is about starting MUME. Reviewed on 2026-11-19
 // against 0.21.0 (accounts, share links, the Community). The intro links
 // the demo video (2026-11-20).
@@ -27,7 +29,7 @@
 // jumped-to section stays lit.
 //
 // Keys: ↑ / ↓ about 40 px, PgUp / PgDn / Space / Enter 85 % of the view
-// (Shift+Space back), Home / End, the letters W M G B I U S C K L, Esc / Back.
+// (Shift+Space back), Home / End, the letters W M G B R I U S C K L, Esc / Back.
 //
 // The privacy page (stage 59, ADR 0147) is the same leaf with its own text
 // (privacy-text.ts, letters P E Y K A C W R): `PrivacyFrame`, opened from
@@ -91,6 +93,14 @@ PvP is what sets MUME apart: towers and terrain to take, deep skill and spell sy
 
 WebCockpit is made for that. Keystrokes go to the game at once, macros and actions fire without delay, and the panes show what matters in a fight: your vitals, spell and debuff timers, your group, the channels and the map.
 
+RESPONSE TIME
+We measured WebCockpit against tt++ in the kitty terminal, the client many players hold to be the quickest. The link to MUME is as fast as telnet: the difference was never more than 2 ms. What differs is how a browser hands its pictures to the screen: with default settings the text was ready about 5 to 15 ms later than in kitty, and up to about 20 ms later in the slowest tenth of the replies. That is small beside the game server's own pulse, but it is real.
+
+One Firefox setting removes the difference. The report explains where the milliseconds go, how we measured and what we did not: latency.html
+  Firefox         Type about:config in the address bar, accept the warning, search for layout.frame_rate, change -1 to 0 and restart Firefox. In our tests Firefox was then level with tt++ in kitty. It applies to every site in that Firefox profile and is not a supported everyday setting; -1 puts it back.
+  Chromium        Chromium was slightly ahead of Firefox with default settings (Chrome and Edge are built on it but were not measured). We know no setting for it that we can recommend.
+  In WebCockpit   Turning off Weather effects and Cursor blink in Settings mainly saves power. It does not remove the wait right after your own command.
+
 WHAT IS INSIDE
   Panes           Small windows around the game text: your character, your spell timers, your group, your chats and channels, the map, and the live statistics of your run. Panes in the menu bar turns them on and off. Drag one to dock it on any side, or let it float. Character is a card with your vitals, bonuses, buffs and debuffs; to fill it the client now and then sends MUME a hidden info, which the card's gear can turn off.
   Profile         Your aliases, actions, highlights, macros and timers. Edit them as a form or as text; #help explains every command. Import brings in profiles from TinTin++, JMC, Powwow and Mudlet.
@@ -150,6 +160,7 @@ export const ABOUT_NAV: LeafNav = [
   { id: 'mume', head: 'MUME', nav: 'MUME', letter: 'm' },
   { id: 'start', head: 'GETTING STARTED', nav: 'Getting started', letter: 'g' },
   { id: 'pvp', head: 'BUILT FOR PVP', nav: 'Built for PvP', letter: 'b' },
+  { id: 'speed', head: 'RESPONSE TIME', nav: 'Response time', letter: 'r' },
   { id: 'inside', head: 'WHAT IS INSIDE', nav: 'What is inside', letter: 'i' },
   { id: 'lua', head: 'LUA SCRIPTS', nav: 'Lua scripts', letter: 'u' },
   { id: 'settings', head: 'ACCOUNT AND SETTINGS', nav: 'Account and settings', letter: 's' },
@@ -203,9 +214,9 @@ export function aboutSections(text: string, nav: LeafNav = ABOUT_NAV): AboutSect
 export type AboutToken = { text: string } | { link: string; href: string } | { cmd: string } | { page: 'privacy'; text: string };
 
 const LINK_RE =
-  /\b((?:docs\.mume\.org|mume\.org|discord\.gg|github\.com|tintin\.mudhalla\.net|youtu\.be)(?:\/[\w./-]*[\w/])?|LICENSE\.txt|THIRD_PARTY_NOTICES\.md|fonts\/README\.md)|(#help|#weather demo|\?safe|\bpray to the tower hills|\bhelp newbie|\bwho ranger|\bconsider|\bflee|\bwc\.device)(?!\w)|\b([\w.+-]+@mumecockpit\.com)\b|\b(privacy page)\b/g;
-/** The site's own files (served from `public/` or by vite.config.ts). */
-const LOCAL_FILES = new Set(['LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'fonts/README.md']);
+  /\b((?:docs\.mume\.org|mume\.org|discord\.gg|github\.com|tintin\.mudhalla\.net|youtu\.be)(?:\/[\w./-]*[\w/])?|LICENSE\.txt|THIRD_PARTY_NOTICES\.md|fonts\/README\.md|latency\.html)|(#help|#weather demo|\?safe|\bpray to the tower hills|\bhelp newbie|\bwho ranger|\bconsider|\bflee|\bwc\.device|\babout:config|\blayout\.frame_rate)(?!\w)|\b([\w.+-]+@mumecockpit\.com)\b|\b(privacy page)\b/g;
+/** The site's own files (served from `public/` or by vite.config.ts; `latency.html` is the latency report, stage 92). */
+const LOCAL_FILES = new Set(['LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'fonts/README.md', 'latency.html']);
 
 /** The links and game commands in a text. Pure; `base` is the site's base path. */
 export function aboutTokens(text: string, base = '/'): AboutToken[] {

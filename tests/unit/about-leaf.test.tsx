@@ -30,13 +30,14 @@ import { FrameStack } from '../../src/chrome/kit/stack';
 describe('aboutSections', () => {
   const secs = aboutSections(ABOUT_TEXT);
 
-  it('finds the ten sections in order, the intro untitled', () => {
+  it('finds the eleven sections in order, the intro untitled', () => {
     expect(secs.map((s) => s.id)).toEqual(ABOUT_NAV.map((n) => n.id));
     expect(secs[0]!.title).toBe('');
     expect(secs[1]!.title).toBe('MUME — MULTI-USERS IN MIDDLE-EARTH');
     expect(secs.map((s) => s.title).slice(2)).toEqual([
       'GETTING STARTED',
       'BUILT FOR PVP',
+      'RESPONSE TIME',
       'WHAT IS INSIDE',
       'LUA SCRIPTS',
       'ACCOUNT AND SETTINGS',
@@ -51,6 +52,7 @@ describe('aboutSections', () => {
     expect(kv('inside')).toEqual(['Panes', 'Profile', 'Map', 'Weather', 'Runs', 'Characters', 'Community', 'Phone']);
     expect(kv('credits')).toEqual(['MUME', 'Cockpit', 'MMapper', 'Tilesets', 'Tokens', 'TinTin++', 'Fonts', 'Libraries']);
     expect(kv('mume')).toEqual(['Website', 'Discord']);
+    expect(kv('speed')).toEqual(['Firefox', 'Chromium', 'In WebCockpit']);
     const mume = secs.find((s) => s.id === 'mume')!.blocks;
     expect(mume.map((b) => ('p' in b ? 'p' : 'kv'))).toEqual(['p', 'p', 'p', 'p', 'kv']);
     const start = secs.find((s) => s.id === 'start')!.blocks;
@@ -95,6 +97,7 @@ describe('aboutTokens', () => {
       ['mume.org/help/newbie', 'https://mume.org/help/newbie'],
       ['mume.org/help/basics', 'https://mume.org/help/basics'],
       ['docs.mume.org/wiki/guides', 'https://docs.mume.org/wiki/guides'],
+      ['latency.html', '/app/latency.html'],
       ['github.com/MUME/MMapper', 'https://github.com/MUME/MMapper'],
       ['github.com/Sunnyl75/Character-Tokens-v3.0', 'https://github.com/Sunnyl75/Character-Tokens-v3.0'],
       ['tintin.mudhalla.net', 'https://tintin.mudhalla.net'],
@@ -117,6 +120,19 @@ describe('aboutTokens', () => {
       { text: '.' },
     ]);
     expect(aboutTokens('No links here.')).toEqual([{ text: 'No links here.' }]);
+    // The latency report (stage 92): the site's own page under the base; the Firefox setting's names are not links.
+    expect(aboutTokens('The report: latency.html', '/app/')).toEqual([{ text: 'The report: ' }, { link: 'latency.html', href: '/app/latency.html' }]);
+    expect(aboutTokens('Type about:config, search for layout.frame_rate, change -1 to 0.')).toEqual([
+      { text: 'Type ' },
+      { cmd: 'about:config' },
+      { text: ', search for ' },
+      { cmd: 'layout.frame_rate' },
+      { text: ', change -1 to 0.' },
+    ]);
+    const speed = aboutSections(ABOUT_TEXT).find((s) => s.id === 'speed')!;
+    const tokens = speed.blocks.flatMap((b) => ('p' in b ? aboutTokens(b.p) : b.kv.flatMap(([, v]) => aboutTokens(v))));
+    expect(tokens.filter((t) => 'link' in t)).toEqual([{ link: 'latency.html', href: '/latency.html' }]);
+    expect(tokens.flatMap((t) => ('cmd' in t ? [t.cmd] : []))).toEqual(['about:config', 'layout.frame_rate']);
     expect(aboutTokens('See mume.org.')).toEqual([{ text: 'See ' }, { link: 'mume.org', href: 'https://mume.org' }, { text: '.' }]);
   });
 });
@@ -217,8 +233,8 @@ describe('About: the leaf', () => {
     expect(q('.wc-about-head .wc-wordmark')).not.toBeNull();
     expect(q('.wc-about-ver')?.textContent).toBe('WebCockpit 9.9.9 (abc1234)');
     expect(q('.wc-about-lead')?.textContent).toMatch(/^WebCockpit is a MUD client for MUME/);
-    expect([...document.querySelectorAll('.wc-about-h')].map((h) => h.textContent)).toHaveLength(9);
-    expect(document.querySelectorAll('.wc-about-kv')).toHaveLength(4);
+    expect([...document.querySelectorAll('.wc-about-h')].map((h) => h.textContent)).toHaveLength(10);
+    expect(document.querySelectorAll('.wc-about-kv')).toHaveLength(5);
     expect(q('.wc-about-kv dt')?.textContent).toBe('Website');
     // The privacy page opens in the stack (its own test below); every other link in a new tab.
     const privacy = [...document.querySelectorAll<HTMLAnchorElement>('.wc-about-leaf a[href="/privacy"]')];
@@ -228,7 +244,8 @@ describe('About: the leaf', () => {
     const mail = [...document.querySelectorAll<HTMLAnchorElement>('.wc-about-leaf a[href^="mailto:"]')];
     expect(mail.map((a) => [a.textContent, a.target])).toEqual([['abuse@mumecockpit.com', '']]);
     const links = [...document.querySelectorAll<HTMLAnchorElement>('.wc-about-leaf a:not([href="/privacy"]):not([href^="mailto:"])')];
-    expect(links).toHaveLength(14); // + the token library (stage 80)
+    expect(links).toHaveLength(15); // + the token library (stage 80), the latency report (stage 92)
+    expect(links.filter((a) => a.getAttribute('href') === '/latency.html')).toHaveLength(1);
     for (const a of links) {
       expect(a.target).toBe('_blank');
       expect(a.rel).toBe('noopener noreferrer');
@@ -240,6 +257,8 @@ describe('About: the leaf', () => {
       'consider',
       'flee',
       'who ranger',
+      'about:config',
+      'layout.frame_rate',
       '#help',
       '?safe',
     ]);
@@ -317,9 +336,13 @@ describe('About: the leaf', () => {
     await mountAbout();
     await key('c');
     expect(lit()).toBe('Credits');
-    expect(top()).toBe(7 * SEC + 30 - 18);
+    expect(top()).toBe(8 * SEC + 30 - 18);
     await settle();
     expect(lit()).toBe('Credits');
+    await key('r');
+    await settle();
+    expect(lit()).toBe('Response time');
+    expect(top()).toBe(4 * SEC + 30 - 18);
     await key('l');
     await settle();
     // Licence lies near the end: the jump lands at the end and keeps Licence lit.
@@ -332,7 +355,7 @@ describe('About: the leaf', () => {
     await act(async () => q('.wc-about-rail .wc-lk-row[data-sec-link="lua"]')!.click());
     await settle();
     expect(lit()).toBe('Lua scripts');
-    expect(top()).toBe(5 * SEC + 30 - 18);
+    expect(top()).toBe(6 * SEC + 30 - 18);
     await act(async () => q('.wc-about-strip .wc-lk-opt[data-opt="mume"]')!.click());
     await settle();
     expect(pill()).toBe('MUME');
