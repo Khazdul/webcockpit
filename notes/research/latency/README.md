@@ -410,7 +410,31 @@ today's build (predicts 8 / 10 if the panes are the cause); the DOM mark
 from `.wc-output` only; a Firefox Profiler recording of one reply on an
 idle page; the pause scene redone with the text's commit.
 
-## 8. Not measured yet
+## 8. Stage 93, 2026-12-04 (evening): the map's canvas
+
+Six series on the production build, 18:57–23:13, the machine untouched,
+mains, 176 runs of 120 sends, none invalid. The log with every prediction
+and table is `docs/stages/93-latency-improvements.md`; the review is
+`review/r3-method.md`; raw summaries and dumps are outside the repo in
+`~/.cache/webcockpit-latency/s93/`; the scripts are `series-93-*.sh`,
+read with `review/scripts/r5text.mjs` and `r6*.mjs`.
+
+Reply → the commit with the text, median / p90 ms, still page, unprompted:
+
+| | all panes on | map pane off | map through a 2D canvas |
+|---|---|---|---|
+| Firefox | 26.3 / 27.2 | 6.6 / 7.5 | 6.8 / 7.7 (7.4 / 8.4 when the map moves) |
+| Firefox, frame_rate 0 | 7.3 / 8.1 | 7.0 / 7.8 | 7.3 / 8.2 (8.0 / 8.9; base 9.7 / 10.2) |
+| Chromium | 9.4–10.0 / 13–15 | | 9.5–10.0 / 13.6 (9.5–10.3; base 11.5) |
+| kitty + tt++ | 5.8–6.8 / 10–11 | | |
+
+After a command (first output-pane commit at least 1.5 ms after the
+output's DOM mark): Firefox 20.9–21.4 with or without the change, kitty
+5.8 / 10. Rounds 2 and 3 above ran on the dev server (a production build
+has no `window.__wc`), which is why their still-page Firefox figure is 31
+and not 26.
+
+## 9. Not measured yet
 
 - Mudlet built for Wayland, or on a real X11 desktop.
 - Windows, macOS, Edge, X11, other compositors, a 120/144 Hz screen: all

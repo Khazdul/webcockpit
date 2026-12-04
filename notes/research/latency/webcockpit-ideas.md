@@ -70,3 +70,47 @@ built; each needs its own look. Evidence is in `review/r1-method.md` (e).
     simply switch the animations off; and whatever idea 9 finds should
     make the still page as fast as the moving one. A cheap probe: keep one
     tiny compositor-only animation alive and measure again.
+
+## Stage 93 (2026-12-04): what became of these
+
+Log and numbers: `docs/stages/93-latency-improvements.md`; review:
+`review/r3-method.md`.
+
+- **Idea 9: found.** The map pane's canvas, a placeholder of the worker's
+  OffscreenCanvas, costs default Firefox about 20 ms per unprompted reply
+  on a still page just by being painted (26.3 against 6.6 with the pane
+  off; hidden with CSS 6.6). The map's frames through a 2D canvas on the
+  page: 6.8 (text only), 7.4 (the map moves), with the caret's blink on
+  7.1 / 17. Being built (ADR 0190). The price: the map's own picture
+  leaves later (4 → 42 ms in default Firefox). Nothing gained after a
+  command (20–23 ms either way) or with the weather on (14–17).
+- **Idea 5: closed.** The flush in the message task, verified active, moves
+  no picture in any browser.
+- **Idea 12: answered.** Text was later on the still page because the
+  still page paid the map canvas's cold start on every reply; a page that
+  is already drawing does not. A compositor-only animation kept alive is
+  no cure (27–28 ms). With the canvas fixed the still page is the fast
+  one: 7 against 14–17 with the weather on.
+- **Idea 6 (the Enter path): explained, not improved.** The key's own
+  picture puts Firefox's compositor on vsync for about 200 ms; the reply
+  45 ms later takes the vsync after its paint: 20–23 ms (kitty 5.8). The
+  map plays no part. Only `layout.frame_rate` 0 removes it (6.3–7.1).
+- **Idea 1** (two pictures per reply): they are the map's and the text's;
+  with ADR 0190 the text's comes first.
+- **Idea 3** (a "fast text" preset) now has its number: in default Firefox
+  the weather costs unprompted text about 7–10 ms (14–17 against 7), the
+  caret's blink the slow tenth (17 against 8). For the owner to decide.
+- **New leads, not tried:**
+  13. With the map pane off, the other three side panes cost default
+      Firefox 3 ms (6.6 against 3.6 with all off); with `frame_rate` 0
+      the character pane alone 1.6 of 3. Where it goes is not known (the
+      card's noise texture is not it: no difference).
+  14. The weather's two page-sized canvases are placeholders of a
+      worker's canvas too. While they animate it does not matter; a
+      weather that draws nothing for a while (clear sky?) would bring the
+      cold start back. Check whether a still weather keeps its canvases.
+  15. Every text paint damages the whole window in Firefox, with all
+      panes off too (Chromium damages the output pane only). Cause not
+      found.
+  16. The skipped composite looks like a Firefox bug worth reporting
+      upstream (a symbolicated profile is needed first).

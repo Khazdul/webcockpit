@@ -68,7 +68,7 @@ Ideas 1, 2, 4, 7 and 11 follow in the order the data gives.
 - [x] M3: flush in the message task (verified) and follow-up trials
 - [x] M4: the map without the placeholder canvas; idea 12's probe
 - [x] M5: `map-2d` when the map moves, three browsers, both scenes
-- [ ] Method review
+- [x] Method review (`review/r3-method.md`); M6 for its required runs
 - [ ] Build what held (tests, ADR)
 - [ ] M6: final check
 - [ ] `webcockpit-ideas.md` current; README section for stage 93
@@ -316,6 +316,80 @@ animation kept alive (idea 12's probe). 44 runs, two shuffled rounds.
     `map-2d` (one more hop: worker → page → paint), and how smooth a drag
     or zoom of the map is.
 
+### Method review, 2026-12-04 22:40 (`notes/research/latency/review/r3-method.md`)
+
+Every table above reproduces from the dumps. The main result holds. Two
+things the log above lacked, both accepted:
+
+- **With `map-2d` the map's own picture comes later; text and map swap
+  places.** Unprompted, the map moves (map picture base → `map-2d`):
+  default Firefox 4.2 → 42.4 ms, `frame_rate` 0 4.6 → 14.6, Chromium
+  5.0 → 19.5. There are still two commits per reply. "Never slower" is
+  true for the text only.
+- **Rule T is wrong for Firefox after a command, in both arms:** in
+  12–20 % of sends it takes a commit within 1 ms of the `.wc-output` mark,
+  which is the picture before. With the first output-pane commit at least
+  1.5 ms after the mark (rule S2): text only, base 20.9–21.4, `map-2d`
+  20.6–22.9, map pane off 21.2–21.6; map moves, base 21.2–22.7, `map-2d`
+  19.5–21.1. The command figures printed under M4 and M5 are superseded
+  by these; the conclusion (no difference) stands.
+- Wording: the mechanism in the compositor is "the profile suggests";
+  Chromium's gain is 1–2 ms on a still page in two runs each, the default
+  page an indication only; after a command "no difference shown, under
+  2 ms either way not excluded"; the gain is the still page's only (blink
+  on, weather off: not measured → M6).
+
+### M6, 2026-12-04 22:46: the caret's blink, and the map's own picture
+
+- **R1 (required by the review):** weather off, the caret's blink on,
+  default Firefox, text only and map moves, base and `map-2d`.
+  **Prediction:** the base stays near 26. With `map-2d` a reply that
+  comes within about 200 ms of a blink's paint finds the compositor on
+  vsync: median 7–9, p90 20–28.
+- **The map's picture with `map-2d`:** the worker draws at once instead
+  of in its rAF (`map-2d,map-timeout`). **Prediction:** text unchanged;
+  the map's picture sooner in `frame_rate` 0 (14.6 → about 10) and
+  Chromium (19.5 → about 12); default Firefox little (42 → 25–42: the
+  second paint waits for vsync twice whatever the worker does).
+- `verify` now also reads the map canvas back from the page (size,
+  drawn pixels, colours) and the count of frames the page received.
+- **Runs:** 22 × 120 sends, 22:46–23:13, mains, unlocked, none invalid.
+  Raw: `~/.cache/webcockpit-latency/s93/m6.txt`, `m6/`.
+- **Result, the caret's blink on** (default Firefox, weather off), reply →
+  the commit with the text, median / p90, round 1, round 2:
+
+  | Scene | base | `map-2d` |
+  |---|---|---|
+  | Unprompted, text only | 14.4 / 26.7, 16.4 / 26.7 | **7.1 / 16.9, 7.2 / 17.8** |
+  | Unprompted, map moves | 15.5 / 22.8, 17.6 / 26.7 | **7.8 / 19.6, 8.0 / 17.8** |
+
+  As predicted for `map-2d` (the slow tenth is the replies that come
+  just after a blink's paint). The base is faster with the blink on than
+  off (14–17 against 26): the blink's paints leave the compositor on
+  vsync for a part of the time, and on vsync the base does not pay the
+  cold start. kitty in the series: 6.4 / 10.9, 6.4 / 10.4.
+- **Result, the worker drawing at once** (`map-2d,map-timeout` against
+  `map-2d`; text, then the map's picture, median ms):
+
+  | | `map-2d` | with `map-timeout` |
+  |---|---|---|
+  | Firefox | 7.2–7.3, map 42.7–42.8 | 7.1–7.2, map 42.8 |
+  | Firefox `frame_rate` 0 | 7.9–8.1, map 14.4–14.8 | 7.8, map 13.9–14.3 |
+  | Chromium | 10.1–10.2, map 19.1–20.0 | 10.0–10.2, map 19.7–20.3 |
+
+  No gain (prediction right for Firefox, wrong for the other two). The
+  map's second paint takes the frames after the text's whatever the
+  worker does. Closed.
+- **The map is drawn on the page** in the measured window: the canvas read
+  back as 1000 × 760 px at 500 CSS px wide (DPR 2), about 5150 colours in
+  the sample, 122 frames received for 122 drawn, Firefox and Chromium.
+
+### Owner's direction, 2026-12-04 23:00
+
+"Text is always more important than the map." So the swap (text 26 → 7,
+the map's picture 4 → 42 ms in default Firefox) is taken. `map-2d` goes to
+a build agent as the one path for every browser: ADR 0190.
+
 ## Dead ends (do not try again)
 
 | What | Numbers | Why it is closed |
@@ -325,6 +399,7 @@ animation kept alive (idea 12's probe). 44 runs, two shuffled rounds.
 | A compositor-only animation kept alive so the compositor stays on vsync (idea 12's probe) | M4: 28.1 / 34.2, 27.3 / 33.9 against 26.4, 26.3 (and 6.8 with the map's canvas fixed) | On vsync the page's tick and the composite each wait for a vsync |
 | The map's frames into a `bitmaprenderer` canvas | M4: 8.7–8.8 against 6.8 for a 2D canvas; `frame_rate` 0 9.3 against 7.3 | 2 ms slower per paint than a 2D canvas in Firefox |
 | The character card's noise texture (an SVG data URI the profiler saw rasterised 8 times per text paint) switched off | M5: 6.8 / 7.8, 6.8 / 7.8 against 6.8 / 7.6, 6.6 / 7.7 | No difference |
+| With `map-2d`, the worker drawing from a 0 ms timer instead of its rAF, to get the map's picture out sooner | M6: the map's picture 42.8 against 42.7–42.8 (Firefox), 13.9–14.3 against 14.4–14.8 (`frame_rate` 0), 19.7–20.3 against 19.1–20.0 (Chromium) | The wait is the page's second paint, not the worker |
 
 ## Test guide (owner)
 

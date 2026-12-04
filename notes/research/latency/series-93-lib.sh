@@ -55,7 +55,7 @@ defaults_json() {
 # all-on, all-off, minus-<pane> (that one off), only-<pane> (the other three off).
 SIDE_PANES="character group comm map"
 state_filter() {
-  local f='.appearance.cursorBlink=false | .weather.enabled=false' p
+  local f=".appearance.cursorBlink=$([ "$WC_BLINK" = on ] && echo true || echo false) | .weather.enabled=false" p
   for p in $SIDE_PANES; do
     case $1 in
       all-on) ;;
@@ -84,7 +84,7 @@ pre_script() {
   echo "return new Promise((res, rej) => { const o = indexedDB.open('webcockpit'); o.onerror = () => rej(o.error); o.onsuccess = () => { const db = o.result; const tx = db.transaction('settings', 'readwrite'); tx.objectStore('settings').put($rec, 'main'); tx.oncomplete = () => { db.close(); res('settings stored'); }; tx.onerror = () => rej(tx.error); }; });"
 }
 # WC_VERIFY: what the page shows of the settings (blink, weather, the panes with a width).
-VERIFY_PAGE='return { blink: document.documentElement.dataset.cursorBlink ?? null, weather: document.querySelector(".wc-cockpit")?.hasAttribute("data-weather") ?? null, weatherLayers: document.querySelectorAll(".wc-weather-layer:not([hidden])").length, panes: [...document.querySelectorAll(".wc-pane")].filter((p) => p.offsetWidth > 0).map((p) => p.className.replace(/wc-pane-?/g, "").trim()).join(","), trial: window.__wcTrial ? { flags: window.__wcTrial.flags, mapPosts: window.__wcTrial.mapPosts, mapFrames: window.__wcTrial.mapFrames, mapRenderRequests: window.__wcTrial.mapRenderRequests, outFlushes: window.__wcTrial.outFlushes } : null }'
+VERIFY_PAGE='return { blink: document.documentElement.dataset.cursorBlink ?? null, weather: document.querySelector(".wc-cockpit")?.hasAttribute("data-weather") ?? null, weatherLayers: document.querySelectorAll(".wc-weather-layer:not([hidden])").length, panes: [...document.querySelectorAll(".wc-pane")].filter((p) => p.offsetWidth > 0).map((p) => p.className.replace(/wc-pane-?/g, "").trim()).join(","), trial: window.__wcTrial ? { flags: window.__wcTrial.flags, mapPosts: window.__wcTrial.mapPosts, mapFrames: window.__wcTrial.mapFrames, mapRenderRequests: window.__wcTrial.mapRenderRequests, outFlushes: window.__wcTrial.outFlushes, mapBitmaps: window.__wcTrial.mapBitmaps ?? null, mapPx: (() => { try { const c = document.querySelector("canvas.wc-map-canvas"); const x = c.getContext("2d"); if (!x) return null; const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; const seen = new Set(); for (let i = 0; i < d.length; i += 4 * 97) { if (d[i + 3]) n++; seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); } return { w: c.width, h: c.height, cssW: c.clientWidth, drawn: n, colours: seen.size }; } catch (e) { return String(e).slice(0, 40); } })() } : null }'
 
 # ------------------------------------------------------------------- the runs
 
@@ -115,6 +115,8 @@ run() {
   local log=$DUMPS/$name.out
   (
     export WC_PREFS="$P" WC_DUMP="$DUMPS/$name.json"
+    # WC_BLINK=on: the caret's blink stays on (the page is quiet but for the caret).
+    case " $* " in *" WC_BLINK=on "*) export WC_BLINK=on;; esac
     if [ "$M" != kitty ]; then
       export WC_VERIFY="$VERIFY_PAGE"
       if [ "$st" != - ]; then WC_PRE=$(pre_script "$(state_filter "$st")") || exit 1; export WC_PRE; fi
@@ -126,7 +128,8 @@ run() {
   ) | sed 's/   log:.*//' > "$log"
   cat "$log" >> "$OUT"
   if [ "$M" != kitty ] && [ "$st" != - ]; then
-    grep -q "\"panes\":\"$(state_panes "$st")\",\"blink\":\"off\"" "$log" || echo "# INVALID: the page does not show the pane state $st (panes \"$(state_panes "$st")\", blink off)" >> "$OUT"
+    local blink=off; case " $* " in *" WC_BLINK=on "*) blink=on;; esac
+    grep -q "\"panes\":\"$(state_panes "$st")\",\"blink\":\"$blink\"" "$log" || echo "# INVALID: the page does not show the pane state $st (panes \"$(state_panes "$st")\", blink off)" >> "$OUT"
   fi
   bad=$(bad_state); [ -z "$bad" ] || echo "# INVALID: $bad at the end of the run" >> "$OUT"
   # A client the bench left behind (a timeout): only processes that hold this series' scratch directory.
