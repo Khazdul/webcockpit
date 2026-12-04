@@ -1,0 +1,485 @@
+# series start 2026-12-04T01:08:39+01:00  Mozilla Firefox 161.0.1 / Chromium 158.0.8127.107 Arch Linux / kitty 0.51.1 / Hyprland 0.57.2 
+# 01:08:39 locked=no dpms=1 ws=9 bat=Full
+## P1 base kitty r1
+kitty sends 200 split 0 ms  battery Full  
+  surfaces (commits in the run): #40:209  sends with no commit: 0
+  send -> commit             n  200  min   1.7  p10   3.1  median   6.8  p90  11.9  max   66.8 ms
+  send -> frame shown        n  200  min   7.1  p10   9.7  median  13.3  p90  18.5  max   73.0 ms
+  commits per send: 1×191 2×9
+  damage: [0, 0, 2147483647, 2147483647]×209
+# 01:10:29 locked=no dpms=1 ws=9 bat=Full
+## P1 base tmux r1
+tmux sends 200 split 0 ms  battery Full  
+  surfaces (commits in the run): #40:204  sends with no commit: 0
+  send -> commit             n  200  min   2.5  p10   3.8  median   7.8  p90  12.3  max   20.3 ms
+  send -> frame shown        n  200  min   8.9  p10  10.2  median  14.2  p90  18.7  max   26.6 ms
+  commits per send: 1×196 2×4
+  damage: [0, 0, 2147483647, 2147483647]×204
+# 01:12:22 locked=no dpms=1 ws=9 bat=Full
+## P1 base firefox r1
+firefox sends 200 split 0 ms  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:2194  sends with no commit: 0
+  send -> DOM changed        n  200  min   1.0  p10   1.4  median   2.5  p90   4.1  max   12.8 ms
+  DOM changed -> commit      n  200  min   0.7  p10   5.0  median  12.7  p90  23.8  max   37.1 ms
+  send -> commit             n  200  min   2.2  p10   6.9  median  14.8  p90  27.8  max   43.2 ms
+  send -> frame shown        n  200  min   4.8  p10  18.1  median  28.2  p90  37.9  max   49.2 ms
+  commits per send: 1×1 2×16 3×42 4×49 5×22 6×5 7×1 8×1 16×1 18×1 19×2 20×2 21×1 22×5 23×4 24×7 25×4 26×5 27×8 28×3 29×1 30×4 31×3 32×3 33×1 34×6 35×1 36×1
+  damage: [0, 170, 3456, 1944]×1816  [0, 0, 3456, 2114]×378
+# 01:14:14 locked=no dpms=1 ws=9 bat=Full
+## P1 base chromium r1
+chromium sends 200 split 0 ms  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #34:2518  sends with no commit: 0
+  send -> DOM changed        n  200  min   3.4  p10   6.7  median   9.2  p90  14.1  max   28.9 ms
+  DOM changed -> commit      n  200  min   1.9  p10   4.4  median   6.4  p90   9.5  max   15.2 ms
+  send -> commit             n  200  min   8.6  p10  12.5  median  15.8  p90  23.0  max   37.0 ms
+  send -> frame shown        n  200  min  17.3  p10  21.7  median  25.7  p90  35.2  max   46.1 ms
+  commits per send: 1×1 2×12 3×21 4×50 5×36 6×5 8×1 10×1 18×2 19×5 20×3 21×4 22×2 23×3 24×8 25×3 26×3 27×7 28×3 29×3 30×7 31×2 32×3 33×4 34×5 35×5 36×1
+  damage: 
+# 01:16:07 locked=no dpms=1 ws=9 bat=Full
+## P1 base kitty r2
+kitty sends 200 split 0 ms  battery Full  
+  surfaces (commits in the run): #40:203  sends with no commit: 0
+  send -> commit             n  200  min   1.7  p10   2.8  median   7.2  p90  11.2  max   62.7 ms
+  send -> frame shown        n  200  min   7.5  p10   9.3  median  13.5  p90  17.6  max   69.5 ms
+  commits per send: 1×197 2×3
+  damage: [0, 0, 2147483647, 2147483647]×203
+# 01:17:56 locked=no dpms=1 ws=9 bat=Full
+## P1 base tmux r2
+tmux sends 200 split 0 ms  battery Full  
+  surfaces (commits in the run): #40:203  sends with no commit: 0
+  send -> commit             n  200  min   1.7  p10   3.9  median   7.8  p90  12.2  max   32.7 ms
+  send -> frame shown        n  200  min   7.4  p10  10.0  median  14.1  p90  18.4  max   39.2 ms
+  commits per send: 1×197 2×3
+  damage: [0, 0, 2147483647, 2147483647]×203
+# 01:19:49 locked=no dpms=1 ws=9 bat=Full
+## P1 base firefox r2
+firefox sends 200 split 0 ms  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:2279  sends with no commit: 0
+  send -> DOM changed        n  200  min   0.0  p10   0.4  median   1.6  p90   3.6  max   14.7 ms
+  DOM changed -> commit      n  200  min   0.4  p10   3.0  median  11.0  p90  21.8  max   31.4 ms
+  send -> commit             n  200  min   1.0  p10   3.8  median  13.2  p90  24.4  max   34.1 ms
+  send -> frame shown        n  200  min   6.1  p10  16.8  median  26.6  p90  36.5  max   41.2 ms
+  commits per send: 2×15 3×49 4×37 5×25 6×6 7×1 13×1 18×2 19×5 20×4 21×5 22×4 23×4 24×6 25×4 26×3 27×4 28×2 30×4 31×2 32×3 33×2 34×5 35×4 36×2 60×1
+  damage: [0, 170, 3456, 1944]×1906  [0, 0, 3456, 2114]×373
+# 01:21:40 locked=no dpms=1 ws=9 bat=Full
+## P1 base chromium r2
+chromium sends 200 split 0 ms  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #34:3013  sends with no commit: 0
+  send -> DOM changed        n  200  min   3.2  p10   6.3  median   9.2  p90  13.9  max   27.8 ms
+  DOM changed -> commit      n  200  min   0.3  p10   4.4  median   6.4  p90   9.0  max   15.0 ms
+  send -> commit             n  200  min   7.1  p10  12.3  median  15.9  p90  22.0  max   35.1 ms
+  send -> frame shown        n  200  min  15.9  p10  21.1  median  25.3  p90  32.7  max   39.8 ms
+  commits per send: 2×7 3×22 4×44 5×25 6×6 18×2 19×6 20×6 21×6 22×5 23×4 24×8 25×4 26×6 27×5 28×5 29×2 30×7 31×4 32×10 33×8 34×5 35×3
+  damage: 
+# 01:23:32 locked=no dpms=1 ws=9 bat=Full
+## P2 gmcp firefox
+firefox sends 200 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:2002  sends with no commit: 0
+  send -> DOM changed        n  200  min   0.9  p10   1.4  median   3.1  p90   5.0  max   15.3 ms
+  DOM changed -> commit      n  200  min   0.0  p10   3.6  median  10.1  p90  24.7  max   30.2 ms
+  send -> commit             n  200  min   2.7  p10   6.6  median  13.2  p90  29.3  max   34.4 ms
+  send -> frame shown        n  200  min   6.6  p10  17.7  median  27.2  p90  37.8  max   46.0 ms
+  commits per send: 2×15 3×49 4×43 5×27 6×10 7×1 10×2 17×1 19×2 20×3 21×3 22×2 23×5 24×7 25×1 26×1 27×8 28×1 29×3 30×4 31×2 32×1 33×2 34×1 35×3 36×2 45×1
+  damage: [0, 170, 3456, 1944]×1628  [0, 0, 3456, 2114]×374
+# 01:25:24 locked=no dpms=1 ws=9 bat=Full
+## P2 gmcp chromium
+chromium sends 200 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #34:3377  sends with no commit: 0
+  send -> DOM changed        n  200  min   2.1  p10   3.3  median   4.7  p90   6.5  max   19.2 ms
+  DOM changed -> commit      n  200  min   0.0  p10   1.7  median   8.2  p90  14.3  max   16.4 ms
+  send -> commit             n  200  min   4.1  p10   7.4  median  12.7  p90  19.7  max   34.6 ms
+  send -> frame shown        n  200  min  11.6  p10  18.3  median  25.7  p90  36.6  max   51.9 ms
+  commits per send: 2×2 3×10 4×31 5×33 6×14 7×2 15×1 18×8 19×1 20×7 21×5 22×6 23×6 24×3 25×4 26×8 27×8 28×4 29×6 30×7 31×12 32×5 33×5 34×5 35×6 36×1
+  damage: 
+# 01:27:16 locked=no dpms=1 ws=9 bat=Full
+## P3 split8 kitty
+kitty sends 200 split 8 ms  battery Full  
+  surfaces (commits in the run): #40:366  sends with no commit: 0
+  send -> commit             n  200  min   1.4  p10   3.1  median   7.1  p90  11.6  max   47.7 ms
+  send -> frame shown        n  200  min   7.5  p10   9.6  median  13.5  p90  18.2  max   53.9 ms
+  commits per send: 1×34 2×166
+  damage: [0, 0, 2147483647, 2147483647]×366
+# 01:29:09 locked=no dpms=1 ws=9 bat=Full
+## P3 split8 firefox
+firefox sends 200 split 8 ms  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:2003  sends with no commit: 0
+  send -> DOM changed        n  200  min   1.1  p10   1.4  median   2.6  p90   4.2  max   34.0 ms
+  DOM changed -> commit      n  200  min   0.1  p10   5.7  median  13.9  p90  24.1  max   30.0 ms
+  send -> commit             n  200  min   1.7  p10   8.4  median  16.2  p90  26.8  max   40.0 ms
+  send -> frame shown        n  200  min   8.4  p10  16.3  median  28.8  p90  37.7  max   41.7 ms
+  commits per send: 2×2 3×20 4×51 5×44 6×32 7×2 8×1 10×1 19×4 20×7 21×1 23×3 24×2 25×1 27×3 28×3 29×6 30×2 31×2 32×5 33×1 34×1 35×3 36×3
+  damage: [0, 170, 3456, 1944]×1431  [0, 0, 3456, 2114]×572
+# 01:31:04 locked=no dpms=1 ws=9 bat=Full
+## P3 split8 chromium
+chromium sends 200 split 8 ms  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #34:2613  sends with no commit: 0
+  send -> DOM changed        n  200  min   1.4  p10   2.7  median   4.1  p90   6.2  max   27.6 ms
+  DOM changed -> commit      n  200  min   0.0  p10   5.2  median   6.7  p90  10.6  max   16.3 ms
+  send -> commit             n  200  min   2.0  p10   8.3  median  11.3  p90  17.7  max   37.0 ms
+  send -> frame shown        n  200  min   8.3  p10  17.1  median  20.6  p90  30.9  max   45.8 ms
+  commits per send: 3×4 4×30 5×60 6×32 7×3 9×1 18×1 19×7 20×1 21×5 22×2 23×1 24×4 25×2 26×4 27×4 28×6 30×7 31×7 32×5 33×4 34×3 35×4 36×3
+  damage: 
+# 01:33:00 locked=no dpms=1 ws=9 bat=Full
+## P4 prefill20000 kitty
+kitty sends 200 split 0 ms prefill 20000  battery Full  
+  surfaces (commits in the run): #40:206  sends with no commit: 0
+  send -> commit             n  200  min   1.6  p10   2.6  median   6.9  p90  10.9  max   13.3 ms
+  send -> frame shown        n  200  min   7.7  p10   9.0  median  13.4  p90  17.5  max   30.1 ms
+  commits per send: 1×194 2×6
+  damage: [0, 0, 2147483647, 2147483647]×206
+# 01:34:56 locked=no dpms=1 ws=9 bat=Full
+## P4 prefill20000 firefox
+firefox sends 200 split 0 ms prefill 20000  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:2182  sends with no commit: 0
+  send -> DOM changed        n  200  min   1.2  p10   1.5  median   2.8  p90   4.6  max   14.3 ms
+  DOM changed -> commit      n  200  min   0.2  p10   3.1  median  10.3  p90  23.9  max   29.2 ms
+  send -> commit             n  200  min   2.3  p10   5.8  median  12.9  p90  27.5  max   33.7 ms
+  send -> frame shown        n  200  min   7.4  p10  17.3  median  26.8  p90  38.5  max   43.1 ms
+  commits per send: 2×18 3×39 4×43 5×30 6×4 10×2 18×3 19×5 20×2 21×3 22×1 23×5 24×11 25×3 26×7 27×4 28×3 29×1 30×1 31×3 32×3 33×5 34×2 36×2
+  damage: [0, 170, 3456, 1944]×1806  [0, 0, 3456, 2114]×376
+# 01:36:54 locked=no dpms=1 ws=9 bat=Full
+## P4 prefill20000 chromium
+chromium sends 200 split 0 ms prefill 20000  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #34:2475  sends with no commit: 0
+  send -> DOM changed        n  200  min   3.4  p10   7.1  median   9.3  p90  14.6  max   26.8 ms
+  DOM changed -> commit      n  200  min   0.3  p10   4.4  median   6.1  p90   8.7  max   14.6 ms
+  send -> commit             n  200  min   7.0  p10  12.5  median  15.9  p90  22.0  max   30.0 ms
+  send -> frame shown        n  200  min  15.4  p10  21.4  median  24.7  p90  33.7  max   39.4 ms
+  commits per send: 2×7 3×28 4×55 5×35 7×1 15×1 18×1 19×6 20×3 21×5 22×6 23×4 24×5 25×9 26×1 27×3 28×2 29×2 30×5 31×5 32×5 33×3 34×2 35×4 36×2
+  damage: 
+# 01:38:50 locked=no dpms=1 ws=9 bat=Full
+## P5 loop40 kitty
+kitty sends 150 split 0 ms loop  battery Full  
+  surfaces (commits in the run): #40:311  sends with no commit: 0
+  inject -> command on wire  n  150  min   1.3  p10   2.1  median   7.1  p90  10.8  max   85.8 ms
+  inject -> commit           n  150  min  44.1  p10  53.0  median  58.9  p90  63.4  max  159.4 ms
+  send -> commit             n  150  min   1.0  p10   3.2  median  12.1  p90  13.1  max   32.6 ms
+  send -> frame shown        n  150  min   5.4  p10   8.2  median  17.2  p90  18.3  max   37.5 ms
+  commits per send: 2×139 3×11
+  damage: [0, 0, 2147483647, 2147483647]×311
+# 01:40:28 locked=no dpms=1 ws=9 bat=Full
+## P5 loop40 firefox
+firefox sends 150 split 0 ms loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:2780  sends with no commit: 0
+  send -> DOM changed        n  150  min   1.2  p10   1.6  median   4.6  p90   9.4  max   13.5 ms
+  DOM changed -> commit      n  150  min   0.0  p10   1.4  median  11.8  p90  20.9  max   28.5 ms
+  inject -> command on wire  n  150  min   4.8  p10   7.3  median  11.0  p90  15.1  max   87.2 ms
+  inject -> commit           n  150  min  49.3  p10  52.4  median  66.2  p90  83.9  max  147.9 ms
+  send -> commit             n  150  min   1.6  p10   4.7  median  15.2  p90  29.5  max   37.0 ms
+  send -> frame shown        n  150  min  10.3  p10  18.4  median  28.9  p90  40.6  max   44.9 ms
+  commits per send: 3×1 4×16 5×45 6×9 21×1 22×1 23×3 24×4 25×4 26×6 27×6 28×4 29×6 30×3 31×4 32×4 33×10 34×4 35×4 36×7 37×4 38×3 53×1
+  damage: [0, 170, 3456, 1944]×2333  [0, 0, 3456, 2114]×447
+# 01:42:07 locked=no dpms=1 ws=9 bat=Full
+## P5 loop40 chromium
+chromium sends 150 split 0 ms loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #34:2279  sends with no commit: 0
+  send -> DOM changed        n  150  min   2.7  p10   5.4  median   8.6  p90  14.4  max   19.3 ms
+  DOM changed -> commit      n  150  min   3.5  p10   4.7  median   6.5  p90  10.1  max   15.1 ms
+  inject -> command on wire  n  150  min   4.2  p10   7.5  median  10.7  p90  14.5  max   18.7 ms
+  inject -> commit           n  150  min  57.5  p10  61.8  median  67.7  p90  73.8  max   80.8 ms
+  send -> commit             n  150  min   8.6  p10  12.1  median  16.1  p90  21.1  max   27.6 ms
+  send -> frame shown        n  150  min  12.2  p10  18.4  median  24.5  p90  33.1  max   37.1 ms
+  commits per send: 4×52 5×33 8×1 21×3 22×9 23×3 24×4 25×1 26×4 27×3 28×1 29×4 30×2 31×2 32×7 33×5 34×5 35×2 36×2 37×3 38×1 39×3
+  damage: 
+# 01:43:42 locked=no dpms=1 ws=9 bat=Full
+## D0 dev default firefox
+firefox sends 150 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:1972  sends with no commit: 0
+  send -> DOM changed        n  150  min   0.7  p10   1.0  median   2.1  p90   4.5  max   16.7 ms
+  DOM changed -> commit      n  150  min   0.1  p10   3.1  median   9.7  p90  23.3  max   28.0 ms
+  send -> commit             n  150  min   1.4  p10   4.9  median  11.4  p90  26.3  max   33.0 ms
+  send -> frame shown        n  150  min   8.0  p10  16.7  median  25.0  p90  36.6  max   42.3 ms
+  commits per send: 2×7 3×27 4×22 5×24 6×5 8×1 9×1 17×1 18×3 19×3 20×6 21×4 22×4 23×3 24×5 25×3 26×3 27×5 28×4 29×3 30×4 31×4 32×1 34×3 35×3 36×1
+  damage: [0, 170, 3456, 1944]×1689  [0, 0, 3456, 2114]×283
+# 01:45:16 locked=no dpms=1 ws=9 bat=Full
+## D1 dev weather off firefox
+firefox sends 150 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:386  sends with no commit: 0
+  send -> DOM changed        n  150  min   0.9  p10   2.0  median   3.1  p90   4.8  max   28.1 ms
+  DOM changed -> commit      n  150  min   1.3  p10   3.9  median   6.0  p90  21.7  max   25.7 ms
+  send -> commit             n  150  min   4.2  p10   7.3  median   9.9  p90  25.0  max   32.3 ms
+  send -> frame shown        n  150  min   7.1  p10  14.7  median  28.2  p90  38.3  max   44.4 ms
+  commits per send: 1×19 2×52 3×74 4×3 10×1 19×1
+  damage: [0, 0, 3456, 2114]×278  [2440, 816, 1000, 760]×103  [0, 816, 3440, 1298]×2  [0, 170, 3456, 1406]×1  [0, 170, 3456, 1536]×1  [0, 170, 3456, 1944]×1
+# 01:46:50 locked=no dpms=1 ws=9 bat=Full
+## D2 dev map off firefox
+firefox sends 150 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm","blink":"on"}
+  surfaces (commits in the run): #63:2298  sends with no commit: 0
+  send -> DOM changed        n  150  min   0.8  p10   1.2  median   2.5  p90   4.6  max    7.2 ms
+  DOM changed -> commit      n  150  min   0.3  p10   3.5  median  12.8  p90  23.9  max   30.8 ms
+  send -> commit             n  150  min   1.6  p10   5.7  median  15.4  p90  29.0  max   34.1 ms
+  send -> frame shown        n  150  min   7.9  p10  17.3  median  27.6  p90  38.1  max   44.2 ms
+  commits per send: 2×11 3×26 4×23 5×13 6×3 12×1 18×3 19×5 20×4 21×3 22×5 24×2 25×1 26×5 27×6 28×6 29×5 30×6 31×3 32×6 33×4 34×2 35×4 36×3
+  damage: [0, 170, 3456, 1944]×2013  [0, 0, 3456, 2114]×285
+# 01:48:24 locked=no dpms=1 ws=9 bat=Full
+## D3 dev all panes off firefox
+firefox sends 150 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"","blink":"on"}
+  surfaces (commits in the run): #63:1599  sends with no commit: 0
+  send -> DOM changed        n  150  min   0.2  p10   0.6  median   2.5  p90   4.9  max   11.6 ms
+  DOM changed -> commit      n  150  min   0.1  p10   3.9  median   9.4  p90  18.9  max   26.3 ms
+  send -> commit             n  150  min   0.7  p10   4.8  median  12.0  p90  22.8  max   30.3 ms
+  send -> frame shown        n  150  min   9.1  p10  17.2  median  25.3  p90  34.7  max   39.6 ms
+  commits per send: 2×11 3×33 4×32 5×23 6×5 7×1 8×2 18×1 19×2 20×1 21×5 22×2 23×3 24×1 25×2 26×2 27×1 28×3 29×4 30×1 31×3 32×4 33×1 34×1 35×2 36×4
+  damage: [0, 170, 3456, 1944]×1314  [0, 0, 3456, 2114]×285
+# 01:49:56 locked=no dpms=1 ws=9 bat=Full
+## D4 dev panes+weather off firefox
+firefox sends 150 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"","blink":"on"}
+  surfaces (commits in the run): #63:311  sends with no commit: 0
+  send -> DOM changed        n  150  min   1.0  p10   2.3  median   3.4  p90   5.5  max   26.8 ms
+  DOM changed -> commit      n  150  min   0.3  p10   3.7  median   4.8  p90  15.7  max   19.6 ms
+  send -> commit             n  150  min   2.7  p10   6.6  median   8.6  p90  19.2  max   44.8 ms
+  send -> frame shown        n  150  min   4.0  p10  11.2  median  27.3  p90  34.2  max   58.9 ms
+  commits per send: 1×23 2×118 3×8 25×1
+  damage: [0, 0, 3456, 2114]×281  [0, 0, 2147483647, 2147483647]×25  [0, 1706, 1024, 408]×2  [0, 170, 2048, 1024]×1  [0, 682, 2048, 1024]×1  [0, 1194, 2048, 920]×1
+# 01:51:30 locked=no dpms=1 ws=9 bat=Full
+## D5 dev panes+weather+blink off firefox
+firefox sends 150 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"","blink":"off"}
+  surfaces (commits in the run): #63:175  sends with no commit: 0
+  send -> DOM changed        n  150  min   0.7  p10   2.0  median   3.1  p90   5.0  max    8.6 ms
+  DOM changed -> commit      n  150  min   0.5  p10   3.9  median   4.7  p90   5.6  max   11.6 ms
+  send -> commit             n  150  min   3.5  p10   6.0  median   8.0  p90  10.3  max   16.4 ms
+  send -> frame shown        n  150  min   4.6  p10  15.0  median  28.4  p90  30.9  max   44.7 ms
+  commits per send: 1×148 3×1 24×1
+  damage: [0, 0, 3456, 2114]×147  [0, 0, 2147483647, 2147483647]×25  [0, 170, 3456, 1944]×1  [0, 682, 2048, 1024]×1  [0, 1194, 2048, 920]×1
+# 01:53:04 locked=no dpms=1 ws=9 bat=Full
+## D0 dev default chromium
+chromium sends 150 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #34:1904  sends with no commit: 0
+  send -> DOM changed        n  150  min   2.2  p10   3.5  median   4.8  p90   6.5  max   19.7 ms
+  DOM changed -> commit      n  150  min   0.1  p10   2.8  median   7.8  p90  13.0  max   16.6 ms
+  send -> commit             n  150  min   3.9  p10   6.9  median  12.6  p90  20.0  max   34.7 ms
+  send -> frame shown        n  150  min  12.7  p10  17.6  median  24.5  p90  35.3  max   48.2 ms
+  commits per send: 2×3 3×14 4×27 5×36 6×14 7×3 11×1 18×1 19×3 20×1 21×2 22×4 23×2 24×6 25×4 26×2 27×1 28×1 29×6 30×3 31×5 32×2 33×2 34×3 35×2 36×1 48×1
+  damage: 
+# 01:54:36 locked=no dpms=1 ws=9 bat=Full
+## D1 dev weather off chromium
+chromium sends 150 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #34:512  sends with no commit: 0
+  send -> DOM changed        n  150  min   2.0  p10   3.1  median   4.0  p90   6.3  max   20.1 ms
+  DOM changed -> commit      n  150  min   0.5  p10   3.0  median   5.9  p90  12.0  max   17.4 ms
+  send -> commit             n  150  min   3.6  p10   6.8  median  10.3  p90  16.6  max   35.7 ms
+  send -> frame shown        n  150  min   8.9  p10  12.5  median  17.2  p90  23.9  max   40.8 ms
+  commits per send: 1×2 2×17 3×59 4×68 5×4
+  damage: 
+# 01:56:09 locked=no dpms=1 ws=9 bat=Full
+## D2 dev map off chromium
+chromium sends 150 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm","blink":"on"}
+  surfaces (commits in the run): #34:2206  sends with no commit: 0
+  send -> DOM changed        n  150  min   1.2  p10   2.4  median   3.8  p90   6.3  max   17.0 ms
+  DOM changed -> commit      n  150  min   0.0  p10   8.3  median  11.8  p90  16.5  max   22.5 ms
+  send -> commit             n  150  min   4.0  p10  11.7  median  15.8  p90  21.8  max   27.6 ms
+  send -> frame shown        n  150  min  13.1  p10  21.7  median  26.3  p90  34.1  max   38.4 ms
+  commits per send: 2×5 3×25 4×31 5×13 6×3 7×1 9×1 17×1 18×3 19×4 20×4 21×3 22×4 23×5 24×2 25×4 26×9 27×3 29×3 30×6 31×5 32×7 33×2 34×3 35×2 36×1
+  damage: 
+# 01:57:41 locked=no dpms=1 ws=9 bat=Full
+## D3 dev all panes off chromium
+chromium sends 150 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"","blink":"on"}
+  surfaces (commits in the run): #34:2634  sends with no commit: 0
+  send -> DOM changed        n  150  min   3.5  p10   7.2  median   9.8  p90  13.6  max   25.9 ms
+  DOM changed -> commit      n  150  min   2.2  p10   4.1  median   6.2  p90   8.6  max   17.4 ms
+  send -> commit             n  150  min   7.4  p10  11.8  median  16.6  p90  20.5  max   32.6 ms
+  send -> frame shown        n  150  min  12.8  p10  19.2  median  25.6  p90  34.9  max   39.2 ms
+  commits per send: 2×3 3×9 4×33 5×18 18×6 19×3 20×7 21×9 22×3 23×2 24×2 25×6 26×3 27×5 28×7 29×2 30×2 31×7 32×10 33×4 34×5 35×3 63×1
+  damage: 
+# 01:59:14 locked=no dpms=1 ws=9 bat=Full
+## D4 dev panes+weather off chromium
+chromium sends 150 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"","blink":"on"}
+  surfaces (commits in the run): #34:407  sends with no commit: 0
+  send -> DOM changed        n  150  min   3.0  p10   6.5  median   8.2  p90  12.6  max   33.8 ms
+  DOM changed -> commit      n  150  min   3.1  p10   3.9  median   5.8  p90   7.7  max   17.9 ms
+  send -> commit             n  150  min   6.1  p10  11.1  median  14.0  p90  21.5  max   38.1 ms
+  send -> frame shown        n  150  min  10.6  p10  16.6  median  19.8  p90  28.4  max   48.2 ms
+  commits per send: 1×10 2×39 3×89 4×11 5×1
+  damage: 
+# 02:00:47 locked=no dpms=1 ws=9 bat=Full
+## D5 dev panes+weather+blink off chromium
+chromium sends 150 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"","blink":"off"}
+  surfaces (commits in the run): #34:270  sends with no commit: 0
+  send -> DOM changed        n  150  min   3.7  p10   6.4  median   8.1  p90  10.8  max   27.2 ms
+  DOM changed -> commit      n  150  min   3.4  p10   4.1  median   5.4  p90   7.2  max   17.7 ms
+  send -> commit             n  150  min   7.8  p10  11.3  median  13.6  p90  17.8  max   34.4 ms
+  send -> frame shown        n  150  min  13.8  p10  17.1  median  19.8  p90  23.5  max   39.4 ms
+  commits per send: 1×36 2×109 3×5
+  damage: 
+# 02:02:19 locked=no dpms=1 ws=9 bat=Full
+## P1 base kitty r3
+kitty sends 200 split 0 ms gmcp  battery Full  
+  surfaces (commits in the run): #40:207  sends with no commit: 0
+  send -> commit             n  200  min   1.8  p10   3.6  median   7.6  p90  12.2  max   61.0 ms
+  send -> frame shown        n  200  min   7.3  p10   9.9  median  14.0  p90  18.7  max   67.1 ms
+  commits per send: 1×193 2×7
+  damage: [0, 0, 2147483647, 2147483647]×207
+# 02:04:10 locked=no dpms=1 ws=9 bat=Full
+# series end 2026-12-04T02:04:10+01:00
+## default-1 locked=no
+firefox sends 200 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  send -> DOM changed        n  200  min   1.5  p10   1.8  median   3.4  p90   5.2  max   13.0 ms
+  DOM changed -> commit      n  200  min   0.0  p10   3.9  median  12.0  p90  24.9  max   32.0 ms
+  send -> commit             n  200  min   2.0  p10   7.0  median  15.0  p90  29.2  max   36.4 ms
+  send -> frame shown        n  200  min   5.1  p10  17.5  median  28.3  p90  38.0  max   43.9 ms
+  commits per send: 1×1 2×10 3×45 4×37 5×27 6×6 8×2 17×1 18×2 19×3 20×3 21×6 22×4 23×12 24×2 25×4 26×2 27×2 28×4 29×1 30×4 31×2 32×4 33×4 34×7 35×3 36×2
+  damage: [0, 170, 3456, 1944]×2032  [0, 0, 3456, 2114]×382
+## blinkoff-1 locked=no
+firefox sends 200 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  send -> DOM changed        n  200  min   0.3  p10   0.7  median   1.8  p90   3.3  max    5.2 ms
+  DOM changed -> commit      n  200  min   0.1  p10   3.0  median   9.8  p90  23.3  max   37.3 ms
+  send -> commit             n  200  min   0.8  p10   4.2  median  11.0  p90  26.4  max   39.6 ms
+  send -> frame shown        n  200  min   2.3  p10  15.4  median  26.1  p90  35.3  max   49.8 ms
+  commits per send: 1×2 2×53 3×43 4×31 5×3 13×1 18×1 19×2 20×1 21×5 22×6 23×1 24×6 25×2 26×4 27×7 28×3 29×2 30×6 31×4 32×5 33×3 34×4 35×4 36×1
+  damage: [0, 170, 3456, 1944]×2033  [0, 0, 3456, 2114]×200
+## default-2 locked=no
+firefox sends 200 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  send -> DOM changed        n  200  min   0.7  p10   1.0  median   2.5  p90   4.1  max   15.3 ms
+  DOM changed -> commit      n  200  min   0.1  p10   2.5  median  10.3  p90  24.5  max   36.8 ms
+  send -> commit             n  200  min   1.2  p10   4.8  median  12.9  p90  27.7  max   42.2 ms
+  send -> frame shown        n  200  min   8.0  p10  16.8  median  26.0  p90  36.6  max   51.9 ms
+  commits per send: 1×1 2×12 3×39 4×50 5×34 6×4 7×1 9×1 18×1 19×4 20×1 21×6 22×5 23×1 24×3 25×2 26×3 27×3 28×3 29×7 30×3 31×5 32×1 33×5 34×1 35×3 36×1
+  damage: [0, 170, 3456, 1944]×1738  [0, 0, 3456, 2114]×377
+## blinkoff-2 locked=no
+firefox sends 200 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  send -> DOM changed        n  200  min   0.7  p10   1.1  median   1.9  p90   3.8  max    7.2 ms
+  DOM changed -> commit      n  200  min   0.1  p10   2.1  median   7.4  p90  21.2  max   30.3 ms
+  send -> commit             n  200  min   1.3  p10   3.7  median   9.7  p90  23.8  max   32.4 ms
+  send -> frame shown        n  200  min   5.4  p10  15.4  median  23.8  p90  33.7  max   40.0 ms
+  commits per send: 1×1 2×33 3×30 4×22 6×3 10×1 17×3 18×5 19×6 20×2 21×9 22×5 23×8 24×3 25×3 26×5 27×6 28×9 29×12 30×3 31×6 32×10 33×6 34×3 35×5 36×1
+  damage: [0, 170, 3456, 1944]×3007  [0, 0, 3456, 2114]×200
+## blinkoff-weatheroff locked=no
+firefox sends 200 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  send -> DOM changed        n  200  min   0.4  p10   1.6  median   2.6  p90   4.0  max    8.7 ms
+  DOM changed -> commit      n  200  min   1.4  p10   4.3  median   5.2  p90   6.2  max   30.2 ms
+  send -> commit             n  200  min   3.8  p10   6.8  median   8.0  p90  10.1  max   33.3 ms
+  send -> frame shown        n  200  min   7.7  p10  14.2  median  27.7  p90  30.1  max   45.1 ms
+  commits per send: 1×7 2×191 5×1 22×1
+  damage: [2440, 816, 1000, 760]×216  [0, 0, 3456, 2114]×197  [0, 170, 3456, 1944]×2  [0, 170, 3456, 1536]×1
+## loop firefox default locked=no
+firefox sends 150 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  send -> DOM changed        n  150  min   1.2  p10   1.7  median   4.0  p90   7.8  max   10.0 ms
+  DOM changed -> commit      n  150  min   0.1  p10   2.0  median  13.3  p90  22.6  max   30.9 ms
+  inject -> command on wire  n  150  min   4.8  p10   6.8  median  10.9  p90  15.3  max   17.6 ms
+  inject -> commit           n  150  min  49.3  p10  53.5  median  67.3  p90  82.2  max   89.6 ms
+  send -> commit             n  150  min   1.6  p10   4.6  median  16.3  p90  28.5  max   33.3 ms
+  send -> frame shown        n  150  min  12.0  p10  18.5  median  29.2  p90  38.8  max   48.7 ms
+  commits per send: 4×15 5×40 6×22 7×4 19×1 20×1 21×3 22×9 23×3 24×3 25×4 26×5 27×4 28×4 29×3 31×3 32×4 33×2 34×2 35×4 36×5 37×3 38×4 39×2
+  damage: [0, 170, 3456, 1944]×1979  [0, 0, 3456, 2114]×448
+## loop firefox quiet locked=no
+firefox sends 150 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  send -> DOM changed        n  150  min   2.1  p10   4.2  median   8.7  p90  10.7  max   16.9 ms
+  DOM changed -> commit      n  150  min   0.8  p10   1.3  median  12.6  p90  21.7  max   26.0 ms
+  inject -> command on wire  n  150  min   5.4  p10  11.0  median  12.7  p90  14.8  max   17.6 ms
+  inject -> commit           n  150  min  57.9  p10  63.4  median  70.1  p90  84.0  max   87.2 ms
+  send -> commit             n  150  min   6.3  p10  10.5  median  17.2  p90  29.7  max   33.5 ms
+  send -> frame shown        n  150  min  21.0  p10  25.5  median  31.3  p90  42.4  max   44.4 ms
+  commits per send: 1×1 2×2 3×79 4×66 5×1 29×1
+  damage: [0, 0, 3456, 2114]×439  [2440, 816, 1000, 760]×95  [0, 816, 3440, 1298]×5  [0, 170, 3456, 1536]×2  [0, 170, 3456, 1406]×1  [0, 682, 3440, 1432]×1
+## firefox quiet r2 locked=no
+firefox sends 200 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  send -> DOM changed        n  200  min   2.0  p10   2.8  median   3.7  p90   5.2  max    8.3 ms
+  DOM changed -> commit      n  200  min   2.0  p10   3.6  median   4.3  p90   5.4  max   36.7 ms
+  send -> commit             n  200  min   4.8  p10   7.0  median   8.0  p90  10.3  max   40.5 ms
+  send -> frame shown        n  200  min   7.4  p10  13.5  median  28.2  p90  30.0  max   52.4 ms
+  commits per send: 1×8 2×191 27×1
+  damage: [2440, 816, 1000, 760]×217  [0, 0, 3456, 2114]×197  [0, 170, 3456, 1944]×2  [0, 170, 3456, 1536]×1
+## chromium quiet locked=no
+chromium sends 200 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  send -> DOM changed        n  200  min   1.7  p10   3.1  median   3.9  p90   5.9  max   35.4 ms
+  DOM changed -> commit      n  200  min   1.6  p10   2.9  median   5.8  p90  11.2  max   17.1 ms
+  send -> commit             n  200  min   3.5  p10   6.5  median   9.9  p90  15.1  max   48.7 ms
+  send -> frame shown        n  200  min   9.9  p10  13.8  median  17.4  p90  22.8  max   56.0 ms
+  commits per send: 1×13 2×81 3×97 4×9
+  damage: 
+## loop chromium quiet locked=no
+chromium sends 150 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  send -> DOM changed        n  150  min   1.8  p10   3.8  median   5.3  p90   9.0  max   31.7 ms
+  DOM changed -> commit      n  150  min   0.1  p10   2.6  median   3.6  p90  12.0  max   19.1 ms
+  inject -> command on wire  n  150  min   3.2  p10   6.9  median   9.3  p90  11.2  max   13.5 ms
+  inject -> commit           n  150  min  49.4  p10  55.8  median  59.6  p90  70.5  max   89.9 ms
+  send -> commit             n  150  min   3.9  p10   7.0  median   9.1  p90  21.0  max   39.7 ms
+  send -> frame shown        n  150  min  11.0  p10  13.3  median  15.6  p90  26.7  max   48.2 ms
+  commits per send: 2×1 3×37 4×108 5×4
+  damage: 
+## loop kitty locked=no
+kitty sends 150 split 0 ms loop  battery Full  
+  inject -> command on wire  n  150  min   0.7  p10   2.3  median   7.2  p90  10.9  max   23.3 ms
+  inject -> commit           n  150  min  42.9  p10  53.3  median  58.9  p90  63.1  max   96.1 ms
+  send -> commit             n  150  min   0.9  p10   3.5  median  11.9  p90  12.8  max   33.0 ms
+  send -> frame shown        n  150  min   5.0  p10   8.8  median  17.1  p90  17.9  max   37.9 ms
+  commits per send: 1×1 2×137 3×12
+  damage: [0, 0, 2147483647, 2147483647]×311
+## loop firefox quiet delay 120 locked=no
+firefox sends 120 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  send -> DOM changed        n  120  min   1.6  p10   2.5  median   3.8  p90   5.3  max    9.2 ms
+  DOM changed -> commit      n  120  min   3.2  p10   7.1  median  11.4  p90  19.1  max   31.1 ms
+  inject -> command on wire  n  120  min   6.0  p10  10.7  median  12.5  p90  15.3  max   18.2 ms
+  inject -> commit           n  120  min 138.0  p10 145.4  median 148.3  p90 157.9  max  174.8 ms
+  send -> commit             n  120  min   7.4  p10  11.1  median  15.3  p90  23.8  max   38.0 ms
+  send -> frame shown        n  120  min  23.0  p10  27.1  median  29.6  p90  36.0  max   41.4 ms
+  commits per send: 1×1 3×90 4×28 25×1
+  damage: [0, 0, 3456, 2114]×349  [2440, 816, 1000, 760]×50  [0, 816, 3440, 1298]×5  [0, 170, 3456, 1536]×2  [0, 170, 3456, 1406]×1  [0, 682, 3440, 1432]×1
+## loop firefox quiet delay 300 locked=no
+firefox sends 120 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  send -> DOM changed        n  120  min   0.9  p10   1.8  median   3.2  p90   4.8  max    7.8 ms
+  DOM changed -> commit      n  120  min   2.8  p10   3.7  median   4.9  p90   5.8  max   26.3 ms
+  inject -> command on wire  n  120  min   5.7  p10  10.7  median  12.7  p90  15.5  max   19.1 ms
+  inject -> commit           n  120  min 313.6  p10 319.2  median 322.9  p90 326.1  max  345.1 ms
+  send -> commit             n  120  min   4.3  p10   6.6  median   8.1  p90  10.3  max   29.3 ms
+  send -> frame shown        n  120  min   7.7  p10  11.7  median  14.4  p90  21.7  max   40.5 ms
+  commits per send: 2×1 3×4 4×113 5×1 30×1
+  damage: [0, 0, 3456, 2114]×349  [2440, 816, 1000, 760]×143  [0, 816, 3440, 1298]×5  [0, 170, 3456, 1536]×2  [0, 170, 3456, 1406]×1  [0, 682, 3440, 1432]×1
+## loop firefox quiet delay 40 locked=no
+firefox sends 120 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  send -> DOM changed        n  120  min   2.5  p10   4.3  median   8.4  p90  12.1  max   18.5 ms
+  DOM changed -> commit      n  120  min   0.5  p10   1.0  median  13.0  p90  21.0  max   25.6 ms
+  inject -> command on wire  n  120  min   4.7  p10   9.8  median  13.3  p90  15.8  max   18.3 ms
+  inject -> commit           n  120  min  57.6  p10  62.9  median  71.6  p90  84.1  max   87.8 ms
+  send -> commit             n  120  min   4.5  p10  10.3  median  18.0  p90  29.1  max   35.6 ms
+  send -> frame shown        n  120  min  18.2  p10  25.4  median  32.1  p90  41.9  max   45.2 ms
+  commits per send: 1×1 2×4 3×64 4×50 29×1
+  damage: [0, 0, 3456, 2114]×349  [2440, 816, 1000, 760]×76  [0, 816, 3440, 1298]×5  [0, 170, 3456, 1536]×2  [0, 170, 3456, 1406]×1  [0, 682, 3440, 1432]×1
+## loop firefox default delay 300 locked=no
+firefox sends 120 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  send -> DOM changed        n  120  min   1.0  p10   1.5  median   2.7  p90   4.7  max    8.3 ms
+  DOM changed -> commit      n  120  min   0.4  p10   4.2  median  12.1  p90  24.6  max   28.3 ms
+  inject -> command on wire  n  120  min   6.6  p10   7.7  median  12.1  p90  15.0  max   88.0 ms
+  inject -> commit           n  120  min 313.5  p10 317.8  median 326.2  p90 341.9  max  393.8 ms
+  send -> commit             n  120  min   2.6  p10   7.1  median  13.8  p90  27.9  max   32.2 ms
+  send -> frame shown        n  120  min   7.4  p10  15.6  median  27.1  p90  37.8  max   42.6 ms
+  commits per send: 4×3 5×18 6×31 7×26 8×3 30×1 36×1 37×2 38×3 40×3 41×5 42×1 43×2 44×2 46×4 47×3 48×1 49×3 50×3 51×2 53×3
+  damage: [0, 170, 3456, 1944]×1866  [0, 0, 3456, 2114]×358
+## syncflush loop firefox quiet delay 40 locked=no
+firefox sends 150 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  send -> DOM changed        n  150  min   2.3  p10   4.8  median   7.1  p90   9.0  max   16.2 ms
+  DOM changed -> commit      n  150  min   0.1  p10   4.0  median  16.4  p90  24.1  max   41.1 ms
+  inject -> command on wire  n  150  min   7.1  p10   9.8  median  12.6  p90  15.8  max   18.8 ms
+  inject -> commit           n  150  min  57.9  p10  62.6  median  77.7  p90  86.2  max  109.9 ms
+  send -> commit             n  150  min   6.0  p10  10.0  median  23.8  p90  31.5  max   57.3 ms
+  send -> frame shown        n  150  min  20.4  p10  25.7  median  36.3  p90  42.6  max   57.5 ms
+  commits per send: 2×9 3×90 4×50 29×1
+  damage: [0, 0, 3456, 2114]×439  [2440, 816, 1000, 760]×78  [0, 816, 3440, 1298]×5  [0, 170, 3456, 1536]×2  [0, 170, 3456, 1406]×1  [0, 682, 3440, 1432]×1
+## syncflush loop firefox default delay 40 locked=no
+firefox sends 150 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  send -> DOM changed        n  150  min   2.0  p10   2.5  median   3.7  p90   7.4  max   14.6 ms
+  DOM changed -> commit      n  150  min   0.0  p10   1.4  median  11.2  p90  19.9  max   28.8 ms
+  inject -> command on wire  n  150  min   6.2  p10   7.2  median   9.4  p90  13.7  max   51.9 ms
+  inject -> commit           n  150  min  51.5  p10  54.7  median  64.3  p90  78.2  max  107.9 ms
+  send -> commit             n  150  min   3.4  p10   5.2  median  14.7  p90  24.4  max   39.0 ms
+  send -> frame shown        n  150  min   9.8  p10  18.7  median  28.2  p90  35.7  max   46.0 ms
+  commits per send: 3×2 4×7 5×14 6×3 7×1 20×2 21×7 22×5 23×1 24×4 25×11 26×9 27×7 28×6 29×5 30×3 31×9 32×13 33×10 34×8 35×5 36×5 37×5 38×6 39×1 53×1
+  damage: [0, 170, 3456, 1944]×3398  [0, 0, 3456, 2114]×447
+## syncflush firefox default passive locked=no
+firefox sends 200 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  send -> DOM changed        n  200  min   2.5  p10   3.0  median   5.1  p90   7.7  max   13.7 ms
+  DOM changed -> commit      n  200  min   0.9  p10   3.3  median  13.9  p90  24.2  max   34.9 ms
+  send -> commit             n  200  min   3.9  p10   8.5  median  18.6  p90  30.1  max   42.2 ms
+  send -> frame shown        n  200  min   8.6  p10  20.1  median  30.1  p90  38.7  max   53.0 ms
+  commits per send: 2×14 3×49 4×45 5×27 6×6 7×2 17×2 19×1 20×8 21×1 22×2 23×6 24×5 25×4 26×2 27×4 28×1 29×2 30×2 32×6 33×3 34×3 35×4 36×1
+  damage: [0, 170, 3456, 1944]×1687  [0, 0, 3456, 2114]×379
+## syncflush loop chromium default delay 40 locked=no
+chromium sends 150 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  send -> DOM changed        n  150  min   4.1  p10   6.5  median   9.2  p90  12.0  max   15.1 ms
+  DOM changed -> commit      n  150  min   0.1  p10   0.8  median   8.2  p90  14.9  max   16.8 ms
+  inject -> command on wire  n  150  min   3.8  p10   8.7  median  11.9  p90  16.0  max   18.6 ms
+  inject -> commit           n  150  min  53.7  p10  60.9  median  69.7  p90  79.0  max   83.0 ms
+  send -> commit             n  150  min   4.8  p10  10.0  median  17.5  p90  24.5  max   28.7 ms
+  send -> frame shown        n  150  min  12.4  p10  23.2  median  32.5  p90  41.6  max   45.9 ms
+  commits per send: 3×1 4×17 5×15 6×6 14×1 18×1 21×3 22×5 23×3 24×7 25×11 26×6 27×9 28×7 29×5 30×5 31×4 32×10 33×7 34×6 35×5 36×7 37×5 38×4
+  damage: 

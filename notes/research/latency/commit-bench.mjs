@@ -13,6 +13,14 @@
 // After the commit both clients share the same path to the screen.
 //
 // split=N sends the reply in two halves N ms apart (a reply in two TCP segments).
+// WC_GMCP=1 (browsers): each reply carries Room.Info (the next room of map-demo.log)
+//   and Char.Vitals in the same frame, as a real `look` or step does.
+// WC_PREFILL=N: N lines of scrollback before the measured sends.
+// WC_LOOP=1: the whole loop without the network: `l` + Enter is injected into the
+//   client (kitty's remote control socket; Marionette / DevTools key events), the
+//   server answers WC_DELAY ms (default 40, a round trip) after the command arrives.
+//   Adds inject -> command on the wire.
+//   The injection skips the compositor's input path in all three clients.
 // firefox: Marionette (port 2828) swaps the page's WebSocket for the loopback one
 // before Enter MUME; the server logs in with GMCP like bench/feeds.ts loginLog.
 import { spawn } from 'node:child_process';
@@ -60,21 +68,36 @@ function gmcpLogin() {
   const demo = fs.readFileSync(path.join(fixtures, 'gmcp-demo.log'), 'utf8').split('\n');
   const out = [Buffer.from([IAC, 251, 201])]; // WILL GMCP
   for (const w of ['Comm.Channel.List', 'Char.Name', 'Char.StatusVars', 'Char.Vitals', 'Group.Set']) {
-    const l = demo.find((x) => x.includes(` GMCP ${w} `));
-    if (l) out.push(Buffer.concat([Buffer.from([IAC, 250, 201]), Buffer.from(l.slice(l.indexOf(' GMCP ') + 6)), Buffer.from([IAC, 240])]));
+    // A log line is `<µs> ESC GMCP <package> <json>`.
+    const l = demo.find((x) => x.includes(`GMCP ${w} `));
+    if (!l) throw new Error(`no ${w} in gmcp-demo.log`);
+    out.push(Buffer.concat([Buffer.from([IAC, 250, 201]), Buffer.from(l.slice(l.indexOf('GMCP ') + 5)), Buffer.from([IAC, 240])]));
   }
   return out;
 }
 
+const gmcpFrame = (text) => Buffer.concat([Buffer.from([IAC, 250, 201]), Buffer.from(text), Buffer.from([IAC, 240])]);
+const GMCP = process.env.WC_GMCP ? (() => {
+  const rooms = fs.readFileSync(path.join(fixtures, 'map-demo.log'), 'utf8').split('\n').filter((l) => l.includes('GMCP Room.Info ')).map((l) => l.slice(l.indexOf('GMCP ') + 5));
+  const vit = fs.readFileSync(path.join(fixtures, 'gmcp-demo.log'), 'utf8').split('\n').find((l) => l.includes('GMCP Char.Vitals '));
+  const vitals = vit.slice(vit.indexOf('GMCP ') + 5);
+  if (!rooms.length) throw new Error('no Room.Info in map-demo.log');
+  return (k) => Buffer.concat([gmcpFrame(rooms[k % rooms.length]), gmcpFrame(vitals.replace(/"mp":\d+/, `"mp":${100 + (k % 30)}`))]);
+})() : null;
+const LOOP = !!process.env.WC_LOOP;
+const PREFILL = Number(process.env.WC_PREFILL ?? 0);
+let onCommand = null; // loop mode: called once when the next client bytes arrive
+
 // ---------------------------------------------------------------- the server
 
+let isWs = false;
 let write = null; // (Buffer) => void, once a client is connected
 let connected;
 const whenConnected = new Promise((r) => (connected = r));
 
 const tcp = net.createServer((s) => {
   s.setNoDelay(true);
-  s.on('data', () => {});
+  s.on('data', () => { const f = onCommand; onCommand = null; f?.(); });
   s.on('error', () => {});
   s.write(Buffer.concat([Buffer.from('Welcome to the bench.\r\n'), PROMPT]));
   write = (b) => s.write(b);
@@ -85,7 +108,7 @@ tcp.listen(TCP_PORT, '127.0.0.1');
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const wsFrame = (b) => {
   const n = b.length;
-  const head = n < 126 ? Buffer.from([0x82, n]) : Buffer.from([0x82, 126, n >> 8, n & 255]);
+  const head = n < 126 ? Buffer.from([0x82, n]) : n < 65536 ? Buffer.from([0x82, 126, n >> 8, n & 255]) : Buffer.concat([Buffer.from([0x82, 127, 0, 0, 0, 0]), Buffer.from([n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255])]);
   return Buffer.concat([head, b]);
 };
 const ws = http.createServer((_, res) => res.writeHead(426).end());
@@ -93,8 +116,9 @@ ws.on('upgrade', (req, s) => {
   const accept = createHash('sha1').update(req.headers['sec-websocket-key'] + GUID).digest('base64');
   s.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\nSec-WebSocket-Protocol: binary\r\n\r\n`);
   s.setNoDelay(true);
-  s.on('data', () => {});
+  s.on('data', () => { const f = onCommand; onCommand = null; f?.(); });
   s.on('error', () => {});
+  isWs = true;
   write = (b) => s.write(wsFrame(b));
   for (const b of gmcpLogin()) write(b);
   write(Buffer.concat([Buffer.from('Welcome to the bench.\r\n'), PROMPT]));
@@ -163,7 +187,20 @@ async function startClient() {
     const tin = path.join(tmp, 'bench.tin');
     fs.writeFileSync(tin, `#ses bench 127.0.0.1 ${TCP_PORT}\n`);
     const inner = mode === 'tmux' ? ['tmux', '-L', 'wcbench', 'new-session', `tt++ ${tin}`] : ['tt++', tin];
-    child = spawn('kitty', ['--title', 'wc-commit-bench', '-o', 'confirm_os_window_close=0', ...inner], { env, stdio: ['ignore', 'ignore', logFd] });
+    const rc = path.join(tmp, 'kitty.sock');
+    child = spawn('kitty', ['--title', 'wc-commit-bench', '-o', 'confirm_os_window_close=0', '-o', 'allow_remote_control=yes', '--listen-on', `unix:${rc}`, ...inner], { env, stdio: ['ignore', 'ignore', logFd] });
+    if (LOOP) {
+      let sock;
+      for (let i = 0; i < 50 && !sock; i++) {
+        await sleep(200);
+        sock = await new Promise((res) => {
+          const c = net.connect(rc, () => res(c));
+          c.once('error', () => res(null));
+        });
+      }
+      sock.on('data', () => {});
+      startClient.inject = () => sock.write(`\x1bP@kitty-cmd${JSON.stringify({ cmd: 'send-text', version: [0, 26, 0], no_response: true, payload: { data: 'text:l\r' } })}\x1b\\`);
+    }
     return;
   }
   const profile = path.join(tmp, 'profile');
@@ -188,6 +225,10 @@ async function startClient() {
     };
     const call = (method, params = {}) => new Promise((res) => (waits.set(++id, res), cdp.send(JSON.stringify({ id, method, params }))));
     m = {
+      type: async (ch) => {
+        await call('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch });
+        await call('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });
+      },
       run: async (script, args = []) => (await call('Runtime.evaluate', { expression: `(function () { ${script} }).apply(null, ${JSON.stringify(args)})`, returnByValue: true })).result?.result?.value,
       enter: async () => {
         await call('Page.bringToFront');
@@ -222,7 +263,7 @@ async function startClient() {
     const mm = marionette();
     await mm.open();
     await mm.call('WebDriver:Navigate', { url: WC_URL });
-    m = { run: mm.run, enter: () => mm.call('WebDriver:PerformActions', { actions: [{ type: 'key', id: 'k', actions: [{ type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }] }] }) };
+    m = { run: mm.run, type: (ch) => mm.call('WebDriver:PerformActions', { actions: [{ type: 'key', id: 'k', actions: [{ type: 'keyDown', value: ch }, { type: 'keyUp', value: ch }] }] }), enter: () => mm.call('WebDriver:PerformActions', { actions: [{ type: 'key', id: 'k', actions: [{ type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }] }] }) };
   }
   const ready = `return !!document.querySelector('.wc-start .wc-sm-item.is-sel')`;
   for (let i = 0; i < 100 && !(await m.run(ready)); i++) await sleep(200);
@@ -244,8 +285,12 @@ async function startClient() {
   // WC_EVAL: a script run after the sends; its result is printed.
   startClient.evalEnd = async () => (process.env.WC_EVAL ? m.run(process.env.WC_EVAL) : undefined);
   await m.enter();
+  startClient.inject = async () => {
+    await m.type('l');
+    await m.enter();
+  };
   startClient.info = async () =>
-    m.run(`return { ua: navigator.userAgent, dpr: devicePixelRatio, w: innerWidth, h: innerHeight, state: document.querySelector('.wc-app') ? 'cockpit' : 'start', blink: document.documentElement.dataset.cursorBlink ?? null }`);
+    m.run(`return { ua: navigator.userAgent, dpr: devicePixelRatio, w: innerWidth, h: innerHeight, state: document.querySelector('.wc-app') ? 'cockpit' : 'start', playing: document.body.innerText.includes('Rasta'), panes: [...document.querySelectorAll('.wc-pane')].filter((p) => p.offsetWidth > 0).map((p) => p.className.replace(/wc-pane-?/g, '').trim()).join(','), blink: document.documentElement.dataset.cursorBlink ?? null }`);
 }
 
 // ------------------------------------------------------------------- the run
@@ -260,10 +305,32 @@ clearTimeout(timeout);
 await sleep(WARM * 1000);
 const info = startClient.info ? await startClient.info().catch((e) => ({ error: String(e) })) : null;
 
+if (PREFILL > 0) {
+  for (let i = 0; i < PREFILL; i += 500) {
+    let chunk = '';
+    for (let j = i; j < Math.min(PREFILL, i + 500); j++) chunk += `Scrollback line ${j}: a sturdy pack horse is standing here, and an elven guard at his post.\r\n`;
+    write(Buffer.from(chunk));
+    await sleep(60);
+  }
+  write(PROMPT);
+  await sleep(4000);
+}
 const sends = [];
+const injects = []; // loop mode: [inject, command on the wire]
+const reply = (k) => Buffer.concat([...(GMCP && isWs ? [GMCP(k)] : []), Buffer.from(`${LOOP ? '' : 'l\r\n'}${lookReply(k)}\r\n`), PROMPT]);
 for (let k = 1; k <= N; k++) {
-  const body = Buffer.concat([Buffer.from(`l\r\n${lookReply(k)}\r\n`), PROMPT]);
-  if (SPLIT > 0) {
+  const body = reply(k);
+  if (LOOP) {
+    const got = new Promise((res) => (onCommand = res));
+    const t = clock();
+    startClient.inject();
+    const ok = await Promise.race([got.then(() => true), sleep(2000).then(() => false)]);
+    if (!ok) { console.error(`loop: no command from the client at ${k}`); break; }
+    injects.push([t, clock()]);
+    await sleep(Number(process.env.WC_DELAY ?? 40));
+    sends.push(clock());
+    write(body);
+  } else if (SPLIT > 0) {
     const cut = body.length >> 1;
     sends.push(clock());
     write(body.subarray(0, cut));
@@ -358,12 +425,16 @@ function report() {
   const hist = {};
   for (const n of count) hist[n] = (hist[n] ?? 0) + 1;
   const power = fs.readdirSync('/sys/class/power_supply').filter((d) => d.startsWith('BAT')).map((d) => fs.readFileSync(`/sys/class/power_supply/${d}/status`, 'utf8').trim()).join(',');
-  console.log(`${mode} sends ${N} split ${SPLIT} ms  battery ${power}  ${info ? JSON.stringify(info) : ''}`);
+  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ' gmcp' : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}  battery ${power}  ${info ? JSON.stringify(info) : ''}`);
   console.log(`  surfaces (commits in the run): ${[...bySurface.entries()].map(([s, n]) => `#${s}:${n}`).join(' ')}  sends with no commit: ${none}`);
   if (marks) {
     row('send -> message handled', toMsg);
     row('send -> DOM changed', toDom);
     row('DOM changed -> commit', domToCommit);
+  }
+  if (LOOP) {
+    row('inject -> command on wire', injects.map((x) => x[1] - x[0]));
+    row('inject -> commit', first.length === injects.length ? first.map((v, i) => v + sends[i] - injects[i][0]) : []);
   }
   row('send -> commit', first);
   row('send -> frame shown', shown);

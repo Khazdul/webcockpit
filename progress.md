@@ -6934,3 +6934,18 @@ Newest first.
 - **Next:** the owner installs Chromium and compares by feel (`info`);
   a `#perf` report from a real session; `notes/research/latency/`.
 - **Commits:** 8a1eeec5 and this log.
+
+### 2026-12-04 — Research: latency, the night series
+
+- **Done:** `commit-bench.mjs` grew Chromium, GMCP per reply, scrollback
+  prefill and a command loop; 45 runs after the owner's system update
+  (`notes/research/latency/README.md` §3, raw in `series-2026-12-04.txt`).
+- **Found:** Firefox matches kitty (8 / 10 ms against 7 / 12, median / p90)
+  only when the page has been still ~300 ms. Weather, caret blink or the
+  player's own key shortly before cost about a frame (13–18 / 24–30).
+  Weather + blink off fixes unprompted text, not the reply right after a
+  command. Panes, pane data, scrollback, split replies, tmux: nothing.
+- **Fault found:** the 12-03 runs were at `login` (no GMCP login sent).
+- **Next (owner):** try weather + blink off, Firefox and Chromium; then
+  profile Enter → reply in Firefox to see what can be saved in our code.
+- **Commits:** this log.

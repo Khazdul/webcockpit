@@ -85,11 +85,81 @@ A second round the same evening (100 sends, the window half as wide, the
 machine in use): Firefox 8.6 ms median / 22.3 p90, kitty 7.7 / 12.2. The
 same picture: alike at the median, Firefox a frame late one time in five.
 
-## 3. Not measured yet
+## 3. The night series, 2026-12-04 (after a system update)
 
-- The same with the panes at work (a real `look` also carries GMCP for
-  the map and the room), and with a reply in two segments (`split`).
+Firefox 161, Chromium 158, kitty 0.51.1, Hyprland 0.57.2, mains, screen
+unlocked, the bench alone on a workspace (1728 CSS px wide). Raw output:
+`series-2026-12-04.txt`. Times are server write → picture handed over,
+median / p90 in ms, 150–200 sends a run.
+
+**A fault in section 2's runs:** the loopback server's GMCP login was never
+sent (the fixture's lines have an ESC before `GMCP`), so the session stayed
+at `login` with empty panes. Fixed here: the page is `playing` with the
+character, group, comm and map panes at work. Like for like (the old way,
+same evening) the update changed nothing: Firefox 8.8 / 22.0, kitty 7.0.
+
+The "frame shown" figure is dropped: an idle Firefox has no frame callback
+pending, so its next `done` comes a frame late and the figure is not
+comparable between the clients.
+
+| Unprompted text, default settings | kitty | tmux | Firefox | Chromium |
+|---|---|---|---|---|
+| plain (2–3 runs) | 6.8–7.6 / 11.2–12.2 | 7.8 / 12.3 | 13.2–14.8 / 24.4–27.8 | 15.8–15.9 / 22.0–23.0 |
+| Room.Info + Char.Vitals with each reply | | | 13.2 / 29.3 | 12.7 / 19.7 |
+| the reply in two halves 8 ms apart | 7.1 / 11.6 | | 16.2 / 26.8 | 11.3 / 17.7 |
+| 20 000 lines of scrollback | 6.9 / 10.9 | | 12.9 / 27.5 | 15.9 / 22.0 |
+
+| Reply 40 ms after an injected `l` + Enter | kitty | Firefox | Chromium |
+|---|---|---|---|
+| reply → handed over | 11.9–12.1 / 12.8–13.1 | 15.2–16.3 / 28.5–29.5 | 16.1 / 21.1 |
+| key → handed over (40 ms of it is the wait) | 58.9 / 63.4 | 66.2–67.3 / 82.2–83.9 | 67.7 / 73.8 |
+
+| Firefox by settings (dev build, GMCP on) | median / p90 |
+|---|---|
+| default | 11.4–15.0 / 26.3–29.2 |
+| weather off | 9.9 / 25.0 |
+| caret blink off | 9.7–11.0 / 23.8–26.4 |
+| map off | 15.4 / 29.0 |
+| all panes off | 12.0 / 22.8 |
+| all panes and weather off | 8.6 / 19.2 |
+| **weather and blink off, panes on** (2 runs) | **8.0 / 10.1–10.3** |
+| panes, weather and blink off | 8.0 / 10.3 |
+
+| Firefox, weather and blink off: reply N ms after the typed command | median / p90 |
+|---|---|
+| 40 ms | 17.2–18.0 / 29.1–29.7 |
+| 120 ms | 15.3 / 23.8 |
+| 300 ms | 8.1 / 10.3 |
+| 300 ms, default settings | 13.8 / 27.9 |
+
+Chromium with weather and blink off: unprompted 9.9 / 15.1; 40 ms after
+the command 9.1 / 21.0, key → handed over 59.6 / 70.5.
+
+What it says:
+
+- **Firefox is as fast as kitty only when the page has been still for
+  about 300 ms.** A paint shortly before (the weather, the caret's blink
+  twice a second, the player's own key press) puts it in a mode where the
+  next change costs about a frame more: the flush waits for the tick and
+  the picture leaves a tick later.
+- With the weather and the blink off, unprompted text is at kitty's level.
+  A reply that comes within some 250 ms of the Enter that asked for it is
+  not: that is the case the owner feels, and no setting reaches it.
+- Chromium is no faster with default settings; with weather and blink off
+  it is close to kitty also right after a key.
+- Panes, pane data, scrollback, a reply in two segments and tmux change
+  nothing that can be felt.
+- A prototype that ran the output pane's frame callback at once inside the
+  socket's message task (a `requestAnimationFrame` wrapper from the bench)
+  gave no gain (18.6 / 30.1 unprompted, 14.7–23.8 after a key). The time
+  to the DOM change did not drop, so it may not have engaged: inconclusive.
+
+## 4. Not measured yet
+
+- What Firefox does in the 250 ms after a key or a paint (a Firefox
+  Profiler recording of Enter → reply would show whether our Enter handling
+  causes more frames than it needs).
+- The owner's own Firefox profile (extensions, tabs) and a real session.
 - Light on the screen (a camera, or presentation feedback).
-- Chromium: the bench's `chromium` mode does not connect yet.
 - Send → first reply inside the game: `#perf` has `cmd -> first reply`
-  since 2026-12-03 (ADR 0047 addendum). `info` is not bound to the pulse.
+  since 0.31.6 (ADR 0047 addendum). `info` is not bound to the pulse.
