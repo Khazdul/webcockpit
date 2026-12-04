@@ -30,6 +30,7 @@ import { MapWorkerCore } from '../../src/map/worker/core';
 import { tilesetCredit } from '../../src/chrome/mapper-model';
 import { isNamedMapBg } from '../../src/map/backgrounds';
 import { defaultSettings, migrateMapper, migrateSettings } from '../../src/settings';
+import { fakeMapCanvas } from './map-helpers';
 
 const PUBLIC = new URL('../../public/map/', import.meta.url);
 const RENDERER_FILES = RENDERER_PIXMAPS.map((p) => p.slice('pixmaps/'.length));
@@ -262,8 +263,9 @@ describe('worker tileset swap', () => {
       dispose: () => {},
       setAssets: (a) => void resolvers.push(a),
     };
-    const canvas = { width: 0, height: 0, getContext: () => ({}) as WebGL2RenderingContext } as unknown as OffscreenCanvas;
+    const { canvas, createCanvas } = fakeMapCanvas();
     const core = new MapWorkerCore({
+      createCanvas,
       post: () => {},
       requestFrame: () => {},
       fetch: (async (u: string) => {
@@ -275,7 +277,7 @@ describe('worker tileset swap', () => {
     });
     // Before init: ignored.
     core.handle({ t: 'assets', assets: { kind: 'base', url: '/map/' } });
-    core.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, canvas, width: 10, height: 10, dpr: 1, assets: { kind: 'base', url: '/map/' } });
+    core.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, width: 10, height: 10, dpr: 1, assets: { kind: 'base', url: '/map/' } });
     core.handle({ t: 'assets', assets: { kind: 'base', url: '/map/', tileset: overlayFor('shimrod-autumn', 0) } });
     expect(resolvers).toHaveLength(1);
     await resolvers[0]!('pixmaps/terrain-forest.png');
@@ -296,8 +298,9 @@ describe('untinted flow marks (ADR 0088)', () => {
       dispose: () => {},
       setAssets: (_a, style) => void swaps.push(style),
     };
-    const canvas = { width: 0, height: 0, getContext: () => ({}) as WebGL2RenderingContext } as unknown as OffscreenCanvas;
+    const { canvas, createCanvas } = fakeMapCanvas();
     const core = new MapWorkerCore({
+      createCanvas,
       post: () => {},
       requestFrame: () => {},
       fetch: (async () => new Response('x')) as typeof fetch,
@@ -310,7 +313,6 @@ describe('untinted flow marks (ADR 0088)', () => {
     core.handle({
       t: 'init',
       protocol: MAP_PROTOCOL_VERSION,
-      canvas,
       width: 10,
       height: 10,
       dpr: 1,

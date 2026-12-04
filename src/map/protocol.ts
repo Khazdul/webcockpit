@@ -67,8 +67,8 @@ export interface MarkStyle {
 /** What a mark marks: rooms by index, or the rooms a query finds. */
 export type MarkTarget = { rooms: number[] } | { query: RoomQuery };
 
-/** Bump when a change is not backwards compatible (checked in `init`). */
-export const MAP_PROTOCOL_VERSION = 1;
+/** Bump when a change is not backwards compatible (checked in `init`). 2: the worker draws on its own canvas and posts `frame` (ADR 0190). */
+export const MAP_PROTOCOL_VERSION = 2;
 
 // ------------------------------------------------------------ assets
 
@@ -271,9 +271,7 @@ export type MainToWorker =
   | {
       t: 'init';
       protocol: number;
-      /** Transferred from the pane's `<canvas>`. */
-      canvas: OffscreenCanvas;
-      /** Canvas size in CSS px, and devicePixelRatio. */
+      /** Canvas size in CSS px, and devicePixelRatio (the worker makes its own canvas of that size, ADR 0190). */
       width: number;
       height: number;
       dpr: number;
@@ -362,6 +360,12 @@ export type MainToWorker =
 export type WorkerToMain =
   /** After `init`: WebGL2 is up (or `error` with stage `init` instead). */
   | { t: 'ready' }
+  /**
+   * A finished frame of the worker's canvas (ADR 0190), transferred, in
+   * device px. The receiver draws it and must `close()` it. Posted before
+   * the `drawn` / `tilesDrawn` / `tokensDrawn` that the same frame causes.
+   */
+  | { t: 'frame'; bitmap: ImageBitmap }
   | { t: 'loaded'; req: number; info: MapInfo }
   /**
    * `init`: no WebGL2 / context lost; `load`: the map could not be loaded

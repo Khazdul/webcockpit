@@ -14,7 +14,7 @@ import { Tracker } from '../../src/map/tracking';
 import { MapWorkerCore } from '../../src/map/worker/core';
 import { memoryLearnedIds } from '../../src/map/worker/ids';
 import { MAP_PROTOCOL_VERSION } from '../../src/map/protocol';
-import { HAS_ARDA, loadArda, logEvents } from './map-helpers';
+import { fakeMapCanvas, HAS_ARDA, loadArda, logEvents } from './map-helpers';
 
 const FIXTURE = readFileSync(new URL('../fixtures/map-demo.log', import.meta.url), 'utf8');
 /** The rooms map-demo.gen.ts walks through (its ROUTE output). */
@@ -489,7 +489,12 @@ describe.skipIf(!HAS_ARDA)('map worker core tracking', () => {
     let current = renderer;
     const ids = memoryLearnedIds();
     ids.rows.set('abc|17026971', 26971);
+    const listeners = new Map<string, (e: Event) => void>();
+    const { createCanvas, bitmaps } = fakeMapCanvas({
+      addEventListener: (t: string, f: (e: Event) => void) => void listeners.set(t, f),
+    });
     const core = new MapWorkerCore({
+      createCanvas,
       post: (m) => void out.push(m),
       requestFrame: (cb) => void frames.push(cb),
       fetch: fetch,
@@ -497,14 +502,7 @@ describe.skipIf(!HAS_ARDA)('map worker core tracking', () => {
       createRenderer: () => current,
       ids,
     });
-    const listeners = new Map<string, (e: Event) => void>();
-    const canvas = {
-      width: 0,
-      height: 0,
-      getContext: () => ({}) as WebGL2RenderingContext,
-      addEventListener: (t: string, f: (e: Event) => void) => void listeners.set(t, f),
-    } as unknown as OffscreenCanvas;
-    core.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, canvas, width: 200, height: 100, dpr: 1, assets: { kind: 'base', url: '/map/' } });
+    core.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, width: 200, height: 100, dpr: 1, assets: { kind: 'base', url: '/map/' } });
     core.handle({ t: 'persistIds', on: true });
     // A parsed map (no hash for `data`); give the tracker a hash as a .mm2 load would.
     await core.load(1, { kind: 'data', map, name: 'arda' });
@@ -538,7 +536,17 @@ describe.skipIf(!HAS_ARDA)('map worker core tracking', () => {
     let disposed = 0;
     renderer.dispose = () => void disposed++;
     current = again;
+    const runFrames = (): void => {
+      for (const cb of frames.splice(0)) cb();
+    };
+    runFrames();
+    const drawn = bitmaps.length;
+    expect(drawn).toBeGreaterThan(0);
     listeners.get('webglcontextlost')!({ preventDefault: () => {} } as Event);
+    // No frame is posted while the context is lost (ADR 0190).
+    core.handle({ t: 'pan', dx: 1, dy: 0 });
+    runFrames();
+    expect(bitmaps).toHaveLength(drawn);
     listeners.get('webglcontextrestored')!({} as Event);
     expect(disposed).toBe(1);
     expect(maps).toBe(1);
@@ -549,6 +557,9 @@ describe.skipIf(!HAS_ARDA)('map worker core tracking', () => {
       { t: 'error', stage: 'render', message: 'WebGL context lost' },
       { t: 'restored' },
     ]);
+    runFrames();
+    expect(bitmaps).toHaveLength(drawn + 1);
+    expect(out.at(-1)).toEqual({ t: 'frame', bitmap: bitmaps.at(-1) });
   });
 });
 

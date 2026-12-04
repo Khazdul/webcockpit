@@ -1,6 +1,6 @@
 # 0020 — Stage 9: the map pane (MMapper look, tiles, worker renderer)
 
-- Status: Accepted
+- Status: Accepted; the canvas transferred to the worker ("Architecture", the `init` message) superseded by ADR 0190
 - Date: 2026-09-28
 - Amends: ADR 0003 (TUI look → MMapper tiles; nothing bundled → arda.mm2
   bundled), spec §2.9, spec §5 order (stage 9 is built before stage 8).

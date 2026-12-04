@@ -2,12 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { assetResolver } from '../../src/map/assets';
 import { writeMm2 } from '../../src/map/mm2-write';
 import type { MapData } from '../../src/map/model';
-import { MAP_PROTOCOL_VERSION, type WorkerToMain } from '../../src/map/protocol';
+import { MAP_PROTOCOL_VERSION, type MainToWorker, type WorkerToMain } from '../../src/map/protocol';
 import type { Renderer } from '../../src/map/render/renderer';
 import { centreOn, defaultView, pan, pxPerRoom, zoomAt, ZOOM_MAX, ZOOM_MIN } from '../../src/map/view';
 import { MapWorkerCore, PROGRESS_MS } from '../../src/map/worker/core';
 import { readMm2 } from '../../src/map/mm2';
 import { migrateLayout } from '../../src/settings/migrate';
+import { fakeMapCanvas } from './map-helpers';
 
 describe('map view', () => {
   it('uses MMapper projection: 44 px per room on layer 0 at zoom 1', () => {
@@ -123,9 +124,15 @@ function harness(files: Record<string, Uint8Array> = {}) {
     dispose: () => {},
     complete: true,
   };
-  const canvas = { width: 0, height: 0, getContext: () => ({}) as WebGL2RenderingContext } as unknown as OffscreenCanvas;
+  const { canvas, createCanvas, bitmaps } = fakeMapCanvas();
+  /** The transfer list of every message posted with one. */
+  const transfers: Transferable[][] = [];
   const core = new MapWorkerCore({
-    post: (m) => void out.push(m),
+    createCanvas,
+    post: (m, transfer) => {
+      out.push(m);
+      if (transfer) transfers.push(transfer);
+    },
     requestFrame: (cb) => void frames.push(cb),
     fetch: (async (u: string) => {
       const f = files[String(u)];
@@ -137,8 +144,8 @@ function harness(files: Record<string, Uint8Array> = {}) {
   const runFrames = (): void => {
     for (const cb of frames.splice(0)) cb();
   };
-  core.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, canvas, width: 200, height: 100, dpr: 2, assets: { kind: 'base', url: '/map/' } });
-  return { core, out, canvas, draws, runFrames, renderer };
+  core.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, width: 200, height: 100, dpr: 2, assets: { kind: 'base', url: '/map/' } });
+  return { core, out, canvas, bitmaps, transfers, draws, runFrames, renderer };
 }
 
 describe('map worker core', () => {
@@ -258,11 +265,67 @@ describe('map worker core', () => {
     expect(h.out.at(-1)).toEqual({ t: 'roomAt', req: 3, room: null });
   });
 
+  it('posts every drawn frame as a transferred bitmap of the canvas (ADR 0190)', async () => {
+    const h = harness({ '/map/a.mm2': await tinyFile() });
+    h.runFrames();
+    // The first frame (init's): the canvas in device px, the bitmap in the transfer list.
+    expect(h.bitmaps).toHaveLength(1);
+    expect(h.out).toEqual([{ t: 'ready' }, { t: 'frame', bitmap: h.bitmaps[0] }]);
+    expect(h.transfers).toEqual([[h.bitmaps[0]]]);
+    expect(h.bitmaps[0]).toMatchObject({ width: 400, height: 200, closed: false });
+    // One frame per draw, however many changes it holds.
+    h.core.handle({ t: 'pan', dx: 1, dy: 1 });
+    h.core.handle({ t: 'pan', dx: 1, dy: 1 });
+    h.runFrames();
+    expect(h.bitmaps).toHaveLength(2);
+    // A resize: the next frame has the new size.
+    h.core.handle({ t: 'resize', width: 300, height: 150, dpr: 1.5 });
+    expect([h.canvas.width, h.canvas.height]).toEqual([450, 225]);
+    h.runFrames();
+    expect(h.bitmaps.at(-1)).toMatchObject({ width: 450, height: 225 });
+    expect(h.out.at(-1)).toEqual({ t: 'frame', bitmap: h.bitmaps[2] });
+    // Hidden: nothing is drawn, so nothing is posted; shown again: one frame.
+    h.core.handle({ t: 'visible', visible: false });
+    h.core.handle({ t: 'pan', dx: 1, dy: 1 });
+    h.runFrames();
+    expect(h.bitmaps).toHaveLength(3);
+    h.core.handle({ t: 'visible', visible: true });
+    h.runFrames();
+    expect(h.bitmaps).toHaveLength(4);
+    // The frame goes out before the `drawn` it causes: the page has the picture when it hears of it.
+    await h.core.load(1, { kind: 'url', url: '/map/a.mm2' });
+    h.runFrames();
+    expect(h.out.slice(-2)).toEqual([{ t: 'frame', bitmap: h.bitmaps[4] }, { t: 'drawn', req: 1, ms: 0 }]);
+    expect(h.transfers).toHaveLength(5);
+    // The worker never closes a frame: the page does.
+    expect(h.bitmaps.every((b) => !b.closed)).toBe(true);
+  });
+
+  it('reports a worker without a canvas of its own at init', () => {
+    const none = { t: 'error', stage: 'init', message: 'OffscreenCanvas is not available in workers' };
+    const init: MainToWorker = { t: 'init', protocol: MAP_PROTOCOL_VERSION, width: 1, height: 1, dpr: 1, assets: { kind: 'base', url: '/' } };
+    const run = (createCanvas?: () => OffscreenCanvas): WorkerToMain[] => {
+      const out: WorkerToMain[] = [];
+      const core = new MapWorkerCore({ ...(createCanvas ? { createCanvas } : {}), post: (m) => void out.push(m), requestFrame: () => {}, fetch, now: () => 0 });
+      core.handle(init);
+      return out;
+    };
+    // Node has no OffscreenCanvas: the default constructor throws.
+    expect(run()).toEqual([none]);
+    expect(
+      run(() => {
+        throw new Error('no');
+      }),
+    ).toEqual([none]);
+    // A canvas that cannot hand out its frames.
+    expect(run(() => ({ getContext: () => ({}) }) as unknown as OffscreenCanvas)).toEqual([none]);
+  });
+
   it('reports a missing WebGL2 at init', () => {
     const out: WorkerToMain[] = [];
-    const core = new MapWorkerCore({ post: (m) => void out.push(m), requestFrame: () => {}, fetch, now: () => 0 });
-    const canvas = { getContext: () => null } as unknown as OffscreenCanvas;
-    core.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, canvas, width: 1, height: 1, dpr: 1, assets: { kind: 'base', url: '/' } });
+    const { createCanvas } = fakeMapCanvas({ getContext: () => null });
+    const core = new MapWorkerCore({ createCanvas, post: (m) => void out.push(m), requestFrame: () => {}, fetch, now: () => 0 });
+    core.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, width: 1, height: 1, dpr: 1, assets: { kind: 'base', url: '/' } });
     expect(out).toEqual([{ t: 'error', stage: 'init', message: 'WebGL2 is not available' }]);
   });
 });
@@ -348,7 +411,9 @@ describe('map worker loading progress (stage 24)', () => {
       }
       return new Response('png');
     }) as typeof fetch;
+    const { createCanvas } = fakeMapCanvas();
     const core = new MapWorkerCore({
+      createCanvas,
       post: (m) => void out.push(m),
       requestFrame: (cb) => void frames.push(cb),
       fetch: fetchFn,
@@ -359,8 +424,7 @@ describe('map worker loading progress (stage 24)', () => {
         return renderer;
       },
     });
-    const canvas = { width: 0, height: 0, getContext: () => ({}) as WebGL2RenderingContext } as unknown as OffscreenCanvas;
-    core.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, canvas, width: 20, height: 10, dpr: 1, assets: { kind: 'base', url: '/map/' } });
+    core.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, width: 20, height: 10, dpr: 1, assets: { kind: 'base', url: '/map/' } });
     return {
       core,
       out,

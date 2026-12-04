@@ -18,7 +18,7 @@ import {
   shortestPaths,
 } from '../../src/map/search';
 import { MapWorkerCore } from '../../src/map/worker/core';
-import { HAS_ARDA, loadArda } from './map-helpers';
+import { fakeMapCanvas, HAS_ARDA, loadArda } from './map-helpers';
 
 interface TRoom {
   pos: [number, number, number];
@@ -304,8 +304,9 @@ function harness(map: MapData) {
   const scenes: Scene[] = [];
   let now = 0;
   const renderer: Renderer = { setMap: () => {}, setScene: (s) => void scenes.push(s), resize: () => {}, render: () => {}, dispose: () => {} };
-  const canvas = { width: 0, height: 0, getContext: () => ({}) as WebGL2RenderingContext } as unknown as OffscreenCanvas;
+  const { canvas, createCanvas } = fakeMapCanvas();
   const core = new MapWorkerCore({
+    createCanvas,
     post: (m) => void out.push(m),
     requestFrame: (cb) => void frames.push(cb),
     fetch,
@@ -313,7 +314,7 @@ function harness(map: MapData) {
     createRenderer: () => renderer,
     setTimer: () => {},
   });
-  core.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, canvas, width: 400, height: 300, dpr: 1, assets: { kind: 'base', url: '/' } });
+  core.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, width: 400, height: 300, dpr: 1, assets: { kind: 'base', url: '/' } });
   return {
     core,
     out,

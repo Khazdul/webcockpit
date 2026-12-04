@@ -25,7 +25,7 @@ import { MapWorkerCore } from '../../src/map/worker/core';
 import { KEEP, TokenImages } from '../../src/map/worker/token-images';
 import { defaultSettings } from '../../src/settings/types';
 import { hpToneColors } from '../../src/panes/group-model';
-import { HAS_ARDA, loadArda } from './map-helpers';
+import { fakeMapCanvas, HAS_ARDA, loadArda } from './map-helpers';
 
 const drawn = (portrait: string): TokenLook => ({ k: 'drawn', portrait, sex: 'male' });
 const face = (hp: number | null, look: TokenLook = drawn('human')): TokenFace => ({ look, hp });
@@ -404,15 +404,16 @@ describe('the worker side', () => {
       dispose: () => {},
       tokenCounts: { tokens: 3, plus: 0, arcs: 1, hp: 500 },
     };
-    const canvas = { width: 0, height: 0, getContext: () => ({}) as WebGL2RenderingContext } as unknown as OffscreenCanvas;
+    const { canvas, createCanvas } = fakeMapCanvas();
     const c = new MapWorkerCore({
+      createCanvas,
       post: (m) => void out.push(m),
       requestFrame: (cb) => void frames.push(cb),
       fetch: (async () => new Response('nope', { status: 404 })) as typeof fetch,
       now: () => 0,
       createRenderer: () => renderer,
     });
-    c.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, canvas, width: 200, height: 100, dpr: 1, assets: { kind: 'base', url: '/map/' } });
+    c.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, width: 200, height: 100, dpr: 1, assets: { kind: 'base', url: '/map/' } });
     return { c, out, scenes, run: () => frames.splice(0).forEach((f) => f()) };
   }
   const debug: Scene = { ...EMPTY_SCENE, room: 0, located: true, members: [{ id: 2, room: 0, text: 'A', color: 0x111111, npc: false }, { id: 3, room: 0, text: 'B', color: 0x222222, npc: false }] };

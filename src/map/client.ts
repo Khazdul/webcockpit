@@ -1,10 +1,12 @@
-// Main-thread side of the map (ADR 0020): starts the worker, transfers
-// the pane's canvas to it and posts small messages. Loaded lazily by the
-// Map pane (src/panes/map.ts) the first time it is shown, so none of this
-// (nor the worker) is part of the app's cold start.
+// Main-thread side of the map (ADR 0020): starts the worker, posts small
+// messages and shows the worker's frames on the pane's canvas (ADR 0190).
+// Loaded lazily by the Map pane (src/panes/map.ts) the first time it is
+// shown, so none of this (nor the worker) is part of the app's cold start.
 //
 // Main-thread cost: one postMessage per call; map bytes are transferred,
-// not copied. Nothing here parses or draws.
+// not copied. Nothing here parses; the only drawing is one `drawImage` per
+// frame the worker drew (`frame`: a transferred ImageBitmap, drawn in the
+// message handler and closed there, whatever else happens to it).
 //
 // Game events reach the worker through a MapEventForwarder: its bus
 // handlers push a small MapEvent onto an array (cmd.sent: one push; gmcp:
@@ -48,36 +50,74 @@ export interface MapClientOptions {
 export class MapClient {
   private nextReq = 1;
   private disposed = false;
+  /** The last size sent (`init`, `resize`). */
+  private size: { width: number; height: number; dpr: number };
 
-  private constructor(private readonly worker: Worker) {}
+  private constructor(
+    private readonly worker: Worker,
+    private readonly canvas: HTMLCanvasElement,
+    private readonly ctx: CanvasRenderingContext2D,
+    o: MapClientOptions,
+  ) {
+    this.size = { width: o.width, height: o.height, dpr: o.dpr };
+    canvas.addEventListener('contextrestored', this.onContextRestored);
+  }
 
-  /** Starts the worker and hands it the canvas (which becomes an OffscreenCanvas). */
+  /** Starts the worker; its frames are drawn on the canvas. Throws where the canvas has no 2D context. */
   static async create(o: MapClientOptions): Promise<MapClient> {
+    // A 2D canvas the worker's frames are copied to, not a placeholder of
+    // the worker's canvas: with that one in the page Firefox shows new game
+    // text a frame later (ADR 0190).
+    const ctx = o.canvas.getContext('2d');
+    if (!ctx) throw new Error('the canvas has no 2D context');
     const worker = await spawnMapWorker();
-    const client = new MapClient(worker);
+    const client = new MapClient(worker, o.canvas, ctx, o);
     worker.addEventListener('message', (e: MessageEvent<WorkerToMain>) => {
-      if (!client.disposed) o.onMessage(e.data);
+      const m = e.data;
+      if (m.t === 'frame') client.show(m.bitmap);
+      else if (!client.disposed) o.onMessage(m);
     });
     worker.addEventListener('error', (e: ErrorEvent) => {
       if (!client.disposed) o.onMessage({ t: 'error', stage: 'init', message: e.message || 'map worker failed to start' });
     });
-    const canvas = o.canvas.transferControlToOffscreen();
-    client.post(
-      {
-        t: 'init',
-        protocol: MAP_PROTOCOL_VERSION,
-        canvas,
-        width: o.width,
-        height: o.height,
-        dpr: o.dpr,
-        assets: o.assets,
-        ...(o.background ? { background: o.background } : {}),
-        ...(o.transparent ? { transparent: true } : {}),
-      },
-      [canvas],
-    );
+    client.post({
+      t: 'init',
+      protocol: MAP_PROTOCOL_VERSION,
+      width: o.width,
+      height: o.height,
+      dpr: o.dpr,
+      assets: o.assets,
+      ...(o.background ? { background: o.background } : {}),
+      ...(o.transparent ? { transparent: true } : {}),
+    });
     return client;
   }
+
+  /**
+   * Draws a frame of the worker's canvas and closes it. The canvas takes
+   * the frame's size (device px; CSS stretches it over the pane), so after
+   * a resize the old picture stays until the first frame of the new size.
+   */
+  private show(bitmap: ImageBitmap): void {
+    try {
+      if (this.disposed) return;
+      const c = this.canvas;
+      // A new size clears the canvas; else the old frame must not show through a transparent map (ADR 0085).
+      if (c.width !== bitmap.width || c.height !== bitmap.height) {
+        c.width = bitmap.width;
+        c.height = bitmap.height;
+      } else this.ctx.clearRect(0, 0, c.width, c.height);
+      this.ctx.drawImage(bitmap, 0, 0);
+    } finally {
+      bitmap.close();
+    }
+  }
+
+  /** The page canvas lost its picture with its context: the worker draws again. */
+  private readonly onContextRestored = (): void => {
+    const s = this.size;
+    this.post({ t: 'resize', width: s.width, height: s.height, dpr: s.dpr });
+  };
 
   private post(m: MainToWorker, transfer: Transferable[] = []): void {
     if (!this.disposed) this.worker.postMessage(m, transfer);
@@ -106,6 +146,7 @@ export class MapClient {
   }
 
   resize(width: number, height: number, dpr: number): void {
+    this.size = { width, height, dpr };
     this.post({ t: 'resize', width, height, dpr });
   }
 
@@ -179,6 +220,8 @@ export class MapClient {
 
   dispose(): void {
     this.disposed = true;
+    this.canvas.removeEventListener('contextrestored', this.onContextRestored);
+    // The worker's canvas and context go with the worker.
     this.worker.terminate();
   }
 }

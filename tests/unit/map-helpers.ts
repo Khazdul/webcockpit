@@ -1,6 +1,7 @@
-// Shared helpers for the map tracking tests: the bundled arda.mm2 (parsed
-// once per file) and a capture log turned into MapEvents the way the main
-// thread's MapEventForwarder would forward them.
+// Shared helpers for the map tests: the bundled arda.mm2 (parsed once per
+// file), a capture log turned into MapEvents the way the main thread's
+// MapEventForwarder would forward them, and a stand-in for the worker's
+// own canvas (ADR 0190).
 
 import { existsSync, readFileSync } from 'node:fs';
 import { inflateSync } from 'node:zlib';
@@ -41,4 +42,47 @@ export function logEvents(text: string): MapEvent[] {
     }
   }
   return out;
+}
+
+/** A frame of `fakeMapCanvas`. */
+export interface FakeBitmap {
+  width: number;
+  height: number;
+  closed: boolean;
+  close(): void;
+}
+
+/**
+ * The worker's canvas for a MapWorkerCore under test (`WorkerHost.createCanvas`):
+ * `getContext` gives an empty object (the tests' renderers never touch it)
+ * unless `extra` says otherwise, and `transferToImageBitmap` a FakeBitmap of
+ * the canvas's size, listed in `bitmaps`.
+ */
+export function fakeMapCanvas(extra: object = {}): {
+  canvas: OffscreenCanvas;
+  createCanvas: (width: number, height: number) => OffscreenCanvas;
+  bitmaps: FakeBitmap[];
+} {
+  const bitmaps: FakeBitmap[] = [];
+  const c = {
+    width: 0,
+    height: 0,
+    getContext: () => ({}) as WebGL2RenderingContext,
+    transferToImageBitmap: () => {
+      const b: FakeBitmap = { width: c.width, height: c.height, closed: false, close: () => void (b.closed = true) };
+      bitmaps.push(b);
+      return b;
+    },
+    ...extra,
+  };
+  const canvas = c as unknown as OffscreenCanvas;
+  return {
+    canvas,
+    createCanvas: (width, height) => {
+      c.width = width;
+      c.height = height;
+      return canvas;
+    },
+    bitmaps,
+  };
 }

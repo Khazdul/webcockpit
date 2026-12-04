@@ -12,7 +12,9 @@
 //
 // Rendering is on demand: every change calls `requestRender()`, which
 // draws once in the next animation frame (setTimeout fallback) and never
-// while the pane is hidden.
+// while the pane is hidden. The canvas is the worker's own; each drawn
+// frame goes to the page as a transferred ImageBitmap (`frame`, ADR 0190),
+// none while the WebGL context is lost.
 //
 // Hover (ADR 0077): `roomAt` hit-tests the current view (hover.ts) and
 // answers once; nothing runs between requests.
@@ -53,7 +55,8 @@
 // after a context restore) and ask for a redraw. With `transparent` the
 // colour gets alpha 0: the renderer leaves the empty space clear (ADR 0085
 // Transparent addendum 2). The context always has premultiplied alpha, so
-// a change needs no new canvas.
+// a change needs no new canvas. The frames keep that alpha (an ImageBitmap
+// of the canvas is premultiplied too).
 
 import { type AssetResolver, assetResolver } from '../assets';
 import { hoverInfo, roomAt } from '../hover';
@@ -128,6 +131,11 @@ interface LiveMark {
   lingering: boolean;
 }
 
+/** A canvas size in device px for a CSS size. */
+function devicePx(w: number, h: number, dpr: number): { pw: number; ph: number } {
+  return { pw: Math.max(1, Math.round(w * dpr)), ph: Math.max(1, Math.round(h * dpr)) };
+}
+
 /** How an asset source's tiles are drawn (ADR 0088: a set's flow marks untinted, its room tints). */
 function tileStyle(src: AssetSource): TileStyle {
   const tints = roomTints(src);
@@ -135,7 +143,9 @@ function tileStyle(src: AssetSource): TileStyle {
 }
 
 export interface WorkerHost {
-  post(m: WorkerToMain): void;
+  post(m: WorkerToMain, transfer?: Transferable[]): void;
+  /** Makes the worker's canvas, in device px (default `new OffscreenCanvas`); throws where there is none. */
+  createCanvas?: (width: number, height: number) => OffscreenCanvas;
   /** Frame scheduler (worker requestAnimationFrame, else a 16 ms timeout). */
   requestFrame(cb: () => void): void;
   fetch: typeof fetch;
@@ -154,7 +164,10 @@ export class MapWorkerCore {
   view: View = defaultView();
   /** Canvas size in CSS px and the device pixel ratio. */
   private css = { w: 0, h: 0, dpr: 1 };
+  /** The worker's own canvas (ADR 0190): never in the page, its frames are posted. */
   private canvas: OffscreenCanvas | null = null;
+  /** The WebGL context is lost: nothing is drawn or posted until it is restored. */
+  private lost = false;
   private renderer: Renderer | null = null;
   /** The asset source in use (null before init). */
   private assets: AssetResolver | null = null;
@@ -322,10 +335,18 @@ export class MapWorkerCore {
       this.host.post({ t: 'error', stage: 'init', message: `map protocol ${m.protocol}, worker speaks ${MAP_PROTOCOL_VERSION}` });
       return;
     }
-    this.canvas = m.canvas;
+    let canvas: OffscreenCanvas;
+    try {
+      const { pw, ph } = devicePx(m.width, m.height, m.dpr);
+      canvas = this.host.createCanvas ? this.host.createCanvas(pw, ph) : new OffscreenCanvas(pw, ph);
+      if (typeof canvas.transferToImageBitmap !== 'function') throw new Error('no transferToImageBitmap');
+    } catch {
+      this.host.post({ t: 'error', stage: 'init', message: 'OffscreenCanvas is not available in workers' });
+      return;
+    }
     let gl: WebGL2RenderingContext | null = null;
     try {
-      gl = m.canvas.getContext('webgl2', MAP_CONTEXT);
+      gl = canvas.getContext('webgl2', MAP_CONTEXT);
     } catch {
       gl = null;
     }
@@ -333,6 +354,7 @@ export class MapWorkerCore {
       this.host.post({ t: 'error', stage: 'init', message: 'WebGL2 is not available' });
       return;
     }
+    this.canvas = canvas;
     const make = this.host.createRenderer ?? createRenderer;
     this.assets = this.counted(assetResolver(m.assets, this.host.fetch));
     this.style = tileStyle(m.assets);
@@ -345,13 +367,15 @@ export class MapWorkerCore {
       return r;
     };
     this.renderer = build();
-    m.canvas.addEventListener?.('webglcontextlost', (e) => {
+    canvas.addEventListener?.('webglcontextlost', (e) => {
       e.preventDefault();
+      this.lost = true;
       this.host.post({ t: 'error', stage: 'render', message: 'WebGL context lost' });
     });
     // Restored: everything on the GPU is gone; build the renderer again
     // and give it the map and the tracker's current scene.
-    m.canvas.addEventListener?.('webglcontextrestored', () => {
+    canvas.addEventListener?.('webglcontextrestored', () => {
+      this.lost = false;
       this.renderer?.dispose();
       this.renderer = build();
       this.renderer.setMap(this.map);
@@ -413,8 +437,7 @@ export class MapWorkerCore {
 
   private resize(w: number, h: number, dpr: number): void {
     this.css = { w, h, dpr };
-    const pw = Math.max(1, Math.round(w * dpr));
-    const ph = Math.max(1, Math.round(h * dpr));
+    const { pw, ph } = devicePx(w, h, dpr);
     if (this.canvas && (this.canvas.width !== pw || this.canvas.height !== ph)) {
       this.canvas.width = pw;
       this.canvas.height = ph;
@@ -842,10 +865,13 @@ export class MapWorkerCore {
     this.scheduled = true;
     this.host.requestFrame(() => {
       this.scheduled = false;
-      if (!this.renderer || !this.visible) return;
+      if (!this.renderer || !this.canvas || !this.visible || this.lost) return;
       try {
         this.renderer.render(this.view);
         this.frames++;
+        // The frame leaves the canvas (which is redrawn in full every time).
+        const bitmap = this.canvas.transferToImageBitmap();
+        this.host.post({ t: 'frame', bitmap }, [bitmap]);
         const tc = this.renderer.tokenCounts;
         if (tc && this.tokenState) {
           const l = this.lastTokens;

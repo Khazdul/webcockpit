@@ -47,8 +47,11 @@ const LENS = { tileset: 'shimrod', background: '#000000' } as const;
 function fakeBrowser(): void {
   const w = window as unknown as Record<string, unknown>;
   w.Worker = class {};
-  w.OffscreenCanvas = class {};
-  (HTMLCanvasElement.prototype as unknown as { transferControlToOffscreen: () => unknown }).transferControlToOffscreen = () => ({});
+  w.OffscreenCanvas = class {
+    transferToImageBitmap(): void {}
+  };
+  w.CanvasRenderingContext2D = class {};
+  (HTMLCanvasElement.prototype as unknown as { getContext: () => unknown }).getContext = () => ({ clearRect: () => {}, drawImage: () => {} });
 }
 
 async function settle(): Promise<void> {
