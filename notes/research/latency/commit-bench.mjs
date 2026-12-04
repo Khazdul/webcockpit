@@ -86,7 +86,9 @@ const GMCP = process.env.WC_GMCP ? (() => {
   const vit = fs.readFileSync(path.join(fixtures, 'gmcp-demo.log'), 'utf8').split('\n').find((l) => l.includes('GMCP Char.Vitals '));
   const vitals = vit.slice(vit.indexOf('GMCP ') + 5);
   if (!rooms.length) throw new Error('no Room.Info in map-demo.log');
-  return (k) => Buffer.concat([gmcpFrame(rooms[k % rooms.length]), gmcpFrame(vitals.replace(/"mp":\d+/, `"mp":${100 + (k % 30)}`))]);
+  // WC_GMCP=vitals: Char.Vitals only (a fight round: text, no map change).
+  const room = process.env.WC_GMCP === 'vitals' ? () => Buffer.alloc(0) : (k) => gmcpFrame(rooms[k % rooms.length]);
+  return (k) => Buffer.concat([room(k), gmcpFrame(vitals.replace(/"mp":\d+/, `"mp":${100 + (k % 30)}`))]);
 })() : null;
 const LOOP = !!process.env.WC_LOOP;
 const PREFILL = Number(process.env.WC_PREFILL ?? 0);
@@ -301,7 +303,7 @@ async function startClient() {
        constructor(url, p) { super('ws://127.0.0.1:${WS_PORT}/', p); this.addEventListener('message', () => lat.msg.push(now())); }
      };
      // The first DOM change after a message is the output pane's flush (in its animation frame).
-     addEventListener('MozAfterPaint', (e) => { const r = e.boundingClientRect; (lat.paint ??= []).push([now(), e.transactionId, r.left, r.top, r.width, r.height]); });
+     window.addEventListener('MozAfterPaint', (e) => { const r = e.boundingClientRect; (lat.paint ??= []).push([now(), e.transactionId, r.left, r.top, r.width, r.height]); });
      new MutationObserver(() => { if (lat.dom.length < lat.msg.length) { while (lat.dom.length < lat.msg.length - 1) lat.dom.push(NaN); lat.dom.push(now()); } })
        .observe(document.documentElement, { childList: true, subtree: true, characterData: true });`,
   );
@@ -512,7 +514,7 @@ function report() {
   const hist = {};
   for (const n of count) hist[n] = (hist[n] ?? 0) + 1;
   const power = fs.readdirSync('/sys/class/power_supply').filter((d) => d.startsWith('BAT')).map((d) => fs.readFileSync(`/sys/class/power_supply/${d}/status`, 'utf8').trim()).join(',');
-  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ' gmcp' : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}  battery ${power}  ${info ? JSON.stringify(info) : ''}`);
+  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}  battery ${power}  ${info ? JSON.stringify(info) : ''}`);
   console.log(`  surfaces (commits in the run): ${[...bySurface.entries()].map(([s, n]) => `#${s}:${n}`).join(' ')}  sends with no commit: ${none}`);
   if (marks) {
     row('send -> message handled', toMsg);

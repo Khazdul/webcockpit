@@ -321,31 +321,96 @@ then 100 s of nothing; the bare machine about 2.4:
 | Firefox, weather and blink off | 3.83 | 2.66 |
 | Firefox, frame_rate 0, the same | 3.69 | 2.63 |
 
+**Correction (second method review, `review/r2-method.md`): every browser
+row above is the first commit after the page's DOM mark, and that commit is
+usually the map's picture, not the text.** Every reply in this series
+carried Room.Info, so the map redrew each time; its canvas goes out first
+(damage wholly right of the output pane) in 95–97 % of sends on a quiet
+page, and the text follows in the next whole-window commit. By damage, reply
+→ the commit with the text, for replies that move the map:
+
+| | after a command | unprompted |
+|---|---|---|
+| kitty + tt++ | 7.4 / 11.5 | 7.0–7.3 / 11.2–11.7 |
+| Mudlet | 8.5–8.6 / 10.6 | 8.3 / 10.3 |
+| Firefox, frame_rate 0, weather and blink off | 14.5 / 18 | 13 / 15 |
+| Firefox, frame_rate 0, default page | 8–18 / 10–26 (not pinned) | 7.5–21 / 10–28 (not pinned) |
+| Firefox | 24 / 34 | 22–23 / 32 (32 / 35 weather and blink off) |
+| Chromium | at least 18–20 / 29 | at least 17 / 23–24 |
+| Chromium, weather and blink off | 23.5 / 35 | |
+
+The first-commit rule is right for kitty (one commit per reply) and Mudlet
+(199 of 199). `MozAfterPaint` recorded nothing in this series (the listener
+was not on the page's window). Text that does not move the map (a fight
+round) is §7.
+
 What it says:
 
-- tt++ in kitty, Mudlet and Firefox with `layout.frame_rate` 0 are level:
-  7–8.5 ms typical, 10–12 in the slow tenth, with or without a key first.
-- Default Firefox and Chromium are 7–10 ms behind after a command and
-  4–6 behind on unprompted text, with a slow tenth of 18–31 ms. These are
-  the first commit after the page's DOM mark (see the method review for
-  which commit holds the text).
+- tt++ in kitty and Mudlet are level: 7–8.5 ms typical, 10–12 in the slow
+  tenth, with or without a key first.
+- No browser configuration is level with them when the reply moves the map:
+  Firefox with `layout.frame_rate` 0 is about 6 ms behind, default Firefox
+  about 15, Chromium at least 10.
 - The browsers put the command on the wire about 4 ms sooner than tt++
-  (its tick). Over the whole trip Firefox with the setting was 3–4 ms ahead
-  of tt++ in kitty.
-- A still page (weather and blink off) shows unprompted text as fast as
-  kitty with no browser setting at all; after a command it does not (the
-  echo has just been painted).
-- The first line after a long silence is slow in kitty + tt++ (cause not
-  found) and not in the others.
-- `layout.frame_rate` 0 costs 0.5–0.7 W while text flows with the weather
-  on, nothing measurable with weather and blink off, and nothing clear at
-  rest (the weather's own swing is larger). Weather and caret cost 2–3 W.
+  (its tick): 1.0–1.5 against 5.1–5.7 ms.
+- The first line after a long silence is slow in kitty + tt++ (the log
+  cannot say whether tt++ or kitty) and not in the others.
+- `layout.frame_rate` 0 cost 0.5–0.7 W in the paired runs while text flows
+  with the weather on (0 to 3 W across all runs, the weather is not
+  pinned), nothing measurable with weather and blink off (one pair), and
+  nothing clear at rest. Weather and caret cost 2–3 W.
 - `send -> frame shown` is not usable for frame_rate 0 (no frame callbacks).
 
 The second method review is `review/r2-method.md`; ideas for WebCockpit
 itself are in `webcockpit-ideas.md`.
 
-## 7. Not measured yet
+## 7. Round 3 and a trial, 2026-12-04 (text without a map change)
+
+Round 2 sent Room.Info with every reply. Round 3 (`series-2026-12-04-r3.txt`,
+18 runs of 120 sends, `WC_GMCP=vitals`) sends Char.Vitals only, as a fight
+round does, on the default page and with weather and blink off ("quiet").
+On the quiet page a reply is one commit whose damage covers the output
+pane, so those rows are exact. The reviewer's table (`review/r2-method.md`,
+"Round 3"), reply → the commit with the text, median / p90:
+
+| | after a command | unprompted |
+|---|---|---|
+| kitty + tt++ | 7.4 / 11.5 | 7.0–7.7 / 11.2–11.7 |
+| Mudlet | 8.5–8.6 / 10.6 | 8.3 / 10.3 |
+| Firefox, frame_rate 0, quiet | 14.1 / 16.7 | 11.7 / 13.9 |
+| Firefox, frame_rate 0, default page | 10.4–19.3 / 13–25 | 8.2–14.3 / 11–22 |
+| Firefox, quiet | 23.0 / 34.5 | 31.3 / 35.4 |
+| Firefox, default page | 24.4–27.2 / 34–36 | 13.2–21.5 / 27–31 |
+| Chromium, quiet | 22.0 / 35.1 | 14.4 / 19.7 |
+| Chromium, default page | at least 17.3 / 28.5 | at least 15.2 / 20.3 |
+
+- The map does not matter: a reply that moves it is 0.4–1.5 ms later in
+  every pinned pair. (Round 2's "the map delays the text" is withdrawn.)
+- Whole trip, key → the text's commit minus each send's server wait (text
+  only, quiet): kitty + tt++ 12.6; Firefox frame_rate 0 15.1 / 18.1;
+  Chromium 23.2 / 36.3; Firefox 25.1 / 35.5. tt++ in kitty leads every
+  browser configuration.
+- The DOM mark comes 1.7 ms after the message; the wait is after it: 29.3 ms
+  in default Firefox, 9.6 with frame_rate 0, 11.4 in Chromium. Round 1's
+  run with all panes off had 4.7 ms there (another build, another series).
+  So something with the panes on costs default Firefox about 25 ms.
+- `MozAfterPaint` gave nothing again (also with `window.addEventListener`).
+
+**Trial** (`series-2026-12-04-r4-trial.txt`, dev build, a temporary line in
+`output-pane.ts`, not committed): the output flush in a microtask of the
+message task instead of the animation frame. No change: quiet unprompted
+Firefox 31.8 / 35.5, frame_rate 0 11.9 / 14.7, Chromium 14.0 / 19.5; quiet
+command frame_rate 0 13.6 / 17.1, Chromium 22.2 / 37.4 (the Firefox command
+run lost its keys after 49 sends). That the switch took effect was not
+verified in the page. The flush's frame is not what costs the 25 ms, or
+not alone.
+
+Next, in order: the quiet unprompted text scene with all panes off on
+today's build (predicts 8 / 10 if the panes are the cause); the DOM mark
+from `.wc-output` only; a Firefox Profiler recording of one reply on an
+idle page; the pause scene redone with the text's commit.
+
+## 8. Not measured yet
 
 - Mudlet built for Wayland, or on a real X11 desktop.
 - Windows, macOS, Edge, X11, other compositors, a 120/144 Hz screen: all

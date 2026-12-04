@@ -34,31 +34,32 @@ built; each needs its own look. Evidence is in `review/r1-method.md` (e).
    about 6 ms in tt++ (its 10 ms tick). First seen in a 15-send trial; round 2
    measures it properly. Worth saying in the report if it holds.
    **Round 2: it holds.** 200 sends × 2 runs each: tt++ 5.1–5.7 ms,
-   Firefox 1.1–1.5, Chromium 1.0. Over the whole trip (key → picture, minus
-   the server's wait) Firefox with `layout.frame_rate` 0 was 3–4 ms ahead of
-   tt++ in kitty.
-9. **A still page draws at once; a moving page waits for the screen.**
-   (Round 2, to be confirmed by the method review.) Default Firefox with
-   weather and blink off showed unprompted text in 7.6 / 10.0 ms (median /
-   p90), the same as kitty and as `layout.frame_rate` 0. With weather on it
-   was 11–13.5 / 28. So for text nobody asked for, the animations cost about
-   5 ms typical and 18 ms in the slow tenth, in the default browser. After a
-   command the quiet page was still slow (16.3): the echo of the command has
-   just been painted, so the refresh driver is on the tick. Ideas: (a) the
-   "fast text" preset of idea 3 now has a latency reason, not only a power
-   one; (b) do not paint the echo in its own frame when a reply is expected
-   (or paint it without starting the tick, if that is possible); (c) check
-   whether a blinking caret alone (no weather) puts the page on the tick, and
-   if so blink with a CSS `steps()` animation on the compositor, or not at
-   all in the default.
+   Firefox 1.1–1.5, Chromium 1.0. (It does not put the browser ahead over
+   the whole trip: see idea 9.)
+9. **With the panes on, default Firefox hands over the text about 29 ms
+   after the page has it. The largest gain in sight, cause not found.**
+   Round 3: DOM mark → the commit with the text is 29.3 ms in default
+   Firefox on a quiet page (9.6 with `layout.frame_rate` 0, 11.4 in
+   Chromium), one commit per reply. Round 1 with all panes off had 4.7 ms.
+   If the panes-off figure holds on today's build, default Firefox could
+   show text in about 8 / 10 ms, level with kitty, with no browser setting.
+   Not the cause: the map (0.4–1.5 ms), and, in one trial, the output
+   flush being in the animation frame (flush in the message task changed
+   nothing; whether the trial switch took effect was not checked in the
+   page). Candidates: a pane's update in the message task starts a frame
+   that paints before the text is flushed or scrolled into view, and the
+   text goes in the frame after (check the scroll-to-bottom: is it in a
+   later frame than the append?); the character pane's vitals write forcing
+   a second frame. Steps: panes-off run on today's build; one pane at a
+   time; Firefox Profiler on one reply.
 10. **Animations are most of the power.** Round 2, package watts, text at
     2 lines/s: Firefox 6.2–6.3, with weather and blink off 3.8 (kitty 2.9).
     At rest 4.2–5.4 against 2.7 (kitty 2.4). That is 2–3 W for weather and
-    caret; `layout.frame_rate` 0 adds 0.5–0.7 W on top with weather on and
-    nothing measurable with it off.
+    caret; `layout.frame_rate` 0 adds 0.5–0.7 W on top with weather on (one
+    pair of pairs) and nothing measurable with it off.
 11. **The first line after silence is where the browser wins.** After 20 s
-    of quiet, tt++ in kitty took 7–114 ms (median 80) to show a line;
-    Firefox 6–31, Firefox with the setting 7–10, Chromium 4–29, Mudlet 7–14.
-    Cause in kitty/tt++ unknown. Worth keeping an eye on in WebCockpit: a
-    regression test that the first line after a long quiet spell is not
-    slower than the stream.
+    of quiet, tt++ in kitty took 7–114 ms (median 77) to show a line;
+    Firefox 6–31 and Chromium 4–29 by the first commit (to be redone by
+    the text's commit), Mudlet 7–14. Cause in kitty/tt++ unknown. Worth a
+    regression check in WebCockpit: the first line after a long quiet
+    spell must not be slower than the stream.
