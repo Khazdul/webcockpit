@@ -174,7 +174,7 @@ the pref is global, for every site in that profile.
 
 ## 4. The report series, 2026-12-04 (latency and cost together)
 
-26 runs, the machine untouched on an empty workspace, mains, screen dimmed,
+27 runs, the machine untouched on an empty workspace, mains, screen dimmed,
 raw in `series-2026-12-04-report.txt` (every run: unlocked, screen on).
 Playing state, GMCP with every reply, WebCockpit's default settings unless
 "quiet" (weather and caret blink off). `firefox0` is Firefox with

@@ -6950,3 +6950,18 @@ Newest first.
 - **Next (owner):** try weather + blink off, Firefox and Chromium; then
   profile Enter → reply in Firefox to see what can be saved in our code.
 - **Commits:** this log.
+
+### 2026-12-04 — Stage 92: the latency report
+
+- **Measured:** the report series (27 runs, latency and power together,
+  `notes/research/latency/README.md` §4). Firefox with `layout.frame_rate`
+  0 is level with tt++ in kitty in every scene (key → picture 59–61 / 65 ms
+  against 57 / 63) for 1–2 W more while the weather runs. Chromium's
+  `--disable-frame-rate-limit` doubles the power: not recommended.
+- **Built:** `public/latency.html` (static, no script, served at
+  `/latency`), About's Response time section (letter R), ADR 0189.
+  Typecheck clean, unit 6767 passed, About e2e 12 passed, build ok.
+- **Not released:** the owner reads the report and the About text first.
+- **Open:** Windows, macOS, Edge and Chrome unmeasured; a Firefox Profiler
+  recording of Enter → reply.
+- **Commits:** aab53763, 6c823333, 43290a47, 3f6789a2 and this log.
