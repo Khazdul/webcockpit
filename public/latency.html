@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>From key press to screen: how fast is WebCockpit? – WebCockpit</title>
+<meta name="description" content="A plain-words report for MUME players: where the milliseconds go between your key press and the text on your screen, how WebCockpit in a browser compares with tt++ in the kitty terminal, and which browser setting closes the gap.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+@font-face { font-family: "Cinzel"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/Cinzel-Bold-latin.woff2") format("woff2"); }
+@font-face { font-family: "Cormorant Garamond"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/CormorantGaramond-Medium-latin.woff2") format("woff2"); }
+@font-face { font-family: "Cormorant Garamond"; font-weight: 500; font-style: italic; font-display: swap; src: url("fonts/CormorantGaramond-MediumItalic-latin.woff2") format("woff2"); }
+@font-face { font-family: "Cormorant Garamond"; font-weight: 600; font-style: normal; font-display: swap; src: url("fonts/CormorantGaramond-SemiBold-latin.woff2") format("woff2"); }
+@font-face { font-family: "DejaVu Sans Mono"; font-weight: 400; font-style: normal; font-display: swap; src: local("DejaVu Sans Mono"), url("fonts/DejaVuSansMono.woff2") format("woff2"); }
+@font-face { font-family: "DejaVu Sans Mono"; font-weight: 700; font-style: normal; font-display: swap; src: local("DejaVu Sans Mono Bold"), url("fonts/DejaVuSansMono-Bold.woff2") format("woff2"); }
+
+:root {
+  color-scheme: dark;
+  --bg: #12100e;
+  --panel: #1a1613;
+  --text: #eadcc3;
+  --dim: #a99a83;
+  --head: #d6bf96;
+  --gold: #e9c47c;
+  --rule: rgba(255, 200, 130, 0.18);
+  --serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
+  --display: "Cinzel", Georgia, "Times New Roman", serif;
+  --mono: "DejaVu Sans Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--bg) radial-gradient(120% 60rem at 50% -10rem, #241d17 0%, rgba(18, 16, 14, 0) 70%) no-repeat;
+  color: var(--text);
+  font: 500 1.3125rem/1.6 var(--serif);
+}
+
+main, .top, .foot {
+  max-width: 41rem;
+  margin: 0 auto;
+  padding: 0 1.25rem;
+}
+
+.top {
+  padding-top: 1.5rem;
+  font: 400 0.8125rem/1.4 var(--mono);
+}
+
+a { color: var(--gold); text-decoration-thickness: 1px; text-underline-offset: 0.18em; }
+a:hover { color: #fff1d8; }
+a:focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 2px; }
+
+h1 {
+  margin: 3.5rem 0 1rem;
+  font: 700 clamp(1.9rem, 6.2vw, 2.9rem)/1.15 var(--display);
+  letter-spacing: 0.03em;
+  color: #fff1d8;
+  text-wrap: balance;
+}
+
+.sub {
+  margin: 0 0 2.5rem;
+  font-style: italic;
+  color: var(--dim);
+}
+
+h2 {
+  margin: 4rem 0 1.1rem;
+  padding-top: 1.4rem;
+  border-top: 1px solid var(--rule);
+  font: 700 1.3rem/1.3 var(--display);
+  letter-spacing: 0.06em;
+  color: var(--head);
+  text-wrap: balance;
+}
+
+h3 {
+  margin: 2.2rem 0 0.5rem;
+  font: 600 1.4rem/1.3 var(--serif);
+  color: #fff1d8;
+}
+
+p { margin: 0 0 1em; text-wrap: pretty; }
+
+strong { font-weight: 600; color: #fff1d8; }
+
+ul, ol { margin: 0 0 1em; padding-left: 1.3em; }
+li { margin-bottom: 0.5em; }
+
+code {
+  padding: 0.08em 0.3em;
+  border: 1px solid rgba(255, 214, 160, 0.14);
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.3);
+  font: 400 0.72em/1 var(--mono);
+  color: #f0e0c0;
+  overflow-wrap: anywhere;
+}
+
+/* The short answer: the one framed block of the page. */
+.answer {
+  margin: 0 0 1rem;
+  padding: 1.3rem 1.4rem 0.6rem;
+  border: 1px solid rgba(233, 196, 124, 0.45);
+  border-radius: 4px;
+  background: var(--panel);
+}
+.answer h2 { margin: 0 0 0.8rem; padding: 0; border: 0; }
+.answer ul { padding-left: 1.1em; }
+
+/* The five waits: the numbers match the figure's markers. */
+.waits { list-style: none; padding: 0; counter-reset: wait; }
+.waits > li { position: relative; margin: 0 0 1.3em; padding-left: 2.6rem; counter-increment: wait; }
+.waits > li::before {
+  content: counter(wait);
+  position: absolute;
+  left: 0;
+  top: 0.2rem;
+  width: 1.7rem;
+  height: 1.7rem;
+  border: 1.5px solid var(--dim);
+  border-radius: 50%;
+  font: 700 0.8rem/1.55rem var(--mono);
+  text-align: center;
+  color: var(--text);
+}
+.waits > li.yours::before { border-color: var(--gold); background: var(--gold); color: #1a1613; }
+.waits b { font-weight: 600; color: #fff1d8; }
+
+figure {
+  margin: 1.8rem -0.5rem 2rem;
+  padding: 1rem 0.9rem 0.9rem;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--panel);
+}
+figure h3 { margin: 0 0 0.2rem; font-size: 1.25rem; }
+figure .what { margin: 0 0 0.8rem; font-size: 1.05rem; line-height: 1.4; color: var(--dim); }
+figure svg text { paint-order: stroke; stroke: #1a1613; stroke-width: 6px; stroke-linejoin: round; }
+figure svg text.nh { stroke: none; }
+figure svg { display: block; width: 100%; height: auto; font-family: var(--mono); font-size: 14.5px; }
+figcaption { margin-top: 0.8rem; padding-top: 0.7rem; border-top: 1px solid var(--rule); font-size: 1.15rem; line-height: 1.45; }
+figcaption b { font-weight: 600; color: var(--gold); }
+
+.steps { counter-reset: step; list-style: none; padding: 0; }
+.steps li { position: relative; padding-left: 2rem; counter-increment: step; }
+.steps li::before { content: counter(step) "."; position: absolute; left: 0; color: var(--gold); font-weight: 600; }
+
+.note { color: var(--dim); font-size: 1.1rem; line-height: 1.5; }
+
+.scroll { margin: 1rem -0.5rem 1.5rem; overflow-x: auto; border: 1px solid var(--rule); border-radius: 4px; background: var(--panel); }
+.scroll:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+table { width: 100%; border-collapse: collapse; font: 400 0.8125rem/1.45 var(--mono); }
+th, td { padding: 0.45rem 0.8rem; text-align: right; white-space: nowrap; border-top: 1px solid rgba(255, 200, 130, 0.1); }
+th:first-child, td:first-child { text-align: left; }
+thead th { font-weight: 400; color: var(--dim); white-space: normal; vertical-align: bottom; min-width: 6.5rem; }
+tbody th { font-weight: 400; color: var(--text); }
+
+.foot {
+  margin-top: 4rem;
+  padding-top: 1.4rem;
+  padding-bottom: 4rem;
+  border-top: 1px solid var(--rule);
+  color: var(--dim);
+  font-size: 1.1rem;
+  line-height: 1.5;
+}
+
+@media (max-width: 30rem) {
+  body { font-size: 1.1875rem; }
+  h2 { margin-top: 3rem; font-size: 1.15rem; }
+  figure { margin-left: -0.7rem; margin-right: -0.7rem; padding: 0.8rem 0.5rem; }
+  figure svg { font-size: 15.5px; }
+  .answer { padding: 1.1rem 1rem 0.4rem; }
+  .waits > li { padding-left: 2.3rem; }
+}
+
+@media print {
+  body { background: #fff; color: #000; }
+}
+</style>
+</head>
+<body>
+<nav class="top" aria-label="Site"><a href="./">&#8592; Back to WebCockpit</a></nav>
+<main>
+<h1>From key press to screen: how fast is WebCockpit?</h1>
+<p class="sub">A measurement against tt++ in the kitty terminal, written for players, not programmers. 4 December 2026, WebCockpit 0.31.6.</p>
+
+<section class="answer" aria-labelledby="short">
+<h2 id="short">The short answer</h2>
+<ul>
+<li><strong>The connection is as fast as telnet.</strong> We sent the same line to MUME over both at the same instant, 30 times. The difference was 0.2 ms in the middle case and never more than 2 ms.</li>
+<li><strong>tt++ in kitty still shows text a little sooner.</strong> In our tests the picture was ready about 5 to 15 ms later in a browser in the middle case, and up to about 20 ms later in the slowest tenth of the replies.</li>
+<li><strong>The cause is how a browser hands pictures to the screen.</strong> A browser does it on a fixed tick, like a metronome. A terminal does it at once. It is not the network.</li>
+<li><strong>One Firefox setting removes the difference.</strong> With <code>layout.frame_rate</code> set to 0, Firefox was level with tt++ in kitty in every test. <a href="#do">The steps are below.</a></li>
+<li><strong>Keep it in proportion.</strong> The game server has a slower rhythm of its own, its pulse. In our test the same command got its answer anywhere from 45 to 323 ms after it was sent, by luck alone. Ten milliseconds is small next to that. It is still real, and it is the part you can change.</li>
+</ul>
+</section>
+
+<h2 id="waits">From key press to light: the five waits</h2>
+<p>You press a key, and some time later the text on your screen changes. That time is not one delay. It is five waits in a row, and your client is only one of them.</p>
+
+<figure>
+<h3>One command, drawn to scale</h3>
+<p class="what">A middle case from our tests: a 31 ms ping, and a server reply 182 ms after the command was sent. Wait 1 is drawn as a sliver (we have no clean number for it), wait 4 at 18 ms (Firefox as installed) and wait 5 at a full 16.7 ms.</p>
+<svg viewBox="0 0 520 132" role="img" aria-labelledby="tl-t tl-d"><title id="tl-t">One command from key press to screen, drawn to scale</title><desc id="tl-d">Five waits in a row. The link out and back is about 15 ms each way, the server&#8217;s wait is about 150 ms in this middle case, the client&#8217;s drawing is 18 ms at most here, the screen up to 16.7 ms. The server&#8217;s wait is by far the longest part.</desc><rect x="14" y="62" width="6.4" height="30" rx="2" fill="#8d7f6b"/><path d="M17.2 32V59" stroke="#a99a83" stroke-width="1"/><circle cx="17.2" cy="22" r="10" fill="#1a1613" stroke="#a99a83" stroke-width="1.5"/><text x="17.2" y="26.5" fill="#eadcc3" text-anchor="middle" font-size="13" font-weight="700" class="nh">1</text><rect x="22.4" y="62" width="30.6" height="30" rx="2" fill="#8d7f6b"/><path d="M37.7 50V59" stroke="#a99a83" stroke-width="1"/><circle cx="37.7" cy="40" r="10" fill="#1a1613" stroke="#a99a83" stroke-width="1.5"/><text x="37.7" y="44.5" fill="#eadcc3" text-anchor="middle" font-size="13" font-weight="700" class="nh">2</text><rect x="55" y="62" width="315.1" height="30" rx="2" fill="#4a4138"/><path d="M212.5 50V59" stroke="#a99a83" stroke-width="1"/><circle cx="212.5" cy="40" r="10" fill="#1a1613" stroke="#a99a83" stroke-width="1.5"/><text x="212.5" y="44.5" fill="#eadcc3" text-anchor="middle" font-size="13" font-weight="700" class="nh">3</text><text x="212.5" y="82" fill="#eadcc3" text-anchor="middle" font-size="13.5" class="nh">the server waits for its pulse</text><rect x="372.1" y="62" width="30.6" height="30" rx="2" fill="#8d7f6b"/><path d="M387.3 50V59" stroke="#a99a83" stroke-width="1"/><circle cx="387.3" cy="40" r="10" fill="#1a1613" stroke="#a99a83" stroke-width="1.5"/><text x="387.3" y="44.5" fill="#eadcc3" text-anchor="middle" font-size="13" font-weight="700" class="nh">2</text><rect x="404.6" y="62" width="35.8" height="30" rx="2" fill="#e9c47c"/><path d="M422.5 50V59" stroke="#a99a83" stroke-width="1"/><circle cx="422.5" cy="40" r="10" fill="#e9c47c" stroke="#e9c47c" stroke-width="1.5"/><text x="422.5" y="44.5" fill="#1a1613" text-anchor="middle" font-size="13" font-weight="700" class="nh">4</text><rect x="442.4" y="62" width="33.1" height="30" rx="2" fill="#8d7f6b"/><path d="M458.9 50V59" stroke="#a99a83" stroke-width="1"/><circle cx="458.9" cy="40" r="10" fill="#1a1613" stroke="#a99a83" stroke-width="1.5"/><text x="458.9" y="44.5" fill="#eadcc3" text-anchor="middle" font-size="13" font-weight="700" class="nh">5</text><path d="M14 102H477.5" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><path d="M14 102v5" stroke="#a99a83" stroke-width="1"/><text x="14" y="122" fill="#a99a83" text-anchor="start" font-size="13">0</text><path d="M119 102v5" stroke="#a99a83" stroke-width="1"/><text x="119" y="122" fill="#a99a83" text-anchor="middle" font-size="13">50 ms</text><path d="M224 102v5" stroke="#a99a83" stroke-width="1"/><text x="224" y="122" fill="#a99a83" text-anchor="middle" font-size="13">100 ms</text><path d="M329 102v5" stroke="#a99a83" stroke-width="1"/><text x="329" y="122" fill="#a99a83" text-anchor="middle" font-size="13">150 ms</text><path d="M434 102v5" stroke="#a99a83" stroke-width="1"/><text x="434" y="122" fill="#a99a83" text-anchor="middle" font-size="13">200 ms</text></svg>
+<figcaption><b>What this says:</b> the server&#8217;s wait and the link are most of the time. The part your client decides is the gold one.</figcaption>
+</figure>
+
+<ol class="waits">
+<li><b>Your client sends the command.</b> You press Enter and the client puts the line on the link. This takes a few milliseconds in any client. We do not have a clean number for it, because in our test a tool pressed the key (see <a href="#how">How we tested</a>).</li>
+<li><b>The link, out and back.</b> The command travels to MUME, and later the answer travels back. Each way takes half your ping: about 15 ms each way with our 31 ms ping. Think of it as the post: the same for every letter, whatever pen you wrote it with. A client can only make this worse, by sending your game through a server of its own. WebCockpit does not do that: your browser talks to mume.org directly.</li>
+<li><b>The server waits for its pulse.</b> MUME does not act on a command the moment it arrives. It acts on a pulse, like a bus that leaves the stop at fixed times. Arrive just before it leaves and you hardly wait. Arrive just after and you wait for the next one. We sent the same line 30 times at the login prompt. The answer came between 45 and 323 ms after sending, and after 182 ms in the middle case. The spread suggests a pulse of roughly a quarter of a second. We have not measured this inside the game, and not every command waits for the pulse (<code>info</code> is one that does not).</li>
+<li class="yours"><b>Your client draws the text.</b> The answer has arrived. The client turns it into a picture and hands the picture to the screen. In our tests this took about 4 to 18 ms in the middle case, depending on the client and the moment. <strong>This is the only wait that the choice of client changes</strong>, and the rest of this report is about it.</li>
+<li><b>The screen shows it.</b> A 60 Hz screen shows a new picture 60 times a second, one every 16.7 ms. A finished picture waits for the next turn. This is the same for every client. A 120 or 144 Hz screen takes turns more often, so this wait should be shorter there. We have not measured that.</li>
+</ol>
+
+<h2 id="link">Is the WebSocket slower than telnet?</h2>
+<p>No. tt++ and MMapper reach MUME over telnet. A browser cannot use telnet, so WebCockpit uses a WebSocket, which is the browser&#8217;s way to keep a connection open. MUME offers both itself, so there is no server of ours in between.</p>
+<p>We opened both to mume.org and sent the same line on both at the same instant, 30 times. In the middle case the telnet answer came after 182.0 ms and the WebSocket answer after 181.9 ms. Pair by pair, the WebSocket was between 0.5 ms faster and 2.0 ms slower, and 0.2 ms slower in the middle case. Nobody can feel that.</p>
+
+<h2 id="draw">How a terminal and a browser draw differently</h2>
+<p>Here is where the difference comes from.</p>
+<p><strong>kitty draws when text arrives.</strong> New text comes in, kitty paints it and hands the finished picture to the screen at once.</p>
+<p><strong>A browser draws on a tick.</strong> It follows a metronome that ticks once for every picture the screen shows: every 16.7 ms on a 60 Hz screen. Browsers work this way because it keeps video and scrolling smooth. For a MUD it has a cost: text that arrives just after a tick has to wait for the next one.</p>
+
+<figure>
+<h3>The same text, two ways to draw it</h3>
+<svg viewBox="0 0 520 224" role="img" aria-labelledby="sk-t sk-d"><title id="sk-t">How a terminal and a browser hand a picture to the screen</title><desc id="sk-d">Text arrives just after one of the screen&#8217;s beats. The terminal draws at once and hands its picture over. The browser waits for the next beat, then draws and hands over, so its picture is ready later.</desc><path d="M196 30V196" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><path d="M296 30V196" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><path d="M396 30V196" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><path d="M496 30V196" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="196" y="22" fill="#a99a83" text-anchor="middle" font-size="13">tick</text><text x="296" y="22" fill="#a99a83" text-anchor="middle" font-size="13">tick</text><text x="396" y="22" fill="#a99a83" text-anchor="middle" font-size="13">tick</text><text x="496" y="22" fill="#a99a83" text-anchor="middle" font-size="13">tick</text><path d="M218 34V196" stroke="#eadcc3" stroke-width="1.5" stroke-dasharray="4 4"/><text x="225" y="46" fill="#eadcc3" font-size="13">text arrives</text><text x="12" y="64" fill="#eadcc3" font-size="14.5">tt++ in kitty</text><text x="12" y="82" fill="#a99a83" font-size="12.5">draws when text comes</text><text x="12" y="152" fill="#eadcc3" font-size="14.5">A browser</text><text x="12" y="170" fill="#a99a83" font-size="12.5">draws on the tick</text><rect x="218" y="61" width="40" height="18" rx="3" fill="#eadcc3"/><circle cx="264" cy="70" r="6" fill="#e9c47c" stroke="#1a1613" stroke-width="2"/><text x="276" y="75" fill="#eadcc3" font-size="13">picture handed over</text><path d="M218 158H296" stroke="#e8834a" stroke-width="2" stroke-dasharray="2 5"/><text x="257" y="144" fill="#a99a83" text-anchor="middle" font-size="13">waits</text><rect x="296" y="149" width="40" height="18" rx="3" fill="#e8834a"/><circle cx="342" cy="158" r="6" fill="#e9c47c" stroke="#1a1613" stroke-width="2"/><text x="354" y="163" fill="#eadcc3" font-size="13">picture handed over</text><text x="12" y="216" fill="#a99a83" font-size="12.5">A sketch of the idea, not a measurement. One tick every 16.7 ms at 60 Hz.</text></svg>
+<figcaption><b>What this says:</b> the browser is not slow at drawing. It waits for its turn, and how long depends on when the text happens to arrive.</figcaption>
+</figure>
+
+<p>This is why the browser&#8217;s delay is uneven. Sometimes the text arrives just before a tick and nothing is lost. Sometimes it arrives just after, and most of the time between two ticks is lost.</p>
+<p><strong>Firefox has one more habit.</strong> When the page has been perfectly still for about 0.3 seconds, Firefox draws new text at once, as fast as kitty. But anything that moved a moment ago puts it back on the metronome: the weather effect, the blinking cursor, or your own key press and its echo. So the reply to a command you just typed is exactly the case where Firefox waits.</p>
+<p><strong>Chromium</strong> (and the browsers built on it) is always on the metronome. With default settings it was a little ahead of Firefox in our tests.</p>
+
+<h2 id="measured">What we measured</h2>
+<p>Two words first. The <strong>middle reply</strong> (the median) means that half of the replies were faster than this. The <strong>slowest tenth</strong> (called p90) means that nine of ten replies were faster than this. The middle reply is what play feels like most of the time. The slowest tenth is how bad it gets now and then.</p>
+<p>All numbers are from one laptop with a 60 Hz screen. The game server was a stand-in on the same machine, so the link adds nothing here.</p>
+
+<figure>
+<h3>You type a command: key press to finished picture</h3>
+<p class="what">The stand-in server answers 40 ms after the command reaches it. Shorter is better.</p>
+<svg viewBox="0 0 520 340" role="img" aria-labelledby="ca-t ca-d"><title id="ca-t">Key press to finished picture, in milliseconds</title><desc id="ca-d">tt++ in kitty 57 middle, 63 slowest tenth. Firefox default 70 to 71 and 82 to 83. Firefox with layout.frame_rate 0: 59 to 61 and 65. Chromium default 66 and 75 to 77. Chromium with the start flag 59 and 69 to 71. 40 ms of each is the stand-in server&#8217;s fixed wait.</desc><path d="M12 9h30a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3h-30z" fill="#a99a83"/><text x="53" y="19.5" fill="#a99a83" font-size="13">middle reply</text><path d="M162 14.5h30M192 7v15" stroke="#a99a83" stroke-width="2" fill="none"/><text x="201" y="19.5" fill="#a99a83" font-size="13">slowest tenth</text><text x="508" y="19.5" fill="#a99a83" text-anchor="end" font-size="13">middle &#183; slowest tenth</text><path d="M12 34V266" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="12" y="283" fill="#a99a83" text-anchor="start" font-size="13">0</text><path d="M122.2 34V266" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="122.2" y="283" fill="#a99a83" text-anchor="middle" font-size="13">20</text><path d="M232.4 34V266" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="232.4" y="283" fill="#a99a83" text-anchor="middle" font-size="13">40</text><path d="M342.7 34V266" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="342.7" y="283" fill="#a99a83" text-anchor="middle" font-size="13">60</text><path d="M452.9 34V266" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="452.9" y="283" fill="#a99a83" text-anchor="middle" font-size="13">80 ms</text><path d="M327.5 34V266" stroke="#eadcc3" stroke-width="1.5" stroke-dasharray="4 4"/><text x="12" y="52" fill="#eadcc3">tt++ in kitty</text><text x="508" y="52" fill="#eadcc3" text-anchor="end">57 &#183; 63 ms</text><rect x="12" y="60" width="218.4" height="11" fill="#eadcc3" opacity="0.32"/><path d="M232.4 60H324.5a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H232.4z" fill="#eadcc3"/><path d="M329.5 65.5H360.6M360.6 58v15" stroke="#eadcc3" stroke-width="2" fill="none"/><text x="12" y="98" fill="#eadcc3">Firefox, as installed</text><text x="508" y="98" fill="#eadcc3" text-anchor="end">70&#8211;71 &#183; 82&#8211;83 ms</text><rect x="12" y="106" width="218.4" height="11" fill="#e8834a" opacity="0.32"/><path d="M232.4 106H397.5a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H232.4z" fill="#e8834a"/><path d="M402.5 111.5H467.8M467.8 104v15" stroke="#e8834a" stroke-width="2" fill="none"/><text x="12" y="144" fill="#eadcc3">Firefox, layout.frame_rate 0</text><text x="508" y="144" fill="#eadcc3" text-anchor="end">59&#8211;61 &#183; 65 ms</text><rect x="12" y="152" width="218.4" height="11" fill="#e8834a" opacity="0.32"/><path d="M232.4 152H339.7a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H232.4z" fill="#e8834a"/><path d="M344.7 157.5H372.4M372.4 150v15" stroke="#e8834a" stroke-width="2" fill="none"/><text x="12" y="190" fill="#eadcc3">Chromium, as installed</text><text x="508" y="190" fill="#eadcc3" text-anchor="end">66 &#183; 75&#8211;77 ms</text><rect x="12" y="198" width="218.4" height="11" fill="#5fa8e0" opacity="0.32"/><path d="M232.4 198H371.9a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H232.4z" fill="#5fa8e0"/><path d="M376.9 203.5H428.6M428.6 196v15" stroke="#5fa8e0" stroke-width="2" fill="none"/><text x="12" y="236" fill="#eadcc3">Chromium, start flag</text><text x="508" y="236" fill="#eadcc3" text-anchor="end">59 &#183; 69&#8211;71 ms</text><rect x="12" y="244" width="218.4" height="11" fill="#5fa8e0" opacity="0.32"/><path d="M232.4 244H334.7a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H232.4z" fill="#5fa8e0"/><path d="M339.7 249.5H398.1M398.1 242v15" stroke="#5fa8e0" stroke-width="2" fill="none"/><path d="M12 300h22" stroke="#eadcc3" stroke-width="1.5" stroke-dasharray="4 4"/><text x="42" y="305" fill="#a99a83" font-size="13">tt++ in kitty, middle reply (the reference)</text><rect x="12" y="317" width="22" height="11" fill="#a99a83" opacity="0.4"/><text x="42" y="327" fill="#a99a83" font-size="13">first 40 ms: the stand-in server&#8217;s fixed wait</text></svg>
+<figcaption><b>What this says:</b> as installed, Chromium is about 9 ms and Firefox about 13 ms behind tt++ in kitty. Firefox with the setting is within about 1 to 4 ms of it, in the slowest tenth too.</figcaption>
+</figure>
+
+<figure>
+<h3>Text you did not ask for: arrival to finished picture</h3>
+<p class="what">Someone attacks you or walks in. The text comes on its own, every 0.3 to 0.6 seconds. Shorter is better.</p>
+<svg viewBox="0 0 520 272" role="img" aria-labelledby="cb-t cb-d"><title id="cb-t">Text nobody asked for: arrival to finished picture, in milliseconds</title><desc id="cb-d">tt++ in kitty 6.8 middle, 11.5 slowest tenth. Firefox default 14.5 and 28.0. Firefox with layout.frame_rate 0: 7.5 and 10.2. Chromium default 11.0 and 18.6.</desc><path d="M12 9h30a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3h-30z" fill="#a99a83"/><text x="53" y="19.5" fill="#a99a83" font-size="13">middle reply</text><path d="M162 14.5h30M192 7v15" stroke="#a99a83" stroke-width="2" fill="none"/><text x="201" y="19.5" fill="#a99a83" font-size="13">slowest tenth</text><text x="508" y="19.5" fill="#a99a83" text-anchor="end" font-size="13">middle &#183; slowest tenth</text><path d="M12 34V220" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="12" y="237" fill="#a99a83" text-anchor="start" font-size="13">0</text><path d="M94.7 34V220" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="94.7" y="237" fill="#a99a83" text-anchor="middle" font-size="13">5</text><path d="M177.3 34V220" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="177.3" y="237" fill="#a99a83" text-anchor="middle" font-size="13">10</text><path d="M260 34V220" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="260" y="237" fill="#a99a83" text-anchor="middle" font-size="13">15</text><path d="M342.7 34V220" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="342.7" y="237" fill="#a99a83" text-anchor="middle" font-size="13">20</text><path d="M425.3 34V220" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="425.3" y="237" fill="#a99a83" text-anchor="middle" font-size="13">25</text><path d="M508 34V220" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="508" y="237" fill="#a99a83" text-anchor="end" font-size="13">30 ms</text><path d="M124.4 34V220" stroke="#eadcc3" stroke-width="1.5" stroke-dasharray="4 4"/><text x="12" y="52" fill="#eadcc3">tt++ in kitty</text><text x="508" y="52" fill="#eadcc3" text-anchor="end">6.8 &#183; 11.5 ms</text><path d="M12 60H121.4a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H12z" fill="#eadcc3"/><path d="M126.4 65.5H202.1M202.1 58v15" stroke="#eadcc3" stroke-width="2" fill="none"/><text x="12" y="98" fill="#eadcc3">Firefox, as installed</text><text x="508" y="98" fill="#eadcc3" text-anchor="end">14.5 &#183; 28.0 ms</text><path d="M12 106H248.7a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H12z" fill="#e8834a"/><path d="M253.7 111.5H474.9M474.9 104v15" stroke="#e8834a" stroke-width="2" fill="none"/><text x="12" y="144" fill="#eadcc3">Firefox, layout.frame_rate 0</text><text x="508" y="144" fill="#eadcc3" text-anchor="end">7.5 &#183; 10.2 ms</text><path d="M12 152H133a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H12z" fill="#e8834a"/><path d="M138 157.5H180.6M180.6 150v15" stroke="#e8834a" stroke-width="2" fill="none"/><text x="12" y="190" fill="#eadcc3">Chromium, as installed</text><text x="508" y="190" fill="#eadcc3" text-anchor="end">11.0 &#183; 18.6 ms</text><path d="M12 198H190.9a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H12z" fill="#5fa8e0"/><path d="M195.9 203.5H319.5M319.5 196v15" stroke="#5fa8e0" stroke-width="2" fill="none"/><path d="M12 254h22" stroke="#eadcc3" stroke-width="1.5" stroke-dasharray="4 4"/><text x="42" y="259" fill="#a99a83" font-size="13">tt++ in kitty, middle reply (the reference)</text></svg>
+<figcaption><b>What this says:</b> the same order. Firefox as installed takes about twice as long as tt++ in kitty. Firefox with the setting is level with it. (The Chromium start flag was not measured in this scene.)</figcaption>
+</figure>
+
+<figure>
+<h3>What it costs: power while playing</h3>
+<p class="what">Watts drawn by the processor during the first test. The screen is not included. Lower is better.</p>
+<svg viewBox="0 0 520 484" role="img" aria-labelledby="cc-t cc-d"><title id="cc-t">Power drawn by the processor while playing, in watts</title><desc id="cc-d">tt++ in kitty 2.9 to 3.0 W. Firefox default 6.5 to 6.7. Firefox with layout.frame_rate 0: 7.4 to 8.8. Chromium default 5.5 to 5.7. Chromium with the start flag 11.1 to 12.2. With weather and cursor blink off: Firefox 4.1, Firefox with layout.frame_rate 0 4.0, Chromium 4.0. The machine at rest draws about 2.4 W.</desc><path d="M12 8V410" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="12" y="427" fill="#a99a83" text-anchor="start" font-size="13">0</text><path d="M88.3 8V410" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="88.3" y="427" fill="#a99a83" text-anchor="middle" font-size="13">2</text><path d="M164.6 8V410" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="164.6" y="427" fill="#a99a83" text-anchor="middle" font-size="13">4</text><path d="M240.9 8V410" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="240.9" y="427" fill="#a99a83" text-anchor="middle" font-size="13">6</text><path d="M317.2 8V410" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="317.2" y="427" fill="#a99a83" text-anchor="middle" font-size="13">8</text><path d="M393.5 8V410" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="393.5" y="427" fill="#a99a83" text-anchor="middle" font-size="13">10</text><path d="M469.8 8V410" stroke="rgba(255,200,130,0.13)" stroke-width="1"/><text x="469.8" y="427" fill="#a99a83" text-anchor="middle" font-size="13">12 W</text><path d="M124.6 8V410" stroke="#eadcc3" stroke-width="1.5" stroke-dasharray="4 4"/><path d="M103.6 8V410" stroke="#a99a83" stroke-width="1.5" stroke-dasharray="2 4"/><text x="12" y="26" fill="#eadcc3">tt++ in kitty</text><text x="508" y="26" fill="#eadcc3" text-anchor="end">2.9&#8211;3.0 W</text><path d="M12 34H121.6a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H12z" fill="#eadcc3"/><text x="12" y="72" fill="#eadcc3">Firefox, as installed</text><text x="508" y="72" fill="#eadcc3" text-anchor="end">6.5&#8211;6.7 W</text><path d="M12 80H260.8a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H12z" fill="#e8834a"/><text x="12" y="118" fill="#eadcc3">Firefox, layout.frame_rate 0</text><text x="508" y="118" fill="#eadcc3" text-anchor="end">7.4&#8211;8.8 W</text><path d="M12 126H318a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H12z" fill="#e8834a"/><text x="12" y="164" fill="#eadcc3">Chromium, as installed</text><text x="508" y="164" fill="#eadcc3" text-anchor="end">5.5&#8211;5.7 W</text><path d="M12 172H222.7a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H12z" fill="#5fa8e0"/><text x="12" y="210" fill="#eadcc3">Chromium, start flag</text><text x="508" y="210" fill="#eadcc3" text-anchor="end">11.1&#8211;12.2 W</text><path d="M12 218H453.5a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H12z" fill="#5fa8e0"/><text x="12" y="264" fill="#a99a83" font-size="13">With the weather and the cursor blink turned off in WebCockpit</text><text x="12" y="288" fill="#eadcc3">Firefox</text><text x="508" y="288" fill="#eadcc3" text-anchor="end">4.1 W</text><path d="M12 296H165.4a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H12z" fill="#e8834a"/><text x="12" y="334" fill="#eadcc3">Firefox, layout.frame_rate 0</text><text x="508" y="334" fill="#eadcc3" text-anchor="end">4.0 W</text><path d="M12 342H161.6a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H12z" fill="#e8834a"/><text x="12" y="380" fill="#eadcc3">Chromium</text><text x="508" y="380" fill="#eadcc3" text-anchor="end">4.0 W</text><path d="M12 388H161.6a3 3 0 0 1 3 3v5a3 3 0 0 1 -3 3H12z" fill="#5fa8e0"/><path d="M12 444h22" stroke="#eadcc3" stroke-width="1.5" stroke-dasharray="4 4"/><text x="42" y="449" fill="#a99a83" font-size="13">tt++ in kitty (the reference)</text><path d="M12 466h22" stroke="#a99a83" stroke-width="1.5" stroke-dasharray="2 4"/><text x="42" y="471" fill="#a99a83" font-size="13">the machine at rest, about 2.4 W</text></svg>
+<figcaption><b>What this says:</b> a browser uses about twice the power of a terminal. The Firefox setting adds 1 to 2 W while the weather is on. The Chromium flag doubles the power. Turning off the weather and the cursor blink brings both browsers down to about 4 W.</figcaption>
+</figure>
+
+<h2 id="do">What you can do</h2>
+
+<h3>Best: Firefox with one setting changed</h3>
+<p>The setting <code>layout.frame_rate</code> tells Firefox how often to draw. At 0 it stops following the metronome and draws as soon as something has changed.</p>
+<ol class="steps">
+<li>Type <code>about:config</code> in the address bar and press Enter.</li>
+<li>Accept the warning.</li>
+<li>Search for <code>layout.frame_rate</code>.</li>
+<li>Change the value from -1 to 0.</li>
+<li>Restart Firefox.</li>
+</ol>
+<p>To undo it, set the value back to -1 and restart.</p>
+<p>Know this before you do it:</p>
+<ul>
+<li>It applies to every site you open in that Firefox profile, not only to WebCockpit.</li>
+<li>It is a mode that Mozilla uses for its own speed tests (they call it ASAP mode). It is not a supported everyday setting.</li>
+<li>In our test it cost 1 to 2 W more while the weather effect was on, and nothing extra on a quiet page.</li>
+<li>We have not measured other sites. Sites with heavy animation may use more of your processor. The careful way is a separate Firefox profile only for MUME: type <code>about:profiles</code> in the address bar to make one.</li>
+<li>We measured on Linux only.</li>
+</ul>
+
+<h3>Chromium, Chrome and Edge</h3>
+<p>Chrome and Edge are built on Chromium. We measured only Chromium itself. As installed, it was slightly ahead of Firefox as installed: about 4 ms in the middle case.</p>
+<p>Chromium has a start flag, <code>--disable-frame-rate-limit</code>, that does something similar to the Firefox setting. It did lower the middle reply. But the slowest tenth stayed slow, and the power doubled: the processor&#8217;s cores drew 7 to 8 W against 1.2 to 1.3 W. <strong>We do not recommend it.</strong> So for these browsers we know no good setting.</p>
+
+<h3>In WebCockpit</h3>
+<p>You can turn off the two things that keep the page moving: the weather (Settings, the Weather effects tab, the Weather effects switch) and the blinking cursor (Settings, the Text input tab, Cursor blink).</p>
+<p>This mainly saves power: about 4 W in play against 5.5 to 6.7 W. In Firefox it also helps text you did not ask for, which then comes about as fast as in kitty. It does not remove the wait right after your own command, because your key press itself puts Firefox back on the metronome.</p>
+
+<h3>Your link matters more</h3>
+<p>If your ping is high or uneven, a wired connection or a better link gives you more than anything on this page. To see your own numbers, type <code>#perf report</code> in WebCockpit. The row <code>cmd -&gt; first reply</code> is the time from a command leaving to the next thing the game sends: your link and the server&#8217;s wait together, not the client.</p>
+
+<h2 id="how">How we tested</h2>
+<p>We wanted to time real programs in real windows, without a camera and without guessing.</p>
+<ul>
+<li><strong>A stand-in for MUME.</strong> A small program on the same laptop plays the game server. It sends a room description, as <code>look</code> gives, and notes the exact time. It speaks telnet to tt++ and WebSocket to WebCockpit, with the same text.</li>
+<li><strong>Real clients.</strong> Firefox 161, Chromium 158, kitty 0.51.1 and tt++ 2.02.61, each in a normal window. WebCockpit was in its playing state, with the character, group, chat and map panes on and receiving data with every reply.</li>
+<li><strong>The moment we time.</strong> On Linux, every program hands its finished pictures to the window system (Wayland). The window system can log each hand-over with a time stamp. We take the first new picture after each send. From there the road to the screen is the same for every client.</li>
+<li><strong>The key press.</strong> A tool types <code>l</code> and Enter into the client, and the stand-in answers 40 ms after the command reaches it. The tool is not the same for every client. From key to command on the link took about 7 ms in kitty and 9 to 12 ms in the browsers in the middle case, and we cannot say how much of that gap is the tool. The times from the reply to the picture, in the table below, do not depend on it.</li>
+<li><strong>How many.</strong> 200 to 500 replies in every run. The final series was 27 runs on an untouched machine, on mains power. More than 50 earlier runs showed the same pattern.</li>
+<li><strong>Power.</strong> Read from the processor&#8217;s own energy counter during each run. The screen is not part of it. The machine at rest draws about 2.4 W.</li>
+</ul>
+
+<h2 id="limits">What we have not measured</h2>
+<ul>
+<li><strong>Other systems.</strong> Everything here is one Linux laptop (Wayland, the Hyprland desktop, a 60 Hz screen). Windows, macOS, Edge, Chrome and faster screens are untested.</li>
+<li><strong>Light.</strong> We time the picture being handed over, not the light leaving the screen. What remains after the hand-over is the same road for every client.</li>
+<li><strong>The game itself.</strong> The server&#8217;s pulse was measured at the login prompt, not inside the game.</li>
+<li><strong>The setting on other sites.</strong> We do not know what <code>layout.frame_rate</code> 0 costs elsewhere in the same Firefox profile.</li>
+<li><strong>Small numbers move.</strong> These are a few milliseconds, and they vary from run to run. Where we made several runs, the tables give the range.</li>
+</ul>
+
+<h2 id="table">The full table</h2>
+<p>Each cell is the middle reply / the slowest tenth, in milliseconds. A range means several runs. &#8220;Quiet&#8221; means weather and cursor blink off.</p>
+
+<h3>A typed command, the reply 40 ms later (200 commands, one about every half second)</h3>
+<div class="scroll" tabindex="0" role="region" aria-label="Table: a reply 40 ms after a typed command">
+<table>
+<thead><tr><th scope="col">Client</th><th scope="col">reply to picture, ms</th><th scope="col">key to picture, ms</th><th scope="col">power, W</th><th scope="col">client CPU</th><th scope="col">pictures a second</th></tr></thead>
+<tbody>
+<tr><th scope="row">tt++ in kitty (3 runs)</th><td>11.6–12.2 / 12.9–13.3</td><td>57.0–57.5 / 63.1–63.4</td><td>2.9–3.0</td><td>1.2 %</td><td>4</td></tr>
+<tr><th scope="row">tt++ in tmux in kitty</th><td>11.5 / 13.4</td><td>56.7 / 63.7</td><td>2.9</td><td>0.7 %</td><td>4</td></tr>
+<tr><th scope="row">Firefox</th><td>17.7–18.4 / 28.7–29.5</td><td>70.3–70.7 / 82.2–83.2</td><td>6.5–6.7</td><td>34 %</td><td>25</td></tr>
+<tr><th scope="row">Firefox, layout.frame_rate 0</th><td>8.2–8.6 / 11.1–11.3</td><td>58.7–61.3 / 65.4</td><td>7.4–8.8</td><td>36–42 %</td><td>38–49</td></tr>
+<tr><th scope="row">Chromium</th><td>13.8–14.7 / 22.5–24.2</td><td>65.6–66.1 / 74.5–76.7</td><td>5.5–5.7</td><td>41–47 %</td><td>28–33</td></tr>
+<tr><th scope="row">Chromium, start flag</th><td>9.5–9.6 / 19.4–20.7</td><td>59.1 / 69.1–71.0</td><td>11.1–12.2</td><td>51–55 %</td><td>24–27</td></tr>
+<tr><th scope="row">Firefox, quiet</th><td>13.8 / 28.8</td><td>65.2 / 83.4</td><td>4.1</td><td>17 %</td><td>7</td></tr>
+<tr><th scope="row">Firefox, quiet, layout.frame_rate 0</th><td>9.3 / 11.2</td><td>62.4 / 66.5</td><td>4.0</td><td>15 %</td><td>16</td></tr>
+<tr><th scope="row">Chromium, quiet</th><td>8.5 / 24.0</td><td>59.7 / 75.0</td><td>4.0</td><td>24 %</td><td>8</td></tr>
+</tbody>
+</table>
+</div>
+
+<h3>Other scenes: reply to picture, ms (power in W while the text comes)</h3>
+<div class="scroll" tabindex="0" role="region" aria-label="Table: other scenes">
+<table>
+<thead><tr><th scope="col">Client</th><th scope="col">text nobody asked for, every 0.3–0.6 s</th><th scope="col">reply 150 ms after the key</th><th scope="col">a line about every 0.1 s</th></tr></thead>
+<tbody>
+<tr><th scope="row">tt++ in kitty</th><td>6.8 / 11.5 (2.8)</td><td>4.3 / 5.2 (2.9)</td><td>7.5 / 12.1 (3.8)</td></tr>
+<tr><th scope="row">Firefox</th><td>14.5 / 28.0 (6.5)</td><td>17.5 / 29.1 (6.9)</td><td>15.1 / 27.0 (9.2)</td></tr>
+<tr><th scope="row">Firefox, layout.frame_rate 0</th><td>7.5 / 10.2 (7.5)</td><td>8.5 / 10.6 (6.6)</td><td>7.5 / 9.9 (11.6)</td></tr>
+<tr><th scope="row">Chromium</th><td>11.0 / 18.6 (5.3)</td><td>11.8 / 18.4 (5.7)</td><td>11.5 / 23.1 (6.0)</td></tr>
+</tbody>
+</table>
+</div>
+
+<p class="note">kitty itself is slower right after a key press (about 12 ms against 4 to 7 ms otherwise): it has just drawn the echo of what you typed.</p>
+</main>
+
+<footer class="foot">
+<p>The raw output of every run and the measuring tool are in WebCockpit&#8217;s source: <a href="https://github.com/Khazdul/webcockpit/tree/main/notes/research/latency">github.com/Khazdul/webcockpit</a>, under <code>notes/research/latency/</code>.</p>
+<p>WebCockpit is an independent client and is not made or endorsed by MUME. <a href="./">Back to WebCockpit</a></p>
+</footer>
+</body>
+</html>

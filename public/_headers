@@ -84,6 +84,11 @@
   ! Cache-Control
   Cache-Control: no-cache
 
+# The latency report (public/latency.html, a static page with no script; stage 92, ADR 0189), served at /latency.
+/latency
+  ! Cache-Control
+  Cache-Control: no-cache
+
 /release.json
   ! Cache-Control
   Cache-Control: no-cache
