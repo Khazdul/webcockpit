@@ -6965,3 +6965,14 @@ Newest first.
 - **Open:** Windows, macOS, Edge and Chrome unmeasured; a Firefox Profiler
   recording of Enter → reply.
 - **Commits:** aab53763, 6c823333, 43290a47, 3f6789a2 and this log.
+
+### 2026-12-04 — Stage 92: Mudlet in the latency report
+
+- **Measured:** Mudlet 5.1.2 (the project's Linux build, through Xwayland,
+  empty profile), 8 runs with kitty as the control (README §5): level with
+  tt++ in kitty, 8–9 / 10–12 ms in every scene, kitty's power plus 0.3 W.
+- **Built:** a Mudlet row in the report's three charts and tables, its
+  prose, one clause in About; ADR 0189 addendum. Typecheck clean, About
+  unit 50 and e2e 8 passed.
+- **Not released:** waits for the owner's reading.
+- **Commits:** 35a4ea2d, faf639ef, 02ca5d47, 880706fe and this log.

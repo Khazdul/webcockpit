@@ -252,7 +252,7 @@ same in the median and a little tighter in the tail (59 against 63). Power
 is kitty's plus 0.3 W. (The first kitty run's 4.5 W had 1.9 W in the cores
 against 0.4 in every other kitty run: something else ran at the start.)
 The key tools differ per client (XTEST here, kitty's remote control there:
-key → command on the wire 4–5 ms here), so a few ms of key → picture are
+key → command on the wire about 6 ms here, about 7 with kitty), so a few ms of key → picture are
 the tool's.
 
 ## 6. Not measured yet
