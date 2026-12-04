@@ -52,7 +52,7 @@ describe('aboutSections', () => {
     expect(kv('inside')).toEqual(['Panes', 'Profile', 'Map', 'Weather', 'Runs', 'Characters', 'Community', 'Phone']);
     expect(kv('credits')).toEqual(['MUME', 'Cockpit', 'MMapper', 'Tilesets', 'Tokens', 'TinTin++', 'Fonts', 'Libraries']);
     expect(kv('mume')).toEqual(['Website', 'Discord']);
-    expect(kv('speed')).toEqual(['Firefox', 'Chromium', 'In WebCockpit']);
+    expect(kv('speed')).toEqual(['Chromium', 'In WebCockpit']);
     const mume = secs.find((s) => s.id === 'mume')!.blocks;
     expect(mume.map((b) => ('p' in b ? 'p' : 'kv'))).toEqual(['p', 'p', 'p', 'p', 'kv']);
     const start = secs.find((s) => s.id === 'start')!.blocks;
