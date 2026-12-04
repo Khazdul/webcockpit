@@ -390,6 +390,56 @@ things the log above lacked, both accepted:
 the map's picture 4 → 42 ms in default Firefox) is taken. `map-2d` goes to
 a build agent as the one path for every browser: ADR 0190.
 
+### Built, 2026-12-05 00:10: ADR 0190 on `main`
+
+`feat/93-map-frames` merged (6bbfba81): the worker draws into a canvas of
+its own and posts each frame as an ImageBitmap; the page draws it on a 2D
+canvas. One path for every browser. Unit 6776 passed; map e2e 85 passed;
+full e2e 2400 passed, 4 failed under load (none map-related, all passed
+alone). Map pixels byte-identical to before in headless Firefox and
+Chromium (DPR 1). Not checked: a drag in a real Chromium window; the film
+tooling.
+
+### A load nobody saw, found 2026-12-05 00:16
+
+A tab of the owner's own Firefox (another workspace) used a little more
+than one processor core from 16:50 on: through M1–M6 and the build's e2e
+run. The comparisons inside each series stand (the load was there for
+every state, and the base stayed at 26.1–26.4 all evening); the absolute
+figures may be touched. The owner let it be closed at 00:30. M7 was
+started with it, stopped after 11 runs (kept in `m7-aborted/`, not used;
+the owner was also at the keyboard) and started again without it. M7's
+base rows say whether the load moved anything.
+
+### Owner's directions for the night, 2026-12-05 00:35
+
+- The caret stops blinking by default, for everybody: existing users are
+  moved to off too (read as: the caret as it is, steady; to confirm).
+- The weather stays on by default; measure and report what it costs.
+- A new report replaces `public/latency.html`, written from scratch:
+  the client's response time as it is now (Firefox, Chromium; map,
+  weather, blink), against tt++ and Mudlet with and without MMapper.
+  About's `RESPONSE TIME` follows it. Charts also as PNG files to share:
+  the client against Mudlet and tt++; with and without MMapper; what the
+  weather adds.
+- Nothing is released or pushed.
+
+### Plan for the night
+
+1. M7: the built change against the build before it (running, no load).
+2. MMapper: smoke runs, then M8 (kitty and Mudlet, direct and through
+   MMapper, plain text and rooms in XML).
+3. Build: the caret's blink off by default with a settings migration
+   (tests, ADR 0191); production build `dist-final`.
+4. M9, the report series on `dist-final`: three browsers × page states
+   (weather, blink, map moving, panes off) × unprompted and after a
+   command, with kitty and Mudlet direct and through MMapper in the same
+   shuffled series.
+5. Method review of M7–M9: the numbers the report may print.
+6. The report and About rewritten by a build agent; PNG charts; a reader
+   review and a claims check.
+7. Session log, handover.
+
 ## Dead ends (do not try again)
 
 | What | Numbers | Why it is closed |
