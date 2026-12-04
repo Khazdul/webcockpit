@@ -31,4 +31,19 @@ describe('MapPane', () => {
     expect(h.assets).toEqual({ kind: 'base', url: '/map/' });
     expect(mapUnsupported(null)).toBe('no window');
   });
+
+  it('asks the page for what the frames need (ADR 0190)', () => {
+    const win = (o: object) => o as unknown as Window & typeof globalThis;
+    const Worker = class {};
+    const OffscreenCanvas = class {
+      transferToImageBitmap(): void {}
+    };
+    const CanvasRenderingContext2D = class {};
+    expect(mapUnsupported(win({ OffscreenCanvas, CanvasRenderingContext2D }))).toBe('Web Workers are not available');
+    expect(mapUnsupported(win({ Worker, CanvasRenderingContext2D }))).toBe('OffscreenCanvas is not available');
+    // An OffscreenCanvas that cannot hand out its frames.
+    expect(mapUnsupported(win({ Worker, OffscreenCanvas: class {}, CanvasRenderingContext2D }))).toBe('OffscreenCanvas is not available');
+    expect(mapUnsupported(win({ Worker, OffscreenCanvas }))).toBe('2D canvas is not available');
+    expect(mapUnsupported(win({ Worker, OffscreenCanvas, CanvasRenderingContext2D }))).toBeNull();
+  });
 });

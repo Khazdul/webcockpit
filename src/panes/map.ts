@@ -1,6 +1,6 @@
-// Map pane (ADR 0020): a canvas the map worker draws into. The pane only
-// forwards sizes and pointer input; the worker (src/map/worker/) owns
-// the map, the view and all drawing.
+// Map pane (ADR 0020): a canvas that shows the map worker's frames (ADR
+// 0190). The pane only forwards sizes and pointer input; the worker
+// (src/map/worker/) owns the map, the view and all drawing.
 //
 // - The map client and worker are imported the first time the pane is
 //   shown (never at app start, never while the pane is off).
@@ -134,9 +134,13 @@ export function defaultMapHost(): MapPaneHost {
 export function mapUnsupported(win: (Window & typeof globalThis) | null): string | null {
   if (!win) return 'no window';
   if (typeof win.Worker !== 'function') return 'Web Workers are not available';
-  if (typeof win.OffscreenCanvas !== 'function' || typeof win.HTMLCanvasElement?.prototype.transferControlToOffscreen !== 'function') {
+  // The worker draws on an OffscreenCanvas of its own and posts its frames
+  // (ADR 0190). Whether a worker has one with WebGL2 only the worker can
+  // say (its `init` error ends in the same notice).
+  if (typeof win.OffscreenCanvas !== 'function' || typeof win.OffscreenCanvas.prototype.transferToImageBitmap !== 'function') {
     return 'OffscreenCanvas is not available';
   }
+  if (typeof win.CanvasRenderingContext2D !== 'function') return '2D canvas is not available';
   return null;
 }
 

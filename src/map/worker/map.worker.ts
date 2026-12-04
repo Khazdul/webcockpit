@@ -7,7 +7,7 @@ import { MapWorkerCore } from './core';
 import { idbLearnedIds } from './ids';
 
 interface WorkerScope {
-  postMessage(m: WorkerToMain): void;
+  postMessage(m: WorkerToMain, transfer: Transferable[]): void;
   addEventListener(type: 'message', fn: (e: MessageEvent<MainToWorker>) => void): void;
   requestAnimationFrame?: (cb: () => void) => number;
 }
@@ -16,7 +16,7 @@ const scope = self as unknown as WorkerScope;
 const raf = typeof scope.requestAnimationFrame === 'function' ? scope.requestAnimationFrame.bind(scope) : null;
 
 const core = new MapWorkerCore({
-  post: (m) => scope.postMessage(m),
+  post: (m, transfer) => scope.postMessage(m, transfer ?? []),
   requestFrame: (cb) => void (raf ? raf(cb) : setTimeout(cb, 16)),
   fetch: (input, init) => fetch(input, init),
   now: () => performance.now(),

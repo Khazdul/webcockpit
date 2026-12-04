@@ -12,7 +12,7 @@ import type { Renderer } from '../../src/map/render/renderer';
 import { EMPTY_SCENE, type Scene } from '../../src/map/scene';
 import { ZOOM_MIN, defaultView, fitRooms, pxPerRoom } from '../../src/map/view';
 import { MARK_TICK_MS, MapWorkerCore } from '../../src/map/worker/core';
-import { HAS_ARDA, loadArda } from './map-helpers';
+import { fakeMapCanvas, HAS_ARDA, loadArda } from './map-helpers';
 
 /** A small map: rooms at positions, with names and descriptions. */
 function makeMap(rooms: Array<{ pos: [number, number, number]; name?: string; desc?: string }>): MapData {
@@ -146,16 +146,18 @@ function harness(map: MapData) {
     render: (v) => void views.push(v),
     dispose: () => {},
   };
-  const canvas = { width: 0, height: 0, getContext: () => ({}) as WebGL2RenderingContext } as unknown as OffscreenCanvas;
+  const { canvas, createCanvas } = fakeMapCanvas();
   const core = new MapWorkerCore({
-    post: (m) => void out.push(m),
+    createCanvas,
+    // Without the frames (ADR 0190; map-worker.test.ts has them).
+    post: (m) => void (m.t !== 'frame' && out.push(m)),
     requestFrame: (cb) => void frames.push(cb),
     fetch,
     now: () => now,
     createRenderer: () => renderer,
     setTimer: (cb, ms) => void timers.push({ at: now + ms, cb }),
   });
-  core.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, canvas, width: 400, height: 300, dpr: 1, assets: { kind: 'base', url: '/' } });
+  core.handle({ t: 'init', protocol: MAP_PROTOCOL_VERSION, width: 400, height: 300, dpr: 1, assets: { kind: 'base', url: '/' } });
   const t = {
     core,
     out,

@@ -29,6 +29,7 @@ import type { Renderer } from '../../src/map/render/renderer';
 import { MAP_CONTEXT, MapWorkerCore } from '../../src/map/worker/core';
 import { defaultSettings, migrateMapper } from '../../src/settings';
 import { contrast, luminance } from '../../src/theme/color';
+import { fakeMapCanvas } from './map-helpers';
 
 /** White with LIGHT_BG_INK of it taken away: the lines on a light background. */
 const LIGHT_INK = (() => {
@@ -155,15 +156,14 @@ describe('map worker background', () => {
       setBackground: (c) => void set.push(c),
     };
     const attrs: unknown[] = [];
-    const canvas = {
-      width: 0,
-      height: 0,
+    const { createCanvas } = fakeMapCanvas({
       getContext: (_kind: string, a: unknown) => {
         attrs.push(a);
         return {} as WebGL2RenderingContext;
       },
-    } as unknown as OffscreenCanvas;
+    });
     const core = new MapWorkerCore({
+      createCanvas,
       post: (m) => void out.push(m),
       requestFrame: (cb) => void frames.push(cb),
       fetch: (async () => new Response('nope', { status: 404 })) as typeof fetch,
@@ -176,7 +176,6 @@ describe('map worker background', () => {
     core.handle({
       t: 'init',
       protocol: MAP_PROTOCOL_VERSION,
-      canvas,
       width: 200,
       height: 100,
       dpr: 1,
