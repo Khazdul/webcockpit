@@ -172,8 +172,64 @@ nothing turned off in WebCockpit. The cost is not measured: Firefox made
 about twice as many pictures in the run (2404 commits against 1099), and
 the pref is global, for every site in that profile.
 
-## 4. Not measured yet
+## 4. The report series, 2026-12-04 (latency and cost together)
 
+26 runs, the machine untouched on an empty workspace, mains, screen dimmed,
+raw in `series-2026-12-04-report.txt` (every run: unlocked, screen on).
+Playing state, GMCP with every reply, WebCockpit's default settings unless
+"quiet" (weather and caret blink off). `firefox0` is Firefox with
+`layout.frame_rate` 0; `chromiumF` is Chromium with
+`--disable-frame-rate-limit`. Median / p90 ms. Power is the CPU package
+(RAPL; the screen is not in it); the idle machine draws about 2.4 W.
+
+Reply 40 ms after an injected `l` + Enter, 200 commands, one about every
+half second:
+
+| | reply → handed over | key → handed over | package W | client CPU | pictures/s |
+|---|---|---|---|---|---|
+| kitty + tt++ (3 runs) | 11.6–12.2 / 12.9–13.3 | 57.0–57.5 / 63.1–63.4 | 2.9–3.0 | 1.2 % | 4 |
+| tmux in kitty | 11.5 / 13.4 | 56.7 / 63.7 | 2.9 | 0.7 % | 4 |
+| Firefox | 17.7–18.4 / 28.7–29.5 | 70.3–70.7 / 82.2–83.2 | 6.5–6.7 | 34 % | 25 |
+| Firefox, frame_rate 0 | 8.2–8.6 / 11.1–11.3 | 58.7–61.3 / 65.4 | 7.4–8.8 | 36–42 % | 38–49 |
+| Chromium | 13.8–14.7 / 22.5–24.2 | 65.6–66.1 / 74.5–76.7 | 5.5–5.7 | 41–47 % | 28–33 |
+| Chromium, no frame limit | 9.5–9.6 / 19.4–20.7 | 59.1 / 69.1–71.0 | 11.1–12.2 | 51–55 % | 24–27 |
+| Firefox, quiet | 13.8 / 28.8 | 65.2 / 83.4 | 4.1 | 17 % | 7 |
+| Firefox, quiet, frame_rate 0 | 9.3 / 11.2 | 62.4 / 66.5 | 4.0 | 15 % | 16 |
+| Chromium, quiet | 8.5 / 24.0 | 59.7 / 75.0 | 4.0 | 24 % | 8 |
+
+Other scenes, reply → handed over (package W while the text comes):
+
+| | unprompted, every 300–600 ms | reply 150 ms after the key | a line every ~100 ms |
+|---|---|---|---|
+| kitty + tt++ | 6.8 / 11.5 (2.8) | 4.3 / 5.2 (2.9) | 7.5 / 12.1 (3.8) |
+| Firefox | 14.5 / 28.0 (6.5) | 17.5 / 29.1 (6.9) | 15.1 / 27.0 (9.2) |
+| Firefox, frame_rate 0 | 7.5 / 10.2 (7.5) | 8.5 / 10.6 (6.6) | 7.5 / 9.9 (11.6) |
+| Chromium | 11.0 / 18.6 (5.3) | 11.8 / 18.4 (5.7) | 11.5 / 23.1 (6.0) |
+
+What it says:
+
+- `layout.frame_rate` 0 puts Firefox at kitty's level in every scene, the
+  tail too (p90 10–11 ms; key → picture 59–61 / 65 against kitty's 57 / 63),
+  with nothing turned off in WebCockpit. It costs 1–2 W more than Firefox's
+  default while the weather runs (more pictures), and nothing when the page
+  is quiet.
+- Chromium's `--disable-frame-rate-limit` does work (median 9.5 against 14,
+  key → picture 59 against 66) but keeps a p90 of 20 ms and doubles the
+  power: the cores draw 7–8 W against 1.3 W. Not a setting to recommend.
+- Chromium at its defaults is ahead of Firefox at its defaults by about
+  4 ms median and 6–8 ms p90.
+- The weather and the caret cost power more than time: default settings
+  draw 5.5–6.7 W in play against 4.0 W quiet, in both browsers. kitty: 2.9.
+- kitty itself is slower right after a key (12 ms against 4–7): it has
+  just drawn the echo.
+- The idle rows in the raw file vary with the weather scene of the moment
+  (and one Chromium row caught a heavy one); only the play rows are used.
+
+## 5. Not measured yet
+
+- Windows, macOS, Edge, X11, other compositors, a 120/144 Hz screen: all
+  numbers are one Linux laptop, Wayland (Hyprland), 60 Hz.
+- What `layout.frame_rate` 0 costs on other sites in the same profile.
 - What Firefox does in the 250 ms after a key or a paint (a Firefox
   Profiler recording of Enter → reply would show whether our Enter handling
   causes more frames than it needs).

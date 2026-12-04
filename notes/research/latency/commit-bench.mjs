@@ -372,7 +372,9 @@ for (let k = 1; k <= N; k++) {
     sends.push(clock());
     write(body);
   }
-  await sleep(300 + Math.random() * 300);
+  // WC_GAP=ms: a steady stream (ms ± half) instead of a reply every 300–600 ms.
+  const gap = Number(process.env.WC_GAP ?? 0);
+  await sleep(gap ? gap * (0.5 + Math.random()) : 300 + Math.random() * 300);
 }
 await sleep(500);
 const end = clock();
