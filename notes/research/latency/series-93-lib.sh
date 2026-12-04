@@ -1,0 +1,195 @@
+# Helpers for the stage 93 measurement series. Sourced by series-93-*.sh:
+#
+#   . "$(dirname "$0")/series-93-lib.sh"
+#   series_init m1 "$S93/dist-base"      # block name, production build to serve on 5412
+#   plan "M1 r1 firefox0 minus-map" firefox0 minus-map 120 [KEY=VALUE ...]
+#   series_run                            # checks, desk setup, every planned run, teardown
+#
+# DRY=1 prints the planned runs and the estimated time and touches nothing.
+#
+# A production build has no `window.__wc` (main.ts sets it under import.meta.env.DEV only), so
+# the page's settings are put in IndexedDB before the page is loaded again (the bench's WC_PRE):
+# the complete default settings record with the pane state's changes (`pre_script`).
+
+S93=${S93:-$HOME/.cache/webcockpit-latency/s93}
+REPO=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+BENCH=$REPO/notes/research/latency/commit-bench.mjs
+PORT=5412
+BRIGHT_FILE=$HOME/.cache/webcockpit-latency/brightness.saved
+BRIGHT=10
+BENCH_WS=9
+WARM=${WARM:-15}
+PLAN=()
+
+# ---------------------------------------------------------------- the machine
+
+bat() { cat /sys/class/power_supply/BAT*/status 2>/dev/null | paste -sd, -; }
+locked() { loginctl show-session "$(loginctl | awk -v u="$USER" '$3==u{print $1; exit}')" -p LockedHint --value 2>/dev/null; }
+workspace() { hyprctl activeworkspace | head -1 | cut -d' ' -f2; }
+state_line() { echo "# $(date +%T) locked=$(locked) dpms=$(hyprctl monitors | awk '/dpmsStatus/{print $2}' | paste -sd, -) ws=$(workspace) bat=$(bat)"; }
+# Why a run started now would not count; empty when it would.
+bad_state() {
+  local why=
+  case "$(bat)" in *Discharging*) why="on battery";; esac
+  [ "$(locked)" = no ] || why="${why:+$why, }screen locked (LockedHint=$(locked))"
+  echo "$why"
+}
+# The pid listening on $PORT, empty when the port is free.
+port_pid() { ss -ltnpH "sport = :$PORT" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2; }
+# True when the listener on $PORT is a vite preview of $DIST.
+port_is_ours() { local p; p=$(port_pid); [ -n "$p" ] && tr '\0' ' ' < "/proc/$p/cmdline" | grep -q -- "preview --outDir $DIST "; }
+
+# ------------------------------------------------------------- the page state
+
+# The default settings (a desktop's) as JSON, from the source of the checkout.
+defaults_json() {
+  local f=$S93/default-settings.json
+  if [ ! -s "$f" ]; then
+    mkdir -p "$S93/tmp"
+    printf 'import { defaultSettings } from %s;\nconsole.log(JSON.stringify(defaultSettings()));\n' "'$REPO/src/settings/types'" > "$S93/tmp/defaults.ts"
+    (cd "$REPO" && node_modules/.bin/esbuild "$S93/tmp/defaults.ts" --bundle --platform=node --format=esm --log-level=error > "$S93/tmp/defaults.mjs" && node "$S93/tmp/defaults.mjs" > "$f") || { rm -f "$f"; echo "cannot make $f" >&2; return 1; }
+  fi
+  cat "$f"
+}
+# The jq filter of a pane state, on top of the quiet page (weather and blink off):
+# all-on, all-off, minus-<pane> (that one off), only-<pane> (the other three off).
+SIDE_PANES="character group comm map"
+state_filter() {
+  local f='.appearance.cursorBlink=false | .weather.enabled=false' p
+  for p in $SIDE_PANES; do
+    case $1 in
+      all-on) ;;
+      all-off) f="$f | .panes.$p.on=false";;
+      minus-$p) f="$f | .panes.$p.on=false";;
+      minus-*) ;;
+      only-$p) ;;
+      only-*) f="$f | .panes.$p.on=false";;
+      *) echo "unknown pane state $1" >&2; return 1;;
+    esac
+  done
+  echo "$f"
+}
+# The header's `panes` value a pane state must show.
+state_panes() {
+  local out= p
+  for p in $SIDE_PANES; do
+    case $1 in all-on|only-$p) out="$out,$p";; all-off|only-*|minus-$p) ;; minus-*) out="$out,$p";; esac
+  done
+  echo "${out#,}"
+}
+# WC_PRE for settings changed by a jq filter: the whole record into IndexedDB (`webcockpit` / `settings` / `main`).
+pre_script() {
+  local rec
+  rec=$(defaults_json | jq -c "$1") || return 1
+  echo "return new Promise((res, rej) => { const o = indexedDB.open('webcockpit'); o.onerror = () => rej(o.error); o.onsuccess = () => { const db = o.result; const tx = db.transaction('settings', 'readwrite'); tx.objectStore('settings').put($rec, 'main'); tx.oncomplete = () => { db.close(); res('settings stored'); }; tx.onerror = () => rej(tx.error); }; });"
+}
+# WC_VERIFY: what the page shows of the settings (blink, weather, the panes with a width).
+VERIFY_PAGE='return { blink: document.documentElement.dataset.cursorBlink ?? null, weather: document.querySelector(".wc-cockpit")?.hasAttribute("data-weather") ?? null, weatherLayers: document.querySelectorAll(".wc-weather-layer:not([hidden])").length, panes: [...document.querySelectorAll(".wc-pane")].filter((p) => p.offsetWidth > 0).map((p) => p.className.replace(/wc-pane-?/g, "").trim()).join(",") }'
+
+# ------------------------------------------------------------------- the runs
+
+# cfg <name>: the bench's client (M) and Firefox prefs (P).
+cfg() {
+  P='{}'
+  case $1 in
+    kitty) M=kitty;;
+    firefox) M=firefox;;
+    chromium) M=chromium;;
+    firefox0) M=firefox; P='{"layout.frame_rate":0}';;
+    *) echo "unknown config $1" >&2; return 1;;
+  esac
+}
+# plan <label> <config> <pane state | -> <sends> [KEY=VALUE ...]
+plan() { PLAN+=("$(printf '%s\t' "$@")"); }
+# Seconds one run takes: start 8, the warm-up, a send every 0.45 s, the end and the pause 8.
+run_seconds() { echo $((8 + WARM + $1 * 45 / 100 + 8)); }
+plan_seconds() { local t=0 e f; for e in "${PLAN[@]}"; do IFS=$'\t' read -r -a f <<< "$e"; t=$((t + $(run_seconds "${f[3]}"))); done; echo "$t"; }
+
+# run <label> <config> <pane state | -> <sends> [KEY=VALUE ...]: one bench run, its output to $OUT.
+run() {
+  local label=$1 c=$2 st=$3 n=$4; shift 4
+  cfg "$c" || return 1
+  local name; name=$(echo "$label" | tr ' /' '__')
+  local bad; bad=$(bad_state)
+  { state_line; echo "## $label"; [ -z "$bad" ] || echo "# INVALID: $bad at the start of the run"; } >> "$OUT"
+  local log=$DUMPS/$name.out
+  (
+    export WC_PREFS="$P" WC_DUMP="$DUMPS/$name.json"
+    if [ "$M" != kitty ]; then
+      export WC_VERIFY="$VERIFY_PAGE"
+      if [ "$st" != - ]; then WC_PRE=$(pre_script "$(state_filter "$st")") || exit 1; export WC_PRE; fi
+    fi
+    for kv in "$@"; do export "$kv"; done
+    timeout 600 node "$BENCH" "$M" "$n" 0 "$WARM" 2>&1
+  ) | sed 's/   log:.*//' > "$log"
+  cat "$log" >> "$OUT"
+  if [ "$M" != kitty ] && [ "$st" != - ]; then
+    grep -q "\"panes\":\"$(state_panes "$st")\",\"blink\":\"off\"" "$log" || echo "# INVALID: the page does not show the pane state $st (panes \"$(state_panes "$st")\", blink off)" >> "$OUT"
+  fi
+  bad=$(bad_state); [ -z "$bad" ] || echo "# INVALID: $bad at the end of the run" >> "$OUT"
+  # A client the bench left behind (a timeout): only processes that hold this series' scratch directory.
+  pkill -f -- "$WC_TMP/commit-bench-" 2>/dev/null
+  rm -rf "$WC_TMP"/commit-bench-*
+  sleep 4
+}
+
+# ----------------------------------------------------------------- the series
+
+# series_init <block> <dist>: names and directories.
+series_init() {
+  BLOCK=$1 DIST=$2
+  DUMPS=$S93/$BLOCK OUT=$S93/$BLOCK.txt
+  export WC_TMP=$S93/tmp CHROMIUM=${CHROMIUM:-/usr/bin/chromium} WC_URL=http://localhost:$PORT/
+}
+
+cleanup() {
+  trap - EXIT INT TERM
+  [ -z "$PREVIEW_PID" ] || kill "$PREVIEW_PID" 2>/dev/null
+  [ -z "$INHIBIT_PID" ] || kill "$INHIBIT_PID" 2>/dev/null
+  pkill -f -- "$WC_TMP/commit-bench-" 2>/dev/null
+  if [ -n "$DESK" ]; then
+    if [ -s "$BRIGHT_FILE" ] && brightnessctl set "$(cat "$BRIGHT_FILE")" >/dev/null 2>&1; then rm -f "$BRIGHT_FILE"; else echo "brightness NOT restored; the value is in $BRIGHT_FILE" >&2; fi
+    [ -z "$WS_SAVED" ] || hyprctl dispatch "hl.dsp.focus({ workspace = $WS_SAVED })" >/dev/null
+  fi
+}
+
+series_run() {
+  local total; total=$(plan_seconds)
+  echo "$BLOCK: ${#PLAN[@]} runs, about $((total / 60)) min ($(date +%T) -> $(date -d "+$total seconds" +%T)); results $OUT, dumps $DUMPS/"
+  if [ -n "$DRY" ]; then
+    local e f
+    for e in "${PLAN[@]}"; do IFS=$'\t' read -r -a f <<< "$e"; cfg "${f[1]}"; printf '  %-34s %-8s prefs %-24s panes %-22s sends %s  %s\n' "${f[0]}" "$M" "$P" "$([ "${f[2]}" = - ] || [ "$M" = kitty ] && echo - || echo "\"$(state_panes "${f[2]}")\"")" "${f[3]}" "${f[*]:4}"; done
+    return 0
+  fi
+  # Preconditions: mains, unlocked, the port free or already our preview, the build and the tools there.
+  local bad; bad=$(bad_state)
+  [ -z "$bad" ] || { echo "ABORT: $bad. The series needs mains power and an unlocked session." >&2; exit 1; }
+  [ -f "$DIST/index.html" ] || { echo "ABORT: no build in $DIST (npx vite build --outDir $DIST)" >&2; exit 1; }
+  for t in jq brightnessctl hyprctl systemd-inhibit ss shuf; do command -v $t >/dev/null || { echo "ABORT: $t is missing" >&2; exit 1; }; done
+  if [ -n "$(port_pid)" ] && ! port_is_ours; then echo "ABORT: port $PORT is taken by pid $(port_pid), not a vite preview of $DIST" >&2; exit 1; fi
+  mkdir -p "$DUMPS" "$WC_TMP"
+  defaults_json > /dev/null || exit 1
+  trap cleanup EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
+  systemd-inhibit --what=idle:sleep --who="wcbench-$BLOCK" --why="measurements" sleep $((total + 600)) >/dev/null 2>&1 &
+  INHIBIT_PID=$!
+  if [ -z "$(port_pid)" ]; then
+    (cd "$REPO" && exec node node_modules/vite/bin/vite.js preview --outDir "$DIST" --port $PORT --strictPort) > "$S93/preview-$BLOCK.log" 2>&1 &
+    PREVIEW_PID=$!
+    for _ in $(seq 50); do [ -n "$(port_pid)" ] && break; sleep 0.2; done
+    port_is_ours || { echo "ABORT: the preview did not come up on $PORT ($S93/preview-$BLOCK.log)" >&2; exit 1; }
+  fi
+  # The desk: brightness 10 and workspace 9, both put back at the end. A brightness file left by a run that died keeps its value.
+  DESK=1
+  [ -s "$BRIGHT_FILE" ] || brightnessctl g > "$BRIGHT_FILE"
+  brightnessctl set $BRIGHT >/dev/null 2>&1
+  WS_SAVED=$(workspace)
+  hyprctl dispatch "hl.dsp.focus({ workspace = $BENCH_WS })" >/dev/null
+  echo "# $BLOCK start $(date)  $(firefox --version) / $(chromium --version) / $(kitty --version | cut -c1-12) / build $DIST ($(cd "$REPO" && git rev-parse --short HEAD)) / warm $WARM s" > "$OUT"
+  local e f i=0
+  for e in "${PLAN[@]}"; do
+    IFS=$'\t' read -r -a f <<< "$e"
+    i=$((i + 1)); echo "$(date +%T) $i/${#PLAN[@]} ${f[0]}"
+    run "${f[@]}"
+  done
+  { state_line; echo "# $BLOCK end $(date)"; } >> "$OUT"
+}

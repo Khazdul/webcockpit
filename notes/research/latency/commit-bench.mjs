@@ -22,6 +22,15 @@
 //   Adds inject -> command on the wire.
 //   The injection skips the compositor's input path in all three clients.
 // WC_PREFS='{"layout.frame_rate":0}': extra Firefox prefs. WC_CHROMIUM_ARGS: extra Chromium flags.
+// WC_PRE: a script run on the loaded start page, after which the page is loaded again (settings
+//   in IndexedDB or a localStorage flag the page reads at load; a production build has no window.__wc).
+// WC_VERIFY: a script (like WC_EVAL, may return a promise) evaluated after the warm-up and again after
+//   the sends; printed as verify=<json> in the header and verify(end)=<json>, and kept in the dump.
+//   A trial switch must show as active here for the run to count.
+// WC_PROFILE=<path> (firefox): the Gecko profiler runs from startup (MOZ_PROFILER_STARTUP) and the
+//   profile of all processes is written to <path> after the sends (Services.profiler.dumpProfileToFileAsync
+//   through Marionette's chrome context). WC_PROFILE_FEATURES / _FILTERS / _INTERVAL (ms) / _ENTRIES override.
+//   The profile's meta.startTime is ms since the epoch: sends[i] + midnight of the dump is on the same clock.
 // WC_IDLE=S: after the sends, S seconds with nothing sent (what the client costs at rest).
 // Cost: the machine's power from RAPL (package, cores, graphics; the whole machine, so keep it
 // idle otherwise), the client's CPU time (its process tree) and pictures per second.
@@ -185,7 +194,16 @@ function marionette() {
     await call('WebDriver:NewSession', { capabilities: {} });
   };
   const run = async (script, args = []) => (await call('WebDriver:ExecuteScript', { script, args })).value;
-  return { open, call, run };
+  /** Writes the profile of every process to `file` (privileged script; needs -remote-allow-system-access). */
+  const dumpProfile = async (file) => {
+    await call('Marionette:SetContext', { value: 'chrome' });
+    try {
+      return (await call('WebDriver:ExecuteAsyncScript', { script: `const [file, done] = arguments; if (!Services.profiler.IsActive()) { done('profiler not active'); return; } Services.profiler.dumpProfileToFileAsync(file).then(() => done('ok'), (e) => done('error: ' + e));`, args: [file], scriptTimeout: 120000 })).value;
+    } finally {
+      await call('Marionette:SetContext', { value: 'content' }).catch(() => {});
+    }
+  };
+  return { open, call, run, dumpProfile };
 }
 
 async function startClient() {
@@ -256,7 +274,8 @@ async function startClient() {
         await call('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch });
         await call('Input.dispatchKeyEvent', { type: 'keyUp', key: ch });
       },
-      run: async (script, args = []) => (await call('Runtime.evaluate', { expression: `(function () { ${script} }).apply(null, ${JSON.stringify(args)})`, returnByValue: true })).result?.result?.value,
+      run: async (script, args = []) => (await call('Runtime.evaluate', { expression: `(function () { ${script} }).apply(null, ${JSON.stringify(args)})`, returnByValue: true, awaitPromise: true })).result?.result?.value,
+      reload: () => call('Page.reload'),
       enter: async () => {
         await call('Page.bringToFront');
         await call('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
@@ -285,27 +304,54 @@ async function startClient() {
         .join('\n'),
     );
     child = spawn('firefox', ['--no-remote', '--new-instance', '--profile', profile, '-marionette', '-remote-allow-system-access', 'about:blank'], {
-      env: { ...env, MOZ_ENABLE_WAYLAND: '1' },
+      env: {
+        ...env,
+        MOZ_ENABLE_WAYLAND: '1',
+        ...(process.env.WC_PROFILE
+          ? {
+              MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1', // Marionette's chrome context, for the dump
+              MOZ_PROFILER_STARTUP: '1',
+              MOZ_PROFILER_STARTUP_FEATURES: process.env.WC_PROFILE_FEATURES ?? 'js,stackwalk,cpu',
+              MOZ_PROFILER_STARTUP_FILTERS: process.env.WC_PROFILE_FILTERS ?? 'GeckoMain,Compositor,Renderer,WRRenderBackend,WRSceneBuilder,SwComposite',
+              MOZ_PROFILER_STARTUP_INTERVAL: process.env.WC_PROFILE_INTERVAL ?? '1',
+              MOZ_PROFILER_STARTUP_ENTRIES: process.env.WC_PROFILE_ENTRIES ?? String(64 * 1024 * 1024), // 8 bytes each, per process, taken as used
+            }
+          : {}),
+      },
       stdio: ['ignore', 'ignore', logFd],
     });
     const mm = marionette();
     await mm.open();
     await mm.call('WebDriver:Navigate', { url: WC_URL });
+    if (process.env.WC_PROFILE) startClient.profile = () => mm.dumpProfile(path.resolve(process.env.WC_PROFILE));
+    startClient.reload = () => mm.call('WebDriver:Navigate', { url: WC_URL });
     m = { run: mm.run, type: (ch) => mm.call('WebDriver:PerformActions', { actions: [{ type: 'key', id: 'k', actions: [{ type: 'keyDown', value: ch }, { type: 'keyUp', value: ch }] }] }), enter: () => mm.call('WebDriver:PerformActions', { actions: [{ type: 'key', id: 'k', actions: [{ type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }] }] }) };
   }
   const ready = `return !!document.querySelector('.wc-start .wc-sm-item.is-sel')`;
   for (let i = 0; i < 100 && !(await m.run(ready)); i++) await sleep(200);
+  if (process.env.WC_PRE) {
+    startClient.pre = await m.run(process.env.WC_PRE);
+    await (startClient.reload ?? m.reload)();
+    await sleep(300);
+    for (let i = 0; i < 100 && !(await m.run(ready).catch(() => false)); i++) await sleep(200);
+  }
   await m.run(
     `const Real = window.WebSocket;
      const now = () => performance.timeOrigin + performance.now();
-     const lat = (window.__lat = { msg: [], dom: [] });
+     const lat = (window.__lat = { msg: [], dom: [], domOut: [] });
      window.WebSocket = class extends Real {
        constructor(url, p) { super('ws://127.0.0.1:${WS_PORT}/', p); this.addEventListener('message', () => lat.msg.push(now())); }
      };
      // The first DOM change after a message is the output pane's flush (in its animation frame).
      window.addEventListener('MozAfterPaint', (e) => { const r = e.boundingClientRect; (lat.paint ??= []).push([now(), e.transactionId, r.left, r.top, r.width, r.height]); });
-     new MutationObserver(() => { if (lat.dom.length < lat.msg.length) { while (lat.dom.length < lat.msg.length - 1) lat.dom.push(NaN); lat.dom.push(now()); } })
-       .observe(document.documentElement, { childList: true, subtree: true, characterData: true });`,
+     const mark = (a) => { if (a.length < lat.msg.length) { while (a.length < lat.msg.length - 1) a.push(NaN); a.push(now()); } };
+     // The same mark from the output pane alone (.wc-output exists once the cockpit is built, on Enter MUME).
+     let out = null;
+     const outObs = new MutationObserver(() => mark(lat.domOut));
+     new MutationObserver(() => {
+       if (!out?.isConnected) { const o = document.querySelector('.wc-output'); if (o && o !== out) { out = o; outObs.disconnect(); outObs.observe(o, { childList: true, subtree: true, characterData: true }); } }
+       mark(lat.dom);
+     }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });`,
   );
   startClient.marks = async () => m.run('const o = document.querySelector(".wc-output"); const r = o && o.getBoundingClientRect(); return { ...window.__lat, all: window.__all ?? null, pane: r ? [r.left, r.top, r.width, r.height, devicePixelRatio, innerWidth, innerHeight] : null }');
   // WC_CSS: extra CSS for the page (bisecting what makes Firefox repaint). WC_SETUP: a script before Enter MUME.
@@ -313,6 +359,7 @@ async function startClient() {
   if (process.env.WC_SETUP) await m.run(process.env.WC_SETUP);
   // WC_EVAL: a script run after the sends; its result is printed.
   startClient.evalEnd = async () => (process.env.WC_EVAL ? m.run(process.env.WC_EVAL) : undefined);
+  startClient.verify = async () => (process.env.WC_VERIFY ? m.run(process.env.WC_VERIFY) : undefined);
   await m.enter();
   startClient.inject = async () => {
     await m.type('l');
@@ -359,6 +406,8 @@ await whenConnected;
 clearTimeout(timeout);
 await sleep(WARM * 1000);
 const info = startClient.info ? await startClient.info().catch((e) => ({ error: String(e) })) : null;
+const verifyRun = async () => (startClient.verify ? (await startClient.verify().catch((e) => ({ error: String(e) }))) ?? null : null);
+const verify = await verifyRun();
 
 if (PREFILL > 0) {
   for (let i = 0; i < PREFILL; i += 500) {
@@ -427,7 +476,9 @@ if (process.env.WC_IDLE) {
   costs.idle.push(cost());
 }
 const evalEnd = startClient.evalEnd ? await startClient.evalEnd().catch((e) => String(e)) : undefined;
+const verifyEnd = await verifyRun();
 const marks = startClient.marks ? await startClient.marks().catch(() => null) : null;
+const profiled = startClient.profile ? await startClient.profile().catch((e) => `error: ${e}`) : undefined;
 finish(0);
 
 function finish(code) {
@@ -478,7 +529,7 @@ function report() {
   for (const [t, s] of commits) if (t >= sends[0] && t <= end) bySurface.set(s, (bySurface.get(s) ?? 0) + 1);
   const main = [...bySurface.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
   const ct = commits.filter((c) => c[1] === main).map((c) => c[0]);
-  const first = [], shown = [], count = [], toMsg = [], toDom = [], domToCommit = [];
+  const first = [], shown = [], count = [], toMsg = [], toDom = [], toDomOut = [], domToCommit = [];
   // The page's marks (firefox): message handled and the flush's DOM change, on the same clock.
   const pick = (a, t, until) => a?.map((x) => x - midnight).find((x) => x >= t && x < until);
   let ci = 0, di = 0, none = 0;
@@ -487,9 +538,11 @@ function report() {
     const until = sends[i + 1] ?? end;
     let from = t;
     if (marks) {
-      const msg = pick(marks.msg, t, until);
+      const msg = pick(marks.msg, t - 1, until - 1); // the page's clock can be some tenths of a ms ahead of ours
       const dom = pick(marks.dom, t, until);
       if (msg !== undefined) toMsg.push(msg - t);
+      const domOut = pick(marks.domOut, t, until);
+      if (domOut !== undefined) toDomOut.push(domOut - t);
       if (dom !== undefined) {
         toDom.push(dom - t);
         from = dom; // the picture with the text comes after the DOM change
@@ -514,11 +567,12 @@ function report() {
   const hist = {};
   for (const n of count) hist[n] = (hist[n] ?? 0) + 1;
   const power = fs.readdirSync('/sys/class/power_supply').filter((d) => d.startsWith('BAT')).map((d) => fs.readFileSync(`/sys/class/power_supply/${d}/status`, 'utf8').trim()).join(',');
-  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}  battery ${power}  ${info ? JSON.stringify(info) : ''}`);
+  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}  battery ${power}${process.env.WC_VERIFY ? `  verify=${JSON.stringify(verify)}` : ''}  ${info ? JSON.stringify(info) : ''}`);
   console.log(`  surfaces (commits in the run): ${[...bySurface.entries()].map(([s, n]) => `#${s}:${n}`).join(' ')}  sends with no commit: ${none}`);
   if (marks) {
     row('send -> message handled', toMsg);
     row('send -> DOM changed', toDom);
+    row('send -> output DOM changed', toDomOut);
     row('DOM changed -> commit', domToCommit);
   }
   if (LOOP) {
@@ -545,8 +599,11 @@ function report() {
     console.log(`  cost ${phase.padEnd(5)} ${s.toFixed(0)} s: package ${w('package')} W  cores ${w('cores')} W  graphics ${w('graphics')} W  psys ${w('psys')} W  client CPU ${(((b.cpu - a.cpu) / s) * 100).toFixed(1)} %  pictures ${pics.toFixed(1)}/s`);
   }
   console.log(`  damage: ${[...damage.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([d, n]) => `[${d}]×${n}`).join('  ')}`);
+  if (process.env.WC_VERIFY) console.log(`  verify(end)=${JSON.stringify(verifyEnd)}`);
+  if (process.env.WC_PRE) console.log(`  pre=${JSON.stringify(startClient.pre ?? null)}`);
+  if (process.env.WC_PROFILE) console.log(`  profile: ${profiled ?? 'none (firefox only)'}${profiled === 'ok' ? `, ${fs.statSync(process.env.WC_PROFILE).size} bytes in ${process.env.WC_PROFILE}` : ''}`);
   if (evalEnd !== undefined) console.log(typeof evalEnd === 'string' ? evalEnd : JSON.stringify(evalEnd, null, 1));
-  if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ mode, sends, commits: ct, main, all: all.filter((c) => c[0] >= sends[0] - 1000 && c[0] <= end), dones, marks, midnight, injects, enter: report.enter, first, keys, info, costs, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('WC_'))) }));
+  if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ mode, sends, commits: ct, main, all: all.filter((c) => c[0] >= sends[0] - 1000 && c[0] <= end), dones, marks, midnight, injects, enter: report.enter, first, keys, info, verify, verifyEnd, pre: startClient.pre, costs, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('WC_'))) }));
   if (process.env.WC_DUMP) { try { execFileSync('sh', ['-c', `gzip -c "${logPath}" > "${process.env.WC_DUMP.replace(/\.json$/, '')}.wayland.log.gz"`]); } catch {} }
   void (0);
 }
