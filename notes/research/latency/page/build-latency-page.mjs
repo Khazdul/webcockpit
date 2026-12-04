@@ -46,25 +46,31 @@ const N = {
   // Every sentence that draws a conclusion about a browser. Each is printed once, inside a
   // <span data-num="words.KEY">, so `grep data-num public/latency.html` lists them all.
   words: {
-    slower: 'Yes. With default settings the text is ready about 15 to 25 ms later in Firefox and about 7 to 15 ms later in Chromium than with tt++ in kitty. Mudlet and tt++ in kitty are level.',
-    matter: 'In Firefox as installed it is one to one and a half screen refreshes (17 ms each). In Chromium it is less than one. All of it is small beside the connection (tens of ms) and the server’s pulse, which can add a quarter of a second. But it is real, and for Firefox as installed it is bigger than we first reported.',
-    why: 'A browser draws in step with the screen’s refreshes, and WebCockpit itself adds to the wait: <a href="#found">see what we found</a>.',
-    doShort: 'In Firefox, one setting brings the gap down to about 4 to 7 ms (about 2.5 ms counted from the key press).',
+    slower: 'Yes. Mudlet and tt++ in kitty are level; a browser is behind them:',
+    slowerList: [
+      '<strong>Firefox as installed:</strong> about 6 to 20 ms later with default settings (weather effects on), and 15 to 25 ms later on a still page (weather effects and cursor blink off).',
+      '<strong>Chromium as installed:</strong> at least 8 to 10 ms later with default settings, and 7 to 15 ms later on a still page.',
+    ],
+    matter: 'In Firefox as installed it can be one to one and a half screen refreshes (17 ms each); in Chromium on a still page it is less than one. Both are small beside the server’s pulse, which can add a quarter of a second. But it is real.',
+    why: 'A browser draws in step with the screen’s refreshes, and WebCockpit’s own panes seem to add to the wait: <a href="#found">see what we found</a>.',
+    doShort: 'In Firefox, one setting brings the gap down to about 4 to 7 ms on a still page, and to somewhere between 1 and 12 ms with the weather on.',
     scaleLabel: '4–25 ms', scaleLo: 4, scaleHi: 25, // the gold bar of "How big is 10 ms?"
     scaleDesc: '4 to 25, depending on the browser and its settings',
     pvp: 'a picture that comes 20 ms later means that about one of your reactions in twelve lands one pulse later than it would have. At 5 ms it is about one in fifty.',
     clientRange: 'about 7 to 31', // wait 4 of the five waits, ms, all clients
-    aSays: 'after a command, tt++ in kitty and Mudlet are level. Firefox with the setting is about 7 ms behind them. Chromium and Firefox as installed are about 15 ms behind, close to one screen refresh.',
-    bSays: 'Firefox with the setting is about 4 ms behind tt++ in kitty, Chromium about 7 ms. Firefox as installed is about 24 ms behind on a still page, one and a half screen refreshes; with the weather on it lay somewhere between 6 and 14 ms behind.',
-    chooseFirefox: 'The closest to a terminal: about 4 to 7 ms behind tt++ in kitty. Without the setting Firefox is the slowest here: 15 to 25 ms behind',
-    chooseChromium: 'About 7 to 15 ms behind tt++ in kitty, as installed. That is ahead of Firefox as installed',
-    setting: 'In our test it cut Firefox’s time after a command from 23 ms to 14 ms.',
-    chromium: 'As installed it was about 7 to 15 ms behind tt++ in kitty, and ahead of Firefox as installed.',
-    inApp: 'This saves power. It is not a speed gain we can show: with both off, the text came no sooner in our test.',
-    dSays: 'tt++ in kitty leads every browser over the whole trip: by about 2.5 ms against Firefox with the setting, about 10 ms against Chromium and about 12 ms against Firefox as installed.',
+    aSays: 'after a command, tt++ in kitty and Mudlet are level. On a still page Firefox with the setting is about 7 ms behind them, and Chromium and Firefox as installed about 15 ms, close to one screen refresh. With the weather on, Firefox as installed lay 17 to 20 ms behind.',
+    bSays: 'on a still page Firefox with the setting is about 4 ms behind tt++ in kitty, Chromium about 7 ms and Firefox as installed about 24 ms, one and a half screen refreshes. With the weather on, Firefox as installed was quicker: 6 to 14 ms behind.',
+    bNote: 'In Firefox as installed, text you did not ask for came 5 to 18 ms later with weather effects and cursor blink off than with them on (three still-page runs: 31.3, 31.8 and 32.0 ms; the weather-on runs: at most 21.5 to 26.4 ms). A page that is already drawing seems to get the text out sooner. We have not examined why.',
+    chooseFirefox: 'The closest to a terminal: about 4 to 7 ms behind tt++ in kitty on a still page, 1 to 12 ms with the weather on. Without the setting: 6 to 20 ms with the weather on, 15 to 25 ms on a still page',
+    chooseChromium: 'At least 8 to 10 ms behind tt++ in kitty as installed, 7 to 15 ms on a still page. Measured in Chromium only. About level with Firefox as installed after a command; ahead of it on text you did not ask for, on a still page',
+    chooseBattery: 'The text comes no sooner, and in Firefox without the setting, text you did not ask for came 5 to 18 ms later',
+    setting: 'On a still page it cut Firefox’s time after a command from 23 ms to 14 ms.',
+    chromium: 'As installed it was at least 8 to 10 ms behind tt++ in kitty, and 7 to 15 ms behind on a still page. After a command it was about level with Firefox as installed; on text you did not ask for, on a still page, it was ahead.',
+    inApp: 'This saves power. The text comes no sooner, and in Firefox without the setting, text you did not ask for came 5 to 18 ms later with both off. A page that is already drawing seems to get the text out sooner; we have not examined why.',
+    dSays: 'Over the whole trip, on a still page, tt++ in kitty leads by about 2 to 3 ms against Firefox with the setting (single runs: another run could close it), by about 10 ms against Chromium and by about 12 ms against Firefox as installed.',
     // The box "What we found in WebCockpit itself": page has the text -> picture with the text ready, ms.
-    found: 'In Firefox as installed, the picture with the text leaves about 29 ms after the page has the text. With the setting it is about 10 ms, in Chromium about 11 ms. That is with the side panes on. An earlier test with the panes off had it at about 5 ms.',
-    fix: 'The first fix we tried, writing the text at once instead of one step later, changed nothing (Firefox as installed, text you did not ask for: 31.8 ms against 31.3 ms typically).',
+    found: 'On text you did not ask for, in Firefox as installed on a still page, the picture with the text leaves about 29 ms after WebCockpit has put the text on the page. With the setting it is about 10 ms, in Chromium about 11 ms. One earlier run with the side panes off was much faster (about 5 ms), which suggests that our panes play a part. That run was on an older build and has not been repeated.',
+    fix: 'A first trial, putting the text on the page at once instead of at the browser’s next step, changed nothing (31.8 ms against 31.3 ms typically), but we have not confirmed that the change was active.',
   },
   noise: '1 to 2', // our measuring error, ms
   // C. Key press -> command sent, typical, ms.
@@ -88,9 +94,9 @@ const N = {
       ffQuiet: [3.8, 3.8], ffSetQuiet: [3.7, 3.7],
     },
     idle: { kitty: '2.4', chromium: '4.4', firefox: '4.2–5.4', ffSet: '5.2', quiet: '2.6–2.7' },
-    settingCost: '0.5 to 0.7 W',
+    settingCost: 'usually about half a watt more (0 to 0.7 W in most runs, 3.2 W in one run with heavy weather)',
     weatherCost: '2 to 3',
-    aboveRestBrowser: '3 to 4', aboveRestKitty: 'half a watt',
+    aboveRestBrowser: '3 to 4.5', aboveRestKitty: 'half a watt',
   },
   // H. Round 1, unchanged: the connection test and the pulse at the login prompt.
   H: {
@@ -116,7 +122,7 @@ const t = (x, y, s, o = {}) =>
 /** Dot chart on a shared axis: filled dot = typical reply, hollow dot = 1 reply in 10 was slower than. */
 function dotChart({ id, num = id, title, desc, rows, max = 45, ticks = [0, 10, 20, 30, 40], unit = 'ms', legend = true, band = true, rangeOnly = false }) {
   const x0 = 12, x1 = 388, X = (v) => x0 + (v / max) * (x1 - x0);
-  const top = legend ? 68 : 8, pitch = legend ? 50 : 44;
+  const top = legend ? 88 : 8, pitch = legend ? 50 : 44;
   const bottom = top + rows.length * pitch + 4;
   const h = bottom + (band ? 58 : 26);
   let s = '';
@@ -124,7 +130,7 @@ function dotChart({ id, num = id, title, desc, rows, max = 45, ticks = [0, 10, 2
     s += `<circle cx="19" cy="12" r="5.5" fill="${C.dim}"/>${t(32, 16.5, 'typical reply', { fill: C.dim, size: 13 })}`;
     s += `<circle cx="19" cy="32" r="4.8" fill="${C.panel}" stroke="${C.dim}" stroke-width="2"/>${t(32, 36.5, '1 reply in 10 was slower than this', { fill: C.dim, size: 13 })}`;
   }
-  if (legend) s += `<rect x="12" y="50.5" width="14" height="3" fill="${C.dim}"/>${t(32, 56.5, 'typical reply with the weather on', { fill: C.dim, size: 13 })}`;
+  if (legend) s += `<rect x="12" y="50.5" width="14" height="3" fill="${C.dim}"/>${t(32, 56.5, 'weather on: typical is in this range', { fill: C.dim, size: 13 })}<path d="M12 67.5v9M12 72h8" stroke="${C.dim}" stroke-width="3" fill="none"/><path d="M19 67l8 5l-8 5z" fill="${C.dim}"/>${t(32, 76.5, 'weather on: typical is at least this', { fill: C.dim, size: 13 })}`;
   if (band) s += `<rect x="${x0}" y="${top}" width="${r1(X(N.refresh) - x0)}" height="${bottom - top}" fill="${C.gold}" opacity="0.09"/>`;
   for (const v of ticks) {
     s += `<path d="M${r1(X(v))} ${top}V${bottom}" stroke="${C.grid}" stroke-width="1"/>`;
@@ -182,7 +188,7 @@ function scaleFigure() {
     else if (kind === 'hatch') s += `<rect x="${x0}" y="${y + 8}" width="${w}" height="13" rx="2" fill="url(#hb-h)"/>`;
     else s += `<rect x="${x0}" y="${y + 8}" width="${w}" height="13" rx="6.5" fill="${C.dark}" stroke="${C.grey}" stroke-width="1.5" stroke-dasharray="5 3"/>`;
   });
-  return `<svg data-num="words.scale" viewBox="0 0 400 ${bottom + 26}" role="img" aria-labelledby="hb-t hb-d"><title id="hb-t">How big is 20 ms, beside other waits</title><desc id="hb-d">Bars on one axis from 0 to 350 ms. Browser behind tt++ in kitty, typical reply: ${N.words.scaleDesc} ms. One screen refresh at 60 Hz: 17 ms. Our connection there and back: ${N.H.ping} ms. A quick human reaction: about 200 ms. The server’s pulse can add anything from 0 to ${N.H.pulseAdds} ms.</desc>${s}</svg>`;
+  return `<svg data-num="words.scale" viewBox="0 0 400 ${bottom + 26}" role="img" aria-labelledby="hb-t hb-d"><title id="hb-t">How big the difference is, beside other waits</title><desc id="hb-d">Bars on one axis from 0 to 350 ms. Browser behind tt++ in kitty, typical reply: ${N.words.scaleDesc} ms. One screen refresh at 60 Hz: 17 ms. Our connection there and back: ${N.H.ping} ms. A quick human reaction: about 200 ms. The server’s pulse can add anything from 0 to ${N.H.pulseAdds} ms.</desc>${s}</svg>`;
 }
 
 /** "One command, three kinds of luck": three rows on one axis from 0 to 400 ms. */
@@ -255,8 +261,8 @@ function powerFigure() {
     ['Chromium, as installed', f.chromium, C.chromium],
     ['Firefox, as installed', f.firefox, C.firefox],
     ['Firefox with the setting', f.ffSet, C.firefox],
-    ['Firefox, weather and blink off', f.ffQuiet, C.firefox],
-    ['The same, with the setting', f.ffSetQuiet, C.firefox],
+    ['Firefox, still page', f.ffQuiet, C.firefox],
+    ['Firefox with the setting, still page', f.ffSetQuiet, C.firefox],
   ];
   const top = 6, pitch = 42, bottom = top + rows.length * pitch + 2;
   let s = '';
@@ -430,6 +436,8 @@ code {
   background: var(--panel);
 }
 .answer p { margin-bottom: 0.75em; line-height: 1.45; }
+.answer ul { margin: -0.3em 0 0.75em; line-height: 1.4; }
+.answer li { margin-bottom: 0.3em; }
 .found { margin: 2.2rem 0 1rem; }
 .found h3 { margin: 0 0 0.6rem; font: 700 1.05rem/1.3 var(--display); letter-spacing: 0.06em; color: var(--gold); }
 .answer .where { font-size: 1.05rem; font-style: italic; color: var(--dim); }
@@ -533,19 +541,22 @@ details.inline { margin-bottom: 1.2rem; border-bottom: 1px solid var(--rule); }
 <nav class="top" aria-label="Site"><a href="./">&#8592; Back to WebCockpit</a></nav>
 <main>
 <h1>From key press to screen: how fast is WebCockpit?</h1>
-<p class="sub">WebCockpit in Firefox and Chromium against tt++ in the kitty terminal, with Mudlet beside them. ${N.date}, WebCockpit ${N.version}. Measured by WebCockpit&#8217;s maker on his own laptop. We have an interest in the result, so every number, the raw output and the tools are public (<a href="#check">see the end</a>).</p>
+<p class="sub">WebCockpit in Firefox and Chromium against tt++ in the kitty terminal, with Mudlet beside them. ${N.date}, WebCockpit ${N.version}.</p>
 
 <section class="answer" aria-label="The short answer">
 <p><strong>Is WebCockpit slower than tt++?</strong> ${W('slower')}</p>
+<ul data-num="words.slowerList">
+${N.words.slowerList.map((l) => `<li>${l}</li>`).join('\n')}
+</ul>
 <p><strong>Does it matter?</strong> ${W('matter')}</p>
 <p><strong>Why?</strong> Not the connection: that is as fast as telnet (${N.H.wsTyp} ms apart). ${W('why')}</p>
 <p><strong>What can I do?</strong> ${W('doShort')} <a href="#do">Show me the steps.</a> For Chrome and Edge we found no setting we can recommend.</p>
-<p class="where">One Linux laptop, a 60 Hz screen, ${N.date}. Windows and macOS were not measured.</p>
+<p class="where">One Linux laptop, a 60 Hz screen, ${N.date}. Windows and macOS were not measured. Measured by WebCockpit&#8217;s maker on his own laptop. We have an interest in the result, so every number, the raw output and the tools are public (<a href="#check">see the end</a>).</p>
 </section>
 <p class="jump"><a href="#waits">The story in five minutes</a> &#183; <a href="#details">All results and the method</a></p>
 
 <figure>
-<h3>How big is 20 ms?</h3>
+<h3>How big is the difference?</h3>
 <p class="what">The difference between the clients, beside the other waits in a command&#8217;s trip.</p>
 ${scaleFigure()}
 <p class="what" style="margin:0.6rem 0 0">Reaction time is a commonly quoted figure, not our measurement. The pulse was measured at the login prompt.</p>
@@ -559,7 +570,7 @@ ${scaleFigure()}
 
 <figure>
 <h3>One command at the login prompt, drawn to scale</h3>
-<p class="what">The same line sent ${N.H.pairs} times to MUME&#8217;s login prompt. Three of the trips: the quickest, the typical and the slowest.</p>
+<p class="what">The same line sent ${N.H.pairs} times to MUME&#8217;s login prompt. Three of the trips: the quickest, the typical and the slowest. The gold piece is Firefox as installed after a command.</p>
 ${luckFigure()}
 <figcaption><b>What this says:</b> the same command, sent ${N.H.pairs} times at MUME&#8217;s login prompt, was answered after ${N.H.lucky} to ${N.H.unlucky} ms. Where you land in the server&#8217;s pulse moves the answer by far more than the client does.</figcaption>
 </figure>
@@ -575,7 +586,7 @@ ${luckFigure()}
 <p><strong>Is the WebSocket slower than telnet?</strong> No. We sent the same line over both ${N.H.pairs} times at the same instant: ${N.H.wsTyp} ms apart typically, never more than ${N.H.wsMax} ms. <a href="#d-conn">The connection test</a> has the details.</p>
 
 <h2 id="draw">Why a browser is later</h2>
-<p><strong>A terminal draws when text arrives.</strong> kitty paints new text and has the picture ready at once. (tt++ itself looks at the connection about every ${N.tick} ms, so a little luck is involved there too.)</p>
+<p><strong>A terminal draws when text arrives.</strong> kitty paints new text and has the picture ready at once. (tt++ itself looks at the connection about every ${N.tick} ms, as far as the timing shows, so a little luck is involved there too.)</p>
 <p><strong>A browser draws in step with the screen.</strong> The server&#8217;s bus leaves about four times a second. The browser&#8217;s bus leaves sixty times a second, once for every screen refresh. That keeps video and scrolling smooth. For a MUD it has a cost: text that arrives just after a refresh waits for the next one.</p>
 
 <figure>
@@ -585,44 +596,38 @@ ${sketch('s1', 85, 'Unlucky: the text arrives just after a screen refresh')}
 <p class="panel">Lucky: the text arrives just before a screen refresh</p>
 ${sketch('s2', 180, 'Lucky: the text arrives just before a screen refresh')}
 <p class="what" style="margin:0.7rem 0 0">A sketch of the idea, not a measurement. One screen refresh every ${N.refresh} ms at 60 Hz.</p>
-<figcaption><b>What this says:</b> a browser waits for its turn, and how long depends on when the text happens to arrive.</figcaption>
+<figcaption><b>What this says:</b> this is the usual explanation: a browser waits for its turn, and how long depends on when the text happens to arrive. Firefox as installed took longer than this predicts: on a still page close to two screen refreshes nearly every time, with no luck in it.</figcaption>
 </figure>
 
-<p><strong>The setting takes away the waiting, not the work.</strong> The sketch shows only the wait for a refresh. A browser also has more to do for each picture than a terminal has: WebCockpit&#8217;s panes and map are part of the same page. That is why Firefox with the setting is closer to the terminal but not level with it.</p>
+<p><strong>The setting takes away the waiting, not the work.</strong> The sketch shows only the wait for a refresh. Why Firefox with the setting is still not level with the terminal, we do not know yet.</p>
 
 <h2 id="measured">What we measured</h2>
-<p>Real programs in real windows on one laptop, with a test server on the same machine playing MUME, so the connection adds nothing here. We timed from the moment the reply arrived at the computer to <strong>picture ready</strong>: the moment the client hands the finished picture to the system. The last step from there to the glass is not measured. <a href="#d-how">How we tested</a> has the rest.</p>
+<p>Real programs in real windows on one laptop, with a test server on the same machine playing MUME, so the connection adds nothing here. We timed from the moment the reply arrived at the computer to <strong>picture ready</strong>: the moment the client hands the finished picture to the system. The last step from there to the glass is not measured. A <strong>still page</strong> means weather effects and cursor blink off, so nothing moves until text arrives. <a href="#d-how">How we tested</a> has the rest.</p>
 
 <figure>
 <h3>After you type a command: the client&#8217;s share</h3>
-<p class="what">From the reply arriving to the picture with the text being ready. Shorter is better. The dots are exact; for the browsers they were measured with weather effects and cursor blink off.</p>
+<p class="what">From the reply arriving to the picture with the text being ready. Shorter is better. The dots are pinned: we know that picture is the text&#8217;s. For the browsers that is possible only on a still page.</p>
 ${chartA}
 <figcaption><b>What this says:</b> ${W('aSays')}</figcaption>
 </figure>
-<p class="note">With the weather on we cannot tell a picture of the weather from a picture of the text, so there we can only give a range for the typical reply: the thin bar. An arrow means &#8220;at least this&#8221;. The bars lie on both sides of the dots, so we cannot show that the weather makes the text faster or slower. tt++ looks at the connection about every ${N.tick} ms, so its own times spread over about ${N.tickSpread} ms by luck.</p>
+<p class="note">With the weather on we cannot tell a picture of the weather from a picture of the text, so there we can only give a range for the typical reply. In most rows that range lies on both sides of the dot, so we cannot say that the weather makes the text faster or slower. The exception is Firefox as installed on text you did not ask for (next chart). tt++ looks at the connection about every ${N.tick} ms, as far as the timing shows, so its own times spread over about ${N.tickSpread} ms by luck.</p>
+
 <figure>
 <h3>Text you did not ask for: the client&#8217;s share</h3>
 <p class="what">Someone walks in, a hit lands. The text comes on its own, with no key press before it. Same measure, same axis, same marks.</p>
 ${chartB}
 <figcaption><b>What this says:</b> ${W('bSays')}</figcaption>
 </figure>
+<p class="note">${W('bNote')}</p>
 <h3>Counted from the key press</h3>
 <p>The charts above start when the reply arrives. Before that, the client has to send your command, and here the browser is ahead: tt++ sent it ${N.C.kitty} ms after the key press (it looks at the keyboard on the same ${N.tick} ms rhythm), Firefox and Chromium after about 1 ms. So the browser sends your command ${N.C.sooner} ms sooner. That is why the gap over the whole trip is smaller than in the charts above.</p>
 
-${N.D.ready ? `<figure>
-<h3>The whole trip, without the server&#8217;s wait</h3>
-<p class="what">Key press to the picture with the text being ready, minus the time the test server waited. Typical trip, browsers on a still page. Shorter is better.</p>
-${chartD}
-<figcaption><b>What this says:</b> ${W('dSays')}</figcaption>
-</figure>
-<p class="note">Mudlet is not in this chart: its keys were pressed by a different tool, so its number (${N.D.mudlet} ms) cannot be compared fairly.</p>` : `<p data-num="D">So counted from the key press, a browser gets about 4 ms back on tt++ in kitty. For tt++ in kitty the whole trip, without the server&#8217;s wait, took ${N.D.kitty.label} ms.</p>`}
-
-<p><strong>One thing we cannot explain yet.</strong> After 20 seconds of silence, the first line took ${N.E.kitty} ms in tt++ in kitty (typically ${N.E.kittyTyp} ms). Mudlet took ${N.E.mudlet} ms, and none of the browsers showed such long waits. <a href="#d-quiet">More below.</a> We do not know the cause, so take it as an observation.</p>
+<p>${W('dSays')}</p>
 
 <section class="answer found" id="found" aria-labelledby="found-h">
 <h3 id="found-h">What we found in WebCockpit itself</h3>
-<p>The measurements point at WebCockpit, not only at the browser. ${W('found')}</p>
-<p>We do not know yet why. ${W('fix')} So that was not the cause. Finding it is the next piece of work on WebCockpit. If it is found, Firefox as installed could come close to the terminal without any setting. That is a hope, not a promise.</p>
+<p>${W('found')}</p>
+<p>We do not know the cause yet. ${W('fix')} Finding the cause is the next piece of work on WebCockpit. If it is found, text you did not ask for could come close to the terminal&#8217;s time in Firefox as installed, without any setting. That is a hope, not a promise.</p>
 </section>
 
 <h2 id="do">What you can do</h2>
@@ -633,7 +638,7 @@ ${chartD}
 <tbody>
 <tr><th scope="row">Firefox</th><td>Change one setting (steps below), best in a Firefox profile of its own</td><td>${W('chooseFirefox')}</td></tr>
 <tr><th scope="row">Chrome, Edge, Chromium</th><td>Nothing needed. If every millisecond counts, play in Firefox with the setting</td><td>${W('chooseChromium')}</td></tr>
-<tr><th scope="row">Any browser, on battery</th><td>Turn off Weather effects and Cursor blink</td><td>In Firefox, ${N.F.weatherCost} W less power. The text comes no sooner</td></tr>
+<tr><th scope="row">Any browser, on battery</th><td>Turn off Weather effects and Cursor blink</td><td>In Firefox, ${N.F.weatherCost} W less power. ${W('chooseBattery')}</td></tr>
 </tbody>
 </table>
 </div>
@@ -643,10 +648,10 @@ ${chartD}
 
 <h3>Firefox: one setting</h3>
 <p>The setting <code>layout.frame_rate</code> tells Firefox how often to draw. At 0 it stops waiting for the screen refresh and draws as soon as something has changed. ${W('setting')}</p>
-<p>This is safe to try and takes a minute to undo. Three things to know first:</p>
+<p>This is easy to try and takes a minute to undo. Three things to know first:</p>
 <ul>
 <li><strong>It applies to every site in this Firefox</strong>, not only to WebCockpit. We have not measured what it does to other pages. That is why we suggest a separate Firefox profile for playing (steps further down).</li>
-<li><strong>It makes Firefox draw more often.</strong> In our paired runs that cost ${N.F.settingCost} more while text was flowing and the weather effects were on, and nothing we could measure with weather and cursor blink off (one pair of runs).</li>
+<li><strong>It makes Firefox draw more often.</strong> While text was flowing with the weather on, that cost ${N.F.settingCost}, and nothing we could measure on a still page (one pair of runs).</li>
 <li><strong>Mozilla made it for their own speed tests</strong> and does not support it for daily use. We tested it on Linux only.</li>
 </ul>
 <ol class="steps">
@@ -681,9 +686,9 @@ ${chartD}
 
 <figure>
 <h3>The price: power while text flows</h3>
-<p class="what">Watts drawn by the processor while about two lines a second come in. The screen is not included. Lower is better.</p>
+<p class="what">Watts drawn by the processor while about two lines a second come in. The screen is not included. Lower is better. The dim part of each bar is the laptop doing nothing; on top of that a browser draws about ${N.F.aboveRestBrowser} W and a desktop client about ${N.F.aboveRestKitty}. For comparison, a phone charger delivers 5 to 20 W.</p>
 ${powerFigure()}
-<figcaption><b>What this says:</b> a browser draws about twice as much as a desktop client in total (5 to 6 W against 3 W). On top of what the laptop draws doing nothing, it is about ${N.F.aboveRestBrowser} W against ${N.F.aboveRestKitty}. The Firefox setting cost ${N.F.settingCost} in our paired runs with the weather on. The weather effects and the blinking cursor are the big cost. For comparison, a phone charger delivers 5 to 20 W.</figcaption>
+<figcaption><b>What this says:</b> a browser draws about twice as much as a desktop client (5 to 7 W against 3 W). The weather effects and the blinking cursor are most of that. The Firefox setting usually cost about half a watt more.</figcaption>
 </figure>
 
 <h2 id="limits">What we did not measure</h2>
@@ -693,6 +698,7 @@ ${powerFigure()}
 <li><strong>The game itself.</strong> Real fights with heavy text, a long session, and the server&#8217;s pulse anywhere but at the login prompt.</li>
 <li><strong>The Firefox setting on other pages.</strong> It applies to every tab in that Firefox.</li>
 <li><strong>A Mudlet or a tt++ with a real setup.</strong> Both ran empty, with no triggers or scripts.</li>
+<li><strong>One odd result</strong> for tt++ in kitty after a long silence, which we cannot explain (<a href="#d-quiet">see the details</a>).</li>
 </ul>
 
 <h2 id="details">All results and the method</h2>
@@ -710,17 +716,17 @@ ${powerFigure()}
 <details id="d-runs">
 <summary>All results as a table</summary>
 <div class="in">
-<p>Reply arrived to the picture with the text being ready, in ms: typical reply / 1 reply in 10 was slower than this. &#8220;Still page&#8221; means weather effects and cursor blink off. Those rows are exact, because the browser then draws one picture for each reply. With the weather on, the pictures of the weather and of the text cannot be told apart, so those rows are ranges.</p>
+<p>Reply arrived to the picture with the text being ready, in ms: typical reply / 1 reply in 10 was slower than this. The still-page rows are pinned: the browser then draws one picture for each reply, so we know it is the text&#8217;s. Each is one run of about 120 replies. With the weather on, the pictures of the weather and of the text cannot be told apart, so those rows are ranges.</p>
 <div class="scroll" tabindex="0" role="region" aria-label="Table: all results">
 <table>
 <caption>The client&#8217;s share</caption>
-<thead><tr><th scope="col">Client</th><th scope="col">after a command</th><th scope="col">text nobody asked for</th></tr></thead>
+<thead><tr><th scope="col">Client</th><th scope="col">after a command</th><th scope="col">text you did not ask for</th></tr></thead>
 <tbody>
 ${resultRows}
 </tbody>
 </table>
 </div>
-<p>In some runs the test reply also moved the map, as a step in the game does. That made the text ${N.mapDiff} ms later, no more.</p>
+<p>In some runs the test reply also moved the map, as a step in the game does. That made no difference we could measure.</p>
 </div>
 </details>
 
@@ -741,14 +747,20 @@ ${resultRows}
 </tbody>
 </table>
 </div>
-<p>The whole trip is key press to the picture with the text being ready, minus the time the test server waited before that reply (a random 30 to 60 ms). Browsers on a still page.</p>
+<p>The whole trip is key press to the picture with the text being ready, minus the time the test server waited (a random 30 to 60 ms). Browsers on a still page. For the browsers the wait of each reply was taken out; for tt++ in kitty it is the typical trip minus the average wait of 45 ms. These are single runs, and 1 to 2 ms mean nothing here.</p>
+<figure>
+<h3>The whole trip, without the server&#8217;s wait</h3>
+<p class="what">Typical trip, in ms. Shorter is better.</p>
+${chartD}
+</figure>
+<p class="note">Mudlet is not in this chart: its keys were pressed by a different tool, so its number (${N.D.mudlet} ms) cannot be compared fairly.</p>
 </div>
 </details>
 
 <details id="d-tick">
 <summary>What earlier versions of this page got wrong</summary>
 <div class="in">
-<p><strong>A fixed wait that fell in step with tt++.</strong> tt++ looks at the connection and the keyboard about every ${N.tick} ms. A reply that arrives just after a look waits for the next one, so tt++ in kitty takes anything from about ${N.tickSpread} ms, by luck. Our first test server always answered exactly 40 ms after the command. That fell in step with tt++&#8217;s rhythm and gave kitty the same unlucky wait every time. The page then said that kitty is slower right after a key press and that Mudlet is ahead of it there. Both were effects of the test. The test server now waits a random 30 to 60 ms.</p>
+<p><strong>A fixed wait that fell in step with tt++.</strong> As far as the timing shows, tt++ looks at the connection and the keyboard about every ${N.tick} ms (we have not checked its code). A reply that arrives just after a look waits for the next one, so tt++ in kitty takes anything from about ${N.tickSpread} ms, by luck. Our first test server always answered exactly 40 ms after the command. That fell in step with tt++&#8217;s rhythm and gave kitty the same unlucky wait every time. The page then said that kitty is slower right after a key press and that Mudlet is ahead of it there. Both were effects of the test. The test server now waits a random 30 to 60 ms.</p>
 <p><strong>Counting the first picture.</strong> We timed the first picture a browser drew after the text arrived. That picture was often the weather&#8217;s or the map&#8217;s, not the text&#8217;s. So the browsers looked faster than they are, and the page said that the Firefox setting made Firefox level with tt++ in kitty. It does not. The numbers now are for the picture that holds the text.</p>
 </div>
 </details>
@@ -764,7 +776,7 @@ ${resultRows}
 <tbody>
 <tr><th scope="row">tt++ in kitty</th><td>${N.E.kitty.replace(' to ', '–')} (typically ${N.E.kittyTyp}; ${N.E.kittyOver50} above 50)</td></tr>
 <tr><th scope="row">Mudlet</th><td>${N.E.mudlet.replace(' to ', '–')}</td></tr>
-<tr><th scope="row">Firefox, Firefox + setting, Chromium</th><td>no long waits seen; no exact figures</td></tr>
+<tr><th scope="row">Firefox, Firefox + setting, Chromium</th><td>no long waits to the first picture; no figures</td></tr>
 </tbody>
 </table>
 </div>
@@ -775,7 +787,7 @@ ${resultRows}
 <details id="d-power">
 <summary>Power in full</summary>
 <div class="in">
-<p>Watts drawn by the whole processor package, read from its own energy counter. The screen is not part of it. The laptop doing nothing draws about ${N.F.rest} W. &#8220;Quiet&#8221; means weather effects and cursor blink off.</p>
+<p>Watts drawn by the whole processor package, read from its own energy counter. The screen is not part of it. The laptop doing nothing draws about ${N.F.rest} W. </p>
 <div class="scroll" tabindex="0" role="region" aria-label="Table: power">
 <table>
 <caption>Power, in watts</caption>
@@ -786,12 +798,12 @@ ${resultRows}
 <tr><th scope="row">Chromium</th><td>${wr(N.F.flow.chromium)}</td><td>${N.F.idle.chromium}</td></tr>
 <tr><th scope="row">Firefox</th><td>${wr(N.F.flow.firefox)}</td><td>${N.F.idle.firefox}</td></tr>
 <tr><th scope="row">Firefox + setting</th><td>${wr(N.F.flow.ffSet)}</td><td>${N.F.idle.ffSet}</td></tr>
-<tr><th scope="row">Firefox, quiet</th><td>${wr(N.F.flow.ffQuiet)}</td><td>${N.F.idle.quiet}</td></tr>
-<tr><th scope="row">Firefox + setting, quiet</th><td>${wr(N.F.flow.ffSetQuiet)}</td><td>${N.F.idle.quiet}</td></tr>
+<tr><th scope="row">Firefox, still page</th><td>${wr(N.F.flow.ffQuiet)}</td><td>${N.F.idle.quiet}</td></tr>
+<tr><th scope="row">Firefox + setting, still page</th><td>${wr(N.F.flow.ffSetQuiet)}</td><td>${N.F.idle.quiet}</td></tr>
 </tbody>
 </table>
 </div>
-<p>Firefox with nothing happening moves between 4.2 and 5.4 W because the weather comes and goes. We claim no more than this: in our paired runs the Firefox setting cost ${N.F.settingCost} while text flowed with the weather on, and nothing we could measure with weather and cursor blink off (one pair of runs).</p>
+<p>Firefox with nothing happening moves between 4.2 and 5.4 W because the weather comes and goes. We claim no more than this: while text flowed with the weather on, the Firefox setting cost ${N.F.settingCost}, and nothing we could measure on a still page (one pair of runs).</p>
 </div>
 </details>
 
@@ -800,12 +812,12 @@ ${resultRows}
 <div class="in">
 <ul>
 <li><strong>One laptop.</strong> Linux, the Hyprland desktop (Wayland), a 60 Hz screen, on mains power.</li>
-<li><strong>Real clients.</strong> Firefox 161, Chromium 158, kitty 0.51 with tt++ 2.02, and Mudlet 5.1.2, each in a normal window. WebCockpit was in its playing state with its panes on.</li>
-<li><strong>A test server in place of MUME.</strong> A small program on the same laptop sends a room description, as <code>look</code> gives, and notes the exact time. It speaks telnet to tt++ and Mudlet and WebSocket to WebCockpit, with the same text. After a command it waits a random 30 to 60 ms before it replies. In some runs the reply also moved the map; that changed the times by ${N.mapDiff} ms.</li>
-<li><strong>The moment we time: picture ready.</strong> On this desktop every program hands its finished pictures to the system&#8217;s compositor, the part that puts all windows together for the screen. The system can log each hand-over with its time. For a browser, which draws many pictures, we look for the picture that holds the text, not just the first one after it arrived. With weather effects and cursor blink off there is one picture for each reply, so that is where the browser numbers are exact. What happens after that, in the compositor and the panel, is not measured and may differ per client.</li>
+<li><strong>Real clients.</strong> Firefox 161, Chromium 158, kitty 0.51 with tt++ 2.02, and Mudlet 5.1.2. The browsers and kitty each ran in a normal window, the browsers with fresh profiles. Mudlet ran in an X server of its own without a window manager, with half-size text. WebCockpit was in its playing state with its panes on and received map and character data with the replies; tt++ and Mudlet were sent none.</li>
+<li><strong>A test server in place of MUME.</strong> A small program on the same laptop sends a room description, as <code>look</code> gives, and notes the exact time. It speaks telnet to tt++ and Mudlet and WebSocket to WebCockpit, with the same text. After a command it waits a random 30 to 60 ms before it replies. In some runs the reply also moved the map; that made no difference we could measure.</li>
+<li><strong>The moment we time: picture ready.</strong> On this desktop every program hands its finished pictures to the system&#8217;s compositor, the part that puts all windows together for the screen. The system can log each hand-over with its time. For a browser, which draws many pictures, we look for the picture that holds the text, not just the first one after it arrived. On a still page there is one picture for each reply, so that is where the browser numbers are pinned. What happens after that, in the compositor and the panel, is not measured and may differ per client.</li>
 <li><strong>The key press.</strong> One tool types <code>l</code> and Enter into kitty, Firefox and Chromium. Mudlet was driven by another tool.</li>
-<li><strong>How many.</strong> About 120 to 200 replies in every run. tt++ in kitty and Mudlet were run two or three times. The exact browser rows are one run each.</li>
-<li><strong>Measuring error.</strong> Runs of the same client differed by ${N.noise} ms for tt++ in kitty and Mudlet, and the exact browser rows are single runs. Differences of 1 to 2 ms mean nothing, and between two browser rows read a few ms with care.</li>
+<li><strong>How many.</strong> About 120 to 200 replies in every run. tt++ in kitty and Mudlet were run two or three times. The pinned browser rows are one run each.</li>
+<li><strong>Measuring error.</strong> Runs of the same client differed by ${N.noise} ms for tt++ in kitty and Mudlet, and the pinned browser rows are single runs. Differences of 1 to 2 ms mean nothing, and between two browser rows read a few ms with care.</li>
 </ul>
 </div>
 </details>
@@ -815,7 +827,7 @@ ${resultRows}
 <div class="in">
 <ul>
 <li><strong>The glass.</strong> Picture ready is not light from the screen. A browser hands its pictures over at a fixed point between two refreshes and a terminal at any point, so a browser may lose more, or less, in that last step. We do not know.</li>
-<li><strong>The exact times with the weather on.</strong> There the weather&#8217;s pictures and the text&#8217;s cannot be told apart, so we give ranges, and for Chromium only &#8220;at least&#8221;.</li>\n<li><strong>Why the side panes cost time.</strong> The figure with the panes off is from an earlier test with an older build, and the cause is not found.</li>
+<li><strong>Pinned times with the weather on.</strong> There the weather&#8217;s pictures and the text&#8217;s cannot be told apart, so we give ranges, and for Chromium only &#8220;at least&#8221;.</li>\n<li><strong>Whether the side panes cost time.</strong> The figure with the panes off is one run of an older build. It has not been repeated on today&#8217;s build, and we have not confirmed that the trial fix was active.</li>
 <li><strong>Other systems.</strong> Windows, macOS, Edge, Chrome, other desktops, 120 and 144 Hz screens.</li>
 <li><strong>Real play.</strong> A fight with heavy text, a long session, a profile with many triggers in Mudlet or tt++.</li>
 <li><strong>The server&#8217;s pulse in the game.</strong> It was measured at the login prompt only.</li>

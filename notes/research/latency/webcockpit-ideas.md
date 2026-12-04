@@ -63,3 +63,10 @@ built; each needs its own look. Evidence is in `review/r1-method.md` (e).
     the text's commit), Mudlet 7–14. Cause in kitty/tt++ unknown. Worth a
     regression check in WebCockpit: the first line after a long quiet
     spell must not be slower than the stream.
+12. **Weather and blink off made unprompted text later in default
+    Firefox.** Three still-page runs 31.3, 31.8, 32.0 ms against at most
+    21.5–26.4 with the weather on (5–18 ms). A page that is already
+    drawing gets the text out sooner. So a "fast text" preset must not
+    simply switch the animations off; and whatever idea 9 finds should
+    make the still page as fast as the moving one. A cheap probe: keep one
+    tiny compositor-only animation alive and measure again.

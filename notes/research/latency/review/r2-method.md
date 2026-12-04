@@ -341,3 +341,50 @@ against default Firefox and about 10 against Chromium.
   frame_rate 0): it tells in three minutes whether the panes are the cause.
 - The weather does not help or hurt the text much once the panes are in
   play: default page figures bracket the quiet ones. Its cost is power.
+
+# Round 4: the page
+
+Read: `public/latency.html` as built, and the `RESPONSE TIME` block in
+`src/chrome/frames/about.tsx`. Time box 8 minutes; nothing recomputed beyond
+subtracting printed figures.
+
+**Verdict: yes, after these fixes.** The page no longer says anything that
+the data contradicts in direction, the two earlier errors are owned, and the
+limits are named. What remains is still-page figures printed under the words
+"default settings", one cause stated as found, and a few "exact", "safe" and
+"ahead" that single runs do not carry. Fixes 1–6 should be made before the
+page is shown; the rest are wording.
+
+## Must fix
+
+| # | Place | It says | It may say |
+|---|---|---|---|
+| 1 | Top answer, the "What you can do" table (Firefox row), About block | "With default settings the text is ready about 15 to 25 ms later in Firefox" | 15–25 is the still page (23.0 − 7.4, 31.3 − 7.3). With default settings (weather on) the page's own ranges give 17–20 ms after a command and 6–14 ms for unprompted text. Print "about 6 to 20 ms with default settings; 15 to 25 with weather and blink off", or name the still page |
+| 2 | Top answer, Chromium rows, About block | "about 7 to 15 ms later in Chromium", "as installed" | 7–15 is the still page. As installed (weather on) only "at least 8 to 10 ms" is known. Say both |
+| 3 | Top "What can I do", table, About block | "one setting brings the gap down to about 4 to 7 ms" | True with weather and blink off (11.7 − 7.3, 14.1 − 7.4). With the weather on the range is 1 to 12 ms. Say which |
+| 4 | Chart B note, "In WebCockpit", the battery row, About block ("does not make the text come sooner") | "we cannot show that the weather makes the text faster or slower"; "the text came no sooner" | The builder's question: not right for Firefox as installed, unprompted. The weather-on bar (13–22) ends below the still-page dot (31.3), and the bar's upper end is an upper bound. Three still-page runs gave 31.3, 31.8, 32.0; five weather-on runs gave at most 21.5–26.4. So: "in Firefox as installed, text you did not ask for came 5 to 18 ms later with weather and blink off than with them on. Turning them off saves power and, in Firefox without the setting, costs time." For the other clients and for chart A the sentence stands |
+| 5 | "What we found in WebCockpit itself" | "The measurements point at WebCockpit, not only at the browser"; "So that was not the cause" | The panes-off figure (about 5 ms) is one run of an older dev build in another series; the panes-off run on today's build was not made. The flush trial was not verified to have taken effect in the page. May say: "one earlier run with the panes off was much faster, which suggests our panes play a part; a first trial changed nothing, but we have not confirmed that the change was active". The hope sentence should be limited to text you did not ask for |
+| 6 | "Chrome, Edge, Chromium" row and paragraph | "That is ahead of Firefox as installed" | Holds only for unprompted text on a still page (14.4 against 31.3). After a command it is 22.0 against 23.0, single runs; with the weather on Chromium has only lower bounds. Say "about level after a command; ahead on unprompted text on a still page". And the row's "you get" applies Chromium's figures to Chrome and Edge: add "measured in Chromium only" in the row itself |
+
+## Should fix (wording)
+
+| # | Place | It says | It may say |
+|---|---|---|---|
+| 7 | Chart captions, "All results" intro, "How many" | "The dots are exact", "Those rows are exact" | "Pinned": the picture is known to be the text's. Each is one run of about 120 replies; the page's own error note says a few ms. "Exact" reads as precise |
+| 8 | "Why a browser is later": the sketch and "how long depends on when the text happens to arrive" | A browser as installed loses little when lucky, a refresh when unlucky | The measurements do not show this for Firefox: on a still page the page has the text after 1.7 ms and the picture leaves 29 ms later, 31.3 typical and 35.4 for the slowest tenth: nearly two refreshes every time, no luck in it. Keep the sketch as "the usual explanation" and add that Firefox as installed took longer than it predicts |
+| 9 | Same section | "A browser also has more to do … That is why Firefox with the setting is closer … but not level" | The cause is not known (the page says so itself three sections later). "Why it is not level we do not know yet" |
+| 10 | "Firefox: one setting" | "This is safe to try" | Not measured: other pages, video, an hour of play. "Easy to undo" is supported; "safe" is not |
+| 11 | Setting cost, power chart, power note | "0.5 to 0.7 W in our paired runs" | Add what the other same-scene runs gave: 0 to 0.4 W in three, 3.2 W in one (a heavy weather scene). "Usually about half a watt, up to 3 W in one run" |
+| 12 | Whole-trip chart | "by about 2.5 ms against Firefox with the setting" | Single runs, and the page says 1–2 ms means nothing. kitty's 12.6 is its key → picture typical minus the mean wait (45 ms), the browsers' is per reply minus the actual wait. "About 2 to 3 ms in single runs; small enough that another run could close it" |
+| 13 | Silence paragraph in the story | "none of the browsers showed such long waits" | "No long waits to the first picture", as the detail section already says |
+| 14 | tt++'s rhythm (three places) | "tt++ looks at the connection and the keyboard about every 10 ms" | Inferred from the timing (a 10.2 ms rhythm in when kitty's pictures come, with or without tmux); not checked in tt++'s code. One clause: "as far as the timing shows" |
+| 15 | "How we tested" | "each in a normal window" | Mudlet ran in an X server of its own without a window manager, unscaled (3440 × 2080, half-size text). tt++ and Mudlet were sent no GMCP; the browsers used fresh profiles. Say so |
+| 16 | "In some runs the reply also moved the map … 0.4 to 1.5 ms later, no more" | A measured cost | Differences between single runs, inside the stated error: "no difference we could measure" |
+| 17 | Second chart | "your client, 23 ms" | Name it: Firefox as installed, after a command |
+| 18 | Power "What this says" | "5 to 6 W against 3 W", "3 to 4 W against half a watt" | The chart shows 5.1 to 7.0 W: "5 to 7", and "about 3 to 4.5 W" above the idle laptop |
+
+## On the trial file
+
+"TM trial quiet map unprompted 7.7 / 9.9" is the first-commit rule on a reply
+that moves the map: the map's picture. Not a result, not printable; the
+text's picture in that run is the first whole-window commit.

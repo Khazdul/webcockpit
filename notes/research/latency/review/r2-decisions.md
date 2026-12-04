@@ -13,3 +13,13 @@ Review: `r2-method.md` (round 2 and its "Round 3" section).
 | Cost wording | Accepted as edited ("in the paired runs", "one pair"). |
 | Flush in the message task is the first thing to try | Tried at once as a trial (r4): no change. Recorded in README §7 and idea 9. |
 | Panes-off run on today's build; DOM mark from `.wc-output` | Not done tonight (time). First steps of the follow-up. |
+
+## The page: last round
+
+Reader review `r2-reader.md` (12 changes, 6 "must") and the method
+reviewer's "Round 4: the page" (18 items, 6 "must"): all accepted and sent
+to the build agent in one round. Where they overlapped, the method
+reviewer decided what may be claimed and the reader reviewer how it is
+said. Both verdicts: showable after these fixes. Skipped from the reader's
+round 1 list and still open: the small multiples ("every test side by
+side") and an "Inside Firefox" details section.

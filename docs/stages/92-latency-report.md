@@ -72,6 +72,10 @@ the kitty terminal as the reference. The numbers come from
 - [x] Mudlet 5.1.2 added (README §5, `series-2026-12-04-mudlet.txt`): a row
       in the three charts and both tables, the prose, one clause in About;
       ADR 0189 addendum
+- [x] Review loop (2026-12-04 evening): two reviewers, two rounds each
+      plus a last claims check; three more series (41 + 18 runs and a
+      9-run trial); the page rebuilt in two layers from a generator;
+      ADR 0189 second addendum; `notes/research/latency/review/`
 - [ ] The owner's reading and feedback
 
 ## Test guide (owner)
@@ -81,6 +85,12 @@ the kitty terminal as the reference. The numbers come from
    computer and on the phone.
 2. Open About from the start page and press `R` (Response time). Follow
    the link `latency.html`: it opens the report in a new tab.
+
+After the review loop the page is a different one: read it again from the
+top. New things to judge: the first box (four answers), the scale figure,
+the box "What we found in WebCockpit itself" (it says in public that part
+of the delay is ours and not yet understood), and the section on what
+earlier versions got wrong.
 
 Feedback wanted:
 

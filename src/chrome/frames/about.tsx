@@ -94,11 +94,11 @@ PvP is what sets MUME apart: towers and terrain to take, deep skill and spell sy
 WebCockpit is made for that. Keystrokes go to the game at once, macros and actions fire without delay, and the panes show what matters in a fight: your vitals, spell and debuff timers, your group, the channels and the map.
 
 RESPONSE TIME
-We measured WebCockpit against tt++ in the kitty terminal and against Mudlet, on one Linux laptop. The connection to MUME is as fast as telnet. The browser is what differs: with default settings the text was ready about 15 to 25 ms later in Firefox and about 7 to 15 ms later in Chromium than with tt++ in kitty. One screen refresh is 17 ms. Mudlet was level with tt++. That is small beside the connection and the game server's own pulse, but it is real.
+We measured WebCockpit against tt++ in the kitty terminal and against Mudlet, on one Linux laptop. The connection to MUME is as fast as telnet. The browser is what differs: with default settings the text was ready about 6 to 20 ms later in Firefox and at least 8 to 10 ms later in Chromium than with tt++ in kitty. With the weather effects and the cursor blink off, where we can measure more exactly, it was 15 to 25 ms in Firefox and 7 to 15 ms in Chromium. One screen refresh is 17 ms. Mudlet was level with tt++. That is small beside the game server's own pulse, but it is real.
 
-One Firefox setting brings it down to about 4 to 7 ms: in about:config, set layout.frame_rate to 0. It applies to every site in that Firefox and is easy to undo. Steps, cautions, charts and how we measured: latency.html
+One Firefox setting brings it down to about 4 to 7 ms with the weather off, and to between 1 and 12 ms with it on: in about:config, set layout.frame_rate to 0. It applies to every site in that Firefox and is easy to undo. Steps, cautions, charts and how we measured: latency.html
   Chromium        Chrome and Edge are built on it but were not measured. We know no setting for it that we can recommend.
-  In WebCockpit   Turning off Weather effects and Cursor blink in Settings saves power. It does not make the text come sooner.
+  In WebCockpit   Turning off Weather effects and Cursor blink in Settings saves power. It does not make the text come sooner, and in Firefox without the setting, text you did not ask for came later.
 
 WHAT IS INSIDE
   Panes           Small windows around the game text: your character, your spell timers, your group, your chats and channels, the map, and the live statistics of your run. Panes in the menu bar turns them on and off. Drag one to dock it on any side, or let it float. Character is a card with your vitals, bonuses, buffs and debuffs; to fill it the client now and then sends MUME a hidden info, which the card's gear can turn off.

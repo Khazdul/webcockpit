@@ -81,3 +81,32 @@ control) and is in the report as a second desktop client.
   triggers, a Wayland build, an X11 desktop.
 - The run count on the page is 35 (27 + 8). About names Mudlet in one
   clause. The numbers now come from README §5 as well.
+
+## Addendum 2026-12-04 (evening): the reviewed report
+
+Two independent reviewers (method, reader) read the page and the data in
+rounds; their reports and the triage are in
+`notes/research/latency/review/`. What changed:
+
+- **The page is generated** by
+  `notes/research/latency/page/build-latency-page.mjs` (numbers in one `N`
+  block, charts drawn from it); `public/latency.html` is its output and is
+  not edited by hand. `shoot.mjs` beside it renders the page at two widths
+  and reports clipped or overlapping chart text.
+- **One page, two layers** (the owner's choice): four answers and the
+  figures on top, everything deep in `<details>`.
+- **What is counted changed twice.** The reply delay is varied (tt++ polls
+  on a 10 ms tick and a fixed delay locked onto it); browser numbers are
+  taken from the commit whose damage covers the output pane, not the first
+  commit after the DOM mark (often the weather's or the map's picture).
+  The page has a section on what its earlier versions got wrong.
+- **The finding changed.** Mudlet and tt++ in kitty are level (7–8.5 /
+  10–12 ms). No browser configuration is: Firefox with `layout.frame_rate`
+  0 is about 4–7 ms behind on a still page, Chromium 7–15, Firefox as
+  installed 15–25 (6–20 with the weather on). The advice keeps the Firefox
+  setting, as "closest to a terminal", not "level".
+- **Not claimed:** anything about the glass, other systems, or a cause in
+  WebCockpit. The page says that the panes being on seem to cost default
+  Firefox about 25 ms, that one trial fix changed nothing, and that the
+  cause is not found (`notes/research/latency/webcockpit-ideas.md`, idea 9).
+
