@@ -1,0 +1,495 @@
+# r2 start 2026-12-04T15:49:46+01:00  Mozilla Firefox 161.0.1 / Chromium 158.0.8127.107 Arch Linux / kitty 0.51.1 / Mudlet 5.1.2 / wtype keys (XTEST for Mudlet) / jittered delay 45±15
+# 15:49:46 locked=no dpms=1 ws=9 bat=Full
+## T fixed36 kitty
+kitty sends 80 split 0 ms gmcp loop  battery Full  
+  surfaces (commits in the run): #40:233  sends with no commit: 0
+  inject -> command on wire  n   80  min  13.8  p10  17.6  median  22.6  p90  28.2  max   86.9 ms
+  inject -> commit           n   80  min  54.7  p10  59.9  median  64.4  p90  70.7  max  222.5 ms
+  key -> command on wire     n   80  min   0.3  p10   1.6  median   5.2  p90   9.0  max   75.5 ms
+  key -> commit              n   80  min  41.8  p10  43.2  median  46.8  p90  51.8  max  211.1 ms
+  send -> commit             n   80  min   4.2  p10   4.7  median   5.4  p90   6.6  max   98.9 ms
+  send -> frame shown        n   80  min   8.4  p10   9.6  median  10.7  p90  12.2  max  103.7 ms
+  commits per send: 2×42 3×3 4×35
+  cost sends 41 s: package 4.23 W  cores 1.27 W  graphics 0.08 W  psys 12.31 W  client CPU 3.5 %  pictures 5.7/s
+# 15:50:46 locked=no dpms=1 ws=9 bat=Full
+## T fixed38 kitty
+kitty sends 80 split 0 ms gmcp loop  battery Full  
+  surfaces (commits in the run): #40:257  sends with no commit: 0
+  inject -> command on wire  n   80  min  11.8  p10  18.4  median  24.5  p90  29.0  max  101.9 ms
+  inject -> commit           n   80  min  52.9  p10  60.3  median  66.7  p90  71.1  max  183.6 ms
+  key -> command on wire     n   80  min   0.4  p10   1.1  median   6.1  p90   9.4  max   92.1 ms
+  key -> commit              n   80  min  41.8  p10  43.0  median  48.2  p90  51.9  max  173.8 ms
+  send -> commit             n   80  min   1.9  p10   2.7  median   3.7  p90   4.5  max   43.2 ms
+  send -> frame shown        n   80  min   5.4  p10   7.4  median   8.9  p90  10.0  max   47.5 ms
+  commits per send: 2×28 3×7 4×45
+  cost sends 42 s: package 3.99 W  cores 1.09 W  graphics 0.08 W  psys 11.89 W  client CPU 3.4 %  pictures 6.1/s
+# 15:51:48 locked=no dpms=1 ws=9 bat=Full
+## T fixed40 kitty
+kitty sends 80 split 0 ms gmcp loop  battery Full  
+  surfaces (commits in the run): #40:250  sends with no commit: 0
+  inject -> command on wire  n   80  min  13.6  p10  18.2  median  24.0  p90  29.7  max   92.0 ms
+  inject -> commit           n   80  min  57.9  p10  65.5  median  77.0  p90  82.5  max  246.4 ms
+  key -> command on wire     n   80  min   0.4  p10   1.3  median   5.4  p90   9.8  max   79.8 ms
+  key -> commit              n   80  min  41.7  p10  45.0  median  58.3  p90  63.3  max  234.2 ms
+  send -> commit             n   80  min   0.7  p10   2.6  median  12.3  p90  12.9  max  113.1 ms
+  send -> frame shown        n   80  min   5.0  p10   8.3  median  17.5  p90  18.2  max  117.8 ms
+  commits per send: 2×36 3×6 4×30 5×8
+  cost sends 41 s: package 3.94 W  cores 1.02 W  graphics 0.08 W  psys 12.50 W  client CPU 3.9 %  pictures 6.2/s
+# 15:52:48 locked=no dpms=1 ws=9 bat=Full
+## T fixed42 kitty
+kitty sends 80 split 0 ms gmcp loop  battery Full  
+  surfaces (commits in the run): #40:254  sends with no commit: 0
+  inject -> command on wire  n   80  min  12.6  p10  19.6  median  23.2  p90  29.0  max  104.3 ms
+  inject -> commit           n   80  min  63.3  p10  72.3  median  76.4  p90  82.5  max  190.8 ms
+  key -> command on wire     n   80  min   0.2  p10   1.6  median   4.9  p90   9.3  max   91.4 ms
+  key -> commit              n   80  min  52.8  p10  54.1  median  57.9  p90  62.9  max  177.8 ms
+  send -> commit             n   80  min   8.1  p10   9.2  median  10.6  p90  11.5  max   43.8 ms
+  send -> frame shown        n   80  min  12.6  p10  14.4  median  15.8  p90  16.9  max   48.9 ms
+  commits per send: 2×31 3×6 4×41 5×2
+  cost sends 42 s: package 3.84 W  cores 1.03 W  graphics 0.08 W  psys 11.62 W  client CPU 3.6 %  pictures 6.0/s
+# 15:53:50 locked=no dpms=1 ws=9 bat=Full
+## T fixed44 kitty
+kitty sends 80 split 0 ms gmcp loop  battery Full  
+  surfaces (commits in the run): #40:257  sends with no commit: 0
+  inject -> command on wire  n   80  min  18.1  p10  20.6  median  24.6  p90  28.8  max   75.1 ms
+  inject -> commit           n   80  min  71.1  p10  73.2  median  77.3  p90  81.6  max  159.3 ms
+  key -> command on wire     n   80  min   0.4  p10   1.5  median   6.2  p90   9.3  max   61.4 ms
+  key -> commit              n   80  min  52.0  p10  54.5  median  58.7  p90  62.8  max  145.6 ms
+  send -> commit             n   80  min   6.2  p10   7.0  median   8.5  p90   9.3  max   39.2 ms
+  send -> frame shown        n   80  min  10.5  p10  12.1  median  13.7  p90  14.4  max   43.9 ms
+  commits per send: 2×30 3×6 4×41 5×3
+  cost sends 42 s: package 3.77 W  cores 0.97 W  graphics 0.08 W  psys 11.55 W  client CPU 3.8 %  pictures 6.1/s
+# 15:54:52 locked=no dpms=1 ws=9 bat=Full
+## T fixed46 kitty
+kitty sends 80 split 0 ms gmcp loop  battery Full  
+  surfaces (commits in the run): #40:254  sends with no commit: 0
+  inject -> command on wire  n   80  min  15.3  p10  19.4  median  23.7  p90  28.9  max  124.5 ms
+  inject -> commit           n   80  min  68.7  p10  72.4  median  76.7  p90  81.5  max  197.8 ms
+  key -> command on wire     n   80  min   0.2  p10   0.9  median   4.8  p90   8.6  max  107.2 ms
+  key -> commit              n   80  min  52.5  p10  53.9  median  57.5  p90  61.2  max  180.5 ms
+  send -> commit             n   80  min   4.8  p10   5.3  median   6.5  p90   7.3  max   26.8 ms
+  send -> frame shown        n   80  min   9.1  p10  10.5  median  11.7  p90  12.5  max   31.6 ms
+  commits per send: 2×31 3×6 4×41 5×2
+  cost sends 42 s: package 4.02 W  cores 1.08 W  graphics 0.08 W  psys 12.19 W  client CPU 3.7 %  pictures 6.1/s
+# 15:55:54 locked=no dpms=1 ws=9 bat=Full
+## T fixed48 kitty
+kitty sends 80 split 0 ms gmcp loop  battery Full  
+  surfaces (commits in the run): #40:266  sends with no commit: 0
+  inject -> command on wire  n   80  min  11.1  p10  18.8  median  23.5  p90  29.0  max   99.7 ms
+  inject -> commit           n   80  min  62.0  p10  71.5  median  76.0  p90  82.2  max  172.5 ms
+  key -> command on wire     n   80  min   0.3  p10   1.6  median   6.0  p90   9.6  max   87.1 ms
+  key -> commit              n   80  min  52.2  p10  54.4  median  58.7  p90  62.2  max  159.9 ms
+  send -> commit             n   80  min   2.4  p10   3.0  median   4.0  p90   5.0  max   25.1 ms
+  send -> frame shown        n   80  min   6.3  p10   7.4  median   9.3  p90  10.3  max   29.6 ms
+  commits per send: 2×23 3×9 4×47 5×1
+  cost sends 43 s: package 4.13 W  cores 1.37 W  graphics 0.08 W  psys 11.88 W  client CPU 3.5 %  pictures 6.2/s
+# 15:56:57 locked=no dpms=1 ws=9 bat=Full
+## T fixed50 kitty
+kitty sends 80 split 0 ms gmcp loop  battery Full  
+  surfaces (commits in the run): #40:259  sends with no commit: 0
+  inject -> command on wire  n   80  min  16.2  p10  19.1  median  23.9  p90  29.9  max   87.4 ms
+  inject -> commit           n   80  min  69.6  p10  74.6  median  83.6  p90  91.2  max  224.0 ms
+  key -> command on wire     n   80  min   0.3  p10   1.2  median   4.8  p90   9.4  max   72.3 ms
+  key -> commit              n   80  min  52.5  p10  55.5  median  65.5  p90  72.1  max  208.9 ms
+  send -> commit             n   80  min   1.0  p10   2.2  median  11.8  p90  13.2  max   85.9 ms
+  send -> frame shown        n   80  min   5.3  p10   7.4  median  17.1  p90  18.2  max   90.6 ms
+  commits per send: 2×28 3×6 4×45 5×1
+  cost sends 42 s: package 3.72 W  cores 0.98 W  graphics 0.08 W  psys 11.31 W  client CPU 3.7 %  pictures 6.1/s
+# 15:57:59 locked=no dpms=1 ws=9 bat=Full
+## J1 cmd mudlet
+mudlet sends 200 split 0 ms gmcp loop  battery Full  
+  surfaces (commits in the run): #17:792  sends with no commit: 0
+  inject -> command on wire  n  200  min   2.4  p10   4.5  median   5.9  p90   8.1  max    9.2 ms
+  inject -> commit           n  200  min  38.9  p10  47.4  median  61.7  p90  71.4  max   78.0 ms
+  key -> command on wire     n  200  min   2.4  p10   4.5  median   5.9  p90   8.1  max    9.2 ms
+  key -> commit              n  200  min  38.9  p10  47.4  median  61.7  p90  71.4  max   78.0 ms
+  send -> commit             n  200  min   3.1  p10   6.4  median   8.5  p90  10.6  max   12.1 ms
+  send -> frame shown        n  200  min   4.6  p10   8.5  median  10.5  p90  12.8  max   19.3 ms
+  commits per send: 2×2 3×16 4×170 5×12
+  cost sends 99 s: package 3.16 W  cores 0.48 W  graphics 0.04 W  psys 10.49 W  client CPU 4.3 %  pictures 8.0/s
+# 16:00:07 locked=no dpms=1 ws=9 bat=Full
+## J1 cmd firefox
+firefox sends 200 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:2576  sends with no commit: 0
+  send -> DOM changed        n  200  min   0.9  p10   1.4  median   3.7  p90   6.6  max   17.6 ms
+  DOM changed -> commit      n  200  min   0.0  p10   1.7  median  14.6  p90  25.7  max   37.0 ms
+  inject -> command on wire  n  200  min   9.1  p10  11.3  median  17.7  p90  20.7  max   23.6 ms
+  inject -> commit           n  200  min  45.8  p10  61.0  median  81.0  p90  98.2  max  110.5 ms
+  key -> command on wire     n  200  min   0.4  p10   0.7  median   1.5  p90   3.0  max    4.0 ms
+  key -> commit              n  200  min  34.7  p10  45.7  median  66.6  p90  81.3  max   99.4 ms
+  send -> commit             n  200  min   1.8  p10   6.1  median  17.9  p90  31.0  max   46.0 ms
+  send -> frame shown        n  200  min  16.3  p10  20.7  median  29.9  p90  38.8  max   63.1 ms
+  commits per send: 3×2 4×37 5×73 6×26 7×3 12×1 22×2 24×1 25×2 26×2 27×4 28×5 29×4 30×3 31×6 32×4 33×1 34×3 35×2 36×4 37×5 38×6 39×4
+  cost sends 104 s: package 7.31 W  cores 2.82 W  graphics 0.57 W  psys 17.35 W  client CPU 31.9 %  pictures 24.7/s
+# 16:02:12 locked=no dpms=1 ws=9 bat=Full
+## J1 cmd chromium
+chromium sends 200 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #34:3268  sends with no commit: 0
+  send -> DOM changed        n  200  min   1.2  p10   2.0  median   4.4  p90  14.8  max   20.4 ms
+  DOM changed -> commit      n  200  min   0.0  p10   2.9  median  11.0  p90  14.6  max   21.3 ms
+  inject -> command on wire  n  200  min  10.1  p10  15.8  median  18.6  p90  23.9  max   31.4 ms
+  inject -> commit           n  200  min  52.6  p10  65.6  median  78.7  p90  95.2  max  117.4 ms
+  key -> command on wire     n  200  min   0.3  p10   0.6  median   1.0  p90   1.7  max    4.0 ms
+  key -> commit              n  200  min  35.9  p10  49.2  median  60.1  p90  76.5  max   99.5 ms
+  send -> commit             n  200  min   2.2  p10   6.3  median  15.4  p90  26.6  max   38.1 ms
+  send -> frame shown        n  200  min   9.6  p10  16.4  median  26.0  p90  35.4  max   46.9 ms
+  commits per send: 4×24 5×59 6×31 7×3 19×1 21×2 22×2 23×1 24×2 25×2 26×6 27×2 28×8 29×8 30×1 31×5 32×5 33×5 34×6 35×4 36×5 37×2 38×7 39×6 40×3
+  cost sends 104 s: package 6.31 W  cores 1.86 W  graphics 0.63 W  psys 16.01 W  client CPU 40.9 %  pictures 31.4/s
+# 16:04:16 locked=no dpms=1 ws=9 bat=Full
+## J1 cmd kitty
+kitty sends 200 split 0 ms gmcp loop  battery Full  
+  surfaces (commits in the run): #40:630  sends with no commit: 0
+  inject -> command on wire  n  200  min  14.0  p10  19.4  median  24.1  p90  28.9  max  100.4 ms
+  inject -> commit           n  200  min  45.3  p10  63.6  median  75.1  p90  88.1  max  183.8 ms
+  key -> command on wire     n  200  min   0.3  p10   1.5  median   5.7  p90   9.7  max   83.3 ms
+  key -> commit              n  200  min  33.3  p10  45.0  median  57.5  p90  69.9  max  166.7 ms
+  send -> commit             n  200  min   0.8  p10   3.9  median   7.4  p90  11.6  max   27.9 ms
+  send -> frame shown        n  200  min   5.3  p10   8.9  median  12.6  p90  16.8  max   32.7 ms
+  commits per send: 2×82 3×12 4×100 5×6
+  cost sends 103 s: package 3.84 W  cores 1.04 W  graphics 0.08 W  psys 11.55 W  client CPU 3.7 %  pictures 6.1/s
+# 16:06:19 locked=no dpms=1 ws=9 bat=Full
+## J1 cmd firefox0
+firefox sends 200 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:3325  sends with no commit: 0
+  send -> DOM changed        n  200  min   0.9  p10   1.2  median   2.3  p90   4.8  max    6.3 ms
+  DOM changed -> commit      n  200  min   0.1  p10   3.4  median   4.9  p90   7.0  max   11.9 ms
+  inject -> command on wire  n  200  min   9.6  p10  11.3  median  18.5  p90  21.5  max   30.7 ms
+  inject -> commit           n  200  min  45.3  p10  54.0  median  69.0  p90  85.4  max   94.0 ms
+  key -> command on wire     n  200  min   0.5  p10   0.8  median   1.3  p90   3.1  max   13.3 ms
+  key -> commit              n  200  min  35.0  p10  40.5  median  53.4  p90  68.0  max   76.5 ms
+  send -> commit             n  200  min   1.3  p10   4.9  median   8.0  p90  10.4  max   15.8 ms
+  send -> frame shown        n  199  min   3.4  p10 335.6  median 470.9  p90 587.6  max  612.3 ms
+  commits per send: 6×2 7×5 8×44 9×57 10×29 11×7 12×2 15×1 27×1 29×2 30×1 31×6 32×6 34×3 35×7 36×2 37×6 38×5 39×2 40×1 41×2 42×3 43×2 45×2 46×1 130×1
+  cost sends 105 s: package 7.68 W  cores 3.14 W  graphics 0.82 W  psys 17.37 W  client CPU 30.8 %  pictures 31.8/s
+# 16:08:25 locked=no dpms=1 ws=9 bat=Full
+## J2 cmd kitty
+kitty sends 200 split 0 ms gmcp loop  battery Full  
+  surfaces (commits in the run): #40:607  sends with no commit: 0
+  inject -> command on wire  n  200  min  13.2  p10  19.1  median  23.8  p90  28.9  max  119.0 ms
+  inject -> commit           n  200  min  57.0  p10  63.0  median  76.4  p90  88.7  max  211.0 ms
+  key -> command on wire     n  200  min   0.2  p10   1.1  median   5.1  p90   9.3  max  105.7 ms
+  key -> commit              n  200  min  41.5  p10  44.7  median  57.7  p90  70.2  max  197.7 ms
+  send -> commit             n  200  min   1.0  p10   3.0  median   7.4  p90  11.6  max   41.5 ms
+  send -> frame shown        n  200  min   5.3  p10   8.2  median  12.5  p90  16.7  max   46.5 ms
+  commits per send: 2×93 3×9 4×96 5×2
+  cost sends 102 s: package 3.95 W  cores 1.05 W  graphics 0.08 W  psys 12.28 W  client CPU 3.8 %  pictures 5.9/s
+# 16:10:27 locked=no dpms=1 ws=9 bat=Full
+## J2 cmd mudlet
+mudlet sends 200 split 0 ms gmcp loop  battery Full  
+  surfaces (commits in the run): #17:789  sends with no commit: 0
+  inject -> command on wire  n  200  min   2.5  p10   5.0  median   5.8  p90   8.0  max    8.7 ms
+  inject -> commit           n  200  min  42.4  p10  47.5  median  59.5  p90  72.3  max   76.7 ms
+  key -> command on wire     n  200  min   2.5  p10   5.0  median   5.8  p90   8.0  max    8.7 ms
+  key -> commit              n  200  min  42.4  p10  47.5  median  59.5  p90  72.3  max   76.7 ms
+  send -> commit             n  200  min   2.8  p10   7.0  median   8.6  p90  10.6  max   12.4 ms
+  send -> frame shown        n  200  min   4.3  p10   8.9  median  10.7  p90  12.7  max   14.7 ms
+  commits per send: 3×18 4×175 5×7
+  cost sends 100 s: package 3.22 W  cores 0.50 W  graphics 0.04 W  psys 10.63 W  client CPU 4.3 %  pictures 7.9/s
+# 16:12:36 locked=no dpms=1 ws=9 bat=Full
+## J2 cmd firefox
+firefox sends 200 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:3612  sends with no commit: 0
+  send -> DOM changed        n  200  min   0.9  p10   1.3  median   4.0  p90  12.0  max   18.4 ms
+  DOM changed -> commit      n  200  min   0.2  p10   1.4  median   9.0  p90  22.9  max   35.4 ms
+  inject -> command on wire  n  200  min   9.2  p10  10.9  median  15.1  p90  20.6  max   38.8 ms
+  inject -> commit           n  200  min  47.4  p10  57.8  median  75.0  p90  95.1  max  110.3 ms
+  key -> command on wire     n  200  min   0.5  p10   0.7  median   1.1  p90   2.8  max    4.7 ms
+  key -> commit              n  200  min  36.0  p10  45.7  median  59.8  p90  77.7  max   99.7 ms
+  send -> commit             n  200  min   1.5  p10   4.8  median  14.4  p90  28.0  max   43.2 ms
+  send -> frame shown        n  200  min  13.5  p10  19.2  median  27.9  p90  36.9  max   55.8 ms
+  commits per send: 4×18 5×49 6×36 7×1 21×1 22×1 23×3 24×5 25×2 26×4 27×8 28×4 29×4 30×7 31×8 32×6 33×6 34×10 35×4 36×4 37×4 38×6 39×6 40×2 64×1
+  cost sends 106 s: package 8.29 W  cores 3.35 W  graphics 0.73 W  psys 18.92 W  client CPU 38.6 %  pictures 34.0/s
+# 16:14:43 locked=no dpms=1 ws=9 bat=Full
+## J2 cmd chromium
+chromium sends 200 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #34:3022  sends with no commit: 0
+  send -> DOM changed        n  200  min   1.1  p10   2.2  median   5.4  p90  16.8  max   19.3 ms
+  DOM changed -> commit      n  200  min   0.1  p10   3.5  median  10.9  p90  14.5  max   27.3 ms
+  inject -> command on wire  n  200  min   9.9  p10  16.6  median  19.4  p90  24.9  max   33.7 ms
+  inject -> commit           n  200  min  50.5  p10  67.3  median  79.7  p90  98.6  max  123.4 ms
+  key -> command on wire     n  200  min   0.4  p10   0.6  median   1.0  p90   1.9  max    4.9 ms
+  key -> commit              n  200  min  36.4  p10  48.5  median  60.4  p90  79.3  max  103.0 ms
+  send -> commit             n  200  min   2.5  p10   7.7  median  16.1  p90  29.2  max   42.0 ms
+  send -> frame shown        n  200  min  10.9  p10  17.4  median  28.1  p90  38.2  max   52.2 ms
+  commits per send: 4×43 5×46 6×30 7×3 11×1 22×1 23×3 24×9 25×8 26×5 27×6 28×9 29×2 30×3 31×3 32×2 33×1 34×2 35×4 36×3 37×4 38×7 39×4 57×1
+  cost sends 103 s: package 6.30 W  cores 1.93 W  graphics 0.58 W  psys 15.95 W  client CPU 39.3 %  pictures 29.4/s
+# 16:16:46 locked=no dpms=1 ws=9 bat=Full
+## J2 cmd firefox0
+firefox sends 200 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:3886  sends with no commit: 0
+  send -> DOM changed        n  200  min   0.4  p10   0.7  median   1.8  p90   4.5  max    7.2 ms
+  DOM changed -> commit      n  200  min   0.4  p10   3.0  median   5.2  p90   7.2  max   14.5 ms
+  inject -> command on wire  n  200  min  10.0  p10  11.3  median  18.1  p90  21.2  max   25.3 ms
+  inject -> commit           n  200  min  45.6  p10  55.3  median  70.2  p90  83.3  max   90.0 ms
+  key -> command on wire     n  200  min   0.5  p10   0.7  median   1.2  p90   3.1  max   10.9 ms
+  key -> commit              n  200  min  33.4  p10  41.1  median  55.1  p90  66.0  max   73.3 ms
+  send -> commit             n  200  min   1.1  p10   4.1  median   7.5  p90  10.6  max   15.1 ms
+  send -> frame shown        n  199  min   3.1  p10 342.0  median 450.6  p90 577.5  max  610.3 ms
+  commits per send: 6×2 7×7 8×38 9×56 10×23 11×4 17×1 21×1 28×1 29×2 30×4 31×1 32×7 33×8 35×3 36×5 38×8 40×5 41×4 42×5 43×4 44×4 45×2 46×4 192×1
+  cost sends 102 s: package 8.59 W  cores 3.54 W  graphics 1.14 W  psys 18.57 W  client CPU 34.8 %  pictures 38.2/s
+# 16:18:49 locked=no dpms=1 ws=9 bat=Full
+## U unprompted chromium
+chromium sends 200 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #34:2645  sends with no commit: 0
+  send -> DOM changed        n  200  min   1.2  p10   2.4  median   3.7  p90   6.3  max   20.6 ms
+  DOM changed -> commit      n  200  min   0.0  p10   3.6  median   9.1  p90  14.2  max   23.4 ms
+  send -> commit             n  200  min   1.7  p10   7.0  median  12.8  p90  19.5  max   41.1 ms
+  send -> frame shown        n  200  min  11.8  p10  17.7  median  24.4  p90  32.5  max   50.8 ms
+  commits per send: 2×3 3×13 4×40 5×46 6×17 7×2 8×1 18×4 19×2 20×7 21×4 22×4 23×6 24×6 25×1 26×5 27×4 28×4 29×6 30×6 31×2 32×6 33×4 34×2 35×5
+  cost sends 89 s: package 5.51 W  cores 1.15 W  graphics 0.59 W  psys 14.90 W  client CPU 39.0 %  pictures 29.7/s
+# 16:20:38 locked=no dpms=1 ws=9 bat=Full
+## U unprompted kitty
+kitty sends 200 split 0 ms gmcp  battery Full  
+  surfaces (commits in the run): #40:211  sends with no commit: 0
+  send -> commit             n  200  min   1.3  p10   3.1  median   7.1  p90  11.3  max   35.8 ms
+  send -> frame shown        n  200  min   7.7  p10  10.1  median  14.2  p90  18.5  max   41.7 ms
+  commits per send: 1×189 2×11
+  cost sends 91 s: package 2.81 W  cores 0.39 W  graphics 0.03 W  psys 9.76 W  client CPU 0.9 %  pictures 2.3/s
+# 16:22:29 locked=no dpms=1 ws=9 bat=Full
+## U unprompted mudlet
+mudlet sends 200 split 0 ms gmcp  battery Full  
+  surfaces (commits in the run): #17:418  sends with no commit: 0
+  send -> commit             n  200  min   3.7  p10   6.4  median   8.3  p90  10.3  max   12.8 ms
+  send -> frame shown        n  200  min   5.4  p10   8.6  median  12.1  p90  14.6  max   30.6 ms
+  commits per send: 1×24 2×136 3×38 4×2
+  cost sends 89 s: package 3.02 W  cores 0.44 W  graphics 0.02 W  psys 10.15 W  client CPU 2.7 %  pictures 4.7/s
+# 16:24:27 locked=no dpms=1 ws=9 bat=Full
+## U unprompted firefox0
+firefox sends 200 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:3315  sends with no commit: 0
+  send -> DOM changed        n  200  min   0.6  p10   1.0  median   2.3  p90   4.1  max   20.3 ms
+  DOM changed -> commit      n  200  min   0.1  p10   3.2  median   4.9  p90   6.6  max   12.2 ms
+  send -> commit             n  200  min   1.4  p10   4.7  median   7.4  p90  10.0  max   25.3 ms
+  send -> frame shown        n    0  min   NaN  p10   NaN  median   NaN  p90   NaN  max    NaN ms
+  commits per send: 4×6 5×22 6×21 7×48 8×23 9×5 21×2 22×2 23×2 24×2 25×4 26×3 27×4 28×4 29×3 30×3 31×3 32×4 33×4 34×5 35×4 36×3 37×7 38×3 39×8 40×3 43×1 108×1
+  cost sends 91 s: package 7.22 W  cores 2.45 W  graphics 0.82 W  psys 17.46 W  client CPU 32.3 %  pictures 36.3/s
+# 16:26:19 locked=no dpms=1 ws=9 bat=Full
+## U unprompted firefox
+firefox sends 200 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:2434  sends with no commit: 0
+  send -> DOM changed        n  200  min   0.1  p10   0.4  median   1.7  p90   3.8  max   22.0 ms
+  DOM changed -> commit      n  200  min   0.1  p10   3.8  median   9.8  p90  25.4  max   29.0 ms
+  send -> commit             n  200  min   0.7  p10   4.9  median  11.3  p90  27.8  max   51.0 ms
+  send -> frame shown        n  200  min   6.4  p10  16.5  median  25.8  p90  37.4  max   55.8 ms
+  commits per send: 1×2 2×8 3×36 4×38 5×31 6×8 7×1 9×1 10×1 17×1 18×4 19×7 20×4 21×3 22×3 23×3 24×5 25×5 26×4 27×6 28×4 29×4 30×1 31×5 32×6 33×1 34×4 35×4
+  cost sends 92 s: package 7.23 W  cores 2.47 W  graphics 0.61 W  psys 17.55 W  client CPU 32.1 %  pictures 26.6/s
+# 16:28:12 locked=no dpms=1 ws=9 bat=Full
+## P pause firefox0
+firefox sends 60 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:8403  sends with no commit: 0
+  send -> DOM changed        n   60  min   1.1  p10   1.5  median   3.5  p90   6.1  max    7.5 ms
+  DOM changed -> commit      n   60  min   0.0  p10   2.8  median   4.9  p90   7.1  max   10.7 ms
+  send -> commit             n   60  min   3.5  p10   6.6  median   8.3  p90  11.5  max   14.4 ms
+    before the spells        n   49  min   3.5  p10   4.3  median   8.2  p90  11.8  max   14.4 ms
+    after a quiet spell      n   10  min   7.3  p10   7.5  median   8.7  p90  10.1  max   10.1 ms
+  after a quiet spell, each: 8.6 7.7 7.3 9.3 8.9 10.1 7.5 7.8 9.8 8.7
+  send -> frame shown        n    0  min   NaN  p10   NaN  median   NaN  p90   NaN  max    NaN ms
+  commits per send: 4×4 5×2 6×10 7×21 8×9 9×2 154×1 286×1 582×1 588×1 589×1 590×1 594×1 604×2 731×1 1071×1 1686×1
+  cost sends 246 s: package 6.71 W  cores 2.34 W  graphics 0.96 W  psys 15.62 W  client CPU 22.7 %  pictures 34.2/s
+# 16:32:39 locked=no dpms=1 ws=9 bat=Full
+## P pause mudlet
+mudlet sends 60 split 0 ms gmcp  battery Full  
+  surfaces (commits in the run): #17:564  sends with no commit: 0
+  send -> commit             n   60  min   3.6  p10   5.3  median   9.0  p90  11.5  max   13.8 ms
+    before the spells        n   49  min   4.3  p10   4.9  median   8.4  p90  10.9  max   13.0 ms
+    after a quiet spell      n   10  min   6.8  p10   9.0  median  11.1  p90  13.8  max   13.8 ms
+  after a quiet spell, each: 11.1 12.7 9.6 11.1 10.1 12.1 13.8 6.8 9.0 10.4
+  send -> frame shown        n   60  min   6.1  p10   8.3  median  12.2  p90  15.1  max   22.6 ms
+  commits per send: 1×5 2×35 3×8 4×1 41×4 42×4 43×3
+  cost sends 245 s: package 3.11 W  cores 0.72 W  graphics 0.00 W  psys 10.02 W  client CPU 0.8 %  pictures 2.3/s
+# 16:37:12 locked=no dpms=1 ws=9 bat=Full
+## P pause firefox
+firefox sends 60 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:5735  sends with no commit: 0
+  send -> DOM changed        n   60  min   1.2  p10   1.9  median   3.7  p90   6.0  max   11.2 ms
+  DOM changed -> commit      n   60  min   0.4  p10   3.7  median  15.9  p90  25.8  max   29.5 ms
+  send -> commit             n   60  min   3.8  p10   6.7  median  19.1  p90  30.9  max   33.8 ms
+    before the spells        n   49  min   3.8  p10   6.5  median  19.8  p90  30.9  max   33.8 ms
+    after a quiet spell      n   10  min   5.8  p10   7.1  median  13.0  p90  31.1  max   31.1 ms
+  after a quiet spell, each: 13.0 20.0 7.4 31.1 8.1 11.3 7.1 23.6 5.8 18.3
+  send -> frame shown        n   60  min   9.6  p10  16.0  median  29.5  p90  39.6  max   41.5 ms
+  commits per send: 2×5 3×14 4×16 5×11 6×1 7×1 22×1 164×1 165×1 168×1 170×1 172×1 176×1 469×1 676×1 1027×1 1154×1 1187×1
+  cost sends 246 s: package 5.91 W  cores 1.60 W  graphics 0.50 W  psys 15.50 W  client CPU 25.7 %  pictures 23.4/s
+# 16:41:39 locked=no dpms=1 ws=9 bat=Full
+## P pause chromium
+chromium sends 60 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #34:4376  sends with no commit: 0
+  send -> DOM changed        n   60  min   1.5  p10   2.5  median   3.8  p90   6.0  max   17.0 ms
+  DOM changed -> commit      n   60  min   1.9  p10   3.3  median   6.3  p90  15.6  max   23.8 ms
+  send -> commit             n   60  min   3.5  p10   7.1  median  10.0  p90  24.3  max   32.7 ms
+    before the spells        n   49  min   4.1  p10   7.1  median   9.8  p90  17.8  max   32.7 ms
+    after a quiet spell      n   10  min   3.5  p10   5.7  median  22.2  p90  28.6  max   28.6 ms
+  after a quiet spell, each: 8.9 28.0 22.2 24.9 28.6 23.7 3.5 8.1 12.2 5.7
+  send -> frame shown        n   60  min  13.7  p10  16.6  median  21.1  p90  35.2  max   43.1 ms
+  commits per send: 2×1 3×5 4×13 5×18 6×12 133×1 134×3 135×1 137×1 138×1 169×1 584×1 1213×1 1228×1
+  cost sends 247 s: package 4.58 W  cores 0.77 W  graphics 0.33 W  psys 14.06 W  client CPU 21.9 %  pictures 17.7/s
+# 16:46:06 locked=no dpms=1 ws=9 bat=Full
+## P pause kitty
+kitty sends 60 split 0 ms gmcp  battery Full  
+  surfaces (commits in the run): #40:60  sends with no commit: 0
+  send -> commit             n   60  min   1.9  p10   3.1  median   7.3  p90  80.0  max  113.6 ms
+    before the spells        n   49  min   1.9  p10   2.6  median   5.8  p90  12.0  max   14.1 ms
+    after a quiet spell      n   10  min   6.6  p10  21.1  median  80.0  p90 113.6  max  113.6 ms
+  after a quiet spell, each: 104.6 102.7 80.0 113.6 72.5 80.7 21.1 6.6 53.4 69.0
+  send -> frame shown        n   60  min   8.0  p10   9.5  median  14.4  p90  88.0  max  120.9 ms
+  commits per send: 1×60
+  cost sends 246 s: package 2.60 W  cores 0.45 W  graphics 0.00 W  psys 9.21 W  client CPU 0.4 %  pictures 0.2/s
+# 16:50:31 locked=no dpms=1 ws=9 bat=Full
+## V cmd firefoxP
+firefox sends 200 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:2302  sends with no commit: 0
+  send -> DOM changed        n  200  min   0.0  p10   0.5  median   2.9  p90   7.9  max   17.4 ms
+  DOM changed -> commit      n  200  min   0.0  p10   2.4  median  15.2  p90  26.2  max   35.0 ms
+  inject -> command on wire  n  200  min   9.6  p10  13.2  median  18.5  p90  21.5  max   25.3 ms
+  inject -> commit           n  200  min  46.9  p10  61.7  median  81.6  p90 100.0  max  112.7 ms
+  key -> command on wire     n  200  min   0.5  p10   0.7  median   1.6  p90   3.0  max    8.2 ms
+  key -> commit              n  200  min  34.2  p10  46.9  median  64.9  p90  82.0  max   94.2 ms
+  send -> commit             n  200  min   0.5  p10   6.9  median  18.1  p90  30.7  max   38.1 ms
+  send -> frame shown        n  200  min  14.9  p10  20.5  median  30.2  p90  38.9  max   45.4 ms
+  commits per send: 3×2 4×42 5×82 6×22 7×2 21×1 23×1 24×4 25×5 26×1 27×5 28×1 29×2 30×4 31×1 32×4 33×2 34×1 35×3 36×2 37×6 38×3 39×4
+  cost sends 104 s: package 6.75 W  cores 2.35 W  graphics 0.52 W  psys 16.56 W  client CPU 33.2 %  pictures 22.2/s
+# 16:52:36 locked=no dpms=1 ws=9 bat=Full
+## V cmd firefox0P
+firefox sends 200 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:4507  sends with no commit: 0
+  send -> DOM changed        n  200  min   0.1  p10   0.5  median   1.1  p90   4.2  max    6.6 ms
+  DOM changed -> commit      n  200  min   0.2  p10   2.8  median   5.5  p90   7.5  max   10.8 ms
+  inject -> command on wire  n  200  min   9.7  p10  10.8  median  15.2  p90  22.0  max   30.6 ms
+  inject -> commit           n  200  min  45.8  p10  53.6  median  68.7  p90  82.8  max   93.9 ms
+  key -> command on wire     n  200  min   0.4  p10   0.7  median   1.1  p90   2.7  max    9.2 ms
+  key -> commit              n  200  min  34.7  p10  40.3  median  53.5  p90  65.9  max   72.0 ms
+  send -> commit             n  200  min   0.7  p10   3.6  median   6.8  p90  10.6  max   14.1 ms
+  send -> frame shown        n  199  min   3.5  p10 335.5  median 451.5  p90 578.6  max  620.1 ms
+  commits per send: 6×2 7×5 8×25 9×45 10×25 11×1 20×1 23×1 28×3 29×7 30×5 31×5 32×7 33×5 34×4 35×4 36×5 37×10 38×7 39×8 40×4 41×2 42×4 43×6 44×2 45×2 46×2 47×2 130×1
+  cost sends 100 s: package 9.96 W  cores 4.24 W  graphics 1.53 W  psys 21.00 W  client CPU 39.5 %  pictures 45.0/s
+# 16:54:38 locked=no dpms=1 ws=9 bat=Full
+## VQ quiet cmd firefoxP
+firefox sends 200 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  surfaces (commits in the run): #63:689  sends with no commit: 0
+  send -> DOM changed        n  200  min   0.4  p10   2.1  median   4.4  p90  13.5  max   19.6 ms
+  DOM changed -> commit      n  200  min   0.1  p10   1.8  median   8.5  p90  21.7  max   37.7 ms
+  inject -> command on wire  n  200  min  10.4  p10  15.4  median  19.1  p90  21.6  max   24.6 ms
+  inject -> commit           n  200  min  49.8  p10  57.9  median  82.0  p90  95.7  max  110.3 ms
+  key -> command on wire     n  200  min   0.5  p10   0.6  median   1.0  p90   2.5  max    4.2 ms
+  key -> commit              n  200  min  35.9  p10  39.4  median  65.8  p90  77.5  max   92.0 ms
+  send -> commit             n  200  min   1.9  p10   6.5  median  16.3  p90  26.9  max   46.4 ms
+  send -> frame shown        n  200  min  16.9  p10  21.0  median  30.4  p90  38.5  max   57.7 ms
+  commits per send: 2×31 3×85 4×83 28×1
+  cost sends 102 s: package 4.76 W  cores 1.41 W  graphics 0.12 W  psys 13.18 W  client CPU 14.3 %  pictures 6.8/s
+# 16:56:41 locked=no dpms=1 ws=9 bat=Full
+## VQ quiet cmd firefox0P
+firefox sends 200 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  surfaces (commits in the run): #63:1494  sends with no commit: 0
+  send -> DOM changed        n  200  min   0.9  p10   1.7  median   3.8  p90   5.1  max    8.8 ms
+  DOM changed -> commit      n  200  min   2.0  p10   3.5  median   5.1  p90   6.4  max   12.5 ms
+  inject -> command on wire  n  200  min  11.3  p10  16.7  median  19.0  p90  21.8  max   26.1 ms
+  inject -> commit           n  200  min  53.1  p10  59.4  median  74.1  p90  85.9  max   93.3 ms
+  key -> command on wire     n  200  min   0.5  p10   0.7  median   1.0  p90   1.8  max    3.4 ms
+  key -> commit              n  200  min  35.1  p10  41.7  median  56.3  p90  67.8  max   71.7 ms
+  send -> commit             n  200  min   3.1  p10   5.8  median   9.0  p90  10.8  max   15.9 ms
+  send -> frame shown        n  199  min   4.0  p10 351.9  median 464.7  p90 593.4  max  617.8 ms
+  commits per send: 2×1 3×7 4×188 5×2 64×1 638×1
+  cost sends 104 s: package 4.52 W  cores 1.54 W  graphics 0.12 W  psys 12.37 W  client CPU 13.1 %  pictures 14.4/s
+# 16:58:46 locked=no dpms=1 ws=9 bat=Full
+## VQ quiet cmd chromium
+chromium sends 200 split 0 ms gmcp loop  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  surfaces (commits in the run): #34:790  sends with no commit: 0
+  send -> DOM changed        n  200  min   1.1  p10   2.5  median   5.1  p90  16.0  max   21.3 ms
+  DOM changed -> commit      n  200  min   0.1  p10   2.5  median  11.6  p90  21.3  max   28.4 ms
+  inject -> command on wire  n  200  min   9.1  p10  15.5  median  17.9  p90  20.3  max   23.5 ms
+  inject -> commit           n  200  min  52.7  p10  63.3  median  76.8  p90 106.0  max  123.7 ms
+  key -> command on wire     n  200  min   0.4  p10   0.6  median   1.0  p90   1.8  max    2.7 ms
+  key -> commit              n  200  min  38.0  p10  47.0  median  59.9  p90  88.8  max  107.4 ms
+  send -> commit             n  200  min   3.0  p10   5.2  median  17.2  p90  35.5  max   49.7 ms
+  send -> frame shown        n  200  min   6.9  p10  11.1  median  24.2  p90  44.4  max   59.2 ms
+  commits per send: 2×1 3×94 4×99 5×6
+  cost sends 102 s: package 4.81 W  cores 1.78 W  graphics 0.10 W  psys 12.97 W  client CPU 20.9 %  pictures 7.8/s
+# 17:00:49 locked=no dpms=1 ws=9 bat=Full
+## C1 cost firefox
+firefox sends 220 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:2518  sends with no commit: 0
+  send -> DOM changed        n  220  min   0.4  p10   0.9  median   2.1  p90   3.7  max    8.6 ms
+  DOM changed -> commit      n  220  min   0.0  p10   2.1  median  11.6  p90  25.5  max   32.1 ms
+  send -> commit             n  220  min   0.9  p10   3.6  median  13.3  p90  28.7  max   34.6 ms
+  send -> frame shown        n  220  min   5.1  p10  16.2  median  26.6  p90  37.4  max   48.3 ms
+  commits per send: 2×14 3×54 4×38 5×28 6×9 7×1 9×1 14×1 17×1 19×3 20×5 21×6 22×5 23×6 24×3 25×7 26×4 27×4 28×7 29×2 30×3 31×6 32×2 33×2 34×3 35×5
+  cost sends 98 s: package 6.30 W  cores 1.75 W  graphics 0.58 W  psys 16.09 W  client CPU 35.4 %  pictures 25.8/s
+  cost idle  100 s: package 5.38 W  cores 1.40 W  graphics 0.38 W  psys 14.58 W  client CPU 18.4 %  pictures 16.4/s
+# 17:04:27 locked=no dpms=1 ws=9 bat=Full
+## C1 cost firefox0
+firefox sends 220 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:3296  sends with no commit: 0
+  send -> DOM changed        n  220  min   0.9  p10   1.3  median   2.5  p90   4.6  max    8.3 ms
+  DOM changed -> commit      n  220  min   0.1  p10   3.0  median   4.8  p90   6.6  max   11.4 ms
+  send -> commit             n  220  min   1.2  p10   5.1  median   7.7  p90  10.3  max   18.6 ms
+  send -> frame shown        n    0  min   NaN  p10   NaN  median   NaN  p90   NaN  max    NaN ms
+  commits per send: 4×13 5×12 6×47 7×39 8×31 9×4 10×1 15×1 17×1 19×1 21×1 22×1 23×5 24×6 25×4 26×1 27×3 28×4 30×6 31×5 32×2 33×4 34×3 35×4 36×5 38×3 39×3 40×3 41×3 42×2 44×1 100×1
+  cost sends 98 s: package 6.97 W  cores 2.32 W  graphics 0.81 W  psys 16.75 W  client CPU 30.0 %  pictures 33.5/s
+  cost idle  100 s: package 5.21 W  cores 1.79 W  graphics 0.26 W  psys 13.71 W  client CPU 11.1 %  pictures 11.0/s
+# 17:08:07 locked=no dpms=1 ws=9 bat=Full
+## C2 cost firefox
+firefox sends 220 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:2095  sends with no commit: 0
+  send -> DOM changed        n  220  min   0.3  p10   0.9  median   2.1  p90   3.9  max   15.1 ms
+  DOM changed -> commit      n  220  min   0.5  p10   4.2  median  10.9  p90  24.6  max   33.1 ms
+  send -> commit             n  220  min   1.6  p10   5.7  median  13.5  p90  27.5  max   36.6 ms
+  send -> frame shown        n  220  min   7.9  p10  16.0  median  27.2  p90  36.5  max   48.3 ms
+  commits per send: 2×16 3×54 4×42 5×40 6×16 11×1 12×1 17×2 18×1 20×3 21×1 22×2 23×2 24×2 25×2 26×2 27×1 28×3 29×8 30×2 31×4 32×3 33×2 34×4 35×5 36×1
+  cost sends 103 s: package 6.20 W  cores 1.74 W  graphics 0.50 W  psys 16.25 W  client CPU 27.7 %  pictures 20.4/s
+  cost idle  100 s: package 4.21 W  cores 0.71 W  graphics 0.20 W  psys 12.70 W  client CPU 11.2 %  pictures 6.1/s
+# 17:11:51 locked=no dpms=1 ws=9 bat=Full
+## C2 cost firefox0
+firefox sends 220 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #63:3275  sends with no commit: 0
+  send -> DOM changed        n  220  min   0.3  p10   0.7  median   2.1  p90   3.7  max   15.0 ms
+  DOM changed -> commit      n  220  min   0.0  p10   4.1  median   5.2  p90   7.0  max   12.4 ms
+  send -> commit             n  220  min   0.7  p10   5.4  median   7.5  p90   9.6  max   21.6 ms
+  send -> frame shown        n    0  min   NaN  p10   NaN  median   NaN  p90   NaN  max    NaN ms
+  commits per send: 4×12 5×18 6×32 7×54 8×33 9×4 10×1 11×1 22×4 23×1 24×2 25×5 26×2 27×3 28×2 29×3 30×5 31×6 32×3 33×4 34×1 35×1 36×4 37×2 38×3 39×3 40×5 41×3 42×1 43×1 194×1
+  cost sends 99 s: package 6.88 W  cores 2.28 W  graphics 0.81 W  psys 16.57 W  client CPU 28.9 %  pictures 33.2/s
+  cost idle  100 s: package 5.21 W  cores 1.47 W  graphics 0.46 W  psys 13.94 W  client CPU 16.8 %  pictures 19.2/s
+# 17:15:31 locked=no dpms=1 ws=9 bat=Full
+## C cost kitty
+kitty sends 220 split 0 ms gmcp  battery Full  
+  surfaces (commits in the run): #40:228  sends with no commit: 0
+  send -> commit             n  220  min   1.6  p10   2.8  median   7.4  p90  11.7  max   48.8 ms
+  send -> frame shown        n  220  min   7.3  p10   9.9  median  14.4  p90  19.1  max   53.5 ms
+  commits per send: 1×212 2×8
+  cost sends 100 s: package 2.86 W  cores 0.48 W  graphics 0.03 W  psys 9.79 W  client CPU 0.9 %  pictures 2.3/s
+  cost idle  100 s: package 2.44 W  cores 0.37 W  graphics 0.00 W  psys 8.95 W  client CPU 0.3 %  pictures 0.0/s
+gzip: /tmp/claude-1000/s/233577194273/scratchpad/commit-bench-D4EFK3/wayland.log: file size changed while zipping
+# 17:19:10 locked=no dpms=1 ws=9 bat=Full
+## C cost chromium
+chromium sends 220 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36","dpr":2,"w":1728,"h":970,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"on"}
+  surfaces (commits in the run): #34:2557  sends with no commit: 0
+  send -> DOM changed        n  220  min   1.0  p10   2.5  median   3.7  p90   5.6  max   23.6 ms
+  DOM changed -> commit      n  220  min   0.1  p10   3.0  median   8.7  p90  13.2  max   22.8 ms
+  send -> commit             n  220  min   3.0  p10   6.7  median  12.3  p90  18.1  max   42.9 ms
+  send -> frame shown        n  220  min  13.7  p10  18.0  median  24.7  p90  32.1  max   52.9 ms
+  commits per send: 2×5 3×22 4×39 5×52 6×23 7×5 9×1 11×1 15×1 18×3 19×5 20×5 21×4 22×10 23×4 24×3 25×3 27×7 28×2 29×6 30×3 31×1 32×4 33×1 34×5 35×3 36×2
+  cost sends 97 s: package 5.10 W  cores 0.98 W  graphics 0.50 W  psys 14.42 W  client CPU 35.8 %  pictures 26.3/s
+  cost idle  100 s: package 4.43 W  cores 0.79 W  graphics 0.14 W  psys 15.06 W  client CPU 13.3 %  pictures 8.1/s
+# 17:22:48 locked=no dpms=1 ws=9 bat=Full
+## CQ cost quiet firefox
+firefox sends 220 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  surfaces (commits in the run): #63:459  sends with no commit: 0
+  send -> DOM changed        n  220  min   0.7  p10   1.8  median   2.6  p90   4.2  max    6.3 ms
+  DOM changed -> commit      n  220  min   2.4  p10   3.6  median   4.8  p90   6.0  max   32.8 ms
+  send -> commit             n  220  min   3.1  p10   6.2  median   7.6  p90  10.0  max   37.1 ms
+  send -> frame shown        n  220  min   6.1  p10  11.6  median  28.1  p90  30.6  max   47.2 ms
+  commits per send: 1×8 2×209 3×1 5×1 24×1
+  cost sends 100 s: package 3.83 W  cores 0.75 W  graphics 0.07 W  psys 11.84 W  client CPU 9.8 %  pictures 4.6/s
+  cost idle  100 s: package 2.66 W  cores 0.40 W  graphics 0.00 W  psys 9.92 W  client CPU 0.6 %  pictures 0.2/s
+# 17:26:29 locked=no dpms=1 ws=9 bat=Full
+## CQ cost quiet firefox0
+firefox sends 220 split 0 ms gmcp  battery Full  {"ua":"Mozilla/5.0 (X11; Linux x86_64; rv:161.0) Gecko/20100101 Firefox/161.0","dpr":2,"w":1728,"h":972,"state":"cockpit","playing":true,"panes":"character,group,comm,map","blink":"off"}
+  surfaces (commits in the run): #63:1568  sends with no commit: 0
+  send -> DOM changed        n  220  min   0.5  p10   1.6  median   2.4  p90   4.1  max    5.1 ms
+  DOM changed -> commit      n  220  min   0.7  p10   4.5  median   5.2  p90   6.0  max   10.3 ms
+  send -> commit             n  220  min   1.9  p10   6.5  median   7.8  p90   9.4  max   13.5 ms
+  send -> frame shown        n    0  min   NaN  p10   NaN  median   NaN  p90   NaN  max    NaN ms
+  commits per send: 1×7 2×210 3×1 226×1 910×1
+  cost sends 100 s: package 3.69 W  cores 0.95 W  graphics 0.10 W  psys 11.11 W  client CPU 9.1 %  pictures 15.7/s
+  cost idle  100 s: package 2.63 W  cores 0.54 W  graphics 0.01 W  psys 8.95 W  client CPU 1.4 %  pictures 5.0/s
+# 17:30:10 locked=no dpms=1 ws=9 bat=Full
+# r2 end 2026-12-04T17:30:10+01:00

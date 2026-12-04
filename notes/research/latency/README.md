@@ -220,8 +220,12 @@ What it says:
   4 ms median and 6–8 ms p90.
 - The weather and the caret cost power more than time: default settings
   draw 5.5–6.7 W in play against 4.0 W quiet, in both browsers. kitty: 2.9.
-- kitty itself is slower right after a key (12 ms against 4–7): it has
-  just drawn the echo.
+- ~~kitty itself is slower right after a key (12 ms against 4–7).~~ Wrong:
+  an artefact of the fixed 40 ms delay locking onto tt++'s own 10 ms tick
+  (review round 1, confirmed in §6). The kitty rows of this table and the
+  "150 ms" column are that artefact too; use §6.
+- The power sentence in the first point ("1–2 W", "nothing when quiet")
+  rests on single readings; §6 has the A B A B runs.
 - The idle rows in the raw file vary with the weather scene of the moment
   (and one Chromium row caught a heavy one); only the play rows are used.
 
@@ -247,7 +251,8 @@ kitty beside it as the control; raw in `series-2026-12-04-mudlet.txt`.
 
 Mudlet is level with tt++ in kitty: a steady 8–9 ms median and 10–12 ms
 p90 in every scene, whatever happened just before. It is 2 ms behind kitty
-on unprompted text and 3 ms ahead right after a key; key → picture is the
+on unprompted text and 3 ms ahead right after a key (the latter is the tick
+artefact of §4, see §6: with a varied delay they are level); key → picture is the
 same in the median and a little tighter in the tail (59 against 63). Power
 is kitty's plus 0.3 W. (The first kitty run's 4.5 W had 1.9 W in the cores
 against 0.4 in every other kitty run: something else ran at the start.)
@@ -255,7 +260,92 @@ The key tools differ per client (XTEST here, kitty's remote control there:
 key → command on the wire about 6 ms here, about 7 with kitty), so a few ms of key → picture are
 the tool's.
 
-## 6. Not measured yet
+## 6. Round 2, 2026-12-04 (after the method review)
+
+The first review (`review/r1-method.md`) found that tt++ polls on a
+free-running tick of about 10.24 ms and that the bench's fixed 40 ms reply
+delay was locked to it; that the key tools differed per client; and that
+the cost claims rested on single readings. The bench was changed
+(`review/r1-decisions.md`) and 41 runs made, 15:49–17:30, the machine
+untouched, mains, unlocked, every run checked. Raw:
+`series-2026-12-04-r2.txt`, the script beside it. Keys from `wtype` for
+kitty and the browsers, the key's time read from the client's own
+`wl_keyboard.key` line (Mudlet in its Xwayland keeps XTEST; its key time is
+the injection). Median / p90 ms.
+
+**tt++'s tick.** kitty with eight fixed delays, reply → handed over:
+
+| delay ms | 36 | 38 | 40 | 42 | 44 | 46 | 48 | 50 |
+|---|---|---|---|---|---|---|---|---|
+| median | 5.4 | 3.7 | 12.3 | 10.6 | 8.5 | 6.5 | 4.0 | 11.8 |
+
+A sawtooth with a period of about 10 ms: the number is where the reply
+falls in tt++'s tick, not a property of kitty.
+
+**Command, reply after 45 ± 15 ms (uniform), 200 sends, two shuffled
+rounds** (and a third Firefox pair from the `MozAfterPaint` runs):
+
+| | reply → handed over | key → command on wire | key → handed over | minus 45 |
+|---|---|---|---|---|
+| kitty + tt++ | 7.4 / 11.6, 7.4 / 11.6 | 5.7, 5.1 | 57.5, 57.7 | 12.5–12.7 |
+| Mudlet (XTEST) | 8.5 / 10.6, 8.6 / 10.6 | (5.9, 5.8) | (61.7, 59.5) | (14.5–16.7) |
+| Firefox | 17.9 / 31.0, 14.4 / 28.0, 18.1 / 30.7 | 1.5, 1.1, 1.6 | 66.6, 59.8, 64.9 | 14.8–21.6 |
+| Firefox, frame_rate 0 | 8.0 / 10.4, 7.5 / 10.6, 6.8 / 10.6 | 1.3, 1.2, 1.1 | 53.4, 55.1, 53.5 | 8.4–10.1 |
+| Chromium | 15.4 / 26.6, 16.1 / 29.2 | 1.0, 1.0 | 60.1, 60.4 | 15.1–15.4 |
+
+**Unprompted text** (and the same scene again in the cost runs):
+
+| | reply → handed over |
+|---|---|
+| kitty + tt++ | 7.1 / 11.3, 7.4 / 11.7 |
+| Mudlet | 8.3 / 10.3 |
+| Firefox | 11.3 / 27.8, 13.3 / 28.7, 13.5 / 27.5 |
+| Firefox, frame_rate 0 | 7.4 / 10.0, 7.7 / 10.3, 7.5 / 9.6 |
+| Chromium | 12.8 / 19.5, 12.3 / 18.1 |
+| Firefox, weather and blink off | 7.6 / 10.0 |
+| Firefox, frame_rate 0, the same | 7.8 / 9.4 |
+
+**The first line after 20 s of silence**, ten each: kitty + tt++ 6.6–113.6
+(median 80.0, eight above 50); Mudlet 6.8–13.8; Firefox 5.8–31.1; Firefox
+frame_rate 0 7.3–10.1; Chromium 3.5–28.6.
+
+**Cost**, package W (psys in the raw file), text at 2.2 lines/s for 100 s,
+then 100 s of nothing; the bare machine about 2.4:
+
+| | text | nothing |
+|---|---|---|
+| kitty + tt++ | 2.86 | 2.44 |
+| Chromium | 5.10 | 4.43 |
+| Firefox (A, A) | 6.30, 6.20 | 5.38, 4.21 |
+| Firefox, frame_rate 0 (B, B) | 6.97, 6.88 | 5.21, 5.21 |
+| Firefox, weather and blink off | 3.83 | 2.66 |
+| Firefox, frame_rate 0, the same | 3.69 | 2.63 |
+
+What it says:
+
+- tt++ in kitty, Mudlet and Firefox with `layout.frame_rate` 0 are level:
+  7–8.5 ms typical, 10–12 in the slow tenth, with or without a key first.
+- Default Firefox and Chromium are 7–10 ms behind after a command and
+  4–6 behind on unprompted text, with a slow tenth of 18–31 ms. These are
+  the first commit after the page's DOM mark (see the method review for
+  which commit holds the text).
+- The browsers put the command on the wire about 4 ms sooner than tt++
+  (its tick). Over the whole trip Firefox with the setting was 3–4 ms ahead
+  of tt++ in kitty.
+- A still page (weather and blink off) shows unprompted text as fast as
+  kitty with no browser setting at all; after a command it does not (the
+  echo has just been painted).
+- The first line after a long silence is slow in kitty + tt++ (cause not
+  found) and not in the others.
+- `layout.frame_rate` 0 costs 0.5–0.7 W while text flows with the weather
+  on, nothing measurable with weather and blink off, and nothing clear at
+  rest (the weather's own swing is larger). Weather and caret cost 2–3 W.
+- `send -> frame shown` is not usable for frame_rate 0 (no frame callbacks).
+
+The second method review is `review/r2-method.md`; ideas for WebCockpit
+itself are in `webcockpit-ideas.md`.
+
+## 7. Not measured yet
 
 - Mudlet built for Wayland, or on a real X11 desktop.
 - Windows, macOS, Edge, X11, other compositors, a 120/144 Hz screen: all

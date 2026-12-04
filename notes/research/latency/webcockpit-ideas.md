@@ -33,3 +33,32 @@ built; each needs its own look. Evidence is in `review/r1-method.md` (e).
    key → command on the wire was about 1–2 ms in Firefox and Chromium against
    about 6 ms in tt++ (its 10 ms tick). First seen in a 15-send trial; round 2
    measures it properly. Worth saying in the report if it holds.
+   **Round 2: it holds.** 200 sends × 2 runs each: tt++ 5.1–5.7 ms,
+   Firefox 1.1–1.5, Chromium 1.0. Over the whole trip (key → picture, minus
+   the server's wait) Firefox with `layout.frame_rate` 0 was 3–4 ms ahead of
+   tt++ in kitty.
+9. **A still page draws at once; a moving page waits for the screen.**
+   (Round 2, to be confirmed by the method review.) Default Firefox with
+   weather and blink off showed unprompted text in 7.6 / 10.0 ms (median /
+   p90), the same as kitty and as `layout.frame_rate` 0. With weather on it
+   was 11–13.5 / 28. So for text nobody asked for, the animations cost about
+   5 ms typical and 18 ms in the slow tenth, in the default browser. After a
+   command the quiet page was still slow (16.3): the echo of the command has
+   just been painted, so the refresh driver is on the tick. Ideas: (a) the
+   "fast text" preset of idea 3 now has a latency reason, not only a power
+   one; (b) do not paint the echo in its own frame when a reply is expected
+   (or paint it without starting the tick, if that is possible); (c) check
+   whether a blinking caret alone (no weather) puts the page on the tick, and
+   if so blink with a CSS `steps()` animation on the compositor, or not at
+   all in the default.
+10. **Animations are most of the power.** Round 2, package watts, text at
+    2 lines/s: Firefox 6.2–6.3, with weather and blink off 3.8 (kitty 2.9).
+    At rest 4.2–5.4 against 2.7 (kitty 2.4). That is 2–3 W for weather and
+    caret; `layout.frame_rate` 0 adds 0.5–0.7 W on top with weather on and
+    nothing measurable with it off.
+11. **The first line after silence is where the browser wins.** After 20 s
+    of quiet, tt++ in kitty took 7–114 ms (median 80) to show a line;
+    Firefox 6–31, Firefox with the setting 7–10, Chromium 4–29, Mudlet 7–14.
+    Cause in kitty/tt++ unknown. Worth keeping an eye on in WebCockpit: a
+    regression test that the first line after a long quiet spell is not
+    slower than the stream.
