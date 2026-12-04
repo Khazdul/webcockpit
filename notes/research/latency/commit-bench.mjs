@@ -21,6 +21,10 @@
 //   server answers WC_DELAY ms (default 40, a round trip) after the command arrives.
 //   Adds inject -> command on the wire.
 //   The injection skips the compositor's input path in all three clients.
+// WC_PREFS='{"layout.frame_rate":0}': extra Firefox prefs. WC_CHROMIUM_ARGS: extra Chromium flags.
+// WC_IDLE=S: after the sends, S seconds with nothing sent (what the client costs at rest).
+// Cost: the machine's power from RAPL (package, cores, graphics; the whole machine, so keep it
+// idle otherwise), the client's CPU time (its process tree) and pictures per second.
 // firefox: Marionette (port 2828) swaps the page's WebSocket for the loopback one
 // before Enter MUME; the server logs in with GMCP like bench/feeds.ts loginLog.
 import { spawn } from 'node:child_process';
@@ -208,7 +212,7 @@ async function startClient() {
   if (mode === 'chromium') {
     // A Chromium binary in CHROMIUM, driven over the DevTools protocol. NOT WORKING YET (2026-12-03):
     // the start page is up but Enter MUME never opens the socket; no Chromium number exists.
-    child = spawn(process.env.CHROMIUM, ['--ozone-platform=wayland', `--user-data-dir=${profile}`, '--remote-debugging-port=9333', '--no-first-run', '--no-default-browser-check', WC_URL], { env, stdio: ['ignore', 'ignore', logFd] });
+    child = spawn(process.env.CHROMIUM, [...(process.env.WC_CHROMIUM_ARGS ?? '').split(' ').filter(Boolean), '--ozone-platform=wayland', `--user-data-dir=${profile}`, '--remote-debugging-port=9333', '--no-first-run', '--no-default-browser-check', WC_URL], { env, stdio: ['ignore', 'ignore', logFd] });
     let target;
     for (let i = 0; i < 100 && !target; i++) {
       await sleep(200);
@@ -294,6 +298,32 @@ async function startClient() {
     m.run(`return { ua: navigator.userAgent, dpr: devicePixelRatio, w: innerWidth, h: innerHeight, state: document.querySelector('.wc-app') ? 'cockpit' : 'start', playing: document.body.innerText.includes('Rasta'), panes: [...document.querySelectorAll('.wc-pane')].filter((p) => p.offsetWidth > 0).map((p) => p.className.replace(/wc-pane-?/g, '').trim()).join(','), blink: document.documentElement.dataset.cursorBlink ?? null }`);
 }
 
+// ------------------------------------------------------------------ the cost
+
+const RAPL = { package: 'intel-rapl:0', cores: 'intel-rapl:0:0', graphics: 'intel-rapl:0:1' };
+const energy = () => Object.fromEntries(Object.entries(RAPL).map(([k, d]) => { try { return [k, Number(fs.readFileSync(`/sys/class/powercap/${d}/energy_uj`, 'utf8')) / 1e6]; } catch { return [k, NaN]; } }));
+/** CPU seconds (user + system) of `pid` and all its descendants. */
+function cpuTree(pid) {
+  const procs = new Map();
+  for (const d of fs.readdirSync('/proc')) {
+    if (!/^\d+$/.test(d)) continue;
+    try {
+      const st = fs.readFileSync(`/proc/${d}/stat`, 'utf8');
+      const f = st.slice(st.lastIndexOf(')') + 2).split(' ');
+      procs.set(Number(d), { ppid: Number(f[1]), cpu: (Number(f[11]) + Number(f[12])) / 100 });
+    } catch {}
+  }
+  let sum = 0;
+  for (const [id, p] of procs) {
+    let a = id;
+    for (let i = 0; i < 40 && a !== pid && a > 1; i++) a = procs.get(a)?.ppid ?? 0;
+    if (a === pid) sum += p.cpu;
+  }
+  return sum;
+}
+const cost = () => ({ t: clock(), e: energy(), cpu: child ? cpuTree(child.pid) : NaN });
+const costs = {}; // phase -> [start, end]
+
 // ------------------------------------------------------------------- the run
 
 await startClient();
@@ -316,6 +346,7 @@ if (PREFILL > 0) {
   write(PROMPT);
   await sleep(4000);
 }
+costs.sends = [cost()];
 const sends = [];
 const injects = []; // loop mode: [inject, command on the wire]
 const reply = (k) => Buffer.concat([...(GMCP && isWs ? [GMCP(k)] : []), Buffer.from(`${LOOP ? '' : 'l\r\n'}${lookReply(k)}\r\n`), PROMPT]);
@@ -345,6 +376,12 @@ for (let k = 1; k <= N; k++) {
 }
 await sleep(500);
 const end = clock();
+costs.sends.push(cost());
+if (process.env.WC_IDLE) {
+  costs.idle = [cost()];
+  await sleep(Number(process.env.WC_IDLE) * 1000);
+  costs.idle.push(cost());
+}
 const evalEnd = startClient.evalEnd ? await startClient.evalEnd().catch((e) => String(e)) : undefined;
 const marks = startClient.marks ? await startClient.marks().catch(() => null) : null;
 finish(0);
@@ -440,6 +477,12 @@ function report() {
   row('send -> commit', first);
   row('send -> frame shown', shown);
   console.log(`  commits per send: ${Object.entries(hist).map(([k, v]) => `${k}×${v}`).join(' ')}   log: ${logPath}`);
+  for (const [phase, [a, b]] of Object.entries(costs)) {
+    const s = (b.t - a.t) / 1000;
+    const w = (k) => ((b.e[k] - a.e[k]) / s).toFixed(2);
+    const pics = commits.filter((c) => c[1] === main && c[0] >= a.t && c[0] < b.t).length / s;
+    console.log(`  cost ${phase.padEnd(5)} ${s.toFixed(0)} s: package ${w('package')} W  cores ${w('cores')} W  graphics ${w('graphics')} W  client CPU ${(((b.cpu - a.cpu) / s) * 100).toFixed(1)} %  pictures ${pics.toFixed(1)}/s`);
+  }
   console.log(`  damage: ${[...damage.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([d, n]) => `[${d}]×${n}`).join('  ')}`);
   if (evalEnd !== undefined) console.log(typeof evalEnd === 'string' ? evalEnd : JSON.stringify(evalEnd, null, 1));
   if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ sends, commits: ct, dones, marks, midnight }));
