@@ -1,7 +1,7 @@
 // Server text -> the window's frame handed to the compositor, for tt++ in kitty and
 // for WebCockpit in the real Firefox, on a Wayland desktop. No MUME, no camera.
 //
-//   node commit-bench.mjs <kitty|tmux|firefox|chromium> [sends=200] [split=0] [warm=20]
+//   node commit-bench.mjs <kitty|tmux|mudlet|firefox|chromium> [sends=200] [split=0] [warm=20]
 //
 // A loopback server plays MUME: telnet on TCP for tt++, the same bytes over a
 // WebSocket for WebCockpit (a production build served by `vite preview`, URL in
@@ -207,6 +207,27 @@ async function startClient() {
     }
     return;
   }
+  if (mode === 'mudlet') {
+    // Mudlet's release build (MUDLET = its AppRun) has only Qt's X11 plugin: it runs in
+    // an Xwayland of its own (rootful, display :77), whose commits are what we log. Keys
+    // come through XTEST (WC_XKEYS = xkeys, built from xkeys.c); WC_XFIT = xfit makes its window fill the root. Its home is a fresh one.
+    const home = path.join(tmp, 'mudlet-home');
+    const prof = path.join(home, '.config/mudlet/profiles/bench');
+    fs.mkdirSync(prof, { recursive: true });
+    const qs = (t) => { const b = Buffer.alloc(4 + t.length * 2); b.writeUInt32BE(t.length * 2, 0); for (let i = 0; i < t.length; i++) b.writeUInt16BE(t.charCodeAt(i), 4 + i * 2); return b; };
+    fs.writeFileSync(path.join(prof, 'url'), qs('127.0.0.1'));
+    fs.writeFileSync(path.join(prof, 'port'), qs(String(TCP_PORT)));
+    fs.writeFileSync(path.join(prof, 'autologin'), qs('2'));
+    const menv = { ...env, MUDLET_BENCH_HOME: home };
+    child = spawn('sh', ['-c', `Xwayland :77 -geometry ${process.env.WC_XGEOM ?? '3000x1900'} -noreset & sleep 2; HOME=$MUDLET_BENCH_HOME XDG_CONFIG_HOME=$MUDLET_BENCH_HOME/.config XDG_DATA_HOME=$MUDLET_BENCH_HOME/.local/share XDG_CACHE_HOME=$MUDLET_BENCH_HOME/.cache DISPLAY=:77 WAYLAND_DISPLAY= QT_QPA_PLATFORM=xcb "${process.env.MUDLET}" --profile bench >/dev/null 2>&1; wait`], { env: menv, stdio: ['ignore', 'ignore', logFd], detached: true });
+    await sleep(9000);
+    if (process.env.WC_XFIT) spawn(process.env.WC_XFIT, [], { env: { ...process.env, DISPLAY: ':77' }, stdio: 'ignore' });
+    if (LOOP) {
+      const keys = spawn(process.env.WC_XKEYS, [], { env: { ...process.env, DISPLAY: ':77' }, stdio: ['pipe', 'ignore', 'ignore'] });
+      startClient.inject = () => keys.stdin.write('\n');
+    }
+    return;
+  }
   const profile = path.join(tmp, 'profile');
   let m; // { run(script, args), enter() }
   if (mode === 'chromium') {
@@ -391,6 +412,7 @@ finish(0);
 function finish(code) {
   try {
     if (mode === 'tmux') spawn('tmux', ['-L', 'wcbench', 'kill-server']);
+    if (mode === 'mudlet') process.kill(-child.pid, 'SIGTERM');
     child?.kill('SIGTERM');
   } catch {}
   fs.closeSync(logFd);

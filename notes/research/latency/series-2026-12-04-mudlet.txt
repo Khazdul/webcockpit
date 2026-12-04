@@ -1,0 +1,85 @@
+# series start 2026-12-04T13:58:22+01:00  Mudlet 5.1.2 (AppImage, Qt xcb, in a rootful Xwayland The X.Org Foundation Xwayland Version 24.1.15 (12401015)) / kitty 0.51.1
+# 13:58:22 locked=no dpms=1 ws=9 bat=Charging
+## M1 cmd40 kitty
+kitty sends 200 split 0 ms loop  battery Charging  
+  surfaces (commits in the run): #40:414  sends with no commit: 0
+  inject -> command on wire  n  200  min   0.8  p10   2.6  median   6.1  p90  10.7  max   23.4 ms
+  inject -> commit           n  200  min  42.7  p10  46.6  median  57.0  p90  63.7  max  131.5 ms
+  send -> commit             n  200  min   1.5  p10   2.1  median  12.2  p90  13.5  max   67.6 ms
+  send -> frame shown        n  200  min   5.8  p10   7.0  median  17.2  p90  18.6  max   72.6 ms
+  commits per send: 1×1 2×184 3×15
+  cost sends 101 s: package 4.51 W  cores 1.88 W  graphics 0.05 W  client CPU 1.2 %  pictures 4.1/s
+  cost idle  45 s: package 2.56 W  cores 0.45 W  graphics 0.00 W  client CPU 0.4 %  pictures 0.0/s
+# 14:01:10 locked=no dpms=1 ws=9 bat=Charging
+## M1 cmd40 mudlet
+mudlet sends 200 split 0 ms loop  battery Charging  
+  surfaces (commits in the run): #17:747  sends with no commit: 0
+  inject -> command on wire  n  200  min   2.7  p10   4.9  median   5.9  p90   8.2  max    9.1 ms
+  inject -> commit           n  200  min  48.6  p10  53.4  median  55.7  p90  58.6  max   61.8 ms
+  send -> commit             n  200  min   4.0  p10   7.2  median   9.2  p90  11.5  max   14.4 ms
+  send -> frame shown        n  200  min   5.7  p10   9.3  median  11.2  p90  13.6  max   21.5 ms
+  commits per send: 2×4 3×54 4×133 5×9
+  cost sends 101 s: package 3.18 W  cores 0.46 W  graphics 0.04 W  client CPU 4.1 %  pictures 7.4/s
+  cost idle  45 s: package 2.76 W  cores 0.39 W  graphics 0.00 W  client CPU 0.5 %  pictures 2.0/s
+# 14:04:06 locked=no dpms=1 ws=9 bat=Charging
+## M2 cmd40 mudlet
+mudlet sends 200 split 0 ms loop  battery Charging  
+  surfaces (commits in the run): #17:751  sends with no commit: 0
+  inject -> command on wire  n  200  min   2.5  p10   4.7  median   6.3  p90   8.4  max    9.7 ms
+  inject -> commit           n  200  min  46.0  p10  52.6  median  56.2  p90  59.7  max   64.3 ms
+  send -> commit             n  200  min   0.4  p10   6.7  median   9.3  p90  11.6  max   14.9 ms
+  send -> frame shown        n  200  min   2.7  p10   8.8  median  11.4  p90  13.6  max   20.6 ms
+  commits per send: 2×4 3×52 4×133 5×11
+  cost sends 99 s: package 3.31 W  cores 0.47 W  graphics 0.04 W  client CPU 4.3 %  pictures 7.6/s
+  cost idle  45 s: package 2.90 W  cores 0.59 W  graphics 0.00 W  client CPU 0.5 %  pictures 2.0/s
+# 14:07:01 locked=no dpms=1 ws=9 bat=Charging
+## M unprompted kitty
+kitty sends 200 split 0 ms  battery Charging  
+  surfaces (commits in the run): #40:209  sends with no commit: 0
+  send -> commit             n  200  min   1.3  p10   3.0  median   7.3  p90  11.8  max  104.8 ms
+  send -> frame shown        n  200  min   7.3  p10   9.4  median  13.8  p90  18.4  max  110.9 ms
+  commits per send: 1×191 2×9
+  cost sends 94 s: package 2.74 W  cores 0.38 W  graphics 0.03 W  client CPU 0.8 %  pictures 2.2/s
+  cost idle  45 s: package 2.50 W  cores 0.40 W  graphics 0.00 W  client CPU 0.3 %  pictures 0.0/s
+# 14:09:42 locked=no dpms=1 ws=9 bat=Charging
+## M unprompted mudlet
+mudlet sends 200 split 0 ms  battery Charging  
+  surfaces (commits in the run): #17:456  sends with no commit: 0
+  send -> commit             n  200  min   3.7  p10   7.2  median   9.2  p90  11.5  max   12.6 ms
+  send -> frame shown        n  200  min   6.5  p10  10.2  median  12.5  p90  14.9  max   23.9 ms
+  commits per send: 1×19 2×108 3×71 4×2
+  cost sends 89 s: package 3.12 W  cores 0.50 W  graphics 0.03 W  client CPU 2.7 %  pictures 5.1/s
+  cost idle  45 s: package 2.61 W  cores 0.37 W  graphics 0.00 W  client CPU 0.5 %  pictures 2.0/s
+# 14:12:26 locked=no dpms=1 ws=9 bat=Charging
+## M cmd150 mudlet
+mudlet sends 200 split 0 ms loop  battery Charging  
+  surfaces (commits in the run): #17:771  sends with no commit: 0
+  inject -> command on wire  n  200  min   2.4  p10   4.8  median   5.7  p90   7.9  max    8.8 ms
+  inject -> commit           n  200  min 156.5  p10 161.9  median 165.0  p90 167.5  max  170.3 ms
+  send -> commit             n  200  min   1.1  p10   6.2  median   8.7  p90  10.1  max   13.8 ms
+  send -> frame shown        n  200  min   2.3  p10   8.1  median  10.8  p90  12.8  max   16.3 ms
+  commits per send: 2×2 3×57 4×109 5×32
+  cost sends 122 s: package 3.03 W  cores 0.42 W  graphics 0.03 W  client CPU 3.3 %  pictures 6.4/s
+  cost idle  45 s: package 2.65 W  cores 0.41 W  graphics 0.00 W  client CPU 0.5 %  pictures 2.0/s
+# 14:15:43 locked=no dpms=1 ws=9 bat=Charging
+## M stream100 mudlet
+mudlet sends 500 split 0 ms  battery Charging  
+  surfaces (commits in the run): #17:730  sends with no commit: 0
+  send -> commit             n  500  min   1.0  p10   6.1  median   8.0  p90  10.4  max   12.6 ms
+  send -> frame shown        n  500  min   3.4  p10   7.9  median  10.0  p90  12.6  max   22.4 ms
+  commits per send: 1×291 2×188 3×21
+  cost sends 50 s: package 3.92 W  cores 0.78 W  graphics 0.08 W  client CPU 9.8 %  pictures 14.5/s
+  cost idle  45 s: package 2.59 W  cores 0.37 W  graphics 0.00 W  client CPU 0.4 %  pictures 2.0/s
+# 14:17:49 locked=no dpms=1 ws=9 bat=Charging
+## M2 cmd40 kitty
+kitty sends 200 split 0 ms loop  battery Charging  
+  surfaces (commits in the run): #40:407  sends with no commit: 0
+  inject -> command on wire  n  200  min   1.1  p10   2.2  median   6.9  p90  10.7  max   54.5 ms
+  inject -> commit           n  200  min  42.1  p10  45.4  median  55.6  p90  63.2  max  108.0 ms
+  send -> commit             n  200  min   0.8  p10   1.5  median  11.6  p90  12.8  max   13.4 ms
+  send -> frame shown        n  200  min   5.0  p10   6.3  median  16.5  p90  17.8  max   18.5 ms
+  commits per send: 1×1 2×191 3×8
+  cost sends 100 s: package 2.79 W  cores 0.39 W  graphics 0.05 W  client CPU 1.2 %  pictures 4.1/s
+  cost idle  45 s: package 2.33 W  cores 0.34 W  graphics 0.00 W  client CPU 0.4 %  pictures 0.0/s
+# 14:20:36 locked=no dpms=1 ws=9 bat=Charging
+# series end 2026-12-04T14:20:36+01:00

@@ -225,8 +225,39 @@ What it says:
 - The idle rows in the raw file vary with the weather scene of the moment
   (and one Chromium row caught a heavy one); only the play rows are used.
 
-## 5. Not measured yet
+## 5. Mudlet, 2026-12-04 (afternoon)
 
+Mudlet 5.1.2, the project's own Linux build (AppImage, unpacked; a fresh
+home, a profile that connects to the bench's server, default settings).
+That build has only Qt's X11 plugin, so it ran in an Xwayland of its own
+(rootful, 24.1.15) and what is logged is that Xwayland's commits: one hop
+more than kitty and the browsers, and the way the build runs on any Wayland
+desktop. No window manager in there: `xfit.c` makes the window fill it
+(3440x2080). Keys through XTEST (`xkeys.c`). Same machine state as §4,
+kitty beside it as the control; raw in `series-2026-12-04-mudlet.txt`.
+
+| | reply → handed over | key → handed over | package W | client CPU | pictures/s |
+|---|---|---|---|---|---|
+| Mudlet, reply 40 ms after the key (2 runs) | 9.2–9.3 / 11.5–11.6 | 55.7–56.2 / 58.6–59.7 | 3.2–3.3 | 4 % | 7 |
+| kitty + tt++, the same (2 runs) | 11.6–12.2 / 12.8–13.5 | 55.6–57.0 / 63.2–63.7 | 2.8 (4.5) | 1.2 % | 4 |
+| Mudlet, unprompted | 9.2 / 11.5 | | 3.1 | 2.7 % | 5 |
+| kitty + tt++, unprompted | 7.3 / 11.8 | | 2.7 | 0.8 % | 2 |
+| Mudlet, reply 150 ms after the key | 8.7 / 10.1 | 165.0 / 167.5 | 3.0 | 3.3 % | 6 |
+| Mudlet, a line every ~100 ms | 8.0 / 10.4 | | 3.9 | 9.8 % | 15 |
+
+Mudlet is level with tt++ in kitty: a steady 8–9 ms median and 10–12 ms
+p90 in every scene, whatever happened just before. It is 2 ms behind kitty
+on unprompted text and 3 ms ahead right after a key; key → picture is the
+same in the median and a little tighter in the tail (59 against 63). Power
+is kitty's plus 0.3 W. (The first kitty run's 4.5 W had 1.9 W in the cores
+against 0.4 in every other kitty run: something else ran at the start.)
+The key tools differ per client (XTEST here, kitty's remote control there:
+key → command on the wire 4–5 ms here), so a few ms of key → picture are
+the tool's.
+
+## 6. Not measured yet
+
+- Mudlet built for Wayland, or on a real X11 desktop.
 - Windows, macOS, Edge, X11, other compositors, a 120/144 Hz screen: all
   numbers are one Linux laptop, Wayland (Hyprland), 60 Hz.
 - What `layout.frame_rate` 0 costs on other sites in the same profile.
