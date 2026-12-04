@@ -32,6 +32,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
+import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -49,8 +50,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Wall clock in ms since UTC midnight, the clock WAYLAND_DEBUG prints.
 const midnight = Math.floor(Date.now() / 86_400_000) * 86_400_000;
-const t0 = Date.now() - performance.now();
-const clock = () => t0 + performance.now() - midnight;
+const clock = () => performance.timeOrigin + performance.now() - midnight;
 
 const IAC = 255;
 const GA = Buffer.from([IAC, 249]);
@@ -301,10 +301,11 @@ async function startClient() {
        constructor(url, p) { super('ws://127.0.0.1:${WS_PORT}/', p); this.addEventListener('message', () => lat.msg.push(now())); }
      };
      // The first DOM change after a message is the output pane's flush (in its animation frame).
+     addEventListener('MozAfterPaint', (e) => { const r = e.boundingClientRect; (lat.paint ??= []).push([now(), e.transactionId, r.left, r.top, r.width, r.height]); });
      new MutationObserver(() => { if (lat.dom.length < lat.msg.length) { while (lat.dom.length < lat.msg.length - 1) lat.dom.push(NaN); lat.dom.push(now()); } })
        .observe(document.documentElement, { childList: true, subtree: true, characterData: true });`,
   );
-  startClient.marks = async () => m.run('return { ...window.__lat, all: window.__all ?? null }');
+  startClient.marks = async () => m.run('const o = document.querySelector(".wc-output"); const r = o && o.getBoundingClientRect(); return { ...window.__lat, all: window.__all ?? null, pane: r ? [r.left, r.top, r.width, r.height, devicePixelRatio, innerWidth, innerHeight] : null }');
   // WC_CSS: extra CSS for the page (bisecting what makes Firefox repaint). WC_SETUP: a script before Enter MUME.
   if (process.env.WC_CSS) await m.run(`const s = document.createElement('style'); s.textContent = arguments[0]; document.head.append(s);`, [process.env.WC_CSS]);
   if (process.env.WC_SETUP) await m.run(process.env.WC_SETUP);
@@ -321,7 +322,7 @@ async function startClient() {
 
 // ------------------------------------------------------------------ the cost
 
-const RAPL = { package: 'intel-rapl:0', cores: 'intel-rapl:0:0', graphics: 'intel-rapl:0:1' };
+const RAPL = { package: 'intel-rapl:0', cores: 'intel-rapl:0:0', graphics: 'intel-rapl:0:1', psys: 'intel-rapl:1' };
 const energy = () => Object.fromEntries(Object.entries(RAPL).map(([k, d]) => { try { return [k, Number(fs.readFileSync(`/sys/class/powercap/${d}/energy_uj`, 'utf8')) / 1e6]; } catch { return [k, NaN]; } }));
 /** CPU seconds (user + system) of `pid` and all its descendants. */
 function cpuTree(pid) {
@@ -367,6 +368,21 @@ if (PREFILL > 0) {
   write(PROMPT);
   await sleep(4000);
 }
+// WC_KEYS=wtype: the same key source for every client, a virtual keyboard through the
+// compositor (wtype). The key's time is then read from the client's own protocol log
+// (wl_keyboard.key), so "key -> ..." rows mean the same thing for every client. The keys
+// go to the focused window: refuse to type unless that window is the bench's client.
+if (LOOP && process.env.WC_KEYS === 'wtype' && mode !== 'mudlet') {
+  const pidOfFocus = JSON.parse(execFileSync('hyprctl', ['activewindow', '-j'], { encoding: 'utf8' })).pid;
+  let a = pidOfFocus, ok = false;
+  for (let i = 0; i < 40 && a > 1; i++) {
+    if (a === child.pid) { ok = true; break; }
+    try { const st = fs.readFileSync(`/proc/${a}/stat`, 'utf8'); a = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]); } catch { break; }
+  }
+  if (!ok) { console.error(`wtype: the focused window (pid ${pidOfFocus}) is not the bench's client; not typing`); finish(1); await sleep(1000); }
+  startClient.inject = () => spawn('wtype', ['l', '-k', 'Return'], { stdio: 'ignore' });
+}
+const PAUSE = Number(process.env.WC_PAUSE ?? 0), SPELLS = Number(process.env.WC_SPELLS ?? 10);
 costs.sends = [cost()];
 const sends = [];
 const injects = []; // loop mode: [inject, command on the wire]
@@ -380,7 +396,8 @@ for (let k = 1; k <= N; k++) {
     const ok = await Promise.race([got.then(() => true), sleep(2000).then(() => false)]);
     if (!ok) { console.error(`loop: no command from the client at ${k}`); break; }
     injects.push([t, clock()]);
-    await sleep(Number(process.env.WC_DELAY ?? 40));
+    // WC_JITTER=ms: the delay is uniform in WC_DELAY ± WC_JITTER (a fixed delay locks to a client's own tick).
+    await sleep(Number(process.env.WC_DELAY ?? 40) + (Math.random() * 2 - 1) * Number(process.env.WC_JITTER ?? 0));
     sends.push(clock());
     write(body);
   } else if (SPLIT > 0) {
@@ -395,7 +412,9 @@ for (let k = 1; k <= N; k++) {
   }
   // WC_GAP=ms: a steady stream (ms ± half) instead of a reply every 300–600 ms.
   const gap = Number(process.env.WC_GAP ?? 0);
-  await sleep(gap ? gap * (0.5 + Math.random()) : 300 + Math.random() * 300);
+  // WC_PAUSE=s: after the first N - WC_SPELLS sends, a quiet spell of s seconds before each send.
+  if (PAUSE && k >= N - SPELLS) await sleep(PAUSE * 1000 + Math.random() * 500);
+  else await sleep(gap ? gap * (0.5 + Math.random()) : 300 + Math.random() * 300);
 }
 await sleep(500);
 const end = clock();
@@ -430,18 +449,24 @@ function report() {
   const frameCbs = new Set();
   const attached = new Set();
   const damage = new Map(); // damage rectangle -> commits in the run
+  const all = []; // every picture: [time, surface, damage rectangles]
+  const pending = new Map(); // surface -> damage since its last commit
+  const keys = []; // key presses the client received (wl_keyboard.key, state 1)
   const re = /^\[\s*(\d+):(\d+):(\d+)\.(\d+)\]\s+(?:\{[^}]*\}\s+)?(->)?\s*(\w+)#(\d+)\.(\w+)\((.*)\)/;
   for (const line of fs.readFileSync(logPath, 'latin1').split('\n')) {
     const m = re.exec(line);
     if (!m) continue;
     const t = ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * 1000 + Number(`0.${m[4]}`) * 1000;
+    if (!m[5] && m[6] === 'wl_keyboard' && m[8] === 'key' && /,\s*1$/.test(m[9])) keys.push(t);
     // Only a commit with a new buffer is a picture: Firefox also commits bare frame requests (its vsync source).
     if (m[5] && m[6] === 'wl_surface' && m[8] === 'attach') attached.add(m[7]);
-    else if (m[5] && m[6] === 'wl_surface' && m[8] === 'damage_buffer') {
+    else if (m[5] && m[6] === 'wl_surface' && (m[8] === 'damage_buffer' || m[8] === 'damage')) {
       if (t >= sends[0] && t <= end) damage.set(m[9], (damage.get(m[9]) ?? 0) + 1);
+      pending.set(m[7], [...(pending.get(m[7]) ?? []), (m[8] === 'damage' ? 's:' : '') + m[9].replace(/\s/g, '')]);
     }
     else if (m[5] && m[6] === 'wl_surface' && m[8] === 'commit') {
-      if (attached.delete(m[7])) commits.push([t, m[7]]);
+      if (attached.delete(m[7])) { commits.push([t, m[7]]); all.push([t, m[7], pending.get(m[7]) ?? []]); }
+      pending.delete(m[7]);
     } else if (m[5] && m[6] === 'wl_surface' && m[8] === 'frame') {
       const id = /wl_callback#(\d+)/.exec(m[9]);
       if (id) frameCbs.add(id[1]);
@@ -498,16 +523,28 @@ function report() {
     row('inject -> command on wire', injects.map((x) => x[1] - x[0]));
     row('inject -> commit', first.length === injects.length ? first.map((v, i) => v + sends[i] - injects[i][0]) : []);
   }
+  if (LOOP && mode === 'mudlet' && !keys.length) for (const [a] of injects) keys.push(a + 0.001); // XTEST: the key is the injection
+  if (LOOP && keys.length) {
+    // The Enter of each command: the last key press between the injection and the command on the wire.
+    const enter = injects.map(([a, b]) => keys.filter((k) => k >= a && k <= b).pop());
+    const have = enter.map((k, i) => (k === undefined ? null : i)).filter((i) => i !== null);
+    row('key -> command on wire', have.map((i) => injects[i][1] - enter[i]));
+    if (first.length === injects.length) row('key -> commit', have.map((i) => first[i] + sends[i] - enter[i]));
+    report.enter = enter;
+  }
   row('send -> commit', first);
+  if (PAUSE && none === 0) { row('  before the spells', first.slice(1, N - SPELLS)); row('  after a quiet spell', first.slice(N - SPELLS)); console.log(`  after a quiet spell, each: ${first.slice(N - SPELLS).map((v) => v.toFixed(1)).join(' ')}`); }
   row('send -> frame shown', shown);
   console.log(`  commits per send: ${Object.entries(hist).map(([k, v]) => `${k}×${v}`).join(' ')}   log: ${logPath}`);
   for (const [phase, [a, b]] of Object.entries(costs)) {
     const s = (b.t - a.t) / 1000;
     const w = (k) => ((b.e[k] - a.e[k]) / s).toFixed(2);
     const pics = commits.filter((c) => c[1] === main && c[0] >= a.t && c[0] < b.t).length / s;
-    console.log(`  cost ${phase.padEnd(5)} ${s.toFixed(0)} s: package ${w('package')} W  cores ${w('cores')} W  graphics ${w('graphics')} W  client CPU ${(((b.cpu - a.cpu) / s) * 100).toFixed(1)} %  pictures ${pics.toFixed(1)}/s`);
+    console.log(`  cost ${phase.padEnd(5)} ${s.toFixed(0)} s: package ${w('package')} W  cores ${w('cores')} W  graphics ${w('graphics')} W  psys ${w('psys')} W  client CPU ${(((b.cpu - a.cpu) / s) * 100).toFixed(1)} %  pictures ${pics.toFixed(1)}/s`);
   }
   console.log(`  damage: ${[...damage.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([d, n]) => `[${d}]×${n}`).join('  ')}`);
   if (evalEnd !== undefined) console.log(typeof evalEnd === 'string' ? evalEnd : JSON.stringify(evalEnd, null, 1));
-  if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ sends, commits: ct, dones, marks, midnight }));
+  if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ mode, sends, commits: ct, main, all: all.filter((c) => c[0] >= sends[0] - 1000 && c[0] <= end), dones, marks, midnight, injects, enter: report.enter, first, keys, info, costs, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('WC_'))) }));
+  if (process.env.WC_DUMP) { try { execFileSync('sh', ['-c', `gzip -c "${logPath}" > "${process.env.WC_DUMP.replace(/\.json$/, '')}.wayland.log.gz"`]); } catch {} }
+  void (0);
 }
