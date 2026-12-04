@@ -96,6 +96,7 @@
 | 90 | Clickable links in game output (MUME's `<link href>` in XML mode) | Done, released 0.31.0 (2026-12-01) on the owner's word; the owner verified it live. ADR 0187 | `docs/stages/90-clickable-links.md` |
 | 91 | Presentation film 3 (the whole client at 0.31.2; Default, Characters, Community, the balloon) | Done (2026-12-03, round 11 is the film; the owner uploads the 4K file to YouTube) | `docs/stages/91-presentation-film-3.md` |
 | 92 | The latency report (a plain-words page at `/latency` against tt++ in kitty, and About's Response time section) | On hold (2026-12-04): reviewed and rebuilt, **not to be published yet** by the owner's word; a working paper for the improvement work (stage 93). No release from `main` until the owner decides about the About section and the page. ADR 0189 |
+| 93 | Improve the response time (the improvement paths of the latency study: panes and the text's frame, weather, the Enter path) | In progress (2026-12-04): plan and tools; nothing measured yet | `docs/stages/93-latency-improvements.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
