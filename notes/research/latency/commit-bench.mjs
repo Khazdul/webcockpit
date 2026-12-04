@@ -252,6 +252,7 @@ async function startClient() {
         ['app.update.enabled', false],
         ['browser.tabs.warnOnClose', false],
         ['privacy.reduceTimerPrecision', false], // the page's own clock at 20 µs for the two marks below
+      ...Object.entries(JSON.parse(process.env.WC_PREFS ?? '{}')), // WC_PREFS: extra Firefox prefs, as JSON
       ]
         .map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`)
         .join('\n'),

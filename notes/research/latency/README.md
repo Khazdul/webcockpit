@@ -154,6 +154,24 @@ What it says:
   gave no gain (18.6 / 30.1 unprompted, 14.7–23.8 after a key). The time
   to the DOM change did not drop, so it may not have engaged: inconclusive.
 
+### Firefox's own frame clock: `layout.frame_rate` (2026-12-04, daytime)
+
+Must a browser wait for the tick? Firefox has a pref for it. Reply 40 ms
+after an injected `l` + Enter, default WebCockpit settings (weather and
+blink on, GMCP on), 120 sends each, the window half wide, the machine in
+use:
+
+| `layout.frame_rate` | reply → handed over | key → handed over |
+|---|---|---|
+| -1 (default: the screen's vsync) | 20.0 / 28.6 | 72.9 / 82.8 |
+| 240 | 15.5 / 27.3 | 69.0 / 81.3 |
+| 0 ("as fast as possible") | 8.6 / 10.8 | 62.3 / 66.5 |
+
+With 0 Firefox is at kitty's level (kitty: 12 / 13 and 59 / 63) with
+nothing turned off in WebCockpit. The cost is not measured: Firefox made
+about twice as many pictures in the run (2404 commits against 1099), and
+the pref is global, for every site in that profile.
+
 ## 4. Not measured yet
 
 - What Firefox does in the 250 ms after a key or a paint (a Firefox
