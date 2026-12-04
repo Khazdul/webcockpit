@@ -62,8 +62,8 @@ Ideas 1, 2, 4, 7 and 11 follow in the order the data gives.
 
 ## Tasks
 
-- [ ] Prep: bench marks, verification, profiler, pane switches, series script
-- [ ] M1: panes on / off / one at a time
+- [x] Prep: bench marks, verification, profiler, pane switches, series script
+- [x] M1: panes on / off / one at a time
 - [ ] M2: Firefox Profiler
 - [ ] M3: flush in the message task (verified) and follow-up trials
 - [ ] M4: idea 12 and the Enter path
@@ -78,7 +78,50 @@ Ideas 1, 2, 4, 7 and 11 follow in the order the data gives.
 One entry per trial: date, hypothesis, prediction (written before the
 run), states and runs, result (median / p90), verdict.
 
-*(nothing measured yet)*
+### M1, 2026-12-04 18:57–19:35: which pane (idea 9, steps 1–3)
+
+- **Hypothesis:** a side pane's update with the reply costs default
+  Firefox about 25 ms. **Prediction** (r2-method, round 3): all panes off
+  gives about 8 / 10 ms; the `.wc-output` mark comes a refresh after the
+  first DOM mark in default Firefox.
+- **Runs:** 30 × 120 sends, two rounds in shuffled order, production
+  build `dist-base` (35e9268a), still page, unprompted, `WC_GMCP=vitals`.
+  Mains, unlocked, no run invalid; every run's `verify=` showed the pane
+  state. Raw: `~/.cache/webcockpit-latency/s93/m1.txt`, dumps in `m1/`.
+- **Result,** reply → the commit with the text, median / p90 ms, round 1,
+  round 2:
+
+  | Panes | Firefox | Firefox `frame_rate` 0 | Chromium |
+  |---|---|---|---|
+  | all on | 26.2 / 27.0, 26.2 / 29.3 | 7.2 / 8.0, 7.1 / 8.1 | 9.7 / 12.8, 9.5 / 13.2 |
+  | all off | 3.6 / 4.0, 3.7 / 4.2 | 4.2 / 4.8, 4.2 / 4.8 | 7.9 / 10.3, 7.9 / 10.3 |
+  | map off | **6.5 / 7.4, 6.7 / 7.6** | 6.8 / 7.7, 7.2 / 7.9 | |
+  | character off | 25.6 / 26.9, 25.5 / 26.3 | 5.6 / 6.1, 5.6 / 6.3 | |
+  | group off | 26.1 / 27.0, 26.1 / 27.0 | 6.6 / 7.6, 6.9 / 7.6 | |
+  | comm off | 26.1 / 26.7, 26.1 / 27.0 | 6.9 / 7.9, 7.0 / 7.9 | |
+
+  kitty + tt++ in the same series: 6.8 / 10.7, 5.8 / 10.4.
+- **Verdict:** the map pane alone costs default Firefox about 20 ms per
+  reply, although no reply moved the map. The other three panes cost
+  nothing there. Without the map pane default Firefox is level with kitty
+  in the median and ahead in the slow tenth. The second half of the
+  prediction was wrong: the `.wc-output` mark comes 0.8 ms after the first
+  DOM mark (1.6 against 0.8 ms after the message), not a refresh later;
+  the wait is after the text is in the DOM.
+- **Also seen:** with `frame_rate` 0 the panes cost 3 ms together, half of
+  it the character pane (7.2 → 5.6); the map pane costs nothing there.
+  Chromium: 1.7 ms for all four. The all-on figure is 26 ms here against
+  31 in round 3, which ran on the dev server (a production build has no
+  `window.__wc`; round 3's `WC_SETUP` only worked on 5413).
+
+### M2, 2026-12-04 19:35–19:38: Firefox Profiler (idea 9, step 4)
+
+- Three recordings of 30 sends, default Firefox, still page: all panes on,
+  map off, and Enter → reply with all on
+  (`~/.cache/webcockpit-latency/s93/m2/*.profile.json`).
+- The profiler does not move the number: 25.9 with it against 26.2 (all
+  on), 7.3 against 6.6 (map off), first-commit rule.
+- Reading: in progress.
 
 ## Dead ends (do not try again)
 
