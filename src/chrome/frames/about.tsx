@@ -94,7 +94,7 @@ PvP is what sets MUME apart: towers and terrain to take, deep skill and spell sy
 WebCockpit is made for that. Keystrokes go to the game at once, macros and actions fire without delay, and the panes show what matters in a fight: your vitals, spell and debuff timers, your group, the channels and the map.
 
 RESPONSE TIME
-We measured WebCockpit against tt++ in the kitty terminal, the client many players hold to be the quickest. The link to MUME is as fast as telnet: the difference was never more than 2 ms. What differs is how a browser hands its pictures to the screen: with default settings the text was ready about 5 to 15 ms later than in kitty, and up to about 20 ms later in the slowest tenth of the replies. That is small beside the game server's own pulse, but it is real.
+We measured WebCockpit against tt++ in the kitty terminal, the client many players hold to be the quickest, and against Mudlet. The link to MUME is as fast as telnet: the difference was never more than 2 ms. What differs is how a browser hands its pictures to the screen: with default settings the text was ready about 5 to 15 ms later than in kitty, and up to about 20 ms later in the slowest tenth of the replies. That is small beside the game server's own pulse, but it is real.
 
 One Firefox setting removes the difference. The report explains where the milliseconds go, how we measured and what we did not: latency.html
   Firefox         Type about:config in the address bar, accept the warning, search for layout.frame_rate, change -1 to 0 and restart Firefox. In our tests Firefox was then level with tt++ in kitty. It applies to every site in that Firefox profile and is not a supported everyday setting; -1 puts it back.
