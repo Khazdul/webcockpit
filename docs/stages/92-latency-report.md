@@ -69,6 +69,9 @@ the kitty terminal as the reference. The numbers come from
 - [x] The About section, link and `cmd` tokens
 - [x] Unit and e2e tests
 - [x] ADR 0189
+- [x] Mudlet 5.1.2 added (README §5, `series-2026-12-04-mudlet.txt`): a row
+      in the three charts and both tables, the prose, one clause in About;
+      ADR 0189 addendum
 - [ ] The owner's reading and feedback
 
 ## Test guide (owner)

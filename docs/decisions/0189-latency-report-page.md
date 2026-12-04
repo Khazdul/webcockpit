@@ -60,3 +60,24 @@ able to read this in plain words and know what to set.
   letters were updated.
 - If the CSP is tightened so that inline styles need a hash, this page
   needs one too (or a style sheet of its own).
+
+## Addendum: Mudlet (2026-12-04)
+
+Mudlet 5.1.2 was measured the same afternoon (README §5,
+`series-2026-12-04-mudlet.txt`, 8 runs with kitty beside it as the
+control) and is in the report as a second desktop client.
+
+- tt++ in kitty stays the reference (the dashed line, the wording).
+  Mudlet has a row of its own under it in the three charts (green,
+  `#8fbf7f`) and in both tables. The kitty rows keep the numbers of §4;
+  the control runs of §5 are named in a note under the tables.
+- The finding as the page puts it: the two desktop clients are level, the
+  browser is what differs. Of how Mudlet draws the page says only what the
+  data shows: its times did not depend on what happened just before.
+- The caveats are on the page: a new, empty profile with default
+  settings; the project's X11 build, so through Xwayland, one hop more
+  than the others; its keys typed with another tool (XTEST), so the page
+  gives no key → command number for it. Not measured: a profile with many
+  triggers, a Wayland build, an X11 desktop.
+- The run count on the page is 35 (27 + 8). About names Mudlet in one
+  clause. The numbers now come from README §5 as well.
