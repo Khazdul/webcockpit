@@ -95,6 +95,7 @@
 | 89 | A quick push when the tab closes (keepalive push of dirty small items on hidden, no pull first) | Released 0.29.2 (2026-11-30); the owner verified it live. ADR 0184 | `docs/stages/89-last-push-on-close.md` |
 | 90 | Clickable links in game output (MUME's `<link href>` in XML mode) | Done, released 0.31.0 (2026-12-01) on the owner's word; the owner verified it live. ADR 0187 | `docs/stages/90-clickable-links.md` |
 | 91 | Presentation film 3 (the whole client at 0.31.2; Default, Characters, Community, the balloon) | Done (2026-12-03, round 11 is the film; the owner uploads the 4K file to YouTube) | `docs/stages/91-presentation-film-3.md` |
+| 92 | The latency report (a plain-words page at `/latency` against tt++ in kitty, and About's Response time section) | Owner testing (2026-12-04). ADR 0189 | `docs/stages/92-latency-report.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
