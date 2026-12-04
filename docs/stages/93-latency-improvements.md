@@ -67,7 +67,7 @@ Ideas 1, 2, 4, 7 and 11 follow in the order the data gives.
 - [x] M2: Firefox Profiler
 - [x] M3: flush in the message task (verified) and follow-up trials
 - [x] M4: the map without the placeholder canvas; idea 12's probe
-- [ ] M5: confirmation series
+- [x] M5: `map-2d` when the map moves, three browsers, both scenes
 - [ ] Method review
 - [ ] Build what held (tests, ADR)
 - [ ] M6: final check
@@ -274,6 +274,47 @@ animation kept alive (idea 12's probe). 44 runs, two shuffled rounds.
   After a command (text only, map moves): no difference in any browser.
   Default page: no difference. The character card's noise texture off:
   0.5–1 ms sooner at most.
+- **Runs:** 52 × 120 sends, 21:27–22:35, mains, unlocked, none invalid,
+  flags read back; the worker drew one frame per reply in the map scenes
+  (121–122 frames in both builds). Raw:
+  `~/.cache/webcockpit-latency/s93/m5.txt`, `m5/`.
+- **Result,** reply → the commit with the text (rule T), median / p90 ms,
+  round 1, round 2:
+
+  | Scene | | Firefox | Firefox `frame_rate` 0 | Chromium |
+  |---|---|---|---|---|
+  | Still, unprompted, map moves | base | 26.2 / 26.9, 26.3 / 27.2 | 9.6 / 10.1, 9.8 / 10.3 | 11.6 / 15.4, 11.5 / 17.4 |
+  | | `map-2d` | **7.4 / 8.4, 7.4 / 8.5** | 8.0 / 8.9, 8.0 / 8.9 | 9.5 / 13.3, 10.3 / 13.8 |
+  | Still, after a command, map moves | base | 20.7 / 33.0, 20.0 / 31.5 | 8.4 / 9.3, 8.4 / 9.1 | 15.2 / 25.4, 15.5 / 26.2 |
+  | | `map-2d` | 18.9 / 31.3, 18.7 / 30.9 | 7.0 / 7.9, 7.1 / 8.2 | 14.2 / 23.8, 13.6 / 24.2 |
+  | Still, after a command, text only | base | 16.3 / 31.5, 19.5 / 31.9 | 6.3 / 7.1, 6.4 / 7.2 | 13.3 / 22.8, 13.2 / 24.8 |
+  | | `map-2d` | 18.5 / 32.0, 17.1 / 32.1 | 6.5 / 7.3, 6.3 / 7.3 | 13.7 / 24.5, 13.3 / 25.6 |
+  | Default page, unprompted, map moves | base | 14.6 / 23.4, 17.1 / 23.6 | | 12.4 / 17.0, 12.5 / 19.5 |
+  | | `map-2d` | 15.1 / 21.7, 16.7 / 23.6 | | 10.0 / 16.1, 9.1 / 16.1 |
+
+  Still, unprompted, text only, default Firefox: `map-2d` 6.8 / 7.6,
+  6.6 / 7.7; the same with the character card's noise texture off
+  6.8 / 7.8, 6.8 / 7.8. kitty: unprompted 6.6 / 10.6, 6.1 / 10.7; after
+  a command 5.8 / 10.2, 5.7 / 9.7 (key → picture minus the wait 11.1,
+  10.8).
+- **Verdict (before the method review):**
+  - `map-2d` holds when the map moves: default Firefox 26.3 → 7.4 for
+    unprompted text on a still page.
+  - Where the map moves, `map-2d` is also 1.4–1.8 ms sooner in
+    `frame_rate` 0 (both scenes) and about 1–3 ms sooner in Chromium
+    (single runs differ by up to 1 ms): with the base the map's picture
+    goes out first and the text in the next commit (the first commit is
+    not the text's in 41–97 % of sends); with `map-2d` the first commit
+    carries the text.
+  - After a command with text only, and on the default page in Firefox:
+    no difference, as predicted.
+  - No scene is slower with `map-2d` beyond the spread between two runs
+    of the same state (Firefox after a command: 16.3 and 19.5 for the
+    base alone).
+  - The noise texture: no difference. Closed.
+  - Not measured: when the map's own picture reaches the screen with
+    `map-2d` (one more hop: worker → page → paint), and how smooth a drag
+    or zoom of the map is.
 
 ## Dead ends (do not try again)
 
@@ -283,6 +324,7 @@ animation kept alive (idea 12's probe). 44 runs, two shuffled rounds.
 | `will-change: transform` on the map's canvas; `contain: strict` on the map pane | M3: 26.3 and 26.2–26.3 against 26.2 | The canvas still sends its image-bridge update with every paint |
 | A compositor-only animation kept alive so the compositor stays on vsync (idea 12's probe) | M4: 28.1 / 34.2, 27.3 / 33.9 against 26.4, 26.3 (and 6.8 with the map's canvas fixed) | On vsync the page's tick and the composite each wait for a vsync |
 | The map's frames into a `bitmaprenderer` canvas | M4: 8.7–8.8 against 6.8 for a 2D canvas; `frame_rate` 0 9.3 against 7.3 | 2 ms slower per paint than a 2D canvas in Firefox |
+| The character card's noise texture (an SVG data URI the profiler saw rasterised 8 times per text paint) switched off | M5: 6.8 / 7.8, 6.8 / 7.8 against 6.8 / 7.6, 6.6 / 7.7 | No difference |
 
 ## Test guide (owner)
 
