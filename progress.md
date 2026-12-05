@@ -96,7 +96,7 @@
 | 90 | Clickable links in game output (MUME's `<link href>` in XML mode) | Done, released 0.31.0 (2026-12-01) on the owner's word; the owner verified it live. ADR 0187 | `docs/stages/90-clickable-links.md` |
 | 91 | Presentation film 3 (the whole client at 0.31.2; Default, Characters, Community, the balloon) | Done (2026-12-03, round 11 is the film; the owner uploads the 4K file to YouTube) | `docs/stages/91-presentation-film-3.md` |
 | 92 | The latency report (a plain-words page at `/latency` against tt++ in kitty, and About's Response time section) | On hold (2026-12-04): reviewed and rebuilt, **not to be published yet** by the owner's word; a working paper for the improvement work (stage 93). No release from `main` until the owner decides about the About section and the page. ADR 0189 |
-| 93 | Improve the response time (the improvement paths of the latency study: panes and the text's frame, weather, the Enter path) | In progress (2026-12-04): plan and tools; nothing measured yet | `docs/stages/93-latency-improvements.md` |
+| 93 | Improve the response time (the improvement paths of the latency study: panes and the text's frame, weather, the Enter path) | Owner testing (2026-12-05): the map no longer delays text in Firefox (ADR 0190), a page at rest paints nothing (ADR 0191), the report rewritten (ADR 0192); nothing pushed |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7023,4 +7023,32 @@ Newest first.
   and is the exact scene; vary the delay (`WC_DELAY=45 WC_JITTER=15`);
   `wtype` keys need the window focused on an untouched workspace;
   `MozAfterPaint` records nothing.
+
+## 2026-12-04/05 — Stage 93: improve the response time
+
+- **Found and built:** the map pane's canvas (a placeholder of the
+  worker's OffscreenCanvas) cost default Firefox a screen refresh per
+  reply; the map's frames now pass through a 2D canvas (ADR 0190):
+  unprompted text 32 → 12 ms on a machine at rest. Caret blink off by
+  default with a one-time move, the clock's ring and the stones in coarse
+  steps (ADR 0191): slow tenth 22–27 → 14–15 ms.
+- **Measured** (ten series, M1–M10, two method reviews `r3-`, `r4-method.md`):
+  tt++ and Mudlet through MMapper (a room costs them 2–5 ms), every page
+  state on the final build, and the laptop's power profile: on
+  `performance` Firefox hands plain text over at 5.8 ms, level with tt++
+  in kitty. Dead ends and predictions are in the stage file.
+- **The report** rewritten from the reviewed numbers (ADR 0192):
+  `public/latency.html`, five charts as PNG in `public/latency/`,
+  About's `RESPONSE TIME`. Reader review: `review/r4-reader.md`.
+- **Tests:** unit 6790 passed; full e2e 2395 passed, 13 failed under
+  load, 11 passed alone, one old ring test adapted (2 failures).
+- **Next:** the owner's testing and decisions (stage file, test guide):
+  publish or hold the report; try to get the power profile's gain from
+  the page itself (ideas file, lead 17); the weather default.
+- **Release hold stands:** `main` is far ahead of `origin`; nothing is
+  pushed. An earlier evening's figures were from a busy machine
+  (corrected in README §8 and ADR 0190's addendum).
+- **Outside the repo:** `~/.cache/webcockpit-latency/s93/` (dumps
+  `m1`–`m10`, builds `dist-base`, `dist-built`, `dist-final`). The
+  owner's Firefox was closed during the night with permission.
 
