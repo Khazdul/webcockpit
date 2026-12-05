@@ -620,6 +620,68 @@ play), the weather pinned by the server's Char.Vitals (clear day; rain).
   visible in the figures. Performance profile: browsers 2–5 ms sooner,
   kitty under 1 ms.
 
+- **Runs:** M9 84 runs 03:22–05:08, M10 28 runs 05:08–05:46, the machine
+  at rest, none invalid; brightness and power profile put back. Raw:
+  `~/.cache/webcockpit-latency/s93/m9.txt`, `m10.txt`, dumps `m9/`,
+  `m10/`; read with `review/scripts/r7text.mjs` (`m9-r7.txt`, `.json`).
+- **M9,** reply → the text's picture (rule S2), median / p90 ms, round 1,
+  round 2 (before review):
+
+  | Page state, scene | Firefox | Firefox, `frame_rate` 0 | Chromium |
+  |---|---|---|---|
+  | Weather off, unprompted text | 12.3 / 15.2, 12.0 / 14.8 | 12.1 / 15.5, 11.8 / 13.9 | 14.5 / 21.9, 14.3 / 20.4 |
+  | Weather off, map moves | 13.1 / 16.3, 12.7 / 16.2 | 13.4 / 16.1, 13.3 / 16.1 | 14.5 / 22.9, 14.8 / 20.1 |
+  | Weather off, after a command | 25.1 / 34.5, 27.0 / 34.9 | 13.7 / 16.9, 13.7 / 16.1 | 21.6 / 36.0, 21.9 / 32.2 |
+  | Weather off, command, map moves | 21.7 / 31.2, 24.5 / 34.6 | | |
+  | Blink on | 13.6 / 25.6, 12.7 / 24.2 | 11.9 / 14.8, 11.6 / 14.2 | 13.8 / 21.8, 14.4 / 23.9 |
+  | Stones counting | 12.0 / 14.9, 11.9 / 15.5 | 12.2 / 15.1, 12.2 / 15.2 | 14.5 / 20.1, 14.1 / 19.7 |
+  | Map pane off | 11.8 / 13.7, 11.8 / 14.6 | 11.9 / 13.9, 11.8 / 13.9 | 14.7 / 20.2, 14.1 / 19.4 |
+  | Weather on (clear day), text | 13.2 / 26.0, 13.0 / 27.2 | 9.8 / 12.2, 9.1 / 11.6 | 15.1 / 20.2, 14.2 / 18.9 |
+  | Weather on, map moves | 16.4 / 26.5, 17.5 / 27.4 | 11.7 / 14.3, 11.7 / 14.4 | 17.1 / 26.4, 15.0 / 21.8 |
+  | Weather on, after a command | 23.8 / 32.2, 24.0 / 33.7 | 7.2 / 12.2, 8.2 / 12.9 | 17.8 / 26.3, 18.4 / 29.6 |
+  | Rain, text | 16.9 / 26.7, 14.5 / 25.3 | 7.1 / 12.0, 9.5 / 12.8 | 17.7 / 21.7, 16.7 / 21.4 |
+
+  kitty: 7.5–8.0 / 11.7 direct, 8.1–8.8 / 12.1 through MMapper,
+  10.4–11.3 / 15.4 with rooms; after a command 7.1–7.2, 7.8–8.2,
+  11.4–12.1 / 17–19 (as M8).
+- **M10,** balanced, performance, balanced, performance (weather off):
+
+  | | balanced | performance |
+  |---|---|---|
+  | Firefox, unprompted | 12.1 / 15.4, 11.9 / 14.9 | **5.8 / 6.8, 5.8 / 6.9** |
+  | Firefox, after a command | 25.2 / 35.0, 25.9 / 34.8 | 21.4 / 32.3, 20.9 / 30.9 |
+  | Firefox `frame_rate` 0, after a command | 13.9 / 16.8, 14.5 / 16.5 | **5.9 / 6.6, 6.1 / 6.9** |
+  | Chromium, unprompted | 14.6 / 21.1, 14.5 / 20.6 | 8.6 / 11.5, 8.6 / 10.8 |
+  | Chromium, after a command | 22.5 / 36.5, 22.1 / 35.3 | 12.6 / 24.5, 12.5 / 24.1 |
+  | kitty, unprompted | 7.7 / 11.7, 7.1 / 11.5 | 5.6 / 10.4, 6.2 / 10.3 |
+  | kitty, after a command | 6.9 / 11.2, 7.3 / 11.3 | 6.3 / 10.0, 5.9 / 10.3 |
+
+  Package power during the sends: 3.6–5.0 W balanced, 5.1–7.2 W
+  performance.
+- **Verdict (before review):**
+  - Stones, the ring's steps and the map pane cost nothing measurable;
+    the blink costs default Firefox its slow tenth (25 against 15) and
+    nothing with `frame_rate` 0. As predicted.
+  - **The weather is not one state.** "Clear day" drew anything from 7
+    to 37 pictures a second between runs (the survey said 3). Default
+    Firefox: typical +1 ms for text and +4 with the map moving, the slow
+    tenth 26–27 against 15 (prediction 15–19 typical: too high for text).
+    Chromium +0 to 3.
+  - **With `frame_rate` 0 the weather makes text sooner** (9–10 on a
+    clear day, 7–9.5 in rain or after a command, against 12–14 with it
+    off): prediction wrong in sign. Read with M10 and the busy evening:
+    a machine the weather keeps awake answers sooner.
+  - **The power profile is the largest lever found** (prediction 2–5 ms:
+    too low). On `performance` default Firefox hands unprompted text
+    over at 5.8 / 6.9, level with kitty in the same profile (5.6–6.2 /
+    10.4), and Firefox with `frame_rate` 0 after a command at 6.0 / 6.8
+    against kitty's 5.9–6.3 / 10.2. Chromium gains 6 and 10 ms. Default
+    Firefox after a command gains only 4 (the vsync wait stays). The
+    cost is 1.5–2.5 W while playing. Whether the page can get the same
+    without the profile (keeping a core awake during play) is a new
+    lead; so is what the gain is on a desktop computer, which is likely
+    awake already.
+
 ## Dead ends (do not try again)
 
 | What | Numbers | Why it is closed |
