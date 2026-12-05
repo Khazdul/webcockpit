@@ -33,7 +33,8 @@
 //   the vsync grid, +7–9 ms per received line). The timer runs only while
 //   the caret shows, the input has the focus and <html data-cursor-blink>
 //   is "on"; every caret update restarts it with the caret visible, and a
-//   change of the setting restarts or stops it at once.
+//   change of the setting restarts or stops it at once. The setting is off
+//   by default (ADR 0191: a page at rest paints nothing).
 // - Send first (ADR 0044 rule 3): Enter sends before any UI work; the snap
 //   to the live tail follows the send and only runs while scrolled back,
 //   and not while the split shows the live tail (desktop, ADR 0117). A

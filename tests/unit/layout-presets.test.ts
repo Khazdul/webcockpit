@@ -541,8 +541,8 @@ describe('the undo slot in the settings', () => {
 });
 
 describe('saved layouts in the settings (version 12)', () => {
-  it('the settings are at version 12 and a new user has none', () => {
-    expect(SETTINGS_VERSION).toBe(12);
+  it('the settings are at version 12 or newer and a new user has none', () => {
+    expect(SETTINGS_VERSION).toBeGreaterThanOrEqual(12);
     expect(defaultSettings().savedLayouts).toEqual([]);
     expect(migrateSettings({}).savedLayouts).toEqual([]);
   });
@@ -554,7 +554,7 @@ describe('saved layouts in the settings (version 12)', () => {
     (v11.dockLook as { color: string }).color = 'green';
     v11.layoutUndo = { layout: copy(FIGHT.layout), panes: copy(FIGHT.panes) };
     const m = migrateSettings(v11);
-    expect(m.version).toBe(12);
+    expect(m.version).toBe(SETTINGS_VERSION);
     expect(m.savedLayouts).toEqual([]);
     expect(m.dockLook.color).toBe('green');
     expect(m.layout).toEqual(defaultSettings().layout);

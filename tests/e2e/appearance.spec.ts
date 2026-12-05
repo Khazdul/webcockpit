@@ -45,15 +45,28 @@ test('custom caret follows the text column and restyles live', async ({ page }) 
   await page.keyboard.press('ArrowLeft');
   await expect.poll(() => caret.evaluate((el) => el.getBoundingClientRect().left)).toBeCloseTo(x0 + 3 * w, 1);
 
-  // Default: beam, blinking.
+  // Default: beam, steady (ADR 0191: a page at rest paints nothing, so the blink is off until turned on).
   expect(await page.evaluate(() => document.documentElement.dataset.cursor)).toBe('beam');
+  expect(await page.evaluate(() => document.documentElement.dataset.cursorBlink)).toBe('off');
   expect(await caret.evaluate((el) => el.getBoundingClientRect().width)).toBeLessThan(w);
-
-  // The blink is a timer toggling a class (ADR 0044 rule 1): no animation
-  // runs anywhere on the page, on the caret or elsewhere.
   // The map loading overlay's transitions (ADR 0083) are transient; let it finish.
   await expect(page.locator('.wc-map-loading')).toBeHidden({ timeout: 20_000 });
   const off = /wc-caret-off/;
+  const toggles = await caret.evaluate(
+    (el) =>
+      new Promise<number>((done) => {
+        let n = 0;
+        const mo = new MutationObserver((list) => void (n += list.length));
+        mo.observe(el, { attributes: true, attributeFilter: ['class'] });
+        setTimeout(() => done(n + mo.takeRecords().length), 1200);
+      }),
+  );
+  expect(toggles).toBe(0);
+  await expect(caret).not.toHaveClass(off);
+
+  // Turned on, the blink is a timer toggling a class (ADR 0044 rule 1): no
+  // animation runs anywhere on the page, on the caret or elsewhere.
+  await page.evaluate(() => window.__wc!.settings.update({ appearance: { cursorBlink: true } }));
   await expect(caret).toHaveClass(off);
   await expect(caret).not.toHaveClass(off);
   await expect(caret).toHaveClass(off);

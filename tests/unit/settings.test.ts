@@ -1503,3 +1503,153 @@ describe('the Spells groups\' one-time switch keyed by its mark (ADR 0166 addend
     expect(migrateSettings(defaultSettings()).timers.stonesOff).toBe(true);
   });
 });
+
+describe('the caret does not blink by default (ADR 0191, settings version 13)', () => {
+  async function putMain(factory: IDBFactory, value: unknown): Promise<void> {
+    const db = await openWebcockpitDb(factory);
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('settings', 'readwrite');
+      tx.objectStore('settings').put(value, 'main');
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }
+  async function getMain(factory: IDBFactory): Promise<{ version: number; appearance: { cursorBlink: boolean } }> {
+    const db = await openWebcockpitDb(factory);
+    const v = await new Promise<unknown>((resolve, reject) => {
+      const r = db.transaction('settings', 'readonly').objectStore('settings').get('main');
+      r.onsuccess = () => resolve(r.result);
+      r.onerror = () => reject(r.error);
+    });
+    db.close();
+    return v as { version: number; appearance: { cursorBlink: boolean } };
+  }
+  /** A whole stored record of `version` with the blink `on`. */
+  const stored = (version: number, on: boolean, phone = false) => {
+    const s = JSON.parse(JSON.stringify(phone ? phoneDefaultSettings() : defaultSettings())) as ReturnType<typeof defaultSettings>;
+    s.version = version;
+    s.appearance.cursorBlink = on;
+    return s;
+  };
+
+  it('a new user has it off, on a computer and on a phone; the caret’s style is untouched', () => {
+    expect(SETTINGS_VERSION).toBeGreaterThanOrEqual(13);
+    expect(DEFAULT_SETTINGS.appearance.cursorBlink).toBe(false);
+    expect(defaultSettings().appearance.cursorBlink).toBe(false);
+    expect(phoneDefaultSettings().appearance.cursorBlink).toBe(false);
+    expect(defaultSettings().appearance.cursorStyle).toBe('beam');
+    expect(migrateSettings(undefined).appearance.cursorBlink).toBe(false);
+    expect(migrateSettings({}, { phone: true }).appearance.cursorBlink).toBe(false);
+  });
+
+  it('settings stored before version 13 load with it off, whatever they say; from 13 on it is a choice', () => {
+    for (const v of [0, 1, 6, 11, 12]) {
+      expect(migrateSettings(stored(v, true)).appearance.cursorBlink).toBe(false);
+      expect(migrateSettings(stored(v, true, true), { phone: true }).appearance.cursorBlink).toBe(false);
+      expect(migrateSettings(stored(v, false)).appearance.cursorBlink).toBe(false);
+    }
+    // No version at all (very old, or garbage with an appearance).
+    expect(migrateSettings({ appearance: { cursorBlink: true } }).appearance.cursorBlink).toBe(false);
+    for (const v of [13, SETTINGS_VERSION, SETTINGS_VERSION + 1]) {
+      expect(migrateSettings(stored(v, true)).appearance.cursorBlink).toBe(true);
+      expect(migrateSettings(stored(v, false)).appearance.cursorBlink).toBe(false);
+    }
+    // Nothing else of the stored look moves.
+    const old = stored(12, true);
+    old.appearance.cursorStyle = 'block';
+    old.appearance.size = 21;
+    expect(migrateSettings(old).appearance).toEqual({ ...old.appearance, cursorBlink: false });
+    // Once: the migrated settings carry the new version, so turning it on afterwards holds.
+    const moved = migrateSettings(stored(12, true));
+    expect(moved.version).toBe(SETTINGS_VERSION);
+    const on = migrateSettings({ ...JSON.parse(JSON.stringify(moved)), appearance: { ...moved.appearance, cursorBlink: true } });
+    expect(on.appearance.cursorBlink).toBe(true);
+    expect(migrateSettings(JSON.parse(JSON.stringify(on))).appearance.cursorBlink).toBe(true);
+  });
+
+  it('what is not a stored setting is left alone: the mirror, a VIEW, a replay payload', () => {
+    expect(migrateAppearance({ cursorBlink: true }).cursorBlink).toBe(true);
+    expect(migrateAppearance({ cursorBlink: true }, 12).cursorBlink).toBe(false);
+    expect(migrateSettings(stored(12, true), { recorded: true }).appearance.cursorBlink).toBe(true);
+    expect(migrateSettings({ appearance: { cursorBlink: true } }, { recorded: true }).appearance.cursorBlink).toBe(true);
+  });
+
+  it('SettingsStore: a stored version-12 blink loads off (the mirror follows); turned on afterwards it is saved and kept', async () => {
+    for (const phone of [false, true]) {
+      const factory = new IDBFactory();
+      const old = stored(12, true, phone);
+      await putMain(factory, old);
+      const storage = new MemStorage();
+      storage.setItem(MIRROR_KEY, JSON.stringify(old.appearance));
+      const a = new SettingsStore({ factory, storage, win: null, debounceMs: 0, phone });
+      // Before the load: the mirror's look (no version there), blinking for one paint.
+      expect(a.get().appearance.cursorBlink).toBe(true);
+      await a.load();
+      expect(a.get().appearance.cursorBlink).toBe(false);
+      expect(a.get().version).toBe(SETTINGS_VERSION);
+      expect((JSON.parse(storage.getItem(MIRROR_KEY)!) as { cursorBlink: boolean }).cursorBlink).toBe(false);
+      await a.dispose();
+      // Nothing changed, nothing written: the record still says 12 and on, and the next load moves it the same way.
+      expect(await getMain(factory)).toMatchObject({ version: 12, appearance: { cursorBlink: true } });
+      const b = new SettingsStore({ factory, storage, win: null, debounceMs: 0, phone });
+      expect(b.get().appearance.cursorBlink).toBe(false);
+      await b.load();
+      expect(b.get().appearance.cursorBlink).toBe(false);
+      // Any other change saves the record at the new version, with the blink off.
+      b.update({ appearance: { size: 19 } });
+      await b.flush();
+      expect(await getMain(factory)).toMatchObject({ version: SETTINGS_VERSION, appearance: { cursorBlink: false } });
+      // The user turns it on: stored with the new version, and kept from then on.
+      b.update({ appearance: { cursorBlink: true } });
+      await b.dispose();
+      expect(await getMain(factory)).toMatchObject({ version: SETTINGS_VERSION, appearance: { cursorBlink: true } });
+      for (let i = 0; i < 2; i++) {
+        const c = new SettingsStore({ factory, storage, win: null, debounceMs: 0, phone });
+        await c.load();
+        expect(c.get().appearance.cursorBlink).toBe(true);
+        c.update({ appearance: { size: 20 + i } });
+        await c.dispose();
+      }
+    }
+  });
+
+  it('a change made before the load finished does not bring the old blink back', async () => {
+    const factory = new IDBFactory();
+    await putMain(factory, stored(12, true));
+    const storage = new MemStorage();
+    storage.setItem(MIRROR_KEY, JSON.stringify(stored(12, true).appearance));
+    const s = new SettingsStore({ factory, storage, win: null, debounceMs: 0 });
+    s.update({ appearance: { size: 19 } });
+    await s.load();
+    expect(s.get().appearance).toMatchObject({ size: 19, cursorBlink: false });
+    await s.dispose();
+    expect(await getMain(factory)).toMatchObject({ version: SETTINGS_VERSION, appearance: { cursorBlink: false } });
+  });
+
+  it('with an account (ADR 0152): a pulled older record reloads off, a pulled choice of on (version 13) reloads on', async () => {
+    const factory = new IDBFactory();
+    await putMain(factory, stored(12, true));
+    const s = new SettingsStore({ factory, storage: new MemStorage(), win: null, debounceMs: 0 });
+    await s.load();
+    expect(s.get().appearance.cursorBlink).toBe(false);
+    // Another browser on the old client pushed its record (blink on, as every old record): pulled, it stays off here.
+    const other = stored(12, true);
+    other.appearance.size = 22;
+    await putMain(factory, other);
+    expect(await s.reload()).toBe('applied');
+    expect(s.get().appearance).toMatchObject({ size: 22, cursorBlink: false });
+    // A browser on this client where the player turned it on: the choice follows the account.
+    await putMain(factory, stored(SETTINGS_VERSION, true));
+    expect(await s.reload()).toBe('applied');
+    expect(s.get().appearance.cursorBlink).toBe(true);
+    // And an old client's record over it turns it off again (last writer; an old record cannot say "chosen").
+    await putMain(factory, stored(12, true));
+    expect(await s.reload()).toBe('applied');
+    expect(s.get().appearance.cursorBlink).toBe(false);
+    // A login's seed that gave way to the account's record (`force`) is migrated the same way.
+    expect(await s.reload({ force: true, record: other })).toBe('applied');
+    expect(s.get().appearance).toMatchObject({ size: 22, cursorBlink: false });
+    await s.dispose();
+  });
+});
