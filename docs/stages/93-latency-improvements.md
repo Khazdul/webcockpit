@@ -1,6 +1,6 @@
 # Stage 93: Improve the response time
 
-**Status: Owner testing** (2026-12-05). ADR 0190, 0191, 0192.
+**Status: Done** (2026-12-05; continued in stage 94). ADR 0190, 0191, 0192.
 
 ## Goal
 
@@ -81,7 +81,7 @@ Ideas 1, 2, 4, 7 and 11 follow in the order the data gives.
       alone, 2 were one old test of the ring, adapted)
 - [x] The report rewritten from the reviewed numbers, charts as PNG,
       About's section (ADR 0192)
-- [ ] The owner's testing and decisions
+- [x] The owner's testing and decisions (see Feedback)
 
 ## Trial log
 
@@ -791,3 +791,17 @@ Decisions that are yours:
   refresh) looks worth reporting upstream.
 
 ## Feedback
+
+**2026-12-05.** The owner tested on the dev server: the map (1), the
+steady caret (2) and the ring and stones (3) look fine. The report was
+only skimmed. Direction:
+
+- **Nothing is published; we are not done.** The report, the charts and
+  About's section are working material for what comes next.
+- More improvements are wanted. The goal: as close as possible to tt++
+  through MMapper in every parameter for the text; the map's speed is
+  secondary. Investigate every lead that looks worth it: why the weather
+  sometimes made text sooner, the power profile, and whether Settings
+  can have a "performance mode" beside a normal one.
+- Continued as stage 94 (`docs/stages/94-text-as-fast-as-a-terminal.md`).
+

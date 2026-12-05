@@ -96,7 +96,8 @@
 | 90 | Clickable links in game output (MUME's `<link href>` in XML mode) | Done, released 0.31.0 (2026-12-01) on the owner's word; the owner verified it live. ADR 0187 | `docs/stages/90-clickable-links.md` |
 | 91 | Presentation film 3 (the whole client at 0.31.2; Default, Characters, Community, the balloon) | Done (2026-12-03, round 11 is the film; the owner uploads the 4K file to YouTube) | `docs/stages/91-presentation-film-3.md` |
 | 92 | The latency report (a plain-words page at `/latency` against tt++ in kitty, and About's Response time section) | On hold (2026-12-04): reviewed and rebuilt, **not to be published yet** by the owner's word; a working paper for the improvement work (stage 93). No release from `main` until the owner decides about the About section and the page. ADR 0189 |
-| 93 | Improve the response time (the improvement paths of the latency study: panes and the text's frame, weather, the Enter path) | Owner testing (2026-12-05): the map no longer delays text in Firefox (ADR 0190), a page at rest paints nothing (ADR 0191), the report rewritten (ADR 0192); nothing pushed |
+| 93 | Improve the response time (the improvement paths of the latency study: panes and the text's frame, weather, the Enter path) | Done (2026-12-05): ADR 0190, 0191, 0192; owner tested map, caret and ring; nothing published or pushed |
+| 94 | Text as fast as a terminal (close the gap to tt++ through MMapper: keep the machine awake, a performance mode, the Enter path, the weather, Chromium) | Planned (2026-12-05): stage file written as the handoff; not started |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7051,4 +7052,9 @@ Newest first.
 - **Outside the repo:** `~/.cache/webcockpit-latency/s93/` (dumps
   `m1`–`m10`, builds `dist-base`, `dist-built`, `dist-final`). The
   owner's Firefox was closed during the night with permission.
+- **Owner's feedback, same day:** map, caret and ring fine; nothing is
+  published; stage 93 closed and stage 94 written
+  (`docs/stages/94-text-as-fast-as-a-terminal.md`): the goal is tt++
+  through MMapper for the text in every scene, with a "performance
+  mode" in Settings among the leads. Start there.
 
