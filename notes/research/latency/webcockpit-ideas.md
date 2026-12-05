@@ -149,3 +149,59 @@ the map moving, and the slow tenth (26–27 against 15); with
       7.7 → 48 ms, `frame_rate` 0 8 → 24, Chromium 8.5 → 25). Half of
       Firefox's 48 is the same cold compositor; lead 17 may shorten it.
 
+## Stage 94 (2026-12-05): what became of leads 13–21, and what is new
+
+Log and numbers: `docs/stages/94-text-as-fast-as-a-terminal.md` (M11–M18);
+review: `review/r5-method.md`. Profile `balanced` unless said; median ms.
+
+- **Lead 17 (the machine asleep): answered.**
+  - It is the processor's frequency, not its deep idle states: holding
+    the cores in C1 gives 1 ms of the 6; the `performance` profile gives
+    the rest (M11). The profile costs 1–2.5 W and moves the terminals
+    too (tt++ through MMapper 7.7–8.2 → 6.3–7.2).
+  - The page can do the same only with real busy time: a worker busy
+    about 46 % of one core or more gives all of it (Firefox 11.8 → 6.3,
+    Chromium 14.7 → 9.2), 40 % gives nothing. Timers, an audio context,
+    a worklet, pings: nothing (M12, M13). Cost about +10 W while on.
+  - The machine falls back within milliseconds, so the busy time must
+    cover the reply. From a key until 0.3 s after it is enough for the
+    reply to a command (about 3 J per command): `frame_rate` 0
+    13 → 7, Chromium 22 → 12, default Firefox 24 → 14 (M13, M17).
+  - Not tried (needs root): the uncore's minimum frequency; whether a
+    desktop computer shows any of this.
+- **Idea 6 (the Enter path): half answered.** Painting the echo with the
+  reply instead of at the key (so the key gives no picture of its own)
+  takes a macro key in default Firefox from 23 to 12.8, and with the
+  burst to 6.9 (tt++ through MMapper 7.3–9.1). A typed command keeps
+  the line's own pictures and stays at 14 (M14, M17). Visible: the echo
+  arrives with the reply. The owner's decision.
+- **Leads 14 and 19 (the weather): measured.** At its own rates the
+  weather is default Firefox's worst state (15 / 29 against 12 / 14
+  off). A cap at 3 pictures a second is worse still (16 / 28). All but
+  still (a picture every 5 s) it is the best state without extra power:
+  10 / 14–20, because the page then has the weather's layers and every
+  reply's first commit is of the content area only (M15, M16, M17w;
+  see the review for how far that commit is known to hold the text).
+  A worker's own rAF loop is not what helps (closed).
+- **Lead 18 (Chromium's caret): found and built.** Blink blinks the
+  transparent native caret; `caret-animation: manual` stops it (1.66 →
+  0 commits a second at rest). No latency effect. ADR 0193.
+- **Chromium (M18, the trace):** it starts a frame at once when idle;
+  a reply waits for the tick only after a BeginFrame already used. Own
+  compositor layers for the Character card and the input slot: 1 ms and
+  2–4 in the slow tenth, but pixels change (not built). Tail chunk
+  without containment, no second caret frame after Enter: nothing.
+- **Leads 13, 15, 16, 20, 21: not touched** in this stage.
+- **New leads:**
+  22. A "performance mode" in Settings (the owner's decision): the
+      burst around a command, optionally the continuous half-busy
+      worker; and a line in the help that the laptop's own
+      `performance` profile does more for less.
+  23. The typed command in default Firefox (14 / 21 with everything
+      on): the caret's and the refilled line's pictures before the
+      reply. Not yet tried: holding the line's refill until the reply.
+  24. Why the weather's layers make the first commit a content-area
+      one, and whether a cheaper still layer does the same without the
+      weather (one probe in M16 said a `will-change` layer does not).
+  25. A screen capture with times in the bench, so "which commit holds
+      the text" is read from pixels.
