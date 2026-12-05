@@ -343,6 +343,53 @@ kernel drops the bound when the file is closed.
     the half-busy variant the same. In the bench (a command every half
     second) the price is near spin's; in play it is 0.3 s of one
     processor per command.
+- **Runs:** M13a 34 × 80 sends 15:05–15:43, M13b 34 × 80 15:43–16:22,
+  at rest, none invalid. Raw: `s94/m13a.txt`, `m13b.txt`, dumps, `-r7`.
+- **M13a,** unprompted text, median / p90 ms; W; the client's CPU:
+
+  | Candidate | Firefox | W | CPU | Chromium | W | CPU |
+  |---|---|---|---|---|---|---|
+  | none | 11.6 / 14.3, 12.0 / 16.3 | 3.9 | 11 % | 14.4 / 18.8, 13.9 / 20.9 | 3.3 | 8 % |
+  | `duty:300:1000` | 12.1 / 14.5, 12.1 / 14.6 | 4.9 | 40 % | 12.4 / 18.2, 13.8 / 17.7 | 5.1 | 39 % |
+  | `duty:400:1000` | **6.0 / 8.0, 6.5 / 11.2** | 11.5 | 47 % | **9.2 / 12.5, 9.2 / 13.8** | 12.9 | 46 % |
+  | `duty:500:1000` | 6.3 / 7.8, 6.5 / 7.6 | 13.7 | 56 % | 9.4 / 12.9, 9.1 / 13.8 | 15 | 55 % |
+  | `duty:5000:10000` | 6.4 / 8.3, 6.5 / 7.5 | 12.9 | 57 % | 9.2 / 14.7, 9.2 / 12.9 | 14.8 | 55 % |
+  | `burst:msg:100` | 10.4 / 11.8, 10.3 / 12.3 | 7.7 | 32 % | 13.1 / 16.2, 13.5 / 18.4 | 7.5 | 29 % |
+  | `burst:msg:300` | 10.1 / 12.0, 10.6 / 12.5 | 15.8 | 73 % | 13.3 / 17.8, 13.3 / 16.3 | 15.4 | 72 % |
+  | `burst:msg:700` | 6.5 / 7.9, 6.4 / 7.2 | 22 | 105 % | 9.4 / 11.8, 9.4 / 13.4 | 19.8 | 104 % |
+
+- **M13b,** plain text after a command (S2), median / p90 ms:
+
+  | Candidate | Firefox | `frame_rate` 0 | Chromium | W | CPU |
+  |---|---|---|---|---|---|
+  | none | 25.0 / 35.6, 25.3 / 35.8 | 13.7 / 16.5, 13.8 / 16.0 | 22.5 / 33.4, 22.1 / 35.0 | 4–5 | 15 % |
+  | `burst:key:300` | 21.7 / 33.7, 22.6 / 31.7 | **6.5 / 7.5, 6.5 / 7.3** | **13.3 / 24.0, 13.3 / 24.7** | 15 | 70 % |
+  | `burst:enter:300` | 21.0 / 33.5, 20.9 / 29.0 | 6.6 / 7.6, 6.5 / 7.4 | 12.8 / 25.2, 12.9 / 23.1 | 15 | 68 % |
+  | `burst:key:300:1000:2000` | 20.7 / 30.2, 21.8 / 33.4 | 6.6 / 8.3, 6.6 / 8.1 | 13.9 / 25.5, 14.1 / 24.7 | 10 | 41 % |
+  | `spin:1` | 21.3 / 34.3, 21.6 / 31.8 | 6.6 / 7.5, 6.4 / 7.3 | 13.8 / 24.5, 13.5 / 26.6 | 20–23 | 109 % |
+
+  tt++ through MMapper: unprompted 7.8, 6.4, 8.8, 7.7 / 11.6–12.5; after
+  a command 8.1 / 12.7, 9.3 / 12.5. (W and CPU are the bench's, with a
+  command every half second: the worker is busy 0.3 s of every 0.45.)
+- **Verdict (before review):**
+  - **The threshold is sharp:** a worker busy 40 % of one processor (by
+    the client's CPU reading) gives nothing, 46 % gives everything.
+    The period (1 or 10 ms) does not matter. Predicted.
+  - **The machine falls asleep again at once.** Busy until 0–300 ms or
+    200–500 ms before the reply leaves 1.5 ms of the 6 (Firefox
+    10.1–10.6, Chromium 13.1–13.5); only being busy when the reply comes
+    gives the rest. Predicted (0–2).
+  - **Busy from the key until the reply gives the whole gain after a
+    command:** `frame_rate` 0 13.7 → 6.5 (tt++ through MMapper 8–9: now
+    ahead of it), Chromium 22.3 → 13 (4–5 behind tt++), default Firefox
+    25 → 21–22 (its wait for the refresh stays: lead 4). 45 ms is enough
+    to wake the machine; Enter alone as trigger is as good as any key;
+    half busy is as good as fully busy. As predicted.
+  - **What it costs in play:** 0.3 s at half a processor (+9 W) is about
+    3 J per command; a command every two seconds would be +1.4 W, at
+    rest nothing. Ending the burst when the reply has come would lower
+    it (not tried). Unprompted text cannot be foreseen: there only the
+    continuous half-busy worker helps (+9 W).
 
 ## Tasks
 
