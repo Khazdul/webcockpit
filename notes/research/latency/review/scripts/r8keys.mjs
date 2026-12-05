@@ -3,8 +3,10 @@
 // Per run: rule S2 (first output-covering commit at or after domOut + 1.5 ms; a terminal: first commit after the send)
 // and rule S3 (the same with the floor at the shortest lag any text commit had on that client's still page in M10:
 // Firefox 3.6 ms, Chromium 3.8 ms). Per key: [lowest run, highest run] of median and p90, the runs, the series.
+// Firefox runs also carry rule W (review r5, F1: the first whole-window commit at or after domOut + 3.6 ms) as RW,
+// with noW = the sends that had no such commit.
 import fs from 'node:fs';
-import { names, load, states, perSend, pick, phase, q, f, r1 } from './r8lib.mjs';
+import { names, load, states, perSend, pick, pickW, phase, q, f, r1 } from './r8lib.mjs';
 export const FLOOR = { firefox: 3.6, firefox0: 3.6, chromium: 3.8 };
 const C = { firefox: 'ff', firefox0: 'ffs', chromium: 'cr', kitty: 'tt', mudlet: 'mudlet' };
 /** run name -> key (null: not a report row). */
@@ -27,11 +29,11 @@ export function runsByKey() {
     for (const n of names(block)) {
       const key = keyOf(n); if (!key) continue;
       const d = load(block, n), br = !!d.marks, ps = perSend(d), fl = FLOOR[d.mode] ?? 0;
-      const S2 = [], S3 = [], kw = []; let low = 0;
-      for (const s of ps) { const a = pick(s, br, 1.5), b = pick(s, br, fl); if (a) { S2.push(a[0]); if (br && a[0] - s.dout < fl) low++; } if (b) S3.push(b[0]); if (Number.isFinite(s.key) && Number.isFinite(s.wait)) kw.push(-s.key - s.wait); }
+      const S2 = [], S3 = [], RW = [], kw = []; let low = 0, noW = 0; const ffx = br && /^firefox/.test(d.mode), dpr = d.marks?.pane?.[4] ?? 2;
+      for (const s of ps) { const a = pick(s, br, 1.5), b = pick(s, br, fl); if (a) { S2.push(a[0]); if (br && a[0] - s.dout < fl) low++; } if (b) S3.push(b[0]); if (ffx) { const w = pickW(s, fl, dpr); if (w != null) RW.push(w); else noW++; } if (Number.isFinite(s.key) && Number.isFinite(s.wait)) kw.push(-s.key - s.wait); }
       if (!S2.length) { (by.get(key) ?? by.set(key, []).get(key)).push({ n, block, lost: true }); continue; }
       const ph = phase(d, 'sends');
-      (by.get(key) ?? by.set(key, []).get(key)).push({ n, block, order: st.get(n)?.order, time: st.get(n)?.time, S2: [q(S2, .5), q(S2, .9)], S3: [q(S3, .5), q(S3, .9)], q: [q(S2, .25), q(S2, .75)], low, W: ph.W, pics: ph.pics, kw: q(kw, .5), bat: /bat=(\S+( charging)?)/.exec(st.get(n)?.state ?? '')?.[1] });
+      (by.get(key) ?? by.set(key, []).get(key)).push({ n, block, order: st.get(n)?.order, time: st.get(n)?.time, S2: [q(S2, .5), q(S2, .9)], S3: [q(S3, .5), q(S3, .9)], ...(ffx ? { RW: [q(RW, .5), q(RW, .9)], noW } : {}), q: [q(S2, .25), q(S2, .75)], low, W: ph.W, pics: ph.pics, kw: q(kw, .5), bat: /bat=(\S+( charging)?)/.exec(st.get(n)?.state ?? '')?.[1] });
     }
   }
   return by;

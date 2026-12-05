@@ -1,5 +1,8 @@
 // The numbers the report may print (review r4): writes ../r4-numbers.json and prints the tables of r4-method.md.
 //   node r8final.mjs
+//   node r8final.mjs --r5   writes ../r5-numbers.json instead: the same, but the Firefox rows with the weather on (ff.* and ffs.*
+//                           with clear or rain) by rule W, the first whole-window commit at or after the DOM mark + 3.6 ms
+//                           (review r5, F1; stage 94, M19). Their S3 figures are kept beside, as S2 is. Every other row is r4's.
 // m:        key -> { typ: [lowest run, highest run], p90: [...], runs, series, rule } (ms after the reply arrived)
 //           browsers: rule S3 (first commit covering the output pane at or after the output pane's DOM mark + 3.6 ms,
 //           Chromium 3.8 ms; equal to rule S2 on every still page); terminals: the first commit after the send.
@@ -13,11 +16,14 @@ import { runsByKey } from './r8keys.mjs';
 import { regimes } from './r8regime.mjs';
 const here = path.dirname(new URL(import.meta.url).pathname);
 const rng = (a) => [r1(Math.min(...a)), r1(Math.max(...a))];
+const R5 = process.argv.includes('--r5'), wxFirefox = (key) => R5 && /^ffs?\.(clear|rain)\./.test(key);
+const RULE_W = 'rule W (review r5, F1; stage 94, M19): with the weather\'s canvases on the page, Firefox\'s first commit over the output pane after the DOM mark is the canvases\' early composite and does not hold the text; the text is in the first whole-window commit. r4 gave this row by rule S3 (kept here as S3).';
 const by = runsByKey(), m = {};
 for (const key of [...by.keys()].sort()) {
-  const rs = by.get(key).filter((r) => !r.lost), br = !/^(tt|mudlet)\./.test(key), w = br ? 'S3' : 'S2';
-  m[key] = { typ: rng(rs.map((r) => r[w][0])), p90: rng(rs.map((r) => r[w][1])), runs: rs.length, series: [...new Set(rs.map((r) => r.block.toUpperCase()))].join('+'), rule: br ? 'S3' : 'first commit', perRun: rs.map((r) => r1(r[w][0])), packageW: rng(rs.map((r) => r.W)) };
+  const rs = by.get(key).filter((r) => !r.lost), br = !/^(tt|mudlet)\./.test(key), wx = wxFirefox(key), w = wx ? 'RW' : br ? 'S3' : 'S2';
+  m[key] = { typ: rng(rs.map((r) => r[w][0])), p90: rng(rs.map((r) => r[w][1])), runs: rs.length, series: [...new Set(rs.map((r) => r.block.toUpperCase()))].join('+'), rule: wx ? 'W' : br ? 'S3' : 'first commit', perRun: rs.map((r) => r1(r[w][0])), packageW: rng(rs.map((r) => r.W)) };
   if (br) m[key].S2 = { typ: rng(rs.map((r) => r.S2[0])), p90: rng(rs.map((r) => r.S2[1])) };
+  if (wx) { m[key].S3 = { typ: rng(rs.map((r) => r.S3[0])), p90: rng(rs.map((r) => r.S3[1])) }; m[key].noW = rs.reduce((p, r) => p + r.noW, 0); m[key].ruleNote = RULE_W; }
   if (by.get(key).length > rs.length) m[key].lost = by.get(key).length - rs.length;
   if (/\.(clear|rain)\./.test(key)) m[key].note = 'mixed: the sky was quiet for a part of each run and moving for the rest; see weather';
 }
@@ -25,7 +31,8 @@ for (const key of [...by.keys()].sort()) {
 const merge = (to, from) => { const a = m[to], b = m[from]; a.typ = rng([...a.typ, ...b.typ]); a.p90 = rng([...a.p90, ...b.p90]); a.runs += b.runs; a.series += '+M10'; a.perRun.push(...b.perRun); a.packageW = rng([...a.packageW, ...b.packageW]); if (a.S2) { a.S2.typ = rng([...a.S2.typ, ...b.S2.typ]); a.S2.p90 = rng([...a.S2.p90, ...b.S2.p90]); } };
 for (const [to, from] of [['ff.off.text.own', 'ff.bal.text.own'], ['ff.off.text.cmd', 'ff.bal.text.cmd'], ['ffs.off.text.cmd', 'ffs.bal.text.cmd'], ['cr.off.text.own', 'cr.bal.text.own'], ['cr.off.text.cmd', 'cr.bal.text.cmd'], ['tt.direct.text.own', 'tt.bal.text.own'], ['tt.direct.text.cmd', 'tt.bal.text.cmd']]) merge(to, from);
 
-const weather = regimes();
+const weather = regimes(false, R5);
+if (R5) for (const v of Object.values(weather)) if (v.rule === 'W') v.ruleNote = RULE_W;
 
 // Comparisons: a against b, gap between the runs' extremes; verdict by the draft's rule with spread s.
 const S = { own: 1.2, room: 1.4, cmd: 2, same: 0.5, map: 1.0 };
@@ -92,7 +99,13 @@ const facts = {
   runs: { M7: 30, M7lost: 1, M8: 40, M9: 84, M10: 28, sendsCounted: 119, what: 'runs per series; each 120 replies of which the first is dropped (the 10 idle runs of M9: 30 replies)' },
   notMeasured: ['ffs.perf.text.own', 'any map, weather, MMapper or Mudlet scene under the performance profile', 'ffs and cr after a command with the map moving', 'Mudlet in M9 or M10', 'the share of time a clear day\'s sky is quiet or moving'],
 };
-fs.writeFileSync(here + '/../r4-numbers.json', JSON.stringify({ _readme: ['Review r4 of stage 93 (M7-M10): the numbers the report may print. Made by review/scripts/r8final.mjs from the dumps in ~/.cache/webcockpit-latency/s93/.', 'm: key -> typ / p90 as [lowest run, highest run], ms from the reply\'s arrival to the commit with the text. Balanced profile, machine at rest, unless the key says perf.', 'rule S3: the first commit covering the output pane at or after the output pane\'s DOM mark + 3.6 ms (Chromium 3.8). S2 (the stage\'s rule, + 1.5 ms) is kept beside it; the two differ only where pictures flow (weather, Firefox after a command with the map).', 'weather: key@quiet|mid|moving -> pooled sends by the picture rate in the 200 ms before the reply (under 20, 20-45, 45 and more a second); [median, p90]. S4 (a floor of the still page\'s median lag) is the upper figure for default Firefox in mid and moving only.', 'compare: gap = [a.low - b.high, a.high - b.low]; verdict by the draft\'s rule against s.'], m, weather, compare, facts }, null, 1));
+const README = ['Review r4 of stage 93 (M7-M10): the numbers the report may print. Made by review/scripts/r8final.mjs from the dumps in ~/.cache/webcockpit-latency/s93/.', 'm: key -> typ / p90 as [lowest run, highest run], ms from the reply\'s arrival to the commit with the text. Balanced profile, machine at rest, unless the key says perf.', 'rule S3: the first commit covering the output pane at or after the output pane\'s DOM mark + 3.6 ms (Chromium 3.8). S2 (the stage\'s rule, + 1.5 ms) is kept beside it; the two differ only where pictures flow (weather, Firefox after a command with the map).', 'weather: key@quiet|mid|moving -> pooled sends by the picture rate in the 200 ms before the reply (under 20, 20-45, 45 and more a second); [median, p90]. S4 (a floor of the still page\'s median lag) is the upper figure for default Firefox in mid and moving only.', 'compare: gap = [a.low - b.high, a.high - b.low]; verdict by the draft\'s rule against s.'];
+if (R5) {
+  README[0] = 'Review r5 of stage 94 corrects review r4 of stage 93 (M7-M10): the numbers the report may print. Made by review/scripts/r8final.mjs --r5 from the dumps in ~/.cache/webcockpit-latency/s93/. Every row is r4\'s, except the Firefox rows with the weather on (m and weather: ff.* and ffs.* with clear or rain; rule "W"), and the comparisons that use them.';
+  README.splice(3, 0, 'rule W (review r5-method.md, F1; stage 94, M19): the first commit that damages the whole window at or after the output pane\'s DOM mark + 3.6 ms. With the weather\'s canvases on the page, Firefox\'s first commit over the output pane is the canvases\' early composite and does not hold the text. With the weather off the two rules agree; Chromium is not affected. noW: sends with no such commit (none).');
+  README[4] += ' Firefox keys: W = [median, p90] by rule W, the figure to print; S3 and S4 are kept for the record only.';
+}
+fs.writeFileSync(here + (R5 ? '/../r5-numbers.json' : '/../r4-numbers.json'), JSON.stringify({ _readme: README, m, weather, compare, facts }, null, 1));
 // Tables for the review.
 console.log('key'.padEnd(24), 'typ [lo, hi]   p90 [lo, hi]  runs series       (S2 typ where it differs)');
 for (const [k, v] of Object.entries(m)) console.log(k.padEnd(24), f(v.typ[0]), f(v.typ[1]), '  ', f(v.p90[0]), f(v.p90[1]), ' ', String(v.runs).padStart(2), v.series.padEnd(12), v.S2 && (v.S2.typ[0] !== v.typ[0] || v.S2.typ[1] !== v.typ[1]) ? `S2 ${v.S2.typ.join('-')}` : '', v.lost ? 'LOST ' + v.lost : '');

@@ -23,6 +23,10 @@ export function covers(d) {
   const p = d.marks.pane, dpr = p[4] ?? 2;
   return (c) => c[2].some((s) => { const [x, y, w, h] = rect(s, dpr); const ox = Math.min(x + w, (p[0] + p[2]) * dpr) - Math.max(x, p[0] * dpr), oy = Math.min(y + h, (p[1] + p[3]) * dpr) - Math.max(y, p[1] * dpr); return ox >= 40 && oy >= 30; });
 }
+/** Rule W (review r5, F1): does a commit damage the whole window (a rectangle at 0,0 at least 3000 buffer px wide)? */
+export const wholeWindow = (rects, dpr = 2) => rects.some((s) => { const [x, y, w] = rect(s, dpr); return x === 0 && y === 0 && w >= 3000; });
+/** Rule W: the first whole-window commit at or after domOut + delta. Returns its time or null. */
+export function pickW(s, delta, dpr = 2) { const c = s.cs.find((c) => c[0] >= s.dout + delta && wholeWindow(c[2], dpr)); return c ? c[0] : null; }
 /** Per send (the first dropped): marks relative to the send, the main surface's commits [t - send, covers] until the next send. */
 export function perSend(d) {
   const br = !!d.marks, cov = covers(d);
