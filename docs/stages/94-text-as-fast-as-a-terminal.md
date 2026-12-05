@@ -556,6 +556,47 @@ kernel drops the bound when the file is closed.
   slow tenth because nothing paints), at under +1 W; `wx-cap:0.2`
   10 / 15–17 in Firefox; Chromium nothing. The risk: a worker's rAF may
   put default Firefox on the screen's rhythm (then 20 and more).
+- **Runs:** M16a 30 × 80 18:27–19:01, M16b 8 × 80 19:01–19:10, at rest,
+  none invalid; then a diagnostic of four runs of 40 (`d17`). Rule S3.
+- **Result,** unprompted text, median / p90 ms:
+
+  | State | Firefox | `frame_rate` 0 | Chromium |
+  |---|---|---|---|
+  | none (weather off) | 11.9 / 15.4, 11.8 / 15.7 | 12.2 / 14.7, 12.3 / 14.4 | 14.5 / 19.4, 15.0 / 19.9 |
+  | `rafworker` | 11.8 / 14.6, 11.5 / 14.8 | 11.7 / 13.2, 11.8 / 14.9 | 14.0 / 19.8, 14.1 / 19.1 |
+  | `rafworker:canvas` | 11.7 / 14.1, 11.6 / 14.8 | 11.9 / 14.3, 11.5 / 13.5 | |
+  | `rafworker:draw` | 11.8 / 14.6, 11.8 / 16.6 | 11.7 / 13.7, 11.6 / 13.9 | |
+  | `rafworker:own` | 12.1 / 14.5, 11.5 / 14.0 | 11.8 / 13.5, 11.7 / 13.7 | 13.9 / 18.3, 14.6 / 20.3 |
+  | weather on, `wx-cap:1` | 10.2 / 28.4, 10.4 / 22.5 | 9.9 / 11.9, 9.8 / 11.8 | |
+  | weather on, `wx-cap:0.2` | **10.2 / 14.9, 9.9 / 13.3** | 9.8 / 12.2, 10.1 / 11.8 | |
+
+- **Verdict (before review):**
+  - **The rAF loop is not it** (prediction wrong): every `rafworker`
+    state is within 0.5 ms of none in all three browsers. Closed.
+  - **The weather on and all but still (a picture every five seconds)
+    is the best state measured for default Firefox on `balanced`:
+    10.0 / 14, 2 ms sooner than with the weather off and without the
+    weather's slow tenth** (28–30 as it is, 22–28 at one a second).
+  - **Why, as far as the dumps show** (`review/scripts/s94-seq.mjs`):
+    with the weather's layers on the page every reply gives two
+    commits: one that damages the content area only (below the
+    browser's own bar), 10 ms after the reply, and one of the whole
+    window 20–25 ms later (10 ms later with `frame_rate` 0). With the
+    weather off there is one commit, of the whole window, at 12 ms.
+    The page's own DOM mark is no sooner (4.0–4.6 against 3.9 ms), so
+    this is not a machine kept awake: the picture leaves 2 ms sooner
+    after the same DOM write. A reply of text only (no Char.Vitals)
+    gives the same pair, so the second commit is not the vitals'.
+  - **The open question for the review:** that the first, content-area
+    commit holds the text. For: it follows the text's DOM write by
+    5–6 ms in a reply where nothing else changes and the weather draws
+    nothing. Against: no pixels were read, and the map's canvas once
+    made a first commit without the text (ADR 0190). This also bears on
+    stage 93's weather rows (same rule). A screen capture with times
+    would settle it; the bench has none.
+  - So "the weather makes text sooner" (stage 93) has two parts: its
+    layers on the page (2 ms, this block), and with `frame_rate` 0
+    nothing more from its drawing (9.6–10.1 at every rate).
 
 ## Tasks
 
