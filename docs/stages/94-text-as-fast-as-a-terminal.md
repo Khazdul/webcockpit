@@ -531,6 +531,32 @@ kernel drops the bound when the file is closed.
   (`rafworker`, with and without a canvas, drawing or not), and the
   weather at one picture every five seconds.
 
+### M16, 2026-12-05: what in the weather's worker keeps the path warm
+
+- **Facts from the code** (trial agent): the weather draws with 2D
+  canvases only. No message goes to its worker per line or per
+  Char.Vitals, and the lift to 12 a second on a message lasts one frame:
+  the guess under M15 was wrong, and the "7–10 a second" of a quiet sky
+  is not explained. `wx-cap` draws the time it skipped in steps of a
+  quarter second and presents the last, so at one picture a second the
+  worker does about four full-page draws in a row once a second: a
+  second suspect beside the rAF loop.
+- **Trial flags** (`trial/94` 3d30f3f4), weather off: `rafworker` (a
+  worker with a bare rAF loop, 60 callbacks a second, no canvas);
+  `rafworker:canvas` (it also owns the OffscreenCanvas of an invisible
+  1 px placeholder, never drawn); `rafworker:draw` (one pixel drawn into
+  that per frame); `rafworker:own` (a 64 px canvas of its own, drawn
+  into per frame, shown nowhere). And the weather on at `wx-cap:1` and
+  `wx-cap:0.2` (a picture every five seconds).
+- **Block:** unprompted text, Firefox and `frame_rate` 0 with all seven
+  states and none; Chromium none, `rafworker`, `rafworker:own`. Two
+  rounds of 80. Rule S3.
+- **Predictions:** the rAF loop is it: every `rafworker` state gives
+  Firefox 10–10.5 / 15–16 and `frame_rate` 0 9.7–10.2 (2 ms, and no
+  slow tenth because nothing paints), at under +1 W; `wx-cap:0.2`
+  10 / 15–17 in Firefox; Chromium nothing. The risk: a worker's rAF may
+  put default Firefox on the screen's rhythm (then 20 and more).
+
 ## Tasks
 
 - [x] Plan the blocks, write predictions (per block, in the log below)
