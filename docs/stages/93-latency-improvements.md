@@ -69,8 +69,8 @@ Ideas 1, 2, 4, 7 and 11 follow in the order the data gives.
 - [x] M4: the map without the placeholder canvas; idea 12's probe
 - [x] M5: `map-2d` when the map moves, three browsers, both scenes
 - [x] Method review (`review/r3-method.md`); M6 for its required runs
-- [ ] Build what held (tests, ADR)
-- [ ] M6: final check
+- [x] Build what held (tests, ADR 0190)
+- [x] M7: final check, on a machine at rest
 - [ ] `webcockpit-ideas.md` current; README section for stage 93
 
 ## Trial log
@@ -439,6 +439,62 @@ base rows say whether the load moved anything.
 6. The report and About rewritten by a build agent; PNG charts; a reader
    review and a claims check.
 7. Session log, handover.
+
+### M7, 2026-12-05 01:10–01:48: the built change, on a machine at rest
+
+Third start (the second ran with the owner at the keyboard on another
+workspace, the windows at half width: `m7-aborted2/`, not used; the series
+now marks a run invalid when workspace 9 is not the active one). 30 runs,
+none invalid, all on workspace 9, the owner's Firefox closed.
+`dist-built` (main 6bbfba81) against `dist-base`, one shuffled series.
+
+- **The machine was not the same machine.** Package power per run: M1–M6
+  25.8–29.9 W (the owner's tab), M7 4.1 W. On the machine at rest every
+  browser figure is about 5 ms higher, kitty's about 1 ms:
+
+  | Still page, unprompted, text only | with the 30 W load (M1–M6) | at rest (M7) |
+  |---|---|---|
+  | Firefox, before the change | 26.3 / 27.2 | 31.8 / 35.2, 31.5 / 35.3 |
+  | Firefox, the change | 6.8 / 7.7 | (run lost), 12.2 / 14.2 |
+  | Firefox `frame_rate` 0, the change | 7.3 / 8.2 | 11.8 / 14.7, 11.8 / 13.5 |
+  | Chromium, the change | 9.5–10.0 / 13.6 | 14.6 / 18.8, 14.3 / 20.4 |
+  | kitty + tt++ | 5.8–6.8 / 10–11 | 7.5 / 11.4, 7.1 / 11.3 |
+
+  The at-rest figures are the afternoon's (round 3: 31.3, 11.7, 14.4,
+  kitty 7.4), which were laid to the dev server; they were the quiet
+  machine. A busy processor core keeps the machine awake (governor
+  `powersave`, `balance_performance`, profile `balanced`), and a browser's
+  reply crosses several processes and threads that each have to wake.
+- **Result at rest,** reply → the commit with the text, median / p90,
+  round 1, round 2:
+
+  | Scene | | Firefox | Firefox `frame_rate` 0 | Chromium |
+  |---|---|---|---|---|
+  | Unprompted, text only | before | 31.8 / 35.2, 31.5 / 35.3 | | |
+  | | built | (lost), 12.2 / 14.2 | 11.8 / 14.7, 11.8 / 13.5 | 14.6 / 18.8, 14.3 / 20.4 |
+  | Unprompted, map moves | before | 32.2 / 35.2, 32.5 / 35.5 | 13.4 / 14.8, 13.3 / 16.1 | 15.9 / 21.9, 16.0 / 21.3 |
+  | | built | 12.1 / 15.3, 12.2 / 15.6 | 12.7 / 15.6, 13.0 / 15.6 | 14.5 / 19.6, 13.7 / 20.1 |
+  | Unprompted, blink on | built | 12.3 / 26.0, 12.3 / 22.1 | | |
+  | After a command (rule S2) | built | 26.3 / 34.8, 25.4 / 35.6 | 14.4 / 16.4, 14.6 / 16.8 | 22.9 / 36.0, 21.9 / 32.8 |
+
+  kitty + tt++: 7.5 / 11.4, 7.1 / 11.3. The map canvas read back drawn in
+  every built run (Firefox and Chromium, DPR 2).
+- **Verdict:**
+  - The built change does what the trial did: default Firefox 31.7 → 12.2
+    for unprompted text on a still page, with or without the map moving
+    (a gain of 19.5 ms, the same as under load: 26.3 → 6.8).
+  - **"Level with kitty" does not hold on a machine at rest.** Default
+    Firefox with the change is 12.2 against kitty's 7.3: 5 ms behind in
+    the median, 3–4 in the slow tenth. `frame_rate` 0 is 11.8, no better
+    than default Firefox on a still page now; after a command it is 14.5
+    against 26 (and kitty about 7).
+  - Every claim of M1–M6 about a difference between two states stands
+    (the load was there for both states). Every absolute figure of M1–M6,
+    and every comparison with kitty, is for a machine kept awake by other
+    work, and is 5 ms too good for a machine doing nothing else.
+  - A new lead: what keeps the machine awake is worth 5 ms to a browser.
+    The power profile (`performance`) is the obvious thing to measure;
+    M9 does.
 
 ## Dead ends (do not try again)
 
