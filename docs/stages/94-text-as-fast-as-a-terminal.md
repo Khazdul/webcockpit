@@ -434,6 +434,68 @@ kernel drops the bound when the file is closed.
   - Chromium: its 8 ms between unprompted (14) and after a command (22)
     may be the echo's frame in the way: macro key with `defer` 14–16,
     with the burst 9–10; typed 20–22.
+- **Runs:** M14a 24 × 80 16:36–17:03, M14b 28 × 80 17:03–17:35, at rest,
+  none invalid; every macro run shows 80 macros run and, with the flag,
+  80 writes held and 80 let go by the reply (typed: 160 and 160).
+- **Result,** plain text after a command (S2), median / p90 ms:
+
+  | State | Firefox, typed | Firefox, macro key | `frame_rate` 0, typed | `frame_rate` 0, macro | Chromium, typed | Chromium, macro |
+  |---|---|---|---|---|---|---|
+  | none | 25.3 / 32.6, 25.1 / 33.9 | 24.2 / 31.5, 21.0 / 30.0 | 13.6 / 16.9, 13.3 / 16.6 | 12.7 / 16.3, 14.3 / 16.5 | 24.2 / 35.6, 21.0 / 34.1 | 22.3 / 32.6, 22.9 / 34.8 |
+  | `defer-send-paint` | 22.5 / 30.9, 21.2 / 30.6 | **12.6 / 16.8, 13.0 / 16.2** | 15.0 / 17.1, 14.0 / 16.4 | 12.9 / 16.2, 13.5 / 16.1 | 20.0 / 31.2, 18.7 / 29.7 | **17.0 / 22.3, 17.0 / 25.8** |
+  | `defer-echo` | 26.0 / 35.2, 26.9 / 36.4 | 12.6 / 17.2, 12.9 / 16.6 | | | | |
+  | `defer-line` | 23.5 / 34.2, 26.5 / 35.8 | 22.2 / 30.1, 23.1 / 31.7 | | | | |
+  | `defer-send-paint` + burst on a key | **14.8 / 22.6, 14.2 / 22.4** | **7.1 / 9.9, 6.9 / 10.0** | 7.0 / 8.6, 7.1 / 9.3 | 6.8 / 8.5, 7.0 / 8.9 | 11.7 / 22.1, 10.9 / 20.5 | 9.7 / 15.4, 10.1 / 16.7 |
+
+  tt++ through MMapper after a command: 7.9, 7.7, 8.9, 8.4 / 12.4–12.9.
+- **Verdict (before review):**
+  - **A macro key in default Firefox: 21–24 → 12.6–13.0** when the echo
+    waits for the reply's paint (slow tenth 30–31 → 16–17): the still
+    page's figure, as predicted. The echo alone is the paint that
+    matters there. With the burst too: **7.0 / 10**, ahead of tt++
+    through MMapper (7.7–8.9 / 12.4–12.9).
+  - **Typed in default Firefox:** the deferral alone gives 3–4 ms
+    (21.2–22.5 against 25; predicted none), and neither part alone
+    gives anything. With the burst 14.2–14.8 / 22.5 (predicted 20–22:
+    too high); the burst alone gave 21–22 in M13b. So the two together
+    do what neither does alone: 25 → 14.5.
+  - `frame_rate` 0: the deferral changes nothing, as predicted.
+  - **Chromium gains too:** macro key 22.6 → 17.0 (slow tenth 33 → 24),
+    with the burst 9.9 / 16; typed 22.6 → 19.4, with the burst 11.3.
+    Predicted 14–16 for the macro key: 1–3 ms too low.
+  - The price of the deferral is on the screen: the echo of the
+    player's own command appears with the reply, not at the key (after
+    250 ms at the latest in the trial). On a round trip of 50 ms that is
+    50 ms. The owner's decision.
+
+### M15, 2026-12-05: the weather (lead 5)
+
+- **How its rate is set** (code survey, `main`): the weather's worker
+  runs its own rAF at the fastest busy module's rate: 3 a second on a
+  settled clear day, 12 slow, 30 rain, 60 for birds and insects
+  (`daylife.ts:52`), a shooting star, snow, lightning. **Any message
+  from the page to the worker lifts the loop to 12 a second at once**
+  (`src/weather/worker/engine.ts:476`) until the next draw: probably
+  the "7–10 a second while replies come" of stage 93 (every Char.Vitals
+  is passed on). Its two canvases are placeholders of the worker's
+  OffscreenCanvas, as the map's was.
+- **Trial flags:** `wx-cap:N` (never more than N pictures a second;
+  motion keeps real time), `wx-hold:MS` (no picture within MS ms after
+  a WebSocket message or a key).
+- **Block:** weather on (clear day), unprompted text, Firefox,
+  `frame_rate` 0, Chromium; states none, weather off, `wx-cap:3`,
+  `wx-cap:1`, `wx-hold:400` (in the bench, a reply every 300–600 ms,
+  that is a weather that hardly draws at all: the most there is to
+  gain). Two rounds of 80. Read with rule S3 (3.6 ms; Chromium 3.8).
+- **Predictions (S3):**
+  - Firefox: none 14.5–15 / 26–28; off 12 / 15; `wx-cap:3` 13.5–14.5 /
+    24–27 (three pictures a second still leave it on the screen's rhythm
+    60 % of the time); `wx-cap:1` 12.5–13 / 20–26; `wx-hold:400`
+    12–12.5 / 15–16.
+  - `frame_rate` 0: none 9.5–10; `wx-cap:3` 10.5–11.5; `wx-cap:1` and
+    `wx-hold` 11.5–12 (the less it draws the less it keeps the machine
+    awake).
+  - Chromium: all within 1 ms of 14.5.
 
 ## Tasks
 

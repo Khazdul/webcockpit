@@ -24,7 +24,8 @@ for r in ${ROUNDS:-1 2}; do
   for c in ${CLIENTS:-firefox chromium}; do
     case $c in firefox) pref="WC_PREFS=$AUTO_FF}";; firefox0) pref="WC_PREFS=$AUTO_FF,\"layout.frame_rate\":0}";; chromium) pref="WC_CHROMIUM_ARGS=--autoplay-policy=no-user-gesture-required";; esac
     for cand in ${CANDS:-none spin:1 spin:2 duty:1000:2000 duty:200:1000 tick:1000 tick:250 audio worklet mainping:1000 mainping:250}; do
-      t=; [ "$cand" = none ] || t="~WC_TRIAL=$cand"
+      # `wxoff`: no flag, the weather off (the reference inside a weather block, WEATHER=on).
+      t=; case $cand in none) ;; wxoff) t="~WC_WEATHER=off";; *) t="~WC_TRIAL=$cand";; esac
       for sc in ${SCENES:-u}; do
         case $sc in u) kv="WC_GMCP=vitals";; c) kv="WC_GMCP=vitals~$CMD";; m) kv="WC_GMCP=1";; cm) kv="WC_GMCP=1~$CMD";; k) kv="WC_GMCP=vitals~${CMD%~WC_KEYS=*}~WC_KEYS=wtype-macro~WC_MACRO=1";; esac
         entries+=("$c|$sc $cand|all-on|$B~$kv~$pref$t")
