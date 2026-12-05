@@ -1,6 +1,6 @@
 # Stage 93: Improve the response time
 
-**Status: In progress** (started 2026-12-04).
+**Status: Owner testing** (2026-12-05). ADR 0190, 0191, 0192.
 
 ## Goal
 
@@ -71,7 +71,17 @@ Ideas 1, 2, 4, 7 and 11 follow in the order the data gives.
 - [x] Method review (`review/r3-method.md`); M6 for its required runs
 - [x] Build what held (tests, ADR 0190)
 - [x] M7: final check, on a machine at rest
-- [ ] `webcockpit-ideas.md` current; README section for stage 93
+- [x] `webcockpit-ideas.md` current; README section for stage 93
+- [x] The survey of what paints at rest; ADR 0191 built (blink off by
+      default, the ring and the stones in coarse steps)
+- [x] M8: tt++ and Mudlet through MMapper
+- [x] M9: the page's states on the final build; M10: the power profile
+- [x] Method review of M7–M10 (`review/r4-method.md`)
+- [x] Full e2e on `main` (2395 passed; 13 failed under load, 11 passed
+      alone, 2 were one old test of the ring, adapted)
+- [x] The report rewritten from the reviewed numbers, charts as PNG,
+      About's section (ADR 0192)
+- [ ] The owner's testing and decisions
 
 ## Trial log
 
@@ -729,6 +739,43 @@ accepted. What changes in the verdicts above:
 
 ## Test guide (owner)
 
-Written when something has been built.
+Nothing is pushed or released. Restart the dev server on 5173 first (it
+keeps the version it was started with).
+
+1. **The map in Firefox and in a real Chromium window** (ADR 0190: its
+   frames now pass through a 2D canvas). Drag it, zoom it, walk a few
+   rooms, resize the pane and the window, switch the look. Wanted: is
+   dragging as smooth as before, does the map trail the pointer or a
+   step visibly (its own picture now comes about 25 ms after the text,
+   about 48 in default Firefox; before 8), any flicker or blank frame at
+   a resize?
+2. **The caret** stands still by default, for you too (your stored
+   setting is moved to off once). Settings → Text input → Cursor blink
+   turns it on again and it stays on. Wanted: is a steady beam what you
+   meant by "bar utan blink", or did you mean another caret shape?
+3. **The clock's ring** in the menu bar now moves in steps of half a
+   pixel, and the stones' bars on the Character card too. Wanted: does
+   either look different to you?
+4. **The report**: `http://localhost:5173/latency.html`, on the computer
+   and the phone, and About → `R`. The charts are also PNG files in
+   `public/latency/` for sharing. Wanted: tone, length, whether the
+   charts say what you want the community to see, and the product name
+   (the report says "MUME Cockpit"; the rest of About says WebCockpit).
+5. **The power profile**, if you want to feel it: `powerprofilesctl set
+   performance` while playing, `balanced` afterwards.
+
+Decisions that are yours:
+
+- Publish the report and the About section, or hold them.
+- The power profile is the largest gain found (12 → 6 ms). Should the
+  next stage try to get it from the page itself (keep the machine awake
+  while a session is live, at 1.5–2.5 W)?
+- The weather stays on by default (your decision); in default Firefox
+  it costs the slow tenth (26 against 15 ms). A "fast text" preset?
+- The group pane's bars animate 0.4 s after every change (not measured;
+  visible if removed).
+- Rename About to MUME Cockpit throughout?
+- The Firefox finding (a worker's canvas delays the page's pictures by a
+  refresh) looks worth reporting upstream.
 
 ## Feedback
