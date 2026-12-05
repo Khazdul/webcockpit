@@ -26,11 +26,18 @@ for r in ${ROUNDS:-1 2}; do
     # PAIRS="scene|candidate ...": those combinations only (instead of every candidate in every scene).
     for pair in ${PAIRS:-$(for cand in ${CANDS:-none spin:1 spin:2 duty:1000:2000 duty:200:1000 tick:1000 tick:250 audio worklet mainping:1000 mainping:250}; do for sc in ${SCENES:-u}; do echo "$sc|$cand"; done; done)}; do
       cand=${pair#*|}
+      # Prefixes for the review's check F1 (r5): `strip+` moves the weather's canvases to an 8 px strip at the right edge
+      # (off the output pane); `ap+` lets MozAfterPaint reach the page (the bench stores it in marks.paint).
+      x=; xp=$pref
+      while :; do case $cand in
+        strip+*) cand=${cand#strip+}; x="$x~WC_CSS=.wc-weather-layer{left:auto!important;width:8px!important}";;
+        ap+*) cand=${cand#ap+}; case $c in chromium) ;; *) xp="${pref%\}},\"dom.send_after_paint_to_content\":true}";; esac;;
+        *) break;; esac; done
       # `wxoff`: no flag, the weather off (the reference inside a weather block, WEATHER=on).
       t=; case $cand in none) ;; wxoff) t="~WC_WEATHER=off";; wxon+*) t="~WC_WEATHER=on~WC_TRIAL=${cand#wxon+}";; *) t="~WC_TRIAL=$cand";; esac
       for sc in ${pair%%|*}; do
         case $sc in u) kv="WC_GMCP=vitals";; t) kv="WC_NOGMCP=1";; c) kv="WC_GMCP=vitals~$CMD";; m) kv="WC_GMCP=1";; cm) kv="WC_GMCP=1~$CMD";; k) kv="WC_GMCP=vitals~${CMD%~WC_KEYS=*}~WC_KEYS=wtype-macro~WC_MACRO=1";; esac
-        entries+=("$c|$sc $cand|all-on|$B~$kv~$pref$t")
+        entries+=("$c|$sc ${pair#*|}|all-on|$B~$kv~$xp$t$x")
       done
     done
   done

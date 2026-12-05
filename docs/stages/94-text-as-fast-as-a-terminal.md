@@ -470,6 +470,10 @@ kernel drops the bound when the file is closed.
 
 ### M15, 2026-12-05: the weather (lead 5)
 
+> **Corrected after review (M19 below):** the weather-on figures here
+> are by rule S3, which took a commit that does not hold the text.
+> Read them with M19's table; the weather-off figures stand.
+
 - **How its rate is set** (code survey, `main`): the weather's worker
   runs its own rAF at the fastest busy module's rate: 3 a second on a
   settled clear day, 12 slow, 30 rain, 60 for birds and insects
@@ -532,6 +536,10 @@ kernel drops the bound when the file is closed.
   weather at one picture every five seconds.
 
 ### M16, 2026-12-05: what in the weather's worker keeps the path warm
+
+> **Corrected after review (M19 below):** the weather-on figures here
+> are by rule S3, which took a commit that does not hold the text.
+> Read them with M19's table; the weather-off figures stand.
 
 - **Facts from the code** (trial agent): the weather draws with 2D
   canvases only. No message goes to its worker per line or per
@@ -599,6 +607,10 @@ kernel drops the bound when the file is closed.
     nothing more from its drawing (9.6–10.1 at every rate).
 
 ### M17, 2026-12-05: the candidates together, every scene (the owner's decision material)
+
+> **Corrected after review (M19 below):** the weather-on figures here
+> are by rule S3, which took a commit that does not hold the text.
+> Read them with M19's table; the weather-off figures stand.
 
 - **States** on the trial build, profile `balanced`, weather off:
   none; **P** = `defer-send-paint` + `burst:key:300:1000:2000` (the
@@ -770,6 +782,87 @@ main thread before the swap 1.2 / 6.7; swap → `wl_surface.commit` 1.0.
     0191 wanted for a page at rest: worth building for that alone.
   - Firefox: nothing slower with all four (12.0 against 12.05; 25.2
     against 24.4 after a command, inside the spread).
+
+### M19, 2026-12-05: which commit holds the text with the weather on (the review's F1)
+
+The review (`notes/research/latency/review/r5-method.md`, F1) found
+that with the weather on every reply has exactly one whole-window
+commit, 33–35 ms after the reply when the sky is capped, and that the
+content-area commit at 10 ms may be the canvases' early composite (ADR
+0190's mechanism), not the text. Its two checks, default Firefox,
+weather on with `wx-cap:0.2`, unprompted text, 80 replies each, about
+7 minutes:
+
+- `strip+`: the weather's two canvases narrowed to 8 px at the right
+  edge (`WC_CSS`), off the output pane.
+- `ap+`: `dom.send_after_paint_to_content`, so the bench's
+  `MozAfterPaint` listener records the page's paint events; weather
+  off with the pref as the control of the readout.
+- **Prediction** (written before the run): the text is in the
+  whole-window commit. With the strip the early commit's damage no
+  longer reaches the pane (or the commit is gone) and S3 reads 30–35;
+  the paint event covering the pane falls after the whole-window
+  commit, and with the weather off after the 12 ms one.
+
+- **Run:** 22:08–22:14, 6 runs of 80, none invalid. Rule W = the first
+  whole-window commit at least 3.6 ms after the DOM mark
+  (`review/scripts/r5/wrule.mjs`).
+
+  | State | S3 | rule W |
+  |---|---|---|
+  | weather off | 12.0 / 14.4 | 12.0 / 14.5 |
+  | weather off, paint pref | 11.7 / 14.8 | 11.6 / 14.8 |
+  | `wx-cap:0.2` | 9.9 / 14.5 | 33.9 / 38.6 |
+  | `wx-cap:0.2`, paint pref | 10.0 / 18.7 | 31.4 / 38.0 |
+  | `wx-cap:0.2`, canvases in the strip | **33.1 / 37.0** | 33.1 / 37.0 |
+
+- **Verdict: the prediction held; the text is in the whole-window
+  commit.** With the canvases off the pane no commit touches the pane
+  until 33 ms. The early commit is the canvases' own composite. The
+  paint pref gave no events (`marks.paint` empty): no second readout.
+- **What this overturns** (rule S3 took the early commit):
+  - Default Firefox with the weather on shows unprompted text at
+    **23–24 / 32–34**, not 13–15 (M15, M17w); with the sky capped it is
+    later, not sooner (30–35): a cold compositor each time. "The best
+    state", "the layers give 2 ms" and "three a second is the worst
+    rate" in M15–M17 are withdrawn. Nothing about capping is built.
+  - With `frame_rate` 0 the weather costs 8–9 ms (19.7–21.1 against
+    12), it does not help.
+  - Macro key with P, weather on: 14.9–15.3 / 23–24, not 7.8–10.2.
+  - Stage 93's reviewed weather rows (r4) are 5–10 ms too low in
+    Firefox; the review lists them. The report's data must follow.
+  - The weather-off rows of both stages are not affected (one covering
+    commit per reply).
+  - So the default page (weather on) pays the delay ADR 0190 removed
+    for the map: about 11 ms of every reply in default Firefox. Next:
+    the weather's frames through the page (`wx-page`, M20).
+
+### The method review (r5), 2026-12-05
+
+`notes/research/latency/review/r5-method.md`; the reviewer's scripts in
+`review/scripts/r5/`. Verdicts: M11 holds (deep idle is shown not to be
+it; "frequency" is by elimination). M12/M13 hold: the threshold is a
+worker busy 30–40 % by the run's CPU column (my "45 % of a core"
+counted the page's own work); 2.5 J per command measured for a one-key
+command. M14 holds (one paint carries echo and reply). M18 holds. No
+invalid run, no drift, no order effect. Corrections taken:
+
+- **F1, the weather:** above (M19).
+- **F2, isolation:** every trial run was on a cross-origin isolated
+  page (`vite preview`); the deployed site is not, and there the
+  worker sleeps by `setTimeout`, not `Atomics.wait`. P and P+ are not
+  shown for the site until that path is measured (M20).
+- **F3, M17's reading:** against tt++ through MMapper pooled over the
+  day's runs (7.8 text, 8.4 after a command; one run of 80 is
+  ±1.5 ms): with P the macro key is ahead in Firefox and `frame_rate`
+  0 only (Chromium 1–1.5 behind); default Firefox is behind in both
+  typed scenes (text 14 against 8.4, room 14.5 against 11.6–12.9);
+  Chromium is 3–4 behind after a typed command, 2 behind on the macro
+  key with P+, 1.4 behind for unprompted text, level or ahead for
+  rooms. The table is for the weather off.
+- Smaller: M11's `bal` rows drew 2.4–4.6 W; Mudlet is 0.9 ms later
+  with `bal-c1`; block times in this log are the plan's, off by up to
+  20 minutes; two M14a runs had 2 W of other load.
 
 ## Tasks
 
