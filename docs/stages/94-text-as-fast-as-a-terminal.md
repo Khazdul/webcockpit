@@ -1,7 +1,7 @@
 # Stage 94: Text as fast as a terminal
 
-**Status: Planned** (written 2026-12-05 as the handoff from stage 93; not
-started).
+**Status: In progress** (planned 2026-12-05 as the handoff from stage 93;
+started the same day).
 
 ## Goal
 
@@ -162,9 +162,51 @@ after in the same scene, two runs per state in alternating order.
   configuration and never touches the owner's.
 - Trial flags of stage 93: branch `trial/93-map` (never merge).
 
+## Trial log
+
+Dumps and builds of this stage: `~/.cache/webcockpit-latency/s94/` (the
+series run with `S93=…/s94`; `dist-final` stays in `s93/`). Blocks
+continue stage 93's numbering.
+
+**No root on the machine** (sudo asks for a password), so the idle
+states' `disable` files and `energy_performance_preference` cannot be
+written. Used instead: `/dev/cpu_dma_latency` (PM QoS, writable for the
+group `audio`): a bound of 100 µs shuts out C6, C8 and C10 (exit latency
+170–230 µs) and leaves C1E; 0 shuts out every idle state. Checked on the
+idle counters: with 100 no processor entered C6 or deeper in 4 s and the
+package drew 4.5 W (3.1–3.6 free); with 0 nothing but polling, 52.7 W.
+The power profile (`powerprofilesctl`) changes EPP only on this machine
+(governor `powersave` in both), so profile = "EPP alone". The series lib
+has `plan_dma <µs|free>`; the holder ends with the series' shell and the
+kernel drops the bound when the file is closed.
+
+### M11, 2026-12-05: the mechanism, and the target under `performance`
+
+- **Question:** is the `performance` profile's gain the idle states or
+  the frequency, and do tt++ and Mudlet through MMapper gain as much?
+- **States:** `bal`, `bal-c1` (balanced, no state deeper than C1E),
+  `perf`, `perf-c1`, each twice with eight runs (Firefox unprompted,
+  `frame_rate` 0 after a command, Chromium unprompted and after a
+  command, tt++ through MMapper unprompted, after a command and with
+  rooms, Mudlet through MMapper); `bal-poll` (no idle state at all) twice
+  with four runs and a short `bal` between. `series-94-m11.sh`.
+- **Predictions:**
+  - The deep idle states are a small part: `bal-c1` is 0.5–1.5 ms sooner
+    than `bal` for the browsers (a reply wakes a handful of threads, at
+    0.2 ms each), 0–0.5 for the terminals. Most of the 6 ms is the
+    frequency (EPP): `perf-c1` equals `perf` within 0.5 ms.
+  - `bal-poll` is as fast as `perf` or 0.5 ms faster (polling processors
+    look busy, so the frequency goes up as well: it cannot tell the two
+    apart; `bal-c1` is the clean control).
+  - Under `perf`: tt++ through MMapper 1–2 ms sooner for plain text
+    (kitty's own timer is most of its time), 2–3 ms for a room
+    (MMapper's parsing gains); Mudlet through MMapper 1–2 ms. So the
+    browsers close 4–5 ms of the gap on `perf`, and Firefox unprompted
+    is within 1 ms of tt++ through MMapper there.
+
 ## Tasks
 
-- [ ] Plan the blocks, write predictions
+- [x] Plan the blocks, write predictions (per block, in the log below)
 - [ ] Lead 1: the mechanism (C-states, EPP) and the page's keep-awake
 - [ ] Lead 3: the target under `performance` (terminals through MMapper)
 - [ ] Lead 4: after a command in default Firefox
