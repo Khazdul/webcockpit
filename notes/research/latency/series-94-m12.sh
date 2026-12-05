@@ -23,15 +23,18 @@ for r in ${ROUNDS:-1 2}; do
   entries=()
   for c in ${CLIENTS:-firefox chromium}; do
     case $c in firefox) pref="WC_PREFS=$AUTO_FF}";; firefox0) pref="WC_PREFS=$AUTO_FF,\"layout.frame_rate\":0}";; chromium) pref="WC_CHROMIUM_ARGS=--autoplay-policy=no-user-gesture-required";; esac
-    for cand in ${CANDS:-none spin:1 spin:2 duty:1000:2000 duty:200:1000 tick:1000 tick:250 audio worklet mainping:1000 mainping:250}; do
+    # PAIRS="scene|candidate ...": those combinations only (instead of every candidate in every scene).
+    for pair in ${PAIRS:-$(for cand in ${CANDS:-none spin:1 spin:2 duty:1000:2000 duty:200:1000 tick:1000 tick:250 audio worklet mainping:1000 mainping:250}; do for sc in ${SCENES:-u}; do echo "$sc|$cand"; done; done)}; do
+      cand=${pair#*|}
       # `wxoff`: no flag, the weather off (the reference inside a weather block, WEATHER=on).
       t=; case $cand in none) ;; wxoff) t="~WC_WEATHER=off";; wxon+*) t="~WC_WEATHER=on~WC_TRIAL=${cand#wxon+}";; *) t="~WC_TRIAL=$cand";; esac
-      for sc in ${SCENES:-u}; do
+      for sc in ${pair%%|*}; do
         case $sc in u) kv="WC_GMCP=vitals";; t) kv="WC_NOGMCP=1";; c) kv="WC_GMCP=vitals~$CMD";; m) kv="WC_GMCP=1";; cm) kv="WC_GMCP=1~$CMD";; k) kv="WC_GMCP=vitals~${CMD%~WC_KEYS=*}~WC_KEYS=wtype-macro~WC_MACRO=1";; esac
         entries+=("$c|$sc $cand|all-on|$B~$kv~$pref$t")
       done
     done
   done
+  [ -z "$PAIRS" ] || SCENES=$(for pair in $PAIRS; do echo "${pair%%|*}"; done | sort -u | tr '\n' ' ')
   entries+=("kitty|u mmapper|-|WC_MMAPPER=1")
   case " ${SCENES:-u} " in *" c "*) entries+=("kitty|c mmapper|-|WC_MMAPPER=1~$CMD");; esac
   case " ${SCENES:-u} " in *" m "*) entries+=("kitty|u mmapper rooms|-|WC_MMAPPER=1~WC_MMAPPER_ROOMS=1");; esac

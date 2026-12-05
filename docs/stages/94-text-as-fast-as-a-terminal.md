@@ -598,6 +598,26 @@ kernel drops the bound when the file is closed.
     layers on the page (2 ms, this block), and with `frame_rate` 0
     nothing more from its drawing (9.6–10.1 at every rate).
 
+### M17, 2026-12-05: the candidates together, every scene (the owner's decision material)
+
+- **States** on the trial build, profile `balanced`, weather off:
+  none; **P** = `defer-send-paint` + `burst:key:300:1000:2000` (the
+  echo with the reply; half busy from a key until 0.3 s after it);
+  **P+** = P and `duty:500:1000` (half busy all the time).
+- **Scenes:** unprompted text (`u`) and room (`m`), typed command with
+  text (`c`) and with a room (`cm`), macro key (`k`). none in all five;
+  P in `c`, `k`, `cm`; P+ in `u`, `m`, `k`. Firefox, `frame_rate` 0,
+  Chromium; tt++ through MMapper in the four terminal scenes. Two rounds
+  of 80. Then M17w, default Firefox with the weather on: none (`u`,
+  `k`), P (`k`), `wx-cap:0.2` (`u`), `wx-cap:0.2` with P (`k`).
+- **Predictions:** the figures of M12–M16 again within 1 ms. New cells:
+  a room after a command without anything, `frame_rate` 0 14–16,
+  Chromium 22–24; with P: Firefox 14–17, `frame_rate` 0 7–8.5, Chromium
+  11–13. P+ unprompted: Firefox and `frame_rate` 0 6.3–7 (text), 7–8
+  (room), Chromium 9.5–11. Weather on: macro key with P 8–11 typical
+  and a slow tenth over 20 (the sky's pictures); with `wx-cap:0.2` too
+  6–7 / 10.
+
 ## Tasks
 
 - [x] Plan the blocks, write predictions (per block, in the log below)
