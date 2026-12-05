@@ -186,14 +186,20 @@ export { LEGACY_APPEARANCE };
 /** The settings version whose stored Steel input colour is a choice, not the old default (ADR 0035). */
 const INPUT_COLOR_SWITCH_VERSION = 6;
 
+/** The settings version whose stored caret blink is a choice, not the old default (ADR 0191). */
+const CURSOR_BLINK_OFF_VERSION = 13;
+
 /**
  * A complete, valid appearance from anything (see `LEGACY_APPEARANCE`).
  *
  * `fromVersion` is the version of the stored settings the appearance came
  * with. Before version 6 the input colour's default was Steel and it was
  * stored with every appearance, so a stored Steel moves to today's default
- * (Amber) once (ADR 0035, addendum "the one-time switch"). Without a
- * version (the localStorage mirror, a recording's VIEW) nothing is switched.
+ * (Amber) once (ADR 0035, addendum "the one-time switch"). Before version
+ * 13 the caret's blink was on by default and stored with every appearance,
+ * so it is turned off once, whatever is stored (ADR 0191); turned on at
+ * version 13 or newer it is a choice and stays. Without a version (the
+ * localStorage mirror, a recording's VIEW) nothing is switched.
  */
 export function migrateAppearance(raw: unknown, fromVersion = SETTINGS_VERSION): AppearanceSettings {
   const d = isObj(raw) ? { ...defaultSettings().appearance, ...LEGACY_APPEARANCE } : defaultSettings().appearance;
@@ -209,7 +215,7 @@ export function migrateAppearance(raw: unknown, fromVersion = SETTINGS_VERSION):
     bg: hex(a.bg, d.bg),
     ansi: d.ansi.map((c, i) => hex(ansiRaw[i], c)),
     cursorStyle: oneOf(a.cursorStyle, CURSOR_STYLES, d.cursorStyle),
-    cursorBlink: bool(a.cursorBlink, d.cursorBlink),
+    cursorBlink: fromVersion < CURSOR_BLINK_OFF_VERSION ? false : bool(a.cursorBlink, d.cursorBlink),
     inputColor:
       fromVersion < INPUT_COLOR_SWITCH_VERSION && a.inputColor === LEGACY_INPUT_COLOR ? DEFAULT_INPUT_COLOR : oneOf(a.inputColor, INPUT_COLOR_IDS, d.inputColor),
     boldBright: bool(a.boldBright, d.boldBright),

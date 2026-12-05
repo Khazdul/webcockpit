@@ -896,7 +896,12 @@ export function viewSnapshot(s: Readonly<Settings>): ViewSnapshot {
 //    for every record without it. The bump makes a v11 tab see a v12
 //    record as `newer` (ADR 0152) and leave it alone: it would drop the
 //    saved layouts and write the record back without them.
-export const SETTINGS_VERSION = 12;
+// 13: the caret does not blink by default (ADR 0191: a page at rest paints
+//    nothing): a stored v12 or older loads with `appearance.cursorBlink`
+//    off, once, whatever it says (the old default was stored with every
+//    appearance, so a stored `true` cannot be told from a choice). A `true`
+//    stored at v13 or newer is a choice and is kept.
+export const SETTINGS_VERSION = 13;
 
 /**
  * The appearance values that were the defaults before ADR 0078 (DejaVu
@@ -937,7 +942,8 @@ export function defaultSettings(): Settings {
       bg: DEFAULT_TERM_BG,
       ansi: DOS_PALETTE.slice(),
       cursorStyle: 'beam',
-      cursorBlink: true,
+      // Off (ADR 0191): a blinking caret repaints the page twice a second.
+      cursorBlink: false,
       inputColor: DEFAULT_INPUT_COLOR,
       boldBright: true,
     },

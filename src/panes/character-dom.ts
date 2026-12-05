@@ -401,8 +401,16 @@ export interface StoneClock {
   warnAt(): number;
 }
 
-/** A fill fraction in half-percent steps, so a long stone's bar is not written every second. */
-const fillOf = (f: number): string => (Math.round(Math.max(0, Math.min(1, f)) * 200) / 200).toFixed(3);
+/**
+ * A fill fraction in `steps` steps, rounded up (a running stone's bar is
+ * never empty), so a long stone's bar is not written every second. The
+ * steps are half a CSS px of the bar each (`fillSteps`): a finer step
+ * repaints the page for a change nobody can see (ADR 0191).
+ */
+export const fillOf = (f: number, steps: number): string => (Math.ceil(Math.max(0, Math.min(1, f)) * steps - 1e-9) / steps).toFixed(3);
+
+/** The steps of a stone's bar `px` CSS px wide: half a px each. */
+export const fillSteps = (px: number): number => Math.max(1, Math.round(px * 2));
 
 /** The `+n`'s and the list's time: the countdown, a charmie's minutes (`21m`, as the Spells pane), or `on`. */
 export function stoneClock(s: Stone, now: number, warnAt: number): string {
@@ -431,6 +439,12 @@ function stonesEl(doc: Document, clock: StoneClock) {
   const slots: Slot[] = [];
   let key = '';
   let used = 0;
+  /** The steps of a bar (`fillSteps` of the stone's width); half-percent steps until the card is laid out. */
+  let steps = 200;
+  /** The stones' width, CSS px (the bars are as wide): the next tick draws in its steps. */
+  const setSize = (px: number): void => {
+    steps = fillSteps(px);
+  };
 
   const slot = (i: number): Slot => {
     let s = slots[i];
@@ -554,7 +568,7 @@ function stonesEl(doc: Document, clock: StoneClock) {
       if (!s.stone) continue;
       const t = stoneTime(s.stone, now, warnAt);
       if (t.state === 'timed') timed = true;
-      setProp(s.fill, '--f', fillOf(t.fill));
+      setProp(s.fill, '--f', fillOf(t.fill, steps));
       setAttr(s.el, 'data-end', t.ending ? '' : null);
     }
     return timed;
@@ -576,7 +590,7 @@ function stonesEl(doc: Document, clock: StoneClock) {
     setTip(purse, purseTip(p, n), null, 'cc:purse');
   };
 
-  return { box, set, tick, setPurse, setArmed };
+  return { box, set, tick, setPurse, setArmed, setSize };
 }
 
 /**
@@ -1147,6 +1161,7 @@ export class CardDom {
     setAttr(this.vitals.box, 'data-form', l.foot.form);
     const k = l.scale;
     const st = area.stones;
+    this.stones.setSize(st.size);
     const vars: Record<string, string> = {
       '--k': String(Math.round(k * 1000) / 1000),
       '--name-px': px(left.namePx),
