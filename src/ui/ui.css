@@ -370,8 +370,12 @@ body {
   border-radius: 0;
   background: transparent;
   color: var(--term-echo, var(--term-fg));
-  /* The native caret cannot be a block or underline: .wc-caret replaces it. */
+  /* The native caret cannot be a block or underline: .wc-caret replaces it.
+   * Chromium blinks the native caret even when it is transparent (a 1 px
+   * wide frame every 600 ms on a page at rest): `manual` stops that
+   * (ADR 0193). Where the property is unknown the rule is dropped. */
   caret-color: transparent;
+  caret-animation: manual;
   font: inherit;
   letter-spacing: inherit;
   line-height: var(--cell-h);
