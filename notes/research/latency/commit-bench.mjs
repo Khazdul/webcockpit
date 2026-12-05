@@ -46,6 +46,13 @@
 // WC_MMAPPER_ROOMS=1 (with WC_MMAPPER): each reply is a room of a walk in Bree (map-demo.log) as MUME
 //   sends it in XML mode (<movement/>, <room><name>, <description>, <exits>, <prompt>) with GMCP
 //   Event.Moved, Room.Info and Char.Vitals, so MMapper parses a room and moves its map per reply.
+// WC_WEATHER=rain|heavy|snow|clouds|clear|indoors (browsers): the weather of every Char.Vitals the server sends
+//   (the login's and each reply's with WC_GMCP), which is what the page's weather effects follow
+//   (src/weather/signals.ts: ' ' clear, '~' clouds, "'" rain, '"' heavy rain, '*' snow, null indoors).
+//   Any other value (on, off) leaves the fixture's clear sky; the series lib reads the same variable for the setting.
+// WC_STONES=1 (browsers): a second after the connection the server sends four spell lines the timers know
+//   (sanctuary 270 s, bless 480 s, armour 1100 s, shield 1560 s; src/timers/data/affects.ts), so the
+//   Character card shows four stones that count down through the run.
 // WC_ROOMTEXT=1 (kitty, tmux, mudlet, no MMapper): the same visible room text, plain: the direct control.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -89,6 +96,10 @@ const lookReply = (k) =>
     'Exits: north.',
   ].join('\r\n');
 
+const SKY = { rain: "'", heavy: '"', snow: '*', clouds: '~', clear: ' ', indoors: null }[process.env.WC_WEATHER ?? ''];
+/** A Char.Vitals line with the weather of WC_WEATHER (a full one, as the fixture's first is). */
+const withSky = (json) => (SKY === undefined ? json : json.replace(/"weather":(?:null|"(?:[^"\\]|\\.)*")/, `"weather":${JSON.stringify(SKY)}`));
+const STONE_LINES = ['You start glowing.', 'You begin to feel the light of Aman shine upon you.', 'A blue transparent wall slowly appears around you.', 'You feel protected.'];
 function gmcpLogin() {
   const demo = fs.readFileSync(path.join(fixtures, 'gmcp-demo.log'), 'utf8').split('\n');
   const out = [Buffer.from([IAC, 251, 201])]; // WILL GMCP
@@ -96,7 +107,8 @@ function gmcpLogin() {
     // A log line is `<µs> ESC GMCP <package> <json>`.
     const l = demo.find((x) => x.includes(`GMCP ${w} `));
     if (!l) throw new Error(`no ${w} in gmcp-demo.log`);
-    out.push(Buffer.concat([Buffer.from([IAC, 250, 201]), Buffer.from(l.slice(l.indexOf('GMCP ') + 5)), Buffer.from([IAC, 240])]));
+    const text = l.slice(l.indexOf('GMCP ') + 5);
+    out.push(Buffer.concat([Buffer.from([IAC, 250, 201]), Buffer.from(w === 'Char.Vitals' ? withSky(text) : text), Buffer.from([IAC, 240])]));
   }
   return out;
 }
@@ -109,7 +121,7 @@ const GMCP = process.env.WC_GMCP ? (() => {
   if (!rooms.length) throw new Error('no Room.Info in map-demo.log');
   // WC_GMCP=vitals: Char.Vitals only (a fight round: text, no map change).
   const room = process.env.WC_GMCP === 'vitals' ? () => Buffer.alloc(0) : (k) => gmcpFrame(rooms[k % rooms.length]);
-  return (k) => Buffer.concat([room(k), gmcpFrame(vitals.replace(/"mp":\d+/, `"mp":${100 + (k % 30)}`))]);
+  return (k) => Buffer.concat([room(k), gmcpFrame(withSky(vitals).replace(/"mp":\d+/, `"mp":${100 + (k % 30)}`))]);
 })() : null;
 const LOOP = !!process.env.WC_LOOP;
 const PREFILL = Number(process.env.WC_PREFILL ?? 0);
@@ -622,7 +634,7 @@ async function startClient() {
        mark(lat.dom);
      }).observe(document.documentElement, { childList: true, subtree: true, characterData: true });`,
   );
-  startClient.marks = async () => m.run('const o = document.querySelector(".wc-output"); const r = o && o.getBoundingClientRect(); return { ...window.__lat, all: window.__all ?? null, pane: r ? [r.left, r.top, r.width, r.height, devicePixelRatio, innerWidth, innerHeight] : null }');
+  startClient.marks = async () => m.run('const o = document.querySelector(".wc-output"); const r = o && o.getBoundingClientRect(); return { ...window.__lat, all: window.__all ?? null, pane: r ? [r.left, r.top, r.width, r.height, devicePixelRatio, innerWidth, innerHeight] : null, map: (() => { const c = document.querySelector("canvas.wc-map-canvas"); const q = c && c.getBoundingClientRect(); return q && q.width > 0 ? [q.left, q.top, q.width, q.height] : null; })() }');
   // WC_CSS: extra CSS for the page (bisecting what makes Firefox repaint). WC_SETUP: a script before Enter MUME.
   if (process.env.WC_CSS) await m.run(`const s = document.createElement('style'); s.textContent = arguments[0]; document.head.append(s);`, [process.env.WC_CSS]);
   if (process.env.WC_SETUP) await m.run(process.env.WC_SETUP);
@@ -677,6 +689,7 @@ const timeout = setTimeout(() => {
 await whenConnected;
 clearTimeout(timeout);
 if (MM) { await sleep(1000); await hideMmapper(); }
+if (process.env.WC_STONES && isWs) { await sleep(1000); write(Buffer.concat([Buffer.from(`\r\n${STONE_LINES.join('\r\n')}\r\n`), PROMPT])); }
 await sleep(WARM * 1000);
 const info = startClient.info ? await startClient.info().catch((e) => ({ error: String(e) })) : null;
 const verifyRun = async () => (startClient.verify ? (await startClient.verify().catch((e) => ({ error: String(e) }))) ?? null : null);
@@ -844,7 +857,7 @@ function report() {
   const hist = {};
   for (const n of count) hist[n] = (hist[n] ?? 0) + 1;
   const power = fs.readdirSync('/sys/class/power_supply').filter((d) => d.startsWith('BAT')).map((d) => fs.readFileSync(`/sys/class/power_supply/${d}/status`, 'utf8').trim()).join(',');
-  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}${ROOMTEXT ? ' roomtext' : ''}${MM ? `  mmapper ${mm.version} on (port ${MM_PORT}${MM_ROOMS ? ', rooms' : ''}; ${mm.windows}${mm.windowsEnd && mm.windowsEnd !== mm.windows ? `, at the end: ${mm.windowsEnd}` : ''}; map ${mm.map}, loaded: ${mm.mapState}; xml ${mm.xml ? 'on' : 'off'}, gmcp ${mm.gmcp ? 'on' : 'off'})` : ''}  battery ${power}${process.env.WC_VERIFY ? `  verify=${JSON.stringify(verify)}` : ''}  ${info ? JSON.stringify(info) : ''}`);
+  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}${ROOMTEXT ? ' roomtext' : ''}${SKY !== undefined ? ` sky ${process.env.WC_WEATHER}` : ''}${process.env.WC_STONES ? ' stones' : ''}${MM ? `  mmapper ${mm.version} on (port ${MM_PORT}${MM_ROOMS ? ', rooms' : ''}; ${mm.windows}${mm.windowsEnd && mm.windowsEnd !== mm.windows ? `, at the end: ${mm.windowsEnd}` : ''}; map ${mm.map}, loaded: ${mm.mapState}; xml ${mm.xml ? 'on' : 'off'}, gmcp ${mm.gmcp ? 'on' : 'off'})` : ''}  battery ${power}${process.env.WC_VERIFY ? `  verify=${JSON.stringify(verify)}` : ''}  ${info ? JSON.stringify(info) : ''}`);
   if (MM) console.log(`  mmapper: window moves [${mm.hypr.join(' | ')}]`);
   if (MM) console.log(`  mmapper -> server: telnet [${mm.telnet.join(', ')}]  gmcp [${mm.packages.join(', ')}]  lines ${mm.lines}, not the command: ${JSON.stringify(mm.other)}`);
   console.log(`  surfaces (commits in the run): ${[...bySurface.entries()].map(([s, n]) => `#${s}:${n}`).join(' ')}  sends with no commit: ${none}`);
@@ -882,7 +895,7 @@ function report() {
   if (process.env.WC_PRE) console.log(`  pre=${JSON.stringify(startClient.pre ?? null)}`);
   if (process.env.WC_PROFILE) console.log(`  profile: ${profiled ?? 'none (firefox only)'}${profiled === 'ok' ? `, ${fs.statSync(process.env.WC_PROFILE).size} bytes in ${process.env.WC_PROFILE}` : ''}`);
   if (evalEnd !== undefined) console.log(typeof evalEnd === 'string' ? evalEnd : JSON.stringify(evalEnd, null, 1));
-  if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ mode, sends, commits: ct, main, all: all.filter((c) => c[0] >= sends[0] - 1000 && c[0] <= end), dones, marks, midnight, injects, enter: report.enter, first, keys, info, verify, verifyEnd, pre: startClient.pre, costs, ...(MM ? { mmapper: { ...mm, child: undefined } } : {}), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('WC_'))) }));
+  if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ mode, sends, commits: ct, main, all: all.filter((c) => c[0] >= sends[0] - 1000 && c[0] <= (costs.idle?.[1]?.t ?? end)), end, dones, marks, midnight, injects, enter: report.enter, first, keys, info, verify, verifyEnd, pre: startClient.pre, costs, ...(MM ? { mmapper: { ...mm, child: undefined } } : {}), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('WC_'))) }));
   if (process.env.WC_DUMP) { try { execFileSync('sh', ['-c', `gzip -c "${logPath}" > "${process.env.WC_DUMP.replace(/\.json$/, '')}.wayland.log.gz"`]); } catch {} }
   if (MM && process.env.WC_DUMP) { try { fs.copyFileSync(mm.log, `${process.env.WC_DUMP.replace(/\.json$/, '')}.mmapper.log`); } catch {} }
   void (0);

@@ -595,6 +595,31 @@ in the median for both clients, the slow tenth 1–3 ms later; with rooms
     Firefox `frame_rate` 0 about 14.5, Chromium about 22, default Firefox
     about 26 (M7).
 
+### M9 and M10, 2026-12-05 03:35: the report series, and the power profile
+
+`dist-final` (main 2b854792: ADR 0190 and 0191), the machine at rest, the
+game clock seeded (day, to the minute, so the menu bar's ring steps as in
+play), the weather pinned by the server's Char.Vitals (clear day; rain).
+
+- **M9:** Firefox, Firefox `frame_rate` 0 and Chromium, all panes on:
+  weather on (clear day) × unprompted text, unprompted with the map
+  moving, after a command; the same with the weather off; rain; blink on
+  (weather off); map pane off; stones counting down (four spells);
+  kitty direct, through MMapper and through MMapper with rooms as the
+  control. Two shuffled rounds of 37, then one run per page state with
+  20 s of nothing, for pictures per second at rest. 84 runs.
+- **M10:** the power profile, balanced / performance / balanced /
+  performance, 7 runs each (Firefox, `frame_rate` 0, Chromium, kitty;
+  weather off). The profile is saved and put back by value.
+- **Predictions.** Weather off, as M7: Firefox 12 / 14–15 unprompted,
+  25–26 after a command; `frame_rate` 0 12 and 14.5; Chromium 14.5 and
+  22. Weather on, clear day (3 frames a second): Firefox unprompted
+  15–19; rain 19–24 (always on vsync); Chromium and `frame_rate` 0
+  1–3 ms above their weather-off figures. Blink on: median as off, p90
+  22–26. Stones: median as off, p90 18–22. The ring's steps: not
+  visible in the figures. Performance profile: browsers 2–5 ms sooner,
+  kitty under 1 ms.
+
 ## Dead ends (do not try again)
 
 | What | Numbers | Why it is closed |

@@ -2,6 +2,7 @@
 #
 #   . "$(dirname "$0")/series-93-lib.sh"
 #   series_init m1 "$S93/dist-base"      # block name, production build to serve on 5412
+#   series_init m9 "$S93/dist-final" v13 # ... and the settings version of that build (its own defaults file)
 #   plan "M1 r1 firefox0 minus-map" firefox0 minus-map 120 [KEY=VALUE ...]
 #   series_run                            # checks, desk setup, every planned run, teardown
 #
@@ -17,6 +18,7 @@ BENCH=$REPO/notes/research/latency/commit-bench.mjs
 PORT=5412
 BRIGHT_FILE=$HOME/.cache/webcockpit-latency/brightness.saved
 BRIGHT=10
+PROFILE_FILE=$HOME/.cache/webcockpit-latency/power-profile.saved
 BENCH_WS=9
 WARM=${WARM:-15}
 PLAN=()
@@ -26,7 +28,8 @@ PLAN=()
 bat() { cat /sys/class/power_supply/BAT*/status 2>/dev/null | paste -sd, -; }
 locked() { loginctl show-session "$(loginctl | awk -v u="$USER" '$3==u{print $1; exit}')" -p LockedHint --value 2>/dev/null; }
 workspace() { hyprctl activeworkspace | head -1 | cut -d' ' -f2; }
-state_line() { echo "# $(date +%T) locked=$(locked) dpms=$(hyprctl monitors | awk '/dpmsStatus/{print $2}' | paste -sd, -) ws=$(workspace) bat=$(bat)"; }
+profile() { powerprofilesctl get 2>/dev/null; }
+state_line() { echo "# $(date +%T) locked=$(locked) dpms=$(hyprctl monitors | awk '/dpmsStatus/{print $2}' | paste -sd, -) ws=$(workspace) bat=$(bat) profile=$(profile) governor=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null) epp=$(cat /sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference 2>/dev/null)"; }
 # Why a run started now would not count; empty when it would.
 bad_state() {
   local why=
@@ -34,6 +37,8 @@ bad_state() {
   [ "$(locked)" = no ] || why="${why:+$why, }screen locked (LockedHint=$(locked))"
   # Inside a series the bench's workspace must stay the active one (somebody at the keyboard moves it).
   [ -z "$DESK" ] || [ "$(workspace)" = "$BENCH_WS" ] || why="${why:+$why, }workspace $(workspace) is active, not $BENCH_WS"
+  # Inside a segment of a power-profile block (`plan_profile`) the profile must be the segment's.
+  [ -z "$WANT_PROFILE" ] || [ "$(profile)" = "$WANT_PROFILE" ] || why="${why:+$why, }power profile $(profile), not $WANT_PROFILE"
   echo "$why"
 }
 # The pid listening on $PORT, empty when the port is free.
@@ -43,21 +48,29 @@ port_is_ours() { local p; p=$(port_pid); [ -n "$p" ] && tr '\0' ' ' < "/proc/$p/
 
 # ------------------------------------------------------------- the page state
 
-# The default settings (a desktop's) as JSON, from the source of the checkout.
+# The default settings (a desktop's) as JSON, from the source of the checkout. One file per settings version
+# (`series_init … v13`): a stored record is read by its `version` (src/settings/migrate.ts migrateSettings), and
+# one from before 13 has its caret blink read as off whatever it says (ADR 0191), so a build with version 13
+# needs a version 13 record for WC_BLINK=on to work. Without a version the old file (made at version 12) is used.
 defaults_json() {
-  local f=$S93/default-settings.json
+  local f=$S93/default-settings${SETTINGS_V:+-v$SETTINGS_V}.json
+  if [ -n "$SETTINGS_V" ] && [ -s "$f" ] && [ "$(jq .version "$f")" != "$SETTINGS_V" ]; then rm -f "$f"; fi
   if [ ! -s "$f" ]; then
     mkdir -p "$S93/tmp"
     printf 'import { defaultSettings } from %s;\nconsole.log(JSON.stringify(defaultSettings()));\n' "'$REPO/src/settings/types'" > "$S93/tmp/defaults.ts"
     (cd "$REPO" && node_modules/.bin/esbuild "$S93/tmp/defaults.ts" --bundle --platform=node --format=esm --log-level=error > "$S93/tmp/defaults.mjs" && node "$S93/tmp/defaults.mjs" > "$f") || { rm -f "$f"; echo "cannot make $f" >&2; return 1; }
+    if [ -n "$SETTINGS_V" ] && [ "$(jq .version "$f")" != "$SETTINGS_V" ]; then echo "the checkout's settings are version $(jq .version "$f"), not $SETTINGS_V: $f removed" >&2; rm -f "$f"; return 1; fi
   fi
   cat "$f"
 }
 # The jq filter of a pane state, on top of the quiet page (weather and blink off):
 # all-on, all-off, minus-<pane> (that one off), only-<pane> (the other three off).
+# WC_BLINK=on keeps the caret's blink; WC_WEATHER=<anything but off> keeps the weather effects (the bench makes
+# the sky of rain, heavy, snow, clouds, indoors; on = the fixture's clear sky).
+weather_on() { [ -n "$1" ] && [ "$1" != off ]; }
 SIDE_PANES="character group comm map"
 state_filter() {
-  local f=".appearance.cursorBlink=$([ "$WC_BLINK" = on ] && echo true || echo false) | .weather.enabled=false" p
+  local f=".appearance.cursorBlink=$([ "$WC_BLINK" = on ] && echo true || echo false) | .weather.enabled=$(weather_on "$WC_WEATHER" && echo true || echo false)" p
   for p in $SIDE_PANES; do
     case $1 in
       all-on) ;;
@@ -85,8 +98,16 @@ pre_script() {
   rec=$(defaults_json | jq -c "$1") || return 1
   echo "return new Promise((res, rej) => { const o = indexedDB.open('webcockpit'); o.onerror = () => rej(o.error); o.onsuccess = () => { const db = o.result; const tx = db.transaction('settings', 'readwrite'); tx.objectStore('settings').put($rec, 'main'); tx.oncomplete = () => { db.close(); res('settings stored'); }; tx.onerror = () => rej(tx.error); }; });"
 }
+# WC_PRE's part for WC_CLOCK=day|night: the saved game clock (localStorage `wc.clock`, src/gmcp/clock.ts) as
+# tests/e2e/menubar.spec.ts seedClock makes it: 12 Astron 2973, synced to the minute just now, at 12:00 (day:
+# dawn 7, dusk 19, and one real second is one game minute, so a run of a few minutes stays in the day) or
+# 23:00 (night). The fake server sends nothing that syncs the clock and the clock never resets, so this holds.
+clock_script() {
+  local h; case $1 in day) h=12;; night) h=23;; *) return 0;; esac
+  echo "{ const nowS = Math.floor(Date.now() / 1000); localStorage.setItem('wc.clock', JSON.stringify({ epoch: nowS - $((2973 * 518400 + 3 * 43200 + 11 * 1440 + h * 60)), precision: 'minute', lastSync: nowS, reason: null })); }"
+}
 # WC_VERIFY: what the page shows of the settings (blink, weather, the panes with a width).
-VERIFY_PAGE='return { blink: document.documentElement.dataset.cursorBlink ?? null, weather: document.querySelector(".wc-cockpit")?.hasAttribute("data-weather") ?? null, weatherLayers: document.querySelectorAll(".wc-weather-layer:not([hidden])").length, panes: [...document.querySelectorAll(".wc-pane")].filter((p) => p.offsetWidth > 0).map((p) => p.className.replace(/wc-pane-?/g, "").trim()).join(","), trial: window.__wcTrial ? { flags: window.__wcTrial.flags, mapPosts: window.__wcTrial.mapPosts, mapFrames: window.__wcTrial.mapFrames, mapRenderRequests: window.__wcTrial.mapRenderRequests, outFlushes: window.__wcTrial.outFlushes, mapBitmaps: window.__wcTrial.mapBitmaps ?? null } : null, mapPx: (() => { try { const c = document.querySelector("canvas.wc-map-canvas"); const x = c.getContext("2d"); if (!x) return null; const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; const seen = new Set(); for (let i = 0; i < d.length; i += 4 * 97) { if (d[i + 3]) n++; seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); } return { w: c.width, h: c.height, cssW: c.clientWidth, drawn: n, colours: seen.size }; } catch (e) { return String(e).slice(0, 40); } })() }'
+VERIFY_PAGE='return { blink: document.documentElement.dataset.cursorBlink ?? null, weather: document.querySelector(".wc-cockpit")?.hasAttribute("data-weather") ?? null, weatherLayers: document.querySelectorAll(".wc-weather-layer:not([hidden])").length, panes: [...document.querySelectorAll(".wc-pane")].filter((p) => p.offsetWidth > 0).map((p) => p.className.replace(/wc-pane-?/g, "").trim()).join(","), trial: window.__wcTrial ? { flags: window.__wcTrial.flags, mapPosts: window.__wcTrial.mapPosts, mapFrames: window.__wcTrial.mapFrames, mapRenderRequests: window.__wcTrial.mapRenderRequests, outFlushes: window.__wcTrial.outFlushes, mapBitmaps: window.__wcTrial.mapBitmaps ?? null } : null, mapPx: (() => { try { const c = document.querySelector("canvas.wc-map-canvas"); const x = c.getContext("2d"); if (!x) return null; const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; const seen = new Set(); for (let i = 0; i < d.length; i += 4 * 97) { if (d[i + 3]) n++; seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); } return { w: c.width, h: c.height, cssW: c.clientWidth, drawn: n, colours: seen.size }; } catch (e) { return String(e).slice(0, 40); } })(), clock: (() => { const c = document.querySelector(".wc-mb-clock"); return c ? { sync: c.dataset.sync ?? null, period: c.dataset.period ?? null } : null; })(), stones: (() => { const st = [...document.querySelectorAll(".wc-cc-stones .wc-cc-st[data-k=stone]")].filter((e) => !e.hidden && e.offsetWidth > 0); return { n: st.length, timed: st.filter((e) => e.dataset.state === "timed").length, ids: st.map((e) => e.dataset.id ?? null), fills: st.map((e) => e.querySelector(".wc-cc-stf")?.style.getPropertyValue("--f") ?? null) }; })(), weatherData: (() => { const c = document.querySelector(".wc-cockpit"); return c ? Object.keys(c.dataset).filter((k) => /weather|sky/i.test(k)) : null; })() }'
 
 # ------------------------------------------------------------------- the runs
 
@@ -106,10 +127,15 @@ cfg() {
 is_page() { [ "$M" = firefox ] || [ "$M" = chromium ]; }
 # plan <label> <config> <pane state | -> <sends> [KEY=VALUE ...]
 plan() { PLAN+=("$(printf '%s\t' "$@")"); }
+# plan_profile <power profile>: from here on the runs are made in that profile (powerprofilesctl); 20 s to settle.
+# The profile the machine had is put back at the end (`cleanup`), like the brightness.
+PROFILE_SETTLE=20
+plan_profile() { PLAN+=("$(printf '%s\t' "@profile $1" @profile "$1" "$PROFILE_SETTLE")"); }
 # Seconds one run takes: start 8, the warm-up, a send every 0.45 s, the end and the pause 8.
 run_seconds() { echo $((8 + WARM + $1 * 45 / 100 + 8)); }
 # Mudlet's start (its Xwayland, then 9 s) adds 11 s, MMapper's (start, window away, again after the connect) 8 s.
-plan_seconds() { local t=0 e f; for e in "${PLAN[@]}"; do IFS=$'\t' read -r -a f <<< "$e"; t=$((t + $(run_seconds "${f[3]}"))); [ "${f[1]}" != mudlet ] || t=$((t + 11)); case "$e" in *$'\t'WC_MMAPPER=1$'\t'*) t=$((t + 8));; esac; done; echo "$t"; }
+# A switch of the power profile takes its settling time; WC_IDLE=S adds S.
+plan_seconds() { local t=0 e f; for e in "${PLAN[@]}"; do IFS=$'\t' read -r -a f <<< "$e"; if [ "${f[1]}" = @profile ]; then t=$((t + f[3] + 1)); continue; fi; t=$((t + $(run_seconds "${f[3]}"))); case "$e" in *$'\t'WC_IDLE=*) local idle=${e##*$'\t'WC_IDLE=}; t=$((t + ${idle%%$'\t'*}));; esac; case "$e" in *$'\t'WC_WARM=*) local wm=${e##*$'\t'WC_WARM=}; t=$((t + ${wm%%$'\t'*} - WARM));; esac; [ "${f[1]}" != mudlet ] || t=$((t + 11)); case "$e" in *$'\t'WC_MMAPPER=1$'\t'*) t=$((t + 8));; esac; done; echo "$t"; }
 
 # run <label> <config> <pane state | -> <sends> [KEY=VALUE ...]: one bench run, its output to $OUT.
 run() {
@@ -123,6 +149,7 @@ run() {
     export WC_PREFS="$P" WC_DUMP="$DUMPS/$name.json"
     # WC_BLINK=on: the caret's blink stays on (the page is quiet but for the caret).
     case " $* " in *" WC_BLINK=on "*) export WC_BLINK=on;; esac
+    local kv0; for kv0 in "$@"; do case $kv0 in WC_WEATHER=*|WC_CLOCK=*) export "$kv0";; esac; done
     if is_page; then
       export WC_VERIFY="$VERIFY_PAGE"
       if [ "$st" != - ]; then WC_PRE=$(pre_script "$(state_filter "$st")") || exit 1; export WC_PRE; fi
@@ -130,12 +157,23 @@ run() {
     for kv in "$@"; do export "$kv"; done
     # WC_TRIAL=flag,flag: the trial build's switches (localStorage 'wc-trial'), set before the page is loaded again.
     if is_page && [ -n "$WC_TRIAL" ]; then export WC_PRE="localStorage.setItem('wc-trial', '$WC_TRIAL'); ${WC_PRE:-return 'trial set'}"; fi
-    timeout 600 node "$BENCH" "$M" "$n" 0 "$WARM" 2>&1
+    # WC_CLOCK=day|night: the game clock seeded before the page is loaded again (`clock_script`).
+    if is_page && [ -n "$(clock_script "$WC_CLOCK")" ]; then export WC_PRE="$(clock_script "$WC_CLOCK") ${WC_PRE:-return 'clock set'}"; fi
+    # WC_WARM=S: this run's own warm-up (the rain needs longer to build up).
+    timeout 600 node "$BENCH" "$M" "$n" 0 "${WC_WARM:-$WARM}" 2>&1
   ) | sed 's/   log:.*//' > "$log"
   cat "$log" >> "$OUT"
   if is_page && [ "$st" != - ]; then
     local blink=off; case " $* " in *" WC_BLINK=on "*) blink=on;; esac
-    grep -q "\"panes\":\"$(state_panes "$st")\",\"blink\":\"$blink\"" "$log" || echo "# INVALID: the page does not show the pane state $st (panes \"$(state_panes "$st")\", blink off)" >> "$OUT"
+    grep -q "\"panes\":\"$(state_panes "$st")\",\"blink\":\"$blink\"" "$log" || echo "# INVALID: the page does not show the pane state $st (panes \"$(state_panes "$st")\", blink $blink)" >> "$OUT"
+    # The weather: its two layers when it is on, none when off (verify, taken after the warm-up).
+    local kv w= ck= stn=
+    for kv in "$@"; do case $kv in WC_WEATHER=*) w=${kv#*=};; WC_CLOCK=*) ck=${kv#*=};; WC_STONES=*) stn=${kv#*=};; esac; done
+    if weather_on "$w"; then grep -q '"weather":true,"weatherLayers":2' "$log" || echo "# INVALID: the weather is not on (WC_WEATHER=$w wants \"weather\":true,\"weatherLayers\":2)" >> "$OUT"
+    else grep -q '"weather":false,"weatherLayers":0' "$log" || echo "# INVALID: the weather is not off" >> "$OUT"; fi
+    case $w in rain|heavy|snow|clouds|clear|indoors) grep -q " sky $w" "$log" || echo "# INVALID: the server did not send the sky $w" >> "$OUT";; esac
+    case $ck in day|night) grep -q "\"clock\":{\"sync\":\"minute\",\"period\":\"$ck\"}" "$log" || echo "# INVALID: the game clock is not seeded ($ck, to the minute)" >> "$OUT";; esac
+    [ -z "$stn" ] || grep -q '"stones":{"n":[4-9],"timed":[4-9]' "$log" || echo "# INVALID: fewer than four stones counting down on the Character card (WC_STONES)" >> "$OUT"
   fi
   # Through MMapper: the header must show it, and its window must have been off the bench's workspace.
   case " $* " in *" WC_MMAPPER=1 "*)
@@ -159,6 +197,7 @@ run() {
 # series_init <block> <dist>: names and directories.
 series_init() {
   BLOCK=$1 DIST=$2
+  SETTINGS_V=${3#v}   # the settings version of the build (v13 for main since ADR 0191); empty: the old defaults file
   DUMPS=$S93/$BLOCK OUT=$S93/$BLOCK.txt
   export WC_TMP=$S93/tmp CHROMIUM=${CHROMIUM:-/usr/bin/chromium} WC_URL=http://localhost:$PORT/
   # Mudlet (README §5): its unpacked release build, in an Xwayland of its own; keys through XTEST, the window made to fill the root.
@@ -177,6 +216,10 @@ cleanup() {
     if [ -s "$BRIGHT_FILE" ] && brightnessctl set "$(cat "$BRIGHT_FILE")" >/dev/null 2>&1; then rm -f "$BRIGHT_FILE"; else echo "brightness NOT restored; the value is in $BRIGHT_FILE" >&2; fi
     [ -z "$WS_SAVED" ] || hyprctl dispatch "hl.dsp.focus({ workspace = $WS_SAVED })" >/dev/null
   fi
+  if [ -n "$PROFILES" ]; then
+    WANT_PROFILE=
+    if [ -s "$PROFILE_FILE" ] && powerprofilesctl set "$(cat "$PROFILE_FILE")" && [ "$(profile)" = "$(cat "$PROFILE_FILE")" ]; then rm -f "$PROFILE_FILE"; else echo "power profile NOT restored; the value is in $PROFILE_FILE" >&2; fi
+  fi
 }
 
 series_run() {
@@ -184,7 +227,7 @@ series_run() {
   echo "$BLOCK: ${#PLAN[@]} runs, about $((total / 60)) min ($(date +%T) -> $(date -d "+$total seconds" +%T)); results $OUT, dumps $DUMPS/"
   if [ -n "$DRY" ]; then
     local e f
-    for e in "${PLAN[@]}"; do IFS=$'\t' read -r -a f <<< "$e"; cfg "${f[1]}"; printf '  %-34s %-8s prefs %-24s panes %-22s sends %s  %s\n' "${f[0]}" "$M" "$P" "$([ "${f[2]}" = - ] || ! is_page && echo - || echo "\"$(state_panes "${f[2]}")\"")" "${f[3]}" "${f[*]:4}"; done
+    for e in "${PLAN[@]}"; do IFS=$'\t' read -r -a f <<< "$e"; if [ "${f[1]}" = @profile ]; then echo "  -- power profile ${f[2]}, ${f[3]} s to settle"; continue; fi; cfg "${f[1]}"; printf '  %-34s %-8s prefs %-24s panes %-22s sends %s  %s\n' "${f[0]}" "$M" "$P" "$([ "${f[2]}" = - ] || ! is_page && echo - || echo "\"$(state_panes "${f[2]}")\"")" "${f[3]}" "${f[*]:4}"; done
     return 0
   fi
   # Preconditions: mains, unlocked, the port free or already our preview, the build and the tools there.
@@ -192,6 +235,10 @@ series_run() {
   [ -z "$bad" ] || { echo "ABORT: $bad. The series needs mains power and an unlocked session." >&2; exit 1; }
   [ -f "$DIST/index.html" ] || { echo "ABORT: no build in $DIST (npx vite build --outDir $DIST)" >&2; exit 1; }
   for t in jq brightnessctl hyprctl systemd-inhibit ss shuf; do command -v $t >/dev/null || { echo "ABORT: $t is missing" >&2; exit 1; }; done
+  if plan_has @profile; then
+    command -v powerprofilesctl >/dev/null || { echo "ABORT: powerprofilesctl is missing" >&2; exit 1; }
+    for e in "${PLAN[@]}"; do IFS=$'\t' read -r -a f <<< "$e"; [ "${f[1]}" != @profile ] || powerprofilesctl list | grep -q "^[* ] *${f[2]}:" || { echo "ABORT: no power profile ${f[2]}" >&2; exit 1; }; done
+  fi
   if plan_has mudlet; then
     for t in "$MUDLET" "$WC_XKEYS" "$WC_XFIT"; do [ -x "$t" ] || { echo "ABORT: $t is missing (Mudlet's build and the X helpers, README §5)" >&2; exit 1; }; done
     command -v Xwayland >/dev/null || { echo "ABORT: Xwayland is missing" >&2; exit 1; }
@@ -218,11 +265,20 @@ series_run() {
   brightnessctl set $BRIGHT >/dev/null 2>&1
   WS_SAVED=$(workspace)
   hyprctl dispatch "hl.dsp.focus({ workspace = $BENCH_WS })" >/dev/null
+  # The power profile, when the block switches it: saved like the brightness (a file left by a run that died keeps its value).
+  if plan_has @profile; then PROFILES=1; [ -s "$PROFILE_FILE" ] || profile > "$PROFILE_FILE"; fi
   echo "# $BLOCK start $(date)  $(firefox --version) / $(chromium --version) / $(kitty --version | cut -c1-12) / build $DIST ($(cd "$REPO" && git rev-parse --short HEAD)) / warm $WARM s${SERIES_NOTE:+ / $SERIES_NOTE}" > "$OUT"
   local e f i=0
   for e in "${PLAN[@]}"; do
     IFS=$'\t' read -r -a f <<< "$e"
     i=$((i + 1)); echo "$(date +%T) $i/${#PLAN[@]} ${f[0]}"
+    if [ "${f[1]}" = @profile ]; then
+      WANT_PROFILE=${f[2]}
+      powerprofilesctl set "$WANT_PROFILE" || echo "# power profile $WANT_PROFILE NOT set" >> "$OUT"
+      sleep "${f[3]}"
+      { state_line; echo "# power profile $WANT_PROFILE from here"; } >> "$OUT"
+      continue
+    fi
     run "${f[@]}"
   done
   { state_line; echo "# $BLOCK end $(date)"; } >> "$OUT"
