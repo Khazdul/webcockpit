@@ -7,6 +7,7 @@ import type { ConnState } from '../../src/core/types';
 import { parseInfoAnswer } from '../../src/gmcp/info-answer';
 import { GameState } from '../../src/gmcp/state';
 import { CharacterPane } from '../../src/panes/character';
+import { fillOf, fillSteps } from '../../src/panes/character-dom';
 import { createPaneContext } from '../../src/panes/context';
 import { SettingsStore } from '../../src/settings';
 import { ANSWER_FIELDS } from '../fixtures/info-poll-answer';
@@ -510,6 +511,24 @@ describe('the stones (stage 77 F2a, drawn since F2b)', () => {
     expect(t.q('.wc-cc-stones').hidden).toBe(true);
   });
 
+  it('a bar moves in steps of half a px, rounded up, so a long stone is not repainted for nothing (ADR 0191)', () => {
+    expect(fillSteps(13)).toBe(26);
+    expect(fillSteps(26)).toBe(52);
+    expect(fillSteps(0)).toBe(1);
+    expect(fillOf(1, 26)).toBe('1.000');
+    expect(fillOf(0.5, 26)).toBe('0.500');
+    expect(fillOf(0.49, 26)).toBe('0.500');
+    // Never empty while it runs; empty at the end.
+    expect(fillOf(0.001, 26)).toBe((1 / 26).toFixed(3));
+    expect(fillOf(0, 26)).toBe('0.000');
+    expect(fillOf(-1, 26)).toBe('0.000');
+    expect(fillOf(2, 26)).toBe('1.000');
+    // The values a 10-minute stone takes, a second at a time: one per step.
+    const seen = new Set<string>();
+    for (let s = 0; s <= 600; s++) seen.add(fillOf(1 - s / 600, 26));
+    expect(seen.size).toBe(27);
+  });
+
   it('the bars drain on the second, writing only the bars and no element', () => {
     const t = setup();
     t.game.timers.debugAdd(cell('b1', 'buff', 60_000, 120_000));
@@ -520,7 +539,9 @@ describe('the stones (stage 77 F2a, drawn since F2b)', () => {
     const mo = new MutationObserver(() => {});
     mo.observe(t.pane.content, { subtree: true, childList: true });
     t.wait(30_000);
-    expect(bar.style.getPropertyValue('--f')).toBe('0.250');
+    // In steps of half a px of the bar, rounded up (ADR 0191): a quarter left is 7 of this stone's steps.
+    const steps = fillSteps(parseFloat(t.q('.wc-cc').style.getPropertyValue('--stone')));
+    expect(bar.style.getPropertyValue('--f')).toBe((Math.ceil(0.25 * steps) / steps).toFixed(3));
     expect(mo.takeRecords()).toEqual([]);
     mo.disconnect();
     // Ending soon at `timers.warnAt` (20 s).
