@@ -895,18 +895,80 @@ Trial build `trial/94` 456753b8.
   busy share holds with Firefox's 1 ms clock; if it does not, Firefox
   shows no gain and Chromium the full one.
 
+- **Runs:** M20a 22:34–23:20, M20b 23:20–00:01, 86 runs, none
+  invalid, profile and brightness restored. `s94/m20a/`, `m20b/`;
+  tables `m20a-s3.txt` (rule W by `r5/wrule.mjs`), `m20b-r7.txt`.
+- **M20b, result: the predictions held.** Every browser run read
+  `crossOriginIsolated: false`. Median / slow tenth, two rounds:
+
+  | scene | state | Firefox | `frame_rate` 0 | Chromium |
+  |---|---|---|---|---|
+  | text, unprompted | none | 11.8–12.0 / 14–15 | 11.7–11.9 / 14 | 14.2 / 21 |
+  | | `duty:1000:2000` | 6.3–6.4 / 7.5 | 6.5–6.8 / 7.7 | 9.4–9.6 / 13–14 |
+  | macro key | none | 23.1–23.3 / 30–31 | 13.3 / 17 | 21.4–22.6 / 32–33 |
+  | | P | 7.0 / 10 | 6.7–6.8 / 9–10 | 10.1–10.2 / 14 |
+  | typed command | none | 25.0–26.2 / 32 | 12.8–13.0 / 16 | 21.7–22.8 / 35–37 |
+  | | P | 14.3–15.6 / 22.5 | 7.0–7.2 / 8.5 | 11.4–13.0 / 20–23 |
+
+  tt++ through MMapper in the block: text 6.5–8.1, after a command
+  8.3–8.4. Watts as on the isolated page (P 9–10 at two commands a
+  second, the continuous worker 13–14.5). **The review's F2 is
+  answered: the keep-awake works on a page served as the site is.**
+- **M20a, result: the prediction held only for a quiet sky.** The
+  sky's own activity differed widely between runs (45 to 1,676 weather
+  frames in a run of 55 s: the "clear day" has spells of 30–60
+  pictures a second), which the block did not control. By rule W,
+  median / slow tenth:
+
+  | default Firefox, unprompted | ms | weather frames | CPU | W |
+  |---|---|---|---|---|
+  | weather off | 12.0–12.4 / 14.5 | – | 11 % | 3.8 |
+  | weather on, as it is | 20.9 / 31, 24.2 / 30 | | 31 %, 18 % | 6.6, 4.7 |
+  | `wx-page:still` | 14.6 / 18.7, 14.7 / 19.4 | 166 | 16 % | 4.5–4.7 |
+  | `wx-page`, quiet sky | 16.0 / 30 | 278 | 21 % | 5.5 |
+  | `wx-page`, busy sky | 26.3 / 35 | 1,560 | 83 % | 16.4 |
+  | `wx-page:2d` | 20.1 / 29, 24.1 / 35 | 800–1,600 | 41–67 % | 10.5–15.5 |
+
+  `frame_rate` 0, unprompted: weather off 12.1–12.3; as it is
+  20.1–20.7; `wx-page` 14.5; `:still` 14.3–14.7; `:2d` 11.7–11.9.
+  After a typed command: default Firefox 25.4 as it is, 26–27 with
+  `wx-page` (the weather off: 24–25); `frame_rate` 0 17.5–18.6 →
+  11.5–15.0. Chromium: 13.3–16.3 as it is, 14.0–15.2 with `wx-page`
+  in runs with a quiet sky, 25 in two runs where a variant met a busy
+  sky (66 % CPU).
+- **Reading (not reviewed; two runs a cell and an uncontrolled sky):**
+  - On a quiet sky the weather's frames through the page take default
+    Firefox from 21–24 to 14.6–16 and `frame_rate` 0 from 20 to
+    12–14.5, at the same power: most of the 11 ms the weather costs,
+    not all (2.5 ms remain against the weather off).
+  - On a busy sky posting two page-sized pictures 30–60 times a second
+    costs up to +10 W and the text is no sooner (26; Chromium 25
+    against 15). As written the candidate is not fit to build.
+  - **Not built.** It needs: a sky the bench controls (a seeded quiet
+    and a seeded busy spell); a cheaper path for busy spells (frames
+    only for the layer that changed, a smaller picture, or the
+    placeholder kept while the sky is busy and the page path when it
+    is quiet); then a block with a review. This is the stage's largest
+    open gain for the default page.
+
 ## Tasks
 
 - [x] Plan the blocks, write predictions (per block, in the log below)
-- [ ] Lead 1: the mechanism (C-states, EPP) and the page's keep-awake
-- [ ] Lead 3: the target under `performance` (terminals through MMapper)
-- [ ] Lead 4: after a command in default Firefox
-- [ ] Lead 5: the weather
-- [ ] Lead 6: Chromium
-- [ ] Method review
-- [ ] Build what holds (ADR, tests); the Settings toggle after the
-      owner's decision
-- [ ] Final series on the built client; the report's data file updated
+- [x] Lead 1: the mechanism (M11) and the page's keep-awake (M12, M13,
+      M20b on a page that is not isolated)
+- [x] Lead 3: the target under `performance` (M11)
+- [x] Lead 4: after a command in default Firefox (M14, M17): a macro
+      key reaches the terminal; a typed command does not (14 / 21)
+- [x] Lead 5: the weather (M15–M17w corrected by M19; M20a): it costs
+      default Firefox 11 ms, not 3; the cure is tried, not ready
+- [x] Lead 6: Chromium (trace, M18)
+- [ ] Leads 7–8 (the panes' 3 ms, the group bars, the upstream report):
+      not touched
+- [x] Method review (`review/r5-method.md`), its three corrections taken
+- [x] Built: `caret-animation: manual` (ADR 0193). Nothing else: the
+      rest is visible (the owner's decisions below) or not ready
+- [x] The report's Firefox weather rows corrected (rule W); the built
+      client's own figures have not moved, so no new final series
 
 ## Test guide (owner)
 
