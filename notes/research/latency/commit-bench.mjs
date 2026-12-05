@@ -33,6 +33,10 @@
 //   profile of all processes is written to <path> after the sends (Services.profiler.dumpProfileToFileAsync
 //   through Marionette's chrome context). WC_PROFILE_FEATURES / _FILTERS / _INTERVAL (ms) / _ENTRIES override.
 //   The profile's meta.startTime is ms since the epoch: sends[i] + midnight of the dump is on the same clock.
+// WC_TRACE=<path> (chromium): a Chrome trace of all processes over the sends (DevTools protocol, Tracing on the
+//   browser target; categories in WC_TRACE_CATS). The file's `wcClock` maps the trace's ts (CLOCK_MONOTONIC, µs)
+//   to the bench's clock: wallMs = start.wallMs + (ts - start.monoUs) / 1000. The page also leaves the
+//   user-timing marks `wc-msg` and `wc-domOut` in the trace. Tracing costs time: compare with an untraced run.
 // WC_IDLE=S: after the sends, S seconds with nothing sent (what the client costs at rest).
 // Cost: the machine's power from RAPL (package, cores, graphics; the whole machine, so keep it
 // idle otherwise), the client's CPU time (its process tree) and pictures per second.
@@ -552,6 +556,40 @@ async function startClient() {
       waits.delete(msg.id);
     };
     const call = (method, params = {}) => new Promise((res) => (waits.set(++id, res), cdp.send(JSON.stringify({ id, method, params }))));
+    if (process.env.WC_TRACE) {
+      // WC_TRACE=<path> (chromium): a Chrome trace of all processes over the sends, through the browser target.
+      const bws = new WebSocket((await fetch('http://127.0.0.1:9333/json/version').then((r) => r.json())).webSocketDebuggerUrl);
+      await new Promise((r) => (bws.onopen = r));
+      let bid = 0, complete = null, n = 0;
+      const bwaits = new Map();
+      const out = fs.openSync(process.env.WC_TRACE, 'w');
+      // `clock`: the trace's ts is CLOCK_MONOTONIC in µs, as is process.hrtime; wallMs is the bench's clock (ms since UTC midnight).
+      const stamp = () => ({ monoUs: Number(process.hrtime.bigint() / 1000n), wallMs: clock() });
+      bws.onmessage = (e) => {
+        const msg = JSON.parse(e.data);
+        if (msg.method === 'Tracing.dataCollected') for (const ev of msg.params.value) fs.writeSync(out, `${n++ ? ',' : ''}\n${JSON.stringify(ev)}`);
+        else if (msg.method === 'Tracing.tracingComplete') complete?.();
+        else { bwaits.get(msg.id)?.(msg); bwaits.delete(msg.id); }
+      };
+      const bcall = (method, params = {}) => new Promise((res) => (bwaits.set(++bid, res), bws.send(JSON.stringify({ id: bid, method, params }))));
+      const cats = (process.env.WC_TRACE_CATS ?? 'toplevel,toplevel.flow,ipc,mojom,devtools.timeline,disabled-by-default-devtools.timeline,disabled-by-default-devtools.timeline.frame,blink,blink.user_timing,cc,viz,gpu,benchmark,input,latencyInfo,net,loading,ui,wayland,sequence_manager,scheduler,disabled-by-default-cc.debug.scheduler,disabled-by-default-cc.debug.scheduler.frames,disabled-by-default-viz.surface_id_flow').split(',');
+      let t0;
+      startClient.traceStart = async () => {
+        fs.writeSync(out, '{"traceEvents":[');
+        const r = await bcall('Tracing.start', { transferMode: 'ReportEvents', traceConfig: { recordMode: 'recordUntilFull', traceBufferSizeInKb: Number(process.env.WC_TRACE_KB ?? 1024 * 1024), includedCategories: cats } });
+        t0 = stamp();
+        return r.error ? `error: ${JSON.stringify(r.error)}` : 'ok';
+      };
+      startClient.traceEnd = async () => {
+        const t1 = stamp();
+        const done = new Promise((r) => (complete = r));
+        await bcall('Tracing.end');
+        await Promise.race([done, sleep(120_000)]);
+        fs.writeSync(out, `\n],"wcClock":${JSON.stringify({ start: t0, end: t1, midnight })}}\n`);
+        fs.closeSync(out);
+        return `${n} events`;
+      };
+    }
     m = {
       type: async (ch) => {
         await call('Input.dispatchKeyEvent', { type: 'keyDown', key: ch, text: ch });
@@ -623,11 +661,11 @@ async function startClient() {
      const now = () => performance.timeOrigin + performance.now();
      const lat = (window.__lat = { msg: [], dom: [], domOut: [] });
      window.WebSocket = class extends Real {
-       constructor(url, p) { super('ws://127.0.0.1:${WS_PORT}/', p); this.addEventListener('message', () => lat.msg.push(now())); }
+       constructor(url, p) { super('ws://127.0.0.1:${WS_PORT}/', p); this.addEventListener('message', () => { lat.msg.push(now()); ${process.env.WC_TRACE ? "performance.mark('wc-msg');" : ''} }); }
      };
      // The first DOM change after a message is the output pane's flush (in its animation frame).
      window.addEventListener('MozAfterPaint', (e) => { const r = e.boundingClientRect; (lat.paint ??= []).push([now(), e.transactionId, r.left, r.top, r.width, r.height]); });
-     const mark = (a) => { if (a.length < lat.msg.length) { while (a.length < lat.msg.length - 1) a.push(NaN); a.push(now()); } };
+     const mark = (a) => { if (a.length < lat.msg.length) { while (a.length < lat.msg.length - 1) a.push(NaN); a.push(now()); ${process.env.WC_TRACE ? "if (a === lat.domOut) performance.mark('wc-domOut');" : ''} } };
      // The same mark from the output pane alone (.wc-output exists once the cockpit is built, on Enter MUME).
      let out = null;
      const outObs = new MutationObserver(() => mark(lat.domOut));
@@ -734,6 +772,7 @@ if (LOOP && (process.env.WC_KEYS === 'wtype' || WTYPE_MACRO) && mode !== 'mudlet
     : () => spawn('wtype', ['l', '-k', 'Return'], { stdio: 'ignore' });
 }
 const PAUSE = Number(process.env.WC_PAUSE ?? 0), SPELLS = Number(process.env.WC_SPELLS ?? 10);
+const traced = startClient.traceStart ? [await startClient.traceStart().catch((e) => `error: ${e}`)] : null;
 costs.sends = [cost()];
 const sends = [];
 const injects = []; // loop mode: [inject, command on the wire]
@@ -780,6 +819,7 @@ const verifyEnd = await verifyRun();
 if (MM) mm.windowsEnd = mmWindowState();
 const marks = startClient.marks ? await startClient.marks().catch(() => null) : null;
 const profiled = startClient.profile ? await startClient.profile().catch((e) => `error: ${e}`) : undefined;
+if (traced) traced.push(await startClient.traceEnd().catch((e) => `error: ${e}`));
 finish(0);
 
 function finish(code) {
@@ -907,6 +947,7 @@ function report() {
   if (process.env.WC_VERIFY) console.log(`  verify(end)=${JSON.stringify(verifyEnd)}`);
   if (process.env.WC_PRE) console.log(`  pre=${JSON.stringify(startClient.pre ?? null)}`);
   if (process.env.WC_PROFILE) console.log(`  profile: ${profiled ?? 'none (firefox only)'}${profiled === 'ok' ? `, ${fs.statSync(process.env.WC_PROFILE).size} bytes in ${process.env.WC_PROFILE}` : ''}`);
+  if (traced) console.log(`  trace: ${traced.join(', ')} in ${process.env.WC_TRACE}`);
   if (evalEnd !== undefined) console.log(typeof evalEnd === 'string' ? evalEnd : JSON.stringify(evalEnd, null, 1));
   if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ mode, sends, commits: ct, main, all: all.filter((c) => c[0] >= sends[0] - 1000 && c[0] <= (costs.idle?.[1]?.t ?? end)), end, dones, marks, midnight, injects, enter: report.enter, first, keys, info, verify, verifyEnd, pre: startClient.pre, costs, ...(MM ? { mmapper: { ...mm, child: undefined } } : {}), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('WC_'))) }));
   if (process.env.WC_DUMP) { try { execFileSync('sh', ['-c', `gzip -c "${logPath}" > "${process.env.WC_DUMP.replace(/\.json$/, '')}.wayland.log.gz"`]); } catch {} }
