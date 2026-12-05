@@ -554,6 +554,47 @@ To keep in mind when reading:
 in the median for both clients, the slow tenth 1–3 ms later; with rooms
 1–3 ms later in the median. Key → command at the server: 0.3–1 ms later.
 
+- **Runs:** 40 × 120 sends, 02:11–03:07, the machine at rest (about 3 W),
+  none invalid. Raw: `~/.cache/webcockpit-latency/s93/m8.txt`, `m8/`.
+  (The bench file was edited by a preparing agent at about 02:12, behind
+  new options only; to be checked by the review.)
+- **Result,** reply → picture handed over, median / p90 ms, round 1,
+  round 2 (the bench's own summary, first commit; right for the
+  terminals):
+
+  | | tt++ in kitty | Mudlet |
+  |---|---|---|
+  | Unprompted, direct | 7.3 / 12.0, 6.8 / 11.6 | 8.7 / 10.7, 8.6 / 10.9 |
+  | Unprompted, MMapper | 8.1 / 12.4, 8.8 / 12.6 | 9.1 / 11.2, 9.1 / 11.5 |
+  | Unprompted, rooms, direct | 8.4 / 12.0, 7.8 / 11.8 | 8.8 / 10.5, 8.5 / 10.7 |
+  | Unprompted, rooms, MMapper | **11.0 / 17.1, 10.4 / 16.7** | **12.3 / 15.5, 12.8 / 16.4** |
+  | After a command, direct | 7.1 / 12.0, 8.0 / 11.6 | 8.6 / 10.5, 8.8 / 10.6 |
+  | After a command, MMapper | 7.7 / 12.4, 8.5 / 13.3 | 9.0 / 11.4, 8.8 / 11.0 |
+  | After a command, rooms, direct | 7.5 / 11.3, 7.1 / 12.1 | 8.6 / 10.7, 8.3 / 10.8 |
+  | After a command, rooms, MMapper | **11.0 / 21.8, 12.8 / 20.7** | **12.6 / 16.0, 12.9 / 16.5** |
+
+  Key → command at the server: tt++ 5.5–5.7 direct, 6.0–7.2 through
+  MMapper; Mudlet 6.0–6.1 and 6.2–6.3 (XTEST injection). Key → picture
+  (with the 45 ms wait): tt++ rooms 56–57 direct, 65.4–65.6 through
+  MMapper; Mudlet rooms 57–60 and 64.1–64.4. Browser reference in the
+  series (`dist-base`, before ADR 0190, first commit): Firefox
+  `frame_rate` 0 11.8 / 14.0 and 12.0 / 13.8 unprompted, 13.5–14.1 after
+  a command; Firefox 31.8–32.3 and 24.4–25.2.
+- **Verdict (before review):**
+  - Plain text through MMapper costs little: 0.3–1.5 ms (as predicted).
+  - **A room through MMapper costs 3–5 ms in the median and 5–9 ms in
+    the slow tenth** (prediction 1–3: too low), with MMapper's window
+    not even drawn. The whole trip key → picture is 5–9 ms longer.
+  - So for a step or a `look`, tt++ and Mudlet as they are played
+    (through MMapper) hand the picture over 10.4–12.9 ms after the reply;
+    the client with ADR 0190 on a still page 12.1–12.2 in default Firefox
+    (M7, map moving), 12.7–13.0 with `frame_rate` 0, 13.7–14.5 in
+    Chromium: level. For text that is not a room (a fight round) the
+    terminals keep their lead: 8–9 against 12.
+  - After a command with a room: tt++ and Mudlet through MMapper 11–13,
+    Firefox `frame_rate` 0 about 14.5, Chromium about 22, default Firefox
+    about 26 (M7).
+
 ## Dead ends (do not try again)
 
 | What | Numbers | Why it is closed |
