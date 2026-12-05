@@ -120,3 +120,14 @@ test('with the blink turned on the caret toggles twice a second, and stops when 
   await page.waitForTimeout(600);
   expect((await watch(page, 2000)).filter((w) => w.includes('wc-caret'))).toEqual([]);
 });
+
+test('the command line’s hidden native caret does not blink either (caret-animation: manual)', async ({ page }) => {
+  await page.goto('/?replay');
+  const field = page.locator('.wc-input-field');
+  await expect(field).toBeFocused();
+  // The native caret is hidden in favour of .wc-caret; Chromium would still blink it, a frame every 600 ms (ADR 0193).
+  expect(await field.evaluate((el) => getComputedStyle(el).caretColor)).toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
+  // A browser without the property drops the rule: nothing to check there.
+  test.skip(!(await page.evaluate(() => CSS.supports('caret-animation', 'manual'))), 'caret-animation is not supported here');
+  expect(await field.evaluate((el) => getComputedStyle(el).getPropertyValue('caret-animation'))).toBe('manual');
+});
