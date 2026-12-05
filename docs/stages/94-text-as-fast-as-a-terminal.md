@@ -315,6 +315,35 @@ kernel drops the bound when the file is closed.
   ms after each message, so that a fight's lines and a command's reply
   find the machine awake while a page at rest costs nothing.
 
+### M13, 2026-12-05: the threshold, and busy only around activity
+
+- **Trial build:** `trial/94` 6717581c: `burst:<triggers>:<hold ms>[:B:P]`,
+  one worker that sleeps (no timer) until a trigger (`key`, `enter`,
+  `msg` = a WebSocket message, `send`) and is then busy until the hold
+  after the last trigger.
+- **M13a,** unprompted text, Firefox and Chromium, two rounds of 80:
+  none; `duty` 300, 400, 500 of 1000 µs and 5000 of 10000;
+  `burst:msg:100`, `:300`, `:700` (the bench sends every 300–600 ms, so
+  700 is busy without a break, 300 has ended 0–300 ms before most
+  replies and 100 200–500 ms before every reply).
+- **M13b,** after a command (the key 45 ± 15 ms before the reply),
+  Firefox, `frame_rate` 0 and Chromium: none; `burst:key:300`;
+  `burst:enter:300`; `burst:key:300:1000:2000`; `spin:1` as the
+  reference.
+- **Predictions:**
+  - Threshold: 30 % nothing; 40 % in between or unsteady; 50 % at a
+    1 ms period the whole gain, and the same at a 10 ms period.
+  - `burst:msg:700`: the whole gain (6 ms), at spin's watts.
+    `burst:msg:300`: 0–2 ms in the typical (the machine falls asleep
+    again within some ten ms, so only replies inside the hold gain; they
+    are few). `burst:msg:100`: nothing.
+  - `burst:key:300` and `burst:enter:300`: `frame_rate` 0 after a
+    command 14 → 7–8, Chromium 22 → 13–15, default Firefox 25 → 21–22
+    (its wait for the screen's refresh stays), as `spin:1` within 1 ms;
+    the half-busy variant the same. In the bench (a command every half
+    second) the price is near spin's; in play it is 0.3 s of one
+    processor per command.
+
 ## Tasks
 
 - [x] Plan the blocks, write predictions (per block, in the log below)
