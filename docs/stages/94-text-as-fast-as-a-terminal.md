@@ -390,6 +390,50 @@ kernel drops the bound when the file is closed.
     rest nothing. Ending the burst when the reply has come would lower
     it (not tried). Unprompted text cannot be foreseen: there only the
     continuous half-busy worker helps (+9 W).
+  - **A look at the frequencies** (cpufreq's `scaling_cur_freq`, six
+    samples half a second apart): at rest every processor reads 400 MHz
+    (the highest 0.9–1.8 GHz); with one half-busy loop one reads
+    3.2–4.6 GHz and the median stays 400. So the others' own frequency
+    is not seen to rise. A guess that fits: the shared part (ring and
+    cache; `intel_uncore_frequency` 0.4–4 GHz) follows the fastest core.
+    Its current value needs root to read. Not shown.
+
+### M14, 2026-12-05: after a command in default Firefox (lead 4)
+
+- **What is written between the key and the reply** (code survey by the
+  trial agent, `main`): a macro key writes one thing, the command's echo
+  row in the output pane (`src/ui/output-pane.ts:438`, drawn in a
+  rAF). Enter writes the same echo, sets the input line again with the
+  text selected (the default; the selection paints) and moves or hides
+  the caret in a rAF. Nothing else listens to a sent command with a DOM
+  write (the map worker is told; a move command's effect on the map
+  before the reply was not checked).
+- **Trial flags** (`trial/94` 12553155): `defer-send-paint` holds every
+  such write until the next WebSocket message has been handled (so it
+  goes out in the reply's paint), 250 ms at most, or the next key;
+  `defer-echo` and `defer-line` hold one part each.
+- **A new scene, `k`:** one bound key sends `l` (the bench presses
+  Ctrl+F8, which the page sees as Ctrl+Escape, bound by a `#macro` in
+  the stored profile), as numpad walking does: nothing is typed.
+  A smoke run of ten: 26.6 ms without, 13.5 with `defer-send-paint`.
+- **Blocks:** M14a default Firefox, scenes `c` (typed `l`, Enter) and
+  `k`, five states: none, `defer-send-paint`, `defer-echo`,
+  `defer-line`, `defer-send-paint` with `burst:key:300:1000:2000`.
+  M14b `frame_rate` 0 and Chromium: none, `defer-send-paint`, and with
+  the burst. Two rounds of 80, tt++ through MMapper in each.
+- **Predictions:**
+  - Default Firefox, macro key: none 24–26 (the echo's paint puts the
+    compositor on the screen's rhythm, as Enter does); with
+    `defer-send-paint` or `defer-echo` 12–13 (the still page's figure:
+    nothing painted before the reply); `defer-line` as none; with the
+    burst too 6–7.
+  - Default Firefox, typed: no state helps (24–26; with the burst
+    20–22): the typed letter's own paint comes a few ms before Enter.
+  - `frame_rate` 0: `defer` changes nothing (13.7; 6.5 with the burst)
+    in either scene.
+  - Chromium: its 8 ms between unprompted (14) and after a command (22)
+    may be the echo's frame in the way: macro key with `defer` 14–16,
+    with the burst 9–10; typed 20–22.
 
 ## Tasks
 

@@ -20,6 +20,8 @@
 //   client (kitty's remote control socket; Marionette / DevTools key events), the
 //   server answers WC_DELAY ms (default 40, a round trip) after the command arrives.
 //   Adds inject -> command on the wire.
+//   WC_KEYS=wtype: the keys come from a virtual keyboard through the compositor instead (see below);
+//   WC_KEYS=wtype-macro (browsers): one macro key (Ctrl+F8 from wtype) that sends `l`, nothing typed in the input line.
 //   The injection skips the compositor's input path in all three clients.
 // WC_PREFS='{"layout.frame_rate":0}': extra Firefox prefs. WC_CHROMIUM_ARGS: extra Chromium flags.
 // WC_PRE: a script run on the loaded start page, after which the page is loaded again (settings
@@ -710,7 +712,16 @@ if (PREFILL > 0) {
 // compositor (wtype). The key's time is then read from the client's own protocol log
 // (wl_keyboard.key), so "key -> ..." rows mean the same thing for every client. The keys
 // go to the focused window: refuse to type unless that window is the bench's client.
-if (LOOP && process.env.WC_KEYS === 'wtype' && mode !== 'mudlet') {
+// WC_KEYS=wtype-macro (browsers): one key press instead, Ctrl+F8, on which the page has a macro that sends
+// `l` (the series lib's WC_MACRO=1 puts it in the stored profile): a command that does not touch the input
+// line. The server counts the line `l` as before. The macro's name in the page is `Ctrl+Escape`, not F8:
+// the page names a macro key by KeyboardEvent.code (the physical key, src/script/keys.ts keyNameFromEvent),
+// and wtype makes a keymap of its own in which its first key has keycode 9, the place of Escape, whatever
+// its keysym. A bare Escape cannot be bound (it opens the menu), so Ctrl is held (wtype sets the modifier
+// state only: still one wl_keyboard.key press per inject).
+const WTYPE_MACRO = process.env.WC_KEYS === 'wtype-macro';
+if (WTYPE_MACRO && !isWs) { console.error('WC_KEYS=wtype-macro is for the browsers only'); finish(1); await sleep(1000); }
+if (LOOP && (process.env.WC_KEYS === 'wtype' || WTYPE_MACRO) && mode !== 'mudlet') {
   const pidOfFocus = JSON.parse(execFileSync('hyprctl', ['activewindow', '-j'], { encoding: 'utf8' })).pid;
   let a = pidOfFocus, ok = false;
   for (let i = 0; i < 40 && a > 1; i++) {
@@ -718,7 +729,9 @@ if (LOOP && process.env.WC_KEYS === 'wtype' && mode !== 'mudlet') {
     try { const st = fs.readFileSync(`/proc/${a}/stat`, 'utf8'); a = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]); } catch { break; }
   }
   if (!ok) { console.error(`wtype: the focused window (pid ${pidOfFocus}) is not the bench's client; not typing`); finish(1); await sleep(1000); }
-  startClient.inject = () => spawn('wtype', ['l', '-k', 'Return'], { stdio: 'ignore' });
+  startClient.inject = WTYPE_MACRO
+    ? () => spawn('wtype', ['-M', 'ctrl', '-k', 'F8', '-m', 'ctrl'], { stdio: 'ignore' })
+    : () => spawn('wtype', ['l', '-k', 'Return'], { stdio: 'ignore' });
 }
 const PAUSE = Number(process.env.WC_PAUSE ?? 0), SPELLS = Number(process.env.WC_SPELLS ?? 10);
 costs.sends = [cost()];

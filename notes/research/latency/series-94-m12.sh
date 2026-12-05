@@ -7,7 +7,8 @@
 #   tick:1000 tick:250       a worker that only wakes every P µs
 #   audio worklet            a silent AudioContext; the same with a no-op AudioWorklet (autoplay allowed by pref/flag in every run)
 #   mainping:1000 mainping:250   a worker's timer posts to the main thread (where the WebSocket is read) every P µs
-# SCENES: u = unprompted text, c = after a command, m = unprompted with the map moving (a room), cm = a room after a command.
+# SCENES: u = unprompted text, c = after a command, m = unprompted with the map moving (a room), cm = a room after a command,
+# k = after a command sent by a macro key (wtype's Ctrl+F8 -> `l`, WC_KEYS=wtype-macro + WC_MACRO=1: nothing typed in the input line; pages only).
 # CLIENTS: firefox firefox0 chromium. Two rounds, each shuffled; tt++ in kitty through MMapper in every round.
 # A run counts only when verify shows the candidate in `awake.running` (checked afterwards by the analysis).
 . "$(dirname "$0")/series-93-lib.sh"
@@ -25,7 +26,7 @@ for r in ${ROUNDS:-1 2}; do
     for cand in ${CANDS:-none spin:1 spin:2 duty:1000:2000 duty:200:1000 tick:1000 tick:250 audio worklet mainping:1000 mainping:250}; do
       t=; [ "$cand" = none ] || t="~WC_TRIAL=$cand"
       for sc in ${SCENES:-u}; do
-        case $sc in u) kv="WC_GMCP=vitals";; c) kv="WC_GMCP=vitals~$CMD";; m) kv="WC_GMCP=1";; cm) kv="WC_GMCP=1~$CMD";; esac
+        case $sc in u) kv="WC_GMCP=vitals";; c) kv="WC_GMCP=vitals~$CMD";; m) kv="WC_GMCP=1";; cm) kv="WC_GMCP=1~$CMD";; k) kv="WC_GMCP=vitals~${CMD%~WC_KEYS=*}~WC_KEYS=wtype-macro~WC_MACRO=1";; esac
         entries+=("$c|$sc $cand|all-on|$B~$kv~$pref$t")
       done
     done
