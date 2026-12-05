@@ -114,3 +114,44 @@ must items and most should items are applied:
 Not done: A20 (shorter "What this says" lists), A21 (About's two product
 names, an owner decision), B24 and B27 (facts the review's file does not
 hold).
+
+## Addendum, 2026-12-06: Firefox with the weather on, by rule W
+
+Decision 4 is corrected for Firefox (as installed and with
+`layout.frame_rate` 0). Rule S3 took the first commit over the output pane
+after the DOM mark. Stage 94's method review
+(`notes/research/latency/review/r5-method.md`, F1) and its settling check
+(`docs/stages/94-text-as-fast-as-a-terminal.md`, M19) showed that with the
+weather's canvases on the page that commit is the canvases' early composite
+and does not hold the text. The text is in the first whole-window commit
+(rule W). With the weather off the two rules agree; Chromium is not
+affected. The page was not published with the old figures.
+
+- **Numbers.** `review/scripts/r8final.mjs --r5` writes
+  `review/r5-numbers.json` from the same dumps (`s93/m9`): r4's content,
+  with the eight rows `ff.*` and `ffs.*` that have `clear` or `rain`, their
+  fourteen `weather` states and the comparisons that use them by rule W.
+  Each corrected row carries `rule: "W"`, a note and its S3 figure. Without
+  the flag the script still writes `r4-numbers.json`, byte for byte.
+- **Data.** `page/transfer-r5.mjs` (renamed from `transfer-r4.mjs`) fills
+  `data-93.json` from `r5-numbers.json`. The build refuses a Firefox
+  weather row that is not by rule W.
+- **What changed on the page.** Text on its own, weather on, typical:
+  Firefox as installed 19.9–24.1 ms (was 14.7–14.8) against 11.9–12.3 with
+  it off; with the setting 18.3–20.9 (was 9.4–9.9) against 11.8–12.1. The
+  S3-to-S4 range of decision 4 is gone: a weather row is one figure.
+- **Sentences rewritten, not renumbered.** "With the Firefox setting the
+  weather did not cost text" (short answer, chart 3's text, the setting's
+  section, the weather advice, About) now says that it costs text with the
+  setting too; the advice for Firefox with the setting is the same as for
+  Firefox as installed. "Two pictures can each be the first that holds the
+  text, and we cannot tell which" is replaced by what was found: the first
+  picture is the weather's own, and the clock stops at the one with the
+  text. "A machine kept awake by the weather" is withdrawn. After a
+  command the weather no longer shows as a gain in Firefox: no difference
+  in the typical reply, a later slowest tenth with the setting.
+- **Checks.** The `assume` lines for the setting now require "behind" for
+  text on its own and with the map moving, and "level" after a command.
+
+To rebuild: `node notes/research/latency/review/scripts/r8final.mjs --r5`,
+then `transfer-r5.mjs`, `build-latency-page.mjs`, `render-charts.mjs`.
