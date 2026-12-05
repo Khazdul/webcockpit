@@ -597,42 +597,6 @@ kernel drops the bound when the file is closed.
   - So "the weather makes text sooner" (stage 93) has two parts: its
     layers on the page (2 ms, this block), and with `frame_rate` 0
     nothing more from its drawing (9.6–10.1 at every rate).
-- **Trial build:** `trial/94` cce0b97c. Headless checks by the trial
-  agent: `caret-manual`, `no-selraf` and `tail-open` (with an `overflow:
-  clip` it needed in Firefox) leave every pixel as it was; **`cr-layers`
-  changes 16 133 pixels of the cockpit in Chromium** (where is not
-  looked at; none in Firefox). Firefox 161 was not checked for
-  `caret-animation` (Playwright's Firefox ignores it).
-- **Runs:** M18a 28 × 80 19:32–20:04, M18b 14 × 80 20:04–20:20, at rest,
-  none invalid. S2 at 3.8 (Chromium) and 3.6.
-- **Result,** median / p90 ms:
-
-  | State | Chromium, unprompted | Chromium, typed command | Firefox, unprompted | Firefox, typed |
-  |---|---|---|---|---|
-  | none | 14.2 / 20.0, 14.5 / 20.4 | 23.0 / 34.9, 21.3 / 33.7 | 12.1 / 16.3, 12.0 / 14.5 | 24.9 / 33.3, 23.9 / 34.0 |
-  | `cr-layers` | **13.4 / 18.5, 13.0 / 16.4** | 17.4 / 27.2, 20.4 / 31.5 | | |
-  | `caret-manual` | 14.2 / 19.5, 14.5 / 19.6 | 19.4 / 32.8, 22.2 / 36.0 | | |
-  | `tail-open` | 14.5 / 22.5, 14.2 / 19.3 | 22.7 / 36.1, 22.6 / 35.1 | 11.6 / 14.5, 12.2 / 15.6 | |
-  | `no-selraf` | 14.3 / 19.5, 14.3 / 19.9 | 25.4 / 36.3, 22.1 / 31.7 | | |
-  | `cr-all` | 13.5 / 16.9, 13.4 / 15.6 | 19.0 / 31.3, 19.9 / 30.4 | 12.1 / 15.3, 11.9 / 15.8 | 25.5 / 35.7, 24.8 / 35.3 |
-
-- **Verdict (before review):**
-  - **`cr-layers`: about 1 ms in the typical and 2–4 in the slow tenth
-    for unprompted text in Chromium** (as predicted); after a typed
-    command 17.4 and 20.4 against 21.3–23.0, a gain of 1–5 ms that two
-    runs do not pin down (the probe's 17.5 did not repeat with `cr-all`:
-    19.0–19.9). It is not free of looks (the pixels above), so it is
-    not built without a look at what changed.
-  - **`tail-open`: nothing** in either browser (predicted −1.5 to
-    −2.5: wrong; the micro-benchmark does not carry to the page).
-    **`no-selraf`: nothing. `caret-manual`: nothing in the latency**
-    (all as none within the spread between two runs). Closed as
-    latency levers.
-  - `caret-manual` still removes Chromium's 1.7 commits a second at
-    rest (the trace agent's probe: 0 against 1.66), which is what ADR
-    0191 wanted for a page at rest: worth building for that alone.
-  - Firefox: nothing slower with all four (12.0 against 12.05; 25.2
-    against 24.4 after a command, inside the spread).
 
 ### M17, 2026-12-05: the candidates together, every scene (the owner's decision material)
 
@@ -653,6 +617,63 @@ kernel drops the bound when the file is closed.
   (room), Chromium 9.5–11. Weather on: macro key with P 8–11 typical
   and a slow tenth over 20 (the sky's pictures); with `wx-cap:0.2` too
   6–7 / 10.
+- **Run:** 20:22–22:05, 86 runs, none invalid, profile and brightness
+  restored. Data `s94/m17/`, `m17w/`; tables `m17-r7.txt` (S2),
+  `m17w-s3.txt` (S3).
+- **Result** (median / slow tenth ms, the two rounds; watts are the
+  package while the bench sends, 2 commands or lines a second):
+
+  | scene | state | Firefox | `frame_rate` 0 | Chromium | tt++ via MMapper |
+  |---|---|---|---|---|---|
+  | text, unprompted | none | 11.8 / 13.4–14.0 | 11.9 / 14 | 14.6–14.8 / 20–21 | 7.3–8.9 / 12 |
+  | | P+ | 6.2–6.3 / 7.0–7.6 | 6.7–6.8 / 7.7 | 9.1–9.3 / 12–17 | |
+  | room, unprompted | none | 12.6–12.8 / 15 | 12.9–13.4 / 16 | 14.6–15.2 / 20–22 | 10.9–11.7 / 16–17 |
+  | | P+ | 6.9–7.1 / 8.0–8.5 | 7.8–8.0 / 8.5 | 9.8–9.9 / 13.5–15 | |
+  | typed command, text | none | 24.4–25.2 / 34–35 | 12.8–13.2 / 16.7 | 21.4–22.8 / 31–34 | 7.3–9.1 / 12–13 |
+  | | P | 14.0–14.3 / 21–22 | 6.9–7.0 / 9.4 | 11.6–12.1 / 19–21 | |
+  | typed command, room | none | 22.6–23.1 / 33–34 | 13.8–14.3 / 17.5 | 22.8–23.3 / 34–36 | 11.6–12.9 / 19 |
+  | | P | 14.4–14.5 / 21–22 | 7.6 / 9.1 | 12.1–12.2 / 21 | |
+  | macro key | none | 22.8–23.4 / 30–31 | 13.2–14.0 / 16.5 | 21.3–21.8 / 33–34 | (as typed) |
+  | | P | 6.7–7.0 / 10 | 6.8 / 8.6 | 9.5–9.8 / 14–15 | |
+  | | P+ | 6.7 / 7.6–8.0 | 6.8 / 7.6 | 10.2–10.3 / 14 | |
+
+  Watts: none 3.1–5.3; P 9.2–11.0 at two commands a second (the burst
+  is on 60–70 % of the time in the bench; in play it is about 3 J per
+  command); P+ 13.4–16 unprompted, 18.5–21.8 with keys too (against
+  3.1–4.2: +10 W all the time).
+
+  Weather on, default Firefox (S3):
+
+  | scene | state | ms | W |
+  |---|---|---|---|
+  | text, unprompted | none | 15.2–15.6 / 28–30 | 4.7 |
+  | | `wx-cap:0.2` | 9.9–10.0 / 14–20 | 4.4 |
+  | macro key | none | 21.3–22.7 / 33 | 5.8 |
+  | | P | 7.8–10.2 / 19–21 | 10.8–12.2 |
+  | | `wx-cap:0.2` + P | 5.8–6.8 / 13–16 | 10 |
+  | tt++ via MMapper, text | | 6.7–7.3 / 12 | 2.7 |
+
+- **Predictions:** all held within 1 ms except: `frame_rate` 0 after a
+  command without anything is 13–14, not 14–16; the weather's default
+  rate cost unprompted text more this time (15.4 against 13.3 in M15).
+- **Reading (before review):**
+  - With P+ every scene but one is at or ahead of tt++ through MMapper
+    in Firefox and with `frame_rate` 0 (6–8 against 7–13), and
+    Chromium is within 1–2 ms of it or ahead. It costs about 10 W for
+    as long as the page is open.
+  - With P alone (no cost at rest) the macro key is ahead of the
+    terminal in all three browsers and the typed command with
+    `frame_rate` 0. **The typed command in default Firefox stays at
+    14 / 21**: it is the one scene nothing in the page brings to the
+    terminal (the caret's and the line's own pictures before the
+    reply; `frame_rate` 0 removes it).
+  - Unprompted text without P+ is unchanged at 12 (Chromium 14.7):
+    nothing found short of continuous busy time or the `performance`
+    profile moves it.
+  - The weather at its default rates is the worst state for default
+    Firefox (15 / 29); slowed to a picture every five seconds on a
+    quiet sky it is the best state without extra power (10 / 14–20),
+    subject to the review's question on which commit holds the text.
 
 ### Chromium: one reply traced (lead 6), 2026-12-05
 
@@ -713,6 +734,42 @@ main thread before the swap 1.2 / 6.7; swap → `wl_surface.commit` 1.0.
   `tail-open` 20–21; `cr-all` 14–17 / 25. Firefox: `cr-all` within
   0.5 ms of none in both scenes; `tail-open` 11–12 (its layout is not
   known to grow the same way).
+- **Trial build:** `trial/94` cce0b97c. Headless checks by the trial
+  agent: `caret-manual`, `no-selraf` and `tail-open` (with an `overflow:
+  clip` it needed in Firefox) leave every pixel as it was; **`cr-layers`
+  changes 16 133 pixels of the cockpit in Chromium** (where is not
+  looked at; none in Firefox). Firefox 161 was not checked for
+  `caret-animation` (Playwright's Firefox ignores it).
+- **Runs:** M18a 28 × 80 19:32–20:04, M18b 14 × 80 20:04–20:20, at rest,
+  none invalid. S2 at 3.8 (Chromium) and 3.6.
+- **Result,** median / p90 ms:
+
+  | State | Chromium, unprompted | Chromium, typed command | Firefox, unprompted | Firefox, typed |
+  |---|---|---|---|---|
+  | none | 14.2 / 20.0, 14.5 / 20.4 | 23.0 / 34.9, 21.3 / 33.7 | 12.1 / 16.3, 12.0 / 14.5 | 24.9 / 33.3, 23.9 / 34.0 |
+  | `cr-layers` | **13.4 / 18.5, 13.0 / 16.4** | 17.4 / 27.2, 20.4 / 31.5 | | |
+  | `caret-manual` | 14.2 / 19.5, 14.5 / 19.6 | 19.4 / 32.8, 22.2 / 36.0 | | |
+  | `tail-open` | 14.5 / 22.5, 14.2 / 19.3 | 22.7 / 36.1, 22.6 / 35.1 | 11.6 / 14.5, 12.2 / 15.6 | |
+  | `no-selraf` | 14.3 / 19.5, 14.3 / 19.9 | 25.4 / 36.3, 22.1 / 31.7 | | |
+  | `cr-all` | 13.5 / 16.9, 13.4 / 15.6 | 19.0 / 31.3, 19.9 / 30.4 | 12.1 / 15.3, 11.9 / 15.8 | 25.5 / 35.7, 24.8 / 35.3 |
+
+- **Verdict (before review):**
+  - **`cr-layers`: about 1 ms in the typical and 2–4 in the slow tenth
+    for unprompted text in Chromium** (as predicted); after a typed
+    command 17.4 and 20.4 against 21.3–23.0, a gain of 1–5 ms that two
+    runs do not pin down (the probe's 17.5 did not repeat with `cr-all`:
+    19.0–19.9). It is not free of looks (the pixels above), so it is
+    not built without a look at what changed.
+  - **`tail-open`: nothing** in either browser (predicted −1.5 to
+    −2.5: wrong; the micro-benchmark does not carry to the page).
+    **`no-selraf`: nothing. `caret-manual`: nothing in the latency**
+    (all as none within the spread between two runs). Closed as
+    latency levers.
+  - `caret-manual` still removes Chromium's 1.7 commits a second at
+    rest (the trace agent's probe: 0 against 1.66), which is what ADR
+    0191 wanted for a page at rest: worth building for that alone.
+  - Firefox: nothing slower with all four (12.0 against 12.05; 25.2
+    against 24.4 after a command, inside the spread).
 
 ## Tasks
 
