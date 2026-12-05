@@ -118,3 +118,13 @@ said otherwise (stage 93, M3–M6; "Dead ends" in the stage file):
   is the page's second paint, not the worker.
 - **The new path for Firefox only:** two paths to keep and test for a
   difference of the map's picture that the owner ranks below the text.
+
+## Addendum, 2026-12-05: the figures above are from a busy machine
+
+The series this ADR quotes ran while another program used more than one
+core. The differences hold; the levels do not. On a machine at rest
+(series M7, `docs/stages/93-latency-improvements.md`), default Firefox on
+a still page hands an unprompted reply over at 31.7 ms before the change
+and 12.2 after it; tt++ in kitty at 7.3. So the change gains about 19.5 ms
+and the text is **not** level with tt++ in kitty: it is about 5 ms behind.
+The map's own picture times (4 and 42 ms) have not been measured at rest.

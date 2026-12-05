@@ -430,9 +430,16 @@ Reply → the commit with the text, median / p90 ms, still page, unprompted:
 
 After a command (first output-pane commit at least 1.5 ms after the
 output's DOM mark): Firefox 20.9–21.4 with or without the change, kitty
-5.8 / 10. Rounds 2 and 3 above ran on the dev server (a production build
-has no `window.__wc`), which is why their still-page Firefox figure is 31
-and not 26.
+5.8 / 10.
+
+**Read these figures as differences, not as levels.** A browser tab of the
+owner's burned more than one core through all six series (package power
+26–30 W; 4 W at rest). On a machine at rest (series M7, 2026-12-05, in the
+stage file) every browser figure is about 5 ms higher and kitty's about
+1 ms: Firefox 31.7 before and 12.2 after the change, kitty 7.3. The
+difference the change makes (19.5 ms) is the same in both. That, and not
+the dev server, is why rounds 2 and 3 above show 31 on the still page:
+they ran on a machine at rest.
 
 ## 9. Not measured yet
 
