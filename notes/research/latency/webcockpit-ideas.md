@@ -152,7 +152,7 @@ the map moving, and the slow tenth (26–27 against 15); with
 ## Stage 94 (2026-12-05): what became of leads 13–21, and what is new
 
 Log and numbers: `docs/stages/94-text-as-fast-as-a-terminal.md` (M11–M18);
-review: `review/r5-method.md`. Profile `balanced` unless said; median ms.
+review: `review/r5-method.md` (M11–M18; M19–M20 came after it). Profile `balanced` unless said; median ms.
 
 - **Lead 17 (the machine asleep): answered.**
   - It is the processor's frequency, not its deep idle states: holding
@@ -167,6 +167,9 @@ review: `review/r5-method.md`. Profile `balanced` unless said; median ms.
     cover the reply. From a key until 0.3 s after it is enough for the
     reply to a command (about 3 J per command): `frame_rate` 0
     13 → 7, Chromium 22 → 12, default Firefox 24 → 14 (M13, M17).
+  - It works the same on a page that is not cross-origin isolated,
+    as the deployed site (M20b; the worker sleeps on a shared wasm
+    memory).
   - Not tried (needs root): the uncore's minimum frequency; whether a
     desktop computer shows any of this.
 - **Idea 6 (the Enter path): half answered.** Painting the echo with the
@@ -175,14 +178,18 @@ review: `review/r5-method.md`. Profile `balanced` unless said; median ms.
   burst to 6.9 (tt++ through MMapper 7.3–9.1). A typed command keeps
   the line's own pictures and stays at 14 (M14, M17). Visible: the echo
   arrives with the reply. The owner's decision.
-- **Leads 14 and 19 (the weather): measured.** At its own rates the
-  weather is default Firefox's worst state (15 / 29 against 12 / 14
-  off). A cap at 3 pictures a second is worse still (16 / 28). All but
-  still (a picture every 5 s) it is the best state without extra power:
-  10 / 14–20, because the page then has the weather's layers and every
-  reply's first commit is of the content area only (M15, M16, M17w;
-  see the review for how far that commit is known to hold the text).
-  A worker's own rAF loop is not what helps (closed).
+- **Leads 14 and 19 (the weather): the largest cost on the default
+  page, cure not ready.** The first reading (a capped sky is the best
+  state) was wrong: the review and M19 showed that with the weather's
+  placeholder canvases on the page Firefox's early commit does not hold
+  the text. The text comes in the whole-window commit: 21–24 ms with
+  the weather on against 12 off in default Firefox, 20 against 12 with
+  `frame_rate` 0, and later still the less the sky draws (33 at a
+  picture every 5 s). It is ADR 0190's mechanism again. Stage 93's
+  weather rows were 5–10 ms too low (report corrected). The frames
+  through the page (M20a, not reviewed): 14.6–16 on a quiet sky at the
+  same power, but on a busy sky +10 W and no gain. A cap alone cures
+  nothing.
 - **Lead 18 (Chromium's caret): found and built.** Blink blinks the
   transparent native caret; `caret-animation: manual` stops it (1.66 →
   0 commits a second at rest). No latency effect. ADR 0193.
@@ -200,8 +207,11 @@ review: `review/r5-method.md`. Profile `balanced` unless said; median ms.
   23. The typed command in default Firefox (14 / 21 with everything
       on): the caret's and the refilled line's pictures before the
       reply. Not yet tried: holding the line's refill until the reply.
-  24. Why the weather's layers make the first commit a content-area
-      one, and whether a cheaper still layer does the same without the
-      weather (one probe in M16 said a `will-change` layer does not).
+  24. **The weather without placeholder canvases** (the largest gain in
+      sight for the default page: about 8 ms in default Firefox). Needs
+      a sky the bench controls (seeded quiet and busy spells) and a
+      path that stays cheap when the sky is busy: only the layer that
+      changed, a smaller picture scaled up, or drawing the sky on the
+      page's own thread.
   25. A screen capture with times in the bench, so "which commit holds
       the text" is read from pixels.
