@@ -682,6 +682,40 @@ play), the weather pinned by the server's Char.Vitals (clear day; rain).
     lead; so is what the gain is on a desktop computer, which is likely
     awake already.
 
+### Method review of M7–M10, 2026-12-05 (`review/r4-method.md`, `r4-numbers.json`)
+
+All 182 dumps recomputed; M7, M9 and M10 tables reproduce; all findings
+accepted. What changes in the verdicts above:
+
+- **Weather rows need rule S3** (the first output commit at least 3.6 ms
+  after the DOM mark, 3.8 in Chromium; equal to S2 on a still page): the
+  weather's worker commits on its own and S2 took its frames for the
+  text's. Default Firefox, clear day, text: 14.7–14.8 (not 13.0–13.2);
+  rain 16.6–18.6; `frame_rate` 0 after a command with weather 8.8. The
+  weather is two states: a quiet sky (7–10 pictures a second while
+  replies come, 3 at rest) and spells of 60 a second that start at a
+  different moment in each run. Print ranges, not one figure.
+- **"The weather makes text sooner with `frame_rate` 0" is real** (9.4–9.9
+  against 11.8–12.1; the page's own DOM mark comes at 1.5–1.9 ms against
+  3.7–4.5), and Chromium after a command shows the same sign. The cause
+  is not shown: "consistent with a machine kept awake".
+- **A room against tt++ through MMapper is not level:** Firefox 12.1–13.1
+  against 9.9–11.3, 1–3 ms behind; level with Mudlet through MMapper
+  only. MMapper's cost for a room is 2–3.5 ms for tt++ unprompted (3–5
+  for Mudlet and for tt++ after a command); plain text about 1 ms for
+  tt++, 0–0.5 for Mudlet. After a command, like for like (text),
+  `frame_rate` 0 is 5–7 ms behind tt++ through MMapper.
+- **M10 is sound.** "Level with tt++ in kitty" under `performance` only
+  for plain text, weather off, tt++ direct: default Firefox unprompted
+  and `frame_rate` 0 after a command. Nothing else was run under it.
+- **At rest** (last 15 s): Firefox with the weather off draws 0.1
+  pictures a second; Chromium 1.7 (its own text caret), so "a page at
+  rest paints nothing" holds in Firefox only. The 14–26 pictures a
+  second of `frame_rate` 0 is one burst at the start, not a rate.
+- **The map's own picture at rest:** Firefox 7.7 → 48 ms, `frame_rate` 0
+  8.0 → 24, Chromium 8.5 → 25.
+- One M7 run was lost without an INVALID mark (noted before).
+
 ## Dead ends (do not try again)
 
 | What | Numbers | Why it is closed |
