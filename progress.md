@@ -7060,7 +7060,7 @@ Newest first.
 
 ## 2026-12-05/06 — Stage 94: text as fast as a terminal
 
-- **Measured** (M11–M20, 600 runs, none invalid; review
+- **Measured** (M11–M20, about 540 runs, none invalid; review
   `notes/research/latency/review/r5-method.md`): the `performance`
   profile's gain is the processor's frequency, not deep sleep. The page
   can get it only with real busy time (a worker busy from about a third
