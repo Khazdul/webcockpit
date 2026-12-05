@@ -141,23 +141,25 @@ class Svg {
   text(x, y, str, { size = 13, anchor = 'start', fill = C.text, bold = false } = {}) {
     const w = [...str].length * CW * size;
     const left = anchor === 'end' ? x - w : anchor === 'middle' ? x - w / 2 : x;
-    this.boxes.push({ str, x0: left, x1: left + w, y0: y - size * 0.8, y1: y + size * 0.25 });
+    this.boxes.push({ str, anchor, x0: left, x1: left + w, y0: y - size * 0.8, y1: y + size * 0.25 });
     this.s += `<text x="${r1(x)}" y="${r1(y)}" fill="${fill}"${anchor === 'start' ? '' : ` text-anchor="${anchor}"`} font-size="${size}"${bold ? ' font-weight="700"' : ''}>${escX(str)}</text>`;
     return w;
   }
-  check(name, W, H) {
+  /** slack: how much wider the text may come out than its ideal advance (on a phone the page's charts are drawn small, and glyphs snap to whole pixels). */
+  check(name, W, H, slack = 1) {
+    for (const b of this.boxes) { const d = (b.x1 - b.x0) * (slack - 1); if (b.anchor !== 'start') b.x0 -= b.anchor === 'end' ? d : d / 2; if (b.anchor !== 'end') b.x1 += b.anchor === 'start' ? d : d / 2; }
     for (const b of this.boxes) if (b.x0 < 0 || b.x1 > W || b.y1 > H) problems.push(`${name}: text outside the picture: "${b.str}" (${Math.round(b.x0)}..${Math.round(b.x1)} of ${W})`);
     for (let i = 0; i < this.boxes.length; i++) for (let j = i + 1; j < this.boxes.length; j++) {
       const a = this.boxes[i], b = this.boxes[j];
-      if (a.x0 < b.x1 + 4 && b.x0 < a.x1 + 4 && a.y0 < b.y1 && b.y0 < a.y1) problems.push(`${name}: texts collide: "${a.str}" and "${b.str}"`);
+      if (a.x0 < b.x1 + 10 && b.x0 < a.x1 + 10 && a.y0 < b.y1 && b.y0 < a.y1) problems.push(`${name}: texts collide: "${a.str}" and "${b.str}"`);
     }
   }
 }
 
 const niceMax = (v) => (v <= 18 ? 20 : v <= 27 ? 30 : v <= 37 ? 40 : v <= 46 ? 50 : Math.ceil(v / 20) * 20);
 const ticksFor = (max) => { const step = max <= 20 ? 5 : max <= 50 ? 10 : 20; const t = []; for (let v = 0; v <= max; v += step) t.push(v); return t; };
-/** A row's printed value: the range where the chart draws it (half a millisecond or more), else its middle. */
-const shown = (pair) => (pair[1] - pair[0] >= 0.5 ? rng(pair) : f1(mid(pair)));
+/** A row's printed value: the range of the runs where it is a millisecond or more, else its middle (the tables have every range). */
+const shown = (pair) => (pair[1] - pair[0] >= 1 ? rng(pair) : f1(mid(pair)));
 const PITCH = 42;
 const panelHead = (g, { x, y, title, sub }) => {
   g.text(x, y + 13, title, { size: 13.5, bold: true });
@@ -216,7 +218,7 @@ function barPanel(g, { x, y, w, title, sub, rows, max, unit }) {
 function legend(g, x, y, width, items) {
   let cx = x, cy = y;
   for (const it of items) {
-    const w = 22 + [...it.label].length * CW * 12.5 + 22;
+    const w = 22 + [...it.label].length * CW * 12.5 * 1.09 + 18;
     if (cx > x && cx + w - 22 > x + width) { cx = x; cy += 20; }
     const my = cy + 9;
     if (it.mark === 'typ') g.add(`<circle cx="${cx + 8}" cy="${my}" r="5.5" fill="${C.dim}"/>`);
@@ -264,6 +266,7 @@ const CHARTS = [
   },
   {
     id: 2, file: 'chart-2-mmapper',
+    axisMax: 30, // keeps the two vertical lines clear of the values printed at the right
     title: 'What MMapper adds to tt++ and Mudlet',
     subtitle: `The same measure with the client connected straight to the game and through MMapper, for text that arrives on its own. ${PRODUCT} in Firefox (weather effects off) has its own map and is the orange line. Power profile balanced.`,
     share: [[0], [1]],
@@ -331,7 +334,7 @@ const CHARTS = [
     legend: KEY_MARKS,
     panels: [
       { title: 'Just before the text, the page drew ...', rows: [
-        row('nothing (weather off, a still page)', 'ff.off.text.own', C.cockpit),
+        row('nothing (a still page)', 'ff.off.text.own', C.cockpit),
         row('spell countdowns', 'ff.stones.text.own', C.cockpit),
         row('a blinking cursor', 'ff.blink.text.own', C.cockpit),
         row('the weather, a quiet sky', 'ff.clear.text.own@quiet', C.cockpit),
@@ -341,7 +344,7 @@ const CHARTS = [
         row('the same, Firefox + setting', 'ffs.off.text.cmd', C.cockpit),
       ] },
     ],
-    notes: [SET_NOTE, 'Weather effects off except in the three weather rows; there the pale bar spans the early and the late reading.'],
+    notes: [SET_NOTE, 'Weather effects off except in the three weather rows; under a moving sky and in rain the pale bar spans the early and the late reading.'],
   },
 ];
 
@@ -369,7 +372,7 @@ function drawChart(def, standalone) {
   // one axis for every range panel of the chart
   let top = 0;
   for (const p of def.panels) if (p.kind !== 'bar') for (const r of p.rows) if (r.k) top = Math.max(top, M(r.k).p90[1]);
-  const max = niceMax(top);
+  const max = Math.max(niceMax(top), def.axisMax ?? 0);
   let bottom = y;
   columns.forEach((col, c) => {
     let cy = y;
@@ -380,11 +383,11 @@ function drawChart(def, standalone) {
     bottom = Math.max(bottom, cy);
   });
   y = bottom;
-  const noteChars = Math.floor((W - pad * 2) / (CW * 12));
+  const noteChars = Math.floor((W - pad * 2) / (CW * 12 * (standalone ? 1 : 1.09)));
   for (const line of wrap(def.notes.join(' '), noteChars)) { g.text(pad, y + 10, line, { size: 12, fill: C.dim }); y += 17; }
   if (standalone) { y += 10; g.text(pad, y + 10, D.meta.source, { size: 12, fill: C.dim }); y += 16; }
   const H = Math.ceil(y + pad);
-  g.check(`chart ${def.id}${standalone ? ' (standalone)' : ''}`, W, H);
+  g.check(`chart ${def.id}${standalone ? ' (standalone)' : ''}`, W, H, standalone ? 1 : 1.09);
   return { body: g.s, W, H };
 }
 
@@ -843,11 +846,28 @@ if (/on the screen(?![’'s])/i.test(proseOnly)) problems.push('the prose says "
 if (DRAFT) problems.push('meta.provisional is true: the page is a draft');
 
 const root = join(here, '..', '..', '..', '..');
+
+// About's RESPONSE TIME section (src/chrome/frames/about.tsx) is built from the same data, as plain text in
+// About's own format. The source must hold exactly this text: `--about` prints it, to be pasted in.
+const w = (k, which = 'typ') => whole(M(k)[which]);
+const gapOf = (a, b) => { const { gap: [lo, hi], verdict } = cmp(a, b); return verdict.endsWith('ahead') ? gapWords([-hi, -lo]) : gapWords([lo, hi]); };
+const ABOUT = `RESPONSE TIME
+We measured how long ${PRODUCT} takes from the game's text reaching the computer to the text being in its picture, beside tt++ in the kitty terminal and Mudlet, both through MMapper as most play them. One Linux laptop, the network left out, the weather effects off. Plain text that arrives on its own, such as a fight round: about ${w('ff.off.text.own')} ms in Firefox and ${w('cr.off.text.own')} in Chromium, against ${w('tt.mm.text.own')} in tt++ and ${w('mudlet.mm.text.own')} in Mudlet. A room that arrives on its own: about ${w('ff.off.map.own')} ms in Firefox, ${w('tt.mm.room.own')} in tt++ and ${w('mudlet.mm.room.own')} in Mudlet. The reply to your own command is where a browser is behind: about ${w('ff.off.text.cmd')} ms in Firefox and ${w('cr.off.text.cmd')} in Chromium, against ${w('tt.mm.text.cmd')} in tt++ and ${w('mudlet.mm.text.cmd')} in Mudlet. One screen refresh is ${Math.round(F('refresh'))} ms.
+
+Three things help, in this order. The charts, the steps, the cautions and how we measured: latency.html
+  Laptop          Set the power profile to performance while you play (on Linux: powerprofilesctl set performance). On our laptop Firefox then handed over plain text after about ${w('ff.perf.text.own')} ms instead of ${w('ff.bal.text.own')}, with no difference from tt++ connected directly in the same profile. Only plain text with the weather off was measured that way, on one laptop.
+  Firefox         One setting brings the reply to your own command down to about ${w('ffs.off.text.cmd')} ms: in about:config, set layout.frame_rate to 0. It applies to every site in that Firefox and is easy to undo.
+  Weather         The weather effects are on when you first open ${PRODUCT}. In Firefox as installed they make text that arrives on its own about ${gapOf('ff.clear.text.own', 'ff.off.text.own')} ms later, and the slowest tenth of the replies takes ${w('ff.clear.text.own', 'p90')} ms instead of ${w('ff.off.text.own', 'p90')}. With the Firefox setting they did not cost text. Settings turns them off, which also saves power.
+  Chromium        Chrome and Edge are built on it but were not measured. We know no setting for it that we can recommend.
+`;
+assume("About: no difference from tt++ on performance", 'ff.perf.text.own', 'tt.perf.text.own', ['level']);
+if (process.argv.includes('--about')) process.stdout.write(ABOUT);
+else if (!readFileSync(join(root, 'src', 'chrome', 'frames', 'about.tsx'), 'utf8').includes(ABOUT)) problems.push("About's RESPONSE TIME section (src/chrome/frames/about.tsx) is not the text built from the data: see --about");
 writeFileSync(join(root, 'public', 'latency.html'), html);
 mkdirSync(join(here, 'out'), { recursive: true });
 for (const def of CHARTS) writeFileSync(join(here, 'out', `${def.file}.svg`), standaloneSvg(def));
 
 const unused = Object.keys(D.m).filter((k) => !used.has(k));
-console.log(`public/latency.html: ${html.length} bytes; ${CHARTS.length} charts as SVG in notes/research/latency/page/out/`);
-console.log(`data: ${used.size} keys used; ${(html.match(/data-verdict=/g) ?? []).length} verdicts printed from the review's comparisons${unused.length ? `; measured but not on the page: ${unused.join(', ')}` : ''}`);
-if (problems.length) { console.error(`\n${problems.length} problem(s):\n- ${problems.join('\n- ')}`); process.exitCode = 1; } else console.log('claims check: clean (no stray digit, every stated direction carried by the review, no chart text collides)');
+if (!process.argv.includes('--about')) console.log(`public/latency.html: ${html.length} bytes; ${CHARTS.length} charts as SVG in notes/research/latency/page/out/`);
+if (!process.argv.includes('--about')) console.log(`data: ${used.size} keys used; ${(html.match(/data-verdict=/g) ?? []).length} verdicts printed from the review's comparisons${unused.length ? `; measured but not on the page: ${unused.join(', ')}` : ''}`);
+if (problems.length) { console.error(`\n${problems.length} problem(s):\n- ${problems.join('\n- ')}`); process.exitCode = 1; } else if (!process.argv.includes('--about')) console.log("claims check: clean (no stray digit, every stated direction carried by the review, no chart text collides, About's section is the text built from the data)");
