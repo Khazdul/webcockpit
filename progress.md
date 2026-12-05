@@ -97,7 +97,7 @@
 | 91 | Presentation film 3 (the whole client at 0.31.2; Default, Characters, Community, the balloon) | Done (2026-12-03, round 11 is the film; the owner uploads the 4K file to YouTube) | `docs/stages/91-presentation-film-3.md` |
 | 92 | The latency report (a plain-words page at `/latency` against tt++ in kitty, and About's Response time section) | On hold (2026-12-04): reviewed and rebuilt, **not to be published yet** by the owner's word; a working paper for the improvement work (stage 93). No release from `main` until the owner decides about the About section and the page. ADR 0189 |
 | 93 | Improve the response time (the improvement paths of the latency study: panes and the text's frame, weather, the Enter path) | Done (2026-12-05): ADR 0190, 0191, 0192; owner tested map, caret and ring; nothing published or pushed |
-| 94 | Text as fast as a terminal (close the gap to tt++ through MMapper: keep the machine awake, a performance mode, the Enter path, the weather, Chromium) | Planned (2026-12-05): stage file written as the handoff; not started |
+| 94 | Text as fast as a terminal (close the gap to tt++ through MMapper: keep the machine awake, a performance mode, the Enter path, the weather, Chromium) | Investigated (2026-12-06), awaiting the owner's decisions: M11–M20, review r5; built only ADR 0193 (Chromium's hidden caret does not blink). `docs/stages/94-text-as-fast-as-a-terminal.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7058,3 +7058,27 @@ Newest first.
   through MMapper for the text in every scene, with a "performance
   mode" in Settings among the leads. Start there.
 
+## 2026-12-05/06 — Stage 94: text as fast as a terminal
+
+- **Measured** (M11–M20, 600 runs, none invalid; review
+  `notes/research/latency/review/r5-method.md`): the `performance`
+  profile's gain is the processor's frequency, not deep sleep. The page
+  can get it only with real busy time (a worker busy from about a third
+  of a core): all the time costs 10 W; from a key until 0.3 s after it
+  costs 3 J a command and takes a macro key ahead of tt++ through
+  MMapper in Firefox. It works on a page that is not isolated too.
+- **Corrected by the review:** with the weather on (the default) Firefox
+  shows text at 21–24 ms, not 13–15 (the weather's placeholder canvases:
+  ADR 0190's mechanism). Stage 93's weather rows were 5–10 ms too low;
+  the report and About are corrected (`r5-numbers.json`, ADR 0192
+  addendum), not published.
+- **Built:** `caret-animation: manual` on the command line (ADR 0193).
+  Trials live on `trial/94` (never merged).
+- **Tests:** unit 6790 passed; full e2e 2405 passed, 4 failed under
+  load, all pass alone.
+- **Open, the owner's:** a "performance mode" (burst, deferred echo,
+  all-the-time worker), Chromium's own layers. **Next proposed:** the
+  weather without placeholder canvases (ideas file, lead 24): about
+  8 ms on the default page; the trial helps on a quiet sky only.
+- **Outside the repo:** `~/.cache/webcockpit-latency/s94/`. Nothing
+  pushed; power profile and brightness restored after every block.
