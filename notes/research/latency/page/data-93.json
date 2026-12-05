@@ -1,0 +1,2261 @@
+{
+ "_readme": [
+  "The ONE data file of the latency report (public/latency.html) and its charts. Do not edit the numbers by hand:",
+  "they come from the method review, notes/research/latency/review/r4-numbers.json, by transfer-r4.mjs beside this file.",
+  "Build the page: node notes/research/latency/page/build-latency-page.mjs",
+  "m: reply arrived at the machine -> the window's picture with the text handed to the compositor, ms. typ = median,",
+  "   p90 = the slowest tenth; each [lowest run, highest run]. Balanced power profile, machine at rest, unless the key says perf.",
+  "   Terminals: <tt|mudlet>.<direct|mm|bal|perf>.<text|room>.<own|cmd>  (mm = through MMapper; bal, perf = direct, by power profile).",
+  "   MUME Cockpit: <ff|ffs|cr>.<off|clear|rain|blink|stones|nomap|before|bal|perf>.<text|map>.<own|cmd>  (ffs = layout.frame_rate 0).",
+  "weather: <key>@<quiet|mid|moving> -> the sends of both runs pooled by the state of the sky; S3 = [median, p90], S4 the late reading.",
+  "compare: the review's verdict for every pair the page may compare (gap between the runs' extremes against the spread s, once).",
+  "facts: every other number or version. meta: the page's own words (product name, date, source line)."
+ ],
+ "meta": {
+  "provisional": false,
+  "product": "MUME Cockpit",
+  "date": "December 2026",
+  "source": "MUME Cockpit latency study, December 2026, one Linux laptop",
+  "repo": "https://github.com/Khazdul/webcockpit/tree/main/notes/research/latency",
+  "asOf": "the version after 0.31.6"
+ },
+ "facts": {
+  "refresh": {
+   "v": 16.7,
+   "what": "one screen refresh at 60 Hz, ms"
+  },
+  "hz": {
+   "v": 60,
+   "what": "the screen's refresh rate, Hz"
+  },
+  "stillWindow": {
+   "v": 200,
+   "what": "Firefox shows a picture at once only when the page has painted nothing for about this long, ms (stage 93, M2 and M4; review r4, F5)"
+  },
+  "sends": {
+   "v": 120,
+   "what": "replies per run; the first is not counted"
+  },
+  "busy.browser": {
+   "v": 5,
+   "what": "a browser's reply was about this much sooner while another program kept one processor core busy, ms (stage 93, M7 against M1-M6; review r4, checked and fine)"
+  },
+  "busy.terminal": {
+   "v": 1,
+   "what": "the same for tt++ in kitty, ms"
+  },
+  "mm.rooms": {
+   "v": 30074,
+   "what": "rooms in the map MMapper had loaded (stage 93, M8)"
+  },
+  "ver.tt": {
+   "v": "2.02.61",
+   "what": "tt++ version (tt++ -V)"
+  },
+  "spread.firefox": {
+   "v": 0.5,
+   "what": "run-to-run range of the typical, Firefox (both), unprompted text, still page: 0.4 over 5 runs; with the map moving 1.0 over 4"
+  },
+  "spread.chromium": {
+   "v": 0.5,
+   "what": "the same, Chromium: 0.3 over 6 runs; with the map moving 1.1 over 4; its slow tenth 3.1"
+  },
+  "spread.terminal": {
+   "v": 1.2,
+   "what": "the same, tt++ in kitty direct: 1.2 over 8 runs (6.8-8.0); through MMapper with rooms 1.4 over 4. Mudlet 0.1-0.4, two runs a cell only"
+  },
+  "spread.cmd": {
+   "v": [1, 2],
+   "what": "after a command: Firefox 1.9 over 6 runs, Chromium 1.3 over 6, Firefox with the setting 0.9 over 6, tt++ 1.0 over 6, tt++ through MMapper with rooms 1.8 over 4"
+  },
+  "power.rest": {
+   "v": [2.8, 5.2],
+   "what": "processor package W during a run, machine at rest, balanced, weather off (kitty 2.8-3.9, browsers 3.4-5.2)"
+  },
+  "power.busy": {
+   "v": [24.7, 33.4],
+   "what": "the same during M1-M6 (another program on one core)"
+  },
+  "power.weather.ff": {
+   "v": [1.3, 3.5],
+   "what": "extra package W, weather on (clear day, mixed sky), Firefox, unprompted text"
+  },
+  "power.weather.ff.rainW": {
+   "v": [8.3, 9.5],
+   "what": "extra package W, weather on (clear day, mixed sky), Firefox, unprompted text"
+  },
+  "power.weather.ffs": {
+   "v": [0.6, 4.3],
+   "what": "the same, Firefox with the setting"
+  },
+  "power.weather.ffs.rainW": {
+   "v": [8.4, 11.6],
+   "what": "the same, Firefox with the setting"
+  },
+  "power.weather.cr": {
+   "v": [0.3, 1.7],
+   "what": "the same, Chromium"
+  },
+  "power.weather.cr.rainW": {
+   "v": [6.5, 6.7],
+   "what": "the same, Chromium"
+  },
+  "power.profile": {
+   "v": [1, 2.3],
+   "what": "extra package W while replies come, power profile performance against balanced (M10, per client and scene)"
+  },
+  "rest.cr.blink.picturesPerS": {
+   "v": 3.8
+  },
+  "rest.cr.blink.perSecond": {
+   "v": [0, 5]
+  },
+  "rest.cr.blink.within200msPct": {
+   "v": 60
+  },
+  "rest.cr.stones.picturesPerS": {
+   "v": 1.9
+  },
+  "rest.cr.stones.perSecond": {
+   "v": [0, 3]
+  },
+  "rest.cr.stones.within200msPct": {
+   "v": 36
+  },
+  "rest.cr.w-off.picturesPerS": {
+   "v": 1.9
+  },
+  "rest.cr.w-off.perSecond": {
+   "v": [0, 3]
+  },
+  "rest.cr.w-off.within200msPct": {
+   "v": 37
+  },
+  "rest.cr.w-on.picturesPerS": {
+   "v": 42.4
+  },
+  "rest.cr.w-on.perSecond": {
+   "v": [1, 60]
+  },
+  "rest.cr.w-on.within200msPct": {
+   "v": 92
+  },
+  "rest.cr.w-rain.picturesPerS": {
+   "v": 60
+  },
+  "rest.cr.w-rain.perSecond": {
+   "v": [0, 60]
+  },
+  "rest.cr.w-rain.within200msPct": {
+   "v": 100
+  },
+  "rest.ff.blink.picturesPerS": {
+   "v": 2.2
+  },
+  "rest.ff.blink.perSecond": {
+   "v": [0, 3]
+  },
+  "rest.ff.blink.within200msPct": {
+   "v": 41
+  },
+  "rest.ff.stones.picturesPerS": {
+   "v": 0.3
+  },
+  "rest.ff.stones.perSecond": {
+   "v": [0, 1]
+  },
+  "rest.ff.stones.within200msPct": {
+   "v": 7
+  },
+  "rest.ff.w-off.picturesPerS": {
+   "v": 0.1
+  },
+  "rest.ff.w-off.perSecond": {
+   "v": [0, 1]
+  },
+  "rest.ff.w-off.within200msPct": {
+   "v": 3
+  },
+  "rest.ff.w-on.picturesPerS": {
+   "v": 3.3
+  },
+  "rest.ff.w-on.perSecond": {
+   "v": [0, 5]
+  },
+  "rest.ff.w-on.within200msPct": {
+   "v": 61
+  },
+  "rest.ff.w-rain.picturesPerS": {
+   "v": 51.6
+  },
+  "rest.ff.w-rain.perSecond": {
+   "v": [1, 57]
+  },
+  "rest.ff.w-rain.within200msPct": {
+   "v": 100
+  },
+  "fps.off.ff": {
+   "v": 0.1,
+   "what": "pictures per second at rest, weather off, last 15 s of 20: Firefox the menu ring only; Chromium its own text caret (1 x 18 px, about 1.7 a second)"
+  },
+  "fps.off.cr": {
+   "v": 1.9,
+   "what": "pictures per second at rest, weather off, last 15 s of 20: Firefox the menu ring only; Chromium its own text caret (1 x 18 px, about 1.7 a second)"
+  },
+  "fps.clear.quiet": {
+   "v": [3, 10],
+   "what": "weather on, clear day: 3 a second at rest and 7-10 while replies come (quiet sky), 60 a second in stretches of 25 s and more (moving sky); the share of time in each was not controlled and not measured"
+  },
+  "fps.clear.moving": {
+   "v": 60,
+   "what": "weather on, clear day: 3 a second at rest and 7-10 while replies come (quiet sky), 60 a second in stretches of 25 s and more (moving sky); the share of time in each was not controlled and not measured"
+  },
+  "fps.rain": {
+   "v": [30, 60],
+   "what": "rain: 31-35 a second, 60 in stretches"
+  },
+  "fps.blink": {
+   "v": 2.2,
+   "what": "blinking cursor, Firefox, at rest (Chromium 3.8 with its own caret)"
+  },
+  "mapPicture.ff.before": {
+   "v": [7.7, 7.8],
+   "what": "the map's own picture after the reply, machine at rest, median ms (M7), before ADR 0190"
+  },
+  "mapPicture.ff": {
+   "v": [47.8, 48.4],
+   "what": "the same now (M7 + M9, 4 runs)"
+  },
+  "mapPicture.ffs.before": {
+   "v": [8, 8]
+  },
+  "mapPicture.ffs": {
+   "v": [23.4, 24.8]
+  },
+  "mapPicture.cr.before": {
+   "v": [8.2, 8.7]
+  },
+  "mapPicture.cr": {
+   "v": [24.4, 26]
+  },
+  "profile.gain.ff.text.own": {
+   "v": [6.1, 6.3],
+   "what": "typical, balanced minus performance, ms (M10, 2 runs each)"
+  },
+  "profile.gain.ff.text.cmd": {
+   "v": [3.8, 5],
+   "what": "typical, balanced minus performance, ms (M10, 2 runs each)"
+  },
+  "profile.gain.ffs.text.cmd": {
+   "v": [7.8, 8.6],
+   "what": "typical, balanced minus performance, ms (M10, 2 runs each)"
+  },
+  "profile.gain.cr.text.own": {
+   "v": [5.8, 6],
+   "what": "typical, balanced minus performance, ms (M10, 2 runs each)"
+  },
+  "profile.gain.cr.text.cmd": {
+   "v": [9.5, 10],
+   "what": "typical, balanced minus performance, ms (M10, 2 runs each)"
+  },
+  "profile.gain.tt.text.own": {
+   "v": [0.9, 2.1],
+   "what": "typical, balanced minus performance, ms (M10, 2 runs each)"
+  },
+  "profile.gain.tt.text.cmd": {
+   "v": [0.6, 1.4],
+   "what": "typical, balanced minus performance, ms (M10, 2 runs each)"
+  },
+  "mm.cost.tt.text.own": {
+   "v": [0, 2],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "mm.cost.tt.text.own.p90": {
+   "v": [0.2, 1.1],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "mm.cost.tt.text.cmd": {
+   "v": [-0.2, 1.6],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "mm.cost.tt.text.cmd.p90": {
+   "v": [0.4, 1.7],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "mm.cost.tt.room.own": {
+   "v": [1.5, 3.5],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "mm.cost.tt.room.own.p90": {
+   "v": [3.5, 5.1],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "mm.cost.tt.room.cmd": {
+   "v": [3.4, 5.7],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "mm.cost.tt.room.cmd.p90": {
+   "v": [5.6, 9.7],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "mm.cost.mudlet.text.own": {
+   "v": [0.4, 0.5],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "mm.cost.mudlet.text.own.p90": {
+   "v": [0.4, 0.8],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "mm.cost.mudlet.text.cmd": {
+   "v": [0, 0.4],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "mm.cost.mudlet.text.cmd.p90": {
+   "v": [0.5, 1],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "mm.cost.mudlet.room.own": {
+   "v": [3.5, 4.2],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "mm.cost.mudlet.room.own.p90": {
+   "v": [4.7, 5.6],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "mm.cost.mudlet.room.cmd": {
+   "v": [3.9, 4.6],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "mm.cost.mudlet.room.cmd.p90": {
+   "v": [5, 5.5],
+   "what": "typical through MMapper minus direct (rooms: minus the direct-rooms control), gap between the runs' extremes, ms"
+  },
+  "ver.firefox": {
+   "v": "161.0.1"
+  },
+  "ver.chromium": {
+   "v": "158.0.8127.107"
+  },
+  "ver.kitty": {
+   "v": "0.51.1"
+  },
+  "ver.mmapper": {
+   "v": "26.06.0"
+  },
+  "ver.mudlet": {
+   "v": "5.1.2"
+  },
+  "runs.M7": {
+   "v": 30,
+   "what": "runs per series; each 120 replies of which the first is dropped (the 10 idle runs of M9: 30 replies)"
+  },
+  "runs.M7lost": {
+   "v": 1,
+   "what": "runs per series; each 120 replies of which the first is dropped (the 10 idle runs of M9: 30 replies)"
+  },
+  "runs.M8": {
+   "v": 40,
+   "what": "runs per series; each 120 replies of which the first is dropped (the 10 idle runs of M9: 30 replies)"
+  },
+  "runs.M9": {
+   "v": 84,
+   "what": "runs per series; each 120 replies of which the first is dropped (the 10 idle runs of M9: 30 replies)"
+  },
+  "runs.M10": {
+   "v": 28,
+   "what": "runs per series; each 120 replies of which the first is dropped (the 10 idle runs of M9: 30 replies)"
+  },
+  "runs.sendsCounted": {
+   "v": 119,
+   "what": "runs per series; each 120 replies of which the first is dropped (the 10 idle runs of M9: 30 replies)"
+  },
+  "notMeasured": {
+   "v": [
+    "ffs.perf.text.own",
+    "any map, weather, MMapper or Mudlet scene under the performance profile",
+    "ffs and cr after a command with the map moving",
+    "Mudlet in M9 or M10",
+    "the share of time a clear day's sky is quiet or moving"
+   ]
+  }
+ },
+ "m": {
+  "cr.bal.text.cmd": {
+   "typ": [22.1, 22.5],
+   "p90": [35.3, 36.5],
+   "runs": 2,
+   "series": "M10",
+   "rule": "S3",
+   "perRun": [22.5, 22.1]
+  },
+  "cr.bal.text.own": {
+   "typ": [14.5, 14.6],
+   "p90": [20.6, 21.1],
+   "runs": 2,
+   "series": "M10",
+   "rule": "S3",
+   "perRun": [14.6, 14.5]
+  },
+  "cr.before.map.own": {
+   "typ": [15.9, 16],
+   "p90": [21.3, 21.9],
+   "runs": 2,
+   "series": "M7",
+   "rule": "S3",
+   "perRun": [15.9, 16]
+  },
+  "cr.blink.text.own": {
+   "typ": [13.8, 14.4],
+   "p90": [21.8, 23.9],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [13.8, 14.4]
+  },
+  "cr.clear.map.own": {
+   "typ": [15.1, 17.3],
+   "p90": [23.1, 29.7],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [17.3, 15.1],
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+  },
+  "cr.clear.text.cmd": {
+   "typ": [17.8, 19.5],
+   "p90": [27.2, 29.6],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [17.8, 19.5],
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+  },
+  "cr.clear.text.own": {
+   "typ": [14.2, 15.4],
+   "p90": [18.9, 21],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [15.4, 14.2],
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+  },
+  "cr.nomap.text.own": {
+   "typ": [14.1, 14.7],
+   "p90": [19.4, 20.2],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [14.7, 14.1]
+  },
+  "cr.off.map.own": {
+   "typ": [13.7, 14.8],
+   "p90": [19.6, 22.9],
+   "runs": 4,
+   "series": "M7+M9",
+   "rule": "S3",
+   "perRun": [
+    14.5,
+    13.7,
+    14.5,
+    14.8
+   ]
+  },
+  "cr.off.text.cmd": {
+   "typ": [21.6, 22.9],
+   "p90": [32.2, 36.5],
+   "runs": 6,
+   "series": "M7+M9+M10",
+   "rule": "S3",
+   "perRun": [
+    22.9,
+    21.9,
+    21.6,
+    21.9,
+    22.5,
+    22.1
+   ]
+  },
+  "cr.off.text.own": {
+   "typ": [14.3, 14.6],
+   "p90": [18.8, 21.9],
+   "runs": 6,
+   "series": "M7+M9+M10",
+   "rule": "S3",
+   "perRun": [
+    14.6,
+    14.3,
+    14.5,
+    14.3,
+    14.6,
+    14.5
+   ]
+  },
+  "cr.perf.text.cmd": {
+   "typ": [12.5, 12.6],
+   "p90": [24.1, 24.5],
+   "runs": 2,
+   "series": "M10",
+   "rule": "S3",
+   "perRun": [12.6, 12.5]
+  },
+  "cr.perf.text.own": {
+   "typ": [8.6, 8.7],
+   "p90": [10.8, 11.5],
+   "runs": 2,
+   "series": "M10",
+   "rule": "S3",
+   "perRun": [8.7, 8.6]
+  },
+  "cr.rain.text.own": {
+   "typ": [16.8, 18.1],
+   "p90": [22, 23.4],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [18.1, 16.8],
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+  },
+  "cr.stones.text.own": {
+   "typ": [14.1, 14.5],
+   "p90": [19.7, 20.1],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [14.5, 14.1]
+  },
+  "ff.bal.text.cmd": {
+   "typ": [25.2, 25.9],
+   "p90": [34.8, 35],
+   "runs": 2,
+   "series": "M10",
+   "rule": "S3",
+   "perRun": [25.2, 25.9]
+  },
+  "ff.bal.text.own": {
+   "typ": [11.9, 12.1],
+   "p90": [14.9, 15.4],
+   "runs": 2,
+   "series": "M10",
+   "rule": "S3",
+   "perRun": [12.1, 11.9]
+  },
+  "ff.before.map.own": {
+   "typ": [32.3, 32.5],
+   "p90": [35.4, 35.5],
+   "runs": 2,
+   "series": "M7",
+   "rule": "S3",
+   "perRun": [32.3, 32.5]
+  },
+  "ff.before.text.cmd": {
+   "typ": [25.9, 27],
+   "p90": [33.6, 34.8],
+   "runs": 2,
+   "series": "M8",
+   "rule": "S3",
+   "perRun": [27, 25.9]
+  },
+  "ff.before.text.own": {
+   "typ": [31.6, 32.2],
+   "p90": [35.2, 36.9],
+   "runs": 4,
+   "series": "M7+M8",
+   "rule": "S3",
+   "perRun": [
+    31.8,
+    31.6,
+    32.2,
+    31.7
+   ]
+  },
+  "ff.blink.text.own": {
+   "typ": [12.3, 13.6],
+   "p90": [22, 26.6],
+   "runs": 4,
+   "series": "M7+M9",
+   "rule": "S3",
+   "perRun": [
+    12.6,
+    12.3,
+    13.6,
+    12.7
+   ]
+  },
+  "ff.clear.map.own": {
+   "typ": [16.5, 17.5],
+   "p90": [26.5, 27.4],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [16.5, 17.5],
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+  },
+  "ff.clear.text.cmd": {
+   "typ": [24.7, 25],
+   "p90": [32.5, 33.7],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [25, 24.7],
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+  },
+  "ff.clear.text.own": {
+   "typ": [14.7, 14.8],
+   "p90": [26.2, 28.3],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [14.8, 14.7],
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+  },
+  "ff.nomap.text.own": {
+   "typ": [11.8, 11.8],
+   "p90": [13.7, 14.6],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [11.8, 11.8]
+  },
+  "ff.off.map.cmd": {
+   "typ": [22.1, 25.1],
+   "p90": [31.2, 34.6],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [22.1, 25.1]
+  },
+  "ff.off.map.own": {
+   "typ": [12.1, 13.1],
+   "p90": [15.1, 16.3],
+   "runs": 4,
+   "series": "M7+M9",
+   "rule": "S3",
+   "perRun": [
+    12.1,
+    12.2,
+    13.1,
+    12.7
+   ]
+  },
+  "ff.off.text.cmd": {
+   "typ": [25.1, 27],
+   "p90": [34.5, 35.6],
+   "runs": 6,
+   "series": "M7+M9+M10",
+   "rule": "S3",
+   "perRun": [
+    26.3,
+    25.4,
+    25.1,
+    27,
+    25.2,
+    25.9
+   ]
+  },
+  "ff.off.text.own": {
+   "typ": [11.9, 12.3],
+   "p90": [14.2, 15.4],
+   "runs": 5,
+   "series": "M7+M9+M10",
+   "rule": "S3",
+   "perRun": [
+    12.2,
+    12.3,
+    12,
+    12.1,
+    11.9
+   ],
+   "lost": 1
+  },
+  "ff.perf.text.cmd": {
+   "typ": [20.9, 21.4],
+   "p90": [30.9, 32.3],
+   "runs": 2,
+   "series": "M10",
+   "rule": "S3",
+   "perRun": [21.4, 20.9]
+  },
+  "ff.perf.text.own": {
+   "typ": [5.8, 5.8],
+   "p90": [6.9, 6.9],
+   "runs": 2,
+   "series": "M10",
+   "rule": "S3",
+   "perRun": [5.8, 5.8]
+  },
+  "ff.rain.text.own": {
+   "typ": [16.6, 18.6],
+   "p90": [26.2, 27.5],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [18.6, 16.6],
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+  },
+  "ff.stones.text.own": {
+   "typ": [11.9, 12],
+   "p90": [14.9, 15.5],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [12, 11.9]
+  },
+  "ffs.bal.text.cmd": {
+   "typ": [13.9, 14.5],
+   "p90": [16.5, 16.8],
+   "runs": 2,
+   "series": "M10",
+   "rule": "S3",
+   "perRun": [13.9, 14.5]
+  },
+  "ffs.before.map.own": {
+   "typ": [13.3, 13.4],
+   "p90": [14.8, 16.4],
+   "runs": 2,
+   "series": "M7",
+   "rule": "S3",
+   "perRun": [13.4, 13.3]
+  },
+  "ffs.before.text.cmd": {
+   "typ": [13.5, 13.9],
+   "p90": [16.2, 17],
+   "runs": 2,
+   "series": "M8",
+   "rule": "S3",
+   "perRun": [13.5, 13.9]
+  },
+  "ffs.before.text.own": {
+   "typ": [11.8, 12],
+   "p90": [13.8, 13.9],
+   "runs": 2,
+   "series": "M8",
+   "rule": "S3",
+   "perRun": [11.8, 12]
+  },
+  "ffs.blink.text.own": {
+   "typ": [11.6, 11.9],
+   "p90": [14.2, 15.2],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [11.9, 11.6]
+  },
+  "ffs.clear.map.own": {
+   "typ": [11.7, 11.8],
+   "p90": [14.4, 14.5],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [11.8, 11.7],
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+  },
+  "ffs.clear.text.cmd": {
+   "typ": [8.8, 8.8],
+   "p90": [12.4, 12.9],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [8.8, 8.8],
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+  },
+  "ffs.clear.text.own": {
+   "typ": [9.4, 9.9],
+   "p90": [11.9, 12.2],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [9.9, 9.4],
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+  },
+  "ffs.nomap.text.own": {
+   "typ": [11.8, 11.9],
+   "p90": [13.9, 14],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [11.9, 11.8]
+  },
+  "ffs.off.map.own": {
+   "typ": [12.7, 13.4],
+   "p90": [15.3, 16.1],
+   "runs": 4,
+   "series": "M7+M9",
+   "rule": "S3",
+   "perRun": [
+    12.7,
+    13,
+    13.4,
+    13.3
+   ]
+  },
+  "ffs.off.text.cmd": {
+   "typ": [13.7, 14.6],
+   "p90": [16.1, 16.9],
+   "runs": 6,
+   "series": "M7+M9+M10",
+   "rule": "S3",
+   "perRun": [
+    14.4,
+    14.6,
+    13.7,
+    13.7,
+    13.9,
+    14.5
+   ]
+  },
+  "ffs.off.text.own": {
+   "typ": [11.8, 12.1],
+   "p90": [13.5, 15.5],
+   "runs": 4,
+   "series": "M7+M9",
+   "rule": "S3",
+   "perRun": [
+    11.8,
+    11.8,
+    12.1,
+    11.8
+   ]
+  },
+  "ffs.perf.text.cmd": {
+   "typ": [5.9, 6.1],
+   "p90": [6.6, 6.9],
+   "runs": 2,
+   "series": "M10",
+   "rule": "S3",
+   "perRun": [5.9, 6.1]
+  },
+  "ffs.rain.text.own": {
+   "typ": [8.1, 9.9],
+   "p90": [12.4, 13.5],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [8.1, 9.9],
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+  },
+  "ffs.stones.text.own": {
+   "typ": [12.2, 12.2],
+   "p90": [15.1, 15.2],
+   "runs": 2,
+   "series": "M9",
+   "rule": "S3",
+   "perRun": [12.2, 12.2]
+  },
+  "mudlet.direct.room.cmd": {
+   "typ": [8.3, 8.6],
+   "p90": [10.6, 10.7],
+   "runs": 2,
+   "series": "M8",
+   "rule": "first commit",
+   "perRun": [8.6, 8.3]
+  },
+  "mudlet.direct.room.own": {
+   "typ": [8.5, 8.8],
+   "p90": [10.3, 10.7],
+   "runs": 2,
+   "series": "M8",
+   "rule": "first commit",
+   "perRun": [8.8, 8.5]
+  },
+  "mudlet.direct.text.cmd": {
+   "typ": [8.6, 8.8],
+   "p90": [10.4, 10.5],
+   "runs": 2,
+   "series": "M8",
+   "rule": "first commit",
+   "perRun": [8.6, 8.8]
+  },
+  "mudlet.direct.text.own": {
+   "typ": [8.6, 8.7],
+   "p90": [10.7, 10.8],
+   "runs": 2,
+   "series": "M8",
+   "rule": "first commit",
+   "perRun": [8.7, 8.6]
+  },
+  "mudlet.mm.room.cmd": {
+   "typ": [12.5, 12.9],
+   "p90": [15.7, 16.1],
+   "runs": 2,
+   "series": "M8",
+   "rule": "first commit",
+   "perRun": [12.5, 12.9]
+  },
+  "mudlet.mm.room.own": {
+   "typ": [12.3, 12.7],
+   "p90": [15.4, 15.9],
+   "runs": 2,
+   "series": "M8",
+   "rule": "first commit",
+   "perRun": [12.3, 12.7]
+  },
+  "mudlet.mm.text.cmd": {
+   "typ": [8.8, 9],
+   "p90": [11, 11.4],
+   "runs": 2,
+   "series": "M8",
+   "rule": "first commit",
+   "perRun": [9, 8.8]
+  },
+  "mudlet.mm.text.own": {
+   "typ": [9.1, 9.1],
+   "p90": [11.2, 11.5],
+   "runs": 2,
+   "series": "M8",
+   "rule": "first commit",
+   "perRun": [9.1, 9.1]
+  },
+  "tt.bal.text.cmd": {
+   "typ": [6.9, 7.3],
+   "p90": [11.2, 11.3],
+   "runs": 2,
+   "series": "M10",
+   "rule": "first commit",
+   "perRun": [6.9, 7.3]
+  },
+  "tt.bal.text.own": {
+   "typ": [7.1, 7.7],
+   "p90": [11.5, 11.7],
+   "runs": 2,
+   "series": "M10",
+   "rule": "first commit",
+   "perRun": [7.7, 7.1]
+  },
+  "tt.direct.room.cmd": {
+   "typ": [7, 7.5],
+   "p90": [11.2, 11.8],
+   "runs": 2,
+   "series": "M8",
+   "rule": "first commit",
+   "perRun": [7.5, 7]
+  },
+  "tt.direct.room.own": {
+   "typ": [7.8, 8.4],
+   "p90": [11.6, 11.7],
+   "runs": 2,
+   "series": "M8",
+   "rule": "first commit",
+   "perRun": [8.4, 7.8]
+  },
+  "tt.direct.text.cmd": {
+   "typ": [6.9, 7.9],
+   "p90": [11.2, 11.8],
+   "runs": 6,
+   "series": "M8+M9+M10",
+   "rule": "first commit",
+   "perRun": [
+    7,
+    7.9,
+    7.1,
+    7.2,
+    6.9,
+    7.3
+   ]
+  },
+  "tt.direct.text.own": {
+   "typ": [6.8, 8],
+   "p90": [11.3, 11.8],
+   "runs": 8,
+   "series": "M7+M8+M9+M10",
+   "rule": "first commit",
+   "perRun": [
+    7.5,
+    7.1,
+    7.3,
+    6.8,
+    7.5,
+    8,
+    7.7,
+    7.1
+   ]
+  },
+  "tt.mm.room.cmd": {
+   "typ": [10.9, 12.7],
+   "p90": [17.4, 20.9],
+   "runs": 4,
+   "series": "M8+M9",
+   "rule": "first commit",
+   "perRun": [
+    10.9,
+    12.7,
+    11.4,
+    12.1
+   ]
+  },
+  "tt.mm.room.own": {
+   "typ": [9.9, 11.3],
+   "p90": [15.2, 16.7],
+   "runs": 4,
+   "series": "M8+M9",
+   "rule": "first commit",
+   "perRun": [
+    11,
+    9.9,
+    11.3,
+    10.4
+   ]
+  },
+  "tt.mm.text.cmd": {
+   "typ": [7.7, 8.5],
+   "p90": [12.2, 12.9],
+   "runs": 4,
+   "series": "M8+M9",
+   "rule": "first commit",
+   "perRun": [
+    7.7,
+    8.5,
+    7.8,
+    8.2
+   ]
+  },
+  "tt.mm.text.own": {
+   "typ": [8, 8.8],
+   "p90": [12, 12.4],
+   "runs": 4,
+   "series": "M8+M9",
+   "rule": "first commit",
+   "perRun": [
+    8,
+    8.8,
+    8.1,
+    8.8
+   ]
+  },
+  "tt.perf.text.cmd": {
+   "typ": [5.9, 6.3],
+   "p90": [10, 10.3],
+   "runs": 2,
+   "series": "M10",
+   "rule": "first commit",
+   "perRun": [6.3, 5.9]
+  },
+  "tt.perf.text.own": {
+   "typ": [5.6, 6.2],
+   "p90": [10.3, 10.4],
+   "runs": 2,
+   "series": "M10",
+   "rule": "first commit",
+   "perRun": [5.6, 6.2]
+  }
+ },
+ "weather": {
+  "cr.clear.map.own@quiet": {
+   "sends": 132,
+   "runs": 2,
+   "picturesPerSBefore": 5,
+   "domOut": 8,
+   "S2": [14.2, 19],
+   "S3": [14.2, 19.2],
+   "S4": [18.2, 235.5],
+   "S2next": [27.3, 35]
+  },
+  "cr.clear.map.own@moving": {
+   "sends": 106,
+   "runs": 2,
+   "picturesPerSBefore": 60,
+   "domOut": 11.2,
+   "S2": [18.8, 27.6],
+   "S3": [20.3, 29.7],
+   "S4": [22.7, 31.7],
+   "S2next": [34.9, 45.3]
+  },
+  "cr.clear.text.cmd@quiet": {
+   "sends": 126,
+   "runs": 2,
+   "picturesPerSBefore": 15,
+   "domOut": 9.9,
+   "S2": [17.9, 30.1],
+   "S3": [17.9, 30.1],
+   "S4": [20.7, 138.4],
+   "S2next": [178.7, 316.8]
+  },
+  "cr.clear.text.cmd@moving": {
+   "sends": 106,
+   "runs": 2,
+   "picturesPerSBefore": 60,
+   "domOut": 9.7,
+   "S2": [18.2, 27.5],
+   "S3": [19.1, 28.8],
+   "S4": [21.7, 33.2],
+   "S2next": [32.1, 44.3]
+  },
+  "cr.clear.text.own@quiet": {
+   "sends": 195,
+   "runs": 2,
+   "picturesPerSBefore": 5,
+   "domOut": 7.8,
+   "S2": [14.2, 18.4],
+   "S3": [14.2, 18.6],
+   "S4": [16.4, 221.5],
+   "S2next": [116.3, 286.7]
+  },
+  "cr.clear.text.own@moving": {
+   "sends": 42,
+   "runs": 1,
+   "picturesPerSBefore": 60,
+   "domOut": 10.4,
+   "S2": [16.9, 21.1],
+   "S3": [17.1, 21.8],
+   "S4": [18.4, 28.1],
+   "S2next": [32.1, 36.8]
+  },
+  "cr.rain.text.own@mid": {
+   "sends": 91,
+   "runs": 2,
+   "picturesPerSBefore": 30,
+   "domOut": 8.5,
+   "S2": [15.9, 20.1],
+   "S3": [16, 20.1],
+   "S4": [17.6, 38.1],
+   "S2next": [30.8, 46.7]
+  },
+  "cr.rain.text.own@moving": {
+   "sends": 147,
+   "runs": 2,
+   "picturesPerSBefore": 60,
+   "domOut": 10.4,
+   "S2": [18.3, 22.2],
+   "S3": [18.5, 23.9],
+   "S4": [19.3, 27],
+   "S2next": [32.1, 37.9]
+  },
+  "ff.clear.map.own@quiet": {
+   "sends": 236,
+   "runs": 2,
+   "picturesPerSBefore": 5,
+   "domOut": 4.4,
+   "S2": [16.7, 27.2],
+   "S3": [16.7, 27.2],
+   "S4": [18.9, 28.7],
+   "S2next": [40.5, 51.5]
+  },
+  "ff.clear.text.cmd@quiet": {
+   "sends": 192,
+   "runs": 2,
+   "picturesPerSBefore": 15,
+   "domOut": 5.1,
+   "S2": [25.1, 33.4],
+   "S3": [25.3, 33.4],
+   "S4": [25.3, 33.4],
+   "S2next": [168.6, 301.1]
+  },
+  "ff.clear.text.cmd@moving": {
+   "sends": 38,
+   "runs": 2,
+   "picturesPerSBefore": 60,
+   "domOut": 2.2,
+   "S2": [15.5, 31.2],
+   "S3": [21.1, 31.9],
+   "S4": [21.6, 31.9],
+   "S2next": [31.9, 48.3]
+  },
+  "ff.clear.text.own@quiet": {
+   "sends": 172,
+   "runs": 2,
+   "picturesPerSBefore": 5,
+   "domOut": 3.9,
+   "S2": [14.9, 27.7],
+   "S3": [15.4, 28.7],
+   "S4": [23.1, 31],
+   "S2next": [121, 284.3]
+  },
+  "ff.clear.text.own@moving": {
+   "sends": 63,
+   "runs": 2,
+   "picturesPerSBefore": 60,
+   "domOut": 1.5,
+   "S2": [12, 19.7],
+   "S3": [13, 21.7],
+   "S4": [14.9, 23.7],
+   "S2next": [29.6, 35.9]
+  },
+  "ff.rain.text.own@mid": {
+   "sends": 176,
+   "runs": 2,
+   "picturesPerSBefore": 30,
+   "domOut": 3.6,
+   "S2": [17.6, 26.7],
+   "S3": [18.8, 27.7],
+   "S4": [20.6, 29.9],
+   "S2next": [36.9, 68]
+  },
+  "ff.rain.text.own@moving": {
+   "sends": 62,
+   "runs": 2,
+   "picturesPerSBefore": 60,
+   "domOut": 1.6,
+   "S2": [12.6, 20.8],
+   "S3": [14.4, 22.5],
+   "S4": [16.4, 23.3],
+   "S2next": [28, 39.3]
+  },
+  "ffs.clear.map.own@quiet": {
+   "sends": 221,
+   "runs": 2,
+   "picturesPerSBefore": 5,
+   "domOut": 4.4,
+   "S2": [11.8, 14.4],
+   "S3": [11.9, 14.5],
+   "S4": [13.3, 21.4],
+   "S2next": [22.6, 25.5]
+  },
+  "ffs.clear.text.cmd@mid": {
+   "sends": 90,
+   "runs": 2,
+   "picturesPerSBefore": 25,
+   "domOut": 4.5,
+   "S2": [11.3, 13.7],
+   "S3": [11.3, 13.7],
+   "S4": [13.5, 18.8],
+   "S2next": [18.7, 24.3]
+  },
+  "ffs.clear.text.cmd@moving": {
+   "sends": 142,
+   "runs": 2,
+   "picturesPerSBefore": 75,
+   "domOut": 1.7,
+   "S2": [6.2, 9.2],
+   "S3": [7.6, 10.3],
+   "S4": [10.6, 12.8],
+   "S2next": [10.8, 14]
+  },
+  "ffs.clear.text.own@quiet": {
+   "sends": 173,
+   "runs": 2,
+   "picturesPerSBefore": 5,
+   "domOut": 3.7,
+   "S2": [9.9, 12.2],
+   "S3": [9.9, 12.3],
+   "S4": [18.3, 22.1],
+   "S2next": [20.7, 23.4]
+  },
+  "ffs.clear.text.own@moving": {
+   "sends": 63,
+   "runs": 2,
+   "picturesPerSBefore": 60,
+   "domOut": 1.9,
+   "S2": [7.4, 9.7],
+   "S3": [8.1, 11.4],
+   "S4": [11.6, 14.2],
+   "S2next": [13.8, 16.4]
+  },
+  "ffs.rain.text.own@mid": {
+   "sends": 151,
+   "runs": 2,
+   "picturesPerSBefore": 30,
+   "domOut": 3.7,
+   "S2": [9.8, 13.1],
+   "S3": [10.2, 14.4],
+   "S4": [13.4, 18.3],
+   "S2next": [16.7, 21.3]
+  },
+  "ffs.rain.text.own@moving": {
+   "sends": 87,
+   "runs": 2,
+   "picturesPerSBefore": 60,
+   "domOut": 1.5,
+   "S2": [6.2, 8.9],
+   "S3": [6.7, 9.2],
+   "S4": [10.7, 13.2],
+   "S2next": [11.8, 14]
+  }
+ },
+ "compare": [
+  {
+   "a": "ff.off.text.own",
+   "b": "tt.mm.text.own",
+   "gap": [3.1, 4.3],
+   "meanGap": 3.7,
+   "p90Gap": [1.8, 3.4],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ff.clear.text.own",
+   "b": "tt.mm.text.own",
+   "gap": [5.9, 6.8],
+   "meanGap": 6.3,
+   "p90Gap": [13.8, 16.3],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "ff.off.map.own",
+   "b": "tt.mm.room.own",
+   "gap": [0.8, 3.2],
+   "meanGap": 1.9,
+   "p90Gap": [-1.6, 1.1],
+   "s": 1.4,
+   "verdict": "maybe-behind"
+  },
+  {
+   "a": "ff.clear.map.own",
+   "b": "tt.mm.room.own",
+   "gap": [5.2, 7.6],
+   "meanGap": 6.4,
+   "p90Gap": [9.8, 12.2],
+   "s": 1.4,
+   "verdict": "behind",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "ff.off.text.cmd",
+   "b": "tt.mm.text.cmd",
+   "gap": [16.6, 19.3],
+   "meanGap": 17.8,
+   "p90Gap": [21.6, 23.4],
+   "s": 2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ff.clear.text.cmd",
+   "b": "tt.mm.text.cmd",
+   "gap": [16.2, 17.3],
+   "meanGap": 16.8,
+   "p90Gap": [19.6, 21.5],
+   "s": 2,
+   "verdict": "behind",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "ff.off.text.cmd",
+   "b": "tt.mm.room.cmd",
+   "gap": [12.4, 16.1],
+   "meanGap": 14,
+   "p90Gap": [13.6, 18.2],
+   "s": 2,
+   "verdict": "behind",
+   "note": "the browser scene is text only, the terminal scene a room: not the same scene"
+  },
+  {
+   "a": "ff.off.map.cmd",
+   "b": "tt.mm.room.cmd",
+   "gap": [9.4, 14.2],
+   "meanGap": 11.8,
+   "p90Gap": [10.3, 17.2],
+   "s": 2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ff.off.text.own",
+   "b": "tt.direct.text.own",
+   "gap": [3.9, 5.5],
+   "meanGap": 4.7,
+   "p90Gap": [2.4, 4.1],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ffs.off.text.own",
+   "b": "tt.mm.text.own",
+   "gap": [3, 4.1],
+   "meanGap": 3.4,
+   "p90Gap": [1.1, 3.5],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ffs.clear.text.own",
+   "b": "tt.mm.text.own",
+   "gap": [0.6, 1.9],
+   "meanGap": 1.2,
+   "p90Gap": [-0.5, 0.2],
+   "s": 1.2,
+   "verdict": "maybe-behind",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "ffs.off.map.own",
+   "b": "tt.mm.room.own",
+   "gap": [1.4, 3.5],
+   "meanGap": 2.5,
+   "p90Gap": [-1.4, 0.9],
+   "s": 1.4,
+   "verdict": "maybe-behind"
+  },
+  {
+   "a": "ffs.clear.map.own",
+   "b": "tt.mm.room.own",
+   "gap": [0.4, 1.9],
+   "meanGap": 1.1,
+   "p90Gap": [-2.3, -0.7],
+   "s": 1.4,
+   "verdict": "maybe-behind",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "ffs.off.text.cmd",
+   "b": "tt.mm.text.cmd",
+   "gap": [5.2, 6.9],
+   "meanGap": 6.1,
+   "p90Gap": [3.2, 4.7],
+   "s": 2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ffs.clear.text.cmd",
+   "b": "tt.mm.text.cmd",
+   "gap": [0.3, 1.1],
+   "meanGap": 0.8,
+   "p90Gap": [-0.5, 0.7],
+   "s": 2,
+   "verdict": "level",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "ffs.off.text.cmd",
+   "b": "tt.mm.room.cmd",
+   "gap": [1, 3.7],
+   "meanGap": 2.4,
+   "p90Gap": [-4.8, -0.5],
+   "s": 2,
+   "verdict": "maybe-behind",
+   "note": "the browser scene is text only, the terminal scene a room: not the same scene"
+  },
+  {
+   "a": "ffs.off.text.own",
+   "b": "tt.direct.text.own",
+   "gap": [3.8, 5.3],
+   "meanGap": 4.5,
+   "p90Gap": [1.7, 4.2],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "cr.off.text.own",
+   "b": "tt.mm.text.own",
+   "gap": [5.5, 6.6],
+   "meanGap": 6,
+   "p90Gap": [6.4, 9.9],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "cr.clear.text.own",
+   "b": "tt.mm.text.own",
+   "gap": [5.4, 7.4],
+   "meanGap": 6.4,
+   "p90Gap": [6.5, 9],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "cr.off.map.own",
+   "b": "tt.mm.room.own",
+   "gap": [2.4, 4.9],
+   "meanGap": 3.7,
+   "p90Gap": [2.9, 7.7],
+   "s": 1.4,
+   "verdict": "behind"
+  },
+  {
+   "a": "cr.clear.map.own",
+   "b": "tt.mm.room.own",
+   "gap": [3.8, 7.4],
+   "meanGap": 5.5,
+   "p90Gap": [6.4, 14.5],
+   "s": 1.4,
+   "verdict": "behind",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "cr.off.text.cmd",
+   "b": "tt.mm.text.cmd",
+   "gap": [13.1, 15.2],
+   "meanGap": 14.1,
+   "p90Gap": [19.3, 24.3],
+   "s": 2,
+   "verdict": "behind"
+  },
+  {
+   "a": "cr.clear.text.cmd",
+   "b": "tt.mm.text.cmd",
+   "gap": [9.3, 11.8],
+   "meanGap": 10.6,
+   "p90Gap": [14.3, 17.4],
+   "s": 2,
+   "verdict": "behind",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "cr.off.text.cmd",
+   "b": "tt.mm.room.cmd",
+   "gap": [8.9, 12],
+   "meanGap": 10.4,
+   "p90Gap": [11.3, 19.1],
+   "s": 2,
+   "verdict": "behind",
+   "note": "the browser scene is text only, the terminal scene a room: not the same scene"
+  },
+  {
+   "a": "cr.off.text.own",
+   "b": "tt.direct.text.own",
+   "gap": [6.3, 7.8],
+   "meanGap": 7.1,
+   "p90Gap": [7, 10.6],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ff.off.text.own",
+   "b": "mudlet.mm.text.own",
+   "gap": [2.8, 3.2],
+   "meanGap": 3,
+   "p90Gap": [2.7, 4.2],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ff.clear.text.own",
+   "b": "mudlet.mm.text.own",
+   "gap": [5.6, 5.7],
+   "meanGap": 5.7,
+   "p90Gap": [14.7, 17.1],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "ff.off.map.own",
+   "b": "mudlet.mm.room.own",
+   "gap": [-0.6, 0.8],
+   "meanGap": 0,
+   "p90Gap": [-0.8, 0.9],
+   "s": 1.4,
+   "verdict": "level"
+  },
+  {
+   "a": "ff.clear.map.own",
+   "b": "mudlet.mm.room.own",
+   "gap": [3.8, 5.2],
+   "meanGap": 4.5,
+   "p90Gap": [10.6, 12],
+   "s": 1.4,
+   "verdict": "behind",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "ff.off.text.cmd",
+   "b": "mudlet.mm.text.cmd",
+   "gap": [16.1, 18.2],
+   "meanGap": 16.9,
+   "p90Gap": [23.1, 24.6],
+   "s": 2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ff.clear.text.cmd",
+   "b": "mudlet.mm.text.cmd",
+   "gap": [15.7, 16.2],
+   "meanGap": 16,
+   "p90Gap": [21.1, 22.7],
+   "s": 2,
+   "verdict": "behind",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "ff.off.text.cmd",
+   "b": "mudlet.mm.room.cmd",
+   "gap": [12.2, 14.5],
+   "meanGap": 13.1,
+   "p90Gap": [18.4, 19.9],
+   "s": 2,
+   "verdict": "behind",
+   "note": "the browser scene is text only, the terminal scene a room: not the same scene"
+  },
+  {
+   "a": "ff.off.map.cmd",
+   "b": "mudlet.mm.room.cmd",
+   "gap": [9.2, 12.6],
+   "meanGap": 10.9,
+   "p90Gap": [15.1, 18.9],
+   "s": 2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ff.off.text.own",
+   "b": "mudlet.direct.text.own",
+   "gap": [3.2, 3.7],
+   "meanGap": 3.5,
+   "p90Gap": [3.4, 4.7],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ffs.off.text.own",
+   "b": "mudlet.mm.text.own",
+   "gap": [2.7, 3],
+   "meanGap": 2.8,
+   "p90Gap": [2, 4.3],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ffs.clear.text.own",
+   "b": "mudlet.mm.text.own",
+   "gap": [0.3, 0.8],
+   "meanGap": 0.6,
+   "p90Gap": [0.4, 1],
+   "s": 1.2,
+   "verdict": "level",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "ffs.off.map.own",
+   "b": "mudlet.mm.room.own",
+   "gap": [0, 1.1],
+   "meanGap": 0.6,
+   "p90Gap": [-0.6, 0.7],
+   "s": 1.4,
+   "verdict": "level"
+  },
+  {
+   "a": "ffs.clear.map.own",
+   "b": "mudlet.mm.room.own",
+   "gap": [-1, -0.5],
+   "meanGap": -0.7,
+   "p90Gap": [-1.5, -0.9],
+   "s": 1.4,
+   "verdict": "level",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "ffs.off.text.cmd",
+   "b": "mudlet.mm.text.cmd",
+   "gap": [4.7, 5.8],
+   "meanGap": 5.2,
+   "p90Gap": [4.7, 5.9],
+   "s": 2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ffs.clear.text.cmd",
+   "b": "mudlet.mm.text.cmd",
+   "gap": [-0.2, 0],
+   "meanGap": -0.1,
+   "p90Gap": [1, 1.9],
+   "s": 2,
+   "verdict": "level",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "ffs.off.text.cmd",
+   "b": "mudlet.mm.room.cmd",
+   "gap": [0.8, 2.1],
+   "meanGap": 1.4,
+   "p90Gap": [0, 1.2],
+   "s": 2,
+   "verdict": "maybe-behind",
+   "note": "the browser scene is text only, the terminal scene a room: not the same scene"
+  },
+  {
+   "a": "ffs.off.text.own",
+   "b": "mudlet.direct.text.own",
+   "gap": [3.1, 3.5],
+   "meanGap": 3.2,
+   "p90Gap": [2.7, 4.8],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "cr.off.text.own",
+   "b": "mudlet.mm.text.own",
+   "gap": [5.2, 5.5],
+   "meanGap": 5.4,
+   "p90Gap": [7.3, 10.7],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "cr.clear.text.own",
+   "b": "mudlet.mm.text.own",
+   "gap": [5.1, 6.3],
+   "meanGap": 5.7,
+   "p90Gap": [7.4, 9.8],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "cr.off.map.own",
+   "b": "mudlet.mm.room.own",
+   "gap": [1, 2.5],
+   "meanGap": 1.9,
+   "p90Gap": [3.7, 7.5],
+   "s": 1.4,
+   "verdict": "maybe-behind"
+  },
+  {
+   "a": "cr.clear.map.own",
+   "b": "mudlet.mm.room.own",
+   "gap": [2.4, 5],
+   "meanGap": 3.7,
+   "p90Gap": [7.2, 14.3],
+   "s": 1.4,
+   "verdict": "behind",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "cr.off.text.cmd",
+   "b": "mudlet.mm.text.cmd",
+   "gap": [12.6, 14.1],
+   "meanGap": 13.3,
+   "p90Gap": [20.8, 25.5],
+   "s": 2,
+   "verdict": "behind"
+  },
+  {
+   "a": "cr.clear.text.cmd",
+   "b": "mudlet.mm.text.cmd",
+   "gap": [8.8, 10.7],
+   "meanGap": 9.7,
+   "p90Gap": [15.8, 18.6],
+   "s": 2,
+   "verdict": "behind",
+   "note": "weather on: mixed sky"
+  },
+  {
+   "a": "cr.off.text.cmd",
+   "b": "mudlet.mm.room.cmd",
+   "gap": [8.7, 10.4],
+   "meanGap": 9.5,
+   "p90Gap": [16.1, 20.8],
+   "s": 2,
+   "verdict": "behind",
+   "note": "the browser scene is text only, the terminal scene a room: not the same scene"
+  },
+  {
+   "a": "cr.off.text.own",
+   "b": "mudlet.direct.text.own",
+   "gap": [5.6, 6],
+   "meanGap": 5.8,
+   "p90Gap": [8, 11.2],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "tt.mm.text.own",
+   "b": "tt.direct.text.own",
+   "gap": [0, 2],
+   "meanGap": 1,
+   "p90Gap": [0.2, 1.1],
+   "s": 1.2,
+   "verdict": "maybe-behind"
+  },
+  {
+   "a": "tt.mm.text.cmd",
+   "b": "tt.direct.text.cmd",
+   "gap": [-0.2, 1.6],
+   "meanGap": 0.8,
+   "p90Gap": [0.4, 1.7],
+   "s": 1.2,
+   "verdict": "maybe-behind"
+  },
+  {
+   "a": "tt.mm.room.own",
+   "b": "tt.direct.room.own",
+   "gap": [1.5, 3.5],
+   "meanGap": 2.6,
+   "p90Gap": [3.5, 5.1],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "tt.mm.room.cmd",
+   "b": "tt.direct.room.cmd",
+   "gap": [3.4, 5.7],
+   "meanGap": 4.5,
+   "p90Gap": [5.6, 9.7],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "mudlet.mm.text.own",
+   "b": "mudlet.direct.text.own",
+   "gap": [0.4, 0.5],
+   "meanGap": 0.5,
+   "p90Gap": [0.4, 0.8],
+   "s": 1.2,
+   "verdict": "level"
+  },
+  {
+   "a": "mudlet.mm.text.cmd",
+   "b": "mudlet.direct.text.cmd",
+   "gap": [0, 0.4],
+   "meanGap": 0.2,
+   "p90Gap": [0.5, 1],
+   "s": 1.2,
+   "verdict": "level"
+  },
+  {
+   "a": "mudlet.mm.room.own",
+   "b": "mudlet.direct.room.own",
+   "gap": [3.5, 4.2],
+   "meanGap": 3.9,
+   "p90Gap": [4.7, 5.6],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "mudlet.mm.room.cmd",
+   "b": "mudlet.direct.room.cmd",
+   "gap": [3.9, 4.6],
+   "meanGap": 4.3,
+   "p90Gap": [5, 5.5],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ff.perf.text.own",
+   "b": "tt.perf.text.own",
+   "gap": [-0.4, 0.2],
+   "meanGap": -0.1,
+   "p90Gap": [-3.5, -3.4],
+   "s": 1.2,
+   "verdict": "level"
+  },
+  {
+   "a": "ffs.perf.text.cmd",
+   "b": "tt.perf.text.cmd",
+   "gap": [-0.4, 0.2],
+   "meanGap": -0.1,
+   "p90Gap": [-3.7, -3.1],
+   "s": 1.2,
+   "verdict": "level"
+  },
+  {
+   "a": "cr.perf.text.own",
+   "b": "tt.perf.text.own",
+   "gap": [2.4, 3.1],
+   "meanGap": 2.7,
+   "p90Gap": [0.4, 1.2],
+   "s": 1.2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ff.perf.text.cmd",
+   "b": "tt.perf.text.cmd",
+   "gap": [14.6, 15.5],
+   "meanGap": 15.1,
+   "p90Gap": [20.6, 22.3],
+   "s": 2,
+   "verdict": "behind"
+  },
+  {
+   "a": "cr.perf.text.cmd",
+   "b": "tt.perf.text.cmd",
+   "gap": [6.2, 6.7],
+   "meanGap": 6.5,
+   "p90Gap": [13.8, 14.5],
+   "s": 2,
+   "verdict": "behind"
+  },
+  {
+   "a": "ff.perf.text.own",
+   "b": "ff.bal.text.own",
+   "gap": [-6.3, -6.1],
+   "meanGap": -6.2,
+   "p90Gap": [-8.5, -8],
+   "s": 0.5,
+   "verdict": "ahead"
+  },
+  {
+   "a": "ff.perf.text.cmd",
+   "b": "ff.bal.text.cmd",
+   "gap": [-5, -3.8],
+   "meanGap": -4.4,
+   "p90Gap": [-4.1, -2.5],
+   "s": 2,
+   "verdict": "ahead"
+  },
+  {
+   "a": "ffs.perf.text.cmd",
+   "b": "ffs.bal.text.cmd",
+   "gap": [-8.6, -7.8],
+   "meanGap": -8.2,
+   "p90Gap": [-10.2, -9.6],
+   "s": 2,
+   "verdict": "ahead"
+  },
+  {
+   "a": "cr.perf.text.own",
+   "b": "cr.bal.text.own",
+   "gap": [-6, -5.8],
+   "meanGap": -5.9,
+   "p90Gap": [-10.3, -9.1],
+   "s": 0.5,
+   "verdict": "ahead"
+  },
+  {
+   "a": "cr.perf.text.cmd",
+   "b": "cr.bal.text.cmd",
+   "gap": [-10, -9.5],
+   "meanGap": -9.7,
+   "p90Gap": [-12.4, -10.8],
+   "s": 2,
+   "verdict": "ahead"
+  },
+  {
+   "a": "tt.perf.text.own",
+   "b": "tt.bal.text.own",
+   "gap": [-2.1, -0.9],
+   "meanGap": -1.5,
+   "p90Gap": [-1.4, -1.1],
+   "s": 1.2,
+   "verdict": "maybe-ahead"
+  },
+  {
+   "a": "tt.perf.text.cmd",
+   "b": "tt.bal.text.cmd",
+   "gap": [-1.4, -0.6],
+   "meanGap": -1,
+   "p90Gap": [-1.3, -0.9],
+   "s": 1.2,
+   "verdict": "maybe-ahead"
+  },
+  {
+   "a": "ff.off.text.own",
+   "b": "ff.before.text.own",
+   "gap": [-20.3, -19.3],
+   "meanGap": -19.7,
+   "p90Gap": [-22.7, -19.8],
+   "s": 0.5,
+   "verdict": "ahead"
+  },
+  {
+   "a": "ff.off.map.own",
+   "b": "ff.before.map.own",
+   "gap": [-20.4, -19.2],
+   "meanGap": -19.9,
+   "p90Gap": [-20.4, -19.1],
+   "s": 1,
+   "verdict": "ahead"
+  },
+  {
+   "a": "ff.off.text.cmd",
+   "b": "ff.before.text.cmd",
+   "gap": [-1.9, 1.1],
+   "meanGap": -0.6,
+   "p90Gap": [-0.3, 2],
+   "s": 2,
+   "verdict": "level"
+  },
+  {
+   "a": "ffs.off.text.own",
+   "b": "ffs.before.text.own",
+   "gap": [-0.2, 0.3],
+   "meanGap": 0,
+   "p90Gap": [-0.4, 1.7],
+   "s": 0.5,
+   "verdict": "level"
+  },
+  {
+   "a": "ffs.off.map.own",
+   "b": "ffs.before.map.own",
+   "gap": [-0.7, 0.1],
+   "meanGap": -0.2,
+   "p90Gap": [-1.1, 1.3],
+   "s": 1,
+   "verdict": "level"
+  },
+  {
+   "a": "ffs.off.text.cmd",
+   "b": "ffs.before.text.cmd",
+   "gap": [-0.2, 1.1],
+   "meanGap": 0.4,
+   "p90Gap": [-0.9, 0.7],
+   "s": 2,
+   "verdict": "level"
+  },
+  {
+   "a": "cr.off.map.own",
+   "b": "cr.before.map.own",
+   "gap": [-2.3, -1.1],
+   "meanGap": -1.6,
+   "p90Gap": [-2.3, 1.6],
+   "s": 1,
+   "verdict": "ahead"
+  },
+  {
+   "a": "ff.blink.text.own",
+   "b": "ff.off.text.own",
+   "gap": [0, 1.7],
+   "meanGap": 0.7,
+   "p90Gap": [6.6, 12.4],
+   "s": 0.5,
+   "verdict": "maybe-behind"
+  },
+  {
+   "a": "ff.stones.text.own",
+   "b": "ff.off.text.own",
+   "gap": [-0.4, 0.1],
+   "meanGap": -0.2,
+   "p90Gap": [-0.5, 1.3],
+   "s": 0.5,
+   "verdict": "level"
+  },
+  {
+   "a": "ff.nomap.text.own",
+   "b": "ff.off.text.own",
+   "gap": [-0.5, -0.1],
+   "meanGap": -0.3,
+   "p90Gap": [-1.7, 0.4],
+   "s": 0.5,
+   "verdict": "level"
+  },
+  {
+   "a": "ff.off.map.own",
+   "b": "ff.off.text.own",
+   "gap": [-0.2, 1.2],
+   "meanGap": 0.4,
+   "p90Gap": [-0.3, 2.1],
+   "s": 1,
+   "verdict": "maybe-behind"
+  },
+  {
+   "a": "ff.clear.text.own",
+   "b": "ff.off.text.own",
+   "gap": [2.4, 2.9],
+   "meanGap": 2.7,
+   "p90Gap": [10.8, 14.1],
+   "s": 0.5,
+   "verdict": "behind"
+  },
+  {
+   "a": "ff.clear.map.own",
+   "b": "ff.off.map.own",
+   "gap": [3.4, 5.4],
+   "meanGap": 4.5,
+   "p90Gap": [10.2, 12.3],
+   "s": 1,
+   "verdict": "behind"
+  },
+  {
+   "a": "ff.clear.text.cmd",
+   "b": "ff.off.text.cmd",
+   "gap": [-2.3, -0.1],
+   "meanGap": -1,
+   "p90Gap": [-3.1, -0.8],
+   "s": 2,
+   "verdict": "maybe-ahead"
+  },
+  {
+   "a": "ff.rain.text.own",
+   "b": "ff.off.text.own",
+   "gap": [4.3, 6.7],
+   "meanGap": 5.5,
+   "p90Gap": [10.8, 13.3],
+   "s": 0.5,
+   "verdict": "behind"
+  },
+  {
+   "a": "ffs.blink.text.own",
+   "b": "ffs.off.text.own",
+   "gap": [-0.5, 0.1],
+   "meanGap": -0.1,
+   "p90Gap": [-1.3, 1.7],
+   "s": 0.5,
+   "verdict": "level"
+  },
+  {
+   "a": "ffs.stones.text.own",
+   "b": "ffs.off.text.own",
+   "gap": [0.1, 0.4],
+   "meanGap": 0.3,
+   "p90Gap": [-0.4, 1.7],
+   "s": 0.5,
+   "verdict": "level"
+  },
+  {
+   "a": "ffs.nomap.text.own",
+   "b": "ffs.off.text.own",
+   "gap": [-0.3, 0.1],
+   "meanGap": 0,
+   "p90Gap": [-1.6, 0.5],
+   "s": 0.5,
+   "verdict": "level"
+  },
+  {
+   "a": "ffs.off.map.own",
+   "b": "ffs.off.text.own",
+   "gap": [0.6, 1.6],
+   "meanGap": 1.2,
+   "p90Gap": [-0.2, 2.6],
+   "s": 1,
+   "verdict": "maybe-behind"
+  },
+  {
+   "a": "ffs.clear.text.own",
+   "b": "ffs.off.text.own",
+   "gap": [-2.7, -1.9],
+   "meanGap": -2.2,
+   "p90Gap": [-3.6, -1.3],
+   "s": 0.5,
+   "verdict": "ahead"
+  },
+  {
+   "a": "ffs.clear.map.own",
+   "b": "ffs.off.map.own",
+   "gap": [-1.7, -0.9],
+   "meanGap": -1.4,
+   "p90Gap": [-1.7, -0.8],
+   "s": 1,
+   "verdict": "maybe-ahead"
+  },
+  {
+   "a": "ffs.clear.text.cmd",
+   "b": "ffs.off.text.cmd",
+   "gap": [-5.8, -4.9],
+   "meanGap": -5.3,
+   "p90Gap": [-4.5, -3.2],
+   "s": 2,
+   "verdict": "ahead"
+  },
+  {
+   "a": "ffs.rain.text.own",
+   "b": "ffs.off.text.own",
+   "gap": [-4, -1.9],
+   "meanGap": -2.9,
+   "p90Gap": [-3.1, 0],
+   "s": 0.5,
+   "verdict": "ahead"
+  },
+  {
+   "a": "cr.blink.text.own",
+   "b": "cr.off.text.own",
+   "gap": [-0.8, 0.1],
+   "meanGap": -0.4,
+   "p90Gap": [-0.1, 5.1],
+   "s": 0.5,
+   "verdict": "maybe-ahead"
+  },
+  {
+   "a": "cr.stones.text.own",
+   "b": "cr.off.text.own",
+   "gap": [-0.5, 0.2],
+   "meanGap": -0.2,
+   "p90Gap": [-2.2, 1.3],
+   "s": 0.5,
+   "verdict": "level"
+  },
+  {
+   "a": "cr.nomap.text.own",
+   "b": "cr.off.text.own",
+   "gap": [-0.5, 0.4],
+   "meanGap": -0.1,
+   "p90Gap": [-2.5, 1.4],
+   "s": 0.5,
+   "verdict": "level"
+  },
+  {
+   "a": "cr.off.map.own",
+   "b": "cr.off.text.own",
+   "gap": [-0.9, 0.5],
+   "meanGap": -0.1,
+   "p90Gap": [-2.3, 4.1],
+   "s": 1,
+   "verdict": "level"
+  },
+  {
+   "a": "cr.clear.text.own",
+   "b": "cr.off.text.own",
+   "gap": [-0.4, 1.1],
+   "meanGap": 0.3,
+   "p90Gap": [-3, 2.2],
+   "s": 0.5,
+   "verdict": "maybe-behind"
+  },
+  {
+   "a": "cr.clear.map.own",
+   "b": "cr.off.map.own",
+   "gap": [0.3, 3.6],
+   "meanGap": 1.8,
+   "p90Gap": [0.2, 10.1],
+   "s": 1,
+   "verdict": "maybe-behind"
+  },
+  {
+   "a": "cr.clear.text.cmd",
+   "b": "cr.off.text.cmd",
+   "gap": [-5.1, -2.1],
+   "meanGap": -3.5,
+   "p90Gap": [-9.3, -2.6],
+   "s": 2,
+   "verdict": "ahead"
+  },
+  {
+   "a": "cr.rain.text.own",
+   "b": "cr.off.text.own",
+   "gap": [2.2, 3.8],
+   "meanGap": 3,
+   "p90Gap": [0.1, 4.6],
+   "s": 0.5,
+   "verdict": "behind"
+  },
+  {
+   "a": "ff.off.map.cmd",
+   "b": "ff.off.text.cmd",
+   "gap": [-4.9, 0],
+   "meanGap": -2.2,
+   "p90Gap": [-4.4, 0.1],
+   "s": 2,
+   "verdict": "maybe-ahead"
+  },
+  {
+   "a": "ffs.off.text.own",
+   "b": "ff.off.text.own",
+   "gap": [-0.5, 0.2],
+   "meanGap": -0.2,
+   "p90Gap": [-1.9, 1.3],
+   "s": 0.5,
+   "verdict": "level"
+  },
+  {
+   "a": "ffs.off.map.own",
+   "b": "ff.off.map.own",
+   "gap": [-0.4, 1.3],
+   "meanGap": 0.6,
+   "p90Gap": [-1, 1],
+   "s": 1,
+   "verdict": "maybe-behind"
+  },
+  {
+   "a": "ffs.off.text.cmd",
+   "b": "ff.off.text.cmd",
+   "gap": [-13.3, -10.5],
+   "meanGap": -11.7,
+   "p90Gap": [-19.5, -17.6],
+   "s": 2,
+   "verdict": "ahead"
+  },
+  {
+   "a": "cr.off.text.own",
+   "b": "ff.off.text.own",
+   "gap": [2, 2.7],
+   "meanGap": 2.4,
+   "p90Gap": [3.4, 7.7],
+   "s": 0.5,
+   "verdict": "behind"
+  },
+  {
+   "a": "cr.off.text.cmd",
+   "b": "ff.off.text.cmd",
+   "gap": [-5.4, -2.2],
+   "meanGap": -3.7,
+   "p90Gap": [-3.4, 2],
+   "s": 2,
+   "verdict": "ahead"
+  },
+  {
+   "a": "ffs.off.text.cmd",
+   "b": "cr.off.text.cmd",
+   "gap": [-9.2, -7],
+   "meanGap": -8,
+   "p90Gap": [-20.4, -15.3],
+   "s": 2,
+   "verdict": "ahead"
+  }
+ ]
+}

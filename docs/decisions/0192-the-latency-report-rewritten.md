@@ -1,0 +1,91 @@
+# 0192 — The latency report rewritten from one reviewed data file
+
+- Status: Accepted (2026-12-05), stage 93. The report's subject and its
+  three charts are the owner's direction (2026-12-05 00:35, stage file
+  "Owner's directions for the night"); the rest is technical. Not
+  published: the owner reads it first.
+- Supersedes: the page of ADR 0189 (`public/latency.html`, its content,
+  its charts and About's `RESPONSE TIME` text). ADR 0189's technical
+  frame stands: one static file with no script, inline style and SVG,
+  local fonts, served at `/latency`.
+- Related: ADR 0190 (the map's frames), ADR 0191 (a page at rest),
+  `notes/research/latency/review/r4-method.md` and `r4-numbers.json`,
+  `notes/research/latency/page/`, `src/chrome/frames/about.tsx`.
+
+## Context
+
+The page of stage 92 told the journey of the investigation and was
+overtaken by stage 93: two fixes changed the figures, tt++ and Mudlet
+were measured through MMapper, the weather turned out to be two states,
+and the laptop's power profile turned out to move a browser's reply more
+than anything else. The reviews of the old page found its main defects in
+the wording of claims: still-page figures under the words "default
+settings", "level" and "ahead" where single runs did not carry them, and
+numbers retyped into prose.
+
+## Decision
+
+1. **The page describes the client as it is now**, not the journey:
+   the short answer; how we measured; five charts (the clients; what
+   MMapper adds; the weather; the power profile; what puts Firefox on
+   the screen's rhythm); what you can do, in the order power profile,
+   Firefox setting, weather; what it does not show; every number in
+   tables. The product is called MUME Cockpit, as every text a player
+   reads (`src/looks/picker.tsx`).
+2. **One data file.** `notes/research/latency/page/data-93.json` is made
+   from the method review's `r4-numbers.json` by `transfer-r4.mjs`; no
+   number is retyped. `build-latency-page.mjs` reads it and writes
+   `public/latency.html` and the charts as standalone SVG
+   (`page/out/`); `render-charts.mjs` renders those to PNG at twice
+   their size in `public/latency/`, with the site's DejaVu Sans Mono.
+   The page links each PNG.
+3. **The build enforces the rules of claims.**
+   - No figure is typed into the prose: every digit outside a
+     `data-ref` span or a `<code>` fails the build.
+   - "Ahead", "behind" and "no difference we could measure" are printed
+     by `versus()` from the review's own comparison of the pair
+     (`compare` in the data: the gap between the runs' extremes against
+     the run-to-run spread, once). A pair the review does not compare
+     cannot be printed.
+   - A sentence that states a direction in its own words names what it
+     assumes (`assume`), and the build fails when the review's verdict
+     no longer carries it.
+   - Chart text that collides or leaves the picture fails the build
+     (boxes computed from the mono face's advance).
+   - About's `RESPONSE TIME` section is built from the same data, and
+     the build fails when `about.tsx` does not hold exactly that text
+     (`--about` prints it).
+4. **Weather rows** follow review r4, F1: rule S3, the per-run range in
+   the prose, and in the chart the same replies sorted by the state of
+   the sky (quiet, moving; rain at about 30 pictures a second). For
+   Firefox as installed while pictures flow the row spans S3 to S4.
+5. **The charts** are dark only, like the page. Three hues for three
+   kinds of client (tt++, Mudlet, MUME Cockpit), validated on the page's
+   surface for colour-blind readers, and every row carries its name. On
+   the page a chart is one column; the shareable one is laid out 1200 px
+   wide with no text under 14 px. There is no hover layer: the page has
+   no script, and the tables carry every value.
+6. **About** names the three things to do in the same order and links
+   the page. `powerprofilesctl set performance` is a `cmd` token like
+   `about:config`. The rest of About keeps the name WebCockpit until the
+   owner has decided about it.
+
+## Left out
+
+- The journey, the corrections of earlier versions, the connection test
+  (WebSocket against telnet) and the server's pulse: stage 92's page is
+  in git (`35e9268a` and before).
+- Key press to command sent, and the whole trip from the key: the review
+  gives reply to picture only.
+- Chromium's own caret painting at rest, and pictures per second with
+  `layout.frame_rate` 0 during sends (review r4, F5: not for the page).
+- A light variant of the charts.
+- Night, snow, and the share of play under a quiet or a moving sky: not
+  measured.
+
+## Consequences
+
+- New numbers mean a new `r4-numbers.json` (or its successor), then
+  `transfer-r4.mjs`, `build-latency-page.mjs`, `render-charts.mjs`, and
+  pasting `--about` into `about.tsx` if the build asks for it.
+- The standalone SVGs and the PNGs are generated files in git.

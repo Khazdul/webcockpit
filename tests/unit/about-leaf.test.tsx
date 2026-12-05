@@ -52,7 +52,7 @@ describe('aboutSections', () => {
     expect(kv('inside')).toEqual(['Panes', 'Profile', 'Map', 'Weather', 'Runs', 'Characters', 'Community', 'Phone']);
     expect(kv('credits')).toEqual(['MUME', 'Cockpit', 'MMapper', 'Tilesets', 'Tokens', 'TinTin++', 'Fonts', 'Libraries']);
     expect(kv('mume')).toEqual(['Website', 'Discord']);
-    expect(kv('speed')).toEqual(['Chromium', 'In WebCockpit']);
+    expect(kv('speed')).toEqual(['Laptop', 'Firefox', 'Weather', 'Chromium']);
     const mume = secs.find((s) => s.id === 'mume')!.blocks;
     expect(mume.map((b) => ('p' in b ? 'p' : 'kv'))).toEqual(['p', 'p', 'p', 'p', 'kv']);
     const start = secs.find((s) => s.id === 'start')!.blocks;
@@ -120,7 +120,8 @@ describe('aboutTokens', () => {
       { text: '.' },
     ]);
     expect(aboutTokens('No links here.')).toEqual([{ text: 'No links here.' }]);
-    // The latency report (stage 92): the site's own page under the base; the Firefox setting's names are not links.
+    // The latency report (stage 92, rewritten in stage 93): the site's own page under the base; the Firefox setting's names and the
+    // power profile's command are not links.
     expect(aboutTokens('The report: latency.html', '/app/')).toEqual([{ text: 'The report: ' }, { link: 'latency.html', href: '/app/latency.html' }]);
     expect(aboutTokens('Type about:config, search for layout.frame_rate, change -1 to 0.')).toEqual([
       { text: 'Type ' },
@@ -132,7 +133,7 @@ describe('aboutTokens', () => {
     const speed = aboutSections(ABOUT_TEXT).find((s) => s.id === 'speed')!;
     const tokens = speed.blocks.flatMap((b) => ('p' in b ? aboutTokens(b.p) : b.kv.flatMap(([, v]) => aboutTokens(v))));
     expect(tokens.filter((t) => 'link' in t)).toEqual([{ link: 'latency.html', href: '/latency.html' }]);
-    expect(tokens.flatMap((t) => ('cmd' in t ? [t.cmd] : []))).toEqual(['about:config', 'layout.frame_rate']);
+    expect(tokens.flatMap((t) => ('cmd' in t ? [t.cmd] : []))).toEqual(['powerprofilesctl set performance', 'about:config', 'layout.frame_rate']);
     expect(aboutTokens('See mume.org.')).toEqual([{ text: 'See ' }, { link: 'mume.org', href: 'https://mume.org' }, { text: '.' }]);
   });
 });
@@ -257,6 +258,7 @@ describe('About: the leaf', () => {
       'consider',
       'flee',
       'who ranger',
+      'powerprofilesctl set performance',
       'about:config',
       'layout.frame_rate',
       '#help',

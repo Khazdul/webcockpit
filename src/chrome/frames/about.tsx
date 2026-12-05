@@ -94,11 +94,13 @@ PvP is what sets MUME apart: towers and terrain to take, deep skill and spell sy
 WebCockpit is made for that. Keystrokes go to the game at once, macros and actions fire without delay, and the panes show what matters in a fight: your vitals, spell and debuff timers, your group, the channels and the map.
 
 RESPONSE TIME
-We measured WebCockpit against tt++ in the kitty terminal and against Mudlet, on one Linux laptop. The connection to MUME is as fast as telnet. The browser is what differs: with default settings the text was ready about 6 to 20 ms later in Firefox and at least 8 to 10 ms later in Chromium than with tt++ in kitty. With the weather effects and the cursor blink off, where we can measure more exactly, it was 15 to 25 ms in Firefox and 7 to 15 ms in Chromium. One screen refresh is 17 ms. Mudlet was level with tt++. That is small beside the game server's own pulse, but it is real.
+We measured how long MUME Cockpit takes from the game's text reaching the computer to the text being in its picture, beside tt++ in the kitty terminal and Mudlet, both through MMapper as most play them. One Linux laptop, the network left out, the weather effects off. Plain text that arrives on its own, such as a fight round: about 12 ms in Firefox and 14 to 15 in Chromium, against 8 to 9 in tt++ and 9 in Mudlet. A room that arrives on its own: about 12 to 13 ms in Firefox, 10 to 11 in tt++ and 12 to 13 in Mudlet. The reply to your own command is where a browser is behind: about 25 to 27 ms in Firefox and 22 to 23 in Chromium, against 8 to 9 in tt++ and 9 in Mudlet. One screen refresh is 17 ms.
 
-One Firefox setting brings it down to about 4 to 7 ms with the weather off, and to between 1 and 12 ms with it on: in about:config, set layout.frame_rate to 0. It applies to every site in that Firefox and is easy to undo. Steps, cautions, charts and how we measured: latency.html
+Three things help, in this order. The charts, the steps, the cautions and how we measured: latency.html
+  Laptop          Set the power profile to performance while you play (on Linux: powerprofilesctl set performance). On our laptop Firefox then handed over plain text after about 6 ms instead of 12, with no difference from tt++ connected directly in the same profile. Only plain text with the weather off was measured that way, on one laptop.
+  Firefox         One setting brings the reply to your own command down to about 14 to 15 ms: in about:config, set layout.frame_rate to 0. It applies to every site in that Firefox and is easy to undo.
+  Weather         The weather effects are on when you first open MUME Cockpit. In Firefox as installed they make text that arrives on its own about 2.5 to 3 ms later, and the slowest tenth of the replies takes 26 to 28 ms instead of 14 to 15. With the Firefox setting they did not cost text. Settings turns them off, which also saves power.
   Chromium        Chrome and Edge are built on it but were not measured. We know no setting for it that we can recommend.
-  In WebCockpit   Turning off Weather effects and Cursor blink in Settings saves power. It does not make the text come sooner, and in Firefox without the setting, text you did not ask for came later.
 
 WHAT IS INSIDE
   Panes           Small windows around the game text: your character, your spell timers, your group, your chats and channels, the map, and the live statistics of your run. Panes in the menu bar turns them on and off. Drag one to dock it on any side, or let it float. Character is a card with your vitals, bonuses, buffs and debuffs; to fill it the client now and then sends MUME a hidden info, which the card's gear can turn off.
@@ -213,7 +215,7 @@ export function aboutSections(text: string, nav: LeafNav = ABOUT_NAV): AboutSect
 export type AboutToken = { text: string } | { link: string; href: string } | { cmd: string } | { page: 'privacy'; text: string };
 
 const LINK_RE =
-  /\b((?:docs\.mume\.org|mume\.org|discord\.gg|github\.com|tintin\.mudhalla\.net|youtu\.be)(?:\/[\w./-]*[\w/])?|LICENSE\.txt|THIRD_PARTY_NOTICES\.md|fonts\/README\.md|latency\.html)|(#help|#weather demo|\?safe|\bpray to the tower hills|\bhelp newbie|\bwho ranger|\bconsider|\bflee|\bwc\.device|\babout:config|\blayout\.frame_rate)(?!\w)|\b([\w.+-]+@mumecockpit\.com)\b|\b(privacy page)\b/g;
+  /\b((?:docs\.mume\.org|mume\.org|discord\.gg|github\.com|tintin\.mudhalla\.net|youtu\.be)(?:\/[\w./-]*[\w/])?|LICENSE\.txt|THIRD_PARTY_NOTICES\.md|fonts\/README\.md|latency\.html)|(#help|#weather demo|\?safe|\bpray to the tower hills|\bhelp newbie|\bwho ranger|\bconsider|\bflee|\bwc\.device|\bpowerprofilesctl set performance|\babout:config|\blayout\.frame_rate)(?!\w)|\b([\w.+-]+@mumecockpit\.com)\b|\b(privacy page)\b/g;
 /** The site's own files (served from `public/` or by vite.config.ts; `latency.html` is the latency report, stage 92). */
 const LOCAL_FILES = new Set(['LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'fonts/README.md', 'latency.html']);
 
