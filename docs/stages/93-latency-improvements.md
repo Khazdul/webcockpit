@@ -726,6 +726,18 @@ accepted. What changes in the verdicts above:
   8.0 → 24, Chromium 8.5 → 25.
 - One M7 run was lost without an INVALID mark (noted before).
 
+### The report, 2026-12-05 (ADR 0192)
+
+Rewritten from `review/r4-numbers.json` (no number typed by hand; the
+build fails on a claim the review does not carry): `public/latency.html`,
+five charts as PNG in `public/latency/`, About's `RESPONSE TIME`. A
+reader and claims review (`review/r4-reader.md`) found the numbers right
+(54 checked) and the framing in the client's favour in eleven places;
+all fixed: the short answer now opens with the page as it first opens
+and says that tt++ through MMapper was ahead in every scene on the
+balanced profile. The charts' footer prints `mumecockpit.com/latency.html`,
+which does not exist until the owner publishes.
+
 ## Dead ends (do not try again)
 
 | What | Numbers | Why it is closed |
