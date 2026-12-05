@@ -17,7 +17,6 @@ const OWN = {
   stillWindow: { v: 200, what: 'Firefox shows a picture at once only when the page has painted nothing for about this long, ms (stage 93, M2 and M4; review r4, F5)' },
   sends: { v: 120, what: 'replies per run; the first is not counted' },
   'busy.browser': { v: 5, what: "a browser's reply was about this much sooner while another program kept one processor core busy, ms (stage 93, M7 against M1-M6; review r4, checked and fine)" },
-  'busy.terminal': { v: 1, what: 'the same for tt++ in kitty, ms' },
   'mm.rooms': { v: 30074, what: 'rooms in the map MMapper had loaded (stage 93, M8)' },
   'ver.tt': { v: '2.02.61', what: 'tt++ version (tt++ -V)' },
 };
@@ -37,7 +36,7 @@ function flatten(key, node, what) {
 for (const [k, v] of Object.entries(R.facts)) flatten(k, v);
 
 const m = {};
-for (const [k, v] of Object.entries(R.m)) m[k] = { typ: v.typ, p90: v.p90, runs: v.runs, series: v.series, rule: v.rule, perRun: v.perRun, ...(v.lost ? { lost: v.lost } : {}), ...(v.note ? { note: v.note } : {}) };
+for (const [k, v] of Object.entries(R.m)) m[k] = { typ: v.typ, p90: v.p90, runs: v.runs, series: v.series, rule: v.rule, perRun: v.perRun, ...(v.lost ? { lost: v.lost } : {}), ...(v.note ? { note: v.note } : {}), ...(v.packageW ? { packageW: v.packageW } : {}) };
 
 const file = join(here, 'data-93.json');
 const old = JSON.parse(readFileSync(file, 'utf8'));
@@ -54,7 +53,7 @@ const out = {
     "compare: the review's verdict for every pair the page may compare (gap between the runs' extremes against the spread s, once).",
     'facts: every other number or version. meta: the page\'s own words (product name, date, source line).',
   ],
-  meta: { ...old.meta, provisional: false, asOf: 'the version after 0.31.6' },
+  meta: { ...old.meta, provisional: false, asOf: 'the version after 0.31.6', source: "MUME Cockpit latency study, December 2026, one Linux laptop. Measured by MUME Cockpit's maker. mumecockpit.com/latency.html" },
   facts,
   m,
   weather: R.weather,

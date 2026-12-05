@@ -89,3 +89,28 @@ numbers retyped into prose.
   `transfer-r4.mjs`, `build-latency-page.mjs`, `render-charts.mjs`, and
   pasting `--about` into `about.tsx` if the build asks for it.
 - The standalone SVGs and the PNGs are generated files in git.
+
+## Addendum, 2026-12-05: the reader and claims review
+
+The reader and claims review (`notes/research/latency/review/r4-reader.md`)
+found the numbers sound and the framing in the client's favour. Its eleven
+must items and most should items are applied:
+
+- The short answer opens with "tt++ through MMapper was ahead in every
+  scene" and with the page as it first opens (Firefox as installed, weather
+  on), then gives the gap to tt++ for each of the three browser setups.
+- "As most players have them" never stands without MMapper's hidden window;
+  the page says that MUME Cockpit's own connection was not encrypted.
+- Every chart's subtitle defines the measure itself; a room's time is "to
+  the text", with the map's own picture time in the footnote.
+- Chart labels state their rule in the legend (one number: runs within
+  1 ms, the middle). Rain rows are the runs as they fell.
+- The build checks what can be checked by rule: the hidden window, a
+  weather figure without the two states, the measure in each subtitle,
+  chart 5's "the measurements suggest", About's scene and "two runs each",
+  encryption without MUME Cockpit's connection, and "ahead in every scene"
+  against the review's verdict for each pair.
+
+Not done: A20 (shorter "What this says" lists), A21 (About's two product
+names, an owner decision), B24 and B27 (facts the review's file does not
+hold).

@@ -15,7 +15,7 @@
   "provisional": false,
   "product": "MUME Cockpit",
   "date": "December 2026",
-  "source": "MUME Cockpit latency study, December 2026, one Linux laptop",
+  "source": "MUME Cockpit latency study, December 2026, one Linux laptop. Measured by MUME Cockpit's maker. mumecockpit.com/latency.html",
   "repo": "https://github.com/Khazdul/webcockpit/tree/main/notes/research/latency",
   "asOf": "the version after 0.31.6"
  },
@@ -39,10 +39,6 @@
   "busy.browser": {
    "v": 5,
    "what": "a browser's reply was about this much sooner while another program kept one processor core busy, ms (stage 93, M7 against M1-M6; review r4, checked and fine)"
-  },
-  "busy.terminal": {
-   "v": 1,
-   "what": "the same for tt++ in kitty, ms"
   },
   "mm.rooms": {
    "v": 30074,
@@ -386,7 +382,8 @@
    "runs": 2,
    "series": "M10",
    "rule": "S3",
-   "perRun": [22.5, 22.1]
+   "perRun": [22.5, 22.1],
+   "packageW": [4.7, 5]
   },
   "cr.bal.text.own": {
    "typ": [14.5, 14.6],
@@ -394,7 +391,8 @@
    "runs": 2,
    "series": "M10",
    "rule": "S3",
-   "perRun": [14.6, 14.5]
+   "perRun": [14.6, 14.5],
+   "packageW": [3.6, 3.6]
   },
   "cr.before.map.own": {
    "typ": [15.9, 16],
@@ -402,7 +400,8 @@
    "runs": 2,
    "series": "M7",
    "rule": "S3",
-   "perRun": [15.9, 16]
+   "perRun": [15.9, 16],
+   "packageW": [3.6, 3.7]
   },
   "cr.blink.text.own": {
    "typ": [13.8, 14.4],
@@ -410,7 +409,8 @@
    "runs": 2,
    "series": "M9",
    "rule": "S3",
-   "perRun": [13.8, 14.4]
+   "perRun": [13.8, 14.4],
+   "packageW": [3.7, 3.9]
   },
   "cr.clear.map.own": {
    "typ": [15.1, 17.3],
@@ -419,7 +419,8 @@
    "series": "M9",
    "rule": "S3",
    "perRun": [17.3, 15.1],
-   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
+   "packageW": [5.4, 5.6]
   },
   "cr.clear.text.cmd": {
    "typ": [17.8, 19.5],
@@ -428,7 +429,8 @@
    "series": "M9",
    "rule": "S3",
    "perRun": [17.8, 19.5],
-   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
+   "packageW": [6.1, 6.6]
   },
   "cr.clear.text.own": {
    "typ": [14.2, 15.4],
@@ -437,7 +439,8 @@
    "series": "M9",
    "rule": "S3",
    "perRun": [15.4, 14.2],
-   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
+   "packageW": [3.9, 5.1]
   },
   "cr.nomap.text.own": {
    "typ": [14.1, 14.7],
@@ -445,7 +448,8 @@
    "runs": 2,
    "series": "M9",
    "rule": "S3",
-   "perRun": [14.7, 14.1]
+   "perRun": [14.7, 14.1],
+   "packageW": [3.7, 3.7]
   },
   "cr.off.map.own": {
    "typ": [13.7, 14.8],
@@ -458,7 +462,8 @@
     13.7,
     14.5,
     14.8
-   ]
+   ],
+   "packageW": [3.7, 3.9]
   },
   "cr.off.text.cmd": {
    "typ": [21.6, 22.9],
@@ -473,7 +478,8 @@
     21.9,
     22.5,
     22.1
-   ]
+   ],
+   "packageW": [4.6, 5.2]
   },
   "cr.off.text.own": {
    "typ": [14.3, 14.6],
@@ -488,7 +494,8 @@
     14.3,
     14.6,
     14.5
-   ]
+   ],
+   "packageW": [3.4, 3.6]
   },
   "cr.perf.text.cmd": {
    "typ": [12.5, 12.6],
@@ -496,7 +503,8 @@
    "runs": 2,
    "series": "M10",
    "rule": "S3",
-   "perRun": [12.6, 12.5]
+   "perRun": [12.6, 12.5],
+   "packageW": [6.8, 6.9]
   },
   "cr.perf.text.own": {
    "typ": [8.6, 8.7],
@@ -504,7 +512,8 @@
    "runs": 2,
    "series": "M10",
    "rule": "S3",
-   "perRun": [8.7, 8.6]
+   "perRun": [8.7, 8.6],
+   "packageW": [5.1, 5.1]
   },
   "cr.rain.text.own": {
    "typ": [16.8, 18.1],
@@ -513,7 +522,8 @@
    "series": "M9",
    "rule": "S3",
    "perRun": [18.1, 16.8],
-   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
+   "packageW": [6.5, 6.7]
   },
   "cr.stones.text.own": {
    "typ": [14.1, 14.5],
@@ -521,7 +531,8 @@
    "runs": 2,
    "series": "M9",
    "rule": "S3",
-   "perRun": [14.5, 14.1]
+   "perRun": [14.5, 14.1],
+   "packageW": [3.7, 4]
   },
   "ff.bal.text.cmd": {
    "typ": [25.2, 25.9],
@@ -529,7 +540,8 @@
    "runs": 2,
    "series": "M10",
    "rule": "S3",
-   "perRun": [25.2, 25.9]
+   "perRun": [25.2, 25.9],
+   "packageW": [4.9, 4.9]
   },
   "ff.bal.text.own": {
    "typ": [11.9, 12.1],
@@ -537,7 +549,8 @@
    "runs": 2,
    "series": "M10",
    "rule": "S3",
-   "perRun": [12.1, 11.9]
+   "perRun": [12.1, 11.9],
+   "packageW": [3.9, 4]
   },
   "ff.before.map.own": {
    "typ": [32.3, 32.5],
@@ -545,7 +558,8 @@
    "runs": 2,
    "series": "M7",
    "rule": "S3",
-   "perRun": [32.3, 32.5]
+   "perRun": [32.3, 32.5],
+   "packageW": [4, 4.8]
   },
   "ff.before.text.cmd": {
    "typ": [25.9, 27],
@@ -553,7 +567,8 @@
    "runs": 2,
    "series": "M8",
    "rule": "S3",
-   "perRun": [27, 25.9]
+   "perRun": [27, 25.9],
+   "packageW": [4.9, 5]
   },
   "ff.before.text.own": {
    "typ": [31.6, 32.2],
@@ -566,7 +581,8 @@
     31.6,
     32.2,
     31.7
-   ]
+   ],
+   "packageW": [4, 4.2]
   },
   "ff.blink.text.own": {
    "typ": [12.3, 13.6],
@@ -579,7 +595,8 @@
     12.3,
     13.6,
     12.7
-   ]
+   ],
+   "packageW": [4.2, 4.5]
   },
   "ff.clear.map.own": {
    "typ": [16.5, 17.5],
@@ -588,7 +605,8 @@
    "series": "M9",
    "rule": "S3",
    "perRun": [16.5, 17.5],
-   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
+   "packageW": [5, 5.2]
   },
   "ff.clear.text.cmd": {
    "typ": [24.7, 25],
@@ -597,7 +615,8 @@
    "series": "M9",
    "rule": "S3",
    "perRun": [25, 24.7],
-   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
+   "packageW": [6.5, 7.2]
   },
   "ff.clear.text.own": {
    "typ": [14.7, 14.8],
@@ -606,7 +625,8 @@
    "series": "M9",
    "rule": "S3",
    "perRun": [14.8, 14.7],
-   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
+   "packageW": [5.3, 7.4]
   },
   "ff.nomap.text.own": {
    "typ": [11.8, 11.8],
@@ -614,7 +634,8 @@
    "runs": 2,
    "series": "M9",
    "rule": "S3",
-   "perRun": [11.8, 11.8]
+   "perRun": [11.8, 11.8],
+   "packageW": [3.9, 4.1]
   },
   "ff.off.map.cmd": {
    "typ": [22.1, 25.1],
@@ -622,7 +643,8 @@
    "runs": 2,
    "series": "M9",
    "rule": "S3",
-   "perRun": [22.1, 25.1]
+   "perRun": [22.1, 25.1],
+   "packageW": [5.2, 5.3]
   },
   "ff.off.map.own": {
    "typ": [12.1, 13.1],
@@ -635,7 +657,8 @@
     12.2,
     13.1,
     12.7
-   ]
+   ],
+   "packageW": [4.2, 4.3]
   },
   "ff.off.text.cmd": {
    "typ": [25.1, 27],
@@ -650,7 +673,8 @@
     27,
     25.2,
     25.9
-   ]
+   ],
+   "packageW": [4.9, 5]
   },
   "ff.off.text.own": {
    "typ": [11.9, 12.3],
@@ -665,7 +689,8 @@
     12.1,
     11.9
    ],
-   "lost": 1
+   "lost": 1,
+   "packageW": [3.9, 4]
   },
   "ff.perf.text.cmd": {
    "typ": [20.9, 21.4],
@@ -673,7 +698,8 @@
    "runs": 2,
    "series": "M10",
    "rule": "S3",
-   "perRun": [21.4, 20.9]
+   "perRun": [21.4, 20.9],
+   "packageW": [7.1, 7.2]
   },
   "ff.perf.text.own": {
    "typ": [5.8, 5.8],
@@ -681,7 +707,8 @@
    "runs": 2,
    "series": "M10",
    "rule": "S3",
-   "perRun": [5.8, 5.8]
+   "perRun": [5.8, 5.8],
+   "packageW": [5.4, 5.5]
   },
   "ff.rain.text.own": {
    "typ": [16.6, 18.6],
@@ -690,7 +717,8 @@
    "series": "M9",
    "rule": "S3",
    "perRun": [18.6, 16.6],
-   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
+   "packageW": [8.3, 9.5]
   },
   "ff.stones.text.own": {
    "typ": [11.9, 12],
@@ -698,7 +726,8 @@
    "runs": 2,
    "series": "M9",
    "rule": "S3",
-   "perRun": [12, 11.9]
+   "perRun": [12, 11.9],
+   "packageW": [3.9, 4.8]
   },
   "ffs.bal.text.cmd": {
    "typ": [13.9, 14.5],
@@ -706,7 +735,8 @@
    "runs": 2,
    "series": "M10",
    "rule": "S3",
-   "perRun": [13.9, 14.5]
+   "perRun": [13.9, 14.5],
+   "packageW": [5, 5.1]
   },
   "ffs.before.map.own": {
    "typ": [13.3, 13.4],
@@ -714,7 +744,8 @@
    "runs": 2,
    "series": "M7",
    "rule": "S3",
-   "perRun": [13.4, 13.3]
+   "perRun": [13.4, 13.3],
+   "packageW": [4, 4]
   },
   "ffs.before.text.cmd": {
    "typ": [13.5, 13.9],
@@ -722,7 +753,8 @@
    "runs": 2,
    "series": "M8",
    "rule": "S3",
-   "perRun": [13.5, 13.9]
+   "perRun": [13.5, 13.9],
+   "packageW": [4.9, 5]
   },
   "ffs.before.text.own": {
    "typ": [11.8, 12],
@@ -730,7 +762,8 @@
    "runs": 2,
    "series": "M8",
    "rule": "S3",
-   "perRun": [11.8, 12]
+   "perRun": [11.8, 12],
+   "packageW": [3.8, 4.2]
   },
   "ffs.blink.text.own": {
    "typ": [11.6, 11.9],
@@ -738,7 +771,8 @@
    "runs": 2,
    "series": "M9",
    "rule": "S3",
-   "perRun": [11.9, 11.6]
+   "perRun": [11.9, 11.6],
+   "packageW": [4.2, 4.5]
   },
   "ffs.clear.map.own": {
    "typ": [11.7, 11.8],
@@ -747,7 +781,8 @@
    "series": "M9",
    "rule": "S3",
    "perRun": [11.8, 11.7],
-   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
+   "packageW": [5.4, 6.3]
   },
   "ffs.clear.text.cmd": {
    "typ": [8.8, 8.8],
@@ -756,7 +791,8 @@
    "series": "M9",
    "rule": "S3",
    "perRun": [8.8, 8.8],
-   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
+   "packageW": [9.4, 11.3]
   },
   "ffs.clear.text.own": {
    "typ": [9.4, 9.9],
@@ -765,7 +801,8 @@
    "series": "M9",
    "rule": "S3",
    "perRun": [9.9, 9.4],
-   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
+   "packageW": [4.7, 8.1]
   },
   "ffs.nomap.text.own": {
    "typ": [11.8, 11.9],
@@ -773,7 +810,8 @@
    "runs": 2,
    "series": "M9",
    "rule": "S3",
-   "perRun": [11.9, 11.8]
+   "perRun": [11.9, 11.8],
+   "packageW": [3.9, 4.1]
   },
   "ffs.off.map.own": {
    "typ": [12.7, 13.4],
@@ -786,7 +824,8 @@
     13,
     13.4,
     13.3
-   ]
+   ],
+   "packageW": [4, 4.3]
   },
   "ffs.off.text.cmd": {
    "typ": [13.7, 14.6],
@@ -801,7 +840,8 @@
     13.7,
     13.9,
     14.5
-   ]
+   ],
+   "packageW": [4.9, 5.2]
   },
   "ffs.off.text.own": {
    "typ": [11.8, 12.1],
@@ -814,7 +854,8 @@
     11.8,
     12.1,
     11.8
-   ]
+   ],
+   "packageW": [3.8, 4.1]
   },
   "ffs.perf.text.cmd": {
    "typ": [5.9, 6.1],
@@ -822,7 +863,8 @@
    "runs": 2,
    "series": "M10",
    "rule": "S3",
-   "perRun": [5.9, 6.1]
+   "perRun": [5.9, 6.1],
+   "packageW": [6.7, 6.7]
   },
   "ffs.rain.text.own": {
    "typ": [8.1, 9.9],
@@ -831,7 +873,8 @@
    "series": "M9",
    "rule": "S3",
    "perRun": [8.1, 9.9],
-   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather"
+   "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
+   "packageW": [8.4, 11.6]
   },
   "ffs.stones.text.own": {
    "typ": [12.2, 12.2],
@@ -839,7 +882,8 @@
    "runs": 2,
    "series": "M9",
    "rule": "S3",
-   "perRun": [12.2, 12.2]
+   "perRun": [12.2, 12.2],
+   "packageW": [3.9, 4]
   },
   "mudlet.direct.room.cmd": {
    "typ": [8.3, 8.6],
@@ -847,7 +891,8 @@
    "runs": 2,
    "series": "M8",
    "rule": "first commit",
-   "perRun": [8.6, 8.3]
+   "perRun": [8.6, 8.3],
+   "packageW": [3.2, 3.2]
   },
   "mudlet.direct.room.own": {
    "typ": [8.5, 8.8],
@@ -855,7 +900,8 @@
    "runs": 2,
    "series": "M8",
    "rule": "first commit",
-   "perRun": [8.8, 8.5]
+   "perRun": [8.8, 8.5],
+   "packageW": [3.1, 3.1]
   },
   "mudlet.direct.text.cmd": {
    "typ": [8.6, 8.8],
@@ -863,7 +909,8 @@
    "runs": 2,
    "series": "M8",
    "rule": "first commit",
-   "perRun": [8.6, 8.8]
+   "perRun": [8.6, 8.8],
+   "packageW": [3.2, 3.2]
   },
   "mudlet.direct.text.own": {
    "typ": [8.6, 8.7],
@@ -871,7 +918,8 @@
    "runs": 2,
    "series": "M8",
    "rule": "first commit",
-   "perRun": [8.7, 8.6]
+   "perRun": [8.7, 8.6],
+   "packageW": [3, 3.3]
   },
   "mudlet.mm.room.cmd": {
    "typ": [12.5, 12.9],
@@ -879,7 +927,8 @@
    "runs": 2,
    "series": "M8",
    "rule": "first commit",
-   "perRun": [12.5, 12.9]
+   "perRun": [12.5, 12.9],
+   "packageW": [3.3, 3.4]
   },
   "mudlet.mm.room.own": {
    "typ": [12.3, 12.7],
@@ -887,7 +936,8 @@
    "runs": 2,
    "series": "M8",
    "rule": "first commit",
-   "perRun": [12.3, 12.7]
+   "perRun": [12.3, 12.7],
+   "packageW": [3.2, 3.3]
   },
   "mudlet.mm.text.cmd": {
    "typ": [8.8, 9],
@@ -895,7 +945,8 @@
    "runs": 2,
    "series": "M8",
    "rule": "first commit",
-   "perRun": [9, 8.8]
+   "perRun": [9, 8.8],
+   "packageW": [3.2, 3.2]
   },
   "mudlet.mm.text.own": {
    "typ": [9.1, 9.1],
@@ -903,7 +954,8 @@
    "runs": 2,
    "series": "M8",
    "rule": "first commit",
-   "perRun": [9.1, 9.1]
+   "perRun": [9.1, 9.1],
+   "packageW": [3, 3]
   },
   "tt.bal.text.cmd": {
    "typ": [6.9, 7.3],
@@ -911,7 +963,8 @@
    "runs": 2,
    "series": "M10",
    "rule": "first commit",
-   "perRun": [6.9, 7.3]
+   "perRun": [6.9, 7.3],
+   "packageW": [3.9, 3.9]
   },
   "tt.bal.text.own": {
    "typ": [7.1, 7.7],
@@ -919,7 +972,8 @@
    "runs": 2,
    "series": "M10",
    "rule": "first commit",
-   "perRun": [7.7, 7.1]
+   "perRun": [7.7, 7.1],
+   "packageW": [2.8, 3.6]
   },
   "tt.direct.room.cmd": {
    "typ": [7, 7.5],
@@ -927,7 +981,8 @@
    "runs": 2,
    "series": "M8",
    "rule": "first commit",
-   "perRun": [7.5, 7]
+   "perRun": [7.5, 7],
+   "packageW": [3.8, 4.5]
   },
   "tt.direct.room.own": {
    "typ": [7.8, 8.4],
@@ -935,7 +990,8 @@
    "runs": 2,
    "series": "M8",
    "rule": "first commit",
-   "perRun": [8.4, 7.8]
+   "perRun": [8.4, 7.8],
+   "packageW": [2.8, 3.8]
   },
   "tt.direct.text.cmd": {
    "typ": [6.9, 7.9],
@@ -950,7 +1006,8 @@
     7.2,
     6.9,
     7.3
-   ]
+   ],
+   "packageW": [3.8, 4]
   },
   "tt.direct.text.own": {
    "typ": [6.8, 8],
@@ -967,7 +1024,8 @@
     8,
     7.7,
     7.1
-   ]
+   ],
+   "packageW": [2.8, 3.6]
   },
   "tt.mm.room.cmd": {
    "typ": [10.9, 12.7],
@@ -980,7 +1038,8 @@
     12.7,
     11.4,
     12.1
-   ]
+   ],
+   "packageW": [4.1, 4.5]
   },
   "tt.mm.room.own": {
    "typ": [9.9, 11.3],
@@ -993,7 +1052,8 @@
     9.9,
     11.3,
     10.4
-   ]
+   ],
+   "packageW": [2.9, 3.3]
   },
   "tt.mm.text.cmd": {
    "typ": [7.7, 8.5],
@@ -1006,7 +1066,8 @@
     8.5,
     7.8,
     8.2
-   ]
+   ],
+   "packageW": [4.1, 4.1]
   },
   "tt.mm.text.own": {
    "typ": [8, 8.8],
@@ -1019,7 +1080,8 @@
     8.8,
     8.1,
     8.8
-   ]
+   ],
+   "packageW": [3, 3.2]
   },
   "tt.perf.text.cmd": {
    "typ": [5.9, 6.3],
@@ -1027,7 +1089,8 @@
    "runs": 2,
    "series": "M10",
    "rule": "first commit",
-   "perRun": [6.3, 5.9]
+   "perRun": [6.3, 5.9],
+   "packageW": [5.4, 5.4]
   },
   "tt.perf.text.own": {
    "typ": [5.6, 6.2],
@@ -1035,7 +1098,8 @@
    "runs": 2,
    "series": "M10",
    "rule": "first commit",
-   "perRun": [5.6, 6.2]
+   "perRun": [5.6, 6.2],
+   "packageW": [3.8, 4.2]
   }
  },
  "weather": {

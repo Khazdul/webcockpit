@@ -31,7 +31,9 @@ const rng = ([a, b], sep = '–') => (f1(a) === f1(b) ? f1(a) : `${f1(a)}${sep}$
 const whole = ([a, b], sep = ' to ') => (Math.round(a) === Math.round(b) ? `${Math.round(a)}` : `${Math.round(a)}${sep}${Math.round(b)}`);
 /** A gap in words: to the half millisecond under ten, whole above. */
 const half = (v) => (Math.abs(v) >= 10 ? Math.round(v) : Math.round(v * 2) / 2);
-const gapWords = ([a, b]) => (half(a) === half(b) ? `${half(a)}` : `${half(a)} to ${half(b)}`);
+const gapHalf = ([a, b]) => (half(a) === half(b) ? `${half(a)}` : `${half(a)} to ${half(b)}`);
+/** The same to whole milliseconds, for the pairs where the review words the gap so. */
+const gapWhole = ([a, b]) => whole([a, b]);
 
 /**
  * A measurement. "key@quiet|mid|moving" is a weather row by the state of the sky: the sends of both runs pooled,
@@ -87,8 +89,9 @@ function cmp(a, b) {
  * spread; otherwise "no difference we could measure". The verdict is the review's. Returns one clause with the
  * names set in. words: 'client' (behind, ahead of) or 'state' (later than, sooner than).
  */
-function versus(aName, a, bName, b, words = 'client') {
+function versus(aName, a, bName, b, words = 'client', { whole: toWhole = false } = {}) {
   const { gap: [lo, hi], verdict } = cmp(a, b);
+  const gapWords = toWhole ? gapWhole : gapHalf;
   const [behind, ahead] = words === 'client' ? ['behind', 'ahead of'] : ['later than', 'sooner than'];
   let s;
   if (verdict === 'behind') s = `${aName} is about ${gapWords([lo, hi])} ms ${behind} ${bName}`;
@@ -106,6 +109,23 @@ function assume(what, a, b, kinds) {
   const v = cmp(a, b).verdict;
   if (!kinds.includes(v)) problems.push(`the prose says "${what}", but ${a} against ${b} is "${v}": rewrite the sentence`);
 }
+/**
+ * Prose: only the size of a gap, "3 to 4.5", where the review calls a behind b. which: 'gap' (the typical reply) or
+ * 'p90Gap' (the slowest tenth). The build fails when the review does not call it behind by a millisecond or more.
+ */
+function behindBy(a, b, which = 'gap') {
+  M(a); M(b);
+  const c = D.compare.find((x) => x.a === a && x.b === b);
+  if (!c) throw new Error(`the review compares no "${a}" with "${b}": the page may not either`);
+  if (!['behind', 'maybe-behind'].includes(c.verdict) || half(c.gap[0]) < 1) problems.push(`the prose says ${a} is behind ${b}, but the review says "${c.verdict}" (${c.gap.join(' to ')})`);
+  return `<span data-ref="cmp:${a}|${b}:${which}" data-verdict="${c.verdict}">${gapHalf(c[which])}</span>`;
+}
+/** Prose: a fact in whole numbers, "about 6" or "about 4 to 5". */
+const aboutFact = (k) => span(`fact:${k}`, `about ${whole(F(k))}`);
+/** Prose: the processor's power during the runs of a measurement, W. */
+const pkg = (k) => { if (!M(k).packageW) throw new Error(`no packageW for "${k}"`); return span(`m:${k}:packageW`, rng(M(k).packageW, ' to ')); };
+/** Chart notes: a fact pair as "47.8 to 48.4". */
+const rngF = (k) => rng(F(k), ' to ');
 const Cap = (s) => s.replace(/^((?:<[^>]+>)*)([a-z])/, (_, tags, c) => tags + c.toUpperCase());
 
 // ---------------------------------------------------------------- names
@@ -159,7 +179,7 @@ class Svg {
 const niceMax = (v) => (v <= 18 ? 20 : v <= 27 ? 30 : v <= 37 ? 40 : v <= 46 ? 50 : Math.ceil(v / 20) * 20);
 const ticksFor = (max) => { const step = max <= 20 ? 5 : max <= 50 ? 10 : 20; const t = []; for (let v = 0; v <= max; v += step) t.push(v); return t; };
 /** A row's printed value: the range of the runs where it is a millisecond or more, else its middle (the tables have every range). */
-const shown = (pair) => (pair[1] - pair[0] >= 1 ? rng(pair) : f1(mid(pair)));
+const shown = (pair, always = false) => (always || pair[1] - pair[0] >= 1 ? rng(pair) : f1(mid(pair)));
 const PITCH = 42;
 const panelHead = (g, { x, y, title, sub }) => {
   g.text(x, y + 13, title, { size: 13.5, bold: true });
@@ -183,7 +203,8 @@ function rangePanel(g, { x, y, w, title, sub, rows, max, refLine }) {
     g.text(x0, ry + 17, row.name);
     if (!row.k) { g.text(x1, ry + 17, 'not measured', { anchor: 'end', fill: C.dim, size: 12 }); return; }
     const m = M(row.k);
-    g.text(x1, ry + 17, `${shown(m.typ)} · ${shown(m.p90)}`, { anchor: 'end', size: 12 });
+    const two = row.k.includes('@') && row.k.startsWith('ff.') && !row.k.endsWith('@quiet'); // the earlier and the later picture: always both
+    g.text(x1, ry + 17, `${shown(m.typ, two)} · ${shown(m.p90, two)}`, { anchor: 'end', size: 12 });
     const a = X(mid(m.typ)), b = X(mid(m.p90));
     let s = '';
     for (const which of ['typ', 'p90']) if (m[which][1] - m[which][0] >= 0.5) s += `<rect x="${r1(X(m[which][0]))}" y="${cy - 5}" width="${r1(X(m[which][1]) - X(m[which][0]))}" height="10" rx="3" fill="${row.color}" opacity="0.35"/>`;
@@ -218,15 +239,18 @@ function barPanel(g, { x, y, w, title, sub, rows, max, unit }) {
 function legend(g, x, y, width, items) {
   let cx = x, cy = y;
   for (const it of items) {
-    const w = 22 + [...it.label].length * CW * 12.5 * 1.09 + 18;
-    if (cx > x && cx + w - 22 > x + width) { cx = x; cy += 20; }
+    const off = it.mark === 'none' ? 0 : 22;
+    const w = off + [...it.label].length * CW * 12.5 * 1.09 + 18;
+    if (cx > x && cx + w - 18 > x + width) { cx = x; cy += 20; }
     const my = cy + 9;
     if (it.mark === 'typ') g.add(`<circle cx="${cx + 8}" cy="${my}" r="5.5" fill="${C.dim}"/>`);
     else if (it.mark === 'p90') g.add(`<circle cx="${cx + 8}" cy="${my}" r="4.8" fill="${C.panel}" stroke="${C.dim}" stroke-width="2"/>`);
     else if (it.mark === 'runs') g.add(`<rect x="${cx + 1}" y="${my - 5}" width="14" height="10" rx="3" fill="${C.dim}" opacity="0.45"/>`);
+    else if (it.mark === 'none') { /* words only */ }
+    else if (it.mark === 'line') g.add(`<path d="M${cx + 8} ${my - 8}V${my + 8}" stroke="${it.color}" stroke-width="2" opacity="0.8"/>`);
     else if (it.mark === 'refresh') g.add(`<path d="M${cx + 8} ${my - 8}V${my + 8}" stroke="${C.gold}" stroke-width="1.5" opacity="0.8"/>`);
     else g.add(`<rect x="${cx + 1}" y="${my - 5}" width="14" height="10" rx="2" fill="${it.mark}"/>`);
-    g.text(cx + 22, cy + 13.5, it.label, { size: 12.5, fill: C.dim });
+    g.text(cx + off, cy + 13.5, it.label, { size: 12.5, fill: C.dim });
     cx += w;
   }
   return cy + 30;
@@ -238,11 +262,22 @@ const KEY_MARKS = [
   { mark: 'runs', label: 'lowest to highest run' },
   { mark: 'refresh', label: `one screen refresh, ${F('refresh')} ms` },
 ];
+// What the two numbers at the right of a row are (review r4-reader, A5 and B9).
+const KEY_NUMBERS = [
+  { mark: 'none', label: 'numbers: typical · slowest tenth, in ms' },
+  { mark: 'none', label: 'a range: lowest to highest run' },
+  { mark: 'none', label: 'one number: runs within 1 ms, the middle' },
+];
+/** What every chart says about its measure, since a chart travels without the page (review r4-reader, A4). */
+const MEASURE = "Milliseconds from the game's reply reaching the computer to the client handing over its picture with the text; shorter is better. Network not included; one Linux laptop.";
+const TWO_PICTURES = 'two pictures can each be the first that holds the text, and we cannot tell which';
 
 // ---------------------------------------------------------------- the charts
 const SET_NOTE = 'Firefox + setting: layout.frame_rate set to 0 in about:config.';
-const HIDDEN_NOTE = 'MMapper\'s own window was hidden, which is its best case.';
+const HIDDEN_NOTE = 'MMapper\'s own window was hidden, which is its best case; its map was not timed.';
 const row = (name, k, color, dim = false) => ({ name, k, color, dim });
+const oneRun = (k) => (D.weather[k].runs === 1 ? ' (one run)' : '');
+const skyCmd = (() => { const v = ['ff.clear.text.cmd@quiet', 'cr.clear.text.cmd@quiet', 'ffs.clear.text.cmd@mid'].map((k) => D.weather[k].picturesPerSBefore); return [Math.min(...v), Math.max(...v)]; })();
 const B3 = [['ff', 'Firefox'], ['ffs', 'Firefox + setting'], ['cr', 'Chromium']];
 const clients = (tt, mudlet, ff, ffs, cr) => [
   row('tt++ through MMapper', tt, C.tt), row('Mudlet through MMapper', mudlet, C.mudlet),
@@ -253,63 +288,63 @@ const CHARTS = [
   {
     id: 1, file: 'chart-1-clients',
     title: `${PRODUCT}, tt++ and Mudlet: from the game's reply to the picture`,
-    subtitle: `Milliseconds from the reply reaching the computer to the client handing over its picture with the text; shorter is better. tt++ (in kitty) and Mudlet through MMapper, as they are played. ${PRODUCT} with its weather effects off. Network not included; the laptop's power profile on balanced.`,
+    subtitle: `${MEASURE} tt++ (in kitty) and Mudlet through MMapper (its window hidden). ${PRODUCT} with its weather effects off. Power profile balanced.`,
     share: [[0, 2], [1, 3]],
-    legend: KEY_MARKS,
+    legend: [...KEY_MARKS, ...KEY_NUMBERS],
     panels: [
       { title: 'Plain text arrives on its own', sub: 'a fight round, a tell', rows: clients('tt.mm.text.own', 'mudlet.mm.text.own', 'ff.off.text.own', 'ffs.off.text.own', 'cr.off.text.own') },
-      { title: 'A room arrives on its own', sub: 'you follow your leader; the map moves', rows: clients('tt.mm.room.own', 'mudlet.mm.room.own', 'ff.off.map.own', 'ffs.off.map.own', 'cr.off.map.own') },
+      { title: 'A room arrives on its own', sub: 'you follow your leader; time to the text', rows: clients('tt.mm.room.own', 'mudlet.mm.room.own', 'ff.off.map.own', 'ffs.off.map.own', 'cr.off.map.own') },
       { title: 'Plain text after your own command', sub: 'you typed, the game answers', rows: clients('tt.mm.text.cmd', 'mudlet.mm.text.cmd', 'ff.off.text.cmd', 'ffs.off.text.cmd', 'cr.off.text.cmd') },
-      { title: 'A room after your own command', sub: 'a step or a look; the map moves', rows: clients('tt.mm.room.cmd', 'mudlet.mm.room.cmd', 'ff.off.map.cmd', null, null) },
+      { title: 'A room after your own command', sub: 'a step or a look; time to the text', rows: clients('tt.mm.room.cmd', 'mudlet.mm.room.cmd', 'ff.off.map.cmd', null, null) },
     ],
-    notes: [SET_NOTE, HIDDEN_NOTE, `A room is not the same work in both: MMapper reads it for the terminals, ${PRODUCT} moves its own map.`],
+    notes: [SET_NOTE, HIDDEN_NOTE, `Every time is to the text: ${PRODUCT}'s own map picture follows ${rngF('mapPicture.ff')} ms after the reply in Firefox (${rngF('mapPicture.ffs')} ms with the setting, ${rngF('mapPicture.cr')} ms in Chromium).`, `A room is not the same work in both: MMapper reads it for the terminals, ${PRODUCT} moves its own map.`, `The connection between MMapper and the game was encrypted; ${PRODUCT}'s connection was not.`, 'Mudlet: two runs per figure.'],
   },
   {
     id: 2, file: 'chart-2-mmapper',
     axisMax: 30, // keeps the two vertical lines clear of the values printed at the right
-    title: 'What MMapper adds to tt++ and Mudlet',
-    subtitle: `The same measure with the client connected straight to the game and through MMapper, for text that arrives on its own. ${PRODUCT} in Firefox (weather effects off) has its own map and is the orange line. Power profile balanced.`,
+    title: 'tt++ and Mudlet with and without MMapper',
+    subtitle: `${MEASURE} The client connected straight to the game and through MMapper (its window hidden), for text that arrives on its own. ${PRODUCT} in Firefox (weather effects off) has its own map. Power profile balanced.`,
     share: [[0], [1]],
-    legend: KEY_MARKS,
+    legend: [...KEY_MARKS, { mark: 'line', color: C.cockpit, label: `${PRODUCT} in Firefox, typical` }, ...KEY_NUMBERS],
     panels: [
       { title: 'Plain text', sub: 'MMapper passes it on', refLine: { k: 'ff.off.text.own', color: C.cockpit }, rows: [
         row('tt++ direct', 'tt.direct.text.own', C.tt, true), row('tt++ through MMapper', 'tt.mm.text.own', C.tt),
         row('Mudlet direct', 'mudlet.direct.text.own', C.mudlet, true), row('Mudlet through MMapper', 'mudlet.mm.text.own', C.mudlet),
         row(`${PRODUCT}, Firefox`, 'ff.off.text.own', C.cockpit),
       ] },
-      { title: 'A room', sub: 'MMapper reads it and moves its map', refLine: { k: 'ff.off.map.own', color: C.cockpit }, rows: [
+      { title: 'A room', sub: 'MMapper reads it; its window was hidden', refLine: { k: 'ff.off.map.own', color: C.cockpit }, rows: [
         row('tt++ direct', 'tt.direct.room.own', C.tt, true), row('tt++ through MMapper', 'tt.mm.room.own', C.tt),
         row('Mudlet direct', 'mudlet.direct.room.own', C.mudlet, true), row('Mudlet through MMapper', 'mudlet.mm.room.own', C.mudlet),
         row(`${PRODUCT}, Firefox`, 'ff.off.map.own', C.cockpit),
       ] },
     ],
-    notes: [HIDDEN_NOTE, `MMapper's leg was encrypted and the direct runs were not. Mudlet: two runs per figure. In the room panel ${PRODUCT} moves its own map.`],
+    notes: [HIDDEN_NOTE, `The connection between MMapper and the game was encrypted; the direct runs and ${PRODUCT}'s connection were not. Through MMapper a room has one more line. Mudlet: two runs per figure. In the room panel ${PRODUCT} moves its own map, and the time is to the text.`],
   },
   {
     id: 3, file: 'chart-3-weather',
-    title: `What the weather effects add in ${PRODUCT}`,
-    subtitle: `The same measure with the weather effects off and on. With the weather on the page is in one of two states: a quiet sky (${F('fps.clear.quiet').join(' to ')} pictures a second) or a moving one (${F('fps.clear.moving')} a second); rain draws ${F('fps.rain').join(' to ')}. Plain text; power profile balanced.`,
+    title: `What the weather effects change in ${PRODUCT}`,
+    subtitle: `${MEASURE} ${PRODUCT} with its weather effects off and on. With the weather on the page is in one of two states: a quiet sky (${F('fps.clear.quiet').join(' to ')} pictures a second) or a moving one (${F('fps.clear.moving')} a second); rain draws ${F('fps.rain').join(' to ')}. Plain text; power profile balanced.`,
     share: [[0], [1, 2]],
-    legend: [...KEY_MARKS, { mark: C.wxOff, label: 'weather off' }, { mark: C.wxClear, label: 'clear day' }, { mark: C.wxRain, label: 'rain' }],
+    legend: [...KEY_MARKS, { mark: C.wxOff, label: 'weather off' }, { mark: C.wxClear, label: 'clear day' }, { mark: C.wxRain, label: 'rain' }, ...KEY_NUMBERS],
     panels: [
       { title: 'Text arrives on its own', rows: B3.flatMap(([b, n]) => [
         row(`${n}, weather off`, `${b}.off.text.own`, C.wxOff), row(`${n}, quiet sky`, `${b}.clear.text.own@quiet`, C.wxClear),
-        row(`${n}, moving sky`, `${b}.clear.text.own@moving`, C.wxClear), row(`${n}, rain`, `${b}.rain.text.own@mid`, C.wxRain),
+        row(`${n}, moving sky${oneRun(`${b}.clear.text.own@moving`)}`, `${b}.clear.text.own@moving`, C.wxClear), row(`${n}, rain`, `${b}.rain.text.own`, C.wxRain),
       ]) },
       { title: 'After your own command', rows: B3.flatMap(([b, n]) => [
         row(`${n}, weather off`, `${b}.off.text.cmd`, C.wxOff), row(`${n}, quiet sky`, `${b}.clear.text.cmd@${b === 'ffs' ? 'mid' : 'quiet'}`, C.wxClear),
-        row(`${n}, moving sky`, `${b}.clear.text.cmd@moving`, C.wxClear),
+        row(`${n}, moving sky${oneRun(`${b}.clear.text.cmd@moving`)}`, `${b}.clear.text.cmd@moving`, C.wxClear),
       ]) },
       { kind: 'bar', title: 'Extra power on a clear day', sub: 'watts, the processor; more the longer the sky moved', unit: 'W', max: 5, rows: B3.map(([b, n]) => ({ name: n, fact: `power.weather.${b}`, color: C.wxClear })) },
     ],
-    notes: [SET_NOTE, `Weather rows: the replies of two runs, sorted by the state of the sky when they came. For Firefox under a moving sky and in rain the pale bar spans the early and the late reading of the same replies. Rain: the replies that came at about ${D.weather['ff.rain.text.own@mid'].picturesPerSBefore} pictures a second.`],
+    notes: [SET_NOTE, `Quiet and moving sky: the replies of two runs (of one where the row says so), sorted by the state of the sky when they came. Rain: the runs as they fell, ${F('fps.rain').join(' to ')} pictures a second. Firefox under a moving sky: ${TWO_PICTURES}; the pale bar on that row runs from the earlier to the later one. After a command a quiet sky drew ${skyCmd.join(' to ')} pictures a second, the echo of the key among them.`],
   },
   {
     id: 4, file: 'chart-4-power-profile',
     title: 'The laptop\'s power profile: balanced against performance',
-    subtitle: `The same measure on the same laptop with its power profile on balanced and on performance. Plain text, ${PRODUCT} with its weather effects off, tt++ (in kitty) connected straight to the game. Mudlet, MMapper, rooms, the map and the weather were not run on performance.`,
+    subtitle: `${MEASURE} The laptop's power profile on balanced and on performance. Plain text, ${PRODUCT} with its weather effects off, tt++ (in kitty) connected straight to the game. Mudlet, MMapper, rooms, the map and the weather were not run on performance.`,
     share: [[0], [1]],
-    legend: [...KEY_MARKS, { mark: C.dim, label: 'pale marks: balanced' }],
+    legend: [...KEY_MARKS, { mark: C.dim, label: 'pale marks: balanced' }, ...KEY_NUMBERS],
     panels: [
       { title: 'Plain text arrives on its own', rows: [
         row('tt++ direct, balanced', 'tt.bal.text.own', C.tt, true), row('tt++ direct, performance', 'tt.perf.text.own', C.tt),
@@ -327,24 +362,24 @@ const CHARTS = [
   },
   {
     id: 5, file: 'chart-5-rhythm',
-    title: 'What puts Firefox on the screen\'s rhythm',
-    subtitle: `${PRODUCT} in Firefox as installed, the same measure, plain text. When the page has drawn nothing for a moment, the picture with the text goes out at once; after something has been drawn, it waits for the screen's next refresh. Power profile balanced.`,
+    title: 'Firefox: what the page is drawing when the text comes',
+    subtitle: `${MEASURE} ${PRODUCT} in Firefox as installed, plain text, by what the page was drawing when the text came. The measurements suggest that Firefox sends a picture at once when the page has drawn nothing for a moment, and otherwise waits for the screen's next refresh. Power profile balanced.`,
     share: [[0]],
     sharePw: 600,
-    legend: KEY_MARKS,
+    legend: [...KEY_MARKS, ...KEY_NUMBERS],
     panels: [
-      { title: 'Just before the text, the page drew ...', rows: [
-        row('nothing (a still page)', 'ff.off.text.own', C.cockpit),
-        row('spell countdowns', 'ff.stones.text.own', C.cockpit),
+      { title: 'While the text came, the page was showing ...', rows: [
+        row('nothing that moves', 'ff.off.text.own', C.cockpit),
+        row('spell countdowns (no effect)', 'ff.stones.text.own', C.cockpit),
         row('a blinking cursor', 'ff.blink.text.own', C.cockpit),
         row('the weather, a quiet sky', 'ff.clear.text.own@quiet', C.cockpit),
         row('the weather, a moving sky', 'ff.clear.text.own@moving', C.cockpit),
-        row('the weather, rain', 'ff.rain.text.own@mid', C.cockpit),
+        row('the weather, rain', 'ff.rain.text.own', C.cockpit),
         row('your own key press', 'ff.off.text.cmd', C.cockpit),
         row('the same, Firefox + setting', 'ffs.off.text.cmd', C.cockpit),
       ] },
     ],
-    notes: [SET_NOTE, 'Weather effects off except in the three weather rows; under a moving sky and in rain the pale bar spans the early and the late reading.'],
+    notes: [SET_NOTE, `Weather effects off except in the three weather rows. Under a moving sky ${TWO_PICTURES}; the pale bar runs from the earlier to the later one. Rain: the runs as they fell.`],
   },
 ];
 
@@ -385,7 +420,7 @@ function drawChart(def, standalone) {
   y = bottom;
   const noteChars = Math.floor((W - pad * 2) / (CW * 12 * (standalone ? 1 : 1.09)));
   for (const line of wrap(def.notes.join(' '), noteChars)) { g.text(pad, y + 10, line, { size: 12, fill: C.dim }); y += 17; }
-  if (standalone) { y += 10; g.text(pad, y + 10, D.meta.source, { size: 12, fill: C.dim }); y += 16; }
+  if (standalone) { y += 10; for (const line of wrap(D.meta.source, noteChars)) { g.text(pad, y + 10, line, { size: 12, fill: C.dim }); y += 17; } }
   const H = Math.ceil(y + pad);
   g.check(`chart ${def.id}${standalone ? ' (standalone)' : ''}`, W, H, standalone ? 1 : 1.09);
   return { body: g.s, W, H };
@@ -492,35 +527,37 @@ const totalRuns = span('sum:runs', `${F('runs.M7') + F('runs.M8') + F('runs.M9')
 const says1 = [
   `Plain text on its own: ${versus(NAME.ff, 'ff.off.text.own', 'tt++', 'tt.mm.text.own')} and ${versus('it', 'ff.off.text.own', 'Mudlet', 'mudlet.mm.text.own').replace('it is ', '')}; ${versus('Chromium', 'cr.off.text.own', 'tt++', 'tt.mm.text.own')}.`,
   `A room on its own: ${versus(NAME.ff, 'ff.off.map.own', 'tt++', 'tt.mm.room.own')}, and ${versus('it', 'ff.off.map.own', 'Mudlet', 'mudlet.mm.room.own')}; in the slowest tenth the three do not differ (${p90('ff.off.map.own')}, ${p90('tt.mm.room.own')} and ${p90('mudlet.mm.room.own')} ms).`,
-  `Plain text after your own command is where a browser is behind: ${versus('Firefox as installed', 'ff.off.text.cmd', 'tt++', 'tt.mm.text.cmd')}, ${versus('Chromium', 'cr.off.text.cmd', 'tt++', 'tt.mm.text.cmd')}, and ${versus('Firefox with the setting', 'ffs.off.text.cmd', 'tt++', 'tt.mm.text.cmd')}.`,
+  `Plain text after your own command is where a browser is furthest behind: ${versus('Firefox as installed', 'ff.off.text.cmd', 'tt++', 'tt.mm.text.cmd')}, ${versus('Chromium', 'cr.off.text.cmd', 'tt++', 'tt.mm.text.cmd')}, and ${versus('Firefox with the setting', 'ffs.off.text.cmd', 'tt++', 'tt.mm.text.cmd')}.`,
   `A room after your own command was measured in Firefox as installed only: ${versus('it', 'ff.off.map.cmd', 'tt++', 'tt.mm.room.cmd')}.`,
-  `All of this is with the weather effects off and the power profile on balanced; the next charts show what those two change.`,
+  `Every time is to the text, not to the map. All of this is with the weather effects off and the power profile on balanced; the next charts show what those two change.`,
 ].join(' ');
 
 const says2 = [
+  `Without MMapper, ${versus('Firefox', 'ff.off.text.own', 'tt++', 'tt.direct.text.own')} for plain text, and ${versus('it', 'ff.off.text.own', 'Mudlet', 'mudlet.direct.text.own', 'client', { whole: true }).replace('it is ', '')}.`,
   `Plain text through MMapper comes a little later: the typical reply about ${delta('tt.mm.text.own', 'tt.direct.text.own')} ms later for tt++ (${fact('mm.cost.tt.text.own')} ms between the runs&#8217; extremes) and ${fact('mm.cost.mudlet.text.own')} ms later for Mudlet.`,
-  `A room costs more, because MMapper reads it and moves its map before it passes the text on: ${fact('mm.cost.tt.room.own')} ms for tt++ and ${fact('mm.cost.mudlet.room.own')} ms for Mudlet when the room arrives on its own, ${fact('mm.cost.tt.room.cmd')} and ${fact('mm.cost.mudlet.room.cmd')} ms after a command.`,
+  `A room costs more: ${fact('mm.cost.tt.room.own')} ms for tt++ and ${fact('mm.cost.mudlet.room.own')} ms for Mudlet when the room arrives on its own, ${fact('mm.cost.tt.room.cmd')} and ${fact('mm.cost.mudlet.room.cmd')} ms after a command. MMapper reads the room and moves its map before it passes the text on, and through MMapper a room has one more line; the runs do not separate the two.`,
   `The slowest tenth of the rooms is ${fact('mm.cost.tt.room.own.p90')} ms later for tt++ on its own and ${fact('mm.cost.tt.room.cmd.p90')} ms after a command, and about ${fact('mm.cost.mudlet.room.own.p90')} ms later for Mudlet.`,
-  `Without MMapper, ${versus('Firefox', 'ff.off.text.own', 'tt++', 'tt.direct.text.own')} for plain text, and ${versus('it', 'ff.off.text.own', 'Mudlet', 'mudlet.direct.text.own').replace('it is ', '')}.`,
+
 ].join(' ');
 
 const says3 = [
-  `<strong>Firefox as installed</strong> pays for the weather when text arrives on its own. In the runs as they fell, ${versus('text with the weather on', 'ff.clear.text.own', 'with it off', 'ff.off.text.own', 'state')} (${typ('ff.clear.text.own')} against ${typ('ff.off.text.own')} ms), and the slowest tenth is ${p90('ff.clear.text.own')} ms against ${p90('ff.off.text.own')} ms. In rain, ${versus('text', 'ff.rain.text.own', 'with the weather off', 'ff.off.text.own', 'state')}. By the state of the sky, a quiet one was the slower for it: ${typ('ff.clear.text.own@quiet')} ms against ${typ('ff.clear.text.own@moving')} ms under a moving one.`,
-  `<strong>With the Firefox setting</strong> the weather did not cost text: ${versus('text with the weather on', 'ffs.clear.text.own', 'with it off', 'ffs.off.text.own', 'state')} (${typ('ffs.clear.text.own')} against ${typ('ffs.off.text.own')} ms). This fits a machine kept awake by the weather; the runs do not show that it is the cause.`,
-  `<strong>Chromium:</strong> under a quiet sky text on its own typically took ${typ('cr.clear.text.own@quiet')} ms, under a moving one ${typ('cr.clear.text.own@moving')} ms (one run), against ${typ('cr.off.text.own')} ms with the weather off; after a command, ${versus('the reply with the weather on', 'cr.clear.text.cmd', 'with it off', 'cr.off.text.cmd', 'state')}.`,
-  `<strong>Power:</strong> a clear day cost ${fact('power.weather.ff')} W more in Firefox and ${fact('power.weather.cr')} W more in Chromium; in rain the processor drew ${fact('power.weather.ff.rainW')} W in Firefox and ${fact('power.weather.cr.rainW')} W in Chromium, against ${fact('power.rest')} W with the weather off.`,
+  `<strong>Firefox as installed</strong> pays for the weather when text arrives on its own. In the runs as they fell, ${versus('text with the weather on', 'ff.clear.text.own', 'with it off', 'ff.off.text.own', 'state')} (${typ('ff.clear.text.own')} against ${typ('ff.off.text.own')} ms), and the slowest tenth is ${p90('ff.clear.text.own')} ms against ${p90('ff.off.text.own')} ms. In rain, ${versus('text', 'ff.rain.text.own', 'with the weather off', 'ff.off.text.own', 'state', { whole: true })}. By the state of the sky, a quiet one was the slower for it: ${typ('ff.clear.text.own@quiet')} ms against ${typ('ff.clear.text.own@moving')} ms under a moving one.`,
+  `<strong>With the Firefox setting</strong> the weather did not cost text: in the runs as they fell, ${versus('text with the weather on', 'ffs.clear.text.own', 'with it off', 'ffs.off.text.own', 'state', { whole: true })} (${typ('ffs.clear.text.own')} against ${typ('ffs.off.text.own')} ms). This fits a machine kept awake by the weather; the runs do not show that it is the cause.`,
+  `<strong>Chromium:</strong> under a quiet sky text on its own typically took ${typ('cr.clear.text.own@quiet')} ms, under a moving one ${typ('cr.clear.text.own@moving')} ms (one run), against ${typ('cr.off.text.own')} ms with the weather off; after a command, in the runs as they fell, ${versus('the reply with the weather on', 'cr.clear.text.cmd', 'with it off', 'cr.off.text.cmd', 'state')}.`,
+  `<strong>Power:</strong> a clear day cost ${fact('power.weather.ff')} W more in Firefox and ${fact('power.weather.cr')} W more in Chromium; in rain the processor drew ${fact('power.weather.ff.rainW')} W in Firefox against ${pkg('ff.off.text.own')} W with the weather off, and ${fact('power.weather.cr.rainW')} W in Chromium against ${pkg('cr.off.text.own')} W.`,
 ].join(' ');
 
 const says4 = [
   `On performance, ${versus('Firefox', 'ff.perf.text.own', 'tt++ connected directly', 'tt.perf.text.own')} for plain text that arrives on its own (${typ('ff.perf.text.own')} against ${typ('tt.perf.text.own')} ms), and its slowest tenth is sooner (${p90('ff.perf.text.own')} against ${p90('tt.perf.text.own')} ms).`,
   `After a command, ${versus('Firefox with the setting', 'ffs.perf.text.cmd', 'tt++ connected directly', 'tt.perf.text.cmd')} (${typ('ffs.perf.text.cmd')} against ${typ('tt.perf.text.cmd')} ms); ${versus('Firefox as installed', 'ff.perf.text.cmd', 'tt++', 'tt.perf.text.cmd')} and ${versus('Chromium', 'cr.perf.text.cmd', 'tt++', 'tt.perf.text.cmd')}.`,
-  `tt++ itself gains ${fact('profile.gain.tt.text.own')} ms. This holds for plain text with the weather off on one laptop, two runs per row; nothing else was run on performance.`,
+  `tt++ itself gains ${fact('profile.gain.tt.text.own')} ms for text on its own and ${fact('profile.gain.tt.text.cmd')} ms after a command. This holds for plain text with the weather off on one laptop, two runs per row; nothing else was run on performance.`,
 ].join(' ');
 
 const says5 = [
   `On a still page the typical reply and the slowest tenth are close together (${typ('ff.off.text.own')} and ${p90('ff.off.text.own')} ms), and running spell countdowns change nothing we could measure.`,
-  `With a blinking cursor, ${versus('the typical reply', 'ff.blink.text.own', 'on a still page', 'ff.off.text.own', 'state')}, but the slowest tenth is ${p90('ff.blink.text.own')} ms: those are the replies that came just after a blink.`,
-  `After your own key press nearly every reply waits (${typ('ff.off.text.cmd')} ms typical), unless Firefox has the setting (${typ('ffs.off.text.cmd')} ms).`,
+  `With a blinking cursor, ${versus('the typical reply', 'ff.blink.text.own', 'on a still page', 'ff.off.text.own', 'state')}, but the slowest tenth is ${p90('ff.blink.text.own')} ms: by our reading, those are the replies that came just after a blink.`,
+  `A moving sky, which draws all the time, was not slower than a quiet one (${typ('ff.clear.text.own@moving')} against ${typ('ff.clear.text.own@quiet')} ms). Our reading does not explain that.`,
+  `After your own key press the typical reply took ${typ('ff.off.text.cmd')} ms, and ${typ('ffs.off.text.cmd')} ms when Firefox had the setting.`,
 ].join(' ');
 
 const draftBanner = DRAFT ? `<p class="draft" role="note"><strong>Draft.</strong> The numbers on this page are provisional. Not for sharing.</p>` : '';
@@ -531,7 +568,7 @@ const html = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>How fast is ${PRODUCT}? Response time beside tt++ and Mudlet</title>
-<meta name="description" content="Measured for MUME players: how long ${PRODUCT} in Firefox and Chromium takes to show the game's text, beside tt++ and Mudlet with and without MMapper, what the weather effects and a laptop's power profile change, and what you can do.">
+<meta name="description" content="Measured for MUME players: how long ${PRODUCT} in Firefox and Chromium takes from the game's text arriving to the text being in its picture, beside tt++ and Mudlet with and without MMapper, what the weather effects and a laptop's power profile change, and what you can do.">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <!-- Built by notes/research/latency/page/build-latency-page.mjs from data-93.json: change the numbers there, not here. -->
@@ -647,25 +684,31 @@ details.inline { margin-bottom: 1.2rem; border-bottom: 1px solid var(--rule); }
 <p class="sub">The time from the game&#8217;s text reaching your computer to the text being in the picture your client hands over: ${PRODUCT} in Firefox and Chromium, beside tt++ and Mudlet with and without MMapper. ${PRODUCT} as of ${span('meta:date', D.meta.date)} (${span('meta:asOf', D.meta.asOf)}).</p>
 ${draftBanner}
 <section class="answer" aria-label="The short answer">
-<p><strong>The short answer.</strong> We timed each client from the moment the game&#8217;s text reaches the computer until the client hands over its picture with the text in it. tt++ (in the kitty terminal) and Mudlet ran through MMapper, as nearly everybody plays them; ${PRODUCT} has its own map. The figures are the typical reply on one laptop, with the network left out. For scale: a screen at ${fact('hz')} Hz shows a new picture every ${fact('refresh')} ms.</p>
+<p><strong>The short answer.</strong> On this laptop, on its balanced power profile, tt++ through MMapper was ahead of ${PRODUCT} in every scene we measured, both as ${PRODUCT} first opens and with its weather effects off. We timed each client from the moment the game&#8217;s text reaches the computer until the client hands its finished picture, with the text in it, to the system, which shows it at the screen&#8217;s next refresh. tt++ (in the kitty terminal) and Mudlet ran through MMapper, as most players have them, but with MMapper&#8217;s own window hidden, which is its best case. The figures are the typical reply, with the network left out.</p>
 <ul>
-<li><strong>Plain text that arrives on its own</strong> (a fight round, a tell): tt++ ${about('tt.mm.text.own')} ms, Mudlet ${about('mudlet.mm.text.own')} ms, ${PRODUCT} in Firefox ${about('ff.off.text.own')} ms, in Chromium ${about('cr.off.text.own')} ms. ${Cap(versus(NAME.ff, 'ff.off.text.own', 'tt++', 'tt.mm.text.own'))}.</li>
-<li><strong>A room that arrives on its own</strong> (you follow your leader): tt++ ${about('tt.mm.room.own')} ms, Mudlet ${about('mudlet.mm.room.own')} ms, ${PRODUCT} in Firefox ${about('ff.off.map.own')} ms, in Chromium ${about('cr.off.map.own')} ms. ${Cap(versus(NAME.ff, 'ff.off.map.own', 'tt++', 'tt.mm.room.own'))}; ${versus('it', 'ff.off.map.own', 'Mudlet', 'mudlet.mm.room.own')}.</li>
-<li><strong>The reply to your own command</strong> (plain text): tt++ ${about('tt.mm.text.cmd')} ms, Mudlet ${about('mudlet.mm.text.cmd')} ms, ${PRODUCT} in Firefox ${about('ff.off.text.cmd')} ms, in Chromium ${about('cr.off.text.cmd')} ms, in Firefox with one setting changed ${about('ffs.off.text.cmd')} ms. This is where a browser is behind: ${versus('Firefox with the setting', 'ffs.off.text.cmd', 'tt++', 'tt.mm.text.cmd')}.</li>
-<li><strong>The weather effects</strong> were off in the figures above; they are on when you first open ${PRODUCT}. With them on, in Firefox as installed, text on its own typically took ${typ('ff.clear.text.own')} ms instead of ${typ('ff.off.text.own')} ms, and the slowest tenth ${p90('ff.clear.text.own')} ms instead of ${p90('ff.off.text.own')} ms. With the Firefox setting the weather did not cost text (${typ('ffs.clear.text.own')} ms with it on, ${typ('ffs.off.text.own')} ms with it off).</li>
-<li><strong>The laptop&#8217;s power profile</strong> changed more than anything else. On &#8220;performance&#8221; instead of &#8220;balanced&#8221;, ${PRODUCT} in Firefox handed over plain text that arrived on its own after ${typ('ff.perf.text.own')} ms instead of ${typ('ff.bal.text.own')} ms. In that profile, for plain text with the weather off, ${versus(NAME.ff, 'ff.perf.text.own', 'tt++ connected straight to the game', 'tt.perf.text.own')}. That is one laptop and two runs each; Mudlet, MMapper, rooms and the weather were not run in that profile.</li>
+<li><strong>As you first open it</strong> (Firefox as installed, the weather effects on): text that arrives on its own is about ${behindBy('ff.clear.text.own', 'tt.mm.text.own')} ms behind tt++ and about ${behindBy('ff.clear.text.own', 'mudlet.mm.text.own')} ms behind Mudlet, and the slowest tenth of the replies is about ${behindBy('ff.clear.text.own', 'tt.mm.text.own', 'p90Gap')} ms behind tt++. The reply to your own command is about ${behindBy('ff.clear.text.cmd', 'tt.mm.text.cmd')} ms behind tt++. With the weather on the page is either under a quiet sky or a moving one, and our runs held both in shares we did not control. The lines below are with the weather effects off, and show what each choice changes.</li>
+<li><strong>Plain text that arrives on its own</strong> (a fight round, a tell): tt++ ${about('tt.mm.text.own')} ms, Mudlet ${about('mudlet.mm.text.own')} ms, ${PRODUCT} in Firefox ${about('ff.off.text.own')} ms, in Firefox with one setting changed ${about('ffs.off.text.own')} ms, in Chromium ${about('cr.off.text.own')} ms. Behind tt++: about ${behindBy('ff.off.text.own', 'tt.mm.text.own')} ms in Firefox, ${behindBy('ffs.off.text.own', 'tt.mm.text.own')} ms with the setting, ${behindBy('cr.off.text.own', 'tt.mm.text.own')} ms in Chromium.</li>
+<li><strong>A room that arrives on its own</strong> (you follow your leader): tt++ ${about('tt.mm.room.own')} ms, Mudlet ${about('mudlet.mm.room.own')} ms, ${PRODUCT} in Firefox ${about('ff.off.map.own')} ms, with the setting ${about('ffs.off.map.own')} ms, in Chromium ${about('cr.off.map.own')} ms. Behind tt++: about ${behindBy('ff.off.map.own', 'tt.mm.room.own')} ms in Firefox, ${behindBy('ffs.off.map.own', 'tt.mm.room.own')} ms with the setting, ${behindBy('cr.off.map.own', 'tt.mm.room.own')} ms in Chromium; ${versus(NAME.ff, 'ff.off.map.own', 'Mudlet', 'mudlet.mm.room.own')}. The work differs: MMapper reads the room for the terminals, ${PRODUCT} moves its own map. These are times to the text: ${PRODUCT}&#8217;s map follows ${fact('mapPicture.ff')} ms after the reply in Firefox as installed, and MMapper&#8217;s map was not timed.</li>
+<li><strong>The reply to your own command</strong> (plain text): tt++ ${about('tt.mm.text.cmd')} ms, Mudlet ${about('mudlet.mm.text.cmd')} ms, ${PRODUCT} in Firefox ${about('ff.off.text.cmd')} ms, in Chromium ${about('cr.off.text.cmd')} ms, in Firefox with the setting ${about('ffs.off.text.cmd')} ms. This is where a browser is furthest behind tt++: about ${behindBy('ff.off.text.cmd', 'tt.mm.text.cmd')} ms in Firefox as installed, ${behindBy('cr.off.text.cmd', 'tt.mm.text.cmd')} ms in Chromium, ${behindBy('ffs.off.text.cmd', 'tt.mm.text.cmd')} ms in Firefox with the setting.</li>
 </ul>
-<p><strong>What can I do?</strong> In this order: on a laptop, set the power profile to performance while you play; in Firefox, change one setting; then decide about the weather effects. <a href="#do">The steps.</a></p>
+<p><strong>What changes it.</strong></p>
+<ul>
+<li><strong>The laptop&#8217;s power profile.</strong> For text that arrives on its own, it changed as much as the choice of client did or more: on &#8220;performance&#8221; instead of &#8220;balanced&#8221; the text came ${aboutFact('profile.gain.ff.text.own')} ms sooner in Firefox and ${aboutFact('profile.gain.cr.text.own')} ms sooner in Chromium. In that profile, for plain text that arrives on its own with the weather off, ${versus(NAME.ff, 'ff.perf.text.own', 'tt++ connected straight to the game', 'tt.perf.text.own')}. After your own command the profile gave Firefox as installed ${aboutFact('profile.gain.ff.text.cmd')} ms, less than the Firefox setting does. That is one laptop and two runs each; Mudlet, MMapper, rooms and the weather were not run in that profile.</li>
+<li><strong>One setting in Firefox.</strong> With it the reply to your own command took ${about('ffs.off.text.cmd')} ms instead of ${about('ff.off.text.cmd')} ms. It did not change text that arrives on its own.</li>
+<li><strong>The weather effects.</strong> In Firefox as installed they cost text that arrives on its own (the first line above); with the Firefox setting they did not cost text.</li>
+</ul>
+<p>For scale: a screen at ${fact('hz')} Hz shows a new picture every ${fact('refresh')} ms, and your connection to the game is usually many times larger than any difference on this page.</p>
+<p><strong>What can I do?</strong> In this order: on a laptop, set the power profile to performance while you play; in Firefox, change one setting; then decide about the weather effects. On a desktop computer, start with the Firefox setting. <a href="#do">The steps.</a></p>
 <p class="where">One Linux laptop with a ${fact('hz')} Hz screen and nothing else running; Windows and macOS were not measured. The network is not in these numbers. Measured by ${PRODUCT}&#8217;s maker, who has an interest in the result: the raw output and the tools are public (<a href="#check">see the end</a>).</p>
 </section>
 <p class="jump"><a href="#charts">The charts</a> &#183; <a href="#do">What you can do</a> &#183; <a href="#limits">What this does not show</a> &#183; <a href="#tables">All numbers</a></p>
 
 <h2 id="how">How we measured</h2>
-<p>One Linux laptop (Wayland, a ${fact('hz')} Hz screen) with nothing else running. A stand-in for MUME on the same laptop sent every client the same text, ${fact('sends')} replies a run, so the network is not in the numbers. The clock starts when the reply reaches the machine, and stops when the client&#8217;s window hands its picture, with the new text in it, to the part of the system that puts windows together for the screen. <strong>Typical</strong> is the middle reply: half were sooner, half later. <strong>Slowest tenth</strong> is the time that one reply in ten took longer than.</p>
+<p>One Linux laptop (the Wayland desktop, a ${fact('hz')} Hz screen) with nothing else running. A stand-in for MUME on the same laptop sent every client the same text, ${fact('sends')} replies a run, so the network is not in the numbers. The clock starts when the reply reaches the machine, and stops when the client&#8217;s window hands its picture, with the new text in it, to the part of the system that puts windows together for the screen. <strong>Typical</strong> is the middle reply: half were sooner, half later. <strong>Slowest tenth</strong> is the time that one reply in ten took longer than. While the weather is drawing, two pictures can each be the first that holds the text, and we cannot tell which; where that matters the page gives the range from the earlier to the later one.</p>
 <p>Five more words are used all the way down:</p>
 <ul>
-<li><strong>Through MMapper:</strong> MMapper sits between the client and the game and draws the map, as most tt++ and Mudlet players have it. <strong>Direct:</strong> the client is connected straight to the game. ${PRODUCT} has its own map and is always direct.</li>
-<li><strong>A room:</strong> a reply that is a room description, as after a step or a look. MMapper reads it and moves its map; ${PRODUCT} moves its own map. That is not the same work, so read the room figures side by side with that in mind. <strong>Plain text</strong> is anything else: a fight round, a tell.</li>
+<li><strong>Through MMapper:</strong> MMapper sits between the client and the game and draws the map, as most tt++ and Mudlet players have it, though in our runs its window was hidden. <strong>Direct:</strong> the client is connected straight to the game. ${PRODUCT} has its own map and is always direct.</li>
+<li><strong>A room:</strong> a reply that is a room description, as after a step or a look. MMapper reads it and moves its map; ${PRODUCT} moves its own map. That is not the same work, so read the room figures side by side with that in mind. Every room figure is the time to the text, not to the map. <strong>Plain text</strong> is anything else: a fight round, a tell.</li>
 <li><strong>A still page:</strong> ${PRODUCT} with the weather effects off, so that nothing on the page moves until text arrives. Every ${PRODUCT} figure says whether the weather was on or off.</li>
 <li><strong>The setting:</strong> <code>layout.frame_rate</code> set to <code>0</code> in Firefox (<a href="#setting">what it is and how to undo it</a>).</li>
 <li><strong>Balanced and performance:</strong> the laptop&#8217;s power profile. Everything was measured on balanced, except where the page says performance.</li>
@@ -674,43 +717,44 @@ ${draftBanner}
 <h2 id="charts">What we found</h2>
 ${figure(1, says1)}
 
-<h3 id="mmapper">What MMapper does to tt++ and Mudlet, and what it does not</h3>
+<h3 id="mmapper">With and without MMapper</h3>
 <p>MMapper is a program of its own between your client and the game. Every line passes through it, and when a room arrives it reads the room and moves its map before it hands the text on. Through MMapper a room also has one more line than without it.</p>
 ${figure(2, says2)}
-<p>What these runs do not show: MMapper&#8217;s window was hidden, so it did not have to draw its map. That is its best case; with the map visible beside your client it may cost more, and we did not measure that, nor when MMapper&#8217;s map shows the new room. MMapper&#8217;s leg was encrypted and the direct runs were not. Mudlet has two runs per figure, from one series.</p>
+<p>What these runs do not show: MMapper&#8217;s window was hidden, so it did not have to draw its map. That is its best case; with the map visible beside your client it may cost more, and we did not measure that, nor when MMapper&#8217;s map shows the new room. The connection between MMapper and the game was encrypted; the direct runs and ${PRODUCT}&#8217;s own connection were not. Mudlet has two runs per figure, from one night&#8217;s batch of runs.</p>
 
-<h3 id="weather">What the weather effects add</h3>
+<h3 id="weather">What the weather effects change</h3>
 <p>${PRODUCT} draws the sky and the weather of Middle-earth over the client. With the weather on, the page is in one of two states. A quiet sky draws ${fact('fps.clear.quiet')} pictures a second, a moving one (and rain) ${fact('fps.rain')}. The runs held both, in shares we did not control; the figures are for the runs as they fell. The chart sorts the same replies by the state of the sky when they came.</p>
 ${figure(3, says3)}
 
 <h3 id="profile">The laptop&#8217;s power profile</h3>
-<p>A laptop that is doing little lets its processor doze, and a reply has to wake several parts of a browser on its way to the picture. The power profile decides how eagerly the processor wakes. On this laptop it changed more than the choice of client did.</p>
+<p>The results fit a processor that dozes when the laptop is doing little and has to wake for each reply; the runs show the profile&#8217;s effect, not its cause. For text that arrives on its own, the profile changed as much as the choice of client did or more: ${fact('profile.gain.ff.text.own')} ms in Firefox and ${fact('profile.gain.cr.text.own')} ms in Chromium. After your own command it gave Firefox as installed ${fact('profile.gain.ff.text.cmd')} ms, less than the Firefox setting: ${versus('Firefox with the setting', 'ffs.off.text.cmd', 'Firefox as installed', 'ff.off.text.cmd')}.</p>
 ${figure(4, says4)}
 
 <h3 id="why">Why a browser is sometimes later</h3>
-<p>The measurements suggest this about Firefox: when the page has drawn nothing for about ${fact('stillWindow')} ms, a new picture goes out at once. Anything the page draws (the echo of your own key press, a frame of the weather, a blinking cursor) puts Firefox on the screen&#8217;s rhythm of ${fact('hz')} pictures a second for a moment, and text that arrives then waits for the next refresh, up to ${fact('refresh')} ms, sometimes two. That is why the reply to your own command is later than text that arrives on its own. A page of ${PRODUCT} at rest with the weather off draws ${fact('fps.off.ff')} pictures a second in Firefox, and spends ${fact('rest.ff.w-off.within200msPct')} % of its time in that moment after a picture; with a blinking cursor ${fact('rest.ff.blink.within200msPct')} %, under a quiet sky ${fact('rest.ff.w-on.within200msPct')} %, in rain ${fact('rest.ff.w-rain.within200msPct')} %. The setting takes the wait away in Firefox. We did not look inside Chromium in the same way.</p>
+<p>The measurements suggest this about Firefox: when the page has drawn nothing for about ${fact('stillWindow')} ms, a new picture goes out at once. Anything the page draws (the echo of your own key press, a frame of the weather, a blinking cursor) puts Firefox on the screen&#8217;s rhythm of ${fact('hz')} pictures a second for a moment, and text that arrives then waits for the next refresh, up to ${fact('refresh')} ms. That would explain why the reply to your own command is later than text that arrives on its own. A page of ${PRODUCT} at rest with the weather off draws ${fact('fps.off.ff')} pictures a second in Firefox, and spends ${fact('rest.ff.w-off.within200msPct')} % of its time in that moment after a picture; with a blinking cursor ${fact('rest.ff.blink.within200msPct')} %, under a quiet sky ${fact('rest.ff.w-on.within200msPct')} %, in rain ${fact('rest.ff.w-rain.within200msPct')} %. With the setting the wait was gone. We did not look inside Chromium in the same way.</p>
 ${figure(5, says5)}
-<p>Three things did not matter where we looked. Spell countdowns: in Firefox, ${versus('a page with countdowns running', 'ff.stones.text.own', 'a still page', 'ff.off.text.own', 'state')}. The map pane: ${versus('a page with the map pane closed', 'ff.nomap.text.own', 'one with it open', 'ff.off.text.own', 'state')}. The map moving with the reply: in Firefox as installed, ${versus('a reply that moves the map', 'ff.off.map.own', 'one that does not', 'ff.off.text.own', 'state')}; with the setting, ${versus('it', 'ffs.off.map.own', 'plain text', 'ffs.off.text.own', 'state')}.</p>
+<p>Three things mattered little or not at all where we looked. Spell countdowns: in Firefox, ${versus('a page with countdowns running', 'ff.stones.text.own', 'a still page', 'ff.off.text.own', 'state')}. The map pane: ${versus('a page with the map pane closed', 'ff.nomap.text.own', 'one with it open', 'ff.off.text.own', 'state')}. The map moving with the reply: in Firefox as installed, ${versus('a reply that moves the map', 'ff.off.map.own', 'one that does not', 'ff.off.text.own', 'state')}; with the setting it was about ${delta('ffs.off.map.own', 'ffs.off.text.own')} ms later.</p>
 
 <h3 id="map">Text first, the map just after</h3>
-<p>${PRODUCT} shows the text first and the map just after. In Firefox as installed the map&#8217;s own picture comes ${fact('mapPicture.ff')} ms after the reply (${fact('mapPicture.ffs')} ms with the setting, ${fact('mapPicture.cr')} ms in Chromium). Until this version it was the other way round in Firefox: the map came after ${fact('mapPicture.ff.before')} ms and the text after ${typ('ff.before.text.own')} ms, where it now takes ${typ('ff.off.text.own')} ms. Nothing changed after a command.</p>
+<p>${PRODUCT} hands over the text first and the map just after. In Firefox as installed the map&#8217;s own picture comes ${fact('mapPicture.ff')} ms after the reply (${fact('mapPicture.ffs')} ms with the setting, ${fact('mapPicture.cr')} ms in Chromium). Until this version it was the other way round in Firefox: the map came after ${fact('mapPicture.ff.before')} ms and the text after ${typ('ff.before.text.own')} ms, where it now takes ${typ('ff.off.text.own')} ms. Nothing changed after a command.</p>
 
 <h2 id="do">What you can do</h2>
+<p>On a desktop computer, start with the Firefox setting; the power profile is a laptop matter. On Windows and macOS none of the steps were measured: try them and look at <code>#perf report</code>.</p>
 
 <h3 id="do-profile">On a laptop: the power profile first</h3>
 <p>Set the laptop&#8217;s power profile to performance while you play. On our laptop, with the weather off:</p>
 <ul>
 <li>Plain text that arrives on its own, in Firefox: ${typ('ff.perf.text.own')} ms typical and ${p90('ff.perf.text.own')} ms for the slowest tenth, instead of ${typ('ff.bal.text.own')} and ${p90('ff.bal.text.own')} ms. In Chromium ${typ('cr.perf.text.own')} ms instead of ${typ('cr.bal.text.own')} ms.</li>
 <li>The reply to your own command: Firefox with the setting ${typ('ffs.perf.text.cmd')} ms instead of ${typ('ffs.bal.text.cmd')} ms, Chromium ${typ('cr.perf.text.cmd')} ms instead of ${typ('cr.bal.text.cmd')} ms, Firefox as installed ${typ('ff.perf.text.cmd')} ms instead of ${typ('ff.bal.text.cmd')} ms.</li>
-<li>tt++ in kitty gains ${fact('profile.gain.tt.text.own')} ms. In the same profile, for plain text, ${versus('Firefox', 'ff.perf.text.own', 'tt++ connected directly', 'tt.perf.text.own')} when text arrives on its own, and ${versus('Firefox with the setting', 'ffs.perf.text.cmd', 'tt++ connected directly', 'tt.perf.text.cmd')} after a command.</li>
+<li>tt++ in kitty gains ${fact('profile.gain.tt.text.own')} ms for text on its own and ${fact('profile.gain.tt.text.cmd')} ms after a command. In the same profile, for plain text, ${versus('Firefox', 'ff.perf.text.own', 'tt++ connected directly', 'tt.perf.text.own')} when text arrives on its own, and ${versus('Firefox with the setting', 'ffs.perf.text.cmd', 'tt++ connected directly', 'tt.perf.text.cmd')} after a command; ${versus('Firefox as installed', 'ff.perf.text.cmd', 'tt++', 'tt.perf.text.cmd')} after a command.</li>
 <li>It cost ${fact('power.profile')} W more power while text was coming.</li>
 </ul>
-<p><strong>How.</strong> On Linux: <code>powerprofilesctl set performance</code>, or the power menu of your desktop; <code>powerprofilesctl set balanced</code> puts it back. On Windows and macOS: the highest-performance power mode. We did not measure those.</p>
-<p><strong>What we know and do not know.</strong> One laptop, two runs for each figure. On it the profile changed the processor&#8217;s energy preference from <code>balance_performance</code> to <code>performance</code>; the governor was <code>powersave</code> in both. Only plain text with the weather off was run on performance, with tt++ connected directly: not Mudlet, not MMapper, no rooms, no map, no weather. Another laptop may gain less or nothing. A desktop computer is probably awake already; we did not measure one.</p>
-<p>A related thing we saw: on an evening when another program kept one processor core busy (the processor drew ${fact('power.busy')} W instead of ${fact('power.rest')} W), a browser&#8217;s reply came about ${fact('busy.browser')} ms sooner and tt++&#8217;s about ${fact('busy.terminal')} ms sooner. That is consistent with a machine kept awake; those runs do not show that it is the cause. So your own numbers, with a voice chat and other programs open, may be better than the balanced figures on this page.</p>
+<p><strong>How.</strong> On Linux: <code>powerprofilesctl set performance</code>, or the power menu of your desktop; <code>powerprofilesctl set balanced</code> puts it back. On Windows and macOS the highest-performance power mode is the likely equivalent; we did not measure it.</p>
+<p><strong>What we know and do not know.</strong> One laptop, two runs for each figure. For the technically minded: on it the profile changed the processor&#8217;s energy preference from <code>balance_performance</code> to <code>performance</code>; the governor was <code>powersave</code> in both. Only plain text with the weather off was run on performance, with tt++ connected directly: not Mudlet, not MMapper, no rooms, no map, no weather. Another laptop may gain less or nothing. A desktop computer is probably awake already; we did not measure one.</p>
+<p>A related thing we saw: on an evening when another program kept one processor core busy (the processor drew ${fact('power.busy')} W instead of ${fact('power.rest')} W), a browser&#8217;s reply came about ${fact('busy.browser')} ms sooner. That is consistent with a machine kept awake; those runs do not show that it is the cause. So your own numbers, with other programs open, may differ from the figures on this page; on that one evening they were lower.</p>
 
 <h3 id="setting">In Firefox: one setting</h3>
-<p>The setting <code>layout.frame_rate</code> tells Firefox how often to draw. At <code>0</code> it stops waiting for the screen&#8217;s refresh and draws as soon as something has changed. With the weather off, the reply to your own command typically took ${typ('ffs.off.text.cmd')} ms with it and ${typ('ff.off.text.cmd')} ms without. For text that arrives on its own on a still page, ${versus('Firefox with the setting', 'ffs.off.text.own', 'Firefox as installed', 'ff.off.text.own')}. With the weather on, the setting is what keeps the weather from costing text.</p>
+<p>The setting <code>layout.frame_rate</code> tells Firefox how often to draw. At <code>0</code> it stops waiting for the screen&#8217;s refresh and draws as soon as something has changed. With the weather off, the reply to your own command typically took ${typ('ffs.off.text.cmd')} ms with it and ${typ('ff.off.text.cmd')} ms without. For text that arrives on its own on a still page, ${versus('Firefox with the setting', 'ffs.off.text.own', 'Firefox as installed', 'ff.off.text.own')}. With the weather on and the setting, the weather did not cost text.</p>
 <p>It is easy to try and takes a minute to undo. Three things to know first:</p>
 <ul>
 <li><strong>It applies to every site in that Firefox</strong>, not only to ${PRODUCT}. We have not measured what it does to other pages or to video. A Firefox profile only for playing keeps it away from them (steps below).</li>
@@ -742,9 +786,9 @@ ${figure(5, says5)}
 <h3 id="do-weather">The weather effects: it depends on your browser</h3>
 <p>Settings &#8594; Weather effects &#8594; Weather effects turns them off.</p>
 <ul>
-<li><strong>Firefox as installed:</strong> turn them off when every millisecond counts. ${Cap(versus('text on its own with the weather on', 'ff.clear.text.own', 'with it off', 'ff.off.text.own', 'state'))}, with the map moving ${versus('it', 'ff.clear.map.own', 'with the weather off', 'ff.off.map.own', 'state').replace('it is ', '')}, and the slowest tenth is ${p90('ff.clear.text.own')} ms instead of ${p90('ff.off.text.own')} ms.</li>
-<li><strong>Firefox with the setting:</strong> keep them if you like them. ${Cap(versus('text with the weather on', 'ffs.clear.text.own', 'with it off', 'ffs.off.text.own', 'state'))}.</li>
-<li><strong>Chromium:</strong> mixed. For text on its own, ${versus('a clear day', 'cr.clear.text.own', 'the weather off', 'cr.off.text.own', 'state')} and ${versus('rain', 'cr.rain.text.own', 'the weather off', 'cr.off.text.own', 'state')}; after a command, ${versus('the reply with the weather on', 'cr.clear.text.cmd', 'with it off', 'cr.off.text.cmd', 'state')}.</li>
+<li><strong>Firefox as installed:</strong> turn them off when every millisecond counts. In the runs as they fell, which mixed a quiet and a moving sky, ${versus('text on its own with the weather on', 'ff.clear.text.own', 'with it off', 'ff.off.text.own', 'state')}, with the map moving ${versus('it', 'ff.clear.map.own', 'with the weather off', 'ff.off.map.own', 'state').replace('it is ', '')}, and the slowest tenth is ${p90('ff.clear.text.own')} ms instead of ${p90('ff.off.text.own')} ms.</li>
+<li><strong>Firefox with the setting:</strong> keep them if you like them. In the runs as they fell, ${versus('text with the weather on', 'ffs.clear.text.own', 'with it off', 'ffs.off.text.own', 'state', { whole: true })} (see above for what we do not know about why).</li>
+<li><strong>Chromium:</strong> mixed. For text on its own, a clear day made no difference under a quiet sky (${typ('cr.clear.text.own@quiet')} against ${typ('cr.off.text.own')} ms) and was later under a moving one (${typ('cr.clear.text.own@moving')} ms, one run); in rain, ${versus('text', 'cr.rain.text.own', 'with the weather off', 'cr.off.text.own', 'state', { whole: true })}. After a command, in the runs as they fell, ${versus('the reply with the weather on', 'cr.clear.text.cmd', 'with it off', 'cr.off.text.cmd', 'state')}.</li>
 <li><strong>On battery:</strong> off saves power in every browser (the chart above).</li>
 </ul>
 
@@ -752,7 +796,7 @@ ${figure(5, says5)}
 <p>With the weather off, for text that arrives on its own, ${versus('Chromium', 'cr.off.text.own', 'Firefox', 'ff.off.text.own')}. After your own command, ${versus('Chromium', 'cr.off.text.cmd', 'Firefox as installed', 'ff.off.text.cmd')}, and ${versus('Firefox with the setting', 'ffs.off.text.cmd', 'Chromium', 'cr.off.text.cmd')}. Chrome and Edge are built on Chromium but were not measured, and we know no setting for them that we can recommend.</p>
 
 <h3>Leave the cursor steady</h3>
-<p>The cursor in the input line no longer blinks unless you turn it on (Settings &#8594; Text input &#8594; Cursor blink). In Firefox as installed, with a blinking cursor ${versus('the typical reply', 'ff.blink.text.own', 'with a steady one', 'ff.off.text.own', 'state')}, and the slowest tenth is ${p90('ff.blink.text.own')} ms instead of ${p90('ff.off.text.own')} ms: the replies that come just after a blink wait for the screen&#8217;s next refresh. With the Firefox setting, ${versus('a blinking cursor', 'ffs.blink.text.own', 'a steady one', 'ffs.off.text.own', 'state')}.</p>
+<p>The cursor in the input line no longer blinks unless you turn it on (Settings &#8594; Text input &#8594; Cursor blink). In Firefox as installed, with a blinking cursor ${versus('the typical reply', 'ff.blink.text.own', 'with a steady one', 'ff.off.text.own', 'state')}, and the slowest tenth is ${p90('ff.blink.text.own')} ms instead of ${p90('ff.off.text.own')} ms: by our reading, the replies that come just after a blink wait for the screen&#8217;s next refresh. With the Firefox setting, ${versus('a blinking cursor', 'ffs.blink.text.own', 'a steady one', 'ffs.off.text.own', 'state')}.</p>
 
 <h3>See your own numbers</h3>
 <p>Type <code>#perf report</code> in ${PRODUCT}. The row <code>cmd -&gt; first reply</code> is the time from a command leaving to the next thing the game sends: your connection and the game&#8217;s own wait together. It is usually many times larger than anything on this page, and a better connection gives you more than any setting here.</p>
@@ -762,16 +806,19 @@ ${figure(5, says5)}
 <li><strong>One machine.</strong> One Linux laptop, one ${fact('hz')} Hz screen. Windows, macOS, other graphics cards, faster screens and desktop computers were not measured, and may differ.</li>
 <li><strong>The picture handed over, not the light.</strong> The clock stops when the window&#8217;s picture is handed to the system. The screen then shows it at its next refresh, up to ${fact('refresh')} ms later, the same for every client. We did not measure the light from the screen.</li>
 <li><strong>No network and no game.</strong> A stand-in on the same laptop answered. Your connection and the game&#8217;s own timing come on top, the same for every client.</li>
-<li><strong>MMapper hidden, and encrypted on one leg.</strong> MMapper&#8217;s window was not drawn. MMapper always encrypts its connection to the game, so the runs through MMapper were encrypted on that leg and the direct runs of tt++ and Mudlet were not. In real play every client encrypts.</li>
+<li><strong>MMapper hidden.</strong> MMapper&#8217;s window was not drawn, which is its best case; nobody plays that way. With its map visible it may cost more, and we did not measure that.</li>
+<li><strong>Encryption on one side only.</strong> MMapper always encrypts its connection to the game, so the runs through MMapper were encrypted on that connection. ${PRODUCT}&#8217;s connection and the direct runs of tt++ and Mudlet were not. In real play every client encrypts; we did not measure what that costs.</li>
+<li><strong>Only the way in.</strong> We timed the game&#8217;s text from arriving to being in the picture. The time from your key press, alias or trigger to the command leaving the client was not measured for any client.</li>
+<li><strong>One reply at a time, on bare clients.</strong> tt++ started with nothing but the line that connects it, Mudlet with a new profile and nothing added to it, and ${PRODUCT} in a new browser profile. No client had a player&#8217;s triggers and highlights loaded, and the replies came one at a time, not in the bursts of a large fight. We did not measure that.</li>
 <li><strong>The weather&#8217;s two states.</strong> How much of real play has a quiet sky and how much a moving one, we did not measure; nor night or snow.</li>
 <li><strong>The performance profile</strong> was run for plain text with the weather off only (see above).</li>
-<li><strong>Not measured:</strong> a room after a command in Chromium and in Firefox with the setting.</li>
+<li><strong>Also not measured:</strong> a room after a command in Chromium and in Firefox with the setting; MMapper with its window visible; when MMapper&#8217;s map shows the new room.</li>
 <li><strong>How sure the numbers are.</strong> The same run made again differs by about ${fact('spread.firefox')} ms in Firefox and Chromium, about ${fact('spread.terminal')} ms in tt++, and ${fact('spread.cmd')} ms after a command. Where two figures are closer than that, we say that there is no difference we could measure.</li>
 <li><strong>What happens inside Firefox</strong> is our reading of the measurements, not something Mozilla has confirmed.</li>
 </ul>
 
 <h2 id="tables">All numbers</h2>
-<p class="note">Milliseconds from the reply reaching the machine to the picture with the text handed over. A range is the lowest and the highest of the repeated runs. ${totalRuns} runs in four series, each of ${fact('sends')} replies of which the first is not counted; one run was lost. Power profile balanced unless the table says otherwise; on mains throughout (the battery indicator changed state during one series, with no shift in the numbers). tt++ ${fact('ver.tt')} in kitty ${fact('ver.kitty')}, Mudlet ${fact('ver.mudlet')}, MMapper ${fact('ver.mmapper')} with a map of ${fact('mm.rooms')} rooms, Firefox ${fact('ver.firefox')}, Chromium ${fact('ver.chromium')}.</p>
+<p class="note">Milliseconds from the reply reaching the machine to the picture with the text handed over. A range is the lowest and the highest of the repeated runs. ${totalRuns} runs in four batches (series), each run of ${fact('sends')} replies of which the first is not counted (ten runs that only watched a page at rest were shorter); one run was lost. Power profile balanced unless the table says otherwise; on mains throughout (the battery indicator changed state during one series, with no shift in the numbers). tt++ ${fact('ver.tt')} in kitty ${fact('ver.kitty')}, Mudlet ${fact('ver.mudlet')}, MMapper ${fact('ver.mmapper')} with a map of ${fact('mm.rooms')} rooms, Firefox ${fact('ver.firefox')}, Chromium ${fact('ver.chromium')}.</p>
 <details>
 <summary>tt++ and Mudlet, direct and through MMapper</summary>
 <div class="in">
@@ -782,7 +829,7 @@ ${termTables}
 <summary>${PRODUCT}: every browser and page state</summary>
 <div class="in">
 ${cockpitTables}
-<p class="note">Weather by the state of the sky: the replies of both runs pooled; for Firefox as installed under a moving sky and in rain the range is the early and the late reading of the same replies. The last column there counts runs too.</p>
+<p class="note">Weather by the state of the sky: the replies of both runs pooled; for Firefox as installed under a moving sky and in rain, two pictures can each be the first that holds the text, and the range runs from the earlier to the later one. The last column there counts runs too.</p>
 </div>
 </details>
 <details id="check">
@@ -815,7 +862,20 @@ assume('Firefox as installed: turn the weather off when every millisecond counts
 assume('with the Firefox setting the weather did not cost text', 'ffs.clear.text.own', 'ffs.off.text.own', ['level', ...A]);
 assume('the same, with the map moving', 'ffs.clear.map.own', 'ffs.off.map.own', ['level', ...A]);
 assume('the same, after a command', 'ffs.clear.text.cmd', 'ffs.off.text.cmd', ['level', ...A]);
-assume('the power profile changed more than anything else (Firefox, text on its own)', 'ff.perf.text.own', 'ff.bal.text.own', ['ahead']);
+assume('performance is sooner (Firefox, text on its own)', 'ff.perf.text.own', 'ff.bal.text.own', ['ahead']);
+// "tt++ through MMapper was ahead in every scene, as it first opens and with the weather off" (review r4-reader, A2)
+for (const [a, b] of [
+  ['ff.clear.text.own', 'tt.mm.text.own'], ['ff.clear.map.own', 'tt.mm.room.own'], ['ff.clear.text.cmd', 'tt.mm.text.cmd'],
+  ...['ff', 'ffs', 'cr'].flatMap((x) => [[`${x}.off.text.own`, 'tt.mm.text.own'], [`${x}.off.map.own`, 'tt.mm.room.own'], [`${x}.off.text.cmd`, 'tt.mm.text.cmd']]),
+  ['ff.off.map.cmd', 'tt.mm.room.cmd'],
+]) { assume('tt++ through MMapper was ahead in every scene', a, b, B); if (half(cmp(a, b).gap[0]) < 1) problems.push(`"tt++ was ahead in every scene": ${a} against ${b} has a gap that starts under a millisecond`); }
+assume('the Firefox setting did not change text that arrives on its own', 'ffs.off.text.own', 'ff.off.text.own', ['level']);
+{ // the profile changed as much as the choice of client or more, for text on its own; less than the setting after a command
+  const gain = Math.min(F('profile.gain.ff.text.own')[0], F('profile.gain.cr.text.own')[0]);
+  if (gain < cmp('ff.off.text.own', 'tt.mm.text.own').gap[1]) problems.push('the prose says the power profile changed as much as the choice of client or more: no longer so');
+  if (F('profile.gain.ff.text.cmd')[1] >= -cmp('ffs.off.text.cmd', 'ff.off.text.cmd').gap[1]) problems.push('the prose says the profile gave Firefox less than the setting after a command: no longer so');
+}
+if (mid(M('ff.clear.text.own@moving').typ) > mid(M('ff.clear.text.own@quiet').typ)) problems.push('the prose says a moving sky was not slower than a quiet one: no longer so');
 assume('performance is sooner (Firefox with the setting, after a command)', 'ffs.perf.text.cmd', 'ffs.bal.text.cmd', ['ahead']);
 assume('performance is sooner (Chromium, text on its own)', 'cr.perf.text.own', 'cr.bal.text.own', ['ahead']);
 assume('performance is sooner (Chromium, after a command)', 'cr.perf.text.cmd', 'cr.bal.text.cmd', ['ahead']);
@@ -850,17 +910,42 @@ const root = join(here, '..', '..', '..', '..');
 // About's RESPONSE TIME section (src/chrome/frames/about.tsx) is built from the same data, as plain text in
 // About's own format. The source must hold exactly this text: `--about` prints it, to be pasted in.
 const w = (k, which = 'typ') => whole(M(k)[which]);
-const gapOf = (a, b) => { const { gap: [lo, hi], verdict } = cmp(a, b); return verdict.endsWith('ahead') ? gapWords([-hi, -lo]) : gapWords([lo, hi]); };
+const gapOf = (a, b) => { const { gap: [lo, hi], verdict } = cmp(a, b); return verdict.endsWith('ahead') ? gapHalf([-hi, -lo]) : gapHalf([lo, hi]); };
 const ABOUT = `RESPONSE TIME
-We measured how long ${PRODUCT} takes from the game's text reaching the computer to the text being in its picture, beside tt++ in the kitty terminal and Mudlet, both through MMapper as most play them. One Linux laptop, the network left out, the weather effects off. Plain text that arrives on its own, such as a fight round: about ${w('ff.off.text.own')} ms in Firefox and ${w('cr.off.text.own')} in Chromium, against ${w('tt.mm.text.own')} in tt++ and ${w('mudlet.mm.text.own')} in Mudlet. A room that arrives on its own: about ${w('ff.off.map.own')} ms in Firefox, ${w('tt.mm.room.own')} in tt++ and ${w('mudlet.mm.room.own')} in Mudlet. The reply to your own command is where a browser is behind: about ${w('ff.off.text.cmd')} ms in Firefox and ${w('cr.off.text.cmd')} in Chromium, against ${w('tt.mm.text.cmd')} in tt++ and ${w('mudlet.mm.text.cmd')} in Mudlet. One screen refresh is ${Math.round(F('refresh'))} ms.
+We measured how long ${PRODUCT} takes from the game's text reaching the computer to the text being in its picture, beside tt++ in the kitty terminal and Mudlet, both through MMapper with its window hidden. One Linux laptop with nothing else running, on its balanced power profile, the network left out, the weather effects off. tt++ was ahead in every scene. Plain text that arrives on its own, such as a fight round: about ${w('ff.off.text.own')} ms in Firefox and ${w('cr.off.text.own')} in Chromium, against ${w('tt.mm.text.own')} in tt++ and ${w('mudlet.mm.text.own')} in Mudlet. A room that arrives on its own: about ${w('ff.off.map.own')} ms in Firefox, ${w('tt.mm.room.own')} in tt++ and ${w('mudlet.mm.room.own')} in Mudlet. The work differs: MMapper reads the room for the terminals, ${PRODUCT} moves its own map. The reply to your own command is where a browser is furthest behind: about ${w('ff.off.text.cmd')} ms in Firefox and ${w('cr.off.text.cmd')} in Chromium, against ${w('tt.mm.text.cmd')} in tt++ and ${w('mudlet.mm.text.cmd')} in Mudlet. One screen refresh is ${Math.round(F('refresh'))} ms.
 
 Three things help, in this order. The charts, the steps, the cautions and how we measured: latency.html
-  Laptop          Set the power profile to performance while you play (on Linux: powerprofilesctl set performance). On our laptop Firefox then handed over plain text after about ${w('ff.perf.text.own')} ms instead of ${w('ff.bal.text.own')}, with no difference from tt++ connected directly in the same profile. Only plain text with the weather off was measured that way, on one laptop.
+  Laptop          Set the power profile to performance while you play (on Linux: powerprofilesctl set performance). On our laptop Firefox then handed over plain text that arrives on its own after about ${w('ff.perf.text.own')} ms instead of ${w('ff.bal.text.own')}, with no difference we could measure from tt++ connected directly in the same profile. The reply to your own command gained less (about ${w('ff.perf.text.cmd')} ms instead of ${w('ff.bal.text.cmd')}). Only plain text with the weather off was measured that way, on one laptop, two runs each.
   Firefox         One setting brings the reply to your own command down to about ${w('ffs.off.text.cmd')} ms: in about:config, set layout.frame_rate to 0. It applies to every site in that Firefox and is easy to undo.
-  Weather         The weather effects are on when you first open ${PRODUCT}. In Firefox as installed they make text that arrives on its own about ${gapOf('ff.clear.text.own', 'ff.off.text.own')} ms later, and the slowest tenth of the replies takes ${w('ff.clear.text.own', 'p90')} ms instead of ${w('ff.off.text.own', 'p90')}. With the Firefox setting they did not cost text. Settings turns them off, which also saves power.
+  Weather         The weather effects are on when you first open ${PRODUCT}. In our runs, which mixed a quiet and a moving sky, they made text that arrives on its own about ${gapOf('ff.clear.text.own', 'ff.off.text.own')} ms later in Firefox as installed, which is about ${gapHalf(cmp('ff.clear.text.own', 'tt.mm.text.own').gap)} ms behind tt++, and the slowest tenth of the replies took ${w('ff.clear.text.own', 'p90')} ms instead of ${w('ff.off.text.own', 'p90')}. With the Firefox setting they did not cost text. Settings turns them off, which also saves power.
   Chromium        Chrome and Edge are built on it but were not measured. We know no setting for it that we can recommend.
 `;
 assume("About: no difference from tt++ on performance", 'ff.perf.text.own', 'tt.perf.text.own', ['level']);
+assume('About: with the weather on, Firefox as installed is behind tt++', 'ff.clear.text.own', 'tt.mm.text.own', ['behind']);
+
+// The reader and claims review (r4-reader), where a must item can be checked by a rule.
+const plain = (s) => s.replace(/<[^>]+>/g, ' ').replace(/&#8217;/g, "'").replace(/&#\d+;/g, ' ').replace(/\s+/g, ' ');
+const blocks = [...html.replace(/<head>[\s\S]*?<\/head>/, '').replace(/<svg[\s\S]*?<\/svg>/g, '').matchAll(/<(p|li|figcaption)\b[^>]*>([\s\S]*?)<\/\1>/g)].map((m) => m[2]);
+const spoken = [...blocks.map(plain), ...CHARTS.flatMap((c) => [c.title, c.subtitle, ...c.notes]), ...ABOUT.split('\n')];
+// B1: "as they are played" (and its kin) never without MMapper's hidden window in the same sentence.
+for (const text of spoken) for (const sentence of text.split(/(?<=[.!?])\s+(?=[A-Z])/)) {
+  if (/\bas\b[^.]*\b(play(s|ed)?|have)\b (them|it)\b|as they are played|as most play/i.test(sentence) && /MMapper/.test(sentence) && !/hidden/.test(sentence)) problems.push(`"as they are played" without MMapper's hidden window: "${sentence.slice(0, 90)}"`);
+}
+// B4, B5: a figure from the weather runs as they fell (a quiet and a moving sky mixed) never without saying so.
+const MIXED = /as they fell|quiet|mixed|shares we did not control/;
+for (const b of blocks) if (/data-ref="(m|cmp|delta):[^"]*\.(clear|rain)\.[a-z.]+[|:"]/.test(b) && !MIXED.test(plain(b))) problems.push(`a weather figure without the two states of the sky: "${plain(b).trim().slice(0, 90)}"`);
+for (const l of ABOUT.split('\n')) if (/weather effects are on/.test(l) && !MIXED.test(l)) problems.push("About: the weather figure without the two states of the sky");
+// A4: every chart names its measure itself. B7: chart 5 gives Firefox's mechanism as a reading.
+for (const c of CHARTS) if (!c.subtitle.startsWith(MEASURE)) problems.push(`chart ${c.id}: the subtitle does not define the measure`);
+if (!/measurements suggest/.test(CHARTS.find((c) => c.id === 5).subtitle)) problems.push('chart 5: the mechanism without "the measurements suggest"');
+// B3: the power profile's sentence is scoped to text that arrives on its own.
+if (/changed more than anything else/.test(html)) problems.push('"changed more than anything else": false after a command');
+// B6: About's performance claim carries its scene and its two runs.
+if (!/plain text that arrives on its own after about/.test(ABOUT) || !/two runs each/.test(ABOUT)) problems.push("About: the performance claim lacks its scene or its two runs");
+// A3: "the map moves" never beside a figure that is the time to the text.
+for (const c of CHARTS) for (const p of c.panels) if (/the map moves/.test(`${p.title} ${p.sub ?? ''}`)) problems.push(`chart ${c.id}: "the map moves" beside a time to the text`);
+// B2: where MMapper's encryption is named, MUME Cockpit's unencrypted connection is too.
+for (const text of spoken) if (/encrypted/.test(text) && /MMapper/.test(text) && !new RegExp(`${PRODUCT}'s (own )?connection`).test(text)) problems.push(`encryption named without ${PRODUCT}'s own connection: "${text.slice(0, 90)}"`);
 if (process.argv.includes('--about')) process.stdout.write(ABOUT);
 else if (!readFileSync(join(root, 'src', 'chrome', 'frames', 'about.tsx'), 'utf8').includes(ABOUT)) problems.push("About's RESPONSE TIME section (src/chrome/frames/about.tsx) is not the text built from the data: see --about");
 writeFileSync(join(root, 'public', 'latency.html'), html);
@@ -870,4 +955,4 @@ for (const def of CHARTS) writeFileSync(join(here, 'out', `${def.file}.svg`), st
 const unused = Object.keys(D.m).filter((k) => !used.has(k));
 if (!process.argv.includes('--about')) console.log(`public/latency.html: ${html.length} bytes; ${CHARTS.length} charts as SVG in notes/research/latency/page/out/`);
 if (!process.argv.includes('--about')) console.log(`data: ${used.size} keys used; ${(html.match(/data-verdict=/g) ?? []).length} verdicts printed from the review's comparisons${unused.length ? `; measured but not on the page: ${unused.join(', ')}` : ''}`);
-if (problems.length) { console.error(`\n${problems.length} problem(s):\n- ${problems.join('\n- ')}`); process.exitCode = 1; } else if (!process.argv.includes('--about')) console.log("claims check: clean (no stray digit, every stated direction carried by the review, no chart text collides, About's section is the text built from the data)");
+if (problems.length) { console.error(`\n${problems.length} problem(s):\n- ${problems.join('\n- ')}`); process.exitCode = 1; } else if (!process.argv.includes('--about')) console.log("claims check: clean (no stray digit, every stated direction carried by the review, the reader review's rules hold, no chart text collides, About's section is the text built from the data)");
