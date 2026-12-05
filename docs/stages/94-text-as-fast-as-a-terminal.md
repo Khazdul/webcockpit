@@ -205,6 +205,71 @@ kernel drops the bound when the file is closed.
     (MMapper's parsing gains); Mudlet through MMapper 1–2 ms. So the
     browsers close 4–5 ms of the gap on `perf`, and Firefox unprompted
     is within 1 ms of tt++ through MMapper there.
+- **Runs:** 76 × 120 sends, 12:20–14:08, mains, unlocked, at rest, none
+  invalid; profile, platform profile and brightness put back. Raw:
+  `s94/m11.txt`, `m11/`, `m11-r7.txt`. Under `performance` the state
+  lines read `epp=performance platform=performance`: the profile is EPP
+  and the firmware's platform profile together.
+- **Result,** reply → the text's picture (S2; terminals first commit),
+  median / p90 ms, each run:
+
+  | | `bal` | `bal-c1` | `perf` | `perf-c1` | `bal-poll` |
+  |---|---|---|---|---|---|
+  | Firefox, unprompted | 12.1 / 14.5, 11.9 / 15.3, 11.7 / 13.9 | 11.0 / 15.2, 10.9 / 14.1 | 5.9 / 7.0, 5.9 / 6.8 | 5.3 / 6.3, 5.3 / 6.0 | 6.5 / 7.5, 6.6 / 7.8 |
+  | `frame_rate` 0, after a command | 13.8 / 16.5, 13.7 / 16.4, 14.2 / 16.8 | 12.3 / 15.4, 12.3 / 15.9 | 6.1 / 6.9, 5.9 / 7.0 | 5.4 / 6.3, 5.3 / 6.2 | 6.7 / 7.6, 6.3 / 7.3 |
+  | Chromium, unprompted | 14.4 / 23.5, 14.3 / 19.8, 14.4 / 20.4 | 13.4 / 19.3, 13.4 / 21.8 | 8.8 / 13.8, 8.8 / 13.0 | 8.3 / 12.0, 8.3 / 11.2 | 10.7 / 14.1, 10.6 / 14.1 |
+  | Chromium, after a command | 22.3 / 34.5, 23.3 / 37.4 | 22.3 / 33.1, 22.8 / 33.8 | 12.3 / 23.5, 12.4 / 23.0 | 11.0 / 21.8, 11.8 / 22.2 | |
+  | tt++ through MMapper, unprompted | 8.2 / 12.3, 7.8 / 12.1, 7.7 / 11.8 | 8.4 / 12.5, 7.4 / 12.2 | 6.3 / 10.7, 7.2 / 11.2 | 6.7 / 10.2, 6.2 / 10.3 | 6.2 / 10.1, 6.0 / 10.6 |
+  | tt++ through MMapper, after a command | 8.7 / 12.9, 8.2 / 12.1 | 7.0 / 11.6, 7.2 / 11.3 | 6.6 / 10.7, 5.6 / 9.8 | 6.0 / 9.9, 6.1 / 9.9 | |
+  | tt++ through MMapper, a room | 10.5 / 15.8, 10.9 / 15.8 | 10.9 / 16.6, 11.3 / 15.8 | 6.8 / 12.0, 8.2 / 12.2 | 7.6 / 11.8, 7.9 / 11.5 | |
+  | Mudlet through MMapper, unprompted | 8.8 / 11.4, 8.7 / 11.8 | 9.5 / 10.7, 9.7 / 10.7 | **4.2 / 5.1, 4.5 / 5.1** | 3.8 / 4.4, 3.7 / 4.4 | |
+
+  Package power in the sends: `bal` 2.4–3.7 W, `bal-c1` 3.4–4.4,
+  `perf` 3.4–6, `bal-poll` 46.
+- **Verdict (before review):**
+  - **The gain is the frequency side (EPP and the platform profile), not
+    the deep idle states.** Shutting out C6 and deeper is worth 1.0 ms to
+    Firefox, 1.5 to `frame_rate` 0 and 1.0 to Chromium unprompted
+    (prediction 0.5–1.5: right) and nothing shown to the terminals; on
+    top of `perf` it adds 0.5–0.7. `perf` alone is 6 ms (Firefox), 8
+    (`frame_rate` 0), 5.6 and 10 (Chromium).
+  - `bal-poll` is nearly `perf` for Firefox (6.5 against 5.9) but not for
+    Chromium (10.7 against 8.8): prediction "as fast or faster" wrong by
+    0.6 and 1.9 ms.
+  - **The target moves too.** Under `perf` tt++ through MMapper is 1–1.5
+    ms sooner for plain text (as predicted), 3 ms for a room (predicted
+    2–3), and **Mudlet through MMapper 4.4 ms sooner** (predicted 1–2:
+    wrong), at 4.2–4.5 / 5.1 the fastest client measured.
+  - On `perf`, plain text unprompted: Firefox 5.9 against tt++ through
+    MMapper 6.3–7.2 (level or ahead; slow tenth 7 against 11) and Mudlet
+    4.2–4.5 (1.5 behind). After a command `frame_rate` 0 6.0 against
+    tt++ 5.6–6.6. Chromium 8.8 and 12.3: 2 and 6 behind tt++.
+
+### M12, 2026-12-05: the page keeping the machine awake (screening)
+
+- **Trial build:** branch `trial/94` (4e79e988), `s94/dist-t94`: flags in
+  `localStorage['wc-trial']`, `src/core/trial-awake.ts`. Nothing paints;
+  everything stops when the page is hidden (emulated in headless
+  Firefox and Chromium). Found on the way: the game's WebSocket is read
+  on the main thread; `vite preview` is cross-origin isolated, the
+  deployed site is not (the worker's clock is then 1 ms in Firefox;
+  `Atomics.wait` still works on a shared `WebAssembly.Memory`).
+- **Screening:** eleven states × Firefox and Chromium, unprompted text,
+  two shuffled rounds of 80 sends, tt++ through MMapper in each;
+  `series-94-m12.sh`. The survivors then get all four scenes and
+  `frame_rate` 0 at 120 sends.
+- **Predictions** (M11 says frequency, and the processor sets it per
+  core, so what counts is work on the cores the reply's threads use):
+  - `spin:1`: 3–5 ms sooner in both browsers (the busy tab of stage 93
+    gave 5), at +8–15 W. `spin:2`: the same or 1 ms more, at twice the
+    watts.
+  - `duty:1000:2000` (half busy): 2–4 ms, +3–6 W. `duty:200:1000` (a
+    fifth): 1–3 ms, +1–3 W.
+  - `tick:1000`, `tick:250` (waking only): 0–1 ms (what `bal-c1` gave,
+    at most), under +1 W.
+  - `audio`, `worklet`: 0–1 ms, +0.5–1 W.
+  - `mainping:1000`: 1–2 ms, `mainping:250`: 1–3 ms (it loads the very
+    thread that reads the socket), +0.5–1.5 W.
 
 ## Tasks
 
