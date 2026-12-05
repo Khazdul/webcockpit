@@ -1,15 +1,16 @@
 #!/usr/bin/env node
-// Fills data-93.json from the reviewed numbers (review/r4-numbers.json). Nothing is retyped:
-//   m, weather, compare  are copied (m keeps typ, p90, runs, series, lost, perRun);
+// Fills data-93.json from the reviewed numbers (review/r5-numbers.json: review r4's numbers with the Firefox rows
+// that have the weather on corrected to rule W, see ADR 0192's addendum of 2026-12-06). Nothing is retyped:
+//   m, weather, compare  are copied (m keeps typ, p90, runs, series, rule, lost, perRun);
 //   facts                are the review's facts, flattened to dotted keys ("fps.off.ff", "mm.cost.tt.room.own.p90").
 // What the review does not hold stays in OWN below (constants of the method and of the page).
-//   node notes/research/latency/page/transfer-r4.mjs
+//   node notes/research/latency/page/transfer-r5.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const R = JSON.parse(readFileSync(join(here, '..', 'review', 'r4-numbers.json'), 'utf8'));
+const R = JSON.parse(readFileSync(join(here, '..', 'review', 'r5-numbers.json'), 'utf8'));
 
 const OWN = {
   refresh: { v: 16.7, what: 'one screen refresh at 60 Hz, ms' },
@@ -43,13 +44,15 @@ const old = JSON.parse(readFileSync(file, 'utf8'));
 const out = {
   _readme: [
     'The ONE data file of the latency report (public/latency.html) and its charts. Do not edit the numbers by hand:',
-    'they come from the method review, notes/research/latency/review/r4-numbers.json, by transfer-r4.mjs beside this file.',
+    'they come from the method review, notes/research/latency/review/r5-numbers.json, by transfer-r5.mjs beside this file.',
     'Build the page: node notes/research/latency/page/build-latency-page.mjs',
     "m: reply arrived at the machine -> the window's picture with the text handed to the compositor, ms. typ = median,",
     '   p90 = the slowest tenth; each [lowest run, highest run]. Balanced power profile, machine at rest, unless the key says perf.',
     '   Terminals: <tt|mudlet>.<direct|mm|bal|perf>.<text|room>.<own|cmd>  (mm = through MMapper; bal, perf = direct, by power profile).',
     '   MUME Cockpit: <ff|ffs|cr>.<off|clear|rain|blink|stones|nomap|before|bal|perf>.<text|map>.<own|cmd>  (ffs = layout.frame_rate 0).',
-    'weather: <key>@<quiet|mid|moving> -> the sends of both runs pooled by the state of the sky; S3 = [median, p90], S4 the late reading.',
+    'weather: <key>@<quiet|mid|moving> -> the sends of both runs pooled by the state of the sky, [median, p90]: W for Firefox (rule W), S3 for Chromium.',
+    'rule: S3 = the first picture over the output pane after the text was written; W (Firefox with the weather on) = the first picture of the whole window,',
+    '   since the earlier one there is the weather\'s own and does not hold the text (review r5-method.md, F1).',
     "compare: the review's verdict for every pair the page may compare (gap between the runs' extremes against the spread s, once).",
     'facts: every other number or version. meta: the page\'s own words (product name, date, source line).',
   ],

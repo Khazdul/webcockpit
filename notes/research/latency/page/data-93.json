@@ -1,13 +1,15 @@
 {
  "_readme": [
   "The ONE data file of the latency report (public/latency.html) and its charts. Do not edit the numbers by hand:",
-  "they come from the method review, notes/research/latency/review/r4-numbers.json, by transfer-r4.mjs beside this file.",
+  "they come from the method review, notes/research/latency/review/r5-numbers.json, by transfer-r5.mjs beside this file.",
   "Build the page: node notes/research/latency/page/build-latency-page.mjs",
   "m: reply arrived at the machine -> the window's picture with the text handed to the compositor, ms. typ = median,",
   "   p90 = the slowest tenth; each [lowest run, highest run]. Balanced power profile, machine at rest, unless the key says perf.",
   "   Terminals: <tt|mudlet>.<direct|mm|bal|perf>.<text|room>.<own|cmd>  (mm = through MMapper; bal, perf = direct, by power profile).",
   "   MUME Cockpit: <ff|ffs|cr>.<off|clear|rain|blink|stones|nomap|before|bal|perf>.<text|map>.<own|cmd>  (ffs = layout.frame_rate 0).",
-  "weather: <key>@<quiet|mid|moving> -> the sends of both runs pooled by the state of the sky; S3 = [median, p90], S4 the late reading.",
+  "weather: <key>@<quiet|mid|moving> -> the sends of both runs pooled by the state of the sky, [median, p90]: W for Firefox (rule W), S3 for Chromium.",
+  "rule: S3 = the first picture over the output pane after the text was written; W (Firefox with the weather on) = the first picture of the whole window,",
+  "   since the earlier one there is the weather's own and does not hold the text (review r5-method.md, F1).",
   "compare: the review's verdict for every pair the page may compare (gap between the runs' extremes against the spread s, once).",
   "facts: every other number or version. meta: the page's own words (product name, date, source line)."
  ],
@@ -599,32 +601,32 @@
    "packageW": [4.2, 4.5]
   },
   "ff.clear.map.own": {
-   "typ": [16.5, 17.5],
-   "p90": [26.5, 27.4],
+   "typ": [22.5, 22.9],
+   "p90": [29.4, 30.6],
    "runs": 2,
    "series": "M9",
-   "rule": "S3",
-   "perRun": [16.5, 17.5],
+   "rule": "W",
+   "perRun": [22.9, 22.5],
    "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
    "packageW": [5, 5.2]
   },
   "ff.clear.text.cmd": {
-   "typ": [24.7, 25],
-   "p90": [32.5, 33.7],
+   "typ": [26.2, 26.4],
+   "p90": [33.4, 34.9],
    "runs": 2,
    "series": "M9",
-   "rule": "S3",
-   "perRun": [25, 24.7],
+   "rule": "W",
+   "perRun": [26.2, 26.4],
    "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
    "packageW": [6.5, 7.2]
   },
   "ff.clear.text.own": {
-   "typ": [14.7, 14.8],
-   "p90": [26.2, 28.3],
+   "typ": [19.9, 24.1],
+   "p90": [28.9, 32.2],
    "runs": 2,
    "series": "M9",
-   "rule": "S3",
-   "perRun": [14.8, 14.7],
+   "rule": "W",
+   "perRun": [19.9, 24.1],
    "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
    "packageW": [5.3, 7.4]
   },
@@ -711,12 +713,12 @@
    "packageW": [5.4, 5.5]
   },
   "ff.rain.text.own": {
-   "typ": [16.6, 18.6],
-   "p90": [26.2, 27.5],
+   "typ": [19.5, 20.7],
+   "p90": [29, 30.8],
    "runs": 2,
    "series": "M9",
-   "rule": "S3",
-   "perRun": [18.6, 16.6],
+   "rule": "W",
+   "perRun": [20.7, 19.5],
    "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
    "packageW": [8.3, 9.5]
   },
@@ -775,32 +777,32 @@
    "packageW": [4.2, 4.5]
   },
   "ffs.clear.map.own": {
-   "typ": [11.7, 11.8],
-   "p90": [14.4, 14.5],
+   "typ": [22.9, 23.3],
+   "p90": [29.1, 30.3],
    "runs": 2,
    "series": "M9",
-   "rule": "S3",
-   "perRun": [11.8, 11.7],
+   "rule": "W",
+   "perRun": [23.3, 22.9],
    "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
    "packageW": [5.4, 6.3]
   },
   "ffs.clear.text.cmd": {
-   "typ": [8.8, 8.8],
-   "p90": [12.4, 12.9],
+   "typ": [13, 15.6],
+   "p90": [21.5, 26.5],
    "runs": 2,
    "series": "M9",
-   "rule": "S3",
-   "perRun": [8.8, 8.8],
+   "rule": "W",
+   "perRun": [13, 15.6],
    "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
    "packageW": [9.4, 11.3]
   },
   "ffs.clear.text.own": {
-   "typ": [9.4, 9.9],
-   "p90": [11.9, 12.2],
+   "typ": [18.3, 20.9],
+   "p90": [25.6, 26],
    "runs": 2,
    "series": "M9",
-   "rule": "S3",
-   "perRun": [9.9, 9.4],
+   "rule": "W",
+   "perRun": [20.9, 18.3],
    "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
    "packageW": [4.7, 8.1]
   },
@@ -867,12 +869,12 @@
    "packageW": [6.7, 6.7]
   },
   "ffs.rain.text.own": {
-   "typ": [8.1, 9.9],
-   "p90": [12.4, 13.5],
+   "typ": [13, 15.9],
+   "p90": [21.7, 23.6],
    "runs": 2,
    "series": "M9",
-   "rule": "S3",
-   "perRun": [8.1, 9.9],
+   "rule": "W",
+   "perRun": [13, 15.9],
    "note": "mixed: the sky was quiet for a part of each run and moving for the rest; see weather",
    "packageW": [8.4, 11.6]
   },
@@ -1191,7 +1193,11 @@
    "S2": [16.7, 27.2],
    "S3": [16.7, 27.2],
    "S4": [18.9, 28.7],
-   "S2next": [40.5, 51.5]
+   "S2next": [40.5, 51.5],
+   "W": [22.9, 30],
+   "noW": 0,
+   "rule": "W",
+   "ruleNote": "rule W (review r5, F1; stage 94, M19): with the weather's canvases on the page, Firefox's first commit over the output pane after the DOM mark is the canvases' early composite and does not hold the text; the text is in the first whole-window commit. r4 gave this row by rule S3 (kept here as S3)."
   },
   "ff.clear.text.cmd@quiet": {
    "sends": 192,
@@ -1201,7 +1207,11 @@
    "S2": [25.1, 33.4],
    "S3": [25.3, 33.4],
    "S4": [25.3, 33.4],
-   "S2next": [168.6, 301.1]
+   "S2next": [168.6, 301.1],
+   "W": [26.5, 34.8],
+   "noW": 0,
+   "rule": "W",
+   "ruleNote": "rule W (review r5, F1; stage 94, M19): with the weather's canvases on the page, Firefox's first commit over the output pane after the DOM mark is the canvases' early composite and does not hold the text; the text is in the first whole-window commit. r4 gave this row by rule S3 (kept here as S3)."
   },
   "ff.clear.text.cmd@moving": {
    "sends": 38,
@@ -1211,7 +1221,11 @@
    "S2": [15.5, 31.2],
    "S3": [21.1, 31.9],
    "S4": [21.6, 31.9],
-   "S2next": [31.9, 48.3]
+   "S2next": [31.9, 48.3],
+   "W": [21.7, 32],
+   "noW": 0,
+   "rule": "W",
+   "ruleNote": "rule W (review r5, F1; stage 94, M19): with the weather's canvases on the page, Firefox's first commit over the output pane after the DOM mark is the canvases' early composite and does not hold the text; the text is in the first whole-window commit. r4 gave this row by rule S3 (kept here as S3)."
   },
   "ff.clear.text.own@quiet": {
    "sends": 172,
@@ -1221,7 +1235,11 @@
    "S2": [14.9, 27.7],
    "S3": [15.4, 28.7],
    "S4": [23.1, 31],
-   "S2next": [121, 284.3]
+   "S2next": [121, 284.3],
+   "W": [24.5, 32],
+   "noW": 0,
+   "rule": "W",
+   "ruleNote": "rule W (review r5, F1; stage 94, M19): with the weather's canvases on the page, Firefox's first commit over the output pane after the DOM mark is the canvases' early composite and does not hold the text; the text is in the first whole-window commit. r4 gave this row by rule S3 (kept here as S3)."
   },
   "ff.clear.text.own@moving": {
    "sends": 63,
@@ -1231,7 +1249,11 @@
    "S2": [12, 19.7],
    "S3": [13, 21.7],
    "S4": [14.9, 23.7],
-   "S2next": [29.6, 35.9]
+   "S2next": [29.6, 35.9],
+   "W": [15.7, 23.9],
+   "noW": 0,
+   "rule": "W",
+   "ruleNote": "rule W (review r5, F1; stage 94, M19): with the weather's canvases on the page, Firefox's first commit over the output pane after the DOM mark is the canvases' early composite and does not hold the text; the text is in the first whole-window commit. r4 gave this row by rule S3 (kept here as S3)."
   },
   "ff.rain.text.own@mid": {
    "sends": 176,
@@ -1241,7 +1263,11 @@
    "S2": [17.6, 26.7],
    "S3": [18.8, 27.7],
    "S4": [20.6, 29.9],
-   "S2next": [36.9, 68]
+   "S2next": [36.9, 68],
+   "W": [21.1, 30.8],
+   "noW": 0,
+   "rule": "W",
+   "ruleNote": "rule W (review r5, F1; stage 94, M19): with the weather's canvases on the page, Firefox's first commit over the output pane after the DOM mark is the canvases' early composite and does not hold the text; the text is in the first whole-window commit. r4 gave this row by rule S3 (kept here as S3)."
   },
   "ff.rain.text.own@moving": {
    "sends": 62,
@@ -1251,7 +1277,11 @@
    "S2": [12.6, 20.8],
    "S3": [14.4, 22.5],
    "S4": [16.4, 23.3],
-   "S2next": [28, 39.3]
+   "S2next": [28, 39.3],
+   "W": [15.5, 22.9],
+   "noW": 0,
+   "rule": "W",
+   "ruleNote": "rule W (review r5, F1; stage 94, M19): with the weather's canvases on the page, Firefox's first commit over the output pane after the DOM mark is the canvases' early composite and does not hold the text; the text is in the first whole-window commit. r4 gave this row by rule S3 (kept here as S3)."
   },
   "ffs.clear.map.own@quiet": {
    "sends": 221,
@@ -1261,7 +1291,11 @@
    "S2": [11.8, 14.4],
    "S3": [11.9, 14.5],
    "S4": [13.3, 21.4],
-   "S2next": [22.6, 25.5]
+   "S2next": [22.6, 25.5],
+   "W": [23.4, 30],
+   "noW": 0,
+   "rule": "W",
+   "ruleNote": "rule W (review r5, F1; stage 94, M19): with the weather's canvases on the page, Firefox's first commit over the output pane after the DOM mark is the canvases' early composite and does not hold the text; the text is in the first whole-window commit. r4 gave this row by rule S3 (kept here as S3)."
   },
   "ffs.clear.text.cmd@mid": {
    "sends": 90,
@@ -1271,7 +1305,11 @@
    "S2": [11.3, 13.7],
    "S3": [11.3, 13.7],
    "S4": [13.5, 18.8],
-   "S2next": [18.7, 24.3]
+   "S2next": [18.7, 24.3],
+   "W": [19.5, 28.6],
+   "noW": 0,
+   "rule": "W",
+   "ruleNote": "rule W (review r5, F1; stage 94, M19): with the weather's canvases on the page, Firefox's first commit over the output pane after the DOM mark is the canvases' early composite and does not hold the text; the text is in the first whole-window commit. r4 gave this row by rule S3 (kept here as S3)."
   },
   "ffs.clear.text.cmd@moving": {
    "sends": 142,
@@ -1281,7 +1319,11 @@
    "S2": [6.2, 9.2],
    "S3": [7.6, 10.3],
    "S4": [10.6, 12.8],
-   "S2next": [10.8, 14]
+   "S2next": [10.8, 14],
+   "W": [11.3, 16.2],
+   "noW": 0,
+   "rule": "W",
+   "ruleNote": "rule W (review r5, F1; stage 94, M19): with the weather's canvases on the page, Firefox's first commit over the output pane after the DOM mark is the canvases' early composite and does not hold the text; the text is in the first whole-window commit. r4 gave this row by rule S3 (kept here as S3)."
   },
   "ffs.clear.text.own@quiet": {
    "sends": 173,
@@ -1291,7 +1333,11 @@
    "S2": [9.9, 12.2],
    "S3": [9.9, 12.3],
    "S4": [18.3, 22.1],
-   "S2next": [20.7, 23.4]
+   "S2next": [20.7, 23.4],
+   "W": [20.9, 26.4],
+   "noW": 0,
+   "rule": "W",
+   "ruleNote": "rule W (review r5, F1; stage 94, M19): with the weather's canvases on the page, Firefox's first commit over the output pane after the DOM mark is the canvases' early composite and does not hold the text; the text is in the first whole-window commit. r4 gave this row by rule S3 (kept here as S3)."
   },
   "ffs.clear.text.own@moving": {
    "sends": 63,
@@ -1301,7 +1347,11 @@
    "S2": [7.4, 9.7],
    "S3": [8.1, 11.4],
    "S4": [11.6, 14.2],
-   "S2next": [13.8, 16.4]
+   "S2next": [13.8, 16.4],
+   "W": [15.6, 20.5],
+   "noW": 0,
+   "rule": "W",
+   "ruleNote": "rule W (review r5, F1; stage 94, M19): with the weather's canvases on the page, Firefox's first commit over the output pane after the DOM mark is the canvases' early composite and does not hold the text; the text is in the first whole-window commit. r4 gave this row by rule S3 (kept here as S3)."
   },
   "ffs.rain.text.own@mid": {
    "sends": 151,
@@ -1311,7 +1361,11 @@
    "S2": [9.8, 13.1],
    "S3": [10.2, 14.4],
    "S4": [13.4, 18.3],
-   "S2next": [16.7, 21.3]
+   "S2next": [16.7, 21.3],
+   "W": [16.9, 23.5],
+   "noW": 0,
+   "rule": "W",
+   "ruleNote": "rule W (review r5, F1; stage 94, M19): with the weather's canvases on the page, Firefox's first commit over the output pane after the DOM mark is the canvases' early composite and does not hold the text; the text is in the first whole-window commit. r4 gave this row by rule S3 (kept here as S3)."
   },
   "ffs.rain.text.own@moving": {
    "sends": 87,
@@ -1321,7 +1375,11 @@
    "S2": [6.2, 8.9],
    "S3": [6.7, 9.2],
    "S4": [10.7, 13.2],
-   "S2next": [11.8, 14]
+   "S2next": [11.8, 14],
+   "W": [11.7, 14.5],
+   "noW": 0,
+   "rule": "W",
+   "ruleNote": "rule W (review r5, F1; stage 94, M19): with the weather's canvases on the page, Firefox's first commit over the output pane after the DOM mark is the canvases' early composite and does not hold the text; the text is in the first whole-window commit. r4 gave this row by rule S3 (kept here as S3)."
   }
  },
  "compare": [
@@ -1337,9 +1395,9 @@
   {
    "a": "ff.clear.text.own",
    "b": "tt.mm.text.own",
-   "gap": [5.9, 6.8],
-   "meanGap": 6.3,
-   "p90Gap": [13.8, 16.3],
+   "gap": [11.1, 16.1],
+   "meanGap": 13.6,
+   "p90Gap": [16.5, 20.2],
    "s": 1.2,
    "verdict": "behind",
    "note": "weather on: mixed sky"
@@ -1356,9 +1414,9 @@
   {
    "a": "ff.clear.map.own",
    "b": "tt.mm.room.own",
-   "gap": [5.2, 7.6],
-   "meanGap": 6.4,
-   "p90Gap": [9.8, 12.2],
+   "gap": [11.2, 13],
+   "meanGap": 12,
+   "p90Gap": [12.7, 15.4],
    "s": 1.4,
    "verdict": "behind",
    "note": "weather on: mixed sky"
@@ -1375,9 +1433,9 @@
   {
    "a": "ff.clear.text.cmd",
    "b": "tt.mm.text.cmd",
-   "gap": [16.2, 17.3],
-   "meanGap": 16.8,
-   "p90Gap": [19.6, 21.5],
+   "gap": [17.7, 18.7],
+   "meanGap": 18.2,
+   "p90Gap": [20.5, 22.7],
    "s": 2,
    "verdict": "behind",
    "note": "weather on: mixed sky"
@@ -1422,11 +1480,11 @@
   {
    "a": "ffs.clear.text.own",
    "b": "tt.mm.text.own",
-   "gap": [0.6, 1.9],
-   "meanGap": 1.2,
-   "p90Gap": [-0.5, 0.2],
+   "gap": [9.5, 12.9],
+   "meanGap": 11.2,
+   "p90Gap": [13.2, 14],
    "s": 1.2,
-   "verdict": "maybe-behind",
+   "verdict": "behind",
    "note": "weather on: mixed sky"
   },
   {
@@ -1441,11 +1499,11 @@
   {
    "a": "ffs.clear.map.own",
    "b": "tt.mm.room.own",
-   "gap": [0.4, 1.9],
-   "meanGap": 1.1,
-   "p90Gap": [-2.3, -0.7],
+   "gap": [11.6, 13.4],
+   "meanGap": 12.5,
+   "p90Gap": [12.4, 15.1],
    "s": 1.4,
-   "verdict": "maybe-behind",
+   "verdict": "behind",
    "note": "weather on: mixed sky"
   },
   {
@@ -1460,11 +1518,11 @@
   {
    "a": "ffs.clear.text.cmd",
    "b": "tt.mm.text.cmd",
-   "gap": [0.3, 1.1],
-   "meanGap": 0.8,
-   "p90Gap": [-0.5, 0.7],
+   "gap": [4.5, 7.9],
+   "meanGap": 6.3,
+   "p90Gap": [8.6, 14.3],
    "s": 2,
-   "verdict": "level",
+   "verdict": "behind",
    "note": "weather on: mixed sky"
   },
   {
@@ -1574,9 +1632,9 @@
   {
    "a": "ff.clear.text.own",
    "b": "mudlet.mm.text.own",
-   "gap": [5.6, 5.7],
-   "meanGap": 5.7,
-   "p90Gap": [14.7, 17.1],
+   "gap": [10.8, 15],
+   "meanGap": 12.9,
+   "p90Gap": [17.4, 21],
    "s": 1.2,
    "verdict": "behind",
    "note": "weather on: mixed sky"
@@ -1593,9 +1651,9 @@
   {
    "a": "ff.clear.map.own",
    "b": "mudlet.mm.room.own",
-   "gap": [3.8, 5.2],
-   "meanGap": 4.5,
-   "p90Gap": [10.6, 12],
+   "gap": [9.8, 10.6],
+   "meanGap": 10.2,
+   "p90Gap": [13.5, 15.2],
    "s": 1.4,
    "verdict": "behind",
    "note": "weather on: mixed sky"
@@ -1612,9 +1670,9 @@
   {
    "a": "ff.clear.text.cmd",
    "b": "mudlet.mm.text.cmd",
-   "gap": [15.7, 16.2],
-   "meanGap": 16,
-   "p90Gap": [21.1, 22.7],
+   "gap": [17.2, 17.6],
+   "meanGap": 17.4,
+   "p90Gap": [22, 23.9],
    "s": 2,
    "verdict": "behind",
    "note": "weather on: mixed sky"
@@ -1659,11 +1717,11 @@
   {
    "a": "ffs.clear.text.own",
    "b": "mudlet.mm.text.own",
-   "gap": [0.3, 0.8],
-   "meanGap": 0.6,
-   "p90Gap": [0.4, 1],
+   "gap": [9.2, 11.8],
+   "meanGap": 10.5,
+   "p90Gap": [14.1, 14.8],
    "s": 1.2,
-   "verdict": "level",
+   "verdict": "behind",
    "note": "weather on: mixed sky"
   },
   {
@@ -1678,11 +1736,11 @@
   {
    "a": "ffs.clear.map.own",
    "b": "mudlet.mm.room.own",
-   "gap": [-1, -0.5],
-   "meanGap": -0.7,
-   "p90Gap": [-1.5, -0.9],
+   "gap": [10.2, 11],
+   "meanGap": 10.6,
+   "p90Gap": [13.2, 14.9],
    "s": 1.4,
-   "verdict": "level",
+   "verdict": "behind",
    "note": "weather on: mixed sky"
   },
   {
@@ -1697,11 +1755,11 @@
   {
    "a": "ffs.clear.text.cmd",
    "b": "mudlet.mm.text.cmd",
-   "gap": [-0.2, 0],
-   "meanGap": -0.1,
-   "p90Gap": [1, 1.9],
+   "gap": [4, 6.8],
+   "meanGap": 5.4,
+   "p90Gap": [10.1, 15.5],
    "s": 2,
-   "verdict": "level",
+   "verdict": "behind",
    "note": "weather on: mixed sky"
   },
   {
@@ -2081,36 +2139,36 @@
   {
    "a": "ff.clear.text.own",
    "b": "ff.off.text.own",
-   "gap": [2.4, 2.9],
-   "meanGap": 2.7,
-   "p90Gap": [10.8, 14.1],
+   "gap": [7.6, 12.2],
+   "meanGap": 9.9,
+   "p90Gap": [13.5, 18],
    "s": 0.5,
    "verdict": "behind"
   },
   {
    "a": "ff.clear.map.own",
    "b": "ff.off.map.own",
-   "gap": [3.4, 5.4],
-   "meanGap": 4.5,
-   "p90Gap": [10.2, 12.3],
+   "gap": [9.4, 10.8],
+   "meanGap": 10.2,
+   "p90Gap": [13.1, 15.5],
    "s": 1,
    "verdict": "behind"
   },
   {
    "a": "ff.clear.text.cmd",
    "b": "ff.off.text.cmd",
-   "gap": [-2.3, -0.1],
-   "meanGap": -1,
-   "p90Gap": [-3.1, -0.8],
+   "gap": [-0.8, 1.3],
+   "meanGap": 0.5,
+   "p90Gap": [-2.2, 0.4],
    "s": 2,
-   "verdict": "maybe-ahead"
+   "verdict": "level"
   },
   {
    "a": "ff.rain.text.own",
    "b": "ff.off.text.own",
-   "gap": [4.3, 6.7],
-   "meanGap": 5.5,
-   "p90Gap": [10.8, 13.3],
+   "gap": [7.2, 8.8],
+   "meanGap": 8,
+   "p90Gap": [13.6, 16.6],
    "s": 0.5,
    "verdict": "behind"
   },
@@ -2153,38 +2211,38 @@
   {
    "a": "ffs.clear.text.own",
    "b": "ffs.off.text.own",
-   "gap": [-2.7, -1.9],
-   "meanGap": -2.2,
-   "p90Gap": [-3.6, -1.3],
+   "gap": [6.2, 9.1],
+   "meanGap": 7.7,
+   "p90Gap": [10.1, 12.5],
    "s": 0.5,
-   "verdict": "ahead"
+   "verdict": "behind"
   },
   {
    "a": "ffs.clear.map.own",
    "b": "ffs.off.map.own",
-   "gap": [-1.7, -0.9],
-   "meanGap": -1.4,
-   "p90Gap": [-1.7, -0.8],
+   "gap": [9.5, 10.6],
+   "meanGap": 10,
+   "p90Gap": [13, 15],
    "s": 1,
-   "verdict": "maybe-ahead"
+   "verdict": "behind"
   },
   {
    "a": "ffs.clear.text.cmd",
    "b": "ffs.off.text.cmd",
-   "gap": [-5.8, -4.9],
-   "meanGap": -5.3,
-   "p90Gap": [-4.5, -3.2],
+   "gap": [-1.6, 1.9],
+   "meanGap": 0.2,
+   "p90Gap": [4.6, 10.4],
    "s": 2,
-   "verdict": "ahead"
+   "verdict": "level"
   },
   {
    "a": "ffs.rain.text.own",
    "b": "ffs.off.text.own",
-   "gap": [-4, -1.9],
-   "meanGap": -2.9,
-   "p90Gap": [-3.1, 0],
+   "gap": [0.9, 4.1],
+   "meanGap": 2.6,
+   "p90Gap": [6.2, 10.1],
    "s": 0.5,
-   "verdict": "ahead"
+   "verdict": "behind"
   },
   {
    "a": "cr.blink.text.own",
