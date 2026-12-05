@@ -63,9 +63,10 @@ test('the clock is night through the dawn hour, counting down to the day, and th
   await expect(clock).toHaveAttribute('data-period', 'night');
   const arc = page.locator('.wc-mb-ring-arc');
   const first = await arc.getAttribute('d');
-  await expect.poll(() => arc.getAttribute('d'), { timeout: 3000 }).not.toBe(first);
   await clock.hover();
   await expect(page.locator('.wc-mb-tip')).toHaveText(/^Day in 0:5\d$/);
+  // The ring moves in coarse steps (ADR 0191): 120 to a period, one every 6 s of a 12-hour night.
+  await expect.poll(() => arc.getAttribute('d'), { timeout: 15_000 }).not.toBe(first);
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('wc.clock') ?? 'null'));
   expect(saved).toMatchObject({ precision: 'minute', reason: 'room_clock' });
 });
