@@ -36,11 +36,23 @@
 // idle otherwise), the client's CPU time (its process tree) and pictures per second.
 // firefox: Marionette (port 2828) swaps the page's WebSocket for the loopback one
 // before Enter MUME; the server logs in with GMCP like bench/feeds.ts loginLog.
+// WC_MMAPPER=1 (kitty, tmux, mudlet): MMapper (the flatpak org.mume.MMapper) is started with a private
+//   copy of the owner's settings and map and sits between the client and this server: client ->
+//   127.0.0.1:WC_MMAPPER_PORT (4703) -> MMapper -> this server with TLS on 4704 (MMapper has no plain mode). The server offers GMCP as MUME does, turns XML
+//   mode on when MMapper asks for it (GMCP MUME.Client.XML) and then sends the prompt as <prompt>.
+//   In loop mode only a whole line `l` from MMapper counts as the command. MMapper's window is moved to
+//   workspace WC_MMAPPER_WS (8), away from the measured client; only this run's MMapper is stopped.
+//   WC_MMAPPER_CONF / WC_MMAPPER_MAP: other sources for the settings and the map (both are copied).
+// WC_MMAPPER_ROOMS=1 (with WC_MMAPPER): each reply is a room of a walk in Bree (map-demo.log) as MUME
+//   sends it in XML mode (<movement/>, <room><name>, <description>, <exits>, <prompt>) with GMCP
+//   Event.Moved, Room.Info and Char.Vitals, so MMapper parses a room and moves its map per reply.
+// WC_ROOMTEXT=1 (kitty, tmux, mudlet, no MMapper): the same visible room text, plain: the direct control.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
+import tls from 'node:tls';
 import { execFileSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
@@ -103,6 +115,248 @@ const LOOP = !!process.env.WC_LOOP;
 const PREFILL = Number(process.env.WC_PREFILL ?? 0);
 let onCommand = null; // loop mode: called once when the next client bytes arrive
 
+// ------------------------------------------------------- MMapper in between
+
+const TERMINAL = ['kitty', 'tmux', 'mudlet'].includes(mode);
+const MM = TERMINAL && !!process.env.WC_MMAPPER;
+const MM_PORT = Number(process.env.WC_MMAPPER_PORT ?? 4703);
+const MM_WS = Number(process.env.WC_MMAPPER_WS ?? 8);
+const MM_TLS_PORT = Number(process.env.WC_MMAPPER_TLS_PORT ?? 4704); // where MMapper connects: this server, with TLS
+const MM_ROOMS = MM && !!process.env.WC_MMAPPER_ROOMS;
+const ROOMTEXT = TERMINAL && !MM && !!process.env.WC_ROOMTEXT;
+const CLIENT_PORT = MM ? MM_PORT : TCP_PORT; // where the client connects
+// What MMapper did and said: for the header and the dump.
+const mm = { child: null, dir: null, log: null, version: 'v?', map: 'no map', mapState: 'unknown', windows: 'window unknown', gmcp: false, xml: false, telnet: [], packages: [], lines: 0, other: [], hypr: [] };
+const PROMPT_XML = Buffer.concat([Buffer.from('\r\n<prompt>!# Mana:Burning&gt; </prompt>'), GA]);
+
+// The rooms of WC_MMAPPER_ROOMS / WC_ROOMTEXT: seven rooms of map-demo.log's walk that have MUME's own
+// ids (the Old East Road north to the Prancing Pony, then west), walked there and back, so every
+// reply is one step from the last.
+const WALK = [10599315, 4878120, 9545381, 15496063, 13430693, 5825144, 15177935];
+const DIRS = { n: 'north', s: 'south', e: 'east', w: 'west', u: 'up', d: 'down' };
+const ROOMS = MM_ROOMS || ROOMTEXT ? (() => {
+  const byId = new Map();
+  for (const l of fs.readFileSync(path.join(fixtures, 'map-demo.log'), 'utf8').split('\n')) {
+    const i = l.indexOf('GMCP Room.Info ');
+    if (i < 0) continue;
+    const json = l.slice(i + 15);
+    const r = JSON.parse(json);
+    if (!byId.has(r.id)) byId.set(r.id, { ...r, json });
+  }
+  const chain = WALK.map((id) => byId.get(id));
+  if (chain.some((r) => !r)) throw new Error('map-demo.log lacks a room of the walk');
+  const vit = fs.readFileSync(path.join(fixtures, 'gmcp-demo.log'), 'utf8').split('\n').find((l) => l.includes('GMCP Char.Vitals '));
+  const vitals = vit.slice(vit.indexOf('GMCP ') + 5);
+  const period = 2 * (chain.length - 1);
+  return { at: (k) => { const i = ((k % period) + period) % period; return chain[i < chain.length ? i : period - i]; }, vitals: (k) => vitals.replace(/"mp":\d+/, `"mp":${100 + (k % 30)}`) };
+})() : null;
+const xmlText = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+/** Reply k as a room: in MUME's XML when `xml`, else the same visible text plain; GMCP frames first when `gmcp`. */
+function roomReply(k, xml, gmcp) {
+  const r = ROOMS.at(k);
+  const dir = Object.entries(ROOMS.at(k - 1).exits).find(([, e]) => e.id === r.id)?.[0];
+  const x = xml ? xmlText : (t) => t;
+  const desc = x(r.desc).replace(/\n/g, '\r\n'); // ends with a line break
+  const exits = `Exits: ${Object.entries(r.exits).map(([d, e]) => (e.flags?.includes('road') ? `=${DIRS[d]}=` : DIRS[d])).join(', ')}.`;
+  const things = ['An elven guard is standing here at his post.', 'A sturdy pack horse is standing here.', 'A sturdy pack horse is standing here.'].join('\r\n');
+  const head = LOOP ? '' : 'l\r\n';
+  const text = xml
+    ? `${head}${dir ? `<movement dir=${DIRS[dir]}/>` : ''}<room id=${r.id} area="${x(r.area)}" terrain=${r.environment}><name>${x(r.name)}</name>\r\n<description>${desc}</description>${things}\r\n</room><exits>${exits}\r\n</exits>`
+    : `${head}${r.name}\r\n${desc}${things}\r\n${exits}\r\n`;
+  const frames = gmcp ? [...(dir ? [gmcpFrame(`Event.Moved {"dir":"${DIRS[dir]}"}`)] : []), gmcpFrame(`Room.Info ${r.json}`), gmcpFrame(ROOMS.vitals(k))] : [];
+  return Buffer.concat([...frames, Buffer.from(text), xml ? PROMPT_XML : PROMPT]);
+}
+
+/** The bytes MMapper sends to the server: telnet answered, GMCP and MPI noted, and only a whole line `l` is the command. */
+function fromMmapper(s) {
+  let st = 0, cmd = 0, sb = [], line = '', mpi = null;
+  mm.gmcp = mm.xml = false;
+  const NAMES = { 251: 'WILL', 252: 'WONT', 253: 'DO', 254: 'DONT' };
+  const answered = new Set();
+  const say = (c, o) => { if (!answered.has(`${c}:${o}`)) { answered.add(`${c}:${o}`); s.write(Buffer.from([IAC, c, o])); } };
+  const neg = (c, o) => {
+    if (mm.telnet.length < 40) mm.telnet.push(`${NAMES[c]} ${o}`);
+    if (c === 253) { if (o === 201) mm.gmcp = true; else say(252, o); } // DO: GMCP is the one option the server offers
+    else if (c === 251) say(254, o); // WILL: the server asks for nothing
+    else if (c === 254 && o === 201) mm.gmcp = false;
+  };
+  const sub = (b) => {
+    if (b[0] !== 201) { if (mm.telnet.length < 40) mm.telnet.push(`SB ${b[0]}`); return; }
+    const t = b.subarray(1).toString('latin1');
+    const sp = t.indexOf(' ');
+    const pkg = sp < 0 ? t : t.slice(0, sp);
+    if (mm.packages.length < 40) mm.packages.push(pkg);
+    if (pkg.toLowerCase() === 'mume.client.xml') {
+      let o = {};
+      try { o = JSON.parse(t.slice(sp + 1)); } catch {}
+      mm.xml = !!o.enable;
+      if (o.enable && !o.silent) s.write('<xml>');
+    }
+  };
+  const endMpi = () => { // MUME's older way to ask for XML mode: `~$#EX<length>\n<state>`, state 1 or 3 is on
+    if (mm.packages.length < 40) mm.packages.push(`MPI:${mpi.cmd}`);
+    if (mpi.cmd === 'X') mm.xml = /^[13]/.test(mpi.buf);
+    mpi = null;
+  };
+  const text = (l) => {
+    if (l.startsWith('~$#E')) { mpi = { cmd: l[4], need: Number(l.slice(5)) || 0, buf: '' }; if (!mpi.need) endMpi(); return; }
+    if (!l) return;
+    mm.lines++;
+    if (LOOP && l.trim() === 'l') { const f = onCommand; onCommand = null; f?.(); }
+    else if (mm.other.length < 20) mm.other.push(l.slice(0, 40));
+  };
+  return (d) => {
+    for (const b of d) {
+      if (st === 0) {
+        if (b === IAC) st = 1;
+        else if (mpi) { mpi.buf += String.fromCharCode(b); if (--mpi.need <= 0) endMpi(); }
+        else if (b === 10) { text(line); line = ''; }
+        else if (b !== 13 && b !== 0) line += String.fromCharCode(b);
+      } else if (st === 1) {
+        if (b >= 251 && b <= 254) { cmd = b; st = 2; }
+        else if (b === 250) { sb = []; st = 3; }
+        else st = 0;
+      } else if (st === 2) { neg(cmd, b); st = 0; }
+      else if (st === 3) { if (b === IAC) st = 4; else sb.push(b); }
+      else if (b === 240) { sub(Buffer.from(sb)); st = 0; }
+      else { sb.push(b); st = 3; }
+    }
+  };
+}
+
+const iniName = (t) => (t === 'General' ? '%General' : t.replace(/ /g, '%20'));
+/** The value of a key of a QSettings ini file ('' when absent). */
+function iniGet(text, group, key) {
+  const lines = text.split('\n');
+  const a = lines.findIndex((l) => l.trim() === `[${iniName(group)}]`);
+  if (a < 0) return '';
+  for (let i = a + 1; i < lines.length && !lines[i].startsWith('['); i++) if (lines[i].startsWith(`${iniName(key)}=`)) return lines[i].slice(iniName(key).length + 1).trim();
+  return '';
+}
+/** Sets a key of a QSettings ini file; `null` removes it. */
+function iniSet(text, group, key, value) {
+  const lines = text.split('\n');
+  const k = iniName(key);
+  const a = lines.findIndex((l) => l.trim() === `[${iniName(group)}]`);
+  if (a < 0) return value === null ? text : `${text}${text.endsWith('\n') || !text ? '' : '\n'}\n[${iniName(group)}]\n${k}=${value}\n`;
+  let b = a + 1;
+  while (b < lines.length && !lines[b].startsWith('[')) b++;
+  const i = lines.findIndex((l, n) => n > a && n < b && l.startsWith(`${k}=`));
+  if (value === null) { if (i >= 0) lines.splice(i, 1); }
+  else if (i >= 0) lines[i] = `${k}=${value}`;
+  else lines.splice(a + 1, 0, `${k}=${value}`);
+  return lines.join('\n');
+}
+/** The processes of this run's MMapper: those that carry its private directory in their environment. */
+function mmPids() {
+  const out = [];
+  if (!mm.dir) return out;
+  const mark = `\0WC_MMAPPER_DIR=${mm.dir}\0`;
+  for (const d of fs.readdirSync('/proc')) {
+    if (!/^\d+$/.test(d)) continue;
+    try { if (`\0${fs.readFileSync(`/proc/${d}/environ`, 'latin1')}\0`.includes(mark)) out.push(Number(d)); } catch {}
+  }
+  return out;
+}
+const hypr = (...a) => execFileSync('hyprctl', a, { encoding: 'utf8' });
+function mmWindows() {
+  const pids = new Set(mmPids());
+  return JSON.parse(hypr('clients', '-j')).filter((c) => pids.has(c.pid));
+}
+/** Where MMapper's windows are, for the header. Its map view is not composited on a hidden workspace: MMapper's favourable case. */
+function mmWindowState() {
+  try {
+    const ws = mmWindows().map((c) => c.workspace?.id);
+    const here = JSON.parse(hypr('activeworkspace', '-j')).id;
+    if (!ws.length) return 'no window found';
+    return ws.every((w) => w !== here) ? `window on hidden workspace ${[...new Set(ws)].join(',')}` : `window NOT hidden (on workspace ${ws.join(',')}, the bench on ${here})`;
+  } catch (e) {
+    return `window unknown (${String(e).slice(0, 60)})`;
+  }
+}
+/** Did the map load? From MMapper's own output; 'unknown' when it says nothing we know. */
+function mmMapState() {
+  let log = '';
+  try { log = fs.readFileSync(mm.log, 'latin1'); } catch {}
+  if (/Unable to autoload map|Failed to load autoload map/.test(log)) return 'FAILED';
+  if (/Finished reading rooms/.test(log)) return 'yes';
+  return mm.map === 'no map' ? 'no map' : 'unknown';
+}
+function stopMmapper() {
+  if (!mm.child) return;
+  const pids = mmPids();
+  try { process.kill(-mm.child.pid, 'SIGTERM'); } catch {}
+  for (const p of pids) { try { process.kill(p, 'SIGTERM'); } catch {} }
+}
+/** Starts MMapper on a private copy of the owner's settings and map, waits for its port and moves its window away. */
+async function startMmapper() {
+  const listening = () => { try { return execFileSync('ss', ['-ltnH', `sport = :${MM_PORT}`], { encoding: 'utf8' }).trim().length > 0; } catch { return false; } };
+  if (listening()) throw new Error(`port ${MM_PORT} is taken already`);
+  mm.dir = path.join(tmp, 'mmapper'); // the sandbox's XDG_CONFIG_HOME: QSettings reads <dir>/MUME/MMapper2.conf
+  const conf = path.join(mm.dir, 'MUME', 'MMapper2.conf');
+  fs.mkdirSync(path.dirname(conf), { recursive: true });
+  const src = process.env.WC_MMAPPER_CONF ?? path.join(os.homedir(), '.var/app/org.mume.MMapper/config/MUME/MMapper2.conf');
+  let ini = fs.existsSync(src) ? fs.readFileSync(src, 'utf8') : '';
+  const mapSrc = process.env.WC_MMAPPER_MAP ?? iniGet(ini, 'Auto load world', 'File name');
+  let map = '';
+  if (mapSrc && fs.existsSync(mapSrc)) {
+    map = path.join(mm.dir, path.basename(mapSrc));
+    fs.copyFileSync(mapSrc, map);
+    mm.map = `${path.basename(mapSrc)} ${fs.statSync(map).size} bytes`;
+  }
+  for (const [g, k, v] of [
+    ['Connection', 'Server name', '127.0.0.1'],
+    ['Connection', 'Remote port number', MM_TLS_PORT],
+    ['Connection', 'Local port number', MM_PORT],
+    ['Connection', 'Proxy listens on any interface', 'false'],
+    ['Account', 'account name', null],
+    ['Account', 'account password', null],
+    ['Account', 'remember login', 'false'],
+    ['Auto load world', 'Auto load', map ? 'true' : 'false'],
+    ['Auto load world', 'File name', map || null],
+    ['Auto load world', 'Last map load directory', mm.dir],
+    ['Auto log', 'Auto log', 'false'],
+    ['General', 'Check for update', 'false'],
+    ['General', 'Run first time', 'false'],
+    ['Audio', 'Music volume', 0],
+    ['Audio', 'Sound volume', 0],
+  ]) ini = iniSet(ini, g, k, v);
+  fs.writeFileSync(conf, ini);
+  try { mm.version = /Version:\s*(\S+)/.exec(execFileSync('flatpak', ['info', 'org.mume.MMapper'], { encoding: 'utf8' }))?.[1] ?? 'v?'; } catch {}
+  let here = null;
+  try { here = JSON.parse(hypr('activeworkspace', '-j')).id; } catch {}
+  mm.log = path.join(tmp, 'mmapper.log');
+  const fd = fs.openSync(mm.log, 'w');
+  // The sandbox sees its own ~/.var/app directory and Documents only: the private directory is let in for this run,
+  // and the shell inside points Qt's settings at it. WC_MMAPPER_DIR in the environment is how this run's processes are told apart.
+  mm.child = spawn('flatpak', ['run', '--die-with-parent', `--filesystem=${mm.dir}`, `--env=WC_MMAPPER_DIR=${mm.dir}`, '--command=sh', 'org.mume.MMapper', '-c', 'XDG_CONFIG_HOME="$WC_MMAPPER_DIR" exec mmapper'], { env: process.env, stdio: ['ignore', fd, fd], detached: true });
+  fs.closeSync(fd);
+  for (let i = 0; i < 150 && !listening(); i++) await sleep(200);
+  if (!listening()) throw new Error(`MMapper does not listen on ${MM_PORT} after 30 s (${mm.log})`);
+  mm.here = here;
+  for (let i = 0; i < 40 && !mmWindows().length; i++) await sleep(250);
+  await hideMmapper();
+}
+/**
+ * MMapper's windows away from the measured client: each is sent to workspace MM_WS by its address, the focus
+ * staying where it is (`window` and `follow = false` tried by hand on this Hyprland, 0.57.2, 2026-12-05).
+ * MMapper maps its window again while it starts (it comes back on the active workspace), so this goes on until
+ * three looks in a row find nothing to move, and is done again once the client is connected.
+ */
+async function hideMmapper() {
+  const here = mm.here;
+  if (here === null || here === undefined || here === MM_WS) return;
+  try {
+    for (let i = 0, calm = 0; i < 30 && calm < 3; i++) {
+      const left = mmWindows().filter((c) => c.workspace?.id !== MM_WS);
+      calm = left.length ? 0 : calm + 1;
+      for (const c of left) mm.hypr.push(`${c.address} -> ${MM_WS}: ${hypr('dispatch', `hl.dsp.window.move({ workspace = ${MM_WS}, window = "address:${c.address}", follow = false })`).trim()}`);
+      await sleep(400);
+    }
+    if (JSON.parse(hypr('activeworkspace', '-j')).id !== here) hypr('dispatch', `hl.dsp.focus({ workspace = ${here} })`);
+  } catch (e) { mm.hypr.push(String(e).slice(0, 120)); }
+}
+
 // ---------------------------------------------------------------- the server
 
 let isWs = false;
@@ -110,14 +364,28 @@ let write = null; // (Buffer) => void, once a client is connected
 let connected;
 const whenConnected = new Promise((r) => (connected = r));
 
-const tcp = net.createServer((s) => {
+const onTcp = (s) => {
   s.setNoDelay(true);
-  s.on('data', () => { const f = onCommand; onCommand = null; f?.(); });
+  s.on('data', MM ? fromMmapper(s) : () => { const f = onCommand; onCommand = null; f?.(); });
   s.on('error', () => {});
+  if (MM) s.write(Buffer.from([IAC, 251, 201])); // WILL GMCP, as MUME offers it
   s.write(Buffer.concat([Buffer.from('Welcome to the bench.\r\n'), PROMPT]));
   write = (b) => s.write(b);
   connected();
-});
+};
+const tcp = net.createServer(onTcp);
+// MMapper 26.06 connects to MUME with TLS and has no plain fallback that works here (a TLS hello left
+// unanswered or closed ends in "Unable to connect to MUME" after 5 s), as in real play, where MMapper <-> mume.org
+// is TLS. So for MMapper the same server also listens with TLS, with a certificate made for the run; MMapper
+// warns its client that it is self-signed and goes on.
+let tlsServer = null;
+if (MM) {
+  const key = path.join(tmp, 'tls-key.pem'), cert = path.join(tmp, 'tls-cert.pem');
+  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '2', '-subj', '/CN=wc-commit-bench'], { stdio: 'ignore' });
+  tlsServer = tls.createServer({ key: fs.readFileSync(key), cert: fs.readFileSync(cert) }, onTcp);
+  tlsServer.on('tlsClientError', () => {});
+  tlsServer.listen(MM_TLS_PORT, '127.0.0.1');
+}
 tcp.listen(TCP_PORT, '127.0.0.1');
 
 const GUID = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -209,7 +477,8 @@ function marionette() {
 async function startClient() {
   if (mode === 'kitty' || mode === 'tmux') {
     const tin = path.join(tmp, 'bench.tin');
-    fs.writeFileSync(tin, `#ses bench 127.0.0.1 ${TCP_PORT}\n`);
+    // WC_TTLOG=<file> (a check, not for measured runs): tt++ logs what it receives.
+    fs.writeFileSync(tin, `#ses bench 127.0.0.1 ${CLIENT_PORT}\n${process.env.WC_TTLOG ? `#log overwrite ${process.env.WC_TTLOG}\n` : ''}`);
     const inner = mode === 'tmux' ? ['tmux', '-L', 'wcbench', 'new-session', `tt++ ${tin}`] : ['tt++', tin];
     const rc = path.join(tmp, 'kitty.sock');
     child = spawn('kitty', ['--title', 'wc-commit-bench', '-o', 'confirm_os_window_close=0', '-o', 'allow_remote_control=yes', '--listen-on', `unix:${rc}`, ...inner], { env, stdio: ['ignore', 'ignore', logFd] });
@@ -236,7 +505,7 @@ async function startClient() {
     fs.mkdirSync(prof, { recursive: true });
     const qs = (t) => { const b = Buffer.alloc(4 + t.length * 2); b.writeUInt32BE(t.length * 2, 0); for (let i = 0; i < t.length; i++) b.writeUInt16BE(t.charCodeAt(i), 4 + i * 2); return b; };
     fs.writeFileSync(path.join(prof, 'url'), qs('127.0.0.1'));
-    fs.writeFileSync(path.join(prof, 'port'), qs(String(TCP_PORT)));
+    fs.writeFileSync(path.join(prof, 'port'), qs(String(CLIENT_PORT)));
     fs.writeFileSync(path.join(prof, 'autologin'), qs('2'));
     const menv = { ...env, MUDLET_BENCH_HOME: home };
     child = spawn('sh', ['-c', `Xwayland :77 -geometry ${process.env.WC_XGEOM ?? '3000x1900'} -noreset & sleep 2; HOME=$MUDLET_BENCH_HOME XDG_CONFIG_HOME=$MUDLET_BENCH_HOME/.config XDG_DATA_HOME=$MUDLET_BENCH_HOME/.local/share XDG_CACHE_HOME=$MUDLET_BENCH_HOME/.cache DISPLAY=:77 WAYLAND_DISPLAY= QT_QPA_PLATFORM=xcb "${process.env.MUDLET}" --profile bench >/dev/null 2>&1; wait`], { env: menv, stdio: ['ignore', 'ignore', logFd], detached: true });
@@ -392,11 +661,14 @@ function cpuTree(pid) {
   }
   return sum;
 }
-const cost = () => ({ t: clock(), e: energy(), cpu: child ? cpuTree(child.pid) : NaN });
+/** CPU seconds of the given processes (this run's MMapper). */
+const cpuOf = (pids) => pids.reduce((sum, p) => { try { const st = fs.readFileSync(`/proc/${p}/stat`, 'utf8'); const f = st.slice(st.lastIndexOf(')') + 2).split(' '); return sum + (Number(f[11]) + Number(f[12])) / 100; } catch { return sum; } }, 0);
+const cost = () => ({ t: clock(), e: energy(), cpu: child ? cpuTree(child.pid) : NaN, ...(MM ? { mm: cpuOf(mmPids()) } : {}) });
 const costs = {}; // phase -> [start, end]
 
 // ------------------------------------------------------------------- the run
 
+if (MM) await startMmapper().catch(async (e) => { console.error(`mmapper: ${e.message}`); finish(1); await sleep(1000); });
 await startClient();
 const timeout = setTimeout(() => {
   console.error('no client connected within 60 s');
@@ -404,10 +676,12 @@ const timeout = setTimeout(() => {
 }, 60_000);
 await whenConnected;
 clearTimeout(timeout);
+if (MM) { await sleep(1000); await hideMmapper(); }
 await sleep(WARM * 1000);
 const info = startClient.info ? await startClient.info().catch((e) => ({ error: String(e) })) : null;
 const verifyRun = async () => (startClient.verify ? (await startClient.verify().catch((e) => ({ error: String(e) }))) ?? null : null);
 const verify = await verifyRun();
+if (MM) { mm.windows = mmWindowState(); mm.mapState = mmMapState(); }
 
 if (PREFILL > 0) {
   for (let i = 0; i < PREFILL; i += 500) {
@@ -437,7 +711,7 @@ const PAUSE = Number(process.env.WC_PAUSE ?? 0), SPELLS = Number(process.env.WC_
 costs.sends = [cost()];
 const sends = [];
 const injects = []; // loop mode: [inject, command on the wire]
-const reply = (k) => Buffer.concat([...(GMCP && isWs ? [GMCP(k)] : []), Buffer.from(`${LOOP ? '' : 'l\r\n'}${lookReply(k)}\r\n`), PROMPT]);
+const reply = (k) => (ROOMS ? roomReply(k, MM && mm.xml, MM && mm.gmcp) : Buffer.concat([...(GMCP && isWs ? [GMCP(k)] : []), Buffer.from(`${LOOP ? '' : 'l\r\n'}${lookReply(k)}\r\n`), MM && mm.xml ? PROMPT_XML : PROMPT]));
 for (let k = 1; k <= N; k++) {
   const body = reply(k);
   if (LOOP) {
@@ -477,11 +751,13 @@ if (process.env.WC_IDLE) {
 }
 const evalEnd = startClient.evalEnd ? await startClient.evalEnd().catch((e) => String(e)) : undefined;
 const verifyEnd = await verifyRun();
+if (MM) mm.windowsEnd = mmWindowState();
 const marks = startClient.marks ? await startClient.marks().catch(() => null) : null;
 const profiled = startClient.profile ? await startClient.profile().catch((e) => `error: ${e}`) : undefined;
 finish(0);
 
 function finish(code) {
+  stopMmapper();
   try {
     if (mode === 'tmux') spawn('tmux', ['-L', 'wcbench', 'kill-server']);
     if (mode === 'mudlet') process.kill(-child.pid, 'SIGTERM');
@@ -490,6 +766,7 @@ function finish(code) {
   fs.closeSync(logFd);
   if (code === 0) report();
   tcp.close();
+  tlsServer?.close();
   ws.close();
   setTimeout(() => process.exit(code), 300);
 }
@@ -567,7 +844,9 @@ function report() {
   const hist = {};
   for (const n of count) hist[n] = (hist[n] ?? 0) + 1;
   const power = fs.readdirSync('/sys/class/power_supply').filter((d) => d.startsWith('BAT')).map((d) => fs.readFileSync(`/sys/class/power_supply/${d}/status`, 'utf8').trim()).join(',');
-  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}  battery ${power}${process.env.WC_VERIFY ? `  verify=${JSON.stringify(verify)}` : ''}  ${info ? JSON.stringify(info) : ''}`);
+  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}${ROOMTEXT ? ' roomtext' : ''}${MM ? `  mmapper ${mm.version} on (port ${MM_PORT}${MM_ROOMS ? ', rooms' : ''}; ${mm.windows}${mm.windowsEnd && mm.windowsEnd !== mm.windows ? `, at the end: ${mm.windowsEnd}` : ''}; map ${mm.map}, loaded: ${mm.mapState}; xml ${mm.xml ? 'on' : 'off'}, gmcp ${mm.gmcp ? 'on' : 'off'})` : ''}  battery ${power}${process.env.WC_VERIFY ? `  verify=${JSON.stringify(verify)}` : ''}  ${info ? JSON.stringify(info) : ''}`);
+  if (MM) console.log(`  mmapper: window moves [${mm.hypr.join(' | ')}]`);
+  if (MM) console.log(`  mmapper -> server: telnet [${mm.telnet.join(', ')}]  gmcp [${mm.packages.join(', ')}]  lines ${mm.lines}, not the command: ${JSON.stringify(mm.other)}`);
   console.log(`  surfaces (commits in the run): ${[...bySurface.entries()].map(([s, n]) => `#${s}:${n}`).join(' ')}  sends with no commit: ${none}`);
   if (marks) {
     row('send -> message handled', toMsg);
@@ -596,14 +875,15 @@ function report() {
     const s = (b.t - a.t) / 1000;
     const w = (k) => ((b.e[k] - a.e[k]) / s).toFixed(2);
     const pics = commits.filter((c) => c[1] === main && c[0] >= a.t && c[0] < b.t).length / s;
-    console.log(`  cost ${phase.padEnd(5)} ${s.toFixed(0)} s: package ${w('package')} W  cores ${w('cores')} W  graphics ${w('graphics')} W  psys ${w('psys')} W  client CPU ${(((b.cpu - a.cpu) / s) * 100).toFixed(1)} %  pictures ${pics.toFixed(1)}/s`);
+    console.log(`  cost ${phase.padEnd(5)} ${s.toFixed(0)} s: package ${w('package')} W  cores ${w('cores')} W  graphics ${w('graphics')} W  psys ${w('psys')} W  client CPU ${(((b.cpu - a.cpu) / s) * 100).toFixed(1)} %${MM ? `  mmapper CPU ${(((b.mm - a.mm) / s) * 100).toFixed(1)} %` : ''}  pictures ${pics.toFixed(1)}/s`);
   }
   console.log(`  damage: ${[...damage.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([d, n]) => `[${d}]×${n}`).join('  ')}`);
   if (process.env.WC_VERIFY) console.log(`  verify(end)=${JSON.stringify(verifyEnd)}`);
   if (process.env.WC_PRE) console.log(`  pre=${JSON.stringify(startClient.pre ?? null)}`);
   if (process.env.WC_PROFILE) console.log(`  profile: ${profiled ?? 'none (firefox only)'}${profiled === 'ok' ? `, ${fs.statSync(process.env.WC_PROFILE).size} bytes in ${process.env.WC_PROFILE}` : ''}`);
   if (evalEnd !== undefined) console.log(typeof evalEnd === 'string' ? evalEnd : JSON.stringify(evalEnd, null, 1));
-  if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ mode, sends, commits: ct, main, all: all.filter((c) => c[0] >= sends[0] - 1000 && c[0] <= end), dones, marks, midnight, injects, enter: report.enter, first, keys, info, verify, verifyEnd, pre: startClient.pre, costs, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('WC_'))) }));
+  if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ mode, sends, commits: ct, main, all: all.filter((c) => c[0] >= sends[0] - 1000 && c[0] <= end), dones, marks, midnight, injects, enter: report.enter, first, keys, info, verify, verifyEnd, pre: startClient.pre, costs, ...(MM ? { mmapper: { ...mm, child: undefined } } : {}), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('WC_'))) }));
   if (process.env.WC_DUMP) { try { execFileSync('sh', ['-c', `gzip -c "${logPath}" > "${process.env.WC_DUMP.replace(/\.json$/, '')}.wayland.log.gz"`]); } catch {} }
+  if (MM && process.env.WC_DUMP) { try { fs.copyFileSync(mm.log, `${process.env.WC_DUMP.replace(/\.json$/, '')}.mmapper.log`); } catch {} }
   void (0);
 }

@@ -496,6 +496,35 @@ none invalid, all on workspace 9, the owner's Firefox closed.
     The power profile (`performance`) is the obvious thing to measure;
     M9 does.
 
+### M8, 2026-12-05: tt++ and Mudlet through MMapper (the owner's question)
+
+Nearly every player of the terminal clients plays through MMapper as a
+local proxy. The bench now puts MMapper 26.06.0 (the installed flatpak, a
+private copy of the owner's config and map, 30 074 rooms loaded) between
+the client and the fake MUME: client → 127.0.0.1:4703 → MMapper → TLS →
+the server. Two variants: the same plain text as the direct runs
+(`mmapper`), and each reply as a room in MUME's XML with `Event.Moved`,
+`Room.Info` and `Char.Vitals`, an adjacent step each time, so MMapper
+parses a room and moves its map (`mmapper rooms`; its control with the
+same visible text sent plain is `direct rooms`). Smoke runs showed the map
+following (MMapper's own `Exits(emulated)` line changes per room).
+
+To keep in mind when reading:
+- MMapper's window is on a hidden workspace: its map view is not
+  composited. That is MMapper's favourable case; beside the client its
+  redraw would compete.
+- MMapper 26.06 always speaks TLS to the server, so the MMapper leg
+  carries TLS on loopback and the direct runs do not. Real play has TLS
+  on both (or WebSocket TLS for the browser).
+- Through MMapper the client receives one more line per room (the
+  emulated exits).
+- In the command scene with rooms the user typed `l` and the server
+  answers with a step.
+
+**Predictions:** reply → picture through MMapper, plain: 0.3–1.5 ms later
+in the median for both clients, the slow tenth 1–3 ms later; with rooms
+1–3 ms later in the median. Key → command at the server: 0.3–1 ms later.
+
 ## Dead ends (do not try again)
 
 | What | Numbers | Why it is closed |

@@ -32,6 +32,8 @@ bad_state() {
   local why=
   case "$(bat)" in *Discharging*) why="on battery";; esac
   [ "$(locked)" = no ] || why="${why:+$why, }screen locked (LockedHint=$(locked))"
+  # Inside a series the bench's workspace must stay the active one (somebody at the keyboard moves it).
+  [ -z "$DESK" ] || [ "$(workspace)" = "$BENCH_WS" ] || why="${why:+$why, }workspace $(workspace) is active, not $BENCH_WS"
   echo "$why"
 }
 # The pid listening on $PORT, empty when the port is free.
@@ -84,7 +86,7 @@ pre_script() {
   echo "return new Promise((res, rej) => { const o = indexedDB.open('webcockpit'); o.onerror = () => rej(o.error); o.onsuccess = () => { const db = o.result; const tx = db.transaction('settings', 'readwrite'); tx.objectStore('settings').put($rec, 'main'); tx.oncomplete = () => { db.close(); res('settings stored'); }; tx.onerror = () => rej(tx.error); }; });"
 }
 # WC_VERIFY: what the page shows of the settings (blink, weather, the panes with a width).
-VERIFY_PAGE='return { blink: document.documentElement.dataset.cursorBlink ?? null, weather: document.querySelector(".wc-cockpit")?.hasAttribute("data-weather") ?? null, weatherLayers: document.querySelectorAll(".wc-weather-layer:not([hidden])").length, panes: [...document.querySelectorAll(".wc-pane")].filter((p) => p.offsetWidth > 0).map((p) => p.className.replace(/wc-pane-?/g, "").trim()).join(","), trial: window.__wcTrial ? { flags: window.__wcTrial.flags, mapPosts: window.__wcTrial.mapPosts, mapFrames: window.__wcTrial.mapFrames, mapRenderRequests: window.__wcTrial.mapRenderRequests, outFlushes: window.__wcTrial.outFlushes, mapBitmaps: window.__wcTrial.mapBitmaps ?? null, mapPx: (() => { try { const c = document.querySelector("canvas.wc-map-canvas"); const x = c.getContext("2d"); if (!x) return null; const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; const seen = new Set(); for (let i = 0; i < d.length; i += 4 * 97) { if (d[i + 3]) n++; seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); } return { w: c.width, h: c.height, cssW: c.clientWidth, drawn: n, colours: seen.size }; } catch (e) { return String(e).slice(0, 40); } })() } : null }'
+VERIFY_PAGE='return { blink: document.documentElement.dataset.cursorBlink ?? null, weather: document.querySelector(".wc-cockpit")?.hasAttribute("data-weather") ?? null, weatherLayers: document.querySelectorAll(".wc-weather-layer:not([hidden])").length, panes: [...document.querySelectorAll(".wc-pane")].filter((p) => p.offsetWidth > 0).map((p) => p.className.replace(/wc-pane-?/g, "").trim()).join(","), trial: window.__wcTrial ? { flags: window.__wcTrial.flags, mapPosts: window.__wcTrial.mapPosts, mapFrames: window.__wcTrial.mapFrames, mapRenderRequests: window.__wcTrial.mapRenderRequests, outFlushes: window.__wcTrial.outFlushes, mapBitmaps: window.__wcTrial.mapBitmaps ?? null } : null, mapPx: (() => { try { const c = document.querySelector("canvas.wc-map-canvas"); const x = c.getContext("2d"); if (!x) return null; const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; const seen = new Set(); for (let i = 0; i < d.length; i += 4 * 97) { if (d[i + 3]) n++; seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); } return { w: c.width, h: c.height, cssW: c.clientWidth, drawn: n, colours: seen.size }; } catch (e) { return String(e).slice(0, 40); } })() }'
 
 # ------------------------------------------------------------------- the runs
 
@@ -93,17 +95,21 @@ cfg() {
   P='{}'
   case $1 in
     kitty) M=kitty;;
+    mudlet) M=mudlet;;
     firefox) M=firefox;;
     chromium) M=chromium;;
     firefox0) M=firefox; P='{"layout.frame_rate":0}';;
     *) echo "unknown config $1" >&2; return 1;;
   esac
 }
+# True when the client is a page (settings, pane state and WC_VERIFY apply); kitty and mudlet are not.
+is_page() { [ "$M" = firefox ] || [ "$M" = chromium ]; }
 # plan <label> <config> <pane state | -> <sends> [KEY=VALUE ...]
 plan() { PLAN+=("$(printf '%s\t' "$@")"); }
 # Seconds one run takes: start 8, the warm-up, a send every 0.45 s, the end and the pause 8.
 run_seconds() { echo $((8 + WARM + $1 * 45 / 100 + 8)); }
-plan_seconds() { local t=0 e f; for e in "${PLAN[@]}"; do IFS=$'\t' read -r -a f <<< "$e"; t=$((t + $(run_seconds "${f[3]}"))); done; echo "$t"; }
+# Mudlet's start (its Xwayland, then 9 s) adds 11 s, MMapper's (start, window away, again after the connect) 8 s.
+plan_seconds() { local t=0 e f; for e in "${PLAN[@]}"; do IFS=$'\t' read -r -a f <<< "$e"; t=$((t + $(run_seconds "${f[3]}"))); [ "${f[1]}" != mudlet ] || t=$((t + 11)); case "$e" in *$'\t'WC_MMAPPER=1$'\t'*) t=$((t + 8));; esac; done; echo "$t"; }
 
 # run <label> <config> <pane state | -> <sends> [KEY=VALUE ...]: one bench run, its output to $OUT.
 run() {
@@ -117,23 +123,33 @@ run() {
     export WC_PREFS="$P" WC_DUMP="$DUMPS/$name.json"
     # WC_BLINK=on: the caret's blink stays on (the page is quiet but for the caret).
     case " $* " in *" WC_BLINK=on "*) export WC_BLINK=on;; esac
-    if [ "$M" != kitty ]; then
+    if is_page; then
       export WC_VERIFY="$VERIFY_PAGE"
       if [ "$st" != - ]; then WC_PRE=$(pre_script "$(state_filter "$st")") || exit 1; export WC_PRE; fi
     fi
     for kv in "$@"; do export "$kv"; done
     # WC_TRIAL=flag,flag: the trial build's switches (localStorage 'wc-trial'), set before the page is loaded again.
-    if [ "$M" != kitty ] && [ -n "$WC_TRIAL" ]; then export WC_PRE="localStorage.setItem('wc-trial', '$WC_TRIAL'); ${WC_PRE:-return 'trial set'}"; fi
+    if is_page && [ -n "$WC_TRIAL" ]; then export WC_PRE="localStorage.setItem('wc-trial', '$WC_TRIAL'); ${WC_PRE:-return 'trial set'}"; fi
     timeout 600 node "$BENCH" "$M" "$n" 0 "$WARM" 2>&1
   ) | sed 's/   log:.*//' > "$log"
   cat "$log" >> "$OUT"
-  if [ "$M" != kitty ] && [ "$st" != - ]; then
+  if is_page && [ "$st" != - ]; then
     local blink=off; case " $* " in *" WC_BLINK=on "*) blink=on;; esac
     grep -q "\"panes\":\"$(state_panes "$st")\",\"blink\":\"$blink\"" "$log" || echo "# INVALID: the page does not show the pane state $st (panes \"$(state_panes "$st")\", blink off)" >> "$OUT"
   fi
+  # Through MMapper: the header must show it, and its window must have been off the bench's workspace.
+  case " $* " in *" WC_MMAPPER=1 "*)
+    grep -q "mmapper v[^ ]* on (" "$log" || echo "# INVALID: no MMapper in the run's header" >> "$OUT"
+    ! grep -q "window NOT hidden" "$log" || echo "# INVALID: MMapper's window was on the bench's workspace" >> "$OUT"
+    grep -q "loaded: FAILED" "$log" && echo "# NOTE: MMapper did not load its map" >> "$OUT";;
+  esac
   bad=$(bad_state); [ -z "$bad" ] || echo "# INVALID: $bad at the end of the run" >> "$OUT"
   # A client the bench left behind (a timeout): only processes that hold this series' scratch directory.
   pkill -f -- "$WC_TMP/commit-bench-" 2>/dev/null
+  [ "$M" != mudlet ] || pkill -f "[X]wayland :77" 2>/dev/null
+  # An MMapper the bench left behind: only one whose private directory is in this series' scratch directory.
+  # (Never `flatpak kill org.mume.MMapper`: that would take the owner's own MMapper too.)
+  local p; for p in $(grep -lsa "WC_MMAPPER_DIR=$WC_TMP/commit-bench-" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3); do kill "$p" 2>/dev/null; done
   rm -rf "$WC_TMP"/commit-bench-*
   sleep 4
 }
@@ -145,7 +161,12 @@ series_init() {
   BLOCK=$1 DIST=$2
   DUMPS=$S93/$BLOCK OUT=$S93/$BLOCK.txt
   export WC_TMP=$S93/tmp CHROMIUM=${CHROMIUM:-/usr/bin/chromium} WC_URL=http://localhost:$PORT/
+  # Mudlet (README §5): its unpacked release build, in an Xwayland of its own; keys through XTEST, the window made to fill the root.
+  local L=$HOME/.cache/webcockpit-latency
+  export MUDLET=${MUDLET:-$L/mudlet-5.1.2/AppRun} WC_XKEYS=${WC_XKEYS:-$L/xkeys} WC_XFIT=${WC_XFIT:-$L/xfit} WC_XGEOM=${WC_XGEOM:-3440x2080}
 }
+# True when a planned run has the given config (field 2) or KEY=VALUE.
+plan_has() { local e; for e in "${PLAN[@]}"; do case "$e" in *$'\t'"$1"$'\t'*) return 0;; esac; done; return 1; }
 
 cleanup() {
   trap - EXIT INT TERM
@@ -163,7 +184,7 @@ series_run() {
   echo "$BLOCK: ${#PLAN[@]} runs, about $((total / 60)) min ($(date +%T) -> $(date -d "+$total seconds" +%T)); results $OUT, dumps $DUMPS/"
   if [ -n "$DRY" ]; then
     local e f
-    for e in "${PLAN[@]}"; do IFS=$'\t' read -r -a f <<< "$e"; cfg "${f[1]}"; printf '  %-34s %-8s prefs %-24s panes %-22s sends %s  %s\n' "${f[0]}" "$M" "$P" "$([ "${f[2]}" = - ] || [ "$M" = kitty ] && echo - || echo "\"$(state_panes "${f[2]}")\"")" "${f[3]}" "${f[*]:4}"; done
+    for e in "${PLAN[@]}"; do IFS=$'\t' read -r -a f <<< "$e"; cfg "${f[1]}"; printf '  %-34s %-8s prefs %-24s panes %-22s sends %s  %s\n' "${f[0]}" "$M" "$P" "$([ "${f[2]}" = - ] || ! is_page && echo - || echo "\"$(state_panes "${f[2]}")\"")" "${f[3]}" "${f[*]:4}"; done
     return 0
   fi
   # Preconditions: mains, unlocked, the port free or already our preview, the build and the tools there.
@@ -171,6 +192,14 @@ series_run() {
   [ -z "$bad" ] || { echo "ABORT: $bad. The series needs mains power and an unlocked session." >&2; exit 1; }
   [ -f "$DIST/index.html" ] || { echo "ABORT: no build in $DIST (npx vite build --outDir $DIST)" >&2; exit 1; }
   for t in jq brightnessctl hyprctl systemd-inhibit ss shuf; do command -v $t >/dev/null || { echo "ABORT: $t is missing" >&2; exit 1; }; done
+  if plan_has mudlet; then
+    for t in "$MUDLET" "$WC_XKEYS" "$WC_XFIT"; do [ -x "$t" ] || { echo "ABORT: $t is missing (Mudlet's build and the X helpers, README §5)" >&2; exit 1; }; done
+    command -v Xwayland >/dev/null || { echo "ABORT: Xwayland is missing" >&2; exit 1; }
+  fi
+  if plan_has WC_MMAPPER=1; then
+    flatpak info org.mume.MMapper >/dev/null 2>&1 || { echo "ABORT: the flatpak org.mume.MMapper is missing" >&2; exit 1; }
+    [ -z "$(ss -ltnH 'sport = :4703')" ] || { echo "ABORT: port 4703 (the bench's MMapper) is taken" >&2; exit 1; }
+  fi
   if [ -n "$(port_pid)" ] && ! port_is_ours; then echo "ABORT: port $PORT is taken by pid $(port_pid), not a vite preview of $DIST" >&2; exit 1; fi
   mkdir -p "$DUMPS" "$WC_TMP"
   defaults_json > /dev/null || exit 1
@@ -189,7 +218,7 @@ series_run() {
   brightnessctl set $BRIGHT >/dev/null 2>&1
   WS_SAVED=$(workspace)
   hyprctl dispatch "hl.dsp.focus({ workspace = $BENCH_WS })" >/dev/null
-  echo "# $BLOCK start $(date)  $(firefox --version) / $(chromium --version) / $(kitty --version | cut -c1-12) / build $DIST ($(cd "$REPO" && git rev-parse --short HEAD)) / warm $WARM s" > "$OUT"
+  echo "# $BLOCK start $(date)  $(firefox --version) / $(chromium --version) / $(kitty --version | cut -c1-12) / build $DIST ($(cd "$REPO" && git rev-parse --short HEAD)) / warm $WARM s${SERIES_NOTE:+ / $SERIES_NOTE}" > "$OUT"
   local e f i=0
   for e in "${PLAN[@]}"; do
     IFS=$'\t' read -r -a f <<< "$e"
