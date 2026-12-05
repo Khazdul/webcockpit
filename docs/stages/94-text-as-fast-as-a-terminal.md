@@ -970,8 +970,59 @@ Trial build `trial/94` 456753b8.
 - [x] The report's Firefox weather rows corrected (rule W); the built
       client's own figures have not moved, so no new final series
 
+## Where the text stands after this stage
+
+Profile `balanced`, median ms, by the corrected rules. tt++ through
+MMapper: text 7.8, after a command 8.4, a room 11–12.
+
+| scene | Firefox | `frame_rate` 0 | Chromium |
+|---|---|---|---|
+| text, unprompted, weather off | 12 | 12 | 14.5 |
+| text, unprompted, weather on (the default) | 21–24 | 20 | 13–16 |
+| room, unprompted, weather off | 12.7 | 13 | 15 |
+| typed command, weather off | 24–25 | 13 | 22 |
+| macro key, weather off | 23 | 13.5 | 21.5 |
+
+Nothing built in this stage moves these (the one thing built is for a
+page at rest). What would, and what each costs:
+
+| lever | gives | costs | state |
+|---|---|---|---|
+| the laptop's `performance` profile | every scene: Firefox text 12 → 5.9, Chromium 14.5 → 8.8 | 1–2.5 W | the player's own setting; a line in the help |
+| busy from a key until 0.3 s after it | macro key and typed command: `frame_rate` 0 13 → 7, Chromium 22 → 12, Firefox typed 25 → 14 | about 3 J a command | owner's decision |
+| the echo painted with the reply | Firefox macro key 23 → 12.8 (with the burst 7) | the echo is not seen until the reply (250 ms at most) | owner's decision |
+| a worker half busy all the time | unprompted text: Firefox 12 → 6.3, Chromium 14.5 → 9.3 | about 10 W while the page is open | owner's decision |
+| the weather off | default Firefox 21–24 → 12 | no weather | a setting today |
+| the weather's frames through the page | default Firefox 21–24 → 15 on a quiet sky | +10 W on a busy sky as tried | not ready (M20a) |
+| own layers in Chromium | 1 ms, slow tenth 2–4 | pixels change (not looked at) | owner's decision after a look |
+
 ## Test guide (owner)
 
-Written when something has been built.
+One thing was built, and it has nothing to see: in Chromium the hidden
+text caret of the command line no longer blinks (ADR 0193).
+
+1. Open the client in Chromium, connect or use `?replay`, type and
+   edit a command: the caret (ours) looks and moves as before, in
+   every caret style you use, and on the phone layout.
+2. Firefox is unchanged (it does not know the rule).
+
+To feel the levers before deciding (nothing here is built):
+
+3. `powerprofilesctl set performance`, play a while in Firefox, then
+   `powerprofilesctl set balanced`. This is the largest gain there is
+   and the cheapest. Is the difference one you notice?
+4. Settings → weather off, in default Firefox: this is 10 ms of every
+   line today. Do you notice it?
+
+Feedback wanted: the decisions in "Feedback" below.
 
 ## Feedback
+
+Decisions asked of the owner, 2026-12-06 (answers go here):
+
+1. A "performance mode" in Settings: build it, and with what in it
+   (the burst after a key; the deferred echo; the all-the-time worker)?
+2. The weather: is the next stage the weather without placeholder
+   canvases (lead 24)?
+3. Chromium's own layers: look at the pixel change and build, or drop?
+
