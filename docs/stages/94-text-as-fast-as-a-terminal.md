@@ -618,6 +618,66 @@ kernel drops the bound when the file is closed.
   and a slow tenth over 20 (the sky's pictures); with `wx-cap:0.2` too
   6–7 / 10.
 
+### Chromium: one reply traced (lead 6), 2026-12-05
+
+A separate agent recorded Chrome traces over the sends (the bench's new
+`WC_TRACE`; four traces of 39 replies; `s94/crtrace/`, `crtrace2/`;
+scripts in `review/scripts/cr/`). Tracing adds about 3 ms, so the
+budget is for proportions. Unprompted text, median / slow tenth ms:
+reply → the renderer's main thread 1.0 / 1.7; the page's message task
+1.35 / 2.5; → BeginMainFrame 0.4 / 1.3; → the output written 5.3 / 7.5
+(three rAF callbacks, the flush forcing style 0.75 and layout 2.8 /
+4.3 at `scrollTop = scrollHeight`); → commit 2.1–2.7 / 4.1; compositor
+and raster 2.5; display compositor 0.6; waiting for the GPU process's
+main thread before the swap 1.2 / 6.7; swap → `wl_surface.commit` 1.0.
+
+- **Chromium starts a frame at once when idle** (35 of 39 replies; seen
+  in the trace). A reply waits for the 60 Hz tick only when the
+  renderer has already used a BeginFrame in the same 16.7 ms: 4 of 39,
+  5–12 ms. Causes seen: the native caret's blink, and a BeginFrame the
+  display compositor sends about 190 ms after each commit for timing.
+- **The rAF does not delay the write** (0.4 ms): stage 93's dead end
+  confirmed in the trace.
+- **After a typed command** two stages grow: the wait for the tick
+  (0.4 → 4.0 median, 15 in the slow tenth: the key, the echo and a
+  third, empty frame from a rAF asked in the `selectionchange` handler
+  come on consecutive ticks) and the GPU main thread before the swap
+  (1.2 → 5.5: one 3456 × 512 tile of the root layer costs 4.5–8.4 ms).
+- **The 1 × 18 px commit at rest** is Blink's own caret in the focused
+  input (transparent, but it still blinks every 600 ms, a full frame of
+  6 ms each time). About 3 % of replies wait a tick for it.
+- **Layout in the flush grows with the rows rendered** (0.3–0.6 ms at
+  250 objects, 5–7 at 850–900), not with the rows added; a
+  micro-benchmark points at the tail chunk's containment (4.2–5.9 ms as
+  now, 1.6–2.3 with none).
+- **Probes** (untraced, 60 sends, two runs, S2 at 3.8): unprompted
+  reference 14.6 / 20.2, 13.8 / 21.2; `will-change: transform` on the
+  Character card and the input slot 13.3 / 17.4, 13.0 / 16.2; with
+  `caret-animation: manual` too 13.4 / 16.5, 13.6 / 16.6; after a typed
+  command reference 23.5 / 38.6, 21.2 / 36.8, both rules **17.6 / 27.9,
+  17.5 / 28.0**. `caret-animation: manual` alone removes the caret's
+  commits (0 against 1.66 a second) with no latency effect shown.
+- **Only the browser can change:** the tick wait after a used
+  BeginFrame, the single GPU main thread, the IPC hops (1 ms in, 1 ms
+  out), a synchronous flush in the draw (0.55 ms).
+
+### M18, 2026-12-05: Chromium's four page-side candidates
+
+- **Trial flags:** `cr-layers` (own compositor layers for the Character
+  card and the input slot), `caret-manual`, `tail-open` (the output's
+  tail chunk without containment until it is sealed), `no-selraf` (no
+  second caret frame from `selectionchange` after Enter), `cr-all`.
+- **Block:** Chromium, unprompted and typed command, six states;
+  Firefox none and `cr-all` in both scenes and `tail-open` unprompted
+  (nothing may get slower there). Two rounds of 80.
+- **Predictions:** Chromium unprompted: `cr-layers` 13–13.5 / 16–18
+  (−1 / −4, as the probe); `caret-manual` no change in the typical;
+  `tail-open` 12–13 (−1.5 to −2.5); `no-selraf` no change; `cr-all`
+  11–12 / 15–16. Typed: `cr-layers` 17–19 / 28; `no-selraf` 20–22;
+  `tail-open` 20–21; `cr-all` 14–17 / 25. Firefox: `cr-all` within
+  0.5 ms of none in both scenes; `tail-open` 11–12 (its layout is not
+  known to grow the same way).
+
 ## Tasks
 
 - [x] Plan the blocks, write predictions (per block, in the log below)
