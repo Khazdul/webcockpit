@@ -496,6 +496,35 @@ none invalid, all on workspace 9, the owner's Firefox closed.
     The power profile (`performance`) is the obvious thing to measure;
     M9 does.
 
+### What paints on a page at rest (code survey, 2026-12-05 00:50; the owner's question)
+
+Any paint of the page puts Firefox's compositor on vsync for about 200 ms.
+On a default desktop page, with nobody typing and no text arriving, three
+things painted: the weather outdoors (3 frames a second on a settled
+clear day, 12–20 at night, 30–60 in rain and snow; it never idles
+outdoors), the caret's blink (2 a second) and the menu bar's day/night
+ring (1 a second, for an end that moves 0.1 px a second). In situations:
+the character card's stones while a spell counts down (1 a second), the
+Spells pane (off by default), the group pane's bars (a 0.4 s transition
+after every change, the fight card too), a blinking map mark (15 a
+second), the weather's body effect while resting (12 a second). The bench
+page had no synced clock and no countdowns, so none of this but the blink
+and the weather is in M1–M7. Shares of time on vsync are estimates from
+the code, not measured.
+
+### Built, 2026-12-05 02:08: ADR 0191 on `main`
+
+`feat/93-still-page` merged (2b854792): the caret does not blink by
+default and existing users are moved to off once (settings version 13;
+the owner's decision); the ring is written only when its end has moved
+half a px (7–20 writes a minute instead of 60 and 180 rewrites of
+unchanged values); the stones' bars move half a px at a time (a 2-minute
+timer 13 writes a minute instead of 60). Unit 6790 passed; 11 related e2e
+files 142 passed, 2 failed at first and passed alone; a new e2e test that
+a page at rest writes nothing but the ring's steps. Full e2e not run yet.
+Left for the owner: the group pane's bar transition (visible if removed).
+Production build for the report series: `dist-final`.
+
 ### M8, 2026-12-05: tt++ and Mudlet through MMapper (the owner's question)
 
 Nearly every player of the terminal clients plays through MMapper as a
