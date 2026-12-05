@@ -61,7 +61,15 @@ bad_state() {
 # The pid listening on $PORT, empty when the port is free.
 port_pid() { ss -ltnpH "sport = :$PORT" 2>/dev/null | grep -o 'pid=[0-9]*' | head -1 | cut -d= -f2; }
 # True when the listener on $PORT is a vite preview of $DIST.
-port_is_ours() { local p; p=$(port_pid); [ -n "$p" ] && tr '\0' ' ' < "/proc/$p/cmdline" | grep -q -- "preview --outDir $DIST "; }
+# NOISO=1: the preview sends no COOP/COEP (preview-noiso.config.mjs), so the page is not cross-origin isolated,
+# like the deployed site. A preview of the other kind on the port is not ours.
+NOISO_CONFIG=$REPO/notes/research/latency/preview-noiso.config.mjs
+port_is_ours() {
+  local p c; p=$(port_pid); [ -n "$p" ] || return 1
+  c=$(tr '\0' ' ' < "/proc/$p/cmdline")
+  echo "$c" | grep -q -- "preview --outDir $DIST " || return 1
+  if [ -n "$NOISO" ]; then echo "$c" | grep -q -- "--config $NOISO_CONFIG"; else ! echo "$c" | grep -q -- "--config "; fi
+}
 
 # ------------------------------------------------------------- the page state
 
@@ -130,7 +138,7 @@ macro_promise() {
   echo "new Promise((res, rej) => { const o = indexedDB.open('webcockpit'); o.onerror = () => rej(o.error); o.onsuccess = () => { const db = o.result; const tx = db.transaction('profiles', 'readwrite'); const st = tx.objectStore('profiles'); const g = st.get('default'); g.onsuccess = () => { const r = g.result; if (!r) { tx.abort(); rej(new Error('no default profile yet')); return; } if (!r.text.includes('#macro {Ctrl+Escape} {l}')) { r.text += '\\n#macro {Ctrl+Escape} {l}\\n'; r.modified = Date.now(); st.put(r); } }; tx.oncomplete = () => { db.close(); res('macro stored'); }; tx.onerror = () => rej(tx.error); }; })"
 }
 # WC_VERIFY: what the page shows of the settings (blink, weather, the panes with a width).
-VERIFY_PAGE='return { blink: document.documentElement.dataset.cursorBlink ?? null, weather: document.querySelector(".wc-cockpit")?.hasAttribute("data-weather") ?? null, weatherLayers: document.querySelectorAll(".wc-weather-layer:not([hidden])").length, panes: [...document.querySelectorAll(".wc-pane")].filter((p) => p.offsetWidth > 0).map((p) => p.className.replace(/wc-pane-?/g, "").trim()).join(","), trial: window.__wcTrial ? { flags: window.__wcTrial.flags, mapPosts: window.__wcTrial.mapPosts, mapFrames: window.__wcTrial.mapFrames, mapRenderRequests: window.__wcTrial.mapRenderRequests, outFlushes: window.__wcTrial.outFlushes, mapBitmaps: window.__wcTrial.mapBitmaps ?? null, awake: window.__wcTrial.awake ?? null, defer: window.__wcTrial.defer ?? null, wx: window.__wcTrial.wx ?? null, macroRuns: window.__wcTrial.macroRuns ?? null } : null, mapPx: (() => { try { const c = document.querySelector("canvas.wc-map-canvas"); const x = c.getContext("2d"); if (!x) return null; const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; const seen = new Set(); for (let i = 0; i < d.length; i += 4 * 97) { if (d[i + 3]) n++; seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); } return { w: c.width, h: c.height, cssW: c.clientWidth, drawn: n, colours: seen.size }; } catch (e) { return String(e).slice(0, 40); } })(), clock: (() => { const c = document.querySelector(".wc-mb-clock"); return c ? { sync: c.dataset.sync ?? null, period: c.dataset.period ?? null } : null; })(), stones: (() => { const st = [...document.querySelectorAll(".wc-cc-stones .wc-cc-st[data-k=stone]")].filter((e) => !e.hidden && e.offsetWidth > 0); return { n: st.length, timed: st.filter((e) => e.dataset.state === "timed").length, ids: st.map((e) => e.dataset.id ?? null), fills: st.map((e) => e.querySelector(".wc-cc-stf")?.style.getPropertyValue("--f") ?? null) }; })(), weatherData: (() => { const c = document.querySelector(".wc-cockpit"); return c ? Object.keys(c.dataset).filter((k) => /weather|sky/i.test(k)) : null; })() }'
+VERIFY_PAGE='return { blink: document.documentElement.dataset.cursorBlink ?? null, weather: document.querySelector(".wc-cockpit")?.hasAttribute("data-weather") ?? null, weatherLayers: document.querySelectorAll(".wc-weather-layer:not([hidden])").length, iso: window.crossOriginIsolated, panes: [...document.querySelectorAll(".wc-pane")].filter((p) => p.offsetWidth > 0).map((p) => p.className.replace(/wc-pane-?/g, "").trim()).join(","), trial: window.__wcTrial ? { flags: window.__wcTrial.flags, mapPosts: window.__wcTrial.mapPosts, mapFrames: window.__wcTrial.mapFrames, mapRenderRequests: window.__wcTrial.mapRenderRequests, outFlushes: window.__wcTrial.outFlushes, mapBitmaps: window.__wcTrial.mapBitmaps ?? null, awake: window.__wcTrial.awake ?? null, defer: window.__wcTrial.defer ?? null, wx: window.__wcTrial.wx ?? null, macroRuns: window.__wcTrial.macroRuns ?? null } : null, mapPx: (() => { try { const c = document.querySelector("canvas.wc-map-canvas"); const x = c.getContext("2d"); if (!x) return null; const d = x.getImageData(0, 0, c.width, c.height).data; let n = 0; const seen = new Set(); for (let i = 0; i < d.length; i += 4 * 97) { if (d[i + 3]) n++; seen.add((d[i] << 16) | (d[i + 1] << 8) | d[i + 2]); } return { w: c.width, h: c.height, cssW: c.clientWidth, drawn: n, colours: seen.size }; } catch (e) { return String(e).slice(0, 40); } })(), clock: (() => { const c = document.querySelector(".wc-mb-clock"); return c ? { sync: c.dataset.sync ?? null, period: c.dataset.period ?? null } : null; })(), stones: (() => { const st = [...document.querySelectorAll(".wc-cc-stones .wc-cc-st[data-k=stone]")].filter((e) => !e.hidden && e.offsetWidth > 0); return { n: st.length, timed: st.filter((e) => e.dataset.state === "timed").length, ids: st.map((e) => e.dataset.id ?? null), fills: st.map((e) => e.querySelector(".wc-cc-stf")?.style.getPropertyValue("--f") ?? null) }; })(), weatherData: (() => { const c = document.querySelector(".wc-cockpit"); return c ? Object.keys(c.dataset).filter((k) => /weather|sky/i.test(k)) : null; })() }'
 
 # ------------------------------------------------------------------- the runs
 
@@ -181,6 +189,9 @@ run() {
     fi
     for kv in "$@"; do export "$kv"; done
     # WC_TRIAL=flag,flag: the trial build's switches (localStorage 'wc-trial'), set before the page is loaded again.
+    # NOISO=1: a page that is not isolated runs the link probe (HTTPS to mume.org every 10 s, src/net/link-probe.ts);
+    # the trial build's `no-linkprobe` keeps the bench off the network.
+    if is_page && [ -n "$NOISO" ]; then WC_TRIAL="${WC_TRIAL:+$WC_TRIAL,}no-linkprobe"; fi
     if is_page && [ -n "$WC_TRIAL" ]; then export WC_PRE="localStorage.setItem('wc-trial', '$WC_TRIAL'); ${WC_PRE:-return 'trial set'}"; fi
     # WC_MACRO=1: the macro key's binding in the stored profile, written before the rest of WC_PRE runs.
     if is_page && [ -n "$WC_MACRO" ]; then export WC_PRE="return $(macro_promise).then(() => (() => { ${WC_PRE:-return 'macro set'} })());"; fi
@@ -198,6 +209,9 @@ run() {
     for kv in "$@"; do case $kv in WC_WEATHER=*) w=${kv#*=};; WC_CLOCK=*) ck=${kv#*=};; WC_STONES=*) stn=${kv#*=};; esac; done
     if weather_on "$w"; then grep -q '"weather":true,"weatherLayers":2' "$log" || echo "# INVALID: the weather is not on (WC_WEATHER=$w wants \"weather\":true,\"weatherLayers\":2)" >> "$OUT"
     else grep -q '"weather":false,"weatherLayers":0' "$log" || echo "# INVALID: the weather is not off" >> "$OUT"; fi
+    # NOISO=1: the page must say it is not cross-origin isolated (and isolated without it).
+    if [ -n "$NOISO" ]; then grep -q '"iso":false' "$log" || echo "# INVALID: the page is cross-origin isolated (NOISO=1 wants \"iso\":false)" >> "$OUT"
+    else ! grep -q '"iso":false' "$log" || echo "# INVALID: the page is not cross-origin isolated" >> "$OUT"; fi
     case $w in rain|heavy|snow|clouds|clear|indoors) grep -q " sky $w" "$log" || echo "# INVALID: the server did not send the sky $w" >> "$OUT";; esac
     case $ck in day|night) grep -q "\"clock\":{\"sync\":\"minute\",\"period\":\"$ck\"}" "$log" || echo "# INVALID: the game clock is not seeded ($ck, to the minute)" >> "$OUT";; esac
     [ -z "$stn" ] || grep -q '"stones":{"n":[4-9],"timed":[4-9]' "$log" || echo "# INVALID: fewer than four stones counting down on the Character card (WC_STONES)" >> "$OUT"
@@ -284,7 +298,7 @@ series_run() {
   systemd-inhibit --what=idle:sleep --who="wcbench-$BLOCK" --why="measurements" sleep $((total + 600)) >/dev/null 2>&1 &
   INHIBIT_PID=$!
   if [ -z "$(port_pid)" ]; then
-    (cd "$REPO" && exec node node_modules/vite/bin/vite.js preview --outDir "$DIST" --port $PORT --strictPort) > "$S93/preview-$BLOCK.log" 2>&1 &
+    (cd "$REPO" && exec node node_modules/vite/bin/vite.js preview --outDir "$DIST" --port $PORT --strictPort ${NOISO:+--config "$NOISO_CONFIG"}) > "$S93/preview-$BLOCK.log" 2>&1 &
     PREVIEW_PID=$!
     for _ in $(seq 50); do [ -n "$(port_pid)" ] && break; sleep 0.2; done
     port_is_ours || { echo "ABORT: the preview did not come up on $PORT ($S93/preview-$BLOCK.log)" >&2; exit 1; }

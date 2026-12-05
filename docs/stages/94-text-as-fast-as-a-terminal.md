@@ -864,6 +864,37 @@ invalid run, no drift, no order effect. Corrections taken:
   with `bal-c1`; block times in this log are the plan's, off by up to
   20 minutes; two M14a runs had 2 W of other load.
 
+### M20, 2026-12-05: the weather's frames through the page; the keep-awake on a page that is not isolated
+
+Trial build `trial/94` 456753b8.
+
+- **M20a, `wx-page`:** the weather's worker draws on canvases of its
+  own and posts each frame to the page, which shows it on ordinary
+  canvases (`bitmaprenderer`; `wx-page:2d` by `drawImage`;
+  `wx-page:still` posts nothing while the sky is settled). No
+  placeholder canvases, as ADR 0190 for the map. Headless: the picture
+  differs from the default no more than two default runs do (the sky
+  moves); main thread 0.04 ms a frame in Firefox (`2d` 1 ms).
+  Weather on, three browsers, unprompted text: none, `wx-page`,
+  `wx-page:still`, `wx-page:2d`, weather off; typed command: none,
+  `wx-page`. Two rounds of 80, about 50 minutes. Rule S3, with rule W
+  beside it for Firefox.
+- **Predictions:** default Firefox unprompted: none 23–24 / 32–34 by
+  rule W (13–15 by S3); `wx-page` and `:2d` 12–14 with a slow tenth of
+  16–22 (the sky's pictures now and then put the compositor on the
+  tick); `:still` 12 / 15 as with the weather off; S3 and rule W agree
+  in all three. `frame_rate` 0: 20–21 → 10–12. Chromium: within 1 ms
+  of none. Typed command, Firefox: none 26–28 by rule W, `wx-page`
+  24–25 (as the weather off).
+- **M20b, not isolated (`NOISO=1`: the preview without COOP/COEP, as
+  the deployed site):** weather off, three browsers; unprompted none
+  and `duty:1000:2000`; macro key and typed command, none and P. The
+  worker sleeps by `Atomics.wait` on a shared wasm memory of its own.
+  Two rounds of 80, about 45 minutes.
+- **Predictions:** as on the isolated page within 1 ms (M17) if the
+  busy share holds with Firefox's 1 ms clock; if it does not, Firefox
+  shows no gain and Chromium the full one.
+
 ## Tasks
 
 - [x] Plan the blocks, write predictions (per block, in the log below)
