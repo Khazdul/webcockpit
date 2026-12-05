@@ -496,6 +496,40 @@ kernel drops the bound when the file is closed.
     `wx-hold` 11.5–12 (the less it draws the less it keeps the machine
     awake).
   - Chromium: all within 1 ms of 14.5.
+- **Runs:** 32 × 80 sends, 17:31–18:07, at rest, none invalid. Raw:
+  `s94/m15.txt`, `m15/`; rule S3 in `m15-s3.txt` (`r7text.mjs --delta
+  3.6`, Chromium 3.8).
+- **Result,** unprompted text, weather on (clear day) but for "off",
+  S3, median / p90 ms; package W:
+
+  | State | Firefox | W | `frame_rate` 0 | W | Chromium | W |
+  |---|---|---|---|---|---|---|
+  | weather on | 13.3 / 27.6, 13.2 / 30.2 | 4.8 | 9.7 / 11.9, 9.7 / 11.6 | 6.6 | 14.2 / 19.4, 13.5 / 19.5 | 3.5 |
+  | weather off | 12.1 / 15.7, 12.2 / 17.6 | 3.7 | 12.1 / 14.4, 12.1 / 13.8 | 3.7 | 14.7 / 19.8, 14.2 / 20.0 | 3.0 |
+  | `wx-cap:3` | 16.1 / 28.9, 15.9 / 28.3 | 4.9 | 9.6 / 12.2, 9.6 / 11.8 | 5.0 | 13.4 / 18.7, 13.5 / 19.1 | 3.4 |
+  | `wx-cap:1` | **10.2 / 21.5, 10.0 / 21.8** | 4.5 | 9.9 / 13.3, 10.1 / 13.1 | 4.3 | 13.7 / 19.9, 13.7 / 18.5 | 3.2 |
+  | `wx-hold:400` | 11.6 / 26.9, 21.1 / 29.9 | 4.9 | 9.9 / 11.5, 9.9 / 12.0 | 4.6 | 14.0 / 23.6, 13.7 / 18.5 | 3.6 |
+
+- **Verdict (before review):**
+  - **`wx-hold:400` was a bad probe:** the weather still drew 2 pictures
+    a second in the gaps (87 frames in the sends), just before the next
+    reply. Its two Firefox runs differ by 9 ms. Not used.
+  - **Three pictures a second is the worst rate for default Firefox**
+    (16 / 28.5; the page as it is 13.3 / 28–30): prediction 13.5–14.5
+    too low. One a second is the best: **10.1 / 21.6, 2 ms sooner in the
+    typical than with the weather off** (prediction 12.5–13: wrong), the
+    slow tenth between off (16–17) and on (28–30).
+  - **With `frame_rate` 0 the weather's 2.3 ms does not depend on how
+    much it draws** (9.6–10.1 at 3 and at 1 picture a second, against
+    12.1 off; predicted to shrink: wrong), and at one picture a second
+    it costs +0.6 W, not +2.9. So what keeps the path warm is not the
+    pictures and not busy time (the CPU is 15 % against 11): something
+    the weather's worker does without presenting. Its rAF loop is the
+    first suspect; timers and pings to workers gave nothing in M12.
+  - Chromium: all states within 1 ms (13.4–14.7), as predicted.
+- **Next (M16):** a worker with a bare rAF loop and no weather
+  (`rafworker`, with and without a canvas, drawing or not), and the
+  weather at one picture every five seconds.
 
 ## Tasks
 
