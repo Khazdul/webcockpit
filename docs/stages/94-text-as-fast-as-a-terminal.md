@@ -175,8 +175,10 @@ group `audio`): a bound of 100 µs shuts out C6, C8 and C10 (exit latency
 170–230 µs) and leaves C1E; 0 shuts out every idle state. Checked on the
 idle counters: with 100 no processor entered C6 or deeper in 4 s and the
 package drew 4.5 W (3.1–3.6 free); with 0 nothing but polling, 52.7 W.
-The power profile (`powerprofilesctl`) changes EPP only on this machine
-(governor `powersave` in both), so profile = "EPP alone". The series lib
+The power profile (`powerprofilesctl`) changes EPP (governor `powersave`
+in both) and may change the ACPI platform profile too (the firmware's
+power limits; `platform=` in every state line says): that is as close to
+"EPP alone" as the machine allows without root. The series lib
 has `plan_dma <µs|free>`; the holder ends with the series' shell and the
 kernel drops the bound when the file is closed.
 

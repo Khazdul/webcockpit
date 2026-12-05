@@ -29,7 +29,7 @@ bat() { cat /sys/class/power_supply/BAT*/status 2>/dev/null | paste -sd, -; }
 locked() { loginctl show-session "$(loginctl | awk -v u="$USER" '$3==u{print $1; exit}')" -p LockedHint --value 2>/dev/null; }
 workspace() { hyprctl activeworkspace | head -1 | cut -d' ' -f2; }
 profile() { powerprofilesctl get 2>/dev/null; }
-state_line() { echo "# $(date +%T) locked=$(locked) dpms=$(hyprctl monitors | awk '/dpmsStatus/{print $2}' | paste -sd, -) ws=$(workspace) bat=$(bat) profile=$(profile) governor=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null) epp=$(cat /sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference 2>/dev/null) dma=${DMA_NOW:-free} deep=$(deep_idle)"; }
+state_line() { echo "# $(date +%T) locked=$(locked) dpms=$(hyprctl monitors | awk '/dpmsStatus/{print $2}' | paste -sd, -) ws=$(workspace) bat=$(bat) profile=$(profile) governor=$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null) epp=$(cat /sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference 2>/dev/null) platform=$(cat /sys/firmware/acpi/platform_profile 2>/dev/null) dma=${DMA_NOW:-free} deep=$(deep_idle)"; }
 # Entries into the deep idle states (C6 and deeper: state2 on) summed over all processors, since boot. Two state
 # lines with the same number: no processor slept deeper than C1E in between.
 deep_idle() { cat /sys/devices/system/cpu/cpu*/cpuidle/state[2-9]/usage 2>/dev/null | awk '{t+=$1} END{printf "%d", t}'; }
