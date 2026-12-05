@@ -114,3 +114,38 @@ Log and numbers: `docs/stages/93-latency-improvements.md`; review:
       found.
   16. The skipped composite looks like a Firefox bug worth reporting
       upstream (a symbolicated profile is needed first).
+
+## Stage 93, 2026-12-05: at rest, and what the night added
+
+The figures in the section above are from a busy machine (differences
+hold, levels are about 5 ms too low for the browsers). At rest, reviewed
+(`review/r4-method.md`): default Firefox on a still page 31.7 → 12.2 ms
+with ADR 0190, slow tenth 22–27 → 14–15 with ADR 0191; tt++ in kitty
+7.3, so the text is about 5 ms behind it, not level. Idea 3's numbers at
+rest: the weather costs default Firefox 1–3 ms typical for text, 4 with
+the map moving, and the slow tenth (26–27 against 15); with
+`frame_rate` 0 it costs nothing (text comes sooner).
+
+- **New leads:**
+  17. **The machine asleep is the largest cost left.** On the laptop's
+      `performance` profile default Firefox hands unprompted text over at
+      5.8 ms (12 on `balanced`), level with tt++ in kitty; `frame_rate` 0
+      after a command 6.0 (14); Chromium 8.6 (14.5). A busy machine and a
+      weather that draws show the same sign. Try: can the page keep the
+      machine awake while a session is live without the profile (a worker
+      that spins or wakes often, an audio context, a WebSocket ping
+      rhythm), what does it cost in watts, and is the gain the same? What
+      is the gain on a desktop computer? Where do the 6 ms go (the DOM
+      mark itself comes 2–2.5 ms sooner)?
+  18. Chromium paints its own text caret 1.7 times a second on a page at
+      rest. Not shown to cost anything; a `caret-color: transparent`
+      with our own caret is already the design, so find what blinks.
+  19. The weather's "clear day" has spells of 60 pictures a second
+      (probably the birds, `src/weather/worker/daylife.ts`); a quiet sky
+      draws 3–10. A cap would make the weather's cost predictable.
+  20. The group pane's bars animate 0.4 s after every change (the owner's
+      decision: visible if removed). Not measured.
+  21. The map's own picture is later since ADR 0190 (at rest: Firefox
+      7.7 → 48 ms, `frame_rate` 0 8 → 24, Chromium 8.5 → 25). Half of
+      Firefox's 48 is the same cold compositor; lead 17 may shorten it.
+
