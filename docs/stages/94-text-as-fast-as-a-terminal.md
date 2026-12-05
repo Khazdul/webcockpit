@@ -270,6 +270,50 @@ kernel drops the bound when the file is closed.
   - `audio`, `worklet`: 0–1 ms, +0.5–1 W.
   - `mainping:1000`: 1–2 ms, `mainping:250`: 1–3 ms (it loads the very
     thread that reads the socket), +0.5–1.5 W.
+- **Runs:** 46 × 80 sends, 14:09–14:55, at rest, none invalid; every
+  candidate showed in `awake.running`. Raw: `s94/m12.txt`, `m12/`,
+  `m12-r7.txt` (`s94/tab.mjs` makes the table).
+- **Result,** unprompted text, median / p90 ms; package W; the client's
+  CPU (100 % = one processor):
+
+  | Candidate | Firefox | W | CPU | Chromium | W | CPU |
+  |---|---|---|---|---|---|---|
+  | none | 11.9 / 14.7, 12.4 / 16.1 | 3.9 | 11 % | 14.8 / 20.2, 14.1 / 21.7 | 3.0 | 9 % |
+  | `spin:1` | **6.3 / 7.6, 6.4 / 7.3** | 22.5 | 106 % | **9.7 / 14.4, 9.3 / 11.9** | 19.5 | 105 % |
+  | `spin:2` | 6.9 / 7.9, 6.5 / 7.7 | 34 | 206 % | 9.7 / 14.5, 9.9 / 13.9 | 30.5 | 205 % |
+  | `duty:1000:2000` | **6.2 / 7.8, 6.3 / 7.5** | 12.8 | 56 % | **9.2 / 13.8, 9.4 / 12.5** | 14.8 | 55 % |
+  | `duty:200:1000` | 12.4 / 14.8, 12.6 / 15.9 | 4.8 | 31 % | 16.0 / 21.2, 15.3 / 21.9 | 4.0 | 31 % |
+  | `tick:1000` | 12.3 / 15.6, 12.3 / 16.2 | 4.4 | 14 % | 15.0 / 20.5, 14.8 / 21.6 | 4.2 | 13 % |
+  | `tick:250` | 12.3 / 15.2, 12.4 / 15.7 | 4.5 | 15 % | 14.3 / 23.8, 15.3 / 20.5 | 3.8 | 16 % |
+  | `audio` | 11.8 / 13.9, 11.1 / 13.3 | 4.5 | 15 % | 15.1 / 21.1, 14.5 / 18.6 | 3.6 | 11 % |
+  | `worklet` | 12.0 / 14.4, 11.6 / 14.2 | 4.3 | 16 % | 15.1 / 20.5, 14.4 / 20.0 | 3.5 | 13 % |
+  | `mainping:1000` | 12.8 / 15.1, 12.9 / 15.9 | 4.4 | 32 % | 16.3 / 21.4, 15.1 / 19.4 | 3.9 | 35 % |
+  | `mainping:250` | 12.2 / 15.3, 12.7 / 15.6 | 4.7 | 44 % | 16.3 / 20.8, 15.7 / 22.7 | 3.9 | 46 % |
+
+  tt++ through MMapper in the series: 7.2 / 11.9, 7.9 / 11.8.
+- **Verdict (before review):**
+  - **Only real busy time helps, and it is all or nothing.** One worker
+    busy all the time or half the time gives the whole of the
+    `performance` profile's gain (Firefox 6.2–6.4 against 5.9 on `perf`;
+    Chromium 9.2–9.7 against 8.8). A fifth of the time gives nothing.
+    Prediction for `spin:1` 3–5 ms: too low (6); `duty` 50 % 2–4: too low
+    (6); `duty` 20 % 1–3: wrong (0); a second spinner adds nothing (as
+    predicted).
+  - **Waking often is worth nothing:** timers at 1 and 4 kHz, a live
+    audio thread, pings to the main thread (0–0.5 ms later, if
+    anything). Predictions of 0–1 right; `mainping` 1–3 wrong. (`audio`
+    in Firefox 11.1–11.8 against 11.9–12.4: at most 0.5 ms, not shown.)
+  - **The price is far above the profile's:** +9 W (half busy) to +19 W
+    (one spinner) against the profile's +1 to +2.5 W for the same text.
+    A page that is busy all the time is not an offer to make a player.
+  - Why a busy worker on one processor makes the reply's threads on
+    others fast is not shown (the frequency is set per core; a shared
+    floor, or the scheduler, are guesses).
+- **Next (M13):** where the threshold is between a fifth and a half and
+  whether the period matters; and being busy only around activity
+  (`burst`): from a key or Enter until the reply, and for some hundred
+  ms after each message, so that a fight's lines and a command's reply
+  find the machine awake while a page at rest costs nothing.
 
 ## Tasks
 
