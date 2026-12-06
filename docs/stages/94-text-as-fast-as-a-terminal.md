@@ -1,6 +1,6 @@
 # Stage 94: Text as fast as a terminal
 
-**Status: In progress** (planned 2026-12-05 as the handoff from stage 93;
+**Status: Done (2026-12-06). Next: stage 95.
 started the same day).
 
 ## Goal
@@ -1036,3 +1036,11 @@ Owner's answers, 2026-12-06:
   all the time.
 - **The echo with the reply: no.** A sent command must echo at once.
 - **Chromium's own layers: dropped.**
+- **The burst after a key (no visible change): dropped too.** It only
+  helps a player without the `performance` profile.
+- **The profile's advice** goes in the latency report and About, not
+  in the client's help (stage 95).
+- **Asked:** is `layout.frame_rate` 0 still needed with the profile?
+  They cure different things (the profile the slow clock, the setting
+  the wait for the screen after a key); default Firefox after a typed
+  command on `performance` was not measured. Stage 95, lead 6.

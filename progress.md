@@ -97,7 +97,8 @@
 | 91 | Presentation film 3 (the whole client at 0.31.2; Default, Characters, Community, the balloon) | Done (2026-12-03, round 11 is the film; the owner uploads the 4K file to YouTube) | `docs/stages/91-presentation-film-3.md` |
 | 92 | The latency report (a plain-words page at `/latency` against tt++ in kitty, and About's Response time section) | On hold (2026-12-04): reviewed and rebuilt, **not to be published yet** by the owner's word; a working paper for the improvement work (stage 93). No release from `main` until the owner decides about the About section and the page. ADR 0189 |
 | 93 | Improve the response time (the improvement paths of the latency study: panes and the text's frame, weather, the Enter path) | Done (2026-12-05): ADR 0190, 0191, 0192; owner tested map, caret and ring; nothing published or pushed |
-| 94 | Text as fast as a terminal (close the gap to tt++ through MMapper: keep the machine awake, a performance mode, the Enter path, the weather, Chromium) | Investigated (2026-12-06), awaiting the owner's decisions: M11–M20, review r5; built only ADR 0193 (Chromium's hidden caret does not blink). `docs/stages/94-text-as-fast-as-a-terminal.md` |
+| 94 | Text as fast as a terminal (close the gap to tt++ through MMapper: keep the machine awake, a performance mode, the Enter path, the weather, Chromium) | Done (2026-12-06): M11–M20, review r5; built ADR 0193 only. Owner: `performance` profile is the answer to the slow clock; no deferred echo, no keep-awake, no Chromium layers. `docs/stages/94-text-as-fast-as-a-terminal.md` |
+| 95 | The weather without the delay (the weather's placeholder canvases cost default Firefox 10 ms a line: remove it; balloons looked at) | Planned (2026-12-06): `docs/stages/95-weather-without-the-delay.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7082,3 +7083,9 @@ Newest first.
   8 ms on the default page; the trial helps on a quiet sky only.
 - **Outside the repo:** `~/.cache/webcockpit-latency/s94/`. Nothing
   pushed; power profile and brightness restored after every block.
+- **Owner's answers, same day:** stage 94 closed. Next is stage 95, the
+  weather without the delay (`docs/stages/95-weather-without-the-delay.md`),
+  as a long unattended pass; small visible changes to the weather are
+  open to him with pictures; the balloons are in scope. Dropped: the
+  deferred echo, every keep-awake, Chromium's layers. The `performance`
+  profile gets a line in the report and About (stage 95).
