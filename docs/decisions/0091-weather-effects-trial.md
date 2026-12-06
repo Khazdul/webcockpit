@@ -1566,3 +1566,15 @@ has a game-facing top in the usual layouts. Dock shadows, rivulets,
 the braid's contour and light round a mitre are deferred. The dock's
 glass blur sits once per dock on its surface element; the whole-device-
 pixel rules hold for the dock's edge strips and joints.
+
+## Addendum: the frames through the page while the sky is quiet (stage 95, 2026-12-06, ADR 0194)
+
+The page holds two pairs of canvases: the placeholders transferred to the
+worker, and a pair of its own with 2d contexts. While the loop runs at
+12 frames a second or slower the worker draws on canvases of its own and
+posts each frame as bitmaps, which the page draws in the message
+handler; faster, it draws on the placeholders as before, and goes back
+1 s after the last fast frame. A placeholder made default Firefox
+composite too early on every paint of the page and the game text wait a
+screen refresh (ADR 0190's mechanism): about 10 ms on a quiet sky. The
+main thread now draws a quiet sky's frames (about 6 a second).
