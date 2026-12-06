@@ -12,6 +12,13 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(String(e)));
 await page.goto(`http://localhost:${port}/?replay`);
 await page.locator('.wc-app').waitFor();
+// TRIAL=<flags> (stage 95, a trial branch's dev server): localStorage['wc-trial'] set, the page loaded again.
+if (process.env.TRIAL) {
+  await page.evaluate((f) => localStorage.setItem('wc-trial', f), process.env.TRIAL);
+  await page.reload();
+  await page.locator('.wc-app').waitFor();
+  console.log(`trial ${await page.evaluate(() => localStorage.getItem('wc-trial'))}`);
+}
 await page.evaluate(() => window.__wc.settings.update({ weather: { enabled: true, balloons: true } }));
 await page.locator('.wc-cockpit > .wc-balloons').first().waitFor({ state: 'attached' });
 await page.evaluate(() => document.addEventListener('click', () => document.documentElement.requestFullscreen(), { once: true, capture: true })); await page.mouse.click(400, 300); await page.waitForTimeout(1500); await page.addStyleTag({ content: css || '/**/' }); await page.waitForTimeout(2500); console.log(await page.evaluate(() => [devicePixelRatio, innerWidth, innerHeight, document.visibilityState, document.hasFocus()].join(' ')));

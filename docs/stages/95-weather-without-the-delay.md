@@ -490,6 +490,107 @@ of a shown frame from `trial.wx.mainMs / shown`.
     under 0.5 ms in Chromium; at 6–7 shown frames a second on a quiet
     sky well under 1 % of the main thread.
 
+- **Run:** 04:54–06:06, 72 runs of 80 (`s95/m26/`, tables
+  `s95/m26-tab.txt` by `sky95.mjs`, `m26-r7.txt`), none invalid,
+  `balanced`, brightness restored, machine at rest before the block
+  (99 % idle). Every `auto` run switched as in M23 (quiet 2, busy 1,
+  mixed 6). tt++ through MMapper 8.4–8.5 / 12–13 (u), 7.4–8.2 / 12–13 (c).
+- **Result** (median / slow tenth, ms; Firefox by rule W where the
+  placeholders show, else S3; W = package watts):
+
+  | default Firefox, unprompted | quiet | W | busy | W | mixed | W |
+  |---|---|---|---|---|---|---|
+  | weather off | 12.0–12.3 / 15–16 | 4.3 | | | | |
+  | placeholders (`none`) | 24.2–25.1 / 32 | 5.3 | 16.2–17.9 / 23–26 | 10.5–11.3 | 19.7–20.9 / 30–31 | 7.3–7.5 |
+  | `wx-page:auto` | 15.9–19.6 / 30–31 | 5.8–5.9 | 16.8–18.1 / 23–25 | 9.8–11.0 | 17.9–19.4 / 27–28 | 7.9–9.3 |
+  | `wx-page:auto:2d` | **14.8–14.9** / 26–29 | 5.7–5.8 | **16.6–17.2** / 24–25 | 10.8–11.2 | **15.9–16.9** / 25–27 | 7.7–8.0 |
+  | `auto:2d`, canvases in the strip | 14.8–15.5 / 26–28 (S3 = W) | 5.6–5.7 | 18.3–19.1 / 24–26 (S3 = W) | 8.7–9.5 | | |
+
+  | `frame_rate` 0, unprompted | quiet | busy | mixed |
+  |---|---|---|---|
+  | weather off | 12.0–12.1 / 14–15 | | |
+  | placeholders | 20.6–20.9 / 25–28 | 12.9–14.0 / 18–19 | 17.1–17.7 / 22 |
+  | `wx-page:auto:2d` | **12.2–12.3 / 14** | 13.2–13.7 / 17–18 | **12.4–12.8** / 16–18 |
+
+  | Chromium, unprompted (T) | quiet | busy | mixed |
+  |---|---|---|---|
+  | weather off | 14.5–14.6 / 20–22 | | |
+  | placeholders | 13.8–13.9 / 17 | 11.1–12.5 / 18–20 | 14.7–14.9 / 19–21 |
+  | `wx-page:auto:2d` | 14.1–14.3 / 19–23 | 11.9–12.0 / 18–20 | 13.5–14.1 / 21 |
+
+  | after a typed command | weather off | quiet `none` | quiet `auto:2d` | mixed `none` | mixed `auto:2d` |
+  |---|---|---|---|---|---|
+  | default Firefox | 24.7–25.9 / 33–34 | 25.9–26.4 / 35–37 | 24.4–25.3 / 34 | 24.7–25.7 / 35 | 21.5–22.2 / 29–31 |
+  | `frame_rate` 0 | 13.5–14.4 / 17 | 19.2–20.1 / 26 | **13.9–14.0** / 16–17 | | |
+
+  The page's cost of a shown frame (`mainMs / shown`, script only):
+  Firefox 2d 2.8–3.0 ms (not 1: a whole-window `drawImage` of
+  3456 × 1944), `bitmaprenderer` 0.03–0.05, Chromium 2d 0.11–0.13. At
+  6 shown frames a second on a quiet sky: 17–18 ms a second of
+  Firefox's main thread (1.8 %); on a mixed sky the same between flocks.
+
+- **Verdict: the prediction held, with two corrections.**
+  - Default Firefox on a quiet sky: 24–25 → 14.8–14.9 (−10 ms), the
+    best state for every sky in default Firefox; busy level; mixed
+    20–21 → 16–17. The strip check holds (S3 = W) for the 2d show on a
+    quiet sky. Watts +0.4–0.5 on a quiet or mixed sky, none on a busy one.
+  - **`frame_rate` 0: the weather's delay is gone** on a quiet and a
+    mixed sky (12.2–12.8 against 12.0–12.1 with the weather off; after a
+    typed command 13.9–14.0 against 13.5–14.4).
+  - Chromium within 1 ms everywhere.
+  - Default Firefox still 3 ms behind the weather off on a quiet sky
+    (14.8 against 12.0), with a slow tenth of 26–29 against 15–16: the
+    page's 2d draw costs 3 ms of main thread a shown frame, so a reply
+    that lands on one waits for it; and the back canvas in the text's
+    paint (M25). Correction: the 2d draw is 3 ms, not 1.
+  - After a typed command default Firefox gains nothing on a quiet sky
+    (the command's own delay, M14) and 3 ms on a mixed one.
+  - The candidate to build: `wx-page:auto` with the 2d show.
+
+### M27, 2026-12-06: the balloons (lead 5)
+
+Trial build `dist-t95d` = `trial/95` with `bal:S[:word]` (a made-up
+balloon every S seconds, as `#weather balloon <word>`; `trial.wx.bal`
+counts them). Default Firefox and Chromium, unprompted text, quiet sky:
+weather off (no balloon can fly: the balloons need the weather), `none`
+and `wx-page:auto:2d` each without and with `bal:10` (a `great` balloon
+every 10 s: two or three up all the run). Two shuffled rounds of 80;
+tt++ through MMapper in each round. Rule W for Firefox where
+placeholders show. Then the flight's pacing with
+`notes/research/balloons/pacing/measure.mjs` (new: `TRIAL=<flags>`),
+headed, on the trial branch's dev server (port 5199), four balloons,
+quiet sky, `none` against `wx-page:auto:2d`, Firefox and Chromium, two
+runs each in alternating order.
+
+- **Prediction** (written before the run): a flying balloon is a
+  compositor animation plus a main-thread loop every frame (its lean,
+  swing, burner: ADR 0168), so the page paints every frame and the
+  compositor is warm. With balloons the text comes at the next frame
+  after its paint in every state: default Firefox `none` + `bal`
+  13–17, `auto:2d` + `bal` the same within 1 ms, weather off (no
+  balloons) 12; so balloons do not add to the weather's delay and
+  hide it while they fly. Chromium 12–15 in every state. Pacing: the
+  flight's frames the same with `auto:2d` as with `none` (59–60 fps
+  headed on mains, losses within one run's spread): on a quiet sky
+  `auto:2d` shows the page path, whose 2d draw of the sky runs 6–7
+  times a second, a millisecond each.
+
+### M28, 2026-12-06: `frame_rate` 0 once the `performance` profile is advised (lead 6)
+
+Same build. Profile `performance` for the whole block (restored to
+`balanced` after). Default Firefox and `frame_rate` 0; unprompted text
+(u) and after a typed command (c); weather off, and on a quiet sky
+`none` and `wx-page:auto:2d`. Two shuffled rounds of 80; tt++ through
+MMapper (u, c) in each round.
+
+- **Prediction** (written before the run): on `performance` (stage 94,
+  M11: plain text 5.8 in Firefox, weather off) the typed command in
+  default Firefox still waits for the refresh driver's tick after the
+  echo: 13–16 against `frame_rate` 0's 6–8, so the setting keeps its
+  line. Unprompted text 6–7 either way with the weather off. With the
+  weather on and quiet: `none` 15–20 (the cold compositor stays a
+  vsync whatever the frequency), `auto:2d` 8–10.
+
 ## Test guide (owner)
 
 ## Feedback
