@@ -98,7 +98,7 @@
 | 92 | The latency report (a plain-words page at `/latency` against tt++ in kitty, and About's Response time section) | On hold (2026-12-04): reviewed and rebuilt, **not to be published yet** by the owner's word; a working paper for the improvement work (stage 93). No release from `main` until the owner decides about the About section and the page. ADR 0189 |
 | 93 | Improve the response time (the improvement paths of the latency study: panes and the text's frame, weather, the Enter path) | Done (2026-12-05): ADR 0190, 0191, 0192; owner tested map, caret and ring; nothing published or pushed |
 | 94 | Text as fast as a terminal (close the gap to tt++ through MMapper: keep the machine awake, a performance mode, the Enter path, the weather, Chromium) | Done (2026-12-06): M11–M20, review r5; built ADR 0193 only. Owner: `performance` profile is the answer to the slow clock; no deferred echo, no keep-awake, no Chromium layers. `docs/stages/94-text-as-fast-as-a-terminal.md` |
-| 95 | The weather without the delay (the weather's placeholder canvases cost default Firefox 10 ms a line: remove it; balloons looked at) | Planned (2026-12-06): `docs/stages/95-weather-without-the-delay.md` |
+| 95 | The weather without the delay (the weather's placeholder canvases cost default Firefox 10 ms a line: remove it; balloons looked at) | Built (2026-12-06), awaiting the owner's testing: M21–M30, review r6, ADR 0194 merged; `docs/stages/95-weather-without-the-delay.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7089,3 +7089,27 @@ Newest first.
   open to him with pictures; the balloons are in scope. Dropped: the
   deferred echo, every keep-awake, Chromium's layers. The `performance`
   profile gets a line in the report and About (stage 95).
+
+## 2026-12-06 — Stage 95: the weather without the delay
+
+- **Measured** (M21–M30, a long unattended pass, the owner's Firefox
+  closed with permission): a seeded sky in the bench (quiet, busy,
+  mixed); only a still sky was slow (placeholders: 23 ms); a page path
+  costs watts on a busy sky (M22). Review `review/r6-method.md`
+  corrected Chromium's tables (S2/S3) and the reason for what remains.
+- **Built:** ADR 0194, merged (3b6a577c). The weather's frames go
+  through page 2d canvases while the sky's content is still, and use
+  the placeholders otherwise. M30 against main: default Firefox 23 → 15
+  ms (still sky), 21 → 18 (mixed); `frame_rate` 0 level with the
+  weather off; +0.3 W. Chromium +1 ms on a still sky (goal not met).
+- **Report and About** from M30 (56b1ce94, ADR 0192 addendum);
+  `frame_rate` 0 keeps its line on `performance` (21 → 6 ms, M28).
+- **Tests:** unit 6807 passed; full e2e 2407 passed, 4 failed under
+  load, all pass alone.
+- **Open, the owner's** (test guide): Chromium's 1 ms; night and cloudy
+  skies on the page path for `frame_rate` 0 (+2–2.7 W). **Next
+  proposed:** the balloons (28–30 ms with 2–3 up, and they delay the
+  DOM write by 7–9 ms).
+- **Outside the repo:** `~/.cache/webcockpit-latency/s95/`; branches
+  `trial/95`, `bench/95-main`, `bench/95-feat` (never merge). Nothing
+  pushed; profile `balanced` and brightness restored.

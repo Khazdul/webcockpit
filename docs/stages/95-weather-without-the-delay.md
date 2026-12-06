@@ -1,6 +1,6 @@
 # Stage 95: the weather without the delay
 
-Status: Planned (2026-12-06). Follows stage 94
+Status: Built, awaiting the owner's testing (2026-12-06). Follows stage 94
 (`94-text-as-fast-as-a-terminal.md`), whose log, method and tools apply.
 
 ## Goal
@@ -113,7 +113,8 @@ agent with tests and an ADR.
 - [x] Pictures for the owner where a candidate is visible: none is
       (the built change draws the same sky; M23/M29f found no blank frame)
 - [x] The balloons measured (M27)
-- [x] Built (ADR 0194, tests) on `feat/95-weather-frames`, not merged;
+- [x] Built (ADR 0194, tests) on `feat/95-weather-frames`, merged to
+      `main` (3b6a577c, not pushed);
       the review's checks (M29); final series (M30); report data
       (`review/r6-numbers.json`)
 - [x] The `performance` line in the report and About (it was there
@@ -997,5 +998,34 @@ round. Order ABBA by build (`m30-m` r1, `m30-f` r1, `m30-f` r2,
   - Watts: +0.3 on a quiet sky, +0.3–0.9 mixed, none busy.
 
 ## Test guide (owner)
+
+The change is invisible by design: the sky looks the same; only the
+text comes sooner while the sky is still. What to try:
+
+1. **Open** the dev server on 5173 (it picks up `main`; restart it if it
+   was started before today, see CLAUDE.md), weather on (the default),
+   a clear day. Play as usual for a while: does anything in the sky
+   flicker, jump, go blank or freeze for a moment, especially when birds
+   come and go or rain starts and stops (the switch between the two
+   paths)? Same in Chromium. Same with balloons flying.
+2. **Feel** in default Firefox, a still day sky: text should arrive
+   about as with the weather off (M30: 23 → 15 ms; with
+   `layout.frame_rate` 0, 21 → 12, level with the weather off).
+3. **Read** `public/latency.html` (chart 3, the weather) and About's
+   RESPONSE TIME: still working material, not published.
+
+Decisions wanted:
+
+- **Chromium is about 1 ms later on a still sky** (slow tenth +3).
+  Accept it (one path for every browser, as ADR 0190), or ask for a
+  Firefox-only path (browser detection, two paths to test)?
+- **Night and cloudy skies** (drifting at 12–15 fps, 90 % of a night)
+  stay on the old path: the page path there would give `frame_rate` 0
+  about 9 ms (20 → 11) but default Firefox only 1–3 ms, for +2 to +2.7 W
+  and 2–3 ms in Chromium (M29g/h). Keep as built (no extra power), or
+  take the gain for `frame_rate` 0 users?
+- **The balloons** cost the text more than the weather did: 28–30 ms in
+  default Firefox with 2–3 balloons up, and they delay the output's DOM
+  write itself by 7–9 ms in both browsers (M27, r6). Next stage?
 
 ## Feedback
