@@ -15,7 +15,7 @@ const raf = typeof scope.requestAnimationFrame === 'function' ? scope.requestAni
 
 const engine = new WeatherEngine({
   post: (m) => scope.postMessage(m),
-  // the page path's frames, the bitmaps transferred (ADR 0194)
+  // the page path's frames, the bitmaps (copies of its canvases, ADR 0195) transferred (ADR 0194)
   postFrame: (m, transfer) => scope.postMessage(m, transfer),
   requestFrame: (cb) => void (raf ? raf(cb) : setTimeout(() => cb(performance.now()), 1000 / 60)),
   setTimeout: (cb, ms) => void setTimeout(cb, ms),

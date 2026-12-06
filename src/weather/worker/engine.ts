@@ -33,21 +33,28 @@
 // The page path (ADR 0194; `init.page`): Firefox composites a page's
 // placeholder of a worker canvas once too early on every paint of the page,
 // and the game text's picture then waits a screen refresh (ADR 0190, stage
-// 95). While the sky's content is still (the modules' own rate at
-// FPS_STILL, no mix value moving: a settled day sky) the engine draws on a
-// pair of canvases of its own and posts each frame to the page as bitmaps
-// (`frame`), which the page draws on its own 2d canvases; while it runs
-// faster it draws on the transferred placeholders, as before (a busy sky
-// keeps the compositor warm, and copying 60 page-sized pictures a second
-// costs watts). The content's rate decides, not the loop's: a message that
-// lifts a still loop to FPS_SLOW for a frame, or a window without focus
-// (the loop capped at FPS_SLOW), does not change the path. A sky that
-// drifts at FPS_SLOW or faster (night, clouds) stays on the placeholders:
-// there each of its pictures, as a paint of the page, would put Firefox's
-// refresh driver on vsync anyway, and Chromium's text was later (stage 95,
-// M29). It goes back to the page path PAGE_HOLD_MS after the last fast
-// frame. A switch shows no blank frame: the first frame on the new
-// pair is drawn whole before the page swaps the pairs' visibility.
+// 95). While the sky's content runs at PAGE_MAX_FPS or slower (the modules'
+// own rate, no mix value moving: a settled day sky at FPS_STILL, a night
+// drifting at FPS_SLOW, a cloudy day at 15 where the canvases draw on the
+// CPU; ADR 0195) the engine draws on a pair of canvases of its own and posts
+// each frame to the page as bitmaps (`frame`), which the page draws on its
+// own 2d canvases; while it runs faster (rain, snow, birds, a shooting star,
+// a transition) it draws on the transferred placeholders, as before (a busy
+// sky keeps the compositor warm, and copying 30–60 page-sized pictures a
+// second costs watts). The content's rate decides, not the loop's: a
+// message that lifts a still loop to FPS_SLOW for a frame, or a window
+// without focus (the loop capped at FPS_SLOW), does not change the path. It
+// goes back to the page path PAGE_HOLD_MS after the last fast frame. A
+// switch shows no blank frame: the first frame on the new pair is drawn
+// whole before the page swaps the pairs' visibility.
+//
+// A frame is copied out of the engine's own canvases (`createImageBitmap`,
+// ADR 0195), not taken from them (`transferToImageBitmap`, which hands the
+// canvas's buffer over and makes the worker allocate a fresh one per
+// frame). The copy is made when it is asked for; it resolves later, so the
+// page path's messages wait in `outbox` and leave in the order they were
+// made: a frame posted before a switch to the placeholders reaches the page
+// before `placeholders`, never after it.
 
 import { Director, eventState } from '../director';
 import { cutRects, paneTintRects } from '../geometry';
@@ -73,8 +80,17 @@ const DT_MAX = 0.25;
  * half a vsync or so the loop keeps an even cadence on the grid.
  */
 const SLACK_MS = 6;
-/** The page path's top content rate (ADR 0194): faster content draws on the placeholders. */
-export const PAGE_MAX_FPS = FPS_STILL;
+/**
+ * The page path's top content rate (ADR 0194, 0195): faster content draws on
+ * the placeholders. 15: a night (FPS_SLOW) and a cloudy day where the
+ * canvases draw on the CPU (Firefox: sky.ts CLOUD_FPS_CPU) go on the page
+ * path; a cloudy day where they draw on the GPU (Chromium: CLOUD_FPS, 20)
+ * stays on the placeholders, as it did in the measurement (M31); rain (30),
+ * snow, birds and transitions too.
+ */
+export const PAGE_MAX_FPS = 15;
+/** Page-path frames whose copies may be pending at once; past it a frame is not posted (the next carries its flags). */
+export const PAGE_MAX_PENDING = 4;
 /** Back to the page path this long after the last frame whose content ran faster than PAGE_MAX_FPS, ms. */
 export const PAGE_HOLD_MS = 1000;
 /** Tick interval while idle, ms. */
@@ -118,6 +134,16 @@ export interface EngineHost {
   postFrame?(m: WorkerToMain, transfer: Transferable[]): void;
   /** A canvas of the worker's own (the page path's pair); default `new OffscreenCanvas`. */
   makeCanvas?(w: number, h: number): OffscreenCanvas;
+  /** A copy of a canvas's picture as it is now (the page path's frames, ADR 0195); default `createImageBitmap`. */
+  copyBitmap?(c: OffscreenCanvas): Promise<ImageBitmap>;
+}
+
+/** A page-path message waiting for the ones made before it (ADR 0195): a frame until its copies are made. */
+interface Outgoing {
+  /** null: not ready yet, or a frame whose copy failed (nothing to post). */
+  m: WorkerToMain | null;
+  transfer: Transferable[];
+  ready: boolean;
 }
 
 /** A pair of canvases the engine draws on: the placeholders or its own (ADR 0194). */
@@ -246,7 +272,9 @@ export class WeatherEngine {
   private pageWhole = true;
   /** The page's front canvas holds a picture (it needs a clear when the front goes empty). */
   private pageFrontShown = false;
-  private readonly pathCount = { toPage: 0, toPlaceholder: 0, posted: 0 };
+  private readonly pathCount = { toPage: 0, toPlaceholder: 0, posted: 0, dropped: 0 };
+  /** The page path's messages in the order they were made (ADR 0195): each leaves when it and all before it are ready. */
+  private readonly outbox: Outgoing[] = [];
 
   /** `modules`: the four effects in drawing order (tests pass their own). */
   constructor(
@@ -841,7 +869,8 @@ export class WeatherEngine {
     if (this.onPage) this.postFrame();
     else if (this.tellPlaceholders) {
       this.tellPlaceholders = false;
-      this.host.post({ t: 'placeholders' });
+      // after any page frame still being copied: the page shows that one, then the placeholders
+      this.send({ t: 'placeholders' });
     }
     const fast = this.contentRate > PAGE_MAX_FPS;
     if (fast) this.lastFast = now;
@@ -852,18 +881,69 @@ export class WeatherEngine {
   /**
    * Posts the frame drawn on the engine's own pair: the back always (it is
    * drawn whole every frame), the front when drawn, else a clear when the
-   * page shows one. Taking a bitmap leaves its canvas blank, which the next
-   * frame's clear would do anyway.
+   * page shows one. Each is a copy (ADR 0195): the canvases keep their
+   * buffers and their pictures, which the next frame's draw clears (the
+   * back always, the front while it holds anything: `frontDirty`). The
+   * copies are taken now; the message waits in `outbox` until they are
+   * made and every message before it has left. A frame whose copy fails is
+   * not posted, and the next one is whole (it shows the pair and clears the
+   * front as this one would have). With PAGE_MAX_PENDING copies still
+   * pending a frame is not taken at all (a stalled worker): its flags stay
+   * for the next.
    */
   private postFrame(): void {
     const fd = this.frontLayer!.drawn, whole = this.pageWhole;
+    let pending = 0;
+    for (const e of this.outbox) if (!e.ready) pending++;
+    if (pending >= PAGE_MAX_PENDING) {
+      this.pathCount.dropped++;
+      return;
+    }
     this.pageWhole = false;
-    const back = this.back!.transferToImageBitmap();
-    const front = fd ? this.front!.transferToImageBitmap() : null;
-    const m: WorkerToMain = { t: 'frame', back, front, clearFront: !fd && (this.pageFrontShown || whole), show: whole };
-    this.host.postFrame!(m, front ? [back, front] : [back]);
+    const clearFront = !fd && (this.pageFrontShown || whole);
     this.pageFrontShown = fd;
-    this.pathCount.posted++;
+    const copy = this.host.copyBitmap ?? ((c: OffscreenCanvas) => createImageBitmap(c));
+    const take = (c: OffscreenCanvas): Promise<ImageBitmap> => {
+      try {
+        return copy(c);
+      } catch (err) {
+        return Promise.reject(err);
+      }
+    };
+    const out: Outgoing = { m: null, transfer: [], ready: false };
+    this.outbox.push(out);
+    void Promise.allSettled([take(this.back!), fd ? take(this.front!) : Promise.resolve(null)]).then(([b, f]) => {
+      if (b.status === 'fulfilled' && f.status === 'fulfilled') {
+        const back = b.value, front = f.value;
+        out.m = { t: 'frame', back, front, clearFront, show: whole };
+        out.transfer = front ? [back, front] : [back];
+      } else {
+        for (const r of [b, f]) if (r.status === 'fulfilled') r.value?.close();
+        this.pathCount.dropped++;
+        this.pageWhole = true;
+        this.report('page frame', b.status === 'rejected' ? b.reason : (f as PromiseRejectedResult).reason);
+      }
+      out.ready = true;
+      this.flush();
+    });
+  }
+
+  /** A page-path message other than a frame: at once, or after the frames still being copied. */
+  private send(m: WorkerToMain): void {
+    if (this.outbox.length) this.outbox.push({ m, transfer: [], ready: true });
+    else this.host.post(m);
+  }
+
+  /** Posts the page path's messages that are ready, in order, up to the first that is not. */
+  private flush(): void {
+    while (this.outbox[0]?.ready) {
+      const { m, transfer } = this.outbox.shift()!;
+      if (!m) continue;
+      if (m.t === 'frame') {
+        this.host.postFrame!(m, transfer);
+        this.pathCount.posted++;
+      } else this.host.post(m);
+    }
   }
 
   /** The next frame is drawn on the other pair, whole. */

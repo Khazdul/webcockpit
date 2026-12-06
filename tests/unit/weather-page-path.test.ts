@@ -1,14 +1,19 @@
 // Stage 95 (ADR 0194): the weather's page path. While the sky's content
-// runs at PAGE_MAX_FPS (FPS_STILL) or slower the engine draws on a pair of its own and posts
+// runs at PAGE_MAX_FPS or slower the engine draws on a pair of its own and posts
 // each frame as bitmaps; faster, it draws on the transferred placeholders
 // and tells the page after the first frame there; it goes back to the page
 // path PAGE_HOLD_MS after the last fast frame, with a whole frame that
 // shows the page pair. The page side (PageFrames) draws the frames, swaps
 // the pairs' visibility and closes every bitmap.
+//
+// Stage 96 (ADR 0195): PAGE_MAX_FPS is 15 (a night at FPS_SLOW and a cloudy
+// day drawn on the CPU go on the page path), and each frame is a copy of
+// the canvases (`copyBitmap`, async), posted in the order drawn, also
+// across a switch to the placeholders.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PAGE_HOLD_MS, PAGE_MAX_FPS, WeatherEngine } from '../../src/weather/worker/engine';
-import { FPS_FAST, FPS_SLOW, FPS_STILL, type Env, type Module } from '../../src/weather/worker/env';
+import { PAGE_HOLD_MS, PAGE_MAX_FPS, PAGE_MAX_PENDING, WeatherEngine } from '../../src/weather/worker/engine';
+import { FPS_FAST, FPS_SLOW, FPS_SMOOTH, FPS_STILL, type Env, type Module } from '../../src/weather/worker/env';
 import { ALL_CATEGORIES, DEFAULT_STATE, type Geometry, type MainToWorker, type WorkerToMain } from '../../src/weather/protocol';
 import { PageFrames } from '../../src/weather/page-frames';
 
@@ -58,10 +63,22 @@ class FakeCanvas {
     return this.ctx;
   }
   transferToImageBitmap(): FakeBitmap {
-    this.bitmaps++;
-    return new FakeBitmap(this, this.width, this.height);
+    throw new Error('the page path copies its frames (ADR 0195)');
   }
 }
+
+/** A copy being made: resolved by the harness at once, or by the test (`hold`). */
+interface Copy {
+  from: FakeCanvas;
+  resolve(): void;
+  reject(e: Error): void;
+  bitmap: FakeBitmap;
+}
+
+/** Lets pending promise callbacks run (the copies' `then`s). */
+const settle = async (): Promise<void> => {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+};
 
 const geom: Geometry = {
   W: 800,
@@ -93,32 +110,54 @@ function sky() {
   return m satisfies Module;
 }
 
-/** A 60 Hz host with a manual clock (as weather-engine.test.ts), recording what the engine posts. */
+/**
+ * A 60 Hz host with a manual clock (as weather-engine.test.ts), recording what
+ * the engine posts. Copies resolve at once unless `hold` is set; then they
+ * wait in `copies` for the test.
+ */
 function harness(mod: Module, page = true) {
   let now = 1000;
   let raf: ((t: number) => void)[] = [];
   let timers: { at: number; cb: () => void }[] = [];
   const posts: WorkerToMain[] = [];
+  /** Everything posted, in order: frames as `frame`, the rest by type. */
+  const order: string[] = [];
   const frames: {
     m: Extract<WorkerToMain, { t: 'frame' }>;
     transfer: Transferable[];
     at: number;
   }[] = [];
   const own: FakeCanvas[] = [];
+  const copies: Copy[] = [];
+  const ctl = { hold: false };
   const engine = new WeatherEngine(
     {
-      post: (m) => void posts.push(m),
-      postFrame: (m, transfer) =>
-        void frames.push({
+      post: (m) => {
+        posts.push(m);
+        order.push(m.t);
+      },
+      postFrame: (m, transfer) => {
+        frames.push({
           m: m as Extract<WorkerToMain, { t: 'frame' }>,
           transfer,
           at: now,
-        }),
+        });
+        order.push('frame');
+      },
       makeCanvas: (w, h) => {
         const c = new FakeCanvas(w, h);
         own.push(c);
         return c as unknown as OffscreenCanvas;
       },
+      copyBitmap: (c) =>
+        new Promise<ImageBitmap>((res, rej) => {
+          const from = c as unknown as FakeCanvas;
+          from.bitmaps++;
+          const bitmap = new FakeBitmap(from, from.width, from.height);
+          const cp: Copy = { from, bitmap, resolve: () => res(bitmap as unknown as ImageBitmap), reject: rej };
+          if (ctl.hold) copies.push(cp);
+          else cp.resolve();
+        }),
       requestFrame: (cb) => void raf.push(cb),
       setTimeout: (cb, ms) => void timers.push({ at: now + ms, cb }),
       now: () => now,
@@ -139,7 +178,7 @@ function harness(mod: Module, page = true) {
     page,
   } as MainToWorker);
   let vs = now;
-  const run = (ms: number): void => {
+  const run = async (ms: number): Promise<void> => {
     const end = now + ms;
     while (now < end) {
       const vsync = (vs += 1000 / 60);
@@ -155,14 +194,18 @@ function harness(mod: Module, page = true) {
       const cbs = raf;
       raf = [];
       for (const cb of cbs) cb(vsync);
+      await settle();
     }
   };
   return {
     engine,
     run,
     posts,
+    order,
     frames,
     own,
+    copies,
+    ctl,
     ph: { back, front },
     now: () => now,
     send: (m: MainToWorker) => engine.handle(m),
@@ -179,11 +222,10 @@ afterEach(() => {
 });
 
 describe('the page path (engine)', () => {
-  it('posts each frame of a quiet sky from its own pair, and leaves the placeholders alone', () => {
+  it('posts each frame of a quiet sky from its own pair, and leaves the placeholders alone', async () => {
     const m = sky();
     const h = harness(m);
-    h.run(1000);
-    expect(PAGE_MAX_FPS).toBe(FPS_STILL);
+    await h.run(1000);
     expect(h.frames.length).toBeGreaterThanOrEqual(FPS_STILL - 1);
     expect(h.frames.length).toBe(h.engine.stats().frames);
     const [ob, of] = h.own;
@@ -201,39 +243,40 @@ describe('the page path (engine)', () => {
       toPage: 0,
       toPlaceholder: 0,
       posted: h.frames.length,
+      dropped: 0,
     });
   });
 
-  it('posts the front while drawn and one clear when it goes empty', () => {
+  it('posts the front while drawn and one clear when it goes empty', async () => {
     const m = sky();
     const h = harness(m);
-    h.run(300);
+    await h.run(300);
     m.front = true;
     const n0 = h.frames.length;
-    h.run(1500);
+    await h.run(1500);
     const withFront = h.frames.slice(n0);
     expect(withFront.length).toBeGreaterThan(2);
     // the first frame after the change may still be from the module's last rate step; the rest carry the front
     expect(withFront.slice(1).every((f) => f.m.front !== null && f.transfer.length === 2)).toBe(true);
     m.front = false;
     const n1 = h.frames.length;
-    h.run(1500);
+    await h.run(1500);
     const after = h.frames.slice(n1).filter((f) => f.m.front === null);
     expect(after.length).toBeGreaterThan(2);
     expect(after.filter((f) => f.m.clearFront).length).toBe(1);
     expect(after[0]!.m.clearFront).toBe(true);
   });
 
-  it('draws on the placeholders while the sky is busy, tells the page after the first frame there, and posts nothing', () => {
+  it('draws on the placeholders while the sky is busy, tells the page after the first frame there, and posts nothing', async () => {
     const m = sky();
     const h = harness(m);
-    h.run(300);
+    await h.run(300);
     m.rate = FPS_FAST;
     // the module's rate is asked after its frame: the frame that sees it is the last on the page path
-    h.run(100);
+    await h.run(100);
     const n = h.frames.length;
     const draws0 = (h.ph.back.ctx as { draws: number }).draws;
-    h.run(1000);
+    await h.run(1000);
     expect(h.frames.length).toBe(n);
     expect((h.ph.back.ctx as { draws: number }).draws - draws0).toBeGreaterThanOrEqual(FPS_FAST - 2);
     expect(m.backs.at(-1)).toBe(h.ph.back.ctx);
@@ -245,18 +288,18 @@ describe('the page path (engine)', () => {
     });
   });
 
-  it('goes back to the page path PAGE_HOLD_MS after the last fast frame, with a whole frame that shows the page pair', () => {
+  it('goes back to the page path PAGE_HOLD_MS after the last fast frame, with a whole frame that shows the page pair', async () => {
     const m = sky();
     const h = harness(m);
-    h.run(300);
+    await h.run(300);
     m.rate = FPS_FAST;
-    h.run(1000);
+    await h.run(1000);
     m.rate = FPS_STILL;
     const quietFrom = h.now();
     const n = h.frames.length;
-    h.run(PAGE_HOLD_MS - 200);
+    await h.run(PAGE_HOLD_MS - 200);
     expect(h.frames.length).toBe(n);
-    h.run(2000);
+    await h.run(2000);
     const back = h.frames.slice(n);
     expect(back.length).toBeGreaterThan(0);
     expect(back[0]!.at - quietFrom).toBeGreaterThanOrEqual(PAGE_HOLD_MS - 50);
@@ -271,15 +314,15 @@ describe('the page path (engine)', () => {
     });
   });
 
-  it('a short busy spell switches once each way', () => {
+  it('a short busy spell switches once each way', async () => {
     const m = sky();
     const h = harness(m);
-    h.run(300);
+    await h.run(300);
     for (let i = 0; i < 3; i++) {
       m.rate = FPS_FAST;
-      h.run(400);
+      await h.run(400);
       m.rate = FPS_STILL;
-      h.run(400);
+      await h.run(400);
     }
     // the spells came within the hold of each other: still on the placeholders
     expect(h.engine.stats().path).toMatchObject({
@@ -287,7 +330,7 @@ describe('the page path (engine)', () => {
       toPlaceholder: 1,
       toPage: 0,
     });
-    h.run(PAGE_HOLD_MS + 500);
+    await h.run(PAGE_HOLD_MS + 500);
     expect(h.engine.stats().path).toMatchObject({
       now: 'page',
       toPlaceholder: 1,
@@ -295,44 +338,234 @@ describe('the page path (engine)', () => {
     });
   });
 
-  it('keeps a sky that drifts at FPS_SLOW on the placeholders (night, clouds: M29)', () => {
+  it('PAGE_MAX_FPS is 15: above a drifting night (FPS_SLOW), below rain (FPS_FAST)', () => {
+    expect(PAGE_MAX_FPS).toBe(15);
+    expect(PAGE_MAX_FPS).toBeGreaterThanOrEqual(FPS_SLOW);
+    expect(PAGE_MAX_FPS).toBeLessThan(FPS_FAST);
+  });
+
+  it.each([
+    ['a night drifting at FPS_SLOW', FPS_SLOW],
+    ['a cloudy day drawn on the CPU, at 15', 15],
+  ])('posts every frame of %s from its own pair (ADR 0195)', async (_, rate) => {
     const m = sky();
-    m.rate = FPS_SLOW;
+    m.rate = rate;
     const h = harness(m);
-    h.run(2000);
-    expect(h.engine.stats().path).toMatchObject({ now: 'placeholder', toPage: 0 });
+    await h.run(2000);
+    expect(h.engine.stats().path).toMatchObject({ now: 'page', toPlaceholder: 0, dropped: 0 });
     const n = h.frames.length;
-    h.run(1000);
+    await h.run(1000);
+    // the loop at the content's rate, every frame posted (none are skipped)
+    expect(h.frames.length - n).toBeGreaterThanOrEqual(rate - 1);
+    expect(h.frames.length - n).toBeLessThanOrEqual(rate + 1);
+    expect(h.frames.length).toBe(h.engine.stats().frames);
+    expect((h.ph.back.ctx as { draws: number }).draws).toBe(0);
+  });
+
+  it.each([
+    ['a cloudy day drawn on the GPU (20)', 20],
+    ['rain (FPS_FAST)', FPS_FAST],
+    ['birds, a shooting star (FPS_SMOOTH)', FPS_SMOOTH],
+  ])('keeps %s on the placeholders', async (_, rate) => {
+    const m = sky();
+    m.rate = rate;
+    const h = harness(m);
+    await h.run(2000);
+    expect(h.engine.stats().path).toMatchObject({ now: 'placeholder', toPage: 0, toPlaceholder: 1 });
+    const n = h.frames.length;
+    await h.run(1000);
     expect(h.frames.length).toBe(n);
   });
 
-  it('decides by the content, not the loop: a message that lifts a still loop does not switch', () => {
+  it('copies each frame: the canvases keep their buffers, and every frame clears what it draws on', async () => {
+    const m = sky();
+    m.rate = FPS_SLOW;
+    const h = harness(m);
+    await h.run(500);
+    const [ob, of] = h.own;
+    const clears = { back: 0, front: 0 };
+    for (const [k, c] of [['back', ob!], ['front', of!]] as const) {
+      const ctx = c.ctx as Record<string, unknown>;
+      ctx.clearRect = () => void clears[k]++;
+    }
+    const n = h.frames.length;
+    m.front = true;
+    await h.run(1000);
+    const k = h.frames.length - n;
+    expect(k).toBeGreaterThan(5);
+    // the back cleared before every frame; the front before every frame that follows one that drew on it
+    expect(clears.back).toBe(k);
+    expect(clears.front).toBeGreaterThanOrEqual(k - 1);
+    m.front = false;
+    await h.run(300);
+    const c0 = clears.front;
+    await h.run(500);
+    // an empty front is left alone (it was cleared once, after the last frame that drew on it)
+    expect(clears.front).toBe(c0);
+    expect(ob!.bitmaps).toBe(h.frames.length);
+  });
+
+  it('posts the frames in the order drawn whatever order their copies are made in', async () => {
+    const m = sky();
+    m.rate = FPS_SLOW;
+    const h = harness(m);
+    await h.run(300);
+    h.ctl.hold = true;
+    m.front = true;
+    const n = h.frames.length;
+    await h.run(300);
+    const held = h.copies.splice(0);
+    expect(held.length).toBeGreaterThanOrEqual(6);
+    // the last frame's copies first, then the rest backwards: nothing leaves until the first is made
+    for (const c of held.slice(2).reverse()) c.resolve();
+    await settle();
+    expect(h.frames.length).toBe(n);
+    held[1]!.resolve();
+    await settle();
+    expect(h.frames.length).toBe(n);
+    held[0]!.resolve();
+    await settle();
+    const got = h.frames.slice(n);
+    expect(got.length).toBe(held.length / 2);
+    // each frame's back and front are its own copies, in the order they were asked for
+    expect(got.flatMap((f) => [f.m.back, f.m.front])).toEqual(held.map((c) => c.bitmap));
+    expect(h.engine.stats().path).toMatchObject({ posted: h.frames.length, dropped: 0 });
+  });
+
+  it('a frame still being copied at a switch to the placeholders reaches the page before `placeholders`, never after', async () => {
+    const m = sky();
+    m.rate = FPS_SLOW;
+    const h = harness(m);
+    await h.run(500);
+    h.ctl.hold = true;
+    m.rate = FPS_FAST;
+    // the module's rate is asked after its frame: that frame is still the page path's, and its copy is held
+    await h.run(300);
+    expect(h.engine.stats().path).toMatchObject({ now: 'placeholder', toPlaceholder: 1 });
+    expect(h.copies.length).toBe(1);
+    expect(h.order.includes('placeholders')).toBe(false);
+    h.copies[0]!.resolve();
+    await settle();
+    expect(h.order.slice(-2)).toEqual(['frame', 'placeholders']);
+    expect(h.order.filter((t) => t === 'placeholders')).toHaveLength(1);
+  });
+
+  it('with a copy still pending across a switch and back, the way back still shows the page pair, in order', async () => {
+    const m = sky();
+    m.rate = FPS_SLOW;
+    const h = harness(m);
+    await h.run(500);
+    h.ctl.hold = true;
+    m.rate = FPS_FAST;
+    await h.run(200);
+    m.rate = FPS_SLOW;
+    await h.run(PAGE_HOLD_MS + 500);
+    expect(h.engine.stats().path).toMatchObject({ now: 'page', toPlaceholder: 1, toPage: 1 });
+    const n = h.frames.length;
+    // all held: the old spell's last frame, then the new spell's
+    for (const c of h.copies.splice(0).reverse()) c.resolve();
+    await settle();
+    const after = h.order.slice(h.order.lastIndexOf('placeholders') - 1);
+    expect(after[0]).toBe('frame');
+    expect(after[1]).toBe('placeholders');
+    expect(after.slice(2).every((t) => t === 'frame')).toBe(true);
+    const back = h.frames.slice(n + 1);
+    expect(back[0]!.m.show).toBe(true);
+    expect(back[0]!.m.clearFront).toBe(true);
+    expect(back.slice(1).every((f) => !f.m.show)).toBe(true);
+  });
+
+  it('a copy that fails: not posted, the next frame shows and clears in its place, said once', async () => {
+    const m = sky();
+    m.rate = FPS_SLOW;
+    const h = harness(m);
+    await h.run(500);
+    h.ctl.hold = true;
+    h.send({ t: 'redraw' });
+    await h.run(20);
+    const [first] = h.copies.splice(0);
+    first!.reject(new Error('lost'));
+    await settle();
+    h.ctl.hold = false;
+    const n = h.frames.length;
+    await h.run(300);
+    const next = h.frames.slice(n);
+    expect(next.length).toBeGreaterThan(0);
+    expect(next[0]!.m).toMatchObject({ show: true });
+    expect(h.engine.stats().path).toMatchObject({ dropped: 1 });
+    expect(h.posts.filter((p) => p.t === 'error')).toHaveLength(1);
+    // a later failure is not said again
+    h.ctl.hold = true;
+    await h.run(100);
+    for (const c of h.copies.splice(0)) c.reject(new Error('lost'));
+    await settle();
+    expect(h.posts.filter((p) => p.t === 'error')).toHaveLength(1);
+  });
+
+  it('a copy that fails with the front closes the copy that was made', async () => {
+    const m = sky();
+    m.rate = FPS_SLOW;
+    m.front = true;
+    const h = harness(m);
+    await h.run(500);
+    h.ctl.hold = true;
+    await h.run(100);
+    const [b, f] = h.copies.splice(0);
+    expect(f!.from).toBe(h.own[1]);
+    b!.resolve();
+    f!.reject(new Error('lost'));
+    await settle();
+    expect(b!.bitmap.closed).toBe(true);
+  });
+
+  it('a stalled worker: no more than PAGE_MAX_PENDING frames pending, the next posted one carries the show', async () => {
+    const m = sky();
+    m.rate = FPS_SLOW;
+    const h = harness(m);
+    await h.run(300);
+    h.ctl.hold = true;
+    h.send({ t: 'redraw' });
+    await h.run(1000);
+    // each frame a back copy only
+    expect(h.copies.length).toBe(PAGE_MAX_PENDING);
+    const dropped = h.engine.stats().path!.dropped;
+    expect(dropped).toBeGreaterThan(5);
+    for (const c of h.copies.splice(0)) c.resolve();
+    await settle();
+    const n = h.frames.length;
+    h.ctl.hold = false;
+    await h.run(200);
+    // the redraw's frame was the first held one: shown with it; the rest after are plain
+    expect(h.frames.slice(n - PAGE_MAX_PENDING, n).map((f) => f.m.show)).toEqual([true, false, false, false]);
+  });
+
+  it('decides by the content, not the loop: a message that lifts a still loop does not switch', async () => {
     const m = sky();
     const h = harness(m);
-    h.run(1000);
+    await h.run(1000);
     for (let i = 0; i < 6; i++) {
       h.send({ t: 'event', name: 'say' } as unknown as MainToWorker);
-      h.run(250);
+      await h.run(250);
     }
     expect(h.engine.stats().path).toMatchObject({ now: 'page', toPlaceholder: 0 });
   });
 
-  it('without window focus a busy sky stays on the placeholders (the loop capped, the content fast)', () => {
+  it('without window focus a busy sky stays on the placeholders (the loop capped, the content fast)', async () => {
     const m = sky();
     const h = harness(m);
-    h.run(300);
+    await h.run(300);
     h.send({ t: 'focus', on: false });
     m.rate = FPS_FAST;
-    h.run(2000);
+    await h.run(2000);
     expect(h.engine.stats().path).toMatchObject({ now: 'placeholder', toPlaceholder: 1 });
     m.rate = FPS_STILL;
-    h.run(PAGE_HOLD_MS + 1500);
+    await h.run(PAGE_HOLD_MS + 1500);
     expect(h.engine.stats().path).toMatchObject({ now: 'page', toPage: 1 });
   });
 
-  it('sizes both pairs with the layout', () => {
+  it('sizes both pairs with the layout', async () => {
     const h = harness(sky());
-    h.run(100);
+    await h.run(100);
     h.send({
       t: 'geom',
       g: { ...geom, W: 1000, H: 700, out: { x: 0, y: 0, w: 1000, h: 700 } },
@@ -340,20 +573,20 @@ describe('the page path (engine)', () => {
     for (const c of [h.ph.back, h.ph.front, ...h.own]) expect([c.width, c.height]).toEqual([1000, 700]);
   });
 
-  it('a redraw posts a whole frame at once', () => {
+  it('a redraw posts a whole frame at once', async () => {
     const h = harness(sky());
-    h.run(500);
+    await h.run(500);
     const n = h.frames.length;
     h.send({ t: 'redraw' });
-    h.run(20);
+    await h.run(20);
     expect(h.frames.length).toBe(n + 1);
     expect(h.frames[n]!.m.show).toBe(true);
   });
 
-  it('without `page` the engine draws on the placeholders only, as before', () => {
+  it('without `page` the engine draws on the placeholders only, as before', async () => {
     const m = sky();
     const h = harness(m, false);
-    h.run(1000);
+    await h.run(1000);
     expect(h.frames.length).toBe(0);
     expect(h.own.length).toBe(0);
     expect(m.backs.at(-1)).toBe(h.ph.back.ctx);
