@@ -479,6 +479,46 @@ take a Chrome trace of the page path at 12 fps); nothing cheap in the
 data removes it. The figures go to the owner as they are: night median
 +1 to +3 ms, slow tenth +9; cloudy level.
 
+### Built: ADR 0195 and ADR 0196 (`feat/96-night-and-balloons`)
+
+A build agent built both on `feat/96-night-and-balloons` (from `main`):
+ADR 0195 (`PAGE_MAX_FPS` 15: a night and Firefox's cloudy day on the
+page path, Chromium's cloudy day at 20 on the placeholders; the frames
+copied with `createImageBitmap`, posted in order through a queue, a
+pending copy across a switch handled, failed copies dropped and the next
+frame drawn whole) and ADR 0196 (the balloons' clocks: a test of the
+idle page's animation frames at the first notice, "asap" under 2 ms;
+then a drift-corrected 1000/60 ms timer loop that pauses and steps every
+animation of a flying balloon; `<html data-wc-balloon-clock>` says which).
+Where it differs from the trial (the detection rule, resting parts not
+stepped, `finish()` at the end, reads before writes): ADR 0196.
+Typecheck clean; unit 6356 passed; the weather e2e files (24 + 3) pass in
+both browsers.
+
+### M37, 2026-12-06: the final series, the built change against main
+
+Two production builds that differ only by the change: `dist-m96`
+(`bench/96-main` = `main` + BENCH95 + BENCH96 `bal:S`) and `dist-f96`
+(`bench/96-feat` = the feature branch + the same two commits; `git diff
+bench/96-main bench/96-feat -- src` is the change alone, 6 files). The
+verify line now carries `balClock` and the worker's page frames per
+run. ABBA by build (m r1, f r1, f r2, m r2), each round three
+invocations: night (u, c; the weather off; on main also `frame_rate` 0
+with the placeholders in the strip, r7 F2), cloudy day (u), a quiet day
+with balloons (`bal:10`, u); default Firefox, `frame_rate` 0, Chromium;
+tt++ in each.
+
+- **Prediction** (M31, M35, M36): night unprompted, `frame_rate` 0 16–21
+  → 11–12 (level with off), default Firefox −1 to −3, Chromium +1 to +3
+  median and slow tenth +8; typed, `frame_rate` 0 −1 to −5 (the strip
+  reading decides), default Firefox and Chromium level. Watts at night
+  +1.2 (default Firefox), +0.5 (`frame_rate` 0), Chromium level. Cloudy:
+  Firefox as night (−1/−9 ms, about +1.5–2 W with the copy), Chromium
+  identical (placeholders on both builds). Balloons: `frame_rate` 0
+  50 → 20 W (`balClock` timer on the built build), its text level;
+  default Firefox and Chromium unchanged (`frames`). Weather off the same
+  on both builds.
+
 ## Test guide (owner)
 
 ## Feedback

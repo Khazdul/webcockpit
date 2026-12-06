@@ -46,6 +46,7 @@ for r in ${ROUNDS:-1 2}; do
       x=; xp=$pref
       while :; do case $cand in
         strip+*) cand=${cand#strip+}; x="$x~WC_CSS=.wc-weather-layer{left:auto!important;width:8px!important}";;
+        stripph+*) cand=${cand#stripph+}; x="$x~WC_CSS=.wc-weather-ph{left:auto!important;width:8px!important}";; # stage 96 (r7 F2): the placeholders (wc-weather-ph since ADR 0194) in the strip
         hide+*) cand=${cand#hide+}; x="$x~WC_CSS=.wc-weather-layer{display:none!important}";;
         nofront+*) cand=${cand#nofront+}; x="$x~WC_CSS=.wc-weather-front{display:none!important}";;
         noback+*) cand=${cand#noback+}; x="$x~WC_CSS=.wc-weather-back{display:none!important}";;
