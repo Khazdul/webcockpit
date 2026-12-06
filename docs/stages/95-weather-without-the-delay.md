@@ -295,6 +295,29 @@ by rule W (W = S3 where no early commit comes).
   - Switches: quiet 2 a run (the start's crossfade there and back), busy
     1, mixed 2 a spell (5–6 a run).
 
+### M24, 2026-12-06: what keeps the page path 5–7 ms behind on a quiet sky (lead 4)
+
+Same build (`dist-t95c`). Default Firefox, quiet sky, unprompted text,
+two shuffled rounds of 80, tt++ through MMapper in each round. One
+variable at a time:
+
+| state | what it isolates |
+|---|---|
+| weather off | the target |
+| `wx-page` | M21's page path: frames posted at 6–7 a second during the sends (each reply's vitals message lifts the loop and marks the page dirty), shown by `bitmaprenderer` |
+| `wx-page:2d` | (d) the show by `drawImage` into a 2d canvas instead |
+| `wx-page:freeze` | (a) nothing posted once the sky settled: two still page canvases, no updates |
+| `hide+wx-page:freeze` | (b) the same with the canvases `display: none`: the weather's CSS (see-through panes, the pane fills gone with the canvases) and a worker drawing 3 frames a second, nothing on screen |
+| `hide+none` | the placeholders `display: none` (what `auto` keeps hidden on a quiet sky): does a hidden placeholder still make the early composite? |
+
+- **Prediction** (written before the run): the gap is spread, no single
+  cause above 3 ms. `wx-page` 17–19; `:2d` 1–2 ms sooner (ADR 0190: a
+  `bitmaprenderer` paint about 2 ms slower in Firefox); `freeze` 1–2
+  sooner than `wx-page` (no canvas update in the text's paint);
+  `hide+freeze` another 1–2 sooner; what is left against the weather off
+  (1–2 ms) is the see-through panes' CSS. `hide+none` as `hide+freeze`
+  (a placeholder that is not displayed sends nothing to the compositor).
+
 ## Test guide (owner)
 
 ## Feedback
