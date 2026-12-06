@@ -1,0 +1,1360 @@
+{
+ "_readme": [
+  "Stage 95, M30: the built change (ADR 0194, branch feat/95-weather-frames; build s95/dist-f95) against main (s95/dist-m95); the two builds differ only by the change (each has the same bench-only commit for the seeded sky).",
+  "key: client | scene (u unprompted text, c after a typed command) | sky (quiet: settled day at 3 fps; busy: a flock always, 60 fps; mixed: 8 s flock, 12 s none; off) | weather | build (main or built).",
+  "rule: W for Firefox (review r5 F1; on the page path and with the weather off it equals S3), S3 for Chromium (review r6 F1: never T on a sky that draws), T for terminals. med and p90: [lowest run, highest run], ms from the reply's arrival to the commit with the text. pooled: [median, p90] over all replies of the runs. W: package watts during the sends.",
+  "Balanced profile, machine at rest, on mains, unlocked; two runs a cell in ABBA order by build. Runs with more than 5 % of sends without a commit are left out (listed on stderr when made)."
+ ],
+ "m": {
+  "chromium|c|busy|weather on|built": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    22.5,
+    22.9
+   ],
+   "p90": [
+    30.6,
+    33.3
+   ],
+   "pooled": [
+    22.8,
+    31.5
+   ],
+   "W": [
+    7.9,
+    8
+   ],
+   "cpu": [
+    63.8,
+    65.4
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "chromium|c|busy|weather on|main": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    23.2,
+    26
+   ],
+   "p90": [
+    31.2,
+    32.5
+   ],
+   "pooled": [
+    24.4,
+    32.4
+   ],
+   "W": [
+    7.8,
+    7.9
+   ],
+   "cpu": [
+    64.8,
+    65.6
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "chromium|c|mixed|weather on|built": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    18.1,
+    18.1
+   ],
+   "p90": [
+    29.7,
+    31.4
+   ],
+   "pooled": [
+    18.1,
+    31.3
+   ],
+   "W": [
+    6.1,
+    6.1
+   ],
+   "cpu": [
+    35.4,
+    35.9
+   ],
+   "path": [
+    "page"
+   ]
+  },
+  "chromium|c|mixed|weather on|main": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    18.9,
+    19.9
+   ],
+   "p90": [
+    28.8,
+    30
+   ],
+   "pooled": [
+    19.5,
+    29.9
+   ],
+   "W": [
+    6.1,
+    6.2
+   ],
+   "cpu": [
+    36,
+    37
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "chromium|c|off|weather off|built": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    21.6,
+    22.1
+   ],
+   "p90": [
+    32.1,
+    34
+   ],
+   "pooled": [
+    21.8,
+    33.9
+   ],
+   "W": [
+    4.5,
+    4.7
+   ],
+   "cpu": [
+    15.1,
+    15.2
+   ],
+   "path": [
+    null
+   ]
+  },
+  "chromium|c|off|weather off|main": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    22.5,
+    23.9
+   ],
+   "p90": [
+    34.8,
+    35.1
+   ],
+   "pooled": [
+    23.1,
+    35.1
+   ],
+   "W": [
+    4.5,
+    4.6
+   ],
+   "cpu": [
+    15.2,
+    16
+   ],
+   "path": [
+    null
+   ]
+  },
+  "chromium|c|quiet|weather on|built": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    18,
+    18.1
+   ],
+   "p90": [
+    26.8,
+    30.5
+   ],
+   "pooled": [
+    18.1,
+    29.6
+   ],
+   "W": [
+    5.1,
+    5.2
+   ],
+   "cpu": [
+    19.1,
+    19.2
+   ],
+   "path": [
+    "page"
+   ]
+  },
+  "chromium|c|quiet|weather on|main": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    17.5,
+    18
+   ],
+   "p90": [
+    29.9,
+    30.1
+   ],
+   "pooled": [
+    17.8,
+    30.1
+   ],
+   "W": [
+    5,
+    5
+   ],
+   "cpu": [
+    18,
+    18.5
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "chromium|u|busy|weather on|built": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    22.6,
+    23.9
+   ],
+   "p90": [
+    30.5,
+    30.9
+   ],
+   "pooled": [
+    23.2,
+    30.8
+   ],
+   "W": [
+    6.8,
+    7.3
+   ],
+   "cpu": [
+    64.2,
+    65.3
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "chromium|u|busy|weather on|main": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    21,
+    21.9
+   ],
+   "p90": [
+    29.3,
+    30.1
+   ],
+   "pooled": [
+    21.4,
+    29.8
+   ],
+   "W": [
+    6.9,
+    7.4
+   ],
+   "cpu": [
+    61.8,
+    65.4
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "chromium|u|mixed|weather on|built": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    15,
+    16.4
+   ],
+   "p90": [
+    22.3,
+    23.9
+   ],
+   "pooled": [
+    15.5,
+    23.4
+   ],
+   "W": [
+    5.2,
+    5.2
+   ],
+   "cpu": [
+    33.2,
+    33.2
+   ],
+   "path": [
+    "page"
+   ]
+  },
+  "chromium|u|mixed|weather on|main": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    15.3,
+    15.7
+   ],
+   "p90": [
+    20.4,
+    27
+   ],
+   "pooled": [
+    15.5,
+    22.9
+   ],
+   "W": [
+    5.2,
+    5.3
+   ],
+   "cpu": [
+    33.9,
+    34.7
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "chromium|u|off|weather off|built": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    13.7,
+    13.9
+   ],
+   "p90": [
+    18.4,
+    19.9
+   ],
+   "pooled": [
+    13.8,
+    19
+   ],
+   "W": [
+    3.3,
+    3.4
+   ],
+   "cpu": [
+    7.1,
+    7.2
+   ],
+   "path": [
+    null
+   ]
+  },
+  "chromium|u|off|weather off|main": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    14,
+    14.6
+   ],
+   "p90": [
+    19.8,
+    21.2
+   ],
+   "pooled": [
+    14.4,
+    20.7
+   ],
+   "W": [
+    3.4,
+    3.4
+   ],
+   "cpu": [
+    7.4,
+    7.7
+   ],
+   "path": [
+    null
+   ]
+  },
+  "chromium|u|quiet|weather on|built": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    14.7,
+    15.1
+   ],
+   "p90": [
+    19.4,
+    22.8
+   ],
+   "pooled": [
+    15,
+    21.7
+   ],
+   "W": [
+    3.8,
+    3.8
+   ],
+   "cpu": [
+    12.7,
+    12.8
+   ],
+   "path": [
+    "page"
+   ]
+  },
+  "chromium|u|quiet|weather on|main": {
+   "rule": "S3",
+   "n": 2,
+   "med": [
+    13.8,
+    13.9
+   ],
+   "p90": [
+    17.7,
+    18.6
+   ],
+   "pooled": [
+    13.9,
+    18.3
+   ],
+   "W": [
+    4.1,
+    4.2
+   ],
+   "cpu": [
+    11.1,
+    11.7
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox frame_rate 0|c|busy|weather on|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    10.6,
+    12.1
+   ],
+   "p90": [
+    14.6,
+    15.7
+   ],
+   "pooled": [
+    11.1,
+    15.2
+   ],
+   "W": [
+    13,
+    14.6
+   ],
+   "cpu": [
+    61.5,
+    61.8
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox frame_rate 0|c|busy|weather on|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    10.3,
+    10.6
+   ],
+   "p90": [
+    14.3,
+    15.2
+   ],
+   "pooled": [
+    10.5,
+    14.8
+   ],
+   "W": [
+    14.1,
+    14.3
+   ],
+   "cpu": [
+    59.9,
+    60.6
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox frame_rate 0|c|mixed|weather on|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    12.3,
+    13
+   ],
+   "p90": [
+    16.9,
+    17
+   ],
+   "pooled": [
+    12.8,
+    16.9
+   ],
+   "W": [
+    9.3,
+    9.3
+   ],
+   "cpu": [
+    38,
+    38.5
+   ],
+   "path": [
+    "page"
+   ]
+  },
+  "firefox frame_rate 0|c|mixed|weather on|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    14.7,
+    17.8
+   ],
+   "p90": [
+    25.8,
+    27.5
+   ],
+   "pooled": [
+    16.5,
+    25.9
+   ],
+   "W": [
+    9.2,
+    9.5
+   ],
+   "cpu": [
+    38.8,
+    39.1
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox frame_rate 0|c|off|weather off|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    13.8,
+    14.3
+   ],
+   "p90": [
+    16.4,
+    16.7
+   ],
+   "pooled": [
+    14,
+    16.6
+   ],
+   "W": [
+    5.3,
+    5.4
+   ],
+   "cpu": [
+    15.8,
+    15.9
+   ],
+   "path": [
+    null
+   ]
+  },
+  "firefox frame_rate 0|c|off|weather off|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    12.7,
+    13.8
+   ],
+   "p90": [
+    16.5,
+    17
+   ],
+   "pooled": [
+    13.4,
+    16.9
+   ],
+   "W": [
+    5.3,
+    5.4
+   ],
+   "cpu": [
+    15.3,
+    16.7
+   ],
+   "path": [
+    null
+   ]
+  },
+  "firefox frame_rate 0|c|quiet|weather on|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    13.1,
+    13.4
+   ],
+   "p90": [
+    16.4,
+    16.4
+   ],
+   "pooled": [
+    13.2,
+    16.4
+   ],
+   "W": [
+    6.5,
+    6.7
+   ],
+   "cpu": [
+    21.6,
+    22.3
+   ],
+   "path": [
+    "page"
+   ]
+  },
+  "firefox frame_rate 0|c|quiet|weather on|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    19.4,
+    20.3
+   ],
+   "p90": [
+    25.5,
+    27.1
+   ],
+   "pooled": [
+    20,
+    26.8
+   ],
+   "W": [
+    6.7,
+    6.7
+   ],
+   "cpu": [
+    24.3,
+    25.5
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox frame_rate 0|u|busy|weather on|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    7.5,
+    12.4
+   ],
+   "p90": [
+    11.6,
+    16.1
+   ],
+   "pooled": [
+    9.8,
+    14.9
+   ],
+   "W": [
+    12.9,
+    19.4
+   ],
+   "cpu": [
+    53.5,
+    74.6
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox frame_rate 0|u|busy|weather on|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    12.9,
+    12.9
+   ],
+   "p90": [
+    18.2,
+    18.3
+   ],
+   "pooled": [
+    12.9,
+    18.2
+   ],
+   "W": [
+    12.3,
+    12.8
+   ],
+   "cpu": [
+    53.2,
+    54.4
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox frame_rate 0|u|mixed|weather on|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    12.1,
+    12.8
+   ],
+   "p90": [
+    16.7,
+    17
+   ],
+   "pooled": [
+    12.5,
+    16.8
+   ],
+   "W": [
+    8.4,
+    8.5
+   ],
+   "cpu": [
+    34.4,
+    35.9
+   ],
+   "path": [
+    "page"
+   ]
+  },
+  "firefox frame_rate 0|u|mixed|weather on|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    17.2,
+    17.2
+   ],
+   "p90": [
+    22.3,
+    24.5
+   ],
+   "pooled": [
+    17.2,
+    24.4
+   ],
+   "W": [
+    8.3,
+    8.7
+   ],
+   "cpu": [
+    35,
+    36
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox frame_rate 0|u|off|weather off|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    12,
+    12
+   ],
+   "p90": [
+    13.7,
+    14.6
+   ],
+   "pooled": [
+    12,
+    14
+   ],
+   "W": [
+    4.2,
+    4.3
+   ],
+   "cpu": [
+    12.9,
+    13.5
+   ],
+   "path": [
+    null
+   ]
+  },
+  "firefox frame_rate 0|u|off|weather off|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    11.8,
+    12.1
+   ],
+   "p90": [
+    13.4,
+    14
+   ],
+   "pooled": [
+    11.9,
+    13.9
+   ],
+   "W": [
+    4.4,
+    4.4
+   ],
+   "cpu": [
+    12.8,
+    13.2
+   ],
+   "path": [
+    null
+   ]
+  },
+  "firefox frame_rate 0|u|quiet|weather on|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    11.8,
+    12
+   ],
+   "p90": [
+    14.3,
+    15.7
+   ],
+   "pooled": [
+    11.9,
+    14.7
+   ],
+   "W": [
+    5.3,
+    5.4
+   ],
+   "cpu": [
+    19,
+    19
+   ],
+   "path": [
+    "page"
+   ]
+  },
+  "firefox frame_rate 0|u|quiet|weather on|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    20.5,
+    20.9
+   ],
+   "p90": [
+    25.9,
+    27.2
+   ],
+   "pooled": [
+    20.6,
+    27.1
+   ],
+   "W": [
+    5.1,
+    5.2
+   ],
+   "cpu": [
+    18.5,
+    18.8
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox|c|busy|weather on|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    20.1,
+    20.9
+   ],
+   "p90": [
+    28.4,
+    30.4
+   ],
+   "pooled": [
+    20.3,
+    29.7
+   ],
+   "W": [
+    12,
+    12.2
+   ],
+   "cpu": [
+    56.3,
+    57.2
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox|c|busy|weather on|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    21.3,
+    21.5
+   ],
+   "p90": [
+    31.7,
+    31.7
+   ],
+   "pooled": [
+    21.4,
+    31.7
+   ],
+   "W": [
+    12.1,
+    12.6
+   ],
+   "cpu": [
+    57.8,
+    59.6
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox|c|mixed|weather on|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    20,
+    22.5
+   ],
+   "p90": [
+    27,
+    32.1
+   ],
+   "pooled": [
+    21.2,
+    30.8
+   ],
+   "W": [
+    8.2,
+    8.7
+   ],
+   "cpu": [
+    38.2,
+    40.2
+   ],
+   "path": [
+    "page"
+   ]
+  },
+  "firefox|c|mixed|weather on|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    21.9,
+    23.6
+   ],
+   "p90": [
+    32.2,
+    34.4
+   ],
+   "pooled": [
+    23,
+    34.3
+   ],
+   "W": [
+    8.4,
+    8.4
+   ],
+   "cpu": [
+    39.3,
+    40.1
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox|c|off|weather off|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    24.8,
+    25.5
+   ],
+   "p90": [
+    34.2,
+    35.2
+   ],
+   "pooled": [
+    25.1,
+    34.6
+   ],
+   "W": [
+    5.1,
+    5.6
+   ],
+   "cpu": [
+    14.9,
+    15.6
+   ],
+   "path": [
+    null
+   ]
+  },
+  "firefox|c|off|weather off|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    25.1,
+    25.5
+   ],
+   "p90": [
+    34.2,
+    36.3
+   ],
+   "pooled": [
+    25.4,
+    35.4
+   ],
+   "W": [
+    5.2,
+    5.5
+   ],
+   "cpu": [
+    15.3,
+    15.9
+   ],
+   "path": [
+    null
+   ]
+  },
+  "firefox|c|quiet|weather on|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    21.8,
+    23.1
+   ],
+   "p90": [
+    31.2,
+    32.9
+   ],
+   "pooled": [
+    22.5,
+    32.1
+   ],
+   "W": [
+    6.4,
+    6.5
+   ],
+   "cpu": [
+    23.4,
+    23.7
+   ],
+   "path": [
+    "page"
+   ]
+  },
+  "firefox|c|quiet|weather on|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    26.9,
+    27
+   ],
+   "p90": [
+    34.5,
+    36
+   ],
+   "pooled": [
+    26.9,
+    35.3
+   ],
+   "W": [
+    6.2,
+    6.3
+   ],
+   "cpu": [
+    23.1,
+    23.4
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox|u|busy|weather on|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    18.6,
+    20.7
+   ],
+   "p90": [
+    24.5,
+    26
+   ],
+   "pooled": [
+    19.3,
+    25.1
+   ],
+   "W": [
+    9.9,
+    10.8
+   ],
+   "cpu": [
+    55.2,
+    67
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox|u|busy|weather on|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    17.2,
+    17.4
+   ],
+   "p90": [
+    23.2,
+    24.3
+   ],
+   "pooled": [
+    17.3,
+    23.9
+   ],
+   "W": [
+    10.9,
+    11
+   ],
+   "cpu": [
+    53.6,
+    55.2
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox|u|mixed|weather on|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    17.2,
+    19.1
+   ],
+   "p90": [
+    26,
+    26.2
+   ],
+   "pooled": [
+    17.7,
+    26.1
+   ],
+   "W": [
+    7.6,
+    8.4
+   ],
+   "cpu": [
+    35,
+    39.4
+   ],
+   "path": [
+    "page"
+   ]
+  },
+  "firefox|u|mixed|weather on|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    20.8,
+    21.4
+   ],
+   "p90": [
+    29,
+    31.8
+   ],
+   "pooled": [
+    20.9,
+    31.3
+   ],
+   "W": [
+    7.3,
+    7.5
+   ],
+   "cpu": [
+    35.4,
+    38.8
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "firefox|u|off|weather off|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    12.3,
+    12.6
+   ],
+   "p90": [
+    16,
+    18
+   ],
+   "pooled": [
+    12.4,
+    16.2
+   ],
+   "W": [
+    4.2,
+    4.2
+   ],
+   "cpu": [
+    11.6,
+    12.3
+   ],
+   "path": [
+    null
+   ]
+  },
+  "firefox|u|off|weather off|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    11.4,
+    11.7
+   ],
+   "p90": [
+    13.9,
+    14.2
+   ],
+   "pooled": [
+    11.6,
+    14.2
+   ],
+   "W": [
+    4.3,
+    4.4
+   ],
+   "cpu": [
+    11.6,
+    11.8
+   ],
+   "path": [
+    null
+   ]
+  },
+  "firefox|u|quiet|weather on|built": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    14,
+    17.3
+   ],
+   "p90": [
+    26.5,
+    26.9
+   ],
+   "pooled": [
+    15.3,
+    26.6
+   ],
+   "W": [
+    5.4,
+    5.4
+   ],
+   "cpu": [
+    20.2,
+    21.3
+   ],
+   "path": [
+    "page"
+   ]
+  },
+  "firefox|u|quiet|weather on|main": {
+   "rule": "W",
+   "n": 2,
+   "med": [
+    21.7,
+    23.6
+   ],
+   "p90": [
+    29.9,
+    31.7
+   ],
+   "pooled": [
+    23,
+    31.6
+   ],
+   "W": [
+    5,
+    5.1
+   ],
+   "cpu": [
+    18.7,
+    18.9
+   ],
+   "path": [
+    "ph"
+   ]
+  },
+  "tt++ via MMapper|c": {
+   "rule": "T",
+   "n": 4,
+   "med": [
+    6.9,
+    8.4
+   ],
+   "p90": [
+    11.8,
+    12.8
+   ],
+   "pooled": [
+    7.5,
+    12.5
+   ],
+   "W": [
+    4.3,
+    5.5
+   ],
+   "cpu": [
+    3.5,
+    3.8
+   ],
+   "path": [
+    null
+   ]
+  },
+  "tt++ via MMapper|u": {
+   "rule": "T",
+   "n": 4,
+   "med": [
+    7.9,
+    8.6
+   ],
+   "p90": [
+    12.3,
+    12.9
+   ],
+   "pooled": [
+    8.3,
+    12.6
+   ],
+   "W": [
+    3.1,
+    3.3
+   ],
+   "cpu": [
+    0.8,
+    0.8
+   ],
+   "path": [
+    null
+   ]
+  }
+ }
+}

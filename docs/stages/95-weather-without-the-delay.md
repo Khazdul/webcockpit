@@ -947,6 +947,50 @@ round. Order ABBA by build (`m30-m` r1, `m30-f` r1, `m30-f` r2,
   the slow tenth 2–3 ms worse on quiet. Weather off identical on the two
   builds. Watts +0.3–0.7 on quiet and mixed, none busy.
 
+- **Run:** 10:43–12:34, 104 runs, none INVALID (the new rule, the load
+  line clean), balanced, brightness restored. Verify: every built-build
+  run on a quiet or mixed sky ended on the page path, every busy one on
+  the placeholders. tt++ through MMapper 7.9–8.6 / 12–13 (u), 6.9–8.4 /
+  12–13 (c). The numbers file: `notes/research/latency/review/r6-numbers.json`
+  (`review/scripts/r6/m30numbers.mjs`; Firefox by rule W, Chromium by
+  S3). Pooled median / slow tenth over the two runs, main → built:
+
+  | unprompted text | quiet | mixed | busy | weather off |
+  |---|---|---|---|---|
+  | default Firefox | 23.0 / 31.6 → **15.3 / 26.6** | 20.9 / 31.3 → **17.7 / 26.1** | 17.3 / 23.9 → 19.3 / 25.1 | 11.6 / 14.2 → 12.4 / 16.2 |
+  | `frame_rate` 0 | 20.6 / 27.1 → **11.9 / 14.7** | 17.2 / 24.4 → **12.5 / 16.8** | 12.9 / 18.2 → 9.8 / 14.9 | 11.9 / 13.9 → 12.0 / 14.0 |
+  | Chromium | 13.9 / 18.3 → 15.0 / 21.7 | 15.5 / 22.9 → 15.5 / 23.4 | 21.4 / 29.8 → 23.2 / 30.8 | 14.4 / 20.7 → 13.8 / 19.0 |
+
+  | typed command | quiet | mixed | busy | weather off |
+  |---|---|---|---|---|
+  | default Firefox | 26.9 / 35.3 → **22.5 / 32.1** | 23.0 / 34.3 → 21.2 / 30.8 | 21.4 / 31.7 → 20.3 / 29.7 | 25.4 / 35.4 → 25.1 / 34.6 |
+  | `frame_rate` 0 | 20.0 / 26.8 → **13.2 / 16.4** | 16.5 / 25.9 → **12.8 / 16.9** | 10.5 / 14.8 → 11.1 / 15.2 | 13.4 / 16.9 → 14.0 / 16.6 |
+  | Chromium | 17.8 / 30.1 → 18.1 / 29.6 | 19.5 / 29.9 → 18.1 / 31.3 | 24.4 / 32.4 → 22.8 / 31.5 | 23.1 / 35.1 → 21.8 / 33.9 |
+
+  Package watts, main → built: default Firefox quiet 5.0–5.1 → 5.4,
+  mixed 7.3–7.5 → 7.6–8.4, busy level (10–11); `frame_rate` 0 quiet
+  5.1–5.2 → 5.3–5.4; Chromium quiet 4.1–4.2 → 3.8, mixed and busy level.
+- **Verdict: the prediction held for Firefox; Chromium is about 1 ms
+  later on a quiet sky.**
+  - Default Firefox: unprompted −7.7 ms on a quiet sky (one built run
+    17.3, the other 14.0: wider than M26's), −3.2 on a mixed one; the
+    slow tenth −5. After a typed command −4.4 on a quiet sky (predicted
+    level): the weather on is now ahead of the weather off there (22.5
+    against 25.1), as the weather's placeholders had added their own
+    vsync to the command's.
+  - `frame_rate` 0: the weather now costs nothing on a quiet or mixed
+    sky, unprompted or typed (11.9–13.2 against 12.0–14.0 off).
+  - Busy sky: both builds show the placeholders; default Firefox +2.0
+    and Chromium +1.8 are the same path on both builds (as the weather
+    off's 0.6–0.8 between the builds): the spread between blocks for one
+    state (r6: 1–2 ms), not the change. Not claimed either way.
+  - Chromium: quiet +1.1 ms median and +3.4 slow tenth (as r6 and M29d:
+    the page path costs Chromium a little); mixed level; typed level.
+    **"Chromium no slower" is not met on a quiet sky.** Avoiding it would
+    take browser detection (rejected in ADR 0190 §4) or a Firefox-only
+    path: the owner's choice (test guide).
+  - Watts: +0.3 on a quiet sky, +0.3–0.9 mixed, none busy.
+
 ## Test guide (owner)
 
 ## Feedback
