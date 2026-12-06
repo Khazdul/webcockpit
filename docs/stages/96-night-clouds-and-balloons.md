@@ -100,7 +100,7 @@ lost 80 minutes to that).
 - [x] The balloons' cost found (lead 4, M32–M34)
 - [x] The balloons' candidates measured, smoothness checked (lead 5, M35)
 - [x] Reviewed (r7, `review/r7-method.md`; corrections taken above)
-- [ ] Built (ADR, tests); final series; report data
+- [x] Built (ADR, tests); final series; report data (M37, M37h)
 - [ ] Full e2e, test guide, session log
 
 ## Trial log
@@ -487,7 +487,8 @@ page path, Chromium's cloudy day at 20 on the placeholders; the frames
 copied with `createImageBitmap`, posted in order through a queue, a
 pending copy across a switch handled, failed copies dropped and the next
 frame drawn whole) and ADR 0196 (the balloons' clocks: a test of the
-idle page's animation frames at the first notice, "asap" under 2 ms;
+idle page's animation frames at the first notice, "asap" under 2 ms,
+3.5 ms after M37;
 then a drift-corrected 1000/60 ms timer loop that pauses and steps every
 animation of a flying balloon; `<html data-wc-balloon-clock>` says which).
 Where it differs from the trial (the detection rule, resting parts not
@@ -518,6 +519,85 @@ tt++ in each.
   50 → 20 W (`balClock` timer on the built build), its text level;
   default Firefox and Chromium unchanged (`frames`). Weather off the same
   on both builds.
+
+**Result** (18:22–20:00; mains, unlocked, load under 1.6 at every start;
+no INVALID. Medians of the two runs, main → build, reading rule W for
+Firefox, S2 for Chromium, ms median / slow tenth; package W):
+
+| State | weather off | main | build | W main → build |
+|---|---|---|---|---|
+| Night, `frame_rate` 0, u | 12.0–12.1 / 14.1–14.4 | 18.7, 19.1 (strip **16.2, 15.7**) / 20–26 | **11.8, 11.6** / 15.3–16.0 | 7.2, 7.1 → 7.6, 7.5 (off 4.2–4.4) |
+| Night, `frame_rate` 0, c | 13.5–14.2 / 16.7–17.7 | 17.4, 18.1 (strip **16.5, 16.2**) / 22–26 | **11.0, 10.8** / 15.3–16.2 | 8.8, 8.6 → 9.1, 9.1 |
+| Night, default Firefox, u | 11.8–12.2 / 14.6–15.1 | 23.3, 21.4 / 30–31 | **19.8, 19.6** / 29–31 | 6.8, 6.7 → 7.6, 7.7 (off 4.4–4.8) |
+| Night, default Firefox, c | 24.7–25.4 / 34–35 | 24.3, 24.6 / 34 | 23.5, 24.1 / 31–33 | 7.9, 8.8 → 8.4, 8.6 |
+| Night, Chromium, u | 13.8–14.2 / 18–21 | 14.1, 14.9 / **17.9, 18.7** | 15.1, 15.1 / **23.4, 27.0** | 5.2, 4.9 → 5.0, 4.9 (off 3.4) |
+| Night, Chromium, c | 21.3–23.5 / 32–36 | 16.3, 16.9 / 27–29 | **20.3, 19.3** / 29–30 | 10.5, 6.3 → 6.2, 6.2 |
+| Cloudy, `frame_rate` 0, u | (12.0–12.1) | 19.7, 19.8 / 26 | **10.8, 11.3** / 14.3–14.4 | 7.1, 6.9 → 8.1, 8.3 |
+| Cloudy, default Firefox, u | (11.8–12.2) | 22.1, 20.3 / 31–32 | 18.9, 18.6 / 27.5 | 6.8, 6.7 → **8.5, 8.5** |
+| Cloudy, Chromium, u | (13.8–14.2) | 14.8, 15.4 / 19 | 14.9, 14.7 / 19 | 5.3, 5.4 → 5.2, 5.2 |
+
+- **The paths** (the worker's counters at each run's end): on the build a
+  night is on the page path in all three browsers and Firefox's cloudy
+  day too (page frames ≈ the 12/15 fps frames); Chromium's cloudy day at
+  20 fps stays on the placeholders (`pageFrames` 1), as on main. tt++
+  7.1–9.2 throughout (the machine level).
+- **`frame_rate` 0**: night and cloudy go level with the weather off
+  (11–12 against 12; c below the weather-off c, as in M31). Against the
+  strip reading of main (r7 F2: the placeholders out of the text's
+  band), the gain is 3.9–4.6 ms median unprompted and 5.2–5.7 typed,
+  slow tenth 4.3–5.1 and 5.9–7.8.
+  Rule W's lag check (r7 item 7, `lag.mjs`): the build's early commits
+  are 3–12 a run against 0–5 with the weather off; counting each at the
+  second whole-window commit (W2, the upper bound) gives night
+  11.0–12.1 / 15.3–16.8 and cloudy 11.8 / 15.0–16.4: the gain stands.
+  Watts +0.3–0.5 at night, +1.0–1.4 cloudy.
+- **Default Firefox**: unprompted night −1.6 to −3.7 ms median (slow
+  tenth −0.6 to −2.3), cloudy −1.4 to −3.5 (−3.3 to −4.4); typed level.
+  Watts +0.8–1.0 at night unprompted (M36 predicted +1.2), typed level
+  within its spread (7.9/8.8 → 8.4/8.6), **+1.7–1.8 cloudy** (predicted
+  1.5–2).
+- **Chromium**: night, the page path's price: unprompted +0.2 to +1.0 ms
+  median, slow tenth **+4.7 to +9.1** (18–19 → 23–27); typed +2.4 to
+  +4.0 median (16.3/16.9 → 20.3/19.3, still under the weather off's
+  21–23.5 in c), slow tenth +0.5 to +3. Watts level. Cloudy identical (placeholders on both builds).
+- **Verdict on the sky**: as predicted, within each range; ADR 0195
+  stands. The owner's question is Chromium's night (test guide).
+
+**The balloons** (`bal:10`, u; M37's own blocks, then M37h):
+
+- **M37 found a fault in the build.** On the build `frame_rate` 0 still
+  drew 51.5 W (main 52.1–52.9) and `balClock` read `frames` in every run.
+  A bench-only recorder of the test's intervals (`bench/96-feat`
+  e0e37402, block `m37g`, `dist-f96g`) showed why. The test ran 1.6–2 s
+  after the load, while the page was still busy. In the system's Firefox,
+  in a real window, the frames came 2.0–3.6 ms apart, alternating with
+  long ones of 22–39 ms. Only one gap was under 2 ms in 500 ms, so the
+  test said 'vsync' at the wait. With `bal:10` the sky never emptied
+  again, so it was never retested. The Playwright window (`?replay`,
+  0.00–0.3 ms) and the headless e2e never showed this.
+- **Fix** (`feat/96-night-and-balloons` 3bc332ef): `ASAP_TEST.under` and
+  `refresh` 3.5 ms. No screen refreshes that fast; 240 Hz is 4.17 ms.
+  The recorded pattern and a 240 Hz refresh are unit tests, and ADR 0196
+  says why.
+- **M37h** (20:10–20:35, ABBA m r3, f r3, f r4, m r4; `dist-f96h` = the
+  fix + the recorder; no INVALID): the test now says 'asap' in
+  `frame_rate` 0 (`A@1641`, `A@1649`) and 'vsync' in default Firefox
+  (16–17 ms) and Chromium (16.67).
+
+| `bal:10`, u | main (M37 r1, r2; M37h r3, r4) | build (M37h r3, r4) |
+|---|---|---|
+| `frame_rate` 0: text, ms | 15.9, 13.6; 12.8, 11.4 / 20–23 | **8.7, 9.3 / 12.9, 13.9** |
+| `frame_rate` 0: package W | 52.9, 52.1; 47.5, 50.6 (CPU 271–293 %) | **17.6, 20.0** (CPU 140–141 %) |
+| default Firefox: text / W | 27.7–30.5 / 12.3–15.6 | 27.5, 27.8 / 15.9, 11.3 |
+| Chromium: text (S2) / W | 26.6–29.6 / 8.8–9.5 | 28.0, 29.3 / 9.3 |
+
+- **Verdict**: with `frame_rate` 0, balloons cost about 12–14 W more than
+  no balloons (about 5.6 W), against about 45 W more on main. The text
+  is as with no balloons. Default Firefox and Chromium are unchanged, as
+  ADR 0196 expects: there the text's delay with balloons up stays
+  (M32–M34: any animation holds it). The flight's smoothness under the
+  timer is the trial's simulation (9.9 % against the built 11.2 %, the
+  method's floor). It is not yet seen by eye: test guide.
 
 ## Test guide (owner)
 
