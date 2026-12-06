@@ -110,11 +110,15 @@ agent with tests and an ADR.
 - [x] A controlled sky in the bench (M21)
 - [x] The cost of a busy sky found (M22)
 - [x] Candidates measured (M21–M26); reviewed (r6), corrections taken
-- [ ] Pictures for the owner where a candidate is visible
+- [x] Pictures for the owner where a candidate is visible: none is
+      (the built change draws the same sky; M23/M29f found no blank frame)
 - [x] The balloons measured (M27)
-- [ ] Built (ADR, tests); final series; report data
-- [ ] The `performance` line in the report and About; the setting's
-      worth on `performance`
+- [x] Built (ADR 0194, tests) on `feat/95-weather-frames`, not merged;
+      the review's checks (M29); final series (M30); report data
+      (`review/r6-numbers.json`)
+- [ ] The `performance` line in the report and About (not written);
+      the setting's worth on `performance` measured (M28: it keeps its
+      line)
 
 ## Trial log
 
