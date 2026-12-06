@@ -3254,7 +3254,8 @@ html.wc-phone.wc-phone-game .wc-fs-btn {
  * pane, z 90) lies under the phone's chrome here: over the game text and
  * the panes, as on a computer, but behind the fight card, the lens, the
  * keys, the strip's hood and the menu (the layer, z 8). ADR 0136 §11. */
-html.wc-phone .wc-cockpit[data-phone-game] > .wc-weather-front {
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-weather-front,
+html.wc-phone .wc-cockpit[data-phone-game] > .wc-weather-ph-front {
   z-index: 5;
 }
 

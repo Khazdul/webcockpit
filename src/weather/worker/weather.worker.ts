@@ -5,7 +5,7 @@ import type { MainToWorker, WorkerToMain } from '../protocol';
 import { WeatherEngine } from './engine';
 
 interface WorkerScope {
-  postMessage(m: WorkerToMain): void;
+  postMessage(m: WorkerToMain, transfer?: Transferable[]): void;
   addEventListener(type: 'message', fn: (e: MessageEvent<MainToWorker>) => void): void;
   requestAnimationFrame?: (cb: (t: number) => void) => number;
 }
@@ -15,6 +15,8 @@ const raf = typeof scope.requestAnimationFrame === 'function' ? scope.requestAni
 
 const engine = new WeatherEngine({
   post: (m) => scope.postMessage(m),
+  // the page path's frames, the bitmaps transferred (ADR 0194)
+  postFrame: (m, transfer) => scope.postMessage(m, transfer),
   requestFrame: (cb) => void (raf ? raf(cb) : setTimeout(() => cb(performance.now()), 1000 / 60)),
   setTimeout: (cb, ms) => void setTimeout(cb, ms),
   now: () => performance.now(),
