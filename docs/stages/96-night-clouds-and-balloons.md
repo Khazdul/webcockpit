@@ -1,6 +1,6 @@
 # Stage 96: night, clouds and the balloons
 
-Status: Planned (2026-12-06). Follows stage 95
+Status: Built (2026-12-06), waiting for the owner's test (test guide). Follows stage 95
 (`95-weather-without-the-delay.md`), whose method, tools, review (r6)
 and bench apply.
 
@@ -101,7 +101,12 @@ lost 80 minutes to that).
 - [x] The balloons' candidates measured, smoothness checked (lead 5, M35)
 - [x] Reviewed (r7, `review/r7-method.md`; corrections taken above)
 - [x] Built (ADR, tests); final series; report data (M37, M37h)
-- [ ] Full e2e, test guide, session log
+- [x] Full e2e, test guide, session log. Merged 2cb54b32; typecheck
+  clean, unit 6841 passed. Full e2e at 5 workers: 2408 passed, 6 failed
+  under load (dock-grip, pane-buttons, profile-place ×2, looks-map-tokens,
+  still-page). All pass alone; still-page's caret test failed once alone
+  in chromium, then passed six times, with the weather off (flaky, not
+  this change).
 
 ## Trial log
 
@@ -600,5 +605,64 @@ Firefox, S2 for Chromium, ms median / slow tenth; package W):
   method's floor). It is not yet seen by eye: test guide.
 
 ## Test guide (owner)
+
+Nothing is meant to look different: the sky and the balloons are drawn
+as before. Two things change underneath. A drifting sky (a night, a
+cloudy day in Firefox) is now drawn by the page (ADR 0195). With
+`layout.frame_rate` 0, the balloons run on a 60 Hz timer instead of
+the browser's frames (ADR 0196).
+
+1. **Open** the dev server on 5173. Restart it first: it keeps the
+   version it was started with (CLAUDE.md). Use your Firefox with
+   `layout.frame_rate` 0 and the weather on.
+   - **A night** (or a cloudy day): does the sky look as before? Watch
+     for flicker, a blank frame or a jump, above all when a shooting
+     star passes (the sky switches paths for it and back).
+   - Text should come as with the weather off: 11–12 ms against 16 on
+     main (M37).
+2. **Balloons, `frame_rate` 0**: let a few fly (kills, deaths, group
+   events). The main question: **is the flight as smooth as before?**
+   That includes the swing, the passengers and the sign. The simulation
+   says yes; no eye has seen it yet. In the inspector, `<html>` should
+   carry `data-wc-balloon-clock="timer"`. The package draws about
+   18–20 W with balloons up, against about 50 W before.
+3. **Default Firefox and Chromium**: the same, but `data-wc-balloon-clock`
+   reads `frames`. Nothing about the balloons changed there.
+4. **Chromium at night**: the text comes about as before (+0.2–1 ms
+   median), but its slowest tenth is 4–9 ms later (18–19 → 23–27 ms).
+   Typed text in the busy scene is 2–4 ms later (16–17 → 19–20), still
+   under the weather off's 21–23.
+
+Figures (M37/M37h, mains; ms median / slow tenth, package watts):
+
+| | main | built |
+|---|---|---|
+| Night, `frame_rate` 0 | 18.7–19.1 (16 without the placeholder) / 24–26, 7.1 W | **11.6–11.8** / 15–16, 7.5 W |
+| Cloudy, `frame_rate` 0 | 19.7–19.8 / 26, 7.0 W | **10.8–11.3** / 14, 8.2 W |
+| Night, default Firefox | 21.4–23.3 / 30–31, 6.8 W | 19.6–19.8 / 29–31, 7.7 W |
+| Cloudy, default Firefox | 20.3–22.1 / 31–32, 6.8 W | 18.6–18.9 / 27.5, **8.5 W** |
+| Night, Chromium | 14.1–14.9 / 18–19, 5.0 W | 15.1 / **23–27**, 5.0 W |
+| Cloudy, Chromium | 14.8–15.4 / 19, 5.3 W | the same (not changed) |
+| Balloons, `frame_rate` 0 | 11.4–15.9 / 20–23, **47–53 W** | **8.7–9.3** / 13–14, **18–20 W** |
+| Balloons, default Firefox | 27.7–30.5, 12–16 W | the same |
+| Balloons, Chromium | 26.6–29.6, 9 W | the same |
+| Weather off (for scale) | Firefox 12 / 14–15, 4.4 W; Chromium 14 / 18–21, 3.4 W | |
+
+Decisions wanted:
+
+- **Chromium at night**: is a slowest tenth 4–9 ms later (the median
+  about the same) acceptable? If not, the next step is a rate rule per
+  browser (Chromium's night back on the placeholders). That costs a
+  second path to test.
+- **Balloons in default Firefox and Chromium** still hold the text
+  (28–30 ms against 12–15). Any moving thing on the page does it, even a
+  12 px dot (M34). It cannot be removed while a balloon moves, only
+  shortened by moving less. Do you want pictures of "fewer moving parts"
+  (the rig's swing and passengers still while they fly), or is it
+  accepted?
+- **Any other animation under `frame_rate` 0** costs what the balloons
+  did before: a moving dot burnt 49 W (M34). If the cockpit animates
+  anything else for long (a blinking cursor, transitions, spinners),
+  that is a later lead: find them and put them on a timer the same way.
 
 ## Feedback

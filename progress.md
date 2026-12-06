@@ -99,7 +99,7 @@
 | 93 | Improve the response time (the improvement paths of the latency study: panes and the text's frame, weather, the Enter path) | Done (2026-12-05): ADR 0190, 0191, 0192; owner tested map, caret and ring; nothing published or pushed |
 | 94 | Text as fast as a terminal (close the gap to tt++ through MMapper: keep the machine awake, a performance mode, the Enter path, the weather, Chromium) | Done (2026-12-06): M11–M20, review r5; built ADR 0193 only. Owner: `performance` profile is the answer to the slow clock; no deferred echo, no keep-awake, no Chromium layers. `docs/stages/94-text-as-fast-as-a-terminal.md` |
 | 95 | The weather without the delay (the weather's placeholder canvases cost default Firefox 10 ms a line: remove it; balloons looked at) | Done (2026-12-06): M21–M30, review r6, ADR 0194 merged. Owner: Chromium's 1 ms accepted; night and cloudy skies on the page path next. `docs/stages/95-weather-without-the-delay.md` |
-| 96 | Night, clouds and the balloons (the page path for a drifting sky at a lower cost; flying balloons cost the text 16 ms) | Planned (2026-12-06): `docs/stages/96-night-clouds-and-balloons.md` |
+| 96 | Night, clouds and the balloons (the page path for a drifting sky at a lower cost; flying balloons cost the text 16 ms) | Built (2026-12-06): M31–M37h, review r7, ADR 0195, 0196 merged; waiting for the owner's test. `docs/stages/96-night-clouds-and-balloons.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7118,3 +7118,27 @@ Newest first.
   cloudy skies to the page path (Firefox with `frame_rate` 0 first, as
   long as Chromium stays acceptable). Stage 95 closed; stage 96 written
   (`docs/stages/96-night-clouds-and-balloons.md`): start there.
+
+### 2026-12-06 (evening): stage 96, night, clouds and the balloons
+
+- **Done:** M31–M36 (trial `trial/96`), review r7, built ADR 0195 (a
+  night and Firefox's cloudy day on the page path, the frames copied) and
+  ADR 0196 (the balloons' clocks on a 60 Hz timer under
+  `layout.frame_rate` 0), final series M37/M37h, merged (2cb54b32).
+- **Figures (M37):** `frame_rate` 0 night 19 → 11.7 ms, cloudy 19.8 → 11
+  (level with the weather off; +0.4 / +1.2 W); default Firefox −1.4 to
+  −3.7 ms (+0.9 / +1.8 W); Chromium night slow tenth +5–9 ms; balloons
+  under `frame_rate` 0 50 → 19 W, text 12 → 9 ms.
+- **Found by M37:** the build's test for `frame_rate` 0 said 'vsync' in a
+  real Firefox window (frames 2–3.6 ms apart while loading); cut raised
+  to 3.5 ms (3bc332ef), confirmed by M37h.
+- **Tests:** unit 6841 passed; full e2e 2408 passed, 6 failed under load,
+  all pass alone (still-page flaky once).
+- **Open, the owner's** (test guide): the flight's smoothness by eye under
+  `frame_rate` 0; Chromium's night slow tenth; balloons in default
+  Firefox/Chromium still 28–30 ms (only fewer moving parts would help,
+  visible). **Next proposed:** other long animations under `frame_rate`
+  0 (any moving thing burns ~49 W, M34).
+- **Outside the repo:** `~/.cache/webcockpit-latency/s96/`; branches
+  `trial/96`, `bench/96-main`, `bench/96-feat` (never merge). Nothing
+  pushed.
