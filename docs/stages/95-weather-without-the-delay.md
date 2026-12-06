@@ -673,6 +673,50 @@ MMapper (u, c) in each round.
     back canvas leave a slow tenth a screen refresh later.
     *(Corrected after r6, F2: the sky's own page paints, below.)*
 
+### M29, 2026-12-06: the review's checks (r6)
+
+Trial build `trial/95` 2727493a (`s95/dist-t95e`: adds `wx-blur`, the
+engine told the window has no focus, as on a second screen: the loop at
+12 fps at most). The series lib now writes `load=` and `busy=` (the
+busiest process over a second) in every state line and marks a run
+INVALID when more than 5 % of its sends have no commit
+(`notes/research/latency/nocommit.mjs`; it flags M28's broken run,
+63 of 79). Sub-blocks, two shuffled rounds each, tt++ in every round,
+N = 80, unprompted text:
+
+- **M29a** (F3): `frame_rate` 0, quiet, `none` with and without the
+  strip. **Prediction:** the strip takes away the early commit, and S3
+  reads as rule W does with the canvases on the pane (19.5–21): rule W
+  was right for `frame_rate` 0.
+- **M29b** (F5, no focus): default Firefox and Chromium, quiet and
+  busy, `wx-blur` (placeholders) against `wx-page:auto:2d,wx-blur`.
+  **Prediction:** without focus the loop is capped at 12, so a busy
+  sky stays on the page path: whole-window transfers 12 a second. Firefox
+  busy: `auto:2d` +3–5 W over `none` (M22's transfer, at a fifth of its
+  rate) and its text 16–19 (every reply in a vsync window, F2), against
+  `none` 14–18 (the placeholders warm at 12 fps). Quiet as with focus
+  (14–15 against 23–24). Chromium within 1 ms by S3, +1 W busy.
+- **M29c** (F2's lead): default Firefox, quiet and mixed, `auto:2d`
+  against `auto:2d,wx-nolift`, weather off as the reference.
+  **Prediction:** without the lift the quiet sky paints 3 a second
+  instead of 6–7, so about a third of the replies (not two thirds) fall
+  in a vsync window: quiet 14.5 → 13–13.5, slow tenth unchanged (26–28:
+  the window still exists); mixed: the calm the same, the flock
+  unchanged.
+- **M29d** (F1): Chromium, mixed, `none` against `auto:2d`, two more
+  runs each, read by S3. **Prediction:** within 1 ms (the mixed sky's
+  page path is the calm, where Chromium is level on quiet skies).
+- **M29e** (F5, a real sky): `sky-log-95.mjs`, headless Firefox on the
+  trial dev server, `wx-page:auto:2d`, no seed and no `wx-sky`, 10
+  minutes each: a clear day, a cloudy day, a clear night, a sunset,
+  rain. **Prediction:** clear day and night 80–95 % of the drawn time
+  at 12 fps or less (birds and shooting stars the rest), a cloudy day
+  the same, the sunset at 30 fps for its minute, rain 0 % (30 fps
+  throughout); a switch every one to two minutes on a clear day.
+- **M29f** (F3, the switch picture for the 2d show): the M23 capture
+  (`cap-95-m23.sh`, grim) with `auto:2d` on a mixed sky, both browsers.
+  **Prediction:** no blank or out-of-order frame at a switch.
+
 ### The method review (r6), 2026-12-06, and the corrections it asks for
 
 `notes/research/latency/review/r6-method.md` (scripts in
