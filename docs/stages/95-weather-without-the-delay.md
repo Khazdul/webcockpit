@@ -108,7 +108,7 @@ agent with tests and an ADR.
 ## Tasks
 
 - [x] A controlled sky in the bench (M21)
-- [ ] The cost of a busy sky found
+- [x] The cost of a busy sky found (M22)
 - [ ] Candidates measured, reviewed
 - [ ] Pictures for the owner where a candidate is visible
 - [ ] The balloons measured
@@ -219,6 +219,50 @@ page closes them unshown); `wx-page` whole.
   The placeholders' own +7 W over the weather off is the worker's
   drawing (`draw` within 1–2 W of `none`). In Chromium no step shows
   (M21: the page path costs nothing there in watts).
+
+- **Run:** 02:12–02:38, 26 runs of 80 (`s95/m22/`, table
+  `s95/m22-tab.txt`), none invalid, `balanced`, brightness restored.
+  Build `dist-t95b` = `trial/95` 91f94b2e. Watts are RAPL over the sends
+  (package, of it cores and graphics). In the `split` states the page
+  shows no weather (3–4 pictures a second): their text times are those
+  of a page with a busy worker behind it, not of a candidate.
+
+  | busy sky | Firefox package / cores / gfx W | text | Chromium package / cores / gfx W | text |
+  |---|---|---|---|---|
+  | weather off | 4.3–4.6 / 1.0–1.3 / 0.1 | 11.8–12.4 | 3.5–3.7 / 0.7 / 0.0 | 14.0–14.3 |
+  | `draw` (no bitmap taken) | 6.1 / 2.5 / 0.1 | 8.9–9.3 | 3.9–4.0 / 0.8 / 0.1 | 14.5–14.6 |
+  | `xfer` (taken, closed) | 14.1–14.3 / 9.7–9.8 / 0.1 | 5.9–6.0 | 3.9–4.3 / 0.8–1.1 / 0.1 | 14.9–15.1 |
+  | `post` (posted, closed unshown) | 13.7–14.3 / 9.2–9.9 / 0.1 | 6.0 | 4.0 / 0.8 / 0.1 | 14.1–14.2 |
+  | `wx-page` (shown) | 22.8–23.1 / 16.1–16.4 / 1.2 | 26.3–28.9 | 7.0 / 1.2–1.3 / 1.0 | 18.6–18.7 / 29–30 |
+  | placeholders (`none`) | 10.0–11.2 / 4.0–5.0 / 1.1–1.2 | 15.2–18.3 | 7.1–7.2 / 1.2–1.4 / 1.2 | 11.1–12.9 |
+
+  (Firefox text by rule W where the placeholders are on, else T; tt++
+  through MMapper 7.4–7.6.)
+- **Verdict: the prediction was wrong about the transfer.** Where the
+  watts of a busy sky go:
+  - **Firefox:** drawing 60 frames a second in the worker costs only
+    +1.7 W. **`transferToImageBitmap` costs +8 W** (cores, little more
+    CPU time: 2 × 27 MB of new canvas buffer 60 times a second, by its
+    look a copy or a fresh, cleared allocation per frame). Posting costs
+    nothing. **Showing** them on the page (`bitmaprenderer`) costs
+    another +9 W (cores 16 W, graphics 1.2). The placeholders cost +4–5
+    W over the drawing (their own commit per frame and the compositing).
+  - **Chromium:** drawing, transfer and post together cost under 0.5 W;
+    putting 60 pictures a second on the screen costs +3 W by either path
+    (graphics 1.0–1.2 W): the compositor, not the page.
+  - Text with nothing shown but a busy worker (`draw`, `xfer`, `post`)
+    is 6–9 ms in Firefox: stage 94's keep-awake (the worker's busy time
+    raises the processor's frequency), not a candidate (no weather on
+    screen; the owner dropped keep-awakes).
+- **What this changes for the leads:** a page path for the busy sky has
+  to avoid both whole-window transfers and whole-window shows in
+  Firefox: either keep the placeholders while the sky is busy
+  (`wx-page:auto`, first), or send much less than two whole pictures a
+  frame (`wx-page:dirty`, `wx-page:scale:K`), which M21's sun-pulse
+  finding (dirty regions near the whole window every 20 s) limits. A
+  lower top rate (`wx-maxfps`) cuts the cost in proportion on either
+  path. No Firefox profile was taken: RAPL's split was enough.
+
 
 ## Test guide (owner)
 
