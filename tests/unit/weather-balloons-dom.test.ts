@@ -61,7 +61,7 @@ function cockpit(): HTMLElement {
 describe.each([['on the compositor (stage 79)', true], ['written per frame', false]] as const)('balloons, the flight %s', (_, compositor) => {
   it('the sky layer right after the back canvas (under the text), the front layer right after the game pane (over the text, under the input row and the panes); both gone on destroy', () => {
     const root = cockpit();
-    const b = startBalloons({ root, compositor, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin });
+    const b = startBalloons({ root, frameRate: 'vsync', compositor, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin });
     const kids = [...root.children].map((e) => e.className);
     expect(kids).toEqual(['wc-weather-layer wc-weather-back', 'wc-balloons wc-balloons-sky', 'wc-game', 'wc-balloons wc-balloons-front', 'wc-input-slot', 'wc-pane']);
     b.destroy();
@@ -70,7 +70,7 @@ describe.each([['on the compositor (stage 79)', true], ['written per frame', fal
 
   it('a kill rises in the front layer, joins while readable, then moves to the sky and is gone; no frames after', () => {
     const root = cockpit();
-    const b = startBalloons({ root, compositor, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin, random: () => 0.3 });
+    const b = startBalloons({ root, frameRate: 'vsync', compositor, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin, random: () => 0.3 });
     const front = root.querySelector('.wc-balloons-front')!, sky = root.querySelector('.wc-balloons-sky')!;
     b.show(SAMPLE_KILLS.good[0]!);
     expect(front.children).toHaveLength(1);
@@ -95,7 +95,7 @@ describe.each([['on the compositor (stage 79)', true], ['written per frame', fal
 
   it('names from the game are text, never markup', () => {
     const root = cockpit();
-    const b = startBalloons({ root, compositor, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin });
+    const b = startBalloons({ root, frameRate: 'vsync', compositor, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin });
     b.show({ name: '<img src=x onerror=alert(1)>', xp: 10, face: 'poor' });
     expect(root.querySelector('.rig-title img')).toBeNull();
     expect(root.querySelector('.rig-title')!.textContent).toBe('<img src=x onerror=alert(1)>');
@@ -104,7 +104,7 @@ describe.each([['on the compositor (stage 79)', true], ['written per frame', fal
 
   it('round 2: a level up, a death and an achievement each rise alone, never joined with kills or each other; a kill joins the newest kill balloon', () => {
     const root = cockpit();
-    const b = startBalloons({ root, compositor, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin });
+    const b = startBalloons({ root, frameRate: 'vsync', compositor, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin });
     b.show(SAMPLE_KILLS.good[0]!);
     run(1);
     b.show(SAMPLE_MOMENTS.levelup);
@@ -133,7 +133,7 @@ describe.each([['on the compositor (stage 79)', true], ['written per frame', fal
 
   it(`at most ${MAX_BALLOONS} up: the oldest fades out where it flies, beyond it goes at once`, () => {
     const root = cockpit();
-    const b = startBalloons({ root, compositor, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin });
+    const b = startBalloons({ root, frameRate: 'vsync', compositor, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin });
     for (let i = 0; i < MAX_BALLOONS + 3; i++) {
       b.show(SAMPLE_MOMENTS.levelup);
       run(0.5);
@@ -158,7 +158,7 @@ describe.each([['on the compositor (stage 79)', true], ['written per frame', fal
       const s = this.style;
       return rect({ left: parseFloat(s.left) || 0, top: parseFloat(s.top) || 0, width: parseFloat(s.width) || 0, height: parseFloat(s.height) || 0 });
     });
-    const b = startBalloons({ root, compositor, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin });
+    const b = startBalloons({ root, frameRate: 'vsync', compositor, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin });
     const boxes = (): string[] => [...root.querySelectorAll<HTMLElement>('.wc-balloons')].map((l) => [l.style.left, l.style.top, l.style.width, l.style.height].join(' '));
     expect(boxes()).toEqual(['0px 32px 1920px 1048px', '0px 32px 1920px 1048px']);
     box = { left: 0, top: 0, width: 1280, height: 720 };
@@ -171,7 +171,7 @@ describe.each([['on the compositor (stage 79)', true], ['written per frame', fal
 
   it('no frames while the page is hidden', () => {
     const root = cockpit();
-    const b = startBalloons({ root, compositor, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin });
+    const b = startBalloons({ root, frameRate: 'vsync', compositor, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin });
     Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
     frames = [];
     document.dispatchEvent(new Event('visibilitychange'));
@@ -197,7 +197,7 @@ describe('the flight on the compositor (stage 79, ADR 0168)', () => {
 
   it('one animation per balloon, its keyframes the plan; the frame loop writes no transform and reads its clock from it', () => {
     const root = cockpit();
-    const b = startBalloons({ root, compositor: true, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin, random: () => 0.3 });
+    const b = startBalloons({ root, frameRate: 'vsync', compositor: true, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin, random: () => 0.3 });
     b.show(SAMPLE_KILLS.good[0]!);
     const { el, anim, plan } = b.flights()[0]!;
     expect(el.getAnimations()).toEqual([anim]);
@@ -222,7 +222,7 @@ describe('the flight on the compositor (stage 79, ADR 0168)', () => {
 
   it('a joined kill: the same animation with the longer plan\'s keyframes, its clock untouched', () => {
     const root = cockpit();
-    const b = startBalloons({ root, compositor: true, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin, random: () => 0.3 });
+    const b = startBalloons({ root, frameRate: 'vsync', compositor: true, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin, random: () => 0.3 });
     b.show(SAMPLE_KILLS.good[0]!);
     run(3);
     const { el, anim, plan } = b.flights()[0]!;
@@ -251,7 +251,7 @@ describe('the flight on the compositor (stage 79, ADR 0168)', () => {
 
   it('few keyframes at a time: the animation gets the next seconds in good time, the same animation all the flight', () => {
     const root = cockpit();
-    const b = startBalloons({ root, compositor: true, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin, random: () => 0.3 });
+    const b = startBalloons({ root, frameRate: 'vsync', compositor: true, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin, random: () => 0.3 });
     b.show(SAMPLE_KILLS.good[0]!);
     const { el, anim, plan } = b.flights()[0]!;
     const total = flightTotal(plan), whole = flightKeys(plan);
@@ -273,7 +273,7 @@ describe('the flight on the compositor (stage 79, ADR 0168)', () => {
 
   it('a hidden page pauses the clock; shown again it goes on from where it was (a finished one is not played again)', () => {
     const root = cockpit();
-    const b = startBalloons({ root, compositor: true, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin, random: () => 0.3 });
+    const b = startBalloons({ root, frameRate: 'vsync', compositor: true, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin, random: () => 0.3 });
     b.show(SAMPLE_KILLS.good[0]!);
     run(2);
     const anim = b.flights()[0]!.anim!;
@@ -293,7 +293,7 @@ describe('the flight on the compositor (stage 79, ADR 0168)', () => {
 
   it('too many up: the oldest\'s animation gets the fade folded into its opacity and ends with it', () => {
     const root = cockpit();
-    const b = startBalloons({ root, compositor: true, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin });
+    const b = startBalloons({ root, frameRate: 'vsync', compositor: true, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin });
     for (let i = 0; i < MAX_BALLOONS; i++) {
       b.show(SAMPLE_MOMENTS.levelup);
       run(0.5);
@@ -320,7 +320,7 @@ describe('the flight on the compositor (stage 79, ADR 0168)', () => {
 
   it('reduced motion: the same machinery, one transform and the fade', () => {
     const root = cockpit();
-    const b = startBalloons({ root, compositor: true, geometry: () => GEOM, reducedMotion: () => true, skin: dwarfSkin });
+    const b = startBalloons({ root, frameRate: 'vsync', compositor: true, geometry: () => GEOM, reducedMotion: () => true, skin: dwarfSkin });
     b.show(SAMPLE_KILLS.good[0]!);
     const { anim, plan } = b.flights()[0]!;
     const kf = (anim!.effect as KeyframeEffect).getKeyframes();
@@ -335,7 +335,7 @@ describe('the flight on the compositor (stage 79, ADR 0168)', () => {
 
   it('without Web Animations (compositor: false): the frame loop writes the same transform, no animation', () => {
     const root = cockpit();
-    const b = startBalloons({ root, compositor: false, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin, random: () => 0.3 });
+    const b = startBalloons({ root, frameRate: 'vsync', compositor: false, geometry: () => GEOM, reducedMotion: () => false, skin: dwarfSkin, random: () => 0.3 });
     b.show(SAMPLE_KILLS.good[0]!);
     const { el, anim, plan } = b.flights()[0]!;
     expect(anim).toBeNull();

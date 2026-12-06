@@ -296,14 +296,16 @@ export interface FrameStats {
   /**
    * The page path (ADR 0194), when on: the pair drawn on now (`page`: the
    * worker's own, posted to the page; `placeholder`: the transferred one),
-   * the switches since the start, the frames posted. The page adds what it
-   * showed (`shown`, `shownPath`).
+   * the switches since the start, the frames posted, the frames not posted
+   * (`dropped`: a copy that failed, or too many copies pending; ADR 0195).
+   * The page adds what it showed (`shown`, `shownPath`).
    */
   path?: {
     now: 'page' | 'placeholder';
     toPage: number;
     toPlaceholder: number;
     posted: number;
+    dropped: number;
     shown?: number;
     shownPath?: 'page' | 'placeholder';
   };
@@ -314,7 +316,8 @@ export type WorkerToMain =
   | { t: 'stats'; stats: FrameStats }
   | { t: 'error'; message: string }
   /**
-   * A frame of the page path (ADR 0194), the bitmaps transferred: the page
+   * A frame of the page path (ADR 0194), the bitmaps copies of the worker's
+   * canvases (ADR 0195), transferred: the page
    * draws `back`, and `front` when given (else clears the front when
    * `clearFront`). `show`: the first frame after the placeholders, the page
    * pair is shown with it, in the same task.

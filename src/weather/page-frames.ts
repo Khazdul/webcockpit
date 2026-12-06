@@ -1,7 +1,8 @@
 // The weather's page path, main thread side (ADR 0194). The cockpit holds
 // two pairs of weather canvases: the page's own (2d contexts, drawn here)
-// and the placeholders transferred to the worker. While the sky is quiet
-// the worker posts each frame as bitmaps (`frame`) and they are drawn here
+// and the placeholders transferred to the worker. While the sky is quiet or
+// drifts slowly (night, clouds: ADR 0195) the worker posts each frame as
+// bitmaps (`frame`, in the order drawn) and they are drawn here
 // in the message handler, with no rAF of their own (as the map's frames,
 // ADR 0190); while it is busy the worker draws on the placeholders and
 // says so once (`placeholders`). The pair not in use is `hidden`

@@ -2,10 +2,12 @@
 // frames are drawn on the page's own 2d canvases (read back here with
 // getImageData: a placeholder has no 2d context to read); while it is busy
 // (rain) the worker draws on the transferred placeholders and the page's
-// pair is hidden.
+// pair is hidden. ADR 0195: a drifting night (12 frames a second) and a
+// cloudy day where the canvases draw on the CPU (Firefox, 15) are on the
+// page path too; a cloudy day drawn on the GPU (Chromium, 20) is not.
 import { expect, type Page, test } from '@playwright/test';
 
-type Path = { now: string; toPage: number; toPlaceholder: number; posted: number; shown?: number; shownPath?: string };
+type Path = { now: string; toPage: number; toPlaceholder: number; posted: number; dropped: number; shown?: number; shownPath?: string };
 
 const path = (page: Page) => page.evaluate(async () => ((await window.__wc!.app.weather!.controller!.engine.stats()).path ?? null) as Path | null);
 
@@ -31,7 +33,7 @@ const hidden = (page: Page) =>
     ['wc-weather-back', 'wc-weather-front', 'wc-weather-ph-back', 'wc-weather-ph-front'].map((c) => document.querySelector<HTMLCanvasElement>(`.wc-cockpit > canvas.${c}`)!.hidden),
   );
 
-test('a quiet sky is drawn on the page, a busy one on the placeholders', async ({ page }) => {
+test('a quiet sky is drawn on the page, a busy one on the placeholders', async ({ page, browserName }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -64,6 +66,31 @@ test('a quiet sky is drawn on the page, a busy one on the placeholders', async (
   expect(p0.now).toBe('page');
   expect(p0.posted).toBeGreaterThan(0);
   expect(p0.shown).toBeGreaterThan(0);
+  expect(p0.dropped).toBe(0);
+
+  // A clear night, its stars drifting at 12 frames a second: the page path too (ADR 0195), the frames
+  // coming at its rate. (The night's crossfade and a shooting star run faster, on the placeholders: wait.)
+  await page.evaluate(() => window.__weather!.jump({ clock: 'night', light: '*', moonUp: false, moonU: -1, weather: ' ', fog: '' }));
+  await page.waitForTimeout(1500);
+  await expect.poll(() => onPage(page), { timeout: 40_000 }).toBe(true);
+  await expect.poll(() => backPixels(page), { timeout: 10_000 }).toBeGreaterThan(50);
+  expect(await hidden(page)).toEqual([false, false, true, true]);
+  const n0 = (await path(page))!;
+  await page.waitForTimeout(1000);
+  const n1 = (await path(page))!;
+  if (n1.toPlaceholder === n0.toPlaceholder) {
+    // a second without a shooting star: about 12 frames, each shown
+    expect(n1.posted - n0.posted).toBeGreaterThanOrEqual(6);
+    expect(n1.shown! - n0.shown!).toBeGreaterThanOrEqual(6);
+  }
+  expect(n1.dropped).toBe(0);
+
+  // A partly cloudy day: 15 frames a second where the canvases draw on the CPU (Firefox: the page path),
+  // 20 where they draw on the GPU (Chromium: the placeholders; ADR 0195).
+  await page.evaluate(() => window.__weather!.jump({ clock: 'day', light: '*', sunU: 0.5, moonUp: false, moonU: -1, weather: '~', fog: '' }));
+  await page.waitForTimeout(1500);
+  if (browserName === 'firefox') await expect.poll(() => onPage(page), { timeout: 40_000 }).toBe(true);
+  else await expect.poll(async () => (await path(page))?.shownPath, { timeout: 20_000 }).toBe('placeholder');
 
   // Heavy rain: 30 frames a second, on the placeholders; the page's pair hidden.
   await page.evaluate(() => window.__weather!.jump({ clock: 'day', light: '*', sunU: 0.5, moonUp: false, moonU: -1, weather: '"', fog: '' }));
@@ -77,9 +104,9 @@ test('a quiet sky is drawn on the page, a busy one on the placeholders', async (
   const p2 = (await path(page))!;
   expect(p2.now === 'placeholder' ? p2.posted : p1.posted).toBe(p1.posted);
 
-  // The way back to the page path after the rain is not checked here: a rain's end keeps the sky's content at
-  // FPS_SLOW or faster for minutes (wet light, birds), and the engine waits for a still sky (ADR 0194, the content's
-  // rate). tests/unit/weather-page-path.test.ts covers the way back.
+  // The way back to the page path after the rain is not checked here: a rain's end keeps the sky's content
+  // faster than PAGE_MAX_FPS for a while (the clouds parting, wet light, birds), and the engine waits for a
+  // slower sky (ADR 0194, the content's rate). tests/unit/weather-page-path.test.ts covers the way back.
 
   // Off: all four canvases go.
   await page.evaluate(() => window.__wc!.settings.update({ weather: { enabled: false } }));
