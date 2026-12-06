@@ -1,6 +1,7 @@
 # Stage 96: night, clouds and the balloons
 
-Status: Built (2026-12-06), waiting for the owner's test (test guide). Follows stage 95
+Status: Done (2026-12-06). The owner's answers in Feedback; the eye test
+of the balloons and the sky carried to stage 97. Follows stage 95
 (`95-weather-without-the-delay.md`), whose method, tools, review (r6)
 and bench apply.
 
@@ -666,3 +667,38 @@ Decisions wanted:
   that is a later lead: find them and put them on a timer the same way.
 
 ## Feedback
+
+2026-12-06, the owner, on the test guide's decisions (before testing):
+
+1. **Chromium's night slow tenth:** bring it down if it can be done;
+   asked how complicated and at what price. Answer given: the worker
+   already tells CPU canvases from GPU ones (`env.cpu`, which sets the
+   cloudy day's rate, sky.ts). Keeping a night on the placeholders where
+   the canvases are on the GPU is one condition in the engine's switch.
+   It puts Chromium back on main's figures (14–15 / 18–19 ms), and
+   Chromium gained nothing from the page path at night. The price is a
+   second case in the path rule and its tests, as the cloudy day already
+   has. That is stage 97's lead 1.
+2. **Balloons in default Firefox and Chromium:** not critical. Balloons
+   are rare, and players in PvP (where the response time matters) will
+   have them off. Open to an improvement at a modest price.
+3. **Next:** a new session; stage 97 written
+   (`97-smooth-balloons-and-a-quiet-page.md`).
+
+Same evening, the owner's answers to four questions:
+
+- **Eye test (stage 96 merged):** "Firefox with the setting
+  [`layout.frame_rate` 0] gives noticeably choppy balloons. On battery
+  on the laptop both Firefox and Chromium feel in between, quite okay.
+  With mains connected the balloons fly smoothly in both Chromium and
+  Firefox." So ADR 0196's timer loop is **not** as smooth as before by
+  eye. The trial's simulation (9.9 % against 11.2 %) did not catch it.
+  Not said: whether the `frame_rate` 0 test was on mains, and whether the
+  balloons were smooth there before stage 96. Stage 97, lead 1.
+- Chromium's night on the placeholders where the canvases are on the
+  GPU: **build it**.
+- The balloons in default Firefox and Chromium: **invisible changes
+  only** (watts); nothing visible.
+- Other long animations under `frame_rate` 0: **include** them (an
+  inventory, the watts, fixes).
+

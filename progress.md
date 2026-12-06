@@ -99,7 +99,8 @@
 | 93 | Improve the response time (the improvement paths of the latency study: panes and the text's frame, weather, the Enter path) | Done (2026-12-05): ADR 0190, 0191, 0192; owner tested map, caret and ring; nothing published or pushed |
 | 94 | Text as fast as a terminal (close the gap to tt++ through MMapper: keep the machine awake, a performance mode, the Enter path, the weather, Chromium) | Done (2026-12-06): M11–M20, review r5; built ADR 0193 only. Owner: `performance` profile is the answer to the slow clock; no deferred echo, no keep-awake, no Chromium layers. `docs/stages/94-text-as-fast-as-a-terminal.md` |
 | 95 | The weather without the delay (the weather's placeholder canvases cost default Firefox 10 ms a line: remove it; balloons looked at) | Done (2026-12-06): M21–M30, review r6, ADR 0194 merged. Owner: Chromium's 1 ms accepted; night and cloudy skies on the page path next. `docs/stages/95-weather-without-the-delay.md` |
-| 96 | Night, clouds and the balloons (the page path for a drifting sky at a lower cost; flying balloons cost the text 16 ms) | Built (2026-12-06): M31–M37h, review r7, ADR 0195, 0196 merged; waiting for the owner's test. `docs/stages/96-night-clouds-and-balloons.md` |
+| 96 | Night, clouds and the balloons (the page path for a drifting sky at a lower cost; flying balloons cost the text 16 ms) | Done (2026-12-06): M31–M37h, review r7, ADR 0195, 0196 merged. Owner: balloons choppy under `frame_rate` 0 (stage 97); Chromium's night back on the placeholders. `docs/stages/96-night-clouds-and-balloons.md` |
+| 97 | Smooth balloons under `frame_rate` 0, Chromium's night on the placeholders, a quiet page (no long animation under `frame_rate` 0), balloons' watts (invisible only) | Planned (2026-12-06): `docs/stages/97-smooth-balloons-and-a-quiet-page.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7142,3 +7143,9 @@ Newest first.
 - **Outside the repo:** `~/.cache/webcockpit-latency/s96/`; branches
   `trial/96`, `bench/96-main`, `bench/96-feat` (never merge). Nothing
   pushed.
+- **Owner's answers, same day:** balloons noticeably choppy in Firefox
+  with `frame_rate` 0 (smooth on mains in default Firefox and Chromium);
+  Chromium's night back on the placeholders (build); balloons invisible
+  only; the quiet page in scope. Stage 96 closed; stage 97 written
+  (`docs/stages/97-smooth-balloons-and-a-quiet-page.md`): start there,
+  ask the owner the two questions on the choppy flight first.
