@@ -1,7 +1,7 @@
 #!/bin/bash
 # Stage 95: the weather without the delay. Series template for blocks M21 and on (BLOCK_NAME), on the trial build
 # dist-t95 (branch trial/95 = trial/94 + the TRIAL95 flags), profile balanced, the clock seeded (day), the weather ON
-# unless a candidate says otherwise. Dumps under $S93 (run with S93=$HOME/.cache/webcockpit-latency/s95).
+# unless a candidate says otherwise. CLOCK=night: the clock seeded to night (M29g). WEATHER=clouds etc.: the sky the server sends. Dumps under $S93 (run with S93=$HOME/.cache/webcockpit-latency/s95).
 #
 # The sky the bench controls (lead 1): every weather-on entry runs once per sky in SKIES (default "quiet busy"):
 #   quiet  wx-sky:quiet  (a clear settled day: no birds or insects; the loop settles to 3 fps after ~5 s)
@@ -35,7 +35,7 @@ series_init "${BLOCK_NAME:-m21}" "$S93/${DIST_NAME:-dist-t95}" v13
 SERIES_NOTE="${DIST_NAME:-dist-t95} = trial/95 $(cd "$REPO" && git rev-parse --short trial/95) / profile balanced / weather ${WEATHER:-on}, clock seeded: day / skies ${SKIES:-quiet busy} / candidates ${CANDS:-default} / the machine must be at rest"
 N=${N:-80}
 CMD="WC_LOOP=1~WC_DELAY=45~WC_JITTER=15~WC_KEYS=wtype"
-B="WC_CLOCK=day~WC_WEATHER=${WEATHER:-on}"
+B="WC_CLOCK=${CLOCK:-day}~WC_WEATHER=${WEATHER:-on}"
 [ -z "$PROFILE" ] || plan_profile "$PROFILE"
 for r in ${ROUNDS:-1 2}; do
   entries=()

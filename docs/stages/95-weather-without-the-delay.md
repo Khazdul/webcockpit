@@ -806,6 +806,34 @@ N = 80, unprompted text:
   at 12 fps or less (birds and shooting stars the rest), a cloudy day
   the same, the sunset at 30 fps for its minute, rain 0 % (30 fps
   throughout); a switch every one to two minutes on a clear day.
+- **M29e, run first (08:49–08:59), and what it adds.** The real sky is
+  not the seeded quiet one. Share of the drawn time at 12 fps or less
+  (the page path), 10 minutes each, `sky-log-95.mjs`:
+
+  | real sky (headless Firefox, unseeded) | at ≤ 12 fps | switches | rates seen |
+  |---|---|---|---|
+  | clear day | 71 % | 14 | 3 (settled) 421 s, 60 (birds) 169 s |
+  | clear night | 90 % | 62 | **12** 537 s, 60 51 s |
+  | after a sunset (`set`) | 91 % | 64 | 12 541 s, 60 47 s |
+  | cloudy day | **0.1 %** | 1 | **15** 448 s, 60 139 s |
+  | rain | 0.1 % | 1 | 30 466 s, 60 131 s |
+
+  So the night sky stays on the page path at **12** fps (not 3), and a
+  cloudy day runs at 15 and never reaches it. Neither was measured. Two
+  more sub-blocks, added before the runs:
+- **M29g, the night:** `CLOCK=night`, quiet (no daylife; the night
+  sky's own drift), default Firefox, `frame_rate` 0, Chromium: `none`,
+  `auto:2d`, weather off. **Prediction:** at 12 fps on the page path
+  nearly every reply falls in a vsync window (F2): default Firefox
+  `auto:2d` 17–20, `none` 20–24 (placeholders at 12 fps, a warmer
+  compositor than at 3): a gain of 2–4 ms at most; `frame_rate` 0 level
+  with the weather off; +1–2 W (12 whole-window transfers a second).
+- **M29h, a cloudy day:** `WEATHER=clouds`, quiet, the three browsers:
+  `none` (= `auto:2d`, which shows the placeholders at 15) against
+  `wx-page:auto:15:1000:2d` (the threshold at 15). **Prediction:**
+  default Firefox `none` 18–22, the page path at 15 fps 17–20, +2 W:
+  not worth raising the threshold.
+
 - **M29f** (F3, the switch picture for the 2d show): the M23 capture
   (`cap-95-m23.sh`, grim) with `auto:2d` on a mixed sky, both browsers.
   **Prediction:** no blank or out-of-order frame at a switch.
