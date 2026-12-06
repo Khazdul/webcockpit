@@ -109,9 +109,9 @@ agent with tests and an ADR.
 
 - [x] A controlled sky in the bench (M21)
 - [x] The cost of a busy sky found (M22)
-- [ ] Candidates measured, reviewed (M23–M25 measured: `auto`, the quiet gap's parts; not reviewed)
+- [x] Candidates measured (M21–M26); review pending (M23–M25 measured: `auto`, the quiet gap's parts; not reviewed)
 - [ ] Pictures for the owner where a candidate is visible
-- [ ] The balloons measured
+- [x] The balloons measured (M27)
 - [ ] Built (ADR, tests); final series; report data
 - [ ] The `performance` line in the report and About; the setting's
       worth on `performance`
@@ -575,6 +575,56 @@ runs each in alternating order.
   `auto:2d` shows the page path, whose 2d draw of the sky runs 6–7
   times a second, a millisecond each.
 
+- **Run, text:** 07:29–07:50, 22 runs of 80 (`s95/m27/`, tables
+  `m27-tab.txt`, `m27-r7.txt`), none invalid, `balanced`, brightness
+  restored, at rest before the block (99 % idle). Every `bal` run flew
+  5–6 balloons (`trial.wx.bal`); `auto:2d` stayed on the page path with
+  balloons up (the balloons are DOM, not the worker's). tt++ through
+  MMapper 7.8–8.5 / 11–12.
+
+  | unprompted, quiet sky | default Firefox (W) | W | CPU | Chromium (T) | W | CPU |
+  |---|---|---|---|---|---|---|
+  | weather off | 12.0–12.4 / 15–16 | 4.2 | 12 % | 14.8–15.0 / 20–21 | 3.5 | 9 % |
+  | placeholders (`none`) | 22.6–26.1 / 33–35 | 5.3 | 19 % | 13.6–14.0 / 18–19 | 4.1 | 12 % |
+  | `none`, balloons | **30.0–30.1** / 36–37 | **16.6** | 144–148 % | 15.4–19.4 / 31–36 | 8.3 | 93–95 % |
+  | `wx-page:auto:2d` | 13.4–14.2 / 25–27 | 6.0–7.3 | 19–20 % | 13.6–13.8 / 18–21 | 4.0 | 14 % |
+  | `auto:2d`, balloons | **27.7–28.5** / 35 | **12.7–12.9** | 117–121 % | 16.2–18.1 / 28–30 | 8.7–9.5 | 93–101 % |
+
+  (Firefox with balloons: S2 15–23 with the placeholders, 27–28 with
+  `auto:2d`; with a commit every frame from the balloons, the first
+  commit over the pane may not hold the text, so S2 is a lower bound
+  there; rule W and S2 agree for `auto:2d`.)
+
+- **Run, pacing:** 07:52–07:55, headed, on mains (`Full`), `LockedHint`
+  no, the trial branch's dev server on 5199, four balloons
+  (`great,good,superb,meh`), 22 s each, `measure.mjs` with `TRIAL`,
+  Firefox and Chromium, `wx-sky:quiet` against
+  `wx-sky:quiet,wx-page:auto:2d`, two runs each alternating
+  (`s95/m27-pace/`). Every run: 60.0 fps, no frame lost after the
+  launch; the worst gap in seconds 6–22 17–18 ms in Firefox, 16.7 in
+  Chromium; at the launch 17–34 ms in Firefox (34 for `none`, 17 for
+  `auto:2d`) and 33–67 in Chromium (either state).
+
+- **Verdict: the prediction was wrong about the text, right about the
+  flight.**
+  - **Balloons in flight cost the text much more than the weather
+    does**: default Firefox 30 ms with the placeholders and 28 with
+    `auto:2d` (the weather off, no balloons: 12), Chromium 15–19 with a
+    slow tenth of 28–36. And power: 12.7–16.6 W in Firefox (3–4 × the
+    page at rest; a core and a half busy), 8.3–9.5 W in Chromium. With
+    `bal:10` two or three balloons are up all the run, more than a fight
+    usually brings; a single balloon was not measured.
+  - The cure neither helps nor hurts with balloons (Firefox 28 against
+    30, Chromium within the runs' spread); the balloons' cost is their
+    own (the rig's main-thread loop and its raster, ADR 0159/0168), not
+    the weather's canvases.
+  - The flight is as smooth with `auto:2d` as without (main-thread
+    frames, `measure.mjs`; the compositor's own frames were not
+    counted: `compositor.mjs` is unverified, stage 79).
+  - Open: what in a flying balloon takes a core and a half in Firefox
+    and holds the text 16 ms (a lead for the next stage, not this one's
+    cure).
+
 ### M28, 2026-12-06: `frame_rate` 0 once the `performance` profile is advised (lead 6)
 
 Same build. Profile `performance` for the whole block (restored to
@@ -590,6 +640,37 @@ MMapper (u, c) in each round.
   line. Unprompted text 6–7 either way with the weather off. With the
   weather on and quiet: `none` 15–20 (the cold compositor stays a
   vsync whatever the frequency), `auto:2d` 8–10.
+
+- **Run:** 07:56–08:25, 29 runs of 80 (`s95/m28/`, tables
+  `m28-tab.txt`, `m28-r7.txt`), every state line `profile=performance
+  epp=performance platform=performance`; `balanced` and brightness 400
+  restored after. One run invalid: the block's first (default Firefox,
+  quiet, `none`, right after the switch to `performance`): the replies
+  came in a clump, 63 of 80 sends without a commit. Its cell and its
+  pair run again as M28b (08:30–08:35, 4 runs, `s95/m28b/`), none
+  invalid. tt++ through MMapper 6.5–7.4 / 10–11 (u), 5.4–7.3 / 10 (c).
+
+  | `performance`, median / slow tenth | weather off | quiet `none` | quiet `auto:2d` |
+  |---|---|---|---|
+  | default Firefox, unprompted | 5.7–5.8 / 7 | 13.8–14.4 / 21–22 | 6.4–10.0 / 18–19 |
+  | default Firefox, typed command | **21.2–21.7** / 32 | 18.3–19.1 / 28 | 18.5–18.9 / 31 |
+  | `frame_rate` 0, unprompted | 6.2–6.4 / 7–7.5 | 15.9–16.4 / 18–21 | **6.2–6.3 / 7** |
+  | `frame_rate` 0, typed command | **6.0 / 7** | 11.6–12.4 / 17 | **6.1–6.2 / 7** |
+
+  Watts (package): 5.7–7.7 for the pages, 4.4–6.1 for tt++ (the
+  profile's own cost, M11).
+
+- **Verdict: `frame_rate` 0 keeps its line.** On `performance` default
+  Firefox shows text after a typed command at 21 ms, `frame_rate` 0 at
+  6 (tt++ through MMapper 5.4–7.3). Prediction wrong for default
+  Firefox (13–16 predicted; it is 21: the profile does not remove the
+  refresh driver's wait after a key), right for the rest.
+  - With `frame_rate` 0 and the cure the weather is free: 6.1–6.3 / 7
+    in both scenes, level with the weather off and with tt++ through
+    MMapper. With the placeholders the weather costs 6–10 ms there.
+  - Default Firefox unprompted with the cure: 6.4–10 / 18 against 5.8
+    / 7 with the weather off: the page's 3 ms 2d draws (M26) and the
+    back canvas leave a slow tenth a screen refresh later.
 
 ## Test guide (owner)
 
