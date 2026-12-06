@@ -136,36 +136,48 @@ const start = (o: Partial<BalloonsHost> = {}) =>
 const time = (a: Animation): number => Number(a.currentTime);
 
 describe('the test for frames as soon as possible (detectAsap)', () => {
-  it('frames under 2 ms apart: asap, decided as soon as the median is certain', async () => {
+  let got: boolean | null = null;
+  const run = async (gaps: number[]): Promise<boolean | null> => {
     const d = detectAsap(window);
-    let got: boolean | null = null;
+    got = null;
     void d.result.then((v) => (got = v));
-    // the first frame starts the count: four intervals under 2 ms of six make the median
-    animationFrames(Math.floor(ASAP_TEST.samples / 2) + 2, 0.3);
+    animationFrames(1, 0);
+    for (const g of gaps) animationFrames(1, g);
     await settle();
-    expect(got).toBe(true);
+    return got;
+  };
+
+  it('frames under 2 ms apart: asap after four such intervals', async () => {
+    expect(await run([0.3, 0.1, 0.4])).toBeNull();
+    expect(frames).toHaveLength(1);
+    frames = [];
+    timers = [];
+    expect(await run([0.3, 0.1, 0.4, 0])).toBe(true);
     expect(frames).toHaveLength(0);
     expect(timers).toHaveLength(0);
   });
 
-  it.each([16.67, 8.33])('frames %s ms apart: vsync, decided as soon as the median cannot be under 2 ms', async (gap) => {
-    const d = detectAsap(window);
-    let got: boolean | null = null;
-    void d.result.then((v) => (got = v));
-    animationFrames(ASAP_TEST.samples - Math.floor(ASAP_TEST.samples / 2) + 1, gap);
-    await settle();
-    expect(got).toBe(false);
+  it('a page busy loading among fast frames (long, uneven intervals): still asap', async () => {
+    expect(await run([30, 0.2, 12, 45, 3, 0.1, 25, 0.4, 7, 0.2])).toBe(true);
+  });
+
+  it.each([
+    ['60 Hz', 16.67],
+    ['120 Hz', 8.33],
+  ])('a steady refresh (%s): vsync after six intervals', async (_, gap) => {
+    expect(await run(Array(5).fill(gap))).toBeNull();
+    frames = [];
+    timers = [];
+    expect(await run(Array(6).fill(gap).map((g, i) => g + (i % 2 ? 0.4 : -0.4)))).toBe(false);
     expect(frames).toHaveLength(0);
   });
 
-  it('a few slow frames among fast ones (a long task): still asap by the median', async () => {
-    const d = detectAsap(window);
-    let got: boolean | null = null;
-    void d.result.then((v) => (got = v));
-    for (const gap of [0.2, 30, 0.1, 25, 0.4, 0.2]) animationFrames(1, gap);
-    animationFrames(1, 0.2);
+  it('a janky refresh (uneven intervals, none fast): vsync at the wait', async () => {
+    expect(await run([16.7, 33.3, 16.7, 50, 16.7, 16.7, 33.4, 16.6])).toBeNull();
+    advance(ASAP_TEST.wait);
     await settle();
-    expect(got).toBe(true);
+    expect(got).toBe(false);
+    expect(frames).toHaveLength(0);
   });
 
   it('no animation frames (a hidden page): vsync after the wait; cancel settles false too', async () => {
@@ -209,7 +221,7 @@ describe('the first notice tests the page (ADR 0196)', () => {
   it('vsync: the loop stays on animation frames and nothing is paused', async () => {
     const b = start();
     b.show(SAMPLE_KILLS.good[0]!);
-    animationFrames(6, 16.67);
+    animationFrames(7, 16.67);
     await settle();
     expect(b.frameRate()).toBe('vsync');
     expect(document.documentElement.dataset.wcBalloonClock).toBe('frames');
@@ -217,12 +229,12 @@ describe('the first notice tests the page (ADR 0196)', () => {
     const { anim, t } = b.flights()[0]!;
     expect(anim!.playState).toBe('running');
     expect(parts.at(-1)!.loop.playState).toBe('running');
-    expect(t).toBeCloseTo((36 * 16.67) / 1000, 3);
+    expect(t).toBeCloseTo((37 * 16.67) / 1000, 3);
     expect(timers.filter((x) => x.at - now <= STEP_MS + 1)).toHaveLength(0);
     b.destroy();
   });
 
-  it('the test runs once per module: the next notices do not test again; a new module tests again', async () => {
+  it('asap is kept: later notices do not test again; a new module tests again', async () => {
     const spy = vi.spyOn(window, 'requestAnimationFrame');
     const b = start();
     b.show(SAMPLE_MOMENTS.levelup);
@@ -241,6 +253,32 @@ describe('the first notice tests the page (ADR 0196)', () => {
     b2.show(SAMPLE_MOMENTS.levelup);
     expect(spy.mock.calls.length).toBeGreaterThan(n);
     b2.destroy();
+  });
+
+  it('vsync is tested again at the next notice onto an empty sky (a page busy painting gave steady frames), not while one flies', async () => {
+    const b = start();
+    b.show(SAMPLE_MOMENTS.levelup);
+    animationFrames(7, 10.5);
+    await settle();
+    expect(b.frameRate()).toBe('vsync');
+    // a balloon up: no test
+    const pending = frames.length;
+    b.show(SAMPLE_MOMENTS.death);
+    expect(frames.length).toBe(pending);
+    // both gone, the sky empty: the next notice tests, and finds the page idle
+    // (happy-dom finishes a running animation by a timer)
+    for (let i = Math.ceil((Math.max(...b.flights().map((f) => flightTotal(f.plan))) * 1000 + 500) / 16.67); i > 0; i--) {
+      animationFrames(1, 16.67);
+      advance(0);
+    }
+    expect(b.list()).toHaveLength(0);
+    b.show(SAMPLE_MOMENTS.achievement);
+    animationFrames(6, 0.3);
+    await settle();
+    expect(b.frameRate()).toBe('asap');
+    expect(document.documentElement.dataset.wcBalloonClock).toBe('timer');
+    expect(b.flights()[0]!.anim!.playState).toBe('paused');
+    b.destroy();
   });
 
   it('a given frame rate is used as it is, without a test', () => {

@@ -48,9 +48,9 @@
 //
 // Stage 96 (ADR 0196): the clocks in the page's hands where the browser
 // paints as soon as it can. Firefox with `layout.frame_rate` 0 paints as
-// fast as it can while anything animates (a flying balloon: 46–52 W). On
-// the first notice a few animation frames tell (`detectAsap`: frames under
-// 2 ms apart on a page where nothing of the balloons moves yet); in that
+// fast as it can while anything animates (a flying balloon: 46–52 W). A
+// notice onto an empty sky waits for a few animation frames to tell
+// (`detectAsap`: frames under 2 ms apart), until one has said so; in that
 // mode ('asap') the frame loop runs on a drift-corrected timer of 1000/60
 // ms, and at each step every animation in a flying balloon (the flight's
 // and its parts', Web Animations and CSS ones alike) is paused and moved
@@ -94,13 +94,18 @@ export const KEYS_MARGIN = 2;
  */
 export type FrameRate = 'vsync' | 'asap';
 /**
- * The test for 'asap' (ADR 0196): `samples` animation-frame intervals, the
- * median under `under` ms (an idle page: 0–0.4 ms with `frame_rate` 0,
- * 16–17 otherwise; 8.3 at 120 Hz). Decided as soon as the median is
- * certain; 'vsync' after `wait` ms whatever came (a hidden page has no
- * animation frames).
+ * The test for 'asap' (ADR 0196), from the spacing of the page's animation
+ * frames (an idle page: 0–0.4 ms apart with `frame_rate` 0, 16–17
+ * otherwise, 8.3 at 120 Hz):
+ * - 'asap' once `fast` intervals under `under` ms have come (with frames on
+ *   the screen's refresh none ever does);
+ * - 'vsync' once the last `steady` intervals are all `refresh` ms or more
+ *   and within `spread` of each other (a screen's refresh: a page busy
+ *   loading in `frame_rate` 0 gives long intervals too, but uneven ones);
+ * - 'vsync' after `wait` ms otherwise (a hidden page has no animation
+ *   frames; a janky one decides here).
  */
-export const ASAP_TEST = { samples: 6, under: 2, wait: 500 } as const;
+export const ASAP_TEST = { fast: 4, under: 2, steady: 6, refresh: 4, spread: 1.5, wait: 500 } as const;
 /** The 'asap' loop's step, ms: the drift-corrected timer's period. */
 export const STEP_MS = 1000 / 60;
 /** The longest step the clocks are moved by, ms (a stall does not make a balloon jump; as the loop's dt cap). */
@@ -108,10 +113,10 @@ export const STEP_MAX_MS = 100;
 
 /**
  * Tells whether the page's animation frames come as soon as the last is
- * painted (true) or on the screen's refresh (false), from a few frames'
- * spacing (`ASAP_TEST`). `cancel` stops it (the result is then false).
+ * painted (true) or on the screen's refresh (false), from their spacing
+ * (`ASAP_TEST`). `cancel` stops it (the result is then false).
  */
-export function detectAsap(win: Window, o: { samples: number; under: number; wait: number } = ASAP_TEST): { result: Promise<boolean>; cancel(): void } {
+export function detectAsap(win: Window, o: typeof ASAP_TEST = ASAP_TEST): { result: Promise<boolean>; cancel(): void } {
   let done = false, id = 0, timer = 0;
   let resolve!: (v: boolean) => void;
   const result = new Promise<boolean>((r) => (resolve = r));
@@ -122,18 +127,20 @@ export function detectAsap(win: Window, o: { samples: number; under: number; wai
     win.clearTimeout(timer);
     resolve(v);
   };
-  // the (upper) median is under `under` once more than half the intervals are, and cannot be once the rest are not
-  const need = Math.floor(o.samples / 2) + 1;
-  let last = NaN, fast = 0, slow = 0;
+  let last = NaN, fast = 0;
+  const recent: number[] = [];
   const frame = (t: number): void => {
     if (done) return;
     if (last === last) {
-      if (t - last < o.under) fast++;
-      else slow++;
+      const gap = t - last;
+      if (gap < o.under) fast++;
+      recent.push(gap);
+      if (recent.length > o.steady) recent.shift();
     }
     last = t;
-    if (fast >= need) finish(true);
-    else if (slow > o.samples - need) finish(false);
+    const lo = Math.min(...recent), hi = Math.max(...recent);
+    if (fast >= o.fast) finish(true);
+    else if (recent.length === o.steady && lo >= o.refresh && hi <= lo * o.spread) finish(false);
     else id = win.requestAnimationFrame(frame);
   };
   timer = win.setTimeout(() => finish(false), o.wait);
@@ -183,8 +190,9 @@ export interface BalloonsHost {
    */
   compositor?: boolean;
   /**
-   * The page's animation frames (ADR 0196). Default: tested once, on the
-   * first notice (`detectAsap`); a given value is used as it is (tests).
+   * The page's animation frames (ADR 0196). Default: tested on a notice
+   * onto an empty sky until a test says 'asap' (`detectAsap`); a given
+   * value is used as it is (tests).
    */
   frameRate?: FrameRate;
 }
@@ -309,11 +317,12 @@ export function startBalloons(host: BalloonsHost): Balloons {
   let last = 0;
   let destroyed = false;
 
-  // ---- the page's animation frames (ADR 0196): given, or tested on the first notice
+  // ---- the page's animation frames (ADR 0196): given, or tested on a notice onto an empty sky
   let rate: FrameRate | null = null;
   let test: { result: Promise<boolean>; cancel(): void } | null = null;
+  const fixed = !!host.frameRate;
   /**
-   * The mode decided: kept, and said on the page for the bench's verify line
+   * The mode decided, and said on the page for the bench's verify line
    * without a trial flag (`<html data-wc-balloon-clock="timer|frames">`,
    * ADR 0196). Left there after destroy: the page's last answer.
    */
@@ -322,18 +331,27 @@ export function startBalloons(host: BalloonsHost): Balloons {
     doc.documentElement.dataset.wcBalloonClock = r === 'asap' ? 'timer' : 'frames';
   };
   if (host.frameRate) decide(host.frameRate);
-  /** The test's result as a promise (started on the first call); resolves at once when the rate is known. */
+  /**
+   * A notice now wants the test: none has said 'asap' yet (that is kept: a
+   * page on the screen's refresh never has frames under 2 ms apart) and no
+   * balloon flies (its own motion would spoil the test). So 'vsync' is
+   * tested again at the next launch onto an empty sky: a page busy
+   * painting something else when the test ran (a transition, the weather
+   * starting) gives frames as steady as a screen's refresh.
+   */
+  const wantsTest = (): boolean => !fixed && !destroyed && rate !== 'asap' && flights.length === 0;
+  /** The test running, or started now when wanted; resolves at once when none is. */
   const tested = (): Promise<unknown> => {
-    if (rate || destroyed) return Promise.resolve();
-    if (!test) {
-      test = detectAsap(win);
-      void test.result.then((asap) => {
-        if (destroyed) return;
-        decide(asap ? 'asap' : 'vsync');
-        if (asap) toAsap();
-      });
-    }
-    return test.result;
+    if (test) return test.result;
+    if (!wantsTest()) return Promise.resolve();
+    const t = (test = detectAsap(win));
+    void t.result.then((asap) => {
+      if (test === t) test = null;
+      if (destroyed) return;
+      decide(asap ? 'asap' : 'vsync');
+      if (asap) toAsap();
+    });
+    return t.result;
   };
   /** The asap loop's next step's due time (ms; NaN: from now). */
   let next = NaN;
@@ -619,10 +637,10 @@ export function startBalloons(host: BalloonsHost): Balloons {
   let waiting = 0;
   const show = (n: Notice, o?: ShowOpts): void => {
     if (destroyed) return;
-    // the first notice tests the page's frames (ADR 0196); a fixed skin (tests) launches at once and
+    // a notice onto an empty sky tests the page's frames until one says 'asap' (ADR 0196); a fixed skin (tests) launches at once and
     // switches when the test says 'asap', a rig waits for it (a few ms with `frame_rate` 0, at most
     // ASAP_TEST.wait otherwise) so that nothing of the balloons moves while it runs
-    const known = !!rate;
+    const known = !test && !wantsTest();
     if (!known) void tested();
     if (host.skin) {
       shown(n, host.skin, '');
