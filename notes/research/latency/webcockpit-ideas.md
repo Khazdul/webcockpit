@@ -215,3 +215,12 @@ review: `review/r5-method.md` (M11–M18; M19–M20 came after it). Profile `bal
       page's own thread.
   25. A screen capture with times in the bench, so "which commit holds
       the text" is read from pixels.
+
+**The owner's decisions, 2026-12-06:** lead 22 is closed without a
+build: the laptop's `performance` profile is the answer to the slow
+clock (a line in the report and About), no keep-awake of any kind, no
+echo held back until the reply (a sent command echoes at once), no own
+layers in Chromium. Lead 24 (the weather) is stage 95
+(`docs/stages/95-weather-without-the-delay.md`), with the balloons in
+scope. Lead 23 (the typed command in default Firefox) stays open; first
+measure it on `performance` with and without `layout.frame_rate` 0.
