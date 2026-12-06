@@ -1,0 +1,152 @@
+# 0195 — A drifting sky on the page path, its frames copied
+
+- Status: Accepted (2026-12-06), stage 96. Figures: M31 and M36 in
+  `docs/stages/96-night-clouds-and-balloons.md` (trial log), not yet
+  reviewed (r7) nor re-measured on a build of this change.
+- Amends: ADR 0194 (the page path's top content rate, `PAGE_MAX_FPS`, was
+  `FPS_STILL` = 3; the frames were taken with `transferToImageBitmap`).
+- Related: ADR 0190 (the map's frames through a 2d canvas), ADR 0091 (the
+  worker's canvases), `src/weather/worker/engine.ts` (`PAGE_MAX_FPS`,
+  `present`, `postFrame`, `send`, `flush`), `src/weather/worker/sky.ts`
+  (`CLOUD_FPS`, `CLOUD_FPS_CPU`), `tests/unit/weather-page-path.test.ts`,
+  `tests/e2e/weather-frames.spec.ts`.
+
+## Context
+
+ADR 0194 put the weather's frames through the page while the sky is
+still (a settled day, 3 frames a second) and left a drifting sky on the
+worker's placeholders: a night drifts at 12 frames a second (`FPS_SLOW`)
+90 % of its time, a cloudy day at 15 where the worker's canvases draw on
+the CPU (Firefox, `CLOUD_FPS_CPU`) and at 20 where they draw on the GPU
+(Chromium, `CLOUD_FPS`). The owner's direction for stage 96: the path
+that gives the best figures (Firefox with `layout.frame_rate` 0) matters
+most, as long as Chromium stays acceptable; take the page path on a
+drifting sky too, and cut its cost in watts.
+
+Measured (the owner's laptop, Linux, 60 Hz, `balanced`, the machine at
+rest; median / slowest tenth of two runs, ms; Firefox by rule W, Chromium
+by S3; package watts):
+
+- **M31, a drifting sky on the page path** (`wx-pmax:15`: the page path up
+  to 15 frames a second), unprompted text:
+  - night, `frame_rate` 0: placeholders 19.8–20.4 / 25 → page path
+    **11.2–11.4 / 14** (weather off 12.3 / 14–15); default Firefox 21.3–22.9
+    → 19.0; Chromium 14.1–14.6 / 18–19 → **15.9–18.0 / 24–28**.
+  - cloudy day, `frame_rate` 0: 19.9–20.4 / 25 → **10.1–10.9 / 14**;
+    default Firefox 20.6–21.1 → 19.2–19.3.
+  - typed command, `frame_rate` 0: night 17.3–17.7 → 12.3–12.9, cloudy
+    16.3–17.4 → 10.8–11.1 (weather off 13.5–14.1); default Firefox and
+    Chromium level within the runs' spread.
+  - watts, Firefox: +1.8 at night, +2.9 on a cloudy day (default), +1.6 /
+    +2.5 with `frame_rate` 0; Chromium none.
+  - **Chromium's cloudy day was not on the page path.** The runs' own
+    counters (`s96/m31c/*chromium*wx-pmax:15.out`, `verify(end)`) show
+    every Chromium cloudy frame at 20 frames a second and one page frame
+    in a run (`byRate {"20": …}`, `path: "ph"`): its clouds run at
+    `CLOUD_FPS`, over the trial's 15. The stage file's "every `wx-pmax:15`
+    run ended on the page path" and the cloudy Chromium column (14.6–15.1,
+    "level") read the placeholders. Chromium on the page path at 15 frames
+    a second was not measured.
+- **Lead 3, Chromium's slow tenth at night:** the slow replies are those
+  that come 17–50 ms after a picture of the sky (median 23.6 / 28 in the
+  34–50 ms bin, against 13.3 / 17 on the placeholders). Not traced
+  further; the owner gets the figures.
+- **Lead 2, what changes in a drifting sky** (`sky-diff-96.mjs`): 0.9 % of
+  the back's pixels a frame at night (inside a box of 48 % of the
+  canvas), 2.5 % on a cloudy day (38 %); the front never drawn. Dirty
+  rectangles would post half of each picture at best and need a
+  comparison per frame.
+- **M36, the bitmap copied, not taken** (night, unprompted;
+  `wx-xfer:copy`: `createImageBitmap` of the worker's canvas, which keeps
+  its buffer, against `transferToImageBitmap`, which hands it over so the
+  worker allocates a fresh one for the next frame):
+  - default Firefox: page path taken 19.9–20.3 / 28–30, 8.6 W → copied
+    19.2–21.1 / 27–29, **7.7–8.1 W** (placeholders 6.6–6.7 W): the page
+    path's extra **+1.9 → +1.2 W**.
+  - `frame_rate` 0: 11.1–11.7 / 14–15, 8.7 W → 12.1 / 15–16, **7.6–7.8 W**
+    (placeholders 7.0–7.4 W): **+1.5 → +0.5 W**, the text +0.7 ms.
+  - Chromium: the same either way (4.9 W; 14.8–16.9 → 16.3–16.5 / 28).
+
+## Decision
+
+1. **`PAGE_MAX_FPS` = 15.** The page path is taken while the sky's
+   content rate (ADR 0194: the modules' own rate with the floor for
+   moving mix values, before the focus cap) is 15 or less: a settled day
+   (3), a drifting night (12), a cloudy day where the canvases draw on
+   the CPU (15, Firefox). Faster content stays on the placeholders: a
+   cloudy day drawn on the GPU (20, Chromium), rain and transitions (30),
+   snow, birds, a shooting star (60). `PAGE_HOLD_MS` stays 1000.
+   - Not raised to 20 for Chromium's clouds: that would put Chromium on
+     a path that M31 shows costs it 2–4 ms and +9 in the slow tenth at
+     12 frames a second, and that was never measured at 20. Chromium
+     takes the page path at night (accepted with the owner's figures:
+     one path for every browser, stage 95), keeps the placeholders on a
+     cloudy day. This is the state M31 measured for each browser.
+2. **Each frame is a copy** (`createImageBitmap(canvas)`; the host's
+   `copyBitmap`, injectable for tests), not taken
+   (`transferToImageBitmap`). The copy is made when it is asked for (the
+   HTML standard copies a canvas source's bitmap in the call's
+   synchronous steps; only the promise resolves later), so the next
+   frame's drawing does not reach it.
+3. **The canvases are cleared by the frames, not by the taking.** The
+   old code took the back every frame and the front when drawn, which
+   left them blank; the next frame cleared them anyway: the back always
+   (`clearCanvas` at the start of `draw`), the front whenever it holds
+   something from the frame before (`frontDirty`), and after a switch of
+   pairs (`swap` sets `frontDirty`). A copy leaves the picture in place;
+   those clears are what remove it (tested).
+4. **In order, flags intact.** A page-path message waits in `outbox`
+   until it and every message before it are ready: a frame when both its
+   copies are made, `placeholders` at once. So frames reach the page in
+   the order drawn, each with its own `show` and `clearFront`, and a
+   frame still being copied at a switch to the placeholders reaches the
+   page before `placeholders` (drawn while the page pair is still shown),
+   never after it over the placeholders. The way back (`show`) waits
+   behind them the same way.
+5. **A copy that fails** (a zero-size canvas, a lost context) is not
+   posted; any copy of the same frame that was made is closed; the next
+   frame is whole (`show`, the front's clear); the failure is reported
+   once (`error`, the page warns). **A stalled worker:** with
+   `PAGE_MAX_PENDING` (4) copies pending, a frame is not taken; its
+   flags stay for the next. Both count in `FrameStats.path.dropped`.
+   `posted` counts the frames that left.
+6. **Destroy** is as before: the page disposes `PageFrames` (a frame that
+   still arrives is closed, not drawn) and terminates the worker (copies
+   still pending go with it).
+
+## Consequences
+
+- With `frame_rate` 0 the weather no longer costs the text anything at
+  night or on a cloudy day in Firefox (11–12 against 20, typed 11–13
+  against 16–18), for +0.5 W at night; default Firefox gains 1–3 ms at
+  night and on a cloudy day for about +1.2 W at night (M36). The cloudy
+  day's watts with the copy were not measured (taken: +2.9 W default).
+- Chromium at night: median +1 to +3 ms, slow tenth about +9 (M31, M36:
+  16.3–16.5 / 28 against 13.9–14.1 / 18–19). On a cloudy day it keeps
+  the placeholders (20 frames a second), as measured.
+- The main thread draws 12–15 sky pictures a second at night and on a
+  cloudy day (Firefox), about 3 ms each by ADR 0194's figure (so 3.6–4.5 %
+  of the main thread, not measured at these rates); jank on the main thread now delays a drifting sky's picture too.
+- A night's shooting star (60) or a transition (30) puts the sky on the
+  placeholders for its duration and `PAGE_HOLD_MS` after (M31's night
+  runs: 208–303 frames at 60 in each). The switches' pictures were checked
+  for blank or out-of-order frames in stage 95 (M29f), not at night.
+- The worker keeps two buffers of its own pair alive instead of making
+  new ones; each frame still allocates the copies (closed by the page).
+- `FrameStats.path` has `dropped`.
+
+## Alternatives rejected
+
+- **Raise the threshold to 20** (Chromium's clouds on the page path too):
+  not measured; Chromium's page path at 12 frames a second is its worst
+  case (M31, lead 3). Measure first if the owner wants it.
+- **Keep `transferToImageBitmap`:** +1.9 W against +1.2 (default
+  Firefox), +1.5 against +0.5 (`frame_rate` 0), the text the same (M36).
+- **Dirty rectangles at night** (lead 2): half of each picture at best,
+  and a per-frame comparison or the modules' own bookkeeping to find it.
+- **A smaller picture or a lower drift rate:** visible; not without the
+  owner's pictures and yes.
+- **Drop a frame whose copy resolves after a switch** (instead of the
+  ordered outbox): a frame with `show` could be lost, and the page would
+  then never show its pair until the next whole frame; ordering keeps
+  every flag where it was made.
