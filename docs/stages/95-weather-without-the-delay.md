@@ -109,7 +109,7 @@ agent with tests and an ADR.
 
 - [x] A controlled sky in the bench (M21)
 - [x] The cost of a busy sky found (M22)
-- [x] Candidates measured (M21–M26); not yet reviewed
+- [x] Candidates measured (M21–M26); reviewed (r6), corrections taken
 - [ ] Pictures for the owner where a candidate is visible
 - [x] The balloons measured (M27)
 - [ ] Built (ADR, tests); final series; report data
@@ -671,6 +671,100 @@ MMapper (u, c) in each round.
   - Default Firefox unprompted with the cure: 6.4–10 / 18 against 5.8
     / 7 with the weather off: the page's 3 ms 2d draws (M26) and the
     back canvas leave a slow tenth a screen refresh later.
+    *(Corrected after r6, F2: the sky's own page paints, below.)*
+
+### The method review (r6), 2026-12-06, and the corrections it asks for
+
+`notes/research/latency/review/r6-method.md` (scripts in
+`review/scripts/r6/`), every figure recomputed from the 310 dumps.
+Firefox cells reproduce by rule W to 0.1 ms; the sky counters, switch
+counts and watts reproduce. The candidate `wx-page:auto:2d` may be
+called an improvement **for Firefox** (default and `frame_rate` 0) on
+the seeded quiet and mixed skies: default Firefox quiet 24.3 → 14.2
+pooled over four runs (−10.1 ms, 95 % −11.9 to −7.9; slow tenth −5.9),
+mixed 20.5 → 16.6 (−4.1), busy level (±2.5), `frame_rate` 0 level with
+the weather off, +0.3–0.7 W. Not yet "Chromium no slower". The
+corrections, taken here without new runs (the sentences above carry the
+old wording; this section wins):
+
+- **F1, Chromium on a sky that draws often.** The stage's Chromium
+  cells were `r7text`'s T (the first commit at or after the first DOM
+  change). On a busy or mixed sky, and with balloons, that is a sky
+  frame taken before the output's own DOM write. By S2 / S3
+  (`r6/cells.mjs`), median / slow tenth:
+
+  | Chromium, unprompted | stage (T) | S2 | S3 |
+  |---|---|---|---|
+  | weather off | 14.0–14.9 | the same | the same |
+  | busy, placeholders (M21–M26) | 11.1–14.0 | 19.1–21.3 / 27–30 | 21.0–23.1 / 29–32 |
+  | busy, `wx-page` (M21) | 15.2–16.4 | 26.2–27.8 / 34 | the same |
+  | busy, `auto:2d` (M26) | 11.9–12.0 | 20.4–20.8 / 26–29 | 23.2 / 30–32 |
+  | mixed, placeholders (M26) | 14.7–14.9 | 15.0–15.4 / 20–22 | 15.0–15.4 / 20–22 |
+  | mixed, `auto:2d` (M26) | 13.5–14.1 | 15.5–16.5 / 22–27 | 15.9–17.8 / 22–29 |
+  | balloons, placeholders (M27) | 15.4–19.4 | 28.1–28.9 / 36–37 | the same |
+  | balloons, `auto:2d` (M27) | 16.2–18.1 | 26.8–29.5 / 35–36 | the same |
+  | typed, busy, placeholders (M23) | 15.2–16.7 | 21.1–22.5 / 28–32 | 22.9–23.0 |
+
+  So a busy sky costs Chromium 5–8 ms (it is not sooner), with or
+  without the cure; balloons cost Chromium as much as Firefox (27–29.5).
+  Withdrawn: M21's "`none` within 1 ms of off on either sky", M23's and
+  M26's "Chromium within 1 ms on every sky", M27's Chromium column. With
+  the cure Chromium's median is within 0.5 ms on quiet and busy skies;
+  mixed +0.5 and +2.8 (two runs, open); the slow tenth on the page path
+  1–5 ms worse in 5 of 6 quiet runs (pooled +2.6). `sky95.mjs` prints T
+  for Chromium: its Chromium columns must not feed the report data.
+- **F2, what keeps the 2d page path behind the weather off in default
+  Firefox.** Not the 3 ms `drawImage` (1.8 % of the time; it cannot make
+  a slow tenth) and not the back canvas being part of the text's paint.
+  It is **the sky's own pictures**: on the page path each is a paint of
+  the page, and a paint puts default Firefox's refresh driver on vsync
+  for about 200 ms (stage 94's finding). In all ten default-Firefox 2d
+  runs of M24–M27, a reply with no sky picture in the 200 ms before it
+  comes at 11.2–12.3 / 13.3–15.6, the weather off's figure; a reply
+  with one comes at 17.0–20.5 / 26–30 and holds 7 or 8 of the run's 8
+  slowest replies. The same split on `performance` (5.8–6.3 against
+  12–14); with `frame_rate` 0 it vanishes. About two thirds of the
+  replies fall in such a window because each reply's vitals message
+  lifts the still loop: the sky paints 6–7 times a second during the
+  sends, twice its still rate. Reworded accordingly:
+  - M24 "the page canvases being shown at all: 2.5–3 ms" → **a still
+    `bitmaprenderer` canvas** costs 2.5–3 ms (`freeze` is
+    `bitmaprenderer`; a still 2d canvas was never run). A 2d canvas
+    costs nothing by itself.
+  - M25 "it is the back canvas" holds for the placeholders and the still
+    `bitmaprenderer` canvas; "what remains for lead 4 is a page-sized
+    canvas … part of the text's paint" is withdrawn for the 2d show.
+  - M26's two explanations of the remaining 3 ms and M28's "the page's
+    3 ms 2d draws and the back canvas leave a slow tenth a screen
+    refresh later" → the sky's pictures put the refresh driver on vsync
+    for 200 ms; a reply in that window waits a refresh. The lead it
+    opens: fewer sky paints near the text (`wx-nolift`, M29c).
+- **F3, the strip check on the page path** proves nothing (the sky's
+  paints are whole-window commits wherever the canvases sit, so S3 = W
+  by construction). The page-path figures stand on the lag after the
+  DOM write (as the weather off's; the worst case moves a median 0.5
+  ms). M23's and M26's "the strip check holds" are not their proof.
+  `frame_rate` 0 with the placeholders was never strip-checked (M29a).
+- **F4, M22's wording.** In `xfer` and `post` the text drops to 6 ms,
+  stage 94's keep-awake level: taking 2 × 27 MB bitmaps 60 times a
+  second puts the processor in its fast state, and that is most of the
+  +8 W. "`transferToImageBitmap` costs +8 W (a copy or a fresh
+  allocation per frame)" and "drawing costs only +1.7 W" (an unread
+  OffscreenCanvas may be drawn lazily) are not shown. The design
+  reading stands: no whole-window transfers on a busy sky in Firefox.
+- **M28's facts.** 28 runs (the console's 29 counts the profile step);
+  the broken run was the ninth (08:03:41, default Firefox quiet `none`),
+  not the block's first; M28b ran 08:25–08:30. `frame_rate` 0 keeps its
+  line (typed command 6.0–6.2 against 18.5–21.7).
+- **M27, not said before:** the balloons hold the output's DOM write
+  itself, 10.4–12.6 ms after the send in Firefox (3.3–4.3 without) and
+  14.5–16.4 in Chromium (7.4–7.7): 7–9 ms of their cost is in the main
+  thread before any paint.
+- **Runs:** M21 r1 default Firefox quiet `none` lost 9 replies at its
+  start (the cell stands). Two broken runs (M21 r2, M28 r1) share one
+  signature (marks 51 s off, replies in a clump) and were found by eye;
+  the series lib now marks a run INVALID when more than 5 % of sends
+  have no commit, and writes a load line (M29).
 
 ## Test guide (owner)
 
