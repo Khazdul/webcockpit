@@ -71,8 +71,9 @@ watts; Firefox by rule W):
    as the last is painted: Firefox with `frame_rate` 0). 'vsync' changes
    nothing from ADR 0168.
 2. **The test** (`detectAsap`, `ASAP_TEST`), from the spacing of the
-   page's animation frames: 'asap' once 4 intervals under 2 ms have come;
-   'vsync' once the last 6 are all 4 ms or more and within 1.5× of each
+   page's animation frames: 'asap' once 4 intervals under 3.5 ms have
+   come (no screen's refresh is that short: 240 Hz is 4.17 ms);
+   'vsync' once the last 6 are all 3.5 ms or more and within 1.5× of each
    other (a screen's refresh); 'vsync' after 500 ms otherwise (a hidden
    page, a janky one).
    - Not the plain median of 6 that the trial suggested: right after the
@@ -81,6 +82,13 @@ watts; Firefox by rule W):
      e2e), and a median read that as 'vsync'. A page busy loading gives
      long intervals too, but uneven ones, and sooner or later the fast
      ones.
+   - Not 2 ms, the first cut: in the final series (stage 96 M37) the test
+     ran while the page was still loading, in the system's Firefox in a
+     real window, and the frames came 2.0–3.6 ms apart between long ones
+     (only one under 2 ms in 500 ms: `M37g`). It said 'vsync' at the
+     wait, no balloon sky was ever empty again in that run, and the
+     package drew 51.5 W, as main. The headless e2e and the Playwright
+     window never showed it.
    - **When:** on a notice that would launch onto an empty sky, before
      anything of that balloon moves (its own motion would make every
      interval long). A rig's launch **waits** for the test (a few ms with
@@ -88,7 +96,7 @@ watts; Firefox by rule W):
      fixed skin (tests) launches at once and switches when the test says
      'asap'. A kill that joins a flying balloon never waits.
    - **Kept:** 'asap' for the module's life (a page on the screen's
-     refresh never has frames under 2 ms apart). 'vsync' is tested again
+     refresh never has frames under 3.5 ms apart). 'vsync' is tested again
      at the next notice onto an empty sky, so a test spoilt by something
      else painting does not cost a whole session's watts. A new module
      (Balloons off and on, the weather restarted) tests again.

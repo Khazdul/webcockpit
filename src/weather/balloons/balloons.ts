@@ -50,7 +50,7 @@
 // paints as soon as it can. Firefox with `layout.frame_rate` 0 paints as
 // fast as it can while anything animates (a flying balloon: 46–52 W). A
 // notice onto an empty sky waits for a few animation frames to tell
-// (`detectAsap`: frames under 2 ms apart), until one has said so; in that
+// (`detectAsap`: frames under 3.5 ms apart), until one has said so; in that
 // mode ('asap') the frame loop runs on a drift-corrected timer of 1000/60
 // ms, and at each step every animation in a flying balloon (the flight's
 // and its parts', Web Animations and CSS ones alike) is paused and moved
@@ -96,7 +96,9 @@ export type FrameRate = 'vsync' | 'asap';
 /**
  * The test for 'asap' (ADR 0196), from the spacing of the page's animation
  * frames (an idle page: 0–0.4 ms apart with `frame_rate` 0, 16–17
- * otherwise, 8.3 at 120 Hz):
+ * otherwise, 8.3 at 120 Hz, 4.2 at 240; a page busy loading with
+ * `frame_rate` 0 in a real Firefox window: 2–3.6 ms between long ones,
+ * stage 96 M37g):
  * - 'asap' once `fast` intervals under `under` ms have come (with frames on
  *   the screen's refresh none ever does);
  * - 'vsync' once the last `steady` intervals are all `refresh` ms or more
@@ -105,7 +107,7 @@ export type FrameRate = 'vsync' | 'asap';
  * - 'vsync' after `wait` ms otherwise (a hidden page has no animation
  *   frames; a janky one decides here).
  */
-export const ASAP_TEST = { fast: 4, under: 2, steady: 6, refresh: 4, spread: 1.5, wait: 500 } as const;
+export const ASAP_TEST = { fast: 4, under: 3.5, steady: 6, refresh: 3.5, spread: 1.5, wait: 500 } as const;
 /** The 'asap' loop's step, ms: the drift-corrected timer's period. */
 export const STEP_MS = 1000 / 60;
 /** The longest step the clocks are moved by, ms (a stall does not make a balloon jump; as the loop's dt cap). */
@@ -333,7 +335,7 @@ export function startBalloons(host: BalloonsHost): Balloons {
   if (host.frameRate) decide(host.frameRate);
   /**
    * A notice now wants the test: none has said 'asap' yet (that is kept: a
-   * page on the screen's refresh never has frames under 2 ms apart) and no
+   * page on the screen's refresh never has frames under 3.5 ms apart) and no
    * balloon flies (its own motion would spoil the test). So 'vsync' is
    * tested again at the next launch onto an empty sky: a page busy
    * painting something else when the test ran (a transition, the weather

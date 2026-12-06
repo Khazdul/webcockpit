@@ -147,7 +147,7 @@ describe('the test for frames as soon as possible (detectAsap)', () => {
     return got;
   };
 
-  it('frames under 2 ms apart: asap after four such intervals', async () => {
+  it('frames under 3.5 ms apart: asap after four such intervals', async () => {
     expect(await run([0.3, 0.1, 0.4])).toBeNull();
     expect(frames).toHaveLength(1);
     frames = [];
@@ -161,7 +161,12 @@ describe('the test for frames as soon as possible (detectAsap)', () => {
     expect(await run([30, 0.2, 12, 45, 3, 0.1, 25, 0.4, 7, 0.2])).toBe(true);
   });
 
+  it('a real window busy loading (stage 96 M37g: 2–3.6 ms between long ones, none under 2): asap', async () => {
+    expect(await run([12.76, 39.42, 11.82, 26.24, 3.62, 25.74, 2.22, 26.04, 3.04, 25.14, 2.02, 23.66, 2.28])).toBe(true);
+  });
+
   it.each([
+    ['240 Hz', 4.17],
     ['60 Hz', 16.67],
     ['120 Hz', 8.33],
   ])('a steady refresh (%s): vsync after six intervals', async (_, gap) => {
