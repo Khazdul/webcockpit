@@ -57,6 +57,44 @@ the goals if possible, not at any price.
      claims against the data before it is final.
    - **Nothing published.** The report and About are ready for the owner
      to publish when he decides.
+   - **The chart that says it all** (the owner, 2026-12-06): one chart, the
+     report's first, showing that WebCockpit can be on par with or faster
+     than tt++ and Mudlet through MMapper. About shows it too, or links
+     to it.
+     - **Rows**, all on the `performance` profile:
+       - tt++ through MMapper;
+       - Mudlet through MMapper;
+       - WebCockpit at its best: Firefox, instant paint, weather off;
+       - the same with the weather on;
+       - default Firefox, weather on and off;
+       - Chromium, weather on and off.
+     - **"Weather on"** is the slowest of the common skies (still day,
+       night, cloudy), said in a footnote: the claim stays on the safe
+       side.
+     - **Two markers per row:** text the game sends by itself, and the
+       reply to the player's own command. A short legend says the
+       difference in plain words.
+     - **Each marker:** a bar to the median and a thin line to the slow
+       tenth (one reply in ten is that late), with the figures. Sorted
+       fastest first; WebCockpit's rows highlighted.
+     - **Names:** never "Firefox with the setting". The label is
+       **"Firefox, instant paint"**, with a footnote:
+       "`layout.frame_rate` = 0 in about:config: Firefox shows a new
+       picture as soon as it is ready instead of waiting for the screen's
+       next refresh." A better name of one or two words may replace it.
+     - **Footnote on power:** every client ran on the `performance` power
+       profile; a few words on what it changes (e.g. "on the laptop's
+       default `balanced` profile every client is slower; WebCockpit at
+       its best 11–12 ms, tt++ 7–9"). The full balanced figures go
+       further down the report.
+     - A one-line footnote on the method (this laptop, Wayland, the
+       moment the picture reaches the compositor, 2 × 80 replies, mains).
+   - **More power than `performance`** (the owner's idea): the CPU
+     governor `performance` needs root both to set and to restore, so
+     the session cannot do it. Skip it unless the governor is already
+     `performance` at the session's start (the owner set it). In that
+     case run one side block, report it in the report's power section,
+     and leave the governor as found.
 
 ## What is known (stage 96)
 
