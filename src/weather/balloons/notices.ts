@@ -60,6 +60,7 @@ export function startNotices(d: NoticesDeps): Balloons {
     idle: () => balloons.idle(),
     list: () => balloons.list(),
     flights: () => balloons.flights(),
+    frameRate: () => balloons.frameRate(),
     destroy() {
       gone = true;
       unsub();

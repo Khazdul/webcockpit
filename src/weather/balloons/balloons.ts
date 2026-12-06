@@ -45,6 +45,18 @@
 // The burner is the flight's (flight.ts `burnTarget`, followed per balloon
 // by `burnStep`). A balloon far into its leave rests (`REST_AFTER`): its
 // passenger's life and the rig's parts stop; only the whole still moves.
+//
+// Stage 96 (ADR 0196): the clocks in the page's hands where the browser
+// paints as soon as it can. Firefox with `layout.frame_rate` 0 paints as
+// fast as it can while anything animates (a flying balloon: 46–52 W). On
+// the first notice a few animation frames tell (`detectAsap`: frames under
+// 2 ms apart on a page where nothing of the balloons moves yet); in that
+// mode ('asap') the frame loop runs on a drift-corrected timer of 1000/60
+// ms, and at each step every animation in a flying balloon (the flight's
+// and its parts', Web Animations and CSS ones alike) is paused and moved
+// on by the time the step took. The flight's clock still reads its
+// animation's time, so the flight is the same. Elsewhere ('vsync') nothing
+// changes.
 
 import './balloons.css';
 import { type Notice, isKillNotice, kindOf, signFor } from './feed';
@@ -74,6 +86,60 @@ export const REST_AFTER = { min: 8, shrunk: 0.6, max: 20 } as const;
  */
 export const KEYS_AHEAD = 4;
 export const KEYS_MARGIN = 2;
+
+/**
+ * The page's animation frames (ADR 0196): 'vsync', one a screen refresh;
+ * 'asap', as soon as the last one is painted (Firefox's
+ * `layout.frame_rate` 0), where the balloons' clocks are stepped by a timer.
+ */
+export type FrameRate = 'vsync' | 'asap';
+/**
+ * The test for 'asap' (ADR 0196): `samples` animation-frame intervals, the
+ * median under `under` ms (an idle page: 0–0.4 ms with `frame_rate` 0,
+ * 16–17 otherwise; 8.3 at 120 Hz). Decided as soon as the median is
+ * certain; 'vsync' after `wait` ms whatever came (a hidden page has no
+ * animation frames).
+ */
+export const ASAP_TEST = { samples: 6, under: 2, wait: 500 } as const;
+/** The 'asap' loop's step, ms: the drift-corrected timer's period. */
+export const STEP_MS = 1000 / 60;
+/** The longest step the clocks are moved by, ms (a stall does not make a balloon jump; as the loop's dt cap). */
+export const STEP_MAX_MS = 100;
+
+/**
+ * Tells whether the page's animation frames come as soon as the last is
+ * painted (true) or on the screen's refresh (false), from a few frames'
+ * spacing (`ASAP_TEST`). `cancel` stops it (the result is then false).
+ */
+export function detectAsap(win: Window, o: { samples: number; under: number; wait: number } = ASAP_TEST): { result: Promise<boolean>; cancel(): void } {
+  let done = false, id = 0, timer = 0;
+  let resolve!: (v: boolean) => void;
+  const result = new Promise<boolean>((r) => (resolve = r));
+  const finish = (v: boolean): void => {
+    if (done) return;
+    done = true;
+    win.cancelAnimationFrame(id);
+    win.clearTimeout(timer);
+    resolve(v);
+  };
+  // the (upper) median is under `under` once more than half the intervals are, and cannot be once the rest are not
+  const need = Math.floor(o.samples / 2) + 1;
+  let last = NaN, fast = 0, slow = 0;
+  const frame = (t: number): void => {
+    if (done) return;
+    if (last === last) {
+      if (t - last < o.under) fast++;
+      else slow++;
+    }
+    last = t;
+    if (fast >= need) finish(true);
+    else if (slow > o.samples - need) finish(false);
+    else id = win.requestAnimationFrame(frame);
+  };
+  timer = win.setTimeout(() => finish(false), o.wait);
+  id = win.requestAnimationFrame(frame);
+  return { result, cancel: () => finish(false) };
+}
 
 /** A box in viewport px (a DOMRect's part the layers use). */
 export interface Box {
@@ -116,6 +182,11 @@ export interface BalloonsHost {
    * the transform and the opacity (very old browsers, tests).
    */
   compositor?: boolean;
+  /**
+   * The page's animation frames (ADR 0196). Default: tested once, on the
+   * first notice (`detectAsap`); a given value is used as it is (tests).
+   */
+  frameRate?: FrameRate;
 }
 
 export interface BalloonInfo {
@@ -148,6 +219,8 @@ export interface Balloons {
   list(): BalloonInfo[];
   /** The balloons up now with their flights, oldest first (tests, dev): where `flightAt(plan, t)` says each one is. */
   flights(): FlightView[];
+  /** The page's animation frames as tested (ADR 0196); null until the test has run. */
+  frameRate(): FrameRate | null;
   destroy(): void;
 }
 
@@ -230,9 +303,40 @@ export function startBalloons(host: BalloonsHost): Balloons {
   win.addEventListener('resize', pin);
 
   const flights: Flight[] = [];
+  /** The next loop step: an animation frame ('vsync') or a timer ('asap'); 0: none. */
   let raf = 0;
+  let timer = 0;
   let last = 0;
   let destroyed = false;
+
+  // ---- the page's animation frames (ADR 0196): given, or tested on the first notice
+  let rate: FrameRate | null = null;
+  let test: { result: Promise<boolean>; cancel(): void } | null = null;
+  /**
+   * The mode decided: kept, and said on the page for the bench's verify line
+   * without a trial flag (`<html data-wc-balloon-clock="timer|frames">`,
+   * ADR 0196). Left there after destroy: the page's last answer.
+   */
+  const decide = (r: FrameRate): void => {
+    rate = r;
+    doc.documentElement.dataset.wcBalloonClock = r === 'asap' ? 'timer' : 'frames';
+  };
+  if (host.frameRate) decide(host.frameRate);
+  /** The test's result as a promise (started on the first call); resolves at once when the rate is known. */
+  const tested = (): Promise<unknown> => {
+    if (rate || destroyed) return Promise.resolve();
+    if (!test) {
+      test = detectAsap(win);
+      void test.result.then((asap) => {
+        if (destroyed) return;
+        decide(asap ? 'asap' : 'vsync');
+        if (asap) toAsap();
+      });
+    }
+    return test.result;
+  };
+  /** The asap loop's next step's due time (ms; NaN: from now). */
+  let next = NaN;
 
   // ---- the looks: a fixed skin (tests), or the rig with a passenger, each loaded once
   const ctx: RigCtx = { doc, reduced, skyMode: () => host.sky?.() ?? 'night', pace: () => 1 };
@@ -335,9 +439,53 @@ export function startBalloons(host: BalloonsHost): Balloons {
     }
   };
 
+  /**
+   * Every animation in each flying balloon (the flight's and its parts',
+   * Web Animations and CSS ones alike) moved on by `ms` of its own time and
+   * left paused ('asap', ADR 0196). One that was running ran by the
+   * browser's clock until now: it is paused where it is (its time set, so
+   * a pending pause does not move it further). One that reaches its end is
+   * finished (its `finish` event, a fill's last frame), as it would have
+   * finished by itself. A resting balloon's parts stay where its rest
+   * paused them; its flight goes on. All is read first, then written: a
+   * read after a write would make the browser restyle for each animation.
+   */
+  const stepClocks = (ms: number): void => {
+    const todo: { a: Animation; to: number; own: boolean; end: boolean }[] = [];
+    for (const f of flights)
+      for (const a of f.skin.el.getAnimations?.({ subtree: true }) ?? []) {
+        if (f.resting && a !== f.anim) continue;
+        const ps = a.playState;
+        if (ps === 'idle' || ps === 'finished' || a.currentTime === null) continue;
+        const t = Number(a.currentTime), own = ps === 'running', r = a.playbackRate;
+        const to = own ? t : t + ms * r;
+        const end = Number(a.effect?.getComputedTiming().endTime);
+        todo.push({ a, to, own, end: r > 0 && Number.isFinite(end) && to >= end });
+      }
+    for (const { a, to, own, end } of todo) {
+      if (own) a.pause();
+      if (end) a.finish();
+      else a.currentTime = to;
+    }
+  };
+
+  /** The test said 'asap' (maybe with balloons up): the loop moves to the timer, every clock paused where it is now. */
+  const toAsap = (): void => {
+    stepClocks(0);
+    if (raf) {
+      win.cancelAnimationFrame(raf);
+      raf = 0;
+      last = win.performance.now();
+      schedule();
+    }
+  };
+
   const tick = (now: number): void => {
     raf = 0;
+    timer = 0;
     if (destroyed) return;
+    // 'asap': the clocks first, by the time this step took
+    if (rate === 'asap') stepClocks(Math.min(STEP_MAX_MS, Math.max(0, now - last)));
     const dt = Math.min(0.1, Math.max(0, (now - last) / 1000));
     last = now;
     for (let i = 0; i < flights.length; i++) {
@@ -359,21 +507,39 @@ export function startBalloons(host: BalloonsHost): Balloons {
   };
 
   const schedule = (): void => {
-    if (raf || destroyed || flights.length === 0 || doc.hidden) return;
-    raf = win.requestAnimationFrame(tick);
+    if (raf || timer || destroyed || flights.length === 0 || doc.hidden) return;
+    if (rate !== 'asap') {
+      raf = win.requestAnimationFrame(tick);
+      return;
+    }
+    // drift-corrected: due times k × STEP_MS from the origin, whatever each timer's lateness; a step far
+    // behind (a stall, the first step) starts the count again from now
+    const now = win.performance.now();
+    if (!(next > now - 4 * STEP_MS)) next = now;
+    next += STEP_MS;
+    timer = win.setTimeout(() => tick(win.performance.now()), Math.max(0, next - now));
+  };
+
+  /** Stops the next loop step, whichever kind. */
+  const unschedule = (): void => {
+    if (raf) win.cancelAnimationFrame(raf);
+    if (timer) win.clearTimeout(timer);
+    raf = timer = 0;
   };
 
   const onVis = (): void => {
     // The clock stands still while the page is hidden. (Only a running
     // animation is paused and only a paused one played: `play()` on a
     // finished one would start the flight again.)
+    // 'asap': the clocks are paused already and are only stepped; shown again they go on from the
+    // next step, the timer's origin from now (no jump).
     if (doc.hidden) {
-      if (raf) win.cancelAnimationFrame(raf);
-      raf = 0;
+      unschedule();
       for (const f of flights) if (f.anim?.playState === 'running') f.anim.pause();
     } else {
-      for (const f of flights) if (f.anim?.playState === 'paused') f.anim.play();
+      if (rate !== 'asap') for (const f of flights) if (f.anim?.playState === 'paused') f.anim.play();
       last = win.performance.now();
+      next = NaN;
       schedule();
     }
   };
@@ -403,7 +569,7 @@ export function startBalloons(host: BalloonsHost): Balloons {
     flights.push(f);
     if (composited) animate(f);
     place(f);
-    if (!raf) last = win.performance.now();
+    if (!raf && !timer) last = win.performance.now();
     schedule();
   };
 
@@ -453,21 +619,26 @@ export function startBalloons(host: BalloonsHost): Balloons {
   let waiting = 0;
   const show = (n: Notice, o?: ShowOpts): void => {
     if (destroyed) return;
+    // the first notice tests the page's frames (ADR 0196); a fixed skin (tests) launches at once and
+    // switches when the test says 'asap', a rig waits for it (a few ms with `frame_rate` 0, at most
+    // ASAP_TEST.wait otherwise) so that nothing of the balloons moves while it runs
+    const known = !!rate;
+    if (!known) void tested();
     if (host.skin) {
       shown(n, host.skin, '');
       return;
     }
     const id = who(o);
-    const rig = waiting === 0 ? ready.get(id) : undefined;
+    const rig = waiting === 0 && known ? ready.get(id) : undefined;
     if (rig || (waiting === 0 && tryJoin(n))) {
       if (rig) shown(n, (_, init) => rig.make(init.sign, init), id);
       return;
     }
     waiting++;
     queue = queue
-      .then(() => rigFor(id))
+      .then(() => Promise.all([rigFor(id), tested()]))
       .then(
-        (r) => {
+        ([r]) => {
           ready.set(id, r);
           if (!destroyed) shown(n, (_, init) => r.make(init.sign, init), id);
         },
@@ -491,10 +662,12 @@ export function startBalloons(host: BalloonsHost): Balloons {
     flights() {
       return flights.map((f) => ({ el: f.skin.el, plan: f.plan, t: clock(f), anim: f.anim }));
     },
+    frameRate: () => rate,
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      if (raf) win.cancelAnimationFrame(raf);
+      unschedule();
+      test?.cancel();
       doc.removeEventListener('visibilitychange', onVis);
       ro?.disconnect();
       win.removeEventListener('resize', pin);
