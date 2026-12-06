@@ -1,8 +1,14 @@
-# Stage 97: smooth balloons under frame_rate 0, Chromium's night, a quiet page
+# Stage 97: the last latency stage: smooth balloons, Chromium's night, a quiet page, the report
 
 Status: Planned (2026-12-06). Follows stage 96
 (`96-night-clouds-and-balloons.md`), whose method, tools, reviews (r6,
 r7) and bench apply.
+
+**The last latency stage** (the owner, 2026-12-06). It runs unattended,
+overnight, with plenty of time. It should end with something finished
+for the owner to try, not with new questions: it decides by the owner's
+intentions and the rules below. Trying several things is welcome. Reach
+the goals if possible, not at any price.
 
 ## Goal
 
@@ -28,6 +34,29 @@ r7) and bench apply.
    only: their watts (default Firefox 12–16 W against about 5 without).
    The text's delay with balloons up (28–30 ms) is structural (M32–M34)
    and not a goal. Balloons are rare and PvP players turn them off.
+   Optional: only if time is left after 1–3 and 5.
+5. **The report and About, rewritten for the finished cockpit**
+   (`92-latency-report.md`, `public/latency.html`,
+   `src/chrome/frames/about.tsx`'s Response time).
+   - Describe how the cockpit performs now, from a final comparison
+     series. Not the history of the stages.
+   - **Show where WebCockpit is faster than tt++, and under which
+     conditions,** if the figures say so, and say plainly where it is
+     not. What is known (M28, stage 95, `performance` profile):
+     - Firefox with `frame_rate` 0, weather off or a still sky:
+       6.0–6.4 ms median, slow tenth 7, unprompted and typed.
+     - tt++ through MMapper: 5.4–7.4 ms, slow tenth 10–11.
+     - tt++ direct (stage 94 M11): 5.9 / 7.4.
+     - On `balanced` the cockpit is behind: 11–12 ms against 7–9.
+   - The final series: `performance` and `balanced`; Firefox with
+     `frame_rate` 0, default Firefox, Chromium; weather off, a still day,
+     night, cloudy (after this stage's changes); unprompted and typed;
+     tt++ direct and through MMapper in every block; ABBA, the method's
+     rules.
+   - The charts redrawn from it. A method reviewer reads the report's
+     claims against the data before it is final.
+   - **Nothing published.** The report and About are ready for the owner
+     to publish when he decides.
 
 ## What is known (stage 96)
 
@@ -93,9 +122,39 @@ r7) and bench apply.
    transitions, rAF loops, timers that paint), watts per state with
    `frame_rate` 0 against a still page. Fixes invisible, or pictures and
    the owner's yes.
-4. **Balloons' watts in default Firefox** (invisible only): why a flight
+4. **The final comparison series and the report** (goal 5), after
+   1–3 are merged.
+5. **Optional: balloons' watts in default Firefox** (invisible only): why a flight
    repaints the whole page (M33, the profiles), and whether a layer,
    containment or one picture per part cuts it.
+
+## Decision rules (the owner, 2026-12-06)
+
+The session decides by these and asks nothing during the run.
+
+- **Faster text comes first.** The owner gives up a lot for it, but the
+  machine must not be unreasonably loaded. Read as:
+  - a change that makes the text faster may cost watts, as long as no
+    playing state (balloons not flying) goes over about +3 W package
+    against main or over about one core of client CPU;
+  - no change makes any browser's median worse by 1 ms or more, nor
+    Chromium's slow tenth worse by more than 2 ms;
+  - a change that only saves watts must not cost the text anything
+    measurable.
+- **Built only when:** invisible, measured in a final series on two
+  builds that differ only by the change, and passed by an independent
+  method reviewer.
+- **Visible ideas are not built.** They go in the closing report with
+  before/after pictures, marked optional.
+- **Balloons under `frame_rate` 0:** smoothness first. If the timer
+  (ADR 0196) is choppier than the compositor flight on the battery proxy
+  and no smooth variant keeps the saving, turn the timer off (about 50 W
+  while balloons fly; balloons are rare).
+- **When unsure:** don't build; explain why in the report.
+- **No release.** Everything merged on `main` and testable on the
+  owner's 5173; the version bump and release are a short session after
+  the owner has tried it (stage 92's hold ends with his word on the
+  report).
 
 ## Decided by the owner, not to be reopened
 
@@ -123,7 +182,9 @@ window, not only headless (stage 96's M37 lesson).
 - [ ] Candidates for a smooth flight, smoothness and watts; owner shown
 - [ ] Chromium's night on the placeholders built, series (lead 2)
 - [ ] The quiet page: inventory and watts (lead 3)
-- [ ] Balloons' watts in default Firefox (lead 4)
+- [ ] Balloons' watts in default Firefox (lead 4, optional)
+- [ ] Final comparison series against tt++ (direct, through MMapper)
+- [ ] Report and About rewritten for the finished cockpit; reviewed
 - [ ] Reviewed; built; final series
 - [ ] Full e2e, test guide, session log
 
