@@ -1026,3 +1026,13 @@ Decisions asked of the owner, 2026-12-06 (answers go here):
    canvases (lead 24)?
 3. Chromium's own layers: look at the pixel change and build, or drop?
 
+
+Owner's answers, 2026-12-06:
+
+- **The weather without placeholder canvases: yes, explore it properly**
+  (the next stage).
+- **The `performance` profile is the best and cheapest answer** to the
+  machine's low clock: tell the player about it; no worker that runs
+  all the time.
+- **The echo with the reply: no.** A sent command must echo at once.
+- **Chromium's own layers: dropped.**
