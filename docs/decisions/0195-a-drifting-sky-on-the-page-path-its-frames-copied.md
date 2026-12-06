@@ -122,8 +122,11 @@ by S3; package watts):
   night and on a cloudy day for about +1.2 W at night (M36). The cloudy
   day's watts with the copy were not measured (taken: +2.9 W default).
 - Chromium at night: median +1 to +3 ms, slow tenth about +9 (M31, M36:
-  16.3–16.5 / 28 against 13.9–14.1 / 18–19). On a cloudy day it keeps
-  the placeholders (20 frames a second), as measured.
+  16.3–16.5 / 28 against 13.9–14.1 / 18–19). **Chromium's cloudy day is
+  unchanged**: its worker canvases draw the clouds at 20 frames a second
+  (`CLOUD_FPS`, GPU), over `PAGE_MAX_FPS`, so it keeps the placeholders,
+  which is what M31 measured for it (intended; the method review r7
+  agrees).
 - The main thread draws 12–15 sky pictures a second at night and on a
   cloudy day (Firefox), about 3 ms each by ADR 0194's figure (so 3.6–4.5 %
   of the main thread, not measured at these rates); jank on the main thread now delays a drifting sky's picture too.
