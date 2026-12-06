@@ -116,9 +116,10 @@ agent with tests and an ADR.
 - [x] Built (ADR 0194, tests) on `feat/95-weather-frames`, not merged;
       the review's checks (M29); final series (M30); report data
       (`review/r6-numbers.json`)
-- [ ] The `performance` line in the report and About (not written);
-      the setting's worth on `performance` measured (M28: it keeps its
-      line)
+- [x] The `performance` line in the report and About (it was there
+      from stage 93; the setting's worth on `performance` added, M28:
+      it keeps its line); the report's weather from M30 (ADR 0192
+      addendum)
 
 ## Trial log
 

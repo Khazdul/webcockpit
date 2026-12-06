@@ -155,3 +155,38 @@ affected. The page was not published with the old figures.
 
 To rebuild: `node notes/research/latency/review/scripts/r8final.mjs --r5`,
 then `transfer-r5.mjs`, `build-latency-page.mjs`, `render-charts.mjs`.
+
+## Addendum, 2026-12-06: the weather from stage 95's final series
+
+ADR 0194 shows a still sky through the page's own canvases, so the
+weather rows of stage 93 (the worker canvases always) no longer describe
+the client. The page's weather now comes from stage 95's final series
+M30 (`notes/research/latency/review/r6-numbers.json`, reviewed by
+`r6-method.md`): a sky set for the test (still, mixed, moving), this
+version against the one before, tt++ through MMapper in the same series.
+
+- **Data.** `page/transfer-r6.mjs` (renamed from `transfer-r5.mjs`) adds
+  to r5's content the keys `<ff|ffs|cr>.<still|mixed|busy>[b].text.<own|cmd>`
+  (`b`: the version before), `<b>.off95`, `tt.mm95`, the power of each
+  sky against the weather off (`power95.*`), a few facts of the stage
+  file (the real sky's rates and share, M29e; rule W's possible overstatement
+  with the setting, r6 / M29a), and the comparisons of those keys by the
+  same rule as `r8final.mjs` (gap between the runs' extremes against
+  s = 0.5 / 1.2 / 2). It also compares `ffs.perf.text.cmd` with
+  `ff.perf.text.cmd` (stage 93, M10; M28 measured the same again).
+- **What changed on the page.** Chart 3 and its text, the weather in the
+  short answer, chart 5's weather rows, the "why", the setting's section,
+  the weather advice and the limits use the new keys. Chromium being
+  about 1 ms later than the version before under a still sky is said
+  plainly. The setting's section and About say that the setting keeps
+  its worth on the performance profile. Stage 93's weather tables stay,
+  captioned "Before this version".
+- **Checks.** The weather `assume` lines are replaced by ones on the new
+  pairs (a still sky costs Firefox as installed; this version is sooner
+  under a still sky by more than 3 ms; a moving sky costs Firefox and
+  Chromium; the setting costs less under every sky; the setting is worth
+  having on performance).
+
+To rebuild: `r8final.mjs --r5`, `review/scripts/r6/m30numbers.mjs`, then
+`transfer-r6.mjs`, `build-latency-page.mjs`, `render-charts.mjs`. Not
+published.

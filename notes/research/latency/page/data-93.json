@@ -1,12 +1,14 @@
 {
  "_readme": [
   "The ONE data file of the latency report (public/latency.html) and its charts. Do not edit the numbers by hand:",
-  "they come from the method review, notes/research/latency/review/r5-numbers.json, by transfer-r5.mjs beside this file.",
+  "they come from the method reviews, notes/research/latency/review/r5-numbers.json and r6-numbers.json, by transfer-r6.mjs beside this file.",
   "Build the page: node notes/research/latency/page/build-latency-page.mjs",
   "m: reply arrived at the machine -> the window's picture with the text handed to the compositor, ms. typ = median,",
   "   p90 = the slowest tenth; each [lowest run, highest run]. Balanced power profile, machine at rest, unless the key says perf.",
   "   Terminals: <tt|mudlet>.<direct|mm|bal|perf>.<text|room>.<own|cmd>  (mm = through MMapper; bal, perf = direct, by power profile).",
   "   MUME Cockpit: <ff|ffs|cr>.<off|clear|rain|blink|stones|nomap|before|bal|perf>.<text|map>.<own|cmd>  (ffs = layout.frame_rate 0).",
+  "   Stage 95 (M30, a seeded sky): <ff|ffs|cr>.<still|mixed|busy>[b].text.<own|cmd> (b: the version before ADR 0194), <ff|ffs|cr>.off95, tt.mm95.",
+  "   clear and rain are stage 93's runs as they fell, before ADR 0194.",
   "weather: <key>@<quiet|mid|moving> -> the sends of both runs pooled by the state of the sky, [median, p90]: W for Firefox (rule W), S3 for Chromium.",
   "rule: S3 = the first picture over the output pane after the text was written; W (Firefox with the weather on) = the first picture of the whole window,",
   "   since the earlier one there is the weather's own and does not hold the text (review r5-method.md, F1).",
@@ -49,6 +51,46 @@
   "ver.tt": {
    "v": "2.02.61",
    "what": "tt++ version (tt++ -V)"
+  },
+  "sky.fps.still": {
+   "v": 3,
+   "what": "pictures a second of a settled clear day (FPS_STILL): the sky the page shows through its own canvases (ADR 0194)"
+  },
+  "sky.fps.busy": {
+   "v": 60,
+   "what": "pictures a second of the seeded busy sky (a flock always on screen; M21)"
+  },
+  "sky.mixed.on": {
+   "v": 8,
+   "what": "the seeded mixed sky: seconds with a flock (wx-sky:mixed:8:12, M23)"
+  },
+  "sky.mixed.off": {
+   "v": 12,
+   "what": "the seeded mixed sky: seconds without one"
+  },
+  "sky.real.clearStillPct": {
+   "v": 71,
+   "what": "share of a real (unseeded) clear day's drawn time that was settled, 10 minutes, headless Firefox (M29e)"
+  },
+  "sky.real.night.fps": {
+   "v": 12,
+   "what": "pictures a second of a real clear night and of the sky after a sunset, about nine tenths of the time (M29e)"
+  },
+  "sky.real.cloudy.fps": {
+   "v": 15,
+   "what": "pictures a second of a real cloudy day (M29e)"
+  },
+  "sky.real.rain.fps": {
+   "v": 30,
+   "what": "pictures a second in real rain (M29e)"
+  },
+  "ruleW.ffs.over": {
+   "v": 4.5,
+   "what": "with the Firefox setting and the worker's canvases showing, rule W reads up to about this much later than the picture with the text (review r6, check M29a: 20.5 by rule W, 16 with the canvases off the pane)"
+  },
+  "runs.M30": {
+   "v": 104,
+   "what": "runs in the final series of stage 95 (filled below)"
   },
   "spread.firefox": {
    "v": 0.5,
@@ -375,6 +417,42 @@
     "Mudlet in M9 or M10",
     "the share of time a clear day's sky is quiet or moving"
    ]
+  },
+  "power95.ff.still": {
+   "v": [1, 1.2],
+   "what": "more power with the weather on, still sky, text on its own, this version (M30), W"
+  },
+  "power95.ff.mixed": {
+   "v": [3.2, 4.2],
+   "what": "more power with the weather on, mixed sky, text on its own, this version (M30), W"
+  },
+  "power95.ff.busy": {
+   "v": [5.5, 6.6],
+   "what": "more power with the weather on, busy sky, text on its own, this version (M30), W"
+  },
+  "power95.ffs.still": {
+   "v": [0.9, 1.2],
+   "what": "more power with the weather on, still sky, text on its own, this version (M30), W"
+  },
+  "power95.ffs.mixed": {
+   "v": [4, 4.3],
+   "what": "more power with the weather on, mixed sky, text on its own, this version (M30), W"
+  },
+  "power95.ffs.busy": {
+   "v": [8.5, 15.2],
+   "what": "more power with the weather on, busy sky, text on its own, this version (M30), W"
+  },
+  "power95.cr.still": {
+   "v": [0.4, 0.5],
+   "what": "more power with the weather on, still sky, text on its own, this version (M30), W"
+  },
+  "power95.cr.mixed": {
+   "v": [1.8, 1.9],
+   "what": "more power with the weather on, mixed sky, text on its own, this version (M30), W"
+  },
+  "power95.cr.busy": {
+   "v": [3.4, 4],
+   "what": "more power with the weather on, busy sky, text on its own, this version (M30), W"
   }
  },
  "m": {
@@ -1102,6 +1180,476 @@
    "rule": "first commit",
    "perRun": [5.6, 6.2],
    "packageW": [3.8, 4.2]
+  },
+  "cr.busy.text.cmd": {
+   "typ": [22.5, 22.9],
+   "p90": [30.6, 33.3],
+   "runs": 2,
+   "series": "M30",
+   "rule": "S3",
+   "perRun": [22.5, 22.9],
+   "packageW": [7.9, 8],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "cr.busyb.text.cmd": {
+   "typ": [23.2, 26],
+   "p90": [31.2, 32.5],
+   "runs": 2,
+   "series": "M30",
+   "rule": "S3",
+   "perRun": [23.2, 26],
+   "packageW": [7.8, 7.9],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "cr.mixed.text.cmd": {
+   "typ": [18.1, 18.1],
+   "p90": [29.7, 31.4],
+   "runs": 2,
+   "series": "M30",
+   "rule": "S3",
+   "perRun": [18.1, 18.1],
+   "packageW": [6.1, 6.1],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "cr.mixedb.text.cmd": {
+   "typ": [18.9, 19.9],
+   "p90": [28.8, 30],
+   "runs": 2,
+   "series": "M30",
+   "rule": "S3",
+   "perRun": [18.9, 19.9],
+   "packageW": [6.1, 6.2],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "cr.off95.text.cmd": {
+   "typ": [21.6, 23.9],
+   "p90": [32.1, 35.1],
+   "runs": 4,
+   "series": "M30",
+   "rule": "S3",
+   "perRun": [
+    21.6,
+    22.1,
+    22.5,
+    23.9
+   ],
+   "packageW": [4.5, 4.7],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "cr.still.text.cmd": {
+   "typ": [18, 18.1],
+   "p90": [26.8, 30.5],
+   "runs": 2,
+   "series": "M30",
+   "rule": "S3",
+   "perRun": [18, 18.1],
+   "packageW": [5.1, 5.2],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "cr.stillb.text.cmd": {
+   "typ": [17.5, 18],
+   "p90": [29.9, 30.1],
+   "runs": 2,
+   "series": "M30",
+   "rule": "S3",
+   "perRun": [17.5, 18],
+   "packageW": [5, 5],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "cr.busy.text.own": {
+   "typ": [22.6, 23.9],
+   "p90": [30.5, 30.9],
+   "runs": 2,
+   "series": "M30",
+   "rule": "S3",
+   "perRun": [22.6, 23.9],
+   "packageW": [6.8, 7.3],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "cr.busyb.text.own": {
+   "typ": [21, 21.9],
+   "p90": [29.3, 30.1],
+   "runs": 2,
+   "series": "M30",
+   "rule": "S3",
+   "perRun": [21, 21.9],
+   "packageW": [6.9, 7.4],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "cr.mixed.text.own": {
+   "typ": [15, 16.4],
+   "p90": [22.3, 23.9],
+   "runs": 2,
+   "series": "M30",
+   "rule": "S3",
+   "perRun": [15, 16.4],
+   "packageW": [5.2, 5.2],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "cr.mixedb.text.own": {
+   "typ": [15.3, 15.7],
+   "p90": [20.4, 27],
+   "runs": 2,
+   "series": "M30",
+   "rule": "S3",
+   "perRun": [15.3, 15.7],
+   "packageW": [5.2, 5.3],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "cr.off95.text.own": {
+   "typ": [13.7, 14.6],
+   "p90": [18.4, 21.2],
+   "runs": 4,
+   "series": "M30",
+   "rule": "S3",
+   "perRun": [
+    13.7,
+    13.9,
+    14,
+    14.6
+   ],
+   "packageW": [3.3, 3.4],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "cr.still.text.own": {
+   "typ": [14.7, 15.1],
+   "p90": [19.4, 22.8],
+   "runs": 2,
+   "series": "M30",
+   "rule": "S3",
+   "perRun": [14.7, 15.1],
+   "packageW": [3.8, 3.8],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "cr.stillb.text.own": {
+   "typ": [13.8, 13.9],
+   "p90": [17.7, 18.6],
+   "runs": 2,
+   "series": "M30",
+   "rule": "S3",
+   "perRun": [13.8, 13.9],
+   "packageW": [4.1, 4.2],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ffs.busy.text.cmd": {
+   "typ": [10.6, 12.1],
+   "p90": [14.6, 15.7],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [10.6, 12.1],
+   "packageW": [13, 14.6],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ffs.busyb.text.cmd": {
+   "typ": [10.3, 10.6],
+   "p90": [14.3, 15.2],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [10.3, 10.6],
+   "packageW": [14.1, 14.3],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ffs.mixed.text.cmd": {
+   "typ": [12.3, 13],
+   "p90": [16.9, 17],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [12.3, 13],
+   "packageW": [9.3, 9.3],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ffs.mixedb.text.cmd": {
+   "typ": [14.7, 17.8],
+   "p90": [25.8, 27.5],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [14.7, 17.8],
+   "packageW": [9.2, 9.5],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ffs.off95.text.cmd": {
+   "typ": [12.7, 14.3],
+   "p90": [16.4, 17],
+   "runs": 4,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [
+    13.8,
+    14.3,
+    12.7,
+    13.8
+   ],
+   "packageW": [5.3, 5.4],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ffs.still.text.cmd": {
+   "typ": [13.1, 13.4],
+   "p90": [16.4, 16.4],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [13.1, 13.4],
+   "packageW": [6.5, 6.7],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ffs.stillb.text.cmd": {
+   "typ": [19.4, 20.3],
+   "p90": [25.5, 27.1],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [19.4, 20.3],
+   "packageW": [6.7, 6.7],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ffs.busy.text.own": {
+   "typ": [7.5, 12.4],
+   "p90": [11.6, 16.1],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [7.5, 12.4],
+   "packageW": [12.9, 19.4],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ffs.busyb.text.own": {
+   "typ": [12.9, 12.9],
+   "p90": [18.2, 18.3],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [12.9, 12.9],
+   "packageW": [12.3, 12.8],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ffs.mixed.text.own": {
+   "typ": [12.1, 12.8],
+   "p90": [16.7, 17],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [12.1, 12.8],
+   "packageW": [8.4, 8.5],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ffs.mixedb.text.own": {
+   "typ": [17.2, 17.2],
+   "p90": [22.3, 24.5],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [17.2, 17.2],
+   "packageW": [8.3, 8.7],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ffs.off95.text.own": {
+   "typ": [11.8, 12.1],
+   "p90": [13.4, 14.6],
+   "runs": 4,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [
+    12,
+    12,
+    11.8,
+    12.1
+   ],
+   "packageW": [4.2, 4.4],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ffs.still.text.own": {
+   "typ": [11.8, 12],
+   "p90": [14.3, 15.7],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [11.8, 12],
+   "packageW": [5.3, 5.4],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ffs.stillb.text.own": {
+   "typ": [20.5, 20.9],
+   "p90": [25.9, 27.2],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [20.5, 20.9],
+   "packageW": [5.1, 5.2],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ff.busy.text.cmd": {
+   "typ": [20.1, 20.9],
+   "p90": [28.4, 30.4],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [20.1, 20.9],
+   "packageW": [12, 12.2],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ff.busyb.text.cmd": {
+   "typ": [21.3, 21.5],
+   "p90": [31.7, 31.7],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [21.3, 21.5],
+   "packageW": [12.1, 12.6],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ff.mixed.text.cmd": {
+   "typ": [20, 22.5],
+   "p90": [27, 32.1],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [20, 22.5],
+   "packageW": [8.2, 8.7],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ff.mixedb.text.cmd": {
+   "typ": [21.9, 23.6],
+   "p90": [32.2, 34.4],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [21.9, 23.6],
+   "packageW": [8.4, 8.4],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ff.off95.text.cmd": {
+   "typ": [24.8, 25.5],
+   "p90": [34.2, 36.3],
+   "runs": 4,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [
+    24.8,
+    25.5,
+    25.1,
+    25.5
+   ],
+   "packageW": [5.1, 5.6],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ff.still.text.cmd": {
+   "typ": [21.8, 23.1],
+   "p90": [31.2, 32.9],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [21.8, 23.1],
+   "packageW": [6.4, 6.5],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ff.stillb.text.cmd": {
+   "typ": [26.9, 27],
+   "p90": [34.5, 36],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [26.9, 27],
+   "packageW": [6.2, 6.3],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ff.busy.text.own": {
+   "typ": [18.6, 20.7],
+   "p90": [24.5, 26],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [18.6, 20.7],
+   "packageW": [9.9, 10.8],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ff.busyb.text.own": {
+   "typ": [17.2, 17.4],
+   "p90": [23.2, 24.3],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [17.2, 17.4],
+   "packageW": [10.9, 11],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ff.mixed.text.own": {
+   "typ": [17.2, 19.1],
+   "p90": [26, 26.2],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [17.2, 19.1],
+   "packageW": [7.6, 8.4],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ff.mixedb.text.own": {
+   "typ": [20.8, 21.4],
+   "p90": [29, 31.8],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [20.8, 21.4],
+   "packageW": [7.3, 7.5],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ff.off95.text.own": {
+   "typ": [11.4, 12.6],
+   "p90": [13.9, 18],
+   "runs": 4,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [
+    12.3,
+    12.6,
+    11.4,
+    11.7
+   ],
+   "packageW": [4.2, 4.4],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ff.still.text.own": {
+   "typ": [14, 17.3],
+   "p90": [26.5, 26.9],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [14, 17.3],
+   "packageW": [5.4, 5.4],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "ff.stillb.text.own": {
+   "typ": [21.7, 23.6],
+   "p90": [29.9, 31.7],
+   "runs": 2,
+   "series": "M30",
+   "rule": "W",
+   "perRun": [21.7, 23.6],
+   "packageW": [5, 5.1],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "tt.mm95.text.cmd": {
+   "typ": [6.9, 8.4],
+   "p90": [11.8, 12.8],
+   "runs": 4,
+   "series": "M30",
+   "rule": "T",
+   "perRun": [6.9, 8.4],
+   "packageW": [4.3, 5.5],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  "tt.mm95.text.own": {
+   "typ": [7.9, 8.6],
+   "p90": [12.3, 12.9],
+   "runs": 4,
+   "series": "M30",
+   "rule": "T",
+   "perRun": [7.9, 8.6],
+   "packageW": [3.1, 3.3],
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
   }
  },
  "weather": {
@@ -2378,6 +2926,916 @@
    "p90Gap": [-20.4, -15.3],
    "s": 2,
    "verdict": "ahead"
+  },
+  {
+   "a": "ff.off95.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [2.8, 4.7],
+   "meanGap": 3.8,
+   "p90Gap": [1, 5.7],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.still.text.own",
+   "b": "ff.off95.text.own",
+   "gap": [1.4, 5.9],
+   "meanGap": 3.7,
+   "p90Gap": [8.5, 13],
+   "s": 0.5,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.stillb.text.own",
+   "b": "ff.off95.text.own",
+   "gap": [9.1, 12.2],
+   "meanGap": 10.6,
+   "p90Gap": [11.9, 17.8],
+   "s": 0.5,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.still.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [5.4, 9.4],
+   "meanGap": 7.4,
+   "p90Gap": [13.6, 14.6],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.stillb.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [13.1, 15.7],
+   "meanGap": 14.4,
+   "p90Gap": [17, 19.4],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.still.text.own",
+   "b": "ff.stillb.text.own",
+   "gap": [-9.6, -4.4],
+   "meanGap": -7,
+   "p90Gap": [-5.2, -3],
+   "s": 0.5,
+   "verdict": "ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.mixed.text.own",
+   "b": "ff.off95.text.own",
+   "gap": [4.6, 7.7],
+   "meanGap": 6.1,
+   "p90Gap": [8, 12.3],
+   "s": 0.5,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.mixedb.text.own",
+   "b": "ff.off95.text.own",
+   "gap": [8.2, 10],
+   "meanGap": 9.1,
+   "p90Gap": [11, 17.9],
+   "s": 0.5,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.mixed.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [8.6, 11.2],
+   "meanGap": 9.9,
+   "p90Gap": [13.1, 13.9],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.mixedb.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [12.2, 13.5],
+   "meanGap": 12.9,
+   "p90Gap": [16.1, 19.5],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.mixed.text.own",
+   "b": "ff.mixedb.text.own",
+   "gap": [-4.2, -1.7],
+   "meanGap": -3,
+   "p90Gap": [-5.8, -2.8],
+   "s": 0.5,
+   "verdict": "ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.busy.text.own",
+   "b": "ff.off95.text.own",
+   "gap": [6, 9.3],
+   "meanGap": 7.6,
+   "p90Gap": [6.5, 12.1],
+   "s": 0.5,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.busyb.text.own",
+   "b": "ff.off95.text.own",
+   "gap": [4.6, 6],
+   "meanGap": 5.3,
+   "p90Gap": [5.2, 10.4],
+   "s": 0.5,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.busy.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [10, 12.8],
+   "meanGap": 11.4,
+   "p90Gap": [11.6, 13.7],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.busyb.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [8.6, 9.5],
+   "meanGap": 9,
+   "p90Gap": [10.3, 12],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.off95.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [16.4, 18.6],
+   "meanGap": 17.6,
+   "p90Gap": [21.4, 24.5],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.still.text.cmd",
+   "b": "ff.off95.text.cmd",
+   "gap": [-3.7, -1.7],
+   "meanGap": -2.8,
+   "p90Gap": [-5.1, -1.3],
+   "s": 2,
+   "verdict": "maybe-ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.stillb.text.cmd",
+   "b": "ff.off95.text.cmd",
+   "gap": [1.4, 2.2],
+   "meanGap": 1.7,
+   "p90Gap": [-1.8, 1.8],
+   "s": 2,
+   "verdict": "maybe-behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.still.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [13.4, 16.2],
+   "meanGap": 14.8,
+   "p90Gap": [18.4, 21.1],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.stillb.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [18.5, 20.1],
+   "meanGap": 19.3,
+   "p90Gap": [21.7, 24.2],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.still.text.cmd",
+   "b": "ff.stillb.text.cmd",
+   "gap": [-5.2, -3.8],
+   "meanGap": -4.5,
+   "p90Gap": [-4.8, -1.6],
+   "s": 2,
+   "verdict": "ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.mixed.text.cmd",
+   "b": "ff.off95.text.cmd",
+   "gap": [-5.5, -2.3],
+   "meanGap": -4,
+   "p90Gap": [-9.3, -2.1],
+   "s": 2,
+   "verdict": "ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.mixedb.text.cmd",
+   "b": "ff.off95.text.cmd",
+   "gap": [-3.6, -1.2],
+   "meanGap": -2.5,
+   "p90Gap": [-4.1, 0.2],
+   "s": 2,
+   "verdict": "maybe-ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.mixed.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [11.6, 15.6],
+   "meanGap": 13.6,
+   "p90Gap": [14.2, 20.3],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.mixedb.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [13.5, 16.7],
+   "meanGap": 15.1,
+   "p90Gap": [19.4, 22.6],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.mixed.text.cmd",
+   "b": "ff.mixedb.text.cmd",
+   "gap": [-3.6, 0.6],
+   "meanGap": -1.5,
+   "p90Gap": [-7.4, -0.1],
+   "s": 2,
+   "verdict": "maybe-ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.busy.text.cmd",
+   "b": "ff.off95.text.cmd",
+   "gap": [-5.4, -3.9],
+   "meanGap": -4.7,
+   "p90Gap": [-7.9, -3.8],
+   "s": 2,
+   "verdict": "ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.busyb.text.cmd",
+   "b": "ff.off95.text.cmd",
+   "gap": [-4.2, -3.3],
+   "meanGap": -3.8,
+   "p90Gap": [-4.6, -2.5],
+   "s": 2,
+   "verdict": "ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.busy.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [11.7, 14],
+   "meanGap": 12.9,
+   "p90Gap": [15.6, 18.6],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ff.busyb.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [12.9, 14.6],
+   "meanGap": 13.7,
+   "p90Gap": [18.9, 19.9],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.off95.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [3.2, 4.2],
+   "meanGap": 3.7,
+   "p90Gap": [0.5, 2.3],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.still.text.own",
+   "b": "ffs.off95.text.own",
+   "gap": [-0.3, 0.2],
+   "meanGap": -0.1,
+   "p90Gap": [-0.3, 2.3],
+   "s": 0.5,
+   "verdict": "level",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.stillb.text.own",
+   "b": "ffs.off95.text.own",
+   "gap": [8.4, 9.1],
+   "meanGap": 8.7,
+   "p90Gap": [11.3, 13.8],
+   "s": 0.5,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.still.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [3.2, 4.1],
+   "meanGap": 3.7,
+   "p90Gap": [1.4, 3.4],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.stillb.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [11.9, 13],
+   "meanGap": 12.5,
+   "p90Gap": [13, 14.9],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.still.text.own",
+   "b": "ffs.stillb.text.own",
+   "gap": [-9.1, -8.5],
+   "meanGap": -8.8,
+   "p90Gap": [-12.9, -10.2],
+   "s": 0.5,
+   "verdict": "ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.mixed.text.own",
+   "b": "ffs.off95.text.own",
+   "gap": [0, 1],
+   "meanGap": 0.5,
+   "p90Gap": [2.1, 3.6],
+   "s": 0.5,
+   "verdict": "maybe-behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.mixedb.text.own",
+   "b": "ffs.off95.text.own",
+   "gap": [5.1, 5.4],
+   "meanGap": 5.2,
+   "p90Gap": [7.7, 11.1],
+   "s": 0.5,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.mixed.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [3.5, 4.9],
+   "meanGap": 4.2,
+   "p90Gap": [3.8, 4.7],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.mixedb.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [8.6, 9.3],
+   "meanGap": 9,
+   "p90Gap": [9.4, 12.2],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.mixed.text.own",
+   "b": "ffs.mixedb.text.own",
+   "gap": [-5.1, -4.4],
+   "meanGap": -4.7,
+   "p90Gap": [-7.8, -5.3],
+   "s": 0.5,
+   "verdict": "ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.busy.text.own",
+   "b": "ffs.off95.text.own",
+   "gap": [-4.6, 0.6],
+   "meanGap": -2,
+   "p90Gap": [-3, 2.7],
+   "s": 0.5,
+   "verdict": "maybe-behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.busyb.text.own",
+   "b": "ffs.off95.text.own",
+   "gap": [0.8, 1.1],
+   "meanGap": 0.9,
+   "p90Gap": [3.6, 4.9],
+   "s": 0.5,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.busy.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [-1.1, 4.5],
+   "meanGap": 1.7,
+   "p90Gap": [-1.3, 3.8],
+   "s": 1.2,
+   "verdict": "maybe-behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.busyb.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [4.3, 5],
+   "meanGap": 4.7,
+   "p90Gap": [5.3, 6],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.off95.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [4.3, 7.4],
+   "meanGap": 6,
+   "p90Gap": [3.6, 5.2],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.still.text.cmd",
+   "b": "ffs.off95.text.cmd",
+   "gap": [-1.2, 0.7],
+   "meanGap": -0.4,
+   "p90Gap": [-0.6, 0],
+   "s": 2,
+   "verdict": "level",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.stillb.text.cmd",
+   "b": "ffs.off95.text.cmd",
+   "gap": [5.1, 7.6],
+   "meanGap": 6.2,
+   "p90Gap": [8.5, 10.7],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.still.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [4.7, 6.5],
+   "meanGap": 5.6,
+   "p90Gap": [3.6, 4.6],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.stillb.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [11, 13.4],
+   "meanGap": 12.2,
+   "p90Gap": [12.7, 15.3],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.still.text.cmd",
+   "b": "ffs.stillb.text.cmd",
+   "gap": [-7.2, -6],
+   "meanGap": -6.6,
+   "p90Gap": [-10.7, -9.1],
+   "s": 2,
+   "verdict": "ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.mixed.text.cmd",
+   "b": "ffs.off95.text.cmd",
+   "gap": [-2, 0.3],
+   "meanGap": -1,
+   "p90Gap": [-0.1, 0.6],
+   "s": 2,
+   "verdict": "level",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.mixedb.text.cmd",
+   "b": "ffs.off95.text.cmd",
+   "gap": [0.4, 5.1],
+   "meanGap": 2.6,
+   "p90Gap": [8.8, 11.1],
+   "s": 2,
+   "verdict": "maybe-behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.mixed.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [3.9, 6.1],
+   "meanGap": 5,
+   "p90Gap": [4.1, 5.2],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.mixedb.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [6.3, 10.9],
+   "meanGap": 8.6,
+   "p90Gap": [13, 15.7],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.mixed.text.cmd",
+   "b": "ffs.mixedb.text.cmd",
+   "gap": [-5.5, -1.7],
+   "meanGap": -3.6,
+   "p90Gap": [-10.6, -8.8],
+   "s": 2,
+   "verdict": "maybe-ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.busy.text.cmd",
+   "b": "ffs.off95.text.cmd",
+   "gap": [-3.7, -0.6],
+   "meanGap": -2.3,
+   "p90Gap": [-2.4, -0.7],
+   "s": 2,
+   "verdict": "maybe-ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.busyb.text.cmd",
+   "b": "ffs.off95.text.cmd",
+   "gap": [-4, -2.1],
+   "meanGap": -3.2,
+   "p90Gap": [-2.7, -1.2],
+   "s": 2,
+   "verdict": "ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.busy.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [2.2, 5.2],
+   "meanGap": 3.7,
+   "p90Gap": [1.8, 3.9],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.busyb.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [1.9, 3.7],
+   "meanGap": 2.8,
+   "p90Gap": [1.5, 3.4],
+   "s": 2,
+   "verdict": "maybe-behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.off95.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [5.1, 6.7],
+   "meanGap": 5.8,
+   "p90Gap": [5.5, 8.9],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.still.text.own",
+   "b": "cr.off95.text.own",
+   "gap": [0.1, 1.4],
+   "meanGap": 0.8,
+   "p90Gap": [-1.8, 4.4],
+   "s": 0.5,
+   "verdict": "maybe-behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.stillb.text.own",
+   "b": "cr.off95.text.own",
+   "gap": [-0.8, 0.2],
+   "meanGap": -0.2,
+   "p90Gap": [-3.5, 0.2],
+   "s": 0.5,
+   "verdict": "maybe-ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.still.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [6.1, 7.2],
+   "meanGap": 6.6,
+   "p90Gap": [6.5, 10.5],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.stillb.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [5.2, 6],
+   "meanGap": 5.6,
+   "p90Gap": [4.8, 6.3],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.still.text.own",
+   "b": "cr.stillb.text.own",
+   "gap": [0.8, 1.3],
+   "meanGap": 1,
+   "p90Gap": [0.8, 5.1],
+   "s": 0.5,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.mixed.text.own",
+   "b": "cr.off95.text.own",
+   "gap": [0.4, 2.7],
+   "meanGap": 1.6,
+   "p90Gap": [1.1, 5.5],
+   "s": 0.5,
+   "verdict": "maybe-behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.mixedb.text.own",
+   "b": "cr.off95.text.own",
+   "gap": [0.7, 2],
+   "meanGap": 1.4,
+   "p90Gap": [-0.8, 8.6],
+   "s": 0.5,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.mixed.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [6.4, 8.5],
+   "meanGap": 7.5,
+   "p90Gap": [9.4, 11.6],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.mixedb.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [6.7, 7.8],
+   "meanGap": 7.3,
+   "p90Gap": [7.5, 14.7],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.mixed.text.own",
+   "b": "cr.mixedb.text.own",
+   "gap": [-0.7, 1.1],
+   "meanGap": 0.2,
+   "p90Gap": [-4.7, 3.5],
+   "s": 0.5,
+   "verdict": "maybe-behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.busy.text.own",
+   "b": "cr.off95.text.own",
+   "gap": [8, 10.2],
+   "meanGap": 9.2,
+   "p90Gap": [9.3, 12.5],
+   "s": 0.5,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.busyb.text.own",
+   "b": "cr.off95.text.own",
+   "gap": [6.4, 8.2],
+   "meanGap": 7.4,
+   "p90Gap": [8.1, 11.7],
+   "s": 0.5,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.busy.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [14, 16],
+   "meanGap": 15,
+   "p90Gap": [17.6, 18.6],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.busyb.text.own",
+   "b": "tt.mm95.text.own",
+   "gap": [12.4, 14],
+   "meanGap": 13.2,
+   "p90Gap": [16.4, 17.8],
+   "s": 1.2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.off95.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [13.2, 17],
+   "meanGap": 14.9,
+   "p90Gap": [19.3, 23.3],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.still.text.cmd",
+   "b": "cr.off95.text.cmd",
+   "gap": [-5.9, -3.5],
+   "meanGap": -4.5,
+   "p90Gap": [-8.3, -1.6],
+   "s": 2,
+   "verdict": "ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.stillb.text.cmd",
+   "b": "cr.off95.text.cmd",
+   "gap": [-6.4, -3.6],
+   "meanGap": -4.8,
+   "p90Gap": [-5.2, -2],
+   "s": 2,
+   "verdict": "ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.still.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [9.6, 11.2],
+   "meanGap": 10.4,
+   "p90Gap": [14, 18.7],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.stillb.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [9.1, 11.1],
+   "meanGap": 10.1,
+   "p90Gap": [17.1, 18.3],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.still.text.cmd",
+   "b": "cr.stillb.text.cmd",
+   "gap": [0, 0.6],
+   "meanGap": 0.3,
+   "p90Gap": [-3.3, 0.6],
+   "s": 2,
+   "verdict": "level",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.mixed.text.cmd",
+   "b": "cr.off95.text.cmd",
+   "gap": [-5.8, -3.5],
+   "meanGap": -4.4,
+   "p90Gap": [-5.4, -0.7],
+   "s": 2,
+   "verdict": "ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.mixedb.text.cmd",
+   "b": "cr.off95.text.cmd",
+   "gap": [-5, -1.7],
+   "meanGap": -3.1,
+   "p90Gap": [-6.3, -2.1],
+   "s": 2,
+   "verdict": "maybe-ahead",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.mixed.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [9.7, 11.2],
+   "meanGap": 10.5,
+   "p90Gap": [16.9, 19.6],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.mixedb.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [10.5, 13],
+   "meanGap": 11.7,
+   "p90Gap": [16, 18.2],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.mixed.text.cmd",
+   "b": "cr.mixedb.text.cmd",
+   "gap": [-1.8, -0.8],
+   "meanGap": -1.3,
+   "p90Gap": [-0.3, 2.6],
+   "s": 2,
+   "verdict": "level",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.busy.text.cmd",
+   "b": "cr.off95.text.cmd",
+   "gap": [-1.4, 1.3],
+   "meanGap": 0.2,
+   "p90Gap": [-4.5, 1.2],
+   "s": 2,
+   "verdict": "level",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.busyb.text.cmd",
+   "b": "cr.off95.text.cmd",
+   "gap": [-0.7, 4.4],
+   "meanGap": 2.1,
+   "p90Gap": [-3.9, 0.4],
+   "s": 2,
+   "verdict": "maybe-behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.busy.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [14.1, 16],
+   "meanGap": 15.1,
+   "p90Gap": [17.8, 21.5],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "cr.busyb.text.cmd",
+   "b": "tt.mm95.text.cmd",
+   "gap": [14.8, 19.1],
+   "meanGap": 17,
+   "p90Gap": [18.4, 20.7],
+   "s": 2,
+   "verdict": "behind",
+   "note": "stage 95, M30: a seeded sky, two runs a cell in ABBA order by version (review r6)"
+  },
+  {
+   "a": "ffs.perf.text.cmd",
+   "b": "ff.perf.text.cmd",
+   "gap": [-15.5, -14.8],
+   "meanGap": -15.1,
+   "p90Gap": [-25.7, -24],
+   "s": 2,
+   "verdict": "ahead",
+   "note": "stage 93, M10"
   }
  ]
 }
