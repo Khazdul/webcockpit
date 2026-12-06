@@ -921,6 +921,32 @@ N = 80, unprompted text:
   e2e no longer waits for the way back after rain (the content stays at
   12 or faster for minutes after it).
 
+### M30, 2026-12-06: the final series, the built change against main
+
+Two production builds that differ only by the change: `s95/dist-m95`
+(branch `bench/95-main` = `main` + a bench-only commit) and
+`s95/dist-f95` (`bench/95-feat` = `feat/95-weather-frames` 6a77577b +
+the same commit). The bench commit (`src/weather/worker/bench95.ts`,
+never merged) gives a build without trial flags the controlled sky
+(`wx-sky`, `wx-seed` in `localStorage['wc-trial']`, as the trial) and
+the worker's counters for the verify line (frames by rate, frames on the
+page path). `git diff bench/95-main bench/95-feat -- src` is the change
+alone. The verify line now counts the placeholders' class too (the
+built page names them `wc-weather-ph`). Scenes as M26: unprompted (u)
+and typed command (c); quiet, busy and mixed skies; default Firefox,
+`frame_rate` 0, Chromium; the weather off on both builds; tt++ in every
+round. Order ABBA by build (`m30-m` r1, `m30-f` r1, `m30-f` r2,
+`m30-m` r2), each invocation shuffled; about 110 minutes.
+
+- **Prediction** (from M26 and M29, the content rule changes nothing on
+  these seeded day skies): default Firefox unprompted quiet 23–25 → 14–15
+  / slow tenth 32 → 26–28, mixed 20–21 → 16–18, busy level (16–18);
+  `frame_rate` 0 quiet 20 → 12 and mixed 17 → 12.5–13; typed command
+  `frame_rate` 0 quiet 19–20 → 14, default Firefox level (24–26).
+  Chromium (S3): median within 0.5 ms quiet and busy, mixed within 1.5,
+  the slow tenth 2–3 ms worse on quiet. Weather off identical on the two
+  builds. Watts +0.3–0.7 on quiet and mixed, none busy.
+
 ## Test guide (owner)
 
 ## Feedback

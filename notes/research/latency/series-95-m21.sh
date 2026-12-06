@@ -32,7 +32,7 @@
 # A candidate without placeholders (wx-page path while it shows) needs the strip check (`strip+`) before S3 is trusted.
 . "$(dirname "$0")/series-93-lib.sh"
 series_init "${BLOCK_NAME:-m21}" "$S93/${DIST_NAME:-dist-t95}" v13
-SERIES_NOTE="${DIST_NAME:-dist-t95} = trial/95 $(cd "$REPO" && git rev-parse --short trial/95) / profile balanced / weather ${WEATHER:-on}, clock seeded: day / skies ${SKIES:-quiet busy} / candidates ${CANDS:-default} / the machine must be at rest"
+SERIES_NOTE="${NOTE:+$NOTE / }${DIST_NAME:-dist-t95} = trial/95 $(cd "$REPO" && git rev-parse --short trial/95) / profile balanced / weather ${WEATHER:-on}, clock seeded: day / skies ${SKIES:-quiet busy} / candidates ${CANDS:-default} / the machine must be at rest"
 N=${N:-80}
 CMD="WC_LOOP=1~WC_DELAY=45~WC_JITTER=15~WC_KEYS=wtype"
 B="WC_CLOCK=${CLOCK:-day}~WC_WEATHER=${WEATHER:-on}"
