@@ -7,6 +7,7 @@
 #   quiet  wx-sky:quiet  (a clear settled day: no birds or insects; the loop settles to 3 fps after ~5 s)
 #   busy   wx-sky:busy   (a flock always on screen: the loop at 60 fps all the run)
 #   free   no wx-sky     (the sky as it is: the uncontrolled reference of stage 94)
+#   mixed  wx-sky:mixed[:ON:OFF] (MIX="8:12": a flock for ON s, none for OFF s, by the clock; M23)
 # Math.random in the weather worker is seeded (wx-seed, default 1 with wx-sky; SEED=n to change it).
 #
 # CANDS (trial flags, comma-joined if several; `none` = no flag besides the sky, `wxoff` = the weather off, once per round):
@@ -49,7 +50,7 @@ for r in ${ROUNDS:-1 2}; do
       if [ "$cand" = wxoff ]; then skies=off; else skies=${SKIES:-quiet busy}; fi
       for sky in $skies; do
         flags=
-        case $sky in quiet|busy) flags="wx-sky:$sky${SEED:+,wx-seed:$SEED}";; esac
+        case $sky in quiet|busy|mixed) flags="wx-sky:$sky${MIX:+:$MIX}${SEED:+,wx-seed:$SEED}";; esac
         case $cand in none|wxoff) ;; *) flags="${flags:+$flags,}$cand";; esac
         t=; case $cand in wxoff) t="~WC_WEATHER=off";; esac
         [ -z "$flags" ] || t="$t~WC_TRIAL=$flags"

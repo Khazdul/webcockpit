@@ -263,6 +263,37 @@ page closes them unshown); `wx-page` whole.
   lower top rate (`wx-maxfps`) cuts the cost in proportion on either
   path. No Firefox profile was taken: RAPL's split was enough.
 
+### M23, 2026-12-06: the page path while quiet, the placeholders while busy (`wx-page:auto`)
+
+Trial build `dist-t95c` = `trial/95` fd804374: M21's flags, and
+`wx-sky:mixed[:ON:OFF]` (a flock for 8 s, none for 12 s, by the clock:
+a sky that changes between the two regimes as the real one does),
+`wx-page:freeze` (M24) and a log of `auto`'s switches (epoch ms). Default
+Firefox, `frame_rate` 0 and Chromium; unprompted text (u) and after a
+typed command (c); skies quiet, busy and mixed (seed 1); states weather
+off, the placeholders as they are (`none`), `wx-page:auto` (threshold
+12 fps, hold 1 s); in default Firefox, unprompted, also `auto` with the
+canvases in the strip (`strip+`: the check that the page path's commit
+holds the text). Two shuffled rounds of 80; tt++ in kitty through MMapper
+(u and c) in each round. Rule W for Firefox where placeholders show, S3
+where the page path shows (after the strip check); a mixed run is read
+by rule W (W = S3 where no early commit comes).
+
+- **Prediction** (written before the run):
+  - Default Firefox, unprompted: `auto` quiet as `wx-page` quiet in M21
+    (16.7–19 / 26–32: the hidden placeholders, `display: none`, cost
+    nothing); busy as `none` busy (15–19 / 22–24); mixed 17–21, `none`
+    mixed 20–23. Watts: `auto` quiet 5.8–6, busy 11, mixed 7–9.
+  - `frame_rate` 0: `auto` quiet 14.3–14.6, busy 12.6–13; `none` quiet
+    20.5.
+  - Chromium: `auto` within 1 ms of `none` on every sky.
+  - Typed command: default Firefox 24–27 in every state (the command's
+    own delay hides the weather's); `frame_rate` 0 `none` 17.5–18.6,
+    `auto` 11.5–15.
+  - The strip check: `auto` quiet, S3 = rule W within 0.5 ms (the page
+    path has no early commit; the text is in the first covering commit).
+  - Switches: quiet 2 a run (the start's crossfade there and back), busy
+    1, mixed 2 a spell (5–6 a run).
 
 ## Test guide (owner)
 
