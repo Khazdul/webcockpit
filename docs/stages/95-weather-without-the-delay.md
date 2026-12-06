@@ -118,6 +118,32 @@ agent with tests and an ADR.
 
 ## Trial log
 
+Dumps and builds of this stage: `~/.cache/webcockpit-latency/s95/`
+(series run with `S93=…/s95`). Trial build `trial/95` b12cc04c
+(`s95/dist-t95`): the flags `wx-sky:quiet|busy`, `wx-seed:N` and the
+candidates (`notes/research/latency/series-95-m21.sh`, header). Blocks
+continue stage 94's numbering.
+
+### M21, 2026-12-06: the controlled sky and the reference states (lead 1)
+
+Unprompted text, default Firefox, `frame_rate` 0 and Chromium; states
+weather off, the placeholders as they are (`none`) and `wx-page`, each
+weather-on state on the quiet and the busy sky (seed 1); two shuffled
+rounds of 80; tt++ in kitty through MMapper in each round. Rule W for
+Firefox with the placeholders, S3 beside it; the weather off by S2/S3.
+
+- **Prediction** (written before the run):
+  - The sky is reproducible: weather frames per run within 5 % across
+    runs of the same sky and client (quiet about 150 frames at 30 then
+    3 a second; busy 60 a second the whole run).
+  - Default Firefox, rule W: weather off 12 / 14.5; `none` quiet 28–34
+    (a cold compositor, as `wx-cap` 0.2–1), `none` busy 18–24;
+    `wx-page` quiet 14–16, busy 22–27 at +8–10 W.
+  - `frame_rate` 0: off 12; `none` 20–21 on either sky; `wx-page`
+    quiet 12–14.5, busy 14–20.
+  - Chromium: off 13–16; `none` within 1 ms of off on either sky;
+    `wx-page` quiet as `none`, busy 20–25.
+
 ## Test guide (owner)
 
 ## Feedback
