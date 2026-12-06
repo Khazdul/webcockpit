@@ -2,9 +2,12 @@
 // lazily (`await import('./weather')`) and only when the feature is on: it
 // pulls in its CSS and starts a worker.
 //
-// `createWeather(host)` puts two canvases into the cockpit (back: behind
-// text and docked panes; front: above everything), transfers them to the
-// weather worker and keeps the worker's view of the layout current:
+// `createWeather(host)` puts two pairs of canvases into the cockpit (back:
+// behind text and docked panes; front: above everything): one pair is
+// transferred to the weather worker (the placeholders), the other is the
+// page's own, on which the worker's frames are drawn while the sky is quiet
+// (ADR 0194, `page-frames.ts`); only one pair is shown at a time. It keeps
+// the worker's view of the layout current:
 //
 // - layout geometry (cockpit size, pane frames, the game pane, cell size)
 //   is measured on layout changes only (ResizeObserver, the cockpit's
@@ -15,12 +18,14 @@
 //   (src/layout/float-holes.ts, owned by the cockpit: `host.syncHoles`
 //   after `data-weather` comes or goes), so the back layer itself shows
 //   through them.
-// No per-frame work happens on the main thread.
+// The only per-frame work on the main thread is the page path's: one
+// drawImage per layer of a quiet sky's frame (a few a second).
 //
 // The API is what the signal bridge (stage 28 C) and Options (D) call.
 
 import './weather.css';
 import { geometryDiff, measureGeometry } from './geometry';
+import { PageFrames } from './page-frames';
 import { glassBlurCheap, weatherAvailable } from './support';
 import {
   ALL_CATEGORIES,
@@ -123,21 +128,35 @@ export function createWeather(host: WeatherHost, opts: WeatherOptions = {}): Wea
   const doc = root.ownerDocument;
   const mk = (cls: string): HTMLCanvasElement => {
     const c = doc.createElement('canvas');
-    c.className = `wc-weather-layer ${cls}`;
+    c.className = cls;
     c.setAttribute('aria-hidden', 'true');
     return c;
   };
-  const backEl = mk('wc-weather-back');
-  const frontEl = mk('wc-weather-front');
+  // The page's pair (2d, the page path) and the placeholders (transferred to the worker), ADR 0194.
+  const backEl = mk('wc-weather-layer wc-weather-back');
+  const frontEl = mk('wc-weather-layer wc-weather-front');
+  const phBackEl = mk('wc-weather-ph wc-weather-ph-back');
+  const phFrontEl = mk('wc-weather-ph wc-weather-ph-front');
   let back: OffscreenCanvas, front: OffscreenCanvas;
   try {
-    back = backEl.transferControlToOffscreen();
-    front = frontEl.transferControlToOffscreen();
+    back = phBackEl.transferControlToOffscreen();
+    front = phFrontEl.transferControlToOffscreen();
   } catch {
     return null;
   }
+  const pageFrames = new PageFrames({ back: backEl, front: frontEl }, { back: phBackEl, front: phFrontEl }, () => post({ t: 'redraw' }));
+  // Without 2d contexts on the page (never seen): the placeholders only, as before ADR 0194.
+  const pagePath = pageFrames.usable;
+  if (!pagePath) {
+    backEl.hidden = frontEl.hidden = true;
+    phBackEl.hidden = phFrontEl.hidden = false;
+  }
+  // The back pairs first (the placeholder's before the page's: the balloons' sky goes after the page's back,
+  // balloons.ts, so over both); the fronts last.
   root.prepend(backEl);
+  root.prepend(phBackEl);
   root.append(frontEl);
+  root.append(phFrontEl);
 
   const worker = new Worker(new URL('./worker/weather.worker.ts', import.meta.url), { type: 'module', name: 'weather' });
   const post = (m: MainToWorker, transfer: Transferable[] = []): void => worker.postMessage(m, transfer);
@@ -154,6 +173,8 @@ export function createWeather(host: WeatherHost, opts: WeatherOptions = {}): Wea
 
   worker.onmessage = (e: MessageEvent<WorkerToMain>) => {
     const m = e.data;
+    // the page path's frames first: no other work in their task
+    if (pageFrames.handle(m)) return;
     if (m.t === 'ready') {
       // only now let the docked panes go transparent: their backgrounds are on the canvas
       root.setAttribute('data-weather', '');
@@ -161,7 +182,11 @@ export function createWeather(host: WeatherHost, opts: WeatherOptions = {}): Wea
       // The floats turn see-through: what they cover is clipped out now.
       host.syncHoles?.();
       resolveReady();
-    } else if (m.t === 'stats') statsWaiters.splice(0).forEach((fn) => fn(m.stats));
+    } else if (m.t === 'stats') {
+      const s = m.stats;
+      if (s.path) s.path = { ...s.path, shown: pageFrames.shown, shownPath: pageFrames.path };
+      statsWaiters.splice(0).forEach((fn) => fn(s));
+    }
     else if (m.t === 'error') {
       console.warn('weather:', m.message);
       if (!root.hasAttribute('data-weather')) {
@@ -194,6 +219,7 @@ export function createWeather(host: WeatherHost, opts: WeatherOptions = {}): Wea
       cats,
       state: { ...DEFAULT_STATE, ...opts.state },
       moonSpeed: opts.moonSpeed ?? 1,
+      page: pagePath,
     },
     [back, front],
   );
@@ -281,6 +307,7 @@ export function createWeather(host: WeatherHost, opts: WeatherOptions = {}): Wea
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      pageFrames.dispose();
       worker.terminate();
       ro.disconnect();
       offLayout();
@@ -294,6 +321,8 @@ export function createWeather(host: WeatherHost, opts: WeatherOptions = {}): Wea
       host.syncHoles?.();
       backEl.remove();
       frontEl.remove();
+      phBackEl.remove();
+      phFrontEl.remove();
     },
   };
   return api;

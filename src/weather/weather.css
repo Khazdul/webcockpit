@@ -1,11 +1,14 @@
 /* Weather effects (stage 28, ADR 0091). Loaded with the lazy weather chunk.
  *
- * Two full-cockpit canvases the weather worker draws into. The back layer
- * is the cockpit's first child and positioned without a z-index, so it
- * paints under the game text and the docked panes; the front layer is above
+ * Two full-cockpit canvases the weather worker draws into, in two pairs of
+ * which one is shown (ADR 0194): the page's own (`wc-weather-layer`) and
+ * the worker's placeholders (`wc-weather-ph`), each with a back and a
+ * front, styled alike. The back layers are the cockpit's first children
+ * and positioned without a z-index, so they paint under the game text and the docked panes; the front layers are above
  * the panes (floating ones included) and below the drop bars, the drag
  * shield and the chrome overlays. None takes pointer events. */
-.wc-weather-layer {
+.wc-weather-layer,
+.wc-weather-ph {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -14,11 +17,13 @@
   user-select: none;
 }
 
-.wc-weather-layer[hidden] {
+.wc-weather-layer[hidden],
+.wc-weather-ph[hidden] {
   display: none;
 }
 
-.wc-weather-front {
+.wc-weather-front,
+.wc-weather-ph-front {
   z-index: 90;
 }
 

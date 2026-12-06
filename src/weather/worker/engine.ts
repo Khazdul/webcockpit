@@ -29,6 +29,18 @@
 // Content that does not move at all (a settled day sky, Module.fps
 // FPS_STILL) lets the loop drop to FPS_STILL while no mix value moves; any
 // message brings it back to FPS_SLOW at once.
+//
+// The page path (ADR 0194; `init.page`): Firefox composites a page's
+// placeholder of a worker canvas once too early on every paint of the page,
+// and the game text's picture then waits a screen refresh (ADR 0190, stage
+// 95). While the loop runs at PAGE_MAX_FPS or slower the engine draws on a
+// pair of canvases of its own and posts each frame to the page as bitmaps
+// (`frame`), which the page draws on its own 2d canvases; while it runs
+// faster it draws on the transferred placeholders, as before (a busy sky
+// keeps the compositor warm, and copying 60 page-sized pictures a second
+// costs watts). It goes back to the page path PAGE_HOLD_MS after the last
+// fast frame. A switch shows no blank frame: the first frame on the new
+// pair is drawn whole before the page swaps the pairs' visibility.
 
 import { Director, eventState } from '../director';
 import { cutRects, paneTintRects } from '../geometry';
@@ -54,6 +66,10 @@ const DT_MAX = 0.25;
  * half a vsync or so the loop keeps an even cadence on the grid.
  */
 const SLACK_MS = 6;
+/** The page path's top rate (ADR 0194): faster loops draw on the placeholders. */
+export const PAGE_MAX_FPS = FPS_SLOW;
+/** Back to the page path this long after the last frame faster than PAGE_MAX_FPS, ms. */
+export const PAGE_HOLD_MS = 1000;
 /** Tick interval while idle, ms. */
 export const IDLE_MS = 250;
 const N_TIMES = 600;
@@ -91,6 +107,19 @@ export interface EngineHost {
   requestFrame(cb: (t: number) => void): void;
   setTimeout(cb: () => void, ms: number): void;
   now(): number;
+  /** Posts with transferables (the page path's frames, ADR 0194); without it there is no page path. */
+  postFrame?(m: WorkerToMain, transfer: Transferable[]): void;
+  /** A canvas of the worker's own (the page path's pair); default `new OffscreenCanvas`. */
+  makeCanvas?(w: number, h: number): OffscreenCanvas;
+}
+
+/** A pair of canvases the engine draws on: the placeholders or its own (ADR 0194). */
+interface Pair {
+  back: OffscreenCanvas;
+  front: OffscreenCanvas;
+  cb: Ctx;
+  cf: Ctx;
+  layer: Layer;
 }
 
 /** A module's drawing state: its rate and, when it draws apart from the loop, its cache. */
@@ -196,6 +225,19 @@ export class WeatherEngine {
   private nTimes = 0;
   /** Per drawn frame (`FrameStats.trace`): animation frame time, frame time, callback, end of drawing. */
   private readonly trace = new Float64Array(N_TIMES * 4);
+  /** The page path (ADR 0194): the pair not drawn on now; null without the page path. */
+  private other: Pair | null = null;
+  /** The engine draws on its own pair and posts the frames (the page path). */
+  private onPage = false;
+  /** The first frame on the placeholders is drawn: the page is told after it. */
+  private tellPlaceholders = false;
+  /** When the loop last ran faster than PAGE_MAX_FPS (ms). */
+  private lastFast = -Infinity;
+  /** The next posted frame is whole and shows the page pair (the first after the placeholders, or a redraw). */
+  private pageWhole = true;
+  /** The page's front canvas holds a picture (it needs a clear when the front goes empty). */
+  private pageFrontShown = false;
+  private readonly pathCount = { toPage: 0, toPlaceholder: 0, posted: 0 };
 
   /** `modules`: the four effects in drawing order (tests pass their own). */
   constructor(
@@ -242,6 +284,23 @@ export class WeatherEngine {
         };
         this.themeBg = m.theme.bg;
         this.frontLayer = layer(front);
+        this.watchRestore(m.back);
+        this.watchRestore(m.front);
+        // The page path (ADR 0194): the engine starts on its own pair; the transferred one waits.
+        if (m.page && this.host.postFrame) {
+          const mk = this.host.makeCanvas ?? ((w: number, h: number) => new OffscreenCanvas(w, h));
+          const ob = mk(m.back.width, m.back.height), of = mk(m.front.width, m.front.height);
+          const ocb = ctx2d(ob), ocf = ctx2d(of);
+          this.watchRestore(ob);
+          this.watchRestore(of);
+          this.other = { back: m.back, front: m.front, cb: back, cf: front, layer: this.frontLayer };
+          this.back = ob;
+          this.front = of;
+          this.env.back = ocb;
+          this.env.front = ocf;
+          this.frontLayer = layer(ocf);
+          this.onPage = true;
+        }
         this.applyGeometry(m.geom);
         for (const mod of this.modules) mod.init(this.env);
         for (const mod of this.modules) mod.resize(this.env);
@@ -316,6 +375,12 @@ export class WeatherEngine {
         this.host.post({ t: 'stats', stats: this.stats(!!m.trace) });
         if (m.reset) this.nTimes = 0;
         return;
+      case 'redraw':
+        // The page's canvases lost their pictures: a whole frame at once (on the page path).
+        if (!this.onPage) return;
+        this.pageWhole = true;
+        this.frameNow();
+        break;
     }
     this.wake();
   }
@@ -402,10 +467,13 @@ export class WeatherEngine {
     // Before any module sizes itself: the phone's game layout has no left band (band.ts).
     setLeftBand(!g.noBand);
     if (g.W !== env.W || g.H !== env.H || g.dpr !== env.dpr) {
-      for (const [cv, c] of [
+      const pairs = [
         [this.back!, env.back],
         [this.front!, env.front],
-      ] as [OffscreenCanvas, Ctx][]) {
+      ] as [OffscreenCanvas, Ctx][];
+      // Both pairs at the layout's size (ADR 0194): the page takes a frame's size when it comes.
+      if (this.other) pairs.push([this.other.back, this.other.cb], [this.other.front, this.other.cf]);
+      for (const [cv, c] of pairs) {
         cv.width = Math.max(1, Math.round(g.W * g.dpr));
         cv.height = Math.max(1, Math.round(g.H * g.dpr));
         c.setTransform(g.dpr, 0, 0, g.dpr, 0, 0);
@@ -434,7 +502,13 @@ export class WeatherEngine {
     const bgs = paneFills(g.panes);
     const moved = JSON.stringify(bgs) !== JSON.stringify(this.paneBgs);
     this.paneBgs = bgs;
-    const p = g.protect;
+    this.makeMaskFade();
+    return moved;
+  }
+
+  /** The mask's fades, made on the contexts drawn on now (again when the pairs swap). */
+  private makeMaskFade(): void {
+    const env = this.env!, p = env.protect;
     // No fade along the far left any more: it darkened the sky there (owner feedback 21).
     this.maskFade = [env.back, env.front].map((c) => {
       const fade = c.createLinearGradient(0, p.fadeTop, 0, p.solidTop);
@@ -442,7 +516,30 @@ export class WeatherEngine {
       fade.addColorStop(1, 'rgba(0,0,0,1)');
       return fade;
     });
-    return moved;
+  }
+
+  /**
+   * A worker canvas whose 2d context was lost and restored comes back blank
+   * and with its state reset: the transform is set again and the next frame
+   * drawn at once (a page-path pair is posted whole).
+   */
+  private watchRestore(cv: OffscreenCanvas): void {
+    const t = cv as unknown as { addEventListener?: (type: string, fn: () => void) => void };
+    t.addEventListener?.('contextrestored', () => {
+      const env = this.env;
+      if (!env) return;
+      const pairs: [OffscreenCanvas, Ctx][] = [
+        [this.back!, env.back],
+        [this.front!, env.front],
+      ];
+      if (this.other) pairs.push([this.other.back, this.other.cb], [this.other.front, this.other.cf]);
+      for (const [c, x] of pairs) if (c === cv) x.setTransform(env.dpr, 0, 0, env.dpr, 0, 0);
+      for (const sl of this.slots) if (sl.cache) sl.cache.valid = false;
+      this.frontDirty = true;
+      if (this.onPage) this.pageWhole = true;
+      this.frameNow();
+      this.wake();
+    });
   }
 
   private applyMask(c: Ctx, i: number): void {
@@ -545,6 +642,7 @@ export class WeatherEngine {
     this.wasIdle = false;
     const tr = (this.nTimes % N_TIMES) * 4;
     const busy = this.draw(now, dt);
+    if (this.other) this.present(now);
     this.trace[tr] = t ?? NaN;
     this.trace[tr + 1] = now;
     this.trace[tr + 2] = at;
@@ -724,6 +822,64 @@ export class WeatherEngine {
     return sl.cache;
   }
 
+  /**
+   * The page path (ADR 0194), after each drawn frame: the frame to the page
+   * (or, on the placeholders, the page told after the first), then the pair
+   * for the next frame by the loop's rate.
+   */
+  private present(now: number): void {
+    if (this.onPage) this.postFrame();
+    else if (this.tellPlaceholders) {
+      this.tellPlaceholders = false;
+      this.host.post({ t: 'placeholders' });
+    }
+    const fast = this.rate > PAGE_MAX_FPS;
+    if (fast) this.lastFast = now;
+    const page = !fast && (this.onPage || now - this.lastFast >= PAGE_HOLD_MS);
+    if (page !== this.onPage) this.swap(page);
+  }
+
+  /**
+   * Posts the frame drawn on the engine's own pair: the back always (it is
+   * drawn whole every frame), the front when drawn, else a clear when the
+   * page shows one. Taking a bitmap leaves its canvas blank, which the next
+   * frame's clear would do anyway.
+   */
+  private postFrame(): void {
+    const fd = this.frontLayer!.drawn, whole = this.pageWhole;
+    this.pageWhole = false;
+    const back = this.back!.transferToImageBitmap();
+    const front = fd ? this.front!.transferToImageBitmap() : null;
+    const m: WorkerToMain = { t: 'frame', back, front, clearFront: !fd && (this.pageFrontShown || whole), show: whole };
+    this.host.postFrame!(m, front ? [back, front] : [back]);
+    this.pageFrontShown = fd;
+    this.pathCount.posted++;
+  }
+
+  /** The next frame is drawn on the other pair, whole. */
+  private swap(page: boolean): void {
+    const env = this.env!, o = this.other!;
+    this.other = { back: this.back!, front: this.front!, cb: env.back, cf: env.front, layer: this.frontLayer! };
+    this.back = o.back;
+    this.front = o.front;
+    env.back = o.cb;
+    env.front = o.cf;
+    this.frontLayer = o.layer;
+    // the new pair's front may hold an old picture
+    this.frontDirty = true;
+    this.makeMaskFade();
+    for (const sl of this.slots) if (sl.cache) sl.cache.valid = false;
+    this.onPage = page;
+    if (page) {
+      this.pageWhole = true;
+      this.pageFrontShown = false;
+      this.pathCount.toPage++;
+    } else {
+      this.tellPlaceholders = true;
+      this.pathCount.toPlaceholder++;
+    }
+  }
+
   stats(withTrace = false): FrameStats {
     const n = Math.min(this.nTimes, N_TIMES);
     const a = Array.from(this.times.subarray(0, n)).sort((x, y) => x - y);
@@ -741,6 +897,7 @@ export class WeatherEngine {
     const g = this.gaps.splice(0).sort((x, y) => x - y), gn = g.length;
     const gaps = { n: gn, p50: gn ? g[Math.floor(gn / 2)]! : 0, p95: gn ? g[Math.floor(gn * 0.95)]! : 0, max: gn ? g[gn - 1]! : 0 };
     const out: FrameStats = { n, avg, p95: n ? a[Math.floor(n * 0.95)]! : 0, max: n ? a[n - 1]! : 0, mods, modsMax, idle: this.idle, frames: this.nTimes, dpr: this.env?.dpr ?? 1, gaps };
+    if (this.other) out.path = { now: this.onPage ? 'page' : 'placeholder', ...this.pathCount };
     if (withTrace) {
       const k = Math.min(this.nTimes, N_TIMES), tr: number[] = [];
       for (let i = this.nTimes - k; i < this.nTimes; i++) for (let j = 0; j < 4; j++) tr.push(this.trace[(i % N_TIMES) * 4 + j]!);

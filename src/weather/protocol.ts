@@ -237,6 +237,12 @@ export type MainToWorker =
       cats: Categories;
       state: WeatherState;
       moonSpeed: number;
+      /**
+       * The page path (ADR 0194): `back` and `front` are the placeholders;
+       * while the sky is quiet the worker draws on canvases of its own and
+       * posts each frame (`frame`). Absent or false: the placeholders only.
+       */
+      page?: boolean;
     }
   /** `instant`: settled and mixed at once (no dwell, no easing); `settle`: settled at once, eased as usual. */
   | { t: 'state'; s: Partial<WeatherState>; instant: boolean; settle?: boolean }
@@ -254,7 +260,9 @@ export type MainToWorker =
    * `reset`: the frame times start afresh after this answer (a bench's
    * measuring window). `trace`: the answer carries `FrameStats.trace`.
    */
-  | { t: 'stats'; reset?: boolean; trace?: boolean };
+  | { t: 'stats'; reset?: boolean; trace?: boolean }
+  /** The page's canvases lost their pictures (a 2d context restored): the next frame is drawn at once and posted whole. */
+  | { t: 'redraw' };
 
 export interface FrameStats {
   /** Frames measured (the last ≤ 600 drawn frames, since the last `reset`). */
@@ -285,9 +293,32 @@ export interface FrameStats {
    * how the frames sit on the screen's refresh grid (bench/weather-smooth.ts).
    */
   trace?: number[];
+  /**
+   * The page path (ADR 0194), when on: the pair drawn on now (`page`: the
+   * worker's own, posted to the page; `placeholder`: the transferred one),
+   * the switches since the start, the frames posted. The page adds what it
+   * showed (`shown`, `shownPath`).
+   */
+  path?: {
+    now: 'page' | 'placeholder';
+    toPage: number;
+    toPlaceholder: number;
+    posted: number;
+    shown?: number;
+    shownPath?: 'page' | 'placeholder';
+  };
 }
 
 export type WorkerToMain =
   | { t: 'ready' }
   | { t: 'stats'; stats: FrameStats }
-  | { t: 'error'; message: string };
+  | { t: 'error'; message: string }
+  /**
+   * A frame of the page path (ADR 0194), the bitmaps transferred: the page
+   * draws `back`, and `front` when given (else clears the front when
+   * `clearFront`). `show`: the first frame after the placeholders, the page
+   * pair is shown with it, in the same task.
+   */
+  | { t: 'frame'; back: ImageBitmap; front: ImageBitmap | null; clearFront: boolean; show: boolean }
+  /** The worker drew its first frame on the placeholders: the page shows them and hides its own pair. */
+  | { t: 'placeholders' };
