@@ -61,13 +61,22 @@ r7) and bench apply.
 
 1. **Choppy balloons under `frame_rate` 0.**
    - Answered: on mains it is smooth, so the choppiness is a battery
-     case. Ask whether the owner remembers `frame_rate` 0 on battery
-     before stage 96.
-   - Reproduce it with a method that sees it, in a headed real Firefox,
-     on battery or as close as the session allows: the `power-saver`
-     profile on mains, or a short run unplugged if the owner allows.
-     Note `BAT*/status` and the profile; never compare battery with
-     mains. Compare `main` before the merge (4d708cdf) with now.
+     case. The owner does not remember `frame_rate` 0 on battery before
+     stage 96; it may have been choppy then too. So the question is
+     whether the timer is **worse** than the compositor flight there,
+     not whether battery is smooth.
+   - **No runs on battery.** The session runs overnight with nobody to
+     pull the plug, and the machine cannot discharge on its own. It is a
+     Dell XPS 15 9520: `BAT0` has only charge thresholds (root), no
+     `charge_behaviour`/force-discharge. Use the `power-saver` profile
+     on mains as the proxy (`powerprofilesctl`; restore `balanced`
+     after) and say in every figure that it is a proxy.
+   - Reproduce it with a method that sees it (headed, real Firefox).
+     Compare `main` before the merge (4d708cdf) with now, on
+     `power-saver` and on `balanced`.
+   - If the timer is no worse than the compositor flight on the proxy,
+     ADR 0196 stays and the lead closes. The owner can recheck by eye
+     on battery afterwards.
    - Trials:
      - the flight left on the compositor, only the parts stepped;
      - the timer at the measured paint rate;
