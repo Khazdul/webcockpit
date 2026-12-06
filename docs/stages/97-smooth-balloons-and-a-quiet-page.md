@@ -228,6 +228,20 @@ window, not only headless (stage 96's M37 lesson).
 
 ## Trial log
 
+### Session plan, 2026-12-06 22:15 (unattended night)
+
+Machine at start: mains (`Charging`), profile `balanced`, governor
+`powersave` (not `performance`: the governor side block is skipped, as
+the goal says), `LockedHint=no`, no Firefox running, the owner's 5173
+untouched. Order: lead 1 (method that sees the flight, 4d708cdf against
+main on `power-saver` and `balanced`, then the three trials), lead 2
+(build + short series), lead 3 (inventory, watts, invisible fixes),
+method review (r8), build and merge what holds, the final comparison
+series (`performance` and `balanced`, tt++ and Mudlet through MMapper),
+report and About rewritten with the main chart first, reviewed; lead 4
+only if time is left; full e2e, test guide, session log. Agents run one
+at a time: measurements need the machine at rest.
+
 ## Test guide (owner)
 
 ## Feedback
