@@ -334,7 +334,7 @@ by rule W (W = S3 where no early commit comes).
   | `auto`, mixed | 24.9–25.1 / 33–36 | 14.3–14.7 / 20–21 | 17.7–18.5 / 27–29 |
 
 - **The switch check** (`s95/cap23-firefox/`, `cap23-chromium/`,
-  `notes/research/latency/cap-95-m23.sh`; `review/scripts/r5/cap23-outliers.mjs`, `cap23-sky.mjs`, `cap23-blank.mjs`): one run each
+  `notes/research/latency/cap-95-m23.sh`; `review/scripts/r5/cap23-outliers.mjs`, `cap23-sky.mjs`, `cap23-blank.mjs`; the pictures, 7 GB, deleted after the analysis; dumps and a whole-screen picture kept): one run each
   of 250 replies on a mixed sky (5 s flock, 5 s none) with `auto`, the
   screen captured by `grim` (Hyprland's screencopy: what the compositor
   shows) in a band 40 px high across the sky, 31 (Firefox) and 35
