@@ -2,8 +2,8 @@
 
 - Status: Accepted (2026-12-06), stage 96. Figures: M32–M35 in
   `docs/stages/96-night-clouds-and-balloons.md` (trial log; trial
-  `bal-tick:16.667` on `trial/96`), not yet reviewed (r7) nor re-measured
-  on a build of this change.
+  `bal-tick:16.667` on `trial/96`, reviewed in r7), confirmed on a build
+  of this change by M37h (after the test's cut was raised to 3.5 ms).
 - Amends: ADR 0168 (the balloons' flight on the compositor: its clock is
   still the animation's, but where the page paints as soon as it can the
   page steps it).
@@ -139,10 +139,10 @@ watts; Firefox by rule W):
 
 ## Consequences
 
-- Firefox with `frame_rate` 0 and balloons up should go from about 51 W
-  to about 20 W, the text 10–14 → 9 ms (M35, the trial; to be confirmed
-  on a build of this change: the read-then-write order and the per-flight
-  `getAnimations` differ from the trial's per-layer loop).
+- Firefox with `frame_rate` 0 and balloons up: 47.5–50.6 W → 17.6–20.0 W
+  on the build (M37h, `balClock` 'timer' in both runs); the text 11.4–12.8
+  → 8.7–9.3 ms, slow tenth 20 → 13–14 (a side effect of fewer paints, not
+  a goal: r7 F6). Default Firefox and Chromium unchanged ('frames').
 - Still about 20 W against 5.6–5.8 W without balloons: each step restyles
   every animation of the rig. Fewer moving parts would be a visible
   change (pictures and the owner's yes first).

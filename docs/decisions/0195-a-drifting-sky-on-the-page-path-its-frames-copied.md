@@ -1,8 +1,8 @@
 # 0195 — A drifting sky on the page path, its frames copied
 
 - Status: Accepted (2026-12-06), stage 96. Figures: M31 and M36 in
-  `docs/stages/96-night-clouds-and-balloons.md` (trial log), not yet
-  reviewed (r7) nor re-measured on a build of this change.
+  `docs/stages/96-night-clouds-and-balloons.md` (trial log, reviewed in
+  r7), confirmed on a build of this change by M37 (the final series).
 - Amends: ADR 0194 (the page path's top content rate, `PAGE_MAX_FPS`, was
   `FPS_STILL` = 3; the frames were taken with `transferToImageBitmap`).
 - Related: ADR 0190 (the map's frames through a 2d canvas), ADR 0091 (the
@@ -117,12 +117,14 @@ by S3; package watts):
 ## Consequences
 
 - With `frame_rate` 0 the weather no longer costs the text anything at
-  night or on a cloudy day in Firefox (11–12 against 20, typed 11–13
-  against 16–18), for +0.5 W at night; default Firefox gains 1–3 ms at
-  night and on a cloudy day for about +1.2 W at night (M36). The cloudy
-  day's watts with the copy were not measured (taken: +2.9 W default).
-- Chromium at night: median +1 to +3 ms, slow tenth about +9 (M31, M36:
-  16.3–16.5 / 28 against 13.9–14.1 / 18–19). **Chromium's cloudy day is
+  night or on a cloudy day in Firefox (M37: 10.8–11.8 against 12 with the
+  weather off; main 16–16.5 by the strip reading, r7 F2), for +0.3–0.5 W
+  at night and +1.0–1.4 W on a cloudy day. Default Firefox gains 1.4–3.7
+  ms unprompted at night and on a cloudy day (typed level) for +0.8–1.0 W
+  at night and +1.7–1.8 W on a cloudy day (M37).
+- Chromium at night (M37): median +0.2 to +1.0 ms unprompted, slow tenth
+  +4.7 to +9.1 (18–19 → 23–27); typed +2.4 to +4.0 median (16.3–16.9 →
+  19.3–20.3, still under the weather off's 21–23.5 there); watts level. **Chromium's cloudy day is
   unchanged**: its worker canvases draw the clouds at 20 frames a second
   (`CLOUD_FPS`, GPU), over `PAGE_MAX_FPS`, so it keeps the placeholders,
   which is what M31 measured for it (intended; the method review r7
