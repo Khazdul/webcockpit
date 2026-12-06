@@ -107,7 +107,7 @@ agent with tests and an ADR.
 
 ## Tasks
 
-- [ ] A controlled sky in the bench
+- [x] A controlled sky in the bench (M21)
 - [ ] The cost of a busy sky found
 - [ ] Candidates measured, reviewed
 - [ ] Pictures for the owner where a candidate is visible
@@ -143,6 +143,82 @@ Firefox with the placeholders, S3 beside it; the weather off by S2/S3.
     quiet 12–14.5, busy 14–20.
   - Chromium: off 13–16; `none` within 1 ms of off on either sky;
     `wx-page` quiet as `none`, busy 20–25.
+
+- **Run:** 01:33–02:05, 32 runs of 80 (`s95/m21/`). One run was broken
+  (r2, `frame_rate` 0, quiet, `wx-page`: the page handled no reply, 62
+  sends without a commit); that cell and its `none` were run again as
+  M21b, 02:05–02:11, two rounds (`s95/m21b/`). Otherwise none invalid. One
+  run's watts are lost (counter wrap). Tables:
+  `s95/m21-tab.txt`, `m21b-tab.txt` (`review/scripts/r5/sky95.mjs`:
+  rule W where the placeholders are on, else T; weather frames, frames by
+  rate, watts, CPU). Machine at rest (99 % idle before each block),
+  `balanced`, brightness restored.
+- **The sky is controlled.** Busy: 2,874–2,961 weather frames a run in
+  Firefox, 2,961–3,080 in Chromium, nearly all at 60 a second (±3 %).
+  Quiet: 6–7 pictures a second during the sends in every quiet run
+  (12 with `frame_rate` 0). The whole-run counts differ only by the
+  start's crossfade (144 frames at 30 a second, before the sends): in
+  every Firefox run but one, never in Chromium. Not in the measured
+  phase.
+- **Result** (median / slow tenth, ms; Firefox with the placeholders by
+  rule W; W = package watts during the sends; tt++ through MMapper 8.1–8.5
+  / 12):
+
+  | Firefox | quiet sky | W | busy sky | W |
+  |---|---|---|---|---|
+  | weather off | 11.9–12.5 / 14.5–16.2 | 4.4–4.8 | | |
+  | placeholders (`none`) | **23.3–24.0 / 32** | 5.3–6.7 | **15.1–18.8 / 22–24** | 11.3–11.5 |
+  | `wx-page` | 16.7–19.1 / 26–32 | 5.8–6.0 | 28.3–29.8 / 35–36 | 23.5–24.1 |
+
+  | `frame_rate` 0 | quiet sky | W | busy sky | W |
+  |---|---|---|---|---|
+  | weather off | 11.9–12.4 / 14.0–14.3 | 4.4 | | |
+  | placeholders | 20.5–20.9 / 26–28 | 5.4–5.7 | 12.6–13.1 / 17–19 | 12.3–12.7 |
+  | `wx-page` | 14.3–14.6 / 17–19 | 6.0–6.2 | 11.4–11.7 / 16.5 | 26.1–26.6 |
+
+  | Chromium (T) | quiet sky | W | busy sky | W |
+  |---|---|---|---|---|
+  | weather off | 14.0–14.9 / 21 | 3.8–3.9 | | |
+  | placeholders | 13.7–14.1 / 17–21 | 3.9–4.0 | 11.2–14.0 / 17–19 | 7.1–7.3 |
+  | `wx-page` | 13.8 / 19–21 | 4.1 | 15.2–16.4 / 25–29 | 7.1–7.3 |
+
+- **Verdict: the prediction held for the quiet sky and was wrong for the
+  busy one.** The weather's delay is a quiet-sky delay: with the
+  placeholders a busy sky keeps the compositor warm and the text comes
+  at 15–19 (default) and 12.6–13 (`frame_rate` 0), within 3–7 and 1 ms
+  of the weather off; on a quiet sky (the common case: a settled day,
+  night, indoors with nothing moving) it comes at 23–24 and 20.5–21.
+  The page path is the opposite: good on a quiet sky (16.7–19 default,
+  14.3–14.6 `frame_rate` 0), bad on a busy one in default Firefox
+  (28–30, +12 W over the placeholders, which already cost +7 W over the
+  weather off) and in Chromium (15–16 / 25–29 against 11–14).
+  - So `wx-page:auto` (the page path while quiet, the placeholders
+    while busy) is first in line among the candidates; it would give
+    about 17–19 quiet and 15–19 busy in default Firefox.
+  - Neither path reaches the weather off on a quiet sky in default
+    Firefox: 4.8–7 ms remain with `wx-page` (more than the 2.5 of M20a).
+  - A busy sky costs about 7 W in Firefox even on the placeholders
+    (3 W in Chromium): the drawing itself, which M22 splits.
+
+### M22, 2026-12-06: where the watts of a busy sky go (lead 2)
+
+Busy sky (seed 1), default Firefox and Chromium, unprompted text, two
+shuffled rounds of 80; tt++ through MMapper in each round. Trial build
+`dist-t95b` (trial/95 + `wx-split`): the page path stopped one step at a
+time. States: weather off; the placeholders (`none`); `wx-page` with
+`wx-split:draw` (the worker draws on its own canvases, nothing taken),
+`:xfer` (takes both bitmaps and closes them), `:post` (posts them, the
+page closes them unshown); `wx-page` whole.
+
+- **Prediction** (written before the run): the drawing is the same in
+  every weather-on state, so `draw` costs what the placeholders cost
+  less their compositing. `xfer` and `post` add under 1 W each (a
+  transfer is a handover, not a copy). The show is the cost: the page
+  path's +12 W over the placeholders (M21) is the page's paint and the
+  compositor's upload of two 3456 × 1944 pictures 60 times a second.
+  The placeholders' own +7 W over the weather off is the worker's
+  drawing (`draw` within 1–2 W of `none`). In Chromium no step shows
+  (M21: the page path costs nothing there in watts).
 
 ## Test guide (owner)
 
