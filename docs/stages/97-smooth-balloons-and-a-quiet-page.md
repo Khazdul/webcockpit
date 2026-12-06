@@ -8,9 +8,11 @@ r7) and bench apply.
 
 1. **The balloons smooth again with `layout.frame_rate` 0.** Stage 96's
    ADR 0196 moved their clocks to a 60 Hz timer there (package 50 → 19 W,
-   M37h). The owner sees the flight **noticeably choppy** in that Firefox.
-   Default Firefox and Chromium are smooth on mains (stage 96 Feedback).
-   Smoothness comes first. Keep as much of the watt saving as a smooth
+   M37h). On mains the flight is smooth in all three browsers. **On
+   battery** the owner sees it noticeably choppy in that Firefox, while
+   default Firefox and Chromium feel "in between, quite okay" there
+   (stage 96 Feedback). Find whether the timer makes the battery case
+   worse than the compositor flight did. Smoothness comes first. Keep as much of the watt saving as a smooth
    flight allows; if none can be kept, that is the owner's trade-off to
    decide, with the figures.
 2. **Chromium's night back on the placeholders.** Where the weather's
@@ -58,10 +60,14 @@ r7) and bench apply.
 ## Leads, in order
 
 1. **Choppy balloons under `frame_rate` 0.**
-   - Ask the owner first: was the test on mains, and were the balloons
-     smooth with the setting before stage 96?
-   - Reproduce it with a method that sees it (headed, real Firefox, on
-     mains). Compare `main` before the merge (4d708cdf) with now.
+   - Answered: on mains it is smooth, so the choppiness is a battery
+     case. Ask whether the owner remembers `frame_rate` 0 on battery
+     before stage 96.
+   - Reproduce it with a method that sees it, in a headed real Firefox,
+     on battery or as close as the session allows: the `power-saver`
+     profile on mains, or a short run unplugged if the owner allows.
+     Note `BAT*/status` and the profile; never compare battery with
+     mains. Compare `main` before the merge (4d708cdf) with now.
    - Trials:
      - the flight left on the compositor, only the parts stepped;
      - the timer at the measured paint rate;
@@ -103,7 +109,7 @@ window, not only headless (stage 96's M37 lesson).
 
 ## Tasks
 
-- [ ] The owner's answers on the choppy flight
+- [x] The owner's answers on the choppy flight (mains smooth; battery choppy)
 - [ ] Choppiness reproduced and measured (lead 1)
 - [ ] Candidates for a smooth flight, smoothness and watts; owner shown
 - [ ] Chromium's night on the placeholders built, series (lead 2)

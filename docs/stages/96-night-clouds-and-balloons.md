@@ -691,10 +691,12 @@ Same evening, the owner's answers to four questions:
   [`layout.frame_rate` 0] gives noticeably choppy balloons. On battery
   on the laptop both Firefox and Chromium feel in between, quite okay.
   With mains connected the balloons fly smoothly in both Chromium and
-  Firefox." So ADR 0196's timer loop is **not** as smooth as before by
-  eye. The trial's simulation (9.9 % against 11.2 %) did not catch it.
-  Not said: whether the `frame_rate` 0 test was on mains, and whether the
-  balloons were smooth there before stage 96. Stage 97, lead 1.
+  Firefox." So ADR 0196's timer loop may be less smooth than before by
+  eye on battery (below).
+  Added by the owner: **with `frame_rate` 0 on mains the balloons do not
+  stutter.** The choppiness is on battery only, where everything is
+  "in between". Not known: whether `frame_rate` 0 on battery was smoother
+  before stage 96 (the compositor flight). Stage 97, lead 1.
 - Chromium's night on the placeholders where the canvases are on the
   GPU: **build it**.
 - The balloons in default Firefox and Chromium: **invisible changes
