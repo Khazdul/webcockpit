@@ -1,14 +1,14 @@
-# 0194 — The weather's frames go through the page while the sky is quiet
+# 0194 — The weather's frames go through the page while the sky is still
 
-- Status: Accepted (2026-12-06), stage 95. **The figures below await the
-  method review r6** (`notes/research/latency/review/`); they are the
-  stage's own reading.
+- Status: Accepted (2026-12-06), stage 95. The figures are reviewed
+  (`notes/research/latency/review/r6-method.md`) and the final ones are
+  M30's (`review/r6-numbers.json`).
 - Amends: ADR 0091 (the weather's two canvases transferred to the worker,
   "no per-frame work on the main thread").
 - Related: ADR 0190 (the map's frames through a 2D canvas: the same
   mechanism), ADR 0133 (the film's frame clock), ADR 0159/0168 (the
   balloons), `docs/stages/95-weather-without-the-delay.md` (trial log
-  M21–M28), `src/weather/page-frames.ts`, `src/weather/worker/engine.ts`
+  M21–M30, the review's corrections), `src/weather/page-frames.ts`, `src/weather/worker/engine.ts`
   (`present`, `postFrame`, `swap`), `src/weather/index.ts`.
 
 ## Context
@@ -36,18 +36,18 @@ whole window where placeholders show, "rule W"):
   sky keeps the compositor warm). Weather off 11.9–12.5.
 - **The page path always** (the worker posts each frame as bitmaps,
   shown on page canvases, `wx-page`): quiet 16.7–19.1, but busy
-  28.3–29.8 and +12 W. Where the watts go (M22, busy sky, Firefox):
-  drawing 2 W, taking each frame out of the worker canvas
-  (`transferToImageBitmap`) 8 W, posting it nothing, showing it on the
-  page 9 W more; Chromium under 0.5 W for all three steps.
+  28.3–29.8 and +12 W. Where the watts go (M22, busy sky, Firefox, as
+  read by r6 F4): taking 2 × 27 MB bitmaps 60 times a second puts the
+  processor in its fast state (+8 W), showing them on the page adds 9 W;
+  posting costs nothing; Chromium under 0.5 W for all three steps.
 - **The switch** (M23, `wx-page:auto`): the page path while the loop
   runs at 12 frames a second or slower, the placeholders while it runs
   faster, back 1 s after the last fast frame. Quiet 23–24 → 17.6–18.3,
   busy level, mixed 21 → 18; +0.5–0.8 W. Every run switched as expected
   (quiet 2, busy 1, mixed 6); a screen capture of 26 switches found no
-  blank or out-of-order frame.
-- **What remained** (M24, M25): not the posts and not the weather's
-  CSS; showing a page canvas at all costs 2.5–3 ms (the back canvas),
+  blank or out-of-order frame (M29f: the same with the 2d show).
+- **What remained** (M24, M25, as corrected by r6): not the posts and
+  not the weather's CSS; a still `bitmaprenderer` canvas costs 2.5–3 ms
   and `bitmaprenderer` 3–5 ms more than a 2d canvas with `drawImage`.
   A hidden pair (`display: none`) costs nothing.
 - **The switch with a 2d show** (M26): default Firefox quiet
@@ -55,15 +55,34 @@ whole window where placeholders show, "rule W"):
   mixed 19.7–20.9 → **15.9–16.9**; watts +0.4–0.5 on a quiet or mixed
   sky, none on a busy one. Firefox with `layout.frame_rate` 0: quiet
   20.6–20.9 → **12.2–12.3 / 14**, mixed 17.1–17.7 → 12.4–12.8, level
-  with the weather off (12.0–12.1). Chromium within 1 ms on every sky.
+  with the weather off (12.0–12.1). Chromium, by the right rule (r6
+  F1): median within 0.5 ms on quiet and busy skies, the slow tenth 1–5
+  ms worse on the page path.
   After a typed command default Firefox gains nothing on a quiet sky
   (24.4–25.3 against 24.7–25.9 with the weather off: the command's own
   delay), 3 ms on a mixed one; `frame_rate` 0 19.2–20.1 → 13.9–14.0.
-  The text's commit was checked with the canvases moved off the output
-  pane (S3 = rule W within 1 ms).
+  On the page path the text's commit is read by its lag after the DOM
+  write (as with the weather off; r6 F3).
 - **On the `performance` profile** (M28): with `frame_rate` 0 the
   weather costs nothing (6.1–6.3 / 7 in both scenes, level with the
   weather off and with tt++ through MMapper).
+- **A real sky, night, clouds, no focus** (M29): an unseeded clear day
+  is still (3 frames a second) 71 % of its drawn time; a night or after
+  sunset drifts at 12 frames a second 90 % of the time, a cloudy day at
+  15, rain at 30. At 12–15 the page path gives default Firefox 1–3 ms
+  for +2–2.7 W and costs Chromium 2–3 ms (slow tenth +10); only
+  `frame_rate` 0 gains much (20 → 11). Without window focus the loop is
+  capped at 12, and a rule on the loop's rate put a busy sky on the
+  page path: Firefox 24 → 19 at +1.5 W, Chromium 13.7 → 16.5 (slow
+  tenth 18 → 28.5).
+- **The built change against main** (M30; two production builds that
+  differ only by it; pooled median / slow tenth, main → built):
+  default Firefox unprompted quiet 23.0 / 31.6 → **15.3 / 26.6**, mixed
+  20.9 → 17.7, after a typed command quiet 26.9 → 22.5; `frame_rate` 0
+  quiet 20.6 → **11.9** and mixed 17.2 → 12.5 (weather off 12.0), typed
+  20.0 → 13.2; busy the same path on both builds; Chromium quiet 13.9 /
+  18.3 → 15.0 / 21.7, mixed and typed level; +0.3 W on a quiet sky,
+  +0.3–0.9 mixed, none busy.
 - **The balloons** (M27): while two or three fly, the text is late with
   or without this change (default Firefox 30 → 28, Chromium within the
   runs' spread): their cost is their own. Their flight is as smooth
@@ -89,9 +108,15 @@ whole window where placeholders show, "rule W"):
      page shows a front;
    - on the placeholders it posts nothing, except `placeholders` once
      after the first frame drawn there.
-   Then it picks the pair for the next frame: the placeholders when the
-   loop's rate is above `PAGE_MAX_FPS` (12, `FPS_SLOW`), its own pair
-   again `PAGE_HOLD_MS` (1000) after the last such frame. The first
+   Then it picks the pair for the next frame by **the sky's content
+   rate**: the modules' own rate with the floor for moving mix values
+   (the rate the loop would run at), taken before the focus cap and
+   unchanged by a message's lift. Its own pair while that rate is
+   `PAGE_MAX_FPS` (`FPS_STILL`, 3: a settled day sky) or less; the
+   placeholders when it is faster (a drifting night or cloudy sky, rain,
+   birds, a transition), and its own pair again `PAGE_HOLD_MS` (1000)
+   after the last such frame. So a window without focus takes the same
+   path as one with it. The first
    frame after a swap is drawn whole on the new pair (the front cleared,
    the caches redrawn); the first page frame after the placeholders has
    `show` and a front clear. Every frame of the page path is posted: no
@@ -102,8 +127,9 @@ whole window where placeholders show, "rule W"):
    `placeholders` swaps them the other way. The bitmaps are closed
    whatever happens: a draw that throws (warned once), a frame after
    `destroy`. The frames do not reach any other handler.
-4. **No flag, no browser detection** (as ADR 0190 §4): Chromium neither
-   gains nor loses. The page path is off only where the page's canvases
+4. **No flag, no browser detection** (as ADR 0190 §4). Chromium gains
+   nothing and is about 1 ms later on a still sky (slow tenth +3); the
+   owner may still choose a Firefox-only path (stage 95, test guide). The page path is off only where the page's canvases
    have no 2d context (the placeholders are then shown, as before).
 5. **Resize** as ADR 0190 §5: the worker resizes all four canvases; a
    page canvas takes the new size with the first frame of that size.
@@ -118,22 +144,26 @@ whole window where placeholders show, "rule W"):
 
 ## Consequences
 
-- Default Firefox shows game text about 10 ms sooner on a quiet sky and
-  about 4 ms sooner on a mixed one with the weather on; with
-  `frame_rate` 0 the weather no longer costs the text anything on a
-  quiet or mixed sky. Default Firefox is still about 3 ms behind the
-  weather off on a quiet sky (14.8 against 12.0) and its slowest tenth
-  is 26–29 against 15–16: a page frame's `drawImage` of the whole window
-  takes about 3 ms of Firefox's main thread (Chromium 0.1), so a reply
-  that lands on one waits for it; and the shown back canvas is part of
-  the text's paint (M25). Not tried: the back canvas on a layer of its
-  own, a smaller picture.
+- Default Firefox shows game text 7–10 ms sooner on a still sky and
+  3–4 ms sooner on a mixed one with the weather on, 4 ms sooner after a
+  typed command; with `frame_rate` 0 the weather no longer costs the
+  text anything on a still or mixed sky. Default Firefox is still 2–3 ms
+  behind the weather off on a still sky and its slowest tenth is 26–27
+  against 15–16: each sky picture on the page path is a paint of the
+  page, which puts Firefox's refresh driver on vsync for about 200 ms;
+  a reply in that window waits a refresh (r6 F2: replies with no sky
+  picture in the 200 ms before them are at the weather off's figure).
+  Not lifting the loop on a message (`wx-nolift`) did not help (M29).
+- A night, a cloudy day, rain and birds are on the placeholders, as
+  before this change: no gain there (and no cost). `frame_rate` 0 would
+  gain 9 ms at night and on cloudy days from a page path at 12–15 fps,
+  at +1–2 W and a loss for Chromium: not taken.
 - The main thread now does per-frame work for the weather on a quiet
   sky: about 6 frames a second, 3 ms each in Firefox (1.8 % of the main
   thread); none on a busy sky. Jank on the main thread delays a quiet
   sky's picture (before, the worker's frames were shown whatever the
   main thread did).
-- +0.4–0.5 W on a quiet or mixed sky; nothing on a busy one.
+- +0.3 W on a still sky, +0.3–0.9 on a mixed one; nothing on a busy one.
 - The page's back canvas can be read (`getImageData`) while the page
   path is shown; the placeholders still cannot.
 - The film's frame clock (ADR 0133) waits for the workers' canvases to
@@ -149,6 +179,10 @@ whole window where placeholders show, "rule W"):
 
 Default Firefox, unprompted text, unless said otherwise (stage 95):
 
+- **The page path up to 12 frames a second, by the loop's rate** (the
+  measured `wx-page:auto:2d`): the same on the seeded day skies, but a
+  night or a busy sky without focus went on the page path, +1.5–2 W and
+  Chromium 2–3 ms later (M29).
 - **The page path always** (`wx-page`, the stage 94 trial): busy sky
   28.3–29.8 against 15.1–18.8 with the placeholders, +12 W.
 - **`bitmaprenderer`** (`transferFromImageBitmap`, no copy): 3–5 ms
