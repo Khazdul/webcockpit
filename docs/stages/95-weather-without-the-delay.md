@@ -1,6 +1,6 @@
 # Stage 95: the weather without the delay
 
-Status: Built, awaiting the owner's testing (2026-12-06). Follows stage 94
+Status: Done (2026-12-06), closed with the owner's answers (Feedback). Follows stage 94
 (`94-text-as-fast-as-a-terminal.md`), whose log, method and tools apply.
 
 ## Goal
@@ -1029,3 +1029,16 @@ Decisions wanted:
   write itself by 7–9 ms in both browsers (M27, r6). Next stage?
 
 ## Feedback
+
+**The owner, 2026-12-06, after the pass:**
+
+1. Chromium about 1 ms later on a still sky: accepted (one path for
+   every browser).
+2. Night and cloudy skies: lean towards taking the page path there.
+   One path that gives the best figures (Firefox with
+   `layout.frame_rate` 0) matters most, as long as Chromium stays
+   acceptable. To be built and measured in stage 96, with its cost in
+   watts and to Chromium in front of the owner.
+3. Next pass: night and cloudy skies, and the balloons
+   (`docs/stages/96-night-clouds-and-balloons.md`), worked as this
+   one.

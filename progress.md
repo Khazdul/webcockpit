@@ -98,7 +98,8 @@
 | 92 | The latency report (a plain-words page at `/latency` against tt++ in kitty, and About's Response time section) | On hold (2026-12-04): reviewed and rebuilt, **not to be published yet** by the owner's word; a working paper for the improvement work (stage 93). No release from `main` until the owner decides about the About section and the page. ADR 0189 |
 | 93 | Improve the response time (the improvement paths of the latency study: panes and the text's frame, weather, the Enter path) | Done (2026-12-05): ADR 0190, 0191, 0192; owner tested map, caret and ring; nothing published or pushed |
 | 94 | Text as fast as a terminal (close the gap to tt++ through MMapper: keep the machine awake, a performance mode, the Enter path, the weather, Chromium) | Done (2026-12-06): M11–M20, review r5; built ADR 0193 only. Owner: `performance` profile is the answer to the slow clock; no deferred echo, no keep-awake, no Chromium layers. `docs/stages/94-text-as-fast-as-a-terminal.md` |
-| 95 | The weather without the delay (the weather's placeholder canvases cost default Firefox 10 ms a line: remove it; balloons looked at) | Built (2026-12-06), awaiting the owner's testing: M21–M30, review r6, ADR 0194 merged; `docs/stages/95-weather-without-the-delay.md` |
+| 95 | The weather without the delay (the weather's placeholder canvases cost default Firefox 10 ms a line: remove it; balloons looked at) | Done (2026-12-06): M21–M30, review r6, ADR 0194 merged. Owner: Chromium's 1 ms accepted; night and cloudy skies on the page path next. `docs/stages/95-weather-without-the-delay.md` |
+| 96 | Night, clouds and the balloons (the page path for a drifting sky at a lower cost; flying balloons cost the text 16 ms) | Planned (2026-12-06): `docs/stages/96-night-clouds-and-balloons.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7113,3 +7114,7 @@ Newest first.
 - **Outside the repo:** `~/.cache/webcockpit-latency/s95/`; branches
   `trial/95`, `bench/95-main`, `bench/95-feat` (never merge). Nothing
   pushed; profile `balanced` and brightness restored.
+- **Owner's answers, same day:** Chromium's 1 ms accepted; night and
+  cloudy skies to the page path (Firefox with `frame_rate` 0 first, as
+  long as Chromium stays acceptable). Stage 95 closed; stage 96 written
+  (`docs/stages/96-night-clouds-and-balloons.md`): start there.
