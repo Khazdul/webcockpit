@@ -13,7 +13,7 @@
 # CANDS (trial flags, comma-joined if several; `none` = no flag besides the sky, `wxoff` = the weather off, once per round):
 #   wx-page  wx-page:2d  wx-page:still  wx-page:layer  wx-page:dirty  wx-page:auto  wx-page:auto:layer  wx-page:auto:dirty
 #   wx-page:auto:T:HOLD (threshold fps, hold ms)  wx-page:scale:2  wx-scale:2  wx-maxfps:30  wx-desync  wx-cap:N ...
-# Prefixes per candidate (as in series-94-m12.sh; `hide+` the weather's canvases display:none, its CSS left on: M24): `strip+` the weather's canvases in an 8 px strip at the right edge
+# Prefixes per candidate (as in series-94-m12.sh; `hide+` the weather's canvases display:none, its CSS left on: M24; `nofront+`, `noback+` one layer display:none: M25): `strip+` the weather's canvases in an 8 px strip at the right edge
 # (off the output pane: the commit-holds-the-text check of M19), `ap+` MozAfterPaint to the page.
 # EXCLUDE: an extended regex of entries ("client|scene sky cand|...") left out of the plan (as ONLY keeps).
 # SCENES: u unprompted text, c after a typed command, k macro key, m a room (map moves), cm a room after a command.
@@ -47,6 +47,8 @@ for r in ${ROUNDS:-1 2}; do
       while :; do case $cand in
         strip+*) cand=${cand#strip+}; x="$x~WC_CSS=.wc-weather-layer{left:auto!important;width:8px!important}";;
         hide+*) cand=${cand#hide+}; x="$x~WC_CSS=.wc-weather-layer{display:none!important}";;
+        nofront+*) cand=${cand#nofront+}; x="$x~WC_CSS=.wc-weather-front{display:none!important}";;
+        noback+*) cand=${cand#noback+}; x="$x~WC_CSS=.wc-weather-back{display:none!important}";;
         ap+*) cand=${cand#ap+}; case $c in chromium) ;; *) if [ -n "$xp" ]; then xp="${xp%\}},\"dom.send_after_paint_to_content\":true}"; else xp='WC_PREFS={"dom.send_after_paint_to_content":true}'; fi;; esac;;
         *) break;; esac; done
       if [ "$cand" = wxoff ]; then skies=off; else skies=${SKIES:-quiet busy}; fi

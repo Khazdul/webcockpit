@@ -318,6 +318,23 @@ variable at a time:
   (1–2 ms) is the see-through panes' CSS. `hide+none` as `hide+freeze`
   (a placeholder that is not displayed sends nothing to the compositor).
 
+### M25, 2026-12-06: which of the two canvases (M24's follow-up)
+
+M24 (result below) put the quiet sky's remaining gap on the page
+canvases being shown at all (`freeze` 14.3–14.7 against 11.6 with them
+`display: none`), not on the posts or the weather's CSS. The front layer
+(above the panes, `z-index` 90) is empty on a quiet sky. Same build;
+default Firefox, quiet sky, unprompted, two shuffled rounds of 80, tt++
+in each round. States: weather off; `wx-page:2d`; `nofront+wx-page:2d`
+(the front canvas `display: none`); `nofront+wx-page:freeze`;
+`nofront+none` and `noback+none` (one placeholder of the two hidden).
+
+- **Prediction** (written before the run): the front canvas, a
+  page-sized layer above the text, carries most of the gap: with it
+  hidden `wx-page:2d` comes to 12–13 and `freeze` to 12. With the
+  placeholders, the early composite comes from either one that is
+  shown: `nofront+none` and `noback+none` both 20–24 (as `none`).
+
 ## Test guide (owner)
 
 ## Feedback
