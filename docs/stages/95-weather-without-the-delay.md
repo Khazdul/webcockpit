@@ -458,6 +458,38 @@ in each round. States: weather off; `wx-page:2d`; `nofront+wx-page:2d`
     panes being part of the text's paint in Firefox (2–3 ms with no
     update at all). Not split further here.
 
+### M26, 2026-12-06: `wx-page:auto` with the 2d show (the best combination)
+
+Trial build `dist-t95c` (`trial/95` fd804374; `wx-page:auto:2d` combines:
+the page path's canvases take a 2d context and `drawImage`, the
+placeholders above 12 fps as in M23). Default Firefox: unprompted text
+on quiet, busy and mixed skies with `none`, `wx-page:auto`,
+`wx-page:auto:2d`, weather off, and `auto:2d` in the strip (quiet and
+busy: the strip check for the 2d show); after a typed command on quiet
+and mixed skies with `none`, `auto:2d`, weather off. `frame_rate` 0:
+unprompted on the three skies with `none`, `auto:2d`, weather off; a
+typed command on a quiet sky. Chromium: unprompted on the three skies
+with `none`, `auto:2d`, weather off. Two shuffled rounds of 80, 72 runs;
+tt++ in kitty through MMapper (u, c) in each round. The page's own cost
+of a shown frame from `trial.wx.mainMs / shown`.
+
+- **Prediction** (written before the run):
+  - Default Firefox, unprompted: `auto:2d` quiet 13.8–15.5 / 20–26
+    (M24's `wx-page:2d` 14.6–15.1, M25's 13.8–13.9), against `auto`
+    17.6–18.3 and `none` 23–24; busy level with `none` (16.5–17.6); mixed
+    15–17 against `auto` 17.7–18.8 and `none` 20.8–21.7. Watts: `auto:2d`
+    within 0.3 W of `auto` on every sky.
+  - `frame_rate` 0: `auto:2d` quiet 11.8–13 (M20a `:2d` 11.7–11.9),
+    mixed 12.5–14, busy level with `none`.
+  - Chromium: `auto:2d` within 1 ms of `none` on every sky.
+  - Typed command: default Firefox 24–27 in every state; `frame_rate` 0
+    quiet `none` 19–20, `auto:2d` 12–14.
+  - The strip check: S3 = rule W within 1 ms for `auto:2d` quiet and
+    busy.
+  - The page's cost of a shown 2d frame: about 1 ms in Firefox (M20a),
+    under 0.5 ms in Chromium; at 6–7 shown frames a second on a quiet
+    sky well under 1 % of the main thread.
+
 ## Test guide (owner)
 
 ## Feedback
