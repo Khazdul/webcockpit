@@ -1,7 +1,6 @@
 # Stage 94: Text as fast as a terminal
 
-**Status: Done (2026-12-06). Next: stage 95.
-started the same day).
+**Status: Done (2026-12-06). Next: stage 95.**
 
 ## Goal
 
