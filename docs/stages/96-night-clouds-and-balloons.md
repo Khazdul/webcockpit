@@ -99,7 +99,8 @@ lost 80 minutes to that).
 - [x] Chromium's slow tenth looked at (lead 3; not removed)
 - [x] The balloons' cost found (lead 4, M32–M34)
 - [x] The balloons' candidates measured, smoothness checked (lead 5, M35)
-- [ ] Reviewed (r7); built (ADR, tests); final series; report data
+- [x] Reviewed (r7, `review/r7-method.md`; corrections taken above)
+- [ ] Built (ADR, tests); final series; report data
 - [ ] Full e2e, test guide, session log
 
 ## Trial log
@@ -135,9 +136,13 @@ rounds of 80, tt++ through MMapper in each.
   level, Chromium +1–2.
 
 - **Run:** 14:26–15:58, 80 runs (`s96/m31n`, `s96/m31c`), none INVALID,
-  the load line clean, `balanced`, brightness restored. Verify: every
-  `wx-pmax:15` run ended on the page path, every `none` run on the
-  placeholders. tt++ through MMapper 8.0–8.5 / 12 (u), 7.7–7.9 / 12 (c).
+  the load line clean, `balanced`, brightness restored. Verify (corrected by r7 F1): the
+  night's shooting stars (60 fps) put a page-path run on the
+  placeholders for their moments, so 8 `wx-pmax:15` runs *ended* there;
+  **Chromium on a cloudy day never took the page path** (its worker
+  canvases draw clouds at 20 fps, `CLOUD_FPS`; Firefox's at 15,
+  `CLOUD_FPS_CPU`): its `wx-pmax:15` cloudy row is the placeholders
+  measured again. tt++ through MMapper 8.0–8.5 / 12 (u), 7.7–7.9 / 12 (c).
   Medians / slow tenth of the two runs, Firefox by rule W, Chromium by
   S3 (`r6/cells.mjs`), package watts:
 
@@ -148,7 +153,7 @@ rounds of 80, tt++ through MMapper in each.
   | night, Chromium | 14.1–14.6 / 18–19, 4.8–4.9 W | **15.9–18.0 / 24–28**, 4.8–4.9 W | 14.1–14.8 / 19, 3.4–3.5 W |
   | cloudy, default Firefox | 20.6–21.1 / 30, 6.7–6.8 W | 19.2–19.3 / 28–30, **9.7–9.8 W** | 12.0 / 15, 4.5 W |
   | cloudy, `frame_rate` 0 | 19.9–20.4 / 25, 7.0 W | **10.1–10.9 / 14**, 9.4–9.6 W | 12.0 / 14–15, 4.3–4.4 W |
-  | cloudy, Chromium | 15.5–15.6 / 20–21, 5.2–5.3 W | 14.6–15.1 / 18–19, 5.2 W | 14.1–14.5 / 19, 3.5 W |
+  | cloudy, Chromium | 15.5–15.6 / 20–21, 5.2–5.3 W | (placeholders: 14.6–15.1 / 18–19, 5.2 W) | 14.1–14.5 / 19, 3.5 W |
 
   | typed command | placeholders | page path | weather off |
   |---|---|---|---|
@@ -170,9 +175,14 @@ rounds of 80, tt++ through MMapper in each.
     +1.6 / +2.5 with `frame_rate` 0; CPU 34 → 44 % at night, 39 → 51 %
     cloudy. Chromium none.
   - **Chromium at night** (12 fps): median +1.5 to +3.5 ms, slow tenth
-    +6 to +9 (one run 18.0 / 27.8); on a cloudy day (15 fps) level
-    (14.6–15.1 against 15.5). Typed: level within the runs' spread.
-    Why 12 fps and not 15: lead 3.
+    +6 to +9 (one run 18.0 / 27.8). On a cloudy day Chromium stays on
+    the placeholders (20 fps; r7 F1). Typed: level within the runs'
+    spread.
+  - (r7 F2, F3) The `frame_rate` 0 placeholder rows are rule W; M29a's
+    strip check read such a row 4–5 ms lower, so the gain is "16–21 →
+    11", and after a typed command possibly only 0–2 ms until a strip
+    run settles it (checked in M37a). On the page path `frame_rate` 0
+    is level with the weather off, not sooner.
 
 ### M32, 2026-12-06: where the balloons' time goes (lead 4)
 
@@ -214,7 +224,7 @@ now and then two); `bal:10,bal-noparts`; `bal:10,bal-noparts,bal-loop:100`
   the main thread is busy with the browser's own work per frame, not the
   page's script.
 
-- **Run:** 15:05–15:50, 38 runs (`s96/m32`), none INVALID, the load line
+- **Run:** 15:53–16:32, 38 runs (`s96/m32`), none INVALID, the load line
   clean, `balanced`, brightness restored. Every `bal` run flew 1–6
   balloons (`trial.bal`; `bal:25` 1–3). tt++ 7.4–8.4 / 11–12. Medians /
   slow tenth of the two runs, Firefox by rule W, Chromium by S3; then
@@ -268,7 +278,7 @@ browsers.
   order. Chromium: little from `noscale` (it scales a raster on its
   compositor), most from `hide`.
 
-- **Run:** 16:12–16:33, 19 runs (`s96/m33`), none INVALID, the load
+- **Run:** 16:33–16:53, 19 runs (`s96/m33`), none INVALID, the load
   line clean. One run each (median / slow tenth, W, CPU):
 
   | quiet day, unprompted | default Firefox | `frame_rate` 0 | Chromium |
@@ -300,7 +310,7 @@ browsers.
   still dot nothing. `bal-loop:16` with `frame_rate` 0: about 12 W (60
   paints a second, not hundreds).
 
-- **Run:** 16:52–17:16 (`s96/m34`, one round, 19 runs, none INVALID;
+- **Run:** 16:54–17:16 (`s96/m34`, one round, 19 runs, none INVALID;
   `s96/m34p`, four Firefox profiles of 40 sends, build `dist-t96d` =
   trial/96 with `dot[:where][:still]`):
 
@@ -332,12 +342,18 @@ browsers.
     compositor animation, anywhere, holds default Firefox's text 15 ms
     (28 against 13.5), as balloons do, while costing only +2 W and no
     main-thread paint. The page is then on vsync: the write waits for
-    a tick, the picture leaves a tick or two later. Chromium the same
-    way (10+ ms). Nothing in how a balloon is drawn can give that back;
+    a tick, the picture leaves a tick or two later. (r7 F4: Chromium
+    with a dot is not shown: its commits after the write carry only the
+    dot until 44–62 ms; the text may be 30–48 ms late there, more than
+    with balloons, whose frames touch the pane. A pane capture would
+    settle it; balloons' own Chromium figures stand.) Nothing in how a balloon is drawn can give that back;
     only a balloon that does not move would.
-  - **The watts are the rig's**: its parts change every frame (CSS
+  - **The watts are the rig's** (an inference, r7 F5: no run stopped
+    only the CSS animations): its parts change every frame (CSS
     animations on SVG and the frame loop), so Firefox paints the whole
-    page every frame (7 ms of main thread): 12–15 W against the dot's 8.
+    page every frame (a tick of 6.1–6.4 ms median, two thirds Paint):
+    12–15 W against the dot's 8. This corrects M32's verdict, whose
+    `noparts` stopped only the loop's writes, not the CSS animations.
   - **`frame_rate` 0 is where it hurts**: with anything animating,
     Firefox paints as fast as it can: a dot 49 W, balloons 46–52 W, a
     loop on a 16 ms timer too (the rig's CSS animations still run free).
@@ -363,7 +379,7 @@ unprompted; default Firefox and `frame_rate` 0; no balloon, `bal:10`,
   the timer's beat against vsync adds a frame now and then. `balRaf` in
   `frame_rate` 0 with `bal:10`: animation frames 3–5 ms apart.
 
-- **Run:** 17:36–17:52, 14 runs (`s96/m35`), none INVALID:
+- **Run:** 17:18–17:33, 14 runs (`s96/m35`), none INVALID:
 
   | quiet day, unprompted | default Firefox | W | CPU | `frame_rate` 0 | W | CPU |
   |---|---|---|---|---|---|---|
@@ -375,7 +391,8 @@ unprompted; default Firefox and `frame_rate` 0; no balloon, `bal:10`,
   16–18 ms apart; `frame_rate` 0 11–34, median 21–22 (each tick is that
   expensive).
 - **Verdict:** with `frame_rate` 0 the timer loop takes **51 W to 20 W**
-  and the text from 10–14 to 9 ms; in default Firefox it gains nothing
+  (the text reads 9 ms, but that is the busy processor's, not a gain to
+  claim: r7 F6); in default Firefox it gains nothing
   (+1 W, +1 ms): a `frame_rate` 0 measure only. Prediction right for the
   direction, the watts stay above default Firefox's (the steps restyle
   every animation of the rig).
@@ -425,8 +442,7 @@ it over and makes a new one); two shuffled rounds; tt++ in each.
   page's `drawImage`, the upload), nothing. Text the same. Chromium
   nothing either way.
 
-- **Run:** 18:08–18:30, 20 runs (`s96/m36`), none INVALID; every
-  `wx-pmax` run on the page path, every `none` on the placeholders:
+- **Run:** 17:38–17:58, 20 runs (`s96/m36`), none INVALID:
 
   | night, unprompted | placeholders | page path, taken | page path, copied |
   |---|---|---|---|
@@ -434,11 +450,12 @@ it over and makes a new one); two shuffled rounds; tt++ in each.
   | `frame_rate` 0 | 19.8–20.3 / 24–26, 7.0–7.4 W | 11.1–11.7 / 14–15, 8.7 W | 12.1 / 15–16, **7.6–7.8 W** |
   | Chromium | 13.9–14.1 / 18–19, 4.9 W | 14.8–16.9 / 27–28, 4.9 W | 16.3–16.5 / 28, 4.9 W |
 
-- **Verdict: the copy halves the page path's watts in Firefox** (default
-  +1.9 → +1.2 W, `frame_rate` 0 +1.5 → +0.5 W) and moves the text by
+- **Verdict: the copy cuts the page path's watts in Firefox** (default
+  +1.9 → +1.2 W, about −40 %; `frame_rate` 0 +1.5 → +0.5 W; −0.5 to
+  −1.1 W in every pair, against a spread of 0–0.4) and moves the text by
   under a millisecond (`frame_rate` 0 +0.7, default level); Chromium
-  the same either way. So a fresh buffer a frame was half the cost, as
-  r6 F4 left open. Prediction right.
+  the same either way. Why is not shown (r7 F8: `createImageBitmap`
+  also makes a new bitmap a frame). Prediction right in direction.
 
 ### Lead 3: Chromium's slow tenth at night
 
@@ -453,9 +470,11 @@ script like `r6/since.mjs`):
 | 34–50 ms | 13.3 / 17 (61) | **23.6 / 28** (30) | 13.9 / 18 (62) |
 | 50+ ms | 13.4–13.7 / 17–21 (129) | 14.2–15.4 / 20–26 (162) | 13.3 / 17 (14) |
 
-At night the slow replies are those that come 17–50 ms after a picture
-of the sky, about the middle of the 83 ms between two of them; on a
-cloudy day (67 ms apart) they are not. Not traced further (it would
+At night the replies 17–50 ms after a commit have a higher median in
+every run; the slow tenth is not explained by it (r7 F7: 15 of the 32
+slowest come more than 50 ms after one), and the bucketing cannot tell
+a sky picture from the reply's own vitals commit. The cloudy column is
+the placeholders (r7 F1). Not traced further (it would
 take a Chrome trace of the page path at 12 fps); nothing cheap in the
 data removes it. The figures go to the owner as they are: night median
 +1 to +3 ms, slow tenth +9; cloudy level.
