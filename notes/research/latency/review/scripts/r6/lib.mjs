@@ -1,7 +1,7 @@
 // r6 review (stage 95): own helpers, written apart from r5/lib.mjs and r7text.mjs.
 // Dumps: ~/.cache/webcockpit-latency/s95/<block>/<run>.json, the series log <block>.txt beside it.
 import fs from 'node:fs';
-export const S = process.env.HOME + '/.cache/webcockpit-latency/s95/';
+export const S = process.env.R6_ROOT ?? (process.env.HOME + '/.cache/webcockpit-latency/s95/'); // R6_ROOT: another stage's dumps (stage 96)
 export const q = (a, p) => { const s = a.filter(Number.isFinite).sort((x, y) => x - y); if (!s.length) return NaN; const h = (s.length - 1) * p; const lo = Math.floor(h), hi = Math.ceil(h); return s[lo] + (s[hi] - s[lo]) * (h - lo); };
 export const f = (x, w = 5, d = 1) => (Number.isFinite(x) ? x.toFixed(d) : '-').padStart(w);
 const box = (s, dpr) => { const sc = s.startsWith('s:'); const v = s.replace('s:', '').split(',').map(Number); return sc ? v.map((x) => x * dpr) : v; };
