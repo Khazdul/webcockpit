@@ -33,13 +33,20 @@
 // The page path (ADR 0194; `init.page`): Firefox composites a page's
 // placeholder of a worker canvas once too early on every paint of the page,
 // and the game text's picture then waits a screen refresh (ADR 0190, stage
-// 95). While the loop runs at PAGE_MAX_FPS or slower the engine draws on a
+// 95). While the sky's content is still (the modules' own rate at
+// FPS_STILL, no mix value moving: a settled day sky) the engine draws on a
 // pair of canvases of its own and posts each frame to the page as bitmaps
 // (`frame`), which the page draws on its own 2d canvases; while it runs
 // faster it draws on the transferred placeholders, as before (a busy sky
 // keeps the compositor warm, and copying 60 page-sized pictures a second
-// costs watts). It goes back to the page path PAGE_HOLD_MS after the last
-// fast frame. A switch shows no blank frame: the first frame on the new
+// costs watts). The content's rate decides, not the loop's: a message that
+// lifts a still loop to FPS_SLOW for a frame, or a window without focus
+// (the loop capped at FPS_SLOW), does not change the path. A sky that
+// drifts at FPS_SLOW or faster (night, clouds) stays on the placeholders:
+// there each of its pictures, as a paint of the page, would put Firefox's
+// refresh driver on vsync anyway, and Chromium's text was later (stage 95,
+// M29). It goes back to the page path PAGE_HOLD_MS after the last fast
+// frame. A switch shows no blank frame: the first frame on the new
 // pair is drawn whole before the page swaps the pairs' visibility.
 
 import { Director, eventState } from '../director';
@@ -66,9 +73,9 @@ const DT_MAX = 0.25;
  * half a vsync or so the loop keeps an even cadence on the grid.
  */
 const SLACK_MS = 6;
-/** The page path's top rate (ADR 0194): faster loops draw on the placeholders. */
-export const PAGE_MAX_FPS = FPS_SLOW;
-/** Back to the page path this long after the last frame faster than PAGE_MAX_FPS, ms. */
+/** The page path's top content rate (ADR 0194): faster content draws on the placeholders. */
+export const PAGE_MAX_FPS = FPS_STILL;
+/** Back to the page path this long after the last frame whose content ran faster than PAGE_MAX_FPS, ms. */
 export const PAGE_HOLD_MS = 1000;
 /** Tick interval while idle, ms. */
 export const IDLE_MS = 250;
@@ -231,8 +238,10 @@ export class WeatherEngine {
   private onPage = false;
   /** The first frame on the placeholders is drawn: the page is told after it. */
   private tellPlaceholders = false;
-  /** When the loop last ran faster than PAGE_MAX_FPS (ms). */
+  /** When the content last ran faster than PAGE_MAX_FPS (ms). */
   private lastFast = -Infinity;
+  /** The last frame's content rate: the modules' own, with the floor for moving mix values; before any lift or the focus cap. */
+  private contentRate = FPS_FAST;
   /** The next posted frame is whole and shows the page pair (the first after the placeholders, or a redraw). */
   private pageWhole = true;
   /** The page's front canvas holds a picture (it needs a clear when the front goes empty). */
@@ -734,6 +743,7 @@ export class WeatherEngine {
     }
     // Below FPS_SLOW only when every busy module says its content is still and no mix value is moving.
     const floor = rate < FPS_SLOW && this.director.resting() ? FPS_STILL : FPS_SLOW;
+    this.contentRate = Math.max(floor, rate);
     this.rate = Math.min(this.focused ? MAX_FPS : FPS_SLOW, Math.max(floor, rate));
     this.applyMask(back, 0);
     if (fl.drawn) this.applyMask(front, 1);
@@ -825,7 +835,7 @@ export class WeatherEngine {
   /**
    * The page path (ADR 0194), after each drawn frame: the frame to the page
    * (or, on the placeholders, the page told after the first), then the pair
-   * for the next frame by the loop's rate.
+   * for the next frame by the content's rate.
    */
   private present(now: number): void {
     if (this.onPage) this.postFrame();
@@ -833,7 +843,7 @@ export class WeatherEngine {
       this.tellPlaceholders = false;
       this.host.post({ t: 'placeholders' });
     }
-    const fast = this.rate > PAGE_MAX_FPS;
+    const fast = this.contentRate > PAGE_MAX_FPS;
     if (fast) this.lastFast = now;
     const page = !fast && (this.onPage || now - this.lastFast >= PAGE_HOLD_MS);
     if (page !== this.onPage) this.swap(page);

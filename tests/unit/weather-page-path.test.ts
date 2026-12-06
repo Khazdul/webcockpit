@@ -1,5 +1,5 @@
-// Stage 95 (ADR 0194): the weather's page path. While the loop runs at
-// PAGE_MAX_FPS or slower the engine draws on a pair of its own and posts
+// Stage 95 (ADR 0194): the weather's page path. While the sky's content
+// runs at PAGE_MAX_FPS (FPS_STILL) or slower the engine draws on a pair of its own and posts
 // each frame as bitmaps; faster, it draws on the transferred placeholders
 // and tells the page after the first frame there; it goes back to the page
 // path PAGE_HOLD_MS after the last fast frame, with a whole frame that
@@ -77,7 +77,7 @@ const geom: Geometry = {
 function sky() {
   const m = {
     id: 'sky',
-    rate: FPS_SLOW,
+    rate: FPS_STILL as number,
     front: false,
     backs: [] as unknown[],
     init() {},
@@ -183,8 +183,8 @@ describe('the page path (engine)', () => {
     const m = sky();
     const h = harness(m);
     h.run(1000);
-    expect(PAGE_MAX_FPS).toBe(FPS_SLOW);
-    expect(h.frames.length).toBeGreaterThanOrEqual(FPS_SLOW - 1);
+    expect(PAGE_MAX_FPS).toBe(FPS_STILL);
+    expect(h.frames.length).toBeGreaterThanOrEqual(FPS_STILL - 1);
     expect(h.frames.length).toBe(h.engine.stats().frames);
     const [ob, of] = h.own;
     for (const f of h.frames) {
@@ -210,13 +210,14 @@ describe('the page path (engine)', () => {
     h.run(300);
     m.front = true;
     const n0 = h.frames.length;
-    h.run(300);
+    h.run(1500);
     const withFront = h.frames.slice(n0);
+    expect(withFront.length).toBeGreaterThan(2);
     // the first frame after the change may still be from the module's last rate step; the rest carry the front
     expect(withFront.slice(1).every((f) => f.m.front !== null && f.transfer.length === 2)).toBe(true);
     m.front = false;
     const n1 = h.frames.length;
-    h.run(500);
+    h.run(1500);
     const after = h.frames.slice(n1).filter((f) => f.m.front === null);
     expect(after.length).toBeGreaterThan(2);
     expect(after.filter((f) => f.m.clearFront).length).toBe(1);
@@ -277,7 +278,7 @@ describe('the page path (engine)', () => {
     for (let i = 0; i < 3; i++) {
       m.rate = FPS_FAST;
       h.run(400);
-      m.rate = FPS_SLOW;
+      m.rate = FPS_STILL;
       h.run(400);
     }
     // the spells came within the hold of each other: still on the placeholders
@@ -292,6 +293,41 @@ describe('the page path (engine)', () => {
       toPlaceholder: 1,
       toPage: 1,
     });
+  });
+
+  it('keeps a sky that drifts at FPS_SLOW on the placeholders (night, clouds: M29)', () => {
+    const m = sky();
+    m.rate = FPS_SLOW;
+    const h = harness(m);
+    h.run(2000);
+    expect(h.engine.stats().path).toMatchObject({ now: 'placeholder', toPage: 0 });
+    const n = h.frames.length;
+    h.run(1000);
+    expect(h.frames.length).toBe(n);
+  });
+
+  it('decides by the content, not the loop: a message that lifts a still loop does not switch', () => {
+    const m = sky();
+    const h = harness(m);
+    h.run(1000);
+    for (let i = 0; i < 6; i++) {
+      h.send({ t: 'event', name: 'say' } as unknown as MainToWorker);
+      h.run(250);
+    }
+    expect(h.engine.stats().path).toMatchObject({ now: 'page', toPlaceholder: 0 });
+  });
+
+  it('without window focus a busy sky stays on the placeholders (the loop capped, the content fast)', () => {
+    const m = sky();
+    const h = harness(m);
+    h.run(300);
+    h.send({ t: 'focus', on: false });
+    m.rate = FPS_FAST;
+    h.run(2000);
+    expect(h.engine.stats().path).toMatchObject({ now: 'placeholder', toPlaceholder: 1 });
+    m.rate = FPS_STILL;
+    h.run(PAGE_HOLD_MS + 1500);
+    expect(h.engine.stats().path).toMatchObject({ now: 'page', toPage: 1 });
   });
 
   it('sizes both pairs with the layout', () => {

@@ -2,8 +2,7 @@
 // frames are drawn on the page's own 2d canvases (read back here with
 // getImageData: a placeholder has no 2d context to read); while it is busy
 // (rain) the worker draws on the transferred placeholders and the page's
-// pair is hidden; a second after the rain stops the page's pair shows
-// again, with a whole frame.
+// pair is hidden.
 import { expect, type Page, test } from '@playwright/test';
 
 type Path = { now: string; toPage: number; toPlaceholder: number; posted: number; shown?: number; shownPath?: string };
@@ -32,7 +31,7 @@ const hidden = (page: Page) =>
     ['wc-weather-back', 'wc-weather-front', 'wc-weather-ph-back', 'wc-weather-ph-front'].map((c) => document.querySelector<HTMLCanvasElement>(`.wc-cockpit > canvas.${c}`)!.hidden),
   );
 
-test('a quiet sky is drawn on the page, a busy one on the placeholders, and back', async ({ page }) => {
+test('a quiet sky is drawn on the page, a busy one on the placeholders', async ({ page }) => {
   test.setTimeout(90_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -78,13 +77,9 @@ test('a quiet sky is drawn on the page, a busy one on the placeholders, and back
   const p2 = (await path(page))!;
   expect(p2.now === 'placeholder' ? p2.posted : p1.posted).toBe(p1.posted);
 
-  // Clear again: back to the page path once the sky has settled (the rain's end eases out).
-  await page.evaluate(() => window.__weather!.jump({ clock: 'day', light: '*', sunU: 0.5, moonUp: false, moonU: -1, weather: ' ', fog: '' }));
-  await expect.poll(() => onPage(page), { timeout: 30_000 }).toBe(true);
-  expect(await hidden(page)).toEqual([false, false, true, true]);
-  await expect.poll(() => backPixels(page), { timeout: 10_000 }).toBeGreaterThan(50);
-  const p3 = (await path(page))!;
-  expect(p3.toPage).toBeGreaterThan(p0.toPage);
+  // The way back to the page path after the rain is not checked here: a rain's end keeps the sky's content at
+  // FPS_SLOW or faster for minutes (wet light, birds), and the engine waits for a still sky (ADR 0194, the content's
+  // rate). tests/unit/weather-page-path.test.ts covers the way back.
 
   // Off: all four canvases go.
   await page.evaluate(() => window.__wc!.settings.update({ weather: { enabled: false } }));
