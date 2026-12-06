@@ -109,7 +109,7 @@ agent with tests and an ADR.
 
 - [x] A controlled sky in the bench (M21)
 - [x] The cost of a busy sky found (M22)
-- [x] Candidates measured (M21–M26); review pending (M23–M25 measured: `auto`, the quiet gap's parts; not reviewed)
+- [x] Candidates measured (M21–M26); not yet reviewed
 - [ ] Pictures for the owner where a candidate is visible
 - [x] The balloons measured (M27)
 - [ ] Built (ADR, tests); final series; report data
