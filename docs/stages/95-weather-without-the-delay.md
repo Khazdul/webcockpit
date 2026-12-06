@@ -109,7 +109,7 @@ agent with tests and an ADR.
 
 - [x] A controlled sky in the bench (M21)
 - [x] The cost of a busy sky found (M22)
-- [ ] Candidates measured, reviewed
+- [ ] Candidates measured, reviewed (M23–M25 measured: `auto`, the quiet gap's parts; not reviewed)
 - [ ] Pictures for the owner where a candidate is visible
 - [ ] The balloons measured
 - [ ] Built (ADR, tests); final series; report data
@@ -295,6 +295,76 @@ by rule W (W = S3 where no early commit comes).
   - Switches: quiet 2 a run (the start's crossfade there and back), busy
     1, mixed 2 a spell (5–6 a run).
 
+- **Run:** 02:44–04:18, 92 runs of 80 (`s95/m23/`, table
+  `s95/m23-tab.txt` by `sky95.mjs`), none invalid, `balanced`,
+  brightness restored, machine at rest before the block (99 % idle).
+  Every `auto` run switched as predicted (quiet 2, busy 1, mixed 6: 3
+  spells there and back). The flocks came on time (`spells` 3 a mixed
+  run). tt++ through MMapper 8.1–8.2 / 12 (u), 8.6–9.0 / 13 (c).
+- **Result** (median / slow tenth, ms; Firefox by rule W where
+  placeholders show, else S3; W = package watts):
+
+  | default Firefox, unprompted | quiet | W | busy | W | mixed | W |
+  |---|---|---|---|---|---|---|
+  | weather off | 12.0–12.2 / 14.7–14.9 | 4.3 | | | | |
+  | placeholders (`none`) | 22.9–23.9 / 32 | 5.3–5.4 | 16.5–17.6 / 23–26 | 10.2–11.0 | 20.8–21.7 / 29–33 | 7.1–7.4 |
+  | `wx-page:auto` | **17.6–18.3** / 29–31 | 5.8–6.0 | **16.6–16.8** / 23.5 | 10.8–11.4 | **17.7–18.8** / 26–27 | 8.1 |
+  | `auto`, canvases in the strip | 16.8–17.9 / 27–28 (S3 = W) | 5.6 | 16.9–17.4 / 24 (S3 = W) | 9.3 | | |
+
+  | `frame_rate` 0, unprompted | quiet | busy | mixed |
+  |---|---|---|---|
+  | weather off | 11.8–12.1 / 14–15 | | |
+  | placeholders | 20.2–20.3 / 26 | 12.1–14.3 / 16–20 | 15.8–16.8 / 23–25 |
+  | `wx-page:auto` | **14.8–15.0** / 18.3 | 12.4–13.7 / 17.5 | **14.0–14.6** / 18–19 |
+
+  | Chromium, unprompted (T) | quiet | busy | mixed |
+  |---|---|---|---|
+  | weather off | 14.1–14.8 / 20–22 | | |
+  | placeholders | 13.4–13.6 / 18 | 12.1–13.5 / 18–20 | 14.0–14.6 / 20 |
+  | `wx-page:auto` | 13.6–14.0 / 20–26 | 13.0–13.4 / 19 | 14.3–15.2 / 20–22 |
+
+  | after a typed command | default Firefox | `frame_rate` 0 | Chromium |
+  |---|---|---|---|
+  | weather off | 26.1–27.6 / 34–35 | 13.2–14.4 / 16–17 | 22.5–25.4 / 36 |
+  | placeholders, quiet | 26.8–27.9 / 36 | 19.3–19.9 / 25–27 | 17.3–18.1 / 29 |
+  | `auto`, quiet | 23.9–26.2 / 35 | **16.1–16.2** / 19–21 | 18.3–20.2 / 31 |
+  | placeholders, busy | 19.0–19.7 / 30 | 10.5–11.4 / 15 | 15.2–16.7 / 28–32 |
+  | `auto`, busy | 20.5–22.2 / 30–31 | 10.6–10.8 / 15 | 17.0–17.8 / 30 |
+  | placeholders, mixed | 23.0–23.3 / 33–34 | 13.8–14.6 / 22.5 | 17.0–17.8 / 29 |
+  | `auto`, mixed | 24.9–25.1 / 33–36 | 14.3–14.7 / 20–21 | 17.7–18.5 / 27–29 |
+
+- **The switch check** (`s95/cap23-firefox/`, `cap23-chromium/`,
+  `notes/research/latency/cap-95-m23.sh`; `review/scripts/r5/cap23-outliers.mjs`, `cap23-sky.mjs`, `cap23-blank.mjs`): one run each
+  of 250 replies on a mixed sky (5 s flock, 5 s none) with `auto`, the
+  screen captured by `grim` (Hyprland's screencopy: what the compositor
+  shows) in a band 40 px high across the sky, 31 (Firefox) and 35
+  (Chromium) pictures a second, about 110 s each. 26 switches logged a
+  run, 21 with a picture within 250 ms after. No picture differed from
+  both neighbours more than three times as much as the neighbours
+  differed from each other (a picture shown once: blank or out of
+  order), and no picture of the sky's part was blank except after the
+  browser closed. A blank refresh at every switch would have been caught
+  with a chance of about one in two per switch. Limit: the quiet and the
+  busy sky look alike in the band between flocks, so an old picture of
+  the same sky would not be seen.
+- **Verdict: the prediction held for default Firefox and `frame_rate`
+  0, unprompted, on every sky; and the strip check holds (the page
+  path's first covering commit is the text's: S3 = rule W within
+  1 ms).** `auto` takes default Firefox from 23–24 to 17.6–18.3 on a
+  quiet sky and from 21–22 to 17.7–18.8 on a mixed one, and is level
+  with the placeholders on a busy sky; `frame_rate` 0 from 20 to 15 on a
+  quiet sky. +0.5 W on a quiet sky, +0.8 W on a mixed one. Chromium
+  within 1 ms on every sky, the slow tenth up to 6 ms worse in one quiet
+  run (26 against 18).
+  - After a typed command the picture is mixed: `frame_rate` 0 gains on
+    a quiet sky (19.6 → 16.2); default Firefox and Chromium gain
+    nothing measurable and lose 1–2 ms on a busy or mixed sky. (The
+    weather on is often sooner than off after a command: a busy worker
+    raises the frequency, stage 94.) Not what the prediction said
+    (24–27 in every state: the busy and mixed sky came sooner).
+  - So `auto` reaches neither the goal (the weather off: 12) nor tt++ (8)
+    on a quiet sky: 5.5–6 ms remain. M24 says where.
+
 ### M24, 2026-12-06: what keeps the page path 5–7 ms behind on a quiet sky (lead 4)
 
 Same build (`dist-t95c`). Default Firefox, quiet sky, unprompted text,
@@ -318,6 +388,33 @@ variable at a time:
   (1–2 ms) is the see-through panes' CSS. `hide+none` as `hide+freeze`
   (a placeholder that is not displayed sends nothing to the compositor).
 
+- **Run:** 04:18–04:32, 14 runs of 80 (`s95/m24/`, `m24-tab.txt`), none
+  invalid, machine at rest. tt++ through MMapper 7.3–8.4.
+
+  | default Firefox, quiet sky, unprompted | ms (median / slow tenth) | posted | W |
+  |---|---|---|---|
+  | weather off | 12.0–12.4 / 14.4–15.9 | | 4.3–4.4 |
+  | `wx-page` (`bitmaprenderer`) | 17.6–19.9 / 30–31 | 278 | 5.9 |
+  | `wx-page:2d` | 14.6–15.1 / 25.5–26.7 | 278 | 5.7 |
+  | `wx-page:freeze` (nothing posted once settled) | 14.3–14.7 / 19.4–19.5 | 151 | 4.9–5.0 |
+  | `hide+wx-page:freeze` (canvases `display: none`) | **11.6–11.7 / 14.5** | 151 | 4.6–4.9 |
+  | `hide+none` (placeholders `display: none`) | **11.4–11.6 / 15.7–16.0** | – | 4.6 |
+
+- **Verdict: the prediction was wrong; the gap is not spread.** The
+  weather's CSS (see-through panes) and the worker cost nothing: with
+  the canvases not displayed the text is as with the weather off.
+  Hidden placeholders cost nothing either (so `auto`'s hidden pair is
+  free). What costs:
+  - the page canvases **being shown at all**: 2.5–3 ms (`freeze`
+    14.5 against 11.6, with no update ever);
+  - the **show by `bitmaprenderer`**: another 3–5 ms against `drawImage`
+    into a 2d canvas (17.6–19.9 against 14.6–15.1; ADR 0190 saw 2 ms);
+  - the updates themselves, 6 a second: almost nothing on the median
+    (`:2d` 14.6–15.1 against `freeze` 14.3–14.7) but the slow tenth
+    (26 against 19.5: a picture in the text's paint now and then).
+  - So `auto` should show by `drawImage` (2d) on its page path: about
+    15 instead of 18. M25 looks at which canvas carries the 2.5–3 ms.
+
 ### M25, 2026-12-06: which of the two canvases (M24's follow-up)
 
 M24 (result below) put the quiet sky's remaining gap on the page
@@ -334,6 +431,32 @@ in each round. States: weather off; `wx-page:2d`; `nofront+wx-page:2d`
   hidden `wx-page:2d` comes to 12–13 and `freeze` to 12. With the
   placeholders, the early composite comes from either one that is
   shown: `nofront+none` and `noback+none` both 20–24 (as `none`).
+
+- **Run:** 04:37–04:52, 14 runs of 80 (`s95/m25/`, `m25-tab.txt`), none
+  invalid, machine at rest. tt++ through MMapper 8.4–9.2.
+
+  | default Firefox, quiet sky, unprompted | rule W (= S3 on the page path) | S3 | W |
+  |---|---|---|---|
+  | weather off | 12.0–12.4 / 15–17 | | 4.2–4.4 |
+  | `wx-page:2d` | 13.8–13.9 / 24–29 | | 5.7–5.8 |
+  | `nofront+wx-page:2d` | 15.7–17.7 / 26–28 | | 5.5–5.7 |
+  | `nofront+wx-page:freeze` | 14.7–14.8 / 18.5–19.6 | | 4.9–5.3 |
+  | `nofront+none` (the back placeholder only) | 19.7–22.0 / 30–31 | 15.0–15.7 | 5.2 |
+  | `noback+none` (the front placeholder only, empty) | 13.2 / 27–33 | 12.0–12.9 / 16–17.5 | 4.8–5.0 |
+
+- **Verdict: the prediction was wrong; it is the back canvas.** Hiding
+  the (empty) front canvas gains nothing on the page path (`freeze`
+  14.7–14.8 as in M24's 14.3–14.7; `:2d` no sooner, if anything 2 ms
+  later in this block). With the placeholders the early composite comes
+  from the back one, the one that draws: the back alone costs what both
+  cost; the empty front alone keeps the median near the weather off
+  (13.2) but not the slow tenth (27–33: now and then its commit still
+  takes the text's paint early). `wx-page:2d` read 13.8–13.9 here (M24:
+  14.6–15.1): about 2 ms behind the weather off, of which the shown
+  back canvas is the larger part.
+  - What remains for lead 4 is a page-sized canvas under see-through
+    panes being part of the text's paint in Firefox (2–3 ms with no
+    update at all). Not split further here.
 
 ## Test guide (owner)
 
