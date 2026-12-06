@@ -7149,3 +7149,11 @@ Newest first.
   only; the quiet page in scope. Stage 96 closed; stage 97 written
   (`docs/stages/97-smooth-balloons-and-a-quiet-page.md`): start there,
   lead 1 is the battery case.
+- **Check-in before stage 97, same evening:** stage 97 is the last
+  latency stage, unattended overnight. It decides by the owner's rules
+  (in the stage file: faster text first within about +3 W and one core;
+  invisible changes only; smooth balloons before watts; no release). It
+  ends with the report and About rewritten for the finished cockpit,
+  led by one chart against tt++ and Mudlet through MMapper on the
+  `performance` profile (spec in the stage file). The owner has the
+  prompt.
