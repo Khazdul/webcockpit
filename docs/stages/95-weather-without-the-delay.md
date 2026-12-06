@@ -838,6 +838,89 @@ N = 80, unprompted text:
   (`cap-95-m23.sh`, grim) with `auto:2d` on a mixed sky, both browsers.
   **Prediction:** no blank or out-of-order frame at a switch.
 
+- **Run:** 08:59–10:23 (`s95/m29a`–`m29d`, `m29g`, `m29h`, `cap29-*`),
+  balanced, brightness restored, the load line in every state line
+  (nothing above 2 % but the bench). One run INVALID by the new rule:
+  M29g r1 `frame_rate` 0 night `none` (55 of 79 sends without a commit,
+  the broken-run signature); its cell rests on one run. tt++ through
+  MMapper 7.5–8.5. Medians / slow tenth, Firefox by rule W, Chromium by
+  S3 (`r6/cells.mjs`), package watts:
+
+  | | state | default Firefox | W | Chromium | W |
+  |---|---|---|---|---|---|
+  | **a** `frame_rate` 0, quiet | `none` | 20.4–21.0 / 26–28 (S3 9.9–10.3) | 5.5–6.2 | | |
+  | | `none`, canvases in the strip | **15.9–16.5** / 19–21 (S3 = W) | 5.1–6.6 | | |
+  | **b** no focus, quiet | `none` | 21.7–22.1 / 30–32 | 5.3–5.8 | 13.0–13.7 / 19 | 4.0–4.2 |
+  | | `auto:2d` | **14.9–15.8** / 27–28 | 5.6–5.7 | 14.0–14.3 / 20 | 3.9–4.0 |
+  | no focus, busy | `none` | 23.3–24.8 / 33 | 6.1–6.4 | 13.7–13.8 / 18 | 4.7 |
+  | | `auto:2d` (page path at 12) | 18.9–19.5 / 28 | **7.6–8.0** | **16.4–16.7 / 28.5** | 4.7–4.9 |
+  | **c** quiet | `auto:2d` | 14.8–16.0 / 27 | 5.7 | | |
+  | | `auto:2d` + `wx-nolift` | 15.0–17.1 / 27–28 | 5.6 | | |
+  | mixed | `auto:2d` | 15.6–19.0 / 25 | 7.7–7.8 | | |
+  | | `auto:2d` + `wx-nolift` | 17.3–20.4 / 26–27 | 7.6–7.8 | | |
+  | | weather off | 11.7–12.1 / 14–16 | 4.2–4.3 | | |
+  | **d** mixed (Chromium) | `none` | | | 15.0–16.5 / 21 | 5.3–6.4 |
+  | | `auto:2d` | | | 14.8–16.0 / 23–28 | 5.3 |
+  | **g** night, quiet (12 fps) | `none` | 19.8–22.6 / 30 | 6.4–6.5 | 13.9–15.2 / 19–22 | 4.8–5.0 |
+  | | `auto:2d` (page path) | 18.6–19.5 / 27–29 | **8.3–8.5** | **17.0–17.4 / 30** | 5.0 |
+  | | weather off | 12.1 / 15 | 4.2 | 14.2–14.4 / 20 | 3.5–3.8 |
+  | `frame_rate` 0, night | `none` | 20.1 / 24 (one run) | 7.2 | | |
+  | | `auto:2d` | **11.0–11.9** / 14–15 | 8.2–8.5 | | |
+  | | weather off | 11.8–12.0 / 14 | 4.3–4.4 | | |
+  | **h** cloudy day (15 fps) | `none` | 19.6–20.1 / 30–31 | 6.6–6.7 | 15.0 / 19–20 | 5.2 |
+  | | `auto:15:2d` (page path at 15) | 17.2–19.7 / 29 | **9.2–9.5** | 14.5–15.6 / 20–21 | 5.2 |
+  | `frame_rate` 0, cloudy | `none` | 19.8–20.6 / 26–27 | 6.9–7.1 | | |
+  | | `auto:15:2d` | **10.5–10.9** / 13–14 | 9.1–9.2 | | |
+
+  **M29f** (the switch picture, `auto:2d`, mixed sky, a band captured
+  by grim at 31–35 a second): Firefox 3,559 frames, Chromium 4,020; 26
+  switches each, 21 with a frame captured in the 250 ms after; no
+  outlier (a blank or stale frame) near a switch or elsewhere. The only
+  blank frames are the 7 s after each run ended (the page closed). The
+  6 GB of frames are deleted.
+
+- **Verdicts.**
+  - **a: rule W's direction holds for `frame_rate` 0, its level does
+    not quite.** With the canvases off the pane the text is at 16, not
+    at S3's 10 (so the early commit is the canvases', as in default
+    Firefox) and not at rule W's 20.5 either. Read the `frame_rate` 0
+    placeholder rows as "16–21, against 12 off": "20 → 12" becomes
+    "16–21 → 12". Prediction half right.
+  - **b, no focus:** on a quiet sky the gain is the same as with focus
+    (22 → 15). On a busy sky the trial's rule (the loop's rate, capped
+    at 12 without focus) puts the page path on at 12 fps: default
+    Firefox 24 → 19 but +1.5 W, Chromium 13.7 → 16.5 with a slow tenth
+    18 → 28.5. Prediction right for Firefox, wrong for Chromium (it
+    loses).
+  - **c, `wx-nolift`: no gain** (quiet 14.8–16.0 against 15.0–17.1,
+    mixed worse). Prediction wrong; not adopted. F2's vsync windows are
+    not mainly the lifted frames.
+  - **d:** Chromium mixed, median level (14.8–16.0 against 15.0–16.5),
+    the slow tenth 2–7 ms worse on the page path (as r6 found on quiet
+    skies).
+  - **e (above):** the real clear day is still 71 % of the drawn time;
+    night and cloudy skies drift at 12 and 15.
+  - **g, night (12 fps):** the page path gives default Firefox 1–3 ms
+    for +2 W, costs Chromium 2–3 ms and 10 ms of slow tenth; only
+    `frame_rate` 0 gains much (20 → 11.5). **h, cloudy (15 fps):** the
+    same picture (default Firefox −1 at +2.7 W; `frame_rate` 0 −9.5 at
+    +2.2 W; Chromium level). Predictions right for default Firefox and
+    the watts, wrong for `frame_rate` 0 (it gains, as on a still sky:
+    with `frame_rate` 0 there is no vsync window).
+  - **f:** no blank or stale frame at a switch with the 2d show.
+- **What it changes in the build** (`feat/95-weather-frames` 6a77577b,
+  ADR 0194): the page path follows **the sky's content rate**, not the
+  loop's: only while the content is still (FPS_STILL, the settled day
+  sky), and the content's rate is taken before the focus cap. A night
+  or cloudy sky, any moving mix value, and a busy sky without focus stay
+  on the placeholders. That keeps every gain default Firefox has (the
+  still day sky, with or without focus) at no cost in watts or to
+  Chromium; it gives up `frame_rate` 0's gain at night and on cloudy
+  days (20 → 11, at +1–2 W): **an open choice for the owner** (below).
+  Unit tests for the drifting sky and the busy sky without focus; the
+  e2e no longer waits for the way back after rain (the content stays at
+  12 or faster for minutes after it).
+
 ## Test guide (owner)
 
 ## Feedback
