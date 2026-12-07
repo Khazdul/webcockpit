@@ -50,7 +50,7 @@ describe('About text', () => {
   const secs = aboutSections(ABOUT_TEXT);
   const kv = (id: string): string[] =>
     secs.find((x) => x.id === id)!.blocks.flatMap((b) => ('kv' in b ? b.kv.map(([k]) => k) : []));
-  const texts = secs.flatMap((x) => [x.title, ...x.blocks.flatMap((b) => ('p' in b ? [b.p] : b.kv.flat()))]);
+  const texts = secs.flatMap((x) => [x.title, ...x.blocks.flatMap((b) => ('p' in b ? [b.p] : 'kv' in b ? b.kv.flat() : [b.figure.alt]))]);
 
   it('parses ABOUT_TEXT into the eleven sections of the rail, in order', () => {
     expect(secs.map((x) => x.id)).toEqual(ABOUT_NAV.map((n) => n.id));
@@ -73,7 +73,7 @@ describe('About text', () => {
   });
 
   it('finds every link and game command in the text; the site files under the base path', () => {
-    const tokens = secs.flatMap((x) => x.blocks.flatMap((b) => ('p' in b ? [b.p] : b.kv.map(([, t]) => t)))).flatMap((t) => aboutTokens(t, '/wc/'));
+    const tokens = secs.flatMap((x) => x.blocks.flatMap((b) => ('p' in b ? [b.p] : 'kv' in b ? b.kv.map(([, t]) => t) : []))).flatMap((t) => aboutTokens(t, '/wc/'));
     const links = tokens.flatMap((t) => ('link' in t ? [t.href] : []));
     expect(links).toEqual(
       expect.arrayContaining([

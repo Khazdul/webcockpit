@@ -60,7 +60,7 @@ describe('aboutSections', () => {
     expect(secs[0]!.blocks).toHaveLength(1);
     // Every line of the text lands in exactly one block.
     const lines = ABOUT_TEXT.split('\n').filter((l) => l.trim() !== '').length;
-    const blocks = secs.reduce((n, s) => n + (s.title ? 1 : 0) + s.blocks.reduce((m, b) => m + ('p' in b ? 1 : b.kv.length), 0), 0);
+    const blocks = secs.reduce((n, s) => n + (s.title ? 1 : 0) + s.blocks.reduce((m, b) => m + ('kv' in b ? b.kv.length : 1), 0), 0);
     expect(blocks).toBe(lines);
   });
 
@@ -68,6 +68,29 @@ describe('aboutSections', () => {
     const s = aboutSections('Intro.\n\nNEW PART\nText.\n  Key  Value\n  Other key  Its value');
     expect(s.map((x) => x.id)).toEqual(['intro', 'new-part']);
     expect(s[1]!.blocks).toEqual([{ p: 'Text.' }, { kv: [['Key', 'Value'], ['Other key', 'Its value']] }]);
+    // A picture of the site's own (stage 97): its file, its size and its words for those who cannot see it.
+    expect(aboutSections('PART\n[figure latency/chart-about.svg 440x600] A chart, fastest first.\nAfter.')[0]!.blocks).toEqual([
+      { figure: { src: 'latency/chart-about.svg', w: 440, h: 600, alt: 'A chart, fastest first.' } },
+      { p: 'After.' },
+    ]);
+    // Only an SVG with a size is a picture; anything else stays a paragraph.
+    expect(aboutSections('PART\n[figure latency/chart.png 1x1] Alt.')[0]!.blocks).toEqual([{ p: '[figure latency/chart.png 1x1] Alt.' }]);
+  });
+
+  it("Response time shows the report's small chart (stage 97) after its first paragraph", () => {
+    const speed = secs.find((s) => s.id === 'speed')!.blocks;
+    expect(speed.map((b) => ('figure' in b ? 'figure' : 'p' in b ? 'p' : 'kv'))).toEqual(['p', 'figure', 'kv']);
+    const fig = speed.find((b) => 'figure' in b)!;
+    if (!('figure' in fig)) throw new Error('no figure');
+    expect(fig.figure.src).toBe('latency/chart-about.svg');
+    expect(fig.figure.w).toBeGreaterThan(0);
+    expect(fig.figure.h).toBeGreaterThan(fig.figure.w);
+    // The words say what the chart shows: every row, both scenes.
+    for (const row of ['tt++ through MMapper', 'Mudlet through MMapper', 'Firefox, instant paint · weather off', 'Chromium · calm weather'])
+      expect(fig.figure.alt).toContain(row);
+    expect(fig.figure.alt).toMatch(/text on its own .* your command/);
+    // "Instant paint" is the owner's name for layout.frame_rate 0, never "the setting".
+    expect(ABOUT_TEXT).not.toMatch(/with the setting/);
   });
 
   it('the rail letters are unique and inside their labels', () => {
@@ -120,7 +143,7 @@ describe('aboutTokens', () => {
       { text: '.' },
     ]);
     expect(aboutTokens('No links here.')).toEqual([{ text: 'No links here.' }]);
-    // The latency report (stage 92, rewritten in stage 93): the site's own page under the base; the Firefox setting's names and the
+    // The latency report (stage 92, rewritten in stages 93 and 97): the site's own page under the base; the Firefox setting's names and the
     // power profile's command are not links.
     expect(aboutTokens('The report: latency.html', '/app/')).toEqual([{ text: 'The report: ' }, { link: 'latency.html', href: '/app/latency.html' }]);
     expect(aboutTokens('Type about:config, search for layout.frame_rate, change -1 to 0.')).toEqual([
@@ -131,7 +154,7 @@ describe('aboutTokens', () => {
       { text: ', change -1 to 0.' },
     ]);
     const speed = aboutSections(ABOUT_TEXT).find((s) => s.id === 'speed')!;
-    const tokens = speed.blocks.flatMap((b) => ('p' in b ? aboutTokens(b.p) : b.kv.flatMap(([, v]) => aboutTokens(v))));
+    const tokens = speed.blocks.flatMap((b) => ('p' in b ? aboutTokens(b.p) : 'kv' in b ? b.kv.flatMap(([, v]) => aboutTokens(v)) : []));
     expect(tokens.filter((t) => 'link' in t)).toEqual([{ link: 'latency.html', href: '/latency.html' }]);
     expect(tokens.flatMap((t) => ('cmd' in t ? [t.cmd] : []))).toEqual(['powerprofilesctl set performance', 'about:config', 'layout.frame_rate']);
     expect(aboutTokens('See mume.org.')).toEqual([{ text: 'See ' }, { link: 'mume.org', href: 'https://mume.org' }, { text: '.' }]);
@@ -264,6 +287,12 @@ describe('About: the leaf', () => {
       '#help',
       '?safe',
     ]);
+    // Response time's small chart (stage 97): the site's own picture under the base, with its words and size.
+    const chart = [...document.querySelectorAll<HTMLImageElement>('.wc-about-leaf .wc-about-fig img')];
+    expect(chart.map((i) => i.getAttribute('src'))).toEqual(['/latency/chart-about.svg']);
+    expect(chart[0]!.closest('[data-sec]')!.getAttribute('data-sec')).toBe('speed');
+    expect(chart[0]!.alt).toMatch(/^Performance power profile, fastest first\./);
+    expect(Number(chart[0]!.getAttribute('width'))).toBeGreaterThan(0);
     expect(q('.wc-about-colophon .wc-lk-seal')).not.toBeNull();
     // No commit: the version alone.
     render(null, document.body);

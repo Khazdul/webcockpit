@@ -1,0 +1,134 @@
+{
+ "_readme": [
+  "Stage 97: the facts the latency report (public/latency.html) prints that are not in the final series' numbers file",
+  "(review/r8-final-numbers.json, M41). Each has its source. Build the page: node notes/research/latency/page/build-latency-page.mjs",
+  "A pair is [low, high] over the runs. W = the processor package's power (RAPL) during the sends; balanced unless the key says otherwise.",
+  "corrections: a run's figure replaced where a method review found the reduction's rule took the wrong picture; the adapter applies them and says so."
+ ],
+ "meta": {
+  "product": "MUME Cockpit",
+  "date": "December 2026",
+  "asOf": "the version after 0.31.6",
+  "source": "MUME Cockpit latency study, December 2026, one Linux laptop. Measured by MUME Cockpit's maker. mumecockpit.com/latency.html",
+  "repo": "https://github.com/Khazdul/webcockpit/tree/main/notes/research/latency"
+ },
+ "facts": {
+  "refresh": {
+   "v": 16.7,
+   "what": "one screen refresh at 60 Hz, ms"
+  },
+  "hz": {
+   "v": 60,
+   "what": "the screen's refresh rate, Hz"
+  },
+  "sends": {
+   "v": 80,
+   "what": "replies per run; the first is not counted (series-97-m41.sh N=80)"
+  },
+  "replyDelay": {
+   "v": [
+    30,
+    60
+   ],
+   "what": "the stand-in server answers a typed command this long after it (WC_DELAY 45, WC_JITTER 15), ms"
+  },
+  "ver.firefox": {
+   "v": "161.0.1",
+   "what": "pacman -Q firefox, 2026-12-07"
+  },
+  "ver.chromium": {
+   "v": "158",
+   "what": "pacman -Q chromium: 158.0.8127.107, 2026-12-07"
+  },
+  "ver.kitty": {
+   "v": "0.51.1",
+   "what": "pacman -Q kitty, 2026-12-07"
+  },
+  "ver.tt": {
+   "v": "2.02.61",
+   "what": "tt++ -V (stage 92)"
+  },
+  "ver.mudlet": {
+   "v": "5.1.2",
+   "what": "README §5; series-97-m41.sh"
+  },
+  "ver.mmapper": {
+   "v": "26.06.0",
+   "what": "flatpak info org.mume.MMapper, 2026-12-07"
+  },
+  "balloons.ffi.text": {
+   "v": [
+    8.7,
+    9.3
+   ],
+   "what": "Firefox with layout.frame_rate 0, balloons flying (bal:10), text on its own, median ms (stage 96 M37h, the built ADR 0196, balanced)"
+  },
+  "balloons.ffi.W": {
+   "v": [
+    17.6,
+    20.0
+   ],
+   "what": "the same, package W (M37h); before ADR 0196 47.5-52.9"
+  },
+  "balloons.ff.text": {
+   "v": [
+    27.5,
+    27.8
+   ],
+   "what": "Firefox as installed, balloons flying, text on its own, median ms (M37h)"
+  },
+  "balloons.cr.text": {
+   "v": [
+    28.0,
+    29.3
+   ],
+   "what": "Chromium, balloons flying, text on its own, median ms by S2 (M37h)"
+  },
+  "quiet.fixed": {
+   "v": false,
+   "what": "stage 97 M40: the timers' pulse and the group pane's fill transitions are NOT yet stepped by a timer under layout.frame_rate 0 (prototypes on trial/97q). Set true if the fix is merged; the page then drops the sentence."
+  },
+  "quiet.still.W": {
+   "v": [
+    2.3,
+    2.7
+   ],
+   "what": "M40: Firefox with layout.frame_rate 0, a still page, idle package W (balanced)"
+  },
+  "quiet.pulse.W": {
+   "v": [
+    48.4,
+    48.8
+   ],
+   "what": "M40: the same while spell timers pulse (their last seconds), idle package W"
+  },
+  "quiet.group.W": {
+   "v": [
+    46.4,
+    46.9
+   ],
+   "what": "M40: the same while a group-mate's bars update 3 times a second (a fight), idle package W"
+  },
+  "quiet.ff.pulse.text": {
+   "v": [
+    28.9,
+    31.3
+   ],
+   "what": "M40: Firefox as installed, text on its own while a timer pulses, median ms (still page 11.6-12.5)"
+  },
+  "mudlet.m11.perf.u": {
+   "v": [
+    4.2,
+    4.5
+   ],
+   "what": "stage 94 M11 (2026-12-05), Mudlet through MMapper, performance, unprompted, the two runs' medians (slow tenth 5.1); review r9 F1: M41 reproduces it"
+  }
+ },
+ "corrections": [
+  {
+   "run": "m41-b-r2_r2_mudlet_c_mmapper",
+   "median": 9.16,
+   "source": "review r9 F2: in this run two sends committed the input line's caret before the text; by the first commit that holds Mudlet's text area the run's median is 9.16 (8.88 by the first commit). The cell is 8.9 / 11.4."
+  }
+ ]
+}

@@ -110,3 +110,51 @@ rounds; their reports and the triage are in
   Firefox about 25 ms, that one trial fix changed nothing, and that the
   cause is not found (`notes/research/latency/webcockpit-ideas.md`, idea 9).
 
+
+## Addendum 2026-12-07: the report for the finished cockpit (stage 97)
+
+The report and About's section are rewritten from the final comparison
+series (stage 97, M41) to say how the cockpit performs now, not how the
+stages got there (stage 97 goal 5).
+
+- **Two sources.** `build-latency-page.mjs` reads the series' numbers file
+  (`notes/research/latency/review/r8-final-numbers.json`, written by
+  `m41-numbers.mjs`) through one adapter, `loadNumbers()`, and the few
+  figures from other series (the balloons, the pulsing timers, the
+  versions) from `page/facts-97.json`, each with its source. `data-93.json`
+  and `transfer-r6.mjs` are the stage 93–95 report's and are no longer read.
+- **The owner's chart first**: the `performance` profile; tt++ and Mudlet
+  through MMapper, MUME Cockpit in Firefox with instant paint, Firefox as
+  installed and Chromium, each with the weather off and with calm weather;
+  two bars a row (text on its own solid, the reply to a command pale), each
+  to the typical reply with a thin line on to the slowest tenth; fastest
+  first by the mean of the two; MUME Cockpit's rows on a tinted band. Its
+  footnotes: instant paint, calm weather, power, method. The same chart on
+  `balanced` in the power section, on the same scale.
+- **Calm weather** (review r9 F3): of a still day, a night and a cloudy
+  day (no rain, snow or birds measured), the sky with the slowest tenth for
+  each row and bar, named beside its figures. A sky that reads faster than
+  the weather off is "no later" / "costs nothing", never "faster" (r9 F6).
+- **"Instant paint"** is the page's name for `layout.frame_rate` 0, never
+  "the setting" (the build refuses "with the setting").
+- **The rule of claims** is now the page's own (review r9 F4): one figure
+  is ahead of or behind another only when every run of the one is on the
+  same side of every run of the other and the means differ by at least
+  1 ms and by more than either side's own run-to-run spread (tt++'s is
+  about 1 ms, its tick); otherwise "no difference we could measure". The
+  typical reply and the slowest tenth are judged separately. The short
+  answer's headline and which list ("as fast" / "not") a line goes in are
+  chosen from these verdicts; Mudlet's sentences are chosen in one place.
+  Sentences that state a direction in their own words are checked
+  (`assume`, `behindBy`).
+- **Corrections** a method review makes to a run's figure go in
+  `facts-97.json` (`corrections`), applied by the adapter, which builds the
+  cells from the runs (r9 F2: Mudlet's `balanced` typed run by its text).
+- **About** shows a small copy of the chart (`public/latency/chart-about.svg`,
+  built with the page) through a new block of its text format,
+  `[figure <file>.svg <w>x<h>] <alt>`, rendered as an `<img>` with its
+  size and its words. Its paragraph and rows are built by the same script
+  (`--about`), which fails when `about.tsx` does not hold them. The cmd
+  tokens and the one link (`latency.html`) are unchanged.
+- **Two charts** as pictures to share (`chart-1-main.png`,
+  `chart-2-balanced.png`); the five old ones are gone.
