@@ -18,13 +18,23 @@
 //   page's test runs only while nothing on the page animates (a running
 //   animation's paint can make the frames come steadily: headless
 //   Firefox's software renderer, 9–12 ms, reads as a screen's refresh).
-//   While something does, it looks again later (`IDLE_RETRY_MS`, longer
-//   each time). A steady 'vsync' from such a test is sure and trusted for
+//   A steady 'vsync' from such a test is sure and trusted for
 //   `VSYNC_SURE_MS` (about once a session); any other 'vsync' (the 500 ms
 //   wait, a test with something moving, the balloons') for
 //   `VSYNC_FRESH_MS`, longer after each one in a row. 'asap' is kept.
+// - **When the page does not go still** (a fight: Group.Update 3/s from the
+//   connect; stage 98 M43 m43-f-r1 read 'vsync' at the load and burned
+//   48.8 W the whole run): with no answer yet, or an unsure 'vsync', the
+//   test runs anyway at the next look (`STILL_LOOKS`), nothing held. In a
+//   real window under `frame_rate` 0 the frames then come back to back (M43:
+//   2300 pictures a second); a machine that paints slowly reads 'vsync',
+//   the safe side, unsure, and is looked at again. Only a sure 'vsync' waits
+//   for a still page (`IDLE_RETRY_MS`, longer each time), so a page on the
+//   screen's refresh stays cheap in a fight.
 // - **The fallback:** a stepped animation that starts before any answer
-//   (the boot) runs the test at once, with the stepped animations that have
+//   after the first `SETTLE_MS` (before then the still-page look is only
+//   moved up: a page loading reads badly) runs the test at once, with the
+//   stepped animations that have
 //   only just started (`HOLD_MAX_MS`) held still, for at most `HOLD_CAP_MS`
 //   (the test goes on by itself; an 'asap' answer later takes them anyway).
 //   A known 'vsync' never holds anything, and an event then costs one
@@ -53,7 +63,7 @@
 // - The mode decided is said on the page for the bench's verify line:
 //   `<html data-wc-quiet-clock="timer|frames">`.
 
-import { type FrameRate, type FrameRateWait, frameRate, frameRateAt, frameRateSure, frameRateTesting, onFrameRate, testFrameRate } from './frame-rate';
+import { type FrameRate, type FrameRateWait, frameRate, frameRateAt, frameRateLastTest, frameRateSure, frameRateTesting, onFrameRate, testFrameRate } from './frame-rate';
 
 /** The steps' period, ms: 20 Hz (stage 97 M40; r8 F5: the pulse's opacity steps up to 0.086). */
 export const QUIET_STEP_MS = 50;
@@ -61,7 +71,11 @@ export const QUIET_STEP_MS = 50;
 export const QUIET_STEP_MAX_MS = 100;
 /** The first still-page test, ms after the start (the boot settled). */
 export const IDLE_TEST_MS = 3000;
-/** While something animates when a test is due: look again after these, ms (the last one repeats). */
+/** No fallback test in the first ms after the start (the page loading reads as an uneven 'vsync'): the look moved up instead. */
+export const SETTLE_MS = 2000;
+/** Looks that find something moving before a test with no answer, or an unsure 'vsync', runs anyway. */
+export const STILL_LOOKS = 1;
+/** While something animates and a sure 'vsync' is due for another look: look again after these, ms (the last one repeats). */
 export const IDLE_RETRY_MS = [1000, 2000, 4000, 8000, 16000, 30_000] as const;
 /** A sure 'vsync' (steady frames on a still page) is trusted this long, ms. */
 export const VSYNC_SURE_MS = 30 * 60_000;
@@ -143,6 +157,9 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
   let retries = 0;
   /** Unsure 'vsync' answers of this module's tests in a row. */
   let unsure = 0;
+  const started = now();
+  /** When the still-page look is due (performance.now; Infinity: none armed). */
+  let idleAt = Infinity;
 
   const say = (r: FrameRate): void => {
     doc.documentElement.dataset.wcQuietClock = r === 'asap' ? 'timer' : 'frames';
@@ -266,6 +283,7 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
   const armIdle = (ms: number): void => {
     if (idleTimer) win.clearTimeout(idleTimer);
     idleTimer = destroyed || !Number.isFinite(ms) ? 0 : win.setTimeout(idleLook, ms);
+    idleAt = idleTimer ? now() + ms : Infinity;
   };
 
   /** A test of this module's (still: nothing animated when it started); its answer read. */
@@ -275,6 +293,9 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
     void w.result.then((r) => {
       if (wait === w) wait = null;
       if (destroyed) return;
+      // the test's verdict and intervals for the bench's verify line (one attribute write a test, rarely)
+      const lt = frameRateLastTest();
+      if (lt) doc.documentElement.dataset.wcAsapGaps = `${lt.verdict[0]!.toUpperCase()}${still ? 's' : 'm'}@${Math.round(lt.at)}: ${lt.gaps.map((g) => g.toFixed(2)).join(' ')}`;
       if (r === 'asap') {
         // taken by the steps (the switch, `onFrameRate`), from where they stand
         if (holdTimer) win.clearTimeout(holdTimer);
@@ -289,16 +310,23 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
     });
   };
 
-  /** The still-page test, when one is due and nothing on the page animates. */
+  /** The test when one is due: on a still page; or, with no answer or an unsure one, anyway after `STILL_LOOKS`. */
   const idleLook = (): void => {
     idleTimer = 0;
+    idleAt = Infinity;
     if (destroyed || doc.hidden) return; // shown again: `onVis` looks again
     const d = due();
     if (d > 0) return armIdle(d);
     if (wait || frameRateTesting()) return armIdle(IDLE_RETRY_MS[0]);
-    if (doc.getAnimations().some((a) => a.playState === 'running')) return armIdle(IDLE_RETRY_MS[Math.min(retries++, IDLE_RETRY_MS.length - 1)]!);
+    if (!doc.getAnimations().some((a) => a.playState === 'running')) {
+      retries = 0;
+      return test(true);
+    }
+    // something moves: a sure 'vsync' waits for a still page; no answer or an unsure one is tested anyway, nothing held
+    if (frameRate() === 'vsync' && frameRateSure()) return armIdle(IDLE_RETRY_MS[Math.min(retries++, IDLE_RETRY_MS.length - 1)]!);
+    if (retries++ < STILL_LOOKS) return armIdle(IDLE_RETRY_MS[0]);
     retries = 0;
-    test(true);
+    test(false);
   };
 
   /** The fallback: a stepped animation runs and no answer is known yet: the test now, the new ones held (capped). */
@@ -308,6 +336,12 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
       return;
     }
     if (doc.hidden || frameRate() !== null) return;
+    // the page still loading: the look moved up to the end of the settling instead
+    const settle = started + SETTLE_MS - now();
+    if (settle > 0) {
+      if (idleAt > started + SETTLE_MS) armIdle(settle);
+      return;
+    }
     hold(doc.getAnimations());
     if (held.size > 0) holdTimer = win.setTimeout(release, HOLD_CAP_MS);
     test(false);

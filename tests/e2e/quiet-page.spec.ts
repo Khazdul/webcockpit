@@ -97,9 +97,8 @@ async function quiet(page: Page, mode: 'asap' | 'vsync'): Promise<void> {
   }
   // a group-mate hurt: the fills slide (0.4 s), paused by the steps in 'asap', and land
   await hurt(page, 60);
-  await expect.poll(async () => (await probe(page)).fills.length).toBeGreaterThan(0);
-  const f = await probe(page);
-  expect(f.fills.every((x) => x.state === want), JSON.stringify(f)).toBe(true);
+  // (a new slide is taken by the extra pass a moment after its start: polled)
+  await expect.poll(async () => { const f = (await probe(page)).fills; return f.length > 0 && f.every((x) => x.state === want); }).toBe(true);
   await expect.poll(async () => (await probe(page)).fills.length, { timeout: 3000 }).toBe(0);
   const fill = page.locator('.wc-pane[data-pane="group"] .wc-gp-fill').first();
   await expect(fill).toHaveCSS('transform', /matrix/);

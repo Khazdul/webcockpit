@@ -58,7 +58,7 @@ export const ASAP_TEST = { fast: 4, under: 3.5, steady: 6, refresh: 3.5, spread:
  * painted (true) or on the screen's refresh (false), from their spacing
  * (`ASAP_TEST`), and how it decided (`verdict`). `cancel` stops it (false).
  */
-export function detectAsap(win: Window, o: typeof ASAP_TEST = ASAP_TEST): { result: Promise<boolean>; verdict: Promise<Verdict>; cancel(): void } {
+export function detectAsap(win: Window, o: typeof ASAP_TEST = ASAP_TEST): { result: Promise<boolean>; verdict: Promise<Verdict>; gaps: number[]; cancel(): void } {
   const doc = win.document;
   let done = false, id = 0, timer = 0;
   let resolve!: (v: Verdict) => void;
@@ -76,11 +76,14 @@ export function detectAsap(win: Window, o: typeof ASAP_TEST = ASAP_TEST): { resu
   };
   let last = NaN, fast = 0;
   const recent: number[] = [];
+  /** The intervals read (the first 40), for the bench's verify line. */
+  const gaps: number[] = [];
   const frame = (t: number): void => {
     if (done) return;
     if (last === last) {
       const gap = t - last;
       if (gap < o.under) fast++;
+      if (gaps.length < 40) gaps.push(gap);
       recent.push(gap);
       if (recent.length > o.steady) recent.shift();
     }
@@ -96,7 +99,7 @@ export function detectAsap(win: Window, o: typeof ASAP_TEST = ASAP_TEST): { resu
     timer = win.setTimeout(() => finish('wait'), o.wait);
     id = win.requestAnimationFrame(frame);
   }
-  return { result: verdict.then((v) => v === 'asap'), verdict, cancel: () => finish('cancel') };
+  return { result: verdict.then((v) => v === 'asap'), verdict, gaps, cancel: () => finish('cancel') };
 }
 
 /** A caller's wait for the page's answer: null when it gave up (`cancel`), or the test could not read the page (hidden). */
@@ -110,6 +113,7 @@ let known: FrameRate | null = null;
 /** When the last answer came (performance.now, ms). */
 let knownAt = -Infinity;
 let sure = false;
+let lastTest: { verdict: Verdict; at: number; gaps: number[] } | null = null;
 let running: { test: ReturnType<typeof detectAsap>; waiting: Set<(r: FrameRate | null) => void>; still: boolean } | null = null;
 const subs = new Set<(r: FrameRate) => void>();
 
@@ -126,6 +130,11 @@ export function frameRateAt(): number {
 /** The answer is sure: 'asap', or a 'vsync' from steady frames of a test on a still page. */
 export function frameRateSure(): boolean {
   return known === 'asap' || (known === 'vsync' && sure);
+}
+
+/** The last test's verdict, when it ended (performance.now) and its intervals (ms). */
+export function frameRateLastTest(): { verdict: Verdict; at: number; gaps: number[] } | null {
+  return lastTest;
 }
 
 /** True while a test runs. */
@@ -169,6 +178,7 @@ export function testFrameRate(win: Window, fresh = 0, still = false): FrameRateW
     const run = (running = { test, waiting: new Set<(r: FrameRate | null) => void>(), still });
     void test.verdict.then((v) => {
       if (running === run) running = null;
+      lastTest = { verdict: v, at: win.performance.now(), gaps: test.gaps };
       // given up by every caller: no answer (a cancelled test says false, which is not 'vsync')
       if (run.waiting.size === 0) return;
       // a hidden page has no frames to read: no answer either
@@ -203,5 +213,6 @@ export function resetFrameRate(): void {
   known = null;
   knownAt = -Infinity;
   sure = false;
+  lastTest = null;
   subs.clear();
 }
