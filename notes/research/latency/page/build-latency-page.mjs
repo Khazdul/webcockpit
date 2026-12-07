@@ -46,16 +46,20 @@ function loadNumbers(file) {
   const J = JSON.parse(readFileSync(file, 'utf8'));
   const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
   const fin = (a) => (a ?? []).filter((x) => Number.isFinite(x));
+  // The cells from the runs themselves (valid runs, by round), with the reviews' corrections (facts-97.json) applied.
+  const runs = (J.runs ?? []).map((r) => { const c = (FACTS.corrections ?? []).find((x) => x.run === r.name); return c ? { ...r, median: c.median ?? r.median, slowTenth: c.slowTenth ?? r.slowTenth, corrected: true } : r; });
+  for (const c of FACTS.corrections ?? []) if (!runs.some((r) => r.name === c.run)) problems.push(`facts-97.json corrects a run the numbers file does not hold: ${c.run}`);
   const cell = (profile, client, where, scene) => {
+    const rs = runs.filter((r) => r.profile === profile && r.client === client && (r.sky ?? r.route) === where && r.scene === scene && !r.invalid?.length && Number.isFinite(r.median)).sort((a, b) => a.round - b.round);
+    if (!rs.length) return null;
+    const medians = rs.map((r) => r.median), slowTenths = rs.map((r) => r.slowTenth);
+    // The file's own cell must agree, unless a run was corrected.
     const x = J.cells?.[profile]?.[`${client} ${where} ${scene}`];
-    if (!x || !x.runs) return null;
-    const medians = fin(x.medians), slowTenths = fin(x.slowTenths);
-    if (!medians.length || medians.length !== slowTenths.length) return null;
-    return { runs: medians.length, medians, slowTenths, packageW: fin(x.packageW), cpu: fin(x.clientCpuPct), median: mean(medians), slowTenth: mean(slowTenths) };
+    if (x && !rs.some((r) => r.corrected) && (x.runs !== rs.length || Math.abs(x.median - mean(medians)) > 0.01)) problems.push(`the numbers file's cell "${profile} ${client} ${where} ${scene}" disagrees with its runs`);
+    return { runs: rs.length, medians, slowTenths, packageW: fin(rs.map((r) => r.packageW)), cpu: fin(rs.map((r) => r.clientCpuPct)), median: mean(medians), slowTenth: mean(slowTenths) };
   };
-  const runs = J.runs ?? [];
   return {
-    meta: { stub: J.STUB ?? null, series: J.series, made: J.made, build: J.build, blocks: J.blocks ?? [], runs: runs.length, invalid: runs.filter((r) => r.invalid?.length).length },
+    meta: { corrected: runs.filter((r) => r.corrected).map((r) => r.name), stub: J.STUB ?? null, series: J.series, made: J.made, build: J.build, blocks: J.blocks ?? [], runs: runs.length, invalid: runs.filter((r) => r.invalid?.length).length },
     cell,
     fileChart: J.chart ?? null,
   };
@@ -82,9 +86,10 @@ function M(key) {
   if (!PROFILE[p] || !WHO[who] || !(where === 'on' || WHERE[where]) || !['u', 'c'].includes(scene)) throw new Error(`not a measurement key: "${key}"`);
   let m;
   if (where === 'on') {
-    // "Weather on": the slowest of the common skies, by the mean of the runs' medians (stage 97 goal 5).
+    // "Calm weather": the slowest of the three calm skies by the slow tenth (review r9 F3: the weather's cost is in the
+    // tail, and the median picked between two skies by 0.01 ms).
     let best = null;
-    for (const s of SKIES) { const x = N.cell(PROFILE[p], WHO[who], s, scene); if (x && (!best || x.median > best.median)) best = { ...x, sky: s }; }
+    for (const s of SKIES) { const x = N.cell(PROFILE[p], WHO[who], s, scene); if (x && (!best || x.slowTenth > best.slowTenth)) best = { ...x, sky: s }; }
     m = best;
   } else m = N.cell(PROFILE[p], WHO[who], WHERE[where], scene);
   if (!m) throw new Error(`the numbers file has no runs for "${key}"`);
@@ -126,16 +131,19 @@ const metaNum = (k) => span(`meta:${k}`, `${N.meta[k]}`);
 
 // ---------------------------------------------------------------- the rule of claims
 /**
- * How a sits against b, by the runs. gap = [lowest, highest] of a's run values minus b's; diff = the difference of
- * the means. "behind" only where every run of a is later than every run of b and the means differ by half a
- * millisecond or more; "ahead" the same the other way; otherwise "level": no difference we could measure.
+ * How a sits against b, by the runs (review r9 F4). gap = [lowest, highest] of a's run values minus b's; diff = the
+ * difference of the means. "behind" only where every run of a is later than every run of b and the means differ by
+ * at least a millisecond and by more than either side's own run-to-run spread (tt++'s is about 1 ms: its tick);
+ * "ahead" the same the other way; otherwise "level": no difference we could measure.
  * which: 'median' (the typical reply) or 'slowTenth'.
  */
+const MIN_GAP = 1;
 function verdict(a, b, which = 'median') {
   const A = which === 'median' ? M(a).medians : M(a).slowTenths, B = which === 'median' ? M(b).medians : M(b).slowTenths;
   const gap = [Math.min(...A) - Math.max(...B), Math.max(...A) - Math.min(...B)];
   const diff = meanOf(A) - meanOf(B);
-  const v = gap[0] > 0 && diff >= 0.5 ? 'behind' : gap[1] < 0 && diff <= -0.5 ? 'ahead' : 'level';
+  const need = Math.max(MIN_GAP, Math.max(...A) - Math.min(...A), Math.max(...B) - Math.min(...B));
+  const v = gap[0] > 0 && diff >= need ? 'behind' : gap[1] < 0 && -diff >= need ? 'ahead' : 'level';
   return { v, gap, diff };
 }
 const gapWords = (d) => `${half(Math.abs(d))}`;
@@ -146,6 +154,10 @@ const gapWords = (d) => `${half(Math.abs(d))}`;
 function versus(aName, a, bName, b, { words = 'client', which = 'median' } = {}) {
   const { v, diff } = verdict(a, b, which);
   const [behind, ahead] = words === 'client' ? ['behind', 'ahead of'] : ['later than', 'sooner than'];
+  if (which === 'slowTenth') {
+    const s = v === 'level' ? `in the slowest tenth there is no difference we could measure between ${aName} and ${bName}` : `in the slowest tenth ${aName} is about ${gapWords(diff)} ms ${v === 'behind' ? 'later than' : 'sooner than'} ${bName}`;
+    return `<span data-ref="cmp:${a}|${b}:${which}" data-verdict="${v}">${s}</span>`;
+  }
   const s = v === 'behind' ? `${aName} is about ${gapWords(diff)} ms ${behind} ${bName}`
     : v === 'ahead' ? `${aName} is about ${gapWords(diff)} ms ${ahead} ${bName}`
       : `between ${aName} and ${bName} there is no difference we could measure`;
@@ -221,14 +233,18 @@ const ROWS = [
   { id: 'tt.mm', name: 'tt++ through MMapper', color: C.tt },
   { id: 'mud.mm', name: 'Mudlet through MMapper', color: C.mudlet },
   { id: 'ffi.off', name: 'Firefox, instant paint¹ · weather off', cockpit: true },
-  { id: 'ffi.on', name: 'Firefox, instant paint¹ · weather on²', cockpit: true },
+  { id: 'ffi.on', name: 'Firefox, instant paint¹ · calm weather²', cockpit: true },
   { id: 'ff.off', name: 'Firefox as installed · weather off', cockpit: true },
-  { id: 'ff.on', name: 'Firefox as installed · weather on²', cockpit: true },
+  { id: 'ff.on', name: 'Firefox as installed · calm weather²', cockpit: true },
   { id: 'cr.off', name: 'Chromium · weather off', cockpit: true },
-  { id: 'cr.on', name: 'Chromium · weather on²', cockpit: true },
+  { id: 'cr.on', name: 'Chromium · calm weather²', cockpit: true },
 ];
 /** The rows of a profile, fastest first: by the mean of the two typical times. */
+const SKY_SHORT = { day: 'still day', night: 'night', cloudy: 'cloudy' };
+/** A calm-weather row names its sky: one name, or two (text on its own / your command). */
+const skyTag = (u, c) => (!M(u).sky ? '' : M(u).sky === M(c).sky ? ` (${SKY_SHORT[M(u).sky]})` : ` (${SKY_SHORT[M(u).sky]} / ${SKY_SHORT[M(c).sky]})`);
 const rowsFor = (p) => ROWS.map((r) => ({ ...r, color: r.color ?? C.cockpit, u: `${p}.${r.id}.u`, c: `${p}.${r.id}.c` }))
+
   .map((r) => ({ ...r, order: (M(r.u).median + M(r.c).median) / 2 }))
   .sort((a, b) => a.order - b.order);
 const AXIS = niceMax(Math.max(...['perf', 'bal'].flatMap((p) => ROWS.flatMap((r) => [M(`${p}.${r.id}.u`).slowTenth, M(`${p}.${r.id}.c`).slowTenth]))));
@@ -238,7 +254,8 @@ if (N.fileChart) for (const [p, profile] of Object.entries(PROFILE)) for (const 
   const id = { 'tt++ through MMapper': 'tt.mm', 'Mudlet through MMapper': 'mud.mm', 'Firefox, instant paint, weather off': 'ffi.off', 'Firefox, instant paint, weather on': 'ffi.on', 'Firefox, weather off': 'ff.off', 'Firefox, weather on': 'ff.on', 'Chromium, weather off': 'cr.off', 'Chromium, weather on': 'cr.on', 'tt++ direct (reference)': 'tt.direct' }[fr.label];
   if (!id) { problems.push(`the numbers file's chart has a row we do not know: "${fr.label}"`); continue; }
   for (const sc of ['u', 'c']) {
-    if (!fr[sc]) continue;
+    if (!fr[sc] || fr[sc].sky) continue; // the file picks the sky by median; the page by slow tenth (r9 F3)
+    if (N.meta.corrected.length && id === 'mud.mm') continue;
     const m = M(`${p}.${id}.${sc}`);
     if (Math.abs(m.median - fr[sc].median) > 0.01 || (fr[sc].sky && fr[sc].sky !== m.sky)) problems.push(`${p}.${id}.${sc}: the numbers file's chart says ${fr[sc].median}${fr[sc].sky ? ` (${fr[sc].sky})` : ''}, our reduction ${f1(m.median)}${m.sky ? ` (${m.sky})` : ''}`);
   }
@@ -252,7 +269,7 @@ const runsPerRow = () => { const n = new Set(ROWS.flatMap((r) => ['u', 'c'].map(
  * tenth, ended by a tick. The figures "typical / slowest tenth" at the right of each bar.
  */
 function drawBars(g, { x, y, w, rows, max, compact = false }) {
-  const PITCH = compact ? 50 : 54, valueW = 92;
+  const PITCH = compact ? 50 : 54, valueW = 158;
   const x0 = x + 6, x1 = x + w - valueW, X = (v) => x0 + (Math.min(v, max) / max) * (x1 - x0);
   const top = y, bottom = top + rows.length * PITCH;
   for (const v of ticksFor(max)) {
@@ -271,7 +288,7 @@ function drawBars(g, { x, y, w, rows, max, compact = false }) {
         : `<rect x="${x0 + 0.75}" y="${by + 0.75}" width="${r1(Math.max(a - x0 - 1.5, 0))}" height="${h - 1.5}" rx="2" fill="${row.color}" fill-opacity="0.28" stroke="${row.color}" stroke-width="1.5"/>`;
       if (b > a + 1) s += `<path d="M${r1(a)} ${cy}H${r1(b)}M${r1(b)} ${cy - 4}V${cy + 4}" stroke="${row.color}" stroke-width="1.5"/>`;
       g.add(s);
-      g.text(x + w - 2, by + 9.5, `${f1(m.median)} / ${f1(m.slowTenth)}`, { size: 12, anchor: 'end', fill: sc === 'u' ? C.text : C.dim });
+      g.text(x + w - 2, by + 9.5, `${m.sky ? `${SKY_SHORT[m.sky]}  ` : ''}${f1(m.median)} / ${f1(m.slowTenth)}`, { size: 12, anchor: 'end', fill: sc === 'u' ? C.text : C.dim });
     });
   });
   return bottom + 28;
@@ -304,7 +321,7 @@ function chartNotes(p) {
   const balBest = [M('bal.ffi.off.u').median, M('bal.ffi.off.c').median], balTt = [M('bal.tt.mm.u').median, M('bal.tt.mm.c').median];
   const notes = [
     `¹ Instant paint: layout.frame_rate = 0 in Firefox's about:config. Firefox then shows a new picture as soon as it is ready instead of waiting for the screen's next refresh.`,
-    `² Weather on: the slowest of three common skies (a still day, a night, a cloudy day) for that row, to stay on the safe side.${(() => { const faster = [['ffi', 'Firefox with instant paint'], ['ff', 'Firefox as installed'], ['cr', 'Chromium']].filter(([w]) => ['u', 'c'].some((sc) => verdict(`${p}.${w}.on.${sc}`, `${p}.${w}.off.${sc}`).v === 'ahead')).map(([, n]) => n); return faster.length ? ` ${faster.join(' and ')} read a little faster with the weather on than off in places; we do not count that as a gain.` : ''; })()}`,
+    `² Calm weather: of three calm skies (a still day, a night, a cloudy day), the one with the slowest tenth for that row and bar, named beside its figures. No rain, snow or birds were measured.`,
   ];
   if (p === 'perf') notes.push(`Power: every client ran on the laptop's performance power profile. On its default balanced profile every client is slower: ${PRODUCT} at its best ${whole(lohi(balBest), '–')} ms, tt++ through MMapper ${whole(lohi(balTt), '–')} ms.`);
   else notes.push(`Power: every client ran on the laptop's default balanced power profile.`);
@@ -402,50 +419,73 @@ ${rows.map(([n, id]) => `<tr><th scope="row">${n}</th><td>${cell2(`${p}.${id}.u`
 
 // ---------------------------------------------------------------- prose
 // The short answer is built from the verdicts: what it says depends on where the figures fall.
-const vsT = (k) => verdict(k, `perf.tt.mm.${k.slice(-1)}`).v;
-const vsM = (k) => verdict(k, `perf.mud.mm.${k.slice(-1)}`).v;
-// tt++ through MMapper is the reference (the community's quickest client); Mudlet is said on its own lines.
-const ttOK = ['u', 'c'].every((sc) => AL.includes(vsT(`perf.ffi.off.${sc}`)));
-const mudOK = ['u', 'c'].every((sc) => AL.includes(vsM(`perf.ffi.off.${sc}`)));
-const wxOK = ['u', 'c'].every((sc) => AL.includes(vsT(`perf.ffi.on.${sc}`)));
-const bestOK = ttOK && mudOK;
-const ttV = ['u', 'c'].map((sc) => vsT(`perf.ffi.off.${sc}`));
-const anyAhead = ttV.includes('ahead');
-const ttWords = ttV.every((v) => v === 'ahead') ? 'ahead of' : ttV.every((v) => v === 'level') ? 'level with' : 'level with or ahead of';
-// Mudlet (stage 97 M41: under method review r9). Everything the page says of Mudlet against MUME Cockpit at its best
-// is chosen here from the verdicts, so a changed reading changes these words and nothing else.
-const perfRows = ROWS.map((r) => r.id);
-const mudFastest = ['u', 'c'].every((sc) => perfRows.every((id) => id === 'mud.mm' || M(`perf.mud.mm.${sc}`).median < M(`perf.${id}.${sc}`).median));
-const MUD = {
-  head: mudOK ? 'and Mudlet' : '',
-  but: mudOK ? '' : `; not as fast as Mudlet`,
-  says: mudOK ? '' : ` Mudlet through MMapper was ${mudFastest ? 'the fastest client of all' : 'faster'}.`,
-  line: mudOK ? '' : `<li><strong>Mudlet through MMapper</strong> was ${mudFastest ? 'the fastest client we measured' : 'faster than ' + PRODUCT} on the performance profile: ${typ('perf.mud.mm.u')} ms for text the game sends by itself and ${typ('perf.mud.mm.c')} for the reply to your command. Against ${PRODUCT} at its best, ${versus('Mudlet', 'perf.mud.mm.u', PRODUCT, 'perf.ffi.off.u')} for text on its own, and ${versus('Mudlet', 'perf.mud.mm.c', PRODUCT, 'perf.ffi.off.c')} for your command. On the balanced profile, for text on its own, ${versus('Mudlet', 'bal.mud.mm.u', 'tt++', 'bal.tt.mm.u')}.</li>`,
-};
-const headline = ttOK
-  ? `<strong>As fast as tt++${anyAhead ? ', in places faster' : ''}${MUD.but}.</strong> That takes two things: Firefox with <a href="#instant">${INSTANT}</a> (one setting), and a laptop on its <a href="#power">performance power profile</a>. There ${PRODUCT} was ${ttWords} tt++ through MMapper.${MUD.says}`
-  : `<strong>Close, but not level.</strong> Even at its best, in Firefox with <a href="#instant">${INSTANT}</a> on the performance power profile, ${PRODUCT} is behind tt++ in some of what we measured (below).${MUD.says}`;
-const sceneWords = { u: 'text the game sends by itself', c: 'the reply to your own command' };
-const bestLine = (where) => ['u', 'c'].map((sc) => `for ${sceneWords[sc]} ${typ(`perf.ffi.${where}.${sc}`)} ms typical against tt++&#8217;s ${typ(`perf.tt.mm.${sc}`)} (${versus(PRODUCT, `perf.ffi.${where}.${sc}`, 'tt++', `perf.tt.mm.${sc}`)}); its slowest tenth ${p90(`perf.ffi.${where}.${sc}`)} ms against ${p90(`perf.tt.mm.${sc}`)}`).join('; ');
+// ---- the short answer (review r9 F4): against tt++ the typical reply and the slowest tenth, each by the rule.
+const vT = (k, which = 'median') => verdict(k, `perf.tt.mm.${k.slice(-1)}`, which).v;
+const vM = (k, which = 'median') => verdict(k, `perf.mud.mm.${k.slice(-1)}`, which).v;
+const SC = ['u', 'c'];
+const ttOK = SC.every((sc) => AL.includes(vT(`perf.ffi.off.${sc}`)));
+const anyAhead = SC.some((sc) => vT(`perf.ffi.off.${sc}`) === 'ahead');
+const steadier = SC.every((sc) => vT(`perf.ffi.off.${sc}`, 'slowTenth') === 'ahead');
+const mudOK = SC.every((sc) => AL.includes(vM(`perf.ffi.off.${sc}`)));
+const wxOK = SC.every((sc) => AL.includes(vT(`perf.ffi.on.${sc}`)));
+// tt++'s own run-to-run spread (its 10 ms tick), the largest of its two scenes: why 6.2 against 6.7 is "level".
+const ttSpread = Math.max(...SC.map((sc) => { const m = M(`perf.tt.mm.${sc}`).medians; return Math.max(...m) - Math.min(...m); }));
+const ttSpreadS = span('spread:perf.tt.mm', `about ${Math.round(ttSpread)}`);
 
-const says1 = `${ttOK ? `${PRODUCT} in Firefox with ${INSTANT} is ${ttWords} tt++ through MMapper${wxOK ? ', with the weather off and on' : ''}.` : `${PRODUCT} at its best is close to tt++ through MMapper, not level.`}${MUD.says} Firefox as installed and Chromium are slower, most of all for the reply to your own command.`;
+// Mudlet (stage 97 M41, review r9 F1: credible, reproduces stage 94 M11). Everything the page says of Mudlet against
+// MUME Cockpit is chosen here from the verdicts, so a changed reading changes these words and nothing else.
+const perfRows = ROWS.map((r) => r.id);
+const mudFastest = SC.every((sc) => perfRows.every((id) => id === 'mud.mm' || M(`perf.mud.mm.${sc}`).median < M(`perf.${id}.${sc}`).median));
+const mudBalLevel = SC.every((sc) => verdict(`bal.mud.mm.${sc}`, `bal.tt.mm.${sc}`).v === 'level');
+const MUD = {
+  head: mudOK ? ' Mudlet too.' : ' Mudlet is faster.',
+  line: mudOK ? '' : `<li><strong>Mudlet through MMapper</strong> is ${mudFastest ? 'the fastest client we measured' : 'faster'} on the performance profile: ${typ('perf.mud.mm.u')} ms typical and ${p90('perf.mud.mm.u')} in the slowest tenth for text the game sends by itself, ${typ('perf.mud.mm.c')} and ${p90('perf.mud.mm.c')} for the reply to your command; the same as two days earlier (${fact('mudlet.m11.perf.u')} ms then). Against ${PRODUCT} at its best, ${versus('Mudlet', 'perf.mud.mm.u', PRODUCT, 'perf.ffi.off.u')} for text on its own and ${versus('Mudlet', 'perf.mud.mm.c', PRODUCT, 'perf.ffi.off.c').replace('Mudlet is ', '')} for your command. On the balanced profile Mudlet is ${typ('bal.mud.mm.u')} / ${p90('bal.mud.mm.u')} (typed ${typ('bal.mud.mm.c')})${mudBalLevel ? ', level with tt++' : ''}.</li>`,
+};
+if (!mudOK) for (const sc of SC) assume('Mudlet is faster than MUME Cockpit at its best', `perf.mud.mm.${sc}`, `perf.ffi.off.${sc}`, ['ahead']);
+
+const headline = ttOK
+  ? `<strong>As fast as tt++${anyAhead ? ', in places faster' : ''}${steadier ? ', and steadier in the slowest tenth' : ''}.${MUD.head}</strong> That takes two things: Firefox with <a href="#instant">${INSTANT}</a> (one setting), and a laptop on its <a href="#power">performance power profile</a>.`
+  : `<strong>Close to tt++, but not level.${MUD.head}</strong> Even at its best, in Firefox with <a href="#instant">${INSTANT}</a> on the performance power profile, ${PRODUCT} is behind tt++ in some of what we measured (below).`;
+const Cap = (t) => t.replace(/^((?:<[^>]+>)*)([a-z])/, (_, tags, ch) => tags + ch.toUpperCase());
+const sceneWords = { u: 'text the game sends by itself', c: 'the reply to your own command' };
+/** One scene against tt++: the typical reply and the slowest tenth, each with its verdict. */
+const vsTtLine = (k, sc) => {
+  const v = verdict(k, `perf.tt.mm.${sc}`).v;
+  const med = v === 'level' ? `<span data-ref="cmp:${k}|perf.tt.mm.${sc}:median" data-verdict="level">no difference we could measure</span>` : versus(PRODUCT, k, 'tt++', `perf.tt.mm.${sc}`);
+  return `for ${sceneWords[sc]}, ${typ(k)} ms typical against tt++&#8217;s ${typ(`perf.tt.mm.${sc}`)} (${med}), and ${p90(k)} against ${p90(`perf.tt.mm.${sc}`)} ms in the slowest tenth (${versus(PRODUCT, k, 'tt++', `perf.tt.mm.${sc}`, { which: 'slowTenth' }).replace(/in the slowest tenth /, '')})`;
+};
+const bestLine = (where) => SC.map((sc) => vsTtLine(`perf.ffi.${where}.${sc}`, sc)).join('; ');
+
+// Calm weather for instant paint (r9 F4): the typical reply and the slowest tenth against the weather off.
+/** A change from one state to another in words: "unchanged", "about 0.5 ms later", "no later" (never "sooner": r9 F6). */
+const stateWords = (on, off, which = 'median') => {
+  const d = M(on)[which] - M(off)[which];
+  return span(`delta:${on}|${off}:${which}`, d >= 0.25 ? `about ${gapWords(d)} ms later` : d <= -0.25 ? 'no later' : 'unchanged');
+};
+const ffiSky = M('perf.ffi.on.u').sky;
+const stillFree = SC.every((sc) => verdict(`perf.ffi.day.${sc}`, `perf.ffi.off.${sc}`).v === 'level' && verdict(`perf.ffi.day.${sc}`, `perf.ffi.off.${sc}`, 'slowTenth').v === 'level');
+const ttLevelTail = verdict('perf.ffi.on.u', 'perf.tt.mm.u', 'slowTenth').v === 'level';
+const wxLine = `<li><strong>With calm weather</strong> (${M('perf.ffi.on.u').sky === M('perf.ffi.on.c').sky ? `${SKY_NAME[ffiSky]}, the costliest of the three calm skies we measured` : 'the costliest of the three calm skies we measured'}): the typical reply is ${stateWords('perf.ffi.on.u', 'perf.ffi.off.u')} for text on its own (${typ('perf.ffi.on.u')} against ${typ('perf.ffi.off.u')} ms) and ${stateWords('perf.ffi.on.c', 'perf.ffi.off.c')} after a typed command (${typ('perf.ffi.on.c')} against ${typ('perf.ffi.off.c')}); the slowest tenth is ${stateWords('perf.ffi.on.u', 'perf.ffi.off.u', 'slowTenth')} (${p90('perf.ffi.on.u')} against ${p90('perf.ffi.off.u')})${ttLevelTail ? `, level with tt++&#8217;s ${p90('perf.tt.mm.u')}` : ''}.${stillFree && ffiSky !== 'day' ? ` A still day costs nothing (${typ('perf.ffi.day.u')} / ${p90('perf.ffi.day.u')}).` : ''}</li>`;
+
+const says1 = `${ttOK ? `${PRODUCT} in Firefox with ${INSTANT} is level with tt++ through MMapper in the typical reply${steadier ? ' and steadier in the slowest tenth' : ''}.` : `${PRODUCT} at its best is close to tt++ through MMapper, not level.`}${mudOK ? '' : ` Mudlet through MMapper is ${mudFastest ? 'the fastest of all' : 'faster'}.`} Firefox as installed and Chromium are slower, most of all for the reply to your own command.`;
+if (anyAhead) problems.push('says1 says "level with tt++" but a verdict is "ahead": reword');
 assume('chart 1: Firefox as installed is slower for the reply to your own command', 'perf.ff.off.c', 'perf.ffi.off.c', ['behind']);
 assume('chart 1: Chromium is slower for the reply to your own command', 'perf.cr.off.c', 'perf.ffi.off.c', ['behind']);
-if (!mudOK) for (const sc of ['u', 'c']) assume('Mudlet is faster than MUME Cockpit at its best', `perf.mud.mm.${sc}`, `perf.ffi.off.${sc}`, ['ahead']);
 
 // What the performance profile gains, balanced minus performance, typical reply, ms.
 const gainOf = (k) => M(`bal.${k}`).median - M(`perf.${k}`).median;
 if (!(gainOf('ffi.off.u') > gainOf('tt.mm.u') && gainOf('ffi.off.u') > gainOf('mud.mm.u'))) problems.push('the prose says balanced costs the browser more than the desktop clients: no longer so');
+// Balanced (r9 F4): how far each browser is behind both terminals, text on its own, weather off.
+const balGap = (w) => { const ds = ['tt.mm', 'mud.mm'].map((t) => { assume(`balanced: ${w} behind ${t}`, `bal.${w}.off.u`, `bal.${t}.u`, ['behind']); return M(`bal.${w}.off.u`).median - M(`bal.${t}.u`).median; }); return span(`balGap:${w}`, whole(lohi(ds))); };
 const notLine = [
   `<li><strong>Firefox as installed</strong> (no setting changed): for text the game sends by itself ${typ('perf.ff.off.u')} ms against tt++&#8217;s ${typ('perf.tt.mm.u')} (${versus(PRODUCT, 'perf.ff.off.u', 'tt++', 'perf.tt.mm.u')}), but the reply to your own command is about ${behindBy('perf.ff.off.c', 'perf.tt.mm.c')} ms behind tt++ (${typ('perf.ff.off.c')} ms against ${typ('perf.tt.mm.c')}). By our reading Firefox waits for the screen&#8217;s next refresh after your key press; ${INSTANT} takes that wait away.</li>`,
   `<li><strong>Chromium:</strong> for text the game sends by itself ${typ('perf.cr.off.u')} ms (${versus(PRODUCT, 'perf.cr.off.u', 'tt++', 'perf.tt.mm.u')}); the reply to your command is about ${behindBy('perf.cr.off.c', 'perf.tt.mm.c')} ms behind tt++ (${typ('perf.cr.off.c')} ms against ${typ('perf.tt.mm.c')}). We know no setting for it that we can recommend.</li>`,
-  `<li><strong>On the laptop&#8217;s default balanced power profile</strong> every client is slower, and ${PRODUCT} more than the desktop clients: even with ${INSTANT}, text on its own is about ${behindBy('bal.ffi.off.u', 'bal.tt.mm.u')} ms behind tt++ (${typ('bal.ffi.off.u')} ms against ${typ('bal.tt.mm.u')}).</li>`,
+  `<li><strong>On the laptop&#8217;s default balanced power profile</strong> every browser is behind both terminals for text on its own: Firefox with ${INSTANT} about ${balGap('ffi')} ms (${typ('bal.ffi.off.u')} against tt++&#8217;s ${typ('bal.tt.mm.u')} and Mudlet&#8217;s ${typ('bal.mud.mm.u')}), Firefox as installed about ${balGap('ff')}, Chromium about ${balGap('cr')}.</li>`,
 ];
-const wxLine = `<li><strong>With the weather effects on</strong> (the slowest of the three skies we ran): ${bestLine('on')}.</li>`;
 
 const answer = `<section class="answer" aria-label="The short answer">
 <p><strong>Is a browser client fast enough?</strong> ${headline}</p>
-<p><strong>${ttOK ? 'Where it is as fast as tt++' : 'At its best'}.</strong></p>
+<p><strong>${ttOK ? 'Where it is as fast as tt++' : 'At its best'}.</strong> On the performance profile, against tt++ through MMapper, whose own typical reply moves by ${ttSpreadS} ms from run to run:</p>
 <ul>
 <li><strong>At its best</strong> (Firefox with ${INSTANT}, the weather effects off): ${bestLine('off')}.</li>
 ${wxOK ? wxLine : ''}
@@ -468,10 +508,12 @@ const quietNote = F('quiet.fixed') ? '' : ` Two things on the page can keep it d
 
 const weatherSection = (() => {
   const off = (w, sc) => `perf.${w}.off.${sc}`, on = (w, sc) => `perf.${w}.on.${sc}`;
-  const cost = (a, b) => { const { v, diff } = verdict(a, b); return `<span data-ref="cmp:${a}|${b}:median" data-verdict="${v}">${v === 'behind' ? `about ${gapWords(diff)} ms later` : v === 'level' ? 'no difference we could measure' : 'no later; it read a little sooner, which we do not count as a gain'}</span>`; };
-  const item = (w, name) => `<li><strong>${name}:</strong> with the slowest sky, text on its own ${typ(on(w, 'u'))} ms against ${typ(off(w, 'u'))} with the weather off (${cost(on(w, 'u'), off(w, 'u'))}); the reply to your command ${typ(on(w, 'c'))} against ${typ(off(w, 'c'))} (${cost(on(w, 'c'), off(w, 'c'))}). The processor drew ${watts(on(w, 'u'))} W against ${watts(off(w, 'u'))} W.</li>`;
+  const scene = (w, sc, what) => `${what} (${SKY_NAME[M(on(w, sc)).sky]}) ${typ(on(w, sc))} ms typical against ${typ(off(w, sc))} with the weather off (${stateWords(on(w, sc), off(w, sc))}), ${p90(on(w, sc))} against ${p90(off(w, sc))} in the slowest tenth (${stateWords(on(w, sc), off(w, sc), 'slowTenth')})`;
+  // "costs nothing" only where neither scene is later by the rule, in the typical reply or the slowest tenth (r9 F6).
+  const free = (w) => SC.every((sc) => ['level', 'ahead'].includes(verdict(on(w, sc), off(w, sc)).v) && ['level', 'ahead'].includes(verdict(on(w, sc), off(w, sc), 'slowTenth').v));
+  const item = (w, name) => `<li><strong>${name}:</strong> ${free(w) ? `the calm weather costs nothing we could measure. ${Cap(scene(w, 'u', 'text on its own'))}` : scene(w, 'u', 'text on its own')}; ${scene(w, 'c', 'the reply to your command')}. The processor drew ${watts(on(w, 'u'))} W against ${watts(off(w, 'u'))} W.</li>`;
   return `<h2 id="weather">The weather and the balloons</h2>
-<p>The weather effects are on when you first open ${PRODUCT}. We ran three common skies: a still day, a night and a cloudy day. The chart&#8217;s &#8220;weather on&#8221; is the slowest of the three for each row; the tables have each sky.</p>
+<p>The weather effects are on when you first open ${PRODUCT}. We ran three calm skies: a still day, a night and a cloudy day, without birds; no rain or snow. The chart&#8217;s &#8220;calm weather&#8221; is, for each row and bar, the sky with the slowest tenth; the tables have each sky. For each browser, the slowest sky against the weather off:</p>
 <ul>
 ${item('ffi', `Firefox with ${INSTANT}`)}
 ${item('ff', 'Firefox as installed')}
@@ -661,13 +703,13 @@ ${weatherSection}
 
 <h2 id="power">The power profile</h2>
 <p>A laptop&#8217;s power profile decides how quickly its processor wakes up. Our laptop starts on <em>balanced</em>, as most do. Every figure above is on <em>performance</em>; here is the same chart on balanced, on the same scale.</p>
-${figure(CHARTS[1], `On balanced every client is later, and the browsers more than tt++ and Mudlet: ${versus(`${PRODUCT} in Firefox with ${INSTANT}`, 'bal.ffi.off.u', 'tt++', 'bal.tt.mm.u')} for text on its own.`, { notes: false })}
+${figure(CHARTS[1], `On balanced every client is later, and the browsers more than tt++ and Mudlet: Firefox with ${INSTANT} is about ${span('balGap2:ffi', whole(lohi(['tt.mm', 'mud.mm'].map((t) => M('bal.ffi.off.u').median - M(`bal.${t}.u`).median))))} ms behind both for text on its own.`, { notes: false })}
 <p>What performance costs: while text came, the processor drew ${extraW('ffi.off.u')} W more in Firefox with ${INSTANT}, ${extraW('ff.off.u')} W more as installed, ${extraW('cr.off.u')} W more in Chromium and ${extraW('tt.mm.u')} W more for tt++ through MMapper (weather off, text on its own). Another laptop may gain less, or nothing.</p>
 ${fullTable('bal')}
 
 <h2 id="how">How we measured</h2>
 <p>A small server on the same laptop stood in for the game and sent each client the same text, again and again. For <em>text on its own</em> it sent a few lines of game text (vitals and a room) by itself; for <em>your command</em> a tool typed a command into the client, and the server answered ${fact('replyDelay')} ms later. We timed each reply from the moment the server sent it to the moment the client handed its finished picture, with the new text in it, to the system (the Wayland compositor), which shows it at the screen&#8217;s next refresh. ${span('meta:sendsPerRun', `${F('sends')}`)} replies a run, the first not counted; the typical reply is the middle one of a run, and the slowest tenth the time that one reply in ten took longer than; each figure on the chart is the mean of ${span('meta:runsPerRow', `${runsN()}`)} runs, one in each round, every client and state shuffled within a round. Mains power, the machine at rest, nothing else open. ${metaNum('runs')} runs in all.</p>
-<p>tt++ ${fact('ver.tt')} ran in kitty ${fact('ver.kitty')}, Mudlet ${fact('ver.mudlet')} with a new profile, both through MMapper ${fact('ver.mmapper')} with its window hidden, which is its best case; tt++ also connected directly. ${PRODUCT} ran in Firefox ${fact('ver.firefox')} and Chromium ${fact('ver.chromium')}, each in a new browser profile, a production build.</p>
+<p>tt++ ${fact('ver.tt')} ran in kitty ${fact('ver.kitty')}, Mudlet ${fact('ver.mudlet')} with a new profile, both through MMapper ${fact('ver.mmapper')} with its window hidden, which is its best case; tt++ also connected directly. Mudlet runs as an ${span('name:x11', 'X11')} program; what is timed is the picture its Xwayland hands to the desktop, the same point as for the other clients. ${PRODUCT} ran in Firefox ${fact('ver.firefox')} and Chromium ${fact('ver.chromium')}, each in a new browser profile, a production build.</p>
 <p><strong>When we call two figures level.</strong> We say that one client is ahead of another only where every run of the one was faster than every run of the other and the typical times differ by half a millisecond or more. Otherwise we say there is no difference we could measure.</p>
 
 <h2 id="limits">What we did not measure</h2>
@@ -713,14 +755,18 @@ const ABOUT_SIZE = drawChart(CHARTS[0], 'about');
 /** What the slowest sky costs each browser, the worse of the two scenes, in About's words. */
 function wxCost() {
   const one = (w) => {
-    const worst = ['u', 'c'].map((sc) => ({ sc, ...verdict(`perf.${w}.on.${sc}`, `perf.${w}.off.${sc}`) })).sort((a, b) => b.diff - a.diff)[0];
-    return worst.v === 'behind' ? `about ${half(worst.diff)} ms` : 'nothing we could measure';
+    const worst = (which) => Math.max(...SC.map((sc) => M(`perf.${w}.on.${sc}`)[which] - M(`perf.${w}.off.${sc}`)[which]));
+    const med = worst('median'), tail = worst('slowTenth');
+    const words = (d) => (d >= 0.25 ? `${half(d)}` : null);
+    if (!words(med) && !words(tail)) return 'nothing we could measure';
+    return `${words(med) ? `about ${words(med)} ms` : 'nothing'} in the typical reply${words(tail) ? ` and about ${words(tail)} ms in the slowest tenth` : ''}`;
   };
-  return `With the slowest of the skies we ran, the weather effects cost Firefox with instant paint ${one('ffi')}, Firefox as installed ${one('ff')} and Chromium ${one('cr')}.`;
+  return `Calm weather (a still day, a night, a cloudy day) cost Firefox with instant paint ${one('ffi')}, Firefox as installed ${one('ff')} and Chromium ${one('cr')}.`;
 }
+const r0 = (k, which) => `${Math.round(M(k)[which])}`;
 const aboutHead = ttOK
-  ? `On a laptop on its performance power profile, ${PRODUCT} in Firefox with instant paint shows the game's text as fast as tt++ through MMapper${anyAhead ? ', in places faster' : ''}${mudOK ? ', and as fast as Mudlet' : ''}: about ${w0('perf.ffi.off.u')} ms for text the game sends by itself and ${w0('perf.ffi.off.c')} for the reply to your own command, against ${w0('perf.tt.mm.u')} and ${w0('perf.tt.mm.c')} in tt++.${mudOK ? '' : ` Mudlet through MMapper was ${mudFastest ? 'the fastest of all' : 'faster'}, about ${w0('perf.mud.mm.u')} and ${w0('perf.mud.mm.c')} ms.`}`
-  : `On a laptop on its performance power profile, ${PRODUCT} in Firefox with instant paint is close to tt++ through MMapper, but not level: about ${w0('perf.ffi.off.u')} ms for text the game sends by itself and ${w0('perf.ffi.off.c')} for the reply to your own command, against ${w0('perf.tt.mm.u')} and ${w0('perf.tt.mm.c')} in tt++ and ${w0('perf.mud.mm.u')} and ${w0('perf.mud.mm.c')} in Mudlet.`;
+  ? `On a laptop on its performance power profile, ${PRODUCT} in Firefox with instant paint shows the game's text as fast as tt++ through MMapper${steadier ? ', and steadier' : ''}: about ${r0('perf.ffi.off.u', 'median')} ms typical for text the game sends by itself and ${r0('perf.ffi.off.c', 'median')} for the reply to your own command, against ${r0('perf.tt.mm.u', 'median')} and ${r0('perf.tt.mm.c', 'median')} in tt++, inside tt++'s own run-to-run spread; one reply in ten took longer than ${f1(M('perf.ffi.off.u').slowTenth)} ms, against ${f1(M('perf.tt.mm.u').slowTenth)} in tt++.${mudOK ? ' Mudlet is level with both.' : ` Mudlet through MMapper was ${mudFastest ? 'the fastest of all' : 'faster'}, about ${r0('perf.mud.mm.u', 'median')} ms.`}`
+  : `On a laptop on its performance power profile, ${PRODUCT} in Firefox with instant paint is close to tt++ through MMapper, but not level: about ${r0('perf.ffi.off.u', 'median')} ms for text the game sends by itself and ${r0('perf.ffi.off.c', 'median')} for the reply to your own command, against ${r0('perf.tt.mm.u', 'median')} and ${r0('perf.tt.mm.c', 'median')} in tt++ and ${r0('perf.mud.mm.u', 'median')} and ${r0('perf.mud.mm.c', 'median')} in Mudlet.`;
 const ABOUT = `RESPONSE TIME
 ${aboutHead} Firefox as installed and Chromium are slower, most of all for the reply to your command (about ${w0('perf.ff.off.c')} and ${w0('perf.cr.off.c')} ms), and so is every client on the laptop's default balanced profile. Measured on one Linux laptop, the network left out. The report, with how we measured and every figure: latency.html
 [figure latency/chart-about.svg ${ABOUT_SIZE.W}x${ABOUT_SIZE.H}] ${describe(CHARTS[0])}

@@ -86,7 +86,7 @@ describe('aboutSections', () => {
     expect(fig.figure.w).toBeGreaterThan(0);
     expect(fig.figure.h).toBeGreaterThan(fig.figure.w);
     // The words say what the chart shows: every row, both scenes.
-    for (const row of ['tt++ through MMapper', 'Mudlet through MMapper', 'Firefox, instant paint · weather off', 'Chromium · weather on'])
+    for (const row of ['tt++ through MMapper', 'Mudlet through MMapper', 'Firefox, instant paint · weather off', 'Chromium · calm weather'])
       expect(fig.figure.alt).toContain(row);
     expect(fig.figure.alt).toMatch(/text on its own .* your command/);
     // "Instant paint" is the owner's name for layout.frame_rate 0, never "the setting".

@@ -125,22 +125,31 @@ stages got there (stage 97 goal 5).
   and `transfer-r6.mjs` are the stage 93–95 report's and are no longer read.
 - **The owner's chart first**: the `performance` profile; tt++ and Mudlet
   through MMapper, MUME Cockpit in Firefox with instant paint, Firefox as
-  installed and Chromium, each with the weather off and on (the slowest of
-  a still day, a night and a cloudy day per row and scene); two bars a row
-  (text on its own solid, the reply to a command pale), each to the
-  typical reply with a thin line on to the slowest tenth; fastest first by
-  the mean of the two; MUME Cockpit's rows on a tinted band. Its footnotes:
-  instant paint, weather on, power, method. The same chart on `balanced`
-  in the power section, on the same scale.
+  installed and Chromium, each with the weather off and with calm weather;
+  two bars a row (text on its own solid, the reply to a command pale), each
+  to the typical reply with a thin line on to the slowest tenth; fastest
+  first by the mean of the two; MUME Cockpit's rows on a tinted band. Its
+  footnotes: instant paint, calm weather, power, method. The same chart on
+  `balanced` in the power section, on the same scale.
+- **Calm weather** (review r9 F3): of a still day, a night and a cloudy
+  day (no rain, snow or birds measured), the sky with the slowest tenth for
+  each row and bar, named beside its figures. A sky that reads faster than
+  the weather off is "no later" / "costs nothing", never "faster" (r9 F6).
 - **"Instant paint"** is the page's name for `layout.frame_rate` 0, never
   "the setting" (the build refuses "with the setting").
-- **The rule of claims** is now the page's own (the review's comparison
-  file is gone): one figure is ahead of or behind another only when every
-  run of the one is on the same side of every run of the other and the
-  means differ by 0.5 ms or more; otherwise "no difference we could
-  measure". The short answer's headline and which list ("as fast" / "not")
-  a line goes in are chosen from these verdicts; sentences that state a
-  direction in their own words are checked (`assume`, `behindBy`).
+- **The rule of claims** is now the page's own (review r9 F4): one figure
+  is ahead of or behind another only when every run of the one is on the
+  same side of every run of the other and the means differ by at least
+  1 ms and by more than either side's own run-to-run spread (tt++'s is
+  about 1 ms, its tick); otherwise "no difference we could measure". The
+  typical reply and the slowest tenth are judged separately. The short
+  answer's headline and which list ("as fast" / "not") a line goes in are
+  chosen from these verdicts; Mudlet's sentences are chosen in one place.
+  Sentences that state a direction in their own words are checked
+  (`assume`, `behindBy`).
+- **Corrections** a method review makes to a run's figure go in
+  `facts-97.json` (`corrections`), applied by the adapter, which builds the
+  cells from the runs (r9 F2: Mudlet's `balanced` typed run by its text).
 - **About** shows a small copy of the chart (`public/latency/chart-about.svg`,
   built with the page) through a new block of its text format,
   `[figure <file>.svg <w>x<h>] <alt>`, rendered as an `<img>` with its
