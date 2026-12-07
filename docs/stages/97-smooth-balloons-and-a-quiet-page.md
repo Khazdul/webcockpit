@@ -758,4 +758,51 @@ Client CPU per run is in the JSON (`balanced`: instant paint 12–15 % off,
 
 ## Test guide (owner)
 
+What changed on `main` (nothing released, nothing published; restart
+the 5173 dev server first, it keeps the version it was started with):
+
+1. **Chromium at night** (ADR 0195 addendum): a drifting night is drawn on
+   the placeholders again in Chromium. Nothing should look different. Text
+   at night: slow tenth back from 24–27 to 18–19 ms (M39). Firefox is
+   unchanged (the page path, as stage 96).
+2. **The report** (`/latency.html`) and **About → Response time**,
+   rewritten for the finished cockpit from tonight's final series (M41),
+   reviewed (r9). Read them as a player would; the main chart comes first
+   (`img/97-report-top.png`, `img/97-report-phone.png`, `img/97-about.png`).
+   What it says, in short: on the `performance` profile, Firefox with
+   instant paint is **level with tt++ through MMapper** in the typical
+   reply (6.2 against 6.7 ms) and about **3 ms steadier in the slow
+   tenth** (7.3 against 10.5); **Mudlet through MMapper is faster than
+   both** (4.5 / 5.1); on `balanced` every browser is 3–4 ms behind the
+   terminals. Nothing is published: you decide.
+
+Feedback wanted:
+
+- **The report and About:** tone, the main chart (the label "Firefox,
+  instant paint", the order, the footnotes), and whether to publish. On a
+  phone the chart's text is about 10 px.
+- **The balloons under instant paint, on battery** (lead 1, not
+  decided): unplug, let a balloon fly in your instant-paint Firefox, and
+  read `<html data-wc-balloon-clock>` in the inspector. 'frames' means the
+  compositor flight (as before stage 96) is in use, and the choppiness is
+  the battery's, not the timer's. 'timer' means the timer is in use:
+  then say whether it looks worse than default Firefox. On mains the timer
+  measured a little less even than the compositor flight (12–18 % against
+  under 1 % uneven pictures) for about 35 W saved; you saw it as smooth.
+  Your choice: keep the saving (now) or turn the timer off.
+- **Optional proposals (not built, M40):** under instant paint two
+  playing states burn about 45 W, as the balloons did: a **pulsing spell
+  timer** (its last 20 s with the "pulse" signal, or all the time with
+  the time text off) and **group-mates' bars sliding in a fight**.
+  - Pulse stepped by a 20 Hz timer: 48.6 → 4.2 W, text unchanged. Opacity
+    steps up to 0.086; probably invisible, not seen by eye (30 Hz the
+    fallback).
+  - Group bars stepped at 20 Hz: 46.7 → 6.3 W; the 0.4 s slide in 8 steps
+    may look a little coarser. (Dropping the slide: 3.3 W, but a jump:
+    visible.)
+  - In default Firefox the pulse also holds the text: 12 → 29–31 ms while
+    a timer pulses; stepped 24.5–26.
+  - Moving pictures cannot be shown as stills; say if you want a trial
+    build on 5173 to look at.
+
 ## Feedback
