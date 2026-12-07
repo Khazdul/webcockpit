@@ -145,6 +145,46 @@ until goal 3 and goal 2 are done; the cleanup comes last.
 
 ## Trial log
 
+### Session plan, 2026-12-07 19:55 (unattended night)
+
+Machine at start: mains (`Charging`), profile `balanced`, governor
+`powersave`, `LockedHint=no`, no Firefox or Chromium running, Hyprland
+idle 0.6 % on the empty workspace 9 (7–13 % on workspace 10 with this
+session's terminal printing: the terminal, not a pile-up), `/tmp` 41 %,
+the owner's 5173 untouched. Nothing measures in parallel; preparation
+may.
+
+1. **Preparation, in parallel (no measurement running):**
+   (a) the start page under instant paint: an inventory of what moves
+   there (sky worker, page path, placeholders, banner stars' 12 Hz
+   timer, CSS), bench states for it on `trial/99`;
+   (b) stepping in every browser built properly on `feat/99-step-all`
+   (the `q-all` paths of `trial/98q` as the default, unit tests, ADR
+   0198 draft; whether the quiet page still needs its asap test), code
+   review r13;
+   (c) the balloon options on `trial/99b` as flags (60 Hz locked to the
+   screen's cadence, 30 Hz, the rig still at 60 Hz, the compositor
+   flight with a cap if one exists), and why the 60 Hz timer is uneven.
+2. **Series, one at a time, the machine at rest, in the goals' order:**
+   M48 the start page (`balanced` and `performance`, instant paint
+   against default Firefox; cause, then a fix if invisible); M49 the
+   balloon options with the fixed-box recorder (watts, uneven pictures,
+   the text; clips and stills for the owner); M50 the cause of
+   Chromium's hold and default Firefox's 25 ms (traces, not only
+   timings); M51 the final series of stepping everywhere (two builds,
+   `balanced` and `performance`, default Firefox at least six runs a
+   side, heavy text with a pulse); M52 below 20 ms (what M50's cause
+   suggests); M53 the inventory of other continuous animations in vsync
+   browsers.
+3. **Reviews** (r14 method for M48/M51, r15 for M52 and the report),
+   read-only, beside the next series. Build and merge what passes (ADR,
+   unit, e2e).
+4. **Report and About regenerated** (About → Response time short, no
+   chart; the main chart first in the report), reviewed.
+5. **Cleanup** of the stage 93–98 worktrees and branches (each reviewed
+   first; anything worth keeping to `main`), listed here.
+6. Full e2e at 5 workers alone, test guide, session log.
+
 ## Test guide (owner)
 
 ## Feedback
