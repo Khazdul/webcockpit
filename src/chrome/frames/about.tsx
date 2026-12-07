@@ -15,7 +15,9 @@
 // tab; game commands (#help, ?safe, help newbie, who ranger, ...) are set in
 // the terminal font, and so are the names of the Firefox setting in "Response
 // time" (stage 92, ADR 0189), whose report is the site's own static page
-// latency.html. The text was cut down for newcomers on 2026-11-08 (ADR
+// latency.html. A `[figure <file> <w>x<h>] <alt>` line is a picture of the
+// site's own (Response time's small chart, built with the report: stage 97).
+// The text was cut down for newcomers on 2026-11-08 (ADR
 // 0132 addendum): Getting started is about starting MUME. Reviewed on 2026-11-19
 // against 0.21.0 (accounts, share links, the Community). The intro links
 // the demo video (2026-11-20).
@@ -94,12 +96,11 @@ PvP is what sets MUME apart: towers and terrain to take, deep skill and spell sy
 WebCockpit is made for that. Keystrokes go to the game at once, macros and actions fire without delay, and the panes show what matters in a fight: your vitals, spell and debuff timers, your group, the channels and the map.
 
 RESPONSE TIME
-We measured how long MUME Cockpit takes from the game's text reaching the computer to the text being in its picture, beside tt++ in the kitty terminal and Mudlet, both through MMapper with its window hidden. One Linux laptop with nothing else running, on its balanced power profile, the network left out, the weather effects off. tt++ was ahead in every scene. Plain text that arrives on its own, such as a fight round: about 12 ms in Firefox and 14 to 15 in Chromium, against 8 to 9 in tt++ and 9 in Mudlet. A room that arrives on its own: about 12 to 13 ms in Firefox, 10 to 11 in tt++ and 12 to 13 in Mudlet. The work differs: MMapper reads the room for the terminals, MUME Cockpit moves its own map. The reply to your own command is where a browser is furthest behind: about 25 to 27 ms in Firefox and 22 to 23 in Chromium, against 8 to 9 in tt++ and 9 in Mudlet. One screen refresh is 17 ms.
-
-Three things help, in this order. The charts, the steps, the cautions and how we measured: latency.html
-  Laptop          Set the power profile to performance while you play (on Linux: powerprofilesctl set performance). On our laptop Firefox then handed over plain text that arrives on its own after about 6 ms instead of 12, with no difference we could measure from tt++ connected directly in the same profile. The reply to your own command gained less (about 21 ms instead of 25 to 26). Only plain text with the weather off was measured that way, on one laptop, two runs each.
-  Firefox         One setting brings the reply to your own command down to about 14 to 15 ms: in about:config, set layout.frame_rate to 0. On the performance profile it is still worth having: about 6 ms with it instead of 21. It applies to every site in that Firefox and is easy to undo.
-  Weather         The weather effects are on when you first open MUME Cockpit. Under a still sky (a settled clear day) text that arrives on its own took about 14 to 17 ms with them in Firefox as installed instead of 11 to 13, which is about 5.5 to 9.5 ms behind tt++; under a sky that moves, as birds, night, clouds and rain do, about 17 to 19 ms when it moves part of the time and 19 to 21 when it moves all the time. With the Firefox setting a still sky cost nothing we could measure (about 12 ms). In Chromium a still sky costs about 1 ms more than in the version before. Settings turns them off, which also saves power.
+On a laptop on its performance power profile, MUME Cockpit in Firefox with instant paint shows the game's text as fast as tt++ and Mudlet through MMapper, and in places faster: about 6 ms for text the game sends by itself and 6 for the reply to your own command, against 7 and 6 in tt++. Firefox as installed and Chromium are slower, most of all for the reply to your command (about 22 and 12 ms), and so is every client on the laptop's default balanced profile. Measured on one Linux laptop, the network left out. The report, with how we measured and every figure: latency.html
+[figure latency/chart-about.svg 440x840] Performance power profile, fastest first. Firefox, instant paint · weather off: text on its own 6.1 ms typical, 7.4 slowest tenth; your command 6.2, 6.9. tt++ through MMapper: text on its own 6.9 ms typical, 10.6 slowest tenth; your command 6.3, 10.4. Firefox, instant paint · weather on: text on its own 7.6 ms typical, 10.1 slowest tenth (a cloudy day); your command 7.0, 9.7 (a cloudy day). Mudlet through MMapper: text on its own 7.8 ms typical, 10.3 slowest tenth; your command 8.2, 11.3. Chromium · weather off: text on its own 8.6 ms typical, 12.0 slowest tenth; your command 11.8, 17.8. Chromium · weather on: text on its own 9.6 ms typical, 13.5 slowest tenth (a cloudy day); your command 12.7, 19.0 (a night). Firefox as installed · weather off: text on its own 6.0 ms typical, 7.0 slowest tenth; your command 21.6, 31.9. Firefox as installed · weather on: text on its own 14.2 ms typical, 22.1 slowest tenth (a night); your command 19.7, 29.7 (a night).
+  Laptop          Set the power profile to performance while you play (on Linux: powerprofilesctl set performance).
+  Firefox         Instant paint: in about:config, set layout.frame_rate to 0, then restart Firefox. Firefox then shows a new picture as soon as it is ready instead of waiting for the screen's next refresh. It applies to every site in that Firefox and costs power while something on the page moves; easy to undo.
+  Weather         With the slowest of the skies we ran, the weather effects cost Firefox with instant paint about 1.5 ms, Firefox as installed about 8 ms and Chromium about 1 ms. Settings turns them off, which also saves power. Balloons are off unless you turn them on.
   Chromium        Chrome and Edge are built on it but were not measured. We know no setting for it that we can recommend.
 WHAT IS INSIDE
   Panes           Small windows around the game text: your character, your spell timers, your group, your chats and channels, the map, and the live statistics of your run. Panes in the menu bar turns them on and off. Drag one to dock it on any side, or let it float. Character is a card with your vitals, bonuses, buffs and debuffs; to fill it the client now and then sends MUME a hidden info, which the card's gear can turn off.
@@ -143,8 +144,8 @@ Source code: github.com/Khazdul/webcockpit. Licence text: LICENSE.txt. Third-par
 
 // ------------------------------------------------------------ the text as structure
 
-/** A block of a section: a paragraph, or a run of key/value rows. */
-export type AboutBlock = { p: string } | { kv: [key: string, text: string][] };
+/** A block of a section: a paragraph, a run of key/value rows, or a picture of the site's own (`src` under the base; its size). */
+export type AboutBlock = { p: string } | { kv: [key: string, text: string][] } | { figure: { src: string; alt: string; w: number; h: number } };
 
 export interface AboutSection {
   /** Stable id (the rail's table below; else from the heading). */
@@ -171,6 +172,7 @@ export const ABOUT_NAV: LeafNav = [
 
 const HEADING = /^[A-Z][A-Z —-]+$/;
 const KV = /^ {2}(\S+(?: \S+)*?) {2,}(.*)$/;
+const FIGURE = /^\[figure ([\w./-]+\.svg) (\d+)x(\d+)\] (.+)$/;
 
 /** A leaf's contents rail: each section's id, label and letter, found by how its heading starts. */
 export type LeafNav = readonly { id: string; head: string; nav: string; letter: string }[];
@@ -188,6 +190,11 @@ export function aboutSections(text: string, nav: LeafNav = ABOUT_NAV): AboutSect
       continue;
     }
     const s = out[out.length - 1]!;
+    const f = FIGURE.exec(raw);
+    if (f) {
+      s.blocks.push({ figure: { src: f[1]!, w: Number(f[2]), h: Number(f[3]), alt: f[4]! } });
+      continue;
+    }
     const m = raw.startsWith('  ') ? KV.exec(raw) : null;
     if (m) {
       const last = s.blocks[s.blocks.length - 1];
@@ -303,7 +310,11 @@ function Blocks(p: { blocks: AboutBlock[] }): VNode {
   return (
     <>
       {p.blocks.map((b, i) =>
-        'p' in b ? (
+        'figure' in b ? (
+          <figure key={i} class="wc-about-fig">
+            <img src={`${siteBase()}${b.figure.src}`} alt={b.figure.alt} width={b.figure.w} height={b.figure.h} loading="lazy" decoding="async" />
+          </figure>
+        ) : 'p' in b ? (
           <p key={i} class="wc-about-p">
             <Linked text={b.p} />
           </p>

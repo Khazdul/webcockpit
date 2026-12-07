@@ -183,8 +183,8 @@ test('links open in a new tab; the licence and the third-party notices are serve
     const res = await page.request.get(new URL((await a.getAttribute('href'))!, page.url()).href);
     expect(res.status()).toBe(200);
   }
-  // The latency report (stage 92; rewritten in stage 93, ADR 0192): a static page of the site's own, with no script, and its
-  // charts as PNG files beside it.
+  // The latency report (stage 92; rewritten in stages 93 and 97, ADR 0189): a static page of the site's own, with no script, and
+  // its two charts as PNG files beside it.
   const report = lookBox(page).locator('[data-sec="speed"] a[href$="/latency.html"]');
   await expect(report).toHaveCount(1);
   await expect(report).toHaveAttribute('target', '_blank');
@@ -194,13 +194,21 @@ test('links open in a new tab; the licence and the third-party notices are serve
   expect(reportHtml).toMatch(/<h1>How fast is MUME Cockpit\?<\/h1>/);
   expect(reportHtml).not.toMatch(/<script/i);
   const charts = [...reportHtml.matchAll(/href="(latency\/chart-[\w-]+\.png)"/g)].map((m) => m[1]!);
-  expect(charts).toHaveLength(5);
+  expect(charts).toEqual(['latency/chart-1-main.png', 'latency/chart-2-balanced.png']);
   for (const chart of charts) {
     const png = await page.request.get(new URL(chart, latency.url()).href);
     expect(png.status()).toBe(200);
     expect(png.headers()['content-type']).toBe('image/png');
   }
   await expect(lookBox(page).locator('[data-sec="speed"] .wc-about-cmd')).toHaveText(['powerprofilesctl set performance', 'about:config', 'layout.frame_rate']);
+  // Response time shows the report's main chart, small (stage 97): an SVG of the site's own that loads and is drawn.
+  const small = lookBox(page).locator('[data-sec="speed"] .wc-about-fig img');
+  await expect(small).toHaveCount(1);
+  await small.scrollIntoViewIfNeeded();
+  await expect.poll(() => small.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
+  const svg = await page.request.get(new URL((await small.getAttribute('src'))!, page.url()).href);
+  expect(svg.status()).toBe(200);
+  expect(svg.headers()['content-type']).toMatch(/^image\/svg\+xml/);
   // The notices link is the last line of Licence.
   const notices = lookBox(page).locator('[data-sec="licence"] a[href$="/THIRD_PARTY_NOTICES.md"]');
   await expect(notices).toHaveText('THIRD_PARTY_NOTICES.md');
