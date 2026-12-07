@@ -34,8 +34,11 @@ function logRuns(block) {
       continue;
     }
     if (!cur) continue;
-    const c = line.match(/cost idle\s+\d+ s: package ([\d.]+) W .*client CPU ([\d.]+) %\s+pictures ([\d.]+)\/s/);
-    if (c) cur.idle = { W: +c[1], cpu: +c[2], pics: +c[3] };
+    // (an idle phase of 0 s, the heavy state's, has no cost to read)
+    const c = line.match(/cost idle\s+(\d+) s: package ([\d.]+) W .*client CPU ([\d.]+) %\s+pictures ([\d.]+)\/s/);
+    if (c && +c[1] > 0) cur.idle = { W: +c[2], cpu: +c[3], pics: +c[4] };
+    const cs = line.match(/cost sends\s+(\d+) s: package ([\d.]+) W .*client CPU ([\d.]+) %\s+pictures ([\d.]+)\/s/);
+    if (cs) cur.sendsCost = { W: +cs[2], cpu: +cs[3], pics: +cs[4] };
     const v0 = !line.includes('verify(end)') && line.match(/ verify=(\{.*?\})  /);
     if (v0) try { cur.verify0 = JSON.parse(v0[1]); } catch { /* leave */ }
     const v = line.match(/^\s*verify\(end\)=(\{.*\})\s*$/);
@@ -114,7 +117,7 @@ for (const r of rows) {
   const t = r.text ?? {};
   console.log(
     `${r.block.padEnd(9)} r${r.round} ${r.client.padEnd(8)} ${r.state.padEnd(6)}`,
-    `| ${fx(r.idle?.W, 2, 6)} W ${fx(r.idle?.cpu, 1, 6)} % ${fx(r.idle?.pics, 1, 6)}/s`,
+    `| ${fx(r.idle?.W, 2, 6)} W ${fx(r.idle?.cpu, 1, 6)} % ${fx(r.idle?.pics, 1, 6)}/s (sends ${fx(r.sendsCost?.W, 2, 5)} W ${fx(r.sendsCost?.cpu, 0, 4)} %)`,
     `| wr ${fx(t.write)} W ${fx(t.W)} / ${fx(t.W90)} (${t.nW ?? '-'}) S3 ${fx(t.S)} / ${fx(t.S90)}`,
     `| clock ${q.quietClock ?? '-'} pulse ${st(q.pulse)} fills ${st(q.fills)} steps ${rate(r)} balClock ${r.verify?.balClock ?? '-'}`,
     r.invalid.length ? `| ${r.invalid.length} INVALID (${r.invalid.map((x) => x.replace('INVALID: ', '').slice(0, 50)).join('; ')})` : '',
@@ -181,7 +184,7 @@ for (const k of [...new Set(rows.map(key))].sort()) {
 
 // M51 summary per client and state: each side's run medians (min–max, the spread), their mean, and feat − main of the
 // means; rule W for Firefox, S3 for Chromium (M43b, r11 F3); r9: different only if |Δ| ≥ 1 ms and > either side's spread.
-console.log('\n# summary: idle W (min–max) | CPU % | text median: runs min–max (spread) mean | slow tenth: min–max mean | f − m (median, p90) and r9');
+console.log('\n# summary: idle W (min–max; heavy: the sends phase) | CPU % | text median: runs min–max (spread) mean | slow tenth: min–max mean | f − m (median, p90) and r9');
 const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
 const rng = (a, d = 1) => (a.length ? `${fx(Math.min(...a), d, 0)}–${fx(Math.max(...a), d, 0)}` : '-');
 for (const k of [...new Set(rows.map(key))].sort()) {
@@ -190,7 +193,8 @@ for (const k of [...new Set(rows.map(key))].sort()) {
   const side = (b) => {
     const rs = rows.filter((r) => key(r) === k && r.build === b);
     const m = rs.map((r) => pick(r)[0]).filter(Number.isFinite), p = rs.map((r) => pick(r)[1]).filter(Number.isFinite);
-    const W = rs.map((r) => r.idle?.W).filter((x) => Number.isFinite(x) && x > 0), C = rs.map((r) => r.idle?.cpu).filter(Number.isFinite);
+    // W and CPU at rest; for a state without an idle phase (heavy) the sends phase's
+    const W = rs.map((r) => (r.idle ?? r.sendsCost)?.W).filter((x) => Number.isFinite(x) && x > 0), C = rs.map((r) => (r.idle ?? r.sendsCost)?.cpu).filter(Number.isFinite);
     return { n: rs.length, m, p, W, C, mm: m.length ? mean(m) : NaN, pm: p.length ? mean(p) : NaN, sp: m.length ? Math.max(...m) - Math.min(...m) : NaN };
   };
   const a = side('m'), b = side('f');
