@@ -25,7 +25,17 @@
 // stars and particles, a 30 fps cap and the grain. Reduced motion (or
 // `?skyMotion=reduce`) gives a still sky repainted every two seconds;
 // `?skyFreeze` one still frame. Nothing runs while paused or hidden.
+//
+// Stage 99 (ADR 0199): where the browser gives animation frames as soon as
+// the last is done (Firefox's `layout.frame_rate` 0, the page's 'asap',
+// ADR 0196) the loop would step some 100 000 times a second. The loop
+// tells from its own frames' spacing (four intervals in a row under
+// ADR 0196's 3.5 ms) or from the page's answer, records 'asap' for the
+// page, and from then on steps on a drift-corrected timer at a 60 Hz
+// screen's rate (`ASAP_STEP_MS`): every layer's repaint pace (ms) is the
+// same as on a 60 Hz screen. Elsewhere it stays on animation frames.
 
+import { ASAP_TEST, frameRate, noteFrameRate } from '../../core/frame-rate';
 import { startEpoch, startGameMinutes } from '../clock';
 import { Bodies, type Parallax, type ShootAt, glowSprite } from './bodies';
 import { CLOUD_BAND, Clouds } from './clouds';
@@ -65,6 +75,8 @@ export interface StartSkyOptions {
 export interface StartSkyStats {
   quality: SkyQuality;
   mode: 'run' | 'still' | 'frozen';
+  /** What steps the loop: animation frames, or the timer where the page's frames come 'asap' (ADR 0199). */
+  clock: 'raf' | 'timer';
   frames: number;
   /** Our own work per painted frame: median, 95th percentile, max. */
   workP50: number;
@@ -123,6 +135,12 @@ const TIERS: Readonly<Record<SkyQuality, Tier>> = {
   low: { dpr: 0.75, cloudQ: 0.3, starMs: 64, cloudMs: 64, precipMs: 32, starK: 0.5, particleK: 0.5, minFrame: 30, grain: false },
 };
 const NEXT_DOWN: Readonly<Record<SkyQuality, SkyQuality | null>> = { high: 'medium', medium: 'low', low: null };
+
+/**
+ * The loop's step where the page's animation frames come 'asap' (ADR 0199),
+ * ms: a drift-corrected timer at a 60 Hz screen's rate.
+ */
+export const ASAP_STEP_MS = 1000 / 60;
 
 /** The calm rate (stage 42a, ADR 0127): least ms between repaints of every canvas behind a large box. */
 const CALM_MS = 32;
@@ -261,6 +279,14 @@ export function mountStartSky(host: HTMLElement, opts: StartSkyOptions = {}): St
   let pushed: SkyLook | null = null;
   let frame = 0;
   let raf = 0;
+  /** What steps the loop (ADR 0199): animation frames, or the timer once the page's frames are known 'asap'. */
+  let clock: StartSkyStats['clock'] = 'raf';
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  /** The timer's next due time (performance.now; NaN: count again from now). */
+  let next = NaN;
+  /** The last animation frame's time and the run of intervals under ADR 0196's bound since. */
+  let frameAt = NaN;
+  let fastRun = 0;
   let stillTimer: ReturnType<typeof setInterval> | null = null;
   let paused = false;
   let disposed = false;
@@ -405,10 +431,50 @@ export function mountStartSky(host: HTMLElement, opts: StartSkyOptions = {}): St
     frame++;
   }
 
+  /** The loop on the timer from now on (the page's frames come 'asap'). */
+  function toTimer(): void {
+    clock = 'timer';
+    next = NaN;
+    root.dataset['skyClock'] = clock;
+  }
+
+  /**
+   * An animation frame's spacing: four intervals in a row under 3.5 ms
+   * (ADR 0196's bound; no screen's refresh gives one) are 'asap', recorded
+   * for the page.
+   */
+  function sense(nowMs: number): void {
+    fastRun = nowMs - frameAt < ASAP_TEST.under ? fastRun + 1 : 0;
+    frameAt = nowMs;
+    if (fastRun < ASAP_TEST.fast) return;
+    noteFrameRate('asap', performance.now());
+    toTimer();
+  }
+
+  /** The loop's next step: an animation frame, or the timer's next due time k × ASAP_STEP_MS from its origin. */
+  function schedule(): void {
+    if (clock === 'raf' && frameRate() === 'asap') toTimer();
+    if (clock === 'raf') {
+      raf = requestAnimationFrame(tick);
+      return;
+    }
+    // drift-corrected (as the balloons' clock, ADR 0196): a step far behind (a stall, the first) counts again from now
+    const at = performance.now();
+    if (!(next > at - 4 * ASAP_STEP_MS)) next = at;
+    next += ASAP_STEP_MS;
+    timer = setTimeout(onTimer, Math.max(0, next - at));
+  }
+
+  function onTimer(): void {
+    timer = null;
+    tick(performance.now());
+  }
+
   function tick(nowMs: number): void {
     raf = 0;
     if (paused || disposed || doc.hidden) return;
-    raf = requestAnimationFrame(tick);
+    if (clock === 'raf') sense(nowMs);
+    schedule();
     const gap = nowMs - lastPaint;
     if (tier.minFrame && gap < tier.minFrame - 2) return;
     const t = (nowMs - t0) / 1000;
@@ -444,13 +510,14 @@ export function mountStartSky(host: HTMLElement, opts: StartSkyOptions = {}): St
 
   function statsText(): string {
     const s = stats();
-    return `sky ${s.quality} ${s.mode}  ${W}×${H}@${dpr}\nwork p50 ${s.workP50.toFixed(2)} p95 ${s.workP95.toFixed(2)} max ${s.workMax.toFixed(1)} ms\nframe p50 ${s.intervalP50.toFixed(1)} p95 ${s.intervalP95.toFixed(1)} ms\n${scene.period} ${scene.weather.state} h ${scene.hour.toFixed(2)} m ${scene.month}`;
+    return `sky ${s.quality} ${s.mode} ${s.clock}  ${W}×${H}@${dpr}\nwork p50 ${s.workP50.toFixed(2)} p95 ${s.workP95.toFixed(2)} max ${s.workMax.toFixed(1)} ms\nframe p50 ${s.intervalP50.toFixed(1)} p95 ${s.intervalP95.toFixed(1)} ms\n${scene.period} ${scene.weather.state} h ${scene.hour.toFixed(2)} m ${scene.month}`;
   }
 
   function stats(): StartSkyStats {
     return {
       quality,
       mode,
+      clock,
       frames: frame,
       workP50: pctile(work, 0.5),
       workP95: pctile(work, 0.95),
@@ -480,17 +547,22 @@ export function mountStartSky(host: HTMLElement, opts: StartSkyOptions = {}): St
       stillTimer ??= setInterval(paintStill, 2000);
       return;
     }
-    if (!raf) {
+    if (!raf && !timer) {
       lastT = (performance.now() - t0) / 1000;
       lastPaint = -Infinity;
       measure = { from: performance.now() + WARMUP_MS, work: [], gaps: [] };
-      raf = requestAnimationFrame(tick);
+      frameAt = NaN;
+      fastRun = 0;
+      next = NaN;
+      schedule();
     }
   }
 
   function stop(): void {
     if (raf) cancelAnimationFrame(raf);
     raf = 0;
+    if (timer) clearTimeout(timer);
+    timer = null;
     if (stillTimer) clearInterval(stillTimer);
     stillTimer = null;
   }
@@ -550,6 +622,7 @@ export function mountStartSky(host: HTMLElement, opts: StartSkyOptions = {}): St
     host.appendChild(root);
     root.dataset['skyQuality'] = quality;
     root.dataset['skyMode'] = mode;
+    root.dataset['skyClock'] = clock;
     size();
     // the gradients at once (before the first frame), so nothing flashes
     scene = skySceneAt(now(), { view: { w: W, h: H }, weather: forcedWeather });
