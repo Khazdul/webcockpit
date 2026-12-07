@@ -158,3 +158,27 @@ stages got there (stage 97 goal 5).
   tokens and the one link (`latency.html`) are unchanged.
 - **Two charts** as pictures to share (`chart-1-main.png`,
   `chart-2-balanced.png`); the five old ones are gone.
+
+## Addendum (stage 98, 2026-12-07): MUME Cockpit for the terminal, the loaded clients, the quiet page
+
+- **A second numbers file.** `review/r10-m42-numbers.json` (M42, written by
+  `m42-numbers.mjs` after review r10) is read by the same adapter; its runs
+  join under their own client names (`cockpit`, `firefox0 m42`, `tt++ m42`),
+  so they never mix with M41's cells.
+- **The main chart's new row**, "MUME Cockpit (tt++ + Lua + tmux) through
+  MMapper" (the owner's label), with footnote 3: kitty, panes idle, a second
+  series the same day, key-to-wire not included, and that series' Firefox
+  with instant paint as the link (the build fails if it stops reading level
+  with M41's). It takes tt++'s hue: a fourth hue fails the palette's
+  all-pairs floors on this surface. The prose calls it "MUME Cockpit for the
+  terminal", since the browser client carries the same name.
+- **Loaded tt++ and Mudlet** are not rows: the caption says, in r10's
+  words, that they read the same as bare, and the build fails if any M42
+  verdict (loaded tt++ against bare, loaded Mudlet against M41's bare) says
+  they differ, or if Cockpit's stops differing.
+- **The quiet page** (ADR 0197): r11's wording in the power section; the
+  stage 97 sentence ("looking at a fix") is gone and the build refuses
+  `quiet.fixed: false`. Chromium's text held one to three pictures while
+  anything animates (r11 F3) is in the Chromium line.
+- **"Level"** in "How we measured" now states the rule the build applies
+  (1 ms and more than either side's run spread), not "half a millisecond".

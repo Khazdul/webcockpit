@@ -120,7 +120,8 @@ and Hyprland's idle CPU.
 - [x] Quiet-page fixes: trial, final series, review, built (ADR, tests), merged (M43b, r11, 9ac7d15c)
 - [ ] Balloons: recorder fixed, trials measured, the 'asap' test made reliable; built if one holds
 - [ ] Further ideas (as time allows)
-- [ ] Report and About regenerated; reviewed
+- [x] Report and About regenerated (`feat/98-report`; screenshots `img/98-report-top.png`, `img/98-report-phone.png`, `img/98-about.png`)
+- [ ] Report and About reviewed (method reviewer)
 - [ ] Full e2e, test guide, session log
 
 ## Trial log
