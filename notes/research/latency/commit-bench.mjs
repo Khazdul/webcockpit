@@ -60,16 +60,6 @@
 //   (sanctuary 270 s, bless 480 s, armour 1100 s, shield 1560 s; src/timers/data/affects.ts), so the
 //   Character card shows four stones that count down through the run.
 // WC_ROOMTEXT=1 (kitty, tmux, mudlet, no MMapper): the same visible room text, plain: the direct control.
-// Loaded clients (stage 98, M42; all opt-in, nothing changes without them):
-// WC_GMCP_TCP=1 (with WC_MMAPPER and WC_GMCP=vitals): GMCP to MMapper as MUME sends it, once MMapper said DO GMCP:
-//   the login's Comm.Channel.List, Char.Name, Char.StatusVars, Char.Vitals, Group.Set a second after the connection,
-//   and Char.Vitals in each reply. MMapper passes it on to a client that asked for GMCP (Mudlet, a loaded tt++).
-// WC_TT_CONFIG=<file.tin> (kitty, tmux): tt++ reads it before the session is opened (a loaded profile).
-// WC_KITTY_CMD="<program> [args]" (kitty): kitty runs this instead of tt++ (the owner's Cockpit through a wrapper);
-//   it gets WC_CLIENT_PORT, the port the client must connect to.
-// WC_CPU_MARK=KEY=VALUE: the client CPU also counts the processes outside the client's tree with this in their
-//   environment (Cockpit: WC_COCKPIT_RUN=<its copy's HOME>, its tmux server and everything in it).
-// WC_MUDLET_XML=<profile.xml> (mudlet): the profile Mudlet loads (copied into the fresh home's profile as current/).
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -506,10 +496,10 @@ async function startClient() {
   if (mode === 'kitty' || mode === 'tmux') {
     const tin = path.join(tmp, 'bench.tin');
     // WC_TTLOG=<file> (a check, not for measured runs): tt++ logs what it receives.
-    fs.writeFileSync(tin, `${process.env.WC_TT_CONFIG ? `#read ${process.env.WC_TT_CONFIG}\n` : ''}#ses bench 127.0.0.1 ${CLIENT_PORT}\n${process.env.WC_TTLOG ? `#log overwrite ${process.env.WC_TTLOG}\n` : ''}`);
-    const inner = mode === 'tmux' ? ['tmux', '-L', 'wcbench', 'new-session', `tt++ ${tin}`] : process.env.WC_KITTY_CMD ? process.env.WC_KITTY_CMD.split(' ').filter(Boolean) : ['tt++', tin];
+    fs.writeFileSync(tin, `#ses bench 127.0.0.1 ${CLIENT_PORT}\n${process.env.WC_TTLOG ? `#log overwrite ${process.env.WC_TTLOG}\n` : ''}`);
+    const inner = mode === 'tmux' ? ['tmux', '-L', 'wcbench', 'new-session', `tt++ ${tin}`] : ['tt++', tin];
     const rc = path.join(tmp, 'kitty.sock');
-    child = spawn('kitty', ['--title', 'wc-commit-bench', '-o', 'confirm_os_window_close=0', '-o', 'allow_remote_control=yes', '--listen-on', `unix:${rc}`, ...inner], { env: { ...env, WC_CLIENT_PORT: String(CLIENT_PORT) }, stdio: ['ignore', 'ignore', logFd] });
+    child = spawn('kitty', ['--title', 'wc-commit-bench', '-o', 'confirm_os_window_close=0', '-o', 'allow_remote_control=yes', '--listen-on', `unix:${rc}`, ...inner], { env, stdio: ['ignore', 'ignore', logFd] });
     if (LOOP) {
       let sock;
       for (let i = 0; i < 50 && !sock; i++) {
@@ -535,19 +525,10 @@ async function startClient() {
     fs.writeFileSync(path.join(prof, 'url'), qs('127.0.0.1'));
     fs.writeFileSync(path.join(prof, 'port'), qs(String(CLIENT_PORT)));
     fs.writeFileSync(path.join(prof, 'autologin'), qs('2'));
-    if (process.env.WC_MUDLET_XML) { fs.mkdirSync(path.join(prof, 'current'), { recursive: true }); fs.copyFileSync(process.env.WC_MUDLET_XML, path.join(prof, 'current', '07-12-2026#00-00-00.xml')); }
     const menv = { ...env, MUDLET_BENCH_HOME: home };
     child = spawn('sh', ['-c', `Xwayland :77 -geometry ${process.env.WC_XGEOM ?? '3000x1900'} -noreset & sleep 2; HOME=$MUDLET_BENCH_HOME XDG_CONFIG_HOME=$MUDLET_BENCH_HOME/.config XDG_DATA_HOME=$MUDLET_BENCH_HOME/.local/share XDG_CACHE_HOME=$MUDLET_BENCH_HOME/.cache DISPLAY=:77 WAYLAND_DISPLAY= QT_QPA_PLATFORM=xcb "${process.env.MUDLET}" --profile bench >/dev/null 2>&1; wait`], { env: menv, stdio: ['ignore', 'ignore', logFd], detached: true });
     await sleep(9000);
-    // xfit exits 2 when no window is mapped yet (a slow start): tried again every 0.5 s for up to 10 s (stage 98).
-    if (process.env.WC_XFIT) {
-      for (let i = 0; i < 20; i++) {
-        const code = await new Promise((res) => spawn(process.env.WC_XFIT, [], { env: { ...process.env, DISPLAY: ':77' }, stdio: 'ignore' }).on('exit', res).on('error', () => res(-1)));
-        startClient.xfit = `xfit ${code === 0 ? 'ok' : `exit ${code}`} after ${i} retries`;
-        if (code !== 2) break;
-        await sleep(500);
-      }
-    }
+    if (process.env.WC_XFIT) spawn(process.env.WC_XFIT, [], { env: { ...process.env, DISPLAY: ':77' }, stdio: 'ignore' });
     if (LOOP) {
       const keys = spawn(process.env.WC_XKEYS, [], { env: { ...process.env, DISPLAY: ':77' }, stdio: ['pipe', 'ignore', 'ignore'] });
       startClient.inject = () => keys.stdin.write('\n');
@@ -724,15 +705,11 @@ function cpuTree(pid) {
       procs.set(Number(d), { ppid: Number(f[1]), cpu: (Number(f[11]) + Number(f[12])) / 100 });
     } catch {}
   }
-  // WC_CPU_MARK=KEY=VALUE: also the processes outside the tree that carry it in their environment (Cockpit's tmux
-  // server and what runs in it are daemons, not kitty's children).
-  const mark = process.env.WC_CPU_MARK ? `\0${process.env.WC_CPU_MARK}\0` : null;
   let sum = 0;
   for (const [id, p] of procs) {
     let a = id;
     for (let i = 0; i < 40 && a !== pid && a > 1; i++) a = procs.get(a)?.ppid ?? 0;
     if (a === pid) sum += p.cpu;
-    else if (mark) { try { if (`\0${fs.readFileSync(`/proc/${id}/environ`, 'latin1')}\0`.includes(mark)) sum += p.cpu; } catch {} }
   }
   return sum;
 }
@@ -752,11 +729,19 @@ const timeout = setTimeout(() => {
 await whenConnected;
 clearTimeout(timeout);
 if (MM) { await sleep(1000); await hideMmapper(); }
-// WC_GMCP_TCP=1: the login's GMCP to MMapper (without the WILL, which onTcp sent), once it said DO GMCP.
-const GMCP_TCP = MM && !!process.env.WC_GMCP_TCP && !!GMCP;
-if (process.env.WC_GMCP_TCP && !GMCP_TCP) console.error('WC_GMCP_TCP needs WC_MMAPPER and WC_GMCP: ignored');
-if (GMCP_TCP && mm.gmcp) for (const b of gmcpLogin().slice(1)) write(b);
 if (process.env.WC_STONES && isWs) { await sleep(1000); write(Buffer.concat([Buffer.from(`\r\n${STONE_LINES.join('\r\n')}\r\n`), PROMPT])); }
+// WC_GROUP_HZ=N (browsers; stage 97 M40): a group-mate's vitals (Group.Update for Gibur, id 2, maxhp 140, maxmana 90) N times
+// a second from here to the end, as in a fight: hp and mana each a new value every update (the group pane's fills move).
+const GROUP_HZ = Number(process.env.WC_GROUP_HZ ?? 0);
+let groupUpdates = 0;
+if (GROUP_HZ > 0 && isWs) {
+  const t = setInterval(() => {
+    groupUpdates++;
+    const hp = 40 + Math.floor(Math.random() * 100), mana = Math.floor(Math.random() * 90);
+    write(gmcpFrame(`Group.Update {"id":2,"hp":${hp},"mana":${mana}}`));
+  }, 1000 / GROUP_HZ);
+  t.unref?.();
+}
 await sleep(WARM * 1000);
 const info = startClient.info ? await startClient.info().catch((e) => ({ error: String(e) })) : null;
 const verifyRun = async () => (startClient.verify ? (await startClient.verify().catch((e) => ({ error: String(e) }))) ?? null : null);
@@ -800,10 +785,13 @@ if (LOOP && (process.env.WC_KEYS === 'wtype' || WTYPE_MACRO) && mode !== 'mudlet
 }
 const PAUSE = Number(process.env.WC_PAUSE ?? 0), SPELLS = Number(process.env.WC_SPELLS ?? 10);
 const traced = startClient.traceStart ? [await startClient.traceStart().catch((e) => `error: ${e}`)] : null;
+// WC_PHASE_FILE (stage 97, glass-97.sh): a line per phase as it starts (sends, idle, end), for a recorder running beside.
+const phase = (name) => { if (process.env.WC_PHASE_FILE) fs.appendFileSync(process.env.WC_PHASE_FILE, `${name} ${Date.now()}\n`); };
+phase('sends');
 costs.sends = [cost()];
 const sends = [];
 const injects = []; // loop mode: [inject, command on the wire]
-const reply = (k) => (ROOMS ? roomReply(k, MM && mm.xml, MM && mm.gmcp) : Buffer.concat([...(GMCP && (isWs || (GMCP_TCP && mm.gmcp)) ? [GMCP(k)] : []), Buffer.from(`${LOOP ? '' : 'l\r\n'}${lookReply(k)}\r\n`), MM && mm.xml ? PROMPT_XML : PROMPT]));
+const reply = (k) => (ROOMS ? roomReply(k, MM && mm.xml, MM && mm.gmcp) : Buffer.concat([...(GMCP && isWs ? [GMCP(k)] : []), Buffer.from(`${LOOP ? '' : 'l\r\n'}${lookReply(k)}\r\n`), MM && mm.xml ? PROMPT_XML : PROMPT]));
 for (let k = 1; k <= N; k++) {
   const body = reply(k);
   if (LOOP) {
@@ -838,9 +826,11 @@ const end = clock();
 costs.sends.push(cost());
 if (process.env.WC_IDLE) {
   costs.idle = [cost()];
+  phase('idle');
   await sleep(Number(process.env.WC_IDLE) * 1000);
   costs.idle.push(cost());
 }
+phase('end');
 const evalEnd = startClient.evalEnd ? await startClient.evalEnd().catch((e) => String(e)) : undefined;
 const verifyEnd = await verifyRun();
 if (MM) mm.windowsEnd = mmWindowState();
@@ -937,7 +927,7 @@ function report() {
   const hist = {};
   for (const n of count) hist[n] = (hist[n] ?? 0) + 1;
   const power = fs.readdirSync('/sys/class/power_supply').filter((d) => d.startsWith('BAT')).map((d) => fs.readFileSync(`/sys/class/power_supply/${d}/status`, 'utf8').trim()).join(',');
-  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}${ROOMTEXT ? ' roomtext' : ''}${SKY !== undefined ? ` sky ${process.env.WC_WEATHER}` : ''}${process.env.WC_STONES ? ' stones' : ''}${GMCP_TCP ? ` gmcp-tcp ${mm.gmcp ? 'on' : 'NOT NEGOTIATED'}` : ''}${process.env.WC_TT_CONFIG ? ` tt-config ${path.basename(process.env.WC_TT_CONFIG)}` : ''}${process.env.WC_KITTY_CMD ? ` kitty-cmd ${path.basename(process.env.WC_KITTY_CMD.split(' ')[0])}` : ''}${process.env.WC_MUDLET_XML ? ` mudlet-xml ${path.basename(process.env.WC_MUDLET_XML)}` : ''}${startClient.xfit ? ` ${startClient.xfit}` : ''}${MM ? `  mmapper ${mm.version} on (port ${MM_PORT}${MM_ROOMS ? ', rooms' : ''}; ${mm.windows}${mm.windowsEnd && mm.windowsEnd !== mm.windows ? `, at the end: ${mm.windowsEnd}` : ''}; map ${mm.map}, loaded: ${mm.mapState}; xml ${mm.xml ? 'on' : 'off'}, gmcp ${mm.gmcp ? 'on' : 'off'})` : ''}  battery ${power}${process.env.WC_VERIFY ? `  verify=${JSON.stringify(verify)}` : ''}  ${info ? JSON.stringify(info) : ''}`);
+  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}${ROOMTEXT ? ' roomtext' : ''}${SKY !== undefined ? ` sky ${process.env.WC_WEATHER}` : ''}${process.env.WC_STONES ? ' stones' : ''}${GROUP_HZ ? ` group ${GROUP_HZ}/s (${groupUpdates} updates)` : ''}${MM ? `  mmapper ${mm.version} on (port ${MM_PORT}${MM_ROOMS ? ', rooms' : ''}; ${mm.windows}${mm.windowsEnd && mm.windowsEnd !== mm.windows ? `, at the end: ${mm.windowsEnd}` : ''}; map ${mm.map}, loaded: ${mm.mapState}; xml ${mm.xml ? 'on' : 'off'}, gmcp ${mm.gmcp ? 'on' : 'off'})` : ''}  battery ${power}${process.env.WC_VERIFY ? `  verify=${JSON.stringify(verify)}` : ''}  ${info ? JSON.stringify(info) : ''}`);
   if (MM) console.log(`  mmapper: window moves [${mm.hypr.join(' | ')}]`);
   if (MM) console.log(`  mmapper -> server: telnet [${mm.telnet.join(', ')}]  gmcp [${mm.packages.join(', ')}]  lines ${mm.lines}, not the command: ${JSON.stringify(mm.other)}`);
   console.log(`  surfaces (commits in the run): ${[...bySurface.entries()].map(([s, n]) => `#${s}:${n}`).join(' ')}  sends with no commit: ${none}`);

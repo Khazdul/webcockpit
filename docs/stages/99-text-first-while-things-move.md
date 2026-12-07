@@ -119,6 +119,17 @@ Recorders capture one fixed region per block (stage 98's glass recorder);
 check Hyprland's idle CPU before and after every block. Never touch
 `/home/ole/MUME`. Firefox may be closed.
 
+**Tools on `main` (brought from the stage 98 trial branches before the
+stage):** the glass recorder with its fixed region and
+`hypr-idle.sh` (`notes/research/balloons/pacing/glass/`, README there;
+build `glass-cap` with `build.sh`), the bench's `WC_GROUP_HZ` (a fight's
+Group.Update) and `WC_PHASE_FILE` (`commit-bench.mjs`), the M43–M47 series
+and reductions (`notes/research/latency/series-98-*.sh`, `run-m4*.sh`,
+`reduce-m4*.mjs`). The trial builds' `src` changes stay on their branches:
+`trial/98q` holds `q-all` (stepping in every mode, the start of goal 3),
+`trial/98` asap-v2, `trial/98b` the balloon variants. Keep those three
+until goal 3 and goal 2 are done; the cleanup comes last.
+
 ## Tasks
 
 - [ ] Session plan written in the trial log
