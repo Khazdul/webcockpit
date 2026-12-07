@@ -152,6 +152,135 @@ Hyprland idle 1.5 % of a core, the owner's 5173 untouched.
 5. **Report and About regenerated**, reviewed (r12); full e2e at 5
    workers alone; test guide; session log.
 
+### M42 preparation: MUME Cockpit's load, the loaded profiles
+
+**How it was counted.** Cockpit 0.15.0 (`/home/ole/MUME`, read only) was
+started against the bench through MMapper from a copy (below), and 12 s
+after the bench's welcome line its game session wrote all its lists
+(`#write`, plus `#class {core|khazdul} {write}`; `cockpit-bench.sh`
+`COCKPIT_DUMP`, files in `~/.cache/webcockpit-latency/s98/cockpit-lists.tin*`).
+So the counts are what is live at login with the owner's own settings
+(`startup.conf`: profile `khazdul`; scripts autobow, autostab,
+coinlooter, keymanager on, mercenaries off; panes status, timers, group,
+comm, ui on, dev off; no readability modules), not a reading of the
+source. File references are where each kind is registered.
+
+| kind | live at login | where (file:line) |
+|---|---|---|
+| actions (every line is tried against all) | **168** | 3 Lua relay `main.tin:35-40`; 10 deaths/wimpy `ttpp/core/mud_events.tin:13-22`; 2 time lines `clock.tin:16-17`; 1 `system.tin:190`; core class 140: affects 108 `lua/core/affects.lua:484` (data in `affects_data.lua`), spellcast 12 `spellcast.lua:112-128`, stored spells 10 `stored_spells.lua:512-524`, charm 4 `charm.lua:364-384`, blinds 2 `blinds.lua:224,230`, stat 2 `stat_reconcile.lua:70-71`, keymanager 2 `keymanager.lua:735,743`; profile 12 (`ttpp/profiles/khazdul.tin`) |
+| not live at login | 13 + dynamic | autobow 7 `autobow.lua:73-79` and autostab 2 `autostab.lua:54-55` (armed on their command), mercenaries 4 (off); catch-alls armed for a block by `stat_reconcile.lua:70` and `keymanager.lua:735` |
+| aliases (every command is tried against all) | **263** | 42 unclassed (`system.tin`, `gmcp.tin:32`, `readability.tin`, the `_register_*` aliases, `cp -<script>` `lua/brain/registry.lua:68`, `_cockpit_help` `:105`); core 20 (keymanager 14 `keymanager.lua:770-783`, herblores 2 `herblores.lua:292-293`, charm 1, autostab 1, autobow 1, coinlooter 1); profile 201 |
+| highlights / substitutions / gags | **22 / 2 / 0** | all in the profile (one, `MIN`, matches the bench's mule line); the keymanager actions do `#line gag` |
+| macros | 10 | profile 9, keymanager 1 |
+| tickers | 1, 4 Hz | `clock.tin:18` (sits in the profile class): `#lua {state.world.clock.tick()}` four times a second |
+| tt++ events | 11 | per received line `RECEIVED LINE` (`run_log.tin:45`); per GMCP message `IAC SB GMCP` (`gmcp.tin:26`); per command `SENT OUTPUT` (`run_log.tin:55`) and `RECEIVED INPUT` (`input_ipc.tin:23`); `IAC WILL GMCP` (`gmcp.tin:20`); 6 session events (`system.tin:177-243`, `gmcp.tin:16`) |
+| GMCP | 5 modules, 16 handlers, 21 subscribers | `Core.Supports.Set` Char, Comm.Channel, Event, Core, Group (`gmcp.tin:24`); each message is one `#lua` line to the Lua process, `load()`ed (`lua/brain.lua:34`), JSON decoded by dkjson (`lua/brain/gmcp.lua:38`), its handler (e.g. `char_state.lua:24`), then `events.emit` to its subscribers; Char.Vitals has four (`status_state.lua:88` JSON-encodes and writes `status.state` with a rename, `run_state.lua:61`, `group_collector.lua:402`, `run_log.lua:143`) |
+| logging | every line and command | `RECEIVED LINE`: `#format %U` + `#line log` of the line to `data/runs/<char>/<time>.log`; `SENT OUTPUT`: the same with `> cmd`, then `#lua {USER_INPUT:…}` (three subscribers: `stored_spells.lua:223`, `charm.lua:210`, `blinds.lua:168`); a JSONL event stream (`run_log.lua`); `debug.log` / `ui.log` from Lua |
+| panes | 6 Python processes | prompt_toolkit apps in tmux panes that poll state files: status 50 ms (`bridge/panes/status_pane.py:36`), timers and group 100 ms, comm and ui 250 ms, input 250 ms (clock), each also a 250 ms frame poll (`pane_frame.py:646`) |
+
+Per incoming line, then: 168 actions, 22 highlights, 2 substitutions, one
+`RECEIVED LINE` handler that writes the line to the run log; Lua only when
+an action matches. Per GMCP message: one line to Lua, a JSON decode, a
+handler and its subscribers (for Char.Vitals a state file written). Per
+command: 263 aliases, two events, a log line, one line to Lua. At rest:
+the 4 Hz clock into Lua, six pollers, a ping to mume.org every few seconds
+(`bridge/services/ping_monitor.sh`). On the bench's reply only `MIN`
+fires; in play the affect, cast and death lines do.
+
+**A different pipeline.** Key → kitty → tmux client → tmux server → the
+input pane (Python) → `tmux send-keys` → the game pane → `pty_coalesce.py`
+(batches tt++'s output, 1 ms debounce, `bridge/launcher/pty_coalesce.py`)
+→ tt++ → MMapper; and back tt++ → coalescer → tmux → kitty. The owner's
+desktop entry runs it in alacritty (`~/.local/share/applications/cockpit.desktop`);
+the bench runs it in **kitty** so that the row differs from "tt++ in kitty"
+by Cockpit's own pipeline only. What is timed is kitty's `wl_surface`
+commits, as for tt++; kitty's damage is always the whole window, and the
+panes repaint through the same window, so the first commit after a send
+may be a pane's. `m42-numbers.mjs` reports the first commit and the next
+one (an upper bound) for Cockpit.
+
+**Starting Cockpit read-only** (`notes/research/latency/loaded/cockpit/cockpit-bench.sh`,
+run by the bench as `WC_KITTY_CMD`). Cockpit writes into its own tree all
+the time (`bridge/runtime`, `logs/`, `data/runs`, `chmod +x` at start) and
+every path in it is `$HOME/MUME/…`. So the tree is copied (rsync, `.git`
+left out, fresh each run) to `~/.cache/webcockpit-latency/s98/cockpit/home/MUME`
+and Cockpit runs there with `HOME` pointing at that copy, its own tmux
+server (`TMUX_TMPDIR`), started as `start.sh --no-menu` (README: start.sh;
+the launcher menu skipped). Only the copy's `startup.conf` changes:
+`connection_mode=custom`, `127.0.0.1`, the bench's MMapper port (4703).
+On exit the wrapper kills its tmux server and every process that carries
+its marker. Keys: kitty's remote control and `wtype` both reach the input
+pane (the focus check sees kitty). `/home/ole/MUME` after all smoke runs:
+nothing newer than the stamps (`find -newer`), `git status` clean. One
+slip of mine: my first two `git -C /home/ole/MUME status` calls (09:02,
+09:08) refreshed `.git/index`'s stat cache (a git side effect, no content
+changed); every later check used `git --no-optional-locks`, and the runner does.
+
+**The synthetic profiles** (`notes/research/latency/loaded/gen-profiles.mjs`
+writes `tt/loaded.tin`, `mudlet/loaded.xml` and `counts.json` from one list,
+so the counts are exact and equal): 168 triggers (12 match the bench's
+reply: mobs "is standing here", the pack horses, the mule, the exits, the
+room name, the board, the prompt; the rest are MUME lines: 50 combat, 10
+deaths and flight, 12 channels, 60 affects up/down, 12 casting, 12
+status/time), 263 aliases (spells, doors, targets, travel, channels,
+gear, skills, herbs, shop, group signals; none takes the bench's `l`), 22
+highlights (3 match the reply), 2 substitutions (one matches the exits), 10
+key bindings, a 4 Hz ticker (a stats line every 5 s), a handler for each
+of the 16 GMCP packages Cockpit handles (Char.Vitals does its four
+subscribers' work and writes a state file), every received line and sent
+command logged with a time stamp, opened-appended-closed per line as
+Cockpit's `#line log` does. Logs in `~/.cache/webcockpit-latency/s98/`
+(`tt-loaded*.log`, `mudlet-loaded*.log`, `*-state.json`).
+
+- tt++: `#action`/`#alias`/`#highlight`/`#substitute`/`#macro`/`#ticker`;
+  `RECEIVED LINE` and `SENT OUTPUT` with `#format %U` + `#line log`;
+  `IAC WILL GMCP` answers and asks for Cockpit's five modules; 16 `IAC SB
+  GMCP <package> IAC SE` events (tt++ 2.02's name for them). Read before the
+  session opens (`WC_TT_CONFIG`), so the session copies the lists.
+- Mudlet: Perl-regex triggers (the 22 highlights are colourizer triggers
+  and the 2 substitutions script triggers, so 193 trigger items with the
+  log's catch-all), aliases, keys, a 0.25 s timer, one script with 37
+  `registerAnonymousEventHandler` calls (16 primary + 21 subscribers, as
+  Cockpit), `sysDataSendRequest` logs commands. Copied into the fresh home's
+  profile as `current/…xml` (`WC_MUDLET_XML`); the profile file has no
+  `HostPackage`, so Mudlet's settings stay at their defaults as in the bare row.
+
+**Bench changes** (`commit-bench.mjs`, all opt-in; the bare rows' code
+path unchanged): `WC_GMCP_TCP=1` (GMCP to MMapper as MUME sends it, the
+login's five packages and Char.Vitals per reply, once MMapper said DO
+GMCP; MMapper passes it to the clients that ask), `WC_TT_CONFIG`,
+`WC_KITTY_CMD` (with `WC_CLIENT_PORT` for the wrapper), `WC_MUDLET_XML`,
+`WC_CPU_MARK` (Cockpit's tmux server is a daemon outside kitty's process
+tree; its CPU is counted by its marker), and `xfit` retried while no window
+is mapped. Without `WC_GMCP_TCP` no terminal client gets any GMCP (M41):
+Cockpit's run log would never start (it starts on Char.Name), so M42 sends
+it to **every** terminal row, bare and loaded alike.
+
+**Smoke tests** (not measurements: `balanced`, workspace 1 with the owner's
+windows, other agents busy):
+
+| client | sends | result |
+|---|---|---|
+| tt++ loaded | 30 typed (kitty remote control) | connected through MMapper, about 10 firings a reply (tt++ fires one action a line), 5 GMCP at login + 1 a reply reached the handlers, 368 lines logged, state file written; one earlier try had no kitty commits at all (passed on the rerun; something else on the desktop) |
+| Mudlet loaded | 30 typed (XTEST) | profile loaded, about 18 firings a reply (Mudlet fires every matching trigger), GMCP handlers ran, log and state JSON written; bare Mudlet 15 typed also fine. Its window filled only part of the Xwayland root on workspace 1 (Hyprland tiles the root window); the series runs on the empty workspace 9 and notes a text area other than M41's `[0, 214, 1712, 811]` |
+| Cockpit | 20 unprompted, 20 typed (remote control), 4 + 30 typed (wtype) | connected, logged in as the fixture's "Rasta", run log armed (240 lines for 20 sends), key → command on the wire about 15 ms (tt++ about 6); the first wtype try lost one command at send 5 (the loop stops: the series marks such a run INVALID); nothing left running |
+
+**The runner (not run):** `notes/research/latency/run-m42.sh`
+(`series-98-m42.sh` per block): `performance`, blocks `m42-p-r1` (12
+states shuffled) and `m42-p-r2` (the same order backwards), 80 sends a run,
+so two runs a state; `PROFILES="p b"` adds `balanced` as p r1, b r1, b r2,
+p r2. Rows: Firefox instant paint weather off (`DIST` default
+`s97/dist-f97b`, M41's build), tt++ bare and loaded, Mudlet bare and
+loaded, Cockpit, each u and c. Around each block: `BAT*/status`,
+`LockedHint`, the profile, Hyprland's idle CPU over 10 s, `/home/ole/MUME`
+unchanged; the profile back to `balanced` by trap. After each run: the
+loaded profile fired and got GMCP (stats file), Cockpit's run log is there
+(copied beside the dump) and nothing of it lives on, all 80 sends made.
+About 16 min a block, 33 min for `performance`, 66 with `balanced`. Numbers:
+`node notes/research/latency/m42-numbers.mjs` (rule W for the page, the
+first commit for tt++ and Cockpit, the first commit holding the text
+area for Mudlet, r9 F2; the verdict per loaded row by r9's rule).
+
 ## Test guide (owner)
 
 ## Feedback
