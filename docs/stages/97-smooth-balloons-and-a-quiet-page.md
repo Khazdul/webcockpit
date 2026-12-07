@@ -242,6 +242,130 @@ report and About rewritten with the main chart first, reviewed; lead 4
 only if time is left; full e2e, test guide, session log. Agents run one
 at a time: measurements need the machine at rest.
 
+### M38, 2026-12-06/07: the flight on the glass (lead 1)
+
+**Stopped early: the recorder degraded the compositor.** Lead 1 is not
+closed; nothing is built; ADR 0196 stays as it is for now.
+
+**Method** (`trial/97` 2cb9f9ee, `notes/research/balloons/pacing/glass/`).
+The bench (`series-93-lib.sh`, `commit-bench.mjs`) runs the system Firefox
+headed on a production build, with balloons up (`bal:10`; `bal-seed:1` on
+`trial/97`). The run's CSS puts a 10 px magenta square on `.wc-balloon` (the
+flight) and a cyan one on `.rig-envb` (a swinging part). Beside the bench,
+`glass-cap` (wlr-screencopy, `copy_with_damage`) copies a small region around
+each balloon on every frame Hyprland renders. It finds the markers in device
+pixels and stamps each frame with the compositor's time.
+`glass-metrics.mjs` puts the frames on the 60 Hz grid and fits the motion
+locally. Where the balloon moves at least 1.5 px a refresh, it counts:
+- **bad**: refreshes where the balloon stood still or moved about twice;
+- **cv**: how much the step size varies;
+- **new/s**: new places a second;
+- **lag**: how far the picture is from the fit, in ms.
+
+`glass-check.mjs` checks the recorder against Firefox's own frame callbacks
+in the bench's Wayland log. Each run has 80 sends, the watts of which are
+the run's cost line (no recorder then), then 40–70 s idle with the recorder.
+
+Builds:
+- `dist-m97`: `bench/96-main`, whose `src` is 4d708cdf's: the compositor
+  flight.
+- `dist-t97`: `trial/97` = main + BENCH95/96 + TRIAL97 flags (`bal-clock`,
+  `bal-parts`, `bal-step`, `bal-snap`, `bal-seed`).
+
+Dumps: `~/.cache/webcockpit-latency/s97/`.
+
+**Validation** (m38-val, 22:27, balanced, `frame_rate` 0, one run each,
+prediction: a 25 ms timer clearly worst): the compositor flight
+(`bal-clock:frames`) is 0.6 % bad (cv 0.18, lag p90 3.1 ms, 56 W). The
+60 Hz timer is 18.3 % bad (cv 0.45, lag p90 9.9 ms, 19 W). The provoked
+25 ms timer is **43.8 %** bad (cv 0.72, 15 W). The method sees the
+provoked fault.
+
+**Prediction** (written before m38b/m38c): on `balanced`, the timer is
+12–20 % bad against the compositor's under 3 %. On `power-saver`
+everything is choppier, and the timer worse than the compositor by more
+than 10 points. Watts: `power-saver` m 10–17 W, timer 9 W; `balanced`
+m 55, timer 19–29.
+
+**Runs.**
+- m38 (22:31–23:10, ABBA): watts and the clock test only. The recorder
+  had a bug: after a lost track it never searched again.
+- m38b (23:22–00:09, ABBA). Its r1 blocks are the cleanest data
+  (below).
+- m38c (00:46–01:25): every row degraded (next point).
+- Mains (`Full`) and `LockedHint=no` throughout; profiles switched with
+  20 s settle. Daily timers (fstrim 00:21, snapper, logrotate) overlapped
+  m38b-m-r2 and a check run.
+
+**What went wrong.** Hyprland 0.57 keeps one screencopy "managed session"
+per (client, capture box) and never drops it. In
+`ScreenshareManager::getManagedSession`, a session goes only when the
+monitor disconnects. A region that follows a balloon is a new box almost
+every frame, so tens of thousands of sessions piled up. Every render of the
+compositor got slower with them:
+- at 01:40, a static desktop forced to render (`probe-render`) managed 40
+  renders/s at 81 % of a core, and the package drew 14 W;
+- default Firefox with no balloon drew **12.4 W against M35's 5.6 W**;
+- the compositor flight on `balanced` went from 0.4 % bad (23:22) to
+  65–81 % (00:46).
+
+Only a Hyprland restart (log out and in) or the monitor's disconnect
+clears it. Figures after about 23:45 are not valid. Until Hyprland is
+restarted, every watt and latency figure on this machine is suspect,
+leads 2–3 and the final series included.
+
+**Results, cleanest period** (m38-val and m38b r1, 22:27–23:46; one run
+each; `frame_rate` 0 unless said; bad %, cv, new places/s, lag p90; package
+W of the sends, no recorder):
+
+| | `balanced` | W | `power-saver` (proxy) | W |
+|---|---|---|---|---|
+| m97 compositor (4d708cdf) | **0.4 %**, 0.17, 60/s, 3.0 ms | 55.5–56.2 | 94.5 %, 26/s, 21.8 ms | 13.8–17.5 |
+| t97 compositor (`bal-clock:frames`) | 0.6 / 7.6 %, 60/s, 3.1 / 6.3 ms | 55.1–57.7 | 95.1 %, 26/s, 22.5 ms | 11.8–17.0 |
+| t97 timer (ADR 0196, forced) | **18.3 / 11.9 %**, 0.45 / 0.37, 54–56/s, 9.9 / 6.7 ms | 19.2–23.6 | 94.3 %, 21/s, 29.8 ms | 8.9 |
+| default Firefox (reference) | m 24.9 %, t 5.4 % | 14.6–19.5 | 88.5 / 97.0 % | 8.6–9.2 |
+
+- **`balanced`:** the timer is measurably choppier than the compositor
+  flight: 12–18 % of moving refreshes stand still or jump, against
+  0.4–0.6 % (one t97 run 7.6 %). By eye the owner found mains smooth, so
+  a share this size is below what he notices there.
+- **`power-saver`:** the recorder is not valid there. Under the CPU cap
+  it missed about half the frames: it saw 21–24 refreshes/s where default
+  Firefox's callbacks were answered 33–41/s. Every build reads 88–97 %
+  bad; the readings cannot tell them apart. What the bench does show:
+  Firefox cannot keep up on `power-saver`. Default Firefox gets 33–41
+  frames/s. `frame_rate` 0 paints 43/s on the timer and 100–220/s on the
+  compositor flight. Every build is "in between", as the owner saw on
+  battery.
+- **Watts on `power-saver`:** the compositor flight costs only
+  **16–17.5 W** there (the package is capped), against the timer's 9 W. On
+  `balanced` it is 55–56 W against 19–24 W.
+- **New, about ADR 0196's test:** on `power-saver` main's clock test
+  (`detectAsap`) said **'frames' in 4 of 4 runs** (m38, m38b). The page's
+  frames come slowly under the cap, so no 4 intervals under 3.5 ms arrive.
+  So on the battery proxy, main already flies on the compositor. If the
+  owner's battery behaves like `power-saver`, his choppy balloons there
+  are not the timer's doing. On `balanced` the test said 'timer' in 4 of 5
+  (`frames` once, m38 t r1: 56.9 W).
+- **Trials (a)/(b)/(c)** are on `trial/97` as flags (`bal-parts`,
+  `bal-step:MS`, `bal-snap`) but were **not measured**: the compositor was
+  already degraded.
+
+**Verdict.** Lead 1 stays open. The rule's question, whether the timer is
+choppier than the compositor flight on the proxy, could not be answered.
+On the proxy main does not even use the timer (the test says 'frames').
+On `balanced` the timer is choppier by the measure (12–18 % against under
+1 %) but not by the owner's eye. When unsure, don't build: no change.
+
+**To go on:**
+- Restart Hyprland first.
+- Remake the recorder so its capture boxes are bounded: snap the regions
+  to a coarse grid and keep one recorder process per block.
+- Then rerun m38b's design (ABBA, two rounds) and the three trials.
+- Make sure the recorder keeps up on `power-saver`: `glass-check.mjs`
+  must show the recorder's refreshes at least equal to the frames
+  answered.
+
 ## Test guide (owner)
 
 ## Feedback
