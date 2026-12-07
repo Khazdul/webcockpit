@@ -3,7 +3,8 @@
   "Stages 97 and 98: the facts the latency report (public/latency.html) prints that are not in the series' numbers files",
   "(review/r8-final-numbers.json, M41; review/r10-m42-numbers.json, M42). Each has its source. Build the page: node notes/research/latency/page/build-latency-page.mjs",
   "A pair is [low, high] over the runs. W = the processor package's power (RAPL) during the sends; balanced unless the key says otherwise.",
-  "corrections: a run's figure replaced where a method review found the reduction's rule took the wrong picture; the adapter applies them and says so."
+  "corrections: a run's figure replaced where a method review found the reduction's rule took the wrong picture; the adapter applies them and says so.",
+  "pending: a fact whose series has not run (or whose change is not built) carries \"pending\" and, while it waits, \"v\": null (or false for a 'built' switch). The build lists every pending fact; with --final it refuses them."
  ],
  "meta": {
   "product": "MUME Cockpit",
@@ -51,6 +52,10 @@
   "ver.mudlet": {
    "v": "5.1.2",
    "what": "README §5; series-97-m41.sh"
+  },
+  "ver.powwow": {
+   "v": "2.0.0",
+   "what": "configure.ac AC_INIT of the source built for M54 (github.com/MUME/powwow 2c70234, 2026-12-03; s99/powwow/src)"
   },
   "ver.mmapper": {
    "v": "26.06.0",
@@ -163,6 +168,81 @@
     8
    ],
    "what": "M42, tt++ in kitty, the same step, median ms (r10 F3)"
+  },
+  "ffi.anim.text": {
+   "v": [
+    11.4,
+    12.2
+   ],
+   "what": "M43b feat (ADR 0197, main since 9ac7d15c), Firefox with layout.frame_rate 0, text on its own while a spell timer pulses (12.2) or a group-mate's bars slide (11.4), median ms, balanced (r11)"
+  },
+  "ff.anim.text": {
+   "v": [
+    28,
+    31
+   ],
+   "what": "M43b, Firefox as installed, text on its own while a spell timer pulses (29-31) or a group-mate's bars slide (28-31), median ms by rule W, balanced, both builds (r11); M46 read 27.6-29.9 / 26.9-27.2"
+  },
+  "ff.still.text": {
+   "v": [
+    10.7,
+    11.4
+   ],
+   "what": "M46 (stage 98), Firefox as installed, a still page, text on its own, median ms by rule W, balanced, both arms 10.7-11.4"
+  },
+  "stepAll.built": {
+   "v": false,
+   "what": "stage 99 goal 3: the pulse and the group fills stepped at 20 Hz in every browser (ADR 0198, feat/99-step-all) merged to main? Set true with the merge commit here, and fill the m51.* facts; until then the page and About describe main (ADR 0197: stepped only under instant paint)",
+   "pending": "M51 final series + review r14 + merge of feat/99-step-all"
+  },
+  "m51.ffi.text": {
+   "v": null,
+   "what": "M51 feat (dist-f99), Firefox with layout.frame_rate 0, text on its own while a spell timer pulses or bars slide, median ms [low, high] over the runs of the pulse and group states, balanced (reduce-m51.mjs, after r14)",
+   "pending": "M51"
+  },
+  "m51.ff.text": {
+   "v": null,
+   "what": "M51 feat, Firefox as installed, the same states, median ms [low, high], balanced (reduce-m51.mjs, after r14); stage 99's prediction 23-27",
+   "pending": "M51"
+  },
+  "m51.cr.text": {
+   "v": null,
+   "what": "M51 feat, Chromium, the same states, median ms by S3 [low, high], balanced (reduce-m51.mjs, after r14); stage 99's prediction 18-22",
+   "pending": "M51"
+  },
+  "m51.cr.before": {
+   "v": null,
+   "what": "M51 main (dist-m99), Chromium, the same states, median ms by S3 [low, high], balanced: the hold before stepping, for 'it was ... before' (stage 98 M43b read 42-62)",
+   "pending": "M51"
+  },
+  "start.fixed": {
+   "v": false,
+   "what": "stage 99 goal 1: the start page's sky on a 16.667 ms timer under layout.frame_rate 0 (M48 'fix') built and merged to main? Set true with the merge commit and fill start.ffi.fixW",
+   "pending": "M48b final series + review r14 + merge"
+  },
+  "start.ffi.W": {
+   "v": [
+    36.5,
+    39.7
+   ],
+   "what": "M48 (stage 99), the start page idle 45 s, Firefox with layout.frame_rate 0, main's sky (base arm), package W, day and night on balanced and performance (36.5, 39.6, 37.0, 39.7), 160-163 % client CPU"
+  },
+  "start.ff.W": {
+   "v": [
+    11.5,
+    18.1
+   ],
+   "what": "M48, the same page, Firefox as installed (base), package W over day/night x balanced/performance (11.5, 13.4, 16.2, 18.1)"
+  },
+  "start.ffi.fixW": {
+   "v": null,
+   "what": "M48b final series, the start page, Firefox with layout.frame_rate 0 on the built fix (sky on the timer), package W [low, high] over day/night x balanced/performance (M48's trial arm read 14.3-21.4)",
+   "pending": "M48b"
+  },
+  "balloons.choice": {
+   "v": null,
+   "what": "stage 99 goal 2: the owner's choice among M49's balloon options under instant paint (today: ADR 0196's 60 Hz timer, which the balloons facts above describe). If the choice changes the build, measure it and update balloons.ffi.*",
+   "pending": "the owner (goal 2)"
   }
  },
  "corrections": [

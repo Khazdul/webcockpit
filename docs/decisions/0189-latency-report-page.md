@@ -190,3 +190,35 @@ stages got there (stage 97 goal 5).
   anything animates (r11 F3) is in the Chromium line.
 - **"Level"** in "How we measured" now states the rule the build applies
   (1 ms and more than either side's run spread), not "half a millisecond".
+
+## Addendum (stage 99, 2026-12-08): About without a chart, powwow, things that move
+
+- **About → Response time is short** (the owner, 2026-12-07): two
+  paragraphs, no chart. `public/latency/chart-about.svg` and the generator's
+  'about' chart are gone; the `[figure]` block stays in About's text format.
+  What it says is chosen from the data: on a par with tt++ and Mudlet
+  ("level with" where both scenes read level by the rule, otherwise "within
+  about N ms of", and the build fails above 3 ms); the cost without instant
+  paint in **screen pictures** on the measured screen (`picWords`: a third,
+  half, one, two ... of a picture at 60 Hz), for the reply to your own
+  command (M41, performance) and for text while something moves (balanced);
+  the settings that help; the report.
+- **The main chart stays first**: the build fails unless the page's first
+  figure is chart 1, before the short answer and every section.
+- **powwow** (M54) gets a row "powwow through MMapper⁴" from a fourth
+  numbers file (`review/m54-numbers.json`, `m54-numbers.mjs --json`), read by
+  the same adapter as M42 (`powwow`, `powwow loaded`, `firefox0 m54`,
+  `tt++ m54`). The same rules as the terminal Cockpit's row: footnote 4 with
+  that series' bare tt++ and Firefox beside this chart's, and the build
+  fails if they stop reading level, or if loaded powwow stops reading as
+  bare. Without the file the row is left out and listed as pending.
+- **Text while things move** is a section of its own (`#moving`): the
+  three browsers while a timer pulses or bars slide, against their still
+  page, in ms and screen pictures, and the cause (M50,
+  `hold-cause-99.md`). It describes main until `stepAll.built` (ADR 0198)
+  is true, then M51's figures. The start page's watts under instant paint
+  (M48; M48b's once `start.fixed`) are a sentence in the instant paint
+  caveats.
+- **Pending facts**: a fact waiting for its series carries `pending` (and
+  `v: null`); the build lists them, `--final` refuses them, `--check`
+  writes nothing.

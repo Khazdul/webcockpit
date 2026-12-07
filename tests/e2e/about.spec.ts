@@ -200,15 +200,11 @@ test('links open in a new tab; the licence and the third-party notices are serve
     expect(png.status()).toBe(200);
     expect(png.headers()['content-type']).toBe('image/png');
   }
-  await expect(lookBox(page).locator('[data-sec="speed"] .wc-about-cmd')).toHaveText(['powerprofilesctl set performance', 'about:config', 'layout.frame_rate']);
-  // Response time shows the report's main chart, small (stage 97): an SVG of the site's own that loads and is drawn.
-  const small = lookBox(page).locator('[data-sec="speed"] .wc-about-fig img');
-  await expect(small).toHaveCount(1);
-  await small.scrollIntoViewIfNeeded();
-  await expect.poll(() => small.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth > 0)).toBe(true);
-  const svg = await page.request.get(new URL((await small.getAttribute('src'))!, page.url()).href);
-  expect(svg.status()).toBe(200);
-  expect(svg.headers()['content-type']).toMatch(/^image\/svg\+xml/);
+  await expect(lookBox(page).locator('[data-sec="speed"] .wc-about-cmd')).toHaveText(['about:config', 'layout.frame_rate', 'powerprofilesctl set performance']);
+  // Response time is a few sentences without a chart (stage 99); the report opens with its main chart.
+  await expect(lookBox(page).locator('[data-sec="speed"] .wc-about-fig')).toHaveCount(0);
+  expect(reportHtml.indexOf('<figure id="chart-1">')).toBe(reportHtml.indexOf('<figure'));
+  expect(reportHtml.indexOf('<figure id="chart-1">')).toBeLessThan(reportHtml.indexOf('<section class="answer"'));
   // The notices link is the last line of Licence.
   const notices = lookBox(page).locator('[data-sec="licence"] a[href$="/THIRD_PARTY_NOTICES.md"]');
   await expect(notices).toHaveText('THIRD_PARTY_NOTICES.md');
