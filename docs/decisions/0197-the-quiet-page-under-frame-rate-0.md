@@ -106,16 +106,34 @@ The owner (2026-12-07): build both, **in 'asap' only**; he checks by eye on
      (the boot), and again when a 'vsync' is due for another look, the
      test runs only if the page is visible and nothing on it animates
      (`document.getAnimations()`: none running; a flying balloon counts).
-     Otherwise it looks again after 1, 2, 4, 8, 16, then every 30 s. It
-     costs one test of about 100 ms at 60 Hz (a few ms with `frame_rate`
+     It costs one test of about 100 ms at 60 Hz (a few ms with `frame_rate`
      0) while nothing moves, normally once a session, and nearly always
      answers before the first pulse or slide.
+   - **A page that does not go still** (stage 98 M43, m43-f-r1: in the
+     group state Group.Update came 3/s from the connect; one test, at the
+     load, read 'vsync', and since only a still page was tested again the
+     run burned 48.8 W; the other run, m43-f-r2, read 'asap', 5.3 W; the
+     dump has no verdict or intervals, so whether it was the wait or steady
+     frames is not known): with no answer yet, or an unsure 'vsync', a look
+     that finds something moving looks once more 1 s later (`STILL_LOOKS`)
+     and then tests anyway, nothing held. In a real window under
+     `frame_rate` 0 the frames then come back to back (M43: 2300 pictures a
+     second with the fills sliding); a machine that paints slowly reads
+     'vsync', unsure (the safe side: the default browser's behaviour), and
+     is looked at again on the backoff. Only a sure 'vsync' waits for a
+     still page: it looks again after 1, 2, 4, 8, 16, then every 30 s.
+   - Each test of this module's writes its verdict and intervals to
+     `<html data-wc-asap-gaps="Xy@t: gaps">` (X: A asap, S steady, W wait,
+     H hidden; y: s still, m moving), one attribute write a test, which the
+     bench's verify line already reads.
    - **How long 'vsync' is trusted:** a sure one `VSYNC_SURE_MS` = 30 min;
      any other `VSYNC_FRESH_MS` = 5 s, 30 s, 2 min, then 10 min (the n-th
      unsure one in a row of this module's tests). The next look is a
      timer, not an event.
    - **The fallback:** a stepped animation that starts before any answer
-     (a pulse during the boot) runs the test at once. The stepped
+     runs the test at once, but not in the first `SETTLE_MS` = 2 s after
+     the start (a page loading reads as an uneven 'vsync'): then the look
+     is only moved up to the end of the settling. The stepped
      animations that have only just started (`HOLD_MAX_MS` = 100 ms of
      their own time) are held (paused), and any that starts during the
      hold; older ones are left running (a hold never shows mid-pulse,
@@ -173,7 +191,11 @@ The owner (2026-12-07): build both, **in 'asap' only**; he checks by eye on
    later if it was unsure), a `document.getAnimations()` each time it looks
    whether the page is still (only while a look is due), and, only if a
    pulse or slide starts before that first answer, that pulse or slide
-   held at most 50 ms.
+   held at most 50 ms. If the page never goes still from the start (a
+   fight from the connect), the first test runs with things moving, its
+   steady 'vsync' is unsure, and it is tested again at 5 s, 30 s, 2 min,
+   then every 10 min: about 100 ms of animation frames each time, nothing
+   held.
 
 ### Other animations that run in play (checked before building)
 
