@@ -195,6 +195,150 @@ may.
    first; anything worth keeping to `main`), listed here.
 6. Full e2e at 5 workers alone, test guide, session log.
 
+### M48, 2026-12-07/08: the start page under instant paint (goal 1)
+
+**Build.** `trial/99` 9440eeb5 (main + TRIAL99 switches, `src/bench99.ts`:
+`sky-off`, `sky-no-paint`, `sky-no-bodies`, `sky-no-clouds`, `sheen-off`,
+`sky-tick:MS`, `sky-tick-asap:MS`; and the sky's own `?skyFreeze`), one
+production build `s99/dist-t99`; rebuilt from the branch before the first
+run, byte-identical. The arm is the flag. Bench `WC_START=1` (no Enter
+MUME, no connection, no sends): 15 s warm-up, then 45 s idle on the start
+page (package W, client CPU, the main surface's commits a second, the
+sky's TRIAL99 counters). Runner `notes/research/latency/run-m48.sh`
+(`IDLE=45`), `series-99-m48.sh`, `reduce-m48.mjs`; pixel tool
+`sky-pix-99.mjs` (trial/99 85482f41). Port 5501. Dumps
+`s99/m48-{bala,perf}-r{1,2}/`, `s99/m48-reduced.txt`, `s99/m48-pix/`;
+prediction `s99/notes-m48.txt` (20:21, before the first run).
+
+**Runs.** ABBA by profile: `balanced` r1 20:22, `performance` r1,
+`performance` r2, `balanced` r2 –22:16; 24 runs a block, shuffled
+(Firefox `frame_rate` 0 × 9 arms, default Firefox base and `fix`,
+Chromium base; sky pinned day 13:00 fair / night 23:00 clear, summer).
+96 runs, 96 valid, 0 INVALID. **Machine:** mains (`Charging`, then `Full`)
+in every state line, `LockedHint=no`, every block on its profile, the
+trap restored `balanced`; Hyprland idle 0.2–0.8 % at every block's start
+and end, no climb. Nothing else measured or built.
+
+**Prediction:** Firefox `frame_rate` 0 base 16–22 W; default Firefox
+7–10; `sky-off`/freeze 5–8; `sky-no-paint` within 3 W of base;
+`sky-tick:16.667` within 2 W of default Firefox; `fix` more likely not
+engaged (the page's test fooled by the sky, as in the headless smoke).
+
+**Result** (package W, idle phase, median of two runs; spread ±0.0–1.3 W,
+mostly ≤ 0.7; client CPU in brackets):
+
+| arm (Firefox `frame_rate` 0 unless said) | `balanced` day | `balanced` night | `performance` day | `performance` night |
+|---|---|---|---|---|
+| base | 36.5 (163 %) | 39.6 (162 %) | 37.0 (163 %) | 39.7 (163 %) |
+| `sky-no-paint` (loop on frames, no paints) | 33.5 (173 %) | 34.3 (172 %) | 32.5 (172 %) | 32.8 (172 %) |
+| `sky-no-bodies` | 34.8 | 34.3 | 35.4 | 33.4 |
+| `sky-no-clouds` | 31.3 | 35.3 | 32.4 | 34.3 |
+| `sheen-off` | 35.3 | 39.1 | 35.7 | 39.0 |
+| `sky-off` (no engine) | 7.7 (32 %) | 7.9 (31 %) | 8.9 (30 %) | 8.7 (30 %) |
+| `?skyFreeze` (one still frame) | 7.8 (32 %) | 7.8 (31 %) | 8.5 (30 %) | 8.5 (30 %) |
+| `sky-tick:16.667` (timer always) | 14.3 (73 %) | 17.2 (64 %) | 18.1 (48 %) | 21.5 (46 %) |
+| **`fix`** (`sky-tick-asap:16.667`) | **14.3 (73 %)** | **17.6 (59 %)** | **18.2 (48 %)** | **21.4 (47 %)** |
+| default Firefox base | 11.5 (40 %) | 13.4 (36 %) | 16.2 (27 %) | 18.1 (27 %) |
+| default Firefox `fix` | 11.5 (39 %) | 12.9 (36 %) | 16.1 (28 %) | 17.8 (27 %) |
+| Chromium base | 6.4 (38 %) | 7.7 (45 %) | 10.1 (15 %) | 12.6 (19 %) |
+
+The sky's engine a second (loop steps / bodies / clouds painted): Firefox
+`frame_rate` 0 base about **116 000** steps, bodies 36 (night) or 11
+(day), clouds 36; `sky-no-paint` about 324 000 steps; `fix`, `sky-tick`,
+default Firefox and Chromium 60 steps, bodies 30 (night) / 10 (day),
+clouds 30. Every run on the high tier.
+
+- **The cause** is the one hypothesised, larger than predicted: the sky's
+  loop asks for an animation frame on every step (`src/start/sky/index.ts`,
+  `tick`), and under `frame_rate` 0 Firefox gives one as soon as the last
+  is done: about 116 000 steps a second, 1.6 cores, 36–40 W on either
+  profile. The engine costs 28–32 W of it (base against `sky-off`). The
+  loop alone, with no canvas paint at all, keeps 24–26 W of that
+  (`sky-no-paint` against `sky-off`): **the spin, not the painting**.
+  The canvases (bodies, clouds) are 1.5–6 W each, partly the per-step work
+  they would save. The sheen is 0.5–1.3 W (inside one run's spread at
+  night). Without the engine the page under instant paint sits at
+  7.7–8.9 W, **below** default Firefox's 11.5–18.1 (whose sky runs on the
+  screen's 60 Hz).
+- **`fix` engaged in the real window, in all 8 of its `frame_rate` 0
+  runs**: the page's test said `asap` about 3.1 s after the load, on a
+  still look, from gaps of 0.00–0.06 ms (`As@3103–3112`), and the sky's
+  clock read `timer`. The headless smoke's risk (the test reads the sky's
+  steady software paints as a screen's refresh) did not occur on this
+  machine's GPU. All 72 `frame_rate` 0 runs' tests said `As`; all 24 default
+  Firefox and Chromium runs' said steady 16–17 ms (`Ss`): `fix` stayed `raf` there and is level (−0.4 to 0.0 W).
+- **`fix` = `sky-tick:16.667`** within 0.4 W in all four cells: it saves
+  **22 W on `balanced`** (36.5 → 14.3 day, 39.6 → 17.6 night) and **18–19
+  W on `performance`** (37.0 → 18.2, 39.7 → 21.4), CPU 163 % → 47–73 %.
+  It leaves instant paint **2.1–4.2 W over default Firefox** (14.3
+  against 11.5 … 21.4 against 18.1), CPU 20–33 points over. The rest:
+  under `frame_rate` 0 the page commits about 100 pictures a second even
+  with the engine gone (`sky-off` 98–105/s against 42–60 for default
+  Firefox), and each of the sky's 60 steps is painted at once off the
+  screen's cadence; why that costs 3 W more than the same 60 steps on
+  frames was not traced here (a profile would tell).
+- **Pictures.** On a 60 Hz screen the sky shows 60 steps a second, its
+  bodies at 30 (stars moving) or 10 Hz and its clouds at 30 Hz, each step
+  drawn from the time of its step. Today under `frame_rate` 0 the layers
+  repaint whenever 28 ms have passed on a spinning loop: 36 Hz, a rate no
+  screen gives. On the 16.667 ms timer they are again at exactly 30 / 10
+  / 30 Hz and the loop at 60 (the counters above), **the same rates as on
+  a 60 Hz screen** (this one runs at 60.001 Hz). Each picture is a function
+  of its step's time only; a timer step's phase against the scan-out is
+  arbitrary, but so is an animation frame's phase against the engine's
+  start. Headless check on a fake clock (`sky-pix-99.mjs`, Math.random
+  seeded, the sky pinned, 1366 × 768, five instants 3–30 s): the clouds
+  canvas is **identical (0 px) in every arm, both browsers**; the bodies
+  canvas (twinkling stars) of the timer arms differs from the frame arm by
+  1 100–25 000 px (0.1–2.4 %), and two frame runs of Firefox whose loops
+  happened to start 11 ms apart differ by 8 600–10 400 px, the same order:
+  the difference is the steps' phase, not the clock. Where two frame runs
+  had the same step times (Chromium A/A′) they differ by 0–92 px (max
+  channel 18; 0 at three of five instants). The timer's own jitter in a
+  real window (0–2 ms late, on a drift-corrected grid) against the 60 Hz
+  scan-out can hold or skip a picture where frames would not (ADR 0196's
+  uneven pictures, 4–14 % for the balloons); on the sky's 30 and 10 Hz
+  layers, which move a pixel or less a step, that is far below what the
+  balloons show, but it was not recorded with the glass recorder here.
+- **Text:** none on this page (no connection; the engine is disposed when
+  the start surface is hidden, `start-surface.tsx`). Chromium as the
+  control is the cheapest client on the start page (6.4–12.6 W).
+- **Prediction:** wrong on the level (base 36–40 W, not 16–22; default
+  Firefox 11.5–18, not 7–10) and wrong on `fix` (it engaged); right on
+  `sky-off`/freeze on `balanced`, the sheen, and default Firefox's `fix`.
+
+**Verdict by the stage 97 rules: a build candidate, not built yet.** `fix`
+is a watts-only change of 18–22 W that costs the text nothing (no text on
+the page) and paints the sky at the rates every 60 Hz screen already
+shows; the stage asks for about default Firefox's watts and `fix` comes
+within 2–4 W of it. It needs, by the rules, a final series on two builds
+that differ only by the change and a method review (r14). The proposed
+change and its series:
+
+- **The build:** the sky's loop on a drift-corrected 16.667 ms timer while
+  the page's answer is `asap`, on animation frames otherwise (no timer in
+  vsync browsers: there the loop is locked to the scan-out today and a
+  timer would only add ADR 0196's held and skipped pictures, for no
+  watts). And the sky must not be able to fool or depend on one test: it
+  sees its own animation frames' spacing (it keeps `intervals` already);
+  four steps under 3.5 ms (ADR 0196's rule) are `asap` beyond doubt even
+  on a slow painter (the headless smoke's 1 700 steps a second are 0.6 ms
+  apart), so the sky switches itself and records the answer for the page
+  (`noteFrameRate('asap')`). That also removes the first 3.1 s of spin
+  before the page's test. (Holding the sky during the page's test or
+  counting it as moving would work too, but a hold freezes the sky for up
+  to 500 ms on a janky page, and a moving page only makes the test unsure,
+  not right.)
+- **The final series:** two builds (main, main + the change), ABBA by
+  profile (`balanced` r1, `performance` r1, `performance` r2, `balanced`
+  r2), states day and night, Firefox `frame_rate` 0 and default Firefox
+  three runs a side each, Chromium one, 45–60 s idle on the start page;
+  plus a run that enters the cockpit after the start page (the timer gone,
+  the text as on main), and the glass recorder over the sky on one fixed
+  box (held/skipped pictures, timer against default Firefox's frames).
+  Pass: `frame_rate` 0 at or below default Firefox + 4 W, level elsewhere,
+  no unevenness the recorder can tell from frames.
+
 ## Test guide (owner)
 
 ## Feedback
