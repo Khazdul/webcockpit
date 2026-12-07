@@ -139,9 +139,9 @@ async function startApp(): Promise<void> {
     probe = installBenchProbe(settings);
   }
 
-  // Under Firefox's layout.frame_rate 0 the timers' pulse and the group fills are stepped by a 20 Hz timer (ADR 0197):
-  // two event listeners, and one test of the page's frames once the page is still. Its counters (steps, tests) are
-  // on `window.__wcQuiet` for the bench's verify line, also in a production build (no DOM writes).
+  // The timers' pulse and the group fills are stepped by a 20 Hz timer in every browser (ADR 0197, ADR 0198): two
+  // event listeners and a timer only while one runs. Its counters (steps, extra passes) are on `window.__wcQuiet` for
+  // the bench's verify line, also in a production build (no DOM writes).
   window.__wcQuiet = startQuietPage(window);
 
   const notices = benchMode ? undefined : new Notices();
@@ -290,7 +290,7 @@ declare global {
     readonly VITE_KIT?: string;
   }
   interface Window {
-    /** The quiet page (ADR 0197): its mode and counters, for the bench and the tests. */
+    /** The quiet page (ADR 0197, ADR 0198): its counters, for the bench and the tests. */
     __wcQuiet?: import('./core/quiet-page').QuietPage;
     /** Dev server only: handles for the browser tests and the console. */
     __wc?: {
