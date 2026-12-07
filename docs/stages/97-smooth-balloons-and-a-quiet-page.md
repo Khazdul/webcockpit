@@ -338,10 +338,10 @@ W of the sends, no recorder):
   compositor flight. Every build is "in between", as the owner saw on
   battery.
 - **Watts on `power-saver`:** the compositor flight costs only
-  **16–17.5 W** there (the package is capped), against the timer's 9 W. On
+  **11–17.5 W** there (the package is capped; r8 F4: the two blocks differ by 3–5 W), against the timer's 9 W. On
   `balanced` it is 55–56 W against 19–24 W.
 - **New, about ADR 0196's test:** on `power-saver` main's clock test
-  (`detectAsap`) said **'frames' in 4 of 4 runs** (m38, m38b). The page's
+  (`detectAsap`) said **'frames' in 3 of 3 runs** of the valid period (m38, m38b; a fourth, at 23:50, is after the cut: r8). The page's
   frames come slowly under the cap, so no 4 intervals under 3.5 ms arrive.
   So on the battery proxy, main already flies on the compositor. If the
   owner's battery behaves like `power-saver`, his choppy balloons there
@@ -378,8 +378,14 @@ compositor; nothing measured after about 23:45 is used.
 **Lead 1 closed (main session, by the rules).** Not rerun: on the proxy
 every flight reads choppy (default Firefox too, 33–41 pictures a second),
 so a cleaner recorder would not answer the rule's question; and on the
-proxy main is not on the timer at all ('frames' in 4 of 4 runs), so the
-timer cannot be what the owner sees on battery. ADR 0196 stays; the
+proxy main is not on the timer at all ('frames' in 3 of 3 valid runs),
+so **if `power-saver` stands for the battery** the timer is not what the
+owner sees there (r8 F3: not checked; on `balanced` the test picks the
+timer in 4 of 5 runs). Read as "not decided, ADR 0196 kept", by the rule
+"when unsure, don't build". The owner can settle it in ten seconds: on
+battery, a balloon flying in the `frame_rate` 0 Firefox, read
+`<html data-wc-balloon-clock>` in the inspector ('frames' = the
+compositor flight, as before stage 96). ADR 0196 stays; the
 three trials stay unmeasured on `trial/97`. Two things go to the owner
 in the closing report: (1) on `balanced` the timer is measurably less
 even than the compositor flight (12–18 % against under 1 % bad
@@ -431,7 +437,7 @@ median / slow tenth; package W and client CPU of the sends):
 - **The paths** (the worker's counters at each run's end): on f
   Chromium's night drew **1 page frame** of 769–910 in all six runs (u and
   c, M39 and M39x), on m 529–561 of 771–910. Firefox (both kinds) on the
-  page path on both builds (449–561 page frames), the same rates.
+  page path on both builds (449–544 page frames), the same rates.
 - **Chromium unprompted:** median −0.8 to −3.4 ms (runs' medians 15.9 →
   14.0), **slow tenth 24–27 → 18–19**, level with the weather off
   (14 / 19–20): back to the figures before stage 96, as predicted.
@@ -510,7 +516,7 @@ median / slow tenth):
 | Timers pane, empty | 2.3, 2.3 | 2 % | 12.4, 12.0 / 14.1–15.0 |
 | 1: four timers counting | 2.6, 2.5 | 4 % | 12.6, 12.9 / 14.6–14.7 |
 | **2: the pulse** | **48.4, 48.8** | **342 %** | 12.5, 12.5 / 15.9–16.3 |
-| **3: group vitals 3/s** | **46.9, 46.4** | **297 %** | not read¹ |
+| **3: group vitals 3/s** | **46.9, 46.4** | **297 %** | 6.3–6.5 (r8 F6, by time)¹ |
 | 5: a blinking script mark | 4.8, 5.0 | 32 % | 12.8, 12.3 / 15.4–15.9 |
 | 2 fixed: stepped 10 Hz (`q-pulse:100`) | 3.7, 3.6 | 15–16 % | 11.7, 12.5 / 14.4–15.9 |
 | **2 fixed: stepped 20 Hz (`q-pulse:50`)** | **4.3, 4.2** | 28–29 % | 12.2, 11.6 / 14.7–14.9 |
@@ -545,7 +551,9 @@ mark); not cheap to separate, left.
   `currentTime` set every 50 ms): 48.6 → **4.2 W** (+1.7 over still),
   CPU 342 → 28 %, the text level (11.6–12.2 against 11.8–11.9). At 10 Hz
   3.6 W. Invisible? The pulse is a 1.4 s ease-in-out opacity 1 ↔ 0.3; at
-  20 Hz a step is at most about 0.05 of opacity. Probably below the eye,
+  20 Hz a step is at most 0.086 of opacity (r8 F5: the ease-in-out
+  curve is 1.72× steeper than linear; the prototype's stepper also
+  skips or repeats a step now and then; 30 Hz is the fallback). Probably below the eye,
   not checked by eye: a picture/video or the owner's look before it is
   called invisible.
 - **The group transition stepped by a timer** at 20 Hz: 46.7 → **6.3 W**
@@ -558,7 +566,14 @@ mark); not cheap to separate, left.
   the text: 12 → 29–31 ms** while any timer pulses (the balloons' finding
   of M32–M34: a running animation keeps the page on the frame clock).
   Stepped at 20 Hz: 4.0 W, the text 24.5–26.2: a little better, not
-  back. The group: +2.4 W, stepping saves nothing.
+  back. The group: +2.4 W, stepping saves no watts, but r8 F6 read the
+  group runs' text by matching marks to sends by time: in default
+  Firefox a group fight holds the text at 29–31 ms, stepped 24.3–24.6.
+  Under `frame_rate` 0 main's group state reads 6.3–6.5 ms only because
+  the processor is kept busy; stepping returns it to the still page's
+  10.8–11.5: by the letter of the 1 ms rule a fix that is a loss, so the
+  owner must confirm the baseline (a still page, not a burning one).
+  No Chromium runs in M40 (r8 F7).
 
 **Verdict.** Two playing states cost about 45 W under `frame_rate` 0:
 a pulsing timer (its last 20 s by default; all the time on a phone-style

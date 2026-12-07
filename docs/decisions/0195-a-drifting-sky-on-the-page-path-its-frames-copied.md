@@ -170,7 +170,9 @@ canvases draw (`Env.cpu`, from `glassBlurCheap`):
 One condition in `present` (`engine.ts`), no special case for night: the
 sky's content rate is either `FPS_STILL` (every busy module still, no mix
 value moving) or at least `FPS_SLOW`, so any cap from 3 to 11 draws the
-same line; 3 is the one ADR 0194 measured. Everything else (the content
+same line; 3 is the one ADR 0194 measured. Anything else at the slow
+rate (fog, any module drifting at `FPS_SLOW`) leaves the page path on
+Chromium the same way (r8). Everything else (the content
 rate, `PAGE_HOLD_MS`, the copies, the ordered outbox) is as above.
 
 **Why.** Decision 1 kept Chromium's night on the page path for one path
@@ -184,8 +186,13 @@ Chromium's night goes back on the placeholders (stage 97, goal 2).
 **Expected.** Chromium at night back to main's figures before stage 96:
 about 14–15 ms median / 18–19 slow tenth unprompted (against 15 / 23–27
 with the page path). Firefox unchanged in every state; Chromium's
-settled day and cloudy day unchanged. To be confirmed by stage 97's short
-final series (Chromium night unprompted and typed, Firefox as control).
+settled day and cloudy day unchanged. Confirmed by stage 97's M39 (two builds
+that differ only by this condition, six runs a side with M39x; reviewed
+in r8): Chromium night unprompted 15.1–16.8 / 24–27 → **13.4–14.4 /
+17.9–18.9**, typed 17.4–18.6 / 30 → 16.6–17.0 / 26–27; page frames 529–561
+→ 1; Firefox level (its code path is identical: it passes the 1 ms rule
+on the code path, four runs a side cannot resolve 1 ms in default
+Firefox, r8 F2); watts level.
 
 **Tests.** `tests/unit/weather-page-path.test.ts` (a night on the GPU on
 the placeholders, on the CPU on the page path; a settled day on the page
