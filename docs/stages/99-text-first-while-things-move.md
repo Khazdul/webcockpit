@@ -1,0 +1,127 @@
+# Stage 99: text first while things move
+
+Status: Planned (2026-12-07). Follows stage 98
+(`98-loaded-clients-and-the-last-ideas.md`). Its method, tools, reviews
+(r8–r12), bench and stage 97's **decision rules** apply, except where the
+owner's answers below say otherwise.
+
+A long unattended session, like stages 97 and 98. It must end with
+something the owner can try on 5173: what was built, merged on `main`,
+with a test guide. No questions during the run; decide by the rules.
+
+## Why (the owner, 2026-12-07)
+
+"The whole idea of MUME Cockpit is that it is a fast client. Animations
+are secondary ornaments." Focus is the text.
+
+- Under instant paint (`layout.frame_rate` 0) Firefox paints as fast as
+  it can while anything moves. The quiet page (ADR 0197) fixed the two
+  states in play, but the owner finds the laptop **hot on the start menu**
+  (probably the sky), and **balloons choppy and hot**. Neither the start
+  page nor its sky under instant paint was ever measured (ADR 0197's
+  inventory left the start page out).
+- In default Firefox and Chromium, anything that moves holds the text
+  back: Chromium mostly 42–62 ms (up to 70) against about 14 on a still
+  page (balanced), default Firefox about 25–29. The owner: "sounds
+  catastrophically bad". M46's stepping (one build, a trial flag) brought
+  Chromium to about 20 ms; the owner wants lower still if it can be done.
+
+## Goal
+
+1. **The start page under instant paint.** Measure what draws the power
+   (sky worker, the page path's frame copies, the placeholders, any CSS
+   animation, the compositor), on `balanced` and `performance`, against
+   default Firefox on the same page. Bring it down to about default
+   Firefox's watts. An invisible fix is built by the normal rule (final
+   series, review). A visible one (a lower sky rate, say) is built only if
+   it stays within the look the owner approved (see decisions); otherwise
+   a proposal with pictures.
+2. **Balloons under instant paint: choose between visible options.** Five
+   invisible variants failed (M38, M44, M47). Today's ADR 0196 timer runs
+   at 60 Hz (`STEP_MS`), reads 4–14 % uneven pictures and about 25 W; the
+   compositor flight is even but about 55 W. Owner: aim for 60 Hz if it
+   gives enough; the balloons look unnatural more easily than other
+   animations, so lower rates are a risk. Measure (watts, uneven pictures,
+   the text) and record pictures/clips for the owner to choose from:
+   - 60 Hz made even: the timer's steps locked to the screen's cadence
+     (why it is uneven first: timer jitter against the 60 Hz scan-out);
+   - 30 Hz (each picture held two scan-outs; may be more even than 60);
+   - fewer moving parts at 60 Hz (the rig still, only the flight);
+   - the compositor flight with a cap, if one exists.
+   **Nothing built here without the owner's choice.** The test guide
+   shows the options side by side with their figures.
+3. **Text while things move, in every browser.** Stepping the pulse and
+   the group fills in every mode (M46), built properly, and then lower:
+   - **first explain** why Chromium holds the text 1–3 frames while any
+     animation runs, and why default Firefox stays at about 25 ms under a
+     stepped pulse when a still page gives 12. The cause decides the fix;
+   - stepping at 20 Hz in every browser: final series on two builds
+     (`balanced` and `performance`; default Firefox at least six runs a
+     side, r8), a state with heavy text and a pulse together (does the
+     pulse hitch?), review, build. If the asap test is then no longer
+     needed for the quiet page, remove it there (the balloons keep theirs);
+   - **below 20 ms:** try what the cause suggests, for example writes that
+     never fall on the frame the text needs (steps placed just after a
+     paint, or held while text arrives), or the stepped element moved to a
+     layer that does not hold the main frame. Target: the still page's
+     figure while things move;
+   - the other continuous animations in vsync browsers: an inventory
+     (balloons, sky placeholders, the start page) and, where they hold the
+     text, the same treatment. The balloons in Chromium and default
+     Firefox (about 28–30 ms while one flies): stepping them only if the
+     owner's goal 2 choice allows it.
+4. **Report and About** regenerated and reviewed (a new method review),
+   screenshots.
+5. **Cleanup:** the trial, bench and docs worktrees and branches of
+   stages 93–98 outside `main`. Review each branch's content before
+   removing it; anything worth keeping (a script, a note) goes to `main`
+   first. List what was removed in the trial log.
+
+## Decided by the owner (2026-12-07), not to be reopened
+
+- The pulse's 20 Hz steps under instant paint look fine: **kept**. The
+  owner assumes the group fills look as good. (The Character card's bars
+  have no slide by design: nothing to check.)
+- **Text first; animations are ornaments.** A change that makes the text
+  faster may change how an animation moves, within the approved look:
+  steps of 20 Hz or more for the pulse and the bars. Anything coarser, or
+  any change to another animation's look (sky, balloons), is a proposal
+  with pictures, except where goal 1 or 2 says otherwise.
+- Stepping in every browser: **yes**, if measurement and review hold.
+- The balloons under instant paint: the owner chooses from measured
+  options; prefer 60 Hz.
+- Out of the stage: the shooting stars' lull, the balloons' watts in
+  default Firefox, lead 23, the release (a short session after testing).
+- **Unattended, the same rules as stages 97 and 98.** No battery runs.
+
+## Method
+
+As stage 98. Final series on two builds that differ only by the change.
+An independent method reviewer (r13, r14, …) before anything is called an
+improvement or goes into the report. Agents measure one at a time; light
+reading may run beside a series, builds and tests may not. Never port
+5173; always set `WC_E2E_PORT`. Nothing pushed or published. Wait loops
+wait on a PID. Profile restored to `balanced` (trap). Every headed block
+notes `BAT*/status`, `LockedHint`, the profile, and Hyprland's idle CPU.
+Recorders capture one fixed region per block (stage 98's glass recorder);
+check Hyprland's idle CPU before and after every block. Never touch
+`/home/ole/MUME`. Firefox may be closed.
+
+## Tasks
+
+- [ ] Session plan written in the trial log
+- [ ] Start page under instant paint: measured, cause found, fixed or proposed
+- [ ] Balloons under instant paint: why the 60 Hz timer is uneven; options measured, pictures for the owner
+- [ ] Chromium's hold and default Firefox's 25 ms explained
+- [ ] Stepping in every browser: final series, review, built, ADR, tests, merged
+- [ ] Below 20 ms: trials, and built if one holds
+- [ ] Inventory of other continuous animations in vsync browsers
+- [ ] Report and About regenerated and reviewed
+- [ ] Cleanup of old worktrees and branches
+- [ ] Full e2e, test guide, session log
+
+## Trial log
+
+## Test guide (owner)
+
+## Feedback

@@ -725,3 +725,18 @@ Feedback wanted: the eye check (1), the label and publishing (2), the
 battery check (3), yes/no to the proposals.
 
 ## Feedback
+
+2026-12-07, the owner:
+
+- The pulse's 20 Hz steps under instant paint look fine: kept. Group
+  fills assumed as good.
+- New: the laptop gets hot on the start menu (probably the sky) under
+  instant paint; balloons choppy and hot under instant paint. Both go to
+  stage 99.
+- Chromium holding the text up to 70 ms while things move "sounds
+  catastrophically bad": stepping in every browser, yes, and lower than
+  20 ms if possible. "Animations are secondary ornaments"; focus is text.
+- Balloons: aim for 60 Hz if it gives enough; lower rates may look
+  unnatural.
+- Not yet answered: the row's label, publishing, the battery check.
+- Next: stage 99 (`99-text-first-while-things-move.md`).
