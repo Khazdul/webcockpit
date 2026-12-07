@@ -455,8 +455,11 @@ median / slow tenth; package W and client CPU of the sends):
   a build: main 18.0–21.9 (spread 3.9 ms), feat 19.8–20.6; means 19.3 →
   20.3 (+0.95), slow tenth level (27.7–29.5 against 27.9–29.2). M37
   measured this same code at 19.8, 19.6. Read as the run-to-run spread of
-  default Firefox at night, not the change; the method reviewer should
-  look at it.
+  default Firefox at night, not the change. **r8 (F2):** indistinguishable
+  from noise (permutation p 0.07–0.17), but four runs a side cannot
+  resolve the 1 ms rule: default Firefox passes it **on the code path**
+  (the diff is one condition taken only where `env.cpu` is false), not on
+  the numbers.
 
 **Verdict.** The change holds: Chromium's night is back on the
 placeholders, its slow tenth back from 24–27 to 18–19 ms unprompted
@@ -464,6 +467,8 @@ placeholders, its slow tenth back from 24–27 to 18–19 ms unprompted
 `frame_rate` 0 unchanged within 0.3 ms. Default Firefox is within its own
 run spread (identical code path). By the decision rules it can be built
 after the method review (r8).
+
+**Reviewed (r8: PASS with notes) and merged to `main`** (15558ddf).
 
 ### M40, 2026-12-07: the quiet page under frame_rate 0 (lead 3)
 
