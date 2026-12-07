@@ -71,7 +71,7 @@
 //   environment (Cockpit: WC_COCKPIT_RUN=<its copy's HOME>, its tmux server and everything in it).
 // WC_MUDLET_XML=<profile.xml> (mudlet): the profile Mudlet loads (copied into the fresh home's profile as current/).
 // WC_CLIENT=powwow (kitty; stage 99, M54): kitty runs powwow (WC_POWWOW, default the build in
-//   ~/.cache/webcockpit-latency/s99/powwow/inst/bin/powwow) instead of tt++: `powwow --no-config 127.0.0.1 <port>`
+//   ~/.cache/webcockpit-latency/s99/powwow/inst/bin/powwow) instead of tt++: `powwow --no-config --no-tls 127.0.0.1 <port>`
 //   (no definition file, its default key bindings), or with WC_POWWOW_CONFIG=<file.pow> a copy of that definition
 //   file in the run's tmp dir (powwow locks and may save it) before the address. XDG_CONFIG_HOME points into tmp.
 import { spawn } from 'node:child_process';
@@ -521,7 +521,7 @@ async function startClient() {
       let def = [];
       if (process.env.WC_POWWOW_CONFIG) { def = [path.join(tmp, 'loaded.pow')]; fs.copyFileSync(process.env.WC_POWWOW_CONFIG, def[0]); }
       fs.mkdirSync(path.join(tmp, 'xdg'), { recursive: true });
-      inner = ['env', `XDG_CONFIG_HOME=${path.join(tmp, 'xdg')}`, POWWOW, '--no-config', ...def, '127.0.0.1', String(CLIENT_PORT)];
+      inner = ['env', `XDG_CONFIG_HOME=${path.join(tmp, 'xdg')}`, POWWOW, '--no-config', '--no-tls', ...def, '127.0.0.1', String(CLIENT_PORT)];
     }
     const rc = path.join(tmp, 'kitty.sock');
     child = spawn('kitty', ['--title', 'wc-commit-bench', '-o', 'confirm_os_window_close=0', '-o', 'allow_remote_control=yes', '--listen-on', `unix:${rc}`, ...inner], { env: { ...env, WC_CLIENT_PORT: String(CLIENT_PORT) }, stdio: ['ignore', 'ignore', logFd] });
