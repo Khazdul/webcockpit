@@ -114,9 +114,9 @@ and Hyprland's idle CPU.
 
 ## Tasks
 
-- [ ] MUME Cockpit's load counted (inventory)
-- [ ] tt++ synthetic profile, Mudlet synthetic profile, Cockpit's start against the bench
-- [ ] Loaded-client series; verdict per row (r10)
+- [x] MUME Cockpit's load counted (inventory)
+- [x] tt++ synthetic profile, Mudlet synthetic profile, Cockpit's start against the bench
+- [x] Loaded-client series; verdict per row (r10: M42)
 - [ ] Quiet-page fixes: trial, final series, review, built (ADR, tests), merged
 - [ ] Balloons: recorder fixed, trials measured, the 'asap' test made reliable; built if one holds
 - [ ] Further ideas (as time allows)
@@ -280,6 +280,63 @@ About 16 min a block, 33 min for `performance`, 66 with `balanced`. Numbers:
 `node notes/research/latency/m42-numbers.mjs` (rule W for the page, the
 first commit for tt++ and Cockpit, the first commit holding the text
 area for Mudlet, r9 F2; the verdict per loaded row by r9's rule).
+
+### M42, 2026-12-07: the loaded clients (goal 1)
+
+**Runner** `notes/research/latency/run-m42.sh` (`PROFILES="p b"`), reduction
+`m42-numbers.mjs`; dumps `~/.cache/webcockpit-latency/s98/m42-{p,b}-r{1,2}/`,
+prediction `s98/notes-m42.txt` (written 09:40, before the first run).
+ABBA by profile (p r1 09:39, b r1, b r2, p r2 –10:39), each block every
+row once, shuffled then reversed, 80 sends a run. Rows: Firefox instant
+paint weather off (`s97/dist-f97b`), tt++ bare and loaded, Mudlet bare and
+loaded, MUME Cockpit, all terminals through MMapper with GMCP (Cockpit's
+run log needs it), u and c. 48 runs, 0 INVALID; mains (`Full`, `Not
+charging`, `Charging`), `LockedHint=no` in all 56 state lines, every run on
+its stated profile and epp, Hyprland idle 0.6–2.6 % with no climb,
+`/home/ole/MUME` unchanged after every block (two early `git status` calls
+of the preparation refreshed its `.git/index` stat cache; no content).
+
+**Prediction:** tt++ loaded level (+0–0.5); Mudlet loaded +0.3–1.5;
+Cockpit +2–6 over bare tt++.
+
+**Result** (two runs each, mean of run medians / slow tenths, ms):
+
+| | `performance` u | c | `balanced` u | c |
+|---|---|---|---|---|
+| Firefox, instant paint, weather off | 6.3 / 7.3 | 6.0 / 6.9 | 12.2 / 14.1 | 13.2 / 16.6 |
+| tt++ through MMapper | 6.4 / 11.0 | 6.6 / 9.8 | 7.9 / 12.2 | 7.8 / 12.9 |
+| tt++ through MMapper, loaded | 7.0 / 10.7 | 6.6 / 10.0 | 8.1 / 12.3 | 7.8 / 12.5 |
+| Mudlet through MMapper, loaded | 4.2 / 4.9 | 3.6 / 4.0 | 8.9 / 11.8 | 8.6 / 12.0 |
+| (Mudlet bare, M41, no GMCP) | 4.5 / 5.1 | 3.8 / 4.3 | 8.8 / 11.4 | 8.9 / 11.4 |
+| **MUME Cockpit** (tt++ + Lua + tmux, kitty) | **8.5 / 12.9** | **7.9 / 12.0** | **12.0 / 15.5** | **11.8 / 16.7** |
+
+- **tt++ loaded: level** (within 0.6 ms and its own run spread of up to
+  1.1 ms): its time is the wait for its ~10 ms tick.
+- **Mudlet loaded: level with M41's bare** (−0.3 to +0.6 ms). M42's own
+  bare Mudlet is **not** the comparison (r10 F2): with GMCP its fresh
+  profile installs Mudlet's default packages and draws another layout
+  (text area 1275×587, 17 regions; all 8 runs carry the series' NOTE) and
+  reads 0.9–2.5 ms slower; the loaded profile replaces those packages and
+  draws M41's picture (1712×811). The prediction's "+0.3–1.5" was wrong:
+  168 triggers a line cost Mudlet nothing measurable.
+- **MUME Cockpit: 1.4–2.2 ms behind bare tt++ on `performance`, 3.4–4.1
+  on `balanced`** (prediction +2–6: at its low end). The first commit
+  after the reply is its text (r10 F3: no background commit in 118 s of
+  quiet unprompted; about 1 send in 79 typed met kitty's cursor first,
+  bias under 0.1 ms; the reducer's "next commit" is kitty's second paint,
+  dropped). Measured with the panes idle, in kitty (the owner runs
+  alacritty); the key → wire step (12–18 ms through its input pane) is not
+  in these figures.
+- The synthetic tt++ handlers match Cockpit's counts, not all its work:
+  the Char.Vitals handler appends a line where Cockpit runs Lua and
+  rewrites a state file (r10 F1). Cockpit's own row carries the real work.
+- Watts: loaded and bare within 0.1–1 W; Cockpit +0.8–1.4 W over tt++.
+
+**Verdict (r10: PASS with the fixes above).** By r9's rule only MUME
+Cockpit joins the main chart, as its own row; loaded tt++ and Mudlet read
+the same as bare (one line in the report). Mudlet's chart row stays
+M41's. On `performance` Firefox with instant paint (6.3 / 7.3) is 2.2 ms
+ahead of MUME Cockpit in the median and 5.6 in the slow tenth.
 
 ## Test guide (owner)
 
