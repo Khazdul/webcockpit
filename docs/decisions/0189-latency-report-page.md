@@ -158,3 +158,35 @@ stages got there (stage 97 goal 5).
   tokens and the one link (`latency.html`) are unchanged.
 - **Two charts** as pictures to share (`chart-1-main.png`,
   `chart-2-balanced.png`); the five old ones are gone.
+
+## Addendum (stage 98, 2026-12-07): MUME Cockpit for the terminal, the loaded clients, the quiet page
+
+- **A second numbers file.** `review/r10-m42-numbers.json` (M42, written by
+  `m42-numbers.mjs` after review r10) is read by the same adapter; its runs
+  join under their own client names (`cockpit`, `firefox0 m42`, `tt++ m42`),
+  so they never mix with M41's cells.
+- **The main chart's new row**, "MUME Cockpit for the terminal (tt++ + Lua +
+  tmux)³": one name in chart, prose, tables and About, since the browser
+  client carries the same name (review r12 F3; the owner's brief said
+  "... through MMapper", which moved into the footnote, for him to confirm).
+  Bare "MUME Cockpit" means the browser client only. Footnote 3: through
+  MMapper, a second series the same day, kitty, panes idle, key-to-wire not
+  included, and that series' bare tt++ and Firefox with instant paint beside
+  this chart's (r12 F2); the build fails if bare tt++ (both scenes) or
+  Firefox (text on its own) stop reading level across the series. The one
+  cell that does not (balanced typed Firefox, 13.2 against 14.4) is said in
+  "The second series". It takes tt++'s hue: a fourth hue fails the
+  palette's all-pairs floors on this surface.
+- **State words follow the rule** (r12 F1): "later" only where `verdict()`
+  says behind, "no later" where ahead, else "unchanged"; About's weather
+  line the same.
+- **Loaded tt++ and Mudlet** are not rows: the caption says, in r10's
+  words, that they read the same as bare, and the build fails if any M42
+  verdict (loaded tt++ against bare, loaded Mudlet against M41's bare) says
+  they differ, or if Cockpit's stops differing.
+- **The quiet page** (ADR 0197): r11's wording in the power section; the
+  stage 97 sentence ("looking at a fix") is gone and the build refuses
+  `quiet.fixed: false`. Chromium's text held one to three pictures while
+  anything animates (r11 F3) is in the Chromium line.
+- **"Level"** in "How we measured" now states the rule the build applies
+  (1 ms and more than either side's run spread), not "half a millisecond".

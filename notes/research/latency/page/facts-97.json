@@ -1,7 +1,7 @@
 {
  "_readme": [
-  "Stage 97: the facts the latency report (public/latency.html) prints that are not in the final series' numbers file",
-  "(review/r8-final-numbers.json, M41). Each has its source. Build the page: node notes/research/latency/page/build-latency-page.mjs",
+  "Stages 97 and 98: the facts the latency report (public/latency.html) prints that are not in the series' numbers files",
+  "(review/r8-final-numbers.json, M41; review/r10-m42-numbers.json, M42). Each has its source. Build the page: node notes/research/latency/page/build-latency-page.mjs",
   "A pair is [low, high] over the runs. W = the processor package's power (RAPL) during the sends; balanced unless the key says otherwise.",
   "corrections: a run's figure replaced where a method review found the reduction's rule took the wrong picture; the adapter applies them and says so."
  ],
@@ -85,36 +85,8 @@
    "what": "Chromium, balloons flying, text on its own, median ms by S2 (M37h)"
   },
   "quiet.fixed": {
-   "v": false,
-   "what": "stage 97 M40: the timers' pulse and the group pane's fill transitions are NOT yet stepped by a timer under layout.frame_rate 0 (prototypes on trial/97q). Set true if the fix is merged; the page then drops the sentence."
-  },
-  "quiet.still.W": {
-   "v": [
-    2.3,
-    2.7
-   ],
-   "what": "M40: Firefox with layout.frame_rate 0, a still page, idle package W (balanced)"
-  },
-  "quiet.pulse.W": {
-   "v": [
-    48.4,
-    48.8
-   ],
-   "what": "M40: the same while spell timers pulse (their last seconds), idle package W"
-  },
-  "quiet.group.W": {
-   "v": [
-    46.4,
-    46.9
-   ],
-   "what": "M40: the same while a group-mate's bars update 3 times a second (a fight), idle package W"
-  },
-  "quiet.ff.pulse.text": {
-   "v": [
-    28.9,
-    31.3
-   ],
-   "what": "M40: Firefox as installed, text on its own while a timer pulses, median ms (still page 11.6-12.5)"
+   "v": true,
+   "what": "stage 98 M43b, review r11: the timers' pulse and the group pane's fills are stepped at 20 Hz under layout.frame_rate 0 (ADR 0197), merged to main 9ac7d15c"
   },
   "mudlet.m11.perf.u": {
    "v": [
@@ -122,6 +94,75 @@
     4.5
    ],
    "what": "stage 94 M11 (2026-12-05), Mudlet through MMapper, performance, unprompted, the two runs' medians (slow tenth 5.1); review r9 F1: M41 reproduces it"
+  },
+  "quiet.before.W": {
+   "v": [
+    44.2,
+    50.1
+   ],
+   "what": "M43b, main before ADR 0197, Firefox with layout.frame_rate 0, idle package W while a spell timer pulses (44.9-50.1) or a group-mate's bars slide in a fight (44.2-48.1), balanced"
+  },
+  "quiet.before.cpu": {
+   "v": [
+    299,
+    340
+   ],
+   "what": "the same, client CPU %: about three cores (M43b; r11 F2)"
+  },
+  "quiet.after.W": {
+   "v": [
+    4.1,
+    5.5
+   ],
+   "what": "M43b, ADR 0197 built: the same states stepped at 20 Hz, idle package W (pulse 4.1-4.4, group 5.1-5.5), balanced"
+  },
+  "quiet.still.text": {
+   "v": [
+    11.9,
+    12.1
+   ],
+   "what": "M43b, Firefox with layout.frame_rate 0, a still page, text on its own, median ms, balanced (the stepped group 11.4, pulse 12.2: r11 F2)"
+  },
+  "quiet.group.before.text": {
+   "v": 6.4,
+   "what": "M43b, main before ADR 0197, the group fight under layout.frame_rate 0, text median ms: the page painting about 2300 times a second at three cores (r11 F2, F4)"
+  },
+  "chromium.anim.text": {
+   "v": [
+    42,
+    62
+   ],
+   "what": "M43b, Chromium, text on its own while a spell timer pulses or a group-mate's bars slide, median ms by S3: the text held 1-3 frames behind the animation's (r11 F3), balanced, both builds"
+  },
+  "chromium.still.text": {
+   "v": 14,
+   "what": "M43b, Chromium, a still page, text on its own, median ms by S3 (r11 F3), balanced"
+  },
+  "load.triggers": {
+   "v": 168,
+   "what": "MUME Cockpit (the terminal client) built-in triggers, counted in stage 98 (the inventory in the trial log); the loaded tt++ and Mudlet profiles carry the same counts (M42)"
+  },
+  "load.aliases": {
+   "v": 263,
+   "what": "the same, aliases"
+  },
+  "load.highlights": {
+   "v": 22,
+   "what": "the same, highlights and substitutions"
+  },
+  "ck.keyToWire": {
+   "v": [
+    12,
+    18
+   ],
+   "what": "M42, MUME Cockpit (the terminal client): a typed command from the key to the wire through its input pane, median ms (12-13 performance, 16-18 balanced; r10 F3)"
+  },
+  "tt.keyToWire": {
+   "v": [
+    4,
+    8
+   ],
+   "what": "M42, tt++ in kitty, the same step, median ms (r10 F3)"
   }
  },
  "corrections": [
