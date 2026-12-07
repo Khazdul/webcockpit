@@ -34,6 +34,10 @@
 //   glass-cap rec <seconds> <out> --box X,Y,W,H [--grid N] [--hypr-pid PID]      one recording, then exit
 //   glass-cap probe <seconds> --box X,Y,W,H [--hypr-pid PID]                     the box's cost: `copy` (not with
 //       damage: Hyprland renders every refresh) back to back on a still desktop; frames/s, round trip, Hyprland CPU
+// --sky (stage 99, ADR 0199; single box only): no markers. Each frame's box is compared with the last frame's, and
+// a line per frame gives how many device pixels changed (any channel) and the largest channel difference:
+//   ready_ns  got_ns  req_ns  0  rx ry  changed maxdiff  0 0 0 0
+// (the same columns, so the file reads like a marker recording with no balloon; sky-glass-99.mjs reads it).
 // Build: see build.sh.
 #define _GNU_SOURCE
 #include <errno.h>
@@ -89,7 +93,7 @@ static int64_t now_ns(void) {
 typedef struct { int x, y, w, h; } Box;
 #define MAXB 64
 static Box boxes[MAXB];
-static int nboxes = 0, grid = 0;
+static int nboxes = 0, grid = 0, sky = 0;
 static int used[MAXB];
 static int box_eq(Box a, Box b) { return a.x == b.x && a.y == b.y && a.w == b.w && a.h == b.h; }
 static int parse_box(const char *s, Box *b) { return sscanf(s, "%d,%d,%d,%d", &b->x, &b->y, &b->w, &b->h) == 4 && b->w > 0 && b->h > 0; }
@@ -317,7 +321,9 @@ static int record(double secs, const char *outp) {
   fprintf(out, "# output %dx%d scale %d logical %dx%d box %d,%d,%d,%d mode %s (fixed boxes, pipelined)\n", out_w, out_h, S, out_w / S, out_h / S, B.x, B.y, B.w, B.h,
           grid ? "grid" : "single");
   if (grid) fprintf(out, "# grid %d bands, %d boxes in all\n", grid, nboxes);
-  fprintf(out, "# ready_ns got_ns req_ns track rx ry mx my mw cx cy cw\n");
+  if (sky) fprintf(out, "# sky: ready_ns got_ns req_ns 0 rx ry changed maxdiff 0 0 0 0 (changed device px against the last frame)\n");
+  else fprintf(out, "# ready_ns got_ns req_ns track rx ry mx my mw cx cy cw\n");
+  static uint32_t *prev = NULL; static size_t prevn = 0; int have_prev = 0;
   nt = 0; cycles = 0; last_full = 0;
   long frames = 0, fails = 0, mism = 0;
   long long h0 = hypr_ticks(); int64_t t0 = now_ns();
@@ -338,6 +344,27 @@ static int record(double secs, const char *outp) {
     int rows = 0; int64_t ready0 = 0;
     for (int i = 0; i < c->nf; i++) { frames++; if (c->f[i].state < 0) fails++; else if (!ready0) ready0 = c->f[i].ready;
       F *x = &c->f[i]; Box b = boxes[x->bi]; if (x->got_buffer && (x->w != (uint32_t)(b.w * S) || x->stride != x->w * 4)) mism++; }
+    if (sky) {
+      // the box against the last frame: changed pixels (alpha ignored) and the largest channel difference
+      F *x = &c->f[0];
+      if (x->state > 0) {
+        size_t n = (size_t)x->w * x->h;
+        if (prevn != n) { free(prev); prev = malloc(n * 4); prevn = n; have_prev = 0; }
+        const uint32_t *px = x->data;
+        long changed = 0; int maxd = 0;
+        if (have_prev) for (size_t k = 0; k < n; k++) {
+          uint32_t a = px[k] & 0xffffff, q = prev[k] & 0xffffff;
+          if (a == q) continue;
+          changed++;
+          for (int sh = 0; sh < 24; sh += 8) { int d = abs((int)((a >> sh) & 255) - (int)((q >> sh) & 255)); if (d > maxd) maxd = d; }
+        }
+        fprintf(out, "%lld %lld %lld 0 %d %d %ld %d 0 0 0 0\n", (long long)x->ready, (long long)got, (long long)c->req, B.x, B.y, have_prev ? changed : -1L, maxd);
+        memcpy(prev, px, n * 4); have_prev = 1;
+      }
+      for (int i = 0; i < c->nf; i++) zwlr_screencopy_frame_v1_destroy(c->f[i].fr);
+      cur ^= 1;
+      continue;
+    }
     for (int k = 0; k < c->nt; k++) {
       int ti = -1; for (int j = 0; j < nt; j++) if (tr[j].id == c->snap[k].id) ti = j;
       if (ti < 0) continue;
@@ -440,7 +467,7 @@ static int ledger_sessions(void) {
 }
 
 static void usage(void) {
-  fprintf(stderr, "glass-cap serve --box X,Y,W,H [--grid N] --ctl FIFO [--hypr-pid PID] [--ledger FILE] [--parent PID]\n"
+  fprintf(stderr, "glass-cap serve --box X,Y,W,H [--grid N | --sky] --ctl FIFO [--hypr-pid PID] [--ledger FILE] [--parent PID]\n"
                   "glass-cap rec <seconds> <out> --box X,Y,W,H [--grid N] [--hypr-pid PID] [--ledger FILE]\n"
                   "glass-cap probe <seconds> --box X,Y,W,H [--hypr-pid PID] [--ledger FILE]\n");
   exit(2);
@@ -465,12 +492,14 @@ int main(int argc, char **argv) {
     else if (!strcmp(argv[i], "--hypr-pid") && i + 1 < argc) hypr_pid = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--ledger") && i + 1 < argc) ledger = argv[++i];
     else if (!strcmp(argv[i], "--parent") && i + 1 < argc) parent = atoi(argv[++i]);
+    else if (!strcmp(argv[i], "--sky")) sky = 1;
     else usage();
   }
   // the guard, at launch: a box must be given (nothing follows the balloons any more)
   if (!have_box) { fprintf(stderr, "glass-cap: REFUSED: no --box given (the capture box is fixed at launch)\n"); return 3; }
   if (!strcmp(mode, "serve") && !ctl) usage();
   if (!strcmp(mode, "probe")) grid = 0;
+  if (sky && grid) { fprintf(stderr, "glass-cap: --sky takes the single box only\n"); return 2; }
   if (grid < 0 || grid > MAXB - 1) { fprintf(stderr, "bad --grid %d\n", grid); return 2; }
   nboxes = 1;
   if (grid) {
