@@ -1,0 +1,47 @@
+{
+ "source": "MUME Cockpit 0.15.0 at login through the bench (stage 98 trial log, \"M42 preparation\")",
+ "cockpit": {
+  "actions": 168,
+  "aliases": 263,
+  "highlights": 22,
+  "substitutes": 2,
+  "gags": 0,
+  "macros": 10,
+  "tickers": 1,
+  "gmcpPackages": 16,
+  "gmcpSubscribers": 21,
+  "perLineEvents": 1,
+  "perCommandEvents": 2
+ },
+ "tt": {
+  "actions": 168,
+  "benchMatching": 12,
+  "aliases": 263,
+  "highlights": 22,
+  "substitutes": 2,
+  "macros": 10,
+  "tickers": 1,
+  "gmcpEvents": 16,
+  "otherEvents": 4,
+  "byKind": {
+   "bench": 12,
+   "combat": 50,
+   "death": 10,
+   "comm": 12,
+   "affect": 60,
+   "cast": 12,
+   "status": 12
+  }
+ },
+ "mudlet": {
+  "triggers": 168,
+  "highlightTriggers": 22,
+  "substitutionTriggers": 2,
+  "logTrigger": 1,
+  "aliases": 263,
+  "keys": 10,
+  "timers": 1,
+  "gmcpHandlers": 37,
+  "otherHandlers": 2
+ }
+}
