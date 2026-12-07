@@ -72,13 +72,31 @@ function textByTime(d) {
   return { write: med(wr), W: med(W), W90: p90(W), nW: W.filter(Number.isFinite).length, S: med(S), S90: p90(S), nS: S.filter(Number.isFinite).length, marks: outs.length };
 }
 
+/** M51: the step writes' batches (series-99-m51.sh's hook) in the sends (first send to last send + 0.5 s) and at rest
+ * (1 s after the last send to the end): batches a second, the gaps' median, p99 and largest, and gaps over 75 / 100 ms. */
+function stepGaps(d, stepT) {
+  if (!stepT || !stepT.n) return stepT && stepT.n === 0 ? { n: 0 } : null;
+  const T = [stepT.t0 - d.midnight];
+  for (const x of stepT.d ? stepT.d.split(',') : []) T.push(T[T.length - 1] + Number(x) / 10);
+  const last = d.sends[d.sends.length - 1];
+  const win = (a, b) => {
+    const t = T.filter((x) => x >= a && x <= b);
+    const g = t.slice(1).map((x, i) => x - t[i]).sort((p, q) => p - q);
+    if (g.length < 2) return null;
+    return { rate: (t.length - 1) / ((t[t.length - 1] - t[0]) / 1000), med: med(g), p99: g[Math.min(g.length - 1, Math.floor(g.length * 0.99))], max: g[g.length - 1], o75: g.filter((x) => x > 75).length, o100: g.filter((x) => x > 100).length, n: g.length };
+  };
+  return { n: T.length, sends: win(d.sends[0], last + 500), rest: win(last + 1000, Infinity) };
+}
+
 const rows = [];
 for (const b of blocks) {
   for (const r of logRuns(b)) {
     const file = `${ROOT}${b}/${b}_r${r.round}_${r.client}_${r.state}.json`;
     let text = null;
     if (fs.existsSync(file)) try { text = textByTime(JSON.parse(fs.readFileSync(file, 'utf8'))); } catch (e) { text = { error: String(e).slice(0, 60) }; }
-    rows.push({ ...r, build: b.match(/-([mf])-r\d+/)?.[1] ?? '?', text });
+    let gaps = null;
+    if (fs.existsSync(file)) try { gaps = stepGaps(JSON.parse(fs.readFileSync(file, 'utf8')), r.verify?.q?.stepT); } catch (e) { gaps = { error: String(e).slice(0, 60) }; }
+    rows.push({ ...r, build: b.match(/-([mf])-r\d+/)?.[1] ?? '?', text, gaps });
   }
 }
 
@@ -95,7 +113,7 @@ for (const r of rows) {
   const q = r.verify?.q ?? {};
   const t = r.text ?? {};
   console.log(
-    `${r.block.padEnd(9)} ${r.client.padEnd(8)} ${r.state.padEnd(6)}`,
+    `${r.block.padEnd(9)} r${r.round} ${r.client.padEnd(8)} ${r.state.padEnd(6)}`,
     `| ${fx(r.idle?.W, 2, 6)} W ${fx(r.idle?.cpu, 1, 6)} % ${fx(r.idle?.pics, 1, 6)}/s`,
     `| wr ${fx(t.write)} W ${fx(t.W)} / ${fx(t.W90)} (${t.nW ?? '-'}) S3 ${fx(t.S)} / ${fx(t.S90)}`,
     `| clock ${q.quietClock ?? '-'} pulse ${st(q.pulse)} fills ${st(q.fills)} steps ${rate(r)} balClock ${r.verify?.balClock ?? '-'}`,
@@ -113,10 +131,12 @@ for (const r of rows) {
   if (!q) { console.log(`${at}: no end verify`); continue; }
   const paused = (q.pulse?.paused ?? 0) + (q.fills?.paused ?? 0);
   const running = (q.pulse?.running ?? 0) + (q.fills?.running ?? 0);
-  const moving = r.state === 'pulse' || r.state === 'group';
-  if (r.state === 'pulse' && !q.pulsing) console.log(`${at}: no timer pulsing at the end`);
+  // heavy (series-99-m51.sh): the pulse state with 40 more lines a reply; checked as the pulse
+  const pul = r.state === 'pulse' || r.state === 'heavy';
+  const moving = pul || r.state === 'group';
+  if (pul && !q.pulsing) console.log(`${at}: no timer pulsing at the end`);
   // (the pulse runs' known INVALID: the timers are in the pane, not on the Character card's stones, M40)
-  const bad = r.invalid.filter((x) => !(r.state === 'pulse' && x.includes('fewer than four stones')));
+  const bad = r.invalid.filter((x) => !(pul && x.includes('fewer than four stones')));
   if (bad.length) console.log(`${at}: ${bad.length} INVALID (${bad.map((x) => x.replace('INVALID: ', '').slice(0, 60)).join('; ')})`);
   if (r.build === 'f') {
     if (q.quietClock !== 'timer') console.log(`${at}: feat's quiet clock ${q.quietClock}, not 'timer'`);
@@ -124,8 +144,8 @@ for (const r of rows) {
     else if (q.quiet.tests !== 0) console.log(`${at}: feat's quiet page ran ${q.quiet.tests} tests (0 expected)`);
     // (a group fill may read running when the verify falls between its start and the extra pass that takes it: M46
     // m46-f-r1 chromium group, 1 running beside paused ones; so the group is flagged only when most of it runs)
-    if ((r.state === 'pulse' && running > 0) || (r.state === 'group' && running > paused)) console.log(`${at}: feat has ${running} stepped animations running on the browser's clock`);
-    if (r.state === 'pulse' && (q.pulse?.paused ?? 0) === 0) console.log(`${at}: feat's pulse not paused (not stepped?)`);
+    if ((pul && running > 0) || (r.state === 'group' && running > paused)) console.log(`${at}: feat has ${running} stepped animations running on the browser's clock`);
+    if (pul && (q.pulse?.paused ?? 0) === 0) console.log(`${at}: feat's pulse not paused (not stepped?)`);
     if (r.state === 'group' && (q.fills?.paused ?? 0) === 0) console.log(`${at}: feat's fills not paused at the end (not stepped, or between two slides?)`);
     const a0 = r.verify0?.q?.quiet, a1 = q.quiet;
     if (moving && a0 && a1 && a1.at > a0.at) {
@@ -138,11 +158,18 @@ for (const r of rows) {
       if (paused > 0) console.log(`${at}: main has ${paused} paused animations in a vsync browser (nothing is stepped there)`);
     } else {
       if (q.quietClock !== 'timer') console.log(`${at}: main's quiet clock ${q.quietClock} under frame_rate 0 ('timer' expected)`);
-      if (r.state === 'pulse' && (q.pulse?.paused ?? 0) === 0) console.log(`${at}: main's pulse not paused under frame_rate 0`);
+      if (pul && (q.pulse?.paused ?? 0) === 0) console.log(`${at}: main's pulse not paused under frame_rate 0`);
     }
     if (!vsync(r.client) || r.state === 'still') continue;
     if (moving && (q.quiet?.steps ?? 0) > 0) console.log(`${at}: main made ${q.quiet.steps} steps in a vsync browser`);
   }
+}
+
+console.log('\n# step-write batches (feat; main writes only under frame_rate 0): in the sends | at rest: batches/s, gap median / p99 / max ms, gaps > 75 ms, > 100 ms (of n)');
+const gx = (w) => (w ? `${fx(w.rate, 1, 5)}/s ${fx(w.med)} / ${fx(w.p99)} / ${fx(w.max)}  >75 ${w.o75} >100 ${w.o100} (${w.n})` : '-');
+for (const r of rows) {
+  if (!r.gaps || !r.gaps.n) continue;
+  console.log(`${r.block.padEnd(9)} r${r.round} ${r.client.padEnd(8)} ${r.state.padEnd(6)} | sends ${gx(r.gaps.sends)} | rest ${gx(r.gaps.rest)}`);
 }
 
 console.log('\n# per client and state: main | feat (each run; idle W, CPU, text W median / p90 by time)');
@@ -150,4 +177,25 @@ const key = (r) => `${r.client} ${r.state}`;
 for (const k of [...new Set(rows.map(key))].sort()) {
   const side = (b) => rows.filter((r) => key(r) === k && r.build === b).map((r) => `${fx(r.idle?.W, 2, 5)} W ${fx(r.idle?.cpu, 0, 4)} % ${fx(r.text?.W)} / ${fx(r.text?.W90)}`).join('  ;  ');
   console.log(`${k.padEnd(16)} m: ${side('m')}\n${''.padEnd(16)} f: ${side('f')}`);
+}
+
+// M51 summary per client and state: each side's run medians (min–max, the spread), their mean, and feat − main of the
+// means; rule W for Firefox, S3 for Chromium (M43b, r11 F3); r9: different only if |Δ| ≥ 1 ms and > either side's spread.
+console.log('\n# summary: idle W (min–max) | CPU % | text median: runs min–max (spread) mean | slow tenth: min–max mean | f − m (median, p90) and r9');
+const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+const rng = (a, d = 1) => (a.length ? `${fx(Math.min(...a), d, 0)}–${fx(Math.max(...a), d, 0)}` : '-');
+for (const k of [...new Set(rows.map(key))].sort()) {
+  const [client] = k.split(' ');
+  const pick = (r) => (client === 'chromium' ? [r.text?.S, r.text?.S90] : [r.text?.W, r.text?.W90]);
+  const side = (b) => {
+    const rs = rows.filter((r) => key(r) === k && r.build === b);
+    const m = rs.map((r) => pick(r)[0]).filter(Number.isFinite), p = rs.map((r) => pick(r)[1]).filter(Number.isFinite);
+    const W = rs.map((r) => r.idle?.W).filter((x) => Number.isFinite(x) && x > 0), C = rs.map((r) => r.idle?.cpu).filter(Number.isFinite);
+    return { n: rs.length, m, p, W, C, mm: m.length ? mean(m) : NaN, pm: p.length ? mean(p) : NaN, sp: m.length ? Math.max(...m) - Math.min(...m) : NaN };
+  };
+  const a = side('m'), b = side('f');
+  const line = (s) => `n${s.n} ${rng(s.W, 2)} W | ${rng(s.C, 0)} % | ${rng(s.m)} (${fx(s.sp, 1, 0)}) ${fx(s.mm, 1, 0)} | ${rng(s.p)} ${fx(s.pm, 1, 0)}`;
+  const d = b.mm - a.mm, dp = b.pm - a.pm;
+  const diff = Number.isFinite(d) ? (Math.abs(d) >= 1 && Math.abs(d) > a.sp && Math.abs(d) > b.sp ? 'different' : 'level') : '-';
+  console.log(`${k.padEnd(16)} m: ${line(a)}\n${''.padEnd(16)} f: ${line(b)}\n${''.padEnd(16)} f − m: median ${fx(d, 1, 0)} (${diff}), p90 ${fx(dp, 1, 0)}, W ${fx(b.W.length && a.W.length ? mean(b.W) - mean(a.W) : NaN, 2, 0)}, CPU ${fx(b.C.length && a.C.length ? mean(b.C) - mean(a.C) : NaN, 0, 0)}`);
 }

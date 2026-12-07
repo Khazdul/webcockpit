@@ -145,6 +145,17 @@ const GMCP = process.env.WC_GMCP ? (() => {
 })() : null;
 const LOOP = !!process.env.WC_LOOP;
 const PREFILL = Number(process.env.WC_PREFILL ?? 0);
+// WC_REPLY_LINES=N (browsers; stage 99 M51, heavy text): each reply carries N more lines after the look text, a fight's
+//   text in MUME's colours (ANSI SGR spans, about 75 characters a line), so a reply is a screenful to parse and lay out.
+const REPLY_LINES = Number(process.env.WC_REPLY_LINES ?? 0);
+const FIGHT = [
+  '\x1b[1;31mA huge black uruk\x1b[0m slashes you extremely hard, and you stagger back.',
+  'You \x1b[33mpierce\x1b[0m a huge black uruk very hard in the left arm.',
+  '\x1b[36mGibur\x1b[0m crushes a snaga hard; it screams in pain and staggers.',
+  'A snaga tries to \x1b[1;35mbash\x1b[0m Gibur, but he stands firm against the blow.',
+  '\x1b[32mYou feel a little better.\x1b[0m The orcs press in from the north.',
+];
+const fightLines = (k) => (REPLY_LINES > 0 ? '\r\n' + Array.from({ length: REPLY_LINES }, (_, i) => `${FIGHT[(k + i) % FIGHT.length]} [${k}.${i}]`).join('\r\n') : '');
 let onCommand = null; // loop mode: called once when the next client bytes arrive
 
 // ------------------------------------------------------- MMapper in between
@@ -833,7 +844,7 @@ phase('sends');
 costs.sends = [cost()];
 const sends = [];
 const injects = []; // loop mode: [inject, command on the wire]
-const reply = (k) => (ROOMS ? roomReply(k, MM && mm.xml, MM && mm.gmcp) : Buffer.concat([...(GMCP && (isWs || (GMCP_TCP && mm.gmcp)) ? [GMCP(k)] : []), Buffer.from(`${LOOP ? '' : 'l\r\n'}${lookReply(k)}\r\n`), MM && mm.xml ? PROMPT_XML : PROMPT]));
+const reply = (k) => (ROOMS ? roomReply(k, MM && mm.xml, MM && mm.gmcp) : Buffer.concat([...(GMCP && (isWs || (GMCP_TCP && mm.gmcp)) ? [GMCP(k)] : []), Buffer.from(`${LOOP ? '' : 'l\r\n'}${lookReply(k)}${isWs ? fightLines(k) : ''}\r\n`), MM && mm.xml ? PROMPT_XML : PROMPT]));
 for (let k = 1; k <= N; k++) {
   const body = reply(k);
   if (LOOP) {
@@ -969,7 +980,7 @@ function report() {
   const hist = {};
   for (const n of count) hist[n] = (hist[n] ?? 0) + 1;
   const power = fs.readdirSync('/sys/class/power_supply').filter((d) => d.startsWith('BAT')).map((d) => fs.readFileSync(`/sys/class/power_supply/${d}/status`, 'utf8').trim()).join(',');
-  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}${ROOMTEXT ? ' roomtext' : ''}${SKY !== undefined ? ` sky ${process.env.WC_WEATHER}` : ''}${process.env.WC_STONES ? ' stones' : ''}${GROUP_HZ ? ` group ${GROUP_HZ}/s (${groupUpdates} updates)` : ''}${GMCP_TCP ? ` gmcp-tcp ${mm.gmcp ? 'on' : 'NOT NEGOTIATED'}` : ''}${process.env.WC_TT_CONFIG ? ` tt-config ${path.basename(process.env.WC_TT_CONFIG)}` : ''}${process.env.WC_KITTY_CMD ? ` kitty-cmd ${path.basename(process.env.WC_KITTY_CMD.split(' ')[0])}` : ''}${process.env.WC_MUDLET_XML ? ` mudlet-xml ${path.basename(process.env.WC_MUDLET_XML)}` : ''}${startClient.xfit ? ` ${startClient.xfit}` : ''}${POWWOW ? ` client powwow${process.env.WC_POWWOW_CONFIG ? ` powwow-config ${path.basename(process.env.WC_POWWOW_CONFIG)}` : ''}` : ''}${MM ? `  mmapper ${mm.version} on (port ${MM_PORT}${MM_ROOMS ? ', rooms' : ''}; ${mm.windows}${mm.windowsEnd && mm.windowsEnd !== mm.windows ? `, at the end: ${mm.windowsEnd}` : ''}; map ${mm.map}, loaded: ${mm.mapState}; xml ${mm.xml ? 'on' : 'off'}, gmcp ${mm.gmcp ? 'on' : 'off'})` : ''}  battery ${power}${process.env.WC_VERIFY ? `  verify=${JSON.stringify(verify)}` : ''}  ${info ? JSON.stringify(info) : ''}`);
+  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${REPLY_LINES && isWs ? ` reply-lines ${REPLY_LINES}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}${ROOMTEXT ? ' roomtext' : ''}${SKY !== undefined ? ` sky ${process.env.WC_WEATHER}` : ''}${process.env.WC_STONES ? ' stones' : ''}${GROUP_HZ ? ` group ${GROUP_HZ}/s (${groupUpdates} updates)` : ''}${GMCP_TCP ? ` gmcp-tcp ${mm.gmcp ? 'on' : 'NOT NEGOTIATED'}` : ''}${process.env.WC_TT_CONFIG ? ` tt-config ${path.basename(process.env.WC_TT_CONFIG)}` : ''}${process.env.WC_KITTY_CMD ? ` kitty-cmd ${path.basename(process.env.WC_KITTY_CMD.split(' ')[0])}` : ''}${process.env.WC_MUDLET_XML ? ` mudlet-xml ${path.basename(process.env.WC_MUDLET_XML)}` : ''}${startClient.xfit ? ` ${startClient.xfit}` : ''}${POWWOW ? ` client powwow${process.env.WC_POWWOW_CONFIG ? ` powwow-config ${path.basename(process.env.WC_POWWOW_CONFIG)}` : ''}` : ''}${MM ? `  mmapper ${mm.version} on (port ${MM_PORT}${MM_ROOMS ? ', rooms' : ''}; ${mm.windows}${mm.windowsEnd && mm.windowsEnd !== mm.windows ? `, at the end: ${mm.windowsEnd}` : ''}; map ${mm.map}, loaded: ${mm.mapState}; xml ${mm.xml ? 'on' : 'off'}, gmcp ${mm.gmcp ? 'on' : 'off'})` : ''}  battery ${power}${process.env.WC_VERIFY ? `  verify=${JSON.stringify(verify)}` : ''}  ${info ? JSON.stringify(info) : ''}`);
   if (MM) console.log(`  mmapper: window moves [${mm.hypr.join(' | ')}]`);
   if (MM) console.log(`  mmapper -> server: telnet [${mm.telnet.join(', ')}]  gmcp [${mm.packages.join(', ')}]  lines ${mm.lines}, not the command: ${JSON.stringify(mm.other)}`);
   console.log(`  surfaces (commits in the run): ${[...bySurface.entries()].map(([s, n]) => `#${s}:${n}`).join(' ')}  sends with no commit: ${none}`);
