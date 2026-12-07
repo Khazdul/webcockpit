@@ -100,7 +100,7 @@
 | 94 | Text as fast as a terminal (close the gap to tt++ through MMapper: keep the machine awake, a performance mode, the Enter path, the weather, Chromium) | Done (2026-12-06): M11–M20, review r5; built ADR 0193 only. Owner: `performance` profile is the answer to the slow clock; no deferred echo, no keep-awake, no Chromium layers. `docs/stages/94-text-as-fast-as-a-terminal.md` |
 | 95 | The weather without the delay (the weather's placeholder canvases cost default Firefox 10 ms a line: remove it; balloons looked at) | Done (2026-12-06): M21–M30, review r6, ADR 0194 merged. Owner: Chromium's 1 ms accepted; night and cloudy skies on the page path next. `docs/stages/95-weather-without-the-delay.md` |
 | 96 | Night, clouds and the balloons (the page path for a drifting sky at a lower cost; flying balloons cost the text 16 ms) | Done (2026-12-06): M31–M37h, review r7, ADR 0195, 0196 merged. Owner: balloons choppy under `frame_rate` 0 on battery (stage 97); Chromium's night back on the placeholders. `docs/stages/96-night-clouds-and-balloons.md` |
-| 97 | The last latency stage: smooth balloons under `frame_rate` 0, Chromium's night on the placeholders, a quiet page, the report and About rewritten against tt++ | Planned (2026-12-06): `docs/stages/97-smooth-balloons-and-a-quiet-page.md` |
+| 97 | The last latency stage: smooth balloons under `frame_rate` 0, Chromium's night on the placeholders, a quiet page, the report and About rewritten against tt++ | Owner testing (2026-12-07): M38–M41, reviews r8, r9; ADR 0195 addendum merged; report and About rewritten (not published). Open, the owner's: balloons on battery (read `data-wc-balloon-clock`), the two 45 W states (proposals), publishing. `docs/stages/97-smooth-balloons-and-a-quiet-page.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7157,3 +7157,33 @@ Newest first.
   led by one chart against tt++ and Mudlet through MMapper on the
   `performance` profile (spec in the stage file). The owner has the
   prompt.
+
+### 2026-12-06/07 (night, unattended): stage 97, the last latency stage
+
+- **Done:** M38 (the flight on the glass: a screen recorder, validated;
+  `power-saver` unreadable, main on 'frames' there; ADR 0196 kept, not
+  decided), M39 (Chromium's night on the placeholders: slow tenth 24–27 →
+  18–19 ms; built, r8 passed, merged 15558ddf), M40 (the quiet page: a
+  pulsing timer and group bars in a fight burn ~45 W under `frame_rate`
+  0; 20 Hz stepping cuts them to 4–6 W; not built, proposals), M41 (the
+  final series, 120 runs, r9), report and About rewritten with the main
+  chart first (82087082). Lead 4 (balloons' watts) not reached.
+- **Figures (M41, `performance`):** instant paint, weather off 6.2 / 7.3
+  u, 5.9 / 7.0 c; tt++ through MMapper 6.7 / 10.5, 6.5 / 10.1 (level in
+  the median, 3 ms steadier in the slow tenth); Mudlet through MMapper
+  4.5 / 5.1, 3.8 / 4.3 (fastest; r9: credible). `balanced`: every browser
+  behind both terminals.
+- **Incident:** the M38 recorder's moving capture regions piled up
+  Hyprland screencopy sessions (14 % of a core idle); cleared at 01:40 by
+  disabling and re-enabling eDP-1 behind a headless output. Rule for
+  later: capture regions fixed, never moving.
+- **Tests:** typecheck clean; unit 6847 passed; full e2e 2411 passed, 3
+  failed under load, all pass alone (phone-own-keyboard-editors once
+  alone, then 4 of 4).
+- **Outside the repo:** `~/.cache/webcockpit-latency/s97/`; branches
+  `trial/97`, `trial/97q`, `bench/97-main`, `bench/97-feat` (never merge);
+  worktrees under `.claude/worktrees/`. Nothing pushed; profile `balanced`.
+- **Next:** the owner reads the report and About (publish or not), checks
+  the balloon clock on battery, says yes/no to the two stepped
+  animations; then the release session.
+

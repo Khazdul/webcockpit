@@ -1,6 +1,6 @@
 # Stage 97: the last latency stage: smooth balloons, Chromium's night, a quiet page, the report
 
-Status: Planned (2026-12-06). Follows stage 96
+Status: Owner testing (2026-12-07). Follows stage 96
 (`96-night-clouds-and-balloons.md`), whose method, tools, reviews (r6,
 r7) and bench apply.
 
@@ -220,11 +220,11 @@ window, not only headless (stage 96's M37 lesson).
 - [ ] Candidates for a smooth flight, smoothness and watts; owner shown (not measured: the proxy cannot read them; closing report)
 - [ ] Chromium's night on the placeholders built, series (lead 2; built on `feat/97-chromium-night`, series M39 holds; review and merge open)
 - [ ] The quiet page: inventory and watts (lead 3; M40 measured: pulse and group fills ~45 W, timer-stepped prototypes on `trial/97q`; eye check, review, build open)
-- [ ] Balloons' watts in default Firefox (lead 4, optional)
+- [ ] Balloons' watts in default Firefox (lead 4, optional: not reached)
 - [x] Final comparison series against tt++ (direct, through MMapper) and Mudlet (M41)
-- [ ] Report and About rewritten for the finished cockpit; reviewed
-- [ ] Reviewed; built; final series
-- [ ] Full e2e, test guide, session log
+- [x] Report and About rewritten for the finished cockpit; reviewed (r9; merged 82087082)
+- [x] Reviewed; built; final series (r8, r9; M39, M41)
+- [x] Full e2e, test guide, session log: 2411 passed, 3 failed under load, all pass alone
 
 ## Trial log
 
