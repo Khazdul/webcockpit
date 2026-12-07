@@ -105,19 +105,34 @@ async function quiet(page: Page): Promise<void> {
   const ts = [...seen].sort((x, y) => x - y);
   const gaps = ts.slice(1).map((t, i) => t - ts[i]!);
   expect(gaps.every((g) => g >= 25), JSON.stringify(ts)).toBe(true);
-  // a group-mate hurt: the fills slide (0.4 s), paused by the steps, and land
+  // a group-mate hurt: the fills slide (0.4 s), paused by the steps, and land. Each slide's state
+  // is recorded in the page 30 ms after its start (the extra pass takes it at once): polls from
+  // here could fall before the pane's frame and after the landing on a loaded machine (r13 F2)
   await page.evaluate(() => {
-    const w = window as unknown as { __fillEnds: number };
+    const w = window as unknown as { __fillEnds: number; __fillStates: string[] };
     w.__fillEnds = 0;
-    document.addEventListener('transitionend', (e) => { if ((e.target as Element).classList.contains('wc-gp-fill')) w.__fillEnds++; });
+    w.__fillStates = [];
+    document.addEventListener('transitionend', (e) => { if ((e.target as Element).classList.contains('wc-gp-fill')) w.__fillEnds++; }, true);
+    document.addEventListener('transitionrun', (e) => {
+      const el = e.target as Element;
+      if (!el.classList.contains('wc-gp-fill') || (e as TransitionEvent).propertyName !== 'transform') return;
+      setTimeout(() => {
+        for (const t of el.getAnimations()) if ((t as CSSTransition).transitionProperty === 'transform') w.__fillStates.push(t.playState);
+      }, 30);
+    }, true);
   });
   await hurt(page, 60);
-  // (a new slide is taken by the extra pass a moment after its start: polled; the pane renders
-  // in an animation frame, so the slide begins with the next frame)
-  await expect.poll(async () => { const f = (await probe(page)).fills; return f.length > 0 && f.every((x) => x.state === 'paused'); }, { timeout: 15_000 }).toBe(true);
+  const slid = () =>
+    page.evaluate(() => {
+      const w = window as unknown as { __fillEnds: number; __fillStates: string[] };
+      return { __fillEnds: w.__fillEnds, __fillStates: [...w.__fillStates] };
+    });
+  await expect.poll(async () => (await slid()).__fillEnds, { timeout: 15_000 }).toBeGreaterThan(0);
+  const { __fillStates: states } = await slid();
+  expect(states.length, JSON.stringify(states)).toBeGreaterThan(0);
+  expect(states.every((x) => x === 'paused'), JSON.stringify(states)).toBe(true);
   // (landed: a slide's start can wait in Chromium for the compositor, as the pulse's above)
   await expect.poll(async () => (await probe(page)).fills.length, { timeout: 10_000 }).toBe(0);
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __fillEnds: number }).__fillEnds)).toBeGreaterThan(0);
   const fill = page.locator('.wc-pane[data-pane="group"] .wc-gp-fill').first();
   await expect(fill).toHaveCSS('transform', /matrix/);
   expect((await probe(page)).tests).toBe(0);
