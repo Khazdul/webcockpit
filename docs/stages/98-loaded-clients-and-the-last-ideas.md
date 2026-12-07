@@ -632,6 +632,36 @@ build) first, then `bal-nouse` in default Firefox and `frame_rate` 0 with
 four runs a state; the larger saving (towards `bal-ceil`) needs the
 visible change watts-98.md §3 describes, an owner's call with pictures.
 
+### Goal 4, the other ideas: the night's late tenth, and lead 23
+
+**Instant paint's slow tenth at night** (10.3–10.4 against 7.3 with the
+weather off, M41; analysis over the M41 dumps only,
+`notes/research/latency/night-tail-98.md`, scripts `review/scripts/n98/`):
+two causes of about equal size, the text never waiting more than one
+picture.
+- **The shooting star** (4–7 late sends a run): the seeded star crosses at
+  18.3 s in every night run, 2.0–2.7 s at 60 fps on the placeholders; every
+  send during it is late (8.6–21 ms), the text one picture behind a picture
+  without it (ADR 0190's effect). The typed runs catch a second star in
+  their last sends (r9 F5's late switch).
+- **A 12 fps sky picture already under way** (3–7 sends a run): when the
+  sky's commit lands 0–5 ms after the DOM write, the text follows 6–7 ms
+  later (46 of 49 such sends late). Cloudy (15 fps) has the same window.
+- Upper bounds: without the star 8.0 (mean), without the collisions
+  7.8–9.2, without both 6.8–7.3; the median stays 6.3.
+- **No invisible fix.** The star's half needs the star to wait for a lull
+  in the text (`wx-shoot:lull`, designed, not built): fewer stars in busy
+  spells, a visible change to the owner's own request (2026-11-01), so a
+  proposal. The 12 fps half has no invisible fix for unprompted text.
+
+**Lead 23, the typed command in default Firefox** (14 / 21 on `balanced`
+with everything on; stage 94): measured on `performance` in M41: default
+Firefox weather off 21.5 / 31.8 typed against instant paint 5.9 / 7.0. The
+untried cure (holding the input line's refill until the reply) keeps the
+sent command in the line for one reply's time: visible, and close to the
+owner's "a sent command echoes at once" (2026-12-06). Not built; instant
+paint is the answer, as the report says.
+
 ## Test guide (owner)
 
 ## Feedback
