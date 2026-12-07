@@ -479,6 +479,19 @@ compositor's degradation itself: run the README's cure by hand before any
 further glass or timing series, since a slower compositor may also move
 watts and text figures.
 
+### Compositor cure, 2026-12-07 23:03
+
+After M49 Hyprland idled at 10.0 % of a core on the empty workspace 9 (96 %
+in `top` with this session's terminal shown), although the recorder had
+used one fixed box (7 sessions on record). Stage 97's cure (README:
+headless output, eDP-1 disabled and re-enabled with its rule from
+`hyprmoncfg-monitors.lua`, unchanged) was applied by this session at
+23:03: idle 1.0 %, then 0.2 %; eDP-1 3456×2160@60.001, scale 2,
+workspaces 1, 2, 10 on it. Rule for the rest of the stage: a recorded
+block is short and is followed by the cure; idle is checked before every
+timed series. M49's r2 glass readings are void (its watts are likely a
+little high); its r1 is the evidence.
+
 ## Test guide (owner)
 
 ## Feedback
