@@ -561,6 +561,77 @@ slow tenth is better, not worse. The watts are lower or level, far inside
 The build itself would be small: the `q-all` paths made the default,
 `STEPPED` unchanged.
 
+### M47, 2026-12-07: the balloons' watts in default Firefox, invisible changes only (goal 4)
+
+**Build.** `trial/98b` a671462a (from `bench/98-feat` dca9627c; flags
+`bal-sc`, `bal-sc:rig`, `bal-nouse`, tool `bal-ceil`;
+`notes/research/balloons/watts-98.md`), typecheck clean, one production
+build `s98/dist-b98`; the arm is the flag. Tools on `trial/98b` bd3e9dcb:
+`pix-98b.mjs`, `rep-98b.mjs` (pixels), `series-98-m47.sh`, `run-m47.sh`,
+`reduce-m47.mjs`. Ports 5498 (dev, pixels) and 5499 (preview). Dumps
+`s98/m47-r{1..4}/`, `m47-pix/`, `m47-reduced-all.txt`; prediction
+`s98/notes-m47.txt` (15:27, an addendum before r3–r4).
+
+**Pixel check first** (headless, 1728 × 1080, scale 1 and 2, `?replay`,
+`Math.random` seeded; human `great` day, goblin `death` day, elf `superb`
+night; 2.5, 7.6 and 14 s after the command; the page frozen, each flag
+applied in place, A/B and A/A' on raw RGBA; a `<style>` that matches
+nothing changes 0 px, so a restyle alone is clean):
+
+| flag | Firefox | Chromium |
+|---|---|---|
+| `bal-sc` | 646–11 158 px in all 18 (max 110); on repeat 7–18 px steady | 185–73 212 px in all 18 |
+| `bal-sc:rig` | 3–47 px in 9 of 18 (max 1, once 30); on repeat 12 px steady | 36–30 452 px in all 18 |
+| `bal-nouse` | **0 in all 18**, and 0 in 18 more alone on fresh pages | **0 in all 18**, and 0 alone |
+
+Both `bal-sc` variants change the rig's raster (the new stacking contexts
+are rasterized apart: edges and the glows): **dropped**, so the series ran
+without them (no headed check needed: they fail headless already).
+
+**Series** (15:27–16:06, `balanced`, mains `Full` in every state line,
+`LockedHint=no`, Hyprland idle 0.5–0.8 % at every block's start and end,
+0 INVALID). Weather on, `wx-sky:quiet`, clock day, `bal:10` (12 balloons
+flown in every run; not seeded: the bench build has no `bal-seed`), 80
+unprompted sends, then 60 s idle. r1 in order, r2 reversed; after r1–r2
+two more pairs of default Firefox none / `nouse` (r3 in order, r4
+reversed) to settle the text.
+
+| state | idle W (each run) | client CPU | text median / slow tenth (ms) | mean |
+|---|---|---|---|---|
+| Firefox `bal:10` | 18.80, 19.56, 14.38, 15.88 | 92–115 % | 27.2, 28.8, 29.4, 28.4 / 33.9–35.9 | 17.16 W, 28.5 / 34.6 |
+| Firefox `+bal-nouse` | 16.36, 16.40, 14.86, 16.29 | 97–106 % | 29.7, 28.7, 27.6, 27.7 / 33.5–36.3 | 15.98 W, 28.4 / 34.7 |
+| Firefox `+bal-ceil` (visible tool) | 13.12, 12.44 | 71 % | 27.1, 28.7 / 33.3, 35.6 | 12.78 W, 27.9 / 34.4 |
+| Chromium `bal:10` (S3) | 9.87, 10.38 | 98, 105 % | 30.1, 30.8 / 35.4, 37.6 | 10.13 W |
+| Chromium `+bal-nouse` (S3) | 10.04, 10.44 | 81, 104 % | 28.8, 29.3 / 35.4, 37.3 | 10.24 W |
+| Firefox `frame_rate` 0 `bal:10` | 23.23, 21.42 | 140, 135 % | 10.5, 9.5 / 16.1, 14.0 | 22.33 W |
+| Firefox `frame_rate` 0 `+bal-nouse` | 17.54, 17.36 | 121, 133 % | 10.4, 9.3 / 13.2, 14.2 | 17.45 W |
+
+- **Prediction** (nouse −0.1 to −0.3 W, ceil 7.5–9 W, Firefox none 12–13.5
+  W): wrong on the level. This page idles at 14–20 W under `bal:10` in
+  default Firefox, not M32's 12.5–13 W, and `bal-ceil` reads 12.4–13.1 W.
+- **Default Firefox, `bal-nouse`**: r1–r2 said −2.8 W (16.4 against
+  18.8–19.6), r3–r4 said +0.45 W (14.9, 16.3 against 14.4, 15.9). The
+  state without the flag spread over 5.2 W across the four runs (the
+  balloons are not seeded): the mean saving, 1.2 W, is far inside it.
+  The text is level (28.4 against 28.5 ms, slow tenth 34.7 against 34.6).
+- **Chromium**: level (+0.1 W; text 1.5 ms faster, inside the spread).
+- **Firefox `frame_rate` 0** (the control): −4.9 W, the pairs 0.2 and
+  1.8 W apart, text level (−0.1 / −1.4). Two runs a state only, and the
+  default Firefox pairs show how far one pair can mislead.
+- **`bal-ceil`**: the rig wholly at rest saves 4.4 W against the mean
+  (6.4 against r1–r2), at 71 % CPU instead of 92–115 %: that is the most
+  any change to the per-frame rig could buy in default Firefox.
+
+**Verdict by the stage 97 rules: no build candidate.** `bal-sc` and
+`bal-sc:rig` change pixels in both browsers and are out. `bal-nouse` is
+pixel-identical and costs the text nothing in any browser, but its saving
+in default Firefox (the goal) is not beyond the run spread; the
+`frame_rate` 0 control's 4.9 W is the one hint left. Nothing built. If the
+lead is taken up again: a seeded balloon flight (`bal-seed` in the bench
+build) first, then `bal-nouse` in default Firefox and `frame_rate` 0 with
+four runs a state; the larger saving (towards `bal-ceil`) needs the
+visible change watts-98.md §3 describes, an owner's call with pictures.
+
 ## Test guide (owner)
 
 ## Feedback
