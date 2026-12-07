@@ -3,8 +3,17 @@
 - Status: Proposed (2026-12-07), stage 99 goal 3. Pending the final
   series M51 (`dist-m99` = `bench/99-main`, `dist-f99` = `bench/99-feat`)
   and its method review. Not merged until both hold.
-- Amends: ADR 0197 (points 3, 4, 7 and 8: the quiet page's test and its
-  'asap'-only steps). ADR 0196 (the balloons) is unchanged.
+- Revised after the code review r13
+  (`notes/research/latency/review/r13-code-step-all.md`: PASS with notes):
+  no scan at the start (F3), the dead `gaps` dropped (F5), F6 and F7
+  recorded here; the e2e slide check recorded in the page (F2); the M51
+  reducer `reduce-m51.mjs` (F1).
+- Amends: ADR 0197 points 1 (the `still` argument and the sure 'vsync'
+  of the shared answer), 3 (the quiet page's test, removed), 4 (the
+  steps, now in every mode; its last bullet, the scan when 'asap' becomes
+  known, removed), 7 (what the bench sees) and 8 (default Firefox and
+  Chromium). On acceptance ADR 0197's status line gets "Amended by ADR
+  0198". ADR 0196 (the balloons) is unchanged.
 - Figures: stage 98 M46 (`docs/stages/98-loaded-clients-and-the-last-ideas.md`,
   trial `trial/98q` 651a735f, the `q-all` flag on one build).
 - Related: `src/core/quiet-page.ts`, `src/core/frame-rate.ts`,
@@ -39,7 +48,8 @@ measurement and review hold; the 20 Hz steps are within the approved look
 1. **The quiet page steps `STEPPED` in every mode** ('asap', 'vsync', or
    no answer yet). A stepped animation's start (`animationstart`,
    `transitionrun` on the document) is taken at once, whatever the page's
-   frames. Everything else of ADR 0197 points 4–6 stays as it was: one
+   frames. ADR 0197 point 4's steps now run in every mode; the rest of
+   points 4–6 is unchanged: one
    drift-corrected 50 ms grid (a grid more than four periods behind starts
    again from now), read everything then write, the extra pass that only
    pauses new ones and keeps the grid (r10 F4), finish at the end,
@@ -53,19 +63,28 @@ measurement and review hold; the 20 Hz steps are within the approved look
    `VSYNC_FRESH_MS`), the fallback test with its hold (`SETTLE_MS`,
    `HOLD_MAX_MS`, `HOLD_CAP_MS`), and the `onFrameRate` switch to 'asap'.
    The page asks for no animation frame unless a balloon tests.
-3. **Stepped animations already running when the module starts** are taken
-   by one `document.getAnimations()` scan at the start (normally none: the
-   module starts before the panes). Before, the switch to 'asap' did that
-   scan; with no switch it would otherwise only happen at the next start
-   event.
+3. **No scan of the page.** ADR 0197 point 4's last bullet (every stepped
+   animation on the page taken when 'asap' becomes known) goes with the
+   switch. The module starts in `main.ts` before the Shell and its panes,
+   so every pulse and slide starts after it and is taken from its start
+   event; a `document.getAnimations()` at the start would find nothing in
+   the app and costs a style flush on every load's boot path, the start
+   page included (r13 F3). The draft's scan at the start was dropped for
+   that reason; deferring it (a timeout, an idle callback) would keep a
+   flush that finds nothing. The one thing it would cover, a stepped
+   animation running before the module starts, cannot happen while the
+   module starts first; a later caller that starts it after the panes
+   would have to scan itself.
 4. **`src/core/frame-rate.ts` keeps the page's answer for the balloons**
    (ADR 0196: tested at each launch onto an empty sky, `fresh` 0; 'asap'
    kept for the page's life; `onFrameRate` moves a balloon flying on
    frames to its timer). What only the quiet page's test used is removed:
    the `still` argument of `testFrameRate`, the sure 'vsync'
    (`frameRateSure`, the third argument of `noteFrameRate`), and
-   `frameRateAt`, `frameRateTesting`, `frameRateLastTest`. The balloons'
-   code is unchanged (comments only).
+   `frameRateAt`, `frameRateTesting`, `frameRateLastTest`, and the
+   intervals `detectAsap` collected for `data-wc-asap-gaps` (`gaps`, read
+   by nothing now; r13 F5). The balloons' code is unchanged (comments
+   only).
 5. **Visible to the bench:** `<html data-wc-quiet-clock="timer">` is set
    when the module starts, in every mode: the steps are now the clock of
    these animations everywhere. (A build with ADR 0197 alone says 'timer'
@@ -76,7 +95,13 @@ measurement and review hold; the 20 Hz steps are within the approved look
    `stepped()`, `steps()`, `adopts()`, and `tests()`, which is always 0
    and kept so that the bench's verify line (`series-98-m43.sh`) still
    reads. `<html data-wc-asap-gaps>` was written by the quiet page's tests
-   only and is no longer written (the balloons never wrote it).
+   only and is no longer written (the balloons never wrote it): on a build
+   with this ADR `run-m45.sh` / `m45-count.mjs` read null there and 0 from
+   `tests()`, and only `data-wc-balloon-clock` says the balloons' mode.
+   The final series is reduced by `reduce-m51.mjs` (r13 F1): feat 'timer'
+   in every client and its pulse and fills paused, `tests()` 0; main
+   'frames' (or nothing before its test) in default Firefox and Chromium,
+   'timer' under `frame_rate` 0.
 
 ## Consequences
 
@@ -104,8 +129,21 @@ measurement and review hold; the 20 Hz steps are within the approved look
   it tests (about 5 ms under `frame_rate` 0) as in stage 96. r10 F6 (a
   balloon's test spoilt by a running pulse) gets milder: a stepped pulse
   is paused and only written 20 times a second.
-- Reverting is this commit's revert: ADR 0197's code is on `main` before
-  it.
+- **Left as they are (r13):**
+  - F6: a stepped animation cancelled and played again on the same object
+    sends no start event, so it runs on the browser's clock until its
+    element starts a new one. Nothing in `src` does this; Playwright's
+    `toHaveScreenshot` with `animations: 'disabled'` (its default) does,
+    so a pulse after such a screenshot may run unstepped for the rest of
+    that test. Noted in the module's header.
+  - F7: Firefox coarsens `Animation.currentTime`
+    (`privacy.reduceTimerPrecision`); each step reads it back, so a pulse
+    can run slow by at most about 2 % at a 1 ms resolution, and two pulses
+    drift apart by well under a frame a minute. Not visible; it now
+    applies in every Firefox, not only under `frame_rate` 0. If it ever
+    matters: keep each animation's own time in a `WeakMap`.
+- Reverting is the revert of this ADR's commits: ADR 0197's code is on
+  `main` before them.
 
 ## Alternatives rejected
 
@@ -115,6 +153,9 @@ measurement and review hold; the 20 Hz steps are within the approved look
 - **Keep the 'asap'-only steps in default Firefox and Chromium** (ADR
   0197): the text held 1–4 frames in Chromium while anything moves, and
   about 3–4 ms in default Firefox under a pulse (M46).
+- **A scan at the start, or deferred to a timeout or idle callback**
+  (this ADR's draft): a style flush on the boot path that finds nothing in
+  the app (point 3, r13 F3).
 - **Write `data-wc-asap-gaps` from every test in `frame-rate.ts`** (so
   the balloons' tests are logged too): a DOM write in the balloons' path
   that ADR 0196 never had, for a bench signal no current series needs.
