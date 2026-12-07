@@ -74,6 +74,10 @@
 //   ~/.cache/webcockpit-latency/s99/powwow/inst/bin/powwow) instead of tt++: `powwow --no-config --no-tls 127.0.0.1 <port>`
 //   (no definition file, its default key bindings), or with WC_POWWOW_CONFIG=<file.pow> a copy of that definition
 //   file in the run's tmp dir (powwow locks and may save it) before the address. XDG_CONFIG_HOME points into tmp.
+// WC_START=1 (browsers; stage 99 M48): the run stays on the start page: no Enter MUME, no connection, no sends (give
+//   sends=0); the warm-up, the verify, then WC_IDLE s whose cost is the start page's. Pictures/s are read on the
+//   surface with the most commits in the idle phase.
+// WC_QUERY=a=1&b (browsers): the page's query string (the start sky's `skyHour`, `skyWeather`, `skyFreeze`, ...).
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -91,6 +95,8 @@ const WARM = Number(warmArg);
 const TCP_PORT = 4701;
 const WS_PORT = 4702;
 const WC_URL = process.env.WC_URL ?? 'http://localhost:5412/';
+const START = !!process.env.WC_START;
+const PAGE_URL = WC_URL + (process.env.WC_QUERY ? `?${process.env.WC_QUERY}` : '');
 const here = path.dirname(new URL(import.meta.url).pathname);
 const fixtures = path.resolve(here, '../../../tests/fixtures');
 const tmp = fs.mkdtempSync(path.join(process.env.WC_TMP ?? os.tmpdir(), 'commit-bench-'));
@@ -585,7 +591,7 @@ async function startClient() {
   if (mode === 'chromium') {
     // A Chromium binary in CHROMIUM, driven over the DevTools protocol. NOT WORKING YET (2026-12-03):
     // the start page is up but Enter MUME never opens the socket; no Chromium number exists.
-    child = spawn(process.env.CHROMIUM, [...(process.env.WC_CHROMIUM_ARGS ?? '').split(' ').filter(Boolean), '--ozone-platform=wayland', `--user-data-dir=${profile}`, '--remote-debugging-port=9333', '--no-first-run', '--no-default-browser-check', WC_URL], { env, stdio: ['ignore', 'ignore', logFd] });
+    child = spawn(process.env.CHROMIUM, [...(process.env.WC_CHROMIUM_ARGS ?? '').split(' ').filter(Boolean), '--ozone-platform=wayland', `--user-data-dir=${profile}`, '--remote-debugging-port=9333', '--no-first-run', '--no-default-browser-check', PAGE_URL], { env, stdio: ['ignore', 'ignore', logFd] });
     let target;
     for (let i = 0; i < 100 && !target; i++) {
       await sleep(200);
@@ -688,9 +694,9 @@ async function startClient() {
     });
     const mm = marionette();
     await mm.open();
-    await mm.call('WebDriver:Navigate', { url: WC_URL });
+    await mm.call('WebDriver:Navigate', { url: PAGE_URL });
     if (process.env.WC_PROFILE) startClient.profile = () => mm.dumpProfile(path.resolve(process.env.WC_PROFILE));
-    startClient.reload = () => mm.call('WebDriver:Navigate', { url: WC_URL });
+    startClient.reload = () => mm.call('WebDriver:Navigate', { url: PAGE_URL });
     m = { run: mm.run, type: (ch) => mm.call('WebDriver:PerformActions', { actions: [{ type: 'key', id: 'k', actions: [{ type: 'keyDown', value: ch }, { type: 'keyUp', value: ch }] }] }), enter: () => mm.call('WebDriver:PerformActions', { actions: [{ type: 'key', id: 'k', actions: [{ type: 'keyDown', value: '\uE007' }, { type: 'keyUp', value: '\uE007' }] }] }) };
   }
   const ready = `return !!document.querySelector('.wc-start .wc-sm-item.is-sel')`;
@@ -726,7 +732,7 @@ async function startClient() {
   // WC_EVAL: a script run after the sends; its result is printed.
   startClient.evalEnd = async () => (process.env.WC_EVAL ? m.run(process.env.WC_EVAL) : undefined);
   startClient.verify = async () => (process.env.WC_VERIFY ? m.run(process.env.WC_VERIFY) : undefined);
-  await m.enter();
+  if (!START) await m.enter();
   startClient.inject = async () => {
     await m.type('l');
     await m.enter();
@@ -771,11 +777,13 @@ const costs = {}; // phase -> [start, end]
 
 if (MM) await startMmapper().catch(async (e) => { console.error(`mmapper: ${e.message}`); finish(1); await sleep(1000); });
 await startClient();
-const timeout = setTimeout(() => {
+if (START && !['firefox', 'chromium'].includes(mode)) { console.error('WC_START=1 is for the browsers only'); finish(1); await sleep(1000); }
+if (START && N !== 0) { console.error('WC_START=1 wants sends=0'); finish(1); await sleep(1000); }
+const timeout = START ? null : setTimeout(() => {
   console.error('no client connected within 60 s');
   finish(1);
 }, 60_000);
-await whenConnected;
+if (!START) await whenConnected;
 clearTimeout(timeout);
 if (MM) { await sleep(1000); await hideMmapper(); }
 // WC_GMCP_TCP=1: the login's GMCP to MMapper (without the WILL, which onTcp sent), once it said DO GMCP.
@@ -939,7 +947,9 @@ function report() {
     } else if (!m[5] && m[6] === 'wl_callback' && m[8] === 'done' && frameCbs.delete(m[7])) dones.push(t);
   }
   const bySurface = new Map();
-  for (const [t, s] of commits) if (t >= sends[0] && t <= end) bySurface.set(s, (bySurface.get(s) ?? 0) + 1);
+  // WC_START: no sends; the main surface is the one with the most commits in the idle phase.
+  const [w0, w1] = START && costs.idle ? [costs.idle[0].t, costs.idle[1].t] : [sends[0], end];
+  for (const [t, s] of commits) if (t >= w0 && t <= w1) bySurface.set(s, (bySurface.get(s) ?? 0) + 1);
   const main = [...bySurface.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
   const ct = commits.filter((c) => c[1] === main).map((c) => c[0]);
   const first = [], shown = [], count = [], toMsg = [], toDom = [], toDomOut = [], domToCommit = [];
@@ -1019,7 +1029,7 @@ function report() {
   if (process.env.WC_PROFILE) console.log(`  profile: ${profiled ?? 'none (firefox only)'}${profiled === 'ok' ? `, ${fs.statSync(process.env.WC_PROFILE).size} bytes in ${process.env.WC_PROFILE}` : ''}`);
   if (traced) console.log(`  trace: ${traced.join(', ')} in ${process.env.WC_TRACE}`);
   if (evalEnd !== undefined) console.log(typeof evalEnd === 'string' ? evalEnd : JSON.stringify(evalEnd, null, 1));
-  if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ mode, sends, commits: ct, main, all: all.filter((c) => c[0] >= sends[0] - 1000 && c[0] <= (costs.idle?.[1]?.t ?? end)), end, dones, marks, midnight, injects, enter: report.enter, first, keys, info, verify, verifyEnd, pre: startClient.pre, costs, ...(MM ? { mmapper: { ...mm, child: undefined } } : {}), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('WC_'))) }));
+  if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ mode, sends, commits: ct, main, all: START ? [] : all.filter((c) => c[0] >= sends[0] - 1000 && c[0] <= (costs.idle?.[1]?.t ?? end)), end, dones, marks, midnight, injects, enter: report.enter, first, keys, info, verify, verifyEnd, pre: startClient.pre, costs, ...(MM ? { mmapper: { ...mm, child: undefined } } : {}), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('WC_'))) }));
   if (process.env.WC_DUMP) { try { execFileSync('sh', ['-c', `gzip -c "${logPath}" > "${process.env.WC_DUMP.replace(/\.json$/, '')}.wayland.log.gz"`]); } catch {} }
   if (MM && process.env.WC_DUMP) { try { fs.copyFileSync(mm.log, `${process.env.WC_DUMP.replace(/\.json$/, '')}.mmapper.log`); } catch {} }
   void (0);
