@@ -71,7 +71,15 @@ are secondary ornaments." Focus is the text.
      Firefox (about 28–30 ms while one flies): stepping them only if the
      owner's goal 2 choice allows it.
 4. **Report and About** regenerated and reviewed (a new method review),
-   screenshots.
+   screenshots. **About → Response time made short (the owner,
+   2026-12-07):** a few concentrated sentences, no chart. What it must
+   say: with Firefox and instant paint MUME Cockpit is on a par with
+   Mudlet and tt++ (within a few ms); roughly what it costs to run
+   without the setting (default Firefox, Chromium), in words a player
+   understands (for example "about one screen picture later on a 60 Hz
+   screen"); which settings help; a link to the report. The main chart
+   lives in the report only, near its top (it is already there: check it
+   stays first).
 5. **Cleanup:** the trial, bench and docs worktrees and branches of
    stages 93–98 outside `main`. Review each branch's content before
    removing it; anything worth keeping (a script, a note) goes to `main`
@@ -90,6 +98,10 @@ are secondary ornaments." Focus is the text.
 - Stepping in every browser: **yes**, if measurement and review hold.
 - The balloons under instant paint: the owner chooses from measured
   options; prefer 60 Hz.
+- The report's row label "MUME Cockpit for the terminal (tt++ + Lua +
+  tmux)": **kept**.
+- **Publishing:** after the owner has reviewed the report, as the last
+  thing; not in this stage.
 - Out of the stage: the shooting stars' lull, the balloons' watts in
   default Firefox, lead 23, the release (a short session after testing).
 - **Unattended, the same rules as stages 97 and 98.** No battery runs.

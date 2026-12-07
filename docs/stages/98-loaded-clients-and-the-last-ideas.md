@@ -738,5 +738,7 @@ battery check (3), yes/no to the proposals.
   20 ms if possible. "Animations are secondary ornaments"; focus is text.
 - Balloons: aim for 60 Hz if it gives enough; lower rates may look
   unnatural.
-- Not yet answered: the row's label, publishing, the battery check.
+- The row's label: kept. Publishing: last, after the owner has reviewed
+  the report. About → Response time to be made short, without the chart
+  (stage 99). The battery check: not yet.
 - Next: stage 99 (`99-text-first-while-things-move.md`).
