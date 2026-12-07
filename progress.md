@@ -101,6 +101,7 @@
 | 95 | The weather without the delay (the weather's placeholder canvases cost default Firefox 10 ms a line: remove it; balloons looked at) | Done (2026-12-06): M21–M30, review r6, ADR 0194 merged. Owner: Chromium's 1 ms accepted; night and cloudy skies on the page path next. `docs/stages/95-weather-without-the-delay.md` |
 | 96 | Night, clouds and the balloons (the page path for a drifting sky at a lower cost; flying balloons cost the text 16 ms) | Done (2026-12-06): M31–M37h, review r7, ADR 0195, 0196 merged. Owner: balloons choppy under `frame_rate` 0 on battery (stage 97); Chromium's night back on the placeholders. `docs/stages/96-night-clouds-and-balloons.md` |
 | 97 | The last latency stage: smooth balloons under `frame_rate` 0, Chromium's night on the placeholders, a quiet page, the report and About rewritten against tt++ | Owner testing (2026-12-07): M38–M41, reviews r8, r9; ADR 0195 addendum merged; report and About rewritten (not published). Open, the owner's: balloons on battery (read `data-wc-balloon-clock`), the two 45 W states (proposals), publishing. `docs/stages/97-smooth-balloons-and-a-quiet-page.md` |
+| 98 | Loaded clients (tt++ and Mudlet with a load like MUME Cockpit's, the owner's Cockpit as a row) and the last ideas tried (the quiet page's two fixes built, the balloons' timer made even) | Planned (2026-12-07): `docs/stages/98-loaded-clients-and-the-last-ideas.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7186,4 +7187,11 @@ Newest first.
 - **Next:** the owner reads the report and About (publish or not), checks
   the balloon clock on battery, says yes/no to the two stepped
   animations; then the release session.
+- **Owner's answers, 2026-12-07 morning:** not testing stage 97 now. A
+  continuation instead: every proposal and idea tried, and tt++ and Mudlet
+  measured with a load comparable to MUME Cockpit's (a synthetic tt++ and
+  Mudlet profile, and his real Cockpit as its own row, read-only). The two
+  quiet-page fixes are to be built on `main` (in 'asap' only) if they hold.
+  Unattended, the same rules. Stage 98 written
+  (`docs/stages/98-loaded-clients-and-the-last-ideas.md`): start there.
 
