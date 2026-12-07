@@ -454,3 +454,34 @@ they ran on a machine at rest.
 - Light on the screen (a camera, or presentation feedback).
 - Send → first reply inside the game: `#perf` has `cmd -> first reply`
   since 0.31.6 (ADR 0047 addendum). `info` is not bound to the pulse.
+
+## 10. powwow (stage 99, goal 6: M54 prepared, not measured)
+
+powwow 2.0.0 (github.com/MUME/powwow, commit 2c702349, 2026-12-03), built
+with autotools in `~/.cache/webcockpit-latency/s99/powwow/{src,build,inst}`
+(no system install; gnutls, zlib, ncurses, pcre2-posix found; libgrapheme
+missing, optional). The bench runs it in kitty through MMapper as tt++:
+`WC_CLIENT=powwow` (`powwow --no-config --no-tls 127.0.0.1 <port>`: powwow
+2.0 connects with TLS unless told not to; MMapper's client port is plain),
+`WC_POWWOW_CONFIG=loaded/powwow/loaded.pow` for the loaded row (a copy of
+the definition file in the run's tmp dir). Keys reach it as tt++'s do
+(kitty remote control, `wtype`); what is timed is kitty's commits, the
+first after the reply, as tt++.
+
+What differs from tt++ (powwow's sources, read for this):
+- No tick: a `select()` loop that writes the screen once per pass
+  (`tty_flush` in `mainloop`), so the reply is drawn as soon as it is read.
+  Smoke (not a measurement, `balanced`, workspace 1): reply → commit
+  2–3.5 ms median, key → command on the wire 0.6–0.8 ms (tt++ ≈ 6).
+- No GMCP: it answers MMapper's WILL GMCP with DONT (it accepts only ECHO,
+  SGA, CHARSET, COMPRESS2), so the loaded profile has no GMCP handlers.
+- A prompt (text without a newline, here after a GA) is drawn with the
+  input line and redrawn with it; a delayed command (`#in`, the 4 Hz
+  ticker of the loaded profile) clears and redraws the prompt row each time
+  it runs: about 4 extra kitty commits a second in the loaded row, a bias
+  for "the first commit after the send" of at most rate × median (~1–2 % of
+  sends), reported per run by `m54-numbers.mjs`.
+
+Runner `run-m54.sh` (blocks `series-99-m54.sh`, preview port 5505), about
+10 min a block, 4 blocks (p r1, b r1, b r2, p r2) about 45 min with the
+Hyprland idle checks; numbers `node notes/research/latency/m54-numbers.mjs`.

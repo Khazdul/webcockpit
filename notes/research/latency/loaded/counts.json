@@ -17,6 +17,7 @@
   "actions": 168,
   "benchMatching": 12,
   "aliases": 263,
+  "aliasesLive": 259,
   "highlights": 22,
   "substitutes": 2,
   "macros": 10,
@@ -32,6 +33,30 @@
    "cast": 12,
    "status": 12
   }
+ },
+ "powwow": {
+  "triggers": 168,
+  "actions": 167,
+  "prompts": 1,
+  "benchMatching": 12,
+  "logAction": 1,
+  "aliases": 263,
+  "marks": 22,
+  "substitutes": 2,
+  "binds": 10,
+  "walkBinds": 8,
+  "delays": 1,
+  "gmcpHandlers": 0,
+  "stateWrites": "one per prompt (stand-in for Char.Vitals)",
+  "notMirrored": [
+   "GMCP: powwow refuses it (DONT GMCP), so no 16 package handlers, no 21 subscribers, no Char.Vitals state from GMCP (stand-in: the prompt trigger writes the state line)",
+   "no end anchor: the trailing $ of 165 of the 168 patterns is dropped; {d} (2 patterns) matches a word",
+   "substitutions have fixed text (no captured part)",
+   "sent commands: #record (stdio, buffered, no stamp) instead of a per-command log line; no command counter",
+   "stamps: powwow timer (ms since start), not the wall clock",
+   "aliases are found by name in a hash table, not tried one by one",
+   "the 4 Hz delay makes powwow clear and redraw the prompt row each time (terminal output 4 times a second)"
+  ]
  },
  "mudlet": {
   "triggers": 168,
