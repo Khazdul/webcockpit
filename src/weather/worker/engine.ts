@@ -35,10 +35,11 @@
 // and the game text's picture then waits a screen refresh (ADR 0190, stage
 // 95). While the sky's content runs at PAGE_MAX_FPS or slower (the modules'
 // own rate, no mix value moving: a settled day sky at FPS_STILL, a night
-// drifting at FPS_SLOW, a cloudy day at 15 where the canvases draw on the
-// CPU; ADR 0195) the engine draws on a pair of canvases of its own and posts
-// each frame to the page as bitmaps (`frame`), which the page draws on its
-// own 2d canvases; while it runs faster (rain, snow, birds, a shooting star,
+// drifting at FPS_SLOW, a cloudy day at 15; ADR 0195) where the canvases
+// draw on the CPU (Firefox), or at PAGE_MAX_FPS_GPU (a settled day only)
+// where they draw on the GPU (Chromium; ADR 0195's addendum), the engine
+// draws on a pair of canvases of its own and posts each frame to the page
+// as bitmaps (`frame`), which the page draws on its own 2d canvases; while it runs faster (rain, snow, birds, a shooting star,
 // a transition) it draws on the transferred placeholders, as before (a busy
 // sky keeps the compositor warm, and copying 30–60 page-sized pictures a
 // second costs watts). The content's rate decides, not the loop's: a
@@ -81,17 +82,24 @@ const DT_MAX = 0.25;
  */
 const SLACK_MS = 6;
 /**
- * The page path's top content rate (ADR 0194, 0195): faster content draws on
- * the placeholders. 15: a night (FPS_SLOW) and a cloudy day where the
- * canvases draw on the CPU (Firefox: sky.ts CLOUD_FPS_CPU) go on the page
- * path; a cloudy day where they draw on the GPU (Chromium: CLOUD_FPS, 20)
- * stays on the placeholders, as it did in the measurement (M31); rain (30),
- * snow, birds and transitions too.
+ * The page path's top content rate where the canvases draw on the CPU
+ * (`Env.cpu`, Firefox; ADR 0194, 0195): faster content draws on the
+ * placeholders. 15: a settled day (FPS_STILL), a night (FPS_SLOW) and a
+ * cloudy day (sky.ts CLOUD_FPS_CPU) go on the page path; rain (30), snow,
+ * birds and transitions stay on the placeholders.
  */
 export const PAGE_MAX_FPS = 15;
+/**
+ * The page path's top content rate where the canvases draw on the GPU
+ * (Chromium; ADR 0195, addendum of stage 97): only a settled day
+ * (FPS_STILL) goes on the page path. A night (FPS_SLOW) and a cloudy day
+ * (CLOUD_FPS, 20) stay on the placeholders: Chromium's page path at night
+ * cost its slow tenth 5–9 ms for nothing (M37).
+ */
+export const PAGE_MAX_FPS_GPU = FPS_STILL;
 /** Page-path frames whose copies may be pending at once; past it a frame is not posted (the next carries its flags). */
 export const PAGE_MAX_PENDING = 4;
-/** Back to the page path this long after the last frame whose content ran faster than PAGE_MAX_FPS, ms. */
+/** Back to the page path this long after the last frame whose content ran faster than the page path's top rate, ms. */
 export const PAGE_HOLD_MS = 1000;
 /** Tick interval while idle, ms. */
 export const IDLE_MS = 250;
@@ -264,7 +272,7 @@ export class WeatherEngine {
   private onPage = false;
   /** The first frame on the placeholders is drawn: the page is told after it. */
   private tellPlaceholders = false;
-  /** When the content last ran faster than PAGE_MAX_FPS (ms). */
+  /** When the content last ran faster than the page path's top rate (PAGE_MAX_FPS, PAGE_MAX_FPS_GPU; ms). */
   private lastFast = -Infinity;
   /** The last frame's content rate: the modules' own, with the floor for moving mix values; before any lift or the focus cap. */
   private contentRate = FPS_FAST;
@@ -872,7 +880,7 @@ export class WeatherEngine {
       // after any page frame still being copied: the page shows that one, then the placeholders
       this.send({ t: 'placeholders' });
     }
-    const fast = this.contentRate > PAGE_MAX_FPS;
+    const fast = this.contentRate > (this.env!.cpu ? PAGE_MAX_FPS : PAGE_MAX_FPS_GPU);
     if (fast) this.lastFast = now;
     const page = !fast && (this.onPage || now - this.lastFast >= PAGE_HOLD_MS);
     if (page !== this.onPage) this.swap(page);
