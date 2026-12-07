@@ -60,7 +60,9 @@ export function analyse(text, marker = MARK) {
   }
   let n = 0, still = 0, dbl = 0, stillRep = 0, moved = 0;
   const ratios = [], lags = [], speeds = [], paces = [];
-  for (const s of segs) {
+  // stage 99: every refresh read, for uneven-99.mjs (k: the refresh on the grid from the first frame; r: step ÷ expected)
+  const events = [];
+  for (const [si, s] of segs.entries()) {
     if (s.length < 2 * W + 5) continue;
     let lastNew = -1; // the last refresh with a new place of the balloon (pace: the move since it ÷ the fit's move over the refreshes between)
     for (let i = W + 1; i < s.length - W; i++) {
@@ -82,6 +84,7 @@ export function analyse(text, marker = MARK) {
       speeds.push(e);
       const r = d / e;
       ratios.push(r);
+      events.push({ k: s[i].k, r, e, rep: s[i].rep, seg: si });
       if (r >= 0.35) {
         moved++;
         if (lastNew >= 0 && i - lastNew <= 6) {
@@ -111,6 +114,7 @@ export function analyse(text, marker = MARK) {
     n, still, stillRep, dbl, bad: n ? (still + dbl) / n : NaN, stillPct: n ? still / n : NaN, dblPct: n ? dbl / n : NaN,
     cv: sd / mean, glassFps: n ? (60.001 * moved) / n : NaN, paceCv: psd / pm, lag50: q(lags, 0.5), lag90: q(lags, 0.9), lag99: q(lags, 0.99), speed50: q(speeds, 0.5),
     capLate50: q(late, 0.5), capLate99: q(late, 0.99),
+    t0, P, events,
   };
 }
 
@@ -119,7 +123,8 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   for (const f of files) {
     const r = analyse(fs.readFileSync(f, 'utf8'));
     if (!r) { console.log(`${f}: too short`); continue; }
-    out.push({ file: f, ...r });
+    const { events: _ev, ...agg } = r;
+    out.push({ file: f, ...agg });
     if (!args.includes('--json'))
       console.log(`${f.split('/').pop().replace(/\.glass\.txt$/, '')}\n  ${r.frames} frames ${r.secs.toFixed(1)} s (${r.fps.toFixed(1)}/s), ${r.tracks} tracks, repeats ${(100 * r.repeatShare).toFixed(1)} % of ${r.tracked} tracked refreshes; read ${r.n} (speed p50 ${r.speed50.toFixed(2)} px): bad ${(100 * r.bad).toFixed(2)} % (still ${r.still} [${r.stillRep} on repeats], double ${r.dbl}), cv ${r.cv.toFixed(3)}, new places ${r.glassFps.toFixed(1)}/s, pace cv ${r.paceCv.toFixed(3)}, lag p50/p90/p99 ${r.lag50.toFixed(2)}/${r.lag90.toFixed(2)}/${r.lag99.toFixed(2)} ms; recorder late p50/p99 ${r.capLate50.toFixed(1)}/${r.capLate99.toFixed(1)} ms`);
   }

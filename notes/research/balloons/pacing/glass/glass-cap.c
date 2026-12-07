@@ -287,6 +287,27 @@ static int wait_frame(F *x, int64_t deadline) {
   return 1;
 }
 
+// Stage 99 (M49, the clips for the owner): `rec ... <frames>` also writes every frame of the box (single mode),
+// downscaled to logical px (each logical px the mean of its S x S device px), as raw RGB24 into <frames>, and the
+// frames' compositor timestamps into <frames>.idx (first line `# w h`). Meant for a few seconds after the measured
+// recording (about 70 MB/s for the default box); glass-clip.sh makes the clips from it.
+static FILE *frames_out = NULL, *frames_idx = NULL;
+static uint8_t *frames_row = NULL;
+static void write_frame(const F *x) {
+  int S = out_scale, w = (int)x->w / S, h = (int)x->h / S;
+  if (!frames_row) frames_row = malloc((size_t)w * 3);
+  cf = x;
+  for (int y = 0; y < h; y++) {
+    for (int X = 0; X < w; X++) {
+      int sr = 0, sg = 0, sb = 0;
+      for (int dy = 0; dy < S; dy++) { const uint8_t *row = rowp(y * S + dy); for (int dx = 0; dx < S; dx++) { int r, g, b; px(row + 4 * (X * S + dx), &r, &g, &b); sr += r; sg += g; sb += b; } }
+      frames_row[3 * X] = sr / (S * S); frames_row[3 * X + 1] = sg / (S * S); frames_row[3 * X + 2] = sb / (S * S);
+    }
+    fwrite(frames_row, 3, w, frames_out);
+  }
+  fprintf(frames_idx, "%lld\n", (long long)x->ready);
+}
+
 // one recording of `secs` seconds into `outp`
 static int record(double secs, const char *outp) {
   FILE *out = fopen(outp, "w");
@@ -357,6 +378,7 @@ static int record(double secs, const char *outp) {
         fprintf(out, "# new track %d at %.1f %.1f\n", t.id, nx, ny);
       }
     }
+    if (frames_out && !grid && c->f[0].state > 0) write_frame(&c->f[0]);
     for (int i = 0; i < c->nf; i++) zwlr_screencopy_frame_v1_destroy(c->f[i].fr);
     cur ^= 1;
   }
@@ -492,8 +514,9 @@ int main(int argc, char **argv) {
       if (!fgets(line, sizeof line, in)) break;
       line[strcspn(line, "\n")] = 0;
       if (!strcmp(line, "quit")) break;
-      double s; char o[3000], bx[200]; Box b;
-      if (sscanf(line, "rec %lf %2999s %199s", &s, o, bx) == 3) {
+      double s; char o[3000], bx[200], fr[3000]; Box b;
+      int nargs = sscanf(line, "rec %lf %2999s %199s %2999s", &s, o, bx, fr);
+      if (nargs >= 3) {
         if (!parse_box(bx, &b) || !box_eq(b, boxes[0])) {
           // THE GUARD: a run that asks for another box than the block's does not start; the block stops
           FILE *f = fopen(o, "w");
@@ -501,8 +524,15 @@ int main(int argc, char **argv) {
           fprintf(stderr, "glass-cap: REFUSED: asked for box %s, launched with %d,%d,%d,%d: stopping\n", bx, boxes[0].x, boxes[0].y, boxes[0].w, boxes[0].h);
           rc = 3; break;
         }
-        fprintf(stderr, "glass-cap: rec %.0f s -> %s\n", s, o);
+        fprintf(stderr, "glass-cap: rec %.0f s -> %s%s%s\n", s, o, nargs == 4 ? " frames " : "", nargs == 4 ? fr : "");
+        if (nargs == 4 && !grid) {
+          char ix[3100]; snprintf(ix, sizeof ix, "%s.idx", fr);
+          frames_out = fopen(fr, "w"); frames_idx = fopen(ix, "w");
+          if (frames_out && frames_idx) fprintf(frames_idx, "# %d %d\n", boxes[0].w, boxes[0].h);
+          else { if (frames_out) fclose(frames_out); if (frames_idx) fclose(frames_idx); frames_out = frames_idx = NULL; }
+        }
         record(s, o);
+        if (frames_out) { fclose(frames_out); fclose(frames_idx); frames_out = frames_idx = NULL; }
         char d[3100]; snprintf(d, sizeof d, "%s.done", o);
         FILE *f = fopen(d, "w"); if (f) fclose(f);
       } else fprintf(stderr, "glass-cap: unknown command '%s'\n", line);

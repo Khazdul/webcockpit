@@ -339,6 +339,146 @@ change and its series:
   Pass: `frame_rate` 0 at or below default Firefox + 4 W, level elsewhere,
   no unevenness the recorder can tell from frames.
 
+### M49, 2026-12-07/08: the balloons under instant paint, the options (goal 2)
+
+**Why the 60 Hz timer is uneven** (`notes/research/balloons/uneven-99.md`,
+from the M44 dumps, before M49): the timer and the scan-out have the same
+rate (16.6667 against 16.6664 ms, 0.8 ms of drift in 45 s) but an
+uncontrolled phase. The steps' commits gather in a cluster 2–4 ms wide.
+When the cluster sits mid-refresh, 2 % of refreshes are bad; when it sits
+within 2 ms of the compositor's latch deadline, Firefox's paint time
+decides each step's refresh, and 15 % are bad, in bursts. Every miss is
+made up the refresh after (stills = doubles). The jitter is Firefox's
+paint more than the timer: in M49 the timer's own step gaps are
+16.4–17.5 ms (p10–p90), and write → commit is 9.7 ms median, 14.2 ms p90.
+
+**Build.** `trial/99b` 8e9d632d (flags `bal-lock`, `bal-30`, `bal-2x`,
+`bal-rigstill`, `bal-capfr`, `bal-seed`, `bal-clock`; never to be
+merged), tools 83a3b20f; one production build `s99/dist-b99` (bench/99b).
+The arm is the flag. Runner `notes/research/balloons/pacing/glass/run-m49.sh`
+(`glass-99.sh`), reduction `reduce-m49.mjs`, `uneven-99.mjs`, plus
+`m49-rendered.mjs` (bad % only over refreshes the compositor rendered back
+to back) and `m49-period.mjs` (the loop's step period). Port 5503. Dumps
+`s99/m49-r{1,2}/`, log `s99/m49.log`; prediction `s99/notes-m49.txt`
+(20:30, before the first run).
+
+**Runs** (22:27–22:57, `balanced`, Firefox `frame_rate` 0, `bal:10,bal-seed:1`):
+two blocks ABBA (F T L H X R C, then reversed), one run an arm a block:
+80 sends (watts and text, no recorder), then 58 s idle with 45 s on the
+glass recorder (one process and one fixed box a block, distinct boxes 1)
+and 4 s more kept for the clip. 14 runs, 0 INVALID. **Machine:** mains
+(`Full`), `LockedHint=no`, `balanced` throughout; Hyprland idle 0.8–1.5 %
+at every check (no stop).
+
+**The compositor degraded during the series; block r2's glass is not
+usable.** Hyprland's CPU *while recording* was 58–68 % of a core in r1's
+first four runs (M44: 19–44 % for the timer) and 84–92 % from `bal-2x`
+on. Its renders fell from 60.0/s to 54/s (`bal-rigstill` r1) and to
+37–57/s in all of r2, where 21–39 % of refreshes were never rendered.
+Even the compositor flight then read 69 % bad. The idle check (0.8–1.5 %)
+does not see it. Afterwards a probe (forced renders on a still desktop,
+4 s) gave 49.5 renders/s at 78 % of a core on workspace 9, against 59.7/s
+at 18.7 % on the morning of 2026-12-07. The ledger holds only 7 sessions,
+all the same box, so this is not stage 97's session pile-up; the cause
+is unknown. Only the hand cure in the glass README (or logging out) is
+known to help, and it was not run (unattended). Hence the glass figures
+below are r1's only. The figures that are clean are F, T, L, H and X
+(≤ 3 % of refreshes not rendered). R and C are partly affected (8.8 % and
+3.3 %), so the table also gives their bad % on rendered pairs. Watts and
+the text have two runs each, but r2's watts may carry a little of the
+compositor's extra load: r2 is 1.2–2.9 W over r1 in five of the seven
+arms.
+
+| arm | package W during sends r1 / r2 | client CPU | text median (p90) ms r1 / r2 | bad % r1 | cv r1 | lag p90 r1 ms |
+|---|---|---|---|---|---|---|
+| **T** today: ADR 0196 timer, 60 Hz | 27.2 / 28.6 | 165 / 161 % | 9.5 (13.1) / 9.8 (12.6) | **1.7** | 0.20 | 2.9 |
+| **F** compositor flight | 59.7 / 53.5 | 290 / 253 % | **16.7 (23.0) / 20.6 (30.0)** | 6.6 | 0.32 | 6.1 |
+| **L** `bal-lock` (a worker's animation frames) | 27.7 / 29.2 | 154 / 158 % | 9.3 (12.7) / 9.6 (13.2) | 23.9 | 0.51 | 10.0 |
+| **H** `bal-30` (30 Hz) | **16.1 / 17.8** | 108 / 104 % | 10.5 (13.8) / 9.9 (14.7) | hold-bad 18.3 (H = 2) | – | 14.6 |
+| **X** `bal-2x` (120 Hz) | 42.5 / 43.7 | 270 / 270 % | 9.2 (17.2) / 10.1 (17.3) | 7.9 (6.5 rendered pairs) | 0.36 | 7.5 |
+| **R** `bal-rigstill` (60 Hz, the rig still) | 25.6 / 28.5 | 130 / 125 % | 8.9 (11.7) / 9.1 (12.2) | 29.4 (15.5 rendered pairs) | 0.60 | 11.8 |
+| **C** `bal-capfr` (the flight with `steps()` at 60) | 55.6 / 53.3 | 309 / 313 % | 13.6 (21.0) / 14.0 (21.6) | 27.3 (22.7 rendered pairs) | 0.56 | 11.9 |
+
+Package W in the idle phase (r1; the recorder running, so a few W over the
+sends line's level of costs): F 53.6, T 31.4, L 32.0, H 23.7, X 46.4,
+R 30.5, C 45.5. The client's pictures a second in the idle phase: F 297,
+T 69, L 69, H 41, X 118, R 65, C 120.
+
+- **`bal-lock`: the worker's animation frames are not the screen's.**
+  The lock took over after 9 timer steps and stepped 6 563 times on the
+  worker's ticks (both runs). But the ticks' period is 16.6667 ms
+  (least squares over 1 483 steps), that is 1000/60, Firefox's software
+  vsync, not the screen's 16.6664. On the glass, the commit cluster's
+  margin wandered 13 → 15 ms, crossed the deadline at 15 s and sat at
+  0–2 ms for the remaining 30 s: 50–64 bad refreshes in every 3 s bin.
+  The prediction's more likely case (as unlocked as the timer).
+- **`bal-30`**: 11 W less than the timer, and the text is the same.
+  It is not more even: one picture in five or six is held for the wrong
+  number of refreshes (18.3 % on clean stretches). Its motion is coarser
+  too (see the strip).
+- **`bal-2x`**: +15 W and +105 points of client CPU (about one more core)
+  for 6.5–7.9 % bad. That is no better than the compositor flight, and
+  worse than the timer in a good phase. The text's slow tenth is 17 ms
+  against 13.
+- **`bal-rigstill`**: the watts are the timer's (25.6–28.5 against
+  27.2–28.6) at 30 points less CPU. Holding the rig still saves nothing
+  measurable on the package, and it changes the look. Its evenness was
+  not readable cleanly.
+- **`bal-capfr`: no cap.** Firefox commits 106–120 pictures a second
+  in the idle phase (the flight 297) and 215–252 during sends, at the
+  flight's watts (53–56 W). It is less even than the flight (23–27 % bad)
+  and costs the text 4 ms. A compositor animation keeps WebRender
+  compositing whatever its values do, as M44 found for `bal-parts`.
+- **The compositor flight** is still the only option that is even
+  regardless of phase, at 54–60 W, 250–290 % CPU, and **7–11 ms slower
+  text** (median 16.7–20.6 against 9.5–9.8). Under stage 97's rules
+  (text first; no browser's median 1 ms or more worse) it is out.
+- **The timer's 1.7 % in r1** was a lucky phase (the cluster at 3–9 ms of
+  margin the whole run). M44 read the same arm at 3.8 and 14.4 %. With
+  one clean run an arm, no arm's bad % here can be called different from
+  the timer's lottery, except `bal-lock`'s and `bal-capfr`'s, which are
+  worse.
+- **Prediction:** right on F, L (software vsync), H's watts, C (no cap,
+  the flight's watts); wrong on R's watts (25.6–28.5, not 16–20), X's
+  evenness (6.5–7.9 %, not 1–4) and C's evenness (23–27 %, not 0–3). The
+  timer read below its range (1.7, a good phase).
+
+**Pictures for the owner** (block r1, the clean one; each column the same
+fixed crop of the sky, the magenta square is the bench's marker):
+
+- side by side, a quarter of the speed (16 s; each screen refresh four
+  video frames, so a held or doubled picture is visible):
+  [`img/99-balloons-side-by-side-quarter.mp4`](img/99-balloons-side-by-side-quarter.mp4);
+  real time (4 s): [`img/99-balloons-side-by-side.mp4`](img/99-balloons-side-by-side.mp4);
+  one still: ![the seven arms side by side](img/99-balloons-side-by-side.webp)
+- eight successive screen refreshes per arm (stills): today's timer
+  ![timer](img/99-balloons-strip-timer.webp), the compositor flight
+  ![frames](img/99-balloons-strip-frames.webp), `bal-lock`
+  ![lock](img/99-balloons-strip-lock.webp), 30 Hz
+  ![30 Hz](img/99-balloons-strip-30.webp), 120 Hz
+  ![120 Hz](img/99-balloons-strip-2x.webp), the rig still
+  ![rig still](img/99-balloons-strip-rigstill.webp), the capped flight
+  ![capped](img/99-balloons-strip-capfr.webp).
+- Bad % inside the 4 s clip itself: timer 1.5, flight 4.5, lock 40.0,
+  30 Hz hold-bad 43 (37 pictures), 120 Hz 10.0, rig still 24.5 (6.6 %
+  not rendered), capped 27.2. The clips show those 4 s, not the run's
+  average.
+
+**Verdict: nothing built (the owner chooses); no option beats today's
+ADR 0196 timer.** The 60 Hz timer stays the best trade: about 28 W, the
+fastest text, even in a good phase, 4–15 % uneven in a bad one. Making
+60 Hz even needs the screen's phase, and content under `frame_rate` 0
+gets none: no frame callbacks, and the worker's vsync is a software
+60.000 Hz. The only even option, the compositor flight, costs +27 W
+and +7–11 ms of text. 30 Hz saves 11 W but is coarser and no evener.
+Recommendation to the owner: **keep the 60 Hz timer as it is**. If the
+unevenness bothers more than the text and the watts, the compositor
+flight is the alternative to look at in the clip. **Open:** the glass
+evenness of R, X and C on a healthy compositor (r2's glass lost), and the
+compositor's degradation itself: run the README's cure by hand before any
+further glass or timing series, since a slower compositor may also move
+watts and text figures.
+
 ## Test guide (owner)
 
 ## Feedback

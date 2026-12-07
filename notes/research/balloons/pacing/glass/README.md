@@ -12,6 +12,9 @@ balloon. Research tools on `trial/97` / `trial/98`, never merged.
 | `run-m44.sh` | stage 98's M44 series (not run yet) |
 | `glass-metrics.mjs`, `glass-check.mjs`, `glass-table.mjs` | analysis (unchanged in kind from M38) |
 | `asap-count.mjs` | the 'asap' test's answers per run ('timer' / 'frames', and how it decided) |
+| `glass-99.sh`, `run-m49.sh` | stage 99 (trial/99b): glass-98.sh with a clip (the same process and box records 4 s more and keeps its frames: `rec <s> <out> <box> <frames>`), the verify reads `window.__wcT99`; M49's runner (not run here) |
+| `glass-clip.mjs` | the owner's clips from those frames: put on the 60 Hz grid by their timestamps (an unrendered refresh repeats the picture), real time, a quarter of the speed, a still strip |
+| `uneven-99.mjs`, `reduce-m49.mjs` | why the timer is uneven (commits against the latch deadline, `../../uneven-99.md`); M49's reduction (W, text, bad, hold, lag, the loop's steps) |
 | `glass-97.sh`, `run-m38.sh` | stage 97's runner, retired: both now exit at once. Its binary `s97/glass-cap` was made non-executable (2026-12-07) |
 
 ## Why the boxes are fixed
