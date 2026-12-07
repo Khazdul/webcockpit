@@ -3,6 +3,11 @@
 - Status: Proposed (2026-12-08), stage 99 goal 1. Pending the final
   series M48b (`notes/research/latency/run-m48b.sh`, builds `dist-m99s` =
   `bench/99s-main`, `dist-f99s` = `bench/99s-feat`) and a method review.
+- Revised after the code review r14
+  (`notes/research/latency/review/r14-code-sky.md`, branch `review/r14`):
+  the sky's own stricter test (F1), the answer recorded after the loop
+  goes on (F2), missed steps skipped (F3), the low tier's gate on the grid
+  (F4), the tests' edges (F5), wording (F6).
 - Figures: stage 99 M48 (`docs/stages/99-text-first-while-things-move.md`,
   trial `trial/99` a2963836, flag `sky-tick-asap:16.667`, never merged;
   pixel check `notes/research/latency/sky-pix-99.mjs`, trial/99 85482f41).
@@ -38,27 +43,42 @@ started apart do).
 ## Decision
 
 1. **The sky decides from its own frames.** While it runs on animation
-   frames it reads their spacing: four intervals in a row under 3.5 ms
-   (ADR 0196's bound, `ASAP_TEST`; no screen's refresh up to 240 Hz gives
-   one) are 'asap'. It records the answer for the page
-   (`noteFrameRate('asap')`: kept for the page's life) and moves to the
-   timer at once, within the first few milliseconds of its run. Where the
-   page already knows 'asap' (the balloons' or the quiet page's test), it
+   frames it reads their spacing (`SKY_ASAP`): 16 intervals in a row
+   whose sum is under 8 ms and above 0 (2000 frames a second or more)
+   are 'asap'. It moves to the timer at once, within the first few
+   milliseconds of its run, and then records the answer for the page
+   (`noteFrameRate('asap')`: kept for the page's life; recorded after
+   the next step is scheduled, so a listener of the page's answer that
+   throws cannot stop the sky). Where the page already knows 'asap' (the
+   balloons' test, or on a `main` without ADR 0198 the quiet page's), it
    takes the timer from its first step. A page answer of 'vsync' changes
    nothing, and the sky records no 'vsync' of its own.
+   - Stricter than ADR 0196's test (4 intervals under 3.5 ms within
+     500 ms; r14 F1): the sky reads its frames for as long as it runs and
+     its answer is the page's for good, so it must not be fooled by a
+     fast screen (360 Hz: 16 frames span 44 ms; 1000 Hz: 16 ms) nor by a
+     clock that clamps time stamps (frames sharing one: a span of 0).
+     Under `frame_rate` 0 the loop's frames between paints are tens of µs
+     apart, so the rule holds within a millisecond; a page busy loading
+     (2–3.6 ms frames, M37g) only delays it until the page is idle.
    - Not the page's test alone: the sky's own steady paints could make a
      slow painter's test unsure, and on this machine the test came only
      3.1 s after the load, 3 s of spin. Reading the sky's own frames
      needs no extra frames and cannot be fooled the same way: between
      its paints (every ~32 ms) the loop's frames are tens of µs apart.
-   - In a row, not ADR 0196's count over a 500 ms test: the sky reads
-     its frames for minutes, and a stray short interval in a vsync
-     browser must not add up.
+   - In a row: a stray short interval in a vsync browser must not add
+     up over minutes; a pause or a hidden spell starts the count again.
 2. **The timer:** due times k × 1000/60 ms from an origin, whatever each
    timer's lateness; a step more than four steps behind (a stall, the
-   first step after a pause) counts again from now. The same as the
-   balloons' clock (ADR 0196). The sky never goes back to frames (the
-   page's 'asap' is kept).
+   first step after a pause) counts again from now, as the balloons'
+   clock (ADR 0196). Unlike the balloons', grid points already past
+   after a shorter stall are skipped, not run back to back (the sky draws
+   from the time; a catch-up burst would only paint the same picture,
+   r14 F3). The low tier's 30 Hz cap (`minFrame`) reads the step's grid
+   time, so a late step does not look like a short gap (r14 F4); the
+   motion (`t`, `dt`) reads the time it fired, as an animation frame's
+   time stamp. The sky never goes back to frames (the page's 'asap' is
+   kept).
 3. **Unchanged:** every layer's repaint gates (ms-based; on the 60 Hz
    timer they give the same 30 / 10 / 30 Hz as a 60 Hz screen), the
    quality tiers and their check (the timer's 16.7 ms gaps are below the
@@ -89,8 +109,13 @@ started apart do).
   longer fooled by the sky: the sky has answered first. With stepping in
   every browser (ADR 0198, stage 99 goal 3) the quiet page no longer
   tests at all; the balloons never run on the start page.
-- **What remains:** a screen of 285 Hz or more (frames under 3.5 ms
-  apart) would read as 'asap' (as ADR 0196's test would): the sky would
-  step at 60 Hz there, not at the screen's rate, and the balloons would
-  take their timer. A browser that gives fast frames only now and then
-  (never seen) would stay on frames.
+- **What remains:** the sky is no longer fooled by fast screens, but
+  ADR 0196's own test (the balloons') still is from about 285 Hz (frames
+  under 3.5 ms; `src/core/frame-rate.ts`'s header says no screen gives
+  that: stale for such screens, left to the branch that merges second
+  with ADR 0198 so this one does not touch frame-rate.ts). A browser that
+  clamps time stamps to 8 ms or coarser (privacy modes) under
+  `frame_rate` 0 never sees a span above 0 and under 8 ms in 16 frames
+  (finer clamps do, as the run crosses one step of the clock): the sky
+  then spins as before this ADR (no worse, not improved). A browser that gives fast frames only now and then (never
+  seen) stays on frames.
