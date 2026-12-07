@@ -165,13 +165,21 @@ stages got there (stage 97 goal 5).
   `m42-numbers.mjs` after review r10) is read by the same adapter; its runs
   join under their own client names (`cockpit`, `firefox0 m42`, `tt++ m42`),
   so they never mix with M41's cells.
-- **The main chart's new row**, "MUME Cockpit (tt++ + Lua + tmux) through
-  MMapper" (the owner's label), with footnote 3: kitty, panes idle, a second
-  series the same day, key-to-wire not included, and that series' Firefox
-  with instant paint as the link (the build fails if it stops reading level
-  with M41's). It takes tt++'s hue: a fourth hue fails the palette's
-  all-pairs floors on this surface. The prose calls it "MUME Cockpit for the
-  terminal", since the browser client carries the same name.
+- **The main chart's new row**, "MUME Cockpit for the terminal (tt++ + Lua +
+  tmux)³": one name in chart, prose, tables and About, since the browser
+  client carries the same name (review r12 F3; the owner's brief said
+  "... through MMapper", which moved into the footnote, for him to confirm).
+  Bare "MUME Cockpit" means the browser client only. Footnote 3: through
+  MMapper, a second series the same day, kitty, panes idle, key-to-wire not
+  included, and that series' bare tt++ and Firefox with instant paint beside
+  this chart's (r12 F2); the build fails if bare tt++ (both scenes) or
+  Firefox (text on its own) stop reading level across the series. The one
+  cell that does not (balanced typed Firefox, 13.2 against 14.4) is said in
+  "The second series". It takes tt++'s hue: a fourth hue fails the
+  palette's all-pairs floors on this surface.
+- **State words follow the rule** (r12 F1): "later" only where `verdict()`
+  says behind, "no later" where ahead, else "unchanged"; About's weather
+  line the same.
 - **Loaded tt++ and Mudlet** are not rows: the caption says, in r10's
   words, that they read the same as bare, and the build fails if any M42
   verdict (loaded tt++ against bare, loaded Mudlet against M41's bare) says
