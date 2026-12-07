@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ASAP_TEST, STEP_MAX_MS, STEP_MS, type BalloonsHost, detectAsap, startBalloons } from '../../src/weather/balloons/balloons';
 import { SAMPLE_KILLS, SAMPLE_MOMENTS } from '../../src/weather/balloons/feed';
 import { frameRate as pageFrameRate, noteFrameRate, resetFrameRate } from '../../src/core/frame-rate';
+import { startQuietPage } from '../../src/core/quiet-page';
 import { type LaneGeom, flightTotal } from '../../src/weather/balloons/flight';
 import type { BalloonSkin, SkinFactory } from '../../src/weather/balloons/skin';
 
@@ -298,7 +299,7 @@ describe('the first notice tests the page (ADR 0196)', () => {
     b.destroy();
   });
 
-  it('asap found by another test of the page (the quiet page, ADR 0197): a balloon flying on frames moves to the timer', async () => {
+  it('asap found by another test of the page (ADR 0197): a balloon flying on frames moves to the timer', async () => {
     const b = start();
     b.show(SAMPLE_KILLS.good[0]!);
     animationFrames(7, 16.67);
@@ -315,6 +316,29 @@ describe('the first notice tests the page (ADR 0196)', () => {
     advance(200);
     expect(time(anim!)).toBeGreaterThan(t0 + 150);
     b.destroy();
+  });
+
+  it('the quiet page beside them (ADR 0198) tests nothing: the first notice tests, and its answer is the page\'s', async () => {
+    const quietPage = startQuietPage(window);
+    try {
+      advance(60_000);
+      expect(frames).toHaveLength(0);
+      expect(pageFrameRate()).toBeNull();
+      const b = start();
+      expect(b.frameRate()).toBeNull();
+      b.show(SAMPLE_KILLS.good[0]!);
+      expect(frames.length).toBeGreaterThan(0);
+      animationFrames(5, 0.3);
+      await settle();
+      expect(b.frameRate()).toBe('asap');
+      expect(pageFrameRate()).toBe('asap');
+      expect(quietPage.mode()).toBe('asap');
+      expect(quietPage.tests()).toBe(0);
+      b.destroy();
+    } finally {
+      quietPage.destroy();
+      delete document.documentElement.dataset.wcQuietClock;
+    }
   });
 
   it('a notice on a hidden page (ADR 0197, r10 F2): its test reads nothing and records no answer; the next notice tests again', async () => {
