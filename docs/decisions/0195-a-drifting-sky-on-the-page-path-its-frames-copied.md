@@ -155,3 +155,40 @@ by S3; package watts):
   ordered outbox): a frame with `show` could be lost, and the page would
   then never show its pair until the next whole frame; ordering keeps
   every flag where it was made.
+
+## Addendum (2026-12-07, stage 97): Chromium's night back on the placeholders
+
+**Rule.** The page path's top content rate depends on where the weather's
+canvases draw (`Env.cpu`, from `glassBlurCheap`):
+
+- on the CPU (Firefox): `PAGE_MAX_FPS` = 15, unchanged: a settled day (3),
+  a drifting night (12) and a cloudy day (15) on the page path;
+- on the GPU (Chromium): `PAGE_MAX_FPS_GPU` = `FPS_STILL` (3), ADR 0194's
+  original threshold: a settled day on the page path; a drifting night
+  (12) and a cloudy day (20) on the placeholders.
+
+One condition in `present` (`engine.ts`), no special case for night: the
+sky's content rate is either `FPS_STILL` (every busy module still, no mix
+value moving) or at least `FPS_SLOW`, so any cap from 3 to 11 draws the
+same line; 3 is the one ADR 0194 measured. Everything else (the content
+rate, `PAGE_HOLD_MS`, the copies, the ordered outbox) is as above.
+
+**Why.** Decision 1 kept Chromium's night on the page path for one path
+in every browser. M37 (stage 96) measured what that cost Chromium: the
+median +0.2 to +1.0 ms unprompted, **the slow tenth +4.7 to +9.1 ms**
+(18–19 → 23–27), typed +2.4 to +4.0, watts level: no gain anywhere. The
+page path exists for Firefox's early placeholder composite (ADR 0190,
+0194), which Chromium does not have. The owner decided on 2026-12-06:
+Chromium's night goes back on the placeholders (stage 97, goal 2).
+
+**Expected.** Chromium at night back to main's figures before stage 96:
+about 14–15 ms median / 18–19 slow tenth unprompted (against 15 / 23–27
+with the page path). Firefox unchanged in every state; Chromium's
+settled day and cloudy day unchanged. To be confirmed by stage 97's short
+final series (Chromium night unprompted and typed, Firefox as control).
+
+**Tests.** `tests/unit/weather-page-path.test.ts` (a night on the GPU on
+the placeholders, on the CPU on the page path; a settled day on the page
+path either way; a cloudy day on the GPU on the placeholders),
+`tests/e2e/weather-frames.spec.ts` (Chromium's night on the placeholders,
+nothing posted; Firefox's on the page path).
