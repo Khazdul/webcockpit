@@ -10,9 +10,15 @@
 // day drawn on the CPU go on the page path), and each frame is a copy of
 // the canvases (`copyBitmap`, async), posted in the order drawn, also
 // across a switch to the placeholders.
+//
+// Stage 97 (ADR 0195's addendum): that 15 holds where the canvases draw on
+// the CPU (`Env.cpu`, Firefox). Where they draw on the GPU (Chromium) the
+// top rate is PAGE_MAX_FPS_GPU (FPS_STILL): a settled day on the page path,
+// a night and a cloudy day on the placeholders. Node's user agent is not
+// Gecko's, so the engine here draws "on the GPU" unless a test says `cpu`.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PAGE_HOLD_MS, PAGE_MAX_FPS, PAGE_MAX_PENDING, WeatherEngine } from '../../src/weather/worker/engine';
+import { PAGE_HOLD_MS, PAGE_MAX_FPS, PAGE_MAX_FPS_GPU, PAGE_MAX_PENDING, WeatherEngine } from '../../src/weather/worker/engine';
 import { FPS_FAST, FPS_SLOW, FPS_SMOOTH, FPS_STILL, type Env, type Module } from '../../src/weather/worker/env';
 import { ALL_CATEGORIES, DEFAULT_STATE, type Geometry, type MainToWorker, type WorkerToMain } from '../../src/weather/protocol';
 import { PageFrames } from '../../src/weather/page-frames';
@@ -219,7 +225,13 @@ beforeEach(() => {
 });
 afterEach(() => {
   (globalThis as Record<string, unknown>).OffscreenCanvas = saved;
+  vi.unstubAllGlobals();
 });
+
+/** A Firefox user agent: the engine's canvases then draw on the CPU (`Env.cpu`, read at `init`). */
+const onCpu = (): void => {
+  vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0' });
+};
 
 describe('the page path (engine)', () => {
   it('posts each frame of a quiet sky from its own pair, and leaves the placeholders alone', async () => {
@@ -344,10 +356,16 @@ describe('the page path (engine)', () => {
     expect(PAGE_MAX_FPS).toBeLessThan(FPS_FAST);
   });
 
+  it('PAGE_MAX_FPS_GPU lets a settled day (FPS_STILL) through and not a drifting night (FPS_SLOW)', () => {
+    expect(PAGE_MAX_FPS_GPU).toBeGreaterThanOrEqual(FPS_STILL);
+    expect(PAGE_MAX_FPS_GPU).toBeLessThan(FPS_SLOW);
+  });
+
   it.each([
-    ['a night drifting at FPS_SLOW', FPS_SLOW],
+    ['a night drifting at FPS_SLOW, drawn on the CPU', FPS_SLOW],
     ['a cloudy day drawn on the CPU, at 15', 15],
   ])('posts every frame of %s from its own pair (ADR 0195)', async (_, rate) => {
+    onCpu();
     const m = sky();
     m.rate = rate;
     const h = harness(m);
@@ -363,10 +381,13 @@ describe('the page path (engine)', () => {
   });
 
   it.each([
-    ['a cloudy day drawn on the GPU (20)', 20],
-    ['rain (FPS_FAST)', FPS_FAST],
-    ['birds, a shooting star (FPS_SMOOTH)', FPS_SMOOTH],
-  ])('keeps %s on the placeholders', async (_, rate) => {
+    ['a night drifting at FPS_SLOW, drawn on the GPU (ADR 0195, stage 97)', FPS_SLOW, false],
+    ['a cloudy day drawn on the GPU (20)', 20, false],
+    ['rain (FPS_FAST), drawn on the GPU', FPS_FAST, false],
+    ['rain (FPS_FAST), drawn on the CPU', FPS_FAST, true],
+    ['birds, a shooting star (FPS_SMOOTH)', FPS_SMOOTH, false],
+  ])('keeps %s on the placeholders', async (_, rate, cpu) => {
+    if (cpu) onCpu();
     const m = sky();
     m.rate = rate;
     const h = harness(m);
@@ -375,9 +396,24 @@ describe('the page path (engine)', () => {
     const n = h.frames.length;
     await h.run(1000);
     expect(h.frames.length).toBe(n);
+    expect((h.ph.back.ctx as { draws: number }).draws).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ['on the GPU', false],
+    ['on the CPU', true],
+  ])('keeps a settled day (FPS_STILL) drawn %s on the page path', async (_, cpu) => {
+    if (cpu) onCpu();
+    const m = sky();
+    const h = harness(m);
+    await h.run(2000);
+    expect(h.engine.stats().path).toMatchObject({ now: 'page', toPage: 0, toPlaceholder: 0, dropped: 0 });
+    expect(h.frames.length).toBe(h.engine.stats().frames);
+    expect((h.ph.back.ctx as { draws: number }).draws).toBe(0);
   });
 
   it('copies each frame: the canvases keep their buffers, and every frame clears what it draws on', async () => {
+    onCpu(); // a night on the page path: Firefox's canvases
     const m = sky();
     m.rate = FPS_SLOW;
     const h = harness(m);
@@ -406,6 +442,7 @@ describe('the page path (engine)', () => {
   });
 
   it('posts the frames in the order drawn whatever order their copies are made in', async () => {
+    onCpu(); // a night on the page path: Firefox's canvases
     const m = sky();
     m.rate = FPS_SLOW;
     const h = harness(m);
@@ -433,6 +470,7 @@ describe('the page path (engine)', () => {
   });
 
   it('a frame still being copied at a switch to the placeholders reaches the page before `placeholders`, never after', async () => {
+    onCpu(); // a night on the page path: Firefox's canvases
     const m = sky();
     m.rate = FPS_SLOW;
     const h = harness(m);
@@ -451,6 +489,7 @@ describe('the page path (engine)', () => {
   });
 
   it('with a copy still pending across a switch and back, the way back still shows the page pair, in order', async () => {
+    onCpu(); // a night on the page path: Firefox's canvases
     const m = sky();
     m.rate = FPS_SLOW;
     const h = harness(m);
@@ -476,6 +515,7 @@ describe('the page path (engine)', () => {
   });
 
   it('a copy that fails: not posted, the next frame shows and clears in its place, said once', async () => {
+    onCpu(); // a night on the page path: Firefox's canvases
     const m = sky();
     m.rate = FPS_SLOW;
     const h = harness(m);
@@ -503,6 +543,7 @@ describe('the page path (engine)', () => {
   });
 
   it('a copy that fails with the front closes the copy that was made', async () => {
+    onCpu(); // a night on the page path: Firefox's canvases
     const m = sky();
     m.rate = FPS_SLOW;
     m.front = true;
@@ -519,6 +560,7 @@ describe('the page path (engine)', () => {
   });
 
   it('a stalled worker: no more than PAGE_MAX_PENDING frames pending, the next posted one carries the show', async () => {
+    onCpu(); // a night on the page path: Firefox's canvases
     const m = sky();
     m.rate = FPS_SLOW;
     const h = harness(m);

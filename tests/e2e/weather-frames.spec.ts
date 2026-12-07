@@ -2,9 +2,10 @@
 // frames are drawn on the page's own 2d canvases (read back here with
 // getImageData: a placeholder has no 2d context to read); while it is busy
 // (rain) the worker draws on the transferred placeholders and the page's
-// pair is hidden. ADR 0195: a drifting night (12 frames a second) and a
-// cloudy day where the canvases draw on the CPU (Firefox, 15) are on the
-// page path too; a cloudy day drawn on the GPU (Chromium, 20) is not.
+// pair is hidden. ADR 0195: where the canvases draw on the CPU (Firefox) a
+// drifting night (12 frames a second) and a cloudy day (15) are on the page
+// path too; where they draw on the GPU (Chromium) neither is (the cloudy
+// day at 20, and since stage 97 the night: ADR 0195's addendum).
 import { expect, type Page, test } from '@playwright/test';
 
 type Path = { now: string; toPage: number; toPlaceholder: number; posted: number; dropped: number; shown?: number; shownPath?: string };
@@ -68,22 +69,39 @@ test('a quiet sky is drawn on the page, a busy one on the placeholders', async (
   expect(p0.shown).toBeGreaterThan(0);
   expect(p0.dropped).toBe(0);
 
-  // A clear night, its stars drifting at 12 frames a second: the page path too (ADR 0195), the frames
-  // coming at its rate. (The night's crossfade and a shooting star run faster, on the placeholders: wait.)
+  // A clear night, its stars drifting at 12 frames a second. Firefox (canvases on the CPU): the page path
+  // too (ADR 0195), the frames coming at its rate. (The night's crossfade and a shooting star run faster,
+  // on the placeholders: wait.) Chromium (canvases on the GPU): the placeholders, no frames posted
+  // (ADR 0195's addendum, stage 97).
   await page.evaluate(() => window.__weather!.jump({ clock: 'night', light: '*', moonUp: false, moonU: -1, weather: ' ', fog: '' }));
   await page.waitForTimeout(1500);
-  await expect.poll(() => onPage(page), { timeout: 40_000 }).toBe(true);
-  await expect.poll(() => backPixels(page), { timeout: 10_000 }).toBeGreaterThan(50);
-  expect(await hidden(page)).toEqual([false, false, true, true]);
-  const n0 = (await path(page))!;
-  await page.waitForTimeout(1000);
-  const n1 = (await path(page))!;
-  if (n1.toPlaceholder === n0.toPlaceholder) {
-    // a second without a shooting star: about 12 frames, each shown
-    expect(n1.posted - n0.posted).toBeGreaterThanOrEqual(6);
-    expect(n1.shown! - n0.shown!).toBeGreaterThanOrEqual(6);
+  if (browserName === 'firefox') {
+    await expect.poll(() => onPage(page), { timeout: 40_000 }).toBe(true);
+    await expect.poll(() => backPixels(page), { timeout: 10_000 }).toBeGreaterThan(50);
+    expect(await hidden(page)).toEqual([false, false, true, true]);
+    const n0 = (await path(page))!;
+    await page.waitForTimeout(1000);
+    const n1 = (await path(page))!;
+    if (n1.toPlaceholder === n0.toPlaceholder) {
+      // a second without a shooting star: about 12 frames, each shown
+      expect(n1.posted - n0.posted).toBeGreaterThanOrEqual(6);
+      expect(n1.shown! - n0.shown!).toBeGreaterThanOrEqual(6);
+    }
+    expect(n1.dropped).toBe(0);
+  } else {
+    await expect.poll(async () => (await path(page))?.shownPath, { timeout: 20_000 }).toBe('placeholder');
+    expect(await hidden(page)).toEqual([true, true, false, false]);
+    // well past the crossfade and the hold: still on the placeholders, nothing posted, no way back taken
+    await page.waitForTimeout(3000);
+    const c0 = (await path(page))!;
+    await page.waitForTimeout(1500);
+    const c1 = (await path(page))!;
+    expect(c1.now).toBe('placeholder');
+    expect(c1.shownPath).toBe('placeholder');
+    expect(c1.posted).toBe(c0.posted);
+    expect(c1.toPage).toBe(c0.toPage);
+    expect(c1.toPage).toBe(p0.toPage);
   }
-  expect(n1.dropped).toBe(0);
 
   // A partly cloudy day: 15 frames a second where the canvases draw on the CPU (Firefox: the page path),
   // 20 where they draw on the GPU (Chromium: the placeholders; ADR 0195).
