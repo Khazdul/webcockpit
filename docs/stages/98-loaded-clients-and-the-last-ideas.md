@@ -125,6 +125,33 @@ and Hyprland's idle CPU.
 
 ## Trial log
 
+### Session plan, 2026-12-07 09:00 (unattended)
+
+Machine at start: mains (`Full`), profile `balanced`, governor
+`powersave` (no governor block), `LockedHint=no`, no Firefox running,
+Hyprland idle 1.5 % of a core, the owner's 5173 untouched.
+
+1. **Preparation, in parallel (no measurement running):**
+   (a) MUME Cockpit's load counted (read-only), the synthetic tt++ and
+   Mudlet profiles written from it, Cockpit's start against the bench
+   through a wrapper outside `/home/ole/MUME`, each smoke-tested;
+   (b) the quiet-page fixes built on `feat/98-quiet-page` (pulse and
+   group fills stepped at 20 Hz in 'asap' only), with the other 'asap'
+   transitions checked, unit tests; (c) the glass recorder remade with
+   fixed capture regions on `trial/98`, and the 'asap' test's misses
+   studied.
+2. **Series, one at a time, the machine at rest:** M42 the loaded
+   clients (`performance`, ABBA, two runs a state); M43 the quiet page
+   on two builds that differ only by the change (`frame_rate` 0,
+   default Firefox and Chromium as controls); M44 the balloons' timer
+   trials with the fixed recorder (`balanced`), Hyprland's idle CPU
+   checked around every block.
+3. **Reviews** (r10: M42 and M43; r11: M44), read-only, beside the next
+   series. Build and merge what passes (ADR, unit, e2e).
+4. **Further ideas** in the stage's order as time allows.
+5. **Report and About regenerated**, reviewed (r12); full e2e at 5
+   workers alone; test guide; session log.
+
 ## Test guide (owner)
 
 ## Feedback
