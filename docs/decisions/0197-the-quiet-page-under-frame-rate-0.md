@@ -3,6 +3,10 @@
 - Status: Proposed (2026-12-07), stage 98 goal 2. To be Accepted after
   the final series on two builds (M43: `dist-m98` = `bench/98-main`,
   `dist-f98` = `bench/98-feat`) and its method review.
+- Revised after the code review r10
+  (`notes/research/latency/review/r10-code-quiet-page.md`): the test on a
+  still page, the capped hold, a hidden test answers nothing, no scan per
+  event in 'vsync', the extra pass only takes new animations (F1–F5).
 - Figures: stage 97 M40 and M40b (`docs/stages/97-smooth-balloons-and-a-quiet-page.md`,
   trial `trial/97q` d0728579, 5c118c3d, never merged) and review r8 F5–F7
   (`notes/research/latency/review/r8-method.md`).
@@ -59,13 +63,22 @@ The owner (2026-12-07): build both, **in 'asap' only**; he checks by eye on
 
 1. **The page's frame-rate answer is shared** (`src/core/frame-rate.ts`).
    ADR 0196's test (`detectAsap`, `ASAP_TEST`) moves out of the balloons
-   unchanged. One answer per page:
-   - `testFrameRate(win, fresh)`: 'asap' known → at once; 'vsync' known
-     less than `fresh` ms ago → at once; a test running → its answer; else
-     a new test, its answer recorded. One test at a time for every caller.
-     A caller that gives up (`cancel`) stops the test only when it was the
-     last one waiting, and a test stopped so records nothing (a cancelled
-     test's "false" is not 'vsync').
+   with its thresholds unchanged. One answer per page:
+   - `detectAsap` says how it decided (`verdict`): 'asap', 'steady' (six
+     intervals of a screen's refresh), 'wait' (the 500 ms), 'hidden' (the
+     page hidden at the start or at any time during the test: there are no
+     frames to read; the test ends there), 'cancel'.
+   - `testFrameRate(win, fresh, still)`: 'asap' known → at once; 'vsync'
+     known less than `fresh` ms ago → at once; a test running → its
+     answer; else a new test, its answer recorded. One test at a time for
+     every caller. A caller that gives up (`cancel`) stops the test only
+     when it was the last one waiting.
+   - **No answer** (null to the waiters, nothing recorded) from a cancelled
+     test or a 'hidden' one (r10 F2): a test on a page in another tab used
+     to answer 'vsync' at the wait.
+   - A 'vsync' is **sure** when it came from steady frames of a test whose
+     caller saw nothing animating when it started it (`still`); any other
+     'vsync' (the wait, something moving, the balloons' tests) is not.
    - 'asap' is kept for the page's life; `onFrameRate` tells each new
      answer.
    - The balloons test through it with `fresh` 0 (ADR 0196's rule
@@ -74,7 +87,9 @@ The owner (2026-12-07): build both, **in 'asap' only**; he checks by eye on
      timer when another test (the quiet page's) says 'asap' while they fly
      on frames. A new Balloons module therefore no longer tests again once
      the page has said 'asap' (ADR 0196 point 2, "a new module tests
-     again", now holds for a new page).
+     again", now holds for a new page). A balloon notice on a hidden page
+     decides nothing (before: 'vsync' after the wait); the next notice
+     onto an empty sky tests again, as a 'vsync' would have been.
    - Nothing asks for animation frames unless a test runs.
 2. **What is stepped** (`STEPPED`): the timers' pulse (CSS animations named
    `wc-tm-pulse*`: fill, ring, icon) and the group fills' transform
@@ -82,24 +97,39 @@ The owner (2026-12-07): build both, **in 'asap' only**; he checks by eye on
    and `transitionrun` events, listened for on the document (capture,
    passive): no pane knows of this module, and a still page costs two
    listeners.
-3. **When the mode is unknown,** the first such event runs the page's test,
-   **with every stepped animation held** (paused) while it runs, and any
-   that starts meanwhile held too. A running pulse makes the frames come
-   when its paint is done, steadily; in headless Firefox (software
-   WebRender, 1400 × 1100) a pulse already running made the test read
-   'vsync' under `frame_rate` 0 (this build's e2e, before the hold). The
-   held ones have only just started, so the hold delays a starting pulse
-   or slide by the test's time: about 100 ms at 60 Hz, a few ms in
-   'asap', at most `ASAP_TEST.wait` (500 ms) on a janky page.
-   - 'asap': they are taken by the steps from where they stood (no jump).
-   - 'vsync': played again from where they stood.
-   - **'vsync' tested again** (a busy page can spoil a test) after
-     `VSYNC_FRESH_MS` = 5 s, 30 s, 2 min, then 10 min (the n-th 'vsync' in
-     a row), and only while every stepped animation on the page is new
-     (`HOLD_MAX_MS` = 100 ms of its own time): a hold never shows in the
-     middle of a pulse. On a page that is truly 'vsync' this is a test of
-     about 100 ms now and then while timers pulse or bars slide.
-   - A hidden page does not test.
+3. **The test runs on a still page** (r10's design). A running animation
+   makes the frames come when its paint is done, steadily: in headless
+   Firefox (software WebRender, 1400 × 1100) a running pulse made the test
+   read 'vsync' under `frame_rate` 0 (this build's first e2e), and ADR
+   0196 saw 21 ms between frames in a real window while balloons flew.
+   - **The still-page test:** `IDLE_TEST_MS` = 3 s after the module starts
+     (the boot), and again when a 'vsync' is due for another look, the
+     test runs only if the page is visible and nothing on it animates
+     (`document.getAnimations()`: none running; a flying balloon counts).
+     Otherwise it looks again after 1, 2, 4, 8, 16, then every 30 s. It
+     costs one test of about 100 ms at 60 Hz (a few ms with `frame_rate`
+     0) while nothing moves, normally once a session, and nearly always
+     answers before the first pulse or slide.
+   - **How long 'vsync' is trusted:** a sure one `VSYNC_SURE_MS` = 30 min;
+     any other `VSYNC_FRESH_MS` = 5 s, 30 s, 2 min, then 10 min (the n-th
+     unsure one in a row of this module's tests). The next look is a
+     timer, not an event.
+   - **The fallback:** a stepped animation that starts before any answer
+     (a pulse during the boot) runs the test at once. The stepped
+     animations that have only just started (`HOLD_MAX_MS` = 100 ms of
+     their own time) are held (paused), and any that starts during the
+     hold; older ones are left running (a hold never shows mid-pulse,
+     r10 F5). The hold lasts at most `HOLD_CAP_MS` = 50 ms (r10 F1): then
+     they are played again from where they stood and the test goes on to
+     its own verdict. 'asap' (under `frame_rate` 0 a still page answers in
+     a few ms): they are taken by the steps from where they stood, also if
+     the cap had released them. A 'vsync' from the fallback is unsure, so
+     the still-page test looks again 5 s later.
+   - **A known 'vsync': nothing.** An event then costs one comparison: no
+     scan of the page, no hold, no test (r10 F3).
+   - **Shown again** with the mode unknown: if a stepped animation runs (a
+     pulse that started while hidden), the fallback runs (holding only new
+     ones); else the still-page test looks soon (r10 F5).
 4. **In 'asap'**, one drift-corrected timer of `QUIET_STEP_MS` = 50 ms
    (20 Hz; due times k × 50 from an origin, a grid more than four periods
    behind starts again from now) steps every taken animation. Each step,
@@ -114,9 +144,12 @@ The owner (2026-12-07): build both, **in 'asap' only**; he checks by eye on
      fill's last value); one cancelled (the class gone, a new value
      replacing a slide) is dropped.
    - A new one is taken at once: its event moves the pending step up to
-     now (a 0 ms timeout in place of the pending one), and the grid's next
-     due time is kept. So a bar does not slide on the browser's clock for
-     up to 50 ms, and there is never more than one timer.
+     an extra pass now (a 0 ms timeout in place of the pending one) that
+     only pauses the new ones where they are and writes nothing else; the
+     grid's next due time and its elapsed clock are kept (r10 F4). So a bar
+     does not slide on the browser's clock for up to 50 ms, the grid stays
+     at 20 steps a second in a fight, and there is never more than one
+     stepping timer.
    - With nothing left to step the timer stops. When 'asap' becomes known
      (the quiet page's test or the balloons'), every stepped animation on
      the page is taken at once.
@@ -129,10 +162,18 @@ The owner (2026-12-07): build both, **in 'asap' only**; he checks by eye on
 7. **Visible to the bench without a trial flag:**
    `<html data-wc-quiet-clock="timer|frames">` when the page's mode is
    known; the stepped animations read as `paused` in
-   `document.getAnimations()`.
-8. **Default Firefox and Chromium ('vsync'):** never stepped. Their only
-   change is point 3: a starting pulse or slide held about 100 ms while a
-   test runs (at the first one, and at the backoff's times).
+   `document.getAnimations()`; `window.__wcQuiet` (also in a production
+   build: a JS object, no DOM writes) gives `mode()`, `stepped()`,
+   `steps()` (grid steps), `adopts()` (extra passes) and `tests()`, so a
+   run can record steps a second.
+8. **Default Firefox and Chromium ('vsync') now:** never stepped, and
+   during play nothing at all: a stepped animation's start is one
+   comparison. Their changes: one test of about 100 ms of animation frames
+   on a still page about 3 s after the start (and 30 min later, or 5 s
+   later if it was unsure), a `document.getAnimations()` each time it looks
+   whether the page is still (only while a look is due), and, only if a
+   pulse or slide starts before that first answer, that pulse or slide
+   held at most 50 ms.
 
 ### Other animations that run in play (checked before building)
 
@@ -168,7 +209,22 @@ Nothing else runs continuously during play; nothing else is built.
   (29–31 ms, M40b, r8 F6); stepping there gave 24–26 ms in M40b but is not
   what the owner chose (stage 98 goal 4 may come back to it).
 - Chromium was not measured in M40 (r8 F7): M43 runs Chromium's pulse and
-  group as a control (no code path changes there beyond point 3's hold).
+  group as a control (no code path changes there beyond point 8).
+- **Left open (r10):**
+  - F6: a test the balloons start does not hold the stepped animations,
+    so on a slow painter with a pulse running it can read 'vsync' (as
+    before this change, for the balloons alone). It is never sure, so the
+    quiet page looks again on a still page within 5 s–10 min. Holding for
+    the balloons' tests would pause running pulses mid-fade in 'vsync'
+    browsers; not done.
+  - F7: a 360 or 480 Hz screen (2.78, 2.08 ms) reads as 'asap' (`under`
+    3.5 ms, ADR 0196). Requiring an interval under 1.5 ms is not supported
+    by the data: the real-window 'asap' decisions recorded in stage 96–97
+    (`data-wc-asap-gaps` A@1641, A@1649 in `s96`/`s97`) had their fast
+    intervals at 2.18–2.90 ms, none under 1.5, so the cut would put those
+    pages back at 45 W. Left as ADR 0196 has it, for the balloons and the
+    quiet page alike; such a screen gets the pulse and the bars stepped at
+    20 Hz.
 - The balloons' answer and the quiet page's are one: a balloon launch after
   a pulse has said 'asap' does not wait for a test, and a quiet page whose
   test missed gets 'asap' from the next balloon's test.
@@ -184,13 +240,21 @@ Nothing else runs continuously during play; nothing else is built.
 - **No group transition:** 3.3 W, but a jump instead of a slide (visible).
 - **Stepping everywhere** (default Firefox too): the owner chose 'asap'
   only.
-- **A test that does not hold the animations:** reads 'vsync' wherever a
-  pulse's paint is slow and steady (headless Firefox; a slow machine).
+- **A test that does not hold the animations, at the first pulse:** reads
+  'vsync' wherever a pulse's paint is slow and steady (headless Firefox; a
+  slow machine).
+- **Holding every stepped animation for the whole test** (this ADR's first
+  version): up to 500 ms on a busy page, a bar frozen in a fight (r10 F1),
+  and a 'vsync' re-test refused while anything older ran (a false 'vsync'
+  stuck, r10 F2).
 - **Hooks in the panes** (the timers and group panes telling the module):
   the events already say when a CSS animation or transition starts, and
   the panes stay as they are.
 - **A step per new animation in a timer of its own:** more than one timer;
   moving the pending step up keeps one.
 - **Never testing 'vsync' again from the quiet page:** a test spoilt by a
-  busy page would cost 45 W for the session; the backoff costs a test of
-  about 100 ms now and then on a true 'vsync' page.
+  busy page would cost 45 W for the session; looking again on a still page
+  costs a test of about 100 ms, normally once a session on a true 'vsync'
+  page.
+- **A full step for each new animation** (the first version): 20 Hz plus
+  the GMCP rate in a fight (r10 F4).
