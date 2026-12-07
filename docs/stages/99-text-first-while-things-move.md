@@ -85,6 +85,16 @@ are secondary ornaments." Focus is the text.
    removing it; anything worth keeping (a script, a note) goes to `main`
    first. List what was removed in the trial log.
 
+6. **powwow (the owner, 2026-12-07 evening, during the run).** Add
+   powwow (<https://github.com/MUME/powwow>, a terminal client like tt++)
+   to the client comparison with the same set-up as tt++ and Mudlet:
+   built from source outside the repo, in kitty, through MMapper, bare
+   and with a synthetic load like stage 98's (where powwow's language
+   allows it), measured in the M41/M42 way (`performance` and
+   `balanced`, ABBA, two runs a state, Firefox instant paint and bare
+   tt++ in the same series as anchors), and a row in the report's main
+   chart.
+
 ## Decided by the owner (2026-12-07), not to be reopened
 
 - The pulse's 20 Hz steps under instant paint look fine: **kept**. The
