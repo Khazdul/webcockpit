@@ -446,6 +446,121 @@ at launch). `trial/98`'s balloons are main's before stage 98; on `main`
 now the page's own test (ADR 0197: on a still page about 3 s after the
 start, retests) answers for the balloons too. Checked on `main` in M45.
 
+### M45, 2026-12-07: the balloons' 'asap' test on `main` as merged (goal 3)
+
+**Build and runner.** `dist-f98` = `bench/98-feat` 77fc9c43 (`main`
+9ac7d15c's `src` + BENCH95/96/98 only; `git diff 9ac7d15c bench/98-feat --
+src` touches no quiet-page or balloon file). Runner
+`notes/research/latency/run-m45.sh`, count `m45-count.mjs` (`bench/98-feat`
+dca9627c): M44's 'asap' part (glass-98.sh `CAP=none`) on the bench build:
+`bal:10` (a balloon 1 s after the weather starts, then every 10 s; no
+`bal-seed`, trial only), weather on, `wx-sky:quiet`, the clock seeded
+(day), 10 sends, 15 s idle; 8 rounds, each shuffled, of Firefox
+`frame_rate` 0 and default Firefox. Read at the end of each run:
+`data-wc-balloon-clock`, `data-wc-quiet-clock`, the last quiet-page test
+(`data-wc-asap-gaps`) and `__wcQuiet.tests()`. Own port 5497. Dumps
+`s98/m45-asap/`, `m45-asap.txt`, prediction `s98/notes-m45.txt` (14:08).
+
+**Machine.** 14:09–14:21, `balanced`, mains (`Full` in all 33 state
+lines), `LockedHint=no`, Hyprland idle 0.7 % before and after, 0 INVALID.
+
+**Prediction:** `frame_rate` 0 7–8 of 8 'timer', the quiet clock the same;
+default Firefox 8 of 8 'frames'.
+
+| arm | balloon clock 'timer' / 'frames' | quiet clock 'timer' / 'frames' | the same in each run | quiet-page tests |
+|---|---|---|---|---|
+| `frame_rate` 0, `main` | **8 / 0** | 8 / 0 | 8 of 8 | 0 (the balloons' first test said 'asap' first) |
+| default Firefox, `main` | 0 / **8** | 0 / 8 | 8 of 8 | 2 a run, the last one `Sm` (steady) |
+| (M44) ADR 0196's test, `trial/98` | 7 / 1 | — | — | — |
+| (M44) `asap-v2` | 8 / 0 | — | — | — |
+
+- In every `frame_rate` 0 run the balloons' own test (the first launch,
+  1 s after the weather starts) answered 'asap' and the quiet page took it
+  without a test of its own. None read the 500 ms wait as M44's one miss
+  did. If it had, that 'vsync' is unsure and the quiet page's still-page
+  test (3 s) or the next launch tests again: the shared answer is a second
+  chance M44's build did not have.
+- Default Firefox: 'frames' in all 8. The quiet page tested twice in each
+  run (the still-page test, then the 5 s recheck of an unsure answer made
+  while the balloons flew), each one steady 'vsync'.
+
+**Verdict: the lead closes.** `main` is 8 of 8, as good as `asap-v2`; `asap-v2`
+is not needed and is not built.
+
+### M46, 2026-12-07: stepping in every mode (goal 4, the third idea)
+
+**Build.** `trial/98q` 651a735f, from `bench/98-feat` 77fc9c43 (worktree
+`.claude/worktrees/trial-98q`, `node_modules` linked, not committed):
+TRIAL98Q `q-all` (`src/bench98.ts`, `src/core/quiet-page.ts`). With the flag
+the quiet page steps the pulse and the group fills at 20 Hz in every mode,
+as in 'asap': the early return for a known 'vsync' and the 'asap'-only
+checks in `onStart` and `onVis` are bypassed. The test and the quiet clock
+are unchanged. One production build, `s98/dist-q98`; the arm is the flag
+(`WC_TRIAL`), so the two arms run the same build. Runner
+`notes/research/latency/run-m46.sh` with `series-98-m46.sh`
+(`series-98-m43.sh` + `QALL=1`, port 5496), reduction `reduce-m43.mjs`
+(the text by time, r8 F6; rule W for Firefox, S3 for Chromium, as M43b
+read Chromium). Dumps `s98/m46-{m,f}-r{1,2}/`, `m46-reduced.txt`,
+prediction `s98/notes-m46.txt` (14:22).
+
+**Runs.** 14:21–15:12, ABBA by arm (m r1, f r1, f r2, m r2; m = without
+the flag, f = `q-all`). Each block ran default Firefox and Chromium × still,
+pulse and group in shuffled order: 80 unprompted sends, then 60 s idle
+(package W, client CPU). `balanced`, weather off, mains (`Full` in all 52
+state lines), `LockedHint=no`, Hyprland idle 0.7–0.8 % at every block's
+start and end. 24 runs. The only INVALID is the known one on the 8 pulse
+runs ("fewer than four stones": the timers are in the pane, M40). Every
+`q-all` pulse and group run ended with its animations paused, at 20 steps a
+second (group 19.0–19.6 + 3 extra passes). Every run without the flag had
+them running and made no steps. The quiet clock read 'frames' in all 24.
+
+**Prediction:** still level; default Firefox pulse 29–31 → 24–26 ms,
+group → 24–25; Chromium unsure, a guess of 15–25 ms from 42–62; watts
+level or lower.
+
+**Result** (two runs each; idle W, client CPU, text median / slow tenth by
+time, ms):
+
+| | without `q-all` | with `q-all` | change (mean) |
+|---|---|---|---|
+| default Firefox still | 2.42, 2.13 W; 1 %; 10.7, 11.4 / 13.0, 13.5 | 2.29, 2.08 W; 1 %; 11.0, 11.4 / 13.9, 14.6 | level (+0.2 / +1.0) |
+| **default Firefox pulse** | 7.91, 7.67 W; 54 %; 29.9, 27.6 / 35.5, 33.4 | **5.88, 5.77 W**; 24 %; **25.8, 24.3** / 33.5, 32.1 | **−3.7 ms** / −1.7; −2.0 W |
+| default Firefox group | 6.60, 6.28 W; 19 %; 27.2, 26.9 / 35.0, 33.7 | 6.21, 6.22 W; 27 %; 26.3, 24.5 / 32.4, 34.1 | −1.65 ms / −1.1; −0.2 W, +8 % CPU |
+| Chromium still | 2.54, 2.31 W; 3 %; 13.8, 14.2 / 19.2, 18.6 | 2.57, 2.71 W; 4 %; 14.1, 13.8 / 18.6, 17.7 | level (−0.1 / −0.8) |
+| **Chromium pulse** | 5.33, 5.41 W; 46 %; 65.7, 74.7 / 72.0, 81.6 | **4.15, 4.27 W**; 24 %; **21.2, 18.2** / 29.2, 29.8 | **−50.5 ms / −47.3**; −1.2 W |
+| **Chromium group** | 5.12, 5.24 W; 22 %; 53.3, 66.5 / 75.8, 80.1 | **4.40, 4.35 W**; 25 %; **21.0, 21.4** / 31.7, 32.3 | **−38.7 ms / −46.0**; −0.8 W |
+
+- **Chromium.** While a pulse or a slide runs, Chromium holds the text 3–5
+  frames (53–75 ms in this series, 42–62 in M43b). With the animations
+  paused and stepped by a timer it shows the text in 18–21 ms. That is not
+  back to the still page's 14 ms, but 39–50 ms faster in the median and
+  46–47 ms in the slow tenth, at 0.8–1.2 W less. The runs of each arm
+  never overlap.
+- **Default Firefox.** The pulse is 3.7 ms faster (24.3–25.8 against
+  27.6–29.9, no overlap; the M40b reading again, 24.5–26.2) at 2 W less.
+  The group is 1.65 ms faster, but by less than the stepped arm's own
+  spread (1.8 ms), so by r9's rule it reads as level, at the same watts and
+  +8 % of a core. Neither returns to the still page (11 ms): Firefox
+  still waits for the frame clock when the 20 Hz steps write.
+- The still page is level in both browsers, as it should be: with nothing
+  animating the flag does nothing.
+
+**Verdict by the stage 97 rules: a build candidate.** The text gets faster
+by more than 1 ms and beyond the run spread in Chromium (pulse, group) and
+in default Firefox (pulse). No browser's median is 1 ms worse. Chromium's
+slow tenth is better, not worse. The watts are lower or level, far inside
++3 W. Not built (this session's brief). Before it is built:
+
+1. It is the owner's call. He chose "in 'asap' only" for goal 2, and this
+   reverses that for default Firefox and Chromium.
+2. The eye check of the 20 Hz steps now covers every browser, not only
+   instant paint (the same check goal 2 left to the owner on 5173).
+3. A final series on two builds that differ only by the change, and a
+   method review.
+
+The build itself would be small: the `q-all` paths made the default,
+`STEPPED` unchanged.
+
 ## Test guide (owner)
 
 ## Feedback
