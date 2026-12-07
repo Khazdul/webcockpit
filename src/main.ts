@@ -141,7 +141,8 @@ async function startApp(): Promise<void> {
 
   // The timers' pulse and the group fills are stepped by a 20 Hz timer in every browser (ADR 0197, ADR 0198): two
   // event listeners and a timer only while one runs. Its counters (steps, extra passes) are on `window.__wcQuiet` for
-  // the bench's verify line, also in a production build (no DOM writes).
+  // the bench's verify line, also in a production build (no DOM writes). It starts before the panes: it takes their
+  // pulses and slides from their start events and does not scan the page (review r13 F3).
   window.__wcQuiet = startQuietPage(window);
 
   const notices = benchMode ? undefined : new Notices();

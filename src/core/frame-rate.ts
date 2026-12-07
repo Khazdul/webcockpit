@@ -55,7 +55,7 @@ export const ASAP_TEST = { fast: 4, under: 3.5, steady: 6, refresh: 3.5, spread:
  * painted (true) or on the screen's refresh (false), from their spacing
  * (`ASAP_TEST`), and how it decided (`verdict`). `cancel` stops it (false).
  */
-export function detectAsap(win: Window, o: typeof ASAP_TEST = ASAP_TEST): { result: Promise<boolean>; verdict: Promise<Verdict>; gaps: number[]; cancel(): void } {
+export function detectAsap(win: Window, o: typeof ASAP_TEST = ASAP_TEST): { result: Promise<boolean>; verdict: Promise<Verdict>; cancel(): void } {
   const doc = win.document;
   let done = false, id = 0, timer = 0;
   let resolve!: (v: Verdict) => void;
@@ -73,14 +73,11 @@ export function detectAsap(win: Window, o: typeof ASAP_TEST = ASAP_TEST): { resu
   };
   let last = NaN, fast = 0;
   const recent: number[] = [];
-  /** The intervals read (the first 40), for the bench's verify line. */
-  const gaps: number[] = [];
   const frame = (t: number): void => {
     if (done) return;
     if (last === last) {
       const gap = t - last;
       if (gap < o.under) fast++;
-      if (gaps.length < 40) gaps.push(gap);
       recent.push(gap);
       if (recent.length > o.steady) recent.shift();
     }
@@ -96,7 +93,7 @@ export function detectAsap(win: Window, o: typeof ASAP_TEST = ASAP_TEST): { resu
     timer = win.setTimeout(() => finish('wait'), o.wait);
     id = win.requestAnimationFrame(frame);
   }
-  return { result: verdict.then((v) => v === 'asap'), verdict, gaps, cancel: () => finish('cancel') };
+  return { result: verdict.then((v) => v === 'asap'), verdict, cancel: () => finish('cancel') };
 }
 
 /** A caller's wait for the page's answer: null when it gave up (`cancel`), or the test could not read the page (hidden). */

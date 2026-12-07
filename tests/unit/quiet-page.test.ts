@@ -258,22 +258,16 @@ describe('the quiet page runs no test of the page\'s frames (ADR 0198)', () => {
     expect(document.documentElement.dataset.wcQuietClock).toBe('timer');
   });
 
-  it('a stepped animation already running at the start is taken by one scan; none: no scan after the start', () => {
-    const p = pulse();
-    page = startQuietPage(window);
-    advance(0);
-    expect(p.a.playState).toBe('paused');
-    expect(page.stepped()).toBe(1);
-    page.destroy();
-    quiet(p.a).cancel();
+  it('r13 F3: no page-wide scan, at the start or after: the new ones are read from their own elements', () => {
     const s0 = scans;
     page = startQuietPage(window);
-    expect(scans - s0).toBe(1);
+    expect(scans).toBe(s0);
     expect(timers).toHaveLength(0);
+    const p = pulse();
     for (let i = 0; i < 5; i++) quiet(fill().a);
-    advance(0);
-    // the new ones are read from their own elements: no page-wide scan
-    expect(scans - s0).toBe(1);
+    advance(1000);
+    expect(p.a.playState).toBe('paused');
+    expect(scans).toBe(s0);
   });
 
   it('other animations start no timer and are never touched', () => {

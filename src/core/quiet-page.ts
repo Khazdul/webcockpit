@@ -15,8 +15,10 @@
 // - Which animations: `STEPPED` (the timers' pulse, timers.css
 //   `wc-tm-pulse*`; the group pane's fills, group.css `.wc-gp-fill`'s
 //   transform transition). New ones are seen by their `animationstart` /
-//   `transitionrun` events on the document (no pane knows of this module);
-//   any that run when the module starts are taken by one scan.
+//   `transitionrun` events on the document (no pane knows of this module).
+//   The module starts before the panes (main.ts, before the Shell), so
+//   there is nothing to scan for at the start (review r13 F3: no style
+//   flush on the boot path).
 // - A step (one timer for all of them, on a 50 ms grid): all are read
 //   first, then written (ADR 0196 point 3). One still running (new since
 //   the last step) is paused where the browser's clock has it; one paused
@@ -25,7 +27,10 @@
 //   that reaches its end is finished (`finish()`: its end event and its
 //   last value). A cancelled one (the class gone, a new value replacing a
 //   transition) is dropped. (Anything else that plays a stepped animation
-//   again finds it paused at the next step, where it stands.)
+//   again finds it paused at the next step, where it stands. One cancelled
+//   and played again on the same object, as Playwright's screenshots with
+//   `animations: 'disabled'` do, sends no start event: it runs on the
+//   browser's clock until its element starts a new one, r13 F6.)
 // - A new one is taken at once by an extra pass of the same timer (the
 //   pending step moved up) that only pauses the new ones; the grid and its
 //   next step stay as they were (r10 F4). `steps()` and `adopts()` count
@@ -102,8 +107,6 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
   const tracked = new Set<Animation>();
   /** Elements whose new animations are to be taken at the next pass. */
   const fresh = new Set<Element>();
-  /** Take every picked animation on the page at the next pass (the start). */
-  let scanAll = false;
   /** The one stepping timer: a grid step, or an extra pass that takes new animations. */
   let timer = 0;
   /** The pending step's grid time (NaN: the grid starts again at the next step). */
@@ -117,10 +120,6 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
     if (destroyed || doc.hidden) return;
     adoptCount++;
     const cand: Animation[] = [];
-    if (scanAll) {
-      scanAll = false;
-      for (const a of doc.getAnimations()) if (picked(a)) cand.push(a);
-    }
     for (const el of fresh) for (const a of el.getAnimations()) if (picked(a)) cand.push(a);
     fresh.clear();
     // reads (the cancelled ones dropped too: a read, nothing written), then writes
@@ -191,11 +190,6 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
   };
 
   doc.documentElement.dataset.wcQuietClock = 'timer';
-  // any stepped animation already running at the start (normally none: the module starts before the panes)
-  if (typeof doc.getAnimations === 'function' && doc.getAnimations().some(picked)) {
-    scanAll = true;
-    soon();
-  }
 
   const onStart = (e: Event): void => {
     const target = e.target as Element | null;
@@ -227,7 +221,7 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
       return;
     }
     // shown again: the steps go on from the next one (the grid and the clock from now), new ones taken
-    if (tracked.size > 0 || fresh.size > 0 || scanAll) {
+    if (tracked.size > 0 || fresh.size > 0) {
       last = now();
       next = NaN;
       soon();
