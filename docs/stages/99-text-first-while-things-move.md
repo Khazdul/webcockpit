@@ -651,6 +651,98 @@ stepping is ≈ 3 ms off (the BeginFrame wait), unreachable from the page
 at ≥ 20 Hz. Default Firefox with stepping is ≈ 13 ms off; count 0 takes
 ≈ 8 ms of it for players who set it, and lead 3 may take ≈ 2 more.
 
+### M53, 2026-12-08: other continuous animations in vsync browsers (goal 3, inventory)
+
+Read-only (a series ran on the machine: no browser, build or test). Sources:
+`src` at `main` 12510b90, ADR 0190/0194/0195/0196/0197, the trial logs of
+stages 95–99 (M21, M27, M32–M34, M39–M41, M46–M48, M50) and their dumps
+under `~/.cache/webcockpit-latency/s95–s99`. "By mechanism" means M50's two
+mechanisms: **Chromium** holds the text while anything animates on its
+compositor thread (the impl frame draws ahead of the text's main frame,
+then the Wayland frame-callback gate: 28–50 ms after the DOM change against
+9), and while the renderer still observes BeginFrames (≈ 48 ms after any
+frame) the rAF waits for the next NORMAL BeginFrame (≈ +3 ms); **default
+Firefox** holds it while its compositor observes vsync, which it keeps
+doing until more than `gfx.vsync.compositor.unobserve-count` (10) vsyncs
+pass without a composite, so **any page paint at more than ≈ 6 Hz** keeps
+it observing (the stepped 20 Hz pulse: 25 ms against 12). Chromium figures
+by S3 unless marked T/T~ (older rules; T~ may take a commit before the
+text's); Firefox by rule W; `balanced`, unprompted, unless said.
+
+| what | how it moves | in play | Chromium | default Firefox | measured | treatment within the look |
+|---|---|---|---|---|---|---|
+| timers' pulse | CSS `infinite` opacity (compositor) | while a timer ends | **holds** | **holds** | M46: 65.7–74.7 → stepped 18.2–21.2; FF 27.6–29.9 → 24.3–25.8 | stepped 20 Hz ('asap', ADR 0197); everywhere in M51/ADR 0198 |
+| group fills | `transition: transform 0.4s` per Group.Update | a fight (3/s) | **holds** | **holds** | M46: 53.3–66.5 → 21.0–21.4; FF 26.9–27.2 → 24.5–26.3 | as the pulse |
+| balloons (setting off by default) | Web Animation flight on the compositor + a rAF loop for the rig + ≈ 12 CSS `@keyframes` on rig and passenger + 320/430 ms one-shots | while one flies (≈ 20–30 s; kills, level, death, achievement) | **holds** | **holds** | Chromium `bal:10` 28.1–31.7 against 13.8–14.6 (M32), 30.1–30.8 (M47); flight by the loop, no WA, 25.1–26.5 (M33/M34, T~). FF 29.0–29.5 against 16.4–17.2 (M32), 27.2–29.4 (M47); hidden balloons 28.9, one moving 12 px dot 28–30 (M33/M34) | stepping only by the owner's goal 2 choice (proposal B) |
+| sky on the placeholders | the weather worker's OffscreenCanvases (worker rAF); FF: content over 15 Hz (rain, transitions and sunset's sky selection 30; snow, birds, a shooting star 60); Chromium: everything but a settled day (night 12, cloudy 20, since M39) | weather on (the default): FF busy skies only, Chromium most of the time | **no** | small | Chromium night 13.6–15.0, cloudy 14.4–15.0 against off 14.1–14.3 (M41; `performance`: faster than off), busy 60 Hz 11.2–14.0 against 14.0–14.9 (M21, T). FF busy 60 Hz 15.1–18.8 against 11.9–12.5 (M21) | none needed in Chromium; FF: a lower rate is visible, not proposed |
+| sky on the page path | worker posts bitmaps; the page draws them on its 2d canvases (a main-thread paint per frame) at the content rate: settled day 3 Hz, night 12, cloudy 15 (FF only) | weather on: FF on any slow sky, Chromium a settled day only | no (day 13.5–13.8 against 14.1–14.3, M41) | **holds**, by rate | FF night 21.0–21.9, cloudy 18.6–19.0, still day 13.3–15.3 against off 11.4–11.9 (M41); night 18.0–21.9 (M39) | none page-side (a lower rate is visible); the count-0 tip (proposal A) |
+| start page sky | main-thread rAF canvas loop, 60 steps/s (M48); `wc-so-breathe` CSS `infinite` on a mark | start page only; disposed when it hides | (would hold) | (would hold) | no text on the page. The Enter MUME transition (Web Animations: zoom 0.45–6.3 s, fade 2.3–6.3 s, the sky loop running) is over the cockpit while it connects: the first lines may come in it. Not measured | nothing (one-shot, the login's lines; a change is visible) |
+| map script-mark blink | map worker at 15 Hz while a mark blinks; each frame drawn on the page's 2d canvas (ADR 0190) | while a script's mark blinks (rare; `ms` Infinity until unmark) | ≈ +3 ms by mechanism (no compositor animation; renderer observing) | **holds** by mechanism (as the night sky) | only `frame_rate` 0: 12.3–12.8 against 11.8–11.9 (M40) | nothing built; slowing the blink shows (M40) |
+| Statistics pane slide-ins | Web Animations, 200 ms transform + opacity (card, row) | each kill, while the pane is shown | **holds** by mechanism, ≈ 250 ms after a kill | **holds** by mechanism, same window | not measured; falls exactly on a kill's burst of lines | proposal C (measure first) |
+| map loading bar / fade | 220 ms transform / 250 ms opacity transitions | while a map loads (start, map change) | holds by mechanism, one-shot | holds by mechanism | not measured | nothing |
+| hover fades, comm column | 0.12–0.25 s opacity/colour transitions (dock head, comm handle, stones' `+`, tabs); comm column `width 0.18s` | pointer over them; fold/drag | holds while running, one-shot | as Chromium | not measured | nothing (user-driven) |
+| clock ring, comm ages, timers' 1 Hz count | single writes by timers (3–9 s, 30 s, 1 s), no motion | clock synced; a list; timers running | ≈ none (a 48 ms observe tail after each) | small by mechanism (a 1 Hz paint keeps the compositor observing ≈ 170 ms of each second) | `frame_rate` 0 clock 12.1 against 11.8–11.9 (M40); vsync not measured | nothing |
+| caret blink | a 500 ms class toggle (ADR 0044) | only with `cursor-blink` on (off by default, ADR 0191) | ≈ none | small by mechanism (≈ a third of the time observing) | not measured (the bench runs it off) | nothing |
+
+**Which hold the text.** Measured: the pulse and the group fills (in hand:
+M51), the **balloons in both browsers** (Chromium ≈ 30 against 14, default
+Firefox ≈ 28–29 against 13–17), and the **sky in default Firefox** (the
+page path at night ≈ +10 ms, cloudy ≈ +7, a still day ≈ +2–3; the
+placeholders on a busy sky ≈ +3–7). **Chromium is not held by the sky**:
+its placeholders (night, cloudy, busy) and its 3 Hz day page path read at
+or below the weather-off figure in M21, M39 and M41. The worker's
+OffscreenCanvas frames go to viz as their own surface and are no animation
+on the renderer's compositor thread, so M50's first mechanism has nothing
+to act on (hypothesis: fits every figure, not traced). By mechanism, not
+measured: the Statistics pane's slide-ins (on every kill, exactly when
+lines come), the script-mark blink in default Firefox, and one-shots (map
+loading, hover fades, the Enter MUME transition).
+
+**The start page's question** (does a rAF loop hold the text like a
+compositor animation?): yes in default Firefox, the same 28–29 ms (M33:
+the flight written by the loop 30.1, by a 16 ms timer 28.8, hidden
+balloons 28.9: anything that paints every frame); in Chromium a little
+less (25.1–26.5 T~ against 29.1 for the compositor flight: no impl-thread
+draw ahead, but the renderer always observing and the main thread busy).
+It does not matter there: the start page has no text and its sky is
+disposed when the cockpit shows; only the Enter MUME transition overlaps
+the first lines.
+
+**Proposals** (nothing built; each needs a series):
+
+- **A. Default Firefox, `gfx.vsync.compositor.unobserve-count` = 0** (M50
+  fix 2) covers the sky too, by mechanism: a 12–15 Hz page path paints
+  every 4–5 vsyncs, so with 0 the compositor stops observing between
+  frames, as with the 20 Hz steps (M50: −8 ms). Predicted: night 21 →
+  ≈ 13–15, cloudy 19 → ≈ 13–15; balloons little (a paint every vsync
+  leaves nothing to unobserve). Measure in M50's tip series: default
+  Firefox night and cloudy (`wx-sky:quiet`, page path), `bal:10`, pulse
+  stepped, still; six runs a side; watts and client CPU (the compositor
+  waking per frame instead of per vsync).
+- **B. The balloons in vsync browsers, after the owner's goal 2 choice.**
+  If he picks steps (60 Hz even, or 30 Hz), the same steps in Chromium
+  remove the compositor-thread animation (M46's pattern), but the
+  renderer would observe BeginFrames all the time at 30–60 Hz and the rig
+  repaints each step (M32: the parts are 3 ms and a third of Chromium's
+  CPU). Predicted Chromium 30 → ≈ 20–25 (M33's loop-written flight read
+  25–26.5 T~ at 60 Hz). Default Firefox gains little at any rate ≥ 6 Hz
+  (≈ 28 → 25, the pulse's −3 to −4). Measure: a seeded flight (`bal-seed`
+  in the bench build first, M47), `bal:10`, Chromium S3 and default
+  Firefox, the stepped flight against the compositor flight, four runs a
+  side, plus the glass recorder's uneven pictures in each browser. A
+  change of the balloons' look in vsync browsers is the owner's.
+- **C. The Statistics pane's slide-ins: measure first.** A bench state
+  with the pane shown and a kill folded into each send (the run's events,
+  `src/runs/events.ts`), slide against no slide (a trial flag:
+  `animate` skipped), Chromium S3 and default Firefox, two runs a side
+  as a screen. If the lines after a kill are held, the options are all
+  visible (the slide stepped at 20 Hz: 4 pictures in 200 ms; no slide;
+  the slide started after the burst): a proposal with clips, not a build.
+- Nothing proposed for the sky placeholders in Chromium (not held), the
+  script mark (rare; measure only if a bench state for it comes back:
+  M40's `q-mark` lived on the unmerged `trial/97q`), the one-shots, the
+  1 Hz writes and the caret.
+
 ## Test guide (owner)
 
 ## Feedback
