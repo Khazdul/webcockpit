@@ -1,8 +1,10 @@
 # 0197 — The quiet page under `layout.frame_rate` 0
 
-- Status: Proposed (2026-12-07), stage 98 goal 2. To be Accepted after
-  the final series on two builds (M43: `dist-m98` = `bench/98-main`,
-  `dist-f98` = `bench/98-feat`) and its method review.
+- Status: Accepted (2026-12-07), stage 98 goal 2, after the final series
+  M43b (`dist-m98` = `bench/98-main` 2491b3be, `dist-f98` = `bench/98-feat`
+  77fc9c43; M43's feat runs were on an earlier build and are not used) and
+  the method review r11 (`notes/research/latency/review/r11-method.md`:
+  PASS with notes).
 - Revised after the code review r10
   (`notes/research/latency/review/r10-code-quiet-page.md`): the test on a
   still page, the capped hold, a hidden test answers nothing, no scan per
@@ -220,6 +222,24 @@ and Web Animations outside the start page, the editors and the balloons:
 Nothing else runs continuously during play; nothing else is built.
 
 ## Consequences
+
+- **Measured (M43b, `balanced`, weather off; r11).** Under instant paint
+  the stepped pulse costs 4.1–4.4 W and the stepped group fills 5.1–5.5 W,
+  against 44.9–50.1 W and 44.2–48.1 W on main (client CPU 28 % / 36 %
+  against 340 % / 299 %); the quiet clock reads 'timer' in all 10 final
+  runs, 20 grid steps a second (the group 19.5–19.6 + 3 extra passes).
+  Text: the still page and the pulse level or better (pulse 12.7 → 12.2
+  ms, slow tenth 16.7 → 15.2). In a group fight 6.4 → 11.4 ms, the still
+  page's level: main's 6.4 ms is the page painting about 2300 times a
+  second on three cores, which the owner's rules (about +3 W, one core)
+  would not allow as a way to make text faster, so the still page is read
+  as the baseline and the fix as level. By the letter of the 1 ms rule it
+  is a 5 ms loss in that one state; the owner may disagree and roll back.
+  Default Firefox and Chromium: level in watts and text ('frames', no
+  steps, 2–3 tests a run).
+- **Not judged by anything recorded:** whether the steps show (the pulse's
+  largest step 0.086 of opacity; a group fill can move 28 % of a change in
+  one 50 ms step). The owner checks by eye; 30 Hz is the fallback.
 
 - Expected under `frame_rate` 0 (to be confirmed by M43 on the builds):
   a pulsing timer 48.6 → about 4.2 W, a group fight 46.7 → about 6.3 W,
