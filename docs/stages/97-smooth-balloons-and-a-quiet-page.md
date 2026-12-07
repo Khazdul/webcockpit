@@ -216,8 +216,8 @@ window, not only headless (stage 96's M37 lesson).
 ## Tasks
 
 - [x] The owner's answers on the choppy flight (mains smooth; battery choppy)
-- [ ] Choppiness reproduced and measured (lead 1)
-- [ ] Candidates for a smooth flight, smoothness and watts; owner shown
+- [x] Choppiness reproduced and measured (lead 1, M38: open on the proxy; closed by the rules)
+- [ ] Candidates for a smooth flight, smoothness and watts; owner shown (not measured: the proxy cannot read them; closing report)
 - [ ] Chromium's night on the placeholders built, series (lead 2)
 - [ ] The quiet page: inventory and watts (lead 3)
 - [ ] Balloons' watts in default Firefox (lead 4, optional)
@@ -365,6 +365,28 @@ On `balanced` the timer is choppier by the measure (12–18 % against under
 - Make sure the recorder keeps up on `power-saver`: `glass-check.mjs`
   must show the recorder's refreshes at least equal to the frames
   answered.
+
+**The compositor cleared, 01:35–01:40 (main session).** Hyprland idle at
+14 % of a core on a still desktop (normally about 1 %); DPMS off/on did
+not help. A headless output was added (`hyprctl output create headless`),
+eDP-1 disabled and enabled again with its own rule from
+`hyprmoncfg-monitors.lua` (`hyprctl eval 'hl.monitor({...})'`), the
+headless output removed: Hyprland back to 1.6 % of a core, workspaces 1
+and 10 on eDP-1 as before. Every figure from here on is on the cleared
+compositor; nothing measured after about 23:45 is used.
+
+**Lead 1 closed (main session, by the rules).** Not rerun: on the proxy
+every flight reads choppy (default Firefox too, 33–41 pictures a second),
+so a cleaner recorder would not answer the rule's question; and on the
+proxy main is not on the timer at all ('frames' in 4 of 4 runs), so the
+timer cannot be what the owner sees on battery. ADR 0196 stays; the
+three trials stay unmeasured on `trial/97`. Two things go to the owner
+in the closing report: (1) on `balanced` the timer is measurably less
+even than the compositor flight (12–18 % against under 1 % bad
+pictures), below his eye on mains; his choice whether to keep the
+saving (about 20 W against 55 W while balloons fly, `frame_rate` 0
+only); (2) the asap test missed in 1 of 5 `balanced` runs (and in 3 of
+4 auto runs of the first m38 try), so the saving is not always taken.
 
 ## Test guide (owner)
 
