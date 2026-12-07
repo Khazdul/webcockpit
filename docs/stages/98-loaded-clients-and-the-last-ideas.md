@@ -303,12 +303,12 @@ Cockpit +2–6 over bare tt++.
 
 | | `performance` u | c | `balanced` u | c |
 |---|---|---|---|---|
-| Firefox, instant paint, weather off | 6.3 / 7.3 | 6.0 / 6.9 | 12.2 / 14.1 | 13.2 / 16.6 |
+| Firefox, instant paint, weather off | 6.3 / 7.2 | 6.0 / 6.9 | 12.2 / 14.1 | 13.2 / 16.5 |
 | tt++ through MMapper | 6.4 / 11.0 | 6.6 / 9.8 | 7.9 / 12.2 | 7.8 / 12.9 |
 | tt++ through MMapper, loaded | 7.0 / 10.7 | 6.6 / 10.0 | 8.1 / 12.3 | 7.8 / 12.5 |
 | Mudlet through MMapper, loaded | 4.2 / 4.9 | 3.6 / 4.0 | 8.9 / 11.8 | 8.6 / 12.0 |
 | (Mudlet bare, M41, no GMCP) | 4.5 / 5.1 | 3.8 / 4.3 | 8.8 / 11.4 | 8.9 / 11.4 |
-| **MUME Cockpit** (tt++ + Lua + tmux, kitty) | **8.5 / 12.9** | **7.9 / 12.0** | **12.0 / 15.5** | **11.8 / 16.7** |
+| **MUME Cockpit** (tt++ + Lua + tmux, kitty) | **8.5 / 12.9** | **7.9 / 12.0** | **12.1 / 15.5** | **11.8 / 16.7** |
 
 - **tt++ loaded: level** (within 0.6 ms and its own run spread of up to
   1.1 ms): its time is the wait for its ~10 ms tick.
@@ -332,10 +332,10 @@ Cockpit +2–6 over bare tt++.
   rewrites a state file (r10 F1). Cockpit's own row carries the real work.
 - Watts: loaded and bare within 0.1–1 W; Cockpit +0.8–1.4 W over tt++.
 
-**Verdict (r10: PASS with the fixes above).** By r9's rule only MUME
+**Verdict (r10: PASS with the fixes above; figures rounded as the report's generator, r12).** By r9's rule only MUME
 Cockpit joins the main chart, as its own row; loaded tt++ and Mudlet read
 the same as bare (one line in the report). Mudlet's chart row stays
-M41's. On `performance` Firefox with instant paint (6.3 / 7.3) is 2.2 ms
+M41's. On `performance` Firefox with instant paint (6.3 / 7.2) is 2.2 ms
 ahead of MUME Cockpit in the median and 5.6 in the slow tenth.
 
 ### M43 and M43b, 2026-12-07: the quiet page, the final series (goal 2)
