@@ -1,0 +1,4754 @@
+{
+ "series": "M41, stage 97: the final comparison series",
+ "made": "2026-12-07T06:23:01.796Z",
+ "build": "dist-f97b = bench/97-feat d163541e (main + Chromium night on the placeholders + BENCH95/BENCH96)",
+ "rules": {
+  "firefox": "rule W (first whole-window commit >= domOut + 3.6 ms)",
+  "chromium": "S2 (first output-covering commit >= domOut + 1.5 ms)",
+  "terminals": "first commit after the send"
+ },
+ "units": "ms after the server sends; median and slow tenth (p90) per run of 80 sends (the first dropped); package W and client CPU % during the sends",
+ "weatherOn": "the slowest of day (still), night and cloudy by the mean of the two runs' medians, per client and scene; the sky is named",
+ "blocks": [
+  "m41-b-r1",
+  "m41-b-r2",
+  "m41-p-r1",
+  "m41-p-r2"
+ ],
+ "chart": {
+  "performance": [
+   {
+    "label": "tt++ through MMapper",
+    "u": {
+     "median": 6.69,
+     "slowTenth": 10.53,
+     "medians": [
+      6.24,
+      7.13
+     ],
+     "slowTenths": [
+      10.25,
+      10.8
+     ],
+     "runs": 2
+    },
+    "c": {
+     "median": 6.52,
+     "slowTenth": 10.06,
+     "medians": [
+      5.98,
+      7.05
+     ],
+     "slowTenths": [
+      10.1,
+      10.02
+     ],
+     "runs": 2
+    }
+   },
+   {
+    "label": "Mudlet through MMapper",
+    "u": {
+     "median": 4.46,
+     "slowTenth": 5.1,
+     "medians": [
+      4.45,
+      4.47
+     ],
+     "slowTenths": [
+      5.12,
+      5.07
+     ],
+     "runs": 2
+    },
+    "c": {
+     "median": 3.84,
+     "slowTenth": 4.31,
+     "medians": [
+      3.75,
+      3.93
+     ],
+     "slowTenths": [
+      4.29,
+      4.34
+     ],
+     "runs": 2
+    }
+   },
+   {
+    "label": "Firefox, instant paint, weather off",
+    "u": {
+     "median": 6.18,
+     "slowTenth": 7.28,
+     "medians": [
+      6.17,
+      6.19
+     ],
+     "slowTenths": [
+      7.13,
+      7.43
+     ],
+     "runs": 2
+    },
+    "c": {
+     "median": 5.93,
+     "slowTenth": 6.96,
+     "medians": [
+      5.76,
+      6.09
+     ],
+     "slowTenths": [
+      6.77,
+      7.14
+     ],
+     "runs": 2
+    }
+   },
+   {
+    "label": "Firefox, instant paint, weather on",
+    "u": {
+     "median": 6.27,
+     "slowTenth": 10.39,
+     "medians": [
+      6.25,
+      6.29
+     ],
+     "slowTenths": [
+      10.44,
+      10.33
+     ],
+     "runs": 2,
+     "sky": "night"
+    },
+    "c": {
+     "median": 6.44,
+     "slowTenth": 10.34,
+     "medians": [
+      6.29,
+      6.59
+     ],
+     "slowTenths": [
+      9.99,
+      10.69
+     ],
+     "runs": 2,
+     "sky": "night"
+    }
+   },
+   {
+    "label": "Firefox, weather off",
+    "u": {
+     "median": 5.9,
+     "slowTenth": 7.14,
+     "medians": [
+      5.77,
+      6.04
+     ],
+     "slowTenths": [
+      6.91,
+      7.36
+     ],
+     "runs": 2
+    },
+    "c": {
+     "median": 21.52,
+     "slowTenth": 31.79,
+     "medians": [
+      20.84,
+      22.19
+     ],
+     "slowTenths": [
+      30.1,
+      33.48
+     ],
+     "runs": 2
+    }
+   },
+   {
+    "label": "Firefox, weather on",
+    "u": {
+     "median": 15.27,
+     "slowTenth": 21.74,
+     "medians": [
+      15.78,
+      14.77
+     ],
+     "slowTenths": [
+      21.82,
+      21.65
+     ],
+     "runs": 2,
+     "sky": "cloudy"
+    },
+    "c": {
+     "median": 21.23,
+     "slowTenth": 30.98,
+     "medians": [
+      21.18,
+      21.28
+     ],
+     "slowTenths": [
+      30.39,
+      31.56
+     ],
+     "runs": 2,
+     "sky": "cloudy"
+    }
+   },
+   {
+    "label": "Chromium, weather off",
+    "u": {
+     "median": 8.93,
+     "slowTenth": 11.72,
+     "medians": [
+      8.99,
+      8.87
+     ],
+     "slowTenths": [
+      11.84,
+      11.59
+     ],
+     "runs": 2
+    },
+    "c": {
+     "median": 12.05,
+     "slowTenth": 22.15,
+     "medians": [
+      11.44,
+      12.66
+     ],
+     "slowTenths": [
+      23.36,
+      20.94
+     ],
+     "runs": 2
+    }
+   },
+   {
+    "label": "Chromium, weather on",
+    "u": {
+     "median": 8.11,
+     "slowTenth": 10.78,
+     "medians": [
+      8.08,
+      8.14
+     ],
+     "slowTenths": [
+      11.63,
+      9.92
+     ],
+     "runs": 2,
+     "sky": "day"
+    },
+    "c": {
+     "median": 9.84,
+     "slowTenth": 19.01,
+     "medians": [
+      9.36,
+      10.31
+     ],
+     "slowTenths": [
+      18.44,
+      19.58
+     ],
+     "runs": 2,
+     "sky": "cloudy"
+    }
+   },
+   {
+    "label": "tt++ direct (reference)",
+    "u": {
+     "median": 6.68,
+     "slowTenth": 10.24,
+     "medians": [
+      6.82,
+      6.53
+     ],
+     "slowTenths": [
+      10.81,
+      9.66
+     ],
+     "runs": 2
+    },
+    "c": {
+     "median": 5.77,
+     "slowTenth": 9.57,
+     "medians": [
+      5.45,
+      6.08
+     ],
+     "slowTenths": [
+      9.74,
+      9.41
+     ],
+     "runs": 2
+    }
+   }
+  ],
+  "balanced": [
+   {
+    "label": "tt++ through MMapper",
+    "u": {
+     "median": 7.89,
+     "slowTenth": 12.2,
+     "medians": [
+      8.17,
+      7.61
+     ],
+     "slowTenths": [
+      12.34,
+      12.06
+     ],
+     "runs": 2
+    },
+    "c": {
+     "median": 8.31,
+     "slowTenth": 12.59,
+     "medians": [
+      8.42,
+      8.19
+     ],
+     "slowTenths": [
+      12.42,
+      12.75
+     ],
+     "runs": 2
+    }
+   },
+   {
+    "label": "Mudlet through MMapper",
+    "u": {
+     "median": 8.82,
+     "slowTenth": 11.39,
+     "medians": [
+      9.05,
+      8.6
+     ],
+     "slowTenths": [
+      11.29,
+      11.48
+     ],
+     "runs": 2
+    },
+    "c": {
+     "median": 8.77,
+     "slowTenth": 11.41,
+     "medians": [
+      8.65,
+      8.88
+     ],
+     "slowTenths": [
+      11.46,
+      11.35
+     ],
+     "runs": 2
+    }
+   },
+   {
+    "label": "Firefox, instant paint, weather off",
+    "u": {
+     "median": 12.03,
+     "slowTenth": 14.89,
+     "medians": [
+      12.06,
+      12
+     ],
+     "slowTenths": [
+      14.56,
+      15.22
+     ],
+     "runs": 2
+    },
+    "c": {
+     "median": 14.38,
+     "slowTenth": 16.7,
+     "medians": [
+      14.26,
+      14.49
+     ],
+     "slowTenths": [
+      16.59,
+      16.81
+     ],
+     "runs": 2
+    }
+   },
+   {
+    "label": "Firefox, instant paint, weather on",
+    "u": {
+     "median": 12.12,
+     "slowTenth": 13.8,
+     "medians": [
+      12.09,
+      12.15
+     ],
+     "slowTenths": [
+      13.71,
+      13.89
+     ],
+     "runs": 2,
+     "sky": "day"
+    },
+    "c": {
+     "median": 13.03,
+     "slowTenth": 16.49,
+     "medians": [
+      12.81,
+      13.24
+     ],
+     "slowTenths": [
+      16.49,
+      16.48
+     ],
+     "runs": 2,
+     "sky": "day"
+    }
+   },
+   {
+    "label": "Firefox, weather off",
+    "u": {
+     "median": 11.66,
+     "slowTenth": 14.29,
+     "medians": [
+      11.89,
+      11.42
+     ],
+     "slowTenths": [
+      14.16,
+      14.41
+     ],
+     "runs": 2
+    },
+    "c": {
+     "median": 23.66,
+     "slowTenth": 33.95,
+     "medians": [
+      23.74,
+      23.57
+     ],
+     "slowTenths": [
+      35.15,
+      32.75
+     ],
+     "runs": 2
+    }
+   },
+   {
+    "label": "Firefox, weather on",
+    "u": {
+     "median": 21.48,
+     "slowTenth": 29.24,
+     "medians": [
+      21.92,
+      21.03
+     ],
+     "slowTenths": [
+      28.16,
+      30.31
+     ],
+     "runs": 2,
+     "sky": "night"
+    },
+    "c": {
+     "median": 24.05,
+     "slowTenth": 32.5,
+     "medians": [
+      24.06,
+      24.04
+     ],
+     "slowTenths": [
+      30.48,
+      34.52
+     ],
+     "runs": 2,
+     "sky": "cloudy"
+    }
+   },
+   {
+    "label": "Chromium, weather off",
+    "u": {
+     "median": 14.24,
+     "slowTenth": 19.82,
+     "medians": [
+      14.35,
+      14.12
+     ],
+     "slowTenths": [
+      18.71,
+      20.93
+     ],
+     "runs": 2
+    },
+    "c": {
+     "median": 23.41,
+     "slowTenth": 33.62,
+     "medians": [
+      23.04,
+      23.77
+     ],
+     "slowTenths": [
+      32.44,
+      34.8
+     ],
+     "runs": 2
+    }
+   },
+   {
+    "label": "Chromium, weather on",
+    "u": {
+     "median": 14.67,
+     "slowTenth": 18.95,
+     "medians": [
+      14.98,
+      14.36
+     ],
+     "slowTenths": [
+      18.92,
+      18.98
+     ],
+     "runs": 2,
+     "sky": "cloudy"
+    },
+    "c": {
+     "median": 18.51,
+     "slowTenth": 28.52,
+     "medians": [
+      18.76,
+      18.26
+     ],
+     "slowTenths": [
+      25.55,
+      31.48
+     ],
+     "runs": 2,
+     "sky": "day"
+    }
+   },
+   {
+    "label": "tt++ direct (reference)",
+    "u": {
+     "median": 7.53,
+     "slowTenth": 11.49,
+     "medians": [
+      7.17,
+      7.89
+     ],
+     "slowTenths": [
+      11.45,
+      11.52
+     ],
+     "runs": 2
+    },
+    "c": {
+     "median": 7.76,
+     "slowTenth": 11.43,
+     "medians": [
+      7.81,
+      7.71
+     ],
+     "slowTenths": [
+      11.72,
+      11.14
+     ],
+     "runs": 2
+    }
+   }
+  ]
+ },
+ "cells": {
+  "performance": {
+   "firefox0 off u": {
+    "runs": 2,
+    "medians": [
+     6.17,
+     6.19
+    ],
+    "slowTenths": [
+     7.13,
+     7.43
+    ],
+    "packageW": [
+     4.75,
+     4.91
+    ],
+    "clientCpuPct": [
+     8.3,
+     8.68
+    ],
+    "median": 6.18,
+    "slowTenth": 7.28
+   },
+   "firefox0 off c": {
+    "runs": 2,
+    "medians": [
+     5.76,
+     6.09
+    ],
+    "slowTenths": [
+     6.77,
+     7.14
+    ],
+    "packageW": [
+     6.73,
+     6.24
+    ],
+    "clientCpuPct": [
+     10.44,
+     10.98
+    ],
+    "median": 5.93,
+    "slowTenth": 6.96
+   },
+   "firefox0 day u": {
+    "runs": 2,
+    "medians": [
+     6.24,
+     6.27
+    ],
+    "slowTenths": [
+     7.12,
+     7.37
+    ],
+    "packageW": [
+     6.19,
+     6.15
+    ],
+    "clientCpuPct": [
+     12.46,
+     12.24
+    ],
+    "median": 6.26,
+    "slowTenth": 7.25
+   },
+   "firefox0 day c": {
+    "runs": 2,
+    "medians": [
+     6.07,
+     6.22
+    ],
+    "slowTenths": [
+     7,
+     6.95
+    ],
+    "packageW": [
+     8.04,
+     7.65
+    ],
+    "clientCpuPct": [
+     13.97,
+     14.3
+    ],
+    "median": 6.15,
+    "slowTenth": 6.98
+   },
+   "firefox0 night u": {
+    "runs": 2,
+    "medians": [
+     6.25,
+     6.29
+    ],
+    "slowTenths": [
+     10.44,
+     10.33
+    ],
+    "packageW": [
+     9.65,
+     9.56
+    ],
+    "clientCpuPct": [
+     25.57,
+     24.89
+    ],
+    "median": 6.27,
+    "slowTenth": 10.39
+   },
+   "firefox0 night c": {
+    "runs": 2,
+    "medians": [
+     6.29,
+     6.59
+    ],
+    "slowTenths": [
+     9.99,
+     10.69
+    ],
+    "packageW": [
+     12.01,
+     11.2
+    ],
+    "clientCpuPct": [
+     28.2,
+     28.32
+    ],
+    "median": 6.44,
+    "slowTenth": 10.34
+   },
+   "firefox0 cloudy u": {
+    "runs": 2,
+    "medians": [
+     6.23,
+     6.03
+    ],
+    "slowTenths": [
+     7.46,
+     7.77
+    ],
+    "packageW": [
+     10.42,
+     10.18
+    ],
+    "clientCpuPct": [
+     29.32,
+     27.82
+    ],
+    "median": 6.13,
+    "slowTenth": 7.62
+   },
+   "firefox0 cloudy c": {
+    "runs": 2,
+    "medians": [
+     6.18,
+     6.1
+    ],
+    "slowTenths": [
+     8.98,
+     7.41
+    ],
+    "packageW": [
+     12.04,
+     11.58
+    ],
+    "clientCpuPct": [
+     32.12,
+     30.58
+    ],
+    "median": 6.14,
+    "slowTenth": 8.2
+   },
+   "firefox off u": {
+    "runs": 2,
+    "medians": [
+     5.77,
+     6.04
+    ],
+    "slowTenths": [
+     6.91,
+     7.36
+    ],
+    "packageW": [
+     5.1,
+     5.19
+    ],
+    "clientCpuPct": [
+     6.13,
+     6.49
+    ],
+    "median": 5.9,
+    "slowTenth": 7.14
+   },
+   "firefox off c": {
+    "runs": 2,
+    "medians": [
+     20.84,
+     22.19
+    ],
+    "slowTenths": [
+     30.1,
+     33.48
+    ],
+    "packageW": [
+     6.54,
+     6.87
+    ],
+    "clientCpuPct": [
+     8.55,
+     8.69
+    ],
+    "median": 21.52,
+    "slowTenth": 31.79
+   },
+   "firefox day u": {
+    "runs": 2,
+    "medians": [
+     7.3,
+     9.01
+    ],
+    "slowTenths": [
+     17.45,
+     18.91
+    ],
+    "packageW": [
+     7.31,
+     6.63
+    ],
+    "clientCpuPct": [
+     11.13,
+     11
+    ],
+    "median": 8.15,
+    "slowTenth": 18.18
+   },
+   "firefox day c": {
+    "runs": 2,
+    "medians": [
+     18.47,
+     17.2
+    ],
+    "slowTenths": [
+     29.2,
+     28.85
+    ],
+    "packageW": [
+     8.38,
+     7.95
+    ],
+    "clientCpuPct": [
+     13.42,
+     13.43
+    ],
+    "median": 17.84,
+    "slowTenth": 29.03
+   },
+   "firefox night u": {
+    "runs": 2,
+    "medians": [
+     14.7,
+     13.47
+    ],
+    "slowTenths": [
+     19.89,
+     21.69
+    ],
+    "packageW": [
+     11.17,
+     9.88
+    ],
+    "clientCpuPct": [
+     24.48,
+     24.71
+    ],
+    "median": 14.09,
+    "slowTenth": 20.79
+   },
+   "firefox night c": {
+    "runs": 2,
+    "medians": [
+     20.35,
+     21.05
+    ],
+    "slowTenths": [
+     28.73,
+     30.27
+    ],
+    "packageW": [
+     11.35,
+     11.61
+    ],
+    "clientCpuPct": [
+     27.12,
+     27.98
+    ],
+    "median": 20.7,
+    "slowTenth": 29.5
+   },
+   "firefox cloudy u": {
+    "runs": 2,
+    "medians": [
+     15.78,
+     14.77
+    ],
+    "slowTenths": [
+     21.82,
+     21.65
+    ],
+    "packageW": [
+     11.05,
+     10.89
+    ],
+    "clientCpuPct": [
+     28.37,
+     28.52
+    ],
+    "median": 15.27,
+    "slowTenth": 21.74
+   },
+   "firefox cloudy c": {
+    "runs": 2,
+    "medians": [
+     21.18,
+     21.28
+    ],
+    "slowTenths": [
+     30.39,
+     31.56
+    ],
+    "packageW": [
+     12.79,
+     12.37
+    ],
+    "clientCpuPct": [
+     31.56,
+     31.09
+    ],
+    "median": 21.23,
+    "slowTenth": 30.98
+   },
+   "chromium off u": {
+    "runs": 2,
+    "medians": [
+     8.99,
+     8.87
+    ],
+    "slowTenths": [
+     11.84,
+     11.59
+    ],
+    "packageW": [
+     3.99,
+     3.68
+    ],
+    "clientCpuPct": [
+     4.11,
+     4.2
+    ],
+    "median": 8.93,
+    "slowTenth": 11.72
+   },
+   "chromium off c": {
+    "runs": 2,
+    "medians": [
+     11.44,
+     12.66
+    ],
+    "slowTenths": [
+     23.36,
+     20.94
+    ],
+    "packageW": [
+     5.99,
+     5.61
+    ],
+    "clientCpuPct": [
+     8.74,
+     8.95
+    ],
+    "median": 12.05,
+    "slowTenth": 22.15
+   },
+   "chromium day u": {
+    "runs": 2,
+    "medians": [
+     8.08,
+     8.14
+    ],
+    "slowTenths": [
+     11.63,
+     9.92
+    ],
+    "packageW": [
+     4.91,
+     4.48
+    ],
+    "clientCpuPct": [
+     5.69,
+     5.48
+    ],
+    "median": 8.11,
+    "slowTenth": 10.78
+   },
+   "chromium day c": {
+    "runs": 2,
+    "medians": [
+     8.98,
+     9.53
+    ],
+    "slowTenths": [
+     19.16,
+     22.11
+    ],
+    "packageW": [
+     6.28,
+     6.26
+    ],
+    "clientCpuPct": [
+     10.06,
+     9.99
+    ],
+    "median": 9.25,
+    "slowTenth": 20.64
+   },
+   "chromium night u": {
+    "runs": 2,
+    "medians": [
+     8.09,
+     7.94
+    ],
+    "slowTenths": [
+     11.63,
+     10.16
+    ],
+    "packageW": [
+     6.72,
+     6.07
+    ],
+    "clientCpuPct": [
+     9.51,
+     9.34
+    ],
+    "median": 8.02,
+    "slowTenth": 10.9
+   },
+   "chromium night c": {
+    "runs": 2,
+    "medians": [
+     8.88,
+     10.3
+    ],
+    "slowTenths": [
+     22.22,
+     20.04
+    ],
+    "packageW": [
+     8.59,
+     7.85
+    ],
+    "clientCpuPct": [
+     13.73,
+     14.12
+    ],
+    "median": 9.59,
+    "slowTenth": 21.13
+   },
+   "chromium cloudy u": {
+    "runs": 2,
+    "medians": [
+     7.95,
+     8.08
+    ],
+    "slowTenths": [
+     10.96,
+     11.99
+    ],
+    "packageW": [
+     6.9,
+     7.22
+    ],
+    "clientCpuPct": [
+     11.42,
+     11.61
+    ],
+    "median": 8.02,
+    "slowTenth": 11.48
+   },
+   "chromium cloudy c": {
+    "runs": 2,
+    "medians": [
+     9.36,
+     10.31
+    ],
+    "slowTenths": [
+     18.44,
+     19.58
+    ],
+    "packageW": [
+     8.63,
+     8.44
+    ],
+    "clientCpuPct": [
+     15.28,
+     15.66
+    ],
+    "median": 9.84,
+    "slowTenth": 19.01
+   },
+   "tt++ direct u": {
+    "runs": 2,
+    "medians": [
+     6.82,
+     6.53
+    ],
+    "slowTenths": [
+     10.81,
+     9.66
+    ],
+    "packageW": [
+     3.19,
+     3.15
+    ],
+    "clientCpuPct": [
+     0.4,
+     0.41
+    ],
+    "median": 6.68,
+    "slowTenth": 10.24
+   },
+   "tt++ direct c": {
+    "runs": 2,
+    "medians": [
+     5.45,
+     6.08
+    ],
+    "slowTenths": [
+     9.74,
+     9.41
+    ],
+    "packageW": [
+     4.83,
+     4.88
+    ],
+    "clientCpuPct": [
+     1.96,
+     1.94
+    ],
+    "median": 5.77,
+    "slowTenth": 9.57
+   },
+   "tt++ mmapper u": {
+    "runs": 2,
+    "medians": [
+     6.24,
+     7.13
+    ],
+    "slowTenths": [
+     10.25,
+     10.8
+    ],
+    "packageW": [
+     3.85,
+     3.57
+    ],
+    "clientCpuPct": [
+     0.45,
+     0.46
+    ],
+    "median": 6.69,
+    "slowTenth": 10.53
+   },
+   "tt++ mmapper c": {
+    "runs": 2,
+    "medians": [
+     5.98,
+     7.05
+    ],
+    "slowTenths": [
+     10.1,
+     10.02
+    ],
+    "packageW": [
+     5.23,
+     5.63
+    ],
+    "clientCpuPct": [
+     1.94,
+     1.93
+    ],
+    "median": 6.52,
+    "slowTenth": 10.06
+   },
+   "mudlet mmapper u": {
+    "runs": 2,
+    "medians": [
+     4.45,
+     4.47
+    ],
+    "slowTenths": [
+     5.12,
+     5.07
+    ],
+    "packageW": [
+     3.71,
+     3.62
+    ],
+    "clientCpuPct": [
+     1.11,
+     1.11
+    ],
+    "median": 4.46,
+    "slowTenth": 5.1
+   },
+   "mudlet mmapper c": {
+    "runs": 2,
+    "medians": [
+     3.75,
+     3.93
+    ],
+    "slowTenths": [
+     4.29,
+     4.34
+    ],
+    "packageW": [
+     3.99,
+     3.88
+    ],
+    "clientCpuPct": [
+     1.63,
+     1.68
+    ],
+    "median": 3.84,
+    "slowTenth": 4.31
+   }
+  },
+  "balanced": {
+   "firefox0 off u": {
+    "runs": 2,
+    "medians": [
+     12.06,
+     12
+    ],
+    "slowTenths": [
+     14.56,
+     15.22
+    ],
+    "packageW": [
+     3.93,
+     3.57
+    ],
+    "clientCpuPct": [
+     12.55,
+     11.69
+    ],
+    "median": 12.03,
+    "slowTenth": 14.89
+   },
+   "firefox0 off c": {
+    "runs": 2,
+    "medians": [
+     14.26,
+     14.49
+    ],
+    "slowTenths": [
+     16.59,
+     16.81
+    ],
+    "packageW": [
+     4.76,
+     4.72
+    ],
+    "clientCpuPct": [
+     15.39,
+     14.87
+    ],
+    "median": 14.38,
+    "slowTenth": 16.7
+   },
+   "firefox0 day u": {
+    "runs": 2,
+    "medians": [
+     12.09,
+     12.15
+    ],
+    "slowTenths": [
+     13.71,
+     13.89
+    ],
+    "packageW": [
+     4.61,
+     4.83
+    ],
+    "clientCpuPct": [
+     17.9,
+     18.24
+    ],
+    "median": 12.12,
+    "slowTenth": 13.8
+   },
+   "firefox0 day c": {
+    "runs": 2,
+    "medians": [
+     12.81,
+     13.24
+    ],
+    "slowTenths": [
+     16.49,
+     16.48
+    ],
+    "packageW": [
+     5.51,
+     5.47
+    ],
+    "clientCpuPct": [
+     21.31,
+     21.05
+    ],
+    "median": 13.03,
+    "slowTenth": 16.49
+   },
+   "firefox0 night u": {
+    "runs": 2,
+    "medians": [
+     11.33,
+     11.76
+    ],
+    "slowTenths": [
+     14.78,
+     13.71
+    ],
+    "packageW": [
+     7.13,
+     6.92
+    ],
+    "clientCpuPct": [
+     38.44,
+     37.6
+    ],
+    "median": 11.55,
+    "slowTenth": 14.25
+   },
+   "firefox0 night c": {
+    "runs": 2,
+    "medians": [
+     12.22,
+     12.27
+    ],
+    "slowTenths": [
+     16.36,
+     16.18
+    ],
+    "packageW": [
+     8.5,
+     8.41
+    ],
+    "clientCpuPct": [
+     41.17,
+     41.28
+    ],
+    "median": 12.25,
+    "slowTenth": 16.27
+   },
+   "firefox0 cloudy u": {
+    "runs": 2,
+    "medians": [
+     11.04,
+     11.4
+    ],
+    "slowTenths": [
+     15.43,
+     15.4
+    ],
+    "packageW": [
+     7.45,
+     7.78
+    ],
+    "clientCpuPct": [
+     45.09,
+     44.83
+    ],
+    "median": 11.22,
+    "slowTenth": 15.42
+   },
+   "firefox0 cloudy c": {
+    "runs": 2,
+    "medians": [
+     11.64,
+     11.25
+    ],
+    "slowTenths": [
+     14.44,
+     15.62
+    ],
+    "packageW": [
+     8.51,
+     8.6
+    ],
+    "clientCpuPct": [
+     47.52,
+     47.1
+    ],
+    "median": 11.45,
+    "slowTenth": 15.03
+   },
+   "firefox off u": {
+    "runs": 2,
+    "medians": [
+     11.89,
+     11.42
+    ],
+    "slowTenths": [
+     14.16,
+     14.41
+    ],
+    "packageW": [
+     3.67,
+     3.69
+    ],
+    "clientCpuPct": [
+     11.1,
+     11.13
+    ],
+    "median": 11.66,
+    "slowTenth": 14.29
+   },
+   "firefox off c": {
+    "runs": 2,
+    "medians": [
+     23.74,
+     23.57
+    ],
+    "slowTenths": [
+     35.15,
+     32.75
+    ],
+    "packageW": [
+     4.65,
+     5.01
+    ],
+    "clientCpuPct": [
+     14.59,
+     14.8
+    ],
+    "median": 23.66,
+    "slowTenth": 33.95
+   },
+   "firefox day u": {
+    "runs": 2,
+    "medians": [
+     13.27,
+     15.33
+    ],
+    "slowTenths": [
+     25.27,
+     24.38
+    ],
+    "packageW": [
+     5.94,
+     4.57
+    ],
+    "clientCpuPct": [
+     19.05,
+     19.34
+    ],
+    "median": 14.3,
+    "slowTenth": 24.83
+   },
+   "firefox day c": {
+    "runs": 2,
+    "medians": [
+     22.35,
+     23.25
+    ],
+    "slowTenths": [
+     30.77,
+     32.23
+    ],
+    "packageW": [
+     5.66,
+     5.57
+    ],
+    "clientCpuPct": [
+     21.88,
+     22.56
+    ],
+    "median": 22.8,
+    "slowTenth": 31.5
+   },
+   "firefox night u": {
+    "runs": 2,
+    "medians": [
+     21.92,
+     21.03
+    ],
+    "slowTenths": [
+     28.16,
+     30.31
+    ],
+    "packageW": [
+     7.33,
+     7.01
+    ],
+    "clientCpuPct": [
+     40.97,
+     41.18
+    ],
+    "median": 21.48,
+    "slowTenth": 29.24
+   },
+   "firefox night c": {
+    "runs": 2,
+    "medians": [
+     23.69,
+     21.28
+    ],
+    "slowTenths": [
+     32.62,
+     31
+    ],
+    "packageW": [
+     8.1,
+     8.05
+    ],
+    "clientCpuPct": [
+     43.86,
+     44.88
+    ],
+    "median": 22.49,
+    "slowTenth": 31.81
+   },
+   "firefox cloudy u": {
+    "runs": 2,
+    "medians": [
+     19,
+     18.6
+    ],
+    "slowTenths": [
+     27.02,
+     27.85
+    ],
+    "packageW": [
+     7.52,
+     7.89
+    ],
+    "clientCpuPct": [
+     47.46,
+     47.33
+    ],
+    "median": 18.8,
+    "slowTenth": 27.44
+   },
+   "firefox cloudy c": {
+    "runs": 2,
+    "medians": [
+     24.06,
+     24.04
+    ],
+    "slowTenths": [
+     30.48,
+     34.52
+    ],
+    "packageW": [
+     8.86,
+     8.46
+    ],
+    "clientCpuPct": [
+     49.9,
+     49.98
+    ],
+    "median": 24.05,
+    "slowTenth": 32.5
+   },
+   "chromium off u": {
+    "runs": 2,
+    "medians": [
+     14.35,
+     14.12
+    ],
+    "slowTenths": [
+     18.71,
+     20.93
+    ],
+    "packageW": [
+     2.64,
+     2.67
+    ],
+    "clientCpuPct": [
+     7.31,
+     7.55
+    ],
+    "median": 14.24,
+    "slowTenth": 19.82
+   },
+   "chromium off c": {
+    "runs": 2,
+    "medians": [
+     23.04,
+     23.77
+    ],
+    "slowTenths": [
+     32.44,
+     34.8
+    ],
+    "packageW": [
+     4.16,
+     4.19
+    ],
+    "clientCpuPct": [
+     15.37,
+     15.58
+    ],
+    "median": 23.41,
+    "slowTenth": 33.62
+   },
+   "chromium day u": {
+    "runs": 2,
+    "medians": [
+     13.76,
+     13.52
+    ],
+    "slowTenths": [
+     16.74,
+     21.03
+    ],
+    "packageW": [
+     3.32,
+     3.62
+    ],
+    "clientCpuPct": [
+     11.9,
+     11.93
+    ],
+    "median": 13.64,
+    "slowTenth": 18.88
+   },
+   "chromium day c": {
+    "runs": 2,
+    "medians": [
+     18.76,
+     18.26
+    ],
+    "slowTenths": [
+     25.55,
+     31.48
+    ],
+    "packageW": [
+     4.43,
+     4.29
+    ],
+    "clientCpuPct": [
+     18.39,
+     18.35
+    ],
+    "median": 18.51,
+    "slowTenth": 28.52
+   },
+   "chromium night u": {
+    "runs": 2,
+    "medians": [
+     14.96,
+     13.63
+    ],
+    "slowTenths": [
+     18.17,
+     18.9
+    ],
+    "packageW": [
+     4.21,
+     4.15
+    ],
+    "clientCpuPct": [
+     24.29,
+     24.32
+    ],
+    "median": 14.3,
+    "slowTenth": 18.54
+   },
+   "chromium night c": {
+    "runs": 2,
+    "medians": [
+     18.19,
+     18.79
+    ],
+    "slowTenths": [
+     30.69,
+     30.36
+    ],
+    "packageW": [
+     5.52,
+     5.49
+    ],
+    "clientCpuPct": [
+     31.27,
+     31.52
+    ],
+    "median": 18.49,
+    "slowTenth": 30.53
+   },
+   "chromium cloudy u": {
+    "runs": 2,
+    "medians": [
+     14.98,
+     14.36
+    ],
+    "slowTenths": [
+     18.92,
+     18.98
+    ],
+    "packageW": [
+     4.53,
+     4.58
+    ],
+    "clientCpuPct": [
+     29.77,
+     29.32
+    ],
+    "median": 14.67,
+    "slowTenth": 18.95
+   },
+   "chromium cloudy c": {
+    "runs": 2,
+    "medians": [
+     16.93,
+     16.3
+    ],
+    "slowTenths": [
+     26.07,
+     27.09
+    ],
+    "packageW": [
+     5.73,
+     6.72
+    ],
+    "clientCpuPct": [
+     35.26,
+     34.64
+    ],
+    "median": 16.62,
+    "slowTenth": 26.58
+   },
+   "tt++ direct u": {
+    "runs": 2,
+    "medians": [
+     7.17,
+     7.89
+    ],
+    "slowTenths": [
+     11.45,
+     11.52
+    ],
+    "packageW": [
+     2.38,
+     2.36
+    ],
+    "clientCpuPct": [
+     0.79,
+     0.82
+    ],
+    "median": 7.53,
+    "slowTenth": 11.49
+   },
+   "tt++ direct c": {
+    "runs": 2,
+    "medians": [
+     7.81,
+     7.71
+    ],
+    "slowTenths": [
+     11.72,
+     11.14
+    ],
+    "packageW": [
+     3.39,
+     3.49
+    ],
+    "clientCpuPct": [
+     3.67,
+     3.63
+    ],
+    "median": 7.76,
+    "slowTenth": 11.43
+   },
+   "tt++ mmapper u": {
+    "runs": 2,
+    "medians": [
+     8.17,
+     7.61
+    ],
+    "slowTenths": [
+     12.34,
+     12.06
+    ],
+    "packageW": [
+     2.66,
+     2.54
+    ],
+    "clientCpuPct": [
+     0.73,
+     0.81
+    ],
+    "median": 7.89,
+    "slowTenth": 12.2
+   },
+   "tt++ mmapper c": {
+    "runs": 2,
+    "medians": [
+     8.42,
+     8.19
+    ],
+    "slowTenths": [
+     12.42,
+     12.75
+    ],
+    "packageW": [
+     3.76,
+     3.79
+    ],
+    "clientCpuPct": [
+     3.52,
+     3.36
+    ],
+    "median": 8.31,
+    "slowTenth": 12.59
+   },
+   "mudlet mmapper u": {
+    "runs": 2,
+    "medians": [
+     9.05,
+     8.6
+    ],
+    "slowTenths": [
+     11.29,
+     11.48
+    ],
+    "packageW": [
+     2.53,
+     2.83
+    ],
+    "clientCpuPct": [
+     2.58,
+     2.62
+    ],
+    "median": 8.82,
+    "slowTenth": 11.39
+   },
+   "mudlet mmapper c": {
+    "runs": 2,
+    "medians": [
+     8.65,
+     8.88
+    ],
+    "slowTenths": [
+     11.46,
+     11.35
+    ],
+    "packageW": [
+     2.67,
+     2.64
+    ],
+    "clientCpuPct": [
+     4.2,
+     4.16
+    ],
+    "median": 8.77,
+    "slowTenth": 11.41
+   }
+  }
+ },
+ "runs": [
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_chromium_c_cloudy",
+   "start": "05:08:47",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 16.93,
+   "slowTenth": 26.07,
+   "packageW": 5.73,
+   "clientCpuPct": 35.26,
+   "mmapperCpuPct": null,
+   "picturesPerS": 24.8,
+   "keyToWire": 1.08,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_chromium_c_day",
+   "start": "04:55:36",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "day",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 18.76,
+   "slowTenth": 25.55,
+   "packageW": 4.43,
+   "clientCpuPct": 18.39,
+   "mmapperCpuPct": null,
+   "picturesPerS": 8.64,
+   "keyToWire": 1.01,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 164
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_chromium_c_night",
+   "start": "04:39:45",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "night",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 18.19,
+   "slowTenth": 30.69,
+   "packageW": 5.52,
+   "clientCpuPct": 31.27,
+   "mmapperCpuPct": null,
+   "picturesPerS": 20.92,
+   "keyToWire": 0.98,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_chromium_c_off",
+   "start": "04:40:50",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "off",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 23.04,
+   "slowTenth": 32.44,
+   "packageW": 4.16,
+   "clientCpuPct": 15.37,
+   "mmapperCpuPct": null,
+   "picturesPerS": 5.99,
+   "keyToWire": 1.12,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_chromium_u_cloudy",
+   "start": "04:41:55",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 14.98,
+   "slowTenth": 18.92,
+   "packageW": 4.53,
+   "clientCpuPct": 29.77,
+   "mmapperCpuPct": null,
+   "picturesPerS": 22.06,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_chromium_u_day",
+   "start": "04:51:25",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "day",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 13.76,
+   "slowTenth": 16.74,
+   "packageW": 3.32,
+   "clientCpuPct": 11.9,
+   "mmapperCpuPct": null,
+   "picturesPerS": 5.4,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 148
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_chromium_u_night",
+   "start": "04:54:35",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "night",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 14.96,
+   "slowTenth": 18.17,
+   "packageW": 4.21,
+   "clientCpuPct": 24.29,
+   "mmapperCpuPct": null,
+   "picturesPerS": 17.07,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_chromium_u_off",
+   "start": "05:02:02",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "off",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 14.35,
+   "slowTenth": 18.71,
+   "packageW": 2.64,
+   "clientCpuPct": 7.31,
+   "mmapperCpuPct": null,
+   "picturesPerS": 2.53,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox0_c_cloudy",
+   "start": "05:05:33",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 11.64,
+   "slowTenth": 14.44,
+   "packageW": 8.51,
+   "clientCpuPct": 47.52,
+   "mmapperCpuPct": null,
+   "picturesPerS": 25.23,
+   "keyToWire": 1.51,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 649
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox0_c_day",
+   "start": "04:53:30",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 12.81,
+   "slowTenth": 16.49,
+   "packageW": 5.51,
+   "clientCpuPct": 21.31,
+   "mmapperCpuPct": null,
+   "picturesPerS": 12.91,
+   "keyToWire": 1.28,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 142
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox0_c_night",
+   "start": "04:48:13",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 12.22,
+   "slowTenth": 16.36,
+   "packageW": 8.5,
+   "clientCpuPct": 41.17,
+   "mmapperCpuPct": null,
+   "picturesPerS": 24.81,
+   "keyToWire": 1.35,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 499
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox0_c_off",
+   "start": "04:44:57",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 77,
+   "median": 14.26,
+   "slowTenth": 16.59,
+   "packageW": 4.76,
+   "clientCpuPct": 15.39,
+   "mmapperCpuPct": null,
+   "picturesPerS": 36.18,
+   "keyToWire": 1.03,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox0_u_cloudy",
+   "start": "04:56:41",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 11.04,
+   "slowTenth": 15.43,
+   "packageW": 7.45,
+   "clientCpuPct": 45.09,
+   "mmapperCpuPct": null,
+   "picturesPerS": 23.23,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 569
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox0_u_day",
+   "start": "04:42:55",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 12.09,
+   "slowTenth": 13.71,
+   "packageW": 4.61,
+   "clientCpuPct": 17.9,
+   "mmapperCpuPct": null,
+   "picturesPerS": 8.54,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 130
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox0_u_night",
+   "start": "04:49:19",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 11.33,
+   "slowTenth": 14.78,
+   "packageW": 7.13,
+   "clientCpuPct": 38.44,
+   "mmapperCpuPct": null,
+   "picturesPerS": 22.78,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 448
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox0_u_off",
+   "start": "04:43:56",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 76,
+   "median": 12.06,
+   "slowTenth": 14.56,
+   "packageW": 3.93,
+   "clientCpuPct": 12.55,
+   "mmapperCpuPct": null,
+   "picturesPerS": 38.29,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox_c_cloudy",
+   "start": "04:47:06",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 24.06,
+   "slowTenth": 30.48,
+   "packageW": 8.86,
+   "clientCpuPct": 49.9,
+   "mmapperCpuPct": null,
+   "picturesPerS": 20.56,
+   "keyToWire": 1.29,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 648
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox_c_day",
+   "start": "05:00:55",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 22.35,
+   "slowTenth": 30.77,
+   "packageW": 5.66,
+   "clientCpuPct": 21.88,
+   "mmapperCpuPct": null,
+   "picturesPerS": 9.26,
+   "keyToWire": 1.54,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 146
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox_c_night",
+   "start": "04:50:19",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 23.69,
+   "slowTenth": 32.62,
+   "packageW": 8.1,
+   "clientCpuPct": 43.86,
+   "mmapperCpuPct": null,
+   "picturesPerS": 21.12,
+   "keyToWire": 1.29,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 500
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox_c_off",
+   "start": "05:06:39",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 77,
+   "median": 23.74,
+   "slowTenth": 35.15,
+   "packageW": 4.65,
+   "clientCpuPct": 14.59,
+   "mmapperCpuPct": null,
+   "picturesPerS": 6.57,
+   "keyToWire": 1.1,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox_u_cloudy",
+   "start": "04:59:53",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 19,
+   "slowTenth": 27.02,
+   "packageW": 7.52,
+   "clientCpuPct": 47.46,
+   "mmapperCpuPct": null,
+   "picturesPerS": 18.01,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 569
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox_u_day",
+   "start": "04:38:44",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 13.27,
+   "slowTenth": 25.27,
+   "packageW": 5.94,
+   "clientCpuPct": 19.05,
+   "mmapperCpuPct": null,
+   "picturesPerS": 6.07,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 130
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox_u_night",
+   "start": "04:46:04",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 21.92,
+   "slowTenth": 28.16,
+   "packageW": 7.33,
+   "clientCpuPct": 40.97,
+   "mmapperCpuPct": null,
+   "picturesPerS": 17.25,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 473
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_firefox_u_off",
+   "start": "05:07:46",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 77,
+   "median": 11.89,
+   "slowTenth": 14.16,
+   "packageW": 3.67,
+   "clientCpuPct": 11.1,
+   "mmapperCpuPct": null,
+   "picturesPerS": 3.26,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_kitty_c_direct",
+   "start": "04:52:25",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "direct",
+   "rule": "first",
+   "n": 79,
+   "median": 7.81,
+   "slowTenth": 11.72,
+   "packageW": 3.39,
+   "clientCpuPct": 3.67,
+   "mmapperCpuPct": null,
+   "picturesPerS": 6.11,
+   "keyToWire": 4.74,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_kitty_c_mmapper",
+   "start": "04:58:42",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 8.42,
+   "slowTenth": 12.42,
+   "packageW": 3.76,
+   "clientCpuPct": 3.52,
+   "mmapperCpuPct": 1.4,
+   "picturesPerS": 5.95,
+   "keyToWire": 7.68,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_kitty_u_direct",
+   "start": "04:57:43",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "direct",
+   "rule": "first",
+   "n": 79,
+   "median": 7.17,
+   "slowTenth": 11.45,
+   "packageW": 2.38,
+   "clientCpuPct": 0.79,
+   "mmapperCpuPct": null,
+   "picturesPerS": 2.2,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_kitty_u_mmapper",
+   "start": "04:37:38",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 8.17,
+   "slowTenth": 12.34,
+   "packageW": 2.66,
+   "clientCpuPct": 0.73,
+   "mmapperCpuPct": 0.57,
+   "picturesPerS": 2.2,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_mudlet_c_mmapper",
+   "start": "05:04:16",
+   "client": "mudlet",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 8.65,
+   "slowTenth": 11.46,
+   "packageW": 2.67,
+   "clientCpuPct": 4.2,
+   "mmapperCpuPct": 0.67,
+   "picturesPerS": 7.88,
+   "keyToWire": 6.1,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m41-b-r1_r1_mudlet_u_mmapper",
+   "start": "05:03:02",
+   "client": "mudlet",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 9.05,
+   "slowTenth": 11.29,
+   "packageW": 2.53,
+   "clientCpuPct": 2.58,
+   "mmapperCpuPct": 0.67,
+   "picturesPerS": 4.49,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_chromium_c_cloudy",
+   "start": "05:39:09",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 16.3,
+   "slowTenth": 27.09,
+   "packageW": 6.72,
+   "clientCpuPct": 34.64,
+   "mmapperCpuPct": null,
+   "picturesPerS": 24.97,
+   "keyToWire": 1.1,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_chromium_c_day",
+   "start": "05:20:41",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "day",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 18.26,
+   "slowTenth": 31.48,
+   "packageW": 4.29,
+   "clientCpuPct": 18.35,
+   "mmapperCpuPct": null,
+   "picturesPerS": 8.76,
+   "keyToWire": 0.9,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 164
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_chromium_c_night",
+   "start": "05:28:24",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "night",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 18.79,
+   "slowTenth": 30.36,
+   "packageW": 5.49,
+   "clientCpuPct": 31.52,
+   "mmapperCpuPct": null,
+   "picturesPerS": 21.23,
+   "keyToWire": 0.99,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_chromium_c_off",
+   "start": "05:33:40",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "off",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 23.77,
+   "slowTenth": 34.8,
+   "packageW": 4.19,
+   "clientCpuPct": 15.58,
+   "mmapperCpuPct": null,
+   "picturesPerS": 6.11,
+   "keyToWire": 1.09,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_chromium_u_cloudy",
+   "start": "05:17:28",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 14.36,
+   "slowTenth": 18.98,
+   "packageW": 4.58,
+   "clientCpuPct": 29.32,
+   "mmapperCpuPct": null,
+   "picturesPerS": 22.1,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_chromium_u_day",
+   "start": "05:26:19",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "day",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 13.52,
+   "slowTenth": 21.03,
+   "packageW": 3.62,
+   "clientCpuPct": 11.93,
+   "mmapperCpuPct": null,
+   "picturesPerS": 5.41,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 149
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_chromium_u_night",
+   "start": "05:40:14",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "night",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 13.63,
+   "slowTenth": 18.9,
+   "packageW": 4.15,
+   "clientCpuPct": 24.32,
+   "mmapperCpuPct": null,
+   "picturesPerS": 16.84,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_chromium_u_off",
+   "start": "05:29:28",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "off",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 14.12,
+   "slowTenth": 20.93,
+   "packageW": 2.67,
+   "clientCpuPct": 7.55,
+   "mmapperCpuPct": null,
+   "picturesPerS": 2.59,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox0_c_cloudy",
+   "start": "05:25:13",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 11.25,
+   "slowTenth": 15.62,
+   "packageW": 8.6,
+   "clientCpuPct": 47.1,
+   "mmapperCpuPct": null,
+   "picturesPerS": 24.35,
+   "keyToWire": 1.44,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 633
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox0_c_day",
+   "start": "05:34:44",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 13.24,
+   "slowTenth": 16.48,
+   "packageW": 5.47,
+   "clientCpuPct": 21.05,
+   "mmapperCpuPct": null,
+   "picturesPerS": 11.98,
+   "keyToWire": 1.39,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 145
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox0_c_night",
+   "start": "05:18:28",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 12.27,
+   "slowTenth": 16.18,
+   "packageW": 8.41,
+   "clientCpuPct": 41.28,
+   "mmapperCpuPct": null,
+   "picturesPerS": 25.28,
+   "keyToWire": 1.26,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 500
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox0_c_off",
+   "start": "05:23:05",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 77,
+   "median": 14.49,
+   "slowTenth": 16.81,
+   "packageW": 4.72,
+   "clientCpuPct": 14.87,
+   "mmapperCpuPct": null,
+   "picturesPerS": 29.98,
+   "keyToWire": 0.93,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox0_u_cloudy",
+   "start": "05:38:07",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 11.4,
+   "slowTenth": 15.4,
+   "packageW": 7.78,
+   "clientCpuPct": 44.83,
+   "mmapperCpuPct": null,
+   "picturesPerS": 22.93,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 586
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox0_u_day",
+   "start": "05:11:16",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 12.15,
+   "slowTenth": 13.89,
+   "packageW": 4.83,
+   "clientCpuPct": 18.24,
+   "mmapperCpuPct": null,
+   "picturesPerS": 8.52,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 126
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox0_u_night",
+   "start": "05:14:21",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 11.76,
+   "slowTenth": 13.71,
+   "packageW": 6.92,
+   "clientCpuPct": 37.6,
+   "mmapperCpuPct": null,
+   "picturesPerS": 20.25,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 542
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox0_u_off",
+   "start": "05:10:15",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 77,
+   "median": 12,
+   "slowTenth": 15.22,
+   "packageW": 3.57,
+   "clientCpuPct": 11.69,
+   "mmapperCpuPct": null,
+   "picturesPerS": 15.42,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox_c_cloudy",
+   "start": "05:30:26",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 24.04,
+   "slowTenth": 34.52,
+   "packageW": 8.46,
+   "clientCpuPct": 49.98,
+   "mmapperCpuPct": null,
+   "picturesPerS": 20.24,
+   "keyToWire": 1.05,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 648
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox_c_day",
+   "start": "05:19:35",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 23.25,
+   "slowTenth": 32.23,
+   "packageW": 5.57,
+   "clientCpuPct": 22.56,
+   "mmapperCpuPct": null,
+   "picturesPerS": 9.25,
+   "keyToWire": 1.32,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 142
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox_c_night",
+   "start": "05:31:33",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 21.28,
+   "slowTenth": 31,
+   "packageW": 8.05,
+   "clientCpuPct": 44.88,
+   "mmapperCpuPct": null,
+   "picturesPerS": 21.03,
+   "keyToWire": 1.07,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 500
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox_c_off",
+   "start": "05:16:23",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 77,
+   "median": 23.57,
+   "slowTenth": 32.75,
+   "packageW": 5.01,
+   "clientCpuPct": 14.8,
+   "mmapperCpuPct": null,
+   "picturesPerS": 6.7,
+   "keyToWire": 1.04,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox_u_cloudy",
+   "start": "05:32:39",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 18.6,
+   "slowTenth": 27.85,
+   "packageW": 7.89,
+   "clientCpuPct": 47.33,
+   "mmapperCpuPct": null,
+   "picturesPerS": 17.97,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 569
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox_u_day",
+   "start": "05:37:05",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 15.33,
+   "slowTenth": 24.38,
+   "packageW": 4.57,
+   "clientCpuPct": 19.34,
+   "mmapperCpuPct": null,
+   "picturesPerS": 6,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 130
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox_u_night",
+   "start": "05:15:22",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 21.03,
+   "slowTenth": 30.31,
+   "packageW": 7.01,
+   "clientCpuPct": 41.18,
+   "mmapperCpuPct": null,
+   "picturesPerS": 17.29,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 460
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_firefox_u_off",
+   "start": "05:24:12",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 77,
+   "median": 11.42,
+   "slowTenth": 14.41,
+   "packageW": 3.69,
+   "clientCpuPct": 11.13,
+   "mmapperCpuPct": null,
+   "picturesPerS": 3.19,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_kitty_c_direct",
+   "start": "05:12:17",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "direct",
+   "rule": "first",
+   "n": 79,
+   "median": 7.71,
+   "slowTenth": 11.14,
+   "packageW": 3.49,
+   "clientCpuPct": 3.63,
+   "mmapperCpuPct": null,
+   "picturesPerS": 5.84,
+   "keyToWire": 5.05,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_kitty_c_mmapper",
+   "start": "05:41:14",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 8.19,
+   "slowTenth": 12.75,
+   "packageW": 3.79,
+   "clientCpuPct": 3.36,
+   "mmapperCpuPct": 1.32,
+   "picturesPerS": 6.16,
+   "keyToWire": 6.71,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_kitty_u_direct",
+   "start": "05:13:22",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "direct",
+   "rule": "first",
+   "n": 79,
+   "median": 7.89,
+   "slowTenth": 11.52,
+   "packageW": 2.36,
+   "clientCpuPct": 0.82,
+   "mmapperCpuPct": null,
+   "picturesPerS": 2.18,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_kitty_u_mmapper",
+   "start": "05:27:20",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 7.61,
+   "slowTenth": 12.06,
+   "packageW": 2.54,
+   "clientCpuPct": 0.81,
+   "mmapperCpuPct": 0.62,
+   "picturesPerS": 2.3,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_mudlet_c_mmapper",
+   "start": "05:21:46",
+   "client": "mudlet",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 8.88,
+   "slowTenth": 11.35,
+   "packageW": 2.64,
+   "clientCpuPct": 4.16,
+   "mmapperCpuPct": 0.73,
+   "picturesPerS": 7.8,
+   "keyToWire": 6.17,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m41-b-r2_r2_mudlet_u_mmapper",
+   "start": "05:35:51",
+   "client": "mudlet",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 8.6,
+   "slowTenth": 11.48,
+   "packageW": 2.83,
+   "clientCpuPct": 2.62,
+   "mmapperCpuPct": 0.67,
+   "picturesPerS": 4.79,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_chromium_c_cloudy",
+   "start": "04:15:36",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 9.36,
+   "slowTenth": 18.44,
+   "packageW": 8.63,
+   "clientCpuPct": 15.28,
+   "mmapperCpuPct": null,
+   "picturesPerS": 24.66,
+   "keyToWire": 0.64,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_chromium_c_day",
+   "start": "04:28:13",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "day",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 8.98,
+   "slowTenth": 19.16,
+   "packageW": 6.28,
+   "clientCpuPct": 10.06,
+   "mmapperCpuPct": null,
+   "picturesPerS": 8.67,
+   "keyToWire": 0.63,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 163
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_chromium_c_night",
+   "start": "04:08:16",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "night",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 8.88,
+   "slowTenth": 22.22,
+   "packageW": 8.59,
+   "clientCpuPct": 13.73,
+   "mmapperCpuPct": null,
+   "picturesPerS": 20.56,
+   "keyToWire": 0.64,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_chromium_c_off",
+   "start": "04:13:30",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "off",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 11.44,
+   "slowTenth": 23.36,
+   "packageW": 5.99,
+   "clientCpuPct": 8.74,
+   "mmapperCpuPct": null,
+   "picturesPerS": 6.05,
+   "keyToWire": 0.6,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_chromium_u_cloudy",
+   "start": "04:19:55",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 7.95,
+   "slowTenth": 10.96,
+   "packageW": 6.9,
+   "clientCpuPct": 11.42,
+   "mmapperCpuPct": null,
+   "picturesPerS": 22.03,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_chromium_u_day",
+   "start": "04:10:24",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "day",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 8.08,
+   "slowTenth": 11.63,
+   "packageW": 4.91,
+   "clientCpuPct": 5.69,
+   "mmapperCpuPct": null,
+   "picturesPerS": 5.52,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 146
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_chromium_u_night",
+   "start": "04:06:11",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "night",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 8.09,
+   "slowTenth": 11.63,
+   "packageW": 6.72,
+   "clientCpuPct": 9.51,
+   "mmapperCpuPct": null,
+   "picturesPerS": 16.62,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_chromium_u_off",
+   "start": "04:17:49",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "off",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 8.99,
+   "slowTenth": 11.84,
+   "packageW": 3.99,
+   "clientCpuPct": 4.11,
+   "mmapperCpuPct": null,
+   "picturesPerS": 2.52,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox0_c_cloudy",
+   "start": "04:25:01",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 6.18,
+   "slowTenth": 8.98,
+   "packageW": 12.04,
+   "clientCpuPct": 32.12,
+   "mmapperCpuPct": null,
+   "picturesPerS": 24.69,
+   "keyToWire": 0.78,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 617
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox0_c_day",
+   "start": "04:26:05",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 6.07,
+   "slowTenth": 7,
+   "packageW": 8.04,
+   "clientCpuPct": 13.97,
+   "mmapperCpuPct": null,
+   "picturesPerS": 11.32,
+   "keyToWire": 0.75,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 146
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox0_c_night",
+   "start": "04:07:10",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 6.29,
+   "slowTenth": 9.99,
+   "packageW": 12.01,
+   "clientCpuPct": 28.2,
+   "mmapperCpuPct": null,
+   "picturesPerS": 25.91,
+   "keyToWire": 0.73,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 500
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox0_c_off",
+   "start": "04:12:25",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 77,
+   "median": 5.76,
+   "slowTenth": 6.77,
+   "packageW": 6.73,
+   "clientCpuPct": 10.44,
+   "mmapperCpuPct": null,
+   "picturesPerS": 31.89,
+   "keyToWire": 0.76,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox0_u_cloudy",
+   "start": "04:30:21",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 6.23,
+   "slowTenth": 7.46,
+   "packageW": 10.42,
+   "clientCpuPct": 29.32,
+   "mmapperCpuPct": null,
+   "picturesPerS": 20.95,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 552
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox0_u_day",
+   "start": "04:27:12",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 6.24,
+   "slowTenth": 7.12,
+   "packageW": 6.19,
+   "clientCpuPct": 12.46,
+   "mmapperCpuPct": null,
+   "picturesPerS": 9.55,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 130
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox0_u_night",
+   "start": "04:22:55",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 6.25,
+   "slowTenth": 10.44,
+   "packageW": 9.65,
+   "clientCpuPct": 25.57,
+   "mmapperCpuPct": null,
+   "picturesPerS": 23.45,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 448
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox0_u_off",
+   "start": "04:21:54",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 77,
+   "median": 6.17,
+   "slowTenth": 7.13,
+   "packageW": 4.75,
+   "clientCpuPct": 8.3,
+   "mmapperCpuPct": null,
+   "picturesPerS": 27.99,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox_c_cloudy",
+   "start": "04:36:09",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 21.18,
+   "slowTenth": 30.39,
+   "packageW": 12.79,
+   "clientCpuPct": 31.56,
+   "mmapperCpuPct": null,
+   "picturesPerS": 21.22,
+   "keyToWire": 0.71,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 633
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox_c_day",
+   "start": "04:18:49",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 18.47,
+   "slowTenth": 29.2,
+   "packageW": 8.38,
+   "clientCpuPct": 13.42,
+   "mmapperCpuPct": null,
+   "picturesPerS": 9.52,
+   "keyToWire": 0.69,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 142
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox_c_night",
+   "start": "04:33:53",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 20.35,
+   "slowTenth": 28.73,
+   "packageW": 11.35,
+   "clientCpuPct": 27.12,
+   "mmapperCpuPct": null,
+   "picturesPerS": 21.44,
+   "keyToWire": 0.72,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 499
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox_c_off",
+   "start": "04:23:56",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 77,
+   "median": 20.84,
+   "slowTenth": 30.1,
+   "packageW": 6.54,
+   "clientCpuPct": 8.55,
+   "mmapperCpuPct": null,
+   "picturesPerS": 6.75,
+   "keyToWire": 0.69,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox_u_cloudy",
+   "start": "04:14:35",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 15.78,
+   "slowTenth": 21.82,
+   "packageW": 11.05,
+   "clientCpuPct": 28.37,
+   "mmapperCpuPct": null,
+   "picturesPerS": 18.11,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 569
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox_u_day",
+   "start": "04:05:11",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 7.3,
+   "slowTenth": 17.45,
+   "packageW": 7.31,
+   "clientCpuPct": 11.13,
+   "mmapperCpuPct": null,
+   "picturesPerS": 6.25,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 126
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox_u_night",
+   "start": "04:09:22",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 14.7,
+   "slowTenth": 19.89,
+   "packageW": 11.17,
+   "clientCpuPct": 24.48,
+   "mmapperCpuPct": null,
+   "picturesPerS": 17.34,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 472
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_firefox_u_off",
+   "start": "04:11:23",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 77,
+   "median": 5.77,
+   "slowTenth": 6.91,
+   "packageW": 5.1,
+   "clientCpuPct": 6.13,
+   "mmapperCpuPct": null,
+   "picturesPerS": 3.12,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_kitty_c_direct",
+   "start": "04:29:18",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "direct",
+   "rule": "first",
+   "n": 79,
+   "median": 5.45,
+   "slowTenth": 9.74,
+   "packageW": 4.83,
+   "clientCpuPct": 1.96,
+   "mmapperCpuPct": null,
+   "picturesPerS": 5.85,
+   "keyToWire": 5.17,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_kitty_c_mmapper",
+   "start": "04:35:00",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 5.98,
+   "slowTenth": 10.1,
+   "packageW": 5.23,
+   "clientCpuPct": 1.94,
+   "mmapperCpuPct": 0.56,
+   "picturesPerS": 6.01,
+   "keyToWire": 4.91,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_kitty_u_direct",
+   "start": "04:20:54",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "direct",
+   "rule": "first",
+   "n": 79,
+   "median": 6.82,
+   "slowTenth": 10.81,
+   "packageW": 3.19,
+   "clientCpuPct": 0.4,
+   "mmapperCpuPct": null,
+   "picturesPerS": 2.14,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_kitty_u_mmapper",
+   "start": "04:16:42",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 6.24,
+   "slowTenth": 10.25,
+   "packageW": 3.85,
+   "clientCpuPct": 0.45,
+   "mmapperCpuPct": 0.26,
+   "picturesPerS": 2.1,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_mudlet_c_mmapper",
+   "start": "04:32:36",
+   "client": "mudlet",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 3.75,
+   "slowTenth": 4.29,
+   "packageW": 3.99,
+   "clientCpuPct": 1.63,
+   "mmapperCpuPct": 0.29,
+   "picturesPerS": 7.77,
+   "keyToWire": 2.71,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m41-p-r1_r1_mudlet_u_mmapper",
+   "start": "04:31:22",
+   "client": "mudlet",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 4.45,
+   "slowTenth": 5.12,
+   "packageW": 3.71,
+   "clientCpuPct": 1.11,
+   "mmapperCpuPct": 0.28,
+   "picturesPerS": 4.18,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_chromium_c_cloudy",
+   "start": "06:00:04",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 10.31,
+   "slowTenth": 19.58,
+   "packageW": 8.44,
+   "clientCpuPct": 15.66,
+   "mmapperCpuPct": null,
+   "picturesPerS": 25,
+   "keyToWire": 0.61,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_chromium_c_day",
+   "start": "05:51:40",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "day",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 9.53,
+   "slowTenth": 22.11,
+   "packageW": 6.26,
+   "clientCpuPct": 9.99,
+   "mmapperCpuPct": null,
+   "picturesPerS": 8.74,
+   "keyToWire": 0.64,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 164
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_chromium_c_night",
+   "start": "06:07:28",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "night",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 10.3,
+   "slowTenth": 20.04,
+   "packageW": 7.85,
+   "clientCpuPct": 14.12,
+   "mmapperCpuPct": null,
+   "picturesPerS": 20.92,
+   "keyToWire": 0.65,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_chromium_c_off",
+   "start": "05:42:50",
+   "client": "chromium",
+   "scene": "c",
+   "sky": "off",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 12.66,
+   "slowTenth": 20.94,
+   "packageW": 5.61,
+   "clientCpuPct": 8.95,
+   "mmapperCpuPct": null,
+   "picturesPerS": 6.16,
+   "keyToWire": 0.62,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_chromium_u_cloudy",
+   "start": "05:46:14",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 8.08,
+   "slowTenth": 11.99,
+   "packageW": 7.22,
+   "clientCpuPct": 11.61,
+   "mmapperCpuPct": null,
+   "picturesPerS": 22.39,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_chromium_u_day",
+   "start": "06:09:31",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "day",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 8.14,
+   "slowTenth": 9.92,
+   "packageW": 4.48,
+   "clientCpuPct": 5.48,
+   "mmapperCpuPct": null,
+   "picturesPerS": 5.42,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 152
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_chromium_u_night",
+   "start": "05:48:18",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "night",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 7.94,
+   "slowTenth": 10.16,
+   "packageW": 6.07,
+   "clientCpuPct": 9.34,
+   "mmapperCpuPct": null,
+   "picturesPerS": 16.6,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 1
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_chromium_u_off",
+   "start": "05:56:57",
+   "client": "chromium",
+   "scene": "u",
+   "sky": "off",
+   "route": null,
+   "rule": "S2",
+   "n": 79,
+   "median": 8.87,
+   "slowTenth": 11.59,
+   "packageW": 3.68,
+   "clientCpuPct": 4.2,
+   "mmapperCpuPct": null,
+   "picturesPerS": 2.53,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox0_c_cloudy",
+   "start": "05:57:57",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 6.1,
+   "slowTenth": 7.41,
+   "packageW": 11.58,
+   "clientCpuPct": 30.58,
+   "mmapperCpuPct": null,
+   "picturesPerS": 25.94,
+   "keyToWire": 0.77,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 650
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox0_c_day",
+   "start": "06:04:11",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 6.22,
+   "slowTenth": 6.95,
+   "packageW": 7.65,
+   "clientCpuPct": 14.3,
+   "mmapperCpuPct": null,
+   "picturesPerS": 13.69,
+   "keyToWire": 0.76,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 150
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox0_c_night",
+   "start": "05:52:45",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 6.59,
+   "slowTenth": 10.69,
+   "packageW": 11.2,
+   "clientCpuPct": 28.32,
+   "mmapperCpuPct": null,
+   "picturesPerS": 25.45,
+   "keyToWire": 0.74,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 499
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox0_c_off",
+   "start": "06:12:41",
+   "client": "firefox0",
+   "scene": "c",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 77,
+   "median": 6.09,
+   "slowTenth": 7.14,
+   "packageW": 6.24,
+   "clientCpuPct": 10.98,
+   "mmapperCpuPct": null,
+   "picturesPerS": 35.33,
+   "keyToWire": 0.76,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox0_u_cloudy",
+   "start": "06:02:09",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 6.03,
+   "slowTenth": 7.77,
+   "packageW": 10.18,
+   "clientCpuPct": 27.82,
+   "mmapperCpuPct": null,
+   "picturesPerS": 20.8,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 586
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox0_u_day",
+   "start": "05:59:04",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 6.27,
+   "slowTenth": 7.37,
+   "packageW": 6.15,
+   "clientCpuPct": 12.24,
+   "mmapperCpuPct": null,
+   "picturesPerS": 8.88,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 149
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox0_u_night",
+   "start": "05:54:51",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 6.29,
+   "slowTenth": 10.33,
+   "packageW": 9.56,
+   "clientCpuPct": 24.89,
+   "mmapperCpuPct": null,
+   "picturesPerS": 22.49,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 460
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox0_u_off",
+   "start": "06:05:19",
+   "client": "firefox0",
+   "scene": "u",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 77,
+   "median": 6.19,
+   "slowTenth": 7.43,
+   "packageW": 4.91,
+   "clientCpuPct": 8.68,
+   "mmapperCpuPct": null,
+   "picturesPerS": 27.94,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox_c_cloudy",
+   "start": "05:50:35",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 21.28,
+   "slowTenth": 31.56,
+   "packageW": 12.37,
+   "clientCpuPct": 31.09,
+   "mmapperCpuPct": null,
+   "picturesPerS": 21.04,
+   "keyToWire": 0.74,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 634
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox_c_day",
+   "start": "05:47:12",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 17.2,
+   "slowTenth": 28.85,
+   "packageW": 7.95,
+   "clientCpuPct": 13.43,
+   "mmapperCpuPct": null,
+   "picturesPerS": 9.49,
+   "keyToWire": 0.74,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 142
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox_c_night",
+   "start": "05:43:54",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 21.05,
+   "slowTenth": 30.27,
+   "packageW": 11.61,
+   "clientCpuPct": 27.98,
+   "mmapperCpuPct": null,
+   "picturesPerS": 21.56,
+   "keyToWire": 0.75,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "ph",
+    "pageFrames": 500
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox_c_off",
+   "start": "05:55:52",
+   "client": "firefox",
+   "scene": "c",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 77,
+   "median": 22.19,
+   "slowTenth": 33.48,
+   "packageW": 6.87,
+   "clientCpuPct": 8.69,
+   "mmapperCpuPct": null,
+   "picturesPerS": 6.7,
+   "keyToWire": 0.74,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox_u_cloudy",
+   "start": "06:13:47",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "cloudy",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 14.77,
+   "slowTenth": 21.65,
+   "packageW": 10.89,
+   "clientCpuPct": 28.52,
+   "mmapperCpuPct": null,
+   "picturesPerS": 18.19,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 570
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox_u_day",
+   "start": "06:01:09",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "day",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 9.01,
+   "slowTenth": 18.91,
+   "packageW": 6.63,
+   "clientCpuPct": 11,
+   "mmapperCpuPct": null,
+   "picturesPerS": 6.04,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 126
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox_u_night",
+   "start": "06:03:11",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "night",
+   "route": null,
+   "rule": "W",
+   "n": 79,
+   "median": 13.47,
+   "slowTenth": 21.69,
+   "packageW": 9.88,
+   "clientCpuPct": 24.71,
+   "mmapperCpuPct": null,
+   "picturesPerS": 17.52,
+   "keyToWire": null,
+   "skyPath": {
+    "sky": "quiet",
+    "path": "page",
+    "pageFrames": 448
+   },
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_firefox_u_off",
+   "start": "05:53:50",
+   "client": "firefox",
+   "scene": "u",
+   "sky": "off",
+   "route": null,
+   "rule": "W",
+   "n": 76,
+   "median": 6.04,
+   "slowTenth": 7.36,
+   "packageW": 5.19,
+   "clientCpuPct": 6.49,
+   "mmapperCpuPct": null,
+   "picturesPerS": 3.13,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_kitty_c_direct",
+   "start": "06:11:37",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "direct",
+   "rule": "first",
+   "n": 79,
+   "median": 6.08,
+   "slowTenth": 9.41,
+   "packageW": 4.88,
+   "clientCpuPct": 1.94,
+   "mmapperCpuPct": null,
+   "picturesPerS": 5.95,
+   "keyToWire": 5.42,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_kitty_c_mmapper",
+   "start": "06:06:20",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 7.05,
+   "slowTenth": 10.02,
+   "packageW": 5.63,
+   "clientCpuPct": 1.93,
+   "mmapperCpuPct": 0.57,
+   "picturesPerS": 6.02,
+   "keyToWire": 5.92,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_kitty_u_direct",
+   "start": "06:08:32",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "direct",
+   "rule": "first",
+   "n": 79,
+   "median": 6.53,
+   "slowTenth": 9.66,
+   "packageW": 3.15,
+   "clientCpuPct": 0.41,
+   "mmapperCpuPct": null,
+   "picturesPerS": 2.2,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_kitty_u_mmapper",
+   "start": "06:10:32",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 7.13,
+   "slowTenth": 10.8,
+   "packageW": 3.57,
+   "clientCpuPct": 0.46,
+   "mmapperCpuPct": 0.24,
+   "picturesPerS": 2.17,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_mudlet_c_mmapper",
+   "start": "05:49:17",
+   "client": "mudlet",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 3.93,
+   "slowTenth": 4.34,
+   "packageW": 3.88,
+   "clientCpuPct": 1.68,
+   "mmapperCpuPct": 0.27,
+   "picturesPerS": 7.82,
+   "keyToWire": 2.68,
+   "skyPath": null,
+   "invalid": []
+  },
+  {
+   "block": "m41-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m41-p-r2_r2_mudlet_u_mmapper",
+   "start": "05:45:00",
+   "client": "mudlet",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 4.47,
+   "slowTenth": 5.07,
+   "packageW": 3.62,
+   "clientCpuPct": 1.11,
+   "mmapperCpuPct": 0.3,
+   "picturesPerS": 4.16,
+   "keyToWire": null,
+   "skyPath": null,
+   "invalid": []
+  }
+ ]
+}
