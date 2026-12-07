@@ -622,7 +622,7 @@ export function mountStartSky(host: HTMLElement, opts: StartSkyOptions = {}): St
     host.appendChild(root);
     root.dataset['skyQuality'] = quality;
     root.dataset['skyMode'] = mode;
-    root.dataset['skyClock'] = clock;
+    if (mode === 'run') root.dataset['skyClock'] = clock;
     size();
     // the gradients at once (before the first frame), so nothing flashes
     scene = skySceneAt(now(), { view: { w: W, h: H }, weather: forcedWeather });
