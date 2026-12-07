@@ -317,6 +317,24 @@ describe('the first notice tests the page (ADR 0196)', () => {
     b.destroy();
   });
 
+  it('a notice on a hidden page (ADR 0197, r10 F2): its test reads nothing and records no answer; the next notice tests again', async () => {
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    const b = start();
+    b.show(SAMPLE_KILLS.good[0]!);
+    await settle();
+    expect(b.frameRate()).toBeNull();
+    expect(pageFrameRate()).toBeNull();
+    expect(document.documentElement.dataset.wcBalloonClock).toBeUndefined();
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => false });
+    b.destroy();
+    const b2 = start();
+    b2.show(SAMPLE_KILLS.good[0]!);
+    animationFrames(5, 0.3);
+    await settle();
+    expect(b2.frameRate()).toBe('asap');
+    b2.destroy();
+  });
+
   it('the balloons\' answer is the page\'s: their test records it, and a waiter that gives up does not', async () => {
     const b = start();
     b.show(SAMPLE_KILLS.good[0]!);

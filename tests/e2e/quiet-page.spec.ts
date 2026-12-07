@@ -1,8 +1,9 @@
 // Stage 98 (ADR 0197): the quiet page. Where the browser paints as soon as
 // it can (Firefox with layout.frame_rate 0) the timers' pulse and the group
 // fills' slide are paused and stepped by a 20 Hz timer; elsewhere they run
-// on the browser's own clock, untouched. The first pulse or slide on an
-// untested page runs the page's test (src/core/frame-rate.ts).
+// on the browser's own clock, untouched. The page's test (src/core/frame-rate.ts)
+// runs once the page is still after the boot (review r10), before the first
+// pulse or slide.
 import { type Browser, type Page, expect, test } from '@playwright/test';
 import { LEGACY_STATE } from './legacy-state';
 
@@ -39,8 +40,8 @@ async function ready(page: Page): Promise<string[]> {
   await emit(page, 'Room.Info', { id: 100 });
   await emit(page, 'Group.Set', [{ id: 2, type: 'ally', name: 'Gibur', hp: 132, maxhp: 160, mana: 40, maxmana: 100, mp: 72, maxmp: 110, position: 'standing', mapid: 100 }]);
   await expect(page.locator('.wc-pane[data-pane="group"] .wc-gp-row[data-name]')).toHaveCount(1);
-  // nothing moving when the first pulse starts (the page's test reads the frames' spacing)
-  await page.waitForTimeout(1500);
+  // the page's test ran on the still page after the boot
+  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.wcQuietClock ?? null), { timeout: 15_000 }).not.toBeNull();
   return errors;
 }
 
@@ -59,6 +60,8 @@ const probe = (page: Page) =>
     const fills = an.filter((a) => (a as CSSTransition).transitionProperty === 'transform' && ((a.effect as KeyframeEffect).target as Element).classList.contains('wc-gp-fill'));
     return {
       attr: document.documentElement.dataset.wcQuietClock ?? null,
+    steps: window.__wcQuiet?.steps() ?? null,
+    tests: window.__wcQuiet?.tests() ?? null,
       pulse: pulse.map((a) => ({ state: a.playState, t: Number(a.currentTime) })),
       fills: fills.map((a) => ({ state: a.playState, t: Number(a.currentTime) })),
     };
@@ -68,6 +71,8 @@ const hurt = (page: Page, hp: number) => emit(page, 'Group.Update', { id: 2, hp,
 
 async function quiet(page: Page, mode: 'asap' | 'vsync'): Promise<void> {
   const errors = await ready(page);
+  const tests0 = (await probe(page)).tests;
+  expect(tests0).toBeGreaterThan(0);
   await pulseOn(page);
   await expect.poll(async () => (await probe(page)).pulse.length).toBeGreaterThan(0);
   await expect.poll(async () => (await probe(page)).attr).toBe(mode === 'asap' ? 'timer' : 'frames');
@@ -77,6 +82,13 @@ async function quiet(page: Page, mode: 'asap' | 'vsync'): Promise<void> {
   const a = await probe(page), w0 = Date.now();
   await page.waitForTimeout(1000);
   const b = await probe(page), dw = Date.now() - w0;
+  // stepped: about 20 steps a second on the grid; on frames: none
+  if (mode === 'asap') {
+    expect((b.steps! - a.steps!) / (dw / 1000)).toBeGreaterThan(15);
+    expect((b.steps! - a.steps!) / (dw / 1000)).toBeLessThan(23);
+  } else expect(b.steps).toBe(0);
+  // no test at the pulse's start: the still page's after the boot answered
+  expect(b.tests).toBe(tests0);
   for (let i = 0; i < a.pulse.length; i++) {
     const r = (b.pulse[i]!.t - a.pulse[i]!.t) / dw;
     expect(r, JSON.stringify({ a, b, dw })).toBeGreaterThan(0.8);

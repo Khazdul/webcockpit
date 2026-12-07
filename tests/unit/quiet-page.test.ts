@@ -1,20 +1,34 @@
 // @vitest-environment happy-dom
 // Stage 98 (ADR 0197): the quiet page under Firefox's layout.frame_rate 0.
-// The page's mode is shared (src/core/frame-rate.ts): a stepped animation's
-// start tests the page when the mode is unknown, 'asap' found by anyone is
-// taken by everyone. In 'asap' the timers' pulse and the group fills are
-// paused and stepped by one drift-corrected 20 Hz timer; in 'vsync' they
-// are never touched. The clock, the animation frames and the timers are
+// The page's mode is shared (src/core/frame-rate.ts) and tested on a still
+// page (after the boot, and when a 'vsync' is due for another look); a
+// stepped animation's start before any answer is the fallback, with a
+// capped hold. 'asap' found by anyone is taken by everyone. In 'asap' the
+// timers' pulse and the group fills are paused and stepped by one
+// drift-corrected 20 Hz timer; in 'vsync' they are never stepped (review
+// r10's findings F1–F5 each have a case here). The clock, the animation frames and the timers are
 // the test's own (happy-dom's animations run on `performance.now`).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ASAP_TEST, frameRate, noteFrameRate, onFrameRate, resetFrameRate, testFrameRate } from '../../src/core/frame-rate';
-import { QUIET_STEP_MAX_MS, QUIET_STEP_MS, STEPPED, VSYNC_FRESH_MS, type QuietPage, startQuietPage } from '../../src/core/quiet-page';
+import { ASAP_TEST, type Verdict, detectAsap, frameRate, frameRateSure, noteFrameRate, onFrameRate, resetFrameRate, testFrameRate } from '../../src/core/frame-rate';
+import {
+  HOLD_CAP_MS,
+  IDLE_RETRY_MS,
+  IDLE_TEST_MS,
+  QUIET_STEP_MAX_MS,
+  QUIET_STEP_MS,
+  STEPPED,
+  VSYNC_FRESH_MS,
+  VSYNC_SURE_MS,
+  type QuietPage,
+  startQuietPage,
+} from '../../src/core/quiet-page';
 
 let now = 0;
 let frames: { id: number; cb: (t: number) => void }[] = [];
 let timers: { id: number; at: number; cb: () => void }[] = [];
 let ids = 0;
 let hidden = false;
+let scans = 0;
 
 const ownAnims = Element.prototype.getAnimations;
 beforeEach(() => {
@@ -41,8 +55,12 @@ beforeEach(() => {
     timers = timers.filter((t) => t.id !== id);
   }) as unknown as typeof window.clearTimeout);
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
-  // happy-dom has no document.getAnimations: every element's own
-  (document as unknown as { getAnimations: () => Animation[] }).getAnimations = () => [...document.querySelectorAll('*')].flatMap((e) => ownAnims.call(e));
+  // happy-dom has no document.getAnimations: every element's own (counted: a page-wide scan flushes style)
+  scans = 0;
+  (document as unknown as { getAnimations: () => Animation[] }).getAnimations = () => {
+    scans++;
+    return [...document.querySelectorAll('*')].flatMap((e) => ownAnims.call(e));
+  };
 });
 let page: QuietPage | null = null;
 afterEach(() => {
@@ -103,6 +121,18 @@ function fill(el?: HTMLElement): { el: HTMLElement; a: Animation } {
   return { el, a };
 }
 const time = (a: Animation): number => Number(a.currentTime);
+/** The page hidden or shown, its event sent. */
+function setHidden(v: boolean): void {
+  hidden = v;
+  document.dispatchEvent(new Event('visibilitychange'));
+}
+/** A test's frames: asap (fast) or vsync (a steady 60 Hz). */
+const asapFrames = () => animationFrames(6, 0.3);
+const vsyncFrames = () => animationFrames(8, 16.67);
+const quiet = (a: Animation) => {
+  a.finished.catch(() => {});
+  return a;
+};
 
 describe('which animations are stepped', () => {
   it('the timers\' pulse and the group fills\' transform, nothing else', () => {
@@ -118,18 +148,42 @@ describe('which animations are stepped', () => {
   });
 });
 
-describe('the page\'s mode, shared (ADR 0197)', () => {
-  it('one test for every caller; its answer recorded and told', async () => {
+describe('the test and the page\'s answer (frame-rate.ts)', () => {
+  const verdict = async (go: () => void): Promise<Verdict> => {
+    const d = detectAsap(window);
+    let v: Verdict | null = null;
+    void d.verdict.then((x) => (v = x));
+    go();
+    await settle();
+    return v!;
+  };
+
+  it('says how it decided: asap, steady, the wait, hidden (at the start or during)', async () => {
+    expect(await verdict(asapFrames)).toBe('asap');
+    expect(await verdict(vsyncFrames)).toBe('steady');
+    expect(await verdict(() => {
+      animationFrames(8, 0);
+      advance(ASAP_TEST.wait);
+    })).toBe('asap');
+    expect(await verdict(() => advance(ASAP_TEST.wait))).toBe('wait');
+    expect(await verdict(() => {
+      animationFrames(2, 16.67);
+      setHidden(true);
+    })).toBe('hidden');
+    expect(frames).toHaveLength(0);
+    expect(await verdict(() => {})).toBe('hidden');
+  });
+
+  it('one test for every caller; its answer recorded and told; asap kept', async () => {
     const told: string[] = [];
     onFrameRate((r) => told.push(r));
     const a = testFrameRate(window), b = testFrameRate(window);
     expect(frames).toHaveLength(1);
-    animationFrames(6, 0.3);
+    asapFrames();
     expect(await a.result).toBe('asap');
     expect(await b.result).toBe('asap');
     expect(frameRate()).toBe('asap');
     expect(told).toEqual(['asap']);
-    // 'asap' is kept: no new test, a later 'vsync' does not replace it
     const c = testFrameRate(window);
     expect(frames).toHaveLength(0);
     expect(await c.result).toBe('asap');
@@ -137,18 +191,32 @@ describe('the page\'s mode, shared (ADR 0197)', () => {
     expect(frameRate()).toBe('asap');
   });
 
-  it('vsync is trusted for `fresh` ms, then tested again', async () => {
+  it('vsync is sure only from steady frames of a test started on a still page', async () => {
     const a = testFrameRate(window);
-    animationFrames(8, 16.67);
+    vsyncFrames();
     expect(await a.result).toBe('vsync');
-    const b = testFrameRate(window, 60_000);
-    expect(frames).toHaveLength(0);
+    expect(frameRateSure()).toBe(false);
+    const b = testFrameRate(window, 0, true);
+    advance(ASAP_TEST.wait);
     expect(await b.result).toBe('vsync');
-    // fresh 0 (the balloons' rule): tested again at once
-    testFrameRate(window, 0).cancel();
-    now += 60_000;
-    testFrameRate(window, 60_000);
-    expect(frames).toHaveLength(1);
+    expect(frameRateSure()).toBe(false);
+    const c = testFrameRate(window, 0, true);
+    vsyncFrames();
+    expect(await c.result).toBe('vsync');
+    expect(frameRateSure()).toBe(true);
+    // trusted for `fresh` ms
+    const d = testFrameRate(window, 60_000);
+    expect(frames).toHaveLength(0);
+    expect(await d.result).toBe('vsync');
+  });
+
+  it('r10 F2: a test during which the page was hidden records no answer; its waiters get null', async () => {
+    const a = testFrameRate(window);
+    animationFrames(2, 16.67);
+    setHidden(true);
+    expect(await a.result).toBeNull();
+    expect(frameRate()).toBeNull();
+    setHidden(false);
   });
 
   it('a caller that gives up stops the test only when it was the last waiting, and nothing is recorded', async () => {
@@ -165,50 +233,185 @@ describe('the page\'s mode, shared (ADR 0197)', () => {
   });
 });
 
-describe('the quiet page', () => {
-  it('idle: nothing runs, no animation frames, no timer', () => {
+describe('the quiet page: the test on a still page', () => {
+  it('idle: one test IDLE_TEST_MS after the start; a steady vsync is trusted for VSYNC_SURE_MS', async () => {
     page = startQuietPage(window);
-    advance(1000);
+    advance(IDLE_TEST_MS - 1);
     expect(frames).toHaveLength(0);
-    expect(timers).toHaveLength(0);
-    expect(page.mode()).toBeNull();
+    advance(1);
+    expect(frames).toHaveLength(1);
+    vsyncFrames();
+    await settle();
+    expect(page.mode()).toBe('vsync');
+    expect(frameRateSure()).toBe(true);
+    expect(document.documentElement.dataset.wcQuietClock).toBe('frames');
+    advance(VSYNC_SURE_MS - 1000);
+    expect(frames).toHaveLength(0);
+    expect(page.tests()).toBe(1);
+    advance(1000);
+    expect(frames).toHaveLength(1);
   });
 
-  it('a pulse starting on an untested page tests it; asap: every pulse paused and stepped at 20 Hz, each keeping its phase', async () => {
+  it('waits while anything animates (looks again later, longer each time), then tests the still page', async () => {
     page = startQuietPage(window);
-    const p1 = pulse();
+    const el = document.createElement('div');
+    document.body.append(el);
+    const other = quiet(el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 60_000 }));
+    advance(IDLE_TEST_MS);
+    expect(frames).toHaveLength(0);
+    const looks = scans;
+    advance(IDLE_RETRY_MS[0] + IDLE_RETRY_MS[1] + IDLE_RETRY_MS[2]);
+    expect(scans - looks).toBe(3);
+    expect(frames).toHaveLength(0);
+    other.cancel();
+    advance(IDLE_RETRY_MS[3]);
     expect(frames).toHaveLength(1);
-    // a second pulse while the test runs: no second test (both held)
-    const p2 = pulse();
-    expect(frames).toHaveLength(1);
-    animationFrames(5, 0.3);
+    asapFrames();
     await settle();
     expect(page.mode()).toBe('asap');
+  });
+
+  it('r10 F3: in vsync a stepped animation\'s start does nothing: no scan, no hold, no test', async () => {
+    page = startQuietPage(window);
+    advance(IDLE_TEST_MS);
+    vsyncFrames();
+    await settle();
+    const s0 = scans;
+    for (let i = 0; i < 20; i++) quiet(fill().a);
+    const p = pulse();
+    expect(scans).toBe(s0);
+    expect(frames).toHaveLength(0);
+    expect(p.a.playState).toBe('running');
+    advance(1000);
+    expect(p.a.playState).toBe('running');
+    expect(page.stepped()).toBe(0);
+    expect(loopTimers()).toHaveLength(0);
+  });
+
+  it('an unsure vsync (the wait) is looked at again after VSYNC_FRESH_MS, on a still page, and becomes sure', async () => {
+    page = startQuietPage(window);
+    advance(IDLE_TEST_MS);
+    advance(ASAP_TEST.wait);
+    await settle();
+    expect(page.mode()).toBe('vsync');
+    expect(frameRateSure()).toBe(false);
+    advance(VSYNC_FRESH_MS[0] - 10);
+    expect(frames).toHaveLength(0);
+    advance(10);
+    expect(frames).toHaveLength(1);
+    vsyncFrames();
+    await settle();
+    expect(frameRateSure()).toBe(true);
+    expect(page.tests()).toBe(2);
+  });
+
+  it('asap from the still-page test: a later pulse is taken at once and stepped at 20 Hz, each pulse keeping its phase', async () => {
+    page = startQuietPage(window);
+    advance(IDLE_TEST_MS);
+    asapFrames();
+    await settle();
     expect(document.documentElement.dataset.wcQuietClock).toBe('timer');
-    // the switch takes every pulse on the page at once (a 0 ms step)
+    const p1 = pulse();
     advance(0);
     expect(p1.a.playState).toBe('paused');
+    advance(300);
+    const p2 = pulse();
+    advance(0);
     expect(p2.a.playState).toBe('paused');
     expect(page.stepped()).toBe(2);
-    // a third, 300 ms later: taken at once, its own phase
-    advance(300);
-    const p3 = pulse();
-    advance(0);
-    expect(p3.a.playState).toBe('paused');
-    expect(page.stepped()).toBe(3);
-    const phase = time(p1.a) - time(p3.a);
+    const phase = time(p1.a) - time(p2.a);
     expect(phase).toBeGreaterThan(250);
-    // 20 steps a second, the drift-corrected grid; each moves by its elapsed time
     const s0 = page.steps(), t0 = time(p1.a);
     advance(1000);
     expect(page.steps() - s0).toBe(20);
     expect(time(p1.a) - t0).toBeCloseTo(1000, 0);
-    expect(time(p1.a) - time(p3.a)).toBeCloseTo(phase, 6);
-    expect(time(p1.a)).toBeCloseTo(time(p2.a), 6);
+    expect(time(p1.a) - time(p2.a)).toBeCloseTo(phase, 6);
     expect(loopTimers()).toHaveLength(1);
     expect(frames).toHaveLength(0);
   });
+});
 
+describe('the quiet page: the fallback test at a stepped animation\'s start', () => {
+  it('r10 F1: the new ones held at most HOLD_CAP_MS while the test goes on; vsync then unsure, looked at again later', async () => {
+    page = startQuietPage(window);
+    const p = pulse();
+    expect(frames).toHaveLength(1);
+    expect(p.a.playState).toBe('paused');
+    const f = fill();
+    expect(f.a.playState).toBe('paused');
+    advance(HOLD_CAP_MS);
+    expect(p.a.playState).toBe('running');
+    expect(f.a.playState).toBe('running');
+    // the test still runs: a slide starting now is not held
+    expect(frames).toHaveLength(1);
+    const g = fill();
+    expect(g.a.playState).toBe('running');
+    vsyncFrames();
+    await settle();
+    expect(page.mode()).toBe('vsync');
+    expect(frameRateSure()).toBe(false);
+    expect(page.stepped()).toBe(0);
+  });
+
+  it('the answer before the cap: vsync plays the held ones again from where they stood', async () => {
+    page = startQuietPage(window);
+    const p = pulse();
+    const t0 = time(p.a);
+    animationFrames(8, 4.2); // a 240 Hz screen answers within the cap
+    await settle();
+    expect(page.mode()).toBe('vsync');
+    expect(p.a.playState).toBe('running');
+    expect(time(p.a)).toBeCloseTo(t0, 6);
+  });
+
+  it('asap: the held ones are stepped from where they stood (no jump)', async () => {
+    page = startQuietPage(window);
+    const p = pulse();
+    advance(10);
+    const t0 = time(p.a);
+    asapFrames();
+    await settle();
+    expect(page.mode()).toBe('asap');
+    advance(0);
+    expect(p.a.playState).toBe('paused');
+    expect(time(p.a)).toBeCloseTo(t0, 6);
+    advance(QUIET_STEP_MS);
+    expect(time(p.a) - t0).toBeCloseTo(QUIET_STEP_MS, 0);
+  });
+
+  it('r10 F5: a pulse that has run long (started while hidden) is not held; shown again the page is looked at', async () => {
+    page = startQuietPage(window);
+    setHidden(true);
+    const p = pulse();
+    expect(frames).toHaveLength(0);
+    advance(5000);
+    setHidden(false);
+    // a test at once, the old pulse left running
+    expect(frames).toHaveLength(1);
+    expect(p.a.playState).toBe('running');
+    asapFrames();
+    await settle();
+    advance(0);
+    expect(p.a.playState).toBe('paused');
+  });
+
+  it('r10 F2: hidden during the test: no answer, the held ones released; the next start asks again', async () => {
+    page = startQuietPage(window);
+    const p = pulse();
+    setHidden(true);
+    await settle();
+    expect(page.mode()).toBeNull();
+    expect(p.a.playState).toBe('running');
+    // shown again with the pulse running: looked at again at once
+    setHidden(false);
+    expect(frames.length).toBeGreaterThan(0);
+    asapFrames();
+    await settle();
+    expect(page.mode()).toBe('asap');
+  });
+});
+
+describe('the quiet page: the steps (asap)', () => {
   it('late timers do not drift the grid; a stall is capped', () => {
     noteFrameRate('asap', now);
     page = startQuietPage(window);
@@ -219,115 +422,59 @@ describe('the quiet page', () => {
       const t = timers[0]!;
       due.push(t.at);
       timers.shift();
-      now = t.at + 7; // every step 7 ms late
+      now = t.at + 7;
       t.cb();
     }
-    // due times k × 50 from the origin, whatever the lateness
     for (let i = 1; i < due.length; i++) expect(due[i]! - due[i - 1]!).toBeCloseTo(QUIET_STEP_MS, 6);
     const t0 = time(p.a);
     const t = timers.shift()!;
-    now = t.at + 400; // a stall
+    now = t.at + 400;
     t.cb();
     expect(time(p.a) - t0).toBeCloseTo(QUIET_STEP_MAX_MS, 6);
   });
 
-  it('the test holds what moves (a still page to read), then vsync: played again from there, never stepped', async () => {
-    page = startQuietPage(window);
-    const p = pulse();
-    // held while the test runs (a running pulse would make the frames paint-bound)
-    expect(p.a.playState).toBe('paused');
-    const t0 = time(p.a);
-    // a fill starting meanwhile is held too
-    const f = fill();
-    expect(f.a.playState).toBe('paused');
-    animationFrames(8, 16.67);
-    await settle();
-    expect(page.mode()).toBe('vsync');
-    expect(document.documentElement.dataset.wcQuietClock).toBe('frames');
-    expect(p.a.playState).toBe('running');
-    expect(f.a.playState).toBe('running');
-    expect(time(p.a)).toBeCloseTo(t0, 6);
-    advance(500);
-    expect(p.a.playState).toBe('running');
-    expect(page.stepped()).toBe(0);
-    expect(loopTimers()).toHaveLength(0);
-  });
-
-  it('vsync is tested again after VSYNC_FRESH_MS (longer each time), and only while every stepped animation is new', async () => {
-    page = startQuietPage(window);
-    const p = pulse();
-    animationFrames(8, 16.67);
-    await settle();
-    expect(page.mode()).toBe('vsync');
-    // fills sliding: no test while the answer is fresh
-    const slid: Animation[] = [];
-    for (let i = 0; i < 5; i++) slid.push(fill().a);
-    expect(frames).toHaveLength(0);
-    // stale, but a pulse has run for long: a hold would show, no test
-    now += VSYNC_FRESH_MS[0];
-    slid.push(fill().a);
-    expect(frames).toHaveLength(0);
-    expect(p.a.playState).toBe('running');
-    // the pulse and the slides gone (happy-dom does not end them by itself here): the next slide tests (and is held meanwhile)
-    for (const a of [p.a, ...slid]) {
-      a.finished.catch(() => {});
-      a.cancel();
-    }
-    const f = fill();
-    expect(frames).toHaveLength(1);
-    expect(f.a.playState).toBe('paused');
-    animationFrames(8, 16.67);
-    await settle();
-    expect(f.a.playState).toBe('running');
-    // the second 'vsync' in a row: trusted for longer
-    now += VSYNC_FRESH_MS[0] + 1;
-    const g = fill().a;
-    expect(frames).toHaveLength(0);
-    now += VSYNC_FRESH_MS[1];
-    for (const a of [f.a, g]) {
-      a.finished.catch(() => {});
-      a.cancel();
-    }
-    fill();
-    expect(frames).toHaveLength(1);
-  });
-
-  it('the test says asap: the held ones are stepped from where they stood (no jump)', async () => {
-    page = startQuietPage(window);
-    const p = pulse();
-    advance(30);
-    const t0 = time(p.a);
-    animationFrames(5, 0.3);
-    await settle();
-    expect(page.mode()).toBe('asap');
-    advance(0);
-    expect(p.a.playState).toBe('paused');
-    expect(time(p.a)).toBeCloseTo(t0, 6);
-    advance(QUIET_STEP_MS);
-    expect(time(p.a) - t0).toBeCloseTo(QUIET_STEP_MS, 0);
-  });
-
-  it('a group fill: taken at once by an extra step, stepped to its end and finished; the timer then stops', () => {
+  it('r10 F4: a new animation is taken by an extra pass that writes nothing else; the grid keeps 20 steps a second', () => {
     noteFrameRate('asap', now);
     page = startQuietPage(window);
     const p = pulse();
     advance(10);
-    // the grid's next step at +50; a fill starting at +10 is taken by a step now, the grid kept
     const grid = timers[0]!.at;
+    const tp = time(p.a);
     const f = fill();
     expect(timers.map((t) => t.at)).toEqual([now]);
     advance(0);
     expect(f.a.playState).toBe('paused');
+    // the pulse untouched by the extra pass
+    expect(time(p.a)).toBe(tp);
     expect(timers[0]!.at).toBe(grid);
+    // a fight: 10 slides a second (on other bars), the grid still 20 steps a second
+    const s0 = page.steps(), a0 = page.adopts();
+    for (let i = 0; i < 10; i++) {
+      advance(100);
+      const el = document.createElement('span');
+      el.className = 'wc-gp-fill';
+      document.body.append(el);
+      quiet(fill(el).a);
+    }
+    advance(0);
+    expect(page.steps() - s0).toBe(20);
+    expect(page.adopts() - a0).toBe(10);
+  });
+
+  it('a group fill: stepped to its end and finished; the timer then stops', () => {
+    noteFrameRate('asap', now);
+    page = startQuietPage(window);
+    const p = pulse();
+    advance(10);
+    const f = fill();
+    advance(0);
     let ended = false;
     f.a.onfinish = () => (ended = true);
     advance(450);
     expect(f.a.playState).toBe('finished');
     expect(ended).toBe(true);
     expect(page.stepped()).toBe(1);
-    // the pulse gone (its class removed): nothing left, no timer
-    p.a.finished.catch(() => {});
-    p.a.cancel();
+    quiet(p.a).cancel();
     advance(QUIET_STEP_MS);
     expect(page.stepped()).toBe(0);
     expect(timers).toHaveLength(0);
@@ -338,21 +485,21 @@ describe('the quiet page', () => {
     page = startQuietPage(window);
     const f1 = fill();
     advance(120);
-    f1.a.finished.catch(() => {});
-    f1.a.cancel();
+    quiet(f1.a).cancel();
     const f2 = fill(f1.el);
     advance(0);
     expect(page.stepped()).toBe(1);
     expect(f2.a.playState).toBe('paused');
-    const t0 = time(f2.a), at = now, grid = timers[0]!.at;
+    const t0 = time(f2.a), grid = timers[0]!.at;
     advance(grid + QUIET_STEP_MS - now);
-    expect(time(f2.a) - t0).toBeCloseTo(grid + QUIET_STEP_MS - at, 6);
+    // the extra pass does not move the clock: the grid steps from the last grid step
+    expect(time(f2.a) - t0).toBeGreaterThan(QUIET_STEP_MS - 1);
+    expect(time(f2.a) - t0).toBeLessThanOrEqual(QUIET_STEP_MAX_MS);
   });
 
   it('asap found by another test (the balloons\'): every stepped animation on the page taken', () => {
     page = startQuietPage(window);
-    // the mode unknown while the page is hidden: no test
-    hidden = true;
+    setHidden(true);
     const p = pulse();
     expect(frames).toHaveLength(0);
     hidden = false;
@@ -368,23 +515,21 @@ describe('the quiet page', () => {
     const p = pulse();
     const f = fill();
     advance(100);
-    hidden = true;
-    document.dispatchEvent(new Event('visibilitychange'));
+    setHidden(true);
     expect(timers).toHaveLength(0);
     expect(f.a.playState).toBe('finished');
     expect(p.a.playState).toBe('paused');
     const t0 = time(p.a);
     advance(5000);
     expect(time(p.a)).toBe(t0);
-    hidden = false;
-    document.dispatchEvent(new Event('visibilitychange'));
+    setHidden(false);
     advance(0);
     expect(time(p.a)).toBeCloseTo(t0, 6);
     advance(QUIET_STEP_MS);
     expect(time(p.a) - t0).toBeCloseTo(QUIET_STEP_MS, 0);
   });
 
-  it('destroy: listeners off, the timer cleared, the stepped animations back on the browser\'s clock', () => {
+  it('destroy: listeners off, the timers cleared, the stepped animations back on the browser\'s clock', () => {
     noteFrameRate('asap', now);
     page = startQuietPage(window);
     const p = pulse();
