@@ -1,0 +1,1678 @@
+{
+ "series": "M42, stage 98: loaded clients against bare ones",
+ "made": "2026-12-07T15:09:39.917Z",
+ "rules": {
+  "firefox0": "rule W (first whole-window commit >= domOut + 3.6 ms)",
+  "tt++": "first commit after the send",
+  "mudlet": "first commit holding the text area (damage from 0,214; r9 F2)",
+  "cockpit": "first commit after the send: the text, with the panes idle (r10 F3)"
+ },
+ "comparisons": {
+  "tt++ loaded": "tt++ (M42 bare)",
+  "mudlet loaded": "mudlet m41 (M41 bare, no GMCP: the same picture; r10 F2)",
+  "cockpit": "tt++ (M42 bare)"
+ },
+ "notes": [
+  "cells 'mudlet *' are M42's bare Mudlet: with GMCP and no profile XML it installs Mudlet's default packages and draws another layout (text area 1275x587, the NOTE in every run): not the comparison (r10 F2)",
+  "cells 'mudlet m41 *' are M41's bare Mudlet (review/r8-final-numbers.json; m41-b-r2_r2_mudlet_c_mmapper corrected by r9 F2, page/facts-97.json): the comparison for loaded Mudlet and the main chart's Mudlet row",
+  "cockpit: measured in kitty (the owner runs alacritty) with its panes idle; the key -> wire step of a typed command (12-18 ms through its input pane) is not in these figures (r10 F3)"
+ ],
+ "verdictRule": "a loaded row differs from its bare row when the mean of the runs' medians (or slow tenths) differs by >= 1 ms and by more than either row's run spread (r9)",
+ "units": "ms after the server sends; median and slow tenth (p90) per run of 80 sends (the first dropped); package W and client CPU % during the sends",
+ "blocks": [
+  "m42-b-r1",
+  "m42-b-r2",
+  "m42-p-r1",
+  "m42-p-r2"
+ ],
+ "cells": {
+  "performance": {
+   "firefox0 u": {
+    "runs": 2,
+    "medians": [
+     6.26,
+     6.31
+    ],
+    "slowTenths": [
+     7.38,
+     7.1
+    ],
+    "packageW": [
+     5.21,
+     4.64
+    ],
+    "clientCpuPct": [
+     8.69,
+     8.07
+    ],
+    "median": 6.29,
+    "slowTenth": 7.24
+   },
+   "firefox0 c": {
+    "runs": 2,
+    "medians": [
+     6.08,
+     5.98
+    ],
+    "slowTenths": [
+     6.9,
+     6.85
+    ],
+    "packageW": [
+     6.69,
+     6.37
+    ],
+    "clientCpuPct": [
+     11,
+     10.51
+    ],
+    "median": 6.03,
+    "slowTenth": 6.88
+   },
+   "tt++ u": {
+    "runs": 2,
+    "medians": [
+     6.72,
+     6.04
+    ],
+    "slowTenths": [
+     11.14,
+     10.95
+    ],
+    "packageW": [
+     4.86,
+     3.77
+    ],
+    "clientCpuPct": [
+     0.48,
+     0.41
+    ],
+    "median": 6.38,
+    "slowTenth": 11.05
+   },
+   "tt++ c": {
+    "runs": 2,
+    "medians": [
+     6.81,
+     6.31
+    ],
+    "slowTenths": [
+     9.85,
+     9.8
+    ],
+    "packageW": [
+     5.4,
+     5.05
+    ],
+    "clientCpuPct": [
+     1.95,
+     2.08
+    ],
+    "median": 6.56,
+    "slowTenth": 9.82
+   },
+   "tt++ loaded u": {
+    "runs": 2,
+    "medians": [
+     6.8,
+     7.13
+    ],
+    "slowTenths": [
+     10.65,
+     10.62
+    ],
+    "packageW": [
+     3.79,
+     3.67
+    ],
+    "clientCpuPct": [
+     0.66,
+     0.68
+    ],
+    "median": 6.97,
+    "slowTenth": 10.64
+   },
+   "tt++ loaded c": {
+    "runs": 2,
+    "medians": [
+     6.89,
+     6.21
+    ],
+    "slowTenths": [
+     10.67,
+     9.23
+    ],
+    "packageW": [
+     5.45,
+     5.15
+    ],
+    "clientCpuPct": [
+     2.12,
+     2.09
+    ],
+    "median": 6.55,
+    "slowTenth": 9.95
+   },
+   "mudlet u": {
+    "runs": 2,
+    "medians": [
+     5.11,
+     5.01
+    ],
+    "slowTenths": [
+     5.91,
+     5.78
+    ],
+    "packageW": [
+     4.29,
+     3.69
+    ],
+    "clientCpuPct": [
+     1.34,
+     1.3
+    ],
+    "median": 5.06,
+    "slowTenth": 5.85
+   },
+   "mudlet c": {
+    "runs": 2,
+    "medians": [
+     4.53,
+     4.84
+    ],
+    "slowTenths": [
+     5.14,
+     5.24
+    ],
+    "packageW": [
+     4.39,
+     3.96
+    ],
+    "clientCpuPct": [
+     2.05,
+     1.85
+    ],
+    "median": 4.69,
+    "slowTenth": 5.19
+   },
+   "mudlet m41 u": {
+    "runs": 2,
+    "medians": [
+     4.45,
+     4.47
+    ],
+    "slowTenths": [
+     5.12,
+     5.07
+    ],
+    "packageW": [
+     3.71,
+     3.62
+    ],
+    "clientCpuPct": [
+     1.11,
+     1.11
+    ],
+    "median": 4.46,
+    "slowTenth": 5.1
+   },
+   "mudlet m41 c": {
+    "runs": 2,
+    "medians": [
+     3.75,
+     3.93
+    ],
+    "slowTenths": [
+     4.29,
+     4.34
+    ],
+    "packageW": [
+     3.99,
+     3.88
+    ],
+    "clientCpuPct": [
+     1.63,
+     1.68
+    ],
+    "median": 3.84,
+    "slowTenth": 4.31
+   },
+   "mudlet loaded u": {
+    "runs": 2,
+    "medians": [
+     4.13,
+     4.18
+    ],
+    "slowTenths": [
+     4.73,
+     5.02
+    ],
+    "packageW": [
+     4.01,
+     4.1
+    ],
+    "clientCpuPct": [
+     1.2,
+     1.16
+    ],
+    "median": 4.15,
+    "slowTenth": 4.88
+   },
+   "mudlet loaded c": {
+    "runs": 2,
+    "medians": [
+     3.62,
+     3.48
+    ],
+    "slowTenths": [
+     4.03,
+     4.02
+    ],
+    "packageW": [
+     4.15,
+     4
+    ],
+    "clientCpuPct": [
+     1.75,
+     1.76
+    ],
+    "median": 3.55,
+    "slowTenth": 4.03
+   },
+   "cockpit u": {
+    "runs": 2,
+    "medians": [
+     8.71,
+     8.27
+    ],
+    "slowTenths": [
+     13.19,
+     12.57
+    ],
+    "packageW": [
+     4.69,
+     4.63
+    ],
+    "clientCpuPct": [
+     2.47,
+     2.51
+    ],
+    "median": 8.49,
+    "slowTenth": 12.88
+   },
+   "cockpit c": {
+    "runs": 2,
+    "medians": [
+     7.63,
+     8.19
+    ],
+    "slowTenths": [
+     12.02,
+     12.01
+    ],
+    "packageW": [
+     6.59,
+     6.37
+    ],
+    "clientCpuPct": [
+     5.26,
+     5.26
+    ],
+    "median": 7.91,
+    "slowTenth": 12.02
+   }
+  },
+  "balanced": {
+   "firefox0 u": {
+    "runs": 2,
+    "medians": [
+     12.08,
+     12.4
+    ],
+    "slowTenths": [
+     14.38,
+     13.81
+    ],
+    "packageW": [
+     3.7,
+     3.78
+    ],
+    "clientCpuPct": [
+     11.99,
+     11.56
+    ],
+    "median": 12.24,
+    "slowTenth": 14.1
+   },
+   "firefox0 c": {
+    "runs": 2,
+    "medians": [
+     13.13,
+     13.29
+    ],
+    "slowTenths": [
+     16.56,
+     16.46
+    ],
+    "packageW": [
+     4.85,
+     4.78
+    ],
+    "clientCpuPct": [
+     15.66,
+     15.45
+    ],
+    "median": 13.21,
+    "slowTenth": 16.51
+   },
+   "tt++ u": {
+    "runs": 2,
+    "medians": [
+     8.22,
+     7.63
+    ],
+    "slowTenths": [
+     11.99,
+     12.31
+    ],
+    "packageW": [
+     2.58,
+     2.39
+    ],
+    "clientCpuPct": [
+     0.71,
+     0.74
+    ],
+    "median": 7.93,
+    "slowTenth": 12.15
+   },
+   "tt++ c": {
+    "runs": 2,
+    "medians": [
+     8.01,
+     7.53
+    ],
+    "slowTenths": [
+     13.06,
+     12.74
+    ],
+    "packageW": [
+     3.54,
+     3.73
+    ],
+    "clientCpuPct": [
+     3.49,
+     3.35
+    ],
+    "median": 7.77,
+    "slowTenth": 12.9
+   },
+   "tt++ loaded u": {
+    "runs": 2,
+    "medians": [
+     7.47,
+     8.64
+    ],
+    "slowTenths": [
+     12.2,
+     12.37
+    ],
+    "packageW": [
+     2.49,
+     2.51
+    ],
+    "clientCpuPct": [
+     1.37,
+     1.39
+    ],
+    "median": 8.06,
+    "slowTenth": 12.29
+   },
+   "tt++ loaded c": {
+    "runs": 2,
+    "medians": [
+     7.76,
+     7.79
+    ],
+    "slowTenths": [
+     12.49,
+     12.46
+    ],
+    "packageW": [
+     3.62,
+     3.61
+    ],
+    "clientCpuPct": [
+     4.11,
+     4.28
+    ],
+    "median": 7.78,
+    "slowTenth": 12.48
+   },
+   "mudlet u": {
+    "runs": 2,
+    "medians": [
+     10.56,
+     10.61
+    ],
+    "slowTenths": [
+     13.46,
+     13.94
+    ],
+    "packageW": [
+     2.84,
+     2.71
+    ],
+    "clientCpuPct": [
+     3.03,
+     3.08
+    ],
+    "median": 10.59,
+    "slowTenth": 13.7
+   },
+   "mudlet c": {
+    "runs": 2,
+    "medians": [
+     11.08,
+     11.22
+    ],
+    "slowTenths": [
+     13.5,
+     13.26
+    ],
+    "packageW": [
+     2.8,
+     2.77
+    ],
+    "clientCpuPct": [
+     4.76,
+     4.55
+    ],
+    "median": 11.15,
+    "slowTenth": 13.38
+   },
+   "mudlet m41 u": {
+    "runs": 2,
+    "medians": [
+     9.05,
+     8.6
+    ],
+    "slowTenths": [
+     11.29,
+     11.48
+    ],
+    "packageW": [
+     2.53,
+     2.83
+    ],
+    "clientCpuPct": [
+     2.58,
+     2.62
+    ],
+    "median": 8.82,
+    "slowTenth": 11.39
+   },
+   "mudlet m41 c": {
+    "runs": 2,
+    "medians": [
+     8.65,
+     9.16
+    ],
+    "slowTenths": [
+     11.46,
+     11.35
+    ],
+    "packageW": [
+     2.67,
+     2.64
+    ],
+    "clientCpuPct": [
+     4.2,
+     4.16
+    ],
+    "median": 8.91,
+    "slowTenth": 11.41
+   },
+   "mudlet loaded u": {
+    "runs": 2,
+    "medians": [
+     8.61,
+     9.08
+    ],
+    "slowTenths": [
+     11.88,
+     11.64
+    ],
+    "packageW": [
+     2.53,
+     2.6
+    ],
+    "clientCpuPct": [
+     2.55,
+     2.77
+    ],
+    "median": 8.84,
+    "slowTenth": 11.76
+   },
+   "mudlet loaded c": {
+    "runs": 2,
+    "medians": [
+     8.53,
+     8.7
+    ],
+    "slowTenths": [
+     11.84,
+     12.13
+    ],
+    "packageW": [
+     2.76,
+     2.88
+    ],
+    "clientCpuPct": [
+     4.31,
+     3.99
+    ],
+    "median": 8.61,
+    "slowTenth": 11.99
+   },
+   "cockpit u": {
+    "runs": 2,
+    "medians": [
+     12.21,
+     11.89
+    ],
+    "slowTenths": [
+     15.42,
+     15.66
+    ],
+    "packageW": [
+     2.98,
+     2.91
+    ],
+    "clientCpuPct": [
+     7.47,
+     7.44
+    ],
+    "median": 12.05,
+    "slowTenth": 15.54
+   },
+   "cockpit c": {
+    "runs": 2,
+    "medians": [
+     11.88,
+     11.73
+    ],
+    "slowTenths": [
+     16.69,
+     16.7
+    ],
+    "packageW": [
+     4.57,
+     4.37
+    ],
+    "clientCpuPct": [
+     11.41,
+     11.15
+    ],
+    "median": 11.81,
+    "slowTenth": 16.7
+   }
+  }
+ },
+ "verdicts": {
+  "performance": {
+   "tt++ loaded vs tt++ u": {
+    "median": false,
+    "slowTenth": false,
+    "deltaMedian": 0.59,
+    "deltaSlowTenth": -0.41
+   },
+   "tt++ loaded vs tt++ c": {
+    "median": false,
+    "slowTenth": false,
+    "deltaMedian": -0.01,
+    "deltaSlowTenth": 0.13
+   },
+   "mudlet loaded vs mudlet m41 u": {
+    "median": false,
+    "slowTenth": false,
+    "deltaMedian": -0.31,
+    "deltaSlowTenth": -0.22
+   },
+   "mudlet loaded vs mudlet m41 c": {
+    "median": false,
+    "slowTenth": false,
+    "deltaMedian": -0.29,
+    "deltaSlowTenth": -0.28
+   },
+   "cockpit vs tt++ u": {
+    "median": true,
+    "slowTenth": true,
+    "deltaMedian": 2.11,
+    "deltaSlowTenth": 1.83
+   },
+   "cockpit vs tt++ c": {
+    "median": true,
+    "slowTenth": true,
+    "deltaMedian": 1.35,
+    "deltaSlowTenth": 2.2
+   }
+  },
+  "balanced": {
+   "tt++ loaded vs tt++ u": {
+    "median": false,
+    "slowTenth": false,
+    "deltaMedian": 0.13,
+    "deltaSlowTenth": 0.14
+   },
+   "tt++ loaded vs tt++ c": {
+    "median": false,
+    "slowTenth": false,
+    "deltaMedian": 0.01,
+    "deltaSlowTenth": -0.42
+   },
+   "mudlet loaded vs mudlet m41 u": {
+    "median": false,
+    "slowTenth": false,
+    "deltaMedian": 0.02,
+    "deltaSlowTenth": 0.37
+   },
+   "mudlet loaded vs mudlet m41 c": {
+    "median": false,
+    "slowTenth": false,
+    "deltaMedian": -0.3,
+    "deltaSlowTenth": 0.58
+   },
+   "cockpit vs tt++ u": {
+    "median": true,
+    "slowTenth": true,
+    "deltaMedian": 4.12,
+    "deltaSlowTenth": 3.39
+   },
+   "cockpit vs tt++ c": {
+    "median": true,
+    "slowTenth": true,
+    "deltaMedian": 4.04,
+    "deltaSlowTenth": 3.8
+   }
+  }
+ },
+ "runs": [
+  {
+   "block": "m42-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m42-b-r1_r1_firefox0_c_off",
+   "start": "09:58:38",
+   "client": "firefox0",
+   "scene": "c",
+   "rule": "W",
+   "n": 77,
+   "median": 13.13,
+   "slowTenth": 16.56,
+   "packageW": 4.85,
+   "clientCpuPct": 15.66,
+   "mmapperCpuPct": null,
+   "picturesPerS": 33.77,
+   "keyToWire": 0.91,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m42-b-r1_r1_firefox0_u_off",
+   "start": "10:05:35",
+   "client": "firefox0",
+   "scene": "u",
+   "rule": "W",
+   "n": 77,
+   "median": 12.08,
+   "slowTenth": 14.38,
+   "packageW": 3.7,
+   "clientCpuPct": 11.99,
+   "mmapperCpuPct": null,
+   "picturesPerS": 27.99,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m42-b-r1_r1_kitty_c_cockpit",
+   "start": "09:56:03",
+   "client": "cockpit",
+   "scene": "c",
+   "rule": "first",
+   "n": 79,
+   "median": 11.88,
+   "slowTenth": 16.69,
+   "packageW": 4.57,
+   "clientCpuPct": 11.41,
+   "mmapperCpuPct": 1.56,
+   "picturesPerS": 9.88,
+   "keyToWire": 17.63,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m42-b-r1_r1_kitty_c_loaded",
+   "start": "10:00:50",
+   "client": "tt++ loaded",
+   "scene": "c",
+   "rule": "first",
+   "n": 79,
+   "median": 7.76,
+   "slowTenth": 12.49,
+   "packageW": 3.62,
+   "clientCpuPct": 4.11,
+   "mmapperCpuPct": 1.53,
+   "picturesPerS": 7.83,
+   "keyToWire": 6.79,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m42-b-r1_r1_kitty_c_mmapper",
+   "start": "10:07:51",
+   "client": "tt++",
+   "scene": "c",
+   "rule": "first",
+   "n": 79,
+   "median": 8.01,
+   "slowTenth": 13.06,
+   "packageW": 3.54,
+   "clientCpuPct": 3.49,
+   "mmapperCpuPct": 1.61,
+   "picturesPerS": 5.66,
+   "keyToWire": 7.5,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m42-b-r1_r1_kitty_u_cockpit",
+   "start": "10:03:05",
+   "client": "cockpit",
+   "scene": "u",
+   "rule": "first",
+   "n": 79,
+   "median": 12.21,
+   "slowTenth": 15.42,
+   "packageW": 2.98,
+   "clientCpuPct": 7.47,
+   "mmapperCpuPct": 0.9,
+   "picturesPerS": 4.48,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m42-b-r1_r1_kitty_u_loaded",
+   "start": "10:02:01",
+   "client": "tt++ loaded",
+   "scene": "u",
+   "rule": "first",
+   "n": 79,
+   "median": 7.47,
+   "slowTenth": 12.2,
+   "packageW": 2.49,
+   "clientCpuPct": 1.37,
+   "mmapperCpuPct": 0.79,
+   "picturesPerS": 4.38,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m42-b-r1_r1_kitty_u_mmapper",
+   "start": "09:59:45",
+   "client": "tt++",
+   "scene": "u",
+   "rule": "first",
+   "n": 79,
+   "median": 8.22,
+   "slowTenth": 11.99,
+   "packageW": 2.58,
+   "clientCpuPct": 0.71,
+   "mmapperCpuPct": 0.81,
+   "picturesPerS": 2.17,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m42-b-r1_r1_mudlet_c_loaded",
+   "start": "10:04:20",
+   "client": "mudlet loaded",
+   "scene": "c",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 8.53,
+   "slowTenth": 11.84,
+   "packageW": 2.76,
+   "clientCpuPct": 4.31,
+   "mmapperCpuPct": 0.9,
+   "picturesPerS": 8.06,
+   "keyToWire": 5.92,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m42-b-r1_r1_mudlet_c_mmapper",
+   "start": "09:54:46",
+   "client": "mudlet",
+   "scene": "c",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 11.08,
+   "slowTenth": 13.5,
+   "packageW": 2.8,
+   "clientCpuPct": 4.76,
+   "mmapperCpuPct": 0.9,
+   "picturesPerS": 9.87,
+   "keyToWire": 5.67,
+   "invalid": [],
+   "notes": [
+    "NOTE: Mudlet's text area is not [0, 214, 1712, 811] (its window did not fill the Xwayland?)"
+   ]
+  },
+  {
+   "block": "m42-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m42-b-r1_r1_mudlet_u_loaded",
+   "start": "10:06:37",
+   "client": "mudlet loaded",
+   "scene": "u",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 8.61,
+   "slowTenth": 11.88,
+   "packageW": 2.53,
+   "clientCpuPct": 2.55,
+   "mmapperCpuPct": 0.87,
+   "picturesPerS": 4.29,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r1",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m42-b-r1_r1_mudlet_u_mmapper",
+   "start": "09:57:25",
+   "client": "mudlet",
+   "scene": "u",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 10.56,
+   "slowTenth": 13.46,
+   "packageW": 2.84,
+   "clientCpuPct": 3.03,
+   "mmapperCpuPct": 0.87,
+   "picturesPerS": 6.28,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [
+    "NOTE: Mudlet's text area is not [0, 214, 1712, 811] (its window did not fill the Xwayland?)"
+   ]
+  },
+  {
+   "block": "m42-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m42-b-r2_r2_firefox0_c_off",
+   "start": "10:19:00",
+   "client": "firefox0",
+   "scene": "c",
+   "rule": "W",
+   "n": 77,
+   "median": 13.29,
+   "slowTenth": 16.46,
+   "packageW": 4.78,
+   "clientCpuPct": 15.45,
+   "mmapperCpuPct": null,
+   "picturesPerS": 33.48,
+   "keyToWire": 0.88,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m42-b-r2_r2_firefox0_u_off",
+   "start": "10:12:06",
+   "client": "firefox0",
+   "scene": "u",
+   "rule": "W",
+   "n": 77,
+   "median": 12.4,
+   "slowTenth": 13.81,
+   "packageW": 3.78,
+   "clientCpuPct": 11.56,
+   "mmapperCpuPct": null,
+   "picturesPerS": 15.9,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m42-b-r2_r2_kitty_c_cockpit",
+   "start": "10:21:22",
+   "client": "cockpit",
+   "scene": "c",
+   "rule": "first",
+   "n": 79,
+   "median": 11.73,
+   "slowTenth": 16.7,
+   "packageW": 4.37,
+   "clientCpuPct": 11.15,
+   "mmapperCpuPct": 1.53,
+   "picturesPerS": 9.88,
+   "keyToWire": 16.53,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m42-b-r2_r2_kitty_c_loaded",
+   "start": "10:16:46",
+   "client": "tt++ loaded",
+   "scene": "c",
+   "rule": "first",
+   "n": 79,
+   "median": 7.79,
+   "slowTenth": 12.46,
+   "packageW": 3.61,
+   "clientCpuPct": 4.28,
+   "mmapperCpuPct": 1.63,
+   "picturesPerS": 7.77,
+   "keyToWire": 7.59,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m42-b-r2_r2_kitty_c_mmapper",
+   "start": "10:09:44",
+   "client": "tt++",
+   "scene": "c",
+   "rule": "first",
+   "n": 79,
+   "median": 7.53,
+   "slowTenth": 12.74,
+   "packageW": 3.73,
+   "clientCpuPct": 3.35,
+   "mmapperCpuPct": 1.6,
+   "picturesPerS": 6.01,
+   "keyToWire": 7.15,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m42-b-r2_r2_kitty_u_cockpit",
+   "start": "10:14:26",
+   "client": "cockpit",
+   "scene": "u",
+   "rule": "first",
+   "n": 79,
+   "median": 11.89,
+   "slowTenth": 15.66,
+   "packageW": 2.91,
+   "clientCpuPct": 7.44,
+   "mmapperCpuPct": 0.81,
+   "picturesPerS": 4.33,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m42-b-r2_r2_kitty_u_loaded",
+   "start": "10:15:42",
+   "client": "tt++ loaded",
+   "scene": "u",
+   "rule": "first",
+   "n": 79,
+   "median": 8.64,
+   "slowTenth": 12.37,
+   "packageW": 2.51,
+   "clientCpuPct": 1.39,
+   "mmapperCpuPct": 0.85,
+   "picturesPerS": 4.37,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m42-b-r2_r2_kitty_u_mmapper",
+   "start": "10:17:55",
+   "client": "tt++",
+   "scene": "u",
+   "rule": "first",
+   "n": 79,
+   "median": 7.63,
+   "slowTenth": 12.31,
+   "packageW": 2.39,
+   "clientCpuPct": 0.74,
+   "mmapperCpuPct": 0.82,
+   "picturesPerS": 2.19,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m42-b-r2_r2_mudlet_c_loaded",
+   "start": "10:13:07",
+   "client": "mudlet loaded",
+   "scene": "c",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 8.7,
+   "slowTenth": 12.13,
+   "packageW": 2.88,
+   "clientCpuPct": 3.99,
+   "mmapperCpuPct": 0.88,
+   "picturesPerS": 7.62,
+   "keyToWire": 6.02,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m42-b-r2_r2_mudlet_c_mmapper",
+   "start": "10:22:44",
+   "client": "mudlet",
+   "scene": "c",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 11.22,
+   "slowTenth": 13.26,
+   "packageW": 2.77,
+   "clientCpuPct": 4.55,
+   "mmapperCpuPct": 0.92,
+   "picturesPerS": 9.6,
+   "keyToWire": 5.67,
+   "invalid": [],
+   "notes": [
+    "NOTE: Mudlet's text area is not [0, 214, 1712, 811] (its window did not fill the Xwayland?)"
+   ]
+  },
+  {
+   "block": "m42-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m42-b-r2_r2_mudlet_u_loaded",
+   "start": "10:10:55",
+   "client": "mudlet loaded",
+   "scene": "u",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 9.08,
+   "slowTenth": 11.64,
+   "packageW": 2.6,
+   "clientCpuPct": 2.77,
+   "mmapperCpuPct": 0.98,
+   "picturesPerS": 4.42,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-b-r2",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m42-b-r2_r2_mudlet_u_mmapper",
+   "start": "10:20:07",
+   "client": "mudlet",
+   "scene": "u",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 10.61,
+   "slowTenth": 13.94,
+   "packageW": 2.71,
+   "clientCpuPct": 3.08,
+   "mmapperCpuPct": 0.85,
+   "picturesPerS": 6.24,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [
+    "NOTE: Mudlet's text area is not [0, 214, 1712, 811] (its window did not fill the Xwayland?)"
+   ]
+  },
+  {
+   "block": "m42-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m42-p-r1_r1_firefox0_c_off",
+   "start": "09:45:34",
+   "client": "firefox0",
+   "scene": "c",
+   "rule": "W",
+   "n": 77,
+   "median": 6.08,
+   "slowTenth": 6.9,
+   "packageW": 6.69,
+   "clientCpuPct": 11,
+   "mmapperCpuPct": null,
+   "picturesPerS": 36.14,
+   "keyToWire": 0.77,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m42-p-r1_r1_firefox0_u_off",
+   "start": "09:40:59",
+   "client": "firefox0",
+   "scene": "u",
+   "rule": "W",
+   "n": 77,
+   "median": 6.26,
+   "slowTenth": 7.38,
+   "packageW": 5.21,
+   "clientCpuPct": 8.69,
+   "mmapperCpuPct": null,
+   "picturesPerS": 31.71,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m42-p-r1_r1_kitty_c_cockpit",
+   "start": "09:46:40",
+   "client": "cockpit",
+   "scene": "c",
+   "rule": "first",
+   "n": 79,
+   "median": 7.63,
+   "slowTenth": 12.02,
+   "packageW": 6.59,
+   "clientCpuPct": 5.26,
+   "mmapperCpuPct": 0.65,
+   "picturesPerS": 9.71,
+   "keyToWire": 12.44,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m42-p-r1_r1_kitty_c_loaded",
+   "start": "09:48:01",
+   "client": "tt++ loaded",
+   "scene": "c",
+   "rule": "first",
+   "n": 79,
+   "median": 6.89,
+   "slowTenth": 10.67,
+   "packageW": 5.45,
+   "clientCpuPct": 2.12,
+   "mmapperCpuPct": 0.64,
+   "picturesPerS": 7.49,
+   "keyToWire": 4.31,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m42-p-r1_r1_kitty_c_mmapper",
+   "start": "09:49:11",
+   "client": "tt++",
+   "scene": "c",
+   "rule": "first",
+   "n": 79,
+   "median": 6.81,
+   "slowTenth": 9.85,
+   "packageW": 5.4,
+   "clientCpuPct": 1.95,
+   "mmapperCpuPct": 0.62,
+   "picturesPerS": 6.12,
+   "keyToWire": 6.21,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m42-p-r1_r1_kitty_u_cockpit",
+   "start": "09:50:19",
+   "client": "cockpit",
+   "scene": "u",
+   "rule": "first",
+   "n": 79,
+   "median": 8.71,
+   "slowTenth": 13.19,
+   "packageW": 4.69,
+   "clientCpuPct": 2.47,
+   "mmapperCpuPct": 0.28,
+   "picturesPerS": 3.68,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m42-p-r1_r1_kitty_u_loaded",
+   "start": "09:43:15",
+   "client": "tt++ loaded",
+   "scene": "u",
+   "rule": "first",
+   "n": 79,
+   "median": 6.8,
+   "slowTenth": 10.65,
+   "packageW": 3.79,
+   "clientCpuPct": 0.66,
+   "mmapperCpuPct": 0.3,
+   "picturesPerS": 3.98,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m42-p-r1_r1_kitty_u_mmapper",
+   "start": "09:39:53",
+   "client": "tt++",
+   "scene": "u",
+   "rule": "first",
+   "n": 79,
+   "median": 6.72,
+   "slowTenth": 11.14,
+   "packageW": 4.86,
+   "clientCpuPct": 0.48,
+   "mmapperCpuPct": 0.29,
+   "picturesPerS": 2.14,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m42-p-r1_r1_mudlet_c_loaded",
+   "start": "09:52:45",
+   "client": "mudlet loaded",
+   "scene": "c",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 3.62,
+   "slowTenth": 4.03,
+   "packageW": 4.15,
+   "clientCpuPct": 1.75,
+   "mmapperCpuPct": 0.33,
+   "picturesPerS": 7.96,
+   "keyToWire": 2.82,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m42-p-r1_r1_mudlet_c_mmapper",
+   "start": "09:44:19",
+   "client": "mudlet",
+   "scene": "c",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 4.53,
+   "slowTenth": 5.14,
+   "packageW": 4.39,
+   "clientCpuPct": 2.05,
+   "mmapperCpuPct": 0.33,
+   "picturesPerS": 9.99,
+   "keyToWire": 2.39,
+   "invalid": [],
+   "notes": [
+    "NOTE: Mudlet's text area is not [0, 214, 1712, 811] (its window did not fill the Xwayland?)"
+   ]
+  },
+  {
+   "block": "m42-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m42-p-r1_r1_mudlet_u_loaded",
+   "start": "09:51:33",
+   "client": "mudlet loaded",
+   "scene": "u",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 4.13,
+   "slowTenth": 4.73,
+   "packageW": 4.01,
+   "clientCpuPct": 1.2,
+   "mmapperCpuPct": 0.31,
+   "picturesPerS": 4.2,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r1",
+   "profile": "performance",
+   "round": 1,
+   "name": "m42-p-r1_r1_mudlet_u_mmapper",
+   "start": "09:42:01",
+   "client": "mudlet",
+   "scene": "u",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 5.11,
+   "slowTenth": 5.91,
+   "packageW": 4.29,
+   "clientCpuPct": 1.34,
+   "mmapperCpuPct": 0.33,
+   "picturesPerS": 6.39,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [
+    "NOTE: Mudlet's text area is not [0, 214, 1712, 811] (its window did not fill the Xwayland?)"
+   ]
+  },
+  {
+   "block": "m42-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m42-p-r2_r2_firefox0_c_off",
+   "start": "10:32:06",
+   "client": "firefox0",
+   "scene": "c",
+   "rule": "W",
+   "n": 77,
+   "median": 5.98,
+   "slowTenth": 6.85,
+   "packageW": 6.37,
+   "clientCpuPct": 10.51,
+   "mmapperCpuPct": null,
+   "picturesPerS": 30.82,
+   "keyToWire": 0.75,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m42-p-r2_r2_firefox0_u_off",
+   "start": "10:36:49",
+   "client": "firefox0",
+   "scene": "u",
+   "rule": "W",
+   "n": 77,
+   "median": 6.31,
+   "slowTenth": 7.1,
+   "packageW": 4.64,
+   "clientCpuPct": 8.07,
+   "mmapperCpuPct": null,
+   "picturesPerS": 15.31,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m42-p-r2_r2_kitty_c_cockpit",
+   "start": "10:30:46",
+   "client": "cockpit",
+   "scene": "c",
+   "rule": "first",
+   "n": 79,
+   "median": 8.19,
+   "slowTenth": 12.01,
+   "packageW": 6.37,
+   "clientCpuPct": 5.26,
+   "mmapperCpuPct": 0.66,
+   "picturesPerS": 10.05,
+   "keyToWire": 13.18,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m42-p-r2_r2_kitty_c_loaded",
+   "start": "10:29:37",
+   "client": "tt++ loaded",
+   "scene": "c",
+   "rule": "first",
+   "n": 79,
+   "median": 6.21,
+   "slowTenth": 9.23,
+   "packageW": 5.15,
+   "clientCpuPct": 2.09,
+   "mmapperCpuPct": 0.63,
+   "picturesPerS": 7.43,
+   "keyToWire": 6.26,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m42-p-r2_r2_kitty_c_mmapper",
+   "start": "10:28:28",
+   "client": "tt++",
+   "scene": "c",
+   "rule": "first",
+   "n": 79,
+   "median": 6.31,
+   "slowTenth": 9.8,
+   "packageW": 5.05,
+   "clientCpuPct": 2.08,
+   "mmapperCpuPct": 0.65,
+   "picturesPerS": 6.07,
+   "keyToWire": 5.86,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m42-p-r2_r2_kitty_u_cockpit",
+   "start": "10:27:15",
+   "client": "cockpit",
+   "scene": "u",
+   "rule": "first",
+   "n": 79,
+   "median": 8.27,
+   "slowTenth": 12.57,
+   "packageW": 4.63,
+   "clientCpuPct": 2.51,
+   "mmapperCpuPct": 0.34,
+   "picturesPerS": 4.08,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m42-p-r2_r2_kitty_u_loaded",
+   "start": "10:34:31",
+   "client": "tt++ loaded",
+   "scene": "u",
+   "rule": "first",
+   "n": 79,
+   "median": 7.13,
+   "slowTenth": 10.62,
+   "packageW": 3.67,
+   "clientCpuPct": 0.68,
+   "mmapperCpuPct": 0.33,
+   "picturesPerS": 3.93,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m42-p-r2_r2_kitty_u_mmapper",
+   "start": "10:37:51",
+   "client": "tt++",
+   "scene": "u",
+   "rule": "first",
+   "n": 79,
+   "median": 6.04,
+   "slowTenth": 10.95,
+   "packageW": 3.77,
+   "clientCpuPct": 0.41,
+   "mmapperCpuPct": 0.3,
+   "picturesPerS": 2.21,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m42-p-r2_r2_mudlet_c_loaded",
+   "start": "10:24:46",
+   "client": "mudlet loaded",
+   "scene": "c",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 3.48,
+   "slowTenth": 4.02,
+   "packageW": 4,
+   "clientCpuPct": 1.76,
+   "mmapperCpuPct": 0.35,
+   "picturesPerS": 7.82,
+   "keyToWire": 2.79,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m42-p-r2_r2_mudlet_c_mmapper",
+   "start": "10:33:12",
+   "client": "mudlet",
+   "scene": "c",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 4.84,
+   "slowTenth": 5.24,
+   "packageW": 3.96,
+   "clientCpuPct": 1.85,
+   "mmapperCpuPct": 0.33,
+   "picturesPerS": 9.46,
+   "keyToWire": 2.48,
+   "invalid": [],
+   "notes": [
+    "NOTE: Mudlet's text area is not [0, 214, 1712, 811] (its window did not fill the Xwayland?)"
+   ]
+  },
+  {
+   "block": "m42-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m42-p-r2_r2_mudlet_u_loaded",
+   "start": "10:26:04",
+   "client": "mudlet loaded",
+   "scene": "u",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 4.18,
+   "slowTenth": 5.02,
+   "packageW": 4.1,
+   "clientCpuPct": 1.16,
+   "mmapperCpuPct": 0.33,
+   "picturesPerS": 4.2,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": []
+  },
+  {
+   "block": "m42-p-r2",
+   "profile": "performance",
+   "round": 2,
+   "name": "m42-p-r2_r2_mudlet_u_mmapper",
+   "start": "10:35:35",
+   "client": "mudlet",
+   "scene": "u",
+   "rule": "text area (0,214)",
+   "n": 79,
+   "median": 5.01,
+   "slowTenth": 5.78,
+   "packageW": 3.69,
+   "clientCpuPct": 1.3,
+   "mmapperCpuPct": 0.32,
+   "picturesPerS": 6.29,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [
+    "NOTE: Mudlet's text area is not [0, 214, 1712, 811] (its window did not fill the Xwayland?)"
+   ]
+  }
+ ]
+}
