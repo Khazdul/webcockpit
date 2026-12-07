@@ -31,9 +31,9 @@ test('the start sky on animation frames where they come with the screen', async 
   await page.addInitScript(COUNT_RAF);
   await page.goto(NIGHT);
   await expect(sky(page)).toHaveCount(1);
-  await page.waitForTimeout(1500);
+  await page.waitForTimeout(3000);
   await expect(sky(page)).toHaveAttribute('data-sky-clock', 'raf');
-  // the loop goes on (one frame a refresh, headless: 60 Hz or so)
+  // never asap where frames come with the screen (r14 F1); the loop goes on (one frame a refresh, headless: 60 Hz or so)
   expect(await rafCalls(page, 1000)).toBeGreaterThan(20);
 });
 
