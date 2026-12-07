@@ -304,7 +304,7 @@ function chartNotes(p) {
   const balBest = [M('bal.ffi.off.u').median, M('bal.ffi.off.c').median], balTt = [M('bal.tt.mm.u').median, M('bal.tt.mm.c').median];
   const notes = [
     `¹ Instant paint: layout.frame_rate = 0 in Firefox's about:config. Firefox then shows a new picture as soon as it is ready instead of waiting for the screen's next refresh.`,
-    `² Weather on: the slowest of three common skies (a still day, a night, a cloudy day) for that row, to stay on the safe side.`,
+    `² Weather on: the slowest of three common skies (a still day, a night, a cloudy day) for that row, to stay on the safe side.${['u', 'c'].some((sc) => verdict(`${p}.cr.on.${sc}`, `${p}.cr.off.${sc}`).v === 'ahead') ? ' Chromium read a little faster with the weather on than off; we do not count that as a gain.' : ''}`,
   ];
   if (p === 'perf') notes.push(`Power: every client ran on the laptop's performance power profile. On its default balanced profile every client is slower: ${PRODUCT} at its best ${whole(lohi(balBest), '–')} ms, tt++ through MMapper ${whole(lohi(balTt), '–')} ms.`);
   else notes.push(`Power: every client ran on the laptop's default balanced power profile.`);
@@ -404,19 +404,34 @@ ${rows.map(([n, id]) => `<tr><th scope="row">${n}</th><td>${cell2(`${p}.${id}.u`
 // The short answer is built from the verdicts: what it says depends on where the figures fall.
 const vsT = (k) => verdict(k, `perf.tt.mm.${k.slice(-1)}`).v;
 const vsM = (k) => verdict(k, `perf.mud.mm.${k.slice(-1)}`).v;
-const bestOK = ['u', 'c'].every((sc) => AL.includes(vsT(`perf.ffi.off.${sc}`)) && AL.includes(vsM(`perf.ffi.off.${sc}`)));
-const wxOK = ['u', 'c'].every((sc) => AL.includes(vsT(`perf.ffi.on.${sc}`)) && AL.includes(vsM(`perf.ffi.on.${sc}`)));
-const anyAhead = ['u', 'c'].some((sc) => vsT(`perf.ffi.off.${sc}`) === 'ahead');
-const headline = bestOK
-  ? `<strong>Yes, it can be as fast as tt++ and Mudlet${anyAhead ? ', and in places faster' : ''}</strong>, under two conditions: Firefox with <a href="#instant">${INSTANT}</a> (one setting), and a laptop on its <a href="#power">performance power profile</a>.`
-  : `<strong>Close, but not level.</strong> Even at its best, in Firefox with <a href="#instant">${INSTANT}</a> on the performance power profile, ${PRODUCT} is behind tt++ or Mudlet in some of what we measured (below).`;
+// tt++ through MMapper is the reference (the community's quickest client); Mudlet is said on its own lines.
+const ttOK = ['u', 'c'].every((sc) => AL.includes(vsT(`perf.ffi.off.${sc}`)));
+const mudOK = ['u', 'c'].every((sc) => AL.includes(vsM(`perf.ffi.off.${sc}`)));
+const wxOK = ['u', 'c'].every((sc) => AL.includes(vsT(`perf.ffi.on.${sc}`)));
+const bestOK = ttOK && mudOK;
+const ttV = ['u', 'c'].map((sc) => vsT(`perf.ffi.off.${sc}`));
+const anyAhead = ttV.includes('ahead');
+const ttWords = ttV.every((v) => v === 'ahead') ? 'ahead of' : ttV.every((v) => v === 'level') ? 'level with' : 'level with or ahead of';
+// Mudlet (stage 97 M41: under method review r9). Everything the page says of Mudlet against MUME Cockpit at its best
+// is chosen here from the verdicts, so a changed reading changes these words and nothing else.
+const perfRows = ROWS.map((r) => r.id);
+const mudFastest = ['u', 'c'].every((sc) => perfRows.every((id) => id === 'mud.mm' || M(`perf.mud.mm.${sc}`).median < M(`perf.${id}.${sc}`).median));
+const MUD = {
+  head: mudOK ? 'and Mudlet' : '',
+  but: mudOK ? '' : `; not as fast as Mudlet`,
+  says: mudOK ? '' : ` Mudlet through MMapper was ${mudFastest ? 'the fastest client of all' : 'faster'}.`,
+  line: mudOK ? '' : `<li><strong>Mudlet through MMapper</strong> was ${mudFastest ? 'the fastest client we measured' : 'faster than ' + PRODUCT} on the performance profile: ${typ('perf.mud.mm.u')} ms for text the game sends by itself and ${typ('perf.mud.mm.c')} for the reply to your command. Against ${PRODUCT} at its best, ${versus('Mudlet', 'perf.mud.mm.u', PRODUCT, 'perf.ffi.off.u')} for text on its own, and ${versus('Mudlet', 'perf.mud.mm.c', PRODUCT, 'perf.ffi.off.c')} for your command. On the balanced profile, for text on its own, ${versus('Mudlet', 'bal.mud.mm.u', 'tt++', 'bal.tt.mm.u')}.</li>`,
+};
+const headline = ttOK
+  ? `<strong>As fast as tt++${anyAhead ? ', in places faster' : ''}${MUD.but}.</strong> That takes two things: Firefox with <a href="#instant">${INSTANT}</a> (one setting), and a laptop on its <a href="#power">performance power profile</a>. There ${PRODUCT} was ${ttWords} tt++ through MMapper.${MUD.says}`
+  : `<strong>Close, but not level.</strong> Even at its best, in Firefox with <a href="#instant">${INSTANT}</a> on the performance power profile, ${PRODUCT} is behind tt++ in some of what we measured (below).${MUD.says}`;
 const sceneWords = { u: 'text the game sends by itself', c: 'the reply to your own command' };
-const bestLine = (where) => ['u', 'c'].map((sc) => `for ${sceneWords[sc]} ${typ(`perf.ffi.${where}.${sc}`)} ms typical against tt++&#8217;s ${typ(`perf.tt.mm.${sc}`)} and Mudlet&#8217;s ${typ(`perf.mud.mm.${sc}`)} (${versus(PRODUCT, `perf.ffi.${where}.${sc}`, 'tt++', `perf.tt.mm.${sc}`)})`).join('; ');
+const bestLine = (where) => ['u', 'c'].map((sc) => `for ${sceneWords[sc]} ${typ(`perf.ffi.${where}.${sc}`)} ms typical against tt++&#8217;s ${typ(`perf.tt.mm.${sc}`)} (${versus(PRODUCT, `perf.ffi.${where}.${sc}`, 'tt++', `perf.tt.mm.${sc}`)}); its slowest tenth ${p90(`perf.ffi.${where}.${sc}`)} ms against ${p90(`perf.tt.mm.${sc}`)}`).join('; ');
 
-const says1 = `${PRODUCT} in Firefox with ${INSTANT} sits among the desktop clients; Firefox as installed and Chromium are slower, most of all for the reply to your own command.`;
+const says1 = `${ttOK ? `${PRODUCT} in Firefox with ${INSTANT} is ${ttWords} tt++ through MMapper${wxOK ? ', with the weather off and on' : ''}.` : `${PRODUCT} at its best is close to tt++ through MMapper, not level.`}${MUD.says} Firefox as installed and Chromium are slower, most of all for the reply to your own command.`;
 assume('chart 1: Firefox as installed is slower for the reply to your own command', 'perf.ff.off.c', 'perf.ffi.off.c', ['behind']);
 assume('chart 1: Chromium is slower for the reply to your own command', 'perf.cr.off.c', 'perf.ffi.off.c', ['behind']);
-if (!bestOK) problems.push('chart 1\'s caption says Firefox with instant paint "sits among the desktop clients": the verdicts say otherwise; rewrite it');
+if (!mudOK) for (const sc of ['u', 'c']) assume('Mudlet is faster than MUME Cockpit at its best', `perf.mud.mm.${sc}`, `perf.ffi.off.${sc}`, ['ahead']);
 
 // What the performance profile gains, balanced minus performance, typical reply, ms.
 const gainOf = (k) => M(`bal.${k}`).median - M(`perf.${k}`).median;
@@ -430,13 +445,14 @@ const wxLine = `<li><strong>With the weather effects on</strong> (the slowest of
 
 const answer = `<section class="answer" aria-label="The short answer">
 <p><strong>Is a browser client fast enough?</strong> ${headline}</p>
-<p><strong>${bestOK ? 'Where it is as fast' : 'At its best'}.</strong></p>
+<p><strong>${ttOK ? 'Where it is as fast as tt++' : 'At its best'}.</strong></p>
 <ul>
 <li><strong>At its best</strong> (Firefox with ${INSTANT}, the weather effects off): ${bestLine('off')}.</li>
 ${wxOK ? wxLine : ''}
 </ul>
 <p><strong>Where it is not.</strong></p>
 <ul>
+${MUD.line}
 ${wxOK ? '' : wxLine}
 ${notLine.join('\n')}
 </ul>
@@ -444,12 +460,15 @@ ${notLine.join('\n')}
 </section>`;
 
 // Firefox with instant paint: what it costs in power, from the series (performance, text on its own).
-const instantW = `${watts('perf.ffi.off.u')} W against ${watts('perf.ff.off.u')} W as installed with the weather off, and ${watts('perf.ffi.on.u')} W against ${watts('perf.ff.on.u')} W with the weather on`;
-const quietNote = F('quiet.fixed') ? '' : ` One thing on the page still keeps it drawing all the time: a spell timer pulsing in its last seconds, or a group-mate&#8217;s bars sliding in a fight. Then the processor drew ${aboutFact('quiet.pulse.W')} W instead of ${aboutFact('quiet.still.W')} on our laptop, as long as it lasted.`;
+// The same sky on both sides: the slowest sky of instant paint's row, text on its own.
+const wxSky = M('perf.ffi.on.u').sky;
+const instantW = `${watts('perf.ffi.off.u')} W against ${watts('perf.ff.off.u')} W as installed with the weather off, and ${watts(`perf.ffi.${wxSky}.u`)} W against ${watts(`perf.ff.${wxSky}.u`)} W ${{ day: 'on a still day', night: 'at night', cloudy: 'on a cloudy day' }[wxSky]}`;
+for (const [a, b] of [['perf.ffi.off.u', 'perf.ff.off.u'], [`perf.ffi.${wxSky}.u`, `perf.ff.${wxSky}.u`]]) if (meanOf(M(a).packageW) - meanOf(M(b).packageW) > 1.5) problems.push(`the prose says instant paint drew about as much as Firefox as installed: ${a} against ${b} no longer so`);
+const quietNote = F('quiet.fixed') ? '' : ` Two things on the page can keep it drawing all the time: a spell timer pulsing in its last seconds, and a group-mate&#8217;s bars sliding in a fight. While either lasts, the processor drew ${aboutFact('quiet.pulse.W')} W instead of ${aboutFact('quiet.still.W')} on our laptop. We know of both and are looking at a fix that does not change what you see.`;
 
 const weatherSection = (() => {
   const off = (w, sc) => `perf.${w}.off.${sc}`, on = (w, sc) => `perf.${w}.on.${sc}`;
-  const cost = (a, b) => { const { v, diff } = verdict(a, b); return `<span data-ref="cmp:${a}|${b}:median" data-verdict="${v}">${v === 'level' ? 'no difference we could measure' : `about ${gapWords(diff)} ms ${v === 'behind' ? 'later' : 'sooner'}`}</span>`; };
+  const cost = (a, b) => { const { v, diff } = verdict(a, b); return `<span data-ref="cmp:${a}|${b}:median" data-verdict="${v}">${v === 'behind' ? `about ${gapWords(diff)} ms later` : v === 'level' ? 'no difference we could measure' : 'no later; it read a little sooner, which we do not count as a gain'}</span>`; };
   const item = (w, name) => `<li><strong>${name}:</strong> with the slowest sky, text on its own ${typ(on(w, 'u'))} ms against ${typ(off(w, 'u'))} with the weather off (${cost(on(w, 'u'), off(w, 'u'))}); the reply to your command ${typ(on(w, 'c'))} against ${typ(off(w, 'c'))} (${cost(on(w, 'c'), off(w, 'c'))}). The processor drew ${watts(on(w, 'u'))} W against ${watts(off(w, 'u'))} W.</li>`;
   return `<h2 id="weather">The weather and the balloons</h2>
 <p>The weather effects are on when you first open ${PRODUCT}. We ran three common skies: a still day, a night and a cloudy day. The chart&#8217;s &#8220;weather on&#8221; is the slowest of the three for each row; the tables have each sky.</p>
@@ -607,7 +626,7 @@ ${answer}
 <p>It is easy to try and takes a minute to undo. Three things to know first:</p>
 <ul>
 <li><strong>It applies to every site in that Firefox</strong>, not only to ${PRODUCT}. We have not measured what it does to other pages or to video. A Firefox profile only for playing keeps it away from them (steps below).</li>
-<li><strong>It costs power while something on the page moves</strong>, because Firefox then draws as often as it can. While text came the processor drew ${instantW}.${quietNote}</li>
+<li><strong>It can cost power while something on the page moves</strong>, because Firefox then draws as often as it can. In our series it drew about as much as Firefox as installed while text came: ${instantW}.${quietNote}</li>
 <li><strong>Mozilla made it for their own speed tests</strong> and does not support it for daily use. We tested it on Linux only.</li>
 </ul>
 <ol class="steps">
@@ -699,14 +718,14 @@ function wxCost() {
   };
   return `With the slowest of the skies we ran, the weather effects cost Firefox with instant paint ${one('ffi')}, Firefox as installed ${one('ff')} and Chromium ${one('cr')}.`;
 }
-const aboutHead = bestOK
-  ? `On a laptop on its performance power profile, ${PRODUCT} in Firefox with instant paint shows the game's text as fast as tt++ and Mudlet through MMapper${anyAhead ? ', and in places faster' : ''}: about ${w0('perf.ffi.off.u')} ms for text the game sends by itself and ${w0('perf.ffi.off.c')} for the reply to your own command, against ${w0('perf.tt.mm.u')} and ${w0('perf.tt.mm.c')} in tt++.`
-  : `On a laptop on its performance power profile, ${PRODUCT} in Firefox with instant paint is close to tt++ and Mudlet through MMapper, but not level: about ${w0('perf.ffi.off.u')} ms for text the game sends by itself and ${w0('perf.ffi.off.c')} for the reply to your own command, against ${w0('perf.tt.mm.u')} and ${w0('perf.tt.mm.c')} in tt++.`;
+const aboutHead = ttOK
+  ? `On a laptop on its performance power profile, ${PRODUCT} in Firefox with instant paint shows the game's text as fast as tt++ through MMapper${anyAhead ? ', in places faster' : ''}${mudOK ? ', and as fast as Mudlet' : ''}: about ${w0('perf.ffi.off.u')} ms for text the game sends by itself and ${w0('perf.ffi.off.c')} for the reply to your own command, against ${w0('perf.tt.mm.u')} and ${w0('perf.tt.mm.c')} in tt++.${mudOK ? '' : ` Mudlet through MMapper was ${mudFastest ? 'the fastest of all' : 'faster'}, about ${w0('perf.mud.mm.u')} and ${w0('perf.mud.mm.c')} ms.`}`
+  : `On a laptop on its performance power profile, ${PRODUCT} in Firefox with instant paint is close to tt++ through MMapper, but not level: about ${w0('perf.ffi.off.u')} ms for text the game sends by itself and ${w0('perf.ffi.off.c')} for the reply to your own command, against ${w0('perf.tt.mm.u')} and ${w0('perf.tt.mm.c')} in tt++ and ${w0('perf.mud.mm.u')} and ${w0('perf.mud.mm.c')} in Mudlet.`;
 const ABOUT = `RESPONSE TIME
 ${aboutHead} Firefox as installed and Chromium are slower, most of all for the reply to your command (about ${w0('perf.ff.off.c')} and ${w0('perf.cr.off.c')} ms), and so is every client on the laptop's default balanced profile. Measured on one Linux laptop, the network left out. The report, with how we measured and every figure: latency.html
 [figure latency/chart-about.svg ${ABOUT_SIZE.W}x${ABOUT_SIZE.H}] ${describe(CHARTS[0])}
   Laptop          Set the power profile to performance while you play (on Linux: powerprofilesctl set performance).
-  Firefox         Instant paint: in about:config, set layout.frame_rate to 0, then restart Firefox. Firefox then shows a new picture as soon as it is ready instead of waiting for the screen's next refresh. It applies to every site in that Firefox and costs power while something on the page moves; easy to undo.
+  Firefox         Instant paint: in about:config, set layout.frame_rate to 0, then restart Firefox. Firefox then shows a new picture as soon as it is ready instead of waiting for the screen's next refresh. It applies to every site in that Firefox and can cost power while something on the page moves; easy to undo.
   Weather         ${wxCost()} Settings turns them off, which also saves power. Balloons are off unless you turn them on.
   Chromium        Chrome and Edge are built on it but were not measured. We know no setting for it that we can recommend.
 `;
