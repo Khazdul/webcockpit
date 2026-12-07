@@ -304,7 +304,7 @@ function chartNotes(p) {
   const balBest = [M('bal.ffi.off.u').median, M('bal.ffi.off.c').median], balTt = [M('bal.tt.mm.u').median, M('bal.tt.mm.c').median];
   const notes = [
     `¹ Instant paint: layout.frame_rate = 0 in Firefox's about:config. Firefox then shows a new picture as soon as it is ready instead of waiting for the screen's next refresh.`,
-    `² Weather on: the slowest of three common skies (a still day, a night, a cloudy day) for that row, to stay on the safe side.${['u', 'c'].some((sc) => verdict(`${p}.cr.on.${sc}`, `${p}.cr.off.${sc}`).v === 'ahead') ? ' Chromium read a little faster with the weather on than off; we do not count that as a gain.' : ''}`,
+    `² Weather on: the slowest of three common skies (a still day, a night, a cloudy day) for that row, to stay on the safe side.${(() => { const faster = [['ffi', 'Firefox with instant paint'], ['ff', 'Firefox as installed'], ['cr', 'Chromium']].filter(([w]) => ['u', 'c'].some((sc) => verdict(`${p}.${w}.on.${sc}`, `${p}.${w}.off.${sc}`).v === 'ahead')).map(([, n]) => n); return faster.length ? ` ${faster.join(' and ')} read a little faster with the weather on than off in places; we do not count that as a gain.` : ''; })()}`,
   ];
   if (p === 'perf') notes.push(`Power: every client ran on the laptop's performance power profile. On its default balanced profile every client is slower: ${PRODUCT} at its best ${whole(lohi(balBest), '–')} ms, tt++ through MMapper ${whole(lohi(balTt), '–')} ms.`);
   else notes.push(`Power: every client ran on the laptop's default balanced power profile.`);

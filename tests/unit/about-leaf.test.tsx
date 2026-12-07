@@ -288,7 +288,7 @@ describe('About: the leaf', () => {
       '?safe',
     ]);
     // Response time's small chart (stage 97): the site's own picture under the base, with its words and size.
-    const chart = [...document.querySelectorAll<HTMLImageElement>('.wc-about-leaf img')];
+    const chart = [...document.querySelectorAll<HTMLImageElement>('.wc-about-leaf .wc-about-fig img')];
     expect(chart.map((i) => i.getAttribute('src'))).toEqual(['/latency/chart-about.svg']);
     expect(chart[0]!.closest('[data-sec]')!.getAttribute('data-sec')).toBe('speed');
     expect(chart[0]!.alt).toMatch(/^Performance power profile, fastest first\./);
