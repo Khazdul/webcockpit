@@ -221,7 +221,7 @@ window, not only headless (stage 96's M37 lesson).
 - [ ] Chromium's night on the placeholders built, series (lead 2; built on `feat/97-chromium-night`, series M39 holds; review and merge open)
 - [ ] The quiet page: inventory and watts (lead 3; M40 measured: pulse and group fills ~45 W, timer-stepped prototypes on `trial/97q`; eye check, review, build open)
 - [ ] Balloons' watts in default Firefox (lead 4, optional)
-- [ ] Final comparison series against tt++ (direct, through MMapper)
+- [x] Final comparison series against tt++ (direct, through MMapper) and Mudlet (M41)
 - [ ] Report and About rewritten for the finished cockpit; reviewed
 - [ ] Reviewed; built; final series
 - [ ] Full e2e, test guide, session log
@@ -595,6 +595,160 @@ blink would show. Default Firefox's text delay under a pulse (+17 ms) is
 the structural one of M32–M34 and goes into the report.
 Hyprland idle 0.4 % of a core before (01:41), 0.8 % after (03:57);
 profile `balanced` throughout, nothing to restore.
+
+### M41, 2026-12-07: the final comparison series (goal 5)
+
+**Build.** One production build, `dist-f97b` = `bench/97-feat` d163541e
+(main + Chromium's night on the placeholders + BENCH95/BENCH96;
+`release.json` says d163541e). A comparison against tt++ and Mudlet, not a
+two-build change test. Runner `notes/research/latency/run-m41.sh`, series
+`series-97-m41.sh`, reduction `m41-numbers.mjs` →
+`review/r8-final-numbers.json` (every run, the cells, the chart rows).
+Dumps `~/.cache/webcockpit-latency/s97/m41-{p,b}-r{1,2}/`, notes and
+prediction `s97/notes-m41.txt`.
+
+**Design.** ABBA by power profile: `performance` r1, `balanced` r1,
+`balanced` r2, `performance` r2; each block every state once, shuffled
+(31 runs of 80): Firefox with `layout.frame_rate` 0 ("instant paint"),
+default Firefox and Chromium × weather off, a still day, night, cloudy
+(`wx-sky:quiet`, seeded as M37; night and day by the seeded clock, cloudy
+by the server's sky `~`) × unprompted (u) and typed (c); tt++ in kitty
+direct and through MMapper, Mudlet 5.1.2 through MMapper (new: its profile
+points at MMapper's port; its own rootful Xwayland, keys by XTEST, README
+§5–6), u and c. Rule W for Firefox, S2 for Chromium, the first commit for
+the terminals. The CPU governor was `powersave`: no governor block.
+
+**Prediction** (written 04:05, before the first run; `notes-m41.txt`):
+`performance`: instant paint weather off 6.0–6.5 / 7–7.5 (u and c), still
+day the same, night and cloudy 6.5–8 / 8–10; default Firefox off u 5.7–6 /
+7, c 20–22 / 31–33, weather on u 9–14 / 18–22; Chromium off u 8–11 /
+12–17, c 10–14 / 18–24; tt++ through MMapper 5.4–7.4 / 10–11, direct
+5.9–7 / 7.4–11; **Mudlet through MMapper 7–9 / 9.5–12**. `balanced`:
+instant paint 11–13 / 14–16.5, default Firefox night u 18–21, Chromium off
+u 14 / 19–20, c 21–23.5; tt++ 7–9 / 10–12, Mudlet 8.5–10 / 10.5–12.5.
+
+**Runs.** 04:05–06:15 (p r1 04:05–04:37, b r1 –05:10, b r2 –05:42, p r2
+–06:15), 120 runs (+ a 3-run Mudlet/MMapper pilot at 04:02, not used).
+Mains (`Full`), `LockedHint=no`, workspace 9 at every block start and
+run; state lines: `performance` epp `performance` platform `performance`,
+`balanced` epp `balance_performance` platform `balanced`, governor
+`powersave`; load 0.26–1.25 at block starts. **No INVALID run**; nothing
+rerun or cut. Two short `node` checks of the reduction script ran beside
+the first two runs of p r1 (seconds each). Profile restored to `balanced`
+by the runner's trap (06:14:50). Hyprland idle 0.7 % of a core before
+(04:01), 0.4 % after (07:23). No browser, Mudlet or Xwayland :77 left.
+
+**Result, `performance`** (two runs each: ms median, median / slow tenth,
+slow tenth; package W; client CPU %):
+
+| | u | W | CPU | c | W | CPU |
+|---|---|---|---|---|---|---|
+| instant paint, off | 6.2, 6.2 / 7.1, 7.4 | 4.8, 4.9 | 8–9 | 5.8, 6.1 / 6.8, 7.1 | 6.2–6.7 | 10–11 |
+| instant paint, still day | 6.2, 6.3 / 7.1, 7.4 | 6.2 | 12 | 6.1, 6.2 / 7.0, 7.0 | 7.7–8.0 | 14 |
+| instant paint, night | 6.3, 6.3 / **10.4, 10.3** | 9.6–9.7 | 25–26 | 6.3, 6.6 / **10.0, 10.7** | 11.2–12.0 | 28 |
+| instant paint, cloudy | 6.2, 6.0 / 7.5, 7.8 | 10.2–10.4 | 28–29 | 6.2, 6.1 / 9.0, 7.4 | 11.6–12.0 | 31–32 |
+| default Firefox, off | 5.8, 6.0 / 6.9, 7.4 | 5.1–5.2 | 6 | 20.8, 22.2 / 30.1, 33.5 | 6.5–6.9 | 9 |
+| default Firefox, still day | 7.3, 9.0 / 17.4, 18.9 | 6.6–7.3 | 11 | 18.5, 17.2 / 29.2, 28.9 | 8.0–8.4 | 13 |
+| default Firefox, night | 14.7, 13.5 / 19.9, 21.7 | 9.9–11.2 | 24–25 | 20.4, 21.1 / 28.7, 30.3 | 11.3–11.6 | 27–28 |
+| default Firefox, cloudy | 15.8, 14.8 / 21.8, 21.6 | 10.9–11.1 | 28–29 | 21.2, 21.3 / 30.4, 31.6 | 12.4–12.8 | 31–32 |
+| Chromium, off | 9.0, 8.9 / 11.8, 11.6 | 3.7–4.0 | 4 | 11.4, 12.7 / 23.4, 20.9 | 5.6–6.0 | 9 |
+| Chromium, still day | 8.1, 8.1 / 11.6, 9.9 | 4.5–4.9 | 5–6 | 9.0, 9.5 / 19.2, 22.1 | 6.3 | 10 |
+| Chromium, night | 8.1, 7.9 / 11.6, 10.2 | 6.1–6.7 | 9–10 | 8.9, 10.3 / 22.2, 20.0 | 7.8–8.6 | 14 |
+| Chromium, cloudy | 8.0, 8.1 / 11.0, 12.0 | 6.9–7.2 | 11–12 | 9.4, 10.3 / 18.4, 19.6 | 8.4–8.6 | 15–16 |
+| tt++ direct | 6.8, 6.5 / 10.8, 9.7 | 3.1–3.2 | 0 | 5.5, 6.1 / 9.7, 9.4 | 4.8–4.9 | 2 |
+| tt++ through MMapper | 6.2, 7.1 / 10.3, 10.8 | 3.6–3.9 | 0 | 6.0, 7.0 / 10.1, 10.0 | 5.2–5.6 | 2 |
+| Mudlet through MMapper | **4.5, 4.5 / 5.1, 5.1** | 3.6–3.7 | 1 | **3.8, 3.9 / 4.3, 4.3** | 3.9–4.0 | 2 |
+
+**The main chart's rows** (`performance`; mean of the two runs' medians /
+slow tenths; "weather on" = the slowest of still day, night, cloudy by
+median, the sky named):
+
+| row | u | c |
+|---|---|---|
+| Mudlet through MMapper | 4.5 / 5.1 | 3.8 / 4.3 |
+| Firefox, instant paint, weather off | 6.2 / 7.3 | 5.9 / 7.0 |
+| Firefox, instant paint, weather on | 6.3 / 10.4 (night) | 6.4 / 10.3 (night) |
+| tt++ through MMapper | 6.7 / 10.5 | 6.5 / 10.1 |
+| Firefox, weather off | 5.9 / 7.1 | 21.5 / 31.8 |
+| Firefox, weather on | 15.3 / 21.7 (cloudy) | 21.2 / 31.0 (cloudy) |
+| Chromium, weather off | 8.9 / 11.7 | 12.1 / 22.1 |
+| Chromium, weather on | 8.1 / 10.8 (day)¹ | 9.8 / 19.0 (cloudy) |
+| (tt++ direct, reference) | 6.7 / 10.2 | 5.8 / 9.6 |
+
+¹ Chromium's skies are within 0.1 ms of each other unprompted (8.0–8.1);
+its weather-on rows read *faster* than its weather-off rows (off 8.9 / 11.7,
+c 12.1 / 22.1), as in M39's balanced off vs night: the sky's frames keep
+Chromium's frame clock warm. Weather on is not the costlier case there.
+
+**Result, `balanced`** (two runs each; ms median / slow tenth; W):
+
+| | u | W | c | W |
+|---|---|---|---|---|
+| instant paint, off | 12.1, 12.0 / 14.6, 15.2 | 3.6–3.9 | 14.3, 14.5 / 16.6, 16.8 | 4.7–4.8 |
+| instant paint, still day | 12.1, 12.2 / 13.7, 13.9 | 4.6–4.8 | 12.8, 13.2 / 16.5, 16.5 | 5.5 |
+| instant paint, night | 11.3, 11.8 / 14.8, 13.7 | 6.9–7.1 | 12.2, 12.3 / 16.4, 16.2 | 8.4–8.5 |
+| instant paint, cloudy | 11.0, 11.4 / 15.4, 15.4 | 7.5–7.8 | 11.6, 11.3 / 14.4, 15.6 | 8.5–8.6 |
+| default Firefox, off | 11.9, 11.4 / 14.2, 14.4 | 3.7 | 23.7, 23.6 / 35.1, 32.8 | 4.7–5.0 |
+| default Firefox, still day | 13.3, 15.3 / 25.3, 24.4 | 4.6–5.9 | 22.4, 23.3 / 30.8, 32.2 | 5.6–5.7 |
+| default Firefox, night | 21.9, 21.0 / 28.2, 30.3 | 7.0–7.3 | 23.7, 21.3 / 32.6, 31.0 | 8.1 |
+| default Firefox, cloudy | 19.0, 18.6 / 27.0, 27.9 | 7.5–7.9 | 24.1, 24.0 / 30.5, 34.5 | 8.5–8.9 |
+| Chromium, off | 14.3, 14.1 / 18.7, 20.9 | 2.6–2.7 | 23.0, 23.8 / 32.4, 34.8 | 4.2 |
+| Chromium, still day | 13.8, 13.5 / 16.7, 21.0 | 3.3–3.6 | 18.8, 18.3 / 25.6, 31.5 | 4.3–4.4 |
+| Chromium, night | 15.0, 13.6 / 18.2, 18.9 | 4.2 | 18.2, 18.8 / 30.7, 30.4 | 5.5 |
+| Chromium, cloudy | 15.0, 14.4 / 18.9, 19.0 | 4.5–4.6 | 16.9, 16.3 / 26.1, 27.1 | 5.7–6.7 |
+| tt++ direct | 7.2, 7.9 / 11.4, 11.5 | 2.4 | 7.8, 7.7 / 11.7, 11.1 | 3.4–3.5 |
+| tt++ through MMapper | 8.2, 7.6 / 12.3, 12.1 | 2.5–2.7 | 8.4, 8.2 / 12.4, 12.8 | 3.8 |
+| Mudlet through MMapper | 9.1, 8.6 / 11.3, 11.5 | 2.5–2.8 | 8.7, 8.9 / 11.5, 11.3 | 2.6–2.7 |
+
+Client CPU per run is in the JSON (`balanced`: instant paint 12–15 % off,
+38–48 % night/cloudy; default Firefox the same; Chromium 7–16 % off, 24–35
+% night/cloudy; tt++ 1–4 %, Mudlet 3–4 %).
+
+- **The paths** (the worker's counters at each run's end): Chromium's
+  night and cloudy on the placeholders (`pageFrames` 1, all 16 runs), its
+  still day on the page path (146–164); Firefox (both kinds) on the page
+  path for day and cloudy; Firefox night ended on `ph` in 4 of 8 runs per
+  kind with 499–500 page frames (the path switched late in the run; the
+  figures of those runs sit with the others; for the reviewer).
+- **Against the prediction:** instant paint, default Firefox, Chromium
+  and tt++ within or near the predicted ranges, Chromium on `performance`
+  at the fast end (8–9 u). Two misses: (1) instant paint at night has a
+  slow tenth of 10–11 ms on `performance`, not 8–10 (its median stays 6.3);
+  cloudy is 7.4–9.0. (2) **Mudlet through MMapper is far faster on
+  `performance` than predicted: 4.5 / 5.1 u, 3.8 / 4.3 c** (predicted 7–9 /
+  9.5–12), against 8.6–9.1 / 11.3–11.5 on `balanced`. Checked: the damage
+  pattern is the same on both profiles and the text area
+  (`[0, 214, 1712, 811]`) is in the first commit after every send (80 of
+  80), so the first-commit rule reads Mudlet's text on both. No earlier
+  `performance` Mudlet figure exists (stage 94 M11 had Mudlet through
+  MMapper on both profiles, not read for this); the reviewer should look.
+- **Watts (`performance`):** instant paint 4.8–4.9 W off, 6.2 still day,
+  9.6–10.4 night/cloudy (25–29 % CPU); typed +1–2 W. tt++ 3.1–3.9 W u,
+  4.8–5.6 c; Mudlet 3.6–4.0.
+
+**Verdict.**
+- **Where WebCockpit is level with or ahead of tt++:** on `performance`,
+  Firefox with instant paint, weather off: 6.2 / 7.3 u and 5.9 / 7.0 c
+  against tt++ through MMapper 6.7 / 10.5 and 6.5 / 10.1 (direct 6.7 /
+  10.2, 5.8 / 9.6): level in the median (−0.5 to −0.6 ms), **3 ms better
+  in the slow tenth**. With the weather on (worst sky, night) the median
+  stays 6.3–6.4 and the slow tenth equals tt++'s (10.3–10.4 against
+  10.1–10.5). A still day costs nothing (6.2 / 7.1–7.4). Default Firefox
+  with the weather off is level unprompted (5.9 / 7.1) but not after a
+  typed command (21.5 / 31.8).
+- **Where not:** Mudlet through MMapper is ahead of every client on
+  `performance` (4.5 / 5.1, 3.8 / 4.3): the chart's claim "on par with or
+  faster than tt++ and Mudlet" holds against tt++, **not against Mudlet**
+  on `performance` (on `balanced` Mudlet is 8.8 / 11.4, tt++ 7.9–8.3 /
+  12.2–12.6). Default Firefox with the weather on (15–21 / 22–32) and
+  Chromium (8–12 / 11–22) are behind tt++. On `balanced` every browser
+  is behind both terminals: WebCockpit at its best 11.0–12.2 / 13.7–15.4
+  u, 11.3–14.5 / 14.4–16.8 c against tt++ 7.2–8.4 / 11.1–12.8 and Mudlet
+  8.6–9.1 / 11.3–11.5.
+- The cost: instant paint draws 1.5–2 W more than tt++ with the weather
+  off and 6–7 W more at night or cloudy on `performance`.
+- Chart: the rows above; the chart cannot be sorted "WebCockpit first"
+  honestly: Mudlet heads it on `performance`. Report and About to say so.
 
 ## Test guide (owner)
 
