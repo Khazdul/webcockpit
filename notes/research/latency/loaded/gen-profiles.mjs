@@ -5,10 +5,14 @@
 // subscribers), every received line and every sent command logged with a microsecond (Mudlet: millisecond) time
 // stamp, and a state file written on each Char.Vitals (Cockpit's status.state).
 //
-//   node notes/research/latency/loaded/gen-profiles.mjs     -> loaded/tt/loaded.tin, loaded/mudlet/loaded.xml, loaded/counts.json
+//   node notes/research/latency/loaded/gen-profiles.mjs     -> loaded/tt/loaded.tin, loaded/mudlet/loaded.xml,
+//                                                              loaded/powwow/loaded.pow (stage 99, M54), loaded/counts.json
 //
 // The logs go to $WC_LOADED_DIR (default ~/.cache/webcockpit-latency/s98): tt-loaded.log / mudlet-loaded.log (the
 // lines), *-state.json (Char.Vitals), *-stats.log (every 5 s: ticks, trigger hits, GMCP messages, commands).
+// powwow (stage 99) logs to $WC_POWWOW_LOADED_DIR (default ~/.cache/webcockpit-latency/s99; it must exist): powwow
+// has no GMCP and no per-line or per-command event, so its profile differs where the language does (see the powwow
+// part below and counts.json "powwow.notMirrored").
 //
 // Patterns are written once in a neutral form: {*} anything, {w} a word, {d} a number; ^ and $ anchor. tt++ gets
 // %*, %w, %d (its own pattern language, literal text otherwise); Mudlet gets Perl regex with (.*), (\w+), (\d+).
@@ -286,10 +290,109 @@ ${keys.join('\n')}
 fs.mkdirSync(path.join(here, 'mudlet'), { recursive: true });
 fs.writeFileSync(path.join(here, 'mudlet/loaded.xml'), xml);
 
+// ------------------------------------------------------------------ powwow (stage 99, M54)
+// powwow 2.0.0 (github.com/MUME/powwow). What its language gives, and where it differs from the tt++ profile:
+// - Triggers: #action (one per line fires, the first that matches, as tt++) with powwow's own matcher: ^ anchors the
+//   start, $n is one word, &n the shortest string; there is no end anchor, so the trailing $ is dropped (the pattern
+//   then also matches a longer line). {d} is a word ($n): the plain matcher has no digit class. The bench's prompt
+//   pattern is a #prompt (powwow's trigger on prompts; it runs #isprompt, so the prompt is not matched again as a
+//   line when the next text comes), the other 167 are #actions: 168 triggers.
+// - An #action takes its line off the screen unless it #prints it: #option +autoprint prints every matched line.
+// - Logging: no RECEIVED LINE event. Every action's command writes its line to the log (#write: fopen, append, fclose
+//   per line, as Cockpit's #line log), and a last catch-all regexp #action (not counted among the 168, as Mudlet's
+//   catch-all trigger) writes the lines no other action took: each received line is written once. Prompts: the
+//   #prompt writes it. The stamp is powwow's `timer` (ms since start; it has no wall clock but by a shell).
+// - Sent commands: no SENT OUTPUT event and no hook on a typed line; #record writes every typed line to a file through
+//   stdio (buffered, no stamp): cheaper than Cockpit's per-command #line log, and not counted.
+// - Highlights: 22 #mark. Substitutions: 2 #substitute, whose text is fixed (no captured part in it).
+// - Aliases: 263 #alias, looked up by their first word in a hash table (tt++ tries every alias's pattern).
+// - Keys: 10 #bind (F1-F10) beside powwow's default editing keys and its 8 keypad walk keys, as a fresh powwow has
+//   them (the bare row runs powwow without a definition file, with those defaults). `#savefile-version 1` makes powwow
+//   add its default editing keys after the file (as demo.powwow does); it also adds 9 compatibility aliases
+//   (#compact ... #settimer), which #init deletes again on connecting.
+// - Ticker: #in clock (250), which sets itself again: 4 Hz. NOTE: powwow clears and redraws the prompt row whenever a
+//   delayed command runs while a prompt is shown (main.c exec_delays): 4 small terminal writes a second, which kitty
+//   paints. A real cost of powwow's timers, and a bias for the bench's "first commit after the send" (a redraw may be
+//   the first commit after a send): m54-numbers.mjs reports the background commit rate.
+// - GMCP: none. powwow answers MMapper's WILL GMCP with DONT (tcp.c: it accepts only ECHO, SGA, CHARSET, COMPRESS2),
+//   so MMapper sends it no GMCP: no 16 package handlers, no 21 subscribers. Stand-in for the per-reply work of the
+//   Char.Vitals handler (a state line written per reply): the #prompt writes the prompt to the state file.
+// - #option -info (no "#now" line per tick), -save (the copy is not written back), -echo is left on (default).
+const PW_LOGDIR = process.env.WC_POWWOW_LOADED_DIR ?? path.join(os.homedir(), '.cache/webcockpit-latency/s99');
+const pwPat = (p) => {
+  let n = 0;
+  const body = p.endsWith('$') ? p.slice(0, -1) : p;
+  if (/[;={}\\$&]/.test(body.replace(/\{\*\}|\{w\}|\{d\}/g, ''))) throw new Error(`powwow pattern needs escaping: ${p}`);
+  return body.replace(/\{\*\}|\{w\}|\{d\}/g, (m) => (m === '{*}' ? '&' : '$') + ++n);
+};
+const pwq = (x) => JSON.stringify(x); // a powwow string ("..." with \ escapes; the paths and words here have none)
+const pwLog = (file, expr) => `#write (%(timer)+" "+${expr};${pwq(`${PW_LOGDIR}/${file}`)})`;
+const pwBody = (k, i) => {
+  switch (k) {
+    case 'bench': return `#(@nhit++);#($lastline=$(0))`;
+    case 'combat': return `#(@dmg_taken++);#($attacker=$(1))`;
+    case 'death': return `#(@kills++);#($lastkill=$(1))`;
+    case 'comm': return `#write ($(0);${pwq(`${PW_LOGDIR}/powwow-loaded-comm.log`)})`;
+    case 'affect': return `#($aff_${i}="${i % 2 ? 'down' : 'up'}");#(@affn++)`;
+    case 'cast': return `#(@castst=${i})`;
+    default: return `#($st_${i}=$(0))`;
+  }
+};
+const PW_PROMPT = T.findIndex((t) => t.p === '^{*} Mana:{w}>');
+if (PW_PROMPT < 0) throw new Error('the prompt trigger');
+const pw = [];
+pw.push('#savefile-version 1',
+  '# Stage 99 (M54): a synthetic loaded powwow profile, generated by notes/research/latency/loaded/gen-profiles.mjs. Do not edit.',
+  '# Read by powwow as its definition file (commit-bench.mjs WC_CLIENT=powwow WC_POWWOW_CONFIG, a copy in the run tmp dir).',
+  '#option -save -info +autoprint',
+  // The 9 compatibility aliases that #savefile-version 1 adds after the file, deleted on connecting.
+  `#init ={${['#compact', '#debug', '#echo', '#info', '#keyecho', '#speedwalk', '#wrap', '#lines', '#settimer'].map((a) => `#alias ${a}=`).join(';')}}`,
+  ...['powwow-loaded.log', 'powwow-loaded-stats.log', 'powwow-loaded-comm.log', 'powwow-loaded-state.log'].map((fl) => `#write >("powwow loaded start";${pwq(`${PW_LOGDIR}/${fl}`)})`),
+  `#record ${PW_LOGDIR}/powwow-loaded-sent.log`,
+  '#(@nhit=0,@dmg_taken=0,@kills=0,@affn=0,@ticks=0,@castst=0)');
+T.forEach((t, i) => {
+  if (i === PW_PROMPT) pw.push(`#prompt >t${i} ${pwPat(t.p)}={#isprompt;${pwLog('powwow-loaded.log', '$(0)')};${pwBody(t.k, i)};${pwLog('powwow-loaded-state.log', '$(0)')}}`);
+  else pw.push(`#action >t${i} ${pwPat(t.p)}={${pwLog('powwow-loaded.log', '$(0)')};${pwBody(t.k, i)}}`);
+});
+// The catch-all, last: every line no other action took is written to the log (regexp: ^ matches every line).
+pw.push(`#action %log ^={${pwLog('powwow-loaded.log', '$(0)')}}`);
+for (const h of HL) pw.push(`#mark ${h}=bold cyan`);
+const PW_SUB = [{ p: '^Exits:', to: '[Exits]:' }, { p: 'wounds you!', to: '*** wounds you! ***' }];
+if (PW_SUB.length !== SUB.length) throw new Error('powwow substitutions');
+for (const s of PW_SUB) pw.push(`#substitute ${s.p}=${s.to}`);
+const pwNames = new Set();
+for (const a of A) {
+  // Four spell abbreviations come out twice (cbl bless/blindness, cha harm/haste, cpo poison/portal, csh
+  // shield/shroud); tt++ keeps the last of each (259 of its 263 #alias lines live). powwow gets a digit on the second
+  // (cbl2 ...), so all 263 are live.
+  let name = a.n.split(' ')[0];
+  for (let k = 2; pwNames.has(name); k++) name = `${a.n.split(' ')[0]}${k}`;
+  pwNames.add(name);
+  const cmds = a.send.map((c) => c.replace(/\$1/g, '$0'));
+  pw.push(`#alias ${name}=${cmds.length > 1 ? `{${cmds.join(';')}}` : cmds[0]}`);
+}
+const PW_KEYS = ['^[OP', '^[OQ', '^[OR', '^[OS', '^[[15~', '^[[17~', '^[[18~', '^[[19~', '^[[20~', '^[[21~'];
+PW_KEYS.forEach((k, i) => pw.push(`#bind f${i + 1} ${k}=${A[i].send[0].replace(/\$1/g, 'target')}`));
+// powwow's keypad walk keys (tty.c walk_binds), which a fresh powwow has and a definition file must name.
+for (const [kp, sq, cmd] of [['KP2', 'r', 's'], ['KP3', 's', 'd'], ['KP4', 't', 'w'], ['KP5', 'u', 'exits'], ['KP6', 'v', 'e'], ['KP7', 'w', 'look'], ['KP8', 'x', 'n'], ['KP9', 'y', 'u']])
+  pw.push(`#bind ${kp} ^[O${sq}=${cmd}`);
+// Cockpit's clock: 4 Hz, set again each time it runs. Every 5 s a stats line (the smoke test's proof that triggers fire).
+pw.push(`#in clock (250) {#(@ticks++);#if (@ticks%20==0) {#write (%(timer)+" ticks "+%(@ticks)+" hits "+%(@nhit)+" gmcp na sent na";${pwq(`${PW_LOGDIR}/powwow-loaded-stats.log`)})};#in clock (250)}`);
+fs.mkdirSync(path.join(here, 'powwow'), { recursive: true });
+fs.writeFileSync(path.join(here, 'powwow/loaded.pow'), pw.join('\n') + '\n');
+
 const counts = {
   source: 'MUME Cockpit 0.15.0 at login through the bench (stage 98 trial log, "M42 preparation")',
   cockpit: { actions: 168, aliases: 263, highlights: 22, substitutes: 2, gags: 0, macros: 10, tickers: 1, gmcpPackages: 16, gmcpSubscribers: 21, perLineEvents: 1, perCommandEvents: 2 },
-  tt: { actions: T.length, benchMatching: T.filter((t) => t.k === 'bench').length, aliases: A.length, highlights: HL.length, substitutes: SUB.length, macros: FKEYS.length, tickers: 1, gmcpEvents: GMCP.length, otherEvents: 4, byKind: Object.fromEntries([...new Set(T.map((t) => t.k))].map((k) => [k, T.filter((t) => t.k === k).length])) },
+  tt: { actions: T.length, benchMatching: T.filter((t) => t.k === 'bench').length, aliases: A.length, aliasesLive: new Set(A.map((a) => a.n)).size, highlights: HL.length, substitutes: SUB.length, macros: FKEYS.length, tickers: 1, gmcpEvents: GMCP.length, otherEvents: 4, byKind: Object.fromEntries([...new Set(T.map((t) => t.k))].map((k) => [k, T.filter((t) => t.k === k).length])) },
+  powwow: { triggers: T.length, actions: T.length - 1, prompts: 1, benchMatching: T.filter((t) => t.k === 'bench').length, logAction: 1, aliases: A.length, marks: HL.length, substitutes: PW_SUB.length, binds: PW_KEYS.length, walkBinds: 8, delays: 1, gmcpHandlers: 0, stateWrites: 'one per prompt (stand-in for Char.Vitals)',
+    notMirrored: ['GMCP: powwow refuses it (DONT GMCP), so no 16 package handlers, no 21 subscribers, no Char.Vitals state from GMCP (stand-in: the prompt trigger writes the state line)',
+      'no end anchor: the trailing $ of 165 of the 168 patterns is dropped; {d} (2 patterns) matches a word',
+      'substitutions have fixed text (no captured part)',
+      'sent commands: #record (stdio, buffered, no stamp) instead of a per-command log line; no command counter',
+      'stamps: powwow timer (ms since start), not the wall clock',
+      'aliases are found by name in a hash table, not tried one by one',
+      'the 4 Hz delay makes powwow clear and redraw the prompt row each time (terminal output 4 times a second)'] },
   mudlet: { triggers: T.length, highlightTriggers: HL.length, substitutionTriggers: SUB.length, logTrigger: 1, aliases: A.length, keys: QTKEY.length, timers: 1, gmcpHandlers: GMCP.length + 21, otherHandlers: 2 },
 };
 fs.writeFileSync(path.join(here, 'counts.json'), JSON.stringify(counts, null, 1) + '\n');

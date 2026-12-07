@@ -70,6 +70,10 @@
 // WC_CPU_MARK=KEY=VALUE: the client CPU also counts the processes outside the client's tree with this in their
 //   environment (Cockpit: WC_COCKPIT_RUN=<its copy's HOME>, its tmux server and everything in it).
 // WC_MUDLET_XML=<profile.xml> (mudlet): the profile Mudlet loads (copied into the fresh home's profile as current/).
+// WC_CLIENT=powwow (kitty; stage 99, M54): kitty runs powwow (WC_POWWOW, default the build in
+//   ~/.cache/webcockpit-latency/s99/powwow/inst/bin/powwow) instead of tt++: `powwow --no-config 127.0.0.1 <port>`
+//   (no definition file, its default key bindings), or with WC_POWWOW_CONFIG=<file.pow> a copy of that definition
+//   file in the run's tmp dir (powwow locks and may save it) before the address. XDG_CONFIG_HOME points into tmp.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -146,6 +150,11 @@ let onCommand = null; // loop mode: called once when the next client bytes arriv
 // ------------------------------------------------------- MMapper in between
 
 const TERMINAL = ['kitty', 'tmux', 'mudlet'].includes(mode);
+// WC_CLIENT=powwow (kitty only): powwow instead of tt++ in kitty.
+const POWWOW = mode === 'kitty' && process.env.WC_CLIENT === 'powwow' ? (process.env.WC_POWWOW || path.join(os.homedir(), '.cache/webcockpit-latency/s99/powwow/inst/bin/powwow')) : null;
+if (process.env.WC_CLIENT && process.env.WC_CLIENT !== 'powwow') { console.error(`WC_CLIENT=${process.env.WC_CLIENT}: only powwow is known`); process.exit(2); }
+if (process.env.WC_CLIENT === 'powwow' && !POWWOW) { console.error('WC_CLIENT=powwow needs mode kitty'); process.exit(2); }
+if (POWWOW && !fs.existsSync(POWWOW)) { console.error(`no powwow at ${POWWOW}`); process.exit(2); }
 const MM = TERMINAL && !!process.env.WC_MMAPPER;
 const MM_PORT = Number(process.env.WC_MMAPPER_PORT ?? 4703);
 const MM_WS = Number(process.env.WC_MMAPPER_WS ?? 8);
@@ -507,7 +516,13 @@ async function startClient() {
     const tin = path.join(tmp, 'bench.tin');
     // WC_TTLOG=<file> (a check, not for measured runs): tt++ logs what it receives.
     fs.writeFileSync(tin, `${process.env.WC_TT_CONFIG ? `#read ${process.env.WC_TT_CONFIG}\n` : ''}#ses bench 127.0.0.1 ${CLIENT_PORT}\n${process.env.WC_TTLOG ? `#log overwrite ${process.env.WC_TTLOG}\n` : ''}`);
-    const inner = mode === 'tmux' ? ['tmux', '-L', 'wcbench', 'new-session', `tt++ ${tin}`] : process.env.WC_KITTY_CMD ? process.env.WC_KITTY_CMD.split(' ').filter(Boolean) : ['tt++', tin];
+    let inner = mode === 'tmux' ? ['tmux', '-L', 'wcbench', 'new-session', `tt++ ${tin}`] : process.env.WC_KITTY_CMD ? process.env.WC_KITTY_CMD.split(' ').filter(Boolean) : ['tt++', tin];
+    if (POWWOW) {
+      let def = [];
+      if (process.env.WC_POWWOW_CONFIG) { def = [path.join(tmp, 'loaded.pow')]; fs.copyFileSync(process.env.WC_POWWOW_CONFIG, def[0]); }
+      fs.mkdirSync(path.join(tmp, 'xdg'), { recursive: true });
+      inner = ['env', `XDG_CONFIG_HOME=${path.join(tmp, 'xdg')}`, POWWOW, '--no-config', ...def, '127.0.0.1', String(CLIENT_PORT)];
+    }
     const rc = path.join(tmp, 'kitty.sock');
     child = spawn('kitty', ['--title', 'wc-commit-bench', '-o', 'confirm_os_window_close=0', '-o', 'allow_remote_control=yes', '--listen-on', `unix:${rc}`, ...inner], { env: { ...env, WC_CLIENT_PORT: String(CLIENT_PORT) }, stdio: ['ignore', 'ignore', logFd] });
     if (LOOP) {
@@ -954,7 +969,7 @@ function report() {
   const hist = {};
   for (const n of count) hist[n] = (hist[n] ?? 0) + 1;
   const power = fs.readdirSync('/sys/class/power_supply').filter((d) => d.startsWith('BAT')).map((d) => fs.readFileSync(`/sys/class/power_supply/${d}/status`, 'utf8').trim()).join(',');
-  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}${ROOMTEXT ? ' roomtext' : ''}${SKY !== undefined ? ` sky ${process.env.WC_WEATHER}` : ''}${process.env.WC_STONES ? ' stones' : ''}${GROUP_HZ ? ` group ${GROUP_HZ}/s (${groupUpdates} updates)` : ''}${GMCP_TCP ? ` gmcp-tcp ${mm.gmcp ? 'on' : 'NOT NEGOTIATED'}` : ''}${process.env.WC_TT_CONFIG ? ` tt-config ${path.basename(process.env.WC_TT_CONFIG)}` : ''}${process.env.WC_KITTY_CMD ? ` kitty-cmd ${path.basename(process.env.WC_KITTY_CMD.split(' ')[0])}` : ''}${process.env.WC_MUDLET_XML ? ` mudlet-xml ${path.basename(process.env.WC_MUDLET_XML)}` : ''}${startClient.xfit ? ` ${startClient.xfit}` : ''}${MM ? `  mmapper ${mm.version} on (port ${MM_PORT}${MM_ROOMS ? ', rooms' : ''}; ${mm.windows}${mm.windowsEnd && mm.windowsEnd !== mm.windows ? `, at the end: ${mm.windowsEnd}` : ''}; map ${mm.map}, loaded: ${mm.mapState}; xml ${mm.xml ? 'on' : 'off'}, gmcp ${mm.gmcp ? 'on' : 'off'})` : ''}  battery ${power}${process.env.WC_VERIFY ? `  verify=${JSON.stringify(verify)}` : ''}  ${info ? JSON.stringify(info) : ''}`);
+  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}${ROOMTEXT ? ' roomtext' : ''}${SKY !== undefined ? ` sky ${process.env.WC_WEATHER}` : ''}${process.env.WC_STONES ? ' stones' : ''}${GROUP_HZ ? ` group ${GROUP_HZ}/s (${groupUpdates} updates)` : ''}${GMCP_TCP ? ` gmcp-tcp ${mm.gmcp ? 'on' : 'NOT NEGOTIATED'}` : ''}${process.env.WC_TT_CONFIG ? ` tt-config ${path.basename(process.env.WC_TT_CONFIG)}` : ''}${process.env.WC_KITTY_CMD ? ` kitty-cmd ${path.basename(process.env.WC_KITTY_CMD.split(' ')[0])}` : ''}${process.env.WC_MUDLET_XML ? ` mudlet-xml ${path.basename(process.env.WC_MUDLET_XML)}` : ''}${startClient.xfit ? ` ${startClient.xfit}` : ''}${POWWOW ? ` client powwow${process.env.WC_POWWOW_CONFIG ? ` powwow-config ${path.basename(process.env.WC_POWWOW_CONFIG)}` : ''}` : ''}${MM ? `  mmapper ${mm.version} on (port ${MM_PORT}${MM_ROOMS ? ', rooms' : ''}; ${mm.windows}${mm.windowsEnd && mm.windowsEnd !== mm.windows ? `, at the end: ${mm.windowsEnd}` : ''}; map ${mm.map}, loaded: ${mm.mapState}; xml ${mm.xml ? 'on' : 'off'}, gmcp ${mm.gmcp ? 'on' : 'off'})` : ''}  battery ${power}${process.env.WC_VERIFY ? `  verify=${JSON.stringify(verify)}` : ''}  ${info ? JSON.stringify(info) : ''}`);
   if (MM) console.log(`  mmapper: window moves [${mm.hypr.join(' | ')}]`);
   if (MM) console.log(`  mmapper -> server: telnet [${mm.telnet.join(', ')}]  gmcp [${mm.packages.join(', ')}]  lines ${mm.lines}, not the command: ${JSON.stringify(mm.other)}`);
   console.log(`  surfaces (commits in the run): ${[...bySurface.entries()].map(([s, n]) => `#${s}:${n}`).join(' ')}  sends with no commit: ${none}`);
