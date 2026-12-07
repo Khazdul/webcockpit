@@ -1,0 +1,171 @@
+// The page's animation frames: on the screen's refresh ('vsync') or as soon
+// as the last one is painted ('asap': Firefox's `layout.frame_rate` 0).
+//
+// ADR 0196 (stage 96) made the test for the balloons; ADR 0197 (stage 98)
+// moved it here so that the whole page shares one answer: the balloons'
+// clocks and the quiet page's steps (src/core/quiet-page.ts) both need it,
+// and whichever asks first tests for both.
+//
+// - `detectAsap` is the test itself (a few animation frames' spacing).
+// - `testFrameRate` runs it for the page, or answers at once from what is
+//   known: 'asap' is kept for the page's life (no screen's refresh gives
+//   frames under 3.5 ms apart); 'vsync' only for as long as the caller
+//   says (`fresh`), since a test spoilt by something else painting (the
+//   page loading) answers 'vsync' too. One test runs at a time; every
+//   caller waiting then gets its answer, and a caller that gives up
+//   (`cancel`) stops it only when it was the last one waiting (no answer
+//   is then recorded).
+// - `onFrameRate` tells of each new answer (the balloons switch to their
+//   timer when the quiet page's test said 'asap', and the other way round).
+//
+// No animation frames are asked for unless a test runs.
+
+/**
+ * The page's animation frames (ADR 0196): 'vsync', one a screen refresh;
+ * 'asap', as soon as the last one is painted (Firefox's
+ * `layout.frame_rate` 0), where the balloons' clocks and the quiet page's
+ * animations are stepped by a timer.
+ */
+export type FrameRate = 'vsync' | 'asap';
+/**
+ * The test for 'asap' (ADR 0196), from the spacing of the page's animation
+ * frames (an idle page: 0–0.4 ms apart with `frame_rate` 0, 16–17
+ * otherwise, 8.3 at 120 Hz, 4.2 at 240; a page busy loading with
+ * `frame_rate` 0 in a real Firefox window: 2–3.6 ms between long ones,
+ * stage 96 M37g):
+ * - 'asap' once `fast` intervals under `under` ms have come (with frames on
+ *   the screen's refresh none ever does);
+ * - 'vsync' once the last `steady` intervals are all `refresh` ms or more
+ *   and within `spread` of each other (a screen's refresh: a page busy
+ *   loading in `frame_rate` 0 gives long intervals too, but uneven ones);
+ * - 'vsync' after `wait` ms otherwise (a hidden page has no animation
+ *   frames; a janky one decides here).
+ */
+export const ASAP_TEST = { fast: 4, under: 3.5, steady: 6, refresh: 3.5, spread: 1.5, wait: 500 } as const;
+
+/**
+ * Tells whether the page's animation frames come as soon as the last is
+ * painted (true) or on the screen's refresh (false), from their spacing
+ * (`ASAP_TEST`). `cancel` stops it (the result is then false).
+ */
+export function detectAsap(win: Window, o: typeof ASAP_TEST = ASAP_TEST): { result: Promise<boolean>; cancel(): void } {
+  let done = false, id = 0, timer = 0;
+  let resolve!: (v: boolean) => void;
+  const result = new Promise<boolean>((r) => (resolve = r));
+  const finish = (v: boolean): void => {
+    if (done) return;
+    done = true;
+    win.cancelAnimationFrame(id);
+    win.clearTimeout(timer);
+    resolve(v);
+  };
+  let last = NaN, fast = 0;
+  const recent: number[] = [];
+  const frame = (t: number): void => {
+    if (done) return;
+    if (last === last) {
+      const gap = t - last;
+      if (gap < o.under) fast++;
+      recent.push(gap);
+      if (recent.length > o.steady) recent.shift();
+    }
+    last = t;
+    const lo = Math.min(...recent), hi = Math.max(...recent);
+    if (fast >= o.fast) finish(true);
+    else if (recent.length === o.steady && lo >= o.refresh && hi <= lo * o.spread) finish(false);
+    else id = win.requestAnimationFrame(frame);
+  };
+  timer = win.setTimeout(() => finish(false), o.wait);
+  id = win.requestAnimationFrame(frame);
+  return { result, cancel: () => finish(false) };
+}
+
+/** A caller's wait for the page's answer: null when it gave up (`cancel`) before one came. */
+export interface FrameRateWait {
+  result: Promise<FrameRate | null>;
+  cancel(): void;
+}
+
+// ---- the page's answer (one per page: a module-level state)
+let known: FrameRate | null = null;
+/** When the last answer came (performance.now, ms). */
+let knownAt = -Infinity;
+let running: { win: Window; test: ReturnType<typeof detectAsap>; waiting: Set<(r: FrameRate | null) => void> } | null = null;
+const subs = new Set<(r: FrameRate) => void>();
+
+/** The page's last answer, or null before any test. */
+export function frameRate(): FrameRate | null {
+  return known;
+}
+
+/** When the last answer came (performance.now, ms; -Infinity before any). */
+export function frameRateAt(): number {
+  return knownAt;
+}
+
+/**
+ * Records an answer (a test's, or a caller's own). 'asap' is kept: a later
+ * 'vsync' does not replace it. Each new answer is told to `onFrameRate`.
+ */
+export function noteFrameRate(r: FrameRate, now: number): void {
+  if (known === 'asap') return;
+  known = r;
+  knownAt = now;
+  for (const f of [...subs]) f(r);
+}
+
+/** Calls `f` with each new answer from now on; returns the unsubscribe. */
+export function onFrameRate(f: (r: FrameRate) => void): () => void {
+  subs.add(f);
+  return () => void subs.delete(f);
+}
+
+/**
+ * The page's answer: at once when 'asap' is known, or 'vsync' came less
+ * than `fresh` ms ago (0: always test 'vsync' again); else the test that
+ * runs, or a new one, whose answer is recorded (`noteFrameRate`).
+ */
+export function testFrameRate(win: Window, fresh = 0): FrameRateWait {
+  const now = win.performance.now();
+  if (known === 'asap' || (known === 'vsync' && now - knownAt < fresh && !running)) {
+    const r = known;
+    return { result: Promise.resolve(r), cancel() {} };
+  }
+  if (!running) {
+    const test = detectAsap(win);
+    const run = (running = { win, test, waiting: new Set<(r: FrameRate | null) => void>() });
+    void test.result.then((asap) => {
+      if (running === run) running = null;
+      // given up by every caller: no answer (a cancelled test says false, which is not 'vsync')
+      if (run.waiting.size === 0) return;
+      noteFrameRate(asap ? 'asap' : 'vsync', win.performance.now());
+      const r = known;
+      for (const w of [...run.waiting]) w(r);
+    });
+  }
+  const run = running;
+  let resolve!: (r: FrameRate | null) => void;
+  const result = new Promise<FrameRate | null>((r) => (resolve = r));
+  run.waiting.add(resolve);
+  return {
+    result,
+    cancel() {
+      if (!run.waiting.delete(resolve)) return;
+      resolve(null);
+      if (run.waiting.size === 0) {
+        if (running === run) running = null;
+        run.test.cancel();
+      }
+    },
+  };
+}
+
+/** Tests only: forgets the page's answer, a test running and the listeners. */
+export function resetFrameRate(): void {
+  running?.waiting.clear();
+  running?.test.cancel();
+  running = null;
+  known = null;
+  knownAt = -Infinity;
+  subs.clear();
+}

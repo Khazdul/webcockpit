@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ASAP_TEST, STEP_MAX_MS, STEP_MS, type BalloonsHost, detectAsap, startBalloons } from '../../src/weather/balloons/balloons';
 import { SAMPLE_KILLS, SAMPLE_MOMENTS } from '../../src/weather/balloons/feed';
+import { frameRate as pageFrameRate, noteFrameRate, resetFrameRate } from '../../src/core/frame-rate';
 import { type LaneGeom, flightTotal } from '../../src/weather/balloons/flight';
 import type { BalloonSkin, SkinFactory } from '../../src/weather/balloons/skin';
 
@@ -26,6 +27,8 @@ let asked: { at: number; ms: number }[] = [];
 /** happy-dom's getAnimations has no `subtree`: the element's own and its descendants'. */
 const ownAnims = Element.prototype.getAnimations;
 beforeEach(() => {
+  // the page's answer is module-wide (ADR 0197): each test starts from an untested page
+  resetFrameRate();
   now = 1000;
   parts.length = 0;
   delete document.documentElement.dataset.wcBalloonClock;
@@ -239,7 +242,7 @@ describe('the first notice tests the page (ADR 0196)', () => {
     b.destroy();
   });
 
-  it('asap is kept: later notices do not test again; a new module tests again', async () => {
+  it('asap is kept: later notices do not test again; a new module takes the page\'s answer, a new page tests again', async () => {
     const spy = vi.spyOn(window, 'requestAnimationFrame');
     const b = start();
     b.show(SAMPLE_MOMENTS.levelup);
@@ -251,13 +254,22 @@ describe('the first notice tests the page (ADR 0196)', () => {
     advance(500);
     expect(spy.mock.calls.length).toBe(n);
     b.destroy();
+    // a new module takes the page's answer (ADR 0197): no test
+    expect(pageFrameRate()).toBe('asap');
     const b2 = start();
-    expect(b2.frameRate()).toBeNull();
+    expect(b2.frameRate()).toBe('asap');
+    b2.show(SAMPLE_MOMENTS.levelup);
+    expect(spy.mock.calls.length).toBe(n);
+    b2.destroy();
+    // a new page (the answer forgotten) tests again
+    resetFrameRate();
+    const b3 = start();
+    expect(b3.frameRate()).toBeNull();
     // the page keeps the last answer until the new module's test says
     expect(document.documentElement.dataset.wcBalloonClock).toBe('timer');
-    b2.show(SAMPLE_MOMENTS.levelup);
+    b3.show(SAMPLE_MOMENTS.levelup);
     expect(spy.mock.calls.length).toBeGreaterThan(n);
-    b2.destroy();
+    b3.destroy();
   });
 
   it('vsync is tested again at the next notice onto an empty sky (a page busy painting gave steady frames), not while one flies', async () => {
@@ -284,6 +296,40 @@ describe('the first notice tests the page (ADR 0196)', () => {
     expect(document.documentElement.dataset.wcBalloonClock).toBe('timer');
     expect(b.flights()[0]!.anim!.playState).toBe('paused');
     b.destroy();
+  });
+
+  it('asap found by another test of the page (the quiet page, ADR 0197): a balloon flying on frames moves to the timer', async () => {
+    const b = start();
+    b.show(SAMPLE_KILLS.good[0]!);
+    animationFrames(7, 16.67);
+    await settle();
+    expect(b.frameRate()).toBe('vsync');
+    const { anim } = b.flights()[0]!;
+    expect(anim!.playState).toBe('running');
+    noteFrameRate('asap', now);
+    expect(b.frameRate()).toBe('asap');
+    expect(document.documentElement.dataset.wcBalloonClock).toBe('timer');
+    expect(anim!.playState).toBe('paused');
+    expect(frames).toHaveLength(0);
+    const t0 = time(anim!);
+    advance(200);
+    expect(time(anim!)).toBeGreaterThan(t0 + 150);
+    b.destroy();
+  });
+
+  it('the balloons\' answer is the page\'s: their test records it, and a waiter that gives up does not', async () => {
+    const b = start();
+    b.show(SAMPLE_KILLS.good[0]!);
+    animationFrames(5, 0.3);
+    await settle();
+    expect(pageFrameRate()).toBe('asap');
+    b.destroy();
+    resetFrameRate();
+    const b2 = start();
+    b2.show(SAMPLE_KILLS.good[0]!);
+    b2.destroy();
+    await settle();
+    expect(pageFrameRate()).toBeNull();
   });
 
   it('a given frame rate is used as it is, without a test', () => {
