@@ -143,19 +143,19 @@ describe('the start sky clock', () => {
 
   it('keeps its steps on a grid of 1000/60 ms whatever each timer\'s lateness', () => {
     noteFrameRate('asap', 0);
-    const delays: number[] = [];
+    /** Each step's due time (performance.now when asked + the delay). */
+    const due: number[] = [];
     const real = globalThis.setTimeout;
     vi.spyOn(globalThis, 'setTimeout').mockImplementation(((cb: () => void, ms?: number) => {
-      if (ms !== 300 && ms !== 120) delays.push(ms ?? 0);
+      if (ms !== 300 && ms !== 120) due.push(performance.now() + (ms ?? 0));
       return real(cb, ms);
     }) as typeof setTimeout);
     mount();
-    expect(delays[0]).toBeCloseTo(ASAP_STEP_MS, 6);
-    // the steps come on time (the fake clock): every delay is the step, the grid's due times k × step
-    vi.advanceTimersByTime(100);
-    expect(delays.length).toBeGreaterThanOrEqual(6);
-    for (const d of delays.slice(1)) expect(d).toBeGreaterThanOrEqual(ASAP_STEP_MS - 1);
-    for (const d of delays.slice(1)) expect(d).toBeLessThanOrEqual(ASAP_STEP_MS + 1e-6);
+    // the fake clock fires timers on whole ms (up to 1 ms early or late against the grid): the due times stay on it
+    vi.advanceTimersByTime(1000);
+    expect(due.length).toBeGreaterThanOrEqual(58);
+    const t0 = due[0]! - ASAP_STEP_MS;
+    due.forEach((t, k) => expect(t - t0).toBeCloseTo((k + 1) * ASAP_STEP_MS, 6));
   });
 
   it('stops while paused or hidden and goes on on the timer; nothing left after dispose', () => {
