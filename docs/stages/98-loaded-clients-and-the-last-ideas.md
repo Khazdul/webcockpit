@@ -117,7 +117,7 @@ and Hyprland's idle CPU.
 - [x] MUME Cockpit's load counted (inventory)
 - [x] tt++ synthetic profile, Mudlet synthetic profile, Cockpit's start against the bench
 - [x] Loaded-client series; verdict per row (r10: M42)
-- [ ] Quiet-page fixes: trial, final series, review, built (ADR, tests), merged
+- [x] Quiet-page fixes: trial, final series, review, built (ADR, tests), merged (M43b, r11, 9ac7d15c)
 - [ ] Balloons: recorder fixed, trials measured, the 'asap' test made reliable; built if one holds
 - [ ] Further ideas (as time allows)
 - [ ] Report and About regenerated; reviewed
@@ -337,6 +337,114 @@ Cockpit joins the main chart, as its own row; loaded tt++ and Mudlet read
 the same as bare (one line in the report). Mudlet's chart row stays
 M41's. On `performance` Firefox with instant paint (6.3 / 7.3) is 2.2 ms
 ahead of MUME Cockpit in the median and 5.6 in the slow tenth.
+
+### M43 and M43b, 2026-12-07: the quiet page, the final series (goal 2)
+
+**Builds.** `dist-m98` = `bench/98-main` 2491b3be (main a74dc2e6 + BENCH95,
+BENCH96, BENCH98: `tm-warn`, `WC_GROUP_HZ`, the step counters) and
+`dist-f98` = `bench/98-feat` (`feat/98-quiet-page` + the same commits);
+`git diff bench/98-main bench/98-feat -- src` is the change only
+(`frame-rate.ts`, `quiet-page.ts`, `main.ts`, `balloons.ts`). Built after
+the code review r10 (`review/r10-code-quiet-page.md`: a capped hold, the
+test on a still page, no answer from a hidden test, no scan per event in
+'vsync'). Runners `run-m43.sh`, `run-m43b.sh`, `series-98-m43.sh`,
+reduction `reduce-m43.mjs` (the text by time, r8 F6), on `bench/98-main`;
+dumps `s98/m43-*`, predictions `s98/notes-m43.txt`.
+
+**M43** (10:42–11:55, ABBA m f f m, `balanced`, weather off; Firefox
+`frame_rate` 0, default Firefox and Chromium × still, pulse, group): one
+miss: `m43-f-r1` Firefox `frame_rate` 0 group read 'vsync' (48.8 W all
+run). In a fight the page is never still, so the still-page test never
+ran, and an unsure 'vsync' was only retested on a still page. Fixed
+(f9dcbbc9: an unsure 'vsync' is tested again while bars slide, nothing
+held; no test in the first 2 s; each test's verdict on
+`data-wc-asap-gaps`), feat rebuilt (77fc9c43). M43's feat runs are on the
+earlier build and not used.
+
+**M43b** (12:01–13:22, BAAB f m m f, rounds 3–4, every state, then two
+feat blocks of `frame_rate` 0 group and pulse): **the final series**
+(r11: M43 m r1–r4 and M43b f r3–r6).
+
+| | main | feat |
+|---|---|---|
+| `frame_rate` 0 pulse | 44.9–50.1 W, 340 %, 12.7 / 16.7 ms | **4.1–4.4 W**, 28 %, 12.2 / 15.2 |
+| `frame_rate` 0 group | 44.2–48.1 W, 299 %, 6.4 ms | **5.1–5.5 W**, 36 %, 11.4 ms |
+| `frame_rate` 0 still | 2.2–2.3 W, 12.1 / 13.8 | 2.3 W, 11.9 / 13.3 |
+| default Firefox pulse / group | 5.3–6.1 W, 29–31 ms / 4.3–4.7 W, 28–31 | the same |
+| Chromium still / pulse / group | 2.3–2.6 / 3.6–4.4 / 3.2–3.8 W | the same |
+
+- The quiet clock 'timer' in all 10 final feat `frame_rate` 0 runs; 20
+  grid steps a second (the group 19.5–19.6 + 3 extra passes); 'frames', no
+  steps and 2–3 tests a run in every default Firefox and Chromium run.
+- Prediction (10:42): pulse 4–5 W, group 6–7 W, controls level, group text
+  6.3 → ~11: held.
+- **The group text, 6.4 → 11.4 ms:** main's 6.4 is the page painting
+  about 2300 times a second on three cores. The rules (about +3 W, one
+  core) would not allow that as a way to make text faster, so the still
+  page (11.9–12.1) is read as the baseline and the fix as level. By the
+  letter of the 1 ms rule it is a 5 ms loss in that one state: the
+  session's reading, for the owner to confirm or roll back.
+- Chromium holds its text 1–3 frames (42–62 ms) while any animation runs,
+  on both builds (r11: S3 is right; the commits after the DOM change cover
+  only the animation's box). A Chromium fact for the report, not a change
+  effect.
+- Not seen by anything recorded: whether the 20 Hz steps show (the
+  pulse's largest step 0.086 of opacity; a fill can move 28 % of a change
+  in one step). The owner checks by eye.
+
+**Verdict (r11: PASS with notes).** Built: merged to `main` 9ac7d15c,
+ADR 0197 Accepted (and the ADR 0196 addendum: the test belongs to the
+page). The fix for a page that never goes still (f9dcbbc9) did not come
+into play in M43b (every group run answered at its first test); unit and
+e2e tests cover it.
+
+### M44, 2026-12-07: the balloons' timer trials, the recorder fixed (goal 3)
+
+**Recorder** (`trial/98` ea9c634e, `notes/research/balloons/pacing/glass/`):
+one fixed capture box per run (940,90,400,990), one recorder process per
+block, a guard that refuses any other box; `hypr-idle.sh` before and after
+every block (stop over 3 % or +1.5 points). Validated (m44-val2, 09:24):
+60.0 refreshes/s, the compositor flight 0.4 % bad, Hyprland idle 0.0–1.0 %.
+
+**Runs** (13:22–14:05, `balanced`, `frame_rate` 0, `bal:10`, mains `Full`,
+`LockedHint=no`): two blocks (F T P S N, then reversed), one run an arm a
+block: 80 sends (the cost line, no recorder), then 45 s recorded idle.
+Hyprland idle 0.2–0.9 % at every check, distinct boxes 1. Then the 'asap'
+test's reliability (no recorder): 8 launches each.
+
+| arm | bad % r1 / r2 | cv | lag p90 ms | W (sends) |
+|---|---|---|---|---|
+| compositor flight (`bal-clock:frames`) | 0.2 / 6.6 | 0.15 / 0.32 | 2.7 / 6.1 | 58.1 / 53.0 |
+| ADR 0196 timer | 14.4 / 3.8 | 0.40 / 0.24 | 8.7 / 3.4 | 25.0 / 26.4 |
+| `bal-parts` (flight on the compositor) | 0.0 / 2.3 | 0.17 / 0.27 | 3.0 / 4.8 | 54.3 / 55.0 |
+| `bal-step:16.6664` | 15.7 / 1.7 | 0.42 / 0.19 | 9.9 / 2.8 | 24.4 / 25.8 |
+| `bal-snap` | 12.9 / 8.8 | 0.38 / 0.33 | 8.8 / 6.1 | 23.4 / 23.2 |
+
+- Prediction (13:24): frames 0.4–1 %, timer 11–18 %, step = timer, snap
+  5–12 %, parts 1–3 % at 45–55 W: held, except the second block where the
+  compositor flight read 6.6 % and the timer 3.8 %: one run an arm, the
+  spread between blocks is as large as the difference.
+- **`bal-parts` is as even as the compositor flight but keeps no saving**
+  (54–55 W): a running compositor animation keeps Firefox painting under
+  `frame_rate` 0, which answers stage 96's open question. `bal-step` is
+  the timer (the screen's period is 16.6664 ms); `bal-snap` is no evener.
+- **Verdict: none is as even as the compositor flight while keeping the
+  saving: nothing built; ADR 0196 stays** (about 25 W against 53–58 W
+  while balloons fly, a little less even on `balanced`, the owner's eye
+  found it smooth on mains).
+
+**The 'asap' test** (`asap-count.mjs`):
+
+| arm | 'timer' | 'frames' | by the watcher | first test 'vsync' (wait) |
+|---|---|---|---|---|
+| `frame_rate` 0, the test as on `trial/98` (= ADR 0196) | 7 of 8 | 1 | — | 1 (wait) |
+| `frame_rate` 0, `asap-v2` (the watcher) | **8 of 8** | 0 | 2 | 2 (wait) |
+| default Firefox, `asap-v2` | 0 | **8 of 8** | 0 | 8 (steady) |
+
+Every miss was a first test that ran out the 500 ms wait (the page busy
+at launch). `trial/98`'s balloons are main's before stage 98; on `main`
+now the page's own test (ADR 0197: on a still page about 3 s after the
+start, retests) answers for the balloons too. Checked on `main` in M45.
 
 ## Test guide (owner)
 
