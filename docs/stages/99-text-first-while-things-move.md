@@ -145,7 +145,7 @@ until goal 3 and goal 2 are done; the cleanup comes last.
 - [ ] Session plan written in the trial log
 - [ ] Start page under instant paint: measured, cause found, fixed or proposed
 - [ ] Balloons under instant paint: why the 60 Hz timer is uneven; options measured, pictures for the owner
-- [ ] Chromium's hold and default Firefox's 25 ms explained
+- [x] Chromium's hold and default Firefox's 25 ms explained (M50)
 - [ ] Stepping in every browser: final series, review, built, ADR, tests, merged
 - [ ] Below 20 ms: trials, and built if one holds
 - [ ] Inventory of other continuous animations in vsync browsers
@@ -491,6 +491,165 @@ workspaces 1, 2, 10 on it. Rule for the rest of the stage: a recorded
 block is short and is followed by the cure; idle is checked before every
 timed series. M49's r2 glass readings are void (its watts are likely a
 little high); its r1 is the evidence.
+
+### M50, 2026-12-07/08: why the text waits while things move (goal 3)
+
+**Set-up.** Port 5506, `balanced` (checked, not changed), mains (`Full`),
+`LockedHint=no`, weather off, no recorder. Hyprland idle on ws 9 before
+and after every block 0.0–0.2 %. Builds `dist-m99` (bench/99-main 48edc010:
+the pulse runs on the browser's clock in Chromium and default Firefox) and
+`dist-f99` (bench/99-feat a5f18fea: 20 Hz steps everywhere; the verify shows
+8 paused pulse animations, 20.0 steps/s, 0 tests). Traced and profiled runs:
+20 sends, no idle phase (`m50t-m`, `m50t-f`, `m50t-u0`); bench runs: 80
+sends + 30 s at rest (`m50b-f-r1`, `m50c-f-r1`). Machine time 23:10–23:36
+(26 min). Predictions in `s99/notes-m50.txt` before the first run (and an
+addendum before the extra blocks). Every INVALID line is the known
+"fewer than four stones" of the pulse state (M40). Tools:
+`notes/research/latency/series-99-m50.sh`, `run-m50.sh`,
+`trace-hold-99.mjs` (Chrome trace + dump, per send), `gecko-hold-99.mjs`
+(Gecko profile + dump, per send), `gecko-cadence-99.mjs`,
+`chromium-observe-99.mjs`. Outputs `s99/m50-*.txt`. A trace or profile
+slows the runs (Chromium's running pulse: send → text 43 ms traced against
+60–66 in M46): the traces explain, the bench runs give the figures.
+
+**Chromium, text frame by stage** (medians over 19 sends, ms; S3 commit):
+
+| | still (m99) | pulse running (m99) | pulse running, `--double-buffer-compositing` | pulse stepped (f99) |
+|---|---|---|---|---|
+| send → BeginImplFrame of the rAF's frame | 4.0 (MISSED 16/19) | 8.5 (NORMAL) | 10.6 (NORMAL) | 6.7 (NORMAL 19/19) |
+| renderer observing BeginFrames at the send | no 19/19 | always | always | yes 18/19 |
+| send → `wc-domOut` | 8.2 | 14.7 | 17.9 | 11.0 |
+| activation → submit | 0.6 | **5.2** | 5.2 | 0.6 |
+| viz: received → draw | 0.2 | 0.3 | **15.4** | 0.2 |
+| frame in the browser → its `wl_surface.commit` | 0.1 | **13.5** | 0.1 | 0.1 |
+| commit 0.2–0.3 ms after a frame callback | – | 19/19 | – | – |
+| Wayland commits between DOM and text | 0 | 1 | 1 | 0 |
+| `wc-domOut` → text commit | 8.5 | **28.3** | 30.3 | 9.2 |
+| send → text commit | 16.0 | 43.4 | 46.7 | 20.5 |
+| viz pending swaps at any draw | 0 | 0 (568 of 569) | 0 | 0 |
+
+**Chromium, what the trace says.**
+
+1. **Refuted: a queue of 2 pending swaps in viz.** viz's
+   `DisplayScheduler:pending_swaps` is 0 at the text's draw and at
+   568 of 569 draws: the swap completes when the GPU process has handed
+   the buffer to the browser process. **Confirmed in substance: the
+   frames wait for Wayland frame callbacks**, but in the browser's
+   `WaylandFrameManager`: with the pulse running every frame reaches the
+   browser about 3 ms after viz draws and then waits 13.5 ms there; its
+   `wl_surface.commit` follows a `HandleFrameCallback` by 0.2–0.3 ms in
+   19 of 19 sends. A frame is drawn every vblank, so there is always one
+   in flight and every frame waits for its predecessor's callback. In
+   this traced run the text was the second commit after the DOM change
+   (one frame ahead of it); M46's untraced ≈ 50 ms was the third (two
+   ahead, r11 F3: one or two per run): the depth is a start-up phase,
+   each frame of it 16.7 ms.
+2. **Confirmed in effect, another mechanism: the impl thread draws
+   without the text's main frame.** Not a missed REGULAR deadline (the
+   first deadline after the DOM change is IMMEDIATE in 18 of 19): with an
+   animation on the compositor thread the impl frame draws at once at
+   each BeginFrame, before the main frame (rAF, layout, paint, raster,
+   ≈ 10 ms) has committed, and the text's tree is drawn 0.2 ms into the
+   *next* BeginImplFrame: activation → submit 5.2 ms against 0.6.
+3. **`--double-buffer-compositing` gives nothing** (DOM → commit 30.3
+   against 28.3): the wait moves from the browser's queue into viz
+   (received → draw 15.4 ms). Dropped as a diagnostic.
+4. **Stepped (f99): the after-DOM part is the still page's** (9.2 against
+   8.5; nothing waits in viz or the browser). **The 3 ms left before the
+   DOM change:** the renderer is still subscribed to BeginFrames when the
+   reply comes (18 of 19): after each step's frame cc keeps observing for
+   ≈ 48 ms (median; 30–100), so at 20 Hz it observes 86 % of the time
+   and the rAF waits for the next NORMAL BeginFrame (0.6–15 ms, uniform).
+   On a still page the renderer is not observing, and subscribing brings
+   an immediate MISSED BeginFrame (16 of 19 rAF frames are MISSED, send
+   → BeginImplFrame 4.0). The hypothesis "a MISSED BeginFrame dropped"
+   is **refuted** (no MISSED frame at all under stepping), and with it
+   the idea of keeping the renderer subscribed (it would make every send
+   wait like this).
+
+**Default Firefox, text by stage** (Gecko profiles, 19 sends, medians ms,
+rule W):
+
+| | still (f99) | pulse stepped (f99) | stepped, unobserve-count 1 | stepped, unobserve-count 0 | pulse running (m99) |
+|---|---|---|---|---|---|
+| send → the rAF's RefreshDriverTick | 4.1 | 6.4 (p90 17.3) | 4.3 | 4.0 | 11.4 |
+| content ticks a second (over the sends) | 8 | 45 | 46 | 45 | 60 |
+| compositor observing vsync at the text's transaction | no 18/19 | yes 19/19 | yes 19/19 | yes, but 10/19 composite at once | yes 19/19 |
+| SetDisplayList → CompositeToTarget | **1.0** | **6.5** | 6.4 | 1.4 | 7.4 |
+| a vsync waited for / reason VSYNC | 1/19 | 18/19 | 19/19 | 9/19 | 19/19 |
+| scene + frame build + render | 0.8 + 1.2 + 1.3 | 0.9 + 2.0 + 1.7 | 0.8 + 1.9 + 1.7 | 0.8 + 1.6 + 1.3 | 0.9 + 2.4 + 1.6 |
+| `wc-domOut` → text commit | 8.6 | 17.7 | 16.0 | 11.0 | 17.7 |
+
+**Default Firefox, what the profiles say.** **Confirmed:** on a still page
+the compositor is not observing vsync when the text's display list
+arrives and composites within 1 ms (no VSYNC render reason); with the
+pulse stepped at 20 Hz it observes every vsync (VsyncTimestamp 60/s over
+the sends, gap always one frame) and the text's composite waits for the
+next vsync (render reason VSYNC 18/19). WebRender's own work is the same
+in both (≈ 4 ms). Before the DOM change the content refresh driver ticks
+≈ 45 times a second between 20 Hz steps (so the still page's catch-up
+tick is rare, send → tick 6.4 against 4.1); why it ticks more than
+twice per step is open (lead below). **The pref, with a twist:
+`gfx.vsync.compositor.unobserve-count` = 1 changes nothing** (the
+profile confirms the pref was read as 1): between 20 Hz steps the
+compositor has only two idle vsyncs, and it unobserves only when its
+skip count *exceeds* the pref. **0 works:** the compositor stops
+observing within each step period (vsync gaps of two frames appear) and
+10 of 19 texts composite at once.
+
+**Bench, dist-f99, default Firefox** (80 sends each; text W median / p90
+by time, reduce-m51.mjs; idle W package, client CPU at rest):
+
+| block | state | default (10) | unobserve-count 1 | unobserve-count 0 |
+|---|---|---|---|---|
+| m50b-f-r1 (ABBA) | pulse | 26.6 / 38.1, 23.1 / 36.5 | 27.5 / 34.4, 23.9 / 36.7 | – |
+| m50b-f-r1 | still | 12.2 / 15.5 | 11.6 / 13.8 | – |
+| m50c-f-r1 (ABBA) | pulse | 25.2 / 33.5, 26.3 / 34.0 | – | **17.1 / 30.7, 17.1 / 32.6** |
+| idle W / CPU, pulse | | 4.20–4.26 W, 31–34 % | 4.25 W, 32–33 % | 4.21 / 4.68 W, 30 % |
+
+Count 0 against the default in the same block: **−8.1 to −9.2 ms
+median** (spreads 0.0 and 1.1 ms), p90 −1 to −3 ms; watts at rest not
+different within its run spread (0.47 W); CPU −1 point. Count 1 equals
+the default. Two runs a side, not the six of r8: a lead for a series,
+not a result for the report.
+
+**Fixes left for "below 20 ms", ranked** (look rule: ≥ 20 Hz steps):
+
+1. **Stepping in every browser (M51, ADR 0198), as planned.** Chromium's
+   whole after-DOM hold goes (28–50 ms → 9); text ≈ 18–21 ms. Default
+   Firefox gains only the rAF wait (≈ 2–4 ms). Within the approved look.
+2. **Default Firefox: `gfx.vsync.compositor.unobserve-count` = 0** as a
+   settings tip (About and the report, beside `layout.frame_rate` 0):
+   ≈ −8 ms median with the pulse stepped (25 → 17), invisible, cannot be
+   set by the page. Needs a final series (six runs a side, watts and
+   CPU, still and group states, and whether it changes anything with
+   the balloons or the sky) and a reviewer before it is a tip. **Not 1.**
+3. **Default Firefox: why the content refresh driver ticks ≈ 45/s while
+   the pulse steps at 20 Hz** (and the state costs 4.2 W and 31–34 %
+   client CPU at rest against 2.3 W and 1.5 % still). If the steps
+   could leave the driver idle between them, the catch-up tick comes
+   back (send → DOM ≈ −2 ms) and watts fall. Page-side, invisible; a
+   profile of the step path first. The CPU figure also matters to M51.
+4. **Chromium's 3 ms before the DOM change under stepping: nothing to
+   do** within the look: cc observes ≈ 48 ms after each step's frame, so
+   only steps slower than 20 Hz would leave it idle. Keeping the
+   renderer subscribed (hold-cause note, fix 3) is **dropped**: it would
+   make every send wait for a NORMAL BeginFrame.
+5. **Anything else that animates on Chromium's compositor** (the
+   balloons, the sky placeholders) holds the text by the same two
+   mechanisms (next impl frame ≈ 5 ms + the frame-callback gate 13.5 ms
+   + 16.7 per queued frame): stepping is the only page-side cure; goal 3's
+   inventory (M53) and the owner's goal 2 choice decide.
+6. Dropped: `--double-buffer-compositing` (no gain), writes placed
+   just after a paint or held while text arrives (the after-DOM hold is
+   gone with stepping in Chromium, and in Firefox it is the compositor's
+   vsync observation, which no page timing within 20 Hz removes), own
+   layers / `will-change` (not the cause).
+
+**Target "the still page's figure while things move":** Chromium with
+stepping is ≈ 3 ms off (the BeginFrame wait), unreachable from the page
+at ≥ 20 Hz. Default Firefox with stepping is ≈ 13 ms off; count 0 takes
+≈ 8 ms of it for players who set it, and lead 3 may take ≈ 2 more.
 
 ## Test guide (owner)
 
