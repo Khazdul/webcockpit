@@ -66,6 +66,7 @@ import { appearanceChanged, applyTheme } from './theme/apply';
 import { CellMetrics } from './theme/cells';
 import { FONTS, detectLocalFonts, fontPx, installFontFaces, loadFont, preloadFont } from './theme/fonts';
 import { FONT_GATE_MS, bootDone, bootStep, gate } from './app/boot-progress';
+import { startQuietPage } from './core/quiet-page';
 
 // The boot loader in index.html (ADR 0083): the entry script is running.
 bootStep(20, 'Reading settings');
@@ -137,6 +138,11 @@ async function startApp(): Promise<void> {
     const { installBenchProbe } = await import('./app/bench-hook');
     probe = installBenchProbe(settings);
   }
+
+  // Under Firefox's layout.frame_rate 0 the timers' pulse and the group fills are stepped by a 20 Hz timer (ADR 0197):
+  // two event listeners, and one test of the page's frames once the page is still. Its counters (steps, tests) are
+  // on `window.__wcQuiet` for the bench's verify line, also in a production build (no DOM writes).
+  window.__wcQuiet = startQuietPage(window);
 
   const notices = benchMode ? undefined : new Notices();
   if (notices) installNotices(window, notices, { checkUpdates: !import.meta.env.DEV });
@@ -284,6 +290,8 @@ declare global {
     readonly VITE_KIT?: string;
   }
   interface Window {
+    /** The quiet page (ADR 0197): its mode and counters, for the bench and the tests. */
+    __wcQuiet?: import('./core/quiet-page').QuietPage;
     /** Dev server only: handles for the browser tests and the console. */
     __wc?: {
       readonly app: App;

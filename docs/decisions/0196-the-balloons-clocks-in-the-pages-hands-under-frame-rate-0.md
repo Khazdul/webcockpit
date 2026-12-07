@@ -174,3 +174,25 @@ watts; Firefox by rule W):
 - **Detecting the pref or the browser:** a page cannot read Firefox's
   prefs; the browser alone does not tell (`frame_rate` 0 is a user's
   choice).
+
+## Addendum (stage 98, ADR 0197)
+
+The test and its answer are the page's now (`src/core/frame-rate.ts`),
+shared with the quiet page's steps. The balloons' rule is unchanged
+('vsync' tested again at each launch onto an empty sky; `detectAsap`,
+`ASAP_TEST` re-exported from `balloons.ts`), but an 'asap' found by any
+test is taken by the balloons: at a new module's start ("a new module
+tests again" in point 2 now holds for a new page) and while they fly on
+frames (they move to the timer). A destroy that gives up a test stops it
+only when nothing else waits for it, and records no answer.
+
+After the review r10: a test during which the page is hidden (or that
+starts on a hidden page) ends at once and records no answer: a notice on
+a hidden page decides nothing (before: 'vsync' after the 500 ms wait), and
+the next notice onto an empty sky tests again, as it would have after a
+'vsync'. The test's thresholds are unchanged (r10 F7's 1.5 ms cut was not
+taken: the real-window 'asap' decisions of stages 96–97 had no interval
+under 1.5 ms). In 'vsync' browsers the page now also runs one test on a
+still page about 3 s after the start (ADR 0197 point 3); its answer is
+shared, so a balloon launch after it waits for no test only when it said
+'asap'.

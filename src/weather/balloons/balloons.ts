@@ -65,6 +65,7 @@ import { addSignFonts, removeSignFonts } from './fonts';
 import { type PassengerId, loadPassenger } from './passenger';
 import { type Rig, type RigCtx, type SkyMode, createRig } from './rig';
 import type { BalloonSkin, SkinFactory } from './skin';
+import { type FrameRate, type FrameRateWait, frameRate as pageFrameRate, onFrameRate, testFrameRate } from '../../core/frame-rate';
 
 /** Balloons up at once; a new one beyond this fades the oldest out. */
 export const MAX_BALLOONS = 5;
@@ -87,68 +88,12 @@ export const REST_AFTER = { min: 8, shrunk: 0.6, max: 20 } as const;
 export const KEYS_AHEAD = 4;
 export const KEYS_MARGIN = 2;
 
-/**
- * The page's animation frames (ADR 0196): 'vsync', one a screen refresh;
- * 'asap', as soon as the last one is painted (Firefox's
- * `layout.frame_rate` 0), where the balloons' clocks are stepped by a timer.
- */
-export type FrameRate = 'vsync' | 'asap';
-/**
- * The test for 'asap' (ADR 0196), from the spacing of the page's animation
- * frames (an idle page: 0–0.4 ms apart with `frame_rate` 0, 16–17
- * otherwise, 8.3 at 120 Hz, 4.2 at 240; a page busy loading with
- * `frame_rate` 0 in a real Firefox window: 2–3.6 ms between long ones,
- * stage 96 M37g):
- * - 'asap' once `fast` intervals under `under` ms have come (with frames on
- *   the screen's refresh none ever does);
- * - 'vsync' once the last `steady` intervals are all `refresh` ms or more
- *   and within `spread` of each other (a screen's refresh: a page busy
- *   loading in `frame_rate` 0 gives long intervals too, but uneven ones);
- * - 'vsync' after `wait` ms otherwise (a hidden page has no animation
- *   frames; a janky one decides here).
- */
-export const ASAP_TEST = { fast: 4, under: 3.5, steady: 6, refresh: 3.5, spread: 1.5, wait: 500 } as const;
+// The page's animation frames and the test for 'asap' (ADR 0196) are the page's, shared with the quiet page (ADR 0197).
+export { ASAP_TEST, type FrameRate, detectAsap } from '../../core/frame-rate';
 /** The 'asap' loop's step, ms: the drift-corrected timer's period. */
 export const STEP_MS = 1000 / 60;
 /** The longest step the clocks are moved by, ms (a stall does not make a balloon jump; as the loop's dt cap). */
 export const STEP_MAX_MS = 100;
-
-/**
- * Tells whether the page's animation frames come as soon as the last is
- * painted (true) or on the screen's refresh (false), from their spacing
- * (`ASAP_TEST`). `cancel` stops it (the result is then false).
- */
-export function detectAsap(win: Window, o: typeof ASAP_TEST = ASAP_TEST): { result: Promise<boolean>; cancel(): void } {
-  let done = false, id = 0, timer = 0;
-  let resolve!: (v: boolean) => void;
-  const result = new Promise<boolean>((r) => (resolve = r));
-  const finish = (v: boolean): void => {
-    if (done) return;
-    done = true;
-    win.cancelAnimationFrame(id);
-    win.clearTimeout(timer);
-    resolve(v);
-  };
-  let last = NaN, fast = 0;
-  const recent: number[] = [];
-  const frame = (t: number): void => {
-    if (done) return;
-    if (last === last) {
-      const gap = t - last;
-      if (gap < o.under) fast++;
-      recent.push(gap);
-      if (recent.length > o.steady) recent.shift();
-    }
-    last = t;
-    const lo = Math.min(...recent), hi = Math.max(...recent);
-    if (fast >= o.fast) finish(true);
-    else if (recent.length === o.steady && lo >= o.refresh && hi <= lo * o.spread) finish(false);
-    else id = win.requestAnimationFrame(frame);
-  };
-  timer = win.setTimeout(() => finish(false), o.wait);
-  id = win.requestAnimationFrame(frame);
-  return { result, cancel: () => finish(false) };
-}
 
 /** A box in viewport px (a DOMRect's part the layers use). */
 export interface Box {
@@ -319,9 +264,10 @@ export function startBalloons(host: BalloonsHost): Balloons {
   let last = 0;
   let destroyed = false;
 
-  // ---- the page's animation frames (ADR 0196): given, or tested on a notice onto an empty sky
+  // ---- the page's animation frames (ADR 0196): given, or tested on a notice onto an empty sky; the test and its
+  // answer are the page's (src/core/frame-rate.ts, ADR 0197): 'asap' found by the quiet page is taken here too
   let rate: FrameRate | null = null;
-  let test: { result: Promise<boolean>; cancel(): void } | null = null;
+  let test: FrameRateWait | null = null;
   const fixed = !!host.frameRate;
   /**
    * The mode decided, and said on the page for the bench's verify line
@@ -333,6 +279,16 @@ export function startBalloons(host: BalloonsHost): Balloons {
     doc.documentElement.dataset.wcBalloonClock = r === 'asap' ? 'timer' : 'frames';
   };
   if (host.frameRate) decide(host.frameRate);
+  else if (pageFrameRate() === 'asap') decide('asap');
+  // 'asap' told by another test (the quiet page's) while this module was on frames: the loop moves to the timer
+  const unsubRate = fixed
+    ? () => {}
+    : onFrameRate((r) => {
+        if (r === 'asap' && rate !== 'asap' && !destroyed) {
+          decide('asap');
+          toAsap();
+        }
+      });
   /**
    * A notice now wants the test: none has said 'asap' yet (that is kept: a
    * page on the screen's refresh never has frames under 3.5 ms apart) and no
@@ -342,16 +298,16 @@ export function startBalloons(host: BalloonsHost): Balloons {
    * starting) gives frames as steady as a screen's refresh.
    */
   const wantsTest = (): boolean => !fixed && !destroyed && rate !== 'asap' && flights.length === 0;
-  /** The test running, or started now when wanted; resolves at once when none is. */
+  /** The test running, or started now when wanted (the page's, `fresh` 0: 'vsync' tested again); resolves at once when none is. */
   const tested = (): Promise<unknown> => {
     if (test) return test.result;
     if (!wantsTest()) return Promise.resolve();
-    const t = (test = detectAsap(win));
-    void t.result.then((asap) => {
+    const t = (test = testFrameRate(win, 0));
+    void t.result.then((r) => {
       if (test === t) test = null;
-      if (destroyed) return;
-      decide(asap ? 'asap' : 'vsync');
-      if (asap) toAsap();
+      if (destroyed || r === null || rate === 'asap') return;
+      decide(r);
+      if (r === 'asap') toAsap();
     });
     return t.result;
   };
@@ -688,6 +644,7 @@ export function startBalloons(host: BalloonsHost): Balloons {
       destroyed = true;
       unschedule();
       test?.cancel();
+      unsubRate();
       doc.removeEventListener('visibilitychange', onVis);
       ro?.disconnect();
       win.removeEventListener('resize', pin);
