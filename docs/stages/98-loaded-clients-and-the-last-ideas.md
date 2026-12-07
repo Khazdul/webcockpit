@@ -1,6 +1,6 @@
 # Stage 98: loaded clients, and the last ideas tried
 
-Status: Planned (2026-12-07). Follows stage 97
+Status: Owner testing (2026-12-07). Follows stage 97
 (`97-smooth-balloons-and-a-quiet-page.md`). Its method, tools, reviews
 (r8, r9), bench and **decision rules** apply unchanged, except where the
 owner's answers below say otherwise.
@@ -118,11 +118,11 @@ and Hyprland's idle CPU.
 - [x] tt++ synthetic profile, Mudlet synthetic profile, Cockpit's start against the bench
 - [x] Loaded-client series; verdict per row (r10: M42)
 - [x] Quiet-page fixes: trial, final series, review, built (ADR, tests), merged (M43b, r11, 9ac7d15c)
-- [ ] Balloons: recorder fixed, trials measured, the 'asap' test made reliable; built if one holds
-- [ ] Further ideas (as time allows)
+- [x] Balloons: recorder fixed, trials measured (M44: none holds, nothing built), the 'asap' test reliable on `main` (M45: 16 of 16)
+- [x] Further ideas: the night's tail (analysis), lead 4 (M47: nothing holds), stepping everywhere (M46: a proposal), lead 23 (a proposal)
 - [x] Report and About regenerated (`feat/98-report`; screenshots `img/98-report-top.png`, `img/98-report-phone.png`, `img/98-about.png`)
-- [ ] Report and About reviewed (method reviewer)
-- [ ] Full e2e, test guide, session log
+- [x] Report and About reviewed (r12: PASS with notes; fixed, merged 1746aedd)
+- [x] Full e2e, test guide, session log: 2414 passed, 3 failed under load, all pass alone (quiet-page's Chromium case an artefact, spec made robust, da095065)
 
 ## Trial log
 
@@ -664,5 +664,64 @@ owner's "a sent command echoes at once" (2026-12-06). Not built; instant
 paint is the answer, as the report says.
 
 ## Test guide (owner)
+
+What changed on `main` (nothing released, pushed or published; **restart
+the 5173 dev server first**, it keeps the version it was started with):
+
+1. **The quiet page under instant paint** (ADR 0197, M43b, r11). In the
+   Firefox with `layout.frame_rate` 0, a pulsing spell timer and
+   group-mates' bars sliding in a fight now move in 20 steps a second
+   instead of as fast as Firefox can paint: about 45–50 W → 4–5 W, three
+   cores → a third of one. Default Firefox and Chromium are unchanged.
+   `<html data-wc-quiet-clock>` says `timer` (stepped) or `frames`.
+   - **Look at, by eye, in the instant-paint Firefox:**
+     - a spell timer in its last 20 s (the pulse; or the time text off,
+       so it pulses all the time): does the fade look stepped? The
+       largest step is 0.086 of opacity;
+     - a group-mate taking a big hit in a fight: does the bar's 0.4 s
+       slide look coarser (8 steps; one step can move 28 % of the
+       change)?
+   - Say "keep", "30 Hz" (the fallback, a little smoother, a little
+     more power) or "roll back".
+   - In a fight the text under instant paint goes from 6.4 to 11.4 ms,
+     the still page's speed: the 6.4 came only from the page burning
+     44 W on three cores. Read by the session as no loss; say if you
+     disagree.
+2. **The report** (`/latency.html`) and **About → Response time**,
+   regenerated (r12). New: the main chart has a row **"MUME Cockpit for
+   the terminal (tt++ + Lua + tmux)"**: your real Cockpit, 8.5 / 12.9 ms
+   on `performance`, about 2 ms behind bare tt++ (Firefox with instant
+   paint 6.3 / 7.2 in the same series). One line says that with a load
+   like your Cockpit's, tt++ and Mudlet read the same as bare. The power
+   section has the quiet page. Pictures: `img/98-report-top.png`,
+   `img/98-report-phone.png`, `img/98-about.png`.
+   - **The label** of the new row is the session's choice (the page is
+     itself called "MUME Cockpit"): keep it or name it.
+   - Publish or not: your decision, as before.
+3. **Balloons under instant paint, on battery** (unchanged from stage
+   97, the ten-second check): unplug, let a balloon fly, read
+   `<html data-wc-balloon-clock>`. `frames` = the compositor flight;
+   `timer` = ADR 0196's timer: then say whether it looks worse than
+   default Firefox. On mains the timer read 4–14 % uneven pictures
+   against 0.2–7 % for the compositor flight (M44), for about 25 W
+   against 55 W.
+
+**Optional proposals, not built** (visible, or against a decision of
+yours):
+
+- **Step the pulse and group bars in every browser** (M46, one build, a
+  trial flag): Chromium's text while a timer pulses **70 → 20 ms**, in a
+  fight **60 → 21 ms**; default Firefox's pulse 28.8 → 25.1 ms; watts
+  lower or level. You decided "in 'asap' only", so not built. If you
+  say yes: a final series on two builds, a review, then built.
+- **Shooting stars wait for a lull in the text** (`wx-shoot:lull`, not
+  measured): instant paint's slowest tenth at night 10.4 → about 8 ms;
+  fewer stars while text flows steadily.
+- **The balloons' watts in default Firefox:** nothing invisible holds
+  (M47). A rig at rest saves at most about 4.4 W: only by a visible
+  change (fewer moving parts).
+
+Feedback wanted: the eye check (1), the label and publishing (2), the
+battery check (3), yes/no to the proposals.
 
 ## Feedback
