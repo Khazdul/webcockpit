@@ -609,7 +609,7 @@ prediction `s97/notes-m41.txt`.
 
 **Design.** ABBA by power profile: `performance` r1, `balanced` r1,
 `balanced` r2, `performance` r2; each block every state once, shuffled
-(31 runs of 80): Firefox with `layout.frame_rate` 0 ("instant paint"),
+(30 runs of 80 a block; r9 F7): Firefox with `layout.frame_rate` 0 ("instant paint"),
 default Firefox and Chromium × weather off, a still day, night, cloudy
 (`wx-sky:quiet`, seeded as M37; night and day by the seeded clock, cloudy
 by the server's sky `~`) × unprompted (u) and typed (c); tt++ in kitty
@@ -718,10 +718,16 @@ Client CPU per run is in the JSON (`balanced`: instant paint 12–15 % off,
   `performance` than predicted: 4.5 / 5.1 u, 3.8 / 4.3 c** (predicted 7–9 /
   9.5–12), against 8.6–9.1 / 11.3–11.5 on `balanced`. Checked: the damage
   pattern is the same on both profiles and the text area
-  (`[0, 214, 1712, 811]`) is in the first commit after every send (80 of
-  80), so the first-commit rule reads Mudlet's text on both. No earlier
-  `performance` Mudlet figure exists (stage 94 M11 had Mudlet through
-  MMapper on both profiles, not read for this); the reviewer should look.
+  (`[0, 214, 1712, 811]`) is in the first commit after the send in 316 of 316 sends on
+  `performance` and 314 of 316 on `balanced` (r9 F2: two caret commits
+  came first, so Mudlet `balanced` typed is 8.9, not 8.8; the earlier
+  "80 of 80" was the damage tally, not a per-send check). **r9 F1:
+  credible.** The same event as tt++ (the commit to Hyprland, for Mudlet
+  its Xwayland's, one hop late, never early), the same clock and path;
+  and it reproduces stage 94 M11 (4.2 / 5.1 and 4.5 / 5.1 on
+  `performance`, 8.7–8.8 on `balanced`); the prediction carried over the
+  Dec 4 `balanced` figures. Event-driven clients roughly halve on
+  `performance`; tt++ waits for its own 10 ms tick.
 - **Watts (`performance`):** instant paint 4.8–4.9 W off, 6.2 still day,
   9.6–10.4 night/cloudy (25–29 % CPU); typed +1–2 W. tt++ 3.1–3.9 W u,
   4.8–5.6 c; Mudlet 3.6–4.0.
