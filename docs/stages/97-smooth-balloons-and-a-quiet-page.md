@@ -218,8 +218,8 @@ window, not only headless (stage 96's M37 lesson).
 - [x] The owner's answers on the choppy flight (mains smooth; battery choppy)
 - [x] Choppiness reproduced and measured (lead 1, M38: open on the proxy; closed by the rules)
 - [ ] Candidates for a smooth flight, smoothness and watts; owner shown (not measured: the proxy cannot read them; closing report)
-- [ ] Chromium's night on the placeholders built, series (lead 2)
-- [ ] The quiet page: inventory and watts (lead 3)
+- [ ] Chromium's night on the placeholders built, series (lead 2; built on `feat/97-chromium-night`, series M39 holds; review and merge open)
+- [ ] The quiet page: inventory and watts (lead 3; M40 measured: pulse and group fills ~45 W, timer-stepped prototypes on `trial/97q`; eye check, review, build open)
 - [ ] Balloons' watts in default Firefox (lead 4, optional)
 - [ ] Final comparison series against tt++ (direct, through MMapper)
 - [ ] Report and About rewritten for the finished cockpit; reviewed
@@ -387,6 +387,194 @@ pictures), below his eye on mains; his choice whether to keep the
 saving (about 20 W against 55 W while balloons fly, `frame_rate` 0
 only); (2) the asap test missed in 1 of 5 `balanced` runs (and in 3 of
 4 auto runs of the first m38 try), so the saving is not always taken.
+
+### M39, 2026-12-07: Chromium's night on the placeholders, the final series (lead 2)
+
+**Builds.** Two production builds that differ only by the change:
+`dist-m97b` (`bench/97-main` 88b13a47 = `main` a01fd431 + BENCH95 + BENCH96,
+cherry-picked from `trial/97`'s 0c892689 and 5195d02d) and `dist-f97b`
+(`bench/97-feat` d163541e = `feat/97-chromium-night` da6cc18d + the same
+two). `git diff bench/97-main bench/97-feat -- src` is `engine.ts` alone
+(`PAGE_MAX_FPS_GPU`, one condition). Runner
+`notes/research/latency/run-m39.sh` (series-96.sh: night seeded, quiet
+sky, 80 sends a run); dumps `~/.cache/webcockpit-latency/s97/m39-*`,
+`m39x-*`.
+
+**Design.** ABBA by build (m r1, f r1, f r2, m r2), each round shuffled:
+Chromium night u and c, Chromium weather off u (reference), Firefox
+`frame_rate` 0 night u and default Firefox night u (controls), tt++
+through MMapper u and c. Then **M39x**, BAAB (f r3, m r3, m r4, f r4):
+default Firefox and Chromium night u again, because r1/r2 read default
+Firefox 1.7–2.2 ms slower on f although its path is the same.
+
+**Prediction** (written before the first run, 01:41): Chromium night u
+15.1 / 23–27 → 14–15 / 18–19; c 19–20 → 16–17; Firefox (`frame_rate` 0
+and default) unchanged; watts level; the worker's counters: Chromium's
+night on the placeholders on f, on the page path on m.
+
+**Runs.** M39 01:42–02:11, M39x 02:12–02:25. Mains (`Full`),
+`LockedHint=no`, `balanced` at every block start; load 1.4–1.5 at the
+start; no INVALID. Hyprland idle 0.4 % of a core before (01:41).
+
+**Result** (per run, main → feat; Chromium rule S2, Firefox rule W; ms
+median / slow tenth; package W and client CPU of the sends):
+
+| State | main | feat | W main → feat | CPU |
+|---|---|---|---|---|
+| Chromium night u | 15.1, 16.8, 16.2, 15.6 / 25.6, 26.4, 26.8, 24.2 | **14.3, 13.4, 13.6, 14.4 / 18.2, 17.9, 18.9, 18.4** | 4.7, 4.3, 4.4, 4.2 → 4.2 ×4 | 27–29 → 23–24 % |
+| Chromium night c | 17.4, 18.6 / 30.5, 30.1 | **17.0, 16.6 / 27.0, 26.2** | 5.7, 5.5 → 5.4, 5.5 | 33 → 31 % |
+| Chromium weather off u | 14.1, 14.5 / 19.0, 19.0 | 14.5, 13.9 / 20.1, 20.3 | 2.8, 2.6 → 2.8, 2.7 | 7 % |
+| Firefox `frame_rate` 0 night u | 11.6, 12.2 / 15.8, 15.7 | 11.9, 12.3 / 14.7, 15.7 | 8.3, 7.1 → 6.8, 7.0 | 38 % |
+| default Firefox night u | 18.1, 18.0, 19.1, 21.9 / 29.0, 27.9, 27.7, 29.5 | 19.8, 20.2, 20.6, 20.4 / 29.2, 28.4, 27.9, 28.3 | 7.4, 7.2, 6.9, 6.7 → 6.8, 7.0, 7.0, 7.0 | 40–42 % |
+| tt++ through MMapper u / c | 7.2–8.5 / 8.5–9.4 | 7.2–9.0 / 7.7–8.0 | | |
+
+- **The paths** (the worker's counters at each run's end): on f
+  Chromium's night drew **1 page frame** of 769–910 in all six runs (u and
+  c, M39 and M39x), on m 529–561 of 771–910. Firefox (both kinds) on the
+  page path on both builds (449–561 page frames), the same rates.
+- **Chromium unprompted:** median −0.8 to −3.4 ms (runs' medians 15.9 →
+  14.0), **slow tenth 24–27 → 18–19**, level with the weather off
+  (14 / 19–20): back to the figures before stage 96, as predicted.
+- **Chromium typed:** median −0.4 to −2.0 (17.4/18.6 → 17.0/16.6), slow
+  tenth 30 → 26–27. Main read lower than the predicted 19–20 (M37's
+  20.3/19.3), so the gain is smaller than predicted; the direction holds.
+- **Watts:** level or a little lower (Chromium −0.1 to −0.5 W, client CPU
+  −4 points unprompted, the bitmaps no longer copied).
+- **Firefox `frame_rate` 0:** level (11.6/12.2 → 11.9/12.3; slow tenth
+  15.7–15.8 → 14.7–15.7).
+- **Default Firefox:** r1/r2 read +1.7–2.2 ms on f. Its code path is the
+  same on both builds (the changed condition is only taken where
+  `env.cpu` is false; the counters show the page path and the same frame
+  rates on both). M39x: m 19.1, 21.9 against f 20.6, 20.4. Over four runs
+  a build: main 18.0–21.9 (spread 3.9 ms), feat 19.8–20.6; means 19.3 →
+  20.3 (+0.95), slow tenth level (27.7–29.5 against 27.9–29.2). M37
+  measured this same code at 19.8, 19.6. Read as the run-to-run spread of
+  default Firefox at night, not the change; the method reviewer should
+  look at it.
+
+**Verdict.** The change holds: Chromium's night is back on the
+placeholders, its slow tenth back from 24–27 to 18–19 ms unprompted
+(median −1 to −3) and −3 to −4 typed, watts level or lower; Firefox with
+`frame_rate` 0 unchanged within 0.3 ms. Default Firefox is within its own
+run spread (identical code path). By the decision rules it can be built
+after the method review (r8).
+
+### M40, 2026-12-07: the quiet page under frame_rate 0 (lead 3)
+
+**Build and tools.** `dist-q97` = `trial/97q` 5c118c3d (from
+`bench/97-main`; never to be merged): flags `tm-warn:N` (the timers'
+ending-soon threshold, so a timer pulses all the run), `q-mark` (a
+blinking script mark of `ms` Infinity on room 0, 8 s after the map
+starts, the view fitted once), and two fix candidates, `q-pulse:MS` and
+`q-gp:MS` (the pulse animations, or the group fills' transform
+transitions, paused and stepped every MS ms by a timer, as ADR 0196 does
+for the balloons). The bench there has `WC_GROUP_HZ=N` (Group.Update
+for a group-mate, hp and mana, N times a second from the connect).
+Runner `notes/research/latency/series-97-m40.sh` and `run-m40.sh` on that
+branch: each run 80 unprompted sends (the text's figures), then 60 s
+with nothing sent, whose package W (RAPL) and client CPU are the state's
+cost. Weather off, `balanced`, the clock not synced unless said. The
+series lib's "fewer than four stones on the Character card" INVALID
+appears on every `WC_STONES` run: with the Timers pane on, the spells are
+in the pane, not on the card (the pane's verify shows 4 timer rows); not
+a fault of the run.
+
+**States.** still (default panes, connected, the clock not synced: no
+ring timer); clock (state 4: the same with the clock seeded, the ring
+stepping every 3–9 s; the comm pane's ages refresh every 30 s in both);
+tmempty (the Timers pane on, no timer); timers (state 1: four spell timers
+counting down, 1 Hz); pulse (state 2: the same with the Pulse signal and
+`tm-warn:100000`, all four pulsing); group (state 3: a mate's vitals
+3/s, the fills' 0.4 s transition always running); mark (state 5).
+
+**Prediction** (written 02:30, after a 15 s pilot that showed pulse 52 W,
+group 46 W): `frame_rate` 0 idle still 4–5 W, clock +0–0.3, timers
++0.5–1.5, pulse 45–55, group 40–50, mark +1–3. The pulse stepped at
+10/20 Hz 5–8 W; CSS `steps(7)` no saving; the group without its
+transition level +0.5–1; stepped at 20 Hz 7–10 W. Default Firefox still
+4–5, pulse 8–12, group 7–10. M40b (03:36): default Firefox's pulse
+stepped at 20 Hz: text 30 → 12–14 ms, 2.5–3.5 W.
+
+**Runs.** M40 02:30–03:36 (two rounds; each `frame_rate` 0 with every
+state and candidate, shuffled, then default Firefox with still, pulse,
+group), M40b 03:36–03:57 (default Firefox, two rounds). Mains, unlocked,
+`balanced`, load 1.4–1.5 at the starts.
+
+**Result** (two runs each; idle package W, client CPU, text rule W
+median / slow tenth):
+
+| `frame_rate` 0 | idle W | CPU | text |
+|---|---|---|---|
+| still | 2.3, 2.7 | 2 % | 11.8, 11.9 / 13.9 |
+| 4: clock ring (+ comm ages) | 2.3, 2.4 | 2–3 % | 12.1 / 13.8–14.5 |
+| Timers pane, empty | 2.3, 2.3 | 2 % | 12.4, 12.0 / 14.1–15.0 |
+| 1: four timers counting | 2.6, 2.5 | 4 % | 12.6, 12.9 / 14.6–14.7 |
+| **2: the pulse** | **48.4, 48.8** | **342 %** | 12.5, 12.5 / 15.9–16.3 |
+| **3: group vitals 3/s** | **46.9, 46.4** | **297 %** | not read¹ |
+| 5: a blinking script mark | 4.8, 5.0 | 32 % | 12.8, 12.3 / 15.4–15.9 |
+| 2 fixed: stepped 10 Hz (`q-pulse:100`) | 3.7, 3.6 | 15–16 % | 11.7, 12.5 / 14.4–15.9 |
+| **2 fixed: stepped 20 Hz (`q-pulse:50`)** | **4.3, 4.2** | 28–29 % | 12.2, 11.6 / 14.7–14.9 |
+| 2 with CSS `steps(7)` | 34.8, 35.5 | 348 % | 7.1, 6.8 / 8.3 |
+| 3 without the transition (CSS) | 3.4, 3.2 | 14 % | ¹ |
+| **3 fixed: stepped 20 Hz (`q-gp:50`)** | **6.1, 6.5** | 41 % | ¹ |
+| 3 with CSS `steps(4)` | 39.8, 40.1 | 402 % | ¹ |
+
+| default Firefox | idle W | CPU | text |
+|---|---|---|---|
+| still | 1.9 ×4 | 1 % | 11.6–12.5 / 13.8–14.7 |
+| 2: the pulse | 5.2, 5.2, 6.1, 5.2 | 81–82 % | **28.9–31.3 / 35–36** |
+| 2 stepped 20 Hz | 3.9, 4.1 | 31–32 % | 26.2, 24.5 / 33.5–35.0 |
+| 3: group vitals 3/s | 4.4, 4.2, 4.3, 4.3 | 35–36 % | ¹ |
+| 3 stepped 20 Hz | 4.3, 4.3 | 38 % | ¹ |
+
+¹ The group runs give no text figure: the bench's per-send DOM marks
+take the group updates' writes too (no commit matched within 45 ms of a
+mark); not cheap to separate, left.
+
+- **What costs under `frame_rate` 0:** the timers' pulse (+46 W, 3.4
+  cores) and the group's fill transition at a fight's rate (+44 W, 3
+  cores): each is M34's "any long-running animation" (2400 pictures a
+  second in the group runs). Both are far over the rules' +3 W and one
+  core, in playing states. The script mark costs +2.5 W, 30 % of a core
+  (the 15 Hz scene refresh, already on a timer); the 1 Hz timers, the
+  clock ring and the comm ages cost nothing measurable (≤ 0.3 W).
+- **CSS steps do not help:** Firefox keeps ticking a running animation
+  whose value does not change (35–40 W). With the page painting all the
+  time the text is fast (7 ms), at 35 W: not a candidate.
+- **The pulse stepped by a timer** (the ADR 0196 machinery: paused, its
+  `currentTime` set every 50 ms): 48.6 → **4.2 W** (+1.7 over still),
+  CPU 342 → 28 %, the text level (11.6–12.2 against 11.8–11.9). At 10 Hz
+  3.6 W. Invisible? The pulse is a 1.4 s ease-in-out opacity 1 ↔ 0.3; at
+  20 Hz a step is at most about 0.05 of opacity. Probably below the eye,
+  not checked by eye: a picture/video or the owner's look before it is
+  called invisible.
+- **The group transition stepped by a timer** at 20 Hz: 46.7 → **6.3 W**
+  (+3.8 over still), CPU 41 %. Dropping the transition: 3.3 W, but a
+  0.4 s slide becomes a jump: visible. A 0.4 s slide in 8 steps may show
+  as a slightly coarser slide; same check needed. 3 updates/s is a busy
+  fight with one mate; a bigger group in a fight updates more often (the
+  stepping costs per running transition, the 46 W does not grow).
+- **Default Firefox:** the pulse costs only +3.3 W there, but **holds
+  the text: 12 → 29–31 ms** while any timer pulses (the balloons' finding
+  of M32–M34: a running animation keeps the page on the frame clock).
+  Stepped at 20 Hz: 4.0 W, the text 24.5–26.2: a little better, not
+  back. The group: +2.4 W, stepping saves nothing.
+
+**Verdict.** Two playing states cost about 45 W under `frame_rate` 0:
+a pulsing timer (its last 20 s by default; all the time on a phone-style
+setup with the time text off) and the group pane's fills in a fight. A
+timer-stepped pulse (20 Hz) removes 44 of the 46 W with the text level,
+and a timer-stepped group fill (20 Hz) 40 of 44 W; both are prototypes
+on `trial/97q`, not built. Before either is built: (1) the eye check
+(invisible or not; the group's coarser slide is the doubtful one), (2)
+whether to step only in 'asap' (ADR 0196's detection) or everywhere
+(default Firefox gains 1.2 W and 3–5 ms on the pulse, nothing on the
+group), (3) a final series on two builds and the method review. The
+script mark (+2.5 W) is left: rare, already on a timer, and slowing its
+blink would show. Default Firefox's text delay under a pulse (+17 ms) is
+the structural one of M32–M34 and goes into the report.
+Hyprland idle 0.4 % of a core before (01:41), 0.8 % after (03:57);
+profile `balanced` throughout, nothing to restore.
 
 ## Test guide (owner)
 
