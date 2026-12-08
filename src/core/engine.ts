@@ -9,7 +9,11 @@
 // brands name 'Chromium' in Chrome, Edge, Opera, Brave, Vivaldi and Samsung
 // Internet. Elsewhere (plain http, or no hints) the agent string: Blink's
 // say `Chrome/<n>` (or `Chromium/<n>`); Firefox's and Safari's do not, nor do
-// the iOS browsers' (`CriOS/`, `EdgiOS/`, `FxiOS/`, `OPiOS/`, all WebKit).
+// the iOS browsers' (all WebKit). The `CriOS/`, `EdgiOS/`, `FxiOS/`, `OPiOS/`
+// exclusion is only a guard: today's iOS agents do not say `Chrome/`, so the
+// first test already rejects them (review r21 F7). Known false positives of
+// the agent-string path, accepted (ADR 0200): legacy EdgeHTML, and a Firefox
+// or Safari whose agent string is overridden to Chrome's.
 
 interface NavLike {
   userAgent?: string;

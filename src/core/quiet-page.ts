@@ -7,8 +7,9 @@
 // or a group-mate's bar sliding in a fight burns about 45 W, stage 97 M40,
 // where the still page draws 2–3 W), and on the screen's refresh elsewhere,
 // where the text waits for those frames (stage 99 M51, ADR 0198: Chromium
-// showed the text 44–59 ms after it came while a pulse ran or a bar slid,
-// 19.5–21.3 ms stepped; default Firefox under a pulse 29.9, 24.7 stepped;
+// showed the text 44.4–53.1 ms after it came while a pulse ran or a bar slid,
+// 19.5–21.3 ms stepped; default Firefox under a pulse 29.9, 24.7 stepped
+// (all run means);
 // stage 100 M55, ADR 0200: Chromium during the Statistics slide-ins 28.3,
 // 14.4 stepped). So those animations are paused and stepped
 // from one drift-corrected timer, 20 times a second, as ADR 0196 steps the
@@ -37,8 +38,10 @@
 //   browser's clock until its element starts a new one, r13 F6.)
 // - A new one is taken at once by an extra pass of the same timer (the
 //   pending step moved up) that only pauses the new ones; the grid and its
-//   next step stay as they were (r10 F4). `steps()` and `adopts()` count
-//   both, for the bench (`window.__wcQuiet`).
+//   next step stay as they were (r10 F4). `steps()` counts the grid's
+//   steps, `adopts()` the extra passes and the taken Web Animations below
+//   (one each; one finished at once on a hidden page is not counted), for
+//   the bench (`window.__wcQuiet`).
 // - A pane's own Web Animation (`el.animate()`, which sends no start event)
 //   is handed over by `quietStep(a)` (or the page's `take(a)`) right after
 //   it is made: paused at once in the same task, so it never runs on the
@@ -46,15 +49,17 @@
 //   like the others. Its first step comes on the grid and moves it by the
 //   whole step, so it may run up to one step ahead of its own start (a
 //   200 ms slide ends 150–200 ms after it began). Without a quiet page
-//   (tests, the log player) it is left as it is. `adopts()` counts it. The
+//   (unit tests, the exported HTML replay) it is left as it is. `adopts()` counts it. The
 //   one caller: the Statistics pane's slide-ins (the card's and the row's,
 //   200 ms: 4–5 pictures), and only in Blink (src/chrome/stats-pane.ts
 //   `slide`, src/core/engine.ts `isBlink`). Gecko keeps them on its own
 //   clock (stage 100 M55, r20 F4–F5): in default Firefox the gain is
 //   undetermined; under `layout.frame_rate` 0 the unstepped slides are a
-//   200 ms spin that carries the text out 2.5 ms sooner, and stepped the
-//   text is back on the still page's floor, which the rules forbid. WebKit
-//   was never measured. This is the one exception to ADR 0198's "every
+//   200 ms paint spin that carries the text out about 2.5 ms sooner (at
+//   about +4.6 W); stepped, the text is back on the still page's floor
+//   (11.9 against 11.8). A change that mainly saves watts must not cost
+//   the text anything measurable, so the rules forbid it there. WebKit was
+//   never measured. This is the one exception to ADR 0198's "every
 //   browser" (ADR 0200).
 // - The timer runs only while something is stepped. A hidden page: the
 //   timer is cleared, the finite ones finished (a bar lands where it was
@@ -119,7 +124,7 @@ function kindOf(a: Animation): { target: Element; kind: 'animation' | 'transitio
 
 const live = (a: Animation): boolean => a.playState !== 'idle' && a.playState !== 'finished' && a.currentTime !== null;
 
-/** The page's quiet page (the last one started and not destroyed), for `quietStep`. */
+/** The page's quiet page (the last one started, until it is destroyed: no fallback to an older one), for `quietStep`. */
 let current: QuietPage | null = null;
 
 /**

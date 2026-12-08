@@ -42,8 +42,10 @@
 //   src/core/quiet-page.ts), 4–5 pictures each, because on the browser's
 //   own clock they held a reply's text about 14 ms in Chromium (stage 100
 //   M55: 28.3 ms against 14.4 stepped). In Gecko and WebKit they stay on the
-//   browser's clock (Firefox: no gain proven by default, and under
-//   `layout.frame_rate` 0 the text 2.5 ms later stepped; WebKit never
+//   browser's clock (Firefox: undetermined by default; under
+//   `layout.frame_rate` 0 the unstepped slides are a 200 ms paint spin that
+//   carries the text out sooner, and stepped the text is back on the still
+//   page's floor, which a change that saves watts must not do; WebKit never
 //   measured).
 // - The 1 Hz tick (a live run only) writes the clock text; the rows' ages
 //   once a minute. Nothing reads layout per tick: the
