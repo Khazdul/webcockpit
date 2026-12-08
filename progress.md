@@ -102,7 +102,7 @@
 | 96 | Night, clouds and the balloons (the page path for a drifting sky at a lower cost; flying balloons cost the text 16 ms) | Done (2026-12-06): M31–M37h, review r7, ADR 0195, 0196 merged. Owner: balloons choppy under `frame_rate` 0 on battery (stage 97); Chromium's night back on the placeholders. `docs/stages/96-night-clouds-and-balloons.md` |
 | 97 | The last latency stage: smooth balloons under `frame_rate` 0, Chromium's night on the placeholders, a quiet page, the report and About rewritten against tt++ | Owner testing (2026-12-07): M38–M41, reviews r8, r9; ADR 0195 addendum merged; report and About rewritten (not published). Open, the owner's: balloons on battery (read `data-wc-balloon-clock`), the two 45 W states (proposals), publishing. `docs/stages/97-smooth-balloons-and-a-quiet-page.md` |
 | 98 | Loaded clients (tt++ and Mudlet with a load like MUME Cockpit's, the owner's Cockpit as a row) and the last ideas tried (the quiet page's two fixes built, the balloons' timer made even) | Owner testing (2026-12-07): M42–M47, reviews r10–r12; the quiet page under `frame_rate` 0 built (ADR 0197); report and About regenerated (not published). Open, the owner's: the eye check of the 20 Hz steps, the new row's label, publishing, balloons on battery, stepping in every browser (proposal). `docs/stages/98-loaded-clients-and-the-last-ideas.md` |
-| 99 | Text first while things move (the start page and balloons under `frame_rate` 0, stepping in every browser and below 20 ms, cleanup) | Planned (2026-12-07). `docs/stages/99-text-first-while-things-move.md` |
+| 99 | Text first while things move (the start page and balloons under `frame_rate` 0, stepping in every browser and below 20 ms, powwow, cleanup) | Owner testing (2026-12-08): M48–M54, reviews r13–r19; stepping in every browser (ADR 0198) and the start sky on a timer (ADR 0199) merged; report and About regenerated (About short; powwow row; a Firefox tip), not published. Open, the owner's: eye check of the steps in default Firefox and Chromium, the balloon choice, publishing. `docs/stages/99-text-first-while-things-move.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7223,3 +7223,33 @@ Newest first.
 - **Next:** the owner's test guide (stage file): eye check of the steps,
   the label "MUME Cockpit for the terminal", publishing, battery check,
   yes/no to the proposals; then the release session.
+
+### 2026-12-07/08 (night, unattended): stage 99, text first while things move
+
+- **Done:** M48/M48b/M48c (the start sky spun ~116 000 frames/s under
+  `frame_rate` 0, 36–40 W; now a 60 Hz timer once it sees that: 13–19 W,
+  3.5–4.6 W over default Firefox; ADR 0199, r14, r16; merged 17dc3261),
+  M49 (balloon options measured with clips; keep the 60 Hz timer
+  recommended; nothing built), M50 (the causes: Chromium's frames queue
+  behind Wayland frame callbacks, Firefox's compositor keeps observing
+  vsync), M51 (stepping in every browser: Chromium pulse 45–59 → 19–20 ms,
+  fight 44 → 21; default Firefox pulse 30 → 25; ADR 0198, r13, r15; merged
+  95dc9173), M52 (`gfx.vsync.compositor.unobserve-count` 0 as a Firefox tip,
+  r18), M53 (inventory), M54 (powwow, the owner's addition: 1.7 / 1.9 ms,
+  the fastest client; r17), report and About regenerated (About five
+  sentences, no chart; r19; merged 9b1939a3), cleanup of stages 93–98
+  (17 `archive/*` tags, 31 branches removed).
+- **Incident:** the glass recorder degraded Hyprland even with one fixed box
+  (M49: idle 10 %); cured at 23:03 and again after M48b (03:44). M49's
+  second block's evenness is void.
+- **Tests:** typecheck clean; unit 6902 passed; full e2e 2416 passed, 4
+  failed under load, all pass alone (3 of 3).
+- **Note:** `cac5dd2a` had overwritten `commit-bench.mjs` with an older copy
+  (the M42 options lost); restored on main (204d62d3).
+- **Outside the repo:** `~/.cache/webcockpit-latency/s99/` (dumps, dists,
+  powwow build); branches `trial/99`, `trial/99b`, `bench/99-*`,
+  `bench/99b`, `bench/99s-*` kept (cited; never merge). Nothing pushed;
+  profile `balanced`.
+- **Next:** the owner's test guide (stage file): the eye check of the steps
+  in default Firefox and Chromium, the balloon choice, publishing; then the
+  release session.

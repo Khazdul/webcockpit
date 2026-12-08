@@ -149,9 +149,9 @@ until goal 3 and goal 2 are done; the cleanup comes last.
 - [x] Stepping in every browser: final series, review, built, ADR, tests, merged (M51; r13, r15; ADR 0198, merged 95dc9173)
 - [x] Below 20 ms: trials (M50, M52); a settings tip for Firefox as installed holds (r18); nothing more in the page
 - [x] Inventory of other continuous animations in vsync browsers (M53; proposals)
-- [ ] Report and About regenerated and reviewed
+- [x] Report and About regenerated and reviewed (r19; merged 9b1939a3)
 - [x] Cleanup of old worktrees and branches (below)
-- [ ] Full e2e, test guide, session log
+- [x] Full e2e, test guide, session log: 2416 passed, 4 failed under load, all pass alone
 - [x] powwow in the client comparison (goal 6: M54, r17)
 
 ## Trial log
