@@ -74,6 +74,14 @@ export const MAX_FPS = 60;
 /** Longest step a frame advances the effects, s (a stall does not make rain jump). */
 const DT_MAX = 0.25;
 /**
+ * Longest step for a module at FPS_STILL or slower, s (ADR 0201, review r24
+ * F2): its frames come 1/3 s apart, so DT_MAX ran its clock at 75 % (the
+ * resting vignette's 5.5 s breath took 7.3 s, a settled day sky's tufts and
+ * ray pulse as slow). One and a half of its frames: real time, a stall still
+ * clamped.
+ */
+const DT_MAX_STILL = 1.5 / FPS_STILL;
+/**
  * How early a frame may be drawn, at most (ms; a third of the interval at
  * most): animation frames come on the screen's vsync grid, a little late or
  * early, and with a slack of 2 ms one that came early was put off a whole
@@ -734,7 +742,7 @@ export class WeatherEngine {
       const direct = scale === 1 && (sl.fps >= loop || sl.fps <= FPS_STILL);
       const due = direct || !sl.cache?.valid || now - sl.last >= 1000 / sl.fps - 2;
       if (due) {
-        const mdt = sl.last ? Math.min(DT_MAX, (now - sl.last) / 1000) : dt;
+        const mdt = sl.last ? Math.min(sl.fps <= FPS_STILL ? DT_MAX_STILL : DT_MAX, (now - sl.last) / 1000) : dt;
         sl.last = now;
         if (direct) {
           if (sl.cache) sl.cache.valid = false;
