@@ -166,7 +166,7 @@ off 17.0–17.6 W / 79–84 % (unexplained), step 8.2–8.7 W / 38–40 %.
 14.5 (13–17), step 14.4 (16–21: better than predicted, no BeginFrame tail
 seen); default Firefox none 34 (22–32: higher) and step little gain.
 Missed: default Firefox `off` 28.7 (predicted 13–18): the pane's own update
-26–48 ms before the text keeps the compositor observing; `frame_rate` 0
+28–41 ms before the text keeps the compositor observing; `frame_rate` 0
 step **worse** (predicted level).
 
 **Reading.** In Chromium the slides hold the text the full M50 amount and
