@@ -697,7 +697,13 @@ pulse and heavy run (M40). **One run's rest phase left out:**
 at 18.6 % CPU (cores 15.5 W): `plocate-updatedb.service` ran
 00:54:41–00:55:25 (39 s of CPU, the journal), exactly its rest minute. Its
 text (the sends phase, 5.04 W, before the job) is kept;
-`M51_NO_IDLE=m51-f-r2:r3:firefox:pulse`.
+`M51_NO_IDLE=m51-f-r2:r3:firefox:pulse`. Two smaller jobs were left in
+(r15 F2): the hourly snapper cleanup (snapperd 1.1–1.2 s of CPU,
+`limine-snapper-sync` rewriting `/boot/limine.conf`) fell in the rest
+phase of `m51-f-r1` Chromium still (3.07 W, inside main's 2.27–3.59) and
+of `m51p-m-r1` Chromium group (6.33 W against 5.92 in m-r2; it may
+flatter feat's −0.37 W there by up to about 0.2 W; no rule depends on
+it).
 
 **Result, balanced** (W and CPU at rest; text median by time: the runs'
 medians min–max (spread), mean; slow tenth: mean; f − m of the means):
@@ -708,14 +714,16 @@ medians min–max (spread), mean; slow tenth: mean; f − m of the means):
 | **default Firefox pulse (6)** | 5.27–5.39 W, 80–81 %; 28.6–30.8 (2.1) 29.9 / 36.4 | **4.00–4.34 W, 31–32 %**; **23.3–25.9** (2.6) 24.7 / 36.0 | **−5.2** / −0.4; −1.1 W, −49 pts |
 | default Firefox group (6) | 4.34–4.64 W, 35 %; 27.7–29.4 (1.7) 28.6 / 35.2 | 4.31–4.54 W, 39–40 %; 25.2–28.0 (2.9) 26.9 / 35.0 | −1.7 / −0.3, level by r9 (< feat's spread); +4 pts CPU |
 | default Firefox heavy (2) | sends 6.41–6.59 W, 85–88 %; 29.4–31.0 30.2 / 35.5 | sends 5.08–5.15 W, 41 %; 23.6–24.8 24.2 / 32.8 | **−6.1** / −2.7; −1.4 W, −46 pts |
-| Chromium still (2) | 2.27–3.59 W, 3–5 %; 14.0–14.3 14.1 / 18.6 | 2.40–3.07 W, 3 %; 14.1–14.2 14.2 / 18.8 | 0.0 / +0.2, level |
+| Chromium still (2) | 2.27–3.59 W, 3–5 %; 14.0–14.3 14.1 / 18.6 | 2.40–3.07 W, 3 %; 14.1–14.2 14.2 / 18.8 | 0.0 / +0.1, level |
 | **Chromium pulse (3)** | 4.03–4.26 W, 56–58 %; 45.1–59.3 (14.2) 53.1 / 61.4 | **3.76–3.93 W, 23–28 %**; **18.9–20.0** (1.1) 19.5 / 29.8 | **−33.7 / −31.6** |
 | **Chromium group (3)** | 3.57–4.19 W, 30–34 %; 44.1–44.6 44.4 / 56.4 | 3.73–3.93 W, 25–26 %; 18.8–24.1 (5.3) 21.3 / 30.7 | **−23.1 / −25.7** |
 | **Chromium heavy (2)** | sends 4.38–4.69 W, 60–61 %; 59.9–61.4 60.6 / 66.6 | sends 4.38–4.57 W, 28–29 %; 23.5–23.9 23.7 / 34.7 | **−36.9 / −31.8** |
 | Firefox `frame_rate` 0 pulse (2) | 4.30–4.48 W, 29 %; 11.9 / 14.5 | 4.14–4.17 W, 28 %; 11.9–12.2 12.1 / 15.4 | +0.1 / +1.0, level |
 | Firefox `frame_rate` 0 group (2) | 5.14–5.22 W, 35–36 %; 11.5–12.0 11.8 / 15.9 | 5.20–5.21 W, 36 %; 11.3–11.5 11.4 / 14.7 | −0.4 / −1.1, level |
 
-**Result, performance** (2 a side):
+**Result, performance** (2 runs a side: supporting evidence, not a second
+test. Six a side are needed to resolve 1 ms in default Firefox, r8 F2;
+the stage's six a side were met in `balanced` only, r15 F3):
 
 | client, state | main | feat | f − m |
 |---|---|---|---|
@@ -745,8 +753,15 @@ costs ≈ 4 ms on feat (23.7 against 19.5), and main's hold (60.6) stays.
 **Prediction (23:45) against the result.** Held: still and
 `frame_rate` 0 level; Chromium pulse/group 19–21 from 44–53; no hitch.
 Better than predicted: default Firefox pulse −5.2 ms (predicted −3 to −4).
-Main's pulse in default Firefox costs 80 % CPU here (M46 54 %), so feat
-saves half a core, not adds one. Feat's 4.0–4.3 W and 31–32 % (M50's
+Main's pulse in default Firefox costs 80 % CPU here (M46 54 %), so within
+this series feat saves half a core, not adds one. The 80 % against 54 % is
+not a different build or Firefox (r15 F4: M46 ran the same Firefox
+161.0.1 and Chromium 158, the same 'frames' path, on `balanced` too): the
+cores ran at a lower clock (cores 1.6–1.7 W against 3.2–3.4 W at the same
+60 pictures a second), so the same work took more CPU time and less
+energy; why the clock differed (night against afternoon, M46 before the
+23:03 compositor cure) is not established. Client CPU % is comparable
+only within one series; no CPU figure of M51 is set against M46's. Feat's 4.0–4.3 W and 31–32 % (M50's
 45 refresh ticks a second) are **below** main's 5.3 W and 80 %, so the
 rules' +3 W / one core do not come into it. In `performance` Chromium
 reaches 12–14 ms, better than predicted.
@@ -758,7 +773,7 @@ reaches 12–14 ms, better than predicted.
 - No browser median 1 ms or more worse: the largest rise is +0.5
   (performance default Firefox group, level by r9), then `frame_rate` 0
   pulse +0.1. Pass.
-- Chromium's slow tenth no more than 2 ms worse: still +0.2, the rest
+- Chromium's slow tenth no more than 2 ms worse: still +0.1, the rest
   −25 to −42. Pass.
 - Watts and CPU: no playing state over +3 W or one core against main.
   The largest rises are +0.2 W (performance Firefox group) and +4 points
@@ -767,7 +782,7 @@ reaches 12–14 ms, better than predicted.
   r9 in both, as in M46.
 
 **A build candidate: pass on every rule, as predicted.** Merge only after
-an independent method review (r14) passes. The eye check of the 20 Hz
+an independent method review (r15) passes. The eye check of the 20 Hz
 steps in default Firefox and Chromium is the owner's (decided: 20 Hz
 steps are within the approved look).
 
@@ -782,9 +797,17 @@ steps are within the approved look).
    normal (5.04 W). Check against the journal and the state lines.
 4. Chromium pulse 3 a side over crossed blocks (1+2 / 2+1). Main's spread
    of 14.2 ms is r11 F3's held frame, one or two per run.
-5. Main's default Firefox pulse at 80 % CPU against M46's 54 %: a
-   different build and Firefox (161.0.1). Both builds ran in the same
-   series.
+5. Main's default Firefox pulse at 80 % CPU against M46's 54 %: not a
+   different build or Firefox (r15 F4): lower core clocks, the same
+   Firefox; CPU comparable only within a series. Both builds ran in the
+   same series.
+
+Answered by the method review r15
+(`notes/research/latency/review/r15-method-m51.md`, on `feat/99-step-all`):
+items 1–5 by its F5, F4 (heavy), F2, F3 and F4 (80 %).
+
+**Verdict (r15: PASS with notes): built** (ADR 0198 accepted; to be
+confirmed at the merge).
 
 ### M53, 2026-12-08: other continuous animations in vsync browsers (goal 3, inventory)
 
