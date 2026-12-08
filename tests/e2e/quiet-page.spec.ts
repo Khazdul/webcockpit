@@ -39,7 +39,7 @@ async function ready(page: Page): Promise<string[]> {
   await emit(page, 'Room.Info', { id: 100 });
   await emit(page, 'Group.Set', [{ id: 2, type: 'ally', name: 'Gibur', hp: 132, maxhp: 160, mana: 40, maxmana: 100, mp: 72, maxmp: 110, position: 'standing', mapid: 100 }]);
   await expect(page.locator('.wc-pane[data-pane="group"] .wc-gp-row[data-name]')).toHaveCount(1);
-  expect(await page.evaluate(() => document.documentElement.dataset.wcQuietClock ?? null)).toBe('timer');
+  expect(await page.evaluate(() => typeof window.__wcQuiet?.steps())).toBe('number');
   return errors;
 }
 
@@ -57,7 +57,6 @@ const probe = (page: Page) =>
     const pulse = an.filter((a) => ((a as CSSAnimation).animationName ?? '').startsWith('wc-tm-pulse'));
     const fills = an.filter((a) => (a as CSSTransition).transitionProperty === 'transform' && ((a.effect as KeyframeEffect).target as Element).classList.contains('wc-gp-fill'));
     return {
-      attr: document.documentElement.dataset.wcQuietClock ?? null,
       /** The steps' clock at the read (performance.now). */
       pn: performance.now(),
       steps: window.__wcQuiet?.steps() ?? null,

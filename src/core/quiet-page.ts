@@ -76,10 +76,9 @@
 //   animation, nothing taken); the import bar becomes a slow pulse
 //   (`wc-imp-pulse`, stepped too); the
 //   Statistics slide-ins do not run under it, so nothing is handed over.
-// - Said on the page for the bench's verify line:
-//   `<html data-wc-quiet-clock="timer">` (the steps are the clock of these
-//   animations in every mode; a build before ADR 0198 said 'frames' in
-//   'vsync').
+// - The page says nothing in the DOM: the steps are the clock of these
+//   animations in every mode. (Up to stage 101 it wrote the constant
+//   `<html data-wc-quiet-clock="timer">`; dropped, r22 F13, r28 F2.)
 
 import { type FrameRate, frameRate } from './frame-rate';
 
@@ -128,8 +127,8 @@ interface Opts {
   pick?: StepPick;
   stepMs?: number;
   /**
-   * False: a quiet page of its own (the replay poster's, ADR 0203) that `quietStep` does not reach and that does not
-   * replace the page's one. Default true.
+   * False: a quiet page of its own (the replay poster's, ADR 0203) that `quietStep` never reaches: the page's own
+   * quiet page, if there is one, stays the one it reaches. Default true.
    */
   global?: boolean;
 }
@@ -262,8 +261,6 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
     }
     timer = win.setTimeout(adopt, 0);
   };
-
-  if (o.global !== false) doc.documentElement.dataset.wcQuietClock = 'timer';
 
   const onStart = (e: Event): void => {
     const target = e.target as Element | null;

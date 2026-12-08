@@ -223,9 +223,9 @@ describe('the test and the page\'s answer (frame-rate.ts)', () => {
 });
 
 describe('the quiet page runs no test of the page\'s frames (ADR 0198)', () => {
-  it('a still page, then pulses and slides: no animation frame asked for, no test, the clock said', () => {
+  it('a still page, then pulses and slides: no animation frame asked for, no test, nothing written on the page', () => {
     page = startQuietPage(window);
-    expect(document.documentElement.dataset.wcQuietClock).toBe('timer');
+    expect(document.documentElement.dataset.wcQuietClock).toBeUndefined();
     advance(10_000);
     const p = pulse();
     for (let i = 0; i < 10; i++) {
@@ -255,7 +255,7 @@ describe('the quiet page runs no test of the page\'s frames (ADR 0198)', () => {
     expect(page.steps() - s0).toBe(40);
     expect(p.a.playState).toBe('paused');
     expect(loopTimers()).toHaveLength(1);
-    expect(document.documentElement.dataset.wcQuietClock).toBe('timer');
+    expect(document.documentElement.dataset.wcQuietClock).toBeUndefined();
   });
 
   it('r13 F3: no page-wide scan, at the start or after: the new ones are read from their own elements', () => {
