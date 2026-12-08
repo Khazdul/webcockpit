@@ -1,5 +1,31 @@
 # Stage 99 goal 3, "first explain": why moving things hold the text
 
+**Outcome (M50, 2026-12-07/08; stage 99, `docs/stages/99-text-first-while-things-move.md`,
+section M50; review r22 F7).** This note was written before the traces. They
+settled it as follows; where this note and M50 differ, M50 holds.
+
+- **Chromium, confirmed in substance:** while something animates, every
+  frame waits for a Wayland frame callback, but in the browser process's
+  `WaylandFrameManager` (13.5 ms there, the commit 0.2–0.3 ms after a
+  `HandleFrameCallback` in 19 of 19 sends), and the impl thread draws
+  without the text's main frame (activation → submit 5.2 ms against 0.6).
+  **Refuted:** a queue of two pending swaps in viz (section (a),
+  "+2 frames (queue)": `pending_swaps` 0 at 568 of 569 draws), and "a
+  MISSED BeginFrame dropped" (section (a), "Why stepping works": no MISSED
+  frame at all under stepping); fix #3 (keep the renderer subscribed) is
+  dropped. The queue's depth (one or two frames ahead of the text) is a
+  start-up phase, each frame 16.7 ms.
+- **Default Firefox, confirmed:** the compositor observes vsync while the
+  steps come and the text's composite waits for the next vsync (render
+  reason VSYNC 18 of 19); on a still page it composites within 1 ms.
+  **Prediction wrong:** fix #2 with `gfx.vsync.compositor.unobserve-count`
+  1–2: 1 changes nothing (between 20 Hz steps there are only two idle
+  vsyncs, and the compositor unobserves only when its count *exceeds* the
+  pref); only 0 works (M50 −8 ms on two runs a side; the final series M52
+  and review r18: the report's tip).
+- **Still open (M50 lead 3):** why the content refresh driver ticks about
+  45 times a second while the pulse steps at 20 Hz.
+
 Date: 2026-12-07 (night session). Read-only research: no browser, build or
 timed run was started for it (a series ran on the machine). Sources: the
 stage 98 dumps (`~/.cache/webcockpit-latency/s98/m46-*`, M46: Chromium

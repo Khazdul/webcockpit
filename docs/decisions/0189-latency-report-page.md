@@ -126,7 +126,8 @@ stages got there (stage 97 goal 5).
   `m41-numbers.mjs`) through one adapter, `loadNumbers()`, and the few
   figures from other series (the balloons, the pulsing timers, the
   versions) from `page/facts-97.json`, each with its source. `data-93.json`
-  and `transfer-r6.mjs` are the stage 93–95 report's and are no longer read.
+  and `transfer-r6.mjs` are the stage 93–95 report's and are no longer read
+  (deleted in stage 100, review r22 F14; they stay in git history).
 - **The owner's chart first**: the `performance` profile; tt++ and Mudlet
   through MMapper, MUME Cockpit in Firefox with instant paint, Firefox as
   installed and Chromium, each with the weather off and with calm weather;

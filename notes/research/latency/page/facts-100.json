@@ -1,0 +1,150 @@
+{
+ "_readme": [
+  "Stage 100: the facts the latency report (public/latency.html) prints from stage 100's series, beside facts-97.json (same format, same rules; build-latency-page.mjs reads both and refuses a key in both).",
+  "Source of every series: docs/stages/100-the-last-latency-pass.md (trial log) and its reduced data under ~/.cache/webcockpit-latency/s100/ (m55b-reduced.txt, m56-reduced.txt, m58-reduced.txt, m56b-reduced.txt, m57-reduced.txt).",
+  "A pair [a, b] of a change is [before, after] (main -> the change, or without -> with), unless 'what' says otherwise. Medians are the means of the run medians, ms; Chromium by rule S3, Firefox by rule W; W = package power (RAPL); balanced profile, mains, Linux / Wayland (Hyprland), 60 Hz, Firefox 161.0.1, Chromium 158 (pacman -Q, 2026-12-08)."
+ ],
+ "facts": {
+  "moving.dates": {
+   "v": "6 to 8 December 2026",
+   "what": "the series of things that move on the report, all with Firefox 161.0.1 and Chromium 158.0.8127.107 (both installed 2026-12-04, /var/log/pacman.log): stage 96 M35/M37h (2026-12-06, the balloons), stage 98 M43b, stage 99 M48b/M51/M52 (2026-12-07/08), stage 100 M55b/M56/M56b/M57/M58 (2026-12-08)"
+  },
+  "inventory.movers": {
+   "v": 66,
+   "what": "stage 100 M56: everything in src that moves, read from the source at b9fbee79 (notes/research/latency/movers-100.md)"
+  },
+  "statsStep.built": {
+   "v": true,
+   "what": "stage 100 goal 1: the Statistics slide-ins in the quiet page's 20 Hz steps in Blink only (ADR 0200), merged to main 82896a5b after M55b and review r23"
+  },
+  "slide.ms": {
+   "v": 200,
+   "what": "the Statistics pane's two slide-ins (card and row), Web Animations, ms (src/chrome/stats-pane.ts; ADR 0200 Context)"
+  },
+  "m55b.runs": {
+   "v": 4,
+   "what": "M55b, Chromium stats state: runs a side (two builds, ABBA by build; r23 F5)"
+  },
+  "m55b.cr": {
+   "v": [
+    29.2,
+    15.2
+   ],
+   "what": "M55b, Chromium (S3), a reply while a kill's slide-ins run, the Statistics pane shown: main -> ADR 0200, mean of 4 run medians a side (28.5-30.0 -> 14.3-15.9), -14.1, different by r9 (r23 F1)"
+  },
+  "m55b.cr.tenth": {
+   "v": [
+    47.4,
+    34.8
+   ],
+   "what": "M55b, the same, slowest tenth (r23 F1; r23 F7: printed rounded, 47 -> 35)"
+  },
+  "m55b.ff": {
+   "v": [
+    33.6,
+    33.5
+   ],
+   "what": "M55b, Firefox as installed (rule W), the same state, main -> ADR 0200, 2 runs a side, level; the same slide path as main (r23 F5: not a 1 ms claim)"
+  },
+  "m55b.ffi": {
+   "v": [
+    8.7,
+    9.1
+   ],
+   "what": "M55b, Firefox with layout.frame_rate 0 (rule W), the same, 2 runs a side, level (r23 F1, F5)"
+  },
+  "m56.ff.stand": {
+   "v": 11.9,
+   "what": "M56 (one build, trial arms), Firefox as installed, standing indoors by day, weather on, text median (2 runs)"
+  },
+  "m56.ff.rest": {
+   "v": 19.4,
+   "what": "M56, Firefox as installed, resting (the body module's vignette at 12 Hz), text median (17.6-21.1, 2 runs): +7.5 over standing"
+  },
+  "m56.ff.restW": {
+   "v": 5.9,
+   "what": "M56, Firefox as installed, resting minus standing, package W at rest (8.1 against 2.2)"
+  },
+  "m56.ff.fog": {
+   "v": 19.5,
+   "what": "M56, Firefox as installed, fog indoors (12 Hz), text median (2 runs): +7.6 over standing; fog at 4 Hz 19.6, level (no gain; not built: a proposal, the drift's look)"
+  },
+  "rest.built": {
+   "v": true,
+   "what": "stage 100 goal 2: the resting vignette at 3 Hz in Gecko (ADR 0201, Accepted on M56b and review r26), merged to main 830322ca"
+  },
+  "m56b.runs": {
+   "v": 6,
+   "what": "M56b, default Firefox rest: runs a side (two builds bench/100-vmain, bench/100-vfeat; ABBA; r26 F2)"
+  },
+  "m56b.ff.rest": {
+   "v": [
+    18.2,
+    14.2
+   ],
+   "what": "M56b, Firefox as installed (rule W), resting, text median main -> ADR 0201, mean of 6 run medians a side (17.0-19.0 -> 13.4-15.1), -4.0, different by r9; p90 -1.1 (r26 F5, F7)"
+  },
+  "m56b.ff.stand": {
+   "v": 11.8,
+   "what": "M56b main, Firefox as installed, standing (2 runs; feat 11.9, level): the still floor beside the resting arm"
+  },
+  "m56b.ff.restW": {
+   "v": [
+    8.13,
+    4.34
+   ],
+   "what": "M56b, the same, package W at rest (CPU 39 -> 11 %): -3.8 W"
+  },
+  "m56b.ff.tenth": {
+   "v": [
+    32.6,
+    30.9
+   ],
+   "what": "M56b, Firefox as installed, resting, slowest tenth main -> ADR 0201 (-1.7; r26 F7: 'unchanged or slightly sooner')"
+  },
+  "m56b.ffi.rest": {
+   "v": [
+    11.1,
+    11.9
+   ],
+   "what": "M56b, Firefox with layout.frame_rate 0, resting, text median, 4 runs a side (10.3-11.8 -> 11.8-12.2): +0.8, level, at the still page's floor (stand 11.9 / 11.8 beside it; r26 F7); W at rest 7.81 -> 4.01"
+  },
+  "m58.fade.ms": {
+   "v": 400,
+   "what": "stage 100 M56 bench agent (r20 F3): Firefox's GTK overlay scrollbar shows and fades after each kill's scrollTop on the Statistics list: about 400 ms of repaints"
+  },
+  "m58.killEvery": {
+   "v": [
+    1,
+    1.5
+   ],
+   "what": "M58's bench: a kill every 1-1.5 s (far above play's rate)"
+  },
+  "m58.ffi.W": {
+   "v": [
+    15.8,
+    10.0
+   ],
+   "what": "M58, Firefox with layout.frame_rate 0, package W during the sends, none -> hide (16.4, 15.1 -> 10.0, 9.9; 2 runs a side). Default Firefox's 13.3 -> 3.9 is one run of three (31.7 W; the others 4.1, 4.1 against 3.9): not printed"
+  },
+  "m58.cost": {
+   "v": [
+    1.7,
+    2.5
+   ],
+   "what": "M58, the text later with the scrollbar hidden, ms: frame_rate 0 +1.7 (9.3 -> 11.0), default Firefox +2.5 (31.4 -> 33.9), both different by r9; Chromium level (-0.3). Not built"
+  },
+  "m57.level": {
+   "v": true,
+   "what": "stage 100 M57: unobserve-count 0 on top of frame_rate 0, every state level by r9 (still +0.1, pulse -0.1, night -0.3, cloudy -0.2); watts level (night +0.42 W from one run); the prediction held"
+  },
+  "m57.runs": {
+   "v": 3,
+   "what": "M57: runs a side (A frame_rate 0 alone, B + unobserve-count 0)"
+  },
+  "m57.range": {
+   "v": 0.3,
+   "what": "M57: the largest |B - A| of the text medians over still, pulse, night, cloudy, ms (0.1-0.3)"
+  }
+ }
+}

@@ -52,7 +52,7 @@ describe('aboutSections', () => {
     expect(kv('inside')).toEqual(['Panes', 'Profile', 'Map', 'Weather', 'Runs', 'Characters', 'Community', 'Phone']);
     expect(kv('credits')).toEqual(['MUME', 'Cockpit', 'MMapper', 'Tilesets', 'Tokens', 'TinTin++', 'Fonts', 'Libraries']);
     expect(kv('mume')).toEqual(['Website', 'Discord']);
-    expect(kv('speed')).toEqual([]);
+    expect(kv('speed')).toEqual(['Firefox', 'Chromium']);
     const mume = secs.find((s) => s.id === 'mume')!.blocks;
     expect(mume.map((b) => ('p' in b ? 'p' : 'kv'))).toEqual(['p', 'p', 'p', 'p', 'kv']);
     const start = secs.find((s) => s.id === 'start')!.blocks;
@@ -77,22 +77,38 @@ describe('aboutSections', () => {
     expect(aboutSections('PART\n[figure latency/chart.png 1x1] Alt.')[0]!.blocks).toEqual([{ p: '[figure latency/chart.png 1x1] Alt.' }]);
   });
 
-  it('Response time is a few sentences without a chart (stage 99): the report has the chart', () => {
+  it('Response time is a few sentences and two rows, Firefox and Chromium, without a chart or a platform (stage 100)', () => {
     const speed = secs.find((s) => s.id === 'speed')!.blocks;
-    expect(speed.map((b) => ('figure' in b ? 'figure' : 'p' in b ? 'p' : 'kv'))).toEqual(['p']);
-    const text = speed.map((b) => ('p' in b ? b.p : '')).join(' ');
-    // What the owner asked it to say: on a par with tt++ and Mudlet with instant paint; the cost without it in screen
-    // pictures, for Firefox as installed and Chromium; the settings that help; the report.
-    expect(text).toMatch(/Firefox with instant paint is on a par with tt\+\+(,| and) .*Mudlet/);
-    expect(text).toMatch(/screen picture in Firefox as installed/);
-    expect(text).toMatch(/screen picture in Chromium/);
-    // A few concentrated sentences (the owner): at most six.
-    expect(text.match(/[.!?](?= |$)/g)!.length).toBeLessThanOrEqual(6);
-    // The tip for Firefox as installed (M52, r18): 0, on our laptop.
-    expect(text).toMatch(/gfx\.vsync\.compositor\.unobserve-count to 0 .*on our laptop/);
-    expect(text).toMatch(/layout\.frame_rate to 0/);
-    expect(text).toMatch(/powerprofilesctl set performance/);
-    expect(text).toMatch(/latency\.html$/);
+    expect(speed.map((b) => ('figure' in b ? 'figure' : 'p' in b ? 'p' : 'kv'))).toEqual(['p', 'kv', 'p']);
+    const paras = speed.flatMap((b) => ('p' in b ? [b.p] : []));
+    const rows = Object.fromEntries(speed.flatMap((b) => ('kv' in b ? b.kv : [])));
+    const all = [...paras, ...Object.values(rows)].join(' ');
+    // What the owner asked it to say (2026-12-08): on a par with tt++ and Mudlet with instant paint; without it the
+    // odds of one more screen picture, which every client has to some degree; the best: Firefox with the setting, else
+    // Chromium, and the performance power mode.
+    expect(paras[0]).toMatch(/^On a computer in its performance power mode, MUME Cockpit in Firefox with instant paint is on a par with tt\+\+ and Mudlet\./);
+    expect(paras[0]).toMatch(/one more screen picture \(16\.7 ms on a 60 Hz screen\)/);
+    expect(paras[0]).toMatch(/every client we measured/);
+    expect(paras[0]).toMatch(/Firefox with instant paint, or else Chromium/);
+    expect(paras[0]).toMatch(/power mode to performance/);
+    // Firefox: what instant paint does, how to set it, restart, every site, undo.
+    expect(rows.Firefox).toMatch(/as soon as it is ready/);
+    expect(rows.Firefox).toMatch(/about:config .*accept the warning.*layout\.frame_rate and set it to 0, then restart Firefox/);
+    expect(rows.Firefox).toMatch(/every site in that Firefox/);
+    expect(rows.Firefox).toMatch(/-1 to undo/);
+    expect(rows.Firefox).toMatch(/screen picture later/);
+    // Chromium: no such setting; how it does; the power mode helps it too.
+    expect(rows.Chromium).toMatch(/no such setting/);
+    expect(rows.Chromium).toMatch(/a few milliseconds after Firefox with instant paint/);
+    expect(rows.Chromium).toMatch(/screen picture later/);
+    expect(rows.Chromium).toMatch(/performance power mode/);
+    expect(paras.at(-1)).toMatch(/latency\.html$/);
+    // A few sentences (the owner): at most four outside the rows, three in each row.
+    const n = (t: string) => (t.match(/[.!?](?= |$)/g) ?? []).length;
+    expect(paras.reduce((a, p) => a + n(p), 0)).toBeLessThanOrEqual(4);
+    for (const r of Object.values(rows)) expect(n(r)).toBeLessThanOrEqual(3);
+    // Not in About (the owner): our laptop, a system's name, unobserve-count; those are the report's.
+    expect(all).not.toMatch(/our laptop|Linux|Wayland|Windows|macOS|unobserve-count|powerprofilesctl/i);
     // "Instant paint" is the owner's name for layout.frame_rate 0, never "the setting".
     expect(ABOUT_TEXT).not.toMatch(/with the setting/);
   });
@@ -160,7 +176,7 @@ describe('aboutTokens', () => {
     const speed = aboutSections(ABOUT_TEXT).find((s) => s.id === 'speed')!;
     const tokens = speed.blocks.flatMap((b) => ('p' in b ? aboutTokens(b.p) : 'kv' in b ? b.kv.flatMap(([, v]) => aboutTokens(v)) : []));
     expect(tokens.filter((t) => 'link' in t)).toEqual([{ link: 'latency.html', href: '/latency.html' }]);
-    expect(tokens.flatMap((t) => ('cmd' in t ? [t.cmd] : []))).toEqual(['about:config', 'layout.frame_rate', 'powerprofilesctl set performance', 'gfx.vsync.compositor.unobserve-count']);
+    expect(tokens.flatMap((t) => ('cmd' in t ? [t.cmd] : []))).toEqual(['about:config', 'layout.frame_rate', '0', '-1']);
     expect(aboutTokens('See mume.org.')).toEqual([{ text: 'See ' }, { link: 'mume.org', href: 'https://mume.org' }, { text: '.' }]);
   });
 });
@@ -262,7 +278,7 @@ describe('About: the leaf', () => {
     expect(q('.wc-about-ver')?.textContent).toBe('WebCockpit 9.9.9 (abc1234)');
     expect(q('.wc-about-lead')?.textContent).toMatch(/^WebCockpit is a MUD client for MUME/);
     expect([...document.querySelectorAll('.wc-about-h')].map((h) => h.textContent)).toHaveLength(10);
-    expect(document.querySelectorAll('.wc-about-kv')).toHaveLength(4); // Response time lost its rows in stage 99
+    expect(document.querySelectorAll('.wc-about-kv')).toHaveLength(5); // Response time's Firefox and Chromium rows (stage 100)
     expect(q('.wc-about-kv dt')?.textContent).toBe('Website');
     // The privacy page opens in the stack (its own test below); every other link in a new tab.
     const privacy = [...document.querySelectorAll<HTMLAnchorElement>('.wc-about-leaf a[href="/privacy"]')];
@@ -287,8 +303,8 @@ describe('About: the leaf', () => {
       'who ranger',
       'about:config',
       'layout.frame_rate',
-      'powerprofilesctl set performance',
-      'gfx.vsync.compositor.unobserve-count',
+      '0',
+      '-1',
       '#help',
       '?safe',
     ]);

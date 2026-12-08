@@ -66,7 +66,7 @@ describe('About text', () => {
     expect(kv('mume')).toEqual(['Website', 'Discord']);
     expect(kv('start')).toEqual(['Newcomers', 'First steps', 'Basics', 'Guides']);
     expect(kv('pvp')).toEqual([]);
-    expect(kv('speed')).toEqual([]);
+    expect(kv('speed')).toEqual(['Firefox', 'Chromium']);
     // Every non-blank line of the text lands in one block, nothing is lost.
     for (const line of ABOUT_TEXT.split('\n').filter((l) => l.trim() !== ''))
       expect(texts.some((t) => line.includes(t) && t.length > 0 && line.trim().endsWith(t.trim()))).toBe(true);
@@ -105,8 +105,8 @@ describe('About text', () => {
       'who ranger',
       'about:config',
       'layout.frame_rate',
-      'powerprofilesctl set performance',
-      'gfx.vsync.compositor.unobserve-count',
+      '0',
+      '-1',
       '#help',
       '?safe',
     ]);
