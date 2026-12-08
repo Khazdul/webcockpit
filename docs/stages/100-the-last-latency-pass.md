@@ -334,6 +334,33 @@ nothing stops the merge; F6–F7 applied. **Built:** `feat/100-rest-vignette`
 rebased on main, its `src` patch-id equal to the measured build's, merged
 (830322ca); ADR 0201 Accepted.
 
+### M57, 2026-12-08 16:07–16:58: `unobserve-count` 0 on top of `frame_rate` 0 (goal 3)
+
+**Set-up.** One build `s100/dist-q100` (`bench/100-m57` 8325871c: main +
+stage 99's bench hooks), port 5513, `balanced`, mains, `LockedHint=no`,
+Hyprland idle 0.0–0.2 % before and after every block. The arm is the pref:
+A `layout.frame_rate` 0 alone, B the same plus
+`gfx.vsync.compositor.unobserve-count` 0 (`user.js`, checked per run).
+ABBA by arm, states shuffled; still, pulse (a spell timer), night and
+cloudy (the weather on), three runs a side. Prediction `s100/notes-m57.txt`
+(09:20, before any run): level everywhere, since under `frame_rate` 0 the
+compositor does not run on the vsync loop and the pref has nothing to act
+on. Every run as expected (no check lines).
+
+| state | A `frame_rate` 0 | B + `unobserve-count` 0 | B − A | W at rest A → B |
+|---|---|---|---|---|
+| still | 11.8 (11.5–12.1) | 11.8 (11.6–12.0) | +0.1, level | 2.46 → 2.37 |
+| pulse | 12.2 | 12.1 | −0.1, level | 4.37 → 4.33 |
+| night | 11.9 | 11.6 | −0.3, level | 6.46 → 6.88 (one run 7.26) |
+| cloudy | 11.5 | 11.3 | −0.2, level | 6.66 → 6.61 |
+
+**Prediction against the result.** Held: every state level by r9 (all
+|B − A| ≤ 0.3 ms, the spreads overlap), CPU level. One miss on watts:
+night +0.42 W against the predicted |ΔW| < 0.3, from one B run (7.26 W; the
+other two 6.61 and 6.77 against A's 6.41–6.50). **Verdict:** the pref adds
+nothing on top of `frame_rate` 0. About names only `layout.frame_rate`;
+`unobserve-count` stays in the report.
+
 ### M58, 2026-12-08 14:00–14:49: the Statistics list's scrollbar (goal 2)
 
 **Set-up.** One build `s100/dist-s100` (`trial/100s` 720e96d4 = main's slide
