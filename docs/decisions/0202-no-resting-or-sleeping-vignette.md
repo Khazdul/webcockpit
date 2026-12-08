@@ -92,6 +92,13 @@ Blink.
   about 11.8 ms text median and standing's watts instead of 18.2 ms /
   +5.9 W on main before ADR 0201 (14.2 ms / +2.2 W with it); Chromium as
   standing; sleeping as standing in both. M60 will confirm.
+- The loop (review r28 F6): a resting or sleeping character indoors with
+  nothing else shown is now `quiet()`, as standing, so the loop idles on
+  its IDLE_MS (250 ms) timer instead of running the body module; sitting
+  down, lying down or waking no longer floors every module at FPS_FAST for
+  the mix's ease (about 0.9 s), since no mix value moves.
+- The Weather settings' Body help reads "Stunned, incapacitated and dying."
+  (`src/chrome/weather-model.ts`).
 - A resting or sleeping character in the cockpit no longer sees the edges
   darken. The research tool `notes/research/latency/vignette-steps-100.mjs`
   and the bench state comments that name the vignette are history.
