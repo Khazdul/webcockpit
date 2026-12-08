@@ -79,20 +79,28 @@ Resting at 12 Hz holds the text **+7.5 ms** against standing and costs
    warm-up, so they change nothing there); (b) Gecko only; (c) sleeping,
    dried blood and any non-resting state keep FPS_SLOW; (d) the time step
    (decision 4): in the trial the body's clock ran at 75 % at 3 Hz.
-4. **A module at FPS_STILL or slower advances by real time** (r24 F2).
-   The engine clamped every module's step to `DT_MAX` 0.25 s, so at 3 Hz
+4. **The body module advances by real time at FPS_STILL** (r24 F2).
+   The engine clamps every module's step to `DT_MAX` 0.25 s, so at 3 Hz
    (frames 1/3 s apart) the body's clock ran at 75 % and a breath took
-   ≈ 7.3 s instead of 5.5 s. A slot whose rate is FPS_STILL or below now
-   gets up to `DT_MAX_STILL` = 1.5 / FPS_STILL = 0.5 s a frame: its real
-   step, a stall still clamped. Faster modules keep `DT_MAX` (fog at 4 Hz
-   is exactly 0.25 s and unchanged). **The same bug in the sky:** a
-   settled day sky at FPS_STILL advanced its clock (`T`, Σ dt) at 75 % too,
-   so day life's tufts and the sun's ray pulse (about every 20 s) ran
-   slow whenever the loop crawled at 3 Hz; the fix gives them real time
-   as well, i.e. the tempo they were designed at. The director's own step
-   (the loop's `dt`) is still clamped to `DT_MAX`; at a 3 Hz loop the mix
-   rests and no turn runs (both lift the loop), so nothing it advances
-   moves there.
+   ≈ 7.3 s instead of 5.5 s. A module may now opt in
+   (`Module.realStep`); only the body module does. Its slot, at FPS_STILL
+   or below, gets up to `DT_MAX_STILL` = 1.5 / FPS_STILL = 0.5 s a frame:
+   its real step, a stall still clamped. Every other module, and the body
+   module above FPS_STILL, keeps `DT_MAX` exactly as on main.
+
+## Finding and proposal: the settled day sky's clock at 3 Hz
+
+The same clamp slows the sky. A settled day sky at FPS_STILL advances its
+clock (`T`, Σ dt) by 0.25 s a frame while the frames come 1/3 s apart:
+day life's tufts and the sun's ray pulse (about every 20 s) run at 75 %
+of their designed tempo whenever the loop crawls at 3 Hz (every engine),
+and at full tempo whenever something lifts the loop. **Not changed
+here:** any change to the sky's look is the owner's call. The proposal:
+the sky opts in too (`realStep: true` in `sky.ts`, one line), giving it
+the tempo it was designed at, a third faster than it has run at 3 Hz
+since the still rate came. The director's own step (the loop's `dt`) is
+also clamped to `DT_MAX`; at a 3 Hz loop the mix rests and no turn runs
+(both lift the loop), so nothing it advances moves there.
 
 ## Invisibility
 
@@ -130,9 +138,9 @@ question for the owner, not taken here.
 - Default Firefox, resting: the 12 Hz page-path paint goes to 3 Hz;
   M56: text −4.1 ms, −3.8 W. It is still +3.4 ms and +2.1 W over
   standing (a 3 Hz page path, as a settled day sky).
-- Chromium, Safari and every other state keep their rate. A settled day
-  sky at 3 Hz (every engine) now keeps real time: its tufts and ray pulse
-  a third faster than they ran since the still rate came (decision 4).
+- Chromium, Safari and every other state keep their rate. Every other
+  module keeps main's clock (the settled day sky's 75 % at 3 Hz is a
+  proposal above, not changed).
 - A change of position is a message to the worker, which brings a loop
   at FPS_STILL back to FPS_SLOW at once (engine.ts, as for a settled day
   sky); the new mix target then floors every module at FPS_FAST. A stun,

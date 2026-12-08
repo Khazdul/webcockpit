@@ -77,8 +77,8 @@ The render above calls `frame(env, 1/hz)`: at 3 Hz every frame advances the modu
 of 5.5 s. The per-step change was then smaller than in the table (0.75 of it), the tempo slower; the 3 Hz rows
 here describe a build without the clamp, not what M56 showed on screen.
 
-The build (`feat/100-rest-vignette`, ADR 0201) gives a module at FPS_STILL or slower a step of up to
-`DT_MAX_STILL` = 1.5 / FPS_STILL = 0.5 s, so its clock keeps real time (unit tests in
-`tests/unit/weather-engine.test.ts`). The render's 3 Hz rows therefore describe the build: one-level steps, a
-5.5 s breath. The same clamp had slowed a settled day sky at FPS_STILL (its `T`, and with it day life's tufts and
-the sun's ray pulse, at 75 %); the fix gives it real time too.
+The build (`feat/100-rest-vignette`, ADR 0201) lets the body module opt in (`Module.realStep`): at FPS_STILL or
+slower it gets a step of up to `DT_MAX_STILL` = 1.5 / FPS_STILL = 0.5 s, so its clock keeps real time (unit
+tests in `tests/unit/weather-engine.test.ts`). The render's 3 Hz rows therefore describe the build: one-level
+steps, a 5.5 s breath. The same clamp slows a settled day sky at FPS_STILL (its `T`, and with it day life's tufts
+and the sun's ray pulse, at 75 %); that is left as on main and recorded in ADR 0201 as a proposal for the owner.
