@@ -278,3 +278,41 @@ vignette to the page path and the slow tenth rises 6.2 ms (rule: at most
 drift's look: a proposal. Map frames: nothing. Proposed build: the
 resting-only vignette at 3 Hz in Gecko (method review r24 first, then the
 final series M56b).
+
+### M58, 2026-12-08 14:00–14:49: the Statistics list's scrollbar (goal 2)
+
+**Set-up.** One build `s100/dist-s100` (`trial/100s` 720e96d4 = main's slide
+fix + the trial flag `st-bar`), port 5514, `balanced`, mains,
+`LockedHint=no`, Hyprland idle 0.0–0.3 % before and after every block.
+Three blocks, arms shuffled within each; the M55b stats state with 30
+warm-up kills so the list overflows from the first send; 80 sends + 30 s
+at rest. Arms: `none` (main), `hide` (`scrollbar-width: none` on the list
+while it follows the kills, its thin thumb back when scrolled up) and
+`nobar` (Firefox's `widget.gtk.overlay-scrollbars.enabled` false, the
+ceiling). The output pane's pattern (a transparent thumb while pinned,
+ADR 0044) was tried first and failed in the smoke: Firefox repaints the
+fade at 60 Hz with a transparent thumb too. Prediction `s100/notes-m58.txt`
+before the first run. "Episodes": repaint bursts at the list's scrollbar
+strip after a kill.
+
+| client | none | hide | nobar | hide − none | sends phase W none → hide |
+|---|---|---|---|---|---|
+| default Firefox (3) | 31.4 (31.0–31.7), ep 0.27 a kill | 33.9 (33.4–34.5), ep 0 | 34.7, ep 0 | **+2.5, different** | **13.3 → 3.9 W** |
+| Firefox `frame_rate` 0 (2) | 9.3, ep 0.62 (234 commits a kill) | 11.0, ep 0 | – | **+1.7, different** | 15.8 → 10.0 W, 67 → 40 % |
+| Chromium (1) | 13.8 | 13.6 | – | −0.3 | level |
+
+**Prediction against the result.** Held: the bursts gone with `hide` and
+`nobar`, Chromium level, watts lower. Missed: the text is **slower**
+without the bursts in both Gecko modes (predicted faster in default
+Firefox). As r20 F5: with the bursts the machine is busier and the reply
+is written sooner; without them it waits on the compositor's next vsync as
+before (the pane's own update ≈ 30 ms before the text keeps it observing).
+
+**Verdict by the rules.** A change that only saves watts must not cost the
+text anything measurable: `hide` costs 1.7–2.5 ms. **Not built.** The
+watts are real (≈ 9 W in default Firefox while kills come every 1–1.5 s,
+the list overflowing, overlay scrollbars on: GTK's default), but the
+bench's kill rate is far above play's. A proposal for the owner: hide the
+Statistics list's scrollbar while it follows new kills (as the other panes
+hide theirs), trading ≈ 2 ms on text that arrives just after a kill for
+the watts.
