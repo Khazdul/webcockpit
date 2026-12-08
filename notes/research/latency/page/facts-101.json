@@ -138,6 +138,17 @@
   "m63.runs": {
    "v": 2,
    "what": "M63: runs a side under layout.frame_rate 0 (default Firefox and Chromium one a side: on frames on both builds, no false positive, nothing more claimed; r33 F10)"
+  },
+  "m62.gainW": {
+   "v": [
+    5.64,
+    2.84
+   ],
+   "what": "M62, system Firefox 161, layout.frame_rate 0, the start page with its sky frozen, package W main -> ADR 0204, 2 runs a side: -2.80 W, different by r9, over the 40 s window from about 6.4 s that held the first pass's last 2.9 s (r32 F9)"
+  },
+  "m62.window.s": {
+   "v": 40,
+   "what": "M62's measuring window, s (after a 5 s settle and the verify; r32 F9)"
   }
  }
 }
