@@ -7,7 +7,8 @@
   PASS with notes). The engagement on the merged build (only the sky's own
   test can engage the timer once ADR 0198 is in: r16 F7) is checked on
   `main` as merged (stage 99, M48c).
-- Addendum (stage 101, M62/M63): the probe, at the end; not yet reviewed.
+- Addendum (stage 101, M62/M63): the probe, at the end; reviewed r33
+  (`notes/research/latency/review/r33-sky-clock-m63.md`: PASS with notes).
 - Revised after the code review r14
   (`notes/research/latency/review/r14-code-sky.md`): the sky's own
   stricter test (F1), the answer recorded after the loop goes on (F2),
@@ -157,13 +158,24 @@ as late, at most 60 s apart. Under `frame_rate` 0 the frames of a hold
 come microseconds apart and the test passes at the first hold; on a
 screen's refresh a hold is one frame at 60 and 120 Hz, two at 144 and
 240 Hz, whose picture stays up one refresh longer (at 0.5, 1.5, 3.5, 7.5,
-15.5, 31.5, 63.5 s, then once a minute). On the timer there are no holds.
+15.5, 31.5, 63.5 s, then once a minute). At 120 Hz a hold is one frame,
+at times two (8.33 ms is only 0.33 ms over the hold; whole-ms time stamps
+and frame-callback jitter can take in a second frame: about one 60 Hz
+frame either way; r33 F5). On the timer there are no holds. Every start
+of the loop probes again from 0.5 s: each return to the start page
+(hidden, covered, paused) gives 2–4 held frames in its first 4 s (r33
+F1). A hold is one repeated picture, as a dropped frame (the approved
+medium tier holds every front picture 33 ms): argued invisible, not
+looked at headed on a real screen (r33 F4). In Chromium, and in any
+browser on a screen's refresh, a hold costs a frame and buys nothing:
+accepted, so that one rule serves every browser (r33 F4).
 Not ADR 0196/0197's `detectAsap` in place of the sky's own: it reads the
 same frames and would fail the same way (and is fooled from about 285 Hz,
 above); the page's answer is still read and recorded as before.
 
 **Fast screens.** The test's bound is unchanged (2000 frames a second), so
-no screen up to 1000 Hz reads 'asap', with or without holds. A looser
+no screen up to 1000 Hz reads 'asap', with or without holds (reasoning and
+the unit tests' 60–240 Hz model; no screen faster than 60 Hz measured). A looser
 bound that would have caught the paint-bound frames (say, intervals under
 10 ms) would read every 120 and 144 Hz screen as 'asap': the sky on the
 60 Hz timer, off the scan-out (each step held two or three refreshes
@@ -189,17 +201,24 @@ with the sky as is, snow; 40 s after 5 s settle; mains, unlocked,
 On the timer the layers repaint as on a 60 Hz screen (high tier: front
 61, bodies 30, clouds 31 a second), the look approved above; the
 screenshots (`s101/m63/m63-{A,B}-sys0.png`) show a whole snowy sky on
-both. The probe's −3.0 W in default Firefox is the quality tier: that run
+both (A's a day, B's a night: not the same scene). The scenes were not
+controlled by ABBA: the start clock's game day turns every 24 min, A-r1's
+`frame_rate` 0 run was day (bodies 11 a second), both B runs night
+(bodies 20–30): a bias against B, so the saving is conservative (r33 F8). The probe's −3.0 W in default Firefox is the quality tier: that run
 stepped to medium (front 30 a second), main's did not. A check of 12 more
-default-Firefox runs (6 a build, 16 s each) stepped to medium in 3 of
-main's and 2 of the probe's: the high tier is on the edge of its work
+default-Firefox runs (6 a build, 16 s each, 23:48–23:53; console output
+only, its copy saved afterwards in `s101/m63-tier/`, not reduced; r33 F6)
+stepped to medium in 3 of main's and 2 of the probe's: the high tier is on the edge of its work
 bound for snow on this machine on either build; a hold adds one 33 ms gap
 to a 30-frame median and moves no work time.
 
 **Against the prediction.** Held: A's 48–58 W and `raf` at 100–125
 frames a second, B's `timer` from the first verify with rAF at 0, B − A
-≤ −28 W, Chromium level. B's 18.1 W in the predicted 15–22 W, about
-1.5 W over default Firefox's 16.6 W with the same snow (under ADR 0199's
-3.5–4.6 W remainder; n = 1 for default Firefox). Missed: one B run on the
-medium tier (50 steps a second, not 59–61) and default Firefox's ±1.5 W
-(−3.0 W; the tier, not the holds).
+≤ −28 W, Chromium level, B's 18.1 W in the predicted 15–22 W. B's mean
+averages a medium-tier run (B-r1, 17.0 W) with a high-tier one (B-r2,
+19.1 W); like for like on the high tier B is about 19.1 W, **about +2.4 W**
+over default Firefox's 16.6 W with the same snow (under ADR 0199's
+3.5–4.6 W remainder; n = 1 for default Firefox; r33 F8). Missed: A-r1's
+rAF 104 a second (predicted 105–125) and its gaps p50 9.86 ms (predicted
+7.5–9.5); one B run on the medium tier (50 steps a second, not 59–61);
+default Firefox's ±1.5 W (−3.0 W; the tier, not the holds).

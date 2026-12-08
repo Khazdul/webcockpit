@@ -39,6 +39,8 @@ block() { # block <arm> <round>
   h=$(HYPR_IDLE_WS=9 $HYPR 10 3) || { echo "STOP before $arm-r$r: $h" | tee -a "$LOG"; exit 1; }
   hyprctl dispatch "hl.dsp.focus({ workspace = 9 })" >/dev/null
   echo "# $(date +%T) block $arm-r$r $(cat "$S/$(dist_of $arm).commit")  $(state)  $h" | tee -a "$LOG" > "$out"
+  # every browser on the machine at the block's start (r32 F8, r33 F7: no browser left from an earlier probe)
+  pgrep -a 'firefox|chromium' | cut -c1-160 | sed 's/^/# running /' | tee -a "$LOG" >> "$out"
   runs="sys0:start-sky"
   [ "$r" = 1 ] && runs="$runs sys:start-sky chromium:start-sky"
   for x in $(echo $runs | tr ' ' '\n' | shuf); do
