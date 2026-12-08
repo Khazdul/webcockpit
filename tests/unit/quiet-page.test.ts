@@ -25,7 +25,6 @@ beforeEach(() => {
   timers = [];
   hidden = false;
   document.body.innerHTML = '';
-  delete document.documentElement.dataset.wcQuietClock;
   vi.spyOn(window.performance, 'now').mockImplementation(() => now);
   vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
     frames.push({ id: ++ids, cb });
@@ -223,9 +222,9 @@ describe('the test and the page\'s answer (frame-rate.ts)', () => {
 });
 
 describe('the quiet page runs no test of the page\'s frames (ADR 0198)', () => {
-  it('a still page, then pulses and slides: no animation frame asked for, no test, the clock said', () => {
+  it('a still page, then pulses and slides: no animation frame asked for, no test, nothing written on the page', () => {
     page = startQuietPage(window);
-    expect(document.documentElement.dataset.wcQuietClock).toBe('timer');
+    expect(document.documentElement.dataset.wcQuietClock).toBeUndefined();
     advance(10_000);
     const p = pulse();
     for (let i = 0; i < 10; i++) {
@@ -234,28 +233,26 @@ describe('the quiet page runs no test of the page\'s frames (ADR 0198)', () => {
     }
     advance(60_000);
     expect(frames).toHaveLength(0);
-    expect(page.tests()).toBe(0);
-    expect(page.mode()).toBeNull();
     expect(frameRate()).toBeNull();
     expect(p.a.playState).toBe('paused');
   });
 
-  it('mode() is the page\'s answer (a balloon\'s test), and changes nothing in the steps', () => {
+  it('the page\'s frame-rate answer (a balloon\'s test) changes nothing in the steps', () => {
     page = startQuietPage(window);
     const p = pulse();
     advance(0);
     const s0 = page.steps();
     advance(500);
     noteFrameRate('vsync', now);
-    expect(page.mode()).toBe('vsync');
+    expect(frameRate()).toBe('vsync');
     advance(500);
     noteFrameRate('asap', now);
-    expect(page.mode()).toBe('asap');
+    expect(frameRate()).toBe('asap');
     advance(1000);
     expect(page.steps() - s0).toBe(40);
     expect(p.a.playState).toBe('paused');
     expect(loopTimers()).toHaveLength(1);
-    expect(document.documentElement.dataset.wcQuietClock).toBe('timer');
+    expect(document.documentElement.dataset.wcQuietClock).toBeUndefined();
   });
 
   it('r13 F3: no page-wide scan, at the start or after: the new ones are read from their own elements', () => {

@@ -332,12 +332,9 @@ describe('the first notice tests the page (ADR 0196)', () => {
       await settle();
       expect(b.frameRate()).toBe('asap');
       expect(pageFrameRate()).toBe('asap');
-      expect(quietPage.mode()).toBe('asap');
-      expect(quietPage.tests()).toBe(0);
       b.destroy();
     } finally {
       quietPage.destroy();
-      delete document.documentElement.dataset.wcQuietClock;
     }
   });
 

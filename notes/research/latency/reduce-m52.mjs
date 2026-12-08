@@ -2,8 +2,8 @@
 // Firefox, reduced. One build (dist-f99, stepping in every browser); the arm is the client name (series-99-m52.sh):
 // firefox | firefoxu0 (the pref 0), firefox0 | firefox0u0 (frame_rate 0, with the pref 0). The run reading as
 // reduce-m51.mjs: the idle phase's package W and client CPU, the text BY TIME (r8 F6), rule W (Firefox).
-// Checks: each run's user.js (<dump>.prefs) holds the arm's prefs and no other; the quiet page as f99's ('timer',
-// 0 tests, the pulse / fills paused in their states); balloons flown in `bal`; INVALID lines but the pulse's known one.
+// Checks: each run's user.js (<dump>.prefs) holds the arm's prefs and no other; the quiet page as f99's (window.__wcQuiet
+// there, the pulse / fills paused in their states); balloons flown in `bal`; INVALID lines but the pulse's known one.
 //   node notes/research/latency/reduce-m52.mjs block ...   (blocks under ~/.cache/webcockpit-latency/s99, or $M52_ROOT)
 import fs from 'node:fs';
 import { med, p90, fx } from './review/scripts/r7/lib.mjs';
@@ -95,7 +95,7 @@ for (const r of rows) {
     `| ${fx(r.idle?.W, 2, 6)} W ${fx(r.idle?.cpu, 1, 5)} % ${fx(r.idle?.pics, 1, 5)}/s (${fx(r.sendsCost?.W, 2, 5)} W ${fx(r.sendsCost?.cpu, 0, 3)} %)`,
     `| wr ${fx(t.write)} W ${fx(t.W)} / ${fx(t.W90)} (${t.nW ?? '-'})`,
     `| u=${r.prefs?.u ?? '-'} fr=${r.prefs?.f ?? '-'}`,
-    `| ${q.quietClock ?? '-'} t${q.quiet?.tests ?? '-'} pulse ${JSON.stringify(q.pulse ?? {})} fills ${JSON.stringify(q.fills ?? {})}`,
+    `| ${q.quietClock ?? '-'} pulse ${JSON.stringify(q.pulse ?? {})} fills ${JSON.stringify(q.fills ?? {})}`,
     `| bal ${r.verify?.trial?.bal ?? '-'} wxLayers ${r.verify?.weatherLayers ?? '-'}`,
   );
 }
@@ -114,8 +114,7 @@ for (const r of rows) {
   const pul = r.state === 'pulse';
   const bad = r.invalid.filter((x) => !(pul && x.includes('fewer than four stones')));
   if (bad.length) console.log(`${at}: ${bad.length} INVALID (${bad.map((x) => x.replace('INVALID: ', '').slice(0, 70)).join('; ')})`);
-  if (q.quietClock !== 'timer') console.log(`${at}: quiet clock ${q.quietClock}, not 'timer'`);
-  if (q.quiet && q.quiet.tests !== 0) console.log(`${at}: ${q.quiet.tests} tests`);
+  if (!q.quiet) console.log(`${at}: no window.__wcQuiet`);
   if (pul && (!q.pulsing || (q.pulse?.paused ?? 0) === 0 || (q.pulse?.running ?? 0) > 0)) console.log(`${at}: pulse not stepped (${JSON.stringify(q.pulse)}, pulsing ${q.pulsing})`);
   if (r.state === 'group' && (q.fills?.running ?? 0) > (q.fills?.paused ?? 0)) console.log(`${at}: fills mostly running ${JSON.stringify(q.fills)}`);
   if (r.state === 'bal' && !((r.verify?.trial?.bal ?? 0) >= 3)) console.log(`${at}: only ${r.verify?.trial?.bal ?? 0} balloons flown`);

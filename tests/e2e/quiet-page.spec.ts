@@ -39,7 +39,7 @@ async function ready(page: Page): Promise<string[]> {
   await emit(page, 'Room.Info', { id: 100 });
   await emit(page, 'Group.Set', [{ id: 2, type: 'ally', name: 'Gibur', hp: 132, maxhp: 160, mana: 40, maxmana: 100, mp: 72, maxmp: 110, position: 'standing', mapid: 100 }]);
   await expect(page.locator('.wc-pane[data-pane="group"] .wc-gp-row[data-name]')).toHaveCount(1);
-  expect(await page.evaluate(() => document.documentElement.dataset.wcQuietClock ?? null)).toBe('timer');
+  expect(await page.evaluate(() => typeof window.__wcQuiet?.steps())).toBe('number');
   return errors;
 }
 
@@ -57,11 +57,9 @@ const probe = (page: Page) =>
     const pulse = an.filter((a) => ((a as CSSAnimation).animationName ?? '').startsWith('wc-tm-pulse'));
     const fills = an.filter((a) => (a as CSSTransition).transitionProperty === 'transform' && ((a.effect as KeyframeEffect).target as Element).classList.contains('wc-gp-fill'));
     return {
-      attr: document.documentElement.dataset.wcQuietClock ?? null,
       /** The steps' clock at the read (performance.now). */
       pn: performance.now(),
       steps: window.__wcQuiet?.steps() ?? null,
-      tests: window.__wcQuiet?.tests() ?? null,
       pulse: pulse.map((a) => ({ state: a.playState, t: Number(a.currentTime), pending: a.pending })),
       fills: fills.map((a) => ({ state: a.playState, t: Number(a.currentTime) })),
     };
@@ -71,7 +69,6 @@ const hurt = (page: Page, hp: number) => emit(page, 'Group.Update', { id: 2, hp,
 
 async function quiet(page: Page): Promise<void> {
   const errors = await ready(page);
-  expect((await probe(page)).tests).toBe(0);
   await pulseOn(page);
   await expect.poll(async () => (await probe(page)).pulse.length).toBeGreaterThan(0);
   // stepped: paused (and started: Chromium keeps a new compositor animation play-pending, its time
@@ -88,8 +85,6 @@ async function quiet(page: Page): Promise<void> {
   // about 20 steps a second on the grid
   expect((b.steps! - a.steps!) / (dw / 1000)).toBeGreaterThan(15);
   expect((b.steps! - a.steps!) / (dw / 1000)).toBeLessThan(23);
-  // no test at the pulse's start, nor after
-  expect(b.tests).toBe(0);
   for (let i = 0; i < a.pulse.length; i++) {
     const r = (b.pulse[i]!.t - a.pulse[i]!.t) / dw;
     expect(r, JSON.stringify({ a, b, dw })).toBeGreaterThan(0.8);
@@ -135,7 +130,6 @@ async function quiet(page: Page): Promise<void> {
   await expect.poll(async () => (await probe(page)).fills.length, { timeout: 10_000 }).toBe(0);
   const fill = page.locator('.wc-pane[data-pane="group"] .wc-gp-fill').first();
   await expect(fill).toHaveCSS('transform', /matrix/);
-  expect((await probe(page)).tests).toBe(0);
   expect(errors).toEqual([]);
 }
 

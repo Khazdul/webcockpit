@@ -111,7 +111,7 @@ for (const r of rows) {
     `| ${fx(r.idle?.W, 2, 6)} W ${fx(r.idle?.cpu, 1, 5)} % ${fx(r.idle?.pics, 1, 5)}/s (${fx(r.sendsCost?.W, 2, 5)} W ${fx(r.sendsCost?.cpu, 0, 3)} %)`,
     `| ${fx(m)} / ${fx(p)} / ${fx(s)} (${n ?? '-'})`,
     `| kills ${r.header?.kills ?? '-'} / ${st?.count ?? '-'}, ${st?.rows ?? '-'} rows`,
-    `| ${q.quietClock ?? '-'} t${q.quiet?.tests ?? '-'} adopts ${q.quiet?.adopts ?? '-'} steps ${q.quiet?.steps ?? '-'}`,
+    `| ${q.quietClock ?? '-'} adopts ${q.quiet?.adopts ?? '-'} steps ${q.quiet?.steps ?? '-'}`,
     `| probe ${st ? `${pst(st.anims)} [${st.play}]` : '-'}`,
     r.invalid.length ? `| ${r.invalid.length} INVALID` : '',
   );
@@ -128,7 +128,7 @@ for (const r of rows) {
   if (!v) { console.log(`${at}: no end verify`); continue; }
   if (v.t100) console.log(`${at}: window.__wcTrial100 is there (a trial build?)`);
   if ((q?.trialLS ?? null) !== null) console.log(`${at}: wc-trial '${q?.trialLS}', want none`);
-  if (q?.quietClock !== 'timer' || q?.quiet?.tests !== 0) console.log(`${at}: quiet page ${q?.quietClock} tests ${q?.quiet?.tests}`);
+  if (!q?.quiet) console.log(`${at}: no window.__wcQuiet`);
   const adopts = q?.quiet?.adopts;
   if (r.state === 'still') {
     if (st && st.rect?.[2] > 0) console.log(`${at}: the Statistics pane is shown in still`);
