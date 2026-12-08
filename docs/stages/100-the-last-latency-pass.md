@@ -279,6 +279,51 @@ drift's look: a proposal. Map frames: nothing. Proposed build: the
 resting-only vignette at 3 Hz in Gecko (method review r24 first, then the
 final series M56b).
 
+### M56b, 2026-12-08 14:52–16:07: the resting vignette at 3 Hz in Gecko, the final series (goal 2)
+
+**Builds.** A `s100/dist-mv100` = `bench/100-vmain` 954bcfae (main + the M56
+bench tools); B `s100/dist-fv100` = `bench/100-vfeat` c22f7c84
+(`feat/100-rest-vignette` + the same tools). `git diff A B -- src` is the
+fix only: the body module asks for 3 Hz in Gecko (`env.cpu`) when the
+character only rests (no sleep, stun, blood or dying), with a real 3 Hz
+step (`realStep`, `DT_MAX_STILL`) so the breathing keeps its tempo; ADR
+0201 (Proposed). Port 5515, `balanced`, mains, `LockedHint=no`, Hyprland
+idle 0.0–0.2 % before and after every block. ABBA by build (main, feat,
+feat, main), clients shuffled; default Firefox rest 6 a side, `frame_rate`
+0 rest 4, Chromium rest, stand and sleep 2. Prediction `s100/notes-m56b.txt`
+before the first run. Every verify as its build (body 12 Hz on main, 3 Hz on
+feat at rest, sleep 12 Hz on both; body clock 1.00 per wall second on both;
+the page path in Gecko, placeholders in Chromium). The only check lines are
+the `stand` runs' "weather path null→page": at stand the body posts nothing
+during the warm-up, so no path is known yet; the end path is the page, as
+wanted.
+
+**Result** (text median, mean of run medians, min–max; feat − main by r9;
+W and CPU at rest):
+
+| client, state | main | feat | feat − main | slow tenth | W / CPU at rest |
+|---|---|---|---|---|---|
+| default Firefox rest (6) | 18.2 (17.0–19.0), 8.13 W, 39 % | **14.2** (13.4–15.1), 4.34 W, 11 % | **−4.0, different** | 32.6 → 30.9 | **−3.8 W, −28 %** |
+| default Firefox stand (2) | 11.8 | 11.9 | 0.0, level | +0.7 | −0.06 W |
+| default Firefox sleep (2) | 17.9 | 18.4 | +0.5, level | +0.7 | +0.24 W |
+| Firefox `frame_rate` 0 rest (4) | 11.1 (10.3–11.8), 7.81 W, 36 % | 11.9 (11.8–12.2), 4.01 W, 11 % | +0.8, level | +0.3 | **−3.8 W, −26 %** |
+| Firefox `frame_rate` 0 stand (2) | 11.9 | 11.8 | −0.2, level | +0.7 | −0.23 W |
+| Chromium rest (2) | 15.6 | 15.5 | −0.1, level | 20.7 → 22.3 (+1.6) | −0.10 W |
+
+**Prediction against the result.** Held in every cell: default Firefox
+rest −4.0 (predicted −3 to −4, different), watts −3.8 (−3.5 to −4), CPU −28
+points (about −25); stand and sleep level; `frame_rate` 0 rest +0.8
+(predicted level, maybe +0.5 to +1 from the busy-machine effect, r20 F5),
+watts −3.8; Chromium level (an identical code path there).
+
+**By the rules.** Faster in default Firefox beyond r9; no browser 1 ms or
+more worse (`frame_rate` 0 +0.8, level, its run medians overlap; with the
+vignette at 12 Hz the machine is busier and the reply is written sooner,
+as in M58); Chromium's slow tenth +1.6 on an identical code path (within
+2); watts 3.8 W lower at rest in both Gecko modes. Invisible: at 3 Hz each
+step stays within one 8-bit level (`vignette-steps-100.md`), at the same
+tempo. Method review r26 next.
+
 ### M58, 2026-12-08 14:00–14:49: the Statistics list's scrollbar (goal 2)
 
 **Set-up.** One build `s100/dist-s100` (`trial/100s` 720e96d4 = main's slide
