@@ -1,9 +1,8 @@
-// Stage 98 (ADR 0197): the quiet page. Where the browser paints as soon as
-// it can (Firefox with layout.frame_rate 0) the timers' pulse and the group
-// fills' slide are paused and stepped by a 20 Hz timer; elsewhere they run
-// on the browser's own clock, untouched. The page's test (src/core/frame-rate.ts)
-// runs once the page is still after the boot (review r10), before the first
-// pulse or slide.
+// Stage 98 (ADR 0197) and stage 99 (ADR 0198): the quiet page. The timers'
+// pulse and the group fills' slide are paused and stepped by a 20 Hz timer
+// in every browser: where frames come with the screen (default Firefox,
+// Chromium) and where Firefox paints as soon as it can (layout.frame_rate
+// 0). The quiet page runs no test of the page's frames.
 import { type Browser, type Page, expect, test } from '@playwright/test';
 import { LEGACY_STATE } from './legacy-state';
 
@@ -40,8 +39,7 @@ async function ready(page: Page): Promise<string[]> {
   await emit(page, 'Room.Info', { id: 100 });
   await emit(page, 'Group.Set', [{ id: 2, type: 'ally', name: 'Gibur', hp: 132, maxhp: 160, mana: 40, maxmana: 100, mp: 72, maxmp: 110, position: 'standing', mapid: 100 }]);
   await expect(page.locator('.wc-pane[data-pane="group"] .wc-gp-row[data-name]')).toHaveCount(1);
-  // the page's test ran on the still page after the boot
-  await expect.poll(() => page.evaluate(() => document.documentElement.dataset.wcQuietClock ?? null), { timeout: 15_000 }).not.toBeNull();
+  expect(await page.evaluate(() => document.documentElement.dataset.wcQuietClock ?? null)).toBe('timer');
   return errors;
 }
 
@@ -60,11 +58,10 @@ const probe = (page: Page) =>
     const fills = an.filter((a) => (a as CSSTransition).transitionProperty === 'transform' && ((a.effect as KeyframeEffect).target as Element).classList.contains('wc-gp-fill'));
     return {
       attr: document.documentElement.dataset.wcQuietClock ?? null,
-      /** The page's clocks at the read: the frames' (what a running animation follows) and the steps' (performance.now). */
-      tl: Number(document.timeline.currentTime),
+      /** The steps' clock at the read (performance.now). */
       pn: performance.now(),
-    steps: window.__wcQuiet?.steps() ?? null,
-    tests: window.__wcQuiet?.tests() ?? null,
+      steps: window.__wcQuiet?.steps() ?? null,
+      tests: window.__wcQuiet?.tests() ?? null,
       pulse: pulse.map((a) => ({ state: a.playState, t: Number(a.currentTime), pending: a.pending })),
       fills: fills.map((a) => ({ state: a.playState, t: Number(a.currentTime) })),
     };
@@ -72,71 +69,78 @@ const probe = (page: Page) =>
 
 const hurt = (page: Page, hp: number) => emit(page, 'Group.Update', { id: 2, hp, mana: Math.round(hp / 2) });
 
-async function quiet(page: Page, mode: 'asap' | 'vsync'): Promise<void> {
+async function quiet(page: Page): Promise<void> {
   const errors = await ready(page);
-  const tests0 = (await probe(page)).tests;
-  expect(tests0).toBeGreaterThan(0);
-  // the boot's answer: a sure one ('Ss': steady frames on a still page) is kept; an unsure one
-  // (a loaded machine: 'W', the 500 ms wait) is rightly looked at again after VSYNC_FRESH_MS
-  const sure = (await page.evaluate(() => document.documentElement.dataset.wcAsapGaps ?? '')).startsWith('Ss');
+  expect((await probe(page)).tests).toBe(0);
   await pulseOn(page);
   await expect.poll(async () => (await probe(page)).pulse.length).toBeGreaterThan(0);
-  await expect.poll(async () => (await probe(page)).attr).toBe(mode === 'asap' ? 'timer' : 'frames');
-  const want = mode === 'asap' ? 'paused' : 'running';
-  // (and started: Chromium keeps a new compositor animation play-pending, its time at 0, until
-  // the compositor has taken it; on a loaded machine that took over a second, the start then
-  // back-dated, the phase right: an artefact of the run, not a stuck pulse)
-  await expect.poll(async () => (await probe(page)).pulse.every((p) => p.state === want && !p.pending), { timeout: 10_000 }).toBe(true);
-  // the pulse keeps the page clock's pace either way (stepped: by 50 ms steps). The clock is read in
-  // the page, with the pulse: a loaded machine's slow round trips do not count (on frames, the
-  // frames' clock: one that has not moved says nothing about the pulse)
+  // stepped: paused (and started: Chromium keeps a new compositor animation play-pending, its time
+  // at 0, until the compositor has taken it; on a loaded machine that took over a second, the start
+  // then back-dated, the phase right: an artefact of the run, not a stuck pulse)
+  await expect.poll(async () => (await probe(page)).pulse.every((p) => p.state === 'paused' && !p.pending), { timeout: 10_000 }).toBe(true);
+  // the pulse keeps the steps' clock's pace (by 50 ms steps); the clock is read in the page, with
+  // the pulse: a loaded machine's slow round trips do not count
   const a = await probe(page);
   await page.waitForTimeout(1000);
-  let b = await probe(page);
-  // (headless Chromium on a loaded machine can give no frame for a second: the frames' clock then
-  // stands, and with it every animation; the reads go on until it has moved)
-  for (let i = 0; mode === 'vsync' && b.tl - a.tl < 900 && i < 50; i++) {
-    await page.waitForTimeout(200);
-    b = await probe(page);
-  }
-  const dw = mode === 'asap' ? b.pn - a.pn : b.tl - a.tl;
+  const b = await probe(page);
+  const dw = b.pn - a.pn;
   expect(dw, JSON.stringify({ a, b })).toBeGreaterThan(500);
-  // stepped: about 20 steps a second on the grid; on frames: none
-  if (mode === 'asap') {
-    expect((b.steps! - a.steps!) / (dw / 1000)).toBeGreaterThan(15);
-    expect((b.steps! - a.steps!) / (dw / 1000)).toBeLessThan(23);
-  } else expect(b.steps).toBe(0);
-  // no test at the pulse's start: the still page's after the boot answered (an unsure answer's
-  // own look again, due 5 s after it, may fall here)
-  if (sure || mode === 'asap') expect(b.tests).toBe(tests0);
-  else expect(b.tests).toBeLessThanOrEqual(tests0! + 1);
+  // about 20 steps a second on the grid
+  expect((b.steps! - a.steps!) / (dw / 1000)).toBeGreaterThan(15);
+  expect((b.steps! - a.steps!) / (dw / 1000)).toBeLessThan(23);
+  // no test at the pulse's start, nor after
+  expect(b.tests).toBe(0);
   for (let i = 0; i < a.pulse.length; i++) {
     const r = (b.pulse[i]!.t - a.pulse[i]!.t) / dw;
     expect(r, JSON.stringify({ a, b, dw })).toBeGreaterThan(0.8);
     expect(r).toBeLessThan(1.15);
-    expect(b.pulse[i]!.state).toBe(want);
+    expect(b.pulse[i]!.state).toBe('paused');
   }
-  // a group-mate hurt: the fills slide (0.4 s), paused by the steps in 'asap', and land
+  // the steps: the pulse's time moves in 50 ms steps (between two reads within a step it stands)
+  const seen = new Set<number>();
+  for (let i = 0; i < 20; i++) {
+    seen.add(Math.round((await probe(page)).pulse[0]!.t));
+    await page.waitForTimeout(7);
+  }
+  const ts = [...seen].sort((x, y) => x - y);
+  const gaps = ts.slice(1).map((t, i) => t - ts[i]!);
+  expect(gaps.every((g) => g >= 25), JSON.stringify(ts)).toBe(true);
+  // a group-mate hurt: the fills slide (0.4 s), paused by the steps, and land. Each slide's state
+  // is recorded in the page 30 ms after its start (the extra pass takes it at once): polls from
+  // here could fall before the pane's frame and after the landing on a loaded machine (r13 F2)
   await page.evaluate(() => {
-    const w = window as unknown as { __fillEnds: number };
+    const w = window as unknown as { __fillEnds: number; __fillStates: string[] };
     w.__fillEnds = 0;
-    document.addEventListener('transitionend', (e) => { if ((e.target as Element).classList.contains('wc-gp-fill')) w.__fillEnds++; });
+    w.__fillStates = [];
+    document.addEventListener('transitionend', (e) => { if ((e.target as Element).classList.contains('wc-gp-fill')) w.__fillEnds++; }, true);
+    document.addEventListener('transitionrun', (e) => {
+      const el = e.target as Element;
+      if (!el.classList.contains('wc-gp-fill') || (e as TransitionEvent).propertyName !== 'transform') return;
+      setTimeout(() => {
+        for (const t of el.getAnimations()) if ((t as CSSTransition).transitionProperty === 'transform') w.__fillStates.push(t.playState);
+      }, 30);
+    }, true);
   });
   await hurt(page, 60);
-  // (a new slide is taken by the extra pass a moment after its start: polled; on frames a loaded
-  // machine's slow polls can miss the 0.4 s slide: landed by itself, it ran on its own clock; and the
-  // pane renders in an animation frame, so with no frames the slide has not begun yet)
-  const ends = () => page.evaluate(() => (window as unknown as { __fillEnds: number }).__fillEnds);
-  await expect.poll(async () => { const f = (await probe(page)).fills; return f.length > 0 ? f.every((x) => x.state === want) : mode === 'vsync' && (await ends()) > 0; }, { timeout: 15_000 }).toBe(true);
+  const slid = () =>
+    page.evaluate(() => {
+      const w = window as unknown as { __fillEnds: number; __fillStates: string[] };
+      return { __fillEnds: w.__fillEnds, __fillStates: [...w.__fillStates] };
+    });
+  await expect.poll(async () => (await slid()).__fillEnds, { timeout: 15_000 }).toBeGreaterThan(0);
+  const { __fillStates: states } = await slid();
+  expect(states.length, JSON.stringify(states)).toBeGreaterThan(0);
+  expect(states.every((x) => x === 'paused'), JSON.stringify(states)).toBe(true);
   // (landed: a slide's start can wait in Chromium for the compositor, as the pulse's above)
   await expect.poll(async () => (await probe(page)).fills.length, { timeout: 10_000 }).toBe(0);
   const fill = page.locator('.wc-pane[data-pane="group"] .wc-gp-fill').first();
   await expect(fill).toHaveCSS('transform', /matrix/);
+  expect((await probe(page)).tests).toBe(0);
   expect(errors).toEqual([]);
 }
 
-test('the pulse and the group fills on the browser\'s own clock where frames come with the screen', async ({ page }) => {
-  await quiet(page, 'vsync');
+test('where frames come with the screen: the pulse and the group fills stepped by the 20 Hz timer', async ({ page }) => {
+  await quiet(page);
 });
 
 test('Firefox with layout.frame_rate 0: the pulse and the group fills stepped by the 20 Hz timer', async ({ browserName, browser, baseURL }) => {
@@ -146,16 +150,7 @@ test('Firefox with layout.frame_rate 0: the pulse and the group fills stepped by
     own = await browser.browserType().launch({ firefoxUserPrefs: { 'layout.frame_rate': 0 } });
     const ctx = await own.newContext({ storageState: LEGACY_STATE, viewport: { width: 1400, height: 1100 }, ...(baseURL ? { baseURL } : {}) });
     const page = await ctx.newPage();
-    await quiet(page, 'asap');
-    // the steps: the pulse's time moves in 50 ms steps (between two reads within a step it stands)
-    const seen = new Set<number>();
-    for (let i = 0; i < 20; i++) {
-      seen.add(Math.round((await probe(page)).pulse[0]!.t));
-      await page.waitForTimeout(7);
-    }
-    const ts = [...seen].sort((x, y) => x - y);
-    const gaps = ts.slice(1).map((t, i) => t - ts[i]!);
-    expect(gaps.every((g) => g >= 25), JSON.stringify(ts)).toBe(true);
+    await quiet(page);
     await ctx.close();
   } finally {
     await own?.close();

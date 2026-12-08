@@ -88,7 +88,7 @@ export const REST_AFTER = { min: 8, shrunk: 0.6, max: 20 } as const;
 export const KEYS_AHEAD = 4;
 export const KEYS_MARGIN = 2;
 
-// The page's animation frames and the test for 'asap' (ADR 0196) are the page's, shared with the quiet page (ADR 0197).
+// The page's animation frames and the test for 'asap' (ADR 0196) are the page's (ADR 0197; since ADR 0198 the quiet page no longer asks).
 export { ASAP_TEST, type FrameRate, detectAsap } from '../../core/frame-rate';
 /** The 'asap' loop's step, ms: the drift-corrected timer's period. */
 export const STEP_MS = 1000 / 60;
@@ -265,7 +265,7 @@ export function startBalloons(host: BalloonsHost): Balloons {
   let destroyed = false;
 
   // ---- the page's animation frames (ADR 0196): given, or tested on a notice onto an empty sky; the test and its
-  // answer are the page's (src/core/frame-rate.ts, ADR 0197): 'asap' found by the quiet page is taken here too
+  // answer are the page's (src/core/frame-rate.ts, ADR 0197): 'asap' already known to the page is taken here too
   let rate: FrameRate | null = null;
   let test: FrameRateWait | null = null;
   const fixed = !!host.frameRate;
@@ -280,7 +280,7 @@ export function startBalloons(host: BalloonsHost): Balloons {
   };
   if (host.frameRate) decide(host.frameRate);
   else if (pageFrameRate() === 'asap') decide('asap');
-  // 'asap' told by another test (the quiet page's) while this module was on frames: the loop moves to the timer
+  // 'asap' told by another test of the page's while this module was on frames: the loop moves to the timer
   const unsubRate = fixed
     ? () => {}
     : onFrameRate((r) => {
