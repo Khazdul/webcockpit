@@ -132,7 +132,7 @@ describe('which animations are stepped', () => {
     const other = document.createElement('span');
     expect(STEPPED(other, 'animation', 'wc-tm-pulse')).toBe(true);
     expect(STEPPED(other, 'animation', 'wc-tm-pulse-icon')).toBe(true);
-    expect(STEPPED(other, 'animation', 'wc-so-breathe')).toBe(false);
+    expect(STEPPED(other, 'animation', 'wc-look-fade')).toBe(false);
     expect(STEPPED(fillEl, 'transition', 'transform')).toBe(true);
     expect(STEPPED(fillEl, 'transition', 'opacity')).toBe(false);
     expect(STEPPED(other, 'transition', 'transform')).toBe(false);
@@ -272,8 +272,8 @@ describe('the quiet page runs no test of the page\'s frames (ADR 0198)', () => {
     const el = document.createElement('div');
     document.body.append(el);
     const other = quiet(el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 5000 }));
-    Object.defineProperty(other, 'animationName', { value: 'wc-so-breathe' });
-    el.dispatchEvent(Object.assign(new Event('animationstart', { bubbles: true }), { animationName: 'wc-so-breathe' }));
+    Object.defineProperty(other, 'animationName', { value: 'wc-look-fade' });
+    el.dispatchEvent(Object.assign(new Event('animationstart', { bubbles: true }), { animationName: 'wc-look-fade' }));
     advance(1000);
     expect(other.playState).toBe('running');
     expect(timers).toHaveLength(0);

@@ -18,9 +18,14 @@
 //
 // - Which animations: `STEPPED` (the timers' pulse, timers.css
 //   `wc-tm-pulse*`; the group pane's fills, group.css `.wc-gp-fill`'s
-//   transform transition). New ones are seen by their `animationstart` /
+//   transform transition; since ADR 0203, stage 101, the endless loops
+//   outside play, `ENDLESS`: the import bar, the account "working" mark,
+//   the key-capture dot). New ones are seen by their `animationstart` /
 //   `transitionrun` events on the document (those panes know nothing of
-//   this module).
+//   this module); an element's `::before` / `::after` animations are taken
+//   with its own (`animsOf`). The replay poster's ring is stepped by a
+//   quiet page of the poster's own (`global: false`: the HTML replay and
+//   the watch frame start no page-wide one).
 //   The module starts before the panes (main.ts, before the Shell), so
 //   there is nothing to scan for at the start (review r13 F3: no style
 //   flush on the boot path).
@@ -66,12 +71,15 @@
 //   going), the infinite ones left paused; shown again the steps go on from
 //   the next one (no jump).
 // - Reduced motion: the pulse and the fills do not change with it (their
-//   CSS has no reduced-motion rule), so neither do the steps; the
+//   CSS has no reduced-motion rule), so neither do the steps; the account
+//   mark, the key-capture dot and the poster's ring stop under it (no
+//   animation, nothing taken); the import bar becomes a slow pulse
+//   (`wc-imp-pulse`, stepped too); the
 //   Statistics slide-ins do not run under it, so nothing is handed over.
 // - The page says nothing in the DOM: the steps are the clock of these
 //   animations in every mode. (Up to stage 101 it wrote the constant
 //   `<html data-wc-quiet-clock="timer">`, and `window.__wcQuiet` had
-//   `tests()` (always 0) and `mode()` for old verify lines; dropped, r22 F13.)
+//   `tests()` (always 0) and `mode()` for old verify lines; dropped, r22 F13, r28 F2.)
 
 /** The steps' period, ms: 20 Hz (stage 97 M40; r8 F5: the pulse's opacity steps up to 0.086). */
 export const QUIET_STEP_MS = 50;
@@ -81,9 +89,18 @@ export const QUIET_STEP_MAX_MS = 100;
 /** What an animation is: a CSS animation (its name) or a CSS transition (its property), and on which element. */
 export type StepPick = (target: Element, kind: 'animation' | 'transition', name: string) => boolean;
 
-/** The animations stepped: the timers' pulse, the group pane's fills. */
+/**
+ * The endless CSS loops stepped since ADR 0203 (stage 101): the import bar's run (and its reduced-motion pulse),
+ * import.css; the account dialogs' "working" mark (a `::before`), start.css; the key-capture dot, editor/profile.css.
+ * (The replay poster's ring is stepped by the poster's own quiet page, src/replay/poster.ts, `POSTER_PICK`.)
+ */
+export const ENDLESS = new Set(['wc-imp-run', 'wc-imp-pulse', 'wc-so-breathe', 'wc-pe-pulse']);
+
+/** The animations stepped: the timers' pulse, the group pane's fills, and the endless loops (`ENDLESS`). */
 export const STEPPED: StepPick = (target, kind, name) =>
-  kind === 'animation' ? name.startsWith('wc-tm-pulse') : name === 'transform' && target.classList.contains('wc-gp-fill');
+  kind === 'animation'
+    ? name.startsWith('wc-tm-pulse') || ENDLESS.has(name)
+    : name === 'transform' && target.classList.contains('wc-gp-fill');
 
 export interface QuietPage {
   /** The animations stepped now. */
@@ -104,6 +121,19 @@ export interface QuietPage {
 interface Opts {
   pick?: StepPick;
   stepMs?: number;
+  /**
+   * False: a quiet page of its own (the replay poster's, ADR 0203) that `quietStep` never reaches: the page's own
+   * quiet page, if there is one, stays the one it reaches. Default true.
+   */
+  global?: boolean;
+}
+
+/**
+ * An element's own animations, its `::before` / `::after` ones included (the account mark's pulse runs on a
+ * `::before`, ADR 0203: `getAnimations()` alone leaves a pseudo-element's out; its start event names the element).
+ */
+function animsOf(el: Element): Animation[] {
+  return el.getAnimations({ subtree: true }).filter((a) => (a.effect as KeyframeEffect | null)?.target === el);
 }
 
 /** What an animation is, for `StepPick` (null: a Web Animation of the page's own, never stepped). */
@@ -158,7 +188,7 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
     if (destroyed || doc.hidden) return;
     adoptCount++;
     const cand: Animation[] = [];
-    for (const el of fresh) for (const a of el.getAnimations()) if (picked(a)) cand.push(a);
+    for (const el of fresh) for (const a of animsOf(el)) if (picked(a)) cand.push(a);
     fresh.clear();
     // reads (the cancelled ones dropped too: a read, nothing written), then writes
     for (const a of tracked) if (!live(a)) tracked.delete(a);
@@ -182,7 +212,7 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
     const ms = Math.min(QUIET_STEP_MAX_MS, Math.max(0, t0 - last));
     last = t0;
     // reads: any new ones (normally taken by `adopt` already), then every one's state
-    for (const el of fresh) for (const a of el.getAnimations()) if (picked(a)) tracked.add(a);
+    for (const el of fresh) for (const a of animsOf(el)) if (picked(a)) tracked.add(a);
     fresh.clear();
     const todo: { a: Animation; to: number; own: boolean; end: boolean }[] = [];
     for (const a of tracked) {
@@ -306,6 +336,6 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
       fresh.clear();
     },
   };
-  current = page;
+  if (o.global !== false) current = page;
   return page;
 }

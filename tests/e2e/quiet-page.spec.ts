@@ -150,3 +150,54 @@ test('Firefox with layout.frame_rate 0: the pulse and the group fills stepped by
     await own?.close();
   }
 });
+
+// Stage 101 goal 3 (ADR 0203): the endless loops outside play are taken too. The account mark animates a `::before`
+// (only `getAnimations({ subtree })` has it); the key-capture dot is the editor's own. Each is paused by the steps and
+// its time moves about 20 times a second.
+/** The named animation's play state and how many times its time changed in one second. */
+const endless = (page: Page, name: string) =>
+  page.evaluate(async (n) => {
+    const a = document.getAnimations().find((x) => (x as CSSAnimation).animationName === n);
+    if (!a) return null;
+    const seen = new Set<string>();
+    const t0 = performance.now();
+    while (performance.now() - t0 < 1000) {
+      seen.add(String(a.currentTime));
+      await new Promise((r) => setTimeout(r, 4));
+    }
+    return { state: a.playState, pseudo: (a.effect as KeyframeEffect).pseudoElement, moves: seen.size - 1 };
+  }, name);
+
+test('the account mark (a ::before) and the key-capture dot: stepped at 20 Hz (ADR 0203)', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.routeWebSocket('wss://mume.org/ws-play/', () => {});
+  await page.goto('/');
+  await expect(page.locator('.wc-start .wc-sm-item.is-sel')).toHaveCount(1);
+  await page.evaluate(() => {
+    const p = document.createElement('p');
+    p.className = 'wc-ac-dwork';
+    p.innerHTML = '<span class="wc-so-mark is-pulse" aria-hidden="true"></span><span>Syncing…</span>';
+    document.querySelector('.wc-start')!.append(p);
+  });
+  await expect.poll(async () => (await endless(page, 'wc-so-breathe'))?.state, { timeout: 10_000 }).toBe('paused');
+  const mark = (await endless(page, 'wc-so-breathe'))!;
+  expect(mark.pseudo).toBe('::before');
+  expect(mark.moves).toBeGreaterThanOrEqual(15);
+  expect(mark.moves).toBeLessThanOrEqual(22);
+  await page.evaluate(() => document.querySelector('.wc-ac-dwork')!.remove());
+
+  await page.locator('.wc-start .wc-sm-item[data-key="profile"]').click();
+  await page.locator('.wc-start [data-btn="EDIT"]').click();
+  const pe = page.locator('.wc-frame:not([hidden]) .wc-pe');
+  await expect(pe).toHaveAttribute('data-view', 'lite');
+  await page.keyboard.press('m');
+  await expect(pe).toHaveAttribute('data-kind', 'macro');
+  await page.keyboard.press('n');
+  await expect(page.locator('.wc-pe-keywait')).toBeVisible();
+  await expect.poll(async () => (await endless(page, 'wc-pe-pulse'))?.state, { timeout: 10_000 }).toBe('paused');
+  const dot = (await endless(page, 'wc-pe-pulse'))!;
+  expect(dot.moves).toBeGreaterThanOrEqual(15);
+  expect(dot.moves).toBeLessThanOrEqual(22);
+  expect(errors).toEqual([]);
+});
