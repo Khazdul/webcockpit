@@ -222,3 +222,15 @@ stages got there (stage 97 goal 5).
 - **Pending facts**: a fact waiting for its series carries `pending` (and
   `v: null`); the build lists them, `--final` refuses them, `--check`
   writes nothing.
+- **With the data in (stage 99, after r15–r17):** `stepAll.built` and
+  `start.fixed` are true (ADR 0198, 0199), the `m51.*` and `start.*` facts
+  carry r15 F9's and r16 F2's allowed figures. powwow is the fastest row on
+  both charts, so About's "on a par" names tt++ and Mudlet only and gives
+  powwow one clause; the short answer has a powwow line (r17's reason: no
+  tick). Loaded powwow is one line built from M54's verdicts (later by
+  about 1 ms on balanced typed, the one cell that differs); the build stops
+  if a cell differs by 2 ms or more, comes out sooner, or in the slow
+  tenth. Footnote 4 says where bare tt++ moved by its tick's phase across
+  the series (balanced, text on its own). The kitty caveat (r17 N4) is in
+  "What we did not measure". M52's tip (`tip.unobserve`, pending) has a
+  slot in "What you can do" and About, said only if it passes.

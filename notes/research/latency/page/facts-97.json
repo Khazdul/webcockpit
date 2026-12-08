@@ -141,7 +141,7 @@
   },
   "chromium.still.text": {
    "v": 14,
-   "what": "M43b, Chromium, a still page, text on its own, median ms by S3 (r11 F3), balanced"
+   "what": "M43b, Chromium, a still page, text on its own, median ms by S3 (r11 F3), balanced; M51 read 14.0-14.3 on both builds (r15 F9)"
   },
   "load.triggers": {
    "v": 168,
@@ -185,64 +185,92 @@
   },
   "ff.still.text": {
    "v": [
-    10.7,
-    11.4
+    11.6,
+    12.1
    ],
-   "what": "M46 (stage 98), Firefox as installed, a still page, text on its own, median ms by rule W, balanced, both arms 10.7-11.4"
+   "what": "M51 feat, Firefox as installed, a still page, text on its own, run medians by rule W, balanced (r15 F9; main 11.8-12.4)"
   },
   "stepAll.built": {
-   "v": false,
-   "what": "stage 99 goal 3: the pulse and the group fills stepped at 20 Hz in every browser (ADR 0198, feat/99-step-all) merged to main? Set true with the merge commit here, and fill the m51.* facts; until then the page and About describe main (ADR 0197: stepped only under instant paint)",
-   "pending": "M51 final series + review r14 + merge of feat/99-step-all"
+   "v": true,
+   "what": "stage 99 goal 3: the pulse and the group fills stepped at 20 Hz in every browser (ADR 0198), merged to main 95dc9173 after M51 and review r15"
   },
   "m51.ffi.text": {
-   "v": null,
-   "what": "M51 feat (dist-f99), Firefox with layout.frame_rate 0, text on its own while a spell timer pulses or bars slide, median ms [low, high] over the runs of the pulse and group states, balanced (reduce-m51.mjs, after r14)",
-   "pending": "M51"
+   "v": [
+    11.4,
+    12.1
+   ],
+   "what": "M51 feat (ADR 0198), Firefox with layout.frame_rate 0, text on its own, balanced: group 11.4, pulse 12.1 (means of the run medians; r15 F9)"
   },
   "m51.ff.text": {
-   "v": null,
-   "what": "M51 feat, Firefox as installed, the same states, median ms [low, high], balanced (reduce-m51.mjs, after r14); stage 99's prediction 23-27",
-   "pending": "M51"
+   "v": [
+    24.7,
+    26.9
+   ],
+   "what": "M51 feat, Firefox as installed, the same: pulse 24.7 (23.3-25.9, 6 runs), group 26.9 (25.2-28.0, level with main by r9), balanced (r15 F9)"
   },
   "m51.cr.text": {
-   "v": null,
-   "what": "M51 feat, Chromium, the same states, median ms by S3 [low, high], balanced (reduce-m51.mjs, after r14); stage 99's prediction 18-22",
-   "pending": "M51"
+   "v": [
+    19.5,
+    21.3
+   ],
+   "what": "M51 feat, Chromium by S3, the same: pulse 19.5, group 21.3, balanced (r15 F9 short form 'about 19-21')"
   },
   "m51.cr.before": {
-   "v": null,
-   "what": "M51 main (dist-m99), Chromium, the same states, median ms by S3 [low, high], balanced: the hold before stepping, for 'it was ... before' (stage 98 M43b read 42-62)",
-   "pending": "M51"
+   "v": [
+    44.1,
+    59.3
+   ],
+   "what": "M51 main (before ADR 0198), Chromium by S3, pulse and group run medians, balanced: report as a range (r15 F3: 45 = one held frame, 55-59 = two)"
   },
   "start.fixed": {
-   "v": false,
-   "what": "stage 99 goal 1: the start page's sky on a 16.667 ms timer under layout.frame_rate 0 (M48 'fix') built and merged to main? Set true with the merge commit and fill start.ffi.fixW",
-   "pending": "M48b final series + review r14 + merge"
+   "v": true,
+   "what": "stage 99 goal 1: the start sky on a 16.667 ms timer under layout.frame_rate 0 (ADR 0199) merged to main 17dc3261 after M48b and review r16; M48c confirmed the merged code"
   },
   "start.ffi.W": {
    "v": [
-    36.5,
-    39.7
+    36.4,
+    38.8
    ],
-   "what": "M48 (stage 99), the start page idle 45 s, Firefox with layout.frame_rate 0, main's sky (base arm), package W, day and night on balanced and performance (36.5, 39.6, 37.0, 39.7), 160-163 % client CPU"
+   "what": "M48b main (before ADR 0199), the start page idle 45 s, Firefox with layout.frame_rate 0, package W, medians of three runs over day/night x balanced/performance (r16 F2)"
   },
   "start.ff.W": {
    "v": [
-    11.5,
-    18.1
+    9.0,
+    14.8
    ],
-   "what": "M48, the same page, Firefox as installed (base), package W over day/night x balanced/performance (11.5, 13.4, 16.2, 18.1)"
+   "what": "M48b feat, Firefox as installed, the same page, package W medians (8.95, 10.85, 13.27, 14.79; level with main) (r16 F2)"
   },
   "start.ffi.fixW": {
-   "v": null,
-   "what": "M48b final series, the start page, Firefox with layout.frame_rate 0 on the built fix (sky on the timer), package W [low, high] over day/night x balanced/performance (M48's trial arm read 14.3-21.4)",
-   "pending": "M48b"
+   "v": [
+    13.0,
+    19.4
+   ],
+   "what": "M48b feat (ADR 0199), Firefox with layout.frame_rate 0, the start page, package W medians (12.97, 14.93, 16.80, 19.35) (r16 F2; M48c on main 13.1-15.8 balanced)"
   },
   "balloons.choice": {
+   "v": "open",
+   "what": "stage 99 goal 2 (M49): no option built; the owner chooses. The report describes ADR 0196's 60 Hz timer as built (balloons.* above). If his choice changes the build, measure it and update balloons.ffi.*"
+  },
+  "start.ffi.over": {
+   "v": [
+    3.5,
+    4.6
+   ],
+   "what": "M48b feat, Firefox with layout.frame_rate 0 minus Firefox as installed on the start page, package W (27-45 %): not traced, mostly CPU-core power; not the ~100 pictures a second (r16 F2, F3). Not 'about default Firefox's watts'"
+  },
+  "m54.date": {
+   "v": "2026-12-08",
+   "what": "M54's runs, 03:45-04:24 (stage 99 trial log)"
+  },
+  "tip.unobserve": {
    "v": null,
-   "what": "stage 99 goal 2: the owner's choice among M49's balloon options under instant paint (today: ADR 0196's 60 Hz timer, which the balloons facts above describe). If the choice changes the build, measure it and update balloons.ffi.*",
-   "pending": "the owner (goal 2)"
+   "what": "stage 99 M52: does gfx.vsync.compositor.unobserve-count = 0 pass as a settings tip for Firefox as installed (final series, review)? true -> the report's 'What you can do' and About name it, with m52.ff.text; false -> nothing is said",
+   "pending": "M52 and its review"
+  },
+  "m52.ff.text": {
+   "v": null,
+   "what": "M52, Firefox as installed with unobserve-count 0, text on its own while a spell timer pulses or bars slide, median ms [low, high], balanced (only needed if tip.unobserve is true)",
+   "pending": "M52"
   }
  },
  "corrections": [
