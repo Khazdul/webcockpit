@@ -68,12 +68,10 @@
 // - Reduced motion: the pulse and the fills do not change with it (their
 //   CSS has no reduced-motion rule), so neither do the steps; the
 //   Statistics slide-ins do not run under it, so nothing is handed over.
-// - Said on the page for the bench's verify line:
-//   `<html data-wc-quiet-clock="timer">` (the steps are the clock of these
-//   animations in every mode; a build before ADR 0198 said 'frames' in
-//   'vsync').
-
-import { type FrameRate, frameRate } from './frame-rate';
+// - The page says nothing in the DOM: the steps are the clock of these
+//   animations in every mode. (Up to stage 101 it wrote the constant
+//   `<html data-wc-quiet-clock="timer">`, and `window.__wcQuiet` had
+//   `tests()` (always 0) and `mode()` for old verify lines; dropped, r22 F13.)
 
 /** The steps' period, ms: 20 Hz (stage 97 M40; r8 F5: the pulse's opacity steps up to 0.086). */
 export const QUIET_STEP_MS = 50;
@@ -88,8 +86,6 @@ export const STEPPED: StepPick = (target, kind, name) =>
   kind === 'animation' ? name.startsWith('wc-tm-pulse') : name === 'transform' && target.classList.contains('wc-gp-fill');
 
 export interface QuietPage {
-  /** The page's frame-rate answer (the balloons' tests; null: none yet). The steps do not depend on it. */
-  mode(): FrameRate | null;
   /** The animations stepped now. */
   stepped(): number;
   /** Steps on the grid since the start. */
@@ -101,8 +97,6 @@ export interface QuietPage {
    * step, finished at its end). One already taken, cancelled or finished is left alone.
    */
   take(a: Animation): void;
-  /** Tests of the page's frames this module started: always 0 since ADR 0198 (kept for the bench's verify line). */
-  tests(): number;
   /** Stops: listeners off, the timer cleared, every stepped animation back on the browser's clock. */
   destroy(): void;
 }
@@ -233,8 +227,6 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
     timer = win.setTimeout(adopt, 0);
   };
 
-  doc.documentElement.dataset.wcQuietClock = 'timer';
-
   const onStart = (e: Event): void => {
     const target = e.target as Element | null;
     if (destroyed || !target || typeof target.getAnimations !== 'function') return;
@@ -296,12 +288,10 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
   };
 
   const page: QuietPage = {
-    mode: () => frameRate(),
     stepped: () => tracked.size,
     steps: () => stepCount,
     adopts: () => adoptCount,
     take,
-    tests: () => 0,
     destroy() {
       if (destroyed) return;
       destroyed = true;
