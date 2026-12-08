@@ -277,7 +277,7 @@ describe('About: the leaf', () => {
     expect(q('.wc-about-ver')?.textContent).toBe('WebCockpit 9.9.9 (abc1234)');
     expect(q('.wc-about-lead')?.textContent).toMatch(/^WebCockpit is a MUD client for MUME/);
     expect([...document.querySelectorAll('.wc-about-h')].map((h) => h.textContent)).toHaveLength(10);
-    expect(document.querySelectorAll('.wc-about-kv')).toHaveLength(4); // Response time lost its rows in stage 99
+    expect(document.querySelectorAll('.wc-about-kv')).toHaveLength(5); // Response time's Firefox and Chromium rows (stage 100)
     expect(q('.wc-about-kv dt')?.textContent).toBe('Website');
     // The privacy page opens in the stack (its own test below); every other link in a new tab.
     const privacy = [...document.querySelectorAll<HTMLAnchorElement>('.wc-about-leaf a[href="/privacy"]')];

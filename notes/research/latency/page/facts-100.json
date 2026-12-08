@@ -70,29 +70,40 @@
    "what": "M56, Firefox as installed, fog indoors (12 Hz), text median (2 runs): +7.6 over standing; fog at 4 Hz 19.6, level (no gain; not built: a proposal, the drift's look)"
   },
   "rest.built": {
-   "v": false,
-   "pending": "ADR 0201 (the resting vignette at 3 Hz in Gecko): the final series M56b and its review, then the merge",
-   "what": "stage 100 goal 2: true once ADR 0201 is merged to main"
+   "v": true,
+   "what": "stage 100 goal 2: the resting vignette at 3 Hz in Gecko (ADR 0201, Accepted on M56b and review r26), merged to main 830322ca"
   },
   "m56b.runs": {
-   "v": null,
-   "pending": "M56b",
-   "what": "M56b, default Firefox rest: runs a side"
+   "v": 6,
+   "what": "M56b, default Firefox rest: runs a side (two builds bench/100-vmain, bench/100-vfeat; ABBA; r26 F2)"
   },
   "m56b.ff.rest": {
-   "v": null,
-   "pending": "M56b",
-   "what": "M56b, Firefox as installed, resting, text median [main, ADR 0201]"
+   "v": [
+    18.2,
+    14.2
+   ],
+   "what": "M56b, Firefox as installed (rule W), resting, text median main -> ADR 0201, mean of 6 run medians a side (17.0-19.0 -> 13.4-15.1), -4.0, different by r9; p90 -1.1 (r26 F5, F7)"
   },
   "m56b.ff.restW": {
-   "v": null,
-   "pending": "M56b",
-   "what": "M56b, Firefox as installed, resting, package W at rest [main, ADR 0201]"
+   "v": [
+    8.13,
+    4.34
+   ],
+   "what": "M56b, the same, package W at rest (CPU 39 -> 11 %): -3.8 W"
+  },
+  "m56b.ff.tenth": {
+   "v": [
+    32.6,
+    30.9
+   ],
+   "what": "M56b, Firefox as installed, resting, slowest tenth main -> ADR 0201 (-1.7; r26 F7: 'unchanged or slightly sooner')"
   },
   "m56b.ffi.rest": {
-   "v": null,
-   "pending": "M56b",
-   "what": "M56b, Firefox with layout.frame_rate 0, resting, text median [main, ADR 0201] (M56: 11.3 -> 12.0, level)"
+   "v": [
+    11.1,
+    11.9
+   ],
+   "what": "M56b, Firefox with layout.frame_rate 0, resting, text median, 4 runs a side (10.3-11.8 -> 11.8-12.2): +0.8, level, at the still page's floor (stand 11.9 / 11.8 beside it; r26 F7); W at rest 7.81 -> 4.01"
   },
   "m58.fade.ms": {
    "v": 400,
@@ -120,19 +131,16 @@
    "what": "M58, the text later with the scrollbar hidden, ms: frame_rate 0 +1.7 (9.3 -> 11.0), default Firefox +2.5 (31.4 -> 33.9), both different by r9; Chromium level (-0.3). Not built"
   },
   "m57.level": {
-   "v": null,
-   "pending": "M57 (gfx.vsync.compositor.unobserve-count 0 on top of layout.frame_rate 0; r22 F19)",
-   "what": "true if every M57 state reads level by r9 (prediction s100/notes-m57.txt)"
+   "v": true,
+   "what": "stage 100 M57: unobserve-count 0 on top of frame_rate 0, every state level by r9 (still +0.1, pulse -0.1, night -0.3, cloudy -0.2); watts level (night +0.42 W from one run); the prediction held"
   },
   "m57.runs": {
-   "v": null,
-   "pending": "M57",
-   "what": "M57: runs a side"
+   "v": 3,
+   "what": "M57: runs a side (A frame_rate 0 alone, B + unobserve-count 0)"
   },
   "m57.range": {
-   "v": null,
-   "pending": "M57",
-   "what": "M57: the largest |with - without| over the states (still, pulse, night, cloudy), text median, ms"
+   "v": 0.3,
+   "what": "M57: the largest |B - A| of the text medians over still, pulse, night, cloudy, ms (0.1-0.3)"
   }
  }
 }
