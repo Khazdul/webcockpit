@@ -13,7 +13,7 @@
 // Sprites are built once at init/resize.
 
 import { adapt, type Rgb } from '../palette';
-import { type Cv, type Env, FPS_FAST, FPS_SLOW, type Module, TAU, clamp, ctx2d, ease, mkCanvas, sst } from './env';
+import { type Cv, type Env, FPS_FAST, FPS_SLOW, FPS_STILL, type Module, TAU, clamp, ctx2d, ease, mkCanvas, sst } from './env';
 
 interface Spatter {
   fresh: Cv;
@@ -100,6 +100,23 @@ function wash(rgb: Rgb): Cv {
   g.putImageData(img, 0, 0);
   return c;
 }
+/**
+ * How close the resting mix value must be to 1 before the vignette may drop to
+ * FPS_STILL (ADR 0201), so sitting down never steps (standing up: the value
+ * falls away from 1 at once). The mix eases with MIX_TAU 0.9 s: a 1/3 s step
+ * moves it by (1 − rest) · (1 − e^(−1/2.7)) = 0.31 · (1 − rest). The
+ * vignette's alpha is rest · 0.1 · (≤ 1) over a picture whose corner alpha
+ * is 248, so the ease adds at most 0.31 · 0.003 · 0.1 · 248 = 0.023 of an
+ * 8-bit level to the breathing's 0.94 (vignette-steps-100.md): < 1.
+ */
+export const REST_SETTLED = 0.003;
+/**
+ * The sleeping mix value below which it no longer counts (waking to rest):
+ * its part of the vignette (sleep · ≤ 0.38) moved by its ease (0.31 a step)
+ * and its breathing (0.015 · sleep a step) adds at most 0.133 · 0.0005 · 248
+ * = 0.016 of a level. With REST_SETTLED: 0.94 + 0.023 + 0.016 < 1.
+ */
+export const SLEEP_GONE = 0.0005;
 /** The heartbeat wash's composite (washDeep, washHot, vigRed) before its one upscale: the vignette's size. */
 const WASH_W = 192, WASH_H = 120;
 
@@ -458,12 +475,24 @@ export function bodyModule(): Module {
       fr.globalAlpha = 1;
       return true;
     },
-    fps() {
+    fps(env) {
       // The resting/sleeping vignette is slow; a stun
       // (shake, flare), fresh blood and the heartbeat wash need the fast rate.
-      let fresh = false;
-      for (const o of S.spl) if (o.a > 0 && S.t - o.born < 0.3) fresh = true;
-      return S.t - S.stunAt < 3 || S.stun > 0.01 || S.down > 0.004 || fresh ? FPS_FAST : FPS_SLOW;
+      let fresh = false, anyBlood = false;
+      for (const o of S.spl) {
+        if (o.a <= 0) continue;
+        anyBlood = true;
+        if (S.t - o.born < 0.3) fresh = true;
+      }
+      if (S.t - S.stunAt < 3 || S.stun > 0.01 || S.down > 0.004 || fresh) return FPS_FAST;
+      // The resting vignette alone and settled, where the canvases draw on the CPU (Gecko, `Env.cpu`): FPS_STILL
+      // (ADR 0201). Its breathing moves it at most 0.94 of an 8-bit level a 3 Hz step (vignette-steps-100.md),
+      // the one-level steps 12 Hz shows too, and Firefox loses a 12 Hz page-path paint under the text. Not in
+      // Chromium (its sky would go on the page path, M56), nor while sleeping (≈ 4 levels a step).
+      const pos = env.cats.body ? env.settled.position : 'standing';
+      const restOnly =
+        1 - S.rest <= REST_SETTLED && S.sleep < SLEEP_GONE && S.down < 0.001 && S.dying < 0.01 && !anyBlood && pos !== 'dying' && pos !== 'incapacitated';
+      return env.cpu && restOnly ? FPS_STILL : FPS_SLOW;
     },
     destroy() {
       S.ready = false;
