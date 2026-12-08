@@ -35,6 +35,11 @@
 // the page, and from then on steps on a drift-corrected timer at a 60 Hz
 // screen's rate (`ASAP_STEP_MS`): every layer's repaint pace (ms) is the
 // same as on a 60 Hz screen. Elsewhere it stays on animation frames.
+// Stage 101 (M62, M63; ADR 0199's addendum): a layer repainted on every
+// frame (rain and snow on the high tier) makes every frame under
+// `frame_rate` 0 wait for its paint (7–10 ms apart), so the frames never
+// came fast; now and then (`SKY_PROBE`) the loop holds its picture for
+// `SKY_ASAP.spanMs`, and the frames of that hold show the browser's pace.
 
 import { frameRate, noteFrameRate } from '../../core/frame-rate';
 import { startEpoch, startGameMinutes } from '../clock';
@@ -78,6 +83,8 @@ export interface StartSkyStats {
   mode: 'run' | 'still' | 'frozen';
   /** What steps the loop: animation frames, or the timer where the page's frames come 'asap' (ADR 0199). */
   clock: 'raf' | 'timer';
+  /** The probe's holds so far (`SKY_PROBE`: on animation frames only). */
+  holds: number;
   frames: number;
   /** Our own work per painted frame: median, 95th percentile, max. */
   workP50: number;
@@ -154,6 +161,21 @@ export const ASAP_STEP_MS = 1000 / 60;
  * good.
  */
 export const SKY_ASAP = { intervals: 16, spanMs: 8 } as const;
+/**
+ * The sky's probe for 'asap' (stage 101, M62/M63; ADR 0199's addendum).
+ * The test above reads the frames between paints; a layer repainted on
+ * every frame (rain and snow on the high tier, `precipMs` 0) leaves none
+ * under `frame_rate` 0: each frame then waits for the last one's paint
+ * (7–10 ms apart in Firefox 161 at 1728 × 972 @2, M62) and the test never
+ * passed. So while on animation frames the loop now and then paints nothing
+ * for `SKY_ASAP.spanMs` (a hold): under `frame_rate` 0 the frames of a hold
+ * come microseconds apart and the test passes; on a screen's refresh the
+ * hold is one frame at 60 or 120 Hz (two at 144 Hz) whose picture stays up
+ * one refresh longer. The first hold `firstMs` after the loop starts, each
+ * next one twice as late, at most `maxMs` apart (a page busy painting
+ * something else at the first ones is caught later).
+ */
+export const SKY_PROBE = { firstMs: 500, maxMs: 60_000 } as const;
 
 /** The calm rate (stage 42a, ADR 0127): least ms between repaints of every canvas behind a large box. */
 const CALM_MS = 32;
@@ -299,6 +321,11 @@ export function mountStartSky(host: HTMLElement, opts: StartSkyOptions = {}): St
   let next = NaN;
   /** The last animation frames' times, the newest last (at most `SKY_ASAP.intervals` + 1). */
   let frameTimes: number[] = [];
+  /** The probe (`SKY_PROBE`): the next hold's start, the wait before it, the end of the hold on (NaN: none). */
+  let probeAt = Infinity;
+  let probeEvery: number = SKY_PROBE.firstMs;
+  let holdUntil = NaN;
+  let holds = 0;
   /** The paint gate's clock (the low tier's cap): the frame's time, or on the timer its step's grid time (r14 F4). */
   let lastGate = -Infinity;
   let stillTimer: ReturnType<typeof setInterval> | null = null;
@@ -466,6 +493,25 @@ export function mountStartSky(host: HTMLElement, opts: StartSkyOptions = {}): St
     return true;
   }
 
+  /**
+   * The probe (`SKY_PROBE`) on animation frames: true while the loop holds
+   * its picture (paints nothing) for `SKY_ASAP.spanMs` from a frame at or
+   * after the hold's due time, so that `sense` reads the browser's own pace.
+   */
+  function holding(nowMs: number): boolean {
+    if (holdUntil === holdUntil) {
+      if (nowMs < holdUntil) return true;
+      holdUntil = NaN;
+      probeEvery = Math.min(probeEvery * 2, SKY_PROBE.maxMs);
+      probeAt = nowMs + probeEvery;
+      return false;
+    }
+    if (nowMs < probeAt) return false;
+    holdUntil = nowMs + SKY_ASAP.spanMs;
+    holds++;
+    return true;
+  }
+
   /** The loop's next step: an animation frame, or the timer's next due time k × ASAP_STEP_MS from its origin. */
   function schedule(): void {
     if (clock === 'raf' && frameRate() === 'asap') toTimer();
@@ -495,6 +541,7 @@ export function mountStartSky(host: HTMLElement, opts: StartSkyOptions = {}): St
     schedule();
     // recorded for the page after the loop goes on: a listener of the page's answer that throws cannot stop it (r14 F2)
     if (asap) noteFrameRate('asap', performance.now());
+    if (clock === 'raf' && holding(nowMs)) return;
     const gap = nowMs - lastPaint;
     if (tier.minFrame && gateMs - lastGate < tier.minFrame - 2) return;
     lastGate = gateMs;
@@ -539,6 +586,7 @@ export function mountStartSky(host: HTMLElement, opts: StartSkyOptions = {}): St
       quality,
       mode,
       clock,
+      holds,
       frames: frame,
       workP50: pctile(work, 0.5),
       workP95: pctile(work, 0.95),
@@ -573,6 +621,9 @@ export function mountStartSky(host: HTMLElement, opts: StartSkyOptions = {}): St
       lastPaint = -Infinity;
       measure = { from: performance.now() + WARMUP_MS, work: [], gaps: [] };
       frameTimes = [];
+      probeEvery = SKY_PROBE.firstMs;
+      probeAt = performance.now() + probeEvery;
+      holdUntil = NaN;
       lastGate = -Infinity;
       next = NaN;
       schedule();

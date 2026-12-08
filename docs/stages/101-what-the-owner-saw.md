@@ -391,3 +391,37 @@ Under `frame_rate` 0 the start sky still runs on `requestAnimationFrame`
 Firefox 161, against ADR 0199's measured 13–19 W: its test needs 16
 frames within 8 ms, and the sky's own frames now come 5–10 ms apart.
 Being fixed (below, M63).
+
+### M63, 2026-12-08 23:39–23:53: the start sky's clock under `frame_rate` 0 (ADR 0199's addendum)
+
+**Cause.** High-tier rain and snow repaint the front canvas on every
+frame; under `frame_rate` 0 each frame then waits for that paint (gaps
+7.5–10 ms), so the sky's own test (16 frames within 8 ms) never passed
+and it stayed on frames. Not a regression: M48–M48c measured pinned clear
+and fair skies only; the sky's code is unchanged since ADR 0199, and the
+start clock's weather was snow all evening. A clear night on the same
+build reached `timer` within a second (probe 23:29).
+**Fix** (`feat/101-sky-clock`, not merged): the probe (`SKY_PROBE`) holds
+the picture for 8 ms at 0.5 s, then twice as late each time (at most
+60 s), while on frames; the test is unchanged. Unit tests (a Gecko-like
+paint-bound frame model; 60/120/144/240 Hz never asap, one or two held
+frames a hold) and the e2e snow cases fail on main and pass.
+**Series** (two builds, `src` differing only by the probe, patch-id
+96e63d49; prediction `s101/notes-m63.txt`; reduced `s101/m63-reduced.txt`):
+Firefox 161 `frame_rate` 0 **53.7 → 18.1 W** (200 → 93 % CPU), `timer`
+from the first verify, 61 steps a second on the high tier; default
+Firefox and Chromium on frames on both (no false positive; −3.0 W is a
+tier step to medium in that run, seen on main too in a 12-run check whose
+figures were console output only, a copy saved afterwards in
+`s101/m63-tier/`, not reduced; +0.2 W). Like for like on the high tier
+the fix is about 19.1 W, +2.4 W over default Firefox. **A browser left
+over** from the 23:29 probe cannot be ruled out from the record (no
+`# running` line; `run-m63.sh` logs one now, r33 F7). Indirect evidence
+that none was: the probe's harness closes its browser and waits for every
+process of its profile, the Marionette port was free at each run (the
+harness refuses a taken port), main read 52–55 W and the fix 17–19 W, and
+Chromium was level. Reviewed r33 (PASS with notes); the test guide
+should ask the owner to watch high-tier snow in the first seconds for a
+hitch (r33 F4). Figures and the
+fast-screen reasoning in ADR 0199's addendum. Screenshots
+`s101/m63/m63-{A,B}-sys0.png`.

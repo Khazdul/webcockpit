@@ -7,6 +7,8 @@
   PASS with notes). The engagement on the merged build (only the sky's own
   test can engage the timer once ADR 0198 is in: r16 F7) is checked on
   `main` as merged (stage 99, M48c).
+- Addendum (stage 101, M62/M63): the probe, at the end; reviewed r33
+  (`notes/research/latency/review/r33-sky-clock-m63.md`: PASS with notes).
 - Revised after the code review r14
   (`notes/research/latency/review/r14-code-sky.md`): the sky's own
   stricter test (F1), the answer recorded after the loop goes on (F2),
@@ -134,3 +136,89 @@ spinning loop), a rate no screen gives.
   (finer clamps do, as the run crosses one step of the clock): the sky
   then spins as before this ADR (no worse, not improved). A browser that
   gives fast frames only now and then (never seen) stays on frames.
+
+## Addendum (stage 101, M62 and M63): the probe
+
+**Found (M62, confirmed in M63's probe).** The test above never passed
+where a layer is repainted on every frame: rain and snow on the high tier
+(`precipMs` 0). Under `frame_rate` 0 each frame then waits for the last
+one's paint, so the sky's frames came 7.5–10 ms apart (100–125 a second,
+none under 0.5 ms) and `data-sky-clock` stayed `raf`: 53–55 W, 200 % CPU
+in system Firefox 161 at 1728 × 972 @2. The test was right in every sky
+it was measured on (M48, M48b and M48c pinned clear and fair skies) and
+the sky's code had not changed since; the start clock's weather was snow
+all of 2026-12-08 evening. Nothing else on the page painted on every
+frame (the sheen is stepped, ADR 0204).
+
+**Decision.** The test (`SKY_ASAP`, 16 intervals within 8 ms) is
+unchanged. While on animation frames the loop now and then paints nothing
+for `SKY_ASAP.spanMs` (a hold, `SKY_PROBE`): the first 0.5 s after the
+loop starts (again after a pause or a hidden spell), each next one twice
+as late, at most 60 s apart. Under `frame_rate` 0 the frames of a hold
+come microseconds apart and the test passes at the first hold; on a
+screen's refresh a hold is one frame at 60 and 120 Hz, two at 144 and
+240 Hz, whose picture stays up one refresh longer (at 0.5, 1.5, 3.5, 7.5,
+15.5, 31.5, 63.5 s, then once a minute). At 120 Hz a hold is one frame,
+at times two (8.33 ms is only 0.33 ms over the hold; whole-ms time stamps
+and frame-callback jitter can take in a second frame: about one 60 Hz
+frame either way; r33 F5). On the timer there are no holds. Every start
+of the loop probes again from 0.5 s: each return to the start page
+(hidden, covered, paused) gives 2–4 held frames in its first 4 s (r33
+F1). A hold is one repeated picture, as a dropped frame (the approved
+medium tier holds every front picture 33 ms): argued invisible, not
+looked at headed on a real screen (r33 F4). In Chromium, and in any
+browser on a screen's refresh, a hold costs a frame and buys nothing:
+accepted, so that one rule serves every browser (r33 F4).
+Not ADR 0196/0197's `detectAsap` in place of the sky's own: it reads the
+same frames and would fail the same way (and is fooled from about 285 Hz,
+above); the page's answer is still read and recorded as before.
+
+**Fast screens.** The test's bound is unchanged (2000 frames a second), so
+no screen up to 1000 Hz reads 'asap', with or without holds (reasoning and
+the unit tests' 60–240 Hz model; no screen faster than 60 Hz measured). A looser
+bound that would have caught the paint-bound frames (say, intervals under
+10 ms) would read every 120 and 144 Hz screen as 'asap': the sky on the
+60 Hz timer, off the scan-out (each step held two or three refreshes
+unevenly), rain and snow at 60 instead of 120–144 a second, and 'asap'
+recorded for the page for good (a balloon later in the cockpit on its
+timer). Not acceptable by this ADR's own rule (the sky's answer is the
+page's; it must not be fooled by a fast screen), and not needed.
+
+**M63** (2026-12-08 23:39–23:48; builds `s101/dist-skm101` = main
+5fb82495, `s101/dist-skf101` = `feat/101-sky-clock` 7e59c04f; `src`
+differs by `src/start/sky/index.ts` only, patch-id 96e63d49; tools
+`sky-clock-101.mjs`, `run-m63.sh`, `reduce-m63.mjs`; prediction
+`s101/notes-m63.txt` before the first run; ABBA by build; the start page
+with the sky as is, snow; 40 s after 5 s settle; mains, unlocked,
+`balanced`, Hyprland idle 0.0–0.2 %, the guard before each run):
+
+| browser | main W, CPU, clock | probe W, CPU, clock | probe − main |
+|---|---|---|---|
+| Firefox 161 `frame_rate` 0 (2) | 53.7 (52.4–54.9), 200 %, `raf` 104–107/s, gaps p50 9.2–9.9 ms | **18.1** (17.0–19.1), 93 %, `timer` (at the first verify), 50–61 steps/s, rAF 0 | **−35.6 W, different** |
+| Firefox 161 default (1) | 16.6, 116 %, `raf` 60/s | 13.6, 99 %, `raf` 60/s | −3.0, check (tier, below) |
+| Chromium 158 (1) | 7.8, 75 %, `raf` 60/s | 8.0, 67 %, `raf` 60/s | +0.2, check |
+
+On the timer the layers repaint as on a 60 Hz screen (high tier: front
+61, bodies 30, clouds 31 a second), the look approved above; the
+screenshots (`s101/m63/m63-{A,B}-sys0.png`) show a whole snowy sky on
+both (A's a day, B's a night: not the same scene). The scenes were not
+controlled by ABBA: the start clock's game day turns every 24 min, A-r1's
+`frame_rate` 0 run was day (bodies 11 a second), both B runs night
+(bodies 20–30): a bias against B, so the saving is conservative (r33 F8). The probe's −3.0 W in default Firefox is the quality tier: that run
+stepped to medium (front 30 a second), main's did not. A check of 12 more
+default-Firefox runs (6 a build, 16 s each, 23:48–23:53; console output
+only, its copy saved afterwards in `s101/m63-tier/`, not reduced; r33 F6)
+stepped to medium in 3 of main's and 2 of the probe's: the high tier is on the edge of its work
+bound for snow on this machine on either build; a hold adds one 33 ms gap
+to a 30-frame median and moves no work time.
+
+**Against the prediction.** Held: A's 48–58 W and `raf` at 100–125
+frames a second, B's `timer` from the first verify with rAF at 0, B − A
+≤ −28 W, Chromium level, B's 18.1 W in the predicted 15–22 W. B's mean
+averages a medium-tier run (B-r1, 17.0 W) with a high-tier one (B-r2,
+19.1 W); like for like on the high tier B is about 19.1 W, **about +2.4 W**
+over default Firefox's 16.6 W with the same snow (under ADR 0199's
+3.5–4.6 W remainder; n = 1 for default Firefox; r33 F8). Missed: A-r1's
+rAF 104 a second (predicted 105–125) and its gaps p50 9.86 ms (predicted
+7.5–9.5); one B run on the medium tier (50 steps a second, not 59–61);
+default Firefox's ±1.5 W (−3.0 W; the tier, not the holds).
