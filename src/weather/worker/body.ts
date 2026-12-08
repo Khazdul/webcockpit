@@ -301,6 +301,8 @@ export function bodyModule(): Module {
 
   return {
     id: 'body',
+    // its clock keeps real time at FPS_STILL (the 5.5 s breath; ADR 0201, r24 F2)
+    realStep: true,
     init(env) {
       const th = env.theme;
       S.vigDark = vignette([0, 0, 0], 0.55, 1.4);
