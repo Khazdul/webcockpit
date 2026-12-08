@@ -341,3 +341,53 @@ character, the hour he saw it). What would settle it: his exact state
 (the game's time of day, whether a sunrise or sunset was on, the weather
 symbol, where on the screen, whether Chromium was looked at in the same
 state), or a short phone video; the tools are ready to run on that state.
+
+### M62, 2026-12-08 22:48–23:22: what still painted on the start page (the owner's addition)
+
+The owner, during the session: what still moves on the start page with
+its sky frozen may be fixed in this stage too. **The cause:** the
+wordmark's sheen, a 5 s light sweep (a Web Animation, `translateX`, on
+`[data-wcw="sheen-band"]`; M61's unnamed `@DIV`), first 4 s after the
+page shows, then every 25–50 s. Under `frame_rate` 0 a pass painted
+1 300–28 000 times a second (47–62 W, 2.3–3 cores; between passes 2–4 W),
+in the system Firefox 161 as in Playwright's (probe output, written out
+afterwards: `s101/m62-probe/`). M61's "cleared by any restyle" did not
+reproduce: the passes' timing explains its spread (corrects M61).
+**The fix** (ADR 0204): each pass handed to the quiet page's 20 Hz steps
+in every browser (the start page shows no game text); a pass paused
+between steps is not started twice. Steps of about 5.6 % of the band's
+width (9 % at the ease's peak, ≈ 20 px on a ~700 px mark): within the
+approved 20 Hz look (r32 F4).
+
+**Series.** Two production builds (`s101/dist-st101` main 6af553fc,
+`s101/dist-ss101` = the fix 1fc69254; `src` patch-id d9532123), the
+system Firefox 161 over Marionette with a fresh profile each run, 40 s
+after 5 s settle, ABBA under `frame_rate` 0 (2 a side), default Firefox
+and Chromium one a side; `balanced`, mains, unlocked, Hyprland idle
+0.0–0.2 %, the load guard before every run. Prediction
+`s101/notes-m62.txt` (23:04:54) before the first run (23:05:58).
+
+| Firefox 161 / Chromium, start page | main W (CPU) | fix W (CPU) | fix − main |
+|---|---|---|---|
+| `frame_rate` 0, sky frozen (2) | 5.64 (20 %) | **2.84** (7 %) | **−2.80, different** |
+| `frame_rate` 0, sky as is (2) | 53.27 (200 %) | 53.45 (205 %) | +0.19, level |
+| default Firefox, frozen / as is (1) | 3.08 / 15.84 | 3.33 / 16.39 | +0.25 / +0.55, check |
+| Chromium, frozen / as is (1) | 2.28 / 8.10 | 2.33 / 7.29 | +0.05 / −0.81, check |
+
+**What it measures (r32 F9).** The window from ≈ 6.4 s always held the
+last ≈ 2.9 s of the first pass and no second one: −2.80 W is that window.
+Over a long stay the saving is **estimated** at about 4–12 W of the mean
+under `frame_rate` 0 (≈ 50 W for 5 s every 25–50 s), not measured.
+Prediction: the fix's floor and every other cell held; main's frozen page
+(predicted 8–25 W) and the gain (−4 W or more) missed, for that reason.
+A stray idle probe Firefox from earlier probing cannot be ruled out from
+the record (r32 F8; the indirect evidence says no effect).
+Review r32 (`review/r32-sheen-m62.md`): PASS with notes, applied.
+**Merged** (be3a838a); ADR 0204 Accepted.
+
+**Found on the way: the start sky's timer (ADR 0199) does not engage.**
+Under `frame_rate` 0 the start sky still runs on `requestAnimationFrame`
+(`data-sky-clock=raf`) at 100–210 frames a second, 53 W in the system
+Firefox 161, against ADR 0199's measured 13–19 W: its test needs 16
+frames within 8 ms, and the sky's own frames now come 5–10 ms apart.
+Being fixed (below, M63).

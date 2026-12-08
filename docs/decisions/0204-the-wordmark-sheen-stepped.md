@@ -1,6 +1,6 @@
 # 0204 — The wordmark sheen on the quiet page's steps
 
-- Status: Proposed (2026-12-08), stage 101 (the owner's addition: what
+- Status: Accepted (2026-12-08; review r32, merged be3a838a), stage 101 (the owner's addition: what
   still moves or paints on the start page with its sky frozen). Measured
   by M62 (two builds that differ only by this change:
   `s101/dist-st101` = `main` 6af553fc, `s101/dist-ss101` =
