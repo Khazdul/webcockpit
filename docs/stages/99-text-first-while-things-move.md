@@ -651,6 +651,141 @@ stepping is ≈ 3 ms off (the BeginFrame wait), unreachable from the page
 at ≥ 20 Hz. Default Firefox with stepping is ≈ 13 ms off; count 0 takes
 ≈ 8 ms of it for players who set it, and lead 3 may take ≈ 2 more.
 
+### M51, 2026-12-08: stepping in every browser, the final series (goal 3)
+
+**Builds.** `dist-m99` = `bench/99-main` 48edc010 (ADR 0197: stepped only
+in 'asap') and `dist-f99` = `bench/99-feat` a5f18fea (`feat/99-step-all`
+82d28125, after code review r13, + the same three bench commits, identical
+`git patch-id`). `git diff bench/99-main bench/99-feat -- src` is the
+change only: `frame-rate.ts`, `quiet-page.ts`, `main.ts`, `balloons.ts`.
+Both built 20:19 and not touched after.
+
+**Set-up.** Port 5507, weather off, no recorder, mains (`Full` in all 164
+state lines), `LockedHint=no`, Hyprland idle on ws 9 0.0–0.2 % before and
+after every block. Machine time 23:46–02:16 (2 h 30, over the 2 h 15 aim:
+the required counts with 60 s at rest a run do not fit in less).
+Prediction `s99/notes-m51.txt` (23:45, before the first run). Tools
+(main 12510b90, 832e329b): `run-m51.sh`, `series-99-m51.sh`,
+`reduce-m51.mjs` (r13 F1 checks; `M51_NO_IDLE`, below), and in
+`commit-bench.mjs` a new `WC_REPLY_LINES`. Dumps `s99/m51-*`,
+`s99/m51p-*`; reductions `s99/m51-reduced.txt`, `s99/m51p-reduced.txt`.
+
+- **balanced**, ABBA m f f m, 15 runs a block, shuffled: default Firefox
+  pulse ×3, group ×3, still, heavy; Chromium still, heavy, and pulse +
+  group 1+2 / 2+1 (crossed between blocks, so 3 a side each); Firefox
+  `frame_rate` 0 pulse, group. Default Firefox pulse and group **6 a
+  side**, Chromium pulse and group 3, the rest 2.
+- **performance**, ABBA m f f m after it, 4 runs a block: default Firefox
+  and Chromium × pulse, group (2 a side). The lib switched the profile in
+  each block and put `balanced` back at its end; the runner's trap too.
+- Each run: 80 unprompted sends, then 60 s at rest (package W, client CPU),
+  as M43/M46. Text by time (r8 F6), rule W for Firefox, S3 for Chromium.
+- **heavy (new)**: the pulse state with 40 more lines a reply (a fight in
+  colour, ≈ 3.2 KB, about a screenful a reply), no rest phase (at rest it
+  is the pulse state); its W and CPU are the sends phase's.
+- **Step gaps (new):** the verify hooks `Animation.prototype.currentTime`'s
+  setter after the warm-up and records every batch of writes (the quiet
+  page's steps and extra passes). Main writes nothing in a vsync browser.
+
+**Checks** (reduce-m51.mjs, r13 F1): every feat run says 'timer', tests 0,
+the pulse paused:8 / the fills paused, 20.0 grid steps a second (group
+18.4–19.4 + 3.0 extra passes); every main vsync run says 'frames' with
+everything running; main `frame_rate` 0 'timer', stepped. Nothing else is
+flagged. The only INVALID is the known "fewer than four stones" of every
+pulse and heavy run (M40). **One run's rest phase left out:**
+`m51-f-r2` r3 default Firefox pulse read 19.70 W at rest with the client
+at 18.6 % CPU (cores 15.5 W): `plocate-updatedb.service` ran
+00:54:41–00:55:25 (39 s of CPU, the journal), exactly its rest minute. Its
+text (the sends phase, 5.04 W, before the job) is kept;
+`M51_NO_IDLE=m51-f-r2:r3:firefox:pulse`.
+
+**Result, balanced** (W and CPU at rest; text median by time: the runs'
+medians min–max (spread), mean; slow tenth: mean; f − m of the means):
+
+| client, state | main | feat | f − m |
+|---|---|---|---|
+| default Firefox still (2) | 1.94–2.26 W, 1 %; 11.8–12.4 (0.6) 12.1 / 14.6 | 1.99–2.08 W, 1 %; 11.6–12.1 (0.5) 11.9 / 13.9 | −0.2 / −0.8, level |
+| **default Firefox pulse (6)** | 5.27–5.39 W, 80–81 %; 28.6–30.8 (2.1) 29.9 / 36.4 | **4.00–4.34 W, 31–32 %**; **23.3–25.9** (2.6) 24.7 / 36.0 | **−5.2** / −0.4; −1.1 W, −49 pts |
+| default Firefox group (6) | 4.34–4.64 W, 35 %; 27.7–29.4 (1.7) 28.6 / 35.2 | 4.31–4.54 W, 39–40 %; 25.2–28.0 (2.9) 26.9 / 35.0 | −1.7 / −0.3, level by r9 (< feat's spread); +4 pts CPU |
+| default Firefox heavy (2) | sends 6.41–6.59 W, 85–88 %; 29.4–31.0 30.2 / 35.5 | sends 5.08–5.15 W, 41 %; 23.6–24.8 24.2 / 32.8 | **−6.1** / −2.7; −1.4 W, −46 pts |
+| Chromium still (2) | 2.27–3.59 W, 3–5 %; 14.0–14.3 14.1 / 18.6 | 2.40–3.07 W, 3 %; 14.1–14.2 14.2 / 18.8 | 0.0 / +0.2, level |
+| **Chromium pulse (3)** | 4.03–4.26 W, 56–58 %; 45.1–59.3 (14.2) 53.1 / 61.4 | **3.76–3.93 W, 23–28 %**; **18.9–20.0** (1.1) 19.5 / 29.8 | **−33.7 / −31.6** |
+| **Chromium group (3)** | 3.57–4.19 W, 30–34 %; 44.1–44.6 44.4 / 56.4 | 3.73–3.93 W, 25–26 %; 18.8–24.1 (5.3) 21.3 / 30.7 | **−23.1 / −25.7** |
+| **Chromium heavy (2)** | sends 4.38–4.69 W, 60–61 %; 59.9–61.4 60.6 / 66.6 | sends 4.38–4.57 W, 28–29 %; 23.5–23.9 23.7 / 34.7 | **−36.9 / −31.8** |
+| Firefox `frame_rate` 0 pulse (2) | 4.30–4.48 W, 29 %; 11.9 / 14.5 | 4.14–4.17 W, 28 %; 11.9–12.2 12.1 / 15.4 | +0.1 / +1.0, level |
+| Firefox `frame_rate` 0 group (2) | 5.14–5.22 W, 35–36 %; 11.5–12.0 11.8 / 15.9 | 5.20–5.21 W, 36 %; 11.3–11.5 11.4 / 14.7 | −0.4 / −1.1, level |
+
+**Result, performance** (2 a side):
+
+| client, state | main | feat | f − m |
+|---|---|---|---|
+| default Firefox pulse | 9.36–9.61 W, 32 %; 26.3–26.7 26.5 / 34.4 | **6.31–6.41 W**, 13 %; **18.4–20.5** 19.5 / 31.3 | **−7.0** / −3.2; −3.1 W |
+| default Firefox group | 6.74–7.25 W, 13 %; 25.2–26.8 26.0 / 34.0 | 7.17–7.18 W, 16 %; 25.8–27.2 26.5 / 32.9 | +0.5 / −1.0, level; +0.2 W |
+| Chromium pulse | 6.05–6.58 W, 16–18 %; 52.7–57.0 54.8 / 64.3 | 5.71–5.85 W, 9–10 %; **11.7–15.5** 13.6 / 22.6 | **−41.2 / −41.7** |
+| Chromium group | 5.92–6.33 W, 10–11 %; 42.4–51.7 47.1 / 56.0 | 5.66–5.84 W, 9–10 %; **11.8–13.1** 12.4 / 22.0 | **−34.6 / −33.9** |
+
+**The heavy state: no hitch.** Feat's step writes in the sends phase
+(batches a second; gap median / p99 / largest):
+
+| | default Firefox | Chromium |
+|---|---|---|
+| heavy (2 runs each) | 20.0/s; 49.9 / 53.6–56.4 / 59.6–59.8 ms | 20.0/s; 49.8 / 56.5–58.9 / 61.0–65.0 ms |
+| pulse, sends (6 runs / 3 runs, balanced) | 20.0/s; 49.9 / 51.4–56.2 / 55.2–59.3 | 20.0/s; 49.8 / 53.0–55.4 / 56.4–59.2 |
+| pulse at rest | 20.0/s; 49.9 / 51.0–51.7 / 51.7–55.7 | 20.0/s; 49.8 / 51.0–51.1 / 51.4–55.6 |
+
+No gap over 75 ms in any heavy or pulse run (balanced or performance). A
+40-line reply moves a step by at most ≈ 15 ms (one 65 ms gap). The group
+runs' p99 of 52–67 ms in the sends (largest 57–70) is the extra pass splitting a step period, not a
+delay. Over 75 ms in the whole series: one gap of 75.5 ms (`m51-f-r2` default Firefox group at rest) and one of 350 ms: `m51p-f-r2` Chromium group,
+**at rest** (1 of 1310), not under text. The text in the heavy state
+costs nothing beyond the pulse state in default Firefox (feat 24.2
+against 24.7; main 30.2 against 29.9). In Chromium a screenful a reply
+costs ≈ 4 ms on feat (23.7 against 19.5), and main's hold (60.6) stays.
+
+**Prediction (23:45) against the result.** Held: still and
+`frame_rate` 0 level; Chromium pulse/group 19–21 from 44–53; no hitch.
+Better than predicted: default Firefox pulse −5.2 ms (predicted −3 to −4).
+Main's pulse in default Firefox costs 80 % CPU here (M46 54 %), so feat
+saves half a core, not adds one. Feat's 4.0–4.3 W and 31–32 % (M50's
+45 refresh ticks a second) are **below** main's 5.3 W and 80 %, so the
+rules' +3 W / one core do not come into it. In `performance` Chromium
+reaches 12–14 ms, better than predicted.
+
+**Verdict by the rules (stage 97, r9).**
+- Faster text: default Firefox pulse −5.2 ms (balanced) and −7.0
+  (performance), beyond both sides' spreads (2.1, 2.6; 0.4, 2.1). Chromium
+  pulse and group −23 to −41 ms in both profiles. Heavy −6.1 / −36.9.
+- No browser median 1 ms or more worse: the largest rise is +0.5
+  (performance default Firefox group, level by r9), then `frame_rate` 0
+  pulse +0.1. Pass.
+- Chromium's slow tenth no more than 2 ms worse: still +0.2, the rest
+  −25 to −42. Pass.
+- Watts and CPU: no playing state over +3 W or one core against main.
+  The largest rises are +0.2 W (performance Firefox group) and +4 points
+  of a core (balanced Firefox group). Pass.
+- Default Firefox group: −1.7 ms (balanced), +0.5 (performance), level by
+  r9 in both, as in M46.
+
+**A build candidate: pass on every rule, as predicted.** Merge only after
+an independent method review (r14) passes. The eye check of the 20 Hz
+steps in default Firefox and Chromium is the owner's (decided: 20 Hz
+steps are within the approved look).
+
+**For the method reviewer:**
+1. The step-gap hook wraps a prototype setter in both builds. Check that
+   main's vsync runs make no writes (they make none), and that feat's text
+   would be the same without the hook (the M50 bench runs had no hook:
+   feat Firefox pulse 23.1–26.6 there, 23.3–25.9 here).
+2. The heavy state has no rest phase. Its W and CPU are the sends phase's,
+   and there are only 2 runs a side.
+3. The rest phase left out (plocate). The sends phase before it was
+   normal (5.04 W). Check against the journal and the state lines.
+4. Chromium pulse 3 a side over crossed blocks (1+2 / 2+1). Main's spread
+   of 14.2 ms is r11 F3's held frame, one or two per run.
+5. Main's default Firefox pulse at 80 % CPU against M46's 54 %: a
+   different build and Firefox (161.0.1). Both builds ran in the same
+   series.
+
 ### M53, 2026-12-08: other continuous animations in vsync browsers (goal 3, inventory)
 
 Read-only (a series ran on the machine: no browser, build or test). Sources:

@@ -99,7 +99,10 @@ for (const b of blocks) {
     if (fs.existsSync(file)) try { text = textByTime(JSON.parse(fs.readFileSync(file, 'utf8'))); } catch (e) { text = { error: String(e).slice(0, 60) }; }
     let gaps = null;
     if (fs.existsSync(file)) try { gaps = stepGaps(JSON.parse(fs.readFileSync(file, 'utf8')), r.verify?.q?.stepT); } catch (e) { gaps = { error: String(e).slice(0, 60) }; }
-    rows.push({ ...r, build: b.match(/-([mf])-r\d+/)?.[1] ?? '?', text, gaps });
+    // M51_NO_IDLE=block:round:client:state,...: runs whose idle cost is not the client's (an outside job, named in the
+    // stage file); their idle W and CPU are left out, the text kept.
+    const noIdle = (process.env.M51_NO_IDLE ?? '').split(',').includes(`${b}:r${r.round}:${r.client}:${r.state}`);
+    rows.push({ ...r, idle: noIdle ? null : r.idle, idleDropped: noIdle || undefined, build: b.match(/-([mf])-r\d+/)?.[1] ?? '?', text, gaps });
   }
 }
 
@@ -194,7 +197,8 @@ for (const k of [...new Set(rows.map(key))].sort()) {
     const rs = rows.filter((r) => key(r) === k && r.build === b);
     const m = rs.map((r) => pick(r)[0]).filter(Number.isFinite), p = rs.map((r) => pick(r)[1]).filter(Number.isFinite);
     // W and CPU at rest; for a state without an idle phase (heavy) the sends phase's
-    const W = rs.map((r) => (r.idle ?? r.sendsCost)?.W).filter((x) => Number.isFinite(x) && x > 0), C = rs.map((r) => (r.idle ?? r.sendsCost)?.cpu).filter(Number.isFinite);
+    const cost = (r) => (r.state === 'heavy' ? r.sendsCost : r.idle);
+    const W = rs.map((r) => cost(r)?.W).filter((x) => Number.isFinite(x) && x > 0), C = rs.map((r) => cost(r)?.cpu).filter(Number.isFinite);
     return { n: rs.length, m, p, W, C, mm: m.length ? mean(m) : NaN, pm: p.length ? mean(p) : NaN, sp: m.length ? Math.max(...m) - Math.min(...m) : NaN };
   };
   const a = side('m'), b = side('f');
