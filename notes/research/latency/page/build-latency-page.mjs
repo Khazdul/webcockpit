@@ -20,8 +20,8 @@
 //     Optional until --final: without it the chart has no powwow row and the build says so;
 //   - facts-97.json, facts-100.json and facts-101.json beside this file: the few facts from other series (the balloons,
 //     the quiet page, things that move, the start page, the load's counts; stage 100's movers; stage 101's vignette gone
-//     and endless animations stepped), each with its source, the versions and the screen. A key may be in one only.
-//     A "slot" fact (facts-101.json) is a sentence waiting for a running series: left out, and listed, while null. A fact still waiting for its series carries "pending" (and v
+//     and endless animations stepped, the start page's sheen and sky clock), each with its source, the versions and the
+//     screen. A key may be in one only. A fact still waiting for its series carries "pending" (and v
 //     null): the build lists them, and --final refuses them.
 // The prose holds no figure: it asks for one by its key, and each printed figure sits in a <span data-ref="...">,
 // so `grep -o 'data-ref="[^"]*"' public/latency.html` lists them. "Ahead", "behind" and "level" are never typed:
@@ -56,9 +56,6 @@ const CHECK_ONLY = argv.includes('--check');
 const problems = [];
 /** What still waits for a series or a decision: printed on every build, refused by --final. */
 const pending = [];
-/** A slot (facts-101.json): a sentence still to be written from a running series; listed, not refused by --final. */
-const slots = [];
-for (const [k, f] of Object.entries(FACTS.facts)) if (f.slot && f.v === null) slots.push(`fact "${k}" (${f.slot})`);
 for (const [k, f] of Object.entries(FACTS.facts)) if (f.pending) pending.push(`fact "${k}" (${f.pending})${f.v === null ? ': no value yet' : `: ${JSON.stringify(f.v)} for now`}`);
 const used = new Set();
 
@@ -742,16 +739,15 @@ const quietNote = ` A pulsing spell timer and a group-mate&#8217;s bars in a fig
 // The start page (stage 99 goal 1, M48): its sky moves all the time. Main's figure until the fix (M48b) is built.
 const START_FIXED = F('start.fixed') === true;
 if (START_FIXED && !has('start.ffi.fixW')) problems.push('start.fixed is true but "start.ffi.fixW" has no value (M48b)');
-// M62 (stage 101, r31 F4): the start page's needless painting under frame_rate 0, being measured. A slot
-// (facts-101.json "m62"): while its v is null the sentence is left out; once it has a value, write the sentence here
-// (from the facts M62 adds) and drop the problem line.
-const m62Words = () => {
-  if (!has('m62')) return '';
-  problems.push('facts-101.json "m62" has a value: write its sentence in m62Words (build-latency-page.mjs) from M62\'s facts');
-  return '';
-};
+// Stage 101 on the start page under frame_rate 0: M63 (ADR 0199's addendum: the sky's timer had not engaged with
+// high-tier rain or snow; start.ffi.* above were clear and fair skies, r33 F10) and M62 (ADR 0204, the wordmark sheen;
+// r32: the floor measured over a window that held the first pass's tail, the long-stay saving only estimated).
+if (F('sheen.built') !== true) problems.push('the report says the wordmark sheen is stepped: sheen.built is not true');
+if (!(F('m63.ffi.W')[0] - F('m63.ffi.W')[1] >= 3)) problems.push(`the report says the sky's timer now holds under rain and snow: m63.ffi.W ${F('m63.ffi.W')}`);
+if (!(F('m63.over') < F('start.ffi.over')[1])) problems.push('the report says rain and snow now cost about what a clear sky does over Firefox as installed: m63.over no longer under start.ffi.over');
+const startMore = ` That change had not taken hold under rain or snow, where the sky drew ${factAt('m63.ffi.W', 0)} W: it now does, ${span('fact:m63.ffi.W:1', f1(F('m63.ffi.W')[1]))} W, about ${fact('m63.over')} W more than as installed (Firefox ${fact('ver.firefox')}, ${countWords('m63.runs')} runs a side). The ${PRODUCT} title&#8217;s sheen, a ${fact('m62.sweep.s')} s sweep of light every ${fact('m62.every')} s, made Firefox draw ${aboutFact('m62.sweepW')} W while it swept; it now moves in twenty steps a second, and with the sky still the start page now stays at ${span('fact:m62.floorW', f1(F('m62.floorW')))} W, over a long stay an estimated ${fact('m62.estW')} W less (measured only over a short window that held the end of one sweep).`;
 const startNote = START_FIXED
-  ? ` On the start page, where the sky moves all the time, it draws ${fact('start.ffi.fixW')} W against ${fact('start.ff.W')} W as installed: ${fact('start.ffi.over')} W more, which we have not traced (before a change to the sky&#8217;s clock it drew ${fact('start.ffi.W')} W).${m62Words()}`
+  ? ` On the start page, where the sky moves all the time, under a clear or fair sky it draws ${fact('start.ffi.fixW')} W against ${fact('start.ff.W')} W as installed: ${fact('start.ffi.over')} W more, which we have not traced (before a change to the sky&#8217;s clock it drew ${fact('start.ffi.W')} W).${startMore}`
   : ` On the start page, where the sky moves all the time, it draws ${fact('start.ffi.W')} W against ${fact('start.ff.W')} W as installed, until you enter the game.`;
 // The quiet page (stage 98 M43b, ADR 0197), in review r11's wording for the power section.
 const quietPara = `<p id="quiet"><strong>Instant paint and things that move.</strong> With ${INSTANT}, a pulsing spell timer or group-mates&#8217; bars sliding in a fight used to keep Firefox painting as fast as it could: ${fact('quiet.before.W')} W and ${span('fact:quiet.before.cpu', 'about three cores')}. They now move in twenty steps a second: ${fact('quiet.after.W')} W. The text stays at the quiet page&#8217;s speed (${aboutFact('quiet.still.text')} ms); during a fight it had been ${aboutFact('quiet.group.before.text')} ms, but only because the processor was burning. ${STEP_ALL ? 'Since then they move in the same steps in Firefox as installed and Chromium too, which lets the text through sooner there (<a href="#moving">text while things move</a>).' : 'Firefox as installed and Chromium are unchanged.'} (On the balanced profile.)</p>`;
@@ -1098,7 +1094,6 @@ if (DRAFT) problems.push(`the numbers file is a stub (${N.meta.stub}): the page 
 }
 // About has no chart any more (stage 99 goal 4).
 if (/^\[figure /m.test(ABOUT)) problems.push('About has a [figure] line: the owner wants no chart there');
-if (slots.length) console.error(`slots left out (${slots.length}):\n- ${slots.join('\n- ')}`);
 if (pending.length) {
   console.error(`pending (${pending.length}):\n- ${pending.join('\n- ')}`);
   if (FINAL) problems.push(`--final: ${pending.length} pending item(s) above`);
