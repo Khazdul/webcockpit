@@ -175,3 +175,36 @@ already holds the text; the slides add ≈ 5.6 ms and the steps take back an
 uncertain part. Under `frame_rate` 0 the steps cost 2.5 ms (rule: no
 browser 1 ms or more worse), so a fix in every browser fails the rules.
 Proposed: step only outside Gecko (method review r20 before any build).
+
+### M55b, 2026-12-08 11:19–12:19: the slide steps in Blink, the final series (goal 1)
+
+**Builds.** A `s100/dist-m100` = `bench/100-main` 2e94c0f6 (main 881ebbb8 +
+the M55 bench tools + the M55b tools); B `s100/dist-f100` = `bench/100-feat`
+2a8802a7 (`feat/100-stats-step` on 881ebbb8 + the same three commits,
+identical `git patch-id`). `git diff A B -- src` is the fix only
+(`stats-pane.ts`, `core/engine.ts`, `core/quiet-page.ts`). The fix
+(after review r20 and code review r21): the two slides handed to the quiet
+page's 20 Hz steps in Blink only (`isBlink()`: Client Hints brand
+`Chromium`, else the user agent), ADR 0200. Port 5511, `balanced`, mains,
+`LockedHint=no`, Hyprland idle 0.1–0.3 % before and after every block.
+ABBA by build (main, feat, feat, main), clients shuffled. Chromium stats
+4 a side and still 2; default Firefox and `frame_rate` 0 stats 2 a side
+(the code path there is identical to main: r21). Prediction
+`s100/notes-m55b.txt` before the first run. Verify without trial code:
+`__wcQuiet.adopts()`, a probe kill after the rest phase with
+`getAnimations()` 570 ms later. Every run as expected except one: in
+`m55b-main-r1` default Firefox the probe kill was not counted before the
+end verify (83 of 84; no measured figure touched).
+
+**Result** (text median, mean of run medians, min–max; feat − main by r9):
+
+| client, state | main | feat | feat − main | slow tenth | W rest / sends |
+|---|---|---|---|---|---|
+| Chromium stats (4) | 29.2 (28.5–30.0) | **15.2** (14.3–15.9) | **−14.1, different** | 47.4 → 34.8 (−12.6) | +0.11 / −0.10 W |
+| Chromium still (2) | 14.0 | 14.3 | +0.3, level | −0.8 | −0.19 / +0.14 |
+| default Firefox stats (2) | 33.6 | 33.5 | −0.1, level | +0.2 | +0.13 / −0.04 |
+| Firefox `frame_rate` 0 stats (2) | 8.7 | 9.1 | +0.4, level | −0.8 | −0.10 / −0.31 |
+
+Prediction held in every cell (Chromium B − A ≈ −14; Gecko level).
+By the rules: faster in Chromium beyond r9, no browser 1 ms or more worse,
+Chromium's slow tenth 12.6 ms better, watts level. Method review r23 next.
