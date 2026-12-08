@@ -271,7 +271,8 @@ default play for Firefox: 6 W and 0.4 of a core at rest, +7.5 ms on the
 text, indoors or out, whenever the character rests. At 3 Hz its per-step
 change stays within one 8-bit level (`notes/research/latency/vignette-steps-100.md`:
 0.94 levels at most; at 12 Hz 110 of 130 frames repaint an identical
-picture), so the slower rate is invisible; sleeping at 3 Hz steps 4 levels
+picture), so the slower rate is invisible per step, at the same tempo once
+the time step is real (r24 F2); sleeping at 3 Hz steps 4 levels
 in bright corners (visible: not built). In Chromium the 3 Hz arm moves the
 vignette to the page path and the slow tenth rises 6.2 ms (rule: at most
 2): Gecko only. Fog at 4 Hz saves watts but not text and changes the
@@ -294,9 +295,13 @@ feat, main), clients shuffled; default Firefox rest 6 a side, `frame_rate`
 before the first run. Every verify as its build (body 12 Hz on main, 3 Hz on
 feat at rest, sleep 12 Hz on both; body clock 1.00 per wall second on both;
 the page path in Gecko, placeholders in Chromium). The only check lines are
-the `stand` runs' "weather path null→page": at stand the body posts nothing
-during the warm-up, so no path is known yet; the end path is the page, as
-wanted.
+the `stand` runs' "weather path null→page": at stand the worker had drawn
+no frame yet at the first check (≈ 15 s in), so no path was known; by the
+end 4 frames, all on the page path, as wanted (r26 F3). Work in the
+`feat-100-report` worktree (a checkout at 14:53, edits and two commits until
+15:04) ran during block `main-r1`, against the lock: it can only have made
+main faster (its two runs are main's lowest), not flattered the fix;
+without them −4.2 and +0.6 (r26 F4).
 
 **Result** (text median, mean of run medians, min–max; feat − main by r9;
 W and CPU at rest):
@@ -310,19 +315,24 @@ W and CPU at rest):
 | Firefox `frame_rate` 0 stand (2) | 11.9 | 11.8 | −0.2, level | +0.7 | −0.23 W |
 | Chromium rest (2) | 15.6 | 15.5 | −0.1, level | 20.7 → 22.3 (+1.6) | −0.10 W |
 
-**Prediction against the result.** Held in every cell: default Firefox
-rest −4.0 (predicted −3 to −4, different), watts −3.8 (−3.5 to −4), CPU −28
-points (about −25); stand and sleep level; `frame_rate` 0 rest +0.8
+**Prediction against the result.** Held in direction and size in every
+cell, with two small misses in the fix's favour (r26 F6): feat's 14.2 just
+under the predicted 14.5–17, and the tails a little better rather than
+level. Default Firefox rest −4.0 (predicted −3 to −4, different), watts
+−3.8 (−3.5 to −4), CPU −28 points (about −25); stand and sleep level; `frame_rate` 0 rest +0.8
 (predicted level, maybe +0.5 to +1 from the busy-machine effect, r20 F5),
 watts −3.8; Chromium level (an identical code path there).
 
 **By the rules.** Faster in default Firefox beyond r9; no browser 1 ms or
-more worse (`frame_rate` 0 +0.8, level, its run medians overlap; with the
-vignette at 12 Hz the machine is busier and the reply is written sooner,
-as in M58); Chromium's slow tenth +1.6 on an identical code path (within
+more worse (`frame_rate` 0 +0.8, level, at the still page's floor: feat's 11.9
+equals `stand` beside it, 11.8–11.9, while main's 11.1 sits below it, the
+busier machine writing the reply sooner, as in M58; r26 F5); Chromium's slow tenth +1.6 on an identical code path (within
 2); watts 3.8 W lower at rest in both Gecko modes. Invisible: at 3 Hz each
 step stays within one 8-bit level (`vignette-steps-100.md`), at the same
-tempo. Method review r26 next.
+tempo. Method review r26 (`review/r26-method-m56b.md`): PASS with notes,
+nothing stops the merge; F6–F7 applied. **Built:** `feat/100-rest-vignette`
+rebased on main, its `src` patch-id equal to the measured build's, merged
+(830322ca); ADR 0201 Accepted.
 
 ### M58, 2026-12-08 14:00–14:49: the Statistics list's scrollbar (goal 2)
 
