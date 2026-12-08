@@ -490,10 +490,11 @@ export function bodyModule(): Module {
       // The resting vignette alone and settled, where the canvases draw on the CPU (Gecko, `Env.cpu`): FPS_STILL
       // (ADR 0201). Its breathing moves it at most 0.94 of an 8-bit level a 3 Hz step (vignette-steps-100.md),
       // the one-level steps 12 Hz shows too, and Firefox loses a 12 Hz page-path paint under the text. Not in
-      // Chromium (its sky would go on the page path, M56), nor while sleeping (≈ 4 levels a step).
+      // Chromium (its sky would go on the page path, M56), nor while sleeping (≈ 4 levels a step), nor while a
+      // stun's tail still fades (r25 F3: up to 0.4 of a level a step on top of the breathing).
       const pos = env.cats.body ? env.settled.position : 'standing';
       const restOnly =
-        1 - S.rest <= REST_SETTLED && S.sleep < SLEEP_GONE && S.down < 0.001 && S.dying < 0.01 && !anyBlood && pos !== 'dying' && pos !== 'incapacitated';
+        1 - S.rest <= REST_SETTLED && S.sleep < SLEEP_GONE && S.stun < 0.001 && S.down < 0.001 && S.dying < 0.01 && !anyBlood && pos !== 'dying' && pos !== 'incapacitated';
       return env.cpu && restOnly ? FPS_STILL : FPS_SLOW;
     },
     destroy() {

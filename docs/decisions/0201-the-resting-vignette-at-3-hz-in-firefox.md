@@ -43,7 +43,8 @@ M56 (default Firefox, rule W, two runs a side, mean of run medians):
 | resting, `rest-fps:3` | 15.3 | 27.8 | 32.2 | 4.33 |
 
 Resting at 12 Hz holds the text **+7.5 ms** against standing and costs
-**5.9 W**; at 3 Hz the text is **−4.1 ms** (different by r9) and
+**5.9 W**; at 3 Hz the typical reply comes about 3–4 ms sooner (M56: −4.1 ms,
+different by r9 by 0.5 ms; pooled with sleep about −2.9; review r24) and
 **−3.8 W**, CPU −28 points, p90 and slow tenth level (−0.3, +0.5).
 `frame_rate` 0 Firefox: 11.3 → 12.0 (level), 7.9 → 4.3 W.
 
@@ -70,7 +71,8 @@ Resting at 12 Hz holds the text **+7.5 ms** against standing and costs
    breathing's 0.94 the worst step stays under one level: sitting down,
    standing up and waking fade at 12 Hz (or faster: the engine runs every
    module at FPS_FAST while a mix value is more than 0.002 from its
-   target) and drop to 3 Hz only once the change is invisible. The
+   target) and drop to 3 Hz only once the change is invisible per step, at the same
+   tempo. The
    guards are the module's own; they do not rely on the engine's floor.
 3. **Against what M56 measured.** `rest-fps:N` replaced FPS_SLOW in every
    non-fast case, in both engines, from the first frame. The build keeps
@@ -102,7 +104,7 @@ since the still rate came. The director's own step (the loop's `dt`) is
 also clamped to `DT_MAX`; at a 3 Hz loop the mix rests and no turn runs
 (both lift the loop), so nothing it advances moves there.
 
-## Invisibility
+## Invisibility (per step, at the same tempo)
 
 From `vignette-steps-100.md` (analytic, corner pixel a = 248; and the real
 module rendered on a fixed clock for 11 s, Chromium and Firefox identical):
@@ -136,7 +138,8 @@ question for the owner, not taken here.
 ## Consequences
 
 - Default Firefox, resting: the 12 Hz page-path paint goes to 3 Hz;
-  M56: text −4.1 ms, −3.8 W. It is still +3.4 ms and +2.1 W over
+  the typical reply about 3–4 ms sooner (M56: −4.1 ms), the p90 and the
+  slowest tenth unchanged, −3.8 W. It is still +3.4 ms and +2.1 W over
   standing (a 3 Hz page path, as a settled day sky).
 - Chromium, Safari and every other state keep their rate. Every other
   module keeps main's clock (the settled day sky's 75 % at 3 Hz is a
