@@ -1202,7 +1202,32 @@ flown a balloon run; no INVALID but the pulse's known "fewer than four
 stones". One rest reading lost: `m52-b-r1` B balloons read package
 −4357 W at rest (the energy counter wrapped; cores 5.56 W, as its sends
 phase); its rest W is left out (its sends phase 11.30 W against A's
-11.03–14.18).
+11.03–14.18). Corrected for the one wrap of the counter
+(`max_energy_range_uj` 262143328850; r18 F3) it drew **11.32 W** at rest
+(cores 5.56 W): the B balloon pair 11.20 and 11.32 against A's 11.11 and
+11.22, **+0.10 W, level**.
+
+**Checks (r18 F2): Firefox acted on the pref.** Firefox's Wayland vsync
+source asks for a frame callback (`{Default Queue} wl_surface.frame` /
+`wl_callback.done`) only while something observes vsync; with count 0
+the compositor stops observing sooner. Callbacks per run (sends + 60 s at
+rest):
+
+| state | A (pref default) | B (count 0) |
+|---|---|---|
+| still | 1699–1717 | 818–836 |
+| pulse | 6749–6972 | 5118–6740 |
+| group | 6719–6851 | 5726–5804 |
+| night | 6774–6894 | 5623–5711 |
+| cloudy | 6752–6829 | 5883–5999 |
+| balloons | 6802, 6862 | 6781, 6797 |
+
+In five of six states every B run is below every A run (20 of 20 B runs);
+the balloons paint every vsync, so there is nothing to unobserve (their B
+runs rest on the `.prefs` copies). In the B pulse runs the callback count
+orders the run medians exactly (Spearman 1.0: 5118 → 18.0 … 6740 →
+22.9): B's spread is the pref's own behaviour by session. `frame_rate` 0
+runs have no vsync loop (45–47 callbacks).
 
 **Result** (default Firefox unless said; W and CPU at rest; text: the
 runs' medians min–max (spread) mean / slow tenth mean; B − A of the
@@ -1259,6 +1284,21 @@ page moves (a night or cloudy sky, a pulsing timer): in about:config set
 then comes about 4–6 ms sooner in those moments; nothing changes on a
 still page, and we measured no extra power. It applies to every site in
 that Firefox; easy to undo. With `layout.frame_rate` 0 it is not needed."
+
+**Verdict (r18: PASS with notes;
+`notes/research/latency/review/r18-method-tip.md`).** The tip goes into
+the report and About. The pulse: "about 4 ms sooner on average (24.6 →
+20.5), from about 2 to 7 ms depending on the session; level by the
+stage's strict rule (run spreads 6.2 and 4.9), block means and rank tests
+agree" (permutation p = 0.019, Mann–Whitney p ≈ 0.03; not M50's −8). The
+group: "about 2 ms, not certain", not in About. Night and cloudy: three
+runs a side, every run with the pref below every run without (not
+"significant"). Wording N1–N4: name the cases (night or cloudy sky, a
+pulsing timer; not the balloons); "no change we could measure on a still
+page" (+0.3, level); "on our laptop" and the setup (Linux/Wayland, 60 Hz,
+Firefox 161); "no extra power" (largest +0.16 W). Say 0 plainly: 1
+changes nothing. Background: Mozilla bugs 1117870 (the pref's origin,
+Firefox OS touch) and 1748270 (open, proposes a lower value for power).
 
 **For the method reviewer:**
 1. Pulse and group spreads (6.2, 4.0) are larger than M51's; is the
