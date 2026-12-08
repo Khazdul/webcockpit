@@ -455,7 +455,7 @@ they ran on a machine at rest.
 - Send → first reply inside the game: `#perf` has `cmd -> first reply`
   since 0.31.6 (ADR 0047 addendum). `info` is not bound to the pulse.
 
-## 10. powwow (stage 99, goal 6: M54 prepared, not measured)
+## 10. powwow (stage 99, goal 6: measured in M54, results in the stage 99 file)
 
 powwow 2.0.0 (github.com/MUME/powwow, commit 2c702349, 2026-12-03), built
 with autotools in `~/.cache/webcockpit-latency/s99/powwow/{src,build,inst}`

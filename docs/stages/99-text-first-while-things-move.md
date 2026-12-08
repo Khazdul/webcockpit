@@ -1029,6 +1029,97 @@ on `review/r16`: build ADR 0199 after the engagement check on the merged
 build, F7, M48c; the cockpit runs need no rerun; for the future, give
 `series-99-m48b.sh`'s `VERIFY_PAGE` the lib's weather fields.)
 
+### M54, 2026-12-08: powwow (goal 6)
+
+**Set-up.** powwow 2.0.0 (github.com/MUME/powwow 2c702349, built outside
+the repo in `s99/powwow/`, README §10) in kitty through MMapper, as tt++
+and Mudlet in M41/M42: bare (`--no-config`) and loaded
+(`loaded/powwow/loaded.pow`), beside Firefox instant paint weather off
+(`s97/dist-f97b`, the M41/M42 page) and bare tt++ through MMapper as
+anchors. Runner `run-m54.sh` (series `series-99-m54.sh`, port 5505),
+reduction `m54-numbers.mjs` → `review/m54-numbers.json`, links
+`m54-links.mjs`. ABBA by profile: p r1 03:45, b r1, b r2, p r2 –04:24;
+every row × u/c once a block, shuffled then reversed, 80 sends a run:
+32 runs, **0 INVALID**, no NOTE (every loaded run fired its triggers and
+clock, logs complete, no powwow left). Prediction `s99/notes-m54.txt`
+(02:19, before GO-M54 at 03:45). Mains (`Full` in all 72 state lines),
+`LockedHint=no`, every run on its stated profile (`performance` epp
+`performance`; `balanced` epp `balance_performance`), Hyprland idle
+0.0–0.3 % before and after every block; profile restored to `balanced`
+(04:24). No recorder in this block.
+
+**Result** (mean of the two runs' medians / slow tenths, ms; run values in
+`review/m54-numbers.json`):
+
+| | `performance` u | c | `balanced` u | c |
+|---|---|---|---|---|
+| Firefox, instant paint, weather off | 6.1 / 7.0 | 6.0 / 6.8 | 11.4 / 14.0 | 13.9 / 16.8 |
+| tt++ through MMapper | 6.2 / 10.8 | 6.6 / 10.6 | 6.5 / 11.9 | 9.0 / 13.2 |
+| **powwow through MMapper** | **1.7 / 1.9** | **1.1 / 1.3** | **2.8 / 4.6** | **2.9 / 5.0** |
+| powwow through MMapper, loaded | 1.4 / 1.9 | 1.4 / 1.6 | 3.3 / 5.3 | 3.9 / 5.7 |
+
+Package W during the sends: powwow 3.8–4.3 (u) and 5.0–6.3 (c) on
+`performance`, tt++ 3.6–4.4 and 5.1–5.9, loaded powwow −0.5 to +1.3 W
+against bare (within about 1 W); client CPU 0–4 % for every terminal row. Key → command on the wire
+(c): powwow 0.5–0.7 ms, tt++ 5.6–6.9.
+
+**Verdicts (r9's rule: ≥ 1 ms and more than either row's run spread):**
+- **powwow vs tt++: faster on every cell**, 3.7–6.1 ms in the median and
+  7.3–9.3 in the slow tenth, both profiles, both scenes. powwow has no
+  tick: it draws a reply in the pass of its `select()` loop that reads it;
+  tt++ waits for its ~10 ms tick.
+- **powwow vs Firefox instant paint: faster on every cell**, 4.4–4.9 /
+  5.1–5.5 ms on `performance`, 8.6–11.1 / 9.4–11.8 on `balanced`.
+- **powwow loaded vs bare: level** in 7 of 8 cells (−0.3 to +0.7 ms). The
+  eighth, `balanced` typed median, is +1.1 ms (spreads 0.7 and 0.3): later
+  by the letter of the rule, by a hair. The loaded row's extra commits
+  (below) can only make it read faster, so this is a small real cost on
+  `balanced`, not an artefact. Loaded powwow stays 5 ms ahead of tt++
+  there.
+- Prediction: anchors held; powwow bare 2–3.5 / 3–5 (`performance`)
+  read faster than predicted (1.1–1.7 / 1.3–1.9); `balanced` 2.5–4.5 /
+  4–7 held; loaded level held except the one cell above.
+
+**Background commits (the caveat).** Loaded powwow's 4 Hz delayed
+command redraws the prompt row: 3.5–4.5 extra kitty commits/s
+unprompted, so a commit that is not the text may come first in 0.6–1.2 %
+of sends (rate × median). Typed, every kitty row has about 3 commits/s
+in the quiet stretches (tt++ and bare powwow too, so kitty's own, not
+powwow's), 6.5–7.3/s loaded: shares 0.3–0.9 % bare powwow, 0.9–2.8 %
+loaded powwow, 2.0–3.6 % tt++. At most that share of sends can read too
+fast; the medians cannot move by it.
+
+**Anchors against M41 and M42** (`m54-links.mjs`, r12's way, 16 link
+comparisons each): against M41 15 of 16 level; the one is `balanced`
+tt++ unprompted median, 6.5 against 7.9 (−1.4, sooner; M42 7.9 too).
+Against M42 14 of 16 level (the same tt++ cell, and `balanced` tt++ typed
+median 9.0 against 7.8, +1.2 later). Firefox instant paint is level with
+both on all 8 cells (largest −0.9). tt++ on `balanced` moves ±1.4 ms
+between series (its tick's phase); its slow tenths are level.
+
+**The main chart's row.** Bare powwow, as tt++ and Mudlet are bare there
+(the loaded row: one line, "loaded powwow reads the same, ~1 ms later on
+`balanced` typed"). Figures: mean of the run medians / slow tenths, by
+scene, per profile, as M41's rows:
+`performance` u **1.7 / 1.9**, c **1.1 / 1.3** (the main chart);
+`balanced` u **2.8 / 4.6**, c **2.9 / 5.0** (the balanced chart).
+Mixing series: what the chart shows (powwow minus M41's tt++) differs
+from the same-series gap by at most 0.5 ms on `performance` (c slow
+tenth −8.8 against −9.3) and 1.4 ms on `balanced` (u median −5.1 against
+−3.7); against M41's Firefox instant paint at most 0.9 (`balanced` u
+slow tenth). Every verdict is the same either way. A footnote as
+Cockpit's: "powwow 2.0.0 through MMapper: measured in a third series
+(2026-12-08), without GMCP (powwow refuses it); in that series bare tt++
+read 6.2 / 10.8 and Firefox with instant paint 6.1 / 7.0 for text on its
+own" (`balanced`: 6.5 / 11.9 and 11.4 / 14.0). powwow is the fastest row
+on the chart, ahead of Mudlet (M41 4.5 / 5.1, 3.8 / 4.3).
+
+**Caveats.** No GMCP in either powwow row (it answers WILL GMCP with
+DONT), so it does less than tt++ with GMCP on would; the bare tt++ row
+gets no GMCP either (MMapper passes it only to a client that asks).
+Measured in kitty, keys by `wtype`. powwow's draw is one write per loop
+pass, so its time is kitty's paint plus the read.
+
 ## Test guide (owner)
 
 ## Feedback
