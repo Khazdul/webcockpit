@@ -208,3 +208,73 @@ end verify (83 of 84; no measured figure touched).
 Prediction held in every cell (Chromium B − A ≈ −14; Gecko level).
 By the rules: faster in Chromium beyond r9, no browser 1 ms or more worse,
 Chromium's slow tenth 12.6 ms better, watts level. Method review r23 next.
+
+### M56, 2026-12-08 12:22–13:47: movers M53 missed (goal 2)
+
+**Inventory first** (`notes/research/latency/movers-100.md`, read-only,
+from `src` at b9fbee79): 66 movers. M53 missed the weather's GMCP-driven
+modules (the resting/sleeping vignette at 12 Hz even indoors and by day,
+fog at 12 Hz, stun/blood, the indoor/outdoor crossfade, lightning from a
+text line), map frames on every move and HP change (tokens and HP arcs on
+by default), several 1 Hz writers, the Enter MUME mask sweep (main thread),
+Firefox's overlay scrollbar (below), and six infinite loops that spin
+under `frame_rate` 0 outside play (the import bar, the account and
+key-capture pulses, the replay poster ring, the Spotlights reel, `#perf`).
+Ranked by likely cost in play: vignette, map frames, fog.
+
+**The Statistics list's scrollbar** (r20 F3, found by the M56 bench agent):
+each kill's `toBottom()` writes `scrollTop` on `.wc-st-scroll`
+(`scrollbar-width: thin`, a visible thumb), so Firefox's GTK overlay
+scrollbar shows and fades: ≈ 400 ms of 60 Hz repaints (as fast as possible
+under `frame_rate` 0). Gone with `widget.gtk.overlay-scrollbars.enabled`
+false. Real play: any kill with the pane shown and its list overflowing.
+It is part of M55's `off` 28.7 ms in default Firefox. The output pane
+already avoids this (ADR 0044 rule 2: a transparent thumb while pinned):
+M58 measures the same pattern for the list.
+
+**Set-up.** One build `s100/dist-t100b` (`trial/100` df982a6b: the bench's
+`WC_POSITION`, `WC_FOG`, `WC_HP_FIGHT`; trial flags `rest-fps:N`,
+`fog-fps:N`, `map-hp:off`), port 5511, `balanced`, mains, `LockedHint=no`,
+Hyprland idle 0.0–0.2 % before and after every block. Blocks none, trial,
+trial, none; 40 runs; 80 sends + 60 s at rest. States indoors by day,
+weather on: `stand` (control), `rest`, `sleep`, `fog` (indoors: outdoors
+the day's birds put the sky at 60 Hz), `fight` (an HP change every reply,
+the map shown, weather off). Prediction `s100/notes-m56.txt` before the
+first run. Every verify as its arm (body 12 Hz or 3 Hz, page path or
+placeholders as expected, map frames 1 per reply or 0).
+
+**Result** (text median, mean of two run medians; W and CPU at rest):
+
+| client, state | none | trial arm | trial − none | over `stand` (none) |
+|---|---|---|---|---|
+| default Firefox stand | 11.9, 2.2 W, 2 % | – | – | – |
+| default Firefox rest | 19.4 (17.6–21.1), 8.1 W, 39 % | rest 3 Hz: **15.3**, 4.3 W, 12 % | **−4.1 different**, −3.8 W, −28 % | +7.5, +5.9 W |
+| default Firefox sleep | 16.9, 8.0 W, 40 % | 3 Hz: 15.2, 4.3 W | −1.6 level, −3.7 W | +5.0 |
+| default Firefox fog | 19.5, 6.9 W, 33 % | fog 4 Hz: 19.6, 4.5 W | +0.1 level, −2.4 W | +7.6 |
+| default Firefox fight | 13.7 | map-hp off: 12.8 | −0.9 level (slow tenth −6.3) | +1.8 |
+| `frame_rate` 0 rest | 11.3, 7.95 W, 37 % | 3 Hz: 12.0, 4.25 W, 11 % | +0.7 level, −3.7 W | – |
+| Chromium stand | 13.5, 2.6 W | – | – | – |
+| Chromium rest | 15.7, 4.8 W, 25 % | 3 Hz (page path): 14.1, 3.5 W | −1.7 different, **slow tenth +6.2** | +2.2, +2.2 W |
+| Chromium sleep | 15.4, 4.9 W | 3 Hz: 14.0 | −1.3, slow tenth +3.1 | +1.9 |
+| Chromium fog | 14.2, 4.0 W | 4 Hz: 13.3, 3.1 W | −0.9 level, −0.8 W | +0.7 |
+| Chromium fight | 15.0 | 14.4 | −0.6 level | – |
+
+**Prediction against the result.** Held: Firefox rest/sleep held like the
+night sky (19.4 / 16.9 against 19–23), rest 3 Hz 15.3 (12–15: at the top),
+fog none 19.5, map frames small, Chromium rest/fog near level, watts lower
+with the slower arms. Missed: fog at 4 Hz gains nothing in default Firefox
+(predicted 13–16), and the vignette's watts (+6 W, 39 % of a core) were
+much larger than expected.
+
+**Reading.** The resting vignette is the most expensive mover found in
+default play for Firefox: 6 W and 0.4 of a core at rest, +7.5 ms on the
+text, indoors or out, whenever the character rests. At 3 Hz its per-step
+change stays within one 8-bit level (`notes/research/latency/vignette-steps-100.md`:
+0.94 levels at most; at 12 Hz 110 of 130 frames repaint an identical
+picture), so the slower rate is invisible; sleeping at 3 Hz steps 4 levels
+in bright corners (visible: not built). In Chromium the 3 Hz arm moves the
+vignette to the page path and the slow tenth rises 6.2 ms (rule: at most
+2): Gecko only. Fog at 4 Hz saves watts but not text and changes the
+drift's look: a proposal. Map frames: nothing. Proposed build: the
+resting-only vignette at 3 Hz in Gecko (method review r24 first, then the
+final series M56b).
