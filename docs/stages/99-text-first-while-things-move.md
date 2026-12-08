@@ -1145,6 +1145,35 @@ above. powwow joins the main chart as a bare row (`performance` u
 1.7 / 1.9, c 1.1 / 1.3; `balanced` u 2.8 / 4.6, c 2.9 / 5.0), the loaded
 row as one line of text.
 
+### M48c, 2026-12-08: the start sky's engagement on `main` as merged (goal 1, r16 F7)
+
+After ADR 0198 only the sky's own test (`SKY_ASAP`) can put its loop on
+the timer; M48b's builds predated it (r16 F7). **Build:** `s99/dist-k99`
+= `bench/99-final` ffef18d7 (`main` 543f7cd3, with ADR 0198 and ADR 0199
+merged, + BENCH95/96/98/99S as `bench/99s-*`). **Checks first:** typecheck
+and the full unit suite pass on `main`; e2e `start-sky-clock.spec.ts` and
+`quiet-page.spec.ts` pass alone (port 5504). At 4 workers the Firefox
+`frame_rate` 0 quiet-page case fails now and then (its 15–23 steps a
+second bound, or a step gap): 5 of 48 repeats on `main` before the sky's
+merge (32cd95aa), 4 of 48 after: a load flake of that spec, not the sky.
+`start-sky-clock`'s vsync case read under 20 animation frames a second
+once at 4 workers (headless Firefox under load), passing on reruns.
+**Runs:** `run-m48c.sh` (`series-99-m48b.sh`, `WC_START=1`, 45 s idle),
+Firefox `frame_rate` 0, day and night ×2, `balanced`, 04:32–04:37, mains
+(`Full`), unlocked, Hyprland idle 0.0 % before and 0.1 % after, no glass,
+MEASURING held and removed by the trap.
+
+| sky | package W (runs) | client CPU | pictures/s | sky steps / bodies / clouds a second | clock |
+|---|---|---|---|---|---|
+| day | 13.2, 13.1 | 83 % | 105 | 60 / 10 / 30 | `timer` |
+| night | 14.9, 15.8 | 89 % | 106 | 60 / 30 / 30 | `timer` |
+
+At the first verify (15.4 s) every run had painted 843–844 steps: about
+60 a second from the load, so the sky never spun before its own test
+took it to the timer (main's spin would read over a million). Watts in
+M48b's feat range (13.0 day, 14.9 night on `balanced`; night's second
+run 15.8). **The M48b figures stand for the merged code.**
+
 ## Test guide (owner)
 
 ## Feedback
