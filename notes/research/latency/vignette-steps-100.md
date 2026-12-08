@@ -68,3 +68,17 @@ the pixel composited over white, grey 204 and dark 26. Chromium and Firefox gave
   - The scaling of the 192 × 120 picture (bilinear) changes neither the per-frame step nor where it is largest.
   - Under `rest-fps:3` in Chromium the sky goes on the page path (content rate 3 = PAGE_MAX_FPS_GPU). The picture
     is the same.
+
+## The engine's time step (added on `feat/100-rest-vignette`, review r24 F2)
+
+The render above calls `frame(env, 1/hz)`: at 3 Hz every frame advances the module by 1/3 s. In the trial
+(`trial/100`, `rest-fps:3`) the engine did not: it clamped each module's step to `DT_MAX` 0.25 s
+(`src/weather/worker/engine.ts`), so at 3 Hz the body's clock ran at 75 % and one breath took ≈ 7.3 s instead
+of 5.5 s. The per-step change was then smaller than in the table (0.75 of it), the tempo slower; the 3 Hz rows
+here describe a build without the clamp, not what M56 showed on screen.
+
+The build (`feat/100-rest-vignette`, ADR 0201) gives a module at FPS_STILL or slower a step of up to
+`DT_MAX_STILL` = 1.5 / FPS_STILL = 0.5 s, so its clock keeps real time (unit tests in
+`tests/unit/weather-engine.test.ts`). The render's 3 Hz rows therefore describe the build: one-level steps, a
+5.5 s breath. The same clamp had slowed a settled day sky at FPS_STILL (its `T`, and with it day life's tufts and
+the sun's ray pulse, at 75 %); the fix gives it real time too.

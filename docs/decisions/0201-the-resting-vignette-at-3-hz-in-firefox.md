@@ -1,9 +1,11 @@
 # 0201 — The resting vignette at 3 Hz in Firefox
 
-- Status: Proposed (2026-12-08), stage 100 goal 2 (M56). The final series
-  M56b on two builds and the method review r24 are pending; the figures
-  below are M56's (one build, the trial flag `rest-fps:3` as the arm, two
-  runs a side). Branch `feat/100-rest-vignette`.
+- Status: Proposed (2026-12-08), stage 100 goal 2 (M56). The method
+  review of M56, r24 (`notes/research/latency/review/r24-method-m56.md`),
+  is applied (F2: the time step, decision 4; F4: the gate); the final
+  series M56b on two builds and its review are pending. The figures below
+  are M56's (one build, the trial flag `rest-fps:3` as the arm, two runs a
+  side). Branch `feat/100-rest-vignette`.
 - Figures: stage 100 M56 (`docs/stages/100-the-last-latency-pass.md`,
   build `trial/100` 9c1dfc91, flag `rest-fps:N` in
   `src/weather/worker/trial100.ts`; reduced data
@@ -18,8 +20,9 @@
   (`PAGE_MAX_FPS`, `PAGE_MAX_FPS_GPU`), ADR 0091 (`glassBlurCheap`, the
   Gecko test behind `Env.cpu`); `src/weather/worker/body.ts` (`fps`,
   `REST_SETTLED`, `SLEEP_GONE`), `src/weather/worker/env.ts` (`Env.cpu`,
-  `FPS_STILL`), `src/weather/worker/engine.ts` (the content-rate floor),
-  `tests/unit/weather-body-rate.test.ts`.
+  `FPS_STILL`), `src/weather/worker/engine.ts` (the content-rate floor,
+  `DT_MAX_STILL`), `tests/unit/weather-body-rate.test.ts`,
+  `tests/unit/weather-engine.test.ts`.
 
 ## Context
 
@@ -74,7 +77,22 @@ Resting at 12 Hz holds the text **+7.5 ms** against standing and costs
    M56's resting state exactly (settled, Firefox: 3 Hz) and differs in:
    (a) the settle guards (M56's bench state was settled before its
    warm-up, so they change nothing there); (b) Gecko only; (c) sleeping,
-   dried blood and any non-resting state keep FPS_SLOW.
+   dried blood and any non-resting state keep FPS_SLOW; (d) the time step
+   (decision 4): in the trial the body's clock ran at 75 % at 3 Hz.
+4. **A module at FPS_STILL or slower advances by real time** (r24 F2).
+   The engine clamped every module's step to `DT_MAX` 0.25 s, so at 3 Hz
+   (frames 1/3 s apart) the body's clock ran at 75 % and a breath took
+   ≈ 7.3 s instead of 5.5 s. A slot whose rate is FPS_STILL or below now
+   gets up to `DT_MAX_STILL` = 1.5 / FPS_STILL = 0.5 s a frame: its real
+   step, a stall still clamped. Faster modules keep `DT_MAX` (fog at 4 Hz
+   is exactly 0.25 s and unchanged). **The same bug in the sky:** a
+   settled day sky at FPS_STILL advanced its clock (`T`, Σ dt) at 75 % too,
+   so day life's tufts and the sun's ray pulse (about every 20 s) ran
+   slow whenever the loop crawled at 3 Hz; the fix gives them real time
+   as well, i.e. the tempo they were designed at. The director's own step
+   (the loop's `dt`) is still clamped to `DT_MAX`; at a 3 Hz loop the mix
+   rests and no turn runs (both lift the loop), so nothing it advances
+   moves there.
 
 ## Invisibility
 
@@ -112,7 +130,9 @@ question for the owner, not taken here.
 - Default Firefox, resting: the 12 Hz page-path paint goes to 3 Hz;
   M56: text −4.1 ms, −3.8 W. It is still +3.4 ms and +2.1 W over
   standing (a 3 Hz page path, as a settled day sky).
-- Chromium, Safari and every other state unchanged.
+- Chromium, Safari and every other state keep their rate. A settled day
+  sky at 3 Hz (every engine) now keeps real time: its tufts and ray pulse
+  a third faster than they ran since the still rate came (decision 4).
 - A change of position is a message to the worker, which brings a loop
   at FPS_STILL back to FPS_SLOW at once (engine.ts, as for a settled day
   sky); the new mix target then floors every module at FPS_FAST. A stun,
