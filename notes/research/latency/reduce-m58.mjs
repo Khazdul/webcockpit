@@ -164,7 +164,7 @@ for (const r of rows) {
   const flagged = r.arm === 'quiet' || r.arm === 'hide', wantLS = flagged ? `st-bar:${r.arm}` : null;
   if ((q?.trialLS ?? null) !== wantLS) console.log(`${at}: wc-trial '${q?.trialLS}', want ${wantLS ?? 'none'}`);
   if (v.t100s?.bar !== (flagged ? r.arm : 'none')) console.log(`${at}: __wcTrial100s.bar ${v.t100s?.bar ?? 'missing'} (arm ${r.arm})`);
-  if (q?.quietClock !== 'timer' || q?.quiet?.tests !== 0) console.log(`${at}: quiet page ${q?.quietClock} tests ${q?.quiet?.tests}`);
+  if (!q?.quiet) console.log(`${at}: no window.__wcQuiet`);
   if (!st || st.state !== 'run') { console.log(`${at}: the Statistics pane not in a run (${JSON.stringify(st)?.slice(0, 80)})`); continue; }
   if (st.overOut !== false) console.log(`${at}: the Statistics pane overlaps the output pane (${st.rect})`);
   const kills = r.header?.kills ?? 0;

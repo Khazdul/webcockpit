@@ -1,8 +1,9 @@
 // M51 (stage 99, goal 3): the final series of stepping the pulse and the group fills in every browser (ADR 0198),
 // reduced. reduce-m43.mjs (stage 98) with the checks for a feat build that steps everywhere (code review r13 F1):
-// - feat (`dist-f99` = bench/99-feat): data-wc-quiet-clock 'timer' in every client and state; in the pulse and group
-//   states the pulse's / fills' animations paused (stepped) and none of them running; __wcQuiet.tests() 0; about 20
-//   grid steps a second while something is stepped;
+// - feat (`dist-f99` = bench/99-feat): window.__wcQuiet in every client and state; in the pulse and group
+//   states the pulse's / fills' animations paused (stepped) and none of them running; about 20
+//   grid steps a second while something is stepped (its constant data-wc-quiet-clock and tests() 0 are no longer
+//   checked: both were dropped from src in stage 101, r22 F13);
 // - main (`dist-m99` = bench/99-main, ADR 0197): 'frames' (or nothing, before its first test) in default Firefox and
 //   Chromium, with nothing paused; 'timer' under frame_rate 0 (firefox0) with the pulse paused.
 // Per run: the idle phase's package W, client CPU and pictures/s, the end verify's quiet-page fields, and the text read
@@ -111,10 +112,10 @@ const rate = (r) => {
   const a = r.verify0?.q?.quiet, b = r.verify?.q?.quiet;
   if (!a || !b || !(b.at > a.at)) return '-';
   const s = (b.at - a.at) / 1000;
-  return `${((b.steps - a.steps) / s).toFixed(1)}+${((b.adopts - a.adopts) / s).toFixed(1)}/s t${b.tests}`;
+  return `${((b.steps - a.steps) / s).toFixed(1)}+${((b.adopts - a.adopts) / s).toFixed(1)}/s t${b.tests ?? '-'}`;
 };
 const st = (o) => (o ? Object.entries(o).map(([k, v]) => `${k}:${v}`).join(',') || '-' : '-');
-console.log('# M51 per run: idle W / CPU % / pictures/s | text by time (r8 F6): write, rule W median / p90 (n), S3 median / p90 | the quiet page at the end (steps: grid + extra passes a second over the run, tN: tests)');
+console.log('# M51 per run: idle W / CPU % / pictures/s | text by time (r8 F6): write, rule W median / p90 (n), S3 median / p90 | the quiet page at the end (steps: grid + extra passes a second over the run, tN: tests, on builds that had them)');
 for (const r of rows) {
   const q = r.verify?.q ?? {};
   const t = r.text ?? {};
@@ -145,9 +146,7 @@ for (const r of rows) {
   const bad = r.invalid.filter((x) => !(pul && x.includes('fewer than four stones')));
   if (bad.length) console.log(`${at}: ${bad.length} INVALID (${bad.map((x) => x.replace('INVALID: ', '').slice(0, 60)).join('; ')})`);
   if (r.build === 'f') {
-    if (q.quietClock !== 'timer') console.log(`${at}: feat's quiet clock ${q.quietClock}, not 'timer'`);
     if (!q.quiet) console.log(`${at}: feat without window.__wcQuiet`);
-    else if (q.quiet.tests !== 0) console.log(`${at}: feat's quiet page ran ${q.quiet.tests} tests (0 expected)`);
     // (a group fill may read running when the verify falls between its start and the extra pass that takes it: M46
     // m46-f-r1 chromium group, 1 running beside paused ones; so the group is flagged only when most of it runs)
     if ((pul && running > 0) || (r.state === 'group' && running > paused)) console.log(`${at}: feat has ${running} stepped animations running on the browser's clock`);

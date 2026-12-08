@@ -19,7 +19,7 @@ HYPR=${HYPR_IDLE:-$REPO/../trial-98/notes/research/balloons/pacing/glass/hypr-id
 B=${BLOCK_NAME:-m45-asap}
 series_init "$B" "$S93/${DIST_NAME:-dist-f98}" v13
 SERIES_NOTE="M45 / ${DIST_NAME:-dist-f98} = bench/98-feat $(cd "$REPO" && git rev-parse --short bench/98-feat) / profile balanced / bal:10 / the 'asap' test as on main"
-VERIFY_PAGE="const base = (() => { ${VERIFY_PAGE} })(); return { ...base, q: { quietClock: document.documentElement.dataset.wcQuietClock ?? null, quiet: window.__wcQuiet ? { at: performance.now(), mode: window.__wcQuiet.mode(), tests: window.__wcQuiet.tests(), steps: window.__wcQuiet.steps(), stepped: window.__wcQuiet.stepped() } : null } };"
+VERIFY_PAGE="const base = (() => { ${VERIFY_PAGE} })(); return { ...base, q: { quietClock: document.documentElement.dataset.wcQuietClock ?? null, quiet: window.__wcQuiet ? { at: performance.now(), mode: window.__wcQuiet.mode?.(), tests: window.__wcQuiet.tests?.(), steps: window.__wcQuiet.steps(), stepped: window.__wcQuiet.stepped() } : null } };"
 MARK='.wc-balloon::after{content:"";position:absolute;left:0;top:0;width:10px;height:10px;background:#f0f}.rig-envb::after{content:"";position:absolute;left:0;top:0;width:10px;height:10px;background:#0ff}'
 for r in $(seq "${ASAP_N:-8}"); do
   while read -r c; do

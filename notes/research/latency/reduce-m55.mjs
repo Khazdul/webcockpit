@@ -133,7 +133,7 @@ for (const r of rows) {
     `| ${fx(m)} / ${fx(p)} / ${fx(s)} (${r.client === 'chromium' ? r.text?.nS : r.text?.nW})`,
     `| kills ${T?.kills ?? '-'} (${st?.count ?? '-'} shown, ${st?.rows ?? '-'} rows) slides ${T ? `${T.started.row}+${T.started.card} / ${T.skipped.row}+${T.skipped.card} / ${T.paused}` : '-'} ends ${T?.durMin ?? '-'}–${T?.durMax ?? '-'}`,
     `| ${r.align ? `${fx(r.align.share * 100, 0, 3)} % lag ${fx(r.align.lag)} (${fx(r.align.lag10)}–${fx(r.align.lag90)})` : '-'}`,
-    `| ${q.quietClock ?? '-'} t${q.quiet?.tests ?? '-'} adopts ${q.quiet?.adopts ?? '-'} steps ${q.quiet?.steps ?? '-'} stepped ${q.quiet?.stepped ?? '-'}`,
+    `| ${q.quietClock ?? '-'} adopts ${q.quiet?.adopts ?? '-'} steps ${q.quiet?.steps ?? '-'} stepped ${q.quiet?.stepped ?? '-'}`,
     r.invalid.length ? `| ${r.invalid.length} INVALID` : '',
   );
 }
@@ -148,7 +148,7 @@ for (const r of rows) {
   if (!r.text || r.text.error || !Number.isFinite(m) || !((r.client === 'chromium' ? r.text.nS : r.text.nW) > 60)) console.log(`${at}: text ${r.text?.error ?? `n ${r.client === 'chromium' ? r.text?.nS : r.text?.nW}`}`);
   if (!v) { console.log(`${at}: no end verify`); continue; }
   if ((q?.trialLS ?? null) !== WANT_LS[r.arm]) console.log(`${at}: wc-trial '${q?.trialLS}', want '${WANT_LS[r.arm]}'`);
-  if (q?.quietClock !== 'timer' || q?.quiet?.tests !== 0) console.log(`${at}: quiet page ${q?.quietClock} tests ${q?.quiet?.tests}`);
+  if (!q?.quiet) console.log(`${at}: no window.__wcQuiet`);
   if (r.state === 'still') {
     if (st && st.rect?.[2] > 0) console.log(`${at}: the Statistics pane is shown in still`);
     continue;
