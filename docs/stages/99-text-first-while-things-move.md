@@ -951,12 +951,15 @@ bodies 30 / 10, clouds 30, as default Firefox and Chromium on both
 builds. Pictures a second under `frame_rate` 0: main 111, feat 104–107
 (default Firefox 42–60).
 
-- **The saving** is M48's: −19.4 to −23.5 W, CPU 163 % → 47–90 %, every
-  run engaged (the sky's own test; the page's `quietClock` read `timer`).
-  feat under `frame_rate` 0 is 1.3–2.7 W below M48's `fix` on
-  `balanced` and level on `performance`; but default Firefox was 2.6 W
-  lower on `balanced` than in M48 too (10.8 / 8.8 against 13.4 / 11.5),
-  so the gap to it stays about 4 W.
+- **The saving:** −19.4 to −23.5 W, CPU 163 % → 47–90 %, every feat
+  `frame_rate` 0 run on the timer at 60 steps a second. Which test engaged
+  it is not known (r16 F7): these builds stand on a `main` before ADR 0198,
+  where the quiet page's own test also said 'asap' (`quietClock` `timer`
+  in every `frame_rate` 0 run) and the sky takes the timer from the page's
+  answer too. After ADR 0198 only the sky's own test can engage it: checked
+  on `main` as merged (M48c). Absolute watts are not compared with M48's
+  (r16 F10: default Firefox fell 2.5–3.4 W between the two evenings, a
+  machine-state shift; each series' internal comparisons stand).
 - **Level elsewhere:** default Firefox feat − main +0.0 to +0.1 W,
   Chromium −0.7 to +0.4 W (one run a side), CPU level.
 - **The glass** (box 40,160,560,280, `balanced`; new pictures a second,
@@ -971,9 +974,12 @@ builds. Pictures a second under `frame_rate` 0: main 111, feat 104–107
   | feat default Firefox (frames) | 29.9/s, 10 / 81 / 9 / 1, off 19.3 % (20.7, 18.0) | 37.2/s, 46 / 47 / 7 / 0, off 51.7 % |
 
   At night the timer's pictures are **more even than main's** (16 %
-  off the 2-refresh rhythm against 32 %) and as even as default
-  Firefox's frames (19 %); its held pictures (3 refreshes, 8 %) are as
-  frequent as on frames (9 %). By day two layers at 30 and 10 Hz mix, so
+  off the 2-refresh rhythm against 32 %) and **no less even than**
+  default Firefox's frames (19 %; the timer's two runs, 11 and 21 %,
+  bracket the frames' 21 and 18 %, so two runs a side cannot tell 16 from
+  19 %); its held pictures (3 refreshes, 8 %) are as frequent as on
+  frames (9 %). Frames are not "off near 0": about 19 % is this box's
+  floor with the recorder and compositor (r16 F6). By day two layers at 30 and 10 Hz mix, so
   "off" (about 50 %) is the mix, not unevenness; there too feat equals
   default Firefox's frames (holds 4 % against 7 %). **No extra
   unevenness.**
@@ -984,14 +990,21 @@ builds. Pictures a second under `frame_rate` 0: main 111, feat 104–107
   lib's weather check ("the weather is not off"): a runner fault, the
   series' own `VERIFY_PAGE` has no `weather` / `weatherLayers` fields, so
   the check cannot pass; `WC_WEATHER=off` was set and the damage boxes
-  are the same on both builds. One run a build, so a level text, not a
-  measured one at r9's standard; send → frame shown is not taken in
-  Firefox.
-- **Prediction:** right on main (37–39 W), the saving, the engagement
-  (every run; when in the run was not read), default Firefox and Chromium level, the cockpit
-  run, and the glass (feat more even than main, as frames); wrong on the
-  pass line (predicted a pass with one cell at risk: three cells are
-  +4.0 to +4.6).
+  are the same on both builds. One run a build cannot show "level" at
+  r9's standard; r16 F4's reading: the change's code does not run in the
+  cockpit (the engine is disposed when the start surface hides, its timer
+  cleared), and one run a build read 12.5 vs 12.8 ms send → commit. Main's
+  sky had not begun its spin before it was disposed (the counters show
+  ~60 steps a second for its ~6 s; the spin starts at about 6–7 s, r16
+  F5), so these runs compare "sky gone" with "sky gone". Send → frame
+  shown is not taken in Firefox.
+- **Prediction:** right on main (37–39 W), the saving, default Firefox
+  and Chromium level, the cockpit run, and the glass's main-against-feat
+  (feat more even than main). Wrong on the pass line (predicted a pass
+  with one cell at risk: three cells are +4.0 to +4.6), and on default
+  Firefox's glass (predicted near 0 % off at night: 19 %). Not confirmed:
+  feat engaging "within the first second (own test)": when, and by which
+  test, was not read (r16 F5, F7).
 
 **Verdict by the stage 97 rules and M48's pass line: the pass line is
 missed by 0.0–0.6 W in three of four cells** (`balanced` night +4.1,
@@ -1001,12 +1014,20 @@ part passes: feat − main −19 to −24 W under `frame_rate` 0, level in
 default Firefox and Chromium, the glass shows no unevenness beyond
 frames (less than main), the cockpit run shows the sky gone and the text
 level (one run, flagged by a runner fault). As a watts-only change it
-costs the text nothing that was measured. The miss is the ~4 W M48
-already saw between the timer and default Firefox (the ~105 pictures a
-second instant paint commits, not traced), not something the change adds
-to main. Not merged by this block: the method review decides whether the
-+4 W line, set from M48's 2.1–4.2 W, is read as met ("about default
-Firefox"), and whether the cockpit check needs a valid rerun.
+costs the text nothing that was measured. The line was declared before
+the series, so it is reported as missed, not read as met; it does not
+gate the build (stage 97's rules ask an invisible watts-only change to
+cost the text nothing and pass review, not to reach the goal's target).
+Instant paint on the start page stays **3.5–4.6 W (27–45 %) over default
+Firefox**, 81–85 % of its excess gone: goal 1's "about default Firefox's
+watts" is not reached. **The rest is mostly CPU-core power** (+3.3–3.7 W
+in the cores, +10–19 points of client CPU), per sky step, **not traced**.
+It is not the ~100 pictures a second instant paint commits: with the sky
+off those cost less than default Firefox's page (M48). A Gecko profile
+would tell. **(r16: PASS with notes**, `notes/research/latency/review/r16-method-sky.md`
+on `review/r16`: build ADR 0199 after the engagement check on the merged
+build, F7, M48c; the cockpit runs need no rerun; for the future, give
+`series-99-m48b.sh`'s `VERIFY_PAGE` the lib's weather fields.)
 
 ## Test guide (owner)
 
