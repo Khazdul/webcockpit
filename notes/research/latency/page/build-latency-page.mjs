@@ -333,6 +333,13 @@ if (PW) for (const [pk, p] of Object.entries(PROFILE)) for (const sc of ['u', 'c
   if (v.slowTenth || (v.median && !(v.deltaMedian > 0 && v.deltaMedian < 2))) problems.push(`loaded powwow against bare, ${p} ${sc}: ${v.deltaMedian} / ${v.deltaSlowTenth} ms: more than the one line says; chart the loaded row`);
   else if (v.median) pwLoadedDiffs.push({ pk, sc, d: v.deltaMedian });
 }
+/** r19 M4: where bare tt++ in M54 moved from M41 by its tick's phase (typical reply only), said in the prose. */
+const pwTickWords = () => {
+  const out = [];
+  for (const [pk, p] of Object.entries(PROFILE)) for (const sc of ['u', 'c']) if (verdict(`${pk}.tt54.mm.${sc}`, `${pk}.tt.mm.${sc}`).v !== 'level')
+    out.push(`its typical ${sc === 'u' ? 'text on its own' : 'reply to a command'} on the ${p} profile (${typ(`${pk}.tt54.mm.${sc}`)} against ${typ(`${pk}.tt.mm.${sc}`)}: its tick&#8217;s phase; its slowest tenth was level)`);
+  return out.length ? `, except ${out.join(' and ')}` : '';
+};
 /** "read the same as bare" or "read the same as bare, except about 1 ms later for ... on the balanced profile". */
 const pwLoadedWords = () => `read the same as bare${pwLoadedDiffs.map(({ pk, sc, d }, i) => `${i ? ' and' : ', except'} ${span(`loaded:${pk}.pwl.mm.${sc}|${pk}.pw.mm.${sc}:median`, `about ${Math.round(d) || 1} ms later`)} for ${sc === 'c' ? 'the reply to a typed command' : 'text on its own'} on the ${PROFILE[pk]} profile`).join('')}`;
 const runsPerRow = () => { const n = new Set(ROWS.flatMap((r) => ['u', 'c'].map((sc) => M(`perf.${r.id}.${sc}`).runs))); return n.size === 1 ? [...n][0] : null; };
@@ -626,7 +633,9 @@ function picWords([lo, hi]) {
   if (!b) return null;
   if (!a) return `up to ${one(b).replace(/^about /, '')}`;
   if (a === b) return one(a);
-  return frac(b) ? `${a} to ${b} a screen picture` : `${a} to ${b} screen picture${b === 'one' ? '' : 's'}`;
+  // r19 S1: a range whose top is just over the 'half' edge reads "nearly half".
+  const bb = b === 'half' && hi / PIC_MS < 0.5 ? 'nearly half' : b;
+  return frac(b) ? `${a} to ${bb} a screen picture` : `${a} to ${b} screen picture${b === 'one' ? '' : 's'}`;
 }
 const pics = (ref, range) => { const s = picWords(range); if (!s) throw new Error(`picWords: ${ref} is under a quarter of a picture: say nothing`); return span(`pics:${ref}`, s); };
 const movingSection = `<h2 id="moving">Text while things move</h2>
@@ -640,7 +649,7 @@ const movingSection = `<h2 id="moving">Text while things move</h2>
 
 const notLine = [
   `<li><strong>Firefox as installed</strong> (no setting changed): for text the game sends by itself ${typ('perf.ff.off.u')} ms against tt++&#8217;s ${typ('perf.tt.mm.u')} (${versus(PRODUCT, 'perf.ff.off.u', 'tt++', 'perf.tt.mm.u')}), but the reply to your own command is about ${behindBy('perf.ff.off.c', 'perf.tt.mm.c')} ms behind tt++ (${typ('perf.ff.off.c')} ms against ${typ('perf.tt.mm.c')}). By our reading Firefox waits for the screen&#8217;s next refresh after your key press; ${INSTANT} takes that wait away.</li>`,
-  `<li><strong>Chromium:</strong> for text the game sends by itself ${typ('perf.cr.off.u')} ms (${versus(PRODUCT, 'perf.cr.off.u', 'tt++', 'perf.tt.mm.u')}); the reply to your command is about ${behindBy('perf.cr.off.c', 'perf.tt.mm.c')} ms behind tt++ (${typ('perf.cr.off.c')} ms against ${typ('perf.tt.mm.c')}). While anything on the page moves, such as a pulsing spell timer or a group-mate&#8217;s bars sliding in a fight, Chromium holds the text back: ${STEP_ALL ? '' : 'mostly '}${fact(MOVE.cr)} ms, against ${aboutFact('chromium.still.text')} on a still page (on the balanced profile; <a href="#moving">text while things move</a>). We know no setting for it that we can recommend.</li>`,
+  `<li><strong>Chromium:</strong> for text the game sends by itself ${typ('perf.cr.off.u')} ms (${versus(PRODUCT, 'perf.cr.off.u', 'tt++', 'perf.tt.mm.u')}); the reply to your command is about ${behindBy('perf.cr.off.c', 'perf.tt.mm.c')} ms behind tt++ (${typ('perf.cr.off.c')} ms against ${typ('perf.tt.mm.c')}). While a spell timer pulses or a group-mate&#8217;s bars slide in a fight, Chromium holds the text back: ${STEP_ALL ? '' : 'mostly '}${fact(MOVE.cr)} ms, against ${aboutFact('chromium.still.text')} on a still page (on the balanced profile; <a href="#moving">text while things move</a>). We know no setting for it that we can recommend.</li>`,
   `<li><strong>On the laptop&#8217;s default balanced power profile</strong> every browser is behind tt++ and Mudlet for text on its own: Firefox with ${INSTANT} about ${balGap('ffi')} ms (${typ('bal.ffi.off.u')} against tt++&#8217;s ${typ('bal.tt.mm.u')} and Mudlet&#8217;s ${typ('bal.mud.mm.u')}), Firefox as installed about ${balGap('ff')}, Chromium about ${balGap('cr')}.</li>`,
 ];
 
@@ -676,7 +685,7 @@ const startNote = START_FIXED
   ? ` On the start page, where the sky moves all the time, it draws ${fact('start.ffi.fixW')} W against ${fact('start.ff.W')} W as installed: ${fact('start.ffi.over')} W more, which we have not traced (before a change to the sky&#8217;s clock it drew ${fact('start.ffi.W')} W).`
   : ` On the start page, where the sky moves all the time, it draws ${fact('start.ffi.W')} W against ${fact('start.ff.W')} W as installed, until you enter the game.`;
 // The quiet page (stage 98 M43b, ADR 0197), in review r11's wording for the power section.
-const quietPara = `<p id="quiet"><strong>Instant paint and things that move.</strong> With ${INSTANT}, a pulsing spell timer or group-mates&#8217; bars sliding in a fight used to keep Firefox painting as fast as it could: ${fact('quiet.before.W')} W and ${span('fact:quiet.before.cpu', 'about three cores')}. They now move in twenty steps a second: ${fact('quiet.after.W')} W. The text stays at the quiet page&#8217;s speed (${aboutFact('quiet.still.text')} ms); during a fight it had been ${aboutFact('quiet.group.before.text')} ms, but only because the processor was burning. Firefox as installed and Chromium are unchanged. (On the balanced profile.)</p>`;
+const quietPara = `<p id="quiet"><strong>Instant paint and things that move.</strong> With ${INSTANT}, a pulsing spell timer or group-mates&#8217; bars sliding in a fight used to keep Firefox painting as fast as it could: ${fact('quiet.before.W')} W and ${span('fact:quiet.before.cpu', 'about three cores')}. They now move in twenty steps a second: ${fact('quiet.after.W')} W. The text stays at the quiet page&#8217;s speed (${aboutFact('quiet.still.text')} ms); during a fight it had been ${aboutFact('quiet.group.before.text')} ms, but only because the processor was burning. ${STEP_ALL ? 'Since then they move in the same steps in Firefox as installed and Chromium too, which lets the text through sooner there (<a href="#moving">text while things move</a>).' : 'Firefox as installed and Chromium are unchanged.'} (On the balanced profile.)</p>`;
 { const [a, b] = F('quiet.before.cpu'); if (a < 250 || b > 400) problems.push('"about three cores": quiet.before.cpu no longer says so'); }
 
 const weatherSection = (() => {
@@ -870,7 +879,7 @@ ${TIP ? `<h3 id="unobserve">Firefox as installed: a second setting</h3>
 <p>If you keep Firefox as installed, a second setting shortens its wait for the screen while a night or cloudy sky or a pulsing spell timer moves: <code>gfx.vsync.compositor.unobserve-count</code> set to <code>0</code>, in <code>about:config</code> as above, then restart Firefox. It must be <code>0</code>: <code>1</code> changes nothing. With <a href="#instant">${INSTANT}</a> it is not needed.</p>
 <ul>
 <li><strong>Under a night sky</strong> text on its own came ${factAt('m52.night', 1)} ms after it arrived, against ${factAt('m52.night', 0)} without the setting; <strong>under a cloudy sky</strong> ${factAt('m52.cloudy', 1)} against ${factAt('m52.cloudy', 0)}. Three runs a side; every run with the setting was faster than every run without.</li>
-<li><strong>While a spell timer pulses</strong> about ${span('fact:m52.pulse:gain', `${Math.round(F('m52.pulse')[0] - F('m52.pulse')[1])}`)} ms sooner on average (${factAt('m52.pulse', 0)} against ${factAt('m52.pulse', 1)}), from about ${fact('m52.pulse.session')} ms depending on the session. By our strict rule that is no difference we could measure, because the runs themselves spread by ${fact('m52.pulse.spread')} ms; the means of the blocks and the runs&#8217; ranks agree that it is sooner.</li>
+<li><strong>While a spell timer pulses</strong> about ${span('fact:m52.pulse:gain', `${Math.round(F('m52.pulse')[0] - F('m52.pulse')[1])}`)} ms sooner on average (${factAt('m52.pulse', 1)} against ${factAt('m52.pulse', 0)} without the setting), from about ${fact('m52.pulse.session')} ms depending on the session. By our strict rule that is no difference we could measure, because the runs themselves spread by ${fact('m52.pulse.spread')} ms; the means of the blocks and the runs&#8217; ranks agree that it is sooner.</li>
 <li><strong>With a group-mate&#8217;s bars sliding</strong> about ${fact('m52.group')} ms sooner, but not certain. <strong>With balloons flying</strong> nothing. <strong>On a still page</strong> ${span('fact:m52.still', `${f1(F('m52.still'))} ms later`)}, no difference we could measure.</li>
 <li>The slowest tenth was ${fact('m52.tenth')} ms lower in every moving state but the balloons. At rest the processor drew at most ${fact('m52.restW')} W more.</li>
 </ul>
@@ -896,7 +905,7 @@ ${fullTable('bal')}
 <p>A small server on the same laptop stood in for the game and sent each client the same text, again and again. For <em>text on its own</em> it sent a few lines of game text (vitals and a room) by itself; for <em>your command</em> a tool typed a command into the client, and the server answered ${fact('replyDelay')} ms later. We timed each reply from the moment the server sent it to the moment the client handed its finished picture, with the new text in it, to the system (the Wayland compositor), which shows it at the screen&#8217;s next refresh. ${span('meta:sendsPerRun', `${F('sends')}`)} replies a run, the first not counted; the typical reply is the middle one of a run, and the slowest tenth the time that one reply in ten took longer than; each figure on the chart is the mean of ${span('meta:runsPerRow', `${runsN()}`)} runs, one in each round, every client and state shuffled within a round. Mains power, the machine at rest, nothing else open. ${metaNum('runs')} runs in all.</p>
 <p>tt++ ${fact('ver.tt')} ran in kitty ${fact('ver.kitty')}, Mudlet ${fact('ver.mudlet')} with a new profile, both through MMapper ${fact('ver.mmapper')} with its window hidden, which is its best case; tt++ also connected directly. Mudlet runs as an ${span('name:x11', 'X11')} program; what is timed is the picture its Xwayland hands to the desktop, the same point as for the other clients. ${PRODUCT} ran in Firefox ${fact('ver.firefox')} and Chromium ${fact('ver.chromium')}, each in a new browser profile, a production build.</p>
 <p><strong>The second series.</strong> ${TERM} ran the same day in a series of its own, ${span('meta:loadedRuns', `${N.meta.loadedRuns}`)} runs in the same way: started as its own guide says, in kitty, through MMapper, with its panes idle. Beside it ran tt++ and Mudlet, each bare and with a load like its own (as many triggers, aliases, highlights and GMCP handlers, and a log of every line), and Firefox with ${INSTANT} as the link between the two series. Loaded, tt++ and Mudlet read the same as bare, so the chart keeps their bare rows. Bare tt++ and Firefox with ${INSTANT} for text on its own read the same in both series; ${assume('the second series: balanced typed Firefox read sooner', 'bal.ffi42.off.c', 'bal.ffi.off.c', ['ahead']) && ''}Firefox&#8217;s reply to a typed command on the balanced profile read ${span('cmp:bal.ffi42.off.c|bal.ffi.off.c:median', f1(M('bal.ffi.off.c').median - M('bal.ffi42.off.c').median))} ms sooner in the second series (${typ('bal.ffi42.off.c')} against ${typ('bal.ffi.off.c')}).</p>
-${PW ? `<p><strong>The third series.</strong> powwow ${fact('ver.powwow')}, built from its source, ran in a series of its own, ${span('meta:powwowRuns', `${N.meta.powwowRuns}`)} runs in the same way: in kitty, through MMapper, bare (no definition file) and with a load like ${TERM}&#8217;s (as many triggers, aliases and highlights, and a log of every line; no GMCP handlers, since powwow turns down MMapper&#8217;s GMCP). Beside it ran bare tt++ and Firefox with ${INSTANT} as the links to the first series: Firefox read the same there as on the chart, and so did bare tt++, but for its tick&#8217;s phase where footnote four says so. Loaded, powwow ${pwLoadedWords()}, so the chart has its bare row. powwow draws a reply in the loop pass that reads it, in one write; we checked that this first picture held the whole reply in every send.</p>
+${PW ? `<p><strong>The third series.</strong> powwow ${fact('ver.powwow')}, built from its source, ran in a series of its own, ${span('meta:powwowRuns', `${N.meta.powwowRuns}`)} runs in the same way: in kitty, through MMapper, bare (no definition file) and with a load like ${TERM}&#8217;s (as many triggers, aliases and highlights, and a log of every line; no GMCP handlers, since powwow turns down MMapper&#8217;s GMCP). Beside it ran bare tt++ and Firefox with ${INSTANT} as the links to the first series: Firefox read the same there as on the chart, and so did bare tt++${pwTickWords()}. Loaded, powwow ${pwLoadedWords()}, so the chart has its bare row. powwow draws a reply in the loop pass that reads it, in one write; we checked that this first picture held the whole reply in every send of bare powwow.</p>
 ` : ''}<p><strong>When we call two figures level.</strong> We say that one client is ahead of another only where every run of the one was faster than every run of the other and the two differ by a millisecond or more, and by more than either client&#8217;s own spread from run to run. Otherwise we say there is no difference we could measure.</p>
 
 <h2 id="limits">What we did not measure</h2>
@@ -954,24 +963,9 @@ const parWords = PAR.map(([id, name]) => {
   return `within about ${half(d)} ms of ${name}`;
 });
 const listWords = (a) => (a.length < 3 ? a.join(' and ') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
-// Without the setting: the reply to your own command (performance, M41) and text while something moves (balanced,
-// main's or M51's figures: MOVE), each against Firefox with instant paint, in screen pictures.
+// Without the setting: the reply to your own command (performance, M41) and text while a timer pulses or bars slide
+// (balanced, M51: MOVE), each against Firefox with instant paint, in screen pictures (costRange below).
 for (const w of ['ff', 'cr']) assume(`About: ${w} is later than instant paint for your command`, `perf.${w}.off.c`, 'perf.ffi.off.c', ['behind']);
-const typedLater = (w) => { const d = M(`perf.${w}.off.c`).median - M('perf.ffi.off.c').median; return picWords([d, d]); };
-const moveLater = (w) => picWords(laterBy(MOVE[w], MOVE.ffi));
-const MOVING = 'while something on the page moves (a pulsing spell timer, a group-mate\'s bars in a fight)';
-const costFor = (w, name) => {
-  const t = typedLater(w), m = moveLater(w);
-  if (t && t === m) return `${name} shows the reply to your own command, and any text ${MOVING}, ${t} later`;
-  const parts = [t && `the reply to your own command ${t} later`, m && `any text ${MOVING} ${m} later`].filter(Boolean);
-  return parts.length ? `${name} shows ${parts.join(', and ')}` : null;
-};
-const costs = [costFor('ff', 'Firefox as installed'), costFor('cr', 'Chromium')].filter(Boolean);
-if (costs.length < 2) problems.push('About: Firefox as installed or Chromium costs less than a quarter of a screen picture everywhere: rewrite "without it"');
-// The moving things are named once, where they first come.
-const EXAMPLES = ` (a pulsing spell timer, a group-mate's bars in a fight)`;
-let named = false;
-const costs2 = costs.map((c) => { if (!c.includes(EXAMPLES)) return c; if (named) return c.replace(EXAMPLES, ''); named = true; return c; });
 const pwClause = PW ? ` (powwow, which has no tick, is faster still)` : '';
 for (const sc of SC) if (PW) assume('About: powwow is faster still', `perf.pw.mm.${sc}`, `perf.ffi.off.${sc}`, ['ahead']);
 // The cost without instant paint, one range a browser: the reply to your own command and text while something
@@ -979,9 +973,9 @@ for (const sc of SC) if (PW) assume('About: powwow is faster still', `perf.pw.mm
 const costRange = (w) => { const t = M(`perf.${w}.off.c`).median - M('perf.ffi.off.c').median, [m0, m1] = laterBy(MOVE[w], MOVE.ffi); return picWords([Math.min(t, m0), Math.max(t, m1)]); };
 const [ffCost, crCost] = [costRange('ff'), costRange('cr')];
 if (!ffCost || !crCost) problems.push('About: a browser costs less than a quarter of a screen picture: rewrite "without instant paint"');
-const aboutTip = TIP ? ` Without instant paint, setting gfx.vsync.compositor.unobserve-count to 0 brought text about ${F('m52.gain')[0]}–${F('m52.gain')[1]} ms sooner on our laptop under a night or cloudy sky or a pulsing spell timer (not with balloons).` : '';
+const aboutTip = TIP ? ` Without instant paint, setting gfx.vsync.compositor.unobserve-count to 0 (then restart Firefox; it applies to every site) brought text about ${F('m52.gain')[0]}–${F('m52.gain')[1]} ms sooner on our laptop under a night or cloudy sky or a pulsing spell timer (not with balloons).` : '';
 const ABOUT = `RESPONSE TIME
-On our Linux laptop on its performance power profile, ${PRODUCT} in Firefox with instant paint is on a par with ${listWords(PAR.map(([, n]) => n))}: about ${r0('perf.ffi.off.u')} ms from the game's text reaching the computer to the picture, ${listWords(parWords)}${pwClause}. Without instant paint the reply to your own command, and text while something on the page moves, come later: ${ffCost} in Firefox as installed, ${crCost.replace(/^about /, '')} in Chromium (a picture lasts about ${Math.round(F('refresh'))} ms on a ${F('hz')} Hz screen). What helps: instant paint (in about:config set layout.frame_rate to 0, then restart Firefox; it applies to every site) and, on a laptop, the performance power profile (powerprofilesctl set performance).${aboutTip} The report has every figure and how we measured: latency.html
+On our Linux laptop on its performance power profile, ${PRODUCT} in Firefox with instant paint is on a par with ${listWords(PAR.map(([, n]) => n))}: about ${r0('perf.ffi.off.u')} ms from the game's text reaching the computer to the picture, ${listWords(parWords)}${pwClause}. Without instant paint the reply to your own command, and text while a spell timer pulses or a group-mate's bars slide, come later: ${ffCost} in Firefox as installed, ${crCost.replace(/^about /, '')} in Chromium (a picture lasts about ${Math.round(F('refresh'))} ms on a ${F('hz')} Hz screen). What helps: instant paint (in about:config set layout.frame_rate to 0, then restart Firefox; it applies to every site) and, on a laptop, the performance power profile (powerprofilesctl set performance).${aboutTip} The report has every figure and how we measured: latency.html
 `;
 if ((ABOUT.split('\n')[1].match(/[.!?](?= |$)/g) ?? []).length > 6) problems.push('About: more than six sentences (the owner: a few concentrated sentences)');
 assume('About: every client is slower on balanced (instant paint)', 'bal.ffi.off.u', 'perf.ffi.off.u', ['behind']);
