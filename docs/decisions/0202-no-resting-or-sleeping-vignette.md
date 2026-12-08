@@ -1,8 +1,9 @@
 # 0202 — No resting or sleeping vignette
 
-- Status: Proposed (2026-12-08), stage 101 goal 2. The final series M60
-  (two builds, rest, sleep and stand; default Firefox and Chromium) will
-  confirm the expected figures below.
+- Status: Accepted (2026-12-08), stage 101 goal 2. Confirmed by the final
+  series M60 (two builds that differ only by this change; reviewed in
+  `notes/research/latency/review/r29-method-m60.md`); figures under
+  "Measured" at the end.
 - Supersedes: ADR 0201's vignette (the body module's resting vignette at
   FPS_STILL in Gecko, its settle guards and the body module's real time
   step). ADR 0201's status line says "Superseded by ADR 0202 (vignette)";
@@ -102,3 +103,26 @@ Blink.
 - A resting or sleeping character in the cockpit no longer sees the edges
   darken. The research tool `notes/research/latency/vignette-steps-100.mjs`
   and the bench state comments that name the vignette are history.
+
+## Measured (M60, 2026-12-08)
+
+Two production builds, `bench/101-vmain` 057c736d (main) and
+`bench/101-vfeat` c95d2052 (this change, the same bench commits; `src`
+patch-id equal to the change). ABBA by build, 80 sends + 60 s at rest a
+run; text median, mean of run medians; W at rest. One run excluded (r29
+F2: main-r1 Chromium sleep ran beside another agent's Firefox at 180 %).
+
+| browser, state | main | this change | change − main | W at rest |
+|---|---|---|---|---|
+| default Firefox rest (4) | 14.4 (13.0–15.9) | 11.8 (11.6–12.1) | −2.5, level by r9 (main's spread 2.8) | 4.42 → 2.25 (−2.2) |
+| default Firefox sleep (2) | 18.4 | 12.0 | **−6.5, different** | 8.66 → 2.68 (−6.0), CPU −37 points |
+| default Firefox stand (2) | 12.1 | 12.1 | 0.0 | −0.2 |
+| Chromium rest (2) | 15.6 | 13.4 | **−2.2, different**; slow tenth −4.3 | 4.75 → 2.50 (−2.2) |
+| Chromium sleep (1 / 2) | 16.4 | 13.6 | −2.8; slow tenth −3.1 | 4.70 → 2.79 (−1.9) |
+| Chromium stand (2) | 13.7 | 13.4 | −0.3 | −0.25 |
+
+Resting and sleeping now read as standing in both browsers (within
+0.2 ms and 0.4 W; the body module draws nothing, the loop idles). No cell
+worse; the stun, blood and heartbeat draw logs are byte-identical
+(`tests/unit/weather-body-golden.test.ts`).
+
