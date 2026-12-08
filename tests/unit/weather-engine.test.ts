@@ -3,11 +3,12 @@
 // cache at their own rate, a scaled module always draws through its cache,
 // and without window focus the loop drops to the slow rate.
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RESIZE_SETTLE_MS, WeatherEngine, paneFills } from '../../src/weather/worker/engine';
 import { leftBandOn, setLeftBand } from '../../src/weather/worker/band';
 import { type Ctx, type Env, FPS_FAST, FPS_SLOW, FPS_SMOOTH, FPS_STILL, type Module } from '../../src/weather/worker/env';
 import { weatherModule } from '../../src/weather/worker/weather';
+import { bodyModule } from '../../src/weather/worker/body';
 import { Glints } from '../../src/weather/worker/glint';
 import { hasRim, onRim, plateRects, rimRects, rimSpans } from '../../src/weather/worker/rimshape';
 import { beamHits } from '../../src/weather/worker/beams';
@@ -259,6 +260,52 @@ describe('WeatherEngine frame rate', () => {
     expect(sky.frames - f2).toBeGreaterThanOrEqual(FPS_SLOW - 1);
     // still content draws straight on the canvas (a copy of a full-size cache would cost more)
     expect(sky.backs.at(-1)).toBe(h.back);
+  });
+
+  it('gives a module at FPS_STILL its real time step only when it asks (realStep); the others keep DT_MAX (ADR 0201, r24 F2)', () => {
+    const sky = mod('sky', FPS_STILL);
+    const real = { ...mod('real', FPS_STILL), realStep: true };
+    const dts: number[] = [];
+    const f = real.frame;
+    real.frame = (env, dt) => (dts.push(dt), f(env, dt));
+    for (const [m, steps, wall] of [
+      [sky, sky.dts, 4.5],
+      [real, dts, 6],
+    ] as const) {
+      const h = harness([m]);
+      h.run(2000);
+      const n0 = steps.length;
+      h.run(6000);
+      const got = steps.slice(n0), sum = got.reduce((a, b) => a + b, 0);
+      if (m === sky) expect(Math.max(...got)).toBe(0.25);
+      else expect(Math.min(...got)).toBeGreaterThan(0.3);
+      // 6 s of 3 Hz frames: the clamped module's clock gains 4.5 s, the opted-in one's 6 s (± one frame)
+      expect(Math.abs(sum - wall)).toBeLessThan(1 / FPS_STILL + 0.01);
+    }
+  });
+
+  it('the resting vignette in Gecko at FPS_STILL keeps its 5.5 s breath: its clock runs at real time (ADR 0201, r24 F2)', () => {
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0' });
+    try {
+      const body = bodyModule();
+      let clock = 0;
+      const frame = body.frame.bind(body);
+      body.frame = (env, dt, now) => {
+        clock += dt;
+        return frame(env, dt, now);
+      };
+      const h = harness([body]);
+      h.send({ t: 'state', s: { position: 'resting' }, instant: true } as MainToWorker);
+      // the mix eases in (MIX_TAU 0.9 s) and settles within REST_SETTLED
+      h.run(10000);
+      expect(body.fps!(h.engine['env'] as Env)).toBe(FPS_STILL);
+      const c0 = clock;
+      h.run(11000);
+      // two breaths (2 × 5.5 s) in 11 s of wall time; at DT_MAX's 0.25 a frame they took 14.7 s
+      expect(Math.abs(clock - c0 - 11)).toBeLessThan(1 / FPS_STILL + 0.01);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it('runs every module at least at FPS_FAST while a mix value moves, then back at its own rate (owner feedback 56)', () => {
