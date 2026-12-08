@@ -105,8 +105,6 @@ describe('About text', () => {
       'who ranger',
       'about:config',
       'layout.frame_rate',
-      'powerprofilesctl set performance',
-      'gfx.vsync.compositor.unobserve-count',
       '#help',
       '?safe',
     ]);

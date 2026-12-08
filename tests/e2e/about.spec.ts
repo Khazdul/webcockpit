@@ -200,7 +200,7 @@ test('links open in a new tab; the licence and the third-party notices are serve
     expect(png.status()).toBe(200);
     expect(png.headers()['content-type']).toBe('image/png');
   }
-  await expect(lookBox(page).locator('[data-sec="speed"] .wc-about-cmd')).toHaveText(['about:config', 'layout.frame_rate', 'powerprofilesctl set performance', 'gfx.vsync.compositor.unobserve-count']);
+  await expect(lookBox(page).locator('[data-sec="speed"] .wc-about-cmd')).toHaveText(['about:config', 'layout.frame_rate']);
   // Response time is a few sentences without a chart (stage 99); the report opens with its main chart.
   await expect(lookBox(page).locator('[data-sec="speed"] .wc-about-fig')).toHaveCount(0);
   expect(reportHtml.indexOf('<figure id="chart-1">')).toBe(reportHtml.indexOf('<figure'));

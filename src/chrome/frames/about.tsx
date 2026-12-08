@@ -17,8 +17,10 @@
 // time" (stage 92, ADR 0189), whose report is the site's own static page
 // latency.html. Response time is built with the report
 // (notes/research/latency/page/build-latency-page.mjs --about) and, since
-// stage 99, has no chart. A `[figure <file> <w>x<h>] <alt>` line is a
-// picture of the site's own (Response time's small chart, stages 97-98).
+// stage 99, has no chart; since stage 100 it is a few sentences and two
+// key/value rows, Firefox and Chromium, with no platform named. A
+// `[figure <file> <w>x<h>] <alt>` line is a picture of the site's own
+// (Response time's small chart, stages 97-98).
 // The text was cut down for newcomers on 2026-11-08 (ADR
 // 0132 addendum): Getting started is about starting MUME. Reviewed on 2026-11-19
 // against 0.21.0 (accounts, share links, the Community). The intro links
@@ -98,7 +100,10 @@ PvP is what sets MUME apart: towers and terrain to take, deep skill and spell sy
 WebCockpit is made for that. Keystrokes go to the game at once, macros and actions fire without delay, and the panes show what matters in a fight: your vitals, spell and debuff timers, your group, the channels and the map.
 
 RESPONSE TIME
-On our Linux laptop on its performance power profile, MUME Cockpit in Firefox with instant paint is on a par with tt++ and Mudlet: about 6 ms from the game's text reaching the computer to the picture, level with tt++ and within about 2 ms of Mudlet (powwow, which has no tick, is faster still). Without instant paint the reply to your own command, and text while a spell timer pulses or a group-mate's bars slide, come later: about one screen picture in Firefox as installed, a third to half a screen picture in Chromium (a picture lasts about 17 ms on a 60 Hz screen). What helps: instant paint (in about:config set layout.frame_rate to 0, then restart Firefox; it applies to every site) and, on a laptop, the performance power profile (powerprofilesctl set performance). Without instant paint, setting gfx.vsync.compositor.unobserve-count to 0 (then restart Firefox; it applies to every site) brought text about 4–6 ms sooner on our laptop under a night or cloudy sky or a pulsing spell timer (not with balloons). The report has every figure and how we measured: latency.html
+MUME Cockpit in Firefox with instant paint is on a par with tt++ and Mudlet. Without it Firefox is somewhat behind: in practice the odds that the text waits for one more screen picture (16.7 ms on a 60 Hz screen), a risk every client we measured has to some degree. For the best response use Firefox with instant paint, or else Chromium, and set the computer's power mode to performance.
+  Firefox         Instant paint makes Firefox show each new picture as soon as it is ready instead of waiting for the screen's next refresh; without it the reply to your own command, and text while a spell timer pulses or a group-mate's bars slide, come about one screen picture later. To set it, type about:config in the address bar, accept the warning, search for layout.frame_rate and set it to 0, then restart Firefox. It applies to every site in that Firefox; set it back to -1 to undo.
+  Chromium        Chromium has no such setting that we can recommend. On a still page it shows text the game sends by itself about as soon as Firefox with instant paint; the reply to your own command, and text while a spell timer pulses or a group-mate's bars slide, come a third to half a screen picture later. The performance power mode helps here too.
+The report has every figure and how we measured: latency.html
 WHAT IS INSIDE
   Panes           Small windows around the game text: your character, your spell timers, your group, your chats and channels, the map, and the live statistics of your run. Panes in the menu bar turns them on and off. Drag one to dock it on any side, or let it float. Character is a card with your vitals, bonuses, buffs and debuffs; to fill it the client now and then sends MUME a hidden info, which the card's gear can turn off.
   Profile         Your aliases, actions, highlights, macros and timers. Edit them as a form or as text; #help explains every command. Import brings in profiles from TinTin++, JMC, Powwow and Mudlet.
