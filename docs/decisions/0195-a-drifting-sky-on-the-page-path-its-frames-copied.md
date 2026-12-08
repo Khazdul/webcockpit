@@ -5,7 +5,7 @@
   r7), confirmed on a build of this change by M37 (the final series).
   Amended by its own addendum (2026-12-07, stage 97, at the end):
   Chromium's night back on the placeholders (`PAGE_MAX_FPS_GPU`).
-  Amended by ADR 0201 (2026-12-08, stage 100, Proposed): in Gecko the
+  Amended by ADR 0201 (2026-12-08, stage 100, Accepted): in Gecko the
   body module's settled resting vignette alone asks FPS_STILL, so a
   resting cockpit's page path runs at 3 frames a second, not 12.
 - Amends: ADR 0194 (the page path's top content rate, `PAGE_MAX_FPS`, was

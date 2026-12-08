@@ -1,15 +1,17 @@
 # 0201 — The resting vignette at 3 Hz in Firefox
 
-- Status: Proposed (2026-12-08), stage 100 goal 2 (M56). The method
-  review of M56, r24 (`notes/research/latency/review/r24-method-m56.md`),
-  is applied (F2: the time step, decision 4; F4: the gate); the final
-  series M56b on two builds and its review are pending. The figures below
-  are M56's (one build, the trial flag `rest-fps:3` as the arm, two runs a
-  side). Branch `feat/100-rest-vignette`.
-- Figures: stage 100 M56 (`docs/stages/100-the-last-latency-pass.md`,
+- Status: Accepted (2026-12-08), stage 100 goal 2. Measured first in M56
+  (one build, the trial flag `rest-fps:3` as the arm, two runs a side);
+  the method review of M56, r24 (`notes/research/latency/review/r24-method-m56.md`),
+  applied (F2: the time step, decision 4; F4: the gate); the code review
+  r25 applied; the final series M56b on two builds (`bench/100-vmain`
+  954bcfae against `bench/100-vfeat` c22f7c84, whose `src` diff has the
+  same patch-id as this branch) and its method review r26
+  (`r26-method-m56b.md`, PASS with notes) decide it.
+- Figures: stage 100 M56b and M56 (`docs/stages/100-the-last-latency-pass.md`,
   build `trial/100` 9c1dfc91, flag `rest-fps:N` in
   `src/weather/worker/trial100.ts`; reduced data
-  `~/.cache/webcockpit-latency/s100/m56-reduced.txt`). Invisibility:
+  `~/.cache/webcockpit-latency/s100/m56-reduced.txt`, `m56b-reduced.txt`). Invisibility:
   `notes/research/latency/vignette-steps-100.md` and its render script
   `vignette-steps-100.mjs`.
 - Amends: ADR 0195 (the content rates that decide the page path: a
@@ -43,10 +45,16 @@ M56 (default Firefox, rule W, two runs a side, mean of run medians):
 | resting, `rest-fps:3` | 15.3 | 27.8 | 32.2 | 4.33 |
 
 Resting at 12 Hz holds the text **+7.5 ms** against standing and costs
-**5.9 W**; at 3 Hz the typical reply comes about 3–4 ms sooner (M56: −4.1 ms,
-different by r9 by 0.5 ms; pooled with sleep about −2.9; review r24) and
-**−3.8 W**, CPU −28 points, p90 and slow tenth level (−0.3, +0.5).
-`frame_rate` 0 Firefox: 11.3 → 12.0 (level), 7.9 → 4.3 W.
+**5.9 W**. The final series M56b (two builds, six runs a side in default
+Firefox, mean of run medians):
+
+| client, resting | main | this change | change |
+|---|---|---|---|
+| default Firefox | 18.2 (17.0–19.0), 8.13 W, 39 % | 14.2 (13.4–15.1), 4.34 W, 11 % | **−4.0 ms, different** (r9); p90 −1.1, slow tenth −1.7; **−3.8 W**, CPU −28 points |
+| Firefox `frame_rate` 0 (4) | 11.1, 7.81 W | 11.9, 4.01 W | +0.8 level, at the still page's floor (stand 11.8–11.9 beside it: r26 F5); −3.8 W |
+| Chromium (2) | 15.6 | 15.5 | −0.1 level (identical path) |
+
+Standing and sleeping level in both Gecko modes (identical path).
 
 ## Decision
 
@@ -138,9 +146,9 @@ question for the owner, not taken here.
 ## Consequences
 
 - Default Firefox, resting: the 12 Hz page-path paint goes to 3 Hz;
-  the typical reply about 3–4 ms sooner (M56: −4.1 ms), the p90 and the
-  slowest tenth unchanged, −3.8 W. It is still +3.4 ms and +2.1 W over
-  standing (a 3 Hz page path, as a settled day sky).
+  the typical reply about 4 ms sooner (M56b: 18.2 → 14.2 ms), the p90 and
+  the slowest tenth a little better (−1.1, −1.7), −3.8 W. It is still
+  +2.3 ms and +2.2 W over standing (a 3 Hz page path, as a settled day sky).
 - Chromium, Safari and every other state keep their rate. Every other
   module keeps main's clock (the settled day sky's 75 % at 3 Hz is a
   proposal above, not changed).
@@ -148,6 +156,4 @@ question for the owner, not taken here.
   at FPS_STILL back to FPS_SLOW at once (engine.ts, as for a settled day
   sky); the new mix target then floors every module at FPS_FAST. A stun,
   blood or the heartbeat switch to FPS_FAST as before.
-- The final series M56b (two builds, `bench/100-main` against a build of
-  this branch; six runs a side in default Firefox per r8, Chromium as the
-  unchanged control) and the method review r24 decide Accepted.
+- Invisible per step, at the same tempo: the breathing keeps its 5.5 s.
