@@ -5,6 +5,7 @@
 //
 //   node notes/research/latency/endless-101.mjs --dist <dir> [--build] [--port 5603] [--browsers firefox0,chromium]
 //        [--states start,import,account,...] [--secs 60] [--settle 5] [--headless] [--shots <out prefix>]
+//        [--fill] [--lock-held] [--guard <script>]
 //
 // --dist     a production build (`vite build --outDir <dir>`); --build makes it first from this checkout.
 // --port     the `vite preview` of it (started here unless that port already serves it; NOISO, as the series:
@@ -14,11 +15,25 @@
 //            `prefers-reduced-motion: reduce` (the account mark, the key-capture dot and the poster's ring stop
 //            there: the state's own baseline; the import bar becomes a slow pulse, still stepped).
 // --secs     how long each state is held while it is measured; --settle the wait before.
+// --fill     (M61) headed, the page fills the browser's window as the window manager gives it (no viewport set), as
+//            the series' system browsers on workspace 9; without it the viewport is 1400x900.
+// --lock-held (M61) the caller holds ~/.cache/webcockpit-latency/s101/MEASURING itself: do not wait on it.
+// WC_CHROMIUM=<binary> (M61) Chromium is that binary (the system's /usr/bin/chromium, as the series) with
+//            --ozone-platform=wayland, not Playwright's own build.
+// --guard    (M61, r29 F3) run `bash <script> <this pid>` before each state's browser starts; a non-zero exit
+//            stops the run (the script waits and retries itself). Its output lines go to stdout as `# guard ...`.
+// The start sky (M61): `start`, `import`, `account` and `keycap` load the page with `?skyFreeze` (params.ts: one still
+// frame, no loop, no timer) and hide the sky (visibility, a style tag), so each shows its animation alone; `start-sky` is the start page with its sky running
+// (the sky's own cost there). The verify's `sky` is the sky's mode (data-sky-mode: run, still, frozen) and `c2d` the
+// page's 2D canvas calls a second (drawImage, fillRect, clearRect, putImageData, fill, stroke: the sky's frames).
+// A state's settle is at least its `wait` (cockpit, perf: 8 s, Enter MUME's 6.3 s transition) when measuring too.
+// Besides each text line, one `JSON {...}` line with the same facts and the machine's state (for reduce-m61.mjs).
 // --shots    instead of measuring: 4 pictures of the animated element 60 ms apart, as one strip,
 //            `<prefix>-<state>.png` (the stage's pictures: docs/stages/img/101-step-<name>-{main,feat}.png).
 //
 // Each state shows exactly one of the six (or none: the baselines):
-//   start      baseline: the start page at rest (its sky runs: on a timer under frame_rate 0, ADR 0199)
+//   start      baseline: the start page at rest, its sky frozen (?skyFreeze, M61)
+//   start-sky  the start page at rest with its sky running (on a timer under frame_rate 0, ADR 0199)
 //   import     the import bar: Profiles → Import → Choose files… with a file whose read never ends (File.arrayBuffer
 //              held for the name `hold.set`), so the page stays on "Reading …" with its bar
 //   account    the account "working" mark (`wc-so-mark is-pulse`, account-dialogs.tsx): no account in a bench, so
@@ -41,7 +56,7 @@
 // counters (`window.__wcQuiet`, absent in the HTML replay), and the battery, the lock and the power profile.
 // It waits while ~/.cache/webcockpit-latency/s101/MEASURING exists (another bench is measuring).
 
-import { spawn, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -60,8 +75,15 @@ const PORT = Number(opt('port', 5603));
 const SECS = Number(opt('secs', 60));
 const SETTLE = Number(opt('settle', 5));
 const HEADLESS = flag('headless');
+const FILL = flag('fill') && !HEADLESS;
+const LOCK_HELD = flag('lock-held');
+const CHROMIUM_BIN = process.env.WC_CHROMIUM || null;
+const GUARD = opt('guard', null);
+/** The states shown over a frozen start sky (M61); `start-sky` is the start page as it is. */
+const SKY_OUT = new Set(['start', 'import', 'account', 'keycap']);
+let QUERY = '';
 const SHOTS = opt('shots', null);
-const ALL = ['start', 'import', 'account', 'keycap', 'reel', 'reel-paused', 'poster', 'cockpit', 'perf'];
+const ALL = ['start', 'start-sky', 'import', 'account', 'keycap', 'reel', 'reel-paused', 'poster', 'cockpit', 'perf'];
 const STATES = opt('states', ALL.join(',')).split(',').filter(Boolean);
 const BROWSERS = opt('browsers', SHOTS ? 'chromium' : 'firefox0').split(',');
 const BUSY = path.join(os.homedir(), '.cache/webcockpit-latency/s101/MEASURING');
@@ -91,6 +113,7 @@ const machine = () => ({
 });
 
 async function waitQuiet() {
+  if (LOCK_HELD) return;
   while (fs.existsSync(BUSY)) {
     console.error(`waiting: ${BUSY} exists`);
     await sleep(60_000);
@@ -139,19 +162,33 @@ const RANGE = (() => {
     return Infinity;
   }
 })();
-/** CPU seconds of every process that carries `mark` in its environment (the browser and all its children). */
-function cpuOf(mark) {
-  let sum = 0;
+/** CPU seconds of every process that carries `mark` in its environment or descends from `root` (the browser and all
+ *  its children: Chromium overwrites its children's environment with their titles, so its tree is followed too; M61). */
+function cpuOf(mark, root) {
   const tick = 100; // USER_HZ
+  const procs = new Map();
   for (const d of fs.readdirSync('/proc')) {
     if (!/^\d+$/.test(d)) continue;
     try {
-      if (!fs.readFileSync(`/proc/${d}/environ`, 'latin1').includes(`\0${mark}\0`) && !fs.readFileSync(`/proc/${d}/environ`, 'latin1').startsWith(`${mark}\0`)) continue;
       const st = fs.readFileSync(`/proc/${d}/stat`, 'utf8');
       const f = st.slice(st.lastIndexOf(')') + 2).split(' ');
-      sum += (Number(f[11]) + Number(f[12])) / tick;
+      let env = '';
+      try { env = fs.readFileSync(`/proc/${d}/environ`, 'latin1'); } catch {}
+      let cmd = '';
+      try { cmd = fs.readFileSync(`/proc/${d}/cmdline`, 'latin1'); } catch {}
+      procs.set(Number(d), { ppid: Number(f[1]), cpu: (Number(f[11]) + Number(f[12])) / tick, marked: env.includes(`\0${mark}\0`) || env.startsWith(`${mark}\0`), root: cmd.includes(`--wc-bench-mark=${mark.split('=')[1]}`) });
     } catch {}
   }
+  const roots = new Set([root, ...[...procs].filter(([, p]) => p.root).map(([pid]) => pid)].filter(Boolean));
+  const inTree = (pid) => {
+    for (let p = pid, i = 0; p > 1 && i < 64; i++) {
+      if (roots.has(p)) return true;
+      p = procs.get(p)?.ppid ?? 0;
+    }
+    return false;
+  };
+  let sum = 0;
+  for (const [pid, p] of procs) if (p.marked || inTree(pid)) sum += p.cpu;
   return sum;
 }
 
@@ -164,7 +201,7 @@ const frameSel = '.wc-start .wc-frame:not([hidden])';
 const NAMES = ['wc-imp-run', 'wc-imp-pulse', 'wc-so-breathe', 'wc-pe-pulse', 'wc-poster-breathe'];
 
 /** Counts the page's animation-frame callbacks (`__rafN`), from before its scripts. */
-const RAF_COUNT = `(() => { const r = window.requestAnimationFrame.bind(window); window.__rafN = 0; window.requestAnimationFrame = (cb) => r((t) => { window.__rafN++; cb(t); }); })();`;
+const RAF_COUNT = `(() => { const r = window.requestAnimationFrame.bind(window); window.__rafN = 0; window.requestAnimationFrame = (cb) => r((t) => { window.__rafN++; cb(t); }); window.__c2dN = 0; const P = window.CanvasRenderingContext2D?.prototype; if (P) for (const k of ['drawImage', 'fillRect', 'clearRect', 'putImageData', 'fill', 'stroke']) { const f = P[k]; P[k] = function (...a) { window.__c2dN++; return f.apply(this, a); }; } })();`;
 
 const silentMume = (page) =>
   page.routeWebSocket('wss://mume.org/ws-play/', (ws) => {
@@ -174,8 +211,11 @@ const silentMume = (page) =>
 async function startPage(page) {
   await silentMume(page);
   await page.route(/^https:\/\/mume\.org\//, (r) => r.abort());
-  await page.goto(`http://localhost:${PORT}/`);
+  await page.goto(`http://localhost:${PORT}/${QUERY}`);
   await page.locator('.wc-start .wc-sm-item.is-sel').waitFor();
+  // M61: a frozen sky that shows still keeps headed Firefox under frame_rate 0 at 20-50 W (no frame, no timer, no
+  // rAF: the probe of 2026-12-08 found it gone with any one of its layers hidden); so it is hidden too.
+  if (QUERY) await page.addStyleTag({ content: '[data-sky-mode] { visibility: hidden !important; }' });
 }
 async function profiles(page) {
   await startPage(page);
@@ -208,6 +248,7 @@ async function cockpit(page) {
 /** state -> how to open it on `page` (it may return another page: the poster's file), and the element pictured. */
 const OPEN = {
   start: { open: startPage, shot: '.wc-start .wc-sm' },
+  'start-sky': { open: startPage, shot: '.wc-start .wc-sm' },
   import: {
     open: async (page) => {
       await profiles(page);
@@ -301,7 +342,7 @@ const VERIFY = async (page) =>
     const mine = () => document.getAnimations().filter((a) => names.includes(a.animationName));
     const a0 = mine();
     const seen = a0.map(() => new Set());
-    const r0 = window.__rafN ?? 0, t0 = performance.now();
+    const r0 = window.__rafN ?? 0, c0 = window.__c2dN ?? 0, t0 = performance.now();
     while (performance.now() - t0 < 1000) {
       a0.forEach((a, i) => seen[i].add(String(a.currentTime)));
       await new Promise((r) => setTimeout(r, 4));
@@ -311,6 +352,9 @@ const VERIFY = async (page) =>
     return {
       anims: a0.map((a, i) => `${a.animationName}:${a.playState}:${seen[i].size - 1}`).join(' ') || '-',
       raf: Math.round(((window.__rafN ?? 0) - r0) / s),
+      c2d: Math.round(((window.__c2dN ?? 0) - c0) / s),
+      sky: (() => { const e = document.querySelector('[data-sky-mode]'); return e ? `${e.dataset.skyMode}${getComputedStyle(e).visibility === 'hidden' ? ':hidden' : ''}` : null; })(),
+      other: [...new Set(document.getAnimations().filter((a) => !names.includes(a.animationName) && a.playState === 'running').map((a) => `${a.animationName ?? a.transitionProperty ?? a.id ?? a.constructor.name}@${String(a.effect?.target?.className?.baseVal ?? a.effect?.target?.className ?? '').split(' ')[0] || a.effect?.target?.tagName}`))].join(' ') || '-',
       quiet: q ? { stepped: q.stepped(), steps: q.steps(), adopts: q.adopts() } : null,
       rm: matchMedia('(prefers-reduced-motion: reduce)').matches,
     };
@@ -318,7 +362,9 @@ const VERIFY = async (page) =>
 
 async function launch(kind, mark, tmp) {
   const env = { ...process.env, [mark.split('=')[0]]: mark.split('=')[1] };
-  if (kind === 'chromium') return chromium.launch({ headless: HEADLESS || !!SHOTS, env });
+  // Chromium overwrites its children's environment with their titles: its main process carries the mark as a switch
+  // too (`--wc-bench-mark=`), and cpuOf follows its tree.
+  if (kind === 'chromium') return chromium.launch({ headless: HEADLESS || !!SHOTS, env, ...(CHROMIUM_BIN ? { executablePath: CHROMIUM_BIN } : {}), args: [...(CHROMIUM_BIN ? ['--ozone-platform=wayland'] : []), `--wc-bench-mark=${mark.split('=')[1]}`] });
   return firefox.launch({
     headless: HEADLESS || !!SHOTS,
     env,
@@ -331,13 +377,18 @@ async function one(kind, spec) {
   const [state, rm] = spec.split(':');
   const how = OPEN[state];
   if (!how) throw new Error(`unknown state ${state}`);
+  QUERY = SKY_OUT.has(state) ? '?skyFreeze' : '';
+  if (GUARD) {
+    const g = spawnSync('bash', [GUARD, String(process.pid)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] });
+    for (const l of (g.stdout ?? '').split('\n').filter(Boolean)) console.log(`# guard ${l}`);
+    if (g.status !== 0) throw new Error(`the guard stopped the run before ${spec} (exit ${g.status})`);
+  }
   const mark = `WC_ENDLESS_RUN=${process.pid}-${Date.now()}`;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wc-endless-'));
   const browser = await launch(kind, mark, tmp);
   try {
     const context = await browser.newContext({
-      viewport: { width: 1400, height: 900 },
-      deviceScaleFactor: SHOTS ? 2 : 1,
+      ...(FILL && !SHOTS ? { viewport: null } : { viewport: { width: 1400, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1 }),
       acceptDownloads: true,
       reducedMotion: rm === 'rm' ? 'reduce' : 'no-preference',
     });
@@ -345,6 +396,16 @@ async function one(kind, spec) {
     let page = await context.newPage();
     page = (await how.open(page, { context, tmp })) ?? page;
     await page.mouse.move(2, 2);
+    // M61: after the start page's load, headed Firefox under frame_rate 0 keeps painting (20-50 W, no frame, timer or
+    // rAF of the page's) until any restyle; one nudge of the sky's opacity (and back, a frame later) ends that, on
+    // every state that has a sky, both builds alike (probe of 2026-12-08). The verify's `nudged` says it was done.
+    await page.waitForTimeout(1500);
+    const nudged = await page.evaluate(() => new Promise((res) => {
+      const e = document.querySelector('[data-sky-mode]');
+      if (!e) return res(false);
+      e.style.opacity = '0.999';
+      requestAnimationFrame(() => requestAnimationFrame(() => { e.style.opacity = ''; res(true); }));
+    }));
     if (SHOTS) {
       await page.waitForTimeout(how.wait ?? 1500);
       const el = page.locator(how.shot).first();
@@ -361,16 +422,19 @@ async function one(kind, spec) {
       }
       return { state: spec, pics };
     }
-    await page.waitForTimeout(SETTLE * 1000);
+    await page.waitForTimeout(Math.max(SETTLE * 1000, how.wait ?? 0));
+    const size = await page.evaluate(() => `${innerWidth}x${innerHeight}@${devicePixelRatio}`);
+    const m0 = machine();
     const v0 = await VERIFY(page);
-    const e0 = energy(), c0 = cpuOf(mark), t0 = performance.now();
+    const root = browser.process?.()?.pid ?? null;
+    const e0 = energy(), c0 = cpuOf(mark, root), t0 = performance.now();
     await page.waitForTimeout(SECS * 1000);
-    const e1 = energy(), c1 = cpuOf(mark), t1 = performance.now();
+    const e1 = energy(), c1 = cpuOf(mark, root), t1 = performance.now();
     const v1 = await VERIFY(page);
     const s = (t1 - t0) / 1000;
     let de = e1 - e0;
     if (de < 0) de += RANGE;
-    return { state: spec, browser: kind, secs: Math.round(s), cpu: (((c1 - c0) / s) * 100).toFixed(1), watts: (de / s).toFixed(2), verify: { before: v0, after: v1 } };
+    return { state: spec, browser: kind, size, nudged, machine: m0, version: browser.version(), secs: Math.round(s), cpu: (((c1 - c0) / s) * 100).toFixed(1), watts: (de / s).toFixed(2), verify: { before: v0, after: v1 } };
   } finally {
     await browser.close();
     fs.rmSync(tmp, { recursive: true, force: true });
@@ -392,7 +456,7 @@ async function strip(pics, out) {
 const server = await preview();
 try {
   const m = machine();
-  console.log(`# endless-101 ${new Date().toISOString()} dist ${DIST} port ${PORT} secs ${SECS} settle ${SETTLE} headless ${HEADLESS} battery ${m.bat} locked ${m.locked} profile ${m.profile}`);
+  console.log(`# endless-101 ${new Date().toISOString()} dist ${DIST} port ${PORT} secs ${SECS} settle ${SETTLE} headless ${HEADLESS} fill ${FILL} chromium ${CHROMIUM_BIN ?? 'playwright'} battery ${m.bat} locked ${m.locked} profile ${m.profile}`);
   if (!SHOTS && !HEADLESS && m.locked !== 'no') console.log('# WARNING: the screen is locked (or unknown): headed frame rates halve');
   for (const kind of BROWSERS) {
     for (const s of STATES) {
@@ -404,7 +468,8 @@ try {
         console.log(`${s}\t${out}`);
       } else {
         const v = r.verify.after;
-        console.log(`${r.state.padEnd(12)} ${r.browser.padEnd(9)} ${r.secs} s  CPU ${r.cpu.padStart(6)} %  package ${r.watts} W  anims ${v.anims}  raf ${v.raf}/s  quiet ${v.quiet ? `${v.quiet.stepped} stepped, ${v.quiet.steps} steps, ${v.quiet.adopts} adopts` : '-'}  (before: ${r.verify.before.anims}, raf ${r.verify.before.raf}/s)`);
+        console.log(`JSON ${JSON.stringify({ ...r, dist: DIST, at: new Date().toISOString() })}`);
+        console.log(`${r.state.padEnd(12)} ${r.browser.padEnd(9)} ${r.secs} s  CPU ${r.cpu.padStart(6)} %  package ${r.watts} W  anims ${v.anims}  raf ${v.raf}/s  sky ${v.sky ?? '-'} c2d ${v.c2d}/s  other ${v.other}  quiet ${v.quiet ? `${v.quiet.stepped} stepped, ${v.quiet.steps} steps, ${v.quiet.adopts} adopts` : '-'}  (before: ${r.verify.before.anims}, raf ${r.verify.before.raf}/s)`);
       }
     }
   }
