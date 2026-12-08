@@ -1,6 +1,6 @@
 # Stage 101: what the owner saw
 
-Status: In progress (2026-12-08). Follows stage 100
+Status: Built (2026-12-09), awaiting the owner's test and feedback. Follows stage 100
 (`100-the-last-latency-pass.md`), whose Feedback section is this stage's
 brief. Stage 97's decision rules (M38 onwards), stage 99–100's method and
 bench, and reviews r13–r27 apply.
@@ -106,10 +106,11 @@ on `main`; its trial and bench tips are the `archive/*-100*` tags.
 - [~] Goal 1: the cloud flicker: four rounds, measured frame by frame (page and glass), reviewed (r30); not reproduced, nothing built
 - [x] Goal 2: the resting and sleeping vignette removed (ADR, tests that stun, blood and the heartbeat stay), short series, merged
 - [x] Goal 3: the six endless animations stepped (ADR, pictures, watts under `frame_rate` 0), merged
-- [~] Goal 4: `__wcQuiet` leftovers dropped (merged 5fa92b92); the balloons' power sentence
-- [ ] Goal 5: report and About regenerated, reviewed, screenshots
-- [ ] Full e2e at 5 workers alone, failures rerun alone, screenshots restored
-- [ ] Test guide, session log, stage 101 branches cleaned up (reviewed first, tools to `main`, unmerged tips tagged)
+- [x] Goal 4: `__wcQuiet` leftovers dropped (merged 5fa92b92); the balloons' power sentence
+- [x] Goal 5: report and About regenerated, reviewed (r34), screenshots
+- [x] The owner's addition: the start page's needless painting (the sheen, M62, ADR 0204; the sky clock, M63, ADR 0199 addendum), merged
+- [x] Full e2e at 5 workers alone, failures rerun alone, screenshots restored
+- [x] Test guide, session log, stage 101 branches cleaned up (reviewed first, tools to `main`, unmerged tips tagged)
 
 ## Trial log
 
@@ -425,3 +426,109 @@ should ask the owner to watch high-tier snow in the first seconds for a
 hitch (r33 F4). Figures and the
 fast-screen reasoning in ADR 0199's addendum. Screenshots
 `s101/m63/m63-{A,B}-sys0.png`.
+**Merged** (dd2b8448: `src` = main + the measured change, patch-id
+96e63d49).
+
+### Report and About, and the final checks, 2026-12-09 00:00–01:15
+
+The report regenerated (`facts-101.json`; `--check --final` clean, 195
+keys, 16 verdicts): the resting item rewritten (M60: resting and sleeping
+read as standing), a new item "Six things that moved without end" (M61,
+within r31's limits), the balloons' power sentence against its own
+baseline (≈ 6 W without one, measured the same day: about 12–14 W more;
+M35 against M37h, stage 96), the start page under instant paint (M62's
+sheen, M63's sky clock, as r32 F9 and r33 F10 allow). Nothing on the
+cloud flicker (nothing built). **About unchanged**: none of its claims
+rests on stage 101's figures (the build checks About against the facts).
+Review r34 (`review/r34-report-about.md`): PASS with notes; F1–F9 and F11
+applied, F10 by a picture of the balloons' paragraph. Merged 19dbf66b.
+Then on `main`, alone: `tsc` (app and worker) clean; unit 6970 passed;
+full e2e at 5 workers (port 5541) 2421 passed, 6 failed, all six passed
+rerun alone (`dock-grip`, `menu-sub-morph`, `start-sky-clock`,
+`quiet-page`, `phone-round-53k` ×2: load, not regressions); screenshots
+restored.
+
+### Screenshots (goal 5)
+
+The report's changed parts (Chromium, from the built page); About, the
+report's top and the phone view are unchanged from stage 100
+(`img/100-about.png`, `100-report-top.png`, `100-report-phone.png`):
+
+![The report: text while things move and everything else that moves](img/101-report-moving.png)
+![The report: instant paint and the start page](img/101-report-tips.png)
+![The report: the balloons' power sentence](img/101-report-balloons.png)
+
+The six animations, four frames 60 ms apart, before and after (goal 3):
+`img/101-step-{import,account,keycap,reel,poster,perf}-{main,feat}.png`
+(the poster's pair is identical: its glow changes less than one level in
+180 ms).
+
+### Cleanup, 2026-12-09 01:20
+
+Reviewed first: every stage 101 worktree clean (only `test-results/`
+and the `node_modules` link). Tools moved to `main` before: goal 1's
+cloud tools and write-up (the trial hooks in `src` not), M60's and M61's
+runners and reducers, the harness as M61 ran it; M62's and M63's came
+with their merges. Unmerged tips kept as local tags (not pushed):
+`archive/trial-101-clouds`, `archive/bench-101-vmain` (= `bench/101-vtools`),
+`archive/bench-101-vfeat`, `archive/bench-101-emain` (= `bench/101-etools`),
+`archive/bench-101-efeat`. Removed (worktree and branch): those, and the
+merged `feat/101-no-vignette`, `-step-endless`, `-leftovers`,
+`-start-still`, `-sky-clock`, `-report` and `trial/101-start`. Stage 99's
+branches stay as stage 99 left them. Outside the repo:
+`~/.cache/webcockpit-latency/s101/` (dists, series data; goal 1's round 1
+frames `goal1/g4`, 2.9 GB, cited by its pictures).
+
+## Test guide (owner)
+
+What changed on `main` (nothing released, pushed or published). **Restart
+the 5173 dev server first**: it keeps the version it was started with.
+
+1. **Resting and sleeping** (ADR 0202; M60). The darkening at the
+   screen's edges while you rest or sleep is gone; stun, blood and the
+   heartbeat wash near death are exactly as before. Firefox as installed:
+   text while sleeping 18.4 → 12.0 ms, 6 W less; resting 14.4 → 11.8
+   (standing 12.1), 2 W less; Chromium resting 15.6 → 13.4. Look: `rest`
+   and `sleep` outdoors in Firefox and Chromium: nothing fades; a fight's
+   stun and blood still show.
+2. **The six endless animations** (ADR 0203; M61) now move twenty steps
+   a second in every browser: the import bar (Profiles → import), the
+   account "working" mark (logging in or syncing), the key-capture dot
+   (Profile → bind a key), the replay poster's ring (an HTML replay before
+   play), the Spotlights reel (History) and `#perf`. With instant paint
+   each used 29–55 W while shown; now 3–15 W. Look: do they still look
+   right?
+3. **The start page** (your addition; ADR 0204, ADR 0199's addendum;
+   M62, M63). The light that sweeps across the MUME Cockpit name now
+   moves in twenty steps a second (with instant paint it made Firefox draw
+   about 50 W while it swept). And with instant paint, under rain or snow,
+   the start sky now really goes on its 60 Hz clock: 53.7 → 18.1 W. Look,
+   in Firefox with instant paint: one sweep of the name (smooth enough?),
+   and a snowy start sky in its first seconds: any hitch (a held picture)?
+4. **The clouds** (goal 1): **not reproduced** in four rounds (your
+   Firefox profile and settings with its 120 % zoom, the dev server,
+   changing weather, resting and sleeping, the canvas backends, a sun
+   turn): Firefox's cloud pictures were as steady as Chromium's, on the
+   page and on the screen. Nothing was changed. If you see it again,
+   please note: the game's time of day, the weather, whether a sunrise or
+   sunset was on, where on the screen, and whether Chromium was looked at
+   in the same state; a short phone video settles it.
+5. **The report** (`latency.html`): the resting item, "Six things that
+   moved without end", the start page under instant paint and the
+   balloons' sentence (screenshots above). About is unchanged.
+
+Feedback wanted: points 1–3 by eye, point 4 if it happens again, and a
+yes or no on each proposal.
+
+## Proposals for the owner (not built)
+
+1. **`#perf` in Firefox as installed** (M61, r31 F8): its new 20 Hz
+   sampling costs 0.6 W more there than before (it saves 26 W with instant
+   paint). A diagnostic, off by default. Recommended: leave it.
+2. **The account "working" mark** (M61, r31 F6): stepped, it still costs
+   about 6 W over the start page with instant paint, unexplained for a
+   small dot. Recommended: look at it when the start page is next worked
+   on.
+3. **The start sky with instant paint** (M63): now about 2.4 W over Firefox
+   as installed under snow, as ADR 0199 accepted for clear skies.
+   Nothing to do unless you want the start sky slower.

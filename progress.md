@@ -104,7 +104,7 @@
 | 98 | Loaded clients (tt++ and Mudlet with a load like MUME Cockpit's, the owner's Cockpit as a row) and the last ideas tried (the quiet page's two fixes built, the balloons' timer made even) | Done (2026-12-08, closed by stage 99's owner decisions and feedback; owner testing from 2026-12-07): M42–M47, reviews r10–r12; the quiet page under `frame_rate` 0 built (ADR 0197); report and About regenerated (not published). Then open, the owner's (settled in stage 99; publishing waits for his review of the report): the eye check of the 20 Hz steps, the new row's label, publishing, balloons on battery, stepping in every browser (proposal). `docs/stages/98-loaded-clients-and-the-last-ideas.md` |
 | 99 | Text first while things move (the start page and balloons under `frame_rate` 0, stepping in every browser and below 20 ms, powwow, cleanup) | Done (2026-12-08): M48–M54, reviews r13–r19; stepping in every browser (ADR 0198) and the start sky on a timer (ADR 0199) merged; report and About regenerated (About short; powwow row; a Firefox tip), not published. Owner: balloons keep the 60 Hz timer; the steps assumed fine; About to be rewritten in stage 100. `docs/stages/99-text-first-while-things-move.md` |
 | 100 | The last latency pass (the Statistics slide-ins, anything else that moves, a review of stages 93–100, About rewritten) | Done (2026-12-08): M55–M58, reviews r20–r27; the Statistics slide-ins stepped in Blink (ADR 0200) and the resting vignette at 3 Hz in Gecko (ADR 0201) merged; 66 movers inventoried; `unobserve-count` adds nothing on top of `frame_rate` 0; About rewritten, report regenerated, not published. `docs/stages/100-the-last-latency-pass.md` |
-| 101 | What the owner saw (the cloud flicker in Firefox, the resting and sleeping vignette removed, the six endless animations stepped, leftovers) | Planned (2026-12-08). `docs/stages/101-what-the-owner-saw.md` |
+| 101 | What the owner saw (the cloud flicker in Firefox, the resting and sleeping vignette removed, the six endless animations stepped, leftovers; the owner's addition: the start page's needless painting) | Built (2026-12-09), awaiting the owner's test: M60–M63, reviews r28–r34; the vignette removed (ADR 0202), the six endless animations stepped (ADR 0203), the wordmark sheen stepped (ADR 0204), the start sky's timer engaging under rain and snow (ADR 0199 addendum), leftovers dropped; the cloud flicker not reproduced in four rounds (nothing built); report regenerated, About unchanged, not published. `docs/stages/101-what-the-owner-saw.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7281,3 +7281,27 @@ Newest first.
   endless animations; leftovers as recommended; proposals 1, 2 and 4 no;
   clouds flicker in Firefox (brightness). Stage 100 Done; stage 101
   planned (`docs/stages/101-what-the-owner-saw.md`).
+
+### 2026-12-08/09 — Stage 101, what the owner saw (unattended)
+
+- **Built and merged:** the resting and sleeping vignette removed (ADR
+  0202; M60: Firefox sleep 18.4 → 12.0 ms, −6 W; rest 14.4 → 11.8, −2.2 W;
+  Chromium rest 15.6 → 13.4; stun/blood/heartbeat byte-identical); the six
+  endless animations on 20 Hz steps (ADR 0203; M61: 29–55 → 3–15 W each
+  under `frame_rate` 0, Playwright's Firefox); the `__wcQuiet` leftovers
+  dropped; the owner's addition: the wordmark sheen stepped (ADR 0204,
+  M62) and the start sky's timer engaging under rain/snow (ADR 0199
+  addendum, M63: 53.7 → 18.1 W).
+- **Not reproduced:** the cloud flicker in Firefox, four rounds (his
+  profile, zoom 2.4, dev server, changing weather, rest/sleep, canvas
+  backends, sun turn; r30); nothing built; the test guide asks for his
+  exact state or a phone video.
+- **Report** regenerated (r34), About unchanged; screenshots in the stage file.
+- **Tests:** tsc clean; unit 6970 passed; full e2e 2421 passed, 6 failed
+  under load, all pass alone; screenshots restored.
+- **Incidents:** one M60 run beside a goal-1 Firefox (excluded, r29 F2);
+  the runners now carry a foreign-load guard.
+- **Cleanup:** tools on main; 5 `archive/*-101*` tags; 14 branches and 12
+  worktrees removed. Nothing pushed; profile `balanced`.
+- **Next:** the owner's test guide and three proposals (stage file).
+
