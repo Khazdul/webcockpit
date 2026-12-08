@@ -1,0 +1,116 @@
+# Stage 101: what the owner saw
+
+Status: Planned (2026-12-08). Follows stage 100
+(`100-the-last-latency-pass.md`), whose Feedback section is this stage's
+brief. Stage 97's decision rules (M38 onwards), stage 99–100's method and
+bench, and reviews r13–r27 apply.
+
+## Why (the owner, 2026-12-08)
+
+Testing stage 100 the owner saw three things to change and decided the
+open proposals:
+
+- The resting and sleeping vignette makes the weather fade a little at the
+  screen's edges. Unnecessary: remove it. Stun, blood and the heartbeat
+  wash near death stay.
+- In Firefox, with and without instant paint, clouds in the cockpit's sky
+  flicker clearly: their brightness blinks (it is not the drift that
+  jerks). Chromium looks fine.
+- The six endless animations outside play (stage 100 proposal 5): step
+  them.
+- The small leftovers (proposal 6): as recommended.
+
+## Goal, in order
+
+1. **The cloud flicker in Firefox** (both modes; Chromium fine). Reproduce
+   it in the cockpit with the weather on and clouds (`~`, `'`, `"`; day
+   and night), find the cause and fix it. A bug, not a taste question: the
+   fix is whatever makes Firefox look as Chromium does. Where to look
+   first: the difference between the engines is the path (ADR 0194/0195:
+   in Gecko, `Env.cpu`, content up to `PAGE_MAX_FPS` goes on the page path,
+   its frames copied; Chromium keeps the placeholders), so suspect the page
+   path: a frame shown before it is fully drawn, alternate buffers with
+   different content, a layer missing from some frames, alpha
+   premultiplied twice, or the 3 Hz / 12 Hz rate switch (FPS_STILL ↔
+   FPS_SLOW) changing what is drawn. Evidence before a fix: frame-by-frame
+   brightness of the cloud region from the page's own frames (no screen
+   recorder with moving regions; if a recorder is needed, one fixed box,
+   Hyprland's idle checked before and after, stage 99's cure after),
+   Firefox against Chromium, both Firefox modes. The fix measured by
+   stage 97's rules (no browser's text 1 ms or more worse; watts) and
+   pictures in this file.
+2. **Remove the resting and sleeping vignette.** The body module's
+   resting and sleeping part goes (`src/weather/worker/body.ts`: the
+   `S.rest` / `S.sleep` vignette and its breathing; the director's
+   `resting` / `sleeping` mix keys, `src/weather/director.ts`, if nothing
+   else reads them; ADR 0201's 3 Hz rate and `realStep` if nothing else
+   needs them, and the demo script's sleeping step). Stun, flash, blood and
+   the heartbeat wash (`down`, `dying`) stay exactly as they are (tests
+   prove it). A new ADR supersedes ADR 0201's vignette (the engine's
+   `realStep` stays or goes on its own merits: the day sky keeps its
+   present tempo, the owner's word). Measure: a resting and a sleeping
+   character in default Firefox and Chromium should now match `stand`
+   (M56b: 18.2 resting, 11.8 standing); one short series on two builds.
+   The report's resting-character bullet and anything else that names the
+   vignette rewritten.
+3. **Step the six endless animations** (`notes/research/latency/movers-100.md`):
+   the import bar (`chrome/frames/import.css`), the account "working" pulse
+   (`chrome/start.css` `wc-so-mark.is-pulse`), the key-capture dot
+   (`editor/profile.css`), the replay poster's ring (`replay/poster.css`,
+   an SVG `fill`), the Spotlights reel's rAF loop
+   (`chrome/frames/spotlights-viewer.tsx`) and `#perf`
+   (`app/perf-overlay.ts`). In every browser, as the pulse and the bars
+   (ADR 0198): CSS and Web Animations handed to the quiet page's 20 Hz
+   steps (`quietStep`, `QuietPage.take`), the rAF loops capped at 20 Hz.
+   Steps of 20 Hz are within the approved look. Check each one by eye
+   (pictures) and by watts under `frame_rate` 0 (one short series:
+   before and after, each shown alone). An ADR.
+4. **Leftovers** (stage 100 proposal 6, r22 F13 and F16):
+   `__wcQuiet.tests()` / `mode()` and the constant `data-wc-quiet-clock`
+   dropped (and the bench scripts that read them adjusted); the
+   balloons' power sentence in the report set against its own series'
+   baseline (about 12–14 W more than with none, not "18–20 against 4.7").
+5. **Report and About** regenerated where goals 1–4 change them, reviewed
+   independently; screenshots here.
+
+## Decided by the owner, not to be reopened
+
+- Stage 100's: the Statistics slide steps in Blink stay (ADR 0200); the
+  Statistics list's scrollbar is not hidden; fog keeps 12 Hz; the day
+  sky's tempo at 3 Hz is not changed (nothing looks wrong).
+- The resting and sleeping vignette goes; stun, blood and the heartbeat
+  wash stay.
+- The six endless animations are stepped.
+- Everything stages 99 and 100 list under "Decided by the owner": text
+  first, animations are ornaments; steps of 20 Hz or more are within the
+  approved look; balloons keep the 60 Hz timer (ADR 0196); stepping in
+  every browser stays (ADR 0198). No release, push or publishing.
+
+## Method
+
+As stage 100. A prediction file before the first run of each series;
+ABBA by arm; r9's verdict rule; watts at rest and client CPU in every run;
+an independent method review before each build and before anything goes
+into the report; final series on two builds that differ only by the
+change (`git diff -- src`, patch-id). One thing at a time on the machine
+while it measures (`MEASURING` lock under `~/.cache/webcockpit-latency/s101/`;
+agents check it before any build, test or browser, and light reading only
+beside a series: stage 100 r26 F4). Never port 5173. Profile restored to
+`balanced`. Every block notes `BAT*/status`, `LockedHint`, the profile and
+Hyprland's idle CPU. Never touch `/home/ole/MUME`. Stage 100's tools are
+on `main`; its trial and bench tips are the `archive/*-100*` tags.
+
+## Tasks
+
+- [ ] Session plan written in the trial log
+- [ ] Goal 1: the cloud flicker reproduced, measured frame by frame, cause found, fixed, pictures, review, merged
+- [ ] Goal 2: the resting and sleeping vignette removed (ADR, tests that stun, blood and the heartbeat stay), short series, merged
+- [ ] Goal 3: the six endless animations stepped (ADR, pictures, watts under `frame_rate` 0), merged
+- [ ] Goal 4: `__wcQuiet` leftovers dropped; the balloons' power sentence
+- [ ] Goal 5: report and About regenerated, reviewed, screenshots
+- [ ] Full e2e at 5 workers alone, failures rerun alone, screenshots restored
+- [ ] Test guide, session log, stage 101 branches cleaned up (reviewed first, tools to `main`, unmerged tips tagged)
+
+## Trial log
+
+(Empty.)

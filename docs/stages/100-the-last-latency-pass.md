@@ -1,6 +1,7 @@
 # Stage 100: the last latency pass
 
-Status: Owner testing (2026-12-08). Follows stage 99
+Status: Done (2026-12-08). Owner feedback below; what it asks for is
+stage 101 (`101-what-the-owner-saw.md`). Follows stage 99
 (`99-text-first-while-things-move.md`). Its method, tools, reviews
 (r13–r19), bench and stage 97's **decision rules** (M38 onwards) apply,
 except where the owner's words below say otherwise.
@@ -502,6 +503,32 @@ Feedback wanted: points 1–3, and a yes or no on each proposal.
    changes; the balloons' power sentence in the report could use its own
    series' baseline (about 12–14 W more than with none).
 
-## Feedback (owner)
+## Feedback (owner, 2026-12-08)
 
-(Pending.)
+Test guide:
+
+1. The Statistics pane in Chromium: OK.
+2. The resting vignette: resting and sleeping make the weather fade a
+   little at the edges. Not something the owner had noticed before, and it
+   feels unnecessary: **remove the resting and sleeping vignette
+   entirely.** Asked: the body module's other edge effects (stun, blood,
+   the heartbeat wash near death) **stay** as they are.
+3. About and the report: OK.
+
+Proposals:
+
+1. The Statistics list's scrollbar hidden: **no**.
+2. Fog at 4 Hz: **no**.
+3. The sleeping vignette at 6 Hz: moot, both vignettes go (point 2).
+4. The day sky's tempo at 3 Hz: **no change**; nothing looks wrong as it
+   is (ADR 0201's finding stays a finding).
+5. The six endless animations outside play: **step them**.
+6. Small leftovers: **as recommended** (`__wcQuiet.tests()` / `mode()`
+   and `data-wc-quiet-clock` dropped; the balloons' power sentence against
+   its own series' baseline).
+
+Other: **in Firefox, with and without instant paint, clouds in the
+cockpit's sky flicker clearly** (asked: their brightness blinks, it is not
+the drift that jerks). Chromium looks OK.
+
+All of it is stage 101.
