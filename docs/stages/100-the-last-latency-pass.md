@@ -129,3 +129,49 @@ end.
    screenshots here.
 5. Full e2e at 5 workers alone, test guide, session log, cleanup of this
    stage's branches (reviewed first).
+
+### M55, 2026-12-08 09:25–10:30: the Statistics slide-ins as a screen (goal 1)
+
+**Set-up.** One build `s100/dist-t100` (`trial/100` a605bd4a: main b9fbee79 +
+`WC_KILLS` + the trial switches `st-slide:off` / `st-slide:step`, the latter
+the fix's shape: `quietStep()` hands the two Web Animations to the quiet
+page's 20 Hz steps). Port 5510, `balanced` (checked), mains (`Full`),
+`LockedHint=no`, the owner's Firefox closed at 09:25, no recorder. Hyprland
+idle on ws 9 0.0–0.2 % before and after every block. Six blocks, one arm
+each (none, off, step, step, off, none), clients shuffled. Each send: a
+death line, Char.Vitals with more XP and a prompt 530 ms before the reply
+(the run tracker counts a kill 500 ms after its line), so the pane's update
+and both slides start 26–48 ms before the reply's text (91–97 % of sends
+inside a slide). The pane in a second track of the right dock
+(`overOut:false` in every run). 80 sends + 60 s at rest. Prediction
+`s100/notes-m55.txt` before the first run. Tools on `trial/100`:
+`series-100-m55.sh`, `run-m55.sh`, `reduce-m55.mjs`; output
+`s100/m55-reduced.txt`. Every verify as the arm says (slides started 82+83,
+skipped 82+83, or paused and adopted 165).
+
+**Result** (text median, mean of two run medians, min–max; W and CPU at rest):
+
+| client | none | off | step | step − none | step − off |
+|---|---|---|---|---|---|
+| Chromium (S3) | 28.3 (27.7–29.0) | 14.5 (14.3–14.7) | **14.4** (13.6–15.2) | **−13.9, different** | −0.1, level |
+| default Firefox (W) | 34.3 (34.1–34.5) | 28.7 (27.8–29.6) | 30.2 (27.7–32.7) | −4.1, level by r9 | +1.5, level |
+| Firefox `frame_rate` 0 (W) | 9.3 (9.0–9.6) | 7.7 (7.6–7.9) | 11.9 (11.7–12.0) | **+2.5, different** | +4.1, different |
+
+Controls (one run, `still`, other layout and send rate): Chromium 14.3,
+default Firefox 11.5, `frame_rate` 0 11.8. Watts at rest level in every arm
+(2.1–2.7 W). Sends phase under `frame_rate` 0: none 13.1–13.5 W / 57–58 %,
+off 17.0–17.6 W / 79–84 % (unexplained), step 8.2–8.7 W / 38–40 %.
+
+**Prediction against the result.** Held: Chromium none 28 (28–40), off
+14.5 (13–17), step 14.4 (16–21: better than predicted, no BeginFrame tail
+seen); default Firefox none 34 (22–32: higher) and step little gain.
+Missed: default Firefox `off` 28.7 (predicted 13–18): the pane's own update
+26–48 ms before the text keeps the compositor observing; `frame_rate` 0
+step **worse** (predicted level).
+
+**Reading.** In Chromium the slides hold the text the full M50 amount and
+the 20 Hz steps take it all back. In default Firefox the kill's own update
+already holds the text; the slides add ≈ 5.6 ms and the steps take back an
+uncertain part. Under `frame_rate` 0 the steps cost 2.5 ms (rule: no
+browser 1 ms or more worse), so a fix in every browser fails the rules.
+Proposed: step only outside Gecko (method review r20 before any build).
