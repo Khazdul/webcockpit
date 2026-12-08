@@ -485,3 +485,31 @@ What differs from tt++ (powwow's sources, read for this):
 Runner `run-m54.sh` (blocks `series-99-m54.sh`, preview port 5505), about
 10 min a block, 4 blocks (p r1, b r1, b r2, p r2) about 45 min with the
 Hyprland idle checks; numbers `node notes/research/latency/m54-numbers.mjs`.
+
+## Where this stands (2026-12-08, review r22 F12)
+
+§1–10 above are the record as of their dates; §2's reading of Firefox
+and §9's open items predate stage 99's M50. What came after:
+
+- **Stages:** `docs/stages/93-latency-improvements.md`,
+  `94-text-as-fast-as-a-terminal.md`, `95-weather-without-the-delay.md`,
+  `96-night-clouds-and-balloons.md`, `97-smooth-balloons-and-a-quiet-page.md`,
+  `98-loaded-clients-and-the-last-ideas.md`,
+  `99-text-first-while-things-move.md` (M50: why the text waits while
+  things move, the mechanisms in both browsers),
+  `100-the-last-latency-pass.md`.
+- **ADRs:** 0189 and 0192 (the report), 0190 (the map's frames), 0191 (a
+  page at rest), 0193 (the caret), 0194 and 0195 (the weather's page
+  path), 0196 (the balloons' clocks), 0197 and 0198 (the quiet page, the
+  steps), 0199 (the start sky). 0185–0188 are not latency work.
+- **Reviews:** `review/` (r1–r19 and r22; r22 is the whole work).
+- **Numbers and the report:** `review/r8-final-numbers.json` (M41),
+  `review/r10-m42-numbers.json` (M42), `review/m54-numbers.json` (M54,
+  powwow), written by `m41-numbers.mjs`, `m42-numbers.mjs`,
+  `m54-numbers.mjs`; `page/facts-97.json`; `page/build-latency-page.mjs`
+  → `page/render-charts.mjs`.
+- **Notes:** `night-tail-98.md`, `hold-cause-99.md` (written before
+  M50; see M50 for what held), `movers-100.md`.
+- **Branches:** the trial and bench branches of stages 93–98 are tags
+  since 2026-12-08: `trial/NN` → `archive/trial-NN`, `bench/NN-x` →
+  `archive/bench-NN-x` (`git tag -l 'archive/*'`).

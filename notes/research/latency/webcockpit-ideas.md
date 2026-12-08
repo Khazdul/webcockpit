@@ -224,3 +224,13 @@ layers in Chromium. Lead 24 (the weather) is stage 95
 (`docs/stages/95-weather-without-the-delay.md`), with the balloons in
 scope. Lead 23 (the typed command in default Firefox) stays open; first
 measure it on `performance` with and without `layout.frame_rate` 0.
+
+## Where this stands (2026-12-08, review r22 F12)
+
+This file ends at stage 94–95; its opening line ("None is decided or
+built") is as of 2026-12-04, and the entries above record what became of
+each lead. Later leads and their outcomes are in the stage files
+`docs/stages/95-weather-without-the-delay.md` to
+`100-the-last-latency-pass.md`, the decisions in ADRs 0189–0199
+(0185–0188 are not latency work), the reviews in `review/` (r22 covers
+the whole work) and the overview in `README.md` ("Where this stands").
