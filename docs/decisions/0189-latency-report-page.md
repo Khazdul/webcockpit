@@ -190,3 +190,47 @@ stages got there (stage 97 goal 5).
   anything animates (r11 F3) is in the Chromium line.
 - **"Level"** in "How we measured" now states the rule the build applies
   (1 ms and more than either side's run spread), not "half a millisecond".
+
+## Addendum (stage 99, 2026-12-08): About without a chart, powwow, things that move
+
+- **About → Response time is short** (the owner, 2026-12-07): two
+  paragraphs, no chart. `public/latency/chart-about.svg` and the generator's
+  'about' chart are gone; the `[figure]` block stays in About's text format.
+  What it says is chosen from the data: on a par with tt++ and Mudlet
+  ("level with" where both scenes read level by the rule, otherwise "within
+  about N ms of", and the build fails above 3 ms); the cost without instant
+  paint in **screen pictures** on the measured screen (`picWords`: a third,
+  half, one, two ... of a picture at 60 Hz), for the reply to your own
+  command (M41, performance) and for text while something moves (balanced);
+  the settings that help; the report.
+- **The main chart stays first**: the build fails unless the page's first
+  figure is chart 1, before the short answer and every section.
+- **powwow** (M54) gets a row "powwow through MMapper⁴" from a fourth
+  numbers file (`review/m54-numbers.json`, `m54-numbers.mjs --json`), read by
+  the same adapter as M42 (`powwow`, `powwow loaded`, `firefox0 m54`,
+  `tt++ m54`). The same rules as the terminal Cockpit's row: footnote 4 with
+  that series' bare tt++ and Firefox beside this chart's, and the build
+  fails if they stop reading level, or if loaded powwow stops reading as
+  bare. Without the file the row is left out and listed as pending.
+- **Text while things move** is a section of its own (`#moving`): the
+  three browsers while a timer pulses or bars slide, against their still
+  page, in ms and screen pictures, and the cause (M50,
+  `hold-cause-99.md`). It describes main until `stepAll.built` (ADR 0198)
+  is true, then M51's figures. The start page's watts under instant paint
+  (M48; M48b's once `start.fixed`) are a sentence in the instant paint
+  caveats.
+- **Pending facts**: a fact waiting for its series carries `pending` (and
+  `v: null`); the build lists them, `--final` refuses them, `--check`
+  writes nothing.
+- **With the data in (stage 99, after r15–r17):** `stepAll.built` and
+  `start.fixed` are true (ADR 0198, 0199), the `m51.*` and `start.*` facts
+  carry r15 F9's and r16 F2's allowed figures. powwow is the fastest row on
+  both charts, so About's "on a par" names tt++ and Mudlet only and gives
+  powwow one clause; the short answer has a powwow line (r17's reason: no
+  tick). Loaded powwow is one line built from M54's verdicts (later by
+  about 1 ms on balanced typed, the one cell that differs); the build stops
+  if a cell differs by 2 ms or more, comes out sooner, or in the slow
+  tenth. Footnote 4 says where bare tt++ moved by its tick's phase across
+  the series (balanced, text on its own). The kitty caveat (r17 N4) is in
+  "What we did not measure". M52's tip (`tip.unobserve`, pending) has a
+  slot in "What you can do" and About, said only if it passes.

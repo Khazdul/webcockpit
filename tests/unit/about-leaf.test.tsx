@@ -52,7 +52,7 @@ describe('aboutSections', () => {
     expect(kv('inside')).toEqual(['Panes', 'Profile', 'Map', 'Weather', 'Runs', 'Characters', 'Community', 'Phone']);
     expect(kv('credits')).toEqual(['MUME', 'Cockpit', 'MMapper', 'Tilesets', 'Tokens', 'TinTin++', 'Fonts', 'Libraries']);
     expect(kv('mume')).toEqual(['Website', 'Discord']);
-    expect(kv('speed')).toEqual(['Laptop', 'Firefox', 'Weather', 'Chromium']);
+    expect(kv('speed')).toEqual([]);
     const mume = secs.find((s) => s.id === 'mume')!.blocks;
     expect(mume.map((b) => ('p' in b ? 'p' : 'kv'))).toEqual(['p', 'p', 'p', 'p', 'kv']);
     const start = secs.find((s) => s.id === 'start')!.blocks;
@@ -77,18 +77,22 @@ describe('aboutSections', () => {
     expect(aboutSections('PART\n[figure latency/chart.png 1x1] Alt.')[0]!.blocks).toEqual([{ p: '[figure latency/chart.png 1x1] Alt.' }]);
   });
 
-  it("Response time shows the report's small chart (stage 97) after its first paragraph", () => {
+  it('Response time is a few sentences without a chart (stage 99): the report has the chart', () => {
     const speed = secs.find((s) => s.id === 'speed')!.blocks;
-    expect(speed.map((b) => ('figure' in b ? 'figure' : 'p' in b ? 'p' : 'kv'))).toEqual(['p', 'figure', 'kv']);
-    const fig = speed.find((b) => 'figure' in b)!;
-    if (!('figure' in fig)) throw new Error('no figure');
-    expect(fig.figure.src).toBe('latency/chart-about.svg');
-    expect(fig.figure.w).toBeGreaterThan(0);
-    expect(fig.figure.h).toBeGreaterThan(fig.figure.w);
-    // The words say what the chart shows: every row, both scenes.
-    for (const row of ['tt++ through MMapper', 'Mudlet through MMapper', 'Firefox, instant paint · weather off', 'Chromium · calm weather'])
-      expect(fig.figure.alt).toContain(row);
-    expect(fig.figure.alt).toMatch(/text on its own .* your command/);
+    expect(speed.map((b) => ('figure' in b ? 'figure' : 'p' in b ? 'p' : 'kv'))).toEqual(['p']);
+    const text = speed.map((b) => ('p' in b ? b.p : '')).join(' ');
+    // What the owner asked it to say: on a par with tt++ and Mudlet with instant paint; the cost without it in screen
+    // pictures, for Firefox as installed and Chromium; the settings that help; the report.
+    expect(text).toMatch(/Firefox with instant paint is on a par with tt\+\+(,| and) .*Mudlet/);
+    expect(text).toMatch(/screen picture in Firefox as installed/);
+    expect(text).toMatch(/screen picture in Chromium/);
+    // A few concentrated sentences (the owner): at most six.
+    expect(text.match(/[.!?](?= |$)/g)!.length).toBeLessThanOrEqual(6);
+    // The tip for Firefox as installed (M52, r18): 0, on our laptop.
+    expect(text).toMatch(/gfx\.vsync\.compositor\.unobserve-count to 0 .*on our laptop/);
+    expect(text).toMatch(/layout\.frame_rate to 0/);
+    expect(text).toMatch(/powerprofilesctl set performance/);
+    expect(text).toMatch(/latency\.html$/);
     // "Instant paint" is the owner's name for layout.frame_rate 0, never "the setting".
     expect(ABOUT_TEXT).not.toMatch(/with the setting/);
   });
@@ -156,7 +160,7 @@ describe('aboutTokens', () => {
     const speed = aboutSections(ABOUT_TEXT).find((s) => s.id === 'speed')!;
     const tokens = speed.blocks.flatMap((b) => ('p' in b ? aboutTokens(b.p) : 'kv' in b ? b.kv.flatMap(([, v]) => aboutTokens(v)) : []));
     expect(tokens.filter((t) => 'link' in t)).toEqual([{ link: 'latency.html', href: '/latency.html' }]);
-    expect(tokens.flatMap((t) => ('cmd' in t ? [t.cmd] : []))).toEqual(['powerprofilesctl set performance', 'about:config', 'layout.frame_rate']);
+    expect(tokens.flatMap((t) => ('cmd' in t ? [t.cmd] : []))).toEqual(['about:config', 'layout.frame_rate', 'powerprofilesctl set performance', 'gfx.vsync.compositor.unobserve-count']);
     expect(aboutTokens('See mume.org.')).toEqual([{ text: 'See ' }, { link: 'mume.org', href: 'https://mume.org' }, { text: '.' }]);
   });
 });
@@ -258,7 +262,7 @@ describe('About: the leaf', () => {
     expect(q('.wc-about-ver')?.textContent).toBe('WebCockpit 9.9.9 (abc1234)');
     expect(q('.wc-about-lead')?.textContent).toMatch(/^WebCockpit is a MUD client for MUME/);
     expect([...document.querySelectorAll('.wc-about-h')].map((h) => h.textContent)).toHaveLength(10);
-    expect(document.querySelectorAll('.wc-about-kv')).toHaveLength(5);
+    expect(document.querySelectorAll('.wc-about-kv')).toHaveLength(4); // Response time lost its rows in stage 99
     expect(q('.wc-about-kv dt')?.textContent).toBe('Website');
     // The privacy page opens in the stack (its own test below); every other link in a new tab.
     const privacy = [...document.querySelectorAll<HTMLAnchorElement>('.wc-about-leaf a[href="/privacy"]')];
@@ -281,18 +285,15 @@ describe('About: the leaf', () => {
       'consider',
       'flee',
       'who ranger',
-      'powerprofilesctl set performance',
       'about:config',
       'layout.frame_rate',
+      'powerprofilesctl set performance',
+      'gfx.vsync.compositor.unobserve-count',
       '#help',
       '?safe',
     ]);
-    // Response time's small chart (stage 97): the site's own picture under the base, with its words and size.
-    const chart = [...document.querySelectorAll<HTMLImageElement>('.wc-about-leaf .wc-about-fig img')];
-    expect(chart.map((i) => i.getAttribute('src'))).toEqual(['/latency/chart-about.svg']);
-    expect(chart[0]!.closest('[data-sec]')!.getAttribute('data-sec')).toBe('speed');
-    expect(chart[0]!.alt).toMatch(/^Performance power profile, fastest first\./);
-    expect(Number(chart[0]!.getAttribute('width'))).toBeGreaterThan(0);
+    // No picture in About since stage 99 (Response time's small chart went; the report has the chart).
+    expect(document.querySelectorAll('.wc-about-leaf .wc-about-fig')).toHaveLength(0);
     expect(q('.wc-about-colophon .wc-lk-seal')).not.toBeNull();
     // No commit: the version alone.
     render(null, document.body);

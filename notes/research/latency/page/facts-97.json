@@ -3,7 +3,8 @@
   "Stages 97 and 98: the facts the latency report (public/latency.html) prints that are not in the series' numbers files",
   "(review/r8-final-numbers.json, M41; review/r10-m42-numbers.json, M42). Each has its source. Build the page: node notes/research/latency/page/build-latency-page.mjs",
   "A pair is [low, high] over the runs. W = the processor package's power (RAPL) during the sends; balanced unless the key says otherwise.",
-  "corrections: a run's figure replaced where a method review found the reduction's rule took the wrong picture; the adapter applies them and says so."
+  "corrections: a run's figure replaced where a method review found the reduction's rule took the wrong picture; the adapter applies them and says so.",
+  "pending: a fact whose series has not run (or whose change is not built) carries \"pending\" and, while it waits, \"v\": null (or false for a 'built' switch). The build lists every pending fact; with --final it refuses them."
  ],
  "meta": {
   "product": "MUME Cockpit",
@@ -51,6 +52,10 @@
   "ver.mudlet": {
    "v": "5.1.2",
    "what": "README §5; series-97-m41.sh"
+  },
+  "ver.powwow": {
+   "v": "2.0.0",
+   "what": "configure.ac AC_INIT of the source built for M54 (github.com/MUME/powwow 2c70234, 2026-12-03; s99/powwow/src)"
   },
   "ver.mmapper": {
    "v": "26.06.0",
@@ -136,7 +141,7 @@
   },
   "chromium.still.text": {
    "v": 14,
-   "what": "M43b, Chromium, a still page, text on its own, median ms by S3 (r11 F3), balanced"
+   "what": "M43b, Chromium, a still page, text on its own, median ms by S3 (r11 F3), balanced; M51 read 14.0-14.3 on both builds (r15 F9)"
   },
   "load.triggers": {
    "v": 168,
@@ -163,6 +168,172 @@
     8
    ],
    "what": "M42, tt++ in kitty, the same step, median ms (r10 F3)"
+  },
+  "ffi.anim.text": {
+   "v": [
+    11.4,
+    12.2
+   ],
+   "what": "M43b feat (ADR 0197, main since 9ac7d15c), Firefox with layout.frame_rate 0, text on its own while a spell timer pulses (12.2) or a group-mate's bars slide (11.4), median ms, balanced (r11)"
+  },
+  "ff.anim.text": {
+   "v": [
+    28,
+    31
+   ],
+   "what": "M43b, Firefox as installed, text on its own while a spell timer pulses (29-31) or a group-mate's bars slide (28-31), median ms by rule W, balanced, both builds (r11); M46 read 27.6-29.9 / 26.9-27.2"
+  },
+  "ff.still.text": {
+   "v": [
+    11.6,
+    12.1
+   ],
+   "what": "M51 feat, Firefox as installed, a still page, text on its own, run medians by rule W, balanced (r15 F9; main 11.8-12.4)"
+  },
+  "stepAll.built": {
+   "v": true,
+   "what": "stage 99 goal 3: the pulse and the group fills stepped at 20 Hz in every browser (ADR 0198), merged to main 95dc9173 after M51 and review r15"
+  },
+  "m51.ffi.text": {
+   "v": [
+    11.4,
+    12.1
+   ],
+   "what": "M51 feat (ADR 0198), Firefox with layout.frame_rate 0, text on its own, balanced: group 11.4, pulse 12.1 (means of the run medians; r15 F9)"
+  },
+  "m51.ff.text": {
+   "v": [
+    24.7,
+    26.9
+   ],
+   "what": "M51 feat, Firefox as installed, the same: pulse 24.7 (23.3-25.9, 6 runs), group 26.9 (25.2-28.0, level with main by r9), balanced (r15 F9)"
+  },
+  "m51.cr.text": {
+   "v": [
+    19.5,
+    21.3
+   ],
+   "what": "M51 feat, Chromium by S3, the same: pulse 19.5, group 21.3, balanced (r15 F9 short form 'about 19-21')"
+  },
+  "m51.cr.before": {
+   "v": [
+    44.1,
+    59.3
+   ],
+   "what": "M51 main (before ADR 0198), Chromium by S3, pulse and group run medians, balanced: report as a range (r15 F3: 45 = one held frame, 55-59 = two)"
+  },
+  "start.fixed": {
+   "v": true,
+   "what": "stage 99 goal 1: the start sky on a 16.667 ms timer under layout.frame_rate 0 (ADR 0199) merged to main 17dc3261 after M48b and review r16; M48c confirmed the merged code"
+  },
+  "start.ffi.W": {
+   "v": [
+    36.4,
+    38.8
+   ],
+   "what": "M48b main (before ADR 0199), the start page idle 45 s, Firefox with layout.frame_rate 0, package W, medians of three runs over day/night x balanced/performance (r16 F2)"
+  },
+  "start.ff.W": {
+   "v": [
+    9.0,
+    14.8
+   ],
+   "what": "M48b feat, Firefox as installed, the same page, package W medians (8.95, 10.85, 13.27, 14.79; level with main) (r16 F2)"
+  },
+  "start.ffi.fixW": {
+   "v": [
+    13.0,
+    19.4
+   ],
+   "what": "M48b feat (ADR 0199), Firefox with layout.frame_rate 0, the start page, package W medians (12.97, 14.93, 16.80, 19.35) (r16 F2; M48c on main 13.1-15.8 balanced)"
+  },
+  "balloons.choice": {
+   "v": "open",
+   "what": "stage 99 goal 2 (M49): no option built; the owner chooses. The report describes ADR 0196's 60 Hz timer as built (balloons.* above). If his choice changes the build, measure it and update balloons.ffi.*"
+  },
+  "start.ffi.over": {
+   "v": [
+    3.5,
+    4.6
+   ],
+   "what": "M48b feat, Firefox with layout.frame_rate 0 minus Firefox as installed on the start page, package W (27-45 %): not traced, mostly CPU-core power; not the ~100 pictures a second (r16 F2, F3). Not 'about default Firefox's watts'"
+  },
+  "m54.date": {
+   "v": "2026-12-08",
+   "what": "M54's runs, 03:45-04:24 (stage 99 trial log)"
+  },
+  "tip.unobserve": {
+   "v": true,
+   "what": "M52 passed review r18 (PASS with notes): the setting is a tip for Firefox as installed, worded as r18 allows (N1-N4)"
+  },
+  "m52.night": {
+   "v": [
+    20.5,
+    14.7
+   ],
+   "what": "text on its own under a night sky, without -> with; 3 runs a side, every run with below every run without; different by r9 (stage 99 M52, review r18: Firefox as installed, gfx.vsync.compositor.unobserve-count default 10 -> 0, balanced, rule W, mean of run medians, ms; Linux/Wayland, 60 Hz, Firefox 161.0.1)"
+  },
+  "m52.cloudy": {
+   "v": [
+    19.8,
+    16.1
+   ],
+   "what": "the same under a cloudy sky; 3 runs a side; different by r9 (stage 99 M52, review r18: Firefox as installed, gfx.vsync.compositor.unobserve-count default 10 -> 0, balanced, rule W, mean of run medians, ms; Linux/Wayland, 60 Hz, Firefox 161.0.1)"
+  },
+  "m52.pulse": {
+   "v": [
+    24.6,
+    20.5
+   ],
+   "what": "the same while a spell timer pulses (6 runs a side): -4.1, level by r9 (run spreads 6.2 and 4.9), block means and rank tests agree (r18 F1) (stage 99 M52, review r18: Firefox as installed, gfx.vsync.compositor.unobserve-count default 10 -> 0, balanced, rule W, mean of run medians, ms; Linux/Wayland, 60 Hz, Firefox 161.0.1)"
+  },
+  "m52.pulse.session": {
+   "v": [
+    2,
+    7
+   ],
+   "what": "the pulse's gain per session, ms (r18 F1: the B runs' vsync callbacks order their medians)"
+  },
+  "m52.pulse.spread": {
+   "v": [
+    4.9,
+    6.2
+   ],
+   "what": "the pulse's run spreads, with and without, ms (r18 F1)"
+  },
+  "m52.group": {
+   "v": 2,
+   "what": "group-mate's bars sliding: 26.3 -> 23.9 (-2.5), 'about 2 ms, not certain' (r18 F1) (stage 99 M52, review r18: Firefox as installed, gfx.vsync.compositor.unobserve-count default 10 -> 0, balanced, rule W, mean of run medians, ms; Linux/Wayland, 60 Hz, Firefox 161.0.1)"
+  },
+  "m52.still": {
+   "v": 0.3,
+   "what": "a still page: 11.8 -> 12.1, +0.3, level (r18 N2) (stage 99 M52, review r18: Firefox as installed, gfx.vsync.compositor.unobserve-count default 10 -> 0, balanced, rule W, mean of run medians, ms; Linux/Wayland, 60 Hz, Firefox 161.0.1)"
+  },
+  "m52.gain": {
+   "v": [
+    4,
+    6
+   ],
+   "what": "About's 'about 4-6 ms' for night, cloudy and the pulse on our laptop (night -5.8, pulse about -4, cloudy -3.7; r18 N3)"
+  },
+  "m52.restW": {
+   "v": 0.16,
+   "what": "largest rise of package W at rest in any state, W (r18 F5, N4); balloons +0.10 W with the corrected wrapped run (11.32 W, r18 F3)"
+  },
+  "m52.tenth": {
+   "v": [
+    1.1,
+    3.8
+   ],
+   "what": "the slow tenth lower in every moving state but the balloons, ms (r18 table)"
+  },
+  "bug.origin": {
+   "v": 1117870,
+   "what": "Mozilla bug that added the pref (2015, Firefox OS touch; r18 F5)"
+  },
+  "bug.power": {
+   "v": 1748270,
+   "what": "Mozilla bug proposing a much lower value to save power (2022, NEW; r18 F5)"
   }
  },
  "corrections": [
