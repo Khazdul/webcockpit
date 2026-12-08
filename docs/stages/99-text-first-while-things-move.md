@@ -901,6 +901,113 @@ the first lines.
   M40's `q-mark` lived on the unmerged `trial/97q`), the one-shots, the
   1 Hz writes and the caret.
 
+### M48b, 2026-12-08: the start sky's final series (goal 1)
+
+**Builds.** `s99/dist-m99s` = `bench/99s-main` e25a9cbe, `s99/dist-f99s`
+= `bench/99s-feat` e6ebc44c (`.commit` files checked; both = their
+branch + BENCH95/96/98 + BENCH99S, the sky's paint counters on
+`window.__wcSkyBench`). `git diff bench/99s-main bench/99s-feat -- src`
+is `src/start/sky/index.ts` only, the same hunks as `feat/99-sky`
+428e26c7 (ADR 0199 after r14; one context line differs by the BENCH99S
+import). Runner `run-m48b.sh`, `series-99-m48b.sh`, `reduce-m48b.mjs`,
+glass `glass-sky-99.sh`, `sky-glass-99.mjs`, recorder
+`s99/glass-sky/glass-cap` (all on `feat/99-sky` 5bc1cf29). Port 5504.
+Dumps `s99/m48b-*`, `s99/m48b-reduced.txt`, `s99/m48b-glass.txt`, log
+`s99/m48b.log`; prediction `s99/notes-m48b.txt` (00:06, before the first
+run; the series waited for M51's `GO-M48b`).
+
+**Runs.** 02:19–03:42. Part 1 (watts, `WC_START=1`, 15 s warm-up, 45 s
+idle on the start page; day 13:00 fair, night 23:00 clear): ABBA by
+profile (`balanced` r1, `performance` r1, `performance` r2, `balanced`
+r2) and by build inside each; per profile, state and build Firefox
+`frame_rate` 0 ×3, default Firefox ×3, Chromium ×1; one cockpit run per
+build (`balanced` r2). 58 runs, 56 counted (the two cockpit runs: see
+below). Part 2 (glass, `balanced`): one recorder, one fixed box
+(40,160,560,280 logical), sub-blocks main, feat, feat, main; 12 runs of
+30 s recorded, about 13 min of recorder life. **Machine:** mains
+(`Full`) in every state line, `LockedHint=no`, every block on its
+profile, the trap restored `balanced` at 03:41:56. Hyprland idle 0.0–0.2
+% at every block's start and end, 0.5 % after the glass part, **0.7 % at
+03:42:13** (`HYPR_IDLE_WS=9 hypr-idle.sh 10`, after the series; the cure
+left to the main session). During the recordings Hyprland rose from
+8–10 % of a core (first sub-block) to 28–40 % (the rest): M49's
+degradation, but the recorder got 1 800 frames in 30 s in every run and
+main's two sub-blocks (before and after the climb) read the same.
+
+**Result** (package W, idle phase, median of three runs ± half the range;
+client CPU; every feat `frame_rate` 0 run's clock `timer`, every other
+feat run `raf`; main has no clock attribute):
+
+| profile, sky | Firefox `frame_rate` 0 main | feat | feat − main | default Firefox main / feat | Chromium main / feat | feat `frame_rate` 0 − default Firefox |
+|---|---|---|---|---|---|---|
+| `balanced` night | 37.7 ±1.7 (163 %) | **14.9 ±0.4** (90 %) | **−22.8** | 10.8 / 10.8 (75 %) | 7.0 / 6.3 | **+4.1** |
+| `balanced` day | 36.4 ±0.8 (163 %) | **13.0 ±0.3** (83 %) | **−23.5** | 8.8 / 8.9 (73 %) | 6.3 / 5.7 | **+4.0** (just over) |
+| `performance` night | 38.8 ±0.6 (162 %) | **19.4 ±0.3** (47 %) | **−19.4** | 14.7 / 14.8 (28 %) | 9.2 / 9.3 | **+4.6** |
+| `performance` day | 36.5 ±0.3 (163 %) | **16.8 ±0.5** (48 %) | **−19.7** | 13.2 / 13.3 (29 %) | 8.4 / 8.8 | **+3.5** |
+
+The sky's engine a second: main under `frame_rate` 0 about 118 000–121 000
+loop steps, bodies 36 (night) / 11 (day), clouds 36; feat 60 steps,
+bodies 30 / 10, clouds 30, as default Firefox and Chromium on both
+builds. Pictures a second under `frame_rate` 0: main 111, feat 104–107
+(default Firefox 42–60).
+
+- **The saving** is M48's: −19.4 to −23.5 W, CPU 163 % → 47–90 %, every
+  run engaged (the sky's own test; the page's `quietClock` read `timer`).
+  feat under `frame_rate` 0 is 1.3–2.7 W below M48's `fix` on
+  `balanced` and level on `performance`; but default Firefox was 2.6 W
+  lower on `balanced` than in M48 too (10.8 / 8.8 against 13.4 / 11.5),
+  so the gap to it stays about 4 W.
+- **Level elsewhere:** default Firefox feat − main +0.0 to +0.1 W,
+  Chromium −0.7 to +0.4 W (one run a side), CPU level.
+- **The glass** (box 40,160,560,280, `balanced`; new pictures a second,
+  refreshes between two new pictures 1 / 2 / 3 / 4+ %, share off the
+  most common spacing; median of two runs). The box saw the sky in every
+  run (30–42 new pictures/s):
+
+  | arm | night (stars, bodies 30 Hz) | day (clouds 30 Hz, bodies 10 Hz) |
+  |---|---|---|
+  | main `frame_rate` 0 (36 Hz spin) | 35.5/s, 31 / 68 / 1 / 0, off 32.0 % (31.6, 32.3) | 42.0/s, 57 / 43 / 0 / 0, off 43.0 % |
+  | **feat `frame_rate` 0 (timer)** | **30.0/s, 8 / 84 / 8 / 0, off 16.0 %** (10.6, 21.4) | 38.6/s, 48 / 48 / 4 / 0, off 50.6 % |
+  | feat default Firefox (frames) | 29.9/s, 10 / 81 / 9 / 1, off 19.3 % (20.7, 18.0) | 37.2/s, 46 / 47 / 7 / 0, off 51.7 % |
+
+  At night the timer's pictures are **more even than main's** (16 %
+  off the 2-refresh rhythm against 32 %) and as even as default
+  Firefox's frames (19 %); its held pictures (3 refreshes, 8 %) are as
+  frequent as on frames (9 %). By day two layers at 30 and 10 Hz mix, so
+  "off" (about 50 %) is the mix, not unevenness; there too feat equals
+  default Firefox's frames (holds 4 % against 7 %). **No extra
+  unevenness.**
+- **The cockpit run** (Firefox `frame_rate` 0, 40 sends, 20 s idle, one a
+  build): the sky's root gone and 0 sky paints between the verifies on
+  both; send → commit median / p90 **12.5 / 16.6 ms (feat) against 12.8 /
+  16.7 (main)**, idle 3.5 / 3.2 W. Both runs are marked INVALID by the
+  lib's weather check ("the weather is not off"): a runner fault, the
+  series' own `VERIFY_PAGE` has no `weather` / `weatherLayers` fields, so
+  the check cannot pass; `WC_WEATHER=off` was set and the damage boxes
+  are the same on both builds. One run a build, so a level text, not a
+  measured one at r9's standard; send → frame shown is not taken in
+  Firefox.
+- **Prediction:** right on main (37–39 W), the saving, the engagement
+  (every run; when in the run was not read), default Firefox and Chromium level, the cockpit
+  run, and the glass (feat more even than main, as frames); wrong on the
+  pass line (predicted a pass with one cell at risk: three cells are
+  +4.0 to +4.6).
+
+**Verdict by the stage 97 rules and M48's pass line: the pass line is
+missed by 0.0–0.6 W in three of four cells** (`balanced` night +4.1,
+`balanced` day +4.0, `performance` night +4.6, beyond the runs' spread
+only at `performance` night; `performance` day +3.5 passes). Every other
+part passes: feat − main −19 to −24 W under `frame_rate` 0, level in
+default Firefox and Chromium, the glass shows no unevenness beyond
+frames (less than main), the cockpit run shows the sky gone and the text
+level (one run, flagged by a runner fault). As a watts-only change it
+costs the text nothing that was measured. The miss is the ~4 W M48
+already saw between the timer and default Firefox (the ~105 pictures a
+second instant paint commits, not traced), not something the change adds
+to main. Not merged by this block: the method review decides whether the
++4 W line, set from M48's 2.1–4.2 W, is read as met ("about default
+Firefox"), and whether the cockpit check needs a valid rerun.
+
 ## Test guide (owner)
 
 ## Feedback
