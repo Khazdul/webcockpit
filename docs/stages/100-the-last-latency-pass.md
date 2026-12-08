@@ -141,7 +141,7 @@ idle on ws 9 0.0–0.2 % before and after every block. Six blocks, one arm
 each (none, off, step, step, off, none), clients shuffled. Each send: a
 death line, Char.Vitals with more XP and a prompt 530 ms before the reply
 (the run tracker counts a kill 500 ms after its line), so the pane's update
-and both slides start 26–48 ms before the reply's text (91–97 % of sends
+and both slides start 28–41 ms before the reply's text by median (p10–p90 23–51; r20 F1; 91–97 % of sends
 inside a slide). The pane in a second track of the right dock
 (`overOut:false` in every run). 80 sends + 60 s at rest. Prediction
 `s100/notes-m55.txt` before the first run. Tools on `trial/100`:
