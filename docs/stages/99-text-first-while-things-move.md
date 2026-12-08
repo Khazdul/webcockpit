@@ -1059,8 +1059,9 @@ clock, logs complete, no powwow left). Prediction `s99/notes-m54.txt`
 | powwow through MMapper, loaded | 1.4 / 1.9 | 1.4 / 1.6 | 3.3 / 5.3 | 3.9 / 5.7 |
 
 Package W during the sends: powwow 3.8–4.3 (u) and 5.0–6.3 (c) on
-`performance`, tt++ 3.6–4.4 and 5.1–5.9, loaded powwow −0.5 to +1.3 W
-against bare (within about 1 W); client CPU 0–4 % for every terminal row. Key → command on the wire
+`performance`, tt++ 3.6–4.4 and 5.1–5.9, loaded powwow +0.3 to +0.9 W
+against bare (means of the runs; −0.2 to +1.4 by round; within about
+1 W); client CPU 0–4 % for every terminal row. Key → command on the wire
 (c): powwow 0.5–0.7 ms, tt++ 5.6–6.9.
 
 **Verdicts (r9's rule: ≥ 1 ms and more than either row's run spread):**
@@ -1072,11 +1073,18 @@ against bare (within about 1 W); client CPU 0–4 % for every terminal row. Key 
   5.1–5.5 ms on `performance`, 8.6–11.1 / 9.4–11.8 on `balanced`.
 - **powwow loaded vs bare: level** in 7 of 8 cells (−0.3 to +0.7 ms). The
   eighth, `balanced` typed median, is +1.1 ms (spreads 0.7 and 0.3): later
-  by the letter of the rule, by a hair. The loaded row's extra commits
-  (below) can only make it read faster, so this is a small real cost on
-  `balanced`, not an artefact. Loaded powwow stays 5 ms ahead of tt++
-  there.
-- Prediction: anchors held; powwow bare 2–3.5 / 3–5 (`performance`)
+  by the letter of the rule, by a hair. The loaded row's 4 Hz redraws
+  can bias a send either way: first by chance (at most 0.6–2.8 % of
+  sends), or late when one lands just before the reply (kitty's repaint
+  delay; 0–6 sends of 79 a run). In the `balanced` typed cell there were
+  0 and 2 such sends, and leaving them out moves the median by < 0.1 ms:
+  the +1.1 ms is the profile's own cost (12 matched lines a reply, each
+  written to a file), small and real. Loaded powwow stays 5 ms ahead of
+  tt++ there.
+- Prediction: the anchors held on `performance`; on `balanced` tt++'s
+  medians fell outside 7.5–8.5 (6.5 u, 9.0 c, its tick's phase) and
+  Firefox's u median was 11.4 against 12–13; slow tenths as predicted.
+  powwow bare 2–3.5 / 3–5 (`performance`)
   read faster than predicted (1.1–1.7 / 1.3–1.9); `balanced` 2.5–4.5 /
   4–7 held; loaded level held except the one cell above.
 
@@ -1086,8 +1094,12 @@ unprompted, so a commit that is not the text may come first in 0.6–1.2 %
 of sends (rate × median). Typed, every kitty row has about 3 commits/s
 in the quiet stretches (tt++ and bare powwow too, so kitty's own, not
 powwow's), 6.5–7.3/s loaded: shares 0.3–0.9 % bare powwow, 0.9–2.8 %
-loaded powwow, 2.0–3.6 % tt++. At most that share of sends can read too
-fast; the medians cannot move by it.
+loaded powwow, 2.0–3.6 % tt++: bounds only. In the dumps (r17) every
+bare-powwow send had exactly one commit within 30 ms and nothing painted
+for hundreds of ms after it: the first commit is the reply, complete, in
+632 of 632 bare-powwow sends; in the loaded sends that painted twice
+within 20 ms the first commit came at the bare row's latency and the
+second +5 to +20 ms later.
 
 **Anchors against M41 and M42** (`m54-links.mjs`, r12's way, 16 link
 comparisons each): against M41 15 of 16 level; the one is `balanced`
@@ -1118,7 +1130,20 @@ on the chart, ahead of Mudlet (M41 4.5 / 5.1, 3.8 / 4.3).
 DONT), so it does less than tt++ with GMCP on would; the bare tt++ row
 gets no GMCP either (MMapper passes it only to a client that asks).
 Measured in kitty, keys by `wtype`. powwow's draw is one write per loop
-pass, so its time is kitty's paint plus the read.
+pass (its 4096-byte output buffer; always enough here), so its time is
+MMapper's hop and kitty's paint, about 1 ms; tt++ waits for its ~10 ms
+tick (its fastest sends equal powwow's). Every kitty row is timed with a
+0.4 KB reply, which kitty draws at once; over 1 KB it waits up to 3 ms
+more (its `input_delay`), for powwow and tt++ alike.
+
+**Verdict (r17: PASS with notes;
+`review/r17-method-powwow.md`).** The 1.1–1.7 ms on `performance` is
+real: the first commit is the reply's whole text, measured from the same
+point and with the same server bytes as tt++. Figures, verdicts, anchors,
+the chart rows and the footnote checked; N1–N4 (wording only) applied
+above. powwow joins the main chart as a bare row (`performance` u
+1.7 / 1.9, c 1.1 / 1.3; `balanced` u 2.8 / 4.6, c 2.9 / 5.0), the loaded
+row as one line of text.
 
 ## Test guide (owner)
 
