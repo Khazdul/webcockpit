@@ -1,6 +1,6 @@
 # Stage 99: text first while things move
 
-Status: Planned (2026-12-07). Follows stage 98
+Status: Owner testing (2026-12-08). Follows stage 98
 (`98-loaded-clients-and-the-last-ideas.md`). Its method, tools, reviews
 (r8–r12), bench and stage 97's **decision rules** apply, except where the
 owner's answers below say otherwise.
@@ -1341,5 +1341,93 @@ unmerged `trial/99`, `trial/99b`, `bench/99-*`, `bench/99b`,
 Dumps and builds in `~/.cache/webcockpit-latency/s93`–`s99` are left.
 
 ## Test guide (owner)
+
+What changed on `main` (nothing released, pushed or published). **Restart
+the 5173 dev server first**: it keeps the version it was started with.
+
+1. **Text while things move, every browser** (ADR 0198; M51, r13, r15).
+   The pulsing spell timer and group-mates' sliding bars now move in 20
+   steps a second in default Firefox and Chromium too, not only under
+   instant paint. Measured (`balanced`, median text):
+   - Chromium while a timer pulses **45–59 → 19–20 ms**, in a fight
+     **44 → 21 ms**, with a screenful of fight text **61 → 24 ms**; on
+     `performance` 55 → 14 and 47 → 12 ms. Its still page is 14 ms.
+   - Default Firefox while a timer pulses 30 → 25 ms (`performance`
+     27 → 20), with heavy text 30 → 24; in a fight level (about 27).
+     Its still page is 12 ms. The rest of the gap is Firefox's own frame
+     clock (M50): see point 5.
+   - Watts level or lower; default Firefox uses half a core less while a
+     timer pulses.
+   - **Look at, by eye, in default Firefox and in Chromium:** a spell timer
+     in its last 20 s (the pulse), and a group-mate taking a big hit in a
+     fight (the bar's slide). You approved 20 Hz under instant paint; the
+     bars have never been looked at in any browser. In vsync browsers 1–13 %
+     of the steps land 33 or 67 ms apart instead of 50 (the screen's
+     frames). Say "keep", "30 Hz" or "roll back".
+2. **The start menu under instant paint** (ADR 0199; M48, M48b, M48c, r14,
+   r16). The cause of the heat: the start sky asked for a new frame on every
+   tick, about 116 000 times a second under `frame_rate` 0 (1.6 cores,
+   36–40 W). Now the sky notices that and steps on a 60 Hz timer, at the
+   same layer rates as on a 60 Hz screen: **36.4–38.8 W → 13.0–19.4 W**
+   (−19 to −24 W). That is still 3.5–4.6 W above default Firefox on the same
+   page (not traced; mostly CPU cores). Default Firefox and Chromium are
+   unchanged. `<html>`'s sky root says `data-sky-clock="timer"` under instant
+   paint, `raf` elsewhere. Look: the stars and clouds should move as before.
+3. **Balloons under instant paint: choose** (M49; nothing built). Clips,
+   all from one recording, each column the same crop:
+   `img/99-balloons-side-by-side-quarter.mp4` (quarter speed, with watts),
+   `img/99-balloons-side-by-side.mp4` (real time), strips
+   `img/99-balloons-strip-*.webp`.
+
+   | option | W while sending | text (ms) | uneven pictures |
+   |---|---|---|---|
+   | today: 60 Hz timer (ADR 0196) | 27–29 | 9.5–9.8 | 1.7 % (M44: 4–14 %) |
+   | the compositor flight (before ADR 0196) | 54–60 | 16.7–20.6 | 6.6 % |
+   | 60 Hz on the worker's tick (`bal-lock`) | 28–29 | 9.3–9.6 | 23.9 % |
+   | 30 Hz | **16–18** | 9.9–10.5 | 18.3 % (held the wrong time) |
+   | 120 Hz | 43–44 | 9.2–10.1 | 6.5–7.9 % |
+   | 60 Hz, the rig still | 26–29 | 8.9–9.1 | not settled |
+   | the flight capped at 60 | 53–56 | 13.6–14.0 | 23–27 % (no cap exists) |
+
+   Why 60 Hz is uneven: the timer's steps sit at a random phase against the
+   screen's deadline (Firefox under `frame_rate` 0 gives the page no screen
+   timing), so in some stretches a picture shows one refresh late
+   (`notes/research/balloons/uneven-99.md`). The session's recommendation:
+   **keep today's 60 Hz timer**. 30 Hz saves 11 W but is coarser and no
+   evener. The unevenness figures rest on one clean run per option: the
+   compositor degraded during the second block (cured, see the log).
+   Answer: keep, 30 Hz, or the compositor flight (smooth, +27 W, text
+   slower).
+4. **powwow** in the comparison (M54, r17): the fastest client measured:
+   **1.7 / 1.9 ms** for text on its own and 1.1 / 1.3 after a typed command
+   on `performance` (tt++ 6.2 / 10.8, Firefox with instant paint 6.1 / 7.0
+   in the same series). It has no tick and writes each reply at once. A
+   loaded powwow reads the same (about 1 ms later for a typed reply on
+   `balanced`). It is a row in the report's main chart.
+5. **The report** (`/latency.html`) and **About → Response time** (r19).
+   About is now five sentences, no chart (`img/99-about.png`). The report
+   (`img/99-report-top.png`, `-phone`, `-moving`, `-tip`): the main chart
+   first with the powwow row, a section "Text while things move", the start
+   page's watts, and **a second Firefox tip** (M52, r18): without instant
+   paint, `gfx.vsync.compositor.unobserve-count` = 0 brought text 3.7–5.8 ms
+   sooner under a night or cloudy sky and about 4 ms (2–7) with a pulsing
+   timer, nothing on a still page or with balloons, no extra power. Try it
+   in your default Firefox if you like (about:config, restart). Publish or
+   not: your call, after reading.
+
+**Proposals, not built:**
+
+- **Stepped balloons in default Firefox and Chromium** (M53 B): only after
+  your choice in point 3. Expected Chromium 30 → about 20–25 ms while one
+  flies.
+- **The Statistics pane's slide-ins** (M53 C): by mechanism they hold the
+  text after each kill; not measured. A bench state first; any fix changes
+  the look.
+- **The start page's last 3.5–4.6 W** under instant paint: a Gecko profile
+  would show where they go.
+- **Shooting stars wait for a lull** (stage 98): unchanged.
+
+Feedback wanted: the eye check (1), the balloon choice (3), the report and
+About (5), publishing.
 
 ## Feedback
