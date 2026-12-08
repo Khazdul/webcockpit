@@ -1,7 +1,8 @@
 # 0200 — The Statistics slide-ins stepped in Blink
 
-- Status: Proposed (stage 100, M55; the final series M55b and the code
-  review r21 pending). Branch `feat/100-stats-step`.
+- Status: Proposed (stage 100, M55; the final series M55b pending; the
+  code review r21, `notes/research/latency/review/r21-code-stats-step.md`:
+  PASS with notes, F1–F9 applied). Branch `feat/100-stats-step`.
 - Figures: stage 100 M55 (`docs/stages/100-the-last-latency-pass.md`,
   one build `s100/dist-t100` = `trial/100` a605bd4a with the trial flags
   `st-slide:off` / `st-slide:step` as arms, two runs a side), read with
@@ -27,8 +28,9 @@ group bars before ADR 0198. They send no `animationstart` /
 `transitionrun`, so the quiet page never saw them.
 
 M55 made them a bench state: each send carries a kill 530 ms before the
-reply, so the pane's update and both slides start 26–48 ms before the
-text (91–97 % of sends inside a slide). Text median, mean of two run
+reply, so the pane's update and both slides start 28–41 ms before the
+text (run medians; p10–p90 23–51, r20 F1; 91–97 % of sends inside a
+slide). Text median, mean of two run
 medians (min–max), ms:
 
 | client | none (slides on the browser's clock) | off (no slides) | step (20 Hz) | step − none |
@@ -50,8 +52,12 @@ client CPU level (r20 F6), its slowest tenth −17.7 ms.
    on and finishes it at its end, as ADR 0198 point 1 does for the
    others. One already taken, cancelled or finished is left alone; on a
    hidden page a finite one is finished at once. Without a quiet page
-   (unit tests, the log player) the animation is left as it is.
-   `adopts()` counts each one taken, for the bench's verify (r20 F7.3).
+   (unit tests, the exported HTML replay) the animation is left as it is.
+   `adopts()` counts each one taken, for the bench's verify (r20 F7.3),
+   as well as the adopt passes for the CSS animations (one per batch); a
+   finite one finished at once on a hidden page is not counted (r21 F9).
+   The `stats` bench state runs no pulse or fills, so there the count is
+   the slides alone.
 2. **The Statistics pane's two slide-ins go through `slide()`**
    (`stats-pane.ts`), which hands them to `quietStep` **in Blink only**.
    In Chromium a slide is 4–5 pictures over 200 ms (20 Hz), within the
@@ -62,8 +68,15 @@ client CPU level (r20 F6), its slowest tenth −17.7 ms.
    first (`navigator.userAgentData.brands` names 'Chromium': Chrome,
    Edge, Opera, Brave, Vivaldi, Samsung Internet; only in a secure
    context), else the agent string (`Chrome/<n>` or `Chromium/<n>`, and
-   none of `CriOS/`, `EdgiOS/`, `FxiOS/`, `OPiOS/`). Tested on real agent
-   strings. `!Gecko` (`glassBlurCheap`, Env.cpu) was not reused: it is
+   none of `CriOS/`, `EdgiOS/`, `FxiOS/`, `OPiOS/`: only a guard, as
+   today's iOS agents do not say `Chrome/`, r21 F7). Tested on real agent
+   strings. **Known false positives, accepted** (r21 F7): on the
+   agent-string path only, legacy EdgeHTML (`Chrome/70 … Edge/18`, end of
+   life 2021), and a Firefox or Safari whose agent string is overridden to
+   Chrome's (an extension, `general.useragent.override`, Safari's Develop
+   menu). Firefox and Safari have no `userAgentData` in any context, so
+   such a spoof is stepped even over https. It is rare and costs at most
+   the `frame_rate` 0 regression below; no feature check is added. `!Gecko` (`glassBlurCheap`, Env.cpu) was not reused: it is
    true for WebKit too.
 
 ### The exception to ADR 0198
@@ -91,9 +104,11 @@ slide-ins are the first stepped animation that Gecko does not step:
 
 ## Consequences
 
-- **Chromium:** a reply during a kill's slides is shown about 14 ms
-  sooner (28 → 14.5 ms, M55). A kill's own text is never affected; only
-  text in the 200 ms after the kill. The slides move in 20 Hz steps.
+- **Chromium:** a reply is shown about 14 ms sooner (28.3 → 14.4, M55)
+  when its text arrives in the 200 ms of the slides, half a second after
+  the death line, with Statistics shown (it is not shown by default). It
+  is not an average over play. A kill's own text is never affected. The
+  slides move in 20 Hz steps.
 - **Gecko and WebKit: no change** (the same code path as before; `adopts()`
   stays 0 there for the slides).
 - **The steps run on the main thread** (ADR 0198's consequence): a long
@@ -104,7 +119,7 @@ slide-ins are the first stepped animation that Gecko does not step:
   ends 150–200 ms after it began (from rest the grid starts at the take,
   so exactly 200).
 - **One module-level quiet page** (`quietStep` reaches the last one
-  started and not destroyed): the app starts one (`main.ts`); a second
+  started, until it is destroyed; it does not fall back to an older one): the app starts one (`main.ts`); a second
   one would take the slides from the first.
 - **Engine tests in the code:** `isBlink` joins `glassBlurCheap`
   (Gecko), `textGridOf` (ADR 0050) and `browserFamily` (the cloud's
@@ -114,6 +129,10 @@ slide-ins are the first stepped animation that Gecko does not step:
   Chromium feat and 0 on main and on every Gecko run) decides
   acceptance.
 - Reverting is the revert of this ADR's commits.
+
+## Measurements
+
+Final series M55b (stage 100): see the stage file.
 
 ## Alternatives rejected
 
