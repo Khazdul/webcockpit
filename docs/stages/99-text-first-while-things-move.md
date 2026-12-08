@@ -1174,6 +1174,104 @@ took it to the timer (main's spin would read over a million). Watts in
 M48b's feat range (13.0 day, 14.9 night on `balanced`; night's second
 run 15.8). **The M48b figures stand for the merged code.**
 
+### M52, 2026-12-08: a settings tip for default Firefox (goal 3, below 20 ms)
+
+**Question.** Is `gfx.vsync.compositor.unobserve-count` = 0 (M50 fix 2,
+M53 proposal A) a tip for players on default Firefox, beside
+`layout.frame_rate` 0? The page cannot set it (a startup pref).
+
+**Set-up.** One build, `dist-f99` (bench/99-feat a5f18fea: stepping in
+every browser, = main after ADR 0198); the arm is the pref in the
+profile's `user.js` (A default 10, B 0). ABBA by arm (a-r1 b-r1 b-r2 a-r2),
+shuffled within each block, `balanced` (checked, never changed), port
+5509, no recorder, Firefox 161.0.1. Mains (`Full` in every state line),
+`LockedHint=no`, Hyprland idle on ws 9 0.1–0.2 % before and after every
+block. Machine time 04:39–06:18 (98 min). Prediction `s99/notes-m52.txt`
+(02:38, before the first run). 48 runs: default Firefox still 4 a side,
+pulse 6, group 4, night 3, cloudy 3 (night and cloudy 2+1 / 1+2 crossed
+between blocks; M41's sky states, `wx-sky:quiet`, the page path),
+balloons (`bal:10`, M47) 2; Firefox `frame_rate` 0 still and pulse 1 a
+side (sanity). Each run 80 unprompted sends + 60 s at rest (package W,
+client CPU); text by time, rule W. Tools (main 195e86d4): `run-m52.sh`,
+`series-99-m52.sh`, `reduce-m52.mjs`; dumps `s99/m52-*`, reduction
+`s99/m52-reduced.txt`. **Checks:** every run's `user.js` was copied while
+the browser started (`<dump>.prefs`, 48 of 48) and holds exactly its
+arm's prefs; every run 'timer' with 0 tests, the pulse paused:8, the
+fills paused, the weather on in the sky and balloon states, 12 balloons
+flown a balloon run; no INVALID but the pulse's known "fewer than four
+stones". One rest reading lost: `m52-b-r1` B balloons read package
+−4357 W at rest (the energy counter wrapped; cores 5.56 W, as its sends
+phase); its rest W is left out (its sends phase 11.30 W against A's
+11.03–14.18).
+
+**Result** (default Firefox unless said; W and CPU at rest; text: the
+runs' medians min–max (spread) mean / slow tenth mean; B − A of the
+means, r9):
+
+| state | A: pref default | B: unobserve-count 0 | B − A |
+|---|---|---|---|
+| still (4) | 2.02–2.15 W, 1 %; 11.7–11.9 (0.2) 11.8 / 14.8 | 1.92–2.26 W, 1 %; 11.8–12.4 (0.6) 12.1 / 15.0 | +0.3 / +0.2, level; W −0.03 |
+| pulse (6) | 4.00–4.21 W, 31–32 %; 21.0–27.2 (6.2) 24.6 / 35.5 | 4.03–4.30 W, 30–32 %; 18.0–22.9 (4.9) **20.5** / 31.6 | **−4.1** / −3.8, level by r9 (spreads 6.2, 4.9); W +0.03, CPU −0.4 |
+| group (4) | 4.31–4.53 W, 38–39 %; 25.9–26.7 (0.8) 26.3 / 35.0 | 4.48–4.67 W, 38–39 %; 21.3–25.3 (4.0) 23.9 / 33.9 | −2.5 / −1.1, level by r9 (B's spread 4.0); W +0.16 |
+| night (3) | 6.56–6.82 W, 34–35 %; 19.6–21.1 (1.5) 20.5 / 29.3 | 6.55–6.84 W, 34–35 %; 13.9–15.5 (1.7) **14.7** / 27.0 | **−5.8** / −2.3, **different**; W −0.02 |
+| cloudy (3) | 6.92–7.90 W, 40–41 %; 19.4–20.1 (0.7) 19.8 / 28.8 | 7.10–7.22 W, 41 %; 14.9–17.7 (2.8) **16.1** / 26.9 | **−3.7** / −1.9, **different**; W −0.10 |
+| balloons (2) | 11.11–11.22 W, 117 %; 28.2–28.8 (0.6) 28.5 / 35.6 | 11.20 W (1 run), 115 %; 27.9–30.1 (2.2) 29.0 / 36.5 | +0.5 / +0.9, level |
+| `frame_rate` 0 still (1) | 2.46 W, 2 %; 11.9 / 13.8 | 2.45 W, 3 %; 12.4 / 14.3 | +0.5 / +0.5, level (one run a side) |
+| `frame_rate` 0 pulse (1) | 4.31 W, 28 %; 12.2 / 14.9 | 4.26 W, 28 %; 12.0 / 14.6 | −0.2 / −0.3, level |
+
+**The pulse.** The run medians spread more than in M50 or M51 (A
+21.0–27.2, B 18.0–22.9; M51's feat 23.3–25.9), so the −4.1 ms reads level
+by r9 although the two sides barely overlap: three of B's six runs are
+below A's lowest, three of A's above B's highest (rank sum: Mann–Whitney
+U = 4.5, n = 6 + 6, two-sided p ≈ 0.03). M50's two B runs (17.1, 17.1)
+were the low end of what B gives; the gain is about half M50's −8 to −9.
+The group fills (−2.5, B's spread 4.0) behave the same way, less
+strongly. Slow tenths are lower in every moving state but the balloons
+(−1.1 to −3.8).
+
+**Prediction (02:38) against the result.** Held: still, balloons and
+`frame_rate` 0 level; night −5.8 (predicted −5 to −8, B 14.7 within
+13–15); cloudy −3.7 (−3 to −6); no watts or CPU (largest +0.16 W, group).
+Missed: pulse −4.1 (predicted −7 to −9, B 20.5 against 16–18) and group
+−2.5 (predicted at least −4).
+
+**Verdict by the rules (stage 97, r9).**
+- Faster text: night −5.8 and cloudy −3.7 ms, beyond both sides'
+  spreads; pulse −4.1 and group −2.5 by the means, level by r9.
+- No median 1 ms or more worse: the largest rise is +0.5 (balloons,
+  level; `frame_rate` 0 still, one run a side). Pass.
+- No state over +3 W or one core: the largest rise is +0.16 W and
+  +0.5 points of a core. Pass. M50's open watts question (+0–0.4 W) is
+  answered: nothing measurable at rest in any state.
+- **Recommend it as a second Firefox tip** in the report and About, after
+  `layout.frame_rate` 0, for players who keep the installed refresh: it
+  takes 4–6 ms off text that arrives while the sky shows night or clouds
+  or a timer pulses, costs nothing measurable on a still page or in
+  watts, and does nothing for the balloons or under instant paint
+  (harmless there). Not a different result for the pulse by r9: say
+  "about 4 ms" for it, not M50's 8. Into the report only after the
+  method reviewer.
+
+**Suggested wording (About, under the Firefox tip):** "If you keep
+Firefox's normal refresh, a second setting helps while something on the
+page moves (a night or cloudy sky, a pulsing timer): in about:config set
+`gfx.vsync.compositor.unobserve-count` to 0 and restart Firefox. Text
+then comes about 4–6 ms sooner in those moments; nothing changes on a
+still page, and we measured no extra power. It applies to every site in
+that Firefox; easy to undo. With `layout.frame_rate` 0 it is not needed."
+
+**For the method reviewer:**
+1. Pulse and group spreads (6.2, 4.0) are larger than M51's; is the
+   rank-sum reading fair beside r9, and should the tip say "about 4 ms"
+   or only name the sky?
+2. One build, the arm is a startup pref: the `.prefs` copies prove
+   what `user.js` held, not that Firefox read it (M50's profile showed it
+   read as written for 1; the B night, cloudy and pulse figures fit the
+   mechanism).
+3. The lost rest reading (`m52-b-r1` B balloons, a wrapped counter).
+4. Night and cloudy 3 a side, balloons 2: below r8's six; night and
+   cloudy are different by r9 even so.
+
 ## Test guide (owner)
 
 ## Feedback
