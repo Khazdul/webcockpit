@@ -401,3 +401,20 @@ two read 4.06 and 4.07). The bench's kill rate is far above play's. A proposal f
 Statistics list's scrollbar while it follows new kills (as the other panes
 hide theirs), trading ≈ 2 ms on text that arrives just after a kill for
 the watts under instant paint.
+
+### Cleanup, 2026-12-08 17:10
+
+Reviewed first: every stage 100 worktree clean (no untracked files beside
+the `node_modules` link). The bench tools on the trial and bench branches
+moved to `main` first (7ff9bd6f: the M55–M58 runners, series and
+reducers; `commit-bench.mjs` with both forks' options, M56's `WC_POSITION`
+/ `WC_FOG` / `WC_HP_FIGHT` and M55b/M58's `WC_KILL_PROBE` / `WC_KILL_WARM`,
+`node --check` clean). Every unmerged tip kept as a local tag (not
+pushed), since this file cites their hashes: `archive/trial-100`,
+`archive/trial-100s`, `archive/bench-100-main`, `archive/bench-100-feat`,
+`archive/bench-100-vmain`, `archive/bench-100-vfeat`,
+`archive/bench-100-m57`. Removed (worktree and branch): those seven, and
+the merged `feat/100-stats-step` and `feat/100-rest-vignette`. The
+runners name the old worktree paths; check out the tag to rerun one.
+Stage 99's branches stay as stage 99 left them. `feat/100-report` goes
+after its merge.
