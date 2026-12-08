@@ -513,4 +513,66 @@ describe('a pane\'s own Web Animation handed over (quietStep, take)', () => {
     quietStep(s2.a);
     expect(s2.a.playState).toBe('running');
   });
+
+  it('taken mid-grid: the first step moves it by the whole step, so it finishes one step early (150–200 ms)', () => {
+    page = startQuietPage(window);
+    const p = pulse();
+    advance(10);
+    const t0 = now;
+    const s = slide();
+    quietStep(s.a);
+    expect(time(s.a)).toBe(0);
+    advance(timers[0]!.at - now);
+    expect(now - t0).toBe(40);
+    expect(Math.round(time(s.a))).toBe(50);
+    advance(t0 + 190 - now);
+    expect(s.a.playState).toBe('finished');
+    expect(page.stepped()).toBe(1);
+    expect(p.a.playState).toBe('paused');
+  });
+
+  it('cancelled or finished by the pane while stepped: dropped at the next step; the timer stops when none is left', () => {
+    page = startQuietPage(window);
+    const s1 = slide();
+    const s2 = slide();
+    quietStep(s1.a);
+    quietStep(s2.a);
+    expect(page.stepped()).toBe(2);
+    quiet(s1.a).cancel();
+    advance(QUIET_STEP_MS);
+    expect(page.stepped()).toBe(1);
+    expect(s1.a.playState).toBe('idle');
+    s2.a.finish();
+    advance(QUIET_STEP_MS);
+    expect(page.stepped()).toBe(0);
+    expect(s2.a.playState).toBe('finished');
+    expect(timers).toHaveLength(0);
+  });
+
+  it('one already finished or cancelled is not taken (no adopt counted, no timer)', () => {
+    page = startQuietPage(window);
+    const s1 = slide();
+    s1.a.finish();
+    const s2 = slide();
+    quiet(s2.a).cancel();
+    quietStep(s1.a);
+    quietStep(s2.a);
+    expect(page.adopts()).toBe(0);
+    expect(page.stepped()).toBe(0);
+    expect(timers).toHaveLength(0);
+    expect(s1.a.playState).toBe('finished');
+    expect(s2.a.playState).toBe('idle');
+  });
+
+  it('destroy while a taken slide is paused: it runs again on the browser\'s clock', () => {
+    page = startQuietPage(window);
+    const s = slide();
+    quietStep(s.a);
+    advance(QUIET_STEP_MS);
+    expect(s.a.playState).toBe('paused');
+    page.destroy();
+    expect(s.a.playState).toBe('running');
+    expect(Math.round(time(s.a))).toBe(50);
+    expect(timers).toHaveLength(0);
+  });
 });

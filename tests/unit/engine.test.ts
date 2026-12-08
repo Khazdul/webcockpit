@@ -47,4 +47,8 @@ describe('isBlink', () => {
     expect(isBlink(null)).toBe(false);
     expect(isBlink({})).toBe(false);
   });
+
+  it('known false positives of the agent string, accepted (ADR 0200, r21 F7): legacy EdgeHTML', () => {
+    expect(isBlink({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/70.0.3538.102 Safari/537.36 Edge/18.19045' })).toBe(true);
+  });
 });
