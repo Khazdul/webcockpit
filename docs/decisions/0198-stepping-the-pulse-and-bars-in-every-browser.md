@@ -6,7 +6,7 @@
   and the method review r15
   (`notes/research/latency/review/r15-method-m51.md`: PASS with notes).
   Amended by ADR 0200 (stage 100: the Statistics slide-ins, stepped in
-  Blink only; proposed).
+  Blink only).
 - Revised after the code review r13
   (`notes/research/latency/review/r13-code-step-all.md`: PASS with notes):
   no scan at the start (F3), the dead `gaps` dropped (F5), F6 and F7

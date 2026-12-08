@@ -1,6 +1,8 @@
 # 0200 — The Statistics slide-ins stepped in Blink
 
-- Status: Proposed (stage 100, M55; the final series M55b pending; the
+- Status: Accepted (2026-12-08), stage 100 goal 1, after the final series
+  M55b and the method review r23
+  (`notes/research/latency/review/r23-method-m55b.md`: PASS with notes); the
   code review r21, `notes/research/latency/review/r21-code-stats-step.md`:
   PASS with notes, F1–F9 applied). Branch `feat/100-stats-step`.
 - Figures: stage 100 M55 (`docs/stages/100-the-last-latency-pass.md`,
@@ -104,7 +106,7 @@ slide-ins are the first stepped animation that Gecko does not step:
 
 ## Consequences
 
-- **Chromium:** a reply is shown about 14 ms sooner (28.3 → 14.4, M55)
+- **Chromium:** a reply is shown about 14 ms sooner (29.2 → 15.2, M55b)
   when its text arrives in the 200 ms of the slides, half a second after
   the death line, with Statistics shown (it is not shown by default). It
   is not an average over play. A kill's own text is never affected. The
@@ -132,7 +134,18 @@ slide-ins are the first stepped animation that Gecko does not step:
 
 ## Measurements
 
-Final series M55b (stage 100): see the stage file.
+Final series M55b (stage 100, `docs/stages/100-the-last-latency-pass.md`):
+two builds that differ only by this change (`s100/dist-m100` =
+`bench/100-main` 2e94c0f6, `s100/dist-f100` = `bench/100-feat` 2a8802a7;
+identical patch-ids for the tool commits), ABBA by build, `balanced`.
+During the slides Chromium's text went from 29.2 to 15.2 ms (four runs a
+side; −14.1, different by r9; the slowest tenth 47.4 → 34.8, −12.6; watts
+and CPU level); Chromium's still page level (14.0 → 14.3). In Gecko the
+slides stay on the browser's clock (`adopts()` 0 and the probe's slides
+running in every feat run): the same slide path as main, the quiet page
+took none; the text level (default Firefox 33.6 → 33.5, `frame_rate` 0
+8.7 → 9.1 ms, two runs a side, the verdict resting on the code path
+rather than on the medians; r23).
 
 ## Alternatives rejected
 
