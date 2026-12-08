@@ -262,17 +262,26 @@ describe('WeatherEngine frame rate', () => {
     expect(sky.backs.at(-1)).toBe(h.back);
   });
 
-  it('gives a module at FPS_STILL its real time step, 1/3 s, not DT_MAX (review r24 F2)', () => {
+  it('gives a module at FPS_STILL its real time step only when it asks (realStep); the others keep DT_MAX (ADR 0201, r24 F2)', () => {
     const sky = mod('sky', FPS_STILL);
-    const h = harness([sky]);
-    h.run(2000);
-    const n0 = sky.dts.length;
-    h.run(6000);
-    const dts = sky.dts.slice(n0);
-    const sum = dts.reduce((a, b) => a + b, 0);
-    expect(Math.min(...dts)).toBeGreaterThan(0.3);
-    // its clock keeps the wall's: 6 s of frames advance it 6 s (± one frame), not 4.5
-    expect(Math.abs(sum - 6)).toBeLessThan(1 / FPS_STILL + 0.01);
+    const real = { ...mod('real', FPS_STILL), realStep: true };
+    const dts: number[] = [];
+    const f = real.frame;
+    real.frame = (env, dt) => (dts.push(dt), f(env, dt));
+    for (const [m, steps, wall] of [
+      [sky, sky.dts, 4.5],
+      [real, dts, 6],
+    ] as const) {
+      const h = harness([m]);
+      h.run(2000);
+      const n0 = steps.length;
+      h.run(6000);
+      const got = steps.slice(n0), sum = got.reduce((a, b) => a + b, 0);
+      if (m === sky) expect(Math.max(...got)).toBe(0.25);
+      else expect(Math.min(...got)).toBeGreaterThan(0.3);
+      // 6 s of 3 Hz frames: the clamped module's clock gains 4.5 s, the opted-in one's 6 s (± one frame)
+      expect(Math.abs(sum - wall)).toBeLessThan(1 / FPS_STILL + 0.01);
+    }
   });
 
   it('the resting vignette in Gecko at FPS_STILL keeps its 5.5 s breath: its clock runs at real time (ADR 0201, r24 F2)', () => {
