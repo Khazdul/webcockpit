@@ -79,13 +79,17 @@ describe('aboutSections', () => {
 
   it('Response time is a few sentences without a chart (stage 99): the report has the chart', () => {
     const speed = secs.find((s) => s.id === 'speed')!.blocks;
-    expect(speed.map((b) => ('figure' in b ? 'figure' : 'p' in b ? 'p' : 'kv'))).toEqual(['p', 'p']);
+    expect(speed.map((b) => ('figure' in b ? 'figure' : 'p' in b ? 'p' : 'kv'))).toEqual(['p']);
     const text = speed.map((b) => ('p' in b ? b.p : '')).join(' ');
     // What the owner asked it to say: on a par with tt++ and Mudlet with instant paint; the cost without it in screen
     // pictures, for Firefox as installed and Chromium; the settings that help; the report.
     expect(text).toMatch(/Firefox with instant paint is on a par with tt\+\+(,| and) .*Mudlet/);
-    expect(text).toMatch(/Firefox as installed .* screen picture/);
-    expect(text).toMatch(/Chromium .* screen picture/);
+    expect(text).toMatch(/screen picture in Firefox as installed/);
+    expect(text).toMatch(/screen picture in Chromium/);
+    // A few concentrated sentences (the owner): at most six.
+    expect(text.match(/[.!?](?= |$)/g)!.length).toBeLessThanOrEqual(6);
+    // The tip for Firefox as installed (M52, r18): 0, on our laptop.
+    expect(text).toMatch(/gfx\.vsync\.compositor\.unobserve-count to 0 .*on our laptop/);
     expect(text).toMatch(/layout\.frame_rate to 0/);
     expect(text).toMatch(/powerprofilesctl set performance/);
     expect(text).toMatch(/latency\.html$/);
@@ -156,7 +160,7 @@ describe('aboutTokens', () => {
     const speed = aboutSections(ABOUT_TEXT).find((s) => s.id === 'speed')!;
     const tokens = speed.blocks.flatMap((b) => ('p' in b ? aboutTokens(b.p) : 'kv' in b ? b.kv.flatMap(([, v]) => aboutTokens(v)) : []));
     expect(tokens.filter((t) => 'link' in t)).toEqual([{ link: 'latency.html', href: '/latency.html' }]);
-    expect(tokens.flatMap((t) => ('cmd' in t ? [t.cmd] : []))).toEqual(['about:config', 'layout.frame_rate', 'powerprofilesctl set performance']);
+    expect(tokens.flatMap((t) => ('cmd' in t ? [t.cmd] : []))).toEqual(['about:config', 'layout.frame_rate', 'powerprofilesctl set performance', 'gfx.vsync.compositor.unobserve-count']);
     expect(aboutTokens('See mume.org.')).toEqual([{ text: 'See ' }, { link: 'mume.org', href: 'https://mume.org' }, { text: '.' }]);
   });
 });
@@ -284,6 +288,7 @@ describe('About: the leaf', () => {
       'about:config',
       'layout.frame_rate',
       'powerprofilesctl set performance',
+      'gfx.vsync.compositor.unobserve-count',
       '#help',
       '?safe',
     ]);

@@ -263,14 +263,77 @@
    "what": "M54's runs, 03:45-04:24 (stage 99 trial log)"
   },
   "tip.unobserve": {
-   "v": null,
-   "what": "stage 99 M52: does gfx.vsync.compositor.unobserve-count = 0 pass as a settings tip for Firefox as installed (final series, review)? true -> the report's 'What you can do' and About name it, with m52.ff.text; false -> nothing is said",
-   "pending": "M52 and its review"
+   "v": true,
+   "what": "M52 passed review r18 (PASS with notes): the setting is a tip for Firefox as installed, worded as r18 allows (N1-N4)"
   },
-  "m52.ff.text": {
-   "v": null,
-   "what": "M52, Firefox as installed with unobserve-count 0, text on its own while a spell timer pulses or bars slide, median ms [low, high], balanced (only needed if tip.unobserve is true)",
-   "pending": "M52"
+  "m52.night": {
+   "v": [
+    20.5,
+    14.7
+   ],
+   "what": "text on its own under a night sky, without -> with; 3 runs a side, every run with below every run without; different by r9 (stage 99 M52, review r18: Firefox as installed, gfx.vsync.compositor.unobserve-count default 10 -> 0, balanced, rule W, mean of run medians, ms; Linux/Wayland, 60 Hz, Firefox 161.0.1)"
+  },
+  "m52.cloudy": {
+   "v": [
+    19.8,
+    16.1
+   ],
+   "what": "the same under a cloudy sky; 3 runs a side; different by r9 (stage 99 M52, review r18: Firefox as installed, gfx.vsync.compositor.unobserve-count default 10 -> 0, balanced, rule W, mean of run medians, ms; Linux/Wayland, 60 Hz, Firefox 161.0.1)"
+  },
+  "m52.pulse": {
+   "v": [
+    24.6,
+    20.5
+   ],
+   "what": "the same while a spell timer pulses (6 runs a side): -4.1, level by r9 (run spreads 6.2 and 4.9), block means and rank tests agree (r18 F1) (stage 99 M52, review r18: Firefox as installed, gfx.vsync.compositor.unobserve-count default 10 -> 0, balanced, rule W, mean of run medians, ms; Linux/Wayland, 60 Hz, Firefox 161.0.1)"
+  },
+  "m52.pulse.session": {
+   "v": [
+    2,
+    7
+   ],
+   "what": "the pulse's gain per session, ms (r18 F1: the B runs' vsync callbacks order their medians)"
+  },
+  "m52.pulse.spread": {
+   "v": [
+    4.9,
+    6.2
+   ],
+   "what": "the pulse's run spreads, with and without, ms (r18 F1)"
+  },
+  "m52.group": {
+   "v": 2,
+   "what": "group-mate's bars sliding: 26.3 -> 23.9 (-2.5), 'about 2 ms, not certain' (r18 F1) (stage 99 M52, review r18: Firefox as installed, gfx.vsync.compositor.unobserve-count default 10 -> 0, balanced, rule W, mean of run medians, ms; Linux/Wayland, 60 Hz, Firefox 161.0.1)"
+  },
+  "m52.still": {
+   "v": 0.3,
+   "what": "a still page: 11.8 -> 12.1, +0.3, level (r18 N2) (stage 99 M52, review r18: Firefox as installed, gfx.vsync.compositor.unobserve-count default 10 -> 0, balanced, rule W, mean of run medians, ms; Linux/Wayland, 60 Hz, Firefox 161.0.1)"
+  },
+  "m52.gain": {
+   "v": [
+    4,
+    6
+   ],
+   "what": "About's 'about 4-6 ms' for night, cloudy and the pulse on our laptop (night -5.8, pulse about -4, cloudy -3.7; r18 N3)"
+  },
+  "m52.restW": {
+   "v": 0.16,
+   "what": "largest rise of package W at rest in any state, W (r18 F5, N4); balloons +0.10 W with the corrected wrapped run (11.32 W, r18 F3)"
+  },
+  "m52.tenth": {
+   "v": [
+    1.1,
+    3.8
+   ],
+   "what": "the slow tenth lower in every moving state but the balloons, ms (r18 table)"
+  },
+  "bug.origin": {
+   "v": 1117870,
+   "what": "Mozilla bug that added the pref (2015, Firefox OS touch; r18 F5)"
+  },
+  "bug.power": {
+   "v": 1748270,
+   "what": "Mozilla bug proposing a much lower value to save power (2022, NEW; r18 F5)"
   }
  },
  "corrections": [

@@ -187,6 +187,15 @@ details.inline { margin-bottom: 1.2rem; border-bottom: 1px solid var(--rule); }
 </div>
 </details>
 
+<h3 id="unobserve">Firefox as installed: a second setting</h3>
+<p>If you keep Firefox as installed, a second setting shortens its wait for the screen while a night or cloudy sky or a pulsing spell timer moves: <code>gfx.vsync.compositor.unobserve-count</code> set to <code>0</code>, in <code>about:config</code> as above, then restart Firefox. It must be <code>0</code>: <code>1</code> changes nothing. With <a href="#instant">instant paint</a> it is not needed.</p>
+<ul>
+<li><strong>Under a night sky</strong> text on its own came <span data-ref="fact:m52.night:1">14.7</span> ms after it arrived, against <span data-ref="fact:m52.night:0">20.5</span> without the setting; <strong>under a cloudy sky</strong> <span data-ref="fact:m52.cloudy:1">16.1</span> against <span data-ref="fact:m52.cloudy:0">19.8</span>. Three runs a side; every run with the setting was faster than every run without.</li>
+<li><strong>While a spell timer pulses</strong> about <span data-ref="fact:m52.pulse:gain">4</span> ms sooner on average (<span data-ref="fact:m52.pulse:0">24.6</span> against <span data-ref="fact:m52.pulse:1">20.5</span>), from about <span data-ref="fact:m52.pulse.session">2 to 7</span> ms depending on the session. By our strict rule that is no difference we could measure, because the runs themselves spread by <span data-ref="fact:m52.pulse.spread">4.9 to 6.2</span> ms; the means of the blocks and the runs&#8217; ranks agree that it is sooner.</li>
+<li><strong>With a group-mate&#8217;s bars sliding</strong> about <span data-ref="fact:m52.group">2</span> ms sooner, but not certain. <strong>With balloons flying</strong> nothing. <strong>On a still page</strong> <span data-ref="fact:m52.still">0.3 ms later</span>, no difference we could measure.</li>
+<li>The slowest tenth was <span data-ref="fact:m52.tenth">1.1 to 3.8</span> ms lower in every moving state but the balloons. At rest the processor drew at most <span data-ref="fact:m52.restW">0.16</span> W more.</li>
+</ul>
+<p>Measured on the balanced profile on our laptop: Linux, Wayland, a <span data-ref="fact:hz">60</span> Hz screen, Firefox <span data-ref="fact:ver.firefox">161.0.1</span>. On a faster screen the wait it takes away is shorter; Windows and macOS were not measured. It applies to every site in that Firefox; to undo, reset the row and restart. Mozilla added the setting for the touch screens of Firefox OS (bug <span data-ref="fact:bug.origin">1117870</span>); an open Mozilla bug (<span data-ref="fact:bug.power">1748270</span>) proposes lowering it to save power.</p>
 <h3>Chromium, Chrome and Edge</h3>
 <p>We know no setting for Chromium that we can recommend. Its flag that lifts the frame limit lowered the typical reply in an earlier series but not the slowest tenth, and doubled the power. Chrome and Edge are built on Chromium; we did not measure them. If you can choose, Firefox with instant paint is the faster browser for MUME Cockpit.</p>
 

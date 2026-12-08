@@ -604,7 +604,11 @@ if (STEP_ALL) for (const k of ['m51.ffi.text', 'm51.ff.text', 'm51.cr.text', 'm5
 const MOVE = STEP_ALL ? { ffi: 'm51.ffi.text', ff: 'm51.ff.text', cr: 'm51.cr.text' } : { ffi: 'ffi.anim.text', ff: 'ff.anim.text', cr: 'chromium.anim.text' };
 // M52's slot: the tip for Firefox as installed, only if it passed its series and review (tip.unobserve true).
 const TIP = has('tip.unobserve') && F('tip.unobserve') === true;
-if (TIP && !has('m52.ff.text')) problems.push('tip.unobserve is true but "m52.ff.text" has no value (M52)');
+if (TIP) for (const k of ['m52.night', 'm52.cloudy', 'm52.pulse', 'm52.pulse.session', 'm52.pulse.spread', 'm52.group', 'm52.still', 'm52.gain', 'm52.restW', 'm52.tenth', 'bug.origin', 'bug.power']) if (!has(k)) problems.push(`tip.unobserve is true but "${k}" has no value (M52, r18)`);
+/** One end of a [without, with] fact: "20.5". */
+const factAt = (k, i) => span(`fact:${k}:${i}`, f1(F(k)[i]));
+// r18: night and cloudy must read sooner by r9 as stated (the fact's own words), the pulse about 4 on average.
+if (TIP) for (const k of ['m52.night', 'm52.cloudy', 'm52.pulse']) if (!(F(k)[0] - F(k)[1] >= 1)) problems.push(`the tip says ${k} is sooner with the setting: ${F(k)}`);
 const pairOf = (k) => { const v = F(k); return Array.isArray(v) ? v : [v, v]; };
 /** How much later a fact a is than b, ms [low, high]: the widest range the two ranges allow. */
 const laterBy = (a, b) => { const [a0, a1] = pairOf(a), [b0, b1] = pairOf(b); return [a0 - b1, a1 - b0]; };
@@ -862,8 +866,15 @@ ${answer}
 </div>
 </details>
 
-${TIP ? `<h3 id="unobserve">Firefox as installed: one more setting</h3>
-<p>If you keep Firefox as installed, one setting shortens its wait while something on the page moves: <code>gfx.vsync.compositor.unobserve-count</code> set to <code>0</code>, in <code>about:config</code> as above. Text on its own while a spell timer pulses or bars slide then took ${aboutFact('m52.ff.text')} ms, against ${aboutFact(MOVE.ff)} (on the balanced profile). It too applies to every site in that Firefox; undo it the same way. It does nothing for the reply to your own command: for that, ${INSTANT}.</p>
+${TIP ? `<h3 id="unobserve">Firefox as installed: a second setting</h3>
+<p>If you keep Firefox as installed, a second setting shortens its wait for the screen while a night or cloudy sky or a pulsing spell timer moves: <code>gfx.vsync.compositor.unobserve-count</code> set to <code>0</code>, in <code>about:config</code> as above, then restart Firefox. It must be <code>0</code>: <code>1</code> changes nothing. With <a href="#instant">${INSTANT}</a> it is not needed.</p>
+<ul>
+<li><strong>Under a night sky</strong> text on its own came ${factAt('m52.night', 1)} ms after it arrived, against ${factAt('m52.night', 0)} without the setting; <strong>under a cloudy sky</strong> ${factAt('m52.cloudy', 1)} against ${factAt('m52.cloudy', 0)}. Three runs a side; every run with the setting was faster than every run without.</li>
+<li><strong>While a spell timer pulses</strong> about ${span('fact:m52.pulse:gain', `${Math.round(F('m52.pulse')[0] - F('m52.pulse')[1])}`)} ms sooner on average (${factAt('m52.pulse', 0)} against ${factAt('m52.pulse', 1)}), from about ${fact('m52.pulse.session')} ms depending on the session. By our strict rule that is no difference we could measure, because the runs themselves spread by ${fact('m52.pulse.spread')} ms; the means of the blocks and the runs&#8217; ranks agree that it is sooner.</li>
+<li><strong>With a group-mate&#8217;s bars sliding</strong> about ${fact('m52.group')} ms sooner, but not certain. <strong>With balloons flying</strong> nothing. <strong>On a still page</strong> ${span('fact:m52.still', `${f1(F('m52.still'))} ms later`)}, no difference we could measure.</li>
+<li>The slowest tenth was ${fact('m52.tenth')} ms lower in every moving state but the balloons. At rest the processor drew at most ${fact('m52.restW')} W more.</li>
+</ul>
+<p>Measured on the balanced profile on our laptop: Linux, Wayland, a ${fact('hz')} Hz screen, Firefox ${fact('ver.firefox')}. On a faster screen the wait it takes away is shorter; Windows and macOS were not measured. It applies to every site in that Firefox; to undo, reset the row and restart. Mozilla added the setting for the touch screens of Firefox OS (bug ${fact('bug.origin')}); an open Mozilla bug (${fact('bug.power')}) proposes lowering it to save power.</p>
 ` : ''}<h3>Chromium, Chrome and Edge</h3>
 <p>We know no setting for Chromium that we can recommend. Its flag that lifts the frame limit lowered the typical reply in an earlier series but not the slowest tenth, and doubled the power. Chrome and Edge are built on Chromium; we did not measure them. If you can choose, Firefox with ${INSTANT} is the faster browser for ${PRODUCT}.</p>
 
@@ -961,12 +972,18 @@ if (costs.length < 2) problems.push('About: Firefox as installed or Chromium cos
 const EXAMPLES = ` (a pulsing spell timer, a group-mate's bars in a fight)`;
 let named = false;
 const costs2 = costs.map((c) => { if (!c.includes(EXAMPLES)) return c; if (named) return c.replace(EXAMPLES, ''); named = true; return c; });
-const pwClause = PW ? ` (powwow, which has no tick, is faster still: about ${r0('perf.pw.mm.u')} ms)` : '';
-const aboutTip = TIP ? ` For Firefox as installed, gfx.vsync.compositor.unobserve-count set to 0 in the same place helps while something moves.` : '';
+const pwClause = PW ? ` (powwow, which has no tick, is faster still)` : '';
+for (const sc of SC) if (PW) assume('About: powwow is faster still', `perf.pw.mm.${sc}`, `perf.ffi.off.${sc}`, ['ahead']);
+// The cost without instant paint, one range a browser: the reply to your own command and text while something
+// moves together, in screen pictures.
+const costRange = (w) => { const t = M(`perf.${w}.off.c`).median - M('perf.ffi.off.c').median, [m0, m1] = laterBy(MOVE[w], MOVE.ffi); return picWords([Math.min(t, m0), Math.max(t, m1)]); };
+const [ffCost, crCost] = [costRange('ff'), costRange('cr')];
+if (!ffCost || !crCost) problems.push('About: a browser costs less than a quarter of a screen picture: rewrite "without instant paint"');
+const aboutTip = TIP ? ` Without instant paint, setting gfx.vsync.compositor.unobserve-count to 0 brought text about ${F('m52.gain')[0]}–${F('m52.gain')[1]} ms sooner on our laptop under a night or cloudy sky or a pulsing spell timer (not with balloons).` : '';
 const ABOUT = `RESPONSE TIME
-On a laptop on its performance power profile, ${PRODUCT} in Firefox with instant paint is on a par with ${listWords(PAR.map(([, n]) => n))}: it shows the game's text about ${r0('perf.ffi.off.u')} ms after it reaches the computer, ${listWords(parWords)}${pwClause}. Without instant paint it costs more. ${costs2.join('. ')}. On a ${F('hz')} Hz screen a picture lasts about ${Math.round(F('refresh'))} ms.
-What helps: instant paint in Firefox (in about:config set layout.frame_rate to 0, then restart Firefox; it applies to every site in that Firefox and is easy to undo), and on a laptop the performance power profile (on Linux: powerprofilesctl set performance).${aboutTip} We know no setting for Chromium that we can recommend. Measured on one Linux laptop, the network left out. The report, with every figure and how we measured: latency.html
+On our Linux laptop on its performance power profile, ${PRODUCT} in Firefox with instant paint is on a par with ${listWords(PAR.map(([, n]) => n))}: about ${r0('perf.ffi.off.u')} ms from the game's text reaching the computer to the picture, ${listWords(parWords)}${pwClause}. Without instant paint the reply to your own command, and text while something on the page moves, come later: ${ffCost} in Firefox as installed, ${crCost.replace(/^about /, '')} in Chromium (a picture lasts about ${Math.round(F('refresh'))} ms on a ${F('hz')} Hz screen). What helps: instant paint (in about:config set layout.frame_rate to 0, then restart Firefox; it applies to every site) and, on a laptop, the performance power profile (powerprofilesctl set performance).${aboutTip} The report has every figure and how we measured: latency.html
 `;
+if ((ABOUT.split('\n')[1].match(/[.!?](?= |$)/g) ?? []).length > 6) problems.push('About: more than six sentences (the owner: a few concentrated sentences)');
 assume('About: every client is slower on balanced (instant paint)', 'bal.ffi.off.u', 'perf.ffi.off.u', ['behind']);
 
 // ---------------------------------------------------------------- checks and output

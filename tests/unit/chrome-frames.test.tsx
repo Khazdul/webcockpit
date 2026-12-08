@@ -106,6 +106,7 @@ describe('About text', () => {
       'about:config',
       'layout.frame_rate',
       'powerprofilesctl set performance',
+      'gfx.vsync.compositor.unobserve-count',
       '#help',
       '?safe',
     ]);
