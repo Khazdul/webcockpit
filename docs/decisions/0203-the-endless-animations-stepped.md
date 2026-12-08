@@ -119,7 +119,7 @@ change: at most 20.
   not measured (r31 F5). Package W, main → this change, under
   `layout.frame_rate` 0: import bar 54.9 → 6.1, account mark 46.9 → 9.6,
   key-capture dot 43.2 → 3.7, Spotlights reel 33.9 → 14.8, replay poster
-  33.9 → 6.2 (36.0 → 6.2), `#perf` 29.2 → 3.3; CPU 1.3–3.0 cores →
+  36.0 → 6.2, `#perf` 29.2 → 3.3; CPU 1.3–3.0 cores →
   0.05–0.8; every one different by r9; the cockpit control level (+0.2).
   The CSS loops moved 255–264 times a second on main, 19–21 here (paused);
   the reel's rAF ≈ 96 000/s → 25/s, `#perf`'s ≈ 190 000/s → 20/s. Default
