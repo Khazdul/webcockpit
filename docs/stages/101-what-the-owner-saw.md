@@ -103,7 +103,7 @@ on `main`; its trial and bench tips are the `archive/*-100*` tags.
 ## Tasks
 
 - [x] Session plan written in the trial log
-- [ ] Goal 1: the cloud flicker reproduced, measured frame by frame, cause found, fixed, pictures, review, merged
+- [~] Goal 1: the cloud flicker: four rounds, measured frame by frame (page and glass), reviewed (r30); not reproduced, nothing built
 - [x] Goal 2: the resting and sleeping vignette removed (ADR, tests that stun, blood and the heartbeat stay), short series, merged
 - [x] Goal 3: the six endless animations stepped (ADR, pictures, watts under `frame_rate` 0), merged
 - [~] Goal 4: `__wcQuiet` leftovers dropped (merged 5fa92b92); the balloons' power sentence
@@ -272,3 +272,72 @@ builds: an open finding, M62), the stepped account mark as free.
 **Merged** (cd717906: `src` = main + the measured change, differing only
 by goal 4's overlap in `quiet-page.ts`, checked by a diff of the diffs,
 r31 F11); ADR 0203 Accepted. Pictures: `img/101-step-*-{main,feat}.png`.
+
+### Goal 1, 2026-12-08 17:30–22:48: the cloud flicker, four rounds, not reproduced
+
+Write-up with every number: `notes/research/latency/clouds-101.md`; tools
+`cloud-*-101.*` and `xfade-101/` (on `main`); the trial hooks in `src` (a
+per-frame tap answered on a `BroadcastChannel`, a forced path) stay on
+`trial/101-clouds`. Measure: the mean luma (0–255; 1 = one 8-bit level)
+of a box over the clouds, frame to frame, from the page's own frames and
+from the screen (glass-cap, one fixed box, Hyprland's idle checked before
+and after, stage 99's cure after every recorded block: 0.0–1.4 %
+throughout).
+
+- **Round 1** (Playwright and system browsers, `vite` dev, full window,
+  clouds `~` day and night, rain, the game bench with GMCP, text and
+  map): Firefox's frame-to-frame change p95 0.02–0.08, max 0.16–0.57
+  levels, Chromium 0.00–0.08 / 0.01–0.56; no picture ever returns after
+  another; forcing Firefox between the page path and the placeholders
+  every 3 s moves the box ≤ 0.13. The largest steps (≈ 1 level, every
+  few seconds) are the sky cache's redraw, in both engines. Firefox's
+  picture is a constant ≈ 7 % darker than Chromium's on the glass, with
+  identical canvas content (colour handling); it holds its 15 Hz pictures
+  3, 4 or 5 refreshes (cadence, not brightness).
+- **Round 2** (the owner's Firefox profile copied, his WebCockpit
+  settings moved to the bench's origin: Hack 15 on black, four panes
+  docked right, every weather category, **page zoom 120 %: dpr 2.4**;
+  changing weather `~` → `'` → `"` → a strike → clear, the weather demo,
+  text and focus flipped every 2 s): steps > 3 levels only at the strike
+  and the body effects, in all three browsers.
+- **Round 3** (resting and sleeping, the condition stage 100's test guide
+  asked him to look at, on main and on `feat/101-no-vignette`; sitting
+  down, a cover change while resting, lying down, standing up): no step
+  > 3 that Chromium lacks; the 3, 12 and 15 Hz components ≤ 0.05 levels
+  in both engines; the breathing's 5.5 s at 0.2–1.0 levels in both (gone
+  on the no-vignette build). Picture: `img/101-clouds-rest-luma.png`.
+- **Review r30** (`review/r30-method-clouds.md`): the investigation not
+  adequate yet: the tap read the page canvas back 15 times a second,
+  which can move a Gecko canvas off its accelerated backend (F1); the
+  first cross-fade probe was headless, the software backend only (F2);
+  the strongest Gecko-only hypothesis in the code, the deck's `copy` at
+  `globalAlpha` 1 − k (a blink every 1.2 s if a backend blended it), had
+  not been tested where it could show.
+- **Round 4** (r30's brief): `about:support` per arm (WebRender on
+  OpenGL, Skia canvases; acceleration default "available", forced on,
+  off). The exact `drawDeck` sequence headed on a worker
+  `OffscreenCanvas`, a main-thread one and a page canvas: within
+  1.7 levels of the spec in every Firefox arm (Chromium 1.4), and **the
+  worker's OffscreenCanvas bit-identical whatever the acceleration**: the
+  deck is always drawn by Skia on the CPU in Gecko, so the hypothesis is
+  ruled out and r30's safe rewrite would remove no cause (not built).
+  The glass with no tap, the owner's profile, a box over open sky left
+  of his dock: p95 0.04 / max 0.33 in both Firefox modes, Chromium 0.01 /
+  0.04; the 1.2 s component 0.002–0.006 in all three. A sun turn with
+  clouds: Firefox darkens 0.2–0.3 for two pictures at the turn's start,
+  then rises 0.8 (one 8-bit level over the whole sky: the turn's
+  lower-resolution sky cache, seen sharp because Firefox's glass has no
+  blur); Chromium shows no step. Too small to be "clearly blinks".
+
+![Round 1: the cloud box on the glass, Firefox both modes and Chromium, day and night](img/101-clouds-glass-luma.png)
+![Round 1: consecutive glass frames of the cloud box](img/101-clouds-glass-strip.png)
+
+**Verdict.** Not reproduced in four rounds; no cause found in the code
+(r30 F7: nothing alternates between two pictures; the one Gecko-only
+operation that could depend on the frame before is ruled out). By stage
+97's rules ("when unsure: don't build; explain why"): **nothing built**.
+Not covered: a real MUME session (the game's own GMCP cadence, his
+character, the hour he saw it). What would settle it: his exact state
+(the game's time of day, whether a sunrise or sunset was on, the weather
+symbol, where on the screen, whether Chromium was looked at in the same
+state), or a short phone video; the tools are ready to run on that state.
