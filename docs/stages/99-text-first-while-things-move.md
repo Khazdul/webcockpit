@@ -1,6 +1,6 @@
 # Stage 99: text first while things move
 
-Status: Owner testing (2026-12-08). Follows stage 98
+Status: Done (2026-12-08). Follows stage 98
 (`98-loaded-clients-and-the-last-ideas.md`). Its method, tools, reviews
 (r8–r12), bench and stage 97's **decision rules** apply, except where the
 owner's answers below say otherwise.
@@ -1431,3 +1431,22 @@ Feedback wanted: the eye check (1), the balloon choice (3), the report and
 About (5), publishing.
 
 ## Feedback
+
+Owner, 2026-12-08:
+
+- **Balloons:** keep today's 60 Hz timer (ADR 0196). M49's other options
+  are closed.
+- **The steps in every browser:** no eye check of the group bars possible;
+  the working hypothesis is that they look fine (the pulsing spell bars
+  looked fine, and a bar's slide is less critical). ADR 0198 stays.
+- **About:** rewrite in the next session (stage 100): no "our laptop", no
+  Linux (those go in the report); a few sentences: with `layout.frame_rate`
+  0 Firefox is on a par with tt++/Mudlet, without it somewhat behind (in
+  practice the odds of waiting one more screen picture, 16.7 ms at 60 Hz;
+  every client measured has some such risk); how to get the best (Firefox
+  with the setting, else Chromium; the performance power profile); then a
+  Firefox heading and a Chromium heading. `unobserve-count` only in the
+  report.
+- **Next session:** the Statistics slide-ins, a search for anything else
+  that moves, a last review of the whole latency work.
+
