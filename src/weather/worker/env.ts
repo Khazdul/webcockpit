@@ -112,13 +112,6 @@ export interface Module {
    */
   scale?: number;
   /**
-   * At FPS_STILL or slower, the module is advanced by its real time step
-   * (up to the engine's DT_MAX_STILL, 0.5 s) instead of DT_MAX's 0.25 s,
-   * so its clock keeps the wall's at 3 Hz (ADR 0201, review r24 F2). Only
-   * the body module asks; every other module keeps the 0.25 s cap.
-   */
-  realStep?: boolean;
-  /**
    * The engine takes the left band (band.ts) out of what this module drew in
    * its cache, along the sky's curve (owner item 99). Only for a module that
    * always draws through its cache (`scale` below 1: fog); the others fade

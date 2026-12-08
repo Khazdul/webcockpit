@@ -90,8 +90,6 @@ export const MIX_KEYS = [
   'heavy',
   'snow',
   'fog',
-  'resting',
-  'sleeping',
   'down',
 ] as const;
 export type MixKey = (typeof MIX_KEYS)[number];
@@ -133,8 +131,7 @@ export function mixTargets(s: Readonly<WeatherState>, cats: Readonly<Categories>
   out.snow = p * (s.weather === '*' ? 1 : 0);
   out.fog = cats.fog ? (s.fog === '-' ? 0.5 : s.fog === '=' ? 1 : 0) : 0;
   const b = cats.body;
-  out.resting = b && s.position === 'resting' ? 1 : 0;
-  out.sleeping = b && s.position === 'sleeping' ? 1 : 0;
+  // resting and sleeping draw nothing (ADR 0202): only incapacitated and dying have a target
   out.down = !b ? 0 : s.position === 'dying' ? 1 : s.position === 'incapacitated' ? 0.6 : 0;
   return out;
 }

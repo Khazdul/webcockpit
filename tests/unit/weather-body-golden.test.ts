@@ -217,3 +217,27 @@ describe('the body module: stun, flash, blood and the heartbeat wash byte-identi
     });
   }
 });
+
+describe('resting and sleeping draw as standing (ADR 0202)', () => {
+  const still: Scenario = { steps: [[0, 'standing']], end: 12, dt: 1 / 3 };
+  for (const cpu of [true, false]) {
+    for (const p of ['resting', 'sleeping']) {
+      it(`${p}: the same log and rates as standing, alone and in every fight (cpu ${cpu})`, () => {
+        const reset = () => {
+          log = [];
+          ids = 0;
+        };
+        reset();
+        const stand = play(still, cpu);
+        reset();
+        expect(play(still, cpu, 1, { standing: p })).toEqual(stand);
+        expect(stand.rates).toBe('12x36');
+        for (const [name, sc] of Object.entries(SCENARIOS)) {
+          reset();
+          // the same fight with the character resting (or asleep) between its blows: the standing golden
+          expect(play(sc, cpu, 1, { standing: p }), name).toEqual(GOLDEN[`${name} | cpu ${cpu}`]);
+        }
+      });
+    }
+  }
+});

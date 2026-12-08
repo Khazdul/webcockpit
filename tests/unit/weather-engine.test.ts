@@ -262,49 +262,41 @@ describe('WeatherEngine frame rate', () => {
     expect(sky.backs.at(-1)).toBe(h.back);
   });
 
-  it('gives a module at FPS_STILL its real time step only when it asks (realStep); the others keep DT_MAX (ADR 0201, r24 F2)', () => {
-    const sky = mod('sky', FPS_STILL);
-    const real = { ...mod('real', FPS_STILL), realStep: true };
-    const dts: number[] = [];
-    const f = real.frame;
-    real.frame = (env, dt) => (dts.push(dt), f(env, dt));
-    for (const [m, steps, wall] of [
-      [sky, sky.dts, 4.5],
-      [real, dts, 6],
-    ] as const) {
-      const h = harness([m]);
-      h.run(2000);
-      const n0 = steps.length;
-      h.run(6000);
-      const got = steps.slice(n0), sum = got.reduce((a, b) => a + b, 0);
-      if (m === sky) expect(Math.max(...got)).toBe(0.25);
-      else expect(Math.min(...got)).toBeGreaterThan(0.3);
-      // 6 s of 3 Hz frames: the clamped module's clock gains 4.5 s, the opted-in one's 6 s (± one frame)
-      expect(Math.abs(sum - wall)).toBeLessThan(1 / FPS_STILL + 0.01);
-    }
-  });
-
-  it('the resting vignette in Gecko at FPS_STILL keeps its 5.5 s breath: its clock runs at real time (ADR 0201, r24 F2)', () => {
-    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0' });
-    try {
-      const body = bodyModule();
-      let clock = 0;
-      const frame = body.frame.bind(body);
-      body.frame = (env, dt, now) => {
-        clock += dt;
-        return frame(env, dt, now);
-      };
-      const h = harness([body]);
-      h.send({ t: 'state', s: { position: 'resting' }, instant: true } as MainToWorker);
-      // the mix eases in (MIX_TAU 0.9 s) and settles within REST_SETTLED
-      h.run(10000);
-      expect(body.fps!(h.engine['env'] as Env)).toBe(FPS_STILL);
-      const c0 = clock;
-      h.run(11000);
-      // two breaths (2 × 5.5 s) in 11 s of wall time; at DT_MAX's 0.25 a frame they took 14.7 s
-      expect(Math.abs(clock - c0 - 11)).toBeLessThan(1 / FPS_STILL + 0.01);
-    } finally {
-      vi.unstubAllGlobals();
+  it('resting and sleeping run as standing: the same rates, frames and steps, in Gecko and Blink (ADR 0202)', () => {
+    const watch = (position: string, gecko: boolean) => {
+      if (gecko) vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0' });
+      try {
+        // a settled day sky's still content beside the body, so the loop may crawl at FPS_STILL
+        const sky = mod('sky', FPS_STILL), body = bodyModule(), dts: number[] = [];
+        let drawn = 0;
+        const frame = body.frame.bind(body);
+        body.frame = (env, dt, now) => {
+          dts.push(dt);
+          const busy = frame(env, dt, now);
+          if (busy) drawn++;
+          return busy;
+        };
+        const h = harness([sky, body]);
+        h.run(1000);
+        h.send({ t: 'state', s: { position }, instant: false } as MainToWorker);
+        const rates: number[] = [];
+        for (let i = 0; i < 40; i++) {
+          h.run(250);
+          rates.push(h.engine['rate'] as number, h.engine['contentRate'] as number);
+        }
+        return { rates, frames: h.engine.stats().frames, sky: sky.frames, dts, drawn, env: !!(h.engine['env'] as Env).cpu };
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    };
+    for (const gecko of [true, false]) {
+      const stand = watch('standing', gecko);
+      expect(stand.env).toBe(gecko);
+      expect(stand.drawn).toBe(0);
+      // the loop crawls at FPS_STILL, the body's step clamped at DT_MAX as every module's
+      expect(stand.rates.slice(-8).every((r) => r === FPS_STILL)).toBe(true);
+      expect(Math.max(...stand.dts)).toBe(0.25);
+      for (const position of ['resting', 'sleeping']) expect(watch(position, gecko), `${position}, gecko ${gecko}`).toEqual(stand);
     }
   });
 

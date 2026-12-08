@@ -1,11 +1,12 @@
-// The body module's content rate (stage 100 M56, ADR 0201): the resting
-// vignette alone, settled, runs at FPS_STILL where the canvases draw on the
-// CPU (Gecko); everywhere else and in every other state it keeps its rate.
+// The body module's content rate. Resting and sleeping draw nothing and
+// answer as standing (ADR 0202, superseding ADR 0201's 3 Hz resting
+// vignette); a stun, fresh blood and the heartbeat wash ask FPS_FAST, dried
+// blood FPS_SLOW, in both env.cpu modes.
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { themeInfo } from '../../src/weather/palette';
-import { REST_SETTLED, bodyModule } from '../../src/weather/worker/body';
-import { type Env, FPS_FAST, FPS_SLOW, FPS_STILL } from '../../src/weather/worker/env';
+import { bodyModule } from '../../src/weather/worker/body';
+import { type Env, FPS_FAST, FPS_SLOW } from '../../src/weather/worker/env';
 
 /** A canvas whose context accepts every call. */
 class Cv {
@@ -39,7 +40,7 @@ afterEach(() => {
   (globalThis as Record<string, unknown>).OffscreenCanvas = saved;
 });
 
-type Mix = { resting: number; sleeping: number; down: number };
+type Mix = { down: number };
 
 function setup(position: string, mix: Mix, cpu: boolean) {
   const ctx = new Cv(800, 500).getContext();
@@ -71,59 +72,40 @@ function setup(position: string, mix: Mix, cpu: boolean) {
   return { m, env, run };
 }
 
-describe('the resting vignette at FPS_STILL in Gecko only (ADR 0201)', () => {
-  it('resting, settled, in Gecko (cpu): FPS_STILL', () => {
-    const { run } = setup('resting', { resting: 1, sleeping: 0, down: 0 }, true);
-    expect(run(4)).toBe(FPS_STILL);
-  });
+describe('the body module\'s rate: resting and sleeping as standing (ADR 0202)', () => {
+  for (const cpu of [true, false]) {
+    it(`standing, resting, sleeping: nothing drawn, FPS_SLOW (cpu ${cpu})`, () => {
+      for (const position of ['standing', 'resting', 'sleeping']) {
+        const { m, env, run } = setup(position, { down: 0 }, cpu);
+        expect(run(4), position).toBe(FPS_SLOW);
+        expect(m.frame(env, 1 / 3, 0), position).toBe(false);
+      }
+    });
 
-  it('resting, settled, in Blink (gpu): FPS_SLOW as before', () => {
-    const { run } = setup('resting', { resting: 1, sleeping: 0, down: 0 }, false);
-    expect(run(4)).toBe(FPS_SLOW);
-  });
+    it(`a stun while resting or sleeping: as while standing, FPS_FAST until the flash is over (cpu ${cpu})`, () => {
+      const seq = (position: string): number[] => {
+        const { m, env, run } = setup(position, { down: 0 }, cpu);
+        const out = [run(4)];
+        m.onEvent?.(env, 'position', { to: 'stunned' });
+        (env.settled as { position: string }).position = 'stunned';
+        out.push(run(1, 1 / 30));
+        (env.settled as { position: string }).position = position;
+        out.push(run(30, 1 / 30), run(30, 1 / 3));
+        return out;
+      };
+      const stand = seq('standing');
+      expect(stand).toEqual([FPS_SLOW, FPS_FAST, FPS_FAST, FPS_SLOW]);
+      expect(seq('resting')).toEqual(stand);
+      expect(seq('sleeping')).toEqual(stand);
+    });
 
-  it('sleeping: FPS_SLOW in Gecko too (≈ 4 levels a 3 Hz step)', () => {
-    const { run } = setup('sleeping', { resting: 0, sleeping: 1, down: 0 }, true);
-    expect(run(4)).toBe(FPS_SLOW);
-  });
-
-  it('while sitting down (the mix easing in) or still waking: FPS_SLOW until settled', () => {
-    const mix = { resting: 0.9, sleeping: 0, down: 0 };
-    const { run } = setup('resting', mix, true);
-    expect(run(2)).toBe(FPS_SLOW);
-    mix.resting = 1 - REST_SETTLED * 1.5;
-    expect(run()).toBe(FPS_SLOW);
-    mix.resting = 1 - REST_SETTLED * 0.5;
-    expect(run()).toBe(FPS_STILL);
-    // standing up: the value leaves 1
-    mix.resting = 0.97;
-    expect(run()).toBe(FPS_SLOW);
-    // waking to rest: the sleep still fading
-    mix.resting = 1;
-    mix.sleeping = 0.002;
-    expect(run()).toBe(FPS_SLOW);
-    mix.sleeping = 0;
-    expect(run()).toBe(FPS_STILL);
-  });
-
-  it('a stun while resting: FPS_FAST, and not FPS_STILL again until the flash is over', () => {
-    const { m, env, run } = setup('resting', { resting: 1, sleeping: 0, down: 0 }, true);
-    expect(run(4)).toBe(FPS_STILL);
-    m.onEvent?.(env, 'position', { to: 'stunned' });
-    expect(run(1, 1 / 30)).toBe(FPS_FAST);
-    // back to resting: the stun eases out and the flash ends within 3 s
-    (env.settled as { position: string }).position = 'resting';
-    expect(run(30, 1 / 30)).toBe(FPS_FAST);
-    expect(run(30, 1 / 3)).toBe(FPS_STILL);
-  });
-
-  it('blood or the heartbeat while resting: never FPS_STILL', () => {
-    const mix = { resting: 1, sleeping: 0, down: 0.6 };
-    const { env, run } = setup('incapacitated', mix, true);
-    expect(run(1, 1 / 30)).toBe(FPS_FAST);
-    // recovered to resting: the wash gone, the spatters drying
-    (env.settled as { position: string }).position = 'resting';
-    mix.down = 0;
-    expect(run(3, 1 / 3)).toBe(FPS_SLOW);
-  });
+    it(`blood and the heartbeat: FPS_FAST; recovered, the drying spatters FPS_SLOW (cpu ${cpu})`, () => {
+      const mix = { down: 0.6 };
+      const { env, run } = setup('incapacitated', mix, cpu);
+      expect(run(1, 1 / 30)).toBe(FPS_FAST);
+      (env.settled as { position: string }).position = 'resting';
+      mix.down = 0;
+      expect(run(3, 1 / 3)).toBe(FPS_SLOW);
+    });
+  }
 });

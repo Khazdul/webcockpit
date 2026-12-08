@@ -1,8 +1,7 @@
 // Body module (port of the v4 prototype, notes/research/weather-world/modules/body.js):
 // the character's position shown on the screen (front layer).
-//   sleeping       a gentle breathing darkening of the screen edges (the
-//                  floating "z z Z" are gone, the owner 2026-11-30)
-//   resting        a very faint, slow edge darkening
+//   resting and sleeping draw nothing (their breathing edge vignette went,
+//                  the owner 2026-12-08, ADR 0202; the "z z Z" on 2026-11-30)
 //   stunned        the impact hits the corners/edges: a cool and a warm corner
 //                  flare that jolt apart (damped shake) and a shaken dark edge
 //                  vignette; while stunned a slow, faint pulsing vignette
@@ -13,7 +12,7 @@
 // Sprites are built once at init/resize.
 
 import { adapt, type Rgb } from '../palette';
-import { type Cv, type Env, FPS_FAST, FPS_SLOW, FPS_STILL, type Module, TAU, clamp, ctx2d, ease, mkCanvas, sst } from './env';
+import { type Cv, type Env, FPS_FAST, FPS_SLOW, type Module, TAU, clamp, ctx2d, ease, mkCanvas, sst } from './env';
 
 interface Spatter {
   fresh: Cv;
@@ -100,23 +99,6 @@ function wash(rgb: Rgb): Cv {
   g.putImageData(img, 0, 0);
   return c;
 }
-/**
- * How close the resting mix value must be to 1 before the vignette may drop to
- * FPS_STILL (ADR 0201), so sitting down never steps (standing up: the value
- * falls away from 1 at once). The mix eases with MIX_TAU 0.9 s: a 1/3 s step
- * moves it by (1 − rest) · (1 − e^(−1/2.7)) = 0.31 · (1 − rest). The
- * vignette's alpha is rest · 0.1 · (≤ 1) over a picture whose corner alpha
- * is 248, so the ease adds at most 0.31 · 0.003 · 0.1 · 248 = 0.023 of an
- * 8-bit level to the breathing's 0.94 (vignette-steps-100.md): < 1.
- */
-export const REST_SETTLED = 0.003;
-/**
- * The sleeping mix value below which it no longer counts (waking to rest):
- * its part of the vignette (sleep · ≤ 0.38) moved by its ease (0.31 a step)
- * and its breathing (0.015 · sleep a step) adds at most 0.133 · 0.0005 · 248
- * = 0.016 of a level. With REST_SETTLED: 0.94 + 0.023 + 0.016 < 1.
- */
-export const SLEEP_GONE = 0.0005;
 /** The heartbeat wash's composite (washDeep, washHot, vigRed) before its one upscale: the vignette's size. */
 const WASH_W = 192, WASH_H = 120;
 
@@ -199,8 +181,6 @@ export function bodyModule(): Module {
   const S = {
     ready: false,
     t: 0,
-    sleep: 0,
-    rest: 0,
     stun: 0,
     down: 0,
     dying: 0,
@@ -301,8 +281,6 @@ export function bodyModule(): Module {
 
   return {
     id: 'body',
-    // its clock keeps real time at FPS_STILL (the 5.5 s breath; ADR 0201, r24 F2)
-    realStep: true,
     init(env) {
       const th = env.theme;
       S.vigDark = vignette([0, 0, 0], 0.55, 1.4);
@@ -335,8 +313,6 @@ export function bodyModule(): Module {
       if (!S.ready || !S.sized) return false;
       S.t += dt;
       const t = S.t, pos = env.cats.body ? env.settled.position : 'standing', m = env.mix;
-      S.sleep = m.sleeping;
-      S.rest = m.resting;
       S.down = m.down;
       S.stun = ease(S.stun, pos === 'stunned' ? 1 : 0, dt, 0.8);
       S.dying = ease(S.dying, pos === 'dying' ? 1 : 0, dt, 1.2);
@@ -349,12 +325,12 @@ export function bodyModule(): Module {
         }
       }
       const target = pos === 'dying' ? 12 : pos === 'incapacitated' ? 6 : 0;
-      if (S.sleep < 0.01 && S.rest < 0.01 && S.stun < 0.01 && S.down < 0.01 && flashAge > 3 && !anyBlood && !target) return false;
+      if (S.stun < 0.01 && S.down < 0.01 && flashAge > 3 && !anyBlood && !target) return false;
 
       const fr = env.front, W = env.W, H = env.H;
 
-      const breathe = 0.5 + 0.5 * Math.sin((t * TAU) / 5.5);
-      let vd = S.sleep * (0.3 + 0.08 * breathe) + S.rest * 0.1 * (0.8 + 0.2 * breathe);
+      // while stunned: a slow, faint pulsing dark edge vignette
+      let vd = 0;
       if (S.stun > 0.01) {
         const pulse = Math.pow(0.5 + 0.5 * Math.sin((t * TAU) / 2.6), 2);
         vd += S.stun * (0.12 + 0.16 * pulse) * sst(0.6, 2.2, flashAge);
@@ -477,25 +453,11 @@ export function bodyModule(): Module {
       fr.globalAlpha = 1;
       return true;
     },
-    fps(env) {
-      // The resting/sleeping vignette is slow; a stun
-      // (shake, flare), fresh blood and the heartbeat wash need the fast rate.
-      let fresh = false, anyBlood = false;
-      for (const o of S.spl) {
-        if (o.a <= 0) continue;
-        anyBlood = true;
-        if (S.t - o.born < 0.3) fresh = true;
-      }
-      if (S.t - S.stunAt < 3 || S.stun > 0.01 || S.down > 0.004 || fresh) return FPS_FAST;
-      // The resting vignette alone and settled, where the canvases draw on the CPU (Gecko, `Env.cpu`): FPS_STILL
-      // (ADR 0201). Its breathing moves it at most 0.94 of an 8-bit level a 3 Hz step (vignette-steps-100.md),
-      // the one-level steps 12 Hz shows too, and Firefox loses a 12 Hz page-path paint under the text. Not in
-      // Chromium (its sky would go on the page path, M56), nor while sleeping (≈ 4 levels a step), nor while a
-      // stun's tail still fades (r25 F3: up to 0.4 of a level a step on top of the breathing).
-      const pos = env.cats.body ? env.settled.position : 'standing';
-      const restOnly =
-        1 - S.rest <= REST_SETTLED && S.sleep < SLEEP_GONE && S.stun < 0.001 && S.down < 0.001 && S.dying < 0.01 && !anyBlood && pos !== 'dying' && pos !== 'incapacitated';
-      return env.cpu && restOnly ? FPS_STILL : FPS_SLOW;
+    fps() {
+      // A stun (shake, flare), fresh blood and the heartbeat wash need the fast rate; dried blood is slow.
+      let fresh = false;
+      for (const o of S.spl) if (o.a > 0 && S.t - o.born < 0.3) fresh = true;
+      return S.t - S.stunAt < 3 || S.stun > 0.01 || S.down > 0.004 || fresh ? FPS_FAST : FPS_SLOW;
     },
     destroy() {
       S.ready = false;
