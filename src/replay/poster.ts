@@ -27,6 +27,7 @@
 
 import { COCKPIT, MUME } from "../start/wordmark-glyphs";
 import { INLAY_TOKENS } from "../start/wordmark-svg";
+import { type StepPick, startQuietPage } from "../core/quiet-page";
 import { fmtDate } from "./title";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -242,6 +243,18 @@ export interface Poster {
 /** The attribute on `<html>` while the poster is up (it hides the player's control box). */
 export const POSTER_UP = "data-poster-up";
 
+/**
+ * The poster's own quiet page steps its ring's glow (poster.css
+ * `wc-poster-breathe`, a CSS animation of the circle's `fill`) at 20 Hz
+ * while it is up (ADR 0203, stage 101): the HTML replay and the watch
+ * frame start no page-wide quiet page, so the poster starts one of its own
+ * (`global: false`) that picks the ring alone, and stops it when the
+ * poster goes. Under reduced motion the ring does not animate and nothing
+ * is taken.
+ */
+export const POSTER_PICK: StepPick = (_t, kind, name) =>
+  kind === "animation" && name === "wc-poster-breathe";
+
 /** Ms of the fade when the poster goes (none with reduced motion). */
 export const POSTER_FADE_MS = 260;
 
@@ -396,10 +409,14 @@ export function mountPoster(
       win?.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? true;
     if (!fade || reduced) {
       el.remove();
+      steps?.destroy();
       return;
     }
     el.setAttribute("data-going", "");
-    win!.setTimeout(() => el.remove(), POSTER_FADE_MS);
+    win!.setTimeout(() => {
+      el.remove();
+      steps?.destroy();
+    }, POSTER_FADE_MS);
   };
   function start(): void {
     if (!up) return;
@@ -408,6 +425,10 @@ export function mountPoster(
     onStart();
   }
 
+  // Before the layer goes in, so the ring's `animationstart` is seen.
+  const steps = win
+    ? startQuietPage(win, { pick: POSTER_PICK, global: false })
+    : null;
   doc.body.appendChild(el);
   try {
     play.focus({ preventScroll: true });

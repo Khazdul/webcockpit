@@ -17,6 +17,9 @@ import { percentile, type Ring } from './perf-monitor';
 /** Animation frame intervals in a fixed ring: about 17 s at 60 Hz. */
 export const FRAME_RING = 1024;
 
+/** Stalls held (`FrameMeter.stall`): at 10 a second, about 6 s. */
+export const STALL_RING = 64;
+
 /**
  * Frame intervals, written once per animation frame (one subtraction and
  * two typed-array stores), read a few times a second.
@@ -26,6 +29,10 @@ export class FrameMeter {
   private readonly dt = new Float64Array(FRAME_RING);
   private writes = 0;
   private last = NaN;
+  /** Stalls seen between the sampled frames (`stall`): their end times and lengths, newest last. */
+  private readonly st = new Float64Array(STALL_RING);
+  private readonly sl = new Float64Array(STALL_RING);
+  private stalls = 0;
 
   /** An animation frame at `t` (its rAF timestamp). */
   tick(t: number): void {
@@ -36,6 +43,17 @@ export class FrameMeter {
     this.t[i] = t;
     this.dt[i] = t - prev;
     this.writes++;
+  }
+
+  /**
+   * A stall of `ms` that ended at `t`, seen outside the sampled frames (ADR 0203: the overlay samples frame pairs at
+   * 10 Hz; a long task in between shows as its timer's lateness). It counts for `worst`, not for `fps`.
+   */
+  stall(t: number, ms: number): void {
+    const i = this.stalls % STALL_RING;
+    this.st[i] = t;
+    this.sl[i] = ms;
+    this.stalls++;
   }
 
   /** Forgets the last frame (the loop stopped): the next tick starts a new interval. */
@@ -62,9 +80,16 @@ export class FrameMeter {
   /** The longest interval that ended in the last `windowMs` (NaN: none). */
   worst(now: number, windowMs = 5000): number {
     let m = NaN;
-    this.each(now - windowMs, (dt) => {
+    const t0 = now - windowMs;
+    this.each(t0, (dt) => {
       if (!(dt <= m)) m = dt;
     });
+    const n = Math.min(this.stalls, STALL_RING);
+    for (let k = 0; k < n; k++) {
+      const i = (this.stalls - 1 - k) % STALL_RING;
+      if (this.st[i]! <= t0) break;
+      if (!(this.sl[i]! <= m)) m = this.sl[i]!;
+    }
     return m;
   }
 

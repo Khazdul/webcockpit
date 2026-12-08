@@ -54,6 +54,7 @@
 import type { VNode } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { PlayerHost } from '../../app/player-host';
+import { cappedLoop } from '../../core/capped-loop';
 import type { BareReel } from '../../player/spotlight-mode';
 import type { Reel } from '../../player/spotlight-reel';
 import type { PlacedMark } from '../../player/strip';
@@ -435,12 +436,13 @@ export function SpotlightsViewer(p: SpotlightsViewerProps): VNode {
   useEffect(() => {
     if (!k) return;
     const win = rootRef.current?.ownerDocument.defaultView ?? window;
-    let raf: number | null = null;
-    const draw = (): void => {
-      raf = null;
-      if (k.host.isClosed) return;
+    // While the reel plays, 20 pictures a second at most (ADR 0203): the
+    // countdown, the track and the background are read from the engine's
+    // position, so they keep their tempo in 50 ms steps.
+    const draw = (): boolean => {
+      if (k.host.isClosed) return false;
       const eng = k.host.engine;
-      if (!eng) return;
+      if (!eng) return false;
       // The countdown: drains from both sides to the moment (gone after
       // it). A scale on its own layer: no layout or paint per frame.
       const left = k.reel.countdown();
@@ -458,17 +460,16 @@ export function SpotlightsViewer(p: SpotlightsViewerProps): VNode {
         sig.current = s;
         setTick((n) => n + 1);
       }
-      if (eng.playing) raf = win.requestAnimationFrame(draw);
+      return eng.playing;
     };
-    const schedule = (): void => {
-      if (raf === null) raf = win.requestAnimationFrame(draw);
-    };
+    const loop = cappedLoop(win, draw);
+    const schedule = (): void => loop.kick();
     drawRef.current = schedule;
     const off = k.reel.subscribe(schedule);
     schedule();
     return () => {
       off();
-      if (raf !== null) win.cancelAnimationFrame(raf);
+      loop.stop();
     };
   }, [k]);
 
