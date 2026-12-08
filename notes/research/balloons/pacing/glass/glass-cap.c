@@ -360,6 +360,8 @@ static int record(double secs, const char *outp) {
         }
         fprintf(out, "%lld %lld %lld 0 %d %d %ld %d 0 0 0 0\n", (long long)x->ready, (long long)got, (long long)c->req, B.x, B.y, have_prev ? changed : -1L, maxd);
         memcpy(prev, px, n * 4); have_prev = 1;
+        // stage 101 (goal 1): the frames too, when asked (`rec ... <frames>`)
+        if (frames_out) write_frame(x);
       }
       for (int i = 0; i < c->nf; i++) zwlr_screencopy_frame_v1_destroy(c->f[i].fr);
       cur ^= 1;

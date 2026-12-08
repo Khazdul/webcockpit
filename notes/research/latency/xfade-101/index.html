@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>xfade-101</title>
+<style>body{background:#000;margin:0;color:#888;font:12px monospace} canvas{display:block;width:1440px;height:292px}</style></head>
+<body><canvas id="w" width="1440" height="292"></canvas><canvas id="p" width="1440" height="292"></canvas><div id="s">running</div>
+<script src="xfade.js"></script>
+<script>
+// ?only=worker|page; window.__xf holds { worker, page } when done
+window.__xf = null;
+(async () => {
+  const only = new URLSearchParams(location.search).get('only');
+  const r = {};
+  if (only !== 'page') {
+    const off = document.getElementById('w').transferControlToOffscreen();
+    const wk = new Worker('worker.js');
+    r.worker = await new Promise((res) => { wk.onmessage = (e) => res(e.data); wk.postMessage({ canvas: off }, [off]); });
+  }
+  if (only !== 'worker') {
+    try { r.page = { ok: true, res: await XF.all({ where: 'page', kinds: ['html', 'off'], disp: document.getElementById('p').getContext('2d') }) }; }
+    catch (err) { r.page = { ok: false, error: String(err && err.stack || err) }; }
+  }
+  window.__xf = r;
+  document.getElementById('s').textContent = 'done';
+})();
+</script></body></html>
