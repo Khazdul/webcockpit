@@ -1,6 +1,6 @@
 # Stage 101: what the owner saw
 
-Status: Planned (2026-12-08). Follows stage 100
+Status: In progress (2026-12-08). Follows stage 100
 (`100-the-last-latency-pass.md`), whose Feedback section is this stage's
 brief. Stage 97's decision rules (M38 onwards), stage 99–100's method and
 bench, and reviews r13–r27 apply.
@@ -102,7 +102,7 @@ on `main`; its trial and bench tips are the `archive/*-100*` tags.
 
 ## Tasks
 
-- [ ] Session plan written in the trial log
+- [x] Session plan written in the trial log
 - [ ] Goal 1: the cloud flicker reproduced, measured frame by frame, cause found, fixed, pictures, review, merged
 - [ ] Goal 2: the resting and sleeping vignette removed (ADR, tests that stun, blood and the heartbeat stay), short series, merged
 - [ ] Goal 3: the six endless animations stepped (ADR, pictures, watts under `frame_rate` 0), merged
@@ -113,4 +113,54 @@ on `main`; its trial and bench tips are the `archive/*-100*` tags.
 
 ## Trial log
 
-(Empty.)
+### Session plan, 2026-12-08 (unattended)
+
+Machine at start: mains (`Full`), profile `balanced`, `LockedHint=no`, no
+Firefox or Chromium running, `/tmp` 53 %, the owner's 5173 untouched.
+Stage 99's kept branches and worktrees stay as they are. A first probe
+(headless, nothing measuring): the deck's cross-fade (`copy` at `1 − k`,
+then `lighter` at `k`) gives the same 8-bit values in Gecko and Blink, on
+a page canvas and an `OffscreenCanvas`; not the cause by itself.
+
+1. **Preparation, in parallel, nothing measuring** (worktrees from `main`
+   by name, own ports, `node_modules` linked and never added; every agent
+   checks `~/.cache/webcockpit-latency/s101/MEASURING` before a build, a
+   test or a browser):
+   (a) goal 1 on `trial/101-clouds`: a bench state with clouds (`~`, `'`,
+   `"`, day and night), a frame tap that records the cloud region's mean
+   brightness of every frame the page shows (page path: the page canvas
+   after each draw; placeholders: the worker's canvas after `present`),
+   Firefox (both modes) against Chromium; the cause from the numbers, then
+   the fix on `feat/101-clouds` with a unit test that fails on `main`;
+   (b) goal 2 on `feat/101-no-vignette`: the resting and sleeping vignette
+   out, stun / flash / blood / `down` / `dying` byte-identical (tests that
+   draw them on `main` and on the branch and compare), ADR 0202
+   superseding ADR 0201's vignette;
+   (c) goal 3 on `feat/101-step-endless`: the six endless animations on
+   the quiet page's 20 Hz steps (rAF loops capped at 20 Hz), ADR 0203,
+   pictures;
+   (d) goal 4 on `feat/101-leftovers`: `__wcQuiet.tests()` / `mode()` and
+   `data-wc-quiet-clock` out, the bench scripts adjusted.
+2. **Code review** of each branch (independent), then the **series, one at
+   a time** under the lock, each with a prediction file in `s101/` first
+   and a method review before the merge: M59 the cloud fix (two builds;
+   default Firefox, `frame_rate` 0, Chromium; cloudy and night; text and
+   watts by stage 97's rules, plus the brightness tap on both builds);
+   M60 the vignette gone (two builds; rest, sleep, stand; default Firefox
+   and Chromium; short); M61 the six animations (two builds; each shown
+   alone under `frame_rate` 0, watts and CPU; one Chromium check).
+   ABBA by build, r9's verdict rule, `BAT*/status`, `LockedHint`, profile
+   and Hyprland's idle CPU before and after every block; no screen
+   recorder (if one is needed: one fixed box, idle checked, stage 99's
+   cure after).
+3. **Merge** what passes, in order goal 1, 2, 3, 4 (each rebased on
+   `main`, its `src` patch-id equal to the measured build's).
+4. **Report and About** regenerated where the goals change them (the
+   resting-character bullet, the cloud flicker, the six animations, the
+   balloons' power sentence against its own series' baseline), reviewed
+   independently, screenshots here.
+5. Full e2e at 5 workers alone (own port), failures rerun alone,
+   screenshots restored; test guide; session log; stage 101 branches
+   cleaned up (reviewed first, tools to `main`, unmerged tips tagged
+   `archive/*-101*`).
+
