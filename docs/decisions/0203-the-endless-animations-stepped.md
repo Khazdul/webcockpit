@@ -66,8 +66,8 @@ change: at most 20.
    The HTML replay and the watch page's frame start no page-wide quiet
    page (`main.ts` is not in those bundles). So `mountPoster` starts one
    with `pick: POSTER_PICK` (the ring's `wc-poster-breathe` only) and
-   `global: false`. Such a page is not the one `quietStep` reaches and
-   does not set `data-wc-quiet-clock`. It stops when the poster goes,
+   `global: false`. Such a page is never the one `quietStep` reaches.
+   It stops when the poster goes,
    after the fade, or at once when there is no fade. A CSS `fill`
    animation is an ordinary `CSSAnimation`, so the quiet page can pause
    it and set its time like any other. No change to the CSS was needed,
@@ -79,9 +79,16 @@ change: at most 20.
    for from a timer on a drift-corrected 50 ms grid, one animation frame
    per step, so the writes still land in a frame. What is drawn is read
    from the engine's position (the countdown, the track and the
-   background), so the tempo is the same in fewer pictures. An event
-   (a seek, a new spotlight, the end) draws at the next frame as before,
-   and the grid starts again from that picture.
+   background), so the tempo is the same in fewer pictures. The reel
+   kicks the loop on every engine change. That includes the player's
+   `'tick'`, which comes with every output: closer than 50 ms in a fight.
+   A kick is drawn at the next frame only when the last picture is at
+   least 50 ms old, and otherwise one period after the last picture
+   (review r28 F1). So the cap holds however often the loop is kicked,
+   and an event (a seek, a new spotlight, the end) waits at most one
+   step. A kicked picture starts the grid again. The reel does not tell
+   `'tick'` from `'state'`: the loop's own rule is enough, and it needs
+   no change to the reel's API.
 5. **`#perf` samples frame pairs at 10 Hz.** The overlay measures the
    frame rate, so a 20 Hz cap on a plain loop would only report "20".
    Every 100 ms (a drift-corrected grid) it asks for two consecutive
@@ -89,9 +96,11 @@ change: at most 20.
    of the last second's samples. That is at most 20 callbacks a second,
    and it still reads the screen's rate (60 on a 60 Hz screen, the
    browser's own under `frame_rate` 0). A long task between two pairs
-   would go unseen by the frames, so the grid timer's lateness also
-   counts for the worst frame (`FrameMeter.stall`); a hidden tab's
-   lateness does not.
+   would go unseen by the frames. So the grid timer's lateness counts
+   for the worst frame (`FrameMeter.stall`). So does the first frame's
+   lateness after the grid time, which covers a task between the timer
+   and that frame (review r28 F7). A hidden tab's lateness does not
+   count.
 6. **Reduced motion is unchanged.** The account mark, the key-capture dot
    and the poster's ring do not animate under it, so nothing is taken.
    The import bar becomes its slow opacity pulse (still infinite), and
@@ -127,7 +136,8 @@ change: at most 20.
   kept the import bar, the mark and the dot moving.
 - **`#perf` changes what it can see.** Its `fps` is a sampled mean (10
   samples a second, not every frame), and a single long frame between
-  two pairs shows only as the timer's lateness. That is at least as long
+  two pairs shows only as the timer's or the first frame's lateness.
+  That is at least as long
   as the part of the task that came after the timer was due, so it can
   read shorter than the frame was. The figures it shows are unchanged
   in kind. It no longer keeps the renderer on every frame, so it also

@@ -132,6 +132,23 @@ test('the HTML replay plays from file:// with no network and no storage', async 
   await expect(poster.locator('.wc-poster-title')).toHaveText('Demo fight');
   await expect(poster.locator('.wc-poster-sub')).toContainText('Rasta');
   await expect(poster.locator('.wc-poster-logo')).toHaveAttribute('aria-label', 'MUME Cockpit');
+  // Stage 101 (ADR 0203): the ring's glow is taken by the poster's own quiet page: paused, moved about 20 times a second.
+  const ring = () =>
+    p.evaluate(async () => {
+      const a = document.getAnimations().find((x) => (x as CSSAnimation).animationName === 'wc-poster-breathe');
+      if (!a) return null;
+      const seen = new Set<string>();
+      const t0 = performance.now();
+      while (performance.now() - t0 < 1000) {
+        seen.add(String(a.currentTime));
+        await new Promise((r) => setTimeout(r, 4));
+      }
+      return { state: a.playState, moves: seen.size - 1 };
+    });
+  await expect.poll(async () => (await ring())?.state, { timeout: 10_000 }).toBe('paused');
+  const glow = (await ring())!;
+  expect(glow.moves).toBeGreaterThanOrEqual(15);
+  expect(glow.moves).toBeLessThanOrEqual(22);
   await p.keyboard.press('ArrowRight');
   expect(await p.evaluate(() => (window as unknown as { __wcReplay: { host: { engine: { position: number; playing: boolean } } } }).__wcReplay.host.engine.position)).toBe(0);
   await poster.click();

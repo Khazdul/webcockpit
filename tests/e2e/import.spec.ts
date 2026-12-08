@@ -185,3 +185,37 @@ test('IMPORT: files dropped on the box are imported; a broken archive fails on t
   await expect(frame(page).locator('.wc-pl-row.is-on')).toHaveAttribute('data-name', 'My_Warrior');
   expect(errors).toEqual([]);
 });
+
+// Stage 101 (ADR 0203): the import bar while a file is read is taken by the quiet page: paused, moved about 20 times a
+// second. The read is held (File.arrayBuffer never answers for this one file), so the page stays on its bar.
+test('the import bar is stepped at 20 Hz while a file is read', async ({ page }) => {
+  await openProfileList(page);
+  await page.evaluate(() => {
+    const own = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = function (this: File) {
+      return this.name === 'hold.set' ? new Promise<ArrayBuffer>(() => {}) : own.call(this);
+    };
+  });
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.wc-start [data-btn="IMPORT"]').click();
+  await expect(hood(page)).toHaveText('Import');
+  await frame(page).locator('[data-btn="CHOOSE"]').click();
+  await (await chooser).setFiles({ name: 'hold.set', mimeType: 'text/plain', buffer: Buffer.from('#alias {a} {b}\n') });
+  await expect(page.locator('.wc-imp-bar')).toBeVisible();
+  const bar = () =>
+    page.evaluate(async () => {
+      const a = document.getAnimations().find((x) => (x as CSSAnimation).animationName === 'wc-imp-run');
+      if (!a) return null;
+      const seen = new Set<string>();
+      const t0 = performance.now();
+      while (performance.now() - t0 < 1000) {
+        seen.add(String(a.currentTime));
+        await new Promise((r) => setTimeout(r, 4));
+      }
+      return { state: a.playState, moves: seen.size - 1 };
+    });
+  await expect.poll(async () => (await bar())?.state, { timeout: 10_000 }).toBe('paused');
+  const b = (await bar())!;
+  expect(b.moves).toBeGreaterThanOrEqual(15);
+  expect(b.moves).toBeLessThanOrEqual(22);
+});
