@@ -105,6 +105,8 @@ describe('About text', () => {
       'who ranger',
       'about:config',
       'layout.frame_rate',
+      '0',
+      '-1',
       '#help',
       '?safe',
     ]);

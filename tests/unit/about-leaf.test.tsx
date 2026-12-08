@@ -86,7 +86,7 @@ describe('aboutSections', () => {
     // What the owner asked it to say (2026-12-08): on a par with tt++ and Mudlet with instant paint; without it the
     // odds of one more screen picture, which every client has to some degree; the best: Firefox with the setting, else
     // Chromium, and the performance power mode.
-    expect(paras[0]).toMatch(/Firefox with instant paint is on a par with tt\+\+ and Mudlet/);
+    expect(paras[0]).toMatch(/^On a computer in its performance power mode, MUME Cockpit in Firefox with instant paint is on a par with tt\+\+ and Mudlet\./);
     expect(paras[0]).toMatch(/one more screen picture \(16\.7 ms on a 60 Hz screen\)/);
     expect(paras[0]).toMatch(/every client we measured/);
     expect(paras[0]).toMatch(/Firefox with instant paint, or else Chromium/);
@@ -99,6 +99,7 @@ describe('aboutSections', () => {
     expect(rows.Firefox).toMatch(/screen picture later/);
     // Chromium: no such setting; how it does; the power mode helps it too.
     expect(rows.Chromium).toMatch(/no such setting/);
+    expect(rows.Chromium).toMatch(/a few milliseconds after Firefox with instant paint/);
     expect(rows.Chromium).toMatch(/screen picture later/);
     expect(rows.Chromium).toMatch(/performance power mode/);
     expect(paras.at(-1)).toMatch(/latency\.html$/);
@@ -175,7 +176,7 @@ describe('aboutTokens', () => {
     const speed = aboutSections(ABOUT_TEXT).find((s) => s.id === 'speed')!;
     const tokens = speed.blocks.flatMap((b) => ('p' in b ? aboutTokens(b.p) : 'kv' in b ? b.kv.flatMap(([, v]) => aboutTokens(v)) : []));
     expect(tokens.filter((t) => 'link' in t)).toEqual([{ link: 'latency.html', href: '/latency.html' }]);
-    expect(tokens.flatMap((t) => ('cmd' in t ? [t.cmd] : []))).toEqual(['about:config', 'layout.frame_rate']);
+    expect(tokens.flatMap((t) => ('cmd' in t ? [t.cmd] : []))).toEqual(['about:config', 'layout.frame_rate', '0', '-1']);
     expect(aboutTokens('See mume.org.')).toEqual([{ text: 'See ' }, { link: 'mume.org', href: 'https://mume.org' }, { text: '.' }]);
   });
 });
@@ -302,6 +303,8 @@ describe('About: the leaf', () => {
       'who ranger',
       'about:config',
       'layout.frame_rate',
+      '0',
+      '-1',
       '#help',
       '?safe',
     ]);

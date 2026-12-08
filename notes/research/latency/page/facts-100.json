@@ -1,13 +1,13 @@
 {
  "_readme": [
   "Stage 100: the facts the latency report (public/latency.html) prints from stage 100's series, beside facts-97.json (same format, same rules; build-latency-page.mjs reads both and refuses a key in both).",
-  "Source of every series: docs/stages/100-the-last-latency-pass.md (trial log) and its reduced data under ~/.cache/webcockpit-latency/s100/ (m55b-reduced.txt, m56-reduced.txt, m58-reduced.txt; M56b and M57 when they have run).",
+  "Source of every series: docs/stages/100-the-last-latency-pass.md (trial log) and its reduced data under ~/.cache/webcockpit-latency/s100/ (m55b-reduced.txt, m56-reduced.txt, m58-reduced.txt, m56b-reduced.txt, m57-reduced.txt).",
   "A pair [a, b] of a change is [before, after] (main -> the change, or without -> with), unless 'what' says otherwise. Medians are the means of the run medians, ms; Chromium by rule S3, Firefox by rule W; W = package power (RAPL); balanced profile, mains, Linux / Wayland (Hyprland), 60 Hz, Firefox 161.0.1, Chromium 158 (pacman -Q, 2026-12-08)."
  ],
  "facts": {
   "moving.dates": {
    "v": "6 to 8 December 2026",
-   "what": "the series of things that move on the report, all with Firefox 161.0.1 and Chromium 158.0.8127.107 (both installed 2026-12-04, /var/log/pacman.log): stage 96 M35/M37h (2026-12-06, the balloons), stage 98 M43b, stage 99 M48b/M51/M52 (2026-12-07/08), stage 100 M55b/M56/M58 (2026-12-08)"
+   "what": "the series of things that move on the report, all with Firefox 161.0.1 and Chromium 158.0.8127.107 (both installed 2026-12-04, /var/log/pacman.log): stage 96 M35/M37h (2026-12-06, the balloons), stage 98 M43b, stage 99 M48b/M51/M52 (2026-12-07/08), stage 100 M55b/M56/M56b/M57/M58 (2026-12-08)"
   },
   "inventory.movers": {
    "v": 66,
@@ -83,6 +83,10 @@
     14.2
    ],
    "what": "M56b, Firefox as installed (rule W), resting, text median main -> ADR 0201, mean of 6 run medians a side (17.0-19.0 -> 13.4-15.1), -4.0, different by r9; p90 -1.1 (r26 F5, F7)"
+  },
+  "m56b.ff.stand": {
+   "v": 11.8,
+   "what": "M56b main, Firefox as installed, standing (2 runs; feat 11.9, level): the still floor beside the resting arm"
   },
   "m56b.ff.restW": {
    "v": [
