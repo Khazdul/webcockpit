@@ -19,7 +19,8 @@
 - Figures: stage 99 M51 (`docs/stages/99-text-first-while-things-move.md`),
   as r15 F9 allows them. The idea came from stage 98 M46
   (`docs/stages/98-loaded-clients-and-the-last-ideas.md`, trial
-  `trial/98q` 651a735f, the `q-all` flag on one build).
+  `trial/98q` 651a735f (now tag `archive/trial-98q`), the `q-all` flag on
+  one build).
 - Related: `src/core/quiet-page.ts`, `src/core/frame-rate.ts`,
   `src/main.ts`, `tests/unit/quiet-page.test.ts`,
   `tests/unit/weather-balloons-asap.test.ts`, `tests/e2e/quiet-page.spec.ts`.

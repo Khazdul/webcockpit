@@ -2,7 +2,8 @@
 
 - Status: Accepted (2026-12-07), stage 98 goal 2, after the final series
   M43b (`dist-m98` = `bench/98-main` 2491b3be, `dist-f98` = `bench/98-feat`
-  77fc9c43; M43's feat runs were on an earlier build and are not used) and
+  77fc9c43; both branches now tags `archive/bench-98-main`,
+  `archive/bench-98-feat`; M43's feat runs were on an earlier build and are not used) and
   the method review r11 (`notes/research/latency/review/r11-method.md`:
   PASS with notes).
 - Amended by ADR 0198 (stage 99): the pulse and the group fills stepped
@@ -13,7 +14,8 @@
   still page, the capped hold, a hidden test answers nothing, no scan per
   event in 'vsync', the extra pass only takes new animations (F1–F5).
 - Figures: stage 97 M40 and M40b (`docs/stages/97-smooth-balloons-and-a-quiet-page.md`,
-  trial `trial/97q` d0728579, 5c118c3d, never merged) and review r8 F5–F7
+  trial `trial/97q` d0728579, 5c118c3d, never merged; now tag
+  `archive/trial-97q`) and review r8 F5–F7
   (`notes/research/latency/review/r8-method.md`).
 - Amends: ADR 0196 (its test and the page's answer now belong to the page,
   not to the balloons).
@@ -243,16 +245,26 @@ Nothing else runs continuously during play; nothing else is built.
 - **Not judged by anything recorded:** whether the steps show (the pulse's
   largest step 0.086 of opacity; a group fill can move 28 % of a change in
   one 50 ms step). The owner checks by eye; 30 Hz is the fallback.
+  *Checked since: see the note under the eye-check bullet below.*
 
 - Expected under `frame_rate` 0 (to be confirmed by M43 on the builds):
   a pulsing timer 48.6 → about 4.2 W, a group fight 46.7 → about 6.3 W,
   the text at the still page's level (M40, r8 F6).
+  *Superseded: measured by M43b (the first bullet of this section): the
+  pulse 4.1–4.4 W, the group fills 5.1–5.5 W, the text at the still
+  page's level or better.*
 - The pulse moves in steps of up to 0.086 of opacity (r8 F5), the 0.4 s
   slide in 8 steps: **not yet checked by eye** (the owner on 5173). If
   20 Hz shows, `QUIET_STEP_MS` = 1000 / 30 is the fallback (half the step).
+  *Superseded (stage 99): the owner found the pulse's 20 Hz steps fine
+  and kept them (stage 99, "Decided by the owner", 2026-12-07); the
+  group bars are assumed as good (stage 99 feedback, 2026-12-08). No
+  fallback to 30 Hz.*
 - Default Firefox keeps its held text while a timer pulses or bars slide
   (29–31 ms, M40b, r8 F6); stepping there gave 24–26 ms in M40b but is not
   what the owner chose (stage 98 goal 4 may come back to it).
+  *Superseded by ADR 0198 (stage 99): stepped in every browser; default
+  Firefox under a pulse 29.9 → 24.7 ms (M51).*
 - Chromium was not measured in M40 (r8 F7): M43 runs Chromium's pulse and
   group as a control (no code path changes there beyond point 8).
 - **Left open (r10):**

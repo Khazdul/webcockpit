@@ -2,11 +2,15 @@
 
 - Status: Accepted (2026-12-06), stage 96. Figures: M32–M35 in
   `docs/stages/96-night-clouds-and-balloons.md` (trial log; trial
-  `bal-tick:16.667` on `trial/96`, reviewed in r7), confirmed on a build
+  `bal-tick:16.667` on `trial/96` (now tag `archive/trial-96`), reviewed
+  in r7), confirmed on a build
   of this change by M37h (after the test's cut was raised to 3.5 ms).
 - Amends: ADR 0168 (the balloons' flight on the compositor: its clock is
   still the animation's, but where the page paints as soon as it can the
   page steps it).
+- Amended by ADR 0197 (stage 98: the test and its answer are the page's),
+  ADR 0198 (stage 99: the quiet page runs no test) and ADR 0199 (stage 99:
+  the start sky records 'asap'); see the addenda at the end.
 - Related: ADR 0159 (the balloons), ADR 0194/0195 (the weather's page
   path), the latency report's advice on `layout.frame_rate` 0,
   `src/weather/balloons/balloons.ts` (`detectAsap`, `stepClocks`,
@@ -196,3 +200,11 @@ under 1.5 ms). In 'vsync' browsers the page now also runs one test on a
 still page about 3 s after the start (ADR 0197 point 3); its answer is
 shared, so a balloon launch after it waits for no test only when it said
 'asap'.
+
+## Addendum (stage 99, ADR 0198 and 0199)
+
+Since ADR 0198 the quiet page runs no test: the paragraph above about a
+test on a still page about 3 s after the start no longer holds, and the
+balloons' tests are the page's only test in the cockpit. Since ADR 0199
+the start sky records 'asap' from its own frames, which a later balloon
+takes without testing. The balloons' own rule and timer are unchanged.

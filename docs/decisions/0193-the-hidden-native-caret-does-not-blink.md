@@ -46,7 +46,7 @@ share the class); there is no script and no setting.
 
 - **The commits at rest** (Chromium 158, the stage's trace probe): 1.66
   a second without the rule, 0 with it.
-- **No pixel changes.** Headless on the trial build (`trial/94`), and
+- **No pixel changes.** Headless on the trial build (`trial/94`, now tag `archive/trial-94`), and
   again on this branch: screenshots of the cockpit with text typed in the
   command line are byte for byte the same with `manual` and with `auto`,
   in Chromium and in Playwright's Firefox.
