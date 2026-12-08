@@ -1,6 +1,8 @@
 # 0124 — Start page sky engine
 
-- Status: Accepted
+- Status: Accepted. Amended by ADR 0199 (2026-12-08, stage 99): where
+  the page paints as soon as it can ('asap', `layout.frame_rate` 0) the
+  loop steps on a 1000/60 ms timer, not on animation frames.
 - Date: 2026-11-07
 - Related: stage 41a (`docs/stages/41-start-page.md`); the approved look
   is `notes/research/start-menu-mockups/round6/logo-3.html` and the

@@ -1,6 +1,7 @@
 # 0066 — Options → Text input
 
-- Status: Accepted
+- Status: Accepted. Amended by ADR 0191 (2026-12-05, stage 93): the
+  caret's blink is off by default.
 - Date: 2026-10-03
 - Amends: ADR 0063 (the input toggles leave the Options hub)
 

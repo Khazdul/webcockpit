@@ -1,6 +1,8 @@
 # 0099 — Menu bar and bar popups
 
-- Status: Accepted
+- Status: Accepted. The addendum of 2026-11-01 (the time-left ring)
+  amended by ADR 0191 (2026-12-05, stage 93): the ring is no longer drawn
+  every second (`RING_STEPS`).
 - Date: 2026-10-31
 - Related: stage 30 (`docs/stages/30-fixed-menu.md` S1–S4, "30a build
   plan"), ADR 0025 (notices), ADR 0075 (touch and phone), ADR 0095 (pane

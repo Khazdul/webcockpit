@@ -5,6 +5,10 @@ stage 79). Related: ADR 0159 (balloon notices: the frame loop, the fixed
 layers, the cost notes), ADR 0164 (the morph's proxy on the compositor),
 ADR 0135 (Firefox's frame pacing).
 
+Amended by ADR 0196 (2026-12-06, stage 96): where the page paints as soon
+as it can ('asap', `layout.frame_rate` 0) the page steps the flight's
+clock on a 1000/60 ms timer; elsewhere this ADR holds.
+
 ## Context
 
 The owner's report (stage 79): the balloons' motion is a little jerky now

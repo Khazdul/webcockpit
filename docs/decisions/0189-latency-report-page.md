@@ -1,6 +1,10 @@
 # 0189 — The latency report is a static page without script
 
-- Status: Accepted (2026-12-04), stage 92
+- Status: Accepted (2026-12-04), stage 92. Decision 1's "edited by hand"
+  and the snapshot consequence are replaced by the addenda below (a
+  generator from the 2026-12-04 evening on); the page's content was
+  superseded by ADR 0192 (stage 93), then by the addenda of stages 97–99
+  below. The technical frame (one static file, no script) stands.
 - Related: ADR 0144 (the site's headers and CSP), ADR 0132 (About as one
   leaf), ADR 0047 addendum (`#perf`: `cmd -> first reply`),
   `notes/research/latency/README.md`, `public/latency.html`,

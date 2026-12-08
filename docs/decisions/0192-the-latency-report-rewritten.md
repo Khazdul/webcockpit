@@ -4,6 +4,12 @@
   three charts are the owner's direction (2026-12-05 00:35, stage file
   "Owner's directions for the night"); the rest is technical. Not
   published: the owner reads it first.
+- Superseded for the data path by ADR 0189's addendum of 2026-12-07
+  (stage 97): `r4-numbers.json`, `transfer-r4/r5/r6.mjs` and
+  `data-93.json` are no longer read. The rebuild now:
+  `m41-numbers.mjs`, `m42-numbers.mjs`, `m54-numbers.mjs` →
+  `page/build-latency-page.mjs` → `page/render-charts.mjs`. Later
+  report addenda are in ADR 0189.
 - Supersedes: the page of ADR 0189 (`public/latency.html`, its content,
   its charts and About's `RESPONSE TIME` text). ADR 0189's technical
   frame stands: one static file with no script, inline style and SVG,

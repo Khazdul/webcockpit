@@ -1,6 +1,7 @@
 # 0044 — Performance review outcome and performance rules
 
-- Status: Accepted
+- Status: Accepted. Rule 1 amended by ADR 0191 (2026-12-05, stage 93):
+  the caret no longer blinks by default.
 - Date: 2026-09-30
 - Amends ADR 0004 (the canvas fallback is not triggered) and ADR 0009
   (the `content-visibility` note is re-measured)

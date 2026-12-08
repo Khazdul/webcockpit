@@ -3,6 +3,10 @@
 - Status: Accepted (2026-12-06), stage 95. The figures are reviewed
   (`notes/research/latency/review/r6-method.md`) and the final ones are
   M30's (`review/r6-numbers.json`).
+- Amended by ADR 0195 (2026-12-06, stage 96): `PAGE_MAX_FPS` 3 → 15 (a
+  drifting sky on the page path too) and each frame copied, not
+  transferred (decision 2); its stage 97 addendum keeps 3 where the
+  canvases draw on the GPU (Chromium).
 - Amends: ADR 0091 (the weather's two canvases transferred to the worker,
   "no per-frame work on the main thread").
 - Related: ADR 0190 (the map's frames through a 2D canvas: the same

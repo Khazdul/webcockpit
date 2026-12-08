@@ -4,6 +4,9 @@ Date: 2026-11-22. Status: accepted, not built (stage 77, decided after
 part A; parts B–G build it and add addenda). Related: ADR 0052 (exact or
 band), ADR 0122 (the Lykta panes), ADR 0006 and 0016 (the run log).
 
+Amended by ADR 0191 (2026-12-05, stage 93): the stones' bars move in
+steps of half a pixel, not half a percent.
+
 ## Context
 
 The Character pane becomes a card (stage 77). Status comes from GMCP.

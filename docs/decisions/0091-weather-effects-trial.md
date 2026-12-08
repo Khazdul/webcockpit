@@ -1579,3 +1579,8 @@ handler; faster, it draws on the placeholders as before, and goes back
 composite too early on every paint of the page and the game text wait a
 screen refresh (ADR 0190's mechanism): 7–10 ms on a still sky. The
 main thread now draws a still sky's frames (about 6 a second).
+
+Since ADR 0195 (stage 96) a drifting sky takes the page path too: up to
+15 frames a second where the canvases draw on the CPU (Firefox: a night,
+a cloudy day), still 3 where they draw on the GPU (Chromium, ADR 0195's
+stage 97 addendum); each frame is a copy, not a transfer.

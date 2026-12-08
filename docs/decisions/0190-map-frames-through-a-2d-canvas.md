@@ -1,6 +1,7 @@
 # 0190 — The map's frames go through a 2D canvas in the page
 
-- Status: Accepted (2026-12-04), stage 93
+- Status: Accepted (2026-12-04), stage 93. The weather, out of scope here
+  (Consequences, last bullet), took the same path in ADR 0194 (stage 95).
 - Amends: ADR 0020 ("the main thread only transfers the canvas"; the
   `init` message's transferred OffscreenCanvas).
 - Related: ADR 0085 (the map's alpha), ADR 0189 (the latency report),

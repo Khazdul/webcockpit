@@ -3,6 +3,8 @@
 - Status: Accepted (2026-12-06), stage 96. Figures: M31 and M36 in
   `docs/stages/96-night-clouds-and-balloons.md` (trial log, reviewed in
   r7), confirmed on a build of this change by M37 (the final series).
+  Amended by its own addendum (2026-12-07, stage 97, at the end):
+  Chromium's night back on the placeholders (`PAGE_MAX_FPS_GPU`).
 - Amends: ADR 0194 (the page path's top content rate, `PAGE_MAX_FPS`, was
   `FPS_STILL` = 3; the frames were taken with `transferToImageBitmap`).
 - Related: ADR 0190 (the map's frames through a 2d canvas), ADR 0091 (the

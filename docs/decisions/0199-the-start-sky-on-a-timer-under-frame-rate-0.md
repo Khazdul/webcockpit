@@ -16,6 +16,8 @@
   cell; `docs/stages/99-text-first-while-things-move.md`). M48 (trial
   `trial/99` a2963836, flag `sky-tick-asap:16.667`, never merged) found
   the cause; its absolute watts are not compared with M48b's (r16 F10).
+- Amends: ADR 0124 (the loop under 'asap': on a 1000/60 ms timer, not on
+  animation frames).
 - Related: ADR 0124 (the start sky), ADR 0196 (the test for 'asap' and the
   balloons' drift-corrected timer), ADR 0197 (the page's one answer,
   `src/core/frame-rate.ts`), ADR 0198 (the quiet page steps in every
