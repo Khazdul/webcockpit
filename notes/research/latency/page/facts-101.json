@@ -1,0 +1,80 @@
+{
+ "_readme": [
+  "Stage 101: the facts the latency report (public/latency.html) prints from stage 101's series, beside facts-97.json and facts-100.json (same format, same rules; build-latency-page.mjs reads all three and refuses a key in more than one).",
+  "Source of every series: docs/stages/101-what-the-owner-saw.md (trial log M60, M61) and its reduced data under ~/.cache/webcockpit-latency/s101/ (m60-reduced.txt, m61-reduced.txt); the method reviews notes/research/latency/review/r29-method-m60.md and r31-method-m61.md.",
+  "A pair [a, b] of a change is [before, after] (main -> the change), unless 'what' says otherwise; [lo, hi] where 'what' says a range. Medians are the means of the run medians, ms; Chromium by rule S3, Firefox by rule W; W = package power (RAPL); balanced profile, mains, Linux / Wayland (Hyprland), 60 Hz. M60: Firefox 161.0.1 and Chromium 158 (the system's). M61: Playwright's Firefox 155 (the harness drives it; the system Firefox 161 cannot be) and the system Chromium 158 (r31 F5).",
+  "moving.dates (facts-100.json, 6 to 8 December 2026) still covers M60 and M61 (both 2026-12-08).",
+  "slot: a fact with \"slot\" and v null is a sentence the main session has yet to write, from a series still running. It is not pending (--final does not refuse it): while v is null its sentence is left out and the build says so; once v has a value the build stops until the sentence is written (build-latency-page.mjs, m62Words)."
+ ],
+ "facts": {
+  "vignette.gone": {
+   "v": true,
+   "what": "stage 101 goal 2: no resting or sleeping vignette (ADR 0202, Accepted on M60 and review r29), merged to main 7c27b484; supersedes ADR 0201's 3 Hz vignette (rest.built in facts-100.json is history: no template reads it while this is true)"
+  },
+  "m60.runs": {
+   "v": 4,
+   "what": "M60, default Firefox rest: runs a side (two builds bench/101-vmain 057c736d, bench/101-vfeat c95d2052; ABBA by build); sleep and stand 2, Chromium 2 (main Chromium sleep 1 clean: r29 F2)"
+  },
+  "m60.ff.rest": {
+   "v": [14.4, 11.8],
+   "what": "M60, Firefox as installed (rule W), resting, text median main (ADR 0201's 3 Hz vignette) -> ADR 0202, mean of 4 run medians a side (13.0-15.9 -> 11.6-12.1): -2.5, level by r9 (main's spread 2.8, widened by main-r1's load; r29 F2, F4)"
+  },
+  "m60.ff.sleep": {
+   "v": [18.4, 12.0],
+   "what": "M60, Firefox as installed, sleeping (the vignette at 12 Hz on main), text median, 2 runs a side (17.5-19.4 -> 11.9-12.1): -6.5, different by r9; slow tenth 32.6 -> 19.5"
+  },
+  "m60.ff.stand": {
+   "v": 12.1,
+   "what": "M60, Firefox as installed, standing, text median, 2 runs a side, both builds (12.1 / 12.1): the still floor beside rest and sleep"
+  },
+  "m60.cr.rest": {
+   "v": [15.6, 13.4],
+   "what": "M60, Chromium (S3), resting (12 Hz on main, the placeholders), text median, 2 runs a side (14.7-16.6 -> 13.4-13.5): -2.2, different by r9; slow tenth 22.2 -> 18.0"
+  },
+  "m60.cr.stand": {
+   "v": 13.4,
+   "what": "M60 feat, Chromium, standing, text median (2 runs; main 13.7, level)"
+  },
+  "m60.restW": {
+   "v": [2.17, 2.25],
+   "what": "M60, W saved at rest (idle 60 s) while resting, [Firefox as installed, Chromium]: 4.42 -> 2.25 and 4.75 -> 2.50 W (a pair of savings, not before/after); printed 'about 2'"
+  },
+  "m60.ff.sleepW": {
+   "v": 5.98,
+   "what": "M60, Firefox as installed, W saved at rest while sleeping: 8.66 -> 2.68 W, CPU -37 points; printed 'about 6'"
+  },
+  "endless.built": {
+   "v": true,
+   "what": "stage 101 goal 3: the six endless animations (movers-100.md #25, #46, #54, #55, #59, #64) on the quiet page's 20 Hz steps, the rAF loops capped at 20 Hz, in every browser (ADR 0203, Accepted on M61 and review r31), merged to main cd717906"
+  },
+  "ver.pwFirefox": {
+   "v": "155",
+   "what": "the Firefox M61 ran in: Playwright's Firefox 155 (r31 F5: its watts are not the owner's Firefox 161's)"
+  },
+  "m61.ffi.mainW": {
+   "v": [29.2, 54.9],
+   "what": "M61 main, Playwright's Firefox 155 with layout.frame_rate 0, each of the six shown alone (the start sky frozen and hidden, r31 F4), package W, 2 runs a side: #perf 29.2, Spotlights reel 33.9, replay poster 36.0, key-capture dot 43.2, account mark 46.9, import bar 54.9 ([lo, hi]); CPU 131-305 %"
+  },
+  "m61.ffi.featW": {
+   "v": [3.3, 14.8],
+   "what": "M61 feat (ADR 0203), the same: #perf 3.3, key-capture dot 3.7, import bar 6.1, replay poster 6.2, account mark 9.6, Spotlights reel 14.8 ([lo, hi]); CPU 6-80 %; every one different by r9 (-19.1 to -48.9 W)"
+  },
+  "m61.poster.saveW": {
+   "v": [6.0, 2.8],
+   "what": "M61, the replay poster's ring, W saved by ADR 0203 [default Firefox (Playwright 155), Chromium 158], one run a side: the largest saving outside frame_rate 0 (the others 0.5-1.7 W)"
+  },
+  "m61.ff.perfW": {
+   "v": 0.6,
+   "what": "M61, default Firefox (Playwright 155), #perf: +0.61 W with ADR 0203 (CPU 4.9 -> 9.1 %; its 100 ms grid wakes the refresh driver more than a vsync rAF), one run a side: the one cell with a plausible real cost (r31 F8)"
+  },
+  "balloons.ffi.noneW": {
+   "v": [5.6, 5.8],
+   "what": "stage 96 M35, Firefox with layout.frame_rate 0, a quiet day with no balloon, package W (two runs, 5.6-5.8): the baseline of balloons.ffi.extraW (M37h's verdict, stage 96: 'about 12-14 W more than no balloons (about 5.6 W)'); the stage 100 proposal 6 / r22 F16 wording names it (stage 101 goal 4)"
+  },
+  "m62": {
+   "v": null,
+   "slot": "M62 (stage 101): the start page's needless painting under layout.frame_rate 0 (r31 F4: a Gecko state after load that painted 20-50 W with nothing moving; the start sky at about 50 W in Playwright's Firefox 155 on both builds). Being measured; the main session fills it (and writes its sentence in m62Words) or drops this key",
+   "what": "placeholder: no value until M62 is reduced and reviewed"
+  }
+ }
+}

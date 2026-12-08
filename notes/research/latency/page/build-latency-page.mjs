@@ -18,9 +18,10 @@
 //   - the powwow series (stage 99, M54): review/m54-numbers.json (or --powwow FILE), written by
 //     ../m54-numbers.mjs --json: powwow's row (bare), its loaded verdict, and that series' tt++ and Firefox as links.
 //     Optional until --final: without it the chart has no powwow row and the build says so;
-//   - facts-97.json and facts-100.json beside this file: the few facts from other series (the balloons, the quiet page,
-//     things that move, the start page, the load's counts; stage 100's movers), each with its source, the versions and
-//     the screen. A key may be in one of the two only. A fact still waiting for its series carries "pending" (and v
+//   - facts-97.json, facts-100.json and facts-101.json beside this file: the few facts from other series (the balloons,
+//     the quiet page, things that move, the start page, the load's counts; stage 100's movers; stage 101's vignette gone
+//     and endless animations stepped), each with its source, the versions and the screen. A key may be in one only.
+//     A "slot" fact (facts-101.json) is a sentence waiting for a running series: left out, and listed, while null. A fact still waiting for its series carries "pending" (and v
 //     null): the build lists them, and --final refuses them.
 // The prose holds no figure: it asks for one by its key, and each printed figure sits in a <span data-ref="...">,
 // so `grep -o 'data-ref="[^"]*"' public/latency.html` lists them. "Ahead", "behind" and "level" are never typed:
@@ -39,10 +40,13 @@ const root = join(here, '..', '..', '..', '..');
 const argv = process.argv.slice(2);
 const argOf = (n) => { const i = argv.indexOf(n); return i < 0 ? null : argv[i + 1]; };
 const FACTS = JSON.parse(readFileSync(join(here, 'facts-97.json'), 'utf8'));
-// Stage 100's facts join stage 97-99's: one table, a key in one file only.
-for (const [k, f] of Object.entries(JSON.parse(readFileSync(join(here, 'facts-100.json'), 'utf8')).facts)) {
-  if (FACTS.facts[k]) throw new Error(`facts-100.json repeats "${k}" of facts-97.json`);
+// Stage 100's and 101's facts join stage 97-99's: one table, a key in one file only.
+const FACT_FILE = {};
+for (const k of Object.keys(FACTS.facts)) FACT_FILE[k] = 'facts-97.json';
+for (const file of ['facts-100.json', 'facts-101.json']) for (const [k, f] of Object.entries(JSON.parse(readFileSync(join(here, file), 'utf8')).facts)) {
+  if (FACTS.facts[k]) throw new Error(`${file} repeats "${k}" of ${FACT_FILE[k]}`);
   FACTS.facts[k] = f;
+  FACT_FILE[k] = file;
 }
 const NUMBERS_FILE = argOf('--numbers') ?? join(here, '..', 'review', 'r8-final-numbers.json');
 const LOADED_FILE = argOf('--loaded') ?? join(here, '..', 'review', 'r10-m42-numbers.json');
@@ -52,6 +56,9 @@ const CHECK_ONLY = argv.includes('--check');
 const problems = [];
 /** What still waits for a series or a decision: printed on every build, refused by --final. */
 const pending = [];
+/** A slot (facts-101.json): a sentence still to be written from a running series; listed, not refused by --final. */
+const slots = [];
+for (const [k, f] of Object.entries(FACTS.facts)) if (f.slot && f.v === null) slots.push(`fact "${k}" (${f.slot})`);
 for (const [k, f] of Object.entries(FACTS.facts)) if (f.pending) pending.push(`fact "${k}" (${f.pending})${f.v === null ? ': no value yet' : `: ${JSON.stringify(f.v)} for now`}`);
 const used = new Set();
 
@@ -144,7 +151,7 @@ function M(key) {
 }
 function F(key) {
   const f = FACTS.facts[key];
-  if (!f) throw new Error(`neither facts-97.json nor facts-100.json has a fact "${key}"`);
+  if (!f) throw new Error(`no facts file (97, 100, 101) has a fact "${key}"`);
   if (f.v === null) throw new Error(`the fact "${key}" is pending (${f.pending}); the prose must ask has() first`);
   used.add(`fact:${key}`);
   return f.v;
@@ -662,29 +669,35 @@ if (STATS_STEP) {
   for (const k of ['m55b.ff', 'm55b.ffi']) if (Math.abs(F(k)[1] - F(k)[0]) >= 1) problems.push(`the report says Firefox measured level with the slide steps: ${k} ${F(k)}`);
 }
 const statsItem = !STATS_STEP ? '' : `<li><strong>The Statistics pane.</strong> In Chromium a reply that arrives while a kill&#8217;s Statistics slide-ins run (a ${fact('slide.ms')} ms window half a second after the death line, with the pane shown) was shown ${aboutAt('m55b.cr', 0)} ms after it came; with the slides moved in twenty steps a second it is ${aboutAt('m55b.cr', 1)} ms (final series, two builds, ${countWords('m55b.runs')} runs a side; the slowest tenth ${span('fact:m55b.cr.tenth', `${Math.round(F('m55b.cr.tenth')[0])} &#8594; ${Math.round(F('m55b.cr.tenth')[1])}`)} ms, watts level), while Firefox keeps the browser&#8217;s own animation and measured level (${factAt('m55b.ff', 0)} &#8594; ${factAt('m55b.ff', 1)} ms as installed, ${factAt('m55b.ffi', 0)} &#8594; ${factAt('m55b.ffi', 1)} with ${INSTANT}).</li>`;
-// The resting vignette (ADR 0201): M56 for its cost, the final series M56b for the change. Until ADR 0201 is merged
-// and M56b's figures are in, the item is left out (rest.built and m56b.* pending; --final refuses them).
-const REST_BUILT = F('rest.built') === true;
-if (REST_BUILT) for (const k of ['m56b.runs', 'm56b.ff.rest', 'm56b.ff.stand', 'm56b.ff.restW', 'm56b.ff.tenth', 'm56b.ffi.rest']) if (!has(k)) problems.push(`rest.built is true but "${k}" has no value (M56b)`);
-if (REST_BUILT) {
-  if (!(F('m56b.ff.rest')[0] - F('m56b.ff.rest')[1] >= 1)) problems.push(`the report says the 3 Hz vignette brings Firefox's text sooner: m56b.ff.rest ${F('m56b.ff.rest')}`);
-  if (Math.abs(F('m56b.ffi.rest')[1] - F('m56b.ffi.rest')[0]) >= 1) problems.push(`the report says instant paint is unchanged while resting: m56b.ffi.rest ${F('m56b.ffi.rest')}`);
-  if (F('m56b.ff.tenth')[1] > F('m56b.ff.tenth')[0] + 1) problems.push('the report says the slowest replies are unchanged or slightly sooner while resting: m56b.ff.tenth no longer says so');
-}
-const restItem = !REST_BUILT ? '' : `<li><strong>A resting character.</strong> While your character rests, a faint darkening at the edges of the screen breathes, by at most one brightness level a step. In Firefox as installed it held the text: ${aboutAt('m56b.ff.rest', 0)} ms against ${aboutFact('m56b.ff.stand')} standing, and the processor drew ${aboutFact('m56.ff.restW')} W more at rest. In Firefox it now moves in three steps a second instead of twelve, invisible per step, at the same tempo: the typical reply while resting came ${span('fact:m56b.ff.rest:gain', `about ${Math.round(F('m56b.ff.rest')[0] - F('m56b.ff.rest')[1])}`)} ms sooner (${factAt('m56b.ff.rest', 0)} &#8594; ${factAt('m56b.ff.rest', 1)} ms, final series, two builds, ${countWords('m56b.runs')} runs a side), the slowest replies unchanged or slightly sooner (${factAt('m56b.ff.tenth', 0)} &#8594; ${factAt('m56b.ff.tenth', 1)}), and the processor drew ${span('fact:m56b.ff.restW:gain', f1(F('m56b.ff.restW')[0] - F('m56b.ff.restW')[1]))} W less at rest. With ${INSTANT} the text is level (${factAt('m56b.ffi.rest', 0)} &#8594; ${factAt('m56b.ffi.rest', 1)} ms, the still page&#8217;s floor) and it saves the same watts. Chromium keeps twelve: there the slower steps made the slowest replies later. A sleeping character keeps twelve in every browser, where three would show.</li>`;
+// The resting and sleeping vignette (stage 101 goal 2, ADR 0202, M60): gone. It superseded ADR 0201's 3 Hz vignette
+// (stage 100, M56b), whose item this replaces; facts-100.json's rest.built and m56b.* are history, read by no template.
+// r29: Firefox resting is level by r9 (-2.5 within main's spread 2.8): the prose gives the figures and calls it no
+// measured change; sleeping (Firefox) and resting (Chromium) are different, and called sooner.
+if (F('vignette.gone') !== true) problems.push('the report says the resting and sleeping vignette is gone: vignette.gone is not true');
+if (!(F('m60.ff.sleep')[0] - F('m60.ff.sleep')[1] >= 1)) problems.push(`the report says sleeping brings Firefox's text sooner now: m60.ff.sleep ${F('m60.ff.sleep')}`);
+if (!(F('m60.cr.rest')[0] - F('m60.cr.rest')[1] >= 1)) problems.push(`the report says resting brings Chromium's text sooner now: m60.cr.rest ${F('m60.cr.rest')}`);
+for (const [k, st] of [['m60.ff.rest', 'm60.ff.stand'], ['m60.ff.sleep', 'm60.ff.stand'], ['m60.cr.rest', 'm60.cr.stand']]) if (Math.abs(F(k)[1] - F(st)) >= 1) problems.push(`the report says resting and sleeping now measure as standing: ${k} ${F(k)[1]} against ${st} ${F(st)}`);
+const restItem = `<li><strong>A resting or sleeping character.</strong> A faint darkening used to breathe at the edges of the screen while your character rested or slept. It is gone: resting and sleeping now look and measure as standing, in both browsers. In Firefox as installed the typical reply while sleeping came ${span('fact:m60.ff.sleep:gain', `about ${Math.round(F('m60.ff.sleep')[0] - F('m60.ff.sleep')[1])}`)} ms sooner (${factAt('m60.ff.sleep', 0)} &#8594; ${factAt('m60.ff.sleep', 1)} ms), and while resting ${factAt('m60.ff.rest', 0)} &#8594; ${factAt('m60.ff.rest', 1)} ms, within the runs&#8217; own spread, against ${fact('m60.ff.stand')} standing; in Chromium resting ${factAt('m60.cr.rest', 0)} &#8594; ${factAt('m60.cr.rest', 1)} ms (final series, two builds, ${countWords('m60.runs')} runs a side resting in Firefox). At rest the processor drew ${aboutFact('m60.restW')} W less while resting, in both browsers, and ${aboutFact('m60.ff.sleepW')} W less while sleeping in Firefox. Stun, blood and the heartbeat near death are unchanged.</li>`;
 // Fog (M56): it holds the text in Firefox as installed as the night sky does; fewer pictures a second did not help.
 if (!(F('m56.ff.fog') - F('m56.ff.stand') >= 1)) problems.push('the report says fog holds the text in Firefox as installed: m56.ff.fog against m56.ff.stand no longer says so');
 const fogItem = `<li><strong>Fog</strong> holds the text in Firefox as installed as a night sky does: ${aboutFact('m56.ff.fog')} ms against ${aboutFact('m56.ff.stand')} standing indoors. Fog drawn with fewer pictures a second saved power but no time, and its drift would look different, so it is unchanged.</li>`;
 // The Statistics list's scrollbar (M58): a watts cost left as it is, because hiding it costs the text.
 const scrollItem = `<li><strong>The Statistics list&#8217;s scrollbar.</strong> With the pane shown and its list longer than the pane, each kill scrolls the list and Firefox&#8217;s overlay scrollbar (on Linux) shows and fades, ${span('fact:m58.fade.ms', `about ${F('m58.fade.ms')}`)} ms of repainting. Hiding it while the list follows new kills saved power (under ${INSTANT} ${factAt('m58.ffi.W', 0)} &#8594; ${factAt('m58.ffi.W', 1)} W while a kill came every ${span('fact:m58.killEvery', 'second or so')}, far more often than in play) but made the text ${fact('m58.cost')} ms later, so it is unchanged.</li>`;
+// The six endless animations (stage 101 goal 3, ADR 0203, M61), in review r31's limits ("What the report may claim"):
+// Playwright's Firefox 155, each shown alone with the start sky frozen and hidden; the saving beside a running start
+// sky not measured; two can show during play and the text was not measured with them; default Firefox #perf +0.6 W.
+if (F('endless.built') !== true) problems.push('the report says the six endless animations are stepped: endless.built is not true');
+if (!(F('m61.ffi.mainW')[0] > F('m61.ffi.featW')[1])) problems.push(`the report says every one of the six drew less once stepped: m61.ffi.mainW ${F('m61.ffi.mainW')} against m61.ffi.featW ${F('m61.ffi.featW')}`);
+const endlessItem = `<li><strong>Six things that moved without end</strong> while shown: the import bar, the account&#8217;s &#8220;working&#8221; mark, the dot that waits for a key to bind, the replay poster&#8217;s ring, a playing Spotlights reel and <code>#perf</code>. Most show only outside play; the key dot (in the Profile window) and <code>#perf</code> can show beside it, and the text was not measured with them. With ${INSTANT} each kept Firefox painting as fast as it could: ${aboutFact('m61.ffi.mainW')} W while shown. They now move in twenty steps a second, as the spell timer does: ${aboutFact('m61.ffi.featW')} W. In Firefox as installed and in Chromium the saving was small, the poster&#8217;s ring the largest (${factAt('m61.poster.saveW', 0)} W and ${factAt('m61.poster.saveW', 1)} W); <code>#perf</code>, a diagnostic that is off unless you type it, drew ${fact('m61.ff.perfW')} W more in Firefox as installed. All of these figures are from Playwright&#8217;s Firefox ${fact('ver.pwFirefox')} (not the Firefox of the rest of this page) and Chromium, with each one shown alone and the start page&#8217;s sky stopped and hidden; beside a moving start sky the saving was not measured.</li>
+`;
 const laterSection = `<h3 id="moving-more">Everything else that moves</h3>
-<p>We then went through all ${fact('inventory.movers')} things in ${PRODUCT} that move, and measured those that can hold the text in play:</p>
+<p>We then went through all ${fact('inventory.movers')} things in ${PRODUCT} that move, and measured those that can hold the text in play or keep the processor busy:</p>
 <ul>
 ${statsItem}
 ${restItem}
 ${fogItem}
 ${scrollItem}
-</ul>`;
+${endlessItem}</ul>`;
 const movingSection = `<h2 id="moving">Text while things move</h2>
 <p>Some things on the page move by themselves: a pulsing spell timer, a group-mate&#8217;s bars sliding in a fight, a new kill sliding into the Statistics pane, the balloons, the sky. A browser that keeps time with the screen can hold the text back while they move. Text the game sends by itself, while a spell timer pulses or a group-mate&#8217;s bars slide (on the balanced profile; on a ${fact('hz')} Hz screen a picture lasts ${aboutFact('refresh')} ms):</p>
 <ul>
@@ -729,8 +742,16 @@ const quietNote = ` A pulsing spell timer and a group-mate&#8217;s bars in a fig
 // The start page (stage 99 goal 1, M48): its sky moves all the time. Main's figure until the fix (M48b) is built.
 const START_FIXED = F('start.fixed') === true;
 if (START_FIXED && !has('start.ffi.fixW')) problems.push('start.fixed is true but "start.ffi.fixW" has no value (M48b)');
+// M62 (stage 101, r31 F4): the start page's needless painting under frame_rate 0, being measured. A slot
+// (facts-101.json "m62"): while its v is null the sentence is left out; once it has a value, write the sentence here
+// (from the facts M62 adds) and drop the problem line.
+const m62Words = () => {
+  if (!has('m62')) return '';
+  problems.push('facts-101.json "m62" has a value: write its sentence in m62Words (build-latency-page.mjs) from M62\'s facts');
+  return '';
+};
 const startNote = START_FIXED
-  ? ` On the start page, where the sky moves all the time, it draws ${fact('start.ffi.fixW')} W against ${fact('start.ff.W')} W as installed: ${fact('start.ffi.over')} W more, which we have not traced (before a change to the sky&#8217;s clock it drew ${fact('start.ffi.W')} W).`
+  ? ` On the start page, where the sky moves all the time, it draws ${fact('start.ffi.fixW')} W against ${fact('start.ff.W')} W as installed: ${fact('start.ffi.over')} W more, which we have not traced (before a change to the sky&#8217;s clock it drew ${fact('start.ffi.W')} W).${m62Words()}`
   : ` On the start page, where the sky moves all the time, it draws ${fact('start.ffi.W')} W against ${fact('start.ff.W')} W as installed, until you enter the game.`;
 // The quiet page (stage 98 M43b, ADR 0197), in review r11's wording for the power section.
 const quietPara = `<p id="quiet"><strong>Instant paint and things that move.</strong> With ${INSTANT}, a pulsing spell timer or group-mates&#8217; bars sliding in a fight used to keep Firefox painting as fast as it could: ${fact('quiet.before.W')} W and ${span('fact:quiet.before.cpu', 'about three cores')}. They now move in twenty steps a second: ${fact('quiet.after.W')} W. The text stays at the quiet page&#8217;s speed (${aboutFact('quiet.still.text')} ms); during a fight it had been ${aboutFact('quiet.group.before.text')} ms, but only because the processor was burning. ${STEP_ALL ? 'Since then they move in the same steps in Firefox as installed and Chromium too, which lets the text through sooner there (<a href="#moving">text while things move</a>).' : 'Firefox as installed and Chromium are unchanged.'} (On the balanced profile.)</p>`;
@@ -750,7 +771,7 @@ ${item('ff', 'Firefox as installed')}
 ${item('cr', 'Chromium')}
 </ul>
 <p>Settings &#8594; Weather effects &#8594; Weather effects turns them all off, which also saves power. A sky that moves all the time (birds, rain, snow) was not in this series.</p>
-<p><strong>The balloons</strong> are off unless you turn them on (Settings &#8594; Weather effects &#8594; Balloons), and most players leave them off in PvP; they are rare in the sky anyway. While one flies, Firefox with ${INSTANT} still shows text in ${aboutFact('balloons.ffi.text')} ms, but the processor draws ${aboutFact('balloons.ffi.W')} W, ${aboutFact('balloons.ffi.extraW')} W more than without one. Firefox as installed and Chromium hold the text for their next picture while a balloon moves: ${aboutFact('balloons.ff.text')} ms in Firefox and ${aboutFact('balloons.cr.text')} in Chromium. (The balloons&#8217; figures come from an earlier series on the balanced profile.)</p>`;
+<p><strong>The balloons</strong> are off unless you turn them on (Settings &#8594; Weather effects &#8594; Balloons), and most players leave them off in PvP; they are rare in the sky anyway. While one flies, Firefox with ${INSTANT} still shows text in ${aboutFact('balloons.ffi.text')} ms, but the processor draws ${aboutFact('balloons.ffi.W')} W, against ${aboutFact('balloons.ffi.noneW')} W without one, measured the same day: ${aboutFact('balloons.ffi.extraW')} W more. Firefox as installed and Chromium hold the text for their next picture while a balloon moves: ${aboutFact('balloons.ff.text')} ms in Firefox and ${aboutFact('balloons.cr.text')} in Chromium. (The balloons&#8217; figures come from an earlier series on the balanced profile.)</p>`;
 })();
 
 // The power section: balanced against performance, from the series.
@@ -768,7 +789,7 @@ const html = `<!doctype html>
 <meta name="description" content="Measured for MUME players: how soon ${PRODUCT} in Firefox and Chromium shows the game's text, beside ${OTHERS} through MMapper; where it is as fast, where it is not, and what you can do.">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<!-- Built by notes/research/latency/page/build-latency-page.mjs from review/r8-final-numbers.json, review/r10-m42-numbers.json, ${PW ? 'review/m54-numbers.json, ' : ''}facts-97.json and facts-100.json: change the numbers there, not here. -->
+<!-- Built by notes/research/latency/page/build-latency-page.mjs from review/r8-final-numbers.json, review/r10-m42-numbers.json, ${PW ? 'review/m54-numbers.json, ' : ''}facts-97.json, facts-100.json and facts-101.json: change the numbers there, not here. -->
 <style>
 @font-face { font-family: "Cinzel"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/Cinzel-Bold-latin.woff2") format("woff2"); }
 @font-face { font-family: "Cormorant Garamond"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/CormorantGaramond-Medium-latin.woff2") format("woff2"); }
@@ -954,7 +975,7 @@ ${fullTable('bal')}
 <p>tt++ ${fact('ver.tt')} ran in kitty ${fact('ver.kitty')}, Mudlet ${fact('ver.mudlet')} with a new profile, both through MMapper ${fact('ver.mmapper')} with its window hidden, which is its best case; tt++ also connected directly. Mudlet runs as an ${span('name:x11', 'X11')} program; what is timed is the picture its Xwayland hands to the desktop, the same point as for the other clients. ${PRODUCT} ran in Firefox ${fact('ver.firefox')} and Chromium ${fact('ver.chromium')}, each in a new browser profile, a production build.</p>
 <p><strong>The second series.</strong> ${TERM} ran the same day in a series of its own, ${span('meta:loadedRuns', `${N.meta.loadedRuns}`)} runs in the same way: started as its own guide says, in kitty, through MMapper, with its panes idle. Beside it ran tt++ and Mudlet, each bare and with a load like its own (as many triggers, aliases, highlights and GMCP handlers, and a log of every line), and Firefox with ${INSTANT} as the link between the two series. Loaded, tt++ and Mudlet read the same as bare, so the chart keeps their bare rows. Bare tt++ and Firefox with ${INSTANT} for text on its own read the same in both series; ${assume('the second series: balanced typed Firefox read sooner', 'bal.ffi42.off.c', 'bal.ffi.off.c', ['ahead']) && ''}Firefox&#8217;s reply to a typed command on the balanced profile read ${span('cmp:bal.ffi42.off.c|bal.ffi.off.c:median', f1(M('bal.ffi.off.c').median - M('bal.ffi42.off.c').median))} ms sooner in the second series (${typ('bal.ffi42.off.c')} against ${typ('bal.ffi.off.c')}).</p>
 ${PW ? `<p><strong>The third series.</strong> powwow ${fact('ver.powwow')}, built from its source, ran in a series of its own, ${span('meta:powwowRuns', `${N.meta.powwowRuns}`)} runs in the same way: in kitty, through MMapper, bare (no definition file) and with a load like ${TERM}&#8217;s (as many triggers, aliases and highlights, and a log of every line; no GMCP handlers, since powwow turns down MMapper&#8217;s GMCP). Beside it ran bare tt++ and Firefox with ${INSTANT} as the links to the first series: Firefox read the same there as on the chart, and so did bare tt++${pwTickWords()}. Loaded, powwow ${pwLoadedWords()}, so the chart has its bare row. powwow draws a reply in the loop pass that reads it, in one write; we checked that this first picture held the whole reply in every send of bare powwow.</p>
-` : ''}<p><strong>Things that move.</strong> The figures for things that move (the spell timer and the bars, the Statistics pane, the resting vignette, fog, the list&#8217;s scrollbar, the balloons, the start page) come from shorter series of their own, from ${fact('moving.dates')}, on the same laptop (Linux, Wayland, a ${fact('hz')} Hz screen) with the same Firefox and Chromium, on the balanced profile (the start page on both). The text was sent while the thing moved, and each change was measured against the same without it, in turns; a change that went into ${PRODUCT} was measured once more on two builds that differ only by it.</p>
+` : ''}<p><strong>Things that move.</strong> The figures for things that move (the spell timer and the bars, the Statistics pane, a resting or sleeping character, fog, the list&#8217;s scrollbar, the six that moved without end, the balloons, the start page) come from shorter series of their own, from ${fact('moving.dates')}, on the same laptop (Linux, Wayland, a ${fact('hz')} Hz screen) with the same Firefox and Chromium (the six that moved without end: Playwright&#8217;s Firefox ${fact('ver.pwFirefox')}, power only), on the balanced profile (the start page on both). The text was sent while the thing moved, and each change was measured against the same without it, in turns; a change that went into ${PRODUCT} was measured once more on two builds that differ only by it.</p>
 <p><strong>When we call two figures level.</strong> We say that one client is ahead of another only where every run of the one was faster than every run of the other and the two differ by a millisecond or more, and by more than either client&#8217;s own spread from run to run. Otherwise we say there is no difference we could measure.</p>
 
 <h2 id="limits">What we did not measure</h2>
@@ -967,7 +988,7 @@ ${PW ? `<p><strong>The third series.</strong> powwow ${fact('ver.powwow')}, buil
 <li><strong>One reply at a time, panes at rest.</strong> The replies came one at a time, not in the bursts of a large fight. ${TERM}&#8217;s panes were idle; in a fight they redraw too. ${PRODUCT} in the browser had no player&#8217;s triggers loaded (tt++ and Mudlet loaded read the same as bare).</li>
 ${PW ? `<li><strong>Short replies in kitty.</strong> Every terminal row got a reply under a kilobyte, which kitty draws at once; a longer one, such as a long room or a burst of combat, waits a few milliseconds more there (kitty&#8217;s input delay), for powwow, tt++ and ${TERM} alike, but not in a browser or Mudlet.</li>
 ` : ''}<li><strong>Another terminal.</strong> ${TERM} ran in kitty, like tt++; in another terminal it may differ.</li>
-<li><strong>The weather.</strong> A still day, a night and a cloudy day, all without birds; a sky that moves all the time (birds, rain, snow) was not in this series. The balloons, the moving timers and bars, the Statistics pane, the resting vignette, fog, the list&#8217;s scrollbar and the start page come from other series, on the balanced profile (the start page on both).</li>
+<li><strong>The weather.</strong> A still day, a night and a cloudy day, all without birds; a sky that moves all the time (birds, rain, snow) was not in this series. The balloons, the moving timers and bars, the Statistics pane, a resting or sleeping character, fog, the list&#8217;s scrollbar, the six that moved without end and the start page come from other series, on the balanced profile (the start page on both).</li>
 <li><strong>A faster processor setting than performance</strong> (the processor&#8217;s own governor) was not tried.</li>
 <li><strong>What happens inside Firefox</strong> is our reading of the measurements, not something Mozilla has confirmed.</li>
 </ul>
@@ -980,7 +1001,7 @@ ${fullTable('perf')}
 <div class="in">
 <p>Everything is in the source under <code>notes/research/latency/</code>: <a href="${FACTS.meta.repo}">github.com/Khazdul/webcockpit</a>.</p>
 <ul>
-<li><code>review/r8-final-numbers.json</code>: every run of the series behind this page; <code>review/r10-m42-numbers.json</code>: every run of the second series (${TERM}, the loaded clients);${PW ? ' <code>review/m54-numbers.json</code>: every run of the third series (powwow);' : ''} and <code>page/facts-97.json</code> and <code>page/facts-100.json</code>: the few figures from other series, each with its source.</li>
+<li><code>review/r8-final-numbers.json</code>: every run of the series behind this page; <code>review/r10-m42-numbers.json</code>: every run of the second series (${TERM}, the loaded clients);${PW ? ' <code>review/m54-numbers.json</code>: every run of the third series (powwow);' : ''} and <code>page/facts-97.json</code>, <code>page/facts-100.json</code> and <code>page/facts-101.json</code>: the few figures from other series, each with its source.</li>
 <li><code>commit-bench.mjs</code>: the measuring tool; <code>series-97-m41.sh</code>, <code>series-98-m42.sh</code>${PW ? ' and <code>series-99-m54.sh</code>' : ''} made the runs, <code>m41-numbers.mjs</code>, <code>m42-numbers.mjs</code>${PW ? ' and <code>m54-numbers.mjs</code>' : ''} reduced them; <code>loaded/</code> holds the loaded profiles of tt++${PW ? ', Mudlet and powwow' : ' and Mudlet'}.</li>
 <li><code>page/build-latency-page.mjs</code> builds this page from those ${PW ? 'five' : 'four'} files.</li>
 </ul>
@@ -1077,6 +1098,7 @@ if (DRAFT) problems.push(`the numbers file is a stub (${N.meta.stub}): the page 
 }
 // About has no chart any more (stage 99 goal 4).
 if (/^\[figure /m.test(ABOUT)) problems.push('About has a [figure] line: the owner wants no chart there');
+if (slots.length) console.error(`slots left out (${slots.length}):\n- ${slots.join('\n- ')}`);
 if (pending.length) {
   console.error(`pending (${pending.length}):\n- ${pending.join('\n- ')}`);
   if (FINAL) problems.push(`--final: ${pending.length} pending item(s) above`);
