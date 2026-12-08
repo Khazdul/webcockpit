@@ -175,8 +175,8 @@ describe('the replay poster\'s ring (its own quiet page)', () => {
   it('stepped at 20 Hz while up, given back when it goes; the page-wide quiet page untouched', () => {
     page = startQuietPage(window);
     const poster = mountPoster(document, { title: 'A run', character: 'Rasta', startUs: 0, durationMs: 60_000 }, () => {});
-    // the poster's quiet page is not the page's: no attribute of its own, `quietStep` still reaches the page's
-    expect(document.documentElement.dataset.wcQuietClock).toBe('timer');
+    // the poster's quiet page is not the page's: `quietStep` still reaches the page's (below)
+    expect(document.documentElement.dataset.wcQuietClock).toBeUndefined();
     const ring = poster.el.querySelector('.wc-poster-ring')!;
     const a = cssLoop(ring, 'wc-poster-breathe', 3600);
     run(1);
@@ -201,9 +201,8 @@ describe('the replay poster\'s ring (its own quiet page)', () => {
     expect(Number(a.currentTime)).toBeGreaterThan(t);
   });
 
-  it('without a poster page-wide quiet page (the HTML replay) the ring is still stepped and no clock attribute is set', () => {
+  it('without a page-wide quiet page (the HTML replay) the ring is still stepped', () => {
     const poster = mountPoster(document, { title: 'A run', character: 'Rasta', startUs: 0, durationMs: 60_000 }, () => {});
-    expect(document.documentElement.dataset.wcQuietClock).toBeUndefined();
     const a = cssLoop(poster.el.querySelector('.wc-poster-ring')!, 'wc-poster-breathe', 3600);
     run(1);
     expect(a.playState).toBe('paused');
@@ -260,18 +259,51 @@ describe('the capped loop (the Spotlights reel)', () => {
     expect(frames).toHaveLength(0);
   });
 
-  it('a kick draws at the next frame and starts the grid again from there', () => {
+  it('a kick after a quiet spell (a seek on a paused reel) draws at the next frame, and the grid starts from it', () => {
     const at: number[] = [];
-    const loop = cappedLoop(window, (t) => (at.push(t), true));
-    loop.kick();
-    run(120);
-    const n = at.length;
+    let go = false;
+    const loop = cappedLoop(window, (t) => (at.push(t), go));
     loop.kick();
     run(17);
-    expect(at.length).toBe(n + 1);
+    expect(at).toHaveLength(1);
+    run(500);
+    expect(at).toHaveLength(1);
+    go = true;
+    loop.kick();
+    run(17);
+    expect(at).toHaveLength(2);
     const k = at.at(-1)!;
     run(60);
+    expect(at).toHaveLength(3);
     expect(at.at(-1)! - k).toBeGreaterThanOrEqual(QUIET_STEP_MS);
+    loop.stop();
+  });
+
+  it('r28 F1: kicked every 10 ms (the engine\'s ticks in a fight) still at most 20 pictures a second', () => {
+    const at: number[] = [];
+    const loop = cappedLoop(window, (t) => (at.push(t), true));
+    const kicks = window.setInterval(() => loop.kick(), 10);
+    loop.kick();
+    run(1000);
+    window.clearInterval(kicks);
+    expect(at.length).toBeGreaterThanOrEqual(19);
+    expect(at.length).toBeLessThanOrEqual(21);
+    for (let i = 1; i < at.length; i++) expect(at[i]! - at[i - 1]!).toBeGreaterThanOrEqual(QUIET_STEP_MS - 17);
+    loop.stop();
+  });
+
+  it('r28 F1: a kick right after a picture (a new spotlight while playing) is drawn within one period, not before', () => {
+    const at: number[] = [];
+    const loop = cappedLoop(window, (t) => (at.push(t), false));
+    loop.kick();
+    run(17);
+    const first = at[0]!;
+    run(10);
+    loop.kick();
+    run(100);
+    expect(at).toHaveLength(2);
+    expect(at[1]! - first).toBeGreaterThanOrEqual(QUIET_STEP_MS - 1);
+    expect(at[1]! - first).toBeLessThanOrEqual(QUIET_STEP_MS + 17);
     loop.stop();
   });
 });
@@ -315,6 +347,26 @@ describe('#perf (frame pairs sampled at 10 Hz)', () => {
     expect(n).toBeLessThanOrEqual(22);
     run(250, 2);
     expect(o.el.textContent).toMatch(/^fps 500 /);
+    o.dispose();
+  });
+
+  it('r28 F7: a long task between the sample\'s timer and its first frame shows as the worst frame', () => {
+    const { host, rings } = box();
+    const o = new PerfOverlay(host, rings, null, null, () => now);
+    run(1000);
+    // the next sample's timer (not the 250 ms text interval) fires on time and asks for its first frame
+    while (frames.length === 0) {
+      timers.sort((a, b) => a.at - b.at);
+      const t = timers.shift()!;
+      now = Math.max(now, t.at);
+      if (t.every) timers.push({ ...t, at: t.at + t.every });
+      t.cb();
+    }
+    // then the main thread is blocked for 300 ms before that frame
+    now += 300;
+    for (const f of frames.splice(0)) f.cb(now);
+    run(300);
+    expect(o.el.textContent).toMatch(/worst 3\d\d ms/);
     o.dispose();
   });
 

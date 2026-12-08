@@ -17,7 +17,9 @@
 // consecutive animation frames are asked for, and their interval is one
 // sample of the frame rate (10 samples a second: `fps` is the mean of the
 // last second's). A long task between two pairs shows as the grid timer's
-// lateness, which counts for the worst frame (`FrameMeter.stall`).
+// lateness, and one between the timer and the pair's first frame as that
+// frame's lateness after the grid time: both count for the worst frame
+// (`FrameMeter.stall`).
 // It takes no pointer events, no focus and no keys (`aria-hidden`, no
 // tab stop).
 
@@ -80,6 +82,9 @@ export class PerfOverlay {
 
   /** A pair's first frame: a new interval starts. */
   private readonly onFirst = (t: number): void => {
+    // the wait from the grid time to this frame is a stall too (r28 F7): a long task between the timer and the frame
+    const late = t - this.due;
+    if (late > 0 && !this.win.document.hidden) this.frames.stall(t, late);
     this.frames.pause();
     this.frames.tick(t);
     this.raf = this.win.requestAnimationFrame(this.onSecond);

@@ -8,15 +8,24 @@
 // read from the clock (the engine's position, `performance.now`), not
 // counted in frames: the loop then keeps its tempo, in fewer pictures.
 //
-// `kick()` draws at the next animation frame at once (an event: a seek, a
-// new spotlight), outside the grid; the loop goes on from there on the grid
-// while `draw` returns true. A hidden page gets no animation frames: the
-// pending one simply waits for it to show again.
+// `kick()` asks for a picture for an event (a seek, a new spotlight, or
+// just the engine's tick: the caller need not tell them apart). It is drawn
+// at the next animation frame if the last picture is at least one period
+// old; otherwise at one period after the last picture (review r28 F1: the
+// reel's engine emits a tick for every output, closer than 50 ms in a
+// fight, and a kick that drew each time defeated the cap). So the cap holds
+// however often it is kicked, and an event waits at most one period. The
+// loop goes on from a kicked picture on a new grid while `draw` returns
+// true. A hidden page gets no animation frames: the pending one simply
+// waits for it to show again.
 
 import { QUIET_STEP_MS } from './quiet-page';
 
 export interface CappedLoop {
-  /** Draw at the next animation frame (and go on on the grid while `draw` says so). */
+  /**
+   * A picture for an event: at the next animation frame if the last is a period old, else a period after the last
+   * (and go on on the grid while `draw` says so). However often it is called, at most one picture a period.
+   */
   kick(): void;
   /** Stops: the pending frame and timer cancelled. `kick()` starts it again. */
   stop(): void;
@@ -34,10 +43,13 @@ export function cappedLoop(win: Window, draw: (t: number) => boolean, period = Q
   /** The next grid time (NaN: the grid starts again from the next picture). */
   let next = NaN;
   let count = 0;
+  /** When the last picture was drawn (`performance.now()`; NaN: none yet, or the loop was stopped). */
+  let lastDraw = NaN;
 
   const frame = (t: number): void => {
     raf = null;
     count++;
+    lastDraw = win.performance.now();
     if (!draw(t)) {
       next = NaN;
       return;
@@ -54,11 +66,22 @@ export function cappedLoop(win: Window, draw: (t: number) => boolean, period = Q
 
   return {
     kick() {
-      if (timer) win.clearTimeout(timer);
-      timer = 0;
-      // the grid starts again from this picture (the next one 50 ms after it)
-      next = NaN;
-      if (raf === null) raf = win.requestAnimationFrame(frame);
+      if (raf !== null) return;
+      const now = win.performance.now();
+      const due = lastDraw + period;
+      if (!(due > now + 1)) {
+        // the last picture is a period old (or there is none): draw at the next frame, the grid again from it
+        if (timer) win.clearTimeout(timer);
+        timer = 0;
+        next = NaN;
+        raf = win.requestAnimationFrame(frame);
+        return;
+      }
+      // too soon: the pending step (at most a period away) draws it; none pending, one a period after the last
+      if (!timer) {
+        next = due;
+        timer = win.setTimeout(onTimer, due - now);
+      }
     },
     stop() {
       if (timer) win.clearTimeout(timer);
@@ -66,6 +89,7 @@ export function cappedLoop(win: Window, draw: (t: number) => boolean, period = Q
       if (raf !== null) win.cancelAnimationFrame(raf);
       raf = null;
       next = NaN;
+      lastDraw = NaN;
     },
     draws: () => count,
   };
