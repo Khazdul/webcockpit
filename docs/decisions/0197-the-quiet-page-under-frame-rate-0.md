@@ -5,6 +5,9 @@
   77fc9c43; M43's feat runs were on an earlier build and are not used) and
   the method review r11 (`notes/research/latency/review/r11-method.md`:
   PASS with notes).
+- Amended by ADR 0198 (stage 99): the pulse and the group fills stepped
+  in every browser; the quiet page's test (point 3), the sure 'vsync'
+  (point 1) and the 'asap'-only steps (points 4, 7, 8) replaced there.
 - Revised after the code review r10
   (`notes/research/latency/review/r10-code-quiet-page.md`): the test on a
   still page, the capped hold, a hidden test answers nothing, no scan per

@@ -1,8 +1,10 @@
 # 0198 — Stepping the pulse and the bars in every browser
 
-- Status: Proposed (2026-12-07), stage 99 goal 3. Pending the final
-  series M51 (`dist-m99` = `bench/99-main`, `dist-f99` = `bench/99-feat`)
-  and its method review. Not merged until both hold.
+- Status: Accepted (2026-12-08), stage 99 goal 3, after the final series
+  M51 and M51p (`balanced` and `performance`; `dist-m99` = `bench/99-main`
+  48edc010, `dist-f99` = `bench/99-feat` a5f18fea, both on main 59eac4c7)
+  and the method review r15
+  (`notes/research/latency/review/r15-method-m51.md`: PASS with notes).
 - Revised after the code review r13
   (`notes/research/latency/review/r13-code-step-all.md`: PASS with notes):
   no scan at the start (F3), the dead `gaps` dropped (F5), F6 and F7
@@ -14,8 +16,10 @@
   known, removed), 7 (what the bench sees) and 8 (default Firefox and
   Chromium). On acceptance ADR 0197's status line gets "Amended by ADR
   0198". ADR 0196 (the balloons) is unchanged.
-- Figures: stage 98 M46 (`docs/stages/98-loaded-clients-and-the-last-ideas.md`,
-  trial `trial/98q` 651a735f, the `q-all` flag on one build).
+- Figures: stage 99 M51 (`docs/stages/99-text-first-while-things-move.md`),
+  as r15 F9 allows them. The idea came from stage 98 M46
+  (`docs/stages/98-loaded-clients-and-the-last-ideas.md`, trial
+  `trial/98q` 651a735f, the `q-all` flag on one build).
 - Related: `src/core/quiet-page.ts`, `src/core/frame-rate.ts`,
   `src/main.ts`, `tests/unit/quiet-page.test.ts`,
   `tests/unit/weather-balloons-asap.test.ts`, `tests/e2e/quiet-page.spec.ts`.
@@ -27,21 +31,11 @@ slide (`.wc-gp-fill`) at 20 Hz only where the page's frames come as soon
 as they are painted ('asap': Firefox's `layout.frame_rate` 0). Elsewhere
 ('vsync': default Firefox, Chromium) they ran on the browser's own clock.
 
-Stage 98 M46 stepped them in every mode with a trial flag (one build,
-`balanced`, weather off, two runs a side; text median by time, ms):
-
-| | on the browser's clock | stepped |
-|---|---|---|
-| Chromium pulse | 65.7, 74.7 | 21.2, 18.2 |
-| Chromium group | 53.3, 66.5 | 21.0, 21.4 |
-| default Firefox pulse | 29.9, 27.6 | 25.8, 24.3 |
-| default Firefox group | 27.2, 26.9 | 26.3, 24.5 (level by r9's rule) |
-| still page (both) | level | level |
-
-Watts were level or lower (Chromium −0.8 to −1.2 W, default Firefox
-pulse −2.0 W). The owner (2026-12-07): stepping in every browser, yes, if
-measurement and review hold; the 20 Hz steps are within the approved look
-(stage 99, "Decided by the owner").
+Stage 98 M46 stepped them in every mode with a trial flag on one build
+and made the text much faster in Chromium and under a pulse in default
+Firefox. The owner (2026-12-07): stepping in every browser, yes, if
+measurement and review hold; steps of 20 Hz or more for the pulse and the
+bars are within the approved look (stage 99, "Decided by the owner").
 
 ## Decision
 
@@ -105,19 +99,62 @@ measurement and review hold; the 20 Hz steps are within the approved look
 
 ## Consequences
 
-- Expected (M46, to be confirmed by M51 on two builds): Chromium's text
-  under a pulse or a sliding bar from about 50–75 ms to about 20 ms;
-  default Firefox's under a pulse about 3–4 ms faster; the group in
-  default Firefox level or a little faster; under instant paint as ADR
-  0197 measured (M43b). Watts level or lower.
-- Default Firefox and Chromium now run a 20 Hz timer while a pulse or a
-  slide runs: in Chromium the pulse's opacity animation no longer runs on
-  the compositor alone; the main thread writes its time 20 times a
-  second (M46: client CPU 46 → 24 % for the pulse, 22 → 25 % for the
-  group).
-- The pulse and the bars move in 20 Hz steps in every browser (the
-  approved look). On a screen of 120 Hz or more the steps are relatively
-  coarser than on 60 Hz, but the same 50 ms in time.
+- **Measured (M51, r15 F9).** The text by time (default Firefox rule W,
+  Chromium S3): run medians min–max (mean) / the mean of the run p90s,
+  ms; at rest package W and client CPU (heavy: the sends phase).
+  `balanced`, weather off, ABBA:
+
+  | client, state (runs a side) | main (ADR 0197) | feat (this ADR) | f − m |
+  |---|---|---|---|
+  | default Firefox still (2) | 11.8–12.4 (12.1) / 14.6; 1.9–2.3 W | 11.6–12.1 (11.9) / 13.9; 2.0–2.1 W | level (−0.2 / −0.8) |
+  | default Firefox pulse (6) | 28.6–30.8 (29.9) / 36.4; 5.3 W, 81 % | 23.3–25.9 (24.7) / 36.0; 4.0–4.3 W, 31–32 % | **−5.2** / −0.4 (slow tenth level); −1.1 W |
+  | default Firefox group (6) | 27.7–29.4 (28.6) / 35.2; 4.3–4.6 W, 35 % | 25.2–28.0 (26.9) / 35.0; 4.3–4.5 W, 39 % | level by r9 (−1.7 / −0.3); +4 points CPU |
+  | default Firefox heavy (2) | 29.4–31.0 (30.2) / 35.5; 6.4–6.6 W, 85–88 % | 23.6–24.8 (24.2) / 32.8; 5.1 W, 40–41 % | **−6.1** / −2.7; −1.4 W |
+  | Chromium still (2) | 14.0–14.3 (14.1) / 18.6 | 14.1–14.2 (14.2) / 18.8 | level (0.0 / +0.1) |
+  | Chromium pulse (3) | 45.1–59.3 (53.1) / 61.4; 4.0–4.3 W, 56–58 % | 18.9–20.0 (19.5) / 29.8; 3.8–3.9 W, 23–28 % | **−33.7 / −31.6**; −0.3 W |
+  | Chromium group (3) | 44.1–44.6 (44.4) / 56.4; 3.6–4.2 W, 30–34 % | 18.8–24.1 (21.3) / 30.7; 3.7–3.9 W, 25–26 % | **−23.1 / −25.7**; level W |
+  | Chromium heavy (2) | 59.9–61.4 (60.6) / 66.6; 4.4–4.7 W, 60–61 % | 23.5–23.9 (23.7) / 34.7; 4.4–4.6 W, 28–29 % | **−36.9 / −31.8** |
+  | `frame_rate` 0 pulse (2) | 11.9 (11.9) / 14.5; 4.3–4.5 W | 11.9–12.2 (12.1) / 15.4; 4.1–4.2 W | level (+0.1 / +1.0) |
+  | `frame_rate` 0 group (2) | 11.5–12.0 (11.8) / 15.9; 5.1–5.2 W | 11.3–11.5 (11.4) / 14.7; 5.2 W | level (−0.4 / −1.1) |
+
+  `performance`, 2 runs a side (supporting evidence, not a test of the
+  1 ms rule for default Firefox, r15 F3): default Firefox pulse 26.5 →
+  19.5 ms (−7.0; −3.1 W), group level (+0.5 / −1.0; +0.2 W at rest,
+  +0.5 W in the sends); Chromium pulse 54.8 → 13.6 ms, group 47.1 →
+  12.4 ms.
+  - In short: Chromium while something moves about 45–60 → about
+    19–21 ms (`balanced`), 12–14 ms (`performance`); default Firefox under
+    a pulse about 30 → 25 ms (`balanced`), with a group bar sliding level.
+    Nothing worse anywhere, and less power in every moving state except
+    the default Firefox group (level: within 0.2 W at rest, 0.5 W in a
+    fight). No state comes near the rule's +3 W or one core.
+  - Client CPU % depends on the cores' clock and is comparable only
+    within one series (r15 F4); the figures above are M51's own (ABBA,
+    one night). Main's Chromium pulse is a range (45–59 ms: one or two
+    held frames, r11 F3), not its mean alone.
+- **The steps run on the main thread in every browser** (r15 F5, F7).
+  While a pulse or a slide runs, the main thread writes their times 20
+  times a second; in Chromium the pulse's opacity and the fills'
+  transform no longer run on the compositor alone. So a long main-thread
+  task now freezes the pulse or the bars for its length, where before the
+  change Chromium's compositor (and Gecko's off-main-thread animations)
+  would have kept them moving. Seen once in M51: a 350 ms stall at rest in
+  a `performance` Chromium group run (1 step interval in 1311), never
+  under text.
+- **The look (r15 F6).** The pulse and the bars move in 20 Hz steps in
+  every browser, within the approved rule (steps of 20 Hz or more). The
+  steps are written on a 50 ms grid (20.0 a second, gap median
+  49.8–49.9 ms; under a 40-line reply p99 ≤ 58.9, largest ≤ 65.0 ms), but
+  in default Firefox and Chromium they reach the screen on its frames: on
+  a 60 Hz screen 1–13 % of the step intervals are one frame long or short
+  (33 or 67 ms instead of 50; default Firefox 5.6–8.9 % even at rest), and
+  none longer than 75 ms during a fight (`balanced`). This is not "no
+  visible change": the owner's approval was seen under instant paint, and
+  the group fills under steps have not been looked at in any browser. The
+  stage 99 test guide asks the owner to look at the pulse and a sliding
+  group bar during a fight in default Firefox and in Chromium.
+- On a screen of 120 Hz or more the steps are relatively coarser than on
+  60 Hz, but the same 50 ms in time.
 - No still-page test at the boot and no held pulse before an answer: the
   50 ms hold of ADR 0197 point 3 (r10 F1, F5) cannot happen any more, and
   a page that never goes still (a fight from the connect, M43 m43-f-r1)
@@ -151,8 +188,9 @@ measurement and review hold; the 20 Hz steps are within the approved look
   trial): the test would decide nothing; it only cost a test, the looks,
   the hold and its timers. Removed.
 - **Keep the 'asap'-only steps in default Firefox and Chromium** (ADR
-  0197): the text held 1–4 frames in Chromium while anything moves, and
-  about 3–4 ms in default Firefox under a pulse (M46).
+  0197): the text held 2–3 frames in Chromium while anything moves
+  (45–61 ms against 14 on a still page), and about 5 ms in default Firefox
+  under a pulse (M51).
 - **A scan at the start, or deferred to a timeout or idle callback**
   (this ADR's draft): a style flush on the boot path that finds nothing in
   the app (point 3, r13 F3).
@@ -163,6 +201,6 @@ measurement and review hold; the 20 Hz steps are within the approved look
 - **'frames' or no `data-wc-quiet-clock` in 'vsync'**: wrong now that the
   steps run there; 'timer' everywhere says what the module does.
 - **A higher rate in vsync browsers (30 or 60 Hz)**: more main-thread
-  writes and more chances to fall on the text's frame; 20 Hz is what M46
+  writes and more chances to fall on the text's frame; 20 Hz is what M51
   measured and the owner approved. Goal 3's "below 20 ms" work (stage 99)
   may revisit where the steps fall, not their rate.
