@@ -1,6 +1,6 @@
 # Stage 100: the last latency pass
 
-Status: In progress (2026-12-08). Follows stage 99
+Status: Owner testing (2026-12-08). Follows stage 99
 (`99-text-first-while-things-move.md`). Its method, tools, reviews
 (r13–r19), bench and stage 97's **decision rules** (M38 onwards) apply,
 except where the owner's words below say otherwise.
@@ -80,13 +80,13 @@ closed.
 
 ## Tasks
 
-- [ ] Session plan written in the trial log
-- [ ] Goal 1: bench state for the slide-ins, screen series (M55), fix built if it holds (final series M55b, review, ADR, tests, merge)
-- [ ] Goal 2: inventory of everything that moves (M56); measured where it may hold the text
-- [ ] Goal 3: independent review of stages 93–100 (r2x); invisible fixes; `unobserve-count` on top of `frame_rate` 0 (M57)
-- [ ] Goal 4: About rewritten, report regenerated, both reviewed, screenshots
-- [ ] Full e2e at 5 workers alone, failures rerun alone, screenshots restored
-- [ ] Test guide, session log, stage 100 branches cleaned up
+- [x] Session plan written in the trial log
+- [x] Goal 1: bench state for the slide-ins, screen series (M55), fix built if it holds (final series M55b, review, ADR, tests, merge)
+- [x] Goal 2: inventory of everything that moves (M56); measured where it may hold the text
+- [x] Goal 3: independent review of stages 93–100 (r2x); invisible fixes; `unobserve-count` on top of `frame_rate` 0 (M57)
+- [x] Goal 4: About rewritten, report regenerated, both reviewed, screenshots
+- [x] Full e2e at 5 workers alone, failures rerun alone, screenshots restored
+- [x] Test guide, session log, stage 100 branches cleaned up
 
 ## Trial log
 
@@ -416,5 +416,92 @@ pushed), since this file cites their hashes: `archive/trial-100`,
 `archive/bench-100-m57`. Removed (worktree and branch): those seven, and
 the merged `feat/100-stats-step` and `feat/100-rest-vignette`. The
 runners name the old worktree paths; check out the tag to rerun one.
-Stage 99's branches stay as stage 99 left them. `feat/100-report` goes
-after its merge.
+Stage 99's branches stay as stage 99 left them. `feat/100-report` was
+removed after its merge (995e5980).
+
+### Report and About, and the final checks, 2026-12-08 17:00–18:10
+
+About's Response time rewritten to the owner's brief and the report
+regenerated (`--final`, `--check --final` clean, every stage 100 fact
+filled; facts in `notes/research/latency/page/facts-100.json`). Review
+r27 (`review/r27-report-about.md`): PASS with notes; applied F1 (the parity
+with tt++ and Mudlet holds in the performance mode: said so), F2 (one
+sentence on every client's tail), F3 (`0` and `-1` as code: About's
+old-style figures drew "o" and "-ı"), F4 (Chromium's still page "a few
+milliseconds after" instant paint, 2.2–2.7 ms), F11 (stale lines); F6,
+F7, F9, F10, F12 left as notes. Merged 995e5980. Then on `main`, alone:
+`tsc` (app and worker) clean; unit 6927 passed; full e2e at 5 workers
+(port 5541) 2414 passed, 6 failed, all six passed rerun alone (10 of 10:
+`looks-own`, `quiet-page` ×2 projects, `start-sky-clock`, `account-pages`,
+`phone-community-page`; load, not regressions); screenshots restored.
+
+### Screenshots (goal 4)
+
+About at Response time, and the regenerated report (Chromium, taken by a
+throwaway spec on its own port; review r27 F5):
+
+![About, Response time](img/100-about.png)
+![The report, top](img/100-report-top.png)
+![The report, text while things move and everything else that moves](img/100-report-moving.png)
+![The report, instant paint and Chromium](img/100-report-tips.png)
+![The report on a phone](img/100-report-phone.png)
+
+## Test guide (owner)
+
+What changed on `main` (nothing released, pushed or published). **Restart
+the 5173 dev server first**: it keeps the version it was started with.
+
+1. **The Statistics pane in Chromium** (ADR 0200; M55, M55b). With the
+   pane shown, a kill's card and row now slide in twenty steps a second in
+   Chromium (Firefox keeps the browser's own smooth slide). A reply that
+   arrives while they slide came about 29 ms after it arrived; now about
+   15 ms, as on a still page (slowest tenth 47 → 35 ms; watts level).
+   Look: kill something with Statistics shown in Chromium. Does the slide
+   still look right?
+2. **A resting character in Firefox** (ADR 0201; M56, M56b). The faint
+   breathing darkness at the screen's edges while you rest moves in three
+   steps a second in Firefox instead of twelve: each step stays within one
+   brightness level, and the breath keeps its 5.5 s. Firefox as installed:
+   text while resting 18.2 → 14.2 ms (standing 11.8), 3.8 W less at rest
+   and about a quarter of a core; with instant paint the text level (11.1
+   → 11.9, the still page's floor) and the same watts saved. Chromium and
+   sleeping unchanged. Look: `rest` in Firefox, indoors and out: does the
+   vignette still breathe smoothly?
+3. **About → Response time** rewritten (screenshot above), and the report
+   (`latency.html`) regenerated with this stage's figures and a new part
+   "Everything else that moves". Read both: is the tone right, and is
+   anything said that you would not say?
+4. **Nothing else changed in how things look.** The proposals below are
+   not built.
+
+Feedback wanted: points 1–3, and a yes or no on each proposal.
+
+## Proposals for the owner (not built)
+
+1. **The Statistics list's scrollbar** (M58). Hide it while the list
+   follows new kills, as the other panes do. Saves 5.8 W under instant
+   paint while kills come every second or so (far more often than in
+   play), but the text after a kill comes 1.7–2.5 ms later. Recommended:
+   no.
+2. **Fog at 4 frames a second** (M56). Saves 2.4 W in Firefox, no time,
+   and the drift would look different. Recommended: no.
+3. **The sleeping vignette at 6 Hz** (ADR 0201). At 3 Hz it would flicker
+   (4 levels a step); 6 Hz is about 2 levels, a taste question.
+4. **The day sky's tempo at 3 Hz** (ADR 0201's finding). A settled day
+   sky at 3 frames a second runs its life (tufts, the sun's ray pulse) at
+   75 % of the designed tempo; one line would give it its designed tempo,
+   a third faster than you have seen it.
+5. **Six endless animations outside play under instant paint**
+   (`movers-100.md`): the import bar, the account "working" pulse, the
+   key-capture dot, the replay poster's ring, a playing Spotlights reel
+   and `#perf`. Under instant paint they repaint as fast as the machine
+   can while shown (watts, not text during play). They could step at
+   20 Hz like the pulse; a small change of look.
+6. **Small leftovers** (r22 F13, F16): `__wcQuiet.tests()` / `mode()` and
+   the constant `data-wc-quiet-clock` could go when the bench next
+   changes; the balloons' power sentence in the report could use its own
+   series' baseline (about 12–14 W more than with none).
+
+## Feedback (owner)
+
+(Pending.)

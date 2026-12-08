@@ -103,7 +103,7 @@
 | 97 | The last latency stage: smooth balloons under `frame_rate` 0, Chromium's night on the placeholders, a quiet page, the report and About rewritten against tt++ | Done (2026-12-08, closed by stage 99's owner decisions and feedback; owner testing from 2026-12-07): M38–M41, reviews r8, r9; ADR 0195 addendum merged; report and About rewritten (not published). Then open, the owner's (settled in stage 99; publishing waits for his review of the report): balloons on battery (read `data-wc-balloon-clock`), the two 45 W states (proposals), publishing. `docs/stages/97-smooth-balloons-and-a-quiet-page.md` |
 | 98 | Loaded clients (tt++ and Mudlet with a load like MUME Cockpit's, the owner's Cockpit as a row) and the last ideas tried (the quiet page's two fixes built, the balloons' timer made even) | Done (2026-12-08, closed by stage 99's owner decisions and feedback; owner testing from 2026-12-07): M42–M47, reviews r10–r12; the quiet page under `frame_rate` 0 built (ADR 0197); report and About regenerated (not published). Then open, the owner's (settled in stage 99; publishing waits for his review of the report): the eye check of the 20 Hz steps, the new row's label, publishing, balloons on battery, stepping in every browser (proposal). `docs/stages/98-loaded-clients-and-the-last-ideas.md` |
 | 99 | Text first while things move (the start page and balloons under `frame_rate` 0, stepping in every browser and below 20 ms, powwow, cleanup) | Done (2026-12-08): M48–M54, reviews r13–r19; stepping in every browser (ADR 0198) and the start sky on a timer (ADR 0199) merged; report and About regenerated (About short; powwow row; a Firefox tip), not published. Owner: balloons keep the 60 Hz timer; the steps assumed fine; About to be rewritten in stage 100. `docs/stages/99-text-first-while-things-move.md` |
-| 100 | The last latency pass (the Statistics slide-ins, anything else that moves, a review of stages 93–100, About rewritten) | In progress (2026-12-08). `docs/stages/100-the-last-latency-pass.md` |
+| 100 | The last latency pass (the Statistics slide-ins, anything else that moves, a review of stages 93–100, About rewritten) | Owner testing (2026-12-08): M55–M58, reviews r20–r27; the Statistics slide-ins stepped in Blink (ADR 0200) and the resting vignette at 3 Hz in Gecko (ADR 0201) merged; 66 movers inventoried; `unobserve-count` adds nothing on top of `frame_rate` 0; About rewritten, report regenerated, not published. `docs/stages/100-the-last-latency-pass.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7254,3 +7254,24 @@ Newest first.
 - **Next:** the owner's test guide (stage file): the eye check of the steps
   in default Firefox and Chromium, the balloon choice, publishing; then the
   release session.
+
+### 2026-12-08 — Stage 100, the last latency pass (unattended)
+
+- **Built and merged:** the Statistics slide-ins in 20 Hz steps in Blink
+  only (ADR 0200; M55b: Chromium 29.2 → 15.2 ms, slow tenth 47 → 35;
+  Gecko level); the resting vignette at 3 Hz in Gecko with a real step
+  (ADR 0201; M56b: default Firefox 18.2 → 14.2 ms, −3.8 W; instant paint
+  level, −3.8 W).
+- **Measured, not built:** the Statistics list's scrollbar (M58: hiding it
+  costs 1.7–2.5 ms), fog at 4 Hz (watts only), the sleeping vignette
+  (visible); `unobserve-count` 0 on top of `frame_rate` 0 level (M57).
+- **Inventory:** 66 movers (`notes/research/latency/movers-100.md`); review
+  of stages 93–99 (r22) with its invisible fixes on main.
+- **About and report:** rewritten and regenerated (r27), screenshots in the
+  stage file.
+- **Tests:** typecheck clean; unit 6927 passed; full e2e 2414 passed, 6
+  failed under load, all pass alone (10 of 10); screenshots restored.
+- **Cleanup:** stage 100's tools on main (7ff9bd6f); 7 `archive/*-100*`
+  tags, 10 branches and worktrees removed. Nothing pushed; profile
+  `balanced`.
+- **Next:** the owner's test guide and the six proposals (stage file).
