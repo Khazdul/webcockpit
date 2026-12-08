@@ -1,13 +1,16 @@
 // The quiet page: the timers' pulse and the group fills stepped at 20 Hz
-// (ADR 0197, stage 98; in every browser since ADR 0198, stage 99).
+// (ADR 0197, stage 98; in every browser since ADR 0198, stage 99), and in
+// Blink the Statistics pane's two slide-ins (ADR 0200, stage 100).
 //
 // While anything on the page animates, the browser paints for it: under
 // Firefox's `layout.frame_rate` 0 as fast as it can (a pulsing spell timer
 // or a group-mate's bar sliding in a fight burns about 45 W, stage 97 M40,
 // where the still page draws 2–3 W), and on the screen's refresh elsewhere,
-// where the text waits for those frames (stage 98 M46: Chromium showed the
-// text 53–75 ms after it came while a pulse ran, 18–21 ms stepped; default
-// Firefox 28–30, 24–26 stepped). So those animations are paused and stepped
+// where the text waits for those frames (stage 99 M51, ADR 0198: Chromium
+// showed the text 44–59 ms after it came while a pulse ran or a bar slid,
+// 19.5–21.3 ms stepped; default Firefox under a pulse 29.9, 24.7 stepped;
+// stage 100 M55, ADR 0200: Chromium during the Statistics slide-ins 28.3,
+// 14.4 stepped). So those animations are paused and stepped
 // from one drift-corrected timer, 20 times a second, as ADR 0196 steps the
 // balloons' clocks, whatever the page's frames: the quiet page runs no test
 // of them (the balloons still test, src/core/frame-rate.ts, ADR 0196).
@@ -15,7 +18,8 @@
 // - Which animations: `STEPPED` (the timers' pulse, timers.css
 //   `wc-tm-pulse*`; the group pane's fills, group.css `.wc-gp-fill`'s
 //   transform transition). New ones are seen by their `animationstart` /
-//   `transitionrun` events on the document (no pane knows of this module).
+//   `transitionrun` events on the document (those panes know nothing of
+//   this module).
 //   The module starts before the panes (main.ts, before the Shell), so
 //   there is nothing to scan for at the start (review r13 F3: no style
 //   flush on the boot path).
@@ -35,12 +39,30 @@
 //   pending step moved up) that only pauses the new ones; the grid and its
 //   next step stay as they were (r10 F4). `steps()` and `adopts()` count
 //   both, for the bench (`window.__wcQuiet`).
+// - A pane's own Web Animation (`el.animate()`, which sends no start event)
+//   is handed over by `quietStep(a)` (or the page's `take(a)`) right after
+//   it is made: paused at once in the same task, so it never runs on the
+//   browser's clock (no compositor animation), then stepped and finished
+//   like the others. Its first step comes on the grid and moves it by the
+//   whole step, so it may run up to one step ahead of its own start (a
+//   200 ms slide ends 150–200 ms after it began). Without a quiet page
+//   (tests, the log player) it is left as it is. `adopts()` counts it. The
+//   one caller: the Statistics pane's slide-ins (the card's and the row's,
+//   200 ms: 4–5 pictures), and only in Blink (src/chrome/stats-pane.ts
+//   `slide`, src/core/engine.ts `isBlink`). Gecko keeps them on its own
+//   clock (stage 100 M55, r20 F4–F5): in default Firefox the gain is
+//   undetermined; under `layout.frame_rate` 0 the unstepped slides are a
+//   200 ms spin that carries the text out 2.5 ms sooner, and stepped the
+//   text is back on the still page's floor, which the rules forbid. WebKit
+//   was never measured. This is the one exception to ADR 0198's "every
+//   browser" (ADR 0200).
 // - The timer runs only while something is stepped. A hidden page: the
 //   timer is cleared, the finite ones finished (a bar lands where it was
 //   going), the infinite ones left paused; shown again the steps go on from
 //   the next one (no jump).
-// - Reduced motion: these animations do not change with it (their CSS has
-//   no reduced-motion rule), so neither do the steps.
+// - Reduced motion: the pulse and the fills do not change with it (their
+//   CSS has no reduced-motion rule), so neither do the steps; the
+//   Statistics slide-ins do not run under it, so nothing is handed over.
 // - Said on the page for the bench's verify line:
 //   `<html data-wc-quiet-clock="timer">` (the steps are the clock of these
 //   animations in every mode; a build before ADR 0198 said 'frames' in
@@ -69,6 +91,11 @@ export interface QuietPage {
   steps(): number;
   /** Extra passes that took new animations. */
   adopts(): number;
+  /**
+   * Takes one of the page's own Web Animations under the steps at once (paused in this task, moved on by the next
+   * step, finished at its end). One already taken, cancelled or finished is left alone.
+   */
+  take(a: Animation): void;
   /** Tests of the page's frames this module started: always 0 since ADR 0198 (kept for the bench's verify line). */
   tests(): number;
   /** Stops: listeners off, the timer cleared, every stepped animation back on the browser's clock. */
@@ -91,6 +118,18 @@ function kindOf(a: Animation): { target: Element; kind: 'animation' | 'transitio
 }
 
 const live = (a: Animation): boolean => a.playState !== 'idle' && a.playState !== 'finished' && a.currentTime !== null;
+
+/** The page's quiet page (the last one started and not destroyed), for `quietStep`. */
+let current: QuietPage | null = null;
+
+/**
+ * Hands a pane's own Web Animation to the page's 20 Hz steps (`QuietPage.take`) and returns it; without a quiet page
+ * it is left on the browser's clock. Call it right after `animate()`, in the same task.
+ */
+export function quietStep<A extends Animation>(a: A): A {
+  current?.take(a);
+  return a;
+}
 
 export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
   const doc = win.document;
@@ -229,15 +268,39 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
   };
   doc.addEventListener('visibilitychange', onVis);
 
-  return {
+  /** One of the page's own: paused where it stands (in the caller's task), then on the grid like the rest. */
+  const take = (a: Animation): void => {
+    if (destroyed || tracked.has(a) || !live(a)) return;
+    const end = Number(a.effect?.getComputedTiming().endTime);
+    // hidden: a finite one lands at once (as the hide does with the stepped ones); an infinite one waits, paused
+    if (doc.hidden && a.playbackRate > 0 && Number.isFinite(end)) {
+      a.finish();
+      return;
+    }
+    adoptCount++;
+    const t = Number(a.currentTime);
+    if (tracked.size === 0 && !timer) {
+      // from rest: the clock and the grid start here
+      last = now();
+      next = NaN;
+    }
+    tracked.add(a);
+    a.pause();
+    a.currentTime = t;
+    plan();
+  };
+
+  const page: QuietPage = {
     mode: () => frameRate(),
     stepped: () => tracked.size,
     steps: () => stepCount,
     adopts: () => adoptCount,
+    take,
     tests: () => 0,
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      if (current === page) current = null;
       if (timer) win.clearTimeout(timer);
       timer = 0;
       doc.removeEventListener('animationstart', onStart, { capture: true });
@@ -248,4 +311,6 @@ export function startQuietPage(win: Window, o: Opts = {}): QuietPage {
       fresh.clear();
     },
   };
+  current = page;
+  return page;
 }

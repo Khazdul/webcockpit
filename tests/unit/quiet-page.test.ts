@@ -8,7 +8,7 @@
 // test's own (happy-dom's animations run on `performance.now`).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ASAP_TEST, type FrameRate, type Verdict, detectAsap, frameRate, noteFrameRate, onFrameRate, resetFrameRate, testFrameRate } from '../../src/core/frame-rate';
-import { QUIET_STEP_MAX_MS, QUIET_STEP_MS, STEPPED, type QuietPage, startQuietPage } from '../../src/core/quiet-page';
+import { QUIET_STEP_MAX_MS, QUIET_STEP_MS, STEPPED, type QuietPage, quietStep, startQuietPage } from '../../src/core/quiet-page';
 
 let now = 0;
 let frames: { id: number; cb: (t: number) => void }[] = [];
@@ -438,5 +438,79 @@ describe.each(MODES)('the quiet page: the steps (the page\'s answer %s)', (mode)
     expect(p.a.playState).toBe('running');
     pulse();
     expect(timers).toHaveLength(0);
+  });
+});
+
+/** A pane's own slide-in (the Statistics pane's row or card): 200 ms of transform and opacity, no start event. */
+function slide(): { el: HTMLElement; a: Animation } {
+  const el = document.createElement('div');
+  el.className = 'wc-st-row';
+  document.body.append(el);
+  const a = el.animate(
+    [
+      { transform: 'translateY(20px)', opacity: 0.2 },
+      { transform: 'translateY(0)', opacity: 1 },
+    ],
+    { duration: 200, easing: 'cubic-bezier(.2,.7,.2,1)' },
+  );
+  return { el, a };
+}
+
+describe('a pane\'s own Web Animation handed over (quietStep, take)', () => {
+  it('paused at once in the caller\'s task, stepped at 20 Hz to its end and finished; the timer then stops', () => {
+    page = startQuietPage(window);
+    const s = slide();
+    expect(quietStep(s.a)).toBe(s.a);
+    expect(s.a.playState).toBe('paused');
+    expect(page.stepped()).toBe(1);
+    expect(page.adopts()).toBe(1);
+    expect(frames).toHaveLength(0);
+    let ended = false;
+    s.a.onfinish = () => (ended = true);
+    const seen: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      advance(QUIET_STEP_MS);
+      seen.push(time(s.a));
+    }
+    expect(seen.map((x) => Math.round(x))).toEqual([50, 100, 150]);
+    advance(QUIET_STEP_MS);
+    expect(s.a.playState).toBe('finished');
+    expect(ended).toBe(true);
+    expect(page.steps()).toBe(4);
+    expect(page.stepped()).toBe(0);
+    expect(timers).toHaveLength(0);
+  });
+
+  it('taken twice is one; the grid of a running pulse is kept', () => {
+    page = startQuietPage(window);
+    const p = pulse();
+    advance(10);
+    const grid = timers[0]!.at;
+    const s = slide();
+    quietStep(s.a);
+    quietStep(s.a);
+    expect(page.stepped()).toBe(2);
+    expect(page.adopts()).toBe(2);
+    expect(timers.map((t) => t.at)).toEqual([grid]);
+    advance(250);
+    expect(s.a.playState).toBe('finished');
+    expect(p.a.playState).toBe('paused');
+  });
+
+  it('a hidden page: a finite one lands at once; without a quiet page or after destroy it stays on the browser\'s clock', () => {
+    const s0 = slide();
+    quietStep(s0.a);
+    expect(s0.a.playState).toBe('running');
+    page = startQuietPage(window);
+    setHidden(true);
+    const s1 = slide();
+    quietStep(s1.a);
+    expect(s1.a.playState).toBe('finished');
+    expect(timers).toHaveLength(0);
+    setHidden(false);
+    page.destroy();
+    const s2 = slide();
+    quietStep(s2.a);
+    expect(s2.a.playState).toBe('running');
   });
 });

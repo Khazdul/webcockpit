@@ -36,6 +36,15 @@
 //   median restyles the rows in view without laying anything out; their
 //   rating words (`data-r`) are rewritten only where they change. The
 //   median line is one element at a third of the bar column, never moved.
+// - The two slide-ins of a new kill (the card's, the row's from the card;
+//   200 ms Web Animations, none under reduced motion) go through `slide()`:
+//   in Blink they are handed to the quiet page's 20 Hz steps (ADR 0200,
+//   src/core/quiet-page.ts), 4–5 pictures each, because on the browser's
+//   own clock they held a reply's text about 14 ms in Chromium (stage 100
+//   M55: 28.3 ms against 14.4 stepped). In Gecko and WebKit they stay on the
+//   browser's clock (Firefox: no gain proven by default, and under
+//   `layout.frame_rate` 0 the text 2.5 ms later stepped; WebKit never
+//   measured).
 // - The 1 Hz tick (a live run only) writes the clock text; the rows' ages
 //   once a minute. Nothing reads layout per tick: the
 //   list's height comes from a ResizeObserver, the scroll position from the
@@ -44,6 +53,8 @@
 //   keys); in the list it is not, so rows can be selected and copied.
 
 import type { AppStatusView } from '../app/status';
+import { isBlink } from '../core/engine';
+import { quietStep } from '../core/quiet-page';
 import { RATING_LABEL, RATING_ORDER, type Rated, ratingOf } from '../runs/kill-rating';
 import type { LiveRuns } from '../runs/live';
 import type { StatsChar } from '../panes/context';
@@ -110,6 +121,21 @@ function reducedMotion(doc: Document): boolean {
     m = st;
   }
   return m.reduce;
+}
+
+/** Whether the slide-ins are stepped here (Blink only, ADR 0200); asked once, on the first slide. */
+let stepSlides: boolean | null = null;
+
+/** The slide-ins' length and easing (the card's and the row's). */
+const SLIDE: KeyframeAnimationOptions = { duration: 200, easing: 'cubic-bezier(.2,.7,.2,1)' };
+
+/**
+ * A slide-in (the card's or the row's): a Web Animation of 200 ms, handed in Blink to the quiet page's 20 Hz steps
+ * in the same task (ADR 0200, amending ADR 0198), elsewhere left on the browser's own clock. `step` is for tests.
+ */
+export function slide(e: HTMLElement, frames: Keyframe[], step: boolean = (stepSlides ??= isBlink())): Animation {
+  const a = e.animate(frames, SLIDE);
+  return step ? quietStep(a) : a;
 }
 
 export class StatsPaneView implements StatsPaneHandle {
@@ -503,13 +529,10 @@ export class StatsPaneView implements StatsPaneHandle {
   private slideIn(i: number): void {
     const row = this.rows.get(i);
     if (!row || reducedMotion(this.doc) || typeof row.animate !== 'function') return;
-    row.animate(
-      [
-        { transform: `translateY(${Math.round(this.rowH * 1.6)}px)`, opacity: 0.2 },
-        { transform: 'translateY(0)', opacity: 1 },
-      ],
-      { duration: 200, easing: 'cubic-bezier(.2,.7,.2,1)' },
-    );
+    slide(row, [
+      { transform: `translateY(${Math.round(this.rowH * 1.6)}px)`, opacity: 0.2 },
+      { transform: 'translateY(0)', opacity: 1 },
+    ]);
   }
 
   private readonly onScroll = (): void => {
@@ -601,13 +624,10 @@ export class StatsPaneView implements StatsPaneHandle {
     if (rated) this.scaleMk.style.left = `${(scalePos(rated.ratio) * 100).toFixed(1)}%`;
 
     if (fresh && newKill && !reducedMotion(this.doc) && typeof this.card.animate === 'function') {
-      this.card.animate(
-        [
-          { transform: 'translateY(10px)', opacity: 0 },
-          { transform: 'translateY(0)', opacity: 1 },
-        ],
-        { duration: 200, easing: 'cubic-bezier(.2,.7,.2,1)' },
-      );
+      slide(this.card, [
+        { transform: 'translateY(10px)', opacity: 0 },
+        { transform: 'translateY(0)', opacity: 1 },
+      ]);
     }
   }
 
