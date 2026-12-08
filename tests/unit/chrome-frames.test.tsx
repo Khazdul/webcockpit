@@ -103,9 +103,9 @@ describe('About text', () => {
       'consider',
       'flee',
       'who ranger',
-      'powerprofilesctl set performance',
       'about:config',
       'layout.frame_rate',
+      'powerprofilesctl set performance',
       '#help',
       '?safe',
     ]);

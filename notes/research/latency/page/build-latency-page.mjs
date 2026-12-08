@@ -425,7 +425,9 @@ function chartNotes(p) {
   notes.push(`Method: one Linux laptop (Wayland, ${F('hz')} Hz); from the game's text reaching the computer to the client handing its picture with the text to the system; ${runsN()} × ${F('sends')} replies a bar, on mains. Fastest first; ${PRODUCT}'s browser rows highlighted.`);
   return notes;
 }
-const MAIN_TITLE = `${PRODUCT}, tt++ and Mudlet: from the game's text to the picture`;
+// The terminal clients beside the browser one, in the title and the lead (powwow from stage 99, M54).
+const OTHERS = PW ? 'tt++, Mudlet and powwow' : 'tt++ and Mudlet';
+const MAIN_TITLE = `${PRODUCT}, ${OTHERS}: from the game's text to the picture`;
 const CHARTS = [
   { id: 1, p: 'perf', file: 'chart-1-main', title: MAIN_TITLE, sub: 'Performance power profile' },
   { id: 2, p: 'bal', file: 'chart-2-balanced', title: `The same on the laptop's default balanced power profile`, sub: 'Balanced power profile' },
@@ -628,7 +630,7 @@ const movingSection = `<h2 id="moving">Text while things move</h2>
 <ul>
 <li><strong>Firefox with ${INSTANT}:</strong> ${aboutFact(MOVE.ffi)} ms, as on a still page (${aboutFact('quiet.still.text')}).</li>
 <li><strong>Firefox as installed:</strong> ${aboutFact(MOVE.ff)} ms, against ${aboutFact('ff.still.text')} on a still page: ${pics(`${MOVE.ff}|ff.still.text`, laterBy(MOVE.ff, 'ff.still.text'))} later.</li>
-<li><strong>Chromium:</strong> ${aboutFact(MOVE.cr)} ms, against ${aboutFact('chromium.still.text')} on a still page: ${pics(`${MOVE.cr}|chromium.still.text`, laterBy(MOVE.cr, 'chromium.still.text'))} later.${STEP_ALL ? ` Before the timer and the bars moved in steps in every browser it was ${fact('m51.cr.before')} ms.` : ''}</li>
+<li><strong>Chromium:</strong> ${aboutFact(MOVE.cr)} ms, against ${aboutFact('chromium.still.text')} on a still page: ${pics(`${MOVE.cr}|chromium.still.text`, laterBy(MOVE.cr, 'chromium.still.text'))} later.${STEP_ALL ? ` Before the timer and the bars moved in steps in every browser it was ${aboutFact('m51.cr.before')} ms.` : ''}</li>
 </ul>
 <p><strong>Why.</strong> Chromium draws a moving thing apart from the page, a new picture on every screen refresh, and each picture waits until the screen has taken the one before. Text that arrives meanwhile waits behind them for a picture of its own. Firefox as installed, while anything moves, puts its pictures together on the screen&#8217;s refresh, so new text waits for the next one; on a still page it does that at once. With ${INSTANT} Firefox does not wait for the screen at all.${STEP_ALL ? ` In ${PRODUCT} the spell timer and the bars now move in twenty steps a second in every browser: between two steps nothing moves, Chromium has no picture in flight, and the text goes out with the next one. Firefox as installed still waits for the screen while the steps come.` : ''} This is our reading of the browsers&#8217; own traces (<code>notes/research/latency/hold-cause-99.md</code>), not something their makers have confirmed. The balloons and the sky: <a href="#weather">the weather and the balloons</a>.</p>`;
 
@@ -701,8 +703,8 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How fast is ${PRODUCT}? Response time beside tt++ and Mudlet</title>
-<meta name="description" content="Measured for MUME players: how soon ${PRODUCT} in Firefox and Chromium shows the game's text, beside tt++ and Mudlet through MMapper; where it is as fast, where it is not, and what you can do.">
+<title>How fast is ${PRODUCT}? Response time beside ${OTHERS}</title>
+<meta name="description" content="Measured for MUME players: how soon ${PRODUCT} in Firefox and Chromium shows the game's text, beside ${OTHERS} through MMapper; where it is as fast, where it is not, and what you can do.">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <!-- Built by notes/research/latency/page/build-latency-page.mjs from review/r8-final-numbers.json, review/r10-m42-numbers.json, ${PW ? 'review/m54-numbers.json ' : ''}and facts-97.json: change the numbers there, not here. -->
@@ -819,7 +821,7 @@ details.inline { margin-bottom: 1.2rem; border-bottom: 1px solid var(--rule); }
 <nav class="top" aria-label="Site"><a href="./">&#8592; Back to ${PRODUCT}</a></nav>
 <main>
 <h1>How fast is ${PRODUCT}?</h1>
-<p class="sub">How soon ${PRODUCT} shows the game&#8217;s text, in Firefox and Chromium, beside tt++ and Mudlet through MMapper. ${PRODUCT} as of ${span('meta:date', FACTS.meta.date)} (${span('meta:asOf', FACTS.meta.asOf)}).</p>
+<p class="sub">How soon ${PRODUCT} shows the game&#8217;s text, in Firefox and Chromium, beside ${OTHERS} through MMapper. ${PRODUCT} as of ${span('meta:date', FACTS.meta.date)} (${span('meta:asOf', FACTS.meta.asOf)}).</p>
 ${DRAFT ? `<p class="draft" role="note"><strong>Draft.</strong> The numbers on this page are a stub, not measurements. Not for sharing.</p>` : ''}
 ${figure(CHARTS[0], says1)}
 ${answer}
@@ -993,7 +995,7 @@ if (DRAFT) problems.push(`the numbers file is a stub (${N.meta.stub}): the page 
 // About has no chart any more (stage 99 goal 4).
 if (/^\[figure /m.test(ABOUT)) problems.push('About has a [figure] line: the owner wants no chart there');
 if (pending.length) {
-  console.log(`pending (${pending.length}):\n- ${pending.join('\n- ')}`);
+  console.error(`pending (${pending.length}):\n- ${pending.join('\n- ')}`);
   if (FINAL) problems.push(`--final: ${pending.length} pending item(s) above`);
 }
 
