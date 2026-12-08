@@ -5,17 +5,28 @@
 // For the next writer: happy-dom's requestAnimationFrame calls back at once; a test that mounts a running sky without
 // stubbing it sees 'asap', and the page's answer (module state of src/core/frame-rate.ts) stays 'asap' for the file
 // unless resetFrameRate() is called.
+// Stage 101 (M62, M63): a layer repainted on every frame (snow on the high tier) under frame_rate 0 makes every frame
+// wait for its paint, so the sky's frames never came fast; its probe (SKY_PROBE) holds the picture for
+// SKY_ASAP.spanMs now and then. `giveAsap` models Gecko's frame_rate 0: the next frame comes once the last one's paint
+// is done (`paintMs` after a frame that drew on a canvas in the page), else at once.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { frameRate, noteFrameRate, onFrameRate, resetFrameRate } from '../../src/core/frame-rate';
-import { ASAP_STEP_MS, SKY_ASAP, type StartSkyHandle, mountStartSky } from '../../src/start/sky/index';
+import { ASAP_STEP_MS, SKY_ASAP, SKY_PROBE, type StartSkyHandle, mountStartSky } from '../../src/start/sky/index';
+import type { SkyWeatherState } from '../../src/start/sky/weather';
 
-/** A 2D context that accepts every call and property. */
-function fakeContext(): CanvasRenderingContext2D {
+/** Calls on the 2D context of a canvas in the page (what makes the browser paint). */
+let draws = 0;
+
+/** A 2D context that accepts every call and property; a call counts in `draws` when its canvas is in the page. */
+function fakeContext(c?: HTMLCanvasElement): CanvasRenderingContext2D {
   const any: unknown = new Proxy(function () {}, {
     get: (_t, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'data' ? new Uint8ClampedArray(4) : any),
     set: () => true,
-    apply: () => any,
+    apply: () => {
+      if (c?.isConnected) draws++;
+      return any;
+    },
   });
   return any as CanvasRenderingContext2D;
 }
@@ -27,7 +38,10 @@ let sky: StartSkyHandle | null;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'performance'] });
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(() => fakeContext() as never);
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+    return fakeContext(this) as never;
+  });
+  draws = 0;
   vi.stubGlobal('ResizeObserver', class { observe(): void {} unobserve(): void {} disconnect(): void {} });
   frames = new Map();
   asked = 0;
@@ -53,7 +67,7 @@ afterEach(() => {
 
 const NOON = 3038 * 518400 + 6 * 43200 + 12 * 60;
 
-function mount(o: { quality?: 'high' | 'low'; reducedMotion?: boolean; freeze?: boolean } = {}): StartSkyHandle {
+function mount(o: { quality?: 'high' | 'low'; reducedMotion?: boolean; freeze?: boolean; weather?: SkyWeatherState } = {}): StartSkyHandle {
   const h = document.createElement('div');
   document.body.append(h);
   sky = mountStartSky(h, { params: {}, now: () => NOON, reducedMotion: false, fadeIn: false, quality: 'high', ...o });
@@ -83,13 +97,45 @@ function give(n: number, gap: number): void {
   }
 }
 
+/**
+ * Gives the frames asked for as Gecko does under frame_rate 0: the next one `paintMs` after a frame that drew on a
+ * canvas in the page, else 0.01 ms after (M48: about 8.5 µs). Returns the frames that drew nothing.
+ */
+function giveAsap(n: number, paintMs = 8.5): number {
+  let gap = paintMs;
+  let empty = 0;
+  for (let i = 0; i < n && frames.size; i++) {
+    vi.advanceTimersByTime(gap);
+    const due = [...frames];
+    frames.clear();
+    const d0 = draws;
+    for (const [, cb] of due) cb(performance.now());
+    gap = draws > d0 ? paintMs : 0.01;
+    if (draws === d0) empty++;
+  }
+  return empty;
+}
+
+/** Gives `n` frames `gap` ms apart; returns how many drew nothing on a canvas in the page. */
+function giveCounting(n: number, gap: number): number {
+  let empty = 0;
+  for (let i = 0; i < n; i++) {
+    const d0 = draws;
+    give(1, gap);
+    if (draws === d0) empty++;
+  }
+  return empty;
+}
+
 describe('the start sky clock', () => {
   it('stays on animation frames that come with the screen, and records nothing for the page', () => {
     const s = mount();
     give(120, 1000 / 60);
     expect(s.stats().clock).toBe('raf');
     expect(clockOf()).toBe('raf');
-    expect(s.stats().frames).toBeGreaterThanOrEqual(119);
+    // the probe held two frames (at 0.5 and 1.5 s: SKY_PROBE)
+    expect(s.stats().holds).toBe(2);
+    expect(s.stats().frames).toBeGreaterThanOrEqual(119 - s.stats().holds);
     expect(frames.size).toBe(1);
     expect(frameRate()).toBeNull();
   });
@@ -118,6 +164,84 @@ describe('the start sky clock', () => {
     expect(asked).toBe(before);
     expect(s.stats().frames - f0).toBeGreaterThanOrEqual(59);
     expect(s.stats().frames - f0).toBeLessThanOrEqual(61);
+  });
+
+  it('snow on the high tier under frame_rate 0 (every frame paint-bound, M62): the probe\'s hold finds the pace', () => {
+    const s = mount({ weather: 'snow' });
+    // every frame draws (the front canvas, precipMs 0): 7-10 ms frames, never 16 within 8 ms, until the first hold
+    expect(giveAsap(50)).toBe(0);
+    expect(s.stats().clock).toBe('raf');
+    expect(performance.now()).toBeLessThan(SKY_PROBE.firstMs);
+    // the hold at 0.5 s: 16 frames microseconds apart, then the timer and the page's answer
+    giveAsap(200);
+    expect(s.stats().clock).toBe('timer');
+    expect(clockOf()).toBe('timer');
+    expect(frameRate()).toBe('asap');
+    expect(s.stats().holds).toBe(1);
+    expect(performance.now()).toBeLessThan(SKY_PROBE.firstMs + 20);
+    // and from then on 60 steps a second, no animation frame asked for
+    expect(frames.size).toBe(0);
+    const f0 = s.stats().frames;
+    vi.advanceTimersByTime(1000);
+    expect(s.stats().frames - f0).toBeGreaterThanOrEqual(59);
+    expect(s.stats().frames - f0).toBeLessThanOrEqual(61);
+  });
+
+  it('a slower machine (20 ms paint-bound frames) and a rain storm are found the same way', () => {
+    for (const weather of ['snow', 'storm'] as const) {
+      const s = mount({ weather });
+      giveAsap(100, 20);
+      expect(s.stats().clock).toBe('timer');
+      sky!.dispose();
+      sky = null;
+      resetFrameRate();
+    }
+  });
+
+  it('a page painting something else during the first holds is caught at a later one (twice as late each time)', () => {
+    const s = mount({ weather: 'snow' });
+    // 4 s of frames that are paint-bound whatever the sky does (the page loading, a pass of the wordmark's sheen)
+    give(Math.round(4000 / 8.5), 8.5);
+    expect(s.stats().clock).toBe('raf');
+    // holds at 0.5, 1.5 and 3.5 s; the next at 7.5 s
+    expect(s.stats().holds).toBe(3);
+    giveAsap(Math.round(3000 / 8.5));
+    expect(s.stats().clock).toBe('raf');
+    giveAsap(2000);
+    expect(s.stats().clock).toBe('timer');
+    expect(s.stats().holds).toBe(4);
+  });
+
+  it('snow on screens of 60, 120 and 144 Hz: never asap; a hold keeps a picture one refresh longer, ever rarer', () => {
+    for (const hz of [60, 120, 144, 240]) {
+      const s = mount({ weather: 'snow' });
+      // 40 s: holds at 0.5, 1.5, 3.5, 7.5, 15.5, 31.5 s (the next at 63.5)
+      const empty = giveCounting(40 * hz, 1000 / hz);
+      expect(s.stats().clock).toBe('raf');
+      expect(frameRate()).toBeNull();
+      expect(s.stats().holds).toBe(6);
+      // each hold spans SKY_ASAP.spanMs: one frame at 60 and 120 Hz, two at 144 Hz (6.9 ms), two at 240 Hz (4.2 ms)
+      expect(empty).toBe(6 * Math.ceil((SKY_ASAP.spanMs * hz) / 1000));
+      sky!.dispose();
+      sky = null;
+    }
+  }, 30_000);
+
+  it('the probe never runs on the timer, and starts again at its first wait after a pause', () => {
+    const s = mount({ weather: 'snow' });
+    give(60, 1000 / 60);
+    expect(s.stats().holds).toBe(1);
+    s.setPaused(true);
+    s.setPaused(false);
+    give(Math.round((SKY_PROBE.firstMs - 20) / (1000 / 60)), 1000 / 60);
+    expect(s.stats().holds).toBe(1);
+    give(3, 1000 / 60);
+    expect(s.stats().holds).toBe(2);
+    noteFrameRate('asap', performance.now());
+    give(1, 1000 / 60);
+    expect(s.stats().clock).toBe('timer');
+    vi.advanceTimersByTime(120_000);
+    expect(s.stats().holds).toBe(2);
   });
 
   it('needs the fast intervals in a row', () => {

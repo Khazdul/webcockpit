@@ -17,6 +17,11 @@ const COUNT_RAF = (): void => {
 
 /** A clear night: the stars twinkle (the bodies canvas changes every step it is painted). */
 const NIGHT = '/?skyHour=23&skyWeather=clear';
+/**
+ * Snow on the high tier (stage 101, M62): the front canvas is repainted on every frame, so under frame_rate 0 every
+ * frame waits for its paint; the sky's probe (SKY_PROBE) holds its picture to read the browser's pace.
+ */
+const SNOW = '/?skyHour=13&skyWeather=snow&skyQuality=high';
 
 const sky = (page: Page) => page.locator('.wc-start-sky[data-sky-ready="1"]');
 
@@ -27,39 +32,45 @@ async function rafCalls(page: Page, ms: number): Promise<number> {
   return (await page.evaluate(() => (window as unknown as { __rafCalls: number }).__rafCalls)) - a;
 }
 
-test('the start sky on animation frames where they come with the screen', async ({ page }) => {
-  await page.addInitScript(COUNT_RAF);
-  await page.goto(NIGHT);
-  await expect(sky(page)).toHaveCount(1);
-  await page.waitForTimeout(3000);
-  await expect(sky(page)).toHaveAttribute('data-sky-clock', 'raf');
-  // never asap where frames come with the screen (r14 F1); the loop goes on (one frame a refresh, headless: 60 Hz or so)
-  expect(await rafCalls(page, 1000)).toBeGreaterThan(20);
-});
-
-test('Firefox with layout.frame_rate 0: the start sky on its 60 Hz timer, not spinning', async ({ browserName, browser, baseURL }) => {
-  test.skip(browserName !== 'firefox', 'a Firefox setting');
-  let own: Browser | null = null;
-  try {
-    own = await browser.browserType().launch({ firefoxUserPrefs: { 'layout.frame_rate': 0 } });
-    const ctx = await own.newContext({ storageState: LEGACY_STATE, ...(baseURL ? { baseURL } : {}) });
-    const page = await ctx.newPage();
-    const errors: string[] = [];
-    page.on('pageerror', (e) => errors.push(e.message));
+// the loop goes on: frames a second at least (headless Firefox paints high-tier snow in software: about 20 a second)
+for (const [name, url, least] of [['a clear night', NIGHT, 20], ['snow, every frame repainted', SNOW, 5]] as const) {
+  test(`the start sky on animation frames where they come with the screen: ${name}`, async ({ page }) => {
     await page.addInitScript(COUNT_RAF);
-    await page.goto(NIGHT);
+    await page.goto(url);
     await expect(sky(page)).toHaveCount(1);
-    await expect(sky(page)).toHaveAttribute('data-sky-clock', 'timer', { timeout: 5000 });
-    // a few frames a second are the page's own (a test, a fade); the spin was thousands
-    expect(await rafCalls(page, 1000)).toBeLessThan(400);
-    // the sky still moves: its layers repaint (the bodies canvas changes over a second)
-    const shot = () => page.locator('.wc-start-sky canvas').first().screenshot();
-    const a = await shot();
-    await page.waitForTimeout(1000);
-    expect((await shot()).equals(a)).toBe(false);
-    expect(errors).toEqual([]);
-    await ctx.close();
-  } finally {
-    await own?.close();
-  }
-});
+    // past the probe's first three holds (0.5, 1.5, 3.5 s)
+    await page.waitForTimeout(4000);
+    await expect(sky(page)).toHaveAttribute('data-sky-clock', 'raf');
+    // never asap where frames come with the screen (r14 F1); the loop goes on (one frame a refresh, headless: 60 Hz or so)
+    expect(await rafCalls(page, 1000)).toBeGreaterThan(least);
+  });
+}
+
+for (const [name, url] of [['a clear night', NIGHT], ['snow, every frame repainted (M62)', SNOW]] as const) {
+  test(`Firefox with layout.frame_rate 0: the start sky on its 60 Hz timer, not spinning: ${name}`, async ({ browserName, browser, baseURL }) => {
+    test.skip(browserName !== 'firefox', 'a Firefox setting');
+    let own: Browser | null = null;
+    try {
+      own = await browser.browserType().launch({ firefoxUserPrefs: { 'layout.frame_rate': 0 } });
+      const ctx = await own.newContext({ storageState: LEGACY_STATE, ...(baseURL ? { baseURL } : {}) });
+      const page = await ctx.newPage();
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.addInitScript(COUNT_RAF);
+      await page.goto(url);
+      await expect(sky(page)).toHaveCount(1);
+      await expect(sky(page)).toHaveAttribute('data-sky-clock', 'timer', { timeout: 5000 });
+      // a few frames a second are the page's own (a test, a fade); the spin was thousands
+      expect(await rafCalls(page, 1000)).toBeLessThan(400);
+      // the sky still moves: its layers repaint (the picture changes over a second)
+      const shot = () => page.locator('.wc-start-sky').screenshot();
+      const a = await shot();
+      await page.waitForTimeout(1000);
+      expect((await shot()).equals(a)).toBe(false);
+      expect(errors).toEqual([]);
+      await ctx.close();
+    } finally {
+      await own?.close();
+    }
+  });
+}
