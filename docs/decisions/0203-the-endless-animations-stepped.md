@@ -102,8 +102,19 @@ change: at most 20.
 
 - **Watts under `frame_rate` 0: to be filled from M61** (the harness
   `notes/research/latency/endless-101.mjs`, one state at a time, main
-  against this branch). The smoke on this branch (headless Playwright
-  Firefox, 10 s a state, not a measurement) is in the stage file.
+  against this branch). The smoke (2026-12-08, headless Playwright
+  Firefox, `frame_rate` 0, 10 s a state, mains, `balanced`, other agents
+  on the machine; not a measurement) showed only that the harness works.
+  Each CSS loop was taken and paused, and its time moved 20 times a
+  second. The reel's and `#perf`'s loops ran at 20–23 and 20 frames a
+  second. Headless Firefox renders in software, so each 20 Hz step of
+  the full-window poster glass or the start sky costs a lot there:
+  poster 233 % CPU stepped against 253 % on main (82 moves a second),
+  and 1.6 % with reduced motion. The start page alone ran at 258 %. The
+  watts must come from a headed series.
+- **The poster's pictures look the same on main and here.** Over the
+  180 ms of the four frames the glow's alpha changes by less than one
+  step of 1/255, so the strip shows only that the look is unchanged.
 - **The look.** All six move in 20 Hz steps in every browser. As with the
   pulse (ADR 0198), the steps reach the screen on its frames, so on a
   60 Hz screen some intervals are 33 or 67 ms. The reel's countdown and
