@@ -105,8 +105,8 @@ on `main`; its trial and bench tips are the `archive/*-100*` tags.
 - [x] Session plan written in the trial log
 - [ ] Goal 1: the cloud flicker reproduced, measured frame by frame, cause found, fixed, pictures, review, merged
 - [x] Goal 2: the resting and sleeping vignette removed (ADR, tests that stun, blood and the heartbeat stay), short series, merged
-- [ ] Goal 3: the six endless animations stepped (ADR, pictures, watts under `frame_rate` 0), merged
-- [ ] Goal 4: `__wcQuiet` leftovers dropped; the balloons' power sentence
+- [x] Goal 3: the six endless animations stepped (ADR, pictures, watts under `frame_rate` 0), merged
+- [~] Goal 4: `__wcQuiet` leftovers dropped (merged 5fa92b92); the balloons' power sentence
 - [ ] Goal 5: report and About regenerated, reviewed, screenshots
 - [ ] Full e2e at 5 workers alone, failures rerun alone, screenshots restored
 - [ ] Test guide, session log, stage 101 branches cleaned up (reviewed first, tools to `main`, unmerged tips tagged)
@@ -218,3 +218,57 @@ and sleeping now read as standing in both browsers. Method review r29
 `src` patch-id equal to the measured build's); ADR 0202 Accepted.
 Lesson (r29 F3): the runners check Hyprland's idle, not other processes;
 a later runner should stop on a foreign process over 20 % of a core.
+
+### M61, 2026-12-08 21:26–22:25: the six endless animations, the final series (goal 3)
+
+**Builds.** A `s101/dist-me101` = `bench/101-emain` (main d100c99f + the
+harness `endless-101.mjs` and the M61 tools); B `s101/dist-fe101` =
+`bench/101-efeat` (`feat/101-step-endless` 0712db07 + the same tools).
+`git diff A B -- src` has the change's patch-id (85692023); the tools
+moved on after the build without touching `src` (r31 F1). Port 5521,
+`balanced`, mains, `LockedHint=no`, Hyprland idle 0.0–0.2 % before and
+after every block; a foreign-load guard before each state (r29 F3; it
+waited once, 60 s, for `snapperd` at 22 %). ABBA by build, states
+shuffled; under `layout.frame_rate` 0 every state 40 s after 5 s settle,
+two runs a side; default Firefox and Chromium one run a side. **The
+browser is Playwright's Firefox 155** (the harness drives it through
+Playwright; the system Firefox 161 cannot be), and the system Chromium
+158. Each animation alone: on the start page's states the start sky
+frozen and hidden, and its opacity nudged once after load on both builds
+(a Gecko state after load that painted 20–50 W with nothing moving,
+cleared by any restyle of a sky layer; see M62). Prediction
+`s101/notes-m61.txt` (20:27) before the first run.
+
+| state, `frame_rate` 0 (2) | main W, CPU | feat W, CPU | feat − main | verify main → feat |
+|---|---|---|---|---|
+| import bar | 54.9, 217 % | **6.1**, 28 % | −48.9, different | 255–264 moves/s running → 20/s paused |
+| account mark | 46.9, 300 % | **9.6**, 47 % | −37.3, different | the same |
+| key-capture dot | 43.2, 305 % | **3.7**, 20 % | −39.5, different | the same |
+| Spotlights reel | 33.9, 171 % | **14.8**, 80 % | −19.1, different | rAF ≈ 96 000/s → 25/s |
+| replay poster | 36.0, 131 % | **6.2**, 25 % | −29.8, different | 255–264 → 20/s paused |
+| `#perf` | 29.2, 131 % | **3.3**, 6 % | −25.9, different | rAF ≈ 190 000/s → 20/s |
+| cockpit (control) | 2.3 | 2.5 | +0.2, level | – |
+| start, sky frozen | 6.4 (4.6–8.3) | 3.2 | baseline noise (r31 F3) | nothing endless on either |
+| start, sky as is | 51.3 | 52.7 | +1.4, noise | rAF 115–121/s on both |
+
+Default Firefox (Playwright 155) and Chromium: every loop 60 → 20 moves a
+second; savings 0.5–1.7 W, the poster −6.0 / −2.8 W; default Firefox
+`#perf` **+0.6 W** (CPU 4.9 → 9.1 %: its 100 ms sampling grid wakes the
+refresh driver more than a vsync rAF); the rest within ±0.7 W.
+
+**Prediction against the result.** Held in sign and in every verify;
+missed in size (main's loops cost 2–4 times the predicted 10–25 W: Gecko
+repaints a free loop ≈ 260 times a second under `frame_rate` 0, a rAF
+loop ≈ 100 000 times); failed by its own letter in one cell, default
+Firefox `#perf` (+0.6 W; a diagnostic, off by default).
+
+**By the rules** (r31: PASS with notes). A change that saves watts and
+costs the text nothing measurable: none of the six runs in play except on
+demand (the key-capture dot in the Profile window, `#perf`), on ADR 0198's
+mechanism; the look is the approved 20 Hz steps. Not claimed (r31): the
+owner's Firefox 161 watts, the saving with the start sky running (that
+sky costs ≈ 50 W under `frame_rate` 0 in Playwright's Firefox on both
+builds: an open finding, M62), the stepped account mark as free.
+**Merged** (cd717906: `src` = main + the measured change, differing only
+by goal 4's overlap in `quiet-page.ts`, checked by a diff of the diffs,
+r31 F11); ADR 0203 Accepted. Pictures: `img/101-step-*-{main,feat}.png`.
