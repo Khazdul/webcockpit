@@ -297,7 +297,7 @@ strip after a kill.
 
 | client | none | hide | nobar | hide − none | sends phase W none → hide |
 |---|---|---|---|---|---|
-| default Firefox (3) | 31.4 (31.0–31.7), ep 0.27 a kill | 33.9 (33.4–34.5), ep 0 | 34.7, ep 0 | **+2.5, different** | **13.3 → 3.9 W** |
+| default Firefox (3) | 31.4 (31.0–31.7), ep 0.27 a kill | 33.9 (33.4–34.5), ep 0 | 34.7, ep 0 | **+2.5, different** | 4.06–4.07 → 3.92–3.94 W (level; one `none` run read 31.65 W, see below) |
 | Firefox `frame_rate` 0 (2) | 9.3, ep 0.62 (234 commits a kill) | 11.0, ep 0 | – | **+1.7, different** | 15.8 → 10.0 W, 67 → 40 % |
 | Chromium (1) | 13.8 | 13.6 | – | −0.3 | level |
 
@@ -310,9 +310,12 @@ before (the pane's own update ≈ 30 ms before the text keeps it observing).
 
 **Verdict by the rules.** A change that only saves watts must not cost the
 text anything measurable: `hide` costs 1.7–2.5 ms. **Not built.** The
-watts are real (≈ 9 W in default Firefox while kills come every 1–1.5 s,
-the list overflowing, overlay scrollbars on: GTK's default), but the
-bench's kill rate is far above play's. A proposal for the owner: hide the
+watts are real under `frame_rate` 0 (15.8 → 10.0 W in the sends phase,
+both runs, while kills come every 1–1.5 s, the list overflowing, overlay
+scrollbars on: GTK's default); in default Firefox they are level (≈ 0.1 W:
+the reducer's mean of 13.3 W rests on one run, `m58-r1` none, whose sends
+phase read 31.65 W at 16 % CPU, a counter artefact like M52's; the other
+two read 4.06 and 4.07). The bench's kill rate is far above play's. A proposal for the owner: hide the
 Statistics list's scrollbar while it follows new kills (as the other panes
 hide theirs), trading ≈ 2 ms on text that arrives just after a kill for
-the watts.
+the watts under instant paint.
