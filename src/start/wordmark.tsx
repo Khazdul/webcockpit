@@ -19,9 +19,15 @@
 // mark shows, then one after each random 20-45 s quiet (`sheenDelay`,
 // `sheenGap`). `run` false cancels a pass and the timer: between passes
 // nothing animates and nothing runs per frame (ADR 0126 addendum).
+// Each pass is handed to the quiet page's 20 Hz steps (`quietStep`, ADR
+// 0204): on the browser's clock its 5 s were a paint spin under Firefox's
+// `layout.frame_rate` 0 (1 400–28 000 paints a second, about 50–60 W on
+// the still start page, stage 101 M62) and frames at the screen's rate
+// elsewhere.
 
 import type { VNode } from 'preact';
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks';
+import { quietStep } from '../core/quiet-page';
 import type { SkyLook } from './sky/look';
 import {
   type MarkBox,
@@ -138,6 +144,7 @@ export function Wordmark(p: WordmarkProps): VNode {
     const pass = (): void => {
       const anim = sweepSheen(el);
       if (!anim) return;
+      quietStep(anim);
       lastSheen.current = performance.now();
       anim.finished.then(
         () => live && plan(sheenGap()),

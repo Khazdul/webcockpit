@@ -1,6 +1,7 @@
 // The quiet page: the timers' pulse and the group fills stepped at 20 Hz
 // (ADR 0197, stage 98; in every browser since ADR 0198, stage 99), and in
-// Blink the Statistics pane's two slide-ins (ADR 0200, stage 100).
+// Blink the Statistics pane's two slide-ins (ADR 0200, stage 100); the
+// start page's wordmark sheen in every browser (ADR 0204, stage 101).
 //
 // While anything on the page animates, the browser paints for it: under
 // Firefox's `layout.frame_rate` 0 as fast as it can (a pulsing spell timer
@@ -55,7 +56,10 @@
 //   whole step, so it may run up to one step ahead of its own start (a
 //   200 ms slide ends 150–200 ms after it began). Without a quiet page
 //   (unit tests, the exported HTML replay) it is left as it is. `adopts()` counts it. The
-//   one caller: the Statistics pane's slide-ins (the card's and the row's,
+//   callers: the start page's wordmark sheen (one 5 s pass every 25–50 s,
+//   src/start/wordmark.tsx), in every browser (ADR 0204, stage 101: on the
+//   browser's clock it was a paint spin under `layout.frame_rate` 0 on the
+//   still start page; no game text is shown there); and the Statistics pane's slide-ins (the card's and the row's,
 //   200 ms: 4–5 pictures), and only in Blink (src/chrome/stats-pane.ts
 //   `slide`, src/core/engine.ts `isBlink`). Gecko keeps them on its own
 //   clock (stage 100 M55, r20 F4–F5): in default Firefox the gain is

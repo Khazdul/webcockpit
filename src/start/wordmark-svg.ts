@@ -20,7 +20,8 @@
 // attributes there (no filters in that layer), so an update repaints a
 // small, cheap layer. The only animation, a very faint sheen sweeping
 // over the iron now and then (one pass, then nothing for 20-45 s), is a
-// compositor-only transform (`sweepSheen`; the Wordmark schedules it).
+// transform (`sweepSheen`; the Wordmark schedules it and hands each pass to
+// the quiet page's 20 Hz steps, ADR 0204).
 //
 // Geometry: font units (1000 per em), y down, baseline y = 0 (as the
 // glyph module). The channel is the letter shrunk by `CORE_IN` (a mask: the
@@ -440,15 +441,17 @@ export function sheenDelay(sinceLast: number | null, rand: () => number = Math.r
 type SheenBand = HTMLElement & { __wcw?: Animation };
 
 /**
- * Runs one pass of the sheen (a compositor-only transform over
- * `SHEEN_PASS_MS`, no fill: afterwards the band rests off the letters and
- * nothing animates). A pass already running is returned as is; null when
- * there is no band or no Web Animations.
+ * Runs one pass of the sheen (a transform over `SHEEN_PASS_MS`, no fill:
+ * afterwards the band rests off the letters and nothing animates). A pass
+ * not yet over is returned as is, whether it runs on the browser's clock
+ * or stands paused between the quiet page's steps (the Wordmark hands it
+ * to them, ADR 0204); null when there is no band or no Web Animations.
  */
 export function sweepSheen(root: ParentNode): Animation | null {
   const band = q(root, 'sheen-band') as SheenBand | null;
   if (!band || typeof band.animate !== 'function') return null;
-  if (band.__wcw?.playState === 'running') return band.__wcw;
+  const now = band.__wcw?.playState;
+  if (now === 'running' || now === 'paused') return band.__wcw!;
   const anim = band.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(560%)' }], {
     duration: SHEEN_PASS_MS,
     easing: 'cubic-bezier(0.4, 0, 0.6, 1)',

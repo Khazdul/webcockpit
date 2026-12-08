@@ -17,9 +17,20 @@ import {
   parseColor,
   sheenDelay,
   sheenGap,
+  sweepSheen,
   wordmarkLight,
   wordmarkMarkup,
 } from '../../src/start/wordmark-svg';
+
+// ADR 0204: the Wordmark hands each sheen pass to the quiet page's steps; the spy records them (and passes them on).
+const quiet = vi.hoisted(() => ({ taken: [] as Animation[] }));
+vi.mock('../../src/core/quiet-page', async (orig) => ({
+  ...(await orig<typeof import('../../src/core/quiet-page')>()),
+  quietStep: <A extends Animation>(a: A): A => {
+    quiet.taken.push(a);
+    return a;
+  },
+}));
 
 const box: MarkBox = { cx: 500, cy: 200, vw: 1000, vh: 800 };
 
@@ -358,6 +369,42 @@ describe('the sheen', () => {
     expect(passes).toHaveLength(3);
     act(() => render(null, el));
     expect(passes[2]!.cancelled).toBe(true);
+  });
+
+  it('ADR 0204: each pass is handed to the quiet page\'s 20 Hz steps as it is made, once', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    quiet.taken.length = 0;
+    const made: Animation[] = [];
+    const { end } = fakeAnimate();
+    const spy = vi.mocked(HTMLElement.prototype.animate);
+    const el = document.createElement('div');
+    document.body.append(el);
+    act(() => render(<Wordmark look={look()} />, el));
+    vi.advanceTimersByTime(SHEEN_FIRST_MS);
+    made.push(spy.mock.results[0]!.value as Animation);
+    expect(quiet.taken).toEqual(made);
+    vi.advanceTimersByTime(SHEEN_PASS_MS);
+    await end();
+    vi.advanceTimersByTime(SHEEN_GAP_MS[1]);
+    made.push(spy.mock.results[1]!.value as Animation);
+    expect(quiet.taken).toEqual(made);
+    act(() => render(null, el));
+  });
+
+  it('ADR 0204: a pass the steps hold paused is not started again', () => {
+    if (!('animate' in proto)) proto.animate = () => null;
+    let state: AnimationPlayState = 'running';
+    const anim = { get playState() { return state; }, finished: new Promise(() => {}), cancel() { state = 'idle'; } } as unknown as Animation;
+    const spy = vi.spyOn(HTMLElement.prototype, 'animate').mockImplementation(() => anim);
+    const root = document.createElement('div');
+    root.innerHTML = wordmarkMarkup('full', 'wcwt');
+    expect(sweepSheen(root)).toBe(anim);
+    state = 'paused';
+    expect(sweepSheen(root)).toBe(anim);
+    expect(spy).toHaveBeenCalledTimes(1);
+    state = 'finished';
+    sweepSheen(root);
+    expect(spy).toHaveBeenCalledTimes(2);
   });
 
   it('never passes with reduced motion', () => {

@@ -105,8 +105,22 @@ const sheenAnims = (page: Page) =>
 test('the wordmark sheen passes once in a while and rests in between', async ({ page }) => {
   await openStart(page);
   // ADR 0126 addendum: one finite pass a few seconds after the page shows, no running animation otherwise.
+  // ADR 0204: the pass stands paused between the quiet page's steps (never on the browser's clock), its time moved
+  // about 20 times a second.
   expect(await sheenAnims(page)).toEqual([]);
-  await expect.poll(() => sheenAnims(page), { timeout: 10_000, intervals: [200] }).toEqual(['running/1']);
+  await expect.poll(() => sheenAnims(page), { timeout: 10_000, intervals: [200] }).toEqual(['paused/1']);
+  const moves = await page.evaluate(async () => {
+    const a = document.getAnimations().find((x) => (x.effect as KeyframeEffect | null)?.target?.closest('[data-wcw="sheen-band"]'))!;
+    const seen = new Set<string>();
+    const t0 = performance.now();
+    while (performance.now() - t0 < 1000) {
+      seen.add(String(a.currentTime));
+      await new Promise((r) => setTimeout(r, 4));
+    }
+    return seen.size - 1;
+  });
+  expect(moves).toBeGreaterThanOrEqual(12);
+  expect(moves).toBeLessThanOrEqual(22);
   await expect.poll(() => sheenAnims(page), { timeout: 10_000, intervals: [200] }).toEqual([]);
   await page.waitForTimeout(1500);
   expect(await sheenAnims(page)).toEqual([]);
@@ -114,7 +128,7 @@ test('the wordmark sheen passes once in a while and rests in between', async ({ 
 
 test('a sheen pass running on Enter MUME stops with the leaving page', async ({ page }) => {
   await openStart(page);
-  await expect.poll(() => sheenAnims(page), { timeout: 10_000, intervals: [200] }).toEqual(['running/1']);
+  await expect.poll(() => sheenAnims(page), { timeout: 10_000, intervals: [200] }).toEqual(['paused/1']);
   await page.keyboard.press('Enter');
   await expect(page.locator('.wc-start.is-leaving')).toHaveCount(1);
   await expect.poll(() => sheenAnims(page), { timeout: 1000, intervals: [100] }).toEqual([]);
