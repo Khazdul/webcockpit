@@ -207,3 +207,13 @@ Default Firefox, unprompted text, unless said otherwise (stage 95):
 - **Skipping still frames** (`wx-page:still`, `:freeze`): `freeze` made
   the quiet slow tenth better (19.5 against 26) but leaves a stale sky
   on the page; not in the measured candidate, not built.
+
+## Notes (stage 100, review r22 F6, F8)
+
+- Decision 4's "no browser detection" held for this ADR; since ADR 0195's
+  stage 97 addendum the threshold depends on `Env.cpu`, a user-agent test
+  for Gecko (see the note there).
+- The mechanism in Consequences (first bullet), per stage 99 M50: Firefox's
+  compositor keeps observing vsync until more than 10 vsyncs pass without
+  a composite (`gfx.vsync.compositor.unobserve-count`), about 170–185 ms
+  at 60 Hz; "the refresh driver" was the earlier name for it.

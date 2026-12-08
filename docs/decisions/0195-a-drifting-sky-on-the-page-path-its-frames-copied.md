@@ -201,3 +201,8 @@ the placeholders, on the CPU on the page path; a settled day on the page
 path either way; a cloudy day on the GPU on the placeholders),
 `tests/e2e/weather-frames.spec.ts` (Chromium's night on the placeholders,
 nothing posted; Firefox's on the page path).
+
+**Note (stage 100, review r22 F6).** `Env.cpu` is
+`!glassBlurCheap(navigator.userAgent)`, a test for `Gecko/` in the user
+agent (`src/weather/support.ts`): the threshold is in effect per engine, by
+the user agent, as the glass blur already was.
