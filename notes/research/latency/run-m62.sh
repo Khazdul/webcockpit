@@ -31,6 +31,8 @@ block() { # block <arm> <round>
   h=$(HYPR_IDLE_WS=9 $HYPR 10 3) || { echo "STOP before $arm-r$r: $h" | tee -a "$LOG"; exit 1; }
   hyprctl dispatch "hl.dsp.focus({ workspace = 9 })" >/dev/null
   echo "# $(date +%T) block $arm-r$r $(cat "$S/$(dist_of $arm).commit")  $(state)  $h" | tee -a "$LOG" > "$out"
+  # r32 F8: any browser already running at the block's start (a stray probe Firefox would add its idle cost)
+  pgrep -a 'firefox|chromium' | cut -c1-160 | sed 's/^/# running /' | tee -a "$LOG" >> "$out"
   runs="sys0:start sys0:start-sky"
   [ "$r" = 1 ] && runs="$runs sys:start sys:start-sky chromium:start chromium:start-sky"
   for x in $(echo $runs | tr ' ' '\n' | shuf); do

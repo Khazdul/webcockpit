@@ -59,8 +59,9 @@
 //   callers: the start page's wordmark sheen (one 5 s pass every 25–50 s,
 //   src/start/wordmark.tsx), in every browser (ADR 0204, stage 101: on the
 //   browser's clock it was a paint spin under `layout.frame_rate` 0 on the
-//   still start page; no game text is shown there); and the Statistics pane's slide-ins (the card's and the row's,
-//   200 ms: 4–5 pictures), and only in Blink (src/chrome/stats-pane.ts
+//   still start page; no game text is shown there); and the Statistics
+//   pane's slide-ins (the card's and the row's, 200 ms: 4–5 pictures),
+//   and only in Blink (src/chrome/stats-pane.ts
 //   `slide`, src/core/engine.ts `isBlink`). Gecko keeps them on its own
 //   clock (stage 100 M55, r20 F4–F5): in default Firefox the gain is
 //   undetermined; under `layout.frame_rate` 0 the unstepped slides are a

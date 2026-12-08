@@ -293,7 +293,7 @@ function inlay(id: string): string {
   );
 }
 
-/** The faint sheen over the iron: a masked strip whose child the motion slides across (compositor only). */
+/** The faint sheen over the iron: a masked strip whose child the motion slides across (a transform, on the quiet page's 20 Hz steps: ADR 0204). */
 function sheen(): string {
   const mask = `url("data:image/svg+xml,${encodeURIComponent(`<svg ${SVG} viewBox="${VIEW}"><path d="${MUME.d}"/></svg>`)}")`;
   return (

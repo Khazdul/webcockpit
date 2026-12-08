@@ -5,7 +5,9 @@
   by M62 (two builds that differ only by this change:
   `s101/dist-st101` = `main` 6af553fc, `s101/dist-ss101` =
   `feat/101-start-still`; `notes/research/latency/run-m62.sh`,
-  `reduce-m62.mjs`, `start-still-101.mjs`). Not reviewed yet.
+  `reduce-m62.mjs`, `start-still-101.mjs`). Review r32
+  (`notes/research/latency/review/r32-sheen-m62.md`): PASS with notes
+  (F4, F5, F8, F9, F10, F12, F13 taken in).
 - Extends: ADR 0126's addendum (the sheen: one pass now and then, nothing
   in between), ADR 0198 (the quiet page steps in every browser), ADR 0200
   (`quietStep`), ADR 0203 (the endless animations stepped).
@@ -44,9 +46,11 @@ was not reconciled with a measurement here.
 ## Decision
 
 1. Each sheen pass is handed to the quiet page's 20 Hz steps as it is
-   made (`quietStep(anim)` in the Wordmark's `pass`), in every browser
-   (ADR 0198; the start page shows no game text, so ADR 0200's Gecko
-   exception for text does not apply). The pass is paused in the same
+   made (`quietStep(anim)` in the Wordmark's `pass`), in every browser.
+   That rests on ADR 0198's rule (stepping in every browser), not on a
+   gain measured here: outside `frame_rate` 0 M62 has one run a side and
+   shows no gain and no harm. The start page shows no game text, so ADR
+   0200's Gecko exception for text does not apply. The pass is paused in the same
    task, moved on every 50 ms, finished at its end (its `finished`
    plans the next pass as before), finished at once on a hidden page,
    and dropped when cancelled (`stopSheen`).
@@ -61,34 +65,46 @@ was not reconciled with a measurement here.
 
 - **Look:** the band crosses the word in about 100 steps instead of the
   screen's 300 (60 Hz) or Firefox's thousands; steps of 20 Hz are within
-  the approved look (stage 99). The band is soft and slow (560 % of its
-  width in 5 s), so a step moves it a few per cent of its own width.
+  the approved look (stage 99). The band (30 % of the layer wide, at most
+  0.06 alpha, a soft gradient) travels 560 % of its own width in 5 s: an
+  average step is about 5.6 % of its width, about 9 % at the ease's
+  steepest, about 20 px on a mark some 700 px wide. Visible as steps if
+  one looks for them; faint.
 - **Watts (M62, 2026-12-08 23:06–23:22, mains, `balanced`, unlocked,
   Hyprland idle 0.0–0.2 %; 40 s after 5 s settle, ABBA by build; package
   W mean (min–max), `s101/m62-reduced.txt`):**
   - system Firefox 161, `frame_rate` 0, start page with the sky frozen:
     5.64 (5.62–5.66) → **2.84 (2.83–2.85) W**, −2.80 W, DIFFERENT; CPU
-    20 → 7 %. The window caught only the last ~3 s of the first pass on
-    `main` (paints 1 341–1 425 a second at its start) and no second one;
-    the fix's runs read 20 paints a second during the pass, then 0.
+    20 → 7 %. What this measures: the 40 s window starts at ≈ 6.4 s
+    (the first pass begins at ≈ 4.2 s; 5 s settle plus the 1 s verify)
+    and so holds ≈ 2.9 s of the first pass on every run, deterministic,
+    not random, and no second pass (the next comes 25–50 s after the
+    first ends). `main` read 1 341–1 425 paints a second at the window's
+    start; the fix 20 a second during the pass, then 0.
   - the same, the sky as it is: 53.27 → 53.45 W (same): the sky, not the
-    sheen (below).
+    sheen.
   - default system Firefox 161: frozen 3.08 → 3.33 W, sky 15.84 →
     16.39 W; Chromium 158: frozen 2.28 → 2.33 W, sky 8.10 → 7.29 W (one
     run a side: check).
-  - One pass, seen second by second (probe, system Firefox 161 and
-    Playwright's Firefox 155, `frame_rate` 0): 47–62 W during its 5 s on
-    `main`, 3.6–5.7 W stepped. Over a long stay on the start page (a pass
-    every 25–50 s) that is about 5–10 W of the mean on `main`.
+  - One pass, seen second by second (the probe before M62, system
+    Firefox 161 and Playwright's Firefox 155, `frame_rate` 0;
+    `s101/m62-probe/`, transcribed from the session's output, the harness
+    printed it only): 1 300–28 000 paints a second and 47–62 W during its
+    5 s on `main`, 3.6–5.7 W and 20 paints a second stepped.
+  - The saving over a long stay on the start page (a pass every
+    25–50 s): **about 4–12 W of the mean, estimated** from the probe's
+    per-pass figures, **not measured**.
+- **Method note:** before the harness waited for a system Firefox's
+  restarted processes, some early probe runs left one open (found and
+  killed at 22:55, before M62). M62's record cannot rule out a stray idle
+  probe Firefox during its blocks; the indirect evidence says no effect
+  (no leftover was found after M62, the A and B runs agree within
+  0.04–0.6 W, Hyprland idle 0.0–0.2 %). `run-m62.sh` now logs
+  `pgrep -a 'firefox|chromium'` at each block's start.
 - The prediction (`s101/notes-m62.txt`) put `main`'s frozen page at
   8–25 W and the gain at −4 W or more: missed, because the 5 s settle
-  hides most of the first pass and a 40 s window seldom holds a second.
+  and the verify put the window's start at ≈ 6.4 s (≈ 2.9 s of the first
+  pass left) and the next pass comes after the window ends.
   The fix's floor (2–4 W) and every other cell were as predicted.
-- **Not fixed here, found on the way:** the start sky as it is (not
-  frozen) is not on ADR 0199's timer under `frame_rate` 0 in either
-  Firefox: its frames come 5–10 ms apart (100–210 a second, never 16
-  within 8 ms), `data-sky-clock` stays `raf`, and the page draws
-  47–60 W (M62: 53.1–53.7 W, 200 % CPU, 111–122 frames a second), not
-  ADR 0199's 13–19 W. Default Firefox draws 16 W with the same sky. A
-  matter for its own stage: each frame that repaints a layer seems to
-  wait for its paint, so the loop never spins fast enough to be seen.
+- **Not here:** the start sky as it is (not frozen) under `frame_rate` 0
+  (about 53 W, ADR 0199's timer not engaging) is a separate fix.
