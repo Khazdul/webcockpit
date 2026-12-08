@@ -7,6 +7,8 @@
 #   series_run                            # checks, desk setup, every planned run, teardown
 #
 # DRY=1 prints the planned runs and the estimated time and touches nothing.
+# HEADLESS=1 (stage 99, smoke checks only, no figures): the browsers headless (MOZ_HEADLESS, Chromium --headless), and
+# the desk left alone (no brightness, no workspace switch, no power profile). Its watts mean nothing.
 #
 # A production build has no `window.__wc` (main.ts sets it under import.meta.env.DEV only), so
 # the page's settings are put in IndexedDB before the page is loaded again (the bench's WC_PRE):
@@ -225,7 +227,8 @@ run() {
     grep -q "loaded: FAILED" "$log" && echo "# NOTE: MMapper did not load its map" >> "$OUT";;
   esac
   # Review r6: a run where more than 5 % of the sends got no commit at all (replies handled in a clump) is broken.
-  if [ -s "$DUMPS/$name.json" ]; then
+  # (WC_START=1, stage 99: a run on the start page has no sends.)
+  if [ -s "$DUMPS/$name.json" ] && ! case " $* " in *" WC_START=1 "*) true;; *) false;; esac; then
     local nc; nc=$(node "$(dirname "$BENCH")/nocommit.mjs" "$DUMPS/$name.json" 2>/dev/null)
     if [ -n "$nc" ] && awk -v s="${nc%% *}" 'BEGIN{exit !(s > 0.05)}'; then echo "# INVALID: ${nc#* } sends without a commit (share ${nc%% *}, more than 5 %)" >> "$OUT"; fi
   fi
@@ -310,6 +313,11 @@ series_run() {
     for _ in $(seq 50); do [ -n "$(port_pid)" ] && break; sleep 0.2; done
     port_is_ours || { echo "ABORT: the preview did not come up on $PORT ($S93/preview-$BLOCK.log)" >&2; exit 1; }
   fi
+  if [ -n "$HEADLESS" ]; then
+    # Smoke only: headless browsers, the desk and the profile untouched.
+    export MOZ_HEADLESS=1 WC_CHROMIUM_ARGS="${WC_CHROMIUM_ARGS:+$WC_CHROMIUM_ARGS }--headless=new"
+    plan_has @profile && { echo "ABORT: HEADLESS=1 does not switch power profiles" >&2; exit 1; }
+  else
   # The desk: brightness 10 and workspace 9, both put back at the end. A brightness file left by a run that died keeps its value.
   DESK=1
   [ -s "$BRIGHT_FILE" ] || brightnessctl g > "$BRIGHT_FILE"
@@ -318,7 +326,8 @@ series_run() {
   hyprctl dispatch "hl.dsp.focus({ workspace = $BENCH_WS })" >/dev/null
   # The power profile, when the block switches it: saved like the brightness (a file left by a run that died keeps its value).
   if plan_has @profile; then PROFILES=1; [ -s "$PROFILE_FILE" ] || profile > "$PROFILE_FILE"; fi
-  echo "# $BLOCK start $(date)  $(firefox --version) / $(chromium --version) / $(kitty --version | cut -c1-12) / build $DIST ($(cd "$REPO" && git rev-parse --short HEAD)) / warm $WARM s${SERIES_NOTE:+ / $SERIES_NOTE}" > "$OUT"
+  fi
+  echo "# $BLOCK start $(date)${HEADLESS:+  HEADLESS (smoke, no figures)}  $(firefox --version) / $(chromium --version) / $(kitty --version | cut -c1-12) / build $DIST ($(cd "$REPO" && git rev-parse --short HEAD)) / warm $WARM s${SERIES_NOTE:+ / $SERIES_NOTE}" > "$OUT"
   local e f i=0
   for e in "${PLAN[@]}"; do
     IFS=$'\t' read -r -a f <<< "$e"

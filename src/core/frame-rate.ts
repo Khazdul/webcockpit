@@ -4,7 +4,10 @@
 // ADR 0196 (stage 96) made the test for the balloons; ADR 0197 (stage 98)
 // moved it here so that the whole page shares one answer. Since ADR 0198
 // (stage 99) the quiet page (src/core/quiet-page.ts) steps in every mode and
-// no longer asks: the balloons' clocks are the one caller in the app.
+// no longer asks: the balloons' clocks are the one caller of the test in
+// the app. The start sky (ADR 0199) has a stricter test of its own on its
+// own frames and records 'asap' here (`noteFrameRate`); a balloon later in
+// the session then takes its timer without testing.
 //
 // - `detectAsap` is the test itself (a few animation frames' spacing). It
 //   says how it decided (`verdict`): 'asap'; 'steady' (six intervals of a
@@ -12,8 +15,9 @@
 //   'hidden' (the page was hidden at some point: no animation frames, so
 //   nothing to read); 'cancel'.
 // - `testFrameRate` runs it for the page, or answers at once from what is
-//   known: 'asap' is kept for the page's life (no screen's refresh gives
-//   frames under 3.5 ms apart); 'vsync' only for as long as the caller
+//   known: 'asap' is kept for the page's life (no screen's refresh below
+//   about 285 Hz gives frames under 3.5 ms apart; a faster screen would
+//   read 'asap' here, ADR 0199); 'vsync' only for as long as the caller
 //   says (`fresh`), since a test spoilt by something else painting (the
 //   page loading) answers 'vsync' too. One test runs at a time; every
 //   caller waiting then gets its answer, and a caller that gives up
