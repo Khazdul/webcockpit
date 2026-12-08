@@ -104,7 +104,7 @@ on `main`; its trial and bench tips are the `archive/*-100*` tags.
 
 - [x] Session plan written in the trial log
 - [ ] Goal 1: the cloud flicker reproduced, measured frame by frame, cause found, fixed, pictures, review, merged
-- [ ] Goal 2: the resting and sleeping vignette removed (ADR, tests that stun, blood and the heartbeat stay), short series, merged
+- [x] Goal 2: the resting and sleeping vignette removed (ADR, tests that stun, blood and the heartbeat stay), short series, merged
 - [ ] Goal 3: the six endless animations stepped (ADR, pictures, watts under `frame_rate` 0), merged
 - [ ] Goal 4: `__wcQuiet` leftovers dropped; the balloons' power sentence
 - [ ] Goal 5: report and About regenerated, reviewed, screenshots
@@ -164,3 +164,57 @@ a page canvas and an `OffscreenCanvas`; not the cause by itself.
    cleaned up (reviewed first, tools to `main`, unmerged tips tagged
    `archive/*-101*`).
 
+
+### Code review r28, 2026-12-08 18:40
+
+`review/r28-code-101.md` over `feat/101-no-vignette`, `feat/101-step-endless`
+and `feat/101-leftovers`: no blockers. Fixed on the branches: F1 (the
+Spotlights reel's `kick()` on every player tick defeated the 20 Hz cap),
+F2 (`data-wc-quiet-clock` still written and asserted on the step branch),
+F3 (the Body category's help still named sleeping), F7 (`#perf`'s blind
+window between the timer and the first frame), F11 (e2e probes for the
+poster ring and the import bar). The rest are notes.
+
+### M60, 2026-12-08 19:26–20:24: the vignette gone, the final series (goal 2)
+
+**Builds.** A `s101/dist-mv101` = `bench/101-vmain` 057c736d (main d100c99f +
+stage 100's bench counters + the M60 tools); B `s101/dist-fv101` =
+`bench/101-vfeat` c95d2052 (`feat/101-no-vignette` ac14b04a + the same
+commits). `git diff A B -- src` has the change's patch-id (8bb6de6e).
+Port 5520, `balanced`, mains, `LockedHint=no`, Hyprland idle 0.0–0.2 %
+before and after every block. ABBA by build, runs shuffled; default
+Firefox rest 4 a side, sleep and stand 2; Chromium rest, sleep, stand 2.
+80 sends + 60 s at rest. Prediction `s101/notes-m60.txt` (19:08) before
+the first run. Every verify as its build: main Firefox rest 3 Hz on the
+page path, sleep 12 Hz; Chromium 12 Hz on the placeholders; feat body
+0 Hz and the loop idle at rest and sleep, as at `stand`.
+**Contamination (r29 F2, F3):** the first run (`main-r1` Chromium sleep)
+ran beside another agent's Firefox at 180 % of a core (a goal 1 recording
+started against the lock): 9.6 ms and a 42.7 W sends phase; excluded. The
+rest of `main-r1` ran on a busier machine (load 1.2–1.95), which shortens
+main's text: it favours main, not the change.
+
+| client, state | main | feat | feat − main | W at rest |
+|---|---|---|---|---|
+| default Firefox rest (4) | 14.4 (13.0–15.9) | **11.8** (11.6–12.1) | −2.5, level by r9 (main's spread 2.8) | 4.42 → 2.25 (−2.2), CPU −10 |
+| default Firefox sleep (2) | 18.4 | **12.0** | **−6.5, different**; slow tenth −13 | 8.66 → 2.68 (**−6.0**), CPU −37 |
+| default Firefox stand (2) | 12.1 | 12.1 | 0.0, level | −0.2 |
+| Chromium rest (2) | 15.6 | **13.4** | **−2.2, different**; slow tenth −4.3 | 4.75 → 2.50 (−2.2), CPU −22 |
+| Chromium sleep (1 clean / 2) | 16.4 | 13.6 | −2.8; slow tenth −3.1 | 4.70 → 2.79 (−1.9) |
+| Chromium stand (2) | 13.7 | 13.4 | −0.3, level | −0.25 |
+
+**Prediction against the result.** Held in sign everywhere and in size for
+sleep, Chromium and the watts; feat's rest and sleep within 1 ms of its
+stand (−0.2, −0.1; Chromium 0.0, +0.2), as predicted. Missed: Firefox rest
+−2.5 against the predicted −4 to −6.5, because the prediction took M56b's
+main (18.2, before ADR 0201) where M60's main already had ADR 0201's 3 Hz
+(14.2 in M56b; 14.4 here): the right baseline gives −1.2 to −2.7 (r29 F4).
+
+**By the rules.** No browser's median worse (worst +0.6, the excluded run's
+cell; −2.8 clean), Chromium's slow tenth better, every watt figure lower
+or level; stun, blood and the heartbeat byte-identical (goldens). Resting
+and sleeping now read as standing in both browsers. Method review r29
+(`review/r29-method-m60.md`): PASS with notes. **Merged** (7c27b484, the
+`src` patch-id equal to the measured build's); ADR 0202 Accepted.
+Lesson (r29 F3): the runners check Hyprland's idle, not other processes;
+a later runner should stop on a foreign process over 20 % of a core.
