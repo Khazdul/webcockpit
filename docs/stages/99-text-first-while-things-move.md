@@ -142,16 +142,17 @@ until goal 3 and goal 2 are done; the cleanup comes last.
 
 ## Tasks
 
-- [ ] Session plan written in the trial log
-- [ ] Start page under instant paint: measured, cause found, fixed or proposed
-- [ ] Balloons under instant paint: why the 60 Hz timer is uneven; options measured, pictures for the owner
+- [x] Session plan written in the trial log
+- [x] Start page under instant paint: measured, cause found, fixed (M48, M48b, M48c; r14, r16; ADR 0199, merged 17dc3261)
+- [x] Balloons under instant paint: why the 60 Hz timer is uneven; options measured, pictures for the owner (M49; nothing built, the owner chooses)
 - [x] Chromium's hold and default Firefox's 25 ms explained (M50)
-- [ ] Stepping in every browser: final series, review, built, ADR, tests, merged
-- [ ] Below 20 ms: trials, and built if one holds
-- [ ] Inventory of other continuous animations in vsync browsers
+- [x] Stepping in every browser: final series, review, built, ADR, tests, merged (M51; r13, r15; ADR 0198, merged 95dc9173)
+- [x] Below 20 ms: trials (M50, M52); a settings tip for Firefox as installed holds (r18); nothing more in the page
+- [x] Inventory of other continuous animations in vsync browsers (M53; proposals)
 - [ ] Report and About regenerated and reviewed
-- [ ] Cleanup of old worktrees and branches
+- [x] Cleanup of old worktrees and branches (below)
 - [ ] Full e2e, test guide, session log
+- [x] powwow in the client comparison (goal 6: M54, r17)
 
 ## Trial log
 
@@ -1311,6 +1312,33 @@ Firefox OS touch) and 1748270 (open, proposes a lower value for power).
 3. The lost rest reading (`m52-b-r1` B balloons, a wrapped counter).
 4. Night and cloudy 3 a side, balloons 2: below r8's six; night and
    cloudy are different by r9 even so.
+
+### Cleanup, 2026-12-08 06:25 (goal 5)
+
+Reviewed first (a read-only pass over every branch and worktree of stages
+93–98: merged or not, unmerged commits classified, worktree state). Three
+files not on `main` were moved there first (ac22337c: `run-m40.sh`,
+`series-97-m40.sh` from `trial/97q`; `run-m43b.sh`, untracked in the
+`bench-98-main` worktree, checked byte-identical before its removal).
+Every unmerged tip was kept reachable by a local tag `archive/<branch>`
+(17 tags, not pushed), since stage files and ADRs cite their hashes.
+
+Removed (worktree and branch): `trial/93-map`, `trial/94`, `trial/95`,
+`trial/96`, `trial/97`, `trial/97q`, `trial/98`, `trial/98b`, `trial/98q`,
+`bench/95-feat`, `bench/95-main`, `bench/96-feat`, `bench/96-main`,
+`bench/97-feat`, `bench/97-main`, `bench/98-feat`, `bench/98-main` (all
+tagged); `feat/93-map-frames`, `feat/93-report`, `feat/93-still-page`,
+`feat/95-weather-frames`, `feat/96-night-and-balloons`,
+`feat/97-chromium-night`, `feat/97-report`, `feat/98-quiet-page`,
+`feat/98-report`, `docs/97-m38`, `docs/97-m39`, `docs/97-m41`,
+`review/r8`, `review/r9` and six `worktree-agent-*` branches (all merged).
+Of this stage's own: `feat/99-step-all`, `feat/99-sky`, `trial/99p`
+(merged) and `review/r13`–`review/r17` (their files identical on `main`).
+
+Kept: `stage-79-round-2` (the owner's word, stage 79); this stage's
+unmerged `trial/99`, `trial/99b`, `bench/99-*`, `bench/99b`,
+`bench/99s-*` (cited here; bench and trial `src` never to be merged).
+Dumps and builds in `~/.cache/webcockpit-latency/s93`–`s99` are left.
 
 ## Test guide (owner)
 
