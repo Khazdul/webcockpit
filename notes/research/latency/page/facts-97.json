@@ -1,6 +1,6 @@
 {
  "_readme": [
-  "Stages 97 and 98: the facts the latency report (public/latency.html) prints that are not in the series' numbers files",
+  "Stages 97 to 99 (stage 100: facts-100.json): the facts the latency report (public/latency.html) prints that are not in the series' numbers files",
   "(review/r8-final-numbers.json, M41; review/r10-m42-numbers.json, M42). Each has its source. Build the page: node notes/research/latency/page/build-latency-page.mjs",
   "A pair is [low, high] over the runs. W = the processor package's power (RAPL) during the sends; balanced unless the key says otherwise.",
   "corrections: a run's figure replaced where a method review found the reduction's rule took the wrong picture; the adapter applies them and says so.",
@@ -75,6 +75,13 @@
    ],
    "what": "the same, package W (M37h); before ADR 0196 47.5-52.9"
   },
+  "balloons.ffi.extraW": {
+   "v": [
+    12,
+    14
+   ],
+   "what": "stage 96 M37h verdict: with layout.frame_rate 0 the balloons cost about 12-14 W more than no balloons (M35's no-balloon runs, 5.6-5.8 W, the same stage and build line); replaces the cross-series pair against M41's bal.ffi.day.u (r22 F16)"
+  },
   "balloons.ff.text": {
    "v": [
     27.5,
@@ -99,6 +106,10 @@
     4.5
    ],
    "what": "stage 94 M11 (2026-12-05), Mudlet through MMapper, performance, unprompted, the two runs' medians (slow tenth 5.1); review r9 F1: M41 reproduces it"
+  },
+  "mudlet.m11.date": {
+   "v": "5 December",
+   "what": "stage 94 M11's date (2026-12-05), for 'the same as on 5 December' (r22 F17: no relative date)"
   },
   "quiet.before.W": {
    "v": [
@@ -248,8 +259,8 @@
    "what": "M48b feat (ADR 0199), Firefox with layout.frame_rate 0, the start page, package W medians (12.97, 14.93, 16.80, 19.35) (r16 F2; M48c on main 13.1-15.8 balanced)"
   },
   "balloons.choice": {
-   "v": "open",
-   "what": "stage 99 goal 2 (M49): no option built; the owner chooses. The report describes ADR 0196's 60 Hz timer as built (balloons.* above). If his choice changes the build, measure it and update balloons.ffi.*"
+   "v": "kept: ADR 0196's 60 Hz timer",
+   "what": "stage 99 goal 2 (M49): the owner kept today's 60 Hz timer (stage 99 Feedback, 2026-12-08; stage 100 'not to be reopened'). The report describes it as built (balloons.* above); no template reads this key (r22 F14)"
   },
   "start.ffi.over": {
    "v": [
