@@ -15,7 +15,7 @@ export const WEATHER_ROWS: ReadonlyArray<{ key: Category; label: string; help: s
   { key: 'lightning', label: 'Lightning', help: 'A bolt when the game reports a lightning flash.' },
   { key: 'fog', label: 'Fog', help: 'Light or dense fog drifting low over the screen.' },
   { key: 'darkness', label: 'Darkness', help: 'A red bleed when a darkness spell spreads, a lift when it fades.' },
-  { key: 'body', label: 'Body', help: 'Sleeping, stunned, incapacitated and dying.' },
+  { key: 'body', label: 'Body', help: 'Stunned, incapacitated and dying.' },
 ];
 
 /** The balloon notices' row (stage 69, ADR 0159): not a worker category, after them. */

@@ -32,7 +32,7 @@ describe('the demo script', () => {
       ['Snow', 'Darkness'],
       ['Darkness', 'Dawn · the sky clears'],
       ['Dawn · the sun', 'Indoors and out'],
-      ['Sleeping', 'On your feet again'],
+      ['Stunned', 'On your feet again'],
     ] as const) expect(at(x), `${x} before ${y}`).toBeLessThan(at(y));
     for (const t of titles) expect(at(t), t).toBeGreaterThanOrEqual(0);
     expect(titles.at(-1)).toBe('Back to the game');
@@ -48,7 +48,7 @@ describe('the demo script', () => {
     const emits = acts.filter((a) => 'emit' in a).map((a) => (a as { emit: WeatherEvent }).emit);
     expect(new Set(pins.map((p) => p.weather).filter((w) => w !== undefined))).toEqual(new Set([' ', '~', "'", '"', '*', null]));
     expect(new Set(pins.map((p) => p.fog).filter((f) => f !== undefined))).toEqual(new Set(['', '-', '=']));
-    expect(new Set(pins.map((p) => p.position).filter(Boolean))).toEqual(new Set(['standing', 'sleeping', 'stunned', 'incapacitated', 'dying']));
+    expect(new Set(pins.map((p) => p.position).filter(Boolean))).toEqual(new Set(['standing', 'stunned', 'incapacitated', 'dying']));
     for (const e of ['sun.rise', 'sun.set', 'strike', 'gust', 'birds', 'glimpse', 'insect', 'shoot', 'darkness.start', 'darkness.end'] as const) expect(emits, e).toContain(e);
     // the moon by a clock of the demo's, never by a pinned place (item 108: it jumped)
     expect(acts.filter((a) => 'moon' in a)).toHaveLength(1);

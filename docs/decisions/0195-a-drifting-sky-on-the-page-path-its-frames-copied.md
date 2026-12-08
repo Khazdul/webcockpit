@@ -8,6 +8,8 @@
   Amended by ADR 0201 (2026-12-08, stage 100, Accepted): in Gecko the
   body module's settled resting vignette alone asks FPS_STILL, so a
   resting cockpit's page path runs at 3 frames a second, not 12.
+  ADR 0201's vignette superseded by ADR 0202 (2026-12-08, stage 101,
+  Proposed): resting and sleeping draw nothing and run as standing.
 - Amends: ADR 0194 (the page path's top content rate, `PAGE_MAX_FPS`, was
   `FPS_STILL` = 3; the frames were taken with `transferToImageBitmap`).
 - Related: ADR 0190 (the map's frames through a 2d canvas), ADR 0091 (the

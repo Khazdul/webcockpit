@@ -118,7 +118,7 @@ export interface Categories {
   fog: boolean;
   /** Event.Darkness: the red bleed when a darkness spell spreads, the lift when it fades. */
   darkness: boolean;
-  /** Position effects (sleeping, stunned, incapacitated, dying). */
+  /** Position effects (stunned, incapacitated, dying). */
   body: boolean;
 }
 

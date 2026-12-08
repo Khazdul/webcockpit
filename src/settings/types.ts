@@ -560,7 +560,7 @@ export interface WeatherSettings {
   fog: boolean;
   /** The darkness sky and Event.Darkness. */
   darkness: boolean;
-  /** Sleeping, stunned, incapacitated, dying. */
+  /** Stunned, incapacitated, dying. */
   body: boolean;
   /**
    * Balloon notices (stage 69, ADR 0159): a balloon shows each kill and its

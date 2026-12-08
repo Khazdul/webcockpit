@@ -42,8 +42,9 @@ describe('mixTargets: sky selection (v4)', () => {
     const t = (position: string) => mixTargets(state({ position }), ALL_CATEGORIES);
     expect(t('dying').down).toBe(1);
     expect(t('incapacitated').down).toBe(0.6);
-    expect(t('sleeping').sleeping).toBe(1);
-    expect(t('resting').resting).toBe(1);
+    // resting and sleeping have no mix value (ADR 0202): their targets are standing's
+    for (const p of ['resting', 'sleeping']) expect(t(p), p).toEqual(t('standing'));
+    expect(Object.keys(t('standing'))).not.toContain('resting');
   });
   it('a category that is off has its targets at 0', () => {
     const off = { ...ALL_CATEGORIES, darkness: false, precipitation: false, fog: false, body: false, sky: false };
@@ -199,7 +200,10 @@ describe('Director', () => {
   it('quiet when nothing shows', () => {
     expect(new Director({ weather: null }).quiet()).toBe(true);
     expect(new Director({ weather: ' ' }).quiet()).toBe(false);
-    expect(new Director({ weather: null, position: 'sleeping' }).quiet()).toBe(false);
+    // resting and sleeping show nothing (ADR 0202); the heartbeat wash does
+    expect(new Director({ weather: null, position: 'sleeping' }).quiet()).toBe(true);
+    expect(new Director({ weather: null, position: 'resting' }).quiet()).toBe(true);
+    expect(new Director({ weather: null, position: 'dying' }).quiet()).toBe(false);
   });
   it('is not quiet while a sunrise or sunset runs with the sky on, indoors too (performance review, item 110)', () => {
     const d = new Director({ weather: null, clock: 'night' });
