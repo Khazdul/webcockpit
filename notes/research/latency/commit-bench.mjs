@@ -78,6 +78,40 @@
 //   sends=0); the warm-up, the verify, then WC_IDLE s whose cost is the start page's. Pictures/s are read on the
 //   surface with the most commits in the idle phase.
 // WC_QUERY=a=1&b (browsers): the page's query string (the start sky's `skyHour`, `skyWeather`, `skyFreeze`, ...).
+// WC_KILLS=1 (browsers; stage 100 M55): every measured reply comes while the Statistics pane's two slide-ins (the
+//   row into the list and the card, 200 ms Web Animations each, src/chrome/stats-pane.ts) have just started. A kill
+//   as MUME sends it at the end of a fight: the death line (`<mob> is dead! R.I.P.`, src/runs/events.ts) and a
+//   Char.Vitals whose XP went up (2000-6000, so the kills rate differently), then the prompt. The run tracker folds a
+//   kill 500 ms after its death line (KILL_FOLD_MS, Cockpit ADR 0008), and the pane loads at most once a second
+//   (STATS_FEED_MS), so a death line IN the reply would start the slides half a second after that reply's text: the
+//   kill frame goes WC_KILL_LEAD ms (default 530) before each measured send, the fold falls just before the reply,
+//   and the slides run when its text arrives (the page's own start times, the trial build's __wcTrial100.t, tell the
+//   reducer by how much). After the reply WC_KILL_GAP ms ± a third (default 700: 467-933) until the next kill, so the
+//   kills are more than a second apart (one row slides per kill, none folded together): a send every 1.0-1.5 s
+//   instead of 0.3-0.6 s. The XP starts at 5,800,000 (level 26, in the login's Char.Vitals too) and every reply's
+//   Char.Vitals carries the XP so far (no xp_loss, no level-up in a run of a few hundred kills). Three kills in the
+//   warm-up (2, 3.2 and 4.4 s after the connection) fill the card and the list before the first send. Not with
+//   WC_LOOP or a split.
+// WC_KILL_PROBE=ms (with WC_KILLS; stage 100 M55b): one kill more after the idle phase (outside every measured
+//   figure), then ms (600 or so: the fold at 500 ms, the slides' 200 ms after it) before the end verify, so the verify
+//   sees the Statistics pane's two slide-ins while they run (document.getAnimations(): 'paused' where the quiet page
+//   steps them, 'running' on the browser's clock). The kill is in the header's count.
+// WC_KILL_WARM=N (with WC_KILLS; stage 100 M58): N kills in the warm-up instead of three (2 s after the connection,
+//   then every 1.2 s), so the Statistics list overflows its view before the first send (its `toBottom()` then writes
+//   a scrollTop that moves; with fewer rows than the view holds it moves nothing).
+// Stage 100 M56 (browsers; all opt-in, every Char.Vitals the server sends: the login's, each reply's with WC_GMCP and
+//   WC_KILLS's): the movers of movers-100.md that follow Char.Vitals.
+// WC_POSITION=resting|sleeping|standing: the `position` (src/weather/signals.ts vitalsState). Resting and sleeping
+//   start the weather's body vignette (src/weather/worker/body.ts, breathing over 5.5 s at FPS_SLOW 12 Hz, indoors and
+//   by day too; on Firefox's page path, ADR 0194). Asleep the game sends no weather (`weather` null is not indoors
+//   then, signals.ts UNSEEING): with WC_WEATHER=indoors that is null anyway.
+// WC_FOG='-'|'=': the `fog` (light, dense; src/weather/signals.ts): the fog module drifts at FPS_SLOW (fog.ts), after
+//   the director's dwell and FOG_RATE fade-in (give it a warm-up of 20 s or more).
+// WC_HP_FIGHT=1 (with WC_GMCP): each reply's Char.Vitals has a new exact `hp` (of maxhp 172, never the previous
+//   one: 60 + 37·k mod 110), as in a fight, so the map's token feed (src/map/tokens-feed.ts, tokens and tokenHp on
+//   by default) sends the worker a new HP fraction and the map posts a frame for it. With WC_GMCP=vitals the server
+//   also sends one Room.Info (map-demo.log's first room) 3 s and 8 s after the connection (the map pane loads lazily:
+//   a Room.Info before it is up is lost), so the map has a position and draws your token. Keep the warm-up ≥ 10 s.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -124,7 +158,32 @@ const lookReply = (k) =>
 
 const SKY = { rain: "'", heavy: '"', snow: '*', clouds: '~', clear: ' ', indoors: null }[process.env.WC_WEATHER ?? ''];
 /** A Char.Vitals line with the weather of WC_WEATHER (a full one, as the fixture's first is). */
-const withSky = (json) => (SKY === undefined ? json : json.replace(/"weather":(?:null|"(?:[^"\\]|\\.)*")/, `"weather":${JSON.stringify(SKY)}`));
+const skyOnly = (json) => (SKY === undefined ? json : json.replace(/"weather":(?:null|"(?:[^"\\]|\\.)*")/, `"weather":${JSON.stringify(SKY)}`));
+// WC_POSITION, WC_FOG (stage 100 M56): applied wherever the sky is (every Char.Vitals the server sends).
+const POSITION = process.env.WC_POSITION ?? '';
+if (POSITION && !['resting', 'sleeping', 'standing'].includes(POSITION)) throw new Error(`WC_POSITION=${POSITION}: resting, sleeping or standing`);
+const FOG = process.env.WC_FOG ?? '';
+if (FOG && FOG !== '-' && FOG !== '=') throw new Error(`WC_FOG=${FOG}: '-' or '='`);
+const withSky = (json) => {
+  let j = skyOnly(json);
+  if (POSITION) j = j.replace(/"position":(?:null|"[^"]*")/, `"position":"${POSITION}"`);
+  if (FOG) j = j.replace(/"fog":(?:null|"[^"]*")/, `"fog":${JSON.stringify(FOG)}`);
+  return j;
+};
+// WC_HP_FIGHT (stage 100 M56): a new exact HP in each reply's Char.Vitals.
+const HP_FIGHT = !!process.env.WC_HP_FIGHT;
+const hpOf = (k) => 60 + ((k * 37) % 110);
+if (HP_FIGHT && !process.env.WC_GMCP) throw new Error('WC_HP_FIGHT needs WC_GMCP (vitals or 1)');
+const withHp = (json, k) => (HP_FIGHT ? json.replace(/"hp":\d+/, `"hp":${hpOf(k)}`) : json);
+// WC_KILLS (stage 100): the character's XP, raised by every kill and carried by every Char.Vitals the server sends.
+const KILLS = !!process.env.WC_KILLS;
+const KILL_LEAD = Number(process.env.WC_KILL_LEAD ?? 530);
+const KILL_GAP = Number(process.env.WC_KILL_GAP ?? 700);
+const KILL_PROBE = KILLS ? Number(process.env.WC_KILL_PROBE ?? 0) : 0;
+let xpNow = 5_800_000;
+let killsSent = 0;
+const withXp = (json) => (KILLS ? json.replace(/"xp":\d+/, `"xp":${xpNow}`) : json);
+const KILL_MOBS = ['A huge black uruk', 'A snaga', 'An orc tracker', 'A wild boar', 'A cave troll (MIN)', 'A wolf'];
 const STONE_LINES = ['You start glowing.', 'You begin to feel the light of Aman shine upon you.', 'A blue transparent wall slowly appears around you.', 'You feel protected.'];
 function gmcpLogin() {
   const demo = fs.readFileSync(path.join(fixtures, 'gmcp-demo.log'), 'utf8').split('\n');
@@ -134,7 +193,7 @@ function gmcpLogin() {
     const l = demo.find((x) => x.includes(`GMCP ${w} `));
     if (!l) throw new Error(`no ${w} in gmcp-demo.log`);
     const text = l.slice(l.indexOf('GMCP ') + 5);
-    out.push(Buffer.concat([Buffer.from([IAC, 250, 201]), Buffer.from(w === 'Char.Vitals' ? withSky(text) : text), Buffer.from([IAC, 240])]));
+    out.push(Buffer.concat([Buffer.from([IAC, 250, 201]), Buffer.from(w === 'Char.Vitals' ? withXp(withSky(text)) : text), Buffer.from([IAC, 240])]));
   }
   return out;
 }
@@ -147,8 +206,19 @@ const GMCP = process.env.WC_GMCP ? (() => {
   if (!rooms.length) throw new Error('no Room.Info in map-demo.log');
   // WC_GMCP=vitals: Char.Vitals only (a fight round: text, no map change).
   const room = process.env.WC_GMCP === 'vitals' ? () => Buffer.alloc(0) : (k) => gmcpFrame(rooms[k % rooms.length]);
-  return (k) => Buffer.concat([room(k), gmcpFrame(withSky(vitals).replace(/"mp":\d+/, `"mp":${100 + (k % 30)}`))]);
+  return (k) => Buffer.concat([room(k), gmcpFrame(withHp(withXp(withSky(vitals)), k).replace(/"mp":\d+/, `"mp":${100 + (k % 30)}`))]);
 })() : null;
+/** WC_KILLS: one kill as MUME ends a fight: the death line, the XP in Char.Vitals, the prompt. */
+const killFrame = () => {
+  killsSent++;
+  xpNow += 2000 + ((killsSent * 7919) % 4001);
+  const vit = fs.readFileSync(path.join(fixtures, 'gmcp-demo.log'), 'utf8').split('\n').find((l) => l.includes('GMCP Char.Vitals '));
+  return Buffer.concat([
+    Buffer.from(`\r\n${KILL_MOBS[killsSent % KILL_MOBS.length]} is dead! R.I.P.\r\n`),
+    gmcpFrame(withXp(withSky(vit.slice(vit.indexOf('GMCP ') + 5)))),
+    PROMPT,
+  ]);
+};
 const LOOP = !!process.env.WC_LOOP;
 const PREFILL = Number(process.env.WC_PREFILL ?? 0);
 // WC_REPLY_LINES=N (browsers; stage 99 M51, heavy text): each reply carries N more lines after the look text, a fight's
@@ -791,6 +861,18 @@ const GMCP_TCP = MM && !!process.env.WC_GMCP_TCP && !!GMCP;
 if (process.env.WC_GMCP_TCP && !GMCP_TCP) console.error('WC_GMCP_TCP needs WC_MMAPPER and WC_GMCP: ignored');
 if (GMCP_TCP && mm.gmcp) for (const b of gmcpLogin().slice(1)) write(b);
 if (process.env.WC_STONES && isWs) { await sleep(1000); write(Buffer.concat([Buffer.from(`\r\n${STONE_LINES.join('\r\n')}\r\n`), PROMPT])); }
+if (KILLS && (!isWs || LOOP || SPLIT > 0)) { console.error('WC_KILLS is for the browsers, without WC_LOOP or a split'); finish(1); await sleep(1000); }
+// WC_KILLS: three kills in the warm-up, so the card and the list are there before the first send. WC_KILL_WARM=N
+// (stage 100 M58): N kills there instead (2 s, then every 1.2 s), so the list already overflows its view.
+if (KILLS) for (let i = 0; i < Number(process.env.WC_KILL_WARM ?? 3); i++) { await sleep(i ? 1200 : 2000); write(killFrame()); }
+const killsWarm = killsSent;
+// WC_HP_FIGHT with WC_GMCP=vitals: one room (map-demo.log's first) 3 s and again 8 s after the connection, once the
+// lazily loaded map is up (a Room.Info before it is lost), so the map has a position and draws your token.
+if (HP_FIGHT && process.env.WC_GMCP === 'vitals' && isWs) {
+  const room = gmcpFrame(fs.readFileSync(path.join(fixtures, 'map-demo.log'), 'utf8').split('\n').find((l) => l.includes('GMCP Room.Info ')).replace(/^.*?GMCP /, ''));
+  setTimeout(() => write(room), 3000).unref?.();
+  setTimeout(() => write(room), 8000).unref?.();
+}
 // WC_GROUP_HZ=N (browsers; stage 97 M40): a group-mate's vitals (Group.Update for Gibur, id 2, maxhp 140, maxmana 90) N times
 // a second from here to the end, as in a fight: hp and mana each a new value every update (the group pane's fills move).
 const GROUP_HZ = Number(process.env.WC_GROUP_HZ ?? 0);
@@ -872,10 +954,17 @@ for (let k = 1; k <= N; k++) {
     write(body.subarray(0, cut));
     await sleep(SPLIT);
     write(body.subarray(cut));
+  } else if (KILLS) {
+    // the kill, then the reply WC_KILL_LEAD ms later (its Char.Vitals with the new XP)
+    write(killFrame());
+    await sleep(KILL_LEAD);
+    sends.push(clock());
+    write(reply(k));
   } else {
     sends.push(clock());
     write(body);
   }
+  if (KILLS) { await sleep(KILL_GAP * (2 / 3 + (2 / 3) * Math.random())); continue; }
   // WC_GAP=ms: a steady stream (ms ± half) instead of a reply every 300–600 ms.
   const gap = Number(process.env.WC_GAP ?? 0);
   // WC_PAUSE=s: after the first N - WC_SPELLS sends, a quiet spell of s seconds before each send.
@@ -892,6 +981,7 @@ if (process.env.WC_IDLE) {
   costs.idle.push(cost());
 }
 phase('end');
+if (KILL_PROBE > 0) { write(killFrame()); await sleep(KILL_PROBE); }
 const evalEnd = startClient.evalEnd ? await startClient.evalEnd().catch((e) => String(e)) : undefined;
 const verifyEnd = await verifyRun();
 if (MM) mm.windowsEnd = mmWindowState();
@@ -990,7 +1080,7 @@ function report() {
   const hist = {};
   for (const n of count) hist[n] = (hist[n] ?? 0) + 1;
   const power = fs.readdirSync('/sys/class/power_supply').filter((d) => d.startsWith('BAT')).map((d) => fs.readFileSync(`/sys/class/power_supply/${d}/status`, 'utf8').trim()).join(',');
-  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${REPLY_LINES && isWs ? ` reply-lines ${REPLY_LINES}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}${ROOMTEXT ? ' roomtext' : ''}${SKY !== undefined ? ` sky ${process.env.WC_WEATHER}` : ''}${process.env.WC_STONES ? ' stones' : ''}${GROUP_HZ ? ` group ${GROUP_HZ}/s (${groupUpdates} updates)` : ''}${GMCP_TCP ? ` gmcp-tcp ${mm.gmcp ? 'on' : 'NOT NEGOTIATED'}` : ''}${process.env.WC_TT_CONFIG ? ` tt-config ${path.basename(process.env.WC_TT_CONFIG)}` : ''}${process.env.WC_KITTY_CMD ? ` kitty-cmd ${path.basename(process.env.WC_KITTY_CMD.split(' ')[0])}` : ''}${process.env.WC_MUDLET_XML ? ` mudlet-xml ${path.basename(process.env.WC_MUDLET_XML)}` : ''}${startClient.xfit ? ` ${startClient.xfit}` : ''}${POWWOW ? ` client powwow${process.env.WC_POWWOW_CONFIG ? ` powwow-config ${path.basename(process.env.WC_POWWOW_CONFIG)}` : ''}` : ''}${MM ? `  mmapper ${mm.version} on (port ${MM_PORT}${MM_ROOMS ? ', rooms' : ''}; ${mm.windows}${mm.windowsEnd && mm.windowsEnd !== mm.windows ? `, at the end: ${mm.windowsEnd}` : ''}; map ${mm.map}, loaded: ${mm.mapState}; xml ${mm.xml ? 'on' : 'off'}, gmcp ${mm.gmcp ? 'on' : 'off'})` : ''}  battery ${power}${process.env.WC_VERIFY ? `  verify=${JSON.stringify(verify)}` : ''}  ${info ? JSON.stringify(info) : ''}`);
+  console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${REPLY_LINES && isWs ? ` reply-lines ${REPLY_LINES}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}${ROOMTEXT ? ' roomtext' : ''}${SKY !== undefined ? ` sky ${process.env.WC_WEATHER}` : ''}${process.env.WC_STONES ? ' stones' : ''}${POSITION ? ` position ${POSITION}` : ''}${FOG ? ` fog ${FOG}` : ''}${HP_FIGHT ? ` hp-fight (hp ${hpOf(1)}..)` : ''}${KILLS ? ` kills ${killsSent} (warm-up ${killsWarm}, lead ${KILL_LEAD} ms, gap ${KILL_GAP} ms, xp ${xpNow}${KILL_PROBE > 0 ? `, probe ${KILL_PROBE} ms` : ''})` : ''}${GROUP_HZ ? ` group ${GROUP_HZ}/s (${groupUpdates} updates)` : ''}${GMCP_TCP ? ` gmcp-tcp ${mm.gmcp ? 'on' : 'NOT NEGOTIATED'}` : ''}${process.env.WC_TT_CONFIG ? ` tt-config ${path.basename(process.env.WC_TT_CONFIG)}` : ''}${process.env.WC_KITTY_CMD ? ` kitty-cmd ${path.basename(process.env.WC_KITTY_CMD.split(' ')[0])}` : ''}${process.env.WC_MUDLET_XML ? ` mudlet-xml ${path.basename(process.env.WC_MUDLET_XML)}` : ''}${startClient.xfit ? ` ${startClient.xfit}` : ''}${POWWOW ? ` client powwow${process.env.WC_POWWOW_CONFIG ? ` powwow-config ${path.basename(process.env.WC_POWWOW_CONFIG)}` : ''}` : ''}${MM ? `  mmapper ${mm.version} on (port ${MM_PORT}${MM_ROOMS ? ', rooms' : ''}; ${mm.windows}${mm.windowsEnd && mm.windowsEnd !== mm.windows ? `, at the end: ${mm.windowsEnd}` : ''}; map ${mm.map}, loaded: ${mm.mapState}; xml ${mm.xml ? 'on' : 'off'}, gmcp ${mm.gmcp ? 'on' : 'off'})` : ''}  battery ${power}${process.env.WC_VERIFY ? `  verify=${JSON.stringify(verify)}` : ''}  ${info ? JSON.stringify(info) : ''}`);
   if (MM) console.log(`  mmapper: window moves [${mm.hypr.join(' | ')}]`);
   if (MM) console.log(`  mmapper -> server: telnet [${mm.telnet.join(', ')}]  gmcp [${mm.packages.join(', ')}]  lines ${mm.lines}, not the command: ${JSON.stringify(mm.other)}`);
   console.log(`  surfaces (commits in the run): ${[...bySurface.entries()].map(([s, n]) => `#${s}:${n}`).join(' ')}  sends with no commit: ${none}`);
