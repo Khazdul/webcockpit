@@ -1,6 +1,7 @@
 # Stage 98: loaded clients, and the last ideas tried
 
-Status: Owner testing (2026-12-07). Follows stage 97
+Status: Done (2026-12-08, closed by stage 99's owner decisions and
+feedback; owner testing from 2026-12-07). Follows stage 97
 (`97-smooth-balloons-and-a-quiet-page.md`). Its method, tools, reviews
 (r8, r9), bench and **decision rules** apply unchanged, except where the
 owner's answers below say otherwise.

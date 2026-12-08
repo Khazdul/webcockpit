@@ -1,6 +1,7 @@
 # Stage 97: the last latency stage: smooth balloons, Chromium's night, a quiet page, the report
 
-Status: Owner testing (2026-12-07). Follows stage 96
+Status: Done (2026-12-08, closed by stage 99's owner decisions and
+feedback; owner testing from 2026-12-07). Follows stage 96
 (`96-night-clouds-and-balloons.md`), whose method, tools, reviews (r6,
 r7) and bench apply.
 
@@ -217,10 +218,10 @@ window, not only headless (stage 96's M37 lesson).
 
 - [x] The owner's answers on the choppy flight (mains smooth; battery choppy)
 - [x] Choppiness reproduced and measured (lead 1, M38: open on the proxy; closed by the rules)
-- [ ] Candidates for a smooth flight, smoothness and watts; owner shown (not measured: the proxy cannot read them; closing report)
-- [ ] Chromium's night on the placeholders built, series (lead 2; built on `feat/97-chromium-night`, series M39 holds; review and merge open)
-- [ ] The quiet page: inventory and watts (lead 3; M40 measured: pulse and group fills ~45 W, timer-stepped prototypes on `trial/97q`; eye check, review, build open)
-- [ ] Balloons' watts in default Firefox (lead 4, optional: not reached)
+- [x] Candidates for a smooth flight, smoothness and watts; owner shown (not measured: the proxy cannot read them; closing report). Closed in stage 99: options measured in M49, the owner keeps the 60 Hz timer (stage 99 feedback, 2026-12-08)
+- [x] Chromium's night on the placeholders built, series (lead 2; built on `feat/97-chromium-night`, series M39 holds; review and merge open). Done: merged as ADR 0195's addendum (stage 97, 15558ddf)
+- [x] The quiet page: inventory and watts (lead 3; M40 measured: pulse and group fills ~45 W, timer-stepped prototypes on `trial/97q`; eye check, review, build open). Done: built in stage 98 (ADR 0197); the steps' look settled in stage 99 ("Decided by the owner")
+- [x] Balloons' watts in default Firefox (lead 4, optional: not reached). Done in stage 98 M47 (nothing holds)
 - [x] Final comparison series against tt++ (direct, through MMapper) and Mudlet (M41)
 - [x] Report and About rewritten for the finished cockpit; reviewed (r9; merged 82087082)
 - [x] Reviewed; built; final series (r8, r9; M39, M41)
