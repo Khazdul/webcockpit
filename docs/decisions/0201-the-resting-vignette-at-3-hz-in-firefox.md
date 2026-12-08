@@ -1,6 +1,7 @@
 # 0201 — The resting vignette at 3 Hz in Firefox
 
-- Status: Accepted (2026-12-08), stage 100 goal 2. Measured first in M56
+- Status: Superseded by ADR 0202 (vignette). Was: Accepted (2026-12-08),
+  stage 100 goal 2. Measured first in M56
   (one build, the trial flag `rest-fps:3` as the arm, two runs a side);
   the method review of M56, r24 (`notes/research/latency/review/r24-method-m56.md`),
   applied (F2: the time step, decision 4; F4: the gate); the code review
