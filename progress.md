@@ -104,7 +104,7 @@
 | 98 | Loaded clients (tt++ and Mudlet with a load like MUME Cockpit's, the owner's Cockpit as a row) and the last ideas tried (the quiet page's two fixes built, the balloons' timer made even) | Done (2026-12-08, closed by stage 99's owner decisions and feedback; owner testing from 2026-12-07): M42–M47, reviews r10–r12; the quiet page under `frame_rate` 0 built (ADR 0197); report and About regenerated (not published). Then open, the owner's (settled in stage 99; publishing waits for his review of the report): the eye check of the 20 Hz steps, the new row's label, publishing, balloons on battery, stepping in every browser (proposal). `docs/stages/98-loaded-clients-and-the-last-ideas.md` |
 | 99 | Text first while things move (the start page and balloons under `frame_rate` 0, stepping in every browser and below 20 ms, powwow, cleanup) | Done (2026-12-08): M48–M54, reviews r13–r19; stepping in every browser (ADR 0198) and the start sky on a timer (ADR 0199) merged; report and About regenerated (About short; powwow row; a Firefox tip), not published. Owner: balloons keep the 60 Hz timer; the steps assumed fine; About to be rewritten in stage 100. `docs/stages/99-text-first-while-things-move.md` |
 | 100 | The last latency pass (the Statistics slide-ins, anything else that moves, a review of stages 93–100, About rewritten) | Done (2026-12-08): M55–M58, reviews r20–r27; the Statistics slide-ins stepped in Blink (ADR 0200) and the resting vignette at 3 Hz in Gecko (ADR 0201) merged; 66 movers inventoried; `unobserve-count` adds nothing on top of `frame_rate` 0; About rewritten, report regenerated, not published. `docs/stages/100-the-last-latency-pass.md` |
-| 101 | What the owner saw (the cloud flicker in Firefox, the resting and sleeping vignette removed, the six endless animations stepped, leftovers; the owner's addition: the start page's needless painting) | Built (2026-12-09), awaiting the owner's test: M60–M63, reviews r28–r34; the vignette removed (ADR 0202), the six endless animations stepped (ADR 0203), the wordmark sheen stepped (ADR 0204), the start sky's timer engaging under rain and snow (ADR 0199 addendum), leftovers dropped; the cloud flicker not reproduced in four rounds (nothing built); report regenerated, About unchanged, not published. `docs/stages/101-what-the-owner-saw.md` |
+| 101 | What the owner saw (the cloud flicker in Firefox, the resting and sleeping vignette removed, the six endless animations stepped, leftovers; the owner's addition: the start page's needless painting) | Built (2026-12-09), awaiting the owner's test: M60–M63, reviews r28–r34; the vignette removed (ADR 0202), the six endless animations stepped (ADR 0203), the wordmark sheen stepped (ADR 0204), the start sky's timer engaging under rain and snow (ADR 0199 addendum), leftovers dropped; the cloud flicker not reproduced in four rounds (nothing built); report regenerated, not published; the owner's additions of 2026-12-09: About in his calmer wording (r35), the demo's progress bar stepped (ADR 0205, M64, r36), no glass blur under a dialog's veil (ADR 0206, M65, r37). `docs/stages/101-what-the-owner-saw.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7304,4 +7304,14 @@ Newest first.
 - **Cleanup:** tools on main; 5 `archive/*-101*` tags; 14 branches and 12
   worktrees removed. Nothing pushed; profile `balanced`.
 - **Next:** the owner's test guide and three proposals (stage file).
+
+### 2026-12-09 — Stage 101, the owner's additions (unattended, ~8 h)
+
+- **About** in the owner's calmer wording, the report consistent (r35, F1–F3, F5, F6 applied); merged 1a333f5b.
+- **The demos:** the weather already drew by the rules; the caption's progress bar did not. It is now on the 20 Hz steps (ADR 0205, M64: the whole demo 52.5 → 18.6 W under `frame_rate` 0; r36); merged ff42dea1.
+- **The account mark:** the cost was Firefox redrawing every glass blur on each step, not the dot. A page under a dialog's veil now loses its blur (ADR 0206, M65: 6.20 → 4.96 W, CPU 31 → 21 %; r37); merged 2af6c311.
+- **Incident:** the account-mark agent stalled 12:17–15:28, waiting for a job that had ended; woken by the coordinator.
+- **Tests:** typecheck clean; unit 6978 passed. Full e2e: 2421 passed, 8 failed under load; 7 passed alone, `keymanager:469` failed once alone, then passed 5 times (flaky hover). Screenshots restored.
+- **Cleanup:** 3 merged branches and worktrees removed. Nothing pushed; profile `balanced`.
+- **Next:** the owner's test guide (stage file: both guides) and proposal 4 (the mark's remainder: a still dot while syncing?).
 
