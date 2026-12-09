@@ -661,6 +661,31 @@ Not changed: the owner row (on the menu's own blurred glass, +2.6 W while a sync
 section. **For the owner:** fewer steps for this mark (10 a second, or a still dot while syncing) is the only way
 to the rest; a look decision.
 
+### M66, 2026-12-09 18:05–18:22: the account mark still (proposal 4 built; ADR 0203's addendum)
+
+**The owner's word** ("Bygg förslaget", 2026-12-09): the "working" mark (`.wc-so-mark.is-pulse`) is a still dot in
+every browser (`feat/101-mark-still` 2d564b5d): `wc-so-breathe` gone from `start.css` and from `ENDLESS`. The dot is
+the 7 px gold (`--lk-gold` #e9c47c, full opacity) reduced motion showed; synced stays the green `--lk-ok` #a9c98e at
+0.85, offline the dim ring (`img/101-mark-still.png`). The class name `is-pulse` is kept. Tests: tsc, unit suite
+(6978), e2e `quiet-page`, `start-menu`, `overlay-blur`, `account-page(s)`, `sync-flows` (123 passed, 1 skipped;
+2 workers, port 5711); `quiet-page.spec` checks the mark has no animation and its two colours.
+
+**M66** (`run-m66.sh`, a copy of `run-m65.sh` with sys0 only; bench builds A main c14982f0, B 2d564b5d, `git diff A B --
+src` = the change; ports 5683/5684; system Firefox 161 `frame_rate` 0, ABBA, 2 a side, 40 s after 5 s; prediction
+`s101/notes-m66.txt` before the first run; `s101/m66-reduced.txt`; mains, `balanced`, `LockedHint=no`, Hyprland idle
+0.0–0.1 % around every block, the guard OK before every run; the owner's Chromium open, idle, throughout):
+
+| `frame_rate` 0, Log out dialog | main W, CPU | feat W, CPU | feat − main | paints/s main / feat |
+|---|---|---|---|---|
+| dialog (the mark shown) | 4.57 (4.51–4.63), 20.8 % | **3.24** (3.12–3.36), 4.8 % | −1.33, different | 20, 20 / 0, 0 |
+| dialog-nomark | 3.20 (3.20–3.20), 5.4 % | 3.11 (3.09–3.13), 5.0 % | −0.09, same | 20, 20 / 0, 0 |
+
+The mark's own cost: main +1.37 W, feat **+0.13 W** (within noise): the dialog now equals the no-mark baseline
+(≈ 3.2 W), as predicted (prediction held in every line: B − A −1.33 in −1.2 to −2.2; nomark level; B dialog within
+0.4 W of B nomark; B paints 0/s, `quiet` stepping nothing). Main's no-mark runs painted 20/s (the quiet page kept one
+paused animation after the class went, `others Animation:paused`; as M65's, unexplained; no measurable cost). The start
+menu's owner row (+2.6 W in M65) was not measured; it is the same mark with the same rule, so its steps are gone too.
+
 ### The additions' outcome, 2026-12-09
 
 - **About** in the owner's words (merged 1a333f5b; review r35, PASS
@@ -703,7 +728,8 @@ Restart 5173 first.
 
 ## Proposals, the additions (not built)
 
-4. **The account mark's remainder** (M65): still about +1.7 W under
+4. **Built** (the owner's word 2026-12-09, M66, ADR 0203's addendum: a still gold dot; the dialog 4.57 → 3.24 W
+   under `frame_rate` 0, level with no mark). **The account mark's remainder** (M65): still about +1.7 W under
    instant paint, and about +2.6 W on the start menu's owner row while a
    sync runs (the mark sits on the menu's own glass). Only fewer steps
    remove it: 10 a second, or a still dot while syncing. A look decision:

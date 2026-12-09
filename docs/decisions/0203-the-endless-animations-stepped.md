@@ -183,4 +183,7 @@ change: at most 20.
   rule for it is gone (nothing to stop).
 - **The mechanism stays.** The quiet page still takes a `::before`
   loop from its element (`animsOf`); none of the stepped loops uses one
-  today. Measured in M66 (the stage file).
+  today.
+- **Measured** (M66, the stage file): under `layout.frame_rate` 0 the
+  Log out dialog 4.57 → 3.24 W (CPU 20.8 → 4.8 %), level with the same
+  dialog without the mark (3.11 W); 20 → 0 paints a second.
