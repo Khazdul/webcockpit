@@ -1,7 +1,8 @@
 // The quiet page: the timers' pulse and the group fills stepped at 20 Hz
 // (ADR 0197, stage 98; in every browser since ADR 0198, stage 99), and in
 // Blink the Statistics pane's two slide-ins (ADR 0200, stage 100); the
-// start page's wordmark sheen in every browser (ADR 0204, stage 101).
+// start page's wordmark sheen and the weather demo caption's progress bar
+// in every browser (ADR 0204, 0205, stage 101).
 //
 // While anything on the page animates, the browser paints for it: under
 // Firefox's `layout.frame_rate` 0 as fast as it can (a pulsing spell timer
@@ -70,7 +71,10 @@
 //   (11.9 against 11.8). A change that mainly saves watts must not cost
 //   the text anything measurable, so the rules forbid it there. WebKit was
 //   never measured. This is the one exception to ADR 0198's "every
-//   browser" (ADR 0200).
+//   browser" (ADR 0200). And the weather demo caption's progress bar, one
+//   run a step for the demo's whole length (src/weather/demo.ts
+//   `Caption.runBar`), in every browser (ADR 0205, stage 101): it runs as
+//   long as the demo, so it is stepped as the endless loops are.
 // - The timer runs only while something is stepped. A hidden page: the
 //   timer is cleared, the finite ones finished (a bar lands where it was
 //   going), the infinite ones left paused; shown again the steps go on from

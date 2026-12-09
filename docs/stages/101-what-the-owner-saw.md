@@ -429,6 +429,42 @@ fast-screen reasoning in ADR 0199's addendum. Screenshots
 **Merged** (dd2b8448: `src` = main + the measured change, patch-id
 96e63d49).
 
+### M64, 2026-12-09 10:01–12:13: the demos (the owner's addition of 2026-12-09)
+
+**Inventory** (`notes/research/latency/demos-101.md`, from the source):
+the only user demos are `#weather demo` and its scenes (sunrise, sunset,
+snow, birds, rain); the kit gallery, `?replayhtml` and `?weather` are dev
+only. Every scene drives the same engine with the game's own inputs
+(pins, events; `setSpeed` 3× only in the whole demo's turns, a tempo, not
+a rate), on the same paths and rates; its balloons are ADR 0196's. One
+thing breaks the rules: **the caption's progress bar**, a CSS transform
+transition per step, back to back for the demo's whole length (39–181 s),
+on the browser's clock. The fades (0.22 s out and in at each step change,
+the box's 0.4 s) are one-shots, left as they are.
+**Before the fix** (main + the bench, one run each, the scene's own
+length; nocap = the caption hidden, the same weather and events;
+`s101/demos-pre-reduced.txt`): Firefox 161 `frame_rate` 0 demo 52.9–57.2
+W against nocap 9.0–14.5 W in every scene (rain 57.2/9.0, snow 52.9/14.5,
+birds 57.1/11.6, sunrise 54.2/10.1, sunset 53.6/10.3, the whole demo
+53.8/12.5; the same weather by GMCP: heavy rain 7.6, snow 11.6, clear
+night 5.5); default Firefox +1.0–1.4 W, Chromium +0.8–1.7 W. The demo
+drew the weather as designed; the warmth was the bar.
+**Fix** (`feat/101-demos`, b214f279; ADR 0205): each step's bar a Web
+Animation handed to the quiet page's 20 Hz steps (`quietStep`), cancelled
+with the box. Unit test fails on main, passes; tsc, the unit suite and
+`weather.spec` clean.
+**Series** (two builds, `src` differing only by the fix, patch-id
+62ab73be; ABBA, prediction `s101/notes-m64.txt`, reduced
+`s101/m64-reduced.txt`): `frame_rate` 0 rain **54.7 → 13.5 W**, sunrise
+54.0 → 15.2 W, the whole demo 52.5 → 18.6 W (CPU 243–261 % → 63–85 %);
+default Firefox +0.1/+0.7 W and Chromium −0.9/−0.3 W (n = 1: no harm
+seen). B stays 4.5–6.0 W over nocap (another series); the 20 Hz steps and
+the fades' spins (estimated 1–2.3 W) are not separated. **Prediction**:
+`frame_rate` 0 rain, the whole demo, CPU and verify hit; three misses
+(sunrise "under 15 W": 15.03/15.33; default Firefox "0–3 W below": +0.1/
++0.7; Chromium rain "±0.5 W": −0.88). Reviewed r36 (PASS with notes; F2,
+F4–F8, F10–F12 taken in). Not merged.
+
 ### Report and About, and the final checks, 2026-12-09 00:00–01:15
 
 The report regenerated (`facts-101.json`; `--check --final` clean, 195

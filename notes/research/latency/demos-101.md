@@ -36,7 +36,7 @@ The demo forces no rate.
 
 | scene | command | length | what it plays | rates it implies (the weather's own) |
 |---|---|---|---|---|
-| all | `#weather demo` | 181 s, 22 steps | starry night, a whole sunrise (3×), birds, clouds → rain, clear, a whole sunset (3×), moonrise, clouds → downpour at night, three strikes, snow + gust, fog, darkness, a second sunrise (3×), a new day, indoors/out, stun, incapacitated → dying, standing + birds, a kill and a level-up balloon, back | the costliest weathers back to back: rain and transitions 30, snow, birds, shooting stars, strikes 60, turns 30 (the sky asks FPS_FAST itself), night 12, fog 12, body effects 30 |
+| all | `#weather demo` | 181 s, 23 steps | starry night, a whole sunrise (3×), birds, clouds → rain, clear, a whole sunset (3×), moonrise, clouds → downpour at night, three strikes, snow + gust, fog, darkness, a second sunrise (3×), a new day, indoors/out, stun, incapacitated → dying, standing + birds, a kill and a level-up balloon, back | the costliest weathers back to back: rain and transitions 30, snow, birds, shooting stars, strikes 60, turns 30 (the sky asks FPS_FAST itself), night 12, fog 12, body effects 30 |
 | sunrise | `#weather demo sunrise` | 80 s | night (5 s), a whole sunrise at the game's pace (60 s, by the clock: `dayAt` pinned), the day (12 s), back | the turn 30 (sky FPS_FAST), then a settled day 3 |
 | sunset | `#weather demo sunset` | 86 s | the mirror: late day, a whole sunset, the night, a shooting star | turn 30, night 12, the star 60 |
 | snow | `#weather demo snow` | 58 s | snow by day (30 s, a gust), by night (25 s) | snow 60 |
@@ -72,8 +72,10 @@ removed at the end):
    - The comment at the top of demo.ts says "Nothing runs per frame": true
      of script, not of the browser's clock.
 2. **Fades: one-shots.** The box's opacity 0.4 s at the start and the end;
-   the body's opacity 0.22 s at each step change (22 in the whole demo,
-   about 5 s of fades in 181 s). Short; under `frame_rate` 0 each is a short
+   at each step change the body fades out 0.22 s and back in 0.22 s (after
+   `FADE_MS`, 220): 22 changes in the whole demo, about 22 × 0.44 + 0.4 ≈
+   10 s of fades in its 180 s window (rain 1.7 s in 38 s, sunrise 2.2 s in
+   79 s; r36 F6). Short; under `frame_rate` 0 each is a short
    spin. Left on the browser's clock (as every short one-shot is: movers-100
    #9–#12, #50–#53).
 3. **Timers:** one `setTimeout` per scripted event (about 60 in the whole
@@ -127,7 +129,9 @@ after 10 s.
 **Before the fix** (`main` + the bench, `s101/dist-dm101`; 2026-12-09
 10:01–11:05, one run each; `s101/demos/pre-A-r1.txt`, `pre-A-r2.txt`
 (the whole demo's nocap again: the first runs typed `#weather demo all`,
-a usage error, and are dropped), `s101/demos-pre-reduced.txt`): see ADR
+a usage error, and are dropped; the bench's command was corrected during
+pre-A-r1 (after 10:24), and the runs after it typed the bare command; r36
+F11), `s101/demos-pre-reduced.txt`): see ADR
 0205's table. Under `frame_rate` 0 every scene drew 53–57 W against
 9–14.5 W without the caption: **the caption's bar adds 38–48 W and about
 two cores, in every scene**. Default Firefox +1.0–1.4 W, Chromium
@@ -144,6 +148,7 @@ default Firefox, 6.6 W in Chromium): that is the weather's design.
 **M64** (the fix against main, ABBA, `s101/m64-reduced.txt`): `frame_rate`
 0 rain 54.7 → 13.5 W, sunrise 54.0 → 15.2 W, the whole demo 52.5 → 18.6
 W; default Firefox and Chromium unchanged within one run's noise. See ADR
-0205. What remains above the weather under `frame_rate` 0 (3.5–6 W) is
-the cost of the quiet page's 20 Hz steps, which the account-mark session
-is looking into.
+0205 (Accepted, review r36). B is 4.5–6.0 W over nocap (pre's single
+runs, another series); the 20 Hz steps and the fades' one-shot spins
+(estimated 1–2.3 W) are not separated. That part of it is the 20 Hz
+steps' paints (the account mark's case, M61) is a hypothesis.
