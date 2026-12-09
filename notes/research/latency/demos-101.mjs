@@ -232,7 +232,7 @@ async function launch(mark) {
   const context = await browser.newContext({ viewport: null });
   const page = await context.newPage();
   const run = (s) => page.evaluate(`(async () => { ${s} })()`);
-  return { pid: browser.process?.()?.pid ?? null, version: `chromium ${browser.version()}`, goto: (u) => page.goto(u), run, keys: async (s) => { for (const c of s) await page.keyboard.press(c === '' ? 'Enter' : c); }, shot: () => page.screenshot(), close: () => browser.close() };
+  return { pid: browser.process?.()?.pid ?? null, version: `chromium ${browser.version()}`, goto: (u) => page.goto(u), run, keys: async (s) => { for (const c of s) await page.keyboard.press(c === '\uE007' ? 'Enter' : c); }, shot: () => page.screenshot(), close: () => browser.close() };
 }
 
 const mark = `WC_DM_RUN=${process.pid}-${Date.now()}`;
@@ -242,7 +242,7 @@ try {
   for (let i = 0; i < 150 && !(await b.run(READY).catch(() => false)); i++) await sleep(200);
   await b.run(SWAP);
   if (kind === 'nocap') await b.run(NOCAP);
-  await b.keys(''); // Enter MUME
+  await b.keys('\uE007'); // Enter MUME
   for (let i = 0; i < 150 && !(await b.run(IN_COCKPIT).catch(() => false)); i++) await sleep(200);
   if (!connected) throw new Error('the page never connected to the loopback');
   // Enter MUME's transition (6.3 s), the weather's first fade, the lazy panes
@@ -252,7 +252,7 @@ try {
   if (kind === 'wx') v0 = await b.run(VERIFY);
   else {
     // the scene's own window: from the command to its end, less 1 s (the verify after it still sees the last step)
-    await b.keys(`#weather demo ${a1}`);
+    await b.keys(`#weather demo${a1 === 'all' ? '' : ' ' + a1}\uE007`); // `#weather demo all` is a usage error: the whole demo is the bare command
     secs = SCENE_S[a1] - 1;
   }
   const e0 = energy(), c0 = cpuOf(mark, b.pid), t0 = performance.now();
@@ -260,6 +260,7 @@ try {
   if (kind !== 'wx') {
     // the first second's verify inside the window (its 1 s counts in the window: it only reads)
     v0 = await b.run(VERIFY);
+    if (!v0.caption) throw new Error(`no demo caption after the command (${STATE})`);
   }
   if (TIMELINE) {
     let e = e0, c = c0, tt = t0;
