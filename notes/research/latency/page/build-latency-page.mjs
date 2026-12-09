@@ -236,6 +236,9 @@ const INSTANT = 'instant paint';
 // The owner's terminal client carries the same name (its README: "MUME Cockpit"). The chart's row has the label the
 // owner chose (stage 98 goal 5) and a footnote; the prose calls it this.
 const TERM = `${PRODUCT} for the terminal`;
+// The version the page speaks of, printed once (the subtitle). AT RELEASE: put the release number in facts-97.json,
+// meta.asOf (now "the version after 0.31.6"), and rebuild. The measured build is another thing: m41.date's 'what'.
+const AS_OF = FACTS.meta.asOf;
 
 // ---------------------------------------------------------------- drawing
 // The page's own dark look. The three hues are slots 3, 1 and 2 of the dataviz reference palette's dark column
@@ -503,11 +506,11 @@ ${body}
 </svg>
 `;
 }
-const figure = (def, says, { notes = true } = {}) => `<figure id="chart-${def.id}">
+const figure = (def, says) => `<figure id="chart-${def.id}">
 <h3>${escX(def.title)}</h3>
 <p class="what">${escX(def.sub)}. Milliseconds from the game&#8217;s text reaching the computer to the client handing over its picture with the text; shorter is better. The network is left out.</p>
 ${pageSvg(def)}
-${notes ? `<ol class="fn">${chartNotes(def.p).map((n) => `<li data-ref="chart:${def.id}:note">${escX(n.replace(/^[¹²³⁴] /, ''))}</li>`).join('')}</ol>` : ''}
+<ol class="fn">${chartNotes(def.p).map((n) => `<li data-ref="chart:${def.id}:note">${escX(n.replace(/^[¹²³⁴] /, ''))}</li>`).join('')}</ol>
 ${says ? `<figcaption><b>What this says:</b> ${says}</figcaption>` : ''}
 <p class="dl">This chart as a picture to share: <a href="latency/${def.file}.png">PNG</a></p>
 </figure>`;
@@ -543,6 +546,13 @@ const SC = ['u', 'c'];
 const ttOK = SC.every((sc) => AL.includes(vT(`perf.ffi.off.${sc}`)));
 const anyAhead = SC.some((sc) => vT(`perf.ffi.off.${sc}`) === 'ahead');
 const steadier = SC.every((sc) => vT(`perf.ffi.off.${sc}`, 'slowTenth') === 'ahead');
+// Release review 2026-12-09 (ADR 0192 addendum): "steadier in the slowest tenth" holds with the weather off and under a
+// still day sky; under a night sky (the costliest calm sky) the slowest tenth is level with tt++. The words name the
+// condition, each part by its verdicts.
+const steadierDay = SC.every((sc) => vT(`perf.ffi.day.${sc}`, 'slowTenth') === 'ahead');
+const nightTail = SC.every((sc) => vT(`perf.ffi.night.${sc}`, 'slowTenth') === 'level') ? 'level' : SC.every((sc) => vT(`perf.ffi.night.${sc}`, 'slowTenth') === 'ahead') ? 'ahead' : 'mixed';
+if (steadier && nightTail === 'mixed') problems.push('"steadier in the slowest tenth (under a night sky, level)": the night sky is neither level nor ahead in both scenes: rewrite');
+const steadierWords = !steadier ? '' : nightTail === 'ahead' && steadierDay ? 'steadier in the slowest tenth' : `with the weather off${steadierDay ? ' or under a still day sky' : ''}, steadier in the slowest tenth${nightTail === 'level' ? ' (under a night sky, level)' : ''}`;
 const mudOK = SC.every((sc) => AL.includes(vM(`perf.ffi.off.${sc}`)));
 const wxOK = SC.every((sc) => AL.includes(vT(`perf.ffi.on.${sc}`)));
 // tt++'s own run-to-run spread (its 10 ms tick), the largest of its two scenes: why 6.2 against 6.7 is "level".
@@ -570,9 +580,6 @@ const PWL = !PW ? { head: '', line: '' } : {
   line: `<li><strong>powwow through MMapper</strong> is ${pwFastest ? 'the fastest client we measured' : 'faster'}: ${typ('perf.pw.mm.u')} ms typical and ${p90('perf.pw.mm.u')} in the slowest tenth for text the game sends by itself, ${typ('perf.pw.mm.c')} and ${p90('perf.pw.mm.c')} for the reply to your command (on the balanced profile ${typ('bal.pw.mm.u')} / ${p90('bal.pw.mm.u')}). It has no tick: it draws a reply in one write as soon as it reads it, so its time is MMapper&#8217;s hop and kitty&#8217;s paint; tt++ waits for its tick of a hundredth of a second (its fastest replies equal powwow&#8217;s). Against ${PRODUCT} at its best, ${versus('powwow', 'perf.pw.mm.u', PRODUCT, 'perf.ffi.off.u')} for text on its own. It took no GMCP, which it refuses. With a load like ${TERM}&#8217;s it ${pwLoadedWords()}.</li>`,
 };
 
-const headline = ttOK
-  ? `<strong>As fast as tt++${anyAhead ? ', in places faster' : ''}${steadier ? ', and steadier in the slowest tenth' : ''}.${MUD.head}${PWL.head}</strong> That takes two things: Firefox with <a href="#instant">${INSTANT}</a> (one setting), and a laptop on its <a href="#power">performance power profile</a>. Without instant paint, in Firefox as installed or in Chromium, it still answers quickly: the typical differences are a few milliseconds, a fraction of one screen picture, and small next to the time your connection to MUME takes (<a href="#own">see your own numbers</a>). Most players will not notice them.`
-  : `<strong>Close to tt++, but not level.${MUD.head}${PWL.head}</strong> Even at its best, in Firefox with <a href="#instant">${INSTANT}</a> on the performance power profile, ${PRODUCT} is behind tt++ in some of what we measured (below).`;
 const Cap = (t) => t.replace(/^((?:<[^>]+>)*)([a-z])/, (_, tags, ch) => tags + ch.toUpperCase());
 const sceneWords = { u: 'text the game sends by itself', c: 'the reply to your own command' };
 /** One scene against tt++: the typical reply and the slowest tenth, each with its verdict. */
@@ -598,7 +605,7 @@ const stillFree = SC.every((sc) => verdict(`perf.ffi.day.${sc}`, `perf.ffi.off.$
 const ttLevelTail = verdict('perf.ffi.on.u', 'perf.tt.mm.u', 'slowTenth').v === 'level';
 const wxLine = `<li><strong>With calm weather</strong> (${M('perf.ffi.on.u').sky === M('perf.ffi.on.c').sky ? `${SKY_NAME[ffiSky]}, the costliest of the three calm skies we measured` : 'the costliest of the three calm skies we measured'}): the typical reply is ${stateWords('perf.ffi.on.u', 'perf.ffi.off.u')} for text on its own (${typ('perf.ffi.on.u')} against ${typ('perf.ffi.off.u')} ms) and ${stateWord('perf.ffi.on.c', 'perf.ffi.off.c') === stateWord('perf.ffi.on.u', 'perf.ffi.off.u') ? span(`delta:perf.ffi.on.c|perf.ffi.off.c:median`, '') : `${stateWords('perf.ffi.on.c', 'perf.ffi.off.c')} `}after a typed command (${typ('perf.ffi.on.c')} against ${typ('perf.ffi.off.c')}); the slowest tenth is ${stateWords('perf.ffi.on.u', 'perf.ffi.off.u', 'slowTenth')} (${p90('perf.ffi.on.u')} against ${p90('perf.ffi.off.u')})${ttLevelTail ? `, level with tt++&#8217;s ${p90('perf.tt.mm.u')}` : ''}.${stillFree && ffiSky !== 'day' ? ` A still day costs nothing (${typ('perf.ffi.day.u')} / ${p90('perf.ffi.day.u')}).` : ''}</li>`;
 
-const says1 = `${ttOK ? `${PRODUCT} in Firefox with ${INSTANT} is level with tt++ through MMapper in the typical reply${steadier ? ' and steadier in the slowest tenth' : ''}.` : `${PRODUCT} at its best is close to tt++ through MMapper, not level.`}${mudOK ? '' : ` Mudlet through MMapper is ${mudFastest ? 'the fastest of all' : 'faster'}.`}${PW ? ` powwow through MMapper is ${pwFastest ? 'the fastest of all' : 'faster'}: it has no tick.` : ''} Firefox as installed and Chromium are slower, most of all for the reply to your own command. With a load like that of ${TERM} (${fact('load.triggers')} triggers, ${fact('load.aliases')} aliases, ${fact('load.highlights')} highlights, GMCP handlers and a log of every line), tt++ and Mudlet read the same as bare${PW ? `; powwow ${pwLoadedWords()}` : ''}.`;
+const says1 = `${ttOK ? `${PRODUCT} in Firefox with ${INSTANT} is level with tt++ through MMapper in the typical reply${steadier ? ` and${steadierWords.startsWith('with') ? ',' : ''} ${steadierWords}` : ''}.` : `${PRODUCT} at its best is close to tt++ through MMapper, not level.`}${mudOK ? '' : ` Mudlet through MMapper is ${mudFastest ? 'the fastest of all' : 'faster'}.`}${PW ? ` powwow through MMapper is ${pwFastest ? 'the fastest of all' : 'faster'}: it has no tick.` : ''} Firefox as installed and Chromium are slower, most of all for the reply to your own command. With a load like that of ${TERM} (${fact('load.triggers')} triggers, ${fact('load.aliases')} aliases, ${fact('load.highlights')} highlights, GMCP handlers and a log of every line), tt++ and Mudlet read the same as bare${PW ? `; powwow ${pwLoadedWords()}` : ''}.`;
 if (anyAhead) problems.push('says1 says "level with tt++" but a verdict is "ahead": reword');
 assume('chart 1: Firefox as installed is slower for the reply to your own command', 'perf.ff.off.c', 'perf.ffi.off.c', ['behind']);
 assume('chart 1: Chromium is slower for the reply to your own command', 'perf.cr.off.c', 'perf.ffi.off.c', ['behind']);
@@ -648,8 +655,8 @@ function picWords([lo, hi]) {
   const a = w(lo), b = w(hi);
   if (!b) return null;
   if (!a) return `up to ${one(b).replace(/^about /, '')}`;
-  // r35 F3: a top under one whole picture that rounds to 'one' reads "nearly one" (so that it agrees with "a
-  // fraction of one screen picture" in About and the short answer).
+  // r35 F3: a top under one whole picture that rounds to 'one' reads "nearly one" (so that it agrees with "under
+  // one screen picture" in About and the short answer).
   if (a === b) return a === 'one' && hi < PIC_MS ? 'nearly one screen picture' : one(a);
   // r19 S1: a range whose top is just over the 'half' edge reads "nearly half".
   const bb = b === 'half' && hi / PIC_MS < 0.5 ? 'nearly half' : b === 'one' && hi < PIC_MS ? 'nearly one' : b;
@@ -667,16 +674,18 @@ if (STATS_STEP) {
   if (!(F('m55b.cr')[0] - F('m55b.cr')[1] >= 1)) problems.push(`the report says the slide steps bring Chromium's text sooner: m55b.cr ${F('m55b.cr')}`);
   for (const k of ['m55b.ff', 'm55b.ffi']) if (Math.abs(F(k)[1] - F(k)[0]) >= 1) problems.push(`the report says Firefox measured level with the slide steps: ${k} ${F(k)}`);
 }
-const statsItem = !STATS_STEP ? '' : `<li><strong>The Statistics pane.</strong> In Chromium a reply that arrives while a kill&#8217;s Statistics slide-ins run (a ${fact('slide.ms')} ms window half a second after the death line, with the pane shown) was shown ${aboutAt('m55b.cr', 0)} ms after it came; with the slides moved in twenty steps a second it is ${aboutAt('m55b.cr', 1)} ms (final series, two builds, ${countWords('m55b.runs')} runs a side; the slowest tenth ${span('fact:m55b.cr.tenth', `${Math.round(F('m55b.cr.tenth')[0])} &#8594; ${Math.round(F('m55b.cr.tenth')[1])}`)} ms, watts level), while Firefox keeps the browser&#8217;s own animation and measured level (${factAt('m55b.ff', 0)} &#8594; ${factAt('m55b.ff', 1)} ms as installed, ${factAt('m55b.ffi', 0)} &#8594; ${factAt('m55b.ffi', 1)} with ${INSTANT}).</li>`;
+const statsItem = !STATS_STEP ? '' : `<li><strong>The Statistics pane.</strong> In Chromium a reply that arrives while a kill&#8217;s Statistics slide-ins run (a ${fact('slide.ms')} ms window half a second after the death line, with the pane shown) was shown ${aboutAt('m55b.cr', 0)} ms after it came; with the slides moved in twenty steps a second it is ${aboutAt('m55b.cr', 1)} ms (measured on two builds that differ only by this change, ${countWords('m55b.runs')} runs a side; the slowest tenth ${span('fact:m55b.cr.tenth', `${Math.round(F('m55b.cr.tenth')[0])} &#8594; ${Math.round(F('m55b.cr.tenth')[1])}`)} ms, watts level), while Firefox keeps the browser&#8217;s own animation and measured level (${factAt('m55b.ff', 0)} &#8594; ${factAt('m55b.ff', 1)} ms as installed, ${factAt('m55b.ffi', 0)} &#8594; ${factAt('m55b.ffi', 1)} with ${INSTANT}).</li>`;
 // The resting and sleeping vignette (stage 101 goal 2, ADR 0202, M60): gone. It superseded ADR 0201's 3 Hz vignette
 // (stage 100, M56b), whose item this replaces; facts-100.json's rest.built and m56b.* are history, read by no template.
-// r29: Firefox resting is level by r9 (-2.5 within main's spread 2.8): the prose gives the figures and calls it no
-// measured change; sleeping (Firefox) and resting (Chromium) are different, and called sooner.
+// r29: against M60's own main (ADR 0201's 3 Hz vignette, 14.4, never released) Firefox resting is level by r9. Release
+// review 2026-12-09: the report compares with the released 12 Hz vignette instead (rest.released: M56b main and M56),
+// which is sooner by far; sleeping (Firefox) and resting (Chromium) are different, and called sooner.
 if (F('vignette.gone') !== true) problems.push('the report says the resting and sleeping vignette is gone: vignette.gone is not true');
 if (!(F('m60.ff.sleep')[0] - F('m60.ff.sleep')[1] >= 1)) problems.push(`the report says sleeping brings Firefox's text sooner now: m60.ff.sleep ${F('m60.ff.sleep')}`);
+if (!(Math.min(...F('rest.released')) - F('m60.ff.rest')[1] >= 3)) problems.push(`the report says resting brings Firefox's text sooner than the released version: rest.released ${F('rest.released')} against ${F('m60.ff.rest')[1]}`);
 if (!(F('m60.cr.rest')[0] - F('m60.cr.rest')[1] >= 1)) problems.push(`the report says resting brings Chromium's text sooner now: m60.cr.rest ${F('m60.cr.rest')}`);
 for (const [k, st] of [['m60.ff.rest', 'm60.ff.stand'], ['m60.ff.sleep', 'm60.ff.stand'], ['m60.cr.rest', 'm60.cr.stand']]) if (Math.abs(F(k)[1] - F(st)) >= 1) problems.push(`the report says resting and sleeping now measure as standing: ${k} ${F(k)[1]} against ${st} ${F(st)}`);
-const restItem = `<li><strong>A resting or sleeping character.</strong> A faint darkening used to breathe at the edges of the screen while your character rested or slept. It is gone: resting and sleeping now look and measure as standing, in both browsers. In Firefox as installed the typical reply while sleeping came ${span('fact:m60.ff.sleep:gain', `about ${Math.round(F('m60.ff.sleep')[0] - F('m60.ff.sleep')[1])}`)} ms sooner (${factAt('m60.ff.sleep', 0)} &#8594; ${factAt('m60.ff.sleep', 1)} ms), and while resting ${factAt('m60.ff.rest', 0)} &#8594; ${factAt('m60.ff.rest', 1)} ms, within the runs&#8217; own spread, against ${fact('m60.ff.stand')} standing; in Chromium resting ${factAt('m60.cr.rest', 0)} &#8594; ${factAt('m60.cr.rest', 1)} ms (final series, two builds; ${countWords('m60.runs')} runs a side resting in Firefox, two otherwise). With no text coming, the processor drew ${aboutFact('m60.restW')} W less while your character rested, in both browsers, and ${aboutFact('m60.ff.sleepW')} W less while it slept in Firefox. Stun, blood and the heartbeat near death are unchanged.</li>`;
+const restItem = `<li><strong>A resting or sleeping character.</strong> A faint darkening used to breathe at the edges of the screen while your character rested or slept. It is gone: resting and sleeping now look and measure as standing, in both browsers. In Firefox as installed the typical reply while sleeping came ${span('fact:m60.ff.sleep:gain', `about ${Math.round(F('m60.ff.sleep')[0] - F('m60.ff.sleep')[1])}`)} ms sooner (${factAt('m60.ff.sleep', 0)} &#8594; ${factAt('m60.ff.sleep', 1)} ms), and while resting ${aboutFact('rest.released')} &#8594; ${factAt('m60.ff.rest', 1)} ms (against the released version; two series), against ${fact('m60.ff.stand')} standing; in Chromium resting ${factAt('m60.cr.rest', 0)} &#8594; ${factAt('m60.cr.rest', 1)} ms (measured on two builds that differ only by this change; ${countWords('m60.runs')} runs resting in Firefox, two a side otherwise). With no text coming, the processor drew ${aboutFact('m60.restW')} W less while your character rested, in both browsers, and ${aboutFact('m60.ff.sleepW')} W less while it slept in Firefox. Stun, blood and the heartbeat near death are unchanged.</li>`;
 // Fog (M56): it holds the text in Firefox as installed as the night sky does; fewer pictures a second did not help.
 if (!(F('m56.ff.fog') - F('m56.ff.stand') >= 1)) problems.push('the report says fog holds the text in Firefox as installed: m56.ff.fog against m56.ff.stand no longer says so');
 const fogItem = `<li><strong>Fog</strong> holds the text in Firefox as installed as a night sky does: ${aboutFact('m56.ff.fog')} ms against ${aboutFact('m56.ff.stand')} standing indoors. Fog drawn with fewer pictures a second saved power but no time, and its drift would look different, so it is unchanged.</li>`;
@@ -687,7 +696,7 @@ const scrollItem = `<li><strong>The Statistics list&#8217;s scrollbar.</strong> 
 // sky not measured; two can show during play and the text was not measured with them; default Firefox #perf +0.6 W.
 if (F('endless.built') !== true) problems.push('the report says the six endless animations are stepped: endless.built is not true');
 if (!(F('m61.ffi.mainW')[0] > F('m61.ffi.featW')[1])) problems.push(`the report says every one of the six drew less once stepped: m61.ffi.mainW ${F('m61.ffi.mainW')} against m61.ffi.featW ${F('m61.ffi.featW')}`);
-const endlessItem = `<li><strong>Six things that moved without end</strong> while shown: the import bar, the account&#8217;s &#8220;working&#8221; mark, the dot that waits for a key to bind, the replay poster&#8217;s ring, a playing Spotlights reel and <code>#perf</code>. Most show only outside play; the key dot (in the Profile window) and <code>#perf</code> can show beside it, and the text was not measured with them. With ${INSTANT} each kept Firefox painting as fast as it could: ${aboutFact('m61.ffi.mainW')} W while shown. They now move in twenty steps a second, as the spell timer does: ${aboutFact('m61.ffi.featW')} W; since then the account&#8217;s mark stands still (it is a still gold dot while it works). In Firefox as installed and in Chromium the saving was small, the poster&#8217;s ring the largest (${factAt('m61.poster.saveW', 0)} W and ${factAt('m61.poster.saveW', 1)} W, one run each); <code>#perf</code>, a diagnostic that is off unless you type it, drew ${fact('m61.ff.perfW')} W more in Firefox as installed. All of these figures are from a Firefox ${fact('ver.pwFirefox')} that our test tool drives (not the Firefox ${fact('ver.firefox')} of the rest of this page) and Chromium, with each one shown alone and the start page&#8217;s sky stopped and hidden; beside a moving start sky the saving was not measured.</li>
+const endlessItem = `<li><strong>Six things that moved without end</strong> while shown: the import bar, the account&#8217;s &#8220;working&#8221; mark, the dot that waits for a key to bind, the replay poster&#8217;s ring, a playing Spotlights reel and <code>#perf</code>. Most show only outside play; the key dot (in the Profile window) and <code>#perf</code> can show beside it, and the text was not measured with them. With ${INSTANT} each kept Firefox painting as fast as it could: ${aboutFact('m61.ffi.mainW')} W while shown. They now move in twenty steps a second, as the spell timer does: ${aboutFact('m61.ffi.featW')} W; since then the account&#8217;s mark stands still (it is a still gold dot while it works)${F('demoBar.built') === true ? ', and a seventh, the weather demo&#8217;s progress bar, was put on the same steps' : ''}. In Firefox as installed and in Chromium the saving was small, the poster&#8217;s ring the largest (${factAt('m61.poster.saveW', 0)} W and ${factAt('m61.poster.saveW', 1)} W, one run each); <code>#perf</code>, a diagnostic that is off unless you type it, drew ${fact('m61.ff.perfW')} W more in Firefox as installed. All of these figures are from a Firefox ${fact('ver.pwFirefox')} that our test tool drives (not the Firefox ${fact('ver.firefox')} of the rest of this page) and Chromium, with each one shown alone and the start page&#8217;s sky stopped and hidden; beside a moving start sky the saving was not measured.</li>
 `;
 const laterSection = `<h3 id="moving-more">Everything else that moves</h3>
 <p>We then went through all ${fact('inventory.movers')} things in ${PRODUCT} that move, and measured those that can hold the text in play or keep the processor busy:</p>
@@ -704,7 +713,7 @@ const movingSection = `<h2 id="moving">Text while things move</h2>
 <li><strong>Firefox as installed:</strong> ${aboutFact(MOVE.ff)} ms, against ${aboutFact('ff.still.text')} on a still page: ${pics(`${MOVE.ff}|ff.still.text`, laterBy(MOVE.ff, 'ff.still.text'))} later.</li>
 <li><strong>Chromium:</strong> ${aboutFact(MOVE.cr)} ms, against ${aboutFact('chromium.still.text')} on a still page: ${pics(`${MOVE.cr}|chromium.still.text`, laterBy(MOVE.cr, 'chromium.still.text'))} later.${STEP_ALL ? ` Before the timer and the bars moved in steps in every browser it was ${aboutFact('m51.cr.before')} ms.` : ''}</li>
 </ul>
-<p><strong>Why.</strong> Chromium draws a moving thing apart from the page, a new picture on every screen refresh, and each picture waits until the screen has taken the one before. Text that arrives meanwhile waits behind them for a picture of its own. Firefox as installed, while anything moves, puts its pictures together on the screen&#8217;s refresh, so new text waits for the next one; on a still page it does that at once. With ${INSTANT} Firefox does not wait for the screen at all.${STEP_ALL ? ` In ${PRODUCT} the spell timer and the bars now move in twenty steps a second in every browser: between two steps nothing moves, Chromium has no picture in flight, and the text goes out with the next one. Firefox as installed still waits for the screen while the steps come.` : ''} This is our reading of the browsers&#8217; own traces (${span('name:m50', 'M50')} in <code>docs/stages/99-text-first-while-things-move.md</code>; the note written before them, <code>notes/research/latency/hold-cause-99.md</code>, says at its top what they confirmed), not something their makers have confirmed. The balloons and the sky: <a href="#weather">the weather and the balloons</a>.</p>
+<p><strong>Why.</strong> Chromium draws a moving thing apart from the page, a new picture on every screen refresh, and each picture waits until the screen has taken the one before. Text that arrives meanwhile waits behind them for a picture of its own. Firefox as installed, while anything moves, puts its pictures together on the screen&#8217;s refresh, so new text waits for the next one; on a still page it does that at once. With ${INSTANT} Firefox does not wait for the screen at all.${STEP_ALL ? ` In ${PRODUCT} the spell timer and the bars now move in twenty steps a second in every browser: between two steps nothing moves, Chromium has no picture in flight, and the text goes out with the next one. Firefox as installed still waits for the screen while the steps come.` : ''} This is our reading of the browsers&#8217; own traces, not something their makers have confirmed. The balloons and the sky: <a href="#weather">the weather and the balloons</a>.</p>
 ${laterSection}`;
 
 const notLine = [
@@ -713,6 +722,24 @@ const notLine = [
   `<li><strong>On the laptop&#8217;s default balanced power profile</strong> every browser is behind tt++ and Mudlet for text on its own: Firefox with ${INSTANT} about ${balGap('ffi')} ms (${typ('bal.ffi.off.u')} against tt++&#8217;s ${typ('bal.tt.mm.u')} and Mudlet&#8217;s ${typ('bal.mud.mm.u')}), Firefox as installed about ${balGap('ff')}, Chromium about ${balGap('cr')}.</li>`,
 ];
 
+// The largest typical difference between the three browser rows (About's check below fills it in; release review
+// 2026-12-09: "a few milliseconds, a fraction of one screen picture" understated it).
+let BROWSER_GAP_MAX = null;
+function browserGapMax() {
+  if (BROWSER_GAP_MAX === null) {
+    const W = ['ffi', 'ff', 'cr'], gaps = [];
+    for (const p of ['perf', 'bal']) for (const x of ['off', ...SKIES]) for (const sc of SC) for (const a of W) for (const b of W) if (a < b) gaps.push([`${p}.${a}.${x}.${sc}|${p}.${b}.${x}.${sc}`, Math.abs(M(`${p}.${a}.${x}.${sc}`).median - M(`${p}.${b}.${x}.${sc}`).median)]);
+    for (const a of W) for (const b of W) if (a < b) gaps.push([`${MOVE[a]}|${MOVE[b]}`, Math.max(...laterBy(MOVE[a], MOVE[b]).map(Math.abs), ...laterBy(MOVE[b], MOVE[a]).map(Math.abs))]);
+    for (const [k, d] of gaps) if (!(d < F('refresh'))) problems.push(`About and the short answer say the browsers' typical figures differ by less than one screen picture, but the typical ${k} differ by ${f1(d)} ms`);
+    BROWSER_GAP_MAX = Math.round(Math.max(...gaps.map(([, d]) => d)));
+    if (!(BROWSER_GAP_MAX < F('refresh'))) problems.push(`"to about ${BROWSER_GAP_MAX}, under one screen picture": the rounded figure is not under a picture (${F('refresh')} ms): rewrite`);
+  }
+  return BROWSER_GAP_MAX;
+}
+// The headline (below the things that move: it needs their figures).
+const headline = ttOK
+  ? `<strong>As fast as tt++${anyAhead ? ', in places faster' : ''}${steadier ? `, and${steadierWords.startsWith('with') ? ',' : ''} ${steadierWords}` : ''}.${MUD.head}${PWL.head}</strong> That takes two things: Firefox with <a href="#instant">${INSTANT}</a> (one setting), and a laptop on its <a href="#power">performance power profile</a>. Without instant paint, in Firefox as installed or in Chromium, it still answers quickly: the typical differences run from a few milliseconds to ${span('gap:browsers:max', `about ${browserGapMax()}`)}, under one screen picture, and small next to the time your connection to MUME takes (<a href="#own">see your own numbers</a>). Most players will not notice them.`
+  : `<strong>Close to tt++, but not level.${MUD.head}${PWL.head}</strong> Even at its best, in Firefox with <a href="#instant">${INSTANT}</a> on the performance power profile, ${PRODUCT} is behind tt++ in some of what we measured (below).`;
 const answer = `<section class="answer" aria-label="The short answer">
 <p><strong>Is a browser client fast enough?</strong> ${headline}</p>
 <p><strong>${ttOK ? 'Where it is as fast as tt++' : 'At its best'}.</strong> On the performance profile, against tt++ through MMapper, whose own typical reply moves by ${ttSpreadS} ms from run to run:</p>
@@ -749,10 +776,10 @@ if (!(F('m63.ffi.W')[0] - F('m63.ffi.W')[1] >= 3)) problems.push(`the report say
 if (!(F('m63.over') < F('start.ffi.over')[1])) problems.push('the report says rain and snow now cost about what a clear sky does over Firefox as installed: m63.over no longer under start.ffi.over');
 const startMore = ` That change had not taken hold under heavy snow (heavy rain has the same cause), where the sky drew ${factAt('m63.ffi.W', 0)} W: it now does, ${span('fact:m63.ffi.W:1', f1(F('m63.ffi.W')[1]))} W (${countWords('m63.runs')} runs a side), close to Firefox as installed under the same sky. The light that sweeps across the ${PRODUCT} name on the start page, once every ${fact('m62.every')} s for ${fact('m62.sweep.s')} s, made Firefox draw ${aboutFact('m62.sweepW')} W while it swept; it now moves in twenty steps a second, and with the sky stopped, as we measured it, the start page draws ${span('fact:m62.floorW', f1(F('m62.floorW')))} W: an estimated ${fact('m62.estW')} W less over a long stay (an estimate, not measured; we measured ${span('fact:m62.gainW', f1(F('m62.gainW')[0] - F('m62.gainW')[1]))} W less over ${fact('m62.window.s')} s that held the end of one sweep).`;
 const startNote = START_FIXED
-  ? ` On the start page, where the sky moves all the time, under a clear or fair sky it draws ${fact('start.ffi.fixW')} W against ${fact('start.ff.W')} W as installed: ${fact('start.ffi.over')} W more, which we have not traced (before a change to the sky&#8217;s clock it drew ${fact('start.ffi.W')} W).${startMore}`
+  ? ` On the start page, where the sky moves all the time, under a clear or fair sky it drew ${fact('start.ffi.fixW')} W against ${fact('start.ff.W')} W as installed: ${fact('start.ffi.over')} W more (measured before the change to the sweeping light below, which may account for it; not measured again). Before a change to the sky&#8217;s clock it drew ${fact('start.ffi.W')} W.${startMore}`
   : ` On the start page, where the sky moves all the time, it draws ${fact('start.ffi.W')} W against ${fact('start.ff.W')} W as installed, until you enter the game.`;
 // The quiet page (stage 98 M43b, ADR 0197), in review r11's wording for the power section.
-const quietPara = `<p id="quiet"><strong>Instant paint and things that move.</strong> With ${INSTANT}, a pulsing spell timer or group-mates&#8217; bars sliding in a fight used to keep Firefox painting as fast as it could: ${fact('quiet.before.W')} W and ${span('fact:quiet.before.cpu', 'about three cores')}. They now move in twenty steps a second: ${fact('quiet.after.W')} W. The text stays at the quiet page&#8217;s speed (${aboutFact('quiet.still.text')} ms); during a fight it had been ${aboutFact('quiet.group.before.text')} ms, but only because the processor was burning. ${STEP_ALL ? 'Since then they move in the same steps in Firefox as installed and Chromium too, which lets the text through sooner there (<a href="#moving">text while things move</a>).' : 'Firefox as installed and Chromium are unchanged.'} (On the balanced profile.)</p>`;
+const quietPara = `<p id="quiet"><strong>Instant paint and things that move.</strong> With ${INSTANT}, a pulsing spell timer or group-mates&#8217; bars sliding in a fight used to keep Firefox painting as fast as it could: ${fact('quiet.before.W')} W and ${span('fact:quiet.before.cpu', 'about three cores')}. They now move in twenty steps a second: ${fact('quiet.after.W')} W. The text stays at a still page&#8217;s speed (${aboutFact('quiet.still.text')} ms); during a fight it had been ${aboutFact('quiet.group.before.text')} ms, but only because the processor was burning. ${STEP_ALL ? 'Since then they move in the same steps in Firefox as installed and Chromium too, which lets the text through sooner there (<a href="#moving">text while things move</a>).' : 'Firefox as installed and Chromium are unchanged.'} (On the balanced profile.)</p>`;
 { const [a, b] = F('quiet.before.cpu'); if (a < 250 || b > 400) problems.push('"about three cores": quiet.before.cpu no longer says so'); }
 
 const weatherSection = (() => {
@@ -901,7 +928,7 @@ details.inline { margin-bottom: 1.2rem; border-bottom: 1px solid var(--rule); }
 <nav class="top" aria-label="Site"><a href="./">&#8592; Back to ${PRODUCT}</a></nav>
 <main>
 <h1>How fast is ${PRODUCT}?</h1>
-<p class="sub">How soon ${PRODUCT} shows the game&#8217;s text, in Firefox and Chromium, beside ${OTHERS} through MMapper. ${PRODUCT} as of ${span('meta:date', FACTS.meta.date)} (${span('meta:asOf', FACTS.meta.asOf)}).</p>
+<p class="sub">How soon ${PRODUCT} shows the game&#8217;s text, in Firefox and Chromium, beside ${OTHERS} through MMapper. ${PRODUCT} as of ${span('meta:date', FACTS.meta.date)} (${span('meta:asOf', AS_OF)}).</p>
 ${DRAFT ? `<p class="draft" role="note"><strong>Draft.</strong> The numbers on this page are a stub, not measurements. Not for sharing.</p>` : ''}
 ${figure(CHARTS[0], says1)}
 ${answer}
@@ -953,7 +980,7 @@ ${TIP ? `<h3 id="unobserve">Firefox as installed: a second setting</h3>
 </ul>
 <p>Measured on the balanced profile on our laptop: Linux, Wayland, a ${fact('hz')} Hz screen, Firefox ${fact('ver.firefox')}. On a faster screen the wait it takes away is shorter; Windows and macOS were not measured. It applies to every site in that Firefox; to undo, reset the row and restart. Mozilla added the setting for the touch screens of Firefox OS (bug ${fact('bug.origin')}); an open Mozilla bug (${fact('bug.power')}) proposes lowering it to save power.</p>
 ` : ''}<h3>Chromium, Chrome and Edge</h3>
-<p>We know no setting for Chromium that we can recommend. Its flag that lifts the frame limit lowered the typical reply in an earlier series but not the slowest tenth, and doubled the power. Chrome and Edge are built on Chromium; we did not measure them. Chromium answers quickly as it is; if you want every millisecond, use Firefox with ${INSTANT}.</p>
+<p>We know no setting for Chromium that we can recommend. In an early series (${fact('flag.date')}, an older way of measuring) its flag that lifts the frame limit lowered the typical reply, left the slowest tenth near ${span('fact:flag.tenth', `${Math.round(meanOf(F('flag.tenth')))}`)} ms and doubled the power. Chrome and Edge are built on Chromium; we did not measure them. Chromium answers quickly as it is; if you want every millisecond, use Firefox with ${INSTANT}.</p>
 
 <h3 id="own">See your own numbers</h3>
 <p>Type <code>#perf report</code> in ${PRODUCT}. The row <code>cmd -&gt; first reply</code> is the time from a command leaving to the next thing the game sends: your connection and the game&#8217;s own wait together. It is usually many times larger than anything on this page, and a better connection gives you more than any setting here.</p>
@@ -964,14 +991,16 @@ ${weatherSection}
 
 <h2 id="power">The power profile</h2>
 <p>A laptop&#8217;s power profile decides how quickly its processor wakes up. Our laptop starts on <em>balanced</em>, as many do. Every figure above is on <em>performance</em>; here is the same chart on balanced, on the same scale.</p>
-${figure(CHARTS[1], `On balanced every client is later, and the browsers more than tt++ and Mudlet: Firefox with ${INSTANT} is about ${span('balGap2:ffi', whole(lohi(['tt.mm', 'mud.mm'].map((t) => M('bal.ffi.off.u').median - M(`bal.${t}.u`).median))))} ms behind both for text on its own.`, { notes: false })}
+${figure(CHARTS[1], `On balanced every client is later, and the browsers more than tt++ and Mudlet: Firefox with ${INSTANT} is about ${span('balGap2:ffi', whole(lohi(['tt.mm', 'mud.mm'].map((t) => M('bal.ffi.off.u').median - M(`bal.${t}.u`).median))))} ms behind both for text on its own.`)}
 <p>What performance costs: while text came, the processor drew ${extraW('ffi.off.u')} W more in Firefox with ${INSTANT}, ${extraW('ff.off.u')} W more as installed, ${extraW('cr.off.u')} W more in Chromium and ${extraW('tt.mm.u')} W more for tt++ through MMapper (weather off, text on its own). Another laptop may gain less, or nothing.</p>
 ${quietPara}
 ${fullTable('bal')}
 
 <h2 id="how">How we measured</h2>
 <p>A small server on the same laptop stood in for the game and sent each client the same text, again and again. For <em>text on its own</em> it sent a few lines of game text (vitals and a room) by itself; for <em>your command</em> a tool typed a command into the client, and the server answered ${fact('replyDelay')} ms later. We timed each reply from the moment the server sent it to the moment the client handed its finished picture, with the new text in it, to the system (the Wayland compositor), which shows it at the screen&#8217;s next refresh. ${span('meta:sendsPerRun', `${F('sends')}`)} replies a run, the first not counted; the typical reply is the middle one of a run, and the slowest tenth the time that one reply in ten took longer than; each figure on the chart is the mean of ${span('meta:runsPerRow', `${runsN()}`)} runs, one in each round, every client and state shuffled within a round. Mains power, the machine at rest, nothing else open. ${metaNum('runs')} runs in all.</p>
-<p>tt++ ${fact('ver.tt')} ran in kitty ${fact('ver.kitty')}, Mudlet ${fact('ver.mudlet')} with a new profile, both through MMapper ${fact('ver.mmapper')} with its window hidden, which is its best case; tt++ also connected directly. Mudlet runs as an ${span('name:x11', 'X11')} program; what is timed is the picture its Xwayland hands to the desktop, the same point as for the other clients. ${PRODUCT} ran in Firefox ${fact('ver.firefox')} and Chromium ${fact('ver.chromium')}, each in a new browser profile, a production build.</p>
+<p><strong>When and on what.</strong> ${fact('m41.date')}, on a ${fact('hw.laptop')}, a ${fact('hw.screen')} screen at ${fact('hz')} Hz, Hyprland ${fact('ver.hyprland')}. The chart&#8217;s series ran on ${fact('m41.date')} on a test build of that day; the still page was read again at the same level on later builds, on the balanced profile only.</p>
+<p>tt++ ${fact('ver.tt')} ran in kitty ${fact('ver.kitty')}, Mudlet ${fact('ver.mudlet')} with a new profile, both through MMapper ${fact('ver.mmapper')} with its window hidden, which is its best case; tt++ also connected directly. Mudlet runs as an ${span('name:x11', 'X11')} program; what is timed is the picture its Xwayland hands to the desktop, the same point as for the other clients. ${PRODUCT} ran in Firefox ${fact('ver.firefox')} and Chromium ${fact('ver.chromium')}, each in a new browser profile.</p>
+<p><strong>How the setup differs between the clients.</strong> Firefox &#8220;as installed&#8221; means its drawing settings as installed: it ran from a new profile with a few settings of the test (no first-run pages, a finer page clock) and was driven by a test tool, as Chromium was; every client ran with its protocol log to the system switched on, which is how the pictures are timed. For a browser we do not read the pixels: its picture is found by a rule, the first one handed over that covers the text a few milliseconds after the page&#8217;s own mark that the text is in; for the terminal clients the clock stops at the first picture after the send. The terminal clients went through MMapper, which talks ${span('name:tls', 'TLS')} to the server; the browser went straight to it by WebSocket. Mudlet ran in an X server of its own inside the desktop (a rootful Xwayland), and the chart has the faster of its two readings: in the second series, where it also took GMCP, its new profile drew another layout with its default packages and read slower for text on its own (${factAt('mudlet.m42.perf', 0)} / ${factAt('mudlet.m42.perf', 1)} ms on performance, ${factAt('mudlet.m42.bal', 0)} / ${factAt('mudlet.m42.bal', 1)} on balanced).</p>
 <p><strong>The second series.</strong> ${TERM} ran the same day in a series of its own, ${span('meta:loadedRuns', `${N.meta.loadedRuns}`)} runs in the same way: started as its own guide says, in kitty, through MMapper, with its panes idle. Beside it ran tt++ and Mudlet, each bare and with a load like its own (as many triggers, aliases, highlights and GMCP handlers, and a log of every line), and Firefox with ${INSTANT} as the link between the two series. Loaded, tt++ and Mudlet read the same as bare, so the chart keeps their bare rows. Bare tt++ and Firefox with ${INSTANT} for text on its own read the same in both series; ${assume('the second series: balanced typed Firefox read sooner', 'bal.ffi42.off.c', 'bal.ffi.off.c', ['ahead']) && ''}Firefox&#8217;s reply to a typed command on the balanced profile read ${span('cmp:bal.ffi42.off.c|bal.ffi.off.c:median', f1(M('bal.ffi.off.c').median - M('bal.ffi42.off.c').median))} ms sooner in the second series (${typ('bal.ffi42.off.c')} against ${typ('bal.ffi.off.c')}).</p>
 ${PW ? `<p><strong>The third series.</strong> powwow ${fact('ver.powwow')}, built from its source, ran in a series of its own, ${span('meta:powwowRuns', `${N.meta.powwowRuns}`)} runs in the same way: in kitty, through MMapper, bare (no definition file) and with a load like ${TERM}&#8217;s (as many triggers, aliases and highlights, and a log of every line; no GMCP handlers, since powwow turns down MMapper&#8217;s GMCP). Beside it ran bare tt++ and Firefox with ${INSTANT} as the links to the first series: Firefox read the same there as on the chart, and so did bare tt++${pwTickWords()}. Loaded, powwow ${pwLoadedWords()}, so the chart has its bare row. powwow draws a reply in the loop pass that reads it, in one write; we checked that this first picture held the whole reply in every send of bare powwow.</p>
 ` : ''}<p><strong>Things that move.</strong> The figures for things that move (the spell timer and the bars, the Statistics pane, a resting or sleeping character, fog, the list&#8217;s scrollbar, the six that moved without end, the balloons, the start page) come from shorter series of their own, from ${fact('moving.dates')}, on the same laptop (Linux, Wayland, a ${fact('hz')} Hz screen) with the same Firefox and Chromium (the six that moved without end: a test Firefox ${fact('ver.pwFirefox')}, power only), on the balanced profile (the start page&#8217;s sky clock on both). The text was sent while the thing moved, and each change was measured against the same without it, in turns; a change that went into ${PRODUCT} was measured once more on two builds that differ only by it.</p>
@@ -996,9 +1025,9 @@ ${PW ? `<li><strong>Short replies in kitty.</strong> Every terminal row got a re
 <p class="note">Milliseconds from the reply leaving the stand-in server to the picture with the text handed over, and the processor&#8217;s power (watts) while the replies came. A range is the lowest and the highest run. The balanced table is in <a href="#power">the power profile</a>.</p>
 ${fullTable('perf')}
 <details id="check">
-<summary>Check it yourself: the raw output and the tools</summary>
+<summary>Check it yourself: each run&#8217;s figures and the tools</summary>
 <div class="in">
-<p>Everything is in the source under <code>notes/research/latency/</code>: <a href="${FACTS.meta.repo}">github.com/Khazdul/webcockpit</a>.</p>
+<p>Each run&#8217;s typical and slowest-tenth figure, and the tools, are in the source under <code>notes/research/latency/</code>: <a href="${FACTS.meta.repo}">github.com/Khazdul/webcockpit</a>; the per-reply logs are not published.</p>
 <ul>
 <li><code>review/r8-final-numbers.json</code>: every run of the series behind this page; <code>review/r10-m42-numbers.json</code>: every run of the second series (${TERM}, the loaded clients);${PW ? ' <code>review/m54-numbers.json</code>: every run of the third series (powwow);' : ''} and <code>page/facts-97.json</code>, <code>page/facts-100.json</code> and <code>page/facts-101.json</code>: the few figures from other series, each with its source.</li>
 <li><code>commit-bench.mjs</code>: the measuring tool; <code>series-97-m41.sh</code>, <code>series-98-m42.sh</code>${PW ? ' and <code>series-99-m54.sh</code>' : ''} made the runs, <code>m41-numbers.mjs</code>, <code>m42-numbers.mjs</code>${PW ? ' and <code>m54-numbers.mjs</code>' : ''} reduced them; <code>loaded/</code> holds the loaded profiles of tt++${PW ? ', Mudlet and powwow' : ' and Mudlet'}.</li>
@@ -1014,33 +1043,38 @@ ${fullTable('perf')}
 </html>
 `;
 
+// "The still page was read again at the same level on later builds, on the balanced profile only" (release review
+// 2026-12-09): the later series' still-page figures against M41's balanced cells, within a millisecond.
+for (const [k, cellKey] of [['quiet.still.text', 'bal.ffi.off.u'], ['ff.still.text', 'bal.ff.off.u'], ['m60.ff.stand', 'bal.ff.off.u'], ['chromium.still.text', 'bal.cr.off.u']]) if (Math.abs(meanOf(pairOf(k)) - M(cellKey).median) >= 1) problems.push(`"the still page was read again at the same level": ${k} (${pairOf(k)}) against ${cellKey} (${f1(M(cellKey).median)}) differs by 1 ms or more`);
+// "The chart has the faster of Mudlet's two readings": M42's bare Mudlet is slower than M41's on both profiles.
+for (const [k, p] of [['mudlet.m42.perf', 'perf'], ['mudlet.m42.bal', 'bal']]) if (!(F(k)[0] > M(`${p}.mud.mm.u`).median && F(k)[1] > M(`${p}.mud.mm.u`).slowTenth)) problems.push(`"the faster of Mudlet's two readings": ${k} is not slower than ${p}.mud.mm.u`);
+
 // ---------------------------------------------------------------- About's RESPONSE TIME
 // About (src/chrome/frames/about.tsx) is plain text in its own format: a heading, paragraphs and `  key  text` rows.
 // The source must hold exactly this text: `--about` prints it. Stage 100 goal 4 (the owner, 2026-12-08): no "our
 // laptop", no Linux or other system's name, no unobserve-count (those are the report's); a few sentences, then two
 // rows, Firefox and Chromium (the `  key  text` rows of WHAT IS INSIDE: no heading of their own, so the contents rail
 // is unchanged), then the report. Stage 101 (the owner's yes, 2026-12-09): the calmer opening, word for word; both
-// browsers answer quickly, the differences are a few milliseconds, a fraction of one screen picture, small next to
-// the connection; instant paint and the performance power mode for those who want every millisecond, and then on a
-// par with tt++ and Mudlet. Not "Firefox is a little faster than Chromium": as installed it is sooner on a still
+// browsers answer quickly, the differences small next to the connection; instant paint and the performance power mode
+// for those who want every millisecond. Release review 2026-12-09 (the owner's yes to each, ADR 0192 addendum): the
+// typical differences are under one screen picture (a few milliseconds to about N, from the data), and it is then
+// level with tt++ and within about 2 ms of Mudlet (not "on a par": parWords). Not "Firefox is a little faster than Chromium": as installed it is sooner on a still
 // page and later for the reply to your own command and while things move (the checks below).
-// On a par: per terminal client, level by the rule or within a few ms (at most 3): the build fails beyond that. powwow
+// Per terminal client, level by the rule or within a few ms (at most 3): the build fails beyond that. powwow
 // (M54) is not one of them: it is faster than every client (no tick), which the report says.
+// Release review 2026-12-09 (ADR 0192 addendum): not "on a par with tt++ and Mudlet" (Mudlet is ahead by the rule): each
+// client by its own verdicts: "level with" where every scene is level, else "within about N ms of" (N at most 3).
 const PAR = [['tt', 'tt++'], ['mud', 'Mudlet']];
-for (const [id, name] of PAR) {
-  if (SC.every((sc) => verdict(`perf.ffi.off.${sc}`, `perf.${id}.mm.${sc}`).v === 'level')) continue;
+const parWords = PAR.map(([id, name]) => {
+  if (SC.every((sc) => verdict(`perf.ffi.off.${sc}`, `perf.${id}.mm.${sc}`).v === 'level')) return `level with ${name}`;
   const d = Math.max(...SC.map((sc) => Math.abs(M(`perf.ffi.off.${sc}`).median - M(`perf.${id}.mm.${sc}`).median)));
-  if (d > 3) problems.push(`About says ${PRODUCT} with instant paint is on a par with ${name} (within a few ms), but they differ by ${f1(d)} ms`);
-}
-// "The differences we measured are a few milliseconds, a fraction of one screen picture": every typical figure of
-// Firefox with instant paint, Firefox as installed and Chromium, against each other, on both profiles, weather off
-// and on, both scenes, and text while a timer pulses or bars slide (MOVE), is under one screen picture apart.
-{
-  const W = ['ffi', 'ff', 'cr'], gaps = [];
-  for (const p of ['perf', 'bal']) for (const x of ['off', 'on']) for (const sc of SC) for (const a of W) for (const b of W) if (a < b) gaps.push([`${p}.${a}.${x}.${sc}|${p}.${b}.${x}.${sc}`, Math.abs(M(`${p}.${a}.${x}.${sc}`).median - M(`${p}.${b}.${x}.${sc}`).median)]);
-  for (const a of W) for (const b of W) if (a < b) gaps.push([`${MOVE[a]}|${MOVE[b]}`, Math.max(...laterBy(MOVE[a], MOVE[b]).map(Math.abs), ...laterBy(MOVE[b], MOVE[a]).map(Math.abs))]);
-  for (const [k, d] of gaps) if (!(d < F('refresh'))) problems.push(`About says the browsers' typical figures differ by a fraction of one screen picture, but the typical ${k} differ by ${f1(d)} ms`);
-}
+  if (d > 3) problems.push(`About says ${PRODUCT} with instant paint is within a few ms of ${name}, but they differ by ${f1(d)} ms`);
+  return `within about ${Math.round(d)} ms of ${name}`;
+}).join(' and ');
+// "The typical differences we measured are under one screen picture (a few milliseconds to about N)": every typical
+// figure of Firefox with instant paint, Firefox as installed and Chromium, against each other, on both profiles, weather
+// off and under each calm sky, both scenes, and text while a timer pulses or bars slide (MOVE): browserGapMax() above
+// checks each and gives N, the largest.
 // The Firefox row: as installed, on a still page, text on its own a few milliseconds before Chromium (ahead by the
 // rule, under a quarter of a picture, on both profiles); the reply to your own command and text while something moves
 // up to a few milliseconds after it (never ahead of Chromium; later on the performance profile and while things move).
@@ -1056,8 +1090,13 @@ if (!(Math.min(...laterBy(MOVE.ff, MOVE.cr)) > 0)) problems.push('About says Fir
 // How far after Chromium (r35 F1): every Firefox-as-installed-minus-Chromium gap of the row's claim (your command,
 // calm weather for both scenes, on both profiles) and while things move (MOVE), in screen pictures.
 const ffAfterCrGaps = [...['perf', 'bal'].flatMap((p) => ['off.c', 'on.u', 'on.c'].map((k) => M(`${p}.ff.${k}`).median - M(`${p}.cr.${k}`).median)), ...laterBy(MOVE.ff, MOVE.cr)];
-const ffAfterCr = picWords(lohi(ffAfterCrGaps));
-if (!ffAfterCr) problems.push('About: Firefox as installed after Chromium: under a quarter of a picture, rewrite');
+// Release review 2026-12-09: the largest gap in ms and as a share of a screen picture (not picWords' "up to half":
+// the largest is 11.6 ms of 16.7), and the Statistics slide-ins (M55b), where Firefox as installed is further behind.
+const ffAfterCrMax = Math.max(...ffAfterCrGaps);
+const shareWords = (r) => (r >= 0.45 && r < 0.58 ? 'half' : r >= 0.58 && r < 0.72 ? 'two thirds' : r >= 0.72 && r < 0.8 ? 'three quarters' : null);
+if (!shareWords(ffAfterCrMax / PIC_MS)) problems.push(`About: Firefox as installed after Chromium by up to ${f1(ffAfterCrMax)} ms: no word for that share of a picture, rewrite`);
+const ffAfterCr = `up to about ${Math.round(ffAfterCrMax)} ms (${shareWords(ffAfterCrMax / PIC_MS)} of a screen picture)`;
+if (!(F('m55b.ff')[1] - F('m55b.cr')[1] > ffAfterCrMax)) problems.push(`About says Firefox as installed is further after Chromium while a kill slides into the Statistics pane: m55b.ff ${F('m55b.ff')[1]} against m55b.cr ${F('m55b.cr')[1]}`);
 if (!(Math.max(...ffAfterCrGaps) < PIC_MS)) problems.push(`About: Firefox as installed after Chromium by ${f1(Math.max(...ffAfterCrGaps))} ms, a picture or more: rewrite`);
 // "If you want every millisecond ... use Firefox with instant paint": it is ahead of Chromium and of Firefox as
 // installed for the reply to your own command, and no later than either for text on its own (performance).
@@ -1065,15 +1104,15 @@ for (const w of ['ff', 'cr']) {
   assume(`About: instant paint is ahead of ${w} for your command`, 'perf.ffi.off.c', `perf.${w}.off.c`, ['ahead']);
   assume(`About: instant paint is no later than ${w} for text on its own`, 'perf.ffi.off.u', `perf.${w}.off.u`, ['ahead', 'level']);
 }
-// "... and set the computer's power mode to performance: it is then on a par" (r27 F1): the PAR check above reads
+// "... and set the computer's power mode to performance: it is then level with ..." (r27 F1): the PAR check above reads
 // perf.* only; on balanced instant paint is further behind, which is why the sentence names the mode.
-if (!PAR.every(([id]) => SC.some((sc) => Math.abs(M(`bal.ffi.off.${sc}`).median - M(`bal.${id}.mm.${sc}`).median) > Math.abs(M(`perf.ffi.off.${sc}`).median - M(`perf.${id}.mm.${sc}`).median)))) problems.push('About names the performance mode for "on a par", but balanced is no further from tt++ and Mudlet: the condition may go');
+if (!PAR.every(([id]) => SC.some((sc) => Math.abs(M(`bal.ffi.off.${sc}`).median - M(`bal.${id}.mm.${sc}`).median) > Math.abs(M(`perf.ffi.off.${sc}`).median - M(`perf.${id}.mm.${sc}`).median)))) problems.push('About names the performance mode for "level with tt++", but balanced is no further from tt++ and Mudlet: the condition may go');
 const KV = (key, text) => `  ${key.padEnd(16)}${text}`;
 // The connection clause ("small next to the time your connection to MUME takes") is the owner's judgment, not a
 // checked claim (no RTT series; r35 F5).
 const ABOUT = `RESPONSE TIME
-${PRODUCT} answers quickly in both Firefox and Chromium: the differences we measured are a few milliseconds, a fraction of one screen picture, and small next to the time your connection to MUME takes. Most players will not notice them. If you want every millisecond, for instance in fast PK on a fast connection, use Firefox with instant paint and set the computer's power mode to performance: it is then on a par with tt++ and Mudlet.
-${KV('Firefox', `As installed, Firefox shows text the game sends by itself on a still page a few milliseconds before Chromium; the reply to your own command, and text while something on the page moves, come ${ffAfterCr} after Chromium. Instant paint makes Firefox show each new picture as soon as it is ready instead of waiting for the screen's next refresh: type about:config in the address bar, accept the warning, search for layout.frame_rate and set it to 0, then restart Firefox. It applies to every site in that Firefox; set it back to -1 to undo.`)}
+${PRODUCT} answers quickly in both Firefox and Chromium: the typical differences we measured are under one screen picture (a few milliseconds to about ${browserGapMax()}), and small next to the time your connection to MUME takes. Most players will not notice them. If you want every millisecond, for instance in fast PK on a fast connection, use Firefox with instant paint and set the computer's power mode to performance: it is then ${parWords}.
+${KV('Firefox', `As installed, Firefox shows text the game sends by itself on a still page a few milliseconds before Chromium; the reply to your own command, and text while something on the page moves, come ${ffAfterCr} after Chromium, and more while a kill slides into the Statistics pane. Instant paint makes Firefox show each new picture as soon as it is ready instead of waiting for the screen's next refresh: type about:config in the address bar, accept the warning, search for layout.frame_rate and set it to 0, then restart Firefox. It applies to every site in that Firefox; set it back to -1 to undo.`)}
 ${KV('Chromium', `Chromium answers quickly as it is; we know no setting for it that we can recommend. The performance power mode helps here too.`)}
 The report has every figure and how we measured: latency.html
 `;

@@ -149,6 +149,17 @@
   "m62.window.s": {
    "v": 40,
    "what": "M62's measuring window, s (after a 5 s settle and the verify; r32 F9)"
+  },
+  "rest.released": {
+   "v": [
+    18.2,
+    19.4
+   ],
+   "what": "Firefox as installed, resting under the 12 Hz vignette of the released version (0.31.6), text median, two series: M56b main 18.2 (6 runs; facts-100.json m56b.ff.rest) and M56 19.4 (2 runs; m56.ff.rest). The before of the resting figure on the report since the release review of 2026-12-09: M60's own before (m60.ff.rest[0], 14.4) is ADR 0201's 3 Hz vignette, a state never released"
+  },
+  "demoBar.built": {
+   "v": true,
+   "what": "the weather demo's progress bar on the quiet page's steps (ADR 0205, Accepted on M64 and review r36): a seventh endless mover, stepped after the six of ADR 0203"
   }
  }
 }
