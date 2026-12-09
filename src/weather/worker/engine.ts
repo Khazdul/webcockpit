@@ -270,6 +270,8 @@ export class WeatherEngine {
   private other: Pair | null = null;
   /** The engine draws on its own pair and posts the frames (the page path). */
   private onPage = false;
+  /** A page-path frame could not be copied: the page path is off for the rest of the engine's life (the placeholders only). */
+  private pageOff = false;
   /** The first frame on the placeholders is drawn: the page is told after it. */
   private tellPlaceholders = false;
   /** When the content last ran faster than the page path's top rate (PAGE_MAX_FPS, PAGE_MAX_FPS_GPU; ms). */
@@ -694,11 +696,16 @@ export class WeatherEngine {
     this.trace[tr + 3] = this.host.now();
     if (!this.readySent) {
       this.readySent = true;
-      this.host.post({ t: 'ready' });
+      // On the page path after the first frame, which is still being copied: the page shows its
+      // panes' fills with `ready`, never before (`flush` lets it out also when that copy fails).
+      this.send({ t: 'ready' });
     }
     if (!busy && this.director.quiet()) this.idleFrames++;
     else this.idleFrames = 0;
-    if (this.idleFrames > 2) {
+    // Not while the way back to the page is being held (PAGE_HOLD_MS): an idle loop would miss it
+    // until the next message. Bounded: the content is not fast, so `present` swaps within the hold.
+    const toPage = !!this.other && !this.onPage && !this.pageOff && !this.fastContent();
+    if (this.idleFrames > 2 && !toPage) {
       this.idle = true;
       this.wasIdle = true;
       this.schedule(true);
@@ -880,10 +887,15 @@ export class WeatherEngine {
       // after any page frame still being copied: the page shows that one, then the placeholders
       this.send({ t: 'placeholders' });
     }
-    const fast = this.contentRate > (this.env!.cpu ? PAGE_MAX_FPS : PAGE_MAX_FPS_GPU);
+    const fast = this.fastContent();
     if (fast) this.lastFast = now;
-    const page = !fast && (this.onPage || now - this.lastFast >= PAGE_HOLD_MS);
+    const page = !this.pageOff && !fast && (this.onPage || now - this.lastFast >= PAGE_HOLD_MS);
     if (page !== this.onPage) this.swap(page);
+  }
+
+  /** The last frame's content ran faster than the page path's top rate. */
+  private fastContent(): boolean {
+    return this.contentRate > (this.env!.cpu ? PAGE_MAX_FPS : PAGE_MAX_FPS_GPU);
   }
 
   /**
@@ -894,8 +906,9 @@ export class WeatherEngine {
    * back always, the front while it holds anything: `frontDirty`). The
    * copies are taken now; the message waits in `outbox` until they are
    * made and every message before it has left. A frame whose copy fails is
-   * not posted, and the next one is whole (it shows the pair and clears the
-   * front as this one would have). With PAGE_MAX_PENDING copies still
+   * not posted, and the page path is off from then on (`pageOff`): the
+   * engine draws on the placeholders, as without the page path, and tells
+   * the page after the first frame there. With PAGE_MAX_PENDING copies still
    * pending a frame is not taken at all (a stalled worker): its flags stay
    * for the next.
    */
@@ -930,6 +943,12 @@ export class WeatherEngine {
         this.pathCount.dropped++;
         this.pageWhole = true;
         this.report('page frame', b.status === 'rejected' ? b.reason : (f as PromiseRejectedResult).reason);
+        this.pageOff = true;
+        if (this.onPage && this.env) {
+          this.swap(false);
+          this.frameNow();
+          this.wake();
+        }
       }
       out.ready = true;
       this.flush();
@@ -972,6 +991,8 @@ export class WeatherEngine {
       this.pageWhole = true;
       this.pageFrontShown = false;
       this.pathCount.toPage++;
+      // the whole frame that shows the page pair is still to draw: a loop about to idle draws it first
+      this.idleFrames = 0;
     } else {
       this.tellPlaceholders = true;
       this.pathCount.toPlaceholder++;
