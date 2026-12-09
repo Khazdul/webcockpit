@@ -631,3 +631,32 @@ before a merge, the load guard, never 5173).
 3. **About** rewritten to the owner's yes (`feat/101-about`), the report
    consistent, reviewed. Report and About where the facts change, full e2e, test guide, session
    log, cleanup.
+
+### M65, 2026-12-09 09:50–15:50: the account mark in the real UI (the owner's addition; ADR 0206)
+
+**The real UI** for the first time in a bench (`notes/research/latency/account-mark-101/`): a bench production
+build whose `automated()` answers false, served with the e2e fake account API; each run logs in for real, opens the
+Account page and presses Log out; the dialog's first phase (the mark pulsing) is held by a `navigator.locks.query`
+that never answers; the baseline is the same dialog with the mark's `is-pulse` off. (The morning went to waiting for
+the lock: the demos series held it 10:01–11:07.)
+
+**The cause** (`s101/m65-diag/`). The step works: 20 restyles, display lists and composites a second (a Gecko profile
+of the system Firefox 161). But each step is a whole Firefox frame (≈ 4.5 ms main thread + ≈ 6 ms WebRender), and
+its cost does not depend on the mark: a 7 px canvas mark with no display list cost the same; `will-change`, `contain`
+did nothing. What it depends on is the page: the backdrop filters on the screen are drawn again in every frame. Under
+the Log out dialog the Account page keeps seven (its 584 × 684 window, six glass buttons): without them a step costs a
+third less. The key-capture dot (+0.5 W in M61) moves over a page with none; M61's injected line lay on the start
+menu's blurred window (its +6.4 W).
+
+**The fix** (ADR 0206, `feat/101-account-mark` 5281c506): a frame under an overlay loses its backdrop filters
+(`look-overlay.css`). Under the veil the change is at most 3/255 settled and 7/255 at the first frame of the veil's fade (Playwright's Chromium, review r37; its top-frame control differs by 168/255). Playwright's Firefox screenshots do not show the blur (control 2/255), so they prove nothing here. Test
+`tests/e2e/overlay-blur.spec.ts` (Firefox, Chromium); tsc, unit suite (6975), `quiet-page.spec` pass.
+
+**M65** (ABBA, 40 s after 5 s; prediction `s101/notes-m65.txt` 15:30 before the first run; `s101/m65-reduced.txt`):
+Firefox 161 `frame_rate` 0, dialog 6.20 → **4.96 W** (CPU 31 → 21 %, −1.24, different), no mark 3.24 → 3.25
+(level); as installed −1.94, Chromium −0.84 (n = 1). The mark's remaining cost +1.7 W under `frame_rate` 0 (the
+fixed cost of a Firefox frame 20 times a second). Prediction held at `frame_rate` 0, missed in size elsewhere. Not
+clean: the fake server kept every run's session (more devices listed run by run); a foreign Chromium (the owner's) ran through the series; B's 4.35/5.57 W runs had the same page CPU (21 %), so the spread is outside the page; two no-mark runs painted (20/s, 13/s), unexplained. The CPU figure (31 → 21 %) is the robust one. M65's main `frame_rate` 0 dialog runs had 13–14 backdrop filters under the veil, not 7 (the fake server's sessions). The −1.24 W is for that page; for one device the diagnostic's −1.6 W (`diag5`, Playwright's Firefox) is the closer figure, with no series behind it. Review r37: PASS with notes (F3, F7, F8 applied); ADR 0206 Accepted; not merged.
+Not changed: the owner row (on the menu's own blurred glass, +2.6 W while a sync runs) and the Account page's sync
+section. **For the owner:** fewer steps for this mark (10 a second, or a still dot while syncing) is the only way
+to the rest; a look decision.
