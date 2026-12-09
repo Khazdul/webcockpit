@@ -4,8 +4,9 @@
  * front weather layer, no pointer events. Opaque (game text under it would
  * ghost through): the page background mixed a quarter toward mid grey, so
  * it is dark grey on a dark page and light grey on a light one, and the
- * theme's text colours read on it either way. Fades and the progress bar
- * are CSS transitions (opacity, transform): no script runs per frame. */
+ * theme's text colours read on it either way. The fades are short CSS
+ * transitions (opacity); the progress bar is a Web Animation of demo.ts,
+ * stepped by the quiet page at 20 Hz (ADR 0205). No script runs per frame. */
 .wc-wdemo {
   position: absolute;
   z-index: 95;
