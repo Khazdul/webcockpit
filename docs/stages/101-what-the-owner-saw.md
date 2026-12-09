@@ -547,8 +547,27 @@ Asked after reading the summary (the owner, 2026-12-09 morning):
   out why and fix it.
 - Proposals 1 (`#perf` in default Firefox) and 3 (the start sky with
   instant paint): **not done**, the owner's word.
-- About's tone (the owner's question on `#perf` and the recommendation):
-  a proposed wording is with the owner; not changed until he says so.
+- **About's tone** (the owner's question on `#perf` and the
+  recommendation; his view: the game feels very responsive without
+  instant paint in Firefox and in Chromium; the difference depends on the
+  connection and most players will not notice it). **Yes** to the
+  proposed opening, the owner's word (2026-12-09):
+  > MUME Cockpit answers quickly in both Firefox and Chromium: the
+  > differences we measured are a few milliseconds, a fraction of one
+  > screen picture, and small next to the time your connection to MUME
+  > takes. Most players will not notice them. If you want every
+  > millisecond, for instance in fast PK on a fast connection, use Firefox
+  > with instant paint and set the computer's power mode to performance:
+  > it is then on a par with tt++ and Mudlet.
+  The Firefox and Chromium headings in the same calmer tone; the report
+  kept consistent with it. Not "Firefox is a little faster than
+  Chromium": the measurements do not carry that for Firefox as installed
+  (faster on a still page, slower for a reply to a command and while
+  things move). `#perf`'s `shown` ends at the page's paint, before
+  Firefox's compositor waits for the screen, so it flatters Firefox as
+  installed against Chromium (answered to the owner).
+- The owner is away about 8 hours (from 2026-12-09 morning) and wants it
+  all finished on his return: decisions are the session's.
 
 ### Session plan, 2026-12-09 (unattended)
 
@@ -573,5 +592,6 @@ before a merge, the load guard, never 5173).
    sync dialog, not M61's injected markup; what repaints on each 20 Hz step
    (paint flashing, the area, a backdrop filter or blur under it), a fix,
    a short series (M65), review, merge.
-3. Report and About where the facts change, full e2e, test guide, session
+3. **About** rewritten to the owner's yes (`feat/101-about`), the report
+   consistent, reviewed. Report and About where the facts change, full e2e, test guide, session
    log, cleanup.
