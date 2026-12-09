@@ -740,6 +740,8 @@ Restart 5173 first.
 Played briefly in Chrome, Firefox and Firefox with instant paint after
 all of the above was merged: "most of it looks okay". Proposal 4 built on
 his word ("Bygg förslaget"). Proposals 1 and 3 not done (his word). The
-cloud flicker stays open until he sees it again (the test guide's notes
-or a phone video).
+cloud flicker: not seen again; taken as a one-off, closed (he will raise
+it if it returns). No further full e2e run after the still mark (the
+touched specs passed), his word. No release yet: a new session of review
+and improvement comes first.
 
