@@ -532,3 +532,46 @@ yes or no on each proposal.
 3. **The start sky with instant paint** (M63): now about 2.4 W over Firefox
    as installed under snow, as ADR 0199 accepted for clear skies.
    Nothing to do unless you want the start sky slower.
+
+## The owner's additions, 2026-12-09
+
+Asked after reading the summary (the owner, 2026-12-09 morning):
+
+- **The demos.** `#weather demo` made the laptop warm. Does the demo draw
+  the weather with the improvements of stages 93–101 (the page path, the
+  quiet page's steps, the timers under `frame_rate` 0), or do all the
+  demos (`#weather demo` and its scenes, the balloons' demo, others) need
+  a look? Look and fix what does not follow the rules.
+- **The account "working" mark** (proposal 2): stepped, it still cost
+  about 6 W over the start page under `frame_rate` 0 (M61, r31 F6). Find
+  out why and fix it.
+- Proposals 1 (`#perf` in default Firefox) and 3 (the start sky with
+  instant paint): **not done**, the owner's word.
+- About's tone (the owner's question on `#perf` and the recommendation):
+  a proposed wording is with the owner; not changed until he says so.
+
+### Session plan, 2026-12-09 (unattended)
+
+The laptop was on battery when asked (the owner plugging it in): nothing
+measures until `BAT*/status` is not `Discharging`. Same method and rules
+as above (lock, ABBA, prediction before the first run, method review
+before a merge, the load guard, never 5173).
+
+1. **The demos** (`trial/101-demos`, then `feat/101-demos`): an inventory
+   from the source of every demo (`src/weather/demo.ts`,
+   `demo-script.ts`, `demo.css`, the balloons' demo, `src/chrome/kit/gallery`,
+   `src/replay/dev.ts`, anything `#…demo`): what each draws, at what rate,
+   on which path, what CSS or timers it adds, and whether it bypasses the
+   stages' rules (the caption box's transitions; `setSpeed`; forced rates;
+   loops not on the quiet page; the balloons' timer). Then watts per demo
+   scene in system Firefox 161 (default and `frame_rate` 0) and Chromium,
+   each scene against the same weather set by GMCP without the demo, so
+   what the demo adds is told apart from what that weather costs anyway.
+   A fix for whatever the demo adds beyond its weather; a final series on
+   two builds (M64), review, merge.
+2. **The account mark** (`feat/101-account-mark`): the real Log out /
+   sync dialog, not M61's injected markup; what repaints on each 20 Hz step
+   (paint flashing, the area, a backdrop filter or blur under it), a fix,
+   a short series (M65), review, merge.
+3. Report and About where the facts change, full e2e, test guide, session
+   log, cleanup.
