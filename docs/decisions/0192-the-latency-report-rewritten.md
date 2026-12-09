@@ -196,3 +196,59 @@ version against the one before, tt++ through MMapper in the same series.
 To rebuild: `r8final.mjs --r5`, `review/scripts/r6/m30numbers.mjs`, then
 `transfer-r6.mjs`, `build-latency-page.mjs`, `render-charts.mjs`. Not
 published.
+
+## Addendum, 2026-12-09: the release review
+
+A fact-check of the public texts before the release (the report
+`public/latency.html` and About's RESPONSE TIME) found statements the
+data or the record did not carry. The owner approved every correction,
+his own wording included. All are made in the source
+(`page/build-latency-page.mjs`, `page/facts-97.json`,
+`page/facts-101.json`), the pages regenerated; no figure of a series
+changed and the charts' pictures are untouched.
+
+- **About.** Not "on a par with tt++ and Mudlet" but "level with tt++
+  and within about 2 ms of Mudlet" (`parWords`: per client, level by the
+  rule or "within about N ms", N at most 3). Not "a few milliseconds, a
+  fraction of one screen picture" but "under one screen picture (a few
+  milliseconds to about 16)": the largest typical gap between the
+  browser rows, 15.6 ms, from the data (`browserGapMax()`, also in the
+  report's short answer; the review's draft said "about 15"). Firefox
+  as installed comes "up to about 12 ms (two thirds of a screen
+  picture) after Chromium, and more while a kill slides into the
+  Statistics pane" (11.6 ms; M55b 33.5 against 15.2), not "up to half a
+  screen picture".
+- **"Steadier in the slowest tenth"** carries its condition: with the
+  weather off or under a still day sky; under a night sky, level
+  (`steadierWords`, by the verdicts; a cloudy day is steadier too and is
+  not named).
+- **What was measured, said plainly** in "How we measured": the date
+  and the machine (facts `m41.date`, `hw.laptop`, `hw.screen`,
+  `ver.hyprland`); the chart's series ran on a test build of 7 December
+  (`bench/97-feat` d163541e), the still page read again at the same
+  level later, on balanced only (checked against M41's cells); how the
+  setup differs between the clients (a new Firefox profile driven by a
+  test tool, protocol logging for every client, the browser's picture
+  found by a rule and not by pixels, MMapper with TLS against a plain
+  WebSocket, Mudlet in a rootful Xwayland and the faster of its two
+  readings: M42's 5.1 / 5.9 and 10.6 / 13.7 are printed). "A production
+  build" is gone. "Check it yourself" says that each run's figures and
+  the tools are in the source and that the per-reply logs are not
+  published.
+- **Figures put in their context.** The start page's 3.5 to 4.6 W over
+  Firefox as installed was measured before the wordmark sheen was
+  stepped (ADR 0204) and not again. Chromium's frame-limit flag: an
+  early series of 4 December, the slowest tenth near 20 ms (README §4).
+  Resting in Firefox as installed: "about 18 to 19 → 11.8 ms (against
+  the released version; two series)" (fact `rest.released`: M56b main
+  18.2, M56 19.4), not 14.4, which was ADR 0201's 3 Hz vignette, never
+  released. A seventh endless mover, the weather demo's bar (ADR 0205),
+  is named beside the six.
+- **Wording.** No series or file names in the prose ("M50", "final
+  series, two builds", "the quiet page's speed"). Chart 2 prints its
+  note list, as chart 1 does.
+- **The version.** "The version after 0.31.6" is one value,
+  `meta.asOf` in `page/facts-97.json` (the builder's `AS_OF`): the
+  release number goes there at release.
+- Not changed, the owner's judgment: About's "Keystrokes go to the game
+  at once, macros and actions fire without delay".
