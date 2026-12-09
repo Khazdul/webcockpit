@@ -224,8 +224,13 @@ export function aboutSections(text: string, nav: LeafNav = ABOUT_NAV): AboutSect
  */
 export type AboutToken = { text: string } | { link: string; href: string } | { cmd: string } | { page: 'privacy'; text: string };
 
+// The Firefox setting's values 0 and -1 are commands only after their phrase
+// ("set it to 0", "set it back to -1"). The phrase is matched with captures,
+// not a lookbehind: Safari before 16.4 cannot parse one, and this module is
+// on the boot path (tests/unit/no-lookbehind.test.ts). The tokenizer leaves
+// the phrase in the plain text.
 const LINK_RE =
-  /\b((?:docs\.mume\.org|mume\.org|discord\.gg|github\.com|tintin\.mudhalla\.net|youtu\.be)(?:\/[\w./-]*[\w/])?|LICENSE\.txt|THIRD_PARTY_NOTICES\.md|fonts\/README\.md|latency\.html)|(#help|#weather demo|\?safe|\bpray to the tower hills|\bhelp newbie|\bwho ranger|\bconsider|\bflee|\bwc\.device|\babout:config|\blayout\.frame_rate|(?<=set it to )0|(?<=set it back to )-1)(?!\w)|\b([\w.+-]+@mumecockpit\.com)\b|\b(privacy page)\b/g;
+  /\b((?:docs\.mume\.org|mume\.org|discord\.gg|github\.com|tintin\.mudhalla\.net|youtu\.be)(?:\/[\w./-]*[\w/])?|LICENSE\.txt|THIRD_PARTY_NOTICES\.md|fonts\/README\.md|latency\.html)|(#help|#weather demo|\?safe|\bpray to the tower hills|\bhelp newbie|\bwho ranger|\bconsider|\bflee|\bwc\.device|\babout:config|\blayout\.frame_rate)(?!\w)|\b([\w.+-]+@mumecockpit\.com)\b|\b(privacy page)\b|(set it to )(0)(?!\w)|(set it back to )(-1)(?!\w)/g;
 /** The site's own files (served from `public/` or by vite.config.ts; `latency.html` is the latency report, stage 92). */
 const LOCAL_FILES = new Set(['LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'fonts/README.md', 'latency.html']);
 
@@ -234,13 +239,16 @@ export function aboutTokens(text: string, base = '/'): AboutToken[] {
   const out: AboutToken[] = [];
   let at = 0;
   for (const m of text.matchAll(LINK_RE)) {
-    const i = m.index ?? 0;
+    // A value after its phrase (groups 5-6, 7-8): the phrase stays plain text, the value is the command.
+    const phrase = m[5] ?? m[7];
+    const i = (m.index ?? 0) + (phrase?.length ?? 0);
     if (i > at) out.push({ text: text.slice(at, i) });
-    if (m[1]) out.push({ link: m[1], href: LOCAL_FILES.has(m[1]) ? `${base}${m[1]}` : `https://${m[1]}` });
+    if (phrase !== undefined) out.push({ cmd: (m[6] ?? m[8])! });
+    else if (m[1]) out.push({ link: m[1], href: LOCAL_FILES.has(m[1]) ? `${base}${m[1]}` : `https://${m[1]}` });
     else if (m[3]) out.push({ link: m[3], href: `mailto:${m[3]}` });
     else if (m[4]) out.push({ page: 'privacy', text: m[4] });
     else out.push({ cmd: m[2]! });
-    at = i + m[0].length;
+    at = (m.index ?? 0) + m[0].length;
   }
   if (at < text.length) out.push({ text: text.slice(at) });
   return out;

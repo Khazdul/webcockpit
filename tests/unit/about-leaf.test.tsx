@@ -173,6 +173,23 @@ describe('aboutTokens', () => {
       { cmd: 'layout.frame_rate' },
       { text: ', change -1 to 0.' },
     ]);
+    // The setting's values are commands only after their phrase, and the phrase stays in the plain text
+    // (matched with captures, no lookbehind: Safari before 16.4).
+    expect(aboutTokens('search for layout.frame_rate and set it to 0, then restart Firefox.')).toEqual([
+      { text: 'search for ' },
+      { cmd: 'layout.frame_rate' },
+      { text: ' and set it to ' },
+      { cmd: '0' },
+      { text: ', then restart Firefox.' },
+    ]);
+    expect(aboutTokens('It applies to every site in that Firefox; set it back to -1 to undo.')).toEqual([
+      { text: 'It applies to every site in that Firefox; set it back to ' },
+      { cmd: '-1' },
+      { text: ' to undo.' },
+    ]);
+    expect(aboutTokens('set it to 0')).toEqual([{ text: 'set it to ' }, { cmd: '0' }]);
+    // Only the value of its own phrase, and only as a whole word.
+    expect(aboutTokens('set it to -1, set it back to 0, set it to 05.')).toEqual([{ text: 'set it to -1, set it back to 0, set it to 05.' }]);
     const speed = aboutSections(ABOUT_TEXT).find((s) => s.id === 'speed')!;
     const tokens = speed.blocks.flatMap((b) => ('p' in b ? aboutTokens(b.p) : 'kv' in b ? b.kv.flatMap(([, v]) => aboutTokens(v)) : []));
     expect(tokens.filter((t) => 'link' in t)).toEqual([{ link: 'latency.html', href: '/latency.html' }]);
