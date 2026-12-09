@@ -564,7 +564,7 @@ yes or no on each proposal.
 2. **The account "working" mark** (M61, r31 F6): stepped, it still costs
    about 6 W over the start page with instant paint, unexplained for a
    small dot. Recommended: look at it when the start page is next worked
-   on.
+   on. **Done** (the owner's addition, M65, ADR 0206).
 3. **The start sky with instant paint** (M63): now about 2.4 W over Firefox
    as installed under snow, as ADR 0199 accepted for clear skies.
    Nothing to do unless you want the start sky slower.
@@ -656,7 +656,56 @@ menu's blurred window (its +6.4 W).
 Firefox 161 `frame_rate` 0, dialog 6.20 → **4.96 W** (CPU 31 → 21 %, −1.24, different), no mark 3.24 → 3.25
 (level); as installed −1.94, Chromium −0.84 (n = 1). The mark's remaining cost +1.7 W under `frame_rate` 0 (the
 fixed cost of a Firefox frame 20 times a second). Prediction held at `frame_rate` 0, missed in size elsewhere. Not
-clean: the fake server kept every run's session (more devices listed run by run); a foreign Chromium (the owner's) ran through the series; B's 4.35/5.57 W runs had the same page CPU (21 %), so the spread is outside the page; two no-mark runs painted (20/s, 13/s), unexplained. The CPU figure (31 → 21 %) is the robust one. M65's main `frame_rate` 0 dialog runs had 13–14 backdrop filters under the veil, not 7 (the fake server's sessions). The −1.24 W is for that page; for one device the diagnostic's −1.6 W (`diag5`, Playwright's Firefox) is the closer figure, with no series behind it. Review r37: PASS with notes (F3, F7, F8 applied); ADR 0206 Accepted; not merged.
+clean: the fake server kept every run's session (more devices listed run by run); a foreign Chromium (the owner's) ran through the series; B's 4.35/5.57 W runs had the same page CPU (21 %), so the spread is outside the page; two no-mark runs painted (20/s, 13/s), unexplained. The CPU figure (31 → 21 %) is the robust one. M65's main `frame_rate` 0 dialog runs had 13–14 backdrop filters under the veil, not 7 (the fake server's sessions). The −1.24 W is for that page; for one device the diagnostic's −1.6 W (`diag5`, Playwright's Firefox) is the closer figure, with no series behind it. Review r37: PASS with notes (F3, F7, F8 applied); ADR 0206 Accepted; merged 2af6c311.
 Not changed: the owner row (on the menu's own blurred glass, +2.6 W while a sync runs) and the Account page's sync
 section. **For the owner:** fewer steps for this mark (10 a second, or a still dot while syncing) is the only way
 to the rest; a look decision.
+
+### The additions' outcome, 2026-12-09
+
+- **About** in the owner's words (merged 1a333f5b; review r35, PASS
+  with notes, F1–F3, F5, F6 applied): the opening verbatim; Firefox's row
+  "a few milliseconds before Chromium on a still page; … up to half a
+  screen picture after Chromium" for the reply to a command and while
+  things move (built from the data and checked); Chromium "answers
+  quickly as it is". The report's short answer, What you can do and the
+  Chromium tip in the same tone; "nearly one screen picture" where the
+  gap stays under one. Screenshots: `img/101-about.png`,
+  `101-report-top.png`, `101-report-do.png`, `101-report-chromium.png`,
+  `101-report-moving.png`. r35 F4, for the owner: the "differences are a
+  few milliseconds" holds for typical times (the largest gap 15.6 ms of a
+  16.7 ms picture); in the slowest tenth a gap reaches 24.8 ms.
+- **The demos** (merged ff42dea1; ADR 0205; M64; r36): the weather in
+  every demo already drew with stages 93–101's rules; the caption's
+  progress bar did not (a CSS transition back to back for the whole demo,
+  +38–48 W under `frame_rate` 0). Now on the 20 Hz steps: the whole demo
+  52.5 → 18.6 W, rain 54.7 → 13.5, sunrise 54.0 → 15.2 (`frame_rate` 0);
+  default Firefox and Chromium within a watt. Inventory
+  `notes/research/latency/demos-101.md`.
+- **The account mark** (merged 2af6c311; ADR 0206; M65; r37): the dot was
+  never the cost; each 20 Hz step makes Firefox redraw every glass blur on
+  screen, and the Account page under the Log out dialog kept its blurs
+  behind the veil. A page under a dialog now loses its blur (at most
+  3/255 different behind the veil, r37): 6.20 → 4.96 W under `frame_rate`
+  0 (CPU 31 → 21 %), default Firefox −1.9 W, Chromium −0.8 W.
+
+## Test guide, the additions (owner)
+
+Restart 5173 first.
+
+1. **About** → Response time: your opening; is the Firefox row's "up to
+   half a screen picture after Chromium" fair to say? The report's top
+   and "What you can do".
+2. **`#weather demo`**: the caption's bar under the steps: still smooth
+   enough? (With instant paint the laptop should stay cool now.)
+3. **Log out** on the Account page (or any dialog over the start page's
+   pages): the page behind the veil should look the same as before.
+
+## Proposals, the additions (not built)
+
+4. **The account mark's remainder** (M65): still about +1.7 W under
+   instant paint, and about +2.6 W on the start menu's owner row while a
+   sync runs (the mark sits on the menu's own glass). Only fewer steps
+   remove it: 10 a second, or a still dot while syncing. A look decision:
+   recommended, a still dot while syncing (a sync is short).
+
