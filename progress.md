@@ -7313,5 +7313,5 @@ Newest first.
 - **Incident:** the account-mark agent stalled 12:17–15:28, waiting for a job that had ended; woken by the coordinator.
 - **Tests:** typecheck clean; unit 6978 passed. Full e2e: 2421 passed, 8 failed under load; 7 passed alone, `keymanager:469` failed once alone, then passed 5 times (flaky hover). Screenshots restored.
 - **Cleanup:** 3 merged branches and worktrees removed. Nothing pushed; profile `balanced`.
-- **Next:** the owner's test guide (stage file: both guides) and proposal 4 (the mark's remainder: a still dot while syncing?).
-
+- **Proposal 4 built** on the owner's word: the account mark is a still gold dot (ADR 0203 addendum, M66: the dialog 4.57 → 3.24 W under `frame_rate` 0, equal to no mark); merged aa5da4fc; the report's endless item says so. Typecheck, unit 6978, touched e2e 41 passed (one flake on the first run, all pass rerun).
+- **Next:** the owner's test guide (stage file: both guides).
