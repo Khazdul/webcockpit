@@ -1,6 +1,6 @@
 # Stage 101: what the owner saw
 
-Status: Built (2026-12-09), awaiting the owner's test and feedback. Follows stage 100
+Status: Done (2026-12-09), tested by the owner. Follows stage 100
 (`100-the-last-latency-pass.md`), whose Feedback section is this stage's
 brief. Stage 97's decision rules (M38 onwards), stage 99–100's method and
 bench, and reviews r13–r27 apply.
@@ -734,4 +734,12 @@ Restart 5173 first.
    sync runs (the mark sits on the menu's own glass). Only fewer steps
    remove it: 10 a second, or a still dot while syncing. A look decision:
    recommended, a still dot while syncing (a sync is short).
+
+## Owner feedback, 2026-12-09
+
+Played briefly in Chrome, Firefox and Firefox with instant paint after
+all of the above was merged: "most of it looks okay". Proposal 4 built on
+his word ("Bygg förslaget"). Proposals 1 and 3 not done (his word). The
+cloud flicker stays open until he sees it again (the test guide's notes
+or a phone video).
 
