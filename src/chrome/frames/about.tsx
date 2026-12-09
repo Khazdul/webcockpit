@@ -18,7 +18,9 @@
 // latency.html. Response time is built with the report
 // (notes/research/latency/page/build-latency-page.mjs --about) and, since
 // stage 99, has no chart; since stage 100 it is a few sentences and two
-// key/value rows, Firefox and Chromium, with no platform named. A
+// key/value rows, Firefox and Chromium, with no platform named; since
+// stage 101 its opening is the owner's calmer wording (both browsers answer
+// quickly; instant paint and the performance mode for every millisecond). A
 // `[figure <file> <w>x<h>] <alt>` line is a picture of the site's own
 // (Response time's small chart, stages 97-98).
 // The text was cut down for newcomers on 2026-11-08 (ADR
@@ -100,9 +102,9 @@ PvP is what sets MUME apart: towers and terrain to take, deep skill and spell sy
 WebCockpit is made for that. Keystrokes go to the game at once, macros and actions fire without delay, and the panes show what matters in a fight: your vitals, spell and debuff timers, your group, the channels and the map.
 
 RESPONSE TIME
-On a computer in its performance power mode, MUME Cockpit in Firefox with instant paint is on a par with tt++ and Mudlet. Without instant paint Firefox is somewhat behind: in practice the odds that the text waits for one more screen picture (16.7 ms on a 60 Hz screen), a risk every client we measured has to some degree. For the best response use Firefox with instant paint, or else Chromium, and set the computer's power mode to performance.
-  Firefox         Instant paint makes Firefox show each new picture as soon as it is ready instead of waiting for the screen's next refresh; without it the reply to your own command, and text while a spell timer pulses or a group-mate's bars slide, come about one screen picture later. To set it, type about:config in the address bar, accept the warning, search for layout.frame_rate and set it to 0, then restart Firefox. It applies to every site in that Firefox; set it back to -1 to undo.
-  Chromium        Chromium has no such setting that we can recommend. On a still page it shows text the game sends by itself a few milliseconds after Firefox with instant paint; the reply to your own command, and text while a spell timer pulses or a group-mate's bars slide, come a third to half a screen picture later. The performance power mode helps here too.
+MUME Cockpit answers quickly in both Firefox and Chromium: the differences we measured are a few milliseconds, a fraction of one screen picture, and small next to the time your connection to MUME takes. Most players will not notice them. If you want every millisecond, for instance in fast PK on a fast connection, use Firefox with instant paint and set the computer's power mode to performance: it is then on a par with tt++ and Mudlet.
+  Firefox         As installed, Firefox shows text the game sends by itself on a still page a few milliseconds before Chromium; the reply to your own command, and text while something on the page moves, come up to half a screen picture after Chromium. Instant paint makes Firefox show each new picture as soon as it is ready instead of waiting for the screen's next refresh: type about:config in the address bar, accept the warning, search for layout.frame_rate and set it to 0, then restart Firefox. It applies to every site in that Firefox; set it back to -1 to undo.
+  Chromium        Chromium answers quickly as it is; we know no setting for it that we can recommend. The performance power mode helps here too.
 The report has every figure and how we measured: latency.html
 WHAT IS INSIDE
   Panes           Small windows around the game text: your character, your spell timers, your group, your chats and channels, the map, and the live statistics of your run. Panes in the menu bar turns them on and off. Drag one to dock it on any side, or let it float. Character is a card with your vitals, bonuses, buffs and debuffs; to fill it the client now and then sends MUME a hidden info, which the card's gear can turn off.

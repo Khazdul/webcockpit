@@ -83,24 +83,24 @@ describe('aboutSections', () => {
     const paras = speed.flatMap((b) => ('p' in b ? [b.p] : []));
     const rows = Object.fromEntries(speed.flatMap((b) => ('kv' in b ? b.kv : [])));
     const all = [...paras, ...Object.values(rows)].join(' ');
-    // What the owner asked it to say (2026-12-08): on a par with tt++ and Mudlet with instant paint; without it the
-    // odds of one more screen picture, which every client has to some degree; the best: Firefox with the setting, else
-    // Chromium, and the performance power mode.
-    expect(paras[0]).toMatch(/^On a computer in its performance power mode, MUME Cockpit in Firefox with instant paint is on a par with tt\+\+ and Mudlet\./);
-    expect(paras[0]).toMatch(/one more screen picture \(16\.7 ms on a 60 Hz screen\)/);
-    expect(paras[0]).toMatch(/every client we measured/);
-    expect(paras[0]).toMatch(/Firefox with instant paint, or else Chromium/);
-    expect(paras[0]).toMatch(/power mode to performance/);
-    // Firefox: what instant paint does, how to set it, restart, every site, undo.
+    // The owner's yes (2026-12-09): the calmer opening, word for word; both browsers answer quickly, the differences
+    // a fraction of one screen picture next to the connection; instant paint and the performance power mode for every
+    // millisecond, and then on a par with tt++ and Mudlet. Never "Firefox is a little faster than Chromium".
+    expect(paras[0]).toBe(
+      "MUME Cockpit answers quickly in both Firefox and Chromium: the differences we measured are a few milliseconds, a fraction of one screen picture, and small next to the time your connection to MUME takes. Most players will not notice them. If you want every millisecond, for instance in fast PK on a fast connection, use Firefox with instant paint and set the computer's power mode to performance: it is then on a par with tt++ and Mudlet.",
+    );
+    expect(all).not.toMatch(/Firefox is (?:a little |somewhat )?faster than Chromium|the faster browser|for the best response/i);
+    // Firefox: as installed against Chromium in both directions; what instant paint does, how to set it, restart,
+    // every site, undo.
+    expect(rows.Firefox).toMatch(/on a still page a few milliseconds before Chromium/);
+    expect(rows.Firefox).toMatch(/your own command.*screen picture after Chromium/);
     expect(rows.Firefox).toMatch(/as soon as it is ready/);
     expect(rows.Firefox).toMatch(/about:config .*accept the warning.*layout\.frame_rate and set it to 0, then restart Firefox/);
     expect(rows.Firefox).toMatch(/every site in that Firefox/);
     expect(rows.Firefox).toMatch(/-1 to undo/);
-    expect(rows.Firefox).toMatch(/screen picture later/);
-    // Chromium: no such setting; how it does; the power mode helps it too.
-    expect(rows.Chromium).toMatch(/no such setting/);
-    expect(rows.Chromium).toMatch(/a few milliseconds after Firefox with instant paint/);
-    expect(rows.Chromium).toMatch(/screen picture later/);
+    // Chromium: quick as it is; no setting to recommend; the power mode helps it too.
+    expect(rows.Chromium).toMatch(/answers quickly as it is/);
+    expect(rows.Chromium).toMatch(/no setting for it that we can recommend/);
     expect(rows.Chromium).toMatch(/performance power mode/);
     expect(paras.at(-1)).toMatch(/latency\.html$/);
     // A few sentences (the owner): at most four outside the rows, three in each row.
