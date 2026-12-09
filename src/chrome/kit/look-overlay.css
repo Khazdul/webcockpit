@@ -19,6 +19,18 @@
   display: block;
 }
 
+/* A frame under an overlay keeps its glass but not the glass's blur
+ * (ADR 0206). Firefox draws every backdrop filter on the screen again in
+ * every frame, whatever changed: under a dialog with a moving mark (the
+ * account's "working" mark, 20 steps a second) the page's blurred window
+ * and buttons were most of each step's cost. Under the veil the blur
+ * does not show (the screenshots are the same pixel for pixel). Every
+ * descendant: the glass's blur comes from several rules and tokens. */
+.wc-stack > .wc-frame[hidden][data-under] * {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
 /* An overlay frame lies over the frame below it. On the start surface
  * every frame is a layer already (start.css); elsewhere (a window, the
  * ESC menu) the stack becomes their containing block while one is up. */
