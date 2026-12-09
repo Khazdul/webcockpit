@@ -198,8 +198,11 @@ export class BarClock {
     const enter = hover(true);
     const leave = hover(false);
     // A timer that slept through a hidden tab or a suspended laptop is late: render as the page shows again.
+    // A hidden page has no pointer over the clock: no `pointerleave` comes when the bar is hidden or
+    // laid out again under the pointer, and the clock would go on waking each second.
     const shown = (): void => {
       if (doc.visibilityState === 'visible') this.update();
+      else this.hovered = false;
     };
     el.addEventListener('pointerenter', enter);
     el.addEventListener('pointerleave', leave);
