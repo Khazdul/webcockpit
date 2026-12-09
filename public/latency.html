@@ -132,7 +132,7 @@ details.inline { margin-bottom: 1.2rem; border-bottom: 1px solid var(--rule); }
 <p class="dl">This chart as a picture to share: <a href="latency/chart-1-main.png">PNG</a></p>
 </figure>
 <section class="answer" aria-label="The short answer">
-<p><strong>Is a browser client fast enough?</strong> <strong>As fast as tt++, and steadier in the slowest tenth. Mudlet is faster. powwow is the fastest of all.</strong> That takes two things: Firefox with <a href="#instant">instant paint</a> (one setting), and a laptop on its <a href="#power">performance power profile</a>.</p>
+<p><strong>Is a browser client fast enough?</strong> <strong>As fast as tt++, and steadier in the slowest tenth. Mudlet is faster. powwow is the fastest of all.</strong> That takes two things: Firefox with <a href="#instant">instant paint</a> (one setting), and a laptop on its <a href="#power">performance power profile</a>. Without them, in Firefox as installed or in Chromium, it still answers quickly: the differences are a few milliseconds, a fraction of one screen picture, and small next to the time your connection to MUME takes (<a href="#own">see your own numbers</a>). Most players will not notice them.</p>
 <p><strong>Where it is as fast as tt++.</strong> On the performance profile, against tt++ through MMapper, whose own typical reply moves by <span data-ref="spread:perf.tt.mm">about 1</span> ms from run to run:</p>
 <ul>
 <li><strong>At its best</strong> (Firefox with instant paint, the weather effects off): for text the game sends by itself, <span data-ref="m:perf.ffi.off.u:median">6.2</span> ms typical against tt++&#8217;s <span data-ref="m:perf.tt.mm.u:median">6.7</span> (<span data-ref="cmp:perf.ffi.off.u|perf.tt.mm.u:median" data-verdict="level">no difference we could measure</span>), and <span data-ref="m:perf.ffi.off.u:slowTenth">7.3</span> against <span data-ref="m:perf.tt.mm.u:slowTenth">10.5</span> ms in the slowest tenth (<span data-ref="cmp:perf.ffi.off.u|perf.tt.mm.u:slowTenth" data-verdict="ahead">MUME Cockpit is about 3 ms sooner than tt++</span>); for the reply to your own command, <span data-ref="m:perf.ffi.off.c:median">5.9</span> ms typical against tt++&#8217;s <span data-ref="m:perf.tt.mm.c:median">6.5</span> (<span data-ref="cmp:perf.ffi.off.c|perf.tt.mm.c:median" data-verdict="level">no difference we could measure</span>), and <span data-ref="m:perf.ffi.off.c:slowTenth">7.0</span> against <span data-ref="m:perf.tt.mm.c:slowTenth">10.1</span> ms in the slowest tenth (<span data-ref="cmp:perf.ffi.off.c|perf.tt.mm.c:slowTenth" data-verdict="ahead">MUME Cockpit is about 3 ms sooner than tt++</span>).</li>
@@ -152,6 +152,7 @@ details.inline { margin-bottom: 1.2rem; border-bottom: 1px solid var(--rule); }
 </section>
 
 <h2 id="do">What you can do</h2>
+<p>Nothing, if you like: MUME Cockpit answers quickly in Firefox and in Chromium as they are. If you want every millisecond, for instance in fast PK on a fast connection, the performance power profile and Firefox&#8217;s instant paint below are what help.</p>
 
 <h3 id="do-profile">On a laptop: the performance power profile</h3>
 <p>Set the laptop&#8217;s power profile to performance while you play. It helps every client, a browser most of all: on our laptop Firefox with instant paint showed text on its own <span data-ref="gain:ffi.off.u">5.9</span> ms sooner than on balanced, tt++ through MMapper <span data-ref="gain:tt.mm.u">1.2</span> ms. It draws a little more power (<a href="#power">the power profile</a>).</p>
@@ -197,9 +198,9 @@ details.inline { margin-bottom: 1.2rem; border-bottom: 1px solid var(--rule); }
 </ul>
 <p>Measured on the balanced profile on our laptop: Linux, Wayland, a <span data-ref="fact:hz">60</span> Hz screen, Firefox <span data-ref="fact:ver.firefox">161.0.1</span>. On a faster screen the wait it takes away is shorter; Windows and macOS were not measured. It applies to every site in that Firefox; to undo, reset the row and restart. Mozilla added the setting for the touch screens of Firefox OS (bug <span data-ref="fact:bug.origin">1117870</span>); an open Mozilla bug (<span data-ref="fact:bug.power">1748270</span>) proposes lowering it to save power.</p>
 <h3>Chromium, Chrome and Edge</h3>
-<p>We know no setting for Chromium that we can recommend. Its flag that lifts the frame limit lowered the typical reply in an earlier series but not the slowest tenth, and doubled the power. Chrome and Edge are built on Chromium; we did not measure them. If you can choose, Firefox with instant paint is the faster browser for MUME Cockpit.</p>
+<p>We know no setting for Chromium that we can recommend. Its flag that lifts the frame limit lowered the typical reply in an earlier series but not the slowest tenth, and doubled the power. Chrome and Edge are built on Chromium; we did not measure them. Chromium answers quickly as it is; if you want every millisecond, use Firefox with instant paint.</p>
 
-<h3>See your own numbers</h3>
+<h3 id="own">See your own numbers</h3>
 <p>Type <code>#perf report</code> in MUME Cockpit. The row <code>cmd -&gt; first reply</code> is the time from a command leaving to the next thing the game sends: your connection and the game&#8217;s own wait together. It is usually many times larger than anything on this page, and a better connection gives you more than any setting here.</p>
 
 <h2 id="moving">Text while things move</h2>
