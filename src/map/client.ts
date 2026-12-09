@@ -50,6 +50,8 @@ export interface MapClientOptions {
 export class MapClient {
   private nextReq = 1;
   private disposed = false;
+  /** A frame that could not be drawn was said (once). */
+  private warned = false;
   /** The last size sent (`init`, `resize`). */
   private size: { width: number; height: number; dpr: number };
 
@@ -108,6 +110,12 @@ export class MapClient {
         c.height = bitmap.height;
       } else this.ctx.clearRect(0, 0, c.width, c.height);
       this.ctx.drawImage(bitmap, 0, 0);
+    } catch (e) {
+      // Said once, not every frame (as the weather's page frames); the frame is closed either way.
+      if (!this.warned) {
+        this.warned = true;
+        console.warn('map: a frame could not be shown:', e);
+      }
     } finally {
       bitmap.close();
     }

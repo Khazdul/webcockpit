@@ -113,14 +113,26 @@ describe('MapClient frames (ADR 0190)', () => {
     expect(h.got).toEqual([{ t: 'ready' }]);
   });
 
-  it('closes a frame whose draw throws', async () => {
+  it('closes a frame whose draw throws, and says it once', async () => {
     const h = await setup();
-    h.ctx.drawImage = () => {
-      throw new Error('lost');
-    };
-    const a = bitmap(10, 10);
-    expect(() => h.worker.emit({ t: 'frame', bitmap: a })).toThrow('lost');
-    expect(a.closed).toBe(1);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      h.ctx.drawImage = () => {
+        throw new Error('lost');
+      };
+      const a = bitmap(10, 10);
+      expect(() => h.worker.emit({ t: 'frame', bitmap: a })).not.toThrow();
+      expect(a.closed).toBe(1);
+      const b = bitmap(10, 10);
+      h.worker.emit({ t: 'frame', bitmap: b });
+      expect(b.closed).toBe(1);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]![0])).toContain('map:');
+      // the pane hears of neither frame
+      expect(h.got).toEqual([]);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('dispose ends the worker; a frame that still arrives is closed and not drawn', async () => {
