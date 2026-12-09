@@ -74,6 +74,7 @@ function agoWords(at: number, now: number): string {
   return `at ${new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 }
 
+/** The state's mark (start.css). `pulse` keeps its name but is a still gold dot since stage 101 (ADR 0203's addendum). */
 const MARK = { synced: 'dot', syncing: 'pulse', offline: 'ring', full: 'diamond', update: 'diamond' } as const;
 
 /** The Account page's sync section; nothing without a sync in this page. */

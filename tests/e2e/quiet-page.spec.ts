@@ -151,9 +151,9 @@ test('Firefox with layout.frame_rate 0: the pulse and the group fills stepped by
   }
 });
 
-// Stage 101 goal 3 (ADR 0203): the endless loops outside play are taken too. The account mark animates a `::before`
-// (only `getAnimations({ subtree })` has it); the key-capture dot is the editor's own. Each is paused by the steps and
-// its time moves about 20 times a second.
+// Stage 101 goal 3 (ADR 0203): the endless loops outside play are taken too. The key-capture dot is the editor's own;
+// it is paused by the steps and its time moves about 20 times a second. The account "working" mark is a still dot
+// since the owner's word of 2026-12-09 (ADR 0203's addendum): no animation at all, not even a stepped one.
 /** The named animation's play state and how many times its time changed in one second. */
 const endless = (page: Page, name: string) =>
   page.evaluate(async (n) => {
@@ -168,7 +168,7 @@ const endless = (page: Page, name: string) =>
     return { state: a.playState, pseudo: (a.effect as KeyframeEffect).pseudoElement, moves: seen.size - 1 };
   }, name);
 
-test('the account mark (a ::before) and the key-capture dot: stepped at 20 Hz (ADR 0203)', async ({ page }) => {
+test('the account mark is a still gold dot; the key-capture dot is stepped at 20 Hz (ADR 0203)', async ({ page }) => {
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.routeWebSocket('wss://mume.org/ws-play/', () => {});
@@ -177,14 +177,31 @@ test('the account mark (a ::before) and the key-capture dot: stepped at 20 Hz (A
   await page.evaluate(() => {
     const p = document.createElement('p');
     p.className = 'wc-ac-dwork';
-    p.innerHTML = '<span class="wc-so-mark is-pulse" aria-hidden="true"></span><span>Syncing…</span>';
+    p.innerHTML = '<span class="wc-so-mark is-pulse" aria-hidden="true"></span><span class="wc-so-mark is-dot" aria-hidden="true"></span><span>Syncing…</span>';
     document.querySelector('.wc-start')!.append(p);
   });
-  await expect.poll(async () => (await endless(page, 'wc-so-breathe'))?.state, { timeout: 10_000 }).toBe('paused');
-  const mark = (await endless(page, 'wc-so-breathe'))!;
-  expect(mark.pseudo).toBe('::before');
-  expect(mark.moves).toBeGreaterThanOrEqual(15);
-  expect(mark.moves).toBeLessThanOrEqual(22);
+  await page.waitForTimeout(500);
+  const mark = await page.evaluate(() => {
+    const [pulse, dot] = [...document.querySelectorAll('.wc-ac-dwork .wc-so-mark')];
+    const look = (el: Element) => {
+      const c = getComputedStyle(el, '::before');
+      return { bg: c.backgroundColor, opacity: c.opacity, animation: c.animationName, w: c.width };
+    };
+    return {
+      anims: pulse!.getAnimations({ subtree: true }).length,
+      named: document.getAnimations().filter((a) => (a as CSSAnimation).animationName === 'wc-so-breathe').length,
+      pulse: look(pulse!),
+      dot: look(dot!),
+    };
+  });
+  expect(mark.anims).toBe(0);
+  expect(mark.named).toBe(0);
+  expect(mark.pulse.animation).toBe('none');
+  expect(mark.pulse.w).toBe('7px');
+  expect(mark.pulse.opacity).toBe('1');
+  // syncing gold (--lk-gold #e9c47c), synced green (--lk-ok #a9c98e at 0.85): told apart by colour
+  expect(mark.pulse.bg).toBe('rgb(233, 196, 124)');
+  expect(mark.dot.bg).toBe('rgb(169, 201, 142)');
   await page.evaluate(() => document.querySelector('.wc-ac-dwork')!.remove());
 
   await page.locator('.wc-start .wc-sm-item[data-key="profile"]').click();
