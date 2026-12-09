@@ -6,7 +6,7 @@
 //   not synced         ␠ (empty)     3 cells: no icon, the slot keeps its
 //                                    tooltip; hovered, a faint dashed circle
 //
-// - The ring is the part of the period left (`periodLeft`): full as the
+// - The ring is the part of the period left, in steps (`ringStep`): full as the
 //   period begins, it vanishes clockwise from 12 o'clock; the arc left runs
 //   from the current point clockwise up to 12 o'clock.
 // - Inside: by day a line-drawn sun like the bar's other icons, by night a
