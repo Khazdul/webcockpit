@@ -28,8 +28,11 @@
 //   it says so. The demo's "A kill and a level up" step shows two the same
 //   way (not on the phone).
 // - Main thread cost: a timer per scripted action, and a few static DOM
-//   writes per step for the caption (its fades and progress bar are CSS
-//   transitions). Nothing runs per frame.
+//   writes per step for the caption. Its fades are short CSS transitions;
+//   its progress bar runs through the whole demo, so it is a Web Animation
+//   handed to the quiet page's 20 Hz steps (`quietStep`, ADR 0205): on the
+//   browser's clock it kept Firefox under `layout.frame_rate` 0 painting
+//   flat out for the demo's whole length. No script runs per frame.
 
 import './demo.css';
 import { BURST_GAP_MS, type Face, type Notice, SAMPLE_BURST, type SampleWord, SAMPLE_KILLS, sampleNotice } from './balloons/feed';
@@ -40,6 +43,7 @@ import { DEMO_SCRIPTS, type DemoAction, type DemoPlan, WEATHER_USAGE, clockText,
 import type { WeatherHookDeps } from './hook';
 import { ALL_CATEGORIES, type Categories, type WeatherEvent, type WeatherState } from './protocol';
 import { weatherAvailable } from './support';
+import { quietStep } from '../core/quiet-page';
 
 /** What the demo needs of the running effects (the controller). */
 export interface DemoController {
@@ -353,6 +357,8 @@ export class Caption {
   private readonly fill: HTMLElement;
   private swap: ReturnType<typeof setTimeout> | null = null;
   private first = true;
+  /** The progress bar's run over the current step (stepped by the quiet page). */
+  private bar: Animation | null = null;
 
   constructor(
     root: HTMLElement,
@@ -409,16 +415,28 @@ export class Caption {
     if (this.first) {
       this.first = false;
       put();
-      this.fill.style.transform = `scaleX(${s.from})`;
     } else {
       this.body.setAttribute('data-fading', '');
       this.swap = setTimeout(put, FADE_MS);
     }
-    // The bar runs to the step's end on the compositor (no per-frame script).
-    requestAnimationFrame(() => {
-      this.fill.style.transition = `transform ${s.ms}ms linear`;
-      this.fill.style.transform = `scaleX(${s.to})`;
-    });
+    this.runBar(s.from, s.to, s.ms);
+  }
+
+  /**
+   * The bar from `from` to `to` over the step, linear, held at `to` after. A Web Animation handed to the quiet page
+   * (ADR 0205): paused in this task and moved on its 50 ms grid, so it never runs on the browser's clock (a CSS
+   * transition did, for the demo's whole length). The last step's run ended at this one's `from`: no jump.
+   */
+  private runBar(from: number, to: number, ms: number): void {
+    const f = this.fill;
+    this.bar?.cancel();
+    this.bar = null;
+    f.style.transform = `scaleX(${to})`;
+    if (typeof f.animate !== 'function') return;
+    const a = f.animate([{ transform: `scaleX(${from})` }, { transform: `scaleX(${to})` }], { duration: ms, easing: 'linear' });
+    // a cancel rejects `finished` (browsers mark it handled; happy-dom does not)
+    a.finished?.catch(() => {});
+    this.bar = quietStep(a);
   }
 
   /** The turn's count ("the day begins in 0:42"); shown from the first call on. */
@@ -432,6 +450,11 @@ export class Caption {
     if (this.swap) clearTimeout(this.swap);
     const el = this.el;
     el.removeAttribute('data-shown');
-    setTimeout(() => el.remove(), 400);
+    setTimeout(() => {
+      // a run still stepped (the demo stopped mid-step) leaves the quiet page's steps with the box
+      this.bar?.cancel();
+      this.bar = null;
+      el.remove();
+    }, 400);
   }
 }
