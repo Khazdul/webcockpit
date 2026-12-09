@@ -571,7 +571,7 @@ const PWL = !PW ? { head: '', line: '' } : {
 };
 
 const headline = ttOK
-  ? `<strong>As fast as tt++${anyAhead ? ', in places faster' : ''}${steadier ? ', and steadier in the slowest tenth' : ''}.${MUD.head}${PWL.head}</strong> That takes two things: Firefox with <a href="#instant">${INSTANT}</a> (one setting), and a laptop on its <a href="#power">performance power profile</a>. Without them, in Firefox as installed or in Chromium, it still answers quickly: the differences are a few milliseconds, a fraction of one screen picture, and small next to the time your connection to MUME takes (<a href="#own">see your own numbers</a>). Most players will not notice them.`
+  ? `<strong>As fast as tt++${anyAhead ? ', in places faster' : ''}${steadier ? ', and steadier in the slowest tenth' : ''}.${MUD.head}${PWL.head}</strong> That takes two things: Firefox with <a href="#instant">${INSTANT}</a> (one setting), and a laptop on its <a href="#power">performance power profile</a>. Without instant paint, in Firefox as installed or in Chromium, it still answers quickly: the typical differences are a few milliseconds, a fraction of one screen picture, and small next to the time your connection to MUME takes (<a href="#own">see your own numbers</a>). Most players will not notice them.`
   : `<strong>Close to tt++, but not level.${MUD.head}${PWL.head}</strong> Even at its best, in Firefox with <a href="#instant">${INSTANT}</a> on the performance power profile, ${PRODUCT} is behind tt++ in some of what we measured (below).`;
 const Cap = (t) => t.replace(/^((?:<[^>]+>)*)([a-z])/, (_, tags, ch) => tags + ch.toUpperCase());
 const sceneWords = { u: 'text the game sends by itself', c: 'the reply to your own command' };
@@ -648,9 +648,11 @@ function picWords([lo, hi]) {
   const a = w(lo), b = w(hi);
   if (!b) return null;
   if (!a) return `up to ${one(b).replace(/^about /, '')}`;
-  if (a === b) return one(a);
+  // r35 F3: a top under one whole picture that rounds to 'one' reads "nearly one" (so that it agrees with "a
+  // fraction of one screen picture" in About and the short answer).
+  if (a === b) return a === 'one' && hi < PIC_MS ? 'nearly one screen picture' : one(a);
   // r19 S1: a range whose top is just over the 'half' edge reads "nearly half".
-  const bb = b === 'half' && hi / PIC_MS < 0.5 ? 'nearly half' : b;
+  const bb = b === 'half' && hi / PIC_MS < 0.5 ? 'nearly half' : b === 'one' && hi < PIC_MS ? 'nearly one' : b;
   return frac(b) ? `${a} to ${bb} a screen picture` : `${a} to ${b} screen picture${b === 'one' ? '' : 's'}`;
 }
 const pics = (ref, range) => { const s = picWords(range); if (!s) throw new Error(`picWords: ${ref} is under a quarter of a picture: say nothing`); return span(`pics:${ref}`, s); };
@@ -905,7 +907,7 @@ ${figure(CHARTS[0], says1)}
 ${answer}
 
 <h2 id="do">What you can do</h2>
-<p>Nothing, if you like: ${PRODUCT} answers quickly in Firefox and in Chromium as they are. If you want every millisecond, for instance in fast PK on a fast connection, the performance power profile and Firefox&#8217;s ${INSTANT} below are what help.</p>
+<p>Nothing, if you like: ${PRODUCT} answers quickly in Firefox and in Chromium as they are. If you want every millisecond, for instance in fast PK on a fast connection, the two settings below help: the performance power profile and Firefox&#8217;s ${INSTANT}.</p>
 
 <h3 id="do-profile">On a laptop: the performance power profile</h3>
 <p>Set the laptop&#8217;s power profile to performance while you play. It helps every client, a browser most of all: on our laptop Firefox with ${INSTANT} showed text on its own ${gain('ffi.off.u')} ms sooner than on balanced, tt++ through MMapper ${gain('tt.mm.u')} ms. It draws a little more power (<a href="#power">the power profile</a>).</p>
@@ -1037,7 +1039,7 @@ for (const [id, name] of PAR) {
   const W = ['ffi', 'ff', 'cr'], gaps = [];
   for (const p of ['perf', 'bal']) for (const x of ['off', 'on']) for (const sc of SC) for (const a of W) for (const b of W) if (a < b) gaps.push([`${p}.${a}.${x}.${sc}|${p}.${b}.${x}.${sc}`, Math.abs(M(`${p}.${a}.${x}.${sc}`).median - M(`${p}.${b}.${x}.${sc}`).median)]);
   for (const a of W) for (const b of W) if (a < b) gaps.push([`${MOVE[a]}|${MOVE[b]}`, Math.max(...laterBy(MOVE[a], MOVE[b]).map(Math.abs), ...laterBy(MOVE[b], MOVE[a]).map(Math.abs))]);
-  for (const [k, d] of gaps) if (!(d < F('refresh'))) problems.push(`About says the browsers differ by a fraction of one screen picture, but ${k} differ by ${f1(d)} ms`);
+  for (const [k, d] of gaps) if (!(d < F('refresh'))) problems.push(`About says the browsers' typical figures differ by a fraction of one screen picture, but the typical ${k} differ by ${f1(d)} ms`);
 }
 // The Firefox row: as installed, on a still page, text on its own a few milliseconds before Chromium (ahead by the
 // rule, under a quarter of a picture, on both profiles); the reply to your own command and text while something moves
@@ -1051,6 +1053,12 @@ for (const p of ['perf', 'bal']) {
 assume('About: Firefox as installed is after Chromium for your command (performance)', 'perf.ff.off.c', 'perf.cr.off.c', ['behind']);
 assume('About: Firefox as installed is after Chromium in calm weather (performance)', 'perf.ff.on.u', 'perf.cr.on.u', ['behind']);
 if (!(Math.min(...laterBy(MOVE.ff, MOVE.cr)) > 0)) problems.push('About says Firefox as installed is after Chromium while things move: MOVE no longer says so');
+// How far after Chromium (r35 F1): every Firefox-as-installed-minus-Chromium gap of the row's claim (your command,
+// calm weather for both scenes, on both profiles) and while things move (MOVE), in screen pictures.
+const ffAfterCrGaps = [...['perf', 'bal'].flatMap((p) => ['off.c', 'on.u', 'on.c'].map((k) => M(`${p}.ff.${k}`).median - M(`${p}.cr.${k}`).median)), ...laterBy(MOVE.ff, MOVE.cr)];
+const ffAfterCr = picWords(lohi(ffAfterCrGaps));
+if (!ffAfterCr) problems.push('About: Firefox as installed after Chromium: under a quarter of a picture, rewrite');
+if (!(Math.max(...ffAfterCrGaps) < PIC_MS)) problems.push(`About: Firefox as installed after Chromium by ${f1(Math.max(...ffAfterCrGaps))} ms, a picture or more: rewrite`);
 // "If you want every millisecond ... use Firefox with instant paint": it is ahead of Chromium and of Firefox as
 // installed for the reply to your own command, and no later than either for text on its own (performance).
 for (const w of ['ff', 'cr']) {
@@ -1061,9 +1069,11 @@ for (const w of ['ff', 'cr']) {
 // perf.* only; on balanced instant paint is further behind, which is why the sentence names the mode.
 if (!PAR.every(([id]) => SC.some((sc) => Math.abs(M(`bal.ffi.off.${sc}`).median - M(`bal.${id}.mm.${sc}`).median) > Math.abs(M(`perf.ffi.off.${sc}`).median - M(`perf.${id}.mm.${sc}`).median)))) problems.push('About names the performance mode for "on a par", but balanced is no further from tt++ and Mudlet: the condition may go');
 const KV = (key, text) => `  ${key.padEnd(16)}${text}`;
+// The connection clause ("small next to the time your connection to MUME takes") is the owner's judgment, not a
+// checked claim (no RTT series; r35 F5).
 const ABOUT = `RESPONSE TIME
 ${PRODUCT} answers quickly in both Firefox and Chromium: the differences we measured are a few milliseconds, a fraction of one screen picture, and small next to the time your connection to MUME takes. Most players will not notice them. If you want every millisecond, for instance in fast PK on a fast connection, use Firefox with instant paint and set the computer's power mode to performance: it is then on a par with tt++ and Mudlet.
-${KV('Firefox', `As installed, Firefox shows text the game sends by itself on a still page a few milliseconds before Chromium; the reply to your own command, and text while something on the page moves, come up to a few milliseconds after it. Instant paint makes Firefox show each new picture as soon as it is ready instead of waiting for the screen's next refresh: type about:config in the address bar, accept the warning, search for layout.frame_rate and set it to 0, then restart Firefox. It applies to every site in that Firefox; set it back to -1 to undo.`)}
+${KV('Firefox', `As installed, Firefox shows text the game sends by itself on a still page a few milliseconds before Chromium; the reply to your own command, and text while something on the page moves, come ${ffAfterCr} after Chromium. Instant paint makes Firefox show each new picture as soon as it is ready instead of waiting for the screen's next refresh: type about:config in the address bar, accept the warning, search for layout.frame_rate and set it to 0, then restart Firefox. It applies to every site in that Firefox; set it back to -1 to undo.`)}
 ${KV('Chromium', `Chromium answers quickly as it is; we know no setting for it that we can recommend. The performance power mode helps here too.`)}
 The report has every figure and how we measured: latency.html
 `;

@@ -93,7 +93,7 @@ describe('aboutSections', () => {
     // Firefox: as installed against Chromium in both directions; what instant paint does, how to set it, restart,
     // every site, undo.
     expect(rows.Firefox).toMatch(/on a still page a few milliseconds before Chromium/);
-    expect(rows.Firefox).toMatch(/your own command.*after it/);
+    expect(rows.Firefox).toMatch(/your own command.*screen picture after Chromium/);
     expect(rows.Firefox).toMatch(/as soon as it is ready/);
     expect(rows.Firefox).toMatch(/about:config .*accept the warning.*layout\.frame_rate and set it to 0, then restart Firefox/);
     expect(rows.Firefox).toMatch(/every site in that Firefox/);
