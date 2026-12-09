@@ -102,12 +102,15 @@ function watch(a: Animation, ms: number): { moves: number; advanced: number } {
 }
 
 describe('the CSS loops (quiet page)', () => {
-  it('STEPPED names the import bar, its reduced-motion pulse, the account mark and the key-capture dot', () => {
+  it('STEPPED names the import bar, its reduced-motion pulse and the key-capture dot', () => {
     const el = document.createElement('i');
-    for (const n of ['wc-imp-run', 'wc-imp-pulse', 'wc-so-breathe', 'wc-pe-pulse']) {
+    for (const n of ['wc-imp-run', 'wc-imp-pulse', 'wc-pe-pulse']) {
       expect(ENDLESS.has(n)).toBe(true);
       expect(STEPPED(el, 'animation', n)).toBe(true);
     }
+    // the account mark is a still dot since 2026-12-09 (ADR 0203's addendum): its old loop is not listed
+    expect([...ENDLESS].sort()).toEqual(['wc-imp-pulse', 'wc-imp-run', 'wc-pe-pulse']);
+    expect(STEPPED(el, 'animation', 'wc-so-breathe')).toBe(false);
     expect(STEPPED(el, 'animation', 'wc-poster-breathe')).toBe(false);
     expect(STEPPED(el, 'animation', 'wc-look-fade')).toBe(false);
   });
@@ -137,7 +140,7 @@ describe('the CSS loops (quiet page)', () => {
     });
   }
 
-  it('the account mark: a `::before` animation (only `getAnimations({ subtree })` has it) is taken from its element', () => {
+  it('a `::before` loop (only `getAnimations({ subtree })` has it; the account mark was one until stage 101) is taken from its element', () => {
     page = startQuietPage(window);
     const mark = document.createElement('span');
     mark.className = 'wc-so-mark is-pulse';
@@ -145,16 +148,16 @@ describe('the CSS loops (quiet page)', () => {
     const own = document.createElement('i');
     const a = own.animate([{ opacity: 1 }, { opacity: 0.4 }], { duration: 2400, iterations: Infinity });
     a.finished.catch(() => {});
-    Object.defineProperty(a, 'animationName', { value: 'wc-so-breathe' });
+    Object.defineProperty(a, 'animationName', { value: 'wc-pe-pulse' });
     // the pseudo-element's animation: its effect's target is the mark; the element's own list leaves it out
     (a.effect as KeyframeEffect).target = mark;
     const child = document.createElement('i');
     mark.append(child);
     const other = child.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 2400, iterations: Infinity });
-    Object.defineProperty(other, 'animationName', { value: 'wc-so-breathe' });
+    Object.defineProperty(other, 'animationName', { value: 'wc-pe-pulse' });
     other.finished.catch(() => {});
     mark.getAnimations = ((o?: GetAnimationsOptions) => (o?.subtree ? [a, other] : [])) as typeof mark.getAnimations;
-    mark.dispatchEvent(Object.assign(new Event('animationstart', { bubbles: true }), { animationName: 'wc-so-breathe', pseudoElement: '::before' }));
+    mark.dispatchEvent(Object.assign(new Event('animationstart', { bubbles: true }), { animationName: 'wc-pe-pulse', pseudoElement: '::before' }));
     run(1);
     expect(page.stepped()).toBe(1);
     expect(a.playState).toBe('paused');

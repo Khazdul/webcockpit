@@ -159,3 +159,28 @@ change: at most 20.
 - **A second quiet page in a realm.** The poster's page is the first
   local one (`global: false`). A later caller that needs a local page
   must use the same option, or it would take over `quietStep`.
+
+## Addendum, 2026-12-09: the account mark still (stage 101, M66)
+
+- **The owner's word** (2026-12-09, "Bygg förslaget" to the additions'
+  proposal 4): the account "working" mark (`.wc-so-mark.is-pulse`: the
+  Log out dialog's first phase, the Account page's sync section while
+  syncing, the start menu's owner row) is a **still dot**, in every
+  browser and every motion setting. This supersedes its entry in
+  decision 1 above: `wc-so-breathe` is gone from `ENDLESS` and from
+  `start.css`; the import bar's run and pulse and the key-capture dot
+  stay stepped.
+- **Why.** Stepped, each of its 20 steps a second was still one whole
+  Firefox frame, so its cost was the page's, not the dot's: +1.7 W under
+  the Log out dialog after ADR 0206, +2.6 W on the owner row (the menu's
+  own blurred glass) under `layout.frame_rate` 0 (M65). Fewer steps
+  would only shrink it; a still dot removes it. A sync is short.
+- **The look.** The dot is what reduced motion showed: 7 px, gold
+  (`--lk-gold`, full opacity). It is told from the synced dot by colour
+  (green `--lk-ok` at 0.85), as before; offline stays the dim ring. The
+  class name `is-pulse` and the `MARK` map's `pulse` are kept (a rename
+  would touch the bench tools and e2e for nothing). The reduced-motion
+  rule for it is gone (nothing to stop).
+- **The mechanism stays.** The quiet page still takes a `::before`
+  loop from its element (`animsOf`); none of the stepped loops uses one
+  today. Measured in M66 (the stage file).

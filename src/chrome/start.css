@@ -543,9 +543,14 @@ html.wc-phone .wc-start[data-lk-from="tall"]:not(.is-large, [data-lk-box="tall"]
   opacity: 0.85;
 }
 
+/*
+ * Syncing / working: a still gold dot, told from the synced one by its colour (gold, full opacity; synced is the
+ * green --lk-ok at 0.85). It breathed (2.4 s, stepped at 20 Hz since ADR 0203) until stage 101: each step cost a
+ * whole Firefox frame, +1.7 W under a dialog and +2.6 W on the start menu's owner row under `layout.frame_rate` 0
+ * (M65); still since the owner's word of 2026-12-09 (ADR 0203's addendum, M66).
+ */
 .wc-so-mark.is-pulse::before {
   background: var(--lk-gold);
-  animation: wc-so-breathe 2.4s ease-in-out infinite;
 }
 
 .wc-so-mark.is-ring::before {
@@ -567,16 +572,6 @@ html.wc-phone .wc-start[data-lk-from="tall"]:not(.is-large, [data-lk-box="tall"]
   color: var(--lk-dim);
   opacity: 0.75;
   transition: color 0.45s, opacity 0.45s;
-}
-
-@keyframes wc-so-breathe {
-  0%,
-  100% {
-    opacity: 0.35;
-  }
-  50% {
-    opacity: 1;
-  }
 }
 
 .wc-so-text {
@@ -901,10 +896,6 @@ html.wc-phone .wc-alm-v {
   .wc-so-chev,
   .wc-sm-owner::after {
     transition: none;
-  }
-
-  .wc-so-mark.is-pulse::before {
-    animation: none;
   }
 
   /* The phone around a tall box: the wordmark and the almanac go and come at once, as the boxes' fades start. */

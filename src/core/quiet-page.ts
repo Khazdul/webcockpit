@@ -80,8 +80,8 @@
 //   going), the infinite ones left paused; shown again the steps go on from
 //   the next one (no jump).
 // - Reduced motion: the pulse and the fills do not change with it (their
-//   CSS has no reduced-motion rule), so neither do the steps; the account
-//   mark, the key-capture dot and the poster's ring stop under it (no
+//   CSS has no reduced-motion rule), so neither do the steps; the
+//   key-capture dot and the poster's ring stop under it (no
 //   animation, nothing taken); the import bar becomes a slow pulse
 //   (`wc-imp-pulse`, stepped too); the
 //   Statistics slide-ins do not run under it, so nothing is handed over.
@@ -100,10 +100,11 @@ export type StepPick = (target: Element, kind: 'animation' | 'transition', name:
 
 /**
  * The endless CSS loops stepped since ADR 0203 (stage 101): the import bar's run (and its reduced-motion pulse),
- * import.css; the account dialogs' "working" mark (a `::before`), start.css; the key-capture dot, editor/profile.css.
- * (The replay poster's ring is stepped by the poster's own quiet page, src/replay/poster.ts, `POSTER_PICK`.)
+ * import.css; the key-capture dot, editor/profile.css. (The replay poster's ring is stepped by the poster's own quiet
+ * page, src/replay/poster.ts, `POSTER_PICK`. The account "working" mark's `wc-so-breathe` was here until it became a
+ * still dot, the owner's word of 2026-12-09, ADR 0203's addendum.)
  */
-export const ENDLESS = new Set(['wc-imp-run', 'wc-imp-pulse', 'wc-so-breathe', 'wc-pe-pulse']);
+export const ENDLESS = new Set(['wc-imp-run', 'wc-imp-pulse', 'wc-pe-pulse']);
 
 /** The animations stepped: the timers' pulse, the group pane's fills, and the endless loops (`ENDLESS`). */
 export const STEPPED: StepPick = (target, kind, name) =>
@@ -138,8 +139,8 @@ interface Opts {
 }
 
 /**
- * An element's own animations, its `::before` / `::after` ones included (the account mark's pulse runs on a
- * `::before`, ADR 0203: `getAnimations()` alone leaves a pseudo-element's out; its start event names the element).
+ * An element's own animations, its `::before` / `::after` ones included (ADR 0203: `getAnimations()` alone leaves a
+ * pseudo-element's out; its start event names the element; the account mark's pulse was one until stage 101).
  */
 function animsOf(el: Element): Animation[] {
   return el.getAnimations({ subtree: true }).filter((a) => (a.effect as KeyframeEffect | null)?.target === el);
