@@ -114,4 +114,36 @@ the weather's designed cost, not the demo's.
 
 ## Measured
 
-See the end of this file (filled after the runs).
+`demos-101.mjs` (system Firefox 161 over Marionette, fresh profile, with
+`layout.frame_rate` 0 "sys0" and default "sys"; Chromium 158 through
+Playwright; headed on workspace 9; the cockpit against a loopback MUME
+whose login GMCP comes from `tests/fixtures/gmcp-demo.log`), driven by
+`run-m64.sh`, reduced by `reduce-m64.mjs`. Package W from RAPL and the
+browser's CPU over each scene's own length from the command; "nocap" is
+the same demo with its caption box `display: none` (the same weather,
+pins, events and pace); "wx" is the weather set by GMCP, no demo, 30 s
+after 10 s.
+
+**Before the fix** (`main` + the bench, `s101/dist-dm101`; 2026-12-09
+10:01–11:05, one run each; `s101/demos/pre-A-r1.txt`, `pre-A-r2.txt`
+(the whole demo's nocap again: the first runs typed `#weather demo all`,
+a usage error, and are dropped), `s101/demos-pre-reduced.txt`): see ADR
+0205's table. Under `frame_rate` 0 every scene drew 53–57 W against
+9–14.5 W without the caption: **the caption's bar adds 38–48 W and about
+two cores, in every scene**. Default Firefox +1.0–1.4 W, Chromium
++0.8–1.7 W. Without the caption each scene costs about its weather by
+GMCP (heavy rain 7.6, snow 11.6, a clear night 5.5 W under `frame_rate`
+0).
+
+So the answer to the owner: the demo does draw the weather with the
+stages' improvements; what made the laptop warm was the caption's
+progress bar, not the weather. The whole demo without it is still the
+costliest weathers back to back (12.5 W under `frame_rate` 0, 11.8 W in
+default Firefox, 6.6 W in Chromium): that is the weather's design.
+
+**M64** (the fix against main, ABBA, `s101/m64-reduced.txt`): `frame_rate`
+0 rain 54.7 → 13.5 W, sunrise 54.0 → 15.2 W, the whole demo 52.5 → 18.6
+W; default Firefox and Chromium unchanged within one run's noise. See ADR
+0205. What remains above the weather under `frame_rate` 0 (3.5–6 W) is
+the cost of the quiet page's 20 Hz steps, which the account-mark session
+is looking into.
