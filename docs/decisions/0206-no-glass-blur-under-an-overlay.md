@@ -1,8 +1,9 @@
 # 0206 — No glass blur under an overlay
 
-- Status: Proposed (2026-12-09), stage 101, the owner's addition of
-  2026-12-09 (the account "working" mark). Measured by M65 (two bench
-  builds that differ only by this change); not reviewed, not merged.
+- Status: Accepted (2026-12-09, reviewed r37:
+  `notes/research/latency/review/r37-account-mark-m65.md`), stage 101, the
+  owner's addition of 2026-12-09 (the account "working" mark). Measured by
+  M65 (two bench builds that differ only by this change); not merged.
 - Context: ADR 0203 stepped the account mark (`wc-so-breathe`) at 20 Hz.
   M61 still measured it at +6.4 W over the start page under
   `layout.frame_rate` 0 (review r31 F6), on markup put on the start page,
@@ -57,11 +58,7 @@ only Log out, because any moving thing in a dialog pays the same cost. The
 rule names every descendant because the blur comes from several rules and
 tokens (`.wc-lk-win`, `--lk-glass-blur`).
 
-**The look.** Under the veil the blur does not show: screenshots of the
-Log out dialog over the Account page with the blur and without it are the
-same pixel for pixel (Playwright's Firefox, 3456 × 1946 device px,
-`m65-diag/shot-{blur,noblur}.png`). When the dialog goes the blur is back
-at once.
+**The look.** Under the veil the change is at most 3/255 settled and 7/255 at the first frame of the veil's fade (Playwright's Chromium, review r37; its top-frame control differs by 168/255). Playwright's Firefox screenshots do not show the blur (control 2/255), so they prove nothing here. When the dialog goes the blur is back at once.
 
 ## What this does not fix
 
@@ -102,7 +99,8 @@ at once.
   more devices (and glass buttons) run by run (main's filters under the
   veil 7 → 15). Both arms had the same number of runs in the same ABBA
   order, so the comparison holds; the absolute figures drift a little.
-  This change's two `frame_rate` 0 dialog runs spread 4.35–5.57 W,
-  unexplained. Not reviewed (no method review before the series: time).
+  Also: a foreign Chromium (the owner's) ran through the series; B's 4.35/5.57 W runs had the same page CPU (21 %), so the spread is outside the page; two no-mark runs painted (20/s, 13/s), unexplained. The CPU figure (31 → 21 %) is the robust one. No method
+  review before the series (time); reviewed after it (r37).
+- M65's main `frame_rate` 0 dialog runs had 13–14 backdrop filters under the veil, not 7 (the fake server's sessions). The −1.24 W is for that page; for one device the diagnostic's −1.6 W (`diag5`, Playwright's Firefox) is the closer figure, with no series behind it.
 - A dialog opens with one more restyle of the page under it (the filters
   go), and closes with one (they come back).

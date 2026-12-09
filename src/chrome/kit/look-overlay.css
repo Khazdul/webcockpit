@@ -24,7 +24,7 @@
  * every frame, whatever changed: under a dialog with a moving mark (the
  * account's "working" mark, 20 steps a second) the page's blurred window
  * and buttons were most of each step's cost. Under the veil the blur
- * does not show (the screenshots are the same pixel for pixel). Every
+ * does not show (at most 3/255, review r37). Every
  * descendant: the glass's blur comes from several rules and tokens. */
 .wc-stack > .wc-frame[hidden][data-under] * {
   -webkit-backdrop-filter: none;
