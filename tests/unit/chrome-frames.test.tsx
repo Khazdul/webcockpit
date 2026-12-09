@@ -50,7 +50,7 @@ describe('About text', () => {
   const secs = aboutSections(ABOUT_TEXT);
   const kv = (id: string): string[] =>
     secs.find((x) => x.id === id)!.blocks.flatMap((b) => ('kv' in b ? b.kv.map(([k]) => k) : []));
-  const texts = secs.flatMap((x) => [x.title, ...x.blocks.flatMap((b) => ('p' in b ? [b.p] : 'kv' in b ? b.kv.flat() : [b.figure.alt]))]);
+  const texts = secs.flatMap((x) => [x.title, ...x.blocks.flatMap((b) => ('p' in b ? [b.p] : b.kv.flat()))]);
 
   it('parses ABOUT_TEXT into the eleven sections of the rail, in order', () => {
     expect(secs.map((x) => x.id)).toEqual(ABOUT_NAV.map((n) => n.id));

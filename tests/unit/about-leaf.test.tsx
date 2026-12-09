@@ -68,18 +68,11 @@ describe('aboutSections', () => {
     const s = aboutSections('Intro.\n\nNEW PART\nText.\n  Key  Value\n  Other key  Its value');
     expect(s.map((x) => x.id)).toEqual(['intro', 'new-part']);
     expect(s[1]!.blocks).toEqual([{ p: 'Text.' }, { kv: [['Key', 'Value'], ['Other key', 'Its value']] }]);
-    // A picture of the site's own (stage 97): its file, its size and its words for those who cannot see it.
-    expect(aboutSections('PART\n[figure latency/chart-about.svg 440x600] A chart, fastest first.\nAfter.')[0]!.blocks).toEqual([
-      { figure: { src: 'latency/chart-about.svg', w: 440, h: 600, alt: 'A chart, fastest first.' } },
-      { p: 'After.' },
-    ]);
-    // Only an SVG with a size is a picture; anything else stays a paragraph.
-    expect(aboutSections('PART\n[figure latency/chart.png 1x1] Alt.')[0]!.blocks).toEqual([{ p: '[figure latency/chart.png 1x1] Alt.' }]);
   });
 
   it('Response time is a few sentences and two rows, Firefox and Chromium, without a chart or a platform (stage 100)', () => {
     const speed = secs.find((s) => s.id === 'speed')!.blocks;
-    expect(speed.map((b) => ('figure' in b ? 'figure' : 'p' in b ? 'p' : 'kv'))).toEqual(['p', 'kv', 'p']);
+    expect(speed.map((b) => ('p' in b ? 'p' : 'kv'))).toEqual(['p', 'kv', 'p']);
     const paras = speed.flatMap((b) => ('p' in b ? [b.p] : []));
     const rows = Object.fromEntries(speed.flatMap((b) => ('kv' in b ? b.kv : [])));
     const all = [...paras, ...Object.values(rows)].join(' ');
@@ -326,7 +319,7 @@ describe('About: the leaf', () => {
       '?safe',
     ]);
     // No picture in About since stage 99 (Response time's small chart went; the report has the chart).
-    expect(document.querySelectorAll('.wc-about-leaf .wc-about-fig')).toHaveLength(0);
+    expect(document.querySelectorAll('.wc-about-leaf figure')).toHaveLength(0);
     expect(q('.wc-about-colophon .wc-lk-seal')).not.toBeNull();
     // No commit: the version alone.
     render(null, document.body);

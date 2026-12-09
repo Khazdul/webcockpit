@@ -202,7 +202,7 @@ test('links open in a new tab; the licence and the third-party notices are serve
   }
   await expect(lookBox(page).locator('[data-sec="speed"] .wc-about-cmd')).toHaveText(['about:config', 'layout.frame_rate', '0', '-1']);
   // Response time is a few sentences without a chart (stage 99); the report opens with its main chart.
-  await expect(lookBox(page).locator('[data-sec="speed"] .wc-about-fig')).toHaveCount(0);
+  await expect(lookBox(page).locator('[data-sec="speed"] figure')).toHaveCount(0);
   expect(reportHtml.indexOf('<figure id="chart-1">')).toBe(reportHtml.indexOf('<figure'));
   expect(reportHtml.indexOf('<figure id="chart-1">')).toBeLessThan(reportHtml.indexOf('<section class="answer"'));
   // The notices link is the last line of Licence.

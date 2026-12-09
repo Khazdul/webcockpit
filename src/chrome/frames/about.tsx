@@ -20,9 +20,7 @@
 // stage 99, has no chart; since stage 100 it is a few sentences and two
 // key/value rows, Firefox and Chromium, with no platform named; since
 // stage 101 its opening is the owner's calmer wording (both browsers answer
-// quickly; instant paint and the performance mode for every millisecond). A
-// `[figure <file> <w>x<h>] <alt>` line is a picture of the site's own
-// (Response time's small chart, stages 97-98).
+// quickly; instant paint and the performance mode for every millisecond).
 // The text was cut down for newcomers on 2026-11-08 (ADR
 // 0132 addendum): Getting started is about starting MUME. Reviewed on 2026-11-19
 // against 0.21.0 (accounts, share links, the Community). The intro links
@@ -148,8 +146,8 @@ Source code: github.com/Khazdul/webcockpit. Licence text: LICENSE.txt. Third-par
 
 // ------------------------------------------------------------ the text as structure
 
-/** A block of a section: a paragraph, a run of key/value rows, or a picture of the site's own (`src` under the base; its size). */
-export type AboutBlock = { p: string } | { kv: [key: string, text: string][] } | { figure: { src: string; alt: string; w: number; h: number } };
+/** A block of a section: a paragraph or a run of key/value rows. */
+export type AboutBlock = { p: string } | { kv: [key: string, text: string][] };
 
 export interface AboutSection {
   /** Stable id (the rail's table below; else from the heading). */
@@ -176,7 +174,6 @@ export const ABOUT_NAV: LeafNav = [
 
 const HEADING = /^[A-Z][A-Z —-]+$/;
 const KV = /^ {2}(\S+(?: \S+)*?) {2,}(.*)$/;
-const FIGURE = /^\[figure ([\w./-]+\.svg) (\d+)x(\d+)\] (.+)$/;
 
 /** A leaf's contents rail: each section's id, label and letter, found by how its heading starts. */
 export type LeafNav = readonly { id: string; head: string; nav: string; letter: string }[];
@@ -194,11 +191,6 @@ export function aboutSections(text: string, nav: LeafNav = ABOUT_NAV): AboutSect
       continue;
     }
     const s = out[out.length - 1]!;
-    const f = FIGURE.exec(raw);
-    if (f) {
-      s.blocks.push({ figure: { src: f[1]!, w: Number(f[2]), h: Number(f[3]), alt: f[4]! } });
-      continue;
-    }
     const m = raw.startsWith('  ') ? KV.exec(raw) : null;
     if (m) {
       const last = s.blocks[s.blocks.length - 1];
@@ -322,11 +314,7 @@ function Blocks(p: { blocks: AboutBlock[] }): VNode {
   return (
     <>
       {p.blocks.map((b, i) =>
-        'figure' in b ? (
-          <figure key={i} class="wc-about-fig">
-            <img src={`${siteBase()}${b.figure.src}`} alt={b.figure.alt} width={b.figure.w} height={b.figure.h} loading="lazy" decoding="async" />
-          </figure>
-        ) : 'p' in b ? (
+        'p' in b ? (
           <p key={i} class="wc-about-p">
             <Linked text={b.p} />
           </p>
