@@ -43,9 +43,28 @@
 #   SMOKE=1 notes/research/latency/series-102-release.sh    every cell once per build, 8 sends, headed: checks only
 #   BLOCKS="6 7 8 9 10" ...                                 only these blocks of the plan (after a STOP)
 # Reduce: node notes/research/latency/reduce-102.mjs  (run by this script at the end -> s102/series-102-reduced.txt)
+#
+# W102_SERIES=m68 (M68, 2026-12-10, the follow-up to cell D's "s3 - main" hint): cell D only, today's main against
+#   feat  feat/102-page-path-gecko-only = main + the weather's page path in Gecko only (ADR 0195's addendum of
+#         stage 102): Chromium draws on the placeholders always, the page's pair hidden from the start.
+# six runs a side. Its own stage dir (~/.cache/webcockpit-latency/s102b, or $S102; the two defaults files copied
+# from s102), its own block names (w102b-NN-<build>), plan and log (s102b/series-m68.*), so M67's files stay as
+# they are. Seven blocks, ABBA by build three times over (the single runs at the ends are the halves of an A block):
+#   main | feat feat | main main | feat feat | main main | feat feat | main
+# so both builds' runs have the same mean position in the series. Everything else (the cell, the preconditions,
+# the guard, the verifies, DRY, SMOKE, BLOCKS) is the release series'. dist-feat may be built from an earlier
+# commit of the branch as long as nothing that ships differs (tool and doc commits after the build are fine).
+#   W102_SERIES=m68 DRY=1 notes/research/latency/series-102-release.sh
+#   W102_SERIES=m68 notes/research/latency/series-102-release.sh     (-> s102b/series-m68-reduced.txt)
 cd "$(dirname "$0")/../../.." || exit 1
 SELF=notes/research/latency/series-102-release.sh
-S=${S102:-$HOME/.cache/webcockpit-latency/s102}
+SERIES=${W102_SERIES:-release}
+FEAT_BRANCH=feat/102-page-path-gecko-only
+case $SERIES in
+  release) S=${S102:-$HOME/.cache/webcockpit-latency/s102} TAG=102 PREFIX=w102 BUILDS="rel main s3";;
+  m68) S=${S102:-$HOME/.cache/webcockpit-latency/s102b} TAG=m68 PREFIX=w102b BUILDS="main feat";;
+  *) echo "unknown W102_SERIES $SERIES (release, m68)" >&2; exit 1;;
+esac
 N=${N:-200}
 NC=${NC:-80}
 REL_COMMIT=8a1eeec5   # v0.31.6
@@ -61,6 +80,7 @@ if [ -n "$W102_BLOCK" ]; then
     rel) series_init "$W102_BLOCK" "$S/dist-rel";;
     main) series_init "$W102_BLOCK" "$S/dist-main" v13;;
     s3) series_init "$W102_BLOCK" "$S/dist-s3" v13;;
+    feat) series_init "$W102_BLOCK" "$S/dist-feat" v13;;
     *) echo "unknown build $build" >&2; exit 1;;
   esac
   WANT_PROFILE=balanced
@@ -108,7 +128,7 @@ if [ -n "$W102_BLOCK" ]; then
       rel) both '"phAll":0' || echo "# INVALID: weather placeholders in the page: not the v0.31.6 build" >> "$OUT";;
       *) case " $* " in *" WC_WEATHER=off "*) ;; *) both '"phAll":2' || echo "# INVALID: no weather placeholders: not a build with the page path" >> "$OUT";; esac;;
     esac
-    [ "$build" != s3 ] || both '"wx":{"page":0,"ph":2,' || echo "# INVALID: s3 in Chromium is not on the placeholders at both verifies" >> "$OUT"
+    case $build in s3|feat) both '"wx":{"page":0,"ph":2,' || echo "# INVALID: $build in Chromium is not on the placeholders at both verifies" >> "$OUT";; esac
     case $label in *" C."*) [ "$C_PULSE" = 0 ] || both '"pulsing":[1-9]' || echo "# INVALID: no timer pulsing at both verifies (cell C)" >> "$OUT";; esac
     bad=$(bad_state); [ -z "$bad" ] || stop "$bad, after $label"
   }
@@ -134,22 +154,24 @@ if [ -n "$W102_BLOCK" ]; then
 fi
 
 # ----------------------------------------------------------------- the series
-PLANF=$S/series-102.plan
-LOG=$S/series-102.log
+PLANF=$S/series-$TAG.plan
+LOG=$S/series-$TAG.log
 HYPR=notes/research/balloons/pacing/glass/hypr-idle.sh
 mkdir -p "$S"
 # block specs in order: build:cells
 SPECS=("rel:A B C" "main:A B C D" "s3:D D" "main:A B D" "rel:A B D" "rel:A B D" "main:A B D" "s3:D D" "main:A B C D" "rel:A B C")
+[ "$SERIES" != m68 ] || SPECS=("main:D" "feat:D D" "main:D D" "feat:D D" "main:D D" "feat:D D" "main:D")
 # One line a block: name, build, the runs in their order as cell:round.
 shuffled() { printf '%s\n' $1 | shuf | awk '{ n[$1]++; printf "%s%s:%d", sep, $1, n[$1]; sep = " " } END { print "" }'; }
 if [ -n "$SMOKE" ]; then
-  PLANF=$S/series-102-smoke.plan LOG=$S/series-102-smoke.log N=${SMOKE_N:-8} NC=${SMOKE_N:-8}
-  printf '%s\t%s\t%s\n' w102smoke-rel rel "A:1 B:1 C:1 D:1" w102smoke-main main "A:1 B:1 C:1 D:1" w102smoke-s3 s3 "D:1" > "$PLANF"
+  PLANF=$S/series-$TAG-smoke.plan LOG=$S/series-$TAG-smoke.log N=${SMOKE_N:-8} NC=${SMOKE_N:-8}
+  if [ "$SERIES" = m68 ]; then printf '%s\t%s\t%s\n' ${PREFIX}smoke-main main "D:1" ${PREFIX}smoke-feat feat "D:1" > "$PLANF"
+  else printf '%s\t%s\t%s\n' w102smoke-rel rel "A:1 B:1 C:1 D:1" w102smoke-main main "A:1 B:1 C:1 D:1" w102smoke-s3 s3 "D:1" > "$PLANF"; fi
 elif [ ! -s "$PLANF" ] || [ -n "$REPLAN" ]; then
   i=0
   for spec in "${SPECS[@]}"; do
     i=$((i + 1)); b=${spec%%:*}
-    printf '%s\t%s\t%s\n' "$(printf 'w102-%02d-%s' $i "$b")" "$b" "$(shuffled "${spec#*:}")"
+    printf '%s\t%s\t%s\n' "$(printf '%s-%02d-%s' $PREFIX $i "$b")" "$b" "$(shuffled "${spec#*:}")"
   done > "$PLANF"
 fi
 mapfile -t PLAN_LINES < "$PLANF"
@@ -168,15 +190,28 @@ unfit() {
 }
 # The builds: there, and what the plan says they are.
 builds_ok() {
-  local ok=0 b
-  for b in rel main s3; do
+  local ok=0 b built
+  for b in $BUILDS; do
     [ -f "$S/dist-$b/index.html" ] && [ -s "$S/dist-$b.commit" ] || { echo "no $S/dist-$b or its .commit"; ok=1; }
   done
   [ $ok -eq 0 ] || return 1
-  grep -q "^v0.31.6 $REL_COMMIT " "$S/dist-rel.commit" || { echo "dist-rel.commit does not say v0.31.6 $REL_COMMIT"; ok=1; }
-  grep -q "^main $(git rev-parse --short=8 main) " "$S/dist-main.commit" || { echo "dist-main.commit is not main ($(git rev-parse --short=8 main)): rebuild"; ok=1; }
-  grep -q "^trial/102-s3 $(git rev-parse --short=8 trial/102-s3) " "$S/dist-s3.commit" || { echo "dist-s3.commit is not trial/102-s3 ($(git rev-parse --short=8 trial/102-s3)): rebuild"; ok=1; }
-  [ "$(git diff --name-only main trial/102-s3)" = src/weather/worker/engine.ts ] || { echo "trial/102-s3 is not main + the one change in engine.ts (main moved? rebase the trial)"; ok=1; }
+  for b in $BUILDS; do
+    case $b in
+      rel) grep -q "^v0.31.6 $REL_COMMIT " "$S/dist-rel.commit" || { echo "dist-rel.commit does not say v0.31.6 $REL_COMMIT"; ok=1; };;
+      main) grep -q "^main $(git rev-parse --short=8 main) " "$S/dist-main.commit" || { echo "dist-main.commit is not main ($(git rev-parse --short=8 main)): rebuild"; ok=1; };;
+      s3)
+        grep -q "^trial/102-s3 $(git rev-parse --short=8 trial/102-s3) " "$S/dist-s3.commit" || { echo "dist-s3.commit is not trial/102-s3 ($(git rev-parse --short=8 trial/102-s3)): rebuild"; ok=1; }
+        [ "$(git diff --name-only main trial/102-s3)" = src/weather/worker/engine.ts ] || { echo "trial/102-s3 is not main + the one change in engine.ts (main moved? rebase the trial)"; ok=1; };;
+      feat)
+        # The branch on top of today's main; the build from it or from an earlier commit of it with the same shipped files.
+        built=$(awk -v r="$FEAT_BRANCH" '$1 == r { print $2 }' "$S/dist-feat.commit")
+        [ -n "$built" ] || { echo "dist-feat.commit does not say $FEAT_BRANCH"; ok=1; continue; }
+        [ "$(git merge-base main "$FEAT_BRANCH")" = "$(git rev-parse main)" ] || { echo "$FEAT_BRANCH is not on top of main (main moved? rebase)"; ok=1; }
+        git merge-base --is-ancestor "$built" "$FEAT_BRANCH" 2> /dev/null || { echo "dist-feat's commit $built is not on $FEAT_BRANCH: rebuild"; ok=1; continue; }
+        git diff --quiet "$built" "$FEAT_BRANCH" -- src public index.html package.json package-lock.json vite.config.ts tsconfig.json || { echo "$FEAT_BRANCH changed what ships since dist-feat ($built): rebuild"; ok=1; }
+        git diff --quiet main "$built" -- src/weather && { echo "dist-feat's commit $built has main's src/weather: not the change"; ok=1; };;
+    esac
+  done
   return $ok
 }
 
@@ -203,7 +238,7 @@ u=$(unfit); [ -z "$u" ] || { echo "ABORT: $u" >&2; exit 1; }
 echo "stage 102${SMOKE:+ smoke} $(date -Is) pid $$" > "$S/MEASURING"
 trap 'rm -f "$S/MEASURING"' EXIT
 trap 'exit 130' INT; trap 'exit 143' TERM
-echo "# $(date -Is) stage 102${SMOKE:+ SMOKE} start  $(state)  $(firefox --version) / $(chromium --version) / $(uname -r)  rel $(cat "$S/dist-rel.commit") | main $(cat "$S/dist-main.commit") | s3 $(cat "$S/dist-s3.commit")  N=$N NC=$NC${BLOCKS:+ BLOCKS=$BLOCKS}" | tee -a "$LOG"
+echo "# $(date -Is) stage 102${SMOKE:+ SMOKE} start  $(state)  $(firefox --version) / $(chromium --version) / $(uname -r)  $(for b in $BUILDS; do printf '%s %s | ' "$b" "$(cat "$S/dist-$b.commit")"; done) N=$N NC=$NC${BLOCKS:+ BLOCKS=$BLOCKS}" | tee -a "$LOG"
 k=0
 for line in "${PLAN_LINES[@]}"; do
   IFS=$'\t' read -r name b r <<< "$line"; k=$((k + 1))
@@ -217,6 +252,6 @@ for line in "${PLAN_LINES[@]}"; do
   echo "# $(date +%T) block $name ended  $(state)  $(HYPR_IDLE_WS=9 $HYPR 10 3)  INVALID lines: $(grep -c '^# INVALID' "$S/$name.txt")" | tee -a "$LOG"
 done
 echo "# $(date -Is) stage 102${SMOKE:+ SMOKE} end  $(state)" | tee -a "$LOG"
-red=$S/series-102${SMOKE:+-smoke}-reduced.txt
-W102_PLAN="$PLANF" node notes/research/latency/reduce-102.mjs > "$red" 2>&1
+red=$S/series-$TAG${SMOKE:+-smoke}-reduced.txt
+S102="$S" W102_PLAN="$PLANF" node notes/research/latency/reduce-102.mjs > "$red" 2>&1
 echo "reduced: $red" | tee -a "$LOG"
