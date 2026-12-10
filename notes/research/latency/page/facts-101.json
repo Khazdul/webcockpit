@@ -157,6 +157,28 @@
    ],
    "what": "Firefox as installed, resting under the 12 Hz vignette of the released version (0.31.6), text median, two series: M56b main 18.2 (6 runs; facts-100.json m56b.ff.rest) and M56 19.4 (2 runs; m56.ff.rest). The before of the resting figure on the report since the release review of 2026-12-09: M60's own before (m60.ff.rest[0], 14.4) is ADR 0201's 3 Hz vignette, a state never released"
   },
+  "m67.ff.sky.main": {
+   "v": [
+    15.9,
+    17.2
+   ],
+   "what": "M67 (stage 102, 2026-12-10), Firefox as installed, the default page with the weather on under a sky left free (no pin), text on its own, run medians by rule W, balanced, main 540d5984, 4 runs of 199 replies (mean 16.6; slowest tenth 24.9-27.1)"
+  },
+  "m67.ff.sky.rel": {
+   "v": [
+    20.2,
+    22.1
+   ],
+   "what": "M67, the same state on the released 0.31.6 with its own defaults, 4 runs interleaved with main's (mean 21.0; slowest tenth 29.2-32.2); difference of medians -4.6 ms, bootstrap 95 % -5.6 to -3.4"
+  },
+  "m67.date": {
+   "v": "10 December 2026",
+   "what": "M67 ran 2026-12-10 03:12-04:15 (docs/stages/102-release-review.md)"
+  },
+  "m67.rel": {
+   "v": "0.31.6",
+   "what": "M67's release build: the tag v0.31.6 (8a1eeec5)"
+  },
   "demoBar.built": {
    "v": true,
    "what": "the weather demo's progress bar on the quiet page's steps (ADR 0205, Accepted on M64 and review r36): a seventh endless mover, stepped after the six of ADR 0203"

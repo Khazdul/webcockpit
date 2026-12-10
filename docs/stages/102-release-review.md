@@ -162,11 +162,11 @@ Not verified by the correcting agent: that M41's windows filled the screen
    Recommendation: build it in the next stage with a series of six runs a
    side; not before this release (it also puts Safari back on exactly the
    path v0.31.6 had, which is the safer one there).
-2. **The default page in Firefox as installed reads 16.6 ms, not 12.** The
-   report is right for what it measured (the weather off; calm skies
-   pinned). A reader with the default weather and a living sky gets M67's
-   cell A. Proposal: one sentence in the report's balanced section, from
-   M67. Not added unattended: it is a new public figure.
+2. **The default page in Firefox as installed reads 16.6 ms, not 12.**
+   Done on the owner's word (2026-12-10): the report's balanced item now
+   says its figures are with the weather off and gives M67's default page
+   under a free sky (15.9 to 17.2 ms, against 20.2 to 22.1 for 0.31.6);
+   facts `m67.*` in `facts-101.json`.
 3. **About half of the shipped changes help only under `layout.frame_rate`
    0** (ADRs 0196, 0197, 0199, 0203, 0204, 0205): they repair a power draw
    that the recommended setting itself causes. Defensible while the report
