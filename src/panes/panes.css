@@ -93,8 +93,9 @@
   font-weight: bold;
 }
 
-/* Map pane (src/panes/map.ts, ADR 0020): the worker draws into the
- * canvas; the map background shows until the first frame. `--map-bg` is
+/* Map pane (src/panes/map.ts, ADR 0020): the page draws the frames the
+ * worker posts on the canvas (ADR 0190, src/map/client.ts); the map
+ * background shows until the first frame. `--map-bg` is
  * the Options → Mapper setting (ADR 0085), MMapper's #2e3436 by default;
  * `transparent` for Transparent, so the pane's fill (or the weather behind
  * a see-through pane) shows through the map's empty space. */

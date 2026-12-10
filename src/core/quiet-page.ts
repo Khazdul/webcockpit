@@ -21,8 +21,9 @@
 // - Which animations: `STEPPED` (the timers' pulse, timers.css
 //   `wc-tm-pulse*`; the group pane's fills, group.css `.wc-gp-fill`'s
 //   transform transition; since ADR 0203, stage 101, the endless loops
-//   outside play, `ENDLESS`: the import bar, the account "working" mark,
-//   the key-capture dot). New ones are seen by their `animationstart` /
+//   outside play, `ENDLESS`: the import bar and the key-capture dot; the
+//   account "working" mark was one until it became a still dot, ADR
+//   0203's addendum). New ones are seen by their `animationstart` /
 //   `transitionrun` events on the document (those panes know nothing of
 //   this module); an element's `::before` / `::after` animations are taken
 //   with its own (`animsOf`). The replay poster's ring is stepped by a

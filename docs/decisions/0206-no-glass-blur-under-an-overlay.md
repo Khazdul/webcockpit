@@ -3,7 +3,8 @@
 - Status: Accepted (2026-12-09, reviewed r37:
   `notes/research/latency/review/r37-account-mark-m65.md`), stage 101, the
   owner's addition of 2026-12-09 (the account "working" mark). Measured by
-  M65 (two bench builds that differ only by this change); not merged.
+  M65 (two bench builds that differ only by this change). Merged as
+  `2af6c311`.
 - Context: ADR 0203 stepped the account mark (`wc-so-breathe`) at 20 Hz.
   M61 still measured it at +6.4 W over the start page under
   `layout.frame_rate` 0 (review r31 F6), on markup put on the start page,
@@ -104,3 +105,14 @@ tokens (`.wc-lk-win`, `--lk-glass-blur`).
 - M65's main `frame_rate` 0 dialog runs had 13–14 backdrop filters under the veil, not 7 (the fake server's sessions). The −1.24 W is for that page; for one device the diagnostic's −1.6 W (`diag5`, Playwright's Firefox) is the closer figure, with no series behind it.
 - A dialog opens with one more restyle of the page under it (the filters
   go), and closes with one (they come back).
+
+## Addendum, 2026-12-09: the release review
+
+- The account "working" mark that motivated the rule was made still the
+  same day (ADR 0203's addendum, M66). No known moving thing is under a
+  veil today.
+- The rule stays, as a cheap general guard: whatever moves under an
+  overlay later does not redraw the page's glass.
+- M65's gain in watts (6.20 → 4.96 W; the runs 6.18/6.21 against
+  4.35/5.57) is within the runs' own spread. The page's CPU share
+  (31 → 21 %) is the usable evidence.

@@ -6,7 +6,7 @@
 //   not synced         ␠ (empty)     3 cells: no icon, the slot keeps its
 //                                    tooltip; hovered, a faint dashed circle
 //
-// - The ring is the part of the period left (`periodLeft`): full as the
+// - The ring is the part of the period left, in steps (`ringStep`): full as the
 //   period begins, it vanishes clockwise from 12 o'clock; the arc left runs
 //   from the current point clockwise up to 12 o'clock.
 // - Inside: by day a line-drawn sun like the bar's other icons, by night a
@@ -198,8 +198,11 @@ export class BarClock {
     const enter = hover(true);
     const leave = hover(false);
     // A timer that slept through a hidden tab or a suspended laptop is late: render as the page shows again.
+    // A hidden page has no pointer over the clock: no `pointerleave` comes when the bar is hidden or
+    // laid out again under the pointer, and the clock would go on waking each second.
     const shown = (): void => {
       if (doc.visibilityState === 'visible') this.update();
+      else this.hovered = false;
     };
     el.addEventListener('pointerenter', enter);
     el.addEventListener('pointerleave', leave);

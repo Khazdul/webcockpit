@@ -272,17 +272,3 @@
     min-height: 44px;
   }
 }
-
-/* A picture of the site's own: Response time's small chart (stage 97), drawn on the report's panel colour. */
-.wc-about-fig {
-  margin: 0.4em 0 1.2em;
-}
-
-.wc-about-fig img {
-  display: block;
-  width: 100%;
-  max-width: 560px;
-  height: auto;
-  border: 1px solid rgba(255, 200, 130, 0.18);
-  border-radius: 4px;
-}

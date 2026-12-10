@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // The menu bar's clock (stage 31a): the ghost sun in a time-left ring.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { momentSeconds } from '../../src/gmcp/clock';
 import { GameState } from '../../src/gmcp/state';
 import { BarClock, CLOCK_APPROX_CELLS, CLOCK_CELLS, GHOST_MOON, GHOST_SUN, RING_STEPS, barClockView, crescent, nextRingStepAt, ringPath, ringStep } from '../../src/menubar/bar-clock';
@@ -257,6 +257,29 @@ describe('BarClock', () => {
     // The wake-up already set fires at the next second, then it is back to the steps.
     t.tick(t.timers.at(-1)!.ms);
     expect(t.timers.at(-1)!.ms).toBeGreaterThan(1005);
+  });
+
+  it('a hidden page ends the hover: back to the steps without a pointerleave', () => {
+    const t = setup();
+    t.set(13, 30, 'minute');
+    t.el.dispatchEvent(new Event('pointerenter'));
+    expect(t.timers.at(-1)!.ms).toBe(705);
+    const state = vi.spyOn(document, 'visibilityState', 'get');
+    try {
+      state.mockReturnValue('hidden');
+      document.dispatchEvent(new Event('visibilitychange'));
+      // The wake-up already set fires at the next second, then it is back to the steps.
+      t.tick(t.timers.at(-1)!.ms);
+      expect(t.timers.at(-1)!.ms).toBeGreaterThan(1005);
+      // Shown again: rendered at once, still by the steps (the pointer says so itself when it is there).
+      state.mockReturnValue('visible');
+      const before = t.updates();
+      document.dispatchEvent(new Event('visibilitychange'));
+      expect(t.updates()).toBe(before + 1);
+      expect(t.timers.at(-1)!.ms).toBeGreaterThan(1005);
+    } finally {
+      state.mockRestore();
+    }
   });
 
   it('renders at once when the page shows again (a timer that slept)', () => {

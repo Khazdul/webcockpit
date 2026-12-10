@@ -23,7 +23,8 @@
 //
 // The input-line strip shows the time to the next day/night change
 // (`nextTransition`, `countdownText`); the menu bar shows the part of the
-// period left as a ring (`periodLeft`); the Character pane no longer shows it.
+// period left as a ring (in steps: `ringStep`, src/menubar/bar-clock.ts; `periodLeft`
+// here is the same part unstepped); the Character pane no longer shows it.
 
 /** localStorage key of the clock state (saved by src/gmcp/state.ts). */
 export const CLOCK_KEY = 'wc.clock';
@@ -368,7 +369,7 @@ export class ClockModel {
 
 /**
  * The part of the current period still left at `nowMs`, 0–1: 1 as the
- * period begins, 0 at the change (the menu bar's time-left ring).
+ * period begins, 0 at the change (the menu bar's time-left ring draws it in steps, by its own `ringStep`).
  */
 export function periodLeft(t: Transition, nowMs: number): number {
   const len = t.at - t.from;

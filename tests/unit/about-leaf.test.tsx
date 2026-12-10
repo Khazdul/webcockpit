@@ -68,18 +68,11 @@ describe('aboutSections', () => {
     const s = aboutSections('Intro.\n\nNEW PART\nText.\n  Key  Value\n  Other key  Its value');
     expect(s.map((x) => x.id)).toEqual(['intro', 'new-part']);
     expect(s[1]!.blocks).toEqual([{ p: 'Text.' }, { kv: [['Key', 'Value'], ['Other key', 'Its value']] }]);
-    // A picture of the site's own (stage 97): its file, its size and its words for those who cannot see it.
-    expect(aboutSections('PART\n[figure latency/chart-about.svg 440x600] A chart, fastest first.\nAfter.')[0]!.blocks).toEqual([
-      { figure: { src: 'latency/chart-about.svg', w: 440, h: 600, alt: 'A chart, fastest first.' } },
-      { p: 'After.' },
-    ]);
-    // Only an SVG with a size is a picture; anything else stays a paragraph.
-    expect(aboutSections('PART\n[figure latency/chart.png 1x1] Alt.')[0]!.blocks).toEqual([{ p: '[figure latency/chart.png 1x1] Alt.' }]);
   });
 
   it('Response time is a few sentences and two rows, Firefox and Chromium, without a chart or a platform (stage 100)', () => {
     const speed = secs.find((s) => s.id === 'speed')!.blocks;
-    expect(speed.map((b) => ('figure' in b ? 'figure' : 'p' in b ? 'p' : 'kv'))).toEqual(['p', 'kv', 'p']);
+    expect(speed.map((b) => ('p' in b ? 'p' : 'kv'))).toEqual(['p', 'kv', 'p']);
     const paras = speed.flatMap((b) => ('p' in b ? [b.p] : []));
     const rows = Object.fromEntries(speed.flatMap((b) => ('kv' in b ? b.kv : [])));
     const all = [...paras, ...Object.values(rows)].join(' ');
@@ -173,6 +166,23 @@ describe('aboutTokens', () => {
       { cmd: 'layout.frame_rate' },
       { text: ', change -1 to 0.' },
     ]);
+    // The setting's values are commands only after their phrase, and the phrase stays in the plain text
+    // (matched with captures, no lookbehind: Safari before 16.4).
+    expect(aboutTokens('search for layout.frame_rate and set it to 0, then restart Firefox.')).toEqual([
+      { text: 'search for ' },
+      { cmd: 'layout.frame_rate' },
+      { text: ' and set it to ' },
+      { cmd: '0' },
+      { text: ', then restart Firefox.' },
+    ]);
+    expect(aboutTokens('It applies to every site in that Firefox; set it back to -1 to undo.')).toEqual([
+      { text: 'It applies to every site in that Firefox; set it back to ' },
+      { cmd: '-1' },
+      { text: ' to undo.' },
+    ]);
+    expect(aboutTokens('set it to 0')).toEqual([{ text: 'set it to ' }, { cmd: '0' }]);
+    // Only the value of its own phrase, and only as a whole word.
+    expect(aboutTokens('set it to -1, set it back to 0, set it to 05.')).toEqual([{ text: 'set it to -1, set it back to 0, set it to 05.' }]);
     const speed = aboutSections(ABOUT_TEXT).find((s) => s.id === 'speed')!;
     const tokens = speed.blocks.flatMap((b) => ('p' in b ? aboutTokens(b.p) : 'kv' in b ? b.kv.flatMap(([, v]) => aboutTokens(v)) : []));
     expect(tokens.filter((t) => 'link' in t)).toEqual([{ link: 'latency.html', href: '/latency.html' }]);
@@ -309,7 +319,7 @@ describe('About: the leaf', () => {
       '?safe',
     ]);
     // No picture in About since stage 99 (Response time's small chart went; the report has the chart).
-    expect(document.querySelectorAll('.wc-about-leaf .wc-about-fig')).toHaveLength(0);
+    expect(document.querySelectorAll('.wc-about-leaf figure')).toHaveLength(0);
     expect(q('.wc-about-colophon .wc-lk-seal')).not.toBeNull();
     // No commit: the version alone.
     render(null, document.body);

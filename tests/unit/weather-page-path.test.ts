@@ -102,6 +102,8 @@ function sky() {
     id: 'sky',
     rate: FPS_STILL as number,
     front: false,
+    /** What `frame` returns: false is an empty, still sky (the loop may idle). */
+    busy: true,
     backs: [] as unknown[],
     init() {},
     resize() {},
@@ -109,7 +111,7 @@ function sky() {
       m.backs.push(env.back);
       env.back.fillRect(0, 0, 10, 10);
       if (m.front) env.front.fillRect(0, 0, 5, 5);
-      return true;
+      return m.busy;
     },
     fps: () => m.rate,
   };
@@ -514,7 +516,7 @@ describe('the page path (engine)', () => {
     expect(back.slice(1).every((f) => !f.m.show)).toBe(true);
   });
 
-  it('a copy that fails: not posted, the next frame shows and clears in its place, said once', async () => {
+  it('a copy that fails: not posted, and the page path is off from then on (the placeholders, said once)', async () => {
     onCpu(); // a night on the page path: Firefox's canvases
     const m = sky();
     m.rate = FPS_SLOW;
@@ -529,17 +531,125 @@ describe('the page path (engine)', () => {
     h.ctl.hold = false;
     const n = h.frames.length;
     await h.run(300);
-    const next = h.frames.slice(n);
-    expect(next.length).toBeGreaterThan(0);
-    expect(next[0]!.m).toMatchObject({ show: true });
-    expect(h.engine.stats().path).toMatchObject({ dropped: 1 });
+    // no frame after it: the engine draws on the placeholders and has told the page (as without the page path)
+    expect(h.frames.length).toBe(n);
+    expect(m.backs.at(-1)).toBe(h.ph.back.ctx);
+    expect(h.posts.filter((p) => p.t === 'placeholders')).toHaveLength(1);
+    expect(h.engine.stats().path).toMatchObject({ now: 'placeholder', dropped: 1, toPlaceholder: 1, toPage: 0 });
     expect(h.posts.filter((p) => p.t === 'error')).toHaveLength(1);
-    // a later failure is not said again
+    // and never back, however quiet the sky: no hold brings the page path back, a redraw asks for nothing
+    m.rate = FPS_STILL;
+    await h.run(PAGE_HOLD_MS + 2000);
+    h.send({ t: 'redraw' });
+    await h.run(500);
+    expect(h.frames.length).toBe(n);
+    expect(h.copies.length).toBe(0);
+    expect(h.engine.stats().path).toMatchObject({ now: 'placeholder', toPlaceholder: 1, toPage: 0 });
+    expect(h.posts.filter((p) => p.t === 'placeholders')).toHaveLength(1);
+    expect(h.posts.filter((p) => p.t === 'error')).toHaveLength(1);
+  });
+
+  it('a copy that fails while the engine is on the placeholders: the page path stays off after the hold', async () => {
+    const m = sky();
+    const h = harness(m);
+    await h.run(300);
+    h.ctl.hold = true;
+    h.send({ t: 'redraw' });
+    await h.run(20);
+    const held = h.copies.splice(0);
+    expect(held.length).toBeGreaterThan(0);
+    h.ctl.hold = false;
+    m.rate = FPS_FAST;
+    await h.run(1000);
+    expect(h.engine.stats().path).toMatchObject({ now: 'placeholder', toPlaceholder: 1 });
+    for (const c of held) c.reject(new Error('lost'));
+    await settle();
+    const n = h.frames.length;
+    m.rate = FPS_STILL;
+    await h.run(PAGE_HOLD_MS + 2000);
+    expect(h.frames.length).toBe(n);
+    expect(h.engine.stats().path).toMatchObject({ now: 'placeholder', toPlaceholder: 1, toPage: 0 });
+    // `placeholders` left once, after the failed frame's place in the order
+    expect(h.posts.filter((p) => p.t === 'placeholders')).toHaveLength(1);
+  });
+
+  it('`ready` leaves after the first frame, not before its copy is made', async () => {
+    const m = sky();
+    const h = harness(m);
     h.ctl.hold = true;
     await h.run(100);
+    expect(h.copies.length).toBeGreaterThan(0);
+    expect(h.order).toEqual([]);
+    for (const c of h.copies.splice(0)) c.resolve();
+    await settle();
+    expect(h.order.slice(0, 2)).toEqual(['frame', 'ready']);
+    expect(h.order.filter((t) => t === 'ready')).toHaveLength(1);
+  });
+
+  it('`ready` still leaves when the first frame cannot be copied', async () => {
+    const m = sky();
+    const h = harness(m);
+    h.ctl.hold = true;
+    await h.run(30);
+    const held = h.copies.splice(0);
+    expect(held.length).toBe(1);
+    expect(h.order).toEqual([]);
+    held[0]!.reject(new Error('lost'));
+    await settle();
+    expect(h.order).toEqual(['error', 'ready']);
+    h.ctl.hold = false;
+    await h.run(300);
+    expect(h.order).toEqual(['error', 'ready', 'placeholders']);
+    expect(m.backs.at(-1)).toBe(h.ph.back.ctx);
+  });
+
+  it('without `page`, `ready` is posted with the first frame as before', async () => {
+    const m = sky();
+    const h = harness(m, false);
+    await h.run(30);
+    expect(h.order).toEqual(['ready']);
+  });
+
+  it('does not go idle on the placeholders while the way back to the page is held', async () => {
+    const m = sky();
+    const h = harness(m);
+    await h.run(300);
+    m.rate = FPS_FAST;
+    await h.run(1000);
+    expect(h.engine.stats().path).toMatchObject({ now: 'placeholder' });
+    // the sky goes empty and still: nothing keeps the loop awake but the pending way back
+    m.rate = FPS_STILL;
+    m.busy = false;
+    const n = h.frames.length;
+    await h.run(PAGE_HOLD_MS + 500);
+    expect(h.engine.stats().path).toMatchObject({ now: 'page', toPage: 1 });
+    expect(h.frames.length).toBeGreaterThan(n);
+    expect(h.frames[n]!.m.show).toBe(true);
+    // and then it idles
+    await h.run(2000);
+    expect(h.engine.stats().idle).toBe(true);
+  });
+
+  it('with the page path off or absent, a still sky on the placeholders idles', async () => {
+    const off = sky();
+    const h = harness(off);
+    await h.run(300);
+    h.ctl.hold = true;
+    h.send({ t: 'redraw' });
+    await h.run(20);
     for (const c of h.copies.splice(0)) c.reject(new Error('lost'));
     await settle();
-    expect(h.posts.filter((p) => p.t === 'error')).toHaveLength(1);
+    h.ctl.hold = false;
+    off.busy = false;
+    await h.run(3000);
+    expect(h.engine.stats().path).toMatchObject({ now: 'placeholder', toPage: 0 });
+    expect(h.engine.stats().idle).toBe(true);
+
+    const none = sky();
+    none.busy = false;
+    const g = harness(none, false);
+    await g.run(3000);
+    expect(g.engine.stats().idle).toBe(true);
   });
 
   it('a copy that fails with the front closes the copy that was made', async () => {
@@ -579,6 +689,9 @@ describe('the page path (engine)', () => {
     await h.run(200);
     // the redraw's frame was the first held one: shown with it; the rest after are plain
     expect(h.frames.slice(n - PAGE_MAX_PENDING, n).map((f) => f.m.show)).toEqual([true, false, false, false]);
+    // a slow machine is not a broken one: the page path stays on
+    expect(h.frames.length).toBeGreaterThan(n);
+    expect(h.engine.stats().path).toMatchObject({ now: 'page', toPlaceholder: 0 });
   });
 
   it('decides by the content, not the loop: a message that lifts a still loop does not switch', async () => {
