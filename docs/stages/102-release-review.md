@@ -83,6 +83,61 @@ Notes:
 - One RAPL counter wrap (s3, block 03 r2) printed −2916 W; corrected by the
   counter's range to 5.19 W. `reduce-102.mjs` does not handle a wrap.
 
+## M69: the whole report measured again on the final product
+
+The owner (2026-12-10): "Rapporten ska inte innehålla tester som inte
+motsvarar slutprodukten." Only M67 and M68 had run on the final code; the
+report's browser rows had a pinned sky no user can reach, and its movers
+came from older builds. He chose a full re-run, the Firefox tip and the
+Statistics slide-ins measured again, the rest and sleep figures struck,
+and version 0.32.0.
+
+- **The series:** main 73b99cf5 (0.32.0), a plain build, 10 December
+  10:10–19:39, 334 runs, none left out. Three browsers × weather off and
+  a living day, night and cloudy sky × two kinds of reply × both power
+  profiles, four runs a cell; tt++ (direct, through MMapper, with GMCP,
+  loaded), Mudlet (bare, loaded), terminal Cockpit, powwow (bare, loaded);
+  on balanced the pulsing timer with sliding bars, the Statistics
+  slide-ins, the tip A/B under a day and a night sky, the start page's
+  watts. Tools `series-102-m69.sh`, `m69-numbers.mjs`; numbers
+  `review/m69-numbers.json`; raw data `~/.cache/webcockpit-latency/s102c`.
+- **What it says** (performance, typical, text on its own / typed):
+  instant paint 6.1 / 6.0 with the weather off, level with tt++ through
+  MMapper (6.6 / 6.2) and steadier in the slowest tenth; under a sky the
+  typical reply is still level but the slowest tenth is no longer better
+  (day, text on its own: 14.1 against 10.8). Mudlet 4.2 / 3.8, powwow
+  1.7 / 1.1. Firefox as installed 5.8 / 20.9 with the weather off and
+  11.5–15.4 / 19.5–20.4 under a sky; Chromium 8.7 / 12.0. The weather-off
+  cells and every terminal are within about 1 ms of M41.
+- **Movers (balanced):** the pulse and bars cost instant paint nothing
+  (12.4), Firefox as installed nearly a picture (25.8), Chromium a third
+  (20.4). A kill sliding into Statistics: 9.1 / 33.5 / 14.3; instant paint
+  draws 13.2 W there against 4.3 W as installed (now said in the report).
+- **The tip** (`gfx.vsync.compositor.unobserve-count` 0): night 20.4 →
+  14.5 ms, a clear gain; day 16.0 → 14.2, small and not certain.
+- **The start page at rest:** 8.9 against 9.8 W at three runs a side, no
+  clear difference; the report says nothing of it.
+- **A judgement call:** the series' own luma check failed all 16 Chromium
+  night runs (a living night grows lighter over a run); night is now told
+  by colour and the clock's period, and all pass. Why Chromium's night is
+  lighter than Firefox's was not found out.
+- **The report and About** (merge of `docs/102-report-m69`, ADR 0192
+  addendum): the builder reads M69 alone (`facts-102.json`; `m67.*` moved
+  there). Struck: the balloons' figures, the six endless movers, the
+  sheen, the start page's watt chain, the scrollbar and fog trials, the
+  Chromium flag figure, the rest and sleep figures, the second and third
+  series, the old dates. "How we measured" says, on the owner's question,
+  that no figure holds the link to the game: the server's wait of 30 to
+  60 ms stands for it.
+- **For the owner to see:** the headline's bold part is now only "As fast
+  as tt++ in the typical reply"; "under one screen picture" has one named
+  exception (Firefox as installed while a kill slides into Statistics,
+  33.5 ms); the chart keeps two rows a browser (weather off, and the
+  slowest sky), the tables carry every sky; the page rounds the mean of
+  the runs, so about a dozen figures differ by 0.1 from the reducer's
+  text; the "Why" paragraph is a reading from earlier traces, kept and
+  labelled as such.
+
 ## Found and fixed (merged, invisible)
 
 Branch `fix/102-review`, merged in 540d5984's first parent chain:
@@ -154,19 +209,16 @@ Not verified by the correcting agent: that M41's windows filled the screen
 ## Open: for the owner
 
 1. **Chromium and WebKit without the weather's page path (the s3 trial).**
-   ADR 0194 accepted about 1 ms in Chromium for "one path for every
-   browser"; ADR 0195's addendum then added an engine branch anyway, so
-   they keep the second canvas pair and the switching for a Firefox-only
-   problem. M67: the median is level, the slow tenth and late share look
-   better without it (p90 20.5 against 23.3), not proven at four runs.
-   Recommendation: build it in the next stage with a series of six runs a
-   side; not before this release (it also puts Safari back on exactly the
-   path v0.31.6 had, which is the safer one there).
+   Done on the owner's word (2026-12-10, "Ta med det i den här releasen"):
+   `weatherPagePath()` is true only for Gecko (ADR 0195 addendum, merge
+   e509ae8a). M68 (Chromium, default page, six runs a side): median 15.7
+   against 15.3, slow tenth 24.8 against 22.2, late share 25 against 17 %.
+   Safari is back on the path v0.31.6 had.
 2. **The default page in Firefox as installed reads 16.6 ms, not 12.**
    Done on the owner's word (2026-12-10): the report's balanced item now
    says its figures are with the weather off and gives M67's default page
    under a free sky (15.9 to 17.2 ms, against 20.2 to 22.1 for 0.31.6);
-   facts `m67.*` in `facts-101.json`.
+   facts `m67.*` in `facts-101.json` (since M69 in `facts-102.json`).
 3. **About half of the shipped changes help only under `layout.frame_rate`
    0** (ADRs 0196, 0197, 0199, 0203, 0204, 0205): they repair a power draw
    that the recommended setting itself causes. Defensible while the report
@@ -223,6 +275,11 @@ Not verified by the correcting agent: that M41's windows filled the screen
   (`start-sky-clock:37`, `quiet-page:136`, `81-comm-tokens:162`) are timing
   tests that do not hold at five workers.
 
+- The final state (main with the report from M69, version 0.32.0, the
+  machine alone): typecheck clean; unit 6992 passed; full e2e 2425 passed,
+  4 failed at five workers (`keymanager:469`, `quiet-page:136` and `:140`,
+  `start-sky-clock:37`), all pass alone 3 of 3.
+
 ## Test guide for the owner
 
 **A. An iPhone or iPad (five minutes; Safari was never run with any of
@@ -243,27 +300,29 @@ this).** Open the dev server over the tailnet.
 
 Wanted: anything frozen, blank or stuck; a screenshot if so.
 
-**B. The texts.** Read About's Response time and `latency.html` once: the
-three phrases in your wording were changed as listed above ("about 16").
+**B. The texts.** Read About's Response time and `latency.html` once.
+Both were rebuilt from M69 after the corrections above (see "M69" below):
+About now says "about 15" and "up to about 10 ms (more than half a screen
+picture) after Chromium"; the report's headline is "As fast as tt++ in the
+typical reply" and no longer claims a steadier slowest tenth with the
+weather on.
 
 ## Release checklist
 
-1. Decide Open 1 and 2 (both can wait until after the release).
-2. Put the release number in `meta.asOf` in
-   `notes/research/latency/page/facts-97.json` (the builder's `AS_OF`) and
-   rebuild the report (`node notes/research/latency/page/build-latency-page.mjs`).
-3. Bump the version (`package.json` is still 0.31.6).
-4. Push `main` before publishing: the report links to files under
-   `notes/research/latency/` that are not on GitHub yet (`origin/main` is
-   about 410 commits behind).
-5. A fresh build (`dist/` on disk is from 4 December) and restart the dev
-   server on 5173.
+1. Done: the version is 0.32.0 (`package.json`, the report's `AS_OF` in
+   `facts-102.json`); the report and About are built from M69.
+2. The owner's iPhone or iPad test (guide A).
+3. Push `main` before publishing: the report links to files under
+   `notes/research/latency/` that are not on GitHub yet.
+4. A fresh build (`dist/` on disk is old) and restart the dev server on
+   5173 (it still serves 0.31.6's version string; `about.spec` fails
+   against it until then).
 
 ## Cleanup
 
 Removed: this session's merged branches and worktrees (`fix-102`,
-`report-102`, `rel-102`). Kept for Open 1: `trial/102-s3`
-(`.claude/worktrees/trial-102-s3`). Left for the owner to decide, from
+`report-102`, `rel-102`, `trial-102-s3`, `feat-102-gecko`,
+`bench-102-m69`, `report-102-m69`). Left for the owner to decide, from
 stage 99: the worktrees and branches `bench-99-feat`, `bench-99-final`,
 `bench-99-main`, `bench-99b`, `bench-99s-feat`, `bench-99s-main`,
 `trial-99`, `trial-99b`.
