@@ -7336,3 +7336,4 @@ Newest first.
 - **Tests:** typecheck clean; unit 6992; full e2e 2425 passed, 4 failed at five workers, all pass alone 3 of 3.
 - **Next:** the owner reads the new sentences and tests on an iPhone; then push `main`, a fresh build, restart 5173. Nothing pushed, nothing published.
 - **Cleanup:** this session's worktrees and branches removed; eight stage 99 worktrees left for the owner.
+- **Later the same day:** staging from the branch `staging-0.32.0` (the first build failed on `weather-body-golden`, whose full-precision logs differ on GitHub's runner; now nine significant digits, fa39c0bf); the owner's iPad test: all good; on his word About's Response time moved below Account and settings and lost the Statistics clause (3bb011fc); **0.32.0 released** by tag on his word.
