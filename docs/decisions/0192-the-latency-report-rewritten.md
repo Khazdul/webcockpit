@@ -252,3 +252,104 @@ changed and the charts' pictures are untouched.
   release number goes there at release.
 - Not changed, the owner's judgment: About's "Keystrokes go to the game
   at once, macros and actions fire without delay".
+
+## Addendum, 2026-12-10: one series on the final product (M69)
+
+**The owner (2026-12-10):** the report must hold no test that does not
+correspond to the final product; what is no longer current goes, and
+what is needed is measured again. Until now the page joined M41 (a bench
+build of 7 December, the skies pinned by a bench-only flag, Chromium on
+a weather path that ADR 0195's addendum removed), M42, M54 and a dozen
+shorter series of stages 96 to 101, several of them on builds that no
+longer exist.
+
+**Decision.** Every figure on `public/latency.html` and in About's
+Response time is from M69: one sitting on 10 December 2026, a plain
+production build of main at 73b99cf5 (version 0.32.0), 334 runs, none
+left out (`review/m69-numbers.json`, `series-102-m69.sh`,
+`m69-numbers.mjs`). The one exception is M67's sentence, which compares
+the released 0.31.6 with main on its own stated date.
+
+- **Data.** The builder reads `review/m69-numbers.json`,
+  `page/m69-facts.json` (printed nowhere: every one of its figures is
+  checked against the builder's own reduction of the runs) and a new
+  `page/facts-102.json` (the version, the machine, the clients'
+  versions, the bench's constants, the load's counts, M67). A fact the
+  page does not use stops the build. `facts-97.json`, `facts-100.json`,
+  `facts-101.json`, `r8-final-numbers.json`, `r10-m42-numbers.json` and
+  `m54-numbers.json` stay in the tree as the history of their stages
+  (older reducers read them); the report reads none of them.
+  `meta.asOf` is "version 0.32.0".
+- **The skies live.** The chart's "calm weather" rows are "weather on":
+  the default page under a day, a night and a cloudy sky that nothing
+  holds still, the bar the sky with the slowest tenth, as before
+  (`SKIES`, `SKY_NAME`, footnote 2, the weather section). Four runs a
+  cell of 80 replies, 200 under a sky.
+- **One series.** MUME Cockpit for the terminal, powwow, the loaded
+  clients and tt++ taking GMCP are rows of the same series (two runs a
+  profile), so "the second series", "the third series", their link rows
+  and their footnotes' cross-readings are gone, with the `M42_CLIENT`
+  and `M54_CLIENT` adapters. The builder checks its verdicts against the
+  reducer's (`verdicts`) and that each loaded client reads as bare.
+- **Things that move** are cells of the same file (`bal.<who>.timers.u`,
+  `.stats.u`, `.tipday.u`, `.tipnight.u`), so they go through the same
+  rule of claims as the chart: a spell timer pulsing with a group-mate's
+  bars, and a kill sliding into the Statistics pane, each against the
+  still page of the series; a small table prints them.
+- **Struck, because M69 did not measure them:** the balloons' figures;
+  the six endless movers (Playwright's Firefox 155) and the seventh; the
+  wordmark sheen and the whole start-page watt chain; the Statistics
+  list's scrollbar; fog; the Chromium frame-limit flag's figure; the
+  resting and sleeping figures (one sentence in words stays: the
+  darkening is gone, ADR 0202); the count of 66 movers; the watts before
+  the timers were stepped ("Instant paint and things that move");
+  Mudlet's "same as on 5 December" and "the faster of its two readings";
+  "its fastest replies equal powwow's"; kitty's input delay for long
+  replies; and of the second Firefox setting everything but a day and a
+  night sky (cloudy, the pulse, the bars, a still page, "1 changes
+  nothing", "with instant paint it is not needed", the slow-tenth and
+  rest-power lines, the two Mozilla bug numbers). `STEP_ALL`, `TIP`,
+  `M57`, `START_FIXED`, `STATS_STEP`, the still-page check against
+  `m41.date`'s cells and the unused `skyTag` went with them.
+- **What the data changed in the words.**
+  - "Steadier in the slowest tenth" holds with the weather off only.
+    Under the living skies instant paint's slowest tenth is level with
+    tt++'s or, for text on its own under a day sky, about 3.5 ms later
+    (14.1 against 10.8); the headline and the chart's caption say so
+    (`wxTailWords`, from the verdicts of every sky and both replies).
+    The typical reply is level with tt++ with the weather off and on.
+  - Firefox as installed: with the weather on its text on its own takes
+    11.5 to 15.4 ms on performance, said in the short answer; the
+    balanced paragraph prints each browser's range under the skies.
+  - MUME Cockpit for the terminal on balanced: beside Firefox with
+    instant paint its reply to a typed command is about 2 ms sooner
+    (11.8 against 13.8); the four comparisons are printed as they fall.
+  - The second Firefox setting: a clear gain under a night sky (14.5
+    against 20.4, every run), a small and uncertain one under a day sky
+    (14.2 against 16.0, level by the rule).
+  - Instant paint's power: while kills slide into the Statistics pane it
+    drew 13.2 W against 4.3 W as installed, which the setting's "three
+    things to know" now says.
+  - The start page: six runs of power at rest, three a side, overlap; the
+    page says that it says nothing of the start page.
+  - "On balanced every client is later" became "the browsers and Mudlet
+    are later; tt++ moves by about 1 ms, within its own spread".
+  - "How we measured" says in one sentence that the clock starts at the
+    server's send, so no figure holds the link to the game, and that the
+    wait of 30 to 60 ms before the reply to a typed command stands for an
+    ordinary link to MUME.
+- **About.** The same three sentences from M69: "under one screen
+  picture (a few milliseconds to about 15)" (14.9 ms: instant paint
+  against Firefox as installed, the reply to a typed command, weather
+  off, performance); "level with tt++ and within about 2 ms of Mudlet"
+  (1.9 and 2.2); Firefox as installed "up to about 10 ms (more than half
+  a screen picture) after Chromium" (10.1 ms, 0.6 of a picture: the
+  reply to a typed command under a night sky, performance; `shareWords`
+  now says "more than half" from 0.55 to 0.63 and "two thirds" only from
+  0.63), "and more while a kill slides into the Statistics pane" (33.5
+  against 14.3). The gaps to Chromium are taken sky by sky, the same sky
+  on both sides.
+- **Rounding.** The page prints the mean of the runs' figures to one
+  decimal; `series-m69-reduced.txt` rounds to two decimals first, so a
+  few figures differ by 0.1 between the two (7.1 and 7.2 for instant
+  paint under a day sky).
