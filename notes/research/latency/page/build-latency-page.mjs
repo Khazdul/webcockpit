@@ -887,8 +887,8 @@ assume('performance is not later than balanced (tt++)', 'perf.tt.mm.u', 'bal.tt.
 // Chart 2's caption: which clients are later on balanced by the rule (text on its own). tt++'s own figure moves by
 // about its spread, so it is named apart where it is level.
 const balLater = (id) => verdict(`bal.${id}.u`, `perf.${id}.u`).v === 'behind';
-for (const id of ['ffi.off', 'ff.off', 'cr.off', 'mud.mm']) if (!balLater(id)) problems.push(`chart 2's caption says ${id} is later on balanced: no longer so by the rule`);
-const says2 = `On balanced the browsers and Mudlet are later${balLater('tt.mm') ? ', and tt++ too' : `; tt++ moves by ${span('gain:tt.mm.u', `about ${Math.round(gainOf('tt.mm.u')) || 1}`)} ms, within its own spread from run to run`}. Firefox with ${INSTANT} is about ${span('balGap2:ffi', whole(lohi(['tt.mm', 'mud.mm'].map((t) => M('bal.ffi.off.u').median - M(`bal.${t}.u`).median))))} ms behind both for text on its own.`;
+for (const id of ['ffi.off', 'ff.off', 'cr.off', 'mud.mm', 'mmc.mm']) if (!balLater(id)) problems.push(`chart 2's caption says ${id} is later on balanced: no longer so by the rule`);
+const says2 = `On balanced the browsers, Mudlet and MMapper&#8217;s own client are later${balLater('tt.mm') ? ', and tt++ too' : `; tt++ moves by ${span('gain:tt.mm.u', `about ${Math.round(gainOf('tt.mm.u')) || 1}`)} ms, within its own spread from run to run`}. Firefox with ${INSTANT} is about ${span('balGap2:ffi', whole(lohi(['tt.mm', 'mud.mm'].map((t) => M('bal.ffi.off.u').median - M(`bal.${t}.u`).median))))} ms behind both for text on its own.`;
 
 // The way in (limits): a typed command from the key to the wire, where the bench could time it, both profiles.
 const k2w = (id) => span(`k2w:${id}`, whole(lohi(['perf', 'bal'].flatMap((p) => M(`${p}.${id}.c`).keyToWire))));
