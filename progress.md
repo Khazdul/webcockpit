@@ -106,6 +106,7 @@
 | 100 | The last latency pass (the Statistics slide-ins, anything else that moves, a review of stages 93–100, About rewritten) | Done (2026-12-08): M55–M58, reviews r20–r27; the Statistics slide-ins stepped in Blink (ADR 0200) and the resting vignette at 3 Hz in Gecko (ADR 0201) merged; 66 movers inventoried; `unobserve-count` adds nothing on top of `frame_rate` 0; About rewritten, report regenerated, not published. `docs/stages/100-the-last-latency-pass.md` |
 | 101 | What the owner saw (the cloud flicker in Firefox, the resting and sleeping vignette removed, the six endless animations stepped, leftovers; the owner's addition: the start page's needless painting) | Done (2026-12-09), tested by the owner: M60–M66, reviews r28–r34; the vignette removed (ADR 0202), the six endless animations stepped (ADR 0203), the wordmark sheen stepped (ADR 0204), the start sky's timer engaging under rain and snow (ADR 0199 addendum), leftovers dropped; the cloud flicker not reproduced in four rounds (nothing built); report regenerated, not published; the owner's additions of 2026-12-09: About in his calmer wording (r35), the demo's progress bar stepped (ADR 0205, M64, r36), no glass blur under a dialog's veil (ADR 0206, M65, r37). `docs/stages/101-what-the-owner-saw.md` |
 | 102 | The release review (everything unreleased since v0.31.6: the code, the whole, the public claims, the measuring method; the release measured against main; the report measured again on the final product) | Done (2026-12-10), waiting for the owner: six reviews; one boot bug for Safari before 16.4 and seven smaller things fixed and merged; the weather's page path Gecko-only (M68); version 0.32.0; M69 (334 runs on the final build) and the report and About rebuilt from it alone; the owner's iPad test good; **0.32.0 released** by tag. `docs/stages/102-release-review.md` |
+| 103 | MMapper's own client measured (the owner's question from a player; a bar on the latency page's charts, nothing on About) | Done (2026-12-10), waiting for the owner: bench mode `mmclient`, M70 (32 runs, tt++ within 0.2 ms of M69), the bar second on both charts, the page's "MMapper hidden" corrected; not released. `docs/stages/103-mmapper-client-measured.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7338,3 +7339,13 @@ Newest first.
 - **Cleanup:** this session's worktrees and branches removed; eight stage 99 worktrees left for the owner.
 - **Later the same day:** staging from the branch `staging-0.32.0` (the first build failed on `weather-body-golden`, whose full-precision logs differ on GitHub's runner; now nine significant digits, fa39c0bf); the owner's iPad test: all good; on his word About's Response time moved below Account and settings and lost the Statistics clause (3bb011fc); **0.32.0 released** by tag on his word.
 - **After the release:** `test:prod` against the live site 36 passed; the staging branch removed; the eight stage 99 worktrees removed on the owner's word, their branches kept.
+
+### 2026-12-10/11 — Stage 103, MMapper's own client measured
+
+- **The owner's word:** measure MMapper's built-in client; a bar on the latency page's chart, nothing on About.
+- **Built:** bench mode `mmclient` (native Wayland, the Client Panel's Play clicked through a virtual pointer, `wlclick.c`), `series-103-m70.sh`, `m70-numbers.mjs` (e570e8d6, 2bdefcb6, b946acfe).
+- **M70** (23:07–23:51, 32 runs, none left out): MMapper's client 2.6 / 3.0 ms (typed 2.8 / 3.5) on performance, 6.3 / 7.9 (8.5 / 10.4) on balanced; tt++ through MMapper within 0.2 ms of M69 in every cell.
+- **The report:** the bar second on both charts, footnote ⁵, ADR 0192 addendum (64c79c5a); About unchanged.
+- **Found:** the owner's Hyprland rule pins MMapper, so its window was on screen over the terminals in M69 too, not "hidden" as the bench and the page said; the page corrected, no figure changed.
+- **Next:** the owner's word on releasing 0.32.1. Nothing pushed.
+
