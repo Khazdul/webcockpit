@@ -7,6 +7,9 @@
   drifting sky on the page path too) and each frame copied, not
   transferred (decision 2); its stage 97 addendum keeps 3 where the
   canvases draw on the GPU (Chromium).
+- Amended by ADR 0195's second addendum (2026-12-10, stage 102): the page
+  path is Gecko's only; decision 4 ("no browser detection") no longer
+  holds.
 - Amends: ADR 0091 (the weather's two canvases transferred to the worker,
   "no per-frame work on the main thread").
 - Related: ADR 0190 (the map's frames through a 2D canvas: the same
@@ -217,3 +220,10 @@ Default Firefox, unprompted text, unless said otherwise (stage 95):
   compositor keeps observing vsync until more than 10 vsyncs pass without
   a composite (`gfx.vsync.compositor.unobserve-count`), about 170–185 ms
   at 60 Hz; "the refresh driver" was the earlier name for it.
+
+## Addendum (2026-12-10, stage 102)
+
+The page path is Gecko's only from stage 102 (the owner's decision): every
+other engine draws on the placeholders always, as before this ADR. Decision
+4 and the Chromium figures above describe the state until then. See ADR
+0195, "Addendum (2026-12-10, stage 102): no page path outside Gecko".

@@ -153,9 +153,11 @@ test('weather is off by default on a phone; on, it uses the whole width, behind 
   // No left band: the worker is told so with the layout (it would be absent with the band applied).
   const g = (await geometry(page))!;
   expect(g.noBand).toBe(true);
-  // The canvases cover the cockpit from its left edge.
+  // The canvases cover the cockpit from its left edge: the worker's placeholders, the pair shown here always
+  // (no page path outside Gecko, ADR 0195's addendum of stage 102); the page's pair is hidden.
+  for (const cls of ['.wc-weather-back', '.wc-weather-front']) await expect(page.locator(`.wc-cockpit > canvas${cls}`)).toBeHidden();
   const c = await box(page.locator('.wc-cockpit'));
-  for (const cls of ['.wc-weather-back', '.wc-weather-front']) {
+  for (const cls of ['.wc-weather-ph-back', '.wc-weather-ph-front']) {
     const b = await box(page.locator(`.wc-cockpit > canvas${cls}`));
     expect(b.x).toBeCloseTo(c.x, 0);
     expect(b.width).toBeCloseTo(c.width, 0);
@@ -170,11 +172,13 @@ test('weather is off by default on a phone; on, it uses the whole width, behind 
   expect(g.protect.fadeTop).toBeLessThan(g.protect.solidTop);
   // Behind the phone's chrome (the layer with the lens, the keys, the fight card), over the panes; never takes a tap.
   const z = (sel: string) => page.locator(sel).evaluate((el) => Number(getComputedStyle(el).zIndex) || 0);
-  const front = await z('.wc-cockpit > canvas.wc-weather-front');
+  const front = await z('.wc-cockpit > canvas.wc-weather-ph-front');
+  // the page's front (Gecko's page path) has the same place
+  expect(await z('.wc-cockpit > canvas.wc-weather-front')).toBe(front);
   expect(front).toBeLessThan(await z('.wc-cockpit > .wc-ph-layer'));
   expect(front).toBeGreaterThan(await z('.wc-cockpit > .wc-game'));
   expect(front).toBeGreaterThan(await z('.wc-cockpit > .wc-pane-map'));
-  expect(await page.locator('.wc-cockpit > canvas.wc-weather-front').evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
+  expect(await page.locator('.wc-cockpit > canvas.wc-weather-ph-front').evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
   // The keys still work with the effects on.
   await kKey(page).tap();
   await expect(hot(page)).toBeHidden();
@@ -248,7 +252,7 @@ test.describe('a tablet sent back to the desktop cockpit (`?tablet=desktop`)', (
     await page.evaluate(() => window.__wc!.app.weather!.controller!.engine.ready);
     const g = (await geometry(page))!;
     expect(g.noBand ?? false).toBe(false);
-    expect(await page.locator('.wc-cockpit > canvas.wc-weather-front').evaluate((el) => getComputedStyle(el).zIndex)).toBe('90');
+    for (const cls of ['.wc-weather-front', '.wc-weather-ph-front']) expect(await page.locator(`.wc-cockpit > canvas${cls}`).evaluate((el) => getComputedStyle(el).zIndex)).toBe('90');
   });
 });
 

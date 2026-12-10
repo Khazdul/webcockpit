@@ -11,17 +11,20 @@
 // the canvases (`copyBitmap`, async), posted in the order drawn, also
 // across a switch to the placeholders.
 //
-// Stage 97 (ADR 0195's addendum): that 15 holds where the canvases draw on
-// the CPU (`Env.cpu`, Firefox). Where they draw on the GPU (Chromium) the
-// top rate is PAGE_MAX_FPS_GPU (FPS_STILL): a settled day on the page path,
-// a night and a cloudy day on the placeholders. Node's user agent is not
-// Gecko's, so the engine here draws "on the GPU" unless a test says `cpu`.
+// Stage 102 (ADR 0195's addendum of 2026-12-10): the page path is Gecko's
+// only. The page asks for it (`init.page`) only there (`weatherPagePath`);
+// in every other engine (Chromium, WebKit) the engine gets no `page`, makes
+// no pair of its own, posts no frame and draws on the placeholders from its
+// first frame, whatever the sky does. The harness here is a Gecko page when
+// it asks for the page path (`page`, the default) and Node's own user agent
+// (not Gecko's) when it does not.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { PAGE_HOLD_MS, PAGE_MAX_FPS, PAGE_MAX_FPS_GPU, PAGE_MAX_PENDING, WeatherEngine } from '../../src/weather/worker/engine';
+import { PAGE_HOLD_MS, PAGE_MAX_FPS, PAGE_MAX_PENDING, WeatherEngine } from '../../src/weather/worker/engine';
 import { FPS_FAST, FPS_SLOW, FPS_SMOOTH, FPS_STILL, type Env, type Module } from '../../src/weather/worker/env';
 import { ALL_CATEGORIES, DEFAULT_STATE, type Geometry, type MainToWorker, type WorkerToMain } from '../../src/weather/protocol';
 import { PageFrames } from '../../src/weather/page-frames';
+import { weatherPagePath } from '../../src/weather/support';
 
 /** A bitmap stand-in: which canvas it came from, and whether it was closed. */
 class FakeBitmap {
@@ -86,6 +89,11 @@ const settle = async (): Promise<void> => {
   for (let i = 0; i < 10; i++) await Promise.resolve();
 };
 
+const FIREFOX_UA = 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0';
+const CHROMIUM_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
+const SAFARI_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15';
+const IPHONE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+
 const geom: Geometry = {
   W: 800,
   H: 600,
@@ -121,9 +129,11 @@ function sky() {
 /**
  * A 60 Hz host with a manual clock (as weather-engine.test.ts), recording what
  * the engine posts. Copies resolve at once unless `hold` is set; then they
- * wait in `copies` for the test.
+ * wait in `copies` for the test. With `page` the engine runs under Gecko's
+ * user agent, as the only page that asks for the page path does.
  */
 function harness(mod: Module, page = true) {
+  if (page) vi.stubGlobal('navigator', { userAgent: FIREFOX_UA });
   let now = 1000;
   let raf: ((t: number) => void)[] = [];
   let timers: { at: number; cb: () => void }[] = [];
@@ -230,10 +240,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A Firefox user agent: the engine's canvases then draw on the CPU (`Env.cpu`, read at `init`). */
-const onCpu = (): void => {
-  vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0' });
-};
 
 describe('the page path (engine)', () => {
   it('posts each frame of a quiet sky from its own pair, and leaves the placeholders alone', async () => {
@@ -358,16 +364,10 @@ describe('the page path (engine)', () => {
     expect(PAGE_MAX_FPS).toBeLessThan(FPS_FAST);
   });
 
-  it('PAGE_MAX_FPS_GPU lets a settled day (FPS_STILL) through and not a drifting night (FPS_SLOW)', () => {
-    expect(PAGE_MAX_FPS_GPU).toBeGreaterThanOrEqual(FPS_STILL);
-    expect(PAGE_MAX_FPS_GPU).toBeLessThan(FPS_SLOW);
-  });
-
   it.each([
-    ['a night drifting at FPS_SLOW, drawn on the CPU', FPS_SLOW],
-    ['a cloudy day drawn on the CPU, at 15', 15],
+    ['a night drifting at FPS_SLOW', FPS_SLOW],
+    ['a cloudy day, at 15', 15],
   ])('posts every frame of %s from its own pair (ADR 0195)', async (_, rate) => {
-    onCpu();
     const m = sky();
     m.rate = rate;
     const h = harness(m);
@@ -383,13 +383,9 @@ describe('the page path (engine)', () => {
   });
 
   it.each([
-    ['a night drifting at FPS_SLOW, drawn on the GPU (ADR 0195, stage 97)', FPS_SLOW, false],
-    ['a cloudy day drawn on the GPU (20)', 20, false],
-    ['rain (FPS_FAST), drawn on the GPU', FPS_FAST, false],
-    ['rain (FPS_FAST), drawn on the CPU', FPS_FAST, true],
-    ['birds, a shooting star (FPS_SMOOTH)', FPS_SMOOTH, false],
-  ])('keeps %s on the placeholders', async (_, rate, cpu) => {
-    if (cpu) onCpu();
+    ['rain (FPS_FAST)', FPS_FAST],
+    ['birds, a shooting star (FPS_SMOOTH)', FPS_SMOOTH],
+  ])('keeps %s on the placeholders', async (_, rate) => {
     const m = sky();
     m.rate = rate;
     const h = harness(m);
@@ -401,11 +397,7 @@ describe('the page path (engine)', () => {
     expect((h.ph.back.ctx as { draws: number }).draws).toBeGreaterThan(0);
   });
 
-  it.each([
-    ['on the GPU', false],
-    ['on the CPU', true],
-  ])('keeps a settled day (FPS_STILL) drawn %s on the page path', async (_, cpu) => {
-    if (cpu) onCpu();
+  it('keeps a settled day (FPS_STILL) on the page path', async () => {
     const m = sky();
     const h = harness(m);
     await h.run(2000);
@@ -415,7 +407,6 @@ describe('the page path (engine)', () => {
   });
 
   it('copies each frame: the canvases keep their buffers, and every frame clears what it draws on', async () => {
-    onCpu(); // a night on the page path: Firefox's canvases
     const m = sky();
     m.rate = FPS_SLOW;
     const h = harness(m);
@@ -444,7 +435,6 @@ describe('the page path (engine)', () => {
   });
 
   it('posts the frames in the order drawn whatever order their copies are made in', async () => {
-    onCpu(); // a night on the page path: Firefox's canvases
     const m = sky();
     m.rate = FPS_SLOW;
     const h = harness(m);
@@ -472,7 +462,6 @@ describe('the page path (engine)', () => {
   });
 
   it('a frame still being copied at a switch to the placeholders reaches the page before `placeholders`, never after', async () => {
-    onCpu(); // a night on the page path: Firefox's canvases
     const m = sky();
     m.rate = FPS_SLOW;
     const h = harness(m);
@@ -491,7 +480,6 @@ describe('the page path (engine)', () => {
   });
 
   it('with a copy still pending across a switch and back, the way back still shows the page pair, in order', async () => {
-    onCpu(); // a night on the page path: Firefox's canvases
     const m = sky();
     m.rate = FPS_SLOW;
     const h = harness(m);
@@ -517,7 +505,6 @@ describe('the page path (engine)', () => {
   });
 
   it('a copy that fails: not posted, and the page path is off from then on (the placeholders, said once)', async () => {
-    onCpu(); // a night on the page path: Firefox's canvases
     const m = sky();
     m.rate = FPS_SLOW;
     const h = harness(m);
@@ -653,7 +640,6 @@ describe('the page path (engine)', () => {
   });
 
   it('a copy that fails with the front closes the copy that was made', async () => {
-    onCpu(); // a night on the page path: Firefox's canvases
     const m = sky();
     m.rate = FPS_SLOW;
     m.front = true;
@@ -670,7 +656,6 @@ describe('the page path (engine)', () => {
   });
 
   it('a stalled worker: no more than PAGE_MAX_PENDING frames pending, the next posted one carries the show', async () => {
-    onCpu(); // a night on the page path: Firefox's canvases
     const m = sky();
     m.rate = FPS_SLOW;
     const h = harness(m);
@@ -746,6 +731,71 @@ describe('the page path (engine)', () => {
     expect(h.own.length).toBe(0);
     expect(m.backs.at(-1)).toBe(h.ph.back.ctx);
     expect(h.engine.stats().path).toBeUndefined();
+  });
+});
+
+// ------------------------------------------- every engine but Gecko (stage 102)
+
+describe('no page path outside Gecko (ADR 0195, addendum of stage 102)', () => {
+  it('the page asks for the page path in Gecko only', () => {
+    expect(weatherPagePath(FIREFOX_UA)).toBe(true);
+    expect(weatherPagePath(CHROMIUM_UA)).toBe(false);
+    expect(weatherPagePath(SAFARI_UA)).toBe(false);
+    expect(weatherPagePath(IPHONE_UA)).toBe(false);
+    expect(weatherPagePath('')).toBe(false);
+  });
+
+  it.each([
+    ['a settled day (FPS_STILL)', FPS_STILL],
+    ['a night drifting at FPS_SLOW', FPS_SLOW],
+    ['a cloudy day (20)', 20],
+    ['rain (FPS_FAST)', FPS_FAST],
+    ['birds, a shooting star (FPS_SMOOTH)', FPS_SMOOTH],
+  ])('%s: never the page path, no frame posted, the placeholders from the first frame', async (_, rate) => {
+    const m = sky();
+    m.rate = rate;
+    const h = harness(m, false);
+    await h.run(30);
+    // the first frame is on the placeholders, and `ready` leaves with it (nothing to wait for)
+    expect(m.backs.length).toBeGreaterThan(0);
+    expect(h.order).toEqual(['ready']);
+    await h.run(PAGE_HOLD_MS + 2000);
+    // a spell of fast content and the hold after it change nothing either
+    m.rate = FPS_FAST;
+    await h.run(500);
+    m.rate = rate;
+    await h.run(PAGE_HOLD_MS + 2000);
+    h.send({ t: 'redraw' });
+    await h.run(500);
+    expect(m.backs.every((c) => c === h.ph.back.ctx)).toBe(true);
+    expect(h.own.length).toBe(0);
+    expect(h.frames.length).toBe(0);
+    expect(h.copies.length).toBe(0);
+    // nothing of the page path's protocol: the page shows the placeholders from the start by itself
+    expect(h.order).toEqual(['ready']);
+    expect(h.engine.stats().path).toBeUndefined();
+  });
+
+  it('an empty, still sky idles (nothing of the page path keeps the loop awake)', async () => {
+    const m = sky();
+    m.busy = false;
+    const h = harness(m, false);
+    await h.run(2000);
+    expect(h.engine.stats().idle).toBe(true);
+    const n = m.backs.length;
+    // a spell of fast content, then still again: idle again, with no way back to wait for
+    m.busy = true;
+    m.rate = FPS_FAST;
+    h.send({ t: 'focus', on: true });
+    await h.run(500);
+    expect(m.backs.length).toBeGreaterThan(n);
+    m.busy = false;
+    m.rate = FPS_STILL;
+    await h.run(1000);
+    expect(h.engine.stats().idle).toBe(true);
+    const k = m.backs.length;
+    await h.run(PAGE_HOLD_MS + 1000);
+    expect(m.backs.length).toBe(k);
   });
 });
 

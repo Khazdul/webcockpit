@@ -14,6 +14,10 @@
 // runs; and where both sides have four runs (A, B, D main/s3) a bootstrap 95 % interval of the difference of the
 // pooled medians (10 000 resamples of the pooled sends, seeded), with the same interval when whole runs are
 // resampled first (runs as the unit: four a side, so wide and coarse).
+// M68 (series-102-release.sh with W102_SERIES=m68): cell D, builds main and feat (the page path in Gecko only), six
+// runs a side; the same reduction, the stage dir and the plan from $S102 and $W102_PLAN.
+// Package W: RAPL's energy counter wraps at max_energy_range_uj (about 262 144 J here, a day or so at these
+// watts); a run across the wrap gets the range added (M67's s3 block 03 r2 printed -2916 W without it).
 //   node notes/research/latency/reduce-102.mjs                 the blocks of s102/series-102.plan (or $W102_PLAN)
 //   node notes/research/latency/reduce-102.mjs block ...       these blocks (under $S102 or ~/.cache/webcockpit-latency/s102)
 import fs from 'node:fs';
@@ -21,6 +25,8 @@ import { med, p90, fx } from './review/scripts/r7/lib.mjs';
 
 const ROOT = (process.env.S102 ?? process.env.HOME + '/.cache/webcockpit-latency/s102') + '/';
 const LATE = 20;
+// The package counter's range in J (the dump has the counter's readings only): this machine's when it cannot be read.
+const RAPL_RANGE = (() => { try { return Number(fs.readFileSync('/sys/class/powercap/intel-rapl:0/max_energy_range_uj', 'utf8')) / 1e6; } catch { return 262143.32885; } })();
 let blocks = process.argv.slice(2);
 if (!blocks.length) {
   const plan = process.env.W102_PLAN ?? ROOT + 'series-102.plan';
@@ -98,7 +104,12 @@ for (const b of blocks) {
         r.sends = t.W.length;
       } catch (e) { r.invalid.push(`text: ${String(e).slice(0, 60)}`); }
       const c = d.costs?.sends;
-      if (c?.length === 2) { const s = (c[1].t - c[0].t) / 1000; r.W = (c[1].e.package - c[0].e.package) / s; r.cpu = ((c[1].cpu - c[0].cpu) / s) * 100; r.secs = s; }
+      if (c?.length === 2) {
+        const s = (c[1].t - c[0].t) / 1000;
+        let e = c[1].e.package - c[0].e.package;
+        if (e < 0) { e += RAPL_RANGE; r.wrapped = true; }   // the counter wrapped during the sends
+        r.W = e / s; r.cpu = ((c[1].cpu - c[0].cpu) / s) * 100; r.secs = s;
+      }
       r.v0 = d.verify ?? null; r.v1 = d.verifyEnd ?? null;
       r.ua = d.info?.ua ?? '';
     }
@@ -122,7 +133,7 @@ for (const r of rows) {
     `${r.block.padEnd(15)} r${r.round} ${r.client.padEnd(8)} ${r.label.padEnd(7)}`,
     `| ${r.ruler ?? '-'} ${fx(med(v))} / ${fx(p90(v))} / ${pct(late(v))} (${v.length} of ${r.sends ?? '?'})`,
     `| ${r.ruler === 'W' ? 'S3' : 'W'} ${fx(med(fin(r.other ?? [])))}`,
-    `| ${fx(r.W, 2, 6)} W ${fx(r.cpu, 0, 4)} % ${fx(r.pics, 1, 5)}/s`,
+    `| ${fx(r.W, 2, 6)} W${r.wrapped ? ' (counter wrap, range added)' : ''} ${fx(r.cpu, 0, 4)} % ${fx(r.pics, 1, 5)}/s`,
     `| ${showed(r)}`,
     r.invalid.length ? `| ${r.invalid.length} INVALID` : '',
   );
@@ -146,7 +157,7 @@ for (const r of rows) {
   if (r.v1?.weather) {
     const a = wxOf(r.v0), b = wxOf(r.v1);
     if (r.build === 'rel' && (a !== 'canvas' || b !== 'canvas')) console.log(`${at}: sky ${a}→${b}, want canvas (v0.31.6 has no page path)`);
-    if (r.build === 's3' && (a !== 'ph' || b !== 'ph')) console.log(`${at}: sky ${a}→${b}, want ph→ph (s3: no page path in Chromium)`);
+    if ((r.build === 's3' || r.build === 'feat') && (a !== 'ph' || b !== 'ph')) console.log(`${at}: sky ${a}→${b}, want ph→ph (${r.build}: no page path in Chromium)`);
     // main: a settled day is on the page path in both browsers; a bird or an insect moves it to the placeholders
     // for a while (the sky is not controlled in a plain build), so this is a note, not a fault.
     if (r.build === 'main' && (a !== 'page' || b !== 'page')) console.log(`${at}: note: sky ${a}→${b} (main on the placeholders at a verify: the free sky was busy then)`);
@@ -191,13 +202,13 @@ const ci = ([lo, hi], d = 1, k = 1) => `[${(lo * k).toFixed(d)}, ${(hi * k).toFi
 console.log(`\n# summary per cell: build | n runs | run medians (their mean; spread) | run p90s (mean) | late share per run (pooled) | pooled sends: median / p90 (n) | package W mean (range), client CPU % mean`);
 const CELLS = { A: 'Firefox, default page, unprompted text (rule W)', B: 'Firefox, default page, reply to a typed command (rule W)', C: 'Chromium, a pulsing timer and group bars, weather off (S3)', D: 'Chromium, default page with the default weather, unprompted text (S3)' };
 for (const [cell, title] of Object.entries(CELLS)) {
-  const sides = Object.fromEntries(['rel', 'main', 's3'].map((b) => [b, sideOf(cell, b)]).filter(([, s]) => s));
+  const sides = Object.fromEntries(['rel', 'main', 's3', 'feat'].map((b) => [b, sideOf(cell, b)]).filter(([, s]) => s));
   if (!Object.keys(sides).length) continue;
   console.log(`\n${cell}  ${title}`);
   for (const [b, s] of Object.entries(sides)) {
     console.log(`  ${b.padEnd(4)} n${s.n} | ${s.m.map((x) => x.toFixed(1)).join(' ')} (${s.mm.toFixed(1)}; ${s.sp.toFixed(1)}) | ${s.q.map((x) => x.toFixed(1)).join(' ')} (${mean(s.q).toFixed(1)}) | ${s.l.map((x) => (x * 100).toFixed(0)).join(' ')} % (${(late(s.pooled) * 100).toFixed(1)} %) | ${med(s.pooled).toFixed(1)} / ${p90(s.pooled).toFixed(1)} (${s.pooled.length}) | ${mean(s.W).toFixed(2)} W (${rng(s.W, 2)}), ${mean(s.cpu).toFixed(0)} %${s.bad ? ` | ${s.bad} run(s) with INVALID lines` : ''}`);
   }
-  for (const [x, y] of [['rel', 'main'], ['main', 's3'], ['rel', 's3']]) {
+  for (const [x, y] of [['rel', 'main'], ['main', 's3'], ['rel', 's3'], ['main', 'feat']]) {
     const a = sides[x], b = sides[y];
     if (!a || !b) continue;
     const d = b.mm - a.mm;

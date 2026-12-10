@@ -240,7 +240,8 @@ export type MainToWorker =
       /**
        * The page path (ADR 0194): `back` and `front` are the placeholders;
        * while the sky is quiet the worker draws on canvases of its own and
-       * posts each frame (`frame`). Absent or false: the placeholders only.
+       * posts each frame (`frame`). Absent or false: the placeholders only
+       * (every engine but Gecko: `weatherPagePath`).
        */
       page?: boolean;
     }
