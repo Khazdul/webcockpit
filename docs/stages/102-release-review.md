@@ -307,26 +307,29 @@ picture) after Chromium"; the report's headline is "As fast as tt++ in the
 typical reply" and no longer claims a steadier slowest tenth with the
 weather on.
 
-## Release checklist
+## Release (2026-12-10)
 
-1. Done: the version is 0.32.0 (`package.json`, the report's `AS_OF` in
-   `facts-102.json`); the report and About are built from M69.
-2. The owner's iPhone or iPad test (guide A).
-3. Push `main` before publishing: the report links to files under
-   `notes/research/latency/` that are not on GitHub yet.
-4. A fresh build (`dist/` on disk is old) and restart the dev server on
-   5173 (it still serves 0.31.6's version string; `about.spec` fails
-   against it until then).
+Staging from a branch `staging-0.32.0` (its first build failed on
+`weather-body-golden`: full-precision logs differ on GitHub's runner; nine
+significant digits now, fa39c0bf). The owner followed guide A on an iPad:
+all good. `main` and `v0.32.0` pushed on his word; the production deploy
+green, `npm run test:prod` against mumecockpit.com 36 passed. The staging
+branch is removed from GitHub.
 
 ## Cleanup
 
-Removed: this session's merged branches and worktrees (`fix-102`,
-`report-102`, `rel-102`, `trial-102-s3`, `feat-102-gecko`,
-`bench-102-m69`, `report-102-m69`). Left for the owner to decide, from
-stage 99: the worktrees and branches `bench-99-feat`, `bench-99-final`,
-`bench-99-main`, `bench-99b`, `bench-99s-feat`, `bench-99s-main`,
-`trial-99`, `trial-99b`.
+Removed: every worktree and branch of this session, and on the owner's
+word the eight stage 99 worktrees. Their branches are kept, local only
+(`bench/99-feat`, `bench/99-final`, `bench/99-main`, `bench/99b`,
+`bench/99s-feat`, `bench/99s-main`, `trial/99`, `trial/99b`): trial flags
+and series scripts that are not on `main`.
 
 ## Owner feedback
 
-(to be filled in)
+- 2026-12-10, the iPad on staging: "Testguiden följd på Ipad. Allt ser bra
+  ut."
+- About: the clause "and more while a kill slides into the Statistics
+  pane" out (too detailed, nothing a player meets daily); Response time
+  below Account and settings (3bb011fc). The report still names the slide.
+- The three choices left to him (two chart rows a browser, the "Why"
+  paragraph kept as a reading, the page's rounding) stand unanswered.
