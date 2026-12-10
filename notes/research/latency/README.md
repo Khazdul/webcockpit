@@ -1,5 +1,9 @@
 # Command → reply latency: WebCockpit against tt++
 
+Sections 1 to 9 are the record of 3 to 5 December and are superseded; the
+published figures are in `review/r8-final-numbers.json` (see the end of
+this file).
+
 Date: 2026-12-03. The owner feels tt++ in kitty answers a command (`l`)
 a little faster than WebCockpit in Firefox; WebCockpit feels even but
 slower. This folder holds the measurements.

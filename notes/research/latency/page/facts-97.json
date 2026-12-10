@@ -345,6 +345,47 @@
   "bug.power": {
    "v": 1748270,
    "what": "Mozilla bug proposing a much lower value to save power (2022, NEW; r18 F5)"
+  },
+  "m41.date": {
+   "v": "7 December 2026",
+   "what": "the chart's series (M41) and the second series (M42): review/r8-final-numbers.json made 2026-12-07T06:23Z, build dist-f97b = bench/97-feat d163541e (main of that day + Chromium night on the placeholders + the bench hooks): a test build, not a release (release review 2026-12-09, ADR 0192 addendum)"
+  },
+  "hw.laptop": {
+   "v": "Dell XPS 15 9520 (Intel Core i7-12700H)",
+   "what": "the one laptop of every series: docs/stages/97-smooth-balloons-and-a-quiet-page.md (the XPS 15 9520), /sys/devices/virtual/dmi/id/product_name and lscpu (12th Gen Intel Core i7-12700H), read 2026-12-09"
+  },
+  "hw.screen": {
+   "v": "3456 × 2160",
+   "what": "the laptop's own screen, pixels, 60 Hz (README §2; fact hz)"
+  },
+  "ver.hyprland": {
+   "v": "0.57.2",
+   "what": "the Wayland compositor: /var/log/pacman.log, hyprland 0.56.2 -> 0.57.2-2.1 on 2026-12-04, no upgrade since (README §3)"
+  },
+  "flag.date": {
+   "v": "4 December",
+   "what": "README §4, the report series of 2026-12-04 (before rule W and S2: an older way of measuring): Chromium with --disable-frame-rate-limit"
+  },
+  "flag.tenth": {
+   "v": [
+    19.4,
+    20.7
+   ],
+   "what": "README §4: Chromium with --disable-frame-rate-limit, reply -> handed over, slowest tenth 19.4-20.7 ms (22.5-24.2 without; median 9.5-9.6 against 13.8-14.7; package 11.1-12.2 W against 5.5-5.7); printed \"near 20\""
+  },
+  "mudlet.m42.perf": {
+   "v": [
+    5.1,
+    5.9
+   ],
+   "what": "M42 (review/r10-m42-numbers.json, cells 'mudlet u'), bare Mudlet in the second series, text on its own, performance, typical / slowest tenth (5.06 / 5.85): with GMCP its new profile's default packages drew another layout than in M41 (review r10: the chart keeps M41's row, 4.5 / 5.1)"
+  },
+  "mudlet.m42.bal": {
+   "v": [
+    10.6,
+    13.7
+   ],
+   "what": "the same on balanced (10.59 / 13.70; M41: 8.8 / 11.4)"
   }
  },
  "corrections": [
