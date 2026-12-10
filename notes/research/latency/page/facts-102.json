@@ -23,7 +23,7 @@
   "ver.tt": { "v": "2.02.61", "what": "tt++ -V on the laptop, 2026-12-10 (TinTin++ 2.02.61; the block header's own field came out empty)" },
   "ver.mudlet": { "v": "5.1.2", "what": "M69's block headers (Mudlet 5.1.2, its unpacked release build)" },
   "ver.powwow": { "v": "2.0.0", "what": "M69's block headers (powwow 2.0.0, built from its source for stage 99: github.com/MUME/powwow 2c70234)" },
-  "ver.mmapper": { "v": "26.06.0", "what": "M69's block headers and every MMapper run's own record (v26.06.0)" },
+  "ver.mmapper": { "v": "26.06.0", "what": "M69's block headers and every MMapper run's own record (v26.06.0); M70 (stage 103, MMapper's own client) records the same in every run (checked by the build)" },
   "ver.cockpit": { "v": "0.15.0", "what": "M69's block headers (Cockpit 0.15.0, the owner's terminal client, from the copy made for stage 98)" },
   "ver.hyprland": { "v": "0.57.2", "what": "the Wayland compositor: hyprctl version and pacman -Q hyprland (0.57.2-2.1), 2026-12-10" },
   "hw.laptop": { "v": "Dell XPS 15 9520 (Intel Core i7-12700H)", "what": "the one laptop of every series (docs/stages/97-smooth-balloons-and-a-quiet-page.md)" },

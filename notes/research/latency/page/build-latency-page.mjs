@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 // Builds public/latency.html (the latency report; since stage 102 every figure on it is from one series on the final
-// product, M69: ADR 0192's addendum of 2026-12-10), its charts as standalone SVG files (out/, made into PNG by
+// product, M69: ADR 0192's addendum of 2026-12-10; one chart row, MMapper's own client, from a short series of its own
+// the same evening, M70, under a condition checked below: ADR 0192's second addendum), its charts as standalone SVG files (out/, made into PNG by
 // render-charts.mjs) and About's RESPONSE TIME text (a few sentences and two rows, Firefox and Chromium; no chart, no
 // platform).
 //
-//   node notes/research/latency/page/build-latency-page.mjs [--numbers FILE] [--about] [--check] [--final]
+//   node notes/research/latency/page/build-latency-page.mjs [--numbers FILE] [--numbers70 FILE] [--about] [--check] [--final]
 //     --about  print About's RESPONSE TIME text and stop (paste it into src/chrome/frames/about.tsx)
 //     --check  run every check, write nothing
 //     --final  also refuse pending facts (the regeneration that is published)
@@ -14,6 +15,10 @@
 //   - the series (stage 102, M69): review/m69-numbers.json (or --numbers FILE), written by ../m69-numbers.mjs: every
 //     run of every client, the chart's part and the things that move. It is read through one function,
 //     loadNumbers(), so a change of its shape is one edit;
+//     and M70 (stage 103): review/m70-numbers.json (or --numbers70 FILE), written by ../m70-numbers.mjs in M69's shape
+//     and read by the same loadNumbers(): MMapper's own client (who "mmc", the chart's row ⁵) and tt++ through MMapper
+//     again. Only "mmc" keys are read from it; its tt++ must read within TIE_MS of M69's in every cell, or the build
+//     stops (the condition that lets the row stand beside M69's);
 //   - m69-facts.json beside this file, which the same reducer writes: the build prints none of it, and checks every
 //     one of its figures against its own reduction of the runs (two reductions of the same runs must agree);
 //   - facts-102.json beside this file: what is not a run of the series (the page's name and version, the machine, the
@@ -41,6 +46,7 @@ const FACTS = JSON.parse(readFileSync(join(here, 'facts-102.json'), 'utf8'));
 // reduction of the runs, further down, and printed nowhere.
 const M69_FACTS = JSON.parse(readFileSync(join(here, 'm69-facts.json'), 'utf8')).facts;
 const NUMBERS_FILE = argOf('--numbers') ?? join(here, '..', 'review', 'm69-numbers.json');
+const NUMBERS70_FILE = argOf('--numbers70') ?? join(here, '..', 'review', 'm70-numbers.json');
 const FINAL = argv.includes('--final');
 const CHECK_ONLY = argv.includes('--check');
 const problems = [];
@@ -97,6 +103,9 @@ function loadNumbers(file) {
       // The chart's blocks in order, by their power profile: "pbbppbbp".
       blockOrder: [...new Set(runs.filter((r) => r.part === 'chart').map((r) => r.block))].sort().map((b) => runs.find((r) => r.block === b).profile[0]).join(''),
       missing: Math.max(...timed.map((r) => r.sends - r.n)),
+      // The first and the last run's start ("HH:MM:SS", one day) and the MMapper versions the runs record.
+      first: runs.map((r) => r.start).sort()[0], last: runs.map((r) => r.start).sort().at(-1),
+      mmapper: [...new Set(runs.filter((r) => r.mmapper).map((r) => r.mmapper.version))],
     },
     cell, start,
     fileChart: J.chart ?? null,
@@ -104,20 +113,26 @@ function loadNumbers(file) {
   };
 }
 const N = loadNumbers(NUMBERS_FILE);
-const DRAFT = N.meta.stub !== null;
+// M70: MMapper's own client (stage 103), the same adapter. Its own verdicts and againstM69 are not read: the
+// condition below is this build's own reduction of both files.
+const N70 = loadNumbers(NUMBERS70_FILE);
+const DRAFT = N.meta.stub !== null || N70.meta.stub !== null;
 
 // ---------------------------------------------------------------- keys
 // A measurement key: "<profile>.<who>.<where>.<scene>", e.g. perf.ffi.off.u, bal.tt.mm.c, perf.cr.on.u.
 //   profile perf | bal
 //   who     ffi (Firefox, instant paint) | ff (Firefox as installed) | ffu (as installed with the second setting; the
 //           movers' tip states only) | cr (Chromium) | tt (tt++) | ttl (tt++ with a load) | mud (Mudlet) | mudl (Mudlet
-//           with a load) | ck (MUME Cockpit for the terminal) | pw, pwl (powwow bare and with a load)
+//           with a load) | ck (MUME Cockpit for the terminal) | pw, pwl (powwow bare and with a load) | mmc (MMapper's
+//           own client, its Client Panel: from M70, every other who from M69)
 //   where   off | day | night | cloudy | on (the sky with the slowest tenth of the three, for that row and scene)
 //           | mm (through MMapper) | direct | gmcp (through MMapper, taking GMCP: the reference of ck, ttl, pw, pwl)
 //           | timers | stats | tipday | tipnight (things that move: bal, scene u only)
 //   scene   u (text on its own) | c (the reply to the player's own command)
 const PROFILE = { perf: 'performance', bal: 'balanced' };
-const WHO = { ffi: 'firefox0', ff: 'firefox', ffu: 'firefoxu', cr: 'chromium', tt: 'tt++', ttl: 'tt++ loaded', mud: 'mudlet', mudl: 'mudlet loaded', ck: 'cockpit', pw: 'powwow', pwl: 'powwow loaded' };
+const WHO = { ffi: 'firefox0', ff: 'firefox', ffu: 'firefoxu', cr: 'chromium', tt: 'tt++', ttl: 'tt++ loaded', mud: 'mudlet', mudl: 'mudlet loaded', ck: 'cockpit', pw: 'powwow', pwl: 'powwow loaded', mmc: 'mmapper client' };
+/** The one who read from M70; the rest are M69's. */
+const FROM70 = new Set(['mmc']);
 const WHERE = { mm: 'mmapper', direct: 'direct', gmcp: 'mmapper-gmcp', off: 'off', day: 'day', night: 'night', cloudy: 'cloudy', timers: 'timers', stats: 'stats', tipday: 'tipday', tipnight: 'tipnight' };
 // The three skies of the series. They live: nothing holds them still (the page's own clock set to noon or to an hour
 // before midnight and left to run; the clouds from the server's weather sign).
@@ -137,7 +152,7 @@ function M(key) {
     let best = null;
     for (const s of SKIES) { const x = N.cell(PROFILE[p], WHO[who], s, scene); if (x && (!best || x.slowTenth > best.slowTenth)) best = { ...x, sky: s }; }
     m = best;
-  } else m = N.cell(PROFILE[p], WHO[who], WHERE[where], scene);
+  } else m = (FROM70.has(who) ? N70 : N).cell(PROFILE[p], WHO[who], WHERE[where], scene);
   if (!m) throw new Error(`the numbers file has no runs for "${key}"`);
   memo.set(key, m);
   return m;
@@ -173,6 +188,27 @@ function F(key) {
     else problems.push(`m69-facts.json has a fact this build does not check: "${k}"`);
   }
 }
+
+// M70 beside M69 (stage 103, ADR 0192's addendum of 2026-12-10): MMapper's own client may stand on M69's charts only
+// while the tt++ through MMapper that M70 ran again reads as M69's, within TIE_MS, for every profile and scene, in the
+// typical reply and the slowest tenth; and while M70 is of the same day, after M69, on the same bench in the same turns.
+const TIE_MS = 0.5;
+const tie70 = [];
+for (const profile of Object.values(PROFILE)) for (const sc of ['u', 'c']) {
+  const a = N.cell(profile, 'tt++', 'mmapper', sc), b = N70.cell(profile, 'tt++', 'mmapper', sc);
+  if (!a || !b) { problems.push(`M70 beside M69: no tt++ through MMapper for ${profile} ${sc} in ${a ? 'M70' : 'M69'}`); continue; }
+  for (const which of ['median', 'slowTenth']) {
+    const d = b[which] - a[which];
+    tie70.push(Math.abs(d));
+    if (!(Math.abs(d) <= TIE_MS)) problems.push(`M70 beside M69: tt++ through MMapper, ${profile} ${sc} (${which}), reads ${d.toFixed(2)} ms from M69's (more than ${TIE_MS}): MMapper's own client may not stand on M69's charts`);
+  }
+}
+/** The largest difference of the check, rounded up to a tenth: "within 0.2 ms". */
+const TIE70 = Math.ceil(Math.max(...tie70) * 10 - 1e-9) / 10;
+if (N70.meta.date !== N.meta.date) problems.push(`M70 (${N70.meta.date}) is not of M69's day (${N.meta.date}): the page says "the same evening"`);
+if (!(N70.meta.first > N.meta.last)) problems.push(`M70's first run (${N70.meta.first}) is not after M69's last (${N.meta.last}): the page says "afterwards"`);
+if (N70.meta.blockOrder !== N.meta.blockOrder) problems.push(`M70's blocks are "${N70.meta.blockOrder}", M69's "${N.meta.blockOrder}": the page says the same turns`);
+if (N70.meta.mmapper.join() !== `v${FACTS.facts['ver.mmapper'].v}` || N.meta.mmapper.join() !== `v${FACTS.facts['ver.mmapper'].v}`) problems.push(`MMapper versions: M69 ${N.meta.mmapper}, M70 ${N70.meta.mmapper}, the fact ver.mmapper ${FACTS.facts['ver.mmapper'].v}`);
 
 // ---------------------------------------------------------------- formatting
 const f1 = (v) => v.toFixed(1);
@@ -324,13 +360,17 @@ const ticksFor = (max) => { const step = max <= 20 ? 5 : 10; const t = []; for (
 // weather off and on. "Firefox, instant paint" is Firefox with layout.frame_rate 0 (footnote 1). A "weather on" row
 // is, for each bar, the sky with the slowest tenth of the series' three living skies (footnote 2). MUME Cockpit for
 // the terminal and powwow have two runs a bar (footnotes 3 and 4); tt++, Mudlet and powwow are bare, and the caption
-// says that with a load they read the same (checked below). All of one series, M69.
+// says that with a load they read the same (checked below). All of one series, M69, but MMapper's own client
+// (footnote 5): a short series of its own the same evening, M70, under the condition checked above (TIE_MS).
 const ROWS = [
   { id: 'tt.mm', name: 'tt++ through MMapper', color: C.tt },
   { id: 'mud.mm', name: 'Mudlet through MMapper', color: C.mudlet },
   // tt++'s hue for its two kin: a fourth hue fails the palette's floors; their names carry them.
   { id: 'ck.mm', name: 'MUME Cockpit for the terminal (tt++ + Lua + tmux)³', color: C.tt },
   { id: 'pw.mm', name: 'powwow through MMapper⁴', color: C.tt },
+  // Mudlet's hue: the two clients with a window of their own (Qt programs, not a terminal in kitty), where tt++'s hue
+  // stands for the terminal clients in kitty; a fourth hue fails the palette's floors, and its name carries it.
+  { id: 'mmc.mm', name: "MMapper's own client⁵", color: C.mudlet, series: 'M70' },
   { id: 'ffi.off', name: 'Firefox, instant paint¹ · weather off', cockpit: true },
   { id: 'ffi.on', name: 'Firefox, instant paint¹ · weather on²', cockpit: true },
   { id: 'ff.off', name: 'Firefox as installed · weather off', cockpit: true },
@@ -394,10 +434,13 @@ for (const p of Object.keys(PROFILE)) for (const sc of SC) for (const which of [
 }
 /** The runs of a profile behind each bar of the chart's rows: the browsers, tt++ and Mudlet one number, the two-run rows another. */
 const runsOf = (ids) => { const n = new Set(ids.flatMap((id) => ['perf', 'bal'].flatMap((p) => SC.map((sc) => M(`${p}.${id}.${sc}`).runs)))); if (n.size !== 1) problems.push(`rows ${ids.join(', ')} have different numbers of runs: the page says one number`); return [...n][0]; };
-const RUNS_MAIN = runsOf(ROWS.map((r) => r.id).filter((id) => !['ck.mm', 'pw.mm'].includes(id)));
+// M70's row is counted apart (another series, its own footnote), never folded into M69's count.
+const RUNS_MAIN = runsOf(ROWS.filter((r) => !r.series).map((r) => r.id).filter((id) => !['ck.mm', 'pw.mm'].includes(id)));
+const RUNS_70 = runsOf(ROWS.filter((r) => r.series === 'M70').map((r) => r.id));
+{ const ids70 = ROWS.filter((r) => r.series === 'M70').map((r) => r.id.split('.')[0]); if (ids70.some((w) => !FROM70.has(w)) || [...FROM70].some((w) => !ids70.includes(w))) problems.push('the rows marked M70 and the keys read from M70 differ'); }
 const RUNS_FEW = runsOf(['ck.mm', 'pw.mm', 'pwl.mm', 'ttl.mm', 'mudl.mm', 'tt.gmcp']);
 // Replies a run: one number with the weather off, for the terminals and the movers, another under a sky.
-for (const [k, want] of [...['ffi', 'ff', 'cr'].flatMap((w) => [[`${w}.off`, 'sends'], ...SKIES.map((s) => [`${w}.${s}`, 'sendsSky'])]), ...['tt.mm', 'tt.direct', 'tt.gmcp', 'ttl.mm', 'mud.mm', 'mudl.mm', 'ck.mm', 'pw.mm', 'pwl.mm'].map((id) => [id, 'sends'])])
+for (const [k, want] of [...['ffi', 'ff', 'cr'].flatMap((w) => [[`${w}.off`, 'sends'], ...SKIES.map((s) => [`${w}.${s}`, 'sendsSky'])]), ...['tt.mm', 'tt.direct', 'tt.gmcp', 'ttl.mm', 'mud.mm', 'mudl.mm', 'ck.mm', 'pw.mm', 'pwl.mm', 'mmc.mm'].map((id) => [id, 'sends'])])
   for (const p of ['perf', 'bal']) for (const sc of SC) { const s = M(`${p}.${k}.${sc}`).sent; if (s.length !== 1 || s[0] !== F(want)) problems.push(`${p}.${k}.${sc}: ${s} replies a run, the page says ${F(want)}`); }
 for (const [k, want] of [...['ffi', 'ff', 'cr'].flatMap((w) => [[`${w}.timers`, 'sends'], [`${w}.stats`, 'sends']]), ...['ff', 'ffu'].flatMap((w) => [[`${w}.tipday`, 'sendsSky'], [`${w}.tipnight`, 'sendsSky']])]) { const s = M(`bal.${k}.u`).sent; if (s.length !== 1 || s[0] !== F(want)) problems.push(`bal.${k}.u: ${s} replies a run, the page says ${F(want)}`); }
 
@@ -462,15 +505,20 @@ function chartNotes(p) {
     `² Weather on: the weather effects as they are when you first open ${PRODUCT}, under three skies left to move as they do in play (a day, a night, a cloudy day). The bar is the sky with the slowest tenth for that row and bar, named beside its figures. No rain, snow or fog.`,
     `³ ${TERM} ${F('ver.cockpit')}: the client the browser version is modelled on, with its triggers, panes and log, through MMapper, in kitty with its panes idle; the time from your key to the command leaving it is not included. ${Cap(NUMW[RUNS_FEW])} runs a bar.`,
     `⁴ powwow ${F('ver.powwow')} through MMapper: a terminal client like tt++, in kitty, with no definition file and without GMCP (powwow turns it down). ${Cap(NUMW[RUNS_FEW])} runs a bar.`,
+    `⁵ MMapper's own client: the client panel built into MMapper ${F('ver.mmapper')}, in its own window with the map beside the text. Measured in a short series of its own later the same day, ${NUMW[RUNS_70]} runs a bar, in which tt++ through MMapper read the same as in the main series.`,
   ];
   if (p === 'perf') notes.push(`Power: every client ran on the laptop's performance power profile. On its default balanced profile: ${PRODUCT} in the browser at its best ${whole(lohi(balBest), '–')} ms, tt++ through MMapper ${whole(lohi(balTt), '–')} ms.`);
   else notes.push(`Power: every client ran on the laptop's default balanced power profile.`);
-  notes.push(`Method: one Linux laptop (Wayland, ${F('hz')} Hz), ${DATE}; from the game's text reaching the computer to the client handing its picture with the text to the system; ${RUNS_MAIN} runs a bar (${RUNS_FEW} for rows ³ and ⁴) of ${F('sends')} replies, ${F('sendsSky')} under a sky; on mains. Fastest first; ${PRODUCT}'s browser rows highlighted.`);
+  // The page's CSS numbers the first five notes (figure .fn li:nth-child(n+6) gets a bullet): keep the two in step.
+  if (!notes.slice(0, 5).every((n, i) => n.startsWith('¹²³⁴⁵'[i])) || notes.slice(5).some((n) => /^[¹²³⁴⁵⁶⁷⁸⁹]/.test(n))) problems.push('chart notes: the numbered notes are not ¹ to ⁵: change the nth-child of figure .fn');
+  notes.push(`Method: one Linux laptop (Wayland, ${F('hz')} Hz), ${DATE}; from the game's text reaching the computer to the client handing its picture with the text to the system; ${RUNS_MAIN} runs a bar (${RUNS_FEW} for rows ³ and ⁴, ${RUNS_70} for row ⁵) of ${F('sends')} replies, ${F('sendsSky')} under a sky; on mains. Fastest first; ${PRODUCT}'s browser rows highlighted.`);
   return notes;
 }
-// The terminal clients beside the browser one, in the title and the lead.
+// The terminal clients beside the browser one, in the title and the lead; MMapper's own client (stage 103, M70) is
+// named apart where a sentence says what the charts show, since it does not go "through MMapper".
 const OTHERS = 'tt++, Mudlet and powwow';
-const MAIN_TITLE = `${PRODUCT}, ${OTHERS}: from the game's text to the picture`;
+const MMC = "MMapper's own client";
+const MAIN_TITLE = `${PRODUCT}, tt++, Mudlet, powwow and ${MMC}: from the game's text to the picture`;
 const CHARTS = [
   { id: 1, p: 'perf', file: 'chart-1-main', title: MAIN_TITLE, sub: 'Performance power profile' },
   { id: 2, p: 'bal', file: 'chart-2-balanced', title: `The same on the laptop's default balanced power profile`, sub: 'Balanced power profile' },
@@ -506,7 +554,7 @@ function describe(def) {
   const rows = rowsFor(def.p).map((r) => {
     const u = M(r.u), c = M(r.c);
     const sky = (m) => (m.sky ? ` (${SKY_NAME[m.sky]})` : '');
-    return `${r.name.replace(/[¹²³⁴]/g, '')}: text on its own ${f1(u.median)} ms typical, ${f1(u.slowTenth)} slowest tenth${sky(u)}; your command ${f1(c.median)}, ${f1(c.slowTenth)}${sky(c)}`;
+    return `${r.name.replace(/[¹²³⁴⁵]/g, '')}: text on its own ${f1(u.median)} ms typical, ${f1(u.slowTenth)} slowest tenth${sky(u)}; your command ${f1(c.median)}, ${f1(c.slowTenth)}${sky(c)}`;
   });
   return `${def.sub}, fastest first. ${rows.join('. ')}.`;
 }
@@ -533,7 +581,7 @@ const figure = (def, says) => `<figure id="chart-${def.id}">
 <h3>${escX(def.title)}</h3>
 <p class="what">${escX(def.sub)}. Milliseconds from the game&#8217;s text reaching the computer to the client handing over its picture with the text; shorter is better. The network is left out.</p>
 ${pageSvg(def)}
-<ol class="fn">${chartNotes(def.p).map((n) => `<li data-ref="chart:${def.id}:note">${escX(n.replace(/^[¹²³⁴] /, ''))}</li>`).join('')}</ol>
+<ol class="fn">${chartNotes(def.p).map((n) => `<li data-ref="chart:${def.id}:note">${escX(n.replace(/^[¹²³⁴⁵] /, ''))}</li>`).join('')}</ol>
 ${says ? `<figcaption><b>What this says:</b> ${says}</figcaption>` : ''}
 <p class="dl">This chart as a picture to share: <a href="latency/${def.file}.png">PNG</a></p>
 </figure>`;
@@ -543,7 +591,7 @@ const cell2 = (k) => { const m = M(k); return `${span(`m:${k}:median`, rng(lohi(
 const PAGES = [['ffi', `Firefox, ${INSTANT}`], ['ff', 'Firefox as installed'], ['cr', 'Chromium']];
 const TERMS = [['tt.mm', 'tt++ through MMapper'], ['mud.mm', 'Mudlet through MMapper'], ['tt.direct', 'tt++ connected directly'], ['tt.gmcp', 'tt++ through MMapper, taking GMCP'],
   ['ttl.mm', 'tt++ through MMapper with a load'], ['mudl.mm', 'Mudlet through MMapper with a load'], ['ck.mm', `${TERM} (tt++ + Lua + tmux) through MMapper`],
-  ['pw.mm', 'powwow through MMapper'], ['pwl.mm', 'powwow through MMapper with a load']];
+  ['pw.mm', 'powwow through MMapper'], ['pwl.mm', 'powwow through MMapper with a load'], ['mmc.mm', 'MMapper&#8217;s own client (a series of its own)']];
 /** A row's name, with its runs where they are not the chart's usual number: "(two runs)". */
 const rowName = (n, k) => (M(k).runs === RUNS_MAIN ? n : `${n} (${nWord(`m:${k}:runs`, M(k).runs)} runs)`);
 function fullTable(p) {
@@ -860,11 +908,11 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>How fast is ${PRODUCT}? Response time beside ${OTHERS}</title>
-<meta name="description" content="Measured for MUME players: how soon ${PRODUCT} in Firefox and Chromium shows the game's text, beside ${OTHERS} through MMapper; where it is as fast, where it is not, and what you can do.">
+<title>How fast is ${PRODUCT}? Response time beside tt++, Mudlet, powwow and ${MMC}</title>
+<meta name="description" content="Measured for MUME players: how soon ${PRODUCT} in Firefox and Chromium shows the game's text, beside ${OTHERS} through MMapper and ${MMC}; where it is as fast, where it is not, and what you can do.">
 <meta name="color-scheme" content="dark">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<!-- Built by notes/research/latency/page/build-latency-page.mjs from review/m69-numbers.json, page/m69-facts.json and page/facts-102.json: change the numbers there, not here. -->
+<!-- Built by notes/research/latency/page/build-latency-page.mjs from review/m69-numbers.json, review/m70-numbers.json (MMapper's own client), page/m69-facts.json and page/facts-102.json: change the numbers there, not here. -->
 <style>
 @font-face { font-family: "Cinzel"; font-weight: 700; font-style: normal; font-display: swap; src: url("fonts/Cinzel-Bold-latin.woff2") format("woff2"); }
 @font-face { font-family: "Cormorant Garamond"; font-weight: 500; font-style: normal; font-display: swap; src: url("fonts/CormorantGaramond-Medium-latin.woff2") format("woff2"); }
@@ -927,7 +975,7 @@ figure svg ${HALO.replace('{', ' { ').replace('}', ' }')}
 figure .fn { margin: 0.8rem 0 0; padding: 0.7rem 0 0 1.3em; border-top: 1px solid var(--rule); font-size: 1rem; line-height: 1.4; color: var(--dim); list-style: none; counter-reset: fn; }
 figure .fn li { position: relative; margin-bottom: 0.35em; counter-increment: fn; }
 figure .fn li::before { content: counter(fn); position: absolute; left: -1.1em; top: -0.25em; font-size: 0.75em; color: var(--gold); }
-figure .fn li:nth-child(n+5)::before { content: "\\2022"; top: 0; font-size: 0.9em; }
+figure .fn li:nth-child(n+6)::before { content: "\\2022"; top: 0; font-size: 0.9em; }
 figcaption { margin-top: 0.8rem; padding-top: 0.7rem; border-top: 1px solid var(--rule); font-size: 1.15rem; line-height: 1.45; }
 figcaption b { font-weight: 600; color: var(--gold); }
 figure .dl { margin: 0.7rem 0 0; font-size: 1.05rem; color: var(--dim); }
@@ -978,7 +1026,7 @@ details.inline { margin-bottom: 1.2rem; border-bottom: 1px solid var(--rule); }
 <nav class="top" aria-label="Site"><a href="./">&#8592; Back to ${PRODUCT}</a></nav>
 <main>
 <h1>How fast is ${PRODUCT}?</h1>
-<p class="sub">How soon ${PRODUCT} shows the game&#8217;s text, in Firefox and Chromium, beside ${OTHERS} through MMapper. ${PRODUCT} as of ${span('meta:date', FACTS.meta.date)} (${span('meta:asOf', AS_OF)}).</p>
+<p class="sub">How soon ${PRODUCT} shows the game&#8217;s text, in Firefox and Chromium, beside ${OTHERS} through MMapper and MMapper&#8217;s own client. ${PRODUCT} as of ${span('meta:date', FACTS.meta.date)} (${span('meta:asOf', AS_OF)}).</p>
 ${DRAFT ? `<p class="draft" role="note"><strong>Draft.</strong> The numbers on this page are a stub, not measurements. Not for sharing.</p>` : ''}
 ${figure(CHARTS[0], says1)}
 ${answer}
@@ -1037,11 +1085,11 @@ ${figure(CHARTS[1], says2)}
 ${fullTable('bal')}
 
 <h2 id="how">How we measured</h2>
-<p>A small server on the same laptop stood in for the game and sent each client the same text, again and again. For <em>text on its own</em> it sent a few lines of game text (vitals and a room) by itself; for <em>your command</em> a tool typed a command into the client, and the server answered ${fact('replyDelay')} ms later. The clock starts when the server sends that answer, so no figure holds the link to the game: the wait of ${fact('replyDelay')} ms stands for an ordinary link to MUME, and over a much slower link the reply would come to a page that has had longer to come to rest, somewhere between the two kinds of reply. We timed each reply from the moment the server sent it to the moment the client handed its finished picture, with the new text in it, to the system (the Wayland compositor), which shows it at the screen&#8217;s next refresh. ${fact('sends')} replies a run, ${fact('sendsSky')} under a sky, the first not counted${N.meta.missing > 0 ? `, and a reply for which the rule below found no picture left out (at most ${nWord('meta:missing', N.meta.missing)} in a run)` : ''}; the typical reply is the middle one of a run, and the slowest tenth the time that one reply in ten took longer than. Each figure is the mean of ${nWord('meta:runsMain', RUNS_MAIN)} runs, or of ${nWord('meta:runsFew', RUNS_FEW)} for ${TERM}, powwow, the clients with a load and tt++ taking GMCP. The two power profiles took turns in blocks of runs (performance, balanced, balanced, performance, and the same again), with each client and state once in a block, in shuffled order; those with ${nWord('meta:runsFew', RUNS_FEW)} runs were in every other block. Mains power, the machine at rest, nothing else open. ${metaNum('runs')} runs in all, ${N.meta.invalid ? `${metaNum('invalid')} of them left out` : 'none left out'}.</p>
-<p><strong>When and on what.</strong> ${span('meta:day', DATE)}, in one sitting, on a ${fact('hw.laptop')}, a ${fact('hw.screen')} screen at ${fact('hz')} Hz, Hyprland ${fact('ver.hyprland')}. ${PRODUCT} was a plain production build of ${span('meta:asOf', AS_OF)} (commit <code>${N.meta.commit}</code>).</p>
-<p>tt++ ${fact('ver.tt')} and powwow ${fact('ver.powwow')} (built from its source, with no definition file) ran in kitty ${fact('ver.kitty')}, and so did ${TERM} ${fact('ver.cockpit')}, started as its own guide says, with its panes idle; Mudlet ${fact('ver.mudlet')} ran with a new profile. All went through MMapper ${fact('ver.mmapper')} with its window hidden, which is its best case; tt++ also connected directly${directSame ? ', and read the same' : ''}. Mudlet runs as an ${span('name:x11', 'X11')} program; what is timed is the picture its Xwayland hands to the desktop, the same point as for the other clients. ${PRODUCT} ran in Firefox ${fact('ver.firefox')} and Chromium ${fact('ver.chromium')}, each in a new browser profile.</p>
+<p>A small server on the same laptop stood in for the game and sent each client the same text, again and again. For <em>text on its own</em> it sent a few lines of game text (vitals and a room) by itself; for <em>your command</em> a tool typed a command into the client, and the server answered ${fact('replyDelay')} ms later. The clock starts when the server sends that answer, so no figure holds the link to the game: the wait of ${fact('replyDelay')} ms stands for an ordinary link to MUME, and over a much slower link the reply would come to a page that has had longer to come to rest, somewhere between the two kinds of reply. We timed each reply from the moment the server sent it to the moment the client handed its finished picture, with the new text in it, to the system (the Wayland compositor), which shows it at the screen&#8217;s next refresh. ${fact('sends')} replies a run, ${fact('sendsSky')} under a sky, the first not counted${N.meta.missing > 0 ? `, and a reply for which the rule below found no picture left out (at most ${nWord('meta:missing', N.meta.missing)} in a run)` : ''}; the typical reply is the middle one of a run, and the slowest tenth the time that one reply in ten took longer than. Each figure is the mean of ${nWord('meta:runsMain', RUNS_MAIN)} runs, or of ${nWord('meta:runsFew', RUNS_FEW)} for ${TERM}, powwow, the clients with a load and tt++ taking GMCP. The two power profiles took turns in blocks of runs (performance, balanced, balanced, performance, and the same again), with each client and state once in a block, in shuffled order; those with ${nWord('meta:runsFew', RUNS_FEW)} runs were in every other block. Mains power, the machine at rest, nothing else open. ${metaNum('runs')} runs in all, ${N.meta.invalid ? `${metaNum('invalid')} of them left out` : 'none left out'}. MMapper&#8217;s own client was measured afterwards, the same evening, in a short series of its own in the same turns, ${nWord('meta:runs70', RUNS_70)} runs a bar, with tt++ through MMapper run again beside it as the check: tt++ read within ${span('m70:tie', f1(TIE70))} ms of the main series in every figure, so the two series stand on one chart. ${span('meta70:runs', `${N70.meta.runs}`)} runs, ${N70.meta.invalid ? `${span('meta70:invalid', `${N70.meta.invalid}`)} of them left out` : 'none left out'}.</p>
+<p><strong>When and on what.</strong> ${span('meta:day', DATE)}, in one sitting (MMapper&#8217;s own client that evening), on a ${fact('hw.laptop')}, a ${fact('hw.screen')} screen at ${fact('hz')} Hz, Hyprland ${fact('ver.hyprland')}. ${PRODUCT} was a plain production build of ${span('meta:asOf', AS_OF)} (commit <code>${N.meta.commit}</code>).</p>
+<p>tt++ ${fact('ver.tt')} and powwow ${fact('ver.powwow')} (built from its source, with no definition file) ran in kitty ${fact('ver.kitty')}, and so did ${TERM} ${fact('ver.cockpit')}, started as its own guide says, with its panes idle; Mudlet ${fact('ver.mudlet')} ran with a new profile. All went through MMapper ${fact('ver.mmapper')} with its window hidden, which is its best case; tt++ also connected directly${directSame ? ', and read the same' : ''}. MMapper&#8217;s own client is the client panel built into the same MMapper; for it MMapper&#8217;s window was drawn, with its map beside the text, as MMapper opens it. Mudlet runs as an ${span('name:x11', 'X11')} program; what is timed is the picture its Xwayland hands to the desktop, the same point as for the other clients. ${PRODUCT} ran in Firefox ${fact('ver.firefox')} and Chromium ${fact('ver.chromium')}, each in a new browser profile.</p>
 <p><strong>The skies.</strong> With the weather on the page ran with the settings it has when you first open it, and nothing held its sky still: for the day and the night the game&#8217;s clock on the page was set to noon or to an hour before midnight and left to run, and for the cloudy day the stand-in server said that the weather was cloudy. No rain, snow or fog came.</p>
-<p><strong>How the setup differs between the clients.</strong> Firefox &#8220;as installed&#8221; means its drawing settings as installed: it ran from a new profile with a few settings of the test (no first-run pages, a finer page clock) and was driven by a test tool, as Chromium was; every client ran with its protocol log to the system switched on, which is how the pictures are timed. For a browser we do not read the pixels: its picture is found by a rule, the first one handed over that covers the text (in Firefox the whole window, in Chromium the pane with the text) a few milliseconds after the page&#8217;s own mark that the text is in; for the clients in kitty the clock stops at the first picture after the send, and for Mudlet at the first picture that holds its text area. The terminal clients went through MMapper, which talks ${span('name:tls', 'TLS')} to the server; the browser went straight to it by WebSocket. Mudlet ran in an X server of its own inside the desktop (a rootful Xwayland). The chart&#8217;s tt++ and Mudlet took no GMCP; tt++ taking it read the same.</p>
+<p><strong>How the setup differs between the clients.</strong> Firefox &#8220;as installed&#8221; means its drawing settings as installed: it ran from a new profile with a few settings of the test (no first-run pages, a finer page clock) and was driven by a test tool, as Chromium was; every client ran with its protocol log to the system switched on, which is how the pictures are timed. For a browser we do not read the pixels: its picture is found by a rule, the first one handed over that covers the text (in Firefox the whole window, in Chromium the pane with the text) a few milliseconds after the page&#8217;s own mark that the text is in; for the clients in kitty the clock stops at the first picture after the send, for Mudlet at the first picture that holds its text area, and for MMapper&#8217;s own client at the first picture of its window larger than its blinking text cursor. The terminal clients went through MMapper, which talks ${span('name:tls', 'TLS')} to the server; the browser went straight to it by WebSocket. Mudlet ran in an X server of its own inside the desktop (a rootful Xwayland). The chart&#8217;s tt++ and Mudlet took no GMCP; tt++ taking it read the same.</p>
 <p><strong>With a load.</strong> tt++, Mudlet and powwow also ran with a load like ${TERM}&#8217;s: as many triggers, aliases and highlights and a log of every line, and for tt++ and Mudlet its GMCP handlers too (powwow turns GMCP down). With the load each read the same as without it, so the chart has their bare rows.</p>
 <p><strong>Things that move.</strong> After the chart&#8217;s runs, on the balanced profile with the weather off, we timed text on its own while a spell timer pulsed and a group-mate&#8217;s bars moved three times a second, and while a kill slid into the Statistics pane before every reply: ${nWord('m:bal.ffi.timers.u:runs', M('bal.ffi.timers.u').runs)} runs for each browser and state. The second Firefox setting ran with and without, in turns, under a day and a night sky. ${Cap(nWord('meta:startRuns', N.meta.startRuns))} more runs read the processor&#8217;s power on the start page at rest, ${nWord('start:ffi', START.ffi.length)} with ${INSTANT} and ${nWord('start:ff', START.ff.length)} as installed: the two sides overlap, so we say nothing of the start page.</p>
 <p><strong>When we call two figures level.</strong> We say that one client is ahead of another only where every run of the one was faster than every run of the other and the two differ by a millisecond or more, and by more than either client&#8217;s own spread from run to run. Otherwise we say there is no difference we could measure.</p>
@@ -1051,7 +1099,7 @@ ${fullTable('bal')}
 <li><strong>One machine.</strong> One Linux laptop with a ${fact('hz')} Hz screen. Windows, macOS, other graphics cards, faster screens and desktop computers were not measured, and may differ.</li>
 <li><strong>The picture handed over, not the light.</strong> The clock stops when the window&#8217;s picture is handed to the system. The screen then shows it at its next refresh, up to ${fact('refresh')} ms later. So a client&#8217;s time counts as the odds that its picture just misses a refresh and waits for the next one: a few milliseconds are a small chance, and every client we measured has some, as its slowest tenth shows (tt++ ${p90('perf.tt.mm.u')} against a typical ${typ('perf.tt.mm.u')} ms, Mudlet ${p90('perf.mud.mm.u')} against ${typ('perf.mud.mm.u')}, Firefox with ${INSTANT} ${p90('perf.ffi.off.u')} against ${typ('perf.ffi.off.u')}).</li>
 <li><strong>No network and no game.</strong> A stand-in on the same laptop answered. Your connection and the game&#8217;s own timing come on top, the same for every client.</li>
-<li><strong>MMapper hidden.</strong> MMapper&#8217;s window was not drawn, which is its best case; nobody plays that way. With its map visible it may cost more.</li>
+<li><strong>MMapper hidden.</strong> Behind tt++, Mudlet, powwow and ${TERM}, MMapper&#8217;s window was not drawn, which is its best case; nobody plays that way. With its map visible it may cost more.</li>
 <li><strong>Only the way in.</strong> The time from your key press, alias or trigger to the command leaving the client is not in any figure. For ${TERM} it is longer than for tt++: ${k2w('ck.mm')} ms through its input pane in our runs, against ${k2w('tt.mm')} for tt++.</li>
 <li><strong>One reply at a time, panes at rest.</strong> The replies came one at a time, a few lines each, not in the bursts of a large fight. ${TERM}&#8217;s panes were idle; in a fight they redraw too. ${PRODUCT} in the browser had no player&#8217;s triggers loaded (tt++, Mudlet and powwow with a load read the same as bare).</li>
 <li><strong>Another terminal.</strong> tt++, powwow and ${TERM} ran in kitty; in another terminal they may differ.</li>
@@ -1206,6 +1254,6 @@ if (!CHECK_ONLY) {
   for (const [def, svg] of shares) writeFileSync(join(here, 'out', `${def.file}.svg`), svg);
   console.log(`public/latency.html: ${html.length} bytes; ${CHARTS.length} charts as SVG in notes/research/latency/page/out/`);
 } else console.log(`--check: nothing written (public/latency.html would be ${html.length} bytes)`);
-console.log(`numbers: ${NUMBERS_FILE}${DRAFT ? ' (STUB)' : ''}; ${used.size} keys used; ${(html.match(/data-verdict=/g) ?? []).length} verdicts printed`);
+console.log(`numbers: ${NUMBERS_FILE} and ${NUMBERS70_FILE}${DRAFT ? ' (STUB)' : ''}; ${used.size} keys used; ${(html.match(/data-verdict=/g) ?? []).length} verdicts printed`);
 if (problems.length) { console.error(`\n${problems.length} problem(s):\n- ${problems.join('\n- ')}`); process.exitCode = 1; }
 else console.log('claims check: clean (no stray digit, every stated direction carried by the data, no chart text collides, About is the text built from the data)');

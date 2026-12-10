@@ -1,0 +1,1822 @@
+{
+ "series": "M70, stage 103: MMapper's integrated client (its Client Panel) against tt++ in kitty through MMapper",
+ "made": "2026-12-10T22:52:33.845Z",
+ "dates": "2026-12-10",
+ "plan": "series-m70.plan",
+ "rules": {
+  "mmapper client": "first commit of MMapper's main window after the send with a damage rectangle taller than 40 buffer px (not the input caret's blink)",
+  "terminals": "first commit after the send"
+ },
+ "units": "ms after the server sends; median and slow tenth (p90) per run (80 sends, the first dropped); a cell's median and slowTenth are the means of its runs' (as M69), medianOfRunMedians and medianOfRunSlowTenths their medians; package W and client CPU % during the sends (MMapper's client: MMapper's processes)",
+ "verdictRule": "two rows differ when the mean of the runs' medians (or slow tenths) differs by >= 1 ms and by more than either row's run spread (r9)",
+ "notes": [
+  "client \"mmapper client\" = MMapper 26.06.0's integrated client (commit-bench.mjs mode mmclient), its window tiled on the bench's workspace with MMapper's default docks; \"tt++\" = tt++ in kitty through MMapper (M69's row, MMapper's window on another workspace). Route mmapper for both: the same server bytes (no GMCP to the client, XML on as MMapper asks).",
+  "restPerS: commits a second of MMapper's main window between replies (its input caret blinks); caretFirstShare: the share of sends whose first commit was only the caret (the rule skips those)",
+  "againstM69: this series' tt++ cells beside review/m69-numbers.json's, same bench, rule and server bytes"
+ ],
+ "blocks": [
+  "m70-01-p",
+  "m70-02-b",
+  "m70-03-b",
+  "m70-04-p",
+  "m70-05-p",
+  "m70-06-b",
+  "m70-07-b",
+  "m70-08-p"
+ ],
+ "planned": 32,
+ "stops": [],
+ "aborted": [],
+ "cells": {
+  "performance": {
+   "mmapper client mmapper u": {
+    "runs": 4,
+    "medians": [
+     2.59,
+     2.48,
+     2.67,
+     2.57
+    ],
+    "slowTenths": [
+     3.04,
+     2.92,
+     3.2,
+     2.95
+    ],
+    "packageW": [
+     3.85,
+     3.8,
+     3.77,
+     3.73
+    ],
+    "clientCpuPct": [
+     0.74,
+     0.72,
+     0.74,
+     0.73
+    ],
+    "picturesPerS": [
+     4.2,
+     4.1,
+     4.3,
+     4.2
+    ],
+    "lateShares": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "median": 2.58,
+    "slowTenth": 3.03,
+    "medianOfRunMedians": 2.58,
+    "medianOfRunSlowTenths": 3,
+    "lateShare": null,
+    "watts": 3.79,
+    "cpu": 0.73,
+    "restPerS": 2.17,
+    "caretFirstShare": 0,
+    "firstRuleMedian": 2.58
+   },
+   "mmapper client mmapper c": {
+    "runs": 4,
+    "medians": [
+     2.75,
+     2.68,
+     2.77,
+     2.8
+    ],
+    "slowTenths": [
+     3.43,
+     3.48,
+     3.53,
+     3.62
+    ],
+    "packageW": [
+     5.5,
+     5.55,
+     5.61,
+     5.73
+    ],
+    "clientCpuPct": [
+     1.78,
+     1.81,
+     1.81,
+     1.75
+    ],
+    "picturesPerS": [
+     7.8,
+     8,
+     7.9,
+     7.8
+    ],
+    "lateShares": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "median": 2.75,
+    "slowTenth": 3.51,
+    "medianOfRunMedians": 2.76,
+    "medianOfRunSlowTenths": 3.51,
+    "lateShare": null,
+    "watts": 5.6,
+    "cpu": 1.79,
+    "restPerS": 1.8,
+    "caretFirstShare": 0,
+    "firstRuleMedian": 2.75
+   },
+   "tt++ mmapper u": {
+    "runs": 4,
+    "medians": [
+     6.5,
+     6.43,
+     6.37,
+     6.34
+    ],
+    "slowTenths": [
+     10.93,
+     10.36,
+     11.13,
+     11.03
+    ],
+    "packageW": [
+     3.81,
+     3.98,
+     3.71,
+     4.95
+    ],
+    "clientCpuPct": [
+     0.41,
+     0.44,
+     0.43,
+     0.48
+    ],
+    "picturesPerS": [
+     2.2,
+     2.2,
+     2.2,
+     2.3
+    ],
+    "lateShares": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "median": 6.41,
+    "slowTenth": 10.86,
+    "medianOfRunMedians": 6.4,
+    "medianOfRunSlowTenths": 10.98,
+    "lateShare": null,
+    "watts": 4.11,
+    "cpu": 0.44
+   },
+   "tt++ mmapper c": {
+    "runs": 4,
+    "medians": [
+     6.14,
+     5.76,
+     7.33,
+     6.26
+    ],
+    "slowTenths": [
+     10.45,
+     10.33,
+     10.57,
+     10.21
+    ],
+    "packageW": [
+     5.86,
+     5.55,
+     5.74,
+     5.87
+    ],
+    "clientCpuPct": [
+     2.01,
+     2.07,
+     2.09,
+     1.98
+    ],
+    "picturesPerS": [
+     6.3,
+     6.2,
+     6.1,
+     6.1
+    ],
+    "lateShares": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "median": 6.37,
+    "slowTenth": 10.39,
+    "medianOfRunMedians": 6.2,
+    "medianOfRunSlowTenths": 10.39,
+    "lateShare": null,
+    "watts": 5.76,
+    "cpu": 2.04
+   }
+  },
+  "balanced": {
+   "mmapper client mmapper u": {
+    "runs": 4,
+    "medians": [
+     6.29,
+     6.42,
+     6.25,
+     6.38
+    ],
+    "slowTenths": [
+     7.97,
+     7.93,
+     7.87,
+     7.95
+    ],
+    "packageW": [
+     2.54,
+     2.61,
+     2.59,
+     2.54
+    ],
+    "clientCpuPct": [
+     1.79,
+     1.72,
+     1.71,
+     1.69
+    ],
+    "picturesPerS": [
+     4.2,
+     4.2,
+     4.1,
+     4.1
+    ],
+    "lateShares": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "median": 6.34,
+    "slowTenth": 7.93,
+    "medianOfRunMedians": 6.34,
+    "medianOfRunSlowTenths": 7.94,
+    "lateShare": null,
+    "watts": 2.57,
+    "cpu": 1.73,
+    "restPerS": 1.87,
+    "caretFirstShare": 0,
+    "firstRuleMedian": 6.33
+   },
+   "mmapper client mmapper c": {
+    "runs": 4,
+    "medians": [
+     8.73,
+     8.49,
+     8.25,
+     8.69
+    ],
+    "slowTenths": [
+     10.62,
+     10.05,
+     10.5,
+     10.43
+    ],
+    "packageW": [
+     3.96,
+     3.91,
+     4.03,
+     3.77
+    ],
+    "clientCpuPct": [
+     3.65,
+     3.58,
+     3.55,
+     3.62
+    ],
+    "picturesPerS": [
+     7.8,
+     7.6,
+     7.7,
+     7.6
+    ],
+    "lateShares": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "median": 8.54,
+    "slowTenth": 10.4,
+    "medianOfRunMedians": 8.59,
+    "medianOfRunSlowTenths": 10.47,
+    "lateShare": null,
+    "watts": 3.92,
+    "cpu": 3.6,
+    "restPerS": 2.06,
+    "caretFirstShare": 0,
+    "firstRuleMedian": 8.54
+   },
+   "tt++ mmapper u": {
+    "runs": 4,
+    "medians": [
+     7.78,
+     7.61,
+     8.33,
+     7.71
+    ],
+    "slowTenths": [
+     11.81,
+     12.21,
+     12.02,
+     11.34
+    ],
+    "packageW": [
+     2.67,
+     2.88,
+     2.6,
+     2.64
+    ],
+    "clientCpuPct": [
+     0.81,
+     0.77,
+     0.76,
+     0.74
+    ],
+    "picturesPerS": [
+     2.2,
+     2.1,
+     2.2,
+     2.3
+    ],
+    "lateShares": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "median": 7.86,
+    "slowTenth": 11.85,
+    "medianOfRunMedians": 7.75,
+    "medianOfRunSlowTenths": 11.92,
+    "lateShare": null,
+    "watts": 2.7,
+    "cpu": 0.77
+   },
+   "tt++ mmapper c": {
+    "runs": 4,
+    "medians": [
+     8.37,
+     8.23,
+     8.98,
+     8.52
+    ],
+    "slowTenths": [
+     12.67,
+     12.27,
+     13.06,
+     13.15
+    ],
+    "packageW": [
+     4.26,
+     3.92,
+     4.06,
+     4.26
+    ],
+    "clientCpuPct": [
+     3.65,
+     3.73,
+     3.6,
+     3.71
+    ],
+    "picturesPerS": [
+     5.9,
+     6,
+     6,
+     6.2
+    ],
+    "lateShares": [
+     null,
+     null,
+     null,
+     null
+    ],
+    "median": 8.53,
+    "slowTenth": 12.79,
+    "medianOfRunMedians": 8.45,
+    "medianOfRunSlowTenths": 12.87,
+    "lateShare": null,
+    "watts": 4.13,
+    "cpu": 3.67
+   }
+  }
+ },
+ "verdicts": {
+  "performance": {
+   "mmapper client vs tt++ u": {
+    "median": true,
+    "slowTenth": true,
+    "deltaMedian": -3.83,
+    "deltaSlowTenth": -7.83
+   },
+   "mmapper client vs tt++ c": {
+    "median": true,
+    "slowTenth": true,
+    "deltaMedian": -3.62,
+    "deltaSlowTenth": -6.88
+   }
+  },
+  "balanced": {
+   "mmapper client vs tt++ u": {
+    "median": true,
+    "slowTenth": true,
+    "deltaMedian": -1.52,
+    "deltaSlowTenth": -3.92
+   },
+   "mmapper client vs tt++ c": {
+    "median": false,
+    "slowTenth": true,
+    "deltaMedian": 0.01,
+    "deltaSlowTenth": -2.39
+   }
+  }
+ },
+ "againstM69": [
+  {
+   "profile": "performance",
+   "scene": "u",
+   "m69": [
+    6.57,
+    10.83
+   ],
+   "m70": [
+    6.41,
+    10.86
+   ],
+   "delta": [
+    -0.16,
+    0.03
+   ],
+   "m69Runs": 4,
+   "m70Runs": 4,
+   "oneMsOrMore": false
+  },
+  {
+   "profile": "performance",
+   "scene": "c",
+   "m69": [
+    6.2,
+    10.35
+   ],
+   "m70": [
+    6.37,
+    10.39
+   ],
+   "delta": [
+    0.17,
+    0.04
+   ],
+   "m69Runs": 4,
+   "m70Runs": 4,
+   "oneMsOrMore": false
+  },
+  {
+   "profile": "balanced",
+   "scene": "u",
+   "m69": [
+    7.88,
+    11.87
+   ],
+   "m70": [
+    7.86,
+    11.85
+   ],
+   "delta": [
+    -0.02,
+    -0.02
+   ],
+   "m69Runs": 4,
+   "m70Runs": 4,
+   "oneMsOrMore": false
+  },
+  {
+   "profile": "balanced",
+   "scene": "c",
+   "m69": [
+    8.59,
+    12.76
+   ],
+   "m70": [
+    8.53,
+    12.79
+   ],
+   "delta": [
+    -0.06,
+    0.03
+   ],
+   "m69Runs": 4,
+   "m70Runs": 4,
+   "oneMsOrMore": false
+  }
+ ],
+ "runs": [
+  {
+   "block": "m70-01-p",
+   "profile": "performance",
+   "round": 1,
+   "name": "m70-01-p_r1_kitty_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:07:33",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 6.14,
+   "slowTenth": 10.45,
+   "packageW": 5.86,
+   "clientCpuPct": 2.01,
+   "mmapperCpuPct": 0.57,
+   "picturesPerS": 6.3,
+   "keyToWire": 5.73,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:07:33 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 42.33,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-01-p",
+   "profile": "performance",
+   "round": 1,
+   "name": "m70-01-p_r1_mmclient_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:08:49",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 2.75,
+   "slowTenth": 3.43,
+   "packageW": 5.5,
+   "clientCpuPct": 1.78,
+   "mmapperCpuPct": 1.78,
+   "picturesPerS": 7.8,
+   "keyToWire": 2.83,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:08:49 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 2.75,
+    "slowTenth": 3.43,
+    "n": 79
+   },
+   "caretFirstShare": 0,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2.4,
+    "betweenReplies": 1.71
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 40.93,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-01-p",
+   "profile": "performance",
+   "round": 1,
+   "name": "m70-01-p_r1_kitty_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:10:06",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 6.5,
+   "slowTenth": 10.93,
+   "packageW": 3.81,
+   "clientCpuPct": 0.41,
+   "mmapperCpuPct": 0.3,
+   "picturesPerS": 2.2,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:10:06 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 36.84,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-01-p",
+   "profile": "performance",
+   "round": 1,
+   "name": "m70-01-p_r1_mmclient_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:11:16",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 2.59,
+   "slowTenth": 3.04,
+   "packageW": 3.85,
+   "clientCpuPct": 0.74,
+   "mmapperCpuPct": 0.74,
+   "picturesPerS": 4.2,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:11:15 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 2.59,
+    "slowTenth": 3.04,
+    "n": 79
+   },
+   "caretFirstShare": 0,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2,
+    "betweenReplies": 1.96
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 36.41,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-02-b",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m70-02-b_r1_kitty_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:13:15",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 8.37,
+   "slowTenth": 12.67,
+   "packageW": 4.26,
+   "clientCpuPct": 3.65,
+   "mmapperCpuPct": 1.37,
+   "picturesPerS": 5.9,
+   "keyToWire": 6.81,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:13:15 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 42.43,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-02-b",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m70-02-b_r1_kitty_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:14:32",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 7.78,
+   "slowTenth": 11.81,
+   "packageW": 2.67,
+   "clientCpuPct": 0.81,
+   "mmapperCpuPct": 0.64,
+   "picturesPerS": 2.2,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:14:32 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 36.02,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-02-b",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m70-02-b_r1_mmclient_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:15:41",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 8.73,
+   "slowTenth": 10.62,
+   "packageW": 3.96,
+   "clientCpuPct": 3.65,
+   "mmapperCpuPct": 3.65,
+   "picturesPerS": 7.8,
+   "keyToWire": 3.91,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:15:41 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 8.73,
+    "slowTenth": 10.62,
+    "n": 79
+   },
+   "caretFirstShare": 0,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2.4,
+    "betweenReplies": 2.14
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 41.4,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-02-b",
+   "profile": "balanced",
+   "round": 1,
+   "name": "m70-02-b_r1_mmclient_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:16:58",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 6.29,
+   "slowTenth": 7.97,
+   "packageW": 2.54,
+   "clientCpuPct": 1.79,
+   "mmapperCpuPct": 1.79,
+   "picturesPerS": 4.2,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:16:58 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 6.27,
+    "slowTenth": 7.79,
+    "n": 79
+   },
+   "caretFirstShare": 0.01,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2,
+    "betweenReplies": 2.49
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 36.24,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-03-b",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m70-03-b_r2_kitty_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:18:57",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 7.61,
+   "slowTenth": 12.21,
+   "packageW": 2.88,
+   "clientCpuPct": 0.77,
+   "mmapperCpuPct": 0.64,
+   "picturesPerS": 2.1,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:18:57 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 37.46,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-03-b",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m70-03-b_r2_mmclient_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:20:09",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 6.42,
+   "slowTenth": 7.93,
+   "packageW": 2.61,
+   "clientCpuPct": 1.72,
+   "mmapperCpuPct": 1.72,
+   "picturesPerS": 4.2,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:20:09 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 6.42,
+    "slowTenth": 7.93,
+    "n": 79
+   },
+   "caretFirstShare": 0,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2,
+    "betweenReplies": 1.76
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 36.55,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-03-b",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m70-03-b_r2_mmclient_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:21:21",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 8.49,
+   "slowTenth": 10.05,
+   "packageW": 3.91,
+   "clientCpuPct": 3.58,
+   "mmapperCpuPct": 3.58,
+   "picturesPerS": 7.6,
+   "keyToWire": 3.94,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:21:21 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 8.49,
+    "slowTenth": 10.05,
+    "n": 79
+   },
+   "caretFirstShare": 0,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2.4,
+    "betweenReplies": 1.97
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 43,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-03-b",
+   "profile": "balanced",
+   "round": 2,
+   "name": "m70-03-b_r2_kitty_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:22:40",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 8.23,
+   "slowTenth": 12.27,
+   "packageW": 3.92,
+   "clientCpuPct": 3.73,
+   "mmapperCpuPct": 1.45,
+   "picturesPerS": 6,
+   "keyToWire": 7.51,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:22:39 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 41.27,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-04-p",
+   "profile": "performance",
+   "round": 2,
+   "name": "m70-04-p_r2_kitty_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:24:42",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 6.43,
+   "slowTenth": 10.36,
+   "packageW": 3.98,
+   "clientCpuPct": 0.44,
+   "mmapperCpuPct": 0.28,
+   "picturesPerS": 2.2,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:24:42 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 36.23,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-04-p",
+   "profile": "performance",
+   "round": 2,
+   "name": "m70-04-p_r2_mmclient_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:25:52",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 2.48,
+   "slowTenth": 2.92,
+   "packageW": 3.8,
+   "clientCpuPct": 0.72,
+   "mmapperCpuPct": 0.72,
+   "picturesPerS": 4.1,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:25:52 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 2.48,
+    "slowTenth": 2.92,
+    "n": 79
+   },
+   "caretFirstShare": 0,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2,
+    "betweenReplies": 2.28
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 37.48,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-04-p",
+   "profile": "performance",
+   "round": 2,
+   "name": "m70-04-p_r2_mmclient_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:27:05",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 2.68,
+   "slowTenth": 3.48,
+   "packageW": 5.55,
+   "clientCpuPct": 1.81,
+   "mmapperCpuPct": 1.81,
+   "picturesPerS": 8,
+   "keyToWire": 2.88,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:27:05 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 2.68,
+    "slowTenth": 3.48,
+    "n": 79
+   },
+   "caretFirstShare": 0,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2.4,
+    "betweenReplies": 1.87
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 40.34,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-04-p",
+   "profile": "performance",
+   "round": 2,
+   "name": "m70-04-p_r2_kitty_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:28:21",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 5.76,
+   "slowTenth": 10.33,
+   "packageW": 5.55,
+   "clientCpuPct": 2.07,
+   "mmapperCpuPct": 0.58,
+   "picturesPerS": 6.2,
+   "keyToWire": 6.31,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:28:20 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 41.07,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-05-p",
+   "profile": "performance",
+   "round": 3,
+   "name": "m70-05-p_r3_mmclient_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:30:23",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 2.77,
+   "slowTenth": 3.53,
+   "packageW": 5.61,
+   "clientCpuPct": 1.81,
+   "mmapperCpuPct": 1.81,
+   "picturesPerS": 7.9,
+   "keyToWire": 2.75,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:30:23 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 2.77,
+    "slowTenth": 3.53,
+    "n": 79
+   },
+   "caretFirstShare": 0,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2.4,
+    "betweenReplies": 2.23
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 40.8,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-05-p",
+   "profile": "performance",
+   "round": 3,
+   "name": "m70-05-p_r3_kitty_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:31:40",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 6.37,
+   "slowTenth": 11.13,
+   "packageW": 3.71,
+   "clientCpuPct": 0.43,
+   "mmapperCpuPct": 0.24,
+   "picturesPerS": 2.2,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:31:40 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 36.9,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-05-p",
+   "profile": "performance",
+   "round": 3,
+   "name": "m70-05-p_r3_kitty_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:32:50",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 7.33,
+   "slowTenth": 10.57,
+   "packageW": 5.74,
+   "clientCpuPct": 2.09,
+   "mmapperCpuPct": 0.6,
+   "picturesPerS": 6.1,
+   "keyToWire": 5.84,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:32:50 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 40.21,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-05-p",
+   "profile": "performance",
+   "round": 3,
+   "name": "m70-05-p_r3_mmclient_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:34:03",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 2.67,
+   "slowTenth": 3.2,
+   "packageW": 3.77,
+   "clientCpuPct": 0.74,
+   "mmapperCpuPct": 0.74,
+   "picturesPerS": 4.3,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:34:03 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 2.67,
+    "slowTenth": 3.2,
+    "n": 79
+   },
+   "caretFirstShare": 0,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2,
+    "betweenReplies": 1.67
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 34.92,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-06-b",
+   "profile": "balanced",
+   "round": 3,
+   "name": "m70-06-b_r3_mmclient_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:36:02",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 8.25,
+   "slowTenth": 10.5,
+   "packageW": 4.03,
+   "clientCpuPct": 3.55,
+   "mmapperCpuPct": 3.55,
+   "picturesPerS": 7.7,
+   "keyToWire": 3.84,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:36:01 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 8.25,
+    "slowTenth": 10.5,
+    "n": 79
+   },
+   "caretFirstShare": 0,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2.4,
+    "betweenReplies": 1.72
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 42.27,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-06-b",
+   "profile": "balanced",
+   "round": 3,
+   "name": "m70-06-b_r3_mmclient_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:37:21",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 6.25,
+   "slowTenth": 7.87,
+   "packageW": 2.59,
+   "clientCpuPct": 1.71,
+   "mmapperCpuPct": 1.71,
+   "picturesPerS": 4.1,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:37:20 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 6.25,
+    "slowTenth": 7.87,
+    "n": 79
+   },
+   "caretFirstShare": 0,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2,
+    "betweenReplies": 1.65
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 37.53,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-06-b",
+   "profile": "balanced",
+   "round": 3,
+   "name": "m70-06-b_r3_kitty_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:38:34",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 8.98,
+   "slowTenth": 13.06,
+   "packageW": 4.06,
+   "clientCpuPct": 3.6,
+   "mmapperCpuPct": 1.37,
+   "picturesPerS": 6,
+   "keyToWire": 7.62,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:38:33 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 43,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-06-b",
+   "profile": "balanced",
+   "round": 3,
+   "name": "m70-06-b_r3_kitty_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:39:50",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 8.33,
+   "slowTenth": 12.02,
+   "packageW": 2.6,
+   "clientCpuPct": 0.76,
+   "mmapperCpuPct": 0.68,
+   "picturesPerS": 2.2,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:39:50 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 36.88,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-07-b",
+   "profile": "balanced",
+   "round": 4,
+   "name": "m70-07-b_r4_mmclient_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:41:48",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 6.38,
+   "slowTenth": 7.95,
+   "packageW": 2.54,
+   "clientCpuPct": 1.69,
+   "mmapperCpuPct": 1.69,
+   "picturesPerS": 4.1,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:41:47 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 6.38,
+    "slowTenth": 7.95,
+    "n": 79
+   },
+   "caretFirstShare": 0,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2,
+    "betweenReplies": 1.59
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 37.24,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-07-b",
+   "profile": "balanced",
+   "round": 4,
+   "name": "m70-07-b_r4_mmclient_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:43:02",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 8.69,
+   "slowTenth": 10.43,
+   "packageW": 3.77,
+   "clientCpuPct": 3.62,
+   "mmapperCpuPct": 3.62,
+   "picturesPerS": 7.6,
+   "keyToWire": 3.78,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:43:01 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 8.69,
+    "slowTenth": 10.43,
+    "n": 79
+   },
+   "caretFirstShare": 0.01,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2.4,
+    "betweenReplies": 2.39
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 42.26,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-07-b",
+   "profile": "balanced",
+   "round": 4,
+   "name": "m70-07-b_r4_kitty_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:44:19",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 7.71,
+   "slowTenth": 11.34,
+   "packageW": 2.64,
+   "clientCpuPct": 0.74,
+   "mmapperCpuPct": 0.63,
+   "picturesPerS": 2.3,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:44:19 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 36.3,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-07-b",
+   "profile": "balanced",
+   "round": 4,
+   "name": "m70-07-b_r4_kitty_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:45:29",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 8.52,
+   "slowTenth": 13.15,
+   "packageW": 4.26,
+   "clientCpuPct": 3.71,
+   "mmapperCpuPct": 1.39,
+   "picturesPerS": 6.2,
+   "keyToWire": 7.35,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:45:29 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 42.57,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-08-p",
+   "profile": "performance",
+   "round": 4,
+   "name": "m70-08-p_r4_mmclient_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:47:32",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 2.57,
+   "slowTenth": 2.95,
+   "packageW": 3.73,
+   "clientCpuPct": 0.73,
+   "mmapperCpuPct": 0.73,
+   "picturesPerS": 4.2,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:47:32 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 2.57,
+    "slowTenth": 2.95,
+    "n": 79
+   },
+   "caretFirstShare": 0,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2,
+    "betweenReplies": 2.77
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 37.03,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-08-p",
+   "profile": "performance",
+   "round": 4,
+   "name": "m70-08-p_r4_kitty_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:48:46",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 6.26,
+   "slowTenth": 10.21,
+   "packageW": 5.87,
+   "clientCpuPct": 1.98,
+   "mmapperCpuPct": 0.59,
+   "picturesPerS": 6.1,
+   "keyToWire": 5.45,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:48:46 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 40.91,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-08-p",
+   "profile": "performance",
+   "round": 4,
+   "name": "m70-08-p_r4_kitty_mmapper.u",
+   "date": "2026-12-10",
+   "start": "23:50:00",
+   "part": "chart",
+   "client": "tt++",
+   "scene": "u",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first",
+   "n": 79,
+   "median": 6.34,
+   "slowTenth": 11.03,
+   "packageW": 4.95,
+   "clientCpuPct": 0.48,
+   "mmapperCpuPct": 0.28,
+   "picturesPerS": 2.3,
+   "keyToWire": null,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:50:00 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "sends": 79,
+   "seconds": 35.48,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  },
+  {
+   "block": "m70-08-p",
+   "profile": "performance",
+   "round": 4,
+   "name": "m70-08-p_r4_mmclient_mmapper.c",
+   "date": "2026-12-10",
+   "start": "23:51:08",
+   "part": "chart",
+   "client": "mmapper client",
+   "scene": "c",
+   "sky": null,
+   "route": "mmapper",
+   "rule": "first commit with damage taller than the caret (> 40 px)",
+   "n": 79,
+   "median": 2.8,
+   "slowTenth": 3.62,
+   "packageW": 5.73,
+   "clientCpuPct": 1.75,
+   "mmapperCpuPct": 1.75,
+   "picturesPerS": 7.8,
+   "keyToWire": 2.77,
+   "invalid": [],
+   "notes": [],
+   "guard": [
+    "23:51:08 OK (nothing outside the bench over 20 % over 5 s)"
+   ],
+   "otherRule": {
+    "rule": "first",
+    "median": 2.8,
+    "slowTenth": 3.62,
+    "n": 79
+   },
+   "caretFirstShare": 0,
+   "surface": "43",
+   "restPerS": {
+    "beforeSends": 2.4,
+    "betweenReplies": 1.38
+   },
+   "play": "Play clicked 1×, connected",
+   "sends": 79,
+   "seconds": 41.14,
+   "mmapper": {
+    "version": "v26.06.0",
+    "xml": true,
+    "gmcp": true
+   }
+  }
+ ]
+}

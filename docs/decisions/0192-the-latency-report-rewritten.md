@@ -353,3 +353,40 @@ the released 0.31.6 with main on its own stated date.
   decimal; `series-m69-reduced.txt` rounds to two decimals first, so a
   few figures differ by 0.1 between the two (7.1 and 7.2 for instant
   paint under a day sky).
+
+## Addendum, 2026-12-10: one row from a second series (M70)
+
+The owner asked for one more bar: MMapper's own client (the Client Panel
+built into MMapper 26.06.0, its own window with the map beside the text).
+It was measured that evening in a short series of its own, M70
+(`review/m70-numbers.json`, `m70-numbers.mjs`: 32 runs, none left out,
+23:07–23:51, the same bench, rule and server bytes, both power profiles in
+M69's turns, four runs a cell and profile, 80 replies a run), with tt++
+through MMapper run again beside it as the check.
+
+- **The rule bends once, under a condition.** Every figure on the report
+  stays M69's except the row `mmc.mm` ("MMapper's own client⁵"), which the
+  build reads from M70 (`--numbers70`, the same `loadNumbers()`; `M()`
+  takes who `mmc` from M70, everyone else from M69). The build stops
+  unless M70's tt++ through MMapper reads within 0.5 ms (`TIE_MS`) of
+  M69's in every profile, scene, typical reply and slowest tenth (it reads
+  within 0.2), unless M70 is of M69's day and after its last run, in the
+  same block order, and unless both record the MMapper of the fact
+  `ver.mmapper`.
+- **Counted apart.** The row is marked `series: 'M70'`; its runs are
+  checked on their own (`RUNS_70`), never folded into M69's `RUNS_MAIN`.
+  Footnote ⁵ says it is a series of its own, four runs a bar, in which tt++
+  read the same as in the main series; the Method note says "4 for row ⁵";
+  "How we measured" says it in two sentences with the 0.2 ms and M70's run
+  count, and "in one sitting" now names the evening's series beside it.
+- **Hue.** Mudlet's blue: the two clients with a window of their own (Qt
+  programs), where tt++'s green stands for the clients in kitty. A fourth
+  hue still fails the palette's floors.
+- **No verdict prose.** The row adds no sentence of comparison. The
+  sentences that claim across every charted client stay true and are
+  computed over the new row too (powwow is still the fastest of all;
+  Mudlet is called faster than MUME Cockpit, never the fastest). Title,
+  meta description, subtitle and the main chart's title name MMapper's own
+  client; the "MMapper hidden" limit now says it was hidden behind the
+  other clients, and the setup paragraph says where its picture is timed.
+- **About is unchanged** (`--about` identical, `about.tsx` untouched).
