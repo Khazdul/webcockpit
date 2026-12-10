@@ -315,3 +315,12 @@ Nothing else runs continuously during play; nothing else is built.
   page.
 - **A full step for each new animation** (the first version): 20 Hz plus
   the GMCP rate in a fight (r10 F4).
+
+## Addendum 2026-12-09: the owner's word on the 5 ms (release review, stage 102)
+
+The release review found that the question this ADR left open ("by the
+letter of the 1 ms rule it is a 5 ms loss … the owner may disagree") had
+no recorded answer. Asked on 2026-12-09, the owner chose to keep it: text
+in a fight with a pulsing timer and moving group bars reads 11.4 ms under
+`frame_rate` 0, the level of a still page, and the earlier 6.4 ms existed
+only because the page was burning about 44 W. The decision stands.

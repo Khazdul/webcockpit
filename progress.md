@@ -105,6 +105,7 @@
 | 99 | Text first while things move (the start page and balloons under `frame_rate` 0, stepping in every browser and below 20 ms, powwow, cleanup) | Done (2026-12-08): M48–M54, reviews r13–r19; stepping in every browser (ADR 0198) and the start sky on a timer (ADR 0199) merged; report and About regenerated (About short; powwow row; a Firefox tip), not published. Owner: balloons keep the 60 Hz timer; the steps assumed fine; About to be rewritten in stage 100. `docs/stages/99-text-first-while-things-move.md` |
 | 100 | The last latency pass (the Statistics slide-ins, anything else that moves, a review of stages 93–100, About rewritten) | Done (2026-12-08): M55–M58, reviews r20–r27; the Statistics slide-ins stepped in Blink (ADR 0200) and the resting vignette at 3 Hz in Gecko (ADR 0201) merged; 66 movers inventoried; `unobserve-count` adds nothing on top of `frame_rate` 0; About rewritten, report regenerated, not published. `docs/stages/100-the-last-latency-pass.md` |
 | 101 | What the owner saw (the cloud flicker in Firefox, the resting and sleeping vignette removed, the six endless animations stepped, leftovers; the owner's addition: the start page's needless painting) | Done (2026-12-09), tested by the owner: M60–M66, reviews r28–r34; the vignette removed (ADR 0202), the six endless animations stepped (ADR 0203), the wordmark sheen stepped (ADR 0204), the start sky's timer engaging under rain and snow (ADR 0199 addendum), leftovers dropped; the cloud flicker not reproduced in four rounds (nothing built); report regenerated, not published; the owner's additions of 2026-12-09: About in his calmer wording (r35), the demo's progress bar stepped (ADR 0205, M64, r36), no glass blur under a dialog's veil (ADR 0206, M65, r37). `docs/stages/101-what-the-owner-saw.md` |
+| 102 | The release review (everything unreleased since v0.31.6: the code, the whole, the public claims, the measuring method; the release measured against main) | Done (2026-12-10), waiting for the owner: six reviews; one boot bug for Safari before 16.4 and seven smaller things fixed and merged; the report and About corrected on his word; M67 (v0.31.6 against main: Firefox default page 21.0 → 16.6 ms, typed command 25.0 → 23.0, Chromium with a pulse 59 → 22, Chromium still level); seven open points for him; not published. `docs/stages/102-release-review.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7315,3 +7316,14 @@ Newest first.
 - **Cleanup:** 3 merged branches and worktrees removed. Nothing pushed; profile `balanced`.
 - **Proposal 4 built** on the owner's word: the account mark is a still gold dot (ADR 0203 addendum, M66: the dialog 4.57 → 3.24 W under `frame_rate` 0, equal to no mark); merged aa5da4fc; the report's endless item says so. Typecheck, unit 6978, touched e2e 41 passed (one flake on the first run, all pass rerun).
 - **Next:** the owner's test guide (stage file: both guides).
+
+### 2026-12-09/10 — Stage 102, the release review (paused 20:10–03:03 for the owner's token allowance)
+
+- **Reviewed** v0.31.6..main with six read-only reviewers: no regression in function in Firefox or Chromium; the whole is one principle in about five mechanisms.
+- **Fixed and merged (invisible):** a regex lookbehind on the boot path (Safari before 16.4 would not start), the weather's page path falling back after a failed copy, `ready` after the first frame, the map's draw errors, the bar clock's stuck hover, a guard test for endless CSS animations, dead About code, ADR 0206's status.
+- **The report and About corrected** on the owner's word (ADR 0192 addendum); his word on ADR 0197's 5 ms recorded.
+- **M67**, the first series of the release against main (30 runs, none invalid): Firefox default page 21.0 → 16.6 ms, after a typed command 25.0 → 23.0, Chromium with a pulsing timer 59.4 → 22.4, Chromium still page level; the trial without the page path outside Gecko a hint only.
+- **Tests:** typecheck clean; unit 6990 passed; full e2e 2423 passed, 6 failed, five pass alone; the phone's lens test was a real timing race since ADR 0190, fixed in the test (83056f3a).
+- **Open for the owner** (stage file): the s3 trial, a sentence for the default page's 16.6 ms, the `frame_rate` 0 dependence, four things built without his word, one laptop, the lens hold under a stall; the iPhone test guide; the release checklist.
+- **Cleanup:** merged branches and worktrees removed; `trial/102-s3` kept; eight stage 99 worktrees left for the owner. Nothing pushed, nothing published; profile `balanced`.
+
