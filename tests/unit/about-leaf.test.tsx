@@ -37,10 +37,10 @@ describe('aboutSections', () => {
     expect(secs.map((s) => s.title).slice(2)).toEqual([
       'GETTING STARTED',
       'BUILT FOR PVP',
-      'RESPONSE TIME',
       'WHAT IS INSIDE',
       'LUA SCRIPTS',
       'ACCOUNT AND SETTINGS',
+      'RESPONSE TIME',
       'CREDITS',
       'WHAT THE SITE KNOWS',
       'LICENCE',
@@ -88,7 +88,7 @@ describe('aboutSections', () => {
     // Firefox: as installed against Chromium in both directions; what instant paint does, how to set it, restart,
     // every site, undo.
     expect(rows.Firefox).toMatch(/on a still page a few milliseconds before Chromium/);
-    expect(rows.Firefox).toMatch(/your own command.*come up to about 10 ms \(more than half a screen picture\) after Chromium, and more while a kill slides into the Statistics pane\./);
+    expect(rows.Firefox).toMatch(/your own command.*come up to about 10 ms \(more than half a screen picture\) after Chromium\. Instant paint/);
     expect(rows.Firefox).toMatch(/as soon as it is ready/);
     expect(rows.Firefox).toMatch(/about:config .*accept the warning.*layout\.frame_rate and set it to 0, then restart Firefox/);
     expect(rows.Firefox).toMatch(/every site in that Firefox/);
@@ -313,12 +313,12 @@ describe('About: the leaf', () => {
       'consider',
       'flee',
       'who ranger',
+      '#help',
+      '?safe',
       'about:config',
       'layout.frame_rate',
       '0',
       '-1',
-      '#help',
-      '?safe',
     ]);
     // No picture in About since stage 99 (Response time's small chart went; the report has the chart).
     expect(document.querySelectorAll('.wc-about-leaf figure')).toHaveLength(0);
@@ -402,7 +402,7 @@ describe('About: the leaf', () => {
     await key('r');
     await settle();
     expect(lit()).toBe('Response time');
-    expect(top()).toBe(4 * SEC + 30 - 18);
+    expect(top()).toBe(7 * SEC + 30 - 18);
     await key('l');
     await settle();
     // Licence lies near the end: the jump lands at the end and keeps Licence lit.
@@ -415,7 +415,7 @@ describe('About: the leaf', () => {
     await act(async () => q('.wc-about-rail .wc-lk-row[data-sec-link="lua"]')!.click());
     await settle();
     expect(lit()).toBe('Lua scripts');
-    expect(top()).toBe(6 * SEC + 30 - 18);
+    expect(top()).toBe(5 * SEC + 30 - 18);
     await act(async () => q('.wc-about-strip .wc-lk-opt[data-opt="mume"]')!.click());
     await settle();
     expect(pill()).toBe('MUME');

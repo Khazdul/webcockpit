@@ -103,12 +103,12 @@ describe('About text', () => {
       'consider',
       'flee',
       'who ranger',
+      '#help',
+      '?safe',
       'about:config',
       'layout.frame_rate',
       '0',
       '-1',
-      '#help',
-      '?safe',
     ]);
     // The tokens give back the text unchanged.
     const p = 'Licence text: LICENSE.txt. Source code: github.com/Khazdul/webcockpit';
@@ -117,7 +117,7 @@ describe('About text', () => {
 
   it('gives each section a unique letter, marked in its rail label', () => {
     const letters = ABOUT_NAV.map((n) => n.letter);
-    expect(letters).toEqual(['w', 'm', 'g', 'b', 'r', 'i', 'u', 's', 'c', 'k', 'l']);
+    expect(letters).toEqual(['w', 'm', 'g', 'b', 'i', 'u', 's', 'r', 'c', 'k', 'l']);
     expect(new Set(letters).size).toBe(letters.length);
     for (const n of ABOUT_NAV) expect(n.nav.toLowerCase()).toContain(n.letter);
   });

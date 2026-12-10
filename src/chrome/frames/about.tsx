@@ -99,11 +99,6 @@ PvP is what sets MUME apart: towers and terrain to take, deep skill and spell sy
 
 WebCockpit is made for that. Keystrokes go to the game at once, macros and actions fire without delay, and the panes show what matters in a fight: your vitals, spell and debuff timers, your group, the channels and the map.
 
-RESPONSE TIME
-MUME Cockpit answers quickly in both Firefox and Chromium: the typical differences we measured are under one screen picture (a few milliseconds to about 15), and small next to the time your connection to MUME takes. Most players will not notice them. If you want every millisecond, for instance in fast PK on a fast connection, use Firefox with instant paint and set the computer's power mode to performance: it is then level with tt++ and within about 2 ms of Mudlet.
-  Firefox         As installed, Firefox shows text the game sends by itself on a still page a few milliseconds before Chromium; the reply to your own command, and text while something on the page moves, come up to about 10 ms (more than half a screen picture) after Chromium, and more while a kill slides into the Statistics pane. Instant paint makes Firefox show each new picture as soon as it is ready instead of waiting for the screen's next refresh: type about:config in the address bar, accept the warning, search for layout.frame_rate and set it to 0, then restart Firefox. It applies to every site in that Firefox; set it back to -1 to undo.
-  Chromium        Chromium answers quickly as it is; we know no setting for it that we can recommend. The performance power mode helps here too.
-The report has every figure and how we measured: latency.html
 WHAT IS INSIDE
   Panes           Small windows around the game text: your character, your spell timers, your group, your chats and channels, the map, and the live statistics of your run. Panes in the menu bar turns them on and off. Drag one to dock it on any side, or let it float. Character is a card with your vitals, bonuses, buffs and debuffs; to fill it the client now and then sends MUME a hidden info, which the card's gear can turn off.
   Profile         Your aliases, actions, highlights, macros and timers. Edit them as a form or as text; #help explains every command. Import brings in profiles from TinTin++, JMC, Powwow and Mudlet.
@@ -120,6 +115,11 @@ Beside the profile, WebCockpit runs scripts written in Lua, with its own API for
 ACCOUNT AND SETTINGS
 Settings, profiles, scripts and runs are kept in this browser. An account is your own choice: log in from the start menu, and they are kept in step between your devices, encrypted in this browser before they leave it. Without an account, use Profile → Export to keep a copy of a profile. If a setting makes the page unusable, open the link with ?safe added to start with the default look.
 
+RESPONSE TIME
+MUME Cockpit answers quickly in both Firefox and Chromium: the typical differences we measured are under one screen picture (a few milliseconds to about 15), and small next to the time your connection to MUME takes. Most players will not notice them. If you want every millisecond, for instance in fast PK on a fast connection, use Firefox with instant paint and set the computer's power mode to performance: it is then level with tt++ and within about 2 ms of Mudlet.
+  Firefox         As installed, Firefox shows text the game sends by itself on a still page a few milliseconds before Chromium; the reply to your own command, and text while something on the page moves, come up to about 10 ms (more than half a screen picture) after Chromium. Instant paint makes Firefox show each new picture as soon as it is ready instead of waiting for the screen's next refresh: type about:config in the address bar, accept the warning, search for layout.frame_rate and set it to 0, then restart Firefox. It applies to every site in that Firefox; set it back to -1 to undo.
+  Chromium        Chromium answers quickly as it is; we know no setting for it that we can recommend. The performance power mode helps here too.
+The report has every figure and how we measured: latency.html
 CREDITS
   MUME            The game, its world and its texts belong to the MUME team and the volunteers who have built it since 1991.
   Cockpit         The terminal client for MUME that WebCockpit is modelled on.
@@ -163,10 +163,10 @@ export const ABOUT_NAV: LeafNav = [
   { id: 'mume', head: 'MUME', nav: 'MUME', letter: 'm' },
   { id: 'start', head: 'GETTING STARTED', nav: 'Getting started', letter: 'g' },
   { id: 'pvp', head: 'BUILT FOR PVP', nav: 'Built for PvP', letter: 'b' },
-  { id: 'speed', head: 'RESPONSE TIME', nav: 'Response time', letter: 'r' },
   { id: 'inside', head: 'WHAT IS INSIDE', nav: 'What is inside', letter: 'i' },
   { id: 'lua', head: 'LUA SCRIPTS', nav: 'Lua scripts', letter: 'u' },
   { id: 'settings', head: 'ACCOUNT AND SETTINGS', nav: 'Account and settings', letter: 's' },
+  { id: 'speed', head: 'RESPONSE TIME', nav: 'Response time', letter: 'r' },
   { id: 'credits', head: 'CREDITS', nav: 'Credits', letter: 'c' },
   { id: 'knows', head: 'WHAT THE SITE KNOWS', nav: 'What the site knows', letter: 'k' },
   { id: 'licence', head: 'LICENCE', nav: 'Licence', letter: 'l' },

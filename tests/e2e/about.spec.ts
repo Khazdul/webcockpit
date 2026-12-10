@@ -37,7 +37,7 @@ async function openAbout(page: Page): Promise<void> {
 }
 
 const LETTERS = ['W', 'M', 'G', 'B', 'R', 'I', 'U', 'S', 'C', 'K', 'L'];
-const SECTIONS = ['intro', 'mume', 'start', 'pvp', 'speed', 'inside', 'lua', 'settings', 'credits', 'knows', 'licence'];
+const SECTIONS = ['intro', 'mume', 'start', 'pvp', 'inside', 'lua', 'settings', 'speed', 'credits', 'knows', 'licence'];
 
 test('the leaf: small wordmark and version, sections, rail with letters, seal; Esc leaves', async ({ page }) => {
   const errors = watchErrors(page);
@@ -61,10 +61,10 @@ test('the leaf: small wordmark and version, sections, rail with letters, seal; E
     /^MUME — MULTI-USERS IN MIDDLE-EARTH$/,
     'GETTING STARTED',
     'BUILT FOR PVP',
-    'RESPONSE TIME',
     'WHAT IS INSIDE',
     'LUA SCRIPTS',
     'ACCOUNT AND SETTINGS',
+    'RESPONSE TIME',
     'CREDITS',
     'WHAT THE SITE KNOWS',
     'LICENCE',

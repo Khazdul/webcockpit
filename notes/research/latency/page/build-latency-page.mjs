@@ -1132,7 +1132,7 @@ const ffAfterCrMax = Math.max(...ffAfterCrGaps);
 const shareWords = (r) => (r >= 0.45 && r < 0.55 ? 'half a screen picture' : r >= 0.55 && r < 0.63 ? 'more than half a screen picture' : r >= 0.63 && r < 0.71 ? 'two thirds of a screen picture' : r >= 0.71 && r < 0.8 ? 'three quarters of a screen picture' : null);
 if (!shareWords(ffAfterCrMax / PIC_MS)) problems.push(`About: Firefox as installed after Chromium by up to ${f1(ffAfterCrMax)} ms: no word for that share of a picture, rewrite`);
 const ffAfterCr = `up to about ${Math.round(ffAfterCrMax)} ms (${shareWords(ffAfterCrMax / PIC_MS)})`;
-if (!(M('bal.ff.stats.u').median - M('bal.cr.stats.u').median > ffAfterCrMax)) problems.push(`About says Firefox as installed is further after Chromium while a kill slides into the Statistics pane: ${f1(M('bal.ff.stats.u').median)} against ${f1(M('bal.cr.stats.u').median)}`);
+// (About does not name the Statistics slide, where Firefox as installed is further behind: the owner's word, 2026-12-10; the report does.)
 if (!(ffAfterCrMax < PIC_MS)) problems.push(`About: Firefox as installed after Chromium by ${f1(ffAfterCrMax)} ms, a picture or more: rewrite`);
 // "If you want every millisecond ... use Firefox with instant paint": it is ahead of Chromium and of Firefox as
 // installed for the reply to your own command, and no later than either for text on its own (performance).
@@ -1148,7 +1148,7 @@ const KV = (key, text) => `  ${key.padEnd(16)}${text}`;
 // checked claim (no RTT series; r35 F5).
 const ABOUT = `RESPONSE TIME
 ${PRODUCT} answers quickly in both Firefox and Chromium: the typical differences we measured are under one screen picture (a few milliseconds to about ${browserGapMax()}), and small next to the time your connection to MUME takes. Most players will not notice them. If you want every millisecond, for instance in fast PK on a fast connection, use Firefox with instant paint and set the computer's power mode to performance: it is then ${parWords}.
-${KV('Firefox', `As installed, Firefox shows text the game sends by itself on a still page a few milliseconds before Chromium; the reply to your own command, and text while something on the page moves, come ${ffAfterCr} after Chromium, and more while a kill slides into the Statistics pane. Instant paint makes Firefox show each new picture as soon as it is ready instead of waiting for the screen's next refresh: type about:config in the address bar, accept the warning, search for layout.frame_rate and set it to 0, then restart Firefox. It applies to every site in that Firefox; set it back to -1 to undo.`)}
+${KV('Firefox', `As installed, Firefox shows text the game sends by itself on a still page a few milliseconds before Chromium; the reply to your own command, and text while something on the page moves, come ${ffAfterCr} after Chromium. Instant paint makes Firefox show each new picture as soon as it is ready instead of waiting for the screen's next refresh: type about:config in the address bar, accept the warning, search for layout.frame_rate and set it to 0, then restart Firefox. It applies to every site in that Firefox; set it back to -1 to undo.`)}
 ${KV('Chromium', `Chromium answers quickly as it is; we know no setting for it that we can recommend. The performance power mode helps here too.`)}
 The report has every figure and how we measured: latency.html
 `;
