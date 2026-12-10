@@ -1,7 +1,7 @@
 // Server text -> the window's frame handed to the compositor, for tt++ in kitty and
 // for WebCockpit in the real Firefox, on a Wayland desktop. No MUME, no camera.
 //
-//   node commit-bench.mjs <kitty|tmux|mudlet|firefox|chromium> [sends=200] [split=0] [warm=20]
+//   node commit-bench.mjs <kitty|tmux|mudlet|mmclient|firefox|chromium> [sends=200] [split=0] [warm=20]
 //
 // A loopback server plays MUME: telnet on TCP for tt++, the same bytes over a
 // WebSocket for WebCockpit (a production build served by `vite preview`, URL in
@@ -59,6 +59,28 @@
 // WC_STONES=1 (browsers): a second after the connection the server sends four spell lines the timers know
 //   (sanctuary 270 s, bless 480 s, armour 1100 s, shield 1560 s; src/timers/data/affects.ts), so the
 //   Character card shows four stones that count down through the run.
+// mmclient (stage 103, M70): MMapper's own integrated client (its "Client Panel", src/client/ in MMapper) is the
+//   measured client; WC_MMAPPER is implied. MMapper is started as above (the same private settings, TLS to 4704, the
+//   same server bytes: WILL GMCP, XML when MMapper asks), but with WAYLAND_DEBUG=1 and QT_QPA_PLATFORM=wayland (the
+//   flatpak's own default is `wayland;xcb`; forced so a fallback to Xwayland cannot pass unseen), and its window stays
+//   on the active workspace (the bench's), focused, with the workspace's whole tiling area (as a lone kitty has: see
+//   startClient; floated over a window already there rather than sharing a tile with it). The private settings lose the owner's
+//   `Window State` (General), so the docks are MMapper's defaults: the Client Panel docked left of the map. The
+//   owner's Hyprland rule floats and pins MMapper: the bench unpins it and gives it that area. The panel opens on its Play page;
+//   a Space from wtype reaches MMapper but not the button, so the button is clicked through the compositor's virtual
+//   pointer (wlclick.c, built to ~/.cache/webcockpit-latency/wlclick or WC_WLCLICK) at WC_MMC_PLAY (default 490,153
+//   logical px from the window's corner; again after 3 s if no connection came, three tries), the pointer then parked
+//   on the bar. The internal client connects to the proxy (a virtual socket, no TCP), which connects to this server.
+//   On connecting the client gives the focus to its input line, so WC_KEYS=wtype (required with WC_LOOP) types
+//   `l` + Enter there; the focus check takes MMapper's processes for the client's.
+//   MMapper's flatpak runtime has an older libwayland whose WAYLAND_DEBUG clock is `[ms.µs]` of the wall clock's µs
+//   in 32 bits: the parser unwraps it against the run's start.
+//   The WAYLAND_DEBUG log is MMapper's stderr (its own output is in the same file; the parser reads protocol lines
+//   only). The measured surface is MMapper's main window, the one with the most commits in the run: it holds the
+//   map canvas (OpenGL) and the clock too, so the header and the dump give its commit rate at rest (the 5 s before
+//   the first send, and the quiet stretches between replies: from 300 ms after a send to the next send or inject):
+//   a commit that is a map or clock repaint can come first after a send, as powwow's prompt redraws did (M54).
+//   Client CPU = MMapper's processes. The window's place is in the header (`measured window on workspace ...`).
 // WC_ROOMTEXT=1 (kitty, tmux, mudlet, no MMapper): the same visible room text, plain: the direct control.
 // Loaded clients (stage 98, M42; all opt-in, nothing changes without them):
 // WC_GMCP_TCP=1 (with WC_MMAPPER and WC_GMCP=vitals): GMCP to MMapper as MUME sends it, once MMapper said DO GMCP:
@@ -139,6 +161,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Wall clock in ms since UTC midnight, the clock WAYLAND_DEBUG prints.
 const midnight = Math.floor(Date.now() / 86_400_000) * 86_400_000;
 const clock = () => performance.timeOrigin + performance.now() - midnight;
+const runStartUs = (performance.timeOrigin + performance.now()) * 1000; // wall clock µs at the start (an old WAYLAND_DEBUG clock is unwrapped against it)
 
 const IAC = 255;
 const GA = Buffer.from([IAC, 249]);
@@ -242,7 +265,12 @@ const POWWOW = mode === 'kitty' && process.env.WC_CLIENT === 'powwow' ? (process
 if (process.env.WC_CLIENT && process.env.WC_CLIENT !== 'powwow') { console.error(`WC_CLIENT=${process.env.WC_CLIENT}: only powwow is known`); process.exit(2); }
 if (process.env.WC_CLIENT === 'powwow' && !POWWOW) { console.error('WC_CLIENT=powwow needs mode kitty'); process.exit(2); }
 if (POWWOW && !fs.existsSync(POWWOW)) { console.error(`no powwow at ${POWWOW}`); process.exit(2); }
-const MM = TERMINAL && !!process.env.WC_MMAPPER;
+// mmclient: MMapper's integrated client is the measured client (WC_MMAPPER implied).
+const MMCLIENT = mode === 'mmclient';
+const WLCLICK = process.env.WC_WLCLICK ?? path.join(os.homedir(), '.cache/webcockpit-latency/wlclick'); // mmclient: wlclick.c, built
+if (MMCLIENT && !fs.existsSync(WLCLICK)) { console.error(`no wlclick at ${WLCLICK} (build wlclick.c)`); process.exit(2); }
+const MM = (TERMINAL && !!process.env.WC_MMAPPER) || MMCLIENT;
+if (MMCLIENT && LOOP && process.env.WC_KEYS !== 'wtype') { console.error('mmclient with WC_LOOP needs WC_KEYS=wtype'); process.exit(2); }
 const MM_PORT = Number(process.env.WC_MMAPPER_PORT ?? 4703);
 const MM_WS = Number(process.env.WC_MMAPPER_WS ?? 8);
 const MM_TLS_PORT = Number(process.env.WC_MMAPPER_TLS_PORT ?? 4704); // where MMapper connects: this server, with TLS
@@ -393,6 +421,8 @@ function mmWindowState() {
     const ws = mmWindows().map((c) => c.workspace?.id);
     const here = JSON.parse(hypr('activeworkspace', '-j')).id;
     if (!ws.length) return 'no window found';
+    // mmclient: the window is the measured client and must be on the bench's workspace.
+    if (MMCLIENT) return ws.every((w) => w === here) ? `measured window on workspace ${here} (the bench's)` : `measured window OFF the bench's workspace (on ${ws.join(',')}, the bench on ${here})`;
     return ws.every((w) => w !== here) ? `window on hidden workspace ${[...new Set(ws)].join(',')}` : `window NOT hidden (on workspace ${ws.join(',')}, the bench on ${here})`;
   } catch (e) {
     return `window unknown (${String(e).slice(0, 60)})`;
@@ -445,16 +475,20 @@ async function startMmapper() {
     ['Audio', 'Music volume', 0],
     ['Audio', 'Sound volume', 0],
   ]) ini = iniSet(ini, g, k, v);
+  // mmclient: MMapper's default docks (the Client Panel shown, docked left), not the owner's saved layout.
+  if (MMCLIENT) ini = iniSet(ini, 'General', 'Window State', null);
   fs.writeFileSync(conf, ini);
   try { mm.version = /Version:\s*(\S+)/.exec(execFileSync('flatpak', ['info', 'org.mume.MMapper'], { encoding: 'utf8' }))?.[1] ?? 'v?'; } catch {}
   let here = null;
   try { here = JSON.parse(hypr('activeworkspace', '-j')).id; } catch {}
-  mm.log = path.join(tmp, 'mmapper.log');
-  const fd = fs.openSync(mm.log, 'w');
+  // mmclient: MMapper's output is the run's WAYLAND_DEBUG log (logFd), not a file of its own.
+  mm.log = MMCLIENT ? logPath : path.join(tmp, 'mmapper.log');
+  const fd = MMCLIENT ? logFd : fs.openSync(mm.log, 'w');
   // The sandbox sees its own ~/.var/app directory and Documents only: the private directory is let in for this run,
   // and the shell inside points Qt's settings at it. WC_MMAPPER_DIR in the environment is how this run's processes are told apart.
-  mm.child = spawn('flatpak', ['run', '--die-with-parent', `--filesystem=${mm.dir}`, `--env=WC_MMAPPER_DIR=${mm.dir}`, '--command=sh', 'org.mume.MMapper', '-c', 'XDG_CONFIG_HOME="$WC_MMAPPER_DIR" exec mmapper'], { env: process.env, stdio: ['ignore', fd, fd], detached: true });
-  fs.closeSync(fd);
+  const wl = MMCLIENT ? ['--env=WAYLAND_DEBUG=1', '--env=QT_QPA_PLATFORM=wayland'] : [];
+  mm.child = spawn('flatpak', ['run', '--die-with-parent', `--filesystem=${mm.dir}`, `--env=WC_MMAPPER_DIR=${mm.dir}`, ...wl, '--command=sh', 'org.mume.MMapper', '-c', 'XDG_CONFIG_HOME="$WC_MMAPPER_DIR" exec mmapper'], { env: process.env, stdio: ['ignore', fd, fd], detached: true });
+  if (!MMCLIENT) fs.closeSync(fd);
   for (let i = 0; i < 150 && !listening(); i++) await sleep(200);
   if (!listening()) throw new Error(`MMapper does not listen on ${MM_PORT} after 30 s (${mm.log})`);
   mm.here = here;
@@ -468,6 +502,7 @@ async function startMmapper() {
  * three looks in a row find nothing to move, and is done again once the client is connected.
  */
 async function hideMmapper() {
+  if (MMCLIENT) return; // the measured client stays where it is
   const here = mm.here;
   if (here === null || here === undefined || here === MM_WS) return;
   try {
@@ -599,6 +634,58 @@ function marionette() {
 }
 
 async function startClient() {
+  if (MMCLIENT) {
+    // MMapper is up (startMmapper): its window to the front, then Space on the Client Panel's Play button.
+    let win = [];
+    for (let i = 0; i < 40 && !(win = mmWindows()).length; i++) await sleep(250);
+    if (!win.length) { console.error('mmclient: no MMapper window'); finish(1); await sleep(1000); }
+    await sleep(2500); // the window maps again while MMapper starts (see hideMmapper): let it settle
+    win = mmWindows();
+    startClient.windows = win.map((c) => `${c.address} ws ${c.workspace?.id} ${c.size?.join('x')} floating ${c.floating} "${String(c.title).slice(0, 30)}"`);
+    // The owner's Hyprland rule floats and pins MMapper (a third of the screen, on every workspace). Unpinned here and
+    // given the workspace's whole tiling area, as a lone kitty has: tiled first, the area read as the union of the
+    // workspace's tiled windows, then floated over it at that place and size, so a window already on the workspace
+    // (which would halve a tile below MMapper's minimum width, 1118) changes neither its size nor its Play button.
+    const top = win[0];
+    const ws = top.workspace?.id;
+    const dsp = (d) => { try { startClient.windows.push(`${d.slice(7, 30)}: ${hypr('dispatch', d).trim()}`); } catch (e) { startClient.windows.push(String(e).slice(0, 80)); } };
+    const sel = `window = "address:${top.address}"`;
+    dsp(`hl.dsp.window.pin({ action = "off", ${sel} })`);
+    dsp(`hl.dsp.window.float({ action = "off", ${sel} })`);
+    await sleep(1000);
+    const tiles = JSON.parse(hypr('clients', '-j')).filter((c) => c.workspace?.id === ws && !c.floating && c.mapped !== false);
+    const area = tiles.length ? [Math.min(...tiles.map((c) => c.at[0])), Math.min(...tiles.map((c) => c.at[1])), Math.max(...tiles.map((c) => c.at[0] + c.size[0])), Math.max(...tiles.map((c) => c.at[1] + c.size[1]))] : null;
+    if (area && tiles.length > 1) {
+      dsp(`hl.dsp.window.float({ action = "on", ${sel} })`);
+      await sleep(300);
+      dsp(`hl.dsp.window.resize({ x = ${area[2] - area[0]}, y = ${area[3] - area[1]}, ${sel} })`);
+      dsp(`hl.dsp.window.move({ x = ${area[0]}, y = ${area[1]}, ${sel} })`);
+    }
+    await sleep(1500);
+    { const w = mmWindows().find((c) => c.address === top.address); if (w) startClient.windows.push(`now ${w.size.join('x')} at ${w.at.join(',')} floating ${w.floating}, ${tiles.length - 1} other tiled window(s) on workspace ${ws}`); }
+    let pressed = 0;
+    for (let k = 0; k < 3 && !write; k++) {
+      try { hypr('dispatch', `hl.dsp.focus({ window = "address:${top.address}" })`); } catch {}
+      await sleep(300);
+      const focus = JSON.parse(hypr('activewindow', '-j'));
+      if (!mmPids().includes(focus.pid)) { startClient.windows.push(`focus is pid ${focus.pid} (${focus.class}), not MMapper's`); await sleep(1000); continue; }
+      // The Play button does not take a key (Space reaches MMapper, wl_keyboard.key, but not the button: the focus is
+      // elsewhere once the window is up), so it is clicked through the compositor's virtual pointer (wlclick.c) at
+      // WC_MMC_PLAY = dx,dy logical px from the window's top left corner (MMapper's default docks: the Client Panel
+      // left, its Play button at about 490,153 in a full-screen window), the pointer then parked on the bar.
+      const [dx, dy] = (process.env.WC_MMC_PLAY ?? '490,153').split(',').map(Number);
+      const w = mmWindows().find((c) => c.address === top.address) ?? top;
+      const mon = JSON.parse(hypr('monitors', '-j')).find((m) => m.id === w.monitor) ?? JSON.parse(hypr('monitors', '-j'))[0];
+      const lw = Math.round(mon.width / mon.scale), lh = Math.round(mon.height / mon.scale);
+      const at = [w.at[0] + dx, w.at[1] + dy];
+      const r = await new Promise((res) => spawn(WLCLICK, [String(at[0] - mon.x), String(at[1] - mon.y), String(lw), String(lh)], { stdio: 'ignore' }).on('exit', res).on('error', (e) => res(String(e))));
+      startClient.windows.push(`click ${at.join(',')} in ${w.size.join('x')} at ${w.at.join(',')}: ${r}`);
+      pressed++;
+      for (let i = 0; i < 30 && !write; i++) await sleep(100);
+    }
+    startClient.play = `Play clicked ${pressed}×, ${write ? 'connected' : 'NOT connected'}`;
+    return;
+  }
   if (mode === 'kitty' || mode === 'tmux') {
     const tin = path.join(tmp, 'bench.tin');
     // WC_TTLOG=<file> (a check, not for measured runs): tt++ logs what it receives.
@@ -840,7 +927,7 @@ function cpuTree(pid) {
 }
 /** CPU seconds of the given processes (this run's MMapper). */
 const cpuOf = (pids) => pids.reduce((sum, p) => { try { const st = fs.readFileSync(`/proc/${p}/stat`, 'utf8'); const f = st.slice(st.lastIndexOf(')') + 2).split(' '); return sum + (Number(f[11]) + Number(f[12])) / 100; } catch { return sum; } }, 0);
-const cost = () => ({ t: clock(), e: energy(), cpu: child ? cpuTree(child.pid) : NaN, ...(MM ? { mm: cpuOf(mmPids()) } : {}) });
+const cost = () => ({ t: clock(), e: energy(), cpu: MMCLIENT ? cpuOf(mmPids()) : child ? cpuTree(child.pid) : NaN, ...(MM ? { mm: cpuOf(mmPids()) } : {}) });
 const costs = {}; // phase -> [start, end]
 
 // ------------------------------------------------------------------- the run
@@ -916,8 +1003,8 @@ const WTYPE_MACRO = process.env.WC_KEYS === 'wtype-macro';
 if (WTYPE_MACRO && !isWs) { console.error('WC_KEYS=wtype-macro is for the browsers only'); finish(1); await sleep(1000); }
 if (LOOP && (process.env.WC_KEYS === 'wtype' || WTYPE_MACRO) && mode !== 'mudlet') {
   const pidOfFocus = JSON.parse(execFileSync('hyprctl', ['activewindow', '-j'], { encoding: 'utf8' })).pid;
-  let a = pidOfFocus, ok = false;
-  for (let i = 0; i < 40 && a > 1; i++) {
+  let a = pidOfFocus, ok = MMCLIENT && mmPids().includes(pidOfFocus);
+  for (let i = 0; i < 40 && a > 1 && !MMCLIENT; i++) {
     if (a === child.pid) { ok = true; break; }
     try { const st = fs.readFileSync(`/proc/${a}/stat`, 'utf8'); a = Number(st.slice(st.lastIndexOf(')') + 2).split(' ')[1]); } catch { break; }
   }
@@ -1017,10 +1104,21 @@ function report() {
   const pending = new Map(); // surface -> damage since its last commit
   const keys = []; // key presses the client received (wl_keyboard.key, state 1)
   const re = /^\[\s*(\d+):(\d+):(\d+)\.(\d+)\]\s+(?:\{[^}]*\}\s+)?(->)?\s*(\w+)#(\d+)\.(\w+)\((.*)\)/;
+  // An older libwayland (MMapper's flatpak runtime) prints `[ms.µs]` of the wall clock's µs in 32 bits (it wraps
+  // every 71.6 min): unwrapped against the run's start, line by line, then on the bench's clock.
+  const OLD = /^\[\s*(\d+)\.(\d{3})\]/;
+  const W32 = 2 ** 32;
+  let lastUs = runStartUs;
   for (const line of fs.readFileSync(logPath, 'latin1').split('\n')) {
-    const m = re.exec(line);
+    const o = OLD.exec(line);
+    const m = re.exec(o ? `[0:0:0.0]${line.slice(o[0].length)}` : line);
     if (!m) continue;
-    const t = ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * 1000 + Number(`0.${m[4]}`) * 1000;
+    let t;
+    if (o) {
+      const v = Number(o[1]) * 1000 + Number(o[2]);
+      lastUs = v + W32 * Math.round((lastUs - v) / W32);
+      t = lastUs / 1000 - midnight;
+    } else t = ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * 1000 + Number(`0.${m[4]}`) * 1000;
     if (!m[5] && m[6] === 'wl_keyboard' && m[8] === 'key' && /,\s*1$/.test(m[9])) keys.push(t);
     // Only a commit with a new buffer is a picture: Firefox also commits bare frame requests (its vsync source).
     if (m[5] && m[6] === 'wl_surface' && m[8] === 'attach') attached.add(m[7]);
@@ -1082,6 +1180,19 @@ function report() {
   const power = fs.readdirSync('/sys/class/power_supply').filter((d) => d.startsWith('BAT')).map((d) => fs.readFileSync(`/sys/class/power_supply/${d}/status`, 'utf8').trim()).join(',');
   console.log(`${mode} sends ${sends.length} split ${SPLIT} ms${GMCP ? ` gmcp${process.env.WC_GMCP === 'vitals' ? ' (vitals only)' : ''}` : ''}${PREFILL ? ` prefill ${PREFILL}` : ''}${REPLY_LINES && isWs ? ` reply-lines ${REPLY_LINES}` : ''}${LOOP ? ' loop' : ''}${process.env.WC_CSS ? ' css' : ''}${ROOMTEXT ? ' roomtext' : ''}${SKY !== undefined ? ` sky ${process.env.WC_WEATHER}` : ''}${process.env.WC_STONES ? ' stones' : ''}${POSITION ? ` position ${POSITION}` : ''}${FOG ? ` fog ${FOG}` : ''}${HP_FIGHT ? ` hp-fight (hp ${hpOf(1)}..)` : ''}${KILLS ? ` kills ${killsSent} (warm-up ${killsWarm}, lead ${KILL_LEAD} ms, gap ${KILL_GAP} ms, xp ${xpNow}${KILL_PROBE > 0 ? `, probe ${KILL_PROBE} ms` : ''})` : ''}${GROUP_HZ ? ` group ${GROUP_HZ}/s (${groupUpdates} updates)` : ''}${GMCP_TCP ? ` gmcp-tcp ${mm.gmcp ? 'on' : 'NOT NEGOTIATED'}` : ''}${process.env.WC_TT_CONFIG ? ` tt-config ${path.basename(process.env.WC_TT_CONFIG)}` : ''}${process.env.WC_KITTY_CMD ? ` kitty-cmd ${path.basename(process.env.WC_KITTY_CMD.split(' ')[0])}` : ''}${process.env.WC_MUDLET_XML ? ` mudlet-xml ${path.basename(process.env.WC_MUDLET_XML)}` : ''}${startClient.xfit ? ` ${startClient.xfit}` : ''}${POWWOW ? ` client powwow${process.env.WC_POWWOW_CONFIG ? ` powwow-config ${path.basename(process.env.WC_POWWOW_CONFIG)}` : ''}` : ''}${MM ? `  mmapper ${mm.version} on (port ${MM_PORT}${MM_ROOMS ? ', rooms' : ''}; ${mm.windows}${mm.windowsEnd && mm.windowsEnd !== mm.windows ? `, at the end: ${mm.windowsEnd}` : ''}; map ${mm.map}, loaded: ${mm.mapState}; xml ${mm.xml ? 'on' : 'off'}, gmcp ${mm.gmcp ? 'on' : 'off'})` : ''}  battery ${power}${process.env.WC_VERIFY ? `  verify=${JSON.stringify(verify)}` : ''}  ${info ? JSON.stringify(info) : ''}`);
   if (MM) console.log(`  mmapper: window moves [${mm.hypr.join(' | ')}]`);
+  // mmclient: the measured surface's commits at rest (the 5 s before the first send; the quiet stretches between replies).
+  let mmc = null;
+  if (MMCLIENT) {
+    const before = ct.filter((t) => t >= sends[0] - 5000 && t < sends[0]).length / 5;
+    let n = 0, ms = 0;
+    for (let i = 0; i < sends.length - 1; i++) {
+      const from = sends[i] + 300, to = injects[i + 1]?.[0] ?? sends[i + 1];
+      if (!(to > from)) continue;
+      ms += to - from; n += ct.filter((t) => t >= from && t < to).length;
+    }
+    mmc = { surface: main, restBefore: before, restBetween: ms > 0 ? (n * 1000) / ms : NaN, windows: startClient.windows, play: startClient.play };
+    console.log(`  mmclient: measured surface #${main}; its commits at rest ${before.toFixed(1)}/s (the 5 s before the first send), ${mmc.restBetween.toFixed(1)}/s (between replies); ${mmc.play}; windows [${(mmc.windows ?? []).join(' | ')}]`);
+  }
   if (MM) console.log(`  mmapper -> server: telnet [${mm.telnet.join(', ')}]  gmcp [${mm.packages.join(', ')}]  lines ${mm.lines}, not the command: ${JSON.stringify(mm.other)}`);
   console.log(`  surfaces (commits in the run): ${[...bySurface.entries()].map(([s, n]) => `#${s}:${n}`).join(' ')}  sends with no commit: ${none}`);
   if (marks) {
@@ -1119,8 +1230,8 @@ function report() {
   if (process.env.WC_PROFILE) console.log(`  profile: ${profiled ?? 'none (firefox only)'}${profiled === 'ok' ? `, ${fs.statSync(process.env.WC_PROFILE).size} bytes in ${process.env.WC_PROFILE}` : ''}`);
   if (traced) console.log(`  trace: ${traced.join(', ')} in ${process.env.WC_TRACE}`);
   if (evalEnd !== undefined) console.log(typeof evalEnd === 'string' ? evalEnd : JSON.stringify(evalEnd, null, 1));
-  if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ mode, sends, commits: ct, main, all: START ? [] : all.filter((c) => c[0] >= sends[0] - 1000 && c[0] <= (costs.idle?.[1]?.t ?? end)), end, dones, marks, midnight, injects, enter: report.enter, first, keys, info, verify, verifyEnd, pre: startClient.pre, costs, ...(MM ? { mmapper: { ...mm, child: undefined } } : {}), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('WC_'))) }));
+  if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ mode, sends, commits: ct, main, all: START ? [] : all.filter((c) => c[0] >= sends[0] - 1000 && c[0] <= (costs.idle?.[1]?.t ?? end)), end, dones, marks, midnight, injects, enter: report.enter, first, keys, info, verify, verifyEnd, pre: startClient.pre, costs, ...(MM ? { mmapper: { ...mm, child: undefined } } : {}), ...(mmc ? { mmclient: mmc } : {}), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('WC_'))) }));
   if (process.env.WC_DUMP) { try { execFileSync('sh', ['-c', `gzip -c "${logPath}" > "${process.env.WC_DUMP.replace(/\.json$/, '')}.wayland.log.gz"`]); } catch {} }
-  if (MM && process.env.WC_DUMP) { try { fs.copyFileSync(mm.log, `${process.env.WC_DUMP.replace(/\.json$/, '')}.mmapper.log`); } catch {} }
+  if (MM && !MMCLIENT && process.env.WC_DUMP) { try { fs.copyFileSync(mm.log, `${process.env.WC_DUMP.replace(/\.json$/, '')}.mmapper.log`); } catch {} }
   void (0);
 }
