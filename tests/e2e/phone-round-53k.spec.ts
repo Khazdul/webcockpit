@@ -211,6 +211,12 @@ async function locate(page: Page, m: Mock): Promise<void> {
   await expect(mapContent(page)).toHaveAttribute('data-map-state', 'loaded', { timeout: 20_000 });
   m.server().send(gmcp('Room.Info', HILL_ROAD));
   await expect(mapContent(page)).toHaveAttribute('data-map-located', '1', { timeout: 10_000 });
+  // The room's picture (with the player's token) is on the page before a finger goes down. Headless
+  // Chromium takes some 0.7 s to draw it and as long again to show it on the page's canvas (ADR 0190),
+  // with no frame and so no touch move meanwhile: a finger down in that time is held past the lens's
+  // hold (LENS_HOLD_MS) before its first move is heard, and the drag is taken for a resize.
+  await expect(mapContent(page)).toHaveAttribute('data-map-tokens', /^1\//, { timeout: 20_000 });
+  await frames(page);
 }
 
 /** Waits until the map's picture has stood still for a moment (the worker has drawn the new size or zoom). */
