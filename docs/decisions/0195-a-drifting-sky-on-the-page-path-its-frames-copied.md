@@ -302,3 +302,26 @@ day, a night, a cloudy day, rain and a settled day again, with no `path`
 reported; Gecko's test is as before. `tests/e2e/phone-game-connection.spec.ts`
 (the phone project is Chromium): the shown pair is the placeholders', and
 both fronts have the phone's z-index.
+
+**M68, on the build of this change (2026-12-10, 07:52–08:19).** Chromium
+158, the default page with the default weather and a free sky, unprompted
+text, 200 sends a run, `balanced`, mains, unlocked, the load guard clean
+12 of 12, no run invalid; main 42a185d4 against this branch (built at
+9e5441b2), six runs a side, ABBA by build in seven blocks
+(`series-102-release.sh` with `W102_SERIES=m68`, `reduce-102.mjs`; data in
+`~/.cache/webcockpit-latency/s102b/`). Every run of this build showed the
+placeholders at both verifies; main showed the page pair at both in five
+runs and ended on the placeholders in one.
+
+| Build | Run medians, mean (range) ms | Mean p90 (range) | Later than 20 ms | W |
+|---|---|---|---|---|
+| main | 15.7 (15.1–16.5) | 24.8 (21.5–28.0) | 25.2 % | 5.08 |
+| this build | 15.3 (14.3–16.4) | 22.2 (19.8–25.1) | 16.8 % | 4.98 |
+
+This build − main, bootstrap 95 % over pooled sends (runs as the unit in
+brackets): median −0.3 ms [−0.8, 0.1] ([−1.3, 0.6]); slow tenth −2.6
+[−3.8, −1.7] ([−5.7, 0.3]); late share −8.4 points [−11.6, −5.2]
+([−16.5, −0.3]); watts −0.10. The median is level. The slow tenth and the
+late share are better in the same direction and by about the same amount
+as M67's trial; with runs as the unit the slow tenth's interval still
+touches zero, so it is a repeated hint and not a proof. Nothing is worse.
