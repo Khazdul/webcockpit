@@ -56,10 +56,11 @@ cd "$(dirname "$0")/../../.." || exit 1
 SELF=notes/research/latency/series-102-m69.sh
 S=${S102C:-$HOME/.cache/webcockpit-latency/s102c}
 N_OFF=${N_OFF:-80} N_SKY=${N_SKY:-200} N_TERM=${N_TERM:-80} N_MOVE=${N_MOVE:-80} START_IDLE=${START_IDLE:-45}
-# Sky pictures (the verify's mean luma of the visible back canvas, 0-255): a night must read below NIGHT_MAX, a day
-# above DAY_MIN (the smoke: a day 73-74 in every browser, a night 31 in Firefox and 51-52 in Chromium); a cloudy
-# day is greyer than a clear one (blue minus red under CLOUD_MAX: 48-49 against 58).
-NIGHT_MAX=${NIGHT_MAX:-62} DAY_MIN=${DAY_MIN:-62} CLOUD_MAX=${CLOUD_MAX:-54}
+# Sky pictures (the verify's mean colour of the visible back canvas, 0-255): a night's blue minus red is under
+# NIGHT_MAX (nights 19-30, a clear day 58, a cloudy day 47-49), a day's luma is over DAY_MIN (73-75), a cloudy day's
+# blue minus red under CLOUD_MAX. M69 itself ran with a luma rule for the night (under 62), which a 200-send Chromium
+# night outgrows (52 -> 66-72 as the moon crosses): m69-numbers.mjs waives that remark by the colour rule.
+NIGHT_MAX=${NIGHT_MAX:-40} DAY_MIN=${DAY_MIN:-62} CLOUD_MAX=${CLOUD_MAX:-54}
 
 # ------------------------------------------------------------------ one block
 if [ -n "$W69_BLOCK" ]; then
@@ -178,7 +179,9 @@ if [ -n "$W69_BLOCK" ]; then
         # The sky's picture at both verifies: dark for a night, light for a day.
         lum=$(jq -r '[.verify.w69.sky.back.luma, .verifyEnd.w69.sky.back.luma] | map(tostring) | join(" ")' "$dj" 2> /dev/null)
         case $what in
-          night|tipnight) echo "$lum" | awk -v m="$NIGHT_MAX" '{ exit !($1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $1 < m && $2 < m) }' || inv "the sky's picture is not a night's at both verifies (back canvas luma ${lum:-?}, wanted under $NIGHT_MAX)";;
+          night|tipnight) # by colour, not luma: a living night grows lighter as its moon crosses (M69: Firefox 31 -> 48, Chromium 52 -> 72)
+            lum=$(jq -r '[.verify.w69.sky.back, .verifyEnd.w69.sky.back] | map((.b - .r) | tostring) | join(" ")' "$dj" 2> /dev/null)
+            echo "$lum" | awk -v m="$NIGHT_MAX" '{ exit !($1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $1 < m && $2 < m) }' || inv "the sky's picture is not a night's at both verifies (back canvas blue minus red ${lum:-?}, wanted under $NIGHT_MAX)";;
           day|tipday) echo "$lum" | awk -v m="$DAY_MIN" '{ exit !($1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $1 > m && $2 > m) }' || inv "the sky's picture is not a day's at both verifies (back canvas luma ${lum:-?}, wanted over $DAY_MIN)";;
           cloudy) # greyer than the clear day (blue minus red: 58 clear, 48-49 after the warm-up under clouds, the smoke). A NOTE, not INVALID: the margin is thin.
             lum=$(jq -r '[.verify.w69.sky.back, .verifyEnd.w69.sky.back] | map((.b - .r) | tostring) | join(" ")' "$dj" 2> /dev/null)

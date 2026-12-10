@@ -221,6 +221,22 @@ for (const b of plan) {
         if (lr.kills !== undefined) r.kills = lr.kills;
       } else if (d.mmapper) r.mmapper = { version: d.mmapper.version, xml: d.mmapper.xml, gmcp: d.mmapper.gmcp };
     }
+    // The series' night check (back canvas luma under 62 at both verifies) was set from 8-send smokes and is wrong for
+    // a run of 200 sends: a living night grows lighter as its moon crosses (Firefox 31 -> 44-48, Chromium 51-52 ->
+    // 66-72), so every Chromium night run got the remark. A night is told from a day by its colour instead: the back
+    // canvas's blue minus red is under 40 (nights 19-30 in both browsers, a clear day 58, a cloudy day 47-49), with
+    // the game clock's period `night` at both verifies. A run that meets that has the remark waived, and says so.
+    {
+      const nightRemark = (x) => /the sky's picture is not a night's/.test(x);
+      if (r.invalid.some(nightRemark)) {
+        const col = [d?.verify, d?.verifyEnd].map((v) => v?.w69?.sky?.back).map((b) => (b && Number.isFinite(b.b) ? b.b - b.r : NaN));
+        const per = [d?.verify, d?.verifyEnd].map((v) => v?.clock?.period);
+        if (col.every((x) => x < 40) && per.every((x) => x === 'night')) {
+          r.waived = r.invalid.filter(nightRemark).map((x) => `${x} -- WAIVED: blue minus red ${col.join(' and ')} (a night's: under 40; a day's is 58), clock night at both verifies`);
+          r.invalid = r.invalid.filter((x) => !nightRemark(x));
+        }
+      }
+    }
     runs.push(r);
   }
 }
@@ -302,6 +318,8 @@ P(`build: ${buildLine}; stage dir ${S}; plan ${path.basename(planFile)}; blocks 
 const inv = runs.filter((r) => r.invalid.length);
 P(`runs: ${runs.length} of ${planned} planned; with an INVALID or STOP remark (left out of every cell): ${inv.length}; RAPL counter wraps corrected: ${runs.filter((r) => r.wrapped).length}`);
 for (const r of inv) P(`- ${r.name}: ${r.invalid.join(' | ').slice(0, 400)}`);
+const waived = runs.filter((r) => r.waived?.length);
+P(`runs whose night-picture remark was waived by the colour rule (m69-numbers.mjs; kept in the cells): ${waived.length}${waived.map((r) => `\n- ${r.name}: ${r.waived.join(' | ').slice(0, 300)}`).join('')}`);
 const busy = runs.filter((r) => r.guard.some((g) => /BUSY/.test(g)));
 P(`guard: ${runs.length - busy.length} runs started on a first OK look; ${busy.length} waited${busy.map((r) => `\n- ${r.name}: ${r.guard.filter((g) => /BUSY/.test(g)).join(' ; ')}`).join('')}`);
 if (stops.length) P(`STOP lines:\n${stops.map((s) => `- ${s}`).join('\n')}`);
