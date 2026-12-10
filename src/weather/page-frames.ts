@@ -1,4 +1,5 @@
-// The weather's page path, main thread side (ADR 0194). The cockpit holds
+// The weather's page path, main thread side (ADR 0194; made in Gecko only,
+// index.ts: elsewhere the placeholders are shown always). The cockpit holds
 // two pairs of weather canvases: the page's own (2d contexts, drawn here)
 // and the placeholders transferred to the worker. While the sky is quiet or
 // drifts slowly (night, clouds: ADR 0195) the worker posts each frame as

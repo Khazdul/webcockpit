@@ -6,8 +6,10 @@
 // behind text and docked panes; front: above everything): one pair is
 // transferred to the weather worker (the placeholders), the other is the
 // page's own, on which the worker's frames are drawn while the sky is quiet
-// (ADR 0194, `page-frames.ts`); only one pair is shown at a time. It keeps
-// the worker's view of the layout current:
+// (ADR 0194, `page-frames.ts`); only one pair is shown at a time. That page
+// path is Gecko's only (`weatherPagePath`): in every other engine the
+// page's pair stays hidden and unused, and the worker draws on the
+// placeholders always. It keeps the worker's view of the layout current:
 //
 // - layout geometry (cockpit size, pane frames, the game pane, cell size)
 //   is measured on layout changes only (ResizeObserver, the cockpit's
@@ -18,7 +20,7 @@
 //   (src/layout/float-holes.ts, owned by the cockpit: `host.syncHoles`
 //   after `data-weather` comes or goes), so the back layer itself shows
 //   through them.
-// The only per-frame work on the main thread is the page path's: one
+// The only per-frame work on the main thread is the page path's (Gecko): one
 // drawImage per layer of a quiet sky's frame (a few a second).
 //
 // The API is what the signal bridge (stage 28 C) and Options (D) call.
@@ -26,7 +28,7 @@
 import './weather.css';
 import { geometryDiff, measureGeometry } from './geometry';
 import { PageFrames } from './page-frames';
-import { glassBlurCheap, weatherAvailable } from './support';
+import { glassBlurCheap, weatherAvailable, weatherPagePath } from './support';
 import {
   ALL_CATEGORIES,
   type Categories,
@@ -144,9 +146,10 @@ export function createWeather(host: WeatherHost, opts: WeatherOptions = {}): Wea
   } catch {
     return null;
   }
-  const pageFrames = new PageFrames({ back: backEl, front: frontEl }, { back: phBackEl, front: phFrontEl }, () => post({ t: 'redraw' }));
-  // Without 2d contexts on the page (never seen): the placeholders only, as before ADR 0194.
-  const pagePath = pageFrames.usable;
+  // The page path is Gecko's only (`weatherPagePath`): elsewhere the page's pair gets no context and is never shown.
+  const pageFrames = weatherPagePath() ? new PageFrames({ back: backEl, front: frontEl }, { back: phBackEl, front: phFrontEl }, () => post({ t: 'redraw' })) : null;
+  // Not Gecko, or without 2d contexts on the page (never seen): the placeholders only, as before ADR 0194.
+  const pagePath = !!pageFrames?.usable;
   if (!pagePath) {
     backEl.hidden = frontEl.hidden = true;
     phBackEl.hidden = phFrontEl.hidden = false;
@@ -174,7 +177,7 @@ export function createWeather(host: WeatherHost, opts: WeatherOptions = {}): Wea
   worker.onmessage = (e: MessageEvent<WorkerToMain>) => {
     const m = e.data;
     // the page path's frames first: no other work in their task
-    if (pageFrames.handle(m)) return;
+    if (pageFrames?.handle(m)) return;
     if (m.t === 'ready') {
       // only now let the docked panes go transparent: their backgrounds are on the canvas
       root.setAttribute('data-weather', '');
@@ -184,7 +187,7 @@ export function createWeather(host: WeatherHost, opts: WeatherOptions = {}): Wea
       resolveReady();
     } else if (m.t === 'stats') {
       const s = m.stats;
-      if (s.path) s.path = { ...s.path, shown: pageFrames.shown, shownPath: pageFrames.path };
+      if (s.path && pageFrames) s.path = { ...s.path, shown: pageFrames.shown, shownPath: pageFrames.path };
       statsWaiters.splice(0).forEach((fn) => fn(s));
     }
     else if (m.t === 'error') {
@@ -307,7 +310,7 @@ export function createWeather(host: WeatherHost, opts: WeatherOptions = {}): Wea
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      pageFrames.dispose();
+      pageFrames?.dispose();
       worker.terminate();
       ro.disconnect();
       offLayout();

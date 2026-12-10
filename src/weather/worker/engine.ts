@@ -30,16 +30,18 @@
 // FPS_STILL) lets the loop drop to FPS_STILL while no mix value moves; any
 // message brings it back to FPS_SLOW at once.
 //
-// The page path (ADR 0194; `init.page`): Firefox composites a page's
-// placeholder of a worker canvas once too early on every paint of the page,
-// and the game text's picture then waits a screen refresh (ADR 0190, stage
-// 95). While the sky's content runs at PAGE_MAX_FPS or slower (the modules'
-// own rate, no mix value moving: a settled day sky at FPS_STILL, a night
-// drifting at FPS_SLOW, a cloudy day at 15; ADR 0195) where the canvases
-// draw on the CPU (Firefox), or at PAGE_MAX_FPS_GPU (a settled day only)
-// where they draw on the GPU (Chromium; ADR 0195's addendum), the engine
-// draws on a pair of canvases of its own and posts each frame to the page
-// as bitmaps (`frame`), which the page draws on its own 2d canvases; while it runs faster (rain, snow, birds, a shooting star,
+// The page path (ADR 0194; `init.page`, which the page sets in Gecko only:
+// `weatherPagePath`, ADR 0195's addendum of stage 102; in every other
+// engine the worker draws on the transferred placeholders always and none
+// of this runs): Firefox composites a page's placeholder of a worker canvas
+// once too early on every paint of the page, and the game text's picture
+// then waits a screen refresh (ADR 0190, stage 95). While the sky's content
+// runs at PAGE_MAX_FPS or slower (the modules' own rate, no mix value
+// moving: a settled day sky at FPS_STILL, a night drifting at FPS_SLOW, a
+// cloudy day at 15; ADR 0195), the engine draws on a pair of canvases of
+// its own and posts each frame to the page as bitmaps (`frame`), which the
+// page draws on its own 2d canvases; while it runs faster (rain, snow,
+// birds, a shooting star,
 // a transition) it draws on the transferred placeholders, as before (a busy
 // sky keeps the compositor warm, and copying 30–60 page-sized pictures a
 // second costs watts). The content's rate decides, not the loop's: a
@@ -82,21 +84,13 @@ const DT_MAX = 0.25;
  */
 const SLACK_MS = 6;
 /**
- * The page path's top content rate where the canvases draw on the CPU
- * (`Env.cpu`, Firefox; ADR 0194, 0195): faster content draws on the
- * placeholders. 15: a settled day (FPS_STILL), a night (FPS_SLOW) and a
- * cloudy day (sky.ts CLOUD_FPS_CPU) go on the page path; rain (30), snow,
- * birds and transitions stay on the placeholders.
+ * The page path's top content rate (Gecko, the only engine with a page
+ * path; ADR 0194, 0195): faster content draws on the placeholders. 15: a
+ * settled day (FPS_STILL), a night (FPS_SLOW) and a cloudy day (sky.ts
+ * CLOUD_FPS_CPU) go on the page path; rain (30), snow, birds and
+ * transitions stay on the placeholders.
  */
 export const PAGE_MAX_FPS = 15;
-/**
- * The page path's top content rate where the canvases draw on the GPU
- * (Chromium; ADR 0195, addendum of stage 97): only a settled day
- * (FPS_STILL) goes on the page path. A night (FPS_SLOW) and a cloudy day
- * (CLOUD_FPS, 20) stay on the placeholders: Chromium's page path at night
- * cost its slow tenth 5–9 ms for nothing (M37).
- */
-export const PAGE_MAX_FPS_GPU = FPS_STILL;
 /** Page-path frames whose copies may be pending at once; past it a frame is not posted (the next carries its flags). */
 export const PAGE_MAX_PENDING = 4;
 /** Back to the page path this long after the last frame whose content ran faster than the page path's top rate, ms. */
@@ -274,7 +268,7 @@ export class WeatherEngine {
   private pageOff = false;
   /** The first frame on the placeholders is drawn: the page is told after it. */
   private tellPlaceholders = false;
-  /** When the content last ran faster than the page path's top rate (PAGE_MAX_FPS, PAGE_MAX_FPS_GPU; ms). */
+  /** When the content last ran faster than the page path's top rate (PAGE_MAX_FPS; ms). */
   private lastFast = -Infinity;
   /** The last frame's content rate: the modules' own, with the floor for moving mix values; before any lift or the focus cap. */
   private contentRate = FPS_FAST;
@@ -333,7 +327,7 @@ export class WeatherEngine {
         this.frontLayer = layer(front);
         this.watchRestore(m.back);
         this.watchRestore(m.front);
-        // The page path (ADR 0194): the engine starts on its own pair; the transferred one waits.
+        // The page path (ADR 0194; Gecko only, the page's choice): the engine starts on its own pair; the transferred one waits.
         if (m.page && this.host.postFrame) {
           const mk = this.host.makeCanvas ?? ((w: number, h: number) => new OffscreenCanvas(w, h));
           const ob = mk(m.back.width, m.back.height), of = mk(m.front.width, m.front.height);
@@ -895,7 +889,7 @@ export class WeatherEngine {
 
   /** The last frame's content ran faster than the page path's top rate. */
   private fastContent(): boolean {
-    return this.contentRate > (this.env!.cpu ? PAGE_MAX_FPS : PAGE_MAX_FPS_GPU);
+    return this.contentRate > PAGE_MAX_FPS;
   }
 
   /**
