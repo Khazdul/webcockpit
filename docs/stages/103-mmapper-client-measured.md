@@ -1,6 +1,6 @@
 # Stage 103: MMapper's own client measured
 
-Status: Done (2026-12-10), waiting for the owner's word on a release. A small measuring stage after the 0.32.0
+Status: Done (2026-12-11), released in 0.32.1. A small measuring stage after the 0.32.0
 release (stage 102).
 
 ## Why (the owner, 2026-12-10)
@@ -112,3 +112,20 @@ with the next release.
 - Open: the balanced chart's caption says "the browsers and Mudlet are
   later" on balanced; MMapper's client is too (2.6 → 6.3). Not false, not
   complete; left for the owner (no new verdict prose).
+
+## Owner feedback and release (2026-12-11)
+
+- The balanced chart's caption: the owner chose to name MMapper's own
+  client among the clients later on balanced (the build checks it by the
+  rule, as the others).
+- "Publicera sen": 0.32.1 (no app code changed since 0.32.0; the report,
+  its charts and the research tools). `npm run build:site` locally 36
+  passed; `main` and `v0.32.1` pushed; the production deploy green;
+  `npm run test:prod` 36 passed; `/latency` on mumecockpit.com shows the
+  new bar.
+- The player's questions in the forum (what the two bars mean; whether a
+  bare console is faster) answered by the owner with drafts from this
+  session: both bars time the server's text to the picture, the second
+  for the reply to a typed command; a console was not measured and would
+  skip only the compositor's step.
+
