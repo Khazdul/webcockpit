@@ -287,7 +287,8 @@ series_run() {
   # Preconditions: mains, unlocked, the port free or already our preview, the build and the tools there.
   local bad; bad=$(bad_state)
   [ -z "$bad" ] || { echo "ABORT: $bad. The series needs mains power and an unlocked session." >&2; exit 1; }
-  [ -f "$DIST/index.html" ] || { echo "ABORT: no build in $DIST (npx vite build --outDir $DIST)" >&2; exit 1; }
+  # NO_PAGES=1 (stage 103, M70: terminals only): no build, no preview, no settings defaults.
+  [ -n "$NO_PAGES" ] || [ -f "$DIST/index.html" ] || { echo "ABORT: no build in $DIST (npx vite build --outDir $DIST)" >&2; exit 1; }
   for t in jq brightnessctl hyprctl systemd-inhibit ss shuf; do command -v $t >/dev/null || { echo "ABORT: $t is missing" >&2; exit 1; }; done
   if plan_has @profile; then
     command -v powerprofilesctl >/dev/null || { echo "ABORT: powerprofilesctl is missing" >&2; exit 1; }
@@ -301,13 +302,13 @@ series_run() {
     flatpak info org.mume.MMapper >/dev/null 2>&1 || { echo "ABORT: the flatpak org.mume.MMapper is missing" >&2; exit 1; }
     [ -z "$(ss -ltnH 'sport = :4703')" ] || { echo "ABORT: port 4703 (the bench's MMapper) is taken" >&2; exit 1; }
   fi
-  if [ -n "$(port_pid)" ] && ! port_is_ours; then echo "ABORT: port $PORT is taken by pid $(port_pid), not a vite preview of $DIST" >&2; exit 1; fi
+  if [ -z "$NO_PAGES" ] && [ -n "$(port_pid)" ] && ! port_is_ours; then echo "ABORT: port $PORT is taken by pid $(port_pid), not a vite preview of $DIST" >&2; exit 1; fi
   mkdir -p "$DUMPS" "$WC_TMP"
-  defaults_json > /dev/null || exit 1
+  [ -n "$NO_PAGES" ] || defaults_json > /dev/null || exit 1
   trap cleanup EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
   systemd-inhibit --what=idle:sleep --who="wcbench-$BLOCK" --why="measurements" sleep $((total + 600)) >/dev/null 2>&1 &
   INHIBIT_PID=$!
-  if [ -z "$(port_pid)" ]; then
+  if [ -z "$NO_PAGES" ] && [ -z "$(port_pid)" ]; then
     (cd "$REPO" && exec node node_modules/vite/bin/vite.js preview --outDir "$DIST" --port $PORT --strictPort ${NOISO:+--config "$NOISO_CONFIG"}) > "$S93/preview-$BLOCK.log" 2>&1 &
     PREVIEW_PID=$!
     for _ in $(seq 50); do [ -n "$(port_pid)" ] && break; sleep 0.2; done
