@@ -5,6 +5,8 @@
   r7), confirmed on a build of this change by M37 (the final series).
   Amended by its own addendum (2026-12-07, stage 97, at the end):
   Chromium's night back on the placeholders (`PAGE_MAX_FPS_GPU`).
+  Amended by its second addendum (2026-12-10, stage 102, at the end): no
+  page path at all outside Gecko; `PAGE_MAX_FPS_GPU` is gone.
   Amended by ADR 0201 (2026-12-08, stage 100, Accepted): in Gecko the
   body module's settled resting vignette alone asks FPS_STILL, so a
   resting cockpit's page path runs at 3 frames a second, not 12.
@@ -211,3 +213,92 @@ nothing posted; Firefox's on the page path).
 `!glassBlurCheap(navigator.userAgent)`, a test for `Gecko/` in the user
 agent (`src/weather/support.ts`): the threshold is in effect per engine, by
 the user agent, as the glass blur already was.
+
+## Addendum (2026-12-10, stage 102): no page path outside Gecko
+
+**Decision (the owner, 2026-12-10).** Chromium and WebKit, every engine
+that is not Gecko, get no weather page path at all in this release. They
+draw on the worker's canvases (the placeholders) always, exactly as
+v0.31.6 did. Firefox is unchanged in every state.
+
+**Rule.** The page decides, once, when the weather starts
+(`weatherPagePath` in `src/weather/support.ts`: the user agent says
+`Gecko/`, the same test as `glassBlurCheap` and so as the engine's
+`Env.cpu`):
+
+- Gecko: as before. `PageFrames` is made, `init.page` is set, the engine
+  makes its own pair and takes the page path up to `PAGE_MAX_FPS` (15).
+- Every other engine: no `PageFrames` (the page's pair gets no 2d context,
+  is hidden from the start and stays so; the placeholders are shown from
+  the start), `init.page` is false. The engine then makes no second pair,
+  never runs `present`, posts no `frame` and no `placeholders`, posts
+  `ready` with its first frame and idles as before stage 95: the code path
+  that was already there for a page without 2d contexts ("without `page`").
+  `FrameStats.path` is absent.
+
+`PAGE_MAX_FPS_GPU` and the engine's branch on `Env.cpu` in `fastContent`
+are removed: the engine has one threshold again and no engine test of its
+own for the path; it does what `init.page` says. The page's pair stays in
+the document where it was (four canvases, the same order): the balloons'
+sky layer is placed after the page's back canvas (`balloons.ts`), and the
+stylesheets address both pairs alike (`weather.css`, `phone.css`).
+
+**The minimal form, not a restructured one.** Not making the page's two
+canvases at all outside Gecko was considered and left: two hidden,
+context-less canvases cost nothing that was measurable in stage 95 (M24:
+a hidden pair costs the text nothing), and leaving them out would move the
+balloons' anchor and change the document between engines for no gain.
+
+**Why.**
+
+- The page path exists for one thing: Gecko composites a page's
+  placeholder of a worker canvas once too early on every paint and so
+  holds the game text's picture back a screen refresh (ADR 0190, 0194).
+  No other engine has that hold.
+- ADR 0194 accepted about 1 ms in Chromium for "no flag, no browser
+  detection" (its decision 4), one path for every browser. That ended
+  with this ADR's first addendum, which gave the engine a branch by
+  engine anyway. What was left outside Gecko was a second pair of
+  canvases, the switching and a copy a frame on a settled day, for a
+  problem those engines do not have.
+- WebKit was never run on the page path (no Safari in any series or
+  test, stage 102's "never measured"). This puts it back on the only path
+  it ever ran, v0.31.6's, before the release.
+- M67 (stage 102, 2026-12-10, Chromium 158, the default page with a free
+  sky, unprompted text, 200 sends a run, four runs a side; the trial
+  `trial/102-s3`, which told the page to show the placeholders from the
+  engine's side): run medians 14.8 ms (14.3–15.9) without the page path
+  against 15.4 (14.4–17.5) with it, level; mean slow tenth 20.5 against
+  23.3; later than 20 ms 11.1 % against 20.1 %. Differences, bootstrap
+  95 %: median −0.5 ms [−1.1, 0.0] over pooled sends ([−2.3, 0.8] with
+  runs as the unit), slow tenth −4.0 [−5.4, −2.4] ([−8.2, 0.3]). A hint,
+  not a proof at four runs: two of main's four runs ended on the
+  placeholders (the free sky had moved them), and one of those was main's
+  slow run. The decision does not rest on the hint; it rests on the three
+  points above, and the figures say it costs nothing.
+
+**Against the trial.** `trial/102-s3` kept the decision in the engine (no
+own pair where `Env.cpu` is false, and `placeholders` posted at `init`),
+so the page still made `PageFrames`, started with its own empty pair shown
+and swapped on the first message. Here the page does not ask, so there is
+nothing to swap and no message of the page path in any engine but Gecko.
+
+**The review's fixes of stage 102 (F2) outside Gecko.** `pageOff`, `ready`
+through the outbox and "no idle while the way back is held" are all
+behind `this.other`, which is null without `init.page`: `ready` is posted
+directly (the outbox is always empty), and the loop idles after three
+quiet frames whatever happened before.
+
+**Tests.** `tests/unit/weather-page-path.test.ts`: `weatherPagePath` by
+user agent (Firefox yes; Chromium, Safari, an iPhone, none: no); without
+`page`, for a settled day, a night, a cloudy day, rain and birds: every
+frame on the placeholders from the first, no own pair, no copy, no
+`frame`, no `placeholders`, `ready` alone, no `path` in the stats, also
+across a fast spell, the hold and a `redraw`; an empty sky idles. The
+page-path cases now run as a Gecko page (the harness sets the user
+agent). `tests/e2e/weather-frames.spec.ts`: outside Gecko the placeholders
+are shown and the page's pair hidden and never sized through a settled
+day, a night, a cloudy day, rain and a settled day again, with no `path`
+reported; Gecko's test is as before. `tests/e2e/phone-game-connection.spec.ts`
+(the phone project is Chromium): the shown pair is the placeholders', and
+both fronts have the phone's z-index.
