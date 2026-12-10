@@ -3,8 +3,8 @@
 // code before the resting and sleeping vignette was removed: the removal
 // must leave every one of them byte-identical. Each scenario plays a fight
 // on a fixed clock (seeded Math.random) and logs every call and property
-// set on every canvas the module makes or draws on (numbers at full
-// precision, pixel data hashed), the frame's answer and the module's rate
+// set on every canvas the module makes or draws on (numbers at nine
+// significant digits, pixel data hashed), the frame's answer and the module's rate
 // after it; the log's SHA-256 is the golden. Both `env.cpu` modes.
 
 import { createHash } from 'node:crypto';
@@ -24,9 +24,14 @@ const idOf = (o: object, p: string): string => {
   return id;
 };
 const hash = (d: ArrayLike<number>): string => createHash('sha256').update(Uint8Array.from(d as ArrayLike<number>)).digest('hex').slice(0, 16);
+// Nine significant digits, in numbers and in the numbers inside strings
+// (a colour's alpha): the last bits of Math.exp, pow and the like differ
+// between machines (this laptop against GitHub's runner, the same Node),
+// and a log at full precision failed the staging build of 0.32.0.
+const rnd = (x: number): string => String(Number(x.toPrecision(9)));
 const fmt = (v: unknown): string => {
-  if (typeof v === 'number') return Object.is(v, -0) ? '-0' : String(v);
-  if (typeof v === 'string') return JSON.stringify(v);
+  if (typeof v === 'number') return Object.is(v, -0) ? '-0' : rnd(v);
+  if (typeof v === 'string') return JSON.stringify(v.replace(/-?\d+\.\d+(?:e[-+]?\d+)?/g, (m) => rnd(Number(m))));
   if (v instanceof Rec) return idOf(v, 'cv');
   if (v && typeof v === 'object' && 'data' in v) {
     const i = v as unknown as { width: number; height: number; data: Uint8ClampedArray };
@@ -177,26 +182,26 @@ const rle = (a: number[]): string => {
 
 // Recorded on main d100c99f (before ADR 0202). Never update these in the change that removes the vignette.
 const GOLDEN: Record<string, { hash: string; lines: number; rates: string }> = {
-  "stun | cpu true": {"hash":"38ce9afed07124cd1f0ca4e3","lines":2989,"rates":"12x15 30x165"},
-  "stun, slow frames | cpu true": {"hash":"e8f3833cbb2d1bd582812cfb","lines":2179,"rates":"12x4 30x68"},
-  "flash only | cpu true": {"hash":"27af8a73e3d5d29423f194b1","lines":2499,"rates":"12x12 30x90 12x33"},
-  "incapacitated | cpu true": {"hash":"e372c2a81cdfe7628f237b19","lines":14154,"rates":"30x254 12x196"},
-  "dying | cpu true": {"hash":"44a60dd8fcef047814e93997","lines":24831,"rates":"30x298 12x182"},
-  "incapacitated then dying | cpu true": {"hash":"f964bfc15bcada17040b3455","lines":23527,"rates":"12x15 30x298 12x197"},
-  "stun and blood | cpu true": {"hash":"7a8b027dd37afeea3ba310b7","lines":12933,"rates":"30x228 12x222"},
-  "blood, dying, stun | cpu true": {"hash":"1bc1194217b2d9a2fee0ba4f","lines":31431,"rates":"30x342 12x198"},
-  "body off | cpu true": {"hash":"492b6d748b1767cd834736b5","lines":1781,"rates":"12x90"},
-  "stun and blood dpr 2 | cpu true": {"hash":"610dc85b612d3965c304bf0e","lines":12933,"rates":"30x228 12x222"},
-  "stun | cpu false": {"hash":"38ce9afed07124cd1f0ca4e3","lines":2989,"rates":"12x15 30x165"},
-  "stun, slow frames | cpu false": {"hash":"e8f3833cbb2d1bd582812cfb","lines":2179,"rates":"12x4 30x68"},
-  "flash only | cpu false": {"hash":"27af8a73e3d5d29423f194b1","lines":2499,"rates":"12x12 30x90 12x33"},
-  "incapacitated | cpu false": {"hash":"43cc47f8461fd7f10687ec8d","lines":13082,"rates":"30x254 12x196"},
-  "dying | cpu false": {"hash":"6162cdb1cf5e19d8565de51b","lines":23583,"rates":"30x298 12x182"},
-  "incapacitated then dying | cpu false": {"hash":"b314e02a9340028e7c955066","lines":22279,"rates":"12x15 30x298 12x197"},
-  "stun and blood | cpu false": {"hash":"bd9cc7cd2a9ddd0425a351c6","lines":12113,"rates":"30x228 12x222"},
-  "blood, dying, stun | cpu false": {"hash":"0ac0e8a7320328c5b7c32cf3","lines":30007,"rates":"30x342 12x198"},
-  "body off | cpu false": {"hash":"492b6d748b1767cd834736b5","lines":1781,"rates":"12x90"},
-  "stun and blood dpr 2 | cpu false": {"hash":"c9fd0049527b24dec8180b96","lines":12113,"rates":"30x228 12x222"},
+  "stun | cpu true": {"hash":"c3a82838d47c3240d98ee4da","lines":2989,"rates":"12x15 30x165"},
+  "stun, slow frames | cpu true": {"hash":"8371501c85d1074bafe24caa","lines":2179,"rates":"12x4 30x68"},
+  "flash only | cpu true": {"hash":"9b447be75e40bd718f28d7f8","lines":2499,"rates":"12x12 30x90 12x33"},
+  "incapacitated | cpu true": {"hash":"0324d338a197010cd27b5928","lines":14154,"rates":"30x254 12x196"},
+  "dying | cpu true": {"hash":"803b877ec31e803ab47d8a2c","lines":24831,"rates":"30x298 12x182"},
+  "incapacitated then dying | cpu true": {"hash":"192eefb251118cb855a1f12b","lines":23527,"rates":"12x15 30x298 12x197"},
+  "stun and blood | cpu true": {"hash":"24c2982ff0166d455e587af6","lines":12933,"rates":"30x228 12x222"},
+  "blood, dying, stun | cpu true": {"hash":"256014e88088213356d4082f","lines":31431,"rates":"30x342 12x198"},
+  "body off | cpu true": {"hash":"efac03ad92396f90f198a056","lines":1781,"rates":"12x90"},
+  "stun and blood dpr 2 | cpu true": {"hash":"fa59407b4e6b395f8c023e01","lines":12933,"rates":"30x228 12x222"},
+  "stun | cpu false": {"hash":"c3a82838d47c3240d98ee4da","lines":2989,"rates":"12x15 30x165"},
+  "stun, slow frames | cpu false": {"hash":"8371501c85d1074bafe24caa","lines":2179,"rates":"12x4 30x68"},
+  "flash only | cpu false": {"hash":"9b447be75e40bd718f28d7f8","lines":2499,"rates":"12x12 30x90 12x33"},
+  "incapacitated | cpu false": {"hash":"8ae3e106125bb626a6139db3","lines":13082,"rates":"30x254 12x196"},
+  "dying | cpu false": {"hash":"67f9b78dfc0ff36909029edb","lines":23583,"rates":"30x298 12x182"},
+  "incapacitated then dying | cpu false": {"hash":"1720afd9dfe9fc432e760261","lines":22279,"rates":"12x15 30x298 12x197"},
+  "stun and blood | cpu false": {"hash":"0858f756b640ed57242919b9","lines":12113,"rates":"30x228 12x222"},
+  "blood, dying, stun | cpu false": {"hash":"08e6702b985431eb37349ad0","lines":30007,"rates":"30x342 12x198"},
+  "body off | cpu false": {"hash":"efac03ad92396f90f198a056","lines":1781,"rates":"12x90"},
+  "stun and blood dpr 2 | cpu false": {"hash":"ca23e49490f5de969dd8cbb9","lines":12113,"rates":"30x228 12x222"},
 };
 
 describe('the body module: stun, flash, blood and the heartbeat wash byte-identical (golden, ADR 0202)', () => {
