@@ -1,0 +1,423 @@
+{
+ "_readme": [
+  "Stage 102, M69: the facts from the series on the final product (series-102-m69.sh, m69-numbers.mjs writes this file; do not edit by hand), in the format of facts-101.json: key -> { v, what }.",
+  "Source: ~/.cache/webcockpit-latency/s102c (series-m69.log, series-m69-reduced.txt); every run is in review/m69-numbers.json. Build main 73b99cf5 2026-12-10T09:23:45+01:00.",
+  "Medians are means of the run medians, ms; a pair [a, b] is [median, slow tenth] unless 'what' says otherwise; Firefox by rule W, Chromium by S3; W = package power (RAPL); Linux / Wayland (Hyprland), 60 Hz, mains."
+ ],
+ "facts": {
+  "m69.build": {
+   "v": "73b99cf5",
+   "what": "M69: the build every figure of the series was measured on: a plain production build of main (main 73b99cf5 2026-12-10T09:23:45+01:00), version 0.32.0, no bench hooks, no trial switch"
+  },
+  "m69.date": {
+   "v": "2026-12-10",
+   "what": "M69's runs (2026-12-10, 10:11:23–19:37:27), one sitting; mains, unlocked, headed on workspace 9; Firefox 161 and Chromium 158 (the system's), fresh profiles"
+  },
+  "m69.runs": {
+   "v": [
+    334,
+    0
+   ],
+   "what": "M69: runs made, and runs left out for an INVALID or STOP remark; the chart part four runs a cell and profile (two for Cockpit, powwow and the loaded profiles), ABBA by profile"
+  },
+  "m69.timers.ffi": {
+   "v": [
+    12.38,
+    16.03
+   ],
+   "what": "M69, Firefox instant paint, balanced, text on its own while one spell timer pulses (the Pulse signal, a 60 s buff) and a group-mate's bars slide 3 times a second, the weather off: [mean of 4 run medians (12.0–12.7), mean slow tenth], ms; 2 % later than 20 ms; 6.8 W; 57.5 pictures a second; the still page in the same series (weather off, balanced): 11.8 / 14.0; rule W"
+  },
+  "m69.timers.ff": {
+   "v": [
+    25.77,
+    34.33
+   ],
+   "what": "M69, Firefox as installed, balanced, text on its own while one spell timer pulses (the Pulse signal, a 60 s buff) and a group-mate's bars slide 3 times a second, the weather off: [mean of 4 run medians (25.2–26.4), mean slow tenth], ms; 85 % later than 20 ms; 5.9 W; 31.4 pictures a second; the still page in the same series (weather off, balanced): 11.8 / 15.2; rule W"
+  },
+  "m69.timers.cr": {
+   "v": [
+    20.39,
+    30.2
+   ],
+   "what": "M69, Chromium, balanced, text on its own while one spell timer pulses (the Pulse signal, a 60 s buff) and a group-mate's bars slide 3 times a second, the weather off: [mean of 4 run medians (19.9–21.1), mean slow tenth], ms; 51 % later than 20 ms; 4.3 W; 28.3 pictures a second; the still page in the same series (weather off, balanced): 14.0 / 18.8; rule S3"
+  },
+  "m69.stats.ffi": {
+   "v": [
+    9.13,
+    14.14
+   ],
+   "what": "M69, Firefox instant paint, balanced, text on its own while a kill slides into the Statistics pane (a kill from the server 530 ms before every reply), the weather off: [mean of 4 run medians (8.9–9.6), mean slow tenth], ms; 2 % later than 20 ms; 13.2 W; 194.1 pictures a second; the still page in the same series (weather off, balanced): 11.8 / 14.0; rule W"
+  },
+  "m69.stats.ff": {
+   "v": [
+    33.5,
+    38.61
+   ],
+   "what": "M69, Firefox as installed, balanced, text on its own while a kill slides into the Statistics pane (a kill from the server 530 ms before every reply), the weather off: [mean of 4 run medians (32.6–34.3), mean slow tenth], ms; 97 % later than 20 ms; 4.3 W; 16.8 pictures a second; the still page in the same series (weather off, balanced): 11.8 / 15.2; rule W"
+  },
+  "m69.stats.cr": {
+   "v": [
+    14.27,
+    29.97
+   ],
+   "what": "M69, Chromium, balanced, text on its own while a kill slides into the Statistics pane (a kill from the server 530 ms before every reply), the weather off: [mean of 4 run medians (13.5–14.7), mean slow tenth], ms; 20 % later than 20 ms; 3.6 W; 6.4 pictures a second; the still page in the same series (weather off, balanced): 14.0 / 18.8; rule S3"
+  },
+  "m69.tip.day": {
+   "v": [
+    15.96,
+    14.15
+   ],
+   "what": "M69, Firefox as installed, gfx.vsync.compositor.unobserve-count default -> 0, balanced, the default page under a living day (the sky free), text on its own, rule W: mean of 4 + 4 run medians, ms (15.2–16.6 -> 13.2–16.0): -1.8, level by r9; bootstrap 95 % of the difference of the pooled medians [-2.8, -1.0] (runs as the unit [-3.3, -0.1]); slow tenth 26.3 -> 25.3 ([-2.0, 0.1]; [-2.3, 0.2]); later than 20 ms 34 -> 24 %; 6.4 -> 6.2 W; ABBA by arm"
+  },
+  "m69.tip.night": {
+   "v": [
+    20.44,
+    14.48
+   ],
+   "what": "M69, Firefox as installed, gfx.vsync.compositor.unobserve-count default -> 0, balanced, the default page under a living night (the sky free), text on its own, rule W: mean of 4 + 4 run medians, ms (19.7–21.1 -> 13.5–15.0): -6.0, different by r9; bootstrap 95 % of the difference of the pooled medians [-6.7, -5.0] (runs as the unit [-7.0, -4.7]); slow tenth 29.2 -> 26.0 ([-4.4, -1.7]; [-4.9, -1.1]); later than 20 ms 52 -> 24 %; 7.2 -> 7.1 W; ABBA by arm"
+  },
+  "m69.start.W": {
+   "v": [
+    8.9,
+    9.84
+   ],
+   "what": "M69, the start page at rest for 45 s, balanced, package W (RAPL), [Firefox as installed, Firefox with layout.frame_rate 0], means of 3 and 3 runs (8.59–9.27; 8.65–11.75); the start sky is the page's own at that hour (no query, nothing frozen), so the figure holds for the sky of that time only"
+  },
+  "m69.perf.ffi.off.u": {
+   "v": [
+    6.14,
+    6.98
+   ],
+   "what": "M69, performance, Firefox instant paint, the weather off, text on its own: [mean of 4 run medians (6.1–6.2), mean slow tenth], ms; 0 % later than 20 ms; 5.4 W; rule W"
+  },
+  "m69.perf.ffi.off.c": {
+   "v": [
+    6.02,
+    6.95
+   ],
+   "what": "M69, performance, Firefox instant paint, the weather off, the reply to a typed command: [mean of 4 run medians (6.0–6.1), mean slow tenth], ms; 0 % later than 20 ms; 6.9 W; rule W"
+  },
+  "m69.perf.ffi.day.u": {
+   "v": [
+    7.15,
+    14.1
+   ],
+   "what": "M69, performance, Firefox instant paint, the default page under a living day, text on its own: [mean of 4 run medians (6.4–8.4), mean slow tenth], ms; 1 % later than 20 ms; 9.7 W; rule W"
+  },
+  "m69.perf.ffi.day.c": {
+   "v": [
+    6.59,
+    10.64
+   ],
+   "what": "M69, performance, Firefox instant paint, the default page under a living day, the reply to a typed command: [mean of 4 run medians (6.3–6.8), mean slow tenth], ms; 0 % later than 20 ms; 10.9 W; rule W"
+  },
+  "m69.perf.ffi.night.u": {
+   "v": [
+    6.06,
+    11.3
+   ],
+   "what": "M69, performance, Firefox instant paint, a living night, text on its own: [mean of 4 run medians (6.0–6.1), mean slow tenth], ms; 1 % later than 20 ms; 9.5 W; rule W"
+  },
+  "m69.perf.ffi.night.c": {
+   "v": [
+    6.23,
+    9.57
+   ],
+   "what": "M69, performance, Firefox instant paint, a living night, the reply to a typed command: [mean of 4 run medians (6.1–6.5), mean slow tenth], ms; 0 % later than 20 ms; 11.4 W; rule W"
+  },
+  "m69.perf.ffi.cloudy.u": {
+   "v": [
+    6.43,
+    12.18
+   ],
+   "what": "M69, performance, Firefox instant paint, living clouds, text on its own: [mean of 4 run medians (6.3–6.6), mean slow tenth], ms; 0 % later than 20 ms; 12.1 W; rule W"
+  },
+  "m69.perf.ffi.cloudy.c": {
+   "v": [
+    7.08,
+    11.13
+   ],
+   "what": "M69, performance, Firefox instant paint, living clouds, the reply to a typed command: [mean of 4 run medians (6.5–7.7), mean slow tenth], ms; 0 % later than 20 ms; 14.6 W; rule W"
+  },
+  "m69.perf.ff.off.u": {
+   "v": [
+    5.84,
+    7.34
+   ],
+   "what": "M69, performance, Firefox as installed, the weather off, text on its own: [mean of 4 run medians (5.7–5.9), mean slow tenth], ms; 3 % later than 20 ms; 5.6 W; rule W"
+  },
+  "m69.perf.ff.off.c": {
+   "v": [
+    20.93,
+    31.81
+   ],
+   "what": "M69, performance, Firefox as installed, the weather off, the reply to a typed command: [mean of 4 run medians (18.9–22.3), mean slow tenth], ms; 55 % later than 20 ms; 7.3 W; rule W"
+  },
+  "m69.perf.ff.day.u": {
+   "v": [
+    11.47,
+    19.75
+   ],
+   "what": "M69, performance, Firefox as installed, the default page under a living day, text on its own: [mean of 4 run medians (10.9–11.9), mean slow tenth], ms; 9 % later than 20 ms; 9.3 W; rule W"
+  },
+  "m69.perf.ff.day.c": {
+   "v": [
+    19.5,
+    30.02
+   ],
+   "what": "M69, performance, Firefox as installed, the default page under a living day, the reply to a typed command: [mean of 4 run medians (18.8–20.4), mean slow tenth], ms; 47 % later than 20 ms; 11.5 W; rule W"
+  },
+  "m69.perf.ff.night.u": {
+   "v": [
+    14.44,
+    22.93
+   ],
+   "what": "M69, performance, Firefox as installed, a living night, text on its own: [mean of 4 run medians (13.2–15.4), mean slow tenth], ms; 17 % later than 20 ms; 10.2 W; rule W"
+  },
+  "m69.perf.ff.night.c": {
+   "v": [
+    20.45,
+    30.72
+   ],
+   "what": "M69, performance, Firefox as installed, a living night, the reply to a typed command: [mean of 4 run medians (18.6–22.5), mean slow tenth], ms; 51 % later than 20 ms; 11.6 W; rule W"
+  },
+  "m69.perf.ff.cloudy.u": {
+   "v": [
+    15.43,
+    22.41
+   ],
+   "what": "M69, performance, Firefox as installed, living clouds, text on its own: [mean of 4 run medians (14.6–16.2), mean slow tenth], ms; 22 % later than 20 ms; 12.9 W; rule W"
+  },
+  "m69.perf.ff.cloudy.c": {
+   "v": [
+    20.28,
+    30.07
+   ],
+   "what": "M69, performance, Firefox as installed, living clouds, the reply to a typed command: [mean of 4 run medians (19.8–20.7), mean slow tenth], ms; 51 % later than 20 ms; 14.1 W; rule W"
+  },
+  "m69.perf.cr.off.u": {
+   "v": [
+    8.74,
+    11.29
+   ],
+   "what": "M69, performance, Chromium, the weather off, text on its own: [mean of 4 run medians (8.6–8.8), mean slow tenth], ms; 0 % later than 20 ms; 4.0 W; rule S3"
+  },
+  "m69.perf.cr.off.c": {
+   "v": [
+    11.99,
+    22.33
+   ],
+   "what": "M69, performance, Chromium, the weather off, the reply to a typed command: [mean of 4 run medians (11.7–12.3), mean slow tenth], ms; 17 % later than 20 ms; 6.1 W; rule S3"
+  },
+  "m69.perf.cr.day.u": {
+   "v": [
+    8.7,
+    14.99
+   ],
+   "what": "M69, performance, Chromium, the default page under a living day, text on its own: [mean of 4 run medians (8.6–8.8), mean slow tenth], ms; 0 % later than 20 ms; 7.5 W; rule S3"
+  },
+  "m69.perf.cr.day.c": {
+   "v": [
+    11,
+    20.91
+   ],
+   "what": "M69, performance, Chromium, the default page under a living day, the reply to a typed command: [mean of 4 run medians (10.1–11.7), mean slow tenth], ms; 13 % later than 20 ms; 8.5 W; rule S3"
+  },
+  "m69.perf.cr.night.u": {
+   "v": [
+    8.06,
+    12.3
+   ],
+   "what": "M69, performance, Chromium, a living night, text on its own: [mean of 4 run medians (7.9–8.1), mean slow tenth], ms; 0 % later than 20 ms; 7.0 W; rule S3"
+  },
+  "m69.perf.cr.night.c": {
+   "v": [
+    10.32,
+    20.61
+   ],
+   "what": "M69, performance, Chromium, a living night, the reply to a typed command: [mean of 4 run medians (9.9–10.6), mean slow tenth], ms; 13 % later than 20 ms; 9.1 W; rule S3"
+  },
+  "m69.perf.cr.cloudy.u": {
+   "v": [
+    8.99,
+    15.58
+   ],
+   "what": "M69, performance, Chromium, living clouds, text on its own: [mean of 4 run medians (8.3–9.6), mean slow tenth], ms; 0 % later than 20 ms; 9.2 W; rule S3"
+  },
+  "m69.perf.cr.cloudy.c": {
+   "v": [
+    12.69,
+    22.46
+   ],
+   "what": "M69, performance, Chromium, living clouds, the reply to a typed command: [mean of 4 run medians (11.8–14.4), mean slow tenth], ms; 18 % later than 20 ms; 10.3 W; rule S3"
+  },
+  "m69.bal.ffi.off.u": {
+   "v": [
+    11.84,
+    13.96
+   ],
+   "what": "M69, balanced, Firefox instant paint, the weather off, text on its own: [mean of 4 run medians (11.7–12.0), mean slow tenth], ms; 1 % later than 20 ms; 3.9 W; rule W"
+  },
+  "m69.bal.ffi.off.c": {
+   "v": [
+    13.81,
+    16.62
+   ],
+   "what": "M69, balanced, Firefox instant paint, the weather off, the reply to a typed command: [mean of 4 run medians (13.1–14.2), mean slow tenth], ms; 1 % later than 20 ms; 5.1 W; rule W"
+  },
+  "m69.bal.ffi.day.u": {
+   "v": [
+    12.45,
+    16.58
+   ],
+   "what": "M69, balanced, Firefox instant paint, the default page under a living day, text on its own: [mean of 4 run medians (11.8–12.9), mean slow tenth], ms; 3 % later than 20 ms; 7.3 W; rule W"
+  },
+  "m69.bal.ffi.day.c": {
+   "v": [
+    12.62,
+    16.38
+   ],
+   "what": "M69, balanced, Firefox instant paint, the default page under a living day, the reply to a typed command: [mean of 4 run medians (12.4–12.8), mean slow tenth], ms; 1 % later than 20 ms; 7.6 W; rule W"
+  },
+  "m69.bal.ffi.night.u": {
+   "v": [
+    11.85,
+    14.95
+   ],
+   "what": "M69, balanced, Firefox instant paint, a living night, text on its own: [mean of 4 run medians (11.6–12.1), mean slow tenth], ms; 2 % later than 20 ms; 6.9 W; rule W"
+  },
+  "m69.bal.ffi.night.c": {
+   "v": [
+    11.71,
+    15.88
+   ],
+   "what": "M69, balanced, Firefox instant paint, a living night, the reply to a typed command: [mean of 4 run medians (11.5–11.8), mean slow tenth], ms; 1 % later than 20 ms; 8.4 W; rule W"
+  },
+  "m69.bal.ffi.cloudy.u": {
+   "v": [
+    11.38,
+    15.49
+   ],
+   "what": "M69, balanced, Firefox instant paint, living clouds, text on its own: [mean of 4 run medians (10.8–11.8), mean slow tenth], ms; 2 % later than 20 ms; 9.2 W; rule W"
+  },
+  "m69.bal.ffi.cloudy.c": {
+   "v": [
+    10.68,
+    15.13
+   ],
+   "what": "M69, balanced, Firefox instant paint, living clouds, the reply to a typed command: [mean of 4 run medians (10.4–11.0), mean slow tenth], ms; 1 % later than 20 ms; 10.9 W; rule W"
+  },
+  "m69.bal.ff.off.u": {
+   "v": [
+    11.85,
+    15.17
+   ],
+   "what": "M69, balanced, Firefox as installed, the weather off, text on its own: [mean of 4 run medians (11.6–12.1), mean slow tenth], ms; 4 % later than 20 ms; 4.0 W; rule W"
+  },
+  "m69.bal.ff.off.c": {
+   "v": [
+    25.55,
+    34.49
+   ],
+   "what": "M69, balanced, Firefox as installed, the weather off, the reply to a typed command: [mean of 4 run medians (24.2–27.0), mean slow tenth], ms; 77 % later than 20 ms; 4.9 W; rule W"
+  },
+  "m69.bal.ff.day.u": {
+   "v": [
+    16.61,
+    25.66
+   ],
+   "what": "M69, balanced, Firefox as installed, the default page under a living day, text on its own: [mean of 4 run medians (15.6–17.3), mean slow tenth], ms; 35 % later than 20 ms; 7.0 W; rule W"
+  },
+  "m69.bal.ff.day.c": {
+   "v": [
+    22.24,
+    31.6
+   ],
+   "what": "M69, balanced, Firefox as installed, the default page under a living day, the reply to a typed command: [mean of 4 run medians (20.7–23.3), mean slow tenth], ms; 60 % later than 20 ms; 7.7 W; rule W"
+  },
+  "m69.bal.ff.night.u": {
+   "v": [
+    20.18,
+    28.62
+   ],
+   "what": "M69, balanced, Firefox as installed, a living night, text on its own: [mean of 4 run medians (19.6–20.5), mean slow tenth], ms; 50 % later than 20 ms; 7.0 W; rule W"
+  },
+  "m69.bal.ff.night.c": {
+   "v": [
+    23.6,
+    32.42
+   ],
+   "what": "M69, balanced, Firefox as installed, a living night, the reply to a typed command: [mean of 4 run medians (22.7–24.2), mean slow tenth], ms; 65 % later than 20 ms; 8.1 W; rule W"
+  },
+  "m69.bal.ff.cloudy.u": {
+   "v": [
+    18.54,
+    26.92
+   ],
+   "what": "M69, balanced, Firefox as installed, living clouds, text on its own: [mean of 4 run medians (18.3–18.9), mean slow tenth], ms; 43 % later than 20 ms; 8.9 W; rule W"
+  },
+  "m69.bal.ff.cloudy.c": {
+   "v": [
+    22.25,
+    32.34
+   ],
+   "what": "M69, balanced, Firefox as installed, living clouds, the reply to a typed command: [mean of 4 run medians (21.6–22.9), mean slow tenth], ms; 63 % later than 20 ms; 9.9 W; rule W"
+  },
+  "m69.bal.cr.off.u": {
+   "v": [
+    13.96,
+    18.8
+   ],
+   "what": "M69, balanced, Chromium, the weather off, text on its own: [mean of 4 run medians (13.8–14.1), mean slow tenth], ms; 5 % later than 20 ms; 3.0 W; rule S3"
+  },
+  "m69.bal.cr.off.c": {
+   "v": [
+    22.66,
+    35.75
+   ],
+   "what": "M69, balanced, Chromium, the weather off, the reply to a typed command: [mean of 4 run medians (21.1–23.6), mean slow tenth], ms; 68 % later than 20 ms; 4.3 W; rule S3"
+  },
+  "m69.bal.cr.day.u": {
+   "v": [
+    15.62,
+    24.53
+   ],
+   "what": "M69, balanced, Chromium, the default page under a living day, text on its own: [mean of 4 run medians (15.0–16.6), mean slow tenth], ms; 23 % later than 20 ms; 5.1 W; rule S3"
+  },
+  "m69.bal.cr.day.c": {
+   "v": [
+    18.46,
+    30.07
+   ],
+   "what": "M69, balanced, Chromium, the default page under a living day, the reply to a typed command: [mean of 4 run medians (17.6–20.0), mean slow tenth], ms; 40 % later than 20 ms; 6.2 W; rule S3"
+  },
+  "m69.bal.cr.night.u": {
+   "v": [
+    14.86,
+    19.56
+   ],
+   "what": "M69, balanced, Chromium, a living night, text on its own: [mean of 4 run medians (14.5–15.0), mean slow tenth], ms; 9 % later than 20 ms; 4.8 W; rule S3"
+  },
+  "m69.bal.cr.night.c": {
+   "v": [
+    17.47,
+    31.23
+   ],
+   "what": "M69, balanced, Chromium, a living night, the reply to a typed command: [mean of 4 run medians (17.1–18.1), mean slow tenth], ms; 36 % later than 20 ms; 5.9 W; rule S3"
+  },
+  "m69.bal.cr.cloudy.u": {
+   "v": [
+    16.52,
+    22.8
+   ],
+   "what": "M69, balanced, Chromium, living clouds, text on its own: [mean of 4 run medians (15.8–17.8), mean slow tenth], ms; 18 % later than 20 ms; 6.0 W; rule S3"
+  },
+  "m69.bal.cr.cloudy.c": {
+   "v": [
+    17.52,
+    29.85
+   ],
+   "what": "M69, balanced, Chromium, living clouds, the reply to a typed command: [mean of 4 run medians (16.9–18.0), mean slow tenth], ms; 34 % later than 20 ms; 6.9 W; rule S3"
+  }
+ }
+}
