@@ -36,7 +36,7 @@ async function openAbout(page: Page): Promise<void> {
   await morphDone(page);
 }
 
-const LETTERS = ['W', 'M', 'G', 'B', 'R', 'I', 'U', 'S', 'C', 'K', 'L'];
+const LETTERS = ['W', 'M', 'G', 'B', 'I', 'U', 'S', 'R', 'C', 'K', 'L'];
 const SECTIONS = ['intro', 'mume', 'start', 'pvp', 'inside', 'lua', 'settings', 'speed', 'credits', 'knows', 'licence'];
 
 test('the leaf: small wordmark and version, sections, rail with letters, seal; Esc leaves', async ({ page }) => {
