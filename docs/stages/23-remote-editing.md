@@ -159,19 +159,56 @@ The design is ADR 0208. In short:
 - [x] Resumed; plan rewritten against the current help page (2026-12-12)
 - [x] Part 0 probe dropped: the live test settles the facts (ADR 0208)
 - [x] ADR 0208 (design + privacy)
-- [ ] A. Privacy
-- [ ] B. Session model
-- [ ] C. Edit pane
-- [ ] D. View pane
-- [ ] E. Docs
-- [ ] F. Tests
+- [x] A. Privacy
+- [x] B. Session model
+- [x] C. Edit pane
+- [x] D. View pane
+- [x] E. Docs
+- [x] F. Tests
 - [ ] Release and owner test
 
 ## Test guide
 
 ### After building
 
-To be written when the stage is built.
+Built 2026-12-12 (branch for stage 23; ADR 0208 and its addendum). What
+to try, on a computer first and then on the phone:
+
+1. **Switch it on.** In the game type `change editor mume` and `change
+   viewer external`. (Back to MUME's own: `change editor line`, `change
+   viewer simple`.) `#help editing` explains the keys.
+2. **Mail to yourself.** `mail <your name>`: an editor pane opens over
+   the game text with MUME's title, the caret in it. Type a few lines,
+   try Alt+J (fill to 79 columns) and Alt+Q (quote), then Ctrl+S. The pane
+   closes; check the mail arrives as you wrote it (line breaks, a final
+   newline, nothing doubled).
+3. **A board post with “smart quotes” and é / €.** Paste a text with
+   curly quotes, a long dash, … and é and €. If MUME sends allowed ranges,
+   the characters it does not take are red, the status row counts them,
+   and Send waits; [Plain quotes] replaces the typographic ones. Send and
+   read the post back. Note what MUME did with é and €.
+4. **`view` on a post** (or any text MUME pages): a read-only pane with
+   the colours; several can be open; [Close] or Esc in it.
+5. **Esc.** Open an editor, press Esc without typing: it closes (MUME
+   cancels). Open one, type, press Esc: Send / Discard / Keep editing
+   (S, D, K). Esc must never open the Exit popup while you are in the
+   editor. The pane's × does the same as Esc.
+6. **Disconnect during an edit.** Open an editor, type, then disconnect
+   (menu, or pull the network). The pane stays, titled "(disconnected)",
+   with [Copy] and [Download]; nothing is sent after you reconnect.
+7. **A replay** of that run: where the mail and the post were, the game
+   text shows `[edited: <title>]` / `[viewed: <title>]` and no pane opens;
+   the text is not in the run.
+8. **Phone.** The same mail on the phone: the editor lies over the game
+   text. Can you type into it with the phone's keyboard, and do the
+   buttons ([Send ^S], [Cancel], …) do what you expect?
+
+Feedback wanted: the real payloads (does MUME send `allowed-ranges`, and
+which; the title; `max-size`), whether MUME wants the trailing newline we
+add (does the mail end with an empty line?), what happens with two edits
+at once, how the pane's size and place feel (it remembers where you put
+it), and whether the phone way (over the game text instead of a strip
+tab) is right.
 
 ## Owner feedback
 

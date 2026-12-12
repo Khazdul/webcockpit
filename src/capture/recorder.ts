@@ -43,6 +43,10 @@
 //   `ESC GMCP WebCockpit.Shields {"ob":…,"db":…,"pb":…,"abs":…}` when it
 //   differs from the run's last shields record; the latest of the
 //   connection is written when a run starts. Nothing else of the poll.
+// - Remote editing (ADR 0208 §10): `MUME.Client.Edit` / `View` are written
+//   with their text replaced by its size (src/remote/privacy.ts), and our
+//   own `Write` (`remote.write`) as `ESC GMCP WebCockpit.RemoteWrite
+//   {"id","title","size"}`, never the text.
 //
 // Run events (ADR 0018, stage 6): with `events` (the App's RunEventDeriver)
 // the events of the recorded run are buffered like the lines and written
@@ -69,6 +73,7 @@ import {
 } from './format';
 import type { RunMeta } from './store';
 import { SHIELDS_GMCP } from '../gmcp/info-model';
+import { REMOTE_WRITE_GMCP, recordedJson } from '../remote/privacy';
 import type { PaneSnapshot } from '../panes/script-content';
 import { PANE_KEYFRAME_US, type PaneRecordState, encodePaneRecord } from '../panes/script-record';
 import type { RunEvent } from '../runs/events';
@@ -257,12 +262,19 @@ export class Recorder {
       bus.on('gmcp.raw', (m) => {
         if (m.pkg === 'Core.Ping' || this.replay) return;
         const ts = m.ts ?? this.now();
-        const line = formatGmcpRecord(ts, m.pkg, m.json);
+        // Remote edit / view text stays out of runs (ADR 0208 §10): its size instead.
+        const line = formatGmcpRecord(ts, m.pkg, recordedJson(m.pkg, m.json));
         if (this.run) this.capture(ts, line);
         else if (this.state === 'login' || this.state === 'connecting') {
           this.preRun.push({ ts, line });
           if (this.preRun.length > PRE_RUN_GMCP_MAX) this.preRun.shift();
         }
+      }),
+      bus.on('remote.write', (w) => {
+        // Our own MUME.Client.Write, as a marker without the text (ADR 0208 §10).
+        if (this.replay || !this.run) return;
+        const ts = this.now();
+        this.capture(ts, formatGmcpRecord(ts, REMOTE_WRITE_GMCP, JSON.stringify({ id: w.id, title: w.title, size: w.size })));
       }),
       bus.on('view.settings', (v) => {
         this.viewJson = v.json;

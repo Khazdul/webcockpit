@@ -270,6 +270,12 @@ export interface BusEvents {
    * emits it on every info change of a live connection; the recorder writes
    * a `WebCockpit.Shields` record when one changed (ADR 0166 addendum 41).
    */
+  /**
+   * WebCockpit sent a `MUME.Client.Write` (remote editing, ADR 0208): the
+   * recorder writes a marker with the edit's id, title and the text's size
+   * in UTF-8 bytes, never the text.
+   */
+  'remote.write': { id: number; title: string; size: number };
   'info.shields': { ob: number | null; db: number | null; pb: number | null; abs: number | null };
 }
 

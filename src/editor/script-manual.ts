@@ -372,6 +372,7 @@ const EVENTS: HelpSection = {
     "- Comm.Channel.Text: channel, talker, talker-type, destination, text. Comm.Channel.List: a list of channels, each with name, caption and command.",
     "- Core.Ping: no body. WebCockpit pings MUME every 10 seconds to keep the link up, so a gmcp.Core handler runs that often. Core.Goodbye: MUME closes the link, sometimes with a text.",
     "- Client.GUI (version, url) and Client.Map (url): MUME sends them before the login without being asked. Scripts can ignore them.",
+    "- MUME.Client.Edit and MUME.Client.View: MUME hands a text to edit or to read (change editor mume, change viewer external; #help editing). WebCockpit opens the pane and answers MUME itself. A script sees id, title and max-size only, never the text, and the IAC SB GMCP event's JSON has the same fields. MUME.Client.Write, CancelEdit and Error are MUME's replies, as MUME sent them.",
   ],
   examples: [
     {

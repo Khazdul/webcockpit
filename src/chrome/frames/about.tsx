@@ -107,6 +107,7 @@ WHAT IS INSIDE
   Runs            Every login is recorded. History on the start page looks back at your runs (Sessions, Spotlights and the Diary). Download saves one as an HTML replay; with an account, Share makes it a link anyone can open, or lists it in the Hall of Fame.
   Characters      With an account, Characters on the start page keeps a card for each character you play while logged in: what the game last said of its stats, age, belongings and whereabouts, a timeline, your notes and its portrait.
   Community       The logs players have shared to the Hall of Fame, with stars, comments and the log of the day, and Random Runes, a board for short notes. Community on the start page; reading needs no account.
+  Editing         Type change editor mume in the game and mail, notes, board posts and descriptions open in an editor pane; change viewer external shows the texts MUME pages in a pane of their own. The texts are never kept in your runs. #help editing has the keys.
   Phone           Log in, chat and play lightly from a phone, with a layout for the thumb and its own on-screen keyboard. Real play is for a computer.
 
 LUA SCRIPTS
@@ -222,7 +223,7 @@ export type AboutToken = { text: string } | { link: string; href: string } | { c
 // on the boot path (tests/unit/no-lookbehind.test.ts). The tokenizer leaves
 // the phrase in the plain text.
 const LINK_RE =
-  /\b((?:docs\.mume\.org|mume\.org|discord\.gg|github\.com|tintin\.mudhalla\.net|youtu\.be)(?:\/[\w./-]*[\w/])?|LICENSE\.txt|THIRD_PARTY_NOTICES\.md|fonts\/README\.md|latency\.html)|(#help|#weather demo|\?safe|\bpray to the tower hills|\bhelp newbie|\bwho ranger|\bconsider|\bflee|\bwc\.device|\babout:config|\blayout\.frame_rate)(?!\w)|\b([\w.+-]+@mumecockpit\.com)\b|\b(privacy page)\b|(set it to )(0)(?!\w)|(set it back to )(-1)(?!\w)/g;
+  /\b((?:docs\.mume\.org|mume\.org|discord\.gg|github\.com|tintin\.mudhalla\.net|youtu\.be)(?:\/[\w./-]*[\w/])?|LICENSE\.txt|THIRD_PARTY_NOTICES\.md|fonts\/README\.md|latency\.html)|(#help|#weather demo|\?safe|\bchange editor mume|\bchange viewer external|\bpray to the tower hills|\bhelp newbie|\bwho ranger|\bconsider|\bflee|\bwc\.device|\babout:config|\blayout\.frame_rate)(?!\w)|\b([\w.+-]+@mumecockpit\.com)\b|\b(privacy page)\b|(set it to )(0)(?!\w)|(set it back to )(-1)(?!\w)/g;
 /** The site's own files (served from `public/` or by vite.config.ts; `latency.html` is the latency report, stage 92). */
 const LOCAL_FILES = new Set(['LICENSE.txt', 'THIRD_PARTY_NOTICES.md', 'fonts/README.md', 'latency.html']);
 

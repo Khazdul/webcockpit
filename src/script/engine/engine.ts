@@ -50,6 +50,7 @@ import {
 } from './store';
 import { type Scheduler, realScheduler } from './timers';
 import { ArgReader, expandArgs, expandVars, finishText, splitCommands, splitWords } from './text';
+import { scriptJson } from '../../remote/privacy';
 
 /** Maximum alias nesting. */
 export const ALIAS_DEPTH = 32;
@@ -288,7 +289,8 @@ export class ScriptEngine {
     if (!this.system.hasEvents && !this.userStore.hasEvents && !this.eventTap) return;
     // WebCockpit's own records in a replayed log are not MUME's GMCP (ADR 0166 addendum 41).
     if (isPrivateGmcp(m.pkg.toLowerCase())) return;
-    const args = [m.pkg, m.json];
+    // A remote edit's or view's text is not the profile's (ADR 0208 §10).
+    const args = [m.pkg, scriptJson(m.pkg.toLowerCase(), m.json)];
     this.fireEvent('IAC SB GMCP ' + m.pkg, args);
     this.fireEvent('IAC SB GMCP', args);
   }
