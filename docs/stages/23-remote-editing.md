@@ -1,26 +1,14 @@
 # Stage 23 — Remote editing
 
-**Status: parked (owner, 2026-10-07).** Remote editing needs careful
-investigation and the owner has no time for it now. This file keeps the
-research, the owner's design choices and the plan so the work can be
-picked up again later. Nothing has been built.
+**Status: in progress (resumed by the owner 2026-12-12: "time to bring in
+the functionality, in this session").** Parked 2026-10-07 to 2026-12-12;
+the research and the owner's choices below are from then. The plan was
+rewritten on 2026-12-12 against MUME's current help page (see "Protocol
+as of 2026-12-12") and ADR 0208.
 
-Known state while parked:
-
-- WebCockpit still subscribes to `MUME.Client 1` and ignores
-  `MUME.Client.Edit`/`View`. A player who has typed `change editor mume`
-  or `change viewer external` (for example from MMapper) gets edits
-  that never open and viewed texts that are not shown. `change editor
-  line` and `change viewer off` restore the in-game behaviour.
-- The recorder stores these GMCP messages, so for such a player mail and
-  board text can end up in runs and shared replays (part A below).
-
-Seen again 2026-11-22 (stage 77's live test): `write <title>` at a board
-gave only a prompt, no editor and no message, and the owner took the
-editor to be broken. Likely this state (the setting was not checked).
-
-To resume: start with the live probe (Part 0), then decide whether part
-A ships on its own first.
+The separate probe (Part 0) is dropped: the owner's live test after the
+build settles the remaining facts, and the client is built to be tolerant
+of them (ADR 0208 point 9).
 
 Owner request 2026-10-07: built-in support for MUME's remote editing.
 When MUME asks the client to edit a text (mail, notes, board posts,
@@ -81,96 +69,96 @@ edited buffer asks first, closing an unedited one cancels; on
 disconnect the buffer is kept and offered for copy/save. MMapper ignores
 `max-size`; we should not.
 
-## Part 0 — live probe (owner)
+## Protocol as of 2026-12-12
 
-Before building, one session on a test character to settle the open
-protocol facts. Steps are in the test guide below (Probe). The capture
-is then read from a runs backup.
+MUME's help `gmcp_mume.client` (generated 2026-12-10) differs from the
+2026-10-07 reading, after MUME's news of 2026-10-16 (characters outside
+Latin-1 in say, tell, narrate, `info <format>`, board write/reply):
 
-Open facts the probe settles:
+- `MUME.Client.Edit` has a new field `allowed-ranges`: an array of
+  `[start, end]` code-point pairs, or one of the strings `ansi-sgr` or
+  `emoji`. "The allowed ranges can be different for different texts."
+- `max-size` is "the max number of bytes the `text` field in the
+  corresponding write response may contain".
+- `Write` is no longer said to be ISO 8859-1. Nothing on newlines.
+- `MUME.Client.XML` (client → server) is listed; we already send it.
+- `change viewer off|simple|external`, default `simple`;
+  `change editor line|mume`.
 
-1. Without the change commands, does editing stay in the line editor?
-   After them, do Edit/View arrive over GMCP? Does MUME keep the
-   settings per character?
-2. Real payloads: is `title` present, the `max-size` values, does the
-   text end with a newline, any CRLF?
-3. Does `Write` need a trailing newline?
-4. What `max-size` counts (Latin-1 bytes assumed), and what happens to a
-   character above U+00FF.
-5. Two edits at once: different ids, both valid?
-6. Disconnect during an edit: is the id dead after reconnect?
-7. No reply at all: is the character stuck, is there a timeout?
-8. Are ANSI colour codes accepted in submitted text?
+Open facts for the owner's live test (no longer a separate probe):
+real payloads (title, `max-size`, `allowed-ranges`, trailing newline),
+whether `Write` wants a trailing newline, what happens to two edits at
+once and to an edit at disconnect.
 
-The probe needs a small developer aid, since nothing answers Edit yet:
-part A ships first (privacy) and a hidden debug path to send `Write`/
-`CancelEdit` is added only if the probe cannot be done otherwise.
+## Plan (2026-12-12)
 
-## Plan
+The design is ADR 0208. In short:
 
-### A. Privacy (ships first, independent of the editor)
+### A. Privacy
 
-- The recorder leaves out the body of `MUME.Client.Edit`, `View` and
-  our outbound `Write`; it records a marker with the title and size.
-- Exports and shared replays never contain the text; the replay shows
-  `[viewed: <title>]` / `[edited: <title>]`.
-- Replay and the log player never open an editor from GMCP.
-- The script `gmcp` table does not hold Edit/View text (decide: drop the
-  package, or keep only title/id). Record in the ADR.
+- The recorder keeps `MUME.Client.Edit`/`View` and our `Write` out of
+  runs: a marker with title and size instead of the text.
+- The replay shows `[viewed: <title>]` / `[edited: <title>]`; replay and
+  the log player never open an editor or viewer.
+- Scripts' `gmcp` table: `MUME.Client.Edit`/`View` with `title`, `id`,
+  `max-size` only, never `text`.
 
 ### B. Session model
 
-- A remote-edit service keyed by MUME's id: open, submitted, cancelled,
-  disconnected. View sessions have no id.
-- Sends `Write`/`CancelEdit` via `session.sendGmcp`, encoding the text
-  as Latin-1 regardless of the negotiated charset.
-- Shows `Write`/`CancelEdit` error results and `MUME.Client.Error` as
-  system messages. An Edit without an integer id is ignored with a
+- A remote-edit service keyed by MUME's id: open → submitted / cancelled,
+  or disconnected. View has no id.
+- `Write`/`CancelEdit` through `session.sendGmcp` (the negotiated
+  charset, UTF-8 in practice). Bytes counted as UTF-8.
+- `allowed-ranges` as code-point pairs is checked; the strings are passed
+  on without a client check.
+- `Write`/`CancelEdit` error results and `MUME.Client.Error` as system
+  messages; an Edit without a non-negative integer id is ignored with a
   system message.
-- On disconnect: open edits become "disconnected"; submit then offers
-  copy to clipboard and download instead.
+- Disconnect: open edits stay open, marked disconnected; submit becomes
+  copy / download.
 
 ### C. Edit pane
 
-- Floating, closable pane (temporary-pane placement, remembered per
-  device), title = MUME's title. Phone: its own tab.
+- Floating, closable (temporary-pane placement), title from MUME; phone:
+  its own tab.
 - Plain-text CodeMirror: monospace, no soft wrap, 79-column guide, long
-  lines marked, characters outside Latin-1 marked.
-- Status row: line/column, bytes used of `max-size` (submit blocked when
-  over), checks (tabs, trailing spaces, long lines).
-- Keys: Ctrl+S submits; ESC with changes asks (submit / discard /
-  keep editing), without changes cancels. While the pane has focus ESC
-  does not open the menu; a click on the game or the input line gives
-  focus back.
-- Helpers: justify paragraph/selection to 79, quote lines. Offer to
-  replace smart quotes and similar with Latin-1 equivalents.
+  lines and characters outside `allowed-ranges` marked.
+- Status row: line/column, bytes of `max-size` (submit blocked over it or
+  with characters not allowed), checks.
+- Ctrl+S submits; ESC with changes asks (submit / discard / keep
+  editing), without changes cancels; ESC in the pane does not open the
+  menu.
+- Justify paragraph/selection to 79, quote lines; when characters are
+  not allowed, offer to replace the usual ones (smart quotes, dashes,
+  ellipsis, non-breaking spaces) with plain ones.
 
 ### D. View pane
 
-- Floating, closable, read-only, scrollable; ANSI colours rendered.
-  Several can be open. Phone: a tab.
+- Floating, closable, read-only, scrollable; ANSI colours rendered;
+  several can be open; phone: a tab.
 
 ### E. Docs
 
-- Manual (profile manual intro or a new Basics topic, and the script
-  manual's GMCP chapter): what remote editing is, how to switch it on,
-  the keys. About: one line. Document `MUME.Client.*` in the GMCP
-  reference as far as scripts can see it.
+- Manual: what remote editing is, `change editor mume` and `change
+  viewer external` (and back: `line`, `simple`), the keys. About: one
+  line. The script manual's GMCP chapter: what scripts see.
 
 ### F. Tests
 
-- Unit: session model, Latin-1 encoding and byte count, justify,
-  privacy filter in recorder/export.
-- E2E with a fake socket: Edit opens a pane, Ctrl+S sends Write, ESC
-  flow, View pane, disconnect handling, replay shows only a marker.
+- Unit: session model, byte count, allowed ranges, justify, quoting,
+  privacy in recorder/export/replay, scripts' gmcp table.
+- E2E with a fake socket: Edit opens the pane, Ctrl+S sends Write, ESC
+  flow, not-allowed characters block, View pane, disconnect, replay shows
+  only a marker.
 
 ## Tasks
 
 - [x] Research protocol and MMapper behaviour (2026-10-07)
 - [x] Owner decisions (2026-10-07)
 - [x] Parked by the owner (2026-10-07)
-- [ ] Part 0 live probe (owner) and analysis
-- [ ] ADR for remote editing (design + privacy)
+- [x] Resumed; plan rewritten against the current help page (2026-12-12)
+- [x] Part 0 probe dropped: the live test settles the facts (ADR 0208)
+- [x] ADR 0208 (design + privacy)
 - [ ] A. Privacy
 - [ ] B. Session model
 - [ ] C. Edit pane
@@ -180,24 +168,6 @@ part A ships first (privacy) and a hidden debug path to send `Write`/
 - [ ] Release and owner test
 
 ## Test guide
-
-### Probe (before building)
-
-On a test character, in WebCockpit:
-
-1. Without changing anything, start a mail to yourself (`mail <name>`)
-   and see whether the line editor appears. Abort it.
-2. Type `change editor mume` and `change viewer external`.
-3. `mail <name>` again: nothing should open yet (that is what we are
-   building). Wait a minute, try to move and type, then disconnect.
-   Use a test character: it may stay in "editing" until the link
-   drops.
-4. Reconnect. At a board: `view <n>` on a post. Then `help -v help`.
-5. Start a mail and a description (`describe`) one after the other.
-6. Download a runs backup (History → BACKUP on the start page, as before) and tell
-   Claude where it is.
-7. If you want the old behaviour back: `change editor line`,
-   `change viewer off`.
 
 ### After building
 

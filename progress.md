@@ -26,7 +26,7 @@
 | 20 | Mudlet import | Done | `docs/stages/20-mudlet-import.md` |
 | 21 | Room notes and map search | Done | `docs/stages/21-map-search.md` |
 | 22 | Map tilesets | Done | `docs/stages/22-tilesets.md` |
-| 23 | Remote editing | Parked | `docs/stages/23-remote-editing.md` |
+| 23 | Remote editing | In progress (resumed 2026-12-12), ADR 0208 | `docs/stages/23-remote-editing.md` |
 | 24 | Loading indicators | Done | `docs/stages/24-loading.md` |
 | 25 | Polish round | Done | `docs/stages/25-polish.md` |
 | 26 | Community tilesets | Done | `docs/stages/26-community-tilesets.md` |
