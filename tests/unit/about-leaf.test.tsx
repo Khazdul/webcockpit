@@ -49,7 +49,7 @@ describe('aboutSections', () => {
 
   it('groups key/value rows and keeps the paragraphs', () => {
     const kv = (id: string) => secs.find((s) => s.id === id)!.blocks.flatMap((b) => ('kv' in b ? b.kv.map(([k]) => k) : []));
-    expect(kv('inside')).toEqual(['Panes', 'Profile', 'Map', 'Weather', 'Runs', 'Characters', 'Community', 'Phone']);
+    expect(kv('inside')).toEqual(['Panes', 'Profile', 'Map', 'Weather', 'Runs', 'Characters', 'Community', 'Editing', 'Phone']);
     expect(kv('credits')).toEqual(['MUME', 'Cockpit', 'MMapper', 'Tilesets', 'Tokens', 'TinTin++', 'Fonts', 'Libraries']);
     expect(kv('mume')).toEqual(['Website', 'Discord']);
     expect(kv('speed')).toEqual(['Firefox', 'Chromium']);
@@ -313,6 +313,9 @@ describe('About: the leaf', () => {
       'consider',
       'flee',
       'who ranger',
+      '#help',
+      'change editor mume',
+      'change viewer external',
       '#help',
       '?safe',
       'about:config',

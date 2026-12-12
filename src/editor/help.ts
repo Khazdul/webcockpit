@@ -290,6 +290,18 @@ const BASICS: readonly HelpSection[] = [
       '#script controls the scripts from the input line, and #lua calls a function a script exported. Both are under Commands below.',
     ],
   },
+  {
+    group: 'basics',
+    heading: 'Editing texts from MUME',
+    topics: ['editing', 'editor', 'viewer'],
+    text: [
+      'MUME can hand a text to the client to edit: a mail, a note, a board post, a description. Type change editor mume in the game once and such a text opens in an editor pane over the game text instead of MUME\'s line editor; change editor line goes back. Type change viewer external and the texts MUME pages (a board post you view, a long help) open in a read-only pane; change viewer simple goes back. WebCockpit never changes these for you.',
+      'The editor: Ctrl+S (Cmd+S) sends the text to MUME. Esc, or the pane\'s cross, closes it: an unchanged text is cancelled at once; a changed one asks Send, Discard or Keep editing (S, D, K). Alt+J fills the paragraph at the cursor, or the selected lines, to 79 columns; Alt+Q puts > before the selected lines, or every line. The faint line after column 79 shows where MUME\'s text usually ends; what goes past it is shaded. No line is wrapped for you.',
+      'The row at the bottom shows the line and column and the size against MUME\'s limit, in bytes (an accented letter takes two, € three). When MUME says which characters a text may hold, the others are marked in red and Send waits until they are gone; Plain quotes replaces curly quotes, long dashes, … and no-break spaces with plain ones. A text MUME does not take stays open with MUME\'s reason in the game text.',
+      'Several editors and viewers can be open at once; drag one by its title, and the next opens where you left the last. If the connection drops while an editor is open, the editor stays with your text, marked disconnected: copy it or download it, since the edit cannot be sent on a new connection. Start it again in the game and paste.',
+      'Privacy: the texts in these panes are never written to your runs, a replay or a shared log. A replay shows [edited: title] or [viewed: title] where they were. Scripts see a text\'s id, title and size limit, never the text.',
+    ],
+  },
 ];
 
 const COMMAND_SECTIONS: readonly HelpSection[] = [
