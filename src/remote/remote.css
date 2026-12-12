@@ -1,0 +1,131 @@
+/* Remote editing panes (stage 23, ADR 0208): the editor and the viewer
+ * inside a temporary pane's content. Whole cells: the editor fills all but
+ * the last two rows, the action row and the status row take one each. */
+
+.wc-re {
+  color: var(--pane-shade-vtext, var(--term-fg));
+  white-space: normal;
+}
+
+.wc-re-editor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: calc(var(--cell-h) * 2);
+}
+
+.wc-re-editor .cm-editor {
+  height: 100%;
+}
+
+/* The 79-column guide: a hairline after the 79th cell, behind the text. */
+.wc-re-editor .cm-content {
+  min-width: calc(var(--cell-w) * 80);
+  background-image: linear-gradient(
+    to right,
+    transparent calc(var(--cell-w) * 79),
+    var(--pane-shade-mid, #555) calc(var(--cell-w) * 79),
+    var(--pane-shade-mid, #555) calc(var(--cell-w) * 79 + 1px),
+    transparent calc(var(--cell-w) * 79 + 1px)
+  );
+}
+
+.wc-re-editor .cm-selectionBackground,
+.wc-re-editor .cm-content ::selection {
+  background: var(--pane-shade-dim, #444);
+}
+
+/* The part of a line past column 79. */
+.wc-re-long {
+  background: var(--pane-shade-track, rgba(255, 255, 255, 0.08));
+}
+
+/* A character MUME's allowed ranges leave out. */
+.wc-re-bad {
+  color: var(--ansi-9, #f55);
+  text-decoration: underline wavy var(--ansi-9, #f55);
+  text-decoration-skip-ink: none;
+}
+
+.wc-re-bar,
+.wc-re-status {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: var(--cell-h);
+  line-height: var(--cell-h);
+  white-space: pre;
+  overflow: hidden;
+}
+
+.wc-re-bar {
+  bottom: var(--cell-h);
+  display: flex;
+  gap: var(--cell-w);
+}
+
+.wc-re-viewer .wc-re-bar {
+  bottom: 0;
+}
+
+.wc-re-status {
+  bottom: 0;
+  color: var(--pane-shade-label, var(--c-hint, currentColor));
+  text-overflow: ellipsis;
+}
+
+.wc-re-status[data-tone='bad'] {
+  color: var(--ansi-9, #f55);
+}
+
+.wc-re-status[data-tone='ask'] {
+  color: var(--ansi-11, #ff5);
+}
+
+.wc-re-btn {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  line-height: var(--cell-h);
+  height: var(--cell-h);
+  cursor: pointer;
+}
+
+.wc-re-btn:hover:not(:disabled) {
+  background: var(--pane-shade-glow, var(--c-line-hl, #333));
+  color: var(--pane-shade-pane-bg, inherit);
+}
+
+.wc-re-btn:disabled {
+  color: var(--pane-shade-mid, #777);
+  cursor: default;
+}
+
+.wc-re-btn:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: -1px;
+}
+
+.wc-re-view {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: var(--cell-h);
+  overflow: auto;
+  white-space: pre;
+  outline: none;
+  user-select: text;
+  scrollbar-width: thin;
+}
+
+.wc-re-view > .wc-row {
+  min-height: var(--cell-h);
+  line-height: var(--cell-h);
+}
