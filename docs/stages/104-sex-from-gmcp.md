@@ -1,6 +1,6 @@
 # Stage 104: The character's sex from GMCP
 
-Status: In progress (2026-12-12). Not to be released yet: the owner plans
+Status: Built (2026-12-12), merged to `main`, waiting for the owner's test. Not to be released yet: the owner plans
 more sessions of other changes before the next release.
 
 ## Why (the owner, 2026-12-12)
@@ -50,11 +50,24 @@ the probe (2026-12-12).
 - [x] Unit and e2e tests (`tests/fixtures/sex-gmcp.log`, a synthetic log)
 - [x] ADR 0207, ADR 0166 addendum 49, comments
 - [x] Typecheck, unit (6989 passed), `character-card.spec.ts` (64 passed)
-- [ ] Merge to `main` (no release)
+- [x] Merged to `main` (no release, nothing pushed)
 
 ## Test guide (for the owner)
 
-Not yet written.
+Restart the dev server on 5173 first (it keeps the version it started with).
+
+1. **A known character:** log in with Rasta. The card shows the man at
+   once. No hidden `info` goes to the game at login: only the usual
+   poll (nothing extra in the text, no pager).
+2. **A woman, or a character never played here:** log in with a female
+   character, ideally after clearing `wc.charSex.v1` in local storage
+   (DevTools → Application). The card shows the woman from the first
+   frame, with no `info` typed.
+3. **Replay:** play back today's runlog (`Rasta-2026-12-12T20-21-47.log`).
+   The card shows the man.
+
+Feedback wanted: that the right sex shows at once for every character you
+try, and whether anything at login looks different from before.
 
 ## Owner feedback
 

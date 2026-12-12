@@ -107,7 +107,7 @@
 | 101 | What the owner saw (the cloud flicker in Firefox, the resting and sleeping vignette removed, the six endless animations stepped, leftovers; the owner's addition: the start page's needless painting) | Done (2026-12-09), tested by the owner: M60–M66, reviews r28–r34; the vignette removed (ADR 0202), the six endless animations stepped (ADR 0203), the wordmark sheen stepped (ADR 0204), the start sky's timer engaging under rain and snow (ADR 0199 addendum), leftovers dropped; the cloud flicker not reproduced in four rounds (nothing built); report regenerated, not published; the owner's additions of 2026-12-09: About in his calmer wording (r35), the demo's progress bar stepped (ADR 0205, M64, r36), no glass blur under a dialog's veil (ADR 0206, M65, r37). `docs/stages/101-what-the-owner-saw.md` |
 | 102 | The release review (everything unreleased since v0.31.6: the code, the whole, the public claims, the measuring method; the release measured against main; the report measured again on the final product) | Done (2026-12-10), waiting for the owner: six reviews; one boot bug for Safari before 16.4 and seven smaller things fixed and merged; the weather's page path Gecko-only (M68); version 0.32.0; M69 (334 runs on the final build) and the report and About rebuilt from it alone; the owner's iPad test good; **0.32.0 released** by tag. `docs/stages/102-release-review.md` |
 | 103 | MMapper's own client measured (the owner's question from a player; a bar on the latency page's charts, nothing on About) | Done (2026-12-11), **released in 0.32.1**: bench mode `mmclient`, M70 (32 runs, tt++ within 0.2 ms of M69), the bar second on both charts, the page's "MMapper hidden" corrected. `docs/stages/103-mmapper-client-measured.md` |
-| 104 | The character's sex from GMCP (MUME's new Char.StatusVars `sex`; the login probe removed) | In progress (2026-12-12), not to be released yet | `docs/stages/104-sex-from-gmcp.md` |
+| 104 | The character's sex from GMCP (MUME's new Char.StatusVars `sex`; the login probe removed) | Built (2026-12-12), merged, waiting for the owner's test; not to be released yet (more sessions first) | `docs/stages/104-sex-from-gmcp.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7351,3 +7351,11 @@ Newest first.
 - **Release:** on the owner's word the caption names MMapper's client on balanced; **0.32.1 released** by tag, deploy green, `test:prod` 36 passed (49016fe8).
 - **Next:** nothing open from this stage.
 
+
+### 2026-12-12 — Stage 104, the character's sex from GMCP
+
+- **The owner's word:** MUME now sends `sex` in Char.StatusVars (his runlog of Rasta); use it and remove the login probe; no release yet, more sessions of other changes follow.
+- **Built:** a StatusVars `sex` sets `game.sex` at once and wins over the memory, a typed `info` line and the record's seed (kept as fallbacks for old logs); one before Char.Name, or naming another character, waits for that Char.Name. The three hidden `info`s at login, the filter's `'sex'` kind and the memory's `unknown` are gone; the login poll is unchanged (ADR 0207, ADR 0166 addendum 49).
+- **Tests:** typecheck clean; unit 6989 passed; `character-card.spec.ts` 64 passed (a synthetic log `tests/fixtures/sex-gmcp.log`). Full e2e not run.
+- **Commits:** 392e246e, 434ddf34, 75bdab78, 0ab29672, and this entry.
+- **Next:** the owner's test (stage file's guide; restart 5173 first). Nothing pushed, nothing released.
