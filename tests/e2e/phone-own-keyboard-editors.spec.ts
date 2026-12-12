@@ -253,6 +253,8 @@ test.describe('portrait 360 × 800', () => {
     await expect(list).toBeVisible();
     await expectAbove(page, list);
     await expect(list.locator('li[aria-selected="true"]')).toContainText('send');
+    // CodeMirror ignores Tab for its first 75 ms (`interactionDelay`); a hand is never that quick.
+    await page.waitForTimeout(150);
     await press(page, 'tab');
     await expect(list).toHaveCount(0);
     expect((await lines(ed)).at(-2)).toBe('  send');
@@ -667,6 +669,8 @@ test.describe('a narrow phone 320 × 568', () => {
     const list = page.locator('.cm-tooltip-autocomplete');
     await expect(list).toBeVisible();
     await expectAbove(page, list);
+    // Past CodeMirror's `interactionDelay` (75 ms), as at the first completion.
+    await page.waitForTimeout(150);
     await press(page, 'tab');
     expect((await lines(ed)).at(-1)).toBe('send');
     await expectCaretLineShown(page, ed);
