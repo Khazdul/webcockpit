@@ -7373,3 +7373,12 @@ Newest first.
 - **Then:** the 79-column guide removed at the owner's word, overflow past column 79 still shaded (ADR 0208 addendum 3, 6443a4f1).
 - **The owner's test:** mail and board posts sent and read, disconnect: good ("feels and looks good"). Phone, two edits at once, replay markers not tested; he comes back if something is off. Stage closed.
 - **Next:** a release when the owner wants one (stages 104 and 23 wait in `main`). Nothing pushed, nothing released.
+
+### 2026-12-12 — Fix outside the stages: dead-key macros on Windows
+
+- **The owner's report:** bound `´ ¨ '` work on Windows but their character lands in the line afterwards; not on Linux.
+- **Cause:** on Windows the dead state lives in the OS (no composition in the browser), `preventDefault` does not clear it, so the accent comes with the next character key.
+- **Fix:** after a consumed dead key with no composition, the next character key is typed by the input line without the accent (ADR 0026 addendum 2026-12-12).
+- **Tests:** typecheck clean; unit 7023 passed; e2e dead-key test (both browsers) passed. A real Windows keyboard is untested.
+- **Commits:** a5196b67 and this entry.
+- **Next:** the owner's test on Windows. Nothing pushed, nothing released.
