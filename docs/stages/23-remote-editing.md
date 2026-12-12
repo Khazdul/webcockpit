@@ -247,3 +247,6 @@ layout's keyboard takes the editor as a field like Comm's (Enter a line
 break, the history arrows move the caret up and down, Cancel and Send
 give the keys back to the line); ADR 0208 addendum 4. Test: open a mail
 on the phone, tap in the text, type, Send.
+A tap on the command line and back in the editor moves the keys between
+them (e2e 1cef4542). Released in 0.33.1; the owner tests on the devices
+and comes back if it does not work as expected.
