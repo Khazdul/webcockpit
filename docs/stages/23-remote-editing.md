@@ -240,3 +240,10 @@ reading mail and board posts, and disconnecting. Not tested: the phone,
 two edits at once, the replay markers, the Esc flow in detail; the owner
 comes back if something does not work as expected. Stage closed; it goes
 out with the next release.
+
+2026-12-12, phone and iPad: a tap in the editor gave a caret, but every
+key of our own keyboard typed into the command line. Fixed: the game
+layout's keyboard takes the editor as a field like Comm's (Enter a line
+break, the history arrows move the caret up and down, Cancel and Send
+give the keys back to the line); ADR 0208 addendum 4. Test: open a mail
+on the phone, tap in the text, type, Send.

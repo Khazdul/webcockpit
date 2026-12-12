@@ -180,3 +180,45 @@ The owner found the hairline after column 79 odd at the editor's right
 edge. It is removed; a line past column 79 still has its overflow shaded
 (`.wc-re-long`), which shows only when it matters. Justify still fills to
 79. Supersedes §11's "79-column guide".
+
+## Addendum 4: the phone's own keyboard in the editor (2026-12-12)
+
+The owner's phone and iPad test: a tap in the editor gave a caret, but
+every key of our own keyboard typed into the command line, so nothing
+could be written. The editor's content element was already marked and
+registered for our keyboard (`ownKeyboardExtension`, ADR 0139 §6:
+`pageKeyboard()` is `device().phone`, which a tablet is, ADR 0140), but
+only the pages' keyboard took such an editor as a field; the game
+layout's took plain `<input>` and `<textarea>` only, and fell back to the
+command line.
+
+- **The game layout's keyboard takes a code editor in a pane as a field**,
+  as it takes Comm's reply and search (`ownField`, src/phone/index.ts):
+  a tap in its text opens the keyboard for it (or retargets it), a focus
+  while the keyboard is up moves the keys to it (an editor that opens
+  while the command line is typed in takes the keys at once), and the
+  keys follow the focus back to the line. The shell hands the layer
+  `ownEditorOf` and `sendOwnKey`; the phone chunk imports no CodeMirror.
+- **One target for both mounts** (`editorTarget`, keyboard-fields.ts):
+  text through `OwnEditor.insert`; Enter (a line break), Backspace and the
+  caret keys as marked key events at the focused content element. In the
+  game layout no frame stack routes keys: the event reaches CodeMirror's
+  own keydown handling, which runs the editor's keymap; the input pane and
+  the macros ignore marked keys (ADR 0139 §4). The game layout's keyboard
+  has no caret, Esc or Tab keys: its history arrows move the caret a line
+  up and down in an editor, and Cancel is the footer's button (a physical
+  Esc works as before). The symbols stay the text order (a mail, not
+  code), and the digit row follows the stored state.
+- **Closing**: Send, Cancel or Esc removes the pane, the field watcher
+  drops the dead target and the keys (and the focus) go back to the
+  command line, as for a Comm field that closes.
+- **The caret above the keyboard**: when the keyboard's place changes
+  (it comes up, its digit row, a rotation) the editor is asked to bring
+  its caret's line into view (`OwnEditor.reveal`); the pane itself is
+  clamped over the game text, which ends above the keyboard.
+- **The Esc question**: while it is up no text is typed
+  (`EditorView.inputHandler`), since our letters come as text and not as
+  keys that the question's key handler would take.
+- Not verified on a real iPad: there the content element's
+  `inputmode="none"` is what keeps the device's keyboard down, as for the
+  pages' editors.
