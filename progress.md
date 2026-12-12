@@ -7369,3 +7369,4 @@ Newest first.
 - **Tests:** typecheck clean; unit 7016 passed; e2e `remote-edit`, `phone-remote-edit`, `about`, `help` 25 passed. Full e2e not run.
 - **Commits:** 035f2968, 9ea6754f..d781e684, merge 29f31da5, and this entry.
 - **Next:** the owner's live test (test guide in the stage file); then a release. Nothing pushed, nothing released.
+- **Owner's feedback (same session):** the editor gets a floating pane's Colour/Border/Background buttons (one look per kind, `remote/edit` and `remote/view` in `Settings.panes`), and the TUI buttons become a footer strip in the theme's look (ADR 0208 addendum 2). Merged; unit 7017 passed, e2e remote-edit, phone, pane-buttons, script-panes 51 passed.
