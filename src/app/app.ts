@@ -93,6 +93,7 @@
 // replay can mute per run: `quietLogin`), stamps output rows with their time
 // and runs on the player's clock (`now`, `scheduler`, `clockUs`).
 
+import { RemoteEditService } from '../remote/service';
 import { downloadRun } from '../capture/download';
 import { Recorder, type RecorderOptions, STATUS as CAPTURE_STATUS } from '../capture/recorder';
 import type { CommitOptions, CommitResult, ProfileStore } from '../profiles';
@@ -407,6 +408,8 @@ export class App {
   private hostRef: ScriptHost | null = null;
   /** The last GMCP values for the scripts' `gmcp` table, kept from the start (no Lua). */
   private readonly gmcpCache: GmcpCache | null;
+  /** MUME's remote editing (ADR 0208). */
+  readonly remoteEdit: RemoteEditService;
 
   constructor(opts: AppOptions) {
     const doc = opts.root.ownerDocument;
@@ -749,6 +752,14 @@ export class App {
       if (typeof n === 'string' && n) this.charName = n;
     });
     bus.on('conn.state', this.onState);
+    // Remote editing (stage 23, ADR 0208): MUME's Edit / View; the panes load on the first one.
+    this.remoteEdit = new RemoteEditService({
+      bus,
+      send: (pkg, data) => this.session.gmcp.send(pkg, data),
+      isReplay: () => this.session.isReplay,
+      sys: (text) => this.sys(text),
+      ...(player ? {} : { loadUi: () => import('../remote/pane').then((m) => m.createRemoteUi({ cockpit: this.cockpit })) }),
+    });
     // Weather effects (stage 28 trial): the only hook; nothing loads while they are off.
     this.weather =
       player || !opts.weather
@@ -797,6 +808,7 @@ export class App {
     this.perf?.dispose();
     this.perfOverlay?.dispose();
     this.perfOverlay = null;
+    this.remoteEdit.dispose();
     this.runEvents.dispose();
     this.game.dispose();
     this.recorder.dispose();
