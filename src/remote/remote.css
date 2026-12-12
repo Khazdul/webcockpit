@@ -1,6 +1,6 @@
 /* Remote editing panes (stage 23, ADR 0208): the editor and the viewer
- * inside a temporary pane's content. Whole cells: the editor fills all but
- * the last two rows, the action row and the status row take one each. */
+ * inside a temporary pane's content. The editor (or the text) fills all
+ * but the footer strip at the bottom (`--re-foot`). */
 
 .wc-re {
   color: var(--pane-shade-vtext, var(--term-fg));
@@ -12,7 +12,6 @@
   left: 0;
   right: 0;
   top: 0;
-  bottom: calc(var(--cell-h) * 2);
 }
 
 .wc-re-editor .cm-editor {
@@ -48,68 +47,289 @@
   text-decoration-skip-ink: none;
 }
 
-.wc-re-bar,
-.wc-re-status {
+/* The footer strip (ADR 0208 addendum 2): the action row and the status
+ * side by side under a hairline in the pane's tint, two cells high (taller
+ * on a touch screen, for the finger). Buttons in the pane's own shades: the
+ * primary one (Send) filled with the theme's accent, the rest quiet ghosts
+ * that light up on hover; an icon in `currentColor` and a label, which a
+ * narrow pane drops (the icon and the tooltip stay). */
+.wc-re {
+  --re-foot: calc(var(--cell-h) * 2);
+  --re-btn-h: calc(var(--re-foot) - 0.7 * var(--cell-h));
+  --re-line: color-mix(in srgb, var(--pane-border, #666) 75%, transparent);
+}
+
+@media (pointer: coarse) {
+  .wc-re {
+    --re-foot: max(calc(var(--cell-h) * 2), 44px);
+    --re-btn-h: max(calc(var(--re-foot) - 0.7 * var(--cell-h)), 34px);
+  }
+}
+
+.wc-re-editor {
+  bottom: var(--re-foot);
+}
+
+.wc-re-foot {
   position: absolute;
   left: 0;
   right: 0;
-  height: var(--cell-h);
-  line-height: var(--cell-h);
-  white-space: pre;
-  overflow: hidden;
-}
-
-.wc-re-bar {
-  bottom: var(--cell-h);
+  bottom: 0;
+  height: var(--re-foot);
+  box-sizing: border-box;
   display: flex;
-  gap: var(--cell-w);
+  align-items: center;
+  gap: 0.8ch;
+  padding: 0 0.25ch;
+  border-top: 1px solid var(--re-line);
+  font-size: 0.86em;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+  container-type: inline-size;
+  container-name: re-foot;
 }
 
-.wc-re-viewer .wc-re-bar {
-  bottom: 0;
+/* A question (Esc on a changed text): the question first, a mark in the
+ * warning colour at its left, the answers after it. */
+.wc-re-foot[data-ask] {
+  border-top-color: color-mix(in srgb, var(--c-yellow, #fd5) 55%, transparent);
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--c-yellow, #fd5) 9%, transparent), transparent);
 }
 
-.wc-re-status {
-  bottom: 0;
-  color: var(--pane-shade-label, var(--c-hint, currentColor));
-  text-overflow: ellipsis;
+.wc-re-acts {
+  display: flex;
+  align-items: center;
+  gap: 0.35ch;
+  flex: 0 0 auto;
 }
 
-.wc-re-status[data-tone='bad'] {
-  color: var(--ansi-9, #f55);
-}
-
-.wc-re-status[data-tone='ask'] {
-  color: var(--ansi-11, #ff5);
+.wc-re-foot[data-ask] .wc-re-acts {
+  order: 2;
 }
 
 .wc-re-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6ch;
+  box-sizing: border-box;
+  height: var(--re-btn-h);
+  min-width: var(--re-btn-h);
   margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
+  padding: 0 0.9ch;
+  justify-content: center;
+  border: 1px solid transparent;
+  border-radius: calc(var(--re-btn-h) / 2);
   background: transparent;
-  color: inherit;
+  color: var(--pane-shade-label, var(--c-item, currentColor));
   font: inherit;
+  line-height: 1;
   letter-spacing: inherit;
-  line-height: var(--cell-h);
-  height: var(--cell-h);
   cursor: pointer;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    color 0.12s;
 }
 
-.wc-re-btn:hover:not(:disabled) {
-  background: var(--pane-shade-glow, var(--c-line-hl, #333));
-  color: var(--pane-shade-pane-bg, inherit);
+.wc-re-ico {
+  width: 1.15em;
+  height: 1.15em;
+  flex: 0 0 auto;
 }
 
-.wc-re-btn:disabled {
-  color: var(--pane-shade-mid, #777);
-  cursor: default;
+.wc-re-btn:hover {
+  border-color: var(--re-line);
+  background: color-mix(in srgb, var(--pane-shade-glow, #888) 14%, transparent);
+  color: var(--pane-shade-vtext, var(--c-hover, currentColor));
+}
+
+.wc-re-btn:active {
+  background: color-mix(in srgb, var(--pane-shade-glow, #888) 24%, transparent);
 }
 
 .wc-re-btn:focus-visible {
-  outline: 1px solid currentColor;
-  outline-offset: -1px;
+  outline: 1px solid var(--c-accent, currentColor);
+  outline-offset: 1px;
+}
+
+/* Send: the accent, filled. */
+.wc-re-btn[data-kind='primary'] {
+  border-color: color-mix(in srgb, var(--c-accent, #fa0) 80%, transparent);
+  background: color-mix(in srgb, var(--c-accent, #fa0) 88%, transparent);
+  color: var(--term-bg, #000);
+  font-weight: 600;
+}
+
+.wc-re-btn[data-kind='primary']:hover {
+  background: var(--c-accent, #fa0);
+  color: var(--term-bg, #000);
+}
+
+/* Muted: it cannot act now; the tooltip says why (a click says it too). */
+.wc-re-btn[aria-disabled='true'],
+.wc-re-btn[aria-disabled='true']:hover {
+  border-color: var(--re-line);
+  background: transparent;
+  color: var(--pane-shade-mid, #777);
+  font-weight: normal;
+  cursor: not-allowed;
+}
+
+/* The keycap: after the label (⌃S), before it in a question (S). */
+.wc-re-key {
+  display: inline-block;
+  min-width: 1.1em;
+  padding: 0.12em 0.35em;
+  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 0.82em;
+  line-height: 1;
+  text-align: center;
+  opacity: 0.85;
+}
+
+.wc-re-btn[data-kind='primary'] .wc-re-key {
+  border-color: color-mix(in srgb, var(--term-bg, #000) 45%, transparent);
+}
+
+/* The status at the right: the note (it gives way), the checks, the caret and the size. */
+.wc-re-status {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1.6ch;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pane-shade-label, var(--c-hint, currentColor));
+  font-variant-numeric: tabular-nums;
+}
+
+.wc-re-foot[data-ask] .wc-re-status {
+  order: 1;
+  justify-content: flex-start;
+  flex: 1 1 auto;
+  padding-left: 0.6ch;
+  color: var(--pane-shade-vtext, currentColor);
+}
+
+.wc-re-status > * {
+  flex: 0 0 auto;
+}
+
+.wc-re-q,
+.wc-re-note {
+  flex: 0 1 auto !important;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wc-re-q::before {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.8ch;
+  border-radius: 50%;
+  background: var(--c-yellow, #fd5);
+  vertical-align: 0.08em;
+}
+
+.wc-re-status[data-tone='bad'] .wc-re-note {
+  color: var(--c-err, #f55);
+}
+
+.wc-re-pos {
+  opacity: 0.85;
+}
+
+.wc-re-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.8ch;
+}
+
+.wc-re-meter {
+  position: relative;
+  width: 5ch;
+  height: 3px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--pane-shade-mid, #777) 45%, transparent);
+  overflow: hidden;
+}
+
+.wc-re-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  background: var(--pane-shade-label, currentColor);
+}
+
+.wc-re-size[data-tone='near'] {
+  color: var(--c-yellow, #fd5);
+}
+
+.wc-re-size[data-tone='near'] .wc-re-fill {
+  background: var(--c-yellow, #fd5);
+}
+
+.wc-re-size[data-tone='over'] {
+  color: var(--c-err, #f55);
+}
+
+.wc-re-size[data-tone='over'] .wc-re-fill {
+  background: var(--c-err, #f55);
+}
+
+/* Characters MUME does not take: a red pill, the first one beside the count. */
+.wc-re-badge {
+  padding: 0.22em 0.7ch;
+  border: 1px solid color-mix(in srgb, var(--c-err, #f55) 60%, transparent);
+  border-radius: 1em;
+  background: color-mix(in srgb, var(--c-err, #f55) 14%, transparent);
+  color: var(--c-err, #f55);
+}
+
+.wc-re-first {
+  opacity: 0.8;
+}
+
+/* Crowded (the checks or a note have something to say) or narrow: Justify
+ * and Quote show their icons only, and the first bad character is left to
+ * the badge's tooltip; narrower, every secondary button of the editor; on
+ * a phone's width the keycap, the meter and the words of the badge and the
+ * size go too (their tooltips keep them), and a question's buttons are
+ * words only. */
+@container re-foot (max-width: 900px) {
+  .wc-re-foot:has(.wc-re-badge, .wc-re-note) .wc-re-btn[data-minor] .wc-re-btn-l,
+  .wc-re-first {
+    display: none;
+  }
+}
+
+@container re-foot (max-width: 640px) {
+  .wc-re-edit .wc-re-foot:not([data-ask]) .wc-re-btn:not([data-kind='primary']) .wc-re-btn-l {
+    display: none;
+  }
+}
+
+@container re-foot (max-width: 520px) {
+  .wc-re-btn[data-kind='primary'] .wc-re-key,
+  .wc-re-meter,
+  .wc-re-badge-l,
+  .wc-re-unit {
+    display: none;
+  }
+  /* A question keeps its words (the finger needs them more than the keys). */
+  .wc-re-foot[data-ask] .wc-re-btn :is(.wc-re-key, .wc-re-ico) {
+    display: none;
+  }
 }
 
 .wc-re-view {
@@ -117,7 +337,7 @@
   left: 0;
   right: 0;
   top: 0;
-  bottom: var(--cell-h);
+  bottom: var(--re-foot);
   overflow: auto;
   white-space: pre;
   outline: none;

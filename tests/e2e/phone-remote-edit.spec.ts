@@ -38,6 +38,11 @@ test('the editor fits the screen over the game text; Cancel by touch sends Cance
   expect(b.x + b.width).toBeLessThanOrEqual(vp.width + 1);
   expect(b.y + b.height).toBeLessThanOrEqual(vp.height + 1);
   await expect(pane(page).locator('.cm-content')).toHaveText('Hello there');
+  // As every pane on the phone: no close cross or look buttons (ADR 0136); the action row is big enough for a finger.
+  await expect(pane(page).locator('.wc-pane-btn, .wc-pane-close')).toHaveCount(0);
+  for (const h of await pane(page).locator('.wc-re-btn').evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().height))) {
+    expect(h).toBeGreaterThanOrEqual(32);
+  }
   await pane(page).locator('.wc-re-btn', { hasText: 'Cancel' }).tap();
   await expect(pane(page)).toHaveCount(0);
   await expect.poll(() => Buffer.concat(raw).toString('utf8')).toContain('MUME.Client.CancelEdit {"id":3}');
