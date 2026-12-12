@@ -2017,3 +2017,15 @@ wants the shields there; Stats and Lore stay empty in a log (decided).
      row stays and holds only the `↓ more` arrow, and the card arms no
      timer for it. With no data the quiet text still says when fetching
      is off. Released in 0.31.5.
+
+## Addendum 49 (2026-12-12): the sex from GMCP, the probe removed
+
+266. **Superseded by ADR 0207** (stage 104). MUME now sends `sex` in
+     GMCP Char.StatusVars, and it is the source of `game.sex`. Addendum
+     13's points 68 (one probe per character), 69 (the probe) and 74 (to
+     see live) are void, and so are the probe's parts of 76 (its 30 rows),
+     77 (a failed probe remembered as `unknown` in `wc.charSex.v1`; an old
+     stored `unknown` is now read as nothing) and 79 (the probe's rows).
+     Points 70–73 stay as fallbacks for old runlogs and a server without
+     the field: the per-name memory, the typed plain `info`, the card's
+     `PORTRAIT_SEX ?? game.sex ?? 'male'`. The login poll is unchanged.

@@ -42,11 +42,15 @@ the probe (2026-12-12).
 
 ## Tasks
 
-- [ ] GMCP `sex` → `game.sex`, winning over the fallbacks
-- [ ] The probe removed from poll, filter, state and App
-- [ ] Unit and e2e tests
-- [ ] ADR 0207, ADR 0166 addendum, comments
-- [ ] Typecheck, unit, the touched e2e; merge to `main` (no release)
+- [x] GMCP `sex` → `game.sex`, winning over the fallbacks (a StatusVars
+      sex before Char.Name, or naming another character, waits for that
+      Char.Name: ADR 0207 point 3)
+- [x] The probe removed from poll, filter, state and App (and the video
+      recorder's check for it)
+- [x] Unit and e2e tests (`tests/fixtures/sex-gmcp.log`, a synthetic log)
+- [x] ADR 0207, ADR 0166 addendum 49, comments
+- [x] Typecheck, unit (6989 passed), `character-card.spec.ts` (64 passed)
+- [ ] Merge to `main` (no release)
 
 ## Test guide (for the owner)
 
