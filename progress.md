@@ -7382,4 +7382,5 @@ Newest first.
 - **Tests:** typecheck clean; unit 7023 passed; e2e dead-key test (both browsers) passed. A real Windows keyboard is untested.
 - **Commits:** a5196b67 and this entry.
 - **Release (the owner's word, untested on Windows):** full e2e 2445 passed, 5 failed at five workers; four pass alone, `phone-own-keyboard-editors.spec.ts:218` (script editor, Tab completion) is flaky 2–4 of 6 alone and equally at v0.32.1, so not a regression. `build:site` 36 passed; **0.33.0 released** by tag (f365c53b), deploy green, `test:prod` 36 passed. Stages 104 and 23 and this fix are in it.
-- **Next:** the owner's 5173 dev server needs a restart; the flaky script-editor Tab test wants a look; the owner tells if dead keys still leak on Windows.
+- **Next:** the owner's 5173 dev server needs a restart; the owner tells if dead keys still leak on Windows.
+- **Then:** the flaky test's cause: CodeMirror ignores Tab for 75 ms after the list opens (`interactionDelay`); the test waits 150 ms at both completions (4ef94b41), the file 48 of 48 over three repeats. Test only, no release needed.
