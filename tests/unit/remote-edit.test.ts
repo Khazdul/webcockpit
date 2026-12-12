@@ -30,7 +30,9 @@ import {
 } from '../../src/remote/text';
 import { GA, XML_PROMPT, wire } from '../fixtures/info-poll-answer';
 import { FakeSocket, sb, utf8 } from './net-helpers';
-import { BASE_US, makeLog } from './player-helpers';
+import { BASE_US, FakeWall, makeLog, meta } from './player-helpers';
+import { PlayerHost } from '../../src/app/player-host';
+import { SettingsStore } from '../../src/settings';
 
 const LATIN1: [number, number][] = [
   [32, 126],
@@ -418,6 +420,34 @@ describe('in the App', () => {
     expect(out).toContain('gmcp-event MUME.Client.Edit {"id":1,"title":"Mail to Gimli","max-size":10}');
     expect(out).not.toContain('secret');
     expect(t.app.cockpit.el.querySelector('.wc-re')).toBeNull();
+  });
+
+  it('the log player shows markers only, also for a run recorded with the text', () => {
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    const settings = new SettingsStore({ factory: null, storage: null, win: null });
+    void settings.load();
+    const wall = new FakeWall();
+    const host = new PlayerHost({ root, settings, wall, onClose: () => {} });
+    const log = makeLog(BASE_US, [
+      { at: 0, gmcp: 'Char.Name', json: { name: 'Rasta' } },
+      { at: 1, gmcp: 'MUME.Client.Edit', json: { id: 1, title: 'Old mail', text: 'old secret body' } },
+      { at: 2, gmcp: 'MUME.Client.View', json: { title: 'Note', size: 40 } },
+      { at: 3, gmcp: REMOTE_WRITE_GMCP, json: { id: 1, title: 'Old mail', size: 16 } },
+      { at: 4, in: 'Later.' },
+    ]);
+    host.openChain([{ meta: meta('Rasta/a', BASE_US), text: log }], [], { character: 'Rasta', level: 41 }, { autoplay: false });
+    host.engine!.seek(5000);
+    wall.flush();
+    host.app!.output.flush();
+    const out = host.app!.output.el.textContent ?? '';
+    expect(out).toContain('[edited: Old mail]');
+    expect(out).toContain('[viewed: Note]');
+    expect(out).toContain('Later.');
+    expect(out).not.toContain('secret');
+    expect(out).not.toContain(REMOTE_WRITE_GMCP);
+    expect(host.app!.cockpit.el.querySelector('.wc-re')).toBeNull();
+    host.close();
   });
 
   it('a live View is recorded without its text', async () => {

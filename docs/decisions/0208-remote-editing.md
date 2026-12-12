@@ -69,3 +69,53 @@
   editor instead of a silent prompt (the stage 77 report of 2026-11-22).
 - Old runs that recorded Edit/View before this change keep the text;
   nothing rewrites them.
+
+## Addendum: as built (2026-12-12)
+
+What the build settled that the decision left open, and one departure.
+
+- **Phone: over the game text, not a tab** (departs from §2). "A tab" was
+  decided on 2026-10-07 for the phone layout of that time (ADR 0075's tab
+  strip, one view at a time), which stage 55 replaced. Today's pane strip
+  (ADR 0136 §5) is a band of about a fifth of the screen, too small to
+  write a mail in, and its pages are settings-placed panes. The editor and
+  the viewer are temporary panes on the phone too, which the phone layout
+  already lays over the game text, clamped to it: nearly the whole screen.
+  Their buttons do what the desktop keys do. The owner's phone test
+  decides whether this stays.
+- **Code.** `src/remote/text.ts` (parsing, checks, justify, quote,
+  replacements; pure), `src/remote/privacy.ts` (what runs and scripts get),
+  `src/remote/service.ts` (the sessions, in App, also in a log player),
+  `src/remote/pane.ts` + `remote.css` (the panes, a lazy chunk with
+  CodeMirror, loaded on the first Edit or View).
+- **Pane ids** are temporary pane ids `remote/~edit-<id>` and
+  `remote/~view-<n>`, so they never reach the settings. One saved
+  rectangle per kind (`remote/~edit`, `remote/~view` in temp-places), so
+  the next editor opens where the player left the last; a second one open
+  at the same time is offset by two columns and a row.
+- **Records.** Edit and View are recorded under their own package with
+  `text` replaced by `size` (UTF-8 bytes): `{"id","title","max-size",
+  "size"}`, `{"title","size"}`. Our Write is recorded as
+  `WebCockpit.RemoteWrite {"id","title","size"}` (new bus event
+  `remote.write`); a reader that does not know it ignores it. A replay
+  prints `[edited: <title>]` at the Edit and `[viewed: <title>]` at the
+  View (`[edited]` / `[viewed]` without a title); the Write marker prints
+  nothing. The profile's `IAC SB GMCP` events get the same reduced JSON as
+  the scripts' `gmcp` table.
+- **Replies.** A Write or CancelEdit reply names its edit by `id`; one
+  without an id (or with an unknown one) answers the oldest edit waiting
+  for that kind of reply. CancelEdit closes the pane at once and the
+  session waits for the reply only to report an error. A `MUME.Client.
+  Error` makes an editor waiting for a Write reply editable again (no
+  reply follows the error). An Edit with an id already open replaces that
+  editor without a reply.
+- **Keys.** Ctrl/Cmd+S send, Esc close (S / D / K answer the question),
+  Alt+J justify, Alt+Q quote, Tab types two spaces (ADR 0108: the focus
+  never wanders). The editor takes the focus when it opens (the player
+  just asked for it); a viewer does not.
+- **Plain quotes** also covers « », the minus sign, the figure, thin and
+  narrow no-break spaces and Tab (four spaces), and replaces only
+  characters that are outside the ranges and whose stand-in is inside
+  them. An em dash becomes `--`, an ellipsis `...`.
+- **A malformed `allowed-ranges` array** (a bad pair) checks nothing, as
+  a string does.

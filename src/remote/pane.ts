@@ -23,7 +23,7 @@
 //   over the limit or with a character not allowed, and the action row
 //   then offers to replace the usual typographic characters with plain
 //   ones when that helps.
-// - Keys: Ctrl/Cmd+S sends, Esc closes (unchanged: CancelEdit; changed: a
+// - Keys: Ctrl/Cmd+S sends, Tab types two spaces, Esc closes (unchanged: CancelEdit; changed: a
 //   question in the status row, Send / Discard / Keep editing), Alt+J
 //   justifies the paragraph or the selected lines to 79 columns, Alt+Q
 //   quotes the selected lines (or all). The pane owns its keys
@@ -34,7 +34,7 @@
 // - The viewer: the text with its ANSI colours (the output pane's rows),
 //   scrollable, selectable; Esc closes it while it has the focus.
 
-import { history, historyKeymap, defaultKeymap } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentLess } from '@codemirror/commands';
 import { EditorSelection, EditorState, type Extension, RangeSetBuilder } from '@codemirror/state';
 import { Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate, keymap } from '@codemirror/view';
 import type { Cockpit } from '../layout/cockpit';
@@ -258,6 +258,8 @@ class EditPane implements EditView {
             { key: 'Escape', run: () => (this.escape(), true) },
             { key: 'Alt-j', run: () => (this.justify(), true), preventDefault: true },
             { key: 'Alt-q', run: () => (this.quote(), true), preventDefault: true },
+            // Tab stays in the text (ADR 0108: it never moves the focus): two spaces, Shift+Tab takes an indent away.
+            { key: 'Tab', run: (v) => (v.dispatch(v.state.replaceSelection('  '), { scrollIntoView: true, userEvent: 'input' }), true), shift: indentLess },
             ...defaultKeymap,
             ...historyKeymap,
           ]),
@@ -359,11 +361,14 @@ class EditPane implements EditView {
     if (this.state === 'disconnected') {
       if (!this.changed && this.text === '') return this.finish();
       this.ask = 'lose';
-      return this.refresh();
+      this.refresh();
+      return this.view.focus();
     }
     if (!this.changed) return this.port.cancel();
     this.ask = 'close';
     this.refresh();
+    // The question's keys (S, D, K) are the editor's: also after the close cross.
+    this.view.focus();
   }
 
   private discard(): void {
