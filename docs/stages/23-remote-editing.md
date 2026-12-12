@@ -250,3 +250,4 @@ on the phone, tap in the text, type, Send.
 A tap on the command line and back in the editor moves the keys between
 them (e2e 1cef4542). Released in 0.33.1; the owner tests on the devices
 and comes back if it does not work as expected.
+2026-12-13, the owner on 0.33.1: "seems to work".

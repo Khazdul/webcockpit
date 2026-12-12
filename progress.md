@@ -7394,4 +7394,4 @@ Newest first.
 - **Commits:** 1f2ce368, a664e2e1, 5e709809, 819c619f, 1bd3c95d and this entry. Not released.
 - **Open:** the game keyboard has no Esc/Tab or left/right keys in the editor (Cancel is the footer button).
 - **Then:** a test that taps between the line and the editor (1cef4542). **0.33.1 released** at the owner's word: full e2e 2451 passed, 3 failed at five workers (dock-grip Braid, start-sky-clock, quiet-page pulse: timing, all pass alone); `build:site` 36 passed; tag v0.33.1 (edde1797), deploy green, `test:prod` 36 passed.
-- **Next:** the owner tests the editor on the phone and the iPad and comes back if something is off (the device keyboard staying down on iPadOS Safari is the unverified part).
+- **The owner (2026-12-13):** works on the devices. Open (the owner's call if wanted): no Esc, Tab or left/right keys on the game keyboard in the editor.
