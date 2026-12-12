@@ -1,6 +1,6 @@
 # Stage 104: The character's sex from GMCP
 
-Status: Built (2026-12-12), merged to `main`, waiting for the owner's test. Not to be released yet: the owner plans
+Status: Done (2026-12-12), tested by the owner on the dev server; merged to `main`, not released. Not to be released yet: the owner plans
 more sessions of other changes before the next release.
 
 ## Why (the owner, 2026-12-12)
@@ -71,4 +71,6 @@ try, and whether anything at login looks different from before.
 
 ## Owner feedback
 
-None yet.
+2026-12-12: points 1–4 of the test guide verified on the dev server.
+Nothing to change. Not released: the owner continues with other changes
+in new sessions before anything is published.
