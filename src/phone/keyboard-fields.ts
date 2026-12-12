@@ -29,9 +29,22 @@
 //   owner, which keeps that line above the keyboard.
 // - `markField` makes a field ask the device for no keyboard
 //   (`inputmode="none"`, `virtualkeyboardpolicy="manual"`).
+// - A code editor (a CodeMirror buffer's content element, ADR 0139 §6,
+//   ADR 0208 addendum 4) is a target too, for both mounts: the pages' and
+//   the game layout's (the remote editor). `ownEditorAt` finds the
+//   registered, editable, marked editor an element is or is in (the mount
+//   is handed `ownEditorOf`: this chunk never imports CodeMirror), and
+//   `editorTarget` types its text through the editor (`OwnEditor.insert`)
+//   and sends every other key (Enter, Backspace, the caret keys) as a
+//   marked key event at the content element, only while it has the focus,
+//   so the editor's own bindings run as for a physical key. Enter is the
+//   newline's key there. The game layout's keyboard has no caret keys:
+//   its history arrows move the caret a line up and down instead
+//   (`lineArrows`).
 //
-// Pure DOM; nothing of the app is imported (kit.ts).
+// Pure DOM; nothing of the app is imported but types (kit.ts).
 
+import type { OwnEditor, OwnKey } from '../core/own-keyboard';
 import type { OkbTarget } from './keyboard-model';
 
 export type TextField = HTMLInputElement | HTMLTextAreaElement;
@@ -335,5 +348,56 @@ export function fieldTarget(el: TextField, opts: FieldTargetOptions = {}): OkbTa
     blur(): void {
       el.blur();
     },
+  };
+}
+
+/** A code editor's content element (src/core/own-keyboard.ts `ownFieldAttrs('editor')`). */
+export const EDITOR_SEL = '[data-okb-kind="editor"]';
+
+/**
+ * The code editor `el` is or is in, when our keyboard can type in it: its
+ * content element is marked (the device's keyboard stays down), registered
+ * (`editorOf`: src/core/own-keyboard.ts `ownEditorOf`, handed in) and
+ * editable. Null for anything else.
+ */
+export function ownEditorAt(el: Element, editorOf: ((content: Element) => OwnEditor | null) | undefined): { content: HTMLElement; editor: OwnEditor } | null {
+  const content = el.closest<HTMLElement>(EDITOR_SEL);
+  if (!content || !isMarked(content) || !editorOf) return null;
+  const editor = editorOf(content);
+  return editor?.editable() ? { content, editor } : null;
+}
+
+export interface EditorTargetOptions {
+  /** Sends a marked key event at the content element (src/core/own-keyboard.ts `sendOwnKey`); only called while it has the focus. */
+  send(key: OwnKey, shift: boolean): void;
+  /** Esc and Tab: the page's own (its double-tap rule). Absent: the target has none. */
+  pageKey?(key: 'Escape' | 'Tab', shift: boolean): void;
+  /** The history arrows move the caret a line up and down (the game layout's keyboard, which has no caret keys). */
+  lineArrows?: boolean;
+}
+
+/** A code editor's content element as a target of the keys (see the file header). */
+export function editorTarget(el: HTMLElement, ed: OwnEditor, opts: EditorTargetOptions): OkbTarget {
+  const doc = el.ownerDocument;
+  const key = (k: OwnKey, shift = false): void => {
+    if (!el.isConnected || doc.activeElement !== el) return;
+    opts.send(k, shift);
+  };
+  return {
+    insert: (text) => ed.insert(text),
+    deleteBack: () => key('Backspace'),
+    // (Enter is a line break, or whatever the editor's Enter does: a completion taken, a block closed.)
+    submit: () => key('Enter'),
+    newline: () => key('Enter'),
+    caretLeft: () => key('ArrowLeft'),
+    caretRight: () => key('ArrowRight'),
+    caretUp: () => key('ArrowUp'),
+    caretDown: () => key('ArrowDown'),
+    ...(opts.lineArrows ? { historyUp: () => key('ArrowUp'), historyDown: () => key('ArrowDown') } : {}),
+    ...(opts.pageKey ? { pageKey: opts.pageKey } : {}),
+    focus: () => {
+      if (doc.activeElement !== el) el.focus({ preventScroll: true });
+    },
+    blur: () => el.blur(),
   };
 }

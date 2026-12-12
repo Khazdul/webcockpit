@@ -95,7 +95,7 @@
 import type { OwnEditor, OwnKey } from '../core/own-keyboard';
 import type { SettingsStore } from '../settings';
 import { OwnKeyboard } from './keyboard';
-import { type TextField, caretLineBox, fieldTarget, fieldUsable, isMarked, isOwnableField, isTextField } from './keyboard-fields';
+import { type TextField, EDITOR_SEL, caretLineBox, editorTarget, fieldTarget, fieldUsable, isMarked, isOwnableField, isTextField } from './keyboard-fields';
 import {
   type OkbLayout,
   type OkbNav,
@@ -136,9 +136,6 @@ export const PAGE_AFTER_POINTER_MS = 60;
 
 /** The air kept between a revealed field and the edges of what scrolls it, px. */
 const REVEAL_MARGIN_PX = 8;
-
-/** A code editor's content element (src/core/own-keyboard.ts `ownFieldAttrs('editor')`). */
-const EDITOR_SEL = '[data-okb-kind="editor"]';
 
 /** What the keyboard types in on a page: a text field, or a code editor's content element. */
 type PageField = TextField | HTMLElement;
@@ -500,7 +497,7 @@ export function mountPageKeyboard(deps: PageKeyboardDeps): PageKeyboardHandle {
     code = ed !== null || f.closest('.cm-editor')?.querySelector(EDITOR_SEL) != null;
     okb.setSymbols(code ? 'code' : 'text');
     if (ed) {
-      target = editorTarget(f, ed);
+      target = editorTargetFor(f, ed);
       okb.sync();
       return;
     }
@@ -532,37 +529,18 @@ export function mountPageKeyboard(deps: PageKeyboardDeps): PageKeyboardHandle {
     deps.sendKey(f, key);
   }
 
-  /**
-   * A code editor as the keys' target: text through the editor, every
-   * other key as a marked key event at its content element (see the file
-   * header). Enter is a line break (or whatever the editor's Enter does: a
-   * completion taken, a block closed), so its key is the newline's.
-   */
-  function editorTarget(f: HTMLElement, ed: OwnEditor): OkbTarget {
-    const key = (k: OwnKey, shift = false): void => {
-      if (!f.isConnected || doc.activeElement !== f) return;
-      deps.sendKey(f, k, { shift });
-    };
-    return {
-      insert: (text) => ed.insert(text),
-      deleteBack: () => key('Backspace'),
-      submit: () => key('Enter'),
-      newline: () => key('Enter'),
-      caretLeft: () => key('ArrowLeft'),
-      caretRight: () => key('ArrowRight'),
-      caretUp: () => key('ArrowUp'),
-      caretDown: () => key('ArrowDown'),
+  /** A code editor as the keys' target (keyboard-fields.ts `editorTarget`): Esc and Tab as a page's. */
+  function editorTargetFor(f: HTMLElement, ed: OwnEditor): OkbTarget {
+    return editorTarget(f, ed, {
+      send: (k, shift) => void deps.sendKey(f, k, { shift }),
       pageKey: (k, shift) => {
         // (Esc may close the editor: a double tap is one Esc.)
         if (k === 'Escape') return once(f, 'Escape');
+        if (!f.isConnected || doc.activeElement !== f) return;
         tabAt = clock();
-        key('Tab', shift);
+        deps.sendKey(f, 'Tab', { shift });
       },
-      focus: () => {
-        if (doc.activeElement !== f) f.focus({ preventScroll: true });
-      },
-      blur: () => f.blur(),
-    };
+    });
   }
 
   function openFor(f: PageField): void {

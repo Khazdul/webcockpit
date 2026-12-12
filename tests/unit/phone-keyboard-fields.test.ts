@@ -11,13 +11,16 @@ import {
   caretLineMove,
   charEndAfter,
   charStartBefore,
+  editorTarget,
   fieldTarget,
   isMarked,
   isOwnableField,
   isTextField,
   markField,
+  ownEditorAt,
   scrollToShow,
 } from '../../src/phone/keyboard-fields';
+import type { OwnEditor, OwnKey } from '../../src/core/own-keyboard';
 import { COMPASS_GROUP, KEYBOARD_GROUP, SETTINGS_GROUPS, groupsShown, rowsShown } from '../../src/phone/settings-page';
 import { defaultPhoneSettings, defaultSettings } from '../../src/settings/types';
 import type { PhoneHotkey, Settings } from '../../src/settings/types';
@@ -635,5 +638,81 @@ describe('scrollToShow (a field\'s own scroll follows its caret)', () => {
     expect(scrollToShow(60, 100, 11, 31, 2)).toBe(9);
     // The second line is no first line.
     expect(scrollToShow(60, 100, 31, 51, 2, 11)).toBe(29);
+  });
+});
+
+describe('a code editor as the keys\' target (ADR 0208 addendum 4)', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  function editor(opts: { marked?: boolean; editable?: boolean } = {}): { content: HTMLElement; line: HTMLElement; ed: OwnEditor; typed: string[]; reveals: number[] } {
+    const content = document.createElement('div');
+    content.contentEditable = 'true';
+    content.setAttribute('data-okb-kind', 'editor');
+    if (opts.marked !== false) markField(content);
+    const line = document.createElement('div');
+    line.className = 'cm-line';
+    line.textContent = 'Hello';
+    content.append(line);
+    document.body.append(content);
+    const typed: string[] = [];
+    const reveals: number[] = [];
+    const ed: OwnEditor = { editable: () => opts.editable !== false, insert: (t) => void typed.push(t), reveal: () => void reveals.push(1) };
+    return { content, line, ed, typed, reveals };
+  }
+
+  it('ownEditorAt finds a marked, registered, editable editor from a press on a line of its text', () => {
+    const { content, line, ed } = editor();
+    const of = (c: Element) => (c === content ? ed : null);
+    expect(ownEditorAt(line, of)).toEqual({ content, editor: ed });
+    expect(ownEditorAt(content, of)?.content).toBe(content);
+    // Not registered, no lookup handed in, not editable, not marked: none of ours.
+    expect(ownEditorAt(line, () => null)).toBeNull();
+    expect(ownEditorAt(line, undefined)).toBeNull();
+    const ro = editor({ editable: false });
+    expect(ownEditorAt(ro.line, () => ro.ed)).toBeNull();
+    const bare = editor({ marked: false });
+    expect(ownEditorAt(bare.line, () => bare.ed)).toBeNull();
+    // An element outside any editor.
+    expect(ownEditorAt(document.body, of)).toBeNull();
+  });
+
+  it('text goes through the editor; Enter, Backspace and the caret keys are marked keys at the focused content', () => {
+    const { content, ed, typed } = editor();
+    const sent: string[] = [];
+    const t = editorTarget(content, ed, { send: (k: OwnKey, shift) => void sent.push(shift ? `S-${k}` : k), lineArrows: true });
+    t.insert('hi');
+    expect(typed).toEqual(['hi']);
+    // Not focused: no key is sent (a key is only ever aimed at the field with the focus).
+    t.deleteBack();
+    expect(sent).toEqual([]);
+    t.focus();
+    expect(document.activeElement).toBe(content);
+    t.deleteBack();
+    t.newline!();
+    t.submit();
+    t.caretLeft!();
+    t.caretRight!();
+    t.historyUp!();
+    t.historyDown!();
+    expect(sent).toEqual(['Backspace', 'Enter', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+    // The game layout's keyboard has no Esc or Tab for it.
+    expect(t.pageKey).toBeUndefined();
+    t.blur();
+    expect(document.activeElement).not.toBe(content);
+    // Gone from the page: nothing is sent.
+    t.focus();
+    content.remove();
+    t.deleteBack();
+    expect(sent).toHaveLength(7);
+  });
+
+  it('without lineArrows the history arrows are absent (the pages\' keyboard has caret keys of its own); pageKey is handed through', () => {
+    const { content, ed } = editor();
+    const keys: string[] = [];
+    const t = editorTarget(content, ed, { send: () => {}, pageKey: (k) => void keys.push(k) });
+    expect(t.historyUp).toBeUndefined();
+    expect(t.historyDown).toBeUndefined();
+    t.pageKey!('Escape', false);
+    expect(keys).toEqual(['Escape']);
   });
 });
