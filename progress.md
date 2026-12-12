@@ -26,7 +26,7 @@
 | 20 | Mudlet import | Done | `docs/stages/20-mudlet-import.md` |
 | 21 | Room notes and map search | Done | `docs/stages/21-map-search.md` |
 | 22 | Map tilesets | Done | `docs/stages/22-tilesets.md` |
-| 23 | Remote editing | In progress (resumed 2026-12-12), ADR 0208 | `docs/stages/23-remote-editing.md` |
+| 23 | Remote editing | Built and merged (2026-12-12), waiting for the owner's live test; not released. ADR 0208 | `docs/stages/23-remote-editing.md` |
 | 24 | Loading indicators | Done | `docs/stages/24-loading.md` |
 | 25 | Polish round | Done | `docs/stages/25-polish.md` |
 | 26 | Community tilesets | Done | `docs/stages/26-community-tilesets.md` |
@@ -7360,3 +7360,12 @@ Newest first.
 - **Commits:** 392e246e, 434ddf34, 75bdab78, 0ab29672, and this entry.
 - **The owner's test:** points 1–4 verified on the dev server; stage closed.
 - **Next:** the owner's other changes in new sessions; then a release. Nothing pushed, nothing released.
+
+### 2026-12-12 — Stage 23, remote editing (resumed)
+
+- **The owner's word:** after MUME's news of 2026-10-16 (characters outside Latin-1), resume the parked stage 23 and build it in this session.
+- **Plan:** rewritten against MUME's current help page (`allowed-ranges` in Edit, `max-size` in bytes, no Latin-1 rule); the separate probe dropped, the owner's live test settles the facts (ADR 0208).
+- **Built** (one agent in a worktree, merged): privacy (runs, scripts, replay markers), the session service, the edit and view panes (CodeMirror, 79-column guide, allowed ranges, byte count, justify, quote, plain quotes, Esc flow, disconnect with copy/download), `#help editing`, the script manual, About. Phone: over the game text, not a tab (addendum, the owner decides).
+- **Tests:** typecheck clean; unit 7016 passed; e2e `remote-edit`, `phone-remote-edit`, `about`, `help` 25 passed. Full e2e not run.
+- **Commits:** 035f2968, 9ea6754f..d781e684, merge 29f31da5, and this entry.
+- **Next:** the owner's live test (test guide in the stage file); then a release. Nothing pushed, nothing released.

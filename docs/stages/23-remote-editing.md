@@ -165,14 +165,16 @@ The design is ADR 0208. In short:
 - [x] D. View pane
 - [x] E. Docs
 - [x] F. Tests
-- [ ] Release and owner test
+- [x] Merged to `main` (29f31da5); typecheck, unit 7016 passed, e2e 25 passed
+- [ ] Owner test (live) and release
 
 ## Test guide
 
 ### After building
 
-Built 2026-12-12 (branch for stage 23; ADR 0208 and its addendum). What
-to try, on a computer first and then on the phone:
+Built 2026-12-12 and merged to `main` (ADR 0208 and its addendum); not
+released. Restart the dev server on 5173 first (it keeps the version it
+was started with). What to try, on a computer first and then on the phone:
 
 1. **Switch it on.** In the game type `change editor mume` and `change
    viewer external`. (Back to MUME's own: `change editor line`, `change
