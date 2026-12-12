@@ -166,6 +166,7 @@ The design is ADR 0208. In short:
 - [x] E. Docs
 - [x] F. Tests
 - [x] Merged to `main` (29f31da5); typecheck, unit 7016 passed, e2e 25 passed
+- [x] Owner feedback 1: look buttons (Colour, Border, Background) on the editor and the viewer, one look per kind; the action row redesigned as a footer strip (ADR 0208 addendum 2)
 - [ ] Owner test (live) and release
 
 ## Test guide
@@ -204,6 +205,19 @@ was started with). What to try, on a computer first and then on the phone:
 8. **Phone.** The same mail on the phone: the editor lies over the game
    text. Can you type into it with the phone's keyboard, and do the
    buttons ([Send ^S], [Cancel], …) do what you expect?
+
+9. **Look and buttons (after the first feedback).** Hover the editor: the
+   Colour, Border and Background buttons are at the top right as on any
+   floating pane. Give it a colour, turn the border off and the background
+   to clear; close it and open another mail: it comes back with that look.
+   A viewer keeps a look of its own. The buttons at the bottom are now a
+   footer strip: Send in the accent colour with its key, the others quiet
+   icons with labels, the size as a small meter at the right (yellow near
+   the limit, red over it), characters MUME does not take as a red count.
+   Esc on a changed text asks in the same strip. Try another theme (Paper)
+   and a narrow editor (the labels give way to icons). Screenshots:
+   `img/23-remote-editor-look.png`, `img/23-remote-editor-paper-ask.png`,
+   `img/23-remote-editor-phone.png`.
 
 Feedback wanted: the real payloads (does MUME send `allowed-ranges`, and
 which; the title; `max-size`), whether MUME wants the trailing newline we
