@@ -97,7 +97,9 @@
 //   ADR 0095, src/layout/pane-buttons.ts): Colour steps the tint, Border
 //   flips the frame, Background flips glass and clear. Like the cross they
 //   take no focus and start no drag; none on a temporary pane (no
-//   settings) or where the cross is hidden. On a narrow pane the hood moves
+//   settings) unless it names a settings entry for its look
+//   (`PaneShell.lookId`: the remote editor and viewer, ADR 0208 addendum
+//   2), or where the cross is hidden. On a narrow pane the hood moves
 //   left to make room for them (`PaneShell.hoverCells`); where it still
 //   reaches under them they show over its right part on an iron shelf, and
 //   only those that would cover its left end drop, from the left
@@ -683,7 +685,7 @@ export class Cockpit {
   private hotHandle: string | null = null;
   /** The dock whose edge handle is under the pointer (its strip is hot). */
   private hoverEdge: DockId | null = null;
-  /** Hover buttons by pane (the Gear, Colour, Border, Background, ADR 0095), from the left; none on temporary panes. */
+  /** Hover buttons by pane (the Gear, Colour, Border, Background, ADR 0095), from the left; none on temporary panes without a look of their own. */
   private readonly lookers = new Map<PaneId, { what: PaneButton; el: HTMLDivElement }[]>();
   private readonly onGear: ((id: PaneId) => void) | null;
   private readonly onDock: ((id: PaneId, button: HTMLElement) => void) | null;
@@ -908,8 +910,9 @@ export class Cockpit {
     const grip = div('wc-pane-grip');
     grip.dataset.grip = id;
     shell.el.append(grip);
-    // The Gear and the look buttons (ADR 0095) before the cross; a temporary pane has no settings to change.
-    if (!this.temps.has(id)) {
+    // The Gear and the look buttons (ADR 0095) before the cross; a temporary pane has no settings to
+    // change unless it names a look of its own (`PaneShell.lookId`, ADR 0208 addendum 2).
+    if (!this.temps.has(id) || shell.lookId !== id) {
       const gear = this.onGear !== null && hasGear(id);
       // The Dock button (ADR 0178) shows while the pane is docked, the look buttons while it floats (`syncLook`).
       const btns = paneButtons(gear, this.onDock !== null).map((what) => {
@@ -932,7 +935,7 @@ export class Cockpit {
           b.addEventListener('click', () => this.onDock?.(id, b));
         } else {
           b.innerHTML = LOOK_ICONS[what];
-          b.addEventListener('click', () => this.settings.update(lookPatch(this.settings.get().panes, id, what)));
+          b.addEventListener('click', () => this.settings.update(lookPatch(this.settings.get().panes, shell.lookId, what)));
         }
         shell.el.append(b);
         return { what, el: b };
@@ -997,7 +1000,7 @@ export class Cockpit {
     }
     if (!all.length) return;
     // The labels and states follow the pane's own settings, shown or not (a docked pane keeps them for when it floats).
-    const p = paneSettingsOf(s.panes, id);
+    const p = paneSettingsOf(s.panes, shell.lookId);
     for (const { what, el: b } of all) {
       if (what === 'gear' || what === 'dock') continue;
       const text = lookLabel(what, p);
@@ -1691,9 +1694,9 @@ export class Cockpit {
       const v = g.game;
       const base: LayoutResult = { ...EMPTY_LAYOUT, cols: g.cols, rows: g.rows, game: g.game, input: g.input };
       for (const b of this.tempBoxes(base, s.layout)) {
-        const c = clampFloat({ ...b.rect, x: b.rect.x - v.x, y: b.rect.y - v.y }, floatMin(b.id, true), v.w, v.h);
+        const c = clampFloat({ ...b.rect, x: b.rect.x - v.x, y: b.rect.y - v.y }, floatMin(b.id, b.framed), v.w, v.h);
         const rect = { ...c, x: c.x + v.x, y: c.y + v.y };
-        panes.push({ ...b, rect, content: { x: rect.x + 1, y: rect.y + 1, w: rect.w - 2, h: rect.h - 2 } });
+        panes.push({ ...b, rect, content: b.framed ? { x: rect.x + 1, y: rect.y + 1, w: rect.w - 2, h: rect.h - 2 } : { ...rect } });
       }
     }
     const res: LayoutResult = { ...EMPTY_LAYOUT, cols: g.cols, rows: g.rows, tooSmall: g.tooSmall, game: g.game, input: g.input, panes };
@@ -1826,11 +1829,19 @@ export class Cockpit {
       const h = t.rows + 2;
       const want =
         this.tempPreview?.id === id ? this.tempPreview.rect : (tiled.get(id) ?? t.rect ?? tempDefaultRect(g, w, h, t.at));
-      const rect = clampFloat(want, floatMin(id, true), r.cols, r.rows);
-      const content = { x: rect.x + 1, y: rect.y + 1, w: rect.w - 2, h: rect.h - 2 };
-      out.push({ id, dock: 'float', track: 0, item: 0, part: null, index: index++, rect, content, framed: true });
+      // Framed, unless the pane names a look with the border off (ADR 0208 addendum 2): the same outer rectangle.
+      const framed = this.tempFramed(id);
+      const rect = clampFloat(want, floatMin(id, framed), r.cols, r.rows);
+      const content = framed ? { x: rect.x + 1, y: rect.y + 1, w: rect.w - 2, h: rect.h - 2 } : { ...rect };
+      out.push({ id, dock: 'float', track: 0, item: 0, part: null, index: index++, rect, content, framed });
     }
     return out;
+  }
+
+  /** Whether temporary pane `id` is framed: its look's border (`PaneShell.lookId`; without a look of its own, framed). */
+  private tempFramed(id: PaneId): boolean {
+    const look = this.shells.get(id)?.lookId ?? id;
+    return look === id || paneSettingsOf(this.settings.get().panes, look).border;
   }
 
   /**
@@ -2882,7 +2893,7 @@ export class Cockpit {
     const gy = Math.min(grab.y, size.h - 1);
     const rect = clampFloat(
       { x: Math.floor(cx) - gx, y: Math.floor(cy) - gy, ...size },
-      floatMin(id, isTemp || paneSettingsOf(s.panes, id).border),
+      floatMin(id, isTemp ? this.tempFramed(id) : paneSettingsOf(s.panes, id).border),
       r.cols,
       H,
     );

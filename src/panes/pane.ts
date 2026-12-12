@@ -125,10 +125,19 @@ export interface PaneShellOptions {
   blankWhenInactive?: boolean;
   /** The frame label (default `PANE_LABELS[id]`; a script pane: its id). */
   label?: string;
+  /**
+   * The settings entry (`Settings.panes`) whose colour, border and glass the
+   * pane draws with and its look buttons change (default its own id). A
+   * temporary pane names one so it has a look that persists while it stays
+   * out of the settings itself (the remote editor, ADR 0208 addendum 2).
+   */
+  look?: PaneId;
 }
 
 export class PaneShell {
   readonly id: PaneId;
+  /** The settings entry the pane's look comes from (`PaneShellOptions.look`; default `id`). */
+  readonly lookId: PaneId;
   /** Outer element, positioned by the cockpit. */
   readonly el: HTMLDivElement;
   /** Content element: subclasses render into it. */
@@ -192,6 +201,7 @@ export class PaneShell {
     const doc = ctx.doc;
     this.ctx = ctx;
     this.id = id;
+    this.lookId = opts.look ?? id;
     const builtin = isBuiltinPaneId(id);
     this._label = opts.label ?? (builtin ? PANE_LABELS[id] : id);
     this.blankWhenInactive = opts.blankWhenInactive ?? (builtin ? BLANK_WHEN_INACTIVE[id] : false);
@@ -388,9 +398,9 @@ export class PaneShell {
    */
   applyTheme(s: Readonly<Settings>): void {
     this.themed = s;
-    applyPaneTheme(this.el, s, this.id, this._docked);
+    applyPaneTheme(this.el, s, this.lookId, this._docked);
     const a = s.appearance;
-    const p = paneLook(s, this.id, this._docked);
+    const p = paneLook(s, this.lookId, this._docked);
     const d = s.dockLook;
     // The glass background too: a clear pane's text follows the page (ADR 0095).
     // Docked, the dock look as a whole (its theme and border may change how content draws).
