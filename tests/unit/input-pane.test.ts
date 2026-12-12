@@ -1153,6 +1153,69 @@ describe('InputPane dead keys (ADR 0026 "Dead keys")', () => {
     t.i.dispatchEvent(new KeyboardEvent('keydown', { code: 'Equal', key: 'Dead', repeat: true, bubbles: true, cancelable: true }));
     expect(t.fired).toEqual(['Equal', 'Equal']);
   });
+
+  // Windows: no composition for a dead key; Windows itself keeps the dead
+  // state and puts the accent on the next character key (ADR 0026 addendum).
+  describe('on Windows (no composition)', () => {
+    it('the key after a bound ´ types its own text, without the accent', () => {
+      const t = deadSetup(['Equal']);
+      t.type('kill');
+      expect(t.down('Equal', 'Dead').defaultPrevented).toBe(true);
+      t.up('Equal', 'Dead');
+      expect(t.fired).toEqual(['Equal']);
+      const n = t.down('KeyN', 'n');
+      expect(n.defaultPrevented).toBe(true);
+      expect(t.i.value).toBe('killn');
+      // The guard is over: the next key types as usual.
+      expect(t.down('KeyO', 'o').defaultPrevented).toBe(false);
+    });
+
+    it('a composed letter loses its accent; Space types a space', () => {
+      const t = deadSetup(['Equal', 'BracketRight']);
+      t.down('Equal', 'Dead');
+      t.down('KeyE', 'é');
+      t.down('BracketRight', 'Dead');
+      t.down('Space', '´');
+      t.down('BracketRight', 'Dead');
+      t.down('KeyO', 'Ö');
+      expect(t.i.value).toBe('e O');
+      expect(t.fired).toEqual(['Equal', 'BracketRight', 'BracketRight']);
+    });
+
+    it('a bound ´ pressed twice runs twice and types nothing', () => {
+      const t = deadSetup(['Equal']);
+      t.down('Equal', 'Dead');
+      t.up('Equal', 'Dead');
+      expect(t.down('Equal', '´').defaultPrevented).toBe(true);
+      expect(t.fired).toEqual(['Equal', 'Equal']);
+      expect(t.i.value).toBe('');
+      expect(t.down('KeyA', 'a').defaultPrevented).toBe(false);
+    });
+
+    it('a composition after the dead key (Linux, macOS) leaves the next key alone', () => {
+      const t = deadSetup(['Equal']);
+      t.down('Equal', 'Dead');
+      t.comp('compositionstart', '');
+      t.comp('compositionend', '');
+      t.up('Equal', 'Dead');
+      expect(t.down('KeyN', 'n').defaultPrevented).toBe(false);
+    });
+
+    it('an unbound dead key after a bound one composes as usual', () => {
+      const t = deadSetup(['BracketRight']);
+      t.down('BracketRight', 'Dead');
+      expect(t.down('Equal', 'Dead').defaultPrevented).toBe(false);
+      expect(t.down('KeyE', 'é').defaultPrevented).toBe(false);
+    });
+
+    it('Ctrl chords and Enter pass through; Enter ends the guard', () => {
+      const t = deadSetup(['Equal']);
+      t.down('Equal', 'Dead');
+      t.i.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyA', key: 'a', ctrlKey: true, bubbles: true, cancelable: true }));
+      t.down('Enter', 'Enter');
+      expect(t.down('KeyE', 'é').defaultPrevented).toBe(false);
+    });
+  });
 });
 
 describe('InputPane on a phone (ADR 0075 §3.2)', () => {

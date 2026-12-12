@@ -85,3 +85,21 @@ key, the input line drops the next `insertText` (`beforeinput`); the
 guard ends with that character, with any other key, or 300 ms after
 Alt's keyup. A player's report: Alt+numpad bindings left a smiley in
 the line.
+
+## Addendum (2026-12-12): Windows dead keys
+
+On Windows neither Chrome nor Firefox opens a composition for a dead key:
+the dead state lives in Windows' keyboard layout, and `preventDefault` on
+the keydown does not clear it. After a macro consumed `´`, Windows put the
+accent on the next character key (`´` then `n` typed `´n`, `´` then `e`
+typed `é`). The owner's report: bound `´ ¨ '` left their characters in
+the line on Windows, not on Linux.
+
+When a macro consumes a dead key outside a composition, the input line
+remembers it; a compositionstart (Linux, macOS) forgets it again. The
+next character key that no macro takes is then consumed and its own text
+typed by the pane without the accent: Space gives a space, a composed
+letter loses its marks (`é` → `e`, `Ö` → `O`). A Ctrl/Alt/Meta chord
+passes through; that key, Enter, Tab, Escape, Backspace or an unbound
+dead key ends the guard. Unit tests replay the Windows event order; a
+real Windows keyboard is the owner's test.

@@ -388,6 +388,13 @@ export class InputPane {
   /** Code of a consumed dead key until its keyup (Firefox repeats the keydown). */
   private deadEcho: string | null = null;
   /**
+   * Windows: a macro consumed a dead key and no composition followed. The
+   * dead state lives in Windows, which puts the accent on the next
+   * character key (´ then n types `´n`, ´ then e types `é`); that key's
+   * text is typed by the pane without the accent (ADR 0026 addendum).
+   */
+  private deadPending = false;
+  /**
    * Windows Alt codes: after a macro consumed Alt+Numpad<n>, Windows still
    * types the code's character (Alt+1 = ☺) when Alt is released. Set until
    * that character is dropped, the next other key, or shortly after Alt's keyup.
@@ -974,6 +981,9 @@ export class InputPane {
     }
     if (this.altCodeGuard && !(e.altKey && e.code.startsWith('Numpad')) && e.key !== 'Alt') this.endAltCodeGuard();
     learnKeyLabel(e);
+    const pendingText = !dead && this.deadPending ? deadFreeText(e) : null;
+    // The first character key after a consumed Windows dead key ends it, wherever it goes; so do these.
+    if (pendingText !== null || DEAD_ENDERS.has(e.key)) this.deadPending = false;
     if (this.strayTab(e)) {
       // A stray focus (ADR 0108): the keys go back to the line, nothing else.
       e.preventDefault();
@@ -997,6 +1007,14 @@ export class InputPane {
       // Keystrokes typed while focus is elsewhere land in the input: moving
       // focus during keydown redirects the resulting character.
       this.input.focus({ preventScroll: true });
+    }
+    if (!dead && pendingText !== null) {
+      // Windows would type the consumed accent with this key: type the key's own text instead.
+      e.preventDefault();
+      this.takeKept();
+      const i = this.input;
+      this.edit(i.selectionStart ?? i.value.length, i.selectionEnd ?? i.value.length, pendingText);
+      return;
     }
     if (dead) {
       this.onDeadKey(e);
@@ -1024,10 +1042,14 @@ export class InputPane {
       e.preventDefault();
       this.deadSnap = snap;
       this.deadEcho = e.code;
+      // Cleared again by the compositionstart that follows where the browser composes (Linux, macOS).
+      this.deadPending = !e.isComposing;
       // Already composing (an earlier dead key): end it now.
       if (e.isComposing) this.cancelComposition();
       return;
     }
+    // An unbound dead key: the user composes on purpose.
+    this.deadPending = false;
     if (this.deadSnap && this.deadEcho === null) {
       // An unbound dead key after a consumed one was released: close what
       // is left of the old composition and let this one compose.
@@ -1099,6 +1121,8 @@ export class InputPane {
 
   /** compositionstart/update: a consumed dead key's accent must not land. */
   private readonly onComposition = (): void => {
+    // The browser composes this dead key itself; the composition guard handles it.
+    this.deadPending = false;
     if (this.deadSnap) this.cancelComposition();
   };
 
@@ -1522,4 +1546,21 @@ export class InputPane {
     // Older Chrome needs returnValue set.
     e.returnValue = '';
   };
+}
+
+/** Keys that end a Windows dead key without typing (ADR 0026 addendum). */
+const DEAD_ENDERS = new Set(['Enter', 'Tab', 'Escape', 'Backspace']);
+
+/**
+ * The text a key types without a preceding dead key's accent, or null for
+ * a key that types nothing (or a Ctrl/Alt/Meta chord). Space gives a space;
+ * a composed letter loses its marks (é → e).
+ */
+export function deadFreeText(e: KeyboardEvent): string | null {
+  if (e.metaKey) return null;
+  if ((e.ctrlKey || e.altKey) && !e.getModifierState?.('AltGraph')) return null;
+  if (e.code === 'Space') return ' ';
+  if ([...e.key].length !== 1) return null;
+  const base = e.key.normalize('NFD').replace(/\p{M}+/gu, '').normalize('NFC');
+  return base || e.key;
 }
