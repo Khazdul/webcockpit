@@ -119,3 +119,57 @@ What the build settled that the decision left open, and one departure.
   them. An em dash becomes `--`, an ellipsis `...`.
 - **A malformed `allowed-ranges` array** (a bad pair) checks nothing, as
   a string does.
+
+## Addendum 2: look and action row (2026-12-12)
+
+The owner's first look at the build: the editor should have the Colour,
+Border and Background buttons of an ordinary floating pane, and its
+buttons should fit the panes' look instead of reading as TUI text.
+
+- **Look buttons.** The editor and the viewer get the hover buttons of
+  every floating pane (ADR 0095: icons, cycling, the hood rules), from the
+  cockpit's own wiring. A pane shell can name the settings entry its look
+  comes from (`PaneShellOptions.look`, `PaneShell.lookId`, default its own
+  id); a temporary pane that names one gets the look buttons, draws with
+  that entry's colour, glass and border (borderless: the content fills the
+  same outer rectangle), and the buttons write that entry. A temporary
+  pane without one is as before (framed, Plain, glass, no buttons). On the
+  phone there are none, as on every pane there (ADR 0136); the stored look
+  still applies.
+- **Storage: one look per kind**, `remote/edit` for every editor and
+  `remote/view` for every viewer, in `Settings.panes` beside every other
+  pane's look, so it persists and syncs the same way. The panes stay
+  temporary (`remote/~edit-<id>`, `remote/~view-<n>`) and never reach the
+  settings. Per kind rather than one shared look: it matches the per-kind
+  place (temp-places), and the two differ in use (a viewer shows MUME's
+  colours, where a clear or tinted background reads differently than for
+  the text one writes). The entries' `on` means nothing. A shared replay
+  drops them with every script pane entry.
+- **The action row** is a footer strip two cells high under a hairline in
+  the pane's tint (`--pane-border`), the editor above it. The buttons are
+  at the left: Send a pill filled with the theme's accent (`--c-accent`,
+  ink in the terminal background) with its keycap (⌃S, ⌘S on a Mac); the
+  others quiet buttons in the pane's shades (`--pane-shade-*`), an inline
+  SVG icon in `currentColor` and a label, outlined and lit on hover. A
+  button that cannot act (Send over the limit, with characters not
+  allowed, while sending) is muted (`aria-disabled`) with the reason in
+  its tooltip; a click says it in the status too. The status is at the
+  right: a note (MUME's refusal, "Copied", the disconnected line), the
+  not-allowed count as a red pill (the first character in it and in its
+  tooltip), line:column, and the bytes with a slim meter that turns yellow
+  from 90 % of `max-size` and red over it. The Esc question takes the
+  strip: a yellow dot and "The text has changed.", then Send / Discard /
+  Keep editing with their keys (S, D, K) as keycaps. The viewer has the
+  same strip with Close and its line count. Every colour is a theme or
+  pane token, so it follows the theme, the pane colour, glass and clear.
+- **Fit.** Container queries on the strip: crowded (a note or the
+  not-allowed pill) under 900 px, Justify and Quote show icons only and
+  the first bad character goes to the tooltip; under 640 px every
+  secondary button of the editor is an icon; under 520 px (a phone) the
+  keycaps, the meter and the words "bytes" and "not allowed" go too, and a
+  question's buttons show words without icons or keys. On a touch screen
+  (`pointer: coarse`) the strip is at least 44 px and a button 34 px high.
+  Disconnected, Plain quotes and the not-allowed pill are left out
+  (nothing can be sent; the marks stay in the text).
+- Keys and accessible names are unchanged: every button has its label as
+  its name (also when the label is hidden) and its key in the tooltip.

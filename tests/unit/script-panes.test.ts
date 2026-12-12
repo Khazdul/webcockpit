@@ -11,6 +11,7 @@ import { Cockpit } from '../../src/layout/cockpit';
 import { findFloat, findPane, floatPane, movePane, moveToNewTrack, placeScriptPane, setTrackSize, splitPane, togglePatch } from '../../src/layout/model';
 import { type DockPane, type LayoutModel, PANE_COLORS, defaultLayout, dockPanes, isScriptPaneId, isTempPaneId, scriptPaneId, tempPaneId, trackPanes } from '../../src/layout/types';
 import { createPaneContext } from '../../src/panes/context';
+import { PaneShell } from '../../src/panes/pane';
 import { MAX_LINE_CELLS, MAX_ROW_GAUGES, PaneContent, overlay, plain } from '../../src/panes/script-content';
 import { paneTheme, themeFill, themeKey } from '../../src/panes/pane-theme';
 import { applyPaneRecord, encodePaneRecord, recordState } from '../../src/panes/script-record';
@@ -1191,6 +1192,29 @@ describe('ScriptPane and the cockpit surface', () => {
       cockpit.el.querySelector<HTMLElement>(`.wc-pane[data-pane="${id2}"] .wc-pane-close`)!.click();
       flush();
       expect(cockpit.el.querySelector(`.wc-pane[data-pane="${id2}"]`)).toBeNull();
+    });
+
+    it('a temporary pane that names a look has the look buttons; they change that entry, and its border frames it (ADR 0208 addendum 2)', () => {
+      const { cockpit, flush, settings, ctx } = rig();
+      const id = tempPaneId('remote', 'edit-1');
+      const look = scriptPaneId('remote', 'edit');
+      const shell = new PaneShell(ctx, id, { label: 'Mail', look });
+      cockpit.addPane(shell, { rows: 10, cols: 40, onClose: () => {} });
+      cockpit.relayoutNow();
+      const sel = `.wc-pane[data-pane="${id}"] .wc-pane-btn`;
+      expect([...cockpit.el.querySelectorAll<HTMLElement>(sel)].map((b) => b.dataset.look)).toEqual(['color', 'border', 'glass']);
+      cockpit.el.querySelector<HTMLElement>(`${sel}-color`)!.click();
+      cockpit.el.querySelector<HTMLElement>(`${sel}-border`)!.click();
+      flush();
+      cockpit.relayoutNow();
+      expect(paneSettingsOf(settings.get().panes, look)).toMatchObject({ color: 'red', border: false, glass: true });
+      expect(id in settings.get().panes).toBe(false);
+      const box = cockpit.layout!.panes.find((p) => p.id === id)!;
+      expect(box.framed).toBe(false);
+      expect(box.content).toEqual(box.rect);
+      expect(shell.el.style.getPropertyValue('--pane-border')).not.toBe('');
+      cockpit.removePane(id);
+      shell.dispose();
     });
 
     it('opens where `at` says; a rectangle the user gave it is kept per device and used next time', () => {

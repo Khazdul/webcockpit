@@ -99,7 +99,7 @@ test('Esc: unchanged cancels; changed asks (keep, discard); Esc never opens the 
   await expect(editor(page)).toBeFocused();
   await page.keyboard.type('yz');
   await page.keyboard.press('Escape');
-  await expect(status(page)).toContainText('send it, discard it, or keep editing');
+  await expect(status(page)).toContainText('The text has changed.');
   await expect(btn(page, 'Keep editing')).toBeVisible();
   // K keeps: nothing typed, nothing sent.
   await page.keyboard.press('k');
@@ -195,7 +195,7 @@ test('disconnect during an edit: the editor stays, marked; copy and download; no
   await expect(btn(page, 'Copy')).toBeVisible();
   await expect(btn(page, 'Download')).toBeVisible();
   await expect(btn(page, 'Send')).toHaveCount(0);
-  await expect(status(page)).toContainText('disconnected');
+  await expect(status(page)).toContainText('Disconnected: nothing can be sent');
   const download = page.waitForEvent('download');
   await btn(page, 'Download').click();
   expect((await download).suggestedFilename()).toBe('Description.txt');
@@ -214,6 +214,46 @@ test('disconnect during an edit: the editor stays, marked; copy and download; no
   await page.keyboard.press('d');
   await expect(pane(page)).toHaveCount(0);
   expect(game.gmcpSent()).toEqual([]);
+});
+
+test('the editor and the viewer have the look buttons; a changed look comes back with the next editor', async ({ page }) => {
+  const game = await play(page);
+  const look = (p: ReturnType<typeof pane>, what: string) => p.locator(`.wc-pane-btn[data-look="${what}"]`);
+  game.play(gmcp('MUME.Client.Edit', { id: 1, title: 'Note', text: '' }));
+  await expect(pane(page)).toBeVisible();
+  await pane(page).hover();
+  for (const what of ['color', 'border', 'glass']) await expect(look(pane(page), what)).toBeVisible();
+  await expect(look(pane(page), 'color')).toHaveAttribute('title', 'Colour: Plain');
+  await look(pane(page), 'color').click();
+  await expect(look(pane(page), 'color')).toHaveAttribute('title', 'Colour: Red');
+  await look(pane(page), 'border').click();
+  await expect(pane(page)).not.toHaveAttribute('data-framed');
+  await look(pane(page), 'glass').click();
+  await expect(pane(page)).toHaveAttribute('data-clear', '');
+  // The look is kept for every editor; the temporary pane itself stays out of the settings.
+  const panes = await page.evaluate(() => window.__wc!.settings.get().panes as Record<string, unknown>);
+  expect(panes['remote/edit']).toMatchObject({ color: 'red', border: false, glass: false });
+  expect(Object.keys(panes).filter((k) => k.includes('~'))).toEqual([]);
+  await btn(page, 'Cancel').click();
+  await expect(pane(page)).toHaveCount(0);
+
+  game.play(gmcp('MUME.Client.Edit', { id: 2, title: 'Note', text: '' }));
+  await expect(pane(page)).toBeVisible();
+  await expect(pane(page)).not.toHaveAttribute('data-framed');
+  await expect(pane(page)).toHaveAttribute('data-clear', '');
+  await pane(page).hover();
+  await expect(look(pane(page), 'color')).toHaveAttribute('title', 'Colour: Red');
+  await expect(look(pane(page), 'border')).toHaveAttribute('title', 'Border: off');
+
+  // The viewer has a look of its own.
+  game.play(gmcp('MUME.Client.View', { title: 'Board', text: 'Hello' }));
+  await expect(viewer(page)).toBeVisible();
+  await expect(viewer(page)).toHaveAttribute('data-framed', '');
+  await viewer(page).hover();
+  await expect(look(viewer(page), 'color')).toHaveAttribute('title', 'Colour: Plain');
+  await look(viewer(page), 'color').click();
+  await expect(look(viewer(page), 'color')).toHaveAttribute('title', 'Colour: Red');
+  expect(await page.evaluate(() => (window.__wc!.settings.get().panes as Record<string, { color: string }>)['remote/view']?.color)).toBe('red');
 });
 
 test('a replay with Edit and View shows markers only and opens no pane', async ({ page }) => {
