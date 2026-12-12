@@ -1,16 +1,20 @@
 // A CodeMirror buffer under the phone's own keyboard (ADR 0139 §6, round
 // 53h): the profile editor's Editor view (cm.ts) and the script editor
-// (lua-cm.ts). Lives in the lazy editor chunk; the phone chunk never
-// imports it. What the two share is src/core/own-keyboard.ts.
+// (lua-cm.ts) on the pages, and the remote editor in the game layout
+// (src/remote/pane.ts, ADR 0208 addendum 4). Lives in the lazy editor
+// chunk; the phone chunk never imports it. What the two share is
+// src/core/own-keyboard.ts.
 //
-// - `ownKeyboardExtension()` is empty unless our keyboard is the pages'
-//   (`pageKeyboard()`: a phone), so a desktop and a tablet
-//   get nothing of this: no attribute, no plugin.
+// - `ownKeyboardExtension()` is empty unless our keyboard is the phone
+//   layout's (`pageKeyboard()`: a phone or a tablet, ADR 0140), so a
+//   desktop (and a tablet in desktop mode) gets nothing of this: no
+//   attribute, no plugin.
 // - On a phone it marks the content element (`inputmode="none"`,
 //   `virtualkeyboardpolicy="manual"`, `data-okb-kind="editor"`), so the
 //   device's keyboard stays down, and registers the view for that element
-//   (`registerOwnEditor`), which is how the keyboard's mount
-//   (src/phone/keyboard-pages.ts) finds what to type into.
+//   (`registerOwnEditor`), which is how the keyboard's mounts
+//   (src/phone/keyboard-pages.ts on the pages, src/phone/index.ts in the
+//   game layout) find what to type into.
 // - Text (`typeText`) goes the way CodeMirror's own typed text goes: first
 //   the `EditorView.inputHandler` handlers (bracket closing, the profile
 //   editor's `{`), else one transaction with `userEvent: "input.type"` and
@@ -21,7 +25,9 @@
 //   element (`sendOwnKey`), and the frame stack hands it to the frame's key
 //   handler, which runs the buffer's bindings (`handleKey`) exactly as for a
 //   physical key: `closeBlock`, indent, `pairDelete`, completion accept and
-//   dismiss, snippet fields, the search keys.
+//   dismiss, snippet fields, the search keys. In the game layout there is
+//   no frame stack: the event reaches the content element and the buffer's
+//   own keydown handling runs its keymap (the remote editor's).
 // - Selection stays the browser's and CodeMirror's own (touch handles, long
 //   press, paste).
 

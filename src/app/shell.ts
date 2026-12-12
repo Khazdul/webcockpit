@@ -1123,6 +1123,9 @@ export class Shell {
                 focus: () => app.input.input.focus({ preventScroll: true }),
                 blur: () => app.input.input.blur(),
               },
+              // A code editor in a pane (the remote editor, ADR 0208 addendum 4): the keyboard types in it.
+              editorOf: ownEditorOf,
+              sendKey: (target, key, mods) => sendOwnKey(target, key, mods),
               // Automatic login for the session (ADR 0141): all of it is in the phone's chunk.
               autoLogin: { session: app.session, bus: app.bus, userReconnect: REASON_USER_RECONNECT, linkLost: isLinkLoss },
             });

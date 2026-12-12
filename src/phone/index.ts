@@ -99,7 +99,8 @@ import { type PhoneControls, type PhoneKit, phoneKit, setPhoneControls, setPhone
 import { type PhoneCommandLine, OwnKeyboard } from './keyboard';
 import { type OkbLayout, OKB_PAD_Y, OKB_ROW_LEAST, okbBand, okbFromQuery, okbTabletBand, okbHeightPx, okbLayout, okbPortraitSide, okbPortraitWidth, okbRowCount, okbTabletSize } from './keyboard-model';
 import { installKeyboardReadout } from './keyboard-readout';
-import { type TextField, fieldTarget, fieldUsable, isMarked, isOwnableField, isTextField, markField } from './keyboard-fields';
+import { type TextField, editorTarget, fieldTarget, fieldUsable, isMarked, isOwnableField, isTextField, markField, ownEditorAt } from './keyboard-fields';
+import type { OwnEditor, OwnKey } from '../core/own-keyboard';
 import { pulse } from './haptics';
 import type { OkbTarget } from './keyboard-model';
 import type { ScriptPane } from '../panes/script-pane';
@@ -141,6 +142,9 @@ const BOX_LEAST = 180;
 const BOX_SIDES = 24;
 /** After a pointer on the command field: how long a focus of the field is taken for that pointer's (a long press focuses late), ms. */
 const OKB_POINTER_FOCUS_MS = 700;
+
+/** A field of the game layout our keyboard types in: a text field, or a code editor's content element (the remote editor). */
+type GameField = TextField | HTMLElement;
 /** A lens key's side, px (phone.css). */
 const SAT_PX = 40;
 /** The key row's air under what is above it (the lens hidden). */
@@ -271,6 +275,15 @@ export interface PhoneLiveDeps extends PhoneLayerBaseDeps {
    * types in it. That keyboard is the layout's only one.
    */
   ownKeyboard: PhoneCommandLine;
+  /**
+   * A code editor in a pane (the remote editor, ADR 0208 addendum 4) as
+   * the keyboard of our own types in it: the editor whose content element
+   * this is (src/core/own-keyboard.ts `ownEditorOf`; this chunk never
+   * imports CodeMirror), and the marked key events sent to it
+   * (`sendOwnKey`). Absent: no editor is a field of ours.
+   */
+  editorOf?(content: Element): OwnEditor | null;
+  sendKey?(target: Element, key: OwnKey, mods?: { shift?: boolean }): boolean;
   /**
    * Automatic login for the session (ADR 0141; auto-login.ts): the session
    * and the bus it follows. Absent: none (unit tests of the layer).
@@ -439,8 +452,10 @@ class Layer {
   private okbBandLift = 0;
   /** A tablet in landscape with our keyboard up: the command row's height, which holds the hot keys (the box stands above it); else 0. */
   private okbRowCmdH = 0;
-  /** The field it types in, other than the command line (Comm's reply or search, the hot key box, a script pane's); null: the command line. */
-  private okbField: TextField | null = null;
+  /** The field it types in, other than the command line (Comm's reply or search, the hot key box, a script pane's, a code editor's content element); null: the command line. */
+  private okbField: GameField | null = null;
+  /** The keyboard's place and the window when a code editor's caret was last brought above it (`placeOwnKeyboard`). */
+  private okbRevealSig = '';
   private okbFieldTarget: OkbTarget | null = null;
   /** The command line as a target without a history (a password prompt: the arrows are dimmed). */
   private okbLineBare: OkbTarget | null = null;
@@ -864,7 +879,13 @@ class Layer {
    * The fields are the command line (its own target, from the shell) and
    * every text field in a pane or in the hot key box (`ownField`: Comm's
    * reply and search, the box's Label and Command, a script pane's
-   * fields), each through an adapter over its element (keyboard-fields.ts).
+   * fields), each through an adapter over its element (keyboard-fields.ts),
+   * and a code editor in a pane (the remote editor, ADR 0208 addendum 4:
+   * its content element, marked and registered by the editor chunk, found
+   * through `editorOf`): a tap in its text opens the keyboard for it, its
+   * text goes in through the editor, and Enter (a line break), Backspace
+   * and the history arrows (the caret a line up and down) are marked key
+   * events at it (`editorTarget`), which the editor's own bindings take.
    * While the keyboard is open its target follows the focus among them.
    * A focus without a pointer (a physical keyboard's key) opens nothing.
    * A text field that is none of them taking the focus closes ours, so it
@@ -937,7 +958,7 @@ class Layer {
       }
       const f = this.ownField(t);
       if (f) {
-        markField(f);
+        if (isOwnableField(f)) markField(f);
         if (this.okbOpen) this.setOkbField(f);
         else if (anyDown || clock() - anyAt < OKB_POINTER_FOCUS_MS) this.openOwnKeyboard(f);
         return;
@@ -1012,14 +1033,28 @@ class Layer {
 
   /**
    * `el` as a field of the game layout our keyboard types in, or null: a
-   * plain text field in a pane (Comm, a script pane) or in the hot key box.
+   * plain text field in a pane (Comm, a script pane) or in the hot key box,
+   * or a code editor in a pane (the remote editor: its content element,
+   * also for a press on a line of its text).
    * Not the command line (it has its own target), and nothing of the menu's
    * sheet and pages.
    */
-  private ownField(el: Element): TextField | null {
-    if (!this.okb || !isOwnableField(el)) return null;
-    if (!this.deps.cockpit.el.contains(el) || this.deps.cockpit.inputEl.contains(el)) return null;
-    return el.closest('.wc-pane, .wc-ph-rb') ? el : null;
+  private ownField(el: Element): GameField | null {
+    if (!this.okb) return null;
+    // A press in an editor lands on a line of its text: the field is its content element.
+    const f = isOwnableField(el) ? el : (this.editorAt(el)?.content ?? null);
+    if (!f || !this.deps.cockpit.el.contains(f) || this.deps.cockpit.inputEl.contains(f)) return null;
+    return f.closest('.wc-pane, .wc-ph-rb') ? f : null;
+  }
+
+  /** The code editor of ours `el` is or is in (keyboard-fields.ts `ownEditorAt`), or null. */
+  private editorAt(el: Element): ReturnType<typeof ownEditorAt> {
+    return ownEditorAt(el, this.live?.editorOf);
+  }
+
+  /** The field is on screen and can be typed in (an editor: still a registered, editable one). */
+  private fieldOk(f: GameField): boolean {
+    return fieldUsable(f) && (isOwnableField(f) || this.editorAt(f) !== null);
   }
 
   /** Whether a press on `el` is one that gives the keyboard a target of ours (the command field, or a field of `ownField`). */
@@ -1043,14 +1078,24 @@ class Layer {
   }
 
   /** Points the keys at `field` (null: the command line). Comm keeps its rows while one of its fields is typed in. */
-  private setOkbField(field: TextField | null): void {
+  private setOkbField(field: GameField | null): void {
     if (field === this.okbField) return;
     this.okbField = field;
     this.watchOkbField(field);
-    this.okbFieldTarget = field ? fieldTarget(field, this.fieldSubmit(field)) : null;
+    this.okbFieldTarget = field ? this.targetOf(field) : null;
+    this.okbRevealSig = '';
     this.deps.cockpit.setPhoneCommKeep(field !== null && this.deps.cockpit.pane('comm').el.contains(field));
     this.okb?.sync();
     this.okbReadout?.();
+  }
+
+  /** The keys' target for a field of `ownField`: the adapter over a text field, or over a code editor (`editorTarget`). */
+  private targetOf(field: GameField): OkbTarget | null {
+    if (isOwnableField(field)) return fieldTarget(field, this.fieldSubmit(field));
+    const ed = this.editorAt(field);
+    const send = this.live?.sendKey;
+    if (!ed || !send) return null;
+    return editorTarget(field, ed.editor, { send: (k, shift) => void send(field, k, { shift }), lineArrows: true });
   }
 
   /**
@@ -1068,14 +1113,14 @@ class Layer {
    * runs per line or per frame, and nothing at all while the command line
    * is the target.
    */
-  private watchOkbField(field: TextField | null): void {
+  private watchOkbField(field: GameField | null): void {
     this.okbFieldWatch?.disconnect();
     this.okbFieldWatch = null;
     const MO = this.el.ownerDocument.defaultView?.MutationObserver;
     if (!field || !MO) return;
     const mo = new MO(() => this.dropGoneField());
     const top = this.deps.cockpit.el;
-    mo.observe(field, { attributes: true, attributeFilter: ['hidden', 'disabled', 'readonly', 'style', 'class'] });
+    mo.observe(field, { attributes: true, attributeFilter: ['hidden', 'disabled', 'readonly', 'style', 'class', 'contenteditable', 'inputmode'] });
     // (One `observe` per node: a second one on the same node would replace the first's options.)
     for (let el = field.parentElement; el && el !== top; el = el.parentElement) mo.observe(el, { attributes: true, childList: true });
     // A pane taken out of the cockpit whole (a script switched off).
@@ -1090,13 +1135,13 @@ class Layer {
    */
   private dropGoneField(): void {
     const field = this.okbField;
-    if (field === null || fieldUsable(field)) return;
+    if (field === null || this.fieldOk(field)) return;
     this.setOkbField(null);
     if (!this.okbOpen) return;
     // The caret goes with the keys (a key press would bring it there anyway), unless another
     // field of ours has the focus: the keys then follow that one (`onFocus`).
     const active = this.el.ownerDocument.activeElement;
-    if (active && active !== field && this.ownField(active) !== null && fieldUsable(active as TextField)) return;
+    if (active && active !== field && this.ownField(active) !== null && this.fieldOk(active as GameField)) return;
     this.line?.focus();
   }
 
@@ -1145,7 +1190,7 @@ class Layer {
    * above it are placed once the cockpit has laid its rows out
    * (`placeOwnKeyboard`). Open already, only the target changes.
    */
-  private openOwnKeyboard(field: TextField | null = null): void {
+  private openOwnKeyboard(field: GameField | null = null): void {
     const line = this.line;
     if (!line || !this.okb || this.deps.cockpit.phoneGameLayout?.tooSmall) return;
     // A screen too low for it (a split screen, a window made lower): the tap opens nothing. The
@@ -1300,6 +1345,18 @@ class Layer {
       // Comm typed in on a short screen reaches under the columns' place (`overLimit`): they give way.
       this.arrangeOwnKeyboard({ lift, band: false, pad: side.pad, k: side.k && !g.overLimit, kLeftX: null, kRightX: null, ck: null });
     }
+    // A code editor typed in (the remote editor, clamped over the game text): its caret's line is
+    // brought into view in its own scroller when the room changed (the keyboard came up, its
+    // digit row, a rotation). Not at a layout that changed nothing of it: what was scrolled stays.
+    this.revealEditor(`${W}x${H}|${top}|${lift}`);
+  }
+
+  /** Brings the caret of the code editor the keys type in into view, once for each `sig` (the keyboard's place). */
+  private revealEditor(sig: string): void {
+    const f = this.okbField;
+    if (!this.okbOpen || f === null || isOwnableField(f) || sig === this.okbRevealSig) return;
+    this.okbRevealSig = sig;
+    this.editorAt(f)?.editor.reveal();
   }
 
   /**

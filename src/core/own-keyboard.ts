@@ -5,9 +5,13 @@
 // phone.
 //
 // - `pageKeyboard()`: our keyboard is the one on the pages. Decided once
-//   by the shell at start (a phone and a phone-size window);
-//   false on a desktop and a tablet, and in unit tests. The
-//   shared field components mark their fields by it (`ownFieldAttrs`).
+//   by the shell at start (`device().phone`: a phone, and a tablet, which
+//   uses the phone's layout and keyboard, ADR 0140); false on a desktop,
+//   a tablet in desktop mode (`?tablet=desktop`), the browser's "Desktop
+//   site", and in unit tests. Where it is true the game layout's keyboard
+//   is ours too. The shared field components mark their fields by it
+//   (`ownFieldAttrs`), and so does a code editor (the profile and script
+//   editors on the pages, the remote editor in the game layout).
 // - `pageKeyboardUp()`: it stands on a page now (the phone chunk's mount
 //   tells the shell, which sets it). The start page's too-small guard is
 //   off meanwhile, as the cockpit's is under the game layout's keyboard.
@@ -21,15 +25,18 @@
 //   that take Esc ahead of the page (the Timers pane's herb menu, the log
 //   player; the hot key box by the key's target) leave it to the page. A
 //   key is sent only to the field that has the focus. Text never goes
-//   this way, and nothing of this is used in the game layout (ADR 0138
-//   §3).
+//   this way. In the game layout (ADR 0138 §3) no field gets a marked key,
+//   but a code editor in a pane (the remote editor, ADR 0208 addendum 4):
+//   its Enter, Backspace and caret keys reach the editor's own keydown
+//   bindings this way, past the input pane and the macros as above.
 // - When the keyboard opens is the mount's rule (keyboard-pages.ts): with
 //   the tap's click, never before it; this module only says that it is up.
 // - The code editors (ADR 0139 §6, round 53h): a CodeMirror buffer's content
 //   element is registered here by the editor chunk with the little the
 //   keyboard needs of it (`OwnEditor`: typing text, bringing the caret into
-//   view). The phone chunk's mount is handed `ownEditorOf` by the shell, so
-//   it never imports CodeMirror, and the editor chunk never imports the
+//   view). The phone chunk's two mounts (the pages' keyboard, the game
+//   layout's) are handed `ownEditorOf` by the shell, so the phone chunk
+//   never imports CodeMirror, and the editor chunk never imports the
 //   phone.
 
 let pages = false;
@@ -42,7 +49,7 @@ export function setPageKeyboard(on: boolean): void {
   if (!on) setPageKeyboardUp(false);
 }
 
-/** True where the pages' text fields use our keyboard (a phone). */
+/** True where the pages' text fields use our keyboard (a phone or a tablet, ADR 0140). */
 export function pageKeyboard(): boolean {
   return pages;
 }

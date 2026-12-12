@@ -13,8 +13,12 @@
 // - A key never pretends to be a physical key (ADR 0138 §3): it calls the
 //   target's editing interface (`OkbTarget`: the command line, or another
 //   field of the game layout, keyboard-fields.ts). No
-//   keyboard event is made up: macros match on a physical key's code, and
-//   the input pane follows every Enter keydown.
+//   keyboard event is made up for a text field: macros match on a
+//   physical key's code, and the input pane follows every Enter keydown.
+//   A code editor's target (keyboard-fields.ts `editorTarget`: the remote
+//   editor, ADR 0208 addendum 4) sends its Enter, Backspace and caret keys
+//   as marked key events (src/core/own-keyboard.ts), which the macros and
+//   the input pane ignore.
 // - A key acts on the press (pointerdown), as the compass's keys do, and
 //   the press is prevented from becoming a mouse press: the focus stays in
 //   the field, so its caret keeps showing. A press with the field blurred
