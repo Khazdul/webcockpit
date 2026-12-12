@@ -4,7 +4,7 @@
 // service on the first Edit or View.
 //
 //   ┌──────────────── Mail to Gimli ────────────────────── ◐ ▢ ▣ × ┐   the look buttons on hover
-//   │Dear Gimli,                                     ┆             │   79-column guide, no soft wrap
+//   │Dear Gimli,                                                   │   no soft wrap; past column 79 shaded
 //   │…                                                             │
 //   ├╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌┤   a hairline in the pane's tint
 //   │(➤ Send ⌃S) ✕ Cancel ≡ Justify ┃ Quote   3:12 ▬▭ 812/2000     │   the footer strip
@@ -31,8 +31,8 @@
 //   editor (and for a viewer) is kept per device (temp-places.ts) under
 //   one key, so the next one opens there. On the phone it lies over the
 //   game text, clamped to it (see ADR 0208 addendum: no tab strip there).
-// - The editor: plain-text CodeMirror, monospace, no soft wrap, the guide
-//   after column 79, the part of a line past it marked, characters outside
+// - The editor: plain-text CodeMirror, monospace, no soft wrap, no column
+//   guide, the part of a line past column 79 shaded, characters outside
 //   `allowed-ranges` marked with their code point. The status shows
 //   line:column, bytes of `max-size` and the checks; submit is blocked
 //   over the limit or with a character not allowed, and the action row
@@ -248,7 +248,7 @@ function marks(view: EditorView, ranges: AllowedRanges | null): DecorationSet {
     for (;;) {
       const text = line.text;
       const bad = findDisallowed(text, ranges, 500);
-      // Past the guide, by code points (a pair is one column).
+      // Past column 79, by code points (a pair is one column).
       let cut = -1;
       if (text.length > JUSTIFY_COLS) {
         let cols = 0;

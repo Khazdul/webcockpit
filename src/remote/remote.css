@@ -18,16 +18,10 @@
   height: 100%;
 }
 
-/* The 79-column guide: a hairline after the 79th cell, behind the text. */
+/* No column guide (the owner, 2026-12-12: a line at the right looked odd);
+ * the part of a line past column 79 is shaded instead (.wc-re-long). */
 .wc-re-editor .cm-content {
   min-width: calc(var(--cell-w) * 80);
-  background-image: linear-gradient(
-    to right,
-    transparent calc(var(--cell-w) * 79),
-    var(--pane-shade-mid, #555) calc(var(--cell-w) * 79),
-    var(--pane-shade-mid, #555) calc(var(--cell-w) * 79 + 1px),
-    transparent calc(var(--cell-w) * 79 + 1px)
-  );
 }
 
 .wc-re-editor .cm-selectionBackground,

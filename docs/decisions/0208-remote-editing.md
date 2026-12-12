@@ -173,3 +173,10 @@ buttons should fit the panes' look instead of reading as TUI text.
   (nothing can be sent; the marks stay in the text).
 - Keys and accessible names are unchanged: every button has its label as
   its name (also when the label is hidden) and its key in the tooltip.
+
+## Addendum 3: no column guide (2026-12-12)
+
+The owner found the hairline after column 79 odd at the editor's right
+edge. It is removed; a line past column 79 still has its overflow shaded
+(`.wc-re-long`), which shows only when it matters. Justify still fills to
+79. Supersedes §11's "79-column guide".

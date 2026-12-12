@@ -121,7 +121,7 @@ The design is ADR 0208. In short:
 
 - Floating, closable (temporary-pane placement), title from MUME; phone:
   its own tab.
-- Plain-text CodeMirror: monospace, no soft wrap, 79-column guide, long
+- Plain-text CodeMirror: monospace, no soft wrap (no column guide: ADR 0208 addendum 3), long
   lines and characters outside `allowed-ranges` marked.
 - Status row: line/column, bytes of `max-size` (submit blocked over it or
   with characters not allowed), checks.
