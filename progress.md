@@ -7384,3 +7384,12 @@ Newest first.
 - **Release (the owner's word, untested on Windows):** full e2e 2445 passed, 5 failed at five workers; four pass alone, `phone-own-keyboard-editors.spec.ts:218` (script editor, Tab completion) is flaky 2–4 of 6 alone and equally at v0.32.1, so not a regression. `build:site` 36 passed; **0.33.0 released** by tag (f365c53b), deploy green, `test:prod` 36 passed. Stages 104 and 23 and this fix are in it.
 - **Next:** the owner's 5173 dev server needs a restart; the owner tells if dead keys still leak on Windows.
 - **Then:** the flaky test's cause: CodeMirror ignores Tab for 75 ms after the list opens (`interactionDelay`); the test waits 150 ms at both completions (4ef94b41), the file 48 of 48 over three repeats. Test only, no release needed.
+
+### 2026-12-12 — Fix outside the stages: the phone's keyboard in the remote editor
+
+- **The owner's report:** on the phone and the iPad the remote editor got a caret, but our keyboard typed in the command line.
+- **Cause:** the game layout's keyboard took only plain inputs in panes as fields; a CodeMirror buffer never was one. The pages' keyboard already had editor support.
+- **Fix:** the editor target is shared by both mounts (`keyboard-fields.ts`). A tap in the remote editor opens the keyboard for it, and closing the editor gives the keys back to the line. The history arrows move the caret up and down there, and nothing is typed while the Esc question is up (ADR 0208 addendum 4).
+- **Tests:** unit 7026 passed; e2e `phone-remote-edit` (phone, tablet size, retarget) plus all phone own-keyboard specs 148 passed; desktop remote-edit 16 passed. Not tried on a real phone or iPad.
+- **Commits:** 1f2ce368, a664e2e1, 5e709809, 819c619f, 1bd3c95d and this entry. Not released.
+- **Open:** the game keyboard has no Esc/Tab or left/right keys in the editor (Cancel is the footer button).
