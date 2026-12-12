@@ -167,7 +167,8 @@ The design is ADR 0208. In short:
 - [x] F. Tests
 - [x] Merged to `main` (29f31da5); typecheck, unit 7016 passed, e2e 25 passed
 - [x] Owner feedback 1: look buttons (Colour, Border, Background) on the editor and the viewer, one look per kind; the action row redesigned as a footer strip (ADR 0208 addendum 2)
-- [ ] Owner test (live) and release
+- [x] Owner test (live, 2026-12-12): mail and board posts sent and read, disconnect
+- [ ] Release (with the next release; not yet)
 
 ## Test guide
 
@@ -228,4 +229,14 @@ tab) is right.
 
 ## Owner feedback
 
-(none yet)
+2026-12-12, round 1: the editor should have a floating pane's Colour,
+Border and Background buttons, and the bottom buttons should fit the
+theme rather than look like a TUI (built: ADR 0208 addendum 2). The line
+at the right (the 79-column guide) looked odd and had no clear use
+(removed: addendum 3).
+
+2026-12-12, round 2: "It feels and looks good." Tested live: sending and
+reading mail and board posts, and disconnecting. Not tested: the phone,
+two edits at once, the replay markers, the Esc flow in detail; the owner
+comes back if something does not work as expected. Stage closed; it goes
+out with the next release.

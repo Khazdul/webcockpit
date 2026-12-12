@@ -26,7 +26,7 @@
 | 20 | Mudlet import | Done | `docs/stages/20-mudlet-import.md` |
 | 21 | Room notes and map search | Done | `docs/stages/21-map-search.md` |
 | 22 | Map tilesets | Done | `docs/stages/22-tilesets.md` |
-| 23 | Remote editing | Built and merged (2026-12-12), waiting for the owner's live test; not released. ADR 0208 | `docs/stages/23-remote-editing.md` |
+| 23 | Remote editing | Done (2026-12-12), tested live by the owner (mail, board posts, disconnect); merged, not released. ADR 0208 (addenda 1–3) | `docs/stages/23-remote-editing.md` |
 | 24 | Loading indicators | Done | `docs/stages/24-loading.md` |
 | 25 | Polish round | Done | `docs/stages/25-polish.md` |
 | 26 | Community tilesets | Done | `docs/stages/26-community-tilesets.md` |
@@ -7370,3 +7370,6 @@ Newest first.
 - **Commits:** 035f2968, 9ea6754f..d781e684, merge 29f31da5, and this entry.
 - **Next:** the owner's live test (test guide in the stage file); then a release. Nothing pushed, nothing released.
 - **Owner's feedback (same session):** the editor gets a floating pane's Colour/Border/Background buttons (one look per kind, `remote/edit` and `remote/view` in `Settings.panes`), and the TUI buttons become a footer strip in the theme's look (ADR 0208 addendum 2). Merged; unit 7017 passed, e2e remote-edit, phone, pane-buttons, script-panes 51 passed.
+- **Then:** the 79-column guide removed at the owner's word, overflow past column 79 still shaded (ADR 0208 addendum 3, 6443a4f1).
+- **The owner's test:** mail and board posts sent and read, disconnect: good ("feels and looks good"). Phone, two edits at once, replay markers not tested; he comes back if something is off. Stage closed.
+- **Next:** a release when the owner wants one (stages 104 and 23 wait in `main`). Nothing pushed, nothing released.
