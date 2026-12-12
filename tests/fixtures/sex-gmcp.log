@@ -1,0 +1,11 @@
+1790449200000000 GMCP Char.Name {"name":"Lilja","fullname":"Lilja the Gardener"}
+1790449200000000 > change width all 500
+1790449200000000 > change width table terminal
+1790449200000000 Reconnecting.
+1790449200000000 
+1790449200000000 GMCP Char.StatusVars {"fullname":"Lilja the Gardener","level":12,"name":"Lilja","next-level-tp":900,"next-level-xp":45000,"race":"Hobbit","sex":"female","subclass":"Burglar","subrace":"Fallohide"}
+1790449200000000 GMCP Char.Vitals {"hp":80,"maxhp":80,"mp":110,"maxmp":110,"xp":120000,"tp":2100,"mood":"brave","position":"standing","alertness":"normal","spell-effort":"normal","carrying":"peanuts"}
+1790449200000000 A quiet garden path
+1790449200000000 Exits: north, south.
+1790449200000000 
+1790449200000000 *>

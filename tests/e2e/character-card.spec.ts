@@ -2,7 +2,7 @@
 // GMCP demo and a mocked MUME socket: nothing reaches MUME. Uses the
 // dev-only `window.__wc`.
 import { type Page, type WebSocketRoute, expect, test } from '@playwright/test';
-import { GA, XML_PROMPT, answerPulse, answerText, pollNonce, probeNonce, probeText, wire } from '../fixtures/info-poll-answer';
+import { GA, XML_PROMPT, answerPulse, pollNonce, wire } from '../fixtures/info-poll-answer';
 
 const DEMO = '/?fixture=gmcp-demo.log&speed=0';
 const PROMPT = XML_PROMPT + GA;
@@ -234,30 +234,39 @@ test('Stats and Lore from the poll; the tabs keep the focus in the input', async
   expect(await inputFocused(page)).toBe(true);
 });
 
-test("the player's sex: probed with the login poll, hidden, remembered", async ({ page }) => {
+test("the player's sex from GMCP StatusVars (stage 104): set, remembered, and only the login poll is sent", async ({ page }) => {
   const game = await play(page, { fetchInfo: true });
   const disc = card(page).locator('.wc-cc-disc');
   await expect(disc).toHaveAttribute('data-sex', 'male');
-  const polls = (): string[] => game.sent.filter((l) => pollNonce(l) !== null);
-  const probes = (): string[] => game.sent.filter((l) => probeNonce(l) !== null);
-  await expect.poll(() => polls().length, { timeout: 10_000 }).toBe(1);
-  expect(probes()).toHaveLength(1);
-  expect(game.sent).toContain('info');
-  game.play(answerText(pollNonce(polls()[0]!)!) + probeText(probeNonce(probes()[0]!)!, { sex: 'female' }) + PROMPT);
+  game.play(gmcp('Char.StatusVars', { name: 'Rasta', race: 'Orc', subrace: 'Tarkhnarb Orc', sex: 'female' }));
   await expect(disc).toHaveAttribute('data-sex', 'female');
   await expect(disc).toHaveAttribute('data-art', 'drawn');
-  await expect(page.locator('.wc-output')).not.toContainText('You are a female');
-  await expect(page.locator('.wc-output')).not.toContainText('WC');
   expect(await page.evaluate(() => localStorage.getItem('wc.charSex.v1'))).toBe('{"rasta":"female"}');
+  await expect.poll(() => game.sent.filter((l) => pollNonce(l) !== null).length, { timeout: 10_000 }).toBe(1);
+  expect(game.sent.filter((l) => /^info\b/.test(l))).toHaveLength(1);
 });
 
-test('a remembered sex shows at once, and no probe is sent', async ({ page }) => {
+test('a remembered sex shows at once; no plain info is sent', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('wc.charSex.v1', '{"rasta":"female"}'));
   const game = await play(page, { fetchInfo: true });
   await expect(card(page).locator('.wc-cc-disc')).toHaveAttribute('data-sex', 'female');
   await expect.poll(() => game.sent.filter((l) => pollNonce(l) !== null).length, { timeout: 10_000 }).toBe(1);
-  expect(game.sent.filter((l) => probeNonce(l) !== null)).toEqual([]);
   expect(game.sent).not.toContain('info');
+});
+
+test("a replayed log's StatusVars sex: the card shows it with nothing remembered, and the replay stores none", async ({ page }) => {
+  await page.goto('/?fixture=sex-gmcp.log&speed=0');
+  await expect(page.locator('.wc-rows .wc-row').filter({ hasText: '[SYSTEM] Replay finished.' })).toHaveCount(1);
+  await expect(card(page).locator('.wc-cc-name')).toHaveText('Lilja');
+  await expect(card(page).locator('.wc-cc-disc')).toHaveAttribute('data-sex', 'female');
+  expect(await page.evaluate(() => localStorage.getItem('wc.charSex.v1'))).toBeNull();
+});
+
+test("GMCP's sex wins over a different remembered one", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('wc.charSex.v1', '{"lilja":"male"}'));
+  await page.goto('/?fixture=sex-gmcp.log&speed=0');
+  await expect(page.locator('.wc-rows .wc-row').filter({ hasText: '[SYSTEM] Replay finished.' })).toHaveCount(1);
+  await expect(card(page).locator('.wc-cc-disc')).toHaveAttribute('data-sex', 'female');
 });
 
 test("a plain info the player types tells the sex", async ({ page }) => {
