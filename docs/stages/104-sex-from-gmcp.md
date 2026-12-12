@@ -1,0 +1,57 @@
+# Stage 104: The character's sex from GMCP
+
+Status: In progress (2026-12-12). Not to be released yet: the owner plans
+more sessions of other changes before the next release.
+
+## Why (the owner, 2026-12-12)
+
+MUME's change log: "Added sex as a field to GMCP Char.StatusVars to better
+enable portraits." The owner's runlog of 2026-12-12 (Rasta) shows it at
+login, right after Char.Name:
+
+    Char.StatusVars {"fullname":"Rasta Fari","level":74,"name":"Rasta",…,"race":"Orc","sex":"male",…,"subrace":"Tarkhnarb Orc"}
+
+Until now GMCP had no sex, so stage 77 part E2 (ADR 0166 addendum 13)
+probed for it with three hidden `info`s at login, remembered it per name
+and read a typed `info`. The owner: handle it from GMCP now, and remove
+the probe (2026-12-12).
+
+## Plan
+
+1. **GMCP is the source.** A `sex` in Char.StatusVars (`male`/`female`,
+   case ignored; anything else is no sex) sets `game.sex` at once. It
+   wins over the memory, the typed `info` line and the character record's
+   seed; while GMCP has given the current character's sex, the line and
+   the seed change nothing. It is remembered per name as before (not in a
+   replay), so an old log or a server without the field still finds it.
+2. **The probe goes.** `sexProbeCommand`, the filter's `'sex'` kind,
+   `foundSex`, the poll's probe bookkeeping, `PROBE_MIN_ROWS`,
+   `needSex`/`sexFailed`/`sexProbeFailed` and the memory's `unknown`
+   state (an old stored `unknown` is read as nothing). The login poll
+   (`info <format>`, with %B, %b, %P) is unchanged.
+3. **Kept as fallback:** the per-name memory, the typed `info` line, the
+   character record's seed. They matter only for old runlogs and a
+   server without the field.
+4. **ADR 0207**, and an addendum to ADR 0166 pointing to it (addendum 13
+   points 68, 69, 74 superseded). Comments in `sex.ts`, `state.ts`,
+   `info-poll.ts`, `info-filter.ts`, `portrait.ts` brought up to date.
+5. **Tests:** unit tests for the GMCP path (sets, overrides memory and
+   line, replay not remembered, other values ignored, a new Char.Name);
+   the probe's tests removed; an e2e that replays a short log with the
+   StatusVars `sex` field and sees `data-sex="female"` on the card.
+
+## Tasks
+
+- [ ] GMCP `sex` → `game.sex`, winning over the fallbacks
+- [ ] The probe removed from poll, filter, state and App
+- [ ] Unit and e2e tests
+- [ ] ADR 0207, ADR 0166 addendum, comments
+- [ ] Typecheck, unit, the touched e2e; merge to `main` (no release)
+
+## Test guide (for the owner)
+
+Not yet written.
+
+## Owner feedback
+
+None yet.
