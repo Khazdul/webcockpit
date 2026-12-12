@@ -44,6 +44,17 @@
 //   quotes the selected lines (or all). The pane owns its keys
 //   (`data-wc-own-keys`): Esc never opens the menu from here, no macro
 //   runs, and a click inside does not give the keys back to the game.
+//   While the Esc question is up no text is typed (`EditorView.inputHandler`:
+//   the phone keyboard's letters, which come as text, not as keys).
+// - On a phone or a tablet (ADR 0208 addendum 4) the phone layout's own
+//   keyboard types in the editor (`ownKeyboardExtension`: the content
+//   element asks the device for no keyboard and is registered; the game
+//   layout's mount, src/phone/index.ts, takes it as a field of a pane): a
+//   tap in the text opens it, the keys follow the focus between the
+//   editor and the command line, Enter is a line break, the history arrows
+//   move the caret a line up and down, and when the editor closes the keys
+//   go back to the line. Esc and Tab have no key there: Cancel is the
+//   footer's button.
 // - Disconnected (the service's `setState('disconnected')`): the title says
 //   so, Send becomes Copy and Download; closing a changed text asks first.
 // - The viewer: the text with its ANSI colours (the output pane's rows),
@@ -352,6 +363,9 @@ class EditPane implements EditView {
             ...historyKeymap,
           ]),
           EditorView.domEventHandlers({ keydown: (e) => this.askKey(e) }),
+          // While the question is up no text is typed (a physical key is the question's, `askKey`):
+          // the phone's own keyboard types through this path, not through keydown.
+          EditorView.inputHandler.of(() => this.ask !== null),
           marksPlugin(req.ranges),
           EditorView.contentAttributes.of({
             spellcheck: 'true',
