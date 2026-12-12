@@ -166,3 +166,33 @@ test('an editor that opens with the keyboard up takes the keys; Cancel gives the
   await expect(line(page)).toHaveValue('ac');
   expect(errors).toEqual([]);
 });
+
+test('a tap on the command line and back in the editor moves the keys between them', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  const { server } = await liveEditor(page, '&phone=1');
+  server().send(gmcp('MUME.Client.Edit', { id: 7, title: 'Mail', text: '' }));
+  await expect(pane(page)).toBeVisible();
+  const tapEditor = async () => {
+    const l = (await pane(page).locator('.cm-line').first().boundingBox())!;
+    await page.touchscreen.tap(l.x + 12, l.y + l.height / 2);
+  };
+  await tapEditor();
+  await expect(okb(page)).toBeVisible();
+  await okey(page, 'a').tap();
+  await expect.poll(() => docText(page)).toBe('a');
+  // To the command line, with the keyboard up.
+  await line(page).tap();
+  await expect(line(page)).toBeFocused();
+  await okey(page, 'b').tap();
+  await expect(line(page)).toHaveValue('b');
+  await expect.poll(() => docText(page)).toBe('a');
+  // And back to the editor.
+  await tapEditor();
+  await expect.poll(() => content(page).evaluate((el) => el === document.activeElement)).toBe(true);
+  await okey(page, 'c').tap();
+  await expect.poll(() => docText(page)).toBe('ac');
+  await expect(line(page)).toHaveValue('b');
+  await expect(okb(page)).toBeVisible();
+  expect(errors).toEqual([]);
+});
