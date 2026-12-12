@@ -441,9 +441,6 @@ export class App {
           apply: (answer, mark) => this.game.applyPoll(answer, mark),
           mark: () => this.game.char.vitalsMark(),
           affectCount: () => this.game.timers.affectCount(),
-          needSex: () => this.game.sexNeeded(),
-          applySex: (sex) => this.game.applySex(sex),
-          sexFailed: () => this.game.sexProbeFailed(),
           windowSize: () => this.session.windowSize,
         }));
     this.statusImpl = new AppStatus(bus);

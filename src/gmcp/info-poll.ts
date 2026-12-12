@@ -44,16 +44,10 @@
 // A command sent into the pager or the line editor is read by them: when in
 // doubt, no poll.
 //
-// The sex probe (stage 77 part E2): when the login poll goes and the
-// character's sex is not known (`needSex`), the probe's three `info`s go in
-// the same write, so that MUME answers all four in one pulse. At most one
-// probe per character and connection, whatever its outcome. A failed probe
-// counts toward MAX_FAILURES like a failed poll: it is the same risk, held
-// game text put back late. It is also reported (`sexFailed`) and remembered
-// for the name, so a character whose `info` MUME pages shows that text once
-// and is never probed again. Only in a window of `PROBE_MIN_ROWS` or more,
-// and a poll only when its answer fits (`answerFits`), as MUME's pager
-// follows the window's height.
+// A poll is sent only when its answer fits the window MUME is told
+// (`answerFits`), as MUME's pager follows the window's height. (Stage 77
+// part E2's sex probe, three hidden `info`s beside the login poll, is gone:
+// GMCP Char.StatusVars sends the sex now, stage 104, ADR 0207.)
 //
 // Entering the game also arms the filter for the `Ok.` answers to
 // Session's width commands (PLAYING_COMMANDS), whether the poll is enabled
@@ -68,8 +62,7 @@ import { PLAYING_COMMANDS } from '../net/session';
 import type { Scheduler } from '../script/engine/timers';
 import type { EffectEvent } from '../timers/tracker';
 import type { PollAnswer } from './info-answer';
-import { InfoFilter, MAX_KNOWN, infoCommand, isGamePrompt, sexProbeCommand } from './info-filter';
-import type { Sex } from './sex';
+import { InfoFilter, MAX_KNOWN, infoCommand, isGamePrompt } from './info-filter';
 
 /** Opening a view polls when the data is older. */
 export const FRESH_MS = 30_000;
@@ -131,15 +124,10 @@ export const MAX_FAILURES = 2;
  * pager takes the next command as its input and stays open (a phone in
  * landscape, stage 77 E2, the owner's test). A phone and a tablet now
  * report at least 40 rows (`PHONE_MIN_NAWS_ROWS`), but a small desktop
- * window may be short:
+ * window may be short: a poll goes only when its answer, about
+ * `ANSWER_CHARS` wrapped at the width, fits with room to spare; an
+ * unknown size: allowed.
  *
- * - the probe only in a window this tall (a plain `info` is about 20
- *   lines); an unknown size: no probe;
- * - a poll only when its answer, about `ANSWER_CHARS` wrapped at the
- *   width, fits with room to spare; an unknown size: allowed.
- */
-export const PROBE_MIN_ROWS = 30;
-/**
  * More than the fields' length: the sample is about 420 characters, the
  * vitals add about 40 (stage 77 H9).
  */
@@ -206,12 +194,6 @@ export interface InfoPollOptions {
   mark?(): number;
   /** The affects known to be on (the last answer's, or the trackers'): rows the answer takes. None: 0. */
   affectCount?(): number;
-  /** The character is named and its sex is not known: the login poll brings the probe. None: never. */
-  needSex?(): boolean;
-  /** The probe's answer. */
-  applySex?(sex: Sex): void;
-  /** The probe failed: not to be sent again for this character. */
-  sexFailed?(): void;
   /** The window size MUME is told (NAWS), or null before any. None: unknown. */
   windowSize?(): { cols: number; rows: number } | null;
   /** Six random lower-case letters and digits (tests). */
@@ -243,10 +225,6 @@ export class InfoPoll {
   /** Each poll's `mark` when it was sent. */
   private marks = new Map<string, number>();
   private failureCount = 0;
-  /** The characters probed for their sex on this connection. */
-  private probed = new Set<string>();
-  /** The probes sent and not answered. */
-  private probes = new Set<string>();
   private pressedAt = Number.NEGATIVE_INFINITY;
 
   /** A socket frame is being read. */
@@ -276,10 +254,6 @@ export class InfoPoll {
       line: (l) => bus.emit('text.line', l),
       partial: (l) => bus.emit('text.partial', l),
       found: (nonce, answer) => this.found(nonce, answer),
-      foundSex: (nonce, sex) => {
-        this.probes.delete(nonce);
-        if (this.own.delete(nonce)) this.o.applySex?.(sex);
-      },
       failed: (nonce) => this.failed(nonce),
       scheduler: o.scheduler,
     });
@@ -440,8 +414,6 @@ export class InfoPoll {
     this.sentPollAt = this.outstanding = this.lineAtSend = this.eventAt = this.mood = this.position = null;
     this.own.clear();
     this.marks.clear();
-    this.probed.clear();
-    this.probes.clear();
     this.failureCount = 0;
     this.commandAt = Number.NEGATIVE_INFINITY;
     this.burst = false;
@@ -491,8 +463,7 @@ export class InfoPoll {
   private failed(nonce: string): void {
     if (this.outstanding === nonce) this.outstanding = null;
     this.marks.delete(nonce);
-    const own = this.own.delete(nonce);
-    if (this.probes.delete(nonce) && own) this.o.sexFailed?.();
+    this.own.delete(nonce);
     if (++this.failureCount >= MAX_FAILURES) this.clearTimer();
   }
 
@@ -557,21 +528,9 @@ export class InfoPoll {
 
   private send(now: number): boolean {
     const nonce = this.o.nonce?.() ?? randomNonce();
-    const rows = this.o.windowSize?.()?.rows ?? null;
-    const tall = rows !== null && rows >= PROBE_MIN_ROWS;
-    const probe = tall && this.loginDue && this.character !== null && !this.probed.has(this.character) && this.o.needSex?.() === true;
-    const probeNonce = probe ? (this.o.nonce?.() ?? randomNonce()) : null;
     // The login poll asks %B, %b and %P too (stage 84, ADR 0180 addendum).
-    const command = infoCommand(nonce, this.loginDue);
-    const text = probeNonce === null ? command : `${command}\r\n${sexProbeCommand(probeNonce)}`;
-    if (!this.o.send(text)) return false;
+    if (!this.o.send(infoCommand(nonce, this.loginDue))) return false;
     this.filter.expect(nonce);
-    if (probeNonce !== null) {
-      this.probed.add(this.character!);
-      this.filter.expect(probeNonce, 'sex');
-      this.own.add(probeNonce);
-      this.probes.add(probeNonce);
-    }
     this.own.add(nonce);
     const mark = this.o.mark?.();
     if (mark !== undefined) {

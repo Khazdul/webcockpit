@@ -1,8 +1,8 @@
 // Gittan's real `info` for film 3 (stage 91, owner round 1, items 8 and 13):
-// the mocked MUME answers the client's hidden `info` poll (and its sex
-// probe) as MUME would, with Gittan's values from the owner's runs of
-// 2026-11-29 (`info`, `stat`, `info %b`, `info %B`; the files stay in
-// ~/Downloads, only these values are kept here). So the Character card
+// the mocked MUME answers the client's hidden `info` poll as MUME would,
+// with Gittan's values from the owner's runs of 2026-11-29 (`info`,
+// `stat`, `info %b`, `info %B`; the files stay in ~/Downloads, only these
+// values are kept here). So the Character card
 // shows her OB, DB, PB and armour, and the Characters page her stats, age,
 // purse and the rest, from the client's own parsing (src/gmcp/info-answer.ts).
 //

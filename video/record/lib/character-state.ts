@@ -12,7 +12,8 @@
 //     (only its balloon flies); the hobbit passenger follows Gittan's race;
 //   - (`shiftedRun`, `enterMasonRoad`'s `chain`: an earlier run restored as
 //     the ratings' chain, round 2's; unused since draft 5);
-//   - Gittan's sex remembered (`wc.charSex.v1`), so no probe goes at login;
+//   - Gittan's sex remembered (`wc.charSex.v1`), so the card shows her at
+//     once (stage 77's sex probe is gone since stage 104, ADR 0207);
 //   - MUME's socket mocked (nothing reaches mume.org). The mock answers the
 //     client's hidden info poll (ADR 0166: `info WC<nonce>[…]WC<nonce>`)
 //     with Gittan's values as they stand at the take's moment of the run
@@ -26,7 +27,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import type { Page, WebSocketRoute } from '@playwright/test';
 import { GMCP, IAC, WILL, gmcpBytes, sleep, startMenu } from '../../../scripts/lib/mume-feed.ts';
-import { answerText, pollNonce, probeNonce } from '../../../tests/fixtures/info-poll-answer.ts';
+import { answerText, pollNonce } from '../../../tests/fixtures/info-poll-answer.ts';
 import { type PollState, pollFields } from '../../feeds/character.ts';
 import { freshStart } from './film-state.ts';
 
@@ -97,7 +98,6 @@ export class Mume {
       }
       if (raw[0] === IAC) return;
       const text = raw.toString('utf8');
-      if (probeNonce(text)) throw new Error('the client sent the sex probe: Gittan should be known');
       const nonce = pollNonce(text);
       if (nonce) {
         this.polls.push({ at: Date.now(), nonce });

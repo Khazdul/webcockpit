@@ -93,7 +93,7 @@ export function pollNonce(sent: string): string | null {
   return [...sent.matchAll(/(?:^|\n|[^\x20-\x7e])info WC([a-z0-9]{6})\[/g)].pop()?.[1] ?? null;
 }
 
-// ------------------------------------------------------------ the sex probe
+// ------------------------------------------------------------ a plain info
 
 /** A plain `info` (Rasta's, 2026-09-25, with colour), for `sex`. The blank line inside is MUME's. */
 export function plainInfoLines(sex: 'male' | 'female' = 'male', race = 'Tarkhnarb Orc'): string[] {
@@ -123,18 +123,4 @@ export function plainInfoLines(sex: 'male' | 'female' = 'male', race = 'Tarkhnar
     '- tiredness',
     '- strength',
   ];
-}
-
-/**
- * The probe's three answers, each queued (a blank line before and after),
- * as they follow another answer in the same pulse. No prompt.
- */
-export function probeText(nonce: string, o: { sex?: 'male' | 'female'; body?: readonly string[] } = {}): string {
-  const body = o.body ?? plainInfoLines(o.sex);
-  return [`\r\nWC${nonce}{\r\n\r\n`, `\r\n${body.join('\r\n')}\r\n\r\n`, `\r\n}WC${nonce}\r\n\r\n`].join('');
-}
-
-/** The nonce in a sent sex probe, or null. */
-export function probeNonce(sent: string): string | null {
-  return [...sent.matchAll(/(?:^|\n|[^\x20-\x7e])info WC([a-z0-9]{6})\{/g)].pop()?.[1] ?? null;
 }

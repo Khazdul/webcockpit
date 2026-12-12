@@ -394,18 +394,28 @@ describe('the write moments (spec §2, an injected clock)', () => {
     await replay.advance(0);
     expect(replay.store.writes).toBe(0);
   });
-  it("the sex bridge: the record's sex seeds the game's, and a probe's answer is written", async () => {
+  it("the sex bridge: the record's sex seeds the game's, and the game's sex is written", async () => {
     const r = rig();
     r.store.rows.set('rasta', withSnapshot(null, 'Rasta', snap({ sex: 'male' })));
     r.enter();
     await r.advance(0);
     expect(r.game.sex).toBe('male');
-    expect(r.game.sexNeeded()).toBe(false);
     const g = rig();
     g.enter();
     g.game.applySex('female');
     g.poll(loginAnswer());
     await g.advance(WRITE_GAP_MS);
     expect(g.store.rows.get('rasta')!.snap.sex).toBe('female');
+  });
+  it("GMCP's sex wins over the record's seed, and is written (stage 104)", async () => {
+    const r = rig();
+    r.store.rows.set('rasta', withSnapshot(null, 'Rasta', snap({ sex: 'female' })));
+    r.enter();
+    r.bus.emit('gmcp', { pkg: 'Char.StatusVars', data: { sex: 'male' } });
+    await r.advance(0);
+    expect(r.game.sex).toBe('male');
+    r.poll(loginAnswer());
+    await r.advance(WRITE_GAP_MS);
+    expect(r.store.rows.get('rasta')!.snap.sex).toBe('male');
   });
 });

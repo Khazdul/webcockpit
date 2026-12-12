@@ -11,7 +11,6 @@ import {
   type InfoPollEvents,
   MAX_FAILURES,
   MIN_GAP_MS,
-  PROBE_MIN_ROWS,
   REPEAT_SETTLE_MS,
   SETTLE_MS,
   UNANSWERED_MS,
@@ -19,11 +18,12 @@ import {
   answerFits,
   isEquipmentLine,
 } from '../../src/gmcp/info-poll';
+import { infoCommand } from '../../src/gmcp/info-filter';
 import { GameState } from '../../src/gmcp/state';
 import { Session } from '../../src/net/session';
 import { FakeScheduler } from '../../src/script/engine/timers';
 import { LineAssembler } from '../../src/text/assembler';
-import { ANSWER_FIELDS, FIGHT_VITALS, GA, XML_PROMPT, answerPulse, answerText, pollNonce, probeNonce, probeText, wire } from '../fixtures/info-poll-answer';
+import { ANSWER_FIELDS, FIGHT_VITALS, GA, XML_PROMPT, answerPulse, answerText, pollNonce, wire } from '../fixtures/info-poll-answer';
 import { FakeSocket, sb, utf8 } from './net-helpers';
 
 const PROMPT = XML_PROMPT + GA;
@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 function setup(
-  o: { enabled?: boolean; sex?: boolean; storage?: Storage | null; rows?: number | null; every?: number | null; events?: Partial<InfoPollEvents>; cast?: () => number | null } = {},
+  o: { enabled?: boolean; storage?: Storage | null; rows?: number | null; every?: number | null; events?: Partial<InfoPollEvents>; cast?: () => number | null } = {},
 ) {
   const sched = new FakeScheduler();
   const now = (): number => T0 + sched.now();
@@ -51,7 +51,7 @@ function setup(
   let enabled = o.enabled ?? true;
   let n = 0;
   let sock = new FakeSocket();
-  // The window MUME is told (a desktop's by default): the probe needs PROBE_MIN_ROWS.
+  // The window MUME is told (a desktop's by default).
   let size: { cols: number; rows: number } | null = o.rows === null ? null : { cols: 110, rows: o.rows ?? 49 };
   const poll: InfoPoll = new InfoPoll({
     bus,
@@ -70,7 +70,6 @@ function setup(
     apply: (a, mark) => game.applyPoll(a, mark),
     mark: () => game.char.vitalsMark(),
     affectCount: () => game.timers.affectCount(),
-    ...(o.sex ? { needSex: () => game.sexNeeded(), applySex: (x: 'male' | 'female') => game.applySex(x), sexFailed: () => game.sexProbeFailed() } : {}),
     windowSize: () => size,
     nonce: () => `poll${String(n++).padStart(2, '0')}`,
   });
@@ -115,13 +114,6 @@ function setup(
     return [...pollsOf.polls];
   };
   const nonce = (): string => pollNonce(polls().at(-1)!)!;
-  /** The sent sex probes' nonces. */
-  const probes = (): string[] =>
-    new TextDecoder('latin1')
-      .decode(Uint8Array.from(sock.sentBytes()))
-      .split('\r\n')
-      .map((l) => probeNonce(l))
-      .filter((n): n is string => n !== null);
   /** The sent bytes as written, one string per write. */
   const writes = (): string[] => sock.sent.map((w) => new TextDecoder('latin1').decode(w));
   const connect = (): void => {
@@ -160,7 +152,7 @@ function setup(
   const resize = (to: { cols: number; rows: number } | null): void => {
     size = to;
   };
-  return { resize, bus, game, poll, session, sched, shown, cmds, frame, polls, probes, writes, nonce, connect, login, ready, answer, wait, active, turn, idleTimers, sock: () => sock };
+  return { resize, bus, game, poll, session, sched, shown, cmds, frame, polls, writes, nonce, connect, login, ready, answer, wait, active, turn, idleTimers, sock: () => sock };
 }
 
 describe('InfoPoll: the login poll', () => {
@@ -737,91 +729,28 @@ describe('Session.sendHidden', () => {
   });
 });
 
-describe('InfoPoll: the sex probe (stage 77 part E2)', () => {
-  class MemStorage {
-    readonly m = new Map<string, string>();
-    getItem(k: string): string | null {
-      return this.m.get(k) ?? null;
-    }
-    setItem(k: string, v: string): void {
-      this.m.set(k, v);
-    }
-  }
-
-  it('goes with the login poll, in the same write, when the sex is not known', () => {
-    const t = setup({ sex: true });
-    t.login();
-    t.wait(SETTLE_MS);
-    expect(t.polls()).toHaveLength(1);
-    expect(t.probes()).toHaveLength(1);
-    const both = t.writes().filter((w) => pollNonce(w) !== null);
-    expect(both).toHaveLength(1);
-    expect(probeNonce(both[0]!)).toBe(t.probes()[0]);
-    expect(both[0]).toMatch(/\]WCpoll00\r\ninfo WCpoll01\{\r\ninfo\r\ninfo \}WCpoll01\r\n$/);
-  });
-
-  it('the answer in one pulse: all hidden, the sex applied and remembered', () => {
-    const storage = new MemStorage();
-    const t = setup({ sex: true, storage: storage as unknown as Storage });
-    t.login();
-    t.wait(SETTLE_MS);
-    t.frame(answerText(t.nonce()) + probeText(t.probes()[0]!, { sex: 'female' }) + PROMPT);
-    expect(t.shown).toEqual(['o>']);
-    expect(t.game.sex).toBe('female');
-    expect(t.game.info.answer?.wimpy).toBe(120);
-    expect(t.poll.failures).toBe(0);
-    expect(JSON.parse(storage.getItem('wc.charSex.v1')!)).toEqual({ rasta: 'female' });
-  });
-
-  it('not when the sex is remembered', () => {
-    const storage = new MemStorage();
-    storage.setItem('wc.charSex.v1', JSON.stringify({ rasta: 'male' }));
-    const t = setup({ sex: true, storage: storage as unknown as Storage });
-    t.login();
-    t.wait(SETTLE_MS);
-    expect(t.polls()).toHaveLength(1);
-    expect(t.probes()).toEqual([]);
-    expect(t.game.sex).toBe('male');
-  });
-
-  it('not without needSex, and never with a repeated poll', () => {
+describe('InfoPoll: the login poll alone, the sex from GMCP (stage 104)', () => {
+  it('the login poll is one write of one info command, with the sex not known: no probe', () => {
     const t = setup();
     t.login();
     t.wait(SETTLE_MS);
-    expect(t.probes()).toEqual([]);
-    const u = setup({ sex: true });
-    u.login();
-    u.poll.open();
-    u.wait(SETTLE_MS);
-    u.answer(); // the fields only: the probe is never answered
-    u.active(EVERY_MS + REPEAT_SETTLE_MS);
-    expect(u.polls()).toHaveLength(2);
-    expect(u.probes()).toHaveLength(1);
+    expect(t.game.sex).toBeNull();
+    const sent = t.writes().filter((w) => pollNonce(w) !== null);
+    expect(sent).toEqual([`${infoCommand('poll00', true)}\r\n`]);
+    expect(t.writes().join('').split('\r\n').filter((l) => /^info\b/.test(l))).toEqual([infoCommand('poll00', true)]);
   });
 
-  it('once per connection and character, failed or not; a failure counts', () => {
-    const t = setup({ sex: true });
-    t.login();
+  it("StatusVars' sex sets the card's sex at login; the poll is unchanged", () => {
+    const t = setup();
+    t.connect();
+    t.frame(gmcp('Char.Name', { name: 'Gittan' }), gmcp('Char.StatusVars', { name: 'Gittan', race: 'Hobbit', subrace: 'Fallohide', sex: 'female' }));
+    t.frame(gmcp('Char.Vitals', { hp: 100, maxhp: 200 }), PROMPT);
+    expect(t.game.sex).toBe('female');
     t.wait(SETTLE_MS);
-    t.frame(answerText(t.nonce()) + probeText(t.probes()[0]!, { body: ['Huh?!'] }) + PROMPT);
-    expect(t.poll.failures).toBe(1);
-    expect(t.game.sex).toBeNull();
-    expect(t.shown).toContain('Huh?!');
-    // Another character on the same connection: probed once.
-    t.frame(gmcp('Char.Name', { name: 'Gibur' }), gmcp('Char.Vitals', { hp: 5 }), PROMPT);
-    t.wait(MIN_GAP_MS);
-    expect(t.polls()).toHaveLength(2);
-    expect(t.probes()).toHaveLength(2);
-    // Back to the first: not again on this connection.
-    t.frame(gmcp('Char.Name', { name: 'Rasta' }), gmcp('Char.Vitals', { hp: 5 }), PROMPT);
-    t.wait(MIN_GAP_MS);
-    expect(t.polls()).toHaveLength(3);
-    expect(t.probes()).toHaveLength(2);
-    // A new connection may try again.
-    t.session.disconnect();
-    t.login();
-    t.wait(SETTLE_MS);
-    expect(t.probes()).toHaveLength(1);
+    expect(t.polls()).toHaveLength(1);
+    t.answer();
+    expect(t.shown).toEqual(['o>']);
+    expect(t.game.sex).toBe('female');
   });
 
   it("a poll only when its answer fits the window: MUME's pager would take what follows", () => {
@@ -833,7 +762,7 @@ describe('InfoPoll: the sex probe (stage 77 part E2)', () => {
     // Each affect known to be on takes a row (stage 77 H9).
     expect(answerFits({ cols: 80, rows: 17 }, 1)).toBe(false);
     expect(answerFits({ cols: 80, rows: 22 }, 5)).toBe(true);
-    const t = setup({ sex: true, rows: 8 });
+    const t = setup({ rows: 8 });
     t.resize({ cols: 80, rows: 8 });
     t.login();
     t.wait(SETTLE_MS);
@@ -844,61 +773,6 @@ describe('InfoPoll: the sex probe (stage 77 part E2)', () => {
     expect(t.polls()).toHaveLength(1);
   });
 
-  it(`only in a window of ${PROBE_MIN_ROWS} rows or more: MUME pages a plain info at the window's height`, () => {
-    for (const rows of [null, 17, PROBE_MIN_ROWS - 1]) {
-      const t = setup({ sex: true, rows });
-      t.login();
-      t.wait(SETTLE_MS);
-      expect(t.polls()).toHaveLength(1);
-      expect(t.probes()).toEqual([]);
-    }
-    const t = setup({ sex: true, rows: 12 });
-    t.resize({ cols: 80, rows: PROBE_MIN_ROWS });
-    t.login();
-    t.wait(SETTLE_MS);
-    expect(t.probes()).toHaveLength(1);
-  });
-
-  it('a failed probe is remembered for the name: never sent again, a typed info still sets the sex', () => {
-    const storage = new MemStorage();
-    const t = setup({ sex: true, storage: storage as unknown as Storage });
-    t.login();
-    t.wait(SETTLE_MS);
-    // As MUME's pager would: a prompt inside the probe's answer.
-    t.frame(answerText(t.nonce()) + probeText(t.probes()[0]!, { body: ['You are a female Fallohide.', '*** Return: continue ***' + GA] }));
-    expect(t.game.sex).toBeNull();
-    expect(JSON.parse(storage.getItem('wc.charSex.v1')!)).toEqual({ rasta: 'unknown' });
-    t.session.disconnect();
-    t.login();
-    t.wait(SETTLE_MS);
-    expect(t.polls()).toHaveLength(1);
-    expect(t.probes()).toEqual([]);
-    expect(t.game.sexNeeded()).toBe(false);
-  });
-
-  it('a probe left unanswered at a disconnect is not remembered as failed', () => {
-    const storage = new MemStorage();
-    const t = setup({ sex: true, storage: storage as unknown as Storage });
-    t.login();
-    t.wait(SETTLE_MS);
-    expect(t.probes()).toHaveLength(1);
-    t.session.disconnect();
-    expect(storage.getItem('wc.charSex.v1')).toBeNull();
-    t.login();
-    t.wait(SETTLE_MS);
-    expect(t.probes()).toHaveLength(1);
-  });
-
-  it("an earlier character's probe answer is hidden and not applied", () => {
-    const t = setup({ sex: true });
-    t.login();
-    t.wait(SETTLE_MS);
-    const [old] = t.probes();
-    t.frame(gmcp('Char.Name', { name: 'Gibur' }), gmcp('Char.Vitals', { hp: 5 }));
-    t.frame(probeText(old!, { sex: 'female' }) + PROMPT);
-    expect(t.game.sex).toBeNull();
-    expect(t.shown).toEqual(['o>']);
-  });
 });
 
 describe("InfoPoll: the width commands' Ok. at login", () => {

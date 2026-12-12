@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { Bus } from '../../src/core/bus';
 import type { Line } from '../../src/core/types';
 import { INFO_FIELDS, type PollAnswer } from '../../src/gmcp/info-answer';
-import { HOLD_MS, InfoFilter, MAX_LINES, OK_MS, infoCommand, isGamePrompt, sexProbeCommand } from '../../src/gmcp/info-filter';
+import { HOLD_MS, InfoFilter, MAX_LINES, OK_MS, infoCommand, isGamePrompt } from '../../src/gmcp/info-filter';
 import { Telnet } from '../../src/net/telnet';
 import { FakeScheduler } from '../../src/script/engine/timers';
 import { LineAssembler } from '../../src/text/assembler';
@@ -17,7 +17,6 @@ import {
   answerPulse,
   answerText,
   plainInfoLines,
-  probeText,
   wire,
 } from '../fixtures/info-poll-answer';
 
@@ -37,7 +36,6 @@ function setup(o: { poll?: string | null; prompt?: string } = {}) {
   const events: string[] = [];
   const found: { nonce: string; answer: PollAnswer }[] = [];
   const failed: string[] = [];
-  const sexes: string[] = [];
   const filter = new InfoFilter({
     line: (l) => {
       lines.push(l);
@@ -49,7 +47,6 @@ function setup(o: { poll?: string | null; prompt?: string } = {}) {
       open = l.text;
     },
     found: (nonce, answer) => found.push({ nonce, answer }),
-    foundSex: (nonce, sex) => sexes.push(`${nonce} ${sex}`),
     failed: (nonce) => failed.push(nonce),
     scheduler: sched,
   });
@@ -72,7 +69,7 @@ function setup(o: { poll?: string | null; prompt?: string } = {}) {
     for (const a of [raw, lines, partials, events]) a.length = 0;
   };
   clear();
-  return { filter, sched, frame, clear, raw, lines, partials, events, found, failed, sexes, open: () => open, texts: () => lines.map((l) => l.text) };
+  return { filter, sched, frame, clear, raw, lines, partials, events, found, failed, open: () => open, texts: () => lines.map((l) => l.text) };
 }
 
 const wimpy = (t: ReturnType<typeof setup>): (number | null)[] => t.found.map((f) => f.answer.info.wimpy);
@@ -544,92 +541,13 @@ describe('isGamePrompt', () => {
   });
 });
 
-describe('InfoFilter: the sex probe', () => {
-  const P = 'p7x2ab';
-  const probe = (o: { poll?: string | null } = {}) => {
-    const t = setup(o);
-    t.filter.expect(P, 'sex');
-    return t;
-  };
-
-  it('sexProbeCommand: three ASCII info commands with their own brackets', () => {
-    expect(sexProbeCommand(P)).toBe(`info WC${P}{\r\ninfo\r\ninfo }WC${P}`);
-    expect(sexProbeCommand(P).replace(/\r\n/g, '')).toMatch(/^[\x20-\x7e]+$/);
-  });
-
-  it('alone: hidden with its blank lines and the prompt, the sex read', () => {
-    const t = probe({ poll: null });
-    t.frame(probeText(P, { sex: 'female' }) + PROMPT);
-    expect(t.texts()).toEqual([]);
-    expect(t.partials).toEqual([]);
-    expect(t.sexes).toEqual([`${P} female`]);
-    expect(t.failed).toEqual([]);
-    expect(t.sched.pending).toBe(0);
-  });
-
-  it('right after the fields in one frame: nothing leaks, both read', () => {
-    const t = probe();
-    const bytes = wire(answerText(N) + probeText(P, { sex: 'female' }) + PROMPT);
-    for (let cut = 0; cut <= bytes.length; cut += 7) {
-      const u = probe();
-      u.frame(bytes.slice(0, cut), bytes.slice(cut));
-      expect(u.texts(), `cut ${cut}`).toEqual([]);
-      expect(u.partials, `cut ${cut}`).toEqual([]);
-      expect(u.sexes, `cut ${cut}`).toEqual([`${P} female`]);
-      expect(wimpy(u), `cut ${cut}`).toEqual([120]);
-    }
-    t.frame(bytes);
-    expect(t.texts()).toEqual([]);
-    // What follows is shown again.
-    t.frame(`A crow flies over.\r\n${PROMPT}`);
-    expect(t.texts()).toEqual(['A crow flies over.', 'o>']);
-  });
-
-  it('a man: the first sex line is the one read', () => {
-    const t = probe({ poll: null });
-    t.frame(probeText(P, { body: [...plainInfoLines('male'), 'You are a female Tarkhnarb Orc.'] }) + PROMPT);
-    expect(t.sexes).toEqual([`${P} male`]);
-  });
-
-  it('no sex line between the sentinels: a failure, everything shown as it came', () => {
-    const t = probe({ poll: null });
-    t.frame(probeText(P, { body: ['Huh?!'] }) + PROMPT);
-    expect(t.sexes).toEqual([]);
-    expect(t.failed).toEqual([P]);
-    expect(t.texts()).toEqual(t.raw.map((l) => l.text));
-    t.lines.forEach((l, i) => expect(l).toBe(t.raw[i]));
-  });
-
-  it('no end: at the prompt, everything shown', () => {
-    const t = probe({ poll: null });
-    t.frame(`WC${P}{\r\n\r\n\r\n${plainInfoLines().join('\r\n')}\r\n\r\n${PROMPT}`);
-    expect(t.failed).toEqual([P]);
-    expect(t.texts()).toEqual(t.raw.map((l) => l.text));
-    expect(t.texts()[0]).toBe(`WC${P}{`);
-  });
-
-  it(`no end: after ${HOLD_MS} ms`, () => {
-    const t = probe({ poll: null });
-    t.frame(`WC${P}{\r\n\r\n\r\n${plainInfoLines().join('\r\n')}\r\n`);
-    expect(t.texts()).toEqual([]);
-    t.sched.advance(HOLD_MS);
-    expect(t.failed).toEqual([P]);
-    expect(t.texts()).toEqual(t.raw.map((l) => l.text));
-  });
-
-  it("the fields' start is not the probe's, nor the other way", () => {
-    const t = setup({ poll: null });
-    t.filter.expect(P, 'fields');
-    t.frame(probeText(P) + PROMPT);
-    expect(t.sexes).toEqual([]);
-    expect(t.texts()).toEqual(t.raw.map((l) => l.text));
-  });
-
-  it('forged in a say: shown', () => {
-    const t = probe({ poll: null });
-    t.frame(`Bob says 'WC${P}{ You are a female Tarkhnarb Orc. }WC${P}'\r\n${PROMPT}`);
+describe('InfoFilter: no sex probe (stage 104)', () => {
+  it("stage 77's probe sentinels around a plain info are game text: shown as they came", () => {
+    const P = 'p7x2ab';
+    const t = setup({ poll: P });
+    t.frame(`WC${P}{\r\n\r\n\r\n${plainInfoLines('female').join('\r\n')}\r\n\r\n}WC${P}\r\n${PROMPT}`);
     expect(t.lines).toEqual(t.raw);
-    expect(t.sexes).toEqual([]);
+    expect(t.found).toEqual([]);
   });
 });
 
@@ -645,7 +563,6 @@ describe("InfoFilter: the login's width commands' Ok.", () => {
     t.filter.expectOk(2);
     if (o.poll) {
       t.filter.expect(N);
-      t.filter.expect('p7x2ab', 'sex');
     }
     t.frame(PROMPT);
     expect(t.texts()).toEqual(['o>']);
@@ -761,29 +678,25 @@ describe("InfoFilter: the login's width commands' Ok.", () => {
     }
   });
 
-  it('with the login poll and the sex probe answered in the same frame, at every 7th cut: nothing leaks', () => {
-    const P = 'p7x2ab';
-    const bytes = wire(OKS + answerText(N, { queued: true }) + probeText(P, { sex: 'female' }) + PROMPT);
+  it('with the login poll answered in the same frame, at every 7th cut: nothing leaks', () => {
+    const bytes = wire(OKS + answerText(N, { queued: true }) + PROMPT);
     for (let cut = 0; cut <= bytes.length; cut += 7) {
       const t = login({ poll: true });
       t.frame(bytes.slice(0, cut), bytes.slice(cut));
       expect(t.texts(), `cut ${cut}`).toEqual([]);
       expect(t.partials, `cut ${cut}`).toEqual([]);
       expect(wimpy(t), `cut ${cut}`).toEqual([120]);
-      expect(t.sexes, `cut ${cut}`).toEqual([`${P} female`]);
       t.frame(`Ok.\r\nA crow flies over.\r\n${PROMPT}`);
       expect(t.texts(), `cut ${cut}`).toEqual(['Ok.', 'A crow flies over.', 'o>']);
     }
   });
 
-  it('with the login poll and the sex probe answered in the next frame: nothing leaks, nothing else hidden', () => {
-    const P = 'p7x2ab';
+  it('with the login poll answered in the next frame: nothing leaks, nothing else hidden', () => {
     const t = login({ poll: true });
     t.frame(OKS + PROMPT);
-    t.frame(answerText(N, { queued: true }) + probeText(P, { sex: 'male' }) + PROMPT);
+    t.frame(answerText(N, { queued: true }) + PROMPT);
     expect(t.texts()).toEqual([]);
     expect(wimpy(t)).toEqual([120]);
-    expect(t.sexes).toEqual([`${P} male`]);
     t.frame(`A crow flies over.\r\n${PROMPT}`);
     expect(t.texts()).toEqual(['A crow flies over.', 'o>']);
   });

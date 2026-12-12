@@ -7,8 +7,9 @@
 //   fallbacks), else the neutral figure: anything else, and nothing at all.
 // - Every id is drawn as a man and as a woman (src/panes/portraits/, the
 //   portrait pass, addendum 12); the neutral figure is one. The card asks
-//   for the character's sex (`game.sex`, src/gmcp/sex.ts), `male` while it
-//   is not known.
+//   for the character's sex (`game.sex`: GMCP Char.StatusVars' `sex`, else
+//   remembered or read, src/gmcp/sex.ts, ADR 0207), `male` while it is not
+//   known.
 // - A raster file `public/portraits/<id>-<sex>.webp` (or `neutral.webp`;
 //   public/portraits/README.md) replaces the drawing when it exists: the
 //   subrace's own file, else its race's file of the same sex (a real image

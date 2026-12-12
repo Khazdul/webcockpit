@@ -170,16 +170,13 @@ describe('GameState: the sex (stage 77 part E2)', () => {
     expect(t.game.sex).toBeNull();
     t.bus.emit('gmcp', { pkg: 'Char.Name', data: { name: 'Rasta' } });
     expect(t.game.sex).toBe('female');
-    expect(t.game.sexNeeded()).toBe(false);
     expect(t.parts).toEqual(['char']);
   });
 
-  it('not remembered: needed, and the probe stores it', () => {
+  it('not remembered: unknown until set, and what sets it is stored', () => {
     const t = setup();
-    expect(t.game.sexNeeded()).toBe(false);
     named(t, 'Rasta');
     expect(t.game.sex).toBeNull();
-    expect(t.game.sexNeeded()).toBe(true);
     t.parts.length = 0;
     t.game.applySex('female');
     expect(t.parts).toEqual(['char']);
@@ -238,6 +235,134 @@ describe('GameState: the sex (stage 77 part E2)', () => {
     named(t, 'Rasta');
     t.game.applySex('female');
     expect(t.game.sex).toBe('female');
-    expect(t.game.sexNeeded()).toBe(false);
+  });
+});
+
+describe('GameState: the sex from GMCP (stage 104, ADR 0207)', () => {
+  const ORC = { race: 'Orc', subrace: 'Tarkhnarb Orc' };
+  const name = (t: ReturnType<typeof setup>, n: string): void => t.bus.emit('gmcp', { pkg: 'Char.Name', data: { name: n } });
+  const vars = (t: ReturnType<typeof setup>, data: Record<string, unknown>): void => t.bus.emit('gmcp', { pkg: 'Char.StatusVars', data });
+  const stored = (t: ReturnType<typeof setup>): unknown => JSON.parse(t.storage!.getItem(SEX_KEY) ?? 'null');
+
+  it('StatusVars after Char.Name: set at once, told, remembered', () => {
+    const t = setup();
+    name(t, 'Rasta');
+    t.parts.length = 0;
+    vars(t, { ...ORC, name: 'Rasta', sex: 'male' });
+    expect(t.game.sex).toBe('male');
+    expect(t.parts).toEqual(['char']);
+    expect(stored(t)).toEqual({ rasta: 'male' });
+  });
+
+  it('case ignored; another value is no sex and changes nothing', () => {
+    const t = setup();
+    name(t, 'Gittan');
+    vars(t, { sex: 'FEMALE' });
+    expect(t.game.sex).toBe('female');
+    for (const bad of ['neuter', '', null, 3]) vars(t, { sex: bad });
+    expect(t.game.sex).toBe('female');
+    const u = setup();
+    name(u, 'Rasta');
+    vars(u, { ...ORC, sex: 'it' });
+    expect(u.game.sex).toBeNull();
+    expect(u.storage!.getItem(SEX_KEY)).toBeNull();
+  });
+
+  it('wins over a different remembered sex, and stores its own', () => {
+    const storage = new MemStorage();
+    storage.setItem(SEX_KEY, JSON.stringify({ rasta: 'female' }));
+    const t = setup(storage);
+    name(t, 'Rasta');
+    expect(t.game.sex).toBe('female');
+    vars(t, { ...ORC, sex: 'male' });
+    expect(t.game.sex).toBe('male');
+    expect(stored(t)).toEqual({ rasta: 'male' });
+  });
+
+  it('a later typed info line or the record seed changes nothing', () => {
+    const t = setup();
+    name(t, 'Rasta');
+    vars(t, { ...ORC, sex: 'male' });
+    t.parts.length = 0;
+    t.bus.emit('text.line', line('You are a female Tarkhnarb Orc.'));
+    t.game.seedSex('Rasta', 'female');
+    expect(t.game.sex).toBe('male');
+    expect(t.parts).toEqual([]);
+    expect(stored(t)).toEqual({ rasta: 'male' });
+    // A later StatusVars still does: GMCP is the source.
+    vars(t, { sex: 'female' });
+    expect(t.game.sex).toBe('female');
+  });
+
+  it('in a replay: set, not remembered', () => {
+    const t = setup();
+    t.bus.emit('conn.state', { state: 'playing', prev: 'login', replay: true });
+    name(t, 'Gittan');
+    vars(t, { sex: 'female' });
+    expect(t.game.sex).toBe('female');
+    expect(t.storage!.getItem(SEX_KEY)).toBeNull();
+  });
+
+  it('StatusVars before Char.Name: taken for that character at its Char.Name, over the memory', () => {
+    const storage = new MemStorage();
+    storage.setItem(SEX_KEY, JSON.stringify({ gittan: 'male' }));
+    const t = setup(storage);
+    vars(t, { name: 'Gittan', sex: 'female' });
+    expect(t.game.sex).toBeNull();
+    expect(stored(t)).toEqual({ gittan: 'male' });
+    name(t, 'Gittan');
+    expect(t.game.sex).toBe('female');
+    expect(stored(t)).toEqual({ gittan: 'female' });
+  });
+
+  it('a StatusVars naming the next character is not given to the current one', () => {
+    const t = setup();
+    name(t, 'Rasta');
+    vars(t, { ...ORC, name: 'Rasta', sex: 'male' });
+    vars(t, { name: 'Gittan', sex: 'female' });
+    expect(t.game.sex).toBe('male');
+    expect(stored(t)).toEqual({ rasta: 'male' });
+    name(t, 'Gittan');
+    expect(t.game.sex).toBe('female');
+    expect(stored(t)).toEqual({ rasta: 'male', gittan: 'female' });
+  });
+
+  it('a waiting sex is dropped at a Char.Name of someone else', () => {
+    const t = setup();
+    vars(t, { name: 'Gittan', sex: 'female' });
+    name(t, 'Rasta');
+    expect(t.game.sex).toBeNull();
+    name(t, 'Gittan');
+    expect(t.game.sex).toBeNull();
+  });
+
+  it('another character: GMCP state goes with it; the fallbacks work for one without the field', () => {
+    const t = setup();
+    name(t, 'Rasta');
+    vars(t, { ...ORC, sex: 'male' });
+    name(t, 'Gibur');
+    vars(t, ORC);
+    expect(t.game.sex).toBeNull();
+    t.bus.emit('text.line', line('You are a female Tarkhnarb Orc.'));
+    expect(t.game.sex).toBe('female');
+    // Back to Rasta: the memory, then GMCP again.
+    name(t, 'Rasta');
+    expect(t.game.sex).toBe('male');
+    vars(t, { ...ORC, sex: 'male' });
+    expect(t.game.sex).toBe('male');
+  });
+
+  it('a new connection forgets the GMCP state and a waiting sex', () => {
+    const t = setup();
+    name(t, 'Rasta');
+    vars(t, { ...ORC, sex: 'male' });
+    vars(t, { name: 'Gittan', sex: 'female' });
+    t.bus.emit('conn.state', { state: 'connecting', prev: 'disconnected' });
+    expect(t.game.sex).toBeNull();
+    name(t, 'Gittan');
+    expect(t.game.sex).toBeNull();
+    vars(t, ORC);
+    t.bus.emit('text.line', line('You are a female Tarkhnarb Orc.'));
+    expect(t.game.sex).toBe('female');
   });
 });

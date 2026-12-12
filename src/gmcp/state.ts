@@ -15,13 +15,18 @@
 //                     `WebCockpit.Shields` GMCP record of a replayed log
 //                     (the live App writes it when the four shields
 //                     change); ignored on a live connection
-//   sex             → `game.sex` (sex.ts, stage 77 part E2): remembered per
-//                     name (`wc.charSex.v1`, the same storage), loaded at
-//                     Char.Name; set by the poll's probe (`applySex`) and
-//                     by a `You are a male|female <own race>.` line on the
-//                     bus (a plain `info` the player typed); a replay's
-//                     line sets it and is not remembered; the character
-//                     record's sex seeds it (`seedSex`, stage 84)
+//   sex             → `game.sex` (sex.ts; stage 104, ADR 0207): GMCP
+//                     Char.StatusVars' `sex` sets it at once and wins:
+//                     while GMCP has given the character's sex, nothing
+//                     below changes it. One that comes before Char.Name (or
+//                     names another character) waits for that Char.Name.
+//                     The fallbacks, for old runlogs and a server without
+//                     the field: the sex remembered per name
+//                     (`wc.charSex.v1`, the same storage), loaded at
+//                     Char.Name; a `You are a male|female <own race>.`
+//                     line on the bus (a plain `info` the player typed);
+//                     the character record's sex (`seedSex`, stage 84).
+//                     Whatever sets it is remembered, but not in a replay.
 //   typed reads     → `game.info` merged (info-typed.ts, ADR 0166 addendum
 //                     18 point 96): the answer to the player's own `stat`,
 //                     `info`/`inf` or `info <format>` (a live `cmd.sent`,
@@ -76,7 +81,7 @@ import { InfoModel, SHIELDS_GMCP_KEY, parseShields } from './info-model';
 import { type InfoRead, TypedInfoReader } from './info-typed';
 import { raceKind } from './race';
 import { GroupLeader } from './group-leader';
-import { SEX_LINE_START, type Sex, SexMemory, parseSexLine } from './sex';
+import { SEX_LINE_START, type Sex, SexMemory, parseGmcpSex, parseSexLine } from './sex';
 import { TimersHub, type TimersHubOptions } from '../timers/hub';
 
 export { CLOCK_KEY };
@@ -114,10 +119,18 @@ export class GameState {
   readonly info = new InfoModel();
   /** Timers trackers and their persistence (ADR 0017). */
   readonly timers: TimersHub;
-  /** The character's sex: remembered, probed or read; null until known. */
+  /** The character's sex: from GMCP, remembered or read; null until known. */
   sex: Sex | null = null;
   /** Whose `sex` it is (lower case). */
   private sexOf: string | null = null;
+  /** `sex` came from GMCP Char.StatusVars for this character: the fallbacks change nothing. */
+  private sexFromGmcp = false;
+  /**
+   * A StatusVars sex that came with no Char.Name yet, or naming another
+   * character than Char.Name's (`name`, lower case; null: none named): it
+   * is taken at the next Char.Name, if that is its character.
+   */
+  private pendingSex: { sex: Sex; name: string | null } | null = null;
   private readonly sexMemory: SexMemory;
   /** The player's own `stat` and `info` answers. */
   private readonly typed: TypedInfoReader;
@@ -224,14 +237,18 @@ export class GameState {
   onGmcp(pkg: string, data: unknown, p = pkg.toLowerCase()): void {
     if (p.startsWith('char.')) {
       const name = p === 'char.name' ? this.char.name : null;
-      if (this.char.apply(pkg, data)) {
+      const changed = this.char.apply(pkg, data);
+      let infoGone = false;
+      if (changed) {
         const other = name !== null && this.char.name?.toLowerCase() !== name.toLowerCase();
-        const infoGone = other && this.info.reset();
+        infoGone = other && this.info.reset();
         if (other) this.typed.reset();
         if (p === 'char.name') this.loadSex();
-        this.emit('char');
-        if (infoGone) this.emit('info');
       }
+      // StatusVars' sex with the rest of the message: one 'char'.
+      const sexChanged = p === 'char.statusvars' && this.statusSex(data);
+      if (changed || sexChanged) this.emit('char');
+      if (infoGone) this.emit('info');
       if (p === 'char.vitals' && this.group.apply(pkg, data)) this.emit('group');
     } else if (p.startsWith('group.') || p === 'room.info') {
       const hues = p !== 'room.info' && this.groupTable.apply(pkg, data);
@@ -271,7 +288,8 @@ export class GameState {
     this.leader.forget();
     this.pollListsWound = this.pollListsPoison = false;
     const infoGone = this.info.reset();
-    this.sex = this.sexOf = null;
+    this.sex = this.sexOf = this.pendingSex = null;
+    this.sexFromGmcp = false;
     this.noteGroup();
     this.emit('char');
     this.emit('group');
@@ -303,41 +321,35 @@ export class GameState {
     this.emit('info');
   }
 
-  /** The character's sex is not known: the login poll may probe for it. */
-  sexNeeded(): boolean {
-    const name = this.char.name;
-    return name !== null && this.sex === null && !this.sexMemory.failed(name);
-  }
-
-  /** The probe failed (MUME's pager, say): this character is not probed again. */
-  sexProbeFailed(): void {
-    const name = this.char.name;
-    if (name !== null && !this.replay) this.sexMemory.setFailed(name);
-  }
-
-  /** The character's sex, from the probe or a line: remembered (not in a replay). */
+  /** The character's sex, from GMCP, a line or the record: remembered (not in a replay). */
   applySex(sex: Sex): void {
+    if (this.setSex(sex)) this.emit('char');
+  }
+
+  /** `applySex` without telling: true when `sex` changed. */
+  private setSex(sex: Sex): boolean {
     const name = this.char.name;
-    if (name === null) return;
+    if (name === null) return false;
     if (!this.replay) this.sexMemory.set(name, sex);
     this.sexOf = name.toLowerCase();
-    if (this.sex === sex) return;
+    if (this.sex === sex) return false;
     this.sex = sex;
-    this.emit('char');
+    return true;
   }
 
   /**
    * The character record's sex (stage 84, ADR 0180 point 8): taken, and
-   * remembered, when none is known for the character being played, so a
-   * device that synced the record does not probe.
+   * remembered, when none is known for the character being played (a
+   * server or log without GMCP's `sex`).
    */
   seedSex(name: string, sex: Sex): void {
-    if (this.char.name?.toLowerCase() !== name.toLowerCase() || this.sex !== null) return;
+    if (this.char.name?.toLowerCase() !== name.toLowerCase() || this.sex !== null || this.sexFromGmcp) return;
     this.applySex(sex);
   }
 
   /** A line that may be a plain `info`'s first: only with the character's own race. */
   sexLine(text: string): void {
+    if (this.sexFromGmcp) return;
     const race = this.char.statusVars.get('race');
     const subrace = this.char.statusVars.get('subrace');
     const own = { race: typeof race === 'string' ? race : null, subrace: typeof subrace === 'string' ? subrace : null };
@@ -349,12 +361,47 @@ export class GameState {
     if (sex !== null) this.applySex(sex);
   }
 
-  /** At Char.Name: another character's remembered sex, or null. */
+  /**
+   * At Char.Name: another character's remembered sex, or null; then a
+   * StatusVars sex that waited for this character. The caller tells.
+   */
   private loadSex(): void {
     const name = this.char.name?.toLowerCase() ?? null;
-    if (name === this.sexOf) return;
-    this.sexOf = name;
-    this.sex = name === null ? null : this.sexMemory.get(name);
+    if (name !== this.sexOf) {
+      this.sexOf = name;
+      this.sexFromGmcp = false;
+      this.sex = name === null ? null : this.sexMemory.get(name);
+    }
+    const pending = this.pendingSex;
+    this.pendingSex = null;
+    if (pending && name !== null && (pending.name === null || pending.name === name)) this.gmcpSex(pending.sex);
+  }
+
+  /**
+   * Char.StatusVars' `sex` (ADR 0207). The character is Char.Name's: with
+   * none yet, or when the message names another, it waits for Char.Name.
+   * True when `sex` changed (the caller tells).
+   */
+  private statusSex(data: unknown): boolean {
+    if (data === null || typeof data !== 'object' || !Object.hasOwn(data, 'sex')) return false;
+    const fields = data as { sex?: unknown; name?: unknown };
+    const sex = parseGmcpSex(fields.sex);
+    if (sex === null) return false;
+    const said = typeof fields.name === 'string' && fields.name.trim() !== '' ? fields.name.trim().toLowerCase() : null;
+    const name = this.char.name?.toLowerCase() ?? null;
+    if (name === null || (said !== null && said !== name)) {
+      this.pendingSex = { sex, name: said };
+      return false;
+    }
+    return this.gmcpSex(sex);
+  }
+
+  /** The current character's sex from GMCP: it wins over the fallbacks. True when it changed. */
+  private gmcpSex(sex: Sex): boolean {
+    // StatusVars come again with every change of level or race: no write each time.
+    if (this.sexFromGmcp && this.sex === sex) return false;
+    this.sexFromGmcp = true;
+    return this.setSex(sex);
   }
 
   /** Wimpy from a text line or the poll. */

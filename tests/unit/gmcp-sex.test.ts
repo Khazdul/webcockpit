@@ -1,7 +1,7 @@
-// The character's sex (stage 77 part E2): the plain `info` line and the
-// per-name memory.
+// The character's sex (stage 77 part E2, stage 104): GMCP's `sex`, the
+// plain `info` line and the per-name memory.
 import { describe, expect, it } from 'vitest';
-import { SEX_KEY, SEX_MEMORY_CAP, SexMemory, parseSexLine } from '../../src/gmcp/sex';
+import { SEX_KEY, SEX_MEMORY_CAP, SexMemory, parseGmcpSex, parseSexLine } from '../../src/gmcp/sex';
 
 class MemStorage {
   readonly m = new Map<string, string>();
@@ -14,6 +14,15 @@ class MemStorage {
 }
 
 const ORC = { race: 'Orc', subrace: 'Tarkhnarb Orc' };
+
+describe('parseGmcpSex', () => {
+  it('male and female, case and spaces ignored; anything else is no sex', () => {
+    expect(parseGmcpSex('male')).toBe('male');
+    expect(parseGmcpSex('Female')).toBe('female');
+    expect(parseGmcpSex(' MALE ')).toBe('male');
+    for (const bad of ['', 'neuter', 'unknown', 'm', 'f', null, undefined, 1, true, {}, ['male']]) expect(parseGmcpSex(bad), String(bad)).toBeNull();
+  });
+});
 
 describe('parseSexLine', () => {
   it('a man and a woman', () => {
@@ -87,17 +96,14 @@ describe('SexMemory', () => {
     expect(new SexMemory(s as unknown as Storage).get('__proto__')).toBe('female');
   });
 
-  it('a failed probe: `unknown` for the name until a sex is known, never over one', () => {
+  it("an old probe's `unknown` (stage 77) is read as nothing and dropped at the next write", () => {
     const s = new MemStorage();
+    s.setItem(SEX_KEY, JSON.stringify({ gittan: 'unknown', rasta: 'male' }));
     const m = new SexMemory(s as unknown as Storage);
-    m.setFailed('Gittan');
-    expect(m.failed('gittan')).toBe(true);
     expect(m.get('Gittan')).toBeNull();
-    m.set('Gittan', 'female');
-    expect(m.failed('Gittan')).toBe(false);
-    m.setFailed('Gittan');
-    expect(m.get('Gittan')).toBe('female');
-    expect(JSON.parse(s.getItem(SEX_KEY)!)).toEqual({ gittan: 'female' });
+    expect(m.get('Rasta')).toBe('male');
+    m.set('Gibur', 'male');
+    expect(JSON.parse(s.getItem(SEX_KEY)!)).toEqual({ rasta: 'male', gibur: 'male' });
   });
 
   it('no storage, or one that throws: nothing remembered, no error', () => {
