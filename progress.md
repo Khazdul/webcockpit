@@ -7395,3 +7395,10 @@ Newest first.
 - **Open:** the game keyboard has no Esc/Tab or left/right keys in the editor (Cancel is the footer button).
 - **Then:** a test that taps between the line and the editor (1cef4542). **0.33.1 released** at the owner's word: full e2e 2451 passed, 3 failed at five workers (dock-grip Braid, start-sky-clock, quiet-page pulse: timing, all pass alone); `build:site` 36 passed; tag v0.33.1 (edde1797), deploy green, `test:prod` 36 passed.
 - **The owner (2026-12-13):** works on the devices. Open (the owner's call if wanted): no Esc, Tab or left/right keys on the game keyboard in the editor.
+
+### 2026-12-13 — Investigation outside the stages: duplicate locate hits
+
+- **The owner's report:** with the key manager, every locate hit came twice (`locatel <name>` showed the owner's own character twice instead of storing the key).
+- **Cause:** not the script. The owner's profile has `#action {^%1key: '%2'$} {#showme %0}` from the Cockpit khazdul profile. `#showme` runs the actions again, so the key manager catches each row twice. The bundled khazdul shipped this action in v0.1.7–v0.1.21 (221b15c0, removed in db28171f). Seeds are written once and never upgraded, so only users from those first days who use khazdul have it.
+- **Decision (the owner):** no change to the script and no migration; the owner removes the action with `#unaction`.
+- **Commits:** this entry only.
