@@ -108,6 +108,7 @@
 | 102 | The release review (everything unreleased since v0.31.6: the code, the whole, the public claims, the measuring method; the release measured against main; the report measured again on the final product) | Done (2026-12-10), waiting for the owner: six reviews; one boot bug for Safari before 16.4 and seven smaller things fixed and merged; the weather's page path Gecko-only (M68); version 0.32.0; M69 (334 runs on the final build) and the report and About rebuilt from it alone; the owner's iPad test good; **0.32.0 released** by tag. `docs/stages/102-release-review.md` |
 | 103 | MMapper's own client measured (the owner's question from a player; a bar on the latency page's charts, nothing on About) | Done (2026-12-11), **released in 0.32.1**: bench mode `mmclient`, M70 (32 runs, tt++ within 0.2 ms of M69), the bar second on both charts, the page's "MMapper hidden" corrected. `docs/stages/103-mmapper-client-measured.md` |
 | 104 | The character's sex from GMCP (MUME's new Char.StatusVars `sex`; the login probe removed) | Done (2026-12-12), tested by the owner (1–4 verified on the dev server); merged, not released (more sessions first) | `docs/stages/104-sex-from-gmcp.md` |
+| 105 | The admin page overhauled (nicer, clearer, every flag explained; an independent audit; five mockups) | Audit, proposals and mockups done (2026-12-16), **waiting for the owner's pick** | `docs/stages/105-admin-overhaul.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7402,3 +7403,11 @@ Newest first.
 - **Cause:** not the script. The owner's profile has `#action {^%1key: '%2'$} {#showme %0}` from the Cockpit khazdul profile. `#showme` runs the actions again, so the key manager catches each row twice. The bundled khazdul shipped this action in v0.1.7–v0.1.21 (221b15c0, removed in db28171f). Seeds are written once and never upgraded, so only users from those first days who use khazdul have it.
 - **Decision (the owner):** no change to the script and no migration; the owner removes the action with `#unaction`.
 - **Commits:** this entry only.
+
+### 2026-12-16 — Stage 105, the admin page overhauled: audit, proposals, mockups
+
+- **The owner's word:** a nicer, cleaner page that is easier to understand, inspired by the settings menu and the panes; an info box on every flag; an independent review; five mockups to pick from before any building. Free restructuring, a spread of styles, used for the state of the site and for reports, phone and desktop equally.
+- **Audit** (an independent agent, code reading only): 41 findings, `notes/research/stage105-admin-audit.md`. Worst: a hidden run, comment or note cannot be restored from the page (A1), "Views a day" counts about double (A2); both checked again in the code.
+- **Proposals** P1–P9 in the stage file. **Mockups:** Settings window, Cockpit, Inbox, Lantern, Calm, `notes/research/admin-mockups/`, <https://claude.ai/artifact/Hi7SJN4FGD5Eoty9U7tTRy>; every view opened at 1440, 390 and 360 px without errors or sideways scroll.
+- **No code changed.** Nothing pushed.
+- **Next:** the owner picks a direction (or parts of several) and says yes or no to what P5 and P9's note would remove; then an ADR and the build.

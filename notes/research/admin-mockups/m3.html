@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WebCockpit admin</title>
+<style>
+@font-face { font-family: Hack; src: url(fonts/Hack-Regular.woff2) format('woff2'); font-weight: 400; }
+@font-face { font-family: Hack; src: url(fonts/Hack-Bold.woff2) format('woff2'); font-weight: 700; }
+:root {
+  color-scheme: dark;
+  --deep: #0c181c; --list: #112126; --page: #162a30; --raise: #203a41; --line: #264047; --edge: #4d6a6f;
+  --mithril: #7eaeb2; --bright: #d4ecee; --sel: #2c4e51;
+  --text: #e2ecec; --soft: #a3b8ba;
+  --wait: #ecb95a; --danger: #f59a8c;
+  --hack: Hack, ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--page); -webkit-text-size-adjust: 100%; }
+body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: var(--text); }
+h1, h2, h3, h4, p, dl, dd, ul, figure { margin: 0; padding: 0; }
+ul { list-style: none; }
+button, input { font: inherit; color: inherit; }
+button { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--bright); outline-offset: 2px; }
+.id { font-family: var(--hack); font-size: .93em; }
+.num { font-variant-numeric: tabular-nums; }
+.soft { color: var(--soft); }
+.wait { color: var(--wait); }
+
+/* the frame */
+.app { display: grid; height: 100vh; height: 100dvh; grid-template: 48px minmax(0, 1fr) / 190px minmax(320px, 410px) minmax(0, 1fr); grid-template-areas: "strip strip strip" "places list detail"; }
+.strip { grid-area: strip; display: flex; align-items: stretch; background: var(--deep); border-bottom: 1px solid var(--line); font-size: 14px; white-space: nowrap; }
+.brand { width: 190px; padding-left: 22px; align-self: center; font-weight: 600; }
+.strip button { display: flex; align-items: center; gap: 12px; padding: 0 22px; color: var(--soft); }
+.strip button:hover { background: var(--list); }
+.strip button:focus-visible { outline-offset: -3px; }
+.strip b { color: var(--text); font-weight: 600; }
+.strip .spark { width: 92px; }
+.strip .read { margin-left: auto; padding: 0 22px; align-self: center; color: var(--soft); }
+.places { grid-area: places; background: var(--deep); border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; overflow-y: auto; }
+.places button { display: flex; align-items: center; gap: 11px; height: 38px; flex: none; padding: 0 12px; border-radius: 7px; color: var(--soft); }
+.places button:hover { color: var(--text); background: var(--list); }
+.places button[aria-current] { color: var(--bright); background: var(--raise); }
+.places .gap { height: 18px; flex: none; }
+.places .site { margin-top: auto; padding: 16px 12px 4px; color: var(--soft); font-size: 13px; }
+.count { margin-left: auto; }
+.count.is-wait { color: #1d1503; background: var(--wait); border-radius: 10px; min-width: 20px; padding: 0 6px; font-size: 13px; line-height: 20px; font-weight: 650; text-align: center; }
+svg.ic { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.tabbar, .back, .only-phone { display: none; }
+
+/* the list */
+.list { grid-area: list; background: var(--list); border-right: 1px solid var(--line); overflow-y: auto; min-width: 0; }
+.list-head { padding: 20px 20px 14px; }
+.list-head h1 { font-size: 20px; line-height: 1.3; font-weight: 620; }
+.list-head p { color: var(--soft); font-size: 14px; margin-top: 4px; }
+.list-head > * + .seg, .list-head > * + .search { margin-top: 14px; }
+.list h2 { font-size: 14px; font-weight: 600; color: var(--mithril); padding: 18px 20px 6px; }
+.row { display: flex; align-items: center; border-top: 1px solid var(--line); padding-right: 12px; position: relative; }
+h2 + .row { border-top-color: transparent; }
+.row:hover { background: #162a30; }
+.row.is-sel { background: var(--sel); border-color: transparent; }
+.row.is-sel + .row { border-color: transparent; }
+.row.is-sel, .row.is-sel .soft { color: var(--bright); }
+.row-main { flex: 1; min-width: 0; padding: 12px 8px 12px 20px; }
+.row-main:focus-visible { outline-offset: -3px; }
+.row-top { display: flex; gap: 12px; align-items: baseline; }
+.row-title { font-weight: 560; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.row-side { color: var(--soft); font-size: 13px; white-space: nowrap; }
+.is-sel .row-side { color: var(--bright); }
+.row-line { font-size: 14px; color: var(--soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row-line.say { color: var(--text); }
+.row-line.wrap { white-space: normal; }
+.is-sel .row-line { color: var(--bright); }
+.row-line.wait { color: var(--wait); }
+.is-sel .wait, .is-sel .row-line.wait { color: #ffd78a; }
+.row .spark { width: 76px; flex: none; }
+.row .val { width: 72px; text-align: right; font-weight: 560; }
+.row .val:last-child { margin-right: 8px; }
+.none { padding: 22px 20px; color: var(--soft); border-top: 1px solid var(--line); }
+
+/* the chosen item */
+.detail { grid-area: detail; background: var(--page); display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.scroll { flex: 1; overflow-y: auto; min-height: 0; }
+.body { max-width: 780px; padding: 34px 44px 44px; }
+.over { color: var(--soft); }
+.over a, .link { color: var(--bright); text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; }
+.link:hover { text-decoration-color: currentColor; }
+.say-big { font-size: 29px; line-height: 1.34; font-weight: 500; letter-spacing: -.008em; margin: 10px 0 14px; text-wrap: pretty; overflow-wrap: anywhere; }
+.say-big.id { font-size: 26px; letter-spacing: 0; }
+.state { display: flex; align-items: center; gap: 8px; }
+.state .ic { width: 18px; height: 18px; }
+.facts { margin-top: 28px; border-top: 1px solid var(--line); }
+.facts > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 4px 20px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.facts dt { color: var(--soft); }
+.facts dt .m-info { margin: -7px 0 -7px 2px; vertical-align: middle; }
+.facts .words { font-size: 17px; line-height: 1.45; }
+.body h3 { font-size: 16px; font-weight: 620; margin: 36px 0 4px; }
+.body h3 + .facts { margin-top: 10px; }
+.para { color: var(--soft); margin-top: 16px; max-width: 62ch; }
+.bar { flex: none; display: flex; align-items: center; gap: 10px; padding: 14px 44px; border-top: 1px solid var(--line); background: var(--list); }
+.bar .hint { color: var(--soft); font-size: 14px; margin-left: 8px; }
+.bar .far { margin-left: auto; }
+.onoff { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; margin-top: 28px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--line); }
+.onoff > div { padding: 18px 20px 22px; background: var(--page); color: var(--soft); }
+.onoff > .now { background: var(--raise); color: var(--text); }
+.onoff h3 { margin: 0 0 6px; color: inherit; display: flex; justify-content: space-between; }
+.onoff .now h3 span { color: var(--mithril); font-weight: 500; font-size: 14px; }
+.title-row { display: flex; align-items: center; gap: 16px; }
+.title-row .say-big { flex: 1; margin-bottom: 4px; }
+.meter { height: 6px; border-radius: 3px; background: var(--raise); margin-top: 8px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--mithril); border-radius: 3px; }
+.meter.is-full i { background: var(--wait); }
+.big-n { font-size: 40px; line-height: 1.2; font-weight: 560; margin-top: 18px; }
+.big-n small { font-size: 16px; color: var(--soft); font-weight: 400; }
+.plot { margin-top: 22px; }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 36px; }
+.legend { display: flex; gap: 20px; color: var(--soft); font-size: 14px; margin-top: 12px; }
+.legend span::before { content: ""; display: inline-block; width: 16px; border-top: 2px solid var(--bright); margin-right: 7px; vertical-align: 4px; }
+.legend .p::before { border-top: 2px dashed var(--mithril); }
+.limits-form summary { cursor: pointer; color: var(--bright); padding: 12px 0; width: fit-content; }
+.limits-form label { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 6px 0; }
+.limits-form .m-field { width: 120px; text-align: right; }
+.limits-form .btns { display: flex; gap: 10px; margin-top: 14px; }
+.field-row { display: block; margin-top: 28px; }
+.field-row .m-field { display: block; width: 200px; margin-top: 8px; }
+
+/* controls */
+.seg { display: inline-flex; border: 1px solid var(--edge); border-radius: 7px; overflow: hidden; max-width: 100%; }
+.seg button { padding: 0 14px; height: 34px; color: var(--soft); border-left: 1px solid var(--edge); font-size: 14px; }
+.seg button:first-child { border-left: 0; }
+.seg button:hover { color: var(--text); }
+.seg button[aria-pressed="true"] { background: var(--sel); color: var(--bright); }
+.seg button:focus-visible { outline-offset: -3px; }
+.m-field, .search { width: 100%; height: 38px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--edge); background: var(--deep); }
+.search::placeholder, .m-field::placeholder { color: var(--soft); opacity: 1; }
+.m-btn { height: 40px; padding: 0 16px; border-radius: 7px; background: var(--sel); color: var(--bright); text-align: center; white-space: nowrap; }
+.m-btn:hover { background: #376064; }
+.m-btn.is-line { background: none; box-shadow: inset 0 0 0 1px var(--edge); }
+.m-btn.is-line:hover { background: var(--raise); }
+.m-btn.is-primary { background: var(--bright); color: #10201f; font-weight: 560; }
+.m-btn.is-primary:hover { background: #fff; }
+.m-btn.is-danger { background: #f0a195; color: #2a0b06; }
+.m-btn.is-danger:hover { background: #f8bab1; }
+.m-btn.is-quiet { background: none; color: var(--danger); }
+.m-btn.is-quiet:hover { background: #3b2624; }
+.m-btn:disabled { opacity: .55; cursor: default; }
+.m-info { width: 34px; height: 34px; display: inline-grid; place-items: center; border-radius: 50%; color: var(--soft); flex: none; }
+.m-info svg { width: 18px; height: 18px; }
+.m-info:hover, .m-info[aria-expanded="true"] { color: var(--bright); }
+.is-sel .m-info { color: var(--bright); }
+.m-switch { width: 48px; height: 36px; flex: none; position: relative; border-radius: 8px; }
+.m-switch::before { content: ""; position: absolute; left: 5px; right: 5px; top: 50%; height: 20px; margin-top: -10px; border-radius: 10px; background: var(--deep); box-shadow: inset 0 0 0 1.5px #71898c; transition: background .15s; }
+.m-switch i { position: absolute; left: 9px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: #a9bdbf; transition: transform .15s; }
+.m-switch.is-on::before { background: #5c9298; box-shadow: none; }
+.m-switch.is-on i { transform: translateX(18px); background: #f4fbfb; }
+.m-pop { position: fixed; z-index: 20; width: 430px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; background: var(--raise); border: 1px solid var(--edge); border-radius: 11px; padding: 18px 20px; box-shadow: 0 14px 40px #0009; font-size: 14px; }
+.m-fi h4 { font-size: 16px; margin-bottom: 6px; }
+.m-fi-row { display: grid; grid-template-columns: 92px 1fr; gap: 14px; padding: 8px 0; }
+.m-fi-row dt { color: var(--soft); }
+.m-fi-row.is-now dt { color: var(--bright); font-weight: 650; }
+.m-fi-row.is-now dt::after { content: " (now)"; font-weight: 400; }
+.m-fi-row.is-danger dt { color: var(--wait); }
+.m-fi-foot { margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--edge); color: var(--soft); font-size: 13px; }
+.m-veil { position: fixed; inset: 0; z-index: 30; background: #060c0dcc; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 16px; }
+.m-ask { width: 460px; max-width: 100%; max-height: 100%; overflow: auto; background: var(--raise); border: 1px solid var(--edge); border-radius: 12px; padding: 24px; box-shadow: 0 20px 60px #000a; }
+.m-ask h3 { font-size: 19px; line-height: 1.35; margin-bottom: 8px; overflow-wrap: anywhere; }
+.m-ask label { display: block; margin-top: 18px; color: var(--soft); font-size: 14px; }
+.m-ask .m-field { margin-top: 6px; color: var(--text); font-size: 16px; }
+.m-ask-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
+.m-toast { position: fixed; z-index: 40; left: 50%; bottom: 92px; transform: translateX(-50%); background: var(--bright); color: #10201f; padding: 10px 18px; border-radius: 9px; box-shadow: 0 8px 24px #0008; max-width: calc(100vw - 32px); width: max-content; }
+
+/* graphs */
+.m-chart { display: block; overflow: visible; touch-action: pan-y; }
+.m-line { stroke: var(--bright); stroke-width: 1.75; stroke-linejoin: round; }
+.m-line.is-2 { stroke: var(--mithril); stroke-dasharray: 4 3; }
+.m-area { fill: var(--sel); opacity: .45; }
+.m-bar { fill: #548085; }
+.m-bar.is-today { fill: var(--bright); }
+.m-grid { stroke: var(--line); }
+.m-axis { fill: var(--soft); font-size: 12px; }
+.m-mark { stroke: var(--bright); stroke-dasharray: 2 3; }
+.m-read { color: var(--soft); font-size: 14px; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.spark .m-line { stroke: var(--mithril); stroke-width: 1.5; }
+.spark .m-chart { pointer-events: none; }
+.is-sel .spark .m-line { stroke: var(--bright); }
+.is-sel .m-area { opacity: 0; }
+
+@media (max-width: 1180px) and (min-width: 900px) {
+  .app { grid-template-columns: 148px 320px minmax(0, 1fr); }
+  .brand { width: 148px; padding-left: 16px; }
+  .strip button { padding: 0 14px; } .strip .read { display: none; }
+  .body { padding: 26px 26px 36px; } .bar { padding: 12px 26px; flex-wrap: wrap; }
+  .bar .hint { order: 9; width: 100%; margin: 0; }
+  .onoff, .two { grid-template-columns: 1fr; }
+}
+
+/* the phone: one part at a time */
+@media (max-width: 899px) {
+  html { background: var(--list); }
+  body { font-size: 16px; }
+  .app { display: block; height: auto; min-height: 100vh; padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .brand, .places, .strip .read, .only-desk { display: none; }
+  .only-phone { display: block; }
+  .strip { position: sticky; top: 0; z-index: 5; height: 45px; font-size: 13px; justify-content: space-between; padding: 0 6px; }
+  .strip button { padding: 0 8px; gap: 7px; min-width: 44px; }
+  .strip .spark { width: 44px; }
+  .list { border: 0; overflow: visible; }
+  .has-item .list, .app:not(.has-item) .detail, .has-item .tabbar { display: none; }
+  .list-head { padding: 18px 16px 14px; } .list-head h1 { font-size: 23px; }
+  .list h2 { padding: 22px 16px 6px; font-size: 15px; }
+  .row { padding-right: 6px; } .row .val:last-child { margin-right: 10px; } .row.is-sel { background: none; border-color: var(--line); }
+  .row.is-sel + .row { border-color: var(--line); } h2 + .row.is-sel { border-color: transparent; }
+  .row.is-sel, .is-sel .row-title { color: var(--text); } .row.is-sel .soft, .is-sel .row-side, .is-sel .row-line, .is-sel .m-info { color: var(--soft); }
+  .is-sel .row-line.say { color: var(--text); } .is-sel .wait { color: var(--wait) !important; }
+  .row-main { padding: 14px 8px 14px 16px; min-height: 52px; }
+  .row-line { font-size: 15px; }
+  .row-line.say { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+  .none { padding: 20px 16px; }
+  .detail { display: block; background: none; }
+  .back { display: flex; align-items: center; gap: 6px; position: sticky; top: 45px; z-index: 4; width: 100%; height: 48px; padding: 0 12px; background: var(--list); border-bottom: 1px solid var(--line); color: var(--bright); }
+  .back:focus-visible { outline-offset: -3px; }
+  .scroll { overflow: visible; }
+  .body { padding: 20px 16px 32px; }
+  .say-big { font-size: 25px; } .say-big.id { font-size: 22px; }
+  .facts > div { grid-template-columns: 122px minmax(0, 1fr); gap: 4px 14px; }
+  .onoff, .two { grid-template-columns: 1fr; }
+  .bar { position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; flex-wrap: wrap; gap: 8px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); background: var(--deep); }
+  .bar .hint { order: -1; width: 100%; margin: 0; text-align: center; }
+  .bar .m-btn { flex: 1; padding: 0 8px; }
+  .bar .far { display: none; }
+  .has-item { padding-bottom: calc(112px + env(safe-area-inset-bottom)); }
+  .end { margin-top: 44px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .end .m-btn { padding: 0; width: 100%; text-align: left; }
+  .m-btn, .m-field, .search { height: 48px; font-size: 16px; }
+  .seg { display: flex; } .seg button { flex: 1; height: 44px; padding: 0 6px; text-align: center; font-size: 15px; }
+  .m-info { width: 44px; height: 44px; } .m-info svg { width: 20px; height: 20px; }
+  .facts dt .m-info { margin: -11px 0 -11px -4px; }
+  .m-switch { width: 52px; height: 44px; }
+  .m-switch::before { height: 24px; margin-top: -12px; border-radius: 12px; } .m-switch i { width: 16px; height: 16px; margin-top: -8px; }
+  .link.tall { display: inline-block; min-width: 44px; min-height: 44px; padding: 10px 0; margin: -10px 0; }
+  .limits-form summary { padding: 14px 0; } .limits-form .btns .m-btn { flex: 1; padding: 0 6px; }
+  .tabbar { display: flex; position: fixed; z-index: 6; left: 0; right: 0; bottom: 0; background: var(--deep); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  .tabbar button { flex: 1; height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; color: var(--soft); position: relative; }
+  .tabbar button:focus-visible { outline-offset: -4px; }
+  .tabbar button[aria-current] { color: var(--bright); }
+  .tabbar button[aria-current] .ic { stroke-width: 2; }
+  .tabbar .count { position: absolute; top: 5px; left: calc(50% + 5px); margin: 0; font-size: 12px; line-height: 18px; min-width: 18px; padding: 0 5px; }
+  .more-row { display: flex; align-items: center; gap: 14px; width: 100%; height: 58px; padding: 0 16px; border-top: 1px solid var(--line); }
+  .more-row .ic { color: var(--mithril); } .more-row .count { color: var(--soft); }
+  .doing { padding: 30px 16px 24px; border-top: 1px solid var(--line); }
+  .list .doing h2 { padding: 0; color: var(--text); font-size: 19px; }
+  .m-toast { bottom: calc(112px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 599px) {
+  .m-pop.is-sheet { left: 0; right: 0; bottom: 0; top: auto; width: 100%; max-width: none; max-height: 78vh; border-width: 1px 0 0; border-radius: 16px 16px 0 0; padding: 22px 18px calc(26px + env(safe-area-inset-bottom)); font-size: 16px; box-shadow: 0 0 0 100vmax #060c0d99; }
+  .is-sheet .m-fi h4 { font-size: 19px; } .is-sheet .m-fi-row { grid-template-columns: 84px 1fr; }
+  .is-sheet .m-fi-foot { font-size: 14px; }
+  .m-veil { place-items: end center; padding: 0; } .m-ask { border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding: 22px 18px calc(20px + env(safe-area-inset-bottom)); }
+  .m-ask-btns .m-btn { flex: 1; }
+}
+.doing .doing-n { font-size: 17px; margin-top: 16px; }
+.doing .doing-n b { font-weight: 620; }
+.doing .m-fig { margin-top: 10px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script>
+(() => {
+  const A = window.ADMIN, U = window.ADMIN_UI, { el, num, size, unit, date, time, ago, seen, act } = U;
+
+  const own = { 'moria-runner': { runBytes: '200 MB' } };
+  const st = { tab: 'Use', who: 'All', find: '', built: {}, scroll: {}, hash: null, open: {} };
+  const phone = () => innerWidth < 900;
+  const INCL = A.storage.included / 1e9 + ' GB';
+
+  const IC = {
+    waiting: '<path d="M3 11l2.5-7h9L17 11v5H3zM3 11h4l1 2h4l1-2h4"/>',
+    hidden: '<path d="M3 3l14 14M8.3 5.2A8 8 0 0 1 18 10a11 11 0 0 1-2.2 2.9M5 6.6A11 11 0 0 0 2 10a8.300 8.300 0 0 0 10.500 4.500M8.500 8.500a2.100 2.100 0 0 0 3 3"/>',
+    images: '<rect x="3" y="4" width="14" height="12" rx="1.5"/><circle cx="7.300" cy="8" r="1.300"/><path d="M3.500 14.500l4-3.500 2.500 2 3-3.500 3.800 4"/>',
+    accounts: '<circle cx="10" cy="7" r="3.200"/><path d="M3.800 16.500c.8-3.200 3.200-4.500 6.200-4.500s5.400 1.300 6.200 4.500"/>',
+    numbers: '<path d="M3 16.500h14M5.500 13.500v-3M10 13.500v-9M14.500 13.500v-6"/>',
+    features: '<rect x="2.500" y="3.500" width="15" height="5.500" rx="2.750"/><circle cx="14.600" cy="6.250" r=".9"/><rect x="2.500" y="11.500" width="15" height="5.500" rx="2.750"/><circle cx="5.400" cy="14.250" r=".9"/>',
+    limits: '<path d="M3 14a7 7 0 1 1 14 0M10 14l3.500-4.500"/>',
+    log: '<path d="M4 5h12M4 10h12M4 15h7"/>',
+    more: '<path d="M4.500 10h.01M10 10h.01M15.500 10h.01" stroke-width="2.800"/>',
+    back: '<path d="M12 4.500L6.500 10l5.500 5.500"/>',
+    check: '<path d="M4 10.500l4 4 8-9"/>',
+    eye: '<path d="M2 10a8.800 8.800 0 0 1 16 0 8.800 8.800 0 0 1-16 0z"/><circle cx="10" cy="10" r="2.300"/>',
+  };
+  const icon = (n) => { const s = el('span', { html: '<svg class="ic" viewBox="0 0 20 20" aria-hidden="true">' + IC[n] + '</svg>' }); return s.firstChild; };
+  const btn = (text, onclick, cls, more) => el('button', { type: 'button', class: 'm-btn ' + (cls || ''), onclick, 'data-k': 'b-' + text, ...more }, text);
+  const link = (text, view, item, cls) => el('button', { type: 'button', class: 'link tall ' + (cls || ''), 'data-k': 'l-' + view + item, onclick: () => U.go(view, item) }, text);
+  const id = (n) => el('span', { class: 'id' }, n);
+  const facts = (...rows) => el('dl', { class: 'facts' }, rows.filter(Boolean).map(([k, v, c]) => el('div', {}, el('dt', {}, k), el('dd', { class: c || '' }, v))));
+  const seg = (label, opts, now, pick) => el('div', { class: 'seg', role: 'group', 'aria-label': label }, opts.map((o) => el('button', { type: 'button', 'aria-pressed': String(o === now), 'data-k': 's-' + o, onclick: () => pick(o) }, o)));
+  const note = (kind, text, why) => A.log.unshift({ ts: A.now, kind, text, note: why || '' });
+  const meter = (used, limit) => el('div', { class: 'meter' + (used >= limit ? ' is-full' : '') }, el('i', { style: 'width:' + Math.min(100, Math.max(1, used / limit * 100)) + '%' }));
+  const head = (title, ...more) => el('div', { class: 'list-head' }, el('h1', {}, title), more);
+  /** One row of any list: the same form everywhere. */
+  const row = (view, key, o, cur) => el('div', { class: 'row' + (cur === key ? ' is-sel' : '') },
+    el('button', { type: 'button', class: 'row-main', 'data-k': 'r-' + view + key, 'aria-current': cur === key ? 'true' : null, onclick: () => U.go(view, key) },
+      el('div', { class: 'row-top' }, el('span', { class: 'row-title' }, o.title), o.side && el('span', { class: 'row-side num' }, o.side)), o.lines),
+    o.tail);
+  const line = (cls, ...t) => el('div', { class: 'row-line ' + cls }, t);
+  const titleOf = (r) => r.kind === 'Log' ? 'Log “' + r.title + '”' : r.kind + ' ' + r.title;
+  const pick = (list, key, f) => list.find((x) => String(f(x)) === key);
+
+  // --- Waiting and Hidden
+  const broken = () => A.flags.filter((f) => f.on && U.blockedBy(f).length);
+  // Only what is really switched off: blockedBy also names flags that are on but blocked themselves.
+  const roots = (f) => [...new Set(f.needs.map(U.flag).flatMap((n) => n.on ? roots(n) : [n]))];
+  const isOff = (l) => l.map((b) => b.name).join(' and ') + (l.length > 1 ? ' are off' : ' is off');
+  const noEffect = (f) => 'No effect: ' + isOff(roots(f));
+  /** One row for each feature whose being off stops others. */
+  const stops = () => A.flags.filter((x) => !x.on).map((x) => ({ x, l: broken().filter((f) => roots(f).includes(x)) })).filter((o) => o.l.length);
+  const phoneSeg = (now) => el('div', { class: 'only-phone', style: 'margin-top:14px' }, seg('Show', ['Waiting', 'Hidden'], now, (v) => v === 'Hidden' ? U.go('hidden') : U.go('reports')));
+  const sender = (n) => { const a = U.accountByName(n); return a ? [link(id(n), 'accounts', n), el('span', { class: a.state === 'suspended' ? 'wait' : 'soft' }, a.state === 'suspended' ? ' suspended' : ' active')] : id(n); };
+  const watch = (r) => r.kind === 'Log' && el('p', { style: 'margin-top:18px' }, btn('Watch the log', () => U.toast('Opens the log. The mockup has none to show.'), 'is-line'));
+
+  const waiting = {
+    items: () => A.reports, key: (r) => r.id, back: 'Waiting',
+    list: (cur) => [
+      head('Waiting', el('p', {}, A.reports.length ? A.reports.length + (A.reports.length === 1 ? ' report waits' : ' reports wait') + ' for a decision' : 'No reports wait'), phoneSeg('Waiting')),
+      A.reports.map((r) => row('reports', r.id, { title: titleOf(r), side: ago(r.newest), lines: [
+        line('say', r.text || r.quote), line('', r.count === 1 ? '1 report' : r.count + ' reports', ', ', el('span', { class: r.state === 'hidden' ? 'wait' : '' }, r.state === 'hidden' ? 'hidden for now' : 'still shown'), ', by ', id(r.by))] }, cur)),
+      stops().map(({ x, l }) => row('features', x.key, { title: x.name + ' is off', side: 'Feature', lines: [line('wait wrap', 'So these have no effect:'), line('wrap', l.map((f) => f.name).join(', '))] }, cur)),
+      el('div', { class: 'only-phone doing' }, el('h2', {}, 'How the site is doing'), doing()),
+    ],
+    detail: (r) => ({
+      body: [
+        el('p', { class: 'over' }, r.kind === 'Log' ? 'Log' : r.kind + ' ' + r.title, ' by ', id(r.by)),
+        el('h2', { class: 'say-big' }, r.text || '“' + r.title + '”'),
+        el('p', { class: 'state ' + (r.state === 'hidden' ? 'wait' : 'soft') }, icon(r.state === 'hidden' ? 'hidden' : 'eye'), r.state === 'hidden' ? r.why : r.why + ' to everyone'),
+        watch(r),
+        facts(
+          [['Reports', U.info('How reports hide things', () => el('p', {}, A.reasonsHelp))], [r.count + ', the newest ' + ago(r.newest)]],
+          ['Reasons', r.reasons.map(([n, c]) => el('div', {}, n, r.reasons.length > 1 && el('span', { class: 'soft num' }, ' ' + c)))],
+          r.quote && ['Reporter’s words', '“' + r.quote + '”', 'words'],
+          ['Sender', sender(r.by)],
+          [r.kind, r.meta]),
+        el('div', { class: 'only-phone end' }, btn('Delete the ' + r.kind.toLowerCase(), () => act('remove', r), 'is-quiet'))],
+      bar: [
+        r.state === 'hidden' ? btn('Show again', () => act('restore', r)) : btn('Hide', () => act('hide', r)),
+        btn('Dismiss reports', () => act('dismiss', r)),
+        el('span', { class: 'hint' }, 'Dismissing leaves it ' + (r.state === 'hidden' ? 'hidden' : 'shown')),
+        btn('Delete', () => act('remove', r), 'is-quiet far')],
+    }),
+    empty: () => ({ body: el('div', { class: 'doing' }, el('h2', { class: 'say-big' }, 'Nothing is waiting'), el('p', { class: 'soft' }, 'How the site is doing'), doing()) }),
+  };
+  const hidden = {
+    items: () => A.hidden, key: (h) => h.id, back: 'Hidden',
+    list: (cur) => [
+      head('Hidden', el('p', {}, 'Only the sender can open these'), phoneSeg('Hidden')),
+      A.hidden.length ? A.hidden.map((h) => row('hidden', h.id, { title: titleOf(h), side: date(h.when), lines: [line('', h.who, ', by ', id(h.by)), h.note && line('', 'Note: ' + h.note)] }, cur)) : el('p', { class: 'none' }, 'Nothing is hidden.'),
+    ],
+    detail: (h) => ({
+      body: [
+        el('p', { class: 'over' }, h.kind === 'Log' ? 'Log' : h.kind + ' ' + h.title, ' by ', id(h.by)),
+        el('h2', { class: 'say-big' }, h.kind === 'Log' ? '“' + h.title + '”' : titleOf(h)),
+        el('p', { class: 'state soft' }, icon('hidden'), h.who),
+        watch(h),
+        facts(['Hidden since', date(h.when) + ', ' + ago(h.when)], h.note && ['Your note', h.note], ['Sender', sender(h.by)]),
+        el('div', { class: 'only-phone end' }, btn('Delete the ' + h.kind.toLowerCase(), () => act('remove', h), 'is-quiet'))],
+      bar: [btn('Show again', () => act('restore', h)), btn('Delete', () => act('remove', h), 'is-quiet far')],
+    }),
+    empty: () => ({ body: el('p', { class: 'soft' }, 'Nothing is hidden.') }),
+  };
+
+  // --- the state of the site, large: the phone's start and the desktop when nothing waits
+  const wide = () => phone() ? innerWidth - 32 : Math.min(692, innerWidth - 190 - 410 - 88);
+  const half = () => phone() ? innerWidth - 32 : 330;
+  const prev = (k, n = 1) => A.series[k].points.at(-1 - n).v;
+  const legend = () => el('div', { class: 'legend' }, el('span', {}, 'Online'), el('span', { class: 'p' }, 'Playing'));
+  const doing = () => [
+    el('p', { class: 'doing-n' }, el('b', {}, A.online.total + ' online now'), ', ' + A.online.playing + ' playing and ' + A.online.start + ' on the start page'),
+    U.onlineChart({ w: wide(), h: phone() ? 150 : 190, axis: true, read: false }), legend(),
+    el('div', { class: 'two' },
+      el('div', {}, el('p', { class: 'doing-n' }, el('b', {}, A.today.devices + ' devices'), ' so far today, ' + prev('devices') + ' yesterday'), U.chart({ points: A.series.devices.points, kind: 'bars', w: half(), h: 120, axis: true, read: false, label: 'Devices a day, 30 days' })),
+      el('div', {}, el('p', { class: 'doing-n' }, el('b', {}, A.today.playHours + ' h played'), ' so far today, ' + prev('playHours') + ' h yesterday'), U.chart({ points: A.series.playHours.points, kind: 'bars', w: half(), h: 120, axis: true, unit: 'h', read: false, label: 'Play time a day, 30 days' }))),
+    el('p', { class: 'doing-n' }, el('b', {}, size(A.storage.total) + ' stored'), ' of ' + INCL), meter(A.storage.total, A.storage.included),
+  ];
+
+  // --- Images
+  const images = {
+    items: () => A.images.blocked, key: (b) => b.name, back: 'Images',
+    list: (cur) => [
+      head('Images', el('p', {}, num(A.images.count) + ' character images are shared between players')),
+      el('h2', {}, 'Blocked'),
+      A.images.blocked.length ? A.images.blocked.map((b) => row('images', b.name, { title: id(b.name), side: date(b.since), lines: line('', b.what + ', ' + b.note) }, cur)) : el('p', { class: 'none' }, 'No image is blocked.'),
+    ],
+    detail: (b) => ({
+      body: [el('p', { class: 'over' }, 'Blocked character image'), el('h2', { class: 'say-big id' }, b.name),
+        facts(['Blocked', b.what], ['Since', date(b.since) + ', ' + ago(b.since)], ['Your note', b.note]),
+        el('p', { class: 'para' }, 'A blocked image is deleted. After unblocking, the player’s client can send it again.')],
+      bar: btn('Unblock', () => U.ask({ title: 'Unblock the image of ' + b.name + '?', text: 'The player’s client can send it again in a later session.', ok: 'Unblock', run: (n) => { A.images.blocked.splice(A.images.blocked.indexOf(b), 1); note('Moderation', 'Unblocked the image of ' + b.name, n); U.toast('Unblocked the image of ' + b.name + '.'); U.render(); } })),
+    }),
+    empty: () => ({ body: el('p', { class: 'soft' }, 'No image is blocked.') }),
+  };
+
+  // --- Accounts
+  const found = () => A.accounts.filter((a) => (st.who === 'All' || a.state === st.who.toLowerCase()) && a.name.includes(st.find.trim().toLowerCase()));
+  const accRows = (cur) => { const l = found(); return l.length ? l.map((a) => row('accounts', a.name, { title: id(a.name), side: size(a.bytes), lines: line('', a.state === 'suspended' && el('span', { class: 'wait' }, 'Suspended, '), (a.state === 'suspended' ? 'seen ' : 'Seen ') + seen(a.seen), a.ownLimits && ', own limits') }, cur)) : el('p', { class: 'none' }, 'No account matches.'); };
+  const accounts = {
+    items: found, all: () => A.accounts, key: (a) => a.name, back: 'Accounts',
+    list: (cur) => {
+      const rows = el('div', {}, accRows(cur));
+      return [head('Accounts', el('p', {}, A.accounts.length + ' accounts'),
+        el('input', { type: 'search', class: 'search', placeholder: 'Find a name', 'aria-label': 'Find a name', value: st.find, 'data-k': 'find', oninput: (e) => { st.find = e.target.value; rows.replaceChildren(...[accRows(cur)].flat()); } }),
+        seg('Show', ['All', 'Active', 'Suspended'], st.who, (v) => { st.who = v; U.render(); })), rows];
+    },
+    detail: (a) => {
+      const mine = own[a.name] || {}, dflt = (k) => A.limits.find((l) => l.key === k).value, off = a.state === 'suspended';
+      const use = A.account.use.map(([n, used, limit, un]) => {
+        if (n === 'Synced items') used = a.items;
+        if (n === 'Published logs') used = a.published;
+        if (n === 'Saved logs') { if (!a.ownLimits && !own[a.name]) return [n, num(a.saved)]; limit = parseInt(mine.runBytes || dflt('runBytes'), 10); }
+        return [n, [el('span', { class: 'num' }, num(used) + ' of ' + num(limit) + (un ? ' ' + un : '')), meter(used, limit)]];
+      });
+      const open = A.reports.filter((r) => r.by === a.name);
+      const inputs = {};
+      const save = (reset) => {
+        const next = {}; if (!reset) for (const k in inputs) if (inputs[k].value.trim() && inputs[k].value.trim() !== dflt(k)) next[k] = inputs[k].value.trim();
+        own[a.name] = next; a.ownLimits = !!Object.keys(next).length;
+        const t = a.ownLimits ? 'Changed the limits of ' + a.name : 'Gave ' + a.name + ' the default limits'; note('Limits', t); U.toast(t + '.'); U.render();
+      };
+      const changed = Object.entries(mine);
+      return {
+        body: [
+          el('p', { class: 'over' }, 'Account'), el('h2', { class: 'say-big id' }, a.name),
+          el('p', { class: off ? 'wait' : 'soft' }, off ? 'Suspended' : 'Active'),
+          facts(['Last seen', seen(a.seen)[0].toUpperCase() + seen(a.seen).slice(1)], ['Created', date(a.created)], ['Logged in', a.logins === 0 ? 'Nowhere' : a.logins === 1 ? 'On 1 device' : 'On ' + a.logins + ' devices'], ['Stores in total', size(a.bytes)]),
+          el('h3', {}, 'Use against its limits'), facts(...use),
+          el('h3', {}, 'Its limits'),
+          el('p', { class: 'para', style: 'margin-top:6px' }, changed.length ? [changed.map(([k, v]) => A.limits.find((l) => l.key === k).name + ': ' + v + ', the default is ' + dflt(k) + '.').join(' '), ' The rest follow the defaults.'] : 'All limits follow the defaults.'),
+          el('details', { class: 'limits-form', open: st.open[a.name], ontoggle: (e) => { st.open[a.name] = e.target.open; } }, el('summary', {}, 'Change its limits'),
+            A.limits.map((l) => el('label', {}, l.name, inputs[l.key] = el('input', { class: 'm-field', placeholder: l.value, value: mine[l.key] || '' }))),
+            el('div', { class: 'btns' }, btn('Save limits', () => save(false)), btn('Back to defaults', () => save(true), '', { disabled: !changed.length }))),
+          el('h3', {}, 'In the community'),
+          facts(...A.account.community.map(([n, v]) => n === 'Open reports on it' ? [n, open.length ? open.map((r) => el('div', {}, link(titleOf(r), 'reports', r.id))) : '0'] : [n, num(v)])),
+          el('div', { class: 'only-phone end' }, btn('Delete account', () => act('deleteAccount', a), 'is-quiet'))],
+        bar: [off ? btn('Restore account', () => act('unsuspend', a)) : btn('Suspend', () => act('suspend', a)), btn('Log out everywhere', () => act('logout', a), '', { disabled: !a.logins }), btn('Delete account', () => act('deleteAccount', a), 'is-quiet far')],
+      };
+    },
+    empty: () => ({ body: el('p', { class: 'soft' }, 'No account matches.') }),
+  };
+
+  // --- Numbers
+  const TABS = { Use: ['now', 'devices', 'newDevices', 'newAccounts', 'playHours', 'type', 'browser', 'version'], Storage: ['stored', 'storage'], Sharing: ['totals', 'newLinks', 'listed', 'views', 'votes', 'comments', 'reports'] };
+  const NAMES = { now: 'Online now', stored: 'What is stored', totals: 'In total' };
+  const tabOf = (k) => Object.keys(TABS).find((t) => TABS[t].includes(k));
+  const numItems = () => TABS[st.tab].map((k) => ({ k }));
+  const spark = (points) => el('div', { class: 'spark' }, U.chart({ points, w: 76, h: 26, read: false }));
+  const shares = (rows, show, max) => facts(...rows.map(([n, v]) => [n, [el('span', { class: 'num' }, show(v)), meter(v, max)]]));
+  const numbers = {
+    items: numItems, all: () => Object.values(TABS).flat().map((k) => ({ k })), key: (x) => x.k, back: 'Numbers',
+    list: (cur) => [
+      head('Numbers', seg('Show', Object.keys(TABS), st.tab, (t) => { st.tab = t; if (U.route().item) U.go('numbers'); else U.render(); })),
+      TABS[st.tab].map((k) => {
+        const s = A.series[k];
+        const tail = s ? [spark(s.points), el('span', { class: 'val num' }, unit(s.points.at(-1).v, s.unit))]
+          : k === 'now' ? [spark(A.online24.map((p) => ({ t: p.t, v: p.online }))), el('span', { class: 'val num' }, num(A.online.total))] : null;
+        const sub = A.splits[k] ? A.splits[k].rows[0][0] + ' ' + A.splits[k].rows[0][1] + ' %' : k === 'stored' ? A.storage.parts[0][0] + ' ' + size(A.storage.parts[0][1]) : k === 'totals' ? A.sharing.published + ' published logs' : null;
+        return row('numbers', k, { title: NAMES[k] || (s || A.splits[k]).title, lines: sub && line('', sub), tail }, cur);
+      }),
+    ],
+    detail: ({ k }) => {
+      const s = A.series[k], title = el('h2', { class: 'say-big' }, NAMES[k] || (s || A.splits[k]).title);
+      const h = phone() ? 190 : 260;
+      if (s) {
+        const P = s.points, total = k === 'storage';
+        return { body: [title, el('p', { class: 'soft' }, s.help), el('p', { class: 'big-n num' }, unit(P.at(-1).v, s.unit), el('small', {}, total ? ' now' : ' so far today')),
+          el('div', { class: 'plot' }, U.chart({ points: P, kind: total ? 'line' : 'bars', w: wide(), h, axis: true, unit: s.unit, label: s.title + ', 30 days' })),
+          facts(['Yesterday', unit(P.at(-2).v, s.unit)], [total ? 'A week ago' : 'Same day last week', unit(P.at(-8).v, s.unit)])] };
+      }
+      if (k === 'now') return { body: [title, el('p', { class: 'big-n num' }, num(A.online.total), el('small', {}, ' online')),
+        el('div', { class: 'plot' }, U.onlineChart({ w: wide(), h, axis: true })), legend(),
+        facts(['Playing', num(A.online.playing)], ['Start page', num(A.online.start)], ['Replay', num(A.online.replay)], ['Most today', A.today.peakOnline + ' online, ' + A.today.peakPlaying + ' playing']),
+        el('h3', {}, 'Devices'), facts(['Today so far', num(A.today.devices)], ['7 days', num(A.devices7)], ['30 days', num(A.devices30)])] };
+      if (k === 'stored') return { body: [title, el('p', { class: 'big-n num' }, size(A.storage.total), el('small', {}, ' of ' + INCL)), meter(A.storage.total, A.storage.included), shares(A.storage.parts, size, A.storage.total)] };
+      if (k === 'totals') { const x = A.sharing; return { body: [title, el('p', { class: 'soft' }, 'What players share now'), facts(['Published logs', num(x.published)], ['In the Hall of Fame', num(x.listed)], ['Hidden', [num(x.hidden) + ' ', link('Open Hidden', 'hidden', '')]], ['Votes', num(x.votes)], ['Comments', num(x.comments)], ['Notes', num(x.notes)])] }; }
+      return { body: [title, shares(A.splits[k].rows, (v) => v + ' %', 100)] };
+    },
+  };
+
+  // --- Features and Limits
+  const grouped = (list, f) => [...new Set(list.map((x) => x.group))].map((g) => [el('h2', {}, g), list.filter((x) => x.group === g).map(f)]);
+  const keep = (node, k) => { node.dataset.k = k; return node; };
+  const features = {
+    items: () => A.flags, key: (f) => f.key, back: 'Features',
+    list: (cur) => [
+      head('Features', el('p', {}, A.flagsNote)),
+      grouped(A.flags, (f) => row('features', f.key, { title: f.name, lines: [line('wrap', f.line), f.on && U.blockedBy(f).length ? line('wait wrap', noEffect(f)) : f.on !== f.def && line('', 'Set by you, default ' + (f.def ? 'on' : 'off'))],
+        tail: [keep(U.flagInfoButton(f), 'i-' + f.key), keep(U.flagSwitch(f), 'w-' + f.key)] }, cur)),
+    ],
+    detail: (f) => {
+      const by = A.flags.filter((x) => x.needs.includes(f.key)), bl = U.blockedBy(f);
+      const side = (on) => el('div', { class: f.on === on ? 'now' : '' }, el('h3', {}, on ? 'On' : 'Off', f.on === on && el('span', {}, 'Now')), el('p', {}, on ? f.whenOn : f.whenOff));
+      const links = (l) => l.map((x, i) => [i ? ', ' : '', link(x.name, 'features', x.key), !x.on && el('span', { class: 'wait' }, ' (off)')]);
+      return {
+        body: [el('p', { class: 'over' }, f.group), el('h2', { class: 'say-big' }, f.name), el('p', { class: 'soft' }, f.line),
+          f.on && bl.length > 0 && el('p', { class: 'wait', style: 'margin-top:8px' }, noEffect(f)),
+          el('div', { class: 'onoff' }, side(true), side(false)),
+          facts(f.danger && [el('span', { class: 'wait' }, 'Watch out'), f.danger], ['Stored data', f.stored], ['Turned on again', f.back],
+            f.needs.length > 0 && ['Needs', links(f.needs.map(U.flag))], by.length > 0 && ['Needed by', links(by)],
+            ['Default', f.on === f.def ? 'Same as the built-in default' : 'Set by you, the built-in default is ' + (f.def ? 'on' : 'off')], ['Name in the log', id(f.key)])],
+        bar: btn((f.on ? 'Turn off ' : 'Turn on ') + f.name, () => U.flagSwitch(f).click(), '', { 'data-k': 'b-turn' }),
+      };
+    },
+  };
+  const limits = {
+    items: () => A.limits, key: (l) => l.key, back: 'Limits',
+    list: (cur) => [head('Limits', el('p', {}, A.limitsNote)), grouped(A.limits, (l) => row('limits', l.key, { title: l.name, tail: el('span', { class: 'val num' }, l.value), lines: l.key in st.built && line('', 'Set by you, built in ' + st.built[l.key]) }, cur))],
+    detail: (l) => {
+      const input = el('input', { class: 'm-field', value: l.value, 'data-k': 'limit' });
+      const set = (v) => { if (!v || v === l.value) return U.toast('The limit is as it was.'); U.ask({ title: 'Change ' + l.name + ' to ' + v + '?', text: A.limitsNote, ok: 'Change', run: (n) => {
+        const b = st.built[l.key] || l.value; l.value = v; if (v === b) delete st.built[l.key]; else st.built[l.key] = b;
+        note('Limits', 'Changed the default for ' + l.name + ' to ' + v, n); U.toast(l.name + ' is now ' + v + '.'); U.render(); } }); };
+      const who = Object.entries(own).filter(([, o]) => o[l.key]);
+      return {
+        body: [el('p', { class: 'over' }, l.group), el('h2', { class: 'say-big' }, l.name), el('p', { class: 'big-n num', style: 'margin-top:6px' }, l.value, el('small', {}, ' for every account')),
+          el('label', { class: 'field-row' }, el('span', { class: 'soft' }, 'New value'), input),
+          facts(['At the limit', l.help], l.key in st.built && ['Built in', st.built[l.key]], who.length > 0 && ['Own limit', who.map(([n, o]) => el('div', {}, link(id(n), 'accounts', n), ' ' + o[l.key]))])],
+        bar: [btn('Save', () => set(input.value.trim()), 'is-primary'), btn('Back to built in', () => set(st.built[l.key]), '', { disabled: !(l.key in st.built) })],
+      };
+    },
+  };
+
+  // --- Log
+  const logKey = (e) => A.log.length - A.log.indexOf(e); // counted from the oldest: stays when entries are added
+  const log = {
+    items: () => A.log, key: logKey, back: 'Log',
+    list: (cur) => [head('Log', el('p', {}, A.logNote)), A.log.map((e) => row('log', String(logKey(e)), { title: e.text, side: ago(e.ts), lines: line('', e.kind + (e.note ? ', ' + e.note : '')) }, cur))],
+    detail: (e) => {
+      const f = A.flags.find((x) => e.kind === 'Features' && e.text.endsWith(x.name)), a = A.accounts.find((x) => e.text.includes(x.name));
+      return { body: [el('p', { class: 'over' }, e.kind), el('h2', { class: 'say-big' }, e.text),
+        el('p', { class: 'state soft' }, icon('check'), 'Not altered'),
+        facts(['When', date(e.ts) + ', ' + time(e.ts) + ' UTC'], e.note && ['Your note', e.note], f && ['Feature', link(f.name, 'features', f.key)], a && ['Account', link(id(a.name), 'accounts', a.name)])] };
+    },
+  };
+
+  const VIEWS = { reports: waiting, hidden, images, accounts, numbers, features, limits, log };
+  const PLACES = [['reports', 'Waiting', 'waiting'], ['hidden', 'Hidden', 'hidden'], ['images', 'Images', 'images'], 0, ['accounts', 'Accounts', 'accounts'], ['numbers', 'Numbers', 'numbers'], 0, ['features', 'Features', 'features'], ['limits', 'Limits', 'limits'], 0, ['log', 'Log', 'log']];
+  const count = (v) => v === 'reports' ? A.reports.length > 0 && el('span', { class: 'count is-wait' }, A.reports.length) : v === 'hidden' && A.hidden.length > 0 && el('span', { class: 'count num' }, A.hidden.length);
+  const place = ([v, name, ic], now) => el('button', { type: 'button', 'data-k': 'p-' + v, 'aria-current': v === now ? 'page' : null, onclick: () => U.go(v === 'reports' ? 'overview' : v) }, icon(ic), name, count(v));
+
+  function strip() {
+    const cell = (item, ...k) => el('button', { type: 'button', 'data-k': 'strip-' + item, onclick: () => U.go('numbers', item) }, k);
+    const p = phone();
+    return el('header', { class: 'strip' }, el('div', { class: 'brand' }, 'WebCockpit admin'),
+      cell('now', el('span', {}, el('b', {}, A.online.total + ' online'), !p && ', ' + A.online.playing + ' playing'), el('span', { class: 'spark' }, U.onlineChart({ more: [], w: p ? 44 : 92, h: 24, read: false, label: 'Online, the last 24 hours' }))),
+      cell('devices', el('span', {}, el('b', {}, A.today.devices + (p ? ' today' : ' devices')), (p ? ', ' : ' so far today, ') + prev('devices') + (p ? ' yest.' : ' yesterday'))),
+      cell('stored', el('span', {}, el('b', {}, size(A.storage.total)), !p && ' stored of ' + INCL)),
+      el('span', { class: 'read num' }, 'Read ' + time(A.now) + ' UTC'));
+  }
+
+  const app = document.getElementById('app');
+  U.render = () => {
+    const r = U.route(), isMore = r.view === 'more' && phone();
+    const name = VIEWS[r.view] ? r.view : 'reports', V = VIEWS[name];
+    if (name === 'numbers' && r.item && tabOf(r.item)) st.tab = tabOf(r.item);
+    const asked = !isMore && r.item && pick((V.all || V.items)(), r.item, V.key);
+    const it = asked || V.items()[0], cur = it ? String(V.key(it)) : '';
+    const d = it ? V.detail(it) : V.empty();
+
+    const same = st.hash === location.hash, oldList = app.querySelector('.list'), oldDetail = app.querySelector('.scroll');
+    if (st.name && oldList) st.scroll[st.name] = phone() ? (st.onList ? st.y || 0 : st.scroll[st.name]) : oldList.scrollTop;
+    const dTop = same && oldDetail ? oldDetail.scrollTop : 0, y = scrollY;
+    const focus = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
+    const at = document.activeElement && document.activeElement.selectionStart;
+
+    const tabNow = isMore || ['hidden', 'images', 'limits', 'log'].includes(name) ? (name === 'hidden' ? 'reports' : 'more') : name;
+    const tabs = [PLACES[0], PLACES[4], PLACES[7], PLACES[5]];
+    app.className = 'app' + (asked ? ' has-item' : '');
+    app.replaceChildren(strip(),
+      el('nav', { class: 'places', 'aria-label': 'Places' }, PLACES.map((p) => p ? place(p, name) : el('div', { class: 'gap' })), el('p', { class: 'site' }, A.env[0].toUpperCase() + A.env.slice(1), el('br'), 'Version ' + A.version)),
+      el('main', { class: 'list' }, isMore
+        ? [head('More'), ['hidden', 'images', 'limits', 'log'].map((v) => { const p = PLACES.find((x) => x && x[0] === v); return el('button', { type: 'button', class: 'more-row', 'data-k': 'm-' + v, onclick: () => U.go(v) }, icon(p[2]), p[1], count(v)); }), el('p', { class: 'none' }, 'WebCockpit ' + A.version + ', ' + A.env + '. Read ' + time(A.now) + ' UTC.')]
+        : V.list(cur)),
+      el('section', { class: 'detail', 'aria-label': 'Chosen' },
+        el('button', { type: 'button', class: 'back', 'data-k': 'back', onclick: () => U.go(name) }, icon('back'), V.back),
+        el('div', { class: 'scroll' }, el('div', { class: 'body' }, d.body)), d.bar && el('div', { class: 'bar' }, d.bar)),
+      el('nav', { class: 'tabbar', 'aria-label': 'Places' }, tabs.map((p) => place(p, tabNow)), el('button', { type: 'button', 'data-k': 'p-more', 'aria-current': tabNow === 'more' ? 'page' : null, onclick: () => U.go('more') }, icon('more'), 'More')));
+
+    app.querySelector('.list').scrollTop = phone() ? 0 : st.scroll[name] || 0;
+    app.querySelector('.scroll').scrollTop = dTop;
+    const visible = (k) => k && [...app.querySelectorAll('[data-k="' + CSS.escape(k) + '"]')].find((e) => e.offsetParent);
+    const f = visible(focus) || (focus && phone() && asked && visible('back')) || (focus && phone() && st.row && visible(st.row));
+    if (f) { f.focus({ preventScroll: true }); if (f.dataset.k === 'find' && at !== null) f.setSelectionRange(at, at); }
+    if (phone()) { if (same) scrollTo(0, y); else if (!asked) { const to = st.scroll[name] || 0; if (st.wasItem && st.name === name) requestAnimationFrame(() => scrollTo(0, to)); } }
+    if (asked) st.row = 'r-' + name + cur;
+    st.name = isMore ? 'more' : name; st.onList = !asked; st.wasItem = !!asked; st.hash = location.hash;
+  };
+  // The list's place on the phone, for Back (read before the page is drawn again).
+  addEventListener('scroll', () => { if (st.onList && st.hash === location.hash) st.y = scrollY; }, { passive: true });
+  let t, w = innerWidth; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(() => { if (innerWidth !== w) { w = innerWidth; U.closePop(); U.render(); } }, 120); });
+  U.start();
+})();
+</script>
+</body>
+</html>

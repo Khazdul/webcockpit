@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WebCockpit admin, mockup 5: Calm</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f6f4, #131614);
+  --surface: light-dark(#ffffff, #1b1f1c);
+  --sunk: light-dark(#e8ece8, #0e110f);
+  --ink: light-dark(#1b211d, #e7ebe8);
+  --muted: light-dark(#56605a, #a3ada6);
+  --line: light-dark(#dfe4df, #2d332f);
+  --edge: light-dark(#7d8881, #77827b);
+  --accent: light-dark(#0f6e47, #5cc493);
+  --on-accent: light-dark(#ffffff, #0b1c13);
+  --soft: light-dark(#e2efe8, #20352a);
+  --mark: light-dark(#158257, #3fa37d);
+  --warn: light-dark(#ad2b23, #f39a90);
+  --on-warn: light-dark(#ffffff, #2b0d0a);
+  --warn-soft: light-dark(#fbebe9, #38211f);
+  --shade: light-dark(rgb(20 30 24 / .14), rgb(0 0 0 / .55));
+  --r: 10px;
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--accent); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg { display: block; }
+.mut { color: var(--muted); }
+.warn { color: var(--warn); }
+
+/* --- the frame */
+.top { background: var(--surface); border-bottom: 1px solid var(--line); }
+.top-in { max-width: 1100px; margin: 0 auto; height: 56px; display: flex; align-items: center; gap: 36px; }
+.brand { font-weight: 650; }
+.places { display: flex; gap: 4px; height: 100%; flex: 1; }
+.place { display: flex; align-items: center; gap: 8px; padding: 0 14px; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; border-top: 2px solid transparent; }
+.place svg { display: none; }
+.place:hover { color: var(--ink); }
+.place[aria-current] { color: var(--ink); border-bottom-color: var(--accent); }
+.badge { background: var(--warn); color: var(--on-warn); font-size: 12px; font-weight: 650; line-height: 18px; min-width: 18px; padding: 0 5px; border-radius: 9px; text-align: center; }
+main { max-width: 1100px; margin: 0 auto; padding: 36px 0 24px; }
+h1 { font-size: 26px; line-height: 1.25; font-weight: 650; letter-spacing: -.01em; }
+h2 { font-size: 16px; line-height: 1.4; font-weight: 650; }
+h3 { font-size: 15px; font-weight: 600; }
+.lead { color: var(--muted); margin-top: 4px; max-width: 68ch; }
+.tabs { display: flex; gap: 24px; margin-top: 14px; border-bottom: 1px solid var(--line); }
+.tab { padding: 8px 0; color: var(--muted); text-decoration: none; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab:hover { color: var(--ink); }
+.tab[aria-current] { color: var(--ink); font-weight: 600; border-color: var(--accent); }
+.seg { display: inline-flex; background: var(--sunk); border-radius: 8px; padding: 3px; gap: 2px; }
+.seg > * { border: 0; background: none; color: var(--muted); text-decoration: none; padding: 4px 14px; border-radius: 6px; text-align: center; }
+.seg > *:hover { color: var(--ink); }
+.seg > [aria-pressed=true], .seg > [aria-current] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px var(--shade); }
+.theme.seg { font-size: 13px; }
+.theme.seg > * { padding: 3px 10px; }
+footer { max-width: 1100px; margin: 0 auto; padding: 8px 0 40px; color: var(--muted); font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+footer .theme { display: none; }
+
+/* --- a section: what it is at the left, the thing itself at the right */
+.sec { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 12px 40px; margin-top: 36px; }
+.tabs + .sec, .bar + .sec { margin-top: 28px; }
+.note { margin-top: 16px; max-width: 80ch; }
+.note + .sec { margin-top: 24px; }
+.side p { color: var(--muted); font-size: 14px; margin-top: 4px; }
+.side .big { font-size: 44px; line-height: 1.1; font-weight: 600; letter-spacing: -.02em; color: var(--ink); margin-top: 6px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.panel + .panel, .panel + .after { margin-top: 12px; }
+.after { color: var(--muted); font-size: 14px; }
+.row { display: flex; align-items: center; gap: 16px; padding: 13px 18px; border-top: 1px solid var(--line); min-width: 0; }
+.panel > .row:first-child { border-top: 0; }
+.grow { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.row p { color: var(--muted); font-size: 14px; }
+.row p.warn { color: var(--warn); }
+.val { text-align: right; white-space: nowrap; }
+a.row, button.row { color: inherit; text-decoration: none; width: 100%; background: none; border-width: 1px 0 0; border-style: solid; border-color: var(--line); text-align: left; }
+a.row:hover, button.row:hover { background: light-dark(#f8faf8, #202521); }
+.panel > :first-child { border-top-left-radius: var(--r); border-top-right-radius: var(--r); }
+.panel > :last-child { border-bottom-left-radius: var(--r); border-bottom-right-radius: var(--r); }
+.chev { flex: none; color: var(--muted); transition: rotate .15s; }
+[aria-expanded=true] > .chev { rotate: 90deg; }
+.name { display: flex; align-items: center; gap: 4px; }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+
+/* --- week against week, and other plain figures in columns */
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) repeat(3, 108px); gap: 0 12px; padding: 10px 18px; border-top: 1px solid var(--line); }
+.cols > :not(:first-child) { text-align: right; }
+.cols.head { border-top: 0; color: var(--muted); font-size: 13px; padding: 10px 18px 8px; }
+
+/* --- reports */
+.rep-body { padding: 2px 18px 18px; }
+.facts { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 8px 16px; }
+.facts dt { color: var(--muted); }
+.facts dd { overflow-wrap: anywhere; }
+.said { background: var(--bg); border-radius: 8px; padding: 10px 14px; margin-bottom: 14px; overflow-wrap: anywhere; }
+.acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.acts .far { margin-left: auto; }
+
+/* --- buttons and fields */
+.m-btn { min-height: 36px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--edge); background: var(--surface); font-weight: 550; white-space: nowrap; }
+.m-btn:hover { border-color: var(--ink); }
+.m-btn.is-danger { color: var(--warn); }
+.m-btn.quiet { border-color: transparent; background: none; }
+.m-btn.quiet:hover { background: var(--warn-soft); }
+.m-btn.is-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.m-btn.is-primary.is-danger { background: var(--warn); border-color: var(--warn); color: var(--on-warn); }
+.m-btn:disabled { opacity: .45; cursor: default; }
+.m-field, .search, .lim { border: 1px solid var(--edge); background: var(--surface); border-radius: 8px; padding: 6px 12px; min-height: 36px; width: 100%; }
+.search { width: 260px; }
+.lim { width: 112px; text-align: right; flex: none; }
+.lim.is-changed { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.bar { display: flex; gap: 12px; align-items: center; margin-top: 20px; flex-wrap: wrap; }
+.save { position: sticky; bottom: 16px; margin-top: 16px; display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r); padding: 10px 10px 10px 18px; box-shadow: 0 6px 24px var(--shade); }
+.save[hidden] { display: none; }
+
+/* --- the switch: the button is the touch target, ::before the track, i the knob */
+.m-switch { flex: none; position: relative; width: 44px; height: 32px; border: 0; padding: 0; background: none; border-radius: 8px; }
+.m-switch::before { content: ''; position: absolute; left: 2px; right: 2px; top: 50%; height: 22px; margin-top: -11px; border-radius: 11px; background: var(--surface); border: 1.5px solid var(--edge); transition: background .15s; }
+.m-switch i { position: absolute; left: 7px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--edge); transition: translate .15s; }
+.m-switch.is-on::before { background: var(--accent); border-color: var(--accent); }
+.m-switch.is-on i { translate: 18px 0; background: var(--on-accent); }
+.def { color: var(--muted); font-size: 13px; white-space: nowrap; }
+
+/* --- the info box */
+.m-info { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); border-radius: 50%; padding: 0; }
+.m-info:hover, .m-info[aria-expanded=true] { color: var(--accent); background: var(--soft); }
+.m-pop { position: fixed; z-index: 30; width: 400px; }
+.pop-in { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 36px var(--shade); padding: 16px 18px; font-size: 14px; max-height: calc(100vh - 16px); overflow: auto; }
+.scrim, .pop-x { display: none; }
+.m-fi h4 { font-size: 16px; font-weight: 650; margin-bottom: 10px; }
+.m-fi dl { display: grid; gap: 10px; }
+.m-fi-row { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 12px; }
+.m-fi-row dt { color: var(--muted); }
+.m-fi-row.is-now dt { color: var(--accent); font-weight: 650; }
+.m-fi-row.is-now dt::after { content: ' (now)'; font-weight: 400; }
+.m-fi-row.is-danger dt { color: var(--warn); font-weight: 600; }
+.m-fi-foot { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+
+/* --- the confirmation and the toast */
+.m-veil { position: fixed; inset: 0; z-index: 40; background: rgb(8 14 10 / .45); display: grid; place-items: center; padding: 16px; }
+.m-ask { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px; width: 100%; max-width: 460px; max-height: 100%; overflow: auto; box-shadow: 0 16px 48px var(--shade); }
+.m-ask h3 { font-size: 18px; line-height: 1.35; font-weight: 650; overflow-wrap: anywhere; }
+.m-ask p { margin: 8px 0 18px; color: var(--muted); }
+.m-ask label { display: block; font-size: 14px; margin-top: 12px; }
+.m-ask .m-field { margin-top: 5px; }
+.m-ask-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
+.m-toast { position: fixed; z-index: 50; left: 50%; bottom: 28px; translate: -50% 0; background: var(--ink); color: var(--bg); border-radius: 8px; padding: 9px 16px; max-width: calc(100vw - 32px); }
+
+/* --- graphs */
+.m-chart { overflow: visible; touch-action: pan-y; }
+.m-grid { stroke: var(--line); stroke-width: 1; }
+.m-axis { fill: var(--muted); font-size: 12px; }
+.m-line { stroke: var(--mark); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
+.m-line.is-2 { stroke: var(--edge); stroke-width: 1.5; }
+.m-area { fill: var(--mark); opacity: .09; }
+.m-bar { fill: var(--mark); opacity: .8; rx: 2px; transform-box: fill-box; transform-origin: center; transform: scaleX(.62); }
+.m-bar.is-today { opacity: .4; }
+.m-bar.is-hot { opacity: 1; fill: var(--ink); }
+.m-mark { stroke: var(--edge); stroke-width: 1; }
+.bars .m-mark { display: none; }
+.plot { padding: 14px 18px 12px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 13px; color: var(--muted); margin-bottom: 8px; }
+.legend span { display: flex; align-items: center; gap: 7px; }
+.legend i { width: 16px; height: 2px; background: var(--mark); }
+.legend .two i { background: var(--edge); }
+.legend .m-read { margin-left: auto; color: var(--ink); }
+.side .m-read { font-size: 15px; margin-top: 6px; }
+.nums .sec { margin-top: 20px; }
+.nums { margin-top: 24px; }
+.meter { height: 6px; border-radius: 3px; background: var(--soft); margin-top: 8px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--mark); border-radius: 3px; }
+.meter.is-near { background: var(--warn-soft); } .meter.is-near i { background: var(--warn); }
+
+/* --- accounts */
+.acc { display: grid; grid-template-columns: minmax(0, 1fr) 120px 100px 100px 110px 16px; gap: 0 12px; align-items: center; }
+.acc > :nth-child(n+3):nth-child(-n+5) { text-align: right; }
+.acc.head { color: var(--muted); font-size: 13px; padding-block: 10px 8px; }
+.phone { display: none; }
+.back { display: inline-flex; align-items: center; gap: 6px; margin-bottom: 10px; min-height: 28px; text-decoration: none; }
+.back svg { rotate: 180deg; }
+.ok { display: flex; gap: 8px; align-items: center; color: var(--accent); font-size: 14px; margin-top: 8px; }
+.log { display: grid; grid-template-columns: 116px 96px minmax(0, 1fr); gap: 0 16px; }
+
+@media (max-width: 1148px) { .top-in, main, footer { margin-inline: 24px; } }
+@media (max-width: 860px) {
+  .sec { grid-template-columns: minmax(0, 1fr); margin-top: 30px; }
+  .side { display: grid; }
+}
+@media (max-width: 699px) {
+  body { font-size: 16px; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  .top-in, main, footer { margin-inline: 16px; }
+  .top { position: fixed; z-index: 20; bottom: 0; left: 0; right: 0; border-bottom: 0; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+  .top-in { margin: 0; height: 62px; }
+  .brand, .top .theme { display: none; }
+  .places { gap: 0; }
+  .place { flex: 1 1 0; flex-direction: column; justify-content: center; gap: 3px; padding: 0; font-size: 12px; border: 0; position: relative; }
+  .place svg { display: block; }
+  .place[aria-current] { color: var(--accent); }
+  .badge { position: absolute; top: 5px; left: calc(50% + 7px); }
+  main { padding: 20px 0 12px; }
+  footer { padding-bottom: 20px; flex-wrap: wrap; }
+  footer .theme { display: inline-flex; }
+  .seg > *, .theme.seg > * { min-height: 44px; display: grid; place-items: center; padding: 0 12px; }
+  /* sub-tabs as a segmented control; a second level below it as tabs */
+  .tabs { display: flex; gap: 2px; border: 0; background: var(--sunk); border-radius: 10px; padding: 3px; margin-top: 12px; }
+  .tab { flex: 1 1 auto; min-height: 44px; display: grid; place-items: center; padding: 0 6px; margin: 0; border: 0; border-radius: 8px; font-size: 15px; }
+  .tab[aria-current] { background: var(--surface); box-shadow: 0 1px 2px var(--shade); }
+  .sub.seg { display: flex; background: none; border-bottom: 1px solid var(--line); border-radius: 0; padding: 0; gap: 22px; flex: 1; }
+  .sub.seg > * { padding: 0 2px; border-radius: 0; box-shadow: none; border-bottom: 2px solid transparent; }
+  .sub.seg > [aria-current] { background: none; border-bottom-color: var(--accent); }
+  .back { min-height: 44px; margin-bottom: 2px; }
+  .bar { margin-top: 14px; }
+  .tabs + .sec, .bar + .sec { margin-top: 20px; }
+  .search, .bar .seg { width: 100%; }
+  .bar .seg > * { flex: 1; }
+  .search, .m-field, .lim { min-height: 44px; font-size: 16px; }
+  .m-btn { min-height: 44px; padding-inline: 16px; }
+  .row { padding: 12px 14px; gap: 12px; min-height: 56px; }
+  .m-info { width: 44px; height: 44px; margin: -10px 0 -10px -8px; }
+  .m-switch { width: 48px; height: 44px; }
+  .m-switch::before { left: 4px; right: 2px; }
+  .m-switch i { left: 9px; }
+  .def { white-space: normal; }
+  .feat .def { display: none; }
+  .phone { display: block; }
+  .cols { grid-template-columns: minmax(0, 1fr) 62px 62px 56px; gap: 0 8px; padding: 10px 14px; }
+  .cols.head { padding: 10px 14px 6px; }
+  .facts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .facts dd { margin-bottom: 10px; }
+  .facts dt { font-size: 14px; }
+  .rep-body { padding: 0 14px 14px; }
+  .acts { margin-top: 8px; }
+  .acts .m-btn { flex: 1 1 40%; }
+  .acts .far { flex: 1 1 100%; margin-top: 12px; }
+  .act { flex-direction: column; align-items: stretch; }
+  .plot { padding: 12px 14px 10px; }
+  .legend .m-read { margin-left: 0; width: 100%; }
+  .acc.head { display: none; }
+  .acc { grid-template-columns: minmax(0, 1fr) auto 16px; }
+  .desk { display: none; }
+  .panel > .acc.head + .row { border-top: 0; }
+  .log { grid-template-columns: max-content minmax(0, 1fr); gap: 2px 12px; }
+  .log > :last-child { grid-column: 1 / -1; }
+  .log > :nth-child(-n+2) { font-size: 14px; }
+  .save { bottom: calc(74px + env(safe-area-inset-bottom)); }
+  .m-toast { bottom: auto; top: calc(12px + env(safe-area-inset-top)); width: max-content; }
+  .m-pop.is-sheet { left: 0; right: 0; bottom: 0; width: auto; }
+  .is-sheet .scrim { display: block; position: fixed; inset: 0; background: rgb(8 14 10 / .45); }
+  .is-sheet .pop-in { border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); font-size: 15px; max-height: 82vh; animation: up .18s ease-out; }
+  .is-sheet .pop-x { display: block; width: 100%; margin-top: 16px; }
+  .m-veil { place-items: end center; padding: 0; }
+  .m-ask { border-radius: 16px 16px 0 0; max-width: none; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .m-ask-btns > * { flex: 1; }
+}
+@keyframes up { from { translate: 0 24px; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script>
+(function () {
+  const A = window.ADMIN, U = window.ADMIN_UI, { el, num, size, unit, date, time, ago, seen } = U;
+  const app = document.getElementById('app');
+  const svg = (d, n) => '<svg viewBox="0 0 24 24" width="' + (n || 24) + '" height="' + (n || 24) + '" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const icon = (d, n, c) => el('span', { class: c || '', html: svg(d, n) });
+  const chev = () => icon('<path d="m9 5 7 7-7 7"/>', 16, 'chev');
+  const link = (view, item, cls, ...kids) => el('a', { href: '#' + view + (item ? '--' + item : ''), class: cls, onclick: (e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); U.go(view, item); } }, kids);
+  const btn = (text, run, cls, label) => el('button', { type: 'button', class: 'm-btn ' + (cls || ''), onclick: run, 'aria-label': label }, text);
+  const plural = (n, one, many) => num(n) + ' ' + (n === 1 ? one : many || one + 's');
+  const groups = (list) => [...new Set(list.map((x) => x.group))].map((g) => [g, list.filter((x) => x.group === g)]);
+  const sec = (title, side, ...body) => el('section', { class: 'sec' }, el('div', { class: 'side' }, el('h2', {}, title), side && (typeof side === 'string' ? el('p', {}, side) : side)), el('div', {}, body));
+  const panel = (...kids) => el('div', { class: 'panel' }, kids);
+
+  // State kept in memory only.
+  let theme = 'auto', open = A.reports[0] && A.reports[0].id, query = '', show = 'All';
+  A.accounts.forEach((a) => { a.own = a.ownLimits ? { runBytes: '200 MB' } : {}; });
+
+  const PLACES = [
+    ['overview', 'Today', ['overview'], '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>'],
+    ['reports', 'Community', ['reports', 'images'], '<path d="M4 5h16v11h-8l-4.5 4v-4H4z"/>'],
+    ['accounts', 'Players', ['accounts'], '<circle cx="12" cy="8" r="3.7"/><path d="M4.5 20c.6-4 3.6-6 7.500-6s6.900 2 7.500 6"/>'],
+    ['features', 'Site', ['features', 'limits', 'numbers', 'log'], '<path d="M4 7.500h9M18.500 7.500H20M4 16.500h1.500M11 16.500h9"/><circle cx="15.700" cy="7.500" r="2.500"/><circle cx="8.300" cy="16.500" r="2.500"/>'],
+  ];
+  const themeSeg = () => el('div', { class: 'seg theme', role: 'group', 'aria-label': 'Colours' }, ['Auto', 'Light', 'Dark'].map((t) => el('button', { type: 'button', 'aria-pressed': String(theme === t.toLowerCase()), onclick: () => {
+    theme = t.toLowerCase(); document.documentElement.dataset.theme = theme;
+    document.querySelectorAll('.theme button').forEach((b) => b.setAttribute('aria-pressed', String(b.textContent === t)));
+  } }, t)));
+  const tabs = (now, list) => el('nav', { class: 'tabs', 'aria-label': 'Sections' }, list.map(([view, item, text]) => { const a = link(view, item, 'tab', text); if (view + (item || '') === now) a.setAttribute('aria-current', 'page'); return a; }));
+
+  // --- graphs: drawn once their width is known, so that the axis text keeps its size
+  let plots = [];
+  function plot(o, make, after) { const box = el('div', { class: 'plot' + (o.kind === 'bars' ? ' bars' : '') }); plots.push(() => { const w = box.clientWidth - 2 * parseFloat(getComputedStyle(box).paddingLeft); const fig = make({ ...o, w, axis: true }); box.replaceChildren(fig); after(fig, box); }); return box; }
+  const drawPlots = () => plots.forEach((p) => p());
+  /** The middle tick is rounded by the core: drop it where it would be wrong; write MB in full. */
+  function tidyAxis(fig, max, u) { const t = [...fig.querySelectorAll('.m-axis')]; if (u === 'b') t.slice(0, 3).forEach((x) => { x.textContent = x.textContent === '0M' ? '0' : x.textContent.replace('M', ' MB'); x.setAttribute('x', 31); x.style.fontSize = '11px'; }); else if (max % 2) t[1].remove(); }
+  /** One 30-day series: title and value at the left, the graph at the right. */
+  function series(key) {
+    const s = A.series[key], read = el('div', {}), max = Math.max(1, ...s.points.map((p) => p.v));
+    const box = plot({ points: s.points, kind: s.unit === 'b' ? 'line' : 'bars', h: 132, unit: s.unit, label: s.title + ', the last 30 days' }, U.chart, (fig) => {
+      tidyAxis(fig, max, s.unit);
+      const cap = fig.querySelector('.m-read'), g = fig.querySelector('svg'), bars = [...fig.querySelectorAll('.m-bar')];
+      read.replaceChildren(cap);
+      g.addEventListener('pointermove', () => bars.forEach((b, i) => b.classList.toggle('is-hot', cap.textContent.startsWith(date(s.points[i].t) + ' '))));
+      g.addEventListener('pointerleave', () => bars.forEach((b) => b.classList.remove('is-hot')));
+    });
+    return sec(s.title, el('div', {}, read, el('p', {}, s.help)), panel(box));
+  }
+
+  // --- Today
+  const thing = (r) => (r.kind === 'Log' ? 'Log “' + r.title + '”' : r.kind + ' ' + r.title);
+  const standing = (r) => (r.state === 'hidden' ? r.why : plural(r.count, 'report') + ', still shown') + '.';
+  function week(key, name, avg) {
+    const s = A.series[key], p = s.points, sum = (a, b) => p.slice(a, b).reduce((n, x) => n + x.v, 0);
+    let now = sum(-8, -1), was = sum(-15, -8); // full days only: today is left out
+    if (avg) { now = Math.round(now / 7); was = Math.round(was / 7); }
+    if (s.unit === 'b') { now = p[p.length - 2].v; was = p[p.length - 9].v; }
+    const d = was ? Math.round((now - was) / was * 100) : 0;
+    return el('div', { class: 'cols' }, el('span', {}, name), el('span', {}, unit(now, s.unit)), el('span', { class: 'mut' }, unit(was, s.unit)), el('span', {}, d ? (d > 0 ? '+' : '\u2212') + Math.abs(d) + '%' : 'same'));
+  }
+  function today() {
+    const o = A.online, t = A.today, waits = U.attention().filter((x) => x.view !== 'reports'), n = A.reports.length;
+    const line = U.el('span', { class: 'm-read' }), rest = 'Last 24 hours, UTC';
+    const on = plot({ h: 170 }, U.onlineChart, (fig, box) => {
+      tidyAxis(fig, Math.max(...A.online24.map((p) => p.online)));
+      const cap = fig.querySelector('.m-read'), g = fig.querySelector('svg'); cap.remove(); line.textContent = rest;
+      box.prepend(el('div', { class: 'legend' }, el('span', {}, el('i', {}), 'Online'), el('span', { class: 'two' }, el('i', {}), 'Playing'), line));
+      g.addEventListener('pointermove', () => { const mark = g.querySelector('.m-mark'), w = g.viewBox.baseVal.width; const p = A.online24[Math.round((mark.getAttribute('x1') - 34) / (w - 36) * (A.online24.length - 1))]; if (p) line.textContent = time(p.t) + ': ' + p.online + ' online, ' + p.playing + ' playing'; });
+      g.addEventListener('pointerleave', () => { line.textContent = rest; });
+    });
+    return [
+      el('h1', {}, 'Today'), el('p', { class: 'lead' }, date(A.now) + ', ' + time(A.now) + ' UTC'),
+      sec('Waiting for you', n ? plural(n, 'report') + (n === 1 ? ' needs' : ' need') + ' a decision.' : null, panel(
+        A.reports.map((r) => link('reports', r.id, 'row', el('span', { class: 'dot' }), el('div', { class: 'grow' }, el('h3', {}, thing(r)), el('p', {}, r.reasons[0][0] + '. ' + standing(r)), el('p', { class: 'phone' }, 'Newest report ' + ago(r.newest))), el('span', { class: 'mut val desk' }, ago(r.newest)), chev())),
+        waits.map((w) => link(w.view, '', 'row', el('span', { class: 'dot' }), el('div', { class: 'grow' }, w.text), chev())),
+        !n && !waits.length && el('div', { class: 'row mut' }, 'Nothing waits for you.'))),
+      sec('Online now', el('div', {}, el('p', { class: 'big' }, num(o.total)), el('p', {}, num(o.playing) + ' playing, ' + num(o.start) + ' on the start page' + (o.replay ? ', ' + num(o.replay) + ' watching a replay' : '') + '.')),
+        panel(on), el('p', { class: 'after' }, 'Today so far: ' + plural(t.devices, 'device') + ', ' + t.newDevices + ' of them new. At most ' + t.peakOnline + ' online and ' + t.peakPlaying + ' playing at once. ' + t.playHours + ' hours played.')),
+      sec('This week against last', el('div', {}, el('p', {}, 'Seven full days up to yesterday, and the seven before.'), el('p', {}, link('numbers', '', '', 'All numbers'))), panel(
+        el('div', { class: 'cols head' }, el('span', {}), el('span', {}, 'This week'), el('span', {}, 'Last week'), el('span', {}, 'Change')),
+        week('devices', 'Devices a day, average', true), week('playHours', 'Play time (estimate)'), week('newAccounts', 'New accounts'), week('newLinks', 'Logs published'), week('views', 'Views of published logs'), week('comments', 'Comments'), week('storage', 'Storage in total'))),
+    ];
+  }
+
+  // --- Community
+  const action = (what, it, cls) => btn(A.actions[what][0], () => U.act(what, it), cls, A.actions[what][0] + ': ' + (it.title ? thing(it) : it.name));
+  const author = (n) => (U.accountByName(n) ? link('accounts', n, '', n) : n);
+  function report(r) {
+    const is = open === r.id, id = 'rep-' + r.id;
+    return el('article', { class: 'panel', id }, el('button', { type: 'button', class: 'row', 'aria-expanded': String(is), 'aria-controls': id + '-b', 'data-k': id, onclick: () => { open = is ? '' : r.id; U.render(); } },
+      el('div', { class: 'grow' }, el('h3', {}, thing(r)), el('p', {}, standing(r) + ' Newest ' + ago(r.newest) + '.')), chev()),
+    is && el('div', { class: 'rep-body', id: id + '-b' },
+      r.text && el('div', { class: 'said' }, r.text),
+      el('dl', { class: 'facts' },
+        el('dt', {}, r.reasons.length > 1 ? 'Reasons' : 'Reason'), el('dd', {}, r.reasons.map(([k, n]) => k + (r.count > 1 ? ' (' + n + ')' : '')).join(', ')),
+        r.quote && [el('dt', {}, 'A reporter wrote'), el('dd', {}, '“' + r.quote + '”')],
+        el('dt', {}, 'By'), el('dd', {}, author(r.by)), el('dt', {}, 'About it'), el('dd', {}, r.meta)),
+      el('div', { class: 'acts' }, action(r.state === 'hidden' ? 'restore' : 'hide', r), action('dismiss', r), action('remove', r, 'is-danger quiet far'))));
+  }
+  function community(view, item) {
+    const hid = view === 'reports' && item === 'hidden', now = view === 'images' ? 'images' : hid ? 'reportshidden' : 'reports', n = A.reports.length;
+    const body = view === 'images' ? images() : hid
+      ? sec('Hidden', 'Nobody but the sender can open these.', A.hidden.length ? A.hidden.map((h) => panel(el('div', { class: 'rep-body', style: 'padding-top:14px' }, el('h3', {}, thing(h)), el('p', { class: 'mut' }, h.who + ', ' + date(h.when) + '. By ', author(h.by), '.'), h.note && el('p', { class: 'mut' }, 'Note: ' + h.note), el('div', { class: 'acts' }, action('restore', h), action('remove', h, 'is-danger quiet far'))))) : panel(el('div', { class: 'row mut' }, 'Nothing is hidden.')))
+      : sec(n ? n + ' open' : 'None open', A.reasonsHelp, n ? A.reports.map(report) : panel(el('div', { class: 'row mut' }, 'No open reports.')));
+    return [el('h1', {}, 'Community'), tabs(now, [['reports', '', 'Reports' + (n ? ' (' + n + ')' : '')], ['reports', 'hidden', 'Hidden' + (A.hidden.length ? ' (' + A.hidden.length + ')' : '')], ['images', '', 'Images']]), body];
+  }
+  function images() {
+    const b = A.images.blocked;
+    const unblock = (x) => U.ask({ title: 'Unblock the image of ' + x.name + '?', text: 'The player’s client can send it again in a later session.', ok: 'Unblock', run: (note) => { b.splice(b.indexOf(x), 1); A.log.unshift({ ts: A.now, kind: 'Moderation', text: 'Unblocked the image of ' + x.name, note }); U.toast('Unblocked the image of ' + x.name + '.'); U.render(); } });
+    return [sec('Shared images', 'Pictures of characters that players’ clients share with each other.', panel(el('div', { class: 'row' }, el('span', { class: 'grow' }, 'Images now'), el('span', { class: 'val' }, num(A.images.count))))),
+      sec('Blocked', 'A blocked image is deleted and not shown again.', panel(b.length ? b.map((x) => el('div', { class: 'row' }, el('div', { class: 'grow' }, el('h3', {}, x.name), el('p', {}, x.what + ', since ' + date(x.since) + (x.note ? '. Note: ' + x.note : ''))), btn('Unblock', () => unblock(x)))) : el('div', { class: 'row mut' }, 'Nothing is blocked.')))];
+  }
+
+  // --- Players
+  function players() {
+    const list = el('div', {});
+    const fill = () => {
+      const hits = A.accounts.filter((a) => a.name.includes(query.trim().toLowerCase()) && (show === 'All' || a.state === show.toLowerCase()));
+      list.replaceChildren(panel(el('div', { class: 'row acc head' }, el('span', {}, 'Name'), el('span', {}, 'Last seen'), el('span', {}, 'Created'), el('span', {}, 'Published'), el('span', {}, 'Storage'), el('span', {})),
+        hits.map((a) => { const sus = a.state === 'suspended' && el('span', { class: 'warn' }, 'Suspended'); return link('accounts', a.name, 'row acc',
+          el('div', { class: 'grow' }, el('h3', {}, a.name), (sus || a.ownLimits) && el('p', {}, sus, sus && a.ownLimits && ', ', a.ownLimits && 'Own limits'), el('p', { class: 'phone' }, 'Seen ' + seen(a.seen))),
+          el('span', { class: 'desk mut' }, seen(a.seen)), el('span', { class: 'desk mut' }, date(a.created)), el('span', { class: 'desk' }, num(a.published)), el('span', { class: 'val' }, size(a.bytes)), chev()); }),
+        !hits.length && el('div', { class: 'row mut' }, 'No account matches.')));
+    };
+    fill();
+    const input = el('input', { type: 'search', class: 'search', placeholder: 'Find a name', 'aria-label': 'Find a name', oninput: () => { query = input.value; fill(); } }); input.value = query;
+    const seg = el('div', { class: 'seg', role: 'group', 'aria-label': 'Which accounts' }, ['All', 'Active', 'Suspended'].map((s) => el('button', { type: 'button', 'aria-pressed': String(show === s), onclick: (e) => { show = s; [...seg.children].forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); fill(); } }, s)));
+    return [el('h1', {}, 'Players'), el('p', { class: 'lead' }, plural(A.accounts.length, 'account') + '.'), el('div', { class: 'bar' }, input, seg), el('div', { style: 'margin-top:16px' }, list)];
+  }
+  function player(a) {
+    const use = A.account.use.map(([n, v, m, u]) => [n, n === 'Synced items' ? a.items : n === 'Published logs' ? a.published : v, m, u]);
+    const act = (w, cls) => el('div', { class: 'row act' }, el('p', { class: 'grow' }, A.actions[w][2]), action(w, a, cls));
+    return [link('accounts', '', 'back', icon('<path d="m9 5 7 7-7 7"/>', 16), 'All players'), el('h1', {}, a.name),
+      el('p', { class: 'lead' }, a.state === 'suspended' ? el('span', { class: 'warn' }, 'Suspended') : 'Active', '. Seen ' + seen(a.seen) + ', created ' + date(a.created) + ', ' + plural(a.logins, 'login') + '.'),
+      sec('Use against limits', plural(a.saved, 'saved log') + ', ' + size(a.bytes) + ' stored in all.', panel(use.map(([n, v, m, u]) => el('div', { class: 'row' }, el('div', { class: 'grow' }, el('div', { style: 'display:flex;justify-content:space-between;gap:12px' }, el('span', {}, n), el('span', { class: 'val' }, num(v), el('span', { class: 'mut' }, ' of ' + num(m) + (u ? ' ' + u : '')))), el('div', { class: 'meter' + (v / m >= .95 ? ' is-near' : '') }, el('i', { style: 'width:' + Math.max(1, v / m * 100) + '%' }))))))),
+      sec('In the Community', null, panel(A.account.community.map(([n, v]) => { const c = n === 'Open reports on it' ? A.reports.filter((r) => r.by === a.name).length : v; return el('div', { class: 'row' }, el('span', { class: 'grow' }, n), el('span', { class: 'val' }, num(c))); }))),
+      sec('Actions', 'Each asks first.', panel(act(a.state === 'suspended' ? 'unsuspend' : 'suspend'), a.logins ? act('logout') : null), el('div', { style: 'height:20px' }), panel(act('deleteAccount', 'is-danger'))),
+      limitEditor(a)];
+  }
+
+  // --- Site
+  const featInfo = (f) => U.info('What ' + f.name + ' does', () => [el('div', { class: 'scrim', onclick: U.closePop }), el('div', { class: 'pop-in' }, U.flagInfo(f), btn('Close', U.closePop, 'pop-x'))]);
+  function features() {
+    return [el('p', { class: 'lead note' }, A.flagsNote), groups(A.flags).map(([g, list]) => sec(g, null, panel(list.map((f) => {
+      const bl = U.blockedBy(f), def = f.on !== f.def && 'Default is ' + (f.def ? 'on' : 'off');
+      return el('div', { class: 'row feat' }, el('div', { class: 'grow' }, el('div', { class: 'name' }, el('h3', {}, f.name), featInfo(f)), el('p', {}, f.line), f.on && bl.length > 0 && el('p', { class: 'warn' }, 'No effect while ' + bl.map((b) => b.name).join(' and ') + (bl.length > 1 ? ' are' : ' is') + ' off'), def && el('p', { class: 'phone' }, def)), def && el('span', { class: 'def' }, def), U.flagSwitch(f));
+    }))))];
+  }
+  /** The limits as fields: the defaults, or one account's own. */
+  function limitEditor(acc) {
+    const draft = {}, now = (l) => (acc && acc.own[l.key]) || l.value, text = el('span', { class: 'grow' });
+    const bar = el('div', { class: 'save', hidden: true }, text, btn('Undo', () => U.render()), btn('Save', () => {
+      for (const l of A.limits) if (draft[l.key]) {
+        const v = draft[l.key];
+        if (!acc) l.value = v; else if (v === l.value) delete acc.own[l.key]; else acc.own[l.key] = v;
+        A.log.unshift({ ts: A.now, kind: 'Limits', text: (acc ? 'Gave ' + acc.name + ' ' + v + ' for ' : 'Set the default to ' + v + ' for ') + l.name.toLowerCase(), note: '' });
+      }
+      if (acc) acc.ownLimits = Object.keys(acc.own).length > 0;
+      U.toast('Limits saved.'); U.render();
+    }, 'is-primary'));
+    const row = (l) => {
+      const own = acc && acc.own[l.key];
+      const input = el('input', { class: 'lim', type: 'text', 'aria-label': l.name, autocomplete: 'off', oninput: () => { const v = input.value.trim(); if (v && v !== now(l)) draft[l.key] = v; else delete draft[l.key]; input.classList.toggle('is-changed', !!draft[l.key]); const n = Object.keys(draft).length; bar.hidden = !n; text.textContent = plural(n, 'change') + ' not saved'; } });
+      input.value = now(l);
+      return el('div', { class: 'row' }, el('div', { class: 'grow' }, el('h3', {}, l.name), (!acc || own) && el('p', {}, acc ? 'Own limit. The default is ' + l.value + '.' : l.help)), input);
+    };
+    if (acc) return el('div', {}, sec('Its limits', 'The default, unless the row says otherwise. ' + A.limitsNote.split('. ')[1], panel(A.limits.map(row))), bar);
+    return el('div', {}, el('p', { class: 'lead note' }, A.limitsNote), groups(A.limits).map(([g, list]) => sec(g, null, panel(list.map(row)))), bar);
+  }
+  const bars = (rows) => panel(rows.map(([n, share, v]) => el('div', { class: 'row' }, el('div', { class: 'grow' }, el('div', { style: 'display:flex;justify-content:space-between;gap:12px' }, el('span', {}, n), el('span', { class: 'val' }, v)), el('div', { class: 'meter' }, el('i', { style: 'width:' + share + '%' }))))));
+  function numbers(item) {
+    const now = ['storage', 'sharing'].includes(item) ? item : 'use', st = A.storage, sh = A.sharing;
+    const seg = el('nav', { class: 'seg sub', 'aria-label': 'Numbers' }, [['use', 'Use'], ['storage', 'Storage'], ['sharing', 'Sharing']].map(([k, t]) => { const a = link('numbers', k, '', t); if (k === now) a.setAttribute('aria-current', 'page'); return a; }));
+    const body = now === 'use' ? [['devices', 'newDevices', 'playHours', 'newAccounts'].map(series), sec('Devices over time', null, panel([['Last 7 days', A.devices7], ['Last 30 days', A.devices30]].map(([n, v]) => el('div', { class: 'row' }, el('span', { class: 'grow' }, n), el('span', { class: 'val' }, num(v)))))), Object.values(A.splits).map((s) => sec(s.title, null, bars(s.rows.map(([n, v]) => [n, v, v + '%']))))]
+      : now === 'storage' ? [series('storage'), sec('What it is', size(st.total) + ' in all, ' + (st.total / st.included * 100).toFixed(1) + '% of what is included.', bars(st.parts.map(([n, v]) => [n, v / st.total * 100, size(v)])))]
+      : [sec('Now', null, panel([['Published logs', sh.published], ['In the Hall of Fame', sh.listed], ['Hidden', sh.hidden], ['Votes', sh.votes], ['Comments', sh.comments], ['Notes', sh.notes]].map(([n, v]) => el('div', { class: 'row' }, el('span', { class: 'grow' }, n), el('span', { class: 'val' }, num(v)))))), ['views', 'newLinks', 'listed', 'votes', 'comments', 'reports'].map(series)];
+    return [el('div', { class: 'bar' }, seg), el('div', { class: 'nums' }, body)];
+  }
+  const logView = () => sec('Log', el('div', {}, el('p', {}, A.logNote), el('p', { class: 'ok' }, icon('<path d="m5 12.500 4.500 4.500L19 7.500"/>', 18), 'None altered')), panel(A.log.map((l) => el('div', { class: 'row' }, el('div', { class: 'grow log' }, el('span', { class: 'mut' }, date(l.ts) + ', ' + time(l.ts)), el('span', { class: 'mut' }, l.kind), el('div', {}, l.text, l.note && el('p', {}, 'Note: ' + l.note)))))));
+  const site = (view, item) => [el('h1', {}, 'Site'), tabs(view, [['features', '', 'Features'], ['limits', '', 'Limits'], ['numbers', '', 'Numbers'], ['log', '', 'Log']]), view === 'features' ? features() : view === 'limits' ? limitEditor() : view === 'numbers' ? numbers(item) : logView()];
+
+  // --- the page
+  let last = '';
+  U.render = () => {
+    let { view, item } = U.route();
+    const place = PLACES.find((p) => p[2].includes(view)) || PLACES[0];
+    const f = document.activeElement, key = f && app.contains(f) && (f.dataset.k ? '[data-k="' + f.dataset.k + '"]' : f.getAttribute('aria-label') ? '[aria-label="' + CSS.escape(f.getAttribute('aria-label')) + '"]' : ''), y = scrollY;
+    const moved = last !== location.hash; last = location.hash;
+    if (moved && view === 'reports' && A.reports.some((r) => r.id === item)) { open = item; requestAnimationFrame(() => { const e = document.getElementById('rep-' + item); if (e) e.scrollIntoView({ block: 'center' }); }); }
+    if (!A.reports.some((r) => r.id === open) && open) open = A.reports[0] ? A.reports[0].id : '';
+    plots = [];
+    const acc = view === 'accounts' && U.accountByName(item), n = A.reports.length;
+    const body = place[1] === 'Today' ? today() : place[1] === 'Community' ? community(view, item) : acc ? player(acc) : place[1] === 'Players' ? players() : site(view, item);
+    app.replaceChildren(...[
+      el('header', { class: 'top' }, el('div', { class: 'top-in' }, el('span', { class: 'brand' }, 'WebCockpit admin'),
+        el('nav', { class: 'places', 'aria-label': 'Places' }, PLACES.map((p) => { const a = link(p[0], '', 'place', icon(p[3], 23), el('span', {}, p[1]), p[1] === 'Community' && n > 0 && el('span', { class: 'badge', role: 'img', 'aria-label': plural(n, 'open report') }, n)); if (p === place) a.setAttribute('aria-current', 'page'); return a; })), themeSeg())),
+      el('main', {}, body),
+      el('footer', {}, el('span', {}, A.env + ', version ' + A.version), themeSeg())]);
+    drawPlots();
+    if (!moved) { scrollTo(0, y); const e = key && app.querySelector(key); if (e) e.focus({ preventScroll: true }); }
+  };
+  let was = innerWidth;
+  addEventListener('resize', () => { if (innerWidth !== was) { was = innerWidth; drawPlots(); } });
+  U.start();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebCockpit admin, fem mockuper</title>
+<meta name="claude:search" content="Five clickable mockups of the WebCockpit admin page, side by side for comparison at desktop and phone width, in Swedish, with a list of the proposed changes. Pick a mockup by number, switch device, or open it full size. Example data only.">
+<style>
+:root{color-scheme:light dark;--bg:#eef1f1;--fg:#1a2324;--mut:#556466;--line:#cbd5d5;--panel:#fff;--sel:#1f5c61;--onsel:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#14191a;--fg:#e2e9e9;--mut:#9cabad;--line:#2f3a3b;--panel:#1c2324;--sel:#8fc3c7;--onsel:#0d1a1b}}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+header{padding:20px 24px 0;max-width:1520px;margin:auto}
+h1{font-size:1.35rem;margin:0 0 4px}
+p{margin:0;max-width:90ch}
+.mut{color:var(--mut)}
+.bar{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center;margin:16px 0 0}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:auto;background:var(--panel);max-width:100%}
+.seg button{font:inherit;color:inherit;background:none;border:0;border-left:1px solid var(--line);padding:9px 14px;min-height:44px;white-space:nowrap;cursor:pointer}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed=true]{background:var(--sel);color:var(--onsel)}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:2px solid var(--sel);outline-offset:2px}
+.seg button:focus-visible{outline-offset:-4px;outline-color:currentColor}
+a{color:inherit}
+.about{margin:16px 0 14px}
+.about h2{font-size:1.1rem;margin:0 0 2px}
+main{padding:0 24px 24px;max-width:1520px;margin:auto}
+.stage{height:min(900px,calc(100vh - 40px));min-height:560px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#000}
+.stage.phone{width:392px;max-width:100%;height:846px;margin:auto;border-radius:26px}
+iframe{width:100%;height:100%;border:0;display:block}
+details{max-width:1472px;margin:0 auto 40px;padding:0 24px}
+summary{font-weight:600;cursor:pointer;min-height:44px;padding:10px 0}
+li{margin:0 0 8px;max-width:80ch}
+@media (max-width:700px){header{padding:14px 14px 0}main{padding:0}.dev{display:none}.stage,.stage.phone{width:100%;height:calc(100vh - 20px);border-radius:0;border-width:1px 0}details{padding:0 14px}}
+</style>
+</head>
+<body>
+<header>
+<h1>WebCockpit admin: fem mockuper</h1>
+<p class="mut">Klicka runt: flikar, flaggornas infoknappar, av och på, rapporter. All data är påhittad och inget sparas.</p>
+<div class="bar">
+<div class="seg" id="pick" role="group" aria-label="Mockup"></div>
+<div class="seg dev" id="dev" role="group" aria-label="Enhet"></div>
+<div class="seg dev"><button type="button" id="full">Helskärm</button></div>
+</div>
+<div class="about"><h2 id="t"></h2><p id="d"></p></div>
+</header>
+<main><div class="stage" id="stage"><iframe id="f" title="Mockup"></iframe></div></main>
+<details>
+<summary>Förslagen som gäller oavsett mockup</summary>
+<ol>
+<li><b>Dolda saker går att hitta igen.</b> I dag försvinner en dold logg, kommentar eller anteckning från sidan och kan inte återställas därifrån. En lista över dolda löser det.</li>
+<li><b>En översikt som startsida.</b> Vad som väntar på dig, vilka som är online och hur det går jämfört med tidigare.</li>
+<li><b>Flaggorna får namn, toggle och infoknapp.</b> Rutan beskriver på, av, vad som händer med sparad data, risker och beroenden. Att stänga av något som spelarna märker kräver bekräftelse.</li>
+<li><b>Siffror som stämmer.</b> Bland annat räknas visningar per dag i dag ungefär dubbelt, och lagring visar olika summor på olika ställen.</li>
+<li><b>Tabellen över gratisplanen tas bort.</b> Den missar det mesta av trafiken, så varningen vid 80 % går inte att lita på.</li>
+<li><b>Bekräftelser som säger allt.</b> En avstängning döljer till exempel även spelarens röster, kommentarer och anteckningar.</li>
+<li><b>Vanliga ord.</b> Inga ”stage 66”, ”D1” eller ”beats”, och gränserna får begripliga namn och förklaringar.</li>
+<li><b>Telefonen på riktigt.</b> Listor i stället för breda tabeller och tillräckligt stora knappar.</li>
+</ol>
+</details>
+<script>
+const M=[
+['Settings window','Hela sidan är spelets settings-meny: flikar, rader och toggles. Närmast det du redan kan.'],
+['Cockpit','Allt på en skärm som panes, precis som när man spelar. En pane öppnas stort när du vill göra något.'],
+['Inbox','Det som kräver beslut kommer först. Lista och detalj, samma form överallt.'],
+['Lantern','Startsidans järn och guld. Översikten är en kort rapport i löpande text.'],
+['Calm','Lugn adminsida i ljust och mörkt med bara fyra platser. Lånar spelets flikar och toggles.']];
+const $=i=>document.getElementById(i);let dev='Dator';
+function cur(){const n=+(/^m([1-5])$/.exec(location.hash.slice(1))||[0,1])[1];return n}
+let shown=0;
+function draw(){const n=cur();
+$('pick').replaceChildren(...M.map((m,i)=>{const b=document.createElement('button');b.type='button';b.textContent=(i+1)+' '+m[0];b.setAttribute('aria-pressed',i+1===n);b.onclick=()=>{location.hash='m'+(i+1)};return b}));
+$('dev').replaceChildren(...['Dator','Telefon'].map(x=>{const b=document.createElement('button');b.type='button';b.textContent=x;b.setAttribute('aria-pressed',x===dev);b.onclick=()=>{dev=x;draw()};return b}));
+$('t').textContent=n+'. '+M[n-1][0];$('d').textContent=M[n-1][1];
+$('stage').classList.toggle('phone',dev==='Telefon');
+if(shown!==n){$('f').src='m'+n+'.html';shown=n}}
+$('full').onclick=()=>{try{$('stage').requestFullscreen().catch(()=>{})}catch{}};
+addEventListener('hashchange',draw);draw();
+</script>
+</body>
+</html>

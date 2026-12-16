@@ -1,6 +1,6 @@
 # Stage 105 — The admin page overhauled
 
-Status: **Audit and mockups.** Nothing on the page changes before the
+Status: **Waiting for the owner's pick (mockups 1–5 and P1–P9).** Nothing on the page changes before the
 owner has picked a direction.
 
 ## Goal
@@ -25,7 +25,8 @@ correct, logical and understandable.
       figures, actions, flags, limits): 41 findings,
       `notes/research/stage105-admin-audit.md`.
 - [x] B. Concrete proposals from the audit (below).
-- [ ] C. Five clickable mockups, desktop and phone, with example data.
+- [x] C. Five clickable mockups, desktop and phone, with example data:
+      <https://claude.ai/artifact/Hi7SJN4FGD5Eoty9U7tTRy>.
 - [ ] D. The owner's picks, recorded here and in an ADR.
 - [ ] E. The build, tests and test guide (planned after D).
 

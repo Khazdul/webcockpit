@@ -1,0 +1,498 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WebCockpit admin</title>
+<style>
+/* Mockup 1, "Settings window": the admin page as the game's settings popup, grown to a page. */
+@font-face { font-family: Hack; src: url(fonts/Hack-Regular.woff2) format('woff2'); font-weight: 400; }
+@font-face { font-family: Hack; src: url(fonts/Hack-Bold.woff2) format('woff2'); font-weight: 700; }
+:root {
+  --bg: #0a0a0a; --fg: #c4c4c4; --dim: #898989; --label: #a6a6a6; --help: #808080; --off: #454545; --hot: #ebebeb;
+  --line: #1c1c1c; --rule: #151515; --border: #2c2c2c; --border-hot: #585858; --field: #111; --raised: #2a2a2a; --hover: #171717;
+  --danger: #ff8a8a; --danger-border: #5a3232; --track: #4a4a4a; --knob: #ebebeb; --icon: #6c6c6c; --amber: #ffb84d;
+  --pad: 20px; --row: 38px; --ctl: 28px; --mid: 300px; --val: 176px;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { background: #000; scrollbar-color: #2c2c2c transparent; -webkit-text-size-adjust: 100%; }
+body { margin: 0; color: var(--fg); font: 15px/1.35 Hack, monospace; font-variant-ligatures: none; }
+button, input { font: inherit; color: inherit; }
+button { all: unset; box-sizing: border-box; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+h1, h2, h3, h4, p, dl, dd, figure { margin: 0; font-weight: 400; font-size: inherit; }
+:focus-visible { outline: 1px solid var(--hot); outline-offset: 2px; border-radius: 3px; }
+
+/* ---- the window */
+.win { display: flex; flex-direction: column; width: min(960px, calc(100vw - 48px)); height: min(calc(100dvh - 48px), 980px); margin: max(24px, calc((100dvh - 980px) / 2)) auto 0; border: 1px solid var(--border); border-radius: 5px; background: var(--bg); overflow: hidden; }
+.head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; height: 38px; padding: 0 var(--pad) 0 16px; color: var(--dim); font-size: 13px; }
+.head h1 { letter-spacing: .08em; text-transform: uppercase; }
+.tabs { display: flex; flex: none; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--line); }
+.tab { position: relative; margin-bottom: -1px; padding: 7px 10px 9px; border-bottom: 1px solid transparent; color: var(--help); white-space: nowrap; }
+.tab:hover { color: var(--fg); }
+.tab.is-sel { border-bottom-color: var(--fg); color: var(--hot); }
+.tab:focus-visible { outline-offset: -2px; }
+.count { color: var(--amber); }
+.body { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; padding: 8px 0 20px; outline: none; }
+.foot { display: flex; flex: none; align-items: center; justify-content: flex-end; gap: 9px; padding: 12px var(--pad); border-top: 1px solid var(--line); }
+.foot .note { margin-right: auto; padding: 0; }
+
+/* ---- rows */
+.note { padding: 5px var(--pad) 8px; color: var(--help); font-size: 13px; line-height: 1.45; }
+.sec { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.sec:first-child, .bar + .sec, .note + .sec { margin-top: 0; border-top: 0; padding-top: 4px; }
+.sec > h2 { padding: 6px var(--pad) 6px; color: var(--hot); }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 24px; min-height: var(--row); padding: 7px var(--pad); color: var(--label); }
+.row + .row { box-shadow: inset 0 1px var(--rule); }
+.row.g { grid-template-columns: minmax(0, 1fr) var(--mid) var(--val); }
+.row > .v { color: var(--fg); text-align: right; }
+.row.t { padding-top: 5px; padding-bottom: 5px; }
+.help { display: block; margin-top: 2px; color: var(--help); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+a.row:hover, a.row:hover .lb { background: var(--hover); color: var(--hot); }
+a.row .lb { color: var(--fg); }
+a.row:focus-visible { outline-offset: -2px; }
+.hot { color: var(--hot); }
+.lk { color: var(--fg); text-decoration: underline; text-decoration-color: var(--border-hot); text-underline-offset: 3px; }
+.lk:hover { color: var(--hot); text-decoration-color: currentColor; }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 12px 20px; padding: 8px var(--pad) 8px; }
+.mt { display: block; height: 6px; border-radius: 3px; background: #1b1b1b; overflow: hidden; }
+.mt i { display: block; height: 100%; min-width: 2px; border-radius: 3px; background: #7c7c7c; }
+.mt.is-full i { background: var(--hot); }
+
+/* ---- controls */
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 3px; }
+.seg a, .seg button { display: flex; align-items: center; justify-content: center; gap: 8px; height: 26px; padding: 0 12px; border-left: 1px solid var(--border); color: var(--dim); white-space: nowrap; }
+.seg > :first-child { border-left: 0; }
+.seg > :hover { background: var(--hover); color: var(--fg); }
+.seg > .is-on { background: var(--raised); color: var(--hot); }
+.seg > .is-on small { color: #a6a6a6; }
+.seg small { color: var(--help); font-size: inherit; }
+.seg small.count { color: var(--amber); }
+.m-btn { display: inline-flex; align-items: center; justify-content: center; height: var(--ctl); padding: 0 11px; border: 1px solid var(--border); border-radius: 3px; color: var(--label); white-space: nowrap; }
+.m-btn:hover { border-color: var(--border-hot); background: var(--hover); color: var(--hot); }
+.m-btn.is-primary { background: var(--raised); border-color: var(--border-hot); color: var(--hot); }
+.m-btn.is-primary:hover { background: #363636; }
+.m-btn.is-danger { border-color: var(--danger-border); background: none; color: var(--danger); }
+.m-btn.is-danger:hover { border-color: var(--danger); background: #1d1010; color: var(--danger); }
+.m-btn:disabled, .m-btn:disabled:hover { border-color: var(--line); background: none; color: #6a6a6a; cursor: default; }
+.m-field { width: 100%; height: var(--ctl); padding: 0 9px; border: 1px solid var(--border); border-radius: 3px; background: var(--field); color: var(--fg); outline: none; }
+.m-field::placeholder { color: var(--help); opacity: 1; }
+.m-field:hover { border-color: var(--border-hot); }
+.m-field:focus { border-color: var(--hot); }
+.m-field.num { width: 126px; text-align: right; }
+.m-field.is-changed { border-color: var(--dim); color: var(--hot); }
+.m-switch { position: relative; flex: none; width: 32px; height: 17px; border: 1px solid var(--border-hot); border-radius: 9px; background: var(--field); transition: background .12s; }
+.m-switch::after { content: ''; position: absolute; inset: -14px -10px; }
+.m-switch i { position: absolute; top: 2px; left: 2px; width: 11px; height: 11px; border-radius: 50%; background: var(--dim); transition: transform .12s; }
+.m-switch.is-on { border-color: var(--track); background: var(--track); }
+.m-switch.is-on i { transform: translateX(15px); background: var(--knob); }
+.m-switch:hover { border-color: var(--dim); }
+.m-info { display: inline-grid; place-items: center; position: relative; width: 26px; height: 24px; margin: -4px 0; vertical-align: middle; border-radius: 3px; color: var(--dim); }
+.m-info:hover, .m-info[aria-expanded=true] { color: var(--hot); background: var(--raised); }
+
+/* ---- graphs */
+.m-chart { display: block; height: auto; touch-action: pan-y; }
+.m-bar { fill: #5c5c5c; } .m-bar.is-today { fill: var(--hot); }
+.m-line { stroke: var(--hot); stroke-width: 1.4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.m-line.is-2 { stroke: #7c7c7c; }
+.m-area { fill: #161616; }
+.m-grid { stroke: var(--line); }
+.m-axis { fill: var(--help); font: 12px Hack, monospace; }
+.m-mark { stroke: var(--border-hot); }
+.m-read { color: var(--fg); text-align: right; }
+.row.s { grid-template-columns: minmax(0, 1fr) var(--mid) var(--val); padding-top: 9px; padding-bottom: 9px; }
+.row.s .m-fig { display: contents; }
+.wide { padding: 2px var(--pad) 10px; }
+.wide .m-fig { display: grid; }
+.wide .m-read { order: -1; }
+.side + div > .help { padding-left: 34px; }
+.key { display: inline-block; width: 14px; height: 0; margin: 0 7px 4px 0; border-top: 2px solid var(--hot); }
+.key.is-2 { margin-left: 18px; border-color: #7c7c7c; }
+
+/* ---- overview */
+.row.o { grid-template-columns: minmax(0, 1fr) 230px 92px 104px 92px; gap: 4px 20px; }
+.row.o.hd { min-height: 0; padding-top: 4px; padding-bottom: 6px; color: var(--hot); align-items: end; }
+.row.o.hd + .row { box-shadow: none; }
+.row.o.hd .v { color: var(--help); font-size: 13px; }
+.row.o .v { color: var(--label); }
+.row.o .v.now { color: var(--hot); }
+.row.o .help { display: none; }
+.row.on { grid-template-columns: 190px minmax(0, 1fr); align-items: stretch; gap: 4px 24px; padding-top: 10px; padding-bottom: 12px; }
+.row.on .big { display: block; margin: 2px 0 6px; color: var(--hot); font-size: 34px; line-height: 1.1; }
+.dot { display: inline-block; width: 7px; height: 7px; margin: 0 10px 2px 0; border-radius: 50%; background: var(--amber); }
+.wait > .row:has(.dot) > :first-child { padding-left: 17px; text-indent: -17px; }
+.wait .lb { color: var(--fg); }
+.wait > .row:first-child { color: var(--amber); }
+.wait a.row { padding-left: calc(var(--pad) + 17px); }
+.chev { color: var(--dim); margin-left: 12px; }
+
+/* ---- reports */
+.rep { padding: 14px 0 16px; border-top: 1px solid var(--line); }
+.bar + .rep, .note + .rep { border-top: 0; padding-top: 6px; }
+.rep.is-at { box-shadow: inset 2px 0 var(--amber); }
+.rep h2 { color: var(--hot); }
+.rep .row { box-shadow: none; }
+.rep .row.why { min-height: 28px; padding-top: 3px; padding-bottom: 3px; }
+.rep .row.top { align-items: start; }
+.st { color: var(--fg); text-align: right; }
+.said { margin: 4px var(--pad) 8px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 3px; background: #000; color: var(--fg); overflow-wrap: anywhere; }
+.said .help { margin: 0 0 3px; }
+.acts { display: flex; align-items: center; gap: 9px; padding: 10px var(--pad) 0; }
+.acts .far { margin-right: auto; }
+.none { padding: 22px var(--pad); color: var(--label); }
+
+/* ---- accounts */
+.row.a { grid-template-columns: minmax(0, 1fr) 70px 90px 200px 76px; }
+.row.a.hd { min-height: 0; padding-top: 2px; padding-bottom: 6px; font-size: 13px; color: var(--help); }
+.row.a.hd .v { color: var(--help); }
+.tag { color: var(--danger); }
+.only-phone { display: none; }
+.back { display: inline-flex; align-items: center; gap: 8px; height: 32px; color: var(--label); }
+.back:hover { color: var(--hot); }
+.pair { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; }
+.pair .row:nth-child(2) { box-shadow: none; }
+.far-sec { margin-top: 26px; }
+
+/* ---- features, log */
+.row.f { gap: 4px 20px; grid-template-columns: minmax(0, 1fr) auto auto; min-height: 52px; }
+.row.f .lb { color: var(--fg); }
+.row.f.d1 { padding-left: calc(var(--pad) + 20px); }
+.row.f.d2 { padding-left: calc(var(--pad) + 40px); }
+.row.f .def { color: var(--help); font-size: 13px; }
+.row.f.is-off .nm, .row.f.is-dim .nm { color: var(--dim); }
+.row.f .warn { color: var(--amber); }
+.row.l { grid-template-columns: minmax(0, 1fr) 110px 124px; align-items: baseline; }
+.row.l .lb { color: var(--fg); }
+.row.l .k { color: var(--help); }
+.row.l .v { color: var(--label); }
+.ok { display: inline-block; width: 13px; height: 13px; margin: 0 8px -2px 0; fill: none; stroke: var(--fg); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- the info box, the confirmation, the toast */
+.m-pop { position: fixed; z-index: 20; width: 500px; max-width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; border: 1px solid #393939; border-radius: 5px; background: var(--bg); box-shadow: 0 10px 34px #000, 0 0 0 1px #000; font-size: 14px; line-height: 1.45; }
+.m-fi h4 { padding: 11px 16px 10px; border-bottom: 1px solid var(--line); color: var(--hot); font-size: 15px; }
+.m-fi dl { padding: 6px 0; }
+.m-fi-row { display: grid; grid-template-columns: 118px 1fr; gap: 12px; padding: 5px 16px; }
+.m-fi dt { color: var(--dim); } .m-fi dd { color: var(--label); }
+.m-fi-row.is-now dt, .m-fi-row.is-now dd { color: var(--hot); }
+.m-fi-row.is-now dt::after { content: 'now'; margin-left: 8px; padding: 0 5px 1px; border-radius: 3px; background: var(--raised); color: var(--fg); font-size: 12px; }
+.m-fi-row.is-danger dt { color: var(--danger); }
+.m-fi-foot { padding: 9px 16px 11px; border-top: 1px solid var(--line); color: var(--help); font-size: 13px; }
+.pop-x { display: none; }
+.m-veil { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, .68); }
+.m-ask { width: 480px; max-width: 100%; max-height: 100%; overflow: auto; border: 1px solid #393939; border-radius: 5px; background: var(--bg); box-shadow: 0 10px 40px #000; }
+.m-ask h3 { padding: 12px 16px; border-bottom: 1px solid var(--line); color: var(--hot); overflow-wrap: anywhere; }
+.m-ask p { padding: 12px 16px 6px; color: var(--fg); line-height: 1.5; }
+.m-ask label { display: grid; gap: 6px; padding: 8px 16px; color: var(--dim); font-size: 13px; }
+.m-ask .m-field { font-size: 15px; }
+.m-ask-btns { display: flex; justify-content: flex-end; gap: 9px; margin-top: 8px; padding: 12px 16px; border-top: 1px solid var(--line); }
+.m-toast { position: fixed; z-index: 40; left: 50%; bottom: 44px; max-width: calc(100vw - 32px); transform: translateX(-50%); padding: 8px 14px; border: 1px solid var(--border-hot); border-radius: 3px; background: var(--raised); color: var(--hot); box-shadow: 0 6px 24px #000; }
+
+/* ---- the phone: the window is the screen */
+@media (max-width: 760px) {
+  :root { --pad: 16px; --row: 48px; --ctl: 44px; }
+  html { background: var(--bg); }
+  .win { width: auto; height: auto; min-height: 100dvh; margin: 0; border: 0; border-radius: 0; overflow: visible; }
+  .head { height: 40px; }
+  .tabs { position: sticky; top: 0; z-index: 5; gap: 0; padding: 0 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; background: var(--bg); box-shadow: inset 0 -1px var(--line); border: 0; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { display: flex; flex: none; align-items: center; min-height: 46px; margin: 0; padding: 0 10px; }
+  .tabw { position: sticky; top: 0; z-index: 5; }
+  .tabw::before, .tabw::after { content: ''; position: absolute; z-index: 6; top: 0; bottom: 1px; width: 36px; pointer-events: none; opacity: 0; transition: opacity .15s; }
+  .tabw::before { left: 0; background: linear-gradient(to left, transparent, var(--bg) 80%); }
+  .tabw::after { right: 0; background: linear-gradient(to right, transparent, var(--bg) 80%); }
+  .tabw.more-l::before, .tabw.more-r::after { opacity: 1; }
+  .body { overflow: visible; padding: 8px 0 32px; }
+  .foot { position: sticky; bottom: 0; z-index: 4; flex-wrap: wrap; padding-bottom: calc(12px + env(safe-area-inset-bottom)); background: var(--bg); }
+  .foot .note { flex: 1 0 100%; }
+  .foot .m-btn { flex: 1; }
+  .m-field { font-size: 16px; }
+  .seg { display: flex; width: 100%; }
+  .seg > * { flex: 1 1 auto; }
+  .seg a, .seg button { height: 44px; padding: 0 6px; }
+  .bar { flex-direction: column; align-items: stretch; }
+  .row { gap: 4px 14px; }
+  .row.g { grid-template-columns: minmax(0, 1fr) auto; }
+  .row.g > .mt { grid-column: 1 / -1; grid-row: 2; margin-bottom: 4px; }
+  .row.g > .e { display: none; }
+  .rep .row.why { padding-bottom: 6px; }
+
+  .row.s { grid-template-columns: minmax(0, 1fr); gap: 8px; padding-top: 12px; padding-bottom: 14px; }
+  .row.s .m-read { grid-row: 2; text-align: left; }
+  .row.o { grid-template-columns: minmax(0, 1fr) 84px 62px; gap: 4px 14px; min-height: 56px; }
+  .row.o .w { display: none; }
+  .row.o .help { display: block; }
+  .row.o.hd { grid-template-columns: minmax(0, 1fr) auto; }
+  .row.on { grid-template-columns: minmax(0, 1fr); }
+  .row.on .side { display: grid; grid-template-columns: auto 1fr; column-gap: 16px; align-items: center; }
+  .row.on .side .lb { grid-column: 1 / -1; }
+  .row.on .big { margin: 0; font-size: 40px; }
+  .row.on .help { margin: 0; }
+  .wait a.row { padding-left: var(--pad); }
+  .rep .row.top { grid-template-columns: minmax(0, 1fr); }
+  .st { text-align: left; }
+  .lk { display: inline-block; padding: 13px 0; margin: -13px 0; }
+  .acts { flex-wrap: wrap; }
+  .acts .m-btn { flex: 1 1 40%; }
+  .acts .far { order: 9; flex: 0 0 auto; margin: 16px auto 0 0; }
+  .row.a { grid-template-columns: minmax(0, 1fr) auto; min-height: 60px; }
+  .row.a.hd, .row.a .w { display: none; }
+  .only-phone { display: inline; }
+  .back { height: 44px; }
+  .pair { grid-template-columns: 1fr; }
+  .pair .row:nth-child(2) { box-shadow: inset 0 1px var(--rule); }
+  .row.act .m-btn { min-width: 104px; }
+  .row.act.long { grid-template-columns: minmax(0, 1fr); gap: 10px; padding-top: 12px; padding-bottom: 14px; }
+  .row.act.long .m-btn { justify-self: start; }
+  .m-info { width: 44px; height: 44px; margin: -14px 0 -14px -6px; }
+  .m-info:hover { background: none; }
+  .m-switch { width: 40px; height: 22px; border-radius: 11px; }
+  .m-switch i { width: 14px; height: 14px; top: 3px; left: 3px; }
+  .m-switch.is-on i { transform: translateX(18px); }
+  .m-switch::after { inset: -12px -8px; }
+  .row.f { grid-template-columns: minmax(0, 1fr) auto; min-height: 64px; padding-top: 10px; padding-bottom: 10px; }
+  .row.f .def { grid-row: 2; grid-column: 1; margin-top: -4px; }
+  .row.f > .m-switch { grid-column: 2; grid-row: 1; }
+  .row.f .def.is-none { display: none; }
+  .row.f.d1 { padding-left: calc(var(--pad) + 12px); }
+  .row.f.d2 { padding-left: calc(var(--pad) + 24px); }
+  .m-field.num { width: 104px; }
+  .row.l { grid-template-columns: minmax(0, 1fr) auto; padding-top: 10px; padding-bottom: 10px; }
+  .row.l .lb { grid-column: 1 / -1; }
+  .row.l .k, .row.l .v { font-size: 13px; color: var(--help); }
+  body:has(.is-sheet) .win, .hold .win { pointer-events: none; }
+  .m-pop.is-sheet { left: 0; right: 0; bottom: 0; width: auto; max-width: none; max-height: 84dvh; border-width: 1px 0 0; border-radius: 10px 10px 0 0; box-shadow: 0 0 0 100vmax rgba(0, 0, 0, .68); font-size: 15px; padding-bottom: env(safe-area-inset-bottom); overscroll-behavior: contain; }
+  .is-sheet .m-fi h4 { padding: 16px; font-size: 17px; }
+  .is-sheet .m-fi-row { grid-template-columns: 1fr; gap: 1px; padding: 6px 16px; }
+  .pop-x { display: flex; position: sticky; bottom: 0; align-items: center; justify-content: center; width: calc(100% - 32px); height: 44px; margin: 4px 16px 14px; border: 1px solid var(--border); border-radius: 3px; background: var(--raised); color: var(--hot); }
+  .m-veil { place-items: end center; padding: 0; }
+  .m-ask { width: 100%; max-height: 92dvh; border-width: 1px 0 0; border-radius: 10px 10px 0 0; }
+  .m-ask-btns .m-btn { flex: 1; }
+  .m-toast { bottom: 24px; width: max-content; }
+}
+@media (prefers-reduced-motion: no-preference) { .is-sheet, .m-ask { animation: up .14s ease-out; } @keyframes up { from { transform: translateY(8px); opacity: 0; } } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script>
+(function () {
+  const A = window.ADMIN, U = window.ADMIN_UI, el = U.el;
+  const groups = (list) => { const m = new Map(); list.forEach((x) => m.set(x.group, [...(m.get(x.group) || []), x])); return [...m]; };
+  const href = (v, i) => '#' + v + (i ? '--' + i : '');
+  const btn = (t, f, c, at) => el('button', { type: 'button', class: 'm-btn ' + (c || ''), onclick: f, ...at }, t);
+  const help = (...t) => el('span', { class: 'help' }, ...t);
+  const label = (t, h) => el('div', { class: 'lb' }, t, h && help(h));
+  const meter = (f, full) => el('span', { class: 'mt' + (full ? ' is-full' : '') }, (() => { const i = el('i'); i.style.width = Math.max(0, Math.min(100, f * 100)) + '%'; return i; })());
+  const sec = (title, ...kids) => el('section', { class: 'sec' }, title && el('h2', {}, title), ...kids);
+  const row = (l, v, h) => el('div', { class: 'row' }, label(l, h), el('span', { class: 'v' }, v));
+  const gRow = (l, f, v, h, full) => el('div', { class: 'row g' }, label(l, h), f === null ? el('span', { class: 'e' }) : meter(f, full), el('span', { class: 'v' }, v));
+  const seg = (name, items) => el('nav', { class: 'seg', 'aria-label': name }, items.map(([t, n, v, i, on, c]) => el('a', { href: href(v, i), class: on ? 'is-on' : '', 'aria-current': on ? 'true' : null }, t, n !== null && el('small', { class: c || '' }, String(n)))));
+  const phone = () => matchMedia('(max-width: 760px)').matches;
+  const stamp = (t) => U.date(t) + ' ' + U.time(t);
+
+  // ---------------------------------------------------------- overview
+  const mean = (p, a, b) => p.slice(a, b).reduce((s, x) => s + x.v, 0) / (b - a);
+  function trend(name, s, today, total) {
+    const P = s.points, u = s.unit;
+    const f = (v) => (u === 'n' && v < 10 ? v.toFixed(1) : U.unit(Math.round(v), u));
+    const now = mean(P, 22, 29), was = mean(P, 15, 22);
+    return el('div', { class: 'row o' },
+      label(name, f(now) + ', was ' + f(was)),
+      U.chart({ points: P, kind: total ? 'line' : 'bars', w: phone() ? 84 : 230, h: 34, unit: u, read: false, label: s.title + ', 30 days' }),
+      el('span', { class: 'v now' }, U.unit(today, u)), el('span', { class: 'v w' }, f(now)), el('span', { class: 'v w' }, f(was)));
+  }
+  function overview() {
+    const S = A.series, o = A.online, n = A.reports.length, dead = A.flags.filter((f) => f.on && roots(f).length), att = [...U.attention().filter((a) => a.view === 'reports'), ...(dead.length ? [{ view: 'features', text: (dead.length === 1 ? dead[0].name + ' has' : dead.length + ' features have') + ' no effect while ' + offText([...new Set(dead.flatMap(roots))]) }] : [])], off = A.flags.filter((f) => !f.on);
+    const last = A.log[0];
+    return [
+      el('section', { class: 'sec wait' },
+        att.length ? att.map((a) => [
+          el('div', { class: 'row' }, el('div', {}, el('span', { class: 'dot' }), a.text), el('a', { class: 'm-btn' + (a.view === 'reports' ? ' is-primary' : ''), href: href(a.view) }, phone() ? 'Open' : a.view === 'reports' ? 'Open reports' : 'Open features')),
+          a.view === 'reports' && A.reports.map((r) => el('a', { class: 'row', href: href('reports', r.id) },
+            el('div', { class: 'lb' }, r.kind + ' ' + (r.kind === 'Log' ? '“' + r.title + '”' : r.title), help(r.reasons.map((x) => x[0]).join(', '), '. ', r.why, '.')), el('span', { class: 'v' }, U.ago(r.newest)))),
+        ]) : el('div', { class: 'none' }, 'Nothing waits for you.')),
+      el('section', { class: 'sec' }, el('div', { class: 'row on' },
+        el('div', { class: 'side' }, el('span', { class: 'lb hot' }, 'Online now'), el('span', { class: 'big' }, String(o.total)),
+          el('div', {}, help(o.playing + ' playing'), help(o.start + ' on the start page'), help('Most today: ' + A.today.peakOnline))),
+        el('div', {}, U.onlineChart(phone() ? { w: 358, h: 120, axis: true, read: false } : { w: 700, h: 128, axis: true, read: false }),
+          el('span', { class: 'help' }, el('span', { class: 'key' }), 'Online', el('span', { class: 'key is-2' }), 'Playing')))),
+      el('section', { class: 'sec' },
+        el('div', { class: 'row o hd' }, el('div', {}, el('h2', {}, 'How it is going'), help('Average of the last 7 days, and of the 7 before')), el('span', { class: 'v w' }, '30 days'), el('span', { class: 'v' }, 'Today so far'), el('span', { class: 'v w' }, 'Average, last 7 days'), el('span', { class: 'v w' }, 'Average, 7 before')),
+        trend('Devices', S.devices, A.today.devices), trend('Play time', S.playHours, A.today.playHours),
+        trend('New accounts', S.newAccounts, S.newAccounts.points[29].v), trend('Views of logs', S.views, S.views.points[29].v),
+        trend('Storage in total', S.storage, A.storage.total, true)),
+      sec('The site',
+        el('a', { class: 'row', href: href('features') }, label('Features'), el('span', { class: 'v' }, off.length ? (off.length < 3 ? off.map((f) => f.name).join(', ') + (off.length > 1 ? ' are off' : ' is off') : off.length + ' are off') : 'All ' + A.flags.length + ' are on')),
+        el('a', { class: 'row', href: href('log') }, label('Last change', last.text), el('span', { class: 'v' }, U.ago(last.ts)))),
+    ];
+  }
+
+  // ----------------------------------------------------------- reports
+  const modBar = (at) => el('div', { class: 'bar' }, seg('Reports', [['Open', A.reports.length, 'reports', '', at === 'open', A.reports.length ? 'count' : ''], ['Hidden', A.hidden.length, 'reports', 'hidden', at === 'hidden'], ['Images', null, 'images', '', at === 'images']]));
+  const by = (n) => (U.accountByName(n) ? el('a', { class: 'lk', href: href('accounts', n) }, n) : n);
+  function report(r, at) {
+    const hid = r.state === 'hidden';
+    return el('article', { class: 'rep' + (at === r.id ? ' is-at' : ''), id: 'rep-' + r.id },
+      el('div', { class: 'row top' },
+        el('div', {}, el('h2', {}, r.kind + ' ' + (r.kind === 'Log' ? '“' + r.title + '”' : r.title)), help('By ', by(r.by), '. ' + r.meta + '.')),
+        el('div', { class: 'st' }, r.why, help('Newest report ' + U.ago(r.newest)))),
+      r.text && el('div', { class: 'said' }, help('What ' + r.by + ' wrote'), r.text),
+      r.reasons.map(([t, n]) => { const g = gRow(t, n / r.count, n + (n === 1 ? ' report' : ' reports')); g.classList.add('why'); return g; }),
+      r.quote && el('div', { class: 'row why' }, el('div', {}, help('A reporter wrote'), el('span', { class: 'lb' }, '“' + r.quote + '”'))),
+      el('div', { class: 'acts' }, btn('Delete', () => U.act('remove', r), 'is-danger far'),
+        btn(A.actions.dismiss[0], () => U.act('dismiss', r)), hid ? btn(A.actions.restore[0], () => U.act('restore', r), 'is-primary') : btn('Hide', () => U.act('hide', r), 'is-primary')));
+  }
+  function reports(item) {
+    if (item === 'hidden') return [modBar('hidden'),
+      el('p', { class: 'note' }, 'Nobody but the sender can open these.'),
+      A.hidden.length ? A.hidden.map((h) => el('article', { class: 'rep' },
+        el('div', { class: 'row top' }, el('div', {}, el('h2', {}, h.kind + ' ' + (h.kind === 'Log' ? '“' + h.title + '”' : h.title)), help('By ', by(h.by), h.note ? '. Note: ' + h.note + '.' : '.')),
+          el('div', { class: 'st' }, h.who, help(U.date(h.when)))),
+        el('div', { class: 'acts' }, btn('Delete', () => U.act('remove', h), 'is-danger far'), btn(A.actions.restore[0], () => U.act('restore', h))))) : el('div', { class: 'none' }, 'Nothing is hidden.')];
+    return [modBar('open'), A.reports.length ? [el('p', { class: 'note' }, A.reasonsHelp), A.reports.map((r) => report(r, item))] : el('div', { class: 'none' }, 'No open reports.')];
+  }
+  function images() {
+    return [modBar('images'), el('section', { class: 'sec' }, row('Shared character images', U.num(A.images.count)), row('Blocked', String(A.images.blocked.length))),
+      sec('Blocked images', A.images.blocked.length ? A.images.blocked.map((b) => el('div', { class: 'row act' }, el('div', { class: 'lb' }, el('span', { class: 'hot' }, b.name), help(b.what + ', blocked ' + U.date(b.since) + (b.note ? '. Note: ' + b.note + '.' : '.'))),
+        btn('Unblock', () => U.ask({ title: 'Unblock the image of ' + b.name + '?', text: 'The player’s client can send the image again in a later session.', ok: 'Unblock', run: (note) => { A.images.blocked.splice(A.images.blocked.indexOf(b), 1); write('Moderation', 'Unblocked the image of ' + b.name, note); } })))) : el('div', { class: 'none' }, 'No image is blocked.'))];
+  }
+  const write = (kind, text, note) => { A.log.unshift({ ts: A.now, kind, text, note: note || '' }); U.toast(text + '.'); U.render(); };
+
+  // ---------------------------------------------------------- accounts
+  const q = { text: '', state: 'all' };
+  function accounts() {
+    const top = Math.max(...A.accounts.map((a) => a.bytes)), list = el('div', {});
+    const draw = () => {
+      const hit = A.accounts.filter((a) => a.name.includes(q.text.trim().toLowerCase()) && (q.state === 'all' || a.state === q.state));
+      list.replaceChildren(el('div', { class: 'row a hd' }, el('span', {}, 'Account'), el('span', { class: 'v' }, 'Saved'), el('span', { class: 'v' }, 'Published'), el('span', {}, 'Storage'), el('span', {})),
+        ...hit.map((a) => el('a', { class: 'row a', href: href('accounts', a.name) },
+          el('div', { class: 'lb' }, a.name, help(a.state === 'suspended' && el('span', { class: 'tag' }, 'Suspended. '), 'Seen ' + U.seen(a.seen) + ', created ' + U.date(a.created) + (a.ownLimits ? ', own limits' : ''), el('span', { class: 'only-phone' }, '. ' + a.saved + ' saved, ' + a.published + ' published'))),
+          el('span', { class: 'v w' }, String(a.saved)), el('span', { class: 'v w' }, String(a.published)), el('span', { class: 'w' }, meter(a.bytes / top)), el('span', { class: 'v' }, U.size(a.bytes)))),
+        ...(hit.length ? [] : [el('div', { class: 'none' }, 'No account matches.')]));
+    };
+    draw();
+    const n = (s) => A.accounts.filter((a) => a.state === s).length;
+    const bar = el('div', { class: 'seg', role: 'group', 'aria-label': 'Show' }, [['all', 'All', A.accounts.length], ['active', 'Active', n('active')], ['suspended', 'Suspended', n('suspended')]].map(([k, t, c]) =>
+      el('button', { type: 'button', class: q.state === k ? 'is-on' : '', 'aria-pressed': String(q.state === k), onclick: (e) => { q.state = k; for (const b of bar.children) { const on = b === e.currentTarget; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on)); } draw(); } }, t, el('small', {}, String(c)))));
+    const find = el('input', { type: 'search', class: 'm-field', placeholder: 'Search by name', 'aria-label': 'Search accounts', value: q.text, oninput: (e) => { q.text = e.target.value; draw(); } });
+    find.style.maxWidth = phone() ? '' : '280px';
+    return [el('div', { class: 'bar' }, find, bar), el('section', { class: 'sec' }, list)];
+  }
+  function account(a) {
+    const own = a.ownLimits, use = A.account.use, sus = a.state === 'suspended';
+    const act = (k, help, danger, at) => el('div', { class: 'row act long' }, label(A.actions[k][0], help), btn({ logout: 'Log out', suspend: 'Suspend', unsuspend: 'Restore', deleteAccount: 'Delete account' }[k], () => U.act(k, a), danger ? 'is-danger' : '', at));
+    const of = (l, used, lim, u) => gRow(l, used / lim, used + ' of ' + U.num(lim) + (u ? ' ' + u : ''), used / lim > 0.8 ? 'Close to its limit' : null, used / lim > 0.8);
+    const com = A.account.community.map(([l, v]) => row(l, l.startsWith('Open reports') ? String(A.reports.filter((r) => r.by === a.name).length) : String(v)));
+    return [
+      el('div', { class: 'bar' }, el('a', { class: 'back', href: '#accounts' }, '‹ All accounts')),
+      el('section', { class: 'sec' }, el('div', { class: 'row' }, el('div', {}, el('h2', { class: 'hot' }, a.name), help('Created ' + U.date(a.created) + ', seen ' + U.seen(a.seen))),
+        el('div', { class: 'st' }, sus ? el('span', { class: 'tag' }, 'Suspended') : 'Active', help(a.logins ? 'Logged in on ' + a.logins + (a.logins === 1 ? ' device' : ' devices') : 'Not logged in')))),
+      sec('Use against its limits',
+        own ? of(...use[0]) : gRow('Storage in total', null, U.size(a.bytes)), of('Synced items', a.items, 2000), of('Published logs', a.published, 150), of(...use[3])),
+      sec('In the Community', el('div', { class: 'pair' }, com)),
+      sec('Actions', act('logout', A.actions.logout[2], false, { disabled: !a.logins }), act(sus ? 'unsuspend' : 'suspend', A.actions[sus ? 'unsuspend' : 'suspend'][2])),
+      sec('Its limits', el('p', { class: 'note' }, 'Change a value to give this account a limit of its own.'), limitRows('acc-' + a.name, own ? { runBytes: '200 MB' } : {})),
+      el('section', { class: 'sec far-sec' }, act('deleteAccount', A.actions.deleteAccount[2], true)),
+    ];
+  }
+
+  // ----------------------------------------------------------- numbers
+  const series = (k, kind) => { const s = A.series[k]; return el('div', { class: 'row s' }, label(s.title, s.help), U.chart({ points: s.points, kind: kind || 'bars', w: phone() ? 358 : 300, h: phone() ? 64 : 44, unit: s.unit, label: s.title + ', 30 days' })); };
+  function numbers(item) {
+    const at = ['storage', 'sharing'].includes(item) ? item : 'use', T = A.storage, H = A.sharing;
+    const bar = el('div', { class: 'bar' }, seg('Numbers', [['Use', null, 'numbers', '', at === 'use'], ['Storage', null, 'numbers', 'storage', at === 'storage'], ['Sharing', null, 'numbers', 'sharing', at === 'sharing']]));
+    const last30 = (...k) => sec('The last 30 days', k.map((x) => series(x, x === 'storage' ? 'line' : 'bars')));
+    if (at === 'storage') return [bar,
+      sec(null, gRow('Storage in total', T.total / T.included, U.size(T.total), 'Of the ' + T.included / 1e9 + ' GB included', true)),
+      sec('What takes the space', T.parts.map(([l, b]) => gRow(l, b / T.total, U.size(b)))),
+      last30('storage'),
+      sec('Largest accounts', [...A.accounts].sort((x, y) => y.bytes - x.bytes).slice(0, 5).map((a) => { const r = el('a', { class: 'row g', href: href('accounts', a.name) }, label(a.name), meter(a.bytes / T.total), el('span', { class: 'v' }, U.size(a.bytes))); return r; }))];
+    if (at === 'sharing') return [bar,
+      sec('In total', el('div', { class: 'pair' }, [['Published logs', H.published], ['In the Hall of Fame', H.listed], ['Hidden', H.hidden], ['Votes', H.votes], ['Comments', H.comments], ['Random Runes notes', H.notes]].map(([l, v]) => row(l, U.num(v))))),
+      last30('newLinks', 'listed', 'views', 'votes', 'comments', 'reports')];
+    return [bar,
+      sec('Online, the last 24 hours', el('div', { class: 'wide' }, U.onlineChart(phone() ? { w: 358, h: 150, axis: true } : { w: 918, h: 170, axis: true }), help(el('span', { class: 'key' }), 'Online', el('span', { class: 'key is-2' }), 'Playing'))),
+      sec('Devices', el('div', { class: 'pair' }, row('Today so far', String(A.today.devices)), row('New today', String(A.today.newDevices)), row('The last 7 days', String(A.devices7)), row('The last 30 days', String(A.devices30)))),
+      last30('devices', 'newDevices', 'newAccounts', 'playHours'),
+      Object.values(A.splits).map((s) => sec(s.title, s.rows.map(([l, v]) => gRow(l, v / 100, v + ' %'))))];
+  }
+
+  // ---------------------------------------------------------- features
+  /** The features that are themselves off and stop this one. */
+  const roots = (f) => [...new Set(f.needs.map(U.flag).flatMap((n) => [...(n.on ? [] : [n]), ...roots(n)]))];
+  const offText = (l) => l.map((x) => x.name).join(' and ') + (l.length > 1 ? ' are off' : ' is off');
+  const depth = (f) => { const up = f.needs.map(U.flag).filter((n) => n.group === f.group); return up.length ? 1 + Math.max(...up.map(depth)) : 0; };
+  function infoOf(f) {
+    const b = U.info('What ' + f.name + ' does', () => [U.flagInfo(f), el('button', { type: 'button', class: 'pop-x', onclick: () => { U.closePop(); b.focus(); } }, 'Close')]);
+    return b;
+  }
+  function features() {
+    return [el('p', { class: 'note' }, A.flagsNote), groups(A.flags).map(([g, l]) => sec(g, l.map((f) => {
+      const bl = roots(f);
+      return el('div', { class: 'row f d' + Math.min(2, depth(f)) + (f.on ? '' : ' is-off') + (bl.length ? ' is-dim' : '') },
+        el('div', { class: 'lb' }, el('span', { class: 'nm' }, f.name), ' ', infoOf(f), help(f.line), f.on && bl.length > 0 && el('span', { class: 'help warn' }, 'No effect while ' + offText(bl))),
+        f.on !== f.def ? el('span', { class: 'def' }, 'Default is ' + (f.def ? 'on' : 'off')) : el('span', { class: 'def is-none' }), U.flagSwitch(f));
+    })))];
+  }
+
+  // ------------------------------------------------------------ limits
+  const built = Object.fromEntries(A.limits.map((l) => [l.key, l.value])), saved = {}, draft = {};
+  let foot = null;
+  function limitRows(scope, start) {
+    const cur = (saved[scope] = saved[scope] || { ...start }), d = (draft[scope] = {}), acc = scope !== 'all';
+    const base = (k) => (acc ? (saved.all || {})[k] || built[k] : built[k]);
+    const note = el('p', { class: 'note', role: 'status' }), save = btn('Save limits', () => {
+      const n = Object.keys(d);
+      U.ask({ title: acc ? 'Save the limits of ' + scope.slice(4) + '?' : 'Save the default limits?', text: n.map((k) => A.limits.find((l) => l.key === k).name + ': ' + (cur[k] || base(k)) + ' to ' + d[k] + '.').join(' ') + ' Lowering a limit deletes nothing.', ok: 'Save', run: (t) => { n.forEach((k) => { if (d[k] === base(k)) delete cur[k]; else cur[k] = d[k]; }); write('Limits', 'Changed ' + n.length + (n.length === 1 ? ' limit' : ' limits') + (acc ? ' for ' + scope.slice(4) : ''), t); } });
+    }, 'is-primary'), undo = btn('Undo', () => U.render());
+    const upd = () => { const n = Object.keys(d).length; save.disabled = undo.disabled = !n; note.textContent = n ? n + (n === 1 ? ' change' : ' changes') + ' not saved' : ''; foot.hidden = acc && !n; foot.style.display = foot.hidden ? 'none' : ''; };
+    foot = el('footer', { class: 'foot' }, note, undo, save);
+    const one = (l) => { const v = cur[l.key] || base(l.key), id = 'l-' + l.key; const h = el('span', { class: 'help' }, l.help); const own = cur[l.key] && el('span', { class: 'help hot' }, (acc ? 'Own limit. The default is ' : 'Set by you. The built-in value is ') + base(l.key) + '.');
+      return el('div', { class: 'row' }, el('label', { class: 'lb', for: id }, l.name, h, own), el('input', { id, class: 'm-field num', value: v, autocomplete: 'off', oninput: (e) => { const t = e.target.value.trim(); if (t && t !== v) d[l.key] = t; else delete d[l.key]; e.target.classList.toggle('is-changed', l.key in d); upd(); } })); };
+    upd();
+    return acc ? A.limits.map(one) : groups(A.limits).map(([g, l]) => sec(g, l.map(one)));
+  }
+  const limits = () => [el('p', { class: 'note' }, A.limitsNote), limitRows('all', {})];
+
+  // --------------------------------------------------------------- log
+  const log = () => [el('p', { class: 'note' }, el('span', { html: '<svg class="ok" viewBox="0 0 13 13" aria-label="Nothing altered"><path d="M2 7l3 3 6-7"/></svg>' }), A.logNote),
+    el('section', { class: 'sec' }, A.log.map((l) => el('div', { class: 'row l' }, el('div', { class: 'lb' }, l.text, l.note && help('Note: ' + l.note)), el('span', { class: 'k' }, l.kind), el('span', { class: 'v' }, stamp(l.ts)))))];
+
+  // -------------------------------------------------------- the window
+  const TABS = [['overview', 'Overview'], ['reports', 'Reports'], ['accounts', 'Accounts'], ['numbers', 'Numbers'], ['features', 'Features'], ['limits', 'Limits'], ['log', 'Log']];
+  let shown = null, tabX = 0;
+  U.render = () => {
+    const r = U.route(), here = location.hash, same = shown === here;
+    const acc = r.view === 'accounts' && r.item ? U.accountByName(r.item) : null;
+    const view = { reports: () => reports(r.item), images, accounts: () => (acc ? account(acc) : accounts()), numbers: () => numbers(r.item), features, limits, log }[r.view] || overview;
+    const tab = r.view === 'images' ? 'reports' : TABS.some((t) => t[0] === r.view) ? r.view : 'overview';
+    const app = document.getElementById('app'), old = app.querySelector('.body'), y = same && old ? old.scrollTop : 0;
+    const was = document.activeElement, key = was && app.contains(was) ? was.getAttribute('aria-label') || was.getAttribute('href') : null;
+    foot = null;
+    const kids = view();
+    const tabs = el('nav', { class: 'tabs', 'aria-label': 'Views' }, TABS.map(([k, t]) => el('a', { class: 'tab' + (k === tab ? ' is-sel' : ''), href: href(k), 'aria-current': k === tab ? 'page' : null }, t, k === 'reports' && A.reports.length > 0 && el('span', { class: 'count' }, '\u00a0' + A.reports.length))));
+    const tabw = el('div', { class: 'tabw' }, tabs), body = el('main', { class: 'body', tabindex: '-1' }, kids);
+    const edge = () => { tabX = tabs.scrollLeft; tabw.classList.toggle('more-l', tabX > 4); tabw.classList.toggle('more-r', tabX < tabs.scrollWidth - tabs.clientWidth - 4); };
+    const winY = scrollY;
+    app.replaceChildren(el('div', { class: 'win' }, el('header', { class: 'head' }, el('h1', {}, 'WebCockpit admin'), el('span', {}, A.env + ' ' + A.version)), tabw, body, foot));
+    body.scrollTop = y; if (same) scrollTo(0, winY);
+    tabs.scrollLeft = tabX;
+    const sel = tabs.querySelector('.is-sel'), want = sel.offsetLeft - (tabs.clientWidth - sel.offsetWidth) / 2;
+    tabs.scrollLeft = want; edge(); tabs.addEventListener('scroll', edge, { passive: true });
+    body.addEventListener('scroll', () => { if (!document.querySelector('.is-sheet')) U.closePop(); }, { passive: true });
+    if (key) { const k = [...app.querySelectorAll('a,button,input')].find((e) => (e.getAttribute('aria-label') || e.getAttribute('href')) === key); if (k) k.focus({ preventScroll: true }); }
+    document.title = TABS.find((t) => t[0] === tab)[1] + ', WebCockpit admin';
+    if (!same && r.view === 'reports' && r.item) { const t = document.getElementById('rep-' + r.item); if (t) requestAnimationFrame(() => t.scrollIntoView({ block: 'center' })); }
+    shown = here;
+  };
+  // A tap beside the bottom sheet only closes it: what lies under it must not get the click.
+  addEventListener('pointerdown', (e) => { const s = document.querySelector('.is-sheet'); if (s && !s.contains(e.target)) { document.body.classList.add('hold'); setTimeout(() => document.body.classList.remove('hold'), 450); } }, true);
+  let wasPhone = phone(); addEventListener('resize', () => { if (phone() !== wasPhone) { wasPhone = phone(); U.render(); } });
+  U.start();
+})();
+</script>
+</body>
+</html>
