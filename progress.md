@@ -7413,4 +7413,5 @@ Newest first.
 - **Round 2 (2026-12-17):** the owner likes Calm's look, one side menu at the left, things unfolding in place and the phone's bottom bar; not Inbox's menu + list + detail. Three new mockups (6 Sidomeny, 7 Fällbara boxar, 8 Tavla), same link, tested as round 1.
 - **Decided:** the free-plan table gets Cloudflare's own figures (a read-only token, asked for at the build) with a warning at 80 %; Beats goes; Replay only when not zero; no 24 h range on daily graphs.
 - **The pick (2026-12-17):** 6, with 8's narrow icon menu and its board as the overview (ADR 0209).
-- **Next:** `m9.html` as the drawing, the Worker part, then the page (stage file, tasks E–I).
+- **Done since:** the final drawing `m9.html` (same link); the Worker part on branch `stage105-worker` (18e288cb..3cc93590, worktree `../webcockpit-stage105-worker`), not merged: typecheck clean, unit and worker 7053 passed.
+- **Next:** the owner's yes to m9; then the page (task G) from that branch, checks, the owner's Cloudflare token (secrets `CF_ANALYTICS_TOKEN`, `CF_ACCOUNT_ID`), staging. Nothing pushed, nothing released.

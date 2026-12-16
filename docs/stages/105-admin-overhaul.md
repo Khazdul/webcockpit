@@ -29,8 +29,10 @@ correct, logical and understandable.
 - [x] D. The owner's picks, recorded here and in ADR 0209.
 - [x] E. `m9.html`: the picks together, the drawing for the build (same
       link); the owner's yes is awaited before G.
-- [ ] F. Worker (worktree `stage105-worker`): hidden list, views, totals,
-      follow the default, Cloudflare's figures, environment (ADR 0209).
+- [x] F. Worker (branch `stage105-worker`, 3cc93590, not merged): hidden
+      list, views, totals, follow the default, Cloudflare's figures,
+      environment (ADR 0209 "As built"). Unit and worker 7053 passed. The
+      Cloudflare queries have met only a stub: check them on staging.
 - [ ] G. The page after m9 (worktree `stage105-page`): menu, board, rows,
       flags with info boxes, confirmations, words, phone.
 - [ ] H. Checks: unit, worker, the page in both browsers and at phone
