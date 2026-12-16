@@ -1,7 +1,6 @@
 # Stage 105 — The admin page overhauled
 
-Status: **Waiting for the owner's pick (round 2: mockups 6, 7, 8).** Nothing on the page changes before the
-owner has picked a direction.
+Status: **Building** (the owner's pick 2026-12-17: 6, with 8's icon menu and board). Decisions in ADR 0209.
 
 ## Goal
 
@@ -27,8 +26,15 @@ correct, logical and understandable.
 - [x] B. Concrete proposals from the audit (below).
 - [x] C. Five clickable mockups, desktop and phone, with example data:
       <https://claude.ai/artifact/Hi7SJN4FGD5Eoty9U7tTRy>.
-- [ ] D. The owner's picks, recorded here and in an ADR.
-- [ ] E. The build, tests and test guide (planned after D).
+- [x] D. The owner's picks, recorded here and in ADR 0209.
+- [ ] E. `m9.html`: the picks together, the drawing for the build.
+- [ ] F. Worker (worktree `stage105-worker`): hidden list, views, totals,
+      follow the default, Cloudflare's figures, environment (ADR 0209).
+- [ ] G. The page after m9 (worktree `stage105-page`): menu, board, rows,
+      flags with info boxes, confirmations, words, phone.
+- [ ] H. Checks: unit, worker, the page in both browsers and at phone
+      width, an independent review of texts against the code again.
+- [ ] I. The owner's token; staging; the owner's test; release on the owner's word.
 
 ## Mockup directions
 
@@ -127,3 +133,8 @@ After the build.
 - Navigation at the bottom on the phone is liked.
 - Wants three new proposals, and the consequences and a recommendation for
   questions 2 (the free-plan table) and 3 (Beats, Replay, the 24 h range).
+
+### Round 2 (mockups 6–8), 2026-12-17
+
+- Likes 6 most, but also that 8 has icons and a narrower side menu, and
+  wants the overview to look more like a board, as in 8.

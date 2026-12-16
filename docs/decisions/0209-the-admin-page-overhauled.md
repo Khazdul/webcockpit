@@ -1,0 +1,59 @@
+# 0209 — The admin page overhauled
+
+- Status: Accepted (look and scope: the owner, 2026-12-17; technical
+  details: the session)
+- Date: 2026-12-17
+- Related: ADR 0147, 0148, 0154, 0155, 0157 (this replaces its page
+  layout and its "no GraphQL"), 0177; the audit
+  `notes/research/stage105-admin-audit.md` (A-numbers); stage 105
+
+## Decision
+
+### The look (the owner's picks, mockup rounds 1 and 2)
+
+- Mockup 5's colours and type, light and dark, one theme button.
+- A **narrow side menu with icons and small labels** (mockup 8's rail) that
+  holds every place of mockup 6. One menu, one content column.
+- **The overview is a board** (mockup 8): boxes of different size, all on
+  one desktop screen, flags with their switches on it.
+- Every other page is mockup 6's: compact rows that unfold in place, one
+  open at a time.
+- On the board a row unfolds in place, but a **box does not**: its heading
+  leads to its page. (8's boxes pushed the others about, its weakness.)
+- A bottom bar on the phone.
+- `notes/research/admin-mockups/m9.html` is the drawing for the build.
+
+### The page
+
+- Still its own small page outside the client bundle, same CSP, no library,
+  every text by `textContent` (ADR 0157). The hashes of today keep working
+  (`#reports`, `#accounts`, `#account/<name>`, `#use`, `#storage`,
+  `#sharing`, `#log`, `#flags`): old ones lead to the new place.
+- The theme choice is kept in the browser (localStorage).
+- Flag names, texts, groups, needs and risks live in one typed table beside
+  `FLAG_NAMES`, so that a new flag without its explanation does not compile.
+
+### The API
+
+- **Hidden things** (A1): `GET /api/admin/hidden` lists hidden runs, comments
+  and notes: who hid it, when, the note, from the rows and the log. The
+  actions are today's.
+- **Views a day** (A2): a new daily metric counts each view once. Days
+  stored before it keep their rows; the API answers half of them, marked as
+  an estimate. No stored figure is rewritten.
+- **One definition** for storage (own images included, A7) and for votes and
+  comments (what visitors see, A8).
+- **Follow the default** (A12): `DELETE /api/admin/flags/<name>` removes the
+  override, logged.
+- **Cloudflare's own figures** (A5): the Worker asks Cloudflare's GraphQL
+  Analytics API with a read-only token (`CF_ANALYTICS_TOKEN`, a Worker
+  secret), caches the answer, and the overview warns at 80 % of a daily
+  limit. Without the token the page says that it is not set up; it never
+  shows a guess. The old estimate goes.
+- The environment's name comes from the server (A17).
+
+## Consequences
+
+- The owner makes one token at Cloudflare before the release.
+- The audit's texts for confirmations and flags replace today's; tests that
+  hold the old words change with them.

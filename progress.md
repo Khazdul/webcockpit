@@ -108,7 +108,7 @@
 | 102 | The release review (everything unreleased since v0.31.6: the code, the whole, the public claims, the measuring method; the release measured against main; the report measured again on the final product) | Done (2026-12-10), waiting for the owner: six reviews; one boot bug for Safari before 16.4 and seven smaller things fixed and merged; the weather's page path Gecko-only (M68); version 0.32.0; M69 (334 runs on the final build) and the report and About rebuilt from it alone; the owner's iPad test good; **0.32.0 released** by tag. `docs/stages/102-release-review.md` |
 | 103 | MMapper's own client measured (the owner's question from a player; a bar on the latency page's charts, nothing on About) | Done (2026-12-11), **released in 0.32.1**: bench mode `mmclient`, M70 (32 runs, tt++ within 0.2 ms of M69), the bar second on both charts, the page's "MMapper hidden" corrected. `docs/stages/103-mmapper-client-measured.md` |
 | 104 | The character's sex from GMCP (MUME's new Char.StatusVars `sex`; the login probe removed) | Done (2026-12-12), tested by the owner (1–4 verified on the dev server); merged, not released (more sessions first) | `docs/stages/104-sex-from-gmcp.md` |
-| 105 | The admin page overhauled (nicer, clearer, every flag explained; an independent audit; five mockups) | Audit, proposals and mockups done (2026-12-16), **waiting for the owner's pick** | `docs/stages/105-admin-overhaul.md` |
+| 105 | The admin page overhauled (nicer, clearer, every flag explained; an independent audit; five mockups) | **Building** (ADR 0209) | `docs/stages/105-admin-overhaul.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7412,4 +7412,5 @@ Newest first.
 - **No code changed.** Nothing pushed.
 - **Round 2 (2026-12-17):** the owner likes Calm's look, one side menu at the left, things unfolding in place and the phone's bottom bar; not Inbox's menu + list + detail. Three new mockups (6 Sidomeny, 7 Fällbara boxar, 8 Tavla), same link, tested as round 1.
 - **Decided:** the free-plan table gets Cloudflare's own figures (a read-only token, asked for at the build) with a warning at 80 %; Beats goes; Replay only when not zero; no 24 h range on daily graphs.
-- **Next:** the owner picks among 6, 7 and 8; then an ADR and the build.
+- **The pick (2026-12-17):** 6, with 8's narrow icon menu and its board as the overview (ADR 0209).
+- **Next:** `m9.html` as the drawing, the Worker part, then the page (stage file, tasks E–I).
