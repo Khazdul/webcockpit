@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>WebCockpit admin, mockup 8: Calm, board</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#f4f6f4, #131614);
+  --surface: light-dark(#ffffff, #1b1f1c);
+  --sunk: light-dark(#e8ece8, #0e110f);
+  --ink: light-dark(#1b211d, #e7ebe8);
+  --muted: light-dark(#56605a, #a3ada6);
+  --line: light-dark(#dfe4df, #2d332f);
+  --edge: light-dark(#7d8881, #77827b);
+  --accent: light-dark(#0f6e47, #5cc493);
+  --on-accent: light-dark(#ffffff, #0b1c13);
+  --soft: light-dark(#e2efe8, #20352a);
+  --mark: light-dark(#158257, #3fa37d);
+  --warn: light-dark(#ad2b23, #f39a90);
+  --on-warn: light-dark(#ffffff, #2b0d0a);
+  --warn-soft: light-dark(#fbebe9, #38211f);
+  --shade: light-dark(rgb(20 30 24 / .14), rgb(0 0 0 / .55));
+  --r: 10px;
+}
+:root[data-theme=light] { color-scheme: light; }
+:root[data-theme=dark] { color-scheme: dark; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+h1, h2, h3, h4, p, dl, dd, figure { margin: 0; }
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+a { color: var(--accent); text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg { display: block; }
+.mut { color: var(--muted); }
+.warn { color: var(--warn); }
+
+/* --- buttons and fields */
+.m-btn { min-height: 36px; padding: 6px 14px; border-radius: 8px; border: 1px solid var(--edge); background: var(--surface); font-weight: 550; white-space: nowrap; }
+.m-btn:hover { border-color: var(--ink); }
+.m-btn.is-danger { color: var(--warn); }
+.m-btn.quiet { border-color: transparent; background: none; }
+.m-btn.quiet:hover { background: var(--warn-soft); }
+.m-btn.is-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.m-btn.is-primary.is-danger { background: var(--warn); border-color: var(--warn); color: var(--on-warn); }
+.m-btn:disabled { opacity: .45; cursor: default; }
+.m-field, .search, .lim { border: 1px solid var(--edge); background: var(--surface); border-radius: 8px; padding: 6px 12px; min-height: 36px; width: 100%; }
+.search { width: 260px; }
+.lim { width: 112px; text-align: right; flex: none; }
+.lim.is-changed { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.bar { display: flex; gap: 12px; align-items: center; margin-top: 20px; flex-wrap: wrap; }
+.save { position: sticky; bottom: 16px; margin-top: 16px; display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--edge); border-radius: var(--r); padding: 10px 10px 10px 18px; box-shadow: 0 6px 24px var(--shade); }
+.save[hidden] { display: none; }
+
+/* --- the switch: the button is the touch target, ::before the track, i the knob */
+.m-switch { flex: none; position: relative; width: 44px; height: 32px; border: 0; padding: 0; background: none; border-radius: 8px; }
+.m-switch::before { content: ''; position: absolute; left: 2px; right: 2px; top: 50%; height: 22px; margin-top: -11px; border-radius: 11px; background: var(--surface); border: 1.5px solid var(--edge); transition: background .15s; }
+.m-switch i { position: absolute; left: 7px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: var(--edge); transition: translate .15s; }
+.m-switch.is-on::before { background: var(--accent); border-color: var(--accent); }
+.m-switch.is-on i { translate: 18px 0; background: var(--on-accent); }
+.def { color: var(--muted); font-size: 13px; white-space: nowrap; }
+
+/* --- the info box */
+.m-info { flex: none; width: 28px; height: 28px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); border-radius: 50%; padding: 0; }
+.m-info:hover, .m-info[aria-expanded=true] { color: var(--accent); background: var(--soft); }
+.m-pop { position: fixed; z-index: 30; width: 400px; }
+.pop-in { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 36px var(--shade); padding: 16px 18px; font-size: 14px; max-height: calc(100vh - 16px); overflow: auto; }
+.scrim, .pop-x { display: none; }
+.m-fi h4 { font-size: 16px; font-weight: 650; margin-bottom: 10px; }
+.m-fi dl { display: grid; gap: 10px; }
+.m-fi-row { display: grid; grid-template-columns: 82px minmax(0, 1fr); gap: 12px; }
+.m-fi-row dt { color: var(--muted); }
+.m-fi-row.is-now dt { color: var(--accent); font-weight: 650; }
+.m-fi-row.is-now dt::after { content: ' (now)'; font-weight: 400; }
+.m-fi-row.is-danger dt { color: var(--warn); font-weight: 600; }
+.m-fi-foot { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+
+/* --- the confirmation and the toast */
+.m-veil { position: fixed; inset: 0; z-index: 40; background: rgb(8 14 10 / .45); display: grid; place-items: center; padding: 16px; }
+.m-ask { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px; width: 100%; max-width: 460px; max-height: 100%; overflow: auto; box-shadow: 0 16px 48px var(--shade); }
+.m-ask h3 { font-size: 18px; line-height: 1.35; font-weight: 650; overflow-wrap: anywhere; }
+.m-ask p { margin: 8px 0 18px; color: var(--muted); }
+.m-ask label { display: block; font-size: 14px; margin-top: 12px; }
+.m-ask .m-field { margin-top: 5px; }
+.m-ask-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
+.m-toast { position: fixed; z-index: 50; left: 50%; bottom: 28px; translate: -50% 0; background: var(--ink); color: var(--bg); border-radius: 8px; padding: 9px 16px; max-width: calc(100vw - 32px); }
+
+.search { min-height: 34px; padding-block: 4px; }
+.m-btn { min-height: 34px; padding-block: 4px; }
+.lim { min-height: 32px; padding-block: 3px; }
+h1 { font-size: 20px; line-height: 28px; font-weight: 650; letter-spacing: -.01em; }
+h2 { font-size: 15px; line-height: 1.4; font-weight: 650; }
+h3 { font-size: 15px; font-weight: 550; }
+.cut { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.grow { flex: 1; min-width: 0; }
+.push { margin-left: auto; }
+.small { font-size: 14px; }
+
+/* --- the frame: one slim rail, one column */
+.rail { position: fixed; z-index: 20; inset: 0 auto 0 0; width: 76px; background: var(--surface); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; padding: 10px 6px; }
+.place { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 56px; width: 100%; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); font-size: 12px; line-height: 16px; text-decoration: none; }
+.place:hover { color: var(--ink); background: var(--bg); }
+.place[aria-current] { color: var(--accent); background: var(--soft); font-weight: 600; }
+.rail .foot { margin-top: auto; }
+.badge { position: absolute; top: 4px; left: calc(50% + 5px); background: var(--warn); color: var(--on-warn); font-size: 12px; font-weight: 650; line-height: 18px; min-width: 18px; padding: 0 5px; border-radius: 9px; text-align: center; }
+main { margin-left: 76px; padding: 14px 24px 18px; }
+.in { max-width: 1280px; margin: 0 auto; }
+.top { display: flex; align-items: baseline; gap: 14px; margin-bottom: 12px; color: var(--muted); font-size: 14px; }
+.top h1 { color: var(--ink); }
+
+/* --- the board and its boxes */
+.board { display: grid; grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr); gap: 14px; }
+.side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.side > .box:last-child { flex: 1; }
+.box { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; }
+.head { position: relative; }
+.fold { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 0 14px 0 16px; border: 0; background: none; border-radius: 9px; text-align: left; }
+.fold .sum { color: var(--muted); font-size: 14px; }
+.chev { flex: none; margin-left: auto; color: var(--muted); transition: rotate .15s; }
+.extra { margin-left: auto; } .extra + .chev { margin-left: 4px; }
+.fold:hover .chev, .line:hover > .chev { color: var(--accent); }
+[aria-expanded=true] > .chev { rotate: 180deg; }
+.dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
+.own { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--mark); margin-right: 5px; vertical-align: 2px; }
+.body { padding: 0 8px 8px; }
+.li { display: flex; align-items: center; gap: 12px; min-height: 36px; padding: 0 8px; border-radius: 6px; color: inherit; text-decoration: none; min-width: 0; }
+a.li:hover { background: var(--bg); }
+.li .cut { flex: 1; }
+.li .r { margin-left: auto; white-space: nowrap; color: var(--muted); font-size: 14px; }
+.week { display: grid; grid-template-columns: minmax(0, 1fr) 76px 76px 64px; }
+.week > :not(:first-child) { text-align: right; }
+.week.h { min-height: 22px; color: var(--muted); font-size: 13px; }
+.now { display: grid; grid-template-columns: 166px minmax(0, 1fr); gap: 12px; padding: 0 16px 12px; align-items: center; }
+.big { font-size: 46px; line-height: 1; font-weight: 600; letter-spacing: -.02em; margin-bottom: 8px; }
+.key { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted); }
+.key i { width: 16px; height: 2px; background: var(--mark); }
+.key.two i { background: var(--edge); } .key.none i { background: none; }
+.flags { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(5, 36px); grid-auto-flow: column; gap: 0 20px; }
+.flags .li { gap: 2px; padding-right: 4px; }
+.flags .name { display: flex; align-items: center; gap: 2px; min-width: 0; flex: 1; }
+.flags .own { margin: 0 0 0 6px; }
+
+/* --- the other boxes while one is unfolded: a line each */
+.rest { margin-top: 14px; }
+.rest .box { border-radius: 0; border-top-width: 0; }
+.rest .box:first-child { border-top-width: 1px; border-radius: var(--r) var(--r) 0 0; }
+.rest .box:last-child { border-radius: 0 0 var(--r) var(--r); }
+.rest .fold b { width: 104px; flex: none; }
+.rest .fold:hover { background: var(--bg); }
+
+/* --- an unfolded box */
+.box.is-open > .head { position: sticky; top: 0; z-index: 5; background: var(--surface); border-bottom: 1px solid var(--line); border-radius: 9px 9px 0 0; }
+.is-open > .head .fold { min-height: 46px; }
+.is-open > .head h2 { font-size: 17px; }
+.jump { position: absolute; right: 48px; top: 8px; display: flex; gap: 4px; }
+.jump a { color: var(--muted); text-decoration: none; padding: 4px 10px; border-radius: 6px; font-size: 14px; line-height: 22px; }
+.jump a:hover { color: var(--ink); background: var(--bg); }
+.sec { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 0 20px; padding: 6px 16px 10px; scroll-margin-top: 48px; }
+.sec + .sec { border-top: 1px solid var(--line); }
+.sec > :first-child { padding-top: 10px; }
+.sec > :first-child p, .lead { color: var(--muted); font-size: 14px; line-height: 1.45; }
+.lead { padding: 10px 16px 2px; max-width: 110ch; }
+.part { border-top: 1px solid var(--line); padding: 14px 16px 0; scroll-margin-top: 48px; }
+.part + .lead { padding-top: 2px; }
+.line { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 4px 8px; border: 0; background: none; color: inherit; text-align: left; border-radius: 6px; }
+button.line, a.line { text-decoration: none; }
+button.line:hover, a.line:hover { background: var(--bg); }
+.item { scroll-margin-top: 52px; }
+.item + .item, .item + .line, .line + .line, .line + .item { border-top: 1px solid var(--line); border-radius: 0; }
+.open .item { margin: 0 -8px; border: 0; }
+.line .mut { font-size: 14px; }
+.line .chev { margin-left: 0; }
+.val { white-space: nowrap; text-align: right; }
+.open { padding: 0 8px 14px; }
+.fresh { animation: show .14s ease-out; }
+@keyframes show { from { opacity: 0; translate: 0 -6px; } }
+.said { border-left: 2px solid var(--edge); padding-left: 12px; margin: 2px 0 6px; overflow-wrap: anywhere; }
+.open > p { overflow-wrap: anywhere; }
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.acts .far { margin-left: auto; }
+.name3 { width: 260px; flex: none; display: flex; align-items: center; gap: 4px; }
+.line.num { display: grid; grid-template-columns: minmax(0, 1fr) 90px 90px 70px 16px; }
+.line.num > :nth-child(n+2):nth-child(-n+4) { text-align: right; }
+.line.h { min-height: 30px; color: var(--muted); font-size: 13px; }
+.line.acc { display: grid; grid-template-columns: minmax(0, 1fr) 120px 90px 90px 90px 16px; }
+.line.acc > :nth-child(n+2) { text-align: right; }
+.meter { flex: 1; height: 6px; border-radius: 3px; background: var(--soft); overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--mark); border-radius: 3px; }
+.meter.is-near { background: var(--warn-soft); } .meter.is-near i { background: var(--warn); }
+.share { display: flex; align-items: center; gap: 14px; min-height: 30px; }
+.share > :first-child { width: 130px; flex: none; } .share > :last-child { min-width: 110px; text-align: right; white-space: nowrap; }
+.pairs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 32px; padding: 4px 8px; }
+.pairs div { display: flex; justify-content: space-between; gap: 12px; min-height: 30px; align-items: center; }
+.pairs dt { color: var(--muted); }
+.two-up { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+.two-up .pairs { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0; align-content: start; }
+.lims { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 40px; }
+.lims .line { border: 0; padding-inline: 0; }
+.bar { display: flex; gap: 12px; align-items: center; margin: 0; padding: 12px 16px 6px; flex-wrap: wrap; }
+.seg { display: inline-flex; background: var(--sunk); border-radius: 8px; padding: 3px; gap: 2px; }
+.seg > * { border: 0; background: none; color: var(--muted); padding: 2px 14px; border-radius: 6px; }
+.seg > *:hover { color: var(--ink); }
+.seg > [aria-pressed=true] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px var(--shade); }
+.ok { display: inline-flex; gap: 6px; align-items: center; color: var(--accent); vertical-align: bottom; }
+.save { margin: 8px 16px 12px; }
+.list { padding: 0 8px 8px; }
+
+/* --- graphs */
+.m-chart { overflow: visible; touch-action: pan-y; }
+.m-grid { stroke: var(--line); stroke-width: 1; }
+.m-axis { fill: var(--muted); font-size: 12px; }
+.m-line { stroke: var(--mark); stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; }
+.m-line.is-2 { stroke: var(--edge); stroke-width: 1.5; }
+.m-area { fill: var(--mark); opacity: .09; }
+.m-bar { fill: var(--mark); opacity: .8; transform-box: fill-box; transform-origin: center; transform: scaleX(.62); }
+.m-bar.is-today { opacity: .4; }
+.m-mark { stroke: var(--edge); stroke-width: 1; }
+.bars .m-mark { display: none; }
+.m-read { font-size: 14px; }
+.cap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; margin-bottom: 8px; font-size: 14px; }
+
+/* --- the sheet behind More */
+.sheet { position: fixed; z-index: 30; inset: 0; background: rgb(8 14 10 / .45); display: flex; align-items: flex-end; }
+.sheet > div { width: 100%; background: var(--surface); border-radius: 16px 16px 0 0; padding: 10px 10px calc(14px + env(safe-area-inset-bottom)); animation: up .15s ease-out; }
+.sheet .line { min-height: 52px; gap: 14px; }
+.sheet p { padding: 10px 8px 0; }
+
+@media (max-width: 1040px) {
+  .board { grid-template-columns: minmax(0, 1fr); }
+  .sec { grid-template-columns: minmax(0, 1fr); }
+  .name3 { width: 220px; }
+}
+@media (max-width: 699px) {
+  body { font-size: 16px; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  h3 { font-size: 16px; }
+  .rail { inset: auto 0 0 0; width: auto; height: calc(63px + env(safe-area-inset-bottom)); flex-direction: row; gap: 0; padding: 0 0 env(safe-area-inset-bottom); border: 0; border-top: 1px solid var(--line); }
+  .place { flex: 1 1 0; min-height: 62px; border-radius: 0; }
+  .place[aria-current], .place:hover { background: none; }
+  main { margin: 0; padding: 12px 16px 16px; }
+  main.opened { padding: 0; }
+  main.opened .top { display: none; }
+  .top { flex-wrap: wrap; gap: 0 12px; margin-bottom: 10px; }
+  .side, .board { gap: 10px; }
+  .box .tell { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; border: 0; background: none; text-align: left; padding: 10px 14px; border-radius: 9px; }
+  .tell .chev { margin: 0; }
+  .tell .spark { width: 96px; flex: none; }
+  .tell p { color: var(--muted); font-size: 14px; }
+  .tell p.first { color: var(--ink); font-size: 16px; }
+  .tell h2 { font-size: 14px; color: var(--muted); font-weight: 550; display: flex; align-items: center; gap: 7px; }
+  .tell.is-hot p.first { font-weight: 650; }
+  .box.is-open { border-width: 0 0 1px; border-radius: 0; }
+  .box.is-open > .head { border-radius: 0; }
+  .is-open > .head .fold { min-height: 52px; }
+  .is-open > .head h2 { font-size: 19px; }
+  .jump { position: static; padding: 0 8px 4px; }
+  .jump a { min-height: 44px; min-width: 44px; display: grid; place-items: center; font-size: 15px; padding: 0 8px; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px; }
+  .sec, .part { scroll-margin-top: 100px; }
+  .item { scroll-margin-top: 104px; }
+  .sec { padding: 4px 8px 8px; }
+  .sec > :first-child { padding: 10px 8px 2px; }
+  .line { min-height: 52px; flex-wrap: wrap; gap: 0 10px; }
+  button.line { flex-wrap: nowrap; }
+  .line.one, .line.feat, .line.set { flex-wrap: nowrap; }
+  .line .sub { width: 100%; }
+  .name3 { width: auto; flex: 1 1 auto; }
+  .line.num { grid-template-columns: minmax(0, 1fr) 72px 52px 16px; gap: 0 8px; }
+  .line.num > :nth-child(3) { display: none; }
+  .line.acc { grid-template-columns: minmax(0, 1fr) auto 16px; }
+  .acc.h { display: none; }
+  .m-btn { min-height: 44px; padding-inline: 16px; }
+  .search, .m-field, .lim { min-height: 44px; font-size: 16px; }
+  .bar { padding: 12px 16px 4px; }
+  .search, .bar .seg { width: 100%; }
+  .bar .seg > * { flex: 1; min-height: 44px; }
+  .m-info { width: 44px; height: 44px; margin: -4px 0 -4px -6px; }
+  .m-switch { width: 48px; height: 44px; }
+  .m-switch::before { left: 4px; right: 2px; }
+  .m-switch i { left: 9px; }
+  .two-up, .two-up .pairs, .lims { grid-template-columns: minmax(0, 1fr); }
+  .pairs { grid-template-columns: minmax(0, 1fr); }
+  .acts .m-btn { flex: 1 1 40%; }
+  .acts .far { flex: 1 1 100%; margin-top: 10px; }
+  .share > :first-child { width: 112px; }
+  .share > :last-child { min-width: 96px; }
+  .save { bottom: calc(74px + env(safe-area-inset-bottom)); margin-inline: 8px; }
+  .m-toast { bottom: auto; top: calc(12px + env(safe-area-inset-top)); width: max-content; }
+  .m-pop.is-sheet { left: 0; right: 0; bottom: 0; width: auto; }
+  .is-sheet .scrim { display: block; position: fixed; inset: 0; background: rgb(8 14 10 / .45); }
+  .is-sheet .pop-in { border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding: 20px 18px calc(18px + env(safe-area-inset-bottom)); font-size: 15px; max-height: 82vh; animation: up .15s ease-out; }
+  .is-sheet .pop-x { display: block; width: 100%; margin-top: 16px; }
+  .m-veil { place-items: end center; padding: 0; }
+  .m-ask { border-radius: 16px 16px 0 0; max-width: none; padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .m-ask-btns > * { flex: 1; }
+}
+@keyframes up { from { translate: 0 24px; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="data.js"></script>
+<script src="core.js"></script>
+<script>
+(function () {
+  const A = window.ADMIN, U = window.ADMIN_UI, { el, num, size, unit, date, time, ago, seen } = U;
+  const app = document.getElementById('app'), root = document.documentElement;
+  const svg = (d, n) => '<svg viewBox="0 0 24 24" width="' + n + '" height="' + n + '" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+  const icon = (d, n, c) => el('span', { class: c || '', html: svg(d, n) });
+  const chev = () => icon('<path d="m5 9 7 7 7-7"/>', 16, 'chev');
+  const hash = (view, item) => view + (item ? '--' + item : '');
+  const link = (view, item, at, ...kids) => el('a', { href: '#' + hash(view, item), ...at, onclick: (e) => { if (e.metaKey || e.ctrlKey) return; e.preventDefault(); if (location.hash.slice(1) === hash(view, item)) arrive(true); else U.go(view, item); } }, kids);
+  const btn = (text, run, cls, label) => el('button', { type: 'button', class: 'm-btn ' + (cls || ''), onclick: run, 'aria-label': label }, text);
+  const plural = (n, one, many) => num(n) + ' ' + (n === 1 ? one : many || one + 's');
+  const groups = (list) => [...new Set(list.map((x) => x.group))].map((g) => [g, list.filter((x) => x.group === g)]);
+  const pairs = (list) => el('dl', { class: 'pairs' }, list.map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, typeof v === 'number' ? num(v) : v))));
+  const sec = (id, title, note, ...body) => el('section', { class: 'sec', id: 'sec-' + id }, el('div', {}, el('h2', {}, title), note && el('p', {}, note)), el('div', {}, body));
+  const meter = (share, near) => el('div', { class: 'meter' + (near ? ' is-near' : '') }, el('i', { style: 'width:' + Math.max(1, share) + '%' }));
+  const isPhone = () => innerWidth < 700;
+
+  // --- state, in memory only
+  let query = '', show = 'All', phone = isPhone(), fresh = '', sheet = null;
+  const opened = new Set(['s-devices', ...(A.reports.length < 4 ? A.reports.map((r) => r.id) : [A.reports[0].id])]);
+  const drafts = {}; // limits typed and not saved, by account ('' = the defaults): they survive folding
+  A.accounts.forEach((a) => { a.own = a.ownLimits ? { runBytes: '200 MB' } : {}; });
+
+  const ICON = {
+    board: '<rect x="4" y="4" width="7" height="9" rx="1.5"/><rect x="14" y="4" width="6" height="5.500" rx="1.5"/><rect x="4" y="16" width="7" height="4" rx="1.5"/><rect x="14" y="12.500" width="6" height="7.500" rx="1.5"/>',
+    reports: '<path d="M6 21V4M6 4.500h11.500l-2.500 4 2.500 4H6"/>',
+    accounts: '<circle cx="12" cy="8" r="3.7"/><path d="M4.500 20c.6-4 3.600-6 7.500-6s6.900 2 7.500 6"/>',
+    numbers: '<path d="M5 20v-6M10 20V9M15 20v-8M20 20V4"/>',
+    features: '<path d="M4 7.500h9M18.500 7.500H20M4 16.500h1.500M11 16.500h9"/><circle cx="15.700" cy="7.500" r="2.500"/><circle cx="8.300" cy="16.500" r="2.500"/>',
+    log: '<path d="M8.500 6.500H20M8.500 12H20M8.500 17.500H20M4.200 6.500h.1M4.200 12h.1M4.200 17.500h.1"/>',
+    more: '<path d="M5.500 12h.1M12 12h.1M18.500 12h.1" stroke-width="2.800"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/>',
+    moon: '<path d="M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z"/>',
+  };
+  /** The box that a hash unfolds; '' is the board as it is. */
+  const boxOf = ({ view, item }) => ({ reports: 'reports', images: 'reports', accounts: 'accounts', features: 'features', limits: 'features', log: 'log', numbers: item === 'online' ? 'online' : 'numbers' })[view] || '';
+  const shut = () => U.go('overview');
+
+  // --- light and dark: one button, from the system's choice until it is pressed
+  const sysDark = matchMedia('(prefers-color-scheme: dark)');
+  const dark = () => (root.dataset.theme ? root.dataset.theme === 'dark' : sysDark.matches);
+  const themeLabel = () => 'Switch to ' + (dark() ? 'light' : 'dark');
+  function themeButton(cls, long) {
+    const b = el('button', { type: 'button', class: cls, 'data-k': 'theme', onclick: () => { root.dataset.theme = dark() ? 'light' : 'dark'; draw(); } });
+    const draw = () => { b.setAttribute('aria-label', themeLabel()); b.title = themeLabel(); b.replaceChildren(icon(dark() ? ICON.sun : ICON.moon, 22), el('span', {}, long ? themeLabel() : dark() ? 'Light' : 'Dark')); };
+    draw(); return b;
+  }
+  sysDark.addEventListener('change', () => U.render());
+
+  // --- graphs: drawn once their width is known, so that the axis text keeps its size
+  let plots = [];
+  function plot(cls, make) { const box = el('div', { class: cls }); plots.push(() => { if (box.clientWidth) box.replaceChildren(...[make(box.clientWidth)].flat()); }); return box; }
+  const drawPlots = () => plots.forEach((p) => p());
+  function tidyAxis(fig, max, u) { const t = [...fig.querySelectorAll('.m-axis')]; if (u === 'b') t.slice(0, 3).forEach((x) => { x.textContent = x.textContent === '0M' ? '0' : x.textContent.replace('M', ' MB'); x.setAttribute('x', 31); x.style.fontSize = '11px'; }); else if (max % 2) t[1].remove(); }
+  function online(h, line) {
+    return plot('', (w) => {
+      const fig = U.onlineChart({ w, h, axis: true }), g = fig.querySelector('svg'), rest = 'Last 24 hours, UTC';
+      tidyAxis(fig, Math.max(...A.online24.map((p) => p.online))); fig.querySelector('.m-read').remove(); line.textContent = rest;
+      g.addEventListener('pointermove', () => { const p = A.online24[Math.round((g.querySelector('.m-mark').getAttribute('x1') - 34) / (w - 36) * (A.online24.length - 1))]; if (p) line.textContent = time(p.t) + ': ' + p.online + ' online, ' + p.playing + ' playing'; });
+      g.addEventListener('pointerleave', () => { line.textContent = rest; });
+      return fig;
+    });
+  }
+  function series(key) {
+    const s = A.series[key];
+    return plot(s.unit === 'b' ? '' : 'bars', (w) => {
+      const fig = U.chart({ points: s.points, kind: s.unit === 'b' ? 'line' : 'bars', w, h: 128, axis: true, unit: s.unit, label: s.title + ', the last 30 days' });
+      tidyAxis(fig, Math.max(1, ...s.points.map((p) => p.v)), s.unit);
+      return [el('div', { class: 'cap' }, el('span', { class: 'mut' }, s.title + '. ' + s.help), fig.querySelector('.m-read')), fig];
+    });
+  }
+
+  // --- this week against last: seven full days up to yesterday, and the seven before
+  const NAMES = { devices: 'Devices a day, average', newDevices: 'New devices', playHours: 'Play time (estimate)', newAccounts: 'New accounts', storage: 'Storage in total', newLinks: 'Logs published', listed: 'Added to the Hall of Fame', views: 'Views of published logs', votes: 'Votes', comments: 'Comments', reports: 'Reports' };
+  function week(key) {
+    const s = A.series[key], p = s.points, sum = (a, b) => p.slice(a, b).reduce((n, x) => n + x.v, 0);
+    let now = sum(-8, -1), was = sum(-15, -8);
+    if (key === 'devices') { now = Math.round(now / 7); was = Math.round(was / 7); }
+    if (s.unit === 'b') { now = p[p.length - 2].v; was = p[p.length - 9].v; }
+    const d = was ? Math.round((now - was) / was * 100) : 0;
+    return [unit(now, s.unit), unit(was, s.unit), d ? (d > 0 ? '+' : '\u2212') + Math.abs(d) + '%' : now === was ? 'same' : was ? '0%' : 'from 0'];
+  }
+
+  // --- a line that unfolds in place. to = [view, item] when its state is in the hash, else kept in memory
+  function item(id, lineCls, kids, body, to) {
+    const is = to ? to.is : opened.has(id);
+    const flip = () => { if (!is) fresh = id; if (to) { if (is) U.go(to.view); else U.go(to.view, to.item); } else { if (is) opened.delete(id); else opened.add(id); U.render(); } };
+    return el('div', { class: 'item', id: 'i-' + id }, el('button', { type: 'button', class: 'line ' + lineCls, 'data-k': id, 'aria-expanded': String(is), 'aria-controls': 'b-' + id, onclick: flip }, kids, chev()),
+      is && el('div', { class: 'open' + (fresh === id ? ' fresh' : ''), id: 'b-' + id }, body()));
+  }
+
+  // --- reports, hidden, images
+  const thing = (r) => (r.kind === 'Log' ? 'Log “' + r.title + '”' : r.kind + ' ' + r.title);
+  const action = (what, it, cls) => btn(A.actions[what][0], () => U.act(what, it), cls, A.actions[what][0] + ': ' + (it.title ? thing(it) : it.name));
+  const author = (n) => (U.accountByName(n) ? link('accounts', n, {}, n) : n);
+  const standing = (r) => (r.state === 'hidden' ? r.why : plural(r.count, 'report') + ', still shown');
+  /** What it is, and how it stands: on one line, or on two on the phone. */
+  const what = (a, b) => (phone ? el('div', { class: 'grow' }, el('h3', {}, a), el('p', { class: 'mut' }, b)) : [el('h3', {}, a), el('span', { class: 'mut grow' }, b)]);
+  function report(r) {
+    return item(r.id, '', [el('span', { class: 'dot' }), what(thing(r), standing(r)), el('span', { class: 'mut val' }, ago(r.newest))], () => [
+      r.text && el('p', { class: 'said' }, r.text),
+      el('p', {}, r.reasons.map(([k, n]) => k + (r.count > 1 ? ' (' + n + ')' : '')).join(', ') + '.', r.quote && ' A reporter wrote: “' + r.quote + '”'),
+      el('p', { class: 'mut small' }, 'By ', author(r.by), '. ' + r.meta + '.'),
+      el('div', { class: 'acts' }, action(r.state === 'hidden' ? 'restore' : 'hide', r), action('dismiss', r), action('remove', r, 'is-danger quiet far'))]);
+  }
+  const hiddenItem = (h) => item(h.id, '', [what(thing(h), h.who), el('span', { class: 'mut val' }, date(h.when))], () => [
+    el('p', { class: 'mut small' }, 'By ', author(h.by), '.' + (h.note ? ' Note: ' + h.note : '')),
+    el('div', { class: 'acts' }, action('restore', h), action('remove', h, 'is-danger quiet far'))]);
+  const empty = (t) => el('div', { class: 'line mut' }, t);
+  function reportsAll() {
+    const b = A.images.blocked;
+    const unblock = (x) => U.ask({ title: 'Unblock the image of ' + x.name + '?', text: 'The player’s client can send it again in a later session.', ok: 'Unblock', run: (note) => { b.splice(b.indexOf(x), 1); A.log.unshift({ ts: A.now, kind: 'Moderation', text: 'Unblocked the image of ' + x.name, note }); U.toast('Unblocked the image of ' + x.name + '.'); U.render(); } });
+    return [
+      sec('open', 'Waiting for you', A.reasonsHelp, A.reports.length ? A.reports.map(report) : empty('Nothing waits for you.')),
+      sec('hidden', 'Hidden', 'Nobody but the sender can open these.', A.hidden.length ? A.hidden.map(hiddenItem) : empty('Nothing is hidden.')),
+      sec('images', 'Images', 'Pictures of characters that players’ clients share. A blocked one is deleted and not shown again.',
+        el('div', { class: 'line one' }, el('h3', { class: 'grow' }, 'Shared now'), el('span', { class: 'val' }, num(A.images.count))),
+        b.length ? b.map((x) => el('div', { class: 'line one' }, el('div', { class: 'grow' }, el('h3', {}, 'Blocked: ' + x.name), el('p', { class: 'mut' }, x.what + ', since ' + date(x.since) + (x.note ? '. Note: ' + x.note : ''))), btn('Unblock', () => unblock(x), '', 'Unblock the image of ' + x.name))) : empty('Nothing is blocked.'))];
+  }
+
+  // --- accounts
+  function accountsAll(now) {
+    const list = el('div', { class: 'list' });
+    const fill = () => {
+      const hits = A.accounts.filter((a) => a === now || (a.name.includes(query.trim().toLowerCase()) && (show === 'All' || a.state === show.toLowerCase())));
+      list.replaceChildren(el('div', { class: 'line h acc' }, ['Name', 'Last seen', 'Created', 'Published', 'Storage', ''].map((t) => el('span', {}, t))), ...hits.map((a) => {
+        const sus = a.state === 'suspended' && el('span', { class: 'warn' }, 'Suspended'), tag = (sus || a.ownLimits) && el('span', { class: 'small mut' }, '  ', sus, sus && a.ownLimits && ', ', a.ownLimits && 'Own limits');
+        return item(a.name, 'acc', phone ? [el('div', {}, el('h3', {}, a.name), el('p', { class: 'mut' }, 'Seen ' + seen(a.seen), (sus || a.ownLimits) && ', ', sus, sus && a.ownLimits && ', ', a.ownLimits && 'own limits')), el('span', { class: 'val' }, size(a.bytes))]
+          : [el('span', { class: 'cut' }, el('h3', { style: 'display:inline;margin-right:10px' }, a.name), tag), el('span', { class: 'mut' }, seen(a.seen)), el('span', { class: 'mut' }, date(a.created)), el('span', {}, num(a.published)), el('span', {}, size(a.bytes))], () => account(a), { is: a === now, view: 'accounts', item: a.name });
+      }), hits.length ? '' : empty('No account matches.'));
+    };
+    fill();
+    const input = el('input', { type: 'search', class: 'search', placeholder: 'Find a name', 'aria-label': 'Find a name', oninput: () => { query = input.value; fill(); drawPlots(); } }); input.value = query;
+    const seg = el('div', { class: 'seg', role: 'group', 'aria-label': 'Which accounts' }, ['All', 'Active', 'Suspended'].map((s) => el('button', { type: 'button', 'aria-pressed': String(show === s), onclick: (e) => { show = s; [...seg.children].forEach((b) => b.setAttribute('aria-pressed', String(b === e.currentTarget))); fill(); } }, s)));
+    return [el('div', { class: 'bar' }, input, seg), list];
+  }
+  function account(a) {
+    const use = A.account.use.map(([n, v, m, u]) => [n, n === 'Synced items' ? a.items : n === 'Published logs' ? a.published : v, m, u]);
+    const own = Object.keys(a.own).length;
+    return [
+      el('div', { class: 'two-up' },
+        el('div', {}, use.map(([n, v, m, u]) => el('div', { class: 'share' }, el('span', { class: 'mut' }, n), meter(v / m * 100, v / m >= .95), el('span', {}, num(v), el('span', { class: 'mut' }, ' of ' + num(m) + (u ? ' ' + u : '')))))),
+        pairs([...A.account.community.map(([n, v]) => [n, n === 'Open reports on it' ? A.reports.filter((r) => r.by === a.name).length : v]), ['Saved logs', a.saved], ['Logins', a.logins]])),
+      el('div', { style: 'margin-top:6px' }, item('lim-' + a.name, '', [el('h3', {}, 'Its limits'), el('span', { class: 'mut grow' }, own ? own + ' of its own, the rest are the defaults' : 'All are the defaults')], () => limitEditor(a))),
+      el('div', { class: 'acts' }, action(a.state === 'suspended' ? 'unsuspend' : 'suspend', a), a.logins > 0 && action('logout', a), action('deleteAccount', a, 'is-danger quiet far'))];
+  }
+
+  // --- features and limits
+  const featInfo = (f) => U.info('What ' + f.name + ' does', () => [el('div', { class: 'scrim', onclick: U.closePop }), el('div', { class: 'pop-in' }, U.flagInfo(f), btn('Close', U.closePop, 'pop-x'))]);
+  const noEffect = (f) => { const bl = f.on ? U.blockedBy(f) : []; return bl.length ? 'No effect while ' + bl.map((b) => b.name).join(' and ') + (bl.length > 1 ? ' are' : ' is') + ' off' : ''; };
+  function featuresAll() {
+    return [el('p', { class: 'lead' }, A.flagsNote), groups(A.flags).map(([g, list]) => sec('g-' + g, g, null, list.map((f) => {
+      const no = noEffect(f), def = f.on !== f.def && 'Default is ' + (f.def ? 'on' : 'off');
+      return el('div', { class: 'line feat' }, phone
+        ? el('div', { class: 'grow' }, el('h3', {}, f.name), el('p', { class: 'mut' }, f.line + (def ? '. ' + def : '')), no && el('p', { class: 'warn small' }, no))
+        : [el('div', { class: 'name3' }, el('h3', {}, f.name), featInfo(f)), el('span', { class: 'grow ' + (no ? 'warn small' : 'mut') }, no || f.line), def && el('span', { class: 'def' }, def)],
+      phone && featInfo(f), U.flagSwitch(f));
+    }))), el('div', { class: 'part', id: 'sec-limits' }, el('h2', { style: 'font-size:17px' }, 'Limits')), limitEditor()];
+  }
+  function limitEditor(acc) {
+    const who = acc ? acc.name : '', draft = drafts[who] || (drafts[who] = {}), now = (l) => (acc && acc.own[l.key]) || l.value, text = el('span', { class: 'grow' });
+    const bar = el('div', { class: 'save' }, text, btn('Undo', () => { delete drafts[who]; U.render(); }), btn('Save', () => {
+      for (const l of A.limits) if (draft[l.key]) {
+        const v = draft[l.key];
+        if (!acc) l.value = v; else if (v === l.value) delete acc.own[l.key]; else acc.own[l.key] = v;
+        A.log.unshift({ ts: A.now, kind: 'Limits', text: (acc ? 'Gave ' + acc.name + ' ' + v + ' for ' : 'Set the default to ' + v + ' for ') + l.name.toLowerCase(), note: '' });
+      }
+      if (acc) acc.ownLimits = Object.keys(acc.own).length > 0;
+      delete drafts[who]; U.toast('Limits saved.'); U.render();
+    }, 'is-primary'));
+    const count = () => { const n = Object.keys(draft).length; bar.hidden = !n; text.textContent = plural(n, 'change') + ' not saved'; };
+    const row = (l) => {
+      const own = acc && acc.own[l.key];
+      const input = el('input', { class: 'lim' + (draft[l.key] ? ' is-changed' : ''), type: 'text', 'aria-label': l.name, autocomplete: 'off', oninput: () => { const v = input.value.trim(); if (v && v !== now(l)) draft[l.key] = v; else delete draft[l.key]; input.classList.toggle('is-changed', !!draft[l.key]); count(); } });
+      input.value = draft[l.key] || now(l);
+      const help = acc ? own && 'Own limit. Default ' + l.value : l.help;
+      return el('div', { class: 'line set' }, phone || acc ? el('div', { class: 'grow' }, el('h3', {}, l.name), help && el('p', { class: 'mut' }, help)) : [el('h3', { class: 'name3' }, l.name), el('span', { class: 'mut grow' }, help)], input);
+    };
+    count();
+    if (acc) return [el('div', { class: 'lims' }, A.limits.map(row)), bar];
+    return [el('p', { class: 'lead' }, A.limitsNote), groups(A.limits).map(([g, list]) => sec('l-' + g, g, null, list.map(row))), bar];
+  }
+
+  // --- numbers, online, log
+  function numbersAll() {
+    const st = A.storage, sh = A.sharing;
+    const row = (key) => item('s-' + key, 'num', [el('h3', {}, NAMES[key]), ...week(key).map((v, i) => el('span', { class: i === 1 ? 'mut' : '' }, v))], () => series(key));
+    const cols = () => el('div', { class: 'line num h' }, ['', 'This week', 'Last week', 'Change', ''].map((t) => el('span', {}, t)));
+    const bars = (rows) => rows.map(([n, share, v]) => el('div', { class: 'share' }, el('span', {}, n), meter(share), el('span', {}, v)));
+    return [
+      sec('use', 'Use', 'Seven full days up to yesterday, against the seven before.', cols(), ['devices', 'newDevices', 'playHours', 'newAccounts'].map(row)),
+      sec('devices', 'Devices', num(A.devices7) + ' in the last 7 days, ' + num(A.devices30) + ' in the last 30.', Object.entries(A.splits).map(([k, s]) => item('split-' + k, 'one', [el('h3', { class: 'grow' }, s.title), el('span', { class: 'val mut' }, s.rows[0][0] + ' ' + s.rows[0][1] + '%')], () => bars(s.rows.map(([n, v]) => [n, v, v + '%']))))),
+      sec('storage', 'Storage', size(st.total) + ' in all, ' + (st.total / st.included * 100).toFixed(1) + '% of what is included.', cols(), row('storage'), el('div', { class: 'open', style: 'border-top:1px solid var(--line);padding-block:8px 4px' }, bars(st.parts.map(([n, v]) => [n, v / st.total * 100, size(v)])))),
+      sec('sharing', 'Sharing', null, pairs([['Published logs', sh.published], ['In the Hall of Fame', sh.listed], ['Hidden', sh.hidden], ['Votes', sh.votes], ['Comments', sh.comments], ['Notes', sh.notes]]), cols(), ['views', 'newLinks', 'listed', 'votes', 'comments', 'reports'].map(row))];
+  }
+  function onlineAll() {
+    const o = A.online, t = A.today, line = el('span', { class: 'm-read' });
+    return [sec('online', num(o.total) + ' online', 'Open pages of WebCockpit, read ' + time(A.now) + ' UTC.', el('div', { style: 'padding:10px 8px 4px' }, el('div', { class: 'cap' }, el('span', { style: 'display:flex;gap:18px' }, el('span', { class: 'key' }, el('i', {}), 'Online'), el('span', { class: 'key two' }, el('i', {}), 'Playing')), line), online(phone ? 170 : 230, line))),
+      sec('where', 'Now', null, pairs([['Playing', o.playing], ['On the start page', o.start], ['Watching a replay', o.replay]])),
+      sec('today', 'Today so far', null, pairs([['Most online at once', t.peakOnline], ['Devices', t.devices], ['Play time (estimate)', t.playHours + ' h'], ['Most playing at once', t.peakPlaying], ['New devices', t.newDevices]]))];
+  }
+  const logAll = () => [el('p', { class: 'lead' }, A.logNote, ' ', el('span', { class: 'ok' }, icon('<path d="m5 12.500 4.500 4.500L19 7.500"/>', 18), 'None altered')), el('div', { class: 'list' }, A.log.map((l) => el('div', { class: 'line' }, phone
+    ? [el('span', { class: 'mut' }, date(l.ts) + ', ' + time(l.ts) + ' · ' + l.kind), el('div', { class: 'sub' }, l.text, l.note && el('p', { class: 'mut' }, 'Note: ' + l.note))]
+    : [el('span', { class: 'mut', style: 'width:110px' }, date(l.ts) + ', ' + time(l.ts)), el('span', { class: 'mut', style: 'width:90px' }, l.kind), el('span', {}, l.text), l.note && el('span', { class: 'mut' }, 'Note: ' + l.note)])))];
+
+  // --- the boxes: title, sum (one line), tell (the phone's lines), small (on the board), all (unfolded), jump (its sections)
+  const latest = () => [...A.accounts].sort((a, b) => a.seen - b.seen);
+  const differ = () => A.flags.filter((f) => f.on !== f.def).length;
+  const suspended = () => A.accounts.filter((a) => a.state === 'suspended').length;
+  const unsaved = (k) => Object.keys(drafts[k] || {}).length;
+  const BOX = {
+    reports: { title: 'Reports', go: ['reports'], hot: () => A.reports.length > 0, sum: () => (A.reports.length ? plural(A.reports.length, 'waits', 'wait') + ' for a decision' : 'Nothing waits for you') ,
+      tell: () => [A.reports.length && thing(A.reports[0]) + ', ' + ago(A.reports[0].newest), A.reports.length > 1 && 'and ' + (A.reports.length - 1) + ' more'],
+      small: () => A.reports.length ? A.reports.slice(0, 4).map((r) => link('reports', r.id, { class: 'li', 'data-k': r.id }, el('span', { class: 'dot' }), el('span', { class: 'cut' }, el('b', { style: 'font-weight:550' }, thing(r)), el('span', { class: 'mut small' }, '\u2002' + r.reasons[0][0] + (r.state === 'hidden' ? '. ' + r.why : ', ' + plural(r.count, 'report')))), el('span', { class: 'r' }, ago(r.newest)))) : el('div', { class: 'li mut' }, A.hidden.length + ' hidden, 0 open.'),
+      all: reportsAll, jump: () => [['reports', '', 'Waiting ' + A.reports.length], ['reports', 'hidden', 'Hidden ' + A.hidden.length], ['images', '', 'Images']] },
+    online: { title: 'Online now', go: ['numbers', 'online'], sum: () => A.online.total + ' online, ' + A.online.playing + ' playing', bare: true,
+      tell: () => ['At most ' + A.today.peakOnline + ' today'],
+      small: () => { const line = el('p', { class: 'mut', style: 'font-size:13px;text-align:right' }); return el('div', { class: 'now' }, el('div', {}, el('p', { class: 'big' }, num(A.online.total)), el('p', { class: 'key' }, el('i', {}), 'Online'), el('p', { class: 'key two' }, el('i', {}), A.online.playing + ' playing'), el('p', { class: 'key none' }, el('i', {}), A.online.start + ' on the start page')), el('div', {}, online(140, line), line)); },
+      all: onlineAll },
+    numbers: { title: 'Numbers', go: ['numbers'], sum: () => 'Devices ' + week('devices')[2] + ', play time ' + week('playHours')[2] + ' this week', short: 'Full weeks, up to yesterday',
+      tell: () => [week('devices')[0] + ' devices a day, ' + week('playHours')[0] + ' played'],
+      small: () => [el('div', { class: 'li week h' }, ['', 'This week', 'Last week', 'Change'].map((t) => el('span', {}, t))), ['devices', 'playHours', 'newAccounts', 'newLinks', 'views', 'comments', 'storage'].map((k) => { const w = week(k); return link('numbers', k, { class: 'li week', 'data-k': 's-' + k }, el('span', { class: 'cut' }, NAMES[k]), el('span', {}, w[0]), el('span', { class: 'mut' }, w[1]), el('span', {}, w[2])); })],
+      all: numbersAll, jump: () => [['numbers', 'use', 'Use'], ['numbers', 'storage', 'Storage'], ['numbers', 'sharing', 'Sharing']] },
+    accounts: { title: 'Accounts', go: ['accounts'], sum: () => (phone ? plural(A.accounts.length, 'account') : A.accounts.length) + (suspended() ? ', ' + suspended() + ' suspended' : ''),
+      tell: () => ['Latest seen: ' + latest().slice(0, 2).map((a) => a.name).join(', ')],
+      small: () => latest().slice(0, 7).map((a) => link('accounts', a.name, { class: 'li', 'data-k': a.name }, el('span', { class: 'cut' }, a.name, a.state === 'suspended' && el('span', { class: 'warn small' }, '\u2002Suspended')), el('span', { class: 'r' }, seen(a.seen)), el('span', { class: 'r', style: 'width:62px;text-align:right;margin:0;color:var(--ink)' }, size(a.bytes)))),
+      all: () => accountsAll(U.accountByName(U.route().item)) },
+    features: { title: 'Features', go: ['features'], sum: () => A.flags.filter((f) => f.on).length + ' of ' + A.flags.length + ' on' + (unsaved('') ? '. Limits: ' + plural(unsaved(''), 'change') + ' not saved' : ''),
+      extra: () => differ() > 0 && el('span', { class: 'sum extra' }, el('i', { class: 'own' }), 'Not the default'),
+      tell: () => [A.flags.map((f) => noEffect(f) && f.name + ' has no effect').filter(Boolean)[0] || differ() + ' set by you, not the default'],
+      small: () => [el('div', { class: 'flags' }, A.flags.map((f) => el('div', { class: 'li' }, el('div', { class: 'name' }, el('span', { class: 'cut', style: 'flex:0 1 auto' }, f.name), f.on !== f.def && el('i', { class: 'own', role: 'img', 'aria-label': 'Not the default', title: 'Default is ' + (f.def ? 'on' : 'off') })), featInfo(f), U.flagSwitch(f)))), A.flags.filter(noEffect).map((f) => el('p', { class: 'warn small', style: 'padding:2px 8px' }, f.name + ': ' + noEffect(f).replace('No', 'no') + '.'))],
+      all: featuresAll, jump: () => [['features', '', 'Features'], ['limits', '', 'Limits']] },
+    log: { title: 'Log', go: ['log'], sum: () => A.log[0].text + ', ' + ago(A.log[0].ts), short: 'Latest',
+      tell: () => [], 
+      small: () => A.log.slice(0, 5).map((l) => el('div', { class: 'li' }, el('span', { class: 'cut' }, l.text), el('span', { class: 'r' }, ago(l.ts)))),
+      all: logAll },
+  };
+  const ORDER = ['reports', 'online', 'numbers', 'accounts', 'features', 'log'];
+  function box(k, how) { // how: small | line | open
+    const b = BOX[k], is = how === 'open', press = () => (is ? shut() : U.go(...b.go));
+    if (phone && !is) {
+      const [a, c] = b.tell();
+      return el('section', { class: 'box', 'data-box': k }, el('button', { type: 'button', class: 'tell' + (b.hot && b.hot() ? ' is-hot' : ''), 'data-k': 'box-' + k, 'aria-expanded': 'false', onclick: press },
+        el('div', { class: 'grow' }, el('h2', {}, b.hot && b.hot() && el('span', { class: 'dot' }), b.title), el('p', { class: 'first' }, b.sum()), a && el('p', {}, a + (c ? ' ' + c : ''))),
+        k === 'online' && plot('spark', (w) => U.onlineChart({ w, h: 40, read: false })), chev()));
+    }
+    return el('section', { class: 'box' + (is ? ' is-open' : ''), 'data-box': k },
+      el('div', { class: 'head' }, el('button', { type: 'button', class: 'fold', 'data-k': 'box-' + k, 'aria-expanded': String(is), title: is ? 'Close (Esc)' : null, onclick: press }, how === 'line' ? el('b', { style: 'font-weight:600' }, b.title) : el('h2', {}, b.title), !is && !(b.bare && how === 'small') && el('span', { class: 'sum cut' }, how === 'small' && b.short || b.sum()), how === 'small' && b.extra && b.extra(), chev()),
+        is && b.jump && el('nav', { class: 'jump', 'aria-label': 'Sections of ' + b.title }, b.jump().map(([v, i, t]) => link(v, i, { 'data-k': 'jump-' + hash(v, i) }, t)))),
+      how === 'small' && el('div', k === 'online' ? {} : { class: 'body' }, b.small()), is && b.all());
+  }
+
+  // --- the rail (the phone's bottom bar) and the sheet behind More
+  function place(k, text, now) {
+    const n = A.reports.length, a = link(k === 'board' ? 'overview' : k, '', { class: 'place', 'data-k': 'rail-' + k }, icon(ICON[k], 22), el('span', {}, text), k === 'reports' && n > 0 && el('span', { class: 'badge', role: 'img', 'aria-label': plural(n, 'open report') }, n));
+    if (now) a.setAttribute('aria-current', 'page'); return a;
+  }
+  function closeSheet(focus) { if (sheet) { sheet.remove(); sheet = null; const b = app.querySelector('[data-k=rail-more]'); if (b) { b.setAttribute('aria-expanded', 'false'); if (focus) b.focus(); } } }
+  function more() {
+    if (sheet) return closeSheet(true);
+    const to = (k, text, sum) => { const a = link(k, '', { class: 'line one' }, icon(ICON[k], 22), el('h3', {}, text), el('span', { class: 'mut cut grow' }, sum)); a.addEventListener('click', () => closeSheet()); return a; };
+    sheet = el('div', { class: 'sheet', onclick: (e) => { if (e.target === sheet) closeSheet(true); } }, el('div', { role: 'dialog', 'aria-modal': 'true', 'aria-label': 'More' }, to('numbers', 'Numbers', 'Use, storage, sharing'), to('log', 'Log', 'Everything done here'), themeButton('line one', true), el('p', { class: 'mut small' }, 'WebCockpit admin, ' + A.env + ', version ' + A.version)));
+    document.body.append(sheet); sheet.querySelector('a').focus();
+    app.querySelector('[data-k=rail-more]').setAttribute('aria-expanded', 'true');
+  }
+  function rail(now) {
+    const at = now === 'online' ? 'numbers' : now || 'board';
+    if (!phone) return el('nav', { class: 'rail', 'aria-label': 'Places' }, [['board', 'Board'], ['reports', 'Reports'], ['accounts', 'Accounts'], ['numbers', 'Numbers'], ['features', 'Features'], ['log', 'Log']].map(([k, t]) => place(k, t, k === at)), themeButton('place foot'));
+    const m = el('button', { type: 'button', class: 'place', 'data-k': 'rail-more', 'aria-haspopup': 'dialog', 'aria-expanded': 'false', onclick: more }, icon(ICON.more, 22), el('span', {}, 'More'));
+    if (at === 'numbers' || at === 'log') m.setAttribute('aria-current', 'page');
+    return el('nav', { class: 'rail', 'aria-label': 'Places' }, [['board', 'Board'], ['reports', 'Reports'], ['accounts', 'Accounts'], ['features', 'Features']].map(([k, t]) => place(k, t, k === at)), m);
+  }
+
+  // Esc folds the open box, unless an info box, a question or a field has it first.
+  addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (sheet) { closeSheet(true); return; }
+    if (document.querySelector('.m-pop, .m-veil')) return;
+    if (e.target.matches('input')) { e.target.blur(); return; }
+    if (boxOf(U.route())) shut();
+  }, true);
+
+  // --- the page
+  const byKey = (k) => k && app.querySelector('[data-k="' + CSS.escape(k) + '"]') ;
+  /** Where the hash points inside the unfolded box. */
+  function target() {
+    const { view, item: it } = U.route();
+    const id = view === 'images' || view === 'limits' ? 'sec-' + view : view === 'reports' && it ? (it === 'hidden' ? 'sec-hidden' : 'i-' + it) : view === 'numbers' && ['storage', 'sharing'].includes(it) ? 'sec-' + it : view === 'numbers' && A.series[it] ? 'i-s-' + it : view === 'accounts' && it ? 'i-' + it : '';
+    return id && document.getElementById(id);
+  }
+  function arrive(always) {
+    const t = target(); if (!t) { if (always) scrollTo(0, 0); return; }
+    const r = t.getBoundingClientRect();
+    if (always || t.id === 'sec-limits' || r.top < 50 || r.bottom > innerHeight - (phone ? 64 : 0)) t.scrollIntoView({ block: 'start' });
+  }
+  let last = null, lastBox = null;
+  /** Each box goes from where it was to where it is: the opened one grows out of its place. */
+  function move(old) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    app.querySelectorAll('[data-box]').forEach((e) => {
+      const a = old.get(e.dataset.box), b = e.getBoundingClientRect();
+      if (!a) { e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150 }); return; }
+      const inset = 'inset(0 ' + Math.max(0, b.width - a.width) + 'px ' + Math.max(0, b.height - a.height) + 'px 0 round 10px)';
+      e.animate([{ translate: (a.left - b.left) + 'px ' + (a.top - b.top) + 'px', clipPath: inset }, { translate: '0 0', clipPath: 'inset(0 0 0 0 round 10px)' }], { duration: 150, easing: 'cubic-bezier(.2,.7,.3,1)' });
+    });
+  }
+  U.render = () => {
+    const r = U.route(), now = boxOf(r), moved = last !== location.hash, changed = lastBox !== now, first = lastBox === null;
+    const f = document.activeElement, inApp = f && app.contains(f), y = scrollY;
+    let key = inApp && f.dataset.k; const label = inApp && !key && f.getAttribute('aria-label'), top = inApp && f.getBoundingClientRect().top;
+    const old = new Map([...app.querySelectorAll('[data-box]')].map((e) => [e.dataset.box, e.getBoundingClientRect()]));
+    if (moved && r.view === 'reports' && r.item) opened.add(r.item);
+    if (moved && r.view === 'numbers' && A.series[r.item]) { if (changed && r.item !== 'devices') opened.delete('s-devices'); opened.add('s-' + r.item); }
+    if (changed && !now && !(key && key.startsWith('rail-'))) key = 'box-' + lastBox;
+    last = location.hash; plots = []; phone = isPhone(); if (!phone) closeSheet();
+    const others = ORDER.filter((k) => k !== now);
+    const body = now ? [box(now, 'open'), !phone && el('div', { class: 'rest' }, others.map((k) => box(k, 'line')))]
+      : el('div', { class: 'board' }, phone ? ORDER.map((k) => box(k, 'small')) : [['reports', 'numbers', 'features'], ['online', 'accounts', 'log']].map((c) => el('div', { class: 'side' }, c.map((k) => box(k, 'small')))));
+    app.replaceChildren(rail(now), el('main', { class: now ? 'opened' : '' }, el('div', { class: 'in' }, el('div', { class: 'top' }, el('h1', {}, 'Board'), el('span', {}, date(A.now) + ', ' + time(A.now) + ' UTC'), !phone && el('span', { class: 'push' }, 'WebCockpit admin, ' + A.env + ', version ' + A.version)), body)));
+    fresh = ''; lastBox = now; drawPlots();
+    const e = key ? byKey(key) : label ? app.querySelector('[aria-label="' + CSS.escape(label) + '"]') : null;
+    if (e) e.focus({ preventScroll: true });
+    if (changed) { scrollTo(0, 0); if (!first) move(old); requestAnimationFrame(() => arrive(false)); return; }
+    // The same box: what was pressed stays where it was, also when the core scrolls up after a new hash.
+    const jumped = moved && !(key && e && !key.startsWith('jump-') && !key.startsWith('rail-'));
+    const keep = () => { if (jumped) { arrive(true); return; } scrollTo(0, y); if (e && top) scrollBy(0, e.getBoundingClientRect().top - top); };
+    keep(); if (moved) requestAnimationFrame(keep);
+  };
+  let was = innerWidth;
+  addEventListener('resize', () => { if (innerWidth === was) return; was = innerWidth; if (isPhone() !== phone) U.render(); else drawPlots(); });
+  U.start();
+})();
+</script>
+</body>
+</html>

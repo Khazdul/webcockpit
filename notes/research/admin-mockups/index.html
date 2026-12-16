@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WebCockpit admin, fem mockuper</title>
-<meta name="claude:search" content="Five clickable mockups of the WebCockpit admin page, side by side for comparison at desktop and phone width, in Swedish, with a list of the proposed changes. Pick a mockup by number, switch device, or open it full size. Example data only.">
+<title>WebCockpit admin, mockuper</title>
+<meta name="claude:search" content="Eight clickable mockups of the WebCockpit admin page, side by side for comparison at desktop and phone width, in Swedish, with a list of the proposed changes. Pick a mockup by number, switch device, or open it full size. Example data only.">
 <style>
 :root{color-scheme:light dark;--bg:#eef1f1;--fg:#1a2324;--mut:#556466;--line:#cbd5d5;--panel:#fff;--sel:#1f5c61;--onsel:#fff}
 @media (prefers-color-scheme:dark){:root{--bg:#14191a;--fg:#e2e9e9;--mut:#9cabad;--line:#2f3a3b;--panel:#1c2324;--sel:#8fc3c7;--onsel:#0d1a1b}}
@@ -36,7 +36,7 @@ li{margin:0 0 8px;max-width:80ch}
 </head>
 <body>
 <header>
-<h1>WebCockpit admin: fem mockuper</h1>
+<h1>WebCockpit admin: mockuper</h1>
 <p class="mut">Klicka runt: flikar, flaggornas infoknappar, av och på, rapporter. All data är påhittad och inget sparas.</p>
 <div class="bar">
 <div class="seg" id="pick" role="group" aria-label="Mockup"></div>
@@ -53,7 +53,7 @@ li{margin:0 0 8px;max-width:80ch}
 <li><b>En översikt som startsida.</b> Vad som väntar på dig, vilka som är online och hur det går jämfört med tidigare.</li>
 <li><b>Flaggorna får namn, toggle och infoknapp.</b> Rutan beskriver på, av, vad som händer med sparad data, risker och beroenden. Att stänga av något som spelarna märker kräver bekräftelse.</li>
 <li><b>Siffror som stämmer.</b> Bland annat räknas visningar per dag i dag ungefär dubbelt, och lagring visar olika summor på olika ställen.</li>
-<li><b>Tabellen över gratisplanen tas bort.</b> Den missar det mesta av trafiken, så varningen vid 80 % går inte att lita på.</li>
+<li><b>Gratisplanens tabell får Cloudflares egna siffror.</b> Dagens missar det mesta av trafiken. Översikten varnar vid 80 %. (Beslutat, syns inte i mockuperna.)</li>
 <li><b>Bekräftelser som säger allt.</b> En avstängning döljer till exempel även spelarens röster, kommentarer och anteckningar.</li>
 <li><b>Vanliga ord.</b> Inga ”stage 66”, ”D1” eller ”beats”, och gränserna får begripliga namn och förklaringar.</li>
 <li><b>Telefonen på riktigt.</b> Listor i stället för breda tabeller och tillräckligt stora knappar.</li>
@@ -65,12 +65,16 @@ const M=[
 ['Cockpit','Allt på en skärm som panes, precis som när man spelar. En pane öppnas stort när du vill göra något.'],
 ['Inbox','Det som kräver beslut kommer först. Lista och detalj, samma form överallt.'],
 ['Lantern','Startsidans järn och guld. Översikten är en kort rapport i löpande text.'],
-['Calm','Lugn adminsida i ljust och mörkt med bara fyra platser. Lånar spelets flikar och toggles.']];
+['Calm','Lugn adminsida i ljust och mörkt med bara fyra platser. Lånar spelets flikar och toggles.'],
+['Sidomeny','Alla platser synliga i en enda meny till vänster. Kompakta rader fälls ut på plats, en i taget.'],
+['Fällbara boxar','Bara fyra platser i menyn. Varje plats är en sida med boxar som visar sitt läge även när de är stängda.'],
+['Tavla','Allt på en skärm i små boxar. En box fälls ut till full bredd och de andra blir korta rader under den.']];
+const ORDER=[6,7,8,1,2,3,4,5];
 const $=i=>document.getElementById(i);let dev='Dator';
-function cur(){const n=+(/^m([1-5])$/.exec(location.hash.slice(1))||[0,1])[1];return n}
+function cur(){const n=+(/^m([1-8])$/.exec(location.hash.slice(1))||[0,6])[1];return n}
 let shown=0;
 function draw(){const n=cur();
-$('pick').replaceChildren(...M.map((m,i)=>{const b=document.createElement('button');b.type='button';b.textContent=(i+1)+' '+m[0];b.setAttribute('aria-pressed',i+1===n);b.onclick=()=>{location.hash='m'+(i+1)};return b}));
+$('pick').replaceChildren(...ORDER.map(k=>{const i=k-1,m=M[i];const b=document.createElement('button');b.type='button';b.textContent=(i+1)+' '+m[0];b.setAttribute('aria-pressed',i+1===n);b.onclick=()=>{location.hash='m'+(i+1)};return b}));
 $('dev').replaceChildren(...['Dator','Telefon'].map(x=>{const b=document.createElement('button');b.type='button';b.textContent=x;b.setAttribute('aria-pressed',x===dev);b.onclick=()=>{dev=x;draw()};return b}));
 $('t').textContent=n+'. '+M[n-1][0];$('d').textContent=M[n-1][1];
 $('stage').classList.toggle('phone',dev==='Telefon');

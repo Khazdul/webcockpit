@@ -22,7 +22,7 @@
   const time = (t) => new Date(t).toISOString().slice(11, 16);
   const size = (b) => (b >= 1073741824 ? (b / 1073741824).toFixed(1) + ' GB' : b >= 1048576 ? Math.round(b / 1048576) + ' MB' : Math.round(b / 1024) + ' KB');
   const unit = (v, u) => (u === 'b' ? size(v) : u === 'h' ? num(v) + ' h' : num(v));
-  const ago = (t) => { const h = (A.now - t) / 3600e3; return h < 24 ? Math.max(1, Math.round(h)) + ' h ago' : h < 48 ? 'yesterday' : Math.round(h / 24) + ' days ago'; };
+  const ago = (t) => { const h = (A.now - t) / 3600e3; return h < 0.1 ? 'just now' : h < 24 ? Math.max(1, Math.round(h)) + ' h ago' : h < 48 ? 'yesterday' : Math.round(h / 24) + ' days ago'; };
   const seen = (d) => (d === 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago');
   const flag = (k) => A.flags.find((f) => f.key === k);
   /** The flags that are off and that this one needs (it has no effect then). */

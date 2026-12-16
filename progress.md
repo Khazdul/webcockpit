@@ -7410,4 +7410,6 @@ Newest first.
 - **Audit** (an independent agent, code reading only): 41 findings, `notes/research/stage105-admin-audit.md`. Worst: a hidden run, comment or note cannot be restored from the page (A1), "Views a day" counts about double (A2); both checked again in the code.
 - **Proposals** P1–P9 in the stage file. **Mockups:** Settings window, Cockpit, Inbox, Lantern, Calm, `notes/research/admin-mockups/`, <https://claude.ai/artifact/Hi7SJN4FGD5Eoty9U7tTRy>; every view opened at 1440, 390 and 360 px without errors or sideways scroll.
 - **No code changed.** Nothing pushed.
-- **Next:** the owner picks a direction (or parts of several) and says yes or no to what P5 and P9's note would remove; then an ADR and the build.
+- **Round 2 (2026-12-17):** the owner likes Calm's look, one side menu at the left, things unfolding in place and the phone's bottom bar; not Inbox's menu + list + detail. Three new mockups (6 Sidomeny, 7 Fällbara boxar, 8 Tavla), same link, tested as round 1.
+- **Decided:** the free-plan table gets Cloudflare's own figures (a read-only token, asked for at the build) with a warning at 80 %; Beats goes; Replay only when not zero; no 24 h range on daily graphs.
+- **Next:** the owner picks among 6, 7 and 8; then an ADR and the build.

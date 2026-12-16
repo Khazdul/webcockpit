@@ -1,6 +1,6 @@
 # Stage 105 — The admin page overhauled
 
-Status: **Waiting for the owner's pick (mockups 1–5 and P1–P9).** Nothing on the page changes before the
+Status: **Waiting for the owner's pick (round 2: mockups 6, 7, 8).** Nothing on the page changes before the
 owner has picked a direction.
 
 ## Goal
@@ -47,6 +47,13 @@ Each has an info icon on every flag: hover on a desktop, a tap on the
 phone, and the keyboard.
 
 Files: `notes/research/admin-mockups/` (BRIEF.md, m1–m5.html).
+
+Round 2 (2026-12-17, `BRIEF-round2.md`, same link), all in Calm's look with
+one side menu, one theme button, things unfolding in place and a bottom
+bar on the phone: **6 Sidomeny** (every place in the menu, compact rows,
+one open at a time), **7 Fällbara boxar** (four places, each a page of
+folding boxes that say their state when closed), **8 Tavla** (everything on
+one screen; a box unfolds to full width).
 
 ## Proposals (from the audit; A-numbers are its findings)
 
