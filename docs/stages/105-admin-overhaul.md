@@ -69,9 +69,9 @@ storage total (A7); one definition of votes and comments (A8); splits
 named for what they count (A9); new links and Hall of Fame apart (A10);
 "How this is counted" (A16); a line when counting is off (A14).
 
-**P5. The free-plan table goes or is made honest.** It leaves out most of the
-use, so its 80 % warning can stay silent (A5). Proposal: remove it and
-link to Cloudflare's own figures.
+**P5. The free-plan table becomes exact.** It leaves out most of the use,
+so its 80 % warning can stay silent (A5). Cloudflare's own figures replace
+it (the owner's decision below).
 
 **P6. Confirmations that tell everything.** New texts for Hide, Show again,
 Delete, Suspend, Restore, Delete account (A6, A11, A13, A33, A34).
@@ -87,8 +87,17 @@ from Hide, a bottom sheet for the info box.
 (A30), words for a lost login (A21), environment named by the server
 (A17), a header that does not go stale (A39), account page groups (A40).
 
-Functions that would go, the owner's word needed: the free-plan table
-(P5), the figures Beats and Replay, the 24 h range for daily graphs (A31).
+Decided by the owner (2026-12-17, "kör enligt rekommendationer"):
+
+- **The free-plan table** is replaced by Cloudflare's own figures, with a
+  warning on the overview at 80 % of a daily limit. It needs a read-only
+  API token as a Worker secret, which the owner makes once; ask for it at
+  the build, not before. (At a limit, login, sync, the Community, shared
+  links and /admin stop until midnight UTC; the game goes on.) This
+  reverses ADR 0157's "no GraphQL", to be recorded in this stage's ADR.
+- **Beats** goes from the page (still collected: play time comes from it).
+- **Replay** stays, shown only when it is not zero, since Online includes it.
+- **24 h** goes for the daily graphs; the online graph keeps it.
 
 Found beside the page: the text a visitor meets while `share` is off says
 "Shared logs open soon", wrong for a temporary stop; the notes limit's
@@ -99,3 +108,15 @@ text is fixed at five.
 After the build.
 
 ## Owner feedback
+
+### Round 1 (mockups 1–5), 2026-12-17
+
+- Inbox's side menu at the left is good on the desktop, but menu + list +
+  detail feels like two side menus and is hard to navigate. Better that
+  things unfold into larger boxes as in Calm, but minimal, so that they do
+  not take much room.
+- Colours and look: Calm most. Dark/light as one single button is enough,
+  but it is nice to have.
+- Navigation at the bottom on the phone is liked.
+- Wants three new proposals, and the consequences and a recommendation for
+  questions 2 (the free-plan table) and 3 (Beats, Replay, the 24 h range).
