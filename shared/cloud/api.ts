@@ -103,14 +103,32 @@ export interface AdminFlag {
   default: boolean;
   /** The D1 `flag` row, or null when the default holds. */
   override: boolean | null;
+  /**
+   * Stage 105: when the flag was last switched or set to follow its default
+   * from the admin page (ms, from the log); null when the log has nothing on
+   * it. A row changed straight in the database leaves no trace here.
+   */
+  changed: number | null;
 }
 
-/** `PUT /api/admin/flags/<name>` (`X-WC: 1`, matching `Origin`); answered with the `AdminFlag`. */
+/**
+ * `PUT /api/admin/flags/<name>` (`X-WC: 1`, matching `Origin`); answered
+ * with the `AdminFlag`. Logged `flag.on` or `flag.off`.
+ *
+ * Stage 105 (ADR 0209, A12): `DELETE /api/admin/flags/<name>` (the same
+ * guards, no body) removes the override, so that the flag follows the
+ * environment's default again, also when a later release changes it;
+ * answered with the `AdminFlag`. Logged `flag.default`. A flag that follows
+ * its default already is answered as it is, and nothing is logged.
+ */
 export interface AdminFlagPut {
   value: boolean;
 }
 
-/** One day as the admin page's table shows it. */
+/** Which Worker answers (stage 105, A17): its var `ENVIRONMENT`, or `local` on a local host name. */
+export type AdminEnvironment = 'production' | 'staging' | 'local';
+
+/** Today's figures on the admin page. */
 export interface AdminDay {
   day: string;
   devices: number;
@@ -124,34 +142,69 @@ export interface AdminDay {
 /** A split by device type, browser or version: key → devices. */
 export type AdminSplit = Record<string, number>;
 
-/** `GET /api/admin/stats` */
+/**
+ * `GET /api/admin/stats`. Stage 105: the 30 days and the newest day's
+ * splits are gone (A41: no view showed them; `AdminGraphs` has both), and so
+ * is the Worker's own estimate of its use (A5: `AdminCloudflare`).
+ */
 export interface AdminStats {
+  /** Stage 105 (A17). */
+  environment: AdminEnvironment;
   /** Server time (ms) the numbers were read at. */
   now: number;
   online: { total: number } & Record<BeatState, number>;
   /** Today (UTC) so far, read live. */
   today: AdminDay;
-  /** The last 30 rolled-up days, newest first. */
-  days: AdminDay[];
   /** Unique devices of the last 7 and 30 days, today included. */
   weekly: number;
   monthly: number;
-  /** The newest rolled-up day's splits, or null before the first roll-up. */
-  split: { day: string; type: AdminSplit; browser: AdminSplit; version: AdminSplit } | null;
-  /**
-   * Today's use against the free plan's daily limits: an estimate from our
-   * own counters, not Cloudflare's figures (ADR 0147, addendum).
-   */
-  usage: {
-    requests: number;
-    rowsWritten: number;
-    rowsRead: number;
-    limits: { requests: number; rowsWritten: number; rowsRead: number };
-  };
   flags: Record<FlagName, AdminFlag>;
   /** Rows in the directory of shared looks (stage 80 part E). */
   looks: number;
 }
+
+/** The share of a free limit from which the admin page warns (ADR 0209). */
+export const CLOUDFLARE_WARN_SHARE = 0.8;
+
+/** What is used of a free limit. */
+export interface AdminFreeUse {
+  used: number;
+  limit: number;
+}
+
+/** The secrets `GET /api/admin/cloudflare` needs. */
+export const CLOUDFLARE_SECRETS = ['CF_ANALYTICS_TOKEN', 'CF_ACCOUNT_ID'] as const;
+
+/**
+ * `GET /api/admin/cloudflare` (stage 105, A5, ADR 0209): Cloudflare's own
+ * figures for the UTC day so far. The free limits are the account's, so the
+ * figures count every Worker and every database of it, staging included. A
+ * separate read, so that a slow answer of Cloudflare's holds nothing else up.
+ *
+ *   off     not set up: the secrets in `missing` are not there
+ *   failed  no figures this time: `refused` (the token is wrong, expired, or
+ *           not for this account), `busy` (Cloudflare's rate limit),
+ *           `unreachable` (the network, a timeout, an error of theirs) or
+ *           `answer` (an answer that could not be read)
+ *   ok      the figures, as Cloudflare had them at `at` (the last few minutes
+ *           may be missing). Kept 5 minutes, a failure one minute.
+ */
+export type AdminCloudflare =
+  | { state: 'off'; missing: (typeof CLOUDFLARE_SECRETS)[number][] }
+  | { state: 'failed'; why: 'refused' | 'busy' | 'unreachable' | 'answer'; at: number }
+  | {
+      state: 'ok';
+      /** When the figures were read (ms). */
+      at: number;
+      /** The UTC day they count. */
+      day: string;
+      /** A day's limits: at one of them the API answers errors until midnight UTC. */
+      requests: AdminFreeUse;
+      rowsRead: AdminFreeUse;
+      rowsWritten: AdminFreeUse;
+      /** File storage now (bytes, every bucket); not a daily limit. Null when Cloudflare gave no figure. */
+      files: AdminFreeUse | null;
+    };
 
 // --- Accounts (spec §7.2, §7.10, ADR 0145) ---
 //
@@ -890,11 +943,8 @@ export interface AdminReports {
   /** Published runs in total. */
   pubs: { count: number; bytes: number; today: number };
   /**
-   * Stage 65 C4: the community's totals for the admin page, read from
-   * columns already kept (no scan of the vote or comment rows): `listed`
-   * the active listed runs, `comments` and `votes` the sums of
-   * `comment_count` (visible comments) and `vote_count` (live votes) over
-   * the active and hidden runs, `notes` the active notes on Random Runes.
+   * Stage 65 C4: the community's totals. Stage 105 (A8): what a visitor sees
+   * now, by the same definition as `AdminGraphs.sharing`.
    */
   community?: { listed: number; comments: number; notes: number; votes: number };
 }
@@ -920,6 +970,46 @@ export interface AdminReportItem {
   text?: string;
   /** A hidden run's why (review fixes): `reports` (five accounts) or `admin` (the admin's Hide). */
   hiddenReason?: 'reports' | 'admin';
+}
+
+/**
+ * A hidden run, comment or note (stage 105, A1). `target`, `title`,
+ * `sender`, `content` and `pub` as in `AdminReportItem`.
+ */
+export interface AdminHiddenItem {
+  kind: ReportKind;
+  target: string;
+  title: string;
+  sender: string;
+  content?: string;
+  pub?: string;
+  /** When it was made (ms). */
+  created: number;
+  /** By whom: five accounts' reports, or the admin. Absent when the row does not say. */
+  hiddenReason?: 'reports' | 'admin';
+  /**
+   * When it was hidden (ms). Null when it is not known: a comment or a note
+   * hidden by reports before stage 105.
+   */
+  hiddenAt: number | null;
+  /** The admin's note on hiding it, when the log has one. */
+  note?: string;
+  /** Open reports on it (it is in the queue too then). */
+  openReports: number;
+}
+
+/** The most items `GET /api/admin/hidden` lists. */
+export const ADMIN_HIDDEN_MAX = 200;
+
+/**
+ * `GET /api/admin/hidden` (stage 105, A1): every hidden run, comment and
+ * note, the last hidden first (an unknown time last), at most
+ * `ADMIN_HIDDEN_MAX`; `total` counts them all. The actions on them are the
+ * queue's (`AdminPubAction`, `AdminItemAction`): `restore`, `delete`.
+ */
+export interface AdminHidden {
+  items: AdminHiddenItem[];
+  total: number;
 }
 
 /**
@@ -1466,6 +1556,8 @@ export interface AdminGraphDay {
   /** Rolled up (false only for today, read live). */
   final: boolean;
   m: Partial<Record<AdminDailyMetric, number>>;
+  /** Stage 105 (A2): the metrics of `m` that are an estimate for this day; absent for none. */
+  estimated?: AdminDailyMetric[];
 }
 
 /**
@@ -1482,7 +1574,14 @@ export interface AdminGraphDay {
  *               max(0, pubs_new − listed_new) approximates the link-only runs of the day
  *   votes       votes cast or changed that day (`vote.updated`)
  *   comments, notes, reports  rows created that day (still existing at the roll-up)
- *   views       rows of `pub_view` of the day (one per run, device and day)
+ *   views       published logs opened that day, at most once per viewer, log
+ *               and day. Stage 105 (A2): counted as each view is counted. A day
+ *               from before holds two rows per view; its value here is half of
+ *               them, and the day says so in `estimated`
+ *   look_bytes  own images (stage 105, A7); absent for the days before, whose
+ *               storage in total therefore leaves them out
+ * Stage 105 (A10): `pubs_new` and `listed_new` are two events, not parts of
+ * one whole: a log published earlier and listed today is only in the second.
  */
 export type AdminDailyMetric =
   | 'devices'
@@ -1498,6 +1597,7 @@ export type AdminDailyMetric =
   | 'item_bytes'
   | 'run_bytes'
   | 'pub_bytes'
+  | 'look_bytes'
   | 'pubs_new'
   | 'listed_new'
   | 'votes'
@@ -1517,11 +1617,21 @@ export interface AdminGraphs {
   days: AdminGraphDay[];
   /** Device splits over the range: devices summed per key over the range's days. */
   split: { type: AdminSplit; browser: AdminSplit; version: AdminSplit };
-  /** Storage now (live). */
-  storage: { accounts: number; itemBytes: number; runBytes: number; pubBytes: number };
-  /** The ten largest accounts by total bytes, now. */
-  largest: { name: string; itemBytes: number; runBytes: number; pubBytes: number }[];
-  /** Sharing now (live). */
+  /**
+   * Storage now (live). Stage 105 (A7): one definition of a total everywhere
+   * on the page, items + runs + published + own images, as in
+   * `AdminAccountRow.bytes` and `AdminAccounts.totals`.
+   */
+  storage: { accounts: number; itemBytes: number; runBytes: number; pubBytes: number; lookBytes: number };
+  /** The ten largest accounts by that total, now. */
+  largest: { name: string; itemBytes: number; runBytes: number; pubBytes: number; lookBytes: number }[];
+  /**
+   * Sharing now (live). `pubs`: shown and hidden runs; `hidden`: the hidden
+   * ones among them. Stage 105 (A8): the others are what a visitor sees:
+   * `listed` the shown runs in the Hall of Fame, `votes` and `comments` those
+   * on shown runs, `notes` those on the board, the three without those of
+   * suspended accounts (whose runs stay up).
+   */
   sharing: { pubs: number; listed: number; hidden: number; votes: number; comments: number; notes: number; openReports: number };
 }
 
