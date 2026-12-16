@@ -223,7 +223,7 @@ describe('the admin page', () => {
     expect((await call('/admin', { init: { method: 'POST' } })).status).toBe(405);
   });
 
-  it('GET /api/admin/stats has online now, today, the days, the uniques, the estimate and the flags', async () => {
+  it('GET /api/admin/stats has online now, today, the uniques and the flags', async () => {
     const day = 86_400_000;
     const a = device();
     const b = device();
@@ -238,24 +238,21 @@ describe('the admin page', () => {
     expect(s.now).toBe(NOW);
     expect(s.online).toEqual({ total: 2, menu: 1, playing: 1, replay: 0 });
     expect(s.today).toEqual({ day: '2026-11-14', devices: 2, newDevices: 1, peakOnline: 2, peakPlaying: 1, playMinutes: 5, beats: 2 });
-    expect(s.days).toEqual([{ day: '2026-11-13', devices: 1, newDevices: 1, peakOnline: 0, peakPlaying: 0, playMinutes: 5, beats: 1 }]);
     expect(s.weekly).toBe(2);
     expect(s.monthly).toBe(2);
-    expect(s.split).toEqual({ day: '2026-11-13', type: { desktop: 1 }, browser: { firefox: 1 }, version: { '0.9.3': 1 } });
-    expect(s.usage.limits).toEqual({ requests: 100_000, rowsWritten: 100_000, rowsRead: 5_000_000 });
-    expect(s.usage.requests).toBeGreaterThan(0);
-    expect(s.usage.rowsWritten).toBeGreaterThan(0);
+    // Stage 105: no estimate, no 30 days, no splits (A5, A41).
+    expect(Object.keys(s).sort()).toEqual(['environment', 'flags', 'looks', 'monthly', 'now', 'online', 'today', 'weekly']);
     expect(s.flags).toEqual({
-      stats: { value: true, default: true, override: null },
-      accounts: { value: true, default: true, override: null },
-      sync: { value: true, default: true, override: null },
-      runs: { value: false, default: false, override: null },
-      share: { value: false, default: false, override: null },
-      gallery: { value: false, default: false, override: null },
-      runes: { value: false, default: false, override: null },
-      mume: { value: true, default: true, override: null },
-      discord: { value: false, default: false, override: null },
-      looks: { value: true, default: true, override: null },
+      stats: { value: true, default: true, override: null, changed: null },
+      accounts: { value: true, default: true, override: null, changed: null },
+      sync: { value: true, default: true, override: null, changed: null },
+      runs: { value: false, default: false, override: null, changed: null },
+      share: { value: false, default: false, override: null, changed: null },
+      gallery: { value: false, default: false, override: null, changed: null },
+      runes: { value: false, default: false, override: null, changed: null },
+      mume: { value: true, default: true, override: null, changed: null },
+      discord: { value: false, default: false, override: null, changed: null },
+      looks: { value: true, default: true, override: null, changed: null },
     });
   });
 
@@ -272,7 +269,7 @@ describe('the admin page', () => {
 
     const res = await put({ value: false });
     expect(res.status).toBe(200);
-    expect((await res.json()) as AdminFlag).toEqual({ value: false, default: true, override: false });
+    expect((await res.json()) as AdminFlag).toEqual({ value: false, default: true, override: false, changed: NOW });
     const config = await handle(new Request(`${ORIGIN}/api/config`), adminEnv(), at(NOW));
     expect(await config.json()).toMatchObject({ flags: { stats: false, accounts: true } });
     expect(await db.prepare('SELECT name, value FROM flag').all().then((r) => r.results)).toEqual([{ name: 'stats', value: 0 }]);
@@ -396,15 +393,16 @@ describe('moderation (stage 64, ADR 0154)', () => {
     await db.prepare('UPDATE publication SET listed = 1, comment_count = 3, vote_count = 4 WHERE id = ?1').bind(id).run();
     await db.prepare("UPDATE publication SET state = 'hidden', listed = 1, comment_count = 2, vote_count = 1 WHERE id = ?1").bind(other).run();
     await db.prepare("UPDATE publication SET state = 'removed', listed = 1, comment_count = 9, vote_count = 9 WHERE id = ?1").bind(gone).run();
+    const writer = (await db.prepare("SELECT id FROM account WHERE name_key = 'dora'").first<{ id: string }>())?.id;
     const ins = (nid: string, state: string) =>
-      db.prepare('INSERT INTO note (id, account, text, created, state) VALUES (?1, ?2, ?3, ?4, ?5)').bind(nid, 'acct', 'x', NOW, state).run();
+      db.prepare('INSERT INTO note (id, account, text, created, state) VALUES (?1, ?2, ?3, ?4, ?5)').bind(nid, writer, 'x', NOW, state).run();
     await ins('n1aaaaaaaaaa', 'active');
     await ins('n2aaaaaaaaaa', 'active');
     await ins('n3aaaaaaaaaa', 'hidden');
     await ins('n4aaaaaaaaaa', 'removed');
     const answer = await read<AdminReports>('/api/admin/reports');
-    // Listed: active only; comments and votes: active and hidden runs.
-    expect(answer.community).toEqual({ listed: 1, comments: 5, notes: 2, votes: 5 });
+    // Stage 105 (A8): what a visitor sees, so nothing of the hidden run.
+    expect(answer.community).toEqual({ listed: 1, comments: 3, notes: 2, votes: 4 });
   });
 
   it('hide, restore and delete a run: each marks its reports handled and writes the log (who is a hash)', async () => {

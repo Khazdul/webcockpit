@@ -33,7 +33,7 @@ import { LOG_COLUMNS, type LogRecord, logPage, recentPage, rowOf, sealedBatch } 
 import { builtInLimits, changeNote, currentDefaults, differing, forgetLimitDefaults, limitsInput, loadLimitDefaults } from './limits.ts';
 import { bodyOf, guarded, noteOf } from './moderation.ts';
 import { type D1, type Deps, type Env, error, json, oneOf } from './runtime.ts';
-import { adminGraphs } from './stats.ts';
+import { ACCOUNT_BYTES, adminGraphs } from './stats.ts';
 
 const ACCOUNT_PREFIX = '/api/admin/account/';
 /** The longest `q` of the account list and of the log. */
@@ -68,7 +68,7 @@ const SORT_SQL: Record<AdminAccountSort, string> = {
   created: 'a.created',
   seen: 'a.last_seen',
   items: 'a.item_count',
-  bytes: '(a.item_bytes + a.run_bytes + a.pub_bytes + a.look_bytes)',
+  bytes: `(${ACCOUNT_BYTES})`,
   runs: 'runs',
   pubs: 'a.pub_count',
   state: 'a.state',
@@ -137,7 +137,7 @@ async function accounts(_request: Request, _env: Env, db: D1, url: URL, now: num
       .prepare(`${ROW_SQL} ${where} ORDER BY ${SORT_SQL[sort]} ${dir === 'asc' ? 'ASC' : 'DESC'}, a.name_key ASC LIMIT ?5 OFFSET ?6`)
       .bind(...binds, ADMIN_ACCOUNTS_PAGE, (page - 1) * ADMIN_ACCOUNTS_PAGE),
     db.prepare(`SELECT COUNT(*) AS n FROM account a ${where}`).bind(...binds),
-    db.prepare('SELECT COUNT(*) AS accounts, COALESCE(SUM(item_bytes + run_bytes + pub_bytes + look_bytes), 0) AS bytes FROM account'),
+    db.prepare(`SELECT COUNT(*) AS accounts, COALESCE(SUM(${ACCOUNT_BYTES}), 0) AS bytes FROM account`),
   ]);
   const t = totals?.results[0] ?? {};
   return json({

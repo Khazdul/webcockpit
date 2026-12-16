@@ -397,14 +397,6 @@ export const SHELL_BOOT_JS = String.raw`
     v.render(root, r.params, booting);
   }
 
-  function envName() {
-    var h = location.hostname;
-    if (/^staging\./.test(h)) return 'staging';
-    if (h === 'localhost' || h === '' || /^127\./.test(h) || /\.localhost$/.test(h)) return 'local';
-    return 'production';
-  }
-  document.getElementById('env').textContent = envName();
-
   buildNav();
   window.addEventListener('hashchange', route);
   route();

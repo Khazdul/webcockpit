@@ -49,10 +49,31 @@ async function overrides(env: Env, now: number): Promise<Overrides> {
   }
 }
 
-/** Every flag with its value, default and override. */
-export async function adminFlags(env: Env, now: number): Promise<Record<FlagName, AdminFlag>> {
-  const rows = await overrides(env, now);
+type FlagState = Omit<AdminFlag, 'changed'>;
+
+/** The log's actions on a flag (its target the flag's name). */
+const FLAG_ACTIONS = "('flag.on', 'flag.off', 'flag.default')";
+
+/**
+ * Every flag as the admin page sees it, with its last change by the log:
+ * a few seeks in the index `admin_log_target` (migration 0012).
+ */
+export async function adminFlags(env: Env, db: D1, now: number): Promise<Record<FlagName, AdminFlag>> {
+  const { results } = await db
+    .prepare(`SELECT target, MAX(ts) AS ts FROM admin_log WHERE target IN (${FLAG_NAMES.map((_, i) => `?${i + 1}`).join(', ')}) AND action IN ${FLAG_ACTIONS} GROUP BY target`)
+    .bind(...FLAG_NAMES)
+    .all<{ target: string; ts: number }>();
+  const changed = new Map(results.map((r) => [r.target, r.ts]));
+  const states = await flagStates(env, now);
   const out = {} as Record<FlagName, AdminFlag>;
+  for (const name of FLAG_NAMES) out[name] = { ...states[name], changed: changed.get(name) ?? null };
+  return out;
+}
+
+/** Every flag with its value, default and override. */
+async function flagStates(env: Env, now: number): Promise<Record<FlagName, FlagState>> {
+  const rows = await overrides(env, now);
+  const out = {} as Record<FlagName, FlagState>;
   for (const name of FLAG_NAMES) {
     const def = flagDefault(env, name);
     const override = rows[name] ?? null;
@@ -63,7 +84,7 @@ export async function adminFlags(env: Env, now: number): Promise<Record<FlagName
 
 /** Every flag's effective value. */
 export async function flags(env: Env, now: number): Promise<Record<FlagName, boolean>> {
-  const all = await adminFlags(env, now);
+  const all = await flagStates(env, now);
   const out = {} as Record<FlagName, boolean>;
   for (const name of FLAG_NAMES) out[name] = all[name].value;
   return out;
@@ -75,4 +96,9 @@ export async function flags(env: Env, now: number): Promise<Record<FlagName, boo
  */
 export function flagStatement(db: D1, name: FlagName, value: boolean): D1Statement {
   return db.prepare('INSERT INTO flag (name, value) VALUES (?1, ?2) ON CONFLICT (name) DO UPDATE SET value = excluded.value').bind(name, value ? 1 : 0);
+}
+
+/** The statement that removes a flag's override row (its default holds again), for the caller's batch; `forgetFlags` after it. */
+export function unflagStatement(db: D1, name: FlagName): D1Statement {
+  return db.prepare('DELETE FROM flag WHERE name = ?1').bind(name);
 }

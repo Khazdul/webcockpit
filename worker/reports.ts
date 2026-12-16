@@ -114,7 +114,8 @@ function hiding(db: D1, kind: ReportKind, target: string, now: number): D1Statem
         .bind(target, now, REPORTS_TO_HIDE, kind, old),
     );
   }
-  const updated = kind === 'run' ? ', updated = ?2' : '';
+  // (When it was hidden, for the admin's Hidden list: a run's `updated` says it.)
+  const updated = kind === 'run' ? ', updated = ?2' : ', hidden_at = ?2';
   out.push(
     db
       .prepare(

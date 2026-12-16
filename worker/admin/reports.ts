@@ -2,7 +2,7 @@
 // stage 66 with its behaviour unchanged): the report queue on the left; the
 // community's and the published runs' totals, an account action by name and
 // the newest admin log entries on the right. Stage 66 puts today's figures
-// and the use estimate (stage 59) over the queue; the 30 days and the device
+// and Cloudflare's figures (stage 105) over the queue; the 30 days and the device
 // splits are the Use view's graphs (graphs.ts). The view's element is kept
 // in the page (`.kept`) so the minute's reload can update the side bar's
 // count from any view.
@@ -12,8 +12,8 @@ export const REPORTS_HTML = `<div id="v-reports" class="kept" hidden>
     <dl class="figures" id="online"></dl>
     <dl class="figures" id="today"></dl>
     <dl class="figures" id="unique"></dl>
-    <p class="muted small">Today (UTC) <span id="today-day"></span> so far. Use against the free plan <span class="badge">estimate</span>, counted by the Worker itself; the exact numbers are in the <a href="https://dash.cloudflare.com/?to=/:account/workers-and-pages" rel="noopener noreferrer" target="_blank">Cloudflare dashboard</a>.</p>
-    <table id="usage" class="usage"><thead><tr><th>What</th><th>Estimate</th><th>Limit a day</th><th>Share</th></tr></thead><tbody></tbody></table>
+    <p class="muted small">Today (UTC) <span id="today-day"></span> so far. Use against the free plan, by Cloudflare’s own figures: <span id="usage-state">Loading…</span></p>
+    <table id="usage" class="usage"><thead><tr><th>What</th><th>Used</th><th>Limit</th><th>Share</th></tr></thead><tbody></tbody></table>
   </section>
   <div class="two">
     <section class="col1" id="reports">
@@ -110,22 +110,42 @@ export const REPORTS_JS = `
   function wrap(node) { var td = el('td'); td.append(node); return td; }
 
   function render(s) {
+    // The server says which Worker this is: each has a workers.dev address too.
+    document.getElementById('env').textContent = s.environment;
     document.getElementById('online-now').textContent = fmt(s.online.total) + ' online';
     figures('online', [['Online now', s.online.total], ['Start page', s.online.menu], ['Playing', s.online.playing], ['Replay', s.online.replay]]);
     document.getElementById('today-day').textContent = s.today.day;
     figures('today', [['Devices today', s.today.devices], ['New devices', s.today.newDevices], ['Peak online', s.today.peakOnline], ['Peak playing', s.today.peakPlaying], ['Play minutes', s.today.playMinutes], ['Beats', s.today.beats]]);
     figures('unique', [['Devices, 7 days', s.weekly], ['Devices, 30 days', s.monthly]]);
+  }
 
-    var u = s.usage;
-    function share(v, limit) {
-      var pct = limit ? (100 * v) / limit : 0;
-      return el('span', pct.toFixed(1) + ' %', pct >= 80 ? 'over' : '');
+  var CF_WHY = {
+    refused: 'Cloudflare refused the token (wrong, expired or for another account)',
+    busy: 'Cloudflare asks us to wait',
+    unreachable: 'Cloudflare did not answer',
+    answer: 'Cloudflare’s answer could not be read',
+  };
+  /** Cloudflare's own figures (stage 105): not set up, failed, or the rows with their time. */
+  function renderUsage(c) {
+    var ok = c.state === 'ok';
+    document.getElementById('usage-state').textContent = ok
+      ? 'the whole account, read ' + utc(c.at) + ' UTC.'
+      : c.state === 'off' ? 'not set up (missing: ' + c.missing.join(', ') + ').' : 'no figures now. ' + (CF_WHY[c.why] || CF_WHY.answer) + '.';
+    document.getElementById('usage').hidden = !ok;
+    if (!ok) return;
+    function line(name, u, f) {
+      var share = u.limit ? u.used / u.limit : 0;
+      return [name, f(u.used), f(u.limit), el('span', (100 * share).toFixed(1) + ' %', share >= 0.8 ? 'over' : '')];
     }
-    rows('usage', [
-      ['Worker requests', fmt(u.requests), fmt(u.limits.requests), share(u.requests, u.limits.requests)],
-      ['D1 rows written', fmt(u.rowsWritten), fmt(u.limits.rowsWritten), share(u.rowsWritten, u.limits.rowsWritten)],
-      ['D1 rows read', fmt(u.rowsRead), fmt(u.limits.rowsRead), share(u.rowsRead, u.limits.rowsRead)],
-    ]);
+    var list = [line('Worker requests', c.requests, fmt), line('Database rows written', c.rowsWritten, fmt), line('Database rows read', c.rowsRead, fmt)];
+    if (c.files) list.push(line('File storage, in all', c.files, size));
+    rows('usage', list);
+  }
+  function loadUsage() {
+    return getJson('/api/admin/cloudflare').then(renderUsage, function (e) {
+      document.getElementById('usage-state').textContent = 'could not be read: ' + e.message + '.';
+      document.getElementById('usage').hidden = true;
+    });
   }
 
   function load() {
@@ -411,6 +431,7 @@ export const REPORTS_JS = `
 
   function loadAll() {
     load();
+    loadUsage();
     loadModeration();
   }
 

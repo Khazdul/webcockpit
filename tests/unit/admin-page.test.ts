@@ -30,9 +30,7 @@ const stats: AdminStats = {
   today: { day: '2026-11-15', devices: 0, newDevices: 0, peakOnline: 0, peakPlaying: 0, playMinutes: 0, beats: 0 },
   weekly: 0,
   monthly: 0,
-  days: [],
-  split: null,
-  usage: { requests: 0, rowsWritten: 0, rowsRead: 0, limits: { requests: 100000, rowsWritten: 100000, rowsRead: 5000000 } },
+  environment: 'production',
   flags: {},
 } as unknown as AdminStats;
 

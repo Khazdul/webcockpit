@@ -5,6 +5,7 @@
 // Not behind the flag `share`: the admin can still clean up with it off.
 //
 //   GET  /api/admin/reports              open reports by item, the published runs' and the community's totals
+//   GET  /api/admin/hidden               every hidden run, comment and note (stage 105)
 //   POST /api/admin/pub/<id>             {action: hide|restore|dismiss|delete, note?} → 204
 //   POST /api/admin/account/<name>       {action: suspend|restore|delete|end-sessions, confirm?, note?} → 204
 //   GET  /api/admin/pub/<id>             PubMeta, also of a hidden run
@@ -19,9 +20,12 @@
 // handled; deleting an account marks the reports on its runs handled.
 import {
   ADMIN_ACCOUNT_ACTIONS,
+  ADMIN_HIDDEN_MAX,
   ADMIN_ITEM_ACTIONS,
   COMMUNITY_ID_PATTERN,
   ADMIN_PUB_ACTIONS,
+  type AdminHidden,
+  type AdminHiddenItem,
   type AdminReportItem,
   type AdminReports,
   PUB_ID_PATTERN,
@@ -34,7 +38,7 @@ import { accountByKey, hasKeys, nameOf } from './accounts.ts';
 import { sameSite } from './auth.ts';
 import { type LogLine, sealedBatch } from './auditlog.ts';
 import { hmac, sha256, toB64url, utf8 } from './bytes.ts';
-import { stateChange } from './community.ts';
+import { SEEN_SQL, seenOf, stateChange } from './community.ts';
 import { accountLookOwner } from './lookdir.ts';
 import { afterDeletion, deletedBy, deletionBatch } from './deletion.ts';
 import { ended } from './sessions.ts';
@@ -78,6 +82,7 @@ export function noteOf(v: unknown): string | null {
 export function isModerationPath(path: string): boolean {
   return (
     path === '/api/admin/reports' ||
+    path === '/api/admin/hidden' ||
     path.startsWith(PUB_PREFIX) ||
     path.startsWith(ACCOUNT_PREFIX) ||
     path.startsWith(ITEM_PREFIXES.comment) ||
@@ -90,6 +95,7 @@ type AdminHandler = (request: Request, env: Env, url: URL, deps: Deps, who: stri
 /** The route of a moderation path: method → handler, or undefined (404). */
 export function moderationRoute(path: string): Record<string, AdminHandler> | undefined {
   if (path === '/api/admin/reports') return { GET: guarded(reports) };
+  if (path === '/api/admin/hidden') return { GET: guarded(hidden) };
   if (path.startsWith(PUB_PREFIX)) {
     const rest = path.slice(PUB_PREFIX.length);
     if (/^[^/]+$/.test(rest)) return { GET: guarded(pubGet), POST: guarded(pubAction) };
@@ -125,7 +131,7 @@ async function reports(_request: Request, _env: Env, db: D1, _url: URL, now: num
   // run) and notes, each with the reported text, ordered and cut together.
   const open = 'r.handled = 0 GROUP BY r.kind, r.target';
   const counts = 'r.kind, r.target, COUNT(DISTINCT r.account) AS reporters, MAX(r.created) AS newest';
-  const [queue, reasons, texts, totals, noteCount] = await db.batch<Record<string, unknown>>([
+  const [queue, reasons, texts, totals, seen] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
         `SELECT ${counts}, p.title, p.state, p.hidden_reason, COALESCE(a.name, '') AS sender, NULL AS content, NULL AS pub
@@ -153,15 +159,11 @@ async function reports(_request: Request, _env: Env, db: D1, _url: URL, now: num
       .prepare(
         `SELECT COALESCE(SUM(CASE WHEN state IN ('active', 'hidden') THEN 1 ELSE 0 END), 0) AS count,
                 COALESCE(SUM(CASE WHEN state IN ('active', 'hidden') THEN bytes ELSE 0 END), 0) AS bytes,
-                COALESCE(SUM(CASE WHEN state <> 'pending' AND created >= ?1 THEN 1 ELSE 0 END), 0) AS today,
-                COALESCE(SUM(CASE WHEN state = 'active' AND listed = 1 THEN 1 ELSE 0 END), 0) AS listed,
-                COALESCE(SUM(CASE WHEN state IN ('active', 'hidden') THEN comment_count ELSE 0 END), 0) AS comments,
-                COALESCE(SUM(CASE WHEN state IN ('active', 'hidden') THEN vote_count ELSE 0 END), 0) AS votes
+                COALESCE(SUM(CASE WHEN state <> 'pending' AND created >= ?1 THEN 1 ELSE 0 END), 0) AS today
          FROM publication`,
       )
       .bind(dayStart(utcDay(now))),
-    // Stage 65 C4: the active notes (the index note_state; notes have no age limit since 2026-11-17).
-    db.prepare(`SELECT COUNT(*) AS n FROM note WHERE state = 'active'`),
+    db.prepare(SEEN_SQL),
   ]);
   const key = (r: Record<string, unknown>): string => `${String(r.kind)}|${String(r.target)}`;
   const byItem = new Map<string, Partial<Record<ReportReason, number>>>();
@@ -194,8 +196,65 @@ async function reports(_request: Request, _env: Env, db: D1, _url: URL, now: num
   return json({
     items: out,
     pubs: { count: Number(t.count ?? 0), bytes: Number(t.bytes ?? 0), today: Number(t.today ?? 0) },
-    community: { listed: Number(t.listed ?? 0), comments: Number(t.comments ?? 0), notes: Number(noteCount?.results[0]?.n ?? 0), votes: Number(t.votes ?? 0) },
+    community: seenOf(seen?.results[0]),
   } satisfies AdminReports);
+}
+
+// --- GET /api/admin/hidden (stage 105, A1) ---
+
+/** The newest entry on hiding the item, through the index `admin_log_target`. */
+const hideEntry = (col: 'ts' | 'note', action: string, id: string): string =>
+  `(SELECT l.${col} FROM admin_log l WHERE l.target = ${id} AND l.action = '${action}' ORDER BY l.ts DESC, l.id DESC LIMIT 1)`;
+const openOn = (kind: ReportKind, id: string): string => `(SELECT COUNT(*) FROM report r WHERE r.handled = 0 AND r.kind = '${kind}' AND r.target = ${id})`;
+
+/**
+ * Every hidden run, comment and note. When: a run's `updated` (only its
+ * hiding moves it while it is hidden), a comment's and a note's `hidden_at`,
+ * or for one the admin hid before that column the log's entry. The note is
+ * the admin's only for what the admin hid: an entry from before a Restore
+ * says nothing about the reports that hid it since.
+ */
+async function hidden(_request: Request, _env: Env, db: D1): Promise<Response> {
+  const item = (kind: 'comment' | 'note'): string =>
+    `COALESCE(i.hidden_at, CASE WHEN i.hidden_reason = 'admin' THEN ${hideEntry('ts', `${kind}.hide`, 'i.id')} END) AS hidden_at,
+     CASE WHEN i.hidden_reason = 'admin' THEN ${hideEntry('note', `${kind}.hide`, 'i.id')} END AS log_note, ${openOn(kind, 'i.id')} AS open`;
+  const [rows, counts] = await db.batch<Record<string, unknown>>([
+    db
+      .prepare(
+        `SELECT 'run' AS kind, p.id AS target, p.title AS title, COALESCE(a.name, '') AS sender, NULL AS content, NULL AS pub, p.created AS created, p.hidden_reason AS hidden_reason,
+                p.updated AS hidden_at, CASE WHEN p.hidden_reason = 'admin' THEN ${hideEntry('note', 'pub.hide', 'p.id')} END AS log_note, ${openOn('run', 'p.id')} AS open
+         FROM publication p LEFT JOIN account a ON a.id = p.account WHERE p.state = 'hidden'
+         UNION ALL
+         SELECT 'comment', i.id, COALESCE(p.title, ''), COALESCE(a.name, ''), i.text, i.publication, i.created, i.hidden_reason, ${item('comment')}
+         FROM comment i LEFT JOIN publication p ON p.id = i.publication LEFT JOIN account a ON a.id = i.account WHERE i.state = 'hidden'
+         UNION ALL
+         SELECT 'note', i.id, '', COALESCE(a.name, ''), i.text, NULL, i.created, i.hidden_reason, ${item('note')}
+         FROM note i LEFT JOIN account a ON a.id = i.account WHERE i.state = 'hidden'
+         ORDER BY hidden_at DESC, created DESC, target LIMIT ?1`,
+      )
+      .bind(ADMIN_HIDDEN_MAX),
+    db.prepare(
+      `SELECT (SELECT COUNT(*) FROM publication WHERE state = 'hidden') + (SELECT COUNT(*) FROM comment WHERE state = 'hidden')
+            + (SELECT COUNT(*) FROM note WHERE state = 'hidden') AS n`,
+    ),
+  ]);
+  const items = (rows?.results ?? []).map((r): AdminHiddenItem => {
+    const out: AdminHiddenItem = {
+      kind: r.kind as ReportKind,
+      target: r.target as string,
+      title: r.title as string,
+      sender: r.sender as string,
+      created: r.created as number,
+      hiddenAt: typeof r.hidden_at === 'number' ? r.hidden_at : null,
+      openReports: Number(r.open ?? 0),
+    };
+    if (typeof r.content === 'string') out.content = r.content;
+    if (typeof r.pub === 'string') out.pub = r.pub;
+    if (r.hidden_reason === 'reports' || r.hidden_reason === 'admin') out.hiddenReason = r.hidden_reason;
+    if (typeof r.log_note === 'string' && r.log_note) out.note = r.log_note;
+    return out;
+  });
+  return json({ items, total: Number(counts?.results[0]?.n ?? 0) } satisfies AdminHidden);
 }
 
 /** An entry of the log, for `sealedBatch`. */
@@ -335,10 +394,10 @@ async function itemAction(kind: 'comment' | 'note', request: Request, env: Env, 
     statements.push(db.prepare(`DELETE FROM ${kind} WHERE id = ?1 AND ${live}`).bind(id));
   } else if (action === 'hide') {
     count('-', 'active');
-    statements.push(db.prepare(`UPDATE ${kind} SET state = 'hidden', hidden_reason = 'admin' WHERE id = ?1 AND ${live}`).bind(id));
+    statements.push(db.prepare(`UPDATE ${kind} SET state = 'hidden', hidden_reason = 'admin', hidden_at = ?2 WHERE id = ?1 AND ${live}`).bind(id, now));
   } else if (action === 'restore') {
     count('+', 'hidden');
-    statements.push(db.prepare(`UPDATE ${kind} SET state = 'active', hidden_reason = NULL, reviewed = 1 WHERE id = ?1 AND ${live}`).bind(id));
+    statements.push(db.prepare(`UPDATE ${kind} SET state = 'active', hidden_reason = NULL, hidden_at = NULL, reviewed = 1 WHERE id = ?1 AND ${live}`).bind(id));
   } else {
     statements.push(db.prepare(`UPDATE ${kind} SET reviewed = 1 WHERE id = ?1 AND ${live}`).bind(id));
   }

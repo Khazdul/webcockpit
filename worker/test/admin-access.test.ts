@@ -24,6 +24,8 @@ const ROUTE_SAMPLES = (ids: { pub: string; comment: string; note: string }): str
   '/admin/admin.css',
   '/admin/admin.js',
   '/api/admin/stats',
+  '/api/admin/cloudflare',
+  '/api/admin/hidden',
   '/api/admin/flags/stats',
   '/api/admin/reports',
   `/api/admin/pub/${ids.pub}`,
@@ -110,7 +112,7 @@ describe('the Access walk (stage 66)', () => {
         writes.push([method, path, bodyFor(path)]);
       }
     }
-    // Every write the router knows: the flag, a run, an account (POST and its limits), a comment, a note, the defaults.
+    // Every write the router knows: the flag (and back to its default), a run, an account (POST and its limits), a comment, a note, the defaults.
     expect(writes.map(([m, p]) => `${m} ${p.replace(/[A-Za-z0-9]{12}$/, '<id>')}`).sort()).toEqual(
       [
         'POST /api/admin/account/alice',
@@ -119,6 +121,7 @@ describe('the Access walk (stage 66)', () => {
         'POST /api/admin/pub/<id>',
         'PUT /api/admin/account/alice/limits',
         'PUT /api/admin/flags/stats',
+        'DELETE /api/admin/flags/stats',
         'PUT /api/admin/limits',
       ].sort(),
     );

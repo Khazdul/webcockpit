@@ -2,7 +2,7 @@
 // ADMIN_JS in happy-dom against a faked fetch that records every call and
 // answers from a table the test fills. Used by tests/unit/admin-page-*.test.ts.
 import { vi } from 'vitest';
-import type { AccountLimits, AdminAccountDetail, AdminAccountRow, AdminAccounts, AdminLimits, AdminLogPage, AdminLogRow, AdminReports, AdminStats } from '../../shared/cloud/api.ts';
+import type { AccountLimits, AdminAccountDetail, AdminAccountRow, AdminAccounts, AdminCloudflare, AdminLimits, AdminLogPage, AdminLogRow, AdminReports, AdminStats } from '../../shared/cloud/api.ts';
 import { DEFAULT_ACCOUNT_LIMITS } from '../../shared/cloud/api.ts';
 import { ADMIN_HTML, ADMIN_JS } from '../../worker/admin/page.ts';
 
@@ -88,6 +88,7 @@ export function setup(): void {
   state.held = [];
   history.replaceState(null, '', '/admin');
   route('GET', '/api/admin/stats', json(stats()));
+  route('GET', '/api/admin/cloudflare', json(cloudflare()));
   route('GET', '/api/admin/reports', json(emptyReports()));
   route('GET', '/api/admin/log', json(logPage([])));
   vi.stubGlobal('fetch', vi.fn(fakeFetch));
@@ -154,15 +155,24 @@ export function stats(): AdminStats {
     today: { day: '2026-11-16', devices: 9, newDevices: 2, peakOnline: 4, peakPlaying: 3, playMinutes: 120, beats: 300 },
     weekly: 20,
     monthly: 41,
-    days: [],
-    split: null,
-    usage: { requests: 1200, rowsWritten: 300, rowsRead: 9000, limits: { requests: 100000, rowsWritten: 100000, rowsRead: 5000000 } },
+    environment: 'staging',
     flags: {
-      stats: { value: true, default: true, override: null },
-      gallery: { value: false, default: false, override: false },
+      stats: { value: true, default: true, override: null, changed: null },
+      gallery: { value: false, default: false, override: false, changed: NOW },
     },
   } as unknown as AdminStats;
 }
+
+export const cloudflare = (over: Partial<Extract<AdminCloudflare, { state: 'ok' }>> = {}): AdminCloudflare => ({
+  state: 'ok',
+  at: NOW,
+  day: '2026-11-16',
+  requests: { used: 85_000, limit: 100_000 },
+  rowsRead: { used: 9000, limit: 5_000_000 },
+  rowsWritten: { used: 300, limit: 100_000 },
+  files: { used: 100 * MB, limit: 10e9 },
+  ...over,
+});
 
 export const emptyReports = (): AdminReports => ({ items: [], pubs: { count: 0, bytes: 0, today: 0 } });
 

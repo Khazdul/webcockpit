@@ -6,7 +6,6 @@
 // it in passing.
 import {
   type AdminDailyMetric,
-  type AdminDay,
   type AdminGraphDay,
   type AdminGraphRange,
   type AdminGraphs,
@@ -27,7 +26,7 @@ import { discordTick } from './discord.ts';
 import { flushReportMail } from './mail.ts';
 import { refreshMume } from './mume.ts';
 import { DAY_MS, type D1, type Deps, type Env, dayStart, isOneOf, utcDay } from './runtime.ts';
-import { sweepCommunity } from './community.ts';
+import { SEEN_SQL, seenOf, sweepCommunity } from './community.ts';
 import { sweepPubs } from './pub.ts';
 import { sweepPrefixes } from './runs.ts';
 import { pruneSessions } from './sessions.ts';
@@ -256,10 +255,18 @@ async function daySplits(db: D1, day: string): Promise<Record<'type' | 'browser'
 const DAILY_METRICS = ['devices', 'new_devices', 'peak_online', 'peak_playing', 'play_minutes', 'beats'] as const;
 
 /**
+ * The `stat_daily` metric of a day's views, each counted once (stage 105,
+ * A2; worker/pub.ts adds to it). 'views' is the one of before, which held two rows per view.
+ */
+export const VIEWS_METRIC = 'views_once';
+
+/**
  * Stage 66's metrics (ADR 0157 "Graph data"): the devices of the 7 and 30
  * days up to the day, new accounts, the storage totals (as they are when
  * read: at the roll-up, a few minutes after the day), and the day's
- * sharing. Migration 0007 backfilled what the tables still knew.
+ * sharing. Migration 0007 backfilled what the tables still knew. The day's
+ * views (stage 105) are counted as they come, in their own row of
+ * `stat_daily` (worker/pub.ts); the roll-up writes the same value back, or 0.
  */
 export const PANEL_METRICS = [
   'devices_7d',
@@ -269,13 +276,14 @@ export const PANEL_METRICS = [
   'item_bytes',
   'run_bytes',
   'pub_bytes',
+  'look_bytes',
   'pubs_new',
   'listed_new',
   'votes',
   'comments',
   'notes',
   'reports',
-  'views',
+  VIEWS_METRIC,
 ] as const;
 type PanelMetric = (typeof PANEL_METRICS)[number];
 
@@ -294,11 +302,11 @@ async function panelFigures(db: D1, day: string): Promise<Record<PanelMetric, nu
                 (SELECT COUNT(*) FROM comment WHERE created >= ?4 AND created < ?5) AS comments,
                 (SELECT COUNT(*) FROM note WHERE created >= ?4 AND created < ?5) AS notes,
                 (SELECT COUNT(*) FROM report WHERE created >= ?4 AND created < ?5) AS reports,
-                (SELECT COUNT(*) FROM pub_view WHERE day = ?2) AS views`,
+                (SELECT value FROM stat_daily WHERE day = ?2 AND metric = '${VIEWS_METRIC}' AND key = '') AS ${VIEWS_METRIC}`,
       )
       .bind(utcDay(start - 7 * DAY_MS), day, utcDay(start - 30 * DAY_MS), start, start + DAY_MS),
     db.prepare(
-      `SELECT COUNT(*) AS accounts, COALESCE(SUM(item_bytes), 0) AS item_bytes, COALESCE(SUM(run_bytes), 0) AS run_bytes, COALESCE(SUM(pub_bytes), 0) AS pub_bytes FROM account`,
+      `SELECT COUNT(*) AS accounts, COALESCE(SUM(item_bytes), 0) AS item_bytes, COALESCE(SUM(run_bytes), 0) AS run_bytes, COALESCE(SUM(pub_bytes), 0) AS pub_bytes, COALESCE(SUM(look_bytes), 0) AS look_bytes FROM account`,
     ),
   ]);
   const row = { ...(counts?.results[0] ?? {}), ...(totals?.results[0] ?? {}) };
@@ -396,66 +404,13 @@ export async function runCron(env: Env, cron: string, time: number, deps?: Deps)
 
 // --- The admin page's numbers ---
 
-/** The free plan's daily limits (Workers and D1, 2026). */
-export const FREE_LIMITS = { requests: 100_000, rowsWritten: 100_000, rowsRead: 5_000_000 };
-
-const EMPTY_DAY = (day: string): AdminDay => ({ day, devices: 0, newDevices: 0, peakOnline: 0, peakPlaying: 0, playMinutes: 0, beats: 0 });
-
-/** `GET /api/admin/stats`. */
-export async function adminStats(env: Env, db: D1, now: number): Promise<AdminStats> {
+/** `GET /api/admin/stats`, but for the environment (worker/router.ts). */
+export async function adminStats(env: Env, db: D1, now: number): Promise<Omit<AdminStats, 'environment'>> {
   const today = utcDay(now);
   const online = await onlineNow(db, now);
   const f = await dayFigures(db, today);
-  const since = utcDay(now - 30 * DAY_MS);
-  const [daily, week, month, presence, latest, yesterday] = await db.batch([
-    db.prepare("SELECT day, metric, value FROM stat_daily WHERE day >= ?1 AND day < ?2 AND key = ''").bind(since, today),
-    db.prepare('SELECT COUNT(DISTINCT device) AS n FROM device_day WHERE day >= ?1').bind(utcDay(now - 6 * DAY_MS)),
-    db.prepare('SELECT COUNT(DISTINCT device) AS n FROM device_day WHERE day >= ?1').bind(utcDay(now - 29 * DAY_MS)),
-    db.prepare('SELECT COUNT(*) AS n FROM presence'),
-    db.prepare("SELECT MAX(day) AS day FROM stat_daily WHERE metric = 'type'"),
-    db.prepare('SELECT COUNT(*) AS n FROM stat_daily WHERE day = ?1').bind(utcDay(now - DAY_MS)),
-  ]);
-  const first = (r: typeof week | undefined, k: string): unknown => (r?.results[0] as Record<string, unknown> | undefined)?.[k];
-  const n = (v: unknown): number => (typeof v === 'number' ? v : 0);
-
-  const byDay = new Map<string, AdminDay>();
-  const field: Record<string, keyof AdminDay> = {
-    devices: 'devices',
-    new_devices: 'newDevices',
-    peak_online: 'peakOnline',
-    peak_playing: 'peakPlaying',
-    play_minutes: 'playMinutes',
-    beats: 'beats',
-  };
-  for (const r of (daily?.results ?? []) as { day: string; metric: string; value: number }[]) {
-    const d = byDay.get(r.day) ?? EMPTY_DAY(r.day);
-    const k = field[r.metric];
-    if (k && k !== 'day') d[k] = r.value;
-    byDay.set(r.day, d);
-  }
-  const days = [...byDay.values()].sort((a, b) => (a.day < b.day ? 1 : -1));
-
-  const splitDay = first(latest, 'day');
-  const split = typeof splitDay === 'string' ? await rolledSplit(db, splitDay) : null;
-
-  // The estimate (ADR 0147, addendum): what we count ourselves.
-  //   requests: every beat, plus at most about one /api/config or
-  //     /api/stats/public per beat (both are fetched once per page load,
-  //     and every page load beats), plus the cron runs. Static files are
-  //     free and not counted.
-  //   rows written: a row per beat, a device_day row per device of the
-  //     day, a row per sample, and yesterday's roll-up rows.
-  //   rows read: about two per beat (the upsert and the config or stats
-  //     answer) plus one scan of presence per sample.
-  const rolled = n(first(yesterday, 'n'));
-  const presenceRows = n(first(presence, 'n'));
-  const usage = {
-    requests: f.beats * 2 + f.samples + (rolled ? 1 : 0),
-    rowsWritten: f.beats + f.devices + f.samples + rolled,
-    rowsRead: f.beats * 2 + f.samples * presenceRows,
-    limits: FREE_LIMITS,
-  };
-
+  const unique = (days: number) => db.prepare('SELECT COUNT(DISTINCT device) AS n FROM device_day WHERE day >= ?1').bind(utcDay(now - (days - 1) * DAY_MS));
+  const [week, month] = await db.batch<{ n: number }>([unique(7), unique(30)]);
   return {
     now,
     online,
@@ -468,24 +423,11 @@ export async function adminStats(env: Env, db: D1, now: number): Promise<AdminSt
       playMinutes: f.playBeats * BEAT_MINUTES,
       beats: f.beats,
     },
-    days,
-    weekly: n(first(week, 'n')),
-    monthly: n(first(month, 'n')),
-    split,
-    usage,
-    flags: await adminFlags(env, now),
+    weekly: week?.results[0]?.n ?? 0,
+    monthly: month?.results[0]?.n ?? 0,
+    flags: await adminFlags(env, db, now),
     looks: await lookCount(db),
   };
-}
-
-async function rolledSplit(db: D1, day: string): Promise<NonNullable<AdminStats['split']>> {
-  const { results } = await db
-    .prepare("SELECT metric, key, value FROM stat_daily WHERE day = ?1 AND metric IN ('type', 'browser', 'version')")
-    .bind(day)
-    .all<{ metric: 'type' | 'browser' | 'version'; key: string; value: number }>();
-  const out = { day, type: {} as AdminSplit, browser: {} as AdminSplit, version: {} as AdminSplit };
-  for (const r of results) out[r.metric][r.key] = r.value;
-  return out;
 }
 
 // --- The admin panel's graphs (stage 66, ADR 0157 "Graph data") ---
@@ -499,7 +441,30 @@ export const GRAPH_RANGES: Record<AdminGraphRange, { ms: number | null; bucket: 
   all: { ms: null, bucket: 1440, days: null },
 };
 
-const GRAPH_METRICS: ReadonlySet<string> = new Set<AdminDailyMetric>([...DAILY_METRICS, ...PANEL_METRICS]);
+/** The stored metrics the graphs show under their own name; the views are read apart (`dayOf`). */
+const GRAPH_METRICS: ReadonlySet<string> = new Set<string>([...DAILY_METRICS, ...PANEL_METRICS].filter((m) => m !== VIEWS_METRIC));
+
+/**
+ * A day for the graphs from its stored metrics. Its views (stage 105, A2)
+ * are `views_once`; a day stored before that has only `views`, the rows of
+ * `pub_view`, two per view: half of them, marked as an estimate. The stored
+ * row stays as it is.
+ */
+export function dayOf(day: string, final: boolean, stored: Record<string, number>): AdminGraphDay {
+  const out: AdminGraphDay = { day, final, m: {} };
+  for (const [k, v] of Object.entries(stored)) if (GRAPH_METRICS.has(k)) out.m[k as AdminDailyMetric] = v;
+  const once = stored[VIEWS_METRIC];
+  if (once !== undefined) out.m.views = once;
+  else if (stored.views !== undefined) {
+    out.m.views = Math.round(stored.views / 2);
+    out.estimated = ['views'];
+  }
+  return out;
+}
+
+/** An account's bytes in all (A7: one definition; worker/panel.ts uses it too). */
+export const ACCOUNT_BYTES = 'item_bytes + run_bytes + pub_bytes + look_bytes';
+
 const SPLITS = ['type', 'browser', 'version'] as const;
 
 /**
@@ -515,7 +480,7 @@ export async function adminGraphs(db: D1, range: AdminGraphRange, now: number): 
   const since = r.days === null ? '' : utcDay(now - (r.days - 1) * DAY_MS);
   const bucketMs = r.bucket * 60_000;
   // The range's batch and today's three reads go out at once (review fix CR5): none needs another's answer.
-  const [[online, daily, splits, largest, sharing], f, live, todaySplit] = await Promise.all([
+  const [[online, daily, splits, largest, sharing, seen], f, live, todaySplit] = await Promise.all([
     db.batch<Record<string, unknown>>([
     r.ms === null
       ? db.prepare(
@@ -530,16 +495,13 @@ export async function adminGraphs(db: D1, range: AdminGraphRange, now: number): 
           .bind(now - r.ms, bucketMs, now),
     db.prepare("SELECT day, metric, value FROM stat_daily WHERE day >= ?1 AND day < ?2 AND key = '' ORDER BY day").bind(since, today),
     db.prepare("SELECT metric, key, SUM(value) AS n FROM stat_daily WHERE day >= ?1 AND day < ?2 AND metric IN ('type', 'browser', 'version') GROUP BY metric, key").bind(since, today),
-    db.prepare('SELECT name, item_bytes, run_bytes, pub_bytes FROM account WHERE item_bytes + run_bytes + pub_bytes > 0 ORDER BY item_bytes + run_bytes + pub_bytes DESC, name_key LIMIT 10'),
+    db.prepare(`SELECT name, item_bytes, run_bytes, pub_bytes, look_bytes FROM account WHERE ${ACCOUNT_BYTES} > 0 ORDER BY ${ACCOUNT_BYTES} DESC, name_key LIMIT 10`),
     db.prepare(
       `SELECT (SELECT COUNT(*) FROM publication WHERE state IN ('active', 'hidden')) AS pubs,
-              (SELECT COUNT(*) FROM publication WHERE state = 'active' AND listed = 1) AS listed,
               (SELECT COUNT(*) FROM publication WHERE state = 'hidden') AS hidden,
-              (SELECT COUNT(*) FROM vote) AS votes,
-              (SELECT COUNT(*) FROM comment WHERE state = 'active') AS comments,
-              (SELECT COUNT(*) FROM note WHERE state = 'active') AS notes,
               (SELECT COUNT(*) FROM report WHERE handled = 0) AS open_reports`,
     ),
+    db.prepare(SEEN_SQL),
     ]),
     // Today, live.
     dayFigures(db, today),
@@ -551,20 +513,16 @@ export async function adminGraphs(db: D1, range: AdminGraphRange, now: number): 
   const points = (online?.results ?? []).map((p) => ({ ts: typeof p.day === 'string' ? dayStart(p.day) : n(p.ts), online: n(p.online), playing: n(p.playing) }));
   if (r.ms === null && f.samples > 0) points.push({ ts: dayStart(today), online: f.peakOnline, playing: f.peakPlaying });
 
-  const byDay = new Map<string, AdminGraphDay>();
+  const byDay = new Map<string, Record<string, number>>();
   for (const row of daily?.results ?? []) {
     const day = String(row.day);
-    const metric = String(row.metric);
-    if (!GRAPH_METRICS.has(metric)) continue;
-    const d = byDay.get(day) ?? { day, final: true, m: {} };
-    d.m[metric as AdminDailyMetric] = n(row.value);
-    byDay.set(day, d);
+    const stored = byDay.get(day) ?? {};
+    stored[String(row.metric)] = n(row.value);
+    byDay.set(day, stored);
   }
-  const days = [...byDay.values()];
-  days.push({
-    day: today,
-    final: false,
-    m: {
+  const days = [...byDay].map(([day, stored]) => dayOf(day, true, stored));
+  days.push(
+    dayOf(today, false, {
       devices: f.devices,
       new_devices: f.newDevices,
       peak_online: f.peakOnline,
@@ -572,8 +530,8 @@ export async function adminGraphs(db: D1, range: AdminGraphRange, now: number): 
       play_minutes: f.playBeats * BEAT_MINUTES,
       beats: f.beats,
       ...live,
-    },
-  });
+    }),
+  );
 
   const split: AdminGraphs['split'] = { type: {}, browser: {}, version: {} };
   for (const row of splits?.results ?? []) {
@@ -590,8 +548,8 @@ export async function adminGraphs(db: D1, range: AdminGraphRange, now: number): 
     online: points,
     days,
     split,
-    storage: { accounts: live.accounts, itemBytes: live.item_bytes, runBytes: live.run_bytes, pubBytes: live.pub_bytes },
-    largest: (largest?.results ?? []).map((a) => ({ name: String(a.name), itemBytes: n(a.item_bytes), runBytes: n(a.run_bytes), pubBytes: n(a.pub_bytes) })),
-    sharing: { pubs: n(sh.pubs), listed: n(sh.listed), hidden: n(sh.hidden), votes: n(sh.votes), comments: n(sh.comments), notes: n(sh.notes), openReports: n(sh.open_reports) },
+    storage: { accounts: live.accounts, itemBytes: live.item_bytes, runBytes: live.run_bytes, pubBytes: live.pub_bytes, lookBytes: live.look_bytes },
+    largest: (largest?.results ?? []).map((a) => ({ name: String(a.name), itemBytes: n(a.item_bytes), runBytes: n(a.run_bytes), pubBytes: n(a.pub_bytes), lookBytes: n(a.look_bytes) })),
+    sharing: { pubs: n(sh.pubs), hidden: n(sh.hidden), ...seenOf(seen?.results[0]), openReports: n(sh.open_reports) },
   };
 }

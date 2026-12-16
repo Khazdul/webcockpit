@@ -41,7 +41,7 @@ describe('the admin page: the shell', () => {
     expect(on()).toEqual(['#reports']);
     expect($('#nav a.on').getAttribute('aria-current')).toBe('page');
     // The header: the environment and online now.
-    expect($('#env').textContent).toBe('local');
+    expect($('#env').textContent).toBe('staging');
     expect($('#online-now').textContent).toBe('3 online');
     expect(document.title).toBe('WebCockpit admin · Reports');
   });
@@ -65,13 +65,15 @@ describe('the admin page: the shell', () => {
     expect($('#nav-count').textContent).toBe('');
   });
 
-  it('Reports is the default view: today and the estimate on top, the queue under them', async () => {
+  it('Reports is the default view: today and the use on top, the queue under them', async () => {
     await boot();
     expect($('#v-reports').hidden).toBe(false);
     expect($('#view').hidden).toBe(true);
     expect(Array.from(document.querySelectorAll('#online dd, #today dd, #unique dd')).map((d) => d.textContent)).toEqual(['3', '1', '2', '0', '9', '2', '4', '3', '120', '300', '20', '41']);
     expect($('#today-day').textContent).toBe('2026-11-16');
-    expect(Array.from(document.querySelectorAll('#usage tbody tr')).map((r) => r.firstChild?.textContent)).toEqual(['Worker requests', 'D1 rows written', 'D1 rows read']);
+    expect(Array.from(document.querySelectorAll('#usage tbody tr')).map((r) => r.firstChild?.textContent)).toEqual(['Worker requests', 'Database rows written', 'Database rows read', 'File storage, in all']);
+    expect(document.querySelector('#usage .over')?.textContent).toBe('85.0 %');
+    expect($('#usage-state').textContent).toBe('the whole account, read 2026-11-16 14:00 UTC.');
     expect($('#queue').textContent).toBe('No open reports.');
     // An unknown view falls back to Reports.
     await go('#nonsense');
@@ -123,11 +125,27 @@ describe('the admin page: the shell', () => {
     await settle();
     expect(gets()).toEqual([]);
     await go('#reports');
-    expect(gets().sort()).toEqual(['/api/admin/log?chain=0&limit=20', '/api/admin/reports', '/api/admin/stats']);
+    expect(gets().sort()).toEqual(['/api/admin/cloudflare', '/api/admin/log?chain=0&limit=20', '/api/admin/reports', '/api/admin/stats']);
     state.calls = [];
     vi.advanceTimersByTime(60_000);
     await settle();
-    expect(gets().sort()).toEqual(['/api/admin/log?chain=0&limit=20', '/api/admin/reports', '/api/admin/stats']);
+    expect(gets().sort()).toEqual(['/api/admin/cloudflare', '/api/admin/log?chain=0&limit=20', '/api/admin/reports', '/api/admin/stats']);
+  });
+
+  it('stage 105: Cloudflare’s figures not set up, failed or unread say so, and no table of zeros stands there', async () => {
+    const cases: [unknown, number, string][] = [
+      [{ state: 'off', missing: ['CF_ANALYTICS_TOKEN'] }, 200, 'not set up (missing: CF_ANALYTICS_TOKEN).'],
+      [{ state: 'failed', why: 'refused', at: 1 }, 200, 'no figures now. Cloudflare refused the token (wrong, expired or for another account).'],
+      [{}, 500, 'could not be read: HTTP 500.'],
+    ];
+    for (const [body, status, words] of cases) {
+      route('GET', '/api/admin/cloudflare', { status, body });
+      await boot();
+      expect($('#usage-state').textContent).toBe(words);
+      expect($('#usage').hidden).toBe(true);
+      teardown();
+      setup();
+    }
   });
 
   it('a failing read of the numbers says so in the side bar', async () => {
@@ -136,7 +154,7 @@ describe('the admin page: the shell', () => {
     expect($('#status').textContent).toBe('Could not read the numbers: HTTP 500');
   });
 
-  it('Reports keeps today and the estimate; the 30 days and the splits are only the Use view’s (no folded copy)', async () => {
+  it('Reports keeps today and the use; the 30 days and the splits are only the Use view’s (no folded copy)', async () => {
     await boot();
     expect(document.querySelector('#v-reports #usage')).not.toBeNull();
     expect(document.querySelector('#v-reports #today')).not.toBeNull();

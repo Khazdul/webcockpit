@@ -66,10 +66,10 @@ function fixture(): AdminGraphs {
       browser: { chrome: 46, firefox: 31, safari: 17, [HOSTILE]: 6 },
       version: { '0.14.0': 64, '0.13.0': 24, '0.12.0': 9, '0.11.0': 1, '0.10.0': 1, '0.9.0': 1, '0.8.0': 1, '0.7.0': 1 },
     },
-    storage: { accounts: 12, itemBytes: 9_800_000, runBytes: 94_000_000, pubBytes: 22_300_000 },
+    storage: { accounts: 12, itemBytes: 9_800_000, runBytes: 94_000_000, pubBytes: 22_300_000, lookBytes: 0 },
     largest: [
-      { name: HOSTILE, itemBytes: 4_100_000, runBytes: 31_000_000, pubBytes: 6_100_000 },
-      { name: 'moria-runner', itemBytes: 2_200_000, runBytes: 24_200_000, pubBytes: 0 },
+      { name: HOSTILE, itemBytes: 4_100_000, runBytes: 31_000_000, pubBytes: 6_100_000, lookBytes: 0 },
+      { name: 'moria-runner', itemBytes: 2_200_000, runBytes: 24_200_000, pubBytes: 0, lookBytes: 0 },
     ],
     sharing: { pubs: 40, listed: 23, hidden: 1, votes: 312, comments: 87, notes: 19, openReports: 2 },
   };
@@ -83,7 +83,7 @@ function empty(): AdminGraphs {
     online: [],
     days: [],
     split: { type: {}, browser: {}, version: {} },
-    storage: { accounts: 0, itemBytes: 0, runBytes: 0, pubBytes: 0 },
+    storage: { accounts: 0, itemBytes: 0, runBytes: 0, pubBytes: 0, lookBytes: 0 },
     largest: [],
     sharing: { pubs: 0, listed: 0, hidden: 0, votes: 0, comments: 0, notes: 0, openReports: 0 },
   };
