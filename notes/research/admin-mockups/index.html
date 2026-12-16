@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WebCockpit admin, mockuper</title>
-<meta name="claude:search" content="Eight clickable mockups of the WebCockpit admin page, side by side for comparison at desktop and phone width, in Swedish, with a list of the proposed changes. Pick a mockup by number, switch device, or open it full size. Example data only.">
+<meta name="claude:search" content="Nine clickable mockups of the WebCockpit admin page, side by side for comparison at desktop and phone width, in Swedish, with a list of the proposed changes. Pick a mockup by number, switch device, or open it full size. Example data only.">
 <style>
 :root{color-scheme:light dark;--bg:#eef1f1;--fg:#1a2324;--mut:#556466;--line:#cbd5d5;--panel:#fff;--sel:#1f5c61;--onsel:#fff}
 @media (prefers-color-scheme:dark){:root{--bg:#14191a;--fg:#e2e9e9;--mut:#9cabad;--line:#2f3a3b;--panel:#1c2324;--sel:#8fc3c7;--onsel:#0d1a1b}}
@@ -68,10 +68,11 @@ const M=[
 ['Calm','Lugn adminsida i ljust och mörkt med bara fyra platser. Lånar spelets flikar och toggles.'],
 ['Sidomeny','Alla platser synliga i en enda meny till vänster. Kompakta rader fälls ut på plats, en i taget.'],
 ['Fällbara boxar','Bara fyra platser i menyn. Varje plats är en sida med boxar som visar sitt läge även när de är stängda.'],
-['Tavla','Allt på en skärm i små boxar. En box fälls ut till full bredd och de andra blir korta rader under den.']];
-const ORDER=[6,7,8,1,2,3,4,5];
+['Tavla','Allt på en skärm i små boxar. En box fälls ut till full bredd och de andra blir korta rader under den.'],
+['Ditt val','6 med smal ikonmeny och översikten som tavla. Rader fälls ut på plats, en box leder till sin egen sida.']];
+const ORDER=[9,6,7,8,1,2,3,4,5];
 const $=i=>document.getElementById(i);let dev='Dator';
-function cur(){const n=+(/^m([1-8])$/.exec(location.hash.slice(1))||[0,6])[1];return n}
+function cur(){const n=+(/^m([1-9])$/.exec(location.hash.slice(1))||[0,9])[1];return n}
 let shown=0;
 function draw(){const n=cur();
 $('pick').replaceChildren(...ORDER.map(k=>{const i=k-1,m=M[i];const b=document.createElement('button');b.type='button';b.textContent=(i+1)+' '+m[0];b.setAttribute('aria-pressed',i+1===n);b.onclick=()=>{location.hash='m'+(i+1)};return b}));

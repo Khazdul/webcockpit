@@ -27,7 +27,8 @@ correct, logical and understandable.
 - [x] C. Five clickable mockups, desktop and phone, with example data:
       <https://claude.ai/artifact/Hi7SJN4FGD5Eoty9U7tTRy>.
 - [x] D. The owner's picks, recorded here and in ADR 0209.
-- [ ] E. `m9.html`: the picks together, the drawing for the build.
+- [x] E. `m9.html`: the picks together, the drawing for the build (same
+      link); the owner's yes is awaited before G.
 - [ ] F. Worker (worktree `stage105-worker`): hidden list, views, totals,
       follow the default, Cloudflare's figures, environment (ADR 0209).
 - [ ] G. The page after m9 (worktree `stage105-page`): menu, board, rows,
