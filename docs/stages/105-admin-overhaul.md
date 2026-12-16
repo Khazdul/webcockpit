@@ -28,7 +28,7 @@ correct, logical and understandable.
       <https://claude.ai/artifact/Hi7SJN4FGD5Eoty9U7tTRy>.
 - [x] D. The owner's picks, recorded here and in ADR 0209.
 - [x] E. `m9.html`: the picks together, the drawing for the build (same
-      link); the owner's yes is awaited before G.
+      link); the owner has seen it and said to go on (2026-12-17).
 - [x] F. Worker (branch `stage105-worker`, 3cc93590, not merged): hidden
       list, views, totals, follow the default, Cloudflare's figures,
       environment (ADR 0209 "As built"). Unit and worker 7053 passed. The
@@ -37,7 +37,9 @@ correct, logical and understandable.
       flags with info boxes, confirmations, words, phone.
 - [ ] H. Checks: unit, worker, the page in both browsers and at phone
       width, an independent review of texts against the code again.
-- [ ] I. The owner's token; staging; the owner's test; release on the owner's word.
+- [ ] I. The owner's token (done: both secrets in staging and production,
+      2026-12-17); staging (the owner's go-ahead given for the night of
+      2026-12-17); the owner's test; release on the owner's word only.
 
 ## Mockup directions
 
