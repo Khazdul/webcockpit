@@ -57,3 +57,30 @@
 - The owner makes one token at Cloudflare before the release.
 - The audit's texts for confirmations and flags replace today's; tests that
   hold the old words change with them.
+
+## As built, the Worker (part F)
+
+- **Views a day:** the view endpoint adds one to the day's row
+  `views_once` in `stat_daily`, in the transaction and by the condition
+  that add one to the log's own count. Counting the rows of `pub_view` could
+  not be exact: two per view, one after a change of network, and none once an
+  account is deleted. The API answers it as `views`; a day from before is
+  half of the stored `views`, named in the day's `estimated`. Migration 0012
+  starts the day of the deploy from its address rows.
+- **Hidden things:** `comment` and `note` got `hidden_at`. The log does not
+  know when reports hid something, so one hidden by reports before the
+  migration has no time (null).
+- **Flags:** the index `admin_log_target` makes a flag's last change cheap
+  (`AdminFlag.changed`). Following the default is logged `flag.default`, and
+  only when there was an override.
+- **Cloudflare's figures** are a read of their own,
+  `GET /api/admin/cloudflare`, so that a slow answer holds nothing up. They
+  need a second secret, `CF_ACCOUNT_ID`. Kept 5 minutes per isolate, a
+  failure one minute. File storage is asked for apart, and its failure
+  costs only its line. Cloudflare documents no figure for the delay.
+- **The environment** is the var `ENVIRONMENT`; `local` on a local host.
+- **The texts** are `shared/cloud/admin-texts.ts`. Changed against the
+  mockups' data: Share links do not need Accounts to be watched (a need that
+  covers only a part is `partly`); MUME boxes are in the group Community,
+  where they show, and need it; the notes' number is the limit's, not five.
+- **Gone** from `GET /api/admin/stats`: the 30 days, the splits, the estimate.
