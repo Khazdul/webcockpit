@@ -152,6 +152,12 @@ export interface Env {
    * Without it, or when it is not such a URL, nothing is posted or deleted.
    */
   DISCORD_WEBHOOK_URL?: string;
+  /** Which Worker this is, for the admin page: `production` or `staging` (stage 105). */
+  ENVIRONMENT?: string;
+  /** A secret: a read-only API token (Account Analytics: Read) for worker/cloudflare.ts. Without it: no figures. */
+  CF_ANALYTICS_TOKEN?: string;
+  /** A secret (an id, kept out of git): the Cloudflare account the token reads. */
+  CF_ACCOUNT_ID?: string;
 }
 
 /** What the Worker's own requests set (worker/turnstile.ts). */

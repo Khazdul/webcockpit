@@ -47,6 +47,10 @@ declare namespace Cloudflare {
     SITE_ORIGIN?: string;
     /** A secret (production only): the webhook of MUME's Discord #log-status (worker/discord.ts). */
     DISCORD_WEBHOOK_URL?: string;
+    ENVIRONMENT?: string;
+    /** Secrets: Cloudflare's own figures on /admin (worker/cloudflare.ts). */
+    CF_ANALYTICS_TOKEN?: string;
+    CF_ACCOUNT_ID?: string;
     /** worker/test only: the migrations, read by vitest.config.ts. */
     TEST_MIGRATIONS?: import('cloudflare:test').D1Migration[];
   }

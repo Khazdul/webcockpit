@@ -36,6 +36,8 @@
     "html_handling": "auto-trailing-slash"
   },
   "vars": {
+    // The name the admin page shows (stage 105); `local` on a local host.
+    "ENVIRONMENT": "production",
     // Server flags' defaults (ADR 0147, addendum): production dark; a row
     // in the D1 table `flag`, set from /admin, overrides it.
     "FLAG_STATS": false,
@@ -96,6 +98,10 @@
     // in a mail use SITE_ORIGIN.
     "REPORT_MAIL_FROM": "reports@mumecockpit.com",
     "SITE_ORIGIN": "https://mumecockpit.com"
+    // Cloudflare's own figures on /admin (worker/cloudflare.ts, ADR 0209)
+    // need two secrets, never here: CF_ANALYTICS_TOKEN (a custom API token
+    // with Account / Account Analytics / Read) and CF_ACCOUNT_ID. Without
+    // them the page says that the figures are not set up.
   },
   // No destination here: an unrestricted binding sends to any verified
   // destination address of the account, so the owner's address stays out
@@ -139,6 +145,7 @@
       "routes": [{ "pattern": "staging.mumecockpit.com", "custom_domain": true }],
       "workers_dev": true,
       "vars": {
+        "ENVIRONMENT": "staging",
         "FLAG_STATS": true,
         "FLAG_ACCOUNTS": true,
         "FLAG_SYNC": true,
