@@ -256,10 +256,12 @@ test('a refresh keeps the open row, the place on the page and what is typed', as
   await openAdmin(page, '#numbers/reports');
   const row = page.locator('[data-k="row:reports"]');
   const before = (await row.boundingBox())?.y ?? 0;
+  // Figures only: a list that gets shorter below can end the page above the
+  // place it stood at, and then no page can keep it.
   fake.stats.online.total = 99;
-  fake.cloudflare = { state: 'failed', why: 'busy', at: Date.now() };
   await page.locator('main .again').evaluate((b: HTMLElement) => b.click());
   await expect(page.locator('[data-k="row:online"]')).toContainText('99');
+  await expect(page.locator('main .again')).toHaveAttribute('aria-busy', 'false');
   await expect(row).toHaveAttribute('aria-expanded', 'true');
   expect(Math.abs(((await row.boundingBox())?.y ?? 0) - before)).toBeLessThanOrEqual(1);
   await done();
