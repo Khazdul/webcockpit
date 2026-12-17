@@ -108,7 +108,7 @@
 | 102 | The release review (everything unreleased since v0.31.6: the code, the whole, the public claims, the measuring method; the release measured against main; the report measured again on the final product) | Done (2026-12-10), waiting for the owner: six reviews; one boot bug for Safari before 16.4 and seven smaller things fixed and merged; the weather's page path Gecko-only (M68); version 0.32.0; M69 (334 runs on the final build) and the report and About rebuilt from it alone; the owner's iPad test good; **0.32.0 released** by tag. `docs/stages/102-release-review.md` |
 | 103 | MMapper's own client measured (the owner's question from a player; a bar on the latency page's charts, nothing on About) | Done (2026-12-11), **released in 0.32.1**: bench mode `mmclient`, M70 (32 runs, tt++ within 0.2 ms of M69), the bar second on both charts, the page's "MMapper hidden" corrected. `docs/stages/103-mmapper-client-measured.md` |
 | 104 | The character's sex from GMCP (MUME's new Char.StatusVars `sex`; the login probe removed) | Done (2026-12-12), tested by the owner (1–4 verified on the dev server); merged, not released (more sessions first) | `docs/stages/104-sex-from-gmcp.md` |
-| 105 | The admin page overhauled (nicer, clearer, every flag explained; an independent audit; five mockups) | **Building**: Worker and page built and reviewed, not merged; full e2e and staging left (ADR 0209) | `docs/stages/105-admin-overhaul.md` |
+| 105 | The admin page overhauled (nicer, clearer, every flag explained; an independent audit; five mockups) | **Done**, released 2026-12-17 as 0.34.0 (ADR 0209) | `docs/stages/105-admin-overhaul.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7419,5 +7419,7 @@ Newest first.
 - **The review (2026-12-17):** 0 must-fix, 5 should-fix, 10 minor; all fixed but M9 (accepted), see the stage file. A visible overview reads about 144,000 database rows in eight hours, before 6.1 million. Typecheck clean; unit and worker 7061 passed; `admin-page.spec` 24 of 24, now with the images' and accounts' actions pressed.
 - **Full e2e** at five workers: 2475 passed, 3 failed under load (keymanager:469, script-code-editor:312, start-sky-clock:37, all Firefox), 12 of 12 alone.
 - **Merged and on staging** (b3c05562, deploy run 49951380322, migration 0012 applied, the owner's go-ahead): `/admin` behind Access, `test:prod` 36 passed against staging. Both branches merged, their worktrees removed.
-- **Not checked:** the page with staging's real data and Cloudflare's real figures (behind the owner's login).
-- **Next:** the owner's test (guide in the stage file), above all whether Cloudflare's figures come in; then a release on the owner's word. Production is untouched at 0.33.1. 5173 needs a restart.
+- **The owner's first look on staging:** good, after a brief test; Cloudflare's real figures come in. Fixed after it: the File storage bar out of line; a test that failed 1 in 15 as its page got shorter (the page itself was right).
+- **Released as 0.34.0** (tag `v0.34.0`, deploy run 50057177872, migration 0012 applied in production) on the owner's word: `test:prod` 36 passed against mumecockpit.com, `/admin` behind Access.
+- **Not checked:** `/admin` in production with its real data (behind the owner's login). Hide and Show again were not tried by the owner.
+- **Next:** what the owner finds in use. 5173 needs a restart.

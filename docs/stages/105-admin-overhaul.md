@@ -1,6 +1,6 @@
 # Stage 105 — The admin page overhauled
 
-Status: **On staging since 2026-12-17, waiting for the owner's test** (the owner's pick 2026-12-17: 6, with 8's icon menu and board). Decisions in ADR 0209.
+Status: **Released 2026-12-17 as 0.34.0** (the owner's pick 2026-12-17: 6, with 8's icon menu and board). Decisions in ADR 0209.
 
 ## Goal
 
@@ -41,7 +41,7 @@ correct, logical and understandable.
       width done (with G); the independent review done and its points fixed
       (below); the full e2e 2475 passed, 3 failed under load (keymanager:469,
       script-code-editor:312, start-sky-clock:37, Firefox), 12 of 12 alone.
-- [ ] I. The owner's token (done: both secrets in staging and production,
+- [x] I. The owner's token (done: both secrets in staging and production,
       2026-12-17); staging (the owner's go-ahead given for the night of
       2026-12-17); the owner's test; release on the owner's word only.
 
