@@ -106,7 +106,7 @@ svg { display: block; }
 .ask-btns { display: flex; justify-content: flex-end; gap: 10px; margin-top: 22px; }
 .ask-btns .btn { min-height: 36px; padding-inline: 14px; }
 .changes { margin-top: 8px; padding-left: 20px; overflow-wrap: anywhere; }
-.toast { position: fixed; z-index: 50; left: 50%; bottom: 28px; translate: -50% 0; background: var(--ink); color: var(--bg); border-radius: 8px; padding: 9px 16px; width: max-content; max-width: calc(100vw - 32px); overflow-wrap: anywhere; }
+.toast { pointer-events: none; position: fixed; z-index: 50; left: 50%; bottom: 28px; translate: -50% 0; background: var(--ink); color: var(--bg); border-radius: 8px; padding: 9px 16px; width: max-content; max-width: calc(100vw - 32px); overflow-wrap: anywhere; }
 .toast.is-bad { background: var(--warn); color: var(--on-warn); }
 
 /* --- graphs */
@@ -196,6 +196,7 @@ button.row:focus-visible, a.row:focus-visible { outline-offset: -2px; }
 .cap .spark { text-align: right; }
 .chev, .nochev { flex: none; width: 16px; color: var(--muted); transition: rotate .14s; }
 [aria-expanded=true] > .chev { rotate: 180deg; }
+[aria-expanded=true] .nm > .t { white-space: normal; overflow-wrap: anywhere; }
 button.row:hover .chev, .bh:hover .go, .tell:hover .go { color: var(--accent); }
 .go { flex: none; width: 16px; color: var(--muted); }
 .spark { flex: none; width: 128px; pointer-events: none; }
@@ -406,7 +407,8 @@ p.none { font-size: 14px; }
   .bar > [aria-current] { color: var(--accent); font-weight: 600; }
   .bar > :focus-visible { outline-offset: -3px; }
   .bar .badge { position: absolute; top: 4px; left: calc(50% + 6px); }
-  .toast { bottom: auto; top: calc(12px + env(safe-area-inset-top)); }
+  /* Over the bar, not over the choice of places, which is what one presses next. */
+  .toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
   .pop.is-sheet { inset: 0; width: auto; display: flex; align-items: flex-end; }
   .scrim { position: absolute; inset: 0; background: var(--veil); }
   .is-sheet .pop-in { width: 100%; border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding: 18px 18px calc(16px + env(safe-area-inset-bottom)); font-size: 15px; max-height: 82vh; animation: up .15s ease-out; }
