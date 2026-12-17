@@ -7417,4 +7417,7 @@ Newest first.
 - **The page built (2026-12-17, task G):** branch `stage105-page` (worktree `../webcockpit-stage105-page`, from `stage105-worker` with `main` merged), not merged, not deployed. Typecheck clean; unit 6545, worker 506; `admin-page.spec` 20 of 20 (Firefox, Chromium, desktop and 360 px). The full e2e was not run.
 - **Documents:** spec §7.9 rewritten; the notes that `gallery` and `runes` are off in production corrected; ADR 0157 points to 0209.
 - **The review (2026-12-17):** 0 must-fix, 5 should-fix, 10 minor; all fixed but M9 (accepted), see the stage file. A visible overview reads about 144,000 database rows in eight hours, before 6.1 million. Typecheck clean; unit and worker 7061 passed; `admin-page.spec` 24 of 24, now with the images' and accounts' actions pressed.
-- **Next:** the full e2e, merge, staging with the real Cloudflare token (its queries have met only a stub), the owner's test. Nothing pushed, nothing released.
+- **Full e2e** at five workers: 2475 passed, 3 failed under load (keymanager:469, script-code-editor:312, start-sky-clock:37, all Firefox), 12 of 12 alone.
+- **Merged and on staging** (b3c05562, deploy run 49951380322, migration 0012 applied, the owner's go-ahead): `/admin` behind Access, `test:prod` 36 passed against staging. Both branches merged, their worktrees removed.
+- **Not checked:** the page with staging's real data and Cloudflare's real figures (behind the owner's login).
+- **Next:** the owner's test (guide in the stage file), above all whether Cloudflare's figures come in; then a release on the owner's word. Production is untouched at 0.33.1. 5173 needs a restart.

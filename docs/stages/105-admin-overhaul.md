@@ -1,6 +1,6 @@
 # Stage 105 — The admin page overhauled
 
-Status: **Building** (the owner's pick 2026-12-17: 6, with 8's icon menu and board). Decisions in ADR 0209.
+Status: **On staging since 2026-12-17, waiting for the owner's test** (the owner's pick 2026-12-17: 6, with 8's icon menu and board). Decisions in ADR 0209.
 
 ## Goal
 
