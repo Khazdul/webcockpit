@@ -202,6 +202,7 @@ button.row:hover .chev, .bh:hover .go, .tell:hover .go { color: var(--accent); }
 .spark { flex: none; width: 128px; pointer-events: none; }
 .spark .line { stroke-width: 1.4; }
 .spark .meter { margin: 0; }
+#at-plan .spark + .c { min-width: 40px; }
 .none { color: var(--muted); }
 p.row { margin: 0; }
 p.none { font-size: 14px; }
