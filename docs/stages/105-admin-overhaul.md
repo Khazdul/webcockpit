@@ -29,12 +29,12 @@ correct, logical and understandable.
 - [x] D. The owner's picks, recorded here and in ADR 0209.
 - [x] E. `m9.html`: the picks together, the drawing for the build (same
       link); the owner has seen it and said to go on (2026-12-17).
-- [x] F. Worker (branch `stage105-worker`, 3cc93590, not merged): hidden
+- [x] F. Worker (branch `stage105-worker`, 3cc93590, merged): hidden
       list, views, totals, follow the default, Cloudflare's figures,
       environment (ADR 0209 "As built"). Unit and worker 7053 passed. The
-      Cloudflare queries have met only a stub: check them on staging.
+      Cloudflare queries work with real tokens, staging and production.
 - [x] G. The page after m9 (branch `stage105-page`, worktree
-      `../webcockpit-stage105-page`, not merged): menu, board, rows, flags
+      `../webcockpit-stage105-page`, merged and removed): menu, board, rows, flags
       with info boxes, confirmations, words, phone (ADR 0209 "As built, the
       page"). Pictures: `img/105-*.png`.
 - [x] H. Checks: unit, worker, the page in both browsers and at phone
@@ -199,3 +199,14 @@ and whether anything takes too much room.
   the others, as "<1%" is wider than "1%": fixed. Percentages are
   rounded down (4.7 % shows as 4 %).
 - The owner's word after this: "Vi publicerar direkt", released as 0.34.0.
+- In production Cloudflare first refused the token; the owner put both
+  secrets in again and the figures come in.
+
+## Left, on purpose
+
+- While Share links is off, a visitor with a link reads "Shared logs open
+  soon" (`src/watch/model.ts`, `notyet`), words from before sharing opened.
+- The notes limit's text follows the site's limit, not an account's own.
+- Opening the overview reads about 41,000 database rows with the review's
+  large test data, mostly the 30-day graph.
+- Requests to Pages Functions are not in Cloudflare's figure here.
