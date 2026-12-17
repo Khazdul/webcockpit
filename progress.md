@@ -7421,5 +7421,5 @@ Newest first.
 - **Merged and on staging** (b3c05562, deploy run 49951380322, migration 0012 applied, the owner's go-ahead): `/admin` behind Access, `test:prod` 36 passed against staging. Both branches merged, their worktrees removed.
 - **The owner's first look on staging:** good, after a brief test; Cloudflare's real figures come in. Fixed after it: the File storage bar out of line; a test that failed 1 in 15 as its page got shorter (the page itself was right).
 - **Released as 0.34.0** (tag `v0.34.0`, deploy run 50057177872, migration 0012 applied in production) on the owner's word: `test:prod` 36 passed against mumecockpit.com, `/admin` behind Access.
-- **Not checked:** `/admin` in production with its real data (behind the owner's login). Hide and Show again were not tried by the owner.
+- **Production seen by the owner:** `/admin` shows its real data. Cloudflare first refused the token there; the owner put the production secrets in again (no new version) and the figures come in. Hide and Show again were not tried by the owner.
 - **Next:** what the owner finds in use. 5173 needs a restart.
