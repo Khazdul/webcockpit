@@ -1,371 +1,192 @@
-// The admin page's Accounts view and one account's view (stage 66, ADR
-// 0157; the owner's picks 1b and 3a): every account in a table with search,
-// a state filter, sortable columns and pages of 50; one account with its
-// storage against its limits, its own limits, the clean-up (End all
-// sessions, Suspend / Restore, Delete), its community and its log entries.
-
-export const ACCOUNTS_CSS = `.accounts th button { font: inherit; font-weight: 600; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
-.accounts th[aria-sort=ascending], .accounts th[aria-sort=descending] { color: var(--accent); }
-.accounts td, .accounts th { white-space: nowrap; }
-.accounts td:first-child { white-space: normal; overflow-wrap: anywhere; }
-.pager { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; margin-top: 10px; }
-.acct-head h2 { font-size: 1.4rem; overflow-wrap: anywhere; }
-.cols { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
-.cols > div { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-.cols > .wide { flex: 3 1 540px; }
-.cols > .narrow { flex: 2 1 320px; }
-.use { display: grid; grid-template-columns: 9em minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; font-size: .9rem; }
-.track { height: 10px; background: var(--track); border-radius: 3px; overflow: hidden; }
-.fill { height: 10px; background: var(--accent); border-radius: 3px; }
-.fill.hi { background: var(--warn); }
-.use .v { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-dl.kv { display: grid; grid-template-columns: 10em 1fr; gap: 4px 12px; margin: 0; font-size: .9rem; }
-dl.kv dt { color: var(--muted); }
-dl.kv dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.card .log td { overflow-wrap: break-word; }
-`;
+// The admin page's Accounts (stage 66, ADR 0157; a page of rows since stage
+// 105, ADR 0209): every account with a search, a state, an order and pages
+// of 50; a row unfolds to the account: what it uses of its limits, its place
+// in the community, its own limits, its log, and Suspend, Log out everywhere
+// and Delete, each asked first. #accounts/<name> opens it, on any page.
 
 export const ACCOUNTS_JS = String.raw`
-  // --- Accounts: the list ---
-
-  var ACC = { q: '', state: 'all', sort: 'seen', dir: 'desc', page: 1 };
-  /** [heading, sort key or null, cell(row) → text or node, first direction] */
-  var ACC_COLS = [
-    ['Name', 'name', function (a) {
-      var td = el('td');
-      td.append(link(a.name, accountHash(a.name)));
-      if (a.ownLimits) td.append(el('span', 'limits', 'tag'));
-      return td;
-    }, 'asc'],
-    ['State', 'state', function (a) { return a.state === 'suspended' ? el('span', 'suspended', 'tag s') : el('span', a.state, 'muted'); }, 'asc'],
-    ['Created', 'created', function (a) { return dayOf(a.created); }, 'desc'],
-    ['Last seen', 'seen', function (a) { return seen(a.lastSeen); }, 'desc'],
-    ['Items', 'items', function (a) { return fmt(a.items); }, 'desc'],
-    ['Runs', 'runs', function (a) { return fmt(a.runs); }, 'desc'],
-    ['Published', 'pubs', function (a) { return fmt(a.pubs); }, 'desc'],
-    ['Bytes', 'bytes', function (a) { return size(a.bytes); }, 'desc'],
-    ['Sessions', null, function (a) { return fmt(a.sessions); }, 'desc'],
-  ];
-
+  // --- Accounts ---
+  var ACC = { typed: '', q: '', state: 'all', sort: 'seen', dir: 'desc', page: 1 };
+  /** key → [name, first direction, what a row says of it when no column shows it] */
+  var SORTS = {
+    seen: ['Last seen', 'desc'],
+    name: ['Name', 'asc'],
+    bytes: ['Storage', 'desc'],
+    pubs: ['Published logs', 'desc'],
+    runs: ['Saved logs', 'desc', function (a) { return plural(a.runs, 'saved log'); }],
+    items: ['Synced items', 'desc', function (a) { return plural(a.items, 'synced item'); }],
+    created: ['Created', 'desc', function (a) { return ['created ', when(a.created, 'day')]; }],
+    state: ['State', 'asc'],
+  };
+  function accountPath(name) { return '/api/admin/account/' + encodeURIComponent(name); }
   function accountsPath() {
-    var p = '/api/admin/accounts?';
-    if (ACC.q) p += 'q=' + encodeURIComponent(ACC.q) + '&';
-    return p + 'state=' + ACC.state + '&sort=' + ACC.sort + '&dir=' + ACC.dir + '&page=' + ACC.page;
+    return '/api/admin/accounts?' + (ACC.q ? 'q=' + encodeURIComponent(ACC.q) + '&' : '') + 'state=' + ACC.state + '&sort=' + ACC.sort + '&dir=' + ACC.dir + '&page=' + ACC.page;
   }
 
-  function renderAccounts(root) {
-    var head = el('div', null, 'vhead');
-    head.append(el('h2', 'Accounts'));
-    var bar = el('div', null, 'bar');
-    var search = el('input');
-    search.type = 'search';
-    search.name = 'q';
-    search.maxLength = 20;
-    search.placeholder = 'part of a name';
-    search.value = ACC.q;
-    var searchLabel = el('label', 'Search ');
-    searchLabel.append(search);
-    var state = el('select');
-    state.name = 'state';
-    [['all', 'All'], ['active', 'Active'], ['suspended', 'Suspended']].forEach(function (o) {
-      var opt = el('option', o[1]);
-      opt.value = o[0];
-      state.append(opt);
-    });
-    state.value = ACC.state;
-    var stateLabel = el('label', 'State ');
-    stateLabel.append(state);
-    var totals = el('span', '', 'muted end totals');
-    bar.append(searchLabel, stateLabel, reloadButton(), totals);
-    var msg = el('p', '', 'err');
-    msg.setAttribute('role', 'alert');
-    var box = el('div', null, 'tbox');
-    var pager = el('div', null, 'pager');
-    root.append(head, bar, msg, box, pager);
-
-    var timer = null;
-    search.addEventListener('input', function () {
+  function accountsView(main) {
+    var timer = 0;
+    var search = el('input', { type: 'search', name: 'q', class: 'search', maxlength: 20, placeholder: 'Find a name', 'aria-label': 'Find a name', autocomplete: 'off', spellcheck: 'false', 'data-k': 'find', oninput: function () {
+      ACC.typed = search.value;
       clearTimeout(timer);
       timer = setTimeout(function () {
-        var q = search.value.trim();
+        var q = ACC.typed.trim();
         if (q === ACC.q) return;
         ACC.q = q;
-        ACC.page = 1;
-        load();
+        again();
       }, 300);
-    });
-    state.addEventListener('change', function () {
-      ACC.state = state.value;
+    } });
+    search.value = ACC.typed;
+    var order = el('select', { name: 'sort', class: 'pick', 'aria-label': 'Order by', 'data-k': 'sort', onchange: function () { sortBy(order.value, SORTS[order.value][1]); } }, Object.keys(SORTS).map(function (k) { return el('option', { value: k }, SORTS[k][0]); }));
+    var turn = el('button', { type: 'button', class: 'btn turn', 'data-k': 'turn', onclick: function () { sortBy(ACC.sort, ACC.dir === 'asc' ? 'desc' : 'asc'); } });
+    function tellOrder() {
+      order.value = ACC.sort;
+      turn.replaceChildren(icon(ACC.dir === 'asc' ? 'up' : 'sink', 16));
+      turn.title = ACC.dir === 'asc' ? 'Lowest first' : 'Highest first';
+      turn.setAttribute('aria-label', turn.title + '. Turn the order');
+    }
+    function sortBy(k, dir) {
+      ACC.sort = k;
+      ACC.dir = dir;
+      tellOrder();
+      again();
+    }
+    function again() {
       ACC.page = 1;
-      load();
-    });
+      setOpened('');
+      redrawPart(body);
+    }
+    tellOrder();
+    var body = part(function () { return [accountsPath()]; }, function (d) {
+      var rows = d.accounts, at = rows.some(function (a) { return a.name.toLowerCase() === opened.toLowerCase(); });
+      // The address names an account that is not on this page of the list: it stands over it.
+      if (at) opened = rows.filter(function (a) { return a.name.toLowerCase() === opened.toLowerCase(); })[0].name;
+      var all = !ACC.q && ACC.state === 'all', pages = Math.max(1, Math.ceil(d.total / d.pageSize)), from = (d.page - 1) * d.pageSize;
+      function turnTo(n) { return function () { ACC.page = n; setOpened(''); redrawPart(body); }; }
+      return [
+        opened && !at && el('section', { class: 'list' }, el('div', { class: 'panel' }, theOne(opened))),
+        list(all ? plural(d.totals.accounts, 'account') + ', ' + size(d.totals.bytes) + ' in all' : fmt(d.total) + ' of ' + plural(d.totals.accounts, 'account'),
+          [cell('Last seen', 'desk'), cell('Published', 'desk'), cell('Storage'), el('span', { class: 'nochev' })],
+          rows.length ? rows.map(accountRow) : none(all ? 'No accounts yet.' : 'No account matches.')),
+        d.total > d.pageSize && el('div', { class: 'pager' },
+          el('span', null, (rows.length ? fmt(from + 1) + '–' + fmt(from + rows.length) : '0') + ' of ' + fmt(d.total)),
+          el('button', { type: 'button', class: 'btn', 'data-k': 'prev', disabled: d.page <= 1, onclick: turnTo(d.page - 1) }, 'Previous'),
+          el('button', { type: 'button', class: 'btn', 'data-k': 'next', disabled: d.page >= pages, onclick: turnTo(d.page + 1) }, 'Next')),
+      ];
+    }, { frame: function (x) { return list('', null, x); } });
+    add(main, [head('Accounts', { tools: [search, segment('Which accounts', [['all', 'All'], ['active', 'Active'], ['suspended', 'Suspended']], ACC.state, function (s) { ACC.state = s; again(); }, 'state'), el('span', { class: 'order' }, order, turn)] }), body]);
+  }
 
-    // Only the newest read draws (review fix CR3): a slow answer to an older search is dropped.
-    var seq = 0;
-    function load() {
-      var mine = ++seq;
-      msg.textContent = '';
-      return api(accountsPath()).then(function (d) {
-        if (mine === seq) draw(d);
-      }, function (e) {
-        if (mine === seq) msg.textContent = 'Could not read the accounts: ' + e.message;
+  function accountRow(a) {
+    var sus = a.state === 'suspended', more = SORTS[ACC.sort][2];
+    var said = [sus && el('span', { class: 'warn' }, 'Suspended'), a.ownLimits && 'own limits', more && more(a)].filter(Boolean), out = [];
+    said.forEach(function (x, i) {
+      if (i) out.push(', ');
+      out.push(i || typeof x !== 'string' ? x : capital(x));
+    });
+    return fold(a.name, a.name, detail('', out, el('span', { class: 'phone' }, said.length ? ', seen ' : 'Seen ', when(a.lastSeen, 'seen'))),
+      [cell(when(a.lastSeen, 'seen'), 'mut desk'), cell(fmt(a.pubs), 'desk'), cell(size(a.bytes))], function () { return accountBody(a.name); });
+  }
+  /** One account outside the list's page, or the word that there is none. */
+  function theOne(name) {
+    return part([accountPath(name)], function (e) {
+      if (e.err && e.err.status === 404) return el('p', { class: 'row none', role: 'status' }, 'No account is named ' + quoted(name) + '.');
+      if (e.v) { opened = e.v.account.name; return accountRow(e.v.account); }
+      return e.err ? failRow('Could not read the account: ' + e.err.message + '.', [accountPath(name)]) : el('p', { class: 'row none' }, 'Loading…');
+    }, { soft: true });
+  }
+
+  /** What has an editor or a list shown under an open account. */
+  var ACC_MORE = { limits: '', log: '' };
+  function accountBody(name) {
+    var box = part([accountPath(name)], function (d) {
+      var a = d.account, lim = d.limits, c = d.community, log = Array.isArray(d.log) ? d.log : [];
+      function use(title, v, max, kind) {
+        return el('div', null, el('p', null, el('span', { class: 'mut' }, title), el('span', { class: v > max ? 'warn' : null }, useText(kind, v) + ' of ' + useText(kind, max))), meter(title, v, max));
+      }
+      var own = LIMITS.filter(function (l) { return has(lim.own, l.key); }).map(function (l) { return l.name + ' ' + limitText(l.kind, lim.own[l.key]); });
+      var editing = ACC_MORE.limits === a.name, logs = ACC_MORE.log === a.name;
+      function toggle(what) {
+        return function () {
+          ACC_MORE[what] = ACC_MORE[what] === a.name ? '' : a.name;
+          redrawPart(box);
+        };
+      }
+      function more(what, on, text) {
+        var b = linkish(on ? 'Close' : text, toggle(what), what + ':' + a.name, (on ? 'Close: ' : text + ': ') + what + ' of ' + a.name);
+        b.setAttribute('aria-expanded', String(on));
+        return b;
+      }
+      return [
+        el('div', { class: 'use' }, use('Saved logs', a.runBytes, lim.effective.runBytes, 'b'), use('Synced items', a.items, lim.effective.items, 'n'), use('Published logs', a.pubs, lim.effective.sharedRuns, 'n'), use('Own images', a.lookImages, lim.effective.lookImages, 'n')),
+        facts([
+          ['Account', a.state === 'suspended' ? el('span', { class: 'warn' }, 'Suspended') : 'Active', ', created ', when(a.created, 'day'), ', last seen ', when(a.lastSeen, 'seen'), ', ' + plural(d.sessions.count, 'login'), d.sessions.lastUsed ? [', used ', when(d.sessions.lastUsed, 'seen')] : ''],
+          ['Storage', size(a.bytes) + ': ' + plural(a.runs, 'saved log') + ' ' + size(a.runBytes) + ', ' + plural(a.pubs, 'published log') + ' ' + size(a.pubBytes) + ', synced items ' + size(a.itemBytes) + ', own images ' + size(a.lookBytes)],
+          ['Community', fmt(c.listed) + ' in the Hall of Fame, ' + plural(c.votes, 'vote') + ' given, ' + plural(c.comments, 'comment') + ', ' + plural(c.notes, 'note') + ', ' + plural(c.reportsMade, 'report') + ' made, ', c.reportsOpen ? link('#reports', '', plural(c.reportsOpen, 'open report')) : 'no open report', ' on it'],
+          ['Log', log.length ? [logWords(log[0]) + ' ', when(log[0].ts, 'ago'), '. ', more('log', logs, log.length > 1 ? 'Show ' + fmt(log.length) + ' entries' : 'Show the entry')] : 'Nothing about it.'],
+          logs && log.length > 0 && ['', el('ul', { class: 'entries' }, log.map(function (e) { return el('li', null, when(e.ts, 'full'), ' ' + logWords(e) + (e.note ? '. Note: ' + noteWords(e) : '')); }))],
+          ['Limits', own.length ? own.join(', ') + '. Otherwise the defaults. ' : 'The defaults. ', more('limits', editing, 'Change')],
+        ]),
+        editing && ownLimits(a, lim),
+        el('div', { class: 'acts' },
+          a.state === 'suspended' ? button('Restore account', function () { accountAction(a.name, 'restore'); }, '', 'act:restore:' + a.name, 'Restore account ' + a.name)
+            : button('Suspend', function () { accountAction(a.name, 'suspend'); }, '', 'act:suspend:' + a.name, 'Suspend ' + a.name),
+          d.sessions.count > 0 && button('Log out everywhere', function () { accountAction(a.name, 'end-sessions'); }, '', 'act:logout:' + a.name, 'Log out ' + a.name + ' everywhere'),
+          button('Delete account', function () { accountAction(a.name, 'delete'); }, 'is-danger quiet far', 'act:delete:' + a.name, 'Delete account ' + a.name)),
+      ];
+    });
+    return box;
+  }
+
+  /** The limits of one account: a value equal to the default follows the default (A41). */
+  function ownLimits(a, lim) {
+    var path = accountPath(a.name) + '/limits';
+    function put(own, title, body, ok, done) {
+      ask({
+        title: title, body: body, ok: ok, done: done,
+        after: function () { delete drafts[a.name]; ACC_MORE.limits = ''; redrawAll(); },
+        run: function (note) { return write('PUT', path, withNote({ limits: own }, note)); },
       });
     }
-
-    function draw(d) {
-      var list = Array.isArray(d.accounts) ? d.accounts : [];
-      totals.textContent = plural(d.totals.accounts, 'account', 'accounts') + ' · ' + size(d.totals.bytes) + ' in all';
-      var t = el('table', null, 'accounts');
-      var tr = el('tr');
-      ACC_COLS.forEach(function (c) {
-        var th = el('th');
-        th.scope = 'col';
-        if (c[1]) {
-          var on = ACC.sort === c[1];
-          th.setAttribute('aria-sort', on ? (ACC.dir === 'asc' ? 'ascending' : 'descending') : 'none');
-          var b = button(c[0] + (on ? (ACC.dir === 'asc' ? ' ▴' : ' ▾') : ''), '', function () {
-            if (ACC.sort === c[1]) ACC.dir = ACC.dir === 'asc' ? 'desc' : 'asc';
-            else {
-              ACC.sort = c[1];
-              ACC.dir = c[3];
-            }
-            ACC.page = 1;
-            load();
-          });
-          b.dataset.sort = c[1];
-          th.append(b);
-        } else th.textContent = c[0];
-        tr.append(th);
+    var e = limitEditor({ scope: a.name, now: lim.effective, base: lim.defaults, builtIn: lim.builtIn, save: function (after) {
+      var own = unlike(after, lim.defaults), body = [changeList(limitChanges(lim.effective, after))];
+      LIMITS.forEach(function (l) {
+        if (l.use && after[l.key] < a[l.use] && after[l.key] !== lim.effective[l.key]) body.push(el('p', { class: 'note' }, l.name + ': ' + a.name + ' uses ' + useText(l.kind, a[l.use]) + ', more than ' + limitText(l.kind, after[l.key]) + '. Nothing is deleted; what would grow past the limit is refused.'));
       });
-      var thead = el('thead');
-      thead.append(tr);
-      var tbody = el('tbody');
-      list.forEach(function (a) {
-        var row = el('tr');
-        ACC_COLS.forEach(function (c) {
-          var v = c[2](a);
-          if (v instanceof Node && v.tagName === 'TD') row.append(v);
-          else {
-            var td = el('td');
-            td.append(v);
-            row.append(td);
-          }
-        });
-        tbody.append(row);
-      });
-      if (!list.length) {
-        var none = el('tr');
-        var td = el('td', ACC.q || ACC.state !== 'all' ? 'No account matches.' : 'No accounts yet.', 'muted');
-        td.colSpan = ACC_COLS.length;
-        none.append(td);
-        tbody.append(none);
-      }
-      t.append(thead, tbody);
-      box.replaceChildren(t);
-
-      pager.replaceChildren();
-      var size_ = d.pageSize || 50;
-      var pages = Math.max(1, Math.ceil(d.total / size_));
-      var from = d.total ? (d.page - 1) * size_ + 1 : 0;
-      pager.append(el('span', fmt(from) + '–' + fmt(from ? from + list.length - 1 : 0) + ' of ' + fmt(d.total) + ' · page ' + fmt(d.page) + ' of ' + fmt(pages), 'muted'));
-      var prev = button('Previous', '', function () { ACC.page = d.page - 1; load(); });
-      prev.disabled = d.page <= 1;
-      var next = button('Next', '', function () { ACC.page = d.page + 1; load(); });
-      next.disabled = d.page >= pages;
-      pager.append(prev, next);
-    }
-
-    load();
+      put(isEmpty(own) ? null : own, 'Change the limits of ' + a.name + '?', body, 'Save', 'The limits of ' + a.name + ' are saved.');
+    } });
+    var out = el('div', { class: 'own' }, LIMITS.map(function (l) {
+      return el('label', null, el('span', null, l.name, has(lim.own, l.key) && el('span', { class: 'mut' }, ' (default ' + limitText(l.kind, lim.defaults[l.key]) + ')')), e.field(l));
+    }));
+    e.ready();
+    return [
+      out, el('p', { class: 'small' }, 'A value equal to the default, or an empty field, follows the default, also when it changes. ' + SIZES_HELP), e.bar,
+      !isEmpty(lim.own) && el('div', { class: 'acts' }, button('Back to the defaults', function () {
+        put(null, 'Give ' + a.name + ' the default limits?', ['It follows the defaults from now on:', changeList(limitChanges(lim.effective, lim.defaults))], 'Back to the defaults', a.name + ' has the default limits again.');
+      }, '', 'own-reset:' + a.name)),
+    ];
   }
 
-  registerView('accounts', { title: 'Accounts', group: 'look', render: renderAccounts });
-
-  // --- One account ---
-
-  function panel(title, cls) {
-    var s = el('section', null, 'card' + (cls ? ' ' + cls : ''));
-    s.append(el('h3', title));
-    return s;
-  }
-  function useBar(name, used, limit, kind) {
-    var pct = limit > 0 ? (100 * used) / limit : used > 0 ? 100 : 0;
-    var track = el('div', null, 'track');
-    track.setAttribute('role', 'meter');
-    track.setAttribute('aria-label', name);
-    track.setAttribute('aria-valuemin', '0');
-    track.setAttribute('aria-valuemax', String(limit));
-    track.setAttribute('aria-valuenow', String(used));
-    var fill = el('div', null, 'fill' + (pct >= 80 ? ' hi' : ''));
-    fill.style.width = Math.min(100, pct).toFixed(1) + '%';
-    track.append(fill);
-    var v = el('span', useText(kind, used) + ' of ' + useText(kind, limit), 'v' + (used > limit ? ' over' : ''));
-    return [el('span', name), track, v];
-  }
-
-  function renderAccount(root, name) {
-    var back = para([link('← Accounts', '#accounts')]);
-    var msg = el('p', 'Loading…', 'muted');
-    root.append(back, msg);
-    if (!name) {
-      msg.textContent = 'No account named.';
-      return;
-    }
-    api('/api/admin/account/' + encodeURIComponent(name)).then(function (d) {
-      msg.remove();
-      drawAccount(root, d);
-    }, function (e) {
-      msg.className = 'err';
-      msg.textContent = e.status === 404 ? 'No account named ' + quoted(name) + '.' : 'Could not read the account: ' + e.message;
+  /** Suspend, Restore, Log out everywhere, Delete (the name typed, any case). */
+  function accountAction(name, what) {
+    function b() { return el('b', null, name); }
+    var o = {
+      suspend: { title: 'Suspend ' + name + '?', ok: 'Suspend', done: 'Suspended ' + name + '.', text: [b(), ' can still log in, play and sync. Until you restore it, it cannot publish, edit its logs, vote, comment, write notes or report. Its votes stop counting and its comments and notes are not shown. Its published logs stay up. Nothing is deleted.'] },
+      restore: { title: 'Restore ' + name + '?', ok: 'Restore', done: 'Restored ' + name + '.', text: [b(), ' can publish, vote, comment, write notes and report again. Its votes, comments and notes show again.'] },
+      'end-sessions': { title: 'Log out ' + name + ' everywhere?', ok: 'Log out', done: 'Logged out ' + name + ' everywhere.', text: [b(), ' is logged out on every device, for a lost device or a shared password. Nothing on the server changes. Changes on a device that are not synced wait there until the next login.'] },
+      delete: { title: 'Delete the account ' + name + '?', ok: 'Delete account', done: 'Deleted the account ' + name + '.', text: ['Everything ', b(), ' has on the server is deleted: settings, scripts, saved logs, images, published logs (their links say removed), votes, comments and notes. Its devices remove their copy at the next contact. The name can never be used again. This cannot be undone.'] },
+    }[what];
+    var gone = what === 'delete';
+    ask({
+      title: o.title, body: [el('p', null, o.text)], ok: o.ok, done: o.done, danger: gone,
+      typed: gone ? name : null, typedLabel: 'Type ' + name + ' to confirm', fold: true,
+      after: gone ? leaveRow : null,
+      run: function (note, typed) {
+        var body = { action: what };
+        if (typed !== undefined) body.confirm = typed;
+        return write('POST', accountPath(name), withNote(body, note));
+      },
     });
   }
 
-  function drawAccount(root, d) {
-    var a = d.account;
-    var lim = d.limits;
-    var head = el('div', null, 'vhead acct-head');
-    head.append(el('h2', a.name));
-    head.append(el('span', a.state + ' · created ' + dayOf(a.created) + ' · last seen ' + seen(a.lastSeen), 'muted'));
-    if (a.state === 'suspended') head.append(el('span', 'suspended', 'tag s'));
-    if (!isEmpty(lim.own)) head.append(el('span', 'limits of its own', 'tag'));
-    var cols = el('div', null, 'cols');
-    var wide = el('div', null, 'wide');
-    var narrow = el('div', null, 'narrow');
-    cols.append(wide, narrow);
-    root.append(head, cols);
-
-    // Storage against its limits.
-    var useCard = panel('Storage against its limits');
-    var use = el('div', null, 'use');
-    [
-      ['Small items', a.items, lim.effective.items, 'n'],
-      ['Item bytes', a.itemBytes, lim.effective.itemBytes, 'b'],
-      ['Runs', a.runBytes, lim.effective.runBytes, 'b'],
-      ['Published runs', a.pubs, lim.effective.sharedRuns, 'n'],
-    ].forEach(function (r) { useBar(r[0], r[1], r[2], r[3]).forEach(function (n) { use.append(n); }); });
-    useCard.append(use);
-    wide.append(useCard, limitsCard(a, lim));
-
-    // Clean up (the owner's pick 3a).
-    var clean = panel('Clean up');
-    var after = function () { rerender(); };
-    var acts = el('div', null, 'acts');
-    acts.append(
-      button('End all sessions', '', function () { accountAction(a.name, 'end-sessions', after); }),
-      a.state === 'suspended'
-        ? button('Restore…', '', function () { accountAction(a.name, 'restore', after); })
-        : button('Suspend…', '', function () { accountAction(a.name, 'suspend', after); }),
-      button('Delete account…', 'danger', function () { accountAction(a.name, 'delete', function () { navigate('#accounts'); }); }),
-    );
-    clean.append(acts, el('p', 'Each asks first. Delete wants the name typed and removes everything the account owns (D1 and R2); its name stays reserved.', 'muted small'));
-
-    // In the community.
-    var com = panel('In the community');
-    var kv = el('dl', null, 'kv');
-    var c = d.community;
-    [
-      ['Published runs', fmt(a.pubs) + ' (' + fmt(c.listed) + ' in the Hall of Fame) · ' + size(a.pubBytes)],
-      ['Votes cast', fmt(c.votes)],
-      ['Comments', fmt(c.comments)],
-      ['Notes', fmt(c.notes)],
-      ['Reports made', fmt(c.reportsMade)],
-      ['Open reports on it', fmt(c.reportsOpen)],
-      ['Sessions', fmt(d.sessions.count) + (d.sessions.lastUsed ? ' · last used ' + ago(d.sessions.lastUsed) : '')],
-    ].forEach(function (p) { kv.append(el('dt', p[0]), el('dd', p[1])); });
-    com.append(kv);
-
-    // Its log entries.
-    var logCard = panel('Log');
-    var entries = Array.isArray(d.log) ? d.log : [];
-    if (entries.length) logCard.append(logTable(entries, { compact: true }));
-    else logCard.append(el('p', 'Nothing in the log about it.', 'muted small'));
-    narrow.append(clean, com, logCard);
-  }
-
-  /** The Limits card: the default, this account's own value (an input) and its use per limit. */
-  function limitsCard(a, lim) {
-    var s = panel('Limits');
-    var t = el('table', null, 'limits');
-    var help = el('p', 'Empty: the default holds and follows it. Sizes in MB (1 MB = 1,048,576 bytes, as everywhere on this page); B, KB and GB work too. A limit under what the account uses removes nothing; writes that would grow past it are refused.', 'muted small limits-help');
-    var hr = el('tr');
-    ['Limit', 'Default', 'This account', 'In use'].forEach(function (h) { hr.append(el('th', h)); });
-    var thead = el('thead');
-    thead.append(hr);
-    var tbody = el('tbody');
-    var inputs = {};
-    LIMITS.forEach(function (def) {
-      var tr = el('tr');
-      var input = limitInput(def, lim.own[def[0]], lim.defaults[def[0]]);
-      inputs[def[0]] = input;
-      var td = el('td');
-      td.append(input);
-      tr.append(el('td', def[1]), el('td', limitText(def[2], lim.defaults[def[0]])), td, el('td', def[3] ? useText(def[2], a[def[3]]) : ''));
-      tbody.append(tr);
-    });
-    t.append(thead, tbody);
-    var msg = el('p', '', 'err');
-    msg.setAttribute('role', 'alert');
-    var save = button('Save limits', 'primary', function () {
-      msg.textContent = '';
-      var r = readLimits(inputs, lim.builtIn);
-      if (r.errors.length) {
-        msg.textContent = r.errors.join(' ');
-        return;
-      }
-      // Values equal to the default are not the account's own: they follow it.
-      var own = {};
-      var eff = {};
-      LIMITS.forEach(function (def) {
-        var f = def[0];
-        if (f in r.values && r.values[f] !== lim.defaults[f]) own[f] = r.values[f];
-        eff[f] = f in own ? own[f] : lim.defaults[f];
-      });
-      var lines = limitChanges(lim.effective, eff);
-      if (!lines.length && JSON.stringify(own) === JSON.stringify(ownOrdered(lim.own))) {
-        msg.textContent = 'Nothing to save: the limits are as they are.';
-        return;
-      }
-      var warnings = [];
-      LIMITS.forEach(function (def) {
-        if (def[3] && eff[def[0]] < a[def[3]]) warnings.push(def[1] + ' ' + limitText(def[2], eff[def[0]]) + ' is under what ' + a.name + ' uses (' + useText(def[2], a[def[3]]) + '). Nothing is removed; writes that would grow past it are refused.');
-      });
-      var body = [para(['The limits of ', el('b', a.name), ' change:']), lines.length ? changeList(lines) : el('p', 'Its own values are set equal to the defaults; they follow the defaults from now on.')];
-      warnings.forEach(function (w) { body.push(el('p', w, 'warn')); });
-      confirmModal({
-        title: 'Save the limits of ' + a.name + '?',
-        body: body,
-        ok: 'Save limits',
-        done: 'Limits saved: ' + a.name,
-        after: rerender,
-        run: function (note) {
-          return write('PUT', '/api/admin/account/' + encodeURIComponent(a.name) + '/limits', withNote({ limits: isEmpty(own) ? null : own }, note));
-        },
-      });
-    });
-    var reset = button('Reset to defaults', '', function () {
-      confirmModal({
-        title: 'Reset the limits of ' + a.name + '?',
-        body: [para([el('b', a.name), ' gets the defaults for every limit and follows them from now on.']), changeList(limitChanges(lim.effective, lim.defaults))],
-        ok: 'Reset to defaults',
-        done: 'Limits back to the defaults: ' + a.name,
-        after: rerender,
-        run: function (note) {
-          return write('PUT', '/api/admin/account/' + encodeURIComponent(a.name) + '/limits', withNote({ limits: null }, note));
-        },
-      });
-    });
-    reset.disabled = isEmpty(lim.own);
-    var acts = el('div', null, 'acts');
-    acts.append(save, reset);
-    var box = el('div', null, 'tbox');
-    box.append(t);
-    s.append(box, help, msg, acts);
-    return s;
-  }
-  function ownOrdered(own) {
-    var o = {};
-    LIMITS.forEach(function (def) { if (own && def[0] in own) o[def[0]] = own[def[0]]; });
-    return o;
-  }
-
-  registerView('account', { title: 'Account', group: null, nav: 'accounts', render: renderAccount });
+  registerView('accounts', { title: 'Accounts', render: accountsView });
 `;

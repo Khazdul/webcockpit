@@ -1,201 +1,131 @@
-// The admin page's Log view (stage 66, ADR 0157 "The audit log cannot be
-// changed afterwards"): every admin action newest first, 100 a page and
-// older pages on asking, a kind filter and a search by target, and the
-// chain's state over the whole log in the header. Entries from before stage
-// 66 carry no seal and are marked "not sealed".
-
-export const LOG_CSS = `.seal { display: inline-flex; align-items: center; gap: 6px; font-size: .88rem; border: 1px solid; border-radius: 5px; padding: 3px 10px; overflow-wrap: anywhere; }
-.seal.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 50%, transparent); background: color-mix(in srgb, var(--ok) 10%, transparent); }
-.seal.bad { color: var(--bad); border-color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, transparent); font-weight: 600; }
-.audit td, .audit th { text-align: left; vertical-align: top; }
-.audit td { overflow-wrap: anywhere; }
-.audit td.ts, .audit td.act { white-space: nowrap; overflow-wrap: normal; }
-.audit tr.old td { color: var(--muted); }
-.k { font-size: .72rem; font-weight: 700; border-radius: 3px; padding: 1px 6px; text-transform: uppercase; letter-spacing: .04em; background: color-mix(in srgb, var(--fg) 10%, transparent); white-space: nowrap; }
-.k.acc { background: color-mix(in srgb, var(--warn) 20%, transparent); }
-.k.mod { background: color-mix(in srgb, var(--accent) 18%, transparent); }
-.k.fl { background: color-mix(in srgb, var(--ok) 18%, transparent); }
-.k.lim { background: color-mix(in srgb, #8a5bb3 22%, transparent); }
-`;
+// The admin page's Log (stage 66, ADR 0157 "The audit log cannot be changed
+// afterwards"; stage 105, ADR 0209): every action as a sentence (A26),
+// newest first, 100 a page and older ones on asking, a filter by kind and a
+// search by name or id, and whether an entry has been altered. A row
+// unfolds to its note, what it was done to, and who did it.
 
 export const LOG_JS = String.raw`
-  // --- Log: the audit log ---
+  // --- Log ---
+  var LOG = { kind: '', typed: '', q: '', more: [] };
+  var LOG_KINDS = [['', 'All'], ['moderation', 'Moderation'], ['accounts', 'Accounts'], ['limits', 'Limits'], ['flags', 'Features']];
+  var ITEM_DONE = { hide: 'Hid', restore: 'Showed again', dismiss: 'Dismissed the reports on', delete: 'Deleted' };
+  var ACCOUNT_DONE = { suspend: 'Suspended ', restore: 'Restored ', delete: 'Deleted the account ', limits: 'Changed the limits of ', 'end-sessions': 'Logged out everywhere: ' };
 
-  var LOG = { kind: '', q: '' };
-  var LOG_KINDS = [['', 'All'], ['moderation', 'Moderation'], ['accounts', 'Accounts'], ['limits', 'Limits'], ['flags', 'Flags']];
-
-  /** An action's kind as the Log shows it: [name, class]. */
-  function logKind(action) {
-    var a = String(action);
-    var p = a.split('.')[0];
-    if (p === 'pub' || p === 'comment' || p === 'note') return ['Moderation', 'mod'];
-    if (a === 'account.limits' || p === 'limits') return ['Limits', 'lim'];
-    if (p === 'account') return ['Account', 'acc'];
-    if (p === 'flag') return ['Flag', 'fl'];
-    return [p, ''];
-  }
-  /** The target cell: an account's name links to its page; a run, comment or note is named. */
-  function logTarget(e) {
-    var p = String(e.action).split('.')[0];
-    var td = el('td');
-    if (p === 'account') td.append(link(e.target, accountHash(e.target)));
-    else td.textContent = (p === 'pub' ? 'run ' : p === 'comment' ? 'comment ' : p === 'note' ? 'note ' : '') + e.target;
-    return td;
-  }
-  /** Rows of the log; o.compact leaves out Kind and By (one account's card). */
-  function logRows(tbody, entries, o) {
-    entries.forEach(function (e) {
-      var tr = el('tr', null, e.sealed === false ? 'old' : '');
-      tr.dataset.id = String(e.id);
-      var k = logKind(e.action);
-      tr.append(el('td', utc(e.ts), 'ts'));
-      if (!o.compact) {
-        var kc = el('td');
-        kc.append(el('span', k[0], 'k' + (k[1] ? ' ' + k[1] : '')));
-        tr.append(kc);
-      }
-      tr.append(el('td', e.action, 'act'), logTarget(e));
-      var note = el('td', e.note);
-      if (e.sealed === false) note.append(el('span', 'not sealed', 'tag old'));
-      tr.append(note);
-      if (!o.compact) tr.append(el('td', e.by || '—', 'muted'));
-      tbody.append(tr);
-    });
-  }
-  function logTable(entries, o) {
-    var t = el('table', null, 'audit' + (o.compact ? ' log' : ''));
-    var hr = el('tr');
-    (o.compact ? ['When (UTC)', 'Action', 'Target', 'Note'] : ['When (UTC)', 'Kind', 'Action', 'Target', 'Note', 'By']).forEach(function (h) { hr.append(el('th', h)); });
-    var thead = el('thead');
-    thead.append(hr);
-    var tbody = el('tbody');
-    logRows(tbody, entries, o);
-    t.append(thead, tbody);
-    return t;
-  }
-  /**
-   * The chain's state: intact (green), broken (red, with every entry that
-   * does not match, as many as the Worker lists, and their count), or
-   * unkeyed (red: the Worker has no secret key, so the seals prove only order).
-   */
-  function chainBadge(c) {
-    var b = el('span', null, 'seal ' + (c.state === 'intact' ? 'ok' : 'bad'));
-    b.setAttribute('role', 'status');
-    var sealedText = plural(c.sealed, 'sealed entry', 'sealed entries');
-    var parts;
-    if (c.state === 'intact') parts = ['Sealed and intact · ' + sealedText];
-    else if (c.state === 'unkeyed') parts = ['Not keyed: the Worker has no AUTH_PEPPER, so anyone could have made these seals · ' + sealedText];
-    else {
-      var ids = Array.isArray(c.broken) && c.broken.length ? c.broken : c.brokenAt === null || c.brokenAt === undefined ? [] : [c.brokenAt];
-      var n = typeof c.brokenCount === 'number' ? c.brokenCount : ids.length;
-      var list = ids.map(function (id) { return '#' + id; }).join(', ');
-      parts = ['Broken: ' + plural(n, 'entry does', 'entries do') + ' not match' + (list ? ' (' + list + (n > ids.length ? ', …' : '') + ')' : '') + ' · ' + sealedText];
+  function actionOf(e) { var a = String(e.action), i = a.indexOf('.'); return i < 0 ? [a, ''] : [a.slice(0, i), a.slice(i + 1)]; }
+  /** An entry as a sentence; one this page does not know, as it is written. */
+  function logWords(e) {
+    var a = actionOf(e), p = a[0], w = a[1], t = String(e.target);
+    if (p === 'flag') return w === 'on' || w === 'off' ? 'Turned ' + w + ' ' + flagName(t) : w === 'default' ? flagName(t) + ' follows the default again' : e.action + ' ' + t;
+    if ((p === 'pub' || p === 'comment' || p === 'note') && has(ITEM_DONE, w)) return ITEM_DONE[w] + ' the ' + (p === 'pub' ? 'log' : p) + ' ' + t;
+    if (p === 'account' && has(ACCOUNT_DONE, w)) return ACCOUNT_DONE[w] + t;
+    if (p === 'limits') return 'Changed the default limits';
+    if (p === 'look') {
+      var n = capital(t), m = /^(un)?block-(image|owner)$/.exec(w);
+      if (w === 'remove') return 'Removed ' + n + ' from the directory';
+      if (m) return (m[1] ? 'Unblocked ' : 'Blocked ') + (m[2] === 'image' ? 'the picture of ' : 'every picture of the player behind ') + n;
     }
-    if (c.unsealed) parts.push(fmt(c.unsealed) + ' not sealed (before stage 66)');
-    b.append(parts.join(' · '));
-    if (c.head) {
-      b.append(' · newest seal ');
-      b.append(el('code', c.head));
-    }
-    return b;
+    return e.action + ' ' + t;
+  }
+  /** The note; a change of limits with the limits' names instead of their keys. */
+  function noteWords(e) {
+    var t = String(e.note || '');
+    if (e.action !== 'account.limits' && e.action !== 'limits.default') return t;
+    var cut = t.indexOf(' — '), changes = cut < 0 ? t : t.slice(0, cut);
+    LIMITS.forEach(function (l) { changes = changes.replace(new RegExp('(^|, )' + l.key + ' ', 'g'), function (all, before) { return before + l.name + ' '; }); });
+    return changes + (cut < 0 ? '' : t.slice(cut));
+  }
+  function logKind(e) {
+    var p = actionOf(e)[0];
+    return e.action === 'account.limits' || p === 'limits' ? 'Limits' : p === 'account' ? 'Accounts' : p === 'flag' ? 'Features' : p === 'pub' || p === 'comment' || p === 'note' || p === 'look' ? 'Moderation' : '';
   }
 
   function logPath(before) {
-    var p = '/api/admin/log';
     var q = [];
-    if (before !== null && before !== undefined) q.push('before=' + encodeURIComponent(before));
+    if (before) q.push('before=' + encodeURIComponent(before));
     if (LOG.kind) q.push('kind=' + encodeURIComponent(LOG.kind));
     if (LOG.q) q.push('q=' + encodeURIComponent(LOG.q));
-    return p + (q.length ? '?' + q.join('&') : '');
+    return '/api/admin/log' + (q.length ? '?' + q.join('&') : '');
   }
 
-  function renderLogView(root) {
-    var head = el('div', null, 'vhead');
-    head.append(el('h2', 'Audit log'));
-    var badge = el('span');
-    head.append(badge, el('span', 'Nothing here can be changed or removed; a change made outside the page shows as broken.', 'muted small'));
-    var bar = el('div', null, 'bar');
-    var kind = el('select');
-    kind.name = 'kind';
-    LOG_KINDS.forEach(function (k) {
-      var o = el('option', k[1]);
-      o.value = k[0];
-      kind.append(o);
-    });
-    kind.value = LOG.kind;
-    var kindLabel = el('label', 'Kind ');
-    kindLabel.append(kind);
-    var search = el('input');
-    search.type = 'search';
-    search.name = 'q';
-    search.maxLength = 64;
-    search.placeholder = 'name or id';
-    search.value = LOG.q;
-    var searchLabel = el('label', 'Target ');
-    searchLabel.append(search);
-    bar.append(kindLabel, searchLabel, reloadButton());
-    var msg = el('p', '', 'err');
-    msg.setAttribute('role', 'alert');
-    var box = el('div', null, 'tbox');
-    var t = logTable([], {});
-    var tbody = t.querySelector('tbody');
-    box.append(t);
-    var foot = el('div', null, 'pager');
-    var shown = el('span', '', 'muted');
-    var older = button('Older', '', function () { load(next); });
-    older.hidden = true;
-    foot.append(shown, older);
-    root.append(head, bar, msg, box, foot);
+  function logRow(e) {
+    var note = noteWords(e);
+    return fold(String(e.id), [el('span', { class: 'desk at' }, when(e.ts, 'full')), el('span', { class: 't' }, logWords(e))],
+      detail('', el('span', { class: 'phone' }, when(e.ts, 'full'), note ? '. ' : ''), note && 'Note: ' + note),
+      cell(logKind(e), 'mut desk'), function () {
+        var a = actionOf(e);
+        return facts([
+          note && ['Note', note],
+          ['Done to', a[0] === 'account' && a[1] !== 'delete' ? accountLink(e.target) : a[0] === 'pub' && a[1] !== 'delete' ? watchLink(e.target, 'log ' + e.target) : e.target],
+          ['When', utcText(e.ts)],
+          ['In the log', e.action + ', entry ' + e.id + (e.by ? ', by ' + e.by : '')],
+          e.sealed === false && ['Seal', 'None: the entry is older than the seal (November 2026).'],
+        ]);
+      });
+  }
 
-    var next = null;
-    var count = 0;
-    var timer = null;
-    kind.addEventListener('change', function () { LOG.kind = kind.value; load(null); });
-    search.addEventListener('input', function () {
+  /** Whether the log is whole (A18, A23): a mark when none is altered, else a note that cannot be missed. */
+  function sealWords(c) {
+    if (!c) return null;
+    if (c.state === 'intact') return el('span', { class: 'ok' }, icon('check', 16), 'None altered');
+    return el('span', { class: 'warn' }, c.state === 'unkeyed' ? 'Not checked' : 'Altered');
+  }
+  function sealNote(c) {
+    if (!c || c.state === 'intact') return null;
+    if (c.state === 'unkeyed') return el('p', { class: 'note is-bad', role: 'alert' }, 'The log cannot be checked: a server secret is missing (AUTH_PEPPER).');
+    var ids = Array.isArray(c.broken) && c.broken.length ? c.broken : c.brokenAt ? [c.brokenAt] : [], n = typeof c.brokenCount === 'number' ? c.brokenCount : ids.length;
+    return el('p', { class: 'note is-bad', role: 'alert' }, plural(n, 'entry has', 'entries have') + ' been altered or removed outside this page' + (ids.length ? ': ' + ids.map(function (i) { return 'entry ' + i; }).join(', ') + (n > ids.length ? ' and more' : '') : '') + '.');
+  }
+  function sealInfo() {
+    return info('seal', 'How the log is checked', function () {
+      var e = entry(logPath()), c = e.v && e.v.chain;
+      function row(k, v) { return el('div', { class: 'fi-row' }, el('dt', null, k), el('dd', null, v)); }
+      return el('div', { class: 'fi' }, el('h3', null, 'How the log is checked'), el('dl', null,
+        row('Seal', 'Each entry carries a seal made from itself and the entry before it. An entry altered or taken out of the middle shows. One taken off the end does not.'),
+        row('Not listed', 'What is changed straight in the database, past this page.'),
+        c && row('Sealed', plural(c.sealed, 'entry', 'entries')),
+        c && c.unsealed > 0 && row('Not sealed', fmt(c.unsealed) + ', older than the seal (November 2026)'),
+        c && c.head && row('Newest seal', c.head)));
+    });
+  }
+
+  function logView(main) {
+    var timer = 0;
+    LOG.more = [];
+    var search = el('input', { type: 'search', name: 'q', class: 'search', maxlength: 64, placeholder: 'Name or id', 'aria-label': 'Find by name or id', autocomplete: 'off', spellcheck: 'false', 'data-k': 'find', oninput: function () {
+      LOG.typed = search.value;
       clearTimeout(timer);
       timer = setTimeout(function () {
-        var q = search.value.trim();
+        var q = LOG.typed.trim();
         if (q === LOG.q) return;
         LOG.q = q;
-        load(null);
+        again();
       }, 300);
-    });
-
-    // Only the newest read draws (review fix CR3): a slow answer to an older filter is dropped.
-    var seq = 0;
-    function load(before) {
-      var mine = ++seq;
-      msg.textContent = '';
-      older.disabled = true;
-      return api(logPath(before)).then(function (d) {
-        if (mine !== seq) return;
-        var entries = Array.isArray(d.entries) ? d.entries : [];
-        if (before === null) {
-          tbody.replaceChildren();
-          count = 0;
-        }
-        logRows(tbody, entries, {});
-        count += entries.length;
-        if (!count) {
-          var tr = el('tr');
-          var td = el('td', LOG.kind || LOG.q ? 'No entry matches.' : 'Nothing in the log yet.', 'muted');
-          td.colSpan = 6;
-          tr.append(td);
-          tbody.append(tr);
-        }
-        if (d.chain) badge.replaceWith((badge = chainBadge(d.chain)));
-        next = d.next;
-        shown.textContent = (count ? '1–' + fmt(count) : '0') + ' of ' + fmt(d.total);
-        older.hidden = next === null || next === undefined;
-        older.disabled = false;
-      }, function (e) {
-        if (mine !== seq) return;
-        msg.textContent = 'Could not read the log: ' + e.message;
-        older.disabled = false;
-      });
+    } });
+    search.value = LOG.typed;
+    var kind = el('select', { name: 'kind', class: 'pick', 'aria-label': 'Which entries', 'data-k': 'kind', onchange: function () { LOG.kind = kind.value; again(); } }, LOG_KINDS.map(function (k) { return el('option', { value: k[0] }, k[1]); }));
+    kind.value = LOG.kind;
+    function again() {
+      LOG.more = [];
+      setOpened('');
+      redrawPart(body);
     }
-    load(null);
+    var body = part(function () { return [logPath()].concat(LOG.more); }, function () {
+      var pages = Array.prototype.slice.call(arguments), first = pages[0], end = pages[pages.length - 1], seen = Object.create(null), all = [];
+      // A new entry moves the pages: none is shown twice.
+      pages.forEach(function (p) { p.entries.forEach(function (e) { if (!seen[e.id]) { seen[e.id] = true; all.push(e); } }); });
+      return [
+        sealNote(first.chain),
+        list('', null, all.length ? all.map(logRow) : none(LOG.kind || LOG.q ? 'No entry matches.' : 'Nothing in the log yet.'), 'logs'),
+        all.length > 0 && el('div', { class: 'pager' }, el('span', null, '1–' + fmt(all.length) + ' of ' + fmt(first.total)),
+          end.next ? button('Show older', function () { LOG.more.push(logPath(end.next)); redrawPart(body); }, '', 'older') : null),
+      ];
+    }, { frame: function (x) { return list('', null, x); } });
+    add(main, [
+      head('Log', { tools: [search, kind] }),
+      el('p', { class: 'lead' }, 'Everything done on this page is listed here. Entries cannot be edited; the check mark means none has been altered. ',
+        part(function () { return [logPath()]; }, function (e) { return e.v ? sealWords(e.v.chain) : null; }, { soft: true }), sealInfo()),
+      body,
+    ]);
   }
-
-  registerView('log', { title: 'Log', group: 'look', render: renderLogView });
+  registerView('log', { title: 'Log', render: logView });
 `;
