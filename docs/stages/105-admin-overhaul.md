@@ -28,7 +28,7 @@ correct, logical and understandable.
       <https://claude.ai/artifact/Hi7SJN4FGD5Eoty9U7tTRy>.
 - [x] D. The owner's picks, recorded here and in ADR 0209.
 - [x] E. `m9.html`: the picks together, the drawing for the build (same
-      link); the owner's yes is awaited before G.
+      link); the owner has seen it and said to go on (2026-12-17).
 - [x] F. Worker (branch `stage105-worker`, 3cc93590, not merged): hidden
       list, views, totals, follow the default, Cloudflare's figures,
       environment (ADR 0209 "As built"). Unit and worker 7053 passed. The
@@ -37,10 +37,13 @@ correct, logical and understandable.
       `../webcockpit-stage105-page`, not merged): menu, board, rows, flags
       with info boxes, confirmations, words, phone (ADR 0209 "As built, the
       page"). Pictures: `img/105-*.png`.
-- [ ] H. Checks: unit, worker, the page in both browsers and at phone
+- [x] H. Checks: unit, worker, the page in both browsers and at phone
       width done (with G); the independent review done and its points fixed
-      (below); left: the full e2e.
-- [ ] I. The owner's token; staging; the owner's test; release on the owner's word.
+      (below); the full e2e 2475 passed, 3 failed under load (keymanager:469,
+      script-code-editor:312, start-sky-clock:37, Firefox), 12 of 12 alone.
+- [ ] I. The owner's token (done: both secrets in staging and production,
+      2026-12-17); staging (the owner's go-ahead given for the night of
+      2026-12-17); the owner's test; release on the owner's word only.
 
 ## Mockup directions
 
