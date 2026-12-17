@@ -196,5 +196,6 @@ and whether anything takes too much room.
 - Cloudflare's figures come in with the real token (a picture from the
   phone): requests 1,151, writes 1,422, reads 234,620, files 8.4 MB.
 - Seen in that picture: the File storage bar stands a little to the left of
-  the others, as "<1%" is wider than "1%". To be fixed. Percentages are
+  the others, as "<1%" is wider than "1%": fixed. Percentages are
   rounded down (4.7 % shows as 4 %).
+- The owner's word after this: "Vi publicerar direkt", released as 0.34.0.
