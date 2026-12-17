@@ -96,7 +96,6 @@ import {
   type CommunityView,
   DEFAULT_SORT,
   type HeadSort,
-  NOTE_LIMIT_TEXT,
   SEARCH_TOO_LONG,
   SORT_HEADS,
   VIEW_KEY,
@@ -109,6 +108,7 @@ import {
   noteFailText,
   noteField,
   noteHint,
+  noteLimitText,
   noteReportFailText,
   notesToday,
   noteToSend,
@@ -1198,7 +1198,7 @@ function RunesBox(p: RunesProps): VNode {
             p.fieldRef.current = el;
           }}
           disabled={full || busy}
-          placeholder={full ? NOTE_LIMIT_TEXT : 'Write a message…'}
+          placeholder={full ? noteLimitText(left <= 0 ? p.perDay : null) : 'Write a message…'}
           error={error}
           hint={focused || text ? <span class="wc-cy-count">{noteHint(n, NOTE_MAX, left)}</span> : undefined}
           enterSubmits
