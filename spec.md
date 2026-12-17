@@ -1502,8 +1502,9 @@ ADR 0148, "The admin page".
 - **Log:** every action on the page, written in the same transaction as
   the change, as a sentence; whether an entry has been altered.
 - Every action that others notice asks first and says what follows. A read
-  that fails takes only its own box. The reports and the open overview are
-  read again each minute while the page is visible.
+  that fails takes only its own box. The reports' queue is read again each
+  minute and the rest of the open overview every 5 minutes, while the page
+  is visible and somebody has touched it in the last 30 minutes.
 - Graphs are drawn by the page itself (SVG). This page is a tool, not part
   of the TUI.
 

@@ -108,7 +108,7 @@
 | 102 | The release review (everything unreleased since v0.31.6: the code, the whole, the public claims, the measuring method; the release measured against main; the report measured again on the final product) | Done (2026-12-10), waiting for the owner: six reviews; one boot bug for Safari before 16.4 and seven smaller things fixed and merged; the weather's page path Gecko-only (M68); version 0.32.0; M69 (334 runs on the final build) and the report and About rebuilt from it alone; the owner's iPad test good; **0.32.0 released** by tag. `docs/stages/102-release-review.md` |
 | 103 | MMapper's own client measured (the owner's question from a player; a bar on the latency page's charts, nothing on About) | Done (2026-12-11), **released in 0.32.1**: bench mode `mmclient`, M70 (32 runs, tt++ within 0.2 ms of M69), the bar second on both charts, the page's "MMapper hidden" corrected. `docs/stages/103-mmapper-client-measured.md` |
 | 104 | The character's sex from GMCP (MUME's new Char.StatusVars `sex`; the login probe removed) | Done (2026-12-12), tested by the owner (1–4 verified on the dev server); merged, not released (more sessions first) | `docs/stages/104-sex-from-gmcp.md` |
-| 105 | The admin page overhauled (nicer, clearer, every flag explained; an independent audit; five mockups) | **Building**: Worker and page built, not merged; review and staging left (ADR 0209) | `docs/stages/105-admin-overhaul.md` |
+| 105 | The admin page overhauled (nicer, clearer, every flag explained; an independent audit; five mockups) | **Building**: Worker and page built and reviewed, not merged; full e2e and staging left (ADR 0209) | `docs/stages/105-admin-overhaul.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7416,4 +7416,5 @@ Newest first.
 - **Done since:** the final drawing `m9.html` (same link); the Worker part on branch `stage105-worker` (18e288cb..3cc93590, worktree `../webcockpit-stage105-worker`), not merged: typecheck clean, unit and worker 7053 passed.
 - **The page built (2026-12-17, task G):** branch `stage105-page` (worktree `../webcockpit-stage105-page`, from `stage105-worker` with `main` merged), not merged, not deployed. Typecheck clean; unit 6545, worker 506; `admin-page.spec` 20 of 20 (Firefox, Chromium, desktop and 360 px). The full e2e was not run.
 - **Documents:** spec §7.9 rewritten; the notes that `gallery` and `runes` are off in production corrected; ADR 0157 points to 0209.
-- **Next:** an independent review of the texts against the code, the full e2e, merge, staging with the real Cloudflare token (its queries have met only a stub), the owner's test. Nothing pushed, nothing released.
+- **The review (2026-12-17):** 0 must-fix, 5 should-fix, 10 minor; all fixed but M9 (accepted), see the stage file. A visible overview reads about 144,000 database rows in eight hours, before 6.1 million. Typecheck clean; unit and worker 7061 passed; `admin-page.spec` 24 of 24, now with the images' and accounts' actions pressed.
+- **Next:** the full e2e, merge, staging with the real Cloudflare token (its queries have met only a stub), the owner's test. Nothing pushed, nothing released.

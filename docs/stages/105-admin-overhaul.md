@@ -38,7 +38,8 @@ correct, logical and understandable.
       with info boxes, confirmations, words, phone (ADR 0209 "As built, the
       page"). Pictures: `img/105-*.png`.
 - [ ] H. Checks: unit, worker, the page in both browsers and at phone
-      width done (with G); left: the full e2e and an independent review of texts against the code again.
+      width done (with G); the independent review done and its points fixed
+      (below); left: the full e2e.
 - [ ] I. The owner's token; staging; the owner's test; release on the owner's word.
 
 ## Mockup directions
@@ -118,8 +119,33 @@ Decided by the owner (2026-12-17, "kör enligt rekommendationer"):
 - **24 h** goes for the daily graphs; the online graph keeps it.
 
 Found beside the page: the text a visitor meets while `share` is off says
-"Shared logs open soon", wrong for a temporary stop; the notes limit's
-text is fixed at five.
+"Shared logs open soon", wrong for a temporary stop. (The notes limit's
+text, fixed at five, follows the limit since the review.)
+
+## Review (2026-12-17)
+
+An independent review of `stage105-page` found 0 must-fix, 5 should-fix and
+10 minor points. Each was checked in the code, and all were right.
+
+- **S1–S5, fixed:** each of Cloudflare's datasets fails alone (S1); a
+  switch does not jump back (S2); an overview visible for eight hours reads
+  about 144,000 database rows instead of 6.1 million, 2.9 % of a free day
+  (S3); things are counted everywhere, "8 reports on 3 things" in Numbers
+  (S4); "Logs published" is the one name (S5).
+- **M1–M8 and M10, fixed:** an open info box follows its figures; the 24 h
+  graph moves; MUME boxes are "not shown" instead of "no effect"; the notes'
+  text follows the site's limit; an address whose thing is not listed says
+  so; a token without permission is named as refused; the Worker's log says
+  which query failed; the two storage figures are explained; a switch that
+  was made is not answered as failed. **M9** accepted.
+- **Differs from what was decided:** online now is read every 5 minutes, not
+  every minute, as it alone would pass 5 % (ADR 0209).
+- **Left:** an account with its own limit of notes still meets the site's
+  number in the field; the Community page does not know the account's
+  without a request more.
+- **Pressed in a browser too** (`admin-page.spec`): a picture blocked and
+  unblocked, the entry removed, Suspend, Restore, Log out everywhere, Delete
+  account with its typed name.
 
 ## Test guide (owner)
 

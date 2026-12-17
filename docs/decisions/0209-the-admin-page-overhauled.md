@@ -88,6 +88,18 @@
   `tests/e2e/admin-page.spec.ts` with a faked API (`admin-fake.ts`) in
   Firefox and Chromium, desktop and phone width.
 
+- **What an open page reads** (the review's S3). The rows D1 reads are the
+  whole site's, 5 million a day. Each minute: the reports' queue. Every 5
+  minutes: the rest of the open overview, the 24 h graph too. Nothing while
+  the page is hidden, or after 30 minutes without input until the next one.
+  With 600 devices, 1,500 published logs, 300 accounts and 90 days, eight
+  hours of a visible overview read about 144,000 rows (2.9 %); before, 6.1
+  million. `worker/test/admin-cost.test.ts` holds it under 5 %.
+- **Online now is read every 5 minutes, not every minute:** it is a scan of
+  `presence` (600 rows here), so each minute of eight hours would cost
+  288,000 rows alone, over the 5 %. An index on `last_seen` would cost every
+  beat a second row written.
+
 ## As built, the Worker (part F)
 
 - **Views a day:** the view endpoint adds one to the day's row
@@ -105,9 +117,19 @@
   only when there was an override.
 - **Cloudflare's figures** are a read of their own,
   `GET /api/admin/cloudflare`, so that a slow answer holds nothing up. They
-  need a second secret, `CF_ACCOUNT_ID`. Kept 5 minutes per isolate, a
-  failure one minute. File storage is asked for apart, and its failure
-  costs only its line. Cloudflare documents no figure for the delay.
+  need a second secret, `CF_ACCOUNT_ID`. Kept 5 minutes per isolate, one
+  minute when any of them failed. Requests, database and file storage are
+  three queries, so a failure costs only its own figures (`missing` with the
+  reason), and leaves one line in the Worker's log: the dataset and a fixed
+  code, never the token or Cloudflare's text. The first two ask for at most
+  100 rows, as Cloudflare's examples do. No figure is documented for the delay.
+- **The admin reads of the flags** go past the isolate's 30 s cache, so a
+  switch does not jump back when another isolate answers. A read that fails
+  after a switch was written does not answer as if it failed.
+- **The polled answers hold only what is shown:** the 7 and 30 days, the
+  directory's size (now in `look-blocks`) and the totals in `reports` are
+  gone from them. `presence` is scanned once for the stats instead of three
+  times, and `graphs?only=online` gives the online graph alone.
 - **The environment** is the var `ENVIRONMENT`; `local` on a local host.
 - **The texts** are `shared/cloud/admin-texts.ts`. Changed against the
   mockups' data: Share links do not need Accounts to be watched (a need that
