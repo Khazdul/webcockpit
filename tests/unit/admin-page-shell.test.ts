@@ -6,13 +6,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AdminReportItem } from '../../shared/cloud/api.ts';
 import { ADMIN_CSP, ADMIN_CSS, ADMIN_HTML, ADMIN_JS, ADMIN_JS_MODULES } from '../../worker/admin/page.ts';
-import { $, HOSTILE, NOW, accounts, boot, buttonIn, dialog, gets, go, json, minute, openRow, route, row, rowOf, settle, setup, state, stats, teardown, textsOf, type, view } from './admin-page-harness.ts';
+import { $, HOSTILE, NOW, accounts, boot, buttonIn, dialog, flag, gets, go, json, minute, openRow, route, row, rowOf, settle, setup, state, stats, teardown, textsOf, type, view } from './admin-page-harness.ts';
 
 beforeEach(setup);
 afterEach(teardown);
 
 const run = (target: string, over: Partial<AdminReportItem> = {}): AdminReportItem => ({ kind: 'run', target, title: `Run ${target}`, sender: 'x', state: 'active', reasons: { harassment: 2 }, reporters: 2, newest: NOW, ...over });
-const queue = (items: AdminReportItem[]) => json({ items, pubs: { count: 1, bytes: 1, today: 0 } });
+const queue = (items: AdminReportItem[]) => json({ items });
 const current = (): string[] => Array.from(document.querySelectorAll('.rail [aria-current]')).map((a) => a.getAttribute('href') ?? '');
 const key = (k: string, at: Element = document.activeElement as Element): void => {
   at.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
@@ -91,15 +91,24 @@ describe('the admin page: the frame', () => {
 });
 
 describe('the admin page: the minute', () => {
-  it('reads the reports on every page and the board on the overview; nothing while the page is hidden', async () => {
+  it('reads the reports each minute on every page and the overview’s board every fifth; nothing while the page is hidden', async () => {
     await boot('#accounts');
     state.calls = [];
     await minute();
     expect(gets()).toEqual(['/api/admin/reports']);
     await go('#overview');
     state.calls = [];
+    for (let i = 0; i < 4; i++) await minute();
+    expect(gets()).toEqual(Array(4).fill('/api/admin/reports'));
+    state.calls = [];
     await minute();
-    expect(gets().sort()).toEqual(['/api/admin/cloudflare', '/api/admin/log?chain=0&limit=4', '/api/admin/reports', '/api/admin/stats']);
+    const board = ['/api/admin/cloudflare', '/api/admin/graphs?range=24h&only=online', '/api/admin/log?chain=0&limit=4', '/api/admin/reports', '/api/admin/stats'];
+    expect(gets().sort()).toEqual(board);
+    // An hour with somebody there: each of them 12 times, the queue 60 (worker/test/admin-cost.test.ts counts their rows).
+    state.calls = [];
+    for (let i = 0; i < 60; i++) { document.dispatchEvent(new Event('pointermove')); await minute(); }
+    expect(board.map((p) => gets().filter((x) => x === p).length)).toEqual([12, 12, 12, 60, 12]);
+    expect(gets()).toHaveLength(108);
     const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
     state.calls = [];
     await minute();
@@ -110,6 +119,21 @@ describe('the admin page: the minute', () => {
     await settle();
     expect(gets()).toContain('/api/admin/reports');
     hidden.mockRestore();
+  });
+
+  it('stops after half an hour without any input, and goes on at the next one', async () => {
+    await boot();
+    for (let i = 0; i < 29; i++) await minute();
+    state.calls = [];
+    for (let i = 0; i < 20; i++) await minute();
+    expect(gets()).toEqual([]);
+    document.dispatchEvent(new Event('pointermove'));
+    await settle();
+    expect(gets()).toContain('/api/admin/reports');
+    expect(gets()).toContain('/api/admin/stats');
+    state.calls = [];
+    await minute();
+    expect(gets()).toEqual(['/api/admin/reports']);
   });
 
   it('a new report leaves the open row, the focus and a typed text alone', async () => {
@@ -146,7 +170,7 @@ describe('the admin page: the minute', () => {
     expect(view().querySelector('.fail')).toBeNull();
     expect(view().textContent).toContain('moria-runner');
     route('GET', '/api/admin/stats', { status: 500 });
-    await minute();
+    for (let i = 0; i < 5; i++) await minute();
     expect(view().textContent).toContain('Not refreshed: the server answered 500.');
     expect($('.big').textContent).toBe('3');
   });
@@ -202,6 +226,21 @@ describe('the admin page: colours, info boxes, confirmations', () => {
     expect(document.querySelector('.pop')).toBeNull();
     expect(document.activeElement).toBe(b);
     expect(b.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('an open info box follows what it shows; the focus in it stays', async () => {
+    route('GET', '/api/admin/stats', json(stats({ looks: flag(true, false) })));
+    await boot('#features');
+    $('[data-k="info:looks"]').focus();
+    $('[data-k="info:looks"]').click();
+    $('.pop [data-k="default:looks"]').focus();
+    route('GET', '/api/admin/stats', json(stats({ looks: flag(false, true) })));
+    $('.again', view()).click();
+    await settle();
+    expect($('.pop').textContent).toContain('The built-in default is on.');
+    expect($('.pop').textContent).not.toContain('The built-in default is off.');
+    expect(document.activeElement).toBe($('.pop [data-k="default:looks"]'));
+    expect($('[data-k="info:looks"]').getAttribute('aria-expanded')).toBe('true');
   });
 
   it('a confirmation: the page is inert, Tab stays inside, Escape gives the focus back, Enter confirms', async () => {

@@ -3,7 +3,7 @@
 // days, the take-over), every field's check, the limits, the cron's
 // pruning, account deletion, the flag, and the admin's count and removal.
 import { beforeEach, describe, expect, it } from 'vitest';
-import { LOOK_FIND_MAX, LOOK_NAMES_PER_OWNER, LOOK_REPORTS_PER_HOUR, type AdminStats, type LookFindAnswer } from '../../shared/cloud/api.ts';
+import { LOOK_FIND_MAX, LOOK_NAMES_PER_OWNER, LOOK_REPORTS_PER_HOUR, type AdminLookBlocks, type LookFindAnswer } from '../../shared/cloud/api.ts';
 import { DAILY_CRON, runCron } from '../stats.ts';
 import type { RateLimiter } from '../runtime.ts';
 import { admin, adminEnv, adminJson, forgetAccessKeys } from './access-helpers.ts';
@@ -303,10 +303,10 @@ describe('the daily cron', () => {
 describe('the admin', () => {
   const env = adminEnv({ FLAG_LOOKS: true });
 
-  it('counts the rows on the stats, reads a row by name and removes it, logged as look.remove', async () => {
+  it('counts the rows beside the blocks, reads a row by name and removes it, logged as look.remove', async () => {
     await report(KEY_A, 'Rasta', { token: 'elf-f-noldor' });
     await report(KEY_A, 'Dubb');
-    expect((await adminJson<AdminStats>('/api/admin/stats', { env })).looks).toBe(2);
+    expect((await adminJson<AdminLookBlocks>('/api/admin/look-blocks', { env })).directory).toBe(2);
     expect(await adminJson('/api/admin/look/RASTA', { env })).toEqual({ name: 'rasta', race: 'elf', subrace: 'noldo', sex: 'female', token: 'elf-f-noldor', updated: NOW, image: null, imagesBlocked: false });
     expect((await admin('/api/admin/look/rasta', { env, method: 'DELETE', body: { note: 'held by a stranger' } })).status).toBe(204);
     expect((await rows()).map((r) => r.name)).toEqual(['dubb']);

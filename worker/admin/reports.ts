@@ -85,6 +85,11 @@ export const REPORTS_JS = String.raw`
     });
   }
 
+  /** The address names something that is not in the list: said, instead of a page that looks as if nothing was asked for. */
+  function notListed(items, text) {
+    return opened && !items.some(function (it) { return kindOf(it) + '/' + it.target === opened; }) && el('p', { class: 'note', role: 'status' }, text);
+  }
+
   function reportsView(main) {
     add(main, [
       head('Reports', { sub: 'reports' }),
@@ -92,6 +97,7 @@ export const REPORTS_JS = String.raw`
       part([REPORTS_PATH], function (d) {
         return [
           d.items.length >= QUEUE_SHOWN && el('p', { class: 'note' }, 'Only ' + fmt(QUEUE_SHOWN) + ' are listed, those that most accounts reported first. The others follow as you decide.'),
+          notListed(d.items, ['What this address points at is not among the open reports. It may be decided already: see ', link('#hidden', '', 'Hidden'), ' and the ', link('#log', '', 'Log'), '.']),
           list('', null, d.items.length ? d.items.map(function (it) { return reportRow(it, ''); }) : none('No open reports.'), 'reps'),
         ];
       }, { frame: function (x) { return list('', null, x); } }),
@@ -117,6 +123,7 @@ export const REPORTS_JS = String.raw`
       part([HIDDEN_PATH], function (d) {
         return [
           d.total > d.items.length && el('p', { class: 'note' }, 'The ' + fmt(d.items.length) + ' hidden last, of ' + fmt(d.total) + '.'),
+          notListed(d.items, ['What this address points at is not ' + (d.total > d.items.length ? 'among those listed here' : 'hidden any more') + '. The ', link('#log', '', 'Log'), ' says what was done.']),
           list('', null, d.items.length ? d.items.map(hiddenRow) : none('Nothing is hidden.'), 'reps'),
         ];
       }, { frame: function (x) { return list('', null, x); } }),

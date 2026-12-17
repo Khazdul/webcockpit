@@ -115,6 +115,7 @@ export const LOG_JS = String.raw`
       pages.forEach(function (p) { p.entries.forEach(function (e) { if (!seen[e.id]) { seen[e.id] = true; all.push(e); } }); });
       return [
         sealNote(first.chain),
+        opened && !seen[opened] && el('p', { class: 'note', role: 'status' }, 'Entry ' + opened + ' is not among the entries listed here.' + (end.next ? ' It may be older: press Show older below.' : '')),
         list('', null, all.length ? all.map(logRow) : none(LOG.kind || LOG.q ? 'No entry matches.' : 'Nothing in the log yet.'), 'logs'),
         all.length > 0 && el('div', { class: 'pager' }, el('span', null, '1–' + fmt(all.length) + ' of ' + fmt(first.total)),
           end.next ? button('Show older', function () { LOG.more.push(logPath(end.next)); redrawPart(body); }, '', 'older') : null),

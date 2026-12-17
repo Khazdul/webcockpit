@@ -27,7 +27,7 @@ describe('the admin page: features', () => {
     expect(runes).toContain(`No effect while ${FLAG_TEXTS.gallery.name} is off`);
     expect(runes).toContain('Default is off');
     await boot();
-    expect($('.warns').textContent).toBe('3 features have no effect: Random Runes, MUME boxes, Discord posts.');
+    expect($('.warns').textContent).toBe('Players see nothing of 3 features that are on: Random Runes, MUME boxes, Discord posts.');
   });
 
   it('on at once, off without a question where nobody notices: PUT with X-WC, then read again', async () => {
@@ -88,6 +88,10 @@ describe('the admin page: features', () => {
     $('[data-k="info:share"]').click();
     expect($('.pop').textContent).not.toContain('Follow the default');
     expect(Object.keys(factsOf($('.pop')))).toContain('Partly needs');
+    // The server goes on asking mume.org without the Community, so nothing here may say that it does nothing.
+    $('[data-k="info:mume"]').click();
+    expect(factsOf($('.pop')).Needs).toContain('is off now, so players see nothing of the boxes, but the server still asks mume.org.');
+    expect(toggle('mume').closest('.row')?.textContent).toContain('Not shown while');
   });
 });
 

@@ -17,6 +17,8 @@ export const FEATURES_JS = String.raw`
   function flagName(k) { return has(FLAG_TEXTS, k) ? FLAG_TEXTS[k].name : k; }
   /** 'Share links is', 'Accounts and Sync are' (off). */
   function needWords(names) { return andList(names.map(flagName)) + (names.length > 1 ? ' are' : ' is'); }
+  /** What being on without what it needs comes to: nothing, or only nothing a player sees. */
+  function idleWords(k) { return FLAG_TEXTS[k].unseen ? 'Not shown' : 'No effect'; }
   function onOff(v) { return v ? 'on' : 'off'; }
   function onWords(s) {
     var n = flagNames(s);
@@ -33,7 +35,7 @@ export const FEATURES_JS = String.raw`
       el('dl', null,
         row('On', t.on, f.value ? 'is-now' : ''), row('Off', t.off, f.value ? '' : 'is-now'),
         row('Stored data', t.stored), row('Turned on again', t.back), row('Watch out', t.danger, 'is-danger'),
-        t.needs.length > 0 && row('Needs', andList(t.needs.map(flagName)) + '.' + (off.length ? ' ' + needWords(off) + ' off now, so this has no effect.' : '')),
+        t.needs.length > 0 && row('Needs', andList(t.needs.map(flagName)) + '.' + (off.length ? ' ' + needWords(off) + ' off now, so ' + (t.unseen || 'this has no effect') + '.' : '')),
         part_ && row(t.needs.length ? 'And partly' : 'Partly needs', flagName(part_.flag) + '. ' + part_.what + (s.flags[part_.flag].value ? '' : ' It is off now.'))),
       el('div', { class: 'fi-foot' },
         el('p', null, !own ? 'Follows the built-in default, ' + onOff(f.default) + '. ' : f.value === f.default ? 'Set by you to ' + onOff(f.value) + ', the same as the default now. ' : 'Set by you. The built-in default is ' + onOff(f.default) + '. ',
@@ -62,7 +64,7 @@ export const FEATURES_JS = String.raw`
     function idle() {
       // On, and still without effect: said at once.
       var s = entry(STATS).v, off = s && to ? missingNeeds(k, s) : [];
-      return off.length ? ' It has no effect while ' + needWords(off) + ' off.' : '';
+      return off.length ? (t.unseen ? ' It is not shown while ' : ' It has no effect while ') + needWords(off) + ' off.' : '';
     }
     function took(answer) {
       var s = entry(STATS).v;
@@ -90,7 +92,7 @@ export const FEATURES_JS = String.raw`
     var f = s.flags[k], not = 'Default is ' + onOff(f.default);
     return el('div', { class: 'fl' }, el('span', { class: 't', title: FLAG_TEXTS[k].name }, FLAG_TEXTS[k].name),
       f.value !== f.default && el('span', { class: 'dot', title: not }, sr(not)),
-      f.value && missingNeeds(k, s).length > 0 && el('span', { class: 'warn' }, 'No effect'),
+      f.value && missingNeeds(k, s).length > 0 && el('span', { class: 'warn' }, idleWords(k)),
       flagInfoButton(k, s), flagSwitch(k, s));
   }
 
@@ -104,7 +106,7 @@ export const FEATURES_JS = String.raw`
           return names.length > 0 && list(g, null, names.map(function (k) {
             var f = s.flags[k], t = FLAG_TEXTS[k], off = f.value ? missingNeeds(k, s) : [], not = f.value !== f.default && 'Default is ' + onOff(f.default);
             return plain([el('span', { class: 't' }, t.name), flagInfoButton(k, s)],
-              detail(off.length ? 'warn' : '', off.length ? 'No effect while ' + needWords(off) + ' off' : t.line, not && el('span', { class: 'phone mut' }, '. ' + not)),
+              detail(off.length ? 'warn' : '', off.length ? idleWords(k) + ' while ' + needWords(off) + ' off' : t.line, not && el('span', { class: 'phone mut' }, '. ' + not)),
               [not && el('span', { class: 'def desk' }, not), flagSwitch(k, s)], 'feat');
           }));
         });

@@ -18,6 +18,8 @@ export interface FlagText {
   group: (typeof FLAG_GROUPS)[number];
   /** Without every one of these on, the flag has no effect that a player could notice. */
   needs: readonly FlagName[];
+  /** For a flag that still does something without them, unseen by players: the info box's words after "… is off now, so". */
+  unseen?: string;
   /** A flag that only a part of this one needs, and which part. */
   partly?: { flag: FlagName; what: string };
   /** What turning it off costs: 0 players hardly notice, 1 a part of the site goes, 2 much stops or something can be lost. From 1 the page asks first. */
@@ -114,6 +116,7 @@ export const FLAG_TEXTS: Record<FlagName, FlagText> = {
     line: 'War news and player count on the Community page',
     group: 'Community',
     needs: ['share', 'gallery'],
+    unseen: 'players see nothing of the boxes, but the server still asks mume.org',
     risk: 0,
     on: 'Every 15 minutes the server reads the war page on mume.org and asks MUME for its number of players, also while the Community is off. The Community page shows both.',
     off: 'The server stops contacting MUME and the boxes go away.',
@@ -184,7 +187,7 @@ export const LIMIT_TEXTS: Record<keyof AccountLimits, LimitText> = {
   listingsPerDay: { name: 'Hall of Fame listings a day', group: 'Publishing', help: 'The player is told to list it tomorrow. Only a log’s first listing counts. A day is a UTC day.' },
   commentsPerHour: { name: 'Comments an hour', group: 'Community', help: 'The player is told to try again later. Deleted comments count.' },
   votesPerHour: { name: 'Votes an hour', group: 'Community', help: 'The player is told to try again later. A changed vote counts.' },
-  notesPerDay: { name: 'Random Runes notes a day', group: 'Community', help: 'The field closes until midnight UTC. The player always reads “Five notes today”, whatever the limit is.' },
+  notesPerDay: { name: 'Random Runes notes a day', group: 'Community', help: 'The field closes until midnight UTC. It says how many notes a day there are.' },
   lookImages: { name: 'Own images', group: 'Images', help: 'The image stays on the player’s device, with a line that says why.' },
   lookImageMaxBytes: { name: 'Largest own image', group: 'Images', help: 'The image stays on the player’s device. Seldom met: the client shrinks images first.' },
   lookBytes: { name: 'Own images, total size', group: 'Images', help: 'The image stays on the player’s device, with a line that says why.' },

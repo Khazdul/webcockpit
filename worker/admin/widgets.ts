@@ -132,19 +132,13 @@ export const WIDGETS_JS = String.raw`
     }
     closePop();
     var sheet = narrow.matches;
-    var inner = el('div', { class: 'pop-in', tabindex: '-1' }, build(), sheet && button('Close', function () { closePop(true); }, 'pop-x'));
+    var inner = el('div', { class: 'pop-in', tabindex: '-1' }, el('div', null, build()), sheet && button('Close', function () { closePop(true); }, 'pop-x'));
     var box = el('div', { class: 'pop' + (sheet ? ' is-sheet' : ''), role: 'dialog', 'aria-label': b.getAttribute('aria-label'), 'aria-modal': sheet ? 'true' : null },
       sheet && el('div', { class: 'scrim', onclick: function () { closePop(true); } }), inner);
     document.body.append(box);
     b.setAttribute('aria-expanded', 'true');
-    if (!sheet) {
-      var r = b.getBoundingClientRect(), w = box.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = window.innerHeight;
-      box.style.left = Math.max(8, Math.min(r.left - 12, vw - w.width - 8)) + 'px';
-      // Under the button, over it, or where it fits beside neither.
-      var y = r.bottom + 8 + w.height <= vh ? r.bottom + 8 : r.top - w.height - 8 >= 8 ? r.top - w.height - 8 : Math.max(8, vh - w.height - 8);
-      box.style.top = y + 'px';
-    }
-    pop = { box: box, inner: inner, key: key, pinned: pinned, timer: 0 };
+    pop = { box: box, inner: inner, key: key, build: build, sheet: sheet, pinned: pinned, timer: 0 };
+    placePop(b);
     box.addEventListener('mouseenter', stayPop);
     box.addEventListener('mouseleave', leavePop);
     box.addEventListener('keydown', function (e) {
@@ -154,6 +148,28 @@ export const WIDGETS_JS = String.raw`
       else { e.preventDefault(); nextInside(e, box) || closePop(true); }
     });
     if (keys || sheet) inner.focus({ preventScroll: true });
+  }
+  function placePop(b) {
+    if (pop.sheet) return;
+    var box = pop.box, r = b.getBoundingClientRect(), w = box.getBoundingClientRect(), vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    box.style.left = Math.max(8, Math.min(r.left - 12, vw - w.width - 8)) + 'px';
+    // Under the button, over it, or where it fits beside neither.
+    var y = r.bottom + 8 + w.height <= vh ? r.bottom + 8 : r.top - w.height - 8 >= 8 ? r.top - w.height - 8 : Math.max(8, vh - w.height - 8);
+    box.style.top = y + 'px';
+  }
+  /** The open box after the page was drawn again: its content anew when that says something else; gone with its button. */
+  function redrawPop() {
+    if (!pop) return;
+    var b = byKey(pop.key);
+    if (!b) { closePop(); return; }
+    var was = pop.inner.firstChild, now = el('div', null, pop.build());
+    if (was.isEqualNode(now)) return;
+    var f = document.activeElement, key = was.contains(f) ? f.dataset.k : null;
+    was.replaceWith(now);
+    placePop(b);
+    if (key === null) return;
+    var again = key && now.querySelector('[data-k="' + CSS.escape(key) + '"]');
+    (again || pop.inner).focus({ preventScroll: true });
   }
   function stayPop() { if (pop) clearTimeout(pop.timer); }
   function leavePop() {

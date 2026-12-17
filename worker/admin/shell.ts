@@ -333,6 +333,7 @@ ${BYTES_JS}  function plural(n, one, many) { return fmt(n) + ' ' + (n === 1 ? on
     // Only here, when nothing is half built, are the parts that went away forgotten.
     parts = live();
     drawPlots();
+    redrawPop();
     if (key && !f.isConnected) {
       var again = byKey(key);
       if (again) {

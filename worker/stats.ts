@@ -9,6 +9,7 @@ import {
   type AdminGraphDay,
   type AdminGraphRange,
   type AdminGraphs,
+  type AdminOnlineGraph,
   type AdminSplit,
   type AdminStats,
   BEAT_MINUTES,
@@ -25,14 +26,13 @@ import { adminFlags, flags } from './flags.ts';
 import { discordTick } from './discord.ts';
 import { flushReportMail } from './mail.ts';
 import { refreshMume } from './mume.ts';
-import { DAY_MS, type D1, type Deps, type Env, dayStart, isOneOf, utcDay } from './runtime.ts';
+import { DAY_MS, type D1, type D1Statement, type Deps, type Env, dayStart, isOneOf, utcDay } from './runtime.ts';
 import { SEEN_SQL, seenOf, sweepCommunity } from './community.ts';
 import { sweepPubs } from './pub.ts';
 import { sweepPrefixes } from './runs.ts';
 import { pruneSessions } from './sessions.ts';
 import { pruneLookDir } from './lookdir.ts';
 import { sweepLookImages } from './lookimg.ts';
-import { lookCount } from './lookdir-admin.ts';
 
 // --- The beat ---
 
@@ -190,6 +190,8 @@ export async function publicStats(db: D1, now: number): Promise<PublicStats> {
 /** The cron expressions of wrangler.jsonc (`triggers.crons`). */
 export const SAMPLE_CRON = '*/5 * * * *';
 export const DAILY_CRON = '10 0 * * *';
+/** The minutes between two samples (SAMPLE_CRON). */
+const SAMPLE_MINUTES = 5;
 
 /** Kept: samples 90 days; device_day and idle presence 35 days (ADR 0147). */
 export const KEEP_SAMPLES_DAYS = 90;
@@ -206,7 +208,12 @@ function sumBeats(col: 'beats' | 'play_beats'): string {
   return `SUM(CASE WHEN day = ?1 THEN ${col} WHEN prev_day = ?1 THEN prev_${col} ELSE 0 END)`;
 }
 
+/** The columns of online now in a scan of `presence` (?3: the oldest sign of life that counts). */
+const ONLINE_COLUMNS = ['COUNT(*) FILTER (WHERE last_seen >= ?3) AS total', ...BEAT_STATES.map((s) => `COUNT(*) FILTER (WHERE last_seen >= ?3 AND state = '${s}') AS ${s}`)].join(', ');
+
 interface DayFigures {
+  /** Online at `now`, from the same scan. */
+  online: Online;
   devices: number;
   newDevices: number;
   peakOnline: number;
@@ -216,27 +223,34 @@ interface DayFigures {
   playBeats: number;
 }
 
-/** A day's figures, read from device_day, presence and stat_sample in one batch. */
-async function dayFigures(db: D1, day: string): Promise<DayFigures> {
+/**
+ * A day's figures and online now, read from device_day, presence and
+ * stat_sample in one batch. `presence` is scanned once for all of them: an
+ * open admin page reads this again and again.
+ */
+async function dayFigures(db: D1, day: string, now: number): Promise<DayFigures> {
   const start = dayStart(day);
-  const [dd, fresh, peak, beats] = await db.batch([
+  const [dd, peak, presence] = await db.batch([
     db.prepare('SELECT COUNT(*) AS n FROM device_day WHERE day = ?1').bind(day),
-    db.prepare('SELECT COUNT(*) AS n FROM presence WHERE first_seen >= ?1 AND first_seen < ?2').bind(start, start + DAY_MS),
     db
       .prepare('SELECT COUNT(*) AS n, MAX(online) AS online, MAX(playing) AS playing FROM stat_sample WHERE ts >= ?1 AND ts < ?2')
       .bind(start, start + DAY_MS),
-    db.prepare(`SELECT ${sumBeats('beats')} AS beats, ${sumBeats('play_beats')} AS play FROM presence`).bind(day),
+    db
+      .prepare(`SELECT COUNT(*) FILTER (WHERE first_seen >= ?2 AND first_seen < ?2 + ${DAY_MS}) AS fresh, ${sumBeats('beats')} AS beats, ${sumBeats('play_beats')} AS play, ${ONLINE_COLUMNS} FROM presence`)
+      .bind(day, start, now - ONLINE_MINUTES * 60_000),
   ]);
   const row = (r: (typeof dd) | undefined): Record<string, unknown> => (r?.results[0] as Record<string, unknown> | undefined) ?? {};
   const num = (v: unknown): number => (typeof v === 'number' ? v : 0);
+  const p = row(presence);
   return {
+    online: { total: num(p.total), menu: num(p.menu), playing: num(p.playing), replay: num(p.replay) },
     devices: num(row(dd).n),
-    newDevices: num(row(fresh).n),
+    newDevices: num(p.fresh),
     samples: num(row(peak).n),
     peakOnline: num(row(peak).online),
     peakPlaying: num(row(peak).playing),
-    beats: num(row(beats).beats),
-    playBeats: num(row(beats).play),
+    beats: num(p.beats),
+    playBeats: num(p.play),
   };
 }
 
@@ -321,7 +335,7 @@ async function panelFigures(db: D1, day: string): Promise<Record<PanelMetric, nu
  * failure) leaves the same rows. Returns the rows it wrote.
  */
 export async function rollUp(db: D1, day: string): Promise<number> {
-  const f = await dayFigures(db, day);
+  const f = await dayFigures(db, day, dayStart(day));
   const s = await daySplits(db, day);
   const panel = await panelFigures(db, day);
   const plain: Record<(typeof DAILY_METRICS)[number] | PanelMetric, number> = {
@@ -407,10 +421,8 @@ export async function runCron(env: Env, cron: string, time: number, deps?: Deps)
 /** `GET /api/admin/stats`, but for the environment (worker/router.ts). */
 export async function adminStats(env: Env, db: D1, now: number): Promise<Omit<AdminStats, 'environment'>> {
   const today = utcDay(now);
-  const online = await onlineNow(db, now);
-  const f = await dayFigures(db, today);
-  const unique = (days: number) => db.prepare('SELECT COUNT(DISTINCT device) AS n FROM device_day WHERE day >= ?1').bind(utcDay(now - (days - 1) * DAY_MS));
-  const [week, month] = await db.batch<{ n: number }>([unique(7), unique(30)]);
+  const f = await dayFigures(db, today, now);
+  const online = f.online;
   return {
     now,
     online,
@@ -423,10 +435,7 @@ export async function adminStats(env: Env, db: D1, now: number): Promise<Omit<Ad
       playMinutes: f.playBeats * BEAT_MINUTES,
       beats: f.beats,
     },
-    weekly: week?.results[0]?.n ?? 0,
-    monthly: month?.results[0]?.n ?? 0,
     flags: await adminFlags(env, db, now),
-    looks: await lookCount(db),
   };
 }
 
@@ -467,6 +476,57 @@ export const ACCOUNT_BYTES = 'item_bytes + run_bytes + pub_bytes + look_bytes';
 
 const SPLITS = ['type', 'browser', 'version'] as const;
 
+/** The online graph's points of the last `ms` before `now`: the highest of each bucket. */
+function onlinePoints(db: D1, ms: number, bucketMs: number, now: number): D1Statement {
+  return (
+    db
+      // (The bucket cast: a bound number may arrive as REAL, and the division must be whole.)
+      .prepare(
+        'SELECT (ts / CAST(?2 AS INTEGER)) * CAST(?2 AS INTEGER) AS ts, MAX(online) AS online, MAX(playing) AS playing FROM stat_sample WHERE ts > ?1 AND ts <= ?3 GROUP BY ts / CAST(?2 AS INTEGER) ORDER BY 1',
+      )
+      .bind(now - ms, bucketMs, now)
+  );
+}
+
+/**
+ * `GET /api/admin/graphs?range=&only=online`: the online graph alone, a
+ * few hundred rows instead of the whole answer's tens of thousands; an
+ * open overview reads it every 5 minutes. Null for `all`, which is made
+ * of the days' peaks.
+ */
+export async function adminOnline(db: D1, range: AdminGraphRange, now: number): Promise<AdminOnlineGraph | null> {
+  const r = GRAPH_RANGES[range];
+  if (r.ms === null) return null;
+  const bucketMs = r.bucket * 60_000;
+  if (r.bucket > SAMPLE_MINUTES) {
+    const { results } = await onlinePoints(db, r.ms, bucketMs, now).all<AdminOnlineGraph['online'][number]>();
+    return { range, now, bucketMinutes: r.bucket, online: results };
+  }
+  // A bucket holds one sample, seldom two: put together here, as the
+  // grouping in SQL reads every row three times.
+  const { results } = await db
+    .prepare('SELECT ts, online, playing FROM stat_sample WHERE ts > ?1 AND ts <= ?2 ORDER BY ts')
+    .bind(now - r.ms, now)
+    .all<AdminOnlineGraph['online'][number]>();
+  const online: AdminOnlineGraph['online'] = [];
+  for (const p of results) {
+    const ts = Math.floor(p.ts / bucketMs) * bucketMs;
+    const last = online.at(-1);
+    if (last?.ts === ts) {
+      last.online = Math.max(last.online, p.online);
+      last.playing = Math.max(last.playing, p.playing);
+    } else online.push({ ts, online: p.online, playing: p.playing });
+  }
+  return { range, now, bucketMinutes: r.bucket, online };
+}
+
+/** What has open reports, with their number `n`: the things of the admin's queue (worker/moderation.ts `reports`). */
+const OPEN_THINGS = `SELECT COUNT(*) AS n FROM report r WHERE r.handled = 0 AND CASE r.kind
+    WHEN 'run' THEN EXISTS (SELECT 1 FROM publication p WHERE p.id = r.target AND p.state IN ('active', 'hidden'))
+    WHEN 'comment' THEN EXISTS (SELECT 1 FROM comment c WHERE c.id = r.target AND c.state IN ('active', 'hidden'))
+    ELSE EXISTS (SELECT 1 FROM note n WHERE n.id = r.target AND n.state IN ('active', 'hidden')) END
+  GROUP BY r.kind, r.target`;
+
 /**
  * `GET /api/admin/graphs?range=`: the rolled-up days of the range from
  * `stat_daily` (at most one row per day and metric) and today read live;
@@ -487,24 +547,20 @@ export async function adminGraphs(db: D1, range: AdminGraphRange, now: number): 
           `SELECT day, MAX(CASE WHEN metric = 'peak_online' THEN value END) AS online, MAX(CASE WHEN metric = 'peak_playing' THEN value END) AS playing
            FROM stat_daily WHERE metric IN ('peak_online', 'peak_playing') AND key = '' AND day < ?1 GROUP BY day ORDER BY day`,
         ).bind(today)
-      : db
-          // (The bucket cast: a bound number may arrive as REAL, and the division must be whole.)
-          .prepare(
-            'SELECT (ts / CAST(?2 AS INTEGER)) * CAST(?2 AS INTEGER) AS ts, MAX(online) AS online, MAX(playing) AS playing FROM stat_sample WHERE ts > ?1 AND ts <= ?3 GROUP BY ts / CAST(?2 AS INTEGER) ORDER BY 1',
-          )
-          .bind(now - r.ms, bucketMs, now),
+      : onlinePoints(db, r.ms, bucketMs, now),
     db.prepare("SELECT day, metric, value FROM stat_daily WHERE day >= ?1 AND day < ?2 AND key = '' ORDER BY day").bind(since, today),
     db.prepare("SELECT metric, key, SUM(value) AS n FROM stat_daily WHERE day >= ?1 AND day < ?2 AND metric IN ('type', 'browser', 'version') GROUP BY metric, key").bind(since, today),
     db.prepare(`SELECT name, item_bytes, run_bytes, pub_bytes, look_bytes FROM account WHERE ${ACCOUNT_BYTES} > 0 ORDER BY ${ACCOUNT_BYTES} DESC, name_key LIMIT 10`),
     db.prepare(
       `SELECT (SELECT COUNT(*) FROM publication WHERE state IN ('active', 'hidden')) AS pubs,
               (SELECT COUNT(*) FROM publication WHERE state = 'hidden') AS hidden,
-              (SELECT COUNT(*) FROM report WHERE handled = 0) AS open_reports`,
+              COALESCE(SUM(n), 0) AS open_reports, COUNT(*) AS things
+       FROM (${OPEN_THINGS})`,
     ),
     db.prepare(SEEN_SQL),
     ]),
     // Today, live.
-    dayFigures(db, today),
+    dayFigures(db, today, now),
     panelFigures(db, today),
     daySplits(db, today),
   ]);
@@ -550,6 +606,6 @@ export async function adminGraphs(db: D1, range: AdminGraphRange, now: number): 
     split,
     storage: { accounts: live.accounts, itemBytes: live.item_bytes, runBytes: live.run_bytes, pubBytes: live.pub_bytes, lookBytes: live.look_bytes },
     largest: (largest?.results ?? []).map((a) => ({ name: String(a.name), itemBytes: n(a.item_bytes), runBytes: n(a.run_bytes), pubBytes: n(a.pub_bytes), lookBytes: n(a.look_bytes) })),
-    sharing: { pubs: n(sh.pubs), hidden: n(sh.hidden), ...seenOf(seen?.results[0]), openReports: n(sh.open_reports) },
+    sharing: { pubs: n(sh.pubs), hidden: n(sh.hidden), ...seenOf(seen?.results[0]), openReports: n(sh.open_reports), reportedThings: n(sh.things) },
   };
 }

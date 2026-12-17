@@ -2,8 +2,8 @@
 // counted once, one definition of the totals, the default followed again,
 // the environment's name. Through the router as the owner.
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { AdminAccounts, AdminFlag, AdminGraphs, AdminHidden, AdminLogPage, AdminReports, AdminStats, CommentPage } from '../../shared/cloud/api.ts';
-import { forgetFlags } from '../flags.ts';
+import type { AdminAccounts, AdminFlag, AdminGraphs, AdminHidden, AdminLogPage, AdminOnlineGraph, AdminReports, AdminStats, CommentPage } from '../../shared/cloud/api.ts';
+import { flags, forgetFlags } from '../flags.ts';
 import { environmentOf } from '../router.ts';
 import { DAILY_CRON, dayOf, rollUp, runCron } from '../stats.ts';
 import { NOW, admin, adminEnv, adminJson, forgetAccessKeys } from './access-helpers.ts';
@@ -194,7 +194,7 @@ describe('one definition of the totals (A7, A8)', () => {
     expect(await db.prepare("SELECT value FROM stat_daily WHERE metric = 'look_bytes'").first()).toEqual({ value: 1000 });
   });
 
-  it('votes, comments, notes and listings are what a visitor sees, the same in Reports and Sharing', async () => {
+  it('votes, comments, notes and listings are what a visitor sees', async () => {
     const alice = await signUp('alice');
     const bob = await signUp('bob');
     const carol = await signUp('carol');
@@ -208,21 +208,46 @@ describe('one definition of the totals (A7, A8)', () => {
     }
     await noted(bob);
     await noted(carol);
-    const both = async (): Promise<unknown> => {
+    const seen = async (): Promise<unknown> => {
       const g = (await adminJson<AdminGraphs>('/api/admin/graphs')).sharing;
-      const r = (await adminJson<AdminReports>('/api/admin/reports')).community;
-      expect({ listed: g.listed, votes: g.votes, comments: g.comments, notes: g.notes }).toEqual(r);
-      return r;
+      return { listed: g.listed, votes: g.votes, comments: g.comments, notes: g.notes };
     };
-    expect(await both()).toEqual({ listed: 2, votes: 4, comments: 4, notes: 2 });
+    expect(await seen()).toEqual({ listed: 2, votes: 4, comments: 4, notes: 2 });
     await act(`/api/admin/pub/${hidden}`, { action: 'hide' });
-    expect(await both()).toEqual({ listed: 1, votes: 2, comments: 2, notes: 2 });
+    expect(await seen()).toEqual({ listed: 1, votes: 2, comments: 2, notes: 2 });
     await act('/api/admin/account/carol', { action: 'suspend' });
-    expect(await both()).toEqual({ listed: 1, votes: 1, comments: 1, notes: 1 });
+    expect(await seen()).toEqual({ listed: 1, votes: 1, comments: 1, notes: 1 });
     // A suspended sender's runs stay up, so they count.
     await act('/api/admin/account/alice', { action: 'suspend' });
     expect((await call('GET', `/api/pub/${shown}`)).status).toBe(200);
-    expect(await both()).toEqual({ listed: 1, votes: 1, comments: 1, notes: 1 });
+    expect(await seen()).toEqual({ listed: 1, votes: 1, comments: 1, notes: 1 });
+  });
+
+  it('open reports and the things they are on, the things as many as the queue holds', async () => {
+    const alice = await signUp('alice');
+    const bob = await signUp('bob');
+    const carol = await signUp('carol');
+    const one = await list(alice);
+    const two = await list(alice, { seed: 2 });
+    for (const c of [bob, carol]) expect((await reportOf(c, one)).status).toBe(204);
+    expect((await reportOf(bob, two)).status).toBe(204);
+    const g = async () => (await adminJson<AdminGraphs>('/api/admin/graphs')).sharing;
+    expect(await g()).toMatchObject({ openReports: 3, reportedThings: 2 });
+    expect((await adminJson<AdminReports>('/api/admin/reports')).items).toHaveLength(2);
+    // A thing its sender took away is not in the queue, whatever its reports say.
+    await db.prepare("UPDATE publication SET state = 'removed' WHERE id = ?1").bind(two).run();
+    expect(await g()).toMatchObject({ openReports: 2, reportedThings: 1 });
+    expect((await adminJson<AdminReports>('/api/admin/reports')).items).toHaveLength(1);
+  });
+
+  it('?only=online is the online graph of the whole answer', async () => {
+    for (let i = 0; i < 40; i++) await db.prepare('INSERT INTO stat_sample (ts, online, playing) VALUES (?1, ?2, ?3)').bind(NOW - i * 290_000, i % 7, i % 3).run();
+    for (const range of ['24h', '7d', '90d']) {
+      const { range: r, now, bucketMinutes, online } = await adminJson<AdminGraphs>(`/api/admin/graphs?range=${range}`);
+      expect(online.length).toBeGreaterThan(0);
+      expect(await adminJson<AdminOnlineGraph>(`/api/admin/graphs?range=${range}&only=online`), range).toEqual({ range: r, now, bucketMinutes, online });
+    }
+    for (const bad of ['range=24h&only=days', 'range=all&only=online']) expect((await admin(`/api/admin/graphs?${bad}`)).status, bad).toBe(400);
   });
 
   it('new links and new listings are two figures: an old log listed today is only in the second (A10)', async () => {
@@ -258,6 +283,35 @@ describe('DELETE /api/admin/flags/<name> (A12)', () => {
       ['flag.on', 'looks'],
     ]);
     expect((await adminJson<AdminLogPage>('/api/admin/log')).chain).toMatchObject({ state: 'intact', sealed: 2 });
+  });
+
+  it('the page reads past the isolate’s cache: a switch made by another isolate is seen at once', async () => {
+    const looks = async () => (await adminJson<AdminStats>('/api/admin/stats')).flags.looks;
+    expect((await looks()).value).toBe(true);
+    // Another isolate's write: this one's cache is not told.
+    await db.prepare("INSERT INTO flag (name, value) VALUES ('looks', 0)").run();
+    expect(await looks()).toMatchObject({ value: false, override: false });
+    // And the cache has the new rows with it.
+    expect((await flags(adminEnv(), NOW)).looks).toBe(false);
+  });
+
+  it('a read that fails after the write does not make the write look undone', async () => {
+    const broken = {
+      prepare: (sql: string) => {
+        if (sql.startsWith('SELECT target, MAX(ts)')) throw new Error('down');
+        return db.prepare(sql);
+      },
+      batch: (st: Parameters<typeof db.batch>[0]) => db.batch(st),
+    };
+    const env = adminEnv({ DB: broken });
+    const off = await admin('/api/admin/flags/looks', { method: 'PUT', body: { value: false }, env });
+    expect([off.status, await off.json()]).toEqual([200, { value: false, default: true, override: false, changed: NOW }]);
+    const back = await admin('/api/admin/flags/looks', { method: 'DELETE', env });
+    expect([back.status, await back.json()]).toEqual([200, { value: true, default: true, override: null, changed: NOW }]);
+    expect(await log()).toEqual([
+      ['flag.default', 'looks'],
+      ['flag.off', 'looks'],
+    ]);
   });
 
   it('has the guards of PUT', async () => {

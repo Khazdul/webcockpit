@@ -3,7 +3,7 @@
 // key, served by a stub of https://<team>/cdn-cgi/access/certs.
 import { exports } from 'cloudflare:workers';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AdminFlag, AdminLogEntry, AdminReports, AdminStats, PubMeta } from '../../shared/cloud/api.ts';
+import type { AdminFlag, AdminLogEntry, AdminGraphs, AdminReports, AdminStats, PubMeta } from '../../shared/cloud/api.ts';
 import { CERTS_MAX_STALE_MS, CERTS_REFETCH_MS, CERTS_TTL_MS, forgetAccessKeys } from '../access.ts';
 import { ADMIN_JS_MODULES } from '../admin/page.ts';
 import { handle } from '../router.ts';
@@ -223,7 +223,7 @@ describe('the admin page', () => {
     expect((await call('/admin', { init: { method: 'POST' } })).status).toBe(405);
   });
 
-  it('GET /api/admin/stats has online now, today, the uniques and the flags', async () => {
+  it('GET /api/admin/stats has online now, today and the flags, and nothing the page does not show', async () => {
     const day = 86_400_000;
     const a = device();
     const b = device();
@@ -238,10 +238,8 @@ describe('the admin page', () => {
     expect(s.now).toBe(NOW);
     expect(s.online).toEqual({ total: 2, menu: 1, playing: 1, replay: 0 });
     expect(s.today).toEqual({ day: '2026-11-14', devices: 2, newDevices: 1, peakOnline: 2, peakPlaying: 1, playMinutes: 5, beats: 2 });
-    expect(s.weekly).toBe(2);
-    expect(s.monthly).toBe(2);
-    // Stage 105: no estimate, no 30 days, no splits (A5, A41).
-    expect(Object.keys(s).sort()).toEqual(['environment', 'flags', 'looks', 'monthly', 'now', 'online', 'today', 'weekly']);
+    // Stage 105: no estimate, no 30 days, no splits (A5, A41); an open page polls it.
+    expect(Object.keys(s).sort()).toEqual(['environment', 'flags', 'now', 'online', 'today']);
     expect(s.flags).toEqual({
       stats: { value: true, default: true, override: null, changed: null },
       accounts: { value: true, default: true, override: null, changed: null },
@@ -359,7 +357,7 @@ describe('moderation (stage 64, ADR 0154)', () => {
     expect(await count('admin_log')).toBe(0);
   });
 
-  it('GET /api/admin/reports: open reports by item with reasons, reporters, the newest text; the totals of published runs', async () => {
+  it('GET /api/admin/reports: open reports by item with reasons, reporters, the newest text, and nothing else', async () => {
     const { id } = await reported(3);
     const alice2 = await signUp('carol');
     await publish(alice2, payload(1000));
@@ -378,12 +376,10 @@ describe('moderation (stage 64, ADR 0154)', () => {
           text: 'the newest',
         },
       ],
-      pubs: { count: 2, bytes: 1321, today: 2 },
-      community: { listed: 0, comments: 0, notes: 0, votes: 0 },
     } satisfies AdminReports);
   });
 
-  it('GET /api/admin/reports (stage 65 C4): the community totals from the kept counts, without removed runs or notes', async () => {
+  it('the sharing of the graphs (stage 65 C4): the community totals from the kept counts, without removed runs or notes', async () => {
     const { id } = await reported(0);
     const alice = await signUp('dora');
     const other = await publish(alice, payload(500));
@@ -398,9 +394,9 @@ describe('moderation (stage 64, ADR 0154)', () => {
     await ins('n2aaaaaaaaaa', 'active');
     await ins('n3aaaaaaaaaa', 'hidden');
     await ins('n4aaaaaaaaaa', 'removed');
-    const answer = await read<AdminReports>('/api/admin/reports');
+    const answer = await read<AdminGraphs>('/api/admin/graphs');
     // Stage 105 (A8): what a visitor sees, so nothing of the hidden run.
-    expect(answer.community).toEqual({ listed: 1, comments: 3, notes: 2, votes: 4 });
+    expect(answer.sharing).toMatchObject({ listed: 1, comments: 3, notes: 2, votes: 4 });
   });
 
   it('hide, restore and delete a run: each marks its reports handled and writes the log (who is a hash)', async () => {

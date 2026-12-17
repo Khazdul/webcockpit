@@ -14,6 +14,8 @@ export const NUMBERS_JS = String.raw`
   var STATS = '/api/admin/stats';
   var CLOUD = '/api/admin/cloudflare';
   function graphsPath(range) { return '/api/admin/graphs?range=' + range; }
+  /** The online graph alone: a small part of the whole answer's cost ('all' is made of the days' figures). */
+  function onlinePath(range) { return graphsPath(range) + (range === 'all' ? '' : '&only=online'); }
   var RANGES = [['24h', '24 h', 'Last 24 hours'], ['7d', '7 days', 'Last 7 days'], ['30d', '30 days', 'Last 30 days'], ['90d', '90 days', 'Last 90 days'], ['all', 'All', 'All days']];
   function rangeName(r) { return RANGES.filter(function (x) { return x[0] === r; })[0][2]; }
   /** range: of the daily figures; online: of the online graph; table: the row whose table shows instead of its graph. */
@@ -40,7 +42,7 @@ export const NUMBERS_JS = String.raw`
     },
     accounts: { title: 'Accounts', help: 'Accounts at the end of each day.', line: true, get: metric('accounts') },
     views: { title: 'Views a day', help: 'Published logs opened, at most once per viewer, log and day.', get: metric('views'), metric: 'views' },
-    'new-links': { title: 'New links a day', help: 'Logs published that day, by a link or to the Hall of Fame.', get: metric('pubs_new') },
+    'new-links': { title: 'Logs published a day', help: 'By a link or to the Hall of Fame.', get: metric('pubs_new') },
     listed: { title: 'Added to the Hall of Fame a day', help: 'Logs listed that day, also ones published earlier.', get: metric('listed_new') },
     votes: { title: 'Votes a day', help: 'Votes given or changed that day.', get: metric('votes') },
     comments: { title: 'Comments a day', help: 'Comments written that day.', get: metric('comments') },
@@ -138,7 +140,7 @@ export const NUMBERS_JS = String.raw`
     }, 'online');
     return [
       seg,
-      part(function () { return [graphsPath(NUM.online), STATS]; }, function (g, s) {
+      part(function () { return [onlinePath(NUM.online), STATS]; }, function (g, s) {
         var m = onlineModel(g);
         if (!m.xs.length) return el('p', { class: 'none' }, 'No samples in this time.');
         return [
@@ -259,7 +261,7 @@ export const NUMBERS_JS = String.raw`
           fold('in-all', 'In all, now', null, cell(plural(s.pubs, 'published log'), 'wide'), function () {
             return [facts([
               ['Published logs', fmt(s.pubs)], ['In the Hall of Fame', fmt(s.listed)], ['Hidden logs', s.hidden ? link('#hidden', '', fmt(s.hidden)) : '0'],
-              ['Votes', fmt(s.votes)], ['Comments', fmt(s.comments)], ['Notes', fmt(s.notes)], ['Open reports', s.openReports ? link('#reports', '', fmt(s.openReports)) : '0'],
+              ['Votes', fmt(s.votes)], ['Comments', fmt(s.comments)], ['Notes', fmt(s.notes)], ['Open reports', s.openReports ? link('#reports', '', plural(s.openReports, 'report') + ' on ' + plural(s.reportedThings, 'thing')) : 'None'],
             ]), el('p', { class: 'small' }, 'Votes, comments and notes as visitors see them now.')];
           }),
         ]));
@@ -273,15 +275,23 @@ export const NUMBERS_JS = String.raw`
 
   // --- Cloudflare's own figures ---
   var CLOUD_WHY = {
-    refused: 'Cloudflare refused the token: it is wrong, expired or for another account',
+    refused: 'Cloudflare refused the token: it is wrong, expired, for another account or without the permission to read this',
     busy: 'Cloudflare asks us to wait',
     unreachable: 'Cloudflare did not answer',
     answer: 'Cloudflare’s answer could not be read',
+    none: 'Cloudflare gave no figure',
   };
-  function cloudWhy(c) { return has(CLOUD_WHY, c.why) ? CLOUD_WHY[c.why] : CLOUD_WHY.answer; }
-  /** [name, use, format, whether it is a day's limit] for what Cloudflare gave. */
-  function cloudUse(c) {
-    return [['Requests to the server', c.requests, fmt, true], ['Database writes', c.rowsWritten, fmt, true], ['Database reads', c.rowsRead, fmt, true], ['File storage', c.files, size, false]].filter(function (u) { return u[1]; });
+  function cloudWhy(why) { return has(CLOUD_WHY, why) ? CLOUD_WHY[why] : CLOUD_WHY.answer; }
+  /** [name, use or {missing: why}, format, whether it is a day's limit]: each figure is asked for apart. */
+  function cloudAll(c) {
+    return [['Requests to the server', c.requests, fmt, true], ['Database writes', c.rowsWritten, fmt, true], ['Database reads', c.rowsRead, fmt, true], ['File storage', c.files, size, false]];
+  }
+  /** What Cloudflare gave. */
+  function cloudUse(c) { return cloudAll(c).filter(function (u) { return u[1].missing === undefined; }); }
+  /** Which limits nobody watches now, or ''. */
+  function cloudBlind(c) {
+    var lost = cloudAll(c).filter(function (u) { return u[1].missing !== undefined; });
+    return lost.length ? 'Not watched now: ' + andList(lost.map(function (u) { return u[0].toLowerCase(); })) + '. ' + cloudWhy(lost[0][1].missing) + '.' : '';
   }
   function cloudShare(u) { return u[1].limit ? u[1].used / u[1].limit : 0; }
   function percent(x) { return x > 0 && x < 0.01 ? '<1%' : Math.floor(100 * x) + '%'; }
@@ -289,20 +299,21 @@ export const NUMBERS_JS = String.raw`
     if (c.state === 'off') {
       return el('div', { class: 'item' }, el('p', { class: 'row none' }, 'Not set up, so nobody watches the free limits. The server needs ' + andList(c.missing) + '.'));
     }
-    if (c.state !== 'ok') return failRow('No figures now: ' + cloudWhy(c) + '.', [CLOUD]);
-    return [cloudUse(c).map(function (u) {
+    if (c.state !== 'ok') return failRow('No figures now: ' + cloudWhy(c.why) + '.', [CLOUD]);
+    return [cloudAll(c).map(function (u) {
+      if (u[1].missing !== undefined) return plain(u[0], cloudWhy(u[1].missing), cell('–', 'mut'));
       var x = cloudShare(u);
       // The plan's 10 GB are Cloudflare's decimal ones; our own sizes are binary, as everywhere here.
       var of = u[3] ? u[2](u[1].used) + ' of ' + u[2](u[1].limit) : size(u[1].used) + ' of ' + fmt(u[1].limit / 1e9) + ' GB';
       return plain(u[0], of, [el('span', { class: 'spark' }, meter(u[0], u[1].used, u[1].limit)), cell(percent(x), x >= WARN_SHARE ? 'warn' : '')]);
-    }), !c.files && plain('File storage', 'Cloudflare gave no figure', cell('–', 'mut')),
-    el('div', { class: 'item' }, el('p', { class: 'row small' }, 'The whole Cloudflare account, staging too. A day ends at midnight UTC.'))];
+    }),
+    el('div', { class: 'item' }, el('p', { class: 'row small' }, 'The whole Cloudflare account, staging too. A day ends at midnight UTC. File storage is every file Cloudflare keeps for the account. It differs from Storage in total, which is what the accounts here store: their synced items are in the database, not in files.'))];
   }
 
   registerView('numbers', {
     title: 'Numbers',
     render: numbersView,
-    poll: function () { return [STATS]; },
+    poll: function () { return opened === 'online' && NUM.online === '24h' ? [STATS, onlinePath('24h')] : [STATS]; },
     prefix: function () { return NUM.range === '30d' ? '' : NUM.range; },
     take: function (item) {
       var p = item.split('/'), daily = RANGES.slice(1).some(function (r) { return r[0] === p[0]; });

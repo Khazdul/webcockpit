@@ -145,7 +145,9 @@ export type AdminSplit = Record<string, number>;
 /**
  * `GET /api/admin/stats`. Stage 105: the 30 days and the newest day's
  * splits are gone (A41: no view showed them; `AdminGraphs` has both), and so
- * is the Worker's own estimate of its use (A5: `AdminCloudflare`).
+ * is the Worker's own estimate of its use (A5: `AdminCloudflare`). An open
+ * page reads this again and again, so it holds only what is shown: the 7 and
+ * 30 days are in `AdminGraphs`, the directory's size in `AdminLookBlocks`.
  */
 export interface AdminStats {
   /** Stage 105 (A17). */
@@ -155,12 +157,7 @@ export interface AdminStats {
   online: { total: number } & Record<BeatState, number>;
   /** Today (UTC) so far, read live. */
   today: AdminDay;
-  /** Unique devices of the last 7 and 30 days, today included. */
-  weekly: number;
-  monthly: number;
   flags: Record<FlagName, AdminFlag>;
-  /** Rows in the directory of shared looks (stage 80 part E). */
-  looks: number;
 }
 
 /** The share of a free limit from which the admin page warns (ADR 0209). */
@@ -172,6 +169,12 @@ export interface AdminFreeUse {
   limit: number;
 }
 
+/** Why Cloudflare gave no figure (`AdminCloudflare`). */
+export type AdminCloudflareWhy = 'refused' | 'busy' | 'unreachable' | 'answer';
+
+/** A figure, or why it is missing (`none`: Cloudflare answered, but had none). */
+export type AdminCloudflareFigure = AdminFreeUse | { missing: AdminCloudflareWhy | 'none' };
+
 /** The secrets `GET /api/admin/cloudflare` needs. */
 export const CLOUDFLARE_SECRETS = ['CF_ANALYTICS_TOKEN', 'CF_ACCOUNT_ID'] as const;
 
@@ -182,16 +185,18 @@ export const CLOUDFLARE_SECRETS = ['CF_ANALYTICS_TOKEN', 'CF_ACCOUNT_ID'] as con
  * separate read, so that a slow answer of Cloudflare's holds nothing else up.
  *
  *   off     not set up: the secrets in `missing` are not there
- *   failed  no figures this time: `refused` (the token is wrong, expired, or
+ *   failed  no figure at all this time, and why: `refused` (the token is wrong, expired, or
  *           not for this account), `busy` (Cloudflare's rate limit),
  *           `unreachable` (the network, a timeout, an error of theirs) or
  *           `answer` (an answer that could not be read)
  *   ok      the figures, as Cloudflare had them at `at` (the last few minutes
- *           may be missing). Kept 5 minutes, a failure one minute.
+ *           may be missing). Requests, database and files are asked for
+ *           apart, so each can be missing by itself. Kept 5 minutes; one
+ *           minute when any of them failed.
  */
 export type AdminCloudflare =
   | { state: 'off'; missing: (typeof CLOUDFLARE_SECRETS)[number][] }
-  | { state: 'failed'; why: 'refused' | 'busy' | 'unreachable' | 'answer'; at: number }
+  | { state: 'failed'; why: AdminCloudflareWhy; at: number }
   | {
       state: 'ok';
       /** When the figures were read (ms). */
@@ -199,11 +204,11 @@ export type AdminCloudflare =
       /** The UTC day they count. */
       day: string;
       /** A day's limits: at one of them the API answers errors until midnight UTC. */
-      requests: AdminFreeUse;
-      rowsRead: AdminFreeUse;
-      rowsWritten: AdminFreeUse;
-      /** File storage now (bytes, every bucket); not a daily limit. Null when Cloudflare gave no figure. */
-      files: AdminFreeUse | null;
+      requests: AdminCloudflareFigure;
+      rowsRead: AdminCloudflareFigure;
+      rowsWritten: AdminCloudflareFigure;
+      /** File storage now (bytes, every bucket); not a daily limit. */
+      files: AdminCloudflareFigure;
     };
 
 // --- Accounts (spec §7.2, §7.10, ADR 0145) ---
@@ -933,20 +938,13 @@ export interface ReportRequest {
 /**
  * `GET /api/admin/reports`: open reports, one entry per item, most reports first.
  * As built (stage 64 B1): only items that are still active or hidden (at
- * most 200, ties by the newest report); `pubs.count` and `pubs.bytes` are
- * the active and hidden runs, `pubs.today` the runs made since midnight
- * UTC (removed ones too). The moderation endpoints are not behind the flag
+ * most 200, ties by the newest report). Read every minute by an open admin
+ * page, so it holds nothing else (stage 105: the totals are in
+ * `AdminGraphs.sharing`). The moderation endpoints are not behind the flag
  * `share`: the admin can clean up with it off.
  */
 export interface AdminReports {
   items: AdminReportItem[];
-  /** Published runs in total. */
-  pubs: { count: number; bytes: number; today: number };
-  /**
-   * Stage 65 C4: the community's totals. Stage 105 (A8): what a visitor sees
-   * now, by the same definition as `AdminGraphs.sharing`.
-   */
-  community?: { listed: number; comments: number; notes: number; votes: number };
 }
 
 export interface AdminReportItem {
@@ -1606,6 +1604,13 @@ export type AdminDailyMetric =
   | 'reports'
   | 'views';
 
+/**
+ * `GET /api/admin/graphs?range=<AdminGraphRange>&only=online`: the online
+ * graph alone, at a small part of the cost of the whole (an open overview
+ * reads it every 5 minutes).
+ */
+export type AdminOnlineGraph = Pick<AdminGraphs, 'range' | 'now' | 'bucketMinutes' | 'online'>;
+
 /** `GET /api/admin/graphs?range=<AdminGraphRange>` (default 30d). */
 export interface AdminGraphs {
   range: AdminGraphRange;
@@ -1630,9 +1635,10 @@ export interface AdminGraphs {
    * ones among them. Stage 105 (A8): the others are what a visitor sees:
    * `listed` the shown runs in the Hall of Fame, `votes` and `comments` those
    * on shown runs, `notes` those on the board, the three without those of
-   * suspended accounts (whose runs stay up).
+   * suspended accounts (whose runs stay up). `openReports` counts reports,
+   * `reportedThings` what they are on (the queue's length).
    */
-  sharing: { pubs: number; listed: number; hidden: number; votes: number; comments: number; notes: number; openReports: number };
+  sharing: { pubs: number; listed: number; hidden: number; votes: number; comments: number; notes: number; openReports: number; reportedThings: number };
 }
 
 export const ADMIN_LOG_KINDS = ['moderation', 'accounts', 'limits', 'flags'] as const;
@@ -1876,4 +1882,6 @@ export interface AdminLookBlock {
 /** `GET /api/admin/look-blocks` → the blocks, the newest first. */
 export interface AdminLookBlocks {
   blocks: AdminLookBlock[];
+  /** Characters in the directory of shared looks. */
+  directory: number;
 }

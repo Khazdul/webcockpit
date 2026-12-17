@@ -33,6 +33,7 @@ import {
   type LookBlockKind,
 } from '../shared/cloud/api.ts';
 import { sealedBatch } from './auditlog.ts';
+import { lookCount } from './lookdir-admin.ts';
 import { LOOK_IMAGE_PREFIX, dropObjects } from './lookimg.ts';
 import { bodyOf, guarded, noteOf } from './moderation.ts';
 import { type D1, type Deps, type Env, error, isOneOf, json } from './runtime.ts';
@@ -65,7 +66,7 @@ export const BLOCKED_COPY = "EXISTS (SELECT 1 FROM look_block b WHERE (b.kind = 
 
 async function list(_request: Request, _env: Env, db: D1): Promise<Response> {
   const { results } = await db.prepare('SELECT kind, id, name, created, note FROM look_block ORDER BY created DESC, kind, id LIMIT 500').all<AdminLookBlock>();
-  return json({ blocks: results } satisfies AdminLookBlocks);
+  return json({ blocks: results, directory: await lookCount(db) } satisfies AdminLookBlocks);
 }
 
 // --- POST /api/admin/look-blocks ---

@@ -38,12 +38,12 @@ import { accountByKey, hasKeys, nameOf } from './accounts.ts';
 import { sameSite } from './auth.ts';
 import { type LogLine, sealedBatch } from './auditlog.ts';
 import { hmac, sha256, toB64url, utf8 } from './bytes.ts';
-import { SEEN_SQL, seenOf, stateChange } from './community.ts';
+import { stateChange } from './community.ts';
 import { accountLookOwner } from './lookdir.ts';
 import { afterDeletion, deletedBy, deletionBatch } from './deletion.ts';
 import { ended } from './sessions.ts';
 import { dropObjects, keyOf, payloadResponse, pubMeta, pubWithSender, textOf, tombstones } from './pub.ts';
-import { type D1, type D1Statement, type Deps, type Env, dayStart, error, json, publicChange, utcDay } from './runtime.ts';
+import { type D1, type D1Statement, type Deps, type Env, error, json, publicChange } from './runtime.ts';
 import { readCapped } from './stats.ts';
 
 const MAX_ACTION_BYTES = 4096;
@@ -126,12 +126,12 @@ export function guarded(h: (request: Request, env: Env, db: D1, url: URL, now: n
 
 // --- GET /api/admin/reports ---
 
-async function reports(_request: Request, _env: Env, db: D1, _url: URL, now: number): Promise<Response> {
+async function reports(_request: Request, _env: Env, db: D1): Promise<Response> {
   // The queue in one query (review fix CR8): runs, comments (with their
   // run) and notes, each with the reported text, ordered and cut together.
   const open = 'r.handled = 0 GROUP BY r.kind, r.target';
   const counts = 'r.kind, r.target, COUNT(DISTINCT r.account) AS reporters, MAX(r.created) AS newest';
-  const [queue, reasons, texts, totals, seen] = await db.batch<Record<string, unknown>>([
+  const [queue, reasons, texts] = await db.batch<Record<string, unknown>>([
     db
       .prepare(
         `SELECT ${counts}, p.title, p.state, p.hidden_reason, COALESCE(a.name, '') AS sender, NULL AS content, NULL AS pub
@@ -155,15 +155,6 @@ async function reports(_request: Request, _env: Env, db: D1, _url: URL, now: num
       `SELECT kind, target, text FROM report r WHERE handled = 0 AND text <> ''
        AND created = (SELECT MAX(created) FROM report q WHERE q.handled = 0 AND q.text <> '' AND q.kind = r.kind AND q.target = r.target)`,
     ),
-    db
-      .prepare(
-        `SELECT COALESCE(SUM(CASE WHEN state IN ('active', 'hidden') THEN 1 ELSE 0 END), 0) AS count,
-                COALESCE(SUM(CASE WHEN state IN ('active', 'hidden') THEN bytes ELSE 0 END), 0) AS bytes,
-                COALESCE(SUM(CASE WHEN state <> 'pending' AND created >= ?1 THEN 1 ELSE 0 END), 0) AS today
-         FROM publication`,
-      )
-      .bind(dayStart(utcDay(now))),
-    db.prepare(SEEN_SQL),
   ]);
   const key = (r: Record<string, unknown>): string => `${String(r.kind)}|${String(r.target)}`;
   const byItem = new Map<string, Partial<Record<ReportReason, number>>>();
@@ -192,12 +183,7 @@ async function reports(_request: Request, _env: Env, db: D1, _url: URL, now: num
     if (r.state === 'hidden' && (r.hidden_reason === 'reports' || r.hidden_reason === 'admin')) item.hiddenReason = r.hidden_reason;
     return item;
   });
-  const t = totals?.results[0] ?? {};
-  return json({
-    items: out,
-    pubs: { count: Number(t.count ?? 0), bytes: Number(t.bytes ?? 0), today: Number(t.today ?? 0) },
-    community: seenOf(seen?.results[0]),
-  } satisfies AdminReports);
+  return json({ items: out } satisfies AdminReports);
 }
 
 // --- GET /api/admin/hidden (stage 105, A1) ---

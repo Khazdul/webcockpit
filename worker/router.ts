@@ -62,7 +62,7 @@ import { verifyAccess } from './access.ts';
 import { ADMIN_CSP, ADMIN_CSS, ADMIN_HTML, ADMIN_JS } from './admin/page.ts';
 import { accountApi, isAccountPath, sameSite } from './auth.ts';
 import { cloudflareFigures } from './cloudflare.ts';
-import { adminFlags, flagStatement, flags, forgetFlags, isFlagName, unflagStatement } from './flags.ts';
+import { adminFlags, flagStatement, flags, flagDefault, forgetFlags, isFlagName, unflagStatement } from './flags.ts';
 import { sealedBatch } from './auditlog.ts';
 import { loadLimitDefaults } from './limits.ts';
 import { panelRoute } from './panel.ts';
@@ -234,10 +234,19 @@ function flagTarget(request: Request, env: Env, url: URL): { name: FlagName; db:
   return env.DB ? { name, db: env.DB } : error('unavailable', 503);
 }
 
-/** The flag after a write, from fresh rows. */
-async function flagAnswer(env: Env, db: D1, name: FlagName, now: number): Promise<Response> {
+/**
+ * The flag after a write, from fresh rows. The write is done: a read that
+ * fails now must not make it look undone, so `set` (null: the override is
+ * gone) is answered instead.
+ */
+async function flagAnswer(env: Env, db: D1, name: FlagName, set: boolean | null, now: number): Promise<Response> {
   forgetFlags(db);
-  return json((await adminFlags(env, db, now))[name] satisfies AdminFlag);
+  try {
+    return json((await adminFlags(env, db, now))[name] satisfies AdminFlag);
+  } catch {
+    const def = flagDefault(env, name);
+    return json({ value: set ?? def, default: def, override: set, changed: now } satisfies AdminFlag);
+  }
 }
 
 async function adminFlagPut(request: Request, env: Env, url: URL, deps: Deps, who: string): Promise<Response> {
@@ -260,10 +269,10 @@ async function adminFlagPut(request: Request, env: Env, url: URL, deps: Deps, wh
   const now = deps.now();
   try {
     await sealedBatch(env, db, { ts: now, who, action: value ? 'flag.on' : 'flag.off', target: name, note: '' }, (entry) => [flagStatement(db, name, value), entry]);
-    return await flagAnswer(env, db, name, now);
   } catch {
     return error('unavailable', 503);
   }
+  return flagAnswer(env, db, name, value, now);
 }
 
 /** Stage 105 (A12): the override goes and the default holds again. The entry is written only when there was one. */
@@ -278,10 +287,10 @@ async function adminFlagDelete(request: Request, env: Env, url: URL, deps: Deps,
       where: 'EXISTS (SELECT 1 FROM flag WHERE name = ?8)',
       binds: [name],
     });
-    return await flagAnswer(env, db, name, now);
   } catch {
     return error('unavailable', 503);
   }
+  return flagAnswer(env, db, name, null, now);
 }
 
 /** The admin's routes: path (or prefix ending in '/') → method → handler. */

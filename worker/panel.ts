@@ -33,7 +33,7 @@ import { LOG_COLUMNS, type LogRecord, logPage, recentPage, rowOf, sealedBatch } 
 import { builtInLimits, changeNote, currentDefaults, differing, forgetLimitDefaults, limitsInput, loadLimitDefaults } from './limits.ts';
 import { bodyOf, guarded, noteOf } from './moderation.ts';
 import { type D1, type Deps, type Env, error, json, oneOf } from './runtime.ts';
-import { ACCOUNT_BYTES, adminGraphs } from './stats.ts';
+import { ACCOUNT_BYTES, adminGraphs, adminOnline } from './stats.ts';
 
 const ACCOUNT_PREFIX = '/api/admin/account/';
 /** The longest `q` of the account list and of the log. */
@@ -284,7 +284,10 @@ async function defaultsPut(request: Request, env: Env, db: D1, _url: URL, now: n
 async function graphs(_request: Request, _env: Env, db: D1, url: URL, now: number): Promise<Response> {
   const range = oneOf(ADMIN_GRAPH_RANGES, url.searchParams.get('range'), '30d' as AdminGraphRange);
   if (!range) return error('bad_request', 400);
-  return json(await adminGraphs(db, range, now));
+  const only = url.searchParams.get('only');
+  if (only === null) return json(await adminGraphs(db, range, now));
+  const online = only === 'online' ? await adminOnline(db, range, now) : null;
+  return online ? json(online) : error('bad_request', 400);
 }
 
 async function log(_request: Request, env: Env, db: D1, url: URL): Promise<Response> {

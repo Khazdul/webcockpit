@@ -81,13 +81,14 @@ export const OVERVIEW_JS = String.raw`
       if (s.flags.stats && !s.flags.stats.value) out.push(link('#features', '', sign(), el('span', null, 'Usage counting is off: online, devices and play time are not counted.'), icon('right', 16, 'go')));
       var idle = flagNames(s).filter(function (k) { return s.flags[k].value && missingNeeds(k, s).length; });
       if (idle.length) out.push(link('#features', '', sign(), el('span', null, idle.length === 1
-        ? FLAG_TEXTS[idle[0]].name + ': no effect while ' + needWords(missingNeeds(idle[0], s)) + ' off.'
-        : idle.length + ' features have no effect: ' + idle.map(function (k) { return FLAG_TEXTS[k].name; }).join(', ') + '.'), icon('right', 16, 'go')));
+        ? FLAG_TEXTS[idle[0]].name + ': ' + idleWords(idle[0]).toLowerCase() + ' while ' + needWords(missingNeeds(idle[0], s)) + ' off.'
+        : 'Players see nothing of ' + idle.length + ' features that are on: ' + idle.map(function (k) { return FLAG_TEXTS[k].name; }).join(', ') + '.'), icon('right', 16, 'go')));
     }
     // Nobody watches the limits: said quietly, not as a fault of the site.
     var blind = cloud.err ? 'Cloudflare’s figures could not be read, so the free limits are not watched now.'
       : cloud.v && cloud.v.state === 'off' ? 'The free limits are not watched: Cloudflare’s figures are not set up.'
-      : cloud.v && cloud.v.state !== 'ok' ? 'The free limits are not watched now: ' + cloudWhy(cloud.v) + '.' : '';
+      : cloud.v && cloud.v.state !== 'ok' ? 'The free limits are not watched now: ' + cloudWhy(cloud.v.why) + '.'
+      : cloud.v ? cloudBlind(cloud.v) : '';
     return [
       out.length > 0 && el('div', { class: 'warns', role: 'status' }, out),
       blind && el('div', { class: 'warns is-quiet' }, link('#numbers/plan', '', icon('info', 18), el('span', null, blind), icon('right', 16, 'go'))),
@@ -100,12 +101,12 @@ export const OVERVIEW_JS = String.raw`
       var n = d.items.length;
       return [waitWords(n), null, el('div', { class: 'reps' },
         n ? d.items.slice(0, n > 6 ? 5 : 6).map(function (it) { return reportRow(it, 'report/'); }) : none('Nothing waits for you.'),
-        n > 6 && el('div', { class: 'item' }, el('a', { href: '#reports', class: 'row', 'data-k': 'more-reports' }, el('span', { class: 'tx' }, plural(n - 5, 'more report')), icon('right', 16, 'go'))))];
+        n > 6 && el('div', { class: 'item' }, el('a', { href: '#reports', class: 'row', 'data-k': 'more-reports' }, el('span', { class: 'tx' }, fmt(n - 5) + ' more'), icon('right', 16, 'go'))))];
     });
   }
   function boardOnline() {
     var read = el('span', { 'aria-live': 'polite' });
-    return box('Online now', '#numbers/online', [STATS, graphsPath('24h')], function (s, g) {
+    return box('Online now', '#numbers/online', [STATS, onlinePath('24h')], function (s, g) {
       var o = s.online, t = s.today, m = onlineModel(g);
       function key(cls, text) { return el('p', { class: 'key ' + cls }, el('i'), text); }
       if (s.flags.stats && !s.flags.stats.value) return ['', null, el('div', { class: 'off' }, notCounting(s))];
@@ -158,7 +159,7 @@ export const OVERVIEW_JS = String.raw`
     add(main, [head('Overview'), part([STATS, CLOUD], warnings, { soft: true })]);
     if (narrow.matches) {
       add(main, el('div', { class: 'board' }, reportsBox(),
-        tell('Online now', '#numbers/online', [STATS, graphsPath('24h')], function (s, g) {
+        tell('Online now', '#numbers/online', [STATS, onlinePath('24h')], function (s, g) {
           if (s.flags.stats && !s.flags.stats.value) return ['Not counted', 'Usage counting is off'];
           var m = onlineModel(g);
           return [fmt(s.online.total) + ' online, ' + fmt(s.online.playing) + ' playing', 'At most ' + fmt(s.today.peakOnline) + ' at once today', el('span', { class: 'spark' }, m.xs.length > 1 && spark(m))];
@@ -186,5 +187,5 @@ export const OVERVIEW_JS = String.raw`
       el('div', { class: 'col' }, boardOnline(), boardAccounts(), boardLog())));
   }
 
-  registerView('overview', { title: 'Overview', render: overviewView, board: true, poll: function () { return [STATS, LOG_NEWEST, CLOUD]; } });
+  registerView('overview', { title: 'Overview', render: overviewView, board: true, poll: function () { return [STATS, LOG_NEWEST, CLOUD, onlinePath('24h')]; } });
 `;

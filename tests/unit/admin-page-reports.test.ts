@@ -15,7 +15,7 @@ const H = 3_600_000;
 const RUN: AdminReportItem = { kind: 'run', target: 'Zp6Wd3Fg5uNa', title: HOSTILE, sender: 'loud_orc', state: 'active', reasons: { harassment: 2, other: 1 }, reporters: 3, newest: NOW - 2 * H, text: `bad ${HOSTILE}` };
 const COMMENT: AdminReportItem = { kind: 'comment', target: 'cM2nP4qR6sT8', title: 'Moria', sender: 'tarn', state: 'active', content: `line one\n${HOSTILE}`, pub: 'kL1mN3oP5qR7', reasons: { real_life: 1 }, reporters: 1, newest: NOW - 5 * H };
 const NOTE: AdminReportItem = { kind: 'note', target: 'nT2uV4wX6yZ8', title: '', sender: '', state: 'hidden', hiddenReason: 'reports', content: 'selling a key', reasons: { rules: 5 }, reporters: 5, newest: NOW - 26 * H };
-const queue = (items: AdminReportItem[]): void => route('GET', '/api/admin/reports', json({ items, pubs: { count: 40, bytes: 1, today: 0 } }));
+const queue = (items: AdminReportItem[]): void => route('GET', '/api/admin/reports', json({ items }));
 const confirm = async (text: string, note = ''): Promise<void> => {
   const m = dialog() as HTMLElement;
   if (note) type($<HTMLInputElement>('input[name=note]', m), note);
@@ -143,6 +143,23 @@ describe('the admin page: Reports', () => {
     expect($('.ask-err').textContent).toBe('Could not do it: it is deleted already.');
     (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(dialog()).toBeNull();
+  });
+});
+
+describe('the admin page: an address whose thing is not listed', () => {
+  it('Reports, Hidden and Log say so, as text; nothing is said of one that is', async () => {
+    for (const [hash, text] of [
+      [`#reports/run/${encodeURIComponent(HOSTILE)}`, 'not among the open reports'], ['#hidden/run/gone', 'not hidden any more'], ['#log/999', 'Entry 999 is not among the entries listed here.'],
+      [`#log/${encodeURIComponent(HOSTILE)}`, `Entry ${HOSTILE} is not`],
+    ] as const) {
+      await boot(hash);
+      expect($('.note', view()).textContent, hash).toContain(text);
+      noMarkup();
+    }
+    for (const hash of ['#reports', '#hidden', '#log']) {
+      await boot(hash);
+      expect(view().querySelector('.note'), hash).toBeNull();
+    }
   });
 });
 

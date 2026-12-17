@@ -30,41 +30,53 @@
 //     https://developers.cloudflare.com/workers/observability/metrics-and-analytics/
 //
 // The token is sent to that one host and goes nowhere else: no answer, error
-// or log line carries it, nor any text of Cloudflare's.
-import { type AdminCloudflare, CLOUDFLARE_SECRETS } from '../shared/cloud/api.ts';
+// or log line carries it, nor any text of Cloudflare's. A failure logs the
+// dataset and a fixed code of ours.
+import { type AdminCloudflare, type AdminCloudflareFigure, type AdminCloudflareWhy, CLOUDFLARE_SECRETS } from '../shared/cloud/api.ts';
 import { DAY_MS, type Deps, type Env, dayStart, utcDay } from './runtime.ts';
 
 export const GRAPHQL_URL = 'https://api.cloudflare.com/client/v4/graphql';
 export const CLOUDFLARE_TIMEOUT_MS = 8_000;
-/** How long an isolate keeps the figures, and a failure. */
+/** How long an isolate keeps the figures, and an answer where any of them failed. */
 export const CLOUDFLARE_KEEP_MS = 5 * 60_000;
 export const CLOUDFLARE_RETRY_MS = 60_000;
 
 /** The free plan: a day's Worker requests and D1 rows, and R2's storage in bytes (a GB taken as 10^9, the smaller reading). */
 export const CLOUDFLARE_LIMITS = { requests: 100_000, rowsRead: 5_000_000, rowsWritten: 100_000, files: 10e9 };
 
-const DAY_QUERY = `query WebCockpitDay($account: string!, $from: string!, $to: string!, $day: Date!) {
+// One query for each dataset, so that a fault in one costs only its own
+// figures. 100 rows is what Cloudflare's own examples ask of the first two
+// (the most a dataset gives is not documented per dataset); a row is a
+// Worker or a database, and the account has a handful.
+const WORKERS_QUERY = `query WebCockpitWorkers($account: string!, $from: string!, $to: string!) {
   viewer { accounts(filter: { accountTag: $account }) {
-    workersInvocationsAdaptive(limit: 10000, filter: { datetime_geq: $from, datetime_leq: $to }) { sum { requests } dimensions { scriptName } }
-    d1AnalyticsAdaptiveGroups(limit: 10000, filter: { date_geq: $day, date_leq: $day }) { sum { rowsRead rowsWritten } dimensions { databaseId } }
+    workersInvocationsAdaptive(limit: 100, filter: { datetime_geq: $from, datetime_leq: $to }) { sum { requests } dimensions { scriptName } }
   } }
 }`;
 
-// Apart from the day's query, so that a fault in it costs only the storage line.
+const D1_QUERY = `query WebCockpitDatabase($account: string!, $day: Date!) {
+  viewer { accounts(filter: { accountTag: $account }) {
+    d1AnalyticsAdaptiveGroups(limit: 100, filter: { date_geq: $day, date_leq: $day }) { sum { rowsRead rowsWritten } dimensions { databaseId } }
+  } }
+}`;
+
 const FILES_QUERY = `query WebCockpitFiles($account: string!, $from: Time!, $to: Time!) {
   viewer { accounts(filter: { accountTag: $account }) {
     r2StorageAdaptiveGroups(limit: 10000, filter: { datetime_geq: $from, datetime_leq: $to }, orderBy: [datetime_DESC]) { max { payloadSize metadataSize } dimensions { bucketName datetime } }
   } }
 }`;
 
-type Why = Extract<AdminCloudflare, { state: 'failed' }>['why'];
+type Why = AdminCloudflareWhy;
 type Row = { sum?: Record<string, unknown>; max?: Record<string, unknown>; dimensions?: Record<string, unknown> };
 
 class Failed extends Error {
   readonly why: Why;
-  constructor(why: Why) {
+  /** What happened, for the Worker's log: a fixed word of ours or `http-<status>`, never Cloudflare's. */
+  readonly code: string;
+  constructor(why: Why, code: string) {
     super(why);
     this.why = why;
+    this.code = code;
   }
 }
 
@@ -81,56 +93,69 @@ async function ask(deps: Deps, token: string, query: string, variables: Record<s
     });
     // (The body too is under the signal.)
     text = await res.text();
-  } catch {
-    throw new Failed('unreachable');
+  } catch (e) {
+    throw new Failed('unreachable', (e as Error | undefined)?.name === 'TimeoutError' ? 'timeout' : 'network');
   }
-  if (res.status === 401 || res.status === 403) throw new Failed('refused');
-  if (res.status === 429) throw new Failed('busy');
-  if (res.status >= 500) throw new Failed('unreachable');
+  const http = `http-${res.status}`;
+  if (res.status === 401 || res.status === 403) throw new Failed('refused', http);
+  if (res.status === 429) throw new Failed('busy', http);
+  if (res.status >= 500) throw new Failed('unreachable', http);
   let body: { data?: { viewer?: { accounts?: unknown } } | null; errors?: unknown } | null;
   try {
     body = JSON.parse(text) as typeof body;
   } catch {
-    throw new Failed('answer');
+    throw new Failed('answer', res.ok ? 'not-json' : http);
   }
   // A refusal and a spent budget may come with status 200.
   if (Array.isArray(body?.errors) && body.errors.length > 0) {
     const said = JSON.stringify(body.errors);
-    throw new Failed(/rate limit|budget/i.test(said) ? 'busy' : /authori[sz]|authenticat|permission/i.test(said) ? 'refused' : 'answer');
+    if (/rate limit|budget/i.test(said)) throw new Failed('busy', 'error-budget');
+    // ("… does not have access to the path": a token without the dataset's permission.)
+    if (/authori[sz]|authenticat|permission|access/i.test(said)) throw new Failed('refused', 'error-access');
+    throw new Failed('answer', 'error-query');
   }
   const accounts = body?.data?.viewer?.accounts;
-  if (!res.ok || !Array.isArray(accounts)) throw new Failed('answer');
+  if (!res.ok || !Array.isArray(accounts)) throw new Failed('answer', res.ok ? 'no-accounts' : http);
   // No account: the token does not reach the one asked for.
-  if (accounts.length === 0) throw new Failed('refused');
+  if (accounts.length === 0) throw new Failed('refused', 'empty-account');
   return accounts[0] as Record<string, unknown>;
 }
 
 function rowsOf(account: Record<string, unknown>, dataset: string): Row[] {
   const rows = account[dataset];
-  if (!Array.isArray(rows)) throw new Failed('answer');
+  if (!Array.isArray(rows)) throw new Failed('answer', 'no-dataset');
   return rows as Row[];
 }
 
 /** A figure of a row; anything but a number is an answer not understood, never a silent 0. */
 function figure(v: unknown): number {
-  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) throw new Failed('answer');
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) throw new Failed('answer', 'no-figure');
   return v;
 }
 
 const total = (rows: Row[], name: string): number => rows.reduce((n, r) => n + figure(r.sum?.[name]), 0);
 
-/** The newest size of each bucket, together; null without any row or with a failure. */
-async function filesNow(deps: Deps, token: string, account: string, now: number): Promise<number | null> {
+const of = (used: number, limit: number): AdminCloudflareFigure => ({ used, limit });
+
+/** The newest size of each bucket, together. */
+function filesOf(rows: Row[]): AdminCloudflareFigure {
+  const newest = new Map<string, number>();
+  for (const r of rows) {
+    const bucket = String(r.dimensions?.bucketName);
+    if (!newest.has(bucket)) newest.set(bucket, figure(r.max?.payloadSize) + figure(r.max?.metadataSize));
+  }
+  // (No row is no figure: a bucket has one also when it is empty.)
+  return newest.size ? of([...newest.values()].reduce((a, b) => a + b, 0), CLOUDFLARE_LIMITS.files) : { missing: 'none' };
+}
+
+/** One dataset's figures by `make`, or why they are missing; a failure leaves one line in the Worker's log. */
+async function dataset<T>(name: string, query: Promise<Record<string, unknown>>, make: (rows: Row[]) => T): Promise<T | Failed> {
   try {
-    const node = await ask(deps, token, FILES_QUERY, { account, from: iso(now - DAY_MS), to: iso(now) });
-    const newest = new Map<string, number>();
-    for (const r of rowsOf(node, 'r2StorageAdaptiveGroups')) {
-      const bucket = String(r.dimensions?.bucketName);
-      if (!newest.has(bucket)) newest.set(bucket, figure(r.max?.payloadSize) + figure(r.max?.metadataSize));
-    }
-    return newest.size ? [...newest.values()].reduce((a, b) => a + b, 0) : null;
-  } catch {
-    return null;
+    return make(rowsOf(await query, name));
+  } catch (e) {
+    const failed = e instanceof Failed ? e : new Failed('answer', 'not-understood');
+    console.error(`cloudflare figures: ${name} failed (${failed.why}, ${failed.code})`);
+    return failed;
   }
 }
 
@@ -152,29 +177,32 @@ export async function cloudflareFigures(env: Pick<Env, 'CF_ANALYTICS_TOKEN' | 'C
   const now = deps.now();
   const day = utcDay(now);
   if (kept && kept.account === account && kept.day === day && now < kept.until) return kept.answer;
-  const answer = await read(deps, token, account, now, day);
-  kept = { account, day, until: now + (answer.state === 'ok' ? CLOUDFLARE_KEEP_MS : CLOUDFLARE_RETRY_MS), answer };
+  const { answer, whole } = await read(deps, token, account, now, day);
+  kept = { account, day, until: now + (whole ? CLOUDFLARE_KEEP_MS : CLOUDFLARE_RETRY_MS), answer };
   return answer;
 }
 
-async function read(deps: Deps, token: string, account: string, now: number, day: string): Promise<AdminCloudflare> {
-  try {
-    const [node, files] = await Promise.all([
-      ask(deps, token, DAY_QUERY, { account, from: iso(dayStart(day)), to: iso(now), day }),
-      filesNow(deps, token, account, now),
-    ]);
-    const d1 = rowsOf(node, 'd1AnalyticsAdaptiveGroups');
-    const of = (used: number, limit: number) => ({ used, limit });
-    return {
+async function read(deps: Deps, token: string, account: string, now: number, day: string): Promise<{ answer: AdminCloudflare; whole: boolean }> {
+  const [requests, d1, files] = await Promise.all([
+    dataset('workersInvocationsAdaptive', ask(deps, token, WORKERS_QUERY, { account, from: iso(dayStart(day)), to: iso(now) }), (rows) => of(total(rows, 'requests'), CLOUDFLARE_LIMITS.requests)),
+    dataset('d1AnalyticsAdaptiveGroups', ask(deps, token, D1_QUERY, { account, day }), (rows) => ({
+      read: of(total(rows, 'rowsRead'), CLOUDFLARE_LIMITS.rowsRead),
+      written: of(total(rows, 'rowsWritten'), CLOUDFLARE_LIMITS.rowsWritten),
+    })),
+    dataset('r2StorageAdaptiveGroups', ask(deps, token, FILES_QUERY, { account, from: iso(now - DAY_MS), to: iso(now) }), filesOf),
+  ]);
+  if (requests instanceof Failed && d1 instanceof Failed && files instanceof Failed) return { answer: { state: 'failed', why: requests.why, at: now }, whole: false };
+  const or = (f: AdminCloudflareFigure | Failed): AdminCloudflareFigure => (f instanceof Failed ? { missing: f.why } : f);
+  return {
+    answer: {
       state: 'ok',
       at: now,
       day,
-      requests: of(total(rowsOf(node, 'workersInvocationsAdaptive'), 'requests'), CLOUDFLARE_LIMITS.requests),
-      rowsRead: of(total(d1, 'rowsRead'), CLOUDFLARE_LIMITS.rowsRead),
-      rowsWritten: of(total(d1, 'rowsWritten'), CLOUDFLARE_LIMITS.rowsWritten),
-      files: files === null ? null : of(files, CLOUDFLARE_LIMITS.files),
-    };
-  } catch (e) {
-    return { state: 'failed', why: e instanceof Failed ? e.why : 'answer', at: now };
-  }
+      requests: or(requests),
+      rowsRead: or(d1 instanceof Failed ? d1 : d1.read),
+      rowsWritten: or(d1 instanceof Failed ? d1 : d1.written),
+      files: or(files),
+    },
+    whole: ![requests, d1, files].some((f) => f instanceof Failed),
+  };
 }

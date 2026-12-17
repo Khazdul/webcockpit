@@ -24,7 +24,7 @@ describe('the admin page: Numbers', () => {
     await boot('#numbers');
     expect(figures()).toEqual(['/api/admin/graphs?range=30d']);
     expect(textsOf('.row .t').filter((t) => / a day|^Devices,|in total/.test(t))).toEqual([
-      'Devices a day', 'New devices a day', 'Play time a day (estimate)', 'New accounts a day', 'Devices, last 7 days', 'Devices, last 30 days', 'Storage in total', 'Views a day', 'New links a day',
+      'Devices a day', 'New devices a day', 'Play time a day (estimate)', 'New accounts a day', 'Devices, last 7 days', 'Devices, last 30 days', 'Storage in total', 'Views a day', 'Logs published a day',
       'Added to the Hall of Fame a day', 'Votes a day', 'Comments a day', 'Random Runes notes a day', 'Reports a day',
     ]);
     expect(rowOf('devices').textContent).toBe('Devices a day50');
@@ -41,7 +41,7 @@ describe('the admin page: Numbers', () => {
 
   it('the 24 hours belong to Online alone: its own choice of time, the keys read the values, and a table', async () => {
     await boot('#numbers/online');
-    expect(figures().sort()).toEqual(['/api/admin/graphs?range=24h', '/api/admin/graphs?range=30d']);
+    expect(figures().sort()).toEqual(['/api/admin/graphs?range=24h&only=online', '/api/admin/graphs?range=30d']);
     const b = bodyOf('online');
     expect(textsOf('[data-k^="online:"]', b)).toEqual(['24 h', '7 days', '30 days', '90 days', 'All']);
     const plot = $('.plot', b), read = $('.read', b);
@@ -57,7 +57,7 @@ describe('the admin page: Numbers', () => {
     expect(cells($('table', b))[0]?.slice(1)).toEqual(['6', '2']);
     buttonIn(b, '7 days').click();
     await settle();
-    expect(figures().at(-1)).toBe('/api/admin/graphs?range=7d');
+    expect(figures().at(-1)).toBe('/api/admin/graphs?range=7d&only=online');
     expect(location.hash).toBe('#numbers/online');
   });
 
@@ -112,11 +112,14 @@ describe('the admin page: Numbers', () => {
   });
 
   it('Cloudflare’s figures: use against the limit; not set up, refused and unread each say so, never zeros', async () => {
-    route('GET', '/api/admin/cloudflare', json(cloudflare({ requests: { used: 85_000, limit: 100_000 }, files: null })));
+    route('GET', '/api/admin/cloudflare', json(cloudflare({ requests: { used: 85_000, limit: 100_000 }, files: { missing: 'none' }, rowsRead: { missing: 'busy' } })));
     const plan = () => $('#at-plan', view()).textContent ?? '';
     await boot('#numbers');
     expect(plan()).toContain('Requests to the server85,000 of 100,00085%');
     expect(plan()).toContain('File storageCloudflare gave no figure–');
+    expect(plan()).toContain('Database readsCloudflare asks us to wait–');
+    expect(plan()).toContain('Database writes300 of 100,000<1%');
+    expect(plan()).toContain('It differs from Storage in total');
     for (const [answer, text] of [
       [{ state: 'off', missing: ['CF_ANALYTICS_TOKEN', 'CF_ACCOUNT_ID'] }, 'Not set up, so nobody watches the free limits. The server needs CF_ANALYTICS_TOKEN and CF_ACCOUNT_ID.'],
       [{ state: 'failed', why: 'refused', at: NOW }, 'No figures now: Cloudflare refused the token'], [{ state: 'failed', why: 'constructor', at: NOW }, 'No figures now: Cloudflare’s answer could not be read'],
@@ -169,6 +172,18 @@ describe('the admin page: the overview’s figures', () => {
     expect(t[0]).toBe('Requests to the server are at 80% of today’s free limit. At 100% login, sync, the Community, shared links and this page stop until midnight UTC.');
     expect(t[1]).toBe('File storage is at 90% of what is free.');
     expect($('.warns a').getAttribute('href')).toBe('#numbers/plan');
+  });
+
+  it('a figure that is missing alone: the others are watched, and the board says which is not', async () => {
+    route('GET', '/api/admin/cloudflare', json(cloudflare({ requests: { used: 90_000, limit: 100_000 }, rowsRead: { missing: 'refused' }, rowsWritten: { missing: 'refused' } })));
+    await boot();
+    expect(textsOf('.warns').map((t) => t.split('.')[0])).toEqual(['Requests to the server are at 90% of today’s free limit', 'Not watched now: database writes and database reads']);
+  });
+
+  it('reports are counted as reports on things', async () => {
+    route('GET', '/api/admin/graphs', json(graphs({ sharing: { ...graphs().sharing, openReports: 8, reportedThings: 3 } })));
+    await boot('#numbers/in-all');
+    expect(bodyOf('in-all').textContent).toContain('Open reports8 reports on 3 things');
   });
 
   it('usage counting off: said over the board and in place of the figures, not as zeros (A14)', async () => {

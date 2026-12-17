@@ -37,7 +37,7 @@ export const IMAGES_JS = String.raw`
       if (good) entry(lookPath(name)).at = 0;
       draw();
     } }, input, el('button', { type: 'submit', class: 'btn', 'data-k': 'look-go' }, 'Look up'),
-    part([STATS], function (s) { return s.v && typeof s.v.looks === 'number' ? el('span', { class: 'd' }, plural(s.v.looks, 'character') + ' in the directory') : null; }, { soft: true }));
+    part([BLOCKS_PATH], function (b) { return b.v && typeof b.v.directory === 'number' ? el('span', { class: 'd' }, plural(b.v.directory, 'character') + ' in the directory') : null; }, { soft: true }));
     draw();
     return list('Look up a character', null, [el('div', { class: 'item' }, form), out]);
   }

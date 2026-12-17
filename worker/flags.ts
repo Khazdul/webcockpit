@@ -27,9 +27,18 @@ export function isFlagName(name: string): name is FlagName {
   return (FLAG_NAMES as readonly string[]).includes(name);
 }
 
-function flagDefault(env: Env, name: FlagName): boolean {
+export function flagDefault(env: Env, name: FlagName): boolean {
   const vars: Record<FlagName, unknown> = { stats: env.FLAG_STATS, accounts: env.FLAG_ACCOUNTS, sync: env.FLAG_SYNC, runs: env.FLAG_RUNS, share: env.FLAG_SHARE, gallery: env.FLAG_GALLERY, runes: env.FLAG_RUNES, mume: env.FLAG_MUME, discord: env.FLAG_DISCORD, looks: env.FLAG_LOOKS };
   return truthy(vars[name]);
+}
+
+/** The rows of `flag`, which the isolate then keeps. */
+async function readOverrides(db: D1, now: number): Promise<Overrides> {
+  const { results } = await db.prepare('SELECT name, value FROM flag').all<{ name: string; value: number }>();
+  const rows: Overrides = {};
+  for (const r of results) if (isFlagName(r.name)) rows[r.name] = r.value !== 0;
+  cache.set(db, { at: now, rows });
+  return rows;
 }
 
 async function overrides(env: Env, now: number): Promise<Overrides> {
@@ -38,11 +47,7 @@ async function overrides(env: Env, now: number): Promise<Overrides> {
   const hit = cache.get(db);
   if (hit && now - hit.at < FLAG_CACHE_MS && now >= hit.at) return hit.rows;
   try {
-    const { results } = await db.prepare('SELECT name, value FROM flag').all<{ name: string; value: number }>();
-    const rows: Overrides = {};
-    for (const r of results) if (isFlagName(r.name)) rows[r.name] = r.value !== 0;
-    cache.set(db, { at: now, rows });
-    return rows;
+    return await readOverrides(db, now);
   } catch {
     // A failing database: the defaults hold (and the beat will fail on its own).
     return {};
@@ -56,7 +61,10 @@ const FLAG_ACTIONS = "('flag.on', 'flag.off', 'flag.default')";
 
 /**
  * Every flag as the admin page sees it, with its last change by the log:
- * a few seeks in the index `admin_log_target` (migration 0012).
+ * a few seeks in the index `admin_log_target` (migration 0012). The rows
+ * are read past the isolate's cache: the write and the page's next read may
+ * be answered by two isolates, and the second must not tell the old state.
+ * A failing database throws here, rather than showing the defaults as facts.
  */
 export async function adminFlags(env: Env, db: D1, now: number): Promise<Record<FlagName, AdminFlag>> {
   const { results } = await db
@@ -64,15 +72,14 @@ export async function adminFlags(env: Env, db: D1, now: number): Promise<Record<
     .bind(...FLAG_NAMES)
     .all<{ target: string; ts: number }>();
   const changed = new Map(results.map((r) => [r.target, r.ts]));
-  const states = await flagStates(env, now);
+  const states = statesOf(env, await readOverrides(db, now));
   const out = {} as Record<FlagName, AdminFlag>;
   for (const name of FLAG_NAMES) out[name] = { ...states[name], changed: changed.get(name) ?? null };
   return out;
 }
 
 /** Every flag with its value, default and override. */
-async function flagStates(env: Env, now: number): Promise<Record<FlagName, FlagState>> {
-  const rows = await overrides(env, now);
+function statesOf(env: Env, rows: Overrides): Record<FlagName, FlagState> {
   const out = {} as Record<FlagName, FlagState>;
   for (const name of FLAG_NAMES) {
     const def = flagDefault(env, name);
@@ -84,7 +91,7 @@ async function flagStates(env: Env, now: number): Promise<Record<FlagName, FlagS
 
 /** Every flag's effective value. */
 export async function flags(env: Env, now: number): Promise<Record<FlagName, boolean>> {
-  const all = await flagStates(env, now);
+  const all = statesOf(env, await overrides(env, now));
   const out = {} as Record<FlagName, boolean>;
   for (const name of FLAG_NAMES) out[name] = all[name].value;
   return out;

@@ -199,20 +199,35 @@ export const FRAME_JS = String.raw`
   }
 
   // --- The minute ---
+  // The database's free rows are shared with the whole site, so an open page
+  // asks for little: the reports' queue each minute (the number on every
+  // page), what the open view names each fifth, nothing while the page is
+  // hidden or nobody has touched it for half an hour.
+  var SLOW_MS = 5 * 60000;
+  var IDLE_MS = 30 * 60000;
   var ticked = Date.now();
+  var touched = Date.now();
+  function idle() { return Date.now() - touched >= IDLE_MS; }
   function tick() {
     if (document.hidden) return;
-    ticked = Date.now();
     tellTimes();
-    // The reports for the number on every page; the rest of the overview while it is open.
-    var paths = [REPORTS_PATH].concat(views[place].poll ? views[place].poll() : []);
-    readAll(paths);
+    if (idle()) return;
+    ticked = Date.now();
+    // (Half a minute's slack: an answer comes a moment after its tick.)
+    var due = (views[place].poll ? views[place].poll() : []).filter(function (p) { return ticked - entry(p).at >= SLOW_MS - 30000; });
+    readAll([REPORTS_PATH].concat(due));
   }
+  /** Somebody is here: what was missed is read at once. */
+  function touch() {
+    touched = Date.now();
+    if (app.isConnected && !document.hidden && touched - ticked >= 60000) tick();
+  }
+  ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(function (t) { document.addEventListener(t, touch, { capture: true, passive: true }); });
   var minute = setInterval(function () {
     if (!app.isConnected) clearInterval(minute);
     else tick();
   }, 60000);
-  document.addEventListener('visibilitychange', function () { if (!document.hidden && app.isConnected && Date.now() - ticked >= 60000) tick(); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) touch(); });
 
   // --- The start ---
   app.replaceChildren(rail, main, bar);

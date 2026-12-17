@@ -95,7 +95,7 @@ export function setup(): void {
   route('GET', '/api/admin/hidden', json({ items: [], total: 0 }));
   route('GET', '/api/admin/accounts', json(accounts([])));
   route('GET', '/api/admin/limits', json(limits()));
-  route('GET', '/api/admin/look-blocks', json({ blocks: [] }));
+  route('GET', '/api/admin/look-blocks', json({ blocks: [], directory: 12 }));
   route('GET', '/api/admin/graphs', json(graphs()));
   localStorage.clear();
   delete document.documentElement.dataset.theme;
@@ -186,10 +186,7 @@ export function stats(flags: Record<string, AdminFlag> = {}): AdminStats {
     now: NOW,
     online: { total: 3, menu: 1, playing: 2, replay: 0 },
     today: { day: '2026-11-16', devices: 9, newDevices: 2, peakOnline: 4, peakPlaying: 3, playMinutes: 120, beats: 300 },
-    weekly: 20,
-    monthly: 41,
     environment: 'staging',
-    looks: 12,
     flags: Object.fromEntries(Object.keys(FLAG_TEXTS).map((k) => [k, flags[k] ?? flag(true, true)])),
   } as unknown as AdminStats;
 }
@@ -205,7 +202,7 @@ export const cloudflare = (over: Partial<Extract<AdminCloudflare, { state: 'ok' 
   ...over,
 });
 
-export const emptyReports = (): AdminReports => ({ items: [], pubs: { count: 0, bytes: 0, today: 0 } });
+export const emptyReports = (): AdminReports => ({ items: [] });
 
 export function row(over: Partial<AdminAccountRow> = {}): AdminAccountRow {
   return {
@@ -288,7 +285,7 @@ export function graphs(over: Partial<AdminGraphs> = {}): AdminGraphs {
     split: { type: { desktop: 71, phone: 22, tablet: 7 }, browser: { chrome: 90, firefox: 10 }, version: { '0.33.1': 1 } },
     storage: { accounts: 12, itemBytes: MB, runBytes: 100 * MB, pubBytes: 20 * MB, lookBytes: MB },
     largest: [{ name: 'moria-runner', itemBytes: 0, runBytes: 50 * MB, pubBytes: 0, lookBytes: 0 }],
-    sharing: { pubs: 40, listed: 23, hidden: 1, votes: 312, comments: 87, notes: 19, openReports: 2 },
+    sharing: { pubs: 40, listed: 23, hidden: 1, votes: 312, comments: 87, notes: 19, openReports: 2, reportedThings: 1 },
     ...over,
   };
 }

@@ -439,7 +439,7 @@ describe('GET /api/admin/graphs', () => {
     expect(g.split).toEqual({ type: { desktop: 1, phone: 1 }, browser: { firefox: 1, safari: 1 }, version: { '0.14.0': 2 } });
     expect(g.storage).toEqual({ accounts: 1, itemBytes: 700, runBytes: 0, pubBytes: 100, lookBytes: 0 });
     expect(g.largest).toEqual([{ name: 'alice', itemBytes: 700, runBytes: 0, pubBytes: 100, lookBytes: 0 }]);
-    expect(g.sharing).toEqual({ pubs: 1, listed: 1, hidden: 0, votes: 0, comments: 0, notes: 0, openReports: 0 });
+    expect(g.sharing).toEqual({ pubs: 1, listed: 1, hidden: 0, votes: 0, comments: 0, notes: 0, openReports: 0, reportedThings: 0 });
 
     expect((await adminJson<AdminGraphs>('/api/admin/graphs')).range).toBe('30d');
     const day = await adminJson<AdminGraphs>('/api/admin/graphs?range=24h');
