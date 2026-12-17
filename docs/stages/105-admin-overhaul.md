@@ -189,3 +189,12 @@ and whether anything takes too much room.
 
 - Likes 6 most, but also that 8 has icons and a narrower side menu, and
   wants the overview to look more like a board, as in 8.
+
+### Staging, 2026-12-17
+
+- Looks good as far as the owner can see, after a brief look through the page.
+- Cloudflare's figures come in with the real token (a picture from the
+  phone): requests 1,151, writes 1,422, reads 234,620, files 8.4 MB.
+- Seen in that picture: the File storage bar stands a little to the left of
+  the others, as "<1%" is wider than "1%". To be fixed. Percentages are
+  rounded down (4.7 % shows as 4 %).
