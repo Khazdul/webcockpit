@@ -122,7 +122,7 @@ test('a feature that players notice asks before it is turned off; the rest of th
   await gallery.click();
   await ask.getByRole('button', { name: 'Turn off' }).click();
   await expect(gallery).toHaveAttribute('aria-checked', 'false');
-  await expect(page.locator('.warns')).toContainText('have no effect: Random Runes');
+  await expect(page.locator('.warns')).toContainText('Players see nothing of 3 features that are on: Random Runes');
   expect(fake.calls.filter((c) => c.method !== 'GET')).toEqual([{ method: 'PUT', path: '/api/admin/flags/gallery', body: { value: false } }]);
   // Back to what is built in, from the box.
   await page.locator('[data-k="info:discord"]').click();
@@ -149,6 +149,87 @@ test('phone: hide a comment, find it under Hidden, show it again', async ({ brow
   await page.getByRole('dialog').getByRole('button', { name: 'Show again' }).tap();
   await expect(page.locator('main .row')).toHaveCount(2);
   expect(fake.calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ action: 'hide', note: 'names a real person' }, { action: 'restore' }]);
+  await done();
+});
+
+test('images: one picture blocked and unblocked, every picture of the player, and the entry removed', async ({ browser }) => {
+  const { page, fake, done } = await admin(browser);
+  const writes = () => fake.calls.filter((c) => c.method !== 'GET');
+  const confirm = async (title: string, button: string, note = ''): Promise<void> => {
+    const ask = page.getByRole('dialog', { name: title });
+    if (note) await ask.getByRole('textbox').fill(note);
+    await ask.getByRole('button', { name: button, exact: true }).click();
+    await expect(ask).toHaveCount(0);
+  };
+  await openAdmin(page, '#images');
+  await expect(page.locator('main')).toContainText('214 characters in the directory');
+  await page.getByRole('searchbox').fill('grishnak');
+  await page.keyboard.press('Enter');
+  const picture = page.getByRole('img', { name: 'The picture grishnak shares' }), rows = page.getByRole('button', { name: /^Unblock / });
+  await expect(picture).toBeVisible();
+  expect(await picture.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBe(1);
+
+  await page.getByRole('button', { name: 'Block the picture' }).click();
+  await confirm('Block the picture of Grishnak?', 'Block', 'a photo of somebody');
+  expect(writes()).toEqual([{ method: 'POST', path: '/api/admin/look-blocks', body: { kind: 'image', name: 'grishnak', note: 'a photo of somebody' } }]);
+  await expect(picture).toHaveCount(0);
+  await expect(rows).toHaveCount(2);
+
+  fake.calls.length = 0;
+  await page.getByRole('button', { name: 'Unblock Grishnak' }).click();
+  await confirm('Unblock the picture of Grishnak?', 'Unblock');
+  expect(writes()).toEqual([{ method: 'DELETE', path: '/api/admin/look-blocks/image/image-grishnak', body: {} }]);
+  await expect(rows).toHaveCount(1);
+
+  fake.calls.length = 0;
+  await page.getByRole('button', { name: 'Block every picture of this player' }).click();
+  await confirm('Block every picture of the player behind Grishnak?', 'Block all');
+  expect(writes()).toEqual([{ method: 'POST', path: '/api/admin/look-blocks', body: { kind: 'owner', name: 'grishnak' } }]);
+  await expect(page.locator('main')).toContainText('None: this player’s pictures are blocked');
+  await expect(page.getByRole('button', { name: 'Block every picture of this player' })).toHaveCount(0);
+
+  fake.calls.length = 0;
+  await page.getByRole('button', { name: 'Remove Grishnak from the directory' }).click();
+  await confirm('Remove Grishnak from the directory?', 'Remove');
+  expect(writes()).toEqual([{ method: 'DELETE', path: '/api/admin/look/grishnak', body: {} }]);
+  await expect(page.locator('main')).toContainText('Nothing is shared for that name.');
+  await done();
+});
+
+test('an account: suspended and restored, logged out everywhere, deleted only with its name typed', async ({ browser }) => {
+  const { page, fake, done } = await admin(browser);
+  const sent = () => fake.calls.splice(0).filter((c) => c.method !== 'GET');
+  const path = '/api/admin/account/tarn', ask = page.getByRole('dialog'), row = page.locator('[data-k="row:tarn"]'), main = page.locator('main');
+  await openAdmin(page, '#accounts/tarn');
+  await main.getByRole('button', { name: 'Suspend tarn' }).click();
+  await ask.getByRole('textbox').fill('a warning first');
+  await ask.getByRole('button', { name: 'Suspend' }).click();
+  await expect(row).toContainText('Suspended');
+  expect(sent()).toEqual([{ method: 'POST', path, body: { action: 'suspend', note: 'a warning first' } }]);
+
+  await main.getByRole('button', { name: 'Restore account tarn' }).click();
+  await ask.getByRole('button', { name: 'Restore' }).click();
+  await expect(row).not.toContainText('Suspended');
+  expect(sent()).toEqual([{ method: 'POST', path, body: { action: 'restore' } }]);
+
+  await main.getByRole('button', { name: 'Log out tarn everywhere' }).click();
+  await ask.getByRole('button', { name: 'Log out' }).click();
+  await expect(page.locator('#said')).toContainText('Logged out tarn everywhere.');
+  expect(sent()).toEqual([{ method: 'POST', path, body: { action: 'end-sessions' } }]);
+
+  await main.getByRole('button', { name: 'Delete account tarn' }).click();
+  const go = ask.getByRole('button', { name: 'Delete account' });
+  await expect(go).toBeDisabled();
+  await ask.getByRole('textbox', { name: 'Type tarn to confirm' }).fill('tar');
+  await page.keyboard.press('Enter');
+  await expect(go).toBeDisabled();
+  expect(sent()).toEqual([]);
+  await ask.getByRole('textbox', { name: 'Type tarn to confirm' }).fill('tarn');
+  await go.click();
+  await expect(row).toHaveCount(0);
+  await expect(page.locator('#said')).toContainText('Deleted the account tarn.');
+  expect(sent()).toEqual([{ method: 'POST', path, body: { action: 'delete', confirm: 'tarn' } }]);
+  expect(new URL(page.url()).hash).toBe('#accounts');
   await done();
 });
 

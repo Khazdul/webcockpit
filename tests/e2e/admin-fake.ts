@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 import {
   type AccountLimits, type AdminAccountDetail, type AdminAccountRow, type AdminCloudflare, type AdminFlag, type AdminGraphDay,
-  type AdminGraphs, type AdminHiddenItem, type AdminLogRow, type AdminReportItem, type AdminStats, DEFAULT_ACCOUNT_LIMITS,
+  type AdminGraphs, type AdminHiddenItem, type AdminLogRow, type AdminLookBlock, type AdminLookRow, type AdminReportItem, type AdminStats, DEFAULT_ACCOUNT_LIMITS,
 } from '../../shared/cloud/api';
 import { FLAG_TEXTS } from '../../shared/cloud/admin-texts';
 import { ADMIN_CSP, ADMIN_CSS, ADMIN_HTML, ADMIN_JS } from '../../worker/admin/page';
@@ -27,6 +27,9 @@ export interface Fake {
   /** Paths (by their start) that answer 503. */
   failing: string[];
 }
+
+/** A picture of one pixel. */
+const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
 
 const wave = (i: number, a: number): number => Math.sin(i * 1.7) * a + Math.sin(i * 0.6 + 1) * a * 0.7;
 const iso = (t: number): string => new Date(t).toISOString().slice(0, 10);
@@ -63,7 +66,7 @@ function graphs(range: string, kind: Kind): AdminGraphs {
     },
     storage: empty ? { accounts: 0, itemBytes: 0, runBytes: 0, pubBytes: 0, lookBytes: 0 } : { accounts: 7, itemBytes: 19 * MB, runBytes: 342 * MB, pubBytes: 71 * MB, lookBytes: 4 * MB },
     largest: empty ? [] : ACCOUNTS.map((a) => ({ name: a.name, itemBytes: a.itemBytes, runBytes: a.runBytes, pubBytes: a.pubBytes, lookBytes: a.lookBytes })).sort((a, b) => b.runBytes - a.runBytes),
-    sharing: empty ? { pubs: 0, listed: 0, hidden: 0, votes: 0, comments: 0, notes: 0, openReports: 0 } : { pubs: 40, listed: 23, hidden: 2, votes: 312, comments: 87, notes: 19, openReports: 8 },
+    sharing: empty ? { pubs: 0, listed: 0, hidden: 0, votes: 0, comments: 0, notes: 0, openReports: 0, reportedThings: 0 } : { pubs: 40, listed: 23, hidden: 2, votes: 312, comments: 87, notes: 19, openReports: 8, reportedThings: 3 },
   };
 }
 
@@ -99,7 +102,7 @@ function stats(kind: Kind): AdminStats {
   })) as AdminStats['flags'];
   const none = kind === 'empty';
   return {
-    environment: none ? 'staging' : 'production', now: NOW, flags, looks: none ? 0 : 214, weekly: none ? 0 : 89, monthly: none ? 0 : 149,
+    environment: none ? 'staging' : 'production', now: NOW, flags,
     online: none ? { total: 0, menu: 0, playing: 0, replay: 0 } : { total: 7, menu: 2, playing: 5, replay: 0 },
     today: { day: iso(NOW), devices: none ? 0 : 49, newDevices: none ? 0 : 4, peakOnline: none ? 0 : 11, peakPlaying: none ? 0 : 8, playMinutes: none ? 0 : 1260, beats: none ? 0 : 900 },
   };
@@ -123,7 +126,10 @@ export async function fakeAdmin(page: Page, kind: Kind = 'rich'): Promise<Fake> 
       state: 'ok', at: NOW - 60_000, day: iso(NOW), requests: { used: 31_200, limit: 100_000 }, rowsRead: { used: 410_000, limit: 5_000_000 }, rowsWritten: { used: 9_400, limit: 100_000 }, files: { used: 436 * MB, limit: 10e9 },
     },
   };
-  const accounts = empty ? [] : structuredClone(ACCOUNTS);
+  let accounts = empty ? [] : structuredClone(ACCOUNTS);
+  // Two characters of one player, each with a picture; what is blocked or removed goes from them.
+  const looks = new Map(['grishnak', 'snaga'].map((name) => [name, { name, race: 'orc', subrace: null, sex: 'male', token: null, image: `img-${name}`, imagesBlocked: false, updated: NOW - DAY } satisfies AdminLookRow as AdminLookRow]));
+  let blocks: AdminLookBlock[] = empty ? [] : [{ kind: 'image', id: 'i123', name: 'bolg', note: 'not his own picture', created: NOW - 14 * DAY }];
   await page.clock.setFixedTime(NOW);
   await page.route('**/*', async (route) => {
     const req = route.request(), url = new URL(req.url()), p = url.pathname, q = url.searchParams, method = req.method();
@@ -150,15 +156,27 @@ export async function fakeAdmin(page: Page, kind: Kind = 'rich'): Promise<Fake> 
         f.hidden = f.hidden.filter((x) => x.target !== id);
         if (act === 'hide' && it) f.hidden.unshift({ kind: it.kind, target: it.target, title: it.title, sender: it.sender, content: it.content, pub: it.pub, created: NOW - DAY, hiddenAt: NOW, hiddenReason: 'admin', openReports: 0 });
       }
+      if (what === 'look') looks.delete(id);
+      if (what === 'look-blocks' && method === 'POST') {
+        const b = body as { kind: 'image' | 'owner'; name: string; note?: string };
+        blocks.unshift({ kind: b.kind, id: `${b.kind}-${b.name}`, name: b.name, note: b.note ?? '', created: NOW });
+        for (const r of looks.values()) if (b.kind === 'owner' || r.name === b.name) Object.assign(r, { image: null, imagesBlocked: b.kind === 'owner' });
+      }
+      if (what === 'look-blocks' && method === 'DELETE') {
+        blocks = blocks.filter((b) => !(b.kind === id && b.id === at[2]));
+        if (id === 'owner') for (const r of looks.values()) r.imagesBlocked = false;
+      }
       const acc = what === 'account' && accounts.find((a) => a.name === id);
       if (acc && act === 'suspend') acc.state = 'suspended';
       if (acc && act === 'restore') acc.state = 'active';
+      if (acc && act === 'end-sessions') acc.sessions = 0;
+      if (acc && act === 'delete') accounts = accounts.filter((a) => a !== acc);
       return route.fulfill({ status: 204 });
     }
     switch (what) {
       case 'stats': return ok(f.stats);
       case 'cloudflare': return ok(f.cloudflare);
-      case 'reports': return ok({ items: f.reports, pubs: { count: 40, bytes: 71 * MB, today: 2 } });
+      case 'reports': return ok({ items: f.reports });
       case 'hidden': return ok({ items: f.hidden, total: f.hidden.length });
       case 'pub': return ok({ id, title: 'x', description: '', sender: 'loud_orc', character: 'Grishnák', level: 34, lengthS: 900, created: NOW - 2 * DAY, views: 61, bytes: 1.2 * MB });
       case 'graphs': return ok(graphs(q.get('range') ?? '30d', kind));
@@ -176,8 +194,9 @@ export async function fakeAdmin(page: Page, kind: Kind = 'rich'): Promise<Fake> 
         const n = Number(q.get('limit') ?? 100);
         return ok({ entries: all.slice(0, n), next: null, total: all.length, ...(q.get('chain') === '0' ? {} : { chain: { state: 'intact', sealed: 9, unsealed: 1, brokenAt: null, broken: [], brokenCount: 0, head: 'q3Zt8pLm09wE' } }) });
       }
-      case 'look-blocks': return ok({ blocks: empty ? [] : [{ kind: 'image', id: 'i123', name: 'grishnak', note: 'not his own picture', created: NOW - 14 * DAY }] });
-      case 'look': return id === 'nobody' ? route.fulfill({ status: 404, json: { error: 'not_found' } }) : ok({ name: id, race: 'orc', subrace: 'mordor', sex: 'male', token: null, image: null, imagesBlocked: false, updated: NOW - DAY });
+      case 'look-blocks': return ok({ blocks, directory: empty ? 0 : 214 });
+      case 'look-img': return route.fulfill({ body: PIXEL, contentType: 'image/png' });
+      case 'look': return looks.has(id) ? ok(looks.get(id)) : route.fulfill({ status: 404, json: { error: 'not_found' } });
       default: return route.fulfill({ status: 404, json: { error: 'not_found' } });
     }
   });
