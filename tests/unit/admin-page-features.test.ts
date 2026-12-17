@@ -1,207 +1,230 @@
 // @vitest-environment happy-dom
-// The admin page's "Flags and limits" view (stage 66 C1, ADR 0157, the
-// owner's pick 4b): the flags' switches, and the default limits for every
-// account (built in against now, Save defaults, Back to built in).
+// The admin page's Features, Limits and Images (stage 66 C1, ADR 0157; stage
+// 81 part F, ADR 0177; stage 105, ADR 0209): the switches and their info
+// boxes, the default limits, the shared looks with their blocks.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { $, HOSTILE, MB, NOW, boot, buttonIn, cells, gets, json, limits, modal, route, settle, setup, state, teardown, type, view, writes } from './admin-page-harness.ts';
+import { FLAG_TEXTS, LIMIT_TEXTS } from '../../shared/cloud/admin-texts.ts';
+import { $, HOSTILE, MB, NOW, boot, buttonIn, dialog, factsOf, flag, gets, json, limits, noMarkup, route, said, settle, setup, state, stats, teardown, textsOf, type, view, writes } from './admin-page-harness.ts';
 
 beforeEach(setup);
 afterEach(teardown);
 
-describe('the admin page: flags', () => {
-  it('the table and a switch: PUT with X-WC, then read again', async () => {
-    route('GET', '/api/admin/limits', json(limits()));
-    route('PUT', '/api/admin/flags/gallery', json({ value: true, default: false, override: true }));
-    await boot('#flags');
-    const t = $('#flags', view());
-    expect(cells(t)).toEqual([
-      ['stats', 'on', 'on', 'Turn off'],
-      ['gallery', 'off', 'off (overridden)', 'Turn on'],
-    ]);
-    state.calls = [];
-    buttonIn(t, 'Turn on').click();
-    await settle();
-    expect(writes()).toEqual([{ path: '/api/admin/flags/gallery', method: 'PUT', headers: { 'content-type': 'application/json', 'x-wc': '1' }, body: { value: true } }]);
-    expect(gets()).toEqual(['/api/admin/stats']);
+const toggle = (k: string): HTMLElement => $(`[data-k="switch:${k}"]`);
+const press = async (b: HTMLElement): Promise<void> => {
+  b.click();
+  await settle();
+};
+const JSON_HEADERS = { 'content-type': 'application/json', 'x-wc': '1' };
+
+describe('the admin page: features', () => {
+  it('each flag by its name, line and switch; not at the default is said; what has no effect is said', async () => {
+    route('GET', '/api/admin/stats', json(stats({ gallery: flag(false, false), runes: flag(true, false) })));
+    await boot('#features');
+    expect(textsOf('.row .t')).toEqual(Object.values(FLAG_TEXTS).map((t) => t.name));
+    expect(toggle('gallery').getAttribute('aria-checked')).toBe('false');
+    expect(toggle('gallery').getAttribute('aria-label')).toBe(FLAG_TEXTS.gallery.name);
+    const runes = toggle('runes').closest('.row')?.textContent;
+    expect(runes).toContain(`No effect while ${FLAG_TEXTS.gallery.name} is off`);
+    expect(runes).toContain('Default is off');
+    await boot();
+    expect($('.warns').textContent).toBe('3 features have no effect: Random Runes, MUME boxes, Discord posts.');
   });
 
-  it('a refused switch says so in place', async () => {
-    route('GET', '/api/admin/limits', json(limits()));
-    route('PUT', '/api/admin/flags/stats', { status: 403, body: { error: 'forbidden' } });
-    await boot('#flags');
-    buttonIn($('#flags', view()), 'Turn off').click();
+  it('on at once, off without a question where nobody notices: PUT with X-WC, then read again', async () => {
+    route('GET', '/api/admin/stats', json(stats({ looks: flag(false, true) })));
+    route('PUT', '/api/admin/flags/looks', json(flag(true, true)));
+    route('PUT', '/api/admin/flags/stats', json(flag(false, true)));
+    await boot('#features');
+    state.calls = [];
+    await press(toggle('looks'));
+    expect(writes()).toEqual([{ path: '/api/admin/flags/looks', method: 'PUT', headers: JSON_HEADERS, body: { value: true } }]);
+    expect(gets()).toContain('/api/admin/stats');
+    expect(said()).toBe('Shared looks is on.');
+    expect(FLAG_TEXTS.stats.risk).toBe(0);
+    await press(toggle('stats'));
+    expect(writes().at(-1)?.body).toEqual({ value: false });
+  });
+
+  it('a flag that players notice asks first when turned off, with what happens', async () => {
+    route('PUT', '/api/admin/flags/share', json(flag(false, true)));
+    await boot('#features');
+    for (const k of Object.keys(FLAG_TEXTS).filter((x) => FLAG_TEXTS[x as keyof typeof FLAG_TEXTS].risk > 0)) {
+      toggle(k).click();
+      expect(dialog()?.textContent, k).toContain(FLAG_TEXTS[k as keyof typeof FLAG_TEXTS].off);
+      buttonIn(dialog() as HTMLElement, 'Cancel').click();
+    }
+    expect(writes()).toEqual([]);
+    toggle('share').click();
+    expect($('h2', dialog() as HTMLElement).textContent).toBe('Turn off Share links?');
+    expect(dialog()?.textContent).toContain(FLAG_TEXTS.share.danger);
+    expect(document.activeElement?.textContent).toBe('Cancel');
+    buttonIn(dialog() as HTMLElement, 'Turn off').click();
     await settle();
-    expect($('.flags-sec .err', view()).textContent).toBe('Could not set stats: refused (X-WC or Origin) (403 forbidden)');
+    expect(writes().map((c) => [c.path, c.body])).toEqual([['/api/admin/flags/share', { value: false }]]);
+  });
+
+  it('a refused switch says so and stays as it was', async () => {
+    route('PUT', '/api/admin/flags/stats', { status: 403, body: { error: 'forbidden' } });
+    await boot('#features');
+    await press(toggle('stats'));
+    expect(said()).toBe('Could not switch Usage counting: refused: reload the page and try again.');
+    expect(toggle('stats').getAttribute('aria-checked')).toBe('true');
+    expect((toggle('stats') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('the info box: on, off, needs, the log’s name; Follow the default only for a flag of one’s own, DELETE', async () => {
+    route('GET', '/api/admin/stats', json(stats({ gallery: flag(false, false), runes: flag(true, false), share: flag(true, true) })));
+    route('DELETE', '/api/admin/flags/runes', json(flag(false, false)));
+    await boot('#features');
+    $('[data-k="info:runes"]').click();
+    const f = factsOf($('.pop'));
+    expect([f.On, f.Off]).toEqual([FLAG_TEXTS.runes.on, FLAG_TEXTS.runes.off]);
+    expect(f.Needs).toContain('has no effect');
+    expect($('.fi-foot').textContent).toContain('Set by you. The built-in default is off.');
+    expect($('.fi-foot').textContent).toContain('Its name in the log is runes.');
+    await press(buttonIn($('.pop'), 'Follow the default'));
+    expect(writes()).toEqual([{ path: '/api/admin/flags/runes', method: 'DELETE', headers: JSON_HEADERS, body: {} }]);
+    expect(said()).toBe('Random Runes follows the default, off.');
+    $('[data-k="info:share"]').click();
+    expect($('.pop').textContent).not.toContain('Follow the default');
+    expect(Object.keys(factsOf($('.pop')))).toContain('Partly needs');
   });
 });
 
 describe('the admin page: default limits', () => {
-  it('built in and now: an override in its input, the others empty with the built-in value', async () => {
+  const field = (n: string) => $<HTMLInputElement>(`input[name=${n}]`);
+  const save = (): HTMLElement => {
+    buttonIn($('.save'), 'Save…').click();
+    return dialog() as HTMLElement;
+  };
+
+  it('every limit with its name, help and value; the built-in value where it differs; what is fixed', async () => {
     route('GET', '/api/admin/limits', json(limits({ runBytes: 100 * MB })));
-    await boot('#flags');
-    expect(gets()).toContain('/api/admin/limits');
-    const t = $('.defaults-sec table.limits', view());
-    expect(cells(t).slice(0, 4).map((r) => r.slice(0, 2))).toEqual([['Small items', '2,000'], ['Small items, bytes', '2 MB'], ['One small item', '1 MB'], ['Runs, bytes', '50 MB']]);
-    const inputs = Array.from(t.querySelectorAll<HTMLInputElement>('input'));
-    expect(inputs.length).toBe(14); // with stage 80's three own-image limits
-    expect(inputs.filter((i) => i.value).map((i) => [i.name, i.value, i.classList.contains('own')])).toEqual([['runBytes', '100 MB', true]]);
-    expect(buttonIn(view(), 'Back to built in').disabled).toBe(false);
+    await boot('#limits');
+    expect(view().querySelectorAll('input').length).toBe(Object.keys(LIMIT_TEXTS).length);
+    expect(view().textContent).toContain(LIMIT_TEXTS.runBytes.help);
+    expect(field('runBytes').value).toBe('100 MB');
+    expect(textsOf('.def')).toEqual(['Built in: 50 MB']);
+    expect($('.save').hidden).toBe(true);
+    expect(view().textContent).toContain('Comments on one log');
+    expect(view().textContent).toContain('1,000');
   });
 
-  it('Save defaults: lists the changes, PUTs only the fields unlike the built-in, with the note', async () => {
+  it('Save: lists the changes, PUTs only the fields unlike the built-in, with the note', async () => {
     route('GET', '/api/admin/limits', json(limits({ runBytes: 100 * MB })));
     route('PUT', '/api/admin/limits', json(limits()));
-    await boot('#flags');
-    const v = view();
-    type($<HTMLInputElement>('input[name=sharedRuns]', v), '300');
-    type($<HTMLInputElement>('input[name=itemBytes]', v), '2 MB'); // the built-in value: left out
-    type($<HTMLInputElement>('input[name=runBytes]', v), '512 KB');
-    buttonIn(v, 'Save defaults').click();
-    const m = modal() as HTMLElement;
-    expect(m.querySelector('h3')?.textContent).toBe('Change the default limits?');
-    expect(Array.from(m.querySelectorAll('li')).map((li) => li.textContent)).toEqual(['Runs, bytes 100 MB → 512 KB', 'Published runs 150 → 300']);
-    type(m.querySelector('input[name=note]') as HTMLInputElement, 'more room');
-    state.calls = [];
-    buttonIn(m, 'Save defaults').click();
+    await boot('#limits');
+    type(field('sharedRuns'), '300');
+    type(field('itemBytes'), '2 MB'); // as it is
+    type(field('runBytes'), '512 KB');
+    const m = save();
+    expect(textsOf('li', m)).toEqual(['Saved logs, total size: 100 MB → 512 KB', 'Published logs: 150 → 300']);
+    type($<HTMLInputElement>('input[name=note]', m), 'more room');
+    buttonIn(m, 'Save').click();
     await settle();
-    expect(writes()).toEqual([
-      { path: '/api/admin/limits', method: 'PUT', headers: { 'content-type': 'application/json', 'x-wc': '1' }, body: { defaults: { runBytes: 512 * 1024, sharedRuns: 300 }, note: 'more room' } },
-    ]);
-    expect($('#mod-status').textContent).toBe('Default limits saved.');
-    expect(gets()).toEqual(expect.arrayContaining(['/api/admin/stats', '/api/admin/limits']));
+    expect(writes()).toEqual([{ path: '/api/admin/limits', method: 'PUT', headers: JSON_HEADERS, body: { defaults: { runBytes: 512 * 1024, sharedRuns: 300 }, note: 'more room' } }]);
+    expect(said()).toBe('The default limits are saved.');
+    // The typed values are gone: what holds is shown.
+    expect(field('sharedRuns').value).toBe('150');
   });
 
   it('CR1: a default byte limit shown exactly survives a save that changes another field', async () => {
     route('GET', '/api/admin/limits', json(limits({ itemMaxBytes: 102_400, itemBytes: 1000 })));
-    route('PUT', '/api/admin/limits', json(limits()));
-    await boot('#flags');
-    const v = view();
-    expect($<HTMLInputElement>('input[name=itemMaxBytes]', v).value).toBe('100 KB');
-    expect($<HTMLInputElement>('input[name=itemBytes]', v).value).toBe('1,000 B');
-    type($<HTMLInputElement>('input[name=sharedRuns]', v), '300');
-    buttonIn(v, 'Save defaults').click();
-    const m = modal() as HTMLElement;
-    expect(Array.from(m.querySelectorAll('li')).map((li) => li.textContent)).toEqual(['Published runs 150 → 300']);
-    state.calls = [];
-    buttonIn(m, 'Save defaults').click();
+    await boot('#limits');
+    expect([field('itemMaxBytes').value, field('itemBytes').value]).toEqual(['100 KB', '1,000 B']);
+    type(field('sharedRuns'), '300');
+    const m = save();
+    expect(textsOf('li', m)).toEqual(['Published logs: 150 → 300']);
+    buttonIn(m, 'Save').click();
     await settle();
     expect(writes().map((w) => w.body)).toEqual([{ defaults: { itemBytes: 1000, itemMaxBytes: 102_400, sharedRuns: 300 } }]);
   });
 
   it('a value over 20 × the built-in or not a number stops before anything is sent', async () => {
-    route('GET', '/api/admin/limits', json(limits()));
-    await boot('#flags');
-    const v = view();
-    type($<HTMLInputElement>('input[name=notesPerDay]', v), '101');
-    type($<HTMLInputElement>('input[name=votesPerHour]', v), 'lots');
-    buttonIn(v, 'Save defaults').click();
-    expect(modal()).toBeNull();
-    expect($('.defaults-sec .err', v).textContent).toBe('Votes an hour: a whole number. Notes a day: at most 100 (20 × the built-in 5).');
+    await boot('#limits');
+    type(field('notesPerDay'), '101');
+    type(field('votesPerHour'), 'lots');
+    expect(save()).toBeNull();
+    expect($('.save-t').textContent).toBe('Votes an hour: write a whole number. Random Runes notes a day: at most 100, 20 times the built-in 5.');
     expect(writes()).toEqual([]);
   });
 
-  it('Back to built in asks first and sends defaults: null; disabled when nothing is overridden', async () => {
+  it('Back to the built-in limits asks first and sends defaults: null; not offered when nothing differs', async () => {
     route('GET', '/api/admin/limits', json(limits({ notesPerDay: 0 })));
-    await boot('#flags');
-    buttonIn(view(), 'Back to built in').click();
-    const m = modal() as HTMLElement;
-    expect(Array.from(m.querySelectorAll('li')).map((li) => li.textContent)).toEqual(['Notes a day 0 → 5']);
-    buttonIn(m, 'Back to built in').click();
+    await boot('#limits');
+    buttonIn(view(), 'Back to the built-in limits').click();
+    expect(textsOf('li', dialog() as HTMLElement)).toEqual(['Random Runes notes a day: 0 → 5']);
+    buttonIn(dialog() as HTMLElement, 'Back to built in').click();
     await settle();
-    expect(writes().map((c) => [c.method, c.path, c.body, c.headers['x-wc']])).toEqual([['PUT', '/api/admin/limits', { defaults: null }, '1']]);
-
+    expect(writes().map((c) => [c.method, c.body])).toEqual([['PUT', { defaults: null }]]);
     route('GET', '/api/admin/limits', json(limits()));
-    await boot('#flags');
-    expect(buttonIn(view(), 'Back to built in').disabled).toBe(true);
-    buttonIn(view(), 'Save defaults').click();
-    expect($('.defaults-sec .err', view()).textContent).toBe('Nothing to save: the defaults are as they are.');
+    await boot('#limits');
+    expect(view().textContent).not.toContain('Back to the built-in limits');
   });
 
-  it('a failed read of the defaults says so in place', async () => {
+  it('a failed read says so in place', async () => {
     route('GET', '/api/admin/limits', { status: 503, body: { error: 'unavailable' } });
-    await boot('#flags');
-    expect($('.defaults-sec .err', view()).textContent).toBe('Could not read the default limits: the database is unavailable (503 unavailable)');
+    await boot('#limits');
+    expect($('.fail > span').textContent).toBe('Could not read this: the database did not answer.');
   });
 });
 
-// Stage 81 part F (ADR 0177): a row's shared image, its blocks, and the list of blocked images.
 describe('the admin page: shared looks and blocked images', () => {
   const IMG = 'Q2xvdWRzQ2xvdWRzQ2xvdW';
-  const OWNER = 'o'.repeat(43);
-  const lookRow = (over: Record<string, unknown> = {}) => ({ name: 'rasta', race: 'elf', subrace: 'noldo', sex: 'female', token: null, updated: NOW, image: IMG, imagesBlocked: false, ...over });
+  const look = (over: Record<string, unknown> = {}) => json({ name: 'rasta', race: 'elf', subrace: 'noldo', sex: 'female', token: null, updated: NOW, image: IMG, imagesBlocked: false, ...over });
   const lookUp = async (name: string): Promise<void> => {
-    type($<HTMLInputElement>('#look-name', view()), name);
-    buttonIn($('.looks-sec', view()), 'Look up').click();
-    await settle();
+    type($<HTMLInputElement>('input[name=look]'), name);
+    await press(buttonIn(view(), 'Look up'));
   };
 
-  it('a row with an image: the picture through the admin route, Block image posts by the name with the note', async () => {
-    route('GET', '/api/admin/limits', json(limits()));
-    route('GET', '/api/admin/look-blocks', json({ blocks: [] }));
-    route('GET', '/api/admin/look/Rasta', json(lookRow()));
-    route('POST', '/api/admin/look-blocks', { status: 204 });
-    await boot('#flags');
-    expect($('#look-blocks', view()).textContent).toBe('No blocked images.');
-    await lookUp('Rasta');
-    const img = $<HTMLImageElement>('#look-image img', view());
-    expect(img.getAttribute('src')).toBe(`/api/admin/look-img/${IMG}`);
-    const sec = $('.looks-sec', view());
-    expect(Array.from(sec.querySelectorAll('.acts button')).map((b) => b.textContent)).toEqual(['Look up', 'Block image', 'Block all images of this player', 'Remove']);
-    buttonIn(sec, 'Block image').click();
-    const m = modal() as HTMLElement;
-    expect(m.querySelector('h3')?.textContent).toBe('Block the image of rasta?');
-    expect(m.textContent).toContain('The same image sent again is refused');
-    type(m.querySelector('input[name=note]') as HTMLInputElement, 'reported by mail');
-    state.calls = [];
-    buttonIn(m, 'Block image').click();
-    await settle();
-    expect(writes()).toEqual([{ path: '/api/admin/look-blocks', method: 'POST', headers: { 'content-type': 'application/json', 'x-wc': '1' }, body: { kind: 'image', name: 'rasta', note: 'reported by mail' } }]);
-    expect($('#mod-status').textContent).toBe('The image of rasta is blocked.');
+  it('a name with a picture: shown through the admin’s way, Block the picture posts by the name with the note', async () => {
+    route('GET', '/api/admin/look/Rasta', look());
+    await boot('#images');
+    expect(view().textContent).toContain('12 characters in the directory');
+    expect(view().textContent).toContain('Nothing is blocked.');
+    await lookUp(' Rasta ');
+    expect($<HTMLImageElement>('img').getAttribute('src')).toBe(`/api/admin/look-img/${IMG}`);
+    expect(factsOf($('.look')).Shared).toBe('elf, noldo, female');
+    expect(textsOf('.look .acts button')).toEqual(['Block the picture', 'Block all of the player’s', 'Remove']);
+    buttonIn(view(), 'Block the picture').click();
+    expect($('h2', dialog() as HTMLElement).textContent).toBe('Block the picture of Rasta?');
+    expect(dialog()?.textContent).toContain('may see it for up to a day');
+    type($<HTMLInputElement>('.ask input[name=note]'), 'reported by mail');
+    await press(buttonIn(dialog() as HTMLElement, 'Block'));
+    expect(writes()).toEqual([{ path: '/api/admin/look-blocks', method: 'POST', headers: JSON_HEADERS, body: { kind: 'image', name: 'rasta', note: 'reported by mail' } }]);
   });
 
-  it('Block all images of this player posts kind owner; a blocked owner shows no button for it', async () => {
-    route('GET', '/api/admin/limits', json(limits()));
-    route('GET', '/api/admin/look-blocks', json({ blocks: [] }));
-    route('GET', '/api/admin/look/Rasta', json(lookRow()));
-    route('GET', '/api/admin/look/Dubb', json(lookRow({ name: 'dubb', image: null, imagesBlocked: true })));
-    await boot('#flags');
+  it('Block all and Remove; a blocked player has no button for it; an unknown name and a bad one say so', async () => {
+    route('GET', '/api/admin/look/Rasta', look());
+    route('GET', '/api/admin/look/Dubb', look({ name: 'dubb', image: null, imagesBlocked: true }));
+    await boot('#images');
     await lookUp('Rasta');
-    buttonIn($('.looks-sec', view()), 'Block all images of this player').click();
-    const m = modal() as HTMLElement;
-    expect(m.querySelector('h3')?.textContent).toBe('Block every image of the player behind rasta?');
-    state.calls = [];
-    buttonIn(m, 'Block all images').click();
-    await settle();
-    expect(writes().map((c) => c.body)).toEqual([{ kind: 'owner', name: 'rasta' }]);
-
+    buttonIn(view(), 'Block all of the player’s').click();
+    await press(buttonIn(dialog() as HTMLElement, 'Block all'));
+    buttonIn(view(), 'Remove').click();
+    await press(buttonIn(dialog() as HTMLElement, 'Remove'));
+    expect(writes().map((c) => [c.method, c.path, c.body])).toEqual([['POST', '/api/admin/look-blocks', { kind: 'owner', name: 'rasta' }], ['DELETE', '/api/admin/look/rasta', {}]]);
     await lookUp('Dubb');
-    const sec = $('.looks-sec', view());
-    expect(sec.querySelector('#look-image img')).toBeNull();
-    expect($('#look-image', sec).textContent).toBe('No shared image: this player’s images are blocked.');
-    expect(Array.from(sec.querySelectorAll('.acts button')).map((b) => b.textContent)).toEqual(['Look up', 'Remove']);
+    expect(view().querySelector('img')).toBeNull();
+    expect(factsOf($('.look'))['Own picture']).toBe('None: this player’s pictures are blocked');
+    expect(textsOf('.look .acts button')).toEqual(['Remove']);
+    await lookUp('Ghost');
+    expect(view().textContent).toContain('Nothing is shared for that name.');
+    state.calls = [];
+    await lookUp('orc1');
+    expect(view().textContent).toContain('A character’s name is 2 to 20 letters.');
+    expect(state.calls).toEqual([]);
   });
 
   it('the list of blocks, as text, with Unblock: DELETE by kind and id', async () => {
-    route('GET', '/api/admin/limits', json(limits()));
-    route('GET', '/api/admin/look-blocks', json({ blocks: [
-      { kind: 'owner', id: OWNER, name: 'dubb', created: NOW, note: '' },
-      { kind: 'image', id: IMG, name: '', created: NOW - 3_600_000, note: HOSTILE },
-    ] }));
-    route('DELETE', '/api/admin/look-blocks/*', { status: 204 });
-    await boot('#flags');
-    const t = $('#look-blocks table', view());
-    expect(cells(t)).toEqual([
-      ['All images of the player', 'dubb', '2026-11-16 14:00 UTC', '', 'Unblock'],
-      [`Image ${IMG}`, '—', '2026-11-16 13:00 UTC', HOSTILE, 'Unblock'],
-    ]);
-    expect(t.querySelector('img')).toBeNull();
-    buttonIn(t.querySelectorAll('tr')[2] as HTMLElement, 'Unblock').click();
-    const m = modal() as HTMLElement;
-    expect(m.querySelector('h3')?.textContent).toBe(`Unblock the image of ${IMG}?`);
-    state.calls = [];
-    buttonIn(m, 'Unblock').click();
-    await settle();
-    expect(writes()).toEqual([{ path: `/api/admin/look-blocks/image/${IMG}`, method: 'DELETE', headers: { 'content-type': 'application/json', 'x-wc': '1' }, body: {} }]);
-    expect($('#mod-status').textContent).toBe('Unblocked.');
+    route('GET', '/api/admin/look-blocks', json({ blocks: [{ kind: 'owner', id: 'o'.repeat(43), name: 'dubb', created: NOW, note: '' }, { kind: 'image', id: IMG, name: '', created: NOW, note: HOSTILE }] }));
+    await boot('#images');
+    expect(textsOf('.wrap .t')).toEqual(['Dubb', `Picture ${IMG}`]);
+    expect(textsOf('.wrap .d')).toEqual(['Every picture of the player, since 16 Nov', `One picture, since 16 Nov. Note: ${HOSTILE}`]);
+    noMarkup();
+    $(`[data-k="unblock:image:${IMG}"]`).click();
+    expect($('h2', dialog() as HTMLElement).textContent).toBe('Unblock this picture?');
+    await press(buttonIn(dialog() as HTMLElement, 'Unblock'));
+    expect(writes()).toEqual([{ path: `/api/admin/look-blocks/image/${IMG}`, method: 'DELETE', headers: JSON_HEADERS, body: {} }]);
   });
 });

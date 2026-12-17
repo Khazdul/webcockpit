@@ -1,9 +1,10 @@
-// The admin page's unit harness (stage 66 C1): boots ADMIN_HTML and
+// The admin page's unit harness (stage 66 C1, stage 105): boots ADMIN_HTML and
 // ADMIN_JS in happy-dom against a faked fetch that records every call and
 // answers from a table the test fills. Used by tests/unit/admin-page-*.test.ts.
 import { vi } from 'vitest';
-import type { AccountLimits, AdminAccountDetail, AdminAccountRow, AdminAccounts, AdminCloudflare, AdminLimits, AdminLogPage, AdminLogRow, AdminReports, AdminStats } from '../../shared/cloud/api.ts';
+import type { AccountLimits, AdminAccountDetail, AdminAccountRow, AdminAccounts, AdminCloudflare, AdminFlag, AdminGraphDay, AdminGraphs, AdminLimits, AdminLogPage, AdminLogRow, AdminReports, AdminStats } from '../../shared/cloud/api.ts';
 import { DEFAULT_ACCOUNT_LIMITS } from '../../shared/cloud/api.ts';
+import { FLAG_TEXTS } from '../../shared/cloud/admin-texts.ts';
 import { ADMIN_HTML, ADMIN_JS } from '../../worker/admin/page.ts';
 
 export const HOSTILE = '<img src=x onerror=alert(1)>';
@@ -91,6 +92,13 @@ export function setup(): void {
   route('GET', '/api/admin/cloudflare', json(cloudflare()));
   route('GET', '/api/admin/reports', json(emptyReports()));
   route('GET', '/api/admin/log', json(logPage([])));
+  route('GET', '/api/admin/hidden', json({ items: [], total: 0 }));
+  route('GET', '/api/admin/accounts', json(accounts([])));
+  route('GET', '/api/admin/limits', json(limits()));
+  route('GET', '/api/admin/look-blocks', json({ blocks: [] }));
+  route('GET', '/api/admin/graphs', json(graphs()));
+  localStorage.clear();
+  delete document.documentElement.dataset.theme;
   vi.stubGlobal('fetch', vi.fn(fakeFetch));
 }
 
@@ -98,7 +106,6 @@ export function teardown(): void {
   vi.useRealTimers();
   vi.unstubAllGlobals();
   document.body.replaceChildren();
-  document.querySelectorAll('.modal-veil').forEach((n) => n.remove());
 }
 
 export async function boot(hash = ''): Promise<void> {
@@ -122,13 +129,38 @@ export const $ = <T extends Element = HTMLElement>(sel: string, root: ParentNode
   if (!e) throw new Error(`no ${sel}`);
   return e;
 };
-export const view = (): HTMLElement => $('#view .view');
+export const view = (): HTMLElement => $('main');
 export const buttonIn = (root: ParentNode, text: string): HTMLButtonElement => {
   const b = Array.from(root.querySelectorAll('button')).find((x) => x.textContent === text);
   if (!b) throw new Error(`no button ${text}`);
   return b;
 };
-export const modal = (): HTMLElement | null => document.querySelector('.modal');
+export const dialog = (): HTMLElement | null => document.querySelector('.ask');
+/** The line after an action. */
+export const said = (): string => $('#said').textContent ?? '';
+/** The rows of the page, each [name, detail, …cells]; rowOf finds one by its key. */
+export const rowOf = (key: string): HTMLElement => $(`[data-k="${CSS.escape(`row:${key}`)}"]`);
+export const bodyOf = (key: string): HTMLElement => $('.body', rowOf(key).parentElement as HTMLElement);
+export const openRow = async (key: string): Promise<HTMLElement> => {
+  rowOf(key).click();
+  await settle();
+  return bodyOf(key);
+};
+export const textsOf = (sel: string, root: ParentNode = view()): string[] => Array.from(root.querySelectorAll(sel)).map((x) => x.textContent ?? '');
+/** An open row's facts by their names. */
+export const factsOf = (root: ParentNode): Record<string, string> => {
+  const dt = textsOf('dt', root), dd = textsOf('dd', root);
+  return Object.fromEntries(dt.map((k, i) => [k, dd[i] ?? '']));
+};
+/** '16 Nov, 15:00' as the page says a time, in this machine's zone. */
+export const local = (ms: number): string => {
+  const d = new Date(ms), two = (n: number) => String(n).padStart(2, '0');
+  return `${d.getDate()} ${d.toLocaleString('en-GB', { month: 'short' }).slice(0, 3)}, ${two(d.getHours())}:${two(d.getMinutes())}`;
+};
+export const minute = async (): Promise<void> => {
+  vi.advanceTimersByTime(60_000);
+  await settle();
+};
 export const writes = (): Call[] => state.calls.filter((c) => c.method !== 'GET');
 export const gets = (): string[] => state.calls.filter((c) => c.method === 'GET').map((c) => c.path);
 export function type(input: HTMLInputElement, text: string, event = 'input'): void {
@@ -148,7 +180,8 @@ export function noMarkup(): void {
 
 // --- Fixtures ---
 
-export function stats(): AdminStats {
+export const flag = (value: boolean, def: boolean, over: Partial<AdminFlag> = {}): AdminFlag => ({ value, default: def, override: value === def ? null : value, changed: value === def ? null : NOW, ...over });
+export function stats(flags: Record<string, AdminFlag> = {}): AdminStats {
   return {
     now: NOW,
     online: { total: 3, menu: 1, playing: 2, replay: 0 },
@@ -156,10 +189,8 @@ export function stats(): AdminStats {
     weekly: 20,
     monthly: 41,
     environment: 'staging',
-    flags: {
-      stats: { value: true, default: true, override: null, changed: null },
-      gallery: { value: false, default: false, override: false, changed: NOW },
-    },
+    looks: 12,
+    flags: Object.fromEntries(Object.keys(FLAG_TEXTS).map((k) => [k, flags[k] ?? flag(true, true)])),
   } as unknown as AdminStats;
 }
 
@@ -167,7 +198,7 @@ export const cloudflare = (over: Partial<Extract<AdminCloudflare, { state: 'ok' 
   state: 'ok',
   at: NOW,
   day: '2026-11-16',
-  requests: { used: 85_000, limit: 100_000 },
+  requests: { used: 5_000, limit: 100_000 },
   rowsRead: { used: 9000, limit: 5_000_000 },
   rowsWritten: { used: 300, limit: 100_000 },
   files: { used: 100 * MB, limit: 10e9 },
@@ -229,6 +260,35 @@ export function logPage(entries: AdminLogRow[], over: Partial<AdminLogPage> = {}
     next: null,
     total: entries.length,
     chain: { state: 'intact', sealed: entries.length, unsealed: 0, brokenAt: null, broken: [], brokenCount: 0, head: 'q3Zt8pLm09wE' },
+    ...over,
+  };
+}
+
+const DAY = 86_400_000;
+export const iso = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
+/** n days up to today (today not final), each with figures of its own. */
+export function graphDays(n: number, over: (back: number) => Partial<AdminGraphDay> = () => ({})): AdminGraphDay[] {
+  return Array.from({ length: n }, (_, k) => {
+    const back = n - 1 - k;
+    return {
+      day: iso(NOW - back * DAY), final: back > 0,
+      m: {
+        devices: 50 - back, new_devices: 3, play_minutes: 600, devices_7d: 60, devices_30d: 120, new_accounts: 1, accounts: 12, item_bytes: MB, run_bytes: 100 * MB, pub_bytes: 20 * MB, look_bytes: MB,
+        pubs_new: 3, listed_new: 1, votes: 7, comments: 2, notes: 1, reports: 0, views: 40,
+      },
+      ...over(back),
+    };
+  });
+}
+export function graphs(over: Partial<AdminGraphs> = {}): AdminGraphs {
+  return {
+    range: '30d', now: NOW, bucketMinutes: 5,
+    online: Array.from({ length: 24 }, (_, i) => ({ ts: NOW - (24 - i) * 300_000, online: 3 + (i % 4), playing: 1 + (i % 2) })),
+    days: graphDays(30),
+    split: { type: { desktop: 71, phone: 22, tablet: 7 }, browser: { chrome: 90, firefox: 10 }, version: { '0.33.1': 1 } },
+    storage: { accounts: 12, itemBytes: MB, runBytes: 100 * MB, pubBytes: 20 * MB, lookBytes: MB },
+    largest: [{ name: 'moria-runner', itemBytes: 0, runBytes: 50 * MB, pubBytes: 0, lookBytes: 0 }],
+    sharing: { pubs: 40, listed: 23, hidden: 1, votes: 312, comments: 87, notes: 19, openReports: 2 },
     ...over,
   };
 }

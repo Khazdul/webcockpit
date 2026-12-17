@@ -1,527 +1,179 @@
 // @vitest-environment happy-dom
-// The admin page's script (worker/admin/page.ts, stage 64 C3, ADR 0154
-// "Admin") in the unit DOM against a faked fetch: the report queue, the
-// totals, the log, the confirmations and the calls they make. Every text
-// from the API is hostile here: it must show as text, never as markup.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AdminLogEntry, AdminReports, AdminStats, PubMeta } from '../../shared/cloud/api.ts';
-import { ADMIN_HTML, ADMIN_JS } from '../../worker/admin/page.ts';
+// The admin page's Reports and Hidden (stage 64 C3, stage 65 C4; rows since
+// stage 105, A1): what each row says, the actions with their confirmations
+// and the exact calls, and reported texts shown as text.
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import type { AdminHiddenItem, AdminReportItem } from '../../shared/cloud/api.ts';
+import { QUEUE_SHOWN } from '../../worker/admin/reports.ts';
+import { readFileSync } from 'node:fs';
+import { $, HOSTILE, MB, NOW, boot, buttonIn, detail, dialog, factsOf, gets, json, local, noMarkup, openRow, route, rowOf, said, settle, setup, state, teardown, textsOf, type, view, writes } from './admin-page-harness.ts';
 
-const HOSTILE = '<img src=x onerror=alert(1)>';
-const NOW = Date.UTC(2026, 10, 15, 16, 40);
+beforeEach(setup);
+afterEach(teardown);
 
-interface Call {
-  path: string;
-  method: string;
-  headers: Record<string, string>;
-  body: unknown;
-}
-
-let calls: Call[];
-let reports: AdminReports;
-let log: AdminLogEntry[];
-/** The answer of the next writes, in order; 204 when empty. */
-let writes: Array<{ status: number; body?: unknown }>;
-let failReports = false;
-
-const stats: AdminStats = {
-  now: NOW,
-  online: { total: 0, menu: 0, playing: 0, replay: 0 },
-  today: { day: '2026-11-15', devices: 0, newDevices: 0, peakOnline: 0, peakPlaying: 0, playMinutes: 0, beats: 0 },
-  weekly: 0,
-  monthly: 0,
-  environment: 'production',
-  flags: {},
-} as unknown as AdminStats;
-
-const queue = (): AdminReports => ({
-  items: [
-    {
-      kind: 'run',
-      target: 'Zp6Wd3Fg5uNa',
-      title: HOSTILE,
-      sender: 'fenwick',
-      state: 'hidden',
-      reasons: { real_life: 3, harassment: 2 },
-      reporters: 5,
-      newest: NOW - 2 * 3600_000,
-      text: `His name is ${HOSTILE}`,
-      hiddenReason: 'reports',
-    },
-    {
-      kind: 'run',
-      target: 'Vt8Ky2Qa4mRc',
-      title: 'Orc raid',
-      sender: '<b>marrow</b>',
-      state: 'active',
-      reasons: { harassment: 2, other: 1 },
-      reporters: 3,
-      newest: NOW - 5 * 3600_000,
-    },
-  ],
-  pubs: { count: 1284, bytes: 1_310_000_000, today: 47 },
-});
-
-const meta = (id: string): PubMeta => ({
-  id,
-  title: 'x',
-  description: '',
-  sender: 'fenwick',
-  character: HOSTILE,
-  level: 28,
-  lengthS: 60,
-  created: Date.UTC(2026, 10, 3),
-  views: 21,
-  bytes: 1_900_000,
-});
-
-const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
-
-async function fakeFetch(input: string, init: RequestInit = {}): Promise<Response> {
-  const method = init.method ?? 'GET';
-  const headers = Object.fromEntries(Array.from(new Headers(init.headers).entries(), ([k, v]) => [k.toLowerCase(), v]));
-  calls.push({ path: input, method, headers, body: init.body ? JSON.parse(String(init.body)) : undefined });
-  if (method === 'POST') {
-    const w = writes.shift();
-    return w ? json(w.body ?? {}, w.status) : new Response(null, { status: 204 });
-  }
-  if (input === '/api/admin/stats') return json(stats);
-  if (input === '/api/admin/reports') return failReports ? json({ error: 'unavailable' }, 503) : json(reports);
-  // The Reports card reads the newest 20 without the chain's check (review fix S4).
-  if (input === '/api/admin/log?chain=0&limit=20') return json({ entries: log.slice(0, 20), next: null, total: log.length, chain: null });
-  const m = /^\/api\/admin\/pub\/([^/]+)$/.exec(input);
-  if (m) return json(meta(m[1] as string));
-  return json({ error: 'not_found' }, 404);
-}
-
-/** Lets the faked fetches and their promise chains settle. */
-async function settle(): Promise<void> {
-  for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 0));
-}
-
-async function boot(): Promise<void> {
-  const doc = new DOMParser().parseFromString(ADMIN_HTML, 'text/html');
-  document.body.replaceChildren(...Array.from(doc.body.childNodes).map((n) => document.importNode(n, true)));
-  new Function(ADMIN_JS)();
+const H = 3_600_000;
+const RUN: AdminReportItem = { kind: 'run', target: 'Zp6Wd3Fg5uNa', title: HOSTILE, sender: 'loud_orc', state: 'active', reasons: { harassment: 2, other: 1 }, reporters: 3, newest: NOW - 2 * H, text: `bad ${HOSTILE}` };
+const COMMENT: AdminReportItem = { kind: 'comment', target: 'cM2nP4qR6sT8', title: 'Moria', sender: 'tarn', state: 'active', content: `line one\n${HOSTILE}`, pub: 'kL1mN3oP5qR7', reasons: { real_life: 1 }, reporters: 1, newest: NOW - 5 * H };
+const NOTE: AdminReportItem = { kind: 'note', target: 'nT2uV4wX6yZ8', title: '', sender: '', state: 'hidden', hiddenReason: 'reports', content: 'selling a key', reasons: { rules: 5 }, reporters: 5, newest: NOW - 26 * H };
+const queue = (items: AdminReportItem[]): void => route('GET', '/api/admin/reports', json({ items, pubs: { count: 40, bytes: 1, today: 0 } }));
+const confirm = async (text: string, note = ''): Promise<void> => {
+  const m = dialog() as HTMLElement;
+  if (note) type($<HTMLInputElement>('input[name=note]', m), note);
+  buttonIn(m, text).click();
   await settle();
-}
-
-const $ = <T extends Element = HTMLElement>(sel: string): T => {
-  const e = document.querySelector<T>(sel);
-  if (!e) throw new Error(`no ${sel}`);
-  return e;
 };
-const cards = (): HTMLElement[] => Array.from(document.querySelectorAll<HTMLElement>('#queue article.rq'));
-const buttonIn = (root: ParentNode, text: string): HTMLButtonElement => {
-  const b = Array.from(root.querySelectorAll('button')).find((x) => x.textContent === text);
-  if (!b) throw new Error(`no button ${text}`);
-  return b;
+const ask = async (item: AdminReportItem, act: string): Promise<HTMLElement> => {
+  queue([item]);
+  await boot(`#reports/${item.kind}/${item.target}`);
+  buttonIn(view(), act).click();
+  return dialog() as HTMLElement;
 };
-const modal = (): HTMLElement | null => document.querySelector('.modal');
-const posts = (): Call[] => calls.filter((c) => c.method === 'POST');
-function type(input: HTMLInputElement, text: string): void {
-  input.value = text;
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-}
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['setInterval', 'Date'], now: NOW });
-  calls = [];
-  reports = queue();
-  log = [
-    { ts: NOW - 3 * 3600_000, action: 'pub.restore', target: 'Kd5Ra8Tz2yBm', note: HOSTILE },
-    { ts: NOW - 9 * 3600_000, action: 'account.suspend', target: 'grimbeorn', note: '' },
-  ];
-  writes = [];
-  failReports = false;
-  vi.stubGlobal('fetch', vi.fn(fakeFetch));
-});
-
-afterEach(() => {
-  vi.useRealTimers();
-  vi.unstubAllGlobals();
-  document.body.replaceChildren();
-});
-
-describe('the admin page: the report queue', () => {
-  it('shows each item, the totals and the log; hostile text stays text', async () => {
-    await boot();
-    expect($('#reports-count').textContent).toBe('8 open on 2 runs');
-    const [first, second] = cards();
-    expect(first?.querySelector('h3')?.textContent).toBe(HOSTILE);
-    expect(first?.classList.contains('is-hidden')).toBe(true);
-    expect(first?.querySelector('.rq-state')?.textContent).toBe('Hidden after 5 reports');
-    expect(first?.querySelector('.rq-text')?.textContent).toBe(`“His name is ${HOSTILE}”`);
-    expect(first?.querySelector('.rq-from')?.textContent).toContain('Reported by 5 accounts');
-    expect(first?.querySelector('.rq-from')?.textContent).toContain('2026-11-15 14:40 UTC (2 h ago)');
-    // Reasons in a fixed order with their counts.
-    expect(Array.from(first?.querySelectorAll('.rq-r') ?? []).map((r) => r.textContent)).toEqual(['Harassment 2', 'Real-life information about someone 3']);
-    // The details from the run's meta, the character as text.
-    expect(first?.querySelector('.rq-who')?.textContent).toBe(`by fenwick · Zp6Wd3Fg5uNa · ${HOSTILE} (L28) · 1.8 MB · 21 views · 2026-11-03`);
-    expect(second?.querySelector('.rq-who b')?.textContent).toBe('<b>marrow</b>');
-    // No markup from the API anywhere.
-    expect(document.querySelector('img')).toBeNull();
-    expect(document.body.innerHTML).not.toContain('<img');
-    expect(document.body.innerHTML).not.toContain('<b>marrow');
-
-    const watch = first?.querySelector('a') as HTMLAnchorElement;
-    expect(watch.textContent).toBe('Watch');
-    expect(watch.getAttribute('href')).toBe('/r/Zp6Wd3Fg5uNa?admin');
-    expect(watch.target).toBe('_blank');
-    expect(watch.rel).toBe('noopener noreferrer');
-
-    // A hidden run offers Restore; a shown one Hide; both Dismiss reports (review fix CR6).
-    const texts = (c: HTMLElement | undefined) => Array.from(c?.querySelectorAll('button') ?? []).map((b) => b.textContent);
-    expect(texts(first)).toEqual(['Restore', 'Delete', 'Dismiss reports', 'Suspend fenwick']);
-    expect(texts(second)).toEqual(['Hide', 'Delete', 'Dismiss reports', 'Suspend <b>marrow</b>']);
-
-    expect(Array.from(document.querySelectorAll('#pubs dd')).map((d) => d.textContent)).toEqual(['1,284', '1.22 GB', '47']);
-    expect($('#pubs-r2').textContent).toBe('R2 holds 10 GB free; published runs use 13.1 % of it.');
-
-    const rows = Array.from(document.querySelectorAll('#log tbody tr')).map((tr) => Array.from(tr.children).map((td) => td.textContent));
-    expect(rows).toEqual([
-      ['2026-11-15 13:40', 'restore', 'run Kd5Ra8Tz2yBm', HOSTILE],
-      ['2026-11-15 07:40', 'suspend', 'account grimbeorn', ''],
-    ]);
-    // Only reads so far.
-    expect(posts()).toEqual([]);
-    expect(calls.map((c) => c.path)).toEqual(
-      expect.arrayContaining(['/api/admin/stats', '/api/admin/reports', '/api/admin/log?chain=0&limit=20', '/api/admin/pub/Zp6Wd3Fg5uNa', '/api/admin/pub/Vt8Ky2Qa4mRc']),
-    );
+describe('the admin page: Reports', () => {
+  it('a row for each: what, its state, why, when; unfolded the whole text, the reporter’s words, the writer; all as text', async () => {
+    queue([RUN, COMMENT, NOTE]);
+    route('GET', '/api/admin/account/loud_orc', json(detail({ account: { name: 'loud_orc', state: 'suspended' } })));
+    route('GET', `/api/admin/pub/${RUN.target}`, json({ id: RUN.target, character: HOSTILE, level: 34, bytes: 1.2 * MB, views: 61, created: NOW - 48 * H }));
+    await boot('#reports');
+    expect(textsOf('.row .t')).toEqual([`Log “${HOSTILE}”`, 'Comment on “Moria”', 'Note on Random Runes']);
+    expect(rowOf(`run/${RUN.target}`).textContent).toContain('Still shown, 3 reports');
+    expect(rowOf(`run/${RUN.target}`).textContent).toContain('. Harassment, Other.');
+    expect(rowOf(`note/${NOTE.target}`).textContent).toContain('Hidden after 5 reports');
+    expect(textsOf('.row time.c, .row .c time')).toEqual(['2 h ago', '5 h ago', 'yesterday']);
+    const b = await openRow(`run/${RUN.target}`), f = factsOf(b);
+    expect(f.Reasons).toBe('Harassment (2), Other (1)');
+    expect(f.Reported).toBe(`by 3 accounts, last ${local(NOW - 2 * H)}`);
+    expect(f['A reporter wrote']).toBe(`“bad ${HOSTILE}”`);
+    expect(f.By).toBe('loud_orc Suspended Restore the account');
+    expect(f['About it']).toContain(`${HOSTILE} (level 34), published 14 Nov, 1.2 MB, 61 views. Watch it`);
+    const watch = Array.from(b.querySelectorAll('a')).find((a) => a.textContent === 'Watch it');
+    expect([watch?.getAttribute('href'), watch?.target, watch?.rel]).toEqual([`/r/${RUN.target}?admin`, '_blank', 'noopener noreferrer']);
+    const c = factsOf(await openRow(`comment/${COMMENT.target}`));
+    expect(c['The comment']).toBe(`line one\n${HOSTILE}`);
+    expect(factsOf(await openRow(`note/${NOTE.target}`)).By).toBe('An account that is gone');
+    noMarkup();
   });
 
-  it('nothing open: one line with the last action on a run; the totals and the log as always', async () => {
-    reports = { items: [], pubs: { count: 3, bytes: 2_500_000, today: 0 } };
-    await boot();
-    expect($('#reports-count').textContent).toBe('none open');
-    expect(cards()).toEqual([]);
-    expect($('#queue').textContent).toBe('No open reports. The last action on a run: 2026-11-15 13:40 UTC.');
-    expect(Array.from(document.querySelectorAll('#pubs dd')).map((d) => d.textContent)).toEqual(['3', '2.4 MB', '0']);
-    expect(document.querySelectorAll('#log tbody tr').length).toBe(2);
-
-    log = [];
-    calls = [];
-    vi.advanceTimersByTime(60_000);
-    await settle();
-    expect($('#queue').textContent).toBe('No open reports.');
-    expect($('#log tbody').textContent).toBe('Nothing in the log yet.');
+  it('the figures of the log that cannot be read leave the way to watch it', async () => {
+    queue([RUN]);
+    await boot(`#reports/run/${RUN.target}`);
+    expect(factsOf($('.body'))['About it']).toBe('Watch it');
   });
 
-  it('a failing read says so in a line of text', async () => {
-    failReports = true;
-    await boot();
-    expect($('#queue').textContent).toBe('Could not read the reports: HTTP 503');
+  it('the page’s word of the queue’s length is the Worker’s', () => {
+    const src = readFileSync('worker/moderation.ts', 'utf8');
+    expect(Number(/QUEUE_MAX = (\d+)/.exec(src)?.[1])).toBe(QUEUE_SHOWN);
   });
 
-  it('a long log shows the newest 20 of the total the Worker counts (S4, CR6); the whole log is a link', async () => {
-    log = Array.from({ length: 100 }, (_, i) => ({ ts: NOW - i * 60_000, action: 'pub.hide', target: `id${i}`, note: '' }));
-    await boot();
-    expect(calls.filter((c) => c.path.startsWith('/api/admin/log')).map((c) => c.path)).toEqual(['/api/admin/log?chain=0&limit=20']);
-    expect(document.querySelectorAll('#log tbody tr').length).toBe(20);
-    expect($('#log-count').textContent).toBe('the newest 20 of 100');
-    expect(document.getElementById('log-more')).toBeNull();
-  });
-});
-
-describe('the admin page: the actions ask first', () => {
-  it('Hide: a modal, Cancel sends nothing; confirmed it posts with X-WC and the note, then reloads', async () => {
-    await boot();
-    const second = cards()[1] as HTMLElement;
-    buttonIn(second, 'Hide').click();
-    expect(modal()?.querySelector('h3')?.textContent).toBe('Hide “Orc raid”?');
-    expect(modal()?.textContent).toContain('Its 3 open reports are marked handled');
-    buttonIn(modal() as HTMLElement, 'Cancel').click();
-    expect(modal()).toBeNull();
-    expect(posts()).toEqual([]);
-
-    buttonIn(second, 'Hide').click();
-    type(modal()?.querySelector('input[name=note]') as HTMLInputElement, '  while I ask  ');
-    calls = [];
-    buttonIn(modal() as HTMLElement, 'Hide run').click();
-    await settle();
-    expect(posts()).toEqual([
-      {
-        path: '/api/admin/pub/Vt8Ky2Qa4mRc',
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-wc': '1' },
-        body: { action: 'hide', note: 'while I ask' },
-      },
-    ]);
-    expect(modal()).toBeNull();
-    expect($('#mod-status').textContent).toBe('Hidden: Orc raid');
-    // Reloaded after the action.
-    expect(calls.filter((c) => c.path === '/api/admin/reports').length).toBe(1);
-    expect(calls.filter((c) => c.path === '/api/admin/log?chain=0&limit=20').length).toBe(1);
+  it('Hide: Cancel sends nothing; confirmed it posts with X-WC and the note, reads again and closes the row', async () => {
+    const m = await ask(RUN, 'Hide');
+    expect($('h2', m).textContent).toBe(`Hide “${HOSTILE}”?`);
+    expect(m.textContent).toContain('It moves to Hidden, where you can show it again.');
+    expect(m.textContent).toContain('Its 3 open reports are marked as handled.');
+    noMarkup();
+    buttonIn(m, 'Cancel').click();
+    expect([dialog(), writes()]).toEqual([null, []]);
+    buttonIn(view(), 'Hide').click();
+    queue([]);
+    state.calls = [];
+    await confirm('Hide', `names ${HOSTILE}`);
+    expect(writes()).toEqual([{ path: `/api/admin/pub/${RUN.target}`, method: 'POST', headers: { 'content-type': 'application/json', 'x-wc': '1' }, body: { action: 'hide', note: `names ${HOSTILE}` } }]);
+    expect(gets()).toContain('/api/admin/reports');
+    expect(said()).toBe(`Hid “${HOSTILE}”. It is under Hidden now.`);
+    expect(view().textContent).toContain('No open reports.');
+    expect(location.hash).toBe('#reports');
+    expect(document.activeElement).toBe($('h1'));
   });
 
-  it('Restore sends restore and Dismiss reports dismiss (review fix CR6), without a note when none is given', async () => {
-    await boot();
-    buttonIn(cards()[0] as HTMLElement, 'Restore').click();
-    expect(modal()?.querySelector('h3')?.textContent).toBe(`Show “${HOSTILE}” again?`);
-    buttonIn(modal() as HTMLElement, 'Restore run').click();
-    await settle();
-    buttonIn(cards()[1] as HTMLElement, 'Dismiss reports').click();
-    buttonIn(modal() as HTMLElement, 'Dismiss reports').click();
-    await settle();
-    expect(posts().map((c) => [c.path, c.body])).toEqual([
-      ['/api/admin/pub/Zp6Wd3Fg5uNa', { action: 'restore' }],
-      ['/api/admin/pub/Vt8Ky2Qa4mRc', { action: 'dismiss' }],
-    ]);
+  it('a hidden item offers Show again, not Hide; Dismiss says that it stays hidden (CR6)', async () => {
+    const hidden = { ...RUN, state: 'hidden' as const, hiddenReason: 'reports' as const };
+    let m = await ask(hidden, 'Dismiss reports');
+    expect(textsOf('.acts button')).toEqual(['Show again', 'Dismiss reports', 'Delete']);
+    expect(m.textContent).toContain('It stays hidden, and you find it under Hidden.');
+    await confirm('Dismiss reports');
+    m = await ask(hidden, 'Show again');
+    expect(m.textContent).toContain('New reports reach you but no longer hide it.');
+    await confirm('Show again');
+    expect(writes().map((c) => c.body)).toEqual([{ action: 'dismiss' }, { action: 'restore' }]);
   });
 
-  it('review fixes: the card says why a run is hidden; Dismiss on a hidden run keeps it hidden', async () => {
-    reports.items.push({ ...reports.items[0]!, target: 'Qw2Er4Ty6Ui8', title: 'By hand', hiddenReason: 'admin' });
-    reports.items.push({ ...reports.items[0]!, target: 'Mn3Bv5Cx7Zl9', title: 'Older', hiddenReason: undefined as never });
-    await boot();
-    expect(cards().map((c) => c.querySelector('.rq-state')?.textContent)).toEqual(['Hidden after 5 reports', 'shown', 'Hidden by the admin', 'hidden']);
-    buttonIn(cards()[2] as HTMLElement, 'Dismiss reports').click();
-    expect(modal()?.textContent).toContain('stays as it is, hidden');
-    buttonIn(modal() as HTMLElement, 'Dismiss reports').click();
-    await settle();
-    expect(posts().map((c) => [c.path, c.body])).toEqual([['/api/admin/pub/Qw2Er4Ty6Ui8', { action: 'dismiss' }]]);
-  });
-
-  it('Delete a run wants its id typed exactly', async () => {
-    await boot();
-    buttonIn(cards()[0] as HTMLElement, 'Delete').click();
-    const m = modal() as HTMLElement;
-    expect(m.textContent).toContain('1.8 MB');
-    expect(m.textContent).toContain('cannot be undone');
-    const ok = buttonIn(m, 'Delete run');
+  it('Delete a log wants its id typed exactly', async () => {
+    const m = await ask(RUN, 'Delete'), ok = buttonIn(m, 'Delete'), id = $<HTMLInputElement>('input[name=confirm]', m);
     expect(ok.disabled).toBe(true);
-    const typed = m.querySelector('input[name=confirm]') as HTMLInputElement;
-    type(typed, 'zp6wd3fg5una');
+    type(id, RUN.target.toLowerCase());
     expect(ok.disabled).toBe(true);
-    ok.click();
-    await settle();
-    expect(posts()).toEqual([]);
-    type(typed, 'Zp6Wd3Fg5uNa');
+    type(id, RUN.target);
     expect(ok.disabled).toBe(false);
-    ok.click();
-    await settle();
-    expect(posts().map((c) => [c.path, c.body])).toEqual([['/api/admin/pub/Zp6Wd3Fg5uNa', { action: 'delete' }]]);
+    await confirm('Delete');
+    expect(writes().map((c) => [c.path, c.body])).toEqual([[`/api/admin/pub/${RUN.target}`, { action: 'delete' }]]);
   });
 
-  it('Suspend the sender from the queue', async () => {
-    await boot();
-    buttonIn(cards()[1] as HTMLElement, 'Suspend <b>marrow</b>').click();
-    expect(modal()?.querySelector('h3')?.textContent).toBe('Suspend <b>marrow</b>?');
-    buttonIn(modal() as HTMLElement, 'Suspend account').click();
-    await settle();
-    expect(posts().map((c) => [c.path, c.body, c.headers['x-wc']])).toEqual([['/api/admin/account/%3Cb%3Emarrow%3C%2Fb%3E', { action: 'suspend' }, '1']]);
-  });
-
-  it('an account by name: Delete wants the name typed (any case) and sends it as confirm', async () => {
-    reports = { items: [], pubs: { count: 0, bytes: 0, today: 0 } };
-    await boot();
-    $<HTMLInputElement>('#acct-name').value = 'Grimbeorn';
-    $<HTMLSelectElement>('#acct-action').value = 'delete';
-    $<HTMLFormElement>('#acct').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-    const m = modal() as HTMLElement;
-    expect(m.querySelector('h3')?.textContent).toBe('Delete the account Grimbeorn?');
-    const ok = buttonIn(m, 'Delete account');
-    expect(ok.disabled).toBe(true);
-    type(m.querySelector('input[name=confirm]') as HTMLInputElement, 'grimbeorn');
-    expect(ok.disabled).toBe(false);
-    ok.click();
-    await settle();
-    expect(posts().map((c) => [c.path, c.body])).toEqual([['/api/admin/account/Grimbeorn', { action: 'delete', confirm: 'grimbeorn' }]]);
-    expect($('#mod-status').textContent).toBe('Deleted the account Grimbeorn');
-  });
-
-  it('an account by name: Restore needs no typing; an empty name asks for one', async () => {
-    await boot();
-    $<HTMLFormElement>('#acct').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-    expect(modal()).toBeNull();
-    expect($('#mod-status').textContent).toBe('Type an account name first.');
-    $<HTMLInputElement>('#acct-name').value = 'brego';
-    $<HTMLSelectElement>('#acct-action').value = 'restore';
-    $<HTMLFormElement>('#acct').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-    buttonIn(modal() as HTMLElement, 'Restore account').click();
-    await settle();
-    expect(posts().map((c) => [c.path, c.body])).toEqual([['/api/admin/account/brego', { action: 'restore' }]]);
-  });
-
-  it('a refused action keeps the modal open with the reason as text; Escape closes it', async () => {
-    await boot();
-    writes = [{ status: 404, body: { error: 'not_found' } }];
-    $<HTMLInputElement>('#acct-name').value = 'nobody';
-    $<HTMLFormElement>('#acct').dispatchEvent(new Event('submit', { cancelable: true, bubbles: true }));
-    const m = modal() as HTMLElement;
-    buttonIn(m, 'Suspend account').click();
-    await settle();
-    expect(modal()).toBe(m);
-    expect(m.querySelector('.modal-err')?.textContent).toBe('Could not do it: no such run or account (404 not_found)');
-    expect(buttonIn(m, 'Suspend account').disabled).toBe(false);
-    m.querySelector('input')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    expect(modal()).toBeNull();
-  });
-});
-
-describe('the admin page (stage 65 C4): comments and notes in the queue', () => {
-  const COMMENT = `you are the worst ranger ${HOSTILE}\nuninstall`;
-  const NOTE = `cheap gold <script>alert(1)</script> at shadyshop`;
-  beforeEach(() => {
-    reports = {
-      items: [
-        {
-          kind: 'note',
-          target: 'n2Xw8Rt5Kq1Z',
-          title: '',
-          sender: `<i>goldmonger7</i>`,
-          state: 'hidden',
-          content: NOTE,
-          reasons: { rules: 4, other: 1 },
-          reporters: 5,
-          newest: NOW - 3 * 3600_000,
-          text: `selling gold ${HOSTILE}`,
-          hiddenReason: 'reports',
-        },
-        reports.items[0]!,
-        {
-          kind: 'comment',
-          target: 'c7Hq2Lm9Vx4T',
-          title: `Orc raid ${HOSTILE}`,
-          sender: 'grimbeorn',
-          state: 'active',
-          content: COMMENT,
-          pub: 'Vt8Ky2Qa4mRc',
-          reasons: { harassment: 3 },
-          reporters: 3,
-          newest: NOW - 3600_000,
-        },
-      ],
-      pubs: { count: 1284, bytes: 1_310_000_000, today: 47 },
-      community: { listed: 214, comments: 1032, notes: 48, votes: 2611 },
-    };
-  });
-
-  it('counts by kind; the cards quote the whole text, the writer and the run; hostile text stays text; reporters as a count', async () => {
-    await boot();
-    expect($('#reports-count').textContent).toBe('13 open on 3 items · 1 run, 1 comment, 1 note');
-    const [note, run, comment] = cards() as [HTMLElement, HTMLElement, HTMLElement];
-    expect([note, run, comment].map((c) => c.querySelector('.rq-kind')?.textContent)).toEqual(['Note', 'Run', 'Comment']);
-
-    expect(comment.querySelector('h3')?.textContent).toBe(`on “Orc raid ${HOSTILE}”`);
-    expect(comment.querySelector('.rq-quote')?.textContent).toBe(COMMENT);
-    expect(comment.querySelector('.rq-who')?.textContent).toBe('by grimbeorn · c7Hq2Lm9Vx4T · on the run Vt8Ky2Qa4mRc');
-    expect(comment.querySelector('.rq-state')?.textContent).toBe('shown');
-    expect(comment.querySelector('.rq-from')?.textContent).toBe('Reported by 3 accounts · the newest 2026-11-15 15:40 UTC (60 min ago)');
-    const open = comment.querySelector('a') as HTMLAnchorElement;
-    expect(open.textContent).toBe('Open run');
-    expect(open.getAttribute('href')).toBe('/r/Vt8Ky2Qa4mRc?admin');
-    expect(open.rel).toBe('noopener noreferrer');
-    const texts = (c: HTMLElement) => Array.from(c.querySelectorAll('button')).map((b) => b.textContent);
-    expect(texts(comment)).toEqual(['Hide', 'Delete', 'Dismiss reports', 'Suspend grimbeorn']);
-
-    expect(note.querySelector('h3')?.textContent).toBe('on Random Runes');
-    expect(note.querySelector('.rq-quote')?.textContent).toBe(NOTE);
-    expect(note.querySelector('.rq-who b')?.textContent).toBe('<i>goldmonger7</i>');
-    expect(note.querySelector('.rq-state')?.textContent).toBe('Hidden after 5 reports');
-    expect(Array.from(note.querySelectorAll('.rq-r')).map((r) => r.textContent)).toEqual(['Breaks MUME’s rules 4', 'Other 1']);
-    expect(note.querySelector('.rq-from')?.textContent).toContain('Reported by 5 accounts');
-    expect(note.querySelector('.rq-text')?.textContent).toBe(`“selling gold ${HOSTILE}”`);
-    expect(note.querySelector('a')).toBeNull();
-    expect(texts(note)).toEqual(['Restore', 'Delete', 'Dismiss reports', 'Suspend <i>goldmonger7</i>']);
-
-    expect(document.querySelector('img, script, i')).toBeNull();
-    expect($('#queue').innerHTML).not.toContain('<script');
-    // Only the run's meta is read; comments and notes have none.
-    expect(calls.filter((c) => c.path.startsWith('/api/admin/pub/')).map((c) => c.path)).toEqual(['/api/admin/pub/Zp6Wd3Fg5uNa']);
-
-    // The community's totals.
-    expect($('#community-sec').hidden).toBe(false);
-    expect(Array.from(document.querySelectorAll('#community dt')).map((d) => d.textContent)).toEqual(['Listed', 'Comments', 'Notes', 'Votes']);
-    expect(Array.from(document.querySelectorAll('#community dd')).map((d) => d.textContent)).toEqual(['214', '1,032', '48', '2,611']);
-  });
-
-  it('without the totals (an older Worker) the Community section stays hidden', async () => {
-    delete reports.community;
-    await boot();
-    expect($('#community-sec').hidden).toBe(true);
-  });
-
-  it('Delete a comment: the text quoted, no typed id, the note; posts to /api/admin/comment/<id> with X-WC', async () => {
-    await boot();
-    const comment = cards()[2] as HTMLElement;
-    buttonIn(comment, 'Delete').click();
-    const m = modal() as HTMLElement;
-    expect(m.querySelector('h3')?.textContent).toBe('Delete this comment?');
-    expect(m.querySelector('.rq-quote')?.textContent).toBe(COMMENT);
-    expect(m.textContent).toContain(`By grimbeorn on “Orc raid ${HOSTILE}”.`);
-    expect(m.textContent).toContain('no text is kept');
-    expect(m.textContent).toContain('comment count goes down by one');
-    expect(m.textContent).toContain('Its 3 open reports are marked handled');
+  it('a comment and a note: their text in the box, no typed id, their own paths', async () => {
+    let m = await ask(COMMENT, 'Delete');
+    expect($('.quote', m).textContent).toBe(COMMENT.content);
     expect(m.querySelector('input[name=confirm]')).toBeNull();
-    expect(m.querySelector('img')).toBeNull();
-    const ok = buttonIn(m, 'Delete comment');
-    expect(ok.disabled).toBe(false);
-    expect(ok.className).toBe('danger solid');
-    type(m.querySelector('input[name=note]') as HTMLInputElement, 'insults a player');
-    calls = [];
-    ok.click();
-    await settle();
-    expect(posts()).toEqual([
-      {
-        path: '/api/admin/comment/c7Hq2Lm9Vx4T',
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-wc': '1' },
-        body: { action: 'delete', note: 'insults a player' },
-      },
-    ]);
-    expect(modal()).toBeNull();
-    expect($('#mod-status').textContent).toBe('Deleted: comment c7Hq2Lm9Vx4T');
-    expect(calls.filter((c) => c.path === '/api/admin/reports').length).toBe(1);
-  });
-
-  it('Hide and Dismiss on a comment, Restore, Dismiss and Delete on a note: the right paths and actions; Cancel sends nothing', async () => {
-    await boot();
-    const [note, , comment] = cards() as [HTMLElement, HTMLElement, HTMLElement];
-    buttonIn(comment, 'Hide').click();
-    expect(modal()?.querySelector('h3')?.textContent).toBe('Hide this comment?');
-    buttonIn(modal() as HTMLElement, 'Cancel').click();
-    expect(posts()).toEqual([]);
-
-    const act = async (card: HTMLElement, label: string, ok: string) => {
-      buttonIn(card, label).click();
-      buttonIn(modal() as HTMLElement, ok).click();
-      await settle();
-    };
-    await act(comment, 'Hide', 'Hide comment');
-    await act(comment, 'Dismiss reports', 'Dismiss reports');
-    buttonIn(note, 'Restore').click();
-    expect(modal()?.querySelector('h3')?.textContent).toBe('Show this note again?');
-    expect(modal()?.textContent).toContain('By <i>goldmonger7</i> on Random Runes.');
-    buttonIn(modal() as HTMLElement, 'Restore note').click();
-    await settle();
-    buttonIn(note, 'Dismiss reports').click();
-    expect(modal()?.textContent).toContain('stays as it is, hidden');
-    buttonIn(modal() as HTMLElement, 'Dismiss reports').click();
-    await settle();
-    await act(note, 'Delete', 'Delete note');
-    expect(posts().map((c) => [c.path, c.body, c.headers['x-wc']])).toEqual([
-      ['/api/admin/comment/c7Hq2Lm9Vx4T', { action: 'hide' }, '1'],
-      ['/api/admin/comment/c7Hq2Lm9Vx4T', { action: 'dismiss' }, '1'],
-      ['/api/admin/note/n2Xw8Rt5Kq1Z', { action: 'restore' }, '1'],
-      ['/api/admin/note/n2Xw8Rt5Kq1Z', { action: 'dismiss' }, '1'],
-      ['/api/admin/note/n2Xw8Rt5Kq1Z', { action: 'delete' }, '1'],
+    noMarkup();
+    await confirm('Delete', 'an insult');
+    m = await ask(COMMENT, 'Hide');
+    expect(m.textContent).toContain('The log’s number of comments goes down by one.');
+    await confirm('Hide');
+    m = await ask(NOTE, 'Show again');
+    expect(m.textContent).not.toContain('number of comments');
+    await confirm('Show again');
+    await ask(NOTE, 'Dismiss reports');
+    await confirm('Dismiss reports');
+    expect(writes().map((c) => [c.path, c.body])).toEqual([
+      [`/api/admin/comment/${COMMENT.target}`, { action: 'delete', note: 'an insult' }], [`/api/admin/comment/${COMMENT.target}`, { action: 'hide' }],
+      [`/api/admin/note/${NOTE.target}`, { action: 'restore' }], [`/api/admin/note/${NOTE.target}`, { action: 'dismiss' }],
     ]);
   });
 
-  it('Suspend the writer of a note goes to the account action; the log names comments and notes', async () => {
-    log = [
-      { ts: NOW - 3600_000, action: 'comment.delete', target: 'Lp3Vc8Qe1sRt', note: 'insults' },
-      { ts: NOW - 7200_000, action: 'note.hide', target: 'Pe9Dm2Cq6vTa', note: '' },
-    ];
-    await boot();
-    const rows = Array.from(document.querySelectorAll('#log tbody tr')).map((tr) => Array.from(tr.children).map((td) => td.textContent));
-    expect(rows).toEqual([
-      ['2026-11-15 15:40', 'delete', 'comment Lp3Vc8Qe1sRt', 'insults'],
-      ['2026-11-15 14:40', 'hide', 'note Pe9Dm2Cq6vTa', ''],
-    ]);
-    buttonIn(cards()[0] as HTMLElement, 'Suspend <i>goldmonger7</i>').click();
-    buttonIn(modal() as HTMLElement, 'Suspend account').click();
-    await settle();
-    expect(posts().map((c) => [c.path, c.body])).toEqual([['/api/admin/account/%3Ci%3Egoldmonger7%3C%2Fi%3E', { action: 'suspend' }]]);
+  it('Suspend the writer from the row; the row stays open', async () => {
+    const m = await ask(COMMENT, 'Suspend');
+    expect($('h2', m).textContent).toBe('Suspend tarn?');
+    await confirm('Suspend');
+    expect(writes().map((c) => [c.path, c.body])).toEqual([['/api/admin/account/tarn', { action: 'suspend' }]]);
+    expect(rowOf(`comment/${COMMENT.target}`).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('a refused action keeps the box open with the reason as text; Escape closes it', async () => {
+    route('POST', '/api/admin/pub/*', { status: 410, body: { error: 'gone' } });
+    await ask(RUN, 'Hide');
+    await confirm('Hide');
+    expect($('.ask-err').textContent).toBe('Could not do it: it is deleted already.');
+    (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(dialog()).toBeNull();
+  });
+});
+
+describe('the admin page: Hidden', () => {
+  const ITEMS: AdminHiddenItem[] = [
+    { kind: 'run', target: 'hW1xY3zA5bC7', title: 'Warg hunt', sender: 'tarn', created: NOW - 99 * H, hiddenReason: 'admin', hiddenAt: NOW - 50 * H, note: `asked ${HOSTILE}`, openReports: 0 },
+    { kind: 'comment', target: 'hC2dE4fG6hJ8', title: 'Bree', sender: 'loud_orc', content: HOSTILE, pub: 'p', created: NOW - 99 * H, hiddenReason: 'reports', hiddenAt: null, openReports: 5 },
+    { kind: 'note', target: 'hN2dE4fG6hJ8', title: '', sender: 'x', content: 'y', created: NOW - 99 * H, hiddenAt: null, openReports: 0 },
+  ];
+  it('everything hidden, by whom, when and the note; an unknown time is not made up; more than listed is said', async () => {
+    route('GET', '/api/admin/hidden', json({ items: ITEMS, total: 203 }));
+    await boot('#hidden');
+    expect(textsOf('.row .d')).toEqual([`Hidden by you. Note: asked ${HOSTILE}`, 'Hidden after 5 reports', 'Hidden']);
+    expect(textsOf('.row .c')).toEqual(['14 Nov', '–', '–']);
+    expect($('.note').textContent).toBe('The 3 hidden last, of 203.');
+    const f = factsOf(await openRow('run/hW1xY3zA5bC7'));
+    expect(f.Hidden).toBe(`by you, ${local(NOW - 50 * H)}`);
+    expect(textsOf('.acts button')).toEqual(['Show again', 'Delete']);
+    const c = factsOf(await openRow('comment/hC2dE4fG6hJ8'));
+    expect(c.Hidden).toBe('after 5 reports, it is not known when');
+    expect($('.body a[href^="#reports/"]').getAttribute('href')).toBe('#reports/comment/hC2dE4fG6hJ8');
+    expect(textsOf('.acts button')).toEqual(['Show again', 'Dismiss reports', 'Delete']);
+    noMarkup();
+  });
+  it('Show again posts restore and the item leaves; empty says so', async () => {
+    route('GET', '/api/admin/hidden', json({ items: ITEMS.slice(0, 1), total: 1 }));
+    await boot('#hidden/run/hW1xY3zA5bC7');
+    buttonIn(view(), 'Show again').click();
+    route('GET', '/api/admin/hidden', json({ items: [], total: 0 }));
+    await confirm('Show again');
+    expect(writes().map((c) => [c.path, c.body])).toEqual([['/api/admin/pub/hW1xY3zA5bC7', { action: 'restore' }]]);
+    expect(view().textContent).toContain('Nothing is hidden.');
   });
 });

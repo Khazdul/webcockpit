@@ -1,345 +1,192 @@
 // @vitest-environment happy-dom
-// The admin page's graph views (worker/admin/graphs.ts, stage 66 C2, ADR
-// 0157): Use, Storage and Sharing drawn from a faked `GET
-// /api/admin/graphs`. The shell's helpers are defined here as the page
-// defines them, so the module runs as it does inside the page's IIFE.
+// The admin page's Numbers and the overview's figures (stage 66 C2, ADR
+// 0157; stage 105, ADR 0209): the ranges, a graph's table and keys, gaps,
+// estimates, storage; the weeks compared only when they are whole;
+// Cloudflare's figures in each state.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import type { AdminGraphDay, AdminGraphs } from '../../shared/cloud/api.ts';
-import { ADMIN_GRAPHS_CSS, ADMIN_GRAPHS_JS } from '../../worker/admin/graphs.ts';
-import { BYTES_JS } from '../../worker/admin/shell.ts';
+import type { AdminGraphs } from '../../shared/cloud/api.ts';
+import { $, HOSTILE, MB, NOW, boot, bodyOf, buttonIn, cells, cloudflare, flag, gets, go, graphDays, graphs, iso, json, noMarkup, openRow, route, rowOf, settle, setup, state, stats, teardown, textsOf, view } from './admin-page-harness.ts';
 
-const HOSTILE = '<img src=x onerror=alert(1)>';
-const NOW = Date.UTC(2026, 10, 16, 14, 2);
-const DAY = 86_400_000;
+beforeEach(setup);
+afterEach(teardown);
 
-interface View {
-  title: string;
-  group: string;
-  render(root: HTMLElement, params: string): void;
-}
+const serve = (over: Partial<AdminGraphs> = {}): void => route('GET', '/api/admin/graphs', json(graphs(over)));
+const figures = (): string[] => gets().filter((p) => p.startsWith('/api/admin/graphs'));
+const table = async (key: string): Promise<string[][]> => {
+  const b = await openRow(key);
+  buttonIn(b, 'Table').click();
+  return cells($('table', bodyOf(key)));
+};
+const press = (e: Element, key: string) => e.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 
-let views: Record<string, View>;
-let calls: string[];
-let answer: (path: string) => unknown;
+describe('the admin page: Numbers', () => {
+  it('a row for each figure with today’s; one read for the range; another range asks once and stands in the address', async () => {
+    await boot('#numbers');
+    expect(figures()).toEqual(['/api/admin/graphs?range=30d']);
+    expect(textsOf('.row .t').filter((t) => / a day|^Devices,|in total/.test(t))).toEqual([
+      'Devices a day', 'New devices a day', 'Play time a day (estimate)', 'New accounts a day', 'Devices, last 7 days', 'Devices, last 30 days', 'Storage in total', 'Views a day', 'New links a day',
+      'Added to the Hall of Fame a day', 'Votes a day', 'Comments a day', 'Random Runes notes a day', 'Reports a day',
+    ]);
+    expect(rowOf('devices').textContent).toBe('Devices a day50');
+    expect(rowOf('play-time').textContent).toContain('10 h');
+    expect(rowOf('split-type').textContent).toContain('Desktop 71%');
+    buttonIn(view(), '90 days').click();
+    await settle();
+    expect(figures()).toEqual(['/api/admin/graphs?range=30d', '/api/admin/graphs?range=90d']);
+    expect(location.hash).toBe('#numbers/90d');
+    await openRow('devices');
+    expect(location.hash).toBe('#numbers/90d/devices');
+    expect(textsOf('[data-k^="range:"]')).toEqual(['7 days', '30 days', '90 days', 'All']);
+  });
 
-function iso(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
+  it('the 24 hours belong to Online alone: its own choice of time, the keys read the values, and a table', async () => {
+    await boot('#numbers/online');
+    expect(figures().sort()).toEqual(['/api/admin/graphs?range=24h', '/api/admin/graphs?range=30d']);
+    const b = bodyOf('online');
+    expect(textsOf('[data-k^="online:"]', b)).toEqual(['24 h', '7 days', '30 days', '90 days', 'All']);
+    const plot = $('.plot', b), read = $('.read', b);
+    expect(read.textContent).toBe('Last 24 hours');
+    press(plot, 'End');
+    expect(read.textContent).toMatch(/: 6 online, 2 playing$/);
+    press(plot, 'Home');
+    expect(read.textContent).toMatch(/: 3 online, 1 playing$/);
+    press(plot, 'ArrowRight');
+    expect(read.textContent).toMatch(/: 4 online, 2 playing$/);
+    buttonIn(b, 'Table').click();
+    expect(cells($('table', b)).length).toBe(24);
+    expect(cells($('table', b))[0]?.slice(1)).toEqual(['6', '2']);
+    buttonIn(b, '7 days').click();
+    await settle();
+    expect(figures().at(-1)).toBe('/api/admin/graphs?range=7d');
+    expect(location.hash).toBe('#numbers/online');
+  });
 
-/** 30 days, the last today (not final); storage only on the last 5 days, votes missing on one day. */
-function fixture(): AdminGraphs {
-  const days: AdminGraphDay[] = [];
-  for (let i = 29; i >= 0; i--) {
-    const k = 29 - i;
-    const m: AdminGraphDay['m'] = {
-      devices: 20 + k,
-      devices_7d: 60 + k,
-      devices_30d: 120 + k,
-      new_devices: 3 + (k % 4),
-      new_accounts: k % 3,
-      play_minutes: 1000 + 10 * k,
-      pubs_new: 3,
-      listed_new: 1,
-      votes: 7,
-      comments: 2,
-      notes: 1,
-      reports: k % 5 === 0 ? 1 : 0,
-      views: 40,
-    };
-    if (i < 5) Object.assign(m, { item_bytes: 9_800_000, run_bytes: 94_000_000, pub_bytes: 22_300_000, accounts: 12 });
-    if (k === 10) delete m.votes;
-    days.push({ day: iso(NOW - i * DAY), final: i !== 0, m });
-  }
-  const online = [];
-  for (let h = 0; h < 30 * 24; h++) {
-    if (h >= 100 && h < 110) continue; // a gap
-    online.push({ ts: NOW - (720 - h) * 3_600_000, online: 3 + (h % 9), playing: 1 + (h % 5) });
-  }
-  return {
-    range: '30d',
-    now: NOW,
-    bucketMinutes: 60,
-    online,
-    days,
-    split: {
-      type: { desktop: 71, phone: 22, tablet: 7 },
-      browser: { chrome: 46, firefox: 31, safari: 17, [HOSTILE]: 6 },
-      version: { '0.14.0': 64, '0.13.0': 24, '0.12.0': 9, '0.11.0': 1, '0.10.0': 1, '0.9.0': 1, '0.8.0': 1, '0.7.0': 1 },
-    },
-    storage: { accounts: 12, itemBytes: 9_800_000, runBytes: 94_000_000, pubBytes: 22_300_000, lookBytes: 0 },
-    largest: [
-      { name: HOSTILE, itemBytes: 4_100_000, runBytes: 31_000_000, pubBytes: 6_100_000, lookBytes: 0 },
-      { name: 'moria-runner', itemBytes: 2_200_000, runBytes: 24_200_000, pubBytes: 0, lookBytes: 0 },
-    ],
-    sharing: { pubs: 40, listed: 23, hidden: 1, votes: 312, comments: 87, notes: 19, openReports: 2 },
-  };
-}
+  it('a graph as a table: today marked so far, a missing figure a dash and not a zero, an estimate marked', async () => {
+    serve({ days: graphDays(30, (back) => (back === 3 ? { m: { devices: 1 } } : back === 5 ? { estimated: ['views'] } : {})).filter((d) => d.day !== iso(NOW - 7 * 86_400_000)) });
+    await boot('#numbers');
+    const rows = await table('views');
+    expect(rows.length).toBe(30);
+    expect(rows[0]).toEqual([`${iso(NOW)}, so far`, '40']);
+    expect([rows[3]?.[1], rows[5]?.[1], rows[7]?.[1]]).toEqual(['–', 'about 40', '–']);
+    expect(bodyOf('views').textContent).toContain('are an estimate: half of what was counted then');
+    buttonIn(bodyOf('views'), 'Graph').click();
+    // 30 days less the two without a figure; today and the estimate paler.
+    expect(bodyOf('views').querySelectorAll('.bar-v').length).toBe(28);
+    expect(bodyOf('views').querySelectorAll('.is-today, .is-est').length).toBe(2);
+    const line = await openRow('devices-7');
+    expect((line.querySelector('path.line')?.getAttribute('d') ?? '').startsWith('M')).toBe(true);
+    expect(line.querySelectorAll('path.line').length).toBeGreaterThan(1);
+  });
 
-function empty(): AdminGraphs {
-  return {
-    range: '30d',
-    now: NOW,
-    bucketMinutes: 60,
-    online: [],
-    days: [],
-    split: { type: {}, browser: {}, version: {} },
-    storage: { accounts: 0, itemBytes: 0, runBytes: 0, pubBytes: 0, lookBytes: 0 },
-    largest: [],
-    sharing: { pubs: 0, listed: 0, hidden: 0, votes: 0, comments: 0, notes: 0, openReports: 0 },
-  };
-}
+  it('storage: the total with its parts, what is stored, the largest accounts as links; hostile names as text', async () => {
+    serve({ largest: [{ name: HOSTILE, itemBytes: 0, runBytes: 50 * MB, pubBytes: 0, lookBytes: 0 }], split: { type: {}, browser: { [HOSTILE]: 1 }, version: Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`0.${i}.0`, 9 - i])) } });
+    await boot('#numbers');
+    const rows = await table('storage-total');
+    expect(rows[0]).toEqual([`${iso(NOW)}, so far`, '100 MB', '20 MB', '1 MB', '1 MB', '122 MB']);
+    expect((await openRow('parts')).textContent).toBe('Saved logs100 MBPublished logs20 MBSynced items1 MBOwn images1 MB');
+    const a = $('a', await openRow('largest'));
+    expect([a.textContent, a.getAttribute('href')]).toEqual([HOSTILE, `#accounts/${encodeURIComponent(HOSTILE)}`]);
+    expect((await openRow('split-browser')).textContent).toContain(HOSTILE);
+    expect(textsOf('.t', await openRow('split-version')).at(-1)).toBe('Other');
+    buttonIn(bodyOf('split-version'), 'Table').click();
+    expect(cells($('table', bodyOf('split-version'))).length).toBe(9);
+    noMarkup();
+  });
 
-function boot(): void {
-  views = {};
-  calls = [];
-  const el = (tag: string, text?: unknown, cls?: string) => {
-    const e = document.createElement(tag);
-    if (text !== undefined && text !== null) e.textContent = String(text);
-    if (cls) e.className = cls;
-    return e;
-  };
-  const svg = (tag: string, attrs?: Record<string, unknown>) => {
-    const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    for (const k in attrs ?? {}) e.setAttribute(k, String(attrs![k]));
-    return e;
-  };
-  // The shell's own formatters (review fix CR8: one byte formatter, binary units).
-  const { fmt, size } = new Function(`${BYTES_JS}; return { fmt: fmt, size: size };`)() as { fmt: (n: number) => string; size: (n: number) => string };
-  const utc = (ms: number) => new Date(ms).toISOString().replace('T', ' ').slice(0, 16);
-  const api = (path: string) => {
-    calls.push(path);
-    try {
-      return Promise.resolve(answer(path));
-    } catch (e) {
-      return Promise.reject(e);
+  it('before any day is added: no figures made up, and why', async () => {
+    serve({ online: [], days: [], split: { type: {}, browser: {}, version: {} }, storage: { accounts: 0, itemBytes: 0, runBytes: 0, pubBytes: 0, lookBytes: 0 }, largest: [] });
+    await boot('#numbers');
+    expect(rowOf('devices').textContent).toBe('Devices a day–');
+    expect((await openRow('devices')).textContent).toContain('No history yet. The first day is added after midnight UTC.');
+    expect((await openRow('online')).textContent).toContain('No samples in this time.');
+    expect(view().textContent).toContain('Nothing yet');
+  });
+
+  it('an unknown range or row is let be, and a failed read is said once a list', async () => {
+    await boot('#numbers/bogus');
+    expect(figures()).toEqual(['/api/admin/graphs?range=30d']);
+    route('GET', '/api/admin/graphs', { status: 503, body: { error: 'unavailable' } });
+    await boot('#numbers');
+    expect(view().querySelectorAll('.fail').length).toBe(3);
+    expect(view().textContent).toContain('Cloudflare’s free plan');
+  });
+
+  it('Cloudflare’s figures: use against the limit; not set up, refused and unread each say so, never zeros', async () => {
+    route('GET', '/api/admin/cloudflare', json(cloudflare({ requests: { used: 85_000, limit: 100_000 }, files: null })));
+    const plan = () => $('#at-plan', view()).textContent ?? '';
+    await boot('#numbers');
+    expect(plan()).toContain('Requests to the server85,000 of 100,00085%');
+    expect(plan()).toContain('File storageCloudflare gave no figure–');
+    for (const [answer, text] of [
+      [{ state: 'off', missing: ['CF_ANALYTICS_TOKEN', 'CF_ACCOUNT_ID'] }, 'Not set up, so nobody watches the free limits. The server needs CF_ANALYTICS_TOKEN and CF_ACCOUNT_ID.'],
+      [{ state: 'failed', why: 'refused', at: NOW }, 'No figures now: Cloudflare refused the token'], [{ state: 'failed', why: 'constructor', at: NOW }, 'No figures now: Cloudflare’s answer could not be read'],
+    ] as const) {
+      route('GET', '/api/admin/cloudflare', json(answer));
+      await boot('#numbers');
+      expect(plan()).toContain(text);
+      expect(plan()).not.toMatch(/\d%/);
+      await go('#overview');
+      expect($('.warns.is-quiet').textContent).toContain('The free limits are not watched');
     }
-  };
-  const registerView = (name: string, view: View) => {
-    views[name] = view;
-  };
-  new Function('el', 'svg', 'fmt', 'size', 'utc', 'api', 'registerView', ADMIN_GRAPHS_JS)(el, svg, fmt, size, utc, api, registerView);
-}
-
-async function show(name: string, params = ''): Promise<HTMLElement> {
-  const root = document.createElement('div');
-  document.body.append(root);
-  views[name]!.render(root, params);
-  await flush();
-  return root;
-}
-
-async function flush(): Promise<void> {
-  for (let i = 0; i < 5; i++) await Promise.resolve();
-}
-
-function card(root: HTMLElement, id: string): HTMLElement {
-  const c = root.querySelector<HTMLElement>(`[data-graph="${id}"]`);
-  expect(c, id).not.toBeNull();
-  return c!;
-}
-
-function open(root: HTMLElement, id: string): HTMLElement {
-  const c = card(root, id);
-  c.querySelector<HTMLButtonElement>('.gr-open')!.click();
-  expect(c.classList.contains('is-open')).toBe(true);
-  return c;
-}
-
-function tableOf(c: HTMLElement): string[][] {
-  const btn = c.querySelector<HTMLButtonElement>('.gr-tbtn')!;
-  btn.click();
-  expect(btn.getAttribute('aria-pressed')).toBe('true');
-  return [...c.querySelectorAll('tr')].map((tr) => [...tr.children].map((td) => td.textContent ?? ''));
-}
-
-beforeEach(() => {
-  document.body.replaceChildren();
-  history.replaceState(null, '', '/admin');
-  answer = () => fixture();
-  boot();
-});
-afterEach(() => {
-  document.body.replaceChildren();
-});
-
-describe('the module', () => {
-  it('registers Use, Storage and Sharing in the numbers group', () => {
-    expect(Object.keys(views).sort()).toEqual(['sharing', 'storage', 'use']);
-    for (const v of Object.values(views)) expect(v.group).toBe('numbers');
-  });
-
-  it('never parses markup or sets a style attribute', () => {
-    for (const bad of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', "setAttribute('style'", 'setAttribute("style"', 'eval(']) {
-      expect(ADMIN_GRAPHS_JS).not.toContain(bad);
-    }
-    expect(ADMIN_GRAPHS_JS).not.toContain('\\');
-  });
-
-  it('defines the series colours for light and dark', () => {
-    expect(ADMIN_GRAPHS_CSS).toContain('--gr1: #2a78d6; --gr2: #eb6834; --gr3: #1baf7a');
-    expect(ADMIN_GRAPHS_CSS).toMatch(/prefers-color-scheme: dark\) \{ :root \{ --gr1: #3987e5; --gr2: #d95926; --gr3: #199e70/);
   });
 });
 
-describe('Use', () => {
-  it('reads the graphs once for the default range and draws every card', async () => {
-    const root = await show('use');
-    expect(calls).toEqual(['/api/admin/graphs?range=30d']);
-    for (const id of ['online', 'devices', 'devices-wm', 'new', 'play', 'types', 'browsers', 'versions']) card(root, id);
-    expect(root.querySelector('[data-range="30d"]')!.getAttribute('aria-pressed')).toBe('true');
-    // Lines are paths with the series classes; bars are bar paths.
-    expect(card(root, 'online').querySelectorAll('path.gr-line').length).toBe(2);
-    expect(card(root, 'new').querySelectorAll('path.gr-barp').length).toBeGreaterThan(0);
-    // The big figure: the newest whole day, today so far beside it.
-    expect(card(root, 'devices').querySelector('.gr-big')!.textContent).toMatch(/^48.*today so far 49$/);
-    // Splits as shares; the eight versions fold into six and Other.
-    const versions = card(root, 'versions');
-    expect(versions.querySelectorAll('.gr-hb-k').length).toBe(7);
-    expect(versions.textContent).toContain('Other');
+describe('the admin page: the overview’s figures', () => {
+  const week = (key: string): string[] => textsOf('.c', rowOf(`number/${key}`));
+
+  it('this week against last from whole weeks; the same and from nothing in words', async () => {
+    serve({ days: graphDays(30, (back) => ({ m: { devices: back > 7 ? 40 : 50, play_minutes: 600, new_accounts: back > 7 ? 0 : 1 } })) });
+    await boot();
+    expect(week('devices')).toEqual(['50', '40', '+25%']);
+    expect(week('play-time')).toEqual(['70 h', '70 h', 'same']);
+    expect(week('new-accounts')).toEqual(['7', '0', 'from 0']);
+    expect(week('comments')).toEqual(['–', '–', '–']);
   });
 
-  it('takes the range from the hash and changes it with one call', async () => {
-    const root = await show('use', '90d');
-    expect(calls).toEqual(['/api/admin/graphs?range=90d']);
-    (root.querySelector('[data-range="7d"]') as HTMLButtonElement).click();
-    await flush();
-    expect(calls).toEqual(['/api/admin/graphs?range=90d', '/api/admin/graphs?range=7d']);
-    expect(location.hash).toBe('#use/7d');
-    expect(root.querySelector('[data-range="7d"]')!.getAttribute('aria-pressed')).toBe('true');
-    (root.querySelector('.gr-reload') as HTMLButtonElement).click();
-    await flush();
-    expect(calls.at(-1)).toBe('/api/admin/graphs?range=7d');
-    expect(calls.length).toBe(3);
+  it('fewer than 14 whole days: no comparison is made up, and why is said', async () => {
+    serve({ days: graphDays(10) });
+    await boot();
+    expect(week('new-links')).toEqual(['21', '–', '–']);
+    expect((await openRow('number/new-links')).textContent).toContain('Only 2 of the 7 days before have a figure.');
+    serve({ days: graphDays(3) });
+    await boot();
+    expect(week('new-links')).toEqual(['–', '–', '–']);
   });
 
-  it('falls back to 30 days for an unknown range', async () => {
-    await show('use', 'bogus');
-    expect(calls).toEqual(['/api/admin/graphs?range=30d']);
+  it('an estimated day marks the comparison; storage is compared only when both days count the same things', async () => {
+    serve({ days: graphDays(30, (back) => ({ ...(back > 9 ? { estimated: ['views' as const] } : {}), ...(back > 5 ? { m: { run_bytes: MB, pub_bytes: MB, item_bytes: MB, views: 10 } } : {}) })) });
+    await boot();
+    expect(week('views')[2]).toMatch(/^≈ /);
+    expect(week('storage-total')).toEqual(['122 MB', '3 MB', '–']);
   });
 
-  it('opens a card large with a legend, end labels, a crosshair moved by the keys, and a table', async () => {
-    const root = await show('use');
-    const c = open(root, 'online');
-    expect(c.querySelectorAll('.gr-legend span').length).toBe(2);
-    const labels = [...c.querySelectorAll('text.gr-dl')].map((t) => t.textContent);
-    expect(labels).toHaveLength(2);
-    expect(labels.some((l) => l!.startsWith('Online '))).toBe(true);
-    const plot = c.querySelector<HTMLElement>('.gr-plot')!;
-    const tip = c.querySelector<HTMLElement>('.gr-tip')!;
-    expect(tip.hidden).toBe(true);
-    plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'End', bubbles: true }));
-    expect(tip.hidden).toBe(false);
-    const last = fixture().online.at(-1)!;
-    expect(tip.textContent).toContain(`${last.online}Online`);
-    expect(tip.textContent).toContain(`${last.playing}Playing`);
-    plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
-    expect(tip.textContent).toContain(new Date(fixture().online[0]!.ts).toISOString().slice(0, 10));
-    expect(c.querySelector('.gr-cross')!.getAttribute('visibility')).toBe('visible');
-    plot.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    expect(tip.hidden).toBe(true);
-
-    // Only one open card at a time.
-    open(root, 'devices');
-    expect(c.classList.contains('is-open')).toBe(false);
+  it('the line over the board only near a limit: what stops and until when', async () => {
+    await boot();
+    expect(view().querySelector('.warns')).toBeNull();
+    route('GET', '/api/admin/cloudflare', json(cloudflare({ requests: { used: 80_000, limit: 100_000 }, files: { used: 9e9, limit: 10e9 } })));
+    await boot();
+    const t = textsOf('.warns a');
+    expect(t[0]).toBe('Requests to the server are at 80% of today’s free limit. At 100% login, sync, the Community, shared links and this page stop until midnight UTC.');
+    expect(t[1]).toBe('File storage is at 90% of what is free.');
+    expect($('.warns a').getAttribute('href')).toBe('#numbers/plan');
   });
 
-  it('shows the same numbers as a table, today marked so far', async () => {
-    const root = await show('use');
-    const c = open(root, 'new');
-    const rows = tableOf(c);
-    expect(rows[0]).toEqual(['Day', 'New devices', 'New accounts']);
-    const f = fixture();
-    const today = f.days.at(-1)!;
-    expect(rows[1]).toEqual([`${today.day}, so far`, String(today.m.new_devices), String(today.m.new_accounts)]);
-    expect(rows).toHaveLength(31);
-    expect(c.querySelector('svg')).toBeNull();
-    // A table of a split: every key with its count.
-    const b = open(root, 'browsers');
-    const brows = tableOf(b);
-    expect(brows[0]).toEqual(['Value', 'Devices', 'Share']);
-    expect(brows.map((r) => r[0])).toContain(HOSTILE);
+  it('usage counting off: said over the board and in place of the figures, not as zeros (A14)', async () => {
+    route('GET', '/api/admin/stats', json(stats({ stats: flag(false, true) })));
+    await boot();
+    expect($('.warns').textContent).toContain('Usage counting is off');
+    expect(document.querySelector('.big')).toBeNull();
+    expect(view().textContent).toContain('online, devices and play time are not collected');
+    await go('#numbers');
+    expect($('.note a').getAttribute('href')).toBe('#features');
   });
 
-  it('shows hostile split keys as text', async () => {
-    const root = await show('use');
-    expect(root.textContent).toContain(HOSTILE);
-    expect(root.querySelector('img')).toBeNull();
-  });
-
-  it('draws a gap, not a zero, for a missing sample or metric', async () => {
-    const root = await show('use');
-    // The online line breaks over the ten missing hours: two subpaths per series.
-    const d = card(root, 'online').querySelector('path.gr-line')!.getAttribute('d')!;
-    expect(d.split('M').length - 1).toBe(2);
-    const sharing = await show('sharing');
-    const votes = open(sharing, 'votes');
-    const rows = tableOf(votes);
-    const missing = fixture().days[10]!.day;
-    expect(rows.find((r) => r[0] === missing)).toEqual([missing, '–']);
-  });
-
-  it('says so before any roll-up', async () => {
-    answer = () => empty();
-    const root = await show('use');
-    expect(root.querySelector('.gr-notice')!.textContent).toMatch(/No days rolled up yet/);
-    expect(card(root, 'online').textContent).toContain('No samples in this range.');
-    expect(card(root, 'devices').querySelector('svg')).toBeNull();
-    expect(card(root, 'types').textContent).toContain('No devices in this range yet.');
-    expect(card(root, 'devices').querySelector<HTMLElement>('.gr-open')!.hidden).toBe(true);
-  });
-
-  it('says when the call fails', async () => {
-    answer = () => {
-      throw new Error('forbidden');
-    };
-    const root = await show('use');
-    expect(root.querySelector('.gr-status')!.textContent).toContain('forbidden');
-  });
-});
-
-describe('Storage', () => {
-  it('shows the figures, the stacked total with its history gap, and the largest accounts', async () => {
-    const root = await show('storage');
-    expect(root.querySelector('.gr-figs')!.textContent).toContain('120.3 MB');
-    const total = card(root, 'storage');
-    expect(total.querySelector('.gr-big')!.textContent).toMatch(/^120\.3 MB/);
-    expect(total.textContent).toContain('History begins with stage 66');
-    // The byte axis steps in whole binary units, as size() shows them (CR8).
-    const ticks = [...total.querySelectorAll('.gr-ylab')].map((t) => t.textContent);
-    expect(ticks.length).toBeGreaterThan(1);
-    for (const t of ticks) expect(t).toMatch(/^(0 B|\d+ (KB|MB|GB))$/);
-    const rows = tableOf(open(root, 'storage'));
-    expect(rows[0]).toEqual(['Day', 'Runs', 'Published', 'Small items', 'Total']);
-    expect(rows[1]!.slice(1)).toEqual(['89.6 MB', '21.3 MB', '9.3 MB', '120.3 MB']);
-    expect(rows.at(-1)!.slice(1)).toEqual(['–', '–', '–', '–']);
-
-    const largest = card(root, 'largest');
-    const links = [...largest.querySelectorAll('a')];
-    expect(links[0]!.textContent).toBe(HOSTILE);
-    expect(links[0]!.getAttribute('href')).toBe('#account/' + encodeURIComponent(HOSTILE));
-    expect(links[1]!.getAttribute('href')).toBe('#account/moria-runner');
-    expect(root.querySelector('img')).toBeNull();
-    // Segments sized by CSSOM, not a style string from the API.
-    const seg = largest.querySelector<HTMLElement>('.gr-seg i')!;
-    expect(seg.style.width).toMatch(/%$/);
-  });
-
-  it('says that the storage history has not started', async () => {
-    answer = () => empty();
-    const root = await show('storage');
-    expect(card(root, 'storage').textContent).toContain('No storage history yet');
-    expect(card(root, 'largest').textContent).toContain('No accounts store anything yet.');
-  });
-});
-
-describe('Sharing', () => {
-  it('shows the figures and splits published runs into link and Hall of Fame', async () => {
-    const root = await show('sharing');
-    expect(root.querySelector('.gr-figs')!.textContent).toContain('In the Hall of Fame23');
-    for (const id of ['published', 'votes', 'comments', 'reports', 'views']) card(root, id);
-    const rows = tableOf(open(root, 'published'));
-    expect(rows[0]).toEqual(['Day', 'Link', 'Hall of Fame', 'Total']);
-    // pubs_new 3, listed_new 1: two by a link, one listed.
-    expect(rows[2]!.slice(1)).toEqual(['2', '1', '3']);
+  it('a replay is named only when somebody watches one; the beats are gone', async () => {
+    await boot();
+    expect(view().textContent).not.toMatch(/replay|beats/i);
+    route('GET', '/api/admin/stats', json({ ...stats(), online: { total: 4, menu: 1, playing: 2, replay: 1 } }));
+    await boot();
+    expect(view().textContent).toContain('1 watching a replay');
+    expect(state.calls.length).toBeGreaterThan(0);
   });
 });

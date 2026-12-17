@@ -1,182 +1,247 @@
 // @vitest-environment happy-dom
-// The admin page's shell (stage 66 C1, ADR 0157, the owner's pick 1b): the
-// side bar's groups and links, the views by the hash (reload, Back and
-// Forward), the header's online count, the Reports view's figures on top,
-// and the minute's reload only while Reports is open.
+// The admin page's frame (stage 105, ADR 0209): the menu, the addresses old
+// and new, the badge and the minute's refresh, what a refresh leaves alone,
+// the colours, the info box and the confirmation's keys, and the checks over
+// every module of the script.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AdminReports } from '../../shared/cloud/api.ts';
-import { ADMIN_CSS, ADMIN_JS, ADMIN_JS_MODULES } from '../../worker/admin/page.ts';
-import { $, HOSTILE, NOW, accounts, boot, gets, go, json, logPage, route, settle, setup, state, teardown, view } from './admin-page-harness.ts';
+import type { AdminReportItem } from '../../shared/cloud/api.ts';
+import { ADMIN_CSP, ADMIN_CSS, ADMIN_HTML, ADMIN_JS, ADMIN_JS_MODULES } from '../../worker/admin/page.ts';
+import { $, HOSTILE, NOW, accounts, boot, buttonIn, dialog, gets, go, json, minute, openRow, route, row, rowOf, settle, setup, state, stats, teardown, textsOf, type, view } from './admin-page-harness.ts';
 
 beforeEach(setup);
 afterEach(teardown);
 
-const navText = (): Array<[string, string]> =>
-  Array.from(document.querySelectorAll('#nav > *')).map((n) => [n.tagName === 'A' ? (n as HTMLAnchorElement).getAttribute('href') ?? '' : 'group', n.textContent?.trim() ?? '']);
-const on = (): string[] => Array.from(document.querySelectorAll('#nav a.on')).map((a) => a.getAttribute('href') ?? '');
+const run = (target: string, over: Partial<AdminReportItem> = {}): AdminReportItem => ({ kind: 'run', target, title: `Run ${target}`, sender: 'x', state: 'active', reasons: { harassment: 2 }, reporters: 2, newest: NOW, ...over });
+const queue = (items: AdminReportItem[]) => json({ items, pubs: { count: 1, bytes: 1, today: 0 } });
+const current = (): string[] => Array.from(document.querySelectorAll('.rail [aria-current]')).map((a) => a.getAttribute('href') ?? '');
+const key = (k: string, at: Element = document.activeElement as Element): void => {
+  at.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+};
 
-describe('the admin page: the shell', () => {
-  it('the side bar: three groups, the links in order, Reports with the open count', async () => {
-    const reports: AdminReports = {
-      items: [
-        { kind: 'run', target: 'Zp6Wd3Fg5uNa', title: HOSTILE, sender: 'x', state: 'active', reasons: { harassment: 2, other: 1 }, reporters: 3, newest: NOW },
-      ],
-      pubs: { count: 1, bytes: 1, today: 0 },
-    };
-    route('GET', '/api/admin/reports', json(reports));
+describe('the admin page: the frame', () => {
+  it('the menu: every place in its order, the phone’s bar with More, the environment; the overview first', async () => {
     await boot();
-    expect(navText()).toEqual([
-      ['group', 'Look after'],
-      ['#reports', 'Reports 3'],
-      ['#accounts', 'Accounts'],
-      ['#log', 'Log'],
-      ['group', 'Numbers'],
-      ['#use', 'Use'],
-      ['#storage', 'Storage'],
-      ['#sharing', 'Sharing'],
-      ['group', 'Site'],
-      ['#flags', 'Flags and limits'],
-    ]);
-    expect($('#nav-count').textContent).toBe('3');
-    expect(on()).toEqual(['#reports']);
-    expect($('#nav a.on').getAttribute('aria-current')).toBe('page');
-    // The header: the environment and online now.
-    expect($('#env').textContent).toBe('staging');
-    expect($('#online-now').textContent).toBe('3 online');
-    expect(document.title).toBe('WebCockpit admin · Reports');
-  });
-
-  it('S7: a hash naming an inherited property (#constructor, #__proto__, #toString) falls back to Reports and the page still loads', async () => {
-    for (const hash of ['#constructor', '#__proto__', '#toString', '#hasOwnProperty', '#valueOf/x']) {
-      state.calls = [];
-      await boot(hash);
-      expect($('#v-reports').hidden, hash).toBe(false);
-      expect(on(), hash).toEqual(['#reports']);
-      expect(gets(), hash).toContain('/api/admin/stats');
-      await go('#__proto__');
-      expect($('#v-reports').hidden, hash).toBe(false);
-      teardown();
-      setup();
-    }
-  });
-
-  it('no open reports: the count is empty', async () => {
+    expect(textsOf('.rail a', document)).toEqual(['Overview', 'Reports', 'Hidden', 'Images', 'Accounts', 'Numbers', 'Features', 'Limits', 'Log']);
+    expect(textsOf('.bar > *', document)).toEqual(['Overview', 'Reports', 'Accounts', 'Features', 'More']);
+    expect(current()).toEqual(['#overview']);
+    expect($('.rail .env').className).toBe('env is-test');
+    expect($('.rail .env').textContent).toBe('staging');
+    route('GET', '/api/admin/stats', json({ ...stats(), environment: 'production' }));
     await boot();
-    expect($('#nav-count').textContent).toBe('');
+    expect($('.rail .env').className).toBe('env');
   });
 
-  it('Reports is the default view: today and the use on top, the queue under them', async () => {
-    await boot();
-    expect($('#v-reports').hidden).toBe(false);
-    expect($('#view').hidden).toBe(true);
-    expect(Array.from(document.querySelectorAll('#online dd, #today dd, #unique dd')).map((d) => d.textContent)).toEqual(['3', '1', '2', '0', '9', '2', '4', '3', '120', '300', '20', '41']);
-    expect($('#today-day').textContent).toBe('2026-11-16');
-    expect(Array.from(document.querySelectorAll('#usage tbody tr')).map((r) => r.firstChild?.textContent)).toEqual(['Worker requests', 'Database rows written', 'Database rows read', 'File storage, in all']);
-    expect(document.querySelector('#usage .over')?.textContent).toBe('85.0 %');
-    expect($('#usage-state').textContent).toBe('the whole account, read 2026-11-16 14:00 UTC.');
-    expect($('#queue').textContent).toBe('No open reports.');
-    // An unknown view falls back to Reports.
-    await go('#nonsense');
-    expect(on()).toEqual(['#reports']);
-  });
-
-  it('every view by its hash; reload keeps it; Back and Forward work; the account view lights Accounts', async () => {
-    route('GET', '/api/admin/accounts', json(accounts([])));
-    route('GET', '/api/admin/limits', { status: 503, body: { error: 'unavailable' } });
+  it('the number on Reports: on every page, gone with nothing open, and no more than the queue holds', async () => {
+    route('GET', '/api/admin/reports', queue([run('a'), run('b'), run('c')]));
     await boot('#log');
-    expect(on()).toEqual(['#log']);
-    expect($('#v-reports').hidden).toBe(true);
-    expect(view().dataset.view).toBe('log');
-    expect(document.title).toBe('WebCockpit admin · Log');
-
-    for (const [hash, name] of [['#accounts', 'accounts'], ['#use', 'use'], ['#storage', 'storage'], ['#sharing', 'sharing'], ['#flags', 'flags']] as const) {
-      await go(hash);
-      expect(view().dataset.view, hash).toBe(name);
-      expect(on(), hash).toEqual([hash]);
-    }
-    await go('#account/' + encodeURIComponent(HOSTILE));
-    expect(view().dataset.view).toBe('account');
-    expect(on()).toEqual(['#accounts']);
-    expect(gets()).toContain('/api/admin/account/%3Cimg%20src%3Dx%20onerror%3Dalert(1)%3E');
-
-    history.back();
-    await settle();
-    expect(view().dataset.view).toBe('flags');
-    history.back();
-    await settle();
-    expect(view().dataset.view).toBe('sharing');
-    history.forward();
-    await settle();
-    expect(view().dataset.view).toBe('flags');
-
-    // A reload (a new boot at the same address) opens the same view.
-    await boot('#flags');
-    expect(view().dataset.view).toBe('flags');
-    expect(on()).toEqual(['#flags']);
-  });
-
-  it('the minute reloads the numbers and the queue only while Reports is open', async () => {
-    route('GET', '/api/admin/accounts', json(accounts([])));
-    await boot('#accounts');
-    // Once at the start, for the header and the side bar's count.
-    expect(gets().filter((p) => p === '/api/admin/reports').length).toBe(1);
-    state.calls = [];
-    vi.advanceTimersByTime(60_000);
-    await settle();
-    expect(gets()).toEqual([]);
+    expect(textsOf('.badge', document)).toEqual(['3 wait for a decision', '3 wait for a decision']);
+    route('GET', '/api/admin/reports', queue(Array.from({ length: 200 }, (_, i) => run(`r${i}`))));
+    await minute();
+    expect($('.badge').textContent).toContain('200+');
     await go('#reports');
-    expect(gets().sort()).toEqual(['/api/admin/cloudflare', '/api/admin/log?chain=0&limit=20', '/api/admin/reports', '/api/admin/stats']);
-    state.calls = [];
-    vi.advanceTimersByTime(60_000);
-    await settle();
-    expect(gets().sort()).toEqual(['/api/admin/cloudflare', '/api/admin/log?chain=0&limit=20', '/api/admin/reports', '/api/admin/stats']);
+    expect($('.note', view()).textContent).toContain('Only 200 are listed');
+    route('GET', '/api/admin/reports', queue([]));
+    await minute();
+    expect($('.badge').hidden).toBe(true);
+    expect(view().textContent).toContain('No open reports.');
   });
 
-  it('stage 105: Cloudflare’s figures not set up, failed or unread say so, and no table of zeros stands there', async () => {
-    const cases: [unknown, number, string][] = [
-      [{ state: 'off', missing: ['CF_ANALYTICS_TOKEN'] }, 200, 'not set up (missing: CF_ANALYTICS_TOKEN).'],
-      [{ state: 'failed', why: 'refused', at: 1 }, 200, 'no figures now. Cloudflare refused the token (wrong, expired or for another account).'],
-      [{}, 500, 'could not be read: HTTP 500.'],
-    ];
-    for (const [body, status, words] of cases) {
-      route('GET', '/api/admin/cloudflare', { status, body });
-      await boot();
-      expect($('#usage-state').textContent).toBe(words);
-      expect($('#usage').hidden).toBe(true);
-      teardown();
-      setup();
+  it('S7: a hash naming an inherited property falls back to the overview and the page still loads', async () => {
+    for (const h of ['#constructor', '#__proto__', '#toString/x', '#hasOwnProperty', '#%E0%A4%A', '#nothing']) {
+      await boot(h);
+      expect($('h1').textContent, h).toBe('Overview');
+      expect(current()).toEqual(['#overview']);
+    }
+    await boot(`#accounts/${encodeURIComponent(HOSTILE)}`);
+    expect(view().textContent).toContain(`No account is named “${HOSTILE}”.`);
+    expect(document.querySelector('img')).toBeNull();
+  });
+
+  it('the old addresses lead to their new places', async () => {
+    route('GET', '/api/admin/account/*', { status: 404, body: { error: 'not_found' } });
+    for (const [old, now, title] of [
+      ['#account/moria-runner', '#accounts/moria-runner', 'Accounts'], ['#use', '#numbers/use', 'Numbers'], ['#use/90d', '#numbers/90d/use', 'Numbers'], ['#use/24h', '#numbers/use', 'Numbers'],
+      ['#storage', '#numbers/storage', 'Numbers'], ['#sharing/7d', '#numbers/7d/sharing', 'Numbers'], ['#flags', '#features', 'Features'], ['#reports', '#reports', 'Reports'], ['#log', '#log', 'Log'],
+    ] as const) {
+      await boot(old);
+      expect([old, location.hash, $('h1').textContent]).toEqual([old, now, title]);
+    }
+    await boot('#use/90d');
+    expect(gets()).toContain('/api/admin/graphs?range=90d');
+  });
+
+  it('every place by its address; a row opens in it, one at a time, and the address follows', async () => {
+    route('GET', '/api/admin/reports', queue([run('aa'), run('bb')]));
+    await boot('#reports/run/bb');
+    expect(rowOf('run/bb').getAttribute('aria-expanded')).toBe('true');
+    await openRow('run/aa');
+    expect(document.querySelectorAll('.body').length).toBe(1);
+    expect(rowOf('run/bb').getAttribute('aria-expanded')).toBe('false');
+    expect(rowOf('run/aa').getAttribute('aria-controls')).toBe($('.body').id);
+    expect(location.hash).toBe('#reports/run/aa');
+    rowOf('run/aa').click();
+    expect(location.hash).toBe('#reports');
+    expect(document.querySelector('.body')).toBeNull();
+    for (const p of ['hidden', 'images', 'accounts', 'numbers', 'features', 'limits', 'log', 'overview']) {
+      await go(`#${p}`);
+      expect(current()).toEqual([`#${p}`]);
+      expect(document.title).toBe(`WebCockpit admin · ${$('h1').textContent}`);
     }
   });
+});
 
-  it('a failing read of the numbers says so in the side bar', async () => {
-    route('GET', '/api/admin/stats', { status: 500, body: {} });
-    await boot();
-    expect($('#status').textContent).toBe('Could not read the numbers: HTTP 500');
+describe('the admin page: the minute', () => {
+  it('reads the reports on every page and the board on the overview; nothing while the page is hidden', async () => {
+    await boot('#accounts');
+    state.calls = [];
+    await minute();
+    expect(gets()).toEqual(['/api/admin/reports']);
+    await go('#overview');
+    state.calls = [];
+    await minute();
+    expect(gets().sort()).toEqual(['/api/admin/cloudflare', '/api/admin/log?chain=0&limit=4', '/api/admin/reports', '/api/admin/stats']);
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    state.calls = [];
+    await minute();
+    expect(gets()).toEqual([]);
+    // Back again: what was missed is read at once.
+    hidden.mockReturnValue(false);
+    document.dispatchEvent(new Event('visibilitychange'));
+    await settle();
+    expect(gets()).toContain('/api/admin/reports');
+    hidden.mockRestore();
   });
 
-  it('Reports keeps today and the use; the 30 days and the splits are only the Use view’s (no folded copy)', async () => {
-    await boot();
-    expect(document.querySelector('#v-reports #usage')).not.toBeNull();
-    expect(document.querySelector('#v-reports #today')).not.toBeNull();
-    for (const sel of ['#days', '#split', 'details']) expect(document.querySelector(`#v-reports ${sel}`), sel).toBeNull();
+  it('a new report leaves the open row, the focus and a typed text alone', async () => {
+    route('GET', '/api/admin/reports', queue([run('aa')]));
+    await boot('#reports');
+    await openRow('run/aa');
+    buttonIn(view(), 'Hide').focus();
+    route('GET', '/api/admin/reports', queue([run('new'), run('aa')]));
+    await minute();
+    expect(textsOf('.row .t')).toEqual(['Log “Run new”', 'Log “Run aa”']);
+    expect(rowOf('run/aa').getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(buttonIn(view(), 'Hide'));
+
+    await go('#limits');
+    const f = () => $<HTMLInputElement>('input[name=items]', view());
+    type(f(), '2,500');
+    f().focus();
+    route('GET', '/api/admin/limits', json({ ...(await (await fetch('/api/admin/limits')).json()), extra: 1 }));
+    $('.again', view()).click();
+    await settle();
+    expect(f().value).toBe('2,500');
+    expect(document.activeElement).toBe(f());
+    expect($('.save', view()).hidden).toBe(false);
   });
 
-  it('the Reports view links to the whole log', async () => {
-    route('GET', '/api/admin/log', json(logPage([])));
+  it('a failed read: its own box says so and can be tried again; what was read stays with a word when a refresh fails', async () => {
+    route('GET', '/api/admin/accounts', { status: 503, body: { error: 'unavailable' } });
     await boot();
-    expect(Array.from(document.querySelectorAll('#v-reports a')).some((a) => a.getAttribute('href') === '#log')).toBe(true);
+    expect(textsOf('.fail > span')).toEqual(['Could not read this: the database did not answer.']);
+    expect(view().textContent).toContain('Nothing waits for you.');
+    route('GET', '/api/admin/accounts', json(accounts([row()])));
+    buttonIn(view(), 'Try again').click();
+    await settle();
+    expect(view().querySelector('.fail')).toBeNull();
+    expect(view().textContent).toContain('moria-runner');
+    route('GET', '/api/admin/stats', { status: 500 });
+    await minute();
+    expect(view().textContent).toContain('Not refreshed: the server answered 500.');
+    expect($('.big').textContent).toBe('3');
+  });
+
+  it('an expired login (a page instead of JSON, or no answer) says what to do', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('<html>log in</html>', { status: 200 })));
+    await boot('#reports');
+    expect($('.fail', view()).textContent).toContain('Your admin login may have expired: reload the page');
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    await boot('#reports');
+    expect($('.fail', view()).textContent).toContain('the server could not be reached');
+  });
+
+  it('says when the page was read, and reads it again on asking', async () => {
+    await boot('#hidden');
+    const d = new Date(NOW);
+    expect($('.again').textContent).toBe(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`);
+    state.calls = [];
+    $('.again').click();
+    await settle();
+    expect(gets().sort()).toEqual(['/api/admin/hidden', '/api/admin/reports']);
+  });
+});
+
+describe('the admin page: colours, info boxes, confirmations', () => {
+  it('the colours: the system’s until pressed, then kept; without storage it still works', async () => {
+    await boot();
+    expect(document.documentElement.dataset.theme).toBeUndefined();
+    $('.rail .theme').click();
+    const first = document.documentElement.dataset.theme;
+    expect(['light', 'dark']).toContain(first);
+    expect(localStorage.getItem('webcockpit-admin-theme')).toBe(first);
+    await boot();
+    expect(document.documentElement.dataset.theme).toBe(first);
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('no storage'); });
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('no storage'); });
+    await boot();
+    $('.rail .theme').click();
+    expect($('h1').textContent).toBe('Overview');
+    get.mockRestore();
+    set.mockRestore();
+  });
+
+  it('an info box: Enter opens it with the focus in it, Escape closes it and gives the focus back', async () => {
+    await boot('#features');
+    const b = $('[data-k="info:share"]');
+    b.focus();
+    b.click();
+    expect(b.getAttribute('aria-expanded')).toBe('true');
+    expect($('.pop h3').textContent).toBe('Share links');
+    expect($('.pop').contains(document.activeElement)).toBe(true);
+    key('Escape');
+    expect(document.querySelector('.pop')).toBeNull();
+    expect(document.activeElement).toBe(b);
+    expect(b.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('a confirmation: the page is inert, Tab stays inside, Escape gives the focus back, Enter confirms', async () => {
+    route('GET', '/api/admin/reports', queue([run('aa')]));
+    await boot('#reports/run/aa');
+    buttonIn(view(), 'Hide').focus();
+    buttonIn(view(), 'Hide').click();
+    expect($('#app').hasAttribute('inert') || ($('#app') as HTMLElement & { inert: boolean }).inert).toBe(true);
+    const order = () => (document.activeElement as HTMLInputElement).name || document.activeElement?.textContent;
+    expect(order()).toBe('note');
+    key('Tab');
+    expect(order()).toBe('Cancel');
+    key('Tab');
+    expect(order()).toBe('Hide');
+    key('Tab');
+    expect(order()).toBe('note');
+    key('Escape');
+    expect(dialog()).toBeNull();
+    expect(document.activeElement).toBe(buttonIn(view(), 'Hide'));
+    buttonIn(view(), 'Hide').click();
+    key('Enter');
+    await settle();
+    expect(state.calls.filter((c) => c.method === 'POST').map((c) => c.body)).toEqual([{ action: 'hide' }]);
   });
 });
 
 describe('the admin page: the modules', () => {
-  it('no module has an HTML sink, eval or a timer from a string', () => {
+  it('no module has an HTML sink, eval, a style attribute or a timer from a string', () => {
     for (const [name, js] of Object.entries(ADMIN_JS_MODULES)) {
-      expect(js, name).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|setTimeout\(['"`]|setInterval\(['"`]/);
-      expect(ADMIN_JS, name).toContain(js);
+      for (const bad of ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'document.write', 'DOMParser', 'createContextualFragment', 'srcdoc', 'eval(', 'new Function', "setAttribute('style'", 'style:', 'cssText', 'javascript:']) expect(js, `${name}: ${bad}`).not.toContain(bad);
+      expect(js, name).not.toMatch(/set(Timeout|Interval)\(\s*['"`]/);
     }
-    expect(ADMIN_JS.match(/^\(function \(\) \{$/gm)?.length).toBe(1);
-    expect(ADMIN_JS.trimEnd().endsWith('})();')).toBe(true);
-    expect(ADMIN_CSS).toContain('@media (max-width: 900px)');
-    expect(ADMIN_CSS).toContain('prefers-color-scheme: dark');
+    expect(Object.keys(ADMIN_JS_MODULES).at(-1)).toBe('frame');
+    expect(() => new Function(ADMIN_JS)).not.toThrow();
+  });
+
+  it('the page has no inline code or style and reaches nothing outside its own origin', () => {
+    expect(ADMIN_HTML).not.toMatch(/ style=| on\w+=|<style|<script(?! src="\/admin\/admin\.js" defer>)/);
+    expect(ADMIN_CSS).not.toMatch(/url\(|@import/);
+    expect(ADMIN_JS.replace('http://www.w3.org/2000/svg', '')).not.toMatch(/https?:\/\//);
+    expect(ADMIN_CSP).toBe("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'");
   });
 });

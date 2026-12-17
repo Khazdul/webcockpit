@@ -282,7 +282,7 @@ describe('the admin page', () => {
     expect((await call('/api/admin/zzz')).status).toBe(404);
   });
 
-  it('the moderation view (stage 64 C3) is in the same three files, behind Access, the CSP unchanged', async () => {
+  it('the moderation (stage 64 C3) is in the same three files, behind Access, the CSP unchanged', async () => {
     const stranger = await sign({ ...goodClaims(), email: 'stranger@example.org' });
     for (const path of ['/admin', '/admin/', '/admin/admin.css', '/admin/admin.js']) {
       expect((await call(path, { token: null })).status, path).toBe(403);
@@ -293,7 +293,7 @@ describe('the admin page', () => {
       "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     );
     const html = await page.text();
-    for (const id of ['queue', 'reports-count', 'pubs', 'acct', 'log', 'mod-status']) expect(html, id).toContain(`id="${id}"`);
+    for (const id of ['app', 'said']) expect(html, id).toContain(`id="${id}"`);
     expect(html).not.toMatch(/\son[a-z]+=/i);
     const js = await (await call('/admin/admin.js')).text();
     for (const s of ['/api/admin/reports', '/api/admin/log', '/api/admin/pub/', '/api/admin/account/', "'X-WC': '1'", "'?admin'"]) expect(js, s).toContain(s);
@@ -302,14 +302,12 @@ describe('the admin page', () => {
 
   it('stage 66: every module of the script is served in admin.js and none has an HTML sink', async () => {
     const js = await (await call('/admin/admin.js')).text();
-    const html = await (await call('/admin')).text();
-    for (const id of ['nav', 'view', 'v-reports', 'env', 'online-now', 'status']) expect(html, id).toContain(`id="${id}"`);
-    expect(Object.keys(ADMIN_JS_MODULES)).toEqual(['shell', 'reports', 'limits', 'accounts', 'log', 'flags', 'graphs', 'boot']);
+    expect(Object.keys(ADMIN_JS_MODULES)).toEqual(['shell', 'widgets', 'charts', 'overview', 'reports', 'images', 'accounts', 'numbers', 'features', 'limits', 'log', 'frame']);
     for (const [name, mod] of Object.entries(ADMIN_JS_MODULES)) {
       expect(js, name).toContain(mod);
       expect(mod, name).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|DOMParser|createContextualFragment/);
     }
-    for (const s of ['/api/admin/accounts?', '/api/admin/account/', '/limits', '/api/admin/limits', '/api/admin/log', "'X-WC': '1'"]) expect(js, s).toContain(s);
+    for (const s of ['/api/admin/accounts?', '/api/admin/account/', '/limits', '/api/admin/limits', '/api/admin/log', '/api/admin/hidden', '/api/admin/cloudflare', "'X-WC': '1'"]) expect(js, s).toContain(s);
   });
 });
 
