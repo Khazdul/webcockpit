@@ -58,6 +58,36 @@
 - The audit's texts for confirmations and flags replace today's; tests that
   hold the old words change with them.
 
+## As built, the page (part G)
+
+- **Modules** (`worker/admin/`): `shell.ts` (helpers, formats, reads, the
+  parts of a page), `widgets.ts` (icons, rows, info box, confirmation),
+  `charts.ts`, one file a place, `frame.ts` (menu, addresses, the minute,
+  the start), `look.ts` (the CSS). `page.ts` joins them. `flags.ts` and
+  `graphs.ts` are gone.
+- **A part** names the paths it shows and draws itself when one of them has
+  a new answer. So a refresh touches only what changed, a failed read takes
+  only its box, and the open row, the focus, the caret, a typed text and
+  the place on the screen stay. Nothing is redrawn under a pressed finger.
+- **Addresses:** `#place/what-is-open`, with the range first in Numbers
+  (`#numbers/90d/devices`). The old ones are rewritten: `#account/x`,
+  `#use`, `#storage`, `#sharing`, `#flags`.
+- **The weeks:** the last 7 whole UTC days against the 7 before. A week
+  with a missing day has no comparison, and the row says why. Storage is
+  compared only when own images are known on both days. An estimated day
+  marks the change with ≈.
+- **Not in m9, added:** when the page was read, which is also the button to
+  read it again; the order of the accounts; a quiet line on the overview
+  when Cloudflare's figures are not set up or not read; on Limits, what
+  only a release changes.
+- **Differs from m9:** the axis tops are round steps, not the highest
+  value.
+- **The theme** is `webcockpit-admin-theme` in `localStorage`, read and
+  written guarded; without it the system's is followed.
+- **Tests:** `tests/unit/admin-page-*.test.ts`, and
+  `tests/e2e/admin-page.spec.ts` with a faked API (`admin-fake.ts`) in
+  Firefox and Chromium, desktop and phone width.
+
 ## As built, the Worker (part F)
 
 - **Views a day:** the view endpoint adds one to the day's row

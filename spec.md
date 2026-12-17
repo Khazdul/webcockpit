@@ -1474,20 +1474,38 @@ ADR 0148, "The admin page".
 - `/admin` is its own small page (`worker/admin/`), served by the
   Worker only after the Access token is verified (issuer, audience,
   the owner's identity). `/api/admin/*` checks the same. It is not in
-  the client bundle and loads nothing from the app.
-- **Stage 59:** online now, today and the last 30 days as a table, the
-  day's Worker requests and D1 writes against the plan's limits.
-- **Stage 64:** the report queue (item, reasons, reporters' count),
-  Hide, Restore, Delete for runs and comments; Suspend, Restore and
-  Delete for accounts. Every action lands in `admin_log`.
-- **Stage 66:** accounts (name, created, last seen, item count, bytes,
-  shared runs, state) with search and sort; limits per account;
-  graphs: online over 24 h and 30 days, daily/weekly/monthly devices,
-  new devices and new accounts, device types, browsers, client
-  versions, storage in total and the largest accounts, shares, votes
-  and comments per day; the audit log.
-- Graphs are drawn by the page itself (SVG), in a plain, readable
-  look; this page is a tool, not part of the TUI.
+  the client bundle and loads nothing from the app. Three files, a CSP of
+  `'self'` without inline code or styles, no library; every text from the
+  API is set as text.
+- Since stage 105 (ADR 0209) the page has one look, light and dark, for
+  desktop and phone alike: a narrow menu with icons (on the phone a bar at
+  the bottom with More), and pages of rows that unfold in place, one at a
+  time. What is open stands in the address; the older addresses lead on.
+- **Overview:** what waits, online now with the last 24 hours, this week
+  against last (whole weeks only, no comparison made up), the features,
+  the latest accounts and log entries. A line above only for what must be
+  known: a free limit at 80 %, counting off, a feature without effect.
+- **Reports, Hidden, Images:** the report queue (item, reasons, reporters'
+  count) with Hide, Show again, Dismiss reports and Delete for logs,
+  comments and notes; everything hidden; the directory of shared looks
+  with its blocks.
+- **Accounts:** search, state, order and pages; one account's use of its
+  limits, place in the community, log and limits; Suspend, Restore, Log
+  out everywhere, Delete.
+- **Numbers:** devices, play time, accounts, device types, browsers,
+  client versions, storage, sharing, each a graph and a table over 7, 30 or
+  90 days or all; online also over 24 hours; Cloudflare's own figures
+  against the free plan.
+- **Features, Limits:** the server's flags by plain names with an info box
+  each (on, off, stored data, needs; `shared/cloud/admin-texts.ts`); the
+  default limits with what a player meets.
+- **Log:** every action on the page, written in the same transaction as
+  the change, as a sentence; whether an entry has been altered.
+- Every action that others notice asks first and says what follows. A read
+  that fails takes only its own box. The reports and the open overview are
+  read again each minute while the page is visible.
+- Graphs are drawn by the page itself (SVG). This page is a tool, not part
+  of the TUI.
 
 ### 7.10 Abuse and limits
 

@@ -51,7 +51,8 @@
     "FLAG_SHARE": true,
     // The community (stage 65, ADR 0155): listing, the Community page,
     // stars, comments and the counters (`gallery`), Random Runes (`runes`).
-    // Off in production until the owner's go-ahead after his test on staging.
+    // The built-in value is off; the owner opened both in production from
+    // /admin (2026-11-30), and that choice is kept in the database.
     "FLAG_GALLERY": false,
     "FLAG_RUNES": false,
     // MUME's lists and player count (ADR 0155, addendum of 2026-11-17): the

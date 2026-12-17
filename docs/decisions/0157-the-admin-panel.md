@@ -223,6 +223,10 @@ Mockups: <https://claude.ai/artifact/9yMSTQ4zgef5q1deSduTFC>.
 
 ## As built (stage 66 C1, the page)
 
+> Superseded in parts: the folded `<details>` and the decimal sizes below
+> by later sections of this ADR (the Use view; CR8, binary units), and the
+> whole page's layout, names and free-plan table by ADR 0209 (stage 105).
+
 - **Modules.** `worker/admin/shell.ts` (helpers, the modal, the router,
   the side bar; its boot part runs last), `reports.ts` (the stage 64/65
   moderation moved without a change in behaviour), `limits.ts` (the

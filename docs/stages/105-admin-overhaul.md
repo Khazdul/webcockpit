@@ -33,10 +33,12 @@ correct, logical and understandable.
       list, views, totals, follow the default, Cloudflare's figures,
       environment (ADR 0209 "As built"). Unit and worker 7053 passed. The
       Cloudflare queries have met only a stub: check them on staging.
-- [ ] G. The page after m9 (worktree `stage105-page`): menu, board, rows,
-      flags with info boxes, confirmations, words, phone.
+- [x] G. The page after m9 (branch `stage105-page`, worktree
+      `../webcockpit-stage105-page`, not merged): menu, board, rows, flags
+      with info boxes, confirmations, words, phone (ADR 0209 "As built, the
+      page"). Pictures: `img/105-*.png`.
 - [ ] H. Checks: unit, worker, the page in both browsers and at phone
-      width, an independent review of texts against the code again.
+      width done (with G); left: the full e2e and an independent review of texts against the code again.
 - [ ] I. The owner's token; staging; the owner's test; release on the owner's word.
 
 ## Mockup directions
@@ -121,7 +123,24 @@ text is fixed at five.
 
 ## Test guide (owner)
 
-After the build.
+On staging, at `/admin`, on the desktop and on the phone:
+
+1. **Overview.** Is anything waiting, who is online, how does it go against
+   last week: can you see it at once? Unfold a row in a box. The name
+   `staging` at the bottom left is red, so that it is not taken for production.
+2. **Features.** Rest the pointer on an i, and tap one on the phone. Do you
+   understand what each does? Turn off Community and Hall of Fame: it asks
+   first, and Random Runes and the others then say that they have no
+   effect. Turn it on again.
+3. **Reports.** Report a test log, hide it, find it under Hidden, show it
+   again.
+4. **Accounts.** Open one, change a limit, go back to the defaults.
+5. **Numbers.** Open a graph and its table. At the bottom stand
+   Cloudflare's own figures: compare them with Cloudflare's page.
+6. **Dark**, at the bottom left (on the phone under More).
+
+Wanted: what is hard to find, what is said in a way you would not say it,
+and whether anything takes too much room.
 
 ## Owner feedback
 
