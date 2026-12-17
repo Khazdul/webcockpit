@@ -775,6 +775,23 @@ export function moveVotes(db: D1, sign: '+' | '-', when: string, binds: unknown[
 export const COUNTED = `c.state = 'active' AND EXISTS (SELECT 1 FROM account w WHERE w.id = c.account AND w.state = 'active')`;
 
 /**
+ * What a visitor sees now, in all: the admin page's one definition of
+ * listed runs, votes, comments and notes (stage 105, A8). The votes and
+ * comments are the sums the runs already keep, which leave out suspended
+ * accounts' and hidden comments; a hidden run's are not shown. One row.
+ */
+export const SEEN_SQL = `SELECT (SELECT COUNT(*) FROM publication p WHERE ${LISTED}) AS listed,
+  (SELECT COALESCE(SUM(vote_count), 0) FROM publication WHERE state = 'active') AS votes,
+  (SELECT COALESCE(SUM(comment_count), 0) FROM publication WHERE state = 'active') AS comments,
+  (SELECT COUNT(*) FROM note n JOIN account a ON a.id = n.account WHERE n.state = 'active' AND a.state = 'active') AS notes`;
+
+/** SEEN_SQL's row. */
+export function seenOf(row: Record<string, unknown> | undefined): { listed: number; votes: number; comments: number; notes: number } {
+  const n = (k: string): number => Number(row?.[k] ?? 0);
+  return { listed: n('listed'), votes: n('votes'), comments: n('comments'), notes: n('notes') };
+}
+
+/**
  * Suspend (`suspended`) or Restore (`active`): the votes and the
  * `comment_count` of the account's visible comments move with the state,
  * only on a change (moderation.ts; review fix S8 for the comments).

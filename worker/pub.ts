@@ -79,7 +79,7 @@ import { flags } from './flags.ts';
 import { lengthOf, storeStream, type Stored } from './runs.ts';
 import { DAY_MS, type D1, type D1Statement, type Deps, type Env, type R2, type R2Body, dayStart, error, json, publicChange, utcDay } from './runtime.ts';
 import type { Authed } from './sessions.ts';
-import { UUID, readBytesCapped, readCapped } from './stats.ts';
+import { UUID, VIEWS_METRIC, readBytesCapped, readCapped } from './stats.ts';
 
 /** What a handler here uses of auth.ts's context. */
 export interface PubCtx {
@@ -829,11 +829,22 @@ async function publicAnswer(request: Request, env: Env, db: D1, id: string, part
     // The count grows only with new (pub, device, day) and (pub, address,
     // day) rows: the check and the inserts in one transaction.
     const live = `EXISTS (SELECT 1 FROM publication WHERE id = ?1 AND state = 'active')`;
+    const fresh = 'NOT EXISTS (SELECT 1 FROM pub_view WHERE pub = ?1 AND day = ?3 AND device IN (?2, ?4))';
     await db.batch([
+      // Stage 105 (A2): the day's count of views, by the same condition as the
+      // log's own and before the rows that end it. A count of its own, as the
+      // rows of `pub_view` are two per view, or one after a change of network,
+      // and go with a deleted account. One row written more per counted view.
+      db
+        .prepare(
+          `INSERT INTO stat_daily (day, metric, key, value) SELECT ?3, '${VIEWS_METRIC}', '', 1 WHERE ${live} AND ${fresh}
+           ON CONFLICT (day, metric, key) DO UPDATE SET value = value + 1`,
+        )
+        .bind(id, b.device, day, byAddress),
       db
         .prepare(
           `UPDATE publication SET views = views + 1 WHERE id = ?1 AND state = 'active'
-           AND NOT EXISTS (SELECT 1 FROM pub_view WHERE pub = ?1 AND day = ?3 AND device IN (?2, ?4))`,
+           AND ${fresh}`,
         )
         .bind(id, b.device, day, byAddress),
       db.prepare(`INSERT OR IGNORE INTO pub_view (pub, device, day) SELECT ?1, ?2, ?3 WHERE ${live}`).bind(id, b.device, day),

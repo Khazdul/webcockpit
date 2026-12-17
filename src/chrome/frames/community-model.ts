@@ -157,7 +157,16 @@ export function noteHint(length: number, max: number, left: number): string {
   return `${length} / ${max} · ${left} left today`;
 }
 
-export const NOTE_LIMIT_TEXT = 'Five notes today, the most a day. The field opens again at midnight (UTC).';
+const SMALL_NUMBERS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+/**
+ * The closed field's words. `perDay` is the site's limit; null when the
+ * server refused before it was reached (an account's own limit, or notes
+ * removed today), and then no number is said.
+ */
+export function noteLimitText(perDay: number | null): string {
+  const said = perDay === null || perDay < 1 ? 'No more notes today.' : `${SMALL_NUMBERS[perDay] ?? perDay} ${perDay === 1 ? 'note' : 'notes'} today, the most a day.`;
+  return `${said} The field opens again at midnight (UTC).`;
+}
 
 /** What a failed note says (the server's code, or ours for the network). */
 export function noteFailText(code: string): string {

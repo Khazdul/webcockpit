@@ -57,3 +57,82 @@
 - The owner makes one token at Cloudflare before the release.
 - The audit's texts for confirmations and flags replace today's; tests that
   hold the old words change with them.
+
+## As built, the page (part G)
+
+- **Modules** (`worker/admin/`): `shell.ts` (helpers, formats, reads, the
+  parts of a page), `widgets.ts` (icons, rows, info box, confirmation),
+  `charts.ts`, one file a place, `frame.ts` (menu, addresses, the minute,
+  the start), `look.ts` (the CSS). `page.ts` joins them. `flags.ts` and
+  `graphs.ts` are gone.
+- **A part** names the paths it shows and draws itself when one of them has
+  a new answer. So a refresh touches only what changed, a failed read takes
+  only its box, and the open row, the focus, the caret, a typed text and
+  the place on the screen stay. Nothing is redrawn under a pressed finger.
+- **Addresses:** `#place/what-is-open`, with the range first in Numbers
+  (`#numbers/90d/devices`). The old ones are rewritten: `#account/x`,
+  `#use`, `#storage`, `#sharing`, `#flags`.
+- **The weeks:** the last 7 whole UTC days against the 7 before. A week
+  with a missing day has no comparison, and the row says why. Storage is
+  compared only when own images are known on both days. An estimated day
+  marks the change with ≈.
+- **Not in m9, added:** when the page was read, which is also the button to
+  read it again; the order of the accounts; a quiet line on the overview
+  when Cloudflare's figures are not set up or not read; on Limits, what
+  only a release changes.
+- **Differs from m9:** the axis tops are round steps, not the highest
+  value.
+- **The theme** is `webcockpit-admin-theme` in `localStorage`, read and
+  written guarded; without it the system's is followed.
+- **Tests:** `tests/unit/admin-page-*.test.ts`, and
+  `tests/e2e/admin-page.spec.ts` with a faked API (`admin-fake.ts`) in
+  Firefox and Chromium, desktop and phone width.
+
+- **What an open page reads** (the review's S3). The rows D1 reads are the
+  whole site's, 5 million a day. Each minute: the reports' queue. Every 5
+  minutes: the rest of the open overview, the 24 h graph too. Nothing while
+  the page is hidden, or after 30 minutes without input until the next one.
+  With 600 devices, 1,500 published logs, 300 accounts and 90 days, eight
+  hours of a visible overview read about 144,000 rows (2.9 %); before, 6.1
+  million. `worker/test/admin-cost.test.ts` holds it under 5 %.
+- **Online now is read every 5 minutes, not every minute:** it is a scan of
+  `presence` (600 rows here), so each minute of eight hours would cost
+  288,000 rows alone, over the 5 %. An index on `last_seen` would cost every
+  beat a second row written.
+
+## As built, the Worker (part F)
+
+- **Views a day:** the view endpoint adds one to the day's row
+  `views_once` in `stat_daily`, in the transaction and by the condition
+  that add one to the log's own count. Counting the rows of `pub_view` could
+  not be exact: two per view, one after a change of network, and none once an
+  account is deleted. The API answers it as `views`; a day from before is
+  half of the stored `views`, named in the day's `estimated`. Migration 0012
+  starts the day of the deploy from its address rows.
+- **Hidden things:** `comment` and `note` got `hidden_at`. The log does not
+  know when reports hid something, so one hidden by reports before the
+  migration has no time (null).
+- **Flags:** the index `admin_log_target` makes a flag's last change cheap
+  (`AdminFlag.changed`). Following the default is logged `flag.default`, and
+  only when there was an override.
+- **Cloudflare's figures** are a read of their own,
+  `GET /api/admin/cloudflare`, so that a slow answer holds nothing up. They
+  need a second secret, `CF_ACCOUNT_ID`. Kept 5 minutes per isolate, one
+  minute when any of them failed. Requests, database and file storage are
+  three queries, so a failure costs only its own figures (`missing` with the
+  reason), and leaves one line in the Worker's log: the dataset and a fixed
+  code, never the token or Cloudflare's text. The first two ask for at most
+  100 rows, as Cloudflare's examples do. No figure is documented for the delay.
+- **The admin reads of the flags** go past the isolate's 30 s cache, so a
+  switch does not jump back when another isolate answers. A read that fails
+  after a switch was written does not answer as if it failed.
+- **The polled answers hold only what is shown:** the 7 and 30 days, the
+  directory's size (now in `look-blocks`) and the totals in `reports` are
+  gone from them. `presence` is scanned once for the stats instead of three
+  times, and `graphs?only=online` gives the online graph alone.
+- **The environment** is the var `ENVIRONMENT`; `local` on a local host.
+- **The texts** are `shared/cloud/admin-texts.ts`. Changed against the
+  mockups' data: Share links do not need Accounts to be watched (a need that
+  covers only a part is `partly`); MUME boxes are in the group Community,
+  where they show, and need it; the notes' number is the limit's, not five.
+- **Gone** from `GET /api/admin/stats`: the 30 days, the splits, the estimate.

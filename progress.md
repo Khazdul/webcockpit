@@ -68,7 +68,7 @@
 | 62 | Sync of settings, script data, Comm history and timers | Done, released 0.12.0 | `docs/stages/62-sync-settings-comm.md` |
 | 63 | Runs in the cloud; then accounts open | Done, released 0.12.0 (accounts, sync, runs on in production) | `docs/stages/63-runs-in-the-cloud.md` |
 | 64 | Share links | Done, released 0.13.0 (`share` on in production) | `docs/stages/64-share-links.md` |
-| 65 | The community | Released 0.14.0 (2026-11-16); `gallery`, `runes` off in production until the owner opens them (part F) | `docs/stages/65-community.md` |
+| 65 | The community | Released 0.14.0 (2026-11-16); `gallery`, `runes` opened in production by the owner from `/admin` (2026-11-30) | `docs/stages/65-community.md` |
 | 66 | The admin panel | Done, released 0.15.0 | `docs/stages/66-admin-panel.md` |
 | 68 | The owner's four points (sun, Comm, tablet keyboard, link previews) | Done; released 0.16.0, the owner's feedback in 0.16.1 (2026-11-17) | `docs/stages/68-owner-fixes.md` |
 | 70 | Presentation film 2 | Done (round 3 approved 2026-11-19; 4K master for YouTube) | `docs/stages/70-presentation-film-2.md` |
@@ -108,7 +108,7 @@
 | 102 | The release review (everything unreleased since v0.31.6: the code, the whole, the public claims, the measuring method; the release measured against main; the report measured again on the final product) | Done (2026-12-10), waiting for the owner: six reviews; one boot bug for Safari before 16.4 and seven smaller things fixed and merged; the weather's page path Gecko-only (M68); version 0.32.0; M69 (334 runs on the final build) and the report and About rebuilt from it alone; the owner's iPad test good; **0.32.0 released** by tag. `docs/stages/102-release-review.md` |
 | 103 | MMapper's own client measured (the owner's question from a player; a bar on the latency page's charts, nothing on About) | Done (2026-12-11), **released in 0.32.1**: bench mode `mmclient`, M70 (32 runs, tt++ within 0.2 ms of M69), the bar second on both charts, the page's "MMapper hidden" corrected. `docs/stages/103-mmapper-client-measured.md` |
 | 104 | The character's sex from GMCP (MUME's new Char.StatusVars `sex`; the login probe removed) | Done (2026-12-12), tested by the owner (1–4 verified on the dev server); merged, not released (more sessions first) | `docs/stages/104-sex-from-gmcp.md` |
-| 105 | The admin page overhauled (nicer, clearer, every flag explained; an independent audit; five mockups) | **Building** (ADR 0209) | `docs/stages/105-admin-overhaul.md` |
+| 105 | The admin page overhauled (nicer, clearer, every flag explained; an independent audit; five mockups) | **Building**: Worker and page built and reviewed, not merged; full e2e and staging left (ADR 0209) | `docs/stages/105-admin-overhaul.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7414,4 +7414,7 @@ Newest first.
 - **Decided:** the free-plan table gets Cloudflare's own figures (a read-only token, asked for at the build) with a warning at 80 %; Beats goes; Replay only when not zero; no 24 h range on daily graphs.
 - **The pick (2026-12-17):** 6, with 8's narrow icon menu and its board as the overview (ADR 0209).
 - **Done since:** the final drawing `m9.html` (same link); the Worker part on branch `stage105-worker` (18e288cb..3cc93590, worktree `../webcockpit-stage105-worker`), not merged: typecheck clean, unit and worker 7053 passed.
-- **Next:** the owner's yes to m9; then the page (task G) from that branch, checks, the owner's Cloudflare token (secrets `CF_ANALYTICS_TOKEN`, `CF_ACCOUNT_ID`), staging. Nothing pushed, nothing released.
+- **The page built (2026-12-17, task G):** branch `stage105-page` (worktree `../webcockpit-stage105-page`, from `stage105-worker` with `main` merged), not merged, not deployed. Typecheck clean; unit 6545, worker 506; `admin-page.spec` 20 of 20 (Firefox, Chromium, desktop and 360 px). The full e2e was not run.
+- **Documents:** spec §7.9 rewritten; the notes that `gallery` and `runes` are off in production corrected; ADR 0157 points to 0209.
+- **The review (2026-12-17):** 0 must-fix, 5 should-fix, 10 minor; all fixed but M9 (accepted), see the stage file. A visible overview reads about 144,000 database rows in eight hours, before 6.1 million. Typecheck clean; unit and worker 7061 passed; `admin-page.spec` 24 of 24, now with the images' and accounts' actions pressed.
+- **Next:** the full e2e, merge, staging with the real Cloudflare token (its queries have met only a stub), the owner's test. Nothing pushed, nothing released.

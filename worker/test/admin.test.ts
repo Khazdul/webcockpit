@@ -3,7 +3,7 @@
 // key, served by a stub of https://<team>/cdn-cgi/access/certs.
 import { exports } from 'cloudflare:workers';
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { AdminFlag, AdminLogEntry, AdminReports, AdminStats, PubMeta } from '../../shared/cloud/api.ts';
+import type { AdminFlag, AdminLogEntry, AdminGraphs, AdminReports, AdminStats, PubMeta } from '../../shared/cloud/api.ts';
 import { CERTS_MAX_STALE_MS, CERTS_REFETCH_MS, CERTS_TTL_MS, forgetAccessKeys } from '../access.ts';
 import { ADMIN_JS_MODULES } from '../admin/page.ts';
 import { handle } from '../router.ts';
@@ -223,7 +223,7 @@ describe('the admin page', () => {
     expect((await call('/admin', { init: { method: 'POST' } })).status).toBe(405);
   });
 
-  it('GET /api/admin/stats has online now, today, the days, the uniques, the estimate and the flags', async () => {
+  it('GET /api/admin/stats has online now, today and the flags, and nothing the page does not show', async () => {
     const day = 86_400_000;
     const a = device();
     const b = device();
@@ -238,24 +238,19 @@ describe('the admin page', () => {
     expect(s.now).toBe(NOW);
     expect(s.online).toEqual({ total: 2, menu: 1, playing: 1, replay: 0 });
     expect(s.today).toEqual({ day: '2026-11-14', devices: 2, newDevices: 1, peakOnline: 2, peakPlaying: 1, playMinutes: 5, beats: 2 });
-    expect(s.days).toEqual([{ day: '2026-11-13', devices: 1, newDevices: 1, peakOnline: 0, peakPlaying: 0, playMinutes: 5, beats: 1 }]);
-    expect(s.weekly).toBe(2);
-    expect(s.monthly).toBe(2);
-    expect(s.split).toEqual({ day: '2026-11-13', type: { desktop: 1 }, browser: { firefox: 1 }, version: { '0.9.3': 1 } });
-    expect(s.usage.limits).toEqual({ requests: 100_000, rowsWritten: 100_000, rowsRead: 5_000_000 });
-    expect(s.usage.requests).toBeGreaterThan(0);
-    expect(s.usage.rowsWritten).toBeGreaterThan(0);
+    // Stage 105: no estimate, no 30 days, no splits (A5, A41); an open page polls it.
+    expect(Object.keys(s).sort()).toEqual(['environment', 'flags', 'now', 'online', 'today']);
     expect(s.flags).toEqual({
-      stats: { value: true, default: true, override: null },
-      accounts: { value: true, default: true, override: null },
-      sync: { value: true, default: true, override: null },
-      runs: { value: false, default: false, override: null },
-      share: { value: false, default: false, override: null },
-      gallery: { value: false, default: false, override: null },
-      runes: { value: false, default: false, override: null },
-      mume: { value: true, default: true, override: null },
-      discord: { value: false, default: false, override: null },
-      looks: { value: true, default: true, override: null },
+      stats: { value: true, default: true, override: null, changed: null },
+      accounts: { value: true, default: true, override: null, changed: null },
+      sync: { value: true, default: true, override: null, changed: null },
+      runs: { value: false, default: false, override: null, changed: null },
+      share: { value: false, default: false, override: null, changed: null },
+      gallery: { value: false, default: false, override: null, changed: null },
+      runes: { value: false, default: false, override: null, changed: null },
+      mume: { value: true, default: true, override: null, changed: null },
+      discord: { value: false, default: false, override: null, changed: null },
+      looks: { value: true, default: true, override: null, changed: null },
     });
   });
 
@@ -272,7 +267,7 @@ describe('the admin page', () => {
 
     const res = await put({ value: false });
     expect(res.status).toBe(200);
-    expect((await res.json()) as AdminFlag).toEqual({ value: false, default: true, override: false });
+    expect((await res.json()) as AdminFlag).toEqual({ value: false, default: true, override: false, changed: NOW });
     const config = await handle(new Request(`${ORIGIN}/api/config`), adminEnv(), at(NOW));
     expect(await config.json()).toMatchObject({ flags: { stats: false, accounts: true } });
     expect(await db.prepare('SELECT name, value FROM flag').all().then((r) => r.results)).toEqual([{ name: 'stats', value: 0 }]);
@@ -285,7 +280,7 @@ describe('the admin page', () => {
     expect((await call('/api/admin/zzz')).status).toBe(404);
   });
 
-  it('the moderation view (stage 64 C3) is in the same three files, behind Access, the CSP unchanged', async () => {
+  it('the moderation (stage 64 C3) is in the same three files, behind Access, the CSP unchanged', async () => {
     const stranger = await sign({ ...goodClaims(), email: 'stranger@example.org' });
     for (const path of ['/admin', '/admin/', '/admin/admin.css', '/admin/admin.js']) {
       expect((await call(path, { token: null })).status, path).toBe(403);
@@ -296,7 +291,7 @@ describe('the admin page', () => {
       "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
     );
     const html = await page.text();
-    for (const id of ['queue', 'reports-count', 'pubs', 'acct', 'log', 'mod-status']) expect(html, id).toContain(`id="${id}"`);
+    for (const id of ['app', 'said']) expect(html, id).toContain(`id="${id}"`);
     expect(html).not.toMatch(/\son[a-z]+=/i);
     const js = await (await call('/admin/admin.js')).text();
     for (const s of ['/api/admin/reports', '/api/admin/log', '/api/admin/pub/', '/api/admin/account/', "'X-WC': '1'", "'?admin'"]) expect(js, s).toContain(s);
@@ -305,14 +300,12 @@ describe('the admin page', () => {
 
   it('stage 66: every module of the script is served in admin.js and none has an HTML sink', async () => {
     const js = await (await call('/admin/admin.js')).text();
-    const html = await (await call('/admin')).text();
-    for (const id of ['nav', 'view', 'v-reports', 'env', 'online-now', 'status']) expect(html, id).toContain(`id="${id}"`);
-    expect(Object.keys(ADMIN_JS_MODULES)).toEqual(['shell', 'reports', 'limits', 'accounts', 'log', 'flags', 'graphs', 'boot']);
+    expect(Object.keys(ADMIN_JS_MODULES)).toEqual(['shell', 'widgets', 'charts', 'overview', 'reports', 'images', 'accounts', 'numbers', 'features', 'limits', 'log', 'frame']);
     for (const [name, mod] of Object.entries(ADMIN_JS_MODULES)) {
       expect(js, name).toContain(mod);
       expect(mod, name).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(|new Function|DOMParser|createContextualFragment/);
     }
-    for (const s of ['/api/admin/accounts?', '/api/admin/account/', '/limits', '/api/admin/limits', '/api/admin/log', "'X-WC': '1'"]) expect(js, s).toContain(s);
+    for (const s of ['/api/admin/accounts?', '/api/admin/account/', '/limits', '/api/admin/limits', '/api/admin/log', '/api/admin/hidden', '/api/admin/cloudflare', "'X-WC': '1'"]) expect(js, s).toContain(s);
   });
 });
 
@@ -364,7 +357,7 @@ describe('moderation (stage 64, ADR 0154)', () => {
     expect(await count('admin_log')).toBe(0);
   });
 
-  it('GET /api/admin/reports: open reports by item with reasons, reporters, the newest text; the totals of published runs', async () => {
+  it('GET /api/admin/reports: open reports by item with reasons, reporters, the newest text, and nothing else', async () => {
     const { id } = await reported(3);
     const alice2 = await signUp('carol');
     await publish(alice2, payload(1000));
@@ -383,12 +376,10 @@ describe('moderation (stage 64, ADR 0154)', () => {
           text: 'the newest',
         },
       ],
-      pubs: { count: 2, bytes: 1321, today: 2 },
-      community: { listed: 0, comments: 0, notes: 0, votes: 0 },
     } satisfies AdminReports);
   });
 
-  it('GET /api/admin/reports (stage 65 C4): the community totals from the kept counts, without removed runs or notes', async () => {
+  it('the sharing of the graphs (stage 65 C4): the community totals from the kept counts, without removed runs or notes', async () => {
     const { id } = await reported(0);
     const alice = await signUp('dora');
     const other = await publish(alice, payload(500));
@@ -396,15 +387,16 @@ describe('moderation (stage 64, ADR 0154)', () => {
     await db.prepare('UPDATE publication SET listed = 1, comment_count = 3, vote_count = 4 WHERE id = ?1').bind(id).run();
     await db.prepare("UPDATE publication SET state = 'hidden', listed = 1, comment_count = 2, vote_count = 1 WHERE id = ?1").bind(other).run();
     await db.prepare("UPDATE publication SET state = 'removed', listed = 1, comment_count = 9, vote_count = 9 WHERE id = ?1").bind(gone).run();
+    const writer = (await db.prepare("SELECT id FROM account WHERE name_key = 'dora'").first<{ id: string }>())?.id;
     const ins = (nid: string, state: string) =>
-      db.prepare('INSERT INTO note (id, account, text, created, state) VALUES (?1, ?2, ?3, ?4, ?5)').bind(nid, 'acct', 'x', NOW, state).run();
+      db.prepare('INSERT INTO note (id, account, text, created, state) VALUES (?1, ?2, ?3, ?4, ?5)').bind(nid, writer, 'x', NOW, state).run();
     await ins('n1aaaaaaaaaa', 'active');
     await ins('n2aaaaaaaaaa', 'active');
     await ins('n3aaaaaaaaaa', 'hidden');
     await ins('n4aaaaaaaaaa', 'removed');
-    const answer = await read<AdminReports>('/api/admin/reports');
-    // Listed: active only; comments and votes: active and hidden runs.
-    expect(answer.community).toEqual({ listed: 1, comments: 5, notes: 2, votes: 5 });
+    const answer = await read<AdminGraphs>('/api/admin/graphs');
+    // Stage 105 (A8): what a visitor sees, so nothing of the hidden run.
+    expect(answer.sharing).toMatchObject({ listed: 1, comments: 3, notes: 2, votes: 4 });
   });
 
   it('hide, restore and delete a run: each marks its reports handled and writes the log (who is a hash)', async () => {

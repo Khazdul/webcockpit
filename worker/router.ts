@@ -11,10 +11,14 @@
 //   POST /api/beat            a usage beat (ADR 0147); 204
 //   GET  /api/stats/public    { online, playing } (public, max-age 60)
 //   GET  /api/admin/stats     the admin page's numbers (Access)
+//   GET  /api/admin/cloudflare
+//                             Cloudflare's own figures for the day (worker/cloudflare.ts)
 //   PUT  /api/admin/flags/<n> { value } (Access, X-WC: 1, same Origin; logged)
+//   DELETE /api/admin/flags/<n>
+//                             the flag follows its default again (the same)
 //   GET  /admin               the admin page (Access); /admin/admin.css,
 //                             /admin/admin.js
-//   /api/admin/reports, /pub/<id>[/payload], /account/<name>, /comment/<id>,
+//   /api/admin/reports, /hidden, /pub/<id>[/payload], /account/<name>, /comment/<id>,
 //   /note/<id>                moderation (worker/moderation.ts; Access, and
 //                             X-WC: 1 and the same Origin on writes)
 //   /api/admin/accounts, /account/<name>[/limits], /limits, /graphs, /log
@@ -52,16 +56,17 @@
 // here; on staging (`NOINDEX`) every answer of the Worker gets
 // `X-Robots-Tag: noindex`.
 
-import { type AdminFlag, type Config, type Health, PUB_ID_PATTERN, type PublicStats } from '../shared/cloud/api.ts';
+import { type AdminEnvironment, type AdminFlag, type AdminCloudflare, type AdminStats, type Config, type FlagName, type Health, PUB_ID_PATTERN, type PublicStats } from '../shared/cloud/api.ts';
 import { defaultLimits } from './accounts.ts';
 import { verifyAccess } from './access.ts';
 import { ADMIN_CSP, ADMIN_CSS, ADMIN_HTML, ADMIN_JS } from './admin/page.ts';
 import { accountApi, isAccountPath, sameSite } from './auth.ts';
-import { adminFlags, flagStatement, flags, forgetFlags, isFlagName } from './flags.ts';
+import { cloudflareFigures } from './cloudflare.ts';
+import { adminFlags, flagStatement, flags, flagDefault, forgetFlags, isFlagName, unflagStatement } from './flags.ts';
 import { sealedBatch } from './auditlog.ts';
 import { loadLimitDefaults } from './limits.ts';
 import { panelRoute } from './panel.ts';
-import { DEFAULT_DEPS, type Deps, type Env, error, json, truthy } from './runtime.ts';
+import { type D1, DEFAULT_DEPS, type Deps, type Env, error, json, truthy } from './runtime.ts';
 import { isModerationPath, moderationRoute, whoOf } from './moderation.ts';
 import { afterWrite, communityPublic, isCommunityPublicPath, listedTimes } from './community.ts';
 import { isPreviewPath, previewImage, watchHtml } from './og.ts';
@@ -201,16 +206,53 @@ function adminFile(_request: Request, _env: Env, url: URL): Response {
   return f ? new Response(f.body, { headers: { ...ADMIN_HEADERS, 'Content-Type': f.type } }) : error('not_found', 404);
 }
 
-async function adminStatsRoute(_request: Request, env: Env, _url: URL, deps: Deps): Promise<Response> {
+async function adminStatsRoute(_request: Request, env: Env, url: URL, deps: Deps): Promise<Response> {
   if (!env.DB) return error('unavailable', 503);
-  return json(await adminStats(env, env.DB, deps.now()));
+  return json({ environment: environmentOf(env, url), ...(await adminStats(env, env.DB, deps.now())) } satisfies AdminStats);
 }
 
-async function adminFlagRoute(request: Request, env: Env, url: URL, deps: Deps, who: string): Promise<Response> {
+/**
+ * Which Worker answers (stage 105, A17): the page cannot tell from its host,
+ * as each Worker has a workers.dev address too. `wrangler dev` runs with
+ * production's vars, so a local host name goes before the var.
+ */
+export function environmentOf(env: Pick<Env, 'ENVIRONMENT'>, url: URL): AdminEnvironment {
+  const h = url.hostname;
+  if (h === 'localhost' || h.endsWith('.localhost') || /^127\./.test(h) || h === '[::1]') return 'local';
+  return env.ENVIRONMENT === 'production' || env.ENVIRONMENT === 'staging' ? env.ENVIRONMENT : 'local';
+}
+
+async function adminCloudflareRoute(_request: Request, env: Env, _url: URL, deps: Deps): Promise<Response> {
+  return json((await cloudflareFigures(env, deps)) satisfies AdminCloudflare);
+}
+
+/** The flag a write names and the database, or the answer: the guards of every write on a flag. */
+function flagTarget(request: Request, env: Env, url: URL): { name: FlagName; db: D1 } | Response {
   const name = url.pathname.slice('/api/admin/flags/'.length);
   if (!isFlagName(name)) return error('not_found', 404);
   if (!sameSite(request, url)) return error('forbidden', 403);
-  if (!env.DB) return error('unavailable', 503);
+  return env.DB ? { name, db: env.DB } : error('unavailable', 503);
+}
+
+/**
+ * The flag after a write, from fresh rows. The write is done: a read that
+ * fails now must not make it look undone, so `set` (null: the override is
+ * gone) is answered instead.
+ */
+async function flagAnswer(env: Env, db: D1, name: FlagName, set: boolean | null, now: number): Promise<Response> {
+  forgetFlags(db);
+  try {
+    return json((await adminFlags(env, db, now))[name] satisfies AdminFlag);
+  } catch {
+    const def = flagDefault(env, name);
+    return json({ value: set ?? def, default: def, override: set, changed: now } satisfies AdminFlag);
+  }
+}
+
+async function adminFlagPut(request: Request, env: Env, url: URL, deps: Deps, who: string): Promise<Response> {
+  const target = flagTarget(request, env, url);
+  if (target instanceof Response) return target;
+  const { name, db } = target;
   const text = await readCapped(request, 256);
   let body: unknown;
   try {
@@ -223,15 +265,32 @@ async function adminFlagRoute(request: Request, env: Env, url: URL, deps: Deps, 
   if (keys.length !== 1 || typeof value !== 'boolean') return error('bad_request', 400);
   // Stage 66: the switch is logged in the same transaction (ADR 0157). A
   // failing database, or the chain's retries run out, is 503 as for the
-  // other admin writes (review fix S11); nothing was applied.
-  const db = env.DB;
+  // other admin writes (review fix S11).
+  const now = deps.now();
   try {
-    await sealedBatch(env, db, { ts: deps.now(), who, action: value ? 'flag.on' : 'flag.off', target: name, note: '' }, (entry) => [flagStatement(db, name, value), entry]);
+    await sealedBatch(env, db, { ts: now, who, action: value ? 'flag.on' : 'flag.off', target: name, note: '' }, (entry) => [flagStatement(db, name, value), entry]);
   } catch {
     return error('unavailable', 503);
   }
-  forgetFlags(db);
-  return json((await adminFlags(env, deps.now()))[name] satisfies AdminFlag);
+  return flagAnswer(env, db, name, value, now);
+}
+
+/** Stage 105 (A12): the override goes and the default holds again. The entry is written only when there was one. */
+async function adminFlagDelete(request: Request, env: Env, url: URL, deps: Deps, who: string): Promise<Response> {
+  const target = flagTarget(request, env, url);
+  if (target instanceof Response) return target;
+  const { name, db } = target;
+  const now = deps.now();
+  try {
+    // (The entry first: its guard looks for the row the next statement removes.)
+    await sealedBatch(env, db, { ts: now, who, action: 'flag.default', target: name, note: '' }, (entry) => [entry, unflagStatement(db, name)], {
+      where: 'EXISTS (SELECT 1 FROM flag WHERE name = ?8)',
+      binds: [name],
+    });
+  } catch {
+    return error('unavailable', 503);
+  }
+  return flagAnswer(env, db, name, null, now);
 }
 
 /** The admin's routes: path (or prefix ending in '/') → method → handler. */
@@ -241,7 +300,8 @@ const ADMIN_ROUTES: Record<string, Record<string, Handler>> = {
   '/admin/admin.css': { GET: adminFile },
   '/admin/admin.js': { GET: adminFile },
   '/api/admin/stats': { GET: adminStatsRoute },
-  '/api/admin/flags/': { PUT: adminFlagRoute },
+  '/api/admin/cloudflare': { GET: adminCloudflareRoute },
+  '/api/admin/flags/': { PUT: adminFlagPut, DELETE: adminFlagDelete },
 };
 
 function isAdmin(path: string): boolean {

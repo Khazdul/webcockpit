@@ -1,423 +1,171 @@
-// The admin page's Reports view (stage 64 C3, stage 65 C4; moved here in
-// stage 66 with its behaviour unchanged): the report queue on the left; the
-// community's and the published runs' totals, an account action by name and
-// the newest admin log entries on the right. Stage 66 puts today's figures
-// and the use estimate (stage 59) over the queue; the 30 days and the device
-// splits are the Use view's graphs (graphs.ts). The view's element is kept
-// in the page (`.kept`) so the minute's reload can update the side bar's
-// count from any view.
+// The admin page's Reports and Hidden (stage 64 C3, stage 65 C4; a page of
+// rows since stage 105, ADR 0209). Reports holds what waits for a decision;
+// Hidden (A1) everything that is hidden, so that nothing hidden is lost.
+// The confirmations' words are the audit's (A1, A6, A11, A13).
+import { REPORTS_TO_HIDE } from '../../shared/cloud/api.ts';
 
-export const REPORTS_HTML = `<div id="v-reports" class="kept" hidden>
-  <section class="overview" aria-label="Today">
-    <dl class="figures" id="online"></dl>
-    <dl class="figures" id="today"></dl>
-    <dl class="figures" id="unique"></dl>
-    <p class="muted small">Today (UTC) <span id="today-day"></span> so far. Use against the free plan <span class="badge">estimate</span>, counted by the Worker itself; the exact numbers are in the <a href="https://dash.cloudflare.com/?to=/:account/workers-and-pages" rel="noopener noreferrer" target="_blank">Cloudflare dashboard</a>.</p>
-    <table id="usage" class="usage"><thead><tr><th>What</th><th>Estimate</th><th>Limit a day</th><th>Share</th></tr></thead><tbody></tbody></table>
-  </section>
-  <div class="two">
-    <section class="col1" id="reports">
-      <h2>Reports <span class="muted" id="reports-count"></span></h2>
-      <div id="queue"><p class="muted">Loading…</p></div>
-    </section>
-    <div class="col2">
-      <section id="community-sec" hidden>
-        <h2>Community</h2>
-        <dl class="figures" id="community"></dl>
-      </section>
-      <section>
-        <h2>Published runs</h2>
-        <dl class="figures" id="pubs"></dl>
-        <p class="muted" id="pubs-r2"></p>
-      </section>
-      <section>
-        <h2>An account</h2>
-        <form id="acct" class="acct" autocomplete="off">
-          <label>Name <input id="acct-name" type="text" maxlength="40" spellcheck="false"></label>
-          <select id="acct-action" aria-label="Action">
-            <option value="suspend">Suspend</option>
-            <option value="restore">Restore</option>
-            <option value="delete">Delete</option>
-          </select>
-          <button type="submit">Go on…</button>
-        </form>
-        <p class="muted small">Suspend, restore or delete an account by its name, with or without reports. Each asks first. The Accounts view has every account.</p>
-      </section>
-      <section>
-        <h2>Admin log <span class="muted" id="log-count"></span></h2>
-        <p class="note" id="log-status"></p>
-        <table class="log" id="log"><thead><tr><th>When (UTC)</th><th>Action</th><th>Target</th><th>Note</th></tr></thead><tbody></tbody></table>
-        <p><a href="#log">The whole log</a></p>
-      </section>
-    </div>
-  </div>
-</div>`;
+/** The most items the queue holds (`QUEUE_MAX` in worker/moderation.ts; a test compares). */
+export const QUEUE_SHOWN = 200;
 
-export const REPORTS_CSS = `.overview { display: flex; flex-wrap: wrap; gap: 6px 36px; align-items: flex-start; padding: 0 0 10px; border-bottom: 1px solid var(--line); }
-.overview .figures { gap: 4px 20px; }
-.overview .figures div { min-width: 5.5em; }
-.overview .figures dd { font-size: 1.2rem; }
-.overview p { flex: 1 1 100%; margin: 0; }
-.overview .usage { width: auto; min-width: 28em; font-size: .88rem; }
-.two { display: grid; grid-template-columns: minmax(0, 1fr) 470px; gap: 0 32px; align-items: start; }
-.col2 .figures { gap: 8px 22px; }
-.col2 .figures div { min-width: 5.5em; }
-@media (max-width: 1200px) { .two { grid-template-columns: minmax(0, 1fr); } .overview .usage { min-width: 0; width: 100%; } }
-.rq { border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; margin: 0 0 10px; background: color-mix(in srgb, var(--bg) 92%, var(--fg) 8%); overflow-wrap: anywhere; }
-.rq.is-hidden { border-left: 4px solid var(--warn); }
-.rq-head { display: flex; align-items: baseline; gap: 12px; }
-.rq-head h3 { margin: 0; font-size: 1.02rem; }
-.rq-state { font-size: .8rem; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; white-space: nowrap; }
-.rq.is-hidden .rq-state { color: var(--warn); border-color: var(--warn); }
-.rq p { margin: 4px 0 0; }
-.rq code, .modal code { font-size: .9em; }
-.rq-reasons { display: flex; flex-wrap: wrap; gap: 6px; }
-.rq-r { font-size: .88rem; border-radius: 4px; padding: 1px 7px; background: color-mix(in srgb, var(--warn) 14%, transparent); }
-.rq-r b { margin-left: 3px; }
-.rq-from { font-size: .88rem; }
-.rq-text { font-style: italic; white-space: pre-wrap; }
-.rq-kind { flex: none; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; border-radius: 3px; padding: 1px 6px; background: color-mix(in srgb, var(--fg) 12%, transparent); }
-.rq-kind.is-c { background: color-mix(in srgb, #2f6fb3 25%, transparent); }
-.rq-kind.is-n { background: color-mix(in srgb, #8a5bb3 25%, transparent); }
-.rq-quote { margin: 6px 0 2px; padding: 6px 10px; border-left: 3px solid var(--line); background: color-mix(in srgb, var(--fg) 5%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; }
-.rq-acts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px !important; }
-.rq-acts .sep { width: 12px; }
-.log td, .log th { font-size: .8rem; padding: 3px 5px; text-align: left; overflow-wrap: break-word; }
-.acct { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-`;
-
-export const REPORTS_JS = `
-  // --- Reports: today's figures (stage 59) and the queue (stage 64, 65) ---
-
-  function figures(id, pairs) {
-    var dl = document.getElementById(id);
-    dl.replaceChildren();
-    pairs.forEach(function (p) {
-      var d = el('div');
-      d.append(el('dt', p[0]), el('dd', typeof p[1] === 'number' ? fmt(p[1]) : p[1]));
-      dl.append(d);
-    });
-  }
-  function rows(id, list) {
-    var body = document.querySelector('#' + id + ' tbody');
-    body.replaceChildren();
-    list.forEach(function (cells) {
-      var tr = el('tr');
-      cells.forEach(function (c) { tr.append(c instanceof Node ? wrap(c) : el('td', c)); });
-      body.append(tr);
-    });
-  }
-  function wrap(node) { var td = el('td'); td.append(node); return td; }
-
-  function render(s) {
-    document.getElementById('online-now').textContent = fmt(s.online.total) + ' online';
-    figures('online', [['Online now', s.online.total], ['Start page', s.online.menu], ['Playing', s.online.playing], ['Replay', s.online.replay]]);
-    document.getElementById('today-day').textContent = s.today.day;
-    figures('today', [['Devices today', s.today.devices], ['New devices', s.today.newDevices], ['Peak online', s.today.peakOnline], ['Peak playing', s.today.peakPlaying], ['Play minutes', s.today.playMinutes], ['Beats', s.today.beats]]);
-    figures('unique', [['Devices, 7 days', s.weekly], ['Devices, 30 days', s.monthly]]);
-
-    var u = s.usage;
-    function share(v, limit) {
-      var pct = limit ? (100 * v) / limit : 0;
-      return el('span', pct.toFixed(1) + ' %', pct >= 80 ? 'over' : '');
-    }
-    rows('usage', [
-      ['Worker requests', fmt(u.requests), fmt(u.limits.requests), share(u.requests, u.limits.requests)],
-      ['D1 rows written', fmt(u.rowsWritten), fmt(u.limits.rowsWritten), share(u.rowsWritten, u.limits.rowsWritten)],
-      ['D1 rows read', fmt(u.rowsRead), fmt(u.limits.rowsRead), share(u.rowsRead, u.limits.rowsRead)],
-    ]);
-  }
-
-  function load() {
-    return getJson('/api/admin/stats').then(function (s) {
-      render(s);
-      statusEl.textContent = 'Read ' + new Date(s.now).toISOString().replace('T', ' ').slice(0, 19) + ' UTC.';
-    }).catch(function (e) {
-      statusEl.textContent = 'Could not read the numbers: ' + e.message;
-    });
-  }
-
+export const REPORTS_JS = String.raw`
+  // --- Reports ---
+  var REPORTS_PATH = '/api/admin/reports';
+  var HIDDEN_PATH = '/api/admin/hidden';
+  var QUEUE_SHOWN = ${QUEUE_SHOWN};
+  var TO_HIDE = ${REPORTS_TO_HIDE};
   var REASONS = [
     ['harassment', 'Harassment'],
     ['real_life', 'Real-life information about someone'],
     ['rules', 'Breaks MUME’s rules'],
     ['other', 'Other'],
   ];
-  /** R2's free storage, bytes. */
-  var R2_FREE = 10e9;
-  /** The card's newest entries: read without the chain's check, which the Log view does (review fix S4). */
-  var LOG_SHOWN = 20;
-  var logStatus = document.getElementById('log-status');
-  var logEntries = [];
-  var logTotal = 0;
-
-  function loadModeration() {
-    return Promise.all([settle(getJson('/api/admin/reports')), settle(getJson('/api/admin/log?chain=0&limit=' + LOG_SHOWN))]).then(function (r) {
-      if (r[1].ok) {
-        logEntries = Array.isArray(r[1].v.entries) ? r[1].v.entries.slice(0, LOG_SHOWN) : [];
-        logTotal = typeof r[1].v.total === 'number' ? r[1].v.total : logEntries.length;
-        logStatus.textContent = '';
-        renderLog();
-      } else logStatus.textContent = 'Could not read the log: ' + r[1].e.message;
-      if (r[0].ok) renderReports(r[0].v);
-      else {
-        document.getElementById('reports-count').textContent = '';
-        document.getElementById('queue').replaceChildren(el('p', 'Could not read the reports: ' + r[0].e.message, 'note'));
-      }
-    });
+  var KINDS = { run: ['Log', 'log', 'pub'], comment: ['Comment', 'comment', 'comment'], note: ['Note', 'note', 'note'] };
+  function kindOf(it) { return has(KINDS, it.kind) ? it.kind : 'run'; }
+  function thing(it) {
+    var k = kindOf(it);
+    return k === 'run' ? 'Log ' + quoted(it.title || 'without a title') : k === 'comment' ? 'Comment on ' + quoted(it.title || 'a log without a title') : 'Note on Random Runes';
   }
-
-  function openCount(it) {
-    var n = 0;
-    REASONS.forEach(function (r) { n += Number(it.reasons[r[0]] || 0); });
-    return n;
-  }
-
-  function renderReports(d) {
-    var items = Array.isArray(d.items) ? d.items : [];
-    var open = 0;
-    items.forEach(function (it) { open += openCount(it); });
-    document.getElementById('reports-count').textContent = items.length ? fmt(open) + ' open on ' + byKind(items) : 'none open';
-    var count = document.getElementById('nav-count');
-    if (count) {
-      count.textContent = open ? fmt(open) : '';
-      count.title = open ? fmt(open) + ' open reports' : '';
-    }
-    var queue = document.getElementById('queue');
-    queue.replaceChildren();
-    if (!items.length) {
-      var last = logEntries.filter(function (e) { return String(e.action).indexOf('pub.') === 0; })[0];
-      queue.append(el('p', 'No open reports.' + (last ? ' The last action on a run: ' + utc(last.ts) + ' UTC.' : ''), 'muted'));
-    } else items.forEach(function (it) { queue.append(card(it)); });
-
-    // The community's totals (stage 65 C4), when the Worker sends them.
-    var c = d.community;
-    document.getElementById('community-sec').hidden = !c;
-    if (c) figures('community', [['Listed', c.listed], ['Comments', c.comments], ['Notes', c.notes], ['Votes', c.votes]]);
-
-    var p = d.pubs || { count: 0, bytes: 0, today: 0 };
-    figures('pubs', [['Runs', p.count], ['Stored', size(p.bytes)], ['New today', p.today]]);
-    document.getElementById('pubs-r2').textContent = 'R2 holds 10 GB free; published runs use ' + ((100 * p.bytes) / R2_FREE).toFixed(1) + ' % of it.';
-  }
-
-  var KINDS = { run: ['run', 'runs', 'Run', ''], comment: ['comment', 'comments', 'Comment', 'is-c'], note: ['note', 'notes', 'Note', 'is-n'] };
-  function kindOf(it) { return KINDS[it.kind] ? it.kind : 'run'; }
-  /** "2 runs", or with more than one kind "3 items · 1 run, 1 comment, 1 note". */
-  function byKind(items) {
-    var n = { run: 0, comment: 0, note: 0 };
-    items.forEach(function (it) { n[kindOf(it)]++; });
-    var parts = Object.keys(n).filter(function (k) { return n[k]; });
-    if (parts.length === 1) return plural(n[parts[0]], KINDS[parts[0]][0], KINDS[parts[0]][1]);
-    return plural(items.length, 'item', 'items') + ' · ' + parts.map(function (k) { return plural(n[k], KINDS[k][0], KINDS[k][1]); }).join(', ');
-  }
-  function kindTag(it) { var k = KINDS[kindOf(it)]; return el('span', k[2], 'rq-kind' + (k[3] ? ' ' + k[3] : '')); }
+  /** Its name inside a sentence: the log “Orc raid”, the comment on “Orc raid”. */
+  function theThing(it) { var t = thing(it); return (kindOf(it) === 'run' ? '' : 'the ') + (kindOf(it) === 'run' ? quoted(it.title || 'a log without a title') : t.charAt(0).toLowerCase() + t.slice(1)); }
+  /** The queue's length in words; at its cap there may be more (A37). */
+  function countWords(n) { return n >= QUEUE_SHOWN ? fmt(QUEUE_SHOWN) + ' or more' : fmt(n); }
   function whyHidden(it) {
-    return it.state !== 'hidden' ? 'shown' : it.hiddenReason === 'reports' ? 'Hidden after 5 reports' : it.hiddenReason === 'admin' ? 'Hidden by the admin' : 'hidden';
+    return it.hiddenReason === 'reports' ? 'Hidden after ' + TO_HIDE + ' reports' : it.hiddenReason === 'admin' ? 'Hidden by you' : 'Hidden';
   }
-  /** The reasons with their counts, the reporters' count (never their names) and the newest report's text. */
-  function reportLines(art, it) {
-    var reasons = el('p', null, 'rq-reasons');
-    REASONS.forEach(function (r) {
-      var n = it.reasons[r[0]];
-      if (!n) return;
-      var s = el('span', r[1] + ' ', 'rq-r');
-      s.append(el('b', fmt(n)));
-      reasons.append(s);
+  function reasonsOf(it) {
+    return REASONS.map(function (r) { return [r[1], Number((it.reasons || {})[r[0]] || 0)]; }).filter(function (r) { return r[1] > 0; });
+  }
+  function openCount(it) {
+    return typeof it.openReports === 'number' ? it.openReports : reasonsOf(it).reduce(function (n, r) { return n + r[1]; }, 0);
+  }
+
+  /** Who wrote it, with the way to the account and to its suspension. */
+  function byLine(name) {
+    if (!name) return 'An account that is gone';
+    // Whether it is suspended already: from the account itself, and silent when that cannot be read.
+    return part([accountPath(name)], function (a) {
+      var sus = a.v && a.v.account.state === 'suspended';
+      return [accountLink(name), sus && el('span', { class: 'warn' }, ' Suspended'), ' ',
+        linkish(sus ? 'Restore the account' : 'Suspend', function () { accountAction(name, sus ? 'restore' : 'suspend'); }, 'suspend:' + name, (sus ? 'Restore ' : 'Suspend ') + name)];
+    }, { soft: true });
+  }
+  /** What is known of a log: its character, when it was published, its size and views, and the way to watch it. */
+  function aboutLog(id) {
+    return part(['/api/admin/pub/' + encodeURIComponent(id)], function (m) {
+      var v = m.v;
+      return [v && [v.character ? v.character + (typeof v.level === 'number' ? ' (level ' + v.level + ')' : '') + ', published ' : 'Published ', when(v.created, 'day'), ', ' + size(v.bytes) + ', ' + plural(v.views, 'view') + '. '], watchLink(id, 'Watch it')];
+    }, { soft: true });
+  }
+  function factsOf(it) {
+    var k = kindOf(it);
+    return [
+      it.content && ['The ' + KINDS[k][1], el('span', { class: 'quote' }, it.content)],
+      it.text && ['A reporter wrote', el('span', { class: 'quote' }, quoted(it.text))],
+      ['By', byLine(it.sender)],
+      k === 'run' ? ['About it', aboutLog(it.target)] : k === 'comment' && it.pub ? ['The log', watchLink(it.pub, 'Watch it')] : null,
+    ];
+  }
+  function actions(it) {
+    var name = thing(it), hidden = it.state === 'hidden' || it.hiddenAt !== undefined;
+    function act(what, text, cls) { return button(text, function () { itemAction(it, what); }, cls, 'act:' + what + ':' + it.target, text + ': ' + name); }
+    return el('div', { class: 'acts' },
+      hidden ? act('restore', 'Show again') : act('hide', 'Hide'),
+      openCount(it) > 0 && act('dismiss', 'Dismiss reports'),
+      act('delete', 'Delete', 'is-danger quiet far'));
+  }
+  /** prefix: the key's on the overview. */
+  function reportRow(it, prefix) {
+    var rs = reasonsOf(it), hidden = it.state === 'hidden';
+    var more = detail('', hidden ? whyHidden(it) : 'Still shown, ' + plural(openCount(it), 'report'), el('span', { class: 'phone' }, ', ', when(it.newest, 'ago')), '. ' + rs.map(function (r) { return r[0]; }).join(', ') + '.');
+    return fold(prefix + kindOf(it) + '/' + it.target, thing(it), more, cell(when(it.newest, 'ago'), 'mut desk'), function () {
+      return [facts([
+        [rs.length > 1 ? 'Reasons' : 'Reason', rs.map(function (r) { return r[0] + (openCount(it) > 1 ? ' (' + fmt(r[1]) + ')' : ''); }).join(', ')],
+        ['Reported', 'by ' + plural(it.reporters, 'account') + ', last ', when(it.newest, 'full')],
+      ].concat(factsOf(it))), actions(it)];
     });
-    var from = el('p', 'Reported by ' + plural(it.reporters, 'account', 'accounts') + ' · the newest ' + utc(it.newest) + ' UTC (' + ago(it.newest) + ')', 'rq-from muted');
-    art.append(reasons, from);
-    if (it.text) art.append(el('p', '“' + it.text + '”', 'rq-text'));
   }
 
-  function card(it) {
-    if (kindOf(it) !== 'run') return itemCard(it);
-    var hidden = it.state === 'hidden';
-    var art = el('article', null, 'rq' + (hidden ? ' is-hidden' : ''));
-    art.dataset.id = it.target;
-    var head = el('div', null, 'rq-head');
-    // Why it is hidden (review fixes): the reports or the admin's Hide.
-    head.append(kindTag(it), el('h3', it.title), el('span', whyHidden(it), 'rq-state'));
-    var meta = el('span', '', 'rq-meta');
-    var who = para(['by ', el('b', it.sender || '(no account)'), ' · ', el('code', it.target), meta], 'rq-who');
-    art.append(head, who);
-    reportLines(art, it);
-
-    var acts = el('p', null, 'rq-acts');
-    var watch = el('a', 'Watch');
-    watch.href = '/r/' + encodeURIComponent(it.target) + '?admin';
-    watch.target = '_blank';
-    watch.rel = 'noopener noreferrer';
-    acts.append(watch);
-    if (hidden) acts.append(button('Restore', '', function () { pubAction(it, 'restore'); }));
-    else acts.append(button('Hide', '', function () { pubAction(it, 'hide'); }));
-    acts.append(button('Delete', 'danger', function () { pubAction(it, 'delete'); }), el('span', null, 'sep'));
-    acts.append(button('Dismiss reports', '', function () { pubAction(it, 'dismiss'); }));
-    if (it.sender) acts.append(button('Suspend ' + it.sender, '', function () { accountAction(it.sender, 'suspend'); }));
-    art.append(acts);
-
-    // The run's details (character, size, views, date) come from its meta; best effort.
-    getJson('/api/admin/pub/' + encodeURIComponent(it.target)).then(function (m) {
-      it.bytes = m.bytes;
-      meta.textContent =
-        (m.character ? ' · ' + m.character + (typeof m.level === 'number' ? ' (L' + m.level + ')' : '') : '') +
-        ' · ' + size(m.bytes) + ' · ' + plural(m.views, 'view', 'views') + ' · ' + new Date(m.created).toISOString().slice(0, 10);
-    }, function () {});
-    return art;
+  /** The address names something that is not in the list: said, instead of a page that looks as if nothing was asked for. */
+  function notListed(items, text) {
+    return opened && !items.some(function (it) { return kindOf(it) + '/' + it.target === opened; }) && el('p', { class: 'note', role: 'status' }, text);
   }
 
-  /** A comment's or a note's card (stage 65 C4): its whole text quoted, the writer, a comment's run. */
-  function itemCard(it) {
-    var kind = kindOf(it);
-    var hidden = it.state === 'hidden';
-    var art = el('article', null, 'rq' + (hidden ? ' is-hidden' : ''));
-    art.dataset.id = it.target;
-    art.dataset.kind = kind;
-    var head = el('div', null, 'rq-head');
-    head.append(kindTag(it), el('h3', kind === 'comment' ? 'on ' + quoted(it.title || '(untitled run)') : 'on Random Runes'), el('span', whyHidden(it), 'rq-state'));
-    var who = ['by ', el('b', it.sender || '(no account)'), ' · ', el('code', it.target)];
-    if (kind === 'comment' && it.pub) who.push(' · on the run ', el('code', it.pub));
-    art.append(head, el('blockquote', it.content || '', 'rq-quote'), para(who, 'rq-who'));
-    reportLines(art, it);
-
-    var acts = el('p', null, 'rq-acts');
-    if (kind === 'comment' && it.pub) {
-      var open = el('a', 'Open run');
-      open.href = '/r/' + encodeURIComponent(it.pub) + '?admin';
-      open.target = '_blank';
-      open.rel = 'noopener noreferrer';
-      acts.append(open);
-    }
-    if (hidden) acts.append(button('Restore', '', function () { itemAction(it, 'restore'); }));
-    else acts.append(button('Hide', '', function () { itemAction(it, 'hide'); }));
-    acts.append(button('Delete', 'danger', function () { itemAction(it, 'delete'); }), el('span', null, 'sep'));
-    acts.append(button('Dismiss reports', '', function () { itemAction(it, 'dismiss'); }));
-    if (it.sender) acts.append(button('Suspend ' + it.sender, '', function () { accountAction(it.sender, 'suspend'); }));
-    art.append(acts);
-    return art;
+  function reportsView(main) {
+    add(main, [
+      head('Reports', { sub: 'reports' }),
+      el('p', { class: 'lead' }, capital(['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][TO_HIDE] || fmt(TO_HIDE)) + ' reports from different accounts, each at least 7 days old, hide a thing until you decide.'),
+      part([REPORTS_PATH], function (d) {
+        return [
+          d.items.length >= QUEUE_SHOWN && el('p', { class: 'note' }, 'Only ' + fmt(QUEUE_SHOWN) + ' are listed, those that most accounts reported first. The others follow as you decide.'),
+          notListed(d.items, ['What this address points at is not among the open reports. It may be decided already: see ', link('#hidden', '', 'Hidden'), ' and the ', link('#log', '', 'Log'), '.']),
+          list('', null, d.items.length ? d.items.map(function (it) { return reportRow(it, ''); }) : none('No open reports.'), 'reps'),
+        ];
+      }, { frame: function (x) { return list('', null, x); } }),
+    ]);
   }
+  registerView('reports', { title: 'Reports', render: reportsView });
 
-  function renderLog() {
-    var body = document.querySelector('#log tbody');
-    body.replaceChildren();
-    logEntries.forEach(function (e) {
-      var a = String(e.action);
-      var dot = a.indexOf('.');
-      var kind = a.slice(0, dot);
-      var tr = el('tr');
-      tr.append(el('td', utc(e.ts)), el('td', a.slice(dot + 1)), el('td', (kind === 'pub' ? 'run ' : kind === 'account' ? 'account ' : kind === 'comment' ? 'comment ' : kind === 'note' ? 'note ' : '') + e.target), el('td', e.note));
-      body.append(tr);
+  // --- Hidden ---
+  function hiddenRow(it) {
+    var why = whyHidden(it);
+    return fold(kindOf(it) + '/' + it.target, thing(it), why + (it.note ? '. Note: ' + it.note : ''), cell(it.hiddenAt ? when(it.hiddenAt, 'day') : '–', 'mut', it.hiddenAt ? '' : 'It is not known when'), function () {
+      return [facts([
+        ['Hidden', why.replace(/^Hidden ?/, '') + (why === 'Hidden' ? '' : ', '), it.hiddenAt ? when(it.hiddenAt, 'full') : 'it is not known when'],
+        it.note && ['Your note', it.note],
+        it.openReports > 0 && ['Open reports', link('#reports/' + kindOf(it) + '/' + encodeURIComponent(it.target), '', fmt(it.openReports))],
+      ].concat(factsOf(it), kindOf(it) === 'run' ? [] : [['Written', when(it.created, 'full')]])), actions(it)];
     });
-    if (!logEntries.length) {
-      var tr = el('tr');
-      var td = el('td', 'Nothing in the log yet.', 'muted');
-      td.colSpan = 4;
-      tr.append(td);
-      body.append(tr);
-    }
-    // The count of every entry is the Worker's (review fix CR6), not the rows read.
-    document.getElementById('log-count').textContent = logTotal > logEntries.length ? 'the newest ' + fmt(logEntries.length) + ' of ' + fmt(logTotal) : '';
   }
+  function hiddenView(main) {
+    add(main, [
+      head('Hidden', { sub: 'reports' }),
+      el('p', { class: 'lead' }, 'A hidden log can be opened only by its sender, a hidden comment or note by nobody. You can show each again.'),
+      part([HIDDEN_PATH], function (d) {
+        return [
+          d.total > d.items.length && el('p', { class: 'note' }, 'The ' + fmt(d.items.length) + ' hidden last, of ' + fmt(d.total) + '.'),
+          notListed(d.items, ['What this address points at is not ' + (d.total > d.items.length ? 'among those listed here' : 'hidden any more') + '. The ', link('#log', '', 'Log'), ' says what was done.']),
+          list('', null, d.items.length ? d.items.map(hiddenRow) : none('Nothing is hidden.'), 'reps'),
+        ];
+      }, { frame: function (x) { return list('', null, x); } }),
+    ]);
+  }
+  registerView('hidden', { title: 'Hidden', render: hiddenView });
 
-  function pubAction(it, kind) {
-    var n = openCount(it);
-    var handled = 'Its ' + plural(n, 'open report is', 'open reports are') + ' marked handled and the action goes to the admin log.';
-    var by = ['The run by ', el('b', it.sender || '(no account)'), ' (', el('code', it.target), it.bytes ? ', ' + size(it.bytes) : '', ')'];
-    var spec = {
-      hide: { title: 'Hide ' + quoted(it.title) + '?', what: ' stops playing for everyone but its sender; its link says it is hidden.', ok: 'Hide run', action: 'hide', done: 'Hidden: ' },
-      restore: { title: 'Show ' + quoted(it.title) + ' again?', what: ' plays for everyone again.', ok: 'Restore run', action: 'restore', done: 'Shown again: ' },
-      dismiss: { title: 'Dismiss the reports on ' + quoted(it.title) + '?', what: ' stays as it is' + (it.state === 'hidden' ? ', hidden' : '') + '; later reports queue it here but no longer hide it.', ok: 'Dismiss reports', action: 'dismiss', done: 'Reports dismissed: ' },
-      delete: { title: 'Delete ' + quoted(it.title) + '?', what: ' is deleted from R2 and its link says it was removed. This cannot be undone.', ok: 'Delete run', action: 'delete', done: 'Deleted: ', danger: true },
-    }[kind];
-    return confirmModal({
-      title: spec.title,
-      body: [para(by.concat([spec.what])), el('p', handled)],
-      typed: kind === 'delete' ? it.target : null,
-      typedLabel: 'Type the id to confirm',
-      ok: spec.ok,
-      danger: spec.danger,
-      done: spec.done + it.title,
-      run: function (note) {
-        return post('/api/admin/pub/' + encodeURIComponent(it.target), withNote({ action: spec.action }, note));
+  // --- The actions, each asked first ---
+  function itemAction(it, what) {
+    var k = kindOf(it), run = k === 'run', hidden = it.state === 'hidden' || it.hiddenAt !== undefined, n = openCount(it), name = theThing(it);
+    var later = 'New reports reach you but no longer hide it.';
+    function count(dir) { return k === 'comment' ? ' The log’s number of comments goes ' + dir + ' by one.' : ''; }
+    var o = {
+      hide: {
+        title: 'Hide ' + name + '?', ok: 'Hide', done: 'Hid ' + name + '. It is under Hidden now.',
+        text: run ? 'Nobody but its sender can watch it; its link says it is hidden. It leaves the Hall of Fame and its Discord post is removed. It moves to Hidden, where you can show it again.'
+          : 'It disappears for everyone, its writer too. It moves to Hidden, where you can show it again.' + count('down'),
       },
-    });
-  }
-
-  /** Hide, Restore, Dismiss reports or Delete on a comment or a note (stage 65 C4); Delete needs no typed id. */
-  function itemAction(it, action) {
-    var kind = kindOf(it);
-    var word = kind === 'comment' ? 'comment' : 'note';
-    var n = openCount(it);
-    var handled = 'Its ' + plural(n, 'open report is', 'open reports are') + ' marked handled and the action goes to the admin log.';
-    var shown = it.state !== 'hidden';
-    var count = kind === 'comment' && shown ? ' The run’s comment count goes down by one.' : '';
-    var spec = {
-      hide: { title: 'Hide this ' + word + '?', what: 'It disappears for everyone, its writer too; you still see it here.' + count, ok: 'Hide ' + word, done: 'Hidden: ' },
-      restore: { title: 'Show this ' + word + ' again?', what: 'It shows for everyone again; later reports queue it here but no longer hide it.' + (kind === 'comment' ? ' The run’s comment count goes up by one.' : ''), ok: 'Restore ' + word, done: 'Shown again: ' },
-      dismiss: { title: 'Dismiss the reports on this ' + word + '?', what: 'It stays as it is' + (shown ? '' : ', hidden') + '; later reports queue it here but no longer hide it.', ok: 'Dismiss reports', done: 'Reports dismissed: ' },
-      delete: { title: 'Delete this ' + word + '?', what: 'The ' + word + ' is deleted; no text is kept.' + count + ' This cannot be undone.', ok: 'Delete ' + word, done: 'Deleted: ', danger: true },
-    }[action];
-    var by = ['By ', el('b', it.sender || '(no account)'), kind === 'comment' ? ' on ' + quoted(it.title || '(untitled run)') + '.' : ' on Random Runes.'];
-    return confirmModal({
-      title: spec.title,
-      body: [el('blockquote', it.content || '', 'rq-quote'), para(by), el('p', spec.what), el('p', handled)],
-      ok: spec.ok,
-      danger: spec.danger,
-      done: spec.done + word + ' ' + it.target,
-      run: function (note) {
-        return post('/api/admin/' + word + '/' + encodeURIComponent(it.target), withNote({ action: action }, note));
+      restore: {
+        title: 'Show ' + name + ' again?', ok: 'Show again', done: capital(name) + ' is shown again.',
+        text: (run ? 'Everyone can watch it again. It returns to the Hall of Fame if it was listed, and may be posted to Discord again. ' : 'Everyone can see it again. ') + later + count('up'),
       },
-    });
-  }
-
-  /**
-   * Suspend, Restore, Delete (the name typed, any case) or End all sessions
-   * (stage 66) on an account. after: what to reload (the queue when absent).
-   */
-  function accountAction(name, action, after) {
-    var b = el('b', name);
-    var spec = {
-      suspend: { title: 'Suspend ' + name + '?', what: [b, ' keeps its sync but cannot share, edit its links or report until it is restored. Its published runs stay unless they are hidden.'], ok: 'Suspend account', done: 'Suspended: ' },
-      restore: { title: 'Restore ' + name + '?', what: [b, ' can share and report again.'], ok: 'Restore account', done: 'Restored: ' },
-      delete: { title: 'Delete the account ' + name + '?', what: ['Everything ', b, ' stores goes: its synced items, run bodies and published runs (their links say removed); its sessions end and its name stays reserved. This cannot be undone.'], ok: 'Delete account', done: 'Deleted the account ', danger: true },
-      'end-sessions': { title: 'End every session of ' + name + '?', what: [b, ' is signed out on every device; nothing it stores changes. For a lost device or a shared password.'], ok: 'End all sessions', done: 'Sessions ended: ' },
-    }[action];
-    return confirmModal({
-      title: spec.title,
-      body: [para(spec.what), el('p', 'The action goes to the admin log.')],
-      typed: action === 'delete' ? name : null,
-      typedLabel: 'Type the account’s name to confirm',
-      fold: true,
-      ok: spec.ok,
-      danger: spec.danger,
-      done: spec.done + name,
-      after: after,
-      run: function (note, confirm) {
-        var body = { action: action };
-        if (confirm !== undefined) body.confirm = confirm;
-        return post('/api/admin/account/' + encodeURIComponent(name), withNote(body, note));
+      dismiss: {
+        title: 'Dismiss the reports on ' + name + '?', ok: 'Dismiss reports', done: 'Dismissed the reports on ' + name + '.',
+        text: (hidden ? 'It stays hidden, and you find it under Hidden. ' : 'It stays as it is. ') + later,
       },
+      delete: {
+        title: 'Delete ' + name + '?', ok: 'Delete', done: 'Deleted ' + name + '.',
+        text: run ? 'The log, its votes, comments and preview are deleted, and its Discord post. Its link says it was removed. This cannot be undone.'
+          : 'The ' + KINDS[k][1] + ' is deleted, and no text is kept.' + (hidden ? '' : count('down')) + ' This cannot be undone.',
+      },
+    }[what];
+    ask({
+      title: o.title,
+      body: [!run && it.content && el('p', { class: 'quote' }, it.content), o.text, n > 0 && (n === 1 ? 'Its open report is' : 'Its ' + fmt(n) + ' open reports are') + ' marked as handled.'].filter(Boolean),
+      typed: run && what === 'delete' ? it.target : null,
+      typedLabel: 'Type ' + it.target + ' to confirm',
+      ok: o.ok,
+      danger: what === 'delete',
+      done: o.done,
+      after: leaveRow,
+      run: function (note) { return write('POST', '/api/admin/' + KINDS[k][2] + '/' + encodeURIComponent(it.target), withNote({ action: what }, note)); },
     });
   }
-
-  document.getElementById('acct').addEventListener('submit', function (e) {
-    e.preventDefault();
-    var name = document.getElementById('acct-name').value.trim();
-    if (!name) {
-      modStatus.textContent = 'Type an account name first.';
-      return;
-    }
-    accountAction(name, document.getElementById('acct-action').value);
-  });
-
-  function loadAll() {
-    load();
-    loadModeration();
-  }
-
-  registerView('reports', {
-    title: 'Reports',
-    group: 'look',
-    box: 'v-reports',
-    render: function (root, params, booting) { if (!booting) loadAll(); },
-  });
 `;

@@ -1,98 +1,24 @@
-// The admin page's shell (stage 66, ADR 0157; the owner's pick 1b): the
-// shared helpers, the confirmation modal, the views by the URL's hash and
-// the side bar of grouped links (a row of links over the view under
-// 900 px). page.ts joins this with the views' modules into one IIFE:
-// SHELL_JS first (the helpers and `registerView`), then the views, then
-// SHELL_BOOT_JS (the side bar, the router, the first load).
+// The admin page's shell (stage 66, ADR 0157; rewritten in stage 105 after
+// the drawing m9, ADR 0209): the helpers, the formats, the reads and the
+// parts of a page. page.ts joins this with the other modules into one IIFE:
+// SHELL_JS first, the views after it, the frame (frame.ts) last.
 //
-// Every text from the API goes in by textContent; nothing is parsed as HTML.
-// String.raw keeps the backslashes of the regular expressions as written.
-
-export const SHELL_CSS = String.raw`:root { color-scheme: light dark; --fg: #1d1d1f; --bg: #fafafa; --muted: #6b6b70; --line: #d8d8dc; --accent: #0b6bcb; --warn: #b25000; --bad: #b3261e; --ok: #0d7a4f; --side: #f0f0f2; --sel: #dbe8f7; --card: #ffffff; --track: #e6e8ec; }
-@media (prefers-color-scheme: dark) { :root { --fg: #e8e8ea; --bg: #161618; --muted: #9a9aa0; --line: #38383c; --accent: #5aa7f0; --warn: #f0a050; --bad: #f2867e; --ok: #5cc596; --side: #1e1e21; --sel: #1d3550; --card: #1c1c1f; --track: #2c2c31; } }
-* { box-sizing: border-box; }
-body { margin: 0; font: 15px/1.45 system-ui, sans-serif; color: var(--fg); background: var(--bg); }
-.app { display: flex; min-height: 100vh; }
-.side { flex: 0 0 220px; background: var(--side); border-right: 1px solid var(--line); }
-.side-in { position: sticky; top: 0; max-height: 100vh; overflow-y: auto; padding: 18px 10px; }
-.side h1 { font-size: 1.05rem; margin: 0 10px 2px; }
-.side .where { margin: 0 10px 2px; font-size: .82rem; color: var(--muted); }
-.side #status { margin: 0 10px 12px; font-size: .78rem; color: var(--muted); }
-.nav a { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 6px; text-decoration: none; color: var(--fg); }
-.nav a:hover { background: color-mix(in srgb, var(--sel) 60%, transparent); }
-.nav a.on { background: var(--sel); color: var(--accent); font-weight: 600; }
-.nav .grp { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 14px 10px 4px; }
-.cnt { font-size: .75rem; font-weight: 700; background: var(--warn); color: #fff; border-radius: 9px; padding: 0 6px; }
-.cnt:empty { display: none; }
-.main { flex: 1 1 auto; min-width: 0; padding: 16px 24px 40px; }
-.main > * { max-width: 1360px; }
-@media (max-width: 900px) {
-  .app { display: block; }
-  .side { border-right: 0; border-bottom: 1px solid var(--line); }
-  .side-in { position: static; max-height: none; padding: 10px 12px; }
-  .side h1, .side .where, .side #status { margin-left: 0; }
-  .side #status { margin-bottom: 6px; }
-  .nav { display: flex; flex-wrap: wrap; gap: 2px 4px; }
-  .nav .grp { display: none; }
-  .nav a { padding: 4px 9px; }
-  .main { padding: 12px 16px 32px; }
-}
-h1 { font-size: 1.4rem; margin: 0 0 4px; }
-h2 { font-size: 1.05rem; margin: 28px 0 8px; }
-.view > h2:first-child, .vhead h2 { margin-top: 0; }
-.muted { color: var(--muted); font-weight: normal; }
-.badge { font-size: .75rem; font-weight: 600; color: var(--warn); border: 1px solid var(--warn); border-radius: 4px; padding: 0 5px; vertical-align: middle; }
-.figures { display: flex; flex-wrap: wrap; gap: 8px 28px; margin: 0; }
-.figures div { min-width: 7em; }
-.figures dt { color: var(--muted); font-size: .85rem; }
-.figures dd { margin: 0; font-size: 1.5rem; font-variant-numeric: tabular-nums; }
-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
-th, td { text-align: right; padding: 4px 8px; border-bottom: 1px solid var(--line); }
-th:first-child, td:first-child { text-align: left; }
-th { font-weight: 600; color: var(--muted); font-size: .85rem; }
-section { overflow-x: auto; }
-.tbox { overflow-x: auto; }
-.over { color: var(--warn); font-weight: 600; }
-button { font: inherit; padding: 2px 10px; cursor: pointer; }
-button.primary { color: #fff; background: var(--accent); border: 1px solid var(--accent); border-radius: 3px; }
-button.danger { color: var(--bad); }
-button.danger.solid { color: #fff; background: #b3261e; border: 1px solid #8c1d17; }
-button:disabled { cursor: default; opacity: .55; }
-a { color: var(--accent); }
-input, select { font: inherit; padding: 2px 6px; }
-.note:empty { display: none; }
-.note { color: var(--warn); margin-top: 6px; }
-.small { font-size: .85rem; }
-.tag { display: inline-block; font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; border-radius: 3px; padding: 1px 6px; margin-left: 6px; background: var(--sel); color: var(--accent); white-space: nowrap; vertical-align: middle; }
-.tag.s { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
-.tag.old { background: color-mix(in srgb, var(--fg) 10%, transparent); color: var(--muted); }
-.bar { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 0 0 12px; }
-.bar .end { margin-left: auto; }
-.vhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin: 0 0 12px; }
-.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; }
-.card h3 { margin: 0 0 8px; font-size: 1rem; }
-.acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 14%, transparent); border-radius: 5px; padding: 6px 10px; font-size: .88rem; margin: 8px 0; }
-.err { color: var(--bad); }
-.err:empty { display: none; }
-.modal-veil { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; }
-.modal { width: min(520px, 92vw); max-height: 90vh; overflow: auto; background: var(--bg); color: var(--fg); border-radius: 8px; padding: 18px 20px; box-shadow: 0 20px 60px rgba(0, 0, 0, .4); overflow-wrap: anywhere; }
-.modal h3 { margin: 0 0 8px; }
-.modal p, .modal ul { margin: 0 0 10px; }
-.modal label { display: block; margin: 0 0 10px; font-size: .9rem; color: var(--muted); }
-.modal input { display: block; width: 100%; margin-top: 3px; font: inherit; padding: 4px 6px; }
-.modal-err { color: var(--warn); }
-.modal-err:empty { display: none; }
-.modal-btns { text-align: right; margin: 6px 0 0 !important; }
-`;
+// How a page is drawn: a view is built of PARTS. A part names the paths of
+// the API it shows; it draws itself when they are read, again when one of
+// them has a new answer, and alone says that a read failed. So an open row,
+// a typed text, the focus and the scroll position survive the minute's
+// refresh: only what changed is drawn again, and `redraw` gives back the rest.
+//
+// Every text from the API goes in by textContent (`el` appends strings as
+// text nodes); nothing is parsed as HTML. No style attributes (the CSP):
+// widths are set by CSSOM. String.raw keeps the backslashes as written.
 
 /**
- * The page's one byte formatter (review fixes CR1, CR8): binary units, as
- * the Worker's limits are (1 MB = 1,048,576 bytes), on every view. `size`
- * rounds for reading ('50 MB', '1.5 GB'); `exactSize` is what a limit's
- * input shows: the largest unit that holds the value without loss, else
- * bytes, so that reading it back gives the same number. Its own string so
- * the graphs' test can run the real one.
+ * The page's one byte formatter (stage 66, CR1, CR8): binary units, as the
+ * Worker's limits are (1 MB = 1,048,576 bytes). `size` rounds for reading
+ * ('50 MB', '1.5 GB'); `exactSize` is what a limit's field shows: the
+ * largest unit that holds the value without loss, else bytes, so that
+ * reading it back gives the same number.
  */
 export const BYTES_JS = String.raw`
   function fmt(n) { return Number(n).toLocaleString('en-GB'); }
@@ -104,7 +30,8 @@ export const BYTES_JS = String.raw`
     n = Number(n);
     for (var i = 0; i < BYTE_UNITS.length; i++) {
       var u = BYTE_UNITS[i];
-      if (Math.abs(n) >= u[0]) return (n / u[0]).toLocaleString('en-GB', { maximumFractionDigits: u[2] }) + ' ' + u[1];
+      var v = n / u[0];
+      if (Math.abs(v) >= 1) return v.toLocaleString('en-GB', { maximumFractionDigits: Math.abs(v) >= 100 ? 0 : u[2] }) + ' ' + u[1];
     }
     return fmt(n) + ' B';
   }
@@ -121,299 +48,336 @@ export const BYTES_JS = String.raw`
 `;
 
 export const SHELL_JS = String.raw`
-  // --- The shell (stage 66): helpers, the modal, the views ---
-  var statusEl = document.getElementById('status');
-  var modStatus = document.getElementById('mod-status');
-  var viewHost = document.getElementById('view');
-  var openModal = null;
+  // --- The shell: elements ---
+  /** name → {title, render(main), …}; no prototype, so #constructor names no view (S7). */
+  var views = Object.create(null);
+  function registerView(name, view) { views[name] = view; }
 
-  function el(tag, text, cls) {
+  var app = document.getElementById('app');
+  var said = document.getElementById('said');
+
+  /**
+   * An element: attributes by name (class, a handler as onclick: function,
+   * false or null leaves one out), then its children. A string child is text.
+   */
+  function el(tag, attrs) {
     var e = document.createElement(tag);
-    if (text !== undefined && text !== null) e.textContent = String(text);
-    if (cls) e.className = cls;
+    setAll(e, attrs);
+    for (var i = 2; i < arguments.length; i++) add(e, arguments[i]);
     return e;
   }
   /** An SVG element, its attributes set one by one (never parsed). */
   function svg(tag, attrs) {
     var e = document.createElementNS('http://www.w3.org/2000/svg', tag);
-    if (attrs) Object.keys(attrs).forEach(function (k) { e.setAttribute(k, String(attrs[k])); });
+    setAll(e, attrs);
+    for (var i = 2; i < arguments.length; i++) add(e, arguments[i]);
     return e;
   }
-${BYTES_JS}  function utc(ms) { return new Date(ms).toISOString().replace('T', ' ').slice(0, 16); }
-  function dayOf(ms) { return ms ? new Date(ms).toISOString().slice(0, 10) : '—'; }
-  function ago(ms) {
-    var s = Math.max(0, (Date.now() - ms) / 1000);
-    if (s < 90) return 'just now';
-    if (s < 5400) return Math.round(s / 60) + ' min ago';
-    if (s < 129600) return Math.round(s / 3600) + ' h ago';
-    return Math.round(s / 86400) + ' days ago';
+  function setAll(e, attrs) {
+    Object.keys(attrs || {}).forEach(function (k) {
+      var v = attrs[k];
+      if (v === null || v === undefined || v === false) return;
+      if (typeof v === 'function') e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? '' : String(v));
+    });
   }
-  function seen(ms) { return ms ? ago(ms) : 'never'; }
-  function plural(n, one, many) { return fmt(n) + ' ' + (n === 1 ? one : many); }
+  function add(e, kid) {
+    if (kid === null || kid === undefined || kid === false || kid === true || kid === '') return;
+    if (Array.isArray(kid)) kid.forEach(function (k) { add(e, k); });
+    else e.append(kid instanceof Node ? kid : String(kid));
+  }
+  function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function isEmpty(o) { return !o || Object.keys(o).length === 0; }
+
+  // --- Formats ---
+${BYTES_JS}  function plural(n, one, many) { return fmt(n) + ' ' + (n === 1 ? one : many || one + 's'); }
   function quoted(t) { return '“' + t + '”'; }
-  /** A paragraph of text and nodes. */
-  function para(parts, cls) {
-    var p = el('p', null, cls);
-    parts.forEach(function (x) { p.append(x); });
-    return p;
+  function andList(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
+  function capital(t) { t = String(t); return t.charAt(0).toUpperCase() + t.slice(1); }
+  var DAY = 86400000;
+  var MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  /** '16 Dec' in local time, with the year when it is not this one. */
+  function localDay(ms) {
+    var d = new Date(ms);
+    return d.getDate() + ' ' + MONTHS[d.getMonth()] + (d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear());
   }
-  function button(text, cls, onClick) {
-    var b = el('button', text, cls);
-    b.type = 'button';
-    b.addEventListener('click', onClick);
-    return b;
+  function localTime(ms) { var d = new Date(ms); return two(d.getHours()) + ':' + two(d.getMinutes()); }
+  function utcText(ms) {
+    var d = new Date(ms);
+    return d.getUTCDate() + ' ' + MONTHS[d.getUTCMonth()] + ' ' + d.getUTCFullYear() + ', ' + two(d.getUTCHours()) + ':' + two(d.getUTCMinutes()) + ' UTC';
   }
-  function link(text, hash) {
-    var a = el('a', text);
-    a.href = hash;
-    return a;
+  /** 'YYYY-MM-DD' (a UTC day of the figures) → '16 Dec'. */
+  function isoDay(iso) {
+    var p = String(iso).split('-');
+    return Number(p[2]) + ' ' + (MONTHS[Number(p[1]) - 1] || '') + (Number(p[0]) === new Date().getUTCFullYear() ? '' : ' ' + p[0]);
   }
-  function accountHash(name) { return '#account/' + encodeURIComponent(name); }
-  function settle(p) {
-    return p.then(function (v) { return { ok: true, v: v }; }, function (e) { return { ok: false, e: e }; });
+  /** Whole local days from ms to now. */
+  function daysAgo(ms) {
+    var a = new Date(ms), b = new Date();
+    return Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / DAY);
+  }
+  var TIMES = {
+    full: function (ms) { return localDay(ms) + ', ' + localTime(ms); },
+    day: localDay,
+    clock: localTime,
+    ago: function (ms) {
+      var s = Math.max(0, (Date.now() - ms) / 1000);
+      if (s < 90) return 'just now';
+      if (s < 3570) return Math.round(s / 60) + ' min ago';
+      if (s < 86400) return Math.min(23, Math.round(s / 3600)) + ' h ago';
+      return TIMES.seen(ms);
+    },
+    /** By day only: an account's last seen is renewed at most once a day (A30). */
+    seen: function (ms) {
+      if (!ms) return 'never';
+      var d = daysAgo(ms);
+      return d <= 0 ? 'today' : d === 1 ? 'yesterday' : d + ' days ago';
+    },
+  };
+  /** A time as how ('full', 'day', 'clock', 'ago', 'seen') says it, local; UTC on hover (A29). */
+  function when(ms, how) {
+    if (!ms) return el('span', null, TIMES.seen(0));
+    return el('time', {
+      datetime: new Date(ms).toISOString(),
+      title: how === 'seen' ? localDay(ms) : how === 'full' ? utcText(ms) : TIMES.full(ms) + ' (' + utcText(ms) + ')',
+      'data-t': how === 'ago' || how === 'seen' ? ms : null,
+      'data-how': how,
+    }, TIMES[how](ms));
+  }
+  /** Every '2 h ago' on the page, said again. */
+  function tellTimes() {
+    Array.prototype.forEach.call(document.querySelectorAll('time[data-t]'), function (t) {
+      var text = TIMES[t.dataset.how](Number(t.dataset.t));
+      if (t.textContent !== text) t.textContent = text;
+    });
   }
 
+  // --- The API ---
   var ERRORS = {
-    not_found: 'no such run or account',
-    gone: 'the run is already removed',
+    not_found: 'it is not there any more',
+    gone: 'it is deleted already',
     confirm_required: 'the name typed does not match',
     conflict: 'the account changed meanwhile; try again',
-    forbidden: 'refused (X-WC or Origin)',
+    forbidden: 'refused: reload the page and try again',
     bad_request: 'the server did not accept it',
-    unavailable: 'the database is unavailable',
+    unavailable: 'the database did not answer',
+    already_blocked: 'this is blocked already',
+    no_image: 'there is no image to block any more',
   };
-  /** A failed answer as an Error: the API's code in words, the status and the code. */
-  function failure(res) {
-    return res.json().then(function (b) { return b && typeof b.error === 'string' ? b.error : ''; }, function () { return ''; }).then(function (code) {
-      var e = new Error((ERRORS[code] || 'HTTP ' + res.status) + (code ? ' (' + res.status + ' ' + code + ')' : ''));
-      e.code = code || 'http_' + res.status;
-      e.status = res.status;
-      throw e;
-    });
+  var UNREACHED = 'the server could not be reached. Your admin login may have expired: reload the page';
+  function fault(text, status, code) {
+    var e = new Error(text);
+    e.status = status;
+    e.code = code || '';
+    return e;
   }
-  /** A read of the stage 59 and 64 kind: 'HTTP 503' on a failure. */
-  function getJson(path) {
-    return fetch(path, { headers: { Accept: 'application/json' } }).then(function (res) {
-      if (!res.ok) throw new Error('HTTP ' + res.status);
-      return res.json();
-    });
-  }
-  /** GET → the parsed JSON; a failure rejects with the API's code in words. */
-  function api(path) {
-    return fetch(path, { headers: { Accept: 'application/json' } }).then(function (res) {
-      if (!res.ok) return failure(res);
-      return res.json();
-    });
-  }
-  /** A write: same origin, X-WC: 1, JSON; resolves to the answer's JSON (null on 204). */
-  function write(method, path, body) {
-    return fetch(path, {
-      method: method,
-      headers: { 'Content-Type': 'application/json', 'X-WC': '1' },
-      body: JSON.stringify(body),
-    }).then(function (res) {
-      if (!res.ok) return failure(res);
+  /** Every call: JSON back, null for 204; a failure rejects with words (A21, A23, A35). */
+  function call(path, init) {
+    return fetch(path, init).then(function (res) {
       if (res.status === 204) return null;
-      return res.text().then(function (t) { return t ? JSON.parse(t) : null; });
-    });
+      return res.text().then(function (t) {
+        var body;
+        try { body = t ? JSON.parse(t) : null; } catch (e) { body = undefined; }
+        if (res.ok) {
+          // An expired Access login may answer with its own page instead.
+          if (body === undefined) throw fault(UNREACHED, 0);
+          return body;
+        }
+        var code = body && typeof body.error === 'string' ? body.error : '';
+        throw fault(has(ERRORS, code) ? ERRORS[code] : 'the server answered ' + res.status, res.status, code);
+      });
+    }, function () { throw fault(UNREACHED, 0); });
   }
-  function post(path, body) { return write('POST', path, body); }
+  function api(path) { return call(path, { headers: { Accept: 'application/json' } }); }
+  /** A write: same origin, X-WC: 1, JSON. */
+  function write(method, path, body) {
+    return call(path, { method: method, headers: { 'Content-Type': 'application/json', 'X-WC': '1' }, body: JSON.stringify(body) });
+  }
   function withNote(body, note) {
     if (note) body.note = note;
     return body;
   }
 
+  // --- What is read: path → {v, at, err, busy, seq, text} ---
+  var store = Object.create(null);
+  /** An answer younger than this is shown without asking again when a page opens. */
+  var FRESH_MS = 20000;
+  function entry(path) {
+    return store[path] || (store[path] = { v: undefined, at: 0, err: null, busy: false, seq: 0, text: '' });
+  }
+  /** The answer as text without its own clock, to see whether anything changed. */
+  function textOf(v) { return JSON.stringify(v, function (k, x) { return k === 'now' ? undefined : x; }) || ''; }
+  /** Reads a path; only the newest read of it counts. */
+  function read(path) {
+    var e = entry(path), mine = ++e.seq;
+    e.busy = true;
+    tellRead();
+    return api(path).then(function (v) {
+      if (mine !== e.seq) return;
+      var text = textOf(v), changed = !!e.err || text !== e.text || e.v === undefined;
+      e.v = v;
+      e.text = text;
+      e.at = Date.now();
+      e.err = null;
+      e.busy = false;
+      arrived(path, changed);
+    }, function (err) {
+      if (mine !== e.seq) return;
+      e.err = err;
+      e.busy = false;
+      arrived(path, true);
+    });
+  }
+  function readAll(paths) {
+    var seen = Object.create(null);
+    paths.forEach(function (p) {
+      if (seen[p]) return;
+      seen[p] = true;
+      read(p);
+    });
+  }
+
+  // --- The parts of the page ---
+  var parts = [];
+  var redrawing = false;
+  var waiting = [];
+  var pressed = false;
+
+  function want(path) {
+    var e = entry(path);
+    if (e.busy) return;
+    if (redrawing ? e.v !== undefined || e.err : e.v !== undefined && !e.err && Date.now() - e.at < FRESH_MS) return;
+    read(path);
+  }
   /**
-   * A modal that asks first. o: {title, body: [nodes], typed?: what must be
-   * typed, typedLabel, fold?: compare without case, ok: button text, danger?,
-   * run(note, typed) → Promise, done: the line after it, after?: what to
-   * reload (the report queue when absent)}.
+   * A part over some paths (a list, or a function that gives it):
+   * build(answer, …) gives its content once all are read. o.frame(content)
+   * wraps the loading, the fault and the content alike; o.soft builds at
+   * once and gets the entries ({v, err}) instead of the answers.
    */
-  function confirmModal(o) {
-    if (openModal) openModal();
-    var veil = el('div', null, 'modal-veil');
-    var box = el('div', null, 'modal');
-    box.setAttribute('role', 'dialog');
-    box.setAttribute('aria-modal', 'true');
-    box.setAttribute('aria-labelledby', 'modal-title');
-    var h = el('h3', o.title);
-    h.id = 'modal-title';
-    box.append(h);
-    o.body.forEach(function (n) { box.append(n); });
-    var note = el('input');
-    note.type = 'text';
-    note.maxLength = 500;
-    note.name = 'note';
-    var noteLabel = el('label', 'Note for the log (optional)');
-    noteLabel.append(note);
-    box.append(noteLabel);
-    var typed = null;
-    if (o.typed) {
-      typed = el('input');
-      typed.type = 'text';
-      typed.name = 'confirm';
-      typed.spellcheck = false;
-      typed.autocomplete = 'off';
-      var typedLabel = el('label', o.typedLabel);
-      typedLabel.append(typed);
-      box.append(typedLabel);
+  function part(paths, build, o) {
+    var p = { box: el('div', { class: 'part' }), paths: typeof paths === 'function' ? paths : function () { return paths; }, build: build, o: o || {}, drawn: false };
+    parts.push(p);
+    p.paths().forEach(want);
+    drawPart(p);
+    return p.box;
+  }
+  function failRow(text, paths) {
+    var b = button('Try again', function () {
+      b.disabled = true;
+      readAll(paths);
+    }, '', 'again:' + paths[0]);
+    return el('div', { class: 'fail', role: 'alert' }, el('span', null, text), b);
+  }
+  function drawPart(p) {
+    var paths = p.paths(), es = paths.map(entry), frame = p.o.frame || function (x) { return x; };
+    var bad = paths.filter(function (x) { return entry(x).err; });
+    var unread = es.filter(function (e) { return e.v === undefined; });
+    var out;
+    p.box.removeAttribute('aria-busy');
+    if (!p.o.soft && unread.some(function (e) { return e.err; })) {
+      p.drawn = false;
+      out = frame(failRow('Could not read this: ' + unread.filter(function (e) { return e.err; })[0].err.message + '.', bad));
+    } else if (!p.o.soft && unread.length) {
+      // Another page of a list, another range: what is shown stays until the answer is here.
+      p.box.setAttribute('aria-busy', 'true');
+      if (p.drawn) return;
+      out = frame(el('p', { class: 'row none' }, 'Loading…'));
+    } else {
+      try {
+        out = p.build.apply(null, p.o.soft ? es : es.map(function (e) { return e.v; }));
+        p.drawn = true;
+        if (!p.o.soft && bad.length) out = [out, failRow('Not refreshed: ' + entry(bad[0]).err.message + '.', bad)];
+      } catch (e) {
+        console.error(e);
+        out = frame(failRow('Could not show this: the answer was not as expected.', paths));
+      }
     }
-    var err = el('p', '', 'modal-err');
-    err.setAttribute('role', 'alert');
-    var cancel = button('Cancel', '', close);
-    var ok = button(o.ok, o.danger ? 'danger solid' : '', go);
-    box.append(err, para([cancel, ' ', ok], 'modal-btns'));
-    veil.append(box);
-
-    function matches() {
-      if (!typed) return true;
-      var v = typed.value.trim();
-      return o.fold ? v.toLowerCase() === o.typed.toLowerCase() : v === o.typed;
-    }
-    function close() {
-      veil.remove();
-      if (openModal === close) openModal = null;
-    }
-    function go() {
-      if (!matches()) return;
-      ok.disabled = true;
-      cancel.disabled = true;
-      err.textContent = '';
-      o.run(note.value.trim(), typed ? typed.value.trim() : undefined).then(function () {
-        close();
-        modStatus.textContent = o.done;
-        return o.after ? o.after() : loadModeration();
-      }, function (e) {
-        err.textContent = 'Could not do it: ' + e.message;
-        ok.disabled = !matches();
-        cancel.disabled = false;
-      });
-    }
-    ok.disabled = !matches();
-    if (typed) typed.addEventListener('input', function () { ok.disabled = !matches(); });
-    veil.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && !cancel.disabled) close();
-      else if (e.key === 'Enter' && e.target && e.target.tagName === 'INPUT' && !ok.disabled) go();
-    });
-    document.body.append(veil);
-    openModal = close;
-    (typed || note).focus();
-    return veil;
+    p.box.replaceChildren();
+    add(p.box, out);
   }
-
-  // --- The views by the URL's hash ---
-
-  /**
-   * name → {title, group, render(root, params), nav?: the link it lights, box?: a kept element's id}.
-   * No prototype, so a hash such as #constructor or #__proto__ names no view (review fix S7).
-   */
-  var views = Object.create(null);
-  var viewOrder = [];
-  var GROUPS = [['look', 'Look after'], ['numbers', 'Numbers'], ['site', 'Site']];
-  var current = null;
-  var keepStatus = false;
-  function registerView(name, view) {
-    if (!Object.prototype.hasOwnProperty.call(views, name)) viewOrder.push(name);
-    views[name] = view;
+  function live() { return parts.filter(function (p) { return p.box.isConnected; }); }
+  function livePaths() {
+    var out = [];
+    live().forEach(function (p) { p.paths().forEach(function (x) { if (out.indexOf(x) < 0) out.push(x); }); });
+    return out;
   }
-  /** Goes to a hash; the status line stays (the result of an action). */
-  function navigate(hash) {
-    keepStatus = true;
-    if (location.hash === hash) route();
-    else location.hash = hash;
+  function arrived(path, changed) {
+    if (!app.isConnected) return;
+    if (path === STATS) tellEnv();
+    if (changed) redraw(live().filter(function (p) { return p.paths().indexOf(path) >= 0; }));
+    else live().forEach(function (p) { if (p.paths().indexOf(path) >= 0) p.box.removeAttribute('aria-busy'); });
+    tellRead();
+    if (path === REPORTS_PATH) tellBadge();
   }
-  /** Reloads the current view (after an action). */
-  function rerender() {
-    keepStatus = true;
-    route();
-  }
-  /** A small Reload button for a view's bar. */
-  function reloadButton() { return button('Reload', '', rerender); }
-`;
-
-export const SHELL_BOOT_JS = String.raw`
-  // --- The side bar, the router and the first load ---
-
-  function parseHash() {
-    var h = location.hash.replace(/^#/, '');
-    var i = h.indexOf('/');
-    var name = i < 0 ? h : h.slice(0, i);
-    var rest = i < 0 ? '' : h.slice(i + 1);
-    try { rest = decodeURIComponent(rest); } catch (e) { /* kept as written */ }
-    return Object.prototype.hasOwnProperty.call(views, name) ? { name: name, params: rest } : { name: 'reports', params: '' };
-  }
-
-  var navLinks = {};
-  function buildNav() {
-    var nav = document.getElementById('nav');
-    nav.replaceChildren();
-    GROUPS.forEach(function (g) {
-      var names = viewOrder.filter(function (n) { return views[n].group === g[0]; });
-      if (!names.length) return;
-      nav.append(el('div', g[1], 'grp'));
-      names.forEach(function (n) {
-        var a = link(views[n].title, '#' + n);
-        a.dataset.view = n;
-        if (n === 'reports') {
-          var c = el('span', '', 'cnt');
-          c.id = 'nav-count';
-          a.append(c);
-          a.firstChild.textContent = views[n].title + ' ';
-        }
-        navLinks[n] = a;
-        nav.append(a);
-      });
-    });
-  }
-  function markNav(name) {
-    Object.keys(navLinks).forEach(function (n) {
-      var on = n === name;
-      navLinks[n].classList.toggle('on', on);
-      if (on) navLinks[n].setAttribute('aria-current', 'page');
-      else navLinks[n].removeAttribute('aria-current');
-    });
-  }
-
-  var booting = true;
-  function route() {
-    if (!viewHost.isConnected) {
-      // An older page's script (a test's earlier boot): stop listening.
-      window.removeEventListener('hashchange', route);
+  function byKey(key) { return app.querySelector('[data-k="' + CSS.escape(key) + '"]'); }
+  /** Draws parts again; the focus, a field's caret and what stands on the screen stay. */
+  function redraw(list) {
+    if (!list.length) return;
+    if (pressed) {
+      // Not under a finger: a click whose button is replaced is lost.
+      waiting = waiting.concat(list);
       return;
     }
-    var r = parseHash();
-    var v = views[r.name];
-    if (openModal) openModal();
-    if (!keepStatus) modStatus.textContent = '';
-    keepStatus = false;
-    current = r;
-    document.title = 'WebCockpit admin · ' + v.title;
-    markNav(v.nav || r.name);
-    Array.prototype.forEach.call(document.querySelectorAll('.kept'), function (k) { k.hidden = k.id !== v.box; });
-    var root = el('div', null, 'view');
-    root.dataset.view = r.name;
-    viewHost.replaceChildren(root);
-    viewHost.hidden = !!v.box;
-    v.render(root, r.params, booting);
+    var f = document.activeElement, key = f && app.contains(f) ? f.dataset.k : '', caret = null;
+    try { if (key && typeof f.selectionStart === 'number') caret = [f.selectionStart, f.selectionEnd]; } catch (e) { /* a field without a caret */ }
+    var hold = null;
+    if (window.scrollY > 0) {
+      hold = app.querySelector('main .row[aria-expanded=true]');
+      if (!hold || hold.getBoundingClientRect().bottom < 0) hold = Array.prototype.filter.call(app.querySelectorAll('main [data-k]'), function (x) { return x.getBoundingClientRect().top >= 0; })[0];
+    }
+    var holdKey = hold ? hold.dataset.k : '', top = hold ? hold.getBoundingClientRect().top : 0;
+    redrawing = true;
+    try { list.forEach(function (p) { if (p.box.isConnected) drawPart(p); }); } finally { redrawing = false; }
+    // Only here, when nothing is half built, are the parts that went away forgotten.
+    parts = live();
+    drawPlots();
+    redrawPop();
+    if (key && !f.isConnected) {
+      var again = byKey(key);
+      if (again) {
+        again.focus({ preventScroll: true });
+        try { if (caret) again.setSelectionRange(caret[0], caret[1]); } catch (e) { /* the same */ }
+      } else focusHead();
+    }
+    var held = holdKey && byKey(holdKey);
+    if (held) window.scrollBy(0, held.getBoundingClientRect().top - top);
+    showOpened();
   }
-
-  function envName() {
-    var h = location.hostname;
-    if (/^staging\./.test(h)) return 'staging';
-    if (h === 'localhost' || h === '' || /^127\./.test(h) || /\.localhost$/.test(h)) return 'local';
-    return 'production';
+  function redrawAll() {
+    pressed = false;
+    live().forEach(function (p) { p.paths().forEach(want); });
+    redraw(live());
   }
-  document.getElementById('env').textContent = envName();
-
-  buildNav();
-  window.addEventListener('hashchange', route);
-  route();
-  booting = false;
-  // Stats and the queue once for the header and the side bar's count, then
-  // every minute while Reports is open (ADR 0157: no polling elsewhere).
-  loadAll();
-  var timer = setInterval(function () {
-    if (!viewHost.isConnected) { clearInterval(timer); return; }
-    if (current && current.name === 'reports') loadAll();
-  }, 60000);
+  /** Draws the part with this box again: after a press, so also under the finger; its new paths are read. */
+  function redrawPart(box) {
+    var p = live().filter(function (x) { return x.box === box; })[0];
+    if (!p) return;
+    p.paths().forEach(want);
+    pressed = false;
+    redraw([p]);
+  }
+  function focusHead() {
+    var h = app.querySelector('main h1');
+    if (h) h.focus({ preventScroll: true });
+  }
+  document.addEventListener('pointerdown', function () { pressed = true; }, true);
+  function released() {
+    // After the click that follows the release.
+    setTimeout(function () {
+      pressed = false;
+      var list = waiting;
+      waiting = [];
+      redraw(list);
+    }, 0);
+  }
+  document.addEventListener('pointerup', released, true);
+  document.addEventListener('pointercancel', released, true);
+  window.addEventListener('blur', released);
+  /** After a write: what the page shows is read again, everything else when it is next opened. */
+  function refresh() {
+    Object.keys(store).forEach(function (p) { store[p].at = 0; });
+    readAll(livePaths().concat([REPORTS_PATH]));
+  }
 `;

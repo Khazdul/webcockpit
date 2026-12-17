@@ -33,7 +33,7 @@ import { LOG_COLUMNS, type LogRecord, logPage, recentPage, rowOf, sealedBatch } 
 import { builtInLimits, changeNote, currentDefaults, differing, forgetLimitDefaults, limitsInput, loadLimitDefaults } from './limits.ts';
 import { bodyOf, guarded, noteOf } from './moderation.ts';
 import { type D1, type Deps, type Env, error, json, oneOf } from './runtime.ts';
-import { adminGraphs } from './stats.ts';
+import { ACCOUNT_BYTES, adminGraphs, adminOnline } from './stats.ts';
 
 const ACCOUNT_PREFIX = '/api/admin/account/';
 /** The longest `q` of the account list and of the log. */
@@ -68,7 +68,7 @@ const SORT_SQL: Record<AdminAccountSort, string> = {
   created: 'a.created',
   seen: 'a.last_seen',
   items: 'a.item_count',
-  bytes: '(a.item_bytes + a.run_bytes + a.pub_bytes + a.look_bytes)',
+  bytes: `(${ACCOUNT_BYTES})`,
   runs: 'runs',
   pubs: 'a.pub_count',
   state: 'a.state',
@@ -137,7 +137,7 @@ async function accounts(_request: Request, _env: Env, db: D1, url: URL, now: num
       .prepare(`${ROW_SQL} ${where} ORDER BY ${SORT_SQL[sort]} ${dir === 'asc' ? 'ASC' : 'DESC'}, a.name_key ASC LIMIT ?5 OFFSET ?6`)
       .bind(...binds, ADMIN_ACCOUNTS_PAGE, (page - 1) * ADMIN_ACCOUNTS_PAGE),
     db.prepare(`SELECT COUNT(*) AS n FROM account a ${where}`).bind(...binds),
-    db.prepare('SELECT COUNT(*) AS accounts, COALESCE(SUM(item_bytes + run_bytes + pub_bytes + look_bytes), 0) AS bytes FROM account'),
+    db.prepare(`SELECT COUNT(*) AS accounts, COALESCE(SUM(${ACCOUNT_BYTES}), 0) AS bytes FROM account`),
   ]);
   const t = totals?.results[0] ?? {};
   return json({
@@ -284,7 +284,10 @@ async function defaultsPut(request: Request, env: Env, db: D1, _url: URL, now: n
 async function graphs(_request: Request, _env: Env, db: D1, url: URL, now: number): Promise<Response> {
   const range = oneOf(ADMIN_GRAPH_RANGES, url.searchParams.get('range'), '30d' as AdminGraphRange);
   if (!range) return error('bad_request', 400);
-  return json(await adminGraphs(db, range, now));
+  const only = url.searchParams.get('only');
+  if (only === null) return json(await adminGraphs(db, range, now));
+  const online = only === 'online' ? await adminOnline(db, range, now) : null;
+  return online ? json(online) : error('bad_request', 400);
 }
 
 async function log(_request: Request, env: Env, db: D1, url: URL): Promise<Response> {

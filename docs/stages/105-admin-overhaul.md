@@ -33,10 +33,14 @@ correct, logical and understandable.
       list, views, totals, follow the default, Cloudflare's figures,
       environment (ADR 0209 "As built"). Unit and worker 7053 passed. The
       Cloudflare queries have met only a stub: check them on staging.
-- [ ] G. The page after m9 (worktree `stage105-page`): menu, board, rows,
-      flags with info boxes, confirmations, words, phone.
-- [ ] H. Checks: unit, worker, the page in both browsers and at phone
-      width, an independent review of texts against the code again.
+- [x] G. The page after m9 (branch `stage105-page`, worktree
+      `../webcockpit-stage105-page`, not merged): menu, board, rows, flags
+      with info boxes, confirmations, words, phone (ADR 0209 "As built, the
+      page"). Pictures: `img/105-*.png`.
+- [x] H. Checks: unit, worker, the page in both browsers and at phone
+      width done (with G); the independent review done and its points fixed
+      (below); the full e2e 2475 passed, 3 failed under load (keymanager:469,
+      script-code-editor:312, start-sky-clock:37, Firefox), 12 of 12 alone.
 - [ ] I. The owner's token (done: both secrets in staging and production,
       2026-12-17); staging (the owner's go-ahead given for the night of
       2026-12-17); the owner's test; release on the owner's word only.
@@ -118,12 +122,54 @@ Decided by the owner (2026-12-17, "kör enligt rekommendationer"):
 - **24 h** goes for the daily graphs; the online graph keeps it.
 
 Found beside the page: the text a visitor meets while `share` is off says
-"Shared logs open soon", wrong for a temporary stop; the notes limit's
-text is fixed at five.
+"Shared logs open soon", wrong for a temporary stop. (The notes limit's
+text, fixed at five, follows the limit since the review.)
+
+## Review (2026-12-17)
+
+An independent review of `stage105-page` found 0 must-fix, 5 should-fix and
+10 minor points. Each was checked in the code, and all were right.
+
+- **S1–S5, fixed:** each of Cloudflare's datasets fails alone (S1); a
+  switch does not jump back (S2); an overview visible for eight hours reads
+  about 144,000 database rows instead of 6.1 million, 2.9 % of a free day
+  (S3); things are counted everywhere, "8 reports on 3 things" in Numbers
+  (S4); "Logs published" is the one name (S5).
+- **M1–M8 and M10, fixed:** an open info box follows its figures; the 24 h
+  graph moves; MUME boxes are "not shown" instead of "no effect"; the notes'
+  text follows the site's limit; an address whose thing is not listed says
+  so; a token without permission is named as refused; the Worker's log says
+  which query failed; the two storage figures are explained; a switch that
+  was made is not answered as failed. **M9** accepted.
+- **Differs from what was decided:** online now is read every 5 minutes, not
+  every minute, as it alone would pass 5 % (ADR 0209).
+- **Left:** an account with its own limit of notes still meets the site's
+  number in the field; the Community page does not know the account's
+  without a request more.
+- **Pressed in a browser too** (`admin-page.spec`): a picture blocked and
+  unblocked, the entry removed, Suspend, Restore, Log out everywhere, Delete
+  account with its typed name.
 
 ## Test guide (owner)
 
-After the build.
+On staging, at `/admin`, on the desktop and on the phone:
+
+1. **Overview.** Is anything waiting, who is online, how does it go against
+   last week: can you see it at once? Unfold a row in a box. The name
+   `staging` at the bottom left is red, so that it is not taken for production.
+2. **Features.** Rest the pointer on an i, and tap one on the phone. Do you
+   understand what each does? Turn off Community and Hall of Fame: it asks
+   first, and Random Runes and the others then say that they have no
+   effect. Turn it on again.
+3. **Reports.** Report a test log, hide it, find it under Hidden, show it
+   again.
+4. **Accounts.** Open one, change a limit, go back to the defaults.
+5. **Numbers.** Open a graph and its table. At the bottom stand
+   Cloudflare's own figures: compare them with Cloudflare's page.
+6. **Dark**, at the bottom left (on the phone under More).
+
+Wanted: what is hard to find, what is said in a way you would not say it,
+and whether anything takes too much room.
 
 ## Owner feedback
 

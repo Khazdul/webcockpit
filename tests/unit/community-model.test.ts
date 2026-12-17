@@ -14,6 +14,7 @@ import {
   newestListed,
   noteAge,
   noteHint,
+  noteLimitText,
   notesToday,
   pagerText,
   pagesOf,
@@ -98,6 +99,8 @@ describe('the board', () => {
     expect(noteAge(NOW - 30 * 3_600_000, NOW)).toBe('yesterday');
     expect(noteAge(NOW - 4 * 86_400_000, NOW)).toBe('4 days');
     expect(noteHint(41, 250, 4)).toBe('41 / 250 · 4 left today');
+    const opens = 'The field opens again at midnight (UTC).';
+    expect([5, 1, 12, 0, null].map(noteLimitText)).toEqual([`Five notes today, the most a day. ${opens}`, `One note today, the most a day. ${opens}`, `12 notes today, the most a day. ${opens}`, `No more notes today. ${opens}`, `No more notes today. ${opens}`]);
     const day = Date.UTC(2026, 10, 15);
     const notes = [
       { id: 'AAAAAAAAAAA1', writer: 'Fenwick', text: 'a', created: day + 1 },
