@@ -39,7 +39,7 @@
 // pane starts from `—` until GMCP arrives (Inv §2.1 "Inactive panes").
 
 import { type VitalKind, VITAL_KINDS } from './bands';
-import { type SessionBar, levelFromXp, tpBar, xpBar, xpToNextLevel } from './levels';
+import { type SessionBar, levelOf, tpBar, xpBar, xpToNextLevel } from './levels';
 import type { PolledVitals } from './info-answer';
 import { raceLine } from './race';
 
@@ -341,12 +341,12 @@ export class CharModel {
     const xp = num(v.get('xp'));
     const tp = num(v.get('tp'));
     const race = str(this.statusVars.get('race'));
-    const level = xp !== null ? levelFromXp(xp) : num(this.statusVars.get('level'));
+    const level = xp !== null ? levelOf(xp, tp, race) : num(this.statusVars.get('level'));
     return {
       name: this.name ? capitalise(this.name) : null,
       level,
-      xp: xp !== null ? xpBar(xp, this.anchorXp) : null,
-      toNext: xp !== null ? xpToNextLevel(xp) : null,
+      xp: xp !== null ? xpBar(xp, this.anchorXp, level ?? undefined) : null,
+      toNext: xp !== null ? xpToNextLevel(xp, level ?? undefined) : null,
       tp: xp !== null && tp !== null ? tpBar(xp, tp, this.anchorTp, race) : null,
       toggles: {
         sneak: isFlag(v.get('sneak'), 's'),

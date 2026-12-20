@@ -6,8 +6,9 @@
 // - XP now = the last `run_start` XP + the kill/pkill deltas + `xp_loss`
 //   after it (Inv §7.3 "Data"); TP likewise with `tp_gained`/`tp_loss`.
 //   The first `run_start` is the chain's start.
-// - Level is derived from XP now (it follows death-penalty drops), else
-//   the last level an event carried.
+// - Level is the lower of what XP now gives (it follows death-penalty
+//   drops) and the last level an event carried (which knows the TP too:
+//   a level needs both, ADR 0210).
 // - Duration = last event − first event, or `nowUs` − first event live.
 // - Sparklines: kill + pkill XP and `tp_gained` TP as gains per hour
 //   over a trailing window of at least 10 min (`rateSeries`, sampled at
@@ -189,7 +190,9 @@ export function buildStats(events: readonly RunEvent[], opts: StatsOptions = {})
   const startUs = evs.length ? evs[0]!.us : null;
   const lastUs = evs.length ? evs[evs.length - 1]!.us : null;
   const endUs = startUs === null ? null : opts.nowUs !== undefined ? Math.max(opts.nowUs, lastUs!) : lastUs;
-  if (xpNow !== null) level = levelFromXp(xpNow);
+  // The XP follows a death's drop; the events' level knows the TP too (ADR
+  // 0210: a level needs both), so the lower of the two is the level.
+  if (xpNow !== null) level = level === null ? levelFromXp(xpNow) : Math.min(level, levelFromXp(xpNow));
 
   return {
     character,

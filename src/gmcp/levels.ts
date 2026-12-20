@@ -3,10 +3,15 @@
 // level, as cumulative totals. These are facts about the game, written
 // here in our own format.
 //
-// The Character pane derives the level from XP (`Char.StatusVars.level` is
-// not resent after a death level-drop) and shows two progress bars through
+// The Character pane derives the level from XP and TP (`Char.StatusVars.level`
+// is not resent after a death level-drop) and shows two progress bars through
 // the current level, each split into "had at session start" and "gained
 // this session" (Inv §2.2 "Session-gain rules").
+//
+// A level needs both its XP and its TP (ADR 0210): a character with the XP
+// of level 28 and the TP of level 26 is level 26, and MUME says "You need 0
+// exp. points and 1,908 travel points to reach the next level". `levelOf`
+// is the level; `levelFromXp` is only the XP scale.
 
 /** Highest level in the tables. */
 export const MAX_LEVEL = 100;
@@ -96,9 +101,32 @@ export function levelFromXp(xp: number): number {
   return lo + 1;
 }
 
-/** XP still needed for the next level ("TNL"), or null at the top level. */
-export function xpToNextLevel(xp: number): number | null {
-  const level = levelFromXp(xp);
+/** The level a character of `race` with `tp` travel points can have at most (1–100). */
+export function levelFromTp(tp: number, race?: string | null): number {
+  const scale = tpScale(race);
+  let level = 1;
+  while (level < MAX_LEVEL && tp >= TP_AT[level]! * scale) level++;
+  return level;
+}
+
+/**
+ * The character's level: the lower of what the XP and the TP give (ADR
+ * 0210). The TP caps it only when both the TP and the race are known: a
+ * troll needs a tenth of the TP, so without the race the TP says nothing
+ * safe, and the XP alone decides as before.
+ */
+export function levelOf(xp: number, tp?: number | null, race?: string | null): number {
+  const byXp = levelFromXp(xp);
+  if (typeof tp !== 'number' || typeof race !== 'string' || race.trim() === '') return byXp;
+  return Math.min(byXp, levelFromTp(tp, race));
+}
+
+/**
+ * XP still needed for the next level ("TNL"), or null at the top level.
+ * `level` is the character's level when the TP holds it below what the XP
+ * gives (then nothing is needed: 0).
+ */
+export function xpToNextLevel(xp: number, level: number = levelFromXp(xp)): number | null {
   if (level >= MAX_LEVEL) return null;
   return Math.max(0, XP_AT[level]! - xp);
 }
@@ -142,17 +170,19 @@ function sessionBar(
 }
 
 /**
- * The XP bar: progress through the level `xp` gives, split at `anchorXp`
- * (XP at session start; null = no session split).
+ * The XP bar: progress through `level` (default: the level `xp` gives),
+ * split at `anchorXp` (XP at session start; null = no session split). Full
+ * when the XP is already past the level and the TP is what is missing.
  */
-export function xpBar(xp: number, anchorXp: number | null): SessionBar {
-  return sessionBar(XP_AT, levelFromXp(xp), xp, anchorXp, 1);
+export function xpBar(xp: number, anchorXp: number | null, level: number = levelFromXp(xp)): SessionBar {
+  return sessionBar(XP_AT, level, xp, anchorXp, 1);
 }
 
 /**
- * The TP bar: TP progress through the level `xp` gives (troll thresholds
- * × 0.1), split at `anchorTp` (TP at session start; null = no split).
+ * The TP bar: TP progress through the character's level (`levelOf`; troll
+ * thresholds × 0.1), split at `anchorTp` (TP at session start; null = no
+ * split).
  */
 export function tpBar(xp: number, tp: number, anchorTp: number | null, race?: string | null): SessionBar {
-  return sessionBar(TP_AT, levelFromXp(xp), tp, anchorTp, tpScale(race));
+  return sessionBar(TP_AT, levelOf(xp, tp, race), tp, anchorTp, tpScale(race));
 }

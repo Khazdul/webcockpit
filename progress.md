@@ -7423,3 +7423,13 @@ Newest first.
 - **Released as 0.34.0** (tag `v0.34.0`, deploy run 50057177872, migration 0012 applied in production) on the owner's word: `test:prod` 36 passed against mumecockpit.com, `/admin` behind Access.
 - **Production seen by the owner:** `/admin` shows its real data. Cloudflare first refused the token there; the owner put the production secrets in again (no new version) and the figures come in. Hide and Show again were not tried by the owner.
 - **Next:** what the owner finds in use. 5173 needs a restart.
+
+### 2026-12-20 — Fix outside the stages: the level needs XP and TP
+
+- **The owner's report:** a downloaded runlog (Riekor) said level 28; the character is level 26.
+- **Cause:** the level was taken from XP alone. MUME gives a level only with both its XP and its TP; Riekor has level 28's XP and level 26's TP ("You need 0 exp. points and 1,908 travel points").
+- **Fix (ADR 0210):** `levelOf(xp, tp, race)`, the lower of the two (the TP caps only when the race is known, for the trolls' tenth); used by the Character pane (bars too), the run events (`level_up` when the TP arrives), Statistics and the character record. Checked against the 12 characters in the owner's runlogs.
+- **Not changed:** runs already stored keep the level written then.
+- **Tests:** typecheck clean; unit 6561 passed. The demo runs' invented TP made realistic and the backup regenerated, with the view of stage 6 now frozen in the generator (today's defaults broke 13 player tests). Full e2e at five workers before that last change: 2464 passed, 14 failed (13 from the regenerated view, phone-share-link among them; keymanager:469 and start-sky-clock:37 under load); after it the eleven files concerned: 159 passed, start-sky-clock:37 failed under load and passes alone.
+- **Next:** not released; the owner's 5173 needs a restart to show it.
+

@@ -7,7 +7,7 @@
 //                    is `run_start` (baseline level/XP/TP). Leaving
 //                    `playing` folds what is pending and ends the run
 //                    (`run_end`); `connecting` forgets everything.
-//   bus gmcp         Char.Vitals → xp_loss, level_up (level from XP), tp_gained,
+//   bus gmcp         Char.Vitals → xp_loss, level_up (level from XP and TP), tp_gained,
 //                    tp_loss; Group.* → group_changed (player allies in id =
 //                    join order, only when the set changes); Event.Achieved
 //                    → achievement. `us` is the message's receive time (from
@@ -40,7 +40,7 @@ export interface SharedGroup {
   readonly group: GroupModel;
   subscribe(fn: (part: string) => void): () => void;
 }
-import { levelFromXp } from '../gmcp/levels';
+import { levelOf } from '../gmcp/levels';
 import { type Scheduler, realScheduler } from '../script/engine/timers';
 
 export type RunEvent =
@@ -200,9 +200,11 @@ export class RunEventDeriver {
   private xp: number | null = null;
   private foldAnchor: number | null = null;
   private tp: number | null = null;
-  /** Last level seen (from XP; StatusVars while XP is unknown). */
+  /** Last level seen (from XP and TP, ADR 0210; StatusVars while XP is unknown). */
   private level: number | null = null;
   private statusLevel: number | null = null;
+  /** The character's race (StatusVars): the TP a level needs depends on it. */
+  private race: string | null = null;
 
   private pending: Pending[] = [];
   private foldTimer: unknown = null;
@@ -353,8 +355,17 @@ export class RunEventDeriver {
       if (changed && this.isStarted && mayChangeAllies) this.checkAllies(ts);
     } else if (p === 'char.name') {
       const n = isObj(data) ? data.name : undefined;
-      if (typeof n === 'string' && n) this.character = n;
+      if (typeof n === 'string' && n) {
+        if (n !== this.character) this.race = null;
+        this.character = n;
+      }
     } else if (p === 'char.statusvars') {
+      const r = isObj(data) ? data.race : undefined;
+      if (typeof r === 'string' && r.trim() && r !== this.race) {
+        this.race = r;
+        // The race decides what the TP allows: a fall is silent, a rise cannot come of it.
+        if (this.isStarted && this.xp !== null) this.setLevel(levelOf(this.xp, this.tp, this.race), ts);
+      }
       const l = isObj(data) ? num(data.level) : null;
       if (l === null) return;
       this.statusLevel = l;
@@ -374,7 +385,7 @@ export class RunEventDeriver {
     this.xp = num(v.xp);
     this.foldAnchor = this.xp;
     this.tp = num(v.tp);
-    this.level = this.xp !== null ? levelFromXp(this.xp) : this.statusLevel;
+    this.level = this.xp !== null ? levelOf(this.xp, this.tp, this.race) : this.statusLevel;
     const e: RunEvent = { type: 'run_start', us: ts, character: this.character, schema: RUN_EVENT_SCHEMA };
     if (this.level !== null) e.level = this.level;
     if (this.xp !== null) e.xp = this.xp;
@@ -424,7 +435,6 @@ export class RunEventDeriver {
         this.foldAnchor = xp;
       }
       this.xp = xp;
-      this.setLevel(levelFromXp(xp), ts);
     }
     const tp = num(v.tp);
     if (tp !== null) {
@@ -432,6 +442,8 @@ export class RunEventDeriver {
       else if (this.tp !== null && tp < this.tp) this.emit({ type: 'tp_loss', us: ts, tpDelta: tp - this.tp });
       this.tp = tp;
     }
+    // After both: a level needs its XP and its TP, and either may be the one that arrives.
+    if ((xp !== null || tp !== null) && this.xp !== null) this.setLevel(levelOf(this.xp, this.tp, this.race), ts);
   }
 
   /** Level from the latest observation; only a rise is an event. */

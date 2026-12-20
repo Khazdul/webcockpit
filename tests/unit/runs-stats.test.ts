@@ -133,6 +133,18 @@ describe('buildStats', () => {
     expect(m).toMatchObject({ character: null, level: null, durationUs: 0, kills: [], allies: [], ruler: null, runs: 0 });
   });
 
+  it('keeps the level of the events when the XP is ahead of the TP (ADR 0210)', () => {
+    const xp = 7_349_159; // the XP of level 28, the TP of level 26
+    const m = buildStats([{ type: 'run_start', us: T, character: 'Riekor', level: 26, xp, tp: 43_492, schema: 1 }]);
+    expect(m.level).toBe(26);
+    // A death's drop still shows: the XP now gives less than the last event's level.
+    const d = buildStats([
+      { type: 'run_start', us: T, character: 'Riekor', level: 26, xp: xpForLevel(26) + 10, tp: 43_492, schema: 1 },
+      { type: 'xp_loss', us: T + 1e6, xpDelta: -1000 },
+    ]);
+    expect(d.level).toBe(25);
+  });
+
   it('ruler spans the lower level to one above the higher on a net loss too', () => {
     const r = xpRuler(xpForLevel(20) + 10, xpForLevel(19) + 10);
     expect(r).toMatchObject({ fromLevel: 19, toLevel: 21, fromXp: xpForLevel(19), toXp: xpForLevel(21) });

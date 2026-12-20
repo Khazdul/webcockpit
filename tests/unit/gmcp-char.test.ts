@@ -230,3 +230,19 @@ describe('wimpy and berserk (help mood)', () => {
     expect(c.view().wimpy).toBe(269);
   });
 });
+
+describe('CharModel level with too little TP (ADR 0210)', () => {
+  it('stays at the level the TP allows, the XP bar full', () => {
+    const c = new CharModel();
+    c.apply('Char.StatusVars', { level: 26, race: 'Black Númenórean' });
+    c.apply('Char.Vitals', { xp: 7_349_159, tp: 43_492 });
+    const v = c.view();
+    expect(v.level).toBe(26);
+    expect(v.xp!.progress).toBe(1);
+    expect(v.toNext).toBe(0);
+    expect(v.tp!.progress).toBeGreaterThan(0.4);
+    expect(v.tp!.progress).toBeLessThan(0.5);
+    c.apply('Char.Vitals', { tp: 45_400 });
+    expect(c.view().level).toBe(27);
+  });
+});

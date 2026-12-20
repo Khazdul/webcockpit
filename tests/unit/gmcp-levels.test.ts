@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_LEVEL, levelFromXp, tpBar, tpForLevel, tpScale, xpBar, xpForLevel } from '../../src/gmcp/levels';
+import { MAX_LEVEL, levelFromTp, levelFromXp, levelOf, tpBar, tpForLevel, tpScale, xpBar, xpForLevel, xpToNextLevel } from '../../src/gmcp/levels';
 import { BANDS, VITAL_KINDS, bandMidpoint, bandOf, inBand } from '../../src/gmcp/bands';
 
 describe('level table', () => {
@@ -110,5 +110,55 @@ describe('bands', () => {
       expect(bands.at(-1)!.hi).toBe(100);
       for (let i = 1; i < bands.length; i++) expect(bands[i]!.lo).toBe(bands[i - 1]!.hi + 1);
     }
+  });
+});
+
+// ADR 0210: a level needs its XP and its TP. The figures are a real
+// character's: XP of level 28, TP of level 26, "You need 0 exp. points and
+// 1,908 travel points to reach the next level".
+describe('level from XP and TP', () => {
+  const XP = 7_349_159;
+  const TP = 43_492;
+
+  it('is the lower of what the XP and the TP give', () => {
+    expect(levelFromXp(XP)).toBe(28);
+    expect(levelFromTp(TP)).toBe(26);
+    expect(levelOf(XP, TP, 'Black Númenórean')).toBe(26);
+    expect(levelOf(XP, 45_400, 'Man')).toBe(27);
+    expect(levelOf(XP, 48_700, 'Man')).toBe(28);
+    expect(levelOf(XP, 400_000, 'Man')).toBe(28); // more TP than the level asks: the XP decides
+    expect(levelOf(xpForLevel(100), tpForLevel(100), 'Man')).toBe(100);
+  });
+
+  it('lets the XP decide alone while the TP or the race is unknown', () => {
+    expect(levelOf(XP)).toBe(28);
+    expect(levelOf(XP, null, 'Man')).toBe(28);
+    expect(levelOf(XP, TP)).toBe(28);
+    expect(levelOf(XP, TP, null)).toBe(28);
+    expect(levelOf(XP, TP, ' ')).toBe(28);
+  });
+
+  it('asks a troll for a tenth of the TP', () => {
+    expect(levelFromTp(4_349, 'Troll')).toBe(26);
+    expect(levelFromTp(4_540, 'Troll')).toBe(27);
+    expect(levelOf(XP, 4_870, 'Troll')).toBe(28);
+    expect(levelOf(1, 13, 'Troll')).toBe(1);
+  });
+
+  it('every TP threshold maps to its level', () => {
+    for (let l = 2; l <= MAX_LEVEL; l++) {
+      expect(levelFromTp(tpForLevel(l))).toBe(l);
+      expect(levelFromTp(tpForLevel(l) - 1)).toBe(l - 1);
+    }
+    expect(levelFromTp(0)).toBe(1);
+    expect(levelFromTp(1e9)).toBe(100);
+  });
+
+  it('draws the bars through the real level: XP full, TP on its way', () => {
+    expect(xpBar(XP, null, 26).progress).toBe(1);
+    expect(xpToNextLevel(XP, 26)).toBe(0);
+    expect(xpToNextLevel(XP)).toBe(xpForLevel(29) - XP);
+    const tp = tpBar(XP, TP, null, 'Man');
+    expect(tp.progress).toBeCloseTo((TP - 42_000) / (45_400 - 42_000), 6);
   });
 });

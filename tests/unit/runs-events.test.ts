@@ -271,3 +271,47 @@ describe('RunEventDeriver', () => {
     expect(t.d.started).toBe(false);
   });
 });
+
+describe('level with too little TP (ADR 0210)', () => {
+  const XP = 7_349_159; // the XP of level 28
+
+  it('starts the run at the level the TP allows', () => {
+    const t = setup();
+    t.play('Riekor');
+    t.gmcp('Char.StatusVars', { level: 26, race: 'Black Númenórean' });
+    t.gmcp('Char.Vitals', { xp: XP, tp: 43_492 });
+    expect(t.events[0]).toMatchObject({ type: 'run_start', level: 26, xp: XP, tp: 43_492 });
+    t.gmcp('Char.Vitals', { xp: XP + 500 });
+    expect(t.types()).not.toContain('level_up');
+  });
+
+  it('logs the level-up when the TP arrives, not when the XP did', () => {
+    const t = setup();
+    t.play('Riekor');
+    t.gmcp('Char.StatusVars', { level: 26, race: 'Black Númenórean' });
+    t.gmcp('Char.Vitals', { xp: xpForLevel(27) - 10, tp: 45_390 });
+    t.gmcp('Char.Vitals', { xp: xpForLevel(27) + 10 });
+    expect(t.types()).not.toContain('level_up');
+    t.gmcp('Char.Vitals', { tp: 45_400 });
+    expect(t.events.at(-1)).toEqual({ type: 'level_up', us: t.us(), level: 27 });
+  });
+
+  it('lets the XP decide while the race is unknown, and falls silently when it comes', () => {
+    const t = setup();
+    t.play('Riekor');
+    t.gmcp('Char.Vitals', { xp: XP, tp: 43_492 });
+    expect(t.events[0]).toMatchObject({ type: 'run_start', level: 28 });
+    t.gmcp('Char.StatusVars', { level: 26, race: 'Black Númenórean' });
+    expect(t.types()).not.toContain('level_up');
+    t.line('You are dead! Sorry...');
+    expect(t.events.at(-1)).toMatchObject({ type: 'char_death', level: 26 });
+  });
+
+  it('asks a troll for a tenth of the TP', () => {
+    const t = setup();
+    t.play('Stewash');
+    t.gmcp('Char.StatusVars', { level: 28, race: 'Troll' });
+    t.gmcp('Char.Vitals', { xp: XP, tp: 4_900 });
+    expect(t.events[0]).toMatchObject({ type: 'run_start', level: 28 });
+  });
+});

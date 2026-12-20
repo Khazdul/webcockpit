@@ -55,7 +55,7 @@ import type { Scheduler } from '../script/engine/timers';
 import { ABILITIES, AGE_NAMES, type Ability, ageAt, ageInYears } from './age';
 import { stripAnsi } from './comm';
 import { type InfoAnswer, type LoginAnswer, purseOf } from './info-answer';
-import { levelFromXp, tpForLevel, xpToNextLevel } from './levels';
+import { levelOf, tpForLevel, xpToNextLevel } from './levels';
 import { ageFactor } from './race';
 import type { Sex } from './sex';
 
@@ -541,7 +541,7 @@ export function buildSnapshot(i: SnapshotInput): CharacterSnapshot {
   if (subrace) s.subrace = subrace;
   if (subclass) s.subclass = subclass;
   if (i.sex) s.sex = i.sex;
-  const level = a?.level ?? (i.xp !== null ? levelFromXp(i.xp) : null) ?? whole(sv.get('level'));
+  const level = a?.level ?? (i.xp !== null ? levelOf(i.xp, i.tp, race) : null) ?? whole(sv.get('level'));
   if (level !== null && level >= 0) s.level = level;
   if (a && a.years !== null && a.months !== null && a.days !== null) s.age = { years: a.years, months: a.months, days: a.days };
   const stats: NonNullable<CharacterSnapshot['stats']> = {};
@@ -558,7 +558,7 @@ export function buildSnapshot(i: SnapshotInput): CharacterSnapshot {
   if (i.xp !== null && i.tp !== null) {
     const nextXp = whole(sv.get('next-level-xp'));
     const nextTp = whole(sv.get('next-level-tp'));
-    const xp = nextXp !== null ? Math.max(0, nextXp - i.xp) : xpToNextLevel(i.xp);
+    const xp = nextXp !== null ? Math.max(0, nextXp - i.xp) : xpToNextLevel(i.xp, s.level);
     const tpAt = nextTp ?? (s.level !== undefined ? tpForLevel(s.level + 1, race) : null);
     if (xp !== null && tpAt !== null) s.toNext = { xp, tp: Math.max(0, tpAt - i.tp) };
   }

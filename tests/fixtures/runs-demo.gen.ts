@@ -46,7 +46,6 @@ const { RunEventDeriver } = await import('../../src/runs/events');
 const { summarizeAll } = await import('../../src/runs/summary');
 const { FakeScheduler } = await import('../../src/script/engine/timers');
 const { makeRunId, parseRecord } = await import('../../src/capture/format');
-const { defaultSettings, viewSnapshot } = await import('../../src/settings/types');
 const { xpForLevel } = await import('../../src/gmcp/levels');
 type RunEvent = import('../../src/runs/events').RunEvent;
 type RunMeta = import('../../src/capture/store').RunMeta;
@@ -54,7 +53,11 @@ type RunChunk = import('../../src/capture/store').RunChunk;
 
 const ESC = '\x1b';
 const c = (code: number, s: string): string => `${ESC}[${code}m${s}${ESC}[0m`;
-const VIEW = JSON.stringify(viewSnapshot(defaultSettings()));
+// The view these logs were recorded with (the defaults of stage 6), kept as it
+// was: tests play them as logs older than the dock looks and today's panes, so
+// a regeneration must not give them today's defaults.
+const VIEW =
+  '{"appearance":{"font":"dejavu","size":15,"padding":0,"fg":"#c0c0c0","bg":"#000000","ansi":["#000000","#800000","#008000","#808000","#000080","#800080","#008080","#c0c0c0","#808080","#ff0000","#00ff00","#ffff00","#0000ff","#ff00ff","#00ffff","#ffffff"],"cursorStyle":"beam","cursorBlink":true},"panes":{"character":{"on":true,"color":"black","border":true},"timers":{"on":true,"color":"red","border":true},"group":{"on":true,"color":"green","border":true},"comm":{"on":true,"color":"blue","border":true},"ui":{"on":true,"color":"black","border":true}},"layout":{"docks":{"left":{"size":33,"panes":[]},"right":{"size":33,"panes":[{"id":"character","desired":9},{"id":"timers","desired":8},{"id":"group","desired":6},{"id":"comm","desired":10},{"id":"ui","desired":5}]},"top":{"size":10,"panes":[]},"bottom":{"size":10,"panes":[]}},"floating":[]},"group":{"showPlayers":true,"npcMode":"labeled"},"comm":{"filters":{},"showHeader":true},"timers":{"groups":{"spell":{"enabled":true,"color":"blue","cols":4,"clock":false,"bar":true},"buff":{"enabled":true,"color":"green","cols":4,"clock":false,"bar":true},"debuff":{"enabled":true,"color":"red","cols":4,"clock":false,"bar":true},"stored":{"enabled":true,"color":"magenta","cols":4,"clock":false,"bar":true},"blind":{"enabled":true,"color":"cyan","cols":2,"clock":false,"bar":true},"charm":{"enabled":true,"color":"violet","cols":1,"clock":false,"bar":true}},"headers":true,"compact":true}}';
 const SIZE = JSON.stringify({ cols: 160, rows: 48 });
 
 // ------------------------------------------------------------ log writer
@@ -262,7 +265,7 @@ const member = (id: number, type: string, name: string, hp = 150, label: string 
 /** Gittan, 2026-09-25 20:15: rats and an undead in the old barrow. */
 function gittan1(): Log {
   const log = new Log(new Date(2026, 8, 25, 20, 15, 4));
-  const ch: Char = { name: 'Gittan', fullname: 'Gittan the Wanderer', race: 'Hobbit', level: 14, xp: xpForLevel(14) + 1_500, tp: 3_120, hp: 88, mana: 60, mp: 140 };
+  const ch: Char = { name: 'Gittan', fullname: 'Gittan the Wanderer', race: 'Hobbit', level: 14, xp: xpForLevel(14) + 1_500, tp: 9_520, hp: 88, mana: 60, mp: 140 };
   const P = 'o-';
   login(log, ch, [member(1, 'you', 'Gittan', 88)], P);
   log.line(c(32, 'The Prancing Pony'));
@@ -428,7 +431,7 @@ function rasta2(ch: Char): Log {
 /** Gittan, 2026-09-27 18:40: a short evening. */
 function gittan2(): Log {
   const log = new Log(new Date(2026, 8, 27, 18, 40, 51));
-  const ch: Char = { name: 'Gittan', fullname: 'Gittan the Wanderer', race: 'Hobbit', level: 14, xp: xpForLevel(14) + 5_060, tp: 3_140, hp: 88, mana: 60, mp: 140 };
+  const ch: Char = { name: 'Gittan', fullname: 'Gittan the Wanderer', race: 'Hobbit', level: 14, xp: xpForLevel(14) + 5_060, tp: 9_540, hp: 88, mana: 60, mp: 140 };
   const P = 'o-';
   login(log, ch, [member(1, 'you', 'Gittan', 88)], P);
   log.line(c(32, 'The Prancing Pony'));
