@@ -7431,5 +7431,7 @@ Newest first.
 - **Fix (ADR 0210):** `levelOf(xp, tp, race)`, the lower of the two (the TP caps only when the race is known, for the trolls' tenth); used by the Character pane (bars too), the run events (`level_up` when the TP arrives), Statistics and the character record. Checked against the 12 characters in the owner's runlogs.
 - **Not changed:** runs already stored keep the level written then.
 - **Tests:** typecheck clean; unit 6561 passed. The demo runs' invented TP made realistic and the backup regenerated, with the view of stage 6 now frozen in the generator (today's defaults broke 13 player tests). Full e2e at five workers before that last change: 2464 passed, 14 failed (13 from the regenerated view, phone-share-link among them; keymanager:469 and start-sky-clock:37 under load); after it the eleven files concerned: 159 passed, start-sky-clock:37 failed under load and passes alone.
-- **Next:** not released; the owner's 5173 needs a restart to show it.
+- **Released as 0.34.1** on the owner's word ("publicera", 2026-12-20): `build:site` 36 passed; tag `v0.34.1` (6b417fd0), deploy run 50666408765 green; `/release.json` on mumecockpit.com says 0.34.1; `test:prod` against it 35 passed, `site-root.spec:31` (Chromium) failed once and passes alone (8 of 8). The full e2e was not run again after the generator's frozen view.
+- **Commits:** 6e3dc316 (the fix), 6b417fd0 (the release).
+- **Next:** what the owner finds in use. 5173 needs a restart.
 
