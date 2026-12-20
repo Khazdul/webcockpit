@@ -114,6 +114,11 @@ Statuses: Planned, Next, In progress, Owner testing, Done.
 
 ## Loose ends
 
+- **Runs stored before 0.34.1 keep the level written then** (ADR 0210
+  point 8): a run of a character whose XP was ahead of its TP still says
+  the higher level in History and in a download. No migration (the
+  events hold no race); the owner's call if one is wanted.
+
 - **The docks' look, for a later session** (the owner, 2026-11-29): the
   heading text, the background textures and the hover texture on the
   heading row (stage 83 J built them; he keeps them for now).
@@ -7433,5 +7438,5 @@ Newest first.
 - **Tests:** typecheck clean; unit 6561 passed. The demo runs' invented TP made realistic and the backup regenerated, with the view of stage 6 now frozen in the generator (today's defaults broke 13 player tests). Full e2e at five workers before that last change: 2464 passed, 14 failed (13 from the regenerated view, phone-share-link among them; keymanager:469 and start-sky-clock:37 under load); after it the eleven files concerned: 159 passed, start-sky-clock:37 failed under load and passes alone.
 - **Released as 0.34.1** on the owner's word ("publicera", 2026-12-20): `build:site` 36 passed; tag `v0.34.1` (6b417fd0), deploy run 50666408765 green; `/release.json` on mumecockpit.com says 0.34.1; `test:prod` against it 35 passed, `site-root.spec:31` (Chromium) failed once and passes alone (8 of 8). The full e2e was not run again after the generator's frozen view.
 - **Commits:** 6e3dc316 (the fix), 6b417fd0 (the release).
+- **Full e2e on the released code** (0.34.1, five workers, on battery, 51 min): 2461 passed, 17 failed under load in twelve files (account-page, account-pages, chrome, looks-bear, looks-map-tokens, looks-shared, map-tilesets, menu-sub-morph, pane-buttons, player:148, script-manual, start-sky-clock); those twelve files alone at two workers: 222 passed, none failed.
 - **Next:** what the owner finds in use. 5173 needs a restart.
-
