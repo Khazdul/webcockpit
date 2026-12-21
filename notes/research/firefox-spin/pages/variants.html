@@ -1,0 +1,27 @@
+<!doctype html><meta charset="utf-8"><title>variants</title>
+<style>body{background:#222;color:#ddd;height:4000px}
+@keyframes p{0%,100%{opacity:1}50%{opacity:.3}} @keyframes m{to{transform:translateX(300px)}}
+.b{width:40px;height:40px;background:#fc0;margin:8px} .p{animation:p 1.4s ease-in-out infinite} .m{animation:m 2s linear infinite alternate} .t{transition:transform .4s,opacity .4s}</style>
+<h1>variants</h1><div id="h"></div>
+<script>
+const h = document.getElementById('h'); const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const box = (c) => { const e = document.createElement('div'); e.className = 'b ' + c; h.append(e); return e; };
+const step = (as, ms) => { let t = 0; const id = setInterval(() => { for (const a of as) { if (a.playState !== 'paused') a.pause(); a.currentTime = (a.currentTime ?? 0) + 50; } if ((t += 50) >= ms) clearInterval(id); }, 50); return wait(ms + 100); };
+window.V = {
+  finish: async () => { const e = box('t'); await wait(100); e.style.transform = 'translateX(200px)'; await wait(700); },
+  restarted: async () => { const e = box('t'); await wait(100); for (let i = 0; i < 20; i++) { e.style.transform = `translateX(${i % 2 ? 200 : 10}px)`; await wait(80); } await wait(700); },
+  displaynone: async () => { const e = box('p'); await wait(500); e.style.display = 'none'; },
+  visibility: async () => { const e = box('p'); await wait(500); e.style.visibility = 'hidden'; },
+  opacity0: async () => { const e = box('m'); await wait(500); h.style.opacity = '0'; },
+  removed: async () => { const e = box('p'); await wait(500); e.remove(); },
+  paused: async () => { const e = box('p'); await wait(500); e.getAnimations()[0].pause(); },
+  pausedatonce: async () => { const e = box('p'); e.getAnimations()[0].pause(); await wait(300); },
+  stepped: async () => { const e = box('p'); await wait(20); await step(e.getAnimations(), 2000); },
+  steppedcancel: async () => { const e = box('p'); await wait(20); await step(e.getAnimations(), 2000); e.classList.remove('p'); },
+  steppedremoved: async () => { const e = box('p'); await wait(20); await step(e.getAnimations(), 2000); e.remove(); },
+  offscreen: async () => { const e = box('p'); await wait(500); e.style.cssText = 'position:absolute;top:3500px'; },
+  waapifinish: async () => { const e = box(''); const a = e.animate([{ transform: 'none' }, { transform: 'translateX(200px)' }], { duration: 500, fill: 'forwards' }); await a.finished; await wait(300); },
+  running: async () => { box('p'); await wait(300); },
+};
+window.reset = () => { h.style.opacity = ''; h.replaceChildren(); };
+</script>

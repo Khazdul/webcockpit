@@ -7440,3 +7440,12 @@ Newest first.
 - **Commits:** 6e3dc316 (the fix), 6b417fd0 (the release).
 - **Full e2e on the released code** (0.34.1, five workers, on battery, 51 min): 2461 passed, 17 failed under load in twelve files (account-page, account-pages, chrome, looks-bear, looks-map-tokens, looks-shared, map-tilesets, menu-sub-morph, pane-buttons, player:148, script-manual, start-sky-clock); those twelve files alone at two workers: 222 passed, none failed.
 - **Next:** what the owner finds in use. 5173 needs a restart.
+
+### 2026-12-22 — Investigation outside the stages: Firefox painting without end at `layout.frame_rate` 0
+
+- **The owner's report:** Firefox at 240-290 % CPU and 42-49 W with WebCockpit still and the weather off.
+- **Result:** not reproduced, no trigger known. The system's Firefox 161 in a clean profile is quiet at 0 on its own and with WebCockpit connected and still, after each change that could be measured. A leftover animation in Firefox's compositor gives the same kind of load (made by hand: about 240 %, 47-50 W) and goes on when the pref is set to -1 without a restart; that it was the owner's case is not proven, and the thread shares differ.
+- **Also found:** Enter MUME's 6.3 s transition costs about 60 W at 0, then ends.
+- **Not tested** (95 C limit): balloons, a restored session with WebCockpit in front, a long session. No extensions, no real profile.
+- **Next (the owner):** decide on the warning in the latency report; take a Firefox profile if it happens again. Steps, proposals and a Bugzilla draft (not sent): `notes/research/firefox-spin/README.md`.
+- **No product code changed.** Tools: `notes/research/firefox-spin/`.
