@@ -1,5 +1,5 @@
-//! Drawing in OpenGL ES 3: filled boxes and glyphs from one atlas, one draw
-//! call per frame. Knows of no window system: it is given a `glow` context.
+//! Drawing in OpenGL ES 3: filled boxes and glyphs from one atlas, and sheets,
+//! in one or two draw calls per frame (each costs the text some 2 us). Knows of no window system: it is given a `glow` context.
 
 use crate::look;
 use crate::map::Picture;
@@ -21,6 +21,8 @@ static BOLD_FACE: &[u8] = include_bytes!("../fonts/Hack-Bold.ttf");
 const ATLAS: i32 = 2048;
 /// Floats an instance: box, atlas box, colour.
 const STRIDE: usize = 12;
+/// Sheets a draw call: GLES 3 promises 16 textures, two are the atlas and the map.
+const SHEETS: usize = 14;
 
 const VERT: &str = r#"#version 300 es
 layout(location=0) in vec4 box;
@@ -40,13 +42,16 @@ const FRAG: &str = r#"#version 300 es
 precision mediump float;
 uniform sampler2D atlas;
 uniform sampler2D map;
-uniform sampler2D sheet;
+uniform sampler2D sheet[14];
 in highp vec2 uv;
 flat in vec4 c;
 out vec4 o;
 void main() {
   if (c.a < -1.0) {
-    o = texture(sheet, uv) * c.r;
+    vec4 s = vec4(0.0);
+    switch (int(c.g)) {
+CASES    }
+    o = s * c.r;
     return;
   }
   if (c.a < 0.0) {
@@ -158,6 +163,8 @@ pub struct Gfx {
     ctx: ScaleContext,
     /// By character, and bold 1, italic 2.
     glyphs: HashMap<(char, u8), Option<Glyph>>,
+    /// Those of ASCII, by character and style.
+    everyday: [Option<Option<Glyph>>; 512],
     icons: HashMap<String, HashMap<u32, Option<Glyph>>>,
     pen: (i32, i32, i32),
     data: Vec<f32>,
@@ -170,6 +177,8 @@ pub struct Gfx {
     pub sheets: Vec<(Place, glow::NativeTexture)>,
     /// Which boxes of `data` are sheets, and their pictures.
     laid: Vec<(usize, glow::NativeTexture)>,
+    /// What the texture units from 2 on hold.
+    bound: [Option<glow::NativeTexture>; SHEETS],
 }
 
 impl Gfx {
@@ -178,7 +187,8 @@ impl Gfx {
             let prog = gl.create_program().unwrap();
             for (kind, src) in [(glow::VERTEX_SHADER, VERT), (glow::FRAGMENT_SHADER, FRAG)] {
                 let s = gl.create_shader(kind).unwrap();
-                gl.shader_source(s, src);
+                let cases: String = (0..SHEETS).map(|i| format!("case {i}: s = textureLod(sheet[{i}], uv, 0.0); break;\n")).collect();
+                gl.shader_source(s, &src.replace("CASES", &cases));
                 gl.compile_shader(s);
                 assert!(gl.get_shader_compile_status(s), "{}", gl.get_shader_info_log(s));
                 gl.attach_shader(prog, s);
@@ -202,10 +212,10 @@ impl Gfx {
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
             gl.uniform_1_i32(gl.get_uniform_location(prog, "map").as_ref(), 1);
-            gl.uniform_1_i32(gl.get_uniform_location(prog, "sheet").as_ref(), 2);
+            gl.uniform_1_i32_slice(gl.get_uniform_location(prog, "sheet").as_ref(), &std::array::from_fn::<i32, SHEETS, _>(|i| i as i32 + 2));
             gl.get_uniform_location(prog, "view")
         };
-        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, sheets: vec![], laid: vec![] };
+        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, sheets: vec![], laid: vec![], bound: [None; SHEETS] };
         g.set_cell(cell);
         g
     }
@@ -214,6 +224,7 @@ impl Gfx {
     pub fn set_cell(&mut self, cell: Cell) {
         self.cell = cell;
         self.glyphs.clear();
+        self.everyday = [None; 512];
         self.icons.clear();
         self.pen = (8, 0, 8);
         unsafe {
@@ -233,12 +244,20 @@ impl Gfx {
     }
 
     fn glyph(&mut self, c: char, style: u8) -> Option<Glyph> {
+        // Every character of the screen comes here at every picture: the everyday ones without a search.
+        let at = (c as usize) << 2 | (style & (BOLD | ITALIC)) as usize;
+        if let Some(Some(g)) = self.everyday.get(at) {
+            return *g;
+        }
         if let Some(g) = self.glyphs.get(&(c, style)) {
             return *g;
         }
         let spare = if FontRef::from_index(REGULAR, 0)?.charmap().map(c) == 0 { Some(spare_font(c)?) } else { None };
         let g = self.raster(c, style, spare);
         self.glyphs.insert((c, style), g);
+        if let Some(e) = self.everyday.get_mut(at) {
+            *e = Some(g);
+        }
         g
     }
 
@@ -334,6 +353,7 @@ impl Gfx {
         unsafe {
             let gl = &self.gl;
             gl.active_texture(glow::TEXTURE2);
+            self.bound = [None; SHEETS];
             match s {
                 Ok(Sheet { place, w, h, px }) => {
                     let tex = old.map_or_else(|| gl.create_texture().unwrap(), |o| o.1);
@@ -362,10 +382,11 @@ impl Gfx {
                 continue;
             }
             let r = p.rect.map(|v| (v * self.cell.scale).round());
+            let slot = (self.laid.len() % SHEETS) as f32;
             self.laid.push((self.data.len() / STRIDE, *tex));
             self.data.extend(r);
             self.data.extend([0.0, 0.0, 1.0, 1.0]);
-            self.data.extend([p.opacity, 0.0, 0.0, -2.0]);
+            self.data.extend([p.opacity, slot, 0.0, -2.0]);
         }
     }
 
@@ -394,15 +415,21 @@ impl Gfx {
                 self.gl.active_texture(glow::TEXTURE1);
                 self.gl.bind_texture(glow::TEXTURE_2D, Some(m.tex));
             }
-            self.gl.active_texture(glow::TEXTURE2);
             let bytes = std::slice::from_raw_parts(self.data.as_ptr().cast::<u8>(), self.data.len() * 4);
             self.gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
             let mut done = 0;
-            for (at, tex) in &self.laid {
-                self.boxes(done, *at);
-                self.gl.bind_texture(glow::TEXTURE_2D, Some(*tex));
-                self.boxes(*at, at + 1);
-                done = at + 1;
+            for (n, some) in self.laid.chunks(SHEETS).enumerate() {
+                if n > 0 {
+                    self.boxes(done, some[0].0);
+                    done = some[0].0;
+                }
+                for (i, (_, tex)) in some.iter().enumerate().filter(|(i, s)| self.bound[*i] != Some(s.1)) {
+                    self.gl.active_texture(glow::TEXTURE2 + i as u32);
+                    self.gl.bind_texture(glow::TEXTURE_2D, Some(*tex));
+                }
+                for (b, s) in self.bound.iter_mut().zip(some) {
+                    *b = Some(s.1);
+                }
             }
             self.boxes(done, self.data.len() / STRIDE);
             self.gl.active_texture(glow::TEXTURE0);
