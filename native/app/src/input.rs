@@ -145,7 +145,11 @@ impl Input {
                 self.history.remove(0);
             }
         }
-        self.select_all();
+        if crate::look::auto_clear() {
+            self.clear();
+        } else {
+            self.select_all();
+        }
         (s, false)
     }
     pub fn set_masked(&mut self, on: bool) {

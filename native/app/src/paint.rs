@@ -125,7 +125,8 @@ pub struct Sheet {
 fn svg(text: &str, scale: f32, w: u32, h: u32) -> Option<sk::Pixmap> {
     let faces = Faces;
     let resolvers = usvg::Resolvers { font: &faces, ..Default::default() };
-    let tree = usvg::Tree::from_str(text, &usvg::Options::default(), &resolvers).map_err(|e| eprintln!("a sheet: {e}\n{text}")).ok()?;
+    let options = usvg::Options { resources_dir: Some(assets()), ..Default::default() };
+    let tree = usvg::Tree::from_str(text, &options, &resolvers).map_err(|e| eprintln!("a sheet: {e}\n{text}")).ok()?;
     let mut map = sk::Pixmap::new(w, h)?;
     resvg::render(&tree, sk::Transform::from_scale(scale, scale), &mut map.as_mut());
     Some(map)

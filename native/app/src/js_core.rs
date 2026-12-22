@@ -293,6 +293,7 @@ enum Wire {
     Modal(tag::Modal, bool),
     Fullscreen((tag::Fullscreen,)),
     Restart((tag::Restart,)),
+    Look(tag::Look, Box<crate::look::Look>),
     Layout(tag::Layout, Layout),
     Pane(tag::Pane, String, Vec<Op>),
     Fields(tag::Fields, String, u32, Vec<Field>),
@@ -307,7 +308,7 @@ enum Wire {
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Modal "modal" Fullscreen "fullscreen"
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Modal "modal" Fullscreen "fullscreen" Look "look"
         Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after");
 }
 
@@ -344,6 +345,7 @@ impl From<Wire> for CoreEvent {
             Wire::Modal(_, on) => CoreEvent::Modal(on),
             Wire::Fullscreen(_) => CoreEvent::Fullscreen,
             Wire::Quit(_) => CoreEvent::Quit,
+            Wire::Look(_, l) => CoreEvent::Look(l),
             Wire::Restart(_) => CoreEvent::Restart,
             Wire::Layout(_, l) => CoreEvent::Panel(Panel::Layout(l)),
             Wire::Pane(_, id, ops) => CoreEvent::Panel(Panel::Pane(id, ops)),
@@ -447,7 +449,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                 match e {
                     UiEvent::Submit { text, secret } => call(scope, &submit, &[Arg::Str(text), Arg::Bool(secret)]),
                     UiEvent::Key(name) => call(scope, &key, &[Arg::Str(name)]),
-                    UiEvent::Size { cols, rows, cell, px } => call(scope, &size, &[Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into()), Arg::Num(px[0].into()), Arg::Num(px[1].into())]),
+                    UiEvent::Size { cols, rows, cell, px, full } => call(scope, &size, &[Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into()), Arg::Num(px[0].into()), Arg::Num(px[1].into()), Arg::Bool(full)]),
                     UiEvent::MenuMouse { what, x, y, n } => call(scope, &menu_mouse, &[Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(n.into())]),
                     UiEvent::MenuKey { name, text } => call(scope, &menu_key, &[Arg::Str(name), Arg::Str(text)]),
                     UiEvent::Mouse { win, what, x, y } => call(scope, &mouse, &[Arg::Str(win), Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into())]),

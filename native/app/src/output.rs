@@ -1,11 +1,10 @@
 //! The game output: scrollback, word wrap, what is in view. Pure.
 
-use crate::model::{Line, NONE, Run, TRUECOLOR};
+use crate::model::{Line, NONE, Run};
 use std::collections::VecDeque;
 
-pub const SCROLLBACK: usize = 20_000;
-/// The web client's default input colour (Amber, src/theme/presets.ts).
-pub const ECHO: u32 = TRUECOLOR | 0xf6b345;
+/// The input colour of the settings.
+pub const ECHO: u32 = crate::look::INPUT;
 
 #[derive(Default)]
 pub struct Output {
@@ -74,7 +73,7 @@ impl Output {
 
     fn add(&mut self, line: Line) {
         self.lines.push_back(line);
-        if self.lines.len() > SCROLLBACK {
+        while self.lines.len() > crate::look::scrollback() {
             self.lines.pop_front();
             self.dropped += 1;
         }
@@ -227,7 +226,7 @@ mod tests {
     #[test]
     fn scrollback_is_bounded_and_numbers_stay() {
         let mut o = Output::default();
-        for i in 0..SCROLLBACK + 3 {
+        for i in 0..crate::look::scrollback() + 3 {
             o.push(Line::plain(&i.to_string(), NONE), false);
         }
         assert!(o.get(2).is_none());

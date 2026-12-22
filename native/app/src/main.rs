@@ -5,6 +5,7 @@ mod input;
 mod js;
 mod js_core;
 mod keys;
+mod look;
 mod map;
 mod model;
 mod net;
@@ -48,8 +49,6 @@ use winit::{
     window::{CursorIcon, Window, WindowId},
 };
 
-/// Font size in logical px, as the web client's default.
-const FONT: f32 = 17.0;
 /// Pictures closer together than this are drawn as one (a flood of text).
 const MIN_GAP: Duration = Duration::from_millis(3);
 
@@ -83,7 +82,7 @@ impl Win {
     }
     fn show(&mut self) {
         let s = self.window.inner_size();
-        self.gfx.flush(s.width, s.height, rgb(0, 0), self.window.scale_factor() as f32);
+        self.gfx.flush(s.width, s.height, rgb(look::BG, 0), self.window.scale_factor() as f32);
     }
 }
 
@@ -168,7 +167,7 @@ struct App {
 }
 
 fn cell_for(window: &Window) -> Cell {
-    measure((FONT as f64 * window.scale_factor()) as f32)
+    measure((look::size() as f64 * window.scale_factor()) as f32)
 }
 
 impl App {
@@ -216,12 +215,45 @@ impl App {
                         w.window.set_fullscreen((!full).then_some(winit::window::Fullscreen::Borderless(None)));
                     }
                 }
+                CoreEvent::Look(l) => {
+                    if look::set(&l) {
+                        self.letters();
+                    }
+                }
                 CoreEvent::Quit => self.quit = true,
                 CoreEvent::Restart => (self.quit, self.restart) = (true, true),
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
                 CoreEvent::Panel(p) => self.panes.take(p),
             }
         }
+    }
+
+    /// The letters have another size, and with them every cell.
+    fn letters(&mut self) {
+        let own = self.own.values_mut().map(|o| &mut o.1);
+        let texts = self.editors.values_mut().map(|e| &mut e.1);
+        for w in self.win.iter_mut().chain(own).chain(texts) {
+            w.ctx.make_current(&w.surface).expect("make current");
+            w.gfx.set_cell(cell_for(&w.window));
+        }
+        self.tell_size();
+        for (pane, win) in self.own.values() {
+            self.tell_own(pane, win);
+        }
+        self.place();
+    }
+
+    fn tell_size(&self) {
+        let Some(win) = &self.win else { return };
+        let g = win.grid(false);
+        let (cols, rows) = ((g.w / g.cw) as u16, ((g.h - g.y0) / g.ch) as u16);
+        (self.to_core)(UiEvent::Size { cols, rows, cell: [g.cw, g.ch, win.window.scale_factor() as f32], px: [g.w, g.h], full: win.window.fullscreen().is_some() });
+    }
+
+    fn tell_own(&self, pane: &str, win: &Win) {
+        let g = win.grid(true);
+        let (cols, rows) = ((g.w / g.cw - 1.0).max(1.0) as u16, (g.h / g.ch).max(1.0) as u16);
+        (self.to_core)(UiEvent::Own { pane: pane.into(), cols, rows, cell: [g.cw, g.ch, win.window.scale_factor() as f32] });
     }
 
     /// Draws at once, without waiting for the compositor's frame clock; only
@@ -267,11 +299,15 @@ impl App {
             let (a, b) = (a.max(first), b.max(first).min(first + cols));
             g.rect(pad + (a - first) as f32 * cw, ty, (b - a) as f32 * cw, ch, rgb(TRUECOLOR | 0x30507a, 0));
         }
-        for (i, c) in text.iter().skip(first).take(cols).enumerate() {
-            g.char(pad + i as f32 * cw, ty, *c, false, rgb(ECHO, 0));
+        let caret = (self.input.caret() - first) as f32;
+        let ([dx, dy, dw, dh], block) = look::caret(cw, ch);
+        let keys = self.panes.focus.is_none();
+        if keys {
+            g.rect(pad + caret * cw + dx, ty + dy, dw, dh, rgb(ECHO, 0));
         }
-        if self.panes.focus.is_none() {
-            g.rect(pad + (self.input.caret() - first) as f32 * cw, ty, (cw / 6.0).ceil(), ch, rgb(ECHO, 0));
+        for (i, c) in text.iter().skip(first).take(cols).enumerate() {
+            let under = keys && block && i as f32 == caret;
+            g.char(pad + i as f32 * cw, ty, *c, false, rgb(if under { look::BG } else { ECHO }, 0));
         }
         self.panes.draw(g, "", grid);
         if self.asking {
@@ -966,9 +1002,8 @@ impl ApplicationHandler<AppEvent> for App {
                 WindowEvent::CloseRequested => return (self.to_core)(UiEvent::Own { pane: pane.clone(), cols: 0, rows: 0, cell: [0.0; 3] }),
                 WindowEvent::Resized(s) => {
                     win.resize(*s);
-                    let g = win.grid(true);
-                    let (cols, rows) = ((g.w / g.cw - 1.0).max(1.0) as u16, (g.h / g.ch).max(1.0) as u16);
-                    (self.to_core)(UiEvent::Own { pane: pane.clone(), cols, rows, cell: [g.cw, g.ch, win.window.scale_factor() as f32] });
+                    let (pane, win) = &self.own[&id];
+                    self.tell_own(pane, win);
                     return self.draw();
                 }
                 WindowEvent::ScaleFactorChanged { .. } => {
@@ -990,8 +1025,7 @@ impl ApplicationHandler<AppEvent> for App {
             WindowEvent::Resized(s) => {
                 if let Some(win) = &self.win {
                     win.resize(s);
-                    let g = win.grid(false);
-                    (self.to_core)(UiEvent::Size { cols: (g.w / g.cw) as u16, rows: ((g.h - g.y0) / g.ch) as u16, cell: [g.cw, g.ch, win.window.scale_factor() as f32], px: [g.w, g.h] });
+                    self.tell_size();
                     self.place();
                     self.draw();
                 }

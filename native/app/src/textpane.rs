@@ -3,10 +3,10 @@
 //! selection that is copied when the button comes up.
 
 use crate::gfx::{Cell, Gfx, rgb};
+use crate::look;
 use crate::model::*;
 use crate::output::{Output, Row, wrap};
 
-pub const TEXT: u32 = 0xc0c0c0;
 const SELECTED: u32 = TRUECOLOR | 0x30507a;
 /// The live part's share of the rows, until the divider is dragged.
 const SPLIT_SHARE: f32 = 0.3;
@@ -260,21 +260,14 @@ fn draw_part(g: &mut Gfx, line: &Line, r: &Row, from: usize, to: usize, x: f32, 
         let q = line.runs.get(run).filter(|q| q.start as usize <= i);
         let px = x + (i - r.start) as f32 * cw;
         let (mut fg, mut bg, flags) = q.map_or((NONE, NONE, 0), |q| (q.fg, q.bg, q.flags));
-        // "Bold brightens colours", on by default as on the web.
-        if flags & BOLD != 0 {
-            fg = match fg {
-                NONE => 15,
-                0..=7 => fg + 8,
-                _ => fg,
-            };
-        }
+        fg = look::bold(fg, flags);
         if flags & INVERSE != 0 {
-            (fg, bg) = (if bg == NONE { 0 } else { bg }, if fg == NONE { TRUECOLOR | TEXT } else { fg });
+            (fg, bg) = (if bg == NONE { look::BG } else { bg }, if fg == NONE { look::FG } else { fg });
         }
         if fill && bg != NONE {
             g.rect(px, y, cw, ch, rgb(bg, 0));
         }
-        let col = rgb(fg, TEXT);
+        let col = rgb(if fg == NONE { look::FG } else { fg }, 0);
         g.char(px, y, line.text[i], flags & BOLD != 0, col);
         if flags & UNDERLINE != 0 {
             g.rect(px, y + ch - (ch / 12.0).ceil(), cw, (ch / 20.0).ceil(), col);

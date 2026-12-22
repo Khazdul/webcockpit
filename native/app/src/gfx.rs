@@ -1,6 +1,7 @@
 //! Drawing in OpenGL ES 3: filled boxes and glyphs from one atlas, one draw
 //! call per frame. Knows of no window system: it is given a `glow` context.
 
+use crate::look;
 use crate::map::Picture;
 use crate::model::*;
 use crate::paint::{Place, Sheet};
@@ -378,15 +379,12 @@ impl Gfx {
     }
 }
 
-/// The DOS palette of the web client (src/theme/presets.ts), then xterm's.
+/// The settings' palette and colours (look.rs), then xterm's.
 pub fn rgb(c: Color, default: u32) -> [f32; 4] {
-    const DOS: [u32; 16] = [
-        0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xc0c0c0, 0x808080, 0xff0000, 0x00ff00, 0xffff00, 0x0000ff, 0xff00ff, 0x00ffff, 0xffffff,
-    ];
     let step = |n: u32| [0, 0x5f, 0x87, 0xaf, 0xd7, 0xff][n as usize % 6];
     let v = match c {
         NONE => default,
-        0..=15 => DOS[c as usize],
+        0..=15 | look::INPUT..=look::BOLD_FG => look::color(c).unwrap_or(default),
         16..=231 => step((c - 16) / 36) << 16 | step((c - 16) / 6) << 8 | step(c - 16),
         232..=255 => (8 + (c - 232) * 10) * 0x010101,
         _ => c & 0xffffff,

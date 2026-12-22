@@ -72,6 +72,8 @@ pub enum CoreEvent {
     Modal(bool),
     /// Fullscreen, or not any more.
     Fullscreen,
+    /// The settings of how it looks.
+    Look(Box<crate::look::Look>),
     /// Another account's things: the app starts again.
     Restart,
     /// `#exit`.
@@ -86,7 +88,7 @@ pub enum UiEvent {
     Key(String),
     /// The window's size in cells, the input line's row among them;
     /// a cell's width and height in pixels, and the screen's scale; `px`: the window in pixels.
-    Size { cols: u16, rows: u16, cell: [f32; 3], px: [f32; 2] },
+    Size { cols: u16, rows: u16, cell: [f32; 3], px: [f32; 2], full: bool },
     /// The mouse in cells; `win` is '' or the pane whose own window it is in.
     Mouse { win: String, what: &'static str, x: f32, y: f32 },
     Wheel { win: String, x: f32, y: f32, dx: f32, dy: f32 },
