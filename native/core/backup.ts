@@ -5,6 +5,7 @@
 
 import type { SyncItem, SyncKind } from '../../shared/cloud/api';
 import type { ItemCodec } from '../../src/cloud/sync/codec';
+import { yieldMacrotask } from '../../src/cloud/sync/engine';
 import { ITEM_SPECS, type KindSpec } from '../../src/cloud/sync/items';
 import type { ProfileItem, Remote } from '../../src/cloud/sync/types';
 import { nativeSettingsSpec } from './settings';
@@ -31,6 +32,8 @@ export async function backup(remote: Remote, codec: ItemCodec, account: string):
   const used = new Set<string>();
   for (const { kind, id, rev, updated, deleted, blob } of items) {
     if (deleted || !blob) continue;
+    // (It may come in the middle of a game, whose text goes between two items.)
+    await yieldMacrotask();
     const spec = specs[kind];
     let d = spec ? await codec.open(spec, id, blob) : null;
     if (kind === 'settings' && !d?.ok) d = await codec.open(nativeSettingsSpec, id, blob);

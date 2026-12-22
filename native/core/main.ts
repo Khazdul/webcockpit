@@ -12,6 +12,8 @@ import type { BusEvents, Line, Socketish, StyleRun } from '../../src/core/types'
 import { REASON_USER_RECONNECT, Session } from '../../src/net/session';
 import { GameState } from '../../src/gmcp/state';
 import { shieldsOf } from '../../src/gmcp/info-model';
+import { CharacterStore } from '../../src/characters/store';
+import { CharacterCollector } from '../../src/gmcp/character-record';
 import { InfoPoll } from '../../src/gmcp/info-poll';
 import { lazyDb } from '../../src/panes/context';
 import { MapFiles } from './map-files';
@@ -411,6 +413,16 @@ game.subscribe((part) => {
   if (shields) bus.emit('info.shields', shields);
 });
 game.timers.onEffect((e) => poll.effect(e));
+// The character's record for the account (ADR 0180), as the web keeps it. After the game state, whose reset on a lost
+// connection comes first; it only listens, and writes a snapshot at the web's moments.
+const collector = new CharacterCollector({
+  bus,
+  game,
+  store: new CharacterStore(openDb),
+  now: Date.now,
+  scheduler: realScheduler,
+  enabled: () => currentSpace().kind === 'account',
+});
 /** The poll runs while the Character pane is on (the web's `syncInfo`). */
 let releaseInfo: (() => void) | null = null;
 function holdInfo(): void {
@@ -713,7 +725,7 @@ Object.assign(globalThis, {
     session.disconnect();
     for (const save of page.saves) save();
     menus.leaving();
-    const saved = [writeBack.flush(), library.flush(), store.flush(), game.timers.idle()];
+    const saved = [writeBack.flush(), library.flush(), store.flush(), game.timers.idle(), collector.settled()];
     void Promise.allSettled(saved)
       .then(() => cloud.leave())
       .finally(() => (left = true));

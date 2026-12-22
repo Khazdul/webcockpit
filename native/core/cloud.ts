@@ -42,7 +42,7 @@ import { ITEM_SPECS, SYNC_SPECS_WITH_RUNS, itemHashes } from '../../src/cloud/sy
 import { LOOKS_KEY } from '../../src/looks/store';
 import { type LocalItem, type LocalItems, type Remote, RemoteError, type SettingsItem } from '../../src/cloud/sync/types';
 
-const KINDS: readonly SyncKind[] = ['profile', 'script', 'scriptData', 'comm', 'timers', 'run', 'settings', 'lookImage', 'looks'];
+const KINDS: readonly SyncKind[] = ['profile', 'script', 'scriptData', 'comm', 'timers', 'run', 'settings', 'lookImage', 'looks', 'character'];
 /** Chosen in the web client and only read here: nothing in the app changes one, so none is ever this app's own. */
 const THEIRS: ReadonlySet<string> = new Set(['lookImage', 'looks']);
 const AFTER_CHANGE = 5000;
@@ -164,7 +164,7 @@ export class Cloud {
     this.own = new NativeSettings(open, async (record) => void (await this.h.settings.reload({ force: true, record })), await this.fresh());
     const local = this.own.over(looksAsRead(idbLocalItems(open, {
         written: (kind, profiles) => {
-          if (kind === 'looks' || kind === 'lookImage') noteSynced(kind);
+          if (kind === 'looks' || kind === 'lookImage' || kind === 'character') noteSynced(kind);
           if (kind === 'profile' || kind === 'script' || kind === 'scriptData') void applyWritten({ profiles: this.h.profiles, scripts: this.h.library(), settings: this.h.settings }, { kind, ...(profiles ? { profiles } : {}) });
         },
       }, { type: 'desktop', runServerId: (id) => codec.serverId('run', id) })));
@@ -201,7 +201,7 @@ export class Cloud {
     onStored((kind) => {
       if (kind === 'runSealed') this.uploads?.kick();
     });
-    onStored((kind) => (KINDS as readonly string[]).includes(kind) && (kind === 'profile' || kind === 'script' || !this.inGame) && this.soon());
+    onStored((kind) => (KINDS as readonly string[]).includes(kind) && (kind === 'profile' || kind === 'script' || kind === 'character' || !this.inGame) && this.soon());
     onPlaying((on) => {
       this.inGame = on;
       if (on) return;
