@@ -14,6 +14,7 @@ import { GameState } from '../../src/gmcp/state';
 import { shieldsOf } from '../../src/gmcp/info-model';
 import { InfoPoll } from '../../src/gmcp/info-poll';
 import { lazyDb } from '../../src/panes/context';
+import { MapFiles } from './map-files';
 import { GmcpCache } from '../../src/scripts/gmcp-cache';
 import { ScriptHost } from '../../src/scripts/host';
 import { ScriptLibrary } from '../../src/scripts/library';
@@ -49,6 +50,7 @@ import type { FromMap } from './map';
 import { type Look, lookOf } from './look';
 import { GEAR_IDS } from './ui/gear-popups';
 import { Menus } from './ui/menus';
+import type { Ui } from './ui/ui';
 
 // ------------------------------------------------------------ to the window
 
@@ -65,6 +67,8 @@ type Wire =
   | ['after', number, string, WireRun[]]
   | ['quit']
   | ['modal', boolean] // the menus have the keys and the mouse
+  | ['ownModal', string] // so has a popup in that pane's own window; '': no more
+  | ['pick'] // the player chooses a map file
   | ['fullscreen']
   | ['look', Look]
   | ['restart']
@@ -259,7 +263,8 @@ let cell = { w: 0, h: 0, dpr: 1 };
 const padding = (): number => Math.round(store.get().appearance.padding * cell.dpr) / cell.dpr;
 /** In a window of its own, perhaps on a screen of another scale. */
 let mapCell: typeof cell | null = null;
-const map = new MapView({ ...paneEnv, bus, marks, notes, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw) });
+const files = new MapFiles(lazyDb(undefined, { device: true }), (n, bytes) => host.post(host.pack({ t: 'check', n, bytes })), () => out(['pick']));
+const map = new MapView({ ...paneEnv, bus, files, marks, notes, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw) });
 for (const p of [character, new GroupView(paneEnv, looks), new TimersView(paneEnv), comm, map]) cockpit.add(p);
 game.subscribe((part) => {
   if (part === 'char') character.settle();
@@ -443,6 +448,12 @@ async function startScripts(): Promise<void> {
   scripts = h;
 }
 
+/** The popup in a pane's own window, which has its mouse; and a cell of that window. */
+const ownPopup = (win: string): { ui: Ui; w: number; h: number } | null => {
+  const c = win && menus.own?.pane === win ? cockpit.ownCell(win) : undefined;
+  return c ? { ui: menus.own!.ui, w: c.w, h: c.h } : null;
+};
+
 const cloud = new Cloud({
   profiles: profiles.asStore(),
   settings: store,
@@ -478,6 +489,8 @@ const menus = new Menus({
   leave: () => session.disconnect(),
   clock: () => game.clock.nextTransition(Date.now()),
   capture: () => recorder.status,
+  files,
+  ownView: (pane) => cockpit.ownView(pane),
   // As the window places it (app/src/main.rs `Win::grid`, `App::place` and
   // `draw_now`): one row of the cells from the window's top.
   inputRow: () => {
@@ -636,16 +649,23 @@ Object.assign(globalThis, {
   },
   /** The mouse on a sheet or, while the menus have it, anywhere: logical px. */
   coreMenuMouse: (what: 'move' | 'down' | 'up' | 'leave' | 'wheel', x: number, y: number, n: number): void => menus.ui.mouse(what, x, y, n),
-  coreMenuKey: (name: string, text: string): void => menus.ui.key(name, text),
+  coreMenuKey: (name: string, text: string): void => (menus.ui.top ? menus.ui : (menus.own?.ui ?? menus.ui)).key(name, text),
+  corePicked: (name: string, bytes: ArrayBuffer, why: string): void => files.picked(name, bytes, why),
   coreSplit: (share: number): void => store.update({ output: { ...store.get().output, splitShare: share } }),
   coreEdit: (key: string, send: boolean, text: string): void => remote.done(key, send, text),
   coreMap: (b: ArrayBuffer): void => map.take(host.unpack(b) as FromMap),
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
   coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number): void => {
     if (what === 'down') poll.activity();
+    const popup = ownPopup(win);
+    if (popup) return popup.ui.mouse(what, x * popup.w, y * popup.h, 1);
     cockpit.mouse(win, what, x, y);
   },
-  coreWheel: (win: string, x: number, y: number, dx: number, dy: number): void => cockpit.wheel(win, x, y, dx, dy),
+  coreWheel: (win: string, x: number, y: number, dx: number, dy: number): void => {
+    const popup = ownPopup(win);
+    if (popup) return popup.ui.mouse('wheel', x * popup.w, y * popup.h, dy);
+    cockpit.wheel(win, x, y, dx, dy);
+  },
   coreField: (pane: string, id: number, type: FieldEvent['type'], text: string, seq: number): void =>
     cockpit.field(pane, id, (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent, seq),
   /** A pane's own window: its size, or that it was closed. */
@@ -672,7 +692,7 @@ Object.assign(globalThis, {
     // The game's text goes first: it does not wait for the panes to be worked out.
     if (batch.some((w) => w[0] === 'line' || w[0] === 'partial')) flush();
     cockpit.flush();
-    menus.ui.flush();
+    menus.flush();
     flush();
   },
 });

@@ -57,8 +57,8 @@ export class HexField {
     if (/^#?[0-9a-f]{6}$/i.test(f.text)) this.set(parseHex(f.text)!);
     return true;
   }
-  /** With its hint at the right end; `focus`: it has the keys. */
-  draw(p: Pen, id: string, right: number, y: number, focus: boolean): void {
+  /** With its hint at the right end; `focus`: it has the keys. Gives its left. */
+  draw(p: Pen, id: string, right: number, y: number, focus: boolean): number {
     const { e, sf, s } = p;
     const k = 0.846;
     const hint = this.bad ? 'Use #rrggbb' : '#rrggbb';
@@ -74,6 +74,7 @@ export class HexField {
     p.text(tx, r.y, r.h, text, sf.fg);
     if (focus) s.box({ x: at(caret), y: r.y + e(0.23), w: 1, h: r.h - e(0.46) }, { fill: [sf.fg] });
     p.control({ id, rect: r, plain: true, press: () => {}, key: (n, t) => this.key(n, t) }, { cursor: 'text' });
+    return r.x;
   }
 }
 

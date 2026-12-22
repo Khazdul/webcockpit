@@ -72,6 +72,10 @@ pub enum CoreEvent {
     EditState { key: String, state: String, note: String },
     /// The menus have the keys and the mouse (paint.rs' sheets).
     Modal(bool),
+    /// A popup in that pane's own window has its mouse and keys; '' when it has closed.
+    OwnModal(String),
+    /// The player chooses a map file; answered with `Picked`.
+    Pick,
     /// Fullscreen, or not any more.
     Fullscreen,
     /// The settings of how it looks.
@@ -102,6 +106,8 @@ pub enum UiEvent {
     Field { pane: String, id: u32, what: &'static str, text: String, seq: u32 },
     /// A pane's own window: its size, or 0 when the player closed it.
     Own { pane: String, cols: u16, rows: u16, cell: [f32; 3] },
+    /// The map file that was chosen, or why there is none ('' when the player changed their mind).
+    Picked { name: String, bytes: Vec<u8>, why: String },
     /// The divider was dragged.
     Split(f32),
     /// A text to send back to MUME; none: the player closed it.

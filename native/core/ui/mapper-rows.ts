@@ -9,8 +9,9 @@ import type { SettingsStore } from '../../../src/settings/store';
 import type { MapHoverMode, MapHoverSize } from '../../../src/settings/types';
 import { mix } from '../../../src/theme/color';
 import type { Cockpit } from '../cockpit';
+import type { MapFiles } from '../map-files';
 import { type Option, type Pen, alpha } from './popup';
-import { type Rect, Svg } from './svg';
+import { type Rect, Svg, wrap } from './svg';
 
 const HOVER: readonly Option<MapHoverMode>[] = [
   { value: 'off', label: 'Off' },
@@ -29,7 +30,7 @@ const TOKENS: readonly Option<'off' | 'on' | 'hp'>[] = [
   { value: 'hp', label: 'With HP arc' },
 ];
 
-export function mapperRows(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
+export function mapperRows(p: Pen, store: SettingsStore, cockpit: Cockpit, files: MapFiles): void {
   const { e, sf, s, at } = p;
   const m = store.get().mapper;
   const row = p.y;
@@ -43,6 +44,7 @@ export function mapperRows(p: Pen, store: SettingsStore, cockpit: Cockpit): void
   p.setting('Background colour', (x, y) =>
     p.dropdown('mapbg', x, y, MAP_BACKGROUNDS.map((c) => ({ value: c.hex, label: c.name, swatch: c.hex })), mapBgChoice(m.background), (background) => store.update({ mapper: { background } })),
   );
+  file(p, files);
   // The tilesets: the label with the credit right of it, then the cards.
   const [left, right] = [at.x + e(1.077), at.x + at.w - e(1.077)];
   p.y += e(0.54);
@@ -70,6 +72,25 @@ export function mapperRows(p: Pen, store: SettingsStore, cockpit: Cockpit): void
   });
   p.over.push({ id: 'popup-tiles', z: 31, rect: pics.area, svg: pics.toString() });
   p.y += rows * h + (rows - 1) * gap + e(0.31);
+}
+
+/** The map file: what it is, its two buttons, and how the last import went. */
+function file(p: Pen, files: MapFiles): void {
+  const { e, sf, at } = p;
+  const [left, right] = [at.x + e(1.077), at.x + at.w - e(1.077)];
+  const top = p.y + e(0.54);
+  const from = p.button('bundled', right, top, 'Use bundled map', () => files.bundled(), { off: !files.imported });
+  const end = p.button('import', from - e(0.46), top, 'Import map file…', () => files.choose());
+  p.text(left, top + e(0.3), e(1.23), 'Map file', mix(sf.dim, sf.fg, 0.3), { max: end - left - e(0.46) });
+  const k = 0.846;
+  let y = top + e(1.846) + 2;
+  for (const [text, color] of [[files.line, sf.faint], [files.note.text, files.note.fail ? sf.danger : sf.dim]] as const) {
+    for (const l of text ? wrap(p.font(k), text, right - left) : []) {
+      p.text(left, y, e(1.27 * k), l, color, { k });
+      y += e(1.27 * k);
+    }
+  }
+  p.y = y + e(0.3);
 }
 
 /** A tileset's picture; a family's is its seasons, the one drawn now at full strength. */

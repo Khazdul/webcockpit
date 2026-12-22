@@ -50,6 +50,30 @@ use winit::{
     window::{CursorIcon, Window, WindowId},
 };
 
+/// Asks for a map file with the desktop's own dialog. A check never opens one: it takes the file in `PICK`.
+fn pick_map(check: bool) -> UiEvent {
+    let none = |why: &str| UiEvent::Picked { name: String::new(), bytes: vec![], why: why.into() };
+    let path = if check {
+        std::env::var("PICK").unwrap_or_default()
+    } else {
+        let zenity = ["--file-selection", "--title=Import map file", "--file-filter=MMapper maps | *.mm2"];
+        let kdialog = ["--title", "Import map file", "--getopenfilename", ".", "*.mm2"];
+        let ask = |program: &str, args: &[&str]| std::process::Command::new(program).args(args).output().ok();
+        match ask("zenity", &zenity).or_else(|| ask("kdialog", &kdialog)) {
+            Some(o) => String::from_utf8_lossy(&o.stdout).trim_end_matches('\n').to_string(),
+            None => return none("Choosing a file needs zenity or kdialog, and neither is installed."),
+        }
+    };
+    if path.is_empty() {
+        return none("");
+    }
+    let name = std::path::Path::new(&path).file_name().map_or(String::new(), |n| n.to_string_lossy().into());
+    match std::fs::read(&path) {
+        Ok(bytes) => UiEvent::Picked { name, bytes, why: String::new() },
+        Err(e) => none(&format!("Import failed: {name}: {e}")),
+    }
+}
+
 /// Pictures closer together than this are drawn as one (a flood of text).
 const MIN_GAP: Duration = Duration::from_millis(3);
 /// Half a blink of the caret.
@@ -115,6 +139,10 @@ struct App {
     editors: HashMap<WindowId, (Editor, Win, bool)>,
     /// The menus have the keys and the mouse.
     modal: bool,
+    /// The pane whose own window shows a popup, which has that window's mouse and keys.
+    menu_pane: String,
+    /// The window that the last key came to: '' the client's, else a pane's.
+    key_win: String,
     /// The button is held on a sheet; the mouse was last over one.
     menu_drag: bool,
     in_menu: bool,
@@ -134,7 +162,7 @@ struct App {
     pane_drag: bool,
     /// The press began in a text field.
     in_field: bool,
-    to_core: Box<dyn Fn(UiEvent)>,
+    to_core: std::sync::Arc<dyn Fn(UiEvent) + Send + Sync>,
     /// The map's thread, until it is started and after.
     map_start: Option<Box<dyn FnOnce(&Config, &Win) -> std::thread::JoinHandle<()>>>,
     map_thread: Option<std::thread::JoinHandle<()>>,
@@ -222,6 +250,14 @@ impl App {
                 CoreEvent::Modal(on) => {
                     self.modal = on;
                     self.panes.focus = None;
+                }
+                CoreEvent::OwnModal(pane) => {
+                    self.menu_pane = pane;
+                    self.panes.focus = None;
+                }
+                CoreEvent::Pick => {
+                    let (to_core, check) = (self.to_core.clone(), self.playing);
+                    std::thread::spawn(move || to_core(pick_map(check)));
                 }
                 CoreEvent::Fullscreen => {
                     if let Some(w) = &self.win {
@@ -737,7 +773,7 @@ impl App {
             }
             let (cx, cy) = self.cell();
             let was = self.panes.focus.as_ref().map(|f| (f.pane.clone(), f.id, f.input.text()));
-            self.in_field = self.panes.press(&self.over, cx, cy);
+            self.in_field = (self.menu_pane.is_empty() || self.menu_pane != self.over) && self.panes.press(&self.over, cx, cy);
             // The field it was in hears that it lost the keys.
             if let Some((pane, id, text)) = was
                 && !self.panes.focus.as_ref().is_some_and(|f| self.in_field && f.pane == pane && f.id == id)
@@ -795,10 +831,15 @@ impl App {
 
     fn play(&mut self, el: &ActiveEventLoop, step: play::Step) {
         use play::Step::*;
-        let Some(size) = self.win.as_ref().map(|w| w.window.inner_size()) else { return };
+        let own = self.own.values().find(|o| o.0 == self.over).map(|o| &o.1);
+        let Some(size) = own.or(self.win.as_ref()).map(|w| w.window.inner_size()) else { return };
         let at = |x: f32, y: f32| (x * size.width as f32, y * size.height as f32);
         match step {
             Type(c) => self.on_press(el, None, &Key::Character(c.to_string().into()), Some(&c.to_string())),
+            Over(pane) => {
+                self.key_win = pane.clone();
+                self.over = pane;
+            }
             Press { name, mods, key } => {
                 self.mods = mods;
                 self.on_press(el, Some(name), &key, key.to_text());
@@ -846,7 +887,7 @@ impl App {
         if self.playing && let Some((id, does)) = self.editors.iter_mut().next().map(|(id, e)| (*id, e.0.press(self.mods, key, text))) {
             return self.editor_does(id, does);
         }
-        if self.modal {
+        if self.modal || !self.menu_pane.is_empty() && self.menu_pane == self.key_win {
             let text = if self.mods.control_key() || self.mods.alt_key() { "" } else { text.unwrap_or("") };
             let paste = name.as_deref() == Some("Ctrl+v") || name.as_deref() == Some("Ctrl+V");
             let event = match self.clipboard.as_ref().filter(|_| paste).and_then(|c| c.load().ok()) {
@@ -1014,7 +1055,7 @@ impl ApplicationHandler<AppEvent> for App {
         self.draw();
     }
 
-    fn new_events(&mut self, el: &ActiveEventLoop, cause: StartCause) {
+    fn new_events(&mut self, _el: &ActiveEventLoop, cause: StartCause) {
         if matches!(cause, StartCause::ResumeTimeReached { .. }) {
             if self.dirty || self.lit != self.lit_now() {
                 self.draw();
@@ -1114,7 +1155,10 @@ impl ApplicationHandler<AppEvent> for App {
             }
             WindowEvent::RedrawRequested => self.draw(),
             WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
-            WindowEvent::KeyboardInput { event, .. } => self.on_key(el, event),
+            WindowEvent::KeyboardInput { event, .. } => {
+                self.key_win = self.own.get(&id).map_or(String::new(), |o| o.0.clone());
+                self.on_key(el, event);
+            }
             WindowEvent::MouseWheel { delta, .. } => {
                 let Some(win) = &self.win else { return };
                 self.on_wheel(
@@ -1186,11 +1230,11 @@ fn main() {
     let emit = move |evs| {
         let _ = proxy.send_event(AppEvent::Core(evs));
     };
-    let to_core: Box<dyn Fn(UiEvent)> = if raw {
+    let to_core: std::sync::Arc<dyn Fn(UiEvent) + Send + Sync> = if raw {
         let net::Address::Tcp(a) = addr else { panic!("--raw needs --tcp") };
         let (tx, rx) = channel();
         raw_core::start(a, rx, emit);
-        Box::new(move |e| _ = tx.send(e))
+        std::sync::Arc::new(move |e| _ = tx.send(e))
     } else {
         let paint = paint::start(move |s| _ = proxy_paint.send_event(AppEvent::Sheet(s)));
         let tx = js_core::start(addr, dir, cloud, speed, args.iter().any(|a| a == "--enter"), to_map.clone(), paint, emit);
@@ -1206,7 +1250,7 @@ fn main() {
             let run = move || map::run(map_rx, core, shared, gl, move || _ = map_proxy.send_event(AppEvent::Map));
             std::thread::Builder::new().name("map".into()).stack_size(8 << 20).spawn(run).expect("the map's thread")
         }));
-        Box::new(move |e| _ = tx.send(js_core::CoreIn::Ui(e)))
+        std::sync::Arc::new(move |e| _ = tx.send(js_core::CoreIn::Ui(e)))
     };
     let mut app = App {
         win: None,
@@ -1215,6 +1259,8 @@ fn main() {
         editors: HashMap::new(),
         editors_new: vec![],
         modal: false,
+        menu_pane: String::new(),
+        key_win: String::new(),
         menu_drag: false,
         in_menu: false,
         connected: false,

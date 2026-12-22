@@ -303,6 +303,8 @@ enum Wire {
     State(tag::State, String, String),
     Quit((tag::Quit,)),
     Modal(tag::Modal, bool),
+    OwnModal(tag::OwnModal, String),
+    Pick((tag::Pick,)),
     Fullscreen((tag::Fullscreen,)),
     Restart((tag::Restart,)),
     Look(tag::Look, Box<crate::look::Look>),
@@ -321,7 +323,7 @@ enum Wire {
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Modal "modal" Fullscreen "fullscreen" Look "look"
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Modal "modal" OwnModal "ownModal" Pick "pick" Fullscreen "fullscreen" Look "look"
         Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Copy "copy" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after");
 }
 
@@ -356,6 +358,8 @@ impl From<Wire> for CoreEvent {
             Wire::Anchor(_, id) => CoreEvent::Anchor(id),
             Wire::After(_, id, t, r) => CoreEvent::After(id, line(t, r)),
             Wire::Modal(_, on) => CoreEvent::Modal(on),
+            Wire::OwnModal(_, pane) => CoreEvent::OwnModal(pane),
+            Wire::Pick(_) => CoreEvent::Pick,
             Wire::Fullscreen(_) => CoreEvent::Fullscreen,
             Wire::Quit(_) => CoreEvent::Quit,
             Wire::Look(_, l) => CoreEvent::Look(l),
@@ -410,6 +414,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     let menu_mouse = function(scope, "coreMenuMouse");
     let menu_key = function(scope, "coreMenuKey");
     let own = function(scope, "coreOwn");
+    let picked = function(scope, "corePicked");
     let map = function(scope, "coreMap");
     let answer = function(scope, "coreDone");
     let split = function(scope, "coreSplit");
@@ -470,6 +475,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                     UiEvent::Wheel { win, x, y, dx, dy } => call(scope, &wheel, &[Arg::Str(win), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(dx.into()), Arg::Num(dy.into())]),
                     UiEvent::Field { pane, id, what, text, seq } => call(scope, &field, &[Arg::Str(pane), Arg::Num(id.into()), Arg::Str(what.into()), Arg::Str(text), Arg::Num(seq.into())]),
                     UiEvent::Own { pane, cols, rows, cell } => call(scope, &own, &[Arg::Str(pane), Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
+                    UiEvent::Picked { name, bytes, why } => call(scope, &picked, &[Arg::Str(name), Arg::Buffer(bytes), Arg::Str(why)]),
                     UiEvent::Split(share) => call(scope, &split, &[Arg::Num(share.into())]),
                     UiEvent::Edited { key, text } => call(scope, &edited, &[Arg::Str(key), Arg::Bool(text.is_some()), Arg::Str(text.unwrap_or_default())]),
                     UiEvent::Quit(done) => {

@@ -197,9 +197,9 @@ export class Pen {
     this.s.box(r, { r: 2, border: alpha(this.sf.hot, 0.18), ...(color === 'transparent' ? {} : { fill: [color] }) });
   }
 
-  dropdown<T>(id: string, x: number, mid: number, options: Option<T>[], value: T, set: (v: T) => void): void {
+  dropdown<T>(id: string, x: number, mid: number, options: Option<T>[], value: T, set: (v: T) => void, wide = 14.6): void {
     const { e, sf, p } = this;
-    const r = { x: x - e(14.6), y: mid - e(1.846) / 2, w: e(14.6), h: e(1.846) };
+    const r = { x: x - e(wide), y: mid - e(1.846) / 2, w: e(wide), h: e(1.846) };
     const at = options.findIndex((o) => o.value === value);
     const open = p.list?.id === id;
     if (open) this.listAt = r;
@@ -331,7 +331,9 @@ export abstract class Popup implements Page {
   protected readonly title: string | null = null;
   protected readonly headRule: boolean = true;
   /** What it was opened from, when that is no button of the bar. */
-  protected readonly by: Rect | null = null;
+  protected get by(): Rect | null {
+    return null;
+  }
   /** The pane it stands beside, and the game text, px; `row`: a row's height. */
   protected beside(): { pane: Rect; game: Rect; row: number } | null {
     return null;
@@ -346,7 +348,7 @@ export abstract class Popup implements Page {
   /** While a slider is held, the popup stays as it is. */
   private kept: { em: number; bottom: number; left: number } | null = null;
 
-  constructor(readonly ui: Ui, protected readonly bar: Bar, protected readonly store: SettingsStore) {}
+  constructor(readonly ui: Ui, protected readonly bar: Pick<Bar, 'hots' | 'anchor'>, protected readonly store: SettingsStore) {}
 
   /** Draws under `p.y` and leaves it at the end. */
   protected abstract body(p: Pen): void;

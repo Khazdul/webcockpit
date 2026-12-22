@@ -58,7 +58,8 @@ export class Ui {
   private modal = false;
   private cursor = '';
 
-  constructor(private readonly out: (w: ['modal', boolean] | ['cursor', string]) => void) {}
+  /** `prefix`: of its sheets' names, for another window than the client's. */
+  constructor(private readonly out: (w: ['modal', boolean] | ['cursor', string]) => void, private readonly prefix = '') {}
 
   /** Always there, under the pages: the bar. */
   always(p: Page): void {
@@ -116,12 +117,12 @@ export class Ui {
       const key = JSON.stringify([r, s.z, s.hit, s.opacity, dpr]) + s.svg;
       if (this.shown.get(s.id) === key) continue;
       this.shown.set(s.id, key);
-      host.sheet(s.id, s.z, !!s.hit, r.x, r.y, r.w, r.h, dpr, s.opacity ?? 1, s.svg);
+      host.sheet(this.prefix + s.id, s.z, !!s.hit, r.x, r.y, r.w, r.h, dpr, s.opacity ?? 1, s.svg);
     }
     for (const id of [...this.shown.keys()]) {
       if (sheets.some((s) => s.id === id)) continue;
       this.shown.delete(id);
-      host.unsheet(id);
+      host.unsheet(this.prefix + id);
     }
     if (modal !== this.modal) this.out(['modal', (this.modal = modal)]);
   }

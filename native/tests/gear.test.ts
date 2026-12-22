@@ -7,6 +7,7 @@ import { Cockpit } from '../core/cockpit';
 import { Bar } from '../core/ui/bar';
 import { PanesPopup } from '../core/ui/bar-popups';
 import { LayoutDialog } from '../core/ui/layout-dialog';
+import { MapFiles } from '../core/map-files';
 import { GEAR_IDS, GearPopup } from '../core/ui/gear-popups';
 import { fromHsv, toHsv } from '../core/ui/pickers';
 import { roomBox } from '../core/ui/room-box';
@@ -30,10 +31,12 @@ const setup = () => {
   cockpit.resize(170, 58, { w: 10, h: 18, dpr: 2, W: 1700, H: 1044 });
   cockpit.flush();
   const ui = new Ui(() => {});
+  const asked: string[] = [];
+  const files = new MapFiles(() => Promise.reject(new Error('none')), () => {}, () => asked.push('file'));
   const bar = new Bar({ store, shown: () => false, clock: () => null, profile: () => '', capture: () => '', place: () => null, keep: () => {}, open: () => null, press: () => {}, reconnect: () => {} }, ui);
   ui.resize(1700, 1044, 2);
   const open = (pane: PaneId, shared = false): GearPopup => {
-    const p = new GearPopup(ui, bar, pane, { store, cockpit, shared });
+    const p = new GearPopup(ui, bar, pane, { store, cockpit, files, shared });
     ui.clear();
     ui.push(p);
     ui.flush();
@@ -55,7 +58,7 @@ const setup = () => {
     ui.flush();
     return p;
   };
-  return { store, cockpit, ui, open, go, key, panes };
+  return { store, cockpit, ui, open, go, key, panes, files, asked };
 };
 let t: ReturnType<typeof setup>;
 beforeEach(() => void (t = setup()));
@@ -200,4 +203,55 @@ it('Comm shows what its rows say', () => {
   t.go('window');
   t.key('ArrowRight');
   expect(t.store.get().comm.chatWindow).toBe(60);
+});
+
+it('Spells has a row for every setting of the timers', () => {
+  t.open('timers');
+  const { store, go, key } = t;
+  const was = structuredClone(store.get().timers);
+  for (const [id, press] of [['Style', 'ArrowRight'], ['Layout', 'ArrowRight'], ['Group headers', 'Enter'], ['Time text', 'Enter'], ['Signal', 'ArrowRight'], ['Warn at', 'ArrowRight'], ['Soonest first', 'Enter'], ['herb-on', 'Enter'], ['charm-layout', 'ArrowRight']] as const) {
+    go(id);
+    key(press);
+  }
+  go('Grid columns');
+  key('ArrowDown');
+  key('ArrowDown');
+  key('Enter');
+  const now = store.get().timers;
+  const kept = Object.keys(now).filter((k) => JSON.stringify(now[k as keyof typeof now]) === JSON.stringify(was[k as keyof typeof was]));
+  expect(kept).toEqual(['stonesOff']);
+  expect([now.groups.herb.enabled === was.groups.herb.enabled, now.groups.charm.layout === was.groups.charm.layout]).toEqual([false, false]);
+});
+
+it('stands under its button in a window of the pane\'s own', () => {
+  const { cockpit, store, files } = t;
+  expect(cockpit.ownGear('group')).toBeNull();
+  cockpit.popOut('group');
+  cockpit.resizeOwn('group', 60, 40, { w: 10, h: 18, dpr: 2 });
+  cockpit.flush();
+  const at = cockpit.ownGear('group')!;
+  const ui = new Ui(() => {}, 'own/group/');
+  ui.view = cockpit.ownView('group')!;
+  const p = new GearPopup(ui, null, 'group', { store, cockpit, files, shared: false });
+  ui.push(p);
+  ui.flush();
+  const s = sheets.get('own/group/popup')!;
+  expect(s.y + 30).toBeGreaterThanOrEqual(at.y + at.h);
+  expect(s.x + s.w - 40).toBeLessThanOrEqual(610);
+  expect(p.stands).toBe(true);
+  cockpit.popIn('group');
+  cockpit.flush();
+  expect(p.stands).toBe(false);
+});
+
+it('a map file is asked for, and what went wrong is said', async () => {
+  t.open('map');
+  t.go('import');
+  t.key('Enter');
+  expect(t.asked).toEqual(['file']);
+  t.files.picked('', new ArrayBuffer(0), '');
+  expect(t.files.note.text).toBe('');
+  t.files.picked('', new ArrayBuffer(0), 'Import failed: x.mm2');
+  expect(t.files.note).toEqual({ text: 'Import failed: x.mm2', fail: true });
+  await Promise.resolve();
 });

@@ -6,12 +6,15 @@
 import type { LearnedIdStore } from '../../src/map/worker/ids';
 import type { MainToWorker, WorkerToMain } from '../../src/map/protocol';
 import { LOOK_IMAGE_URL_PREFIX } from '../../shared/cloud/api';
+import { type MapToolResponse, runMapToolRequest } from '../../src/map/tools';
 import { MapWorkerCore } from '../../src/map/worker/core';
 
 /** Another player's shared image (`shared`), which the core fetches, and a drawing as SVG to make a token's picture of. */
 type TokenArt = { t: 'shared'; id: string; bytes: Uint8Array | null } | { t: 'drawing'; key: string; svg: string };
-export type ToMap = MainToWorker | TokenArt | { t: 'ids'; n: number; rows: [number, number][] };
-export type FromMap = WorkerToMain | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
+/** A file to look at before it becomes the map. */
+type Check = { t: 'check'; n: number; bytes: ArrayBuffer };
+export type ToMap = MainToWorker | TokenArt | Check | { t: 'ids'; n: number; rows: [number, number][] };
+export type FromMap = WorkerToMain | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
 
 declare const mapGl: WebGL2RenderingContext;
 const post = (m: FromMap): void => host.post(host.pack(m));
@@ -41,6 +44,8 @@ const shared = async (id: string): Promise<Response> => {
   return { ok: b !== null, status: b ? 200 : 404, blob: async () => new Blob([b as BlobPart]) } as Response;
 };
 
+const inflate = async (z: Uint8Array, max?: number): Promise<Uint8Array<ArrayBuffer>> => new Uint8Array(host.inflate(z, max ?? 0));
+
 const core = new MapWorkerCore({
   post: (m) => {
     if (m.t !== 'frame') post(m);
@@ -54,7 +59,7 @@ const core = new MapWorkerCore({
       cb();
     }, last + FRAME_MS - host.now()),
   fetch: (input) => (typeof input === 'string' && input.startsWith(LOOK_IMAGE_URL_PREFIX) ? shared(input.slice(LOOK_IMAGE_URL_PREFIX.length)) : fetch(input)),
-  inflate: async (z, max) => new Uint8Array(host.inflate(z, max ?? 0)),
+  inflate,
   now: () => host.now(),
   ids,
 });
@@ -79,6 +84,10 @@ Object.assign(globalThis, {
       return void pictures.delete(m.id);
     }
     if (m.t === 'drawing') return core.handle({ t: 'tokenImage', key: m.key, bitmap: bitmap(m.svg) });
+    if (m.t === 'check') {
+      const { n } = m;
+      return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
+    }
     if (m.t !== 'ids') return core.handle(m);
     asked.get(m.n)?.(m.rows);
     asked.delete(m.n);

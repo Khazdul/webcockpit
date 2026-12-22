@@ -17,6 +17,7 @@ import type { PaneTheme } from '../../../src/panes/pane-theme';
 import { isLight } from '../../../src/theme/color';
 import type { Cockpit, Pane } from '../cockpit';
 import type { FromMap, ToMap } from '../map';
+import type { MapFiles } from '../map-files';
 import type { Looks } from '../looks';
 import { type Scene, hex } from '../scene';
 import { drawn } from '../ui/art';
@@ -28,6 +29,7 @@ export interface MapEnv extends PaneEnv {
   marks: MapMarkHub;
   notes: MapNotesPort;
   looks: Looks;
+  files: MapFiles;
   /** A cell in device pixels, and those to a CSS pixel. */
   cell(): { w: number; h: number; dpr: number };
   /** Shows a box where the mouse is (null takes it away). */
@@ -79,6 +81,8 @@ export class MapView implements Pane {
       env.changed(this);
     });
     env.game.subscribe((part) => part === 'clock' && this.syncTiles());
+    // Another map file: the old one shows until it is read.
+    env.files.store.subscribe(() => this.state !== 'idle' && this.load());
     // An alternating tileset's season turns with MUME's clock.
     setInterval(() => this.syncTiles(), 60_000);
     env.marks.attach({
@@ -141,7 +145,12 @@ export class MapView implements Pane {
     say({ t: 'init', protocol: MAP_PROTOCOL_VERSION, ...css, assets: this.assets(), ...this.background() });
     say({ t: 'npcs', mode: this.env.settings.get().mapper.npcMode });
     say({ t: 'persistIds', on: true });
-    say({ t: 'load', req: 1, source: { kind: 'url', url: 'app:map/arda.mm2', name: 'arda.mm2' } });
+    this.load();
+  }
+  private loads = 0;
+  private load(): void {
+    const req = ++this.loads;
+    void this.env.files.store.source().then((source) => req === this.loads && say({ t: 'load', req, source }));
   }
 
   private assets(): AssetSource {
@@ -182,9 +191,12 @@ export class MapView implements Pane {
     const f = this.forwarder;
     const { bus } = this.env;
     this.forwarding = [bus.on('gmcp', f.onGmcp), bus.on('cmd.sent', f.onCmd), bus.on('text.line', f.onLine), bus.on('conn.state', f.onConn)];
-    f.resync();
-    // Where the player stood when the map was not listening.
-    for (const m of this.last.values()) f.onGmcp(m);
+    this.catchUp();
+  }
+  /** Where the player stood when the map was not listening, or was another. */
+  private catchUp(): void {
+    this.forwarder.resync();
+    for (const m of this.last.values()) this.forwarder.onGmcp(m);
   }
   /** The last messages that say who and where the player is. */
   private readonly last = new Map<string, BusEvents['gmcp']>();
@@ -200,8 +212,11 @@ export class MapView implements Pane {
       case 'loaded':
         this.state = 'ready';
         this.notice = '';
-        this.forward(this.sent !== '');
+        if (this.forwarding.length) this.catchUp();
+        else this.forward(this.sent !== '');
         return this.env.changed(this);
+      case 'checked':
+        return this.env.files.checked(m.n, m.answer);
       case 'progress':
         if (this.state !== 'loading' || !m.map) return;
         this.notice = `Loading the map: ${m.map.phase}…`;

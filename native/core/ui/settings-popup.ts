@@ -9,6 +9,7 @@ import { FONTS, effectiveFont, fontChoices } from '../../../src/theme/fonts';
 import { ANSI_NAMES, DOS_PALETTE, INPUT_COLORS, INPUT_COLOR_IDS, type NamedColor, TERMINAL_BG_PRESETS, TERMINAL_FG_PRESETS, backgroundPatch, backgroundTheme, presetName } from '../../../src/theme/presets';
 import { inputHex } from '../look';
 import type { Cockpit } from '../cockpit';
+import type { MapFiles } from '../map-files';
 import type { Bar } from './bar';
 import { dockRows } from './dock-look';
 import { mapperRows } from './mapper-rows';
@@ -43,7 +44,7 @@ export class SettingsPopup extends Popup {
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   private heights = { of: '', most: 0 };
 
-  constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly cockpit: Cockpit) {
+  constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly cockpit: Cockpit, private readonly files: MapFiles) {
     super(ui, bar, store);
   }
 
@@ -78,7 +79,7 @@ export class SettingsPopup extends Popup {
     p.y += p.e(0.615);
     if (t === 'appearance') this.appearance(p);
     else if (t === 'input') this.input(p);
-    else if (t === 'mapper') mapperRows(p, this.store, this.cockpit);
+    else if (t === 'mapper') mapperRows(p, this.store, this.cockpit, this.files);
     else this.docks(p);
     p.y += p.e(0.46);
   }
@@ -192,10 +193,10 @@ export class SettingsPopup extends Popup {
     if (this.sel === null) return;
 
     const fy = y + 2 * h + gap + e(0.46);
-    this.hex.draw(p, 'hex', right, fy, this.at === 'hex' && !this.float);
+    const free = this.hex.draw(p, 'hex', right, fy, this.at === 'hex' && !this.float);
     const i = this.sel;
     if (this.float) p.listAt = { x: right - all, y: fy, w: all, h: e(1.69) };
-    p.button('mix', right - all + p.buttonWidth('Picker…'), fy, 'Picker…', () => {
+    p.button('mix', free - e(0.46), fy, 'Picker…', () => {
       this.float = this.float ? null : new Mixer('mix', a.ansi[i]!, (v) => (this.setAnsi(v), this.hex.show(v)));
     });
   }

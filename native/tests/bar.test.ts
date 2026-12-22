@@ -96,7 +96,7 @@ it('Exit takes stars and Y, and Esc closes it', async () => {
 
 it('Settings goes by the keys', () => {
   const { store, ui, bar } = setup();
-  ui.push(new SettingsPopup(ui, bar, store, { isOn: () => true, setOn: () => {} } as never));
+  ui.push(new SettingsPopup(ui, bar, store, { isOn: () => true, setOn: () => {} } as never, { imported: false, line: '', note: { text: '', fail: false } } as never));
   const keys = (...names: string[]): void => names.forEach((n) => (ui.flush(), ui.key(n, n.length === 1 ? n : '')));
   // The cross, the tabs, size, font colour, background.
   keys('Tab', 'Tab', 'Tab', 'Tab', 'ArrowRight', 'Tab', 'Tab', 'Enter', 'ArrowDown', 'Enter');

@@ -4,6 +4,7 @@
 import {
   AWAY_MODE_CHOICES, COMM_CHAT_WINDOW_CHOICES, CHARACTER_HEIGHT_CHOICES, CHARACTER_POLL_EVERY_CHOICES, CHARACTER_POLL_ON_ROWS, CHARACTER_STONE_ROWS, NPC_MODE_CHOICES,
   SPELL_STONES_CHOICES, SPELL_STONES_HELP, SPELL_STONES_LABEL, VITAL_COLOR_ROWS,
+  TIMER_COLS_CHOICES, TIMER_GROUP_LAYOUT_CHOICES, TIMER_LAYOUT_CHOICES, TIMER_SIGNAL_CHOICES, TIMER_STYLE_CHOICES, TIMER_WARN_OPTIONS, colsLabel, patchTimerGroup, setTimers, warnAtOf,
   chatWindowOf, commChannelRows, setCharacter, setChatWindow, setCommChannel, setCommNpcs, setGroup, setVitalColor,
 } from '../../../src/chrome/pane-options-model';
 import type { PaneId } from '../../../src/layout/types';
@@ -11,17 +12,21 @@ import { autoColor } from '../../../src/panes/palette';
 import { paneShade } from '../../../src/panes/shade';
 import type { SettingsStore } from '../../../src/settings/store';
 import { mix } from '../../../src/theme/color';
+import { TIMER_GROUPS, TIMER_GROUP_LABELS } from '../../../src/timers/entry';
 import type { CharacterPollEvery } from '../../../src/settings/types';
 import type { Cockpit } from '../cockpit';
+import type { MapFiles } from '../map-files';
 import type { Bar } from './bar';
 import { mapperRows } from './mapper-rows';
 import { COLOR_BUTTON, colorPicker } from './pickers';
 import { type Option, type Pen, Popup } from './popup';
+import type { Rect } from './svg';
 import type { Ui } from './ui';
 
 export interface GearHost {
   store: SettingsStore;
   cockpit: Cockpit;
+  files: MapFiles;
   /** The looks other players share are asked for: there is a service. */
   shared: boolean;
 }
@@ -95,19 +100,64 @@ function comm(p: Pen, { store }: GearHost): void {
   p.y += e(1.69) + 2 + e(0.31);
 }
 
+function timers(p: Pen, { store, cockpit }: GearHost): void {
+  const { e, sf, at } = p;
+  const s = store.get();
+  const t = s.timers;
+  const grid = t.layout === 'grid' || TIMER_GROUPS.some((g) => t.groups[g].layout === 'grid');
+  p.sub('Look', 0.3);
+  segments(p, 'Style', TIMER_STYLE_CHOICES, t.style, (style) => setTimers(store, { style }));
+  segments(p, 'Layout', TIMER_LAYOUT_CHOICES, t.layout, (layout) => setTimers(store, { layout }), { help: 'Flow wraps by width; Grid lines up columns' });
+  p.line('Grid columns', e(6.2), (x, m) => p.dropdown('Grid columns', x, m, TIMER_COLS_CHOICES.map((c) => ({ value: c, label: colsLabel(c) })), t.cols, (cols) => setTimers(store, { cols }), 6.2), { dim: !grid });
+  toggle(p, 'Group headers', t.headers, (headers) => setTimers(store, { headers }));
+  toggle(p, 'Time text', t.timeText, (timeText) => setTimers(store, { timeText }), { help: 'Off: bars and rings only' });
+  p.sep();
+  p.sub('Ending soon', 0.3);
+  segments(p, 'Signal', TIMER_SIGNAL_CHOICES, t.signal, (signal) => setTimers(store, { signal }), { help: 'The timer keeps its colour' });
+  segments(p, 'Warn at', TIMER_WARN_OPTIONS, String(t.warnAt), (v) => setTimers(store, { warnAt: warnAtOf(v) }));
+  toggle(p, 'Soonest first', t.soonestFirst, (soonestFirst) => setTimers(store, { soonestFirst }));
+  p.sep();
+  // A column for each control, its heading over it.
+  const [x, right, gap, k] = [at.x + e(1.077), at.x + at.w - e(1.077), e(0.77), 0.846];
+  const wide = [e(4.2), e(COLOR_BUTTON), p.segments(TIMER_GROUP_LAYOUT_CHOICES)];
+  const ends = wide.map((_, i) => right - wide.slice(i + 1).reduce((w, v) => w + v + gap, 0));
+  const head = { k, track: 0.06 };
+  p.text(x, p.y, e(1.23), 'GROUPS', sf.faint, head);
+  ['SHOWN', 'COLOUR', 'LAYOUT'].forEach((h, i) => p.text(ends[i]! - wide[i]! / 2, p.y, e(1.23), h, sf.faint, { ...head, anchor: 'middle' }));
+  p.y += e(1.23 + 0.31);
+  const { light } = paneShade(s, 'timers', cockpit.docked('timers'));
+  for (const g of TIMER_GROUPS) {
+    const gs = t.groups[g];
+    const m = p.y + e(1.846) / 2;
+    p.text(x, p.y, e(1.846), TIMER_GROUP_LABELS[g], gs.enabled ? mix(sf.dim, sf.fg, 0.3) : sf.off, { max: ends[0]! - wide[0]! - gap - x });
+    p.toggle(`${g}-on`, ends[0]! - (wide[0]! - e(2)) / 2, m, gs.enabled, (enabled) => patchTimerGroup(store, g, { enabled }));
+    colorPicker(p, `${g}-colour`, ends[1]!, m, gs.color, autoColor(g, light), (color) => patchTimerGroup(store, g, { color }));
+    p.segmented(`${g}-layout`, ends[2]!, m, TIMER_GROUP_LAYOUT_CHOICES, gs.layout, (layout) => patchTimerGroup(store, g, { layout }));
+    p.y += e(1.846 + 0.31);
+  }
+}
+
 interface Gear {
   title: string;
   wide: number;
   rows(p: Pen, h: GearHost): void;
 }
 const GEARS: Partial<Record<PaneId, Gear>> = {
-  map: { title: 'Map', wide: 31, rows: (p, h) => mapperRows(p, h.store, h.cockpit) },
+  map: { title: 'Map', wide: 31, rows: (p, h) => mapperRows(p, h.store, h.cockpit, h.files) },
   comm: { title: 'Comm', wide: 21.5, rows: comm },
   group: { title: 'Group', wide: 25, rows: group },
+  timers: { title: 'Spells', wide: 34, rows: timers },
   character: { title: 'Character', wide: 25, rows: character },
 };
-/** The panes with a Gear. */
-export const GEAR_IDS: ReadonlySet<PaneId> = new Set(Object.keys(GEARS) as PaneId[]);
+/**
+ * The panes with a Gear. Timers waits for its pane: today's (views/builtin.ts)
+ * draws neither its styles nor its signals, so half of the rows would do
+ * nothing. Its popup is made; it is on when the filter here is gone.
+ */
+export const GEAR_IDS: ReadonlySet<PaneId> = new Set((Object.keys(GEARS) as PaneId[]).filter((id) => id !== 'timers'));
+
+/** The bar has no part in a popup in a pane's own window. */
+const NO_BAR: Pick<Bar, 'hots' | 'anchor'> = { hots: [], anchor: () => ({ left: 0, top: 0, right: 0 }) };
 
 export class GearPopup extends Popup {
   readonly id = 'gear';
@@ -115,17 +165,24 @@ export class GearPopup extends Popup {
   protected override readonly title: string;
   protected readonly wide: number;
   private readonly gear: Gear;
-  constructor(ui: Ui, bar: Bar, readonly pane: PaneId, private readonly h: GearHost) {
-    super(ui, bar, h.store);
+  private readonly own: boolean;
+  /** Without `bar` it is in the pane's own window. */
+  constructor(ui: Ui, bar: Bar | null, readonly pane: PaneId, private readonly h: GearHost) {
+    super(ui, bar ?? NO_BAR, h.store);
+    this.own = !bar;
     this.gear = GEARS[pane]!;
     this.title = this.gear.title;
     this.wide = this.gear.wide;
   }
   /** Its pane is on the screen. */
   get stands(): boolean {
-    return this.h.cockpit.gearPlace(this.pane) !== null;
+    return (this.own ? this.h.cockpit.ownGear(this.pane) : this.h.cockpit.gearPlace(this.pane)) !== null;
+  }
+  protected override get by(): Rect | null {
+    return this.own ? this.h.cockpit.ownGear(this.pane) : null;
   }
   protected override beside() {
+    if (this.own) return null;
     const at = this.h.cockpit.gearPlace(this.pane);
     const { padding } = this.store.get().appearance;
     const px = <R extends { x: number; y: number }>(r: R): R => ({ ...r, x: r.x + padding, y: r.y + padding });

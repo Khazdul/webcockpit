@@ -26,6 +26,9 @@ import { metalOf } from './ui/ink';
 import { accentOn } from './look';
 import { type ButtonBox, type ButtonId, type ButtonLook, buttonBoxes, buttonRow, buttonSheet, framedInk, hoverCells } from './ui/pane-buttons';
 
+/** The Gear in a pane's own window, left of ↙: from its last column, cells. */
+const OWN_GEAR = { x: -3.5, w: 2 };
+
 /** A pane as the cockpit sees it. */
 export interface Pane {
   readonly id: PaneId;
@@ -350,6 +353,19 @@ export class Cockpit {
     const px = (r: Rect): Rect => ({ x: r.x * w, y: r.y * h, w: r.w * w, h: r.h * h });
     return b ? { pane: px(b.rect), game: px(this.game), row: h } : null;
   }
+  ownCell(id: PaneId): CellPx | undefined {
+    return this.ownCells.get(id);
+  }
+  /** A pane's own window, logical px. */
+  ownView(id: PaneId): { w: number; h: number; dpr: number } | null {
+    const [p, c] = [this.popped[id], this.ownCells.get(id)];
+    return p && c ? { w: (p.cols + 1) * c.w, h: p.rows * c.h, dpr: c.dpr } : null;
+  }
+  /** The Gear in a pane's own window, logical px. */
+  ownGear(id: PaneId): Rect | null {
+    const [p, c] = [this.popped[id], this.ownCells.get(id)];
+    return p && c && this.isOn(id) ? { x: (p.cols + OWN_GEAR.x) * c.w, y: 0, w: OWN_GEAR.w * c.w, h: c.h } : null;
+  }
   /** The input row in cells, and whether there is room for the bar's notice in it. */
   get inputRow(): (Rect & { notice: boolean }) | null {
     const r = this.last?.input;
@@ -529,9 +545,19 @@ export class Cockpit {
     for (const [id, p] of Object.entries(this.popped) as [PaneId, Popped][]) {
       if (!this.panes.has(id) || !this.isOn(id)) continue;
       const s = new Scene();
-      const bg = hex(this.theme(id).bg);
+      const theme = this.theme(id);
+      const bg = hex(theme.bg);
+      const gear = this.gears.has(id);
+      const c = this.ownCells.get(id);
+      const marks: SceneSheet[] = [];
+      if (gear && c && this.hover?.win === id) {
+        const set: ButtonBox[] = [{ what: 'gear', x: p.cols + OWN_GEAR.x, w: OWN_GEAR.w }];
+        const ink: ButtonLook = { color: theme.ramp.label, accent: accentOn(settings.appearance.bg), shadow: { blur: 1, color: theme.bg }, tint: theme.fg, light: theme.light, settings: paneSettingsOf(settings.panes, id) };
+        marks.push({ key: '_gear', svg: buttonSheet(set, c, buttonRow(c, null, false), ink, this.gearAt(id, this.hover.x, this.hover.y) ? 'gear' : null) });
+      }
+      this.sheets.put(`gear/${id}`, `own/${id}/`, marks, 0, 0, c?.dpr ?? 1, 5);
       if (this.hover?.win === id) {
-        s.rect(p.cols - 1.5, 0, 2.5, 1, bg);
+        s.rect(p.cols - (gear ? 1.5 + OWN_GEAR.w : 1.5), 0, gear ? 2.5 + OWN_GEAR.w : 2.5, 1, bg);
         s.text(p.cols - 0.5, 0, '↙', this.homeAt(id, this.hover.x, this.hover.y) ? ACCENT : DIM);
       }
       boxes.boxes.push({ id, title: this.panes.get(id)!.title(), win: true, rect: [0, 0, p.cols + 1, p.rows], content: [0.5, 0, p.cols, p.rows], bg, ops: s.ops, top: [] });
@@ -570,6 +596,11 @@ export class Cockpit {
   private homeAt(id: string, x: number, y: number): boolean {
     const p = this.popped[id];
     return !!p && y < 1 && x >= p.cols - 1.5;
+  }
+
+  private gearAt(id: string, x: number, y: number): boolean {
+    const p = this.popped[id];
+    return !!p && this.gears.has(id as PaneId) && y < 1 && x >= p.cols + OWN_GEAR.x && x < p.cols + OWN_GEAR.x + OWN_GEAR.w;
   }
 
   /** The hover buttons of a pane, none on a script's without a cross. */
@@ -795,6 +826,16 @@ export class Cockpit {
       this.setTip(win, x, y, 'Back into the client');
       this.chromeSoon();
       if (what === 'down') this.popIn(win as PaneId);
+      return;
+    }
+    if (win !== '' && this.gearAt(win, x, y)) {
+      const id = win as PaneId;
+      const tip = gearLabel(this.panes.get(id)!.title());
+      if (what === 'down') this.pressedTip = tip;
+      this.setCursor('pointer');
+      this.setTip(win, x, y, tip === this.pressedTip ? '' : tip);
+      this.chromeSoon();
+      if (what === 'down') this.onGear(id);
       return;
     }
     if (before) this.dirty.add(before.id);
