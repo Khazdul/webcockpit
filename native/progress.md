@@ -3,11 +3,17 @@
 ## Start here
 
 2026-12-22: the first version is built, its sync is on for the owner's
-account, and `native/` is on `main` (not pushed). The phase is now **use and
-harden**; new functions wait until the owner has played for a while and says
-keep, drop or go on.
+account, and `native/` is on `main` (not pushed). The owner then asked for
+menus and the web's look (`notes/plan-menus.md`): the start page and the bar
+are built, seen by the owner the same evening ("allt ser okej ut").
 
 1. What the owner says disturbs them.
+2. The play view as the web's: under way (docks, Character; then Group, Comm,
+   Timers).
+3. Later, on the owner's word: visual details, such as motion between the
+   menus and the weather behind them.
+4. Still useful: trials of sleep, lost net and crash; a desktop entry and a
+   fixed place for the installed app.
 
 Open with the owner, no hurry: approval of `intent.md` (they want to play
 first), and whether others ever get the app (decides on a package).
@@ -23,6 +29,8 @@ first), and whether others ever get the app (decides on a package).
 | Map | built |
 | Popped-out panes | built |
 | Sync | on for the owner's account, all kinds of the first version, verified by the owner 2026-12-22 |
+| Start page and menu bar | built; tried by the owner 2026-12-22. Log out and change of account tried on a local service only |
+| The web's look in play | under way |
 | Intent and spec | drafts 2026-12-22, for the owner's approval |
 
 Official, 2026-12-22 (`notes/research/latency/series-native-p1.sh`; through
