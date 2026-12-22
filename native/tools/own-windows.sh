@@ -16,7 +16,7 @@ done
 [ -n "$n" ] && [ "$n" != "$HYPRLAND_INSTANCE_SIGNATURE" ] || { echo "no nested compositor"; exit 1; }
 inner=$(head -1 "$run/$n/hyprland.lock"); export WAYLAND_DISPLAY=$(sed -n 2p "$run/$n/hyprland.lock")
 sleep 1
-node tools/fake-login.mjs $port 40 > "$t/server.log" & srv=$!
+node tools/fake-login.mjs $port 60 > "$t/server.log" & srv=$!
 trap 'kill $app $srv 2>/dev/null; kill $inner; rm -rf "$t"' EXIT
 wins() { hyprctl -i "$n" clients -j | python3 -c "
 import json,sys
@@ -39,4 +39,14 @@ kill -0 $app && echo 'ok   asks before it closes' || { echo 'FAIL asks before it
 wtype -k Escape; sleep 0.5; to window.close mumecockpit; wtype -k Return; sleep 1.5
 kill -0 $app 2>/dev/null && { echo 'FAIL closes on Enter'; bad=1; } || echo 'ok   closes on Enter'
 start; want 'opens again at the next start' 1
-exit ${bad:-0}
+to focus mumecockpit; say Ole; say x 1.5
+# wtype numbers a call's keys as they come: Escape, 1, 2, 3 … on the keyboard. So the dead key here is key 1.
+got() { grep -qxF "< \"$2\"" "$t/server.log" && echo "ok   $1" || { echo "FAIL $1"; bad=1; }; }
+dead() { wtype "$1" -k "$2" "$3" -k Return; sleep 0.8; }
+dead q dead_acute o; got 'a dead key that is not bound makes a letter' 'qó'
+say '#macro {1} {bound key}'
+dead w dead_acute o; got 'a bound dead key runs its macro' 'bound key'; got 'and leaves no accent (acute)' 'wo'
+dead r dead_diaeresis o; got 'and leaves no accent (diaeresis)' 'ro'
+dead t dead_circumflex o; got 'and leaves no accent (circumflex)' 'to'
+wtype y -k dead_acute -k dead_acute o -k Return; sleep 0.8; got 'nor does the same twice' 'yo'
+[ -n "$bad" ] && cat "$t/server.log"; exit ${bad:-0}

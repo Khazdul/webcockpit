@@ -55,6 +55,7 @@
   button comes up, middle click pastes.
 - Input: one line, kept and selected after a send; history; macros; hidden
   for passwords, which go to the game only.
+- A dead key (´ ¨ ^) can be bound; it leaves no accent for the next letter.
 - Commands and rules as the web. Typed settings (`#alias`, `#action`, …) are
   saved to the profile. The app's own commands: `#login`, `#logout`, `#sync`,
   `#runs`, `#profile`, `#panes`.
@@ -124,7 +125,7 @@ minutes. New accounts, recovery and community are the web site's.
 | `tools/play.sh` | the whole app against a stand-in for MUME, on a hidden workspace |
 | `tools/evening.sh` | hours of play sped up: memory, pace, what is stored |
 | `tools/pace.sh` | unofficial latency with a moving map and fed panes, hidden |
-| `tools/own-windows.sh` | the panes' own windows, with real keys in a nested compositor |
+| `tools/own-windows.sh` | the panes' own windows, and bound dead keys, with real keys in a nested compositor |
 | `tools/cloud-account.sh` | what the app wrote, read by the web's code (local service only) |
 | `../notes/research/latency/series-native-p1.sh` | latency, with powwow in the same series (`WALK=1`: moving map, fed panes); mains, performance, nobody at the machine |
 

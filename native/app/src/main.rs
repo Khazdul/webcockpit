@@ -805,6 +805,10 @@ impl App {
         if let Some(name) = &name
             && self.macros.contains(name)
         {
+            // A dead key (´ ¨ ^ ~ `) that ran a macro leaves no accent for the next letter.
+            if let Some(w) = &self.win {
+                w.window.reset_dead_keys();
+            }
             return (self.to_core)(UiEvent::Key(name.clone()));
         }
         if self.panes.focus.is_some() {
