@@ -316,6 +316,9 @@ fn shaded(v: u32) -> [f32; 4] {
 pub fn draw_menus(g: &mut Gfx, w: f32, h: f32) {
     let grid = Grid { y0: 0.0, cw: g.cell.w, ch: g.cell.h, w, h };
     let list = std::mem::take(&mut g.cells);
+    // They count from the window's corner, outside the padding (`w` and `h` are inside it).
+    let pad = std::mem::take(&mut g.origin);
+    let grid = Grid { w: w + 2.0 * pad.0, h: h + 2.0 * pad.1, ..grid };
     for (_, c) in &list {
         g.lay_menus(c.z);
         g.clip = Some(c.clip);
@@ -323,6 +326,7 @@ pub fn draw_menus(g: &mut Gfx, w: f32, h: f32) {
         g.clip = None;
     }
     g.cells = list;
+    g.origin = pad;
 }
 
 fn draw_ops(g: &mut Gfx, ops: &[Op], dx: f32, dy: f32, grid: Grid) {

@@ -17,6 +17,9 @@ pub const BOLD_FG: Color = INPUT + 3;
 #[serde(rename_all = "camelCase")]
 pub struct Look {
     size: f32,
+    font: crate::font::Files,
+    /// Round the client, logical px.
+    padding: f32,
     fg: u32,
     bg: u32,
     input: u32,
@@ -24,11 +27,14 @@ pub struct Look {
     bright: bool,
     bold_fg: u32,
     cursor: String,
+    blink: bool,
+    autosuggest: bool,
     auto_clear: bool,
     scrollback: usize,
 }
 
 static SIZE: AtomicU32 = AtomicU32::new(17f32.to_bits());
+static PADDING: AtomicU32 = AtomicU32::new(0);
 /// The palette, then `INPUT`, `FG`, `BG` and `BOLD_FG`.
 static COLORS: [AtomicU32; 20] = [
     const { AtomicU32::new(0x000000) }, const { AtomicU32::new(0x800000) }, const { AtomicU32::new(0x008000) }, const { AtomicU32::new(0x808000) },
@@ -39,28 +45,44 @@ static COLORS: [AtomicU32; 20] = [
 ];
 static BRIGHT: AtomicBool = AtomicBool::new(true);
 static AUTO_CLEAR: AtomicBool = AtomicBool::new(false);
+static BLINK: AtomicBool = AtomicBool::new(false);
+static AUTOSUGGEST: AtomicBool = AtomicBool::new(false);
 static CURSOR: AtomicU8 = AtomicU8::new(b'b');
 static SCROLLBACK: AtomicUsize = AtomicUsize::new(20_000);
 
-/// Takes a look; true when the letters got another size.
+/// Takes a look; true when the letters are others or the padding is.
 pub fn set(l: &Look) -> bool {
     for (at, c) in COLORS.iter().zip(l.ansi.iter().chain([&l.input, &l.fg, &l.bg, &l.bold_fg])) {
         at.store(*c, Relaxed);
     }
     BRIGHT.store(l.bright, Relaxed);
     AUTO_CLEAR.store(l.auto_clear, Relaxed);
+    BLINK.store(l.blink, Relaxed);
+    AUTOSUGGEST.store(l.autosuggest, Relaxed);
     // `bar`: the web's "beam" (block and beam begin alike).
     CURSOR.store(if l.cursor == "block" { b'k' } else { l.cursor.as_bytes().first().copied().unwrap_or(b'b') }, Relaxed);
     SCROLLBACK.store(l.scrollback.max(1), Relaxed);
-    SIZE.swap(l.size.to_bits(), Relaxed) != l.size.to_bits()
+    let font = crate::font::choose(&l.font);
+    let size = SIZE.swap(l.size.to_bits(), Relaxed) != l.size.to_bits();
+    let padding = PADDING.swap(l.padding.to_bits(), Relaxed) != l.padding.to_bits();
+    font || size || padding
 }
 
 /// Font size, logical px.
 pub fn size() -> f32 {
     f32::from_bits(SIZE.load(Relaxed))
 }
+pub fn padding() -> f32 {
+    f32::from_bits(PADDING.load(Relaxed))
+}
 pub fn auto_clear() -> bool {
     AUTO_CLEAR.load(Relaxed)
+}
+pub fn blink() -> bool {
+    BLINK.load(Relaxed)
+}
+pub fn autosuggest() -> bool {
+    AUTOSUGGEST.load(Relaxed)
 }
 pub fn scrollback() -> usize {
     SCROLLBACK.load(Relaxed)

@@ -7,6 +7,7 @@
 // drawn, in the order of Tab.
 
 import { CLOSE_X } from '../../../src/menubar/icons';
+import { besidePlace } from '../../../src/menubar/popup';
 import type { SettingsStore } from '../../../src/settings/store';
 import { isLight, mix } from '../../../src/theme/color';
 import { type SurfaceColors, surfaceColors } from '../../../src/theme/surface';
@@ -39,6 +40,8 @@ export interface Option<T> {
   value: T;
   label: string;
   swatch?: string;
+  /** The label in this family (ui/svg.ts `MONO`). */
+  family?: string;
 }
 interface List {
   id: string;
@@ -49,13 +52,24 @@ interface List {
   pick(i: number): void;
 }
 
+/** A small panel of a control's own, under it or over it: a colour picker. */
+export interface Float {
+  /** The control it belongs to. What is pressed in it has ids that begin with it. */
+  readonly id: string;
+  draw(p: Pen): void;
+  /** Its width in em. */
+  readonly wide: number;
+  /** True when it took the key. */
+  key(name: string, text: string): boolean;
+}
+
 /** What a popup's content is drawn with. */
 export class Pen {
   readonly controls: Control[] = [];
   readonly hots: Hot[] = [];
   /** Sheets over the popup's own: pictures, which are not painted again for a hovered button. */
   readonly over: Sheet[] = [];
-  /** The button of the list that is open. */
+  /** The button of the list or the panel that is open. */
   listAt: Rect | null = null;
   /** The next free place. */
   y: number;
@@ -66,8 +80,8 @@ export class Pen {
   font = (k = 1, track = 0, bold = false): Font => webMono(this.em * k, bold, track);
   hot = (id: string): boolean => this.p.ui.hot === id;
   /** Text in a line of height `h` from `y`. */
-  text(x: number, y: number, h: number, text: string, color: string, o: { k?: number; track?: number; anchor?: 'start' | 'middle' | 'end'; max?: number } = {}): number {
-    const f = this.font(o.k, o.track);
+  text(x: number, y: number, h: number, text: string, color: string, o: { k?: number; track?: number; anchor?: 'start' | 'middle' | 'end'; max?: number; family?: string | undefined } = {}): number {
+    const f = o.family ? { family: o.family, size: this.em * (o.k ?? 1) } : this.font(o.k, o.track);
     const t = o.max === undefined ? text : fit(f, text, o.max);
     this.s.text(x, baseline(f, y, h), t, f, { color, anchor: o.anchor ?? 'start' });
     return width(f, t);
@@ -108,10 +122,15 @@ export class Pen {
     this.ring(id, r);
   }
 
-  segmented<T>(id: string, x: number, mid: number, options: readonly Option<T>[], value: T, set: (v: T) => void): void {
+  /** How wide a segmented control is. */
+  segments(options: readonly { label: string }[]): number {
+    return options.reduce((w, o, i) => w + width(this.font(), o.label) + 2 * this.e(0.77) + (i ? 1 : 0), 2);
+  }
+  segmented<T>(id: string, x: number, mid: number, options: readonly Option<T>[], value: T, set: (v: T) => void, whole = 0): void {
     const { e, sf } = this;
     const f = this.font();
-    const wide = options.map((o, i) => width(f, o.label) + 2 * e(0.77) + (i ? 1 : 0));
+    // (`whole`: as wide as that, shared alike.)
+    const wide = options.map((o, i) => (whole ? (whole - 2) / options.length : width(f, o.label) + 2 * e(0.77) + (i ? 1 : 0)));
     const h = e(1.69);
     const r = { x: x - wide.reduce((a, b) => a + b, 0) - 2, y: mid - h / 2 - 1, w: wide.reduce((a, b) => a + b, 0) + 2, h: h + 2 };
     const at = options.findIndex((o) => o.value === value);
@@ -122,7 +141,8 @@ export class Pen {
         const hot = this.hot(`${id}-${i}`);
         if (i === at || hot) this.s.box(cell, { fill: [i === at ? sf.raised : sf.hover] });
         if (i) this.s.box({ ...cell, w: 1 }, { fill: [sf.border] });
-        this.text(cell.x + (i ? 1 : 0) + e(0.77), cell.y, h, o.label, i === at ? sf.hot : hot ? sf.fg : sf.dim);
+        const pad = whole ? (cell.w - width(f, o.label)) / 2 : (i ? 1 : 0) + e(0.77);
+        this.text(cell.x + pad, cell.y, h, o.label, i === at ? sf.hot : hot ? sf.fg : sf.dim);
         sx += wide[i]!;
       });
     }, 3);
@@ -137,7 +157,7 @@ export class Pen {
     this.ring(id, r);
   }
 
-  slider(id: string, x: number, mid: number, value: number, min: number, max: number, unit: string, set: (v: number) => void): void {
+  slider(id: string, x: number, mid: number, value: number, min: number, max: number, unit: string, set: (v: number) => void, by = 1): void {
     const { e, sf } = this;
     this.text(x, mid - e(1), e(2), `${value} ${unit}`, sf.fg, { anchor: 'end' });
     const r = { x: x - e(3.38) - e(0.615) - e(11.54), y: mid - e(1.077) / 2, w: e(11.54), h: e(1.077) };
@@ -151,13 +171,13 @@ export class Pen {
     // (While it is held this is still the control that was pressed.)
     let now = value;
     const to = (v: number): true => {
-      const n = Math.max(min, Math.min(max, Math.round(v)));
+      const n = Math.max(min, Math.min(max, min + Math.round((v - min) / by) * by));
       if (n !== now) set((now = n));
       return true;
     };
     const from = (px: number): void => void to(min + ((px - r.x) / r.w) * (max - min));
-    const big = Math.max(1, Math.round((max - min) / 10));
-    const keys: Record<string, number> = { ArrowLeft: value - 1, ArrowDown: value - 1, ArrowRight: value + 1, ArrowUp: value + 1, PageDown: value - big, PageUp: value + big, Home: min, End: max };
+    const big = Math.max(by, Math.round((max - min) / 10));
+    const keys: Record<string, number> = { ArrowLeft: value - by, ArrowDown: value - by, ArrowRight: value + by, ArrowUp: value + by, PageDown: value - big, PageUp: value + big, Home: min, End: max };
     this.control(
       { id, rect: r, press: (px) => (this.p.hold(true), from(px)), key: (n) => (n in keys ? to(keys[n]!) : false) },
       { drag: (px) => (from(px), this.p.ui.changed()), release: () => this.p.hold(false) },
@@ -177,9 +197,9 @@ export class Pen {
     this.s.box(r, { r: 2, border: alpha(this.sf.hot, 0.18), ...(color === 'transparent' ? {} : { fill: [color] }) });
   }
 
-  dropdown<T>(id: string, x: number, mid: number, options: Option<T>[], value: T, set: (v: T) => void): void {
+  dropdown<T>(id: string, x: number, mid: number, options: Option<T>[], value: T, set: (v: T) => void, wide = 14.6): void {
     const { e, sf, p } = this;
-    const r = { x: x - e(14.6), y: mid - e(1.846) / 2, w: e(14.6), h: e(1.846) };
+    const r = { x: x - e(wide), y: mid - e(1.846) / 2, w: e(wide), h: e(1.846) };
     const at = options.findIndex((o) => o.value === value);
     const open = p.list?.id === id;
     if (open) this.listAt = r;
@@ -192,7 +212,7 @@ export class Pen {
     }
     const chev = e(0.77);
     const cx = r.x + r.w - 1 - e(0.615) - chev;
-    this.text(tx, r.y, r.h, cur?.label ?? String(value), sf.fg, { max: cx - e(0.615) - tx });
+    this.text(tx, r.y, r.h, cur?.label ?? String(value), sf.fg, { max: cx - e(0.615) - tx, family: cur?.family });
     this.s.drawing(cx, mid - chev / 2, chev, 10, '<path d="M2 3.5l3 3 3-3"/>', sf.icon, 1.6);
     const show = (): void => {
       p.list = open ? null : { id, options, at, active: Math.max(0, at), from: Math.max(0, Math.min(at - 5, options.length - LIST_ROWS)), pick: (i) => options[i]!.value !== value && set(options[i]!.value) };
@@ -201,18 +221,23 @@ export class Pen {
     this.ring(id, r);
   }
 
-  /** A small bordered button with its right end at `x`; gives its left. `h` and `pad` in em. */
-  button(id: string, x: number, y: number, label: string, press: () => void, o: { h?: number; pad?: number; keyName?: string; danger?: boolean } = {}): number {
+  buttonWidth(label: string, pad = 0.69): number {
+    return width(this.font(), label) + 2 * this.e(pad) + 2;
+  }
+  /** A small bordered button with its right end at `x`; gives its left. `h` and `pad` in em; `wide` in px. */
+  button(id: string, x: number, y: number, label: string, press: () => void, o: { h?: number; pad?: number; keyName?: string; danger?: boolean; wide?: number; off?: boolean } = {}): number {
     const { e, sf } = this;
-    const { h = 1.69, pad = 0.69, keyName, danger } = o;
+    const { h = 1.69, pad = 0.69, keyName, danger, off } = o;
     const f = this.font();
     const kw = keyName ? e(0.46) + width(f, keyName) : 0;
-    const w = width(f, label) + kw + 2 * e(pad) + 2;
+    const need = width(f, label) + kw + 2 * e(pad) + 2;
+    const w = Math.max(need, o.wide ?? 0);
     const r = { x: x - w, y, w, h: e(h) };
-    const hot = this.hot(id);
+    const hot = !off && this.hot(id);
     this.s.box(r, { r: 3, border: danger ? (hot ? sf.danger : sf.dangerBorder) : hot ? sf.borderHot : sf.border, ...(hot ? { fill: [danger ? sf.dangerHover : sf.hover] } : {}) });
-    this.text(r.x + 1 + e(pad), y, r.h, label, danger ? sf.danger : hot ? sf.hot : sf.dim);
+    this.text(r.x + 1 + e(pad) + (w - need) / 2, y, r.h, label, off ? sf.off : danger ? sf.danger : hot ? sf.hot : sf.dim);
     if (keyName) this.text(r.x + w - 1 - e(pad), y, r.h, keyName, danger ? sf.dangerBorder : sf.faint, { anchor: 'end' });
+    if (off) return r.x;
     this.control({ id, rect: r, press });
     this.ring(id, r);
     return r.x;
@@ -233,6 +258,44 @@ export class Pen {
     const k = 0.846;
     this.text(this.at.x + this.e(1.09 * k), this.y + this.e(top * k), this.e(LINE * k), text.toUpperCase(), this.sf.faint, { k, track: 0.06 });
     this.y += this.e((top + 0.27 + LINE) * k);
+  }
+  /** A hairline between a list and what follows it (`.wc-ck-sep`). */
+  sep(): void {
+    this.y += this.e(0.31);
+    this.rule(this.y);
+    this.y += 1 + this.e(0.31);
+  }
+  /**
+   * A row of a pane's own settings: label and help in the middle of its
+   * height, the control, `cw` px wide, right of them. `wrap`: one that
+   * leaves the label less than 9 em goes under it.
+   */
+  line(label: string, cw: number, ctl: (x: number, mid: number) => void, o: { help?: string; wrap?: boolean; dim?: boolean } = {}): void {
+    const { e, sf, at } = this;
+    const [x, right, gap, k] = [at.x + e(1.077), at.x + at.w - e(1.077), e(0.92), 0.846];
+    const under = !!o.wrap && e(9.1) + gap + cw > right - x;
+    const max = under ? right - x : right - x - cw - gap;
+    const pad = o.wrap ? e(0.2) : 0;
+    const names = wrap(this.font(), label, max);
+    const help = o.help ? wrap(this.font(k), o.help, max) : [];
+    const text = e(LINE) * names.length + (help.length ? 2 + e(1.27 * k) * help.length : 0);
+    const ch = e(1.69) + 2;
+    const high = under ? text + e(0.3) + ch : Math.max(text, e(1.077));
+    const h = Math.max(e(2.46), high) + 2 * pad;
+    let y = this.y + (h - high) / 2 + (under ? 0 : (high - text) / 2);
+    for (const l of names) {
+      this.text(x, y, e(LINE), l, o.dim ? sf.off : mix(sf.dim, sf.fg, 0.3));
+      y += e(LINE);
+    }
+    y += 2;
+    for (const l of help) {
+      this.text(x, y, e(1.27 * k), l, o.dim ? mix(sf.off, sf.bg, 0.3) : sf.faint, { k });
+      y += e(1.27 * k);
+    }
+    const mid = under ? this.y + (h + high) / 2 - ch / 2 : this.y + h / 2;
+    if (o.dim) this.s.group('opacity="0.55"', () => ctl(right, mid));
+    else ctl(right, mid);
+    this.y += h;
   }
   /** A setting's row (`.wc-ck-row`): label and help on the left, the control's right end and middle to `ctl`. */
   setting(label: string, ctl: (x: number, mid: number) => void, o: { help?: string; helpColor?: string; high?: number; from?: number; wide?: number } = {}): void {
@@ -262,14 +325,21 @@ export class Pen {
 }
 
 export abstract class Popup implements Page {
-  abstract readonly id: BarButton | 'dock';
+  abstract readonly id: BarButton | 'dock' | 'gear';
   protected abstract readonly wide: number;
   /** In the head, with the cross; none: no head. */
   protected readonly title: string | null = null;
   protected readonly headRule: boolean = true;
   /** What it was opened from, when that is no button of the bar. */
-  protected readonly by: Rect | null = null;
+  protected get by(): Rect | null {
+    return null;
+  }
+  /** The pane it stands beside, and the game text, px; `row`: a row's height. */
+  protected beside(): { pane: Rect; game: Rect; row: number } | null {
+    return null;
+  }
   list: List | null = null;
+  float: Float | null = null;
   held = false;
   protected at = '';
   private keys = false;
@@ -278,7 +348,7 @@ export abstract class Popup implements Page {
   /** While a slider is held, the popup stays as it is. */
   private kept: { em: number; bottom: number; left: number } | null = null;
 
-  constructor(readonly ui: Ui, protected readonly bar: Bar, protected readonly store: SettingsStore) {}
+  constructor(readonly ui: Ui, protected readonly bar: Pick<Bar, 'hots' | 'anchor'>, protected readonly store: SettingsStore) {}
 
   /** Draws under `p.y` and leaves it at the end. */
   protected abstract body(p: Pen): void;
@@ -297,6 +367,7 @@ export abstract class Popup implements Page {
   }
   pressed(id: string): void {
     if (this.list && this.list.id !== id) this.list = null;
+    if (this.float && !id.startsWith(this.float.id)) this.float = null;
     this.at = id;
     this.keys = false;
   }
@@ -318,16 +389,17 @@ export abstract class Popup implements Page {
     const sf = surfaceColors(settings.appearance.bg);
     const light = isLight(settings.appearance.bg);
     const { by } = this;
-    const a = this.id === 'dock' ? { left: 0, top: v.h, right: v.w } : this.bar.anchor(this.id);
+    const near = this.beside();
+    const a = this.id === 'dock' || this.id === 'gear' ? { left: 0, top: v.h, right: v.w } : this.bar.anchor(this.id);
     const now = { em: webFont(settings, v.dpr) * 0.867, bottom: a.top - GAP, left: Math.min(a.right, v.w) };
     const k = this.held ? (this.kept ??= now) : now;
     const em = k.em;
     const w = Math.min(this.wide * em, v.w - 2 * MARGIN);
     const icon = Math.min(k.left - w, a.left);
-    const x = Math.round(Math.max(MARGIN, Math.min(by ? by.x + by.w / 2 - w / 2 : icon, v.w - w - MARGIN)));
+    let x = Math.round(Math.max(MARGIN, Math.min(by ? by.x + by.w / 2 - w / 2 : icon, v.w - w - MARGIN)));
     const pen = (at: Rect): Pen => new Pen(new Svg(at), this, at, em, sf, light);
-    const inner = { x: x + 1, y: 0, w: w - 2, h: 0 };
-    const [top, body] = [pen(inner), pen(inner)];
+    const at = { x: x + 1, y: 0, w: w - 2, h: 0 };
+    const [top, body] = [pen(at), pen(at)];
     this.head(top);
     this.fixed(top);
     this.body(body);
@@ -335,8 +407,16 @@ export abstract class Popup implements Page {
     // Beside a pane's button: under it, or over it where there is more room (popup.ts `placeNear`).
     const [below, above] = by ? [v.h - by.y - by.h - GAP - MARGIN, by.y - GAP - MARGIN] : [0, k.bottom - MARGIN];
     const down = !!by && (whole <= below || below >= above);
-    const h = Math.min(whole, Math.max(60, down ? below : above));
-    const y = Math.round(down ? by.y + by.h + GAP : Math.max(MARGIN, (by ? by.y - GAP : k.bottom) - h));
+    let h = Math.min(whole, Math.max(60, down ? below : above));
+    let y = Math.round(down ? by.y + by.h + GAP : Math.max(MARGIN, (by ? by.y - GAP : k.bottom) - h));
+    if (near) {
+      const box = (r: Rect) => ({ left: r.x, top: r.y, right: r.x + r.w, bottom: r.y + r.h });
+      const to = besidePlace(box(near.pane), box(near.game), w, whole, v.w, v.h, near.row);
+      x = to.left;
+      y = to.top;
+      h = Math.min(whole, to.maxHeight ?? whole);
+    }
+    const inner = { ...at, x: x + 1 };
     this.top = Math.max(0, Math.min(this.top, whole - h));
 
     const s = new Svg({ x: x - 40, y: y - 30, w: w + 80, h: h + 74 }, v.dpr);
@@ -359,10 +439,11 @@ export abstract class Popup implements Page {
       const y1 = Math.min(q.rect.y + q.rect.h, view.y + view.h);
       return y1 > y0 ? [{ ...q, rect: { ...q.rect, y: y0, h: y1 - y0 } }] : [];
     });
-    const wheel: Hot = { id: 'popup', rect: panel, press: () => void ((this.list = null), this.ui.changed()), cursor: 'default', wheel: (n) => ((this.top += n * em), this.ui.changed()) };
+    const wheel: Hot = { id: 'popup', rect: panel, press: () => void ((this.list = this.float = null), this.ui.changed()), cursor: 'default', wheel: (n) => ((this.top += n * em), (this.float = null), this.ui.changed()) };
     const sheets: Sheet[] = [{ id: 'popup', z: 30, rect: s.area, svg: s.toString() }, ...p.over];
     const hots = [...this.bar.hots, wheel, ...head.hots, ...cut];
     if (this.list && p.listAt) this.drop(p.listAt, em, sf, light, v, sheets, hots);
+    if (this.float && p.listAt) this.hang(p.listAt, em, sf, light, v, sheets, hots);
     return { sheets, hots };
   }
 
@@ -419,7 +500,7 @@ export abstract class Popup implements Page {
         p.swatch(x, r.y + row / 2, o.swatch);
         x += (0.923 + 0.615) * em;
       }
-      p.text(x, r.y, row, o.label, i === l.active || i === l.at ? sf.hot : sf.fg, { max: r.x + r.w - 0.615 * em - x });
+      p.text(x, r.y, row, o.label, i === l.active || i === l.at ? sf.hot : sf.fg, { max: r.x + r.w - 0.615 * em - x, family: o.family });
       hots.push({ id: `list-${i}`, rect: r, over: (on) => on && (l.active = i), press: () => this.pick(i) });
     }
     if (n < l.options.length) {
@@ -427,6 +508,25 @@ export abstract class Popup implements Page {
       const bar = (track * n) / l.options.length;
       s.box({ x: at.x + at.w - 6, y: at.y + 2 + ((track - bar) * l.from) / (l.options.length - n), w: 4, h: bar }, { r: 2, fill: [sf.border] });
     }
+    sheets.push({ id: 'popup-list', z: 35, rect: s.area, svg: s.toString() });
+  }
+  /** The panel of a control: under it, or over it. */
+  private hang(b: Rect, em: number, sf: SurfaceColors, light: boolean, v: View, sheets: Sheet[], hots: Hot[]): void {
+    const f = this.float!;
+    const [pad, w] = [0.62 * em + 1, f.wide * em + 2 * (0.62 * em + 1)];
+    const x = Math.round(Math.max(MARGIN, Math.min(b.x, v.w - w - MARGIN)));
+    const pen = (s: Svg, y: number): Pen => new Pen(s, this, { x: x + pad, y: y + pad, w: w - 2 * pad, h: 0 }, em, sf, light);
+    const dry = pen(new Svg({ x, y: 0, w, h: 1 }), 0);
+    f.draw(dry);
+    const h = dry.y + pad;
+    const [below, above] = [v.h - (b.y + b.h) - 6, b.y - 6];
+    const y = Math.round(h <= below || below >= above ? b.y + b.h + 2 : b.y - 2 - h);
+    const at = { x, y: Math.max(MARGIN, y), w, h };
+    const s = new Svg({ x: x - 40, y: at.y - 30, w: w + 80, h: h + 74 }, v.dpr);
+    s.box(at, { r: 4, border: mix(sf.border, sf.borderHot, 0.3), fill: [sf.bg], shadow: shadows(sf.shadow) });
+    const p = pen(s, at.y);
+    f.draw(p);
+    hots.push({ id: `${f.id}-float`, rect: at, press: () => {}, cursor: 'default' }, ...p.hots);
     sheets.push({ id: 'popup-list', z: 35, rect: s.area, svg: s.toString() });
   }
   private pick(i: number): void {
@@ -437,12 +537,12 @@ export abstract class Popup implements Page {
   }
 
   outside(): void {
-    if (!this.list) return this.close();
-    this.list = null;
+    if (!this.list && !this.float) return this.close();
+    this.list = this.float = null;
     this.ui.changed();
   }
   hidden(): void {
-    this.list = null;
+    this.list = this.float = null;
     this.held = false;
   }
 
@@ -456,6 +556,11 @@ export abstract class Popup implements Page {
       if (name in to) l.active = Math.max(0, Math.min(last, to[name]!));
       else if (name === 'Enter' || name === 'NumpadEnter' || text === ' ') this.pick(l.active);
       else if (name === 'Escape' || name.endsWith('Tab')) this.list = null;
+      return;
+    }
+    if (this.float) {
+      if (name === 'Escape' || name.endsWith('Tab')) this.float = null;
+      else this.float.key(name, text);
       return;
     }
     if (name === 'Escape') return this.close();

@@ -4,11 +4,28 @@
 import type { Settings } from '../../src/settings/types';
 import { boldFg, themeColors } from '../../src/theme/apply';
 import { hexToRgb, isLight, normalizeHex, rgbToHex } from '../../src/theme/color';
+import { type FontInfo, fontInfo } from '../../src/theme/fonts';
 import { DEFAULT_INPUT_COLOR, INPUT_COLORS } from '../../src/theme/presets';
+
+/** A family's files in public/fonts, those asked first first (none: Hack, which the window has), and its sizes. */
+export interface FontFiles {
+  regular: string[];
+  bold: string[];
+  advance: number;
+  block: number;
+  margin: number;
+}
+export function fontFiles(f: FontInfo): FontFiles {
+  const of = (w: 'regular' | 'bold'): string[] => (f.family === 'Hack' ? [] : [...(f.overrides ?? []).map((o) => o[w]), f[w] ?? f.regular!, ...(f.fallbacks ?? []).map((o) => o[w])]);
+  return { regular: of('regular'), bold: of('bold'), advance: f.advanceEm, block: f.blockEm, margin: f.cellMargin ?? 0 };
+}
 
 export interface Look {
   /** Logical px. */
   size: number;
+  font: FontFiles;
+  /** Round the client, logical px. */
+  padding: number;
   fg: number;
   bg: number;
   /** What the player types, and its echo. */
@@ -18,6 +35,8 @@ export interface Look {
   bright: boolean;
   boldFg: number;
   cursor: string;
+  blink: boolean;
+  autosuggest: boolean;
   autoClear: boolean;
   scrollback: number;
 }
@@ -67,9 +86,9 @@ export function lookOf(s: Readonly<Settings>): Look {
   const a = s.appearance;
   const n = (c: string): number => parseInt((normalizeHex(c) ?? '#c0c0c0').slice(1), 16);
   return {
-    size: a.size, fg: n(a.fg), bg: n(a.bg), input: n(inputHex(a.inputColor, a.fg, a.bg)), ansi: a.ansi.map(n),
+    size: a.size, font: fontFiles(fontInfo(a.font)), padding: a.padding, fg: n(a.fg), bg: n(a.bg), input: n(inputHex(a.inputColor, a.fg, a.bg)), ansi: a.ansi.map(n),
     bright: a.boldBright, boldFg: n(a.boldBright ? boldFg(a) : a.fg),
-    cursor: a.cursorStyle, autoClear: s.input.autoClear, scrollback: s.output.scrollback,
+    cursor: a.cursorStyle, blink: a.cursorBlink, autosuggest: s.input.autosuggest, autoClear: s.input.autoClear, scrollback: s.output.scrollback,
   };
 }
 

@@ -94,8 +94,8 @@ export class Ui {
   private modal = false;
   private cursor = '';
 
-  /** `win`: a window of the menus' own (core/ui/tools.ts); '' is the client's. */
-  constructor(readonly out: (w: UiWire) => void, private readonly win = '') {}
+  /** `win`: a window of the menus' own (core/ui/tools.ts); '' is the client's. `prefix`: of its sheets' names. */
+  constructor(readonly out: (w: UiWire) => void, private readonly win = '', private readonly prefix = win && `tool/${win}/`) {}
 
   copy(text: string, primary = false): void {
     if (text) this.out(['copy', text, primary]);
@@ -159,17 +159,16 @@ export class Ui {
       const snap = (v: number): number => Math.round(v * dpr) / dpr;
       const r = { x: snap(s.rect.x), y: snap(s.rect.y), w: Math.max(1 / dpr, snap(s.rect.x + s.rect.w) - snap(s.rect.x)), h: Math.max(1 / dpr, snap(s.rect.y + s.rect.h) - snap(s.rect.y)) };
       const key = JSON.stringify([r, s.z, s.hit, s.opacity, s.res, dpr]) + s.svg;
-      const id = this.win ? `tool/${this.win}/${s.id}` : s.id;
       if (this.shown.get(s.id) === key) continue;
       other ||= !this.shown.has(s.id);
       this.shown.set(s.id, key);
-      host.sheet(id, s.z, !!s.hit, r.x, r.y, r.w, r.h, dpr * (s.res ?? 1), s.opacity ?? 1, s.svg);
+      host.sheet(this.prefix + s.id, s.z, !!s.hit, r.x, r.y, r.w, r.h, dpr * (s.res ?? 1), s.opacity ?? 1, s.svg);
     }
     for (const id of [...this.shown.keys()]) {
       if (sheets.some((s) => s.id === id)) continue;
       this.shown.delete(id);
       other = true;
-      host.unsheet(this.win ? `tool/${this.win}/${id}` : id);
+      host.unsheet(this.prefix + id);
     }
     const cells = parts.flatMap((d) => d.cells ?? []);
     if (other && (cells.length || this.texts.size)) {
