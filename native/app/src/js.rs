@@ -46,7 +46,7 @@ pub fn time_origin(_: &mut Scope, _: Args, mut r: Ret) {
     r.set_double(clock().1);
 }
 pub fn log(scope: &mut Scope, a: Args, _: Ret) {
-    eprintln!("core: {}", s(scope, &a, 0));
+    crate::log::say(&format!("core: {}", s(scope, &a, 0)));
 }
 pub fn encode(scope: &mut Scope, a: Args, mut r: Ret) {
     let b = s(scope, &a, 0).into_bytes();
@@ -148,7 +148,7 @@ pub fn guarded<'s, 'i>(scope: &mut Scope<'s, 'i>, f: impl FnOnce(&mut Scope<'s, 
     let r = f(tc);
     if let Some(e) = tc.exception() {
         let what = tc.stack_trace().unwrap_or(e).to_rust_string_lossy(tc);
-        eprintln!("core: {what}");
+        crate::log::say(&format!("core: {what}"));
     }
     r
 }

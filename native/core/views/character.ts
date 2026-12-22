@@ -52,7 +52,7 @@ export class CharacterView implements Pane {
     this.pending.expire(now);
     const v = this.env.game.char.view();
     const command = clickCommand(id, v, fighting);
-    if (!command || this.pending.has(id) || !this.env.playing()) return;
+    if (!command || this.pending.has(id) || !this.env.canCommand()) return;
     this.pending.start(id, v, now);
     this.env.send(command);
     this.env.changed(this);
