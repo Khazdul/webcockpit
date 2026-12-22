@@ -83,12 +83,13 @@ fn emit(scope: &mut Scope, a: Args, _: Ret) {
 fn post(_: &mut Scope, a: Args, _: Ret) {
     host(|h| _ = h.map.send(MapIn::Say(ab(a.get(0)))));
 }
-/// `sheet(id, z, takes the mouse, x, y, w, h, scale, opacity, svg)`
+/// `sheet(id, z, takes the mouse, x, y, w, h, scale, opacity, svg, [left, top, right, bottom] of what shows, or none)`
 fn sheet(scope: &mut Scope, a: Args, _: Ret) {
     let (id, svg) = (s(scope, &a, 0), s(scope, &a, 9));
     let hit = a.get(2).boolean_value(scope);
+    let cut = v8::Local::<v8::Array>::try_from(a.get(10)).ok().map(|c| std::array::from_fn(|i| c.get_index(scope, i as u32).and_then(|v| v.number_value(scope)).unwrap_or(0.0) as f32));
     let n = |i| a.get(i).number_value(scope).unwrap_or(0.0) as f32;
-    let place = Place { id, z: n(1) as i32, hit, rect: [n(3), n(4), n(5), n(6)], opacity: n(8) };
+    let place = Place { id, z: n(1) as i32, hit, rect: [n(3), n(4), n(5), n(6)], opacity: n(8), cut };
     let scale = n(7);
     host(|h| _ = h.paint.send(PaintIn::Sheet { place, scale, svg }));
 }
@@ -310,6 +311,7 @@ enum Wire {
     Fields(tag::Fields, String, u32, Vec<Field>),
     Tip(tag::Tip, String, f32, f32, String),
     Cursor(tag::Cursor, String),
+    Copy(tag::Copy, String),
     Focus(tag::Focus, String, u32, bool),
     Split(tag::Split, f32),
     Edit(tag::Edit, String, String, String, bool),
@@ -320,7 +322,7 @@ enum Wire {
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
     tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Modal "modal" Fullscreen "fullscreen" Look "look"
-        Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after");
+        Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Copy "copy" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after");
 }
 
 fn line(text: String, runs: Vec<(u32, u32, i64, i64, u8)>) -> Line {
@@ -363,6 +365,7 @@ impl From<Wire> for CoreEvent {
             Wire::Fields(_, id, seq, l) => CoreEvent::Panel(Panel::Fields(id, seq, l)),
             Wire::Tip(_, win, x, y, s) => CoreEvent::Panel(Panel::Tip(win, x, y, s)),
             Wire::Cursor(_, c) => CoreEvent::Panel(Panel::Cursor(c)),
+            Wire::Copy(_, t) => CoreEvent::Copy(t),
             Wire::Focus(_, pane, id, select) => CoreEvent::Panel(Panel::Focus(pane, id, select)),
         }
     }

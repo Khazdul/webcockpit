@@ -2,7 +2,7 @@
 // gradients and the serif fonts lies under a pane's text and icons. Only
 // one whose picture or place has changed goes to the painter again.
 
-import type { Svg } from './ui/svg';
+import type { Rect, Svg } from './ui/svg';
 
 /** A window's cell in logical px, and device px a logical px. */
 export interface CellPx {
@@ -18,6 +18,8 @@ export interface SceneSheet {
   at?: { x: number; y: number };
   /** Device px a logical px, when fewer than the window's do (soft light). */
   scale?: number;
+  /** Only what is inside this box (as `at`, of what it belongs to) shows. */
+  cut?: Rect;
 }
 
 /**
@@ -43,12 +45,12 @@ export class Parts {
 export class Sheets {
   /** A finished picture's text: a part that stays is not written again. */
   private readonly texts = new WeakMap<Svg, string>();
-  private readonly shown = new Map<string, Map<string, string>>();
+  private readonly shown = new Map<string, Map<string, { place: string; svg: string }>>();
 
   /** `group`'s sheets from now on. The first lies undermost; `x`, `y`: their corner in the window. */
   put(group: string, prefix: string, list: readonly SceneSheet[], x: number, y: number, dpr: number, z: number): void {
     const was = this.shown.get(group);
-    const now = new Map<string, string>();
+    const now = new Map<string, { place: string; svg: string }>();
     list.forEach((s, i) => {
       const id = `${prefix}${s.key}`;
       const snap = (v: number): number => Math.round(v * dpr) / dpr;
@@ -57,9 +59,12 @@ export class Sheets {
       const r = [snap(x + o.x + a.x), snap(y + o.y + a.y), Math.max(1 / dpr, snap(a.w)), Math.max(1 / dpr, snap(a.h))] as const;
       let svg = this.texts.get(s.svg);
       if (svg === undefined) this.texts.set(s.svg, (svg = s.svg.toString()));
-      const key = `${r.join()}|${i}|${s.scale ?? dpr}|${svg}`;
-      now.set(id, key);
-      if (was?.get(id) !== key) host.sheet(id, z + i, false, ...r, s.scale ?? dpr, 1, svg);
+      const c = s.cut;
+      const cut = c && [snap(x + c.x), snap(y + c.y), snap(x + c.x + c.w), snap(y + c.y + c.h)];
+      const place = `${r.join()}|${cut?.join()}|${i}|${s.scale ?? dpr}`;
+      now.set(id, { place, svg });
+      const old = was?.get(id);
+      if (old?.place !== place || old.svg !== svg) host.sheet(id, z + i, false, ...r, s.scale ?? dpr, 1, svg, cut);
     });
     for (const id of was?.keys() ?? []) if (!now.has(id)) host.unsheet(id);
     if (now.size) this.shown.set(group, now);
