@@ -30,6 +30,7 @@ import type { FieldEvent } from '../../src/panes/script-pane';
 import { AccountProfiles, FileProfiles, type Profiles } from './profiles';
 import { currentSpace, takeSpaceMessage } from '../../src/core/space';
 import { Cloud } from './cloud';
+import { Usage } from './beat';
 import { Runs } from './runs';
 import { PaneSurface } from './surface';
 import { type PaneEnv, TimersView } from './views/builtin';
@@ -510,7 +511,9 @@ const menus = new Menus({
     return { right: ((r.x + r.w) * w) / dpr, y: top / dpr, h: h / dpr, top: top / dpr, foot: foot / dpr, cw: w / dpr, notice: r.notice };
   },
   runs,
+  viewed: () => usage.viewed(),
 });
+const usage = new Usage(() => (menus.playing ? 'playing' : 'menu'));
 bus.on('link.rtt', ({ ms, suspect }) => menus.bar.link(ms, suspect));
 game.subscribe((part) => part === 'clock' && menus.bar.clock());
 cockpit.onLayout(() => menus.moved());
@@ -607,6 +610,7 @@ Object.assign(globalThis, {
   /** `enter`: into the game at once, without the start page (--enter). */
   coreStart(enter: boolean): void {
     menus.begin(enter);
+    usage.start();
     sys(`MUME Cockpit for the desktop, core ${CLIENT_VERSION} (${CLIENT_COMMIT}).`);
     const said = takeSpaceMessage();
     if (said) sys(said);
@@ -659,6 +663,7 @@ Object.assign(globalThis, {
   coreMenuKey: (win: string, name: string, text: string, letter: string): void => (win ? menus.tools.get(win) : menus.ui)?.key(name, text, letter),
   /** A window of the menus' own: its size, or that it is to close or lost the keys; '' the client's, which only does that. */
   coreTool: (id: string, what: 'size' | 'close' | 'blur', w: number, h: number, cw: number, ch: number, dpr: number): void => (id ? menus.tools.told(id, what, w, h, cw, ch, dpr) : menus.ui.top?.blur?.()),
+  coreSeen: (on: boolean): void => usage.seen(on),
   coreSplit: (share: number): void => store.update({ output: { ...store.get().output, splitShare: share } }),
   coreEdit: (key: string, send: boolean, text: string): void => remote.done(key, send, text),
   coreMap: (b: ArrayBuffer): void => map.take(host.unpack(b) as FromMap),

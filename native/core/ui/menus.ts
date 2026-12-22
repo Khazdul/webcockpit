@@ -45,6 +45,8 @@ export interface MenusHost {
   enter(): void;
   leave(): void;
   clock(): Transition | null;
+  /** The start page or the game view came. */
+  viewed(): void;
   /** What the recorder is doing. */
   capture(): string;
   /** Where the input row's end is. */
@@ -98,6 +100,7 @@ export class Menus {
     this.atOnce = enter;
     this.begun = true;
     if (!enter) this.ui.push(this.start);
+    this.h.viewed();
   }
 
   /** The app has read what it has: a game can start. */
@@ -112,7 +115,7 @@ export class Menus {
   }
 
   /** In the game view: the start page is not there. */
-  private get playing(): boolean {
+  get playing(): boolean {
     return this.begun && !this.ui.has(this.start);
   }
   /** The panes were laid out: the bar goes with them. */
@@ -209,6 +212,7 @@ export class Menus {
     this.bar.hideTip();
     this.ui.clear();
     this.ui.push(this.start);
+    this.h.viewed();
   }
 
   private owner(): ReturnType<typeof ownerRow> | null {
@@ -225,6 +229,7 @@ export class Menus {
       ui.clear();
       scenery.hide();
       this.bar.clock();
+      h.viewed();
       return h.enter();
     }
     if (what === 'profile') {

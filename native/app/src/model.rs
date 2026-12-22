@@ -110,6 +110,8 @@ pub enum UiEvent {
     Field { pane: String, id: u32, what: &'static str, text: String, seq: u32 },
     /// A pane's own window: its size, or 0 when the player closed it.
     Own { pane: String, cols: u16, rows: u16, cell: [f32; 3] },
+    /// The start page can be seen, or not (another workspace, minimised).
+    Seen(bool),
     /// The divider was dragged.
     Split(f32),
     /// A text to send back to MUME; none: the player closed it.
