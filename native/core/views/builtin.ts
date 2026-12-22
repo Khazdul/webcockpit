@@ -4,10 +4,9 @@
 import type { GameState } from '../../../src/gmcp/state';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import type { SettingsStore } from '../../../src/settings/store';
-import { type BarView, type IconView, type MemberEnv, fightView, groupVitals, memberView, tankIcon } from '../../../src/panes/group-model';
 import { PANE_LABELS } from '../../../src/layout/types';
 import { ICONS } from '../../../src/panes/icons';
-import { groupColors, resolveColor, signalColors } from '../../../src/panes/palette';
+import { signalColors } from '../../../src/panes/palette';
 import { type TimerGroupView, timersModel, timersTimed } from '../../../src/panes/timers-model';
 import type { Pane } from '../cockpit';
 import { BOLD, type Hot, type Scene, fit, hex, mix } from '../scene';
@@ -141,93 +140,4 @@ export function herbList(s: Scene, cols: number, rows: number, t: PaneTheme, lis
     s.text(1, i + 1, fit(h.name, cols - 1), h.active ? ink.mid : ink.text);
     s.hot({ x: 0, y: i + 1, w: cols, h: 1, go: () => done(h.key) });
   });
-}
-
-// -------------------------------------------------------------------- group
-
-export class GroupView implements Pane {
-  readonly id = 'group';
-  constructor(private readonly env: PaneEnv) {}
-  title = (): string => 'Group';
-
-  render(s: Scene, cols: number, rows: number, t: PaneTheme): void {
-    const { game, settings } = this.env;
-    const st = settings.get();
-    const { light } = t;
-    const ink = inks(t);
-    const colors = groupColors(light);
-    const now = Date.now();
-    const members = game.group.displayed({ showPlayers: st.group.showPlayers, npcMode: st.group.npcMode });
-    const fight = game.group.fight();
-    const sanct = members.some((m) => m.flags.sanctuary) ? game.timers.cellsIn('sanct', now) : [];
-    const env: MemberEnv = {
-      light,
-      colors,
-      vitals: groupVitals(st, light),
-      sanct: resolveColor(st.timers.groups.sanct.color, 'sanct', light),
-      away: st.group.away,
-      isAway: (m) => game.group.isAway(m),
-      tankId: fight.tankId,
-      sanctCell: (id) => sanct.find((c) => c.id === `sanct:${id}`),
-      now,
-    };
-    const bar = (x: number, y: number, w: number, b: BarView, h: number): void => {
-      s.bar(x, y, w, h, b.pct / 100, hex(b.color || '#808080'), ink.track);
-      s.hot({ x, y, w, h: 1, tip: tipText(b.title, b.tip) });
-    };
-    let y = 0;
-    const f = st.group.fight ? fightView(fight, fight.tankId === null ? null : (game.group.get(fight.tankId) ?? null), game.char.name, env) : null;
-    if (f && rows >= 3) {
-      const half = f.tank ? Math.floor((cols - 3) / 2) : cols;
-      if (f.tank) {
-        icon(s, 0, 0, tankIcon(colors.gold, true));
-        s.text(2.5, 0, fit(f.tank.name, half - 3), ink.text);
-        if (f.tank.bar) bar(0, 1, half, f.tank.bar, 0.4);
-        s.text(half + 1, 0, '⚔', hex(colors.fight));
-      }
-      const x = f.tank ? half + 3 : 0;
-      s.text(x, 0, fit(f.foe.name, half), hex(colors.enemy), BOLD);
-      if (f.foe.word && f.foe.name.length + f.foe.word.length + 1 < half) s.right(x + half, 0, f.foe.word, ink.label);
-      bar(x, 1, half, f.foe.bar, 0.4);
-      y = 2.5;
-    }
-    const per = members.length * 2 <= rows - y ? 2 : 1;
-    const room = Math.floor((rows - y) / per);
-    const cut = members.length > room;
-    let ticking = false;
-    for (const m of members.slice(0, cut ? room - 1 : room)) {
-      const v = memberView(m, env);
-      const name = v.dim ? ink.label : ink.text;
-      icon(s, 0, y, v.marker);
-      let end = per === 1 ? Math.max(12, Math.floor(cols * 0.5)) : cols;
-      const barsAt = end + 1;
-      const icons: IconView[] = [...(v.tank ? [tankIcon(colors.gold, f !== null)] : []), ...v.statuses, ...(v.position ? [v.position] : [])];
-      for (const i of icons.reverse()) {
-        if (end - 2 < 8) break;
-        if (i.time) {
-          s.right(end, y, i.time, hex(i.color));
-          end -= i.time.length;
-          ticking = true;
-        }
-        end -= 2;
-        icon(s, end, y, i);
-        s.hot({ x: end, y, w: 2, h: 1, tip: tipText(i.title, i.tip) });
-      }
-      const label = fit(v.title, end - 3);
-      s.text(2.5, y, label, name, v.player ? BOLD : 0);
-      s.hot({ x: 0, y, w: label.length + 2.5, h: 1, tip: tipText(v.title, v.nameTip) });
-      if (v.room && end - label.length > 9) s.text(label.length + 4, y, fit(v.room, end - label.length - 5), ink.mid);
-      const from = per === 1 ? barsAt : 2.5;
-      const w = (cols - from - (v.bars.length - 1)) / v.bars.length;
-      v.bars.forEach((b, i) => {
-        const x = from + i * (w + 1);
-        const n = per === 2 && b.num.length + 5 < w ? b.num : '';
-        bar(x, y + per - 1, w - (n ? n.length + 1 : 0), b, 0.4);
-        if (n) s.right(x + w, y + 1, n, ink.label);
-      });
-      y += per;
-    }
-    if (cut) s.text(0, y, `↓ ${members.length - room + 1} more members`, 0xd4a04e);
-    if (ticking) this.env.wake(this, now + 1000 - (now % 1000));
-  }
 }

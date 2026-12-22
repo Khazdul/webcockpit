@@ -26,10 +26,17 @@ export interface SceneSheet {
  */
 export class Parts {
   private readonly made = new Map<string, { state: string; svg: Svg }>();
+  private asked = new Set<string>();
   get(key: string, state: string, make: () => Svg): SceneSheet {
+    this.asked.add(key);
     let m = this.made.get(key);
     if (m?.state !== state) this.made.set(key, (m = { state, svg: make() }));
     return { key, svg: m.svg };
+  }
+  /** Those not asked for since the last time go. */
+  sweep(): void {
+    for (const key of this.made.keys()) if (!this.asked.has(key)) this.made.delete(key);
+    this.asked = new Set();
   }
 }
 
