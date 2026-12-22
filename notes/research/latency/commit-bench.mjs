@@ -42,7 +42,7 @@
 // idle otherwise), the client's CPU time (its process tree) and pictures per second.
 // firefox: Marionette (port 2828) swaps the page's WebSocket for the loopback one
 // before Enter MUME; the server logs in with GMCP like bench/feeds.ts loginLog.
-// WC_MMAPPER=1 (kitty, tmux, mudlet): MMapper (the flatpak org.mume.MMapper) is started with a private
+// WC_MMAPPER=1 (kitty, tmux, mudlet, native): MMapper (the flatpak org.mume.MMapper) is started with a private
 //   copy of the owner's settings and map and sits between the client and this server: client ->
 //   127.0.0.1:WC_MMAPPER_PORT (4703) -> MMapper -> this server with TLS on 4704 (MMapper has no plain mode). The server offers GMCP as MUME does, turns XML
 //   mode on when MMapper asks for it (GMCP MUME.Client.XML) and then sends the prompt as <prompt>.
@@ -272,7 +272,7 @@ if (POWWOW && !fs.existsSync(POWWOW)) { console.error(`no powwow at ${POWWOW}`);
 const MMCLIENT = mode === 'mmclient';
 const WLCLICK = process.env.WC_WLCLICK ?? path.join(os.homedir(), '.cache/webcockpit-latency/wlclick'); // mmclient: wlclick.c, built
 if (MMCLIENT && !fs.existsSync(WLCLICK)) { console.error(`no wlclick at ${WLCLICK} (build wlclick.c)`); process.exit(2); }
-const MM = (TERMINAL && !!process.env.WC_MMAPPER) || MMCLIENT;
+const MM = ((TERMINAL || mode === 'native') && !!process.env.WC_MMAPPER) || MMCLIENT;
 if (MMCLIENT && LOOP && process.env.WC_KEYS !== 'wtype') { console.error('mmclient with WC_LOOP needs WC_KEYS=wtype'); process.exit(2); }
 const MM_PORT = Number(process.env.WC_MMAPPER_PORT ?? 4703);
 const MM_WS = Number(process.env.WC_MMAPPER_WS ?? 8);

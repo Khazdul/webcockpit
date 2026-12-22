@@ -2,17 +2,27 @@
 
 | Step | Status |
 |---|---|
-| P1a: window with text and input | built; the official measurement is not run |
-| P1b: the shared core in V8 | built; the official measurement is not run |
+| P1a: raw core | passed 2026-12-22 |
+| P1b: the shared core in V8 | passed 2026-12-22 |
 | Text play | built, but for the owner's short session |
 | Panes and the key manager | built |
 | Map | built |
 | Popped-out panes | built |
 | Sync | not started |
 
-What is unofficial (hidden window, no MMapper, not comparable with M69):
-server write → commit 0.8 ms median and 1.1 p90 with every pane and the
-map on; 1.1 and 1.4 when the map moves at every line.
+Official, 2026-12-22 (`notes/research/latency/series-native-p1.sh`; through
+MMapper, mains, performance, 3 runs of 40 a cell; ms, server write -> first
+commit, mean of the runs' medians / p90s):
+
+| | text | reply |
+|---|---|---|
+| powwow in kitty | 1.66 / 1.86 | 1.10 / 1.29 |
+| the app, raw core | 1.25 / 1.46 | 0.78 / 0.95 |
+| the app, shared core, panes and map on | 1.61 / 1.86 | 1.15 / 1.35 |
+
+The gates were 2.5 / 3.5 and at most 0.5 more for the shared core (0.36 to
+0.40). Not in it: a map that moves and panes fed by GMCP (the server sent
+none to the client).
 
 ## Log
 
@@ -33,5 +43,4 @@ map on; 1.1 and 1.4 when the map moves at every line.
   finished pictures are shared textures, so text never waits for it.
 - MUME's texts to edit open in a plain window (`app/src/editor.rs`).
 - Never tried: a login on the real MUME (only its welcome screen).
-- Next: the official measurement (the owner is told first), the owner's
-  short session, sync.
+- Next: sync, the owner's short session.
