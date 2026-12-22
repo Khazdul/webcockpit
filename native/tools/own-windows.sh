@@ -26,7 +26,7 @@ at() { wins | awk -v c="$1" '$2==c{print $1}'; }
 to() { local a; a=$(at "$2"); case $a in 0x*) hyprctl -i "$n" dispatch "hl.dsp.$1({ window = \"address:$a\" })" > /dev/null; sleep 0.7;; *) echo "FAIL no window $2"; exit 1;; esac; }
 say() { wtype "$1"; sleep 0.1; wtype -k Return; sleep "${2:-0.8}"; }
 want() { [ "$(wins | grep -c comm)" = "$2" ] && echo "ok   $1" || { echo "FAIL $1"; bad=1; }; }
-start() { "$bin" --tcp 127.0.0.1:$port --dir "$t/app" > "$t/app.log" 2>&1 & app=$!; sleep 2; }
+start() { "$bin" --enter --tcp 127.0.0.1:$port --dir "$t/app" > "$t/app.log" 2>&1 & app=$!; sleep 2; }
 start; say Ole; say x 1.5
 say '#panes comm window'; want 'opens in a window' 1
 to focus mumecockpit-comm; say 'typed in the pane'

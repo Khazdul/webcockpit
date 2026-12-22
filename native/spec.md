@@ -41,6 +41,14 @@
   is typed each time. Logging out says first what only this app has.
 - Profile chooses, Scripts turns on and off. Editing is the web client's.
 
+## 2c. The bar
+
+- In the right end of the input row while in the game: clock, Profile,
+  Scripts, Settings, Panes, Fullscreen, Exit, as the web's. Exit hangs up and
+  goes to the start page; a lost connection stays in the game view.
+- Settings shows only what the app does. They are the app's own item in the
+  account, not the web client's (section 6).
+
 ## 3. Play
 
 - Game text: colours as the web, split scrollback, selection copied when the
