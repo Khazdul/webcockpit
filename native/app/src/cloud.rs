@@ -182,7 +182,7 @@ impl Keyring {
 
 /// What the owner has allowed so far on the real service. `looks` and `lookImage` open the directory of
 /// shared looks too (`allowed`).
-const REAL: [&str; 6] = ["profile", "comm", "timers", "scriptData", "run", "settings"];
+const REAL: [&str; 7] = ["profile", "comm", "timers", "scriptData", "run", "settings", "character"];
 
 fn on_this_machine(address: &str) -> bool {
     ["http://127.0.0.1:", "http://localhost:"].iter().any(|p| address.starts_with(p))
@@ -248,14 +248,14 @@ mod tests {
     fn only_what_the_owner_allows_is_written_to_the_real_service() {
         let real = "https://mumecockpit.com";
         let w = may_write(real, None, false);
-        assert_eq!(w, ["profile", "comm", "timers", "scriptData", "run", "settings"]);
+        assert_eq!(w, ["profile", "comm", "timers", "scriptData", "run", "settings", "character"]);
         assert_eq!(may_write(real, Some("script,profile,looks"), false), ["profile"]);
         assert!(may_write(real, Some("none"), false).is_empty());
         assert!(may_write("https://mumecockpit.com.example", Some("profile"), false).is_empty());
         assert!(may_write("http://127.0.0.1:1", None, false).is_empty());
         let ok = |m, p: &str| allowed(real, &w, false, m, &format!("{real}{p}"), true);
         assert!(ok("PUT", "/api/u/sync/items/profile/x") && ok("PUT", "/api/u/sync/items/comm/x") && ok("PUT", "/api/u/sync/items/timers/x") && ok("GET", "/api/u/sync/changes?since=0") && ok("POST", "/api/auth/login"));
-        assert!(ok("PUT", "/api/u/sync/items/scriptData/x") && ok("PUT", "/api/u/sync/items/run/x") && ok("PUT", "/api/u/runs/x") && !allowed(real, &may_write(real, Some("profile"), false), false, "PUT", "https://mumecockpit.com/api/u/runs/x", true) && ok("GET", "/api/u/runs") && ok("PUT", "/api/u/sync/items/settings/x") && !ok("PUT", "/api/u/sync/items/script/x") && !ok("PUT", "/api/u/sync/items/looks/x") && !ok("DELETE", "/api/u/sync/items/script/x") && !ok("POST", "/api/u/sync/other"));
+        assert!(ok("PUT", "/api/u/sync/items/scriptData/x") && ok("PUT", "/api/u/sync/items/run/x") && ok("PUT", "/api/u/runs/x") && !allowed(real, &may_write(real, Some("profile"), false), false, "PUT", "https://mumecockpit.com/api/u/runs/x", true) && ok("GET", "/api/u/runs") && ok("PUT", "/api/u/sync/items/settings/x") && ok("PUT", "/api/u/sync/items/character/x") && !ok("PUT", "/api/u/sync/items/script/x") && !ok("PUT", "/api/u/sync/items/looks/x") && !ok("DELETE", "/api/u/sync/items/script/x") && !ok("POST", "/api/u/sync/other"));
         assert!(!allowed(real, &w, true, "GET", "https://mumecockpit.com.example/api/config", false));
     }
 

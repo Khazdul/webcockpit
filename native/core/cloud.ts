@@ -41,7 +41,7 @@ import { SyncEngine, yieldMacrotask } from '../../src/cloud/sync/engine';
 import { ITEM_SPECS, SYNC_SPECS_WITH_RUNS, itemHashes } from '../../src/cloud/sync/items';
 import { type LocalItem, type LocalItems, type Remote, RemoteError, type SettingsItem } from '../../src/cloud/sync/types';
 
-const KINDS: readonly SyncKind[] = ['profile', 'script', 'scriptData', 'comm', 'timers', 'run', 'settings', 'lookImage', 'looks'];
+const KINDS: readonly SyncKind[] = ['profile', 'script', 'scriptData', 'comm', 'timers', 'run', 'settings', 'lookImage', 'looks', 'character'];
 const AFTER_CHANGE = 5000;
 const PERIOD = 5 * 60_000;
 /** In the space's `syncMeta`, so it goes with the space. */
@@ -165,7 +165,7 @@ export class Cloud {
     this.own = new NativeSettings(open, async (record) => void (await this.h.settings.reload({ force: true, record })), await this.fresh());
     const local = this.own.over(imagesKept(idbLocalItems(open, {
         written: (kind, profiles) => {
-          if (kind === 'looks' || kind === 'lookImage') noteSynced(kind);
+          if (kind === 'looks' || kind === 'lookImage' || kind === 'character') noteSynced(kind);
           if (kind === 'profile' || kind === 'script' || kind === 'scriptData') void applyWritten({ profiles: this.h.profiles, scripts: this.h.library(), settings: this.h.settings }, { kind, ...(profiles ? { profiles } : {}) });
         },
       }, { type: 'desktop', runServerId: (id) => codec.serverId('run', id) })));
@@ -202,7 +202,7 @@ export class Cloud {
     onStored((kind) => {
       if (kind === 'runSealed') this.uploads?.kick();
     });
-    onStored((kind) => (KINDS as readonly string[]).includes(kind) && (kind === 'profile' || kind === 'script' || (kind === 'looks' || kind === 'lookImage') && this.writes.has(kind) || !this.inGame) && this.soon());
+    onStored((kind) => (KINDS as readonly string[]).includes(kind) && (kind === 'profile' || kind === 'script' || kind === 'character' || (kind === 'looks' || kind === 'lookImage') && this.writes.has(kind) || !this.inGame) && this.soon());
     onPlaying((on) => {
       this.inGame = on;
       if (on) return;
