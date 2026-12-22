@@ -66,12 +66,24 @@ same 'a drag takes the text it goes over, and Ctrl+C copies it' "$(wl-paste -n |
 wtype -M ctrl -k Home -m ctrl; wtype -k Return -k Up; printf '#alias {mid} {by the middle button}' | wl-copy -p; sleep 0.2
 mouse mumecockpit-profile move 72 82 down middle up middle; wtype -M ctrl s -m ctrl; sleep 0.8
 to focus mumecockpit; say mid; got 'the middle button pastes in it' 'by the middle button'
-to focus mumecockpit-profile; wtype -M ctrl -k End -m ctrl -k Return; for i in $(seq 60); do echo "#nop $i"; done | wl-copy -p; mouse mumecockpit-profile move 72 200 down middle up middle $(printf "wheel -3 %.0s" $(seq 25)) wait 200 move 95 82 down up down up
+to focus mumecockpit-profile; wtype -M ctrl -k End -m ctrl -k Return; for i in $(seq 60); do echo "#nop $i"; done | wl-copy -p; mouse mumecockpit-profile move 72 200 down middle up middle $(printf "wheel -3 %.0s" $(seq 50)) wait 600 move 95 82 down up down up
 same 'the wheel goes to the top' "$(wl-paste -pn)" alias
 wtype -M ctrl s -m ctrl; to window.fullscreen mumecockpit-profile
 wtype '#nop half'; sleep 0.2; to window.close mumecockpit-profile; want_edit() { [ -n "$(at mumecockpit-profile)" ] && echo "$2 $1" || { echo "$3 $1"; }; }
 want_edit 'text that is not applied keeps its window open' 'ok  ' FAIL
 wtype n; sleep 0.8; want_edit 'and No closes it' FAIL 'ok  '
+to focus mumecockpit; say '#scripts' 1.5
+to focus mumecockpit-scripts; wtype n; sleep 0.4; wtype trial -k Return; sleep 1.2
+to focus mumecockpit-script; wtype -M ctrl -k End -m ctrl -k Return; wtype 'tempAlias("lua", function()' -k Return; wtype 'send("from a script")'; sleep 0.3
+wtype -M ctrl s -m ctrl; sleep 0.8
+to focus mumecockpit-scripts; wtype -k space; sleep 0.8
+to focus mumecockpit; say lua; got 'a script written in the app runs, its blocks closed as one writes' 'from a script'
+# (Fullscreen: in a narrow window the line wraps, and Home goes to the start of its row.)
+to focus mumecockpit-script; to window.fullscreen mumecockpit-script; wtype -k Home; wtype 'send("and changed") '; sleep 0.2; wtype -M ctrl s -m ctrl; sleep 1; to window.fullscreen mumecockpit-script
+to focus mumecockpit; say lua; got 'a script that runs starts again when it is saved' 'and changed'
+to focus mumecockpit-script; wtype x; sleep 0.2; to window.close mumecockpit-script
+[ -n "$(at mumecockpit-script)" ] && echo 'ok   a script that is not saved keeps its window open' || { echo 'FAIL a script that is not saved keeps its window open'; bad=1; }
+wtype n; sleep 0.8; [ -z "$(at mumecockpit-script)" ] && echo 'ok   and No closes it' || { echo 'FAIL and No closes it'; bad=1; }
 to focus mumecockpit
 # wtype numbers a call's keys as they come: Escape, 1, 2, 3 … on the keyboard. So the dead key here is key 1.
 dead() { wtype "$1" -k "$2" "$3" -k Return; sleep 0.8; }
