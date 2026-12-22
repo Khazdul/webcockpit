@@ -13,12 +13,11 @@ import type { PaneTheme } from '../../../src/panes/pane-theme';
 import { type PortraitId, type Sex, loadDraw, sizeFor } from '../../../src/panes/portraits';
 import { portraitOf } from '../../../src/panes/portrait';
 import { paneLook } from '../../../src/settings/types';
-import { paneEffectiveBg } from '../../../src/theme/color';
 import type { Pane } from '../cockpit';
 import type { Scene } from '../scene';
 import { Parts } from '../sheets';
 import { type Card, barBoxes, cell, dataRoom, dataSheet, folder, frame, iconBoxes, icons, lore, purse, quiet, ring, ringBox, shields, stats, statusPlan, stoneBoxes, stones, tabBoxes, vital } from '../ui/card';
-import { paneInk, thin } from '../ui/pane';
+import { paneInk } from '../ui/pane';
 import { display, width } from '../ui/svg';
 import { type PaneEnv, herbList, tipText } from './builtin';
 
@@ -142,8 +141,7 @@ export class CharacterView implements Pane {
       add: own.canStartHerb,
       mana: v.mana,
     });
-    // The glass over the dock (weather.css): the pane's colour at 55 %; on a clear pane the tint at 62 % (`--card-back`).
-    const base = s.place === 'dock' && !t.light ? thin(t.bg, 0.55) : s.place === 'float' && !look.glass ? thin(paneEffectiveBg(look.color, st.appearance.bg), 0.62) : t.bg;
+    const base = t.bg;
     const k: Card = { l, c, dpr, px, base };
     // What every part follows from.
     const drawn = `${this.laid!.key}|${c.lamp}${c.iron}${c.ink}${c.label}${c.track}${t.light}${c.clear}|${base}|${dpr}`;

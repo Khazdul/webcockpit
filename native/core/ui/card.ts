@@ -806,9 +806,11 @@ export function barBoxes(l: CardLayout, n: number): Rect[] {
 export function vital(k: Card, b: Rect, kind: VitalKind, v: VitalView, wimpy: number | null): Svg {
   const { c, l, dpr } = k;
   const f = l.foot;
-  const t = { x: b.x, y: b.y, w: b.w, h: f.bar };
+  // The tube on whole px, as a browser paints it, and its words from there.
+  const t = { x: Math.round(b.x), y: b.y, w: b.w, h: f.bar };
+  const tube = { ...t, w: Math.round(b.x + b.w) - t.x };
   const s = new Svg(round({ ...b, h: Math.max(b.h, f.bar + f.arrow) }, 1), 1, dpr);
-  s.box(t, {
+  s.box(tube, {
     r: 2,
     fill: [c.light ? mixSrgb(c.track, 0.3, c.lo) : { deg: 180, stops: [[0, thin(c.lamp, 0.22)], [1, thin(c.lamp, 0.12)]] }],
     shadow: c.light ? [{ y: 1, blur: 2, color: 'rgba(0,0,0,0.3)', inset: true }, { y: 1, color: 'rgba(255,255,255,0.9)' }] : [{ spread: 1, color: 'rgba(0,0,0,0.75)' }, { y: 1, blur: 1, color: 'rgba(0,0,0,0.5)', inset: true }],
@@ -816,10 +818,10 @@ export function vital(k: Card, b: Rect, kind: VitalKind, v: VitalView, wimpy: nu
   const gloss: Layer = c.light
     ? { deg: 180, stops: [[0, 'rgba(255,255,255,0.3)'], [0.55, 'rgba(255,255,255,0)'], [1, 'rgba(0,0,0,0.12)']] }
     : { deg: 180, stops: [[0, 'rgba(255,255,255,0.38)'], [0.55, 'rgba(255,255,255,0)'], [1, 'rgba(0,0,0,0.15)']] };
-  s.clip(t, () => {
-    const w = (t.w * v.fill) / 100;
+  s.clip(tube, () => {
+    const w = Math.round((Math.floor(t.w) - t.w * (1 - v.fill / 100)) * dpr) / dpr;
     // The fill comes in from the left, as wide as the bar.
-    if (w > 0) s.group(`transform="translate(${w - t.w} 0)"`, () => s.box(t, { r: 2, fill: [gloss, v.color] }));
+    if (w > 0) s.group(`transform="translate(${w - tube.w} 0)"`, () => s.box(tube, { r: 2, fill: [gloss, v.color] }));
     if (v.span) {
       const id = s.def((q) => `<pattern id="${q}" patternUnits="userSpaceOnUse" width="5" height="5" patternTransform="rotate(45)"><rect width="2" height="5" fill="${thin(v.color, 0.75)}"/></pattern>`);
       s.raw(`<rect x="${t.x + (t.w * v.span.lo) / 100}" y="${t.y}" width="${(t.w * (v.span.hi - v.span.lo)) / 100}" height="${t.h}" fill="${id}"/>`);

@@ -118,11 +118,12 @@ pub enum PaintIn {
     Canvas(String),
 }
 
-/// A finished picture: premultiplied RGBA from the top; none: it is gone.
+/// A finished picture: premultiplied RGBA from the top.
 pub struct Sheet {
     pub place: Place,
     pub w: u32,
     pub h: u32,
+    /// None: the picture it has, at another place.
     pub px: Vec<u8>,
 }
 
@@ -211,12 +212,17 @@ pub fn start(ready: impl Fn(Result<Sheet, String>) + Send + 'static) -> Sender<P
 
 fn run(rx: Receiver<PaintIn>, ready: impl Fn(Result<Sheet, String>)) {
     let mut canvases = Canvases::default();
+    // What each sheet shows: one that only moves is not painted again.
+    let mut shown: HashMap<String, (u32, u32, u32, String)> = HashMap::new();
     while let Ok(first) = rx.recv() {
         let mut todo = vec![first];
         todo.extend(rx.try_iter());
         // Only the last word about a sheet counts.
         let mut last: HashMap<String, usize> = HashMap::new();
         for (i, p) in todo.iter().enumerate() {
+            if let PaintIn::Drop(id) = p {
+                shown.remove(id);
+            }
             match p {
                 PaintIn::Sheet { place: Place { id, .. }, .. } | PaintIn::Drop(id) => _ = last.insert(id.clone(), i),
                 PaintIn::Canvas(_) => {}
@@ -228,7 +234,11 @@ fn run(rx: Receiver<PaintIn>, ready: impl Fn(Result<Sheet, String>)) {
                 PaintIn::Drop(id) if last[&id] == i => ready(Err(id)),
                 PaintIn::Sheet { place, scale, svg: text } if last[&place.id] == i => {
                     let (w, h) = ((place.rect[2] * scale).round() as u32, (place.rect[3] * scale).round() as u32);
-                    if let Some(m) = svg(&text, scale, w, h) {
+                    let now = (scale.to_bits(), w, h, text);
+                    if shown.get(&place.id) == Some(&now) {
+                        ready(Ok(Sheet { place, w, h, px: vec![] }));
+                    } else if let Some(m) = svg(&now.3, scale, w, h) {
+                        shown.insert(place.id.clone(), now);
                         ready(Ok(Sheet { place, w, h, px: m.take() }));
                     }
                 }

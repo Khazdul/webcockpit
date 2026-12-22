@@ -132,7 +132,8 @@ export function lineBase(f: Font, top: number, line: number): number {
 const n = (v: number): string => String(+v.toFixed(3));
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
-function corners(b: Rect, r: BoxStyle['r'] = 0): string {
+/** The outline of a box with corners `r`. */
+export function corners(b: Rect, r: BoxStyle['r'] = 0): string {
   const most = Math.min(b.w, b.h) / 2;
   const [a, c, d, e] = (typeof r === 'number' ? [r, r, r, r] : r).map((v) => Math.max(0, Math.min(v, Math.max(most, b.h)))) as [number, number, number, number];
   const arc = (q: number, x: number, y: number): string => (q > 0 ? `a${n(q)} ${n(q)} 0 0 1 ${n(x)} ${n(y)}` : '');
@@ -141,13 +142,30 @@ function corners(b: Rect, r: BoxStyle['r'] = 0): string {
 const inner = (b: Rect, d: number): Rect => ({ x: b.x + d, y: b.y + d, w: Math.max(0, b.w - 2 * d), h: Math.max(0, b.h - 2 * d) });
 const less = (r: BoxStyle['r'], d: number): BoxStyle['r'] => (typeof r === 'object' ? (r.map((v) => (v > 0 ? Math.max(0, v - d) : 0)) as [number, number, number, number]) : r ? Math.max(0, r - d) : 0);
 
+/** The steps between two colours of different alpha, whose light a browser mixes by it and SVG does not. */
+function between(at: number, a: string, to: number, b: string): Stop[] {
+  const [p, q] = [parseColor(a), parseColor(b)];
+  if (p[3] === q[3] || to <= at || p.every((v, i) => i === 3 || v === q[i])) return [];
+  return [0.2, 0.4, 0.6, 0.8].map((k) => {
+    const alpha = p[3] * (1 - k) + q[3] * k;
+    const one = (i: 0 | 1 | 2): number => Math.round((255 * (p[i] * p[3] * (1 - k) + q[i] * q[3] * k)) / alpha);
+    return [at + (to - at) * k, `rgba(${one(0)},${one(1)},${one(2)},${+alpha.toFixed(4)})`];
+  });
+}
+
 /** One sheet's SVG in the making. */
 export class Svg {
   private defs = '';
   private body = '';
   private seq = 0;
   /** `letters`: the same for the letters of a `whole` font. `snap`: device px a px; boxes and lines of text then stand on whole ones, as a browser has them. */
-  constructor(readonly area: Rect, private readonly snap = 0, private readonly letters = snap) {}
+  constructor(area: Rect, private readonly snap = 0, private readonly letters = snap) {
+    // The picture begins and ends on whole ones too, or all in it would be moved.
+    const to = snap || 1;
+    const [x, y] = [Math.floor(area.x * to + 1e-6) / to, Math.floor(area.y * to + 1e-6) / to];
+    this.area = snap ? { x, y, w: Math.ceil((area.x + area.w) * to - 1e-6) / to - x, h: Math.ceil((area.y + area.h) * to - 1e-6) / to - y } : area;
+  }
+  readonly area: Rect;
   private on = (v: number, to = this.snap): number => (to ? Math.round(v * to) / to : v);
 
   toString(): string {
@@ -186,8 +204,12 @@ export class Svg {
     // CSS mixes colours by their alpha: a stop with none takes its neighbour's colour.
     const stops: Stop[] = [];
     l.stops.forEach(([at, c], i) => {
-      if (parseColor(c)[3] > 0) return void stops.push([at, c]);
       const [before, after] = [l.stops[i - 1]?.[1], l.stops[i + 1]?.[1]];
+      if (parseColor(c)[3] > 0) {
+        stops.push([at, c]);
+        if (after && parseColor(after)[3] > 0) stops.push(...between(at, c, l.stops[i + 1]![0], after));
+        return;
+      }
       if (before) stops.push([at, faded(before, 0)]);
       if (after) stops.push([at, faded(after, 0)]);
     });

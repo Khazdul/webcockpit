@@ -62,6 +62,8 @@ export class Sheets {
   }
   /** `group`'s sheets are sent again: a new window has none. */
   forget(group: string): void {
+    // (Else the painter would only move the ones it has painted.)
+    for (const id of this.shown.get(group)?.keys() ?? []) host.unsheet(id);
     this.shown.delete(group);
   }
 }

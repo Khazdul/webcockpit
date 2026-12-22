@@ -350,6 +350,16 @@ impl Gfx {
     pub fn sheet(&mut self, s: Result<Sheet, String>) {
         let id = s.as_ref().map_or_else(|id| id, |s| &s.place.id);
         let old = self.sheets.iter().position(|o| o.0.id == *id).map(|i| self.sheets.remove(i));
+        // Only its place is new.
+        if let Ok(Sheet { place, px, .. }) = &s
+            && px.is_empty()
+        {
+            if let Some((_, tex)) = old {
+                let at = self.sheets.partition_point(|o| o.0.z <= place.z);
+                self.sheets.insert(at, (place.clone(), tex));
+            }
+            return;
+        }
         unsafe {
             let gl = &self.gl;
             gl.active_texture(glow::TEXTURE2);

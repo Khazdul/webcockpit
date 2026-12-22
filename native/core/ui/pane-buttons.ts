@@ -5,6 +5,7 @@
 import { CROSS_CELLS_BORDERLESS, CROSS_CELLS_FRAMED, LOOK_BUTTON_CELLS, PANE_LOOKS, lookButtonsFit, lookOn } from '../../../src/layout/pane-buttons';
 import type { PaneSettings } from '../../../src/settings/types';
 import type { CellPx } from '../sheets';
+import type { FrameShape } from './frame';
 import { lab, lch, mixSrgb, thin } from './ink';
 import { dropped, hack } from './pane';
 import { type Shadow, Svg, lineBase, width } from './svg';
@@ -33,6 +34,9 @@ export function buttonBoxes(cols: number, o: { framed: boolean; docked: boolean;
   return [...some.map((what, i) => ({ what, x: own.x - LOOK_BUTTON_CELLS * (some.length - i), w: LOOK_BUTTON_CELLS })), own, close];
 }
 
+/** Cells from a framed pane's right end that its whole set takes. */
+export const hoverCells = (temp: boolean): number => CROSS_CELLS_FRAMED + (temp ? 0 : LOOK_BUTTON_CELLS * (PANE_LOOKS.length + 1));
+
 export interface ButtonLook {
   color: string;
   accent: string;
@@ -44,8 +48,30 @@ export interface ButtonLook {
   settings: Readonly<PaneSettings>;
 }
 
+/** Where the set stands in the pane's top row, px. */
+export interface ButtonRow {
+  top: number;
+  h: number;
+  /** The font's size: the icons follow it. */
+  px: number;
+  /** The cross's line, and how far under the row's middle the icons are. */
+  line: number;
+  nudge: number;
+}
+/** Under the band of a frame, on the shelf that comes out of its hood, or the whole row. */
+export function buttonRow(c: CellPx, f: FrameShape | null, shelf: boolean): ButtonRow {
+  const px = c.w / 0.60205;
+  if (!f) return { top: 0, h: c.h, px, line: c.h, nudge: 0 };
+  const small = 0.82 * px;
+  const { g, plate } = f;
+  if (shelf && plate) return { top: g.top, h: plate.y1, px: small, line: plate.y1, nudge: 0 };
+  const top = g.top + g.t + 1;
+  return { top, h: c.h - top, px: small, line: small, nudge: 0.14 * small };
+}
+
 /** The set as a picture; the pane's corner is 0, 0. */
-export function buttonSheet(list: readonly ButtonBox[], c: CellPx, px: number, k: ButtonLook, over: ButtonId | null): Svg {
+export function buttonSheet(list: readonly ButtonBox[], c: CellPx, at: ButtonRow, k: ButtonLook, over: ButtonId | null): Svg {
+  const { px } = at;
   const x0 = list[0]!.x * c.w;
   const last = list.at(-1)!;
   const s = new Svg({ x: x0, y: 0, w: (last.x + last.w) * c.w - x0, h: c.h }, 0, c.dpr);
@@ -56,16 +82,18 @@ export function buttonSheet(list: readonly ButtonBox[], c: CellPx, px: number, k
     const mid = (b.x + b.w / 2) * c.w;
     if (b.what === 'close' || b.what === 'own') {
       const t = b.what === 'close' ? '×' : '↗';
-      s.text(mid - width(font, t) / 2, Math.round(lineBase(font, 0, c.h)), t, font, { color, shadow: [k.shadow] });
+      s.text(mid - width(font, t) / 2, Math.round(lineBase(font, at.top, at.line)), t, font, { color, shadow: [k.shadow] });
       continue;
     }
-    const at = { x: Math.round((mid - icon / 2) * c.dpr) / c.dpr, y: Math.round(((c.h - icon) / 2) * c.dpr) / c.dpr, w: icon, h: icon };
-    dropped(s, at, k.shadow, () =>
-      s.group(`transform="translate(${at.x} ${at.y}) scale(${icon / 12})"`, () => {
+    const box = { x: Math.round((mid - icon / 2) * c.dpr) / c.dpr, y: Math.round((at.top + (at.h - icon) / 2 + at.nudge) * c.dpr) / c.dpr, w: icon, h: icon };
+    const draw = (): void =>
+      void s.group(`transform="translate(${box.x} ${box.y}) scale(${icon / 12})"`, () => {
         if (b.what === 'color') wheel(s, k, over === 'color');
         else s.raw(shape(b.what as 'border' | 'glass' | 'dock', color, k.settings));
-      }),
-    );
+      });
+    // (The wheel's mask cuts its shadow off.)
+    if (b.what === 'color') draw();
+    else dropped(s, box, k.shadow, draw);
   }
   return s;
 }
@@ -97,5 +125,5 @@ function wheel(s: Svg, k: ButtonLook, over: boolean): void {
 }
 
 /** What the buttons are drawn in on a floating pane (layout.css). */
-export const framedInk = (border: string, light: boolean): string =>
-  light ? thin(lch(border, 0.3, (c) => Math.min(c * 0.9, 0.06)), 0.8) : mixSrgb(lch(border, 0.94, (c) => Math.min(c * 3, 0.028)), 0.7, 'transparent');
+export const framedInk = (border: string, light: boolean, shelf: boolean): string =>
+  light ? thin(lch(border, 0.3, (c) => Math.min(c * 0.9, 0.06)), shelf ? 1 : 0.8) : mixSrgb(lch(border, 0.94, (c) => Math.min(c * 3, 0.028)), 0.7, 'transparent');

@@ -197,13 +197,7 @@ impl Panes {
             if b.win == win.is_empty() || (b.win && b.id != win) {
                 continue;
             }
-            let framed = !b.win && b.content[1] - b.rect[1] >= 1.0 && b.content[0] - b.rect[0] >= 1.0;
-            let mut bg = grid.px(b.rect, cols, rows);
-            if framed {
-                let (dx, dy) = ((grid.cw * 0.45).round(), (grid.ch * 0.5).round());
-                let r = b.rect;
-                bg = [(r[0] * grid.cw).round() + dx, (grid.y0 + r[1] * grid.ch).round() + dy, (r[2] * grid.cw).round() - 2.0 * dx, (r[3] * grid.ch).round() - 2.0 * dy];
-            }
+            let bg = grid.px(b.rect, cols, rows);
             if let Some(c) = b.bg {
                 g.rect(bg[0], bg[1], bg[2], bg[3], color(c));
             }

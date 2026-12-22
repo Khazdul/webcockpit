@@ -71,8 +71,17 @@ export class MapView implements Pane {
 
   // ------------------------------------------------------------- the thread
 
+  /** In a frame the map goes up to its band: so big, logical px. */
+  private fill: { w: number; h: number } | null = null;
+  onFill(size: { w: number; h: number } | null): void {
+    if (size?.w === this.fill?.w && size?.h === this.fill?.h) return;
+    this.fill = size;
+    this.sync();
+  }
+
   private css(): { width: number; height: number; dpr: number } {
     const c = this.env.cell();
+    if (this.fill) return { width: this.fill.w, height: this.fill.h, dpr: c.dpr };
     return { width: (this.size.cols * c.w) / c.dpr, height: (this.size.rows * c.h) / c.dpr, dpr: c.dpr };
   }
 

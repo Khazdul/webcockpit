@@ -5,6 +5,7 @@ import { floatPane } from '../../src/layout/model';
 import type { PaneId } from '../../src/layout/types';
 import { SettingsStore } from '../../src/settings/store';
 import { Cockpit, type CockpitWire, type Pane } from '../core/cockpit';
+import { frameShape, hoodEnd, hoodKeep } from '../core/ui/frame';
 import { buttonBoxes } from '../core/ui/pane-buttons';
 
 Object.assign(globalThis, {
@@ -135,4 +136,22 @@ it('gives a docked pane the look of the docks instead', () => {
   }
   expect(found).toBe(true);
   expect(t.dock.mock.calls[0]![0]).toMatchObject({ w: 20, h: 18 });
+});
+
+it('keeps a hood left of the buttons, gives a map the frame to its band', () => {
+  const c = { w: 10, h: 18, dpr: 2 };
+  const wide = frameShape({ x: 40, y: 36, w: 520, h: 216 }, 'Comm', c, 12);
+  expect(wide.plate!.x0 + wide.plate!.x1).toBe(wide.fw);
+  const mid = frameShape({ x: 40, y: 36, w: 240, h: 216 }, 'Comm', c, 12);
+  expect(hoodEnd(mid)).toBeLessThanOrEqual(120);
+  expect(mid.plate!.x0).toBeGreaterThan(0);
+  // Narrow: the buttons lie over it, and only its left end stays clear.
+  const small = frameShape({ x: 40, y: 36, w: 180, h: 216 }, 'Comm', c, 12);
+  expect(hoodEnd(small)).toBeGreaterThan(60);
+  expect(hoodKeep(small, c)).toBeLessThan(60);
+
+  const fill = vi.fn();
+  const s = setup(true, { onFill: fill });
+  expect(fill).toHaveBeenLastCalledWith({ w: 400 - 4 - 10, h: 252 - 4 - 10 });
+  expect(s.box().content).toEqual([10.7, 10 + 7 / 18, 38.6, 238 / 18]);
 });

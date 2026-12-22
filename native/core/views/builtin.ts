@@ -5,6 +5,7 @@ import type { GameState } from '../../../src/gmcp/state';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import type { SettingsStore } from '../../../src/settings/store';
 import { type BarView, type IconView, type MemberEnv, fightView, groupVitals, memberView, tankIcon } from '../../../src/panes/group-model';
+import { PANE_LABELS } from '../../../src/layout/types';
 import { ICONS } from '../../../src/panes/icons';
 import { groupColors, resolveColor, signalColors } from '../../../src/panes/palette';
 import { type TimerGroupView, timersModel, timersTimed } from '../../../src/panes/timers-model';
@@ -42,7 +43,7 @@ export class TimersView implements Pane {
   private top = 0;
   private hidden = 0;
   constructor(private readonly env: PaneEnv) {}
-  title = (): string => 'Timers';
+  title = (): string => PANE_LABELS.timers;
 
   onWheel(_dx: number, dy: number): boolean {
     const to = Math.max(0, Math.min(this.top + this.hidden, this.top + dy));

@@ -16,12 +16,13 @@ import type { SettingsStore } from '../../src/settings/store';
 import { SCRIPT_PANE_DEFAULTS, type Settings, paneLook, paneSettingsOf } from '../../src/settings/types';
 import { paneBorder, paneOutline } from '../../src/theme/color';
 import { UI_COLORS } from '../../src/theme/presets';
-import { BOLD, type Hot, type Op, Scene, fit, hex, mix } from './scene';
+import { type Hot, type Op, Scene, hex, mix } from './scene';
 import { type CellPx, Parts, type SceneSheet, Sheets } from './sheets';
 import { parseColor } from './ui/color';
 import { type Patch, dockInk, drawDocks, headSheet } from './ui/dock';
+import { type FrameInk, type FrameShape, frameShape, holeOf, hoodEnd, hoodKeep, rimSheet, windowSheet } from './ui/frame';
 import { metalOf, mixSrgb } from './ui/ink';
-import { type ButtonBox, type ButtonId, type ButtonLook, buttonBoxes, buttonSheet, framedInk } from './ui/pane-buttons';
+import { type ButtonBox, type ButtonId, type ButtonLook, buttonBoxes, buttonRow, buttonSheet, framedInk, hoverCells } from './ui/pane-buttons';
 
 /** A pane as the cockpit sees it. */
 export interface Pane {
@@ -35,6 +36,8 @@ export interface Pane {
   /** The mouse over what is no button; true for `down` takes the drag. */
   onMouse?(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number): boolean;
   onTheme?(): void;
+  /** It fills a frame up to the band: so many px, or null without a frame. */
+  onFill?(size: { w: number; h: number } | null): void;
   /** Cells that drag the pane as its title does. */
   gripAt?(x: number, y: number): boolean;
   /** False: a script's pane without hover buttons, or without the outline a borderless one gets. */
@@ -91,10 +94,6 @@ type Drag =
 
 /** px the mouse travels before a press on a title moves the pane (src/layout/cockpit.ts). */
 const DRAG_THRESHOLD = 4;
-/** Cells of a frame's title that its buttons never cover. */
-const TITLE_KEEP = 6;
-const LINE = hex('#5a5248');
-const TITLE = hex('#d8b98a');
 const DIM = hex(UI_COLORS.body!);
 const ACCENT = hex(UI_COLORS.accent!);
 const xywh = (r: Rect): XYWH => [r.x, r.y, r.w, r.h];
@@ -351,11 +350,15 @@ export class Cockpit {
     for (const b of this.boxes) {
       seen.add(b.id);
       this.setSize(b.id, b.content.w, b.content.h);
+      const f = this.frameOf(b);
+      const hole = f && holeOf(f);
+      this.panes.get(b.id)!.onFill?.(hole && { w: hole.w, h: hole.h });
     }
     for (const [id, p] of Object.entries(this.popped) as [PaneId, Popped][]) {
       if (!this.panes.has(id) || !this.isOn(id)) continue;
       seen.add(id);
       this.setSize(id, p.cols, p.rows);
+      this.panes.get(id)!.onFill?.(null);
     }
     for (const id of this.panes.keys()) {
       if (!seen.has(id)) this.setSize(id, 0, 0);
@@ -436,7 +439,6 @@ export class Cockpit {
     }
     const boxes: (CockpitWire & ['layout', unknown])[1] = { game: xywh(r.game), input: xywh({ ...r.input, w: typed }), boxes: [], under: under.ops, over: [] };
     for (const b of this.boxes) {
-      const s = new Scene();
       const top = new Scene();
       const { x, y, w, h } = b.rect;
       const pane = this.panes.get(b.id)!;
@@ -447,21 +449,21 @@ export class Cockpit {
       const border = paneBorder(look.color, settings.appearance.bg);
       const hot = this.hover?.win === '' && this.under('', this.hover.x, this.hover.y)?.id === b.id && !this.drag;
       const set = hot ? this.buttonsOf(b) : [];
-      const from = set[0]?.x ?? w;
-      if (b.framed) {
-        const plain = look.color === 'black' || this.temps.has(b.id);
-        const c = this.drag && 'id' in this.drag && this.drag.id === b.id ? ACCENT : plain ? LINE : hex(metalOf(border, theme.light).hi);
-        const t = fit(title, Math.min(w - 3, from - 2.5));
-        // The line stops at the title and the buttons.
-        const line = (x0: number, x1: number): void => s.rect(x + x0, y + 0.5, x1 - x0, 0.06, c);
-        if (t) line(0.45, 1.5);
-        line(t ? 2.5 + t.length : 0.45, set.length ? from : w - 0.45);
-        if (set.length) line(w - 1, w - 0.45);
-        s.rect(x + 0.45, y + h - 0.5, w - 0.9, 0.06, c);
-        s.rect(x + 0.45, y + 0.5, 0.12, h - 1, c);
-        s.rect(x + w - 0.55, y + 0.5, 0.12, h - 0.94, c);
-        s.text(x + 2, y, t, TITLE, BOLD);
-      }
+      const frame = this.frameOf(b);
+      const from = (set[0]?.x ?? w) * view.w;
+      const cover = frame && set.length && from < hoodEnd(frame) - 1e-6 ? from : null;
+      const area = { x: 0, y: 0, w: w * view.w, h: h * view.h };
+      const metal: FrameInk = { metal: metalOf(border, theme.light), border, light: theme.light, clear: !look.glass, bg: theme.bg };
+      const glass: SceneSheet[] = [];
+      const iron: SceneSheet[] = [];
+      if (frame) {
+        const state = JSON.stringify([frame, metal, view]);
+        glass.push(this.sets.get(`window/${b.id}`, state, () => windowSheet(holeOf(frame), true, metal, view)));
+        iron.push(this.sets.get(`rim/${b.id}`, `${state}${cover}`, () => rimSheet(frame, metal, view, cover)));
+      } else if (!docked && look.glass) glass.push(this.sets.get(`window/${b.id}`, JSON.stringify([area, metal, view]), () => windowSheet(area, false, metal, view)));
+      // What fills its frame would hide the hood: there the iron is laid over it.
+      const over = pane.onFill ? iron.splice(0) : [];
+      this.sheets.put(`frame/${b.id}`, `pane/${b.id}/`, [...glass.map((g) => ({ ...g, key: '_window', scale: 1 })), ...iron.map((g) => ({ ...g, key: '_rim' }))], x * view.w, y * view.h, view.dpr, -1200);
       const heads: SceneSheet[] = b.docked?.head ? [headSheet(title, settings, view, w * view.w)] : [];
       this.sheets.put(`head/${b.id}`, `pane/${b.id}/`, heads, x * view.w, y * view.h, view.dpr, -1100);
       // A borderless pane shows where it is under the pointer; not the map (ADR 0084).
@@ -475,20 +477,21 @@ export class Cockpit {
       }
       const marks: SceneSheet[] = [];
       if (set.length) {
-        const over = this.buttonAt(b, this.hover!.x, this.hover!.y)?.what ?? null;
+        const on = this.buttonAt(b, this.hover!.x, this.hover!.y)?.what ?? null;
         const { light } = theme;
         const ink: ButtonLook = {
-          color: docked ? (light ? theme.ramp.label : mixSrgb(dockInk(settings).metal.lamp, 0.5, theme.ramp.label)) : b.framed ? framedInk(border, light) : theme.ramp.label,
+          color: docked ? (light ? theme.ramp.label : mixSrgb(dockInk(settings).metal.lamp, 0.5, theme.ramp.label)) : b.framed ? framedInk(border, light, cover !== null) : theme.ramp.label,
           accent: UI_COLORS.accent!,
           shadow: b.framed ? { y: 1, color: light ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.6)' } : { blur: 1, color: theme.bg },
           tint: border,
           light,
           settings: paneSettingsOf(settings.panes, b.id),
         };
-        marks.push(this.sets.get(b.id, JSON.stringify([set, view, ink, over]), () => buttonSheet(set, view, view.w / 0.60205, ink, over)));
+        const row = buttonRow(view, frame, cover !== null);
+        marks.push(this.sets.get(b.id, JSON.stringify([set, view, row, ink, on]), () => buttonSheet(set, view, row, ink, on)));
       }
-      this.sheets.put(`top/${b.id}`, `top/${b.id}/`, marks.map((m) => ({ ...m, key: 'set' })), x * view.w, y * view.h, view.dpr, -500);
-      boxes.boxes.push({ id: b.id, title: '', win: false, rect: xywh(b.rect), content: xywh({ ...b.content, x: b.content.x + (b.docked?.inset ? 0.5 : 0) }), bg: docked || !look.glass ? null : hex(theme.bg), ops: s.ops, top: top.ops });
+      this.sheets.put(`top/${b.id}`, `top/${b.id}/`, [...over.map((m) => ({ ...m, key: 'rim' })), ...marks.map((m) => ({ ...m, key: 'set' }))], x * view.w, y * view.h, view.dpr, -500);
+      boxes.boxes.push({ id: b.id, title: '', win: false, rect: xywh(b.rect), content: xywh(this.contentOf(b)), bg: docked || !look.glass ? null : hex(frame ? settings.appearance.bg : theme.bg), ops: [], top: top.ops });
     }
     for (const [id, p] of Object.entries(this.popped) as [PaneId, Popped][]) {
       if (!this.panes.has(id) || !this.isOn(id)) continue;
@@ -512,6 +515,22 @@ export class Cockpit {
     this.once('layout', ['layout', boxes]);
   }
 
+  /** The frame of a floating pane. Its hood keeps left of the hover buttons where it can. */
+  private frameOf(b: PaneBox): FrameShape | null {
+    if (!b.framed) return null;
+    const { view } = this;
+    const cells = this.panes.get(b.id)?.cross === false ? 0 : hoverCells(this.temps.has(b.id));
+    return frameShape({ x: b.rect.x * view.w, y: b.rect.y * view.h, w: b.rect.w * view.w, h: b.rect.h * view.h }, this.panes.get(b.id)!.title(), view, cells);
+  }
+
+  /** Where a pane's own picture is, in cells: a map goes up to the frame's band. */
+  private contentOf(b: PaneBox): Rect {
+    const f = this.panes.get(b.id)?.onFill ? this.frameOf(b) : null;
+    if (!f) return { ...b.content, x: b.content.x + (b.docked?.inset ? 0.5 : 0) };
+    const [{ x, y, w, h }, c] = [holeOf(f), this.view];
+    return { x: b.rect.x + x / c.w, y: b.rect.y + y / c.h, w: w / c.w, h: h / c.h };
+  }
+
   /** The button of a pane's own window that takes it back. */
   private homeAt(id: string, x: number, y: number): boolean {
     const p = this.popped[id];
@@ -521,7 +540,8 @@ export class Cockpit {
   /** The hover buttons of a pane, none on a script's without a cross. */
   private buttonsOf(b: PaneBox): ButtonBox[] {
     if (this.panes.get(b.id)?.cross === false) return [];
-    return buttonBoxes(b.rect.w, { framed: b.framed, docked: b.dock !== 'float', temp: this.temps.has(b.id), keep: b.framed ? TITLE_KEEP : 0 });
+    const frame = this.frameOf(b);
+    return buttonBoxes(b.rect.w, { framed: b.framed, docked: b.dock !== 'float', temp: this.temps.has(b.id), keep: frame ? hoodKeep(frame, this.view) / this.view.w : 0 });
   }
   private buttonAt(b: PaneBox, x: number, y: number): ButtonBox | undefined {
     return y >= b.rect.y && y < b.rect.y + 1 ? this.buttonsOf(b).find((q) => x >= b.rect.x + q.x && x < b.rect.x + q.x + q.w) : undefined;
@@ -592,7 +612,9 @@ export class Cockpit {
     if (win !== '') return this.has(win) ? { id: win, box: null, x: x - 0.5, y } : null;
     for (let i = this.boxes.length - 1; i >= 0; i--) {
       const b = this.boxes[i]!;
-      if (inside(b.rect, x, y)) return { id: b.id, box: b, x: x - b.content.x - (b.docked?.inset ? 0.5 : 0), y: y - b.content.y };
+      if (!inside(b.rect, x, y)) continue;
+      const c = this.contentOf(b);
+      return { id: b.id, box: b, x: x - c.x, y: y - c.y };
     }
     return null;
   }
