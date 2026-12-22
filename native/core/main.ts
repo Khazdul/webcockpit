@@ -30,6 +30,7 @@ import type { FieldEvent } from '../../src/panes/script-pane';
 import { AccountProfiles, FileProfiles } from './profiles';
 import { currentSpace, takeSpaceMessage } from '../../src/core/space';
 import { Cloud } from './cloud';
+import { Usage } from './beat';
 import { Runs } from './runs';
 import { PaneSurface } from './surface';
 import { type PaneEnv, TimersView } from './views/builtin';
@@ -485,7 +486,9 @@ const menus = new Menus({
     return { right: ((r.x + r.w) * w) / dpr, y: top / dpr, h: h / dpr, top: top / dpr, foot: foot / dpr, cw: w / dpr, notice: r.notice };
   },
   runs,
+  viewed: () => usage.viewed(),
 });
+const usage = new Usage(() => (menus.playing ? 'playing' : 'menu'));
 bus.on('link.rtt', ({ ms, suspect }) => menus.bar.link(ms, suspect));
 game.subscribe((part) => part === 'clock' && menus.bar.clock());
 cockpit.onLayout(() => menus.moved());
@@ -581,6 +584,7 @@ Object.assign(globalThis, {
   /** `enter`: into the game at once, without the start page (--enter). */
   coreStart(enter: boolean): void {
     menus.begin(enter);
+    usage.start();
     sys(`MUME Cockpit for the desktop, core ${CLIENT_VERSION} (${CLIENT_COMMIT}).`);
     const said = takeSpaceMessage();
     if (said) sys(said);
@@ -631,6 +635,7 @@ Object.assign(globalThis, {
   /** The mouse on a sheet or, while the menus have it, anywhere: logical px. */
   coreMenuMouse: (what: 'move' | 'down' | 'up' | 'leave' | 'wheel', x: number, y: number, n: number): void => menus.ui.mouse(what, x, y, n),
   coreMenuKey: (name: string, text: string): void => menus.ui.key(name, text),
+  coreSeen: (on: boolean): void => usage.seen(on),
   coreSplit: (share: number): void => store.update({ output: { ...store.get().output, splitShare: share } }),
   coreEdit: (key: string, send: boolean, text: string): void => remote.done(key, send, text),
   coreMap: (b: ArrayBuffer): void => map.take(host.unpack(b) as FromMap),

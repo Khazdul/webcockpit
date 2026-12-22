@@ -50,6 +50,8 @@ interface Host {
   /** The account service's address, or null; the kinds that may be written there. */
   cloud(): string | null;
   cloudWrites(): string[];
+  /** The heartbeat may go there. */
+  cloudBeats(): boolean;
   /** The desktop's keyring: one text for this service and folder. */
   secret(): string | null;
   setSecret(text: string): boolean;

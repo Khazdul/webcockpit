@@ -49,6 +49,8 @@ use winit::{
     window::{CursorIcon, Window, WindowId},
 };
 
+/// How often the start page looks whether it can be seen (only while the heartbeat may go).
+const LOOK: Duration = Duration::from_secs(30);
 /// Pictures closer together than this are drawn as one (a flood of text).
 const MIN_GAP: Duration = Duration::from_millis(3);
 
@@ -93,6 +95,8 @@ enum AppEvent {
     Sheet(Result<paint::Sheet, String>),
     /// A character can be drawn that could not.
     Font,
+    /// Every `LOOK`: can the start page be seen?
+    Look,
     /// `--play`
     Play(play::Step),
 }
@@ -106,6 +110,9 @@ struct App {
     editors: HashMap<WindowId, (Editor, Win, bool)>,
     /// The menus have the keys and the mouse.
     modal: bool,
+    /// The start page's last picture has not been wanted by the screen yet; the core was told that nobody sees it.
+    awaited: bool,
+    unseen: bool,
     /// The button is held on a sheet; the mouse was last over one.
     menu_drag: bool,
     in_menu: bool,
@@ -225,6 +232,32 @@ impl App {
                 CoreEvent::Copy(t) => self.copy(t),
                 CoreEvent::Panel(p) => self.panes.take(p),
             }
+        }
+    }
+
+    fn seen(&mut self, on: bool) {
+        if self.unseen == on {
+            self.unseen = !on;
+            (self.to_core)(UiEvent::Seen(on));
+        }
+    }
+    /// winit says nothing on Wayland of a window nobody sees, but a compositor asks for no new
+    /// picture of one: a redraw asked for after this picture then never comes. The start page alone
+    /// asks (a game counts seen or not), so nothing of this is on the game's path.
+    fn look(&mut self) {
+        if !self.modal || self.connected {
+            self.awaited = false;
+            return self.seen(true);
+        }
+        if self.awaited {
+            return self.seen(false);
+        }
+        let Some(w) = &self.win else { return };
+        w.window.pre_present_notify();
+        self.draw();
+        if let Some(w) = &self.win {
+            w.window.request_redraw();
+            self.awaited = true;
         }
     }
 
@@ -985,6 +1018,7 @@ impl ApplicationHandler<AppEvent> for App {
                 self.editor_windows(el);
             }
             AppEvent::Map | AppEvent::Font => {}
+            AppEvent::Look => return self.look(),
             AppEvent::Sheet(s) => {
                 // `own/<pane>/...` lies in the pane's own window (core/cockpit.ts).
                 let id = s.as_ref().map_or_else(|id| id, |s| &s.place.id);
@@ -1052,7 +1086,13 @@ impl ApplicationHandler<AppEvent> for App {
                     self.draw();
                 }
             }
-            WindowEvent::RedrawRequested => self.draw(),
+            WindowEvent::RedrawRequested => {
+                if std::mem::take(&mut self.awaited) {
+                    self.seen(true);
+                }
+                self.draw();
+            }
+            WindowEvent::Occluded(on) => self.seen(!on),
             WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
             WindowEvent::KeyboardInput { event, .. } => self.on_key(el, event),
             WindowEvent::MouseWheel { delta, .. } => {
@@ -1099,7 +1139,9 @@ fn main() {
     let cloud = opt("--cloud").map(|a| {
         let address = a.trim_end_matches('/').to_string();
         let writes = cloud::may_write(&address, opt("--cloud-write").as_deref());
-        js_core::Cloud { address, writes }
+        let check = ["--play", "--shot", "--trace", "--speed", "--marks", "--tcp"].iter().any(|c| args.iter().any(|a| a == c));
+        let beats = cloud::may_beat(&address, check);
+        js_core::Cloud { address, writes, beats }
     });
     if let Some(path) = opt("--trace") {
         trace::start(&path);
@@ -1117,6 +1159,17 @@ fn main() {
     if let Some(steps) = play {
         let proxy = proxy.clone();
         play::run(steps, move |s| _ = proxy.send_event(AppEvent::Play(s)));
+    }
+    if cloud.as_ref().is_some_and(|c| c.beats) {
+        let proxy = proxy.clone();
+        std::thread::spawn(move || {
+            loop {
+                std::thread::sleep(LOOK);
+                if proxy.send_event(AppEvent::Look).is_err() {
+                    return;
+                }
+            }
+        });
     }
     let pictures = map::Shared::default();
     let (to_map, map_rx) = channel();
@@ -1155,6 +1208,8 @@ fn main() {
         editors: HashMap::new(),
         editors_new: vec![],
         modal: false,
+        awaited: false,
+        unseen: false,
         menu_drag: false,
         in_menu: false,
         connected: false,

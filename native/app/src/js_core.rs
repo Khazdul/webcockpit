@@ -34,6 +34,8 @@ pub enum CoreIn {
 pub struct Cloud {
     pub address: String,
     pub writes: Vec<String>,
+    /// The heartbeat (core/beat.ts).
+    pub beats: bool,
 }
 
 struct Host {
@@ -253,6 +255,9 @@ fn cloud_writes(scope: &mut Scope, _: Args, mut r: Ret) {
     let v: Vec<v8::Local<v8::Value>> = kinds.iter().filter_map(|k| v8::String::new(scope, k)).map(|k| k.into()).collect();
     r.set(v8::Array::new_with_elements(scope, &v).into());
 }
+fn cloud_beats(_: &mut Scope, _: Args, mut r: Ret) {
+    r.set_bool(host(|h| h.cloud.as_ref().is_some_and(|c| c.beats)));
+}
 fn keyring() -> Option<Keyring> {
     host(|h| h.cloud.as_ref().map(|c| Keyring { service: c.address.clone(), dir: h.dir.display().to_string() }))
 }
@@ -274,14 +279,15 @@ fn done() -> impl FnOnce(Done) + Send + 'static {
 fn http(scope: &mut Scope, a: Args, _: Ret) {
     let id = a.get(0).number_value(scope).unwrap_or(0.0);
     let (method, url) = (s(scope, &a, 1), s(scope, &a, 2));
-    if !host(|h| h.cloud.as_ref().is_some_and(|c| cloud::allowed(&c.address, &c.writes, &method, &url))) {
-        return throw(scope, "a request to another place than the service");
-    }
     let mut parts = vec![];
     if let Ok(l) = v8::Local::<v8::Array>::try_from(a.get(3)) {
         parts.extend((0..l.length()).filter_map(|i| l.get_index(scope, i)).map(|v| v.to_rust_string_lossy(scope)));
     }
-    let headers = parts.chunks_exact(2).map(|p| (p[0].clone(), p[1].clone())).collect();
+    let headers: Vec<(String, String)> = parts.chunks_exact(2).map(|p| (p[0].clone(), p[1].clone())).collect();
+    let cookie = headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("cookie"));
+    if !host(|h| h.cloud.as_ref().is_some_and(|c| cloud::allowed(&c.address, &c.writes, c.beats, &method, &url, cookie))) {
+        return throw(scope, "a request that may not leave");
+    }
     let body = (!a.get(4).is_undefined()).then(|| bytes(&a, 4));
     cloud::http(id, method, url, headers, body, done());
 }
@@ -389,7 +395,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     give!("emit" emit
         "connect" connect "send" send "close" close "read" read "write" write "list" list
         "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "measure" text_width "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbWrite" db_write "fatal" fatal
-        "cloud" cloud_address "cloudWrites" cloud_writes "secret" secret "setSecret" set_secret "http" http "pbkdf2" pbkdf2);
+        "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "http" http "pbkdf2" pbkdf2);
     {
         use cloud::*;
         give!("hkdf" hkdf "aes" aes "hmac" hmac "sha256" sha256 "gzip" gzip "gunzip" gunzip);
@@ -412,6 +418,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     let own = function(scope, "coreOwn");
     let map = function(scope, "coreMap");
     let answer = function(scope, "coreDone");
+    let seen = function(scope, "coreSeen");
     let split = function(scope, "coreSplit");
     let edited = function(scope, "coreEdit");
     let quit = function(scope, "coreQuit");
@@ -470,6 +477,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                     UiEvent::Wheel { win, x, y, dx, dy } => call(scope, &wheel, &[Arg::Str(win), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(dx.into()), Arg::Num(dy.into())]),
                     UiEvent::Field { pane, id, what, text, seq } => call(scope, &field, &[Arg::Str(pane), Arg::Num(id.into()), Arg::Str(what.into()), Arg::Str(text), Arg::Num(seq.into())]),
                     UiEvent::Own { pane, cols, rows, cell } => call(scope, &own, &[Arg::Str(pane), Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
+                    UiEvent::Seen(on) => call(scope, &seen, &[Arg::Bool(on)]),
                     UiEvent::Split(share) => call(scope, &split, &[Arg::Num(share.into())]),
                     UiEvent::Edited { key, text } => call(scope, &edited, &[Arg::Str(key), Arg::Bool(text.is_some()), Arg::Str(text.unwrap_or_default())]),
                     UiEvent::Quit(done) => {
