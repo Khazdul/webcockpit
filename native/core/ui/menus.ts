@@ -12,6 +12,7 @@ import type { Rect } from './svg';
 import { Bar, type BarButton, type BarHost } from './bar';
 import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups';
 import { LK } from './lantern';
+import { LookPicker, type LookPickerHost } from './look-picker';
 import { AboutPage, AccountPage, LoginPage, ScriptsPage } from './pages';
 import { ProfileEditor, type ProfileEditorHost } from './profile-editor';
 import { ProfilesPage } from './profiles-page';
@@ -52,6 +53,8 @@ export interface MenusHost {
   /** Where the input row's end is. */
   inputRow: BarHost['place'];
   runs: Runs;
+  /** What the look picker chooses in. */
+  looks: Pick<LookPickerHost, 'game' | 'looks'>;
 }
 
 export class Menus {
@@ -93,6 +96,7 @@ export class Menus {
     this.bar.measure();
     h.store.subscribe(() => this.ui.changed());
     h.library.subscribe(() => this.ui.changed());
+    h.looks.looks.subscribe(() => this.ui.top instanceof LookPicker && this.ui.changed());
   }
 
   /** The start page, or straight into the game when the app has read what it has. */
@@ -155,6 +159,20 @@ export class Menus {
   dockLook(by: Rect): void {
     this.ui.clear();
     this.ui.push(new DockPopup(this.ui, this.bar, this.h.store, by));
+  }
+
+  /** "Look for <Name>": the Character pane's portrait, a member's token in the Group pane. */
+  openLook(who: { name: string; self: boolean }): void {
+    const { h, ui } = this;
+    if (!this.playing) return;
+    const login = (): boolean => {
+      if (h.connected()) return false;
+      this.toStart();
+      void this.open('owner');
+      return true;
+    };
+    ui.clear();
+    ui.push(new LookPicker(ui, { ...h.looks, store: h.store, login }, who));
   }
 
   /** Opens a profile's editor in a window of its own. */

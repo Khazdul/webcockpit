@@ -58,7 +58,7 @@ fn press(name: &str) -> Step {
         part = rest;
     }
     use NamedKey::*;
-    let named = [Enter, Escape, Backspace, Delete, Tab, PageUp, PageDown, Home, End, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, F1, F2, F5, F12];
+    let named = [Enter, Escape, Space, Backspace, Delete, Tab, PageUp, PageDown, Home, End, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, F1, F2, F5, F12];
     let key = match named.iter().find(|k| format!("{k:?}") == part) {
         Some(k) => Key::Named(*k),
         None => Key::Character(part.to_lowercase().into()),

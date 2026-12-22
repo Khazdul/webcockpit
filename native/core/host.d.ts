@@ -39,6 +39,10 @@ interface Host {
   canvas(steps: string): void;
   /** A picture that is no file of public/ (core/cloud-shim.js `paintPicture`). */
   picture(id: number, name: string, file?: Uint8Array): void;
+  /** app/src/image.rs; each answers by its number (`answered`). */
+  pickImage(id: number): void;
+  openImage(id: number, path?: string): void;
+  cutImage(id: number, file: Uint8Array | null, x: number, y: number, side: number, px: number, most: number): void;
   /** Answers when what was given before is painted (`painted`). */
   painted(id: number): void;
   measure(family: string, bold: boolean, italic: boolean, size: number, spacing: number, text: string): number;
@@ -68,6 +72,7 @@ interface Host {
 declare const host: Host;
 /** core/cloud-shim.js */
 declare function keyBytes(k: CryptoKey): Uint8Array<ArrayBuffer>;
+declare function answered(start: (id: number) => void): Promise<{ status: number; body: ArrayBuffer }>;
 declare function painted(): Promise<void>;
 declare function paintPicture(name: string, file: Uint8Array | null): Promise<boolean>;
 declare const session: { cookie: string; changed(): void };
