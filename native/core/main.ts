@@ -37,6 +37,7 @@ import { Cloud } from './cloud';
 import { Usage } from './beat';
 import { Runs } from './runs';
 import { PaneSurface } from './surface';
+import { RecordingPaneSurface } from '../../src/panes/script-surface';
 import type { PaneEnv } from './views/builtin';
 import { TimersView } from './views/timers';
 import { GroupView } from './views/group';
@@ -60,6 +61,8 @@ import type { Ui, UiWire } from './ui/ui';
 import { Applier, lint } from './apply';
 import { Gate } from './gate';
 import { Unsaved } from './unsaved';
+import { linkFetch } from './link';
+import { NEW_USER_SCRIPTS } from '../../src/scripts/bundled';
 import { linksOf, type WireLink } from './links';
 
 // ------------------------------------------------------------ to the window
@@ -242,7 +245,7 @@ store.subscribe(announceView);
 store.subscribe(tellLook);
 store.subscribe((n, p) => n.output.splitShare !== p.output.splitShare && out(['split', n.output.splitShare]));
 const assembler = new LineAssembler(beforeBus(bus, poll));
-const session = new Session({ bus, sink: assembler, socketFactory, onMssp: (vars) => game.mssp(vars), onFrameEnd: () => poll.frameEnd() });
+const session = new Session({ bus, sink: assembler, socketFactory, onMssp: (vars) => game.mssp(vars), onFrameEnd: () => poll.frameEnd(), linkFetch: linkFetch() });
 // (Told a moment later: the first file is written before there is anybody to tell.)
 const unsaved = new Unsaved({
   say: (text) => queueMicrotask(() => (sys(text), menus.say(text))),
@@ -478,6 +481,8 @@ const library = new ScriptLibrary();
 let scripts: ScriptHost | null = null;
 async function startScripts(): Promise<void> {
   await library.init();
+  // As the web's for a new player (ADR 0078); an account's scripts are the account's to choose.
+  if (store.fresh && currentSpace().kind === 'device') await library.enableForNewUser(NEW_USER_SCRIPTS);
   const h = new ScriptHost({
     engine: script,
     bus,
@@ -489,7 +494,8 @@ async function startScripts(): Promise<void> {
     cols: () => cols,
     storage: localStorage,
     gmcp,
-    panes: new PaneSurface(cockpit, store),
+    // What they show goes to the recorded run too (ADR 0053 P1).
+    panes: new RecordingPaneSurface(new PaneSurface(cockpit, store), (id, snap) => bus.emit('view.pane', { id, snap })),
     map: marks,
   });
   await h.start();

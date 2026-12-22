@@ -8,6 +8,7 @@ mod input;
 mod js;
 mod js_core;
 mod keys;
+mod link;
 mod log;
 mod look;
 mod map;
@@ -1574,10 +1575,11 @@ fn main() {
         let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
         config.unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".config")).join("mumecockpit")
     });
+    let check = ["--play", "--shot", "--trace", "--speed", "--marks", "--tcp"].iter().any(|c| args.iter().any(|a| a == c));
+    let timed = link::wanted(if let net::Address::Web(u) = &addr { Some(u) } else { None }, check);
     let cloud = opt("--cloud").map(|a| {
         let address = a.trim_end_matches('/').to_string();
         let writes = cloud::may_write(&address, opt("--cloud-write").as_deref());
-        let check = ["--play", "--shot", "--trace", "--speed", "--marks", "--tcp"].iter().any(|c| args.iter().any(|a| a == c));
         let beats = cloud::may_beat(&address, check);
         js_core::Cloud { address, writes, beats }
     });
@@ -1651,7 +1653,7 @@ fn main() {
         std::sync::Arc::new(move |e| _ = tx.send(e))
     } else {
         let paint = paint::start(move |s| _ = proxy_paint.send_event(AppEvent::Sheet(s)));
-        let tx = js_core::start(addr, dir, cloud, speed, args.iter().any(|a| a == "--enter"), to_map.clone(), paint, emit);
+        let tx = js_core::start(addr, dir, cloud, speed, timed, args.iter().any(|a| a == "--enter"), to_map.clone(), paint, emit);
         let (core, shared) = (tx.clone(), pictures.clone());
         map_start = Some(Box::new(move |config, win| {
             let (ctx, display) = (map_context(config, win), config.display());

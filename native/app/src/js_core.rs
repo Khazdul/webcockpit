@@ -46,6 +46,8 @@ struct Host {
     cloud: Option<Cloud>,
     store: Store,
     addr: Address,
+    /// The link's time may be asked for (link.rs).
+    timed: bool,
     conn: Conn,
     conn_no: u32,
     inbox: Sender<CoreIn>,
@@ -60,7 +62,7 @@ fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
 }
 
 /// Starts the core. `dir` holds its files; `emit` gets one batch per event.
-pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, enter: bool, map: Sender<MapIn>, paint: Sender<PaintIn>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
+pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, timed: bool, enter: bool, map: Sender<MapIn>, paint: Sender<PaintIn>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
     let (inbox, rx) = channel();
     let me = inbox.clone();
     std::thread::Builder::new()
@@ -71,7 +73,7 @@ pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, ente
                 let me = me.clone();
                 move |why| _ = me.send(CoreIn::Saved(why))
             }).expect("the app's data file");
-            let h = Host { dir, cloud, store, addr, conn: Conn::default(), conn_no: 0, inbox: me, map, paint, emit: Box::new(emit) };
+            let h = Host { dir, cloud, store, addr, timed, conn: Conn::default(), conn_no: 0, inbox: me, map, paint, emit: Box::new(emit) };
             HOST.set(Some(h));
             set_speed(speed);
             run(rx, enter);
@@ -353,6 +355,16 @@ fn http(scope: &mut Scope, a: Args, _: Ret) {
     let body = (!a.get(4).is_undefined()).then(|| bytes(&a, 4));
     cloud::http(id, method, url, headers, body, done());
 }
+fn link_timed(_: &mut Scope, _: Args, mut r: Ret) {
+    r.set_bool(host(|h| h.timed));
+}
+/// `linkAsk(id, tag)`
+fn link_ask(scope: &mut Scope, a: Args, _: Ret) {
+    if host(|h| h.timed) {
+        let id = a.get(0).number_value(scope).unwrap_or(0.0);
+        crate::link::ask(id, s(scope, &a, 1), done());
+    }
+}
 /// `pbkdf2(id, password, salt, rounds, length)`
 fn pbkdf2(scope: &mut Scope, a: Args, _: Ret) {
     let n = |i| a.get(i).number_value(scope).unwrap_or(0.0);
@@ -471,7 +483,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     give!("emit" emit
         "connect" connect "send" send "close" close "read" read "write" write "list" list "remove" remove "changed" changed "userRead" user_read "userWrite" user_write "userList" user_list
         "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "painted" painted "measure" text_width "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbWrite" db_write "fatal" fatal
-        "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "http" http "pbkdf2" pbkdf2);
+        "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "http" http "linkTimed" link_timed "linkAsk" link_ask "pbkdf2" pbkdf2);
     {
         use cloud::*;
         give!("hkdf" hkdf "aes" aes "hmac" hmac "sha256" sha256 "gzip" gzip "gunzip" gunzip);
