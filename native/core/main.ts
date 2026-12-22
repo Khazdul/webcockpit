@@ -43,6 +43,7 @@ import { viewSnapshot } from '../../src/settings/types';
 import { RemoteEditService } from '../../src/remote/service';
 import { type RemoteWire, RemoteWindows } from './remote';
 import type { FromMap } from './map';
+import { Menus } from './ui/menus';
 
 // ------------------------------------------------------------ to the window
 
@@ -58,13 +59,15 @@ type Wire =
   | ['anchor', number] // the line just sent may get others after it
   | ['after', number, string, WireRun[]]
   | ['quit']
+  | ['modal', boolean] // the menus have the keys and the mouse
+  | ['fullscreen']
   | ['restart']
   | RemoteWire
   | ['split', number]
   | CockpitWire;
 
 /** A change of space loads the page again (src/core/space.ts): here the app starts again. */
-(globalThis as { location: unknown }).location = { pathname: '/', search: '', replace: () => out(['restart']) };
+(globalThis as { location: unknown }).location = { pathname: '/', search: host.read('check-sky.txt') ?? '', replace: () => out(['restart']) };
 
 let batch: Wire[] = [];
 const out = (w: Wire): void => void batch.push(w);
@@ -314,9 +317,8 @@ async function profileCommand(args: string): Promise<void> {
   const names = await profiles.names();
   if (!args) return sys(`Profile ${settings.profile}. Choose with #profile <name>: ${names.join(', ')}.`);
   if (!names.includes(args)) return sys(`There is no profile ${args}. There are: ${names.join(', ')}.`);
-  settings.profile = args;
-  saveSettings();
-  await loadProfile();
+  await chooseProfile(args);
+  if (!isConnected()) sys(`Profile ${args} is chosen.`);
 }
 
 /** `#panes`: the list; `#panes <name> [on|off|window|client]`. */
@@ -421,6 +423,26 @@ const cloud = new Cloud({
   mask: (on) => out(['mask', on]),
 });
 
+const chooseProfile = async (name: string): Promise<void> => {
+  settings.profile = name;
+  saveSettings();
+  if (isConnected()) await loadProfile();
+};
+const menus = new Menus({
+  out,
+  cloud,
+  store,
+  cockpit,
+  library,
+  sys,
+  profile: () => settings.profile,
+  profiles: () => profiles.names(),
+  chooseProfile,
+  connected: isConnected,
+  enter: () => session.connect(),
+  leave: () => session.disconnect(),
+});
+
 let macrosAt = -1;
 let macros = '';
 /** The window decides itself whether a key is a macro, so it must know them. */
@@ -521,7 +543,7 @@ Object.assign(globalThis, {
       .catch((e: unknown) => sys(`Scripts could not start: ${e instanceof Error ? e.message : String(e)}`))
       .then(async () => {
         if (!(await cloud.fresh())) {
-          session.connect();
+          menus.ready(said);
           return cloud.start();
         }
         // The account's things first, and the profile its web client plays with.
@@ -530,7 +552,7 @@ Object.assign(globalThis, {
         const chosen = store.get().profile;
         settings.profile = (await profiles.names()).includes(chosen) ? chosen : 'default';
         saveSettings();
-        session.connect();
+        menus.ready(said);
       });
   },
   coreNet(what: 'open' | 'data' | 'close', v: Uint8Array | string): void {
@@ -548,11 +570,15 @@ Object.assign(globalThis, {
   },
   coreKey: (name: string): void => user(() => void script.runMacro(name)),
   /** The window in cells, the input line's row among them. */
-  coreSize(c: number, r: number, w: number, h: number, dpr: number): void {
+  coreSize(c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number): void {
+    menus.ui.resize(pw / dpr, ph / dpr, dpr);
     cell = { w, h, dpr };
     cockpit.resize(c, r);
     map.sync();
   },
+  /** The mouse on a sheet or, while the menus have it, anywhere: logical px. */
+  coreMenuMouse: (what: 'move' | 'down' | 'up' | 'leave' | 'wheel', x: number, y: number, n: number): void => menus.ui.mouse(what, x, y, n),
+  coreMenuKey: (name: string, text: string): void => menus.ui.key(name, text),
   coreSplit: (share: number): void => store.update({ output: { ...store.get().output, splitShare: share } }),
   coreEdit: (key: string, send: boolean, text: string): void => remote.done(key, send, text),
   coreMap: (b: ArrayBuffer): void => map.take(host.unpack(b) as FromMap),
@@ -588,6 +614,7 @@ Object.assign(globalThis, {
     // The game's text goes first: it does not wait for the panes to be worked out.
     if (batch.some((w) => w[0] === 'line' || w[0] === 'partial')) flush();
     cockpit.flush();
+    menus.ui.flush();
     flush();
   },
 });

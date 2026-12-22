@@ -3,6 +3,7 @@
 
 use crate::map::Picture;
 use crate::model::*;
+use crate::paint::{Place, Sheet};
 use glow::HasContext;
 use std::collections::HashMap;
 use std::sync::mpsc::{Sender, channel};
@@ -38,10 +39,15 @@ const FRAG: &str = r#"#version 300 es
 precision mediump float;
 uniform sampler2D atlas;
 uniform sampler2D map;
+uniform sampler2D sheet;
 in highp vec2 uv;
 flat in vec4 c;
 out vec4 o;
 void main() {
+  if (c.a < -1.0) {
+    o = texture(sheet, uv) * c.r;
+    return;
+  }
   if (c.a < 0.0) {
     ivec2 p = ivec2(uv);
     o = texelFetch(map, ivec2(p.x, textureSize(map, 0).y - 1 - p.y), 0);
@@ -130,6 +136,8 @@ pub struct Gfx {
     pub cell: Cell,
     /// The map as it is now.
     pub map: Option<Picture>,
+    /// The menus' sheets, the nearest last.
+    pub sheets: Vec<(Place, glow::NativeTexture)>,
 }
 
 impl Gfx {
@@ -162,9 +170,10 @@ impl Gfx {
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
             gl.uniform_1_i32(gl.get_uniform_location(prog, "map").as_ref(), 1);
+            gl.uniform_1_i32(gl.get_uniform_location(prog, "sheet").as_ref(), 2);
             gl.get_uniform_location(prog, "view")
         };
-        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None };
+        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, sheets: vec![] };
         g.set_cell(cell);
         g
     }
@@ -284,8 +293,63 @@ impl Gfx {
         }
     }
 
+    /// A sheet's new picture, or that it is gone.
+    pub fn sheet(&mut self, s: Result<Sheet, String>) {
+        let id = s.as_ref().map_or_else(|id| id, |s| &s.place.id);
+        let old = self.sheets.iter().position(|o| o.0.id == *id).map(|i| self.sheets.remove(i));
+        unsafe {
+            let gl = &self.gl;
+            gl.active_texture(glow::TEXTURE2);
+            match s {
+                Ok(Sheet { place, w, h, px }) => {
+                    let tex = old.map_or_else(|| gl.create_texture().unwrap(), |o| o.1);
+                    gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+                    for (k, v) in [(glow::TEXTURE_MIN_FILTER, glow::LINEAR), (glow::TEXTURE_MAG_FILTER, glow::LINEAR), (glow::TEXTURE_WRAP_S, glow::CLAMP_TO_EDGE), (glow::TEXTURE_WRAP_T, glow::CLAMP_TO_EDGE)] {
+                        gl.tex_parameter_i32(glow::TEXTURE_2D, k, v as i32);
+                    }
+                    gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA8 as i32, w as i32, h as i32, 0, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(&px)));
+                    let at = self.sheets.partition_point(|o| o.0.z <= place.z);
+                    self.sheets.insert(at, (place, tex));
+                }
+                Err(_) => {
+                    if let Some((_, t)) = old {
+                        gl.delete_texture(t);
+                    }
+                }
+            }
+            gl.active_texture(glow::TEXTURE0);
+        }
+    }
+
+    /// The sheets over what is drawn, `scale` px a logical px.
+    fn lay_sheets(&mut self, scale: f32) {
+        self.data.clear();
+        for (p, _) in &self.sheets {
+            let r = p.rect.map(|v| (v * scale).round());
+            self.data.extend(r);
+            self.data.extend([0.0, 0.0, 1.0, 1.0]);
+            self.data.extend([p.opacity, 0.0, 0.0, -2.0]);
+        }
+        unsafe {
+            let bytes = std::slice::from_raw_parts(self.data.as_ptr().cast::<u8>(), self.data.len() * 4);
+            self.gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
+            self.gl.active_texture(glow::TEXTURE2);
+            for (i, (_, tex)) in self.sheets.iter().enumerate() {
+                self.gl.bind_texture(glow::TEXTURE_2D, Some(*tex));
+                for a in 0..3 {
+                    self.gl.vertex_attrib_pointer_f32(a, 4, glow::FLOAT, false, STRIDE as i32 * 4, (i * STRIDE * 4) as i32 + a as i32 * 16);
+                }
+                self.gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, 1);
+            }
+            for a in 0..3 {
+                self.gl.vertex_attrib_pointer_f32(a, 4, glow::FLOAT, false, STRIDE as i32 * 4, a as i32 * 16);
+            }
+            self.gl.active_texture(glow::TEXTURE0);
+        }
+    }
+
     /// Clears to `bg` and draws everything given since the last frame.
-    pub fn flush(&mut self, w: u32, h: u32, bg: [f32; 4]) {
+    pub fn flush(&mut self, w: u32, h: u32, bg: [f32; 4], scale: f32) {
         unsafe {
             self.gl.viewport(0, 0, w as i32, h as i32);
             self.gl.clear_color(bg[0], bg[1], bg[2], 1.0);
@@ -299,6 +363,9 @@ impl Gfx {
             let bytes = std::slice::from_raw_parts(self.data.as_ptr().cast::<u8>(), self.data.len() * 4);
             self.gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
             self.gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, (self.data.len() / STRIDE) as i32);
+        }
+        if !self.sheets.is_empty() {
+            self.lay_sheets(scale);
         }
         self.data.clear();
     }

@@ -1,0 +1,315 @@
+//! The menus' pictures. The core describes a sheet as SVG (core/ui/) or
+//! draws on a canvas (core/ui/canvas.ts); this thread makes the picture and
+//! the window lays it over the rest. Game text never waits for one.
+
+use resvg::tiny_skia as sk;
+use resvg::usvg;
+use serde_json::Value;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, OnceLock};
+use swash::FontRef;
+use swash::shape::ShapeContext;
+
+/// The web client's public/ folder: beside the program, else the repository's.
+pub fn assets() -> PathBuf {
+    let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("assets")));
+    beside.filter(|p| p.is_dir()).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public"))
+}
+
+// ------------------------------------------------------------------ fonts
+
+/// Family, bold (600 and up), italic, file in public/fonts.
+const FACES: [(&str, bool, bool, &str); 9] = [
+    ("Cinzel", false, false, "Cinzel-Medium-latin"),
+    ("Cinzel", true, false, "Cinzel-Bold-latin"),
+    ("Cormorant Garamond", false, false, "CormorantGaramond-Medium-latin"),
+    ("Cormorant Garamond", false, true, "CormorantGaramond-MediumItalic-latin"),
+    ("Cormorant Garamond", true, false, "CormorantGaramond-SemiBold-latin"),
+    ("Cormorant Garamond", true, true, "CormorantGaramond-SemiBoldItalic-latin"),
+    ("Cormorant SC", true, false, "CormorantSC-SemiBold-latin"),
+    ("Hack", false, false, "Hack-Regular"),
+    ("Hack", true, false, "Hack-Bold"),
+];
+
+/// A face's file as a TrueType font, read when it is first used.
+fn face(i: usize) -> &'static Arc<Vec<u8>> {
+    static DATA: [OnceLock<Arc<Vec<u8>>>; FACES.len()] = [const { OnceLock::new() }; FACES.len()];
+    DATA[i].get_or_init(|| {
+        let file = assets().join("fonts").join(FACES[i].3).with_extension("woff2");
+        let font = std::fs::read(&file).ok().and_then(|b| wuff::decompress_woff2(&b).ok());
+        if font.is_none() {
+            eprintln!("no font {}", file.display());
+        }
+        Arc::new(font.unwrap_or_default())
+    })
+}
+fn has(i: usize, c: char) -> bool {
+    FontRef::from_index(face(i), 0).is_some_and(|f| f.charmap().map(c) != 0)
+}
+fn find(family: &str, bold: bool, italic: bool) -> Option<usize> {
+    let of = |i: &usize| FACES[*i].0 == family;
+    let all = 0..FACES.len();
+    all.clone().find(|i| of(i) && FACES[*i].1 == bold && FACES[*i].2 == italic).or_else(|| all.clone().find(|i| of(i) && FACES[*i].2 == italic)).or_else(|| all.clone().find(of))
+}
+
+struct Faces;
+impl usvg::FontResolver for Faces {
+    fn select_font(&self, font: &usvg::Font) -> Option<usvg::FontKey> {
+        let italic = font.style() != usvg::FontStyle::Normal;
+        let named = font.families().iter().find_map(|f| match f {
+            usvg::FontFamily::Named(n) => find(n, font.weight() >= 600, italic),
+            _ => None,
+        });
+        Some(usvg::FontKey(named.unwrap_or(7) as u64))
+    }
+    fn select_fallback(&self, c: char, _: &usvg::Font, used: &[usvg::FontKey]) -> Option<usvg::FontKey> {
+        [7, 2, 0].into_iter().map(usvg::FontKey).find(|k| !used.contains(k) && has(k.0 as usize, c))
+    }
+    fn load(&self, key: usvg::FontKey) -> Option<usvg::FontData> {
+        let data: Arc<Vec<u8>> = face(key.0 as usize).clone();
+        Some(usvg::FontData::new(Shared(data), 0))
+    }
+}
+struct Shared(Arc<Vec<u8>>);
+impl AsRef<[u8]> for Shared {
+    fn as_ref(&self) -> &[u8] {
+        &self.0
+    }
+}
+
+/// How wide `text` is, letter spacing after every letter as in CSS.
+pub fn measure(family: &str, bold: bool, italic: bool, size: f32, spacing: f32, text: &str) -> f32 {
+    thread_local!(static SHAPER: std::cell::RefCell<ShapeContext> = std::cell::RefCell::new(ShapeContext::new()));
+    let i = find(family, bold, italic).unwrap_or(7);
+    let Some(font) = FontRef::from_index(face(i), 0) else { return 0.0 };
+    let mut w = 0.0;
+    SHAPER.with_borrow_mut(|s| {
+        let plain = u16::from(spacing == 0.0);
+        let mut shaper = s.builder(font).size(size).features([("liga", plain), ("clig", plain)]).build();
+        shaper.add_str(text);
+        shaper.shape_with(|c| w += c.glyphs.iter().map(|g| g.advance).sum::<f32>());
+    });
+    w + spacing * text.chars().count() as f32
+}
+
+// ----------------------------------------------------------------- sheets
+
+/// Where a sheet lies: in logical px of the window; more `z` is nearer.
+#[derive(Clone, Debug)]
+pub struct Place {
+    pub id: String,
+    pub z: i32,
+    pub rect: [f32; 4],
+    /// Takes the mouse although the game goes on.
+    pub hit: bool,
+    pub opacity: f32,
+}
+
+pub enum PaintIn {
+    Sheet { place: Place, scale: f32, svg: String },
+    Drop(String),
+    /// What was done on canvases, in order (`Canvases::play`).
+    Canvas(String),
+}
+
+/// A finished picture: premultiplied RGBA from the top; none: it is gone.
+pub struct Sheet {
+    pub place: Place,
+    pub w: u32,
+    pub h: u32,
+    pub px: Vec<u8>,
+}
+
+fn svg(text: &str, scale: f32, w: u32, h: u32) -> Option<sk::Pixmap> {
+    let faces = Faces;
+    let resolvers = usvg::Resolvers { font: &faces, ..Default::default() };
+    let tree = usvg::Tree::from_str(text, &usvg::Options::default(), &resolvers).map_err(|e| eprintln!("a sheet: {e}\n{text}")).ok()?;
+    let mut map = sk::Pixmap::new(w, h)?;
+    resvg::render(&tree, sk::Transform::from_scale(scale, scale), &mut map.as_mut());
+    Some(map)
+}
+
+/// Starts the thread; `ready` gets every picture, or the name of a sheet that is gone.
+pub fn start(ready: impl Fn(Result<Sheet, String>) + Send + 'static) -> Sender<PaintIn> {
+    let (tx, rx) = channel();
+    std::thread::Builder::new().name("paint".into()).stack_size(8 << 20).spawn(move || run(rx, ready)).expect("the painting thread");
+    tx
+}
+
+fn run(rx: Receiver<PaintIn>, ready: impl Fn(Result<Sheet, String>)) {
+    let mut canvases = Canvases::default();
+    while let Ok(first) = rx.recv() {
+        let mut todo = vec![first];
+        todo.extend(rx.try_iter());
+        // Only the last word about a sheet counts.
+        let mut last: HashMap<String, usize> = HashMap::new();
+        for (i, p) in todo.iter().enumerate() {
+            match p {
+                PaintIn::Sheet { place: Place { id, .. }, .. } | PaintIn::Drop(id) => _ = last.insert(id.clone(), i),
+                PaintIn::Canvas(_) => {}
+            }
+        }
+        for (i, p) in todo.into_iter().enumerate() {
+            match p {
+                PaintIn::Canvas(ops) => canvases.play(&ops, &ready),
+                PaintIn::Drop(id) if last[&id] == i => ready(Err(id)),
+                PaintIn::Sheet { place, scale, svg: text } if last[&place.id] == i => {
+                    let (w, h) = ((place.rect[2] * scale).round() as u32, (place.rect[3] * scale).round() as u32);
+                    if let Some(m) = svg(&text, scale, w, h) {
+                        ready(Ok(Sheet { place, w, h, px: m.take() }));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+}
+
+// --------------------------------------------------------------- canvases
+
+/// What core/ui/canvas.ts draws on.
+#[derive(Default)]
+struct Canvases(HashMap<u64, sk::Pixmap>);
+
+fn num(v: &Value) -> f32 {
+    v.as_f64().unwrap_or(0.0) as f32
+}
+fn nums(v: &Value) -> Vec<f32> {
+    v.as_array().map(|a| a.iter().map(num).collect()).unwrap_or_default()
+}
+fn matrix(v: &Value) -> sk::Transform {
+    let m = nums(v);
+    sk::Transform::from_row(m[0], m[1], m[2], m[3], m[4], m[5])
+}
+fn color(c: &[f32]) -> sk::Color {
+    sk::Color::from_rgba(c[0].clamp(0.0, 1.0), c[1].clamp(0.0, 1.0), c[2].clamp(0.0, 1.0), c[3].clamp(0.0, 1.0)).expect("a colour")
+}
+fn path(v: &Value) -> Option<sk::Path> {
+    let n = nums(v);
+    let mut p = sk::PathBuilder::new();
+    let mut i = 0;
+    while i < n.len() {
+        let a = &n[i + 1..];
+        i += match n[i] as i32 {
+            0 => (p.move_to(a[0], a[1]), 3).1,
+            1 => (p.line_to(a[0], a[1]), 3).1,
+            2 => (p.cubic_to(a[0], a[1], a[2], a[3], a[4], a[5]), 7).1,
+            _ => (p.close(), 1).1,
+        };
+    }
+    p.finish()
+}
+fn blend(name: &str) -> sk::BlendMode {
+    match name {
+        "source-atop" => sk::BlendMode::SourceAtop,
+        "lighter" => sk::BlendMode::Plus,
+        "destination-in" => sk::BlendMode::DestinationIn,
+        _ => sk::BlendMode::SourceOver,
+    }
+}
+/// `[r,g,b,a]`, or a gradient: `[[x0,y0,r0,x1,y1,r1] or [x0,y0,x1,y1], [at,r,g,b,a,...]]`.
+fn shader(v: &Value, alpha: f32) -> Option<sk::Shader<'static>> {
+    let a = v.as_array()?;
+    if a[0].is_number() {
+        let mut c = nums(v);
+        c[3] *= alpha;
+        return Some(sk::Shader::SolidColor(color(&c)));
+    }
+    let (g, stops) = (nums(&a[0]), nums(&a[1]));
+    let stops = stops
+        .chunks_exact(5)
+        .map(|s| {
+            let mut c = [s[1], s[2], s[3], s[4]];
+            c[3] *= alpha;
+            sk::GradientStop::new(s[0], color(&c))
+        })
+        .collect();
+    let (pad, id) = (sk::SpreadMode::Pad, sk::Transform::identity());
+    let at = sk::Point::from_xy;
+    if g.len() == 4 { sk::LinearGradient::new(at(g[0], g[1]), at(g[2], g[3]), stops, pad, id) } else { sk::RadialGradient::new(at(g[0], g[1]), g[2], at(g[3], g[4]), g[5], stops, pad, id) }
+}
+
+impl Canvases {
+    fn play(&mut self, ops: &str, ready: &impl Fn(Result<Sheet, String>)) {
+        let ops: Vec<Vec<Value>> = serde_json::from_str(ops).expect("canvas steps");
+        for op in ops {
+            self.step(&op, ready);
+        }
+    }
+
+    /// `[what, canvas, ...]`
+    fn step(&mut self, op: &[Value], ready: &impl Fn(Result<Sheet, String>)) {
+        let id = op[1].as_u64().expect("a canvas");
+        match op[0].as_str().expect("a step") {
+            "size" => {
+                let (w, h) = (num(&op[2]) as u32, num(&op[3]) as u32);
+                self.0.insert(id, sk::Pixmap::new(w.max(1), h.max(1)).expect("a canvas"));
+            }
+            "free" => _ = self.0.remove(&id),
+            // matrix, path, paint, alpha, composite, clip
+            "fill" => {
+                let Some(map) = self.0.get_mut(&id) else { return };
+                let (Some(p), Some(shader)) = (path(&op[3]), shader(&op[4], num(&op[5]))) else { return };
+                let paint = sk::Paint { shader, blend_mode: if op[6] == "clear" { sk::BlendMode::Clear } else { blend(op[6].as_str().unwrap_or("")) }, anti_alias: true, ..Default::default() };
+                let clip = path(&op[7]).and_then(|c| {
+                    let mut m = sk::Mask::new(map.width(), map.height())?;
+                    m.fill_path(&c, sk::FillRule::Winding, true, sk::Transform::identity());
+                    Some(m)
+                });
+                map.fill_path(&p, &paint, sk::FillRule::Winding, matrix(&op[2]), clip.as_ref());
+            }
+            // matrix, source, [x, y, w, h], alpha, composite
+            "image" => {
+                let from = op[3].as_u64().unwrap_or(0);
+                let Some(src) = self.0.remove(&from) else { return };
+                if let Some(map) = self.0.get_mut(&id) {
+                    let r = nums(&op[4]);
+                    let t = matrix(&op[2]).pre_translate(r[0], r[1]).pre_scale(r[2] / src.width() as f32, r[3] / src.height() as f32);
+                    let paint = sk::PixmapPaint { opacity: num(&op[5]), blend_mode: blend(op[6].as_str().unwrap_or("")), quality: sk::FilterQuality::Bilinear };
+                    map.draw_pixmap(0, 0, src.as_ref(), &paint, t, None);
+                }
+                self.0.insert(from, src);
+            }
+            // sheet, z, [x, y, w, h], opacity: it is laid in the window
+            "show" => {
+                let Some(map) = self.0.get(&id) else { return };
+                let r = nums(&op[4]);
+                let place = Place { id: op[2].as_str().unwrap_or("").into(), z: num(&op[3]) as i32, rect: [r[0], r[1], r[2], r[3]], hit: false, opacity: num(&op[5]) };
+                ready(Ok(Sheet { place, w: map.width(), h: map.height(), px: map.data().to_vec() }));
+            }
+            what => eprintln!("canvas: {what}?"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_face_is_there_and_measures() {
+        for f in FACES {
+            assert!(measure(f.0, f.1, f.2, 20.0, 0.0, "Enter") > 30.0, "{f:?}");
+        }
+        let (a, b) = (measure("Cinzel", true, false, 20.0, 0.0, "Enter"), measure("Cinzel", true, false, 20.0, 2.0, "Enter"));
+        assert_eq!(b - a, 10.0);
+    }
+
+    #[test]
+    fn svg_text_is_drawn_in_the_web_fonts() {
+        let t = r##"<svg xmlns="http://www.w3.org/2000/svg" width="60" height="20"><text x="2" y="15" font-family="Cinzel" font-weight="700" font-size="14" fill="#fff">ABC</text></svg>"##;
+        let m = svg(t, 2.0, 120, 40).unwrap();
+        assert!(m.pixels().iter().filter(|p| p.alpha() > 200).count() > 100);
+    }
+
+    #[test]
+    fn canvas_steps() {
+        let got = std::cell::RefCell::new(vec![]);
+        let ops = r#"[["size",1,4,4],["fill",1,[1,0,0,1,0,0],[0,0,0,1,4,0,1,4,4,1,0,4,3],[1,0,0,1],0.5,"source-over",null],["show",1,"a",3,[0,0,8,8],1]]"#;
+        Canvases::default().play(ops, &|s| got.borrow_mut().push(s.ok().unwrap()));
+        let s = &got.borrow()[0];
+        assert_eq!((s.w, s.h, s.place.z, &s.px[..4]), (4, 4, 3, &[128u8, 0, 0, 128][..]));
+    }
+}

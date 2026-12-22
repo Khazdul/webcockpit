@@ -24,6 +24,11 @@ interface Host {
   /** A texture of this size to draw in, and handing it to the window. */
   glBegin(w: number, h: number): void;
   glPresent(): void;
+  /** The menus (app/src/paint.rs): a sheet's picture from SVG, in logical px; canvas steps; the width of text. */
+  sheet(id: string, z: number, hit: boolean, x: number, y: number, w: number, h: number, scale: number, opacity: number, svg: string): void;
+  unsheet(id: string): void;
+  canvas(steps: string): void;
+  measure(family: string, bold: boolean, italic: boolean, size: number, spacing: number, text: string): number;
   /** The Lua runtime's wasm file. */
   luaWasm(): ArrayBuffer;
   /** Structured clone to bytes and back (V8's own format). */

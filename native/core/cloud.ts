@@ -12,6 +12,7 @@
 // - Settings are the app's own item (settings.ts). An account without one
 //   gives the web's desktop's, once, at the first sync.
 
+import type { OwnerSync } from '../../src/chrome/frames/start-menu-model';
 import type { SyncKind } from '../../shared/cloud/api';
 import { onPlaying, setPlaying } from '../../src/core/playing';
 import { currentSpace } from '../../src/core/space';
@@ -160,6 +161,7 @@ export class Cloud {
       });
       onDoesNotFit(() => this.h.sys('A saved run does not fit in the account: it stays here.'));
     }
+    engine.status.subscribe(() => this.watcher());
     onSyncControl({ stop: () => (this.paused = true), pause: () => (this.paused = true), resume: () => (this.paused = false) });
     onStored((kind) => {
       if (kind === 'runSealed') this.uploads?.kick();
@@ -213,7 +215,7 @@ export class Cloud {
     if ((await this.engine.unsynced()).some((u) => this.writes.has(u.kind))) await this.sync();
   }
 
-  private async sync(): Promise<void> {
+  async sync(): Promise<void> {
     if (!this.engine || this.paused) return;
     try {
       const r = await this.engine.sync();
@@ -298,14 +300,39 @@ export class Cloud {
 
   private async enter(name: string, password: string): Promise<void> {
     this.h.sys('Logging in...');
+    const why = await this.signIn(name, password);
+    if (why !== null) this.h.sys(`Not logged in. ${why}`);
+  }
+
+  /** The account logged in here, or null. */
+  get name(): string | null {
+    return currentSpace().kind === 'account' ? currentNameKey() : null;
+  }
+  get on(): boolean {
+    return !!this.address;
+  }
+  /** What the sync did last, in words, and its state for the start page's row. */
+  get words(): string {
+    return this.last;
+  }
+  get state(): OwnerSync | null {
+    return this.engine?.status.get().state ?? null;
+  }
+  watch(fn: () => void): void {
+    this.watcher = fn;
+  }
+  private watcher = (): void => {};
+
+  /** null when it went through (the app starts again), else why not. */
+  async signIn(name: string, password: string): Promise<string | null> {
+    if (this.refused().n >= REFUSED_MOST) return 'Two logins were refused. Log in once on the web site, or wait 15 minutes.';
     const r = await this.flows.startLogin(name, password).submit();
     if (r.ok) {
       localStorage.removeItem(TRIES);
-      if (!(await enterAccount(r.value.name))) this.h.sys('The login could not be kept.');
-      return;
+      return (await enterAccount(r.value.name)) ? null : 'The login could not be kept.';
     }
     if (r.code === 'invalid_login') localStorage.setItem(TRIES, JSON.stringify({ n: this.refused().n + 1, at: Date.now() }));
-    this.h.sys(`Not logged in. ${WHY[r.code] ?? r.code}`);
+    return WHY[r.code] ?? r.code;
   }
 
   async logout(force: boolean): Promise<void> {
@@ -314,15 +341,23 @@ export class Cloud {
     if (this.inGame) return sys('Leave the game first: the app starts again when you log out.');
     await this.sync();
     if (!force) {
-      const left = (await this.engine?.unsynced())?.length ?? 0;
-      const runs = await this.h.runs.onlyHere();
-      if (left + runs > 0) return sys(`Only in this app, and lost by logging out: ${left} changes, ${runs} recorded runs. #logout yes throws them away.`);
+      const { changes, runs } = await this.losses();
+      if (changes + runs > 0) return sys(`Only in this app, and lost by logging out: ${changes} changes, ${runs} recorded runs. #logout yes throws them away.`);
     }
+    const why = await this.signOut();
+    if (why !== null) sys(`Not logged out. ${why}`);
+  }
+  /** What only this app has, lost by logging out. */
+  async losses(): Promise<{ changes: number; runs: number }> {
+    return { changes: (await this.engine?.unsynced())?.length ?? 0, runs: await this.h.runs.onlyHere() };
+  }
+  /** null when it went through (the app starts again), else why not. */
+  async signOut(): Promise<string | null> {
     this.paused = true;
     const r = await this.flows.logout();
-    if (r.ok) return void (await leaveAccount('Logged out.'));
+    if (r.ok) return void (await leaveAccount('Logged out.')), null;
     this.paused = false;
-    sys(`Not logged out. ${WHY[r.code] ?? r.code}`);
+    return WHY[r.code] ?? r.code;
   }
 
   async status(): Promise<void> {

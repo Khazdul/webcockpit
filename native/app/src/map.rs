@@ -7,7 +7,7 @@ use crate::js_core::CoreIn;
 use glow::HasContext;
 use std::cell::RefCell;
 use std::num::NonZeroU32;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -67,19 +67,13 @@ fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
     HOST.with_borrow_mut(|h| f(h.as_mut().expect("the map's thread")))
 }
 
-/// The web client's public/ folder: beside the program, else the repository's.
-fn assets() -> PathBuf {
-    let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("assets")));
-    beside.filter(|p| p.is_dir()).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public"))
-}
-
 /// Runs the map on this thread until told to stop. `gl` makes the context
 /// current here; `ready` says that there is a new picture.
 pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared, gl: impl FnOnce() -> glow::Context, ready: impl Fn() + 'static) {
     // Nothing is started for a map that is never shown.
     let Ok(MapIn::Say(first)) = rx.recv() else { return };
     let gl = gl();
-    HOST.set(Some(Host { gl, slots: vec![], at: 0, shared, core, assets: assets(), ready: Box::new(ready) }));
+    HOST.set(Some(Host { gl, slots: vec![], at: 0, shared, core, assets: crate::paint::assets(), ready: Box::new(ready) }));
 
     boot();
     let isolate = &mut v8::Isolate::new(v8::CreateParams::default());

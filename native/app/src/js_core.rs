@@ -6,6 +6,7 @@ use crate::js::*;
 use crate::map::MapIn;
 use crate::model::*;
 use crate::net::{Address, Conn, NetEvent};
+use crate::paint::{PaintIn, Place, measure};
 use crate::scene::{Field, Layout, Op, Panel};
 use crate::store::{Op as Write, Store};
 use serde::Deserialize;
@@ -44,6 +45,7 @@ struct Host {
     conn_no: u32,
     inbox: Sender<CoreIn>,
     map: Sender<MapIn>,
+    paint: Sender<PaintIn>,
     emit: Box<dyn Fn(Vec<CoreEvent>)>,
 }
 
@@ -53,7 +55,7 @@ fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
 }
 
 /// Starts the core. `dir` holds its files; `emit` gets one batch per event.
-pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, map: Sender<MapIn>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
+pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, map: Sender<MapIn>, paint: Sender<PaintIn>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
     let (inbox, rx) = channel();
     let me = inbox.clone();
     std::thread::Builder::new()
@@ -61,7 +63,7 @@ pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, map:
         .stack_size(8 << 20)
         .spawn(move || {
             let store = Store::open(dir.join("data.sqlite")).expect("the app's data file");
-            let h = Host { dir, cloud, store, addr, conn: Conn::default(), conn_no: 0, inbox: me, map, emit: Box::new(emit) };
+            let h = Host { dir, cloud, store, addr, conn: Conn::default(), conn_no: 0, inbox: me, map, paint, emit: Box::new(emit) };
             HOST.set(Some(h));
             set_speed(speed);
             run(rx);
@@ -80,6 +82,30 @@ fn emit(scope: &mut Scope, a: Args, _: Ret) {
 /// A message for the map, packed.
 fn post(_: &mut Scope, a: Args, _: Ret) {
     host(|h| _ = h.map.send(MapIn::Say(ab(a.get(0)))));
+}
+/// `sheet(id, z, takes the mouse, x, y, w, h, scale, opacity, svg)`
+fn sheet(scope: &mut Scope, a: Args, _: Ret) {
+    let (id, svg) = (s(scope, &a, 0), s(scope, &a, 9));
+    let hit = a.get(2).boolean_value(scope);
+    let mut n = |i| a.get(i).number_value(scope).unwrap_or(0.0) as f32;
+    let place = Place { id, z: n(1) as i32, hit, rect: [n(3), n(4), n(5), n(6)], opacity: n(8) };
+    let scale = n(7);
+    host(|h| _ = h.paint.send(PaintIn::Sheet { place, scale, svg }));
+}
+fn unsheet(scope: &mut Scope, a: Args, _: Ret) {
+    let id = s(scope, &a, 0);
+    host(|h| _ = h.paint.send(PaintIn::Drop(id)));
+}
+fn canvas(scope: &mut Scope, a: Args, _: Ret) {
+    let ops = s(scope, &a, 0);
+    host(|h| _ = h.paint.send(PaintIn::Canvas(ops)));
+}
+/// `measure(family, bold, italic, size, letter spacing, text)`
+fn text_width(scope: &mut Scope, a: Args, mut r: Ret) {
+    let (family, text) = (s(scope, &a, 0), s(scope, &a, 5));
+    let (bold, italic) = (a.get(1).boolean_value(scope), a.get(2).boolean_value(scope));
+    let mut n = |i| a.get(i).number_value(scope).unwrap_or(0.0) as f32;
+    r.set_double(measure(&family, bold, italic, n(3), n(4), &text).into());
 }
 fn connect(_: &mut Scope, _: Args, _: Ret) {
     host(|h| {
@@ -264,6 +290,8 @@ enum Wire {
     Macros(tag::Macros, Vec<String>),
     State(tag::State, String, String),
     Quit((tag::Quit,)),
+    Modal(tag::Modal, bool),
+    Fullscreen((tag::Fullscreen,)),
     Restart((tag::Restart,)),
     Layout(tag::Layout, Layout),
     Pane(tag::Pane, String, Vec<Op>),
@@ -279,7 +307,7 @@ enum Wire {
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart"
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Modal "modal" Fullscreen "fullscreen"
         Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after");
 }
 
@@ -313,6 +341,8 @@ impl From<Wire> for CoreEvent {
             Wire::EditState(_, key, state, note) => CoreEvent::EditState { key, state, note },
             Wire::Anchor(_, id) => CoreEvent::Anchor(id),
             Wire::After(_, id, t, r) => CoreEvent::After(id, line(t, r)),
+            Wire::Modal(_, on) => CoreEvent::Modal(on),
+            Wire::Fullscreen(_) => CoreEvent::Fullscreen,
             Wire::Quit(_) => CoreEvent::Quit,
             Wire::Restart(_) => CoreEvent::Restart,
             Wire::Layout(_, l) => CoreEvent::Panel(Panel::Layout(l)),
@@ -342,7 +372,7 @@ fn run(rx: Receiver<CoreIn>) {
     })* } }
     give!("emit" emit
         "connect" connect "send" send "close" close "read" read "write" write "list" list
-        "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbWrite" db_write "fatal" fatal
+        "sheet" sheet "unsheet" unsheet "canvas" canvas "measure" text_width "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbWrite" db_write "fatal" fatal
         "cloud" cloud_address "cloudWrites" cloud_writes "secret" secret "setSecret" set_secret "http" http "pbkdf2" pbkdf2);
     {
         use cloud::*;
@@ -361,6 +391,8 @@ fn run(rx: Receiver<CoreIn>) {
     let mouse = function(scope, "coreMouse");
     let wheel = function(scope, "coreWheel");
     let field = function(scope, "coreField");
+    let menu_mouse = function(scope, "coreMenuMouse");
+    let menu_key = function(scope, "coreMenuKey");
     let own = function(scope, "coreOwn");
     let map = function(scope, "coreMap");
     let answer = function(scope, "coreDone");
@@ -415,7 +447,9 @@ fn run(rx: Receiver<CoreIn>) {
                 match e {
                     UiEvent::Submit { text, secret } => call(scope, &submit, &[Arg::Str(text), Arg::Bool(secret)]),
                     UiEvent::Key(name) => call(scope, &key, &[Arg::Str(name)]),
-                    UiEvent::Size { cols, rows, cell } => call(scope, &size, &[Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
+                    UiEvent::Size { cols, rows, cell, px } => call(scope, &size, &[Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into()), Arg::Num(px[0].into()), Arg::Num(px[1].into())]),
+                    UiEvent::MenuMouse { what, x, y, n } => call(scope, &menu_mouse, &[Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(n.into())]),
+                    UiEvent::MenuKey { name, text } => call(scope, &menu_key, &[Arg::Str(name), Arg::Str(text)]),
                     UiEvent::Mouse { win, what, x, y } => call(scope, &mouse, &[Arg::Str(win), Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into())]),
                     UiEvent::Wheel { win, x, y, dx, dy } => call(scope, &wheel, &[Arg::Str(win), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(dx.into()), Arg::Num(dy.into())]),
                     UiEvent::Field { pane, id, what, text, seq } => call(scope, &field, &[Arg::Str(pane), Arg::Num(id.into()), Arg::Str(what.into()), Arg::Str(text), Arg::Num(seq.into())]),

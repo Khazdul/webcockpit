@@ -55,6 +55,16 @@
     return next === Infinity ? -1 : Math.max(0, next - host.now());
   };
 
+  // (Reading only: the start page's sky takes its settings from an address.)
+  g.URLSearchParams ??= class {
+    constructor(s = '') {
+      const plain = (t) => decodeURIComponent(t.replace(/\+/g, ' '));
+      this.map = new Map(String(s).trim().replace(/^\?/, '').split('&').filter(Boolean).map((p) => p.split('=')).map(([k, ...v]) => [plain(k), plain(v.join('='))]));
+    }
+    get = (k) => this.map.get(k) ?? null;
+    has = (k) => this.map.has(k);
+  };
+
   g.structuredClone = (v) => host.unpack(host.pack(v));
   g.setImmediate = (fn) => add(fn, 0, false, []);
   g.crypto = {

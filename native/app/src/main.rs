@@ -9,6 +9,7 @@ mod map;
 mod model;
 mod net;
 mod output;
+mod paint;
 mod play;
 mod raw_core;
 mod scene;
@@ -82,7 +83,7 @@ impl Win {
     }
     fn show(&mut self) {
         let s = self.window.inner_size();
-        self.gfx.flush(s.width, s.height, rgb(0, 0));
+        self.gfx.flush(s.width, s.height, rgb(0, 0), self.window.scale_factor() as f32);
     }
 }
 
@@ -90,6 +91,8 @@ enum AppEvent {
     Core(Vec<CoreEvent>),
     /// There is a new picture of the map.
     Map,
+    /// A picture for the menus, or the name of one that is gone.
+    Sheet(Result<paint::Sheet, String>),
     /// A character can be drawn that could not.
     Font,
     /// `--play`
@@ -103,6 +106,11 @@ struct App {
     own: HashMap<WindowId, (String, Win)>,
     /// MUME's texts to edit or read; `true`: the mouse is held in it.
     editors: HashMap<WindowId, (Editor, Win, bool)>,
+    /// The menus have the keys and the mouse.
+    modal: bool,
+    /// The button is held on a sheet; the mouse was last over one.
+    menu_drag: bool,
+    in_menu: bool,
     /// Asked for but not opened yet: key, title, text, only to read.
     editors_new: Vec<(String, String, String, bool)>,
     /// A character may be in the game.
@@ -198,6 +206,16 @@ impl App {
                 }
                 CoreEvent::Anchor(id) => self.text.out.anchor(id),
                 CoreEvent::After(id, line) => self.text.after(id, line),
+                CoreEvent::Modal(on) => {
+                    self.modal = on;
+                    self.panes.focus = None;
+                }
+                CoreEvent::Fullscreen => {
+                    if let Some(w) = &self.win {
+                        let full = w.window.fullscreen().is_some();
+                        w.window.set_fullscreen((!full).then_some(winit::window::Fullscreen::Borderless(None)));
+                    }
+                }
                 CoreEvent::Quit => self.quit = true,
                 CoreEvent::Restart => (self.quit, self.restart) = (true, true),
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
@@ -481,6 +499,19 @@ impl App {
         !(in_x(gx, gw) && y >= gy + if gy > 0.0 { half } else { 0.0 } && y < gy + gh || in_x(ix, iw) && y >= iy && y < iy + ih)
     }
 
+    /// The mouse is the menus': on a sheet, or anywhere while they have it.
+    fn on_menu(&self) -> bool {
+        let Some(win) = self.win.as_ref().filter(|_| self.over.is_empty()) else { return false };
+        let k = win.window.scale_factor() as f32;
+        let (x, y) = (self.mouse.0 / k, self.mouse.1 / k);
+        self.modal || self.menu_drag || win.gfx.sheets.iter().any(|(p, _)| p.hit && x >= p.rect[0] && x < p.rect[0] + p.rect[2] && y >= p.rect[1] && y < p.rect[1] + p.rect[3])
+    }
+
+    fn tell_menu(&self, what: &'static str, n: f32) {
+        let k = self.win.as_ref().map_or(1.0, |w| w.window.scale_factor() as f32);
+        (self.to_core)(UiEvent::MenuMouse { what, x: self.mouse.0 / k, y: self.mouse.1 / k, n });
+    }
+
     fn tell_mouse(&self, what: &'static str) {
         let (x, y) = self.cell();
         (self.to_core)(UiEvent::Mouse { win: self.over.clone(), what, x, y });
@@ -537,6 +568,9 @@ impl App {
         self.wheel -= rows_up;
         let rows = self.wheel.trunc();
         self.wheel -= rows;
+        if rows != 0.0 && self.on_menu() {
+            return self.tell_menu("wheel", rows);
+        }
         if rows != 0.0 && self.on_pane() {
             let (x, y) = self.cell();
             return (self.to_core)(UiEvent::Wheel { win: self.over.clone(), x, y, dx: 0.0, dy: rows });
@@ -558,6 +592,20 @@ impl App {
         }
         let busy = self.in_input || self.in_field || self.text.dragging();
         if !busy {
+            let on = self.on_menu();
+            if on {
+                self.tell_menu("move", 0.0);
+            } else if self.in_menu {
+                self.tell_menu("leave", 0.0);
+                self.rule_cursor = true; // the game's own pointer again
+            }
+            self.in_menu = on;
+            if on {
+                if std::mem::take(&mut self.in_pane) {
+                    self.tell_mouse("leave");
+                }
+                return;
+            }
             let on = self.on_pane();
             if on {
                 self.tell_mouse("move");
@@ -587,6 +635,10 @@ impl App {
             let (at, (px, py), n) = self.click;
             let again = at.elapsed() < Duration::from_millis(400) && (x - px).abs() + (y - py).abs() < 8.0;
             self.click = (Instant::now(), (x, y), if again { n % 3 + 1 } else { 1 });
+            if self.on_menu() {
+                self.menu_drag = true;
+                return self.tell_menu("down", self.click.2 as f32);
+            }
             let (cx, cy) = self.cell();
             let was = self.panes.focus.as_ref().map(|f| (f.pane.clone(), f.id, f.input.text()));
             self.in_field = self.panes.press(&self.over, cx, cy);
@@ -625,6 +677,9 @@ impl App {
                 self.input.point(self.input_char(), false);
             }
         } else {
+            if std::mem::take(&mut self.menu_drag) {
+                return self.tell_menu("up", 0.0);
+            }
             if std::mem::take(&mut self.pane_drag) {
                 return self.tell_mouse("up");
             }
@@ -699,6 +754,15 @@ impl App {
         if self.playing && let Some((id, does)) = self.editors.iter_mut().next().map(|(id, e)| (*id, e.0.press(self.mods, key, text))) {
             return self.editor_does(id, does);
         }
+        if self.modal {
+            let text = if self.mods.control_key() || self.mods.alt_key() { "" } else { text.unwrap_or("") };
+            let paste = name.as_deref() == Some("Ctrl+v") || name.as_deref() == Some("Ctrl+V");
+            let event = match self.clipboard.as_ref().filter(|_| paste).and_then(|c| c.load().ok()) {
+                Some(t) => UiEvent::MenuKey { name: "Paste".into(), text: t.lines().next().unwrap_or("").into() },
+                None => UiEvent::MenuKey { name: menu_key(name, key), text: text.into() },
+            };
+            return (self.to_core)(event);
+        }
         if let Some(name) = &name
             && self.macros.contains(name)
         {
@@ -728,6 +792,14 @@ impl App {
         }
         self.draw_soon(el);
     }
+}
+
+/// A key's name for the menus.
+fn menu_key(name: Option<String>, key: &Key) -> String {
+    name.unwrap_or_else(|| match key {
+        Key::Named(k) => format!("{k:?}"),
+        _ => String::new(),
+    })
 }
 
 /// A key that edits a line; false when it does not.
@@ -869,6 +941,14 @@ impl ApplicationHandler<AppEvent> for App {
                 self.editor_windows(el);
             }
             AppEvent::Map | AppEvent::Font => {}
+            AppEvent::Sheet(s) => {
+                if let Some(win) = &mut self.win {
+                    if !win.surface.is_current(&win.ctx) {
+                        win.ctx.make_current(&win.surface).expect("make current");
+                    }
+                    win.gfx.sheet(s);
+                }
+            }
             AppEvent::Play(step) => return self.play(el, step),
         }
         if self.quit {
@@ -911,7 +991,7 @@ impl ApplicationHandler<AppEvent> for App {
                 if let Some(win) = &self.win {
                     win.resize(s);
                     let g = win.grid(false);
-                    (self.to_core)(UiEvent::Size { cols: (g.w / g.cw) as u16, rows: ((g.h - g.y0) / g.ch) as u16, cell: [g.cw, g.ch, win.window.scale_factor() as f32] });
+                    (self.to_core)(UiEvent::Size { cols: (g.w / g.cw) as u16, rows: ((g.h - g.y0) / g.ch) as u16, cell: [g.cw, g.ch, win.window.scale_factor() as f32], px: [g.w, g.h] });
                     self.place();
                     self.draw();
                 }
@@ -993,6 +1073,7 @@ fn main() {
     let (to_map, map_rx) = channel();
     let mut map_start: Option<Box<dyn FnOnce(&Config, &Win) -> std::thread::JoinHandle<()>>> = None;
     let map_proxy = proxy.clone();
+    let proxy_paint = proxy.clone();
     let emit = move |evs| {
         let _ = proxy.send_event(AppEvent::Core(evs));
     };
@@ -1002,7 +1083,8 @@ fn main() {
         raw_core::start(a, rx, emit);
         Box::new(move |e| _ = tx.send(e))
     } else {
-        let tx = js_core::start(addr, dir, cloud, speed, to_map.clone(), emit);
+        let paint = paint::start(move |s| _ = proxy_paint.send_event(AppEvent::Sheet(s)));
+        let tx = js_core::start(addr, dir, cloud, speed, to_map.clone(), paint, emit);
         let (core, shared) = (tx.clone(), pictures.clone());
         map_start = Some(Box::new(move |config, win| {
             let (ctx, display) = (map_context(config, win), config.display());
@@ -1023,6 +1105,9 @@ fn main() {
         own: HashMap::new(),
         editors: HashMap::new(),
         editors_new: vec![],
+        modal: false,
+        menu_drag: false,
+        in_menu: false,
         connected: false,
         asking: false,
         over: String::new(),

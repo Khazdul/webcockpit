@@ -68,6 +68,10 @@ pub enum CoreEvent {
     Edit { key: String, title: String, text: String, read_only: bool },
     /// `open`, `sending`, `disconnected` or `closed`, and why.
     EditState { key: String, state: String, note: String },
+    /// The menus have the keys and the mouse (paint.rs' sheets).
+    Modal(bool),
+    /// Fullscreen, or not any more.
+    Fullscreen,
     /// Another account's things: the app starts again.
     Restart,
     /// `#exit`.
@@ -81,11 +85,15 @@ pub enum UiEvent {
     /// A bound key.
     Key(String),
     /// The window's size in cells, the input line's row among them;
-    /// a cell's width and height in pixels, and the screen's scale.
-    Size { cols: u16, rows: u16, cell: [f32; 3] },
+    /// a cell's width and height in pixels, and the screen's scale; `px`: the window in pixels.
+    Size { cols: u16, rows: u16, cell: [f32; 3], px: [f32; 2] },
     /// The mouse in cells; `win` is '' or the pane whose own window it is in.
     Mouse { win: String, what: &'static str, x: f32, y: f32 },
     Wheel { win: String, x: f32, y: f32, dx: f32, dy: f32 },
+    /// The mouse over a sheet, in logical px; `n`: clicks in a row, or rows of the wheel.
+    MenuMouse { what: &'static str, x: f32, y: f32, n: f32 },
+    /// A key for the menus: its name and what it types.
+    MenuKey { name: String, text: String },
     /// What was done in a text field (`FieldEvent`), numbered.
     Field { pane: String, id: u32, what: &'static str, text: String, seq: u32 },
     /// A pane's own window: its size, or 0 when the player closed it.
