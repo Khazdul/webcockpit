@@ -159,6 +159,8 @@ export class Cloud {
     const me = await createAccountStore().read().catch(() => undefined);
     if (me === undefined) return this.h.sys('The keyring could not be read: no sync.');
     if (!me || me.name.toLowerCase() !== nameKey) return sessionLost(null);
+    this.spelt = me.name;
+    this.watcher();
     const own = { dataKey: me.dataKey, idKey: me.idKey };
     const open = spaceDb(nameKey);
     const codec = (this.codec = new ItemCodec(own));
@@ -340,9 +342,11 @@ export class Cloud {
     if (why !== null) this.h.sys(`Not logged in. ${why}`);
   }
 
+  /** The name as the service spells it, once the keyring is read. */
+  private spelt: string | null = null;
   /** The account logged in here, or null. */
   get name(): string | null {
-    return currentSpace().kind === 'account' ? currentNameKey() : null;
+    return currentSpace().kind === 'account' ? (this.spelt ?? currentNameKey()) : null;
   }
   get on(): boolean {
     return !!this.address;
@@ -405,6 +409,6 @@ export class Cloud {
     if (!this.address) return this.h.sys('This start of the app has no account service.');
     if (currentSpace().kind !== 'account') return this.h.sys('Not logged in. #login <account name>.');
     await this.sync();
-    this.h.sys(`${currentNameKey()} at ${this.address}: ${this.last}.`);
+    this.h.sys(`${this.name} at ${this.address}: ${this.last}.`);
   }
 }

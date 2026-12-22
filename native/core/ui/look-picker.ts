@@ -13,6 +13,7 @@ import type { GameState } from '../../../src/gmcp/state';
 import { CROP_OUT, type CropState, ZOOM_MAX, cropPan, cropRect, cropStart, cropZoom, imageLabel } from '../../../src/looks/crop';
 import { type LibFilter, RACE_CHIPS, filterLibrary, libraryCounts } from '../../../src/looks/filter';
 import { FULL_WORDS, TOO_BIG_WORDS, UNDECODABLE_WORDS, blockedWords, refusedWords, removeWords } from '../../../src/looks/mine';
+import type { PickerSubject } from '../../../src/looks/picker';
 import { gameMember, gameSubject } from '../../../src/looks/picker-subject';
 import { type Look, autoMember, autoSelf, resolveMember, resolveSelf } from '../../../src/looks/resolve';
 import { SELF_COLOR, ringCss } from '../../../src/looks/ring';
@@ -129,7 +130,7 @@ export class LookPicker implements Page {
   private readonly pictures = new Map<string, string>();
   private readonly counts: ReturnType<typeof libraryCounts>;
 
-  constructor(private readonly ui: Ui, private readonly h: LookPickerHost, private readonly who: { name: string; self: boolean }) {
+  constructor(private readonly ui: Ui, private readonly h: LookPickerHost, private readonly who: { name: string; self: boolean; subject?: PickerSubject }) {
     const { store, library } = h.looks;
     this.base = this.sel = store.stored(who.name) ?? AUTO;
     this.tab = this.sel.src === 'lib' ? 'lib' : this.sel.src === 'own' ? 'mine' : 'auto';
@@ -193,7 +194,7 @@ export class LookPicker implements Page {
     const ownImages = store.ownIds();
     const label = (id: string): string => library.byId.get(id)?.label ?? id;
     if (who.self) {
-      const v = gameSubject(h.game)();
+      const v = who.subject ?? gameSubject(h.game)();
       const i = { race: v.race ?? null, subrace: v.subrace ?? null, sex: v.sex ?? ('male' as const), library, ownImages };
       const auto = autoSelf(i);
       const text = auto.kind === 'drawn' && auto.portrait === 'neutral' ? 'Your race is not known yet. It follows your race and sex once the game has said them.' : `Follows your race and sex (${raceLine(i.race, i.subrace) ?? 'unknown'}, ${i.sex})`;

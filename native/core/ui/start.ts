@@ -157,7 +157,9 @@ export interface MenuHost {
   /** The account's row; none without an account service. */
   owner(): OwnerView | null;
   profile(): string;
-  open(what: 'enter' | 'owner' | 'profile' | 'scripts' | 'about' | 'quit'): void;
+  /** How many characters the account has; null: no account is logged in. */
+  characters(): number | null;
+  open(what: 'enter' | 'owner' | 'characters' | 'profile' | 'scripts' | 'about' | 'quit'): void;
 }
 type Row = { key: Parameters<MenuHost['open']>[0]; label: string; letter: string; icon?: IconName; note?: string };
 
@@ -200,9 +202,11 @@ export class StartMenu implements Page {
   }
 
   private rows(): Row[] {
+    const count = this.h.characters();
     return [
       { key: 'enter', label: 'Enter MUME', letter: 'e', icon: 'door' },
       ...(this.h.owner() ? [{ key: 'owner', label: '', letter: 'u' } as const] : []),
+      ...(count === null ? [] : [{ key: 'characters', label: 'Characters', letter: 'r', icon: 'cameo', ...(count ? { note: `(${count})` } : {}) } as const]),
       { key: 'profile', label: 'Profile', letter: 'p', icon: 'person', note: `(${this.h.profile()})` },
       { key: 'scripts', label: 'Scripts', letter: 's', icon: 'scroll' },
       { key: 'about', label: 'About', letter: 'a' },
