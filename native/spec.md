@@ -101,7 +101,7 @@
 
 ## 5. Files
 
-In `~/.config/mumecockpit` (`--dir` for another):
+In `~/.config/mumecockpit` (`--dir` for another; a check, `--tcp` or `--play` for one, does not start without another):
 
 | | |
 |---|---|

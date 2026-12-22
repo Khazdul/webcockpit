@@ -40,7 +40,6 @@ use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle};
 use std::{
     num::NonZeroU32,
     collections::{HashMap, HashSet},
-    path::PathBuf,
     sync::mpsc::channel,
     time::{Duration, Instant},
 };
@@ -1572,13 +1571,16 @@ fn main() {
         Some(a) => net::Address::Tcp(a),
         None => net::Address::Web(opt("--url").unwrap_or("wss://mume.org/ws-play/".into())),
     };
-    let dir = opt("--dir").map(PathBuf::from).unwrap_or_else(|| {
-        let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
-        config.unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".config")).join("mumecockpit")
-    });
+    let check = folder::is_check(&args);
+    let dir = match folder::of(&args, folder::usual()) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(2);
+        }
+    };
     let cloud = opt("--cloud").map(|a| {
         let address = a.trim_end_matches('/').to_string();
-        let check = ["--play", "--shot", "--trace", "--speed", "--marks", "--tcp"].iter().any(|c| args.iter().any(|a| a == c));
         let writes = cloud::may_write(&address, opt("--cloud-write").as_deref(), check);
         let beats = cloud::may_beat(&address, check);
         js_core::Cloud { address, writes, beats }

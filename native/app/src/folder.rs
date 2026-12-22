@@ -5,13 +5,40 @@ use crate::gfx::Cell;
 use std::fs::{DirBuilder, File, OpenOptions, Permissions, TryLockError};
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
 use winit::window::{Window, WindowId};
+
+/// Where the player's own things are.
+pub fn usual() -> PathBuf {
+    let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
+    config.unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".config")).join("mumecockpit")
+}
+/// A start that tries the app out, and nobody plays.
+pub fn is_check(args: &[String]) -> bool {
+    ["--play", "--shot", "--trace", "--speed", "--marks", "--tcp"].iter().any(|c| args.iter().any(|a| a == c))
+}
+/// The folder of this start. A check never has the player's: what it is told
+/// by a stand-in for the game would be kept there as if it had been played.
+/// (`--raw` has no folder at all.)
+pub fn of(args: &[String], usual: PathBuf) -> Result<PathBuf, String> {
+    let given = args.iter().position(|a| a == "--dir").map(|i| args.get(i + 1).filter(|d| !d.is_empty() && !d.starts_with("--")));
+    let given = match given {
+        Some(None) => return Err("--dir names a folder".into()),
+        Some(Some(d)) => Some(PathBuf::from(d)),
+        None => None,
+    };
+    let real = |p: &Path| p.canonicalize().or_else(|_| std::path::absolute(p)).unwrap_or_else(|_| p.into());
+    let own = given.as_deref().is_none_or(|d| real(d) == real(&usual));
+    if own && is_check(args) && !args.iter().any(|a| a == "--raw") {
+        return Err(format!("a check (--play, --shot, --trace, --speed, --marks, --tcp) needs a folder of its own: --dir, and not {}", usual.display()));
+    }
+    Ok(given.unwrap_or(usual))
+}
 
 /// New folders are for the owner's eyes only; those that are there stay as they are.
 pub fn make(dir: &Path) -> io::Result<()> {
@@ -146,7 +173,6 @@ impl<T: 'static> ApplicationHandler<T> for Taken<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     fn mode(p: &Path) -> u32 {
         std::fs::metadata(p).unwrap().permissions().mode() & 0o777
