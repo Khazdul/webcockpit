@@ -8,9 +8,8 @@ harden**; new functions wait until the owner has played for a while and says
 keep, drop or go on.
 
 1. What the owner says disturbs them.
-2. The official latency with a moving map and fed panes is ready to run, not
-   run: `WALK=1 WC_NATIVE_CMD=<build> ../notes/research/latency/series-native-p1.sh`
-   (about 10 min; takes over the screen and types: ask the owner first).
+2. Proposed to the owner: game text drawn before the panes are worked out
+   (now one picture for both, spec §2), then the walk series again.
 
 Open with the owner, no hurry: approval of `intent.md` (they want to play
 first), and whether others ever get the app (decides on a package).
@@ -41,6 +40,20 @@ commit, mean of the runs' medians / p90s):
 The gates were 2.5 / 3.5 and at most 0.5 more for the shared core (0.36 to
 0.40). Not in it: a map that moves and panes fed by GMCP (the server sent
 none to the client).
+
+Official, as in play (`WALK=1`, same day and conditions; a step in Bree with
+GMCP each reply, group vitals twice a second; the app: first picture with text):
+
+| | text | reply |
+|---|---|---|
+| powwow in kitty | 2.14 / 6.31 | 1.81 / 6.92 |
+| the app, panes fed, map moving | 2.91 / 7.26 | 2.31 / 7.06 |
+| powwow, without the two slow steps | 2.06 / 2.32 | 1.69 / 2.05 |
+| the app, without them | 2.65 / 3.62 | 2.24 / 2.60 |
+
+Two of the walk's twelve steps take 6-7 ms with both clients: MMapper's own
+work, not the app's. The app is 0.5-0.8 ms behind powwow (which gets no
+GMCP), and over the 2.5 / 3.5 limit for text on its own.
 
 ## Log
 
@@ -132,5 +145,5 @@ none to the client).
   0.65); only pictures with game text hold text back now.
 - The bench reads `--marks`, so a map's picture never passes for the reply's.
   Tried through MMapper in a nested compositor: the panes are fed, the map
-  moves. Outliers of 7-10 ms there (n 12): the official series must say
-  whether they are the app's or the nested compositor's.
+  moves.
+- The official walk series run (table above).

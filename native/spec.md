@@ -112,8 +112,9 @@ release and after a change in how text reaches the screen.
 
 ## 8. Known gaps
 
-- Latency with a moving map and panes fed by GMCP is measured only
-  unofficially. Compositor to screen is not measured.
+- With a moving map and panes fed by GMCP the limit is not met for text on
+  its own (2.9 ms in median, `progress.md`). Compositor to screen is not
+  measured.
 - Long sessions are watched only sped up, against a stand-in.
 - The button ↙ has not been checked with a mouse.
 - The core's tests are the web client's; the app's own panes have none but
