@@ -8,6 +8,7 @@ import type { Cloud } from '../cloud';
 import type { Cockpit } from '../cockpit';
 import type { Transition } from '../../../src/gmcp/clock';
 import type { MapFiles } from '../map-files';
+import type { Session } from '../../../src/runs/stitch';
 import type { Runs } from '../runs';
 import type { Rect } from './svg';
 import { Characters, CharactersPage, type CharactersHost } from './characters-page';
@@ -21,6 +22,7 @@ import { ProfileEditor, type ProfileEditorHost } from './profile-editor';
 import { ProfilesPage } from './profiles-page';
 import { ScriptEditor } from './script-editor';
 import { ScriptsPage } from './scripts-page';
+import { StatsPage } from './stats-page';
 import { type ToolWire, Tools } from './tools';
 import type { Profiles } from '../profiles';
 import { Scenery, StartMenu } from './start';
@@ -213,6 +215,11 @@ export class Menus {
   dockLook(by: Rect): void {
     this.ui.clear();
     this.ui.push(new DockPopup(this.ui, this.bar, this.h.store, by));
+  }
+
+  /** A session's Statistics, over the page that asks (History). */
+  openStats(session: Session): void {
+    this.ui.push(new StatsPage(this.ui, { session, library: () => this.h.runs.library() }));
   }
 
   /** "Look for <Name>": the Character pane's portrait, a member's token in the Group pane. */

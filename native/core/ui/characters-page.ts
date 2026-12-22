@@ -234,7 +234,8 @@ function leads(s: Svg, y0: number, w: number, list: readonly Lead[], tip: (r: Re
 type Part = (s: Svg, hots: Hot[]) => void;
 
 /** The large box over the sky, with what scrolls in it. */
-abstract class LargePage implements Page {
+export abstract class LargePage<C = Characters> implements Page {
+  protected readonly title: string = 'Characters';
   protected scroll = 0;
   protected most = 0;
   private readonly boxes = new PageParts();
@@ -242,7 +243,7 @@ abstract class LargePage implements Page {
   private tip: { id: string; text: string } | null = null;
   private wait: ReturnType<typeof setTimeout> | undefined;
   private grip = 0;
-  constructor(protected readonly ui: Ui, protected readonly c: Characters) {}
+  constructor(protected readonly ui: Ui, protected readonly c: C) {}
 
   /** Draws in `body`, px from its top as if nothing were scrolled; gives the height. */
   protected abstract content(d: Drawn, body: Rect, v: View): number;
@@ -256,7 +257,7 @@ abstract class LargePage implements Page {
     const m = v.w <= 700 ? 6 : Math.max(12, Math.min(28, 0.019 * v.w));
     const w = Math.min(1180, v.w - 2 * m);
     const b = { x: Math.round((v.w - w) / 2), y: Math.round(m), w: Math.round(w), h: Math.round(v.h - 2 * m) };
-    this.boxes.box(d, 'ch-box', 6, b, 'Characters', v, true);
+    this.boxes.box(d, 'ch-box', 6, b, this.title, v, true);
     this.boxes.put(d, this.ui, 'ch-back', 7, { x: b.x + 10, y: b.y + 10, w: 110, h: 44 }, 0, (s, hots) => backButton(s, hots, b, this.ui.hot, () => this.back()));
     const low = this.foot(d, b);
     // (24 px to the right are the scroll bar's.)
