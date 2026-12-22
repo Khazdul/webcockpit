@@ -6,7 +6,7 @@
 import type { SessionEndReason } from '../../shared/cloud/api';
 import type { LockManagerLike, Recorder } from '../../src/capture/recorder';
 import { nowUs } from '../../src/core/types';
-import type { RunCloudRow } from '../../src/cloud/runs/types';
+import type { RunBodyPort, RunCloudRow, RunRemote } from '../../src/cloud/runs/types';
 import { fetchRunRemote } from '../../src/cloud/space/run-remote';
 import { PageRuns } from '../../src/cloud/space/runtime';
 import type { ItemCodec } from '../../src/cloud/sync/codec';
@@ -167,8 +167,11 @@ export function runUploads(o: {
   sync: () => void;
   lost: (reason: SessionEndReason | null) => void;
   blocked: () => boolean;
+  /** Tests: the service, and the packing without a worker. */
+  remote?: RunRemote;
+  body?: RunBodyPort;
 }): PageRuns {
-  const remote = fetchRunRemote();
+  const remote = o.remote ?? fetchRunRemote();
   /** Uploaded by this program: the only bodies it takes away of itself. */
   const mine = new Set<string>();
   const no = (): never => {
@@ -190,8 +193,10 @@ export function runUploads(o: {
         if (!mine.has(id)) {
           const asked = (await readMeta(o.open, [RUN_BODY_DELETES]))[RUN_BODY_DELETES] as Record<string, string> | undefined;
           if (!Object.values(asked ?? {}).includes(id)) return no();
-          await o.ready();
         }
+        // Not while the account still lists the run: its tombstone goes first.
+        if ((await o.records.list()).some((r) => r.kind === 'run' && r.serverId === id && r.rev > 0 && r.hash !== null)) return no();
+        await o.ready();
         return remote.remove(id);
       },
       list: async () => no(),

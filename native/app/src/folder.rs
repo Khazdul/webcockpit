@@ -184,6 +184,11 @@ mod tests {
         assert_eq!((mode(&d), mode(&d.join("old")), mode(&d.join("old/profiles")), mode(&d.join("old/items.json"))), (0o700, 0o700, 0o700, 0o600));
         replace(&d.join("new/profiles/a.tin"), "a", true).unwrap();
         assert_eq!((mode(&d.join("new")), mode(&d.join("new/profiles")), mode(&d.join("new/profiles/a.tin"))), (0o700, 0o700, 0o600));
+        // Into the player's own folder: the file is private, the folder as it was.
+        std::fs::create_dir(d.join("theirs")).unwrap();
+        std::fs::set_permissions(d.join("theirs"), Permissions::from_mode(0o755)).unwrap();
+        write(&d.join("theirs/runs.gz"), b"r", true).unwrap();
+        assert_eq!((mode(&d.join("theirs")), mode(&d.join("theirs/runs.gz"))), (0o755, 0o600));
         std::fs::remove_dir_all(d).unwrap();
     }
 }
