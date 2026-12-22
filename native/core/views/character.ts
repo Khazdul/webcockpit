@@ -92,6 +92,15 @@ export class CharacterView implements Pane {
     });
   }
 
+  get listOpen(): boolean {
+    return this.menu;
+  }
+  closeList(): void {
+    this.menu = false;
+    this.menuTop = 0;
+    this.env.changed(this);
+  }
+
   render(s: Scene, cols: number, rows: number, t: PaneTheme): void {
     const { game, settings } = this.env;
     const st = settings.get();
@@ -101,10 +110,8 @@ export class CharacterView implements Pane {
       const { herbs } = game.timers.view(now);
       this.menuMost = Math.max(0, herbs.length - (rows - 1));
       return herbList(s, cols, rows, t, herbs, Math.min(this.menuTop, this.menuMost), (key) => {
-        this.menuTop = 0;
         if (key) game.timers.addHerb(key);
-        this.menu = false;
-        this.env.changed(this);
+        this.closeList();
       });
     }
     this.pending.expire(now);
