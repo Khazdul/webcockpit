@@ -72,6 +72,7 @@ export class Scene {
     readonly place: 'dock' | 'float' | 'own' = 'own',
     /** The named link under the pointer. */
     readonly over: string | null = null,
+    readonly framed = false,
   ) {}
   /** A link in logical px, which the pane itself draws lit. */
   spot(x: number, y: number, w: number, h: number, name: string | null, tip: string, go?: (() => void) | null): void {

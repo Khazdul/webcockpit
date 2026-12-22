@@ -37,6 +37,9 @@ pub struct PaneBox {
     /// None: what lies behind shows.
     pub bg: Option<u32>,
     pub ops: Vec<Op>,
+    /// Over its content, with the sheets `top/<id>/`.
+    #[serde(default)]
+    pub top: Vec<Op>,
 }
 
 #[derive(Deserialize, Debug, Clone, PartialEq, Default)]
@@ -218,8 +221,10 @@ impl Panes {
             let id = b.id.clone();
             self.draw_fields(g, &id, c, grid);
             g.clip = None;
-            if win == self.layout.boxes[i].id {
-                draw_ops(g, &self.layout.boxes[i].ops, 0.0, 0.0, grid);
+            let b = &self.layout.boxes[i];
+            draw_ops(g, if b.win { &b.ops } else { &b.top }, 0.0, 0.0, grid);
+            if !b.win {
+                g.lay(|p| p.id.strip_prefix("top/").and_then(|r| r.strip_prefix(b.id.as_str())).is_some_and(|r| r.starts_with('/')));
             }
         }
         if win.is_empty() {
@@ -332,7 +337,7 @@ mod tests {
 
     fn pane() -> Panes {
         let mut p = Panes::default();
-        let b = |id: &str, rect: Rect| PaneBox { id: id.into(), title: String::new(), win: false, rect, content: [rect[0] + 1.0, rect[1] + 1.0, rect[2] - 2.0, rect[3] - 2.0], bg: None, ops: vec![] };
+        let b = |id: &str, rect: Rect| PaneBox { id: id.into(), title: String::new(), win: false, rect, content: [rect[0] + 1.0, rect[1] + 1.0, rect[2] - 2.0, rect[3] - 2.0], bg: None, ops: vec![], top: vec![] };
         p.take(Panel::Layout(Layout { boxes: vec![b("a", [0.0, 0.0, 20.0, 5.0]), b("b", [5.0, 0.0, 20.0, 5.0])], ..Layout::default() }));
         p.take(Panel::Fields("b".into(), 0, vec![Field(7, 2.0, 1.0, 5.0, "orc".into(), "".into(), 9, 0, 0, vec![])]));
         p

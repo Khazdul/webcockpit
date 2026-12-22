@@ -24,6 +24,12 @@ export class ScriptView implements Pane {
   ) {}
 
   title = (): string => this.c.title || this.id;
+  get cross(): boolean {
+    return this.c.cross;
+  }
+  get outline(): boolean {
+    return this.c.outline;
+  }
   onSize = (cols: number, rows: number): void => this.events.onResize(cols, rows);
   onField = (id: number, e: FieldEvent): void => this.events.onField?.(id, e);
   // In a microtask, as on the web: never inside the settings' update.

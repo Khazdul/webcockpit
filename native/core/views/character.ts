@@ -12,6 +12,8 @@ import { timerGroupColor } from '../../../src/panes/timers-model';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import { type PortraitId, type Sex, loadDraw, sizeFor } from '../../../src/panes/portraits';
 import { portraitOf } from '../../../src/panes/portrait';
+import { paneLook } from '../../../src/settings/types';
+import { paneEffectiveBg } from '../../../src/theme/color';
 import type { Pane } from '../cockpit';
 import type { Scene } from '../scene';
 import { Parts } from '../sheets';
@@ -123,7 +125,8 @@ export class CharacterView implements Pane {
     const fighting = game.group.fight().opponent !== null;
     const own = this.stones(game, now);
     const name = v.name ?? '—';
-    const c = paneInk(st, t);
+    const look = paneLook(st, this.id, s.place === 'dock');
+    const c = paneInk(st, t, look);
     const { w: cw, h: ch, dpr } = s.cell;
     const px = cw / ADVANCE;
     const l = this.layout({
@@ -134,17 +137,17 @@ export class CharacterView implements Pane {
       lock: st.character.height,
       nameEm: Math.ceil((width(display(100, 0.04), name) / 100 + 0.15) * 100) / 100,
       digits: vitalDigits(v.vitals),
-      cross: crossDepth({ phone: false, framed: s.place === 'float', docked: s.place !== 'float', rowH: ch }),
+      cross: crossDepth({ phone: false, framed: s.framed, docked: s.place !== 'float', rowH: ch }),
       stones: own.stones.length,
       add: own.canStartHerb,
       mana: v.mana,
     });
-    // The glass over the dock (weather.css): the pane's colour at 55 %.
-    const base = s.place === 'dock' && !t.light ? thin(t.bg, 0.55) : t.bg;
+    // The glass over the dock (weather.css): the pane's colour at 55 %; on a clear pane the tint at 62 % (`--card-back`).
+    const base = s.place === 'dock' && !t.light ? thin(t.bg, 0.55) : s.place === 'float' && !look.glass ? thin(paneEffectiveBg(look.color, st.appearance.bg), 0.62) : t.bg;
     const k: Card = { l, c, dpr, px, base };
     // What every part follows from.
-    const look = `${this.laid!.key}|${c.lamp}${c.iron}${c.ink}${c.label}${c.track}${t.light}${c.clear}|${base}|${dpr}`;
-    const put = (key: string, state: string, make: () => ReturnType<typeof frame>): void => void s.sheets.push(this.parts.get(key, `${state}|${look}`, make));
+    const drawn = `${this.laid!.key}|${c.lamp}${c.iron}${c.ink}${c.label}${c.track}${t.light}${c.clear}|${base}|${dpr}`;
+    const put = (key: string, state: string, make: () => ReturnType<typeof frame>): void => void s.sheets.push(this.parts.get(key, `${state}|${drawn}`, make));
     const e: CardEnv = { clicks: this.env.playing(), fighting, pending: this.pending };
     const go = (x: ClickView): (() => void) | null => (x.command && !x.pending ? () => this.click(x.id, fighting) : null);
     const wait = this.pending.version;

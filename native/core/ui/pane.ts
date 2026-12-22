@@ -2,10 +2,10 @@
 // line icons, its bars, and the colours of a pane.
 
 import type { PaneTheme } from '../../../src/panes/pane-theme';
-import type { Settings } from '../../../src/settings/types';
+import type { PaneLook, Settings } from '../../../src/settings/types';
+import { paneBorder } from '../../../src/theme/color';
 import { ICONS, type IconName } from '../../../src/panes/icons';
-import { dockInk } from './dock';
-import { type Metal, mixSrgb, thin } from './ink';
+import { type Metal, metalOf, mixSrgb, thin } from './ink';
 import { type Font, type Rect, type Shadow, type Svg, type TextStyle, lineBase, width } from './svg';
 
 /** The panes' small text: whole letters, as Chromium sets it. */
@@ -25,8 +25,11 @@ export interface PaneInk extends Metal {
   hot: string;
   text: string;
 }
-export function paneInk(s: Readonly<Settings>, t: PaneTheme): PaneInk {
-  const { metal, light, clear } = dockInk(s);
+/** `look`: how the pane is drawn, the dock's or its own (`paneLook`). */
+export function paneInk(s: Readonly<Settings>, t: PaneTheme, look: PaneLook): PaneInk {
+  const { light } = t;
+  const metal = metalOf(paneBorder(look.color, s.appearance.bg), light);
+  const clear = !look.glass;
   const { vtext, label, track } = t.ramp as { vtext: string; label: string; track: string };
   return { ...metal, light, clear, ink: vtext, label, track, hot: light ? vtext : mixSrgb(metal.lamp, 0.7, '#ffffff'), text: light ? vtext : mixSrgb(vtext, 0.45, '#ffffff') };
 }

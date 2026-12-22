@@ -262,11 +262,13 @@ export class Pen {
 }
 
 export abstract class Popup implements Page {
-  abstract readonly id: BarButton;
+  abstract readonly id: BarButton | 'dock';
   protected abstract readonly wide: number;
   /** In the head, with the cross; none: no head. */
   protected readonly title: string | null = null;
   protected readonly headRule: boolean = true;
+  /** What it was opened from, when that is no button of the bar. */
+  protected readonly by: Rect | null = null;
   list: List | null = null;
   held = false;
   protected at = '';
@@ -315,13 +317,14 @@ export abstract class Popup implements Page {
     const settings = this.store.get();
     const sf = surfaceColors(settings.appearance.bg);
     const light = isLight(settings.appearance.bg);
-    const a = this.bar.anchor(this.id);
+    const { by } = this;
+    const a = this.id === 'dock' ? { left: 0, top: v.h, right: v.w } : this.bar.anchor(this.id);
     const now = { em: webFont(settings, v.dpr) * 0.867, bottom: a.top - GAP, left: Math.min(a.right, v.w) };
     const k = this.held ? (this.kept ??= now) : now;
     const em = k.em;
     const w = Math.min(this.wide * em, v.w - 2 * MARGIN);
     const icon = Math.min(k.left - w, a.left);
-    const x = Math.round(Math.max(MARGIN, Math.min(icon, v.w - w - MARGIN)));
+    const x = Math.round(Math.max(MARGIN, Math.min(by ? by.x + by.w / 2 - w / 2 : icon, v.w - w - MARGIN)));
     const pen = (at: Rect): Pen => new Pen(new Svg(at), this, at, em, sf, light);
     const inner = { x: x + 1, y: 0, w: w - 2, h: 0 };
     const [top, body] = [pen(inner), pen(inner)];
@@ -329,8 +332,11 @@ export abstract class Popup implements Page {
     this.fixed(top);
     this.body(body);
     const whole = top.y + body.y + 2;
-    const h = Math.min(whole, Math.max(60, k.bottom - MARGIN));
-    const y = Math.round(Math.max(MARGIN, k.bottom - h));
+    // Beside a pane's button: under it, or over it where there is more room (popup.ts `placeNear`).
+    const [below, above] = by ? [v.h - by.y - by.h - GAP - MARGIN, by.y - GAP - MARGIN] : [0, k.bottom - MARGIN];
+    const down = !!by && (whole <= below || below >= above);
+    const h = Math.min(whole, Math.max(60, down ? below : above));
+    const y = Math.round(down ? by.y + by.h + GAP : Math.max(MARGIN, (by ? by.y - GAP : k.bottom) - h));
     this.top = Math.max(0, Math.min(this.top, whole - h));
 
     const s = new Svg({ x: x - 40, y: y - 30, w: w + 80, h: h + 74 }, v.dpr);
