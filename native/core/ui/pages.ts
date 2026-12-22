@@ -128,6 +128,8 @@ export interface AccountHost {
   syncNow(): Promise<void>;
   /** What only this app has. */
   losses(): Promise<{ changes: number; runs: number }>;
+  /** Why one cannot log out now, or null. */
+  refuse(): string | null;
   /** null when it went through (the app starts again), else why not. */
   logout(): Promise<string | null>;
 }
@@ -158,6 +160,8 @@ export class AccountPage extends BoxPage {
     });
   private readonly leave = (): void =>
     void this.act('leave', async () => {
+      const no = this.h.refuse();
+      if (no) return (this.losing = null), no;
       if (!this.losing) {
         await this.h.syncNow();
         const l = await this.h.losses();

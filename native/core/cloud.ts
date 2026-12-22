@@ -12,7 +12,7 @@
 // - Settings are the app's own item (settings.ts). An account without one
 //   gives the web's desktop's, once, at the first sync.
 
-import { drafts } from './drafts';
+import { drafts, dropDrafts } from './drafts';
 import type { OwnerSync } from '../../src/chrome/frames/start-menu-model';
 import type { SyncKind } from '../../shared/cloud/api';
 import { onPlaying, setPlaying } from '../../src/core/playing';
@@ -393,6 +393,7 @@ export class Cloud {
     const r = await this.flows.logout();
     if (r.ok) {
       await this.h.forgetLooks().catch(() => {});
+      dropDrafts();
       await leaveAccount('Logged out.');
       return null;
     }

@@ -175,6 +175,7 @@ export class Menus {
         name,
         text: rec.text,
         isLive: () => h.editing.isLive(name),
+        connected: h.connected,
         load: async () => (await h.profileStore.get(name))?.text ?? rec.text,
         commit: (build, { quiet }) => h.editing.commit(name, build, quiet),
         subscribe: (fn) => h.profileStore.subscribe((n, t) => n === name && fn(t)),
@@ -246,10 +247,11 @@ export class Menus {
         sync: () => ({ text: `${h.cloud.words[0]!.toUpperCase()}${h.cloud.words.slice(1)}.`, mark: mark[h.cloud.state ?? 'offline'] }),
         syncNow: () => h.cloud.sync(),
         losses: () => h.cloud.losses(),
-        logout: async () => {
+        refuse: () => {
           const [name] = this.unsaved();
-          return name ? `The editor of ${name} has text that is not saved. Save it or close it first.` : h.cloud.signOut();
+          return name ? `The editor of ${name} has text that is not saved. Save it or close it first.` : null;
         },
+        logout: () => h.cloud.signOut(),
       }));
     }
   }

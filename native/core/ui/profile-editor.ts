@@ -6,7 +6,7 @@
 import { type EditorHost, type Mode, type Outcome, type CommitWhy, ProfileModel } from '../../../src/editor/profile/model';
 import { type EditorViewName, KINDS, KIND_LETTERS, type SaveState, VIEW_LABELS, liveText, pendingDoc, statusText, stepView } from '../../../src/editor/logic';
 import { captureStep } from './capture';
-import { helpLayout, helpSections } from '../../../src/editor/help';
+import { type HelpSection, helpLayout, helpSections } from '../../../src/editor/help';
 import { balanceText } from '../../../src/editor/syntax';
 import { type EntryNode, alignDoc, parseProfile, rebaseDoc, serialize } from '../../../src/script/doc';
 import { displayKey } from '../../../src/script/keys';
@@ -27,6 +27,8 @@ type Zone = 'views' | 'buffer' | 'help' | 'toc' | LiteZone;
 
 export interface ProfileEditorHost extends EditorHost {
   colors: LiteHost['colors'];
+  /** A game is on, with this profile or another. */
+  connected(): boolean;
   /** What loading the text would warn of. */
   lint(text: string): string[];
   /** It lies over the start page's sky; else it has a window of its own. */
@@ -34,6 +36,9 @@ export interface ProfileEditorHost extends EditorHost {
   /** It is closed; what this visit did, in words. */
   closed(said: string | null, bad: boolean): void;
 }
+
+/** The web's manual, where its words on dropping files are the app's own way. */
+export const manual = (): HelpSection[] => helpSections().map((q) => ({ ...q, text: q.text?.map((t) => t.replace(/Drop the files on its page or choose them, .* files it #reads; a receipt then shows .*$/, 'Name the file there; Tab completes its path. A file it #reads is imported on its own. The page then says how much was translated, kept as #nop or skipped.')) }));
 
 /** Where a text's caret and scrolling were left, for as long as the app runs. */
 const places = new Map<string, { anchor: number; head: number; line: number }>();
@@ -58,7 +63,7 @@ export class ProfileEditor implements Page {
   private lintTimer: ReturnType<typeof setTimeout> | undefined;
   private draftTimer: ReturnType<typeof setTimeout> | undefined;
   private manual: { cols: number; pane: CodePane; heads: number[]; styles: Token[][] } | null = null;
-  private readonly sections = helpSections();
+  private readonly sections = manual();
   private tocFrom = 0;
   private asking = false;
 
@@ -440,7 +445,7 @@ export class ProfileEditor implements Page {
     const shown: EditorViewName = this.help ? 'help' : this.mode;
 
     const head = { x: box.x, y: box.y + (over ? 14 : 4), w: box.w, h: top + 36 };
-    parts.put(d, ui, 'pe-head', 7, head, [shown, live, this.zone === 'views'], (s, hots) => {
+    parts.put(d, ui, 'pe-head', 7, head, [shown, live, h.connected(), this.zone === 'views'], (s, hots) => {
       if (over) backButton(s, hots, box, ui.hot, () => this.close());
       const f = display(22, 0.1);
       const name = fit(f, h.name, r.w - 420);
@@ -448,7 +453,7 @@ export class ProfileEditor implements Page {
       const at = r.x + host.measure(f.family, true, false, 22, 2.2, name) + 18;
       const fl = serif(15);
       s.raw(`<circle cx="${at + 3.5}" cy="${r.y + 19}" r="3.5" fill="${live ? LK.ok : LK.faint}"/>`);
-      if (r.w > 640) s.text(at + 15, baseline(fl, r.y + 10, 18), fit(fl, over ? 'Changes are saved' : liveText(live), r.x + r.w - 270 - at - 15), fl, { color: LK.dim });
+      if (r.w > 640) s.text(at + 15, baseline(fl, r.y + 10, 18), fit(fl, over ? 'Changes are saved' : !live && h.connected() ? 'Another profile is in play · changes are saved' : liveText(live), r.x + r.w - 270 - at - 15), fl, { color: LK.dim });
       seg(s, hots, r.x + r.w, r.y, VIEW_LABELS.map((q) => ({ id: `view-${q.view}`, label: q.label, letter: q.letter, on: q.view === shown, press: () => this.act(() => this.view(q.view)) })), ui.hot, this.zone === 'views');
     });
 
