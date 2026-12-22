@@ -1,6 +1,7 @@
 mod cloud;
 mod editor;
 mod folder;
+mod ending;
 mod font;
 mod gfx;
 mod input;
@@ -135,6 +136,8 @@ enum AppEvent {
     Sheet(Result<paint::Sheet, String>),
     /// A character can be drawn that could not.
     Font,
+    /// The desktop or a terminal asks the app to end (ending.rs).
+    End,
     /// Every `LOOK`: can the start page be seen?
     Look,
     /// `--play`
@@ -1422,6 +1425,7 @@ impl ApplicationHandler<AppEvent> for App {
             }
             AppEvent::Map => {}
             AppEvent::Font => self.tools.values_mut().for_each(|t| t.2 = true),
+            AppEvent::End => self.quit = true,
             AppEvent::Look => return self.look(),
             AppEvent::Sheet(s) => {
                 // `own/<pane>/...` lies in the pane's own window (core/cockpit.ts).
@@ -1634,7 +1638,7 @@ fn main() {
     let pictures = map::Shared::default();
     let (to_map, map_rx) = channel();
     let mut map_start: Option<Box<dyn FnOnce(&Config, &Win) -> std::thread::JoinHandle<()>>> = None;
-    let map_proxy = proxy.clone();
+    let (map_proxy, proxy_end) = (proxy.clone(), proxy.clone());
     let proxy_paint = proxy.clone();
     let emit = move |evs| {
         let _ = proxy.send_event(AppEvent::Core(evs));
@@ -1720,13 +1724,21 @@ fn main() {
         shot_after: Duration::from_secs_f32(opt("--after").and_then(|s| s.parse().ok()).unwrap_or(1.0)),
         shot: opt("--shot").map(|p| (p, Instant::now())),
     };
-    el.run_app(&mut app).expect("event loop");
+    {
+        let proxy = proxy_end;
+        ending::watch(app.to_core.clone(), move || proxy.send_event(AppEvent::End).is_ok());
+    }
+    if let Err(e) = el.run_app(&mut app) {
+        // The compositor is gone, and with it all that is drawn: nothing of it may be touched again.
+        ending::now(&format!("the window's connection ended: {e}"));
+    }
     // The clipboard and the window go before their display does.
     app.clipboard = None;
     app.own.clear();
     app.editors.clear();
     app.tools.clear();
     let (tx, rx) = channel();
+    ending::begun(); // (what fails from here on has nothing more to save)
     (app.to_core)(UiEvent::Quit(tx));
     let _ = rx.recv_timeout(Duration::from_secs(5));
     // The map lets go of the graphics before the window does.
