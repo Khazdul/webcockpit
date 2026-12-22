@@ -31,7 +31,7 @@ export class Runs {
     private readonly sys: (text: string) => void,
   ) {}
 
-  private library(): Promise<RunLibrary | null> {
+  library(): Promise<RunLibrary | null> {
     return (this.lib ??= this.recorder.getStore().then((s) => (s ? new RunLibrary(s, { locks: this.locks, storage: null }) : null)));
   }
 
