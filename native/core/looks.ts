@@ -3,10 +3,12 @@
 // `self` and `member` say what a character's look is, by the web's one
 // resolver; `face` gives the picture that is there to draw it with.
 //
-// Read only. The app chooses no look, so the store is never written from
-// here (the sync writes it, cloud.ts). The directory of shared looks is only
-// asked: nothing of the player is reported, and Rust lets nothing else out
-// (`allowed` in app/src/cloud.rs). Without `--cloud` nothing is asked.
+// Chosen in ui/look-picker.ts, kept in the store and synced by cloud.ts. The
+// directory of shared looks is asked for others', and told of the character
+// being played as the web client tells it (src/looks/directory-feed.ts): only
+// with the switch `character.shareLook`, and only where Rust lets it out
+// (`allowed` in app/src/cloud.rs, open when `looks` may be written). Without
+// `--cloud` nothing is asked or told.
 //
 // Pictures outside public/ (the player's own images, other players' shared
 // ones) go to the painting thread as bytes, which says if one can be drawn;
@@ -14,12 +16,12 @@
 // timers of its own: nothing here is waited for.
 
 import manifest from '../../public/tokens/tokens.json';
-import { LOOK_IMAGE_ID_PATTERN, lookImageUrl } from '../../shared/cloud/api';
+import { LOOK_IMAGE_ID_PATTERN, LOOK_SHARED_IMAGE_MAX_BYTES, LOOK_SHARED_IMAGE_PX, lookImageUrl } from '../../shared/cloud/api';
 import { configAnswer } from '../../src/cloud/config';
 import type { GameState } from '../../src/gmcp/state';
 import type { Member } from '../../src/gmcp/group';
 import { LOOK_CACHE_STORAGE, LookDirectory, RETRY_MS, TIMEOUT_MS } from '../../src/looks/directory';
-import { memberNames } from '../../src/looks/directory-feed';
+import { attachDirectory } from '../../src/looks/directory-feed';
 import { OwnImages, fromBase64 } from '../../src/looks/images';
 import { type Library, type LibraryManifest, loadLibrary, libraryOf, tokenUrl } from '../../src/looks/library';
 import { type Look, autoSelf, resolveSelf } from '../../src/looks/resolve';
@@ -29,6 +31,7 @@ import { lookKey } from '../../src/panes/token-model';
 import type { PortraitSize } from '../../src/panes/portraits';
 import type { SettingsStore } from '../../src/settings/store';
 import { currentSpace } from '../../src/core/space';
+import { cutPicture } from './own-picture';
 import { engraving } from './ui/art';
 import { SharedPictures } from './shared-pictures';
 
@@ -67,7 +70,7 @@ export class Looks {
     this.env = { looks: this.store, library: this.library, hue: (id) => game.groupTable.colorOf(id) };
     // For the shared code that asks for the manifest itself (the map's feed).
     void loadLibrary((async () => ({ ok: true, json: async () => manifest })) as unknown as typeof fetch);
-    if (host.cloud()) this.ask(settings);
+    if (host.cloud()) this.connect(settings);
   }
 
   /** Something may look otherwise now. */
@@ -79,32 +82,48 @@ export class Looks {
 
   // ---------------------------------------------------------- the directory
 
-  private ask(settings: Pick<SettingsStore, 'get' | 'subscribe'>): void {
-    const on = (): boolean => settings.get().character.shareLook;
-    const dir = new LookDirectory({
-      enabled: async () => on() && (await configAnswer())?.flags.looks === true,
-      space: () => 'device',
-      storage: localStorage,
-      fetch: (url, init) => (init.method === 'POST' && url === '/api/look/find' ? fetch(url, init) : Promise.reject(new Error('looks are only asked for'))),
-    });
-    // (Of the directory only what reads: a report has no way in from here.)
-    this.store.directory = { lookup: (n) => dir.lookup(n), refused: () => false, wantNames: (names) => dir.wantNames(names) };
-    dir.subscribe(() => this.store.directoryChanged());
-    let asked = '';
-    const want = (): void => {
-      if (!on()) return;
-      const names = memberNames(this.game);
-      const key = names.join();
-      if (key === asked) return;
-      asked = key;
-      dir.wantNames(names);
+  private readonly dir = host.cloud()
+    ? new LookDirectory({
+        enabled: async () => (await configAnswer())?.flags.looks === true,
+        space: () => (currentSpace().kind === 'account' ? 'account' : 'device'),
+        storage: localStorage,
+      })
+    : null;
+  /** Choices go to the account, and the character's look to the directory; else they stay in this app. */
+  readonly told = !!this.dir && host.cloudWrites().includes('looks');
+
+  private connect(settings: Pick<SettingsStore, 'get' | 'subscribe'>): void {
+    const dir = this.dir!;
+    const images = this.told && host.cloudWrites().includes('lookImage');
+    this.store.directory = {
+      lookup: (n) => dir.lookup(n),
+      refused: (n) => dir.refused(n),
+      wantNames: (names) => dir.wantNames(names),
+      imageBlocked: (n, ref) => dir.imageBlocked(n, ref),
+      ...(images ? { dropImage: (ref) => dir.dropImage(ref) } : {}),
     };
-    this.game.subscribe((part) => part === 'group' && want());
-    settings.subscribe((n, p) => {
-      if (n.character.shareLook === p.character.shareLook) return;
-      asked = '';
-      want();
+    attachDirectory({
+      game: this.game,
+      looks: this.store,
+      settings,
+      dir: {
+        report: (r) => void (this.told && dir.report(r)),
+        unshare: () => void (this.told && dir.unshare()),
+        wantNames: (names) => dir.wantNames(names),
+        subscribe: (fn) => dir.subscribe(fn),
+        ...(images ? { shareImage: (name, ref, make) => dir.shareImage(name, ref, make) } : {}),
+      },
+      copy: (id) => async () => {
+        const file = await this.bytes({ kind: 'own', id, from: 'choice' });
+        const got = file && (await cutPicture(file, null, LOOK_SHARED_IMAGE_PX, LOOK_SHARED_IMAGE_MAX_BYTES));
+        return got instanceof Uint8Array ? { type: 'image/jpeg', bytes: got } : null;
+      },
     });
+  }
+
+  /** Just before a login: the guest's rows go, by the guest's key, so that the account can tell of the same names (ADR 0173). */
+  async release(): Promise<void> {
+    if (this.told) await this.dir!.releaseDevice().catch(() => {});
   }
 
   /** Logging out: what was fetched of others goes too. The account's own goes with its database. */
