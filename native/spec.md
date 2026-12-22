@@ -102,7 +102,8 @@ minutes. New accounts, recovery and community are the web site's.
 | The app's settings and layout | yes | yes, as an item of type `native` |
 | The web's settings | once, into an account without the app's | never |
 | Scripts' own code | yes | no: the app never changes it |
-| Looks and what is made of them | no | no |
+| Looks and own images | yes, shown | never: they are chosen on the web |
+| Others' looks (the shared directory) | asked for the group's players and their shared images, unless `character.shareLook` is off | never: the app reports nothing, and Rust lets no other request to it out |
 
 - What may be written is a list in Rust (`REAL` in `app/src/cloud.rs`) that
   stops anything else at the door. A new kind is tried against a local

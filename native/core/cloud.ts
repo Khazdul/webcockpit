@@ -36,10 +36,10 @@ import { fetchRemote } from '../../src/cloud/space/remote';
 import { currentNameKey, spaceDb } from '../../src/cloud/space/spaces';
 import { eventWords } from '../../src/cloud/space/words';
 import { ItemCodec } from '../../src/cloud/sync/codec';
-import { SyncEngine } from '../../src/cloud/sync/engine';
-import { ITEM_SPECS, SYNC_SPECS_WITH_RUNS } from '../../src/cloud/sync/items';
+import { SyncEngine, yieldMacrotask } from '../../src/cloud/sync/engine';
+import { ITEM_SPECS, SYNC_SPECS_WITH_RUNS, itemHashes } from '../../src/cloud/sync/items';
 import { LOOKS_KEY } from '../../src/looks/store';
-import { type LocalItems, type Remote, RemoteError, type SettingsItem } from '../../src/cloud/sync/types';
+import { type LocalItem, type LocalItems, type Remote, RemoteError, type SettingsItem } from '../../src/cloud/sync/types';
 
 const KINDS: readonly SyncKind[] = ['profile', 'script', 'scriptData', 'comm', 'timers', 'run', 'settings', 'lookImage', 'looks'];
 /** Chosen in the web client and only read here: nothing in the app changes one, so none is ever this app's own. */
@@ -69,11 +69,29 @@ export const writing = (r: Remote, kinds: ReadonlySet<string>, ready: () => Prom
  * `local`, where the looks are what the account says and no more. (The web
  * merges them into what is stored, for a choice made meanwhile: here that
  * could only leave something the account has not, which then waits for ever.)
+ * The images, a megabyte or more, are read and hashed once, one at a time:
+ * the engine keeps a body's hash while the body is the same object, and a
+ * sync in play would else hold the game's text for some 10 ms.
  */
-export const looksAsRead = (local: LocalItems): LocalItems => ({
-  list: (kind, o) => local.list(kind, o),
-  write: (kind, batch) => local.write(kind, kind === 'looks' && batch.put.length ? { ...batch, remove: [LOOKS_KEY] } : batch),
-});
+export function looksAsRead(local: LocalItems): LocalItems {
+  let images: LocalItem[] | null = null;
+  return {
+    async list(kind, o) {
+      if (kind !== 'lookImage') return local.list(kind, o);
+      if (images) return images;
+      const list = await local.list(kind, o);
+      for (const i of list) {
+        await itemHashes(ITEM_SPECS.lookImage, i.body);
+        await yieldMacrotask();
+      }
+      return (images = list);
+    },
+    async write(kind, batch) {
+      if (kind === 'lookImage') images = null;
+      return local.write(kind, kind === 'looks' && batch.put.length ? { ...batch, remove: [LOOKS_KEY] } : batch);
+    },
+  };
+}
 
 const WHY: Partial<Record<FlowErrorCode, string>> = {
   invalid_login: 'The name or the password is wrong.',
