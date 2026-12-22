@@ -340,6 +340,8 @@ function client(name: string, args: string): void {
       return out(['quit']);
     case 'profile':
       return void profileCommand(args);
+    case 'scripts':
+      return menus.scripts();
     case 'panes':
       return paneCommand(args);
     default:
@@ -494,6 +496,7 @@ const menus = new Menus({
     },
   },
   connected: isConnected,
+  running: (name) => (isConnected() && scripts ? scripts.isRunning(name) : null),
   enter: () => {
     if (!isConnected()) runs.newGame();
     session.connect();

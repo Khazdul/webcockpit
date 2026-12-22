@@ -11,7 +11,7 @@ import { mix } from '../../../src/theme/color';
 import type { Cockpit } from '../cockpit';
 import type { Bar } from './bar';
 import { type Pen, Popup } from './popup';
-import { type Rect, width, wrap } from './svg';
+import { type Rect, width } from './svg';
 import type { Ui } from './ui';
 
 /** The dot of a row that is one choice of several, or a sign in its place; gives where the name starts. */
@@ -120,8 +120,12 @@ export class ScriptsPopup extends Popup {
   readonly id = 'scripts';
   protected readonly wide = 31;
   protected override readonly title = 'Scripts';
-  constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly scripts: () => ScriptInfo[], private readonly set: (name: string, on: boolean) => Promise<void>) {
+  constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly scripts: () => ScriptInfo[], private readonly set: (name: string, on: boolean) => Promise<void>, private readonly open: () => void) {
     super(ui, bar, store);
+  }
+  protected override other(_name: string, text: string): boolean {
+    if (text !== 'e' && text !== 'E') return false;
+    return this.open(), true;
   }
   protected body(p: Pen): void {
     const { e, sf } = p;
@@ -138,20 +142,11 @@ export class ScriptsPopup extends Popup {
       }, 3.15);
     }
     p.y += e(0.3);
-    note(p, 'Scripts are written and set up in the web client.');
+    p.rule(p.y++);
+    p.y += e(0.62);
+    p.button('open', p.at.x + p.at.w - e(0.92), p.y, 'Edit and settings', () => this.open(), { h: 1.85, pad: 0.77, keyName: 'E' });
+    p.y += e(1.85 + 0.62);
   }
-}
-
-/** A closing line under a rule. */
-function note(p: Pen, text: string): void {
-  p.rule(p.y++);
-  const k = 0.846;
-  p.y += p.e(0.54);
-  for (const l of wrap(p.font(k), text, p.at.w - p.e(1.84))) {
-    p.text(p.at.x + p.e(0.92), p.y, p.e(1.27 * k), l, p.sf.faint, { k });
-    p.y += p.e(1.27 * k);
-  }
-  p.y += p.e(0.54);
 }
 
 export interface ExitHost {

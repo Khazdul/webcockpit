@@ -44,7 +44,8 @@
   start page in the window, in the game a window of its own (the bar's
   Profile, `#profile edit`). Text that is not saved is kept and offered again
   after a crash. How it is built: `notes/editor.md`.
-- Scripts turns on and off. Editing is the web client's.
+- Scripts are turned on and off, set, written, imported and exported, with
+  the web's completion, help and manual (`notes/editor.md`).
 
 ## 2c. The bar
 
@@ -106,7 +107,7 @@ minutes. New accounts, recovery and community are the web site's.
 | Runs | the list | the saved ones |
 | The app's settings and layout | yes | yes, as an item of type `native` |
 | The web's settings | once, into an account without the app's | never |
-| Scripts' own code | yes | no: the app never changes it |
+| Scripts' own code | yes | no: a script changed in the app stays there, and the app says so |
 | Looks and own images | yes, shown | never: they are chosen on the web |
 | Others' looks (the shared directory) | asked for the group's players and their shared images, unless `character.shareLook` is off | never: the app reports nothing, and Rust lets no other request to it out |
 

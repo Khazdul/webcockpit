@@ -10,7 +10,8 @@ import { Buffer } from '../core/ui/buffer';
 import { captureStep } from '../core/ui/capture';
 import { TT, hintOf, problems } from '../core/ui/lang-tt';
 import { ProfileEditor, manual } from '../core/ui/profile-editor';
-import { ProfilesPage, completePath, utf8 } from '../core/ui/profiles-page';
+import { completePath, utf8 } from '../core/ui/files';
+import { ProfilesPage } from '../core/ui/profiles-page';
 import { Ui } from '../core/ui/ui';
 import type { Scenery } from '../core/ui/start';
 

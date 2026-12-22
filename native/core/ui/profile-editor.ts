@@ -6,18 +6,18 @@
 import { type EditorHost, type Mode, type Outcome, type CommitWhy, ProfileModel } from '../../../src/editor/profile/model';
 import { type EditorViewName, KINDS, KIND_LETTERS, type SaveState, VIEW_LABELS, liveText, pendingDoc, statusText, stepView } from '../../../src/editor/logic';
 import { captureStep } from './capture';
-import { type HelpSection, helpLayout, helpSections } from '../../../src/editor/help';
+import { type HelpSection, helpSections } from '../../../src/editor/help';
 import { balanceText } from '../../../src/editor/syntax';
 import { type EntryNode, alignDoc, parseProfile, rebaseDoc, serialize } from '../../../src/script/doc';
 import { displayKey } from '../../../src/script/keys';
 import { keepView, viewOf } from '../../../src/editor/profile/place';
 import { type Draft, draftOf, keepDraft } from '../drafts';
 import type { Op } from '../scene';
-import { Buffer, type Token } from './buffer';
 import { cellOf, ink } from './code-view';
-import { CodePane, Dialog, type Drawn, Flash, PageParts, caption, nothing, seg } from './kit';
+import { CodePane, Dialog, type Drawn, Flash, PageParts, ground, nothing, seg } from './kit';
 import { LK, type Button, backButton, button, rule } from './lantern';
 import { TT, hintOf, problems, scanned } from './lang-tt';
+import { Manual } from './manual';
 import { Lite, type LiteHost, type LiteZone } from './profile-lite';
 import { timeAgo } from './ago';
 import { type Rect, baseline, display, fit, serif } from './svg';
@@ -62,13 +62,12 @@ export class ProfileEditor implements Page {
   private slow = false;
   private lintTimer: ReturnType<typeof setTimeout> | undefined;
   private draftTimer: ReturnType<typeof setTimeout> | undefined;
-  private manual: { cols: number; pane: CodePane; heads: number[]; styles: Token[][] } | null = null;
-  private readonly sections = manual();
-  private tocFrom = 0;
+  private readonly manual: Manual;
   private asking = false;
 
   constructor(private readonly ui: Ui, private readonly h: ProfileEditorHost) {
     this.flash = new Flash(ui);
+    this.manual = new Manual(ui, 'pe', { sections: manual, take: (z) => this.act(() => (this.zone = z)) }, this.flash);
     this.mode = viewOf(h.name);
     this.zone = this.mode === 'editor' ? 'buffer' : 'list';
     const doc = parseProfile(h.text);
@@ -343,9 +342,9 @@ export class ProfileEditor implements Page {
     const shown: EditorViewName = this.help ? 'help' : this.mode;
     // The text with the keys goes first; its Tab is an indent.
     if (zone === 'buffer' && this.code.key(name, text)) return;
-    if (this.help && this.manual && (zone === 'help' || name.startsWith('Ctrl+') || name === 'F3')) {
-      if (this.manual.pane.key(name, text)) return;
-      if (name === 'ArrowLeft') return void (this.zone = 'toc');
+    if (this.help && (zone !== 'views' || /^(Ctrl\+|F3$)/.test(name) || /^[np]$/i.test(text))) {
+      const to = this.manual.key(zone === 'help' ? 'help' : 'toc', name, text);
+      if (to) return void (this.zone = zone === 'views' && to === 'toc' ? zone : to);
     }
     const typing = zone === 'detail' && lite.typing;
     if (typing && lite.key('detail', name, text, 0)) return;
@@ -373,54 +372,12 @@ export class ProfileEditor implements Page {
       if (l === 'n') return lite.add();
       if (l === 'd') return lite.delete(), void (zone === 'detail' && (this.zone = 'list'));
     }
-    if (this.help && (l === 'n' || l === 'p')) return this.goto(this.section() + (l === 'n' ? 1 : -1));
     if (zone === 'views') {
       if (name === 'ArrowLeft' || name === 'ArrowRight') this.view(stepView(shown, name === 'ArrowLeft' ? -1 : 1), true);
       else if (['ArrowDown', 'Enter', 'Space'].includes(name)) this.zone = this.help ? 'toc' : this.mode === 'editor' ? 'buffer' : 'rail';
       return;
     }
-    if (zone === 'toc') {
-      const at = this.section();
-      const to = { ArrowUp: at - 1, ArrowDown: at + 1, PageUp: at - 10, PageDown: at + 10, Home: 0, End: this.sections.length - 1 }[name];
-      if (to !== undefined) this.goto(to);
-      else if (['ArrowRight', 'Enter', 'Space'].includes(name)) this.zone = 'help';
-      return;
-    }
     if (zone === 'rail' || zone === 'list' || zone === 'detail') lite.key(zone, name, text, this.page.rows);
-  }
-
-  // ---------------------------------------------------------------- help
-
-  private section(): number {
-    const m = this.manual;
-    if (!m) return 0;
-    const line = m.pane.buf.top.line - 1;
-    let at = 0;
-    while (at + 1 < m.heads.length && m.heads[at + 1]! <= line) at++;
-    return at;
-  }
-  private goto(i: number): void {
-    const m = this.manual;
-    if (!m) return;
-    m.pane.buf.top = { line: m.heads[Math.max(0, Math.min(m.heads.length - 1, i))]! + 1, row: 0 };
-    m.pane.buf.scroll(0);
-    this.ui.changed();
-  }
-  /** The manual laid out for so many columns; the place and the find stay when the window is resized. */
-  private laid(cols: number): NonNullable<ProfileEditor['manual']> {
-    if (this.manual?.cols === cols) return this.manual;
-    const was = this.manual ? this.section() : 0;
-    const { lines, headings } = helpLayout(cols, this.sections);
-    const styles = lines.map((l) => {
-      let at = l.indent;
-      return l.segs.map((s): Token => ({ from: at, to: (at += s.text.length), cls: s.cls ?? (l.kind === 'text' || l.kind === 'code' ? '' : `help-${l.kind}`) }));
-    });
-    const text = lines.map((l) => ' '.repeat(l.indent) + l.segs.map((s) => s.text).join('')).join('\n');
-    const lang = { tokens: (_: string, n: number): Token[] => styles[n - 1] ?? [] };
-    if (this.manual) this.manual.pane.buf.reset(text);
-    this.manual = { cols, heads: headings, styles, pane: this.manual?.pane ?? new CodePane(this.ui, 'pe-help', new Buffer(text, { readOnly: true, lang: { tokens: (l, n) => this.manual?.styles[n - 1] ?? lang.tokens(l, n) } }), this.flash, false) };
-    this.goto(was);
-    return this.manual;
   }
 
   // ------------------------------------------------------------- drawing
@@ -429,19 +386,8 @@ export class ProfileEditor implements Page {
     const d = nothing();
     const { ui, h, parts, lite } = this;
     const { over } = h;
-    const m = over ? Math.max(12, Math.min(28, v.w * 0.019)) : 0;
-    const box: Rect = { x: Math.round(m), y: Math.round(m), w: Math.round(v.w - 2 * m), h: Math.round(v.h - 2 * m) };
-    const [side, top, foot] = over ? [30, 52, 22] : [18, 14, 12];
+    const { box, r, top } = ground(d, parts, ui, v, 'pe-box', 'Profile', over);
     const live = h.isLive();
-    if (over) {
-      d.sheets.push(...over.sheets(v));
-      parts.box(d, 'pe-box', 6, box, 'Profile', v, 'rgba(13,10,8,.86)');
-    } else {
-      parts.put(d, ui, 'pe-box', 6, { x: 0, y: 0, w: v.w, h: v.h }, 0, (s) => s.box({ x: 0, y: 0, w: v.w, h: v.h }, {
-        fill: [{ rx: v.w * 0.55, ry: 90, cx: v.w / 2, cy: 0, stops: [[0, 'rgba(255,207,143,.12)'], [1, 'rgba(255,207,143,0)']] }, '#15120e'],
-      }));
-    }
-    const r: Rect = { x: box.x + side, y: box.y + top, w: box.w - 2 * side, h: box.h - top - foot };
     const shown: EditorViewName = this.help ? 'help' : this.mode;
 
     const head = { x: box.x, y: box.y + (over ? 14 : 4), w: box.w, h: top + 36 };
@@ -464,11 +410,7 @@ export class ProfileEditor implements Page {
     const top_ = ui.top === this;
     if (shown === 'editor') this.code.draw(d, parts, v, main, 8, top_ && this.zone === 'buffer', take('buffer'));
     else if (shown === 'help') {
-      const railW = main.w > 760 ? 250 : 0;
-      const at: Rect = { x: main.x + railW, y: main.y, w: main.w - railW, h: main.h };
-      const man = this.laid(Math.max(24, Math.min(100, Math.floor(at.w / cw) - 4)));
-      man.pane.draw(d, parts, v, at, 8, top_ && this.zone === 'help', take('help'));
-      if (railW) this.toc(d, { ...main, w: railW }, this.zone === 'toc');
+      this.manual.draw(d, parts, v, main, 8, top_ && (this.zone === 'help' || this.zone === 'toc') ? this.zone : null);
     } else {
       this.page.rows = Math.max(1, lite.rows(v, main.h) - 1);
       lite.draw(d, parts, v, main, top_ && ['rail', 'list', 'detail'].includes(this.zone) ? (this.zone as LiteZone) : null, (fn) => this.act(fn));
@@ -487,7 +429,7 @@ export class ProfileEditor implements Page {
               { id: 'save', label: live ? 'Apply' : 'Save', icon: 'save', primary: true, press: () => this.save() },
               { id: 'find', label: 'Find', icon: 'find', press: () => this.act(() => ((this.zone = 'buffer'), this.code.find())) },
             ]
-          : [{ id: 'find', label: 'Find', icon: 'find', press: () => this.act(() => ((this.zone = 'help'), this.manual?.pane.find())) }];
+          : [{ id: 'find', label: 'Find', icon: 'find', press: () => this.act(() => ((this.zone = 'help'), this.manual.find())) }];
     const modified = shown === 'editor' && this.model.unapplied();
     const editing = shown === 'lite' && this.model.unapplied();
     const state: SaveState = editing ? (this.held ? 'held' : 'editing') : 'clean';
@@ -518,24 +460,5 @@ export class ProfileEditor implements Page {
       d.cells.push({ id: 'pe-status', z: 8, clip: { x: r.x, y: fy, w: r.w, h: footH }, ops });
     }
     return d;
-  }
-  private toc(d: Drawn, r: Rect, active: boolean): void {
-    const { ui, parts } = this;
-    const at = this.section();
-    const show = Math.floor((r.h - 26) / 26);
-    if (at < this.tocFrom) this.tocFrom = at;
-    if (at >= this.tocFrom + show) this.tocFrom = at - show + 1;
-    parts.put(d, ui, 'pe-toc', 8, r, [at, this.tocFrom, active], (s, hots) => {
-      caption(s, r.x + 12, r.y + 6, 'Sections');
-      const f = serif(16, false);
-      this.sections.slice(this.tocFrom, this.tocFrom + show).forEach((q, k) => {
-        const i = this.tocFrom + k;
-        const b = { x: r.x, y: r.y + 26 + k * 26, w: r.w - 18, h: 26 };
-        const on = i === at;
-        if (on && active) s.box({ x: b.x + 2, y: b.y + 5, w: 2, h: 16 }, { r: 1, fill: [LK.skOn] });
-        s.text(b.x + 12, baseline(f, b.y + 3, 20), fit(f, q.heading, b.w - 16), f, { color: on ? LK.on : ui.hot === `toc-${i}` ? LK.text : LK.item });
-        hots.push({ id: `toc-${i}`, rect: b, press: () => this.act(() => ((this.zone = 'toc'), this.goto(i))), wheel: (n) => this.goto(at + Math.sign(n)) });
-      });
-    });
   }
 }

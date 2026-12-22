@@ -1,8 +1,7 @@
-// The start page's own pages: Log in, Account, Profile, Scripts, About.
+// The start page's own small pages: Log in, Account, About.
 // They lie on the same scenery, under the smaller wordmark, as the web's
 // (src/chrome/frames).
 
-import type { ScriptInfo } from '../../../src/scripts/library';
 import { type Button, Field, LABEL, LK, WELL_IN, backButton, buttonRow, ironBox, rule } from './lantern';
 import { type Scenery, geometry } from './start';
 import { type Rect, Svg, baseline, display, fit, mono, serif, wrap } from './svg';
@@ -215,89 +214,6 @@ export class AccountPage extends BoxPage {
   }
 }
 
-// ------------------------------------------------------------------ lists
-
-interface Row {
-  id: string;
-  name: string;
-  tag?: string;
-  note?: string;
-  on?: boolean;
-}
-const NAME = display(17, 0.08);
-const TAG = display(9.5, 0.2);
-
-/** Rows as cards; more than fit are scrolled. */
-abstract class ListPage extends BoxPage {
-  protected override readonly wide = 640;
-  protected override readonly pad = [31, 55, 27] as const;
-  protected at = 0;
-  private from = 0;
-  protected abstract rows(): Row[];
-  protected abstract choose(row: Row): void;
-  protected row(_s: Svg, _r: Row, _at: Rect, _on: boolean): void {}
-  protected foot = '';
-  protected readonly high: number = 54;
-
-  private go(to: number): void {
-    this.at = Math.max(0, Math.min(this.rows().length - 1, to));
-    this.ui.changed();
-  }
-  override key(name: string, text: string): void {
-    const rows = this.rows();
-    if (name === 'ArrowDown' || name === 'Tab') return this.go((this.at + 1) % Math.max(1, rows.length));
-    if (name === 'ArrowUp' || name === 'Shift+Tab') return this.go((this.at - 1 + rows.length) % Math.max(1, rows.length));
-    if (name === 'Home') return this.go(0);
-    if (name === 'End') return this.go(rows.length - 1);
-    if (name === 'Enter' || name === 'Space' || name === 'NumpadEnter') {
-      const r = rows[this.at];
-      return r && this.choose(r);
-    }
-    if (text.length === 1 && text !== ' ') {
-      const i = rows.findIndex((r) => r.name.toLowerCase().startsWith(text.toLowerCase()));
-      if (i >= 0) this.go(i);
-    }
-    super.key(name, text);
-  }
-
-  protected content(s: Svg, hots: Hot[], at: Rect): number {
-    const rows = this.rows();
-    const step = this.high + 7;
-    const footH = this.foot ? 34 : 0;
-    const show = Math.max(1, Math.min(rows.length, Math.floor((at.h - footH) / step)));
-    if (this.at < this.from) this.from = this.at;
-    if (this.at >= this.from + show) this.from = this.at - show + 1;
-    this.from = Math.max(0, Math.min(this.from, rows.length - show));
-    hots.push({ id: 'list', rect: { ...at, h: show * step }, wheel: (n) => ((this.from = Math.max(0, Math.min(rows.length - show, this.from + Math.sign(n)))), (this.at = Math.max(this.from, Math.min(this.from + show - 1, this.at))), this.ui.changed()) });
-    rows.slice(this.from, this.from + show).forEach((r, k) => {
-      const i = this.from + k;
-      const b = { x: at.x, y: at.y + k * step, w: at.w, h: this.high };
-      const on = i === this.at;
-      s.box(b, {
-        r: 5, fill: [{ deg: 180, stops: [[0, 'rgba(255,207,143,.06)'], [1, 'rgba(255,207,143,.02)']] }],
-        shadow: [{ y: 1, color: `rgba(255,207,143,${on ? 0.2 : 0.12})`, inset: true }, { spread: 1, color: `rgba(255,207,143,${on ? 0.12 : 0.04})`, inset: true }, { y: 1, blur: 3, color: 'rgba(0,0,0,.5)' }],
-      });
-      const color = on ? LK.on : LK.item;
-      const second = r.tag ?? r.note;
-      const mid = b.y + this.high / 2;
-      s.text(b.x + 18, baseline(NAME, second ? mid - 17 : mid - 9.35, 18.7), fit(NAME, r.name, at.w - 150), NAME, { color, shadow: on ? [{ blur: 10, color: 'rgba(255,196,128,.28)' }] : [] });
-      if (r.tag) s.text(b.x + 18, baseline(TAG, mid + 7, 9.5), r.tag, TAG, { color: '#c99050' });
-      else if (r.note) s.text(b.x + 18, baseline(serif(15), mid + 2, 18), fit(serif(15), r.note, at.w - 110), serif(15), { color: LK.dim });
-      this.row(s, r, b, on);
-      hots.push({ id: `row-${r.id}`, rect: b, press: () => ((this.at = i), this.choose(r)), over: (o) => o && (this.at = i) });
-    });
-    const more = rows.length - show;
-    if (more > 0) {
-      const track = show * step - 7;
-      const h = Math.max(24, (track * show) / rows.length);
-      s.box({ x: at.x + at.w + 6, y: at.y + ((track - h) * this.from) / more, w: 5, h }, { r: 2.5, fill: ['rgba(255,214,160,.22)'] });
-    }
-    const end = show * step - 7;
-    if (this.foot) para(s, at, at.y + end + 14, this.foot, LK.dim, 15, true, true);
-    return end + footH;
-  }
-}
-
 /** The toggle's groove and knob (`.wc-lk-toggle`), 38 x 20. */
 export function toggle(s: Svg, x: number, y: number, on: boolean): void {
   s.box({ x, y, w: 38, h: 20 }, {
@@ -308,23 +224,6 @@ export function toggle(s: Svg, x: number, y: number, on: boolean): void {
     r: 7, shadow: [{ y: 1, blur: 2, color: 'rgba(0,0,0,.6)' }, { spread: 0.5, color: '#000' }],
     fill: [{ rx: 11.4, ry: 11.4, cx: 5, cy: 4.2, stops: on ? [[0.14, '#fffaf0'], [0.32, '#e8cfa6'], [0.66, '#8a6a48'], [1, '#2a1d12']] : [[0.1, '#fff6e4'], [0.28, '#b9a285'], [0.64, '#5a4636'], [1, '#1a120d']] }],
   });
-}
-
-export class ScriptsPage extends ListPage {
-  protected readonly title = 'Scripts';
-  protected override foot = 'Scripts are written and set up in the web client.';
-  constructor(ui: Ui, scenery: Scenery, private readonly list: () => ScriptInfo[], private readonly set: (name: string, on: boolean) => Promise<void>) {
-    super(ui, scenery);
-  }
-  protected rows(): Row[] {
-    return this.list().map((s) => ({ id: s.name, name: s.name, on: s.enabled, note: s.loadProblem ?? s.lastError ?? s.header.summary ?? '' }));
-  }
-  protected choose(r: Row): void {
-    void this.set(r.id, !r.on).finally(() => this.ui.changed());
-  }
-  protected override row(s: Svg, r: Row, b: Rect): void {
-    toggle(s, b.x + b.w - 56, b.y + 17, !!r.on);
-  }
 }
 
 export class AboutPage extends BoxPage {
