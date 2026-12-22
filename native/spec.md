@@ -24,7 +24,8 @@
 | Storage | one SQLite file behind the core's IndexedDB | `app/src/store.rs`, `core/idb.ts` |
 
 - The core and the window speak in batches (`app/src/model.rs`): what one
-  piece of the game's text gave is drawn as one picture.
+  piece of the game's text gave is one picture. The panes it changed come in
+  the next, some ms later (the owner's word, 2026-12-22).
 - The window never waits for the screen's clock (swap interval 0), and the
   text never waits for the map: finished map pictures are shared textures.
 

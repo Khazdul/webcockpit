@@ -8,8 +8,8 @@ harden**; new functions wait until the owner has played for a while and says
 keep, drop or go on.
 
 1. What the owner says disturbs them.
-2. Proposed to the owner: game text drawn before the panes are worked out
-   (now one picture for both, spec §2), then the walk series again.
+2. The walk series again (`WALK=1`, see the table below): text now goes
+   before the panes. Ask the owner first: it takes over the screen.
 
 Open with the owner, no hurry: approval of `intent.md` (they want to play
 first), and whether others ever get the app (decides on a package).
@@ -147,3 +147,6 @@ GMCP), and over the 2.5 / 3.5 limit for text on its own.
   Tried through MMapper in a nested compositor: the panes are fed, the map
   moves.
 - The official walk series run (table above).
+- Game text is drawn before the panes are worked out (the owner's word).
+  Unofficial, old and new build in turn: 1.42 and 1.45 ms median before, 1.05
+  and 1.05 after. Whether that meets the 2.5 limit the walk series must say.

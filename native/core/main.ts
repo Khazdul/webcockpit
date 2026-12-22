@@ -585,6 +585,8 @@ Object.assign(globalThis, {
   /** After every call: rules may have changed, and the batch goes out. */
   coreFlush(): void {
     tellMacros();
+    // The game's text goes first: it does not wait for the panes to be worked out.
+    if (batch.some((w) => w[0] === 'line' || w[0] === 'partial')) flush();
     cockpit.flush();
     flush();
   },
