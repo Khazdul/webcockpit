@@ -34,6 +34,7 @@ pub struct TextPane {
     cols: usize,
     rows: usize,
     cell: (f32, f32),
+    /// The text's left edge.
     pad: f32,
 }
 
@@ -119,6 +120,10 @@ impl TextPane {
         });
     }
 
+    pub fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
     /// True when something changed.
     pub fn drag(&mut self, x: f32, y: f32) -> bool {
         let (Some(half), Some((a, b))) = (self.drag, self.sel) else { return false };
@@ -150,11 +155,12 @@ impl TextPane {
     }
 
     /// Draws into the rectangle; text grows from the bottom.
-    pub fn draw(&mut self, g: &mut Gfx, w: f32, h: f32) {
+    pub fn draw(&mut self, g: &mut Gfx, x: f32, y: f32, w: f32, h: f32) {
         let Cell { w: cw, h: ch, .. } = g.cell;
-        self.pad = (cw / 2.0).round();
+        let half = (cw / 2.0).round();
+        self.pad = x + half;
         self.cell = (cw, ch);
-        self.cols = ((w - 2.0 * self.pad) / cw).max(1.0) as usize;
+        self.cols = ((w - 2.0 * half) / cw).max(1.0) as usize;
         self.rows = (h / ch).max(1.0) as usize;
         self.drawn.clear();
         let mut live = self.rows;
@@ -163,11 +169,11 @@ impl TextPane {
             live = tail;
             let top = self.out.clamp(top);
             self.top = Some(top);
-            let y0 = h - self.rows as f32 * ch;
+            let y0 = y + h - self.rows as f32 * ch;
             for (i, r) in self.out.down(top, self.cols, above).into_iter().enumerate() {
                 self.drawn.push(((y0 + i as f32 * ch).round(), r, Half::Main));
             }
-            let y = (y0 + above as f32 * ch).round();
+            let rule_y = (y0 + above as f32 * ch).round();
             let n = match self.new {
                 0 => "scrolled".into(),
                 1 => "1 new line".into(),
@@ -177,13 +183,13 @@ impl TextPane {
             let mut col = 0;
             for (s, c) in [("━━ ", rule), (&n, text), (" ━━ ", rule), ("PgDn / Esc to return", text), (" ", rule), (&"━".repeat(self.cols), rule)] {
                 for ch in s.chars().take(self.cols.saturating_sub(col)) {
-                    g.char(self.pad + col as f32 * cw, y, ch, false, rgb(c, 0));
+                    g.char(self.pad + col as f32 * cw, rule_y, ch, false, rgb(c, 0));
                     col += 1;
                 }
             }
         }
         let view = self.out.view(self.out.end(), 0, self.cols, live);
-        let y0 = h - view.len() as f32 * ch;
+        let y0 = y + h - view.len() as f32 * ch;
         for (i, r) in view.into_iter().enumerate() {
             self.drawn.push(((y0 + i as f32 * ch).round(), r, Half::Tail));
         }

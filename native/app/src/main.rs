@@ -7,25 +7,27 @@ mod net;
 mod output;
 mod play;
 mod raw_core;
+mod scene;
 mod store;
 mod textpane;
 
 use gfx::{Cell, Gfx, measure, rgb};
 use glutin::{
-    config::{ConfigTemplateBuilder, GlConfig},
-    context::{ContextApi, ContextAttributesBuilder, NotCurrentGlContext, PossiblyCurrentContext, Version},
+    config::{Config, ConfigTemplateBuilder, GlConfig},
+    context::{ContextApi, ContextAttributesBuilder, NotCurrentGlContext, PossiblyCurrentContext, PossiblyCurrentGlContext, Version},
     display::{GetGlDisplay, GlDisplay},
     surface::{GlSurface, Surface, SwapInterval, WindowSurface},
 };
 use glutin_winit::{DisplayBuilder, GlWindow};
 use input::Input;
 use model::*;
+use scene::{Grid, Panel, Panes};
 use output::ECHO;
 use textpane::TextPane;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle};
 use std::{
     num::NonZeroU32,
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     sync::mpsc::channel,
     time::{Duration, Instant},
@@ -36,7 +38,7 @@ use winit::{
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key, ModifiersState, NamedKey},
     platform::wayland::WindowAttributesExtWayland,
-    window::{Window, WindowId},
+    window::{CursorIcon, Window, WindowId},
 };
 
 /// Font size in logical px, as the web client's default.
@@ -51,6 +53,26 @@ struct Win {
     window: Window,
 }
 
+impl Win {
+    /// The panes' cells; the last row is the input line's, half a row higher.
+    fn grid(&self, own: bool) -> Grid {
+        let s = self.window.inner_size();
+        let Cell { w: cw, h: ch, .. } = self.gfx.cell;
+        let (w, h) = (s.width as f32, s.height as f32);
+        let low = h - (ch / 2.0).round();
+        Grid { y0: if own { 0.0 } else { low - (low / ch).floor() * ch }, cw, ch, w, h }
+    }
+    fn resize(&self, s: winit::dpi::PhysicalSize<u32>) {
+        if let (Some(w), Some(h)) = (NonZeroU32::new(s.width), NonZeroU32::new(s.height)) {
+            self.surface.resize(&self.ctx, w, h);
+        }
+    }
+    fn show(&mut self) {
+        let s = self.window.inner_size();
+        self.gfx.flush(s.width, s.height, rgb(0, 0));
+    }
+}
+
 enum AppEvent {
     Core(Vec<CoreEvent>),
     /// `--play`
@@ -59,6 +81,18 @@ enum AppEvent {
 
 struct App {
     win: Option<Win>,
+    config: Option<Config>,
+    /// The panes in windows of their own.
+    own: HashMap<WindowId, (String, Win)>,
+    /// The window the mouse is in: '' the client's.
+    over: String,
+    panes: Panes,
+    /// The mouse was last seen by a pane.
+    in_pane: bool,
+    /// A press the panes have until the button comes up.
+    pane_drag: bool,
+    /// The press began in a text field.
+    in_field: bool,
     to_core: Box<dyn Fn(UiEvent)>,
     macros: HashSet<String>,
     clipboard: Option<smithay_clipboard::Clipboard>,
@@ -67,6 +101,9 @@ struct App {
     raw: bool,
     playing: bool,
     text: TextPane,
+    /// The game's text and the input line, px: x, y, width, height.
+    game: [f32; 4],
+    line: [f32; 4],
     input: Input,
     mods: ModifiersState,
     mouse: (f32, f32),
@@ -105,6 +142,8 @@ impl App {
                     }
                 }
                 CoreEvent::Quit => self.quit = true,
+                CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
+                CoreEvent::Panel(p) => self.panes.take(p),
             }
         }
     }
@@ -123,17 +162,20 @@ impl App {
 
     fn draw(&mut self) {
         let Some(win) = &mut self.win else { return };
+        if !self.own.is_empty() {
+            win.ctx.make_current(&win.surface).expect("make current");
+        }
         let size = win.window.inner_size();
+        let grid = win.grid(false);
+        let [gx, gy, gw, gh] = self.game;
+        let [ix, y, w, line_h] = self.line;
         let g = &mut win.gfx;
         let Cell { w: cw, h: ch, .. } = g.cell;
-        let (w, h) = (size.width as f32, size.height as f32);
-        let pad = (cw / 2.0).round();
-        let cols = ((w - 2.0 * pad) / cw).max(1.0) as usize;
-        let line_h = input_height(&g.cell);
-        self.text.draw(g, w, h - line_h);
+        self.text.draw(g, gx, gy, gw, gh);
         // The input line.
-        let y = h - line_h;
-        g.rect(0.0, y, w, 1.0, rgb(8, 0));
+        let pad = ix + (cw / 2.0).round();
+        let cols = ((w - cw) / cw).max(1.0) as usize;
+        g.rect(ix, y, w, 1.0, rgb(8, 0));
         let ty = (y + (line_h - ch) / 2.0).round();
         let text = self.input.shown();
         let first = (self.input.caret() + 1).saturating_sub(cols);
@@ -145,32 +187,167 @@ impl App {
         for (i, c) in text.iter().skip(first).take(cols).enumerate() {
             g.char(pad + i as f32 * cw, ty, *c, false, rgb(ECHO, 0));
         }
-        g.rect(pad + (self.input.caret() - first) as f32 * cw, ty, (cw / 6.0).ceil(), ch, rgb(ECHO, 0));
-        g.flush(size.width, size.height, rgb(0, 0));
+        if self.panes.focus.is_none() {
+            g.rect(pad + (self.input.caret() - first) as f32 * cw, ty, (cw / 6.0).ceil(), ch, rgb(ECHO, 0));
+        }
+        self.panes.draw(g, "", grid);
+        win.show();
         if let Some((path, at)) = &self.shot
             && at.elapsed() > self.shot_after
         {
             let mut f = format!("P6 {} {} 255\n", size.width, size.height).into_bytes();
-            f.extend(g.read(size.width, size.height));
+            f.extend(win.gfx.read(size.width, size.height));
             std::fs::write(path, f).expect("write the picture");
             std::process::exit(0);
         }
         win.surface.swap_buffers(&win.ctx).expect("swap");
+        for (id, own) in self.own.values_mut() {
+            own.ctx.make_current(&own.surface).expect("make current");
+            let grid = own.grid(true);
+            self.panes.draw(&mut own.gfx, id, grid);
+            own.show();
+            own.surface.swap_buffers(&own.ctx).expect("swap");
+        }
         self.last_draw = Instant::now();
         self.dirty = false;
+    }
+
+    /// Where the game's text and the input line are now, in pixels.
+    fn place(&mut self) {
+        let Some(win) = &self.win else { return };
+        let g = win.grid(false);
+        let line = input_height(&win.gfx.cell);
+        let l = &self.panes.layout;
+        if l.game[2] == 0.0 {
+            // Nothing said yet, or P1a's core: the whole window.
+            self.game = [0.0, 0.0, g.w, g.h - line];
+            self.line = [0.0, g.h - line, g.w, line];
+            return;
+        }
+        let (cols, rows) = ((g.w / g.cw).floor(), ((g.h - g.y0) / g.ch).floor());
+        let right = |r: scene::Rect| if r[0] + r[2] >= cols { g.w } else { ((r[0] + r[2]) * g.cw).round() };
+        let (r, x) = (l.input, (l.input[0] * g.cw).round());
+        let y = (g.y0 + r[1] * g.ch).round();
+        self.line = [x, y, right(r) - x, if r[1] + 1.0 >= rows { g.h - y } else { g.ch }];
+        let (r, x) = (l.game, (l.game[0] * g.cw).round());
+        let y = if r[1] <= 0.0 { 0.0 } else { (g.y0 + r[1] * g.ch).round() };
+        self.game = [x, y, right(r) - x, (g.y0 + (r[1] + r[3]) * g.ch).round() - y];
+    }
+
+    fn cursor(&self, name: &str) {
+        let icon = match name {
+            "pointer" => CursorIcon::Pointer,
+            "grab" => CursorIcon::Grab,
+            "grabbing" => CursorIcon::Grabbing,
+            "ew" => CursorIcon::EwResize,
+            "ns" => CursorIcon::NsResize,
+            "nwse" => CursorIcon::NwseResize,
+            "nesw" => CursorIcon::NeswResize,
+            "text" => CursorIcon::Text,
+            _ => CursorIcon::Default,
+        };
+        let own = self.own.values().find(|o| o.0 == self.over).map(|o| &o.1);
+        if let Some(w) = own.or(self.win.as_ref()) {
+            w.window.set_cursor(icon);
+        }
+    }
+
+    /// Opens and closes the panes' own windows as the core has it.
+    fn own_windows(&mut self, el: &ActiveEventLoop) {
+        self.own.retain(|_, (id, _)| self.panes.own().any(|b| b.id == *id));
+        let (Some(config), Some(cell)) = (&self.config, self.win.as_ref().map(|w| w.gfx.cell)) else { return };
+        for b in self.panes.own() {
+            if let Some((_, w)) = self.own.values().find(|o| o.0 == b.id) {
+                w.window.set_title(&b.title);
+                continue;
+            }
+            let size = winit::dpi::PhysicalSize::new((b.rect[2] * cell.w).ceil(), (b.rect[3] * cell.h).ceil());
+            let name = format!("mumecockpit-{}", b.id.replace('/', "-"));
+            let attrs = Window::default_attributes().with_title(&b.title).with_name(name, "pane").with_inner_size(size);
+            let window = glutin_winit::finalize_window(el, attrs, config).expect("a window");
+            let win = open(window, config);
+            self.own.insert(win.window.id(), (b.id.clone(), win));
+        }
+    }
+
+    /// The mouse in the cells of the window it is in.
+    fn cell(&self) -> (f32, f32) {
+        let own = self.own.values().find(|o| o.0 == self.over).map(|o| o.1.grid(true));
+        let Some(g) = own.or_else(|| self.win.as_ref().map(|w| w.grid(false))) else { return (0.0, 0.0) };
+        g.cell(self.mouse.0, self.mouse.1)
+    }
+
+    /// The mouse is over a pane, or on a dock's side, which can be dragged.
+    fn on_pane(&self) -> bool {
+        if self.raw {
+            return false;
+        }
+        let (cx, cy) = self.cell();
+        if !self.over.is_empty() || self.panes.at("", cx, cy).is_some() {
+            return true;
+        }
+        let Some(win) = &self.win else { return false };
+        let (x, y) = self.mouse;
+        let half = win.gfx.cell.w / 2.0;
+        let [gx, gy, gw, gh] = self.game;
+        let [ix, iy, iw, ih] = self.line;
+        let w = win.window.inner_size().width as f32;
+        let in_x = |x0: f32, wide: f32| x >= x0 + if x0 > 0.0 { half } else { 0.0 } && x < x0 + wide - if x0 + wide < w { half } else { 0.0 };
+        !(in_x(gx, gw) && y >= gy + if gy > 0.0 { half } else { 0.0 } && y < gy + gh || in_x(ix, iw) && y >= iy && y < iy + ih)
+    }
+
+    fn tell_mouse(&self, what: &'static str) {
+        let (x, y) = self.cell();
+        (self.to_core)(UiEvent::Mouse { win: self.over.clone(), what, x, y });
+    }
+
+    /// The field that has the keys loses them, or says what was done.
+    fn tell_field(&mut self, what: &'static str, text: String) {
+        if let Some(f) = &self.panes.focus {
+            self.panes.seq += 1;
+            (self.to_core)(UiEvent::Field { pane: f.pane.clone(), id: f.id, what, text, seq: self.panes.seq });
+        }
+    }
+
+    /// A key in a pane's text field.
+    fn on_field_key(&mut self, name: Option<String>, key: &Key, text: Option<&str>) {
+        let given = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Tab", "Shift+Tab"];
+        let Some((most, more)) = self.panes.focused().map(|f| (f.6, f.9.clone())) else { return self.panes.focus = None };
+        let Some(f) = &mut self.panes.focus else { return };
+        let before = f.input.text();
+        match key {
+            Key::Named(NamedKey::Enter) => return self.tell_field("submit", before),
+            Key::Named(NamedKey::Escape) => return self.tell_field("cancel", String::new()),
+            _ => {}
+        }
+        if let Some(n) = name.filter(|n| given.contains(&n.as_str()) || more.contains(n)) {
+            return self.tell_field("key", n);
+        }
+        edit(&mut f.input, self.mods, key, text, self.clipboard.as_ref());
+        if f.input.text().chars().count() > most {
+            f.input.set(&before);
+        }
+        let now = f.input.text();
+        if now != before {
+            self.tell_field("change", now);
+        }
     }
 
     /// The character of the input line under the mouse.
     fn input_char(&self) -> usize {
         let Some(win) = &self.win else { return 0 };
         let cw = win.gfx.cell.w;
-        self.input_first + ((self.mouse.0 - (cw / 2.0).round()) / cw).round().max(0.0) as usize
+        self.input_first + ((self.mouse.0 - self.line[0] - (cw / 2.0).round()) / cw).round().max(0.0) as usize
     }
 
     fn on_wheel(&mut self, el: &ActiveEventLoop, rows_up: f32) {
         self.wheel -= rows_up;
         let rows = self.wheel.trunc();
         self.wheel -= rows;
+        if rows != 0.0 && self.on_pane() {
+            let (x, y) = self.cell();
+            return (self.to_core)(UiEvent::Wheel { win: self.over.clone(), x, y, dx: 0.0, dy: rows });
+        }
         if rows != 0.0 {
             self.text.scroll(rows as isize);
             self.draw_soon(el);
@@ -179,6 +356,25 @@ impl App {
 
     fn on_move(&mut self, el: &ActiveEventLoop, x: f32, y: f32) {
         self.mouse = (x, y);
+        if self.pane_drag {
+            return self.tell_mouse("move");
+        }
+        let busy = self.in_input || self.in_field || self.text.dragging();
+        if !busy {
+            let on = self.on_pane();
+            if on {
+                self.tell_mouse("move");
+            } else if self.in_pane {
+                self.tell_mouse("leave");
+            }
+            self.in_pane = on;
+            if on {
+                return;
+            }
+        }
+        if self.in_field {
+            return;
+        }
         if self.in_input {
             self.input.point(self.input_char(), true);
             self.draw_soon(el);
@@ -193,7 +389,33 @@ impl App {
             let (at, (px, py), n) = self.click;
             let again = at.elapsed() < Duration::from_millis(400) && (x - px).abs() + (y - py).abs() < 8.0;
             self.click = (Instant::now(), (x, y), if again { n % 3 + 1 } else { 1 });
-            self.in_input = self.win.as_ref().is_some_and(|w| y >= w.window.inner_size().height as f32 - input_height(&w.gfx.cell));
+            let (cx, cy) = self.cell();
+            let was = self.panes.focus.as_ref().map(|f| (f.pane.clone(), f.id, f.input.text()));
+            self.in_field = self.panes.press(&self.over, cx, cy);
+            // The field it was in hears that it lost the keys.
+            if let Some((pane, id, text)) = was
+                && !self.panes.focus.as_ref().is_some_and(|f| self.in_field && f.pane == pane && f.id == id)
+            {
+                self.panes.seq += 1;
+                (self.to_core)(UiEvent::Field { pane, id, what: "blur", text, seq: self.panes.seq });
+                if !self.in_field {
+                    self.panes.focus = None;
+                }
+            }
+            if self.in_field {
+                if self.click.2 > 1
+                    && let Some(f) = &mut self.panes.focus
+                {
+                    f.input.select_all();
+                }
+                return self.draw_soon(el);
+            }
+            if self.on_pane() {
+                self.pane_drag = true;
+                self.tell_mouse("down");
+                return self.draw_soon(el);
+            }
+            self.in_input = y >= self.line[1];
             if !self.in_input {
                 self.text.press(x, y, self.click.2);
             } else if self.click.2 > 1 {
@@ -203,7 +425,11 @@ impl App {
                 self.input.point(self.input_char(), false);
             }
         } else {
+            if std::mem::take(&mut self.pane_drag) {
+                return self.tell_mouse("up");
+            }
             self.in_input = false;
+            self.in_field = false;
             if let Some(t) = self.text.release() {
                 if self.playing {
                     println!("copied {t:?}"); // a check leaves the clipboard alone
@@ -255,71 +481,101 @@ impl App {
 
     /// A key went down: its name for macros, what it means and what it types.
     fn on_press(&mut self, el: &ActiveEventLoop, name: Option<String>, key: &Key, text: Option<&str>) {
-        if let Some(name) = name
-            && self.macros.contains(&name)
+        if let Some(name) = &name
+            && self.macros.contains(name)
         {
-            return (self.to_core)(UiEvent::Key(name));
+            return (self.to_core)(UiEvent::Key(name.clone()));
         }
-        let (ctrl, shift, alt) = (self.mods.control_key(), self.mods.shift_key(), self.mods.alt_key());
+        if self.panes.focus.is_some() {
+            self.on_field_key(name, key, text);
+            return self.draw_soon(el);
+        }
         match key {
-            Key::Named(k) => match k {
-                NamedKey::Enter => {
-                    let (text, secret) = self.input.submit();
-                    // Send first: nothing is drawn before the command is on its way.
-                    (self.to_core)(UiEvent::Submit { text, secret });
-                    // The split shows the answer already (ADR 0117).
+            Key::Named(NamedKey::Enter) => {
+                let (text, secret) = self.input.submit();
+                // Send first: nothing is drawn before the command is on its way.
+                (self.to_core)(UiEvent::Submit { text, secret });
+                // The split shows the answer already (ADR 0117).
+            }
+            Key::Named(NamedKey::ArrowUp) => self.input.older(),
+            Key::Named(NamedKey::ArrowDown) => self.input.newer(),
+            Key::Named(NamedKey::PageUp) => self.text.page(true),
+            Key::Named(NamedKey::PageDown) => self.text.page(false),
+            Key::Named(NamedKey::Escape) => self.text.to_tail(),
+            _ => {
+                if !edit(&mut self.input, self.mods, key, text, self.clipboard.as_ref()) {
+                    return;
                 }
-                NamedKey::Backspace => self.input.backspace(ctrl || alt),
-                NamedKey::Delete => self.input.delete(ctrl),
-                NamedKey::ArrowLeft => self.input.left(ctrl, shift),
-                NamedKey::ArrowRight => self.input.right(ctrl, shift),
-                NamedKey::ArrowUp => self.input.older(),
-                NamedKey::ArrowDown => self.input.newer(),
-                NamedKey::Home => self.input.home(shift),
-                NamedKey::End => self.input.end(shift),
-                NamedKey::PageUp => self.text.page(true),
-                NamedKey::PageDown => self.text.page(false),
-                NamedKey::Escape => self.text.to_tail(),
-                NamedKey::Space => self.input.insert(" "),
-                _ => return,
-            },
-            Key::Character(c) if ctrl => match c.as_str() {
-                "a" => self.input.select_all(),
-                "e" => self.input.end(false),
-                "u" => self.input.clear(),
-                "w" => self.input.backspace(true),
-                "c" | "x" => {
-                    if let (Some(t), Some(c)) = (self.input.selected(), &self.clipboard) {
-                        c.store(t);
-                        if key.to_text() == Some("x") {
-                            self.input.backspace(false);
-                        }
-                    }
-                }
-                "v" => {
-                    if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load().ok()) {
-                        self.input.insert(t.lines().next().unwrap_or(""));
-                    }
-                }
-                _ => return,
-            },
-            Key::Character(c) if alt => match c.as_str() {
-                "b" => self.input.word_left(),
-                "f" => self.input.word_right(),
-                "d" => self.input.delete(true),
-                _ => return,
-            },
-            _ => match text {
-                Some(t) if !alt => self.input.insert(t),
-                _ => return,
-            },
+            }
         }
         self.draw_soon(el);
     }
 }
 
+/// A key that edits a line; false when it does not.
+fn edit(input: &mut Input, mods: ModifiersState, key: &Key, text: Option<&str>, clipboard: Option<&smithay_clipboard::Clipboard>) -> bool {
+    let (ctrl, shift, alt) = (mods.control_key(), mods.shift_key(), mods.alt_key());
+    match key {
+            Key::Named(k) => match k {
+                NamedKey::Backspace => input.backspace(ctrl || alt),
+                NamedKey::Delete => input.delete(ctrl),
+                NamedKey::ArrowLeft => input.left(ctrl, shift),
+                NamedKey::ArrowRight => input.right(ctrl, shift),
+                NamedKey::Home => input.home(shift),
+                NamedKey::End => input.end(shift),
+                NamedKey::Space => input.insert(" "),
+                _ => return false,
+            },
+            Key::Character(c) if ctrl => match c.as_str() {
+                "a" => input.select_all(),
+                "e" => input.end(false),
+                "u" => input.clear(),
+                "w" => input.backspace(true),
+                "c" | "x" => {
+                    if let (Some(t), Some(c)) = (input.selected(), clipboard) {
+                        c.store(t);
+                        if key.to_text() == Some("x") {
+                            input.backspace(false);
+                        }
+                    }
+                }
+                "v" => {
+                    if let Some(t) = clipboard.and_then(|c| c.load().ok()) {
+                        input.insert(t.lines().next().unwrap_or(""));
+                    }
+                }
+                _ => return false,
+            },
+            Key::Character(c) if alt => match c.as_str() {
+                "b" => input.word_left(),
+                "f" => input.word_right(),
+                "d" => input.delete(true),
+                _ => return false,
+            },
+            _ => match text {
+                Some(t) if !alt => input.insert(t),
+                _ => return false,
+            },
+    }
+    true
+}
+
 fn input_height(c: &Cell) -> f32 {
     (c.h * 1.5).round()
+}
+
+fn open(window: Window, config: &Config) -> Win {
+    let display = config.display();
+    let raw = window.window_handle().expect("window handle").as_raw();
+    let want = ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(Some(Version::new(3, 0)))).build(Some(raw));
+    let ctx = unsafe { display.create_context(config, &want) }.expect("an OpenGL ES 3 context");
+    let surface = unsafe { display.create_window_surface(config, &window.build_surface_attributes(Default::default()).expect("surface size")) }.expect("a GL surface");
+    let ctx = ctx.make_current(&surface).expect("make current");
+    // Never wait for the screen: a picture is handed over as soon as it is drawn.
+    surface.set_swap_interval(&ctx, SwapInterval::DontWait).expect("swap interval 0");
+    let gl = unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) };
+    let gfx = Gfx::new(gl, cell_for(&window));
+    Win { gfx, surface, ctx, window }
 }
 
 impl ApplicationHandler<AppEvent> for App {
@@ -332,22 +588,15 @@ impl ApplicationHandler<AppEvent> for App {
             .with_window_attributes(Some(attrs))
             .build(el, ConfigTemplateBuilder::new(), |c| c.min_by_key(|c| (c.num_samples(), c.alpha_size())).expect("a GL config"))
             .expect("a window with OpenGL");
-        let window = window.expect("a window");
-        let display = config.display();
-        let raw = window.window_handle().expect("window handle").as_raw();
-        let want = ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(Some(Version::new(3, 0)))).build(Some(raw));
-        let ctx = unsafe { display.create_context(&config, &want) }.expect("an OpenGL ES 3 context");
-        let surface = unsafe { display.create_window_surface(&config, &window.build_surface_attributes(Default::default()).expect("surface size")) }.expect("a GL surface");
-        let ctx = ctx.make_current(&surface).expect("make current");
-        // Never wait for the screen: a picture is handed over as soon as it is drawn.
-        surface.set_swap_interval(&ctx, SwapInterval::DontWait).expect("swap interval 0");
-        let gl = unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) };
-        let gfx = Gfx::new(gl, cell_for(&window));
+        let win = open(window.expect("a window"), &config);
+        let window = &win.window;
         if let RawDisplayHandle::Wayland(d) = window.display_handle().expect("display handle").as_raw() {
             // SAFETY: the display lives as long as the event loop, which outlives the app.
             self.clipboard = Some(unsafe { smithay_clipboard::Clipboard::new(d.display.as_ptr()) });
         }
-        self.win = Some(Win { gfx, surface, ctx, window });
+        self.win = Some(win);
+        self.config = Some(config);
+        self.place();
         self.draw();
     }
 
@@ -362,7 +611,14 @@ impl ApplicationHandler<AppEvent> for App {
 
     fn user_event(&mut self, el: &ActiveEventLoop, ev: AppEvent) {
         match ev {
-            AppEvent::Core(evs) => self.on_core(evs),
+            AppEvent::Core(evs) => {
+                let laid = evs.iter().any(|e| matches!(e, CoreEvent::Panel(Panel::Layout(_))));
+                self.on_core(evs);
+                if laid {
+                    self.place();
+                    self.own_windows(el);
+                }
+            }
             AppEvent::Play(step) => return self.play(el, step),
         }
         if self.quit {
@@ -371,14 +627,36 @@ impl ApplicationHandler<AppEvent> for App {
         self.draw_soon(el);
     }
 
-    fn window_event(&mut self, el: &ActiveEventLoop, _: WindowId, ev: WindowEvent) {
+    fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, ev: WindowEvent) {
+        if let Some((pane, win)) = self.own.get_mut(&id) {
+            match &ev {
+                WindowEvent::CloseRequested => return (self.to_core)(UiEvent::Own { pane: pane.clone(), cols: 0, rows: 0 }),
+                WindowEvent::Resized(s) => {
+                    win.resize(*s);
+                    let g = win.grid(true);
+                    let (cols, rows) = ((g.w / g.cw - 1.0).max(1.0) as u16, (g.h / g.ch).max(1.0) as u16);
+                    (self.to_core)(UiEvent::Own { pane: pane.clone(), cols, rows });
+                    return self.draw();
+                }
+                WindowEvent::ScaleFactorChanged { .. } => return win.gfx.set_cell(cell_for(&win.window)),
+                WindowEvent::CursorMoved { .. } if self.over != *pane => self.over = pane.clone(),
+                _ => {}
+            }
+        } else if matches!(ev, WindowEvent::CursorMoved { .. }) {
+            self.over.clear();
+        }
         match ev {
             WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::CursorLeft { .. } if self.in_pane && !self.pane_drag => {
+                self.in_pane = false;
+                self.tell_mouse("leave");
+            }
             WindowEvent::Resized(s) => {
-                if let (Some(win), Some(w), Some(h)) = (&mut self.win, NonZeroU32::new(s.width), NonZeroU32::new(s.height)) {
-                    win.surface.resize(&win.ctx, w, h);
-                    let Cell { w: cw, h: ch, .. } = win.gfx.cell;
-                    (self.to_core)(UiEvent::Size { cols: (s.width as f32 / cw) as u16 - 1, rows: ((s.height as f32 / ch) - 1.5) as u16 });
+                if let Some(win) = &self.win {
+                    win.resize(s);
+                    let g = win.grid(false);
+                    (self.to_core)(UiEvent::Size { cols: (g.w / g.cw) as u16, rows: ((g.h - g.y0) / g.ch) as u16 });
+                    self.place();
                     self.draw();
                 }
             }
@@ -453,6 +731,15 @@ fn main() {
     };
     let mut app = App {
         win: None,
+        config: None,
+        own: HashMap::new(),
+        over: String::new(),
+        panes: Panes::default(),
+        in_pane: false,
+        pane_drag: false,
+        in_field: false,
+        game: [0.0; 4],
+        line: [0.0; 4],
         to_core,
         macros: HashSet::new(),
         clipboard: None,
@@ -475,6 +762,7 @@ fn main() {
     el.run_app(&mut app).expect("event loop");
     // The clipboard and the window go before their display does.
     app.clipboard = None;
+    app.own.clear();
     let (tx, rx) = channel();
     (app.to_core)(UiEvent::Quit(tx));
     let _ = rx.recv_timeout(Duration::from_secs(2));

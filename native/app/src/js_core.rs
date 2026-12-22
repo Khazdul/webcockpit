@@ -3,7 +3,8 @@
 
 use crate::model::*;
 use crate::net::{Address, Conn, NetEvent};
-use crate::store::{Op, Store};
+use crate::scene::{Field, Layout, Op, Panel};
+use crate::store::{Op as Write, Store};
 use serde::Deserialize;
 use std::cell::RefCell;
 use v8::{ValueDeserializerHelper, ValueSerializerHelper};
@@ -241,15 +242,15 @@ fn db_write(scope: &mut Scope, a: Args, _: Ret) {
         let text = |scope: &mut Scope, i| op.get_index(scope, i).expect("an op's part").to_rust_string_lossy(scope);
         let db = text(scope, 1);
         ops.push(match text(scope, 0).as_str() {
-            "put" => Op::Put(db, text(scope, 2), text(scope, 3), ab(op.get_index(scope, 4).expect("a value"))),
-            "del" => Op::Del(db, text(scope, 2), text(scope, 3)),
-            "clear" => Op::Clear(db, text(scope, 2)),
+            "put" => Write::Put(db, text(scope, 2), text(scope, 3), ab(op.get_index(scope, 4).expect("a value"))),
+            "del" => Write::Del(db, text(scope, 2), text(scope, 3)),
+            "clear" => Write::Clear(db, text(scope, 2)),
             "keep" => {
                 let names = v8::Local::<v8::Array>::try_from(op.get_index(scope, 2).expect("names")).expect("names");
-                Op::Keep(db, (0..names.length()).map(|i| names.get_index(scope, i).expect("a name").to_rust_string_lossy(scope)).collect())
+                Write::Keep(db, (0..names.length()).map(|i| names.get_index(scope, i).expect("a name").to_rust_string_lossy(scope)).collect())
             }
-            "meta" => Op::Meta(db, ab(op.get_index(scope, 2).expect("a value"))),
-            "drop" => Op::Drop(db),
+            "meta" => Write::Meta(db, ab(op.get_index(scope, 2).expect("a value"))),
+            "drop" => Write::Drop(db),
             what => return throw(scope, &format!("dbWrite: {what}")),
         });
     }
@@ -267,10 +268,17 @@ enum Wire {
     Macros(tag::Macros, Vec<String>),
     State(tag::State, String, String),
     Quit((tag::Quit,)),
+    Layout(tag::Layout, Layout),
+    Pane(tag::Pane, String, Vec<Op>),
+    Fields(tag::Fields, String, u32, Vec<Field>),
+    Tip(tag::Tip, String, f32, f32, String),
+    Cursor(tag::Cursor, String),
+    Focus(tag::Focus, String, u32, bool),
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit");
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit"
+        Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus");
 }
 
 fn line(text: String, runs: Vec<(u32, u32, i64, i64, u8)>) -> Line {
@@ -299,6 +307,12 @@ impl From<Wire> for CoreEvent {
             Wire::Macros(_, m) => CoreEvent::Macros(m),
             Wire::State(_, s, why) => CoreEvent::State(s, why),
             Wire::Quit(_) => CoreEvent::Quit,
+            Wire::Layout(_, l) => CoreEvent::Panel(Panel::Layout(l)),
+            Wire::Pane(_, id, ops) => CoreEvent::Panel(Panel::Pane(id, ops)),
+            Wire::Fields(_, id, seq, l) => CoreEvent::Panel(Panel::Fields(id, seq, l)),
+            Wire::Tip(_, win, x, y, s) => CoreEvent::Panel(Panel::Tip(win, x, y, s)),
+            Wire::Cursor(_, c) => CoreEvent::Panel(Panel::Cursor(c)),
+            Wire::Focus(_, pane, id, select) => CoreEvent::Panel(Panel::Focus(pane, id, select)),
         }
     }
 }
@@ -340,6 +354,10 @@ fn run(rx: Receiver<CoreIn>) {
     let submit = function(scope, "coreSubmit");
     let key = function(scope, "coreKey");
     let size = function(scope, "coreSize");
+    let mouse = function(scope, "coreMouse");
+    let wheel = function(scope, "coreWheel");
+    let field = function(scope, "coreField");
+    let own = function(scope, "coreOwn");
     let quit = function(scope, "coreQuit");
     let tick = function(scope, "coreTick");
     let flush = function(scope, "coreFlush");
@@ -394,6 +412,10 @@ fn run(rx: Receiver<CoreIn>) {
                     UiEvent::Submit { text, secret } => call(scope, &submit, &[Arg::Str(text), Arg::Bool(secret)]),
                     UiEvent::Key(name) => call(scope, &key, &[Arg::Str(name)]),
                     UiEvent::Size { cols, rows } => call(scope, &size, &[Arg::Num(cols.into()), Arg::Num(rows.into())]),
+                    UiEvent::Mouse { win, what, x, y } => call(scope, &mouse, &[Arg::Str(win), Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into())]),
+                    UiEvent::Wheel { win, x, y, dx, dy } => call(scope, &wheel, &[Arg::Str(win), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(dx.into()), Arg::Num(dy.into())]),
+                    UiEvent::Field { pane, id, what, text, seq } => call(scope, &field, &[Arg::Str(pane), Arg::Num(id.into()), Arg::Str(what.into()), Arg::Str(text), Arg::Num(seq.into())]),
+                    UiEvent::Own { pane, cols, rows } => call(scope, &own, &[Arg::Str(pane), Arg::Num(cols.into()), Arg::Num(rows.into())]),
                     UiEvent::Quit(done) => {
                         call(scope, &quit, &[]);
                         // Saving goes through a few timers of the core's.

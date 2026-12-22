@@ -126,3 +126,4 @@
     }
   };
 })();
+globalThis.noFiles = () => ({});

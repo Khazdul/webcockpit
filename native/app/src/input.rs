@@ -120,6 +120,12 @@ impl Input {
         self.anchor = None;
         self.at = None;
     }
+    /// Another text, the caret at its end (a pane's field).
+    pub fn set(&mut self, s: &str) {
+        self.text = s.chars().collect();
+        self.caret = self.text.len();
+        self.anchor = None;
+    }
     fn put(&mut self, s: &str) {
         self.text = s.chars().collect();
         self.select_all();

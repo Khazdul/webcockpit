@@ -24,7 +24,12 @@ import { normalizeKey } from '../../src/script/keys';
 import { LineAssembler } from '../../src/text/assembler';
 import { UI_COLORS } from '../../src/theme/presets';
 import { TRUECOLOR, gmcpKey } from '../../src/core/types';
+import { Cockpit, type CockpitWire, type Popped } from './cockpit';
+import type { FieldEvent } from '../../src/panes/script-pane';
 import { FileProfiles } from './profiles';
+import { PaneSurface } from './surface';
+import { CharacterView, GroupView, type PaneEnv, TimersView } from './views/builtin';
+import { CommView } from './views/comm';
 
 // ------------------------------------------------------------ to the window
 
@@ -37,7 +42,8 @@ type Wire =
   | ['mask', boolean]
   | ['macros', string[]]
   | ['state', string, string]
-  | ['quit'];
+  | ['quit']
+  | CockpitWire;
 
 let batch: Wire[] = [];
 const out = (w: Wire): void => void batch.push(w);
@@ -127,9 +133,41 @@ function beforeBus(bus: Bus, poll: InfoPoll): Pick<Bus, 'emit'> {
 const assembler = new LineAssembler(beforeBus(bus, poll));
 const session = new Session({ bus, sink: assembler, socketFactory });
 const profiles = new FileProfiles();
-const settings: { profile: string } = { profile: 'default', ...(JSON.parse(host.read('settings.json') ?? '{}') as object) };
+const settings: { profile: string; windows: Record<string, Popped> } = { profile: 'default', windows: {}, ...(JSON.parse(host.read('settings.json') ?? '{}') as object) };
 const saveSettings = (): void => host.write('settings.json', `${JSON.stringify(settings, null, 2)}\n`);
 let cols = 80;
+
+// ---------------------------------------------------------------- the panes
+
+const cockpit = new Cockpit(store, settings.windows, saveSettings, out, () => out(['focus', '', 0, false]));
+const wakes = new Map<string, ReturnType<typeof setTimeout>>();
+const paneEnv: PaneEnv = {
+  game,
+  settings: store,
+  send: (command) => session.sendCommand(command),
+  playing: () => session.state === 'playing',
+  changed: (p) => cockpit.changed(p.id),
+  wake: (p, at) => {
+    clearTimeout(wakes.get(p.id));
+    wakes.set(p.id, setTimeout(() => cockpit.changed(p.id), Math.max(0, at - Date.now())));
+  },
+};
+const character = new CharacterView(paneEnv);
+const comm = new CommView(paneEnv, bus, openDb);
+for (const p of [character, new GroupView(paneEnv), new TimersView(paneEnv), comm]) cockpit.add(p);
+game.subscribe((part) => {
+  if (part === 'char') character.settle();
+  if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
+  if (part === 'char') cockpit.relayout(); // the name is a title
+});
+cockpit.onLayout(() => {
+  const c = Math.max(1, cockpit.game.w - 1);
+  if (c === cols && cockpit.game.h === rows) return;
+  cols = c;
+  rows = cockpit.game.h;
+  session.setWindowSize(cols, rows);
+});
+let rows = 0;
 
 /** Rows that are ours, not the game's: no rule sees them. */
 function print(rows: readonly StyledRow[]): void {
@@ -196,9 +234,23 @@ function client(name: string, args: string): void {
       settings.profile = args;
       saveSettings();
       return void loadProfile();
+    case 'panes':
+      return paneCommand(args);
     default:
       sys(`#${name} is not in this client yet.`);
   }
+}
+
+/** `#panes`: the list; `#panes <name> [on|off|window|client]`. */
+function paneCommand(args: string): void {
+  const [name = '', what = ''] = args.toLowerCase().split(/\s+/);
+  const list = cockpit.list();
+  if (!name) return list.forEach((p) => sys(`${p.id.padEnd(16)} ${p.on ? 'on' : 'off'}${p.own ? ', in a window of its own' : ''}  (${p.title})`));
+  const p = list.find((q) => q.id === name) ?? list.find((q) => q.id.split('/').pop() === name || q.title.toLowerCase().startsWith(name));
+  if (!p) return sys(`There is no pane ${name}. #panes lists them.`);
+  if (what === 'window') cockpit.popOut(p.id);
+  else if (what === 'client') cockpit.popIn(p.id);
+  else cockpit.setOn(p.id, what === 'on' ? true : what === 'off' ? false : !p.on);
 }
 
 async function loadProfile(): Promise<void> {
@@ -240,6 +292,7 @@ async function startScripts(): Promise<void> {
     cols: () => cols,
     storage: localStorage,
     gmcp,
+    panes: new PaneSurface(cockpit, store),
   });
   await h.start();
   scripts = h;
@@ -327,9 +380,18 @@ Object.assign(globalThis, {
   },
   coreSubmit: (text: string, secret: boolean): void => (secret && isConnected() ? session.sendCommand(text) : user(() => script.input(text))),
   coreKey: (name: string): void => user(() => void script.runMacro(name)),
-  coreSize(c: number, r: number): void {
-    cols = c;
-    session.setWindowSize(c, r);
+  /** The window in cells, the input line's row among them. */
+  coreSize: (c: number, r: number): void => cockpit.resize(c, r),
+  /** The mouse in cells of a window: '' the client's, else a pane's own. */
+  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number): void => cockpit.mouse(win, what, x, y),
+  coreWheel: (win: string, x: number, y: number, dx: number, dy: number): void => cockpit.wheel(win, x, y, dx, dy),
+  coreField: (pane: string, id: number, type: FieldEvent['type'], text: string, seq: number): void =>
+    cockpit.field(pane, id, (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent, seq),
+  /** A pane's own window: its size, or that it was closed. */
+  coreOwn(pane: string, c: number, r: number): void {
+    if (!cockpit.has(pane)) return;
+    if (c > 0) cockpit.resizeOwn(pane, c, r);
+    else cockpit.close(pane);
   },
   coreQuit(): void {
     session.disconnect();
@@ -340,6 +402,7 @@ Object.assign(globalThis, {
   /** After every call: rules may have changed, and the batch goes out. */
   coreFlush(): void {
     tellMacros();
+    cockpit.flush();
     flush();
   },
 });

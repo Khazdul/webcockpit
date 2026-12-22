@@ -27,7 +27,11 @@ const r = await build({
     __WC_COMMIT__: JSON.stringify(git()),
     'import.meta.env.DEV': 'false',
     'import.meta.url': '""',
+    'import.meta.env': '{}',
+    // The one glob left lists the portraits' files: there are none here.
+    'import.meta.glob': 'noFiles',
   },
+  loader: { '.css': 'empty' },
   plugins: [
     {
       name: 'raw', // Vite's `?raw`

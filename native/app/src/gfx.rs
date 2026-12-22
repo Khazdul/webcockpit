@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use swash::{
     FontRef,
     scale::{Render, ScaleContext, Source},
-    zeno::Format,
+    zeno::{Cap, Format, Join, Mask, Placement, Stroke, Transform},
 };
 
 static REGULAR: &[u8] = include_bytes!("../fonts/Hack-Regular.ttf");
@@ -67,13 +67,25 @@ pub fn measure(px: f32) -> Cell {
     Cell { w: w.round().max(1.0), h: h.max(1.0), base: m.ascent.round(), px }
 }
 
+/// A font of the system's that has `c`, asked of fontconfig where it exists.
+fn spare_font(c: char) -> Vec<u8> {
+    let want = format!(":charset={:x}:spacing=mono", c as u32);
+    let found = std::process::Command::new("fc-match").args(["-f", "%{file}", &want]).output();
+    found.ok().and_then(|o| std::fs::read(String::from_utf8(o.stdout).ok()?).ok()).unwrap_or_default()
+}
+
 pub struct Gfx {
     pub gl: glow::Context,
     view: Option<glow::UniformLocation>,
     ctx: ScaleContext,
     glyphs: HashMap<(char, bool), Option<Glyph>>,
+    icons: HashMap<String, HashMap<u32, Option<Glyph>>>,
+    /// Fonts for characters Hack does not have; empty: there is none.
+    spare: HashMap<char, Vec<u8>>,
     pen: (i32, i32, i32),
     data: Vec<f32>,
+    /// Left, top, right, bottom: nothing is drawn outside.
+    pub clip: Option<[f32; 4]>,
     pub cell: Cell,
 }
 
@@ -108,7 +120,7 @@ impl Gfx {
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
             gl.get_uniform_location(prog, "view")
         };
-        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), pen: (0, 0, 0), data: vec![], cell };
+        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), icons: HashMap::new(), spare: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell };
         g.set_cell(cell);
         g
     }
@@ -117,6 +129,7 @@ impl Gfx {
     pub fn set_cell(&mut self, cell: Cell) {
         self.cell = cell;
         self.glyphs.clear();
+        self.icons.clear();
         self.pen = (8, 0, 8);
         unsafe {
             self.gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::R8 as i32, ATLAS, ATLAS, 0, glow::RED, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(None));
@@ -144,11 +157,20 @@ impl Gfx {
     }
 
     fn raster(&mut self, c: char, bold: bool) -> Option<Glyph> {
-        let f = FontRef::from_index(if bold { BOLD_FACE } else { REGULAR }, 0)?;
+        let mut f = FontRef::from_index(if bold { BOLD_FACE } else { REGULAR }, 0)?;
+        if f.charmap().map(c) == 0 {
+            let spare = self.spare.entry(c).or_insert_with(|| spare_font(c));
+            f = FontRef::from_index(spare, 0)?;
+        }
         let id = f.charmap().map(c);
         let mut scaler = self.ctx.builder(f).size(self.cell.px).hint(false).build();
         let img = Render::new(&[Source::Outline]).format(Format::Alpha).render(&mut scaler, id)?;
-        let (w, h) = (img.placement.width as i32, img.placement.height as i32);
+        self.keep(&img.data, img.placement)
+    }
+
+    /// Puts a picture in the atlas.
+    fn keep(&mut self, data: &[u8], place: Placement) -> Option<Glyph> {
+        let (w, h) = (place.width as i32, place.height as i32);
         if w == 0 || h == 0 {
             return None;
         }
@@ -159,13 +181,48 @@ impl Gfx {
         if y + h > ATLAS {
             return None; // full: thousands of different characters at one size
         }
-        self.upload(x, y, w, h, &img.data);
+        self.upload(x, y, w, h, data);
         self.pen = (x + w + 1, y, row.max(h));
-        Some(Glyph { at: [x as f32, y as f32, w as f32, h as f32], left: img.placement.left as f32, top: img.placement.top as f32 })
+        Some(Glyph { at: [x as f32, y as f32, w as f32, h as f32], left: place.left as f32, top: place.top as f32 })
+    }
+
+    /// A box of the atlas (`at`) on the screen, cut to the clip.
+    fn quad(&mut self, mut p: [f32; 4], mut at: [f32; 4], c: [f32; 4]) {
+        if let Some([l, t, r, b]) = self.clip {
+            let (x0, y0, x1, y1) = (p[0].max(l), p[1].max(t), (p[0] + p[2]).min(r), (p[1] + p[3]).min(b));
+            if x0 >= x1 || y0 >= y1 {
+                return;
+            }
+            if at[2] > 0.0 {
+                at = [at[0] + x0 - p[0], at[1] + y0 - p[1], x1 - x0, y1 - y0];
+            }
+            p = [x0, y0, x1 - x0, y1 - y0];
+        }
+        self.data.extend(p);
+        self.data.extend(at);
+        self.data.extend(c);
     }
 
     pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, c: [f32; 4]) {
-        self.data.extend([x, y, w, h, 1.0, 1.0, 0.0, 0.0, c[0], c[1], c[2], c[3]]);
+        self.quad([x, y, w, h], [1.0, 1.0, 0.0, 0.0], c);
+    }
+
+    /// An SVG path in a box of 24 drawn with a round 2 wide line, `size` px high.
+    pub fn icon(&mut self, x: f32, y: f32, size: f32, path: &str, c: [f32; 4]) {
+        let n = size as u32;
+        let known = self.icons.get(path).and_then(|m| m.get(&n)).copied();
+        let g = known.unwrap_or_else(|| {
+            let k = size / 24.0;
+            let mut line = Stroke::new(2.0);
+            line.cap(Cap::Round).join(Join::Round);
+            let (data, place) = Mask::new(path).style(line).transform(Some(Transform::scale(k, k))).size(n, n).render();
+            let g = self.keep(&data, place);
+            self.icons.entry(path.into()).or_default().insert(n, g);
+            g
+        });
+        if let Some(g) = g {
+            self.quad([x, y, g.at[2], g.at[3]], g.at, c);
+        }
     }
 
     /// One character in the cell whose top left corner is `x`, `y`.
@@ -175,7 +232,7 @@ impl Gfx {
         }
         if let Some(g) = self.glyph(c, bold) {
             let y = y + self.cell.base - g.top;
-            self.data.extend([x + g.left, y, g.at[2], g.at[3], g.at[0], g.at[1], g.at[2], g.at[3], col[0], col[1], col[2], col[3]]);
+            self.quad([x + g.left, y, g.at[2], g.at[3]], g.at, col);
         }
     }
 

@@ -56,6 +56,8 @@ pub enum CoreEvent {
     Macros(Vec<String>),
     /// The connection's state (`ConnState`), and why it closed.
     State(String, String),
+    /// The panes (scene.rs).
+    Panel(crate::scene::Panel),
     /// `#exit`.
     Quit,
 }
@@ -66,8 +68,15 @@ pub enum UiEvent {
     Submit { text: String, secret: bool },
     /// A bound key.
     Key(String),
-    /// The output's size in cells.
+    /// The window's size in cells, the input line's row among them.
     Size { cols: u16, rows: u16 },
+    /// The mouse in cells; `win` is '' or the pane whose own window it is in.
+    Mouse { win: String, what: &'static str, x: f32, y: f32 },
+    Wheel { win: String, x: f32, y: f32, dx: f32, dy: f32 },
+    /// What was done in a text field (`FieldEvent`), numbered.
+    Field { pane: String, id: u32, what: &'static str, text: String, seq: u32 },
+    /// A pane's own window: its size, or 0 when the player closed it.
+    Own { pane: String, cols: u16, rows: u16 },
     /// Save and hang up; answered when it is done.
     Quit(std::sync::mpsc::Sender<()>),
 }

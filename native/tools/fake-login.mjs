@@ -8,8 +8,24 @@ net.createServer((s) => {
   s.on('error', () => {});
   let step = 0;
   let buf = Buffer.alloc(0);
+  s.write(Buffer.from([255, 251, 201]));
   s.write('Welcome to a stand-in for MUME.\r\n\r\nBy what name do you wish to be known? ');
   s.write(GA);
+  const gmcp = (pkg, data) => s.write(Buffer.concat([Buffer.from([255, 250, 201]), Buffer.from(`${pkg} ${JSON.stringify(data)}`), Buffer.from([255, 240])]));
+  // A character in a fight, a group and some talk.
+  const world = () => {
+    gmcp('Char.Name', { name: 'Gittan', fullname: 'Gittan the Mock' });
+    gmcp('Char.StatusVars', { level: 27, race: 'Dwarf' });
+    gmcp('Char.Vitals', { hp: 87, maxhp: 270, mana: 64, maxmana: 90, mp: 101, maxmp: 130, xp: 9500000, tp: 40000, mood: 'normal', alertness: 'careful', position: 'standing', 'spell-effort': 'quick', carrying: 'heavy', wimpy: 60, ride: 'a pony', sneak: 's', climb: null, swim: false });
+    gmcp('Group.Set', [
+      { id: 1, name: 'Gittan', type: 'you', hp: 87, maxhp: 270, mana: 64, maxmana: 90, mp: 101, maxmp: 130, position: 'fighting', sanctuary: true, room: 'On a Hill', mapid: 5 },
+      { id: 2, name: 'Borin', type: 'ally', 'hp-string': 'hurt', 'mana-string': 'hot', 'mp-string': 'tired', position: 'standing', poison: true, room: 'On a Hill', mapid: 5 },
+      { id: 3, name: 'a pony', type: 'npc', label: 'MIN', hp: 90, maxhp: 100, mp: 200, maxmp: 200, position: 'standing', room: 'By the River', mapid: 9 },
+    ]);
+    gmcp('Comm.Channel.List', [{ name: 'tales', caption: 'Tales' }, { name: 'tells', caption: 'Tells' }]);
+    gmcp('Comm.Channel.Text', { channel: 'tales', talker: 'Halbarad', 'talker-type': 'ally', text: "Halbarad narrates 'anyone for a walk to the Trollshaws tonight, we need a healer and somebody with a key'" });
+    gmcp('Comm.Channel.Text', { channel: 'tells', talker: 'Borin', 'talker-type': 'ally', text: "Borin tells you 'on my way'" });
+  };
   const line = (l) => {
     process.stdout.write(`< ${JSON.stringify(l)}\n`);
     if (step === 0) {
@@ -18,8 +34,16 @@ net.createServer((s) => {
       s.write(Buffer.from([255, 252, 1]));
       s.write('\r\nReconnecting.\r\n');
       for (let i = 1; i <= 120; i++) s.write(`Old line ${i} of the evening's text.\r\n`);
+      world();
       s.write('\r\no HP:Fine>');
       s.write(GA);
+    } else if (/'locate/.test(l)) {
+      s.write("A troll - Inside  Far away  key: 'abcdefghi'\r\nBorin - On a hill  Very near  key: 'uxevjobve'\r\n\r\no HP:Fine>");
+      s.write(GA);
+    } else if (/'watch/.test(l)) {
+      s.write('You feel aware of this place.\r\n\r\no HP:Fine>');
+      s.write(GA);
+      setTimeout(() => s.write('[home] A troll arrives from the north.\r\n'), 200);
     } else if (l === 'quit') {
       return s.end('Goodbye.\r\n');
     } else {
