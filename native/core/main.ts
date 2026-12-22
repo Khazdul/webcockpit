@@ -35,6 +35,7 @@ import { PaneSurface } from './surface';
 import { type PaneEnv, TimersView } from './views/builtin';
 import { GroupView } from './views/group';
 import { CharacterView } from './views/character';
+import { Looks } from './looks';
 import { CommView } from './views/comm';
 import { MapView } from './views/map';
 import { MapMarkHub } from '../../src/map/marks';
@@ -244,7 +245,11 @@ const paneEnv: PaneEnv = {
     wakes.set(p.id, setTimeout(() => cockpit.changed(p.id), Math.max(0, at - Date.now())));
   },
 };
-const character = new CharacterView(paneEnv);
+const looks = new Looks(game, store, openDb);
+looks.subscribe(() => {
+  for (const id of ['character', 'group'] as const) cockpit.changed(id);
+});
+const character = new CharacterView(paneEnv, looks);
 const comm = new CommView(paneEnv, bus, openDb);
 const marks = new MapMarkHub();
 const notes = new RoomNotes({ enabled: () => store.get().mapper.notes });
@@ -252,7 +257,7 @@ let cell = { w: 0, h: 0, dpr: 1 };
 /** In a window of its own, perhaps on a screen of another scale. */
 let mapCell: typeof cell | null = null;
 const map = new MapView({ ...paneEnv, bus, marks, notes, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tip: (text) => cockpit.tell(text) });
-for (const p of [character, new GroupView(paneEnv), new TimersView(paneEnv), comm, map]) cockpit.add(p);
+for (const p of [character, new GroupView(paneEnv, looks), new TimersView(paneEnv), comm, map]) cockpit.add(p);
 game.subscribe((part) => {
   if (part === 'char') character.settle();
   if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
@@ -441,6 +446,7 @@ const cloud = new Cloud({
   library: () => library,
   profile: () => settings.profile,
   runs,
+  forgetLooks: () => looks.forget(),
   character: () => charName || null,
   sys,
   mask: (on) => out(['mask', on]),

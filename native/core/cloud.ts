@@ -16,7 +16,7 @@ import type { OwnerSync } from '../../src/chrome/frames/start-menu-model';
 import type { SyncKind } from '../../shared/cloud/api';
 import { onPlaying, setPlaying } from '../../src/core/playing';
 import { currentSpace } from '../../src/core/space';
-import { onStored } from '../../src/core/store-events';
+import { noteSynced, onStored } from '../../src/core/store-events';
 import type { ProfileStore } from '../../src/profiles/store';
 import type { ScriptLibrary } from '../../src/scripts/library';
 import type { SettingsStore } from '../../src/settings/store';
@@ -38,9 +38,12 @@ import { eventWords } from '../../src/cloud/space/words';
 import { ItemCodec } from '../../src/cloud/sync/codec';
 import { SyncEngine } from '../../src/cloud/sync/engine';
 import { ITEM_SPECS, SYNC_SPECS_WITH_RUNS } from '../../src/cloud/sync/items';
-import { type Remote, RemoteError, type SettingsItem } from '../../src/cloud/sync/types';
+import { LOOKS_KEY } from '../../src/looks/store';
+import { type LocalItems, type Remote, RemoteError, type SettingsItem } from '../../src/cloud/sync/types';
 
-const KINDS: readonly SyncKind[] = ['profile', 'script', 'scriptData', 'comm', 'timers', 'run', 'settings'];
+const KINDS: readonly SyncKind[] = ['profile', 'script', 'scriptData', 'comm', 'timers', 'run', 'settings', 'lookImage', 'looks'];
+/** Chosen in the web client and only read here: nothing in the app changes one, so none is ever this app's own. */
+const THEIRS: ReadonlySet<string> = new Set(['lookImage', 'looks']);
 const AFTER_CHANGE = 5000;
 const PERIOD = 5 * 60_000;
 /** In the space's `syncMeta`, so it goes with the space. */
@@ -62,6 +65,16 @@ export const writing = (r: Remote, kinds: ReadonlySet<string>, ready: () => Prom
   remove: async (kind, ...a) => (kinds.has(kind) ? (await ready(), r.remove(kind, ...a)) : { status: 'full', error: 'storage_full' }),
 });
 
+/**
+ * `local`, where the looks are what the account says and no more. (The web
+ * merges them into what is stored, for a choice made meanwhile: here that
+ * could only leave something the account has not, which then waits for ever.)
+ */
+export const looksAsRead = (local: LocalItems): LocalItems => ({
+  list: (kind, o) => local.list(kind, o),
+  write: (kind, batch) => local.write(kind, kind === 'looks' && batch.put.length ? { ...batch, remove: [LOOKS_KEY] } : batch),
+});
+
 const WHY: Partial<Record<FlowErrorCode, string>> = {
   invalid_login: 'The name or the password is wrong.',
   turnstile_required: 'The service wants a check this app cannot make. Log in once on the web site, or wait 15 minutes.',
@@ -79,6 +92,8 @@ export interface CloudHost {
   library(): ScriptLibrary;
   profile(): string;
   runs: Runs;
+  /** What was fetched of other players goes. */
+  forgetLooks(): Promise<void>;
   character(): string | null;
   sys(text: string): void;
   mask(on: boolean): void;
@@ -128,11 +143,12 @@ export class Cloud {
     const open = spaceDb(nameKey);
     const codec = (this.codec = new ItemCodec(own));
     this.own = new NativeSettings(open, async (record) => void (await this.h.settings.reload({ force: true, record })), await this.fresh());
-    const local = this.own.over(idbLocalItems(open, {
+    const local = this.own.over(looksAsRead(idbLocalItems(open, {
         written: (kind, profiles) => {
+          if (kind === 'looks' || kind === 'lookImage') noteSynced(kind);
           if (kind === 'profile' || kind === 'script' || kind === 'scriptData') void applyWritten({ profiles: this.h.profiles, scripts: this.h.library(), settings: this.h.settings }, { kind, ...(profiles ? { profiles } : {}) });
         },
-      }, { type: 'desktop', runServerId: (id) => codec.serverId('run', id) }));
+      }, { type: 'desktop', runServerId: (id) => codec.serverId('run', id) })));
     const records = idbSyncRecords(open, () => 'Desktop app on Linux');
     const engine = (this.engine = new SyncEngine({
       local,
@@ -223,7 +239,7 @@ export class Cloud {
       await this.uploads?.afterSync(r, this.engine.status.get());
       const { waiting } = this.engine.status.get();
       if (r.type === 'synced') {
-        const n = (await this.engine.unsynced()).filter((u) => !this.writes.has(u.kind)).length;
+        const n = (await this.engine.unsynced()).filter((u) => !this.writes.has(u.kind) && !THEIRS.has(u.kind)).length;
         const how = this.writes.size ? 'synced' : 'read';
         this.last = `${how} ${new Date().toTimeString().slice(0, 5)}${n ? `; ${n} of this app's own changes stay here (it writes ${[...this.writes].join(', ') || 'nothing'})` : ''}`;
         await this.seedSettings();
@@ -349,13 +365,18 @@ export class Cloud {
   }
   /** What only this app has, lost by logging out. */
   async losses(): Promise<{ changes: number; runs: number }> {
-    return { changes: (await this.engine?.unsynced())?.length ?? 0, runs: await this.h.runs.onlyHere() };
+    const mine = (await this.engine?.unsynced())?.filter((u) => !THEIRS.has(u.kind));
+    return { changes: mine?.length ?? 0, runs: await this.h.runs.onlyHere() };
   }
   /** null when it went through (the app starts again), else why not. */
   async signOut(): Promise<string | null> {
     this.paused = true;
     const r = await this.flows.logout();
-    if (r.ok) return void (await leaveAccount('Logged out.')), null;
+    if (r.ok) {
+      await this.h.forgetLooks().catch(() => {});
+      await leaveAccount('Logged out.');
+      return null;
+    }
     this.paused = false;
     return WHY[r.code] ?? r.code;
   }

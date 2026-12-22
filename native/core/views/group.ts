@@ -2,9 +2,7 @@
 // drawn again only when what it shows has changed, and its bars and its HP
 // arc apart from the rest: in a fight they are what moves.
 
-import tokens from '../../../public/tokens/tokens.json';
-import { type LibraryEntry, libraryOf } from '../../../src/looks/library';
-import { type BarView, type MemberEnv, type TokenEnv, arcShown, fightView, groupRows, groupVitals, memberSig, memberView, tokenSig, tokenView } from '../../../src/panes/group-model';
+import { type BarView, type MemberEnv, arcShown, fightView, groupRows, groupVitals, memberSig, memberView, tokenSig } from '../../../src/panes/group-model';
 import { groupColors, resolveColor } from '../../../src/panes/palette';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import { paneLook } from '../../../src/settings/types';
@@ -12,7 +10,7 @@ import { paneBorder, paneEffectiveBg } from '../../../src/theme/color';
 import type { Pane } from '../cockpit';
 import type { Scene } from '../scene';
 import { Parts } from '../sheets';
-import { engraving } from '../ui/art';
+import { type Looks, faceSig } from '../looks';
 import { engrave } from '../ui/frame';
 import { type GroupInk, arc, bars, fight, fightPlan, fightSide, over, plan, row, ticks, timed, token } from '../ui/group';
 import { paneInk, thin } from '../ui/pane';
@@ -21,13 +19,15 @@ import { type PaneEnv, tipText } from './builtin';
 
 /** Hack's advance, em. */
 const ADVANCE = 0.60205;
-const library = libraryOf(tokens as { tokens: LibraryEntry[] });
 const barSig = (b: BarView | null | undefined): string => (b ? `${b.pct}${b.color}${b.num}` : '-');
 
 export class GroupView implements Pane {
   readonly id = 'group';
   private readonly parts = new Parts();
-  constructor(private readonly env: PaneEnv) {}
+  constructor(
+    private readonly env: PaneEnv,
+    private readonly looks: Looks,
+  ) {}
   title = (): string => 'Group';
 
   render(s: Scene, cols: number, rows: number, t: PaneTheme): void {
@@ -85,8 +85,6 @@ export class GroupView implements Pane {
       y = p.card ? 3.5 * ch : ch;
     }
 
-    // (No looks are chosen in the app yet, and it does not ask the directory: the automatic ones.)
-    const looks: TokenEnv = { looks: null, library, hue: (id) => game.groupTable.colorOf(id) };
     const form = `${l.lines}|${l.h}|${st.group.tokens ? l.token : '-'}|${l.bar}`;
     let ticking = false;
     for (const m of members.slice(0, l.shown)) {
@@ -99,10 +97,10 @@ export class GroupView implements Pane {
       put(key, y, `${memberSig(v, form, colors.gold)}|${times}|${on}`, () => row(k, p, v, on));
       if (p.token) {
         const b = p.token;
-        const q = tokenView(m, looks);
+        const q = this.looks.member(m);
         const dim = v.dim ? (p.one ? 0.25 : 0.5) : 1;
-        const art = q.look.kind === 'drawn' ? engraving(q.look.portrait, q.look.sex, 'medium', () => this.env.changed(this)) : null;
-        put(`${key}:tk`, y, `${form}|${tokenSig(q)}|${v.marker.color}|${art !== null}|${dim}`, () => token(k, b, q, v.marker, art, dim));
+        const face = this.looks.face(q.look, q.alt, 't');
+        put(`${key}:tk`, y, `${form}|${tokenSig(q)}|${v.marker.color}|${faceSig(face)}|${dim}`, () => token(k, b, q.ring, face, v.marker, dim));
         // (Not in a one-line row: the web's comes out as a small ring in the middle of the picture there, a slip of its style sheet.)
         if (!p.one && arcShown(v.hp)) put(`${key}:arc`, y, `${form}|${v.hp}|${v.arc}|${dim}`, () => arc(k, b, v.hp!, v.arc, dim));
       }

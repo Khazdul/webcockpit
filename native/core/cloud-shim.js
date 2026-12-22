@@ -24,6 +24,12 @@
     else w?.resolve({ status, cookie, body });
   };
 
+  /** Gives the painting thread a picture's file under a name; true when it can be drawn. null: it lets go of it. */
+  g.paintPicture = async (name, file) => {
+    if (!file) return host.picture(0, name), false;
+    return (await later((id) => host.picture(id, name, file))).status === 200;
+  };
+
   // ------------------------------------------------------------------- keys
   const raw = new WeakMap();
   class CryptoKey {

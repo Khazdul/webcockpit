@@ -100,6 +100,17 @@ fn canvas(scope: &mut Scope, a: Args, _: Ret) {
     let ops = s(scope, &a, 0);
     host(|h| _ = h.paint.send(PaintIn::Canvas(ops)));
 }
+/// `picture(number, name, bytes)`: whether the painter took it comes as an answer (200, or 415). Without bytes it lets go of it.
+fn picture(scope: &mut Scope, a: Args, _: Ret) {
+    let (id, name) = (a.get(0).number_value(scope).unwrap_or(0.0), s(scope, &a, 1));
+    let msg = if a.get(2).is_array_buffer_view() {
+        let done = done();
+        PaintIn::Picture { name, file: bytes(&a, 2), taken: Box::new(move |good| done(Done(id, if good { 200 } else { 415 }, String::new(), vec![]))) }
+    } else {
+        PaintIn::Forget(name)
+    };
+    host(|h| _ = h.paint.send(msg));
+}
 /// `measure(family, bold, italic, size, letter spacing, text)`
 fn text_width(scope: &mut Scope, a: Args, mut r: Ret) {
     let (family, text) = (s(scope, &a, 0), s(scope, &a, 5));
@@ -374,7 +385,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     })* } }
     give!("emit" emit
         "connect" connect "send" send "close" close "read" read "write" write "list" list
-        "sheet" sheet "unsheet" unsheet "canvas" canvas "measure" text_width "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbWrite" db_write "fatal" fatal
+        "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "measure" text_width "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbWrite" db_write "fatal" fatal
         "cloud" cloud_address "cloudWrites" cloud_writes "secret" secret "setSecret" set_secret "http" http "pbkdf2" pbkdf2);
     {
         use cloud::*;

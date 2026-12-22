@@ -116,6 +116,10 @@ pub enum PaintIn {
     Drop(String),
     /// What was done on canvases, in order (`Canvases::play`).
     Canvas(String),
+    /// A picture that is no file of public/: sheets name it `held:<name>`.
+    /// Whether it can be drawn is told; one that cannot is not kept.
+    Picture { name: String, file: Vec<u8>, taken: Box<dyn FnOnce(bool) + Send> },
+    Forget(String),
 }
 
 /// A finished picture: premultiplied RGBA from the top.
@@ -192,10 +196,62 @@ fn hinted(text: &str, scale: f32) -> Cow<'_, str> {
     out.into()
 }
 
-fn svg(text: &str, scale: f32, w: u32, h: u32) -> Option<sk::Pixmap> {
+/// Pictures the core gave, by name: own images and other players' shared
+/// ones, so they may be anything.
+type Held = HashMap<String, usvg::ImageKind>;
+const HELD: &str = "held:";
+/// The service takes 32 KB for an own image and 16 for a shared one, 256 px at most.
+const PICTURE_BYTES: usize = 64 << 10;
+const PICTURE_SIDE: usize = 512;
+
+/// The file as a picture when its kind and size are ones we take. Its size is
+/// read before anything is unpacked: a small file can claim a huge one.
+fn picture(file: Vec<u8>) -> Option<(usvg::ImageKind, u32, u32)> {
+    use imagesize::ImageType::{Jpeg, Png, Webp};
+    let kind = imagesize::image_type(&file).ok().filter(|_| file.len() <= PICTURE_BYTES)?;
+    let size = imagesize::blob_size(&file).ok()?;
+    let side = 1..=PICTURE_SIDE;
+    if !side.contains(&size.width) || !side.contains(&size.height) {
+        return None;
+    }
+    let file = Arc::new(file);
+    let kind = match kind {
+        Jpeg => usvg::ImageKind::JPEG(file),
+        Png => usvg::ImageKind::PNG(file),
+        Webp => usvg::ImageKind::WEBP(file),
+        _ => return None,
+    };
+    Some((kind, size.width as u32, size.height as u32))
+}
+
+/// A picture's file as pixels, premultiplied from the top; None when it does
+/// not unpack (or shows nothing at all).
+pub fn unpack(file: Vec<u8>) -> Option<sk::Pixmap> {
+    unpacked(file).map(|(_, m)| m)
+}
+fn unpacked(file: Vec<u8>) -> Option<(usvg::ImageKind, sk::Pixmap)> {
+    let (kind, w, h) = picture(file)?;
+    let held = Held::from([("it".into(), kind)]);
+    let text = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{w}" height="{h}"><image width="{w}" height="{h}" href="{HELD}it"/></svg>"#);
+    let m = svg(&text, 1.0, w, h, &held)?;
+    m.data().iter().any(|b| *b != 0).then(|| (held.into_values().next().expect("it"), m))
+}
+
+/// `text` as pixels, for the map's drawn tokens.
+pub fn drawing(text: &str, w: u32, h: u32) -> Option<sk::Pixmap> {
+    svg(text, 1.0, w, h, &Held::new())
+}
+
+fn svg(text: &str, scale: f32, w: u32, h: u32, held: &Held) -> Option<sk::Pixmap> {
     let text = &*hinted(text, scale);
     let faces = Faces;
-    let resolvers = usvg::Resolvers { font: &faces, ..Default::default() };
+    let file = usvg::ImageHrefResolver::default_string_resolver();
+    let resolve_string = Box::new(move |href: &str, o: &usvg::Options, r: &usvg::Resolvers| match href.strip_prefix(HELD) {
+        Some(name) => held.get(name).cloned(),
+        None => file(href, o, r),
+    });
+    let images = usvg::ImageHrefResolver { resolve_string, ..Default::default() };
+    let resolvers = usvg::Resolvers { font: &faces, image_href: images, ..Default::default() };
     let options = usvg::Options { resources_dir: Some(assets()), ..Default::default() };
     let tree = usvg::Tree::from_str(text, &options, &resolvers).map_err(|e| eprintln!("a sheet: {e}\n{text}")).ok()?;
     let mut map = sk::Pixmap::new(w, h)?;
@@ -214,6 +270,7 @@ fn run(rx: Receiver<PaintIn>, ready: impl Fn(Result<Sheet, String>)) {
     let mut canvases = Canvases::default();
     // What each sheet shows: one that only moves is not painted again.
     let mut shown: HashMap<String, (u32, u32, u32, String)> = HashMap::new();
+    let mut held = Held::new();
     while let Ok(first) = rx.recv() {
         let mut todo = vec![first];
         todo.extend(rx.try_iter());
@@ -225,19 +282,26 @@ fn run(rx: Receiver<PaintIn>, ready: impl Fn(Result<Sheet, String>)) {
             }
             match p {
                 PaintIn::Sheet { place: Place { id, .. }, .. } | PaintIn::Drop(id) => _ = last.insert(id.clone(), i),
-                PaintIn::Canvas(_) => {}
+                PaintIn::Canvas(_) | PaintIn::Picture { .. } | PaintIn::Forget(_) => {}
             }
         }
         for (i, p) in todo.into_iter().enumerate() {
             match p {
                 PaintIn::Canvas(ops) => canvases.play(&ops, &ready),
+                PaintIn::Picture { name, file, taken } => {
+                    let got = unpacked(file);
+                    let good = got.is_some();
+                    held.extend(got.map(|(kind, _)| (name, kind)));
+                    taken(good);
+                }
+                PaintIn::Forget(name) => _ = held.remove(&name),
                 PaintIn::Drop(id) if last[&id] == i => ready(Err(id)),
                 PaintIn::Sheet { place, scale, svg: text } if last[&place.id] == i => {
                     let (w, h) = ((place.rect[2] * scale).round() as u32, (place.rect[3] * scale).round() as u32);
                     let now = (scale.to_bits(), w, h, text);
                     if shown.get(&place.id) == Some(&now) {
                         ready(Ok(Sheet { place, w, h, px: vec![] }));
-                    } else if let Some(m) = svg(&now.3, scale, w, h) {
+                    } else if let Some(m) = svg(&now.3, scale, w, h, &held) {
                         shown.insert(place.id.clone(), now);
                         ready(Ok(Sheet { place, w, h, px: m.take() }));
                     }
@@ -381,8 +445,71 @@ mod tests {
     #[test]
     fn svg_text_is_drawn_in_the_web_fonts() {
         let t = r##"<svg xmlns="http://www.w3.org/2000/svg" width="60" height="20"><text x="2" y="15" font-family="Cinzel" font-weight="700" font-size="14" fill="#fff">ABC</text></svg>"##;
-        let m = svg(t, 2.0, 120, 40).unwrap();
+        let m = svg(t, 2.0, 120, 40, &Held::new()).unwrap();
         assert!(m.pixels().iter().filter(|p| p.alpha() > 200).count() > 100);
+    }
+
+    fn token() -> Vec<u8> {
+        std::fs::read(assets().join("tokens/t/elf-f-noldor.webp")).unwrap()
+    }
+
+    #[test]
+    fn a_picture_of_the_cores_is_drawn_by_its_name() {
+        let (tx, rx) = channel();
+        let (out, got) = channel();
+        let paint = start(move |s| _ = out.send(s.ok().unwrap().px));
+        let give = |name: &str, file: Vec<u8>| {
+            let tx = tx.clone();
+            paint.send(PaintIn::Picture { name: name.into(), file, taken: Box::new(move |good| _ = tx.send(good)) }).unwrap();
+            rx.recv().unwrap()
+        };
+        let show = |id: &str| {
+            let place = Place { id: id.into(), z: 0, rect: [0.0, 0.0, 20.0, 20.0], hit: false, opacity: 1.0 };
+            paint.send(PaintIn::Sheet { place, scale: 1.0, svg: r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><image width="20" height="20" href="held:own:a"/></svg>"#.into() }).unwrap();
+            got.recv().unwrap().iter().any(|b| *b != 0)
+        };
+        assert!(!show("before"));
+        assert!(give("own:a", token()) && show("then"));
+        paint.send(PaintIn::Forget("own:a".into())).unwrap();
+        assert!(!show("after"));
+        assert!(!give("own:a", b"no picture".to_vec()) && !show("bad"));
+    }
+
+    #[test]
+    fn a_picture_too_big_or_of_another_kind_is_none() {
+        assert!(unpack(token()).is_some_and(|m| (m.width(), m.height()) == (128, 128)));
+        assert!(unpack([token(), vec![0; PICTURE_BYTES]].concat()).is_none());
+        assert!(unpack(br#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><image href="/etc/hostname"/></svg>"#.to_vec()).is_none());
+        // A few bytes that claim 60000 x 60000.
+        let mut png = vec![];
+        let mut e = png::Encoder::new(&mut png, 1, 1);
+        e.set_color(png::ColorType::Rgba);
+        e.write_header().unwrap().write_image_data(&[255; 4]).unwrap();
+        assert!(unpack(png.clone()).is_some());
+        png[16..24].copy_from_slice(&[0, 0, 0xea, 0x60, 0, 0, 0xea, 0x60]);
+        assert!(unpack(png).is_none());
+    }
+
+    /// Others' files reach the decoders: a broken one must come back as none, never end the thread.
+    #[test]
+    fn a_broken_picture_does_no_harm() {
+        let whole = token();
+        let mut seed = 7u32;
+        let mut dice = |n: usize| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as usize % n
+        };
+        for i in 0..3000 {
+            let mut b = whole.clone();
+            for _ in 0..=i % 8 {
+                let at = dice(b.len());
+                b[at] = dice(256) as u8;
+            }
+            if i % 3 == 0 {
+                b.truncate(dice(b.len()));
+            }
+            let _ = unpack(b);
+        }
     }
 
     #[test]

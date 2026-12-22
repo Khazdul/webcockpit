@@ -3,10 +3,10 @@
 // its own, so that a value that moves is one small picture. A row's are
 // drawn from the row's own corner: one that only moves stays as it is.
 
-import type { BarView, FightView, GroupRows, IconView, MemberView, TokenView } from '../../../src/panes/group-model';
+import type { BarView, FightView, GroupRows, IconView, MemberView } from '../../../src/panes/group-model';
 import { COMPACT_ICONS, tankIcon } from '../../../src/panes/group-model';
 import { ringDash } from '../../../src/panes/icons';
-import { tokenUrl } from '../../../src/looks/library';
+import type { Face } from '../looks';
 import { lch } from './ink';
 import { type PaneInk, cinzel, hack, line, mixSrgb, sign, thin } from './pane';
 import { type Font, type Layer, type Rect, type Shadow, Svg, width } from './svg';
@@ -295,12 +295,10 @@ export function bars(k: GroupInk, p: RowPlan, v: MemberView): Svg {
 
 // ----------------------------------------------------------------- the token
 
-/** `drawn`: the engraving's SVG, when the look is one and it is there. */
-export function token(k: GroupInk, place: Rect, t: TokenView, marker: IconView, drawn: string | null, dim: number): Svg {
+export function token(k: GroupInk, place: Rect, ring: string, { look, art }: Face, marker: IconView, dim: number): Svg {
   const b = whole(place);
   const s = sheet(k, b, 3);
   const [cx, cy, r] = [b.x + b.w / 2, b.y + b.h / 2, b.w / 2];
-  const look = t.look.kind === 'own' || t.look.kind === 'pub' ? t.alt : t.look;
   const draw = (): void => {
     const lib = look.kind === 'lib';
     const at = lib ? 0.38 : 0.4;
@@ -308,13 +306,15 @@ export function token(k: GroupInk, place: Rect, t: TokenView, marker: IconView, 
     s.box(b, {
       r,
       fill: look.kind === 'icon' ? ['#1a1c20'] : [{ rx: far, ry: far, cx: b.w / 2, cy: b.w * at, stops: lib ? [[0, '#6f685b'], [0.78, '#2a2620']] : [[0, '#3a2222'], [0.72, '#120c0c']] }],
-      shadow: [{ spread: 1, color: t.ring }, { spread: 2, color: '#000000' }],
+      shadow: [{ spread: 1, color: ring }, { spread: 2, color: '#000000' }],
     });
-    const by = lib ? 1.12 : 1.2;
+    // (An own image is a square cut round as it is, on the drawings' ground.)
+    const own = look.kind === 'own' || look.kind === 'pub';
+    const by = own ? 1 : lib ? 1.12 : 1.2;
     const [x, y, side] = [b.x - (b.w * (by - 1)) / 2, b.y - b.w * (by - 1) * (lib ? 0.08 : 0.12), b.w * by];
     s.group(`clip-path="${s.def((id) => `<clipPath id="${id}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath>`)}"`, () => {
-      if (lib) s.raw(`<image x="${x}" y="${y}" width="${side}" height="${side}" preserveAspectRatio="xMidYMid slice" href="${tokenUrl(look.id, 't', '')}"/>`);
-      else if (look.kind === 'drawn' && drawn) s.raw(`<g transform="translate(${x} ${y}) scale(${side / 200})">${drawn}</g>`);
+      if (art && 'image' in art) s.raw(`<image x="${x}" y="${y}" width="${side}" height="${side}" preserveAspectRatio="xMidYMid slice" href="${art.image}"/>`);
+      else if (art) s.raw(`<g transform="translate(${x} ${y}) scale(${side / 200})">${art.svg}</g>`);
       else if (look.kind === 'icon') sign(s, ...middle(b, b.w * 0.62), marker.icon, marker.color, 2);
     });
   };

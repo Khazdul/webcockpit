@@ -10,13 +10,12 @@ import { STONE_TONES, type StoneRows, type StoneTone, type StoneView, charmStone
 import { groupVitals } from '../../../src/panes/group-model';
 import { timerGroupColor } from '../../../src/panes/timers-model';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
-import { type Sex, sizeFor } from '../../../src/panes/portraits';
-import { portraitOf } from '../../../src/panes/portrait';
+import { sizeFor } from '../../../src/panes/portraits';
 import { paneLook } from '../../../src/settings/types';
 import type { Pane } from '../cockpit';
 import type { Scene } from '../scene';
 import { Parts } from '../sheets';
-import { engraving } from '../ui/art';
+import { type Looks, faceSig } from '../looks';
 import { type Card, barBoxes, cell, dataRoom, dataSheet, folder, frame, iconBoxes, icons, lore, purse, quiet, ring, ringBox, shields, stats, statusPlan, stoneBoxes, stones, tabBoxes, vital } from '../ui/card';
 import { paneInk } from '../ui/pane';
 import { display, width } from '../ui/svg';
@@ -37,7 +36,10 @@ export class CharacterView implements Pane {
   private menu = false;
   private menuTop = 0;
   private menuMost = 0;
-  constructor(private readonly env: PaneEnv) {}
+  constructor(
+    private readonly env: PaneEnv,
+    private readonly looks: Looks,
+  ) {}
   title = (): string => 'Character';
 
   /** GMCP said something about the character. */
@@ -138,11 +140,10 @@ export class CharacterView implements Pane {
     const soon = (at: number): void => void (wake = wake === null ? at : Math.min(wake, at));
 
     // The portrait, its ring and the icons.
-    const sex: Sex = game.sex ?? 'male';
     if (l.left.form === 'portrait') {
-      const id = portraitOf(v.race, v.subrace);
-      const art = engraving(id, sex, sizeFor(l.left.disc - 2 * l.left.frame), () => this.env.changed(this));
-      put('face', `${name}|${id}|${sex}|${art !== null}`, () => frame(k, name, art ? { svg: art } : null));
+      const q = this.looks.self();
+      const face = this.looks.face(q.look, q.alt, 'p', sizeFor(l.left.disc - 2 * l.left.frame));
+      put('face', `${name}|${faceSig(face)}`, () => frame(k, name, face));
       const r = ringView(v);
       put('ring', `${r.level}|${r.base}|${r.gain}|${r.tp}`, () => ring(k, r));
       const b = ringBox(l);

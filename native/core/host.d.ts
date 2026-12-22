@@ -28,6 +28,8 @@ interface Host {
   sheet(id: string, z: number, hit: boolean, x: number, y: number, w: number, h: number, scale: number, opacity: number, svg: string): void;
   unsheet(id: string): void;
   canvas(steps: string): void;
+  /** A picture that is no file of public/ (core/cloud-shim.js `paintPicture`). */
+  picture(id: number, name: string, file?: Uint8Array): void;
   measure(family: string, bold: boolean, italic: boolean, size: number, spacing: number, text: string): number;
   /** The Lua runtime's wasm file. */
   luaWasm(): ArrayBuffer;
@@ -53,6 +55,7 @@ interface Host {
 declare const host: Host;
 /** core/cloud-shim.js */
 declare function keyBytes(k: CryptoKey): Uint8Array<ArrayBuffer>;
+declare function paintPicture(name: string, file: Uint8Array | null): Promise<boolean>;
 declare const session: { cookie: string; changed(): void };
 type DbOp =
   | ['put', string, string, string, ArrayBuffer]

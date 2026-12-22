@@ -8,6 +8,7 @@ import type { VitalKind } from '../../../src/gmcp/bands';
 import { heatColor } from '../../../src/panes/character-heat';
 import { type CardLayout, TAB_BACK, folioPaths } from '../../../src/panes/character-layout';
 import type { Purse, StoneRows, StoneTone } from '../../../src/panes/character-stones';
+import type { Face } from '../looks';
 import { lch, toLab } from './ink';
 import { type PaneInk, cinzel, cormorant, dropped, hack, line, mixSrgb, sign, thin } from './pane';
 import { type Font, type Layer, type Rect, type Shadow, Svg, fit, width } from './svg';
@@ -33,8 +34,8 @@ const round = (r: Rect, m = 0): Rect => {
 
 // -------------------------------------------------------------- the portrait
 
-/** The iron frame, the picture in it and the name's band. `art` is SVG that fills 200 × 200, or a picture's place. */
-export function frame(k: Card, name: string, art: { svg: string } | { image: string } | null): Svg {
+/** The iron frame, the look in it and the name's band. */
+export function frame(k: Card, name: string, { look, art }: Face): Svg {
   const { c, l, dpr } = k;
   const { left: f } = l;
   const b = { x: f.x + f.discX, y: f.y, w: f.disc, h: f.disc };
@@ -53,7 +54,7 @@ export function frame(k: Card, name: string, art: { svg: string } | { image: str
   const at = { rx: far, ry: far, cx: d.w / 2, cy: d.h * 0.4 };
   const ground: Layer = c.light
     ? { ...at, stops: [[0, '#f4e9d2'], [0.78, mixSrgb(c.iron, 0.75, '#ffffff')]] }
-    : art && 'image' in art
+    : look.kind === 'lib'
       ? { ...at, cy: d.h * 0.38, rx: Math.hypot(d.w / 2, d.h * 0.62), ry: Math.hypot(d.w / 2, d.h * 0.62), stops: [[0, '#6f685b'], [0.78, '#2a2620']] }
       : { ...at, stops: [[0, mixSrgb(c.lamp, 0.24, '#14110c')], [0.72, '#14110c']] };
   s.box(d, { r, fill: [ground], shadow: [{ spread: 1, color: c.light ? thin(c.lo, 0.8) : '#000000' }] });
