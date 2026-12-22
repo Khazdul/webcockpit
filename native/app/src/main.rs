@@ -930,6 +930,8 @@ fn main() {
     if args.iter().any(|a| a == "--help") {
         return println!("{USAGE}");
     }
+    // Two of rustls's providers may be built in (a library's choice): ours is ring, for every connection.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned());
     let addr = match opt("--tcp") {
         Some(a) => net::Address::Tcp(a),
