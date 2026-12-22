@@ -7447,5 +7447,6 @@ Newest first.
 - **Result:** not reproduced, no trigger known. The system's Firefox 161 in a clean profile is quiet at 0 on its own and with WebCockpit connected and still, after each change that could be measured. A leftover animation in Firefox's compositor gives the same kind of load (made by hand: about 240 %, 47-50 W) and goes on when the pref is set to -1 without a restart; that it was the owner's case is not proven, and the thread shares differ.
 - **Also found:** Enter MUME's 6.3 s transition costs about 60 W at 0, then ends.
 - **Not tested** (95 C limit): balloons, a restored session with WebCockpit in front, a long session. No extensions, no real profile.
-- **Next (the owner):** decide on the warning in the latency report; take a Firefox profile if it happens again. Steps, proposals and a Bugzilla draft (not sent): `notes/research/firefox-spin/README.md`.
+- **Parked (owner, 2026-12-22):** perhaps a single event; taken up again if it comes back. Then, before closing or restarting Firefox: record a profile, steps 1 and 2 in `notes/research/firefox-spin/README.md`.
+- **Open, not decided:** a warning in the latency report, stepping the transition. A Bugzilla draft is in the README (not sent).
 - **No product code changed.** Tools: `notes/research/firefox-spin/`.

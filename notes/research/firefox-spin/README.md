@@ -4,6 +4,17 @@ Night of 2026-12-21/22, unattended. No product code was changed. Request: the
 owner's Firefox stood at 240-290 % CPU and 42-49 W with WebCockpit still and the
 weather off. Find a reproducible trigger and say whose fault it is.
 
+## Status: parked (owner, 2026-12-22)
+
+Seen once, not reproduced, possibly a single event. The owner takes it up again if
+it comes back. Until then nothing is changed: not the product, not the latency
+report, and nothing is sent to Mozilla. The proposals below are open, neither
+accepted nor turned down.
+
+**If it comes back:** close nothing and do not restart Firefox; a restart most
+likely ends it and the evidence with it. Start with "What needs the owner",
+steps 1 and 2. Steps 3-5 are not asked for while this is parked.
+
 ## Answer
 
 - **The owner's state was not reproduced. There is no known trigger**, so there
