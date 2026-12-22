@@ -44,7 +44,14 @@
   start page in the window, in the game a window of its own (the bar's
   Profile, `#profile edit`). Text that is not saved is kept and offered again
   after a crash. How it is built: `notes/editor.md`.
-- Scripts turns on and off. Editing is the web client's.
+- Scripts are turned on and off, set, written, imported and exported, with
+  the web's completion, help and manual (`notes/editor.md`).
+- Characters, while logged in: the account's characters and each one's page,
+  as the web's (ADR 0180), with its notes and Remove. The words and numbers
+  are the web's `src/characters/view.ts`. Portrait opens the look picker
+  over the page, with the record's race and sex; only the character being
+  played is told to the directory. Runs, and what is said of runs, come with
+  History (`CharactersHost.history`).
 
 ## 2c. The bar
 
@@ -126,7 +133,7 @@ minutes. New accounts, recovery and community are the web site's.
 | The characters' record (ADR 0180) | yes | yes (the owner, 2026-12-22) |
 | The app's settings and layout | yes | yes, as an item of type `native` |
 | The web's settings | once, into an account without the app's | never |
-| Scripts' own code | yes | no: the app never changes it |
+| Scripts' own code | yes | no: a script changed in the app stays there, and the app says so |
 | Looks and own images | yes, joined name by name, the newest choice first | where `looks` and `lookImage` may be written: when chosen in the app, after the day's backup; else the choice stays in the app, which says so and counts it at log out |
 | The shared directory of looks | others' are asked for (the group's players and their shared images), whatever the switch says | with `looks` only: the played character's name, race, sex and look, unless `character.shareLook` is off, which removes it; the token of an own image with `lookImage`. A guest's rows go by the guest's key before a login, never with the cookie |
 
