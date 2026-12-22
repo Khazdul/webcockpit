@@ -7451,7 +7451,7 @@ Newest first.
 - **Open, not decided:** a warning in the latency report, stepping the transition. A Bugzilla draft is in the README (not sent).
 - **No product code changed.** Tools: `notes/research/firefox-spin/`.
 
-### 2026-12-22 — The native client (branch `native`, not merged)
+### 2026-12-22 — The native client (merged into `main`, not pushed)
 
 - A desktop client for the owner's machine, in `native/` with its own `progress.md`. Nothing in `src/` is changed.
 - Official latency, same series as powwow: 1.61 ms against 1.66 (text), 1.15 against 1.10 (reply). The bench has a `native` mode (`series-native-p1.sh`).

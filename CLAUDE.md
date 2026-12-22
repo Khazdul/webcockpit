@@ -32,6 +32,12 @@ See `progress.md` for the current stage and the last session's handoff.
 - `notes/research/` — research notes. `cockpit-inventory.md` is the
   normative appendix to `spec.md` ("Inv §n").
 
+## The native client
+
+`native/` is a desktop app that uses this client's code in `src/`. It has its
+own `CLAUDE.md`, intent, spec and progress, and sessions of its own started
+there. The web client never imports from it and never waits for it.
+
 ## Reference project (read-only)
 
 `/home/ole/MUME` is Cockpit, the owner's terminal client (TinTin++ + Lua +

@@ -1,5 +1,23 @@
 # Native client: progress
 
+## Start here
+
+2026-12-22: the first version is built, its sync is on for the owner's
+account, and `native/` is on `main` (not pushed). The phase is now **use and
+harden**; new functions wait until the owner has played for a while and says
+keep, drop or go on.
+
+1. What the owner says disturbs them.
+2. Latency with a moving map and panes fed by GMCP: `tools/fake-login.mjs`
+   must send both, then a series beside powwow. The owner leaves the machine
+   alone for it, on mains and the performance profile: ask first.
+3. Memory and pace over a session of several hours (a sped-up stand-in).
+
+Open with the owner, no hurry: approval of `intent.md` (they want to play
+first), and whether others ever get the app (decides on a package).
+
+## Status
+
 | Step | Status |
 |---|---|
 | P1a: raw core | passed 2026-12-22 |
@@ -99,5 +117,6 @@ none to the client).
 - Verified by the owner: the app's settings sync, and the app and the web
   client keep a layout each (asked and decided, 2026-12-22).
 - Drafts of `intent.md` and `spec.md`: wait for the owner's approval.
-- Next: the gaps in `spec.md` §8, first latency with a moving map and fed
-  panes, and memory over a long session.
+- `tools/own-windows.sh`: the panes' own windows checked with real keys.
+- Merged to `main`; the web client's types, unit and worker tests and build
+  pass with it there. Its e2e was not run: nothing in `src/` differs.

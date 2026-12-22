@@ -1,0 +1,42 @@
+#!/bin/bash
+# The panes' own windows with real keys, in a Hyprland inside a window on
+# hidden workspace 8: nothing opens or closes on the owner's desktop.
+# (`--play` never shows these windows.) APP=... : another build. Needs wtype.
+cd "$(dirname "$0")/.." || exit 1
+bin=${APP:-$PWD/app/target/release/mumecockpit} t=$(mktemp -d) run=$XDG_RUNTIME_DIR/hypr port=$((20000 + RANDOM % 20000))
+echo 'hl.config({ misc = { disable_hyprland_logo = true, disable_splash_rendering = true }, animations = { enabled = false }, xwayland = { enabled = false } })' > "$t/hyprland.lua"
+before=" $(ls "$run" | tr '\n' ' ') " n=
+hyprctl dispatch "hl.dsp.exec_cmd(\"env -u HYPRLAND_INSTANCE_SIGNATURE Hyprland --config $t/hyprland.lua > $t/log 2>&1\", { workspace = \"8 silent\" })" > /dev/null
+for _ in $(seq 50); do
+  sleep 0.1
+  for d in $(ls "$run"); do [[ $before == *" $d "* ]] || { [ -s "$run/$d/hyprland.lock" ] && n=$d; }; done
+  [ -n "$n" ] && break
+done
+# Never go on without the inner one: the commands below would reach the owner's.
+[ -n "$n" ] && [ "$n" != "$HYPRLAND_INSTANCE_SIGNATURE" ] || { echo "no nested compositor"; exit 1; }
+inner=$(head -1 "$run/$n/hyprland.lock"); export WAYLAND_DISPLAY=$(sed -n 2p "$run/$n/hyprland.lock")
+sleep 1
+node tools/fake-login.mjs $port 40 > "$t/server.log" & srv=$!
+trap 'kill $app $srv 2>/dev/null; kill $inner; rm -rf "$t"' EXIT
+wins() { hyprctl -i "$n" clients -j | python3 -c "
+import json,sys
+for c in json.load(sys.stdin):
+    if 'mume' in c['class']: print(c['address'], c['class'])"; }
+at() { wins | awk -v c="$1" '$2==c{print $1}'; }
+to() { local a; a=$(at "$2"); case $a in 0x*) hyprctl -i "$n" dispatch "hl.dsp.$1({ window = \"address:$a\" })" > /dev/null; sleep 0.7;; *) echo "FAIL no window $2"; exit 1;; esac; }
+say() { wtype "$1"; sleep 0.1; wtype -k Return; sleep "${2:-0.8}"; }
+want() { [ "$(wins | grep -c comm)" = "$2" ] && echo "ok   $1" || { echo "FAIL $1"; bad=1; }; }
+start() { "$bin" --tcp 127.0.0.1:$port --dir "$t/app" > "$t/app.log" 2>&1 & app=$!; sleep 2; }
+start; say Ole; say x 1.5
+say '#panes comm window'; want 'opens in a window' 1
+to focus mumecockpit-comm; say 'typed in the pane'
+grep -q '"typed in the pane"' "$t/server.log" && echo 'ok   its keys reach the game' || { echo 'FAIL its keys reach the game'; bad=1; }
+to window.close mumecockpit-comm; want 'closing hides it' 0
+to focus mumecockpit; say '#panes comm on'; want 'turned on, a window again' 1
+say '#panes comm client'; want 'back in the client' 0
+say '#panes comm window'; to window.close mumecockpit
+kill -0 $app && echo 'ok   asks before it closes' || { echo 'FAIL asks before it closes'; bad=1; }
+wtype -k Escape; sleep 0.5; to window.close mumecockpit; wtype -k Return; sleep 1.5
+kill -0 $app 2>/dev/null && { echo 'FAIL closes on Enter'; bad=1; } || echo 'ok   closes on Enter'
+start; want 'opens again at the next start' 1
+exit ${bad:-0}

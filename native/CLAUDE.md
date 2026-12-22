@@ -17,4 +17,38 @@ its rules on language, commits and the owner's time do (`../CLAUDE.md`).
   a machine nobody touches: tell the owner first.
 - What may be written to the owner's account is `REAL` in `app/src/cloud.rs`:
   a new kind only on the owner's word, tried on a local service first.
-- Work is on the branch `native`. Nothing is pushed without the owner's word.
+- Work is on `main`, in `native/` (merged 2026-12-22). Nothing is pushed
+  without the owner's word: a push of `main` for a web release takes the
+  app's commits along, which is fine, and `native-v…` tags are the app's.
+
+## Sessions
+
+Start `claude` in `native/`. `../CLAUDE.md` is read too; where the two
+differ this file holds. Its reading list is the web client's: here it is this
+file, `progress.md`, then what the task needs of `intent.md` and `spec.md`.
+At the end: the log and "Start here" in `native/progress.md`, not the root's,
+and a commit.
+
+The app is in daily use by the owner. What disturbs them comes first, and
+their tests never hold up the work.
+
+## Working safely beside the owner
+
+- Conversation in Swedish, and the owner's pronouns are they/them.
+- Build and test in a target folder of its own: `cargo build --release
+  --target-dir ~/.cache/webcockpit-native-target`, then
+  `APP=~/.cache/webcockpit-native-target/release/mumecockpit tools/play.sh …`.
+  The owner runs `app/target/release/mumecockpit`: build that one last, and
+  only when `pgrep -af "mumecockpit --cloud https"` finds nothing (a file
+  replaced under a running app breaks its restart at `#login`).
+- `~/.config/mumecockpit` is the owner's: read only. Checks use `--dir`.
+- The local account service: `WC_API_PORT=8797
+  WC_DEV_FLAGS=accounts,sync,runs WC_DEV_PERSIST=<folder> npm run dev:cloud --
+  --port 5497 --strictPort` in the root, `tools/cloud-account.sh
+  http://127.0.0.1:8797 make`, then `play.sh … --cloud
+  http://127.0.0.1:8797 --cloud-write <kinds>`. Ports 5173 and 8787 are the
+  owner's. Clear the test's keyring entry after (`secret-tool clear
+  application mumecockpit service <address> folder <dir>`).
+- A `hyprctl` command that closes or focuses a window never runs with an
+  empty address: it would take the owner's. Panes' own windows are checked
+  with `tools/own-windows.sh`, in a compositor of its own.

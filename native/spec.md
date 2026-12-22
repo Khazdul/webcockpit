@@ -101,6 +101,7 @@ minutes. New accounts, recovery and community are the web site's.
 | `npx tsc -p native/core` | the core's types |
 | `npx vitest run --config native/vitest.config.ts` | the settings item beside the web's own engine |
 | `tools/play.sh` | the whole app against a stand-in for MUME, on a hidden workspace |
+| `tools/own-windows.sh` | the panes' own windows, with real keys in a nested compositor |
 | `tools/cloud-account.sh` | what the app wrote, read by the web's code (local service only) |
 | `../notes/research/latency/series-native-p1.sh` | latency, with powwow in the same series; mains, performance, nobody at the machine |
 
