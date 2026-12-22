@@ -36,7 +36,7 @@ async function library(runs: { id: string; from: number; events: RunEvent[]; sea
   const store = await RunStore.open(new IDBFactory());
   for (const r of runs) {
     const tx = store.db.transaction(['runs', 'runEvents'], 'readwrite');
-    tx.objectStore('runs').put({ runId: r.id, character: 'Gittan', startedUs: r.from, endedUs: r.sealed === false ? null : r.events.at(-1)!.us, sealed: r.sealed !== false, bytes: 1, lines: 1, saved: true, rating: 4,
+    tx.objectStore('runs').put({ runId: r.id, character: 'Gittan', startedUs: r.from, endedUs: r.sealed === false ? null : r.events.at(-1)?.us ?? r.from, sealed: r.sealed !== false, bytes: 1, lines: 1, saved: true, rating: 4,
       summary: summarizeAll(r.events) });
     r.events.forEach((event, seq) => tx.objectStore('runEvents').put({ runId: r.id, seq, event }));
     await new Promise((done) => (tx.oncomplete = done));
@@ -74,6 +74,20 @@ it('looks for the chain of the run that is played once, and anew when it ends', 
   await runs.chainEvents();
   await runs.chainEvents();
   expect(asked).toHaveBeenCalledTimes(4);
+});
+
+it('does not hold on to a chain it asked for before the run was on the disk', async () => {
+  const [old, now] = [run('G/1', T0, 3), run('G/2', T0 + 600e6, 2, 'G/1')];
+  const { lib, store } = await library([{ id: 'G/1', from: T0, events: old }, { id: 'G/2', from: T0 + 600e6, events: [], sealed: false }]);
+  const deriver = { started: true, events: now, subscribe: () => () => {} };
+  const recorder = { runId: 'G/2', lastRun: 'G/2', flush: async () => {}, getStore: async () => store };
+  const { runs } = playedRuns({ deriver: deriver as never, recorder: recorder as never, library: async () => lib });
+  expect((await runs.chainEvents()).length).toBe(now.length);
+  const meta = (await store.getRun('G/2'))!;
+  const tx = store.db.transaction('runs', 'readwrite');
+  tx.objectStore('runs').put({ ...meta, summary: summarizeAll(now) });
+  await new Promise((done) => (tx.oncomplete = done));
+  expect((await runs.chainEvents()).length).toBe(old.length + now.length);
 });
 
 function pane(events: RunEvent[] | null, o: { cols?: number; rows?: number; live?: boolean } = {}) {

@@ -46,7 +46,8 @@ class PlayedLibrary extends RunLibrary {
     if (this.kept?.id === runId && this.playing() === runId) return this.kept.chain;
     this.kept = null;
     const chain = await super.chainOf(runId, nowUs);
-    if (chain && this.playing() === runId) this.kept = { id: runId, chain };
+    // (Until its `run_start` is on the disk nothing says what it continues.)
+    if (chain?.runs.some((r) => r.runId === runId && r.summary) && this.playing() === runId) this.kept = { id: runId, chain };
     return chain;
   }
 }
