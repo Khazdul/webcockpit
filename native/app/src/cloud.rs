@@ -182,7 +182,7 @@ impl Keyring {
 
 /// What the owner has allowed so far on the real service. `looks` and `lookImage` open the directory of
 /// shared looks too (`allowed`).
-const REAL: [&str; 7] = ["profile", "comm", "timers", "scriptData", "run", "settings", "character"];
+const REAL: [&str; 9] = ["profile", "comm", "timers", "scriptData", "run", "settings", "character", "looks", "lookImage"];
 
 fn on_this_machine(address: &str) -> bool {
     ["http://127.0.0.1:", "http://localhost:"].iter().any(|p| address.starts_with(p))
@@ -248,14 +248,17 @@ mod tests {
     fn only_what_the_owner_allows_is_written_to_the_real_service() {
         let real = "https://mumecockpit.com";
         let w = may_write(real, None, false);
-        assert_eq!(w, ["profile", "comm", "timers", "scriptData", "run", "settings", "character"]);
-        assert_eq!(may_write(real, Some("script,profile,looks"), false), ["profile"]);
+        assert_eq!(w, ["profile", "comm", "timers", "scriptData", "run", "settings", "character", "looks", "lookImage"]);
+        // A check says nothing of its character's look there, also when it is asked to.
+        assert_eq!(may_write(real, None, true), w[..7]);
+        assert!(may_write(real, Some("looks,lookImage"), true).is_empty());
+        assert_eq!(may_write(real, Some("script,profile,looks"), false), ["profile", "looks"]);
         assert!(may_write(real, Some("none"), false).is_empty());
         assert!(may_write("https://mumecockpit.com.example", Some("profile"), false).is_empty());
         assert!(may_write("http://127.0.0.1:1", None, false).is_empty());
         let ok = |m, p: &str| allowed(real, &w, false, m, &format!("{real}{p}"), true);
         assert!(ok("PUT", "/api/u/sync/items/profile/x") && ok("PUT", "/api/u/sync/items/comm/x") && ok("PUT", "/api/u/sync/items/timers/x") && ok("GET", "/api/u/sync/changes?since=0") && ok("POST", "/api/auth/login"));
-        assert!(ok("PUT", "/api/u/sync/items/scriptData/x") && ok("PUT", "/api/u/sync/items/run/x") && ok("PUT", "/api/u/runs/x") && !allowed(real, &may_write(real, Some("profile"), false), false, "PUT", "https://mumecockpit.com/api/u/runs/x", true) && ok("GET", "/api/u/runs") && ok("PUT", "/api/u/sync/items/settings/x") && ok("PUT", "/api/u/sync/items/character/x") && !ok("PUT", "/api/u/sync/items/script/x") && !ok("PUT", "/api/u/sync/items/looks/x") && !ok("DELETE", "/api/u/sync/items/script/x") && !ok("POST", "/api/u/sync/other"));
+        assert!(ok("PUT", "/api/u/sync/items/scriptData/x") && ok("PUT", "/api/u/sync/items/run/x") && ok("PUT", "/api/u/runs/x") && !allowed(real, &may_write(real, Some("profile"), false), false, "PUT", "https://mumecockpit.com/api/u/runs/x", true) && ok("GET", "/api/u/runs") && ok("PUT", "/api/u/sync/items/settings/x") && ok("PUT", "/api/u/sync/items/character/x") && !ok("PUT", "/api/u/sync/items/script/x") && ok("PUT", "/api/u/sync/items/looks/x") && ok("PUT", "/api/u/sync/items/lookImage/x") && !ok("DELETE", "/api/u/sync/items/script/x") && !ok("POST", "/api/u/sync/other"));
         assert!(!allowed(real, &w, true, "GET", "https://mumecockpit.com.example/api/config", false));
     }
 
@@ -278,18 +281,18 @@ mod tests {
     fn a_look_is_told_only_when_looks_are_written() {
         let (real, here) = ("https://mumecockpit.com", "http://127.0.0.1:1");
         let all = Some("looks,lookImage");
-        for (address, w) in [(real, may_write(real, None, false)), (real, may_write(real, all, false)), (here, may_write(here, None, false)), (here, may_write(here, Some("profile,lookImage"), false))] {
+        for (address, w) in [(real, may_write(real, None, true)), (real, may_write(real, all, true)), (real, may_write(real, Some("none"), false)), (real, may_write(real, Some("profile,lookImage"), false)), (here, may_write(here, None, false)), (here, may_write(here, Some("profile,lookImage"), false))] {
             assert!(allowed(address, &w, true, "POST", &format!("{address}/api/look/find"), false) && allowed(address, &w, true, "GET", &format!("{address}/api/look/img/AAAAAAAAAAAAAAAAAAAAAA"), false));
             assert!(told(address, &w).is_empty(), "{address} {w:?}");
         }
         let rows = ["PUT look", "PUT u/look with a cookie", "DELETE look", "DELETE u/look with a cookie"];
-        assert_eq!(told(here, &may_write(here, Some("looks"), true)), rows);
-        assert_eq!(told(here, &may_write(here, all, true)), ["PUT look", "PUT u/look with a cookie", "PUT u/look/image?name=a&ref=b with a cookie", "DELETE look", "DELETE u/look with a cookie", "DELETE u/look/image?name=a&ref=b with a cookie"]);
-        for k in ["looks", "lookImage"] {
-            for m in ["PUT", "DELETE"] {
-                assert!(!allowed(real, &may_write(real, all, false), true, m, &format!("{real}/api/u/sync/items/{k}/x"), true));
-            }
+        let images = ["PUT look", "PUT u/look with a cookie", "PUT u/look/image?name=a&ref=b with a cookie", "DELETE look", "DELETE u/look with a cookie", "DELETE u/look/image?name=a&ref=b with a cookie"];
+        for (address, check) in [(here, true), (real, false)] {
+            assert_eq!(told(address, &may_write(address, Some("looks"), check)), rows);
+            assert_eq!(told(address, &may_write(address, all, check)), images);
         }
+        // What the owner has allowed, and nothing else, without a word on the command line.
+        assert_eq!(told(real, &may_write(real, None, false)), images);
     }
 
     #[test]
