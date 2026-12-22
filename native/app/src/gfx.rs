@@ -1,0 +1,218 @@
+//! Drawing in OpenGL ES 3: filled boxes and glyphs from one atlas, one draw
+//! call per frame. Knows of no window system: it is given a `glow` context.
+
+use crate::model::*;
+use glow::HasContext;
+use std::collections::HashMap;
+use swash::{
+    FontRef,
+    scale::{Render, ScaleContext, Source},
+    zeno::Format,
+};
+
+static REGULAR: &[u8] = include_bytes!("../fonts/DejaVuSansMono.ttf");
+static BOLD_FACE: &[u8] = include_bytes!("../fonts/DejaVuSansMono-Bold.ttf");
+
+const ATLAS: i32 = 2048;
+/// Floats an instance: box, atlas box, colour.
+const STRIDE: usize = 12;
+
+const VERT: &str = r#"#version 300 es
+layout(location=0) in vec4 box;
+layout(location=1) in vec4 tex;
+layout(location=2) in vec4 col;
+uniform vec2 view;
+out vec2 uv;
+flat out vec4 c;
+void main() {
+  vec2 k = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  vec2 p = (box.xy + k * box.zw) / view * 2.0 - 1.0;
+  gl_Position = vec4(p.x, -p.y, 0.0, 1.0);
+  uv = tex.xy + k * tex.zw;
+  c = col;
+}"#;
+const FRAG: &str = r#"#version 300 es
+precision mediump float;
+uniform sampler2D atlas;
+in highp vec2 uv;
+flat in vec4 c;
+out vec4 o;
+void main() {
+  float a = c.a * texelFetch(atlas, ivec2(uv), 0).r;
+  o = vec4(c.rgb * a, a);
+}"#;
+
+#[derive(Clone, Copy)]
+struct Glyph {
+    /// Place in the atlas and size, px.
+    at: [f32; 4],
+    left: f32,
+    top: f32,
+}
+
+/// The size of a character cell in device pixels.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cell {
+    pub w: f32,
+    pub h: f32,
+    base: f32,
+    px: f32,
+}
+
+pub fn measure(px: f32) -> Cell {
+    let f = FontRef::from_index(REGULAR, 0).unwrap();
+    let m = f.metrics(&[]).scale(px);
+    let w = f.glyph_metrics(&[]).scale(px).advance_width(f.charmap().map('0'));
+    let h = (m.ascent + m.descent + m.leading).ceil();
+    Cell { w: w.round().max(1.0), h: h.max(1.0), base: m.ascent.round(), px }
+}
+
+pub struct Gfx {
+    pub gl: glow::Context,
+    view: Option<glow::UniformLocation>,
+    ctx: ScaleContext,
+    glyphs: HashMap<(char, bool), Option<Glyph>>,
+    pen: (i32, i32, i32),
+    data: Vec<f32>,
+    pub cell: Cell,
+}
+
+impl Gfx {
+    pub fn new(gl: glow::Context, cell: Cell) -> Gfx {
+        let view = unsafe {
+            let prog = gl.create_program().unwrap();
+            for (kind, src) in [(glow::VERTEX_SHADER, VERT), (glow::FRAGMENT_SHADER, FRAG)] {
+                let s = gl.create_shader(kind).unwrap();
+                gl.shader_source(s, src);
+                gl.compile_shader(s);
+                assert!(gl.get_shader_compile_status(s), "{}", gl.get_shader_info_log(s));
+                gl.attach_shader(prog, s);
+            }
+            gl.link_program(prog);
+            assert!(gl.get_program_link_status(prog), "{}", gl.get_program_info_log(prog));
+            gl.use_program(Some(prog));
+            let vao = gl.create_vertex_array().unwrap();
+            gl.bind_vertex_array(Some(vao));
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(gl.create_buffer().unwrap()));
+            for i in 0..3 {
+                gl.enable_vertex_attrib_array(i);
+                gl.vertex_attrib_pointer_f32(i, 4, glow::FLOAT, false, STRIDE as i32 * 4, i as i32 * 16);
+                gl.vertex_attrib_divisor(i, 1);
+            }
+            gl.bind_texture(glow::TEXTURE_2D, Some(gl.create_texture().unwrap()));
+            for (k, v) in [(glow::TEXTURE_MIN_FILTER, glow::NEAREST), (glow::TEXTURE_MAG_FILTER, glow::NEAREST)] {
+                gl.tex_parameter_i32(glow::TEXTURE_2D, k, v as i32);
+            }
+            gl.enable(glow::BLEND);
+            gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
+            gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
+            gl.get_uniform_location(prog, "view")
+        };
+        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), pen: (0, 0, 0), data: vec![], cell };
+        g.set_cell(cell);
+        g
+    }
+
+    /// A new size: the atlas starts over, with a solid patch for the boxes.
+    pub fn set_cell(&mut self, cell: Cell) {
+        self.cell = cell;
+        self.glyphs.clear();
+        self.pen = (8, 0, 8);
+        unsafe {
+            self.gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::R8 as i32, ATLAS, ATLAS, 0, glow::RED, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(None));
+        }
+        self.upload(0, 0, 4, 4, &[255; 16]);
+        // The everyday characters now, so that no line waits for its letters.
+        for bold in [false, true] {
+            for c in ' '..='~' {
+                self.glyph(c, bold);
+            }
+        }
+    }
+
+    fn upload(&self, x: i32, y: i32, w: i32, h: i32, px: &[u8]) {
+        unsafe { self.gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, glow::RED, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(px))) }
+    }
+
+    fn glyph(&mut self, c: char, bold: bool) -> Option<Glyph> {
+        if let Some(g) = self.glyphs.get(&(c, bold)) {
+            return *g;
+        }
+        let g = self.raster(c, bold);
+        self.glyphs.insert((c, bold), g);
+        g
+    }
+
+    fn raster(&mut self, c: char, bold: bool) -> Option<Glyph> {
+        let f = FontRef::from_index(if bold { BOLD_FACE } else { REGULAR }, 0)?;
+        let id = f.charmap().map(c);
+        let mut scaler = self.ctx.builder(f).size(self.cell.px).hint(false).build();
+        let img = Render::new(&[Source::Outline]).format(Format::Alpha).render(&mut scaler, id)?;
+        let (w, h) = (img.placement.width as i32, img.placement.height as i32);
+        if w == 0 || h == 0 {
+            return None;
+        }
+        let (mut x, mut y, mut row) = self.pen;
+        if x + w + 1 > ATLAS {
+            (x, y, row) = (0, y + row + 1, 0);
+        }
+        if y + h > ATLAS {
+            return None; // full: thousands of different characters at one size
+        }
+        self.upload(x, y, w, h, &img.data);
+        self.pen = (x + w + 1, y, row.max(h));
+        Some(Glyph { at: [x as f32, y as f32, w as f32, h as f32], left: img.placement.left as f32, top: img.placement.top as f32 })
+    }
+
+    pub fn rect(&mut self, x: f32, y: f32, w: f32, h: f32, c: [f32; 4]) {
+        self.data.extend([x, y, w, h, 1.0, 1.0, 0.0, 0.0, c[0], c[1], c[2], c[3]]);
+    }
+
+    /// One character in the cell whose top left corner is `x`, `y`.
+    pub fn char(&mut self, x: f32, y: f32, c: char, bold: bool, col: [f32; 4]) {
+        if c == ' ' {
+            return;
+        }
+        if let Some(g) = self.glyph(c, bold) {
+            let y = y + self.cell.base - g.top;
+            self.data.extend([x + g.left, y, g.at[2], g.at[3], g.at[0], g.at[1], g.at[2], g.at[3], col[0], col[1], col[2], col[3]]);
+        }
+    }
+
+    /// Clears to `bg` and draws everything given since the last frame.
+    pub fn flush(&mut self, w: u32, h: u32, bg: [f32; 4]) {
+        unsafe {
+            self.gl.viewport(0, 0, w as i32, h as i32);
+            self.gl.clear_color(bg[0], bg[1], bg[2], 1.0);
+            self.gl.clear(glow::COLOR_BUFFER_BIT);
+            self.gl.uniform_2_f32(self.view.as_ref(), w as f32, h as f32);
+            let bytes = std::slice::from_raw_parts(self.data.as_ptr().cast::<u8>(), self.data.len() * 4);
+            self.gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
+            self.gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, (self.data.len() / STRIDE) as i32);
+        }
+        self.data.clear();
+    }
+
+    /// The picture just drawn, RGB rows from the top (reference pictures).
+    pub fn read(&self, w: u32, h: u32) -> Vec<u8> {
+        let mut px = vec![0u8; (w * h * 4) as usize];
+        unsafe { self.gl.read_pixels(0, 0, w as i32, h as i32, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelPackData::Slice(Some(&mut px))) };
+        px.chunks((w * 4) as usize).rev().flat_map(|r| r.chunks(4).flat_map(|p| [p[0], p[1], p[2]])).collect()
+    }
+}
+
+/// The DOS palette of the web client (src/theme/presets.ts), then xterm's.
+pub fn rgb(c: Color, default: u32) -> [f32; 4] {
+    const DOS: [u32; 16] = [
+        0x000000, 0x800000, 0x008000, 0x808000, 0x000080, 0x800080, 0x008080, 0xc0c0c0, 0x808080, 0xff0000, 0x00ff00, 0xffff00, 0x0000ff, 0xff00ff, 0x00ffff, 0xffffff,
+    ];
+    let step = |n: u32| [0, 0x5f, 0x87, 0xaf, 0xd7, 0xff][n as usize % 6];
+    let v = match c {
+        NONE => default,
+        0..=15 => DOS[c as usize],
+        16..=231 => step((c - 16) / 36) << 16 | step((c - 16) / 6) << 8 | step(c - 16),
+        232..=255 => (8 + (c - 232) * 10) * 0x010101,
+        _ => c & 0xffffff,
+    };
+    [(v >> 16 & 255) as f32 / 255.0, (v >> 8 & 255) as f32 / 255.0, (v & 255) as f32 / 255.0, 1.0]
+}

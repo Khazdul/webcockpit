@@ -1,0 +1,221 @@
+//! The input line (spec §2.2 of the web client): one line, kept and selected
+//! after a send, with history. Pure.
+
+#[derive(Default)]
+pub struct Input {
+    text: Vec<char>,
+    caret: usize,
+    /// The other end of a selection.
+    anchor: Option<usize>,
+    history: Vec<String>,
+    at: Option<usize>,
+    pub masked: bool,
+}
+
+impl Input {
+    pub fn text(&self) -> String {
+        self.text.iter().collect()
+    }
+    /// What is drawn: stars under a mask.
+    pub fn shown(&self) -> Vec<char> {
+        if self.masked { vec!['*'; self.text.len()] } else { self.text.clone() }
+    }
+    pub fn caret(&self) -> usize {
+        self.caret
+    }
+    pub fn selection(&self) -> Option<(usize, usize)> {
+        let a = self.anchor?;
+        (a != self.caret).then(|| (a.min(self.caret), a.max(self.caret)))
+    }
+    pub fn selected(&self) -> Option<String> {
+        if self.masked {
+            return None;
+        }
+        self.selection().map(|(a, b)| self.text[a..b].iter().collect())
+    }
+
+    fn cut(&mut self) -> bool {
+        let Some((a, b)) = self.selection() else { return false };
+        self.text.drain(a..b);
+        self.caret = a;
+        self.anchor = None;
+        true
+    }
+
+    pub fn insert(&mut self, s: &str) {
+        self.cut();
+        self.anchor = None;
+        for c in s.chars().filter(|c| !c.is_control()) {
+            self.text.insert(self.caret, c);
+            self.caret += 1;
+        }
+    }
+    pub fn backspace(&mut self, word: bool) {
+        if !self.cut() && self.caret > 0 {
+            let to = if word { self.word(-1) } else { self.caret - 1 };
+            self.text.drain(to..self.caret);
+            self.caret = to;
+        }
+    }
+    pub fn delete(&mut self, word: bool) {
+        if !self.cut() && self.caret < self.text.len() {
+            let to = if word { self.word(1) } else { self.caret + 1 };
+            self.text.drain(self.caret..to);
+        }
+    }
+    fn word(&self, dir: i32) -> usize {
+        let mut i = self.caret;
+        if dir < 0 {
+            while i > 0 && self.text[i - 1] == ' ' { i -= 1 }
+            while i > 0 && self.text[i - 1] != ' ' { i -= 1 }
+        } else {
+            while i < self.text.len() && self.text[i] == ' ' { i += 1 }
+            while i < self.text.len() && self.text[i] != ' ' { i += 1 }
+        }
+        i
+    }
+    fn go(&mut self, to: usize, select: bool) {
+        self.anchor = if select { self.anchor.or(Some(self.caret)) } else { None };
+        self.caret = to;
+    }
+    pub fn left(&mut self, word: bool, select: bool) {
+        let to = match self.selection() {
+            Some((a, _)) if !select => a,
+            _ if word => self.word(-1),
+            _ => self.caret.saturating_sub(1),
+        };
+        self.go(to, select);
+    }
+    pub fn right(&mut self, word: bool, select: bool) {
+        let to = match self.selection() {
+            Some((_, b)) if !select => b,
+            _ if word => self.word(1),
+            _ => (self.caret + 1).min(self.text.len()),
+        };
+        self.go(to, select);
+    }
+    pub fn home(&mut self, select: bool) {
+        self.go(0, select);
+    }
+    pub fn end(&mut self, select: bool) {
+        self.go(self.text.len(), select);
+    }
+    pub fn select_all(&mut self) {
+        self.anchor = Some(0);
+        self.caret = self.text.len();
+    }
+    pub fn clear(&mut self) {
+        self.text.clear();
+        self.caret = 0;
+        self.anchor = None;
+        self.at = None;
+    }
+    fn put(&mut self, s: &str) {
+        self.text = s.chars().collect();
+        self.select_all();
+    }
+
+    /// Enter: the text to send. A secret is cleared and never remembered.
+    pub fn submit(&mut self) -> (String, bool) {
+        let s = self.text();
+        self.at = None;
+        if self.masked {
+            self.clear();
+            return (s, true);
+        }
+        if !s.is_empty() && self.history.last() != Some(&s) {
+            self.history.push(s.clone());
+            if self.history.len() > 1000 {
+                self.history.remove(0);
+            }
+        }
+        self.select_all();
+        (s, false)
+    }
+    pub fn set_masked(&mut self, on: bool) {
+        if self.masked != on {
+            self.masked = on;
+            self.clear();
+        }
+    }
+    pub fn older(&mut self) {
+        if self.masked { return }
+        let mut i = self.at.unwrap_or(self.history.len());
+        // The line just sent still stands there: the first step goes past it.
+        if self.at.is_none() && self.history.last() == Some(&self.text()) {
+            i -= 1;
+        }
+        if i > 0 {
+            self.at = Some(i - 1);
+            self.put(&self.history[i - 1].clone());
+        }
+    }
+    pub fn newer(&mut self) {
+        let Some(i) = self.at else { return };
+        if i + 1 < self.history.len() {
+            self.at = Some(i + 1);
+            self.put(&self.history[i + 1].clone());
+        } else {
+            self.clear();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sent_line_stays_selected_and_typing_replaces_it() {
+        let mut i = Input::default();
+        i.insert("look");
+        assert_eq!(i.submit(), ("look".into(), false));
+        assert_eq!(i.submit(), ("look".into(), false));
+        i.insert("n");
+        assert_eq!(i.text(), "n");
+    }
+
+    #[test]
+    fn history() {
+        let mut i = Input::default();
+        for s in ["a", "b", "c"] {
+            i.insert(s);
+            i.submit();
+        }
+        i.older();
+        assert_eq!(i.text(), "b");
+        i.older();
+        i.older();
+        assert_eq!(i.text(), "a");
+        i.newer();
+        i.newer();
+        assert_eq!(i.text(), "c");
+        i.newer();
+        assert_eq!(i.text(), "");
+    }
+
+    #[test]
+    fn a_password_is_cleared_and_not_remembered() {
+        let mut i = Input::default();
+        i.set_masked(true);
+        i.insert("hemligt");
+        assert_eq!(i.shown(), vec!['*'; 7]);
+        assert_eq!(i.submit(), ("hemligt".into(), true));
+        assert_eq!(i.text(), "");
+        i.set_masked(false);
+        i.older();
+        assert_eq!(i.text(), "");
+    }
+
+    #[test]
+    fn words_and_selection() {
+        let mut i = Input::default();
+        i.insert("kill the orc");
+        i.backspace(true);
+        assert_eq!(i.text(), "kill the ");
+        i.left(true, true);
+        assert_eq!(i.selected().as_deref(), Some("the "));
+        i.insert("an ");
+        assert_eq!(i.text(), "kill an ");
+    }
+}

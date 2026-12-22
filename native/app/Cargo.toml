@@ -1,0 +1,17 @@
+[package]
+name = "mumecockpit"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+glow = "0.18.0"
+glutin = "0.32.3"
+glutin-winit = "0.5.0"
+raw-window-handle = "0.6.2"
+swash = "0.2.11"
+winit = "0.30.13"
+
+[profile.release]
+debug = "line-tables-only"
+lto = "thin"
+panic = "abort"
