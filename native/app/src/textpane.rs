@@ -45,6 +45,9 @@ pub struct TextPane {
     pressed: Option<Link>,
     /// Some line has a link: only then is any of it looked for.
     linked: bool,
+    /// Ctrl+F: what is looked for, in small letters, and the match that is shown.
+    find: Vec<char>,
+    hit: Option<At>,
     /// The live part, dragged.
     pub share: Option<f32>,
     /// The pane's top.
@@ -67,6 +70,47 @@ impl TextPane {
         if self.top.is_some() {
             self.new += 1;
         }
+    }
+
+    /// Looks for `term` from the newest text up; '' ends it. Gives which match it is on, and of how many.
+    pub fn look_for(&mut self, term: &str) -> (usize, usize) {
+        self.find = term.chars().map(small).collect();
+        self.hit = None;
+        self.sel = None;
+        self.look_on(true)
+    }
+
+    /// To the next match, older or newer, and round at the end.
+    pub fn look_on(&mut self, older: bool) -> (usize, usize) {
+        if self.find.is_empty() {
+            return (0, 0);
+        }
+        let hits: Vec<At> = (self.out.first()..=self.out.end())
+            .filter_map(|n| Some((n, self.out.get(n)?)))
+            .flat_map(|(n, l)| matches(&l.text, &self.find).into_iter().map(move |i| (n, i)))
+            .collect();
+        let i = match self.hit {
+            _ if hits.is_empty() => {
+                self.hit = None;
+                return (0, 0);
+            }
+            None => hits.len() - 1,
+            Some(at) if older => hits.partition_point(|h| *h < at).checked_sub(1).unwrap_or(hits.len() - 1),
+            Some(at) => hits.partition_point(|h| *h <= at) % hits.len(),
+        };
+        let at = hits[i];
+        self.hit = Some(at);
+        self.sel = Some((at, (at.0, at.1 + self.find.len())));
+        if !self.drawn.iter().any(|(_, r, _)| r.line == at.0 && r.start <= at.1 && at.1 < r.end.max(r.start + 1)) {
+            // In the middle of the part that scrolls.
+            let above = self.split().0;
+            self.top = Some(self.out.step(at, -(above as isize / 2), self.cols));
+            if self.out.down(self.top.unwrap(), self.cols, above + 1).len() <= above {
+                self.to_tail();
+            }
+        }
+        // (Counted from the newest, as it is gone through.)
+        (hits.len() - i, hits.len())
     }
 
     pub fn links(&mut self, links: Vec<(u32, u32, String)>) {
@@ -326,6 +370,16 @@ impl TextPane {
             } else if let Some(line) = self.out.get(r.line) {
                 draw_row(g, line, r, self.pad, *y);
             }
+            if !self.find.is_empty()
+                && let Some(line) = self.out.get(r.line)
+            {
+                for i in matches(&line.text, &self.find).into_iter().filter(|i| self.hit != Some((r.line, *i))) {
+                    let (a, b) = (i.max(r.start), (i + self.find.len()).min(r.end));
+                    if a < b {
+                        g.rect(self.pad + (a - r.start) as f32 * cw, *y, (b - a) as f32 * cw, ch, [1.0, 0.7, 0.25, 0.35]);
+                    }
+                }
+            }
             for (n, l) in self.out.get(r.line).map_or(&[][..], |l| &l.links).iter().enumerate() {
                 let (a, b) = ((l.0 as usize).max(r.start), (l.1 as usize).min(r.end));
                 let (from, line) = (self.pad + a.saturating_sub(r.start) as f32 * cw, (ch / 20.0).ceil());
@@ -340,6 +394,24 @@ impl TextPane {
             }
         }
     }
+}
+
+fn small(c: char) -> char {
+    if c.is_ascii() { c.to_ascii_lowercase() } else { c.to_lowercase().next().unwrap_or(c) }
+}
+/// Where `find` (small letters) begins in a text; matches do not overlap.
+fn matches(text: &[char], find: &[char]) -> Vec<usize> {
+    let mut out = vec![];
+    let mut i = 0;
+    while !find.is_empty() && i + find.len() <= text.len() {
+        if text[i..].iter().zip(find).all(|(c, f)| small(*c) == *f) {
+            out.push(i);
+            i += find.len();
+        } else {
+            i += 1;
+        }
+    }
+    out
 }
 
 fn draw_row(g: &mut Gfx, line: &Line, r: &Row, x: f32, y: f32) {
@@ -430,6 +502,24 @@ mod tests {
             p.line(Line::plain(&format!("l{i} word"), NONE), false);
         }
         p
+    }
+
+    #[test]
+    fn finds_from_the_newest_up_and_round() {
+        let mut t = pane(100);
+        t.line(Line::plain("An Orc hits you. The orc laughs.", NONE), false);
+        for _ in 0..50 {
+            t.line(Line::plain("rain", NONE), false);
+        }
+        assert_eq!(t.look_for("ORC"), (1, 2));
+        assert_eq!(t.sel, Some(((100, 21), (100, 24))));
+        assert!(t.scrolled());
+        assert_eq!(t.look_on(true), (2, 2));
+        assert_eq!(t.hit, Some((100, 3)));
+        assert_eq!(t.look_on(true), (1, 2));
+        assert_eq!(t.look_on(false), (2, 2));
+        assert_eq!(t.look_for("nothing like it"), (0, 0));
+        assert_eq!(t.look_for(""), (0, 0));
     }
 
     #[test]

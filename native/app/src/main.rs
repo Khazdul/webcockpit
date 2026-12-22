@@ -210,6 +210,8 @@ struct App {
     game: [f32; 4],
     line: [f32; 4],
     input: Input,
+    /// Ctrl+F: what is looked for in the text, and which match of how many is shown.
+    find: Option<(Input, (usize, usize))>,
     mods: ModifiersState,
     altgr: keys::AltGr,
     mouse: (f32, f32),
@@ -267,7 +269,13 @@ impl App {
                     self.fresh = true;
                     self.text.out.set_partial(line);
                 }
-                CoreEvent::ServerEcho(on) => self.input.set_masked(on),
+                CoreEvent::ServerEcho(on) => {
+                    // (A password is not for the search.)
+                    if on {
+                        self.end_find();
+                    }
+                    self.input.set_masked(on);
+                }
                 CoreEvent::Echo(t) => self.text.out.echo(&t),
                 CoreEvent::Macros(m) => self.macros = m.into_iter().collect(),
                 CoreEvent::Split(s) => self.text.share = Some(s),
@@ -519,13 +527,29 @@ impl App {
         self.text.draw(g, gx, gy, gw, gh);
         tell_link(&self.text, &mut self.told_link, &mut self.panes, &win.window, grid.cell(self.mouse.0, self.mouse.1));
         // The input line: `> `, then the text; what is selected is inverse.
-        g.char(ix, y, '>', 0, rgb(ECHO, 0));
-        let x0 = ix + 2.0 * cw;
-        let cols = (w / cw - 2.0).max(1.0) as usize;
-        let text = self.input.shown();
-        let first = (self.input.caret() + 1).saturating_sub(cols);
+        let input = self.find.as_ref().map_or(&self.input, |f| &f.0);
+        let (prompt, said) = match &self.find {
+            None => (">", String::new()),
+            Some((f, _)) if f.text().is_empty() => ("Find:", "Enter older   Shift+Enter newer   Esc".into()),
+            Some((_, (0, _))) => ("Find:", "nothing found".into()),
+            Some((_, (n, of))) => ("Find:", format!("{n} of {of}")),
+        };
+        for (i, c) in prompt.chars().enumerate() {
+            g.char(ix + i as f32 * cw, y, c, 0, rgb(ECHO, 0));
+        }
+        let x0 = ix + (prompt.len() + 1) as f32 * cw;
+        let mut cols = (w / cw).max(1.0) as usize - prompt.len();
+        cols = cols.saturating_sub(1).max(1);
+        if !said.is_empty() && cols > said.len() + 12 {
+            cols -= said.len() + 1;
+            for (i, c) in said.chars().enumerate() {
+                g.char(x0 + (cols + i) as f32 * cw, y, c, 0, rgb(8, 0));
+            }
+        }
+        let text = input.shown();
+        let first = (input.caret() + 1).saturating_sub(cols);
         self.input_first = first;
-        let sel = self.input.selection().map_or(0..0, |(a, b)| a..b);
+        let sel = input.selection().map_or(0..0, |(a, b)| a..b);
         for (i, c) in text.iter().enumerate().skip(first).take(cols) {
             let x = x0 + (i - first) as f32 * cw;
             if sel.contains(&i) {
@@ -534,12 +558,12 @@ impl App {
             g.char(x, y, *c, 0, if sel.contains(&i) { rgb(look::BG, 0) } else { rgb(ECHO, 0) });
         }
         // The rest of an earlier line, greyed.
-        let ghost: Vec<char> = if look::autosuggest() && self.panes.focus.is_none() { self.input.suggestion().chars().collect() } else { vec![] };
+        let ghost: Vec<char> = if self.find.is_none() && look::autosuggest() && self.panes.focus.is_none() { self.input.suggestion().chars().collect() } else { vec![] };
         for (i, c) in ghost.iter().enumerate().take((first + cols).saturating_sub(text.len())) {
             g.char(x0 + (text.len() + i - first) as f32 * cw, y, *c, 0, rgb(8, 0));
         }
         if self.panes.focus.is_none() && sel.is_empty() && self.lit {
-            let at = self.input.caret() - first;
+            let at = input.caret() - first;
             let ([dx, dy, dw, dh], block) = look::caret(&g.cell);
             let x = x0 + at as f32 * cw;
             g.rect(x + dx, y + dy, dw, dh, rgb(look::FG, 0));
@@ -948,7 +972,11 @@ impl App {
     /// Text for the line that has the keys: a pane's field, or the input line.
     fn paste(&mut self, t: &str) {
         let most = self.panes.focused().map(|f| f.6);
-        let (Some(f), Some(most)) = (&mut self.panes.focus, most) else { return self.input.insert(&input::one_line(t)) };
+        let (Some(f), Some(most)) = (&mut self.panes.focus, most) else {
+            let Some((f, at)) = &mut self.find else { return self.input.insert(&input::one_line(t)) };
+            f.insert(&input::one_line(t));
+            return *at = self.text.look_for(&f.text());
+        };
         let taken = f.input.selection().map_or(0, |(a, b)| b - a);
         let room = most.saturating_sub(f.input.text().chars().count() - taken);
         f.input.insert(&input::one_line(t).chars().take(room).collect::<String>());
@@ -1107,6 +1135,10 @@ impl App {
                 return self.draw_soon(el);
             }
             self.in_input = y >= self.line[1];
+            if self.in_input && self.find.is_some() {
+                self.in_input = false;
+                return;
+            }
             if !self.in_input && self.text.on_rule(y) {
                 self.text.rule_held = true;
             } else if !self.in_input {
@@ -1220,6 +1252,33 @@ impl App {
     }
 
     /// A key went down: its name for macros, what it means and what it types.
+    /// The search in the text ends; the view stays where it is.
+    fn end_find(&mut self) {
+        if self.find.take().is_some() {
+            self.text.look_for("");
+        }
+    }
+
+    /// Ctrl+F has the input line's place: the browser's search, for a text that grows at the bottom.
+    fn on_find_key(&mut self, key: &Key, text: Option<&str>) {
+        let Some((input, at)) = &mut self.find else { return };
+        let was = input.text();
+        match key {
+            Key::Named(NamedKey::Escape) => return self.end_find(),
+            Key::Named(NamedKey::Enter) => *at = self.text.look_on(!self.mods.shift_key()),
+            Key::Named(NamedKey::ArrowUp) => *at = self.text.look_on(true),
+            Key::Named(NamedKey::ArrowDown) => *at = self.text.look_on(false),
+            Key::Named(NamedKey::PageUp) => self.text.page(true),
+            Key::Named(NamedKey::PageDown) => self.text.page(false),
+            Key::Character(c) if self.mods.control_key() && c.eq_ignore_ascii_case("f") => input.select_all(),
+            _ => _ = edit(input, self.mods, key, text, self.clipboard.as_ref()),
+        }
+        let now = input.text();
+        if now != was {
+            *at = self.text.look_for(&now);
+        }
+    }
+
     fn on_press(&mut self, el: &ActiveEventLoop, name: Option<String>, key: &Key, text: Option<&str>) {
         if self.asking {
             match key {
@@ -1238,7 +1297,7 @@ impl App {
         }
         if let Some(name) = &name
             && self.macros.contains(name)
-            && keys::may_run(self.input.masked, self.altgr.held(), self.panes.focus.is_some(), self.mods, key, text)
+            && keys::may_run(self.input.masked, self.altgr.held(), self.panes.focus.is_some() || self.find.is_some(), self.mods, key, text)
         {
             // A dead key (´ ¨ ^ ~ `) that ran a macro leaves no accent for the next letter.
             if let Some(w) = &self.win {
@@ -1251,6 +1310,15 @@ impl App {
             return self.draw_soon(el);
         }
         self.still = Instant::now();
+        if self.find.is_some() {
+            self.on_find_key(key, text);
+            return self.draw_soon(el);
+        }
+        // (The library's mapsearch has a macro on Ctrl+F, which goes first: with Shift it is always this.)
+        if self.mods - ModifiersState::SHIFT == ModifiersState::CONTROL && matches!(key, Key::Character(c) if c.eq_ignore_ascii_case("f")) && !self.input.masked {
+            self.find = Some(Default::default());
+            return self.draw_soon(el);
+        }
         match key {
             Key::Named(NamedKey::Enter) => {
                 let (text, secret) = self.input.submit();
@@ -1727,6 +1795,7 @@ fn main() {
         fresh: false,
         text: TextPane::default(),
         input: Input::default(),
+        find: None,
         mods: ModifiersState::default(),
         altgr: keys::AltGr::default(),
         mouse: (0.0, 0.0),
