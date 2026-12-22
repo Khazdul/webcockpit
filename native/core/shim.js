@@ -21,9 +21,8 @@
   g.setTimeout = (fn, ms, ...args) => add(fn, ms, false, args);
   g.setInterval = (fn, ms, ...args) => add(fn, ms, true, args);
   g.clearTimeout = g.clearInterval = (id) => void timers.delete(id);
-  /** Runs what is due; ms until the next timer, or -1. */
+  /** Runs what is due. */
   g.coreTick = () => {
-    if (timers.size === 0) return -1;
     const now = host.now();
     const due = [...timers.values()].filter((t) => t.at <= now).sort((a, b) => a.at - b.at || a.id - b.id);
     for (const t of due) {
@@ -36,6 +35,11 @@
         console.error(e);
       }
     }
+  };
+  /** Asked after `coreTick`, whose microtasks may have set new timers: ms until the next, or -1. */
+  g.coreNext = () => {
+    if (timers.size === 0) return -1;
+    const now = host.now();
     let next = Infinity;
     for (const t of timers.values()) if (t.at < next) next = t.at;
     return next === Infinity ? -1 : Math.max(0, next - host.now());

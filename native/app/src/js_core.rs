@@ -360,6 +360,7 @@ fn run(rx: Receiver<CoreIn>) {
     let own = function(scope, "coreOwn");
     let quit = function(scope, "coreQuit");
     let tick = function(scope, "coreTick");
+    let next = function(scope, "coreNext");
     let flush = function(scope, "coreFlush");
 
     // Each call's microtasks run when it returns, so `flush` sees their work.
@@ -385,8 +386,9 @@ fn run(rx: Receiver<CoreIn>) {
 
     call(scope, &start, &[]);
     loop {
-        let wait = call(scope, &tick, &[]);
+        call(scope, &tick, &[]);
         call(scope, &flush, &[]);
+        let wait = call(scope, &next, &[]);
         let got = if wait < 0.0 {
             rx.recv().map_err(|_| RecvTimeoutError::Disconnected)
         } else {
@@ -419,7 +421,9 @@ fn run(rx: Receiver<CoreIn>) {
                     UiEvent::Quit(done) => {
                         call(scope, &quit, &[]);
                         // Saving goes through a few timers of the core's.
-                        while (0.0..5.0).contains(&call(scope, &tick, &[])) {}
+                        while (0.0..5.0).contains(&call(scope, &next, &[])) {
+                            call(scope, &tick, &[]);
+                        }
                         host(|h| h.store.sync());
                         let _ = done.send(());
                         return;

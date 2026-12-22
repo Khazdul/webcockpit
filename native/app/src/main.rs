@@ -67,6 +67,13 @@ impl Win {
             self.surface.resize(&self.ctx, w, h);
         }
     }
+    /// Writes the picture just drawn.
+    fn picture(&self, path: &str) {
+        let s = self.window.inner_size();
+        let mut f = format!("P6 {} {} 255\n", s.width, s.height).into_bytes();
+        f.extend(self.gfx.read(s.width, s.height));
+        std::fs::write(path, f).expect("write the picture");
+    }
     fn show(&mut self) {
         let s = self.window.inner_size();
         self.gfx.flush(s.width, s.height, rgb(0, 0));
@@ -165,7 +172,6 @@ impl App {
         if !self.own.is_empty() {
             win.ctx.make_current(&win.surface).expect("make current");
         }
-        let size = win.window.inner_size();
         let grid = win.grid(false);
         let [gx, gy, gw, gh] = self.game;
         let [ix, y, w, line_h] = self.line;
@@ -192,13 +198,9 @@ impl App {
         }
         self.panes.draw(g, "", grid);
         win.show();
-        if let Some((path, at)) = &self.shot
-            && at.elapsed() > self.shot_after
-        {
-            let mut f = format!("P6 {} {} 255\n", size.width, size.height).into_bytes();
-            f.extend(win.gfx.read(size.width, size.height));
-            std::fs::write(path, f).expect("write the picture");
-            std::process::exit(0);
+        let shot = self.shot.take_if(|(_, at)| at.elapsed() > self.shot_after).map(|s| s.0);
+        if let Some(path) = &shot {
+            win.picture(path);
         }
         win.surface.swap_buffers(&win.ctx).expect("swap");
         for (id, own) in self.own.values_mut() {
@@ -206,7 +208,16 @@ impl App {
             let grid = own.grid(true);
             self.panes.draw(&mut own.gfx, id, grid);
             own.show();
-            own.surface.swap_buffers(&own.ctx).expect("swap");
+            if let Some(path) = &shot {
+                own.picture(&format!("{path}.{id}"));
+            }
+            // A check's windows are never shown: they would come up where somebody works.
+            if !self.playing {
+                own.surface.swap_buffers(&own.ctx).expect("swap");
+            }
+        }
+        if shot.is_some() {
+            std::process::exit(0);
         }
         self.last_draw = Instant::now();
         self.dirty = false;
