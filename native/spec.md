@@ -99,20 +99,22 @@ minutes. New accounts, recovery and community are the web site's.
 |---|---|
 | `cargo test --release` in `app/` | the window's pure parts, and what may be written where |
 | `npx tsc -p native/core` | the core's types |
-| `npx vitest run --config native/vitest.config.ts` | the settings item beside the web's own engine |
+| `npx vitest run --config native/vitest.config.ts` | the settings item beside the web's own engine; the app's IndexedDB |
 | `tools/play.sh` | the whole app against a stand-in for MUME, on a hidden workspace |
+| `tools/evening.sh` | hours of play sped up: memory, pace, what is stored |
+| `tools/pace.sh` | unofficial latency with a moving map and fed panes, hidden |
 | `tools/own-windows.sh` | the panes' own windows, with real keys in a nested compositor |
 | `tools/cloud-account.sh` | what the app wrote, read by the web's code (local service only) |
-| `../notes/research/latency/series-native-p1.sh` | latency, with powwow in the same series; mains, performance, nobody at the machine |
+| `../notes/research/latency/series-native-p1.sh` | latency, with powwow in the same series (`WALK=1`: moving map, fed panes); mains, performance, nobody at the machine |
 
 Limits: P1a's, 2.5 ms in median and 3.5 in p90, measured again before a
 release and after a change in how text reaches the screen.
 
 ## 8. Known gaps
 
-- Latency with a moving map and panes fed by GMCP is not measured. Nor is
-  compositor to screen.
-- No long session has been watched for memory or slowness.
+- Latency with a moving map and panes fed by GMCP is measured only
+  unofficially. Compositor to screen is not measured.
+- Long sessions are watched only sped up, against a stand-in.
 - The button ↙ has not been checked with a mouse.
 - The core's tests are the web client's; the app's own panes have none but
   the pictures of `tools/play.sh`.

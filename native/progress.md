@@ -8,10 +8,9 @@ harden**; new functions wait until the owner has played for a while and says
 keep, drop or go on.
 
 1. What the owner says disturbs them.
-2. Latency with a moving map and panes fed by GMCP: `tools/fake-login.mjs`
-   must send both, then a series beside powwow. The owner leaves the machine
-   alone for it, on mains and the performance profile: ask first.
-3. Memory and pace over a session of several hours (a sped-up stand-in).
+2. The official latency with a moving map and fed panes is ready to run, not
+   run: `WALK=1 WC_NATIVE_CMD=<build> ../notes/research/latency/series-native-p1.sh`
+   (about 10 min; takes over the screen and types: ask the owner first).
 
 Open with the owner, no hurry: approval of `intent.md` (they want to play
 first), and whether others ever get the app (decides on a package).
@@ -120,3 +119,18 @@ none to the client).
 - `tools/own-windows.sh`: the panes' own windows checked with real keys.
 - Merged to `main`; the web client's types, unit and worker tests and build
   pass with it there. Its e2e was not run: nothing in `src/` differs.
+- Long sessions, sped up (`tools/evening.sh`; `--speed`, `--trace` in the
+  app): evenings of up to 9 h, one with the text and pace of a real log of
+  the owner's. RSS stays at 250-380 MB. Found and fixed: fake-indexeddb kept
+  every finished transaction (live heap 7 to 86 MB in 9 h, the core's small
+  work 5 times slower; now 16-17 MB and even over 6 h); a start after 6 h of
+  recorded play took 0.75 s to connect, now 0.1; the first sight of a
+  character Hack lacks held the window for fontconfig (44 ms seen).
+- Latency as in play, unofficial, hidden window (`tools/pace.sh`): GMCP and
+  text in one write 1.4 ms median, 1.7 p90 (text alone 0.9, 1.1). Fixed: text
+  2 ms after its GMCP waited out the 3 ms between pictures (2.25 median, now
+  0.65); only pictures with game text hold text back now.
+- The bench reads `--marks`, so a map's picture never passes for the reply's.
+  Tried through MMapper in a nested compositor: the panes are fed, the map
+  moves. Outliers of 7-10 ms there (n 12): the official series must say
+  whether they are the app's or the nested compositor's.
