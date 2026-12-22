@@ -51,15 +51,23 @@
 - In the right end of the input row while in the game: clock, Profile,
   Scripts, Settings, Panes, Fullscreen, Exit, as the web's. Exit hangs up and
   goes to the start page; a lost connection stays in the game view.
-- Settings shows only what the app does. They are the app's own item in the
-  account, not the web client's (section 6).
+- Panes also keeps up to three layouts of the player's own: save, rename,
+  replace and delete, each asked for in a dialog.
+- Settings shows only what the app does; the web's weather effects are not
+  among them. They are the app's own item in the account, not the web
+  client's (section 6). A map file of the player's own is chosen in the
+  desktop's dialog (`zenity` or `kdialog`) and stays on this machine.
 
 ## 3. Play
 
-- Game text: colours as the web, split scrollback, selection copied when the
+- Game text: the web's fonts and cells (Hack is in the program, the others are
+  read from its files; a character a font lacks is Hack's), padding round the
+  client if wanted, colours as the web, split scrollback, selection copied when the
   button comes up, middle click pastes.
 - Input: one line, kept and selected after a send; history; macros; hidden
-  for passwords, which go to the game only.
+  for passwords, which go to the game only. If chosen: the rest of an earlier
+  line greyed after the text (End or → takes it, Tab its next word), and a
+  caret that blinks.
 - A dead key (´ ¨ ^) can be bound; it leaves no accent for the next letter.
 - Commands and rules as the web. Typed settings (`#alias`, `#action`, …) are
   saved to the profile. The app's own commands: `#login`, `#logout`, `#sync`,
@@ -74,6 +82,10 @@
 - Character, Group, Timers, Comm with its reply line, the map and the script
   panes: docked, floating or in an ordinary window with an app id of its own
   (`mumecockpit-<pane>`).
+- The Gear among the buttons of Map, Group, Character and Comm opens the
+  pane's own settings beside it, as the web's; in a pane's own window it is
+  left of ↙ and the settings open there. Timers' are made but have no Gear
+  until the pane is drawn as the web's (`GEAR_IDS`).
 - Closing hides. Turned on again a pane comes back in the same form; only
   the player changes the form (↗ and ↙, or `#panes <name> window|client`).
   Back in the client it returns to its last place.
@@ -110,6 +122,11 @@ minutes. New accounts, recovery and community are the web site's.
 | Looks and own images | yes, shown | never: they are chosen on the web |
 | Others' looks (the shared directory) | asked for the group's players and their shared images, unless `character.shareLook` is off | never: the app reports nothing, and Rust lets no other request to it out |
 
+- The heartbeat (the web's ADR 0147, `core/beat.ts`): a random number of this
+  folder's, the core's version, `desktop`, `other`, and start page or game,
+  every five minutes and when that changes. Without a cookie, only with the
+  service's flag `stats`, not from a check (`may_beat`), and not from a start
+  page nobody sees.
 - What may be written is a list in Rust (`REAL` in `app/src/cloud.rs`) that
   stops anything else at the door. A new kind is tried against a local
   service first and added only on the owner's word.

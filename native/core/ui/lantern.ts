@@ -37,8 +37,8 @@ export function around(r: Rect, x: number, top: number, bottom: number, v: { w: 
 }
 
 /** The iron box (look.css `.wc-lk-box`) with its window and hood, a sheet of its own: it is heavy and seldom changes. */
-export function ironBox(id: string, z: number, b: Rect, title: string | null, v: { w: number; h: number }, large = false): Sheet {
-  return iron(id, z, b, title, around(b, REACH.x, REACH.top, REACH.bottom, v), large ? 'rgba(19,17,13,.84)' : 'rgba(14,11,9,.58)', true);
+export function ironBox(id: string, z: number, b: Rect, title: string | null, v: { w: number; h: number }, glass = 'rgba(14,11,9,.58)'): Sheet {
+  return iron(id, z, b, title, around(b, REACH.x, REACH.top, REACH.bottom, v), glass, true);
 }
 /** One that fills the window, without the glow round it: a sharp rim, and the soft middle in a few px, or it would take the painter half a second. */
 export function ironWall(id: string, z: number, b: Rect, title: string, fill: string): Sheet[] {
@@ -199,7 +199,7 @@ export class Field {
   text = '';
   caret = 0;
   mark = 0;
-  constructor(readonly id: string, readonly secret = false, readonly max = 200) {}
+  constructor(readonly id: string, readonly secret = false, readonly max = 200, readonly placeholder = '') {}
   set(t: string): void {
     this.text = t;
     this.caret = this.mark = t.length;
@@ -271,7 +271,8 @@ export class Field {
         const [a, b] = [Math.min(this.caret, this.mark), Math.max(this.caret, this.mark)];
         s.box({ x: left + x(a), y: r.y + 7, w: x(b) - x(a), h: r.h - 14 }, { fill: ['rgba(233,196,124,.35)'] });
       }
-      s.text(left, y, text, f, { color: LK.text });
+      if (text) s.text(left, y, text, f, { color: LK.text });
+      else if (this.placeholder) s.text(left, y, this.placeholder, { ...f, italic: true }, { color: LK.faint });
       if (focus) s.box({ x: left + x(this.caret), y: r.y + (r.h - 20) / 2, w: 1, h: 20 }, { fill: [LK.accent] });
     });
     hots.push({

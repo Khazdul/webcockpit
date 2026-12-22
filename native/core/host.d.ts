@@ -54,11 +54,13 @@ interface Host {
   dbRecord(db: string, store: string, key: string): ArrayBuffer | null;
   /** Says why and ends the app, saving nothing more. */
   fatal(why: string): void;
-  /** One transaction. */
+  /** One transaction. What the disk does not take is kept and tried again; `coreSaved` tells of it. */
   dbWrite(ops: DbOp[]): void;
   /** The account service's address, or null; the kinds that may be written there. */
   cloud(): string | null;
   cloudWrites(): string[];
+  /** The heartbeat may go there. */
+  cloudBeats(): boolean;
   /** The desktop's keyring: one text for this service and folder. */
   secret(): string | null;
   setSecret(text: string): boolean;

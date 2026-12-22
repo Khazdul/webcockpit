@@ -5,6 +5,7 @@
 
 import { ICONS } from '../../../src/chrome/kit/look-icons';
 import type { ComponentChildren, VNode } from 'preact';
+import { FONTS } from '../../../src/theme/fonts';
 import { faded, parseColor } from './color';
 
 export interface Rect {
@@ -66,9 +67,15 @@ export const mono = (size: number, bold = false): Font => ({ family: 'Hack', siz
 /** Ascent and descent of the bundled files (hhea), em. */
 const METRICS: Record<string, [number, number]> = { [DISPLAY]: [0.976, 0.372], [SERIF]: [0.924, 0.287], 'Cormorant SC': [0.924, 0.287], Hack: [0.928, 0.236] };
 
+/** The other families of the game text, shown in the list of them: every letter as wide (the core never waits for a file of theirs). */
+const MONO = new Map(Object.values(FONTS).filter((f) => f.regular && !METRICS[f.family]).map((f) => [f.family, f.advanceEm]));
+const metrics = (f: Font): [number, number] => METRICS[f.family] ?? METRICS.Hack!;
+
 const widths = new Map<string, number>();
 /** How wide `text` is, with the letter spacing after its last letter, as in CSS. */
 export function width(f: Font, text: string): number {
+  const each = MONO.get(f.family);
+  if (each) return text.length * each * f.size;
   if (f.whole) return [...text].reduce((w, c, i, all) => w + step(f, c, all[i + 1]), 0);
   const key = `${f.family}|${f.size}|${f.bold}|${f.italic}|${f.track}|${text}`;
   let w = widths.get(key);
@@ -118,13 +125,13 @@ export function wrap(f: Font, text: string, w: number, balance = false): string[
 }
 /** Where text stands (its baseline) in a line `line` px high at `top`, as Chromium has it. */
 export function baseline(f: Font, top: number, line: number): number {
-  const [a, d] = METRICS[f.family]!;
+  const [a, d] = metrics(f);
   const [asc, desc] = [Math.round(a * f.size), Math.round(d * f.size)];
   return top + (line - asc - desc) / 2 + asc;
 }
 /** The same in a pane's small text, where Chromium puts the line's room on whole px. */
 export function lineBase(f: Font, top: number, line: number): number {
-  const [a, d] = METRICS[f.family]!;
+  const [a, d] = metrics(f);
   const [asc, desc] = [Math.round(a * f.size), Math.round(d * f.size)];
   return top + Math.floor((line - asc - desc) / 2) + asc;
 }
@@ -317,7 +324,9 @@ export class Svg {
       }).join(' ');
     };
     const attrs = `${f.whole && f.family === 'Hack' && !f.italic ? 'data-hint="1" ' : ''}font-family="${f.family}" font-size="${n(f.size)}"${f.bold ? ' font-weight="700"' : ''}${f.italic ? ' font-style="italic"' : ''}${track && !f.whole ? ` letter-spacing="${n(track)}"` : ''} xml:space="preserve"`;
-    const one = (dx: number, dy: number, color: string, more = ''): string => `<text x="${xs(left + dx)}" y="${n(this.on(y) + dy)}" ${attrs} fill="${this.paint(color, this.area)}"${more}>${esc(text)}</text>`;
+    // (Hack has no italic of its own: it leans, as a browser has it.)
+    const lean = f.italic && f.family === 'Hack' ? ` transform="matrix(1 0 -0.25 1 ${n(0.25 * y)} 0)"` : '';
+    const one = (dx: number, dy: number, color: string, more = ''): string => `<text x="${xs(left + dx)}" y="${n(this.on(y) + dy)}" ${attrs}${lean} fill="${this.paint(color, this.area)}"${more}>${esc(text)}</text>`;
     const around = { x: left, y: y - f.size, w, h: f.size * 1.4 };
     let out = '';
     for (const q of [...(s.shadow ?? [])].reverse()) out += one(q.x ?? 0, q.y ?? 0, q.color, this.blur({ ...around, x: around.x + (q.x ?? 0), y: around.y + (q.y ?? 0) }, q.blur ?? 0));

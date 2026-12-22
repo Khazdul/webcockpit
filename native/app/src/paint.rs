@@ -26,7 +26,7 @@ pub fn assets() -> PathBuf {
 // ------------------------------------------------------------------ fonts
 
 /// Family, bold (600 and up), italic, file in public/fonts.
-const FACES: [(&str, bool, bool, &str); 9] = [
+const FACES: [(&str, bool, bool, &str); 23] = [
     ("Cinzel", false, false, "Cinzel-Medium-latin"),
     ("Cinzel", true, false, "Cinzel-Bold-latin"),
     ("Cormorant Garamond", false, false, "CormorantGaramond-Medium-latin"),
@@ -36,6 +36,21 @@ const FACES: [(&str, bool, bool, &str); 9] = [
     ("Cormorant SC", true, false, "CormorantSC-SemiBold-latin"),
     ("Hack", false, false, "Hack-Regular"),
     ("Hack", true, false, "Hack-Bold"),
+    // The other families of the game text: their names in the list of them.
+    ("Agave", false, false, "Agave-Regular"),
+    ("Anonymous Pro", false, false, "AnonymousPro-Regular"),
+    ("Cascadia Mono", false, false, "CascadiaMono-Regular"),
+    ("DejaVu Sans Mono", false, false, "DejaVuSansMono"),
+    ("Fantasque Sans Mono", false, false, "FantasqueSansMono-Regular"),
+    ("Fira Code", false, false, "FiraCode-Regular"),
+    ("Go Mono", false, false, "GoMono-Regular"),
+    ("Hermit", false, false, "Hermit-Regular"),
+    ("IBM 3270", false, false, "IBM3270-Regular"),
+    ("IBM Plex Mono", false, false, "IBMPlexMono-Regular"),
+    ("Inconsolata", false, false, "Inconsolata-Regular"),
+    ("JetBrains Mono", false, false, "JetBrainsMonoNL-Regular"),
+    ("mononoki", false, false, "mononoki-Regular"),
+    ("Noto Sans Mono", false, false, "NotoSansMono-Regular"),
 ];
 
 /// A face's file as a TrueType font, read when it is first used.
@@ -45,7 +60,7 @@ fn face(i: usize) -> &'static Arc<Vec<u8>> {
         let file = assets().join("fonts").join(FACES[i].3).with_extension("woff2");
         let font = std::fs::read(&file).ok().and_then(|b| wuff::decompress_woff2(&b).ok());
         if font.is_none() {
-            eprintln!("no font {}", file.display());
+            crate::log::say(&format!("no font {}", file.display()));
         }
         Arc::new(font.unwrap_or_default())
     })
@@ -258,7 +273,10 @@ fn svg(text: &str, scale: f32, w: u32, h: u32, held: &Held) -> Option<sk::Pixmap
     let images = usvg::ImageHrefResolver { resolve_string, ..Default::default() };
     let resolvers = usvg::Resolvers { font: &faces, image_href: images, ..Default::default() };
     let options = usvg::Options { resources_dir: Some(assets()), ..Default::default() };
-    let tree = usvg::Tree::from_str(text, &options, &resolvers).map_err(|e| eprintln!("a sheet: {e}\n{text}")).ok()?;
+    let tree = usvg::Tree::from_str(text, &options, &resolvers).map_err(|e| {
+        eprintln!("{text}"); // (what a sheet says may be private: not in the file)
+        crate::log::say(&format!("a sheet: {e}"));
+    }).ok()?;
     let mut map = sk::Pixmap::new(w, h)?;
     resvg::render(&tree, sk::Transform::from_scale(scale, scale), &mut map.as_mut());
     Some(map)
@@ -460,7 +478,7 @@ impl Canvases {
                 let place = Place { id: op[2].as_str().unwrap_or("").into(), z: num(&op[3]) as i32, rect: [r[0], r[1], r[2], r[3]], hit: false, opacity: num(&op[5]), cut: None };
                 ready(Ok(Sheet { place, w: map.width(), h: map.height(), px: map.data().to_vec() }));
             }
-            what => eprintln!("canvas: {what}?"),
+            what => crate::log::say(&format!("canvas: {what}?")),
         }
     }
 }

@@ -1,6 +1,7 @@
 //! Drawing in OpenGL ES 3: filled boxes and glyphs from one atlas, and sheets,
 //! in one or two draw calls per frame (each costs the text some 2 us). Knows of no window system: it is given a `glow` context.
 
+use crate::font::{self, Font};
 use crate::look;
 use crate::map::Picture;
 use crate::model::*;
@@ -14,9 +15,6 @@ use swash::{
     scale::{Render, ScaleContext, Source},
     zeno::{Cap, Format, Join, Mask, Placement, Stroke, Transform},
 };
-
-static REGULAR: &[u8] = include_bytes!("../fonts/Hack-Regular.ttf");
-static BOLD_FACE: &[u8] = include_bytes!("../fonts/Hack-Bold.ttf");
 
 const ATLAS: i32 = 2048;
 /// Floats an instance: box, atlas box, colour.
@@ -89,34 +87,31 @@ impl Cell {
     }
 }
 
-/// Hack's advance, its block's height, ascent and descent, em (src/theme/fonts.ts; hhea).
-const ADVANCE: f32 = 1233.0 / 2048.0;
-const BLOCK: f32 = 2442.0 / 2048.0;
-const ASCENT: f32 = 1901.0 / 2048.0;
-const DESCENT: f32 = 483.0 / 2048.0;
-
 /// The web client's cell (src/theme/cells.ts) for a font of about `size`
 /// logical px at `scale` device px a logical one: the size nudged so that the
 /// advance is whole, the height that the block fills, the baseline where
 /// Chromium has it. Between whole scales the cell is fitted to device px.
-pub fn measure(size: f32, scale: f32) -> Cell {
-    let w = (size * ADVANCE).round().max(1.0);
+/// (The web sets some families at whole sizes for Chromium's sake; not here.)
+pub fn measure(f: &Font, size: f32, scale: f32) -> Cell {
+    let (advance, block) = (f.advance(), f.block());
+    let w = (size * advance).round().max(1.0);
     let whole = (scale - scale.round()).abs() < 1e-3;
     let (cw, px, ch) = if whole {
-        let px = w / ADVANCE;
-        let margin = if scale > 1.0 { 1.0 } else { 0.5 };
-        (w * scale, px * scale, (px * BLOCK - margin + 1e-4).floor().max(1.0) * scale)
+        let px = w / advance;
+        let margin = f.margin() + if scale > 1.0 { 0.5 } else { 0.0 };
+        (w * scale, px * scale, (px * block - margin + 1e-4).floor().max(1.0) * scale)
     } else {
         let cw = (w * scale).round().max(1.0);
-        (cw, cw / ADVANCE, (cw / ADVANCE * BLOCK - if scale < 1.5 { scale } else { 0.5 * scale } + 1e-4).floor().max(1.0))
+        let margin = f.margin() + if scale < 1.5 { 0.5 } else { 0.0 };
+        (cw, cw / advance, (cw / advance * block - margin * scale + 1e-4).floor().max(1.0))
     };
     // Chromium rounds the ascent and the descent to logical px.
-    let (up, down) = ((ASCENT * px / scale).round(), (DESCENT * px / scale).round());
+    let (up, down) = ((f.ascent * px / scale).round(), (f.descent * px / scale).round());
     let base = (((ch / scale - up - down) / 2.0).floor() + up) * scale;
     Cell { w: cw, h: ch, base: base.round(), px, scale }
 }
 
-/// Fonts of the system's for the characters Hack does not have. Asking
+/// Fonts of the system's for the characters that neither the family nor Hack has. Asking
 /// fontconfig takes 10 ms or more, so a thread of its own does it: the
 /// character is drawn when its font is there, and no text waits for it.
 struct Spare {
@@ -161,6 +156,10 @@ pub struct Gfx {
     pub gl: glow::Context,
     view: Option<glow::UniformLocation>,
     ctx: ScaleContext,
+    /// The family of `cell`.
+    font: Arc<Font>,
+    /// Added to every place but the menus': the padding round the client.
+    pub origin: (f32, f32),
     /// By character, and bold 1, italic 2.
     glyphs: HashMap<(char, u8), Option<Glyph>>,
     /// Those of ASCII, by character and style.
@@ -219,14 +218,19 @@ impl Gfx {
             gl.uniform_1_i32_slice(gl.get_uniform_location(prog, "sheet").as_ref(), &std::array::from_fn::<i32, SHEETS, _>(|i| i as i32 + 2));
             gl.get_uniform_location(prog, "view")
         };
-        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, sheets: vec![], cells: vec![], laid_to: 0, laid: vec![], bound: [None; SHEETS] };
+        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), font: font::current(), origin: (0.0, 0.0), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, sheets: vec![], cells: vec![], laid_to: 0, laid: vec![], bound: [None; SHEETS] };
         g.set_cell(cell);
         g
     }
 
-    /// A new size: the atlas starts over, with a solid patch for the boxes.
+    /// This cell with the family chosen is the one it has.
+    pub fn has(&self, cell: Cell) -> bool {
+        self.cell == cell && Arc::ptr_eq(&self.font, &font::current())
+    }
+    /// A new size or family: the atlas starts over, with a solid patch for the boxes.
     pub fn set_cell(&mut self, cell: Cell) {
         self.cell = cell;
+        self.font = font::current();
         self.glyphs.clear();
         self.everyday = [None; 512];
         self.icons.clear();
@@ -256,8 +260,11 @@ impl Gfx {
         if let Some(g) = self.glyphs.get(&(c, style)) {
             return *g;
         }
-        let spare = if FontRef::from_index(REGULAR, 0)?.charmap().map(c) == 0 { Some(spare_font(c)?) } else { None };
-        let g = self.raster(c, style, spare);
+        let font = self.font.clone();
+        let g = match font.of(c, style & BOLD != 0) {
+            Some(f) => self.raster(c, style, f),
+            None => self.raster(c, style, &spare_font(c)?),
+        };
         self.glyphs.insert((c, style), g);
         if let Some(e) = self.everyday.get_mut(at) {
             *e = Some(g);
@@ -265,8 +272,8 @@ impl Gfx {
         g
     }
 
-    fn raster(&mut self, c: char, style: u8, spare: Option<Arc<Vec<u8>>>) -> Option<Glyph> {
-        let f = FontRef::from_index(spare.as_ref().map_or(if style & BOLD != 0 { BOLD_FACE } else { REGULAR }, |s| s.as_slice()), 0)?;
+    fn raster(&mut self, c: char, style: u8, font: &[u8]) -> Option<Glyph> {
+        let f = FontRef::from_index(font, 0)?;
         let id = f.charmap().map(c);
         let mut scaler = self.ctx.builder(f).size(self.cell.px).hint(style & ITALIC == 0).build();
         // Italic is the upright face leaning, as a browser makes it when a family has none.
@@ -305,6 +312,8 @@ impl Gfx {
             }
             p = [x0, y0, x1 - x0, y1 - y0];
         }
+        p[0] += self.origin.0;
+        p[1] += self.origin.1;
         self.data.extend(p);
         self.data.extend(at);
         self.data.extend(c);
@@ -396,9 +405,13 @@ impl Gfx {
                 continue;
             }
             let mut r = p.rect.map(|v| (v * self.cell.scale).round());
+            // The panes' and what stands by them (core/cockpit.ts) count from inside the padding, the bar and the menus from the window's corner.
+            let (ox, oy) = if p.z < 0 || p.id.starts_with("tell/") { self.origin } else { (0.0, 0.0) };
+            (r[0], r[1]) = (r[0] + ox, r[1] + oy);
             let mut uv = [0.0, 0.0, 1.0, 1.0];
             if let Some(c) = p.cut {
                 let [l, t, right, b] = c.map(|v| (v * self.cell.scale).round());
+                let (l, t, right, b) = (l + ox, t + oy, right + ox, b + oy);
                 let (x0, y0, x1, y1) = (r[0].max(l), r[1].max(t), (r[0] + r[2]).min(right), (r[1] + r[3]).min(b));
                 if x0 >= x1 || y0 >= y1 {
                     continue;
@@ -507,12 +520,12 @@ mod tests {
     /// The numbers of src/theme/cells.ts for Hack at 17 px (`nominalCell`).
     #[test]
     fn the_cell_is_the_web_clients() {
-        let c = measure(17.0, 2.0);
+        let c = measure(&font::current(), 17.0, 2.0);
         assert_eq!((c.w, c.h, c.base, c.caret()), (20.0, 36.0, 28.0, 4.0));
         assert!((c.px - 33.2198).abs() < 1e-3);
-        let c = measure(17.0, 1.0);
+        let c = measure(&font::current(), 17.0, 1.0);
         assert_eq!((c.w, c.h, c.caret()), (10.0, 19.0, 2.0));
-        let c = measure(17.0, 1.5);
+        let c = measure(&font::current(), 17.0, 1.5);
         assert_eq!((c.w, c.h), (15.0, 28.0));
     }
 }

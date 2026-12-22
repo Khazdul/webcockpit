@@ -48,8 +48,11 @@ export class DockPopup extends Popup {
   readonly id = 'dock';
   protected readonly wide = 20.5;
   protected override readonly title = 'Dock look';
-  constructor(ui: Ui, bar: Bar, store: SettingsStore, protected override readonly by: Rect) {
+  constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly button: Rect) {
     super(ui, bar, store);
+  }
+  protected override get by(): Rect {
+    return this.button;
   }
   protected body(p: Pen): void {
     const { e, sf, at } = p;

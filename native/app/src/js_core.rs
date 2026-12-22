@@ -2,7 +2,7 @@
 //! sleeps until the socket, the window or a JavaScript timer wakes it.
 
 use crate::cloud::{self, Done, Keyring};
-use crate::folder;
+use crate::{folder, log};
 use crate::js::*;
 use crate::map::MapIn;
 use crate::model::*;
@@ -27,6 +27,8 @@ pub enum CoreIn {
     Net(u32, NetEvent),
     /// What the core asked another thread for.
     Done(Done),
+    /// The disk did not take what was stored, and why; '' when it has.
+    Saved(String),
     /// From the map's thread (core/map.ts), packed.
     Map(Vec<u8>),
 }
@@ -35,6 +37,8 @@ pub enum CoreIn {
 pub struct Cloud {
     pub address: String,
     pub writes: Vec<String>,
+    /// The heartbeat (core/beat.ts).
+    pub beats: bool,
 }
 
 struct Host {
@@ -63,7 +67,10 @@ pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, ente
         .name("core".into())
         .stack_size(8 << 20)
         .spawn(move || {
-            let store = Store::open(dir.join("data.sqlite")).expect("the app's data file");
+            let store = Store::open(dir.join("data.sqlite"), {
+                let me = me.clone();
+                move |why| _ = me.send(CoreIn::Saved(why))
+            }).expect("the app's data file");
             let h = Host { dir, cloud, store, addr, conn: Conn::default(), conn_no: 0, inbox: me, map, paint, emit: Box::new(emit) };
             HOST.set(Some(h));
             set_speed(speed);
@@ -77,7 +84,11 @@ fn emit(scope: &mut Scope, a: Args, _: Ret) {
     let json = s(scope, &a, 0);
     match serde_json::from_str::<Vec<Wire>>(&json) {
         Ok(w) => host(|h| (h.emit)(w.into_iter().map(CoreEvent::from).collect())),
-        Err(e) => eprintln!("core: an event the window cannot read: {e}: {json}"),
+        // (The event itself may be a line of the game: never in the file.)
+        Err(e) => {
+            eprintln!("{json}");
+            log::say(&format!("core: an event the window cannot read: {e}"));
+        }
     }
 }
 /// A message for the map, packed.
@@ -269,7 +280,7 @@ fn db_record(scope: &mut Scope, a: Args, mut r: Ret) {
     }
 }
 fn fatal(scope: &mut Scope, a: Args, _: Ret) {
-    eprintln!("{}", s(scope, &a, 0));
+    log::last(&s(scope, &a, 0));
     std::process::exit(1);
 }
 fn db_write(scope: &mut Scope, a: Args, _: Ret) {
@@ -306,6 +317,9 @@ fn cloud_writes(scope: &mut Scope, _: Args, mut r: Ret) {
     let v: Vec<v8::Local<v8::Value>> = kinds.iter().filter_map(|k| v8::String::new(scope, k)).map(|k| k.into()).collect();
     r.set(v8::Array::new_with_elements(scope, &v).into());
 }
+fn cloud_beats(_: &mut Scope, _: Args, mut r: Ret) {
+    r.set_bool(host(|h| h.cloud.as_ref().is_some_and(|c| c.beats)));
+}
 fn keyring() -> Option<Keyring> {
     host(|h| h.cloud.as_ref().map(|c| Keyring { service: c.address.clone(), dir: h.dir.display().to_string() }))
 }
@@ -327,14 +341,15 @@ fn done() -> impl FnOnce(Done) + Send + 'static {
 fn http(scope: &mut Scope, a: Args, _: Ret) {
     let id = a.get(0).number_value(scope).unwrap_or(0.0);
     let (method, url) = (s(scope, &a, 1), s(scope, &a, 2));
-    if !host(|h| h.cloud.as_ref().is_some_and(|c| cloud::allowed(&c.address, &c.writes, &method, &url))) {
-        return throw(scope, "a request to another place than the service");
-    }
     let mut parts = vec![];
     if let Ok(l) = v8::Local::<v8::Array>::try_from(a.get(3)) {
         parts.extend((0..l.length()).filter_map(|i| l.get_index(scope, i)).map(|v| v.to_rust_string_lossy(scope)));
     }
-    let headers = parts.chunks_exact(2).map(|p| (p[0].clone(), p[1].clone())).collect();
+    let headers: Vec<(String, String)> = parts.chunks_exact(2).map(|p| (p[0].clone(), p[1].clone())).collect();
+    let cookie = headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("cookie"));
+    if !host(|h| h.cloud.as_ref().is_some_and(|c| cloud::allowed(&c.address, &c.writes, c.beats, &method, &url, cookie))) {
+        return throw(scope, "a request that may not leave");
+    }
     let body = (!a.get(4).is_undefined()).then(|| bytes(&a, 4));
     cloud::http(id, method, url, headers, body, done());
 }
@@ -356,12 +371,15 @@ enum Wire {
     State(tag::State, String, String),
     Quit((tag::Quit,)),
     Modal(tag::Modal, bool),
+    OwnModal(tag::OwnModal, String),
+    Pick((tag::Pick,)),
     Cells(tag::Cells, String, String, Option<Cells>),
     Tool(tag::Tool, String, Option<String>, f32, f32),
     Copy(tag::Copy, String, bool),
     ResetDead((tag::ResetDead,)),
     Fullscreen((tag::Fullscreen,)),
     Restart((tag::Restart,)),
+    Unsaved(tag::Unsaved, String),
     Look(tag::Look, Box<crate::look::Look>),
     Layout(tag::Layout, Layout),
     Pane(tag::Pane, String, Vec<Op>),
@@ -377,7 +395,7 @@ enum Wire {
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Modal "modal" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Look "look"
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Unsaved "unsaved" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Look "look"
         Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after");
 }
 
@@ -412,6 +430,8 @@ impl From<Wire> for CoreEvent {
             Wire::Anchor(_, id) => CoreEvent::Anchor(id),
             Wire::After(_, id, t, r) => CoreEvent::After(id, line(t, r)),
             Wire::Modal(_, on) => CoreEvent::Modal(on),
+            Wire::OwnModal(_, pane) => CoreEvent::OwnModal(pane),
+            Wire::Pick(_) => CoreEvent::Pick,
             Wire::Cells(_, win, id, cells) => CoreEvent::Cells { win, id, cells },
             Wire::Tool(_, id, title, w, h) => CoreEvent::Tool { id, title, size: [w, h] },
             Wire::Copy(_, text, primary) => CoreEvent::Copy { text, primary },
@@ -420,6 +440,7 @@ impl From<Wire> for CoreEvent {
             Wire::Quit(_) => CoreEvent::Quit,
             Wire::Look(_, l) => CoreEvent::Look(l),
             Wire::Restart(_) => CoreEvent::Restart,
+            Wire::Unsaved(_, why) => CoreEvent::Unsaved(!why.is_empty()),
             Wire::Layout(_, l) => CoreEvent::Panel(Panel::Layout(l)),
             Wire::Pane(_, id, ops) => CoreEvent::Panel(Panel::Pane(id, ops)),
             Wire::Fields(_, id, seq, l) => CoreEvent::Panel(Panel::Fields(id, seq, l)),
@@ -448,7 +469,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     give!("emit" emit
         "connect" connect "send" send "close" close "read" read "write" write "list" list "remove" remove "changed" changed "userRead" user_read "userWrite" user_write "userList" user_list
         "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "painted" painted "measure" text_width "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbWrite" db_write "fatal" fatal
-        "cloud" cloud_address "cloudWrites" cloud_writes "secret" secret "setSecret" set_secret "http" http "pbkdf2" pbkdf2);
+        "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "http" http "pbkdf2" pbkdf2);
     {
         use cloud::*;
         give!("hkdf" hkdf "aes" aes "hmac" hmac "sha256" sha256 "gzip" gzip "gunzip" gunzip);
@@ -469,11 +490,14 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     let menu_mouse = function(scope, "coreMenuMouse");
     let menu_key = function(scope, "coreMenuKey");
     let own = function(scope, "coreOwn");
+    let picked = function(scope, "corePicked");
     let tool = function(scope, "coreTool");
     let map = function(scope, "coreMap");
     let answer = function(scope, "coreDone");
+    let seen = function(scope, "coreSeen");
     let split = function(scope, "coreSplit");
     let edited = function(scope, "coreEdit");
+    let saved = function(scope, "coreSaved");
     let quit = function(scope, "coreQuit");
     let left = function(scope, "coreLeft");
     let tick = function(scope, "coreTick");
@@ -515,6 +539,10 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                 call(scope, &answer, &[Arg::Num(id), Arg::Num(status.into()), Arg::Str(cookie), Arg::Buffer(body)]);
                 call(scope, &flush, &[]);
             }
+            Ok(CoreIn::Saved(why)) => {
+                call(scope, &saved, &[Arg::Str(why)]);
+                call(scope, &flush, &[]);
+            }
             Ok(CoreIn::Map(b)) => {
                 call(scope, &map, &[Arg::Buffer(b)]);
                 call(scope, &flush, &[]);
@@ -531,6 +559,8 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                     UiEvent::Wheel { win, x, y, dx, dy } => call(scope, &wheel, &[Arg::Str(win), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(dx.into()), Arg::Num(dy.into())]),
                     UiEvent::Field { pane, id, what, text, seq } => call(scope, &field, &[Arg::Str(pane), Arg::Num(id.into()), Arg::Str(what.into()), Arg::Str(text), Arg::Num(seq.into())]),
                     UiEvent::Own { pane, cols, rows, cell } => call(scope, &own, &[Arg::Str(pane), Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
+                    UiEvent::Picked { name, bytes, why } => call(scope, &picked, &[Arg::Str(name), Arg::Buffer(bytes), Arg::Str(why)]),
+                    UiEvent::Seen(on) => call(scope, &seen, &[Arg::Bool(on)]),
                     UiEvent::Split(share) => call(scope, &split, &[Arg::Num(share.into())]),
                     UiEvent::Edited { key, text } => call(scope, &edited, &[Arg::Str(key), Arg::Bool(text.is_some()), Arg::Str(text.unwrap_or_default())]),
                     UiEvent::Quit(done) => {
@@ -550,7 +580,10 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                             }
                             call(scope, &tick, &[]);
                         }
-                        host(|h| h.store.sync());
+                        let lost = host(|h| h.store.sync());
+                        if lost > 0 {
+                            log::last(&format!("store: closed with {lost} changes that could not be saved"));
+                        }
                         let _ = done.send(());
                         return;
                     }
