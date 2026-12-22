@@ -45,7 +45,7 @@ export interface Font {
   italic?: boolean;
   /** Letter spacing, em. */
   track?: number;
-  /** Every letter a whole logical px wide and none kerned, as Chromium sets the panes' small text. */
+  /** Every letter a whole logical px wide and kerned by whole ones, as Chromium sets the panes' small text. */
   whole?: boolean;
 }
 export interface TextStyle {
@@ -69,7 +69,7 @@ const METRICS: Record<string, [number, number]> = { [DISPLAY]: [0.976, 0.372], [
 const widths = new Map<string, number>();
 /** How wide `text` is, with the letter spacing after its last letter, as in CSS. */
 export function width(f: Font, text: string): number {
-  if (f.whole) return [...text].reduce((w, c) => w + step(f, c), 0);
+  if (f.whole) return [...text].reduce((w, c, i, all) => w + step(f, c, all[i + 1]), 0);
   const key = `${f.family}|${f.size}|${f.bold}|${f.italic}|${f.track}|${text}`;
   let w = widths.get(key);
   if (w === undefined) {
@@ -79,7 +79,11 @@ export function width(f: Font, text: string): number {
   return w;
 }
 /** What one letter of a `whole` font takes. */
-const step = (f: Font, c: string): number => Math.round(width({ ...f, whole: false, track: 0 }, c)) + (f.track ?? 0) * f.size;
+const step = (f: Font, c: string, next = ''): number => {
+  const plain = (t: string): number => width({ ...f, whole: false, track: 0 }, t);
+  const kern = next && f.family !== 'Hack' ? Math.round(plain(c + next) - plain(c) - plain(next)) : 0;
+  return Math.round(plain(c)) + kern + (f.track ?? 0) * f.size;
+};
 /** `text` cut to `w` with an ellipsis. */
 export function fit(f: Font, text: string, w: number): string {
   if (width(f, text) <= w) return text;
@@ -118,6 +122,12 @@ export function baseline(f: Font, top: number, line: number): number {
   const [asc, desc] = [Math.round(a * f.size), Math.round(d * f.size)];
   return top + (line - asc - desc) / 2 + asc;
 }
+/** The same in a pane's small text, where Chromium puts the line's room on whole px. */
+export function lineBase(f: Font, top: number, line: number): number {
+  const [a, d] = METRICS[f.family]!;
+  const [asc, desc] = [Math.round(a * f.size), Math.round(d * f.size)];
+  return top + Math.floor((line - asc - desc) / 2) + asc;
+}
 
 const n = (v: number): string => String(+v.toFixed(3));
 const esc = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
@@ -136,9 +146,9 @@ export class Svg {
   private defs = '';
   private body = '';
   private seq = 0;
-  /** `snap`: device px a px; boxes and lines of text then stand on whole ones, as a browser has them. */
-  constructor(readonly area: Rect, private readonly snap = 0) {}
-  private on = (v: number): number => (this.snap ? Math.round(v * this.snap) / this.snap : v);
+  /** `letters`: the same for the letters of a `whole` font. `snap`: device px a px; boxes and lines of text then stand on whole ones, as a browser has them. */
+  constructor(readonly area: Rect, private readonly snap = 0, private readonly letters = snap) {}
+  private on = (v: number, to = this.snap): number => (to ? Math.round(v * to) / to : v);
 
   toString(): string {
     const { x, y, w, h } = this.area;
@@ -244,13 +254,13 @@ export class Svg {
     const xs = (from: number): string => {
       if (!f.whole) return n(from);
       let at = from;
-      return [...text].map((c) => {
-        const here = n(at);
-        at += step(f, c);
+      return [...text].map((c, i, all) => {
+        const here = n(this.on(at, this.letters));
+        at += step(f, c, all[i + 1]);
         return here;
       }).join(' ');
     };
-    const attrs = `font-family="${f.family}" font-size="${n(f.size)}"${f.bold ? ' font-weight="700"' : ''}${f.italic ? ' font-style="italic"' : ''}${track && !f.whole ? ` letter-spacing="${n(track)}"` : ''} xml:space="preserve"`;
+    const attrs = `${f.whole && f.family === 'Hack' && !f.italic ? 'data-hint="1" ' : ''}font-family="${f.family}" font-size="${n(f.size)}"${f.bold ? ' font-weight="700"' : ''}${f.italic ? ' font-style="italic"' : ''}${track && !f.whole ? ` letter-spacing="${n(track)}"` : ''} xml:space="preserve"`;
     const one = (dx: number, dy: number, color: string, more = ''): string => `<text x="${xs(left + dx)}" y="${n(this.on(y) + dy)}" ${attrs} fill="${this.paint(color, this.area)}"${more}>${esc(text)}</text>`;
     const around = { x: left, y: y - f.size, w, h: f.size * 1.4 };
     let out = '';

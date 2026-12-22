@@ -39,6 +39,8 @@ export interface Hot {
   tip?: string;
   /** The click; none: a tooltip only. */
   go?: () => void;
+  /** The pane draws it lit itself: it is `Scene.over` when the pointer is on it. */
+  name?: string;
   /** How it lights up under the pointer; none given: `band`. */
   glow?: HoverStyle;
 }
@@ -64,7 +66,18 @@ export class Scene {
   /** Pictures under the text, in logical px of the pane's content. */
   readonly sheets: SceneSheet[] = [];
 
-  constructor(readonly cell: CellPx = { w: 10, h: 18, dpr: 1 }) {}
+  constructor(
+    readonly cell: CellPx = { w: 10, h: 18, dpr: 1 },
+    /** Where the pane stands; only a docked one lets the dock through. */
+    readonly place: 'dock' | 'float' | 'own' = 'own',
+    /** The named link under the pointer. */
+    readonly over: string | null = null,
+  ) {}
+  /** A link in logical px, which the pane itself draws lit. */
+  spot(x: number, y: number, w: number, h: number, name: string | null, tip: string, go?: (() => void) | null): void {
+    const c = this.cell;
+    this.hots.push({ x: x / c.w, y: y / c.h, w: w / c.w, h: h / c.h, glow: 'none', ...(name ? { name } : {}), ...(tip ? { tip } : {}), ...(go ? { go } : {}) });
+  }
 
   text(x: number, y: number, s: string, color: number, flags = 0): number {
     if (s !== '') this.ops.push(['t', x, y, s, color, flags]);

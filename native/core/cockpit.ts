@@ -516,10 +516,11 @@ export class Cockpit {
         if (!p || cols === 0 || rows === 0) continue;
         const own = id in this.popped;
         const cell = own ? this.ownCells.get(id) : this.view;
-        const s = new Scene(cell ?? this.view);
+        const box = this.boxes.find((b) => b.id === id);
+        const at = this.hover && this.under(this.hover.win, this.hover.x, this.hover.y);
+        const s = new Scene(cell ?? this.view, own ? 'own' : box?.framed ? 'float' : 'dock', (at?.id === id && this.hotAt(at)?.name) || null);
         p.render(s, cols, rows, this.theme(id));
         this.scenes.set(id, s);
-        const box = this.boxes.find((b) => b.id === id);
         if (own) {
           // (Its window tells its cell when it has opened: then its sheets are drawn.)
           if (cell) this.sheets.put(`own/${id}`, `own/${id}/`, s.sheets, cell.w / 2, 0, cell.dpr, -1000);

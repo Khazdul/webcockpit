@@ -145,7 +145,7 @@ export function headSheet(title: string, s: Readonly<Settings>, c: CellPx, w: nu
   const tw = Math.min(width(font, title), w - 24);
   const right = Math.max(0, Math.min(2.4 * c.w, w - 15 - tw - 6));
   const area: Rect = { x: 0, y: 0, w: Math.min(w, Math.ceil(Math.max(2 * rw, 15 + tw + 6 + right + 2))), h: Math.ceil(rh + 2) };
-  const svg = new Svg(area);
+  const svg = new Svg(area, c.dpr);
   if (!clear) svg.box(area, { fill: [{ rx: rw, ry: rh, cx: rw, cy: 0, stops: [[0, light ? 'rgba(255,255,255,0.4)' : thin(m.lamp, 0.14)], [1, 'transparent']] }] });
   const pen = light ? lch(m.lo, 0.27, (v) => v) : mixSrgb(lch(m.lamp, plain ? 0.75 : 0.8, (v) => v * (plain ? 0.72 : 0.75)), 0.88, '#ffffff');
   // The rules stand on the row's middle less one px (iron.css: the box's last px is empty).

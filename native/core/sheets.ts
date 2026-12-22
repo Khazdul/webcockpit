@@ -18,7 +18,22 @@ export interface SceneSheet {
   scale?: number;
 }
 
+/**
+ * A pane's pictures by their part: one is made again only when what it is
+ * made of (`state`) has changed.
+ */
+export class Parts {
+  private readonly made = new Map<string, { state: string; svg: Svg }>();
+  get(key: string, state: string, make: () => Svg): SceneSheet {
+    let m = this.made.get(key);
+    if (m?.state !== state) this.made.set(key, (m = { state, svg: make() }));
+    return { key, svg: m.svg };
+  }
+}
+
 export class Sheets {
+  /** A finished picture's text: a part that stays is not written again. */
+  private readonly texts = new WeakMap<Svg, string>();
   private readonly shown = new Map<string, Map<string, string>>();
 
   /** `group`'s sheets from now on. The first lies undermost; `x`, `y`: their corner in the window. */
@@ -30,7 +45,8 @@ export class Sheets {
       const snap = (v: number): number => Math.round(v * dpr) / dpr;
       const a = s.svg.area;
       const r = [snap(x + a.x), snap(y + a.y), Math.max(1 / dpr, snap(a.w)), Math.max(1 / dpr, snap(a.h))] as const;
-      const svg = s.svg.toString();
+      let svg = this.texts.get(s.svg);
+      if (svg === undefined) this.texts.set(s.svg, (svg = s.svg.toString()));
       const key = `${r.join()}|${i}|${s.scale ?? dpr}|${svg}`;
       now.set(id, key);
       if (was?.get(id) !== key) host.sheet(id, z + i, false, ...r, s.scale ?? dpr, 1, svg);

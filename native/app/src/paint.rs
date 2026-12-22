@@ -5,12 +5,16 @@
 use resvg::tiny_skia as sk;
 use resvg::usvg;
 use serde_json::Value;
+use std::borrow::Cow;
 use std::collections::HashMap;
+use std::fmt::Write;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, OnceLock};
 use swash::FontRef;
+use swash::scale::ScaleContext;
 use swash::shape::ShapeContext;
+use swash::zeno::Verb;
 
 /// The web client's public/ folder: beside the program, else the repository's.
 pub fn assets() -> PathBuf {
@@ -122,7 +126,73 @@ pub struct Sheet {
     pub px: Vec<u8>,
 }
 
+/// The panes' small Hack text (`data-hint`, every letter with its place) as
+/// hinted outlines, as a browser draws it; usvg's own are not hinted.
+fn hinted(text: &str, scale: f32) -> Cow<'_, str> {
+    const OPEN: &str = "<text x=\"";
+    if !text.contains("data-hint") {
+        return text.into();
+    }
+    thread_local!(static SCALER: std::cell::RefCell<ScaleContext> = std::cell::RefCell::new(ScaleContext::new()));
+    let mut out = String::with_capacity(text.len() * 2);
+    let mut rest = text;
+    while let Some(at) = rest.find(OPEN) {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let (Some(head), Some(end)) = (rest.find('>'), rest.find("</text>")) else { break };
+        let (tag, body, whole) = (&rest[..head], &rest[head + 1..end], &rest[..end + 7]);
+        rest = &rest[end + 7..];
+        let attr = |name: &str| tag.split_once(&format!(" {name}=\"")).and_then(|(_, v)| v.split_once('"')).map_or("", |(v, _)| v);
+        if attr("data-hint").is_empty() {
+            out.push_str(whole);
+            continue;
+        }
+        let (y, size) = (attr("y").parse::<f32>().unwrap_or(0.0), attr("font-size").parse::<f32>().unwrap_or(0.0));
+        let body = body.replace("&lt;", "<").replace("&quot;", "\"").replace("&amp;", "&");
+        let mut d = String::new();
+        let mut spare = false;
+        SCALER.with_borrow_mut(|ctx| {
+            let Some(font) = FontRef::from_index(face(if attr("font-weight") == "700" { 8 } else { 7 }), 0) else { return };
+            let mut scaler = ctx.builder(font).size(size * scale).hint(true).build();
+            for (c, x) in body.chars().zip(attr("x").split(' ')) {
+                let id = font.charmap().map(c);
+                spare |= id == 0;
+                let (Some(o), Ok(x)) = (scaler.scale_outline(id), x.parse::<f32>()) else { continue };
+                let p = o.points();
+                let mut i = 0;
+                for v in o.verbs() {
+                    let (n, name) = match v {
+                        Verb::MoveTo => (1, 'M'),
+                        Verb::LineTo => (1, 'L'),
+                        Verb::QuadTo => (2, 'Q'),
+                        Verb::CurveTo => (3, 'C'),
+                        Verb::Close => (0, 'Z'),
+                    };
+                    d.push(name);
+                    for q in &p[i..i + n] {
+                        let _ = write!(d, "{} {} ", x + q.x / scale, y - q.y / scale);
+                    }
+                    i += n;
+                }
+            }
+        });
+        // (A character that Hack has not is found by usvg.)
+        if spare {
+            out.push_str(whole);
+            continue;
+        }
+        let _ = write!(out, "<path d=\"{d}\" fill=\"{}\"", attr("fill"));
+        if !attr("filter").is_empty() {
+            let _ = write!(out, " filter=\"{}\"", attr("filter"));
+        }
+        out.push_str("/>");
+    }
+    out.push_str(rest);
+    out.into()
+}
+
 fn svg(text: &str, scale: f32, w: u32, h: u32) -> Option<sk::Pixmap> {
+    let text = &*hinted(text, scale);
     let faces = Faces;
     let resolvers = usvg::Resolvers { font: &faces, ..Default::default() };
     let options = usvg::Options { resources_dir: Some(assets()), ..Default::default() };
