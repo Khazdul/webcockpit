@@ -69,7 +69,7 @@ pub enum CoreEvent {
     /// The live part's share of a split game window.
     Split(f32),
     /// MUME gives a text to edit, or only to read.
-    Edit { key: String, title: String, text: String, read_only: bool },
+    Edit { key: String, title: String, text: String, read_only: bool, most: Option<usize> },
     /// `open`, `sending`, `disconnected` or `closed`, and why.
     EditState { key: String, state: String, note: String },
     /// Text in cells over the sheets of a window ('' the client's); none: it is gone.
@@ -129,7 +129,8 @@ pub enum UiEvent {
     /// The divider was dragged.
     Split(f32),
     /// A text to send back to MUME; none: the player closed it.
-    Edited { key: String, text: Option<String> },
+    /// `does`: core/remote.ts `EditDoes`.
+    Edited { key: String, does: &'static str, text: String },
     /// Save and hang up; answered when it is done.
     Quit(std::sync::mpsc::Sender<()>),
 }

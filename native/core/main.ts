@@ -51,7 +51,7 @@ import { RunEventDeriver } from '../../src/runs/events';
 import { type LockManagerLike, Recorder, STATUS as CAPTURE } from '../../src/capture/recorder';
 import { viewSnapshot } from '../../src/settings/types';
 import { RemoteEditService } from '../../src/remote/service';
-import { type RemoteWire, RemoteWindows } from './remote';
+import { type EditDoes, type RemoteWire, RemoteWindows } from './remote';
 import type { FromMap } from './map';
 import { type Look, lookOf } from './look';
 import { GEAR_IDS } from './ui/gear-popups';
@@ -737,7 +737,7 @@ Object.assign(globalThis, {
   coreSeen: (on: boolean): void => usage.seen(on),
   corePicked: (name: string, bytes: ArrayBuffer, why: string): void => files.picked(name, bytes, why),
   coreSplit: (share: number): void => store.update({ output: { ...store.get().output, splitShare: share } }),
-  coreEdit: (key: string, send: boolean, text: string): void => remote.done(key, send, text),
+  coreEdit: (key: string, does: EditDoes, text: string): void => remote.done(key, does, text),
   coreMap: (b: ArrayBuffer): void => map.take(host.unpack(b) as FromMap),
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
   coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number, shift: boolean): void => {

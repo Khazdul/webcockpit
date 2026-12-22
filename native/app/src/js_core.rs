@@ -422,7 +422,7 @@ enum Wire {
     Cursor(tag::Cursor, String),
     Focus(tag::Focus, String, u32, bool),
     Split(tag::Split, f32),
-    Edit(tag::Edit, String, String, String, bool),
+    Edit(tag::Edit, String, String, String, bool, Option<f64>),
     EditState(tag::EditState, String, String, String),
     Anchor(tag::Anchor, u32),
     After(tag::After, u32, String, Vec<(u32, u32, i64, i64, u8)>),
@@ -459,7 +459,7 @@ impl From<Wire> for CoreEvent {
             Wire::Macros(_, m) => CoreEvent::Macros(m),
             Wire::State(_, s, why) => CoreEvent::State(s, why),
             Wire::Split(_, s) => CoreEvent::Split(s),
-            Wire::Edit(_, key, title, text, ro) => CoreEvent::Edit { key, title, text, read_only: ro },
+            Wire::Edit(_, key, title, text, ro, most) => CoreEvent::Edit { key, title, text, read_only: ro, most: most.map(|m| m as usize) },
             Wire::EditState(_, key, state, note) => CoreEvent::EditState { key, state, note },
             Wire::Anchor(_, id) => CoreEvent::Anchor(id),
             Wire::After(_, id, t, r) => CoreEvent::After(id, line(t, r)),
@@ -599,7 +599,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                     UiEvent::Woke => call(scope, &net, &[Arg::Str("woke".into()), Arg::Str(String::new())]),
                     UiEvent::Seen(on) => call(scope, &seen, &[Arg::Bool(on)]),
                     UiEvent::Split(share) => call(scope, &split, &[Arg::Num(share.into())]),
-                    UiEvent::Edited { key, text } => call(scope, &edited, &[Arg::Str(key), Arg::Bool(text.is_some()), Arg::Str(text.unwrap_or_default())]),
+                    UiEvent::Edited { key, does, text } => call(scope, &edited, &[Arg::Str(key), Arg::Str(does.into()), Arg::Str(text)]),
                     UiEvent::Quit(done) => {
                         call(scope, &quit, &[]);
                         // Saving goes through a few timers of the core's, and the

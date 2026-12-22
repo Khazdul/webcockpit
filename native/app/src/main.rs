@@ -172,7 +172,7 @@ struct App {
     menu_drag: bool,
     in_menu: bool,
     /// Asked for but not opened yet: key, title, text, only to read.
-    editors_new: Vec<(String, String, String, bool)>,
+    editors_new: Vec<(String, String, String, bool, Option<usize>)>,
     /// A character may be in the game.
     connected: bool,
     /// Something could not be written, and is still only in memory.
@@ -279,7 +279,7 @@ impl App {
                 CoreEvent::Echo(t) => self.text.out.echo(&t),
                 CoreEvent::Macros(m) => self.macros = m.into_iter().collect(),
                 CoreEvent::Split(s) => self.text.share = Some(s),
-                CoreEvent::Edit { key, title, text, read_only } => self.editors_new.push((key, title, text, read_only)),
+                CoreEvent::Edit { key, title, text, read_only, most } => self.editors_new.push((key, title, text, read_only, most)),
                 CoreEvent::EditState { key, state, note } => {
                     if state == "closed" {
                         self.editors_new.retain(|e| e.0 != key);
@@ -816,13 +816,13 @@ impl App {
     /// Opens the windows for MUME's texts.
     fn editor_windows(&mut self, el: &ActiveEventLoop) {
         let (Some(config), Some(win)) = (&self.config, &self.win) else { return };
-        for (key, title, text, read_only) in self.editors_new.drain(..) {
+        for (key, title, text, read_only, most) in self.editors_new.drain(..) {
             let c = win.gfx.cell;
             let size = winit::dpi::PhysicalSize::new(c.w * 82.0, c.h * 30.0);
             let attrs = Window::default_attributes().with_title(&title).with_name("mumecockpit-edit", "edit").with_inner_size(size);
             let window = glutin_winit::finalize_window(el, attrs, config).expect("a window");
             let w = open(window, config, Some(&win.ctx));
-            self.editors.insert(w.window.id(), (Editor::new(key, &text, read_only), w, false));
+            self.editors.insert(w.window.id(), (Editor::new(key, &text, read_only, most), w, false));
         }
     }
 
@@ -830,8 +830,9 @@ impl App {
         let Some((e, _, _)) = self.editors.get_mut(&id) else { return };
         match does {
             Does::Nothing => {}
-            Does::Send => (self.to_core)(UiEvent::Edited { key: e.key.clone(), text: Some(e.text()) }),
-            Does::Close => (self.to_core)(UiEvent::Edited { key: e.key.clone(), text: None }),
+            Does::Send => (self.to_core)(UiEvent::Edited { key: e.key.clone(), does: "send", text: e.text() }),
+            Does::Close => (self.to_core)(UiEvent::Edited { key: e.key.clone(), does: "close", text: String::new() }),
+            Does::Remake(does, text) => (self.to_core)(UiEvent::Edited { key: e.key.clone(), does, text }),
             Does::Copy(s) => {
                 if let Some(c) = self.clipboard.as_ref().filter(|_| !self.playing) {
                     c.store(s);
