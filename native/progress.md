@@ -55,7 +55,7 @@ none to the client).
   copied to `backup/<date>-<name>/` (`core/backup.ts`): profiles as .tin, the
   rest in items.json. No copy, no write. Checked locally, the failure too.
   Copies are never deleted by the app.
-- Writing profiles, Comm, timers and script data to the real service is on since
+- Writing profiles, Comm, timers, script data and saved runs to the real service is on since
   2026-12-22 (the owner's word); nothing else is: `may_write` and `allowed` in `app/src/cloud.rs`.
   `--cloud-write none` turns it off. A kind that may not be written waits
   here and no longer stops the rest of the round.
@@ -79,5 +79,4 @@ none to the client).
   that it did not upload itself, and leaves the tidying of loose bodies to the
   web. Checked locally: upload, opened by the web's code, a folder that synced
   before runs were known.
-- Next, on the owner's word: runs to the real account (`REAL` in
-  `app/src/cloud.rs`). Then: own settings type (needs a web release), looks.
+- Next: the owner plays a run saved in the app on the web. Then: own settings type (needs a web release), looks.
