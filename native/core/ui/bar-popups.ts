@@ -1,7 +1,6 @@
 // The bar's Panes and Exit popups (src/menubar/panes-popup.ts,
 // exit-popup.ts), and two of the app's own in the same look: Profile
-// chooses one, Scripts turns them on and off. (The web's are windows with
-// editors in them.)
+// chooses one and opens its editor, Scripts turns them on and off.
 
 import { activeLayouts, applyDefaultLayout, applySavedLayout, hasPreviousLayout, restorePreviousLayout } from '../../../src/layout/preset-state';
 import { DEFAULT_LAYOUT_LABEL } from '../../../src/layout/presets';
@@ -93,9 +92,13 @@ export class ProfilePopup extends Popup {
   readonly id = 'profile';
   protected readonly wide = 21.5;
   protected override readonly title = 'Profile';
-  constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly names: readonly string[], private readonly chosen: () => string, private readonly choose: (name: string) => Promise<void>) {
+  constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly names: readonly string[], private readonly chosen: () => string, private readonly choose: (name: string) => Promise<void>, private readonly edit: (name: string) => void) {
     super(ui, bar, store);
     this.focusOn(`profile-${chosen()}`);
+  }
+  protected override other(_name: string, text: string): boolean {
+    if (text !== 'e' && text !== 'E') return false;
+    return this.edit(this.chosen()), true;
   }
   protected body(p: Pen): void {
     p.y += p.e(0.3);
@@ -106,7 +109,10 @@ export class ProfilePopup extends Popup {
       });
     }
     p.y += p.e(0.3);
-    note(p, 'Profiles are edited in the web client.');
+    p.rule(p.y++);
+    p.y += p.e(0.62);
+    p.button('edit', p.at.x + p.at.w - p.e(0.92), p.y, `Edit ${this.chosen()}`, () => this.edit(this.chosen()), { h: 1.85, pad: 0.77, keyName: 'E' });
+    p.y += p.e(1.85 + 0.62);
   }
 }
 

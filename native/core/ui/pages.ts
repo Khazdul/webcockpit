@@ -9,7 +9,7 @@ import { type Rect, Svg, baseline, display, fit, mono, serif, wrap } from './svg
 import type { Hot, Page, Sheet, Ui, View } from './ui';
 
 /** A box of `w` px under the wordmark; `fill` draws in it and says how high the content is. */
-abstract class BoxPage implements Page {
+export abstract class BoxPage implements Page {
   protected abstract readonly title: string;
   protected readonly wide: number = 440;
   /** From the box's edge to its content: side, top, bottom. */
@@ -291,22 +291,6 @@ abstract class ListPage extends BoxPage {
     const end = show * step - 7;
     if (this.foot) para(s, at, at.y + end + 14, this.foot, LK.dim, 15, true, true);
     return end + footH;
-  }
-}
-
-export class ProfilePage extends ListPage {
-  protected readonly title = 'Profile';
-  protected override foot = 'The next game is played with the one you choose. Profiles are edited in the web client.';
-  constructor(ui: Ui, scenery: Scenery, private readonly names: string[], private readonly chosen: () => string, private readonly pick: (name: string) => void) {
-    super(ui, scenery);
-    this.at = Math.max(0, names.indexOf(chosen()));
-  }
-  protected rows(): Row[] {
-    return this.names.map((n) => ({ id: n, name: n, ...(n === this.chosen() ? { tag: 'SELECTED' } : {}) }));
-  }
-  protected choose(r: Row): void {
-    this.pick(r.id);
-    this.ui.changed();
   }
 }
 
