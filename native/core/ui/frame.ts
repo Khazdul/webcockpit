@@ -48,7 +48,7 @@ export interface FrameInk {
   /** The pane's fill. */
   bg: string;
 }
-const engrave = (b: string): string => lch(b, 0.24, (v) => Math.min(v * 0.5, 0.035), 0.85);
+export const engrave = (b: string): string => lch(b, 0.24, (v) => Math.min(v * 0.5, 0.035), 0.85);
 const inkOf = (b: string): string => lch(b, 0.3, (v) => Math.min(v * 0.9, 0.06));
 /** `--shade`: the edge of a light window. */
 const shade = (b: string, part = 1): string => thin(mixLab(lch(b, 0.48, (v) => Math.min(v * 1.2, 0.07)), 0.5, '#7a5a2a'), 0.2 * part);

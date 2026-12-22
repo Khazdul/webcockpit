@@ -10,12 +10,13 @@ import { STONE_TONES, type StoneRows, type StoneTone, type StoneView, charmStone
 import { groupVitals } from '../../../src/panes/group-model';
 import { timerGroupColor } from '../../../src/panes/timers-model';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
-import { type PortraitId, type Sex, loadDraw, sizeFor } from '../../../src/panes/portraits';
+import { type Sex, sizeFor } from '../../../src/panes/portraits';
 import { portraitOf } from '../../../src/panes/portrait';
 import { paneLook } from '../../../src/settings/types';
 import type { Pane } from '../cockpit';
 import type { Scene } from '../scene';
 import { Parts } from '../sheets';
+import { engraving } from '../ui/art';
 import { type Card, barBoxes, cell, dataRoom, dataSheet, folder, frame, iconBoxes, icons, lore, purse, quiet, ring, ringBox, shields, stats, statusPlan, stoneBoxes, stones, tabBoxes, vital } from '../ui/card';
 import { paneInk } from '../ui/pane';
 import { display, width } from '../ui/svg';
@@ -36,7 +37,6 @@ export class CharacterView implements Pane {
   private menu = false;
   private menuTop = 0;
   private menuMost = 0;
-  private readonly art = new Map<string, string | null>();
   constructor(private readonly env: PaneEnv) {}
   title = (): string => 'Character';
 
@@ -68,21 +68,6 @@ export class CharacterView implements Pane {
     if (to === this.from) return false;
     this.from = to;
     return true;
-  }
-
-  /** The engraved drawing as SVG, fetched once. */
-  private portrait(id: PortraitId, sex: Sex, disc: number): string | null {
-    const size = sizeFor(disc);
-    const key = `${id}|${sex}|${size}`;
-    const have = this.art.get(key);
-    if (have !== undefined) return have;
-    this.art.set(key, null);
-    void loadDraw(id).then((draw) => {
-      if (!draw) return;
-      this.art.set(key, draw({ sex, size, uid: 'face' }).replace(/^<svg[^>]*>/, '').replace(/<\/svg>\s*$/, ''));
-      this.env.changed(this);
-    });
-    return null;
   }
 
   private laid: { key: string; l: CardLayout } | null = null;
@@ -156,7 +141,7 @@ export class CharacterView implements Pane {
     const sex: Sex = game.sex ?? 'male';
     if (l.left.form === 'portrait') {
       const id = portraitOf(v.race, v.subrace);
-      const art = this.portrait(id, sex, l.left.disc - 2 * l.left.frame);
+      const art = engraving(id, sex, sizeFor(l.left.disc - 2 * l.left.frame), () => this.env.changed(this));
       put('face', `${name}|${id}|${sex}|${art !== null}`, () => frame(k, name, art ? { svg: art } : null));
       const r = ringView(v);
       put('ring', `${r.level}|${r.base}|${r.gain}|${r.tp}`, () => ring(k, r));
