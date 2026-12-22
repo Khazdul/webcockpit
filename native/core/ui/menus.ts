@@ -31,6 +31,7 @@ export class Menus {
   readonly scenery = new Scenery();
   private readonly start: StartMenu;
   private loaded = false;
+  private atOnce = false;
 
   constructor(private readonly h: MenusHost) {
     this.ui = new Ui((w) => h.out(w));
@@ -41,12 +42,18 @@ export class Menus {
       open: (what) => void this.open(what),
     }, this.ui);
     h.cloud.watch(() => this.ui.changed());
-    this.ui.push(this.start);
+  }
+
+  /** The start page, or straight into the game when the app has read what it has. */
+  begin(enter: boolean): void {
+    this.atOnce = enter;
+    if (!enter) this.ui.push(this.start);
   }
 
   /** The app has read what it has: a game can start. */
   ready(message: string | null): void {
     this.loaded = true;
+    if (this.atOnce) return this.h.enter();
     if (message) this.start.flash(message);
     this.ui.changed();
   }

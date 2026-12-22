@@ -37,7 +37,7 @@ plan_profile performance
 for r in $(seq "${ROUNDS:-3}"); do
   for id in $(printf '%s\n' $CELLS | shuf); do
     c=${id%.*} kv=(WC_MMAPPER=1)
-    case $c in powwow) kv+=(WC_CLIENT=powwow);; raw) kv+=("WC_NATIVE_ARGS=--raw");; core) kv+=("WC_NATIVE_ARGS=--dir $APP --marks");; esac
+    case $c in powwow) kv+=(WC_CLIENT=powwow);; raw) kv+=("WC_NATIVE_ARGS=--raw");; core) kv+=("WC_NATIVE_ARGS=--dir $APP --enter --marks");; esac
     [ -z "$WALK" ] || kv+=(WC_MMAPPER_ROOMS=1 WC_GMCP=vitals WC_GMCP_TCP=1 WC_GROUP_HZ=2)
     [ "${id#*.}" = u ] || kv+=(WC_LOOP=1 WC_DELAY=45 WC_JITTER=15 WC_KEYS=wtype)
     plan "p1 r$r $id" "$c" - "${N:-40}" "${kv[@]}"

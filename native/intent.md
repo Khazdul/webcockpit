@@ -21,8 +21,9 @@ for this one.
 1. **Latency at powwow's level**, with panes and map on.
 2. **The same client.** Rules, Lua, scripts, timers, recording and sync are
    the web client's own code, so a profile or a script behaves the same.
-3. **The same look**: place, colour and content as the web client; simpler
-   frames are accepted.
+3. **The same look**: as near the web client's pixels as can be, for the
+   parts the app has (the owner, 2026-12-22; before that, simpler frames
+   were accepted). What moves comes later, with the weather.
 4. **The same account.** What is made in one is there in the other. Panes
    and settings are the exception: each has its own (the owner, 2026-12-22).
 5. **Panes in ordinary windows**, for more than one screen.
@@ -35,10 +36,9 @@ for this one.
 - Replacing the web client, or holding it back.
 - In this version: weather, profile and script editors, History and playing
   runs, players, export, Spotlights, Diary, own portraits and tokens, more
-  tilesets, Community, account pages, foreign import, Statistics. The web
+  tilesets, Community, account pages beyond log in, sync and log out, foreign import, Statistics. The web
   client has them.
 - Other platforms now. They are kept possible where it is cheap.
-- Pixel likeness with the web client.
 
 ## It has succeeded when
 

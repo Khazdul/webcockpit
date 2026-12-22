@@ -20,7 +20,7 @@ for _ in $(seq 50); do sleep 0.2; ss -ltn | grep -q ":$port " && break; done
     echo 'wait 1400'
   done
   echo 'wait 3000'; echo "shot $t/p.ppm"; } > "$t/steps"
-hyprctl dispatch "hl.dsp.exec_cmd(\"$bin --tcp 127.0.0.1:$port --dir $dir --play $t/steps --speed $speed --trace $trace $* > $t/app.log 2>&1\", { workspace = \"${WS:-8} silent\" })" > /dev/null
+hyprctl dispatch "hl.dsp.exec_cmd(\"$bin --tcp 127.0.0.1:$port --dir $dir --enter --play $t/steps --speed $speed --trace $trace $* > $t/app.log 2>&1\", { workspace = \"${WS:-8} silent\" })" > /dev/null
 pid=; for _ in $(seq 50); do sleep 0.1; pid=$(pgrep -f -- "^$bin --tcp 127.0.0.1:$port ") && break; done
 [ -n "$pid" ] || { echo "the app did not start"; cat "$t/app.log"; exit 1; }
 : > "$trace.outside"

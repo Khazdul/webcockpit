@@ -55,7 +55,7 @@ fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
 }
 
 /// Starts the core. `dir` holds its files; `emit` gets one batch per event.
-pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, map: Sender<MapIn>, paint: Sender<PaintIn>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
+pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, enter: bool, map: Sender<MapIn>, paint: Sender<PaintIn>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
     let (inbox, rx) = channel();
     let me = inbox.clone();
     std::thread::Builder::new()
@@ -66,7 +66,7 @@ pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, map:
             let h = Host { dir, cloud, store, addr, conn: Conn::default(), conn_no: 0, inbox: me, map, paint, emit: Box::new(emit) };
             HOST.set(Some(h));
             set_speed(speed);
-            run(rx);
+            run(rx, enter);
         })
         .expect("core thread");
     inbox
@@ -87,7 +87,7 @@ fn post(_: &mut Scope, a: Args, _: Ret) {
 fn sheet(scope: &mut Scope, a: Args, _: Ret) {
     let (id, svg) = (s(scope, &a, 0), s(scope, &a, 9));
     let hit = a.get(2).boolean_value(scope);
-    let mut n = |i| a.get(i).number_value(scope).unwrap_or(0.0) as f32;
+    let n = |i| a.get(i).number_value(scope).unwrap_or(0.0) as f32;
     let place = Place { id, z: n(1) as i32, hit, rect: [n(3), n(4), n(5), n(6)], opacity: n(8) };
     let scale = n(7);
     host(|h| _ = h.paint.send(PaintIn::Sheet { place, scale, svg }));
@@ -104,7 +104,7 @@ fn canvas(scope: &mut Scope, a: Args, _: Ret) {
 fn text_width(scope: &mut Scope, a: Args, mut r: Ret) {
     let (family, text) = (s(scope, &a, 0), s(scope, &a, 5));
     let (bold, italic) = (a.get(1).boolean_value(scope), a.get(2).boolean_value(scope));
-    let mut n = |i| a.get(i).number_value(scope).unwrap_or(0.0) as f32;
+    let n = |i| a.get(i).number_value(scope).unwrap_or(0.0) as f32;
     r.set_double(measure(&family, bold, italic, n(3), n(4), &text).into());
 }
 fn connect(_: &mut Scope, _: Args, _: Ret) {
@@ -275,7 +275,7 @@ fn http(scope: &mut Scope, a: Args, _: Ret) {
 }
 /// `pbkdf2(id, password, salt, rounds, length)`
 fn pbkdf2(scope: &mut Scope, a: Args, _: Ret) {
-    let mut n = |i| a.get(i).number_value(scope).unwrap_or(0.0);
+    let n = |i| a.get(i).number_value(scope).unwrap_or(0.0);
     cloud::derive(n(0), bytes(&a, 1), bytes(&a, 2), n(3) as u32, n(4) as usize, done());
 }
 
@@ -355,7 +355,7 @@ impl From<Wire> for CoreEvent {
     }
 }
 
-fn run(rx: Receiver<CoreIn>) {
+fn run(rx: Receiver<CoreIn>, enter: bool) {
     boot();
     let isolate = &mut v8::Isolate::new(v8::CreateParams::default());
     v8::scope!(let hs, isolate);
@@ -404,7 +404,7 @@ fn run(rx: Receiver<CoreIn>) {
     let next = function(scope, "coreNext");
     let flush = function(scope, "coreFlush");
 
-    call(scope, &start, &[]);
+    call(scope, &start, &[Arg::Bool(enter)]);
     let mut heap = crate::trace::Heap::default();
     loop {
         heap.look(scope, "coreHeap", "coreOutside");

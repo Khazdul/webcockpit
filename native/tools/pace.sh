@@ -8,6 +8,6 @@ trap 'kill $srv 2>/dev/null; rm -rf "$t"' EXIT
 SENT=1 node tools/fake-evening.mjs $port "$(awk "BEGIN{print $secs * 4 / 3600}")" 4 > "$t/server.log" 2>&1 & srv=$!
 for _ in $(seq 50); do sleep 0.2; ss -ltn | grep -q ":$port " && break; done
 printf 'wait 1500\ntype Gittan\nkey Enter\nwait %s\nshot %s/p.ppm\n' $((secs * 1000 + 500)) "$t" > "$t/steps"
-hyprctl dispatch "hl.dsp.exec_cmd(\"env WAYLAND_DEBUG=1 $bin --tcp 127.0.0.1:$port --dir $t/app --play $t/steps --marks $* 2> $t/err.log > /dev/null\", { workspace = \"${WS:-8} silent\" })" > /dev/null
+hyprctl dispatch "hl.dsp.exec_cmd(\"env WAYLAND_DEBUG=1 $bin --tcp 127.0.0.1:$port --dir $t/app --enter --play $t/steps --marks $* 2> $t/err.log > /dev/null\", { workspace = \"${WS:-8} silent\" })" > /dev/null
 for _ in $(seq $((secs * 10 + 100))); do sleep 0.1; [ -s "$t/p.ppm" ] && break; done
 node tools/pace-numbers.mjs "$t/server.log" "$t/err.log"

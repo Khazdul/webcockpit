@@ -20,6 +20,7 @@
 | Window | input, drawing, windows; Rust | `app/src/main.rs`, `gfx.rs`, `textpane.rs`, `scene.rs`, `input.rs` |
 | Core | the web client's TypeScript in V8: telnet, GMCP, rules, Lua, timers, recording, panes, sync | `app/src/js_core.rs`, `core/main.ts` |
 | Map | the web client's map worker and WebGL2 renderer in a second V8 with a GL context of its own | `app/src/map.rs`, `core/map.ts` |
+| Paint | the menus' pictures, from SVG and canvas steps made by the core | `app/src/paint.rs`, `core/ui/` |
 | Socket | reads MUME's WebSocket (or TCP) | `app/src/net.rs` |
 | Storage | one SQLite file behind the core's IndexedDB | `app/src/store.rs`, `core/idb.ts` |
 
@@ -28,6 +29,17 @@
   the next, some ms later (the owner's word, 2026-12-22).
 - The window never waits for the screen's clock (swap interval 0), and the
   text never waits for the map: finished map pictures are shared textures.
+- The start page, its pages, the bar and the popups are sheets: pictures the
+  paint thread makes and the window lays over the rest. Text never waits for
+  one. Their numbers are the web's CSS, the sky is the web's own code.
+
+## 2b. The start page
+
+- The app opens on it and connects to nothing before Enter MUME (`--enter`
+  goes straight in, for checks). Exit in the bar comes back to it.
+- One account at a time: log out, then log in with the other; the password
+  is typed each time. Logging out says first what only this app has.
+- Profile chooses, Scripts turns on and off. Editing is the web client's.
 
 ## 3. Play
 

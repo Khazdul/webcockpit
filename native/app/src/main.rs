@@ -1029,7 +1029,7 @@ impl ApplicationHandler<AppEvent> for App {
     }
 }
 
-const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--cloud address [--cloud-write kind,...]] [--raw] [--play steps] [--shot picture.ppm [--after seconds]] [--trace file] [--speed times] [--marks]";
+const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--cloud address [--cloud-write kind,...]] [--raw] [--enter] [--play steps] [--shot picture.ppm [--after seconds]] [--trace file] [--speed times] [--marks]";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -1084,7 +1084,7 @@ fn main() {
         Box::new(move |e| _ = tx.send(e))
     } else {
         let paint = paint::start(move |s| _ = proxy_paint.send_event(AppEvent::Sheet(s)));
-        let tx = js_core::start(addr, dir, cloud, speed, to_map.clone(), paint, emit);
+        let tx = js_core::start(addr, dir, cloud, speed, args.iter().any(|a| a == "--enter"), to_map.clone(), paint, emit);
         let (core, shared) = (tx.clone(), pictures.clone());
         map_start = Some(Box::new(move |config, win| {
             let (ctx, display) = (map_context(config, win), config.display());

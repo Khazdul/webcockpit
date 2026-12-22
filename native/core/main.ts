@@ -530,7 +530,9 @@ const user = (fn: () => void): void => {
 };
 
 Object.assign(globalThis, {
-  coreStart(): void {
+  /** `enter`: into the game at once, without the start page (--enter). */
+  coreStart(enter: boolean): void {
+    menus.begin(enter);
     sys(`MUME Cockpit for the desktop, core ${CLIENT_VERSION} (${CLIENT_COMMIT}).`);
     const said = takeSpaceMessage();
     if (said) sys(said);
