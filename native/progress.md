@@ -4,11 +4,12 @@
 |---|---|
 | P1a: raw core | passed 2026-12-22 |
 | P1b: the shared core in V8 | passed 2026-12-22 |
-| Text play | built, but for the owner's short session |
+| Text play | built, played by the owner |
 | Panes and the key manager | built |
 | Map | built |
 | Popped-out panes | built |
-| Sync | works against a local service, both ways; the owner's account: login and reading verified by the owner 2026-12-22 |
+| Sync | on for the owner's account, all kinds of the first version, verified by the owner 2026-12-22 |
+| Intent and spec | drafts 2026-12-22, for the owner's approval |
 
 Official, 2026-12-22 (`notes/research/latency/series-native-p1.sh`; through
 MMapper, mains, performance, 3 runs of 40 a cell; ms, server write -> first
@@ -95,4 +96,8 @@ none to the client).
   (`settings.json`) stay on the machine.
 - Settings are written to the real account too (the owner's word,
   2026-12-22). Not written there: scripts' own code, looks.
-- Next: looks.
+- Verified by the owner: the app's settings sync, and the app and the web
+  client keep a layout each (asked and decided, 2026-12-22).
+- Drafts of `intent.md` and `spec.md`: wait for the owner's approval.
+- Next: the gaps in `spec.md` §8, first latency with a moving map and fed
+  panes, and memory over a long session.

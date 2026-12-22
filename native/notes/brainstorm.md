@@ -1,7 +1,7 @@
 # Native client: decisions from the brainstorm (2026-12-22)
 
 > Status: agreed with the owner in conversation. NOT an approved intent or
-> spec: those are drafted after P1. The web client's `intent.md` and
+> spec: those are `../intent.md` and `../spec.md` (drafts). The web client's `intent.md` and
 > `spec.md` keep applying to the web client only.
 
 ## Why
@@ -55,8 +55,7 @@ dropped.
    kind at a time (profiles, script data, Comm and timers, runs) with a dated
    local backup before the first write and daily after it.
    - Settings get a device type of their own, seeded once from the web's.
-     The web client must know the type first: today it reads an unknown one
-     as unreadable (`src/cloud/sync/items.ts`).
+     (Found later: the web client need not know the type, `spec.md` §6.)
    - No Turnstile: the app stops after two failed logins; otherwise the
      player logs in once on the web or waits 15 minutes. The password is
      never stored; the session goes in the system keyring.

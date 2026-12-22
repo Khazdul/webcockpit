@@ -1,0 +1,118 @@
+# MUME Cockpit for the desktop: specification
+
+> Status: DRAFT 2026-12-22, for the owner's approval. Describes what is
+> built; `intent.md` wins over it. Where it says "as the web", the web
+> client's `../spec.md` holds.
+
+## 1. Rules
+
+- `native/` has its own CLAUDE.md, intent, spec and progress. The web client
+  never imports from it. A change in `../src` for this client is a commit of
+  its own and passes the web client's tests.
+- Releases are tagged `native-v…` (`v*` deploys the web client). Every
+  version names its core version.
+- Core, models and drawing know nothing of Wayland.
+
+## 2. Parts
+
+| Thread | Does | Where |
+|---|---|---|
+| Window | input, drawing, windows; Rust | `app/src/main.rs`, `gfx.rs`, `textpane.rs`, `scene.rs`, `input.rs` |
+| Core | the web client's TypeScript in V8: telnet, GMCP, rules, Lua, timers, recording, panes, sync | `app/src/js_core.rs`, `core/main.ts` |
+| Map | the web client's map worker and WebGL2 renderer in a second V8 with a GL context of its own | `app/src/map.rs`, `core/map.ts` |
+| Socket | reads MUME's WebSocket (or TCP) | `app/src/net.rs` |
+| Storage | one SQLite file behind the core's IndexedDB | `app/src/store.rs`, `core/idb.ts` |
+
+- The core and the window speak in batches (`app/src/model.rs`): what one
+  piece of the game's text gave is drawn as one picture.
+- The window never waits for the screen's clock (swap interval 0), and the
+  text never waits for the map: finished map pictures are shared textures.
+
+## 3. Play
+
+- Game text: colours as the web, split scrollback, selection copied when the
+  button comes up, middle click pastes.
+- Input: one line, kept and selected after a send; history; macros; hidden
+  for passwords, which go to the game only.
+- Commands and rules as the web. Typed settings (`#alias`, `#action`, …) are
+  saved to the profile. The app's own commands: `#login`, `#logout`, `#sync`,
+  `#runs`, `#profile`, `#panes`.
+- Runs are recorded as on the web. `#runs` puts the one being played first;
+  unsaved ones go after 14 days.
+- MUME's texts to edit open in a plain window.
+- Closing the main window asks first while connected.
+
+## 4. Panes
+
+- Character, Group, Timers, Comm with its reply line, the map and the script
+  panes: docked, floating or in an ordinary window with an app id of its own
+  (`mumecockpit-<pane>`).
+- Closing hides. Turned on again a pane comes back in the same form; only
+  the player changes the form (↗ and ↙, or `#panes <name> window|client`).
+  Back in the client it returns to its last place.
+- Keys typed in a pane's window go to the input line, except in a text field
+  the player clicked. Those windows open again at the next start.
+
+## 5. Files
+
+In `~/.config/mumecockpit` (`--dir` for another):
+
+| | |
+|---|---|
+| `profiles/*.tin` | profiles, when no account is used |
+| `data.sqlite` | everything else the core stores. A file that does not read stops the app; it is never taken for empty |
+| `settings.json` | the chosen profile and the panes' own windows: this machine's, never synced |
+| `backup/<date>-<account>/` | the account before that day's first change. Never deleted by the app |
+
+The account's keys and session are in the system keyring; the password is
+never stored.
+
+## 6. Account
+
+Off without `--cloud <address>`. The web client's login, encryption and sync
+engine, unchanged. No Turnstile: after two refused logins the app waits 15
+minutes. New accounts, recovery and community are the web site's.
+
+| | Read | Written to the owner's account |
+|---|---|---|
+| Profiles, Comm, timers, script data | yes | yes |
+| Runs | the list | the saved ones |
+| The app's settings and layout | yes | yes, as an item of type `native` |
+| The web's settings | once, into an account without the app's | never |
+| Scripts' own code | yes | no: the app never changes it |
+| Looks and what is made of them | no | no |
+
+- What may be written is a list in Rust (`REAL` in `app/src/cloud.rs`) that
+  stops anything else at the door. A new kind is tried against a local
+  service first and added only on the owner's word.
+- No copy of the account, no write.
+- The web client does not know the type `native` and leaves it alone. It must
+  not learn to store it: an older tab beside a newer one shares its database
+  and would delete the item.
+- The app deletes no run in the account that it did not upload itself.
+- Nothing is replaced under a game being played; closing the app sends the
+  last changes (3 s at most).
+
+## 7. Checks
+
+| | |
+|---|---|
+| `cargo test --release` in `app/` | the window's pure parts, and what may be written where |
+| `npx tsc -p native/core` | the core's types |
+| `npx vitest run --config native/vitest.config.ts` | the settings item beside the web's own engine |
+| `tools/play.sh` | the whole app against a stand-in for MUME, on a hidden workspace |
+| `tools/cloud-account.sh` | what the app wrote, read by the web's code (local service only) |
+| `../notes/research/latency/series-native-p1.sh` | latency, with powwow in the same series; mains, performance, nobody at the machine |
+
+Limits: P1a's, 2.5 ms in median and 3.5 in p90, measured again before a
+release and after a change in how text reaches the screen.
+
+## 8. Known gaps
+
+- Latency with a moving map and panes fed by GMCP is not measured. Nor is
+  compositor to screen.
+- No long session has been watched for memory or slowness.
+- The button ↙ has not been checked with a mouse.
+- The core's tests are the web client's; the app's own panes have none but
+  the pictures of `tools/play.sh`.
+- There is no package: the app is built and started from this folder.

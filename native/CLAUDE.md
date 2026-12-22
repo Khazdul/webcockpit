@@ -1,8 +1,8 @@
 # Native client: notes for Claude
 
 A native desktop client for MUME beside the web client in this repository.
-Read `notes/brainstorm.md` (what is decided) and `progress.md` (where it
-stands). The web client's `intent.md` and `spec.md` do not apply here, but
+Read `intent.md` and `spec.md` (drafts until the owner approves them),
+`progress.md` (where it stands) and `notes/brainstorm.md` (how it was decided). The web client's `intent.md` and `spec.md` do not apply here, but
 its rules on language, commits and the owner's time do (`../CLAUDE.md`).
 
 - The web client never imports from `native/`. A change in `../src` made for
@@ -15,5 +15,6 @@ its rules on language, commits and the owner's time do (`../CLAUDE.md`).
 - Latency is measured with `../notes/research/latency/commit-bench.mjs
   native`, with powwow in the same series, on mains, performance profile and
   a machine nobody touches: tell the owner first.
-- The owner's account is not touched before the sync steps in the notes.
+- What may be written to the owner's account is `REAL` in `app/src/cloud.rs`:
+  a new kind only on the owner's word, tried on a local service first.
 - Work is on the branch `native`. Nothing is pushed without the owner's word.
