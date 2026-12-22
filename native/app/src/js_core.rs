@@ -151,6 +151,18 @@ fn db_records(scope: &mut Scope, a: Args, mut r: Ret) {
     let v: Vec<v8::Local<v8::Value>> = host(|h| h.store.records(db, store)).into_iter().map(|b| buffer(scope, b).into()).collect();
     r.set(v8::Array::new_with_elements(scope, &v).into());
 }
+fn db_keys(scope: &mut Scope, a: Args, mut r: Ret) {
+    let (db, store) = (s(scope, &a, 0), s(scope, &a, 1));
+    let v: Vec<v8::Local<v8::Value>> = host(|h| h.store.keys(db, store)).iter().filter_map(|k| v8::String::new(scope, k)).map(|k| k.into()).collect();
+    r.set(v8::Array::new_with_elements(scope, &v).into());
+}
+fn db_record(scope: &mut Scope, a: Args, mut r: Ret) {
+    let (db, store, key) = (s(scope, &a, 0), s(scope, &a, 1), s(scope, &a, 2));
+    match host(|h| h.store.record(db, store, key)) {
+        Some(b) => r.set(buffer(scope, b).into()),
+        None => r.set_null(),
+    }
+}
 fn db_write(scope: &mut Scope, a: Args, _: Ret) {
     let Ok(list) = v8::Local::<v8::Array>::try_from(a.get(0)) else { return };
     let mut ops = vec![];
@@ -191,13 +203,16 @@ enum Wire {
     Tip(tag::Tip, String, f32, f32, String),
     Cursor(tag::Cursor, String),
     Focus(tag::Focus, String, u32, bool),
+    Split(tag::Split, f32),
+    Edit(tag::Edit, String, String, String, bool),
+    EditState(tag::EditState, String, String, String),
     Anchor(tag::Anchor, u32),
     After(tag::After, u32, String, Vec<(u32, u32, i64, i64, u8)>),
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
     tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit"
-        Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Anchor "anchor" After "after");
+        Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after");
 }
 
 fn line(text: String, runs: Vec<(u32, u32, i64, i64, u8)>) -> Line {
@@ -225,6 +240,9 @@ impl From<Wire> for CoreEvent {
             Wire::Mask(_, on) => CoreEvent::ServerEcho(on),
             Wire::Macros(_, m) => CoreEvent::Macros(m),
             Wire::State(_, s, why) => CoreEvent::State(s, why),
+            Wire::Split(_, s) => CoreEvent::Split(s),
+            Wire::Edit(_, key, title, text, ro) => CoreEvent::Edit { key, title, text, read_only: ro },
+            Wire::EditState(_, key, state, note) => CoreEvent::EditState { key, state, note },
             Wire::Anchor(_, id) => CoreEvent::Anchor(id),
             Wire::After(_, id, t, r) => CoreEvent::After(id, line(t, r)),
             Wire::Quit(_) => CoreEvent::Quit,
@@ -255,7 +273,7 @@ fn run(rx: Receiver<CoreIn>) {
     })* } }
     give!("emit" emit
         "connect" connect "send" send "close" close "read" read "write" write "list" list
-        "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbWrite" db_write);
+        "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbWrite" db_write);
     let k = v8::String::new(scope, "host").unwrap();
     global.set(scope, k.into(), obj.into());
 
@@ -271,6 +289,8 @@ fn run(rx: Receiver<CoreIn>) {
     let field = function(scope, "coreField");
     let own = function(scope, "coreOwn");
     let map = function(scope, "coreMap");
+    let split = function(scope, "coreSplit");
+    let edited = function(scope, "coreEdit");
     let quit = function(scope, "coreQuit");
     let tick = function(scope, "coreTick");
     let next = function(scope, "coreNext");
@@ -314,6 +334,8 @@ fn run(rx: Receiver<CoreIn>) {
                     UiEvent::Wheel { win, x, y, dx, dy } => call(scope, &wheel, &[Arg::Str(win), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(dx.into()), Arg::Num(dy.into())]),
                     UiEvent::Field { pane, id, what, text, seq } => call(scope, &field, &[Arg::Str(pane), Arg::Num(id.into()), Arg::Str(what.into()), Arg::Str(text), Arg::Num(seq.into())]),
                     UiEvent::Own { pane, cols, rows, cell } => call(scope, &own, &[Arg::Str(pane), Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
+                    UiEvent::Split(share) => call(scope, &split, &[Arg::Num(share.into())]),
+                    UiEvent::Edited { key, text } => call(scope, &edited, &[Arg::Str(key), Arg::Bool(text.is_some()), Arg::Str(text.unwrap_or_default())]),
                     UiEvent::Quit(done) => {
                         call(scope, &quit, &[]);
                         // Saving goes through a few timers of the core's.

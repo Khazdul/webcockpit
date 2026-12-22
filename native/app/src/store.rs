@@ -20,6 +20,8 @@ enum Ask {
     Write(Vec<Op>),
     Meta(String, Sender<Option<Vec<u8>>>),
     Records(String, String, Sender<Vec<Vec<u8>>>),
+    Keys(String, String, Sender<Vec<String>>),
+    Record(String, String, String, Sender<Option<Vec<u8>>>),
     Sync(Sender<()>),
 }
 
@@ -82,6 +84,15 @@ impl Store {
                             let r = q.query_map([d, s], |r| r.get(0)).and_then(|r| r.collect()).expect("reading the store");
                             let _ = to.send(r);
                         }
+                        Ask::Keys(d, s, to) => {
+                            let mut q = c.prepare("SELECT key FROM records WHERE db = ? AND store = ?").expect("reading the store");
+                            let r = q.query_map([d, s], |r| r.get(0)).and_then(|r| r.collect()).expect("reading the store");
+                            let _ = to.send(r);
+                        }
+                        Ask::Record(d, s, k, to) => {
+                            let r = c.query_row("SELECT v FROM records WHERE db = ? AND store = ? AND key = ?", [d, s, k], |r| r.get(0)).optional();
+                            let _ = to.send(r.expect("reading the store"));
+                        }
                         Ask::Sync(to) => _ = to.send(()),
                     }
                 }
@@ -102,6 +113,16 @@ impl Store {
         let (tx, rx) = channel();
         let _ = self.0.send(Ask::Records(db, store, tx));
         rx.recv().unwrap_or_default()
+    }
+    pub fn keys(&self, db: String, store: String) -> Vec<String> {
+        let (tx, rx) = channel();
+        let _ = self.0.send(Ask::Keys(db, store, tx));
+        rx.recv().unwrap_or_default()
+    }
+    pub fn record(&self, db: String, store: String, key: String) -> Option<Vec<u8>> {
+        let (tx, rx) = channel();
+        let _ = self.0.send(Ask::Record(db, store, key, tx));
+        rx.recv().ok().flatten()
     }
     /// Returns when everything before it is written.
     pub fn sync(&self) {

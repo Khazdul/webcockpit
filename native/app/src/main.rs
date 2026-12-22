@@ -1,3 +1,4 @@
+mod editor;
 mod gfx;
 mod input;
 mod js;
@@ -14,6 +15,7 @@ mod store;
 mod textpane;
 
 use gfx::{Cell, Gfx, measure, rgb};
+use editor::{Does, Editor};
 use glutin::{
     config::{Config, ConfigTemplateBuilder, GlConfig},
     context::{ContextApi, ContextAttributesBuilder, NotCurrentContext, NotCurrentGlContext, PossiblyCurrentContext, PossiblyCurrentGlContext, Priority, Version},
@@ -95,9 +97,18 @@ struct App {
     config: Option<Config>,
     /// The panes in windows of their own.
     own: HashMap<WindowId, (String, Win)>,
+    /// MUME's texts to edit or read; `true`: the mouse is held in it.
+    editors: HashMap<WindowId, (Editor, Win, bool)>,
+    /// Asked for but not opened yet: key, title, text, only to read.
+    editors_new: Vec<(String, String, String, bool)>,
+    /// A character may be in the game.
+    connected: bool,
+    /// The window was asked to close while connected.
+    asking: bool,
     /// The window the mouse is in: '' the client's.
     over: String,
     panes: Panes,
+    rule_cursor: bool,
     /// The mouse was last seen by a pane.
     in_pane: bool,
     /// A press the panes have until the button comes up.
@@ -150,7 +161,19 @@ impl App {
                 CoreEvent::ServerEcho(on) => self.input.set_masked(on),
                 CoreEvent::Echo(t) => self.text.out.echo(&t),
                 CoreEvent::Macros(m) => self.macros = m.into_iter().collect(),
-                CoreEvent::State(_, s) => {
+                CoreEvent::Split(s) => self.text.share = Some(s),
+                CoreEvent::Edit { key, title, text, read_only } => self.editors_new.push((key, title, text, read_only)),
+                CoreEvent::EditState { key, state, note } => {
+                    if state == "closed" {
+                        self.editors_new.retain(|e| e.0 != key);
+                        self.editors.retain(|_, e| e.0.key != key);
+                    } else if let Some(e) = self.editors.values_mut().find(|e| e.0.key == key) {
+                        e.0.set_state(state, note);
+                    }
+                }
+                CoreEvent::State(state, s) => {
+                    self.connected = matches!(state.as_str(), "login" | "playing");
+                    self.asking &= self.connected;
                     // The TypeScript core has said it in a line already.
                     if self.raw {
                         self.text.line(Line::plain(&format!("[SYSTEM] {s}"), 6), true);
@@ -179,7 +202,8 @@ impl App {
 
     fn draw(&mut self) {
         let Some(win) = &mut self.win else { return };
-        if !self.own.is_empty() {
+        // Another window may have drawn, opened or closed since.
+        if !win.surface.is_current(&win.ctx) {
             win.ctx.make_current(&win.surface).expect("make current");
         }
         let grid = win.grid(false);
@@ -209,6 +233,9 @@ impl App {
             g.rect(pad + (self.input.caret() - first) as f32 * cw, ty, (cw / 6.0).ceil(), ch, rgb(ECHO, 0));
         }
         self.panes.draw(g, "", grid);
+        if self.asking {
+            ask(g, grid.w, grid.h);
+        }
         win.show();
         let shot = self.shot.take_if(|(_, at)| at.elapsed() > self.shot_after).map(|s| s.0);
         if let Some(path) = &shot {
@@ -227,6 +254,18 @@ impl App {
             // A check's windows are never shown: they would come up where somebody works.
             if !self.playing {
                 own.surface.swap_buffers(&own.ctx).expect("swap");
+            }
+        }
+        for (e, w, _) in self.editors.values_mut() {
+            w.ctx.make_current(&w.surface).expect("make current");
+            let s = w.window.inner_size();
+            e.draw(&mut w.gfx, s.width as f32, s.height as f32);
+            w.show();
+            if let Some(path) = &shot {
+                w.picture(&format!("{path}.{}", e.key));
+            }
+            if !self.playing {
+                w.surface.swap_buffers(&w.ctx).expect("swap");
             }
         }
         if shot.is_some() {
@@ -292,6 +331,95 @@ impl App {
             let win = open(window, config, self.win.as_ref().map(|w| &w.ctx));
             self.own.insert(win.window.id(), (b.id.clone(), win));
         }
+    }
+
+    /// Opens the windows for MUME's texts.
+    fn editor_windows(&mut self, el: &ActiveEventLoop) {
+        let (Some(config), Some(win)) = (&self.config, &self.win) else { return };
+        for (key, title, text, read_only) in self.editors_new.drain(..) {
+            let c = win.gfx.cell;
+            let size = winit::dpi::PhysicalSize::new(c.w * 82.0, c.h * 30.0);
+            let attrs = Window::default_attributes().with_title(&title).with_name("mumecockpit-edit", "edit").with_inner_size(size);
+            let window = glutin_winit::finalize_window(el, attrs, config).expect("a window");
+            let w = open(window, config, Some(&win.ctx));
+            self.editors.insert(w.window.id(), (Editor::new(key, &text, read_only), w, false));
+        }
+    }
+
+    fn editor_does(&mut self, id: WindowId, does: Does) {
+        let Some((e, _, _)) = self.editors.get_mut(&id) else { return };
+        match does {
+            Does::Nothing => {}
+            Does::Send => (self.to_core)(UiEvent::Edited { key: e.key.clone(), text: Some(e.text()) }),
+            Does::Close => (self.to_core)(UiEvent::Edited { key: e.key.clone(), text: None }),
+            Does::Copy(s) => {
+                if let Some(c) = self.clipboard.as_ref().filter(|_| !self.playing) {
+                    c.store(s);
+                }
+            }
+            Does::Paste => {
+                if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load().ok()) {
+                    e.insert(&t.replace("\r\n", "\n"), false);
+                }
+            }
+        }
+    }
+
+    /// An event of a text's window.
+    fn editor_event(&mut self, el: &ActiveEventLoop, id: WindowId, ev: WindowEvent) {
+        let Some((e, w, held)) = self.editors.get_mut(&id) else { return };
+        let (cw, ch) = (w.gfx.cell.w, w.gfx.cell.h);
+        let does = match ev {
+            WindowEvent::CloseRequested => e.close(),
+            WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => e.press(self.mods, &event.logical_key, event.text.as_deref()),
+            WindowEvent::ModifiersChanged(m) => {
+                self.mods = m.state();
+                return;
+            }
+            WindowEvent::Resized(s) => {
+                w.resize(s);
+                return self.draw();
+            }
+            WindowEvent::ScaleFactorChanged { .. } => {
+                let _ = w.ctx.make_current(&w.surface);
+                return w.gfx.set_cell(cell_for(&w.window));
+            }
+            WindowEvent::RedrawRequested => return self.draw(),
+            WindowEvent::MouseWheel { delta, .. } => {
+                e.wheel(match delta {
+                    MouseScrollDelta::LineDelta(_, y) => (y * -3.0) as isize,
+                    MouseScrollDelta::PixelDelta(p) => (-p.y as f32 / ch).round() as isize,
+                });
+                Does::Nothing
+            }
+            WindowEvent::CursorMoved { position: p, .. } => {
+                self.mouse = (p.x as f32, p.y as f32);
+                if !*held {
+                    return;
+                }
+                e.point(self.mouse.0 / cw, self.mouse.1 / ch, true);
+                Does::Nothing
+            }
+            WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {
+                *held = state == ElementState::Pressed;
+                if *held {
+                    e.point(self.mouse.0 / cw, self.mouse.1 / ch, self.mods.shift_key());
+                }
+                Does::Nothing
+            }
+            _ => return,
+        };
+        self.editor_does(id, does);
+        self.draw_soon(el);
+    }
+
+    /// The window is to close: a character in the game is asked about once.
+    fn close(&mut self, el: &ActiveEventLoop) {
+        if self.connected && !self.asking {
+            self.asking = true;
+            return self.draw();
+        }
+        el.exit();
     }
 
     /// The mouse in the cells of the window it is in.
@@ -364,6 +492,14 @@ impl App {
         self.input_first + ((self.mouse.0 - self.line[0] - (cw / 2.0).round()) / cw).round().max(0.0) as usize
     }
 
+    /// The pointer says that the divider can be dragged.
+    fn over_rule(&mut self, on: bool) {
+        if on != self.rule_cursor {
+            self.rule_cursor = on;
+            self.cursor(if on { "ns" } else { "text" });
+        }
+    }
+
     fn on_wheel(&mut self, el: &ActiveEventLoop, rows_up: f32) {
         self.wheel -= rows_up;
         let rows = self.wheel.trunc();
@@ -380,6 +516,10 @@ impl App {
 
     fn on_move(&mut self, el: &ActiveEventLoop, x: f32, y: f32) {
         self.mouse = (x, y);
+        if self.text.rule_held {
+            self.text.drag_rule(y);
+            return self.draw_soon(el);
+        }
         if self.pane_drag {
             return self.tell_mouse("move");
         }
@@ -395,6 +535,7 @@ impl App {
             if on {
                 return;
             }
+            self.over_rule(self.text.on_rule(y));
         }
         if self.in_field {
             return;
@@ -440,7 +581,9 @@ impl App {
                 return self.draw_soon(el);
             }
             self.in_input = y >= self.line[1];
-            if !self.in_input {
+            if !self.in_input && self.text.on_rule(y) {
+                self.text.rule_held = true;
+            } else if !self.in_input {
                 self.text.press(x, y, self.click.2);
             } else if self.click.2 > 1 {
                 self.input.select_all();
@@ -451,6 +594,11 @@ impl App {
         } else {
             if std::mem::take(&mut self.pane_drag) {
                 return self.tell_mouse("up");
+            }
+            if std::mem::take(&mut self.text.rule_held)
+                && let Some(s) = self.text.share
+            {
+                (self.to_core)(UiEvent::Split(s));
             }
             self.in_input = false;
             self.in_field = false;
@@ -487,6 +635,7 @@ impl App {
                 self.shot = Some((path, Instant::now()));
                 self.draw();
             }
+            Close => self.close(el),
             Dump => {
                 for n in self.text.out.first()..=self.text.out.end() {
                     let l = self.text.out.get(n).map(|l| l.text.iter().collect::<String>());
@@ -505,6 +654,18 @@ impl App {
 
     /// A key went down: its name for macros, what it means and what it types.
     fn on_press(&mut self, el: &ActiveEventLoop, name: Option<String>, key: &Key, text: Option<&str>) {
+        if self.asking {
+            match key {
+                Key::Named(NamedKey::Enter) => return el.exit(),
+                Key::Named(NamedKey::Escape) => self.asking = false,
+                _ => {}
+            }
+            return self.draw_soon(el);
+        }
+        // A check's keys go to an open text, as the player's would.
+        if self.playing && let Some((id, does)) = self.editors.iter_mut().next().map(|(id, e)| (*id, e.0.press(self.mods, key, text))) {
+            return self.editor_does(id, does);
+        }
         if let Some(name) = &name
             && self.macros.contains(name)
         {
@@ -584,6 +745,21 @@ fn edit(input: &mut Input, mods: ModifiersState, key: &Key, text: Option<&str>, 
     true
 }
 
+/// The question before the window closes on a character in the game.
+fn ask(g: &mut Gfx, w: f32, h: f32) {
+    let rows = ["Your character is still in the game.", "", "Enter   close anyway", "Esc     stay"];
+    let Cell { w: cw, h: ch, .. } = g.cell;
+    let (bw, bh) = (cw * 40.0, ch * 6.0);
+    let (x, y) = (((w - bw) / 2.0).round(), ((h - bh) / 2.0).round());
+    g.rect(x - 2.0, y - 2.0, bw + 4.0, bh + 4.0, rgb(TRUECOLOR | 0xd4a04e, 0));
+    g.rect(x, y, bw, bh, rgb(TRUECOLOR | 0x1c1814, 0));
+    for (i, r) in rows.iter().enumerate() {
+        for (n, c) in r.chars().enumerate() {
+            g.char(x + (n + 2) as f32 * cw, y + (i + 1) as f32 * ch, c, i == 0, rgb(TRUECOLOR | 0xe6d9c4, 0));
+        }
+    }
+}
+
 fn input_height(c: &Cell) -> f32 {
     (c.h * 1.5).round()
 }
@@ -657,6 +833,7 @@ impl ApplicationHandler<AppEvent> for App {
                     self.place();
                     self.own_windows(el);
                 }
+                self.editor_windows(el);
             }
             AppEvent::Map => {}
             AppEvent::Play(step) => return self.play(el, step),
@@ -668,6 +845,9 @@ impl ApplicationHandler<AppEvent> for App {
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, ev: WindowEvent) {
+        if self.editors.contains_key(&id) {
+            return self.editor_event(el, id, ev);
+        }
         if let Some((pane, win)) = self.own.get_mut(&id) {
             match &ev {
                 WindowEvent::CloseRequested => return (self.to_core)(UiEvent::Own { pane: pane.clone(), cols: 0, rows: 0, cell: [0.0; 3] }),
@@ -678,7 +858,10 @@ impl ApplicationHandler<AppEvent> for App {
                     (self.to_core)(UiEvent::Own { pane: pane.clone(), cols, rows, cell: [g.cw, g.ch, win.window.scale_factor() as f32] });
                     return self.draw();
                 }
-                WindowEvent::ScaleFactorChanged { .. } => return win.gfx.set_cell(cell_for(&win.window)),
+                WindowEvent::ScaleFactorChanged { .. } => {
+                    let _ = win.ctx.make_current(&win.surface);
+                    return win.gfx.set_cell(cell_for(&win.window));
+                }
                 WindowEvent::CursorMoved { .. } if self.over != *pane => self.over = pane.clone(),
                 _ => {}
             }
@@ -686,7 +869,7 @@ impl ApplicationHandler<AppEvent> for App {
             self.over.clear();
         }
         match ev {
-            WindowEvent::CloseRequested => el.exit(),
+            WindowEvent::CloseRequested => self.close(el),
             WindowEvent::CursorLeft { .. } if self.in_pane && !self.pane_drag => {
                 self.in_pane = false;
                 self.tell_mouse("leave");
@@ -702,6 +885,7 @@ impl ApplicationHandler<AppEvent> for App {
             }
             WindowEvent::ScaleFactorChanged { .. } => {
                 if let Some(win) = &mut self.win {
+                    let _ = win.ctx.make_current(&win.surface);
                     win.gfx.set_cell(cell_for(&win.window));
                     self.draw();
                 }
@@ -789,9 +973,14 @@ fn main() {
         win: None,
         config: None,
         own: HashMap::new(),
+        editors: HashMap::new(),
+        editors_new: vec![],
+        connected: false,
+        asking: false,
         over: String::new(),
         panes: Panes::default(),
         in_pane: false,
+        rule_cursor: false,
         pane_drag: false,
         in_field: false,
         game: [0.0; 4],
@@ -822,6 +1011,7 @@ fn main() {
     // The clipboard and the window go before their display does.
     app.clipboard = None;
     app.own.clear();
+    app.editors.clear();
     let (tx, rx) = channel();
     (app.to_core)(UiEvent::Quit(tx));
     let _ = rx.recv_timeout(Duration::from_secs(2));

@@ -2,6 +2,8 @@
 // (fake-indexeddb) with SQLite behind it, and localStorage. A database is read whole when it
 // is first opened; what a transaction changed is written when it ends, on
 // the storage thread (app/src/store.rs), so nothing here waits for a disk.
+// Recorded runs (`ON_DISK`) keep only their keys in memory; a value is read
+// when it is asked for.
 
 import 'fake-indexeddb/auto';
 import FDBFactory from '../../node_modules/fake-indexeddb/build/esm/FDBFactory.js';
@@ -40,6 +42,26 @@ export function keyText(k: unknown): string {
   if (k instanceof Date) return 'd' + k.getTime();
   if (Array.isArray(k)) return 'a' + JSON.stringify(k.map(keyText));
   return 'b' + [...new Uint8Array(ArrayBuffer.isView(k) ? k.buffer.slice(k.byteOffset, k.byteOffset + k.byteLength) as ArrayBuffer : (k as ArrayBuffer))].join();
+}
+
+/** `keyText` back, for the kinds of key in `ON_DISK`. */
+export function textKey(t: string): unknown {
+  if (t[0] === 's') return t.slice(1);
+  if (t[0] === 'n') return Number(t.slice(1));
+  return (JSON.parse(t.slice(1)) as string[]).map(textKey);
+}
+
+const ON_DISK = new Set(['runChunks', 'runEvents']);
+/** The record's value is on the disk from now on. */
+function shelve(db: string, store: string, r: { key: unknown; value: unknown }): void {
+  Object.defineProperty(r, 'value', {
+    configurable: true,
+    enumerable: true,
+    get: () => {
+      const b = host.dbRecord(db, store, keyText(r.key));
+      return b ? (host.unpack(b) as [unknown, unknown])[1] : undefined;
+    },
+  });
 }
 
 /** What has changed and is not written: keys, or `null` for the whole store. */
@@ -101,8 +123,10 @@ function save(db: RawDb, schema: boolean): void {
     } else {
       for (const [text, key] of keys) {
         const r = s.records.get(key);
-        if (r) put(r);
-        else ops.push(['del', db.name, s.name, text]);
+        if (r) {
+          put(r);
+          if (ON_DISK.has(s.name)) shelve(db.name, s.name, r);
+        } else ops.push(['del', db.name, s.name, text]);
       }
     }
   }
@@ -123,7 +147,14 @@ function load(name: string): RawDb | null {
       i.initialized = true;
       s.rawIndexes.set(n, i as never);
     }
-    for (const b of host.dbRecords(name, m.name)) {
+    if (ON_DISK.has(m.name)) {
+      for (const t of host.dbKeys(name, m.name)) {
+        const key = textKey(t);
+        storeRecord.call(s, { key, value: null }, false);
+        shelve(name, m.name, s.records.get(key)!);
+      }
+    } else
+      for (const b of host.dbRecords(name, m.name)) {
       const [key, value] = host.unpack(b) as [unknown, unknown];
       storeRecord.call(s, { key, value }, false);
     }

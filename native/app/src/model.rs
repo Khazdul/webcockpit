@@ -62,6 +62,12 @@ pub enum CoreEvent {
     Anchor(u32),
     /// A line of ours after that one (a room's note).
     After(u32, Line),
+    /// The live part's share of a split game window.
+    Split(f32),
+    /// MUME gives a text to edit, or only to read.
+    Edit { key: String, title: String, text: String, read_only: bool },
+    /// `open`, `sending`, `disconnected` or `closed`, and why.
+    EditState { key: String, state: String, note: String },
     /// `#exit`.
     Quit,
 }
@@ -82,6 +88,10 @@ pub enum UiEvent {
     Field { pane: String, id: u32, what: &'static str, text: String, seq: u32 },
     /// A pane's own window: its size, or 0 when the player closed it.
     Own { pane: String, cols: u16, rows: u16, cell: [f32; 3] },
+    /// The divider was dragged.
+    Split(f32),
+    /// A text to send back to MUME; none: the player closed it.
+    Edited { key: String, text: Option<String> },
     /// Save and hang up; answered when it is done.
     Quit(std::sync::mpsc::Sender<()>),
 }

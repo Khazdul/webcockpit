@@ -50,6 +50,8 @@ net.createServer((s) => {
       s.write('You feel aware of this place.\r\n\r\no HP:Fine>');
       s.write(GA);
       setTimeout(() => s.write('[home] A troll arrives from the north.\r\n'), 200);
+    } else if (l === 'note') {
+      gmcp('MUME.Client.Edit', { id: 7, title: 'A letter to Borin', text: 'Dear Borin,\n\nthe pony is well, and eats more than the two of us put together when nobody looks after the oats.\n', 'max-size': 400 });
     } else if (l === 'e') {
       room(8466439, 'Mouth of the Valley');
     } else if (l === 'w') {
@@ -65,6 +67,10 @@ net.createServer((s) => {
   s.on('data', (d) => {
     // Telnet commands out: IAC SB … IAC SE and IAC x y.
     buf = Buffer.concat([buf, d]);
+    for (const m of buf.toString('latin1').matchAll(/\xff\xfa\xc9(MUME[^]*?)\xff\xf0/g)) {
+      process.stdout.write(`< gmcp ${m[1]}\n`);
+      if (m[1].startsWith('MUME.Client.Write')) gmcp('MUME.Client.Write', { id: 7, result: true });
+    }
     let t = buf.toString('latin1').replace(/\xff\xfa[^]*?\xff\xf0/g, '').replace(/\xff[\xfb-\xfe]./gs, '');
     const parts = t.split(/\r?\n/);
     buf = Buffer.from(parts.pop(), 'latin1');

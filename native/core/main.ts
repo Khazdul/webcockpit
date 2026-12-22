@@ -33,6 +33,11 @@ import { CommView } from './views/comm';
 import { MapView } from './views/map';
 import { MapMarkHub } from '../../src/map/marks';
 import { RoomNotes, isExitsLine } from '../../src/map/notes';
+import { RunEventDeriver } from '../../src/runs/events';
+import { type LockManagerLike, Recorder, STATUS as CAPTURE } from '../../src/capture/recorder';
+import { viewSnapshot } from '../../src/settings/types';
+import { RemoteEditService } from '../../src/remote/service';
+import { type RemoteWire, RemoteWindows } from './remote';
 import type { FromMap } from './map';
 
 // ------------------------------------------------------------ to the window
@@ -49,6 +54,8 @@ type Wire =
   | ['anchor', number] // the line just sent may get others after it
   | ['after', number, string, WireRun[]]
   | ['quit']
+  | RemoteWire
+  | ['split', number]
   | CockpitWire;
 
 let batch: Wire[] = [];
@@ -126,6 +133,8 @@ const poll: InfoPoll = new InfoPoll({
   affectCount: () => game.timers.affectCount(),
   windowSize: () => session.windowSize,
 });
+// Before the lines of ours and the recorder (App).
+const runEvents = new RunEventDeriver().attach(bus);
 attachUiMessages(bus);
 const game = new GameState({ storage: localStorage, timers: { openDb } });
 /** The poll holds back its answer's text before anyone sees it (App). */
@@ -138,6 +147,34 @@ function beforeBus(bus: Bus, poll: InfoPoll): Pick<Bus, 'emit'> {
     },
   };
 }
+/** One program, one recorder: nobody else can hold a character's run. */
+const held = new Set<string>();
+const locks: LockManagerLike = {
+  async request(name, _o, fn) {
+    if (held.has(name)) return fn(null);
+    held.add(name);
+    try {
+      await fn({ name });
+    } finally {
+      held.delete(name);
+    }
+  },
+};
+const recorder = new Recorder(bus, {
+  events: runEvents,
+  locks,
+  win: null,
+  onStatus: (s) => s === CAPTURE.error && sys('The run could not be recorded.'),
+});
+let view = '';
+const announceView = (): void => {
+  const json = JSON.stringify(viewSnapshot(store.get()));
+  if (json === view) return;
+  view = json;
+  bus.emit('view.settings', { json });
+};
+store.subscribe(announceView);
+store.subscribe((n, p) => n.output.splitShare !== p.output.splitShare && out(['split', n.output.splitShare]));
 const assembler = new LineAssembler(beforeBus(bus, poll));
 const session = new Session({ bus, sink: assembler, socketFactory });
 const profiles = new FileProfiles();
@@ -180,6 +217,7 @@ cockpit.onLayout(() => {
   cols = c;
   rows = cockpit.game.h;
   session.setWindowSize(cols, rows);
+  bus.emit('view.size', { cols, rows });
 });
 let rows = 0;
 
@@ -286,6 +324,9 @@ async function loadProfile(): Promise<void> {
 script.attach(bus);
 game.installRules(script.system);
 game.timers.installRules(script.system);
+runEvents.installRules(script.system);
+const remote = new RemoteWindows(out);
+new RemoteEditService({ bus, send: (pkg, data) => session.gmcp.send(pkg, data), isReplay: () => false, sys, loadUi: async () => remote });
 
 // The game state takes each message first: scripts see it current (App).
 const gmcp = new GmcpCache();
@@ -401,6 +442,8 @@ Object.assign(globalThis, {
     sys(`MUME Cockpit for the desktop, core ${CLIENT_VERSION} (${CLIENT_COMMIT}).`);
     void store
       .load()
+      .then(() => out(['split', store.get().output.splitShare]))
+      .then(announceView)
       .then(startScripts)
       .catch((e: unknown) => sys(`Scripts could not start: ${e instanceof Error ? e.message : String(e)}`))
       .then(() => session.connect());
@@ -418,6 +461,8 @@ Object.assign(globalThis, {
     cockpit.resize(c, r);
     map.sync();
   },
+  coreSplit: (share: number): void => store.update({ output: { ...store.get().output, splitShare: share } }),
+  coreEdit: (key: string, send: boolean, text: string): void => remote.done(key, send, text),
   coreMap: (b: ArrayBuffer): void => map.take(host.unpack(b) as FromMap),
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
   coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number): void => cockpit.mouse(win, what, x, y),

@@ -32,6 +32,8 @@ interface Host {
   /** Storage (app/src/store.rs): reading waits, writing does not. */
   dbMeta(db: string): ArrayBuffer | null;
   dbRecords(db: string, store: string): ArrayBuffer[];
+  dbKeys(db: string, store: string): string[];
+  dbRecord(db: string, store: string, key: string): ArrayBuffer | null;
   /** One transaction. */
   dbWrite(ops: DbOp[]): void;
 }

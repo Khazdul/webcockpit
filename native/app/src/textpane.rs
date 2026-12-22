@@ -8,6 +8,7 @@ use crate::output::{Output, Row, wrap};
 
 pub const TEXT: u32 = 0xc0c0c0;
 const SELECTED: u32 = TRUECOLOR | 0x30507a;
+/// The live part's share of the rows, until the divider is dragged.
 const SPLIT_SHARE: f32 = 0.3;
 
 /// A place in the output: line number and character.
@@ -29,6 +30,11 @@ pub struct TextPane {
     sel: Option<(At, At)>,
     /// The half a drag began in; it stays there.
     drag: Option<Half>,
+    /// The live part, dragged.
+    pub share: Option<f32>,
+    /// The divider's top and the pane's bottom, px, and whether it is held.
+    rule: (f32, f32),
+    pub rule_held: bool,
     /// The rows as last drawn, with their y.
     drawn: Vec<(f32, Row, Half)>,
     cols: usize,
@@ -63,11 +69,21 @@ impl TextPane {
 
     /// Rows above the divider, and the live rows below it.
     fn split(&self) -> (usize, usize) {
-        let want = (SPLIT_SHARE * self.rows as f32).round() as usize;
+        let want = (self.share.unwrap_or(SPLIT_SHARE) * self.rows as f32).round() as usize;
         let tail = want.max(2).min(self.rows.saturating_sub(3));
         (self.rows.saturating_sub(tail + 1), tail)
     }
 
+    /// The mouse is on the divider.
+    pub fn on_rule(&self, y: f32) -> bool {
+        self.top.is_some() && y >= self.rule.0 && y < self.rule.0 + self.cell.1
+    }
+    /// The divider was dragged to `y`.
+    pub fn drag_rule(&mut self, y: f32) {
+        self.share = Some(((self.rule.1 - y) / self.cell.1 / self.rows as f32).clamp(0.02, 0.95));
+    }
+
+    #[cfg(test)]
     pub fn scrolled(&self) -> bool {
         self.top.is_some()
     }
@@ -189,6 +205,7 @@ impl TextPane {
                 self.drawn.push(((y0 + i as f32 * ch).round(), r, Half::Main));
             }
             let rule_y = (y0 + above as f32 * ch).round();
+            self.rule = (rule_y, y + h);
             let n = match self.new {
                 0 => "scrolled".into(),
                 1 => "1 new line".into(),
