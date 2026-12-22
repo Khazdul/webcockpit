@@ -7450,3 +7450,8 @@ Newest first.
 - **Parked (owner, 2026-12-22):** perhaps a single event; taken up again if it comes back. Then, before closing or restarting Firefox: record a profile, steps 1 and 2 in `notes/research/firefox-spin/README.md`.
 - **Open, not decided:** a warning in the latency report, stepping the transition. A Bugzilla draft is in the README (not sent).
 - **No product code changed.** Tools: `notes/research/firefox-spin/`.
+
+### 2026-12-22 — The native client (branch `native`, not merged)
+
+- A desktop client for the owner's machine, in `native/` with its own `progress.md`. Nothing in `src/` is changed.
+- Official latency, same series as powwow: 1.61 ms against 1.66 (text), 1.15 against 1.10 (reply). The bench has a `native` mode (`series-native-p1.sh`).
