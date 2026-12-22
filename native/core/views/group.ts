@@ -27,6 +27,7 @@ export class GroupView implements Pane {
   constructor(
     private readonly env: PaneEnv,
     private readonly looks: Looks,
+    private readonly openLook: (who: { name: string; self: boolean }) => void,
   ) {}
   title = (): string => 'Group';
 
@@ -107,7 +108,7 @@ export class GroupView implements Pane {
       put(`${key}:bars`, y, `${form}|${v.dim}|${v.bars.map(barSig).join()}`, () => bars(k, p, v));
 
       spot(y, { x: 0, y: 0, w: k.w, h: l.h }, `${key}:`, '');
-      spot(y, p.lead, `${key}:mk`, tipText(v.marker.title, v.marker.tip));
+      s.spot(p.lead.x, p.lead.y + y, p.lead.w, p.lead.h, `${key}:mk`, tipText(v.marker.title, p.token ? `${v.marker.tip} Click to choose a look.` : v.marker.tip), p.token ? () => this.openLook({ name: m.name, self: false }) : null);
       spot(y, p.name, `${key}:name`, tipText(v.title, v.nameTip));
       if (p.where) spot(y, p.where, `${key}:room`, tipText('Not in your room', `At ${v.room}.`));
       p.bars.forEach((b, i) => {

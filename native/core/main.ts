@@ -5,6 +5,7 @@
 import './idb';
 import { attachUiMessages } from '../../src/app/ui-messages';
 import { messageRows } from '../../src/app/messages';
+import { helpOutput } from '../../src/app/help-command';
 import { ProfileWriteBack } from '../../src/app/writeback';
 import { Bus } from '../../src/core/bus';
 import { CLIENT_COMMIT, CLIENT_VERSION } from '../../src/core/build-info';
@@ -12,6 +13,8 @@ import type { BusEvents, Line, Socketish, StyleRun } from '../../src/core/types'
 import { REASON_USER_RECONNECT, Session } from '../../src/net/session';
 import { GameState } from '../../src/gmcp/state';
 import { shieldsOf } from '../../src/gmcp/info-model';
+import { CharacterStore } from '../../src/characters/store';
+import { CharacterCollector } from '../../src/gmcp/character-record';
 import { InfoPoll } from '../../src/gmcp/info-poll';
 import { lazyDb } from '../../src/panes/context';
 import { MapFiles } from './map-files';
@@ -55,6 +58,9 @@ import { Menus } from './ui/menus';
 import type { ToolWire } from './ui/tools';
 import type { Ui, UiWire } from './ui/ui';
 import { Applier, lint } from './apply';
+import { Gate } from './gate';
+import { Unsaved } from './unsaved';
+import { linksOf, type WireLink } from './links';
 
 // ------------------------------------------------------------ to the window
 
@@ -62,6 +68,7 @@ import { Applier, lint } from './apply';
 type WireRun = [number, number, number, number, number];
 type Wire =
   | ['line', string, WireRun[], 0 | 1 | 2] // game text, a prompt, a local line
+  | ['links', WireLink[]] // of the line just sent, when it has any
   | ['partial', string, WireRun[]]
   | ['echo', string]
   | ['mask', boolean]
@@ -77,6 +84,7 @@ type Wire =
   | ['fullscreen']
   | ['look', Look]
   | ['restart']
+  | ['unsaved', string] // why something is not on the disk; '' when all is
   | RemoteWire
   | ['split', number]
   | CockpitWire;
@@ -235,21 +243,30 @@ store.subscribe(tellLook);
 store.subscribe((n, p) => n.output.splitShare !== p.output.splitShare && out(['split', n.output.splitShare]));
 const assembler = new LineAssembler(beforeBus(bus, poll));
 const session = new Session({ bus, sink: assembler, socketFactory, onMssp: (vars) => game.mssp(vars), onFrameEnd: () => poll.frameEnd() });
-const profiles = currentSpace().kind === 'account' ? new AccountProfiles() : new FileProfiles();
+// (Told a moment later: the first file is written before there is anybody to tell.)
+const unsaved = new Unsaved({
+  say: (text) => queueMicrotask(() => (sys(text), menus.say(text))),
+  mark: (why) => queueMicrotask(() => (out(['unsaved', why ?? '']), menus.bar.unsaved(why))),
+  write: (path, text) => host.write(path, text),
+});
+const profiles = currentSpace().kind === 'account' ? new AccountProfiles() : new FileProfiles(unsaved);
 const profileStore: Profiles = profiles instanceof AccountProfiles ? profiles.store : profiles;
 const settings: { profile: string; windows: Record<string, Popped> } = { profile: 'default', windows: {}, ...(JSON.parse(host.read('settings.json') ?? '{}') as object) };
-const saveSettings = (): void => host.write('settings.json', `${JSON.stringify(settings, null, 2)}\n`);
+const saveSettings = (): void => unsaved.write('settings.json', `${JSON.stringify(settings, null, 2)}\n`);
 let cols = 80;
 
 // ---------------------------------------------------------------- the panes
 
+/** Holds back what nobody typed while MUME asks for a password. */
+const gate = new Gate({ hidden: () => session.passwordMode, playing: () => session.state === 'playing', say: (text) => sys(text) });
 const cockpit = new Cockpit(store, settings.windows, saveSettings, out, () => out(['focus', '', 0, false]), (at) => menus.dockLook({ ...at, x: at.x + padding(), y: at.y + padding() }), GEAR_IDS, (id) => menus.gear(id));
 const wakes = new Map<string, ReturnType<typeof setTimeout>>();
 const paneEnv: PaneEnv = {
   game,
   settings: store,
-  send: (command) => session.sendCommand(command),
+  send: (command) => void (gate.open() && session.sendCommand(command)),
   playing: () => session.state === 'playing',
+  canCommand: () => session.state === 'playing' && !poll.readsInput(),
   changed: (p) => cockpit.changed(p.id),
   wake: (p, at) => {
     clearTimeout(wakes.get(p.id));
@@ -260,8 +277,8 @@ const looks = new Looks(game, store, openDb);
 looks.subscribe(() => {
   for (const id of ['character', 'group'] as const) cockpit.changed(id);
 });
-const character = new CharacterView(paneEnv, looks);
-const comm = new CommView({ ...paneEnv, tip: (text) => cockpit.say('comm', text), copy: (text) => out(['copy', text, false]), focus: (field) => cockpit.focusField('comm', field, false) }, looks, bus, openDb);
+const character = new CharacterView(paneEnv, looks, (who) => menus.openLook(who));
+const comm = new CommView({ ...paneEnv, tip: (text) => cockpit.say('comm', text), copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), focus: (field) => cockpit.focusField('comm', field, false) }, looks, bus, openDb);
 const marks = new MapMarkHub();
 const notes = new RoomNotes({ enabled: () => store.get().mapper.notes });
 let cell = { w: 0, h: 0, dpr: 1 };
@@ -271,7 +288,7 @@ const padding = (): number => Math.round(store.get().appearance.padding * cell.d
 let mapCell: typeof cell | null = null;
 const files = new MapFiles(lazyDb(undefined, { device: true }), (n, bytes) => host.post(host.pack({ t: 'check', n, bytes })), () => out(['pick']));
 const map = new MapView({ ...paneEnv, bus, files, marks, notes, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw) });
-for (const p of [character, new GroupView(paneEnv, looks), new TimersView(paneEnv), comm, map]) cockpit.add(p);
+for (const p of [character, new GroupView(paneEnv, looks, (who) => menus.openLook(who)), new TimersView(paneEnv), comm, map]) cockpit.add(p);
 game.subscribe((part) => {
   if (part === 'char') character.settle();
   if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
@@ -293,7 +310,7 @@ function print(rows: readonly StyledRow[], after?: number): void {
     let text = '';
     const runs: WireRun[] = [];
     for (const s of row.segs) {
-      const cls = s.cls?.split(' ').pop() ?? row.cls;
+      const cls = (s.cls ?? row.cls).split(' ').pop()!;
       const at = text.length;
       text += s.text;
       if (text.length === at) continue;
@@ -314,7 +331,7 @@ const isConnected = (): boolean => session.state === 'connecting' || session.sta
 let userAction = false;
 
 function sendFromScript(text: string): void {
-  if (isConnected()) session.sendCommand(text);
+  if (isConnected()) void (gate.open() && session.sendCommand(text));
   else if (userAction) {
     userAction = false;
     session.connect();
@@ -344,8 +361,16 @@ function client(name: string, args: string): void {
       return isConnected() ? session.disconnect() : sys('Not connected.');
     case 'reconnect':
       return session.reconnect();
+    // What the bar's buttons do: Exit asks, and keeps the run.
     case 'exit':
-      return out(['quit']);
+    case 'settings':
+    case 'scripts':
+    case 'fullscreen':
+      return void menus.press(name);
+    case 'help': {
+      const help = helpOutput(args, cols);
+      return typeof help === 'string' ? sys(help) : print(help);
+    }
     case 'profile':
       return void profileCommand(args);
     case 'panes':
@@ -411,6 +436,16 @@ game.subscribe((part) => {
   if (shields) bus.emit('info.shields', shields);
 });
 game.timers.onEffect((e) => poll.effect(e));
+// The character's record for the account (ADR 0180), as the web keeps it. After the game state, whose reset on a lost
+// connection comes first; it only listens, and writes a snapshot at the web's moments.
+const collector = new CharacterCollector({
+  bus,
+  game,
+  store: new CharacterStore(openDb),
+  now: Date.now,
+  scheduler: realScheduler,
+  enabled: () => currentSpace().kind === 'account',
+});
 /** The poll runs while the Character pane is on (the web's `syncInfo`). */
 let releaseInfo: (() => void) | null = null;
 function holdInfo(): void {
@@ -473,6 +508,7 @@ const cloud = new Cloud({
   library: () => library,
   profile: () => settings.profile,
   runs,
+  releaseLooks: () => looks.release(),
   forgetLooks: () => looks.forget(),
   character: () => charName || null,
   sys,
@@ -528,6 +564,7 @@ const menus = new Menus({
     return { right: ((r.x + r.w) * w + pad) / dpr, y: top / dpr, h: h / dpr, top: top / dpr, foot: foot / dpr, cw: w / dpr, notice: r.notice };
   },
   runs,
+  looks: { game, looks },
   viewed: () => usage.viewed(),
 });
 const usage = new Usage(() => (menus.playing ? 'playing' : 'menu'));
@@ -554,7 +591,11 @@ function tellMacros(): void {
   out(['macros', names]);
 }
 
-const show = (l: Line, kind: 0 | 1 | 2): void => out(['line', l.text, wireRuns(l.runs), kind]);
+const show = (l: Line, kind: 0 | 1 | 2): void => {
+  out(['line', l.text, wireRuns(l.runs), kind]);
+  const links = l.tags.length > 0 ? linksOf(l) : null;
+  if (links) out(['links', links]);
+};
 /** Exits lines: a room's note comes after them. */
 const anchors = new WeakMap<Line, number>();
 let anchorSeq = 0;
@@ -621,7 +662,7 @@ const user = (fn: () => void): void => {
   userAction = true;
   poll.activity();
   try {
-    fn();
+    gate.as('hand', fn);
   } finally {
     userAction = false;
   }
@@ -658,7 +699,7 @@ Object.assign(globalThis, {
       });
   },
   coreNet(what: 'open' | 'data' | 'close', v: Uint8Array | string): void {
-    if (what === 'data') sock?.onData?.(v as Uint8Array);
+    if (what === 'data') gate.as('text', () => sock?.onData?.(v as Uint8Array));
     else if (what === 'open') sock?.onOpen?.();
     else sock?.onClose?.(v as string);
   },
@@ -670,9 +711,10 @@ Object.assign(globalThis, {
     if (mine) return void runs.command(mine[1]!).catch((e: unknown) => sys(`#runs: ${e instanceof Error ? e.message : String(e)}`));
     user(() => script.input(text));
   },
+  /** (The window holds a macro back under a mask; the mask may be on its way there.) */
   coreKey: (name: string): void => {
     if (name === 'Escape' && cockpit.listOpen) return cockpit.closeLists();
-    user(() => void script.runMacro(name));
+    user(() => void (gate.open() && script.runMacro(name)));
   },
   /** The window in cells, the input line's row among them. */
   coreSize(c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number, full: boolean): void {
@@ -701,15 +743,15 @@ Object.assign(globalThis, {
     if (what === 'down') poll.activity();
     const popup = ownPopup(win);
     if (popup) return popup.ui.mouse(what, x * popup.w, y * popup.h, 1);
-    cockpit.mouse(win, what, x, y);
+    gate.as('hand', () => cockpit.mouse(win, what, x, y));
   },
   coreWheel: (win: string, x: number, y: number, dx: number, dy: number): void => {
     const popup = ownPopup(win);
     if (popup) return popup.ui.mouse('wheel', x * popup.w, y * popup.h, dy);
-    cockpit.wheel(win, x, y, dx, dy);
+    gate.as('hand', () => cockpit.wheel(win, x, y, dx, dy));
   },
   coreField: (pane: string, id: number, type: FieldEvent['type'], text: string, seq: number): void =>
-    cockpit.field(pane, id, (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent, seq),
+    gate.as('hand', () => cockpit.field(pane, id, (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent, seq)),
   /** A pane's own window: its size, or that it was closed. */
   coreOwn(pane: string, c: number, r: number, w: number, h: number, dpr: number): void {
     if (!cockpit.has(pane)) return;
@@ -718,11 +760,14 @@ Object.assign(globalThis, {
     else cockpit.close(pane);
     if (pane === 'map') map.sync();
   },
+  /** The storage thread could not write, or now it could (''). */
+  coreSaved: (why: string): void => unsaved.set('data', why || null),
   coreQuit(): void {
+    unsaved.again();
     session.disconnect();
     for (const save of page.saves) save();
     menus.leaving();
-    const saved = [writeBack.flush(), library.flush(), store.flush(), game.timers.idle()];
+    const saved = [writeBack.flush(), library.flush(), store.flush(), game.timers.idle(), collector.settled()];
     void Promise.allSettled(saved)
       .then(() => cloud.leave())
       .finally(() => (left = true));

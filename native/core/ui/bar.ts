@@ -58,6 +58,7 @@ const DOT = 1;
 const SEP = 1;
 const BUTTON = 2.5;
 const NOTICE = 12 + 1 + 17 + 1; // `Disconnected`, a gap, the button, a gap
+const UNSAVED = 11; // `Not saved`, and a gap on each side
 const cellsOf = (approx: boolean): number => Math.ceil((approx ? CLOCK_APPROX_CELLS : CLOCK_CELLS) + DOT + 2 * SEP + 6 * BUTTON);
 const BUTTONS: readonly (BarButton | 'sep')[] = ['sep', 'profile', 'scripts', 'settings', 'sep', 'panes', 'fullscreen', 'exit'];
 
@@ -78,6 +79,8 @@ export class Bar implements Page {
   private linkMs: number | null = null;
   private suspect = false;
   private overdue = false;
+  /** Why something is not on the disk. */
+  private notSaved: string | null = null;
   private rttTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly h: BarHost, private readonly ui: Ui) {}
@@ -101,6 +104,14 @@ export class Bar implements Page {
       : null;
     this.ui.changed();
   }
+  unsaved(why: string | null): void {
+    this.notSaved = why;
+    this.measure();
+    this.ui.changed();
+  }
+  private cells(approx: boolean): number {
+    return cellsOf(approx) + (this.notSaved === null ? 0 : UNSAVED);
+  }
   link(ms: number | null, suspect: boolean): void {
     const [dot, tip] = [linkDot(this.input()), linkTip(this.input())];
     [this.linkMs, this.suspect] = [ms, suspect];
@@ -111,7 +122,7 @@ export class Bar implements Page {
   }
   /** The bar's size now, before the panes are laid out. */
   measure(): void {
-    this.h.keep(cellsOf(barClockView(this.h.clock(), Date.now()).sync === 'hour'), showDisconnected(this.conn, true) ? NOTICE : 0);
+    this.h.keep(this.cells(barClockView(this.h.clock(), Date.now()).sync === 'hour'), showDisconnected(this.conn, true) ? NOTICE : 0);
   }
 
   /** The clock was set, or time went: drawn when it shows something else, and woken for its next step. */
@@ -160,6 +171,8 @@ export class Bar implements Page {
         const { capture } = this.input();
         return clockTip(this.h.clock(), Date.now(), linkDot(this.input()) === 'off' ? captureNote(capture) : '');
       }
+      case 'bar-unsaved':
+        return `Not saved: ${this.notSaved}`;
       case 'bar-dot':
         return linkDot(this.input()) === 'off' ? '' : linkTip(this.input());
       case 'bar-profile':
@@ -191,7 +204,7 @@ export class Bar implements Page {
     const t = this.h.clock();
     const now = Date.now();
     const clock = barClockView(t, now);
-    const cells = cellsOf(clock.sync === 'hour');
+    const cells = this.cells(clock.sync === 'hour');
     const p = this.h.shown() ? this.h.place() : null;
     if (!p) return { sheets: [], hots: [] };
 
@@ -214,6 +227,11 @@ export class Bar implements Page {
 
     let x = p.right - cells * cw;
     this.at.set('bar', { x, y, w: cells * cw, h });
+    if (this.notSaved !== null) {
+      const f = webMono(webFont(settings, v.dpr), true);
+      s.text(x + cw, baseline(f, y, h), 'Not saved', f, { color: sf.danger });
+      hot('bar-unsaved', { x, y, w: UNSAVED * cw, h });
+    }
     // Right to left in the bar's cells: what is over is before the clock.
     x = p.right - (DOT + 2 * SEP + 6 * BUTTON + (clock.sync === 'hour' ? 1 : 0) + 2) * cw;
     hot('bar-clock', { x: x - cw, y, w: (clock.sync === 'hour' ? 4 : 3) * cw, h });

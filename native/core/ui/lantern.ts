@@ -224,7 +224,8 @@ export class Field {
   }
   /** True when the key was the field's. */
   key(name: string, text: string): boolean {
-    if (name === 'Paste') text = text.split(/\r?\n/, 1)[0]!;
+    // Several lines go together, as in the input line; in a password nothing comes between them.
+    if (name === 'Paste') text = text.replace(/[\r\n]+$/, '').replace(/[\r\n]+/g, this.secret ? '' : ' ').slice(0, Math.max(0, this.max - this.text.length + Math.abs(this.caret - this.mark)));
     const shift = name.includes('Shift+');
     const ctrl = name.includes('Ctrl+');
     const to = (at: number): true => {

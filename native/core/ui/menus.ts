@@ -15,6 +15,7 @@ import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups'
 import { HistoryPage } from './history-page';
 import { LK } from './lantern';
 import { LayoutDialog } from './layout-dialog';
+import { LookPicker, type LookPickerHost } from './look-picker';
 import { AboutPage, AccountPage, LoginPage, ScriptsPage } from './pages';
 import { ProfileEditor, type ProfileEditorHost } from './profile-editor';
 import { ProfilesPage } from './profiles-page';
@@ -57,6 +58,8 @@ export interface MenusHost {
   /** Where the input row's end is. */
   inputRow: BarHost['place'];
   runs: Runs;
+  /** What the look picker chooses in. */
+  looks: Pick<LookPickerHost, 'game' | 'looks'>;
   files: MapFiles;
   /** A pane's own window in logical px. */
   ownView(pane: PaneId): View | null;
@@ -110,6 +113,7 @@ export class Menus {
       this.own?.ui.changed();
     });
     h.library.subscribe(() => this.ui.changed());
+    h.looks.looks.subscribe(() => this.ui.top instanceof LookPicker && this.ui.changed());
   }
 
   /** The start page, or straight into the game when the app has read what it has. */
@@ -153,8 +157,13 @@ export class Menus {
     this.placed = at;
   }
 
-  /** A button of the bar: its popup opens in the place of another, or closes. */
-  private async press(b: BarButton): Promise<void> {
+  /** Said on the start page too, when that is what the player sees. */
+  say(text: string): void {
+    if (this.ui.has(this.start)) this.start.flash(text, true, 20_000);
+  }
+
+  /** A button of the bar, or its command: the popup opens in the place of another, or closes. */
+  async press(b: BarButton): Promise<void> {
     const { h, ui, bar } = this;
     if (b === 'fullscreen') return h.out(['fullscreen']);
     const open = ui.top instanceof Popup ? ui.top.id : null;
@@ -185,10 +194,25 @@ export class Menus {
     this.ui.push(new DockPopup(this.ui, this.bar, this.h.store, by));
   }
 
+  /** "Look for <Name>": the Character pane's portrait, a member's token in the Group pane. */
+  openLook(who: { name: string; self: boolean }): void {
+    const { h, ui } = this;
+    if (!this.playing) return;
+    const login = (): boolean => {
+      if (h.connected()) return false;
+      this.toStart();
+      void this.open('owner');
+      return true;
+    };
+    ui.clear();
+    this.closeOwn();
+    ui.push(new LookPicker(ui, { ...h.looks, store: h.store, login }, who));
+  }
+
   /** The Gear of a pane. */
   gear(pane: PaneId): void {
-    const { store, cockpit, files, cloud } = this.h;
-    const host = { store, cockpit, files, shared: cloud.on };
+    const { store, cockpit, files, looks } = this.h;
+    const host = { store, cockpit, files, look: { name: looks.game.char.view().name, told: looks.looks.told, open: (name: string) => this.openLook({ name, self: true }) } };
     this.ui.clear();
     this.closeOwn();
     if (!cockpit.isOwn(pane)) return this.ui.push(new GearPopup(this.ui, this.bar, pane, host));

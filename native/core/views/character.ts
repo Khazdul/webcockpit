@@ -39,6 +39,7 @@ export class CharacterView implements Pane {
   constructor(
     private readonly env: PaneEnv,
     private readonly looks: Looks,
+    private readonly openLook: (who: { name: string; self: boolean }) => void,
   ) {}
   title = (): string => 'Character';
 
@@ -52,7 +53,7 @@ export class CharacterView implements Pane {
     this.pending.expire(now);
     const v = this.env.game.char.view();
     const command = clickCommand(id, v, fighting);
-    if (!command || this.pending.has(id) || !this.env.playing()) return;
+    if (!command || this.pending.has(id) || !this.env.canCommand()) return;
     this.pending.start(id, v, now);
     this.env.send(command);
     this.env.changed(this);
@@ -151,6 +152,9 @@ export class CharacterView implements Pane {
       const q = this.looks.self();
       const face = this.looks.face(q.look, q.alt, 'p', sizeFor(l.left.disc - 2 * l.left.frame));
       put('face', `${name}|${faceSig(face)}`, () => frame(k, name, face));
+      // (Not its name's band, which can be the pane's grip.)
+      const { x, y, discX, disc, frame: rim, nameH } = l.left;
+      if (v.name) s.spot(x + discX + rim, y + rim + nameH, disc - 2 * rim, disc - 2 * rim - nameH, 'look', 'Click to choose a look', () => this.openLook({ name: v.name!, self: true }));
       const r = ringView(v);
       put('ring', `${r.level}|${r.base}|${r.gain}|${r.tp}`, () => ring(k, r));
       const b = ringBox(l);

@@ -63,12 +63,20 @@
 - Game text: the web's fonts and cells (Hack is in the program, the others are
   read from its files; a character a font lacks is Hack's), padding round the
   client if wanted, colours as the web, split scrollback, selection copied when the
-  button comes up, middle click pastes.
+  button comes up (for the middle button too), middle click pastes. A drag held
+  at the edge scrolls. A link opens in the desktop's browser on a click, http
+  and https only, and shows its address first.
 - Input: one line, kept and selected after a send; history; macros; hidden
   for passwords, which go to the game only. If chosen: the rest of an earlier
   line greyed after the text (End or → takes it, Tab its next word), and a
   caret that blinks.
+- No macro runs at a password prompt, and nothing but typing answers it (a
+  rule on the game's text may). In a pane's text field, keys that write go to the field.
+- A paste of several lines becomes one line, joined with spaces.
 - A dead key (´ ¨ ^) can be bound; it leaves no accent for the next letter.
+- What the disk does not take is told at once, marked in the bar, kept in
+  memory and tried again every few seconds. One start at a time has the data
+  folder. `log.txt` there has the app's errors, small and without anything quoted.
 - Commands and rules as the web. Typed settings (`#alias`, `#action`, …) are
   saved to the profile. The app's own commands: `#login`, `#logout`, `#sync`,
   `#runs`, `#profile`, `#panes`.
@@ -82,10 +90,9 @@
 - Character, Group, Timers, Comm with its reply line, the map and the script
   panes: docked, floating or in an ordinary window with an app id of its own
   (`mumecockpit-<pane>`).
-- The Gear among the buttons of Map, Group, Character and Comm opens the
-  pane's own settings beside it, as the web's; in a pane's own window it is
-  left of ↙ and the settings open there. Timers' are made but have no Gear
-  until the pane is drawn as the web's (`GEAR_IDS`).
+- The Gear among the buttons of Map, Group, Character, Comm and Timers opens
+  the pane's own settings beside it, as the web's; in a pane's own window it
+  is left of ↙ and the settings open there.
 - Closing hides. Turned on again a pane comes back in the same form; only
   the player changes the form (↗ and ↙, or `#panes <name> window|client`).
   Back in the client it returns to its last place.
@@ -116,11 +123,12 @@ minutes. New accounts, recovery and community are the web site's.
 |---|---|---|
 | Profiles, Comm, timers, script data | yes | yes |
 | Runs | the list | the saved ones |
+| The characters' record (ADR 0180) | yes | yes (the owner, 2026-12-22) |
 | The app's settings and layout | yes | yes, as an item of type `native` |
 | The web's settings | once, into an account without the app's | never |
 | Scripts' own code | yes | no: the app never changes it |
-| Looks and own images | yes, shown | never: they are chosen on the web |
-| Others' looks (the shared directory) | asked for the group's players and their shared images, unless `character.shareLook` is off | never: the app reports nothing, and Rust lets no other request to it out |
+| Looks and own images | yes, joined name by name, the newest choice first | where `looks` and `lookImage` may be written: when chosen in the app, after the day's backup; else the choice stays in the app, which says so and counts it at log out |
+| The shared directory of looks | others' are asked for (the group's players and their shared images), whatever the switch says | with `looks` only: the played character's name, race, sex and look, unless `character.shareLook` is off, which removes it; the token of an own image with `lookImage`. A guest's rows go by the guest's key before a login, never with the cookie |
 
 - The heartbeat (the web's ADR 0147, `core/beat.ts`): a random number of this
   folder's, the core's version, `desktop`, `other`, and start page or game,

@@ -64,7 +64,7 @@ fn face(i: usize) -> &'static Arc<Vec<u8>> {
         let file = assets().join("fonts").join(FACES[i].3).with_extension("woff2");
         let font = std::fs::read(&file).ok().and_then(|b| wuff::decompress_woff2(&b).ok());
         if font.is_none() {
-            eprintln!("no font {}", file.display());
+            crate::log::say(&format!("no font {}", file.display()));
         }
         let font = font.unwrap_or_default();
         Arc::new(if FACES[i].0 == LINING { lining(&font).unwrap_or(font) } else { font })
@@ -166,6 +166,8 @@ pub enum PaintIn {
     /// A picture that is no file of public/: sheets name it `held:<name>`.
     /// Whether it can be drawn is told; one that cannot is not kept.
     Picture { name: String, file: Vec<u8>, taken: Box<dyn FnOnce(bool) + Send> },
+    /// The same with a file this app made (app/src/image.rs), which may be bigger.
+    Own { name: String, jpeg: Vec<u8> },
     Forget(String),
     /// Called when all before it is painted.
     Then(Box<dyn FnOnce() + Send>),
@@ -302,7 +304,10 @@ fn svg(text: &str, scale: f32, w: u32, h: u32, held: &Held) -> Option<sk::Pixmap
     let images = usvg::ImageHrefResolver { resolve_string, ..Default::default() };
     let resolvers = usvg::Resolvers { font: &faces, image_href: images, ..Default::default() };
     let options = usvg::Options { resources_dir: Some(assets()), ..Default::default() };
-    let tree = usvg::Tree::from_str(text, &options, &resolvers).map_err(|e| eprintln!("a sheet: {e}\n{text}")).ok()?;
+    let tree = usvg::Tree::from_str(text, &options, &resolvers).map_err(|e| {
+        eprintln!("{text}"); // (what a sheet says may be private: not in the file)
+        crate::log::say(&format!("a sheet: {e}"));
+    }).ok()?;
     let mut map = sk::Pixmap::new(w, h)?;
     resvg::render(&tree, sk::Transform::from_scale(scale, scale), &mut map.as_mut());
     Some(map)
@@ -334,7 +339,7 @@ fn run(rx: Receiver<PaintIn>, ready: impl Fn(Result<Sheet, String>)) {
             }
             match p {
                 PaintIn::Sheet { place: Place { id, .. }, .. } | PaintIn::Drop(id) => _ = last.insert(id.clone(), i),
-                PaintIn::Canvas(_) | PaintIn::Picture { .. } | PaintIn::Forget(_) | PaintIn::Then(_) => {}
+                PaintIn::Canvas(_) | PaintIn::Picture { .. } | PaintIn::Own { .. } | PaintIn::Forget(_) | PaintIn::Then(_) => {}
             }
         }
         // The sheets to paint, by several threads: a page comes as fast as its slowest sheet.
@@ -351,7 +356,7 @@ fn run(rx: Receiver<PaintIn>, ready: impl Fn(Result<Sheet, String>)) {
             })
             .collect();
         // (A picture given in the same batch must be there first.)
-        let alone = work.len() < 2 || todo.iter().any(|p| matches!(p, PaintIn::Picture { .. } | PaintIn::Forget(_)));
+        let alone = work.len() < 2 || todo.iter().any(|p| matches!(p, PaintIn::Picture { .. } | PaintIn::Own { .. } | PaintIn::Forget(_)));
         let mut made: HashMap<usize, Option<sk::Pixmap>> = HashMap::new();
         if !alone {
             let next = AtomicUsize::new(0);
@@ -374,6 +379,7 @@ fn run(rx: Receiver<PaintIn>, ready: impl Fn(Result<Sheet, String>)) {
                     held.extend(got.map(|(kind, _)| (name, kind)));
                     taken(good);
                 }
+                PaintIn::Own { name, jpeg } => _ = held.insert(name, usvg::ImageKind::JPEG(Arc::new(jpeg))),
                 PaintIn::Forget(name) => _ = held.remove(&name),
                 PaintIn::Drop(id) if last[&id] == i => ready(Err(id)),
                 PaintIn::Sheet { place, scale, svg: text } if last[&place.id] == i => {
@@ -504,7 +510,7 @@ impl Canvases {
                 let place = Place { id: op[2].as_str().unwrap_or("").into(), z: num(&op[3]) as i32, rect: [r[0], r[1], r[2], r[3]], hit: false, opacity: num(&op[5]), cut: None };
                 ready(Ok(Sheet { place, w: map.width(), h: map.height(), px: map.data().to_vec() }));
             }
-            what => eprintln!("canvas: {what}?"),
+            what => crate::log::say(&format!("canvas: {what}?")),
         }
     }
 }
