@@ -232,7 +232,7 @@ fn done() -> impl FnOnce(Done) + Send + 'static {
 fn http(scope: &mut Scope, a: Args, _: Ret) {
     let id = a.get(0).number_value(scope).unwrap_or(0.0);
     let (method, url) = (s(scope, &a, 1), s(scope, &a, 2));
-    if !host(|h| h.cloud.as_ref().is_some_and(|c| url.starts_with(&format!("{}/api/", c.address)))) {
+    if !host(|h| h.cloud.as_ref().is_some_and(|c| cloud::allowed(&c.address, &c.writes, &method, &url))) {
         return throw(scope, "a request to another place than the service");
     }
     let mut parts = vec![];

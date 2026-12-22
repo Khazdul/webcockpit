@@ -14,7 +14,7 @@ skriv `#profile <namn>`.
 
 Säg vad som stör. Det som medvetet saknas står i `brainstorm.md`, punkt 4.
 
-## Kontot, bara läsning
+## Kontot
 
 Start: `native/app/target/release/mumecockpit --cloud https://mumecockpit.com`
 
@@ -24,4 +24,6 @@ Start: `native/app/target/release/mumecockpit --cloud https://mumecockpit.com`
 3. `#sync` visar läget. `#profile` listar profilerna.
 4. Starta med samma `--cloud` varje gång, annars hämtas inget nytt.
 
-Det du ändrar i appen stannar i appen.
+Profiler skrivs till kontot, inget annat. Före dagens första ändring sparas
+kontot i `~/.config/mumecockpit/backup/`. `--cloud-write none` stänger av
+skrivningen.

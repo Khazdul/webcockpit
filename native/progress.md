@@ -55,6 +55,9 @@ none to the client).
   copied to `backup/<date>-<name>/` (`core/backup.ts`): profiles as .tin, the
   rest in items.json. No copy, no write. Checked locally, the failure too.
   Copies are never deleted by the app.
-- Next: the owner's short session; writing to the owner's account, one kind
-  at a time, profiles first, on their word (`main.rs` still allows writing to
-  a local service only).
+- Writing profiles to the real service is on since 2026-12-22 (the owner's
+  word); nothing else is: `may_write` and `allowed` in `app/src/cloud.rs`.
+  `--cloud-write none` turns it off. A kind that may not be written waits
+  here and no longer stops the rest of the round.
+- Next: the owner sees an alias from the app on the web; then script data,
+  Comm and timers, runs, one at a time on their word; the short session.

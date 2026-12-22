@@ -943,10 +943,8 @@ fn main() {
     });
     let cloud = opt("--cloud").map(|a| {
         let address = a.trim_end_matches('/').to_string();
-        // Writing is for a service on this machine, until the reading has proved itself.
-        let here = ["http://127.0.0.1:", "http://localhost:"].iter().any(|p| address.starts_with(p));
-        let kinds = opt("--cloud-write").unwrap_or_default();
-        js_core::Cloud { address, writes: kinds.split(',').filter(|k| here && !k.is_empty()).map(String::from).collect() }
+        let writes = cloud::may_write(&address, opt("--cloud-write").as_deref());
+        js_core::Cloud { address, writes }
     });
     let play = opt("--play").map(|p| play::parse(&std::fs::read_to_string(p).expect("the --play file")));
     let raw = args.iter().any(|a| a == "--raw");

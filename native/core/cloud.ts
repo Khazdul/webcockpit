@@ -5,9 +5,8 @@
 //
 // - An account's things live in a database of their own, as on the web
 //   (src/core/space.ts); a change of space starts the app again.
-// - Writing: only the kinds `--cloud-write` names, and Rust takes that for
-//   a service on this machine alone. To any other the remote below has no
-//   way to write: `readOnly` never passes a put or a remove on.
+// - Writing: only the kinds Rust allows (`may_write` in app/src/cloud.rs,
+//   which stops any other at the door too); `writing` below keeps the rest.
 // - Settings are not synced: a browser would take the app's for its own.
 //   They are read once, at the first sync, from the web's desktop.
 
@@ -45,19 +44,16 @@ const TRIES = 'native.logins';
 const REFUSED_MOST = 2;
 const REFUSED_FOR = 15 * 60_000;
 
-/** The service without its writing half. */
-export const readOnly = (r: Remote): Remote => {
-  const no = async (): Promise<never> => {
-    throw new RemoteError('refused');
-  };
-  return { changes: (since, limit) => r.changes(since, limit), put: no, remove: no };
-};
-
-/** The service, where nothing is written before `ready` has gone through. */
-export const guarded = (r: Remote, ready: () => Promise<void>): Remote => ({
+/**
+ * The service, where only `kinds` are written, and nothing before `ready`
+ * has gone through. An item of another kind is answered as by an account
+ * with no room for it: the engine keeps it here, goes on with the rest
+ * and tries again later (a thrown refusal would end its whole round).
+ */
+export const writing = (r: Remote, kinds: ReadonlySet<string>, ready: () => Promise<void>): Remote => ({
   changes: (since, limit) => r.changes(since, limit),
-  put: async (...a) => (await ready(), r.put(...a)),
-  remove: async (...a) => (await ready(), r.remove(...a)),
+  put: async (kind, ...a) => (kinds.has(kind) ? (await ready(), r.put(kind, ...a)) : { status: 'full', error: 'storage_full' }),
+  remove: async (kind, ...a) => (kinds.has(kind) ? (await ready(), r.remove(kind, ...a)) : { status: 'full', error: 'storage_full' }),
 });
 
 const WHY: Partial<Record<FlowErrorCode, string>> = {
@@ -95,7 +91,7 @@ export class Cloud {
   private asking: string | null = null;
   private engine: SyncEngine | null = null;
   private codec: ItemCodec | null = null;
-  private readonly remote = this.writes.size ? guarded(fetchRemote(), () => this.backedUp()) : readOnly(fetchRemote());
+  private readonly remote = writing(fetchRemote(), this.writes, () => this.backedUp());
   private timer: ReturnType<typeof setTimeout> | undefined;
   private paused = false;
   private last = 'not synced yet';
@@ -134,11 +130,12 @@ export class Cloud {
       inUse: { keys: (kind) => this.inUse(kind) },
       events: {
         emit: (e) => {
+          if (e.type === 'full' && !this.writes.has(e.kind)) return; // `writing` above, not the account
           const text = eventWords(e);
           if (text) this.h.sys(text);
         },
       },
-      specs: SYNC_SPECS.filter((s) => KINDS.includes(s.kind) && (this.writes.size === 0 || this.writes.has(s.kind))),
+      specs: SYNC_SPECS.filter((s) => KINDS.includes(s.kind)),
     });
     onSyncControl({ stop: () => (this.paused = true), pause: () => (this.paused = true), resume: () => (this.paused = false) });
     onStored((kind) => (KINDS as readonly string[]).includes(kind) && (kind === 'profile' || kind === 'script' || !this.inGame) && this.soon());
@@ -186,12 +183,12 @@ export class Cloud {
       const r = await this.engine.sync();
       if (r.type === 'session_ended') return sessionLost(r.reason);
       const { waiting } = this.engine.status.get();
-      if (r.type === 'synced') this.last = `synced ${new Date().toTimeString().slice(0, 5)}`;
-      else if (r.type === 'refused' && this.writes.size === 0) {
-        const n = (await this.engine.unsynced()).length;
-        this.last = `read ${new Date().toTimeString().slice(0, 5)}; ${n} of this app's own changes stay here (it only reads)`;
+      if (r.type === 'synced') {
+        const n = (await this.engine.unsynced()).filter((u) => !this.writes.has(u.kind)).length;
+        const how = this.writes.size ? 'synced' : 'read';
+        this.last = `${how} ${new Date().toTimeString().slice(0, 5)}${n ? `; ${n} of this app's own changes stay here (it writes ${[...this.writes].join(', ') || 'nothing'})` : ''}`;
+        await this.seedSettings();
       } else this.last = `not synced (${r.type}); ${waiting} waiting`;
-      if (r.type === 'synced' || r.type === 'refused') await this.seedSettings();
     } catch (e) {
       this.last = `not synced: ${e instanceof Error ? e.message : String(e)}`;
     }

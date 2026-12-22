@@ -180,9 +180,43 @@ impl Keyring {
     }
 }
 
+/// The kinds this app may write to an account. The real service: profiles,
+/// the only kind the owner has allowed so far, unless `asked` leaves them
+/// out (`--cloud-write none`). A service on this machine: what is asked for.
+pub fn may_write(address: &str, asked: Option<&str>) -> Vec<String> {
+    let here = ["http://127.0.0.1:", "http://localhost:"].iter().any(|p| address.starts_with(p));
+    let real = address == "https://mumecockpit.com";
+    let kinds = asked.unwrap_or(if real { "profile" } else { "" });
+    kinds.split(',').filter(|k| !k.is_empty() && *k != "none" && (here || real && *k == "profile")).map(String::from).collect()
+}
+
+/// Whether a request may leave: inside the service's API, and an item only of a kind in `writes`.
+pub fn allowed(address: &str, writes: &[String], method: &str, url: &str) -> bool {
+    let Some(path) = url.strip_prefix(address).and_then(|p| p.strip_prefix("/api/")) else { return false };
+    if method == "GET" || !path.starts_with("u/sync/") {
+        return true;
+    }
+    path.strip_prefix("u/sync/items/").and_then(|p| p.split_once('/')).is_some_and(|(kind, _)| writes.iter().any(|w| w == kind))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_profiles_are_written_to_the_real_service() {
+        let real = "https://mumecockpit.com";
+        let w = may_write(real, None);
+        assert_eq!(w, ["profile"]);
+        assert_eq!(may_write(real, Some("comm,profile,timers")), ["profile"]);
+        assert!(may_write(real, Some("none")).is_empty());
+        assert!(may_write("https://mumecockpit.com.example", Some("profile")).is_empty());
+        assert!(may_write("http://127.0.0.1:1", None).is_empty());
+        let ok = |m, p: &str| allowed(real, &w, m, &format!("{real}{p}"));
+        assert!(ok("PUT", "/api/u/sync/items/profile/x") && ok("GET", "/api/u/sync/changes?since=0") && ok("POST", "/api/auth/login"));
+        assert!(!ok("PUT", "/api/u/sync/items/comm/x") && !ok("DELETE", "/api/u/sync/items/script/x") && !ok("POST", "/api/u/sync/other"));
+        assert!(!allowed(real, &w, "GET", "https://mumecockpit.com.example/api/config"));
+    }
 
     /// By hand, it needs the network: `cargo test --release -- --ignored`.
     #[test]
