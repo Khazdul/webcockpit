@@ -1,6 +1,7 @@
 #!/bin/bash
 # Runs the app against fake-mume.mjs on hidden workspace 8 and keeps its
 # picture and Wayland log: smoke.sh <out.png> [app arguments...]
+# SKIP=n leaves out the first n lines (the map loads then).
 # Without a --tcp argument the app gets the fake server's address.
 cd "$(dirname "$0")/.." || exit 1
 out=$(realpath -m "$1"); shift
@@ -13,7 +14,8 @@ kill $srv 2>/dev/null
 grep -vE '^\[' "$t/err.log" | head -20
 node -e '
 const fs = require("fs"), q = (a, p) => a.sort((x, y) => x - y)[Math.floor(a.length * p)]?.toFixed(2);
-const sent = fs.readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("sent")).map((l) => +l.slice(5));
+const skip = +(process.env.SKIP ?? 0);
+const sent = fs.readFileSync(process.argv[1], "utf8").split("\n").filter((l) => l.startsWith("sent")).map((l) => +l.slice(5)).slice(skip);
 const at = [...fs.readFileSync(process.argv[2], "latin1").matchAll(/^\[(\d+):(\d+):(\d+\.\d+)\].*-> wl_surface#\d+\.commit/gm)].map((m) => ((+m[1] * 60 + +m[2]) * 60 + +m[3]) * 1000);
 const d = sent.map((t) => at.find((c) => c > t) - t).filter((x) => x < 100);
 console.log(`unofficial, hidden window: server write -> commit, n ${d.length} median ${q(d, 0.5)} p90 ${q(d, 0.9)} ms`);' "$t/server.log" "$t/err.log"
