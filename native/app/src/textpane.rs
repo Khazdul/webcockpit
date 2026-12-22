@@ -36,6 +36,9 @@ pub struct TextPane {
     sel: Option<(At, At)>,
     /// The half a drag began in; it stays there.
     drag: Option<Half>,
+    /// What the press took, a word or a line of it: a drag goes on by such.
+    grain: u32,
+    first: (At, At),
     /// The mouse, over the game's text; the link it is on, and the one it pressed.
     mouse: Option<(f32, f32)>,
     pub hover: Option<Link>,
@@ -103,6 +106,8 @@ impl TextPane {
             move_on(a);
             move_on(b);
         }
+        move_on(&mut self.first.0);
+        move_on(&mut self.first.1);
     }
 
     /// Rows above the divider, and the live rows below it.
@@ -195,18 +200,25 @@ impl TextPane {
         self.pressed = self.link_at(x, y).filter(|_| clicks == 1);
         let Some((at, half)) = self.at(x, y, None) else { return };
         self.drag = Some(half);
-        let Some(line) = self.out.get(at.0) else { return };
-        self.sel = Some(match clicks {
+        self.grain = clicks;
+        self.first = self.taken(at, x);
+        self.sel = Some(self.first);
+    }
+
+    /// The character's place, or the word or the line it is in, as the press was.
+    fn taken(&self, at: At, x: f32) -> (At, At) {
+        let Some(line) = self.out.get(at.0) else { return (at, at) };
+        match self.grain {
             1 => (at, at),
             2 => {
-                let i = (((x - self.pad) / self.cell.0) as usize + at.1).saturating_sub(((x - self.pad) / self.cell.0).round() as usize);
+                let i = (((x - self.pad) / self.cell.0).max(0.0) as usize + at.1).saturating_sub(((x - self.pad) / self.cell.0).round().max(0.0) as usize);
                 let word = |c: &char| c.is_alphanumeric() || *c == '_' || *c == '\'';
                 let a = line.text[..i.min(line.text.len())].iter().rposition(|c| !word(c)).map_or(0, |p| p + 1);
                 let b = line.text[a.max(i).min(line.text.len())..].iter().position(|c| !word(c)).map_or(line.text.len(), |p| p + i);
                 ((at.0, a), (at.0, b.max(a)))
             }
             _ => ((at.0, 0), (at.0, line.text.len())),
-        });
+        }
     }
 
     pub fn dragging(&self) -> bool {
@@ -216,10 +228,16 @@ impl TextPane {
     /// True when something changed.
     pub fn drag(&mut self, x: f32, y: f32) -> bool {
         self.mouse = Some((x, y));
-        let (Some(half), Some((a, b))) = (self.drag, self.sel) else { return false };
+        let (Some(half), Some(was)) = (self.drag, self.sel) else { return false };
         let Some((to, _)) = self.at(x, y, Some(half)) else { return false };
-        self.sel = Some((a, to));
-        to != b
+        let sel = if self.grain == 1 {
+            (was.0, to)
+        } else {
+            let (a, b) = self.taken(to, x);
+            (self.first.0.min(a), self.first.1.max(b))
+        };
+        self.sel = Some(sel);
+        sel != was
     }
 
     /// The button came up: the selected text, if any.
@@ -475,9 +493,7 @@ mod tests {
         p.drawn = vec![(0.0, Row { line: 0, start: 0, end: 8 }, Half::Tail)];
         let mut click = |from: f32, to: f32, clicks| {
             p.press(from, 0.5, clicks);
-            if from != to {
-                p.drag(to, 0.5);
-            }
+            p.drag(to, 0.5);
             (p.release(), p.clicked(to, 0.5))
         };
         assert_eq!(click(5.2, 5.2, 1), (None, Some("https://mume.org".into())));
@@ -485,6 +501,11 @@ mod tests {
         assert_eq!(click(4.0, 8.0, 1), (Some("here".into()), None));
         assert_eq!(click(1.0, 5.0, 1).1, None);
         assert_eq!(click(5.2, 5.2, 2), (Some("here".into()), None));
+        // A word stays whole when the mouse moves before the button is up, and a drag goes on by words.
+        assert_eq!(click(5.2, 5.9, 2), (Some("here".into()), None));
+        assert_eq!(click(5.2, 1.0, 2), (Some("see here".into()), None));
+        assert_eq!(click(1.0, 6.0, 2), (Some("see here".into()), None));
+        assert_eq!(click(1.0, 6.0, 3), (Some("see here".into()), None));
         assert!(p.point(Some((5.0, 0.5))) && p.hover == Some((0, 0)));
         assert!(!p.point(Some((6.0, 0.5))));
         assert!(p.point(None) && p.hover.is_none());
