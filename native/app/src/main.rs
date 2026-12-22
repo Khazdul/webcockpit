@@ -295,7 +295,7 @@ impl App {
                     self.panes.focus = None;
                     // What a pane said of the place that was pressed goes.
                     if on {
-                        (self.to_core)(UiEvent::Mouse { win: String::new(), what: "leave", x: 0.0, y: 0.0 });
+                        (self.to_core)(UiEvent::Mouse { win: String::new(), what: "leave", x: 0.0, y: 0.0, shift: false });
                     }
                 }
                 CoreEvent::OwnModal(pane) => {

@@ -30,7 +30,8 @@ import { NativeSettings, nativeSettingsSpec } from './settings';
 import { backup } from './backup';
 import { type Runs, runUploads } from './runs';
 import * as keys from '../../src/cloud/crypto';
-import { enterAccount, leaveAccount, onSyncControl, sessionLost, sessionLostLater } from '../../src/cloud/space/flows';
+import { enterAccount, leaveAccount, lockedNotice, onSyncControl, removeLocked, sessionLost, sessionLostLater } from '../../src/cloud/space/flows';
+import type { LockedNotice } from '../../src/cloud/sync-view';
 import { idbLocalItems, idbSyncRecords, readMeta, writeMeta } from '../../src/cloud/space/local';
 import { applyWritten } from '../../src/cloud/space/notify';
 import { fetchRemote } from '../../src/cloud/space/remote';
@@ -155,6 +156,10 @@ export class Cloud {
   /** Syncs from now on, when this is an account's space. */
   async start(): Promise<void> {
     const nameKey = currentNameKey();
+    if (this.address && !nameKey) {
+      this.kept = await lockedNotice().catch(() => null);
+      this.watcher();
+    }
     if (!this.address || !nameKey) return;
     const me = await createAccountStore().read().catch(() => undefined);
     if (me === undefined) return this.h.sys('The keyring could not be read: no sync.');
@@ -350,6 +355,16 @@ export class Cloud {
   }
   get on(): boolean {
     return !!this.address;
+  }
+  private kept: LockedNotice | null = null;
+  /** A copy of an account that ended here with changes it did not get: kept until its login. */
+  get locked(): LockedNotice | null {
+    return this.name === null ? this.kept : null;
+  }
+  async removeLocked(): Promise<void> {
+    if (this.kept) await removeLocked(this.kept.nameKey);
+    this.kept = await lockedNotice().catch(() => null);
+    this.watcher();
   }
   /** What the sync did last, in words, and its state for the start page's row. */
   get words(): string {

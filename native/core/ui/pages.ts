@@ -47,16 +47,28 @@ const para = (s: Svg, at: Rect, y: number, text: string, color: string, size = 1
 
 // ----------------------------------------------------------------- log in
 
+/** An account's copy that waits for its login (src/cloud/space/flows.ts). */
+export interface LockedCopy {
+  name: string;
+  text: string;
+  /** What it has, and each thing of it. */
+  what: string;
+  lost: readonly string[];
+  remove(): Promise<void>;
+}
+
 export class LoginPage extends BoxPage {
   protected readonly title = 'Log in';
   private readonly name = new Field('name', false, 40);
   private readonly password = new Field('password', true);
-  private focus: 'name' | 'password' = 'name';
+  private focus: 'name' | 'password' | 'remove' = 'name';
+  /** Removing the locked copy is asked about first. */
+  private asking = false;
   private busy = false;
   private error: string | null = null;
 
   /** `submit`: null when it went through (the app starts again), else why not. */
-  constructor(ui: Ui, scenery: Scenery, name: string, private readonly submit: (name: string, password: string) => Promise<string | null>) {
+  constructor(ui: Ui, scenery: Scenery, name: string, private readonly submit: (name: string, password: string) => Promise<string | null>, private readonly copy: LockedCopy | null = null) {
     super(ui, scenery);
     this.name.set(name);
     if (name) this.focus = 'password';
@@ -86,14 +98,38 @@ export class LoginPage extends BoxPage {
       });
   }
 
+  private readonly ask = (on: boolean): void => {
+    this.asking = on;
+    this.ui.changed();
+  };
+  private remove(): void {
+    if (this.busy) return;
+    this.busy = true;
+    this.ui.changed();
+    void this.copy!.remove().catch(() => {}).then(() => {
+      this.busy = false;
+      this.back();
+    });
+  }
+
   override key(name: string, text: string): void {
+    if (this.asking) {
+      const l = text.toLowerCase();
+      if (name === 'Escape' || name === 'Enter' || l === 'k') return this.busy ? undefined : this.ask(false);
+      if (l === 'r') this.remove();
+      return;
+    }
     if (name === 'Escape') return this.back();
     if (this.busy) return;
+    if (this.focus === 'remove' && ['Enter', 'NumpadEnter', 'Space'].includes(name)) return this.ask(true);
     if (name === 'Enter' || name === 'NumpadEnter') {
       if (this.focus === 'name' && !this.password.text) this.focus = 'password';
       else this.go();
-    } else if (['Tab', 'Shift+Tab', 'ArrowDown', 'ArrowUp'].includes(name)) this.focus = this.focus === 'name' ? 'password' : 'name';
-    else (this.focus === 'name' ? this.name : this.password).key(name, text);
+    } else if (['Tab', 'Shift+Tab', 'ArrowDown', 'ArrowUp'].includes(name)) {
+      const ring = ['name', 'password', ...(this.copy ? ['remove'] : [])] as (typeof this.focus)[];
+      const by = name === 'Tab' || name === 'ArrowDown' ? 1 : ring.length - 1;
+      this.focus = ring[(ring.indexOf(this.focus) + by) % ring.length]!;
+    } else if (this.focus !== 'remove') (this.focus === 'name' ? this.name : this.password).key(name, text);
     this.ui.changed();
   }
   protected override back(): void {
@@ -102,6 +138,22 @@ export class LoginPage extends BoxPage {
 
   protected content(s: Svg, hots: Hot[], at: Rect): number {
     let y = at.y;
+    const { copy } = this;
+    if (copy && this.asking) {
+      const f = display(18, 0.06);
+      s.text(at.x + at.w / 2, baseline(f, y, 24), fit(f, `Remove ${copy.name}’s copy?`, at.w), f, { color: LK.on, anchor: 'middle' });
+      const one = /^1 /.test(copy.what) && !copy.what.includes(' and ');
+      y = para(s, at, y + 34, `${copy.what} that ${one ? 'is' : 'are'} not in the account will be lost${copy.lost.length ? ':' : '.'}`, LK.danger, 16.5, false) + 4;
+      const show = copy.lost.length > 9 ? 8 : copy.lost.length;
+      for (const l of [...copy.lost.slice(0, show), ...(copy.lost.length > show ? [`and ${copy.lost.length - show} more`] : [])]) y = para(s, { ...at, x: at.x + 14, w: at.w - 14 }, y, `· ${l}`, LK.text, 15.5, false);
+      y = para(s, at, y + 8, `To keep them, log in to ${copy.name} instead.`, LK.dim, 15.5) + 14;
+      buttonRow(s, hots, at.x + at.w / 2, y, [
+        { id: 'keep', label: 'Keep', letter: 'k', primary: true, disabled: this.busy, press: () => this.ask(false) },
+        { id: 'remove', label: 'Remove', letter: 'r', danger: true, disabled: this.busy, press: () => this.remove() },
+      ], this.ui.hot);
+      return y + 34 - at.y;
+    }
+    if (copy) y = para(s, at, y, copy.text, LK.text, 16) + 14;
     for (const [what, label, f] of [['name', 'USER NAME', this.name], ['password', 'PASSWORD', this.password]] as const) {
       s.text(at.x, baseline(LABEL, y, 10), label, LABEL, { color: LK.dim });
       f.draw(s, hots, { x: at.x, y: y + 17, w: at.w, h: 36 }, this.focus === what && !this.busy, () => {
@@ -114,6 +166,10 @@ export class LoginPage extends BoxPage {
     y += 4;
     buttonRow(s, hots, at.x + at.w / 2, y, [{ id: 'go', label: this.busy ? 'Logging in' : 'Log in', primary: true, min: 150, disabled: !this.ready, press: () => this.go() }], this.ui.hot);
     y += 34 + 18;
+    if (copy) {
+      buttonRow(s, hots, at.x + at.w / 2, y - 6, [{ id: 'forget', label: 'Remove the copy', danger: true, disabled: this.busy, press: () => this.ask(true) }], this.focus === 'remove' ? 'forget' : this.ui.hot);
+      y += 34 + 8;
+    }
     rule(s, at.x, y, at.w);
     return para(s, at, y + 13, 'Accounts are made, and passwords recovered, on the web site.', LK.dim, 15, true, true) - at.y;
   }

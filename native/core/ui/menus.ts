@@ -1,5 +1,6 @@
 // The app's menus put together: the start page and its pages (and the bar).
 
+import { lockedText } from '../../../src/cloud/space/flows';
 import { ownerRow } from '../../../src/chrome/frames/start-menu-model';
 import { CLIENT_COMMIT, CLIENT_VERSION } from '../../../src/core/build-info';
 import type { ScriptLibrary } from '../../../src/scripts/library';
@@ -99,6 +100,7 @@ export class Menus {
       scenery: this.scenery,
       owner: () => this.owner(),
       profile: () => h.profile(),
+      notice: () => h.cloud.locked && lockedText(h.cloud.locked),
       characters: () => (h.cloud.name === null ? null : (this.characters.items?.length ?? 0)),
       open: (what) => void this.open(what),
     }, this.ui);
@@ -321,7 +323,7 @@ export class Menus {
 
   private owner(): ReturnType<typeof ownerRow> | null {
     const { cloud } = this.h;
-    return cloud.on ? ownerRow({ name: cloud.name, sync: cloud.name ? cloud.state : null }) : null;
+    return cloud.on ? ownerRow({ name: cloud.name, sync: cloud.name ? cloud.state : null, locked: cloud.locked?.name ?? null }) : null;
   }
 
   private async open(what: string): Promise<void> {
@@ -350,7 +352,11 @@ export class Menus {
     if (what === 'characters') return ui.push(new CharactersPage(ui, this.characters));
     if (what === 'scripts') return ui.push(new ScriptsPage(ui, scenery, () => h.library.list(), (n, on) => h.library.setEnabled(n, on)));
     if (what === 'owner') {
-      if (h.cloud.name === null) return ui.push(new LoginPage(ui, scenery, '', (n, p) => h.cloud.signIn(n, p)));
+      if (h.cloud.name === null) {
+        const { locked } = h.cloud;
+        const copy = locked && { ...locked, text: lockedText(locked), remove: () => h.cloud.removeLocked().then(() => this.start.flash(`The copy of ${locked.name} is removed from this device.`)) };
+        return ui.push(new LoginPage(ui, scenery, locked?.name ?? '', (n, p) => h.cloud.signIn(n, p), copy));
+      }
       const mark = { synced: LK.ok, syncing: LK.gold, offline: LK.dim, full: LK.soon, update: LK.soon };
       ui.push(new AccountPage(ui, scenery, {
         name: () => h.cloud.name ?? '',
