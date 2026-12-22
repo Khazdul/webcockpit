@@ -70,7 +70,8 @@ export class Runs {
     if (!s) return sys('There is no such run.');
     if (what === 'save') {
       await lib.save(s, stars === undefined ? undefined : Number(stars));
-      sys(`Saved: ${line(s)}.`);
+      const now = s.runs.some((r) => r.runId === this.recorder.runId);
+      sys(`Saved: ${line(s)}${now ? ' so far; the rest comes with it' : ''}.`);
     } else {
       // Not one that others have: that is for the web client, which asks first.
       if (s.saved) return sys('That one is saved: remove it in the web client.');
@@ -82,11 +83,16 @@ export class Runs {
   }
 
   private async list(lib: RunLibrary): Promise<void> {
-    const all = await lib.listSessions(nowUs(), { remote: true });
+    const id = this.recorder.runId;
+    await this.recorder.flush();
+    const live = id ? await lib.chainOf(id, nowUs()) : null;
+    // The one being played first, with what it continues.
+    const all = (await lib.listSessions(nowUs(), { remote: true })).filter((s) => !live || !s.runs.some((r) => live.runs.some((l) => l.runId === r.runId)));
+    if (live) all.unshift(live);
     const rows = await lib.cloudRows();
     this.listed = all.slice(0, SHOWN);
     if (all.length === 0) return this.sys('No recorded runs yet.');
-    this.listed.forEach((s, i) => this.sys(`${`${i + 1}`.padStart(2)}  ${line(s)}, ${where(s, rows)}`));
+    this.listed.forEach((s, i) => this.sys(`${`${i + 1}`.padStart(2)}  ${line(s)}, ${s === live ? `being played now${s.saved ? ', saved when it ends' : ', not saved'}` : where(s, rows)}`));
     if (all.length > SHOWN) this.sys(`... and ${all.length - SHOWN} older.`);
   }
 

@@ -15,7 +15,7 @@ net.createServer((s) => {
   const gmcp = (pkg, data) => s.write(Buffer.concat([Buffer.from([255, 250, 201]), Buffer.from(`${pkg} ${JSON.stringify(data)}`), Buffer.from([255, 240])]));
   // A character in a fight, a group and some talk.
   const world = () => {
-    gmcp('Char.Name', { name: 'Gittan', fullname: 'Gittan the Mock' });
+    gmcp('Char.Name', { name: process.env.WHO ?? 'Gittan', fullname: 'A Mock' });
     gmcp('Char.StatusVars', { level: 27, race: 'Dwarf' });
     gmcp('Char.Vitals', { hp: 87, maxhp: 270, mana: 64, maxmana: 90, mp: 101, maxmp: 130, xp: 9500000, tp: 40000, mood: 'normal', alertness: 'careful', position: 'standing', 'spell-effort': 'quick', carrying: 'heavy', wimpy: 60, ride: 'a pony', sneak: 's', climb: null, swim: false });
     gmcp('Group.Set', [
