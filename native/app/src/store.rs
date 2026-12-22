@@ -29,7 +29,11 @@ pub struct Store(Sender<Ask>);
 
 fn open(path: &PathBuf) -> rusqlite::Result<Connection> {
     if let Some(d) = path.parent() {
-        let _ = std::fs::create_dir_all(d);
+        let _ = crate::folder::make(d);
+    }
+    // (Its helpers get the rights of the file itself.)
+    if !path.exists() {
+        let _ = crate::folder::private_file(path);
     }
     let c = Connection::open(path)?;
     c.execute_batch(

@@ -1,5 +1,6 @@
 mod cloud;
 mod editor;
+mod folder;
 mod gfx;
 mod input;
 mod js;
@@ -82,6 +83,9 @@ impl Win {
     fn show(&mut self) {
         let s = self.window.inner_size();
         self.gfx.flush(s.width, s.height, rgb(look::BG, 0));
+    }
+    fn swap(&self) {
+        self.surface.swap_buffers(&self.ctx).expect("swap");
     }
 }
 
@@ -367,7 +371,7 @@ impl App {
         self.panes.draw(g, "", grid);
         scene::draw_menus(g, grid.w, grid.h);
         if self.asking {
-            ask(g, grid.w, grid.h);
+            notice(g, grid.w, grid.h, &["Your character is still in the game.", "", "Enter   close anyway", "Esc     stay"]);
         }
         win.show();
         let shot = self.shot.take_if(|(_, at)| at.elapsed() > self.shot_after).map(|s| s.0);
@@ -1115,11 +1119,11 @@ fn edit(input: &mut Input, mods: ModifiersState, key: &Key, text: Option<&str>, 
     true
 }
 
-/// The question before the window closes on a character in the game.
-fn ask(g: &mut Gfx, w: f32, h: f32) {
-    let rows = ["Your character is still in the game.", "", "Enter   close anyway", "Esc     stay"];
+/// A few words in the middle of a window, the first row bold.
+fn notice(g: &mut Gfx, w: f32, h: f32, rows: &[&str]) {
     let Cell { w: cw, h: ch, .. } = g.cell;
-    let (bw, bh) = (cw * 40.0, ch * 6.0);
+    let widest = rows.iter().map(|r| r.chars().count()).max().unwrap_or(0);
+    let (bw, bh) = (cw * (widest as f32 + 4.0), ch * (rows.len() as f32 + 2.0));
     let (x, y) = (((w - bw) / 2.0).round(), ((h - bh) / 2.0).round());
     g.rect(x - 2.0, y - 2.0, bw + 4.0, bh + 4.0, rgb(TRUECOLOR | 0xd4a04e, 0));
     g.rect(x, y, bw, bh, rgb(TRUECOLOR | 0x1c1814, 0));
@@ -1128,6 +1132,15 @@ fn ask(g: &mut Gfx, w: f32, h: f32) {
             g.char(x + (n + 2) as f32 * cw, y + (i + 1) as f32 * ch, c, u8::from(i == 0), rgb(TRUECOLOR | 0xe6d9c4, 0));
         }
     }
+}
+
+/// The first window of an event loop, and how the others are to be made.
+fn first_window(el: &ActiveEventLoop, attrs: winit::window::WindowAttributes, name: &str) -> (Win, Config) {
+    let (window, config) = DisplayBuilder::new()
+        .with_window_attributes(Some(attrs.with_name("mumecockpit", name)))
+        .build(el, ConfigTemplateBuilder::new(), |c| c.min_by_key(|c| (c.num_samples(), c.alpha_size())).expect("a GL config"))
+        .expect("a window with OpenGL");
+    (open(window.expect("a window"), &config, None), config)
 }
 
 /// A context that shares its textures with the window's, for the map's
@@ -1163,12 +1176,7 @@ impl ApplicationHandler<AppEvent> for App {
         if self.win.is_some() {
             return;
         }
-        let attrs = Window::default_attributes().with_title("MUME Cockpit").with_name("mumecockpit", "main");
-        let (window, config) = DisplayBuilder::new()
-            .with_window_attributes(Some(attrs))
-            .build(el, ConfigTemplateBuilder::new(), |c| c.min_by_key(|c| (c.num_samples(), c.alpha_size())).expect("a GL config"))
-            .expect("a window with OpenGL");
-        let win = open(window.expect("a window"), &config, None);
+        let (win, config) = first_window(el, Window::default_attributes().with_title("MUME Cockpit"), "main");
         self.map_thread = self.map_start.take().map(|f| f(&config, &win));
         let window = &win.window;
         if let RawDisplayHandle::Wayland(d) = window.display_handle().expect("display handle").as_raw() {
@@ -1347,6 +1355,28 @@ fn main() {
     let play = opt("--play").map(|p| play::parse(&std::fs::read_to_string(p).expect("the --play file")));
     let raw = args.iter().any(|a| a == "--raw");
     let el = EventLoop::<AppEvent>::with_user_event().build().expect("event loop");
+    // Before anything of the folder is read: one start at a time has it.
+    let mut _lock = None;
+    if !raw {
+        match folder::lock(&dir) {
+            Ok(Some(f)) => _lock = Some(f),
+            Ok(None) if play.is_some() => {
+                eprintln!("{} is in use by another start of the app", dir.display());
+                std::process::exit(1);
+            }
+            Ok(None) => return if folder::wait(el, &dir, opt("--shot")) { start_again() },
+            // (A folder that takes no locks: better to play than not.)
+            Err(e) => eprintln!("no lock on {}: {e}", dir.display()),
+        }
+        let copies = dir.join("backup");
+        std::thread::spawn(move || {
+            if copies.is_dir()
+                && let Err(e) = folder::close_to_others(&copies)
+            {
+                eprintln!("backup: {e}");
+            }
+        });
+    }
     let proxy = el.create_proxy();
     let playing = play.is_some();
     let font_proxy = proxy.clone();
@@ -1450,10 +1480,15 @@ fn main() {
     }
     // (A check stays where it was put: it is started again by hand.)
     if app.restart && !app.playing {
-        use std::os::unix::process::CommandExt;
-        let e = std::process::Command::new(std::env::current_exe().expect("this program")).args(std::env::args_os().skip(1)).exec();
-        eprintln!("could not start again: {e}");
+        start_again();
     }
+}
+
+/// The same program in this one's place; the folder's lock is let go in the same moment.
+fn start_again() {
+    use std::os::unix::process::CommandExt;
+    let e = std::process::Command::new(std::env::current_exe().expect("this program")).args(std::env::args_os().skip(1)).exec();
+    eprintln!("could not start again: {e}");
 }
 
 #[cfg(test)]

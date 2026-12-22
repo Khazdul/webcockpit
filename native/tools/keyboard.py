@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""A keyboard with a real layout, for checks: keyboard.py <layout> <key>...
+"""A keyboard with a real layout and a mouse, for checks: keyboard.py <layout> <key>...
 Keys by their place on a US keyboard with what is held before them (AltGr+2,
 Shift+a, F1, Enter), in the compositor of $WAYLAND_DISPLAY. wtype makes a
-layout of its own instead, where no key has the place it has at the player's."""
+layout of its own instead, where no key has the place it has at the player's.
+Among the keys: at:0.5,0.2 (shares of the screen), down, up, click, middle, wait:0.5."""
 import os, socket, struct, subprocess, sys, time
 
 NAMES = ('Esc 1 2 3 4 5 6 7 8 9 0 - = Backspace Tab q w e r t y u i o p [ ] Enter Ctrl a s d f g h j k l ; \' ` Shift \\ '
@@ -54,12 +55,38 @@ fd = os.memfd_create('keymap')
 os.write(fd, keymap)
 say(6, 0, struct.pack('=II', 1, len(keymap)), [fd])
 sync(7)
+if 'zwlr_virtual_pointer_manager_v1' in has:
+    bind('zwlr_virtual_pointer_manager_v1', 8)
+    say(8, 0, struct.pack('=II', 4, 9))
+now = lambda: int(time.monotonic() * 1000) & 0xffffffff
+
+def mouse(what, *v):
+    say(9, what, struct.pack(f'={len(v) + 1}I', now(), *v))
+    say(9, 4)
+    time.sleep(0.05)
+
+def button(n, down):
+    mouse(2, n, down)
 
 def press(code, down):
-    say(6, 1, struct.pack('=III', int(time.monotonic() * 1000) & 0xffffffff, code, down))
+    say(6, 1, struct.pack('=III', now(), code, down))
     time.sleep(0.02)
 
 for i, key in enumerate(sys.argv[2:]):
+    if key.startswith('at:'):
+        x, y = (int(float(v) * 10000) for v in key[3:].split(','))
+        mouse(1, x, y, 10000, 10000)
+        continue
+    if key.startswith('wait:'):
+        time.sleep(float(key[5:]))
+        continue
+    if key in ('down', 'up', 'click', 'middle'):
+        n = 0x112 if key == 'middle' else 0x110
+        if key != 'up':
+            button(n, 1)
+        if key != 'down':
+            button(n, 0)
+        continue
     *held, k = key.split('+') if len(key) > 1 else [key]
     mask = 0
     for h in held:
@@ -73,5 +100,5 @@ for i, key in enumerate(sys.argv[2:]):
         mask &= ~MASK[h]
         say(6, 2, struct.pack('=IIII', mask, 0, 0, 0))
     time.sleep(0.05)
-sync(8)
+sync(10 if 'zwlr_virtual_pointer_manager_v1' in has else 8)
 time.sleep(0.2)

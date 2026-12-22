@@ -2,6 +2,7 @@
 //! sleeps until the socket, the window or a JavaScript timer wakes it.
 
 use crate::cloud::{self, Done, Keyring};
+use crate::folder;
 use crate::js::*;
 use crate::map::MapIn;
 use crate::model::*;
@@ -163,19 +164,9 @@ fn read(scope: &mut Scope, a: Args, mut r: Ret) {
         None => throw(scope, "a path outside the app's folder"),
     }
 }
-/// Beside the file first, then moved over it: a crash never leaves half.
-fn replace(path: &Path, text: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    std::fs::create_dir_all(path.parent().expect("a folder"))?;
-    let tmp = path.with_extension("new~");
-    let mut f = std::fs::File::create(&tmp)?;
-    f.write_all(text.as_bytes())?;
-    f.sync_all()?;
-    std::fs::rename(tmp, path)
-}
 fn write(scope: &mut Scope, a: Args, _: Ret) {
     let (p, t) = (s(scope, &a, 0), s(scope, &a, 1));
-    match host(|h| inside(&h.dir, &p)).map(|p| replace(&p, &t)) {
+    match host(|h| inside(&h.dir, &p)).map(|p| folder::replace(&p, &t, true)) {
         Some(Ok(())) => {}
         Some(Err(e)) => throw(scope, &format!("{p}: {e}")),
         None => throw(scope, "a path outside the app's folder"),
@@ -224,7 +215,7 @@ fn user_read(scope: &mut Scope, a: Args, mut r: Ret) {
 }
 fn user_write(scope: &mut Scope, a: Args, _: Ret) {
     let (p, t) = (s(scope, &a, 0), s(scope, &a, 1));
-    if let Err(e) = replace(&user_path(&p), &t) {
+    if let Err(e) = folder::replace(&user_path(&p), &t, false) {
         throw(scope, &format!("{p}: {e}"));
     }
 }
