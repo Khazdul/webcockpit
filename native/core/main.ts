@@ -51,6 +51,7 @@ import { Menus } from './ui/menus';
 import type { ToolWire } from './ui/tools';
 import type { UiWire } from './ui/ui';
 import { Applier, lint } from './apply';
+import { Gate } from './gate';
 
 // ------------------------------------------------------------ to the window
 
@@ -237,13 +238,16 @@ let cols = 80;
 
 // ---------------------------------------------------------------- the panes
 
+/** Holds back what nobody typed while MUME asks for a password. */
+const gate = new Gate({ hidden: () => session.passwordMode, playing: () => session.state === 'playing', say: (text) => sys(text) });
 const cockpit = new Cockpit(store, settings.windows, saveSettings, out, () => out(['focus', '', 0, false]), (at) => menus.dockLook(at));
 const wakes = new Map<string, ReturnType<typeof setTimeout>>();
 const paneEnv: PaneEnv = {
   game,
   settings: store,
-  send: (command) => session.sendCommand(command),
+  send: (command) => void (gate.open() && session.sendCommand(command)),
   playing: () => session.state === 'playing',
+  canCommand: () => session.state === 'playing' && !poll.readsInput(),
   changed: (p) => cockpit.changed(p.id),
   wake: (p, at) => {
     clearTimeout(wakes.get(p.id));
@@ -305,7 +309,7 @@ const isConnected = (): boolean => session.state === 'connecting' || session.sta
 let userAction = false;
 
 function sendFromScript(text: string): void {
-  if (isConnected()) session.sendCommand(text);
+  if (isConnected()) void (gate.open() && session.sendCommand(text));
   else if (userAction) {
     userAction = false;
     session.connect();
@@ -597,7 +601,7 @@ const user = (fn: () => void): void => {
   userAction = true;
   poll.activity();
   try {
-    fn();
+    gate.as('hand', fn);
   } finally {
     userAction = false;
   }
@@ -633,7 +637,7 @@ Object.assign(globalThis, {
       });
   },
   coreNet(what: 'open' | 'data' | 'close', v: Uint8Array | string): void {
-    if (what === 'data') sock?.onData?.(v as Uint8Array);
+    if (what === 'data') gate.as('text', () => sock?.onData?.(v as Uint8Array));
     else if (what === 'open') sock?.onOpen?.();
     else sock?.onClose?.(v as string);
   },
@@ -645,7 +649,8 @@ Object.assign(globalThis, {
     if (mine) return void runs.command(mine[1]!).catch((e: unknown) => sys(`#runs: ${e instanceof Error ? e.message : String(e)}`));
     user(() => script.input(text));
   },
-  coreKey: (name: string): void => user(() => void script.runMacro(name)),
+  /** (The window holds a macro back under a mask; the mask may be on its way there.) */
+  coreKey: (name: string): void => user(() => void (gate.open() && script.runMacro(name))),
   /** The window in cells, the input line's row among them. */
   coreSize(c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number, full: boolean): void {
     menus.bar.full = full;
@@ -665,11 +670,11 @@ Object.assign(globalThis, {
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
   coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number): void => {
     if (what === 'down') poll.activity();
-    cockpit.mouse(win, what, x, y);
+    gate.as('hand', () => cockpit.mouse(win, what, x, y));
   },
-  coreWheel: (win: string, x: number, y: number, dx: number, dy: number): void => cockpit.wheel(win, x, y, dx, dy),
+  coreWheel: (win: string, x: number, y: number, dx: number, dy: number): void => gate.as('hand', () => cockpit.wheel(win, x, y, dx, dy)),
   coreField: (pane: string, id: number, type: FieldEvent['type'], text: string, seq: number): void =>
-    cockpit.field(pane, id, (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent, seq),
+    gate.as('hand', () => cockpit.field(pane, id, (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent, seq)),
   /** A pane's own window: its size, or that it was closed. */
   coreOwn(pane: string, c: number, r: number, w: number, h: number, dpr: number): void {
     if (!cockpit.has(pane)) return;
