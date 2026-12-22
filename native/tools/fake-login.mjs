@@ -50,6 +50,13 @@ net.createServer((s) => {
       s.write('You feel aware of this place.\r\n\r\no HP:Fine>');
       s.write(GA);
       setTimeout(() => s.write('[home] A troll arrives from the north.\r\n'), 200);
+    } else if (/'scry/.test(l)) {
+      s.write("You let your inner eye find the area... and you see:\r\nMouth of the Valley\r\nThe valley opens here.\r\nExits: south, east, west.\r\n\r\no HP:Fine>");
+      s.write(GA);
+    } else if (l === 'fight') {
+      gmcp('Char.Vitals', { opponent: 'a cave troll', 'opponent-hits': 'wounded', buffer: 'Borin', 'buffer-hits': 'hurt', position: 'fighting' });
+      s.write('You feel protected.\r\nA blue transparent wall slowly appears around you.\r\nYou start glowing.\r\n\r\no HP:Fine>');
+      s.write(GA);
     } else if (l === 'note') {
       gmcp('MUME.Client.Edit', { id: 7, title: 'A letter to Borin', text: 'Dear Borin,\n\nthe pony is well, and eats more than the two of us put together when nobody looks after the oats.\n', 'max-size': 400 });
     } else if (l === 'e') {
