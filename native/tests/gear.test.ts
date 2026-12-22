@@ -35,8 +35,8 @@ const setup = () => {
   const files = new MapFiles(() => Promise.reject(new Error('none')), () => {}, () => asked.push('file'));
   const bar = new Bar({ store, shown: () => false, clock: () => null, profile: () => '', capture: () => '', place: () => null, keep: () => {}, open: () => null, press: () => {}, reconnect: () => {} }, ui);
   ui.resize(1700, 1044, 2);
-  const open = (pane: PaneId, shared = false): GearPopup => {
-    const p = new GearPopup(ui, bar, pane, { store, cockpit, files, shared });
+  const open = (pane: PaneId, look: { name: string | null; told: boolean } = { name: null, told: false }): GearPopup => {
+    const p = new GearPopup(ui, bar, pane, { store, cockpit, files, look: { ...look, open: (name) => asked.push(`look ${name}`) } });
     ui.clear();
     ui.push(p);
     ui.flush();
@@ -91,12 +91,16 @@ it('changes what it says, by the keys', () => {
   expect(t.store.get().group.away).toBe('dim');
 });
 
-it('offers the others’ looks only where there is a service to ask', () => {
+it('opens the look picker for the played character, and says when nothing is told', () => {
   const text = (): string => sheets.get('popup')!.svg;
   t.open('character');
-  expect(text()).not.toContain('looks');
-  t.open('character', true);
-  expect(text()).toContain('looks');
+  expect(text()).toContain('Once you are in');
+  expect(text()).toContain('sends nothing');
+  t.open('character', { name: 'Gittan', told: true });
+  expect(text()).toContain('Race, sex and the look');
+  t.go('look');
+  t.key('Enter');
+  expect(t.asked).toEqual(['look Gittan']);
 });
 
 it('gives a bar a colour: a swatch, one of your own, and Auto again', () => {
@@ -232,7 +236,7 @@ it('stands under its button in a window of the pane\'s own', () => {
   const at = cockpit.ownGear('group')!;
   const ui = new Ui(() => {}, '', 'own/group/');
   ui.view = cockpit.ownView('group')!;
-  const p = new GearPopup(ui, null, 'group', { store, cockpit, files, shared: false });
+  const p = new GearPopup(ui, null, 'group', { store, cockpit, files, look: { name: null, told: false, open: () => {} } });
   ui.push(p);
   ui.flush();
   const s = sheets.get('own/group/popup')!;

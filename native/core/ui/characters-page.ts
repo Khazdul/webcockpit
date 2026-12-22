@@ -528,7 +528,7 @@ export class CharacterPage extends LargePage {
     if (a === 'portrait') return this.c.h.look!(it);
     if (a === 'runs') return this.c.h.history!.open(it.name);
     const box = new Dialog(this.ui, {
-      title: 'Remove', question: removeWords(it.name), wide: 520,
+      title: 'Remove', question: this.c.h.history ? removeWords(it.name) : removeWords(it.name).replace(' Your runs stay in History.', ''), wide: 520,
       buttons: [{ id: 'remove', label: 'Remove', letter: 'r', danger: true, press: () => void go() }, { id: 'cancel', label: 'Cancel', letter: 'c', enter: true, press: () => box.done() }],
       cancel: () => box.done(),
     });

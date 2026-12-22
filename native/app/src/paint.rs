@@ -137,6 +137,8 @@ pub enum PaintIn {
     /// A picture that is no file of public/: sheets name it `held:<name>`.
     /// Whether it can be drawn is told; one that cannot is not kept.
     Picture { name: String, file: Vec<u8>, taken: Box<dyn FnOnce(bool) + Send> },
+    /// The same with a file this app made (app/src/image.rs), which may be bigger.
+    Own { name: String, jpeg: Vec<u8> },
     Forget(String),
     /// Called when all before it is painted.
     Then(Box<dyn FnOnce() + Send>),
@@ -308,7 +310,7 @@ fn run(rx: Receiver<PaintIn>, ready: impl Fn(Result<Sheet, String>)) {
             }
             match p {
                 PaintIn::Sheet { place: Place { id, .. }, .. } | PaintIn::Drop(id) => _ = last.insert(id.clone(), i),
-                PaintIn::Canvas(_) | PaintIn::Picture { .. } | PaintIn::Forget(_) | PaintIn::Then(_) => {}
+                PaintIn::Canvas(_) | PaintIn::Picture { .. } | PaintIn::Own { .. } | PaintIn::Forget(_) | PaintIn::Then(_) => {}
             }
         }
         // The sheets to paint, by several threads: a page comes as fast as its slowest sheet.
@@ -325,7 +327,7 @@ fn run(rx: Receiver<PaintIn>, ready: impl Fn(Result<Sheet, String>)) {
             })
             .collect();
         // (A picture given in the same batch must be there first.)
-        let alone = work.len() < 2 || todo.iter().any(|p| matches!(p, PaintIn::Picture { .. } | PaintIn::Forget(_)));
+        let alone = work.len() < 2 || todo.iter().any(|p| matches!(p, PaintIn::Picture { .. } | PaintIn::Own { .. } | PaintIn::Forget(_)));
         let mut made: HashMap<usize, Option<sk::Pixmap>> = HashMap::new();
         if !alone {
             let next = AtomicUsize::new(0);
@@ -348,6 +350,7 @@ fn run(rx: Receiver<PaintIn>, ready: impl Fn(Result<Sheet, String>)) {
                     held.extend(got.map(|(kind, _)| (name, kind)));
                     taken(good);
                 }
+                PaintIn::Own { name, jpeg } => _ = held.insert(name, usvg::ImageKind::JPEG(Arc::new(jpeg))),
                 PaintIn::Forget(name) => _ = held.remove(&name),
                 PaintIn::Drop(id) if last[&id] == i => ready(Err(id)),
                 PaintIn::Sheet { place, scale, svg: text } if last[&place.id] == i => {

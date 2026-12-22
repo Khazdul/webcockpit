@@ -277,7 +277,7 @@ const looks = new Looks(game, store, openDb);
 looks.subscribe(() => {
   for (const id of ['character', 'group'] as const) cockpit.changed(id);
 });
-const character = new CharacterView(paneEnv, looks);
+const character = new CharacterView(paneEnv, looks, (who) => menus.openLook(who));
 const comm = new CommView({ ...paneEnv, tip: (text) => cockpit.say('comm', text), copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), focus: (field) => cockpit.focusField('comm', field, false) }, looks, bus, openDb);
 const marks = new MapMarkHub();
 const notes = new RoomNotes({ enabled: () => store.get().mapper.notes });
@@ -288,7 +288,7 @@ const padding = (): number => Math.round(store.get().appearance.padding * cell.d
 let mapCell: typeof cell | null = null;
 const files = new MapFiles(lazyDb(undefined, { device: true }), (n, bytes) => host.post(host.pack({ t: 'check', n, bytes })), () => out(['pick']));
 const map = new MapView({ ...paneEnv, bus, files, marks, notes, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw) });
-for (const p of [character, new GroupView(paneEnv, looks), new TimersView(paneEnv), comm, map]) cockpit.add(p);
+for (const p of [character, new GroupView(paneEnv, looks, (who) => menus.openLook(who)), new TimersView(paneEnv), comm, map]) cockpit.add(p);
 game.subscribe((part) => {
   if (part === 'char') character.settle();
   if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
@@ -509,6 +509,7 @@ const cloud = new Cloud({
   library: () => library,
   profile: () => settings.profile,
   runs,
+  releaseLooks: () => looks.release(),
   forgetLooks: () => looks.forget(),
   character: () => charName || null,
   sys,
@@ -564,7 +565,8 @@ const menus = new Menus({
     return { right: ((r.x + r.w) * w + pad) / dpr, y: top / dpr, h: h / dpr, top: top / dpr, foot: foot / dpr, cw: w / dpr, notice: r.notice };
   },
   runs,
-  characters: { store: characters, looks },
+  characters,
+  looks: { game, looks },
   viewed: () => usage.viewed(),
 });
 const usage = new Usage(() => (menus.playing ? 'playing' : 'menu'));

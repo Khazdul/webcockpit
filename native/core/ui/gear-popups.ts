@@ -27,8 +27,13 @@ export interface GearHost {
   store: SettingsStore;
   cockpit: Cockpit;
   files: MapFiles;
-  /** The looks other players share are asked for: there is a service. */
-  shared: boolean;
+  look: {
+    /** The character in the game. */
+    name: string | null;
+    /** Its look may be told to other players. */
+    told: boolean;
+    open(name: string): void;
+  };
 }
 type Row = { help?: string; wrap?: boolean };
 
@@ -54,11 +59,12 @@ function group(p: Pen, { store, cockpit }: GearHost): void {
   }
 }
 
-function character(p: Pen, { store, shared }: GearHost): void {
+function character(p: Pen, { store, look }: GearHost): void {
   const c = store.get().character;
   const wrap = true;
-  // (The web's switch here shows your look to others. The app tells nobody anything: it only asks.)
-  if (shared) toggle(p, "Show other players' looks", c.shareLook, (shareLook) => setCharacter(store, { shareLook }), { wrap, help: 'Those they share. Yours is chosen and shared in the web client' });
+  const { name, told, open } = look;
+  p.line('Look…', p.buttonWidth('Choose…'), (x, m) => p.button('look', x, m - p.e(0.845), 'Choose…', () => name && open(name), { off: name === null }), { wrap, help: name ? 'The picture of your character' : 'Once you are in the game' });
+  toggle(p, 'Show my look to other MUME Cockpit players', c.shareLook, (shareLook) => setCharacter(store, { shareLook }), { wrap, help: told ? 'Race, sex and the look you chose' : 'This app sends nothing about your character' });
   segments(p, 'Height', CHARACTER_HEIGHT_CHOICES, c.height, (height) => setCharacter(store, { height }), { wrap, help: "Auto follows the pane's size" });
   toggle(p, 'Fetch Stats and Lore from the game', c.fetchInfo, (fetchInfo) => setCharacter(store, { fetchInfo }), { wrap, help: 'Also fetches your wimpy at login' });
   segments(p, 'Fetch every', CHARACTER_POLL_EVERY_CHOICES, String(c.pollEvery), (v) => setCharacter(store, { pollEvery: Number(v) as CharacterPollEvery }), { wrap, help: 'While the card shows' });
