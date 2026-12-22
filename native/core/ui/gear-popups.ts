@@ -2,13 +2,15 @@
 // popups/pane-settings.tsx): what the Gear among a pane's buttons opens.
 
 import {
-  AWAY_MODE_CHOICES, CHARACTER_HEIGHT_CHOICES, CHARACTER_POLL_EVERY_CHOICES, CHARACTER_POLL_ON_ROWS, CHARACTER_STONE_ROWS, NPC_MODE_CHOICES,
-  SPELL_STONES_CHOICES, SPELL_STONES_HELP, SPELL_STONES_LABEL, VITAL_COLOR_ROWS, setCharacter, setGroup, setVitalColor,
+  AWAY_MODE_CHOICES, COMM_CHAT_WINDOW_CHOICES, CHARACTER_HEIGHT_CHOICES, CHARACTER_POLL_EVERY_CHOICES, CHARACTER_POLL_ON_ROWS, CHARACTER_STONE_ROWS, NPC_MODE_CHOICES,
+  SPELL_STONES_CHOICES, SPELL_STONES_HELP, SPELL_STONES_LABEL, VITAL_COLOR_ROWS,
+  chatWindowOf, commChannelRows, setCharacter, setChatWindow, setCommChannel, setCommNpcs, setGroup, setVitalColor,
 } from '../../../src/chrome/pane-options-model';
 import type { PaneId } from '../../../src/layout/types';
 import { autoColor } from '../../../src/panes/palette';
 import { paneShade } from '../../../src/panes/shade';
 import type { SettingsStore } from '../../../src/settings/store';
+import { mix } from '../../../src/theme/color';
 import type { CharacterPollEvery } from '../../../src/settings/types';
 import type { Cockpit } from '../cockpit';
 import type { Bar } from './bar';
@@ -63,6 +65,36 @@ function character(p: Pen, { store, shared }: GearHost): void {
   segments(p, SPELL_STONES_LABEL, SPELL_STONES_CHOICES, c.stones.spells, (spells) => setCharacter(store, { stones: { ...c.stones, spells } }), { wrap, help: SPELL_STONES_HELP });
 }
 
+function comm(p: Pen, { store }: GearHost): void {
+  const { e, sf, at } = p;
+  const { comm: c } = store.get();
+  const [x, right] = [at.x + e(1.077), at.x + at.w - e(1.077)];
+  p.sub('Public shows', 0);
+  // The whole row turns a channel on and off.
+  for (const r of commChannelRows(c.filters)) {
+    p.row(r.name, () => setCommChannel(store, r.name, !r.on), (b) => {
+      const d = e(0.69);
+      p.s.box({ x, y: b.y + (b.h - d) / 2, w: d, h: d }, { r: 2, fill: [r.on ? r.color : sf.off] });
+      p.text(x + 2 * d, b.y, b.h, r.label, r.on ? sf.fg : sf.faint);
+      p.switch(right, b.y + b.h / 2, r.on);
+    }, 1.92);
+  }
+  p.sep();
+  const k = 0.846;
+  const h = e(2.46);
+  const f = p.text(at.x + e(1.077 * k), p.y, h, 'PUBLIC SHOWS ', sf.faint, { k, track: 0.06 });
+  p.text(at.x + e(1.077 * k) + f, p.y, h, 'NPCs', sf.faint, { k, track: 0.06 });
+  p.toggle('npcs', right, p.y + h / 2, c.npcs, (on) => setCommNpcs(store, on));
+  p.y += h;
+  p.sep();
+  p.sub('Private chats', 0);
+  p.y += e(0.38);
+  p.text(x, p.y, e(1.23), 'Show chats active in the last', mix(sf.dim, sf.fg, 0.3), { max: right - x });
+  p.y += e(1.23 + 0.46);
+  p.segmented('window', right, p.y + e(1.69) / 2 + 1, COMM_CHAT_WINDOW_CHOICES, String(c.chatWindow), (v) => setChatWindow(store, chatWindowOf(v)), right - x);
+  p.y += e(1.69) + 2 + e(0.31);
+}
+
 interface Gear {
   title: string;
   wide: number;
@@ -70,6 +102,7 @@ interface Gear {
 }
 const GEARS: Partial<Record<PaneId, Gear>> = {
   map: { title: 'Map', wide: 31, rows: (p, h) => mapperRows(p, h.store, h.cockpit) },
+  comm: { title: 'Comm', wide: 21.5, rows: comm },
   group: { title: 'Group', wide: 25, rows: group },
   character: { title: 'Character', wide: 25, rows: character },
 };

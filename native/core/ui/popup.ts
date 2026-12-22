@@ -126,10 +126,11 @@ export class Pen {
   segments(options: readonly { label: string }[]): number {
     return options.reduce((w, o, i) => w + width(this.font(), o.label) + 2 * this.e(0.77) + (i ? 1 : 0), 2);
   }
-  segmented<T>(id: string, x: number, mid: number, options: readonly Option<T>[], value: T, set: (v: T) => void): void {
+  segmented<T>(id: string, x: number, mid: number, options: readonly Option<T>[], value: T, set: (v: T) => void, whole = 0): void {
     const { e, sf } = this;
     const f = this.font();
-    const wide = options.map((o, i) => width(f, o.label) + 2 * e(0.77) + (i ? 1 : 0));
+    // (`whole`: as wide as that, shared alike.)
+    const wide = options.map((o, i) => (whole ? (whole - 2) / options.length : width(f, o.label) + 2 * e(0.77) + (i ? 1 : 0)));
     const h = e(1.69);
     const r = { x: x - wide.reduce((a, b) => a + b, 0) - 2, y: mid - h / 2 - 1, w: wide.reduce((a, b) => a + b, 0) + 2, h: h + 2 };
     const at = options.findIndex((o) => o.value === value);
@@ -140,7 +141,8 @@ export class Pen {
         const hot = this.hot(`${id}-${i}`);
         if (i === at || hot) this.s.box(cell, { fill: [i === at ? sf.raised : sf.hover] });
         if (i) this.s.box({ ...cell, w: 1 }, { fill: [sf.border] });
-        this.text(cell.x + (i ? 1 : 0) + e(0.77), cell.y, h, o.label, i === at ? sf.hot : hot ? sf.fg : sf.dim);
+        const pad = whole ? (cell.w - width(f, o.label)) / 2 : (i ? 1 : 0) + e(0.77);
+        this.text(cell.x + pad, cell.y, h, o.label, i === at ? sf.hot : hot ? sf.fg : sf.dim);
         sx += wide[i]!;
       });
     }, 3);

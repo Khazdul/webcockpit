@@ -237,8 +237,17 @@ impl App {
                 CoreEvent::Quit => self.quit = true,
                 CoreEvent::Restart => (self.quit, self.restart) = (true, true),
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
+                CoreEvent::Copy(t) => self.copy(t),
                 CoreEvent::Panel(p) => self.panes.take(p),
             }
+        }
+    }
+
+    fn copy(&self, t: String) {
+        if self.playing {
+            println!("copied {t:?}"); // a check leaves the clipboard alone
+        } else if let Some(c) = &self.clipboard {
+            c.store(t);
         }
     }
 
@@ -778,11 +787,7 @@ impl App {
             self.in_input = false;
             self.in_field = false;
             if let Some(t) = self.text.release() {
-                if self.playing {
-                    println!("copied {t:?}"); // a check leaves the clipboard alone
-                } else if let Some(c) = &self.clipboard {
-                    c.store(t);
-                }
+                self.copy(t);
             }
         }
         self.draw_soon(el);

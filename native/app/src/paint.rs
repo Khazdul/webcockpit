@@ -124,6 +124,8 @@ pub struct Place {
     /// Takes the mouse although the game goes on.
     pub hit: bool,
     pub opacity: f32,
+    /// Only what is inside this box of the window shows: left, top, right, bottom in logical px.
+    pub cut: Option<[f32; 4]>,
 }
 
 pub enum PaintIn {
@@ -436,7 +438,7 @@ impl Canvases {
             "show" => {
                 let Some(map) = self.0.get(&id) else { return };
                 let r = nums(&op[4]);
-                let place = Place { id: op[2].as_str().unwrap_or("").into(), z: num(&op[3]) as i32, rect: [r[0], r[1], r[2], r[3]], hit: false, opacity: num(&op[5]) };
+                let place = Place { id: op[2].as_str().unwrap_or("").into(), z: num(&op[3]) as i32, rect: [r[0], r[1], r[2], r[3]], hit: false, opacity: num(&op[5]), cut: None };
                 ready(Ok(Sheet { place, w: map.width(), h: map.height(), px: map.data().to_vec() }));
             }
             what => eprintln!("canvas: {what}?"),
@@ -479,7 +481,7 @@ mod tests {
             rx.recv().unwrap()
         };
         let show = |id: &str| {
-            let place = Place { id: id.into(), z: 0, rect: [0.0, 0.0, 20.0, 20.0], hit: false, opacity: 1.0 };
+            let place = Place { id: id.into(), z: 0, rect: [0.0, 0.0, 20.0, 20.0], hit: false, opacity: 1.0, cut: None };
             paint.send(PaintIn::Sheet { place, scale: 1.0, svg: r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><image width="20" height="20" href="held:own:a"/></svg>"#.into() }).unwrap();
             got.recv().unwrap().iter().any(|b| *b != 0)
         };

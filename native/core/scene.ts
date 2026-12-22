@@ -54,9 +54,12 @@ export interface Field {
   placeholder: string;
   max: number;
   fg: number;
+  /** As a box's: 0xttrrggbb. */
   bg: number;
   /** Key names the field gives away instead of editing. */
   keys: readonly string[];
+  /** The placeholder's and the caret's colour. */
+  ink?: readonly [number, number];
 }
 
 export class Scene {
@@ -73,6 +76,10 @@ export class Scene {
     /** The named link under the pointer. */
     readonly over: string | null = null,
     readonly framed = false,
+    /** It has a title row; else its buttons come over the content's first row. */
+    readonly titled = false,
+    /** The pointer in the content, in cells. */
+    readonly pointer: { x: number; y: number } | null = null,
   ) {}
   /** A link in logical px, which the pane itself draws lit. */
   spot(x: number, y: number, w: number, h: number, name: string | null, tip: string, go?: (() => void) | null): void {

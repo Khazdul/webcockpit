@@ -21,11 +21,12 @@ Object.assign(globalThis, {
   },
 });
 
+const drawn: PaneId[] = [];
 const setup = () => {
   sheets.clear();
   const store = new SettingsStore({ win: null });
   const cockpit = new Cockpit(store, {}, () => {}, () => {}, () => {}, () => {}, GEAR_IDS);
-  for (const id of ['map', 'group', 'character', 'comm'] as PaneId[]) cockpit.add({ id, title: () => id, render: () => {} });
+  for (const id of ['map', 'group', 'character', 'comm'] as PaneId[]) cockpit.add({ id, title: () => id, render: () => void drawn.push(id) });
   cockpit.resize(170, 58, { w: 10, h: 18, dpr: 2, W: 1700, H: 1044 });
   cockpit.flush();
   const ui = new Ui(() => {});
@@ -78,6 +79,10 @@ it('changes what it says, by the keys', () => {
   t.go('Fight card');
   t.key('Enter');
   expect(t.store.get().group.fight).toBe(true);
+  // The pane is drawn again, and no other.
+  drawn.length = 0;
+  t.cockpit.flush();
+  expect(drawn).toEqual(['group']);
   t.go('Away members');
   t.key('ArrowRight');
   expect(t.store.get().group.away).toBe('dim');
@@ -183,4 +188,16 @@ it('saves, renames, replaces and deletes a layout of your own', () => {
     expect(names().length).toBe(left);
   }
   expect(names()).toEqual(['first', 'three']);
+});
+
+it('Comm shows what its rows say', () => {
+  t.open('comm');
+  t.go('tales');
+  t.key('Enter');
+  expect(t.store.get().comm.filters.tales).toBe(false);
+  t.key('Enter');
+  expect('tales' in t.store.get().comm.filters).toBe(false);
+  t.go('window');
+  t.key('ArrowRight');
+  expect(t.store.get().comm.chatWindow).toBe(60);
 });

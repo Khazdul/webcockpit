@@ -402,13 +402,23 @@ impl Gfx {
             }
             let mut r = p.rect.map(|v| (v * self.cell.scale).round());
             // The panes' and what stands by them (core/cockpit.ts) count from inside the padding, the bar and the menus from the window's corner.
-            if p.z < 0 || p.id.starts_with("tell/") {
-                (r[0], r[1]) = (r[0] + self.origin.0, r[1] + self.origin.1);
+            let (ox, oy) = if p.z < 0 || p.id.starts_with("tell/") { self.origin } else { (0.0, 0.0) };
+            (r[0], r[1]) = (r[0] + ox, r[1] + oy);
+            let mut uv = [0.0, 0.0, 1.0, 1.0];
+            if let Some(c) = p.cut {
+                let [l, t, right, b] = c.map(|v| (v * self.cell.scale).round());
+                let (l, t, right, b) = (l + ox, t + oy, right + ox, b + oy);
+                let (x0, y0, x1, y1) = (r[0].max(l), r[1].max(t), (r[0] + r[2]).min(right), (r[1] + r[3]).min(b));
+                if x0 >= x1 || y0 >= y1 {
+                    continue;
+                }
+                uv = [(x0 - r[0]) / r[2], (y0 - r[1]) / r[3], (x1 - x0) / r[2], (y1 - y0) / r[3]];
+                r = [x0, y0, x1 - x0, y1 - y0];
             }
             let slot = (self.laid.len() % SHEETS) as f32;
             self.laid.push((self.data.len() / STRIDE, *tex));
             self.data.extend(r);
-            self.data.extend([0.0, 0.0, 1.0, 1.0]);
+            self.data.extend(uv);
             self.data.extend([p.opacity, slot, 0.0, -2.0]);
         }
     }

@@ -58,6 +58,8 @@ pub enum CoreEvent {
     State(String, String),
     /// The panes (scene.rs).
     Panel(crate::scene::Panel),
+    /// Text marked in a pane.
+    Copy(String),
     /// The line just said may get lines after it later.
     Anchor(u32),
     /// A line of ours after that one (a room's note).
