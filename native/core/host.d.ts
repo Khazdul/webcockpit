@@ -34,10 +34,21 @@ interface Host {
   dbRecords(db: string, store: string): ArrayBuffer[];
   dbKeys(db: string, store: string): string[];
   dbRecord(db: string, store: string, key: string): ArrayBuffer | null;
+  /** Says why and ends the app, saving nothing more. */
+  fatal(why: string): void;
   /** One transaction. */
   dbWrite(ops: DbOp[]): void;
+  /** The account service's address, or null; the kinds that may be written there. */
+  cloud(): string | null;
+  cloudWrites(): string[];
+  /** The desktop's keyring: one text for this service and folder. */
+  secret(): string | null;
+  setSecret(text: string): boolean;
 }
 declare const host: Host;
+/** core/cloud-shim.js */
+declare function keyBytes(k: CryptoKey): Uint8Array<ArrayBuffer>;
+declare const session: { cookie: string; changed(): void };
 type DbOp =
   | ['put', string, string, string, ArrayBuffer]
   | ['del', string, string, string]

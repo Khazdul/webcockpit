@@ -1,0 +1,63 @@
+// A made-up account on a local service (npm run dev:cloud), for checking the
+// app's sync: cloud-account.sh <address> make|list|edit. Never for a real one.
+import { fetchRemote, type SyncFetch } from '../../src/cloud/space/remote';
+import { derivePasswordLogin, prepareRegistration, unlockWithPassword, type AccountKeys } from '../../src/cloud/crypto';
+import { ItemCodec } from '../../src/cloud/sync/codec';
+import { ITEM_SPECS } from '../../src/cloud/sync/items';
+import type { Body, KindSpec } from '../../src/cloud/sync/types';
+import { defaultSettings } from '../../src/settings/types';
+import type { SyncKind } from '../../shared/cloud/api';
+
+const [address = '', what = 'list'] = process.argv.slice(2);
+if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(address)) throw new Error('a local service only');
+const NAME = 'Testdwarf';
+const PASSWORD = 'made up for a local test';
+let cookie = '';
+const ask: SyncFetch = async (path, init) => {
+  const r = await fetch(address + path, { ...init, headers: { ...(init.headers as object), Origin: address, ...(cookie ? { Cookie: cookie } : {}) } });
+  cookie = r.headers.get('set-cookie')?.split(';')[0] ?? cookie;
+  return r;
+};
+const post = async (path: string, body: unknown): Promise<any> => {
+  const r = await ask(path, { method: 'POST', headers: { 'X-WC': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (r.status >= 300) throw new Error(`${path}: ${r.status} ${JSON.stringify(j)}`);
+  return j;
+};
+
+let keys: AccountKeys;
+if (what === 'make') {
+  const p = await prepareRegistration(NAME, PASSWORD);
+  await post('/api/auth/register', { name: NAME, ...p.request, label: 'test', turnstile: 'XXXX.DUMMY.TOKEN.XXXX' });
+  keys = p.keys;
+} else {
+  const params = await (await ask(`/api/auth/params?name=${NAME}`, {})).json();
+  const { authKey, kek } = await derivePasswordLogin(NAME, PASSWORD, params as never);
+  const r = await post('/api/auth/login', { name: NAME, authKey, label: 'test' });
+  keys = await unlockWithPassword(NAME, kek, r.wrapPw);
+}
+const codec = new ItemCodec(keys);
+const remote = fetchRemote(ask);
+const items = (await remote.changes(0)).items;
+const put = async (kind: SyncKind, body: unknown): Promise<void> => {
+  const spec = ITEM_SPECS[kind] as KindSpec;
+  const id = await codec.serverId(kind, spec.key(body as Body));
+  const r = await remote.put(kind, id, items.find((i) => i.id === id)?.rev ?? 0, await codec.seal(spec, id, body as Body));
+  console.log('put', kind, r.status);
+};
+if (what === 'make' || what === 'edit') {
+  const text = `#alias {ok} {kill orc}\n#alias {${what === 'edit' ? 'later' : 'first'}} {say from the web}\n`;
+  await put('profile', { id: 'p-test', name: 'dwarf', text, created: 1, modified: Date.now() });
+  if (what === 'make') {
+    const s = defaultSettings();
+    s.output.splitShare = 0.5;
+    s.panes.timers.on = false;
+    s.profile = 'dwarf';
+    await put('settings', { type: 'desktop', record: s });
+  }
+}
+for (const i of (await remote.changes(0)).items) {
+  const d = i.blob ? await codec.open(ITEM_SPECS[i.kind] as KindSpec, i.id, i.blob) : null;
+  const b = d?.ok ? (d.body as Record<string, unknown>) : null;
+  console.log(i.kind, 'rev', i.rev, i.deleted ? 'deleted' : (b?.name ?? b?.type ?? b?.character ?? b?.day ?? ''), i.kind === 'profile' ? JSON.stringify(b?.text).slice(0, 160) : '');
+}

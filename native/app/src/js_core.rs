@@ -1,6 +1,7 @@
 //! The shared TypeScript core in V8, on a thread of its own. The thread
 //! sleeps until the socket, the window or a JavaScript timer wakes it.
 
+use crate::cloud::{self, Done, Keyring};
 use crate::js::*;
 use crate::map::MapIn;
 use crate::model::*;
@@ -19,12 +20,21 @@ pub enum CoreIn {
     Ui(UiEvent),
     /// With the connection's number: a late word from an old one is dropped.
     Net(u32, NetEvent),
+    /// What the core asked another thread for.
+    Done(Done),
     /// From the map's thread (core/map.ts), packed.
     Map(Vec<u8>),
 }
 
+/// The account service: its address, and the kinds that may be written there.
+pub struct Cloud {
+    pub address: String,
+    pub writes: Vec<String>,
+}
+
 struct Host {
     dir: PathBuf,
+    cloud: Option<Cloud>,
     store: Store,
     addr: Address,
     conn: Conn,
@@ -40,7 +50,7 @@ fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
 }
 
 /// Starts the core. `dir` holds its files; `emit` gets one batch per event.
-pub fn start(addr: Address, dir: PathBuf, map: Sender<MapIn>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
+pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, map: Sender<MapIn>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
     let (inbox, rx) = channel();
     let me = inbox.clone();
     std::thread::Builder::new()
@@ -48,7 +58,7 @@ pub fn start(addr: Address, dir: PathBuf, map: Sender<MapIn>, emit: impl Fn(Vec<
         .stack_size(8 << 20)
         .spawn(move || {
             let store = Store::open(dir.join("data.sqlite")).expect("the app's data file");
-            let h = Host { dir, store, addr, conn: Conn::default(), conn_no: 0, inbox: me, map, emit: Box::new(emit) };
+            let h = Host { dir, cloud, store, addr, conn: Conn::default(), conn_no: 0, inbox: me, map, emit: Box::new(emit) };
             HOST.set(Some(h));
             run(rx);
         })
@@ -163,6 +173,10 @@ fn db_record(scope: &mut Scope, a: Args, mut r: Ret) {
         None => r.set_null(),
     }
 }
+fn fatal(scope: &mut Scope, a: Args, _: Ret) {
+    eprintln!("{}", s(scope, &a, 0));
+    std::process::exit(1);
+}
 fn db_write(scope: &mut Scope, a: Args, _: Ret) {
     let Ok(list) = v8::Local::<v8::Array>::try_from(a.get(0)) else { return };
     let mut ops = vec![];
@@ -186,6 +200,55 @@ fn db_write(scope: &mut Scope, a: Args, _: Ret) {
     host(|h| h.store.write(ops));
 }
 
+fn cloud_address(scope: &mut Scope, _: Args, mut r: Ret) {
+    match host(|h| h.cloud.as_ref().map(|c| c.address.clone())).and_then(|a| v8::String::new(scope, &a)) {
+        Some(a) => r.set(a.into()),
+        None => r.set_null(),
+    }
+}
+fn cloud_writes(scope: &mut Scope, _: Args, mut r: Ret) {
+    let kinds = host(|h| h.cloud.as_ref().map(|c| c.writes.clone()).unwrap_or_default());
+    let v: Vec<v8::Local<v8::Value>> = kinds.iter().filter_map(|k| v8::String::new(scope, k)).map(|k| k.into()).collect();
+    r.set(v8::Array::new_with_elements(scope, &v).into());
+}
+fn keyring() -> Option<Keyring> {
+    host(|h| h.cloud.as_ref().map(|c| Keyring { service: c.address.clone(), dir: h.dir.display().to_string() }))
+}
+fn secret(scope: &mut Scope, _: Args, mut r: Ret) {
+    match keyring().and_then(|k| k.read()).and_then(|t| v8::String::new(scope, &t)) {
+        Some(t) => r.set(t.into()),
+        None => r.set_null(),
+    }
+}
+fn set_secret(scope: &mut Scope, a: Args, mut r: Ret) {
+    let t = s(scope, &a, 0);
+    r.set_bool(keyring().is_some_and(|k| k.write(&t)));
+}
+fn done() -> impl FnOnce(Done) + Send + 'static {
+    let inbox = host(|h| h.inbox.clone());
+    move |d| _ = inbox.send(CoreIn::Done(d))
+}
+/// `http(id, method, url, [name, value, ...], body?)`
+fn http(scope: &mut Scope, a: Args, _: Ret) {
+    let id = a.get(0).number_value(scope).unwrap_or(0.0);
+    let (method, url) = (s(scope, &a, 1), s(scope, &a, 2));
+    if !host(|h| h.cloud.as_ref().is_some_and(|c| url.starts_with(&format!("{}/api/", c.address)))) {
+        return throw(scope, "a request to another place than the service");
+    }
+    let mut parts = vec![];
+    if let Ok(l) = v8::Local::<v8::Array>::try_from(a.get(3)) {
+        parts.extend((0..l.length()).filter_map(|i| l.get_index(scope, i)).map(|v| v.to_rust_string_lossy(scope)));
+    }
+    let headers = parts.chunks_exact(2).map(|p| (p[0].clone(), p[1].clone())).collect();
+    let body = (!a.get(4).is_undefined()).then(|| bytes(&a, 4));
+    cloud::http(id, method, url, headers, body, done());
+}
+/// `pbkdf2(id, password, salt, rounds, length)`
+fn pbkdf2(scope: &mut Scope, a: Args, _: Ret) {
+    let mut n = |i| a.get(i).number_value(scope).unwrap_or(0.0);
+    cloud::derive(n(0), bytes(&a, 1), bytes(&a, 2), n(3) as u32, n(4) as usize, done());
+}
+
 /// core/main.ts `Wire`.
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -197,6 +260,7 @@ enum Wire {
     Macros(tag::Macros, Vec<String>),
     State(tag::State, String, String),
     Quit((tag::Quit,)),
+    Restart((tag::Restart,)),
     Layout(tag::Layout, Layout),
     Pane(tag::Pane, String, Vec<Op>),
     Fields(tag::Fields, String, u32, Vec<Field>),
@@ -211,7 +275,7 @@ enum Wire {
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit"
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart"
         Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after");
 }
 
@@ -246,6 +310,7 @@ impl From<Wire> for CoreEvent {
             Wire::Anchor(_, id) => CoreEvent::Anchor(id),
             Wire::After(_, id, t, r) => CoreEvent::After(id, line(t, r)),
             Wire::Quit(_) => CoreEvent::Quit,
+            Wire::Restart(_) => CoreEvent::Restart,
             Wire::Layout(_, l) => CoreEvent::Panel(Panel::Layout(l)),
             Wire::Pane(_, id, ops) => CoreEvent::Panel(Panel::Pane(id, ops)),
             Wire::Fields(_, id, seq, l) => CoreEvent::Panel(Panel::Fields(id, seq, l)),
@@ -273,7 +338,12 @@ fn run(rx: Receiver<CoreIn>) {
     })* } }
     give!("emit" emit
         "connect" connect "send" send "close" close "read" read "write" write "list" list
-        "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbWrite" db_write);
+        "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbWrite" db_write "fatal" fatal
+        "cloud" cloud_address "cloudWrites" cloud_writes "secret" secret "setSecret" set_secret "http" http "pbkdf2" pbkdf2);
+    {
+        use cloud::*;
+        give!("hkdf" hkdf "aes" aes "hmac" hmac "sha256" sha256 "gzip" gzip "gunzip" gunzip);
+    }
     let k = v8::String::new(scope, "host").unwrap();
     global.set(scope, k.into(), obj.into());
 
@@ -289,6 +359,7 @@ fn run(rx: Receiver<CoreIn>) {
     let field = function(scope, "coreField");
     let own = function(scope, "coreOwn");
     let map = function(scope, "coreMap");
+    let answer = function(scope, "coreDone");
     let split = function(scope, "coreSplit");
     let edited = function(scope, "coreEdit");
     let quit = function(scope, "coreQuit");
@@ -319,6 +390,10 @@ fn run(rx: Receiver<CoreIn>) {
                     NetEvent::Closed(why) => vec![Arg::Str("close".into()), Arg::Str(why)],
                 };
                 call(scope, &net, &args);
+                call(scope, &flush, &[]);
+            }
+            Ok(CoreIn::Done(Done(id, status, cookie, body))) => {
+                call(scope, &answer, &[Arg::Num(id), Arg::Num(status.into()), Arg::Str(cookie), Arg::Buffer(body)]);
                 call(scope, &flush, &[]);
             }
             Ok(CoreIn::Map(b)) => {

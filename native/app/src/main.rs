@@ -1,3 +1,4 @@
+mod cloud;
 mod editor;
 mod gfx;
 mod input;
@@ -123,6 +124,7 @@ struct App {
     macros: HashSet<String>,
     clipboard: Option<smithay_clipboard::Clipboard>,
     quit: bool,
+    restart: bool,
     /// P1a's core.
     raw: bool,
     playing: bool,
@@ -182,6 +184,7 @@ impl App {
                 CoreEvent::Anchor(id) => self.text.out.anchor(id),
                 CoreEvent::After(id, line) => self.text.after(id, line),
                 CoreEvent::Quit => self.quit = true,
+                CoreEvent::Restart => (self.quit, self.restart) = (true, true),
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
                 CoreEvent::Panel(p) => self.panes.take(p),
             }
@@ -269,6 +272,10 @@ impl App {
             }
         }
         if shot.is_some() {
+            // As a player's exit: everything is saved.
+            let (tx, rx) = channel();
+            (self.to_core)(UiEvent::Quit(tx));
+            let _ = rx.recv_timeout(Duration::from_secs(2));
             std::process::exit(0);
         }
         self.last_draw = Instant::now();
@@ -916,7 +923,7 @@ impl ApplicationHandler<AppEvent> for App {
     }
 }
 
-const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--raw] [--play steps] [--shot picture.ppm [--after seconds]]";
+const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--cloud address [--cloud-write kind,...]] [--raw] [--play steps] [--shot picture.ppm [--after seconds]]";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -931,6 +938,13 @@ fn main() {
     let dir = opt("--dir").map(PathBuf::from).unwrap_or_else(|| {
         let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
         config.unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".config")).join("mumecockpit")
+    });
+    let cloud = opt("--cloud").map(|a| {
+        let address = a.trim_end_matches('/').to_string();
+        // Writing is for a service on this machine, until the reading has proved itself.
+        let here = ["http://127.0.0.1:", "http://localhost:"].iter().any(|p| address.starts_with(p));
+        let kinds = opt("--cloud-write").unwrap_or_default();
+        js_core::Cloud { address, writes: kinds.split(',').filter(|k| here && !k.is_empty()).map(String::from).collect() }
     });
     let play = opt("--play").map(|p| play::parse(&std::fs::read_to_string(p).expect("the --play file")));
     let raw = args.iter().any(|a| a == "--raw");
@@ -954,7 +968,7 @@ fn main() {
         raw_core::start(a, rx, emit);
         Box::new(move |e| _ = tx.send(e))
     } else {
-        let tx = js_core::start(addr, dir, to_map.clone(), emit);
+        let tx = js_core::start(addr, dir, cloud, to_map.clone(), emit);
         let (core, shared) = (tx.clone(), pictures.clone());
         map_start = Some(Box::new(move |config, win| {
             let (ctx, display) = (map_context(config, win), config.display());
@@ -992,6 +1006,7 @@ fn main() {
         macros: HashSet::new(),
         clipboard: None,
         quit: false,
+        restart: false,
         raw,
         playing,
         text: TextPane::default(),
@@ -1019,5 +1034,11 @@ fn main() {
     let _ = to_map.send(map::MapIn::Stop);
     if let Some(t) = app.map_thread.take() {
         let _ = t.join();
+    }
+    // (A check stays where it was put: it is started again by hand.)
+    if app.restart && !app.playing {
+        use std::os::unix::process::CommandExt;
+        let e = std::process::Command::new(std::env::current_exe().expect("this program")).args(std::env::args_os().skip(1)).exec();
+        eprintln!("could not start again: {e}");
     }
 }

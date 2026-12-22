@@ -1,0 +1,194 @@
+//! What the core's account code (core/cloud-shim.js) asks of the machine:
+//! cryptography, gzip, requests to the service, the desktop's keyring.
+
+use crate::js::*;
+use ring::{aead, digest, hkdf, hmac, pbkdf2};
+use std::io::Write as _;
+use std::num::NonZeroU32;
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+/// An answer to a request made with a number: a status (0: it failed, the
+/// body says why), the cookie it set, its body.
+pub struct Done(pub f64, pub u16, pub String, pub Vec<u8>);
+
+/// More than any answer of the service.
+const MOST: u64 = 64 << 20;
+
+pub fn hkdf(scope: &mut Scope, a: Args, mut r: Ret) {
+    struct Len(usize);
+    impl hkdf::KeyType for Len {
+        fn len(&self) -> usize {
+            self.0
+        }
+    }
+    let n = a.get(3).number_value(scope).unwrap_or(0.0) as usize;
+    let mut out = vec![0; n];
+    let prk = hkdf::Salt::new(hkdf::HKDF_SHA256, &bytes(&a, 1)).extract(&bytes(&a, 0));
+    let info = bytes(&a, 2);
+    match prk.expand(&[&info], Len(n)).and_then(|o| o.fill(&mut out)) {
+        Ok(()) => r.set(buffer(scope, out).into()),
+        Err(_) => throw(scope, "hkdf: too long"),
+    }
+}
+
+/// `aes(seal, key, nonce, extra, data)`: AES-256-GCM; null when it does not open.
+pub fn aes(scope: &mut Scope, a: Args, mut r: Ret) {
+    let seal = a.get(0).boolean_value(scope);
+    let mut data = bytes(&a, 4);
+    let key = aead::UnboundKey::new(&aead::AES_256_GCM, &bytes(&a, 1)).map(aead::LessSafeKey::new);
+    let nonce = aead::Nonce::try_assume_unique_for_key(&bytes(&a, 2));
+    let (Ok(key), Ok(nonce)) = (key, nonce) else { return throw(scope, "aes: a bad key or nonce") };
+    let extra = aead::Aad::from(bytes(&a, 3));
+    let ok = if seal {
+        key.seal_in_place_append_tag(nonce, extra, &mut data).is_ok()
+    } else {
+        match key.open_in_place(nonce, extra, &mut data).map(|p| p.len()) {
+            Ok(n) => {
+                data.truncate(n);
+                true
+            }
+            Err(_) => false,
+        }
+    };
+    if ok { r.set(buffer(scope, data).into()) } else { r.set_null() }
+}
+pub fn hmac(scope: &mut Scope, a: Args, mut r: Ret) {
+    let tag = hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, &bytes(&a, 0)), &bytes(&a, 1));
+    r.set(buffer(scope, tag.as_ref().to_vec()).into());
+}
+pub fn sha256(scope: &mut Scope, a: Args, mut r: Ret) {
+    let d = digest::digest(&digest::SHA256, &bytes(&a, 0));
+    r.set(buffer(scope, d.as_ref().to_vec()).into());
+}
+
+/// Seconds of a processor at the service's rounds, so never on the core's thread.
+pub fn derive(id: f64, password: Vec<u8>, salt: Vec<u8>, rounds: u32, len: usize, done: impl FnOnce(Done) + Send + 'static) {
+    std::thread::spawn(move || {
+        let mut out = vec![0; len];
+        let rounds = NonZeroU32::new(rounds).unwrap_or(NonZeroU32::MIN);
+        pbkdf2::derive(pbkdf2::PBKDF2_HMAC_SHA256, rounds, &salt, &password, &mut out);
+        done(Done(id, 200, String::new(), out));
+    });
+}
+
+fn crc32(b: &[u8]) -> u32 {
+    !b.iter().fold(!0u32, |c, x| (0..8).fold(c ^ u32::from(*x), |c, _| if c & 1 == 1 { c >> 1 ^ 0xedb8_8320 } else { c >> 1 }))
+}
+fn pack_gzip(b: &[u8]) -> Vec<u8> {
+    let mut out = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3];
+    out.extend(miniz_oxide::deflate::compress_to_vec(b, 6));
+    out.extend(crc32(b).to_le_bytes());
+    out.extend((b.len() as u32).to_le_bytes());
+    out
+}
+fn unpack_gzip(b: &[u8]) -> Option<Vec<u8>> {
+    if b.len() < 18 || b[..3] != [0x1f, 0x8b, 8] {
+        return None;
+    }
+    let flags = b[3];
+    let mut at = 10;
+    if flags & 4 != 0 {
+        at += 2 + usize::from(u16::from_le_bytes([*b.get(at)?, *b.get(at + 1)?]));
+    }
+    for f in [8, 16] {
+        if flags & f != 0 {
+            at += b.get(at..)?.iter().position(|c| *c == 0)? + 1;
+        }
+    }
+    if flags & 2 != 0 {
+        at += 2;
+    }
+    let end = b.len() - 8;
+    let out = miniz_oxide::inflate::decompress_to_vec_with_limit(b.get(at..end)?, MOST as usize).ok()?;
+    (crc32(&out).to_le_bytes() == b[end..end + 4]).then_some(out)
+}
+pub fn gzip(scope: &mut Scope, a: Args, mut r: Ret) {
+    r.set(buffer(scope, pack_gzip(&bytes(&a, 0))).into());
+}
+pub fn gunzip(scope: &mut Scope, a: Args, mut r: Ret) {
+    match unpack_gzip(&bytes(&a, 0)) {
+        Some(b) => r.set(buffer(scope, b).into()),
+        None => r.set_null(),
+    }
+}
+
+/// One request; redirects are not followed (the cookie goes to the service alone).
+pub fn http(id: f64, method: String, url: String, headers: Vec<(String, String)>, body: Option<Vec<u8>>, done: impl FnOnce(Done) + Send + 'static) {
+    std::thread::spawn(move || {
+        let ask = || -> Result<Done, String> {
+            let agent = ureq::Agent::config_builder()
+                .http_status_as_error(false)
+                .max_redirects(0)
+                .max_redirects_will_error(false)
+                .timeout_global(Some(Duration::from_secs(30)))
+                .user_agent(concat!("MumeCockpitDesktop/", env!("CARGO_PKG_VERSION")))
+                .build()
+                .new_agent();
+            let mut req = ureq::http::Request::builder().method(method.as_str()).uri(&url);
+            for (k, v) in &headers {
+                req = req.header(k, v);
+            }
+            let res = match body {
+                Some(b) => agent.run(req.body(b).map_err(|e| e.to_string())?),
+                None => agent.run(req.body(()).map_err(|e| e.to_string())?),
+            };
+            let mut res = res.map_err(|e| e.to_string())?;
+            let cookie = res.headers().get("set-cookie").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+            let body = res.body_mut().with_config().limit(MOST).read_to_vec().map_err(|e| e.to_string())?;
+            Ok(Done(id, res.status().as_u16(), cookie, body))
+        };
+        done(ask().unwrap_or_else(|e| Done(id, 0, String::new(), e.into_bytes())));
+    });
+}
+
+/// The desktop's keyring, through libsecret's own program: the secret goes
+/// by a pipe, never on a command line. One entry per service and app folder.
+pub struct Keyring {
+    pub service: String,
+    pub dir: String,
+}
+impl Keyring {
+    fn run(&self, what: &[&str], secret: Option<&str>) -> Option<String> {
+        let mut c = Command::new("secret-tool");
+        c.args(what).args(["application", "mumecockpit", "service", &self.service, "folder", &self.dir]);
+        c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+        let mut child = c.spawn().ok()?;
+        let mut pipe = child.stdin.take()?;
+        if let Some(s) = secret {
+            pipe.write_all(s.as_bytes()).ok()?;
+        }
+        drop(pipe);
+        let out = child.wait_with_output().ok()?;
+        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+    }
+    pub fn read(&self) -> Option<String> {
+        self.run(&["lookup"], None).filter(|s| !s.is_empty())
+    }
+    /// An empty text takes the entry away.
+    pub fn write(&self, secret: &str) -> bool {
+        if secret.is_empty() {
+            return self.run(&["clear"], None).is_some();
+        }
+        self.run(&["store", "--label=MUME Cockpit for the desktop"], Some(secret)).is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gzip_goes_both_ways_and_a_broken_one_is_refused() {
+        assert_eq!(crc32(b"123456789"), 0xcbf4_3926);
+        let text = b"The valley opens here. ".repeat(50);
+        let z = pack_gzip(&text);
+        assert!(z.len() < text.len() / 4);
+        assert_eq!(unpack_gzip(&z).unwrap(), text);
+        let mut bad = z.clone();
+        let n = bad.len();
+        bad[n - 6] ^= 1;
+        assert!(unpack_gzip(&bad).is_none());
+        assert!(unpack_gzip(b"plain").is_none());
+    }
+}

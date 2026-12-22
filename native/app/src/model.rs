@@ -68,6 +68,8 @@ pub enum CoreEvent {
     Edit { key: String, title: String, text: String, read_only: bool },
     /// `open`, `sending`, `disconnected` or `closed`, and why.
     EditState { key: String, state: String, note: String },
+    /// Another account's things: the app starts again.
+    Restart,
     /// `#exit`.
     Quit,
 }

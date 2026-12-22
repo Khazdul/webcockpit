@@ -103,8 +103,54 @@ const metaOf = (db: RawDb): Meta => ({
   })),
 });
 
+// ------------------------------------------------------------- the account
+// The logged-in account's record (src/cloud/account/store.ts) and the
+// session's cookie are one text in the desktop's keyring, never on the disk.
+
+const ACCOUNT = 'webcockpit-account';
+const b64 = (b: Uint8Array): string => btoa(String.fromCharCode(...b));
+const unb64 = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+type Kept = { cookie: string; account: Record<string, unknown> | null };
+let kept: Kept | null = null;
+function keep(): void {
+  if (!kept) return;
+  kept.cookie = session.cookie;
+  if (!host.setSecret(kept.account ? JSON.stringify(kept) : '')) console.error('the keyring did not take the login');
+}
+session.changed = () => kept?.account && keep();
+/** Read once, at the first use of the database: without a service, never. */
+function accountDb(): RawDb | null {
+  const text = host.cloud() ? host.secret() : null;
+  kept = text ? (JSON.parse(text) as Kept) : { cookie: '', account: null };
+  if (!kept.account) return null;
+  session.cookie = kept.cookie;
+  const { dataKey, idKey, ...rest } = kept.account as { dataKey: string; idKey: string };
+  const key = (s: string, algorithm: object, usages: string[]): CryptoKey => new (CryptoKey as unknown as new (b: Uint8Array, a: object, u: string[]) => CryptoKey)(unb64(s), algorithm, usages);
+  const value = {
+    ...rest,
+    dataKey: key(dataKey, { name: 'AES-GCM', length: 256 }, ['encrypt', 'decrypt']),
+    idKey: key(idKey, { name: 'HMAC', hash: 'SHA-256', length: 256 }, ['sign']),
+  };
+  const db = new RawDatabase(ACCOUNT, 1) as unknown as RawDb;
+  const s = new RawStore(db, 'account', null, false) as unknown as Raw;
+  storeRecord.call(s, { key: 'self', value }, false);
+  db.rawObjectStores.set('account', s);
+  return db;
+}
+function saveAccount(db: RawDb): void {
+  const r = db.rawObjectStores.get('account')?.records.get('self')?.value as { dataKey: CryptoKey; idKey: CryptoKey } | undefined;
+  kept ??= { cookie: '', account: null };
+  kept.account = r ? { ...r, dataKey: b64(keyBytes(r.dataKey)), idKey: b64(keyBytes(r.idKey)) } : null;
+  keep();
+}
+
 /** Writes what is dirty in `db`. After an abort the old values are written again: harmless. */
 function save(db: RawDb, schema: boolean): void {
+  if (db.name.startsWith(ACCOUNT)) {
+    for (const s of [...dirty.keys()]) if (s.rawDatabase === db) dirty.delete(s);
+    if (db.name === ACCOUNT && !schema) saveAccount(db);
+    return;
+  }
   const ops: DbOp[] = [];
   if (schema) {
     const names = [...db.rawObjectStores.keys()];
@@ -136,6 +182,7 @@ function save(db: RawDb, schema: boolean): void {
 
 /** The stored database, or an empty one. */
 function load(name: string): RawDb | null {
+  if (name.startsWith(ACCOUNT)) return name === ACCOUNT ? accountDb() : null;
   const packed = host.dbMeta(name);
   if (!packed) return null;
   const meta = host.unpack(packed) as Meta;
@@ -150,14 +197,16 @@ function load(name: string): RawDb | null {
     if (ON_DISK.has(m.name)) {
       for (const t of host.dbKeys(name, m.name)) {
         const key = textKey(t);
-        storeRecord.call(s, { key, value: null }, false);
+        // The key is looked up in the value, so it is there until the value is shelved.
+        const path = m.keyPath as string[];
+        storeRecord.call(s, { key, value: Object.fromEntries(path.map((p, i) => [p, (key as unknown[])[i]])) }, false);
         shelve(name, m.name, s.records.get(key)!);
       }
     } else
       for (const b of host.dbRecords(name, m.name)) {
-      const [key, value] = host.unpack(b) as [unknown, unknown];
-      storeRecord.call(s, { key, value }, false);
-    }
+        const [key, value] = host.unpack(b) as [unknown, unknown];
+        storeRecord.call(s, { key, value }, false);
+      }
     if (s.keyGenerator) s.keyGenerator.num = m.num;
     db.rawObjectStores.set(m.name, s);
   }
@@ -169,8 +218,16 @@ const known = new Set<string>();
 const { open, deleteDatabase } = FDBFactory.prototype;
 factory.open = function (name: string, version?: number) {
   if (!known.has(name)) {
+    // A file that does not read must never pass for an empty one: what is
+    // written next would lie beside the old, or over it.
+    let db: RawDb | null;
+    try {
+      db = load(name);
+    } catch (e) {
+      host.fatal(`The data file does not read (${name}): ${e instanceof Error ? e.stack : String(e)}`);
+      throw e;
+    }
     known.add(name);
-    const db = load(name);
     if (db) factory._databases.set(name, db);
   }
   const req = version === undefined ? open.call(factory, name) : open.call(factory, name, version);
@@ -185,7 +242,12 @@ factory.open = function (name: string, version?: number) {
 factory.deleteDatabase = function (name: string) {
   known.add(name);
   const req = deleteDatabase.call(factory, name);
-  req.addEventListener('success', () => host.dbWrite([['drop', name]]));
+  req.addEventListener('success', () => {
+    if (name === ACCOUNT) {
+      kept = { cookie: '', account: null };
+      keep();
+    } else if (!name.startsWith(ACCOUNT)) host.dbWrite([['drop', name]]);
+  });
   return req;
 } as typeof deleteDatabase;
 
@@ -229,4 +291,11 @@ const storage = {
     host.dbWrite([['clear', '', 'local']]);
   },
 };
-Object.assign(globalThis, { localStorage: storage });
+/** One start of the app is a tab's life; what is here outlives one restart, as a reload. */
+const SESSION = 'session:';
+const sessionStorage = {
+  getItem: (k: string) => storage.getItem(SESSION + k),
+  setItem: (k: string, v: string) => storage.setItem(SESSION + k, v),
+  removeItem: (k: string) => storage.removeItem(SESSION + k),
+};
+Object.assign(globalThis, { localStorage: storage, sessionStorage });

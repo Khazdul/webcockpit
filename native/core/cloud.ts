@@ -1,0 +1,281 @@
+// The account in the app: the web client's own login, item crypto and sync
+// engine (src/cloud), with a small runtime in place of the page's
+// (src/cloud/space/runtime.ts). Off unless the app was started with
+// `--cloud <address>`.
+//
+// - An account's things live in a database of their own, as on the web
+//   (src/core/space.ts); a change of space starts the app again.
+// - Writing: only the kinds `--cloud-write` names, and Rust takes that for
+//   a service on this machine alone. To any other the remote below has no
+//   way to write: `readOnly` never passes a put or a remove on.
+// - Settings are not synced: a browser would take the app's for its own.
+//   They are read once, at the first sync, from the web's desktop.
+
+import type { SyncKind } from '../../shared/cloud/api';
+import { STORE, idbRequest, openWebcockpitDb } from '../../src/core/db';
+import { onPlaying, setPlaying } from '../../src/core/playing';
+import { currentSpace } from '../../src/core/space';
+import { onStored } from '../../src/core/store-events';
+import type { ProfileStore } from '../../src/profiles/store';
+import type { ScriptLibrary } from '../../src/scripts/library';
+import type { SettingsStore } from '../../src/settings/store';
+import { createAccountApi } from '../../src/cloud/account/api';
+import { type FlowErrorCode, createAccountFlows, defaultFlowDeps } from '../../src/cloud/account/flows';
+import { createAccountStore } from '../../src/cloud/account/store';
+import * as keys from '../../src/cloud/crypto';
+import { enterAccount, leaveAccount, onSyncControl, sessionLost, sessionLostLater } from '../../src/cloud/space/flows';
+import { idbLocalItems, idbSyncRecords, readMeta, writeMeta } from '../../src/cloud/space/local';
+import { applyWritten } from '../../src/cloud/space/notify';
+import { fetchRemote } from '../../src/cloud/space/remote';
+import { currentNameKey, spaceDb } from '../../src/cloud/space/spaces';
+import { eventWords } from '../../src/cloud/space/words';
+import { ItemCodec } from '../../src/cloud/sync/codec';
+import { SyncEngine } from '../../src/cloud/sync/engine';
+import { ITEM_SPECS, SYNC_SPECS } from '../../src/cloud/sync/items';
+import { type Remote, RemoteError, type SettingsItem } from '../../src/cloud/sync/types';
+
+const KINDS: readonly SyncKind[] = ['profile', 'script', 'scriptData', 'comm', 'timers'];
+const AFTER_CHANGE = 5000;
+const PERIOD = 5 * 60_000;
+/** In the space's `syncMeta`, so it goes with the space. */
+const SEEDED = 'nativeSettings';
+const TRIES = 'native.logins';
+/** After two refused logins the service wants a check only a browser can make. */
+const REFUSED_MOST = 2;
+const REFUSED_FOR = 15 * 60_000;
+
+/** The service without its writing half. */
+export const readOnly = (r: Remote): Remote => {
+  const no = async (): Promise<never> => {
+    throw new RemoteError('refused');
+  };
+  return { changes: (since, limit) => r.changes(since, limit), put: no, remove: no };
+};
+
+const WHY: Partial<Record<FlowErrorCode, string>> = {
+  invalid_login: 'The name or the password is wrong.',
+  turnstile_required: 'The service wants a check this app cannot make. Log in once on the web site, or wait 15 minutes.',
+  offline: 'The service could not be reached.',
+  timeout: 'The service did not answer.',
+  disabled: 'The service takes no logins now.',
+  bad_input: 'That is not an account name.',
+  storage_failed: 'The keyring would not keep the login.',
+  update_needed: 'This app is too old for the account.',
+};
+
+export interface CloudHost {
+  profiles: ProfileStore;
+  settings: SettingsStore;
+  library(): ScriptLibrary;
+  profile(): string;
+  character(): string | null;
+  sys(text: string): void;
+  mask(on: boolean): void;
+}
+
+export class Cloud {
+  private readonly address = host.cloud();
+  private readonly writes = new Set(host.cloudWrites());
+  private readonly flows = createAccountFlows({
+    ...defaultFlowDeps(),
+    api: createAccountApi(),
+    crypto: async () => keys,
+    label: () => 'Desktop app on Linux',
+    beforeLogin: async () => {},
+    lost: (reason) => void sessionLost(reason),
+  });
+  private asking: string | null = null;
+  private engine: SyncEngine | null = null;
+  private codec: ItemCodec | null = null;
+  private readonly remote = this.writes.size ? fetchRemote() : readOnly(fetchRemote());
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private paused = false;
+  private last = 'not synced yet';
+
+  constructor(private readonly h: CloudHost) {}
+
+  playing(on: boolean): void {
+    setPlaying(on);
+  }
+
+  /** An account's first start here: nothing of it is in the app yet. */
+  async fresh(): Promise<boolean> {
+    const nameKey = currentNameKey();
+    return !!this.address && !!nameKey && !(await readMeta(spaceDb(nameKey), [SEEDED]))[SEEDED];
+  }
+
+  /** Syncs from now on, when this is an account's space. */
+  async start(): Promise<void> {
+    const nameKey = currentNameKey();
+    if (!this.address || !nameKey) return;
+    const me = await createAccountStore().read().catch(() => undefined);
+    if (me === undefined) return this.h.sys('The keyring could not be read: no sync.');
+    if (!me || me.name.toLowerCase() !== nameKey) return sessionLost(null);
+    const own = { dataKey: me.dataKey, idKey: me.idKey };
+    const open = spaceDb(nameKey);
+    const codec = (this.codec = new ItemCodec(own));
+    this.engine = new SyncEngine({
+      local: idbLocalItems(open, {
+        written: (kind, profiles) => {
+          if (kind === 'profile' || kind === 'script' || kind === 'scriptData') void applyWritten({ profiles: this.h.profiles, scripts: this.h.library(), settings: this.h.settings }, { kind, ...(profiles ? { profiles } : {}) });
+        },
+      }, { type: 'desktop', runServerId: (id) => codec.serverId('run', id) }),
+      records: idbSyncRecords(open, () => 'Desktop app on Linux'),
+      remote: this.remote,
+      keys: own,
+      inUse: { keys: (kind) => this.inUse(kind) },
+      events: {
+        emit: (e) => {
+          const text = eventWords(e);
+          if (text) this.h.sys(text);
+        },
+      },
+      specs: SYNC_SPECS.filter((s) => KINDS.includes(s.kind) && (this.writes.size === 0 || this.writes.has(s.kind))),
+    });
+    onSyncControl({ stop: () => (this.paused = true), pause: () => (this.paused = true), resume: () => (this.paused = false) });
+    onStored((kind) => (KINDS as readonly string[]).includes(kind) && (kind === 'profile' || kind === 'script' || !this.inGame) && this.soon());
+    onPlaying((on) => {
+      this.inGame = on;
+      if (on) return;
+      void sessionLostLater();
+      this.soon();
+    });
+    setInterval(() => void this.sync(), PERIOD);
+    await this.sync();
+  }
+  private inGame = false;
+
+  private soon(): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.sync(), AFTER_CHANGE);
+  }
+
+  /** What a game plays with is not changed under it. */
+  private async inUse(kind: SyncKind): Promise<ReadonlySet<string>> {
+    if (!this.inGame) return new Set();
+    if (kind === 'profile') return new Set([(await this.h.profiles.get(this.h.profile()))?.id ?? '']);
+    if (kind === 'scriptData') return new Set(this.h.library().enabledNames());
+    if (kind === 'script') return new Set(this.h.library().backupRecords().scripts.filter((s) => s.enabled).map((s) => s.id));
+    if (kind === 'timers') return new Set([this.h.character() ?? '']);
+    return new Set();
+  }
+
+  private async sync(): Promise<void> {
+    if (!this.engine || this.paused) return;
+    try {
+      const r = await this.engine.sync();
+      if (r.type === 'session_ended') return sessionLost(r.reason);
+      const { waiting } = this.engine.status.get();
+      if (r.type === 'synced') this.last = `synced ${new Date().toTimeString().slice(0, 5)}`;
+      else if (r.type === 'refused' && this.writes.size === 0) {
+        const n = (await this.engine.unsynced()).length;
+        this.last = `read ${new Date().toTimeString().slice(0, 5)}; ${n} of this app's own changes stay here (it only reads)`;
+      } else this.last = `not synced (${r.type}); ${waiting} waiting`;
+      if (r.type === 'synced' || r.type === 'refused') await this.seedSettings();
+    } catch (e) {
+      this.last = `not synced: ${e instanceof Error ? e.message : String(e)}`;
+    }
+  }
+
+  /** Once per account: the web's desktop settings, read and laid here. */
+  private async seedSettings(): Promise<void> {
+    const open = spaceDb(currentNameKey()!);
+    if ((await readMeta(open, [SEEDED]))[SEEDED]) return;
+    const spec = ITEM_SPECS.settings;
+    for (let since = 0; ; ) {
+      const page = await this.remote.changes(since);
+      for (const i of page.items) {
+        if (i.kind !== 'settings' || i.deleted || !i.blob) continue;
+        const d = await this.codec!.open(spec, i.id, i.blob);
+        const item = d.ok ? (d.body as unknown as SettingsItem) : null;
+        if (item?.type !== 'desktop') continue;
+        await this.h.settings.reload({ force: true, record: item.record });
+        this.h.sys('The settings are copied from the web client, this once.');
+      }
+      if (!page.more) break;
+      since = page.cursor;
+    }
+    await writeMeta(open, { [SEEDED]: true });
+  }
+
+  // --------------------------------------------------------------- commands
+
+  private refused(): { n: number; at: number } {
+    const t = JSON.parse(localStorage.getItem(TRIES) ?? 'null') as { n: number; at: number } | null;
+    return t && Date.now() - t.at < REFUSED_FOR ? t : { n: 0, at: 0 };
+  }
+
+  /** `#login <name>`: the next line is the password. */
+  login(name: string): void {
+    const { sys } = this.h;
+    if (!this.address) return sys('This start of the app has no account service.');
+    if (currentSpace().kind === 'account') return sys(`Logged in as ${currentNameKey()}. #logout first.`);
+    if (!name) return sys('#login <account name>. Accounts are made on the web site.');
+    if (this.inGame) return sys('Leave the game first: the app starts again when you log in.');
+    if (this.refused().n >= REFUSED_MOST) return sys('Two logins were refused. Log in once on the web site, or wait 15 minutes.');
+    this.asking = name;
+    this.h.mask(true);
+    sys(`Password for ${name} (not shown; an empty line cancels):`);
+  }
+
+  /**
+   * A typed line, before anything else sees it: the answer to a password
+   * asked for, or an account command. True when it was one: it must never
+   * go on to the game (a command the rules do not know does).
+   */
+  line(text: string): boolean {
+    const [, command, args = ''] = /^\s*#(login|logout|sync)\b\s*(.*?)\s*$/i.exec(text) ?? [];
+    if (command && this.asking === null) {
+      if (command.toLowerCase() === 'login') this.login(args);
+      else if (command.toLowerCase() === 'logout') void this.logout(args === 'yes');
+      else void this.status();
+      return true;
+    }
+    const name = this.asking;
+    if (name === null) return false;
+    this.asking = null;
+    this.h.mask(false);
+    if (text === '') this.h.sys('No login.');
+    else void this.enter(name, text);
+    return true;
+  }
+
+  private async enter(name: string, password: string): Promise<void> {
+    this.h.sys('Logging in...');
+    const r = await this.flows.startLogin(name, password).submit();
+    if (r.ok) {
+      localStorage.removeItem(TRIES);
+      if (!(await enterAccount(r.value.name))) this.h.sys('The login could not be kept.');
+      return;
+    }
+    if (r.code === 'invalid_login') localStorage.setItem(TRIES, JSON.stringify({ n: this.refused().n + 1, at: Date.now() }));
+    this.h.sys(`Not logged in. ${WHY[r.code] ?? r.code}`);
+  }
+
+  async logout(force: boolean): Promise<void> {
+    const { sys } = this.h;
+    if (currentSpace().kind !== 'account') return sys('Not logged in.');
+    if (this.inGame) return sys('Leave the game first: the app starts again when you log out.');
+    await this.sync();
+    if (!force) {
+      const left = (await this.engine?.unsynced())?.length ?? 0;
+      const db = await openWebcockpitDb();
+      const runs = await idbRequest(db.transaction(STORE.runs).objectStore(STORE.runs).count());
+      db.close();
+      // (Recorded runs are not synced by the app: they are never anywhere else.)
+      if (left + runs > 0) return sys(`Only in this app, and lost by logging out: ${left} changes, ${runs} recorded runs. #logout yes throws them away.`);
+    }
+    this.paused = true;
+    const r = await this.flows.logout();
+    if (r.ok) return void (await leaveAccount('Logged out.'));
+    this.paused = false;
+    sys(`Not logged out. ${WHY[r.code] ?? r.code}`);
+  }
+
+  async status(): Promise<void> {
+    if (!this.address) return this.h.sys('This start of the app has no account service.');
+    if (currentSpace().kind !== 'account') return this.h.sys('Not logged in. #login <account name>.');
+    await this.sync();
+    this.h.sys(`${currentNameKey()} at ${this.address}: ${this.last}.`);
+  }
+}

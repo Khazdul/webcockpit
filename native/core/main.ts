@@ -26,7 +26,9 @@ import { UI_COLORS } from '../../src/theme/presets';
 import { TRUECOLOR, gmcpKey } from '../../src/core/types';
 import { Cockpit, type CockpitWire, type Popped } from './cockpit';
 import type { FieldEvent } from '../../src/panes/script-pane';
-import { FileProfiles } from './profiles';
+import { AccountProfiles, FileProfiles } from './profiles';
+import { currentSpace, takeSpaceMessage } from '../../src/core/space';
+import { Cloud } from './cloud';
 import { PaneSurface } from './surface';
 import { CharacterView, GroupView, type PaneEnv, TimersView } from './views/builtin';
 import { CommView } from './views/comm';
@@ -54,9 +56,13 @@ type Wire =
   | ['anchor', number] // the line just sent may get others after it
   | ['after', number, string, WireRun[]]
   | ['quit']
+  | ['restart']
   | RemoteWire
   | ['split', number]
   | CockpitWire;
+
+/** A change of space loads the page again (src/core/space.ts): here the app starts again. */
+(globalThis as { location: unknown }).location = { pathname: '/', search: '', replace: () => out(['restart']) };
 
 let batch: Wire[] = [];
 const out = (w: Wire): void => void batch.push(w);
@@ -177,7 +183,7 @@ store.subscribe(announceView);
 store.subscribe((n, p) => n.output.splitShare !== p.output.splitShare && out(['split', n.output.splitShare]));
 const assembler = new LineAssembler(beforeBus(bus, poll));
 const session = new Session({ bus, sink: assembler, socketFactory });
-const profiles = new FileProfiles();
+const profiles = currentSpace().kind === 'account' ? new AccountProfiles() : new FileProfiles();
 const settings: { profile: string; windows: Record<string, Popped> } = { profile: 'default', windows: {}, ...(JSON.parse(host.read('settings.json') ?? '{}') as object) };
 const saveSettings = (): void => host.write('settings.json', `${JSON.stringify(settings, null, 2)}\n`);
 let cols = 80;
@@ -281,16 +287,21 @@ function client(name: string, args: string): void {
     case 'exit':
       return out(['quit']);
     case 'profile':
-      if (!args) return sys(`Profile ${settings.profile}. Choose with #profile <name>: ${profiles.names().join(', ')}.`);
-      if (!profiles.names().includes(args)) return sys(`There is no profile ${args}. There are: ${profiles.names().join(', ')}.`);
-      settings.profile = args;
-      saveSettings();
-      return void loadProfile();
+      return void profileCommand(args);
     case 'panes':
       return paneCommand(args);
     default:
       sys(`#${name} is not in this client yet.`);
   }
+}
+
+async function profileCommand(args: string): Promise<void> {
+  const names = await profiles.names();
+  if (!args) return sys(`Profile ${settings.profile}. Choose with #profile <name>: ${names.join(', ')}.`);
+  if (!names.includes(args)) return sys(`There is no profile ${args}. There are: ${names.join(', ')}.`);
+  settings.profile = args;
+  saveSettings();
+  await loadProfile();
 }
 
 /** `#panes`: the list; `#panes <name> [on|off|window|client]`. */
@@ -309,7 +320,7 @@ async function loadProfile(): Promise<void> {
   // (Read again at every connection, so a file edited elsewhere is taken up.)
   const name = settings.profile;
   await writeBack.flush();
-  const text = profiles.text(name);
+  const text = await profiles.text(name);
   if (text === null) return sys(`Profile ${name} not found; no profile loaded.`);
   const r = script.loadProfile(text);
   if (!r.ok) {
@@ -353,6 +364,16 @@ async function startScripts(): Promise<void> {
   await h.start();
   scripts = h;
 }
+
+const cloud = new Cloud({
+  profiles: profiles.asStore(),
+  settings: store,
+  library: () => library,
+  profile: () => settings.profile,
+  character: () => charName || null,
+  sys,
+  mask: (on) => out(['mask', on]),
+});
 
 let macrosAt = -1;
 let macros = '';
@@ -411,6 +432,7 @@ bus.on('gmcp', (m) => {
 });
 bus.on('conn.state', ({ state, reason }) => {
   out(['state', state, reason ?? '']);
+  if (state === 'playing' || state === 'disconnected') cloud.playing(state === 'playing');
   if (state === 'connecting') {
     assembler.reset();
     sys('Connecting to MUME...');
@@ -440,20 +462,34 @@ const user = (fn: () => void): void => {
 Object.assign(globalThis, {
   coreStart(): void {
     sys(`MUME Cockpit for the desktop, core ${CLIENT_VERSION} (${CLIENT_COMMIT}).`);
+    const said = takeSpaceMessage();
+    if (said) sys(said);
     void store
       .load()
       .then(() => out(['split', store.get().output.splitShare]))
       .then(announceView)
       .then(startScripts)
       .catch((e: unknown) => sys(`Scripts could not start: ${e instanceof Error ? e.message : String(e)}`))
-      .then(() => session.connect());
+      .then(async () => {
+        if (!(await cloud.fresh())) {
+          session.connect();
+          return cloud.start();
+        }
+        // The account's things first, and the profile its web client plays with.
+        sys('Fetching the account...');
+        await Promise.race([cloud.start(), new Promise((r) => setTimeout(r, 10_000))]);
+        const chosen = store.get().profile;
+        settings.profile = (await profiles.names()).includes(chosen) ? chosen : 'default';
+        saveSettings();
+        session.connect();
+      });
   },
   coreNet(what: 'open' | 'data' | 'close', v: Uint8Array | string): void {
     if (what === 'data') sock?.onData?.(v as Uint8Array);
     else if (what === 'open') sock?.onOpen?.();
     else sock?.onClose?.(v as string);
   },
-  coreSubmit: (text: string, secret: boolean): void => (secret && isConnected() ? session.sendCommand(text) : user(() => script.input(text))),
+  coreSubmit: (text: string, secret: boolean): void => cloud.line(text) ? undefined : (secret && isConnected() ? session.sendCommand(text) : user(() => script.input(text))),
   coreKey: (name: string): void => user(() => void script.runMacro(name)),
   /** The window in cells, the input line's row among them. */
   coreSize(c: number, r: number, w: number, h: number, dpr: number): void {

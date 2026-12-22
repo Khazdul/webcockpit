@@ -8,7 +8,7 @@
 | Panes and the key manager | built |
 | Map | built |
 | Popped-out panes | built |
-| Sync | not started |
+| Sync | works against a local service, both ways; not used with a real account |
 
 Official, 2026-12-22 (`notes/research/latency/series-native-p1.sh`; through
 MMapper, mains, performance, 3 runs of 40 a cell; ms, server write -> first
@@ -43,4 +43,13 @@ none to the client).
   finished pictures are shared textures, so text never waits for it.
 - MUME's texts to edit open in a plain window (`app/src/editor.rs`).
 - Never tried: a login on the real MUME (only its welcome screen).
-- Next: sync, the owner's short session.
+- Sync (`core/cloud.ts`): the web client's login, crypto and engine, off
+  without `--cloud <address>`. Reads only; writing (`--cloud-write`) is
+  taken for a service on this machine alone. Keys and session in the
+  keyring. `#login`, `#logout`, `#sync`. Checked with `tools/cloud-account.sh`
+  against `npm run dev:cloud`: login, pull, push, a conflict, refused logins,
+  logout. Not synced: settings (copied once), recorded runs, looks.
+- Fixed: with a recorded run in the data file the next start read it as
+  empty. A file that does not read now stops the app.
+- Next: the owner's short session; the owner's account, reading only, on
+  their word. Before any writing there: the dated local backup.
