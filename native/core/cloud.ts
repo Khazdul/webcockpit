@@ -356,6 +356,10 @@ export class Cloud {
   get name(): string | null {
     return currentSpace().kind === 'account' ? (this.spelt ?? currentNameKey()) : null;
   }
+  /** The web client's address: what the app has no page for is there. */
+  get site(): string {
+    return `${this.address}/`;
+  }
   get on(): boolean {
     return !!this.address;
   }

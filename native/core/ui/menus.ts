@@ -17,7 +17,8 @@ import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups'
 import { LK } from './lantern';
 import { LayoutDialog } from './layout-dialog';
 import { LookPicker, type LookPickerHost } from './look-picker';
-import { AboutPage, AccountPage, LoginPage } from './pages';
+import { AboutPage } from './about';
+import { AccountPage, LoginPage } from './pages';
 import { ProfileEditor, type ProfileEditorHost } from './profile-editor';
 import { ProfilesPage } from './profiles-page';
 import { ScriptEditor } from './script-editor';
@@ -33,7 +34,7 @@ import { SettingsPopup } from './settings-popup';
 import { Ui, type UiWire, type View } from './ui';
 
 export interface MenusHost {
-  out(w: UiWire | ToolWire | ['ownModal', string] | ['quit'] | ['fullscreen']): void;
+  out(w: UiWire | ToolWire | ['ownModal', string] | ['quit'] | ['fullscreen'] | ['browse', string]): void;
   cloud: Cloud;
   store: SettingsStore;
   cockpit: Cockpit;
@@ -383,7 +384,7 @@ export class Menus {
   private async open(what: string): Promise<void> {
     const { h, ui, scenery } = this;
     if (what === 'quit') return h.out(['quit']);
-    if (what === 'about') return ui.push(new AboutPage(ui, scenery, `core ${CLIENT_VERSION} (${CLIENT_COMMIT})`));
+    if (what === 'about') return ui.push(new AboutPage(ui, scenery, `core ${CLIENT_VERSION} (${CLIENT_COMMIT})`, (a) => h.out(['browse', a])));
     if (!this.loaded) return this.start.flash('One moment: the app is reading what it has.', false, 2000);
     if (what === 'enter') {
       ui.clear();
@@ -419,6 +420,7 @@ export class Menus {
         name: () => h.cloud.name ?? '',
         sync: () => ({ text: `${h.cloud.words[0]!.toUpperCase()}${h.cloud.words.slice(1)}.`, mark: mark[h.cloud.state ?? 'offline'] }),
         syncNow: () => h.cloud.sync(),
+        web: () => h.out(['browse', h.cloud.site]),
         losses: () => h.cloud.losses(),
         refuse: () => {
           const [name] = this.unsaved();

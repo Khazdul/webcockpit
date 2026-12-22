@@ -181,6 +181,8 @@ export interface AccountHost {
   /** What the sync did last, in words; `soon`: it is at work. */
   sync(): { text: string; mark: string };
   syncNow(): Promise<void>;
+  /** Opens the web site. */
+  web(): void;
   /** What only this app has. */
   losses(): Promise<{ changes: number; runs: number }>;
   /** Why one cannot log out now, or null. */
@@ -235,6 +237,7 @@ export class AccountPage extends BoxPage {
     if (this.losing) return void (l === 'k' ? this.stay() : l === 't' ? this.leave() : 0);
     if (l === 's') this.sync();
     if (l === 'l') this.leave();
+    if (l === 'w') this.h.web();
   }
 
   protected content(s: Svg, hots: Hot[], at: Rect): number {
@@ -258,9 +261,10 @@ export class AccountPage extends BoxPage {
       ]);
     }
     if (this.error) y = para(s, at, y, this.error, LK.danger) + 10;
-    y = para(s, at, y, 'To change account, log out and log in with the other one. The app starts again each time; what is in the account stays there.', LK.dim, 15.5) + 16;
+    y = para(s, at, y, 'To change account, log out and log in with the other one. The app starts again each time; what is in the account stays there. The password, the recovery code, the other places you are logged in and deleting the account are on the web site.', LK.dim, 15.5) + 16;
     return this.buttons(s, hots, at, y, [
       { id: 'sync', label: 'Sync now', letter: 's', icon: 'reset', disabled: !!this.busy, press: this.sync },
+      { id: 'web', label: 'Web site', letter: 'w', press: () => this.h.web() },
       { id: 'leave', label: this.busy === 'leave' ? 'Logging out' : 'Log out', letter: 'l', disabled: !!this.busy, press: this.leave },
     ]);
   }
@@ -280,22 +284,4 @@ export function toggle(s: Svg, x: number, y: number, on: boolean): void {
     r: 7, shadow: [{ y: 1, blur: 2, color: 'rgba(0,0,0,.6)' }, { spread: 0.5, color: '#000' }],
     fill: [{ rx: 11.4, ry: 11.4, cx: 5, cy: 4.2, stops: on ? [[0.14, '#fffaf0'], [0.32, '#e8cfa6'], [0.66, '#8a6a48'], [1, '#2a1d12']] : [[0.1, '#fff6e4'], [0.28, '#b9a285'], [0.64, '#5a4636'], [1, '#1a120d']] }],
   });
-}
-
-export class AboutPage extends BoxPage {
-  protected readonly title = 'About';
-  protected override readonly wide = 520;
-  constructor(ui: Ui, scenery: Scenery, private readonly version: string) {
-    super(ui, scenery);
-  }
-  protected content(s: Svg, _hots: Hot[], at: Rect): number {
-    const f = display(20, 0.1);
-    s.text(at.x + at.w / 2, baseline(f, at.y, 26), 'MUME Cockpit', f, { color: LK.on, anchor: 'middle' });
-    const m = mono(12);
-    s.text(at.x + at.w / 2, baseline(m, at.y + 30, 18), this.version, m, { color: LK.dim, anchor: 'middle' });
-    let y = at.y + 62;
-    y = para(s, at, y, 'A client for MUME, Multi-Users in Middle-earth. The desktop app shares its rules, panes, map and scripts with the web client WebCockpit.', LK.text, 16.5, false, true) + 10;
-    y = para(s, at, y, 'The quotes are from The Hobbit and The Lord of the Rings by J.R.R. Tolkien. The fonts are Cinzel, Cormorant and Hack, under their open licences.', LK.dim, 15.5, true, true);
-    return y - at.y;
-  }
 }

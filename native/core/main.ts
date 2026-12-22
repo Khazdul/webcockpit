@@ -85,6 +85,7 @@ type Wire =
   | ['ownModal', string] // a popup in that pane's own window has its mouse and keys; '': no more
   | ['pick'] // the player chooses a map file
   | ['fullscreen']
+  | ['browse', string] // an address for the desktop's browser
   | ['look', Look]
   | ['restart']
   | ['unsaved', string] // why something is not on the disk; '' when all is

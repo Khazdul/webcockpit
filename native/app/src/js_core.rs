@@ -411,6 +411,7 @@ enum Wire {
     Copy(tag::Copy, String, bool),
     ResetDead((tag::ResetDead,)),
     Fullscreen((tag::Fullscreen,)),
+    Browse(tag::Browse, String),
     Restart((tag::Restart,)),
     Unsaved(tag::Unsaved, String),
     Links(tag::Links, Vec<(u32, u32, String)>),
@@ -429,7 +430,7 @@ enum Wire {
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Look "look"
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Browse "browse" Look "look"
         Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after");
 }
 
@@ -471,6 +472,7 @@ impl From<Wire> for CoreEvent {
             Wire::Copy(_, text, primary) => CoreEvent::Copy { text, primary },
             Wire::ResetDead(_) => CoreEvent::ResetDead,
             Wire::Fullscreen(_) => CoreEvent::Fullscreen,
+            Wire::Browse(_, address) => CoreEvent::Browse(address),
             Wire::Quit(_) => CoreEvent::Quit,
             Wire::Look(_, l) => CoreEvent::Look(l),
             Wire::Restart(_) => CoreEvent::Restart,

@@ -344,6 +344,7 @@ impl App {
                         w.window.reset_dead_keys();
                     }
                 }
+                CoreEvent::Browse(address) => self.open(address),
                 CoreEvent::Fullscreen => {
                     if let Some(w) = &self.win {
                         let full = w.window.fullscreen().is_some();

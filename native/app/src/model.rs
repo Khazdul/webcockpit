@@ -88,6 +88,8 @@ pub enum CoreEvent {
     Pick,
     /// Fullscreen, or not any more.
     Fullscreen,
+    /// An address for the desktop's browser.
+    Browse(String),
     /// The settings of how it looks.
     Look(Box<crate::look::Look>),
     /// Another account's things: the app starts again.
