@@ -27,6 +27,8 @@ enum Ask {
     Records(String, String, Sender<Vec<Vec<u8>>>),
     Keys(String, String, Sender<Vec<String>>),
     Record(String, String, String, Sender<Option<Vec<u8>>>),
+    /// Those whose key begins so, with their keys.
+    Run(String, String, String, Sender<Vec<(String, Vec<u8>)>>),
     Sync(Sender<usize>),
 }
 
@@ -181,6 +183,17 @@ impl Store {
                             let r = c.query_row("SELECT v FROM records WHERE db = ? AND store = ? AND key = ?", [d, s, k], |r| r.get(0)).optional();
                             let _ = to.send(r.expect("reading the store"));
                         }
+                        Ask::Run(d, s, from, to) => {
+                            // (What is late is asked for one by one.)
+                            if !late.ops.is_empty() {
+                                let _ = to.send(vec![]);
+                                continue;
+                            }
+                            let end = format!("{from}\u{10ffff}");
+                            let mut q = c.prepare_cached("SELECT key, v FROM records WHERE db = ? AND store = ? AND key >= ? AND key < ?").expect("reading the store");
+                            let r = q.query_map([d, s, from, end], |r| Ok((r.get(0)?, r.get(1)?))).and_then(|r| r.collect()).expect("reading the store");
+                            let _ = to.send(r);
+                        }
                         Ask::Sync(to) => _ = to.send(late.ops.len()),
                     }
                 }
@@ -211,6 +224,11 @@ impl Store {
         let (tx, rx) = channel();
         let _ = self.0.send(Ask::Record(db, store, key, tx));
         rx.recv().ok().flatten()
+    }
+    pub fn run(&self, db: String, store: String, from: String) -> Vec<(String, Vec<u8>)> {
+        let (tx, rx) = channel();
+        let _ = self.0.send(Ask::Run(db, store, from, tx));
+        rx.recv().unwrap_or_default()
     }
     /// Returns when everything before it is written, or tried: how much could not be.
     pub fn sync(&self) -> usize {
@@ -248,12 +266,15 @@ mod tests {
         let st = Store::open(path.clone(), move |why| hears.lock().unwrap().push(why)).unwrap();
         st.write(vec![put("a", b"old")]);
         assert_eq!(st.sync(), 0);
+        let run = |from: &str| st.run("d".into(), "s".into(), from.into());
+        assert_eq!((run("a"), run("b").len()), (vec![("a".into(), b"old".to_vec())], 0));
         // Another program holds the file: nothing can be written.
         let other = Connection::open(&path).unwrap();
         other.execute_batch("BEGIN IMMEDIATE").unwrap();
         st.write(vec![put("a", b"new"), put("b", b"new")]);
         assert_eq!(st.sync(), 2);
         assert_eq!(st.record("d".into(), "s".into(), "a".into()).unwrap(), b"new");
+        assert!(run("a").is_empty());
         assert!(said.lock().unwrap()[0].contains("locked"));
         other.execute_batch("ROLLBACK").unwrap();
         st.write(vec![put("c", b"new")]);

@@ -12,6 +12,7 @@ Object.assign(globalThis, {
     // As SQLite has them: in the order of the text.
     dbKeys: (_db: string, store: string) => (store === 'runChunks' ? STORED.map(([r, n]) => `a["s${r}","n${n}"]`).sort() : []),
     dbRecord: (_db: string, _store: string, key: string) => [null, { runId: JSON.parse(key.slice(1))[0].slice(1), seq: Number(JSON.parse(key.slice(1))[1].slice(1)), lines: 'old' }],
+    dbRun: (_db: string, store: string, from: string) => (store === 'runChunks' ? STORED.flatMap(([r, n]) => (`a["s${r}",` === from ? [`a["s${r}","n${n}"]`, [null, { runId: r, seq: n, lines: 'old' }]] : [])) : []),
     dbMeta: (db: string) => (db === 'stored' ? { version: 1, stores: [{ name: 'runChunks', keyPath: ['runId', 'seq'], auto: false, num: 0, indexes: [] }] } : null),
     dbWrite: () => {},
     cloud: () => null,
@@ -32,6 +33,10 @@ it('finds and keeps in order what an earlier evening stored', async () => {
   const run = (id: string): IDBKeyRange => IDBKeyRange.bound([id, 0], [id, Infinity]);
   expect((await ask(chunks().getAll(run('B/1')))).map((c: { seq: number }) => c.seq)).toEqual(Array.from({ length: 25 }, (_, i) => i));
   expect(await ask(chunks().get(['A/2', 11]))).toEqual({ runId: 'A/2', seq: 11, lines: 'old' });
+  // One written over in the same transaction is the new one.
+  const same = chunks();
+  void same.put({ runId: 'B/1', seq: 3, lines: 'new' });
+  expect((await ask(same.getAll(run('B/1')))).map((c: { lines: string }) => c.lines).indexOf('new')).toBe(3);
   await ask(chunks().put({ runId: 'B/1', seq: 25, lines: 'new' }));
   await ask(chunks().put({ runId: 'A/1', seq: 0, lines: 'new' }));
   expect(await ask(chunks().count(run('B/1')))).toBe(26);

@@ -156,6 +156,12 @@ export class TimersView implements Pane {
     });
   }
 
+  get listOpen(): boolean {
+    return this.menu;
+  }
+  closeList(): void {
+    this.open(false);
+  }
   private open(on: boolean): void {
     this.menu = on;
     this.menuTop = 0;

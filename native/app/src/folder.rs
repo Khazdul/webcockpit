@@ -53,9 +53,13 @@ pub fn private_file(path: &Path) -> io::Result<File> {
 pub fn replace(path: &Path, text: &str, private: bool) -> io::Result<()> {
     let dir = path.parent().expect("a folder");
     if private { make(dir)? } else { std::fs::create_dir_all(dir)? }
+    write(path, text.as_bytes(), private)
+}
+/// The same into a folder that is there, which is left as it is.
+pub fn write(path: &Path, text: &[u8], private: bool) -> io::Result<()> {
     let tmp = path.with_extension("new~");
     let mut f = if private { private_file(&tmp)? } else { File::create(&tmp)? };
-    f.write_all(text.as_bytes())?;
+    f.write_all(text)?;
     f.sync_all()?;
     std::fs::rename(tmp, path)
 }
@@ -206,6 +210,11 @@ mod tests {
         assert_eq!((mode(&d), mode(&d.join("old")), mode(&d.join("old/profiles")), mode(&d.join("old/items.json"))), (0o700, 0o700, 0o700, 0o600));
         replace(&d.join("new/profiles/a.tin"), "a", true).unwrap();
         assert_eq!((mode(&d.join("new")), mode(&d.join("new/profiles")), mode(&d.join("new/profiles/a.tin"))), (0o700, 0o700, 0o600));
+        // Into the player's own folder: the file is private, the folder as it was.
+        std::fs::create_dir(d.join("theirs")).unwrap();
+        std::fs::set_permissions(d.join("theirs"), Permissions::from_mode(0o755)).unwrap();
+        write(&d.join("theirs/runs.gz"), b"r", true).unwrap();
+        assert_eq!((mode(&d.join("theirs")), mode(&d.join("theirs/runs.gz"))), (0o755, 0o600));
         std::fs::remove_dir_all(d).unwrap();
     }
 }

@@ -584,13 +584,17 @@ cockpit.onLayout(() => menus.moved());
 
 let macrosAt = -1;
 let macros = '';
+let listKey = false;
 /** The window decides itself whether a key is a macro, so it must know them. */
 function tellMacros(): void {
   const stores = [script.user, script.scripts, script.system];
   const at = stores.reduce((n, s) => n + s.version, 0);
-  if (at === macrosAt) return;
+  // (Escape is the list's while one is open; everything else is still typed to the game.)
+  const list = cockpit.listOpen;
+  if (at === macrosAt && list === listKey) return;
   macrosAt = at;
-  const names = stores.flatMap((s) => s.rules('macro').map((r) => r.pattern)).map((k) => normalizeKey(k) ?? k);
+  listKey = list;
+  const names = [...(list ? ['Escape'] : []), ...stores.flatMap((s) => s.rules('macro').map((r) => r.pattern)).map((k) => normalizeKey(k) ?? k)];
   const key = names.join('\n');
   if (key === macros) return;
   macros = key;
@@ -718,7 +722,10 @@ Object.assign(globalThis, {
     user(() => script.input(text));
   },
   /** (The window holds a macro back under a mask; the mask may be on its way there.) */
-  coreKey: (name: string): void => user(() => void (gate.open() && script.runMacro(name))),
+  coreKey: (name: string): void => {
+    if (name === 'Escape' && cockpit.listOpen) return cockpit.closeLists();
+    user(() => void (gate.open() && script.runMacro(name)));
+  },
   /** The window in cells, the input line's row among them. */
   coreSize(c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number, full: boolean): void {
     menus.bar.full = full;
@@ -740,7 +747,9 @@ Object.assign(globalThis, {
   coreEdit: (key: string, send: boolean, text: string): void => remote.done(key, send, text),
   coreMap: (b: ArrayBuffer): void => map.take(host.unpack(b) as FromMap),
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
-  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number): void => {
+  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press', x: number, y: number): void => {
+    // (Told of every press, also on what is not a pane.)
+    if (what === 'press') return cockpit.closeLists({ win, x, y });
     if (what === 'down') poll.activity();
     const popup = ownPopup(win);
     if (popup) return popup.ui.mouse(what, x * popup.w, y * popup.h, 1);
