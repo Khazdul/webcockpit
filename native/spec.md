@@ -82,10 +82,9 @@
 - Character, Group, Timers, Comm with its reply line, the map and the script
   panes: docked, floating or in an ordinary window with an app id of its own
   (`mumecockpit-<pane>`).
-- The Gear among the buttons of Map, Group, Character and Comm opens the
-  pane's own settings beside it, as the web's; in a pane's own window it is
-  left of ↙ and the settings open there. Timers' are made but have no Gear
-  until the pane is drawn as the web's (`GEAR_IDS`).
+- The Gear among the buttons of Map, Group, Character, Comm and Timers opens
+  the pane's own settings beside it, as the web's; in a pane's own window it
+  is left of ↙ and the settings open there.
 - Closing hides. Turned on again a pane comes back in the same form; only
   the player changes the form (↗ and ↙, or `#panes <name> window|client`).
   Back in the client it returns to its last place.
