@@ -110,6 +110,11 @@ minutes. New accounts, recovery and community are the web site's.
 | Looks and own images | yes, shown | never: they are chosen on the web |
 | Others' looks (the shared directory) | asked for the group's players and their shared images, unless `character.shareLook` is off | never: the app reports nothing, and Rust lets no other request to it out |
 
+- The heartbeat (the web's ADR 0147, `core/beat.ts`): a random number of this
+  folder's, the core's version, `desktop`, `other`, and start page or game,
+  every five minutes and when that changes. Without a cookie, only with the
+  service's flag `stats`, not from a check (`may_beat`), and not from a start
+  page nobody sees.
 - What may be written is a list in Rust (`REAL` in `app/src/cloud.rs`) that
   stops anything else at the door. A new kind is tried against a local
   service first and added only on the owner's word.
