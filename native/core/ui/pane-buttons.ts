@@ -1,6 +1,7 @@
 // A pane's hover buttons (src/layout/pane-buttons.ts): the cross, and left
 // of it the way to a window of its own and the pane's look, or for a docked
-// pane the look of the docks. Where they stand, and their picture.
+// pane the look of the docks; first of all the Gear of a pane with settings.
+// Where they stand, and their picture.
 
 import { CROSS_CELLS_BORDERLESS, CROSS_CELLS_FRAMED, LOOK_BUTTON_CELLS, PANE_LOOKS, lookButtonsFit, lookOn } from '../../../src/layout/pane-buttons';
 import type { PaneSettings } from '../../../src/settings/types';
@@ -10,7 +11,7 @@ import { lab, lch, mixSrgb, thin } from './ink';
 import { dropped, hack } from './pane';
 import { type Shadow, Svg, lineBase, width } from './svg';
 
-export type ButtonId = 'color' | 'border' | 'glass' | 'dock' | 'own' | 'close';
+export type ButtonId = 'gear' | 'color' | 'border' | 'glass' | 'dock' | 'own' | 'close';
 export interface ButtonBox {
   what: ButtonId;
   /** From the pane's left edge, cells. */
@@ -23,19 +24,19 @@ export interface ButtonBox {
  * from the left; the cross and the own window's button always stay. `keep`:
  * cells at the left that stay clear.
  */
-export function buttonBoxes(cols: number, o: { framed: boolean; docked: boolean; temp: boolean; keep?: number }): ButtonBox[] {
+export function buttonBoxes(cols: number, o: { framed: boolean; docked: boolean; temp: boolean; gear?: boolean; keep?: number }): ButtonBox[] {
   const end = cols - (o.framed ? CROSS_CELLS_FRAMED : CROSS_CELLS_BORDERLESS);
   const close: ButtonBox = { what: 'close', x: end, w: 3 };
   if (o.temp) return [close];
   const own: ButtonBox = { what: 'own', x: end - LOOK_BUTTON_CELLS, w: LOOK_BUTTON_CELLS };
-  const all: ButtonId[] = o.docked ? ['dock'] : [...PANE_LOOKS];
+  const all: ButtonId[] = [...(o.gear ? (['gear'] as const) : []), ...(o.docked ? (['dock'] as const) : PANE_LOOKS)];
   const fit = lookButtonsFit(cols, 1, o.keep ?? 0, cols - own.x, all.length, 0);
   const some = all.slice(all.length - fit);
   return [...some.map((what, i) => ({ what, x: own.x - LOOK_BUTTON_CELLS * (some.length - i), w: LOOK_BUTTON_CELLS })), own, close];
 }
 
 /** Cells from a framed pane's right end that its whole set takes. */
-export const hoverCells = (temp: boolean): number => CROSS_CELLS_FRAMED + (temp ? 0 : LOOK_BUTTON_CELLS * (PANE_LOOKS.length + 1));
+export const hoverCells = (temp: boolean, gear = false): number => CROSS_CELLS_FRAMED + (temp ? 0 : LOOK_BUTTON_CELLS * (PANE_LOOKS.length + (gear ? 2 : 1)));
 
 export interface ButtonLook {
   color: string;
@@ -74,7 +75,8 @@ export function buttonSheet(list: readonly ButtonBox[], c: CellPx, at: ButtonRow
   const { px } = at;
   const x0 = list[0]!.x * c.w;
   const last = list.at(-1)!;
-  const s = new Svg({ x: x0, y: 0, w: (last.x + last.w) * c.w - x0, h: c.h }, 0, c.dpr);
+  // (Under a frame's band the icons reach a little below the row.)
+  const s = new Svg({ x: x0, y: 0, w: (last.x + last.w) * c.w - x0, h: c.h + 4 }, 0, c.dpr);
   const icon = 0.66 * px;
   const font = hack(px);
   for (const b of list) {
@@ -89,7 +91,7 @@ export function buttonSheet(list: readonly ButtonBox[], c: CellPx, at: ButtonRow
     const draw = (): void =>
       void s.group(`transform="translate(${box.x} ${box.y}) scale(${icon / 12})"`, () => {
         if (b.what === 'color') wheel(s, k, over === 'color');
-        else s.raw(shape(b.what as 'border' | 'glass' | 'dock', color, k.settings));
+        else s.raw(shape(b.what as 'gear' | 'border' | 'glass' | 'dock', color, k.settings));
       });
     // (The wheel's mask cuts its shadow off.)
     if (b.what === 'color') draw();
@@ -98,8 +100,12 @@ export function buttonSheet(list: readonly ButtonBox[], c: CellPx, at: ButtonRow
   return s;
 }
 
-/** LOOK_ICONS and DOCK_ICON, in a box of 12. */
-function shape(what: 'border' | 'glass' | 'dock', color: string, p: Readonly<PaneSettings>): string {
+/** LOOK_ICONS, GEAR_ICON and DOCK_ICON, in a box of 12. */
+function shape(what: 'gear' | 'border' | 'glass' | 'dock', color: string, p: Readonly<PaneSettings>): string {
+  if (what === 'gear') {
+    const ring = (r: number, w: number, more = ''): string => `<circle cx="12" cy="12" r="${r}" stroke-width="${w}"${more}/>`;
+    return `<g transform="scale(0.5)" fill="none" stroke="${color}">${ring(8.2, 3.6, ' stroke-dasharray="3.2 3.24"')}${ring(5.6, 2.4)}${ring(1.9, 2)}</g>`;
+  }
   if (what === 'border') return `<rect x="1.5" y="1.5" width="9" height="9" rx="2.25" fill="none" stroke="${color}" stroke-width="1.25"${lookOn('border', p) ? '' : ' opacity="0.4"'}/>`;
   if (what === 'dock') return `<rect x="1" y="2" width="10" height="8" rx="2" fill="none" stroke="${color}" stroke-width="1.25"/><path d="M7.25 2.6h1.5a1.65 1.65 0 0 1 1.65 1.65v3.5a1.65 1.65 0 0 1-1.65 1.65h-1.5z" fill="${color}"/>`;
   if (lookOn('glass', p)) return `<path fill="${thin(color, 0.72)}" fill-rule="evenodd" d="M3.5 1h5A2.5 2.5 0 0 1 11 3.5v5A2.5 2.5 0 0 1 8.5 11h-5A2.5 2.5 0 0 1 1 8.5v-5A2.5 2.5 0 0 1 3.5 1zM2.2 3.4 3.4 2.2H5L2.2 5zM2.2 6.2 6.2 2.2H7.2L2.2 7.2z"/>`;

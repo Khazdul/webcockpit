@@ -7,24 +7,28 @@ import type { SettingsStore } from '../../../src/settings/store';
 import type { Cloud } from '../cloud';
 import type { Cockpit } from '../cockpit';
 import type { Transition } from '../../../src/gmcp/clock';
+import type { MapFiles } from '../map-files';
 import type { Runs } from '../runs';
 import type { Rect } from './svg';
 import { Bar, type BarButton, type BarHost } from './bar';
 import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups';
 import { LK } from './lantern';
+import { LayoutDialog } from './layout-dialog';
 import { AboutPage, AccountPage, LoginPage, ScriptsPage } from './pages';
 import { ProfileEditor, type ProfileEditorHost } from './profile-editor';
 import { ProfilesPage } from './profiles-page';
 import { type ToolWire, Tools } from './tools';
 import type { Profiles } from '../profiles';
 import { Scenery, StartMenu } from './start';
+import type { PaneId } from '../../../src/layout/types';
 import { DockPopup } from './dock-look';
+import { GearPopup } from './gear-popups';
 import { Popup } from './popup';
 import { SettingsPopup } from './settings-popup';
-import { Ui, type UiWire } from './ui';
+import { Ui, type UiWire, type View } from './ui';
 
 export interface MenusHost {
-  out(w: UiWire | ToolWire | ['quit'] | ['fullscreen']): void;
+  out(w: UiWire | ToolWire | ['ownModal', string] | ['quit'] | ['fullscreen']): void;
   cloud: Cloud;
   store: SettingsStore;
   cockpit: Cockpit;
@@ -52,6 +56,9 @@ export interface MenusHost {
   /** Where the input row's end is. */
   inputRow: BarHost['place'];
   runs: Runs;
+  files: MapFiles;
+  /** A pane's own window in logical px. */
+  ownView(pane: PaneId): View | null;
 }
 
 export class Menus {
@@ -85,13 +92,22 @@ export class Menus {
       profile: h.profile,
       capture: h.capture,
       keep: (cells, notice) => h.cockpit.setBar(cells, notice),
-      open: () => (this.ui.top instanceof Popup && this.ui.top.id !== 'dock' ? this.ui.top.id : null),
+      open: () => {
+        const { top } = this.ui;
+        const popup = top instanceof LayoutDialog ? top.under : top;
+        const id = popup instanceof Popup ? popup.id : null;
+        return id === 'dock' || id === 'gear' ? null : id;
+      },
       press: (b) => void this.press(b),
       reconnect: () => void (h.connected() || h.enter()),
     }, this.ui);
     this.ui.always(this.bar);
     this.bar.measure();
-    h.store.subscribe(() => this.ui.changed());
+    h.files.changed = () => this.changed();
+    h.store.subscribe(() => {
+      this.ui.changed();
+      this.own?.ui.changed();
+    });
     h.library.subscribe(() => this.ui.changed());
   }
 
@@ -121,6 +137,17 @@ export class Menus {
   /** The panes were laid out: the bar goes with them. */
   moved(): void {
     const at = JSON.stringify(this.h.inputRow());
+    const { top } = this.ui;
+    if (this.own) {
+      const view = this.h.ownView(this.own.pane);
+      if (!view || !(this.own.ui.top as GearPopup | undefined)?.stands) this.closeOwn();
+      else if (JSON.stringify(view) !== JSON.stringify(this.own.ui.view)) this.own.ui.resize(view.w, view.h, view.dpr);
+    }
+    if (top instanceof GearPopup) {
+      // It follows its pane, and goes with it.
+      if (top.stands) this.ui.changed();
+      else top.close();
+    }
     if (at !== this.placed) this.ui.changed();
     this.placed = at;
   }
@@ -136,7 +163,7 @@ export class Menus {
     if (open === b) return;
     if (b === 'profile') ui.push(new ProfilePopup(ui, bar, h.store, names, h.profile, h.chooseProfile, (n) => (ui.clear(), this.editProfile(n))));
     else if (b === 'scripts') ui.push(new ScriptsPopup(ui, bar, h.store, () => h.library.list(), (n, on) => h.library.setEnabled(n, on)));
-    else if (b === 'settings') ui.push(new SettingsPopup(ui, bar, h.store, h.cockpit));
+    else if (b === 'settings') ui.push(new SettingsPopup(ui, bar, h.store, h.cockpit, h.files));
     else if (b === 'panes') ui.push(new PanesPopup(ui, bar, h.store, h.cockpit));
     else {
       ui.push(new ExitPopup(ui, bar, h.store, {
@@ -155,6 +182,41 @@ export class Menus {
   dockLook(by: Rect): void {
     this.ui.clear();
     this.ui.push(new DockPopup(this.ui, this.bar, this.h.store, by));
+  }
+
+  /** The Gear of a pane. */
+  gear(pane: PaneId): void {
+    const { store, cockpit, files, cloud } = this.h;
+    const host = { store, cockpit, files, shared: cloud.on };
+    this.ui.clear();
+    this.closeOwn();
+    if (!cockpit.isOwn(pane)) return this.ui.push(new GearPopup(this.ui, this.bar, pane, host));
+    const view = this.h.ownView(pane);
+    if (!view) return;
+    // In the pane's own window: what is pressed and typed there is the popup's while it is open.
+    const ui = new Ui((w) => {
+      if (w[0] === 'cursor') return this.h.out(w);
+      if (!w[1]) this.own = null;
+      this.h.out(['ownModal', w[1] ? pane : '']);
+    }, '', `own/${pane}/`);
+    ui.view = view;
+    ui.push(new GearPopup(ui, null, pane, host));
+    this.own = { pane, ui };
+  }
+  /** The popup in a pane's own window. */
+  own: { pane: PaneId; ui: Ui } | null = null;
+  private closeOwn(): void {
+    this.own?.ui.clear();
+    this.own?.ui.flush();
+  }
+  /** Of a popup's or a pane's: something it shows has changed. */
+  changed(): void {
+    this.ui.changed();
+    this.own?.ui.changed();
+  }
+  flush(): void {
+    this.ui.flush();
+    this.own?.ui.flush();
   }
 
   /** Opens a profile's editor in a window of its own. */

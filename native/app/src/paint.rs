@@ -26,7 +26,7 @@ pub fn assets() -> PathBuf {
 // ------------------------------------------------------------------ fonts
 
 /// Family, bold (600 and up), italic, file in public/fonts.
-const FACES: [(&str, bool, bool, &str); 9] = [
+const FACES: [(&str, bool, bool, &str); 23] = [
     ("Cinzel", false, false, "Cinzel-Medium-latin"),
     ("Cinzel", true, false, "Cinzel-Bold-latin"),
     ("Cormorant Garamond", false, false, "CormorantGaramond-Medium-latin"),
@@ -36,6 +36,21 @@ const FACES: [(&str, bool, bool, &str); 9] = [
     ("Cormorant SC", true, false, "CormorantSC-SemiBold-latin"),
     ("Hack", false, false, "Hack-Regular"),
     ("Hack", true, false, "Hack-Bold"),
+    // The other families of the game text: their names in the list of them.
+    ("Agave", false, false, "Agave-Regular"),
+    ("Anonymous Pro", false, false, "AnonymousPro-Regular"),
+    ("Cascadia Mono", false, false, "CascadiaMono-Regular"),
+    ("DejaVu Sans Mono", false, false, "DejaVuSansMono"),
+    ("Fantasque Sans Mono", false, false, "FantasqueSansMono-Regular"),
+    ("Fira Code", false, false, "FiraCode-Regular"),
+    ("Go Mono", false, false, "GoMono-Regular"),
+    ("Hermit", false, false, "Hermit-Regular"),
+    ("IBM 3270", false, false, "IBM3270-Regular"),
+    ("IBM Plex Mono", false, false, "IBMPlexMono-Regular"),
+    ("Inconsolata", false, false, "Inconsolata-Regular"),
+    ("JetBrains Mono", false, false, "JetBrainsMonoNL-Regular"),
+    ("mononoki", false, false, "mononoki-Regular"),
+    ("Noto Sans Mono", false, false, "NotoSansMono-Regular"),
 ];
 
 /// A face's file as a TrueType font, read when it is first used.

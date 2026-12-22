@@ -40,7 +40,7 @@ export class PageParts {
   box(d: Drawn, id: string, z: number, b: Rect, title: string | null, v: View, fill: boolean | string): void {
     const key = JSON.stringify([b, title, v.w, v.h, fill]);
     let m = this.made.get(id);
-    if (m?.key !== key) this.made.set(id, (m = { key, sheets: typeof fill === 'string' ? ironWall(id, z, b, title ?? '', fill) : [ironBox(id, z, b, title, v, fill)], hots: [] }));
+    if (m?.key !== key) this.made.set(id, (m = { key, sheets: typeof fill === 'string' ? ironWall(id, z, b, title ?? '', fill) : [ironBox(id, z, b, title, v, fill ? 'rgba(19,17,13,.84)' : undefined)], hots: [] }));
     d.sheets.push(...m!.sheets);
   }
 }

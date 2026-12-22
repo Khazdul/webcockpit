@@ -1,5 +1,6 @@
 mod cloud;
 mod editor;
+mod font;
 mod gfx;
 mod input;
 mod js;
@@ -49,12 +50,40 @@ use winit::{
     window::{CursorIcon, Window, WindowId},
 };
 
+/// Asks for a map file with the desktop's own dialog. A check never opens one: it takes the file in `PICK`.
+fn pick_map(check: bool) -> UiEvent {
+    let none = |why: &str| UiEvent::Picked { name: String::new(), bytes: vec![], why: why.into() };
+    let path = if check {
+        std::env::var("PICK").unwrap_or_default()
+    } else {
+        let zenity = ["--file-selection", "--title=Import map file", "--file-filter=MMapper maps | *.mm2"];
+        let kdialog = ["--title", "Import map file", "--getopenfilename", ".", "*.mm2"];
+        let ask = |program: &str, args: &[&str]| std::process::Command::new(program).args(args).output().ok();
+        match ask("zenity", &zenity).or_else(|| ask("kdialog", &kdialog)) {
+            Some(o) => String::from_utf8_lossy(&o.stdout).trim_end_matches('\n').to_string(),
+            None => return none("Choosing a file needs zenity or kdialog, and neither is installed."),
+        }
+    };
+    if path.is_empty() {
+        return none("");
+    }
+    let name = std::path::Path::new(&path).file_name().map_or(String::new(), |n| n.to_string_lossy().into());
+    match std::fs::read(&path) {
+        Ok(bytes) => UiEvent::Picked { name, bytes, why: String::new() },
+        Err(e) => none(&format!("Import failed: {name}: {e}")),
+    }
+}
+
 /// How often the start page looks whether it can be seen (only while the heartbeat may go).
 const LOOK: Duration = Duration::from_secs(30);
 /// Pictures closer together than this are drawn as one (a flood of text).
 const MIN_GAP: Duration = Duration::from_millis(3);
+/// Half a blink of the caret.
+const BLINK: Duration = Duration::from_millis(500);
 
 struct Win {
+    /// The client's own, with the game text.
+    main: bool,
     gfx: Gfx,
     surface: Surface<WindowSurface>,
     ctx: PossiblyCurrentContext,
@@ -62,12 +91,16 @@ struct Win {
 }
 
 impl Win {
-    /// The panes' cells, from the top; the last row is the input line's.
+    /// The panes' cells, from the top; the last row is the input line's. The client's window has its padding round them (`pad`).
     fn grid(&self) -> Grid {
         let s = self.window.inner_size();
         let Cell { w: cw, h: ch, .. } = self.gfx.cell;
-        let (w, h) = (s.width as f32, s.height as f32);
+        let (w, h) = (s.width as f32 - 2.0 * self.pad(), s.height as f32 - 2.0 * self.pad());
         Grid { y0: 0.0, cw, ch, w, h }
+    }
+    /// The padding, device px; the panes' own windows have none.
+    fn pad(&self) -> f32 {
+        if self.main { (look::padding() * self.gfx.cell.scale).round() } else { 0.0 }
     }
     fn resize(&self, s: winit::dpi::PhysicalSize<u32>) {
         if let (Some(w), Some(h)) = (NonZeroU32::new(s.width), NonZeroU32::new(s.height)) {
@@ -116,6 +149,10 @@ struct App {
     to: String,
     /// The menus have the keys and the mouse.
     modal: bool,
+    /// The pane whose own window shows a popup, which has that window's mouse and keys.
+    menu_pane: String,
+    /// The window that the last key came to: '' the client's, else a pane's.
+    key_win: String,
     /// The start page's last picture has not been wanted by the screen yet; the core was told that nobody sees it.
     awaited: bool,
     unseen: bool,
@@ -138,7 +175,7 @@ struct App {
     pane_drag: bool,
     /// The press began in a text field.
     in_field: bool,
-    to_core: Box<dyn Fn(UiEvent)>,
+    to_core: std::sync::Arc<dyn Fn(UiEvent) + Send + Sync>,
     /// The map's thread, until it is started and after.
     map_start: Option<Box<dyn FnOnce(&Config, &Win) -> std::thread::JoinHandle<()>>>,
     map_thread: Option<std::thread::JoinHandle<()>>,
@@ -172,6 +209,12 @@ struct App {
     /// The last picture that brought game text.
     last_text: Instant,
     dirty: bool,
+    /// The caret has stood still since then: it shows, and blinks from there on.
+    still: Instant,
+    /// The blink was drawn as on.
+    lit: bool,
+    /// One of the app's windows has the keys.
+    focused: bool,
     /// `--shot`: write the picture here at the first drawing after
     /// `--after` seconds (1) and leave.
     shot: Option<(String, Instant)>,
@@ -179,7 +222,7 @@ struct App {
 }
 
 fn cell_for(window: &Window) -> Cell {
-    measure(look::size(), window.scale_factor() as f32)
+    measure(&font::current(), look::size(), window.scale_factor() as f32)
 }
 
 impl App {
@@ -220,6 +263,14 @@ impl App {
                 CoreEvent::Modal(on) => {
                     self.modal = on;
                     self.panes.focus = None;
+                }
+                CoreEvent::OwnModal(pane) => {
+                    self.menu_pane = pane;
+                    self.panes.focus = None;
+                }
+                CoreEvent::Pick => {
+                    let (to_core, check) = (self.to_core.clone(), self.playing);
+                    std::thread::spawn(move || to_core(pick_map(check)));
                 }
                 CoreEvent::Cells { win, id, cells } => {
                     if win.is_empty() {
@@ -304,14 +355,17 @@ impl App {
         }
     }
 
-    /// The letters have another size, and with them every cell.
+    /// The letters are others or the padding is, and with them every cell's place.
     fn letters(&mut self) {
         let own = self.own.values_mut().map(|o| &mut o.1);
         let texts = self.editors.values_mut().map(|e| &mut e.1);
         let tools = self.tools.values_mut().map(|t| &mut t.1);
         for w in self.win.iter_mut().chain(own).chain(texts).chain(tools) {
-            w.ctx.make_current(&w.surface).expect("make current");
-            w.gfx.set_cell(cell_for(&w.window));
+            let cell = cell_for(&w.window);
+            if !w.gfx.has(cell) {
+                w.ctx.make_current(&w.surface).expect("make current");
+                w.gfx.set_cell(cell);
+            }
         }
         self.tell_size();
         for (pane, win) in self.own.values() {
@@ -350,8 +404,22 @@ impl App {
             self.draw();
         } else {
             self.dirty = true;
-            el.set_control_flow(ControlFlow::WaitUntil(last + MIN_GAP));
+            self.wait(el);
         }
+    }
+
+    /// The caret blinks: only while the app has the keys and the line shows it.
+    fn blinks(&self) -> bool {
+        look::blink() && (self.focused || self.playing) && !self.modal && self.panes.focus.is_none() && self.input.selection().is_none()
+    }
+    fn lit_now(&self) -> bool {
+        !self.blinks() || (self.still.elapsed().as_millis() / BLINK.as_millis()).is_multiple_of(2)
+    }
+    /// Sleeps until something is to be drawn.
+    fn wait(&self, el: &ActiveEventLoop) {
+        let flood = self.dirty.then(|| if self.fresh { self.last_text } else { self.last_draw } + MIN_GAP);
+        let turn = self.blinks().then(|| self.still + BLINK * (self.still.elapsed().as_millis() / BLINK.as_millis() + 1) as u32);
+        el.set_control_flow(flood.into_iter().chain(turn).min().map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
     fn draw(&mut self) {
@@ -359,6 +427,7 @@ impl App {
     }
 
     fn draw_now(&mut self) {
+        self.lit = self.lit_now();
         let Some(win) = &mut self.win else { return };
         // Another window may have drawn, opened or closed since.
         if !win.surface.is_current(&win.ctx) {
@@ -368,7 +437,9 @@ impl App {
         let [gx, gy, gw, gh] = self.game;
         let [ix, y, w, line_h] = self.line;
         let picture = self.pictures.lock().unwrap().show();
+        let pad = win.pad();
         let g = &mut win.gfx;
+        g.origin = (pad, pad);
         g.map = picture;
         let Cell { w: cw, .. } = g.cell;
         self.text.draw(g, gx, gy, gw, gh);
@@ -387,12 +458,17 @@ impl App {
             }
             g.char(x, y, *c, 0, if sel.contains(&i) { rgb(look::BG, 0) } else { rgb(ECHO, 0) });
         }
-        if self.panes.focus.is_none() && sel.is_empty() {
+        // The rest of an earlier line, greyed.
+        let ghost: Vec<char> = if look::autosuggest() && self.panes.focus.is_none() { self.input.suggestion().chars().collect() } else { vec![] };
+        for (i, c) in ghost.iter().enumerate().take((first + cols).saturating_sub(text.len())) {
+            g.char(x0 + (text.len() + i - first) as f32 * cw, y, *c, 0, rgb(8, 0));
+        }
+        if self.panes.focus.is_none() && sel.is_empty() && self.lit {
             let at = self.input.caret() - first;
             let ([dx, dy, dw, dh], block) = look::caret(&g.cell);
             let x = x0 + at as f32 * cw;
             g.rect(x + dx, y + dy, dw, dh, rgb(look::FG, 0));
-            if let Some(c) = text.get(first + at).filter(|_| block) {
+            if let Some(c) = text.get(first + at).or(ghost.first()).filter(|_| block) {
                 g.char(x, y, *c, 0, rgb(look::BG, 0));
             }
         }
@@ -727,6 +803,10 @@ impl App {
         el.exit();
     }
 
+    /// The client's padding.
+    fn pad(&self) -> f32 {
+        self.win.as_ref().map_or(0.0, |w| w.pad())
+    }
     /// The mouse in the cells of the window it is in.
     fn cell(&self) -> (f32, f32) {
         let own = self.own.values().find(|o| o.0 == self.over).map(|o| o.1.grid());
@@ -751,20 +831,21 @@ impl App {
     }
 
     fn height(&self) -> f32 {
-        self.win.as_ref().map_or(0.0, |w| w.window.inner_size().height as f32)
+        self.win.as_ref().map_or(0.0, |w| w.grid().h)
     }
 
     /// The mouse is the menus': on a sheet, or anywhere while they have it.
     fn on_menu(&self) -> bool {
         let Some(win) = self.win.as_ref().filter(|_| self.over.is_empty()) else { return false };
         let k = win.window.scale_factor() as f32;
-        let (x, y) = (self.mouse.0 / k, self.mouse.1 / k);
+        let (x, y) = ((self.mouse.0 + win.pad()) / k, (self.mouse.1 + win.pad()) / k);
         self.modal || self.menu_drag || win.gfx.sheets.iter().any(|(p, _)| p.hit && x >= p.rect[0] && x < p.rect[0] + p.rect[2] && y >= p.rect[1] && y < p.rect[1] + p.rect[3])
     }
 
     fn tell_menu(&self, what: &'static str, n: f32) {
         let k = self.win.as_ref().map_or(1.0, |w| w.window.scale_factor() as f32);
-        (self.to_core)(UiEvent::MenuMouse { win: String::new(), what, x: self.mouse.0 / k, y: self.mouse.1 / k, n, shift: self.mods.shift_key() });
+        let p = self.pad();
+        (self.to_core)(UiEvent::MenuMouse { win: String::new(), what, x: (self.mouse.0 + p) / k, y: (self.mouse.1 + p) / k, n, shift: self.mods.shift_key() });
     }
 
     fn tell_mouse(&self, what: &'static str) {
@@ -837,6 +918,9 @@ impl App {
     }
 
     fn on_move(&mut self, el: &ActiveEventLoop, x: f32, y: f32) {
+        // In the client from inside the padding: `mouse` is where the panes and the text count from.
+        let p = if self.over.is_empty() { self.pad() } else { 0.0 };
+        let (x, y) = (x - p, y - p);
         self.mouse = (x, y);
         if self.text.rule_held {
             self.text.drag_rule(y);
@@ -894,7 +978,7 @@ impl App {
             }
             let (cx, cy) = self.cell();
             let was = self.panes.focus.as_ref().map(|f| (f.pane.clone(), f.id, f.input.text()));
-            self.in_field = self.panes.press(&self.over, cx, cy);
+            self.in_field = (self.menu_pane.is_empty() || self.menu_pane != self.over) && self.panes.press(&self.over, cx, cy);
             // The field it was in hears that it lost the keys.
             if let Some((pane, id, text)) = was
                 && !self.panes.focus.as_ref().is_some_and(|f| self.in_field && f.pane == pane && f.id == id)
@@ -953,7 +1037,8 @@ impl App {
     fn play(&mut self, el: &ActiveEventLoop, step: play::Step) {
         use play::Step::*;
         let tool = self.tools.values().find(|t| t.0 == self.to).map(|t| &t.1);
-        let Some((size, k)) = tool.or(self.win.as_ref()).map(|w| (w.window.inner_size(), w.window.scale_factor() as f32)) else { return };
+        let own = self.own.values().find(|o| o.0 == self.over).map(|o| &o.1);
+        let Some((size, k)) = tool.or(own).or(self.win.as_ref()).map(|w| (w.window.inner_size(), w.window.scale_factor() as f32)) else { return };
         if tool.is_some() {
             let id = self.to.clone();
             match step {
@@ -976,6 +1061,10 @@ impl App {
         let at = |x: f32, y: f32| (x * size.width as f32, y * size.height as f32);
         match step {
             Type(c) => self.on_press(el, None, &Key::Character(c.to_string().into()), Some(&c.to_string())),
+            Over(pane) => {
+                self.key_win = pane.clone();
+                self.over = pane;
+            }
             Press { name, mods, key } => {
                 self.mods = mods;
                 self.on_press(el, Some(name), &key, key.to_text());
@@ -1024,7 +1113,7 @@ impl App {
         if self.playing && let Some((id, does)) = self.editors.iter_mut().next().map(|(id, e)| (*id, e.0.press(self.mods, key, text))) {
             return self.editor_does(id, does);
         }
-        if self.modal {
+        if self.modal || !self.menu_pane.is_empty() && self.menu_pane == self.key_win {
             return self.menu_press("", name, key, text);
         }
         if let Some(name) = &name
@@ -1040,6 +1129,7 @@ impl App {
             self.on_field_key(name, key, text);
             return self.draw_soon(el);
         }
+        self.still = Instant::now();
         match key {
             Key::Named(NamedKey::Enter) => {
                 let (text, secret) = self.input.submit();
@@ -1052,6 +1142,7 @@ impl App {
             Key::Named(NamedKey::PageUp) => self.text.page(true),
             Key::Named(NamedKey::PageDown) => self.text.page(false),
             Key::Named(NamedKey::Escape) => self.text.to_tail(),
+            Key::Named(k @ (NamedKey::ArrowRight | NamedKey::End | NamedKey::Tab)) if self.mods.is_empty() && look::autosuggest() && self.input.accept(*k == NamedKey::Tab) => {}
             _ => {
                 if !edit(&mut self.input, self.mods, key, text, self.clipboard.as_ref()) {
                     return;
@@ -1168,7 +1259,7 @@ fn open(window: Window, config: &Config, share: Option<&PossiblyCurrentContext>)
     surface.set_swap_interval(&ctx, SwapInterval::DontWait).expect("swap interval 0");
     let gl = unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) };
     let gfx = Gfx::new(gl, cell_for(&window));
-    Win { gfx, surface, ctx, window }
+    Win { main: share.is_none(), gfx, surface, ctx, window }
 }
 
 impl ApplicationHandler<AppEvent> for App {
@@ -1194,13 +1285,16 @@ impl ApplicationHandler<AppEvent> for App {
         self.draw();
     }
 
-    fn new_events(&mut self, el: &ActiveEventLoop, cause: StartCause) {
+    fn new_events(&mut self, _el: &ActiveEventLoop, cause: StartCause) {
         if matches!(cause, StartCause::ResumeTimeReached { .. }) {
-            el.set_control_flow(ControlFlow::Wait);
-            if self.dirty {
+            if self.dirty || self.lit != self.lit_now() {
                 self.draw();
             }
         }
+    }
+
+    fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        self.wait(el);
     }
 
     fn user_event(&mut self, el: &ActiveEventLoop, ev: AppEvent) {
@@ -1246,6 +1340,13 @@ impl ApplicationHandler<AppEvent> for App {
     }
 
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, ev: WindowEvent) {
+        if let WindowEvent::Focused(on) = ev {
+            // (Without the keys the caret stands.)
+            (self.focused, self.still) = (on, Instant::now());
+            if look::blink() {
+                self.draw_soon(el);
+            }
+        }
         if self.editors.contains_key(&id) {
             return self.editor_event(el, id, ev);
         }
@@ -1300,7 +1401,10 @@ impl ApplicationHandler<AppEvent> for App {
             }
             WindowEvent::Occluded(on) => self.seen(!on),
             WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
-            WindowEvent::KeyboardInput { event, .. } => self.on_key(el, event),
+            WindowEvent::KeyboardInput { event, .. } => {
+                self.key_win = self.own.get(&id).map_or(String::new(), |o| o.0.clone());
+                self.on_key(el, event);
+            }
             WindowEvent::MouseWheel { delta, .. } => {
                 let Some(win) = &self.win else { return };
                 self.on_wheel(
@@ -1391,11 +1495,11 @@ fn main() {
     let emit = move |evs| {
         let _ = proxy.send_event(AppEvent::Core(evs));
     };
-    let to_core: Box<dyn Fn(UiEvent)> = if raw {
+    let to_core: std::sync::Arc<dyn Fn(UiEvent) + Send + Sync> = if raw {
         let net::Address::Tcp(a) = addr else { panic!("--raw needs --tcp") };
         let (tx, rx) = channel();
         raw_core::start(a, rx, emit);
-        Box::new(move |e| _ = tx.send(e))
+        std::sync::Arc::new(move |e| _ = tx.send(e))
     } else {
         let paint = paint::start(move |s| _ = proxy_paint.send_event(AppEvent::Sheet(s)));
         let tx = js_core::start(addr, dir, cloud, speed, args.iter().any(|a| a == "--enter"), to_map.clone(), paint, emit);
@@ -1411,7 +1515,7 @@ fn main() {
             let run = move || map::run(map_rx, core, shared, gl, move || _ = map_proxy.send_event(AppEvent::Map));
             std::thread::Builder::new().name("map".into()).stack_size(8 << 20).spawn(run).expect("the map's thread")
         }));
-        Box::new(move |e| _ = tx.send(js_core::CoreIn::Ui(e)))
+        std::sync::Arc::new(move |e| _ = tx.send(js_core::CoreIn::Ui(e)))
     };
     let mut app = App {
         win: None,
@@ -1423,6 +1527,8 @@ fn main() {
         tools_new: vec![],
         to: String::new(),
         modal: false,
+        menu_pane: String::new(),
+        key_win: String::new(),
         awaited: false,
         unseen: false,
         menu_drag: false,
@@ -1460,6 +1566,9 @@ fn main() {
         last_draw: Instant::now() - MIN_GAP,
         last_text: Instant::now() - MIN_GAP,
         dirty: false,
+        still: Instant::now(),
+        lit: true,
+        focused: false,
         shot_after: Duration::from_secs_f32(opt("--after").and_then(|s| s.parse().ok()).unwrap_or(1.0)),
         shot: opt("--shot").map(|p| (p, Instant::now())),
     };
