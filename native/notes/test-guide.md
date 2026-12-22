@@ -24,6 +24,6 @@ Start: `native/app/target/release/mumecockpit --cloud https://mumecockpit.com`
 3. `#sync` visar läget. `#profile` listar profilerna.
 4. Starta med samma `--cloud` varje gång, annars hämtas inget nytt.
 
-Profiler skrivs till kontot, inget annat. Före dagens första ändring sparas
+Profiler, Comm och timers skrivs till kontot, inget annat. Före dagens första ändring sparas
 kontot i `~/.config/mumecockpit/backup/`. `--cloud-write none` stänger av
 skrivningen.

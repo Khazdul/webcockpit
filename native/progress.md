@@ -55,8 +55,8 @@ none to the client).
   copied to `backup/<date>-<name>/` (`core/backup.ts`): profiles as .tin, the
   rest in items.json. No copy, no write. Checked locally, the failure too.
   Copies are never deleted by the app.
-- Writing profiles to the real service is on since 2026-12-22 (the owner's
-  word); nothing else is: `may_write` and `allowed` in `app/src/cloud.rs`.
+- Writing profiles, Comm and timers to the real service is on since
+  2026-12-22 (the owner's word); nothing else is: `may_write` and `allowed` in `app/src/cloud.rs`.
   `--cloud-write none` turns it off. A kind that may not be written waits
   here and no longer stops the rest of the round.
 - The owner has seen an alias from the app on the web (2026-12-22).
@@ -65,5 +65,5 @@ none to the client).
   PB, ABS). Closing the app now saves what the web saves on `pagehide` and
   sends the last changes to the account (3 s at most).
 - Comm and timers checked locally between two folders: merged, nothing lost.
-- Next, on the owner's word: writing Comm and timers to the real account
-  (`may_write` and its test); then script data, then runs.
+- Next: the owner sees Comm and timers from the app on the web; then, on
+  their word, script data, then runs (`REAL` in `app/src/cloud.rs`).
