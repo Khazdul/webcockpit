@@ -40,6 +40,14 @@ wtype -k Escape; sleep 0.5; to window.close mumecockpit; wtype -k Return; sleep 
 kill -0 $app 2>/dev/null && { echo 'FAIL closes on Enter'; bad=1; } || echo 'ok   closes on Enter'
 start; want 'opens again at the next start' 1
 to focus mumecockpit; say Ole; say x 1.5
+say '#profile edit' 1.5
+to focus mumecockpit-profile; wtype e; sleep 0.3; wtype -M ctrl -k Home -m ctrl; wtype '#alias {tst} {from the editor}' -k End -k Return; sleep 0.2; wtype -M ctrl s -m ctrl; sleep 0.8
+to focus mumecockpit; say tst
+grep -qx '< "from the editor"' "$t/server.log" && echo 'ok   what is applied in the profile editor runs' || { echo 'FAIL what is applied in the profile editor runs'; bad=1; }
+to focus mumecockpit-profile; wtype '#nop half'; sleep 0.2; to window.close mumecockpit-profile; want_edit() { [ -n "$(at mumecockpit-profile)" ] && echo "$2 $1" || { echo "$3 $1"; }; }
+want_edit 'text that is not applied keeps its window open' 'ok  ' FAIL
+wtype n; sleep 0.8; want_edit 'and No closes it' FAIL 'ok  '
+to focus mumecockpit
 # wtype numbers a call's keys as they come: Escape, 1, 2, 3 … on the keyboard. So the dead key here is key 1.
 got() { grep -qxF "< \"$2\"" "$t/server.log" && echo "ok   $1" || { echo "FAIL $1"; bad=1; }; }
 dead() { wtype "$1" -k "$2" "$3" -k Return; sleep 0.8; }

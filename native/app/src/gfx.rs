@@ -174,6 +174,10 @@ pub struct Gfx {
     pub map: Option<Picture>,
     /// The sheets, the nearest last: the panes' (`z` under 0) and the menus'.
     pub sheets: Vec<(Place, glow::NativeTexture)>,
+    /// The menus' texts in cells, by their name, the nearest last.
+    pub cells: Vec<(String, crate::scene::Cells)>,
+    /// The menus' sheets under this `z` are laid.
+    laid_to: i32,
     /// Which boxes of `data` are sheets, and their pictures.
     laid: Vec<(usize, glow::NativeTexture)>,
     /// What the texture units from 2 on hold.
@@ -214,7 +218,7 @@ impl Gfx {
             gl.uniform_1_i32_slice(gl.get_uniform_location(prog, "sheet").as_ref(), &std::array::from_fn::<i32, SHEETS, _>(|i| i as i32 + 2));
             gl.get_uniform_location(prog, "view")
         };
-        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), font: font::current(), origin: (0.0, 0.0), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, sheets: vec![], laid: vec![], bound: [None; SHEETS] };
+        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), font: font::current(), origin: (0.0, 0.0), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, sheets: vec![], cells: vec![], laid_to: 0, laid: vec![], bound: [None; SHEETS] };
         g.set_cell(cell);
         g
     }
@@ -423,6 +427,22 @@ impl Gfx {
         }
     }
 
+    /// Lays the menus' sheets up to `z` that are not laid yet.
+    pub fn lay_menus(&mut self, z: i32) {
+        let from = self.laid_to;
+        self.lay(|p| p.z >= from && p.z <= z);
+        self.laid_to = from.max(z + 1);
+    }
+
+    /// A text's new contents, or that it is gone.
+    pub fn text(&mut self, id: String, cells: Option<crate::scene::Cells>) {
+        self.cells.retain(|c| c.0 != id);
+        if let Some(c) = cells {
+            let at = self.cells.partition_point(|o| o.1.z <= c.z);
+            self.cells.insert(at, (id, c));
+        }
+    }
+
     /// The boxes `from..to` of what was given.
     fn boxes(&self, from: usize, to: usize) {
         if from == to {
@@ -438,7 +458,8 @@ impl Gfx {
 
     /// Clears to `bg` and draws everything given since the last frame, the menus' sheets on top.
     pub fn flush(&mut self, w: u32, h: u32, bg: [f32; 4]) {
-        self.lay(|p| p.z >= 0);
+        self.lay_menus(i32::MAX - 1);
+        self.laid_to = 0;
         unsafe {
             self.gl.viewport(0, 0, w as i32, h as i32);
             self.gl.clear_color(bg[0], bg[1], bg[2], 1.0);

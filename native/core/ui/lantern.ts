@@ -17,7 +17,7 @@ const glass = (a: number, b: number, c: number, d: number, tint = ['255,232,200'
   { deg: 180, stops: [[0, `rgba(${tint[0]},${a})`], [0.48, `rgba(${tint[1]},${b})`], [0.52, `rgba(${tint[2]},${c})`], [1, `rgba(${tint[3]},${d})`]] },
 ];
 const GLASS = glass(0.13, 0.04, 0.02, 0.06);
-const GLASS_HOT = glass(0.22, 0.08, 0.05, 0.12, ['255,226,186', '255,210,160', '255,200,150', '255,190,130']);
+export const GLASS_HOT = glass(0.22, 0.08, 0.05, 0.12, ['255,226,186', '255,210,160', '255,200,150', '255,190,130']);
 const GLASS_PRIMARY = glass(0.24, 0.08, 0.05, 0.14, ['255,214,160', '255,200,140', '255,190,120', '255,190,120']);
 const GLASS_OFF: BoxStyle['fill'] = [{ deg: 180, stops: [[0, 'rgba(255,232,200,.05)'], [1, 'rgba(255,220,180,.02)']] }];
 export const WELL_IN: Shadow[] = [
@@ -37,16 +37,27 @@ export function around(r: Rect, x: number, top: number, bottom: number, v: { w: 
 }
 
 /** The iron box (look.css `.wc-lk-box`) with its window and hood, a sheet of its own: it is heavy and seldom changes. */
-export function ironBox(id: string, z: number, b: Rect, title: string | null, v: { w: number; h: number }, window = 'rgba(14,11,9,.58)'): Sheet {
-  const area = around(b, REACH.x, REACH.top, REACH.bottom, v);
+export function ironBox(id: string, z: number, b: Rect, title: string | null, v: { w: number; h: number }, glass = 'rgba(14,11,9,.58)'): Sheet {
+  return iron(id, z, b, title, around(b, REACH.x, REACH.top, REACH.bottom, v), glass, true);
+}
+/** One that fills the window, without the glow round it: a sharp rim, and the soft middle in a few px, or it would take the painter half a second. */
+export function ironWall(id: string, z: number, b: Rect, title: string, fill: string): Sheet[] {
+  const [top, rim] = [60, 28];
+  const mid = { x: b.x + rim, y: b.y + top, w: b.w - 2 * rim, h: b.h - top - rim };
+  const part = (name: string, area: Rect): Sheet => iron(`${id}-${name}`, z, b, title, area, fill, false);
+  return [
+    part('top', { ...b, h: top }), part('left', { ...mid, x: b.x, w: rim }), part('right', { ...mid, x: mid.x + mid.w, w: rim }),
+    part('low', { ...b, y: mid.y + mid.h, h: rim }), { ...part('mid', mid), res: 1 / 4 },
+  ];
+}
+function iron(id: string, z: number, b: Rect, title: string | null, area: Rect, glass: string, glow: boolean): Sheet {
   const f = new Svg(area);
   const box: BoxStyle = {
     r: 5, border: '#000', fill: [{ deg: 180, stops: [[0, 'rgba(255,255,255,.1)'], [0.3, 'rgba(255,255,255,0)'], [1, 'rgba(0,0,0,.22)']] }, '#2a2622'],
     shadow: [
       { x: 1, y: 1, color: 'rgba(130,116,100,.55)', inset: true },
       { x: -1, y: -1, color: '#110f0e', inset: true },
-      { blur: 46, spread: -8, color: 'rgba(255,170,90,.24)' },
-      { y: 30, blur: 80, spread: -12, color: 'rgba(0,0,0,.85)' },
+      ...(!glow ? [] : [{ blur: 46, spread: -8, color: 'rgba(255,170,90,.24)' }, { y: 30, blur: 80, spread: -12, color: 'rgba(0,0,0,.85)' }]),
     ],
   };
   f.box(b, box);
@@ -61,7 +72,7 @@ export function ironBox(id: string, z: number, b: Rect, title: string | null, v:
     fill: [
       { rx: w * 0.55, ry: 70, cx: w / 2, cy: 0, stops: [[0, 'rgba(255,207,143,.14)'], [1, 'rgba(255,207,143,0)']] },
       { rx: w * 1.3, ry: h * 0.9, cx: w / 2, cy: h * 0.3, stops: [[0, 'rgba(255,207,143,.08)'], [0.6, 'rgba(255,207,143,.03)'], [0.9, 'rgba(255,207,143,0)']] },
-      window,
+      glass,
     ],
     shadow: [{ spread: 1, color: 'rgba(255,207,143,.1)', inset: true }, { blur: 40, color: 'rgba(0,0,0,.65)', inset: true }],
   });
@@ -203,6 +214,7 @@ export class Field {
   }
   /** True when the key was the field's. */
   key(name: string, text: string): boolean {
+    if (name === 'Paste') text = text.split(/\r?\n/, 1)[0]!;
     const shift = name.includes('Shift+');
     const ctrl = name.includes('Ctrl+');
     const to = (at: number): true => {

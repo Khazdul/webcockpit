@@ -58,8 +58,6 @@ pub enum CoreEvent {
     State(String, String),
     /// The panes (scene.rs).
     Panel(crate::scene::Panel),
-    /// Text marked in a pane.
-    Copy(String),
     /// The line just said may get lines after it later.
     Anchor(u32),
     /// A line of ours after that one (a room's note).
@@ -70,6 +68,14 @@ pub enum CoreEvent {
     Edit { key: String, title: String, text: String, read_only: bool },
     /// `open`, `sending`, `disconnected` or `closed`, and why.
     EditState { key: String, state: String, note: String },
+    /// Text in cells over the sheets of a window ('' the client's); none: it is gone.
+    Cells { win: String, id: String, cells: Option<crate::scene::Cells> },
+    /// A window of the menus' own (an editor): its title and size in logical px; no title closes it.
+    Tool { id: String, title: Option<String>, size: [f32; 2] },
+    /// For the clipboard, or the one of the middle button.
+    Copy { text: String, primary: bool },
+    /// A dead key was taken: it leaves no accent for the next letter.
+    ResetDead,
     /// The menus have the keys and the mouse (paint.rs' sheets).
     Modal(bool),
     /// A popup in that pane's own window has its mouse and keys; '' when it has closed.
@@ -98,16 +104,20 @@ pub enum UiEvent {
     /// The mouse in cells; `win` is '' or the pane whose own window it is in.
     Mouse { win: String, what: &'static str, x: f32, y: f32 },
     Wheel { win: String, x: f32, y: f32, dx: f32, dy: f32 },
-    /// The mouse over a sheet, in logical px; `n`: clicks in a row, or rows of the wheel.
-    MenuMouse { what: &'static str, x: f32, y: f32, n: f32 },
-    /// A key for the menus: its name and what it types.
-    MenuKey { name: String, text: String },
+    /// The mouse over a sheet of a window ('' the client's), in logical px; `n`: clicks in a row, or rows of the wheel.
+    MenuMouse { win: String, what: &'static str, x: f32, y: f32, n: f32, shift: bool },
+    /// A key for the menus: its name, what it types, and with Ctrl or Alt the letter on it.
+    MenuKey { win: String, name: String, text: String, letter: String },
+    /// A window of the menus': `size` (px, a cell, the scale), `close` (the player wants it closed) or `blur`.
+    Tool { id: String, what: &'static str, px: [f32; 2], cell: [f32; 3] },
     /// What was done in a text field (`FieldEvent`), numbered.
     Field { pane: String, id: u32, what: &'static str, text: String, seq: u32 },
     /// A pane's own window: its size, or 0 when the player closed it.
     Own { pane: String, cols: u16, rows: u16, cell: [f32; 3] },
     /// The map file that was chosen, or why there is none ('' when the player changed their mind).
     Picked { name: String, bytes: Vec<u8>, why: String },
+    /// The start page can be seen, or not (another workspace, minimised).
+    Seen(bool),
     /// The divider was dragged.
     Split(f32),
     /// A text to send back to MUME; none: the player closed it.

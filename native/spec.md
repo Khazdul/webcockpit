@@ -39,7 +39,12 @@
   goes straight in, for checks). Exit in the bar comes back to it.
 - One account at a time: log out, then log in with the other; the password
   is typed each time. Logging out says first what only this app has.
-- Profile chooses, Scripts turns on and off. Editing is the web client's.
+- Profile: the list with its actions (new, rename, copy, delete, import and
+  export by a path) and the web's editor with Lite, Editor and Help; over the
+  start page in the window, in the game a window of its own (the bar's
+  Profile, `#profile edit`). Text that is not saved is kept and offered again
+  after a crash. How it is built: `notes/editor.md`.
+- Scripts turns on and off. Editing is the web client's.
 
 ## 2c. The bar
 
@@ -117,6 +122,11 @@ minutes. New accounts, recovery and community are the web site's.
 | Looks and own images | yes, shown | never: they are chosen on the web |
 | Others' looks (the shared directory) | asked for the group's players and their shared images, unless `character.shareLook` is off | never: the app reports nothing, and Rust lets no other request to it out |
 
+- The heartbeat (the web's ADR 0147, `core/beat.ts`): a random number of this
+  folder's, the core's version, `desktop`, `other`, and start page or game,
+  every five minutes and when that changes. Without a cookie, only with the
+  service's flag `stats`, not from a check (`may_beat`), and not from a start
+  page nobody sees.
 - What may be written is a list in Rust (`REAL` in `app/src/cloud.rs`) that
   stops anything else at the door. A new kind is tried against a local
   service first and added only on the owner's word.

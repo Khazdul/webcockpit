@@ -83,7 +83,7 @@ export type CockpitWire =
   | ['fields', string, number, [number, number, number, number, string, string, number, number, number, string[], readonly [number, number] | null][]]
   | ['tip', string, number, number, string]
   | ['cursor', string]
-  | ['copy', string]
+  | ['copy', string, boolean]
   | ['focus', string, number, boolean];
 
 /** A pane shown in a window of its own. */

@@ -230,7 +230,7 @@ it('stands under its button in a window of the pane\'s own', () => {
   cockpit.resizeOwn('group', 60, 40, { w: 10, h: 18, dpr: 2 });
   cockpit.flush();
   const at = cockpit.ownGear('group')!;
-  const ui = new Ui(() => {}, 'own/group/');
+  const ui = new Ui(() => {}, '', 'own/group/');
   ui.view = cockpit.ownView('group')!;
   const p = new GearPopup(ui, null, 'group', { store, cockpit, files, shared: false });
   ui.push(p);

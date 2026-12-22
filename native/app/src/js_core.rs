@@ -7,7 +7,7 @@ use crate::map::MapIn;
 use crate::model::*;
 use crate::net::{Address, Conn, NetEvent};
 use crate::paint::{PaintIn, Place, measure};
-use crate::scene::{Field, Layout, Op, Panel};
+use crate::scene::{Cells, Field, Layout, Op, Panel};
 use crate::store::{Op as Write, Store};
 use serde::Deserialize;
 use std::cell::RefCell;
@@ -34,6 +34,8 @@ pub enum CoreIn {
 pub struct Cloud {
     pub address: String,
     pub writes: Vec<String>,
+    /// The heartbeat (core/beat.ts).
+    pub beats: bool,
 }
 
 struct Host {
@@ -112,6 +114,11 @@ fn picture(scope: &mut Scope, a: Args, _: Ret) {
     };
     host(|h| _ = h.paint.send(msg));
 }
+fn painted(scope: &mut Scope, a: Args, _: Ret) {
+    let id = a.get(0).number_value(scope).unwrap_or(0.0);
+    let done = done();
+    host(|h| _ = h.paint.send(PaintIn::Then(Box::new(move || done(Done(id, 200, String::new(), vec![]))))));
+}
 /// `measure(family, bold, italic, size, letter spacing, text)`
 fn text_width(scope: &mut Scope, a: Args, mut r: Ret) {
     let (family, text) = (s(scope, &a, 0), s(scope, &a, 5));
@@ -186,6 +193,63 @@ fn list(scope: &mut Scope, a: Args, mut r: Ret) {
     r.set(v8::Array::new_with_elements(scope, &v).into());
 }
 
+fn remove(scope: &mut Scope, a: Args, _: Ret) {
+    let p = s(scope, &a, 0);
+    match host(|h| inside(&h.dir, &p)).map(std::fs::remove_file) {
+        Some(Ok(())) => {}
+        Some(Err(e)) => throw(scope, &format!("{p}: {e}")),
+        None => throw(scope, "a path outside the app's folder"),
+    }
+}
+/// A path the player wrote (`~/...`), anywhere: for import and export only.
+fn user_path(p: &str) -> PathBuf {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    match p.strip_prefix("~/") {
+        Some(rest) => home.join(rest),
+        None if p == "~" => home,
+        None => home.join(p),
+    }
+}
+/// A file of the player's, or null when there is none.
+fn user_read(scope: &mut Scope, a: Args, mut r: Ret) {
+    let p = s(scope, &a, 0);
+    let path = user_path(&p);
+    // (A profile is text: nothing near this big is one.)
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 32 << 20) {
+        return throw(scope, &format!("{p} is too big for a profile"));
+    }
+    match std::fs::read(path) {
+        Ok(b) => r.set(buffer(scope, b).into()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => r.set_null(),
+        Err(e) => throw(scope, &format!("{p}: {e}")),
+    }
+}
+fn user_write(scope: &mut Scope, a: Args, _: Ret) {
+    let (p, t) = (s(scope, &a, 0), s(scope, &a, 1));
+    if let Err(e) = replace(&user_path(&p), &t) {
+        throw(scope, &format!("{p}: {e}"));
+    }
+}
+/// The names in a folder of the player's, folders with a slash after them.
+fn user_list(scope: &mut Scope, a: Args, mut r: Ret) {
+    let p = s(scope, &a, 0);
+    let found = std::fs::read_dir(user_path(&p)).map(|d| {
+        d.flatten()
+            .filter_map(|e| Some(e.file_name().into_string().ok()? + if e.path().is_dir() { "/" } else { "" }))
+            .collect::<Vec<_>>()
+    });
+    let mut names = found.unwrap_or_default();
+    names.sort();
+    let names: Vec<v8::Local<v8::Value>> = names.iter().filter_map(|n| v8::String::new(scope, n)).map(Into::into).collect();
+    r.set(v8::Array::new_with_elements(scope, &names).into());
+}
+/// When a file was last written, ms since 1970; 0 when that is not known.
+fn changed(scope: &mut Scope, a: Args, mut r: Ret) {
+    let p = s(scope, &a, 0);
+    let at = host(|h| inside(&h.dir, &p)).and_then(|p| std::fs::metadata(p).ok()?.modified().ok());
+    r.set_double(at.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0.0, |d| d.as_millis() as f64));
+}
+
 fn lua_wasm(scope: &mut Scope, _: Args, mut r: Ret) {
     static WASM: &[u8] = include_bytes!("../../../node_modules/wasmoon/dist/glue.wasm");
     r.set(buffer(scope, WASM.to_vec()).into());
@@ -253,6 +317,9 @@ fn cloud_writes(scope: &mut Scope, _: Args, mut r: Ret) {
     let v: Vec<v8::Local<v8::Value>> = kinds.iter().filter_map(|k| v8::String::new(scope, k)).map(|k| k.into()).collect();
     r.set(v8::Array::new_with_elements(scope, &v).into());
 }
+fn cloud_beats(_: &mut Scope, _: Args, mut r: Ret) {
+    r.set_bool(host(|h| h.cloud.as_ref().is_some_and(|c| c.beats)));
+}
 fn keyring() -> Option<Keyring> {
     host(|h| h.cloud.as_ref().map(|c| Keyring { service: c.address.clone(), dir: h.dir.display().to_string() }))
 }
@@ -274,14 +341,15 @@ fn done() -> impl FnOnce(Done) + Send + 'static {
 fn http(scope: &mut Scope, a: Args, _: Ret) {
     let id = a.get(0).number_value(scope).unwrap_or(0.0);
     let (method, url) = (s(scope, &a, 1), s(scope, &a, 2));
-    if !host(|h| h.cloud.as_ref().is_some_and(|c| cloud::allowed(&c.address, &c.writes, &method, &url))) {
-        return throw(scope, "a request to another place than the service");
-    }
     let mut parts = vec![];
     if let Ok(l) = v8::Local::<v8::Array>::try_from(a.get(3)) {
         parts.extend((0..l.length()).filter_map(|i| l.get_index(scope, i)).map(|v| v.to_rust_string_lossy(scope)));
     }
-    let headers = parts.chunks_exact(2).map(|p| (p[0].clone(), p[1].clone())).collect();
+    let headers: Vec<(String, String)> = parts.chunks_exact(2).map(|p| (p[0].clone(), p[1].clone())).collect();
+    let cookie = headers.iter().any(|(k, _)| k.eq_ignore_ascii_case("cookie"));
+    if !host(|h| h.cloud.as_ref().is_some_and(|c| cloud::allowed(&c.address, &c.writes, c.beats, &method, &url, cookie))) {
+        return throw(scope, "a request that may not leave");
+    }
     let body = (!a.get(4).is_undefined()).then(|| bytes(&a, 4));
     cloud::http(id, method, url, headers, body, done());
 }
@@ -305,6 +373,10 @@ enum Wire {
     Modal(tag::Modal, bool),
     OwnModal(tag::OwnModal, String),
     Pick((tag::Pick,)),
+    Cells(tag::Cells, String, String, Option<Cells>),
+    Tool(tag::Tool, String, Option<String>, f32, f32),
+    Copy(tag::Copy, String, bool),
+    ResetDead((tag::ResetDead,)),
     Fullscreen((tag::Fullscreen,)),
     Restart((tag::Restart,)),
     Look(tag::Look, Box<crate::look::Look>),
@@ -313,7 +385,6 @@ enum Wire {
     Fields(tag::Fields, String, u32, Vec<Field>),
     Tip(tag::Tip, String, f32, f32, String),
     Cursor(tag::Cursor, String),
-    Copy(tag::Copy, String),
     Focus(tag::Focus, String, u32, bool),
     Split(tag::Split, f32),
     Edit(tag::Edit, String, String, String, bool),
@@ -323,8 +394,8 @@ enum Wire {
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Modal "modal" OwnModal "ownModal" Pick "pick" Fullscreen "fullscreen" Look "look"
-        Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Copy "copy" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after");
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Look "look"
+        Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after");
 }
 
 fn line(text: String, runs: Vec<(u32, u32, i64, i64, u8)>) -> Line {
@@ -360,6 +431,10 @@ impl From<Wire> for CoreEvent {
             Wire::Modal(_, on) => CoreEvent::Modal(on),
             Wire::OwnModal(_, pane) => CoreEvent::OwnModal(pane),
             Wire::Pick(_) => CoreEvent::Pick,
+            Wire::Cells(_, win, id, cells) => CoreEvent::Cells { win, id, cells },
+            Wire::Tool(_, id, title, w, h) => CoreEvent::Tool { id, title, size: [w, h] },
+            Wire::Copy(_, text, primary) => CoreEvent::Copy { text, primary },
+            Wire::ResetDead(_) => CoreEvent::ResetDead,
             Wire::Fullscreen(_) => CoreEvent::Fullscreen,
             Wire::Quit(_) => CoreEvent::Quit,
             Wire::Look(_, l) => CoreEvent::Look(l),
@@ -369,7 +444,6 @@ impl From<Wire> for CoreEvent {
             Wire::Fields(_, id, seq, l) => CoreEvent::Panel(Panel::Fields(id, seq, l)),
             Wire::Tip(_, win, x, y, s) => CoreEvent::Panel(Panel::Tip(win, x, y, s)),
             Wire::Cursor(_, c) => CoreEvent::Panel(Panel::Cursor(c)),
-            Wire::Copy(_, t) => CoreEvent::Copy(t),
             Wire::Focus(_, pane, id, select) => CoreEvent::Panel(Panel::Focus(pane, id, select)),
         }
     }
@@ -391,9 +465,9 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
         obj.set(scope, k.into(), f.into());
     })* } }
     give!("emit" emit
-        "connect" connect "send" send "close" close "read" read "write" write "list" list
-        "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "measure" text_width "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbWrite" db_write "fatal" fatal
-        "cloud" cloud_address "cloudWrites" cloud_writes "secret" secret "setSecret" set_secret "http" http "pbkdf2" pbkdf2);
+        "connect" connect "send" send "close" close "read" read "write" write "list" list "remove" remove "changed" changed "userRead" user_read "userWrite" user_write "userList" user_list
+        "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "painted" painted "measure" text_width "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbWrite" db_write "fatal" fatal
+        "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "http" http "pbkdf2" pbkdf2);
     {
         use cloud::*;
         give!("hkdf" hkdf "aes" aes "hmac" hmac "sha256" sha256 "gzip" gzip "gunzip" gunzip);
@@ -415,8 +489,10 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     let menu_key = function(scope, "coreMenuKey");
     let own = function(scope, "coreOwn");
     let picked = function(scope, "corePicked");
+    let tool = function(scope, "coreTool");
     let map = function(scope, "coreMap");
     let answer = function(scope, "coreDone");
+    let seen = function(scope, "coreSeen");
     let split = function(scope, "coreSplit");
     let edited = function(scope, "coreEdit");
     let quit = function(scope, "coreQuit");
@@ -469,13 +545,15 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                     UiEvent::Submit { text, secret } => call(scope, &submit, &[Arg::Str(text), Arg::Bool(secret)]),
                     UiEvent::Key(name) => call(scope, &key, &[Arg::Str(name)]),
                     UiEvent::Size { cols, rows, cell, px, full } => call(scope, &size, &[Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into()), Arg::Num(px[0].into()), Arg::Num(px[1].into()), Arg::Bool(full)]),
-                    UiEvent::MenuMouse { what, x, y, n } => call(scope, &menu_mouse, &[Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(n.into())]),
-                    UiEvent::MenuKey { name, text } => call(scope, &menu_key, &[Arg::Str(name), Arg::Str(text)]),
+                    UiEvent::MenuMouse { win, what, x, y, n, shift } => call(scope, &menu_mouse, &[Arg::Str(win), Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(n.into()), Arg::Bool(shift)]),
+                    UiEvent::MenuKey { win, name, text, letter } => call(scope, &menu_key, &[Arg::Str(win), Arg::Str(name), Arg::Str(text), Arg::Str(letter)]),
+                    UiEvent::Tool { id, what, px, cell } => call(scope, &tool, &[Arg::Str(id), Arg::Str(what.into()), Arg::Num(px[0].into()), Arg::Num(px[1].into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
                     UiEvent::Mouse { win, what, x, y } => call(scope, &mouse, &[Arg::Str(win), Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into())]),
                     UiEvent::Wheel { win, x, y, dx, dy } => call(scope, &wheel, &[Arg::Str(win), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(dx.into()), Arg::Num(dy.into())]),
                     UiEvent::Field { pane, id, what, text, seq } => call(scope, &field, &[Arg::Str(pane), Arg::Num(id.into()), Arg::Str(what.into()), Arg::Str(text), Arg::Num(seq.into())]),
                     UiEvent::Own { pane, cols, rows, cell } => call(scope, &own, &[Arg::Str(pane), Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
                     UiEvent::Picked { name, bytes, why } => call(scope, &picked, &[Arg::Str(name), Arg::Buffer(bytes), Arg::Str(why)]),
+                    UiEvent::Seen(on) => call(scope, &seen, &[Arg::Bool(on)]),
                     UiEvent::Split(share) => call(scope, &split, &[Arg::Num(share.into())]),
                     UiEvent::Edited { key, text } => call(scope, &edited, &[Arg::Str(key), Arg::Bool(text.is_some()), Arg::Str(text.unwrap_or_default())]),
                     UiEvent::Quit(done) => {

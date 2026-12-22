@@ -1,12 +1,17 @@
 // Profiles as plain tt++ files, `profiles/<name>.tin` in the app's folder:
-// the web client's export format, so a file goes both ways. The part of
-// `ProfileStore` the write-back uses (src/app/writeback.ts).
+// the web client's export format, so a file goes both ways. What of
+// `ProfileStore` (src/profiles/store.ts) the app uses, with its rules.
 
-import { ProfileStore, seedProfiles } from '../../src/profiles/store';
+import { type ProfileRecord, DEFAULT_PROFILE, PROFILE_TEMPLATE, ProfileError, ProfileStore, compareNames, nameError, nameFromFileName, seedProfiles, uniqueName } from '../../src/profiles';
+import { stripSend } from '../../src/profiles/migrate';
+
+/** The part of the store both kinds have. */
+export type Profiles = Pick<ProfileStore, 'list' | 'get' | 'create' | 'save' | 'rename' | 'remove' | 'importFile' | 'subscribe'>;
 
 const file = (name: string): string => `profiles/${name}.tin`;
 
-export class FileProfiles {
+export class FileProfiles implements Profiles {
+  private readonly listeners = new Set<(name: string, text: string) => void>();
   constructor() {
     if (this.files().length === 0) for (const p of seedProfiles()) host.write(file(p.name), p.text);
   }
@@ -26,13 +31,50 @@ export class FileProfiles {
     return /^[\w -]+$/.test(name) ? host.read(file(name)) : null;
   }
 
-  async get(name: string): Promise<{ name: string; text: string } | undefined> {
+  async get(name: string): Promise<ProfileRecord | null> {
     const text = await this.text(name);
-    return text === null ? undefined : { name, text };
+    const at = host.changed(file(name));
+    return text === null ? null : { id: name, name, text, created: at, modified: at };
+  }
+  async list(): Promise<ProfileRecord[]> {
+    const all = await Promise.all(this.files().map((n) => this.get(n)));
+    return all.filter((p) => p !== null).sort((a, b) => compareNames(a.name, b.name));
   }
 
+  private free(name: string, except?: string): void {
+    const err = nameError(name, this.files(), except);
+    if (err) throw new ProfileError(err);
+  }
+  async create(name: string, text: string = PROFILE_TEMPLATE): Promise<ProfileRecord> {
+    this.free(name);
+    host.write(file(name), text);
+    return (await this.get(name))!;
+  }
   async save(name: string, text: string): Promise<void> {
     host.write(file(name), text);
+    for (const fn of [...this.listeners]) fn(name, text);
+  }
+  async rename(from: string, to: string): Promise<void> {
+    if (from === to) return;
+    if (from === DEFAULT_PROFILE) throw new ProfileError('The default profile cannot be renamed.');
+    const text = await this.text(from);
+    if (text === null) throw new ProfileError(`No profile "${from}".`);
+    this.free(to, from);
+    host.write(file(to), text);
+    host.remove(file(from));
+  }
+  async remove(name: string): Promise<void> {
+    if (name === DEFAULT_PROFILE) throw new ProfileError("You can't delete the default profile.");
+    if (this.files().includes(name)) host.remove(file(name));
+  }
+  async importFile(fileName: string, text: string): Promise<string> {
+    const name = uniqueName(nameFromFileName(fileName), this.files());
+    host.write(file(name), stripSend(text));
+    return name;
+  }
+  subscribe(fn: (name: string, text: string) => void): () => void {
+    this.listeners.add(fn);
+    return () => void this.listeners.delete(fn);
   }
 
   asStore(): ProfileStore {

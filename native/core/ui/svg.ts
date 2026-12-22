@@ -160,6 +160,15 @@ function between(at: number, a: string, to: number, b: string): Stop[] {
   });
 }
 
+/** px² (logical) from which a box's inner shadows are made of gradients. */
+const BIG = 300_000;
+/** The normal distribution's share below `v`. */
+const normal = (v: number): number => {
+  const t = 1 / (1 + 0.2316419 * Math.abs(v));
+  const p = 0.3989423 * Math.exp((-v * v) / 2) * t * (0.3193815 + t * (-0.3565638 + t * (1.781478 + t * (-1.821256 + t * 1.330274))));
+  return v > 0 ? 1 - p : p;
+};
+
 /** One sheet's SVG in the making. */
 export class Svg {
   private defs = '';
@@ -237,6 +246,27 @@ export class Svg {
     return ` filter="${this.def((id) => `<filter id="${id}" filterUnits="userSpaceOnUse" x="${n(b.x - m)}" y="${n(b.y - m)}" width="${n(b.w + 2 * m)}" height="${n(b.h + 2 * m)}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${n(px / 2)}"/></filter>`)}"`;
   }
 
+  /**
+   * An inner shadow of a big box, in gradients along its sides: a filter
+   * costs by the px, also where nothing is seen.
+   */
+  private edges(pad: Rect, hole: Rect, blur: number, color: string): void {
+    const [r, g, b, a] = parseColor(color);
+    const soft = blur / 2;
+    const side = (deg: number, at: Rect, len: number, far: number): void => {
+      if (len <= 0) return;
+      const stops = Array.from({ length: 13 }, (_, i): Stop => [i / 12, `rgba(${Math.round(r * 255)},${Math.round(g * 255)},${Math.round(b * 255)},${(a * normal((far - (i / 12) * len) / soft)).toFixed(4)})`]);
+      this.body += `<path d="${corners(at)}" fill="${this.paint({ deg, stops }, at)}"/>`;
+    };
+    const reach = 2.6 * soft;
+    const [l, t] = [hole.x - pad.x, hole.y - pad.y];
+    const [e, d] = [pad.x + pad.w - hole.x - hole.w, pad.y + pad.h - hole.y - hole.h];
+    side(90, { ...pad, w: reach + l }, reach + l, l);
+    side(180, { ...pad, h: reach + t }, reach + t, t);
+    side(270, { ...pad, x: pad.x + pad.w - reach - e, w: reach + e }, reach + e, e);
+    side(0, { ...pad, y: pad.y + pad.h - reach - d, h: reach + d }, reach + d, d);
+  }
+
   /** A box as CSS paints it: outer shadows, layers, inner shadows, border. */
   box(at: Rect, s: BoxStyle): this {
     const [x, y] = [this.on(at.x), this.on(at.y)];
@@ -265,6 +295,10 @@ export class Svg {
         for (const q of hollow) {
           const d = q.spread ?? 0;
           const hole = { x: pad.x + (q.x ?? 0) + d, y: pad.y + (q.y ?? 0) + d, w: Math.max(0, pad.w - 2 * d), h: Math.max(0, pad.h - 2 * d) };
+          if ((q.blur ?? 0) > 0 && pad.w * pad.h > BIG) {
+            this.edges(pad, hole, q.blur!, q.color);
+            continue;
+          }
           const m = 2 * (q.blur ?? 0) + d + Math.abs(q.x ?? 0) + Math.abs(q.y ?? 0) + 2;
           this.body += `<path fill-rule="evenodd" d="${corners(inner(pad, -m))}${corners(hole, less(less(s.r, line), d))}" fill="${this.paint(q.color, b)}"${this.blur(pad, q.blur ?? 0)}/>`;
         }
