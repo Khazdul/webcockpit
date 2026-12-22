@@ -55,7 +55,7 @@ none to the client).
   copied to `backup/<date>-<name>/` (`core/backup.ts`): profiles as .tin, the
   rest in items.json. No copy, no write. Checked locally, the failure too.
   Copies are never deleted by the app.
-- Writing profiles, Comm, timers, script data and saved runs to the real service is on since
+- Writing profiles, Comm, timers, script data, saved runs and the app's settings to the real service is on since
   2026-12-22 (the owner's word); nothing else is: `may_write` and `allowed` in `app/src/cloud.rs`.
   `--cloud-write none` turns it off. A kind that may not be written waits
   here and no longer stops the rest of the round.
@@ -93,6 +93,6 @@ none to the client).
   web's own engine: `npx vitest run --config native/vitest.config.ts`. Checked
   locally between two folders. Own windows and the chosen profile
   (`settings.json`) stay on the machine.
-- Waits for the owner's word: settings to the real account (`REAL` in
-  `app/src/cloud.rs`).
+- Settings are written to the real account too (the owner's word,
+  2026-12-22). Not written there: scripts' own code, looks.
 - Next: looks.
