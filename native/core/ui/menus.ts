@@ -10,6 +10,7 @@ import type { Transition } from '../../../src/gmcp/clock';
 import type { MapFiles } from '../map-files';
 import type { Runs } from '../runs';
 import type { Rect } from './svg';
+import { Characters, CharactersPage, type CharactersHost } from './characters-page';
 import { Bar, type BarButton, type BarHost } from './bar';
 import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups';
 import { LK } from './lantern';
@@ -56,6 +57,7 @@ export interface MenusHost {
   /** Where the input row's end is. */
   inputRow: BarHost['place'];
   runs: Runs;
+  characters: Pick<CharactersHost, 'store' | 'looks'>;
   files: MapFiles;
   /** A pane's own window in logical px. */
   ownView(pane: PaneId): View | null;
@@ -70,6 +72,7 @@ export class Menus {
   private readonly editors = new Map<string, { page: ProfileEditor; id: string | null }>();
   private placed = '';
   private readonly start: StartMenu;
+  private readonly characters: Characters;
   private loaded = false;
   private atOnce = false;
   private begun = false;
@@ -77,10 +80,12 @@ export class Menus {
   constructor(private readonly h: MenusHost) {
     this.ui = new Ui((w) => h.out(w));
     this.tools = new Tools((w) => h.out(w));
+    this.characters = new Characters({ ...h.characters, account: () => h.cloud.name ?? '', seen: () => this.begun && !this.playing && h.cloud.name !== null }, () => this.ui.changed());
     this.start = new StartMenu({
       scenery: this.scenery,
       owner: () => this.owner(),
       profile: () => h.profile(),
+      characters: () => (h.cloud.name === null ? null : (this.characters.items?.length ?? 0)),
       open: (what) => void this.open(what),
     }, this.ui);
     h.cloud.watch(() => this.ui.changed());
@@ -127,6 +132,7 @@ export class Menus {
       return this.h.enter();
     }
     if (message) this.start.flash(message);
+    void this.characters.read();
     this.ui.changed();
   }
 
@@ -263,9 +269,10 @@ export class Menus {
   unsaved(): string[] {
     return [...this.editors].filter(([, e]) => e.page.unsaved()).map(([n]) => n);
   }
-  /** The app ends: text that is not saved is kept for the next time. */
-  leaving(): void {
+  /** The app ends: text that is not saved is kept for the next time, and a character's notes are saved. */
+  leaving(): Promise<void> {
     for (const e of this.editors.values()) e.page.leaving();
+    return this.characters.leaving();
   }
 
   /** Back to the start page (Exit in the bar). */
@@ -273,6 +280,7 @@ export class Menus {
     this.bar.hideTip();
     this.ui.clear();
     this.ui.push(this.start);
+    void this.characters.read();
     this.h.viewed();
   }
 
@@ -304,6 +312,7 @@ export class Menus {
       });
       return ui.push(page);
     }
+    if (what === 'characters') return ui.push(new CharactersPage(ui, this.characters));
     if (what === 'scripts') return ui.push(new ScriptsPage(ui, scenery, () => h.library.list(), (n, on) => h.library.setEnabled(n, on)));
     if (what === 'owner') {
       if (h.cloud.name === null) return ui.push(new LoginPage(ui, scenery, '', (n, p) => h.cloud.signIn(n, p)));
