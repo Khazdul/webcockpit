@@ -1,6 +1,20 @@
 //! The input line (spec §2.2 of the web client): one line, kept and selected
 //! after a send, with history. Pure.
 
+/// What is pasted into one line (src/ui/input-pane.ts `normalizePaste`): the
+/// lines go together with spaces between them.
+pub fn one_line(t: &str) -> String {
+    let t = t.replace(['\r', '\t'], "\n").trim_end_matches('\n').to_string();
+    let mut out = String::with_capacity(t.len());
+    for c in t.chars() {
+        match c {
+            '\n' if out.ends_with('\n') => {}
+            c => out.push(c),
+        }
+    }
+    out.replace('\n', " ")
+}
+
 #[derive(Default)]
 pub struct Input {
     text: Vec<char>,
@@ -8,7 +22,11 @@ pub struct Input {
     /// The other end of a selection.
     anchor: Option<usize>,
     history: Vec<String>,
+    /// The entry of the history that is shown.
     at: Option<usize>,
+    /// What was being written when the history was opened; `back`: it was just given back.
+    draft: String,
+    back: bool,
     pub masked: bool,
 }
 
@@ -34,6 +52,13 @@ impl Input {
         self.selection().map(|(a, b)| self.text[a..b].iter().collect())
     }
 
+    /// The line is the player's own again, not the history's.
+    fn own(&mut self) {
+        self.at = None;
+        self.draft.clear();
+        self.back = false;
+    }
+
     fn cut(&mut self) -> bool {
         let Some((a, b)) = self.selection() else { return false };
         self.text.drain(a..b);
@@ -43,6 +68,7 @@ impl Input {
     }
 
     pub fn insert(&mut self, s: &str) {
+        self.own();
         self.cut();
         self.anchor = None;
         for c in s.chars().filter(|c| !c.is_control()) {
@@ -51,6 +77,7 @@ impl Input {
         }
     }
     pub fn backspace(&mut self, word: bool) {
+        self.own();
         if !self.cut() && self.caret > 0 {
             let to = if word { self.word(-1) } else { self.caret - 1 };
             self.text.drain(to..self.caret);
@@ -58,6 +85,7 @@ impl Input {
         }
     }
     pub fn delete(&mut self, word: bool) {
+        self.own();
         if !self.cut() && self.caret < self.text.len() {
             let to = if word { self.word(1) } else { self.caret + 1 };
             self.text.drain(self.caret..to);
@@ -118,7 +146,7 @@ impl Input {
         self.text.clear();
         self.caret = 0;
         self.anchor = None;
-        self.at = None;
+        self.own();
     }
     /// Another text, the caret at its end (a pane's field).
     pub fn set(&mut self, s: &str) {
@@ -134,7 +162,7 @@ impl Input {
     /// Enter: the text to send. A secret is cleared and never remembered.
     pub fn submit(&mut self) -> (String, bool) {
         let s = self.text();
-        self.at = None;
+        self.own();
         if self.masked {
             self.clear();
             return (s, true);
@@ -158,25 +186,40 @@ impl Input {
             self.clear();
         }
     }
+    /// Up: one entry back. What was being written is kept.
     pub fn older(&mut self) {
-        if self.masked { return }
-        let mut i = self.at.unwrap_or(self.history.len());
-        // The line just sent still stands there: the first step goes past it.
-        if self.at.is_none() && self.history.last() == Some(&self.text()) {
-            i -= 1;
-        }
-        if i > 0 {
-            self.at = Some(i - 1);
-            self.put(&self.history[i - 1].clone());
-        }
+        let Some(last) = self.history.len().checked_sub(1).filter(|_| !self.masked) else { return };
+        let to = match self.at {
+            Some(i) => i.saturating_sub(1),
+            // The line just sent still stands there: the first step goes past it.
+            None if self.selection() == Some((0, self.text.len())) && self.history[last] == self.text() => {
+                self.own();
+                last.saturating_sub(1)
+            }
+            None => {
+                self.own();
+                self.draft = self.text();
+                last
+            }
+        };
+        self.at = Some(to);
+        self.put(&self.history[to].clone());
     }
+    /// Down: one entry on, then what was being written, then an empty line.
     pub fn newer(&mut self) {
+        if self.masked { return }
+        if self.back {
+            return self.clear();
+        }
         let Some(i) = self.at else { return };
         if i + 1 < self.history.len() {
             self.at = Some(i + 1);
             self.put(&self.history[i + 1].clone());
         } else {
-            self.clear();
+            let draft = std::mem::take(&mut self.draft);
+            self.own();
+            self.set(&draft);
+            self.back = true;
         }
     }
 }
@@ -212,6 +255,43 @@ mod tests {
         assert_eq!(i.text(), "c");
         i.newer();
         assert_eq!(i.text(), "");
+    }
+
+    #[test]
+    fn what_was_being_written_comes_back() {
+        let mut i = Input::default();
+        for s in ["a", "b"] {
+            i.insert(s);
+            i.submit();
+        }
+        i.insert("tell borin wait");
+        i.older();
+        i.older();
+        assert_eq!(i.text(), "a");
+        i.newer();
+        i.newer();
+        assert_eq!((i.text().as_str(), i.selection()), ("tell borin wait", None));
+        i.newer();
+        assert_eq!(i.text(), "");
+        // An entry that is changed is a draft of its own.
+        i.older();
+        i.right(false, false);
+        i.insert("c");
+        i.older();
+        i.newer();
+        assert_eq!(i.text(), "bc");
+        // Down does nothing to a line that is not the history's.
+        i.insert("d");
+        i.newer();
+        assert_eq!(i.text(), "bcd");
+    }
+
+    #[test]
+    fn a_paste_is_one_line() {
+        assert_eq!(one_line("tell borin the key is\r\n  under the stone\n\n"), "tell borin the key is   under the stone");
+        assert_eq!(one_line("a\n\n\nb\rc"), "a b c");
+        assert_eq!(one_line("a\tb"), "a b");
+        assert_eq!(one_line("\n"), "");
     }
 
     #[test]

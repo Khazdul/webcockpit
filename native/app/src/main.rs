@@ -748,6 +748,17 @@ impl App {
         }
     }
 
+    /// Text for the line that has the keys: a pane's field, or the input line.
+    fn paste(&mut self, t: &str) {
+        let most = self.panes.focused().map(|f| f.6);
+        let (Some(f), Some(most)) = (&mut self.panes.focus, most) else { return self.input.insert(&input::one_line(t)) };
+        let taken = f.input.selection().map_or(0, |(a, b)| b - a);
+        let room = most.saturating_sub(f.input.text().chars().count() - taken);
+        f.input.insert(&input::one_line(t).chars().take(room).collect::<String>());
+        let now = f.input.text();
+        self.tell_field("change", now);
+    }
+
     /// A key in a pane's text field.
     fn on_field_key(&mut self, name: Option<String>, key: &Key, text: Option<&str>) {
         let given = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Tab", "Shift+Tab"];
@@ -761,6 +772,12 @@ impl App {
         }
         if let Some(n) = name.filter(|n| given.contains(&n.as_str()) || more.contains(n)) {
             return self.tell_field("key", n);
+        }
+        if self.mods.control_key() && !self.mods.alt_key() && *key == Key::Character("v".into()) {
+            if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load().ok()) {
+                self.paste(&t);
+            }
+            return;
         }
         edit(&mut f.input, self.mods, key, text, self.clipboard.as_ref());
         if f.input.text().chars().count() > most {
@@ -1079,7 +1096,7 @@ fn edit(input: &mut Input, mods: ModifiersState, key: &Key, text: Option<&str>, 
                 }
                 "v" => {
                     if let Some(t) = clipboard.and_then(|c| c.load().ok()) {
-                        input.insert(t.lines().next().unwrap_or(""));
+                        input.insert(&input::one_line(&t));
                     }
                 }
                 _ => return false,
@@ -1289,7 +1306,7 @@ impl ApplicationHandler<AppEvent> for App {
                     return self.paste_primary("");
                 }
                 if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load_primary().ok()) {
-                    self.input.insert(t.lines().next().unwrap_or(""));
+                    self.paste(&t);
                     self.draw_soon(el);
                 }
             }
