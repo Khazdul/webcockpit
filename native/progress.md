@@ -79,4 +79,11 @@ none to the client).
   that it did not upload itself, and leaves the tidying of loose bodies to the
   web. Checked locally: upload, opened by the web's code, a folder that synced
   before runs were known.
-- Next: the owner plays a run saved in the app on the web. Then: own settings type (needs a web release), looks.
+- Runs verified by the owner on the web (2026-12-22).
+- Panes in windows of their own, checked in a nested compositor with real
+  keys: closing one hides the pane, it comes back in its own window, also at
+  the next start; what is typed there goes to the input line, and so do
+  Enter/Esc for the question at closing. Opens in 18-72 ms. `--play` never
+  shows these windows. Not checked: the mouse button ↙ (`#panes <name> client`
+  does the same).
+- Next: own settings type (needs a web release), looks.

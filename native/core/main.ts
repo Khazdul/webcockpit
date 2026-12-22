@@ -326,7 +326,11 @@ function paneCommand(args: string): void {
   if (!name) return list.forEach((p) => sys(`${p.id.padEnd(16)} ${p.on ? 'on' : 'off'}${p.own ? ', in a window of its own' : ''}  (${p.title})`));
   const p = list.find((q) => q.id === name) ?? list.find((q) => q.id.split('/').pop() === name || q.title.toLowerCase().startsWith(name));
   if (!p) return sys(`There is no pane ${name}. #panes lists them.`);
-  if (what === 'window') cockpit.popOut(p.id);
+  if (!['', 'on', 'off', 'window', 'client'].includes(what)) return sys(`#panes ${name} on, off, window (one of its own) or client (back in this one).`);
+  if (what === 'window') {
+    cockpit.setOn(p.id, true);
+    cockpit.popOut(p.id);
+  }
   else if (what === 'client') cockpit.popIn(p.id);
   else cockpit.setOn(p.id, what === 'on' ? true : what === 'off' ? false : !p.on);
 }
