@@ -3,14 +3,17 @@
 // chooses one, Scripts turns them on and off. (The web's are windows with
 // editors in them.)
 
-import { activeLayouts, applyDefaultLayout, applySavedLayout, hasPreviousLayout, restorePreviousLayout } from '../../../src/layout/preset-state';
+import { activeLayouts, applyDefaultLayout, applySavedLayout, canSaveLayout, hasPreviousLayout, restorePreviousLayout } from '../../../src/layout/preset-state';
 import { DEFAULT_LAYOUT_LABEL } from '../../../src/layout/presets';
 import { MENU_HIDDEN, PANE_IDS, PANE_LABELS } from '../../../src/layout/types';
 import type { ScriptInfo } from '../../../src/scripts/library';
+import type { LayoutAsk } from '../../../src/menubar/panes-popup';
 import type { SettingsStore } from '../../../src/settings/store';
+import { SAVED_LAYOUTS_MAX } from '../../../src/settings/types';
 import { mix } from '../../../src/theme/color';
 import type { Cockpit } from '../cockpit';
 import type { Bar } from './bar';
+import { LayoutDialog } from './layout-dialog';
 import { type Pen, Popup } from './popup';
 import { type Rect, width, wrap } from './svg';
 import type { Ui } from './ui';
@@ -20,10 +23,17 @@ function lead(p: Pen, r: Rect, mark: boolean | string): number {
   const { e, sf } = p;
   const x = r.x + e(0.92);
   const d = e(0.77);
-  if (typeof mark === 'string') p.text(x + d / 2, r.y, r.h, mark, p.hot('previous') ? sf.hot : sf.dim, { anchor: 'middle' });
+  if (typeof mark === 'string') p.text(x + d / 2, r.y, r.h, mark, p.hot(mark === '+' ? 'save' : 'previous') ? sf.hot : sf.dim, { anchor: 'middle' });
   else p.s.box({ x, y: r.y + (r.h - d) / 2, w: d, h: d }, { r: d / 2, border: mark ? sf.onTrack : sf.border, ...(mark ? { fill: [sf.onTrack] } : {}) });
   return x + d + e(0.62);
 }
+
+/** The small buttons of a saved layout's row, in a 12-unit box (panes-popup.ts). */
+const MINI: readonly { kind: 'rename' | 'overwrite' | 'delete'; label: string; d: string }[] = [
+  { kind: 'rename', label: 'Rename', d: 'M2 10l.6-2.4L8.2 2l1.8 1.8l-5.6 5.6z M7 3.2l1.8 1.8' },
+  { kind: 'overwrite', label: 'Replace', d: 'M6 1.5v6 M3.5 5.2L6 7.7l2.5-2.5 M2 9v1.5h8V9' },
+  { kind: 'delete', label: 'Delete', d: 'M2.5 2.5l7 7M9.5 2.5l-7 7' },
+];
 
 export class PanesPopup extends Popup {
   readonly id = 'panes';
@@ -59,6 +69,13 @@ export class PanesPopup extends Popup {
     p.ring(go, b);
   }
 
+  private ask(ask: LayoutAsk): void {
+    this.ui.push(new LayoutDialog(this.ui, this.store, this, ask, (name) => {
+      const i = this.store.get().savedLayouts.findIndex((l) => l.name === name);
+      this.focusOn(i < 0 ? 'save' : `saved-${i}`);
+    }));
+  }
+
   protected body(p: Pen): void {
     const { e } = p;
     const list = this.cockpit.list();
@@ -82,8 +99,45 @@ export class PanesPopup extends Popup {
         const x = lead(p, r, mark);
         p.text(x, r.y, r.h, label, p.sf.fg, { max: r.x + r.w - e(0.92) - x });
       });
+    /** One of the player's own: its name, and what can be done to it. */
+    const own = (i: number, name: string): void => {
+      const id = `saved-${i}`;
+      const ids = [id, ...MINI.map((m) => `${m.kind}-${i}`)];
+      // ←→ go between the row and its buttons.
+      const key = (n: number) => (k: string): boolean => {
+        const to = ids[n + ({ ArrowLeft: -1, ArrowRight: 1 }[k] ?? 0)];
+        if (k !== 'ArrowLeft' && k !== 'ArrowRight') return false;
+        if (to) this.focusOn(to);
+        return true;
+      };
+      const hot = ids.find((q) => p.hot(q) || this.ringed(q));
+      const r = { x: p.at.x, y: p.y, w: p.at.w, h: e(2) };
+      if (hot) p.s.box(r, { fill: [p.sf.hover] });
+      p.control({ id, rect: r, press: () => void applySavedLayout(this.store, name), key: key(0), plain: true });
+      const x = lead(p, r, !!active.saved[i]);
+      const d = e(1.54);
+      const from = r.x + r.w - e(0.62) - 3 * d;
+      const said = MINI.find((m) => hot === `${m.kind}-${i}`)?.label ?? '';
+      const w = said ? width(p.font(0.846), said) + e(0.4) : 0;
+      if (said) p.text(from - e(0.3), r.y, r.h, said, p.sf.faint, { k: 0.846, anchor: 'end' });
+      p.text(x, r.y, r.h, name, p.sf.fg, { max: from - w - e(0.31) - x });
+      MINI.forEach((m, n) => {
+        const b = { x: from + n * d, y: r.y + (r.h - d) / 2, w: d, h: d };
+        const over = p.hot(ids[n + 1]!);
+        if (over) p.s.box(b, { r: 3, fill: [p.sf.raised] });
+        const c = e(0.92);
+        p.s.drawing(b.x + (d - c) / 2, b.y + (d - c) / 2, c, 12, `<path d="${m.d}"/>`, over || this.ringed(ids[n + 1]!) ? p.sf.hot : p.sf.dim, 1.2);
+        p.control({ id: ids[n + 1]!, rect: b, press: () => this.ask({ kind: m.kind, name }), key: key(n + 1) });
+        p.ring(ids[n + 1]!, b);
+      });
+      p.y += r.h;
+    };
     layout('default', DEFAULT_LAYOUT_LABEL, active.default, () => applyDefaultLayout(this.store));
-    s.savedLayouts.forEach((l, i) => layout(`saved-${i}`, l.name, !!active.saved[i], () => void applySavedLayout(this.store, l.name)));
+    s.savedLayouts.forEach((l, i) => own(i, l.name));
+    p.row('save', () => this.ask({ kind: canSaveLayout(this.store.get()) ? 'save' : 'replace' }), (r) => {
+      p.text(lead(p, r, '+'), r.y, r.h, 'Save current as…', p.sf.fg);
+      p.text(r.x + r.w - e(0.92), r.y, r.h, `${s.savedLayouts.length}/${SAVED_LAYOUTS_MAX}`, p.sf.faint, { k: 0.92, anchor: 'end' });
+    });
     if (hasPreviousLayout(s)) layout('previous', 'Previous layout', '↶', () => restorePreviousLayout(this.store));
     p.y += e(0.3);
   }

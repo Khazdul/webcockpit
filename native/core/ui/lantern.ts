@@ -37,7 +37,7 @@ export function around(r: Rect, x: number, top: number, bottom: number, v: { w: 
 }
 
 /** The iron box (look.css `.wc-lk-box`) with its window and hood, a sheet of its own: it is heavy and seldom changes. */
-export function ironBox(id: string, z: number, b: Rect, title: string | null, v: { w: number; h: number }, large = false): Sheet {
+export function ironBox(id: string, z: number, b: Rect, title: string | null, v: { w: number; h: number }, window = 'rgba(14,11,9,.58)'): Sheet {
   const area = around(b, REACH.x, REACH.top, REACH.bottom, v);
   const f = new Svg(area);
   const box: BoxStyle = {
@@ -61,7 +61,7 @@ export function ironBox(id: string, z: number, b: Rect, title: string | null, v:
     fill: [
       { rx: w * 0.55, ry: 70, cx: w / 2, cy: 0, stops: [[0, 'rgba(255,207,143,.14)'], [1, 'rgba(255,207,143,0)']] },
       { rx: w * 1.3, ry: h * 0.9, cx: w / 2, cy: h * 0.3, stops: [[0, 'rgba(255,207,143,.08)'], [0.6, 'rgba(255,207,143,.03)'], [0.9, 'rgba(255,207,143,0)']] },
-      large ? 'rgba(19,17,13,.84)' : 'rgba(14,11,9,.58)',
+      window,
     ],
     shadow: [{ spread: 1, color: 'rgba(255,207,143,.1)', inset: true }, { blur: 40, color: 'rgba(0,0,0,.65)', inset: true }],
   });
@@ -188,7 +188,7 @@ export class Field {
   text = '';
   caret = 0;
   mark = 0;
-  constructor(readonly id: string, readonly secret = false, readonly max = 200) {}
+  constructor(readonly id: string, readonly secret = false, readonly max = 200, readonly placeholder = '') {}
   set(t: string): void {
     this.text = t;
     this.caret = this.mark = t.length;
@@ -258,7 +258,8 @@ export class Field {
         const [a, b] = [Math.min(this.caret, this.mark), Math.max(this.caret, this.mark)];
         s.box({ x: left + x(a), y: r.y + 7, w: x(b) - x(a), h: r.h - 14 }, { fill: ['rgba(233,196,124,.35)'] });
       }
-      s.text(left, y, text, f, { color: LK.text });
+      if (text) s.text(left, y, text, f, { color: LK.text });
+      else if (this.placeholder) s.text(left, y, this.placeholder, { ...f, italic: true }, { color: LK.faint });
       if (focus) s.box({ x: left + x(this.caret), y: r.y + (r.h - 20) / 2, w: 1, h: 20 }, { fill: [LK.accent] });
     });
     hots.push({

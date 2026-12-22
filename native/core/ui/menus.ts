@@ -12,6 +12,7 @@ import type { Rect } from './svg';
 import { Bar, type BarButton, type BarHost } from './bar';
 import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups';
 import { LK } from './lantern';
+import { LayoutDialog } from './layout-dialog';
 import { AboutPage, AccountPage, LoginPage, ProfilePage, ScriptsPage } from './pages';
 import { Scenery, StartMenu } from './start';
 import type { PaneId } from '../../../src/layout/types';
@@ -70,7 +71,9 @@ export class Menus {
       capture: h.capture,
       keep: (cells, notice) => h.cockpit.setBar(cells, notice),
       open: () => {
-        const id = this.ui.top instanceof Popup ? this.ui.top.id : null;
+        const { top } = this.ui;
+        const popup = top instanceof LayoutDialog ? top.under : top;
+        const id = popup instanceof Popup ? popup.id : null;
         return id === 'dock' || id === 'gear' ? null : id;
       },
       press: (b) => void this.press(b),

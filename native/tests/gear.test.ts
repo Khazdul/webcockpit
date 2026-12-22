@@ -5,6 +5,8 @@ import type { PaneId } from '../../src/layout/types';
 import { SettingsStore } from '../../src/settings/store';
 import { Cockpit } from '../core/cockpit';
 import { Bar } from '../core/ui/bar';
+import { PanesPopup } from '../core/ui/bar-popups';
+import { LayoutDialog } from '../core/ui/layout-dialog';
 import { GEAR_IDS, GearPopup } from '../core/ui/gear-popups';
 import { fromHsv, toHsv } from '../core/ui/pickers';
 import { roomBox } from '../core/ui/room-box';
@@ -46,7 +48,13 @@ const setup = () => {
     }
     throw new Error(`no ${id}`);
   };
-  return { store, cockpit, ui, open, go, key };
+  const panes = (): PanesPopup => {
+    const p = new PanesPopup(ui, bar, store, cockpit);
+    ui.push(p);
+    ui.flush();
+    return p;
+  };
+  return { store, cockpit, ui, open, go, key, panes };
 };
 let t: ReturnType<typeof setup>;
 beforeEach(() => void (t = setup()));
@@ -124,4 +132,55 @@ it('draws a room in the size chosen, inside the window', () => {
   expect(large.area.h).toBeLessThanOrEqual(592);
   expect(large.toString()).toContain('…');
   expect(large.toString()).toContain('two');
+});
+
+it('saves, renames, replaces and deletes a layout of your own', () => {
+  const p = t.panes();
+  const { store, ui, key, go } = t;
+  const type = (s: string): void => [...s].forEach((c) => key(c.toUpperCase(), c));
+  const names = (): string[] => store.get().savedLayouts.map((l) => l.name);
+  const asked = (): boolean => ui.top instanceof LayoutDialog;
+  go('save');
+  key('Enter');
+  expect(asked() && sheets.has('popup') && sheets.has('dialog-veil')).toBe(true);
+  // A name that is not one is refused, and the question stands.
+  type('default');
+  key('Enter');
+  expect(asked()).toBe(true);
+  expect(names()).toEqual([]);
+  key('Ctrl+A');
+  type('one');
+  key('Enter');
+  expect(ui.top).toBe(p);
+  expect(names()).toEqual(['one']);
+  expect(p.ringed('saved-0')).toBe(true);
+  // The row's buttons are beside it, by the arrows. The old name is chosen: typing replaces it.
+  key('ArrowRight');
+  key('Enter');
+  type('first');
+  key('Enter');
+  expect(names()).toEqual(['first']);
+  for (const n of ['two', 'three']) {
+    go('save');
+    key('Enter');
+    type(n);
+    key('Enter');
+  }
+  // A fourth takes the place of one.
+  t.cockpit.setOn('group', false);
+  go('save');
+  key('Enter');
+  key('2', '2');
+  expect(names()).toEqual(['first', 'two', 'three']);
+  expect(store.get().savedLayouts.map((l) => l.panes.group.on)).toEqual([true, false, true]);
+  // Only a yes deletes.
+  for (const [k, left] of [['Enter', 3], ['x', 3], ['y', 2]] as const) {
+    go('delete-1');
+    key('Enter');
+    expect(asked()).toBe(true);
+    key(k, k === 'Enter' ? '' : k);
+    expect(asked()).toBe(false);
+    expect(names().length).toBe(left);
+  }
+  expect(names()).toEqual(['first', 'three']);
 });
