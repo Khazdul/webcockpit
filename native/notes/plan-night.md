@@ -32,3 +32,7 @@ missed, like the statistics and the panes' settings. Done twice: now
 (`notes/parity.md`, a work list; the small ones of worth are built in the
 night) and again when the rest is in, by someone who has not built it, in the
 app itself, next to the web client.
+
+Allowed by the owner at about 23:50: the app may save a character's progress
+(the kind `character`, ADR 0180) in the account as the web does. The
+Characters page is built too. Tried on a local service before it is opened.

@@ -26,6 +26,10 @@ it('places the buttons as the web does and drops them from the left', () => {
   expect(names(buttonBoxes(8, { ...o, keep: 6 }))).toBe('own close');
   expect(names(buttonBoxes(40, { framed: false, docked: true, temp: false }))).toBe('dock own close');
   expect(names(buttonBoxes(40, { ...o, temp: true }))).toBe('close');
+  // The Gear is first of all, so it goes first when there is no room.
+  expect(buttonBoxes(40, { ...o, gear: true })[0]).toEqual({ what: 'gear', x: 26, w: 2 });
+  expect(names(buttonBoxes(40, { framed: false, docked: true, temp: false, gear: true }))).toBe('gear dock own close');
+  expect(names(buttonBoxes(18, { ...o, gear: true, keep: 6 }))).toBe('color border glass own close');
 });
 
 const setup = (border: boolean, more: Partial<Pane> = {}) => {

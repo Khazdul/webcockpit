@@ -74,6 +74,25 @@ impl Input {
         }
         i
     }
+    /// The rest of the newest line sent that begins as this one, once it has
+    /// a word and a space (src/ui/input-pane.ts `suggestion`): only at the
+    /// end of a line that is being written.
+    pub fn suggestion(&self) -> &str {
+        if self.masked || self.at.is_some() || self.selection().is_some() || self.caret < self.text.len() || !self.text.contains(&' ') {
+            return "";
+        }
+        let now = self.text();
+        self.history.iter().rev().find_map(|h| h.strip_prefix(&now).filter(|r| !r.is_empty())).unwrap_or("")
+    }
+    /// Takes the suggestion, or its next word; true when there was one.
+    pub fn accept(&mut self, word: bool) -> bool {
+        let rest = self.suggestion();
+        let blank = rest.len() - rest.trim_start().len();
+        let end = if word { rest[blank..].find(char::is_whitespace).map_or(rest.len(), |i| blank + i) } else { rest.len() };
+        let take = rest[..end].to_string();
+        self.insert(&take);
+        !take.is_empty()
+    }
     fn go(&mut self, to: usize, select: bool) {
         self.anchor = if select { self.anchor.or(Some(self.caret)) } else { None };
         self.caret = to;
@@ -212,6 +231,32 @@ mod tests {
         assert_eq!(i.text(), "c");
         i.newer();
         assert_eq!(i.text(), "");
+    }
+
+    #[test]
+    fn suggestions() {
+        let mut i = Input::default();
+        for s in ["kill the old orc", "kill the orc", "look"] {
+            i.insert(s);
+            i.submit();
+        }
+        i.insert("kill");
+        assert_eq!(i.suggestion(), "");
+        i.insert(" ");
+        assert_eq!(i.suggestion(), "the orc");
+        assert!(i.accept(true));
+        assert_eq!((i.text().as_str(), i.suggestion()), ("kill the", " orc"));
+        i.insert(" ol");
+        assert!(i.accept(false) && !i.accept(false));
+        assert_eq!(i.text(), "kill the old orc");
+        i.left(false, false);
+        i.backspace(false);
+        assert_eq!(i.suggestion(), "");
+        // Not on a line fetched from the history, and not over a selection.
+        i.clear();
+        i.older();
+        i.end(false);
+        assert_eq!(i.suggestion(), "");
     }
 
     #[test]
