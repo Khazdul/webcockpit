@@ -58,6 +58,7 @@ import type { Ui, UiWire } from './ui/ui';
 import { Applier, lint } from './apply';
 import { Gate } from './gate';
 import { Unsaved } from './unsaved';
+import { linksOf, type WireLink } from './links';
 
 // ------------------------------------------------------------ to the window
 
@@ -65,6 +66,7 @@ import { Unsaved } from './unsaved';
 type WireRun = [number, number, number, number, number];
 type Wire =
   | ['line', string, WireRun[], 0 | 1 | 2] // game text, a prompt, a local line
+  | ['links', WireLink[]] // of the line just sent, when it has any
   | ['partial', string, WireRun[]]
   | ['echo', string]
   | ['mask', boolean]
@@ -274,7 +276,7 @@ looks.subscribe(() => {
   for (const id of ['character', 'group'] as const) cockpit.changed(id);
 });
 const character = new CharacterView(paneEnv, looks);
-const comm = new CommView({ ...paneEnv, tip: (text) => cockpit.say('comm', text), copy: (text) => out(['copy', text, false]), focus: (field) => cockpit.focusField('comm', field, false) }, looks, bus, openDb);
+const comm = new CommView({ ...paneEnv, tip: (text) => cockpit.say('comm', text), copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), focus: (field) => cockpit.focusField('comm', field, false) }, looks, bus, openDb);
 const marks = new MapMarkHub();
 const notes = new RoomNotes({ enabled: () => store.get().mapper.notes });
 let cell = { w: 0, h: 0, dpr: 1 };
@@ -571,7 +573,11 @@ function tellMacros(): void {
   out(['macros', names]);
 }
 
-const show = (l: Line, kind: 0 | 1 | 2): void => out(['line', l.text, wireRuns(l.runs), kind]);
+const show = (l: Line, kind: 0 | 1 | 2): void => {
+  out(['line', l.text, wireRuns(l.runs), kind]);
+  const links = l.tags.length > 0 ? linksOf(l) : null;
+  if (links) out(['links', links]);
+};
 /** Exits lines: a room's note comes after them. */
 const anchors = new WeakMap<Line, number>();
 let anchorSeq = 0;

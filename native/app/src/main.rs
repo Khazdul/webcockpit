@@ -79,6 +79,8 @@ fn pick_map(check: bool) -> UiEvent {
 /// How often the start page looks whether it can be seen (only while the heartbeat may go).
 const LOOK: Duration = Duration::from_secs(30);
 /// Pictures closer together than this are drawn as one (a flood of text).
+/// Between two steps of a drag that scrolls.
+const PULL: Duration = Duration::from_millis(50);
 const MIN_GAP: Duration = Duration::from_millis(3);
 /// Half a blink of the caret.
 const BLINK: Duration = Duration::from_millis(500);
@@ -214,6 +216,9 @@ struct App {
     input_first: usize,
     wheel: f32,
     last_draw: Instant,
+    last_pull: Instant,
+    /// The link whose address the tip shows.
+    told_link: Option<textpane::Link>,
     /// The last picture that brought game text.
     last_text: Instant,
     dirty: bool,
@@ -233,6 +238,17 @@ fn cell_for(window: &Window) -> Cell {
     measure(&font::current(), look::size(), window.scale_factor() as f32)
 }
 
+/// The address of the link under the mouse, whole, and the pointer that says it can be clicked.
+fn tell_link(text: &TextPane, told: &mut Option<textpane::Link>, panes: &mut Panes, window: &Window, (x, y): (f32, f32)) {
+    if *told == text.hover {
+        return;
+    }
+    *told = text.hover;
+    let address = text.hover.and_then(|l| text.address(l)).unwrap_or("");
+    panes.tip = (String::new(), x, y, address.to_string());
+    window.set_cursor(if address.is_empty() { CursorIcon::Text } else { CursorIcon::Pointer });
+}
+
 impl App {
     fn on_core(&mut self, evs: Vec<CoreEvent>) {
         for ev in evs {
@@ -241,6 +257,7 @@ impl App {
                     self.fresh |= !local;
                     self.text.line(line, local);
                 }
+                CoreEvent::Links(l) => self.text.links(l),
                 CoreEvent::Partial(line) => {
                     self.fresh = true;
                     self.text.out.set_partial(line);
@@ -369,6 +386,39 @@ impl App {
         }
     }
 
+    /// The mouse is on the game's text there, or away from it.
+    fn on_link(&mut self, el: &ActiveEventLoop, at: Option<(f32, f32)>) {
+        // (A drag goes on outside the window, and its place is `drag`'s.)
+        if self.text.dragging() || !self.text.point(at) {
+            return;
+        }
+        let cell = self.cell();
+        if let Some(win) = &self.win {
+            tell_link(&self.text, &mut self.told_link, &mut self.panes, &win.window, cell);
+        }
+        self.draw_soon(el);
+    }
+    fn on_text(&self) -> bool {
+        self.over.is_empty() && !self.modal && !self.on_menu() && !self.on_pane()
+    }
+
+    /// The player clicked a link: the desktop's own browser takes it. No shell is in between.
+    fn open(&self, address: String) {
+        if !output::may_open(&address) {
+            return;
+        }
+        if self.playing {
+            return println!("opened {address}");
+        }
+        use std::process::{Command, Stdio};
+        let run = move || match Command::new("xdg-open").arg(&address).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status() {
+            Ok(s) if s.success() => {}
+            Ok(s) => log::say(&format!("a link did not open: xdg-open: {s}")),
+            Err(e) => log::say(&format!("a link did not open: xdg-open: {e}")),
+        };
+        let _ = std::thread::Builder::new().name("link".into()).spawn(run);
+    }
+
     /// The letters are others or the padding is, and with them every cell's place.
     fn letters(&mut self) {
         let own = self.own.values_mut().map(|o| &mut o.1);
@@ -433,7 +483,8 @@ impl App {
     fn wait(&self, el: &ActiveEventLoop) {
         let flood = self.dirty.then(|| if self.fresh { self.last_text } else { self.last_draw } + MIN_GAP);
         let turn = self.blinks().then(|| self.still + BLINK * (self.still.elapsed().as_millis() / BLINK.as_millis() + 1) as u32);
-        el.set_control_flow(flood.into_iter().chain(turn).min().map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+        let pull = (self.text.pull() != 0).then(|| self.last_pull + PULL);
+        el.set_control_flow(flood.into_iter().chain(turn).chain(pull).min().map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
     fn draw(&mut self) {
@@ -457,6 +508,7 @@ impl App {
         g.map = picture;
         let Cell { w: cw, .. } = g.cell;
         self.text.draw(g, gx, gy, gw, gh);
+        tell_link(&self.text, &mut self.told_link, &mut self.panes, &win.window, grid.cell(self.mouse.0, self.mouse.1));
         // The input line: `> `, then the text; what is selected is inverse.
         g.char(ix, y, '>', 0, rgb(ECHO, 0));
         let x0 = ix + 2.0 * cw;
@@ -971,6 +1023,7 @@ impl App {
             }
             self.in_menu = on;
             if on {
+                self.on_link(el, None);
                 if std::mem::take(&mut self.in_pane) {
                     self.tell_mouse("leave");
                 }
@@ -978,6 +1031,7 @@ impl App {
             }
             let on = self.on_pane();
             if on {
+                self.on_link(el, None); // before the pane says its own
                 self.tell_mouse("move");
             } else if self.in_pane {
                 self.tell_mouse("leave");
@@ -986,6 +1040,7 @@ impl App {
             if on {
                 return;
             }
+            self.on_link(el, Some((x, y)));
             self.over_rule(self.text.on_rule(y));
         }
         if self.in_field {
@@ -1056,10 +1111,21 @@ impl App {
             {
                 (self.to_core)(UiEvent::Split(s));
             }
+            // What is marked in a line of input is there for the middle button; the clipboard is for Ctrl+C.
+            let line = if self.in_field { self.panes.focus.as_ref().map(|f| &f.input) } else { self.in_input.then_some(&self.input) };
+            if let Some(t) = line.and_then(|i| i.selected()) {
+                self.copy(t, true);
+            }
             self.in_input = false;
             self.in_field = false;
             if let Some(t) = self.text.release() {
-                self.copy(t, false);
+                self.copy(t.clone(), false);
+                self.copy(t, true);
+            } else if let Some(address) = self.text.clicked(x, y) {
+                self.open(address);
+            }
+            if self.text.point(self.on_text().then_some((x, y))) {
+                self.dirty = true;
             }
         }
         self.draw_soon(el);
@@ -1324,6 +1390,14 @@ impl ApplicationHandler<AppEvent> for App {
 
     fn new_events(&mut self, _el: &ActiveEventLoop, cause: StartCause) {
         if matches!(cause, StartCause::ResumeTimeReached { .. }) {
+            let by = self.text.pull();
+            if by != 0 && self.last_pull.elapsed() >= PULL {
+                self.last_pull = Instant::now();
+                self.text.scroll(by);
+                self.draw(); // the rows it is over now
+                let (x, y) = self.mouse;
+                self.dirty |= self.text.drag(x, y);
+            }
             if self.dirty || self.lit != self.lit_now() {
                 self.draw();
             }
@@ -1411,6 +1485,7 @@ impl ApplicationHandler<AppEvent> for App {
         }
         match ev {
             WindowEvent::CloseRequested => self.close(el),
+            WindowEvent::CursorLeft { .. } if !self.in_pane => self.on_link(el, None),
             WindowEvent::CursorLeft { .. } if self.in_pane && !self.pane_drag => {
                 self.in_pane = false;
                 self.tell_mouse("leave");
@@ -1635,6 +1710,8 @@ fn main() {
         input_first: 0,
         wheel: 0.0,
         last_draw: Instant::now() - MIN_GAP,
+        last_pull: Instant::now(),
+        told_link: None,
         last_text: Instant::now() - MIN_GAP,
         dirty: false,
         still: Instant::now(),

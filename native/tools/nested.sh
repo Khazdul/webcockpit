@@ -5,7 +5,7 @@
 bin=${APP:-$PWD/app/target/release/mumecockpit} t=$(mktemp -d) run=$XDG_RUNTIME_DIR/hypr port=$((20000 + RANDOM % 20000))
 echo 'hl.config({ misc = { disable_hyprland_logo = true, disable_splash_rendering = true }, animations = { enabled = false }, xwayland = { enabled = false } })' > "$t/hyprland.lua"
 before=" $(ls "$run" | tr '\n' ' ') " n=
-hyprctl dispatch "hl.dsp.exec_cmd(\"env -u HYPRLAND_INSTANCE_SIGNATURE Hyprland --config $t/hyprland.lua > $t/log 2>&1\", { workspace = \"8 silent\" })" > /dev/null
+hyprctl dispatch "hl.dsp.exec_cmd(\"env -u HYPRLAND_INSTANCE_SIGNATURE Hyprland --config $t/hyprland.lua > $t/log 2>&1\", { workspace = \"8 silent\", float = true, size = \"1400 900\" })" > /dev/null
 for _ in $(seq 50); do
   sleep 0.1
   for d in $(ls "$run"); do [[ $before == *" $d "* ]] || { [ -s "$run/$d/hyprland.lock" ] && grep -qF "$t/" "/proc/$(head -1 "$run/$d/hyprland.lock")/cmdline" 2> /dev/null && n=$d; }; done

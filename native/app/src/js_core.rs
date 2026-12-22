@@ -380,6 +380,7 @@ enum Wire {
     Fullscreen((tag::Fullscreen,)),
     Restart((tag::Restart,)),
     Unsaved(tag::Unsaved, String),
+    Links(tag::Links, Vec<(u32, u32, String)>),
     Look(tag::Look, Box<crate::look::Look>),
     Layout(tag::Layout, Layout),
     Pane(tag::Pane, String, Vec<Op>),
@@ -395,7 +396,7 @@ enum Wire {
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Unsaved "unsaved" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Look "look"
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Look "look"
         Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after");
 }
 
@@ -440,6 +441,7 @@ impl From<Wire> for CoreEvent {
             Wire::Quit(_) => CoreEvent::Quit,
             Wire::Look(_, l) => CoreEvent::Look(l),
             Wire::Restart(_) => CoreEvent::Restart,
+            Wire::Links(_, l) => CoreEvent::Links(l),
             Wire::Unsaved(_, why) => CoreEvent::Unsaved(!why.is_empty()),
             Wire::Layout(_, l) => CoreEvent::Panel(Panel::Layout(l)),
             Wire::Pane(_, id, ops) => CoreEvent::Panel(Panel::Pane(id, ops)),
