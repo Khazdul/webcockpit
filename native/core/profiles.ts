@@ -4,6 +4,7 @@
 
 import { type ProfileRecord, DEFAULT_PROFILE, PROFILE_TEMPLATE, ProfileError, ProfileStore, compareNames, nameError, nameFromFileName, seedProfiles, uniqueName } from '../../src/profiles';
 import { stripSend } from '../../src/profiles/migrate';
+import { Unsaved } from './unsaved';
 
 /** The part of the store both kinds have. */
 export type Profiles = Pick<ProfileStore, 'list' | 'get' | 'create' | 'save' | 'rename' | 'remove' | 'importFile' | 'subscribe'>;
@@ -12,8 +13,9 @@ const file = (name: string): string => `profiles/${name}.tin`;
 
 export class FileProfiles implements Profiles {
   private readonly listeners = new Set<(name: string, text: string) => void>();
-  constructor() {
-    if (this.files().length === 0) for (const p of seedProfiles()) host.write(file(p.name), p.text);
+  /** A text the disk does not take now waits in `unsaved`, and is what is read. */
+  constructor(private readonly unsaved = new Unsaved({ say: () => {}, mark: () => {}, write: (p, t) => host.write(p, t) })) {
+    if (this.files().length === 0) for (const p of seedProfiles()) unsaved.write(file(p.name), p.text);
   }
 
   async names(): Promise<string[]> {
@@ -28,7 +30,7 @@ export class FileProfiles implements Profiles {
   }
 
   async text(name: string): Promise<string | null> {
-    return /^[\w -]+$/.test(name) ? host.read(file(name)) : null;
+    return /^[\w -]+$/.test(name) ? (this.unsaved.waiting(file(name)) ?? host.read(file(name))) : null;
   }
 
   async get(name: string): Promise<ProfileRecord | null> {
@@ -51,7 +53,7 @@ export class FileProfiles implements Profiles {
     return (await this.get(name))!;
   }
   async save(name: string, text: string): Promise<void> {
-    host.write(file(name), text);
+    this.unsaved.write(file(name), text);
     for (const fn of [...this.listeners]) fn(name, text);
   }
   async rename(from: string, to: string): Promise<void> {
@@ -61,10 +63,12 @@ export class FileProfiles implements Profiles {
     if (text === null) throw new ProfileError(`No profile "${from}".`);
     this.free(to, from);
     host.write(file(to), text);
+    this.unsaved.drop(file(from));
     host.remove(file(from));
   }
   async remove(name: string): Promise<void> {
     if (name === DEFAULT_PROFILE) throw new ProfileError("You can't delete the default profile.");
+    this.unsaved.drop(file(name));
     if (this.files().includes(name)) host.remove(file(name));
   }
   async importFile(fileName: string, text: string): Promise<string> {

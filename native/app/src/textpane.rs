@@ -14,6 +14,11 @@ const SPLIT_SHARE: f32 = 0.3;
 
 /// A place in the output: line number and character.
 type At = (u64, usize);
+/// From the pane's top, px, where a drag begins to scroll.
+const EDGE: f32 = 3.0;
+
+/// A line's number, and which of its links.
+pub type Link = (u64, usize);
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Half {
@@ -31,8 +36,16 @@ pub struct TextPane {
     sel: Option<(At, At)>,
     /// The half a drag began in; it stays there.
     drag: Option<Half>,
+    /// The mouse, over the game's text; the link it is on, and the one it pressed.
+    mouse: Option<(f32, f32)>,
+    pub hover: Option<Link>,
+    pressed: Option<Link>,
+    /// Some line has a link: only then is any of it looked for.
+    linked: bool,
     /// The live part, dragged.
     pub share: Option<f32>,
+    /// The pane's top.
+    y: f32,
     /// The divider's top and the pane's bottom, px, and whether it is held.
     rule: (f32, f32),
     pub rule_held: bool,
@@ -51,6 +64,30 @@ impl TextPane {
         if self.top.is_some() {
             self.new += 1;
         }
+    }
+
+    pub fn links(&mut self, links: Vec<(u32, u32, String)>) {
+        self.linked = true;
+        self.out.links(links);
+    }
+
+    fn link_at(&self, x: f32, y: f32) -> Option<Link> {
+        if !self.linked || x < self.pad {
+            return None;
+        }
+        let (_, row, _) = self.drawn.iter().find(|r| y >= r.0 && y < r.0 + self.cell.1)?;
+        let i = row.start + ((x - self.pad) / self.cell.0) as usize;
+        let links = &self.out.get(row.line)?.links;
+        links.iter().position(|l| i < row.end && (l.0 as usize..l.1 as usize).contains(&i)).map(|n| (row.line, n))
+    }
+    pub fn address(&self, (line, n): Link) -> Option<&str> {
+        self.out.get(line)?.links.get(n).map(|l| l.2.as_str())
+    }
+    /// The mouse is there, or not over the text; true when it is on another link than it was.
+    pub fn point(&mut self, mouse: Option<(f32, f32)>) -> bool {
+        self.mouse = mouse;
+        let on = mouse.filter(|_| self.drag.is_none()).and_then(|(x, y)| self.link_at(x, y));
+        std::mem::replace(&mut self.hover, on) != on
     }
 
     /// A line of ours after an older one: what is in view keeps its place.
@@ -90,6 +127,8 @@ impl TextPane {
     }
 
     pub fn to_tail(&mut self) {
+        // (A drag goes on in what is there.)
+        self.drag = self.drag.map(|_| Half::Tail);
         self.top = None;
         self.new = 0;
     }
@@ -121,7 +160,24 @@ impl TextPane {
         if by < 0 && self.top.is_none() && to == from {
             return; // nothing above
         }
+        if self.top.is_none() && self.drag.is_some() {
+            self.drag = Some(Half::Main);
+        }
         self.top = Some(to);
+    }
+
+    /// Rows a drag scrolls now: it is held at the edge of its half, or past
+    /// it, further when it is further out. (At the edge of the screen the mouse gets no further.)
+    pub fn pull(&self) -> isize {
+        let (Some((_, y)), Some(half)) = (self.mouse, self.drag) else { return 0 };
+        let far = |px: f32| 1 + (px / self.cell.1).clamp(0.0, 9.0) as isize;
+        match half {
+            // The live part of an open split stands still.
+            Half::Tail if self.top.is_some() => 0,
+            _ if y < self.y + EDGE => -far(self.y - y),
+            Half::Main if y >= self.rule.0 => far(y - self.rule.0),
+            _ => 0,
+        }
     }
 
     /// The row under `y`, and the character at `x`.
@@ -136,6 +192,7 @@ impl TextPane {
     /// A press: `clicks` 2 takes the word, 3 the line.
     pub fn press(&mut self, x: f32, y: f32, clicks: u32) {
         self.sel = None;
+        self.pressed = self.link_at(x, y).filter(|_| clicks == 1);
         let Some((at, half)) = self.at(x, y, None) else { return };
         self.drag = Some(half);
         let Some(line) = self.out.get(at.0) else { return };
@@ -158,6 +215,7 @@ impl TextPane {
 
     /// True when something changed.
     pub fn drag(&mut self, x: f32, y: f32) -> bool {
+        self.mouse = Some((x, y));
         let (Some(half), Some((a, b))) = (self.drag, self.sel) else { return false };
         let Some((to, _)) = self.at(x, y, Some(half)) else { return false };
         self.sel = Some((a, to));
@@ -181,6 +239,12 @@ impl TextPane {
         Some(s)
     }
 
+    /// After `release` gave nothing: the address of the link that was clicked.
+    pub fn clicked(&mut self, x: f32, y: f32) -> Option<String> {
+        let on = self.pressed.take().filter(|p| self.range().is_none() && self.link_at(x, y) == Some(*p))?;
+        self.address(on).map(str::to_string)
+    }
+
     fn range(&self) -> Option<(At, At)> {
         let (a, b) = self.sel?;
         (a != b).then(|| (a.min(b), a.max(b)))
@@ -190,6 +254,7 @@ impl TextPane {
     pub fn draw(&mut self, g: &mut Gfx, x: f32, y: f32, w: f32, h: f32) {
         let Cell { w: cw, h: ch, .. } = g.cell;
         self.pad = x;
+        self.y = y;
         self.cell = (cw, ch);
         self.cols = (w / cw).max(1.0) as usize;
         self.rows = (h / ch).max(1.0) as usize;
@@ -225,6 +290,9 @@ impl TextPane {
         for (i, r) in view.into_iter().enumerate() {
             self.drawn.push(((y0 + i as f32 * ch).round(), r, Half::Tail));
         }
+        if self.linked {
+            self.point(self.mouse); // the text moves under it
+        }
         let sel = self.range();
         for (y, r, _) in &self.drawn {
             if let Some((a, b)) = sel
@@ -239,6 +307,18 @@ impl TextPane {
                 }
             } else if let Some(line) = self.out.get(r.line) {
                 draw_row(g, line, r, self.pad, *y);
+            }
+            for (n, l) in self.out.get(r.line).map_or(&[][..], |l| &l.links).iter().enumerate() {
+                let (a, b) = ((l.0 as usize).max(r.start), (l.1 as usize).min(r.end));
+                let (from, line) = (self.pad + a.saturating_sub(r.start) as f32 * cw, (ch / 20.0).ceil());
+                let (at, w) = (*y + ch - (ch / 12.0).ceil(), b.saturating_sub(a) as f32 * cw);
+                if self.hover == Some((r.line, n)) {
+                    g.rect(from, at, w, line, rgb(look::FG, 0));
+                } else {
+                    let [red, green, blue, _] = rgb(look::FG, 0);
+                    let dots = (w / (3.0 * line)) as usize;
+                    (0..dots).for_each(|i| g.rect(from + i as f32 * 3.0 * line, at, line, line, [red, green, blue, 0.6]));
+                }
             }
         }
     }
@@ -352,6 +432,62 @@ mod tests {
         let mut p = pane(5);
         p.page(true);
         assert!(!p.scrolled());
+    }
+
+    #[test]
+    fn a_drag_held_at_the_edge_scrolls() {
+        let mut p = pane(100);
+        p.cell = (10.0, 10.0);
+        // As drawn: the last ten lines.
+        p.drawn = p.out.view(p.out.end(), 0, 10, 10).into_iter().enumerate().map(|(i, r)| (i as f32 * 10.0, r, Half::Tail)).collect();
+        p.press(20.0, 55.0, 1);
+        assert_eq!(p.pull(), 0);
+        p.drag(0.0, 25.0);
+        assert_eq!(p.pull(), 0);
+        p.drag(0.0, -15.0);
+        assert_eq!(p.pull(), -2);
+        p.scroll(p.pull());
+        assert_eq!((p.top, p.drag), (Some((88, 0)), Some(Half::Main)));
+        // As drawn then: six rows, the divider, three live.
+        p.rule = (60.0, 100.0);
+        p.drawn = p.out.down((88, 0), 10, 6).into_iter().enumerate().map(|(i, r)| (i as f32 * 10.0, r, Half::Main)).collect();
+        assert!(p.drag(0.0, -15.0));
+        assert_eq!(p.release().unwrap().lines().next(), Some("l88 word"));
+        assert_eq!(p.pull(), 0);
+        // Down again past the divider: the split closes, the drag goes on.
+        p.press(0.0, 5.0, 1);
+        p.drag(0.0, 75.0);
+        assert_eq!(p.pull(), 2);
+        p.scroll(6);
+        assert_eq!((p.top, p.drag, p.pull()), (None, Some(Half::Tail), 0));
+        // One that begins in the live part of an open split stays there.
+        p.top = Some((50, 0));
+        p.drag = Some(Half::Tail);
+        p.mouse = Some((0.0, -50.0));
+        assert_eq!(p.pull(), 0);
+    }
+
+    #[test]
+    fn a_click_opens_a_link_and_a_drag_over_it_copies() {
+        let mut p = pane(0);
+        p.line(Line::plain("see here", NONE), false);
+        p.links(vec![(4, 8, "https://mume.org".into())]);
+        p.drawn = vec![(0.0, Row { line: 0, start: 0, end: 8 }, Half::Tail)];
+        let mut click = |from: f32, to: f32, clicks| {
+            p.press(from, 0.5, clicks);
+            if from != to {
+                p.drag(to, 0.5);
+            }
+            (p.release(), p.clicked(to, 0.5))
+        };
+        assert_eq!(click(5.2, 5.2, 1), (None, Some("https://mume.org".into())));
+        assert_eq!(click(1.0, 1.0, 1), (None, None));
+        assert_eq!(click(4.0, 8.0, 1), (Some("here".into()), None));
+        assert_eq!(click(1.0, 5.0, 1).1, None);
+        assert_eq!(click(5.2, 5.2, 2), (Some("here".into()), None));
+        assert!(p.point(Some((5.0, 0.5))) && p.hover == Some((0, 0)));
+        assert!(!p.point(Some((6.0, 0.5))));
+        assert!(p.point(None) && p.hover.is_none());
     }
 
     #[test]

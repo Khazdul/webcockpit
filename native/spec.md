@@ -63,12 +63,20 @@
 - Game text: the web's fonts and cells (Hack is in the program, the others are
   read from its files; a character a font lacks is Hack's), padding round the
   client if wanted, colours as the web, split scrollback, selection copied when the
-  button comes up, middle click pastes.
+  button comes up (for the middle button too), middle click pastes. A drag held
+  at the edge scrolls. A link opens in the desktop's browser on a click, http
+  and https only, and shows its address first.
 - Input: one line, kept and selected after a send; history; macros; hidden
   for passwords, which go to the game only. If chosen: the rest of an earlier
   line greyed after the text (End or → takes it, Tab its next word), and a
   caret that blinks.
+- No macro runs at a password prompt, and nothing but typing answers it (a
+  rule on the game's text may). In a pane's text field, keys that write go to the field.
+- A paste of several lines becomes one line, joined with spaces.
 - A dead key (´ ¨ ^) can be bound; it leaves no accent for the next letter.
+- What the disk does not take is told at once, marked in the bar, kept in
+  memory and tried again every few seconds. One start at a time has the data
+  folder. `log.txt` there has the app's errors, small and without anything quoted.
 - Commands and rules as the web. Typed settings (`#alias`, `#action`, …) are
   saved to the profile. The app's own commands: `#login`, `#logout`, `#sync`,
   `#runs`, `#profile`, `#panes`.
@@ -115,7 +123,7 @@ minutes. New accounts, recovery and community are the web site's.
 |---|---|---|
 | Profiles, Comm, timers, script data | yes | yes |
 | Runs | the list | the saved ones |
-| The characters' record (ADR 0180) | yes | not yet: tried on a local service, not in `REAL` |
+| The characters' record (ADR 0180) | yes | yes (the owner, 2026-12-22) |
 | The app's settings and layout | yes | yes, as an item of type `native` |
 | The web's settings | once, into an account without the app's | never |
 | Scripts' own code | yes | no: the app never changes it |
