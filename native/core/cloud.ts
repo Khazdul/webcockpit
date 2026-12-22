@@ -22,6 +22,7 @@ import type { SettingsStore } from '../../src/settings/store';
 import { createAccountApi } from '../../src/cloud/account/api';
 import { type FlowErrorCode, createAccountFlows, defaultFlowDeps } from '../../src/cloud/account/flows';
 import { createAccountStore } from '../../src/cloud/account/store';
+import { backup } from './backup';
 import * as keys from '../../src/cloud/crypto';
 import { enterAccount, leaveAccount, onSyncControl, sessionLost, sessionLostLater } from '../../src/cloud/space/flows';
 import { idbLocalItems, idbSyncRecords, readMeta, writeMeta } from '../../src/cloud/space/local';
@@ -51,6 +52,13 @@ export const readOnly = (r: Remote): Remote => {
   };
   return { changes: (since, limit) => r.changes(since, limit), put: no, remove: no };
 };
+
+/** The service, where nothing is written before `ready` has gone through. */
+export const guarded = (r: Remote, ready: () => Promise<void>): Remote => ({
+  changes: (since, limit) => r.changes(since, limit),
+  put: async (...a) => (await ready(), r.put(...a)),
+  remove: async (...a) => (await ready(), r.remove(...a)),
+});
 
 const WHY: Partial<Record<FlowErrorCode, string>> = {
   invalid_login: 'The name or the password is wrong.',
@@ -87,7 +95,7 @@ export class Cloud {
   private asking: string | null = null;
   private engine: SyncEngine | null = null;
   private codec: ItemCodec | null = null;
-  private readonly remote = this.writes.size ? fetchRemote() : readOnly(fetchRemote());
+  private readonly remote = this.writes.size ? guarded(fetchRemote(), () => this.backedUp()) : readOnly(fetchRemote());
   private timer: ReturnType<typeof setTimeout> | undefined;
   private paused = false;
   private last = 'not synced yet';
@@ -144,6 +152,18 @@ export class Cloud {
     await this.sync();
   }
   private inGame = false;
+
+  /** Today's copy of the account is on this machine; without it nothing is written. */
+  private async backedUp(): Promise<void> {
+    try {
+      const dir = await backup(fetchRemote(), this.codec!, currentNameKey()!);
+      if (dir) this.h.sys(`The account is copied to ${dir}, before today's first change to it.`);
+    } catch (e) {
+      const message = `no backup, so nothing is written: ${e instanceof Error ? e.message : String(e)}`;
+      this.h.sys(`Sync: ${message}`);
+      throw new RemoteError('refused', { message });
+    }
+  }
 
   private soon(): void {
     clearTimeout(this.timer);

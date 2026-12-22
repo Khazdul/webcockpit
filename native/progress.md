@@ -8,7 +8,7 @@
 | Panes and the key manager | built |
 | Map | built |
 | Popped-out panes | built |
-| Sync | works against a local service, both ways; not used with a real account |
+| Sync | works against a local service, both ways; the owner's account: login and reading verified by the owner 2026-12-22 |
 
 Official, 2026-12-22 (`notes/research/latency/series-native-p1.sh`; through
 MMapper, mains, performance, 3 runs of 40 a cell; ms, server write -> first
@@ -51,5 +51,10 @@ none to the client).
   logout. Not synced: settings (copied once), recorded runs, looks.
 - Fixed: with a recorded run in the data file the next start read it as
   empty. A file that does not read now stops the app.
-- Next: the owner's short session; the owner's account, reading only, on
-  their word. Before any writing there: the dated local backup.
+- Before the first write of a day the account, as the service has it, is
+  copied to `backup/<date>-<name>/` (`core/backup.ts`): profiles as .tin, the
+  rest in items.json. No copy, no write. Checked locally, the failure too.
+  Copies are never deleted by the app.
+- Next: the owner's short session; writing to the owner's account, one kind
+  at a time, profiles first, on their word (`main.rs` still allows writing to
+  a local service only).
