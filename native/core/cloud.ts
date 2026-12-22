@@ -9,8 +9,8 @@
 //   which stops any other at the door too); `writing` below keeps the rest.
 // - Recorded runs: the saved ones go up (runs.ts); of the account's only
 //   the list is read.
-// - Settings are not synced: a browser would take the app's for its own.
-//   They are read once, at the first sync, from the web's desktop.
+// - Settings are the app's own item (settings.ts). An account without one
+//   gives the web's desktop's, once, at the first sync.
 
 import type { SyncKind } from '../../shared/cloud/api';
 import { onPlaying, setPlaying } from '../../src/core/playing';
@@ -24,6 +24,7 @@ import { type FlowErrorCode, createAccountFlows, defaultFlowDeps } from '../../s
 import { createAccountStore } from '../../src/cloud/account/store';
 import { onDoesNotFit } from '../../src/cloud/runs-view';
 import type { PageRuns } from '../../src/cloud/space/runtime';
+import { NativeSettings, nativeSettingsSpec } from './settings';
 import { backup } from './backup';
 import { type Runs, runUploads } from './runs';
 import * as keys from '../../src/cloud/crypto';
@@ -38,7 +39,7 @@ import { SyncEngine } from '../../src/cloud/sync/engine';
 import { ITEM_SPECS, SYNC_SPECS_WITH_RUNS } from '../../src/cloud/sync/items';
 import { type Remote, RemoteError, type SettingsItem } from '../../src/cloud/sync/types';
 
-const KINDS: readonly SyncKind[] = ['profile', 'script', 'scriptData', 'comm', 'timers', 'run'];
+const KINDS: readonly SyncKind[] = ['profile', 'script', 'scriptData', 'comm', 'timers', 'run', 'settings'];
 const AFTER_CHANGE = 5000;
 const PERIOD = 5 * 60_000;
 /** In the space's `syncMeta`, so it goes with the space. */
@@ -96,6 +97,7 @@ export class Cloud {
   private asking: string | null = null;
   private engine: SyncEngine | null = null;
   private codec: ItemCodec | null = null;
+  private own: NativeSettings | null = null;
   private uploads: PageRuns | null = null;
   private readonly remote = writing(fetchRemote(), this.writes, () => this.backedUp());
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -124,11 +126,12 @@ export class Cloud {
     const own = { dataKey: me.dataKey, idKey: me.idKey };
     const open = spaceDb(nameKey);
     const codec = (this.codec = new ItemCodec(own));
-    const local = idbLocalItems(open, {
+    this.own = new NativeSettings(open, async (record) => void (await this.h.settings.reload({ force: true, record })), await this.fresh());
+    const local = this.own.over(idbLocalItems(open, {
         written: (kind, profiles) => {
           if (kind === 'profile' || kind === 'script' || kind === 'scriptData') void applyWritten({ profiles: this.h.profiles, scripts: this.h.library(), settings: this.h.settings }, { kind, ...(profiles ? { profiles } : {}) });
         },
-      }, { type: 'desktop', runServerId: (id) => codec.serverId('run', id) });
+      }, { type: 'desktop', runServerId: (id) => codec.serverId('run', id) }));
     const records = idbSyncRecords(open, () => 'Desktop app on Linux');
     const engine = (this.engine = new SyncEngine({
       local,
@@ -144,7 +147,7 @@ export class Cloud {
           if (text) this.h.sys(text);
         },
       },
-      specs: SYNC_SPECS_WITH_RUNS.filter((s) => KINDS.includes(s.kind)),
+      specs: SYNC_SPECS_WITH_RUNS.filter((s) => KINDS.includes(s.kind)).map((s) => (s.kind === 'settings' ? nativeSettingsSpec : s)),
     }));
     if (this.writes.has('run')) {
       this.uploads = runUploads({
@@ -198,6 +201,7 @@ export class Cloud {
     if (kind === 'scriptData') return new Set(this.h.library().enabledNames());
     if (kind === 'script') return new Set(this.h.library().backupRecords().scripts.filter((s) => s.enabled).map((s) => s.id));
     if (kind === 'timers') return new Set([this.h.character() ?? '']);
+    if (kind === 'settings') return new Set([nativeSettingsSpec.key({} as never)]);
     return new Set();
   }
 
@@ -227,12 +231,12 @@ export class Cloud {
     }
   }
 
-  /** Once per account: the web's desktop settings, read and laid here. */
+  /** Once per folder, in an account without the app's own: the web's desktop settings, read and laid here. */
   private async seedSettings(): Promise<void> {
     const open = spaceDb(currentNameKey()!);
     if ((await readMeta(open, [SEEDED]))[SEEDED]) return;
     const spec = ITEM_SPECS.settings;
-    for (let since = 0; ; ) {
+    for (let since = 0; !this.own!.taken; ) {
       const page = await this.remote.changes(since);
       for (const i of page.items) {
         if (i.kind !== 'settings' || i.deleted || !i.blob) continue;
@@ -246,6 +250,8 @@ export class Cloud {
       since = page.cursor;
     }
     await writeMeta(open, { [SEEDED]: true });
+    this.own!.untouched = false;
+    this.soon();
   }
 
   // --------------------------------------------------------------- commands

@@ -5,6 +5,7 @@ import { derivePasswordLogin, prepareRegistration, unlockWithPassword, type Acco
 import { fetchRunRemote } from '../../src/cloud/space/run-remote';
 import { decodeRunBody } from '../../src/cloud/runs/body';
 import { ItemCodec } from '../../src/cloud/sync/codec';
+import { nativeSettingsSpec } from '../core/settings';
 import { ITEM_SPECS } from '../../src/cloud/sync/items';
 import type { Body, KindSpec } from '../../src/cloud/sync/types';
 import { defaultSettings } from '../../src/settings/types';
@@ -77,7 +78,8 @@ for (const b of (await bodies.list().catch(() => ({ bodies: [] }))).bodies) {
   console.log('body', b.size, 'bytes;', rows ? `${rows.meta.character}, ${rows.events.length} events, ${rows.chunks.length} chunks, ${rows.chunks.map((c) => c.text).join('').length} characters` : 'NO ITEM');
 }
 for (const i of (await remote.changes(0)).items) {
-  const d = i.blob ? await codec.open(ITEM_SPECS[i.kind] as KindSpec, i.id, i.blob) : null;
+  let d = i.blob ? await codec.open(ITEM_SPECS[i.kind] as KindSpec, i.id, i.blob) : null;
+  if (i.blob && i.kind === 'settings' && !d?.ok) d = await codec.open(nativeSettingsSpec, i.id, i.blob);
   const b = d?.ok ? (d.body as Record<string, unknown>) : null;
-  console.log(i.kind, 'rev', i.rev, i.deleted ? 'deleted' : (b?.name ?? b?.type ?? b?.character ?? b?.day ?? ''), i.kind === 'profile' ? JSON.stringify(b?.text).slice(0, 160) : i.kind === 'comm' ? JSON.stringify((b?.records as any[]).map((r) => r.text)) : i.kind === 'run' ? JSON.stringify({ size: b?.size, rating: (b?.meta as any)?.rating }) : i.kind === 'timers' ? JSON.stringify(b?.state).slice(0, 400) : '');
+  console.log(i.kind, 'rev', i.rev, i.deleted ? 'deleted' : (b?.name ?? b?.type ?? b?.character ?? b?.day ?? ''), i.kind === 'profile' ? JSON.stringify(b?.text).slice(0, 160) : i.kind === 'comm' ? JSON.stringify((b?.records as any[]).map((r) => r.text)) : i.kind === 'run' ? JSON.stringify({ size: b?.size, rating: (b?.meta as any)?.rating }) : i.kind === 'settings' ? `off: ${Object.entries((b?.record as any)?.panes ?? {}).filter(([, p]: any) => !p.on).map(([n]) => n).join(", ")}` : i.kind === 'timers' ? JSON.stringify(b?.state).slice(0, 400) : '');
 }

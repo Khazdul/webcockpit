@@ -7,6 +7,7 @@ import type { SyncItem, SyncKind } from '../../shared/cloud/api';
 import type { ItemCodec } from '../../src/cloud/sync/codec';
 import { ITEM_SPECS, type KindSpec } from '../../src/cloud/sync/items';
 import type { ProfileItem, Remote } from '../../src/cloud/sync/types';
+import { nativeSettingsSpec } from './settings';
 
 const day = (d = new Date()): string => `${d.getFullYear()}-${`${d.getMonth() + 1}`.padStart(2, '0')}-${`${d.getDate()}`.padStart(2, '0')}`;
 
@@ -31,7 +32,8 @@ export async function backup(remote: Remote, codec: ItemCodec, account: string):
   for (const { kind, id, rev, updated, deleted, blob } of items) {
     if (deleted || !blob) continue;
     const spec = specs[kind];
-    const d = spec ? await codec.open(spec, id, blob) : null;
+    let d = spec ? await codec.open(spec, id, blob) : null;
+    if (kind === 'settings' && !d?.ok) d = await codec.open(nativeSettingsSpec, id, blob);
     // (What this version cannot read is kept as it came.)
     out.push({ kind, id, rev, updated, ...(d?.ok ? { body: d.body } : { blob }) });
     if (kind !== 'profile' || !d?.ok) continue;

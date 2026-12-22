@@ -86,4 +86,13 @@ none to the client).
   Enter/Esc for the question at closing. Opens in 18-72 ms. `--play` never
   shows these windows. Not checked: the mouse button ↙ (`#panes <name> client`
   does the same).
-- Next: own settings type (needs a web release), looks.
+- The app's settings and pane layout (`core/settings.ts`) are an item of their
+  own in the account, type `native`. No web change and no release is needed:
+  the web's engine leaves a type it does not know alone, and must not learn to
+  store it (an older tab beside a newer one would delete it). Test beside the
+  web's own engine: `npx vitest run --config native/vitest.config.ts`. Checked
+  locally between two folders. Own windows and the chosen profile
+  (`settings.json`) stay on the machine.
+- Waits for the owner's word: settings to the real account (`REAL` in
+  `app/src/cloud.rs`).
+- Next: looks.
