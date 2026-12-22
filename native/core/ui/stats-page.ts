@@ -16,7 +16,7 @@ import { eventsOf } from '../stats-runs';
 import { LargePage } from './characters-page';
 import type { Drawn } from './kit';
 import { LK, WELL_IN, rule } from './lantern';
-import { type Font, type Rect, Svg, baseline, display, fit, serif, width, wrap } from './svg';
+import { type Font, type Rect, Svg, baseline, display, figures, fit, serif, width, wrap } from './svg';
 import type { Hot, Ui, View } from './ui';
 
 export interface StatsHost {
@@ -24,9 +24,10 @@ export interface StatsHost {
   library(): Promise<RunLibrary | null>;
 }
 const [TEAL, PK, LEVEL, ACH] = ['#7cc4c8', '#e0915a', '#7fbf7f', '#e3b341'];
+const TOP = 2;
 const HEAD = 19.5;
 const ROW = 31;
-const TD = serif(16, false);
+const TD = figures(16);
 const TH = display(10.5, 0.22);
 const SEC = display(11, 0.24);
 /** The scroll bar's room at a table's right. */
@@ -149,7 +150,7 @@ export class StatsPage extends LargePage<StatsHost> {
     const below = who + 18 + said > w;
     const lines = below ? wrap(wf, when, w - (stars ? 24 + stars * 16 : 0)) : [when];
     const hh = 26 + (below ? 6 + lines.length * 22 : 0) + 12;
-    put('st-head', { x, y: 0, w, h: hh + 1 }, [who, words, lines, stars], (s) => {
+    put('st-head', { x, y: TOP, w, h: hh + 1 }, [who, words, lines, stars], (s) => {
       const by = baseline(name, 0, 26);
       s.text(0, by, session.character, name, { color: LK.head });
       if (words) s.text(width(name, session.character) + 12, by, words, lf, { color: LK.dim });
@@ -161,7 +162,7 @@ export class StatsPage extends LargePage<StatsHost> {
       for (let i = 0; i < stars; i++) star(s, lx + 20 + i * 15.7, ly - 5, 6.2);
       rule(s, 0, hh, w);
     });
-    let y = hh + 1 + 14;
+    let y = TOP + hh + 1 + 14;
     if (!m || !pics) {
       const f = serif(19);
       const text = wrap(f, this.error ?? 'Loading…', w - 32, true);
@@ -196,18 +197,18 @@ export class StatsPage extends LargePage<StatsHost> {
     const names: { x: number; y: number; name: string }[] = [];
     let [ax, ay] = [0, 0];
     for (const a of m.allies) {
-      const wide = 18 + width(af, a);
+      const wide = 12 + width(af, a);
       if (ax && ax + wide > cw - GUT) [ax, ay] = [0, ay + 30.75];
       names.push({ x: ax, y: ay, name: a });
       ax += wide + 22;
     }
-    const mf = serif(16.5, false);
+    const mf = figures(16.5);
     pair(
       small(0, 'Allies', names.length ? ay + 24.75 : 22.4, m.allies, (s) => {
         for (const a of names) {
           const by = baseline(af, a.y, 24.75);
-          s.raw(`<path d="M${a.x + 5} ${(by - 10).toFixed(2)}l4 5-4 5-4-5z" fill="${TEAL}"/>`);
-          s.text(a.x + 18, by, a.name, af, { color: LK.text });
+          s.raw(`<path d="M${a.x + 3} ${(by - 8.5).toFixed(2)}l2.7 4.2-2.7 4.2-2.7-4.2z" fill="${TEAL}"/>`);
+          s.text(a.x + 12, by, a.name, af, { color: LK.text });
         }
         if (!names.length) s.text(0, baseline(none, 0, 22.4), 'Played alone.', none, { color: LK.faint });
       }),
@@ -215,7 +216,7 @@ export class StatsPage extends LargePage<StatsHost> {
         m.milestones.forEach((q, i) => {
           const at = i * 26.4;
           const clock = fmtClock(q.us - (m.startUs ?? q.us));
-          const tf = serif(14, false);
+          const tf = figures(14);
           s.drawing(0, at + 5.7, 15, 24, `<path d="${q.kind === 'level' ? HS_PATH.level : HS_PATH.achievement}"/>`, q.kind === 'level' ? LEVEL : ACH, 1.8);
           s.text(25, baseline(mf, at, 26.4), fit(mf, q.text.slice(2), cw - GUT - 39 - width(tf, clock)), mf, { color: LK.text });
           right(s, cw - GUT - 4, baseline(tf, at + 6.2, 14), clock, tf, LK.faint);
@@ -300,7 +301,7 @@ export class StatsPage extends LargePage<StatsHost> {
       const lead = t.id === 'pvps' && f === TD ? 22 : 0;
       if (lead) s.drawing(2, y + 7.5, 14, 24, `<path d="${HS_PATH.pkill}"/>`, PK, 1.8);
       s.text(2 + lead, by, fit(f, r[0]!, room - lead), f, { color });
-      r.slice(1).forEach((q, k) => q && right(s, ends[k]!, by, q, f, color));
+      r.slice(1).forEach((q, k) => q && right(s, ends[k]!, by, q, TD, color));
     };
     s.clip({ x: 0, y: HEAD, w, h: show }, () => {
       const [from, to] = [Math.floor(top / ROW), Math.ceil((top + show) / ROW)];
@@ -314,7 +315,7 @@ export class StatsPage extends LargePage<StatsHost> {
     this.bar(s, w, HEAD, i);
     if (!t.total) return;
     rule(s, 0, HEAD + show, w);
-    cells(HEAD + show + 1, t.total, { ...TD, bold: true }, LK.head);
+    cells(HEAD + show + 1, t.total, { ...serif(16, false), bold: true }, LK.head);
   }
 }
 
@@ -327,7 +328,7 @@ function star(s: Svg, x: number, y: number, r: number): void {
 }
 
 function spark(s: Svg, w: number, title: string, p: SparkPaths, color: string, end: string): void {
-  const f = serif(13, false);
+  const f = figures(13);
   s.text(0, baseline(SEC, 0, 11), title.toUpperCase(), SEC, { color: LK.dim });
   const says = [fmtK(p.max), fmtK(p.max / 2), '0'];
   const x = Math.max(...says.map((t) => width(f, t))) + 8;
@@ -343,7 +344,7 @@ function spark(s: Svg, w: number, title: string, p: SparkPaths, color: string, e
 
 /** The XP ruler: from the level it began in to the next, and what was gained. */
 function way(s: Svg, w: number, y: number, v: RulerView): void {
-  const f: Font = { ...serif(15, false), bold: true };
+  const f = figures(15);
   const [a, b] = [(v.a / 100) * w, (v.b / 100) * w];
   const color = v.loss ? LK.danger : LK.accent;
   const wide = width(f, v.label) + 20;
@@ -354,6 +355,7 @@ function way(s: Svg, w: number, y: number, v: RulerView): void {
     const sides: [number, number, number][] = [[a, mid - wide / 2, 90], [mid + wide / 2, b, 270]];
     for (const [p, q, deg] of sides) if (q > p) s.box({ x: p, y: y + 9, w: q - p, h: 1 }, { fill: [{ deg, stops: [[0, color], [0.6, 'rgba(233,196,124,.4)'], [1, 'rgba(233,196,124,.4)']] }] });
   }
+  s.box({ x: mid - wide / 2, y, w: wide, h: 20 }, { r: 3, fill: ['#1a1612'] });
   s.text(mid, baseline(f, y, 20), v.label, f, { color, anchor: 'middle' });
   const track = { x: 0, y: y + 26, w, h: 12 };
   s.box(track, { r: 5, fill: ['rgba(6,5,4,.42)'], border: 'rgba(255,214,160,.12)', shadow: WELL_IN });
