@@ -166,8 +166,10 @@ pub struct Gfx {
     pub cell: Cell,
     /// The map as it is now.
     pub map: Option<Picture>,
-    /// The menus' sheets, the nearest last.
+    /// The sheets, the nearest last: the panes' (`z` under 0) and the menus'.
     pub sheets: Vec<(Place, glow::NativeTexture)>,
+    /// Which boxes of `data` are sheets, and their pictures.
+    laid: Vec<(usize, glow::NativeTexture)>,
 }
 
 impl Gfx {
@@ -203,7 +205,7 @@ impl Gfx {
             gl.uniform_1_i32(gl.get_uniform_location(prog, "sheet").as_ref(), 2);
             gl.get_uniform_location(prog, "view")
         };
-        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, sheets: vec![] };
+        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, sheets: vec![], laid: vec![] };
         g.set_cell(cell);
         g
     }
@@ -353,35 +355,36 @@ impl Gfx {
         }
     }
 
-    /// The sheets over what is drawn, `scale` px a logical px.
-    fn lay_sheets(&mut self, scale: f32) {
-        self.data.clear();
-        for (p, _) in &self.sheets {
-            let r = p.rect.map(|v| (v * scale).round());
+    /// Lays the sheets that `which` wants over what is drawn so far.
+    pub fn lay(&mut self, which: impl Fn(&Place) -> bool) {
+        for (p, tex) in &self.sheets {
+            if !which(p) {
+                continue;
+            }
+            let r = p.rect.map(|v| (v * self.cell.scale).round());
+            self.laid.push((self.data.len() / STRIDE, *tex));
             self.data.extend(r);
             self.data.extend([0.0, 0.0, 1.0, 1.0]);
             self.data.extend([p.opacity, 0.0, 0.0, -2.0]);
         }
+    }
+
+    /// The boxes `from..to` of what was given.
+    fn boxes(&self, from: usize, to: usize) {
+        if from == to {
+            return;
+        }
         unsafe {
-            let bytes = std::slice::from_raw_parts(self.data.as_ptr().cast::<u8>(), self.data.len() * 4);
-            self.gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
-            self.gl.active_texture(glow::TEXTURE2);
-            for (i, (_, tex)) in self.sheets.iter().enumerate() {
-                self.gl.bind_texture(glow::TEXTURE_2D, Some(*tex));
-                for a in 0..3 {
-                    self.gl.vertex_attrib_pointer_f32(a, 4, glow::FLOAT, false, STRIDE as i32 * 4, (i * STRIDE * 4) as i32 + a as i32 * 16);
-                }
-                self.gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, 1);
-            }
             for a in 0..3 {
-                self.gl.vertex_attrib_pointer_f32(a, 4, glow::FLOAT, false, STRIDE as i32 * 4, a as i32 * 16);
+                self.gl.vertex_attrib_pointer_f32(a, 4, glow::FLOAT, false, STRIDE as i32 * 4, (from * STRIDE * 4) as i32 + a as i32 * 16);
             }
-            self.gl.active_texture(glow::TEXTURE0);
+            self.gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, (to - from) as i32);
         }
     }
 
-    /// Clears to `bg` and draws everything given since the last frame.
-    pub fn flush(&mut self, w: u32, h: u32, bg: [f32; 4], scale: f32) {
+    /// Clears to `bg` and draws everything given since the last frame, the menus' sheets on top.
+    pub fn flush(&mut self, w: u32, h: u32, bg: [f32; 4]) {
+        self.lay(|p| p.z >= 0);
         unsafe {
             self.gl.viewport(0, 0, w as i32, h as i32);
             self.gl.clear_color(bg[0], bg[1], bg[2], 1.0);
@@ -390,15 +393,21 @@ impl Gfx {
             if let Some(m) = self.map {
                 self.gl.active_texture(glow::TEXTURE1);
                 self.gl.bind_texture(glow::TEXTURE_2D, Some(m.tex));
-                self.gl.active_texture(glow::TEXTURE0);
             }
+            self.gl.active_texture(glow::TEXTURE2);
             let bytes = std::slice::from_raw_parts(self.data.as_ptr().cast::<u8>(), self.data.len() * 4);
             self.gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
-            self.gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, (self.data.len() / STRIDE) as i32);
+            let mut done = 0;
+            for (at, tex) in &self.laid {
+                self.boxes(done, *at);
+                self.gl.bind_texture(glow::TEXTURE_2D, Some(*tex));
+                self.boxes(*at, at + 1);
+                done = at + 1;
+            }
+            self.boxes(done, self.data.len() / STRIDE);
+            self.gl.active_texture(glow::TEXTURE0);
         }
-        if !self.sheets.is_empty() {
-            self.lay_sheets(scale);
-        }
+        self.laid.clear();
         self.data.clear();
     }
 

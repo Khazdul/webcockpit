@@ -242,7 +242,7 @@ export class CharacterView implements Pane {
   private tab: CardTab = 'status';
   private readonly pending = new Pending();
   constructor(private readonly env: PaneEnv) {}
-  title = (): string => this.env.game.char.name ?? 'Character';
+  title = (): string => 'Character';
 
   /** GMCP said something about the character. */
   settle(): void {

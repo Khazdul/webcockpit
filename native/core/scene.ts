@@ -3,7 +3,7 @@
 
 export type Op =
   | ['t', number, number, string, number, number] // x, y, text, colour, flags
-  | ['r', number, number, number, number, number] // x, y, w, h, colour
+  | ['r', number, number, number, number, number] // x, y, w, h, colour (0xttrrggbb, tt how much shows through)
   | ['i', number, number, number, string, number] // x, y, size in rows, SVG path (24 × 24, stroked), colour
   | ['m', number, number]; // the map's picture, its top left corner
 
@@ -12,6 +12,7 @@ export const ITALIC = 2;
 export const UNDERLINE = 4;
 
 import type { HoverStyle } from '../../src/panes/script-content';
+import type { CellPx, SceneSheet } from './sheets';
 
 /** `#rrggbb`, `#rgb` or `rgb(r g b)` as a number. */
 export function hex(css: string): number {
@@ -60,6 +61,10 @@ export class Scene {
   readonly ops: Op[] = [];
   readonly hots: Hot[] = [];
   readonly fields: Field[] = [];
+  /** Pictures under the text, in logical px of the pane's content. */
+  readonly sheets: SceneSheet[] = [];
+
+  constructor(readonly cell: CellPx = { w: 10, h: 18, dpr: 1 }) {}
 
   text(x: number, y: number, s: string, color: number, flags = 0): number {
     if (s !== '') this.ops.push(['t', x, y, s, color, flags]);
@@ -68,8 +73,9 @@ export class Scene {
   right(x: number, y: number, s: string, color: number, flags = 0): void {
     this.text(x - s.length, y, s, color, flags);
   }
-  rect(x: number, y: number, w: number, h: number, color: number): void {
-    if (w > 0 && h > 0) this.ops.push(['r', x, y, w, h, color]);
+  /** `alpha` 0..1. */
+  rect(x: number, y: number, w: number, h: number, color: number, alpha = 1): void {
+    if (w > 0 && h > 0) this.ops.push(['r', x, y, w, h, color + Math.round((1 - alpha) * 255) * 0x1000000]);
   }
   icon(x: number, y: number, size: number, path: string, color: number): void {
     this.ops.push(['i', x, y, size, path, color]);

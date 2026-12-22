@@ -45,6 +45,8 @@ export interface Font {
   italic?: boolean;
   /** Letter spacing, em. */
   track?: number;
+  /** Every letter a whole logical px wide and none kerned, as Chromium sets the panes' small text. */
+  whole?: boolean;
 }
 export interface TextStyle {
   color: string;
@@ -67,6 +69,7 @@ const METRICS: Record<string, [number, number]> = { [DISPLAY]: [0.976, 0.372], [
 const widths = new Map<string, number>();
 /** How wide `text` is, with the letter spacing after its last letter, as in CSS. */
 export function width(f: Font, text: string): number {
+  if (f.whole) return [...text].reduce((w, c) => w + step(f, c), 0);
   const key = `${f.family}|${f.size}|${f.bold}|${f.italic}|${f.track}|${text}`;
   let w = widths.get(key);
   if (w === undefined) {
@@ -75,6 +78,8 @@ export function width(f: Font, text: string): number {
   }
   return w;
 }
+/** What one letter of a `whole` font takes. */
+const step = (f: Font, c: string): number => Math.round(width({ ...f, whole: false, track: 0 }, c)) + (f.track ?? 0) * f.size;
 /** `text` cut to `w` with an ellipsis. */
 export function fit(f: Font, text: string, w: number): string {
   if (width(f, text) <= w) return text;
@@ -236,8 +241,17 @@ export class Svg {
     const w = width(f, text);
     // (CSS centres text together with the space after its last letter.)
     const left = s.anchor === 'middle' ? x - w / 2 : s.anchor === 'end' ? x - w : x;
-    const attrs = `font-family="${f.family}" font-size="${n(f.size)}"${f.bold ? ' font-weight="700"' : ''}${f.italic ? ' font-style="italic"' : ''}${track ? ` letter-spacing="${n(track)}"` : ''} xml:space="preserve"`;
-    const one = (dx: number, dy: number, color: string, more = ''): string => `<text x="${n(left + dx)}" y="${n(this.on(y) + dy)}" ${attrs} fill="${this.paint(color, this.area)}"${more}>${esc(text)}</text>`;
+    const xs = (from: number): string => {
+      if (!f.whole) return n(from);
+      let at = from;
+      return [...text].map((c) => {
+        const here = n(at);
+        at += step(f, c);
+        return here;
+      }).join(' ');
+    };
+    const attrs = `font-family="${f.family}" font-size="${n(f.size)}"${f.bold ? ' font-weight="700"' : ''}${f.italic ? ' font-style="italic"' : ''}${track && !f.whole ? ` letter-spacing="${n(track)}"` : ''} xml:space="preserve"`;
+    const one = (dx: number, dy: number, color: string, more = ''): string => `<text x="${xs(left + dx)}" y="${n(this.on(y) + dy)}" ${attrs} fill="${this.paint(color, this.area)}"${more}>${esc(text)}</text>`;
     const around = { x: left, y: y - f.size, w, h: f.size * 1.4 };
     let out = '';
     for (const q of [...(s.shadow ?? [])].reverse()) out += one(q.x ?? 0, q.y ?? 0, q.color, this.blur({ ...around, x: around.x + (q.x ?? 0), y: around.y + (q.y ?? 0) }, q.blur ?? 0));

@@ -250,7 +250,7 @@ export class Bar implements Page {
       const r = { x, y, w: BUTTON * cw, h };
       const lit = this.ui.hot === `bar-${b}` || this.h.open() === b;
       if (lit) s.box(r, { r: 3, fill: [wash] });
-      s.drawing(Math.ceil((x + (r.w - size) / 2) * v.dpr) / v.dpr, y + (h - size) / 2, size, 24, `<path d="${ICON[b === 'fullscreen' && this.full ? 'fullscreenExit' : b]}"/>`, lit ? (b === 'exit' ? sf.danger : sf.hot) : icon, 1.7);
+      s.drawing(Math.ceil((x + (r.w - size) / 2) * v.dpr) / v.dpr, Math.round((y + (h - size) / 2) * v.dpr) / v.dpr, size, 24, `<path d="${ICON[b === 'fullscreen' && this.full ? 'fullscreenExit' : b]}"/>`, lit ? (b === 'exit' ? sf.danger : sf.hot) : icon, 1.7);
       this.at.set(b, r);
       hot(`bar-${b}`, r, () => {
         this.hideTip();

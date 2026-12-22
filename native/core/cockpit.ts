@@ -12,9 +12,13 @@ import { type PaneTheme, paneTheme } from '../../src/panes/pane-theme';
 import type { FieldEvent } from '../../src/panes/script-pane';
 import type { PaneState } from '../../src/panes/script-surface';
 import type { SettingsStore } from '../../src/settings/store';
-import { SCRIPT_PANE_DEFAULTS, paneSettingsOf } from '../../src/settings/types';
+import { SCRIPT_PANE_DEFAULTS, type Settings, paneSettingsOf } from '../../src/settings/types';
 import { UI_COLORS } from '../../src/theme/presets';
 import { BOLD, type Hot, type Op, Scene, fit, hex, mix } from './scene';
+import { type CellPx, type SceneSheet, Sheets } from './sheets';
+import { parseColor } from './ui/color';
+import { type Patch, dockInk, drawDocks, headSheet } from './ui/dock';
+import { mixSrgb } from './ui/ink';
 
 /** A pane as the cockpit sees it. */
 export interface Pane {
@@ -58,7 +62,7 @@ interface TempGroup {
 type XYWH = [number, number, number, number];
 /** To the window: see app/src/scene.rs. */
 export type CockpitWire =
-  | ['layout', { game: XYWH; input: XYWH; boxes: { id: string; title: string; win: boolean; rect: XYWH; content: XYWH; bg: number; ops: Op[] }[]; over: Op[] }]
+  | ['layout', { game: XYWH; input: XYWH; boxes: { id: string; title: string; win: boolean; rect: XYWH; content: XYWH; bg: number | null; ops: Op[] }[]; under: Op[]; over: Op[] }]
   | ['pane', string, Op[]]
   | ['fields', string, number, [number, number, number, number, string, string, number, number, number, string[]][]]
   | ['tip', string, number, number, string]
@@ -96,6 +100,7 @@ export class Cockpit {
   private seq = 0;
   private last: LayoutResult | null = null;
   private boxes: PaneBox[] = [];
+  private patches: Patch[] = [];
   private layoutDirty = true;
   private readonly dirty = new Set<PaneId>();
   private readonly sizes = new Map<PaneId, string>();
@@ -103,6 +108,10 @@ export class Cockpit {
   private readonly scenes = new Map<PaneId, Scene>();
   private readonly sent = new Map<string, string>();
   private readonly listeners = new Set<() => void>();
+  /** The client's window, and the cells of the panes' own ones that are open. */
+  private view: CellPx & { W: number; H: number } = { w: 10, h: 18, dpr: 1, W: 0, H: 0 };
+  private readonly ownCells = new Map<string, CellPx>();
+  private readonly sheets = new Sheets();
   private drag: Drag | null = null;
   /** The layout while a drag shows where it leads. */
   private preview: LayoutModel | null = null;
@@ -266,16 +275,24 @@ export class Cockpit {
 
   // ---------------------------------------------------------------- layout
 
-  resize(cols: number, rows: number): void {
-    if (cols === this.cols && rows === this.rows) return;
+  resize(cols: number, rows: number, view = this.view): void {
+    const same = JSON.stringify(view) === JSON.stringify(this.view);
+    if (cols === this.cols && rows === this.rows && same) return;
+    if (!same) for (const id of this.panes.keys()) this.dirty.add(id);
+    this.view = view;
     this.cols = cols;
     this.rows = rows;
     this.relayout();
   }
 
   /** A pane's own window took a size. */
-  resizeOwn(id: PaneId, cols: number, rows: number): void {
+  resizeOwn(id: PaneId, cols: number, rows: number, cell: CellPx): void {
     const p = this.popped[id];
+    if (p && JSON.stringify(this.ownCells.get(id)) !== JSON.stringify(cell)) {
+      if (!this.ownCells.has(id)) this.sheets.forget(`own/${id}`);
+      this.ownCells.set(id, cell);
+      this.dirty.add(id);
+    }
     if (!p || (p.cols === cols && p.rows === rows && this.sizes.get(id) === `${cols}x${rows}`)) return;
     Object.assign(p, { cols, rows });
     this.savePopped();
@@ -335,7 +352,10 @@ export class Cockpit {
       this.dirty.add(id);
       if (!first) this.panes.get(id)!.onTheme?.();
     }
+    for (const id of [...this.ownCells.keys()]) if (!seen.has(id as PaneId) || !(id in this.popped)) this.ownCells.delete(id);
+    this.docks(r, s);
     this.chrome();
+    this.sheets.only((g) => g === 'dock' || seen.has(g.slice(g.indexOf('/') + 1) as PaneId));
     if (!this.drag) for (const fn of [...this.listeners]) fn();
   }
 
@@ -379,12 +399,27 @@ export class Cockpit {
     return out;
   }
 
+  /** The docks' surface, edge and separators. */
+  private docks(r: LayoutResult, s: Settings): void {
+    const { view } = this;
+    const d = drawDocks(r, s, view, view.W, view.H);
+    this.sheets.put('dock', 'dock/', d.sheets, 0, 0, view.dpr, -2000);
+    this.patches = d.patches;
+  }
+
   /** Title bars, frames and buttons, and the places to the window. */
   private chrome(): void {
     const r = this.last!;
     // The typed line ends where the bar begins.
     const typed = Math.max(1, r.input.w - this.bar.cells - (this.inputRow?.notice ? this.bar.notice : 0));
-    const boxes: (CockpitWire & ['layout', unknown])[1] = { game: xywh(r.game), input: xywh({ ...r.input, w: typed }), boxes: [], over: [] };
+    const { view } = this;
+    const settings = this.settings.get();
+    const under = new Scene(view);
+    for (const [x, y, w, h, c] of this.patches) {
+      const [cr, cg, cb, a] = parseColor(c);
+      under.rect(x / view.w, y / view.h, w / view.w, h / view.h, (Math.round(cr * 255) << 16) | (Math.round(cg * 255) << 8) | Math.round(cb * 255), a);
+    }
+    const boxes: (CockpitWire & ['layout', unknown])[1] = { game: xywh(r.game), input: xywh({ ...r.input, w: typed }), boxes: [], under: under.ops, over: [] };
     for (const b of this.boxes) {
       const s = new Scene();
       const { x, y, w, h } = b.rect;
@@ -398,21 +433,24 @@ export class Cockpit {
         s.rect(x + 0.45, y + h - 0.5, w - 0.9, 0.06, c);
         s.rect(x + 0.45, y + 0.5, 0.12, h - 1, c);
         s.rect(x + w - 0.55, y + 0.5, 0.12, h - 0.94, c);
-      } else if (b.docked?.head) s.rect(x, y + 0.02, w, 0.05, mix(bg, LINE, 0.7));
+      }
       const head = b.framed || !!b.docked?.head;
       const buttons = hot && (head || floating) ? this.buttonsOf(b) : [];
-      if (head) {
-        const at = x + (b.framed ? 2 : 0.5);
+      const docked = !!b.docked && !floating;
+      const heads: SceneSheet[] = docked && head ? [headSheet(title, settings, view, w * view.w)] : [];
+      this.sheets.put(`head/${b.id}`, `pane/${b.id}/`, heads, x * view.w, y * view.h, view.dpr, -1100);
+      if (head && !docked) {
+        const at = x + 2;
         const t = fit(title, w - 3 - buttons.length * 2);
         if (b.framed && t) s.rect(at - 0.5, y, t.length + 1, 1, bg);
         s.text(at, y, t, TITLE, BOLD);
       }
       for (const k of buttons) {
         const over = this.hover && Math.floor(this.hover.x) === k.x && Math.floor(this.hover.y) === k.y;
-        s.rect(k.x - 0.4, k.y, 1.8, 1, bg);
-        s.text(k.x, k.y, k.glyph, over ? ACCENT : DIM);
+        if (!docked) s.rect(k.x - 0.4, k.y, 1.8, 1, bg);
+        s.text(k.x, k.y, k.glyph, over ? ACCENT : docked ? hex(mixSrgb(dockInk(settings).metal.lamp, 0.5, this.theme(b.id).ramp.label)) : DIM);
       }
-      boxes.boxes.push({ id: b.id, title: '', win: false, rect: xywh(b.rect), content: xywh({ ...b.content, x: b.content.x + (b.docked?.inset ? 0.5 : 0) }), bg, ops: s.ops });
+      boxes.boxes.push({ id: b.id, title: '', win: false, rect: xywh(b.rect), content: xywh({ ...b.content, x: b.content.x + (b.docked?.inset ? 0.5 : 0) }), bg: docked ? null : bg, ops: s.ops });
     }
     for (const [id, p] of Object.entries(this.popped) as [PaneId, Popped][]) {
       if (!this.panes.has(id) || !this.isOn(id)) continue;
@@ -476,9 +514,16 @@ export class Cockpit {
         const p = this.panes.get(id);
         const { cols, rows } = this.size(id);
         if (!p || cols === 0 || rows === 0) continue;
-        const s = new Scene();
+        const own = id in this.popped;
+        const cell = own ? this.ownCells.get(id) : this.view;
+        const s = new Scene(cell ?? this.view);
         p.render(s, cols, rows, this.theme(id));
         this.scenes.set(id, s);
+        const box = this.boxes.find((b) => b.id === id);
+        if (own) {
+          // (Its window tells its cell when it has opened: then its sheets are drawn.)
+          if (cell) this.sheets.put(`own/${id}`, `own/${id}/`, s.sheets, cell.w / 2, 0, cell.dpr, -1000);
+        } else if (box) this.sheets.put(`pane/${id}`, `pane/${id}/`, s.sheets, (box.content.x + (box.docked?.inset ? 0.5 : 0)) * s.cell.w, box.content.y * s.cell.h, s.cell.dpr, -1000);
         this.glow(id, s);
         this.once(id, ['pane', id, s.ops]);
         this.once(`f:${id}`, ['fields', id, this.fieldSeq, s.fields.map((f) => [f.id, f.x, f.y, f.w, f.value, f.placeholder, f.max, f.fg, f.bg, [...f.keys]])]);

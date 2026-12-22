@@ -81,7 +81,7 @@ impl Win {
     }
     fn show(&mut self) {
         let s = self.window.inner_size();
-        self.gfx.flush(s.width, s.height, rgb(look::BG, 0), self.window.scale_factor() as f32);
+        self.gfx.flush(s.width, s.height, rgb(look::BG, 0));
     }
 }
 
@@ -977,7 +977,14 @@ impl ApplicationHandler<AppEvent> for App {
             }
             AppEvent::Map | AppEvent::Font => {}
             AppEvent::Sheet(s) => {
-                if let Some(win) = &mut self.win {
+                // `own/<pane>/...` lies in the pane's own window (core/cockpit.ts).
+                let id = s.as_ref().map_or_else(|id| id, |s| &s.place.id);
+                let own = id.strip_prefix("own/").and_then(|r| r.split('/').next());
+                let win = match own {
+                    Some(pane) => self.own.values_mut().find(|(p, _)| p == pane).map(|o| &mut o.1),
+                    None => self.win.as_mut(),
+                };
+                if let Some(win) = win {
                     if !win.surface.is_current(&win.ctx) {
                         win.ctx.make_current(&win.surface).expect("make current");
                     }

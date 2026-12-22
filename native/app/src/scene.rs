@@ -10,7 +10,7 @@ use std::collections::HashMap;
 macro_rules! tag { ($($n:ident $s:literal)*) => { $(#[derive(Deserialize, Debug, Clone, PartialEq)] pub enum $n { #[serde(rename = $s)] Is })* } }
 tag!(T "t" R "r" I "i" M "m");
 
-/// Places in cells, colours 0xrrggbb.
+/// Places in cells, colours 0xrrggbb; a box's 0xttrrggbb, `tt` how much shows through.
 #[derive(Deserialize, Debug, Clone, PartialEq)]
 #[serde(untagged)]
 pub enum Op {
@@ -34,7 +34,8 @@ pub struct PaneBox {
     pub win: bool,
     pub rect: Rect,
     pub content: Rect,
-    pub bg: u32,
+    /// None: what lies behind shows.
+    pub bg: Option<u32>,
     pub ops: Vec<Op>,
 }
 
@@ -43,6 +44,8 @@ pub struct Layout {
     pub game: Rect,
     pub input: Rect,
     pub boxes: Vec<PaneBox>,
+    /// The docks', behind the panes.
+    pub under: Vec<Op>,
     pub over: Vec<Op>,
 }
 
@@ -181,6 +184,11 @@ impl Panes {
         } else {
             (0.0, 0.0) // its one box fills it
         };
+        if win.is_empty() {
+            g.lay(|p| p.id.starts_with("dock/") && !p.id.contains("/pin"));
+            draw_ops(g, &self.layout.under, 0.0, 0.0, grid);
+            g.lay(|p| p.id.starts_with("dock/pin"));
+        }
         for i in 0..self.layout.boxes.len() {
             let b = &self.layout.boxes[i];
             if b.win == win.is_empty() || (b.win && b.id != win) {
@@ -193,7 +201,11 @@ impl Panes {
                 let r = b.rect;
                 bg = [(r[0] * grid.cw).round() + dx, (grid.y0 + r[1] * grid.ch).round() + dy, (r[2] * grid.cw).round() - 2.0 * dx, (r[3] * grid.ch).round() - 2.0 * dy];
             }
-            g.rect(bg[0], bg[1], bg[2], bg[3], color(b.bg));
+            if let Some(c) = b.bg {
+                g.rect(bg[0], bg[1], bg[2], bg[3], color(c));
+            }
+            let mine = if b.win { "own/" } else { "pane/" };
+            g.lay(|p| p.id.strip_prefix(mine).and_then(|r| r.strip_prefix(b.id.as_str())).is_some_and(|r| r.starts_with('/')));
             if !b.win {
                 draw_ops(g, &b.ops, 0.0, 0.0, grid);
             }
@@ -283,6 +295,11 @@ fn color(v: u32) -> [f32; 4] {
     rgb(TRUECOLOR | v, 0)
 }
 
+fn shaded(v: u32) -> [f32; 4] {
+    let [r, g, b, _] = color(v & 0xffffff);
+    [r, g, b, 1.0 - (v >> 24) as f32 / 255.0]
+}
+
 fn draw_ops(g: &mut Gfx, ops: &[Op], dx: f32, dy: f32, grid: Grid) {
     let px = |x: f32| ((dx + x) * grid.cw).round();
     let py = |y: f32| (grid.y0 + (dy + y) * grid.ch).round();
@@ -290,7 +307,7 @@ fn draw_ops(g: &mut Gfx, ops: &[Op], dx: f32, dy: f32, grid: Grid) {
         match op {
             Op::Rect(_, x, y, w, h, c) => {
                 let (x0, y0) = (px(*x), py(*y));
-                g.rect(x0, y0, (px(x + w) - x0).max(1.0), (py(y + h) - y0).max(1.0), color(*c));
+                g.rect(x0, y0, (px(x + w) - x0).max(1.0), (py(y + h) - y0).max(1.0), shaded(*c));
             }
             Op::Icon(_, x, y, size, path, c) => g.icon(px(*x), py(*y), (size * grid.ch).round(), path, color(*c)),
             Op::Map(_, x, y) => g.picture(px(*x), py(*y)),
@@ -315,7 +332,7 @@ mod tests {
 
     fn pane() -> Panes {
         let mut p = Panes::default();
-        let b = |id: &str, rect: Rect| PaneBox { id: id.into(), title: String::new(), win: false, rect, content: [rect[0] + 1.0, rect[1] + 1.0, rect[2] - 2.0, rect[3] - 2.0], bg: 0, ops: vec![] };
+        let b = |id: &str, rect: Rect| PaneBox { id: id.into(), title: String::new(), win: false, rect, content: [rect[0] + 1.0, rect[1] + 1.0, rect[2] - 2.0, rect[3] - 2.0], bg: None, ops: vec![] };
         p.take(Panel::Layout(Layout { boxes: vec![b("a", [0.0, 0.0, 20.0, 5.0]), b("b", [5.0, 0.0, 20.0, 5.0])], ..Layout::default() }));
         p.take(Panel::Fields("b".into(), 0, vec![Field(7, 2.0, 1.0, 5.0, "orc".into(), "".into(), 9, 0, 0, vec![])]));
         p

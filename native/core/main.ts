@@ -617,7 +617,7 @@ Object.assign(globalThis, {
     menus.bar.full = full;
     menus.ui.resize(pw / dpr, ph / dpr, dpr);
     cell = { w, h, dpr };
-    cockpit.resize(c, r);
+    cockpit.resize(c, r, { w: w / dpr, h: h / dpr, dpr, W: pw / dpr, H: ph / dpr });
     map.sync();
   },
   /** The mouse on a sheet or, while the menus have it, anywhere: logical px. */
@@ -638,7 +638,7 @@ Object.assign(globalThis, {
   coreOwn(pane: string, c: number, r: number, w: number, h: number, dpr: number): void {
     if (!cockpit.has(pane)) return;
     if (pane === 'map' && c > 0) mapCell = { w, h, dpr };
-    if (c > 0) cockpit.resizeOwn(pane, c, r);
+    if (c > 0) cockpit.resizeOwn(pane, c, r, { w: w / dpr, h: h / dpr, dpr });
     else cockpit.close(pane);
     if (pane === 'map') map.sync();
   },
