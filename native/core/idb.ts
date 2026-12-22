@@ -28,6 +28,7 @@ interface RawDb {
   name: string;
   version: number;
   rawObjectStores: Map<string, Raw>;
+  transactions: { _state: string; mode: string }[];
   processTransactions(): void;
 }
 interface Meta {
@@ -64,6 +65,28 @@ function shelve(db: string, store: string, r: { key: unknown; value: unknown }):
   });
 }
 
+/** The keys in `ON_DISK`: the run and the number in it. */
+type RunKey = [string, number];
+class Shelved {
+  constructor(
+    private readonly db: string,
+    private readonly store: string,
+    readonly key: RunKey,
+  ) {}
+  get value(): unknown {
+    const b = host.dbRecord(this.db, this.store, keyText(this.key));
+    return b ? (host.unpack(b) as [unknown, unknown])[1] : undefined;
+  }
+}
+/** IndexedDB's order for them. */
+const byKey = (a: Shelved, b: Shelved): number => (a.key[0] === b.key[0] ? a.key[1] - b.key[1] : a.key[0] < b.key[0] ? -1 : 1);
+/** fake-indexeddb's tree of a store's records, as it builds it anew itself. */
+interface Tree {
+  _root: unknown;
+  _numNodes: number;
+  _rebuild(records: Shelved[], parent: undefined, red: boolean): unknown;
+}
+
 /** What has changed and is not written: keys, or `null` for the whole store. */
 const dirty = new Map<Raw, Map<string, unknown> | null>();
 const touch = (s: Raw, key: unknown): void => {
@@ -71,6 +94,15 @@ const touch = (s: Raw, key: unknown): void => {
   if (d === null) return;
   if (!d) dirty.set(s, (d = new Map()));
   d.set(keyText(key), key);
+};
+
+// The library keeps every finished transaction, with the old values it could
+// roll back to, and goes through them all at each new one: a recording makes
+// thousands in an evening. (One that changes the version is looked for later.)
+const { processTransactions } = RawDatabase.prototype as unknown as RawDb;
+(RawDatabase.prototype as unknown as RawDb).processTransactions = function (this: RawDb) {
+  this.transactions = this.transactions.filter((t) => t._state !== 'finished' || t.mode === 'versionchange');
+  processTransactions.call(this);
 };
 
 const P = RawStore.prototype as unknown as Raw;
@@ -195,13 +227,11 @@ function load(name: string): RawDb | null {
       s.rawIndexes.set(n, i as never);
     }
     if (ON_DISK.has(m.name)) {
-      for (const t of host.dbKeys(name, m.name)) {
-        const key = textKey(t);
-        // The key is looked up in the value, so it is there until the value is shelved.
-        const path = m.keyPath as string[];
-        storeRecord.call(s, { key, value: Object.fromEntries(path.map((p, i) => [p, (key as unknown[])[i]])) }, false);
-        shelve(name, m.name, s.records.get(key)!);
-      }
+      // An evening leaves thousands: the tree is built whole, not a record at a time.
+      const rows = host.dbKeys(name, m.name).map((t) => new Shelved(name, m.name, textKey(t) as RunKey));
+      const tree = (s.records as unknown as { records: Tree }).records;
+      tree._root = tree._rebuild(rows.sort(byKey), undefined, false);
+      tree._numNodes = rows.length;
     } else
       for (const b of host.dbRecords(name, m.name)) {
         const [key, value] = host.unpack(b) as [unknown, unknown];
