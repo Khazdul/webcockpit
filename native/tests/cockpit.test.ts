@@ -1,7 +1,7 @@
 // Moving panes with the mouse: where they land, and the docks' boundaries.
 
 import { beforeEach, expect, it } from 'vitest';
-import type { PaneId } from '../../src/layout/types';
+import { type PaneId, scriptPaneId } from '../../src/layout/types';
 import { splitPane } from '../../src/layout/model';
 import { SettingsStore } from '../../src/settings/store';
 import { Cockpit } from '../core/cockpit';
@@ -108,4 +108,19 @@ it('draws a pane again that only moved', () => {
   expect(box('character').w).toBe(m.w);
   expect(box('character').x).not.toBe(m.x);
   expect(drawn).toContain('character');
+});
+
+it('gives a sideways wheel, or one with Shift, to a script’s pane only', () => {
+  const got: unknown[] = [];
+  const id = scriptPaneId('almanac', 'main');
+  const wheel = (dx: number, dy: number) => (got.push([dx, dy]), false);
+  cockpit.add({ id, title: () => id, render: () => {}, onWheel: wheel });
+  cockpit['panes'].get('map')!.onWheel = wheel;
+  cockpit.place(id, { dock: 'right', rows: 8, cols: 30 });
+  cockpit.flush();
+  for (const p of [id, 'map' as PaneId]) {
+    cockpit.wheel('', ...middle(p), 3, 0);
+    cockpit.wheel('', ...middle(p), 0, 3, true);
+  }
+  expect(got).toEqual([[3, 0], [3, 0], [0, 3]]);
 });

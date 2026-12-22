@@ -887,8 +887,13 @@ export class Cockpit {
     if (this.last && !this.layoutDirty) this.chrome();
   }
 
-  wheel(win: string, x: number, y: number, dx: number, dy: number): void {
+  wheel(win: string, x: number, y: number, dx: number, dy: number, shift = false): void {
     const u = this.under(win, x, y);
+    // Sideways, or turned so by Shift, is a script's to know.
+    if (u && isBuiltinPaneId(u.id)) {
+      if (dy === 0) return;
+      dx = 0;
+    } else if (shift && dx === 0) [dx, dy] = [dy, 0];
     if (u && this.panes.get(u.id)?.onWheel?.(dx, dy, u.x, u.y)) this.dirty.add(u.id);
   }
 

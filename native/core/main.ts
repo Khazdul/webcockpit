@@ -749,10 +749,10 @@ Object.assign(globalThis, {
     if (popup) return popup.ui.mouse(what, x * popup.w, y * popup.h, 1);
     gate.as('hand', () => cockpit.mouse(win, what, x, y, shift));
   },
-  coreWheel: (win: string, x: number, y: number, dx: number, dy: number): void => {
+  coreWheel: (win: string, x: number, y: number, dx: number, dy: number, shift: boolean): void => {
     const popup = ownPopup(win);
     if (popup) return popup.ui.mouse('wheel', x * popup.w, y * popup.h, dy);
-    gate.as('hand', () => cockpit.wheel(win, x, y, dx, dy));
+    gate.as('hand', () => cockpit.wheel(win, x, y, dx, dy, shift));
   },
   coreField: (pane: string, id: number, type: FieldEvent['type'], text: string, seq: number): void =>
     gate.as('hand', () => cockpit.field(pane, id, (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent, seq)),

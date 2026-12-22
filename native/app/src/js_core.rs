@@ -594,7 +594,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                     UiEvent::MenuKey { win, name, text, letter } => call(scope, &menu_key, &[Arg::Str(win), Arg::Str(name), Arg::Str(text), Arg::Str(letter)]),
                     UiEvent::Tool { id, what, px, cell } => call(scope, &tool, &[Arg::Str(id), Arg::Str(what.into()), Arg::Num(px[0].into()), Arg::Num(px[1].into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
                     UiEvent::Mouse { win, what, x, y, shift } => call(scope, &mouse, &[Arg::Str(win), Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Bool(shift)]),
-                    UiEvent::Wheel { win, x, y, dx, dy } => call(scope, &wheel, &[Arg::Str(win), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(dx.into()), Arg::Num(dy.into())]),
+                    UiEvent::Wheel { win, x, y, dx, dy, shift } => call(scope, &wheel, &[Arg::Str(win), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(dx.into()), Arg::Num(dy.into()), Arg::Bool(shift)]),
                     UiEvent::Field { pane, id, what, text, seq } => call(scope, &field, &[Arg::Str(pane), Arg::Num(id.into()), Arg::Str(what.into()), Arg::Str(text), Arg::Num(seq.into())]),
                     UiEvent::Own { pane, cols, rows, cell } => call(scope, &own, &[Arg::Str(pane), Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
                     UiEvent::Picked { name, bytes, why } => call(scope, &picked, &[Arg::Str(name), Arg::Buffer(bytes), Arg::Str(why)]),

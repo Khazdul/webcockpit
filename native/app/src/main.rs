@@ -222,6 +222,7 @@ struct App {
     /// The first character of the input line in view.
     input_first: usize,
     wheel: f32,
+    wheel_x: f32,
     last_draw: Instant,
     last_pull: Instant,
     /// The link whose address the tip shows.
@@ -1031,16 +1032,20 @@ impl App {
         }
     }
 
-    fn on_wheel(&mut self, el: &ActiveEventLoop, rows_up: f32) {
+    /// `left`: a wheel that goes sideways too.
+    fn on_wheel(&mut self, el: &ActiveEventLoop, rows_up: f32, left: f32) {
         self.wheel -= rows_up;
+        self.wheel_x -= left;
+        let cols = self.wheel_x.trunc();
+        self.wheel_x -= cols;
         let rows = self.wheel.trunc();
         self.wheel -= rows;
         if rows != 0.0 && self.on_menu() {
             return self.tell_menu("wheel", rows);
         }
-        if rows != 0.0 && self.on_pane() {
+        if (rows != 0.0 || cols != 0.0) && self.on_pane() {
             let (x, y) = self.cell();
-            return (self.to_core)(UiEvent::Wheel { win: self.over.clone(), x, y, dx: 0.0, dy: rows });
+            return (self.to_core)(UiEvent::Wheel { win: self.over.clone(), x, y, dx: cols, dy: rows, shift: self.mods.shift_key() });
         }
         if rows != 0.0 {
             self.text.scroll(rows as isize);
@@ -1227,7 +1232,7 @@ impl App {
             }
             Button(down) => self.on_button(el, down),
             Shift(on) => self.set_mods(if on { ModifiersState::SHIFT } else { ModifiersState::empty() }),
-            Wheel(rows) => self.on_wheel(el, rows),
+            Wheel(rows) => self.on_wheel(el, rows, 0.0),
             Shot(path) => {
                 self.shot_after = Duration::ZERO;
                 self.shot = Some((path, Instant::now()));
@@ -1328,8 +1333,8 @@ impl App {
                 (self.to_core)(UiEvent::Submit { text, secret });
                 // The split shows the answer already (ADR 0117).
             }
-            Key::Named(NamedKey::ArrowUp) => self.input.older(),
-            Key::Named(NamedKey::ArrowDown) => self.input.newer(),
+            Key::Named(NamedKey::ArrowUp) if !self.mods.shift_key() => self.input.older(),
+            Key::Named(NamedKey::ArrowDown) if !self.mods.shift_key() => self.input.newer(),
             Key::Named(NamedKey::PageUp) => self.text.page(true),
             Key::Named(NamedKey::PageDown) => self.text.page(false),
             Key::Named(NamedKey::Escape) => self.text.to_tail(),
@@ -1371,6 +1376,8 @@ fn edit(input: &mut Input, mods: ModifiersState, key: &Key, text: Option<&str>, 
                 NamedKey::Delete => input.delete(ctrl),
                 NamedKey::ArrowLeft => input.left(ctrl, shift),
                 NamedKey::ArrowRight => input.right(ctrl, shift),
+                NamedKey::ArrowUp if shift => input.home(true),
+                NamedKey::ArrowDown if shift => input.end(true),
                 NamedKey::Home => input.home(shift),
                 NamedKey::End => input.end(shift),
                 NamedKey::Space => input.insert(" "),
@@ -1380,7 +1387,7 @@ fn edit(input: &mut Input, mods: ModifiersState, key: &Key, text: Option<&str>, 
                 "a" => input.select_all(),
                 "e" => input.end(false),
                 "u" => input.clear(),
-                "w" => input.backspace(true),
+                "w" => input.rub_out(),
                 "c" | "x" => {
                     if let (Some(t), Some(c)) = (input.selected(), clipboard) {
                         c.store(t);
@@ -1618,6 +1625,10 @@ impl ApplicationHandler<AppEvent> for App {
                         MouseScrollDelta::LineDelta(_, y) => y * 3.0,
                         MouseScrollDelta::PixelDelta(p) => p.y as f32 / win.gfx.cell.h,
                     },
+                    match delta {
+                        MouseScrollDelta::LineDelta(x, _) => x * 3.0,
+                        MouseScrollDelta::PixelDelta(p) => p.x as f32 / win.gfx.cell.w,
+                    },
                 );
             }
             WindowEvent::CursorMoved { position: p, .. } => self.on_move(el, p.x as f32, p.y as f32),
@@ -1805,6 +1816,7 @@ fn main() {
         in_input: false,
         input_first: 0,
         wheel: 0.0,
+        wheel_x: 0.0,
         last_draw: Instant::now() - MIN_GAP,
         last_pull: Instant::now(),
         told_link: None,
