@@ -19,9 +19,9 @@ interface Host {
   remove(path: string): void;
   /** When a file was last written, ms since 1970; 0: not known. */
   changed(path: string): number;
-  /** A file of the player's by its path (`~/...`): import and export of a profile only. */
+  /** A file of the player's by its path (`~/...`): import and export of a profile, and the runs' backup, only. */
   userRead(path: string): ArrayBuffer | null;
-  userWrite(path: string, text: string): void;
+  userWrite(path: string, text: string | Uint8Array): void;
   userList(dir: string): string[];
   random(n: number): ArrayBuffer;
   /** A packed message to the other thread: the core's to the map, the map's to the core. */

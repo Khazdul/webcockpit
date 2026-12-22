@@ -91,11 +91,15 @@ export interface DialogSpec {
   field?: { value: string; hint: string; max: number; mono?: boolean; all?: boolean; tab?(text: string): string | null };
   /** Rows to choose from. */
   rows?: { label: string; note?: string; letter?: string; mono?: boolean; run(): void }[];
+  /** What it draws of its own over the buttons. */
+  body?: { high(wide: number): number; draw(s: Svg, hots: Hot[], at: Rect, hot: string): void };
   buttons: DialogButton[];
   wide?: number;
   /** Every key first; true when it was the dialog's. */
   keys?(name: string, text: string, raw: string): boolean;
   cancel(): void;
+  /** Pressed beside it. */
+  outside?(): void;
 }
 
 /** A small iron box over the page (look-overlay.css `.wc-lk-dialog`). */
@@ -127,7 +131,9 @@ export class Dialog implements Page {
   close(): void {
     this.spec.cancel();
   }
-  outside(): void {}
+  outside(): void {
+    this.spec.outside?.();
+  }
 
   key(name: string, text: string, raw: string): void {
     const { spec, field } = this;
@@ -176,7 +182,7 @@ export class Dialog implements Page {
     const show = Math.max(1, Math.min(rows.length, Math.floor((v.h - 260) / 47)));
     if (this.at < this.from) this.from = this.at;
     if (this.at >= this.from + show) this.from = this.at - show + 1;
-    const h = 8 + 40 + q.length * 26 + (q.length ? 6 : 0) + n.length * 22 + (field ? 36 + 12 + 26 : 0) + (rows.length ? show * 47 + 10 : 0) + (e.length ? 8 + e.length * 22 : 0) + (spec.buttons.length ? 18 + 34 : 0) + 16 + 8;
+    const h = 8 + 40 + q.length * 26 + (q.length ? 6 : 0) + n.length * 22 + (spec.body?.high(inner) ?? 0) + (field ? 36 + 12 + 26 : 0) + (rows.length ? show * 47 + 10 : 0) + (e.length ? 8 + e.length * 22 : 0) + (spec.buttons.length ? 18 + 34 : 0) + 16 + 8;
     const b = { x: Math.round((v.w - w) / 2), y: Math.round(Math.max(8, (v.h - h) / 2)), w, h };
     this.parts.box(d, 'dlg-box', 21, b, spec.title, v, 'rgba(16,12,10,.94)');
     const s = new Svg(around(b, 0, 0, 0, v));
@@ -185,6 +191,11 @@ export class Dialog implements Page {
     for (const l of q) s.text(cx, baseline(fq, y, 26), l, fq, { color: spec.bad ? LK.danger : LK.text, anchor: 'middle' }), (y += 26);
     if (q.length) y += 6;
     for (const l of n) s.text(cx, baseline(fn, y, 22), l, fn, { color: LK.dim, anchor: 'middle' }), (y += 22);
+    if (spec.body) {
+      const high = spec.body.high(inner);
+      spec.body.draw(s, d.hots, { x: b.x + 32, y, w: inner, h: high }, this.ui.hot);
+      y += high;
+    }
     if (field) {
       y += 12;
       field.draw(s, d.hots, { x: b.x + 32, y, w: inner, h: 36 }, true, () => this.ui.changed(), spec.field!.mono === false ? serif(17, false) : fm);

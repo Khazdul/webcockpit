@@ -98,7 +98,7 @@
   });
   g.Blob = class Blob {
     constructor(parts = []) {
-      const all = parts.map((p) => (typeof p === 'string' ? new TextEncoder().encode(p) : view(p)));
+      const all = parts.map((p) => (typeof p === 'string' ? new TextEncoder().encode(p) : p instanceof g.Blob ? p.data : view(p)));
       this.data = new Uint8Array(all.reduce((n, p) => n + p.length, 0));
       let at = 0;
       for (const p of all) {
@@ -111,6 +111,9 @@
     }
     stream() {
       return stream(() => this.data);
+    }
+    async arrayBuffer() {
+      return this.data.buffer;
     }
   };
   /** A source that has all of it at once (a run's body being packed): its pieces are joined. */
@@ -133,6 +136,19 @@
       const out = host.gunzip(b);
       if (!out) throw new TypeError('not gzip');
       return new Uint8Array(out);
+    }
+  };
+
+  g.TextDecoderStream = class {
+    turn = (b) => host.decode(b);
+  };
+  /** Only what packing a backup needs (src/runs/library.ts). */
+  g.Response ??= class {
+    constructor(body) {
+      this.body = body;
+    }
+    async blob() {
+      return new g.Blob([(await this.body.getReader().read()).value]);
     }
   };
 

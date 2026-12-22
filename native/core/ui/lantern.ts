@@ -138,6 +138,8 @@ export interface Button {
   selected?: boolean;
   /** At least this wide. */
   min?: number;
+  /** Its label at its left end (a column of buttons). */
+  left?: boolean;
   press?(): void;
 }
 const buttonFont = (b: Button): Font => display(b.small ? 10.5 : 12, 0.16);
@@ -168,13 +170,21 @@ export function button(s: Svg, hots: Hot[], x: number, y: number, b: Button, hot
     const [ic, gap] = b.icon ? (b.small ? [13, 6] : [15, 8]) : [0, 0];
     const w = ic + gap + width(f, b.label);
     // (14 px on the left and 18 on the right, 10 and 12 in a small one.)
-    let at = x + 1 + (b.small ? 10 : 14) + Math.max(0, r.w - 2 - (b.small ? 22 : 32) - w) / 2;
+    let at = x + 1 + (b.small ? 10 : 14) + (b.left ? 0 : 1) * Math.max(0, r.w - 2 - (b.small ? 22 : 32) - w) / 2;
     if (b.icon) s.icon(at, y + (h - ic) / 2, ic, b.icon, color, 1.5, lit ? 1 : 0.8);
     at += ic + gap;
     label(s, at, baseline(f, y + (h - f.size) / 2, f.size), b.label, b.disabled ? undefined : b.letter, f, { color, shadow: b.disabled ? [] : lit ? [{ blur: 7, color: b.danger ? 'rgba(255,90,60,.9)' : 'rgba(255,190,110,.75)' }] : [{ y: 1, blur: 1, color: 'rgba(0,0,0,.6)' }] }, lit);
   });
   if (!b.disabled && b.press) hots.push({ id: b.id, rect: r, press: () => b.press!() });
   return r;
+}
+/** A small glass button of an icon alone (`.is-small.is-icon`). */
+export function iconButton(s: Svg, hots: Hot[], x: number, y: number, id: string, icon: IconName, hot: string, press: () => void): void {
+  const lit = hot === id;
+  const r = { x, y, w: 28, h: 28 };
+  s.box(r, { r: 5, border: 'rgba(255,214,160,.16)', fill: lit ? GLASS_HOT! : GLASS!, shadow: [{ y: 1, color: lit ? 'rgba(255,240,215,.6)' : 'rgba(255,236,206,.42)', inset: true }, { y: -1, color: 'rgba(0,0,0,.25)', inset: true }, ...(lit ? [{ blur: 16, spread: -4, color: 'rgba(255,150,60,.5)' }] : []), { y: 1, blur: 2, color: 'rgba(0,0,0,.45)' }] });
+  s.icon(x + 7, y + 7, 14, icon, lit ? LK.glassHot : LK.glassText, 1.5, lit ? 1 : 0.8);
+  hots.push({ id, rect: r, press });
 }
 /** Buttons in a row, centred on `cx`. */
 export function buttonRow(s: Svg, hots: Hot[], cx: number, y: number, list: Button[], hot: string, gap = 10): void {

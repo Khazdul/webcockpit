@@ -166,18 +166,18 @@ fn read(scope: &mut Scope, a: Args, mut r: Ret) {
     }
 }
 /// Beside the file first, then moved over it: a crash never leaves half.
-fn replace(path: &Path, text: &str) -> std::io::Result<()> {
+fn replace(path: &Path, text: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
     std::fs::create_dir_all(path.parent().expect("a folder"))?;
     let tmp = path.with_extension("new~");
     let mut f = std::fs::File::create(&tmp)?;
-    f.write_all(text.as_bytes())?;
+    f.write_all(text)?;
     f.sync_all()?;
     std::fs::rename(tmp, path)
 }
 fn write(scope: &mut Scope, a: Args, _: Ret) {
     let (p, t) = (s(scope, &a, 0), s(scope, &a, 1));
-    match host(|h| inside(&h.dir, &p)).map(|p| replace(&p, &t)) {
+    match host(|h| inside(&h.dir, &p)).map(|p| replace(&p, t.as_bytes())) {
         Some(Ok(())) => {}
         Some(Err(e)) => throw(scope, &format!("{p}: {e}")),
         None => throw(scope, "a path outside the app's folder"),
@@ -214,9 +214,10 @@ fn user_path(p: &str) -> PathBuf {
 fn user_read(scope: &mut Scope, a: Args, mut r: Ret) {
     let p = s(scope, &a, 0);
     let path = user_path(&p);
-    // (A profile is text: nothing near this big is one.)
-    if std::fs::metadata(&path).is_ok_and(|m| m.len() > 32 << 20) {
-        return throw(scope, &format!("{p} is too big for a profile"));
+    // (A profile is text: nothing near this big is one. A backup of runs may be.)
+    let most = if p.ends_with(".gz") { 1 << 30 } else { 32 << 20 };
+    if std::fs::metadata(&path).is_ok_and(|m| m.len() > most) {
+        return throw(scope, &format!("{p} is too big"));
     }
     match std::fs::read(path) {
         Ok(b) => r.set(buffer(scope, b).into()),
@@ -225,7 +226,11 @@ fn user_read(scope: &mut Scope, a: Args, mut r: Ret) {
     }
 }
 fn user_write(scope: &mut Scope, a: Args, _: Ret) {
-    let (p, t) = (s(scope, &a, 0), s(scope, &a, 1));
+    let p = s(scope, &a, 0);
+    let t = if a.get(1).is_string() { s(scope, &a, 1).into_bytes() } else { bytes(&a, 1) };
+    if t.is_empty() && !a.get(1).is_string() {
+        return throw(scope, "nothing to write");
+    }
     if let Err(e) = replace(&user_path(&p), &t) {
         throw(scope, &format!("{p}: {e}"));
     }

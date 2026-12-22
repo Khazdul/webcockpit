@@ -12,6 +12,7 @@ import type { Runs } from '../runs';
 import type { Rect } from './svg';
 import { Bar, type BarButton, type BarHost } from './bar';
 import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups';
+import { HistoryPage } from './history-page';
 import { LK } from './lantern';
 import { LayoutDialog } from './layout-dialog';
 import { AboutPage, AccountPage, LoginPage, ScriptsPage } from './pages';
@@ -305,6 +306,7 @@ export class Menus {
       return ui.push(page);
     }
     if (what === 'scripts') return ui.push(new ScriptsPage(ui, scenery, () => h.library.list(), (n, on) => h.library.setEnabled(n, on)));
+    if (what === 'history') return ui.push(new HistoryPage(ui, scenery, { library: () => h.runs.library(), offline: () => h.cloud.state === 'offline' }));
     if (what === 'owner') {
       if (h.cloud.name === null) return ui.push(new LoginPage(ui, scenery, '', (n, p) => h.cloud.signIn(n, p)));
       const mark = { synced: LK.ok, syncing: LK.gold, offline: LK.dim, full: LK.soon, update: LK.soon };

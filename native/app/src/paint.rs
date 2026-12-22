@@ -26,7 +26,7 @@ pub fn assets() -> PathBuf {
 // ------------------------------------------------------------------ fonts
 
 /// Family, bold (600 and up), italic, file in public/fonts.
-const FACES: [(&str, bool, bool, &str); 23] = [
+const FACES: [(&str, bool, bool, &str); 24] = [
     ("Cinzel", false, false, "Cinzel-Medium-latin"),
     ("Cinzel", true, false, "Cinzel-Bold-latin"),
     ("Cormorant Garamond", false, false, "CormorantGaramond-Medium-latin"),
@@ -51,7 +51,11 @@ const FACES: [(&str, bool, bool, &str); 23] = [
     ("JetBrains Mono", false, false, "JetBrainsMonoNL-Regular"),
     ("mononoki", false, false, "mononoki-Regular"),
     ("Noto Sans Mono", false, false, "NotoSansMono-Regular"),
+    (LINING, false, false, "CormorantGaramond-Medium-latin"),
 ];
+/// Cormorant Garamond with figures as high as its capitals and all as wide
+/// (`font-variant-numeric: lining-nums tabular-nums`, which SVG text here has not).
+const LINING: &str = "Cormorant Lining";
 
 /// A face's file as a TrueType font, read when it is first used.
 fn face(i: usize) -> &'static Arc<Vec<u8>> {
@@ -62,8 +66,33 @@ fn face(i: usize) -> &'static Arc<Vec<u8>> {
         if font.is_none() {
             eprintln!("no font {}", file.display());
         }
-        Arc::new(font.unwrap_or_default())
+        let font = font.unwrap_or_default();
+        Arc::new(if FACES[i].0 == LINING { lining(&font).unwrap_or(font) } else { font })
     })
+}
+/// The font with its lining figures where the usual ones are: a list of characters of its own.
+fn lining(ttf: &[u8]) -> Option<Vec<u8>> {
+    let font = FontRef::from_index(ttf, 0)?;
+    let mut figures = Vec::new();
+    let mut shapes = ShapeContext::new();
+    let mut shaper = shapes.builder(font).features([("lnum", 1), ("tnum", 1)]).build();
+    shaper.add_str("0123456789");
+    shaper.shape_with(|c| figures.extend(c.glyphs.iter().map(|g| u32::from(g.id))));
+    let glyph = |c: u32| figures.get(c.wrapping_sub(0x30) as usize).copied().or_else(|| Some(font.charmap().map(c).into()));
+    let list: Vec<(u32, u32)> = (0x20..0x3000).filter_map(|c| Some((c, glyph(c)?))).filter(|q| q.1 != 0).collect();
+    // One table for all of Unicode, with a group for each character (`cmap` format 12).
+    let mut table: Vec<u8> = [0u16, 1, 3, 10, 0, 12, 12, 0].iter().flat_map(|v| v.to_be_bytes()).collect();
+    for v in [16 + 12 * list.len() as u32, 0, list.len() as u32].into_iter().chain(list.iter().flat_map(|&(c, g)| [c, c, g])) {
+        table.extend(v.to_be_bytes());
+    }
+    let mut out = ttf.to_vec();
+    out.resize(out.len().next_multiple_of(4), 0);
+    let entry = (0..u16::from_be_bytes([ttf[4], ttf[5]]) as usize).map(|i| 12 + 16 * i).find(|&at| ttf[at..].starts_with(b"cmap"))?;
+    let at = out.len() as u32;
+    out[entry + 8..entry + 12].copy_from_slice(&at.to_be_bytes());
+    out[entry + 12..entry + 16].copy_from_slice(&(table.len() as u32).to_be_bytes());
+    out.extend(table);
+    Some(out)
 }
 fn has(i: usize, c: char) -> bool {
     FontRef::from_index(face(i), 0).is_some_and(|f| f.charmap().map(c) != 0)
@@ -491,6 +520,10 @@ mod tests {
         }
         let (a, b) = (measure("Cinzel", true, false, 20.0, 0.0, "Enter"), measure("Cinzel", true, false, 20.0, 2.0, "Enter"));
         assert_eq!(b - a, 10.0);
+        // The lining figures are all as wide; the letters are the same.
+        let w = |t| measure(LINING, false, false, 20.0, 0.0, t);
+        assert!((w("1111") - w("0000")).abs() < 0.01 && w("1111") > 20.0);
+        assert_eq!(w("Saved"), measure("Cormorant Garamond", false, false, 20.0, 0.0, "Saved"));
     }
 
     #[test]

@@ -1,7 +1,7 @@
 // Recorded runs in the app: `#runs` lists, saves and removes them, and the
 // saved ones go to the account by the web client's own queue (`PageRuns`,
-// src/cloud/space/runtime.ts). Playing one is the web client's. An unsaved
-// run goes after 14 days, as on the web.
+// src/cloud/space/runtime.ts). History (ui/history-page.ts) shows them all. An
+// unsaved run goes after 14 days, as on the web.
 
 import type { SessionEndReason } from '../../shared/cloud/api';
 import type { LockManagerLike, Recorder } from '../../src/capture/recorder';
@@ -13,6 +13,8 @@ import type { ItemCodec } from '../../src/cloud/sync/codec';
 import type { SyncEngine } from '../../src/cloud/sync/engine';
 import { noLock } from '../../src/cloud/sync/lock';
 import { type LocalItems, RemoteError, type SyncRecords } from '../../src/cloud/sync/types';
+import { RUN_BODY_DELETES } from '../../src/runs/store';
+import { readMeta } from '../../src/cloud/space/local';
 import { RunLibrary } from '../../src/runs/library';
 import type { Session } from '../../src/runs/stitch';
 
@@ -31,8 +33,12 @@ export class Runs {
     private readonly sys: (text: string) => void,
   ) {}
 
-  private library(): Promise<RunLibrary | null> {
-    return (this.lib ??= this.recorder.getStore().then((s) => (s ? new RunLibrary(s, { locks: this.locks, storage: null }) : null)));
+  library(): Promise<RunLibrary | null> {
+    return (this.lib ??= this.recorder.getStore().then((s) => {
+      // (Of the disk: what the runs' texts take.)
+      const storage = { estimate: async () => ({ usage: (await s!.listRuns()).reduce((n, r) => n + r.bytes, 0), quota: 0 }) };
+      return s ? new RunLibrary(s, { locks: this.locks, storage }) : null;
+    }));
   }
 
   /** At start: closes what a crash left open and drops what is too old. */
@@ -99,7 +105,7 @@ export class Runs {
       sys(`Saved: ${line(s)}${now ? ' so far; the rest comes with it' : ''}.`);
     } else {
       // Not one that others have: that is for the web client, which asks first.
-      if (s.saved) return sys('That one is saved: remove it in the web client.');
+      if (s.saved) return sys('That one is saved: delete it in History, on the start page.');
       if (s.runs.some((r) => !r.sealed || r.runId === this.recorder.runId)) return sys('That one is still recorded.');
       await lib.remove(s);
       sys(`Removed: ${line(s)}.`);
@@ -163,7 +169,7 @@ export function runUploads(o: {
   blocked: () => boolean;
 }): PageRuns {
   const remote = fetchRunRemote();
-  /** Uploaded by this program: the only bodies it may take away again. */
+  /** Uploaded by this program: the only bodies it takes away of itself. */
   const mine = new Set<string>();
   const no = (): never => {
     throw new RemoteError('refused');
@@ -178,8 +184,16 @@ export function runUploads(o: {
         mine.add(id);
         return r;
       },
+      // Else those of the sessions the player deleted in History, and no other.
       // (Tidying up bodies without a run, which starts from the list, is the web client's.)
-      remove: async (id) => (mine.has(id) ? remote.remove(id) : no()),
+      remove: async (id) => {
+        if (!mine.has(id)) {
+          const asked = (await readMeta(o.open, [RUN_BODY_DELETES]))[RUN_BODY_DELETES] as Record<string, string> | undefined;
+          if (!Object.values(asked ?? {}).includes(id)) return no();
+          await o.ready();
+        }
+        return remote.remove(id);
+      },
       list: async () => no(),
     },
     lock: noLock,
