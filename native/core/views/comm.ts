@@ -476,6 +476,7 @@ export class CommView implements Pane {
     const text = e.text.trim();
     const to = this.replyTo();
     if (!text || !to || !this.env.playing()) return;
+    if (!this.env.canCommand()) return this.env.tip('MUME waits for an answer of its own: not sent.');
     this.reply = '';
     this.env.send(`tell ${to} ${text}`);
   }

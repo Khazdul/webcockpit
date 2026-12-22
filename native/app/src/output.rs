@@ -49,6 +49,13 @@ pub fn wrap(text: &[char], cols: usize) -> Vec<(usize, usize)> {
     rows
 }
 
+/// The core has looked at it already (core/links.ts); this is what stands
+/// between a line of the game and a program that is started.
+pub fn may_open(address: &str) -> bool {
+    let low = address.to_ascii_lowercase();
+    (low.starts_with("http://") || low.starts_with("https://")) && address.len() <= 2000 && address.bytes().all(|b| (0x21..0x7f).contains(&b) && !b"\"<>\\^`{|}".contains(&b))
+}
+
 fn attach(line: &mut Line, text: &str) {
     if line.text.last().is_some_and(|c| !c.is_whitespace()) {
         line.text.push(' ');
@@ -77,6 +84,16 @@ impl Output {
             self.lines.pop_front();
             self.dropped += 1;
         }
+    }
+
+    /// The last finished line's links, in the core's UTF-16 units.
+    pub fn links(&mut self, links: Vec<(u32, u32, String)>) {
+        let Some(l) = self.lines.back_mut() else { return };
+        let at = |u: u32| {
+            let mut n = 0;
+            l.text.iter().take_while(|c| { n += c.len_utf16() as u32; n <= u }).count() as u32
+        };
+        l.links = links.into_iter().filter(|k| may_open(&k.2)).map(|(a, b, to)| (at(a), at(b), to)).collect();
     }
 
     /// The last finished line may get lines after it.
@@ -180,6 +197,17 @@ mod tests {
     fn w(s: &str, cols: usize) -> Vec<String> {
         let t: Vec<char> = s.chars().collect();
         wrap(&t, cols).into_iter().map(|(a, b)| t[a..b].iter().collect()).collect()
+    }
+
+    #[test]
+    fn links_count_characters_and_are_looked_at() {
+        let mut o = Output::default();
+        o.push(Line::plain("\u{1f409} see here", NONE), false);
+        o.links(vec![(3, 6, "https://mume.org/x".into()), (7, 11, "file:///etc/passwd".into())]);
+        assert_eq!(o.get(0).unwrap().links, [(2, 5, "https://mume.org/x".into())]);
+        for no in ["https://a b", "https://a\n", "-x", "ftp://a", "https://\u{e5}", "https://a/\""] {
+            assert!(!may_open(no), "{no}");
+        }
     }
 
     #[test]

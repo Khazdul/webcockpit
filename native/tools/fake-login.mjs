@@ -1,7 +1,11 @@
 // A quiet stand-in for MUME: asks for name and password (server echo on and
-// off), then answers each command. node fake-login.mjs [port] [seconds]
-import { answerPulse, pollNonce, wire } from '../../tests/fixtures/info-poll-answer.ts';
+// off), then answers each command (`rent`: a night at an inn, and it hangs up).
+// WHO=name LEVEL=n RACE=Orc node fake-login.mjs [port] [seconds]
+import { ANSWER_FIELDS, ANSWER_VITALS, answerPulse, pollNonce, wire } from '../../tests/fixtures/info-poll-answer.ts';
 import net from 'node:net';
+const { WHO = 'Gittan', LEVEL = '27', RACE = 'Dwarf' } = process.env;
+const BASE = 'Str:14 Int:15 Wis:16 Dex:8 Con:10 Wil:16 Per:8';
+const fields = ANSWER_FIELDS.map((f, i) => (i === 0 ? LEVEL : f));
 const [port = 4712, secs = 20] = process.argv.slice(2).map(Number);
 net.createServer((s) => {
   const GA = Buffer.from([255, 249]);
@@ -15,8 +19,8 @@ net.createServer((s) => {
   const gmcp = (pkg, data) => s.write(Buffer.concat([Buffer.from([255, 250, 201]), Buffer.from(`${pkg} ${JSON.stringify(data)}`), Buffer.from([255, 240])]));
   // A character in a fight, a group and some talk.
   const world = () => {
-    gmcp('Char.Name', { name: process.env.WHO ?? 'Gittan', fullname: 'A Mock' });
-    gmcp('Char.StatusVars', { level: 27, race: 'Dwarf' });
+    gmcp('Char.Name', { name: WHO, fullname: 'A Mock' });
+    gmcp('Char.StatusVars', { level: Number(LEVEL), race: RACE });
     gmcp('Char.Vitals', { hp: 87, maxhp: 270, mana: 64, maxmana: 90, mp: 101, maxmp: 130, xp: 9500000, tp: 40000, mood: 'normal', alertness: 'careful', position: 'standing', 'spell-effort': 'quick', carrying: 'heavy', wimpy: 60, ride: 'a pony', sneak: 's', climb: null, swim: false });
     gmcp('Group.Set', [
       { id: 1, name: 'Gittan', type: 'you', hp: 87, maxhp: 270, mana: 64, maxmana: 90, mp: 101, maxmp: 130, position: 'fighting', sanctuary: true, room: 'On a Hill', mapid: 5 },
@@ -46,7 +50,8 @@ net.createServer((s) => {
       room(5762513, "Valley's End");
     } else if (pollNonce(l)) {
       // The hidden info poll: slowly enough that a leak would be drawn.
-      setTimeout(() => s.write(Buffer.from(wire(answerPulse(pollNonce(l), { cols: 97, affects: ['armour'] })))), 30);
+      const vitals = l.includes('%B') ? [...ANSWER_VITALS, BASE, BASE, '1674'] : ANSWER_VITALS;
+      setTimeout(() => s.write(Buffer.from(wire(answerPulse(pollNonce(l), { cols: 97, affects: ['armour'], ...(process.env.WHO ? { fields, vitals } : {}) })))), 30);
     } else if (/'locate.*' troll/.test(l)) {
       s.write("A troll - Inside  Far away  key: 'abcdefghi'\r\n\r\n<prompt>o HP:Fine&gt;</prompt>");
       s.write(GA);
@@ -64,12 +69,18 @@ net.createServer((s) => {
       gmcp('Char.Vitals', { opponent: 'a cave troll', 'opponent-hits': 'wounded', buffer: 'Borin', 'buffer-hits': 'hurt', position: 'fighting' });
       s.write('You feel protected.\r\nA blue transparent wall slowly appears around you.\r\nYou start glowing.\r\n\r\n<prompt>o HP:Fine&gt;</prompt>');
       s.write(GA);
+    } else if (l === 'links') {
+      s.write('Read <link href="https://mume.org/news?a=1&amp;b=2">the news of the day</link> or <link href="file:///etc/passwd">this</link>.\r\n\r\n<prompt>o HP:Fine&gt;</prompt>');
+      s.write(GA);
     } else if (l === 'note') {
       gmcp('MUME.Client.Edit', { id: 7, title: 'A letter to Borin', text: 'Dear Borin,\n\nthe pony is well, and eats more than the two of us put together when nobody looks after the oats.\n', 'max-size': 400 });
     } else if (l === 'e') {
       room(8466439, 'Mouth of the Valley');
     } else if (l === 'w') {
       room(5762513, "Valley's End");
+    } else if (l === 'rent') {
+      s.write("An elven innkeeper tells you 'It will cost you 16 silver pennies and 10 copper pennies per day.'\r\nYou have enough money for at least twelve years!\r\nAn elven innkeeper stores your stuff in the safe, and helps you into your chamber.\r\n\r\n");
+      return setTimeout(() => s.end(), 100);
     } else if (l === 'quit') {
       return s.end('Goodbye.\r\n');
     } else {

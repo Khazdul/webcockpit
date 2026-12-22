@@ -191,7 +191,7 @@ impl Parser {
                 runs.push(Run { start: c(at), end: c(to), fg: sgr.fg, bg: sgr.bg, flags: sgr.flags });
             }
         }
-        Line { text: s.chars().collect(), runs, prompt: false }
+        Line { text: s.chars().collect(), runs, ..Line::default() }
     }
 }
 

@@ -13,6 +13,8 @@ export interface PaneEnv {
   send(command: string): void;
   /** The character is in the game. */
   playing(): boolean;
+  /** MUME takes a command now: in the game, and it reads no answer of its own. */
+  canCommand(): boolean;
   /** Draw the pane again at this time. */
   wake(pane: Pane, at: number): void;
   changed(pane: Pane): void;
