@@ -18,11 +18,12 @@ interface Raw {
   autoIncrement: boolean;
   keyGenerator: { num: number } | null;
   rawDatabase: RawDb;
-  records: { get(key: unknown): { key: unknown; value: unknown } | undefined; values(r?: unknown): Iterable<{ key: unknown; value: unknown }> };
+  records: { get(key: unknown): { key: unknown; value: unknown } | undefined; values(r?: unknown, direction?: string): Iterable<{ key: unknown; value: unknown }> };
   rawIndexes: Map<string, { name: string; keyPath: string | string[]; multiEntry: boolean; unique: boolean; initialized: boolean }>;
   storeRecord(r: { key: unknown; value: unknown }, noOverwrite: boolean, log?: unknown): unknown;
   deleteRecord(key: unknown, log?: unknown): void;
   clear(log?: unknown): void;
+  getAllValues(range?: { lower?: unknown; upper?: unknown }, count?: number, direction?: string): unknown[];
 }
 interface RawDb {
   name: string;
@@ -87,13 +88,18 @@ interface Tree {
   _rebuild(records: Shelved[], parent: undefined, red: boolean): unknown;
 }
 
-/** What has changed and is not written: keys, or `null` for the whole store. */
-const dirty = new Map<Raw, Map<string, unknown> | null>();
-const touch = (s: Raw, key: unknown): void => {
+type Rec = { key: unknown; value: unknown };
+/**
+ * What has changed and is not written: the records by their key's text
+ * (`null`: gone), or `null` for the whole store. The record is the tree's
+ * own, so nothing is looked up again: a restored run is thousands.
+ */
+const dirty = new Map<Raw, Map<string, Rec | null> | null>();
+const touch = (s: Raw, key: unknown, r: Rec | null = null): void => {
   let d = dirty.get(s);
   if (d === null) return;
   if (!d) dirty.set(s, (d = new Map()));
-  d.set(keyText(key), key);
+  d.set(keyText(key), r);
 };
 
 // The library keeps every finished transaction, with the old values it could
@@ -109,7 +115,7 @@ const P = RawStore.prototype as unknown as Raw;
 const { storeRecord, deleteRecord, clear } = P;
 P.storeRecord = function (this: Raw, r, no, log) {
   const key = storeRecord.call(this, r, no, log);
-  touch(this, key);
+  touch(this, key, r);
   return key;
 };
 P.deleteRecord = function (this: Raw, key, log) {
@@ -118,6 +124,21 @@ P.deleteRecord = function (this: Raw, key, log) {
   if (typeof key === 'object' && key !== null && 'lower' in range && 'upper' in range) for (const r of [...this.records.values(key)]) touch(this, r.key);
   else touch(this, key);
   deleteRecord.call(this, key, log);
+};
+// All of a run at once: one question to the disk, not one a record.
+const { getAllValues } = P;
+P.getAllValues = function (this: Raw, range, count, direction) {
+  const [from, to] = [range?.lower, range?.upper];
+  if (!ON_DISK.has(this.name) || count || !Array.isArray(from) || !Array.isArray(to) || from[0] !== to[0]) return getAllValues.call(this, range, count, direction);
+  const got = host.dbRun(this.rawDatabase.name, this.name, `${keyText([from[0]]).slice(0, -1)},`);
+  const at = new Map<unknown, ArrayBuffer>();
+  for (let i = 0; i < got.length; i += 2) at.set(got[i], got[i + 1] as ArrayBuffer);
+  return [...this.records.values(range, direction)].map((r) => {
+    // (One written in this very transaction is still here only.)
+    const here = !(r instanceof Shelved) && !Object.getOwnPropertyDescriptor(r, 'value')?.get;
+    const b = here ? undefined : at.get(keyText(r.key));
+    return b ? (host.unpack(b) as [unknown, unknown])[1] : structuredClone(r.value);
+  });
 };
 P.clear = function (this: Raw, log) {
   dirty.set(this, null);
@@ -194,13 +215,12 @@ function save(db: RawDb, schema: boolean): void {
     dirty.delete(s);
     if (db.rawObjectStores.get(s.name) !== s) continue; // dropped
     if (s.keyGenerator) meta = true;
-    const put = (r: { key: unknown; value: unknown }): void => void ops.push(['put', db.name, s.name, keyText(r.key), host.pack([r.key, r.value])]);
+    const put = (r: Rec): void => void ops.push(['put', db.name, s.name, keyText(r.key), host.pack([r.key, r.value])]);
     if (keys === null) {
       ops.push(['clear', db.name, s.name]);
       for (const r of s.records.values()) put(r);
     } else {
-      for (const [text, key] of keys) {
-        const r = s.records.get(key);
+      for (const [text, r] of keys) {
         if (r) {
           put(r);
           if (ON_DISK.has(s.name)) shelve(db.name, s.name, r);

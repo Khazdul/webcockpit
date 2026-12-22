@@ -1111,6 +1111,7 @@ impl App {
         let (x, y) = self.mouse;
         if down {
             self.count_click();
+            self.tell_mouse("press");
             if self.on_menu() {
                 self.menu_drag = true;
                 return self.tell_menu("down", self.click.2 as f32);

@@ -61,11 +61,13 @@ const DISPLAY = 'Cinzel';
 const SERIF = 'Cormorant Garamond';
 export const display = (size: number, track = 0): Font => ({ family: DISPLAY, size, bold: true, track });
 export const serif = (size: number, italic = true, track = 0): Font => ({ family: SERIF, size, italic, track });
+/** `serif` with its figures as high as capitals and all as wide (`lining-nums tabular-nums`). */
+export const figures = (size: number): Font => ({ family: 'Cormorant Lining', size });
 export const caps = (size: number, track = 0): Font => ({ family: 'Cormorant SC', size, bold: true, track });
 export const mono = (size: number, bold = false): Font => ({ family: 'Hack', size, bold });
 
 /** Ascent and descent of the bundled files (hhea), em. */
-const METRICS: Record<string, [number, number]> = { [DISPLAY]: [0.976, 0.372], [SERIF]: [0.924, 0.287], 'Cormorant SC': [0.924, 0.287], Hack: [0.928, 0.236] };
+const METRICS: Record<string, [number, number]> = { [DISPLAY]: [0.976, 0.372], [SERIF]: [0.924, 0.287], 'Cormorant SC': [0.924, 0.287], 'Cormorant Lining': [0.924, 0.287], Hack: [0.928, 0.236] };
 
 /** The other families of the game text, shown in the list of them: every letter as wide (the core never waits for a file of theirs). */
 const MONO = new Map(Object.values(FONTS).filter((f) => f.regular && !METRICS[f.family]).map((f) => [f.family, f.advanceEm]));

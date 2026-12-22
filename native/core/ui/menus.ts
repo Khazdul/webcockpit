@@ -14,6 +14,7 @@ import type { Rect } from './svg';
 import { Characters, CharactersPage, type CharactersHost } from './characters-page';
 import { Bar, type BarButton, type BarHost } from './bar';
 import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups';
+import { HistoryPage } from './history-page';
 import { LK } from './lantern';
 import { LayoutDialog } from './layout-dialog';
 import { LookPicker, type LookPickerHost } from './look-picker';
@@ -96,6 +97,7 @@ export class Menus {
       looks: h.looks.looks,
       account: () => h.cloud.name ?? '',
       seen: () => this.begun && !this.playing && h.cloud.name !== null,
+      history: { counts: () => h.runs.counts(), open: (name) => this.history(name) },
       // (Logged in already: nothing to leave for.)
       look: ({ name, snap }) => {
         const subject = { name, race: snap.race ?? null, subrace: snap.subrace ?? null, sex: snap.sex ?? null, level: snap.level ?? null };
@@ -367,6 +369,12 @@ export class Menus {
     return this.characters.leaving();
   }
 
+  /** History, at one character's sessions with a name. */
+  private history(character?: string): void {
+    const { ui, scenery, h } = this;
+    ui.push(new HistoryPage(ui, scenery, { library: () => h.runs.library(), offline: () => h.cloud.state === 'offline' }, character));
+  }
+
   /** Back to the start page (Exit in the bar). */
   toStart(): void {
     this.bar.hideTip();
@@ -405,6 +413,7 @@ export class Menus {
       });
       return ui.push(page);
     }
+    if (what === 'history') return this.history();
     if (what === 'characters') return ui.push(new CharactersPage(ui, this.characters));
     if (what === 'scripts') {
       const page: ScriptsPage = this.scriptsPage(ui, (n) => this.script(n, page));

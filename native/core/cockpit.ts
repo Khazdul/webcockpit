@@ -52,6 +52,9 @@ export interface Pane {
   readonly outline?: boolean;
   /** Enter in a field leaves the keys there. */
   readonly keepsFocus?: boolean;
+  /** A list of its own is open over it: Escape and a press beside its places close it. */
+  readonly listOpen?: boolean;
+  closeList?(): void;
 }
 
 export interface TempSpec {
@@ -777,6 +780,17 @@ export class Cockpit {
     return `${bottom ? 's' : ''}${x < l + 1 ? 'w' : x >= l + w - 1 ? 'e' : ''}`;
   }
 
+  /** A pane has a list open (src/panes/popup-menu.ts). */
+  get listOpen(): boolean {
+    return [...this.panes.values()].some((p) => p.listOpen);
+  }
+  /** Closes the panes' lists, but the one pressed in. */
+  closeLists(at?: { win: string; x: number; y: number }): void {
+    if (!this.listOpen) return;
+    const u = at && this.under(at.win, at.x, at.y);
+    for (const p of this.panes.values()) if (p.listOpen && !(u?.id === p.id && this.hotAt(u))) p.closeList?.();
+  }
+
   /** Mouse in cells of window `win` ('' the client, else a pane's own). True: a pane took it. */
   mouse(win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number, shift = false): void {
     this.shift = shift;
@@ -894,7 +908,10 @@ export class Cockpit {
       if (dy === 0) return;
       dx = 0;
     } else if (shift && dx === 0) [dx, dy] = [dy, 0];
-    if (u && this.panes.get(u.id)?.onWheel?.(dx, dy, u.x, u.y)) this.dirty.add(u.id);
+    if (!u || !this.panes.get(u.id)?.onWheel?.(dx, dy, u.x, u.y)) return;
+    this.dirty.add(u.id);
+    // What the tooltip was about has moved away under the mouse.
+    this.setTip(win, x, y, '');
   }
 
   private dragTo(x: number, y: number): void {
