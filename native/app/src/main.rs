@@ -275,7 +275,7 @@ impl App {
             // As a player's exit: everything is saved.
             let (tx, rx) = channel();
             (self.to_core)(UiEvent::Quit(tx));
-            let _ = rx.recv_timeout(Duration::from_secs(2));
+            let _ = rx.recv_timeout(Duration::from_secs(5));
             std::process::exit(0);
         }
         self.last_draw = Instant::now();
@@ -1029,7 +1029,7 @@ fn main() {
     app.editors.clear();
     let (tx, rx) = channel();
     (app.to_core)(UiEvent::Quit(tx));
-    let _ = rx.recv_timeout(Duration::from_secs(2));
+    let _ = rx.recv_timeout(Duration::from_secs(5));
     // The map lets go of the graphics before the window does.
     let _ = to_map.send(map::MapIn::Stop);
     if let Some(t) = app.map_thread.take() {

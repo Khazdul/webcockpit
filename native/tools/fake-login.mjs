@@ -1,5 +1,6 @@
 // A quiet stand-in for MUME: asks for name and password (server echo on and
 // off), then answers each command. node fake-login.mjs [port] [seconds]
+import { answerPulse, pollNonce, wire } from '../../tests/fixtures/info-poll-answer.ts';
 import net from 'node:net';
 const [port = 4712, secs = 20] = process.argv.slice(2).map(Number);
 net.createServer((s) => {
@@ -29,7 +30,7 @@ net.createServer((s) => {
   // Two rooms of the map's; `w` and `e` go between them.
   const room = (id, name) => {
     gmcp('Room.Info', { id, name, exits: {} });
-    s.write(`\x1b[32m${name}\x1b[0m\r\nExits: north, south, west.\r\n\r\no HP:Fine>`);
+    s.write(`\x1b[32m${name}\x1b[0m\r\nExits: north, south, west.\r\n\r\n<prompt>o HP:Fine&gt;</prompt>`);
     s.write(GA);
   };
   const line = (l) => {
@@ -43,19 +44,22 @@ net.createServer((s) => {
       world();
       s.write('\r\n');
       room(5762513, "Valley's End");
+    } else if (pollNonce(l)) {
+      // The hidden info poll: slowly enough that a leak would be drawn.
+      setTimeout(() => s.write(Buffer.from(wire(answerPulse(pollNonce(l), { cols: 97, affects: ['armour'] })))), 30);
     } else if (/'locate/.test(l)) {
-      s.write("A troll - Inside  Far away  key: 'abcdefghi'\r\nBorin - On a hill  Very near  key: 'uxevjobve'\r\n\r\no HP:Fine>");
+      s.write("A troll - Inside  Far away  key: 'abcdefghi'\r\nBorin - On a hill  Very near  key: 'uxevjobve'\r\n\r\n<prompt>o HP:Fine&gt;</prompt>");
       s.write(GA);
     } else if (/'watch/.test(l)) {
-      s.write('You feel aware of this place.\r\n\r\no HP:Fine>');
+      s.write('You feel aware of this place.\r\n\r\n<prompt>o HP:Fine&gt;</prompt>');
       s.write(GA);
       setTimeout(() => s.write('[home] A troll arrives from the north.\r\n'), 200);
     } else if (/'scry/.test(l)) {
-      s.write("You let your inner eye find the area... and you see:\r\nMouth of the Valley\r\nThe valley opens here.\r\nExits: south, east, west.\r\n\r\no HP:Fine>");
+      s.write("You let your inner eye find the area... and you see:\r\nMouth of the Valley\r\nThe valley opens here.\r\nExits: south, east, west.\r\n\r\n<prompt>o HP:Fine&gt;</prompt>");
       s.write(GA);
     } else if (l === 'fight') {
       gmcp('Char.Vitals', { opponent: 'a cave troll', 'opponent-hits': 'wounded', buffer: 'Borin', 'buffer-hits': 'hurt', position: 'fighting' });
-      s.write('You feel protected.\r\nA blue transparent wall slowly appears around you.\r\nYou start glowing.\r\n\r\no HP:Fine>');
+      s.write('You feel protected.\r\nA blue transparent wall slowly appears around you.\r\nYou start glowing.\r\n\r\n<prompt>o HP:Fine&gt;</prompt>');
       s.write(GA);
     } else if (l === 'note') {
       gmcp('MUME.Client.Edit', { id: 7, title: 'A letter to Borin', text: 'Dear Borin,\n\nthe pony is well, and eats more than the two of us put together when nobody looks after the oats.\n', 'max-size': 400 });
@@ -66,7 +70,7 @@ net.createServer((s) => {
     } else if (l === 'quit') {
       return s.end('Goodbye.\r\n');
     } else {
-      s.write(`You did: ${l}\r\n\r\no HP:Fine>`);
+      s.write(`You did: ${l}\r\n\r\n<prompt>o HP:Fine&gt;</prompt>`);
       s.write(GA);
     }
     step++;

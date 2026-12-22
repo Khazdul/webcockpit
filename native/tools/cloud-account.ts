@@ -1,5 +1,5 @@
 // A made-up account on a local service (npm run dev:cloud), for checking the
-// app's sync: cloud-account.sh <address> make|list|edit. Never for a real one.
+// app's sync: cloud-account.sh <address> make|list|edit|comm. Never for a real one.
 import { fetchRemote, type SyncFetch } from '../../src/cloud/space/remote';
 import { derivePasswordLogin, prepareRegistration, unlockWithPassword, type AccountKeys } from '../../src/cloud/crypto';
 import { ItemCodec } from '../../src/cloud/sync/codec';
@@ -56,8 +56,17 @@ if (what === 'make' || what === 'edit') {
     await put('settings', { type: 'desktop', record: s });
   }
 }
+if (what === 'comm') {
+  // "The web client" heard something today: added to the day's piece, as its engine would.
+  const day = new Date().toISOString().slice(0, 10);
+  const id = await codec.serverId('comm', day);
+  const blob = items.find((i) => i.id === id)?.blob;
+  const d = blob ? await codec.open(ITEM_SPECS.comm, id, blob) : null;
+  const old = d?.ok ? ((d.body as any).records as any[]) : [];
+  await put('comm', { day, records: [...old, { ...old[0], ts: Date.now(), text: `the web heard this ${Date.now()}` }] });
+}
 for (const i of (await remote.changes(0)).items) {
   const d = i.blob ? await codec.open(ITEM_SPECS[i.kind] as KindSpec, i.id, i.blob) : null;
   const b = d?.ok ? (d.body as Record<string, unknown>) : null;
-  console.log(i.kind, 'rev', i.rev, i.deleted ? 'deleted' : (b?.name ?? b?.type ?? b?.character ?? b?.day ?? ''), i.kind === 'profile' ? JSON.stringify(b?.text).slice(0, 160) : '');
+  console.log(i.kind, 'rev', i.rev, i.deleted ? 'deleted' : (b?.name ?? b?.type ?? b?.character ?? b?.day ?? ''), i.kind === 'profile' ? JSON.stringify(b?.text).slice(0, 160) : i.kind === 'comm' ? JSON.stringify((b?.records as any[]).map((r) => r.text)) : i.kind === 'timers' ? JSON.stringify(b?.state).slice(0, 400) : '');
 }

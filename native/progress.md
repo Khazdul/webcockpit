@@ -59,5 +59,11 @@ none to the client).
   word); nothing else is: `may_write` and `allowed` in `app/src/cloud.rs`.
   `--cloud-write none` turns it off. A kind that may not be written waits
   here and no longer stops the rest of the round.
-- Next: the owner sees an alias from the app on the web; then script data,
-  Comm and timers, runs, one at a time on their word; the short session.
+- The owner has seen an alias from the app on the web (2026-12-22).
+- Fixed: `game.attach(bus)` was missing, so timers were never saved nor
+  cleared on a new connection; the hidden `info` poll never ran (no OB, DB,
+  PB, ABS). Closing the app now saves what the web saves on `pagehide` and
+  sends the last changes to the account (3 s at most).
+- Comm and timers checked locally between two folders: merged, nothing lost.
+- Next, on the owner's word: writing Comm and timers to the real account
+  (`may_write` and its test); then script data, then runs.

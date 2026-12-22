@@ -11,6 +11,7 @@ import { CLIENT_COMMIT, CLIENT_VERSION } from '../../src/core/build-info';
 import type { BusEvents, Line, Socketish, StyleRun } from '../../src/core/types';
 import { REASON_USER_RECONNECT, Session } from '../../src/net/session';
 import { GameState } from '../../src/gmcp/state';
+import { shieldsOf } from '../../src/gmcp/info-model';
 import { InfoPoll } from '../../src/gmcp/info-poll';
 import { lazyDb } from '../../src/panes/context';
 import { GmcpCache } from '../../src/scripts/gmcp-cache';
@@ -142,7 +143,17 @@ const poll: InfoPoll = new InfoPoll({
 // Before the lines of ours and the recorder (App).
 const runEvents = new RunEventDeriver().attach(bus);
 attachUiMessages(bus);
-const game = new GameState({ storage: localStorage, timers: { openDb } });
+/** The page of the shared code: it only ever hears that it goes away, and saves. */
+const page = {
+  saves: [] as (() => void)[],
+  addEventListener(type: string, fn: () => void): void {
+    if (type === 'pagehide') this.saves.push(fn);
+  },
+  removeEventListener(_type: string, fn: () => void): void {
+    this.saves = this.saves.filter((x) => x !== fn);
+  },
+};
+const game = new GameState({ storage: localStorage, timers: { openDb, win: page as unknown as Window } });
 /** The poll holds back its answer's text before anyone sees it (App). */
 function beforeBus(bus: Bus, poll: InfoPoll): Pick<Bus, 'emit'> {
   return {
@@ -169,10 +180,11 @@ const locks: LockManagerLike = {
 const recorder = new Recorder(bus, {
   events: runEvents,
   locks,
-  win: null,
+  win: page as unknown as Window,
   onStatus: (s) => s === CAPTURE.error && sys('The run could not be recorded.'),
 });
 let view = '';
+let left = false;
 const announceView = (): void => {
   const json = JSON.stringify(viewSnapshot(store.get()));
   if (json === view) return;
@@ -182,7 +194,7 @@ const announceView = (): void => {
 store.subscribe(announceView);
 store.subscribe((n, p) => n.output.splitShare !== p.output.splitShare && out(['split', n.output.splitShare]));
 const assembler = new LineAssembler(beforeBus(bus, poll));
-const session = new Session({ bus, sink: assembler, socketFactory });
+const session = new Session({ bus, sink: assembler, socketFactory, onMssp: (vars) => game.mssp(vars), onFrameEnd: () => poll.frameEnd() });
 const profiles = currentSpace().kind === 'account' ? new AccountProfiles() : new FileProfiles();
 const settings: { profile: string; windows: Record<string, Popped> } = { profile: 'default', windows: {}, ...(JSON.parse(host.read('settings.json') ?? '{}') as object) };
 const saveSettings = (): void => host.write('settings.json', `${JSON.stringify(settings, null, 2)}\n`);
@@ -332,6 +344,32 @@ async function loadProfile(): Promise<void> {
   for (const w of r.warnings.slice(0, 10)) sys(`  ${w}`);
 }
 
+// The state follows the bus before the rules and the panes do (App): the
+// timers are saved by it, and a lost connection clears what it left.
+game.attach(bus);
+runEvents.shareGroup(game);
+game.subscribe((part) => {
+  const shields = part === 'info' ? shieldsOf(game.info.answer) : null;
+  if (shields) bus.emit('info.shields', shields);
+});
+game.timers.onEffect((e) => poll.effect(e));
+/** The poll runs while the Character pane is on (the web's `syncInfo`). */
+let releaseInfo: (() => void) | null = null;
+function holdInfo(): void {
+  const want = cockpit.isOn('character');
+  if (want === (releaseInfo !== null)) return;
+  if (want) releaseInfo = poll.open();
+  else {
+    releaseInfo?.();
+    releaseInfo = null;
+  }
+}
+store.subscribe((next, prev) => {
+  holdInfo();
+  const [n, p] = [next.character, prev.character];
+  if (n.fetchInfo !== p.fetchInfo || n.pollEvery !== p.pollEvery) poll.changed();
+});
+holdInfo();
 script.attach(bus);
 game.installRules(script.system);
 game.timers.installRules(script.system);
@@ -452,6 +490,7 @@ bus.on('conn.state', ({ state, reason }) => {
 
 const user = (fn: () => void): void => {
   userAction = true;
+  poll.activity();
   try {
     fn();
   } finally {
@@ -501,7 +540,10 @@ Object.assign(globalThis, {
   coreEdit: (key: string, send: boolean, text: string): void => remote.done(key, send, text),
   coreMap: (b: ArrayBuffer): void => map.take(host.unpack(b) as FromMap),
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
-  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number): void => cockpit.mouse(win, what, x, y),
+  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number): void => {
+    if (what === 'down') poll.activity();
+    cockpit.mouse(win, what, x, y);
+  },
   coreWheel: (win: string, x: number, y: number, dx: number, dy: number): void => cockpit.wheel(win, x, y, dx, dy),
   coreField: (pane: string, id: number, type: FieldEvent['type'], text: string, seq: number): void =>
     cockpit.field(pane, id, (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent, seq),
@@ -515,10 +557,14 @@ Object.assign(globalThis, {
   },
   coreQuit(): void {
     session.disconnect();
-    void writeBack.flush();
-    void library.flush();
-    void store.flush();
+    for (const save of page.saves) save();
+    const saved = [writeBack.flush(), library.flush(), store.flush(), game.timers.idle()];
+    void Promise.allSettled(saved)
+      .then(() => cloud.leave())
+      .finally(() => (left = true));
   },
+  /** 1 when nothing more is to be done after `coreQuit`. */
+  coreLeft: (): number => Number(left),
   /** After every call: rules may have changed, and the batch goes out. */
   coreFlush(): void {
     tellMacros();

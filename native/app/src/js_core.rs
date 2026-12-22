@@ -12,7 +12,10 @@ use serde::Deserialize;
 use std::cell::RefCell;
 use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// How long the closing app gives the account's last changes.
+const LEAVE: Duration = Duration::from_secs(3);
 
 static CORE_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/core.js"));
 
@@ -363,6 +366,7 @@ fn run(rx: Receiver<CoreIn>) {
     let split = function(scope, "coreSplit");
     let edited = function(scope, "coreEdit");
     let quit = function(scope, "coreQuit");
+    let left = function(scope, "coreLeft");
     let tick = function(scope, "coreTick");
     let next = function(scope, "coreNext");
     let flush = function(scope, "coreFlush");
@@ -413,8 +417,19 @@ fn run(rx: Receiver<CoreIn>) {
                     UiEvent::Edited { key, text } => call(scope, &edited, &[Arg::Str(key), Arg::Bool(text.is_some()), Arg::Str(text.unwrap_or_default())]),
                     UiEvent::Quit(done) => {
                         call(scope, &quit, &[]);
-                        // Saving goes through a few timers of the core's.
-                        while (0.0..5.0).contains(&call(scope, &next, &[])) {
+                        // Saving goes through a few timers of the core's, and the
+                        // last changes to the account; a slow service is not waited for.
+                        let end = Instant::now() + LEAVE;
+                        loop {
+                            while (0.0..5.0).contains(&call(scope, &next, &[])) {
+                                call(scope, &tick, &[]);
+                            }
+                            if call(scope, &left, &[]) == 1.0 || Instant::now() >= end {
+                                break;
+                            }
+                            if let Ok(CoreIn::Done(Done(id, status, cookie, body))) = rx.recv_timeout(Duration::from_millis(20)) {
+                                call(scope, &answer, &[Arg::Num(id), Arg::Num(status.into()), Arg::Str(cookie), Arg::Buffer(body)]);
+                            }
                             call(scope, &tick, &[]);
                         }
                         host(|h| h.store.sync());

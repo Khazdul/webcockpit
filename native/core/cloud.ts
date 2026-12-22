@@ -177,6 +177,14 @@ export class Cloud {
     return new Set();
   }
 
+  /** The app closes: what waits for the account goes now, not at the next start. */
+  async leave(): Promise<void> {
+    clearTimeout(this.timer);
+    this.inGame = false;
+    if (!this.engine || this.paused) return;
+    if ((await this.engine.unsynced()).some((u) => this.writes.has(u.kind))) await this.sync();
+  }
+
   private async sync(): Promise<void> {
     if (!this.engine || this.paused) return;
     try {
