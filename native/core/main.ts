@@ -5,6 +5,7 @@
 import './idb';
 import { attachUiMessages } from '../../src/app/ui-messages';
 import { messageRows } from '../../src/app/messages';
+import { helpOutput } from '../../src/app/help-command';
 import { ProfileWriteBack } from '../../src/app/writeback';
 import { Bus } from '../../src/core/bus';
 import { CLIENT_COMMIT, CLIENT_VERSION } from '../../src/core/build-info';
@@ -305,7 +306,7 @@ function print(rows: readonly StyledRow[], after?: number): void {
     let text = '';
     const runs: WireRun[] = [];
     for (const s of row.segs) {
-      const cls = s.cls?.split(' ').pop() ?? row.cls;
+      const cls = (s.cls ?? row.cls).split(' ').pop()!;
       const at = text.length;
       text += s.text;
       if (text.length === at) continue;
@@ -356,8 +357,16 @@ function client(name: string, args: string): void {
       return isConnected() ? session.disconnect() : sys('Not connected.');
     case 'reconnect':
       return session.reconnect();
+    // What the bar's buttons do: Exit asks, and keeps the run.
     case 'exit':
-      return out(['quit']);
+    case 'settings':
+    case 'scripts':
+    case 'fullscreen':
+      return void menus.press(name);
+    case 'help': {
+      const help = helpOutput(args, cols);
+      return typeof help === 'string' ? sys(help) : print(help);
+    }
     case 'profile':
       return void profileCommand(args);
     case 'panes':

@@ -157,8 +157,8 @@ export class Menus {
     if (this.ui.has(this.start)) this.start.flash(text, true, 20_000);
   }
 
-  /** A button of the bar: its popup opens in the place of another, or closes. */
-  private async press(b: BarButton): Promise<void> {
+  /** A button of the bar, or its command: the popup opens in the place of another, or closes. */
+  async press(b: BarButton): Promise<void> {
     const { h, ui, bar } = this;
     if (b === 'fullscreen') return h.out(['fullscreen']);
     const open = ui.top instanceof Popup ? ui.top.id : null;
