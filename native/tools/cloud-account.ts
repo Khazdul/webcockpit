@@ -72,6 +72,7 @@ if (what === 'comm') {
 if (what === 'characters') {
   // The ten of the web's mockup, with their times as long ago as there.
   const now = Date.now();
+  await put('looks', { names: { nimloth: { look: { src: 'lib', id: 'elf-f-noldor' }, at: now, own: true } } });
   for (const { name, ago, snap, notes, timeline } of SEED_CHARACTERS) {
     const at = now - ago;
     const dated = Object.fromEntries((['played', 'room', 'rent'] as const).filter((k) => snap[k]).map((k) => [k, { ...(snap[k] as object), at }]));
