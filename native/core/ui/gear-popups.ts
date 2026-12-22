@@ -153,12 +153,8 @@ const GEARS: Partial<Record<PaneId, Gear>> = {
   timers: { title: 'Spells', wide: 34, rows: timers },
   character: { title: 'Character', wide: 25, rows: character },
 };
-/**
- * The panes with a Gear. Timers waits for its pane: today's (views/builtin.ts)
- * draws neither its styles nor its signals, so half of the rows would do
- * nothing. Its popup is made; it is on when the filter here is gone.
- */
-export const GEAR_IDS: ReadonlySet<PaneId> = new Set((Object.keys(GEARS) as PaneId[]).filter((id) => id !== 'timers'));
+/** The panes with a Gear. */
+export const GEAR_IDS: ReadonlySet<PaneId> = new Set(Object.keys(GEARS) as PaneId[]);
 
 /** The bar has no part in a popup in a pane's own window. */
 const NO_BAR: Pick<Bar, 'hots' | 'anchor'> = { hots: [], anchor: () => ({ left: 0, top: 0, right: 0 }) };
