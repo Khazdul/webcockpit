@@ -12,15 +12,19 @@ import type { Rect } from './svg';
 import { Bar, type BarButton, type BarHost } from './bar';
 import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups';
 import { LK } from './lantern';
-import { AboutPage, AccountPage, LoginPage, ProfilePage, ScriptsPage } from './pages';
+import { AboutPage, AccountPage, LoginPage, ScriptsPage } from './pages';
+import { ProfileEditor, type ProfileEditorHost } from './profile-editor';
+import { ProfilesPage } from './profiles-page';
+import { type ToolWire, Tools } from './tools';
+import type { Profiles } from '../profiles';
 import { Scenery, StartMenu } from './start';
 import { DockPopup } from './dock-look';
 import { Popup } from './popup';
 import { SettingsPopup } from './settings-popup';
-import { Ui } from './ui';
+import { Ui, type UiWire } from './ui';
 
 export interface MenusHost {
-  out(w: ['modal', boolean] | ['cursor', string] | ['quit'] | ['fullscreen']): void;
+  out(w: UiWire | ToolWire | ['quit'] | ['fullscreen']): void;
   cloud: Cloud;
   store: SettingsStore;
   cockpit: Cockpit;
@@ -29,6 +33,14 @@ export interface MenusHost {
   profile(): string;
   profiles(): Promise<string[]>;
   chooseProfile(name: string): Promise<void>;
+  profileStore: Profiles;
+  /** What an editor of a profile needs of the game. */
+  editing: Pick<ProfileEditorHost, 'colors' | 'lint'> & {
+    commit(name: string, build: (stored: string) => string, quiet: boolean): ReturnType<ProfileEditorHost['commit']>;
+    isLive(name: string): boolean;
+    onLive(fn: () => void): () => void;
+    settle(): Promise<void>;
+  };
   connected(): boolean;
   enter(): void;
   leave(): void;
@@ -46,6 +58,9 @@ export class Menus {
   readonly ui: Ui;
   readonly scenery = new Scenery();
   readonly bar: Bar;
+  /** The windows of their own. */
+  readonly tools: Tools;
+  private readonly editors = new Map<string, { page: ProfileEditor; id: string | null }>();
   private placed = '';
   private readonly start: StartMenu;
   private loaded = false;
@@ -54,6 +69,7 @@ export class Menus {
 
   constructor(private readonly h: MenusHost) {
     this.ui = new Ui((w) => h.out(w));
+    this.tools = new Tools((w) => h.out(w));
     this.start = new StartMenu({
       scenery: this.scenery,
       owner: () => this.owner(),
@@ -118,7 +134,7 @@ export class Menus {
     if (!this.playing) return;
     ui.clear();
     if (open === b) return;
-    if (b === 'profile') ui.push(new ProfilePopup(ui, bar, h.store, names, h.profile, h.chooseProfile));
+    if (b === 'profile') ui.push(new ProfilePopup(ui, bar, h.store, names, h.profile, h.chooseProfile, (n) => (ui.clear(), this.editProfile(n))));
     else if (b === 'scripts') ui.push(new ScriptsPopup(ui, bar, h.store, () => h.library.list(), (n, on) => h.library.setEnabled(n, on)));
     else if (b === 'settings') ui.push(new SettingsPopup(ui, bar, h.store, h.cockpit));
     else if (b === 'panes') ui.push(new PanesPopup(ui, bar, h.store, h.cockpit));
@@ -139,6 +155,55 @@ export class Menus {
   dockLook(by: Rect): void {
     this.ui.clear();
     this.ui.push(new DockPopup(this.ui, this.bar, this.h.store, by));
+  }
+
+  /** Opens a profile's editor in a window of its own. */
+  editProfile(name: string): void {
+    void this.edit(name, null).catch((e: unknown) => this.h.sys(e instanceof Error ? e.message : String(e)));
+  }
+  /** The editor of a profile: over the start page's list, or in a window of its own beside the game. */
+  private async edit(name: string, list: ProfilesPage | null): Promise<void> {
+    const { h, tools } = this;
+    const open = this.editors.get(name);
+    if (open?.id) return tools.show(open.id, `Profile ${name}`, 0, 0, () => open.page);
+    if (open) return;
+    await h.editing.settle();
+    const rec = await h.profileStore.get(name);
+    if (!rec) throw new Error(`There is no profile "${name}".`);
+    if (this.editors.has(name)) return;
+    let id: string | null = null;
+    if (!list) for (let n = 1; !id || tools.get(id); n++) id = n === 1 ? 'profile' : `profile-${n}`;
+    const make = (ui: Ui): ProfileEditor => {
+      const page = new ProfileEditor(ui, {
+        name,
+        text: rec.text,
+        isLive: () => h.editing.isLive(name),
+        load: async () => (await h.profileStore.get(name))?.text ?? rec.text,
+        commit: (build, { quiet }) => h.editing.commit(name, build, quiet),
+        subscribe: (fn) => h.profileStore.subscribe((n, t) => n === name && fn(t)),
+        onLiveChange: h.editing.onLive,
+        colors: h.editing.colors,
+        lint: h.editing.lint,
+        over: list ? { sheets: (v) => this.scenery.sheets(v, 'none') } : null,
+        closed: (said, bad) => {
+          this.editors.delete(name);
+          if (said) list?.say(said, bad);
+        },
+      });
+      this.editors.set(name, { page, id });
+      return page;
+    };
+    if (list) this.ui.push(make(this.ui));
+    else tools.show(id!, `Profile ${name}`, 1180, 760, make);
+    this.editors.get(name)!.page.offer();
+  }
+  /** Names of the profiles with text in an editor that is not saved. */
+  unsaved(): string[] {
+    return [...this.editors].filter(([, e]) => e.page.unsaved()).map(([n]) => n);
+  }
+  /** The app ends: text that is not saved is kept for the next time. */
+  leaving(): void {
+    for (const e of this.editors.values()) e.page.leaving();
   }
 
   /** Back to the start page (Exit in the bar). */
@@ -167,8 +232,15 @@ export class Menus {
       return h.enter();
     }
     if (what === 'profile') {
-      const names = await h.profiles();
-      return ui.push(new ProfilePage(ui, scenery, names, h.profile, (n) => void h.chooseProfile(n)));
+      const page: ProfilesPage = new ProfilesPage(ui, scenery, {
+        store: h.profileStore,
+        chosen: h.profile,
+        choose: h.chooseProfile,
+        edit: (n) => this.edit(n, page),
+        busy: (n) => this.editors.has(n),
+        settle: h.editing.settle,
+      });
+      return ui.push(page);
     }
     if (what === 'scripts') return ui.push(new ScriptsPage(ui, scenery, () => h.library.list(), (n, on) => h.library.setEnabled(n, on)));
     if (what === 'owner') {
@@ -179,7 +251,10 @@ export class Menus {
         sync: () => ({ text: `${h.cloud.words[0]!.toUpperCase()}${h.cloud.words.slice(1)}.`, mark: mark[h.cloud.state ?? 'offline'] }),
         syncNow: () => h.cloud.sync(),
         losses: () => h.cloud.losses(),
-        logout: () => h.cloud.signOut(),
+        logout: async () => {
+          const [name] = this.unsaved();
+          return name ? `The editor of ${name} has text that is not saved. Save it or close it first.` : h.cloud.signOut();
+        },
       }));
     }
   }

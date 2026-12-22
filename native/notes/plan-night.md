@@ -16,12 +16,19 @@ statistics as any client (the heartbeat, ADR 0147), looks can be chosen in
 the app, and others' looks show in every pane that has them.
 
 Allowed: push of `main` after each step that is reviewed and tested, this
-night (the owner, 2026-12-22 22:45). Not allowed without the owner's word:
+night (the owner, 2026-12-22 22:45); writing chosen looks (`looks`,
+`lookImage`) to the account and reporting the character's look, race and sex
+to the shared directory as the web does, after it is tried on a local service
+(the owner, 2026-12-22 about 23:20). Not allowed without the owner's word:
 - writing scripts' code to the real account (built and tried locally, off in
   `REAL` until then);
-- writing chosen looks to the real account or reporting them to the shared
-  directory (built and tried locally, off until then);
 - any other new kind of data written there; `native-v…` or `v…` tags;
 - the official latency series (it takes the screen and the keyboard).
 
 Morning report: what is new, what to try, what is not verified, what waits.
+
+Asked by the owner at the same time: a general look for what may have been
+missed, like the statistics and the panes' settings. Done twice: now
+(`notes/parity.md`, a work list; the small ones of worth are built in the
+night) and again when the rest is in, by someone who has not built it, in the
+app itself, next to the web client.
