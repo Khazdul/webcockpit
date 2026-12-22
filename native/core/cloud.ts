@@ -12,7 +12,7 @@
 // - Settings are the app's own item (settings.ts). An account without one
 //   gives the web's desktop's, once, at the first sync.
 
-import { drafts } from './drafts';
+import { drafts, dropDrafts } from './drafts';
 import type { OwnerSync } from '../../src/chrome/frames/start-menu-model';
 import type { SyncKind } from '../../shared/cloud/api';
 import { onPlaying, setPlaying } from '../../src/core/playing';
@@ -60,7 +60,9 @@ const REFUSED_FOR = 15 * 60_000;
 export const writing = (r: Remote, kinds: ReadonlySet<string>, ready: () => Promise<void>): Remote => ({
   changes: (since, limit) => r.changes(since, limit),
   put: async (kind, ...a) => (kinds.has(kind) ? (await ready(), r.put(kind, ...a)) : { status: 'full', error: 'storage_full' }),
-  remove: async (kind, ...a) => (kinds.has(kind) ? (await ready(), r.remove(kind, ...a)) : { status: 'full', error: 'storage_full' }),
+  // (What a script has saved goes with the script: while its code stays here,
+  // one renamed or deleted here is still in the account, with its settings.)
+  remove: async (kind, ...a) => (kinds.has(kind) && (kind !== 'scriptData' || kinds.has('script')) ? (await ready(), r.remove(kind, ...a)) : { status: 'full', error: 'storage_full' }),
 });
 
 /**
@@ -159,6 +161,8 @@ export class Cloud {
     const me = await createAccountStore().read().catch(() => undefined);
     if (me === undefined) return this.h.sys('The keyring could not be read: no sync.');
     if (!me || me.name.toLowerCase() !== nameKey) return sessionLost(null);
+    this.spelt = me.name;
+    this.watcher();
     const own = { dataKey: me.dataKey, idKey: me.idKey };
     const open = spaceDb(nameKey);
     const codec = (this.codec = new ItemCodec(own));
@@ -179,7 +183,8 @@ export class Cloud {
       events: {
         emit: (e) => {
           this.uploads?.engineEvent(e);
-          if (e.type === 'full' && !this.writes.has(e.kind)) return; // `writing` above, not the account
+          // `writing` above said so, not the account.
+          if (e.type === 'full' && (!this.writes.has(e.kind) || (e.kind === 'scriptData' && this.stays('script') && !this.h.library().get(e.key)))) return;
           const text = eventWords(e);
           if (text) this.h.sys(text);
         },
@@ -340,12 +345,18 @@ export class Cloud {
     if (why !== null) this.h.sys(`Not logged in. ${why}`);
   }
 
+  /** The name as the service spells it, once the keyring is read. */
+  private spelt: string | null = null;
   /** The account logged in here, or null. */
   get name(): string | null {
-    return currentSpace().kind === 'account' ? currentNameKey() : null;
+    return currentSpace().kind === 'account' ? (this.spelt ?? currentNameKey()) : null;
   }
   get on(): boolean {
     return !!this.address;
+  }
+  /** One is logged in, and what is changed of `kind` is not written to the account. */
+  stays(kind: SyncKind): boolean {
+    return this.name !== null && !this.writes.has(kind);
   }
   /** What the sync did last, in words, and its state for the start page's row. */
   get words(): string {
@@ -394,6 +405,7 @@ export class Cloud {
     const r = await this.flows.logout();
     if (r.ok) {
       await this.h.forgetLooks().catch(() => {});
+      dropDrafts();
       await leaveAccount('Logged out.');
       return null;
     }
@@ -405,6 +417,6 @@ export class Cloud {
     if (!this.address) return this.h.sys('This start of the app has no account service.');
     if (currentSpace().kind !== 'account') return this.h.sys('Not logged in. #login <account name>.');
     await this.sync();
-    this.h.sys(`${currentNameKey()} at ${this.address}: ${this.last}.`);
+    this.h.sys(`${this.name} at ${this.address}: ${this.last}.`);
   }
 }

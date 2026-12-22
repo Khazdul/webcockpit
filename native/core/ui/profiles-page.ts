@@ -5,6 +5,7 @@ import { clearKeptBoth, keptBothIds } from '../../../src/cloud/sync-view';
 import { DEFAULT_PROFILE, NAME_HINT, NAME_MAX, type ProfileRecord, caseTwins, nameError } from '../../../src/profiles';
 import type { Profiles } from '../profiles';
 import { timeAgo } from './ago';
+import { askPath, free, utf8 } from './files';
 import { Dialog, Flash } from './kit';
 import { type Button, LK, button, buttonRow, buttonWidth } from './lantern';
 import { BoxPage } from './pages';
@@ -37,17 +38,6 @@ const ACTS: Record<Act, Pick<Button, 'label' | 'icon' | 'danger'> & { letter: st
 };
 const PAGE: readonly Act[] = ['new', 'import', 'export'];
 const HIGH = 54;
-
-/** The name of a path completed as far as it is one thing (Tab). */
-export function completePath(text: string, list: (dir: string) => string[]): string | null {
-  const cut = text.lastIndexOf('/') + 1;
-  const [dir, part] = [text.slice(0, cut), text.slice(cut)];
-  const hits = list(dir || '~').filter((n) => n.startsWith(part) && (part.startsWith('.') || !n.startsWith('.')));
-  if (!hits.length) return null;
-  let end = hits[0]!;
-  for (const h of hits) while (!h.startsWith(end)) end = end.slice(0, -1);
-  return end.length > part.length ? dir + end : null;
-}
 
 export class ProfilesPage extends BoxPage {
   protected readonly title = 'Profiles';
@@ -247,18 +237,7 @@ export class ProfilesPage extends BoxPage {
   // ---------------------------------------------------------------- files
 
   private path(title: string, question: string, note: string, ok: string, value: string, go: (path: string) => Promise<void>): void {
-    const run = (): void => {
-      const path = box.field!.text.trim();
-      if (!path || path.endsWith('/')) return box.fail('Name a file.');
-      void go(path).catch((e: unknown) => box.fail(why(e)));
-    };
-    const box = new Dialog(this.ui, {
-      title, question, note, wide: 620, field: { value, hint: 'a path; Tab fills it in', max: 1000, tab: (t) => completePath(t, (dir) => host.userList(dir)) },
-      buttons: [{ id: 'cancel', label: 'Cancel', press: () => box.done() }, { id: 'ok', label: ok, primary: true, enter: true, press: run }],
-      cancel: () => box.done(),
-    });
-    this.box = box;
-    this.ui.push(box);
+    this.box = askPath(this.ui, title, question, note, ok, value, go);
   }
   private import(): void {
     this.path('Import', 'Which file is the profile in?', 'TinTin++, JMC, Powwow and Mudlet (XML) are translated.', 'Import', '~/', async (path) => {
@@ -272,12 +251,9 @@ export class ProfilesPage extends BoxPage {
     });
   }
   private export(r: ProfileRecord): void {
-    let over = '';
+    const ask = free();
     this.path('Export', `Where should ${r.name} go?`, 'A plain .tin file, which the web client and TinTin++ read.', 'Export', `~/${r.name}.tin`, async (path) => {
-      if (over !== path && host.userRead(path)) {
-        over = path;
-        throw new Error('That file is there already. Export once more to replace it.');
-      }
+      ask(path);
       host.userWrite(path, (await this.h.store.get(r.name))?.text ?? r.text);
       this.done(r.name, `Exported to ${path}.`);
     });
@@ -374,13 +350,3 @@ export class ProfilesPage extends BoxPage {
   }
 }
 
-/** The importer's old one-byte texts: V8 alone reads UTF-8, so others are taken as Latin-1. */
-export function utf8(b: Uint8Array): Uint8Array {
-  if ((b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff)) return b;
-  try {
-    new TextDecoder('utf-8', { fatal: true }).decode(b);
-    return b;
-  } catch {
-    return new TextEncoder().encode(Array.from(b, (c) => String.fromCharCode(c)).join(''));
-  }
-}

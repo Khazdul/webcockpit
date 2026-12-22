@@ -1,5 +1,6 @@
 // A made-up account on a local service (npm run dev:cloud), for checking the
-// app's sync: cloud-account.sh <address> make|list|edit|comm. Never for a real one.
+// app's sync: cloud-account.sh <address> make|list|edit|comm|characters|script <line>. Never for a real one.
+import { readFileSync } from 'node:fs';
 import { fetchRemote, type SyncFetch } from '../../src/cloud/space/remote';
 import { derivePasswordLogin, prepareRegistration, unlockWithPassword, type AccountKeys } from '../../src/cloud/crypto';
 import { fetchRunRemote } from '../../src/cloud/space/run-remote';
@@ -9,9 +10,10 @@ import { nativeSettingsSpec } from '../core/settings';
 import { ITEM_SPECS } from '../../src/cloud/sync/items';
 import type { Body, KindSpec } from '../../src/cloud/sync/types';
 import { defaultSettings } from '../../src/settings/types';
+import { SEED_CHARACTERS } from '../../tests/fixtures/characters-seed';
 import type { SyncKind } from '../../shared/cloud/api';
 
-const [address = '', what = 'list'] = process.argv.slice(2);
+const [address = '', what = 'list', line = ''] = process.argv.slice(2);
 if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(address)) throw new Error('a local service only');
 const NAME = 'Testdwarf';
 const PASSWORD = 'made up for a local test';
@@ -59,6 +61,7 @@ if (what === 'make' || what === 'edit') {
     await put('settings', { type: 'desktop', record: s });
   }
 }
+if (what === 'script') await put('script', { id: 's-test', name: 'fromweb', source: `-- @name fromweb\n-- @api 1\n${line}\n`, enabled: false, created: 1, updated: Date.now() });
 if (what === 'comm') {
   // "The web client" heard something today: added to the day's piece, as its engine would.
   const day = new Date().toISOString().slice(0, 10);
@@ -67,6 +70,18 @@ if (what === 'comm') {
   const d = blob ? await codec.open(ITEM_SPECS.comm, id, blob) : null;
   const old = d?.ok ? ((d.body as any).records as any[]) : [];
   await put('comm', { day, records: [...old, { ...old[0], ts: Date.now(), text: `the web heard this ${Date.now()}` }] });
+}
+if (what === 'characters') {
+  // The ten of the web's mockup, with their times as long ago as there.
+  const now = Date.now();
+  const id = 'A'.repeat(22);
+  await put('lookImage', { id, label: 'mage', webp: readFileSync('public/tokens/p/dwarf-m-mage.webp').toString('base64'), created: now });
+  await put('looks', { names: { nimloth: { look: { src: 'lib', id: 'elf-f-noldor' }, at: now, own: true }, brokkr: { look: { src: 'own', id }, at: now, own: true } } });
+  for (const { name, ago, snap, notes, timeline } of SEED_CHARACTERS) {
+    const at = now - ago;
+    const dated = Object.fromEntries((['played', 'room', 'rent'] as const).filter((k) => snap[k]).map((k) => [k, { ...(snap[k] as object), at }]));
+    await put('character', { name, snap: { ...snap, ...dated, at }, notes: { text: notes, at: notes ? at : 0 }, timeline: timeline.map((e) => ({ ...e, ago: undefined, at: now - e.ago })) });
+  }
 }
 const bodies = fetchRunRemote(ask as never);
 for (const b of (await bodies.list().catch(() => ({ bodies: [] }))).bodies) {
@@ -82,5 +97,5 @@ for (const i of (await remote.changes(0)).items) {
   let d = i.blob ? await codec.open(ITEM_SPECS[i.kind] as KindSpec, i.id, i.blob) : null;
   if (i.blob && i.kind === 'settings' && !d?.ok) d = await codec.open(nativeSettingsSpec, i.id, i.blob);
   const b = d?.ok ? (d.body as Record<string, unknown>) : null;
-  console.log(i.kind, 'rev', i.rev, i.deleted ? 'deleted' : (b?.name ?? b?.type ?? b?.character ?? b?.day ?? ''), i.kind === 'profile' ? JSON.stringify(b?.text).slice(0, 160) : i.kind === 'comm' ? JSON.stringify((b?.records as any[]).map((r) => r.text)) : i.kind === 'run' ? JSON.stringify({ size: b?.size, rating: (b?.meta as any)?.rating }) : i.kind === 'settings' ? `off: ${Object.entries((b?.record as any)?.panes ?? {}).filter(([, p]: any) => !p.on).map(([n]) => n).join(", ")}`  : i.kind === 'character' ? JSON.stringify({ level: (b?.snap as any)?.level, notes: (b?.notes as any)?.text, timeline: (b?.timeline as any[])?.map((e) => e.text) }) : i.kind === 'timers' ? JSON.stringify(b?.state).slice(0, 400) : '');
+  console.log(i.kind, 'rev', i.rev, i.deleted ? 'deleted' : (b?.name ?? b?.type ?? b?.character ?? b?.day ?? ''), i.kind === 'profile' ? JSON.stringify(b?.text).slice(0, 160) : i.kind === 'script' ? JSON.stringify(b?.source) : i.kind === 'comm' ? JSON.stringify((b?.records as any[]).map((r) => r.text)) : i.kind === 'run' ? JSON.stringify({ size: b?.size, rating: (b?.meta as any)?.rating }) : i.kind === 'settings' ? `off: ${Object.entries((b?.record as any)?.panes ?? {}).filter(([, p]: any) => !p.on).map(([n]) => n).join(", ")}`  : i.kind === 'character' ? JSON.stringify({ level: (b?.snap as any)?.level, notes: (b?.notes as any)?.text, timeline: (b?.timeline as any[])?.map((e) => e.text) }) : i.kind === 'timers' ? JSON.stringify(b?.state).slice(0, 400) : '');
 }

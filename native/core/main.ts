@@ -364,7 +364,6 @@ function client(name: string, args: string): void {
     // What the bar's buttons do: Exit asks, and keeps the run.
     case 'exit':
     case 'settings':
-    case 'scripts':
     case 'fullscreen':
       return void menus.press(name);
     case 'help': {
@@ -373,6 +372,8 @@ function client(name: string, args: string): void {
     }
     case 'profile':
       return void profileCommand(args);
+    case 'scripts':
+      return menus.scripts();
     case 'panes':
       return paneCommand(args);
     default:
@@ -436,12 +437,13 @@ game.subscribe((part) => {
   if (shields) bus.emit('info.shields', shields);
 });
 game.timers.onEffect((e) => poll.effect(e));
+const characters = new CharacterStore(openDb);
 // The character's record for the account (ADR 0180), as the web keeps it. After the game state, whose reset on a lost
 // connection comes first; it only listens, and writes a snapshot at the web's moments.
 const collector = new CharacterCollector({
   bus,
   game,
-  store: new CharacterStore(openDb),
+  store: characters,
   now: Date.now,
   scheduler: realScheduler,
   enabled: () => currentSpace().kind === 'account',
@@ -544,6 +546,7 @@ const menus = new Menus({
     },
   },
   connected: isConnected,
+  running: (name) => (isConnected() && scripts ? scripts.isRunning(name) : null),
   enter: () => {
     if (!isConnected()) runs.newGame();
     session.connect();
@@ -564,6 +567,7 @@ const menus = new Menus({
     return { right: ((r.x + r.w) * w + pad) / dpr, y: top / dpr, h: h / dpr, top: top / dpr, foot: foot / dpr, cw: w / dpr, notice: r.notice };
   },
   runs,
+  characters,
   looks: { game, looks },
   viewed: () => usage.viewed(),
 });
@@ -766,8 +770,7 @@ Object.assign(globalThis, {
     unsaved.again();
     session.disconnect();
     for (const save of page.saves) save();
-    menus.leaving();
-    const saved = [writeBack.flush(), library.flush(), store.flush(), game.timers.idle(), collector.settled()];
+    const saved = [menus.leaving(), writeBack.flush(), library.flush(), store.flush(), game.timers.idle(), collector.settled()];
     void Promise.allSettled(saved)
       .then(() => cloud.leave())
       .finally(() => (left = true));

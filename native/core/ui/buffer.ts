@@ -21,7 +21,9 @@ export interface Problem {
 
 /** What a kind of text adds: its colours, and what some keys do in it. Each gives null for the plain way. */
 export interface Language {
-  tokens(line: string, number: number): readonly Token[];
+  tokens(line: string, number: number, s: EditorState): readonly Token[];
+  /** Lines of `#nop` are comments (tt++). */
+  notes?: boolean;
   typed?(s: EditorState, text: string): TransactionSpec | null;
   enter?(s: EditorState): TransactionSpec | null;
   backspace?(s: EditorState): TransactionSpec | null;
@@ -97,7 +99,7 @@ export class Buffer {
 
   constructor(
     text: string,
-    private readonly o: { lang?: Language; single?: boolean; readOnly?: boolean; eol?: string; onChange?: (own: boolean) => void } = {},
+    private readonly o: { lang?: Language; single?: boolean; readOnly?: boolean; eol?: string; onChange?: (own: boolean) => void; onTr?: (tr: Transaction) => void } = {},
   ) {
     this.state = this.fresh(text);
   }
@@ -149,6 +151,7 @@ export class Buffer {
       this.top.line = Math.min(this.top.line, this.state.doc.lines);
       this.o.onChange?.(!tr.annotation(outside));
     }
+    this.o.onTr?.(tr);
   }
 
   /** Another text laid over this one, changed only where it differs, outside the undo (src/editor/cm.ts `replaceText`). */
@@ -373,6 +376,18 @@ export class Buffer {
     return out;
   }
 
+  /** The place of the text at a column and row of the view; null beside it. */
+  over(col: number, row: number): number | null {
+    const r = this.visible()[row];
+    return !r || col < 0 || col >= colOf(r, r.to) ? null : this.atCol(r, Math.floor(col));
+  }
+  /** Where a place of the text is seen: its column and row; null out of view. */
+  seen(pos: number): { col: number; row: number } | null {
+    const rows = this.visible();
+    const i = rows.findIndex((r) => pos >= r.start + r.from && (pos < r.start + r.to || (r.last && pos === r.start + r.to)));
+    return i < 0 ? null : { col: colOf(rows[i]!, pos - rows[i]!.start), row: i };
+  }
+
   /** The mouse at a column and row of the view. `clicks`: 2 a word, 3 a line. */
   point(col: number, row: number, clicks: number, extend: boolean): void {
     if (row < 0 || row >= this.rows) this.scroll(row < 0 ? Math.max(-3, row) : Math.min(3, row - this.rows + 1));
@@ -477,7 +492,7 @@ export class Buffer {
       }
       return false;
     }
-    if (alt || !text || text < ' ') return false;
+    if (alt || !text || text < ' ' || this.readOnly) return false;
     return this.insert(text), true;
   }
   /** The selection, cut out of the text; without one its line. */

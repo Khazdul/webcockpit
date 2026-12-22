@@ -9,8 +9,9 @@ import { FileProfiles } from '../core/profiles';
 import { Buffer } from '../core/ui/buffer';
 import { captureStep } from '../core/ui/capture';
 import { TT, hintOf, problems } from '../core/ui/lang-tt';
-import { ProfileEditor } from '../core/ui/profile-editor';
-import { ProfilesPage, completePath, utf8 } from '../core/ui/profiles-page';
+import { ProfileEditor, manual } from '../core/ui/profile-editor';
+import { completePath, utf8 } from '../core/ui/files';
+import { ProfilesPage } from '../core/ui/profiles-page';
 import { Ui } from '../core/ui/ui';
 import type { Scenery } from '../core/ui/start';
 
@@ -125,7 +126,7 @@ function editor(name: string, live = false): { ui: Ui; page: ProfileEditor; keys
   const closed = vi.fn();
   const stored = (): string => files.get(`profiles/${name}.tin`)!;
   const page = new ProfileEditor(ui, {
-    name, text: stored(), isLive: () => live, load: async () => stored(), lint,
+    name, text: stored(), connected: () => false, isLive: () => live, load: async () => stored(), lint,
     commit: async (build) => {
       const [was, text] = [stored(), build(stored())];
       await store.save(name, text);
@@ -211,4 +212,10 @@ it('the list makes, renames and deletes', async () => {
   expect([chosen, await store.names()]).toEqual(['default', ['default']]);
   await keys('d');
   expect(ui.top).toBe(page);
+});
+
+it('says in the manual how the app imports, not how a page does', () => {
+  const text = manual().flatMap((q) => q.text).join('\n');
+  expect(text).not.toMatch(/Drop the files/);
+  expect(text).toMatch(/Mudlet\. Name the file there; Tab completes its path\./);
 });

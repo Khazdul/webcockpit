@@ -127,6 +127,13 @@ export class Runs {
     if (all.length > SHOWN) this.sys(`... and ${all.length - SHOWN} older.`);
   }
 
+  /** How many runs each character has here and in the account (names in lower case). */
+  async counts(): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    for (const s of (await (await this.library())?.listSessions(nowUs(), { remote: true })) ?? []) out.set(s.character.toLowerCase(), (out.get(s.character.toLowerCase()) ?? 0) + s.runs.length);
+    return out;
+  }
+
   /** The runs nobody else has: lost by logging out. */
   async onlyHere(): Promise<number> {
     const lib = await this.library();

@@ -19,7 +19,7 @@ import { type RunLibrary, backupFileName } from '../../../src/runs/library';
 import type { Session } from '../../../src/runs/stitch';
 import { Dialog, type Drawn, Flash, PageParts, nothing, seg } from './kit';
 import { type Button, LK, WELL_IN, backButton, button, buttonWidth, iconButton } from './lantern';
-import { completePath } from './profiles-page';
+import { completePath } from './files';
 import type { Scenery } from './start';
 import { type Font, type Rect, Svg, baseline, display, figures, fit, mono, serif, width, wrap } from './svg';
 import type { Page, Ui, View } from './ui';
@@ -258,7 +258,8 @@ export class HistoryPage implements Page {
   private readonly parts = new PageParts();
   private readonly off: () => void;
 
-  constructor(private readonly ui: Ui, private readonly scenery: Scenery, private readonly h: HistoryHost) {
+  constructor(private readonly ui: Ui, private readonly scenery: Scenery, private readonly h: HistoryHost, character: string | null = null) {
+    this.pill = character;
     this.flash = new Flash(ui);
     // The queue and the sync change where the sessions are.
     this.off = onRunsView(() => this.ui.top === this && void this.reload());
@@ -295,7 +296,8 @@ export class HistoryPage implements Page {
     return pillNames(this.all ?? []);
   }
   private get chosen(): string | null {
-    return this.pill !== null && this.names.includes(this.pill) ? this.pill : null;
+    const pill = this.pill?.toLowerCase();
+    return this.names.find((n) => n.toLowerCase() === pill) ?? null;
   }
   private list(): Session[] {
     const pill = this.chosen;
