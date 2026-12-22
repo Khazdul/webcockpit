@@ -1,0 +1,21 @@
+# Plan: as much of the web client as possible (from the night to 2026-12-23)
+
+The owner, 2026-12-22 evening: the desktop app is to be as near the whole web
+client as it can be. What is a quirk of the web rather than of worth is not
+copied; write down what is left out and why. They want something to try in
+the morning: only builds that passed the checks go to `app/target/release`.
+
+Order: Comm, Timers; the panes' gears and the rest of Settings; editing of
+profiles, then of scripts; History and playing of runs. Later: Statistics,
+Spotlights, weather and balloons and motion in the menus, Community, export
+and import. Accounts are made and recovered on the web site (its check needs
+a browser).
+
+Allowed: push of `main` after each step that is reviewed and tested, this
+night (the owner, 2026-12-22 22:45). Not allowed without the owner's word:
+- writing scripts' code to the real account (built and tried locally, off in
+  `REAL` until then);
+- any other new kind of data written there; `native-v…` or `v…` tags;
+- the official latency series (it takes the screen and the keyboard).
+
+Morning report: what is new, what to try, what is not verified, what waits.
