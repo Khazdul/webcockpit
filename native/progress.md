@@ -65,5 +65,10 @@ none to the client).
   PB, ABS). Closing the app now saves what the web saves on `pagehide` and
   sends the last changes to the account (3 s at most).
 - Comm and timers checked locally between two folders: merged, nothing lost.
-- Next: the owner sees Comm and timers from the app on the web; then, on
-  their word, script data, then runs (`REAL` in `app/src/cloud.rs`).
+- The owner has seen Comm and timers from the app on the web (2026-12-22).
+- Script data checked locally: a key from each of two folders reaches the other.
+  One record per script, last writer, as between two browsers.
+- The settings copied at the first login bring the web's panes: with
+  Character off there it is off here (`#panes character on`).
+- Next, on the owner's word: script data (`REAL` in `app/src/cloud.rs`),
+  then runs.

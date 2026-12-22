@@ -47,6 +47,9 @@ net.createServer((s) => {
     } else if (pollNonce(l)) {
       // The hidden info poll: slowly enough that a leak would be drawn.
       setTimeout(() => s.write(Buffer.from(wire(answerPulse(pollNonce(l), { cols: 97, affects: ['armour'] })))), 30);
+    } else if (/'locate.*' troll/.test(l)) {
+      s.write("A troll - Inside  Far away  key: 'abcdefghi'\r\n\r\n<prompt>o HP:Fine&gt;</prompt>");
+      s.write(GA);
     } else if (/'locate/.test(l)) {
       s.write("A troll - Inside  Far away  key: 'abcdefghi'\r\nBorin - On a hill  Very near  key: 'uxevjobve'\r\n\r\n<prompt>o HP:Fine&gt;</prompt>");
       s.write(GA);
