@@ -116,6 +116,7 @@ minutes. New accounts, recovery and community are the web site's.
 |---|---|---|
 | Profiles, Comm, timers, script data | yes | yes |
 | Runs | the list | the saved ones |
+| The characters' record (ADR 0180) | yes | not yet: tried on a local service, not in `REAL` |
 | The app's settings and layout | yes | yes, as an item of type `native` |
 | The web's settings | once, into an account without the app's | never |
 | Scripts' own code | yes | no: the app never changes it |
