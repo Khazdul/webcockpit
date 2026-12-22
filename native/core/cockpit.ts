@@ -23,8 +23,10 @@ export interface Pane {
   render(s: Scene, cols: number, rows: number, t: PaneTheme): void;
   onSize?(cols: number, rows: number): void;
   onField?(id: number, e: FieldEvent): void;
-  /** Wheel in rows (positive down); true when it took it. */
-  onWheel?(dx: number, dy: number): boolean;
+  /** Wheel in rows (positive down), and where; true when it must be drawn again. */
+  onWheel?(dx: number, dy: number, x: number, y: number): boolean;
+  /** The mouse over what is no button; true for `down` takes the drag. */
+  onMouse?(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number): boolean;
   onTheme?(): void;
   /** Cells that drag the pane as its title does. */
   gripAt?(x: number, y: number): boolean;
@@ -70,6 +72,7 @@ export interface Popped {
 }
 
 type Drag =
+  | { kind: 'own'; id: PaneId; win: string; dx: number; dy: number }
   | { kind: 'pane'; id: PaneId; dx: number; dy: number; from: Rect; moved: boolean; x: number; y: number }
   | { kind: 'edge'; id: PaneId; edges: string; x: number; y: number; from: Rect }
   | { kind: 'track'; dock: DockId; track: number; from: number; at: number }
@@ -184,6 +187,7 @@ export class Cockpit {
     } else if (this.isOn(id) !== on) this.settings.update(togglePatch(this.settings.get().panes, id, on));
   }
 
+  isOwn = (id: PaneId): boolean => id in this.popped;
   has = (id: string): id is PaneId => this.panes.has(id as PaneId);
   list = (): { id: PaneId; title: string; on: boolean; own: boolean }[] =>
     [...this.panes.values()].filter((p) => !this.temps.has(p.id)).map((p) => ({ id: p.id, title: p.title(), on: this.isOn(p.id), own: p.id in this.popped }));
@@ -496,6 +500,7 @@ export class Cockpit {
     if (h.glow === 'lighten') {
       // Its own colours a step lighter.
       for (const o of s.ops) {
+        if (o[0] === 'm') continue;
         const w = o[0] === 't' ? o[3].length : o[3];
         if (!inside(h, o[1], o[2]) || o[1] + w > h.x + h.w) continue;
         if (o[0] === 't') o[4] = mix(o[4], 0xffffff, 0.3);
@@ -508,6 +513,11 @@ export class Cockpit {
     if (c === this.cursor) return;
     this.cursor = c;
     this.out(['cursor', c]);
+  }
+
+  /** A pane's own word about what the mouse is on. */
+  tell(text: string): void {
+    if (this.hover) this.setTip(this.hover.win, this.hover.x, this.hover.y, text);
   }
 
   private setTip(win: string, x: number, y: number, text: string): void {
@@ -560,10 +570,21 @@ export class Cockpit {
       if (this.drag) return;
       const was = this.hover && this.under(this.hover.win, this.hover.x, this.hover.y);
       this.hover = null;
+      if (was) this.panes.get(was.id)?.onMouse?.('leave', 0, 0);
       this.setTip(win, 0, 0, '');
       this.setCursor('default');
       if (was) this.dirty.add(was.id);
       this.chromeSoon();
+      return;
+    }
+    if (this.drag?.kind === 'own') {
+      const { id, dx, dy } = this.drag;
+      this.hover = { win, x, y };
+      if (what === 'up') {
+        this.drag = null;
+        this.setCursor('default');
+      }
+      this.panes.get(id)?.onMouse?.(what === 'up' ? 'up' : 'drag', x - dx, y - dy);
       return;
     }
     if (this.drag) {
@@ -583,6 +604,7 @@ export class Cockpit {
     }
     if (before) this.dirty.add(before.id);
     if (u) this.dirty.add(u.id);
+    if (before && before.id !== u?.id) this.panes.get(before.id)?.onMouse?.('leave', 0, 0);
     const hot = u && this.hotAt(u);
     const button = u?.box ? this.buttonsOf(u.box).find((b) => (u.box!.framed || u.box!.docked?.head) && Math.floor(x) === b.x && Math.floor(y) === b.y) : undefined;
     const edge = win === '' && !u?.box?.framed && !button ? this.edgeAt(x, y) : null;
@@ -592,9 +614,10 @@ export class Cockpit {
     this.setCursor(
       button || hot?.go ? 'pointer' : edge ? edge.cursor : edges.length === 2 ? (edges === 'se' ? 'nwse' : 'nesw') : edges === 's' ? 'ns' : edges ? 'ew' : title || grip ? 'grab' : u ? 'default' : inside(this.game, x, y) ? 'text' : 'default',
     );
-    this.setTip(win, x, y, button?.tip ?? hot?.tip ?? '');
+    const mine = u && !button && !hot && !edge && !edges && !title && !grip ? this.panes.get(u.id)?.onMouse : undefined;
+    if (!mine) this.setTip(win, x, y, button?.tip ?? hot?.tip ?? '');
     this.chromeSoon();
-    if (what !== 'down') return;
+    if (what !== 'down') return void mine?.call(this.panes.get(u!.id), 'move', u!.x, u!.y);
     if (button) return button.go();
     if (edge) {
       this.drag = edge.drag;
@@ -602,6 +625,11 @@ export class Cockpit {
     }
     if (!u) return;
     if (hot?.go) return hot.go();
+    if (mine?.call(this.panes.get(u.id), 'down', u.x, u.y)) {
+      this.drag = { kind: 'own', id: u.id, win, dx: x - u.x, dy: y - u.y };
+      this.setCursor('grabbing');
+      return;
+    }
     if (!u.box) return;
     const rect = u.box.rect;
     if (u.box.dock === 'float' && !this.temps.has(u.id)) {
@@ -619,13 +647,15 @@ export class Cockpit {
 
   wheel(win: string, x: number, y: number, dx: number, dy: number): void {
     const u = this.under(win, x, y);
-    if (u && this.panes.get(u.id)?.onWheel?.(dx, dy)) this.dirty.add(u.id);
+    if (u && this.panes.get(u.id)?.onWheel?.(dx, dy, u.x, u.y)) this.dirty.add(u.id);
   }
 
   private dragTo(x: number, y: number): void {
     const d = this.drag!;
     const { layout } = this.settings.get();
     switch (d.kind) {
+      case 'own':
+        return;
       case 'track': {
         const side = gameSide(d.dock);
         const by = (isSideDock(d.dock) ? x : y) - d.at;

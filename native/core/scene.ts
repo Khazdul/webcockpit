@@ -4,7 +4,8 @@
 export type Op =
   | ['t', number, number, string, number, number] // x, y, text, colour, flags
   | ['r', number, number, number, number, number] // x, y, w, h, colour
-  | ['i', number, number, number, string, number]; // x, y, size in rows, SVG path (24 × 24, stroked), colour
+  | ['i', number, number, number, string, number] // x, y, size in rows, SVG path (24 × 24, stroked), colour
+  | ['m', number, number]; // the map's picture, its top left corner
 
 export const BOLD = 1;
 export const ITALIC = 2;
@@ -72,6 +73,9 @@ export class Scene {
   }
   icon(x: number, y: number, size: number, path: string, color: number): void {
     this.ops.push(['i', x, y, size, path, color]);
+  }
+  map(x: number, y: number): void {
+    this.ops.push(['m', x, y]);
   }
   hot(h: Hot): void {
     this.hots.push(h);

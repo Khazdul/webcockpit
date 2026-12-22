@@ -92,7 +92,7 @@
   g.TextDecoder = class {
     constructor(label = 'utf-8', o = {}) {
       this.encoding = String(label).toLowerCase();
-      if (!['utf-8', 'utf8', 'utf-16le'].includes(this.encoding)) throw new RangeError(`TextDecoder: ${label} is not supported`);
+      if (!['utf-8', 'utf8', 'utf-16le', 'utf-16be'].includes(this.encoding)) throw new RangeError(`TextDecoder: ${label} is not supported`);
       this.keepBom = !!o.ignoreBOM;
       this.rest = null;
       this.begun = false;
@@ -100,6 +100,14 @@
     decode(b, o = {}) {
       let u = bytes(b);
       if (this.encoding === 'utf-16le') return host.decode16(u);
+      if (this.encoding === 'utf-16be') {
+        const t = new Uint8Array(u.length & ~1);
+        for (let i = 0; i < t.length; i += 2) {
+          t[i] = u[i + 1];
+          t[i + 1] = u[i];
+        }
+        return host.decode16(t);
+      }
       if (this.rest) {
         const j = new Uint8Array(this.rest.length + u.length);
         j.set(this.rest);

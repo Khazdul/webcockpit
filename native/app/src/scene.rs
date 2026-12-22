@@ -8,7 +8,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 
 macro_rules! tag { ($($n:ident $s:literal)*) => { $(#[derive(Deserialize, Debug, Clone, PartialEq)] pub enum $n { #[serde(rename = $s)] Is })* } }
-tag!(T "t" R "r" I "i");
+tag!(T "t" R "r" I "i" M "m");
 
 /// Places in cells, colours 0xrrggbb.
 #[derive(Deserialize, Debug, Clone, PartialEq)]
@@ -18,6 +18,8 @@ pub enum Op {
     Rect(R, f32, f32, f32, f32, u32),
     /// x, y, size in rows, an SVG path in a box of 24 drawn with a 2 wide line.
     Icon(I, f32, f32, f32, String, u32),
+    /// The map's picture from this corner.
+    Map(M, f32, f32),
 }
 
 /// x, y, width, height in cells.
@@ -291,6 +293,7 @@ fn draw_ops(g: &mut Gfx, ops: &[Op], dx: f32, dy: f32, grid: Grid) {
                 g.rect(x0, y0, (px(x + w) - x0).max(1.0), (py(y + h) - y0).max(1.0), color(*c));
             }
             Op::Icon(_, x, y, size, path, c) => g.icon(px(*x), py(*y), (size * grid.ch).round(), path, color(*c)),
+            Op::Map(_, x, y) => g.picture(px(*x), py(*y)),
             Op::Text(_, x, y, s, c, flags) => {
                 let (y, c) = (py(*y), color(*c));
                 let mut n = 0;

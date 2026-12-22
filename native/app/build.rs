@@ -1,8 +1,8 @@
-//! Bundles the TypeScript core (../core, ../../src) into OUT_DIR/core.js.
-use std::{env, path::Path, process::Command};
+//! Bundles the TypeScript core (../core, ../../src) into core.js and map.js in OUT_DIR.
+use std::{env, process::Command};
 
 fn main() {
-    let out = Path::new(&env::var("OUT_DIR").unwrap()).join("core.js");
+    let out = env::var("OUT_DIR").unwrap();
     for p in ["../core", "../../src", "../../package.json", "build.rs"] {
         println!("cargo:rerun-if-changed={p}");
     }

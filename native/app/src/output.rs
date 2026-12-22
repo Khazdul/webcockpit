@@ -15,6 +15,8 @@ pub struct Output {
     partial_echo: Option<String>,
     /// Lines dropped at the top since the start, so a line keeps its number.
     dropped: u64,
+    /// Lines that may get others after them: the core's number, the line's.
+    anchors: Vec<(u32, u64)>,
 }
 
 /// One row on the screen: characters `[start, end)` of line number `line`.
@@ -76,6 +78,27 @@ impl Output {
             self.lines.pop_front();
             self.dropped += 1;
         }
+    }
+
+    /// The last finished line may get lines after it.
+    pub fn anchor(&mut self, id: u32) {
+        self.anchors.push((id, self.end().saturating_sub(1)));
+        if self.anchors.len() > 8 {
+            self.anchors.remove(0);
+        }
+    }
+
+    /// Puts `line` after an anchor's; the number it got.
+    pub fn after(&mut self, id: u32, line: Line) -> Option<u64> {
+        let a = self.anchors.iter_mut().find(|a| a.0 == id)?;
+        a.1 += 1; // the next one goes after this
+        let n = a.1;
+        let i = n.checked_sub(self.dropped).filter(|i| *i <= self.lines.len() as u64)?;
+        self.lines.insert(i as usize, line);
+        for a in self.anchors.iter_mut().filter(|a| a.0 != id && a.1 >= n) {
+            a.1 += 1;
+        }
+        Some(n)
     }
 
     pub fn set_partial(&mut self, line: Line) {

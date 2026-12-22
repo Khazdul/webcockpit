@@ -1,0 +1,271 @@
+// The Map pane: the web client's src/panes/map.ts without a page. The map's
+// own thread (core/map.ts) loads, tracks and draws; this asks and answers.
+
+import type { Bus } from '../../../src/core/bus';
+import type { BusEvents } from '../../../src/core/types';
+import { MAP_BG_TRANSPARENT } from '../../../src/map/backgrounds';
+import { MapEventForwarder } from '../../../src/map/client';
+import type { MapMarkHub } from '../../../src/map/marks';
+import type { MapNotesPort } from '../../../src/map/notes';
+import { type AssetSource, MAP_PROTOCOL_VERSION } from '../../../src/map/protocol';
+import { mumeMonth, resolveTileset, tilesetOverlay } from '../../../src/map/tilesets';
+import { idbLearnedIds } from '../../../src/map/worker/ids';
+import { HOVER_REST_MS, hoverLines } from '../../../src/panes/map-hover';
+import type { PaneTheme } from '../../../src/panes/pane-theme';
+import type { Pane } from '../cockpit';
+import type { FromMap, ToMap } from '../map';
+import { type Scene, hex } from '../scene';
+import type { PaneEnv } from './builtin';
+
+export interface MapEnv extends PaneEnv {
+  bus: Bus;
+  marks: MapMarkHub;
+  notes: MapNotesPort;
+  /** A cell in device pixels, and those to a CSS pixel. */
+  cell(): { w: number; h: number; dpr: number };
+  /** Shows a tooltip where the mouse is ('' takes it away). */
+  tip(text: string): void;
+}
+
+const say = (m: ToMap): void => host.post(host.pack(m));
+
+export class MapView implements Pane {
+  readonly id = 'map';
+  private state: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
+  private notice = '';
+  private size = { cols: 0, rows: 0 };
+  private sent = '';
+  private bg = '';
+  private tiles = '';
+  private readonly forwarder = new MapEventForwarder((events) => say({ t: 'events', events }));
+  private forwarding: (() => void)[] = [];
+  private readonly ids = idbLearnedIds();
+  /** The mouse in CSS px, while over the map. */
+  private at = { x: 0, y: 0 };
+  private rest: ReturnType<typeof setTimeout> | null = null;
+  private asked = 0;
+  private seq = 0;
+  /** The square whose box is shown. */
+  private shown: { x: number; y: number; w: number; h: number } | null = null;
+
+  constructor(private readonly env: MapEnv) {
+    this.forwarder.stampRooms = () => env.notes.wanted();
+    env.settings.subscribe((n, p) => {
+      if (n.mapper === p.mapper || this.state === 'idle') return;
+      if (n.mapper.npcMode !== p.mapper.npcMode) say({ t: 'npcs', mode: n.mapper.npcMode });
+      this.syncTiles();
+      env.changed(this);
+    });
+    env.game.subscribe((part) => part === 'clock' && this.syncTiles());
+    // An alternating tileset's season turns with MUME's clock.
+    setInterval(() => this.syncTiles(), 60_000);
+    env.marks.attach({
+      find: (req, query) => say({ t: 'find', req, query }),
+      mark: (id, target, style, ms, focus) => say({ t: 'mark', id, target, style, ms, focus }),
+      unmark: (id) => say({ t: 'unmark', id }),
+      ask: (req, ask) => say({ t: 'ask', req, ask }),
+      shown: () => this.state === 'ready' && this.size.cols > 0,
+    });
+  }
+  title = (): string => 'Map';
+
+  // ------------------------------------------------------------- the thread
+
+  private css(): { width: number; height: number; dpr: number } {
+    const c = this.env.cell();
+    return { width: (this.size.cols * c.w) / c.dpr, height: (this.size.rows * c.h) / c.dpr, dpr: c.dpr };
+  }
+
+  onSize(cols: number, rows: number): void {
+    this.size = { cols, rows };
+    this.leave();
+    this.sync();
+  }
+
+  /** Follows the pane's size; starts the thread the first time it is shown. */
+  sync(): void {
+    const { cols, rows } = this.size;
+    const shown = cols > 0 && rows > 0 && this.env.cell().w > 0;
+    if (!shown || this.state === 'failed') {
+      if (this.sent !== '' && this.state !== 'failed') say({ t: 'visible', visible: false });
+      this.sent = '';
+      this.forward(false);
+      return;
+    }
+    const css = this.css();
+    const key = JSON.stringify(css);
+    if (key === this.sent) return;
+    if (this.state === 'idle') this.start(css);
+    else {
+      if (this.sent === '') say({ t: 'visible', visible: true });
+      say({ t: 'resize', ...css });
+    }
+    this.sent = key;
+    this.forward(this.state === 'ready');
+  }
+
+  private start(css: { width: number; height: number; dpr: number }): void {
+    this.state = 'loading';
+    this.notice = 'Loading the map…';
+    say({ t: 'init', protocol: MAP_PROTOCOL_VERSION, ...css, assets: this.assets(), ...this.background() });
+    say({ t: 'npcs', mode: this.env.settings.get().mapper.npcMode });
+    say({ t: 'persistIds', on: true });
+    say({ t: 'load', req: 1, source: { kind: 'url', url: 'app:map/arda.mm2', name: 'arda.mm2' } });
+  }
+
+  private assets(): AssetSource {
+    const { mapper } = this.env.settings.get();
+    const set = resolveTileset(mapper.tileset, mumeMonth(this.env.game.clock.state.epoch, Date.now()));
+    this.tiles = set?.id ?? 'default';
+    const tileset = tilesetOverlay(set);
+    return { kind: 'base', url: 'app:map/', ...(tileset ? { tileset } : {}) };
+  }
+
+  private syncTiles(): void {
+    if (this.state === 'idle') return;
+    const was = this.tiles;
+    const assets = this.assets();
+    if (this.tiles !== was) say({ t: 'assets', assets });
+  }
+
+  private background(paneBg = this.bg || '#000000'): { background: string; transparent?: boolean } {
+    const { background } = this.env.settings.get().mapper;
+    return background === MAP_BG_TRANSPARENT ? { background: paneBg, transparent: true } : { background };
+  }
+
+  private forward(on: boolean): void {
+    if (on === this.forwarding.length > 0) return;
+    if (!on) {
+      for (const off of this.forwarding.splice(0)) off();
+      this.forwarder.stop();
+      return;
+    }
+    const f = this.forwarder;
+    const { bus } = this.env;
+    this.forwarding = [bus.on('gmcp', f.onGmcp), bus.on('cmd.sent', f.onCmd), bus.on('text.line', f.onLine), bus.on('conn.state', f.onConn)];
+    f.resync();
+    // Where the player stood when the map was not listening.
+    for (const m of this.last.values()) f.onGmcp(m);
+  }
+  /** The last messages that say who and where the player is. */
+  private readonly last = new Map<string, BusEvents['gmcp']>();
+  keep(key: string, m: BusEvents['gmcp']): void {
+    if (key !== 'room.info' && key !== 'char.statusvars') return;
+    this.last.delete(key);
+    this.last.set(key, m);
+  }
+
+  take(m: FromMap): void {
+    const { marks, notes } = this.env;
+    switch (m.t) {
+      case 'loaded':
+        this.state = 'ready';
+        this.notice = '';
+        this.forward(this.sent !== '');
+        return this.env.changed(this);
+      case 'progress':
+        if (this.state !== 'loading' || !m.map) return;
+        this.notice = `Loading the map: ${m.map.phase}…`;
+        return this.env.changed(this);
+      case 'found':
+        return marks.found(m.req, m.rooms, m.total);
+      case 'answer':
+        return marks.answered(m.req, m.answer);
+      case 'marked':
+        return marks.marked(m.id, m.rooms, m.total);
+      case 'markEnded':
+        return marks.ended(m.id);
+      case 'roomNotes':
+        for (const n of m.notes) {
+          const info = this.forwarder.takeInfo(n.seq);
+          if (info) notes.note(info, n.note);
+        }
+        return;
+      case 'status':
+        return this.unhover(); // the view follows: another room is under the mouse
+      case 'roomAt':
+        if (m.req !== this.asked || !m.rect || !m.info) return;
+        this.shown = m.rect;
+        return this.env.tip(hoverLines(m.info).map(([text, , label]) => (label ?? '') + text).join('\n'));
+      case 'idsLoad':
+        return void this.ids.load(m.hash).then(
+          (rows) => say({ t: 'ids', n: m.n, rows }),
+          () => say({ t: 'ids', n: m.n, rows: [] }),
+        );
+      case 'idsSave':
+        return void this.ids.save(m.hash, m.ids).catch(() => {});
+      case 'error':
+        if (m.stage !== 'render') this.state = 'failed';
+        this.notice = `The map ${m.stage === 'render' ? 'could not be drawn' : 'did not load'}: ${m.message}`;
+        return this.env.changed(this);
+      default:
+    }
+  }
+
+  // --------------------------------------------------------------- the pane
+
+  render(s: Scene, cols: number, rows: number, t: PaneTheme): void {
+    this.bg = t.bg;
+    const b = JSON.stringify(this.background());
+    if (b !== this.sentBg && this.state !== 'idle') {
+      this.sentBg = b;
+      const { background, transparent } = this.background();
+      say({ t: 'background', color: background, ...(transparent ? { transparent } : {}) });
+    }
+    if (!this.background().transparent) s.rect(0, 0, cols, rows, hex(this.background().background));
+    s.map(0, 0);
+    if (this.notice) s.text(1, Math.floor(rows / 2), this.notice, hex(t.ramp.label));
+  }
+  private sentBg = '';
+
+  /** The place in CSS px. */
+  private px(x: number, y: number): { x: number; y: number } {
+    const c = this.env.cell();
+    return { x: (x * c.w) / c.dpr, y: (y * c.h) / c.dpr };
+  }
+
+  onWheel(_dx: number, dy: number, x: number, y: number): boolean {
+    this.unhover();
+    // Three rows are a notch of the wheel.
+    if (this.state === 'ready') say({ t: 'zoom', steps: -dy / 3, ...this.px(x, y) });
+    return false;
+  }
+
+  onMouse(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number): boolean {
+    if (this.state !== 'ready') return false;
+    if (what === 'leave') {
+      this.leave();
+      return false;
+    }
+    const p = this.px(x, y);
+    const was = this.at;
+    this.at = p;
+    if (what === 'drag') {
+      if (p.x !== was.x || p.y !== was.y) say({ t: 'pan', dx: p.x - was.x, dy: p.y - was.y });
+      return true;
+    }
+    const r = this.shown;
+    if (what === 'move' && r && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h) return true;
+    this.unhover();
+    if (what !== 'down') this.arm();
+    return true;
+  }
+
+  private arm(): void {
+    if (this.env.settings.get().mapper.hover === 'off') return;
+    this.rest = setTimeout(() => {
+      this.asked = ++this.seq;
+      say({ t: 'roomAt', req: this.asked, ...this.at, full: this.env.settings.get().mapper.hover === 'full' });
+    }, HOVER_REST_MS);
+  }
+  private unhover(): void {
+    if (this.rest !== null) clearTimeout(this.rest);
+    this.rest = null;
+    this.asked = 0;
+    if (this.shown) this.env.tip('');
+    this.shown = null;
+  }
+  private leave(): void {
+    this.unhover();
+  }
+}

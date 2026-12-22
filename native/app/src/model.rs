@@ -58,6 +58,10 @@ pub enum CoreEvent {
     State(String, String),
     /// The panes (scene.rs).
     Panel(crate::scene::Panel),
+    /// The line just said may get lines after it later.
+    Anchor(u32),
+    /// A line of ours after that one (a room's note).
+    After(u32, Line),
     /// `#exit`.
     Quit,
 }
@@ -68,15 +72,16 @@ pub enum UiEvent {
     Submit { text: String, secret: bool },
     /// A bound key.
     Key(String),
-    /// The window's size in cells, the input line's row among them.
-    Size { cols: u16, rows: u16 },
+    /// The window's size in cells, the input line's row among them;
+    /// a cell's width and height in pixels, and the screen's scale.
+    Size { cols: u16, rows: u16, cell: [f32; 3] },
     /// The mouse in cells; `win` is '' or the pane whose own window it is in.
     Mouse { win: String, what: &'static str, x: f32, y: f32 },
     Wheel { win: String, x: f32, y: f32, dx: f32, dy: f32 },
     /// What was done in a text field (`FieldEvent`), numbered.
     Field { pane: String, id: u32, what: &'static str, text: String, seq: u32 },
     /// A pane's own window: its size, or 0 when the player closed it.
-    Own { pane: String, cols: u16, rows: u16 },
+    Own { pane: String, cols: u16, rows: u16, cell: [f32; 3] },
     /// Save and hang up; answered when it is done.
     Quit(std::sync::mpsc::Sender<()>),
 }

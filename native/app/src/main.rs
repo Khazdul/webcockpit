@@ -1,7 +1,9 @@
 mod gfx;
 mod input;
+mod js;
 mod js_core;
 mod keys;
+mod map;
 mod model;
 mod net;
 mod output;
@@ -14,7 +16,7 @@ mod textpane;
 use gfx::{Cell, Gfx, measure, rgb};
 use glutin::{
     config::{Config, ConfigTemplateBuilder, GlConfig},
-    context::{ContextApi, ContextAttributesBuilder, NotCurrentGlContext, PossiblyCurrentContext, PossiblyCurrentGlContext, Version},
+    context::{ContextApi, ContextAttributesBuilder, NotCurrentContext, NotCurrentGlContext, PossiblyCurrentContext, PossiblyCurrentGlContext, Priority, Version},
     display::{GetGlDisplay, GlDisplay},
     surface::{GlSurface, Surface, SwapInterval, WindowSurface},
 };
@@ -82,6 +84,8 @@ impl Win {
 
 enum AppEvent {
     Core(Vec<CoreEvent>),
+    /// There is a new picture of the map.
+    Map,
     /// `--play`
     Play(play::Step),
 }
@@ -101,6 +105,10 @@ struct App {
     /// The press began in a text field.
     in_field: bool,
     to_core: Box<dyn Fn(UiEvent)>,
+    /// The map's thread, until it is started and after.
+    map_start: Option<Box<dyn FnOnce(&Config, &Win) -> std::thread::JoinHandle<()>>>,
+    map_thread: Option<std::thread::JoinHandle<()>>,
+    pictures: map::Shared,
     macros: HashSet<String>,
     clipboard: Option<smithay_clipboard::Clipboard>,
     quit: bool,
@@ -148,6 +156,8 @@ impl App {
                         self.text.line(Line::plain(&format!("[SYSTEM] {s}"), 6), true);
                     }
                 }
+                CoreEvent::Anchor(id) => self.text.out.anchor(id),
+                CoreEvent::After(id, line) => self.text.after(id, line),
                 CoreEvent::Quit => self.quit = true,
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
                 CoreEvent::Panel(p) => self.panes.take(p),
@@ -175,7 +185,9 @@ impl App {
         let grid = win.grid(false);
         let [gx, gy, gw, gh] = self.game;
         let [ix, y, w, line_h] = self.line;
+        let picture = self.pictures.lock().unwrap().show();
         let g = &mut win.gfx;
+        g.map = picture;
         let Cell { w: cw, h: ch, .. } = g.cell;
         self.text.draw(g, gx, gy, gw, gh);
         // The input line.
@@ -206,6 +218,7 @@ impl App {
         for (id, own) in self.own.values_mut() {
             own.ctx.make_current(&own.surface).expect("make current");
             let grid = own.grid(true);
+            own.gfx.map = picture;
             self.panes.draw(&mut own.gfx, id, grid);
             own.show();
             if let Some(path) = &shot {
@@ -276,7 +289,7 @@ impl App {
             let name = format!("mumecockpit-{}", b.id.replace('/', "-"));
             let attrs = Window::default_attributes().with_title(&b.title).with_name(name, "pane").with_inner_size(size);
             let window = glutin_winit::finalize_window(el, attrs, config).expect("a window");
-            let win = open(window, config);
+            let win = open(window, config, self.win.as_ref().map(|w| &w.ctx));
             self.own.insert(win.window.id(), (b.id.clone(), win));
         }
     }
@@ -575,10 +588,24 @@ fn input_height(c: &Cell) -> f32 {
     (c.h * 1.5).round()
 }
 
-fn open(window: Window, config: &Config) -> Win {
+/// A context that shares its textures with the window's, for the map's
+/// thread; the text goes first where the graphics card can choose.
+fn map_context(config: &Config, win: &Win) -> NotCurrentContext {
+    let want = |p| ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(Some(Version::new(3, 0)))).with_sharing(&win.ctx).with_priority(p).build(None);
+    let display = config.display();
+    let ctx = unsafe { display.create_context(config, &want(Priority::Low)).or_else(|_| display.create_context(config, &want(Priority::Medium))) };
+    ctx.expect("a context for the map")
+}
+
+/// `share`: the first window's context, whose textures the others see.
+fn open(window: Window, config: &Config, share: Option<&PossiblyCurrentContext>) -> Win {
     let display = config.display();
     let raw = window.window_handle().expect("window handle").as_raw();
-    let want = ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(Some(Version::new(3, 0)))).build(Some(raw));
+    let mut want = ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(Some(Version::new(3, 0))));
+    if let Some(s) = share {
+        want = want.with_sharing(s);
+    }
+    let want = want.build(Some(raw));
     let ctx = unsafe { display.create_context(config, &want) }.expect("an OpenGL ES 3 context");
     let surface = unsafe { display.create_window_surface(config, &window.build_surface_attributes(Default::default()).expect("surface size")) }.expect("a GL surface");
     let ctx = ctx.make_current(&surface).expect("make current");
@@ -599,7 +626,8 @@ impl ApplicationHandler<AppEvent> for App {
             .with_window_attributes(Some(attrs))
             .build(el, ConfigTemplateBuilder::new(), |c| c.min_by_key(|c| (c.num_samples(), c.alpha_size())).expect("a GL config"))
             .expect("a window with OpenGL");
-        let win = open(window.expect("a window"), &config);
+        let win = open(window.expect("a window"), &config, None);
+        self.map_thread = self.map_start.take().map(|f| f(&config, &win));
         let window = &win.window;
         if let RawDisplayHandle::Wayland(d) = window.display_handle().expect("display handle").as_raw() {
             // SAFETY: the display lives as long as the event loop, which outlives the app.
@@ -630,6 +658,7 @@ impl ApplicationHandler<AppEvent> for App {
                     self.own_windows(el);
                 }
             }
+            AppEvent::Map => {}
             AppEvent::Play(step) => return self.play(el, step),
         }
         if self.quit {
@@ -641,12 +670,12 @@ impl ApplicationHandler<AppEvent> for App {
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, ev: WindowEvent) {
         if let Some((pane, win)) = self.own.get_mut(&id) {
             match &ev {
-                WindowEvent::CloseRequested => return (self.to_core)(UiEvent::Own { pane: pane.clone(), cols: 0, rows: 0 }),
+                WindowEvent::CloseRequested => return (self.to_core)(UiEvent::Own { pane: pane.clone(), cols: 0, rows: 0, cell: [0.0; 3] }),
                 WindowEvent::Resized(s) => {
                     win.resize(*s);
                     let g = win.grid(true);
                     let (cols, rows) = ((g.w / g.cw - 1.0).max(1.0) as u16, (g.h / g.ch).max(1.0) as u16);
-                    (self.to_core)(UiEvent::Own { pane: pane.clone(), cols, rows });
+                    (self.to_core)(UiEvent::Own { pane: pane.clone(), cols, rows, cell: [g.cw, g.ch, win.window.scale_factor() as f32] });
                     return self.draw();
                 }
                 WindowEvent::ScaleFactorChanged { .. } => return win.gfx.set_cell(cell_for(&win.window)),
@@ -666,7 +695,7 @@ impl ApplicationHandler<AppEvent> for App {
                 if let Some(win) = &self.win {
                     win.resize(s);
                     let g = win.grid(false);
-                    (self.to_core)(UiEvent::Size { cols: (g.w / g.cw) as u16, rows: ((g.h - g.y0) / g.ch) as u16 });
+                    (self.to_core)(UiEvent::Size { cols: (g.w / g.cw) as u16, rows: ((g.h - g.y0) / g.ch) as u16, cell: [g.cw, g.ch, win.window.scale_factor() as f32] });
                     self.place();
                     self.draw();
                 }
@@ -728,6 +757,10 @@ fn main() {
         let proxy = proxy.clone();
         play::run(steps, move |s| _ = proxy.send_event(AppEvent::Play(s)));
     }
+    let pictures = map::Shared::default();
+    let (to_map, map_rx) = channel();
+    let mut map_start: Option<Box<dyn FnOnce(&Config, &Win) -> std::thread::JoinHandle<()>>> = None;
+    let map_proxy = proxy.clone();
     let emit = move |evs| {
         let _ = proxy.send_event(AppEvent::Core(evs));
     };
@@ -737,7 +770,19 @@ fn main() {
         raw_core::start(a, rx, emit);
         Box::new(move |e| _ = tx.send(e))
     } else {
-        let tx = js_core::start(addr, dir, emit);
+        let tx = js_core::start(addr, dir, to_map.clone(), emit);
+        let (core, shared) = (tx.clone(), pictures.clone());
+        map_start = Some(Box::new(move |config, win| {
+            let (ctx, display) = (map_context(config, win), config.display());
+            let gl = move || {
+                #[allow(irrefutable_let_patterns)]
+                let NotCurrentContext::Egl(ctx) = ctx else { panic!("the map needs EGL") };
+                let _ = Box::leak(Box::new(ctx.make_current_surfaceless().expect("the map's context")));
+                unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) }
+            };
+            let run = move || map::run(map_rx, core, shared, gl, move || _ = map_proxy.send_event(AppEvent::Map));
+            std::thread::Builder::new().name("map".into()).stack_size(8 << 20).spawn(run).expect("the map's thread")
+        }));
         Box::new(move |e| _ = tx.send(js_core::CoreIn::Ui(e)))
     };
     let mut app = App {
@@ -752,6 +797,9 @@ fn main() {
         game: [0.0; 4],
         line: [0.0; 4],
         to_core,
+        map_start,
+        map_thread: None,
+        pictures,
         macros: HashSet::new(),
         clipboard: None,
         quit: false,
@@ -777,4 +825,9 @@ fn main() {
     let (tx, rx) = channel();
     (app.to_core)(UiEvent::Quit(tx));
     let _ = rx.recv_timeout(Duration::from_secs(2));
+    // The map lets go of the graphics before the window does.
+    let _ = to_map.send(map::MapIn::Stop);
+    if let Some(t) = app.map_thread.take() {
+        let _ = t.join();
+    }
 }

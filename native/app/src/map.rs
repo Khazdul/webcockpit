@@ -1,0 +1,338 @@
+//! The map: the web client's worker and WebGL2 renderer (core/map.ts) in a
+//! V8 of its own, on a thread and a GL context of its own. It draws into
+//! textures it shares with the window, so the text never waits for it.
+
+use crate::js::*;
+use crate::js_core::CoreIn;
+use glow::HasContext;
+use std::cell::RefCell;
+use std::num::NonZeroU32;
+use std::path::{Component, Path, PathBuf};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+static MAP_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/map.js"));
+
+pub enum MapIn {
+    /// From the core, packed.
+    Say(Vec<u8>),
+    Stop,
+}
+
+/// A finished picture, bottom row first, premultiplied.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Picture {
+    pub tex: glow::NativeTexture,
+    pub w: i32,
+    pub h: i32,
+}
+
+/// The picture the window shows and the one after it; neither is drawn in.
+#[derive(Default)]
+pub struct Pictures {
+    front: Option<Picture>,
+    next: Option<Picture>,
+}
+pub type Shared = Arc<Mutex<Pictures>>;
+
+impl Pictures {
+    /// The newest; it is the window's until it asks again.
+    pub fn show(&mut self) -> Option<Picture> {
+        if let Some(n) = self.next.take() {
+            self.front = Some(n);
+        }
+        self.front
+    }
+}
+
+struct Slot {
+    pic: Picture,
+    fbo: glow::NativeFramebuffer,
+}
+
+struct Host {
+    gl: glow::Context,
+    slots: Vec<Slot>,
+    /// The slot being drawn in, and the last one that was.
+    at: usize,
+    shared: Shared,
+    core: Sender<CoreIn>,
+    assets: PathBuf,
+    ready: Box<dyn Fn()>,
+}
+
+thread_local!(static HOST: RefCell<Option<Host>> = const { RefCell::new(None) });
+fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
+    HOST.with_borrow_mut(|h| f(h.as_mut().expect("the map's thread")))
+}
+
+/// The web client's public/ folder: beside the program, else the repository's.
+fn assets() -> PathBuf {
+    let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("assets")));
+    beside.filter(|p| p.is_dir()).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public"))
+}
+
+/// Runs the map on this thread until told to stop. `gl` makes the context
+/// current here; `ready` says that there is a new picture.
+pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared, gl: impl FnOnce() -> glow::Context, ready: impl Fn() + 'static) {
+    // Nothing is started for a map that is never shown.
+    let Ok(MapIn::Say(first)) = rx.recv() else { return };
+    let gl = gl();
+    HOST.set(Some(Host { gl, slots: vec![], at: 0, shared, core, assets: assets(), ready: Box::new(ready) }));
+
+    boot();
+    let isolate = &mut v8::Isolate::new(v8::CreateParams::default());
+    v8::scope!(let hs, isolate);
+    let context = v8::Context::new(hs, Default::default());
+    let scope = &mut v8::ContextScope::new(hs, context);
+    let obj = v8::Object::new(scope);
+    basics(scope, obj);
+    macro_rules! give { ($($name:literal $f:ident)*) => { $({
+        let k = v8::String::new(scope, $name).unwrap();
+        let f = v8::Function::new(scope, $f).unwrap();
+        obj.set(scope, k.into(), f.into());
+    })* } }
+    give!("post" post "png" png "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present);
+    let funcs = v8::Object::new(scope);
+    gl_functions(scope, funcs);
+    let k = v8::String::new(scope, "gl").unwrap();
+    obj.set(scope, k.into(), funcs.into());
+    let k = v8::String::new(scope, "host").unwrap();
+    context.global(scope).set(scope, k.into(), obj.into());
+    load(scope, MAP_JS);
+    let message = function(scope, "mapMessage");
+    let tick = function(scope, "coreTick");
+    let next = function(scope, "coreNext");
+
+    call(scope, &message, &[Arg::Buffer(first)]);
+    loop {
+        call(scope, &tick, &[]);
+        let wait = call(scope, &next, &[]);
+        let got = if wait < 0.0 { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) } else { rx.recv_timeout(Duration::from_secs_f64(wait / 1000.0)) };
+        match got {
+            Ok(MapIn::Say(b)) => _ = call(scope, &message, &[Arg::Buffer(b)]),
+            Err(RecvTimeoutError::Timeout) => {}
+            Ok(MapIn::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}
+
+fn post(_: &mut Scope, a: Args, _: Ret) {
+    host(|h| _ = h.core.send(CoreIn::Map(ab(a.get(0)))));
+}
+fn sha256(scope: &mut Scope, a: Args, mut r: Ret) {
+    let d = ring::digest::digest(&ring::digest::SHA256, &bytes(&a, 0));
+    r.set(buffer(scope, d.as_ref().to_vec()).into());
+}
+fn asset(scope: &mut Scope, a: Args, mut r: Ret) {
+    let p = PathBuf::from(s(scope, &a, 0));
+    let inside = p.components().all(|c| matches!(c, Component::Normal(_)));
+    match inside.then(|| std::fs::read(host(|h| h.assets.join(&p)))) {
+        Some(Ok(b)) => r.set(buffer(scope, b).into()),
+        _ => r.set_null(),
+    }
+}
+fn inflate(scope: &mut Scope, a: Args, mut r: Ret) {
+    let most = a.get(1).number_value(scope).unwrap_or(0.0) as usize;
+    match miniz_oxide::inflate::decompress_to_vec_zlib_with_limit(&bytes(&a, 0), most) {
+        Ok(b) => r.set(buffer(scope, b).into()),
+        Err(e) => throw(scope, &e.to_string()),
+    }
+}
+
+/// A PNG as RGBA bytes: width, height, pixels.
+fn decode(data: &[u8], flip: bool, premultiply: bool) -> Result<(u32, u32, Vec<u8>), png::DecodingError> {
+    let mut d = png::Decoder::new(std::io::Cursor::new(data));
+    d.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut d = d.read_info()?;
+    let mut raw = vec![0; d.output_buffer_size().unwrap_or(0)];
+    let f = d.next_frame(&mut raw)?;
+    let n = f.color_type.samples();
+    let mut out = Vec::with_capacity((f.width * f.height * 4) as usize);
+    let mut row = |r: &[u8]| {
+        for p in r.chunks_exact(n) {
+            let [c0, c1, c2, a] = match *p {
+                [g] => [g, g, g, 255],
+                [g, a] => [g, g, g, a],
+                [r, g, b] => [r, g, b, 255],
+                _ => [p[0], p[1], p[2], p[3]],
+            };
+            let m = |c: u8| if premultiply { ((c as u32 * a as u32 + 127) / 255) as u8 } else { c };
+            out.extend([m(c0), m(c1), m(c2), a]);
+        }
+    };
+    let rows = raw[..f.buffer_size()].chunks_exact(f.line_size);
+    if flip { rows.rev().for_each(&mut row) } else { rows.for_each(&mut row) }
+    Ok((f.width, f.height, out))
+}
+fn png(scope: &mut Scope, a: Args, mut r: Ret) {
+    match decode(&bytes(&a, 0), a.get(1).is_true(), a.get(2).is_true()) {
+        Ok((w, h, px)) => {
+            let v = [v8::Number::new(scope, w.into()).into(), v8::Number::new(scope, h.into()).into(), buffer(scope, px).into()];
+            r.set(v8::Array::new_with_elements(scope, &v).into());
+        }
+        Err(e) => throw(scope, &format!("png: {e}")),
+    }
+}
+
+/// Binds a texture of this size that the window does not have.
+fn begin(scope: &mut Scope, a: Args, _: Ret) {
+    let w = a.get(0).int32_value(scope).unwrap_or(1).max(1);
+    let h = a.get(1).int32_value(scope).unwrap_or(1).max(1);
+    host(|o| unsafe {
+        let gl = &o.gl;
+        while o.slots.len() < 4 {
+            let pic = Picture { tex: gl.create_texture().unwrap(), w: 0, h: 0 };
+            o.slots.push(Slot { pic, fbo: gl.create_framebuffer().unwrap() });
+        }
+        let taken = {
+            let s = o.shared.lock().unwrap();
+            [s.front.map(|p| p.tex), s.next.map(|p| p.tex)]
+        };
+        let n = o.slots.len();
+        o.at = (1..=n).map(|i| (o.at + i) % n).find(|i| !taken.contains(&Some(o.slots[*i].pic.tex))).expect("two of four are free");
+        let s = &mut o.slots[o.at];
+        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(s.fbo));
+        if (s.pic.w, s.pic.h) != (w, h) {
+            (s.pic.w, s.pic.h) = (w, h);
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, Some(s.pic.tex));
+            gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA8 as i32, w, h, 0, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(None));
+            for k in [glow::TEXTURE_MIN_FILTER, glow::TEXTURE_MAG_FILTER] {
+                gl.tex_parameter_i32(glow::TEXTURE_2D, k, glow::NEAREST as i32);
+            }
+            gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(s.pic.tex), 0);
+        }
+    });
+}
+/// The picture is done: the graphics card too, before the window hears of it.
+fn present(_: &mut Scope, _: Args, _: Ret) {
+    host(|h| {
+        unsafe { h.gl.finish() };
+        h.shared.lock().unwrap().next = Some(h.slots[h.at].pic);
+        (h.ready)();
+    });
+}
+
+/// The WebGL2 calls src/map/render makes; core/gl-shim.js fits the rest.
+fn gl_functions(scope: &mut Scope, obj: v8::Local<v8::Object>) {
+    /// One call's arguments.
+    struct A<'a, 's>(&'a Args<'s>);
+    impl A<'_, '_> {
+        fn f(&self, i: i32) -> f32 {
+            v8::Local::<v8::Number>::try_from(self.0.get(i)).map_or(0.0, |n| n.value() as f32)
+        }
+        fn i(&self, i: i32) -> i32 {
+            v8::Local::<v8::Number>::try_from(self.0.get(i)).map_or(0, |n| n.value() as i64 as i32)
+        }
+        fn u(&self, i: i32) -> u32 {
+            self.i(i) as u32
+        }
+        fn id(&self, i: i32) -> Option<NonZeroU32> {
+            NonZeroU32::new(self.u(i))
+        }
+        /// A place of a uniform; `null` is none.
+        fn at(&self, i: i32) -> Option<glow::NativeUniformLocation> {
+            self.0.get(i).is_number().then(|| glow::NativeUniformLocation(self.u(i)))
+        }
+    }
+    use glow::{NativeBuffer as Buf, NativeFramebuffer as Fbo, NativeProgram as Prog, NativeShader as Shad, NativeTexture as Tex, NativeVertexArray as Vao};
+    macro_rules! gl { ($($name:ident |$g:pat_param, $a:pat_param, $s:pat_param, $r:pat_param| $body:expr;)*) => { $({
+        fn $name(scope: &mut Scope, args: Args, mut ret: Ret) {
+            host(|h| {
+                let ($g, $a, $s, $r) = (&h.gl, A(&args), &mut *scope, &mut ret);
+                // SAFETY: the context is this thread's; the renderer keeps to WebGL's rules.
+                #[allow(unused_unsafe)]
+                unsafe { $body }
+            });
+        }
+        let k = v8::String::new(scope, stringify!($name)).unwrap();
+        let f = v8::Function::new(scope, $name).unwrap();
+        obj.set(scope, k.into(), f.into());
+    })* } }
+    #[allow(non_snake_case)]
+    {
+        gl! {
+            activeTexture |g, a, _, _| g.active_texture(a.u(0));
+            attachShader |g, a, _, _| g.attach_shader(Prog(a.id(0).unwrap()), Shad(a.id(1).unwrap()));
+            bindBuffer |g, a, _, _| g.bind_buffer(a.u(0), a.id(1).map(Buf));
+            bindFramebuffer |g, a, _, _| g.bind_framebuffer(a.u(0), a.id(1).map(Fbo));
+            bindTexture |g, a, _, _| g.bind_texture(a.u(0), a.id(1).map(Tex));
+            bindVertexArray |g, a, _, _| g.bind_vertex_array(a.id(0).map(Vao));
+            blendFuncSeparate |g, a, _, _| g.blend_func_separate(a.u(0), a.u(1), a.u(2), a.u(3));
+            blitFramebuffer |g, a, _, _| g.blit_framebuffer(a.i(0), a.i(1), a.i(2), a.i(3), a.i(4), a.i(5), a.i(6), a.i(7), a.u(8), a.u(9));
+            bufferData |g, a, _, _| g.buffer_data_u8_slice(a.u(0), &bytes(a.0, 1), a.u(2));
+            clear |g, a, _, _| g.clear(a.u(0));
+            clearColor |g, a, _, _| g.clear_color(a.f(0), a.f(1), a.f(2), a.f(3));
+            compileShader |g, a, _, _| g.compile_shader(Shad(a.id(0).unwrap()));
+            createBuffer |g, _, _, r| r.set_uint32(g.create_buffer().unwrap().0.get());
+            createFramebuffer |g, _, _, r| r.set_uint32(g.create_framebuffer().unwrap().0.get());
+            createProgram |g, _, _, r| r.set_uint32(g.create_program().unwrap().0.get());
+            createShader |g, a, _, r| r.set_uint32(g.create_shader(a.u(0)).unwrap().0.get());
+            createTexture |g, _, _, r| r.set_uint32(g.create_texture().unwrap().0.get());
+            createVertexArray |g, _, _, r| r.set_uint32(g.create_vertex_array().unwrap().0.get());
+            deleteBuffer |g, a, _, _| if let Some(n) = a.id(0) { g.delete_buffer(Buf(n)) };
+            deleteFramebuffer |g, a, _, _| if let Some(n) = a.id(0) { g.delete_framebuffer(Fbo(n)) };
+            deleteProgram |g, a, _, _| if let Some(n) = a.id(0) { g.delete_program(Prog(n)) };
+            deleteTexture |g, a, _, _| if let Some(n) = a.id(0) { g.delete_texture(Tex(n)) };
+            deleteVertexArray |g, a, _, _| if let Some(n) = a.id(0) { g.delete_vertex_array(Vao(n)) };
+            disable |g, a, _, _| g.disable(a.u(0));
+            drawArrays |g, a, _, _| g.draw_arrays(a.u(0), a.i(1), a.i(2));
+            drawArraysInstanced |g, a, _, _| g.draw_arrays_instanced(a.u(0), a.i(1), a.i(2), a.i(3));
+            enable |g, a, _, _| g.enable(a.u(0));
+            enableVertexAttribArray |g, a, _, _| g.enable_vertex_attrib_array(a.u(0));
+            framebufferTexture2D |g, a, _, _| g.framebuffer_texture_2d(a.u(0), a.u(1), a.u(2), a.id(3).map(Tex), a.i(4));
+            framebufferTextureLayer |g, a, _, _| g.framebuffer_texture_layer(a.u(0), a.u(1), a.id(2).map(Tex), a.i(3), a.i(4));
+            generateMipmap |g, a, _, _| g.generate_mipmap(a.u(0));
+            getProgramInfoLog |g, a, s, r| r.set(v8::String::new(s, &g.get_program_info_log(Prog(a.id(0).unwrap()))).unwrap().into());
+            getProgramParameter |g, a, _, r| r.set_bool(g.get_program_link_status(Prog(a.id(0).unwrap())));
+            getShaderInfoLog |g, a, s, r| r.set(v8::String::new(s, &g.get_shader_info_log(Shad(a.id(0).unwrap()))).unwrap().into());
+            getShaderParameter |g, a, _, r| r.set_bool(g.get_shader_compile_status(Shad(a.id(0).unwrap())));
+            getUniformLocation |g, a, s, r| r.set_int32(g.get_uniform_location(Prog(a.id(0).unwrap()), &crate::js::s(s, a.0, 1)).map_or(-1, |u| u.0 as i32));
+            linkProgram |g, a, _, _| g.link_program(Prog(a.id(0).unwrap()));
+            pixelStorei |g, a, _, _| g.pixel_store_i32(a.u(0), a.i(1));
+            shaderSource |g, a, s, _| g.shader_source(Shad(a.id(0).unwrap()), &crate::js::s(s, a.0, 1));
+            texImage2D |g, a, _, _| g.tex_image_2d(a.u(0), a.i(1), a.i(2), a.i(3), a.i(4), 0, a.u(5), a.u(6), glow::PixelUnpackData::Slice(a.0.get(7).is_array_buffer_view().then(|| bytes(a.0, 7)).as_deref()));
+            texParameteri |g, a, _, _| g.tex_parameter_i32(a.u(0), a.u(1), a.i(2));
+            texStorage3D |g, a, _, _| g.tex_storage_3d(a.u(0), a.i(1), a.u(2), a.i(3), a.i(4), a.i(5));
+            texSubImage3D |g, a, _, _| g.tex_sub_image_3d(a.u(0), a.i(1), a.i(2), a.i(3), a.i(4), a.i(5), a.i(6), a.i(7), a.u(8), a.u(9), glow::PixelUnpackData::Slice(Some(&bytes(a.0, 10))));
+            uniform1f |g, a, _, _| g.uniform_1_f32(a.at(0).as_ref(), a.f(1));
+            uniform1i |g, a, _, _| g.uniform_1_i32(a.at(0).as_ref(), a.i(1));
+            uniform2f |g, a, _, _| g.uniform_2_f32(a.at(0).as_ref(), a.f(1), a.f(2));
+            uniform4f |g, a, _, _| if a.0.get(1).is_array_buffer_view() {
+                let v: Vec<f32> = bytes(a.0, 1).chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+                g.uniform_4_f32_slice(a.at(0).as_ref(), &v);
+            } else {
+                g.uniform_4_f32(a.at(0).as_ref(), a.f(1), a.f(2), a.f(3), a.f(4));
+            };
+            useProgram |g, a, _, _| g.use_program(a.id(0).map(Prog));
+            vertexAttribDivisor |g, a, _, _| g.vertex_attrib_divisor(a.u(0), a.u(1));
+            vertexAttribIPointer |g, a, _, _| g.vertex_attrib_pointer_i32(a.u(0), a.i(1), a.u(2), a.i(3), a.i(4));
+            vertexAttribPointer |g, a, _, _| g.vertex_attrib_pointer_f32(a.u(0), a.i(1), a.u(2), a.0.get(3).is_true(), a.i(4), a.i(5));
+            viewport |g, a, _, _| g.viewport(a.i(0), a.i(1), a.i(2), a.i(3));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_png_turns_over_and_keeps_its_colours() {
+        let mut file = vec![];
+        let mut e = png::Encoder::new(&mut file, 1, 2);
+        e.set_color(png::ColorType::Rgba);
+        e.write_header().unwrap().write_image_data(&[255, 0, 0, 255, 0, 200, 0, 128]).unwrap();
+        assert_eq!(super::decode(&file, false, false).unwrap(), (1, 2, vec![255, 0, 0, 255, 0, 200, 0, 128]));
+        assert_eq!(super::decode(&file, true, true).unwrap().2, vec![0, 100, 0, 128, 255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn the_window_keeps_its_picture_until_there_is_a_new_one() {
+        let pic = |n| super::Picture { tex: glow::NativeTexture(std::num::NonZeroU32::new(n).unwrap()), w: 1, h: 1 };
+        let mut p = super::Pictures::default();
+        assert_eq!(p.show(), None);
+        p.next = Some(pic(1));
+        assert_eq!((p.show(), p.show()), (Some(pic(1)), Some(pic(1))));
+    }
+}

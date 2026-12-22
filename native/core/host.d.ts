@@ -17,6 +17,13 @@ interface Host {
   write(path: string, text: string): void;
   list(dir: string): string[];
   random(n: number): ArrayBuffer;
+  /** A packed message to the other thread: the core's to the map, the map's to the core. */
+  post(b: ArrayBuffer): void;
+  /** The map's thread only (app/src/map.rs). */
+  inflate(b: Uint8Array, max: number): ArrayBuffer;
+  /** A texture of this size to draw in, and handing it to the window. */
+  glBegin(w: number, h: number): void;
+  glPresent(): void;
   /** The Lua runtime's wasm file. */
   luaWasm(): ArrayBuffer;
   /** Structured clone to bytes and back (V8's own format). */

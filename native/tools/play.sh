@@ -13,5 +13,5 @@ for _ in $(seq $((${SECS:-20} * 10))); do sleep 0.1; [ -s "$t/p.ppm" ] && break;
 kill $srv 2>/dev/null
 cat "$t/server.log" "$t/app.log"
 [ -s "$t/p.ppm" ] && magick "$t/p.ppm" "$out" && echo "picture $out"
-for p in "$t"/p.ppm.*; do [ -s "$p" ] && magick "$p" "${out%.png}-${p##*.}.png" && echo "picture ${out%.png}-${p##*.}.png"; done
+for p in "$t"/p.ppm.*; do [ -s "$p" ] && magick "ppm:$p" "${out%.png}-${p##*.}.png" && echo "picture ${out%.png}-${p##*.}.png"; done
 true

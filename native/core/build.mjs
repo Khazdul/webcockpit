@@ -1,4 +1,4 @@
-// Bundles the core for V8: node build.mjs <out.js>. Run by app/build.rs.
+// Bundles the core for V8: node build.mjs <folder>. Run by app/build.rs.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,9 +14,10 @@ const git = () => {
     return 'dev';
   }
 };
-const out = path.resolve(process.argv[2] ?? path.join(here, 'dist/core.js'));
-const r = await build({
-  entryPoints: [path.join(here, 'main.ts')],
+const out = path.resolve(process.argv[2] ?? path.join(here, 'dist'));
+fs.mkdirSync(out, { recursive: true });
+const bundle = (entry) => build({
+  entryPoints: [path.join(here, entry)],
   bundle: true,
   format: 'iife',
   target: 'es2024',
@@ -63,5 +64,7 @@ const r = await build({
     },
   ],
 });
-fs.mkdirSync(path.dirname(out), { recursive: true });
-fs.writeFileSync(out, `${fs.readFileSync(path.join(here, 'shim.js'), 'utf8')}\n${r.outputFiles[0].text}`);
+const shim = (f) => fs.readFileSync(path.join(here, f), 'utf8');
+const [core, map] = await Promise.all([bundle('main.ts'), bundle('map.ts')]);
+fs.writeFileSync(path.join(out, 'core.js'), `${shim('shim.js')}\n${core.outputFiles[0].text}`);
+fs.writeFileSync(path.join(out, 'map.js'), `${shim('shim.js')}\n${shim('gl-shim.js')}\n${map.outputFiles[0].text}`);

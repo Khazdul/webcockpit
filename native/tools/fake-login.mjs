@@ -26,6 +26,12 @@ net.createServer((s) => {
     gmcp('Comm.Channel.Text', { channel: 'tales', talker: 'Halbarad', 'talker-type': 'ally', text: "Halbarad narrates 'anyone for a walk to the Trollshaws tonight, we need a healer and somebody with a key'" });
     gmcp('Comm.Channel.Text', { channel: 'tells', talker: 'Borin', 'talker-type': 'ally', text: "Borin tells you 'on my way'" });
   };
+  // Two rooms of the map's; `w` and `e` go between them.
+  const room = (id, name) => {
+    gmcp('Room.Info', { id, name, exits: {} });
+    s.write(`\x1b[32m${name}\x1b[0m\r\nExits: north, south, west.\r\n\r\no HP:Fine>`);
+    s.write(GA);
+  };
   const line = (l) => {
     process.stdout.write(`< ${JSON.stringify(l)}\n`);
     if (step === 0) {
@@ -35,8 +41,8 @@ net.createServer((s) => {
       s.write('\r\nReconnecting.\r\n');
       for (let i = 1; i <= 120; i++) s.write(`Old line ${i} of the evening's text.\r\n`);
       world();
-      s.write('\r\no HP:Fine>');
-      s.write(GA);
+      s.write('\r\n');
+      room(5762513, "Valley's End");
     } else if (/'locate/.test(l)) {
       s.write("A troll - Inside  Far away  key: 'abcdefghi'\r\nBorin - On a hill  Very near  key: 'uxevjobve'\r\n\r\no HP:Fine>");
       s.write(GA);
@@ -44,6 +50,10 @@ net.createServer((s) => {
       s.write('You feel aware of this place.\r\n\r\no HP:Fine>');
       s.write(GA);
       setTimeout(() => s.write('[home] A troll arrives from the north.\r\n'), 200);
+    } else if (l === 'e') {
+      room(8466439, 'Mouth of the Valley');
+    } else if (l === 'w') {
+      room(5762513, "Valley's End");
     } else if (l === 'quit') {
       return s.end('Goodbye.\r\n');
     } else {

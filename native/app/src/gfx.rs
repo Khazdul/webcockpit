@@ -1,6 +1,7 @@
 //! Drawing in OpenGL ES 3: filled boxes and glyphs from one atlas, one draw
 //! call per frame. Knows of no window system: it is given a `glow` context.
 
+use crate::map::Picture;
 use crate::model::*;
 use glow::HasContext;
 use std::collections::HashMap;
@@ -34,10 +35,16 @@ void main() {
 const FRAG: &str = r#"#version 300 es
 precision mediump float;
 uniform sampler2D atlas;
+uniform sampler2D map;
 in highp vec2 uv;
 flat in vec4 c;
 out vec4 o;
 void main() {
+  if (c.a < 0.0) {
+    ivec2 p = ivec2(uv);
+    o = texelFetch(map, ivec2(p.x, textureSize(map, 0).y - 1 - p.y), 0);
+    return;
+  }
   float a = c.a * texelFetch(atlas, ivec2(uv), 0).r;
   o = vec4(c.rgb * a, a);
 }"#;
@@ -87,6 +94,8 @@ pub struct Gfx {
     /// Left, top, right, bottom: nothing is drawn outside.
     pub clip: Option<[f32; 4]>,
     pub cell: Cell,
+    /// The map as it is now.
+    pub map: Option<Picture>,
 }
 
 impl Gfx {
@@ -118,9 +127,10 @@ impl Gfx {
             gl.enable(glow::BLEND);
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
+            gl.uniform_1_i32(gl.get_uniform_location(prog, "map").as_ref(), 1);
             gl.get_uniform_location(prog, "view")
         };
-        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), icons: HashMap::new(), spare: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell };
+        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), icons: HashMap::new(), spare: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None };
         g.set_cell(cell);
         g
     }
@@ -207,6 +217,13 @@ impl Gfx {
         self.quad([x, y, w, h], [1.0, 1.0, 0.0, 0.0], c);
     }
 
+    /// The map, dot for dot.
+    pub fn picture(&mut self, x: f32, y: f32) {
+        if let Some(m) = self.map {
+            self.quad([x, y, m.w as f32, m.h as f32], [0.0, 0.0, m.w as f32, m.h as f32], [0.0, 0.0, 0.0, -1.0]);
+        }
+    }
+
     /// An SVG path in a box of 24 drawn with a round 2 wide line, `size` px high.
     pub fn icon(&mut self, x: f32, y: f32, size: f32, path: &str, c: [f32; 4]) {
         let n = size as u32;
@@ -243,6 +260,11 @@ impl Gfx {
             self.gl.clear_color(bg[0], bg[1], bg[2], 1.0);
             self.gl.clear(glow::COLOR_BUFFER_BIT);
             self.gl.uniform_2_f32(self.view.as_ref(), w as f32, h as f32);
+            if let Some(m) = self.map {
+                self.gl.active_texture(glow::TEXTURE1);
+                self.gl.bind_texture(glow::TEXTURE_2D, Some(m.tex));
+                self.gl.active_texture(glow::TEXTURE0);
+            }
             let bytes = std::slice::from_raw_parts(self.data.as_ptr().cast::<u8>(), self.data.len() * 4);
             self.gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
             self.gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, (self.data.len() / STRIDE) as i32);

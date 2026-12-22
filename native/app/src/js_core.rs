@@ -1,16 +1,17 @@
 //! The shared TypeScript core in V8, on a thread of its own. The thread
 //! sleeps until the socket, the window or a JavaScript timer wakes it.
 
+use crate::js::*;
+use crate::map::MapIn;
 use crate::model::*;
 use crate::net::{Address, Conn, NetEvent};
 use crate::scene::{Field, Layout, Op, Panel};
 use crate::store::{Op as Write, Store};
 use serde::Deserialize;
 use std::cell::RefCell;
-use v8::{ValueDeserializerHelper, ValueSerializerHelper};
 use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 static CORE_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/core.js"));
 
@@ -18,17 +19,18 @@ pub enum CoreIn {
     Ui(UiEvent),
     /// With the connection's number: a late word from an old one is dropped.
     Net(u32, NetEvent),
+    /// From the map's thread (core/map.ts), packed.
+    Map(Vec<u8>),
 }
 
 struct Host {
-    start: Instant,
-    origin: f64,
     dir: PathBuf,
     store: Store,
     addr: Address,
     conn: Conn,
     conn_no: u32,
     inbox: Sender<CoreIn>,
+    map: Sender<MapIn>,
     emit: Box<dyn Fn(Vec<CoreEvent>)>,
 }
 
@@ -38,16 +40,15 @@ fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
 }
 
 /// Starts the core. `dir` holds its files; `emit` gets one batch per event.
-pub fn start(addr: Address, dir: PathBuf, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
+pub fn start(addr: Address, dir: PathBuf, map: Sender<MapIn>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
     let (inbox, rx) = channel();
     let me = inbox.clone();
     std::thread::Builder::new()
         .name("core".into())
         .stack_size(8 << 20)
         .spawn(move || {
-            let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
             let store = Store::open(dir.join("data.sqlite")).expect("the app's data file");
-            let h = Host { start: Instant::now(), origin: now.as_secs_f64() * 1000.0, dir, store, addr, conn: Conn::default(), conn_no: 0, inbox: me, emit: Box::new(emit) };
+            let h = Host { dir, store, addr, conn: Conn::default(), conn_no: 0, inbox: me, map, emit: Box::new(emit) };
             HOST.set(Some(h));
             run(rx);
         })
@@ -55,55 +56,16 @@ pub fn start(addr: Address, dir: PathBuf, emit: impl Fn(Vec<CoreEvent>) + Send +
     inbox
 }
 
-type Scope<'s, 'i> = v8::PinScope<'s, 'i>;
-type Args<'s> = v8::FunctionCallbackArguments<'s>;
-type Ret<'s> = v8::ReturnValue<'s>;
-
-fn s(scope: &mut Scope, args: &Args, i: i32) -> String {
-    args.get(i).to_rust_string_lossy(scope)
-}
-fn bytes(args: &Args, i: i32) -> Vec<u8> {
-    let Ok(v) = v8::Local::<v8::ArrayBufferView>::try_from(args.get(i)) else { return vec![] };
-    let mut b = vec![0; v.byte_length()];
-    v.copy_contents(&mut b);
-    b
-}
-fn buffer<'s>(scope: &mut Scope<'s, '_>, b: Vec<u8>) -> v8::Local<'s, v8::ArrayBuffer> {
-    let store = v8::ArrayBuffer::new_backing_store_from_vec(b).make_shared();
-    v8::ArrayBuffer::with_backing_store(scope, &store)
-}
-
-fn now(_: &mut Scope, _: Args, mut r: Ret) {
-    r.set_double(host(|h| h.start.elapsed().as_secs_f64() * 1000.0));
-}
-fn time_origin(_: &mut Scope, _: Args, mut r: Ret) {
-    r.set_double(host(|h| h.origin));
-}
-fn log(scope: &mut Scope, a: Args, _: Ret) {
-    eprintln!("core: {}", s(scope, &a, 0));
-}
-fn encode(scope: &mut Scope, a: Args, mut r: Ret) {
-    let b = s(scope, &a, 0).into_bytes();
-    r.set(buffer(scope, b).into());
-}
-fn decode(scope: &mut Scope, a: Args, mut r: Ret) {
-    let b = bytes(&a, 0);
-    if let Some(t) = v8::String::new(scope, &String::from_utf8_lossy(&b)) {
-        r.set(t.into());
-    }
-}
-fn decode16(scope: &mut Scope, a: Args, mut r: Ret) {
-    let w: Vec<u16> = bytes(&a, 0).chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-    if let Some(t) = v8::String::new_from_two_byte(scope, &w, v8::NewStringType::Normal) {
-        r.set(t.into());
-    }
-}
 fn emit(scope: &mut Scope, a: Args, _: Ret) {
     let json = s(scope, &a, 0);
     match serde_json::from_str::<Vec<Wire>>(&json) {
         Ok(w) => host(|h| (h.emit)(w.into_iter().map(CoreEvent::from).collect())),
         Err(e) => eprintln!("core: an event the window cannot read: {e}: {json}"),
     }
+}
+/// A message for the map, packed.
+fn post(_: &mut Scope, a: Args, _: Ret) {
+    host(|h| _ = h.map.send(MapIn::Say(ab(a.get(0)))));
 }
 fn connect(_: &mut Scope, _: Args, _: Ret) {
     host(|h| {
@@ -130,12 +92,6 @@ fn close(_: &mut Scope, _: Args, _: Ret) {
 fn inside(dir: &Path, p: &str) -> Option<PathBuf> {
     let p = Path::new(p);
     p.components().all(|c| matches!(c, Component::Normal(_))).then(|| dir.join(p))
-}
-fn throw(scope: &mut Scope, msg: &str) {
-    if let Some(m) = v8::String::new(scope, msg) {
-        let e = v8::Exception::error(scope, m);
-        scope.throw_exception(e);
-    }
 }
 fn read(scope: &mut Scope, a: Args, mut r: Ret) {
     let p = s(scope, &a, 0);
@@ -178,50 +134,11 @@ fn list(scope: &mut Scope, a: Args, mut r: Ret) {
     r.set(v8::Array::new_with_elements(scope, &v).into());
 }
 
-fn random(scope: &mut Scope, a: Args, mut r: Ret) {
-    let mut b = vec![0u8; a.get(0).uint32_value(scope).unwrap_or(0) as usize];
-    getrandom::fill(&mut b).expect("random numbers");
-    r.set(buffer(scope, b).into());
-}
 fn lua_wasm(scope: &mut Scope, _: Args, mut r: Ret) {
     static WASM: &[u8] = include_bytes!("../../../node_modules/wasmoon/dist/glue.wasm");
     r.set(buffer(scope, WASM.to_vec()).into());
 }
 
-/// Structured clone, for what the core stores: no transfer, no host objects.
-struct Clone_;
-impl v8::ValueSerializerImpl for Clone_ {
-    fn throw_data_clone_error<'s>(&self, scope: &mut Scope<'s, '_>, message: v8::Local<'s, v8::String>) {
-        let e = v8::Exception::type_error(scope, message);
-        scope.throw_exception(e);
-    }
-}
-impl v8::ValueDeserializerImpl for Clone_ {}
-
-fn pack(scope: &mut Scope, a: Args, mut r: Ret) {
-    let w = v8::ValueSerializer::new(scope, Box::new(Clone_));
-    w.write_header();
-    let context = scope.get_current_context();
-    if w.write_value(context, a.get(0)) == Some(true) {
-        let b = w.release();
-        r.set(buffer(scope, b).into());
-    }
-}
-fn ab(v: v8::Local<v8::Value>) -> Vec<u8> {
-    let Ok(b) = v8::Local::<v8::ArrayBuffer>::try_from(v) else { return vec![] };
-    let store = b.get_backing_store();
-    store.iter().map(|c| c.get()).collect()
-}
-fn unpack(scope: &mut Scope, a: Args, mut r: Ret) {
-    let b = ab(a.get(0));
-    let d = v8::ValueDeserializer::new(scope, Box::new(Clone_), &b);
-    let context = scope.get_current_context();
-    if d.read_header(context) == Some(true)
-        && let Some(v) = d.read_value(context)
-    {
-        r.set(v);
-    }
-}
 fn db_meta(scope: &mut Scope, a: Args, mut r: Ret) {
     let db = s(scope, &a, 0);
     match host(|h| h.store.meta(db)) {
@@ -274,11 +191,13 @@ enum Wire {
     Tip(tag::Tip, String, f32, f32, String),
     Cursor(tag::Cursor, String),
     Focus(tag::Focus, String, u32, bool),
+    Anchor(tag::Anchor, u32),
+    After(tag::After, u32, String, Vec<(u32, u32, i64, i64, u8)>),
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
     tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit"
-        Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus");
+        Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Anchor "anchor" After "after");
 }
 
 fn line(text: String, runs: Vec<(u32, u32, i64, i64, u8)>) -> Line {
@@ -306,6 +225,8 @@ impl From<Wire> for CoreEvent {
             Wire::Mask(_, on) => CoreEvent::ServerEcho(on),
             Wire::Macros(_, m) => CoreEvent::Macros(m),
             Wire::State(_, s, why) => CoreEvent::State(s, why),
+            Wire::Anchor(_, id) => CoreEvent::Anchor(id),
+            Wire::After(_, id, t, r) => CoreEvent::After(id, line(t, r)),
             Wire::Quit(_) => CoreEvent::Quit,
             Wire::Layout(_, l) => CoreEvent::Panel(Panel::Layout(l)),
             Wire::Pane(_, id, ops) => CoreEvent::Panel(Panel::Pane(id, ops)),
@@ -318,11 +239,7 @@ impl From<Wire> for CoreEvent {
 }
 
 fn run(rx: Receiver<CoreIn>) {
-    static V8: std::sync::Once = std::sync::Once::new();
-    V8.call_once(|| {
-        v8::V8::initialize_platform(v8::new_default_platform(0, false).make_shared());
-        v8::V8::initialize();
-    });
+    boot();
     let isolate = &mut v8::Isolate::new(v8::CreateParams::default());
     v8::scope!(let hs, isolate);
     let context = v8::Context::new(hs, Default::default());
@@ -330,25 +247,20 @@ fn run(rx: Receiver<CoreIn>) {
     let global = context.global(scope);
 
     let obj = v8::Object::new(scope);
+    basics(scope, obj);
     macro_rules! give { ($($name:literal $f:ident)*) => { $({
         let k = v8::String::new(scope, $name).unwrap();
         let f = v8::Function::new(scope, $f).unwrap();
         obj.set(scope, k.into(), f.into());
     })* } }
-    give!("now" now "timeOrigin" time_origin "log" log "encode" encode "decode" decode "decode16" decode16 "emit" emit
+    give!("emit" emit
         "connect" connect "send" send "close" close "read" read "write" write "list" list
-        "random" random "luaWasm" lua_wasm "pack" pack "unpack" unpack "dbMeta" db_meta "dbRecords" db_records "dbWrite" db_write);
+        "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbWrite" db_write);
     let k = v8::String::new(scope, "host").unwrap();
     global.set(scope, k.into(), obj.into());
 
-    let code = v8::String::new(scope, CORE_JS).unwrap();
-    guarded(scope, |scope| v8::Script::compile(scope, code, None)?.run(scope));
+    load(scope, CORE_JS);
 
-    let function = |scope: &mut Scope, name: &str| {
-        let k = v8::String::new(scope, name).unwrap();
-        let f = global.get(scope, k.into()).expect(name);
-        v8::Global::new(scope, v8::Local::<v8::Function>::try_from(f).expect(name))
-    };
     let start = function(scope, "coreStart");
     let net = function(scope, "coreNet");
     let submit = function(scope, "coreSubmit");
@@ -358,31 +270,11 @@ fn run(rx: Receiver<CoreIn>) {
     let wheel = function(scope, "coreWheel");
     let field = function(scope, "coreField");
     let own = function(scope, "coreOwn");
+    let map = function(scope, "coreMap");
     let quit = function(scope, "coreQuit");
     let tick = function(scope, "coreTick");
     let next = function(scope, "coreNext");
     let flush = function(scope, "coreFlush");
-
-    // Each call's microtasks run when it returns, so `flush` sees their work.
-    fn call(scope: &mut Scope, f: &v8::Global<v8::Function>, args: &[Arg]) -> f64 {
-        v8::scope!(let hs, scope);
-        let f = v8::Local::new(hs, f);
-        let args: Vec<v8::Local<v8::Value>> = args
-            .iter()
-            .map(|a| match a {
-                Arg::Str(s) => v8::String::new(hs, s).unwrap().into(),
-                Arg::Num(n) => v8::Number::new(hs, *n).into(),
-                Arg::Bool(b) => v8::Boolean::new(hs, *b).into(),
-                Arg::Bytes(b) => {
-                    let n = b.len();
-                    let buf = buffer(hs, b.clone());
-                    v8::Uint8Array::new(hs, buf, 0, n).unwrap().into()
-                }
-            })
-            .collect();
-        let this = v8::undefined(hs).into();
-        guarded(hs, |s| f.call(s, this, &args)).and_then(|v| v.number_value(hs)).unwrap_or(-1.0)
-    }
 
     call(scope, &start, &[]);
     loop {
@@ -409,15 +301,19 @@ fn run(rx: Receiver<CoreIn>) {
                 call(scope, &net, &args);
                 call(scope, &flush, &[]);
             }
+            Ok(CoreIn::Map(b)) => {
+                call(scope, &map, &[Arg::Buffer(b)]);
+                call(scope, &flush, &[]);
+            }
             Ok(CoreIn::Ui(e)) => {
                 match e {
                     UiEvent::Submit { text, secret } => call(scope, &submit, &[Arg::Str(text), Arg::Bool(secret)]),
                     UiEvent::Key(name) => call(scope, &key, &[Arg::Str(name)]),
-                    UiEvent::Size { cols, rows } => call(scope, &size, &[Arg::Num(cols.into()), Arg::Num(rows.into())]),
+                    UiEvent::Size { cols, rows, cell } => call(scope, &size, &[Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
                     UiEvent::Mouse { win, what, x, y } => call(scope, &mouse, &[Arg::Str(win), Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into())]),
                     UiEvent::Wheel { win, x, y, dx, dy } => call(scope, &wheel, &[Arg::Str(win), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(dx.into()), Arg::Num(dy.into())]),
                     UiEvent::Field { pane, id, what, text, seq } => call(scope, &field, &[Arg::Str(pane), Arg::Num(id.into()), Arg::Str(what.into()), Arg::Str(text), Arg::Num(seq.into())]),
-                    UiEvent::Own { pane, cols, rows } => call(scope, &own, &[Arg::Str(pane), Arg::Num(cols.into()), Arg::Num(rows.into())]),
+                    UiEvent::Own { pane, cols, rows, cell } => call(scope, &own, &[Arg::Str(pane), Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
                     UiEvent::Quit(done) => {
                         call(scope, &quit, &[]);
                         // Saving goes through a few timers of the core's.
@@ -435,20 +331,3 @@ fn run(rx: Receiver<CoreIn>) {
     }
 }
 
-enum Arg {
-    Str(String),
-    Num(f64),
-    Bool(bool),
-    Bytes(Vec<u8>),
-}
-
-/// Runs `f`; an exception is printed with its stack and gives `None`.
-fn guarded<'s, 'i>(scope: &mut Scope<'s, 'i>, f: impl FnOnce(&mut Scope<'s, 'i>) -> Option<v8::Local<'s, v8::Value>>) -> Option<v8::Local<'s, v8::Value>> {
-    v8::tc_scope!(let tc, scope);
-    let r = f(tc);
-    if let Some(e) = tc.exception() {
-        let what = tc.stack_trace().unwrap_or(e).to_rust_string_lossy(tc);
-        eprintln!("core: {what}");
-    }
-    r
-}

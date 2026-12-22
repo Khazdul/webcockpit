@@ -46,6 +46,21 @@ impl TextPane {
         }
     }
 
+    /// A line of ours after an older one: what is in view keeps its place.
+    pub fn after(&mut self, id: u32, line: Line) {
+        let Some(n) = self.out.after(id, line) else { return };
+        let move_on = |at: &mut At| {
+            if at.0 >= n {
+                at.0 += 1;
+            }
+        };
+        self.top.iter_mut().for_each(move_on);
+        for (a, b) in self.sel.iter_mut() {
+            move_on(a);
+            move_on(b);
+        }
+    }
+
     /// Rows above the divider, and the live rows below it.
     fn split(&self) -> (usize, usize) {
         let want = (SPLIT_SHARE * self.rows as f32).round() as usize;

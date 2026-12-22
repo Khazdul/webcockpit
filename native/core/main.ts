@@ -30,6 +30,10 @@ import { FileProfiles } from './profiles';
 import { PaneSurface } from './surface';
 import { CharacterView, GroupView, type PaneEnv, TimersView } from './views/builtin';
 import { CommView } from './views/comm';
+import { MapView } from './views/map';
+import { MapMarkHub } from '../../src/map/marks';
+import { RoomNotes, isExitsLine } from '../../src/map/notes';
+import type { FromMap } from './map';
 
 // ------------------------------------------------------------ to the window
 
@@ -42,6 +46,8 @@ type Wire =
   | ['mask', boolean]
   | ['macros', string[]]
   | ['state', string, string]
+  | ['anchor', number] // the line just sent may get others after it
+  | ['after', number, string, WireRun[]]
   | ['quit']
   | CockpitWire;
 
@@ -74,6 +80,8 @@ const CLS: Record<string, number> = {
   'wc-help-text': ui('body'),
   'wc-help-note': ui('hint'),
   'wc-help-code': ui('item'),
+  'wc-note-label': ui('note'),
+  'wc-note-text': ui('note'),
 };
 const BOLD_CLS = new Set(['wc-help-group', 'wc-help-heading', 'wc-help-syntax']);
 
@@ -154,7 +162,13 @@ const paneEnv: PaneEnv = {
 };
 const character = new CharacterView(paneEnv);
 const comm = new CommView(paneEnv, bus, openDb);
-for (const p of [character, new GroupView(paneEnv), new TimersView(paneEnv), comm]) cockpit.add(p);
+const marks = new MapMarkHub();
+const notes = new RoomNotes({ enabled: () => store.get().mapper.notes });
+let cell = { w: 0, h: 0, dpr: 1 };
+/** In a window of its own, perhaps on a screen of another scale. */
+let mapCell: typeof cell | null = null;
+const map = new MapView({ ...paneEnv, bus, marks, notes, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tip: (text) => cockpit.tell(text) });
+for (const p of [character, new GroupView(paneEnv), new TimersView(paneEnv), comm, map]) cockpit.add(p);
 game.subscribe((part) => {
   if (part === 'char') character.settle();
   if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
@@ -170,7 +184,7 @@ cockpit.onLayout(() => {
 let rows = 0;
 
 /** Rows that are ours, not the game's: no rule sees them. */
-function print(rows: readonly StyledRow[]): void {
+function print(rows: readonly StyledRow[], after?: number): void {
   for (const row of rows) {
     let text = '';
     const runs: WireRun[] = [];
@@ -181,7 +195,7 @@ function print(rows: readonly StyledRow[]): void {
       if (text.length === at) continue;
       runs.push(s.run ? wireRuns([{ start: at, end: text.length, ...s.run }])[0]! : [at, text.length, CLS[cls] ?? -1, -1, BOLD_CLS.has(cls) ? 1 : 0]);
     }
-    out(['line', text, runs, 2]);
+    out(after === undefined ? ['line', text, runs, 2] : ['after', after, text, runs]);
   }
 }
 
@@ -293,6 +307,7 @@ async function startScripts(): Promise<void> {
     storage: localStorage,
     gmcp,
     panes: new PaneSurface(cockpit, store),
+    map: marks,
   });
   await h.start();
   scripts = h;
@@ -314,7 +329,23 @@ function tellMacros(): void {
 }
 
 const show = (l: Line, kind: 0 | 1 | 2): void => out(['line', l.text, wireRuns(l.runs), kind]);
-bus.on('text.display', ({ line, source, local }) => show(line, local ? 2 : source.prompt ? 1 : 0));
+/** Exits lines: a room's note comes after them. */
+const anchors = new WeakMap<Line, number>();
+let anchorSeq = 0;
+bus.on('text.display', ({ line, source, local }) => {
+  show(line, local ? 2 : source.prompt ? 1 : 0);
+  if (local || !notes.wanted() || !isExitsLine(source)) return;
+  anchors.set(line, ++anchorSeq);
+  out(['anchor', anchorSeq]);
+});
+notes.attach(bus, {
+  watchAnchor: () => {},
+  insertAfter: (line, rows) => {
+    const id = anchors.get(line);
+    if (id !== undefined) print(rows, id);
+    return id !== undefined;
+  },
+});
 bus.on('text.displayPartial', ({ line }) => out(['partial', line.text, wireRuns(line.runs)]));
 bus.on('sys.message', ({ text }) => {
   const t = `[SYSTEM] ${text}`;
@@ -333,6 +364,7 @@ bus.on('cmd.sent', (c) => {
 bus.on('telnet.echo', ({ serverEchoes }) => out(['mask', serverEchoes]));
 let charName = '';
 bus.on('gmcp', (m) => {
+  map.keep(gmcpKey(m), m);
   const n = gmcpKey(m) === 'char.name' ? (m.data as { name?: unknown } | undefined)?.name : null;
   if (typeof n === 'string' && n) charName = n;
 });
@@ -381,17 +413,24 @@ Object.assign(globalThis, {
   coreSubmit: (text: string, secret: boolean): void => (secret && isConnected() ? session.sendCommand(text) : user(() => script.input(text))),
   coreKey: (name: string): void => user(() => void script.runMacro(name)),
   /** The window in cells, the input line's row among them. */
-  coreSize: (c: number, r: number): void => cockpit.resize(c, r),
+  coreSize(c: number, r: number, w: number, h: number, dpr: number): void {
+    cell = { w, h, dpr };
+    cockpit.resize(c, r);
+    map.sync();
+  },
+  coreMap: (b: ArrayBuffer): void => map.take(host.unpack(b) as FromMap),
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
   coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number): void => cockpit.mouse(win, what, x, y),
   coreWheel: (win: string, x: number, y: number, dx: number, dy: number): void => cockpit.wheel(win, x, y, dx, dy),
   coreField: (pane: string, id: number, type: FieldEvent['type'], text: string, seq: number): void =>
     cockpit.field(pane, id, (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent, seq),
   /** A pane's own window: its size, or that it was closed. */
-  coreOwn(pane: string, c: number, r: number): void {
+  coreOwn(pane: string, c: number, r: number, w: number, h: number, dpr: number): void {
     if (!cockpit.has(pane)) return;
+    if (pane === 'map' && c > 0) mapCell = { w, h, dpr };
     if (c > 0) cockpit.resizeOwn(pane, c, r);
     else cockpit.close(pane);
+    if (pane === 'map') map.sync();
   },
   coreQuit(): void {
     session.disconnect();
