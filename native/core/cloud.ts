@@ -15,7 +15,7 @@
 import { drafts, dropDrafts } from './drafts';
 import type { OwnerSync } from '../../src/chrome/frames/start-menu-model';
 import type { SyncKind } from '../../shared/cloud/api';
-import { onPlaying, setPlaying } from '../../src/core/playing';
+import { isPlaying, setPlaying } from '../../src/core/playing';
 import { currentSpace } from '../../src/core/space';
 import { noteSynced, onStored } from '../../src/core/store-events';
 import type { ProfileStore } from '../../src/profiles/store';
@@ -146,7 +146,15 @@ export class Cloud {
   constructor(private readonly h: CloudHost) {}
 
   playing(on: boolean): void {
-    setPlaying(on);
+    this.inGame = on;
+    // A lost session starts the app again: not while the game's last text is there to read, or to reconnect from.
+    if (on) setPlaying(true);
+    else this.soon();
+  }
+  /** The start page is shown. */
+  atStart(): void {
+    setPlaying(false);
+    if (this.address) void sessionLostLater();
   }
 
   /** An account's first start here: nothing of it is in the app yet. */
@@ -213,17 +221,12 @@ export class Cloud {
       if (kind === 'runSealed') this.uploads?.kick();
     });
     onStored((kind) => (KINDS as readonly string[]).includes(kind) && (kind === 'profile' || kind === 'script' || kind === 'character' || (kind === 'looks' || kind === 'lookImage') && this.writes.has(kind) || !this.inGame) && this.soon());
-    onPlaying((on) => {
-      this.inGame = on;
-      if (on) return;
-      void sessionLostLater();
-      this.soon();
-    });
     setInterval(() => void this.sync(), PERIOD);
     await this.sync();
     await this.uploads?.start();
   }
   private inGame = false;
+  private told = false;
 
   /** Today's copy of the account is on this machine; without it nothing is written. */
   private async backedUp(): Promise<void> {
@@ -265,7 +268,11 @@ export class Cloud {
     if (!this.engine || this.paused) return;
     try {
       const r = await this.engine.sync();
-      if (r.type === 'session_ended') return sessionLost(r.reason);
+      if (r.type === 'session_ended') {
+        if (isPlaying() && !this.told) this.h.sys('The account is logged out from elsewhere. The app starts again without it when you go to the start page.');
+        this.told = true;
+        return sessionLost(r.reason);
+      }
       await this.uploads?.afterSync(r, this.engine.status.get());
       const { waiting } = this.engine.status.get();
       if (r.type === 'synced') {

@@ -374,6 +374,7 @@ export class Menus {
     this.ui.push(this.start);
     void this.characters.read();
     this.h.viewed();
+    this.h.cloud.atStart();
   }
 
   private owner(): ReturnType<typeof ownerRow> | null {
