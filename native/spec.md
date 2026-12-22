@@ -46,6 +46,12 @@
   after a crash. How it is built: `notes/editor.md`.
 - Scripts are turned on and off, set, written, imported and exported, with
   the web's completion, help and manual (`notes/editor.md`).
+- Characters, while logged in: the account's characters and each one's page,
+  as the web's (ADR 0180), with its notes and Remove. The words and numbers
+  are the web's `src/characters/view.ts`. Portrait opens the look picker
+  over the page, with the record's race and sex; only the character being
+  played is told to the directory. Runs, and what is said of runs, come with
+  History (`CharactersHost.history`).
 
 ## 2c. The bar
 

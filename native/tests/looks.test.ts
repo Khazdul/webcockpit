@@ -16,6 +16,7 @@ import { defaultSettings } from '../../src/settings/types';
 import { ServerModel, newLink, remoteFor } from '../../tests/unit/cloud-sync-model';
 import { imagesKept, writing } from '../core/cloud';
 import { Looks } from '../core/looks';
+import { LookPicker } from '../core/ui/look-picker';
 
 const IMAGE = 'A'.repeat(22);
 const image = (label: string) => ({ id: IMAGE, label, webp: 'UklGRg==', created: 1 });
@@ -182,7 +183,7 @@ describe('others’ looks', () => {
       settings.character = { ...settings.character, shareLook: on };
       for (const fn of told) fn(settings, was);
     };
-    return { looks, group, face, wait, share: share_ };
+    return { game, looks, group, face, wait, share: share_ };
   }
 
   it('are asked for once, the players of the group only, and nothing is told', async () => {
@@ -248,6 +249,30 @@ describe('others’ looks', () => {
     await Promise.all([a.looks.release(), a.wait()]);
     expect(told().at(-1)).toBe('DELETE {}');
     expect(new Set(asked.filter(([, u]) => u === '/api/look').map(([, , b]) => (JSON.parse(b) as { key: string }).key)).size).toBe(1);
+  });
+
+  it('a look chosen for a character that is not played is kept by its name and told to nobody', async () => {
+    writes = ['looks'];
+    answers['PUT /api/look'] = () => null;
+    const a = start();
+    await a.wait();
+    const told = (): string[] => asked.filter(([, u]) => u === '/api/look').map(([, , b]) => (JSON.parse(b) as { name: string }).name);
+    expect(told()).toEqual(['ole']);
+    const subject = { name: 'Nimloth', race: 'Elf', subrace: 'Silvan elf', sex: 'female' as const, level: 22 };
+    const open = () => new LookPicker({ changed: () => {}, pop: () => {} } as never, { looks: a.looks, game: a.game, login: () => false } as never, { name: 'Nimloth', self: true, subject }) as unknown as { look(): { auto: unknown; text: string; name: string }; choose(l: object): void; finish(keep: boolean): void };
+    let p = open();
+    expect(p.look()).toMatchObject({ name: 'Nimloth', text: expect.stringContaining('female'), auto: { kind: 'drawn', sex: 'female' } });
+    p.choose({ src: 'lib', id: 'elf-f-noldor' });
+    expect(a.looks.store.lookFor('Nimloth')).toEqual({ src: 'lib', id: 'elf-f-noldor' });
+    p.finish(false);
+    expect(a.looks.store.lookFor('Nimloth')).toBeNull();
+    p = open();
+    p.choose({ src: 'lib', id: 'elf-f-noldor' });
+    p.finish(true);
+    await a.wait();
+    expect(a.looks.store.stored('nimloth')).toEqual({ src: 'lib', id: 'elf-f-noldor' });
+    expect(a.looks.store.stored('Ole')).toBeNull();
+    expect(told()).toEqual(['ole']);
   });
 
   it('a shared image is fetched once, and drawn when the painter has it', async () => {

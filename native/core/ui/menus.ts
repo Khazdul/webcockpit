@@ -10,6 +10,7 @@ import type { Transition } from '../../../src/gmcp/clock';
 import type { MapFiles } from '../map-files';
 import type { Runs } from '../runs';
 import type { Rect } from './svg';
+import { Characters, CharactersPage, type CharactersHost } from './characters-page';
 import { Bar, type BarButton, type BarHost } from './bar';
 import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups';
 import { LK } from './lantern';
@@ -61,6 +62,8 @@ export interface MenusHost {
   /** Where the input row's end is. */
   inputRow: BarHost['place'];
   runs: Runs;
+  /** The account's records of its characters. */
+  characters: CharactersHost['store'];
   /** What the look picker chooses in. */
   looks: Pick<LookPickerHost, 'game' | 'looks'>;
   files: MapFiles;
@@ -78,6 +81,7 @@ export class Menus {
   private readonly writers = new Set<{ page: ScriptEditor; id: string | null }>();
   private placed = '';
   private readonly start: StartMenu;
+  private readonly characters: Characters;
   private loaded = false;
   private atOnce = false;
   private begun = false;
@@ -85,10 +89,22 @@ export class Menus {
   constructor(private readonly h: MenusHost) {
     this.ui = new Ui((w) => h.out(w));
     this.tools = new Tools((w) => h.out(w));
+    this.characters = new Characters({
+      store: h.characters,
+      looks: h.looks.looks,
+      account: () => h.cloud.name ?? '',
+      seen: () => this.begun && !this.playing && h.cloud.name !== null,
+      // (Logged in already: nothing to leave for.)
+      look: ({ name, snap }) => {
+        const subject = { name, race: snap.race ?? null, subrace: snap.subrace ?? null, sex: snap.sex ?? null, level: snap.level ?? null };
+        this.ui.push(new LookPicker(this.ui, { ...h.looks, store: h.store, login: () => false }, { name, self: true, subject }));
+      },
+    }, () => this.ui.changed());
     this.start = new StartMenu({
       scenery: this.scenery,
       owner: () => this.owner(),
       profile: () => h.profile(),
+      characters: () => (h.cloud.name === null ? null : (this.characters.items?.length ?? 0)),
       open: (what) => void this.open(what),
     }, this.ui);
     h.cloud.watch(() => this.ui.changed());
@@ -136,6 +152,7 @@ export class Menus {
       return this.h.enter();
     }
     if (message) this.start.flash(message);
+    void this.characters.read();
     this.ui.changed();
   }
 
@@ -341,9 +358,10 @@ export class Menus {
   unsaved(): string[] {
     return [...[...this.editors].filter(([, e]) => e.page.unsaved()).map(([n]) => n), ...[...this.writers].filter((w) => w.page.unsaved()).map((w) => w.page.name)];
   }
-  /** The app ends: text that is not saved is kept for the next time. */
-  leaving(): void {
+  /** The app ends: text that is not saved is kept for the next time, and a character's notes are saved. */
+  leaving(): Promise<void> {
     for (const e of [...this.editors.values(), ...this.writers]) e.page.leaving();
+    return this.characters.leaving();
   }
 
   /** Back to the start page (Exit in the bar). */
@@ -351,6 +369,7 @@ export class Menus {
     this.bar.hideTip();
     this.ui.clear();
     this.ui.push(this.start);
+    void this.characters.read();
     this.h.viewed();
   }
 
@@ -382,6 +401,7 @@ export class Menus {
       });
       return ui.push(page);
     }
+    if (what === 'characters') return ui.push(new CharactersPage(ui, this.characters));
     if (what === 'scripts') {
       const page: ScriptsPage = this.scriptsPage(ui, (n) => this.script(n, page));
       return ui.push(page);
