@@ -56,6 +56,15 @@ pub struct Layout {
 #[derive(Deserialize, Debug, Clone, PartialEq)]
 pub struct Field(pub u32, pub f32, pub f32, pub f32, pub String, pub String, pub usize, pub u32, pub u32, pub Vec<String>);
 
+/// Text in cells over the menus' sheets (core/ui/cells.ts).
+#[derive(Deserialize, Debug, Clone, PartialEq)]
+pub struct Cells {
+    pub z: i32,
+    /// Nothing is drawn outside: left, top, right, bottom, px.
+    pub clip: [f32; 4],
+    pub ops: Vec<Op>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum Panel {
     Layout(Layout),
@@ -297,6 +306,19 @@ fn color(v: u32) -> [f32; 4] {
 fn shaded(v: u32) -> [f32; 4] {
     let [r, g, b, _] = color(v & 0xffffff);
     [r, g, b, 1.0 - (v >> 24) as f32 / 255.0]
+}
+
+/// The menus of a window from the bottom: its sheets, and between them the texts in cells. The sheets nearest are left for `Gfx::flush`.
+pub fn draw_menus(g: &mut Gfx, w: f32, h: f32) {
+    let grid = Grid { y0: 0.0, cw: g.cell.w, ch: g.cell.h, w, h };
+    let list = std::mem::take(&mut g.cells);
+    for (_, c) in &list {
+        g.lay_menus(c.z);
+        g.clip = Some(c.clip);
+        draw_ops(g, &c.ops, 0.0, 0.0, grid);
+        g.clip = None;
+    }
+    g.cells = list;
 }
 
 fn draw_ops(g: &mut Gfx, ops: &[Op], dx: f32, dy: f32, grid: Grid) {

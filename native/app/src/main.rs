@@ -104,6 +104,12 @@ struct App {
     own: HashMap<WindowId, (String, Win)>,
     /// MUME's texts to edit or read; `true`: the mouse is held in it.
     editors: HashMap<WindowId, (Editor, Win, bool)>,
+    /// The menus' own windows (an editor beside the game); `true`: drawn anew the next time.
+    tools: HashMap<WindowId, (String, Win, bool)>,
+    /// Asked for but not opened yet: id, title, size in logical px.
+    tools_new: Vec<(String, String, [f32; 2])>,
+    /// Where a check's keys and mouse go: a window of the menus', or '' the client's.
+    to: String,
     /// The menus have the keys and the mouse.
     modal: bool,
     /// The button is held on a sheet; the mouse was last over one.
@@ -208,6 +214,42 @@ impl App {
                     self.modal = on;
                     self.panes.focus = None;
                 }
+                CoreEvent::Cells { win, id, cells } => {
+                    if win.is_empty() {
+                        if let Some(w) = &mut self.win {
+                            w.gfx.text(id, cells);
+                        }
+                    } else if let Some((_, w, new)) = self.tools.values_mut().find(|t| t.0 == win) {
+                        w.gfx.text(id, cells);
+                        *new = true;
+                    }
+                }
+                CoreEvent::Tool { id, title: None, .. } => {
+                    self.tools_new.retain(|t| t.0 != id);
+                    self.tools.retain(|_, t| t.0 != id);
+                    if self.over.strip_prefix("tool/") == Some(&id) {
+                        self.over.clear();
+                    }
+                }
+                CoreEvent::Tool { id, title: Some(title), size } => match self.tools.values().find(|t| t.0 == id) {
+                    Some((_, w, _)) => {
+                        w.window.set_title(&title);
+                        w.window.focus_window();
+                    }
+                    None => self.tools_new.push((id, title, size)),
+                },
+                CoreEvent::Copy { text, primary } => {
+                    if self.playing {
+                        println!("copied {text:?}"); // a check leaves the clipboard alone
+                    } else if let Some(c) = &self.clipboard {
+                        if primary { c.store_primary(text) } else { c.store(text) }
+                    }
+                }
+                CoreEvent::ResetDead => {
+                    for w in self.win.iter().chain(self.tools.values().map(|t| &t.1)) {
+                        w.window.reset_dead_keys();
+                    }
+                }
                 CoreEvent::Fullscreen => {
                     if let Some(w) = &self.win {
                         let full = w.window.fullscreen().is_some();
@@ -231,13 +273,17 @@ impl App {
     fn letters(&mut self) {
         let own = self.own.values_mut().map(|o| &mut o.1);
         let texts = self.editors.values_mut().map(|e| &mut e.1);
-        for w in self.win.iter_mut().chain(own).chain(texts) {
+        let tools = self.tools.values_mut().map(|t| &mut t.1);
+        for w in self.win.iter_mut().chain(own).chain(texts).chain(tools) {
             w.ctx.make_current(&w.surface).expect("make current");
             w.gfx.set_cell(cell_for(&w.window));
         }
         self.tell_size();
         for (pane, win) in self.own.values() {
             self.tell_own(pane, win);
+        }
+        for (id, win, _) in self.tools.values() {
+            self.tell_tool(id, win);
         }
         self.place();
     }
@@ -253,6 +299,11 @@ impl App {
         let g = win.grid();
         let (cols, rows) = ((g.w / g.cw - 1.0).max(1.0) as u16, (g.h / g.ch).max(1.0) as u16);
         (self.to_core)(UiEvent::Own { pane: pane.into(), cols, rows, cell: [g.cw, g.ch, win.window.scale_factor() as f32] });
+    }
+
+    fn tell_tool(&self, id: &str, win: &Win) {
+        let g = win.grid();
+        (self.to_core)(UiEvent::Tool { id: id.into(), what: "size", px: [g.w, g.h], cell: [g.cw, g.ch, win.window.scale_factor() as f32] });
     }
 
     /// Draws at once, without waiting for the compositor's frame clock; only
@@ -311,6 +362,7 @@ impl App {
             }
         }
         self.panes.draw(g, "", grid);
+        scene::draw_menus(g, grid.w, grid.h);
         if self.asking {
             ask(g, grid.w, grid.h);
         }
@@ -347,6 +399,21 @@ impl App {
             w.show();
             if let Some(path) = &shot {
                 w.picture(&format!("{path}.{}", e.key));
+            }
+            if !self.playing {
+                w.surface.swap_buffers(&w.ctx).expect("swap");
+            }
+        }
+        for (id, w, new) in self.tools.values_mut() {
+            if !std::mem::take(new) && shot.is_none() {
+                continue;
+            }
+            w.ctx.make_current(&w.surface).expect("make current");
+            let s = w.window.inner_size();
+            scene::draw_menus(&mut w.gfx, s.width as f32, s.height as f32);
+            w.show();
+            if let Some(path) = &shot {
+                w.picture(&format!("{path}.{id}"));
             }
             if !self.playing {
                 w.surface.swap_buffers(&w.ctx).expect("swap");
@@ -398,7 +465,8 @@ impl App {
             "text" => CursorIcon::Text,
             _ => CursorIcon::Default,
         };
-        let own = self.own.values().find(|o| o.0 == self.over).map(|o| &o.1);
+        let tool = self.over.strip_prefix("tool/").and_then(|id| self.tools.values().find(|t| t.0 == id)).map(|t| &t.1);
+        let own = self.own.values().find(|o| o.0 == self.over).map(|o| &o.1).or(tool);
         if let Some(w) = own.or(self.win.as_ref()) {
             w.window.set_cursor(icon);
         }
@@ -420,6 +488,119 @@ impl App {
             let win = open(window, config, self.win.as_ref().map(|w| &w.ctx));
             self.own.insert(win.window.id(), (b.id.clone(), win));
         }
+    }
+
+    /// Opens the menus' own windows.
+    fn tool_windows(&mut self, el: &ActiveEventLoop) {
+        let (Some(config), Some(main)) = (&self.config, &self.win) else { return };
+        for (id, title, [w, h]) in std::mem::take(&mut self.tools_new) {
+            let size = winit::dpi::LogicalSize::new(w, h);
+            let attrs = Window::default_attributes().with_title(&title).with_name(format!("mumecockpit-{id}"), "tool").with_inner_size(size);
+            let window = glutin_winit::finalize_window(el, attrs, config).expect("a window");
+            let win = open(window, config, Some(&main.ctx));
+            self.tell_tool(&id, &win);
+            self.tools.insert(win.window.id(), (id, win, true));
+        }
+    }
+
+    /// An event of a window of the menus'.
+    fn tool_event(&mut self, el: &ActiveEventLoop, at: WindowId, ev: WindowEvent) {
+        let Some((id, w, new)) = self.tools.get_mut(&at) else { return };
+        let id = id.clone();
+        let (k, ch) = (w.window.scale_factor() as f32, w.gfx.cell.h);
+        let says = |what| UiEvent::Tool { id: id.clone(), what, px: [0.0; 2], cell: [0.0; 3] };
+        match ev {
+            WindowEvent::CloseRequested => (self.to_core)(says("close")),
+            WindowEvent::Focused(false) => (self.to_core)(says("blur")),
+            WindowEvent::Resized(s) => {
+                w.resize(s);
+                *new = true;
+                let (id, w, _) = &self.tools[&at];
+                self.tell_tool(id, w);
+                self.draw();
+            }
+            WindowEvent::ScaleFactorChanged { .. } => {
+                let _ = w.ctx.make_current(&w.surface);
+                w.gfx.set_cell(cell_for(&w.window));
+                *new = true;
+                let (id, w, _) = &self.tools[&at];
+                self.tell_tool(id, w);
+            }
+            WindowEvent::RedrawRequested => {
+                *new = true;
+                self.draw();
+            }
+            WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
+            WindowEvent::KeyboardInput { event: e, .. } if e.state == ElementState::Pressed => self.menu_press(&id, keys::name(e.physical_key, self.mods), &e.logical_key, e.text.as_deref()),
+            WindowEvent::CursorMoved { position: p, .. } => {
+                self.over = format!("tool/{id}");
+                self.tool_mouse(&id, "move", (p.x as f32, p.y as f32), k, 0.0);
+            }
+            WindowEvent::CursorLeft { .. } => self.tool_mouse(&id, "leave", self.mouse, k, 0.0),
+            WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => {
+                let down = state == ElementState::Pressed;
+                let n = if down { self.count_click() } else { 0 };
+                self.tool_mouse(&id, if down { "down" } else { "up" }, self.mouse, k, n as f32);
+            }
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Middle, .. } => {
+                self.tool_mouse(&id, "down", self.mouse, k, 1.0);
+                self.tool_mouse(&id, "up", self.mouse, k, 0.0);
+                self.paste_primary(&id);
+            }
+            WindowEvent::MouseWheel { delta, .. } => {
+                let rows = self.wheel_rows(delta, ch);
+                if rows != 0.0 {
+                    self.tool_mouse(&id, "wheel", self.mouse, k, rows);
+                }
+            }
+            _ => {}
+        }
+        let _ = el;
+    }
+    fn tool_mouse(&mut self, id: &str, what: &'static str, at: (f32, f32), k: f32, n: f32) {
+        self.mouse = at;
+        (self.to_core)(UiEvent::MenuMouse { win: id.into(), what, x: at.0 / k, y: at.1 / k, n, shift: self.mods.shift_key() });
+    }
+    /// What was selected last, for the menus.
+    fn paste_primary(&self, win: &str) {
+        if let Some(text) = self.clipboard.as_ref().filter(|_| !self.playing).and_then(|c| c.load_primary().ok()) {
+            (self.to_core)(UiEvent::MenuKey { win: win.into(), name: "Paste".into(), text, letter: String::new() });
+        }
+    }
+    /// Whole rows down of the wheel; what is left waits for the next turn.
+    fn wheel_rows(&mut self, delta: MouseScrollDelta, ch: f32) -> f32 {
+        self.wheel -= match delta {
+            MouseScrollDelta::LineDelta(_, y) => y * 3.0,
+            MouseScrollDelta::PixelDelta(p) => p.y as f32 / ch,
+        };
+        let rows = self.wheel.trunc();
+        self.wheel -= rows;
+        rows
+    }
+    /// The button went down: how many times in a row now.
+    fn count_click(&mut self) -> u32 {
+        let (x, y) = self.mouse;
+        let (at, (px, py), n) = self.click;
+        let again = at.elapsed() < Duration::from_millis(400) && (x - px).abs() + (y - py).abs() < 8.0;
+        self.click = (Instant::now(), (x, y), if again { n % 3 + 1 } else { 1 });
+        self.click.2
+    }
+    /// A key for the menus of a window ('' the client's).
+    fn menu_press(&self, win: &str, name: Option<String>, key: &Key, text: Option<&str>) {
+        let held = self.mods.control_key() || self.mods.alt_key();
+        let letter = match key {
+            Key::Character(c) if held => c.to_lowercase(),
+            _ => String::new(),
+        };
+        let text = if held { "" } else { text.unwrap_or("") };
+        // (Where a key has no letter of its own, as in another script, its place counts.)
+        let paste = (self.mods.control_key() && !self.mods.alt_key() && (letter == "v" || !letter.is_ascii() && name.as_deref() == Some("Ctrl+V"))) || name.as_deref() == Some("Shift+Insert");
+        let win = win.to_string();
+        let event = match self.clipboard.as_ref().filter(|_| paste).and_then(|c| c.load().ok()) {
+            Some(text) => UiEvent::MenuKey { win, name: "Paste".into(), text, letter: String::new() },
+            None => UiEvent::MenuKey { win, name: menu_key(name, key), text: text.into(), letter },
+        };
+        (self.to_core)(event);
     }
 
     /// Opens the windows for MUME's texts.
@@ -548,7 +729,7 @@ impl App {
 
     fn tell_menu(&self, what: &'static str, n: f32) {
         let k = self.win.as_ref().map_or(1.0, |w| w.window.scale_factor() as f32);
-        (self.to_core)(UiEvent::MenuMouse { what, x: self.mouse.0 / k, y: self.mouse.1 / k, n });
+        (self.to_core)(UiEvent::MenuMouse { win: String::new(), what, x: self.mouse.0 / k, y: self.mouse.1 / k, n, shift: self.mods.shift_key() });
     }
 
     fn tell_mouse(&self, what: &'static str) {
@@ -671,9 +852,7 @@ impl App {
     fn on_button(&mut self, el: &ActiveEventLoop, down: bool) {
         let (x, y) = self.mouse;
         if down {
-            let (at, (px, py), n) = self.click;
-            let again = at.elapsed() < Duration::from_millis(400) && (x - px).abs() + (y - py).abs() < 8.0;
-            self.click = (Instant::now(), (x, y), if again { n % 3 + 1 } else { 1 });
+            self.count_click();
             if self.on_menu() {
                 self.menu_drag = true;
                 return self.tell_menu("down", self.click.2 as f32);
@@ -742,7 +921,27 @@ impl App {
 
     fn play(&mut self, el: &ActiveEventLoop, step: play::Step) {
         use play::Step::*;
-        let Some(size) = self.win.as_ref().map(|w| w.window.inner_size()) else { return };
+        let tool = self.tools.values().find(|t| t.0 == self.to).map(|t| &t.1);
+        let Some((size, k)) = tool.or(self.win.as_ref()).map(|w| (w.window.inner_size(), w.window.scale_factor() as f32)) else { return };
+        if tool.is_some() {
+            let id = self.to.clone();
+            match step {
+                Type(c) => return self.menu_press(&id, None, &Key::Character(c.to_string().into()), Some(&c.to_string())),
+                Press { name, mods, key } => {
+                    self.mods = mods;
+                    self.menu_press(&id, Some(name), &key, key.to_text());
+                    return self.mods = ModifiersState::default();
+                }
+                Move(x, y) => return self.tool_mouse(&id, "move", (x * size.width as f32, y * size.height as f32), k, 0.0),
+                Button(down) => {
+                    let n = if down { self.count_click() } else { 0 };
+                    return self.tool_mouse(&id, if down { "down" } else { "up" }, self.mouse, k, n as f32);
+                }
+                Wheel(rows) => return self.tool_mouse(&id, "wheel", self.mouse, k, -rows),
+                Close => return (self.to_core)(UiEvent::Tool { id, what: "close", px: [0.0; 2], cell: [0.0; 3] }),
+                _ => {}
+            }
+        }
         let at = |x: f32, y: f32| (x * size.width as f32, y * size.height as f32);
         match step {
             Type(c) => self.on_press(el, None, &Key::Character(c.to_string().into()), Some(&c.to_string())),
@@ -769,6 +968,7 @@ impl App {
                     println!("| {}", l.unwrap_or_default());
                 }
             }
+            To(win) => self.to = win,
             Wait(_) => {}
         }
     }
@@ -794,13 +994,7 @@ impl App {
             return self.editor_does(id, does);
         }
         if self.modal {
-            let text = if self.mods.control_key() || self.mods.alt_key() { "" } else { text.unwrap_or("") };
-            let paste = name.as_deref() == Some("Ctrl+v") || name.as_deref() == Some("Ctrl+V");
-            let event = match self.clipboard.as_ref().filter(|_| paste).and_then(|c| c.load().ok()) {
-                Some(t) => UiEvent::MenuKey { name: "Paste".into(), text: t.lines().next().unwrap_or("").into() },
-                None => UiEvent::MenuKey { name: menu_key(name, key), text: text.into() },
-            };
-            return (self.to_core)(event);
+            return self.menu_press("", name, key, text);
         }
         if let Some(name) = &name
             && self.macros.contains(name)
@@ -837,12 +1031,22 @@ impl App {
     }
 }
 
-/// A key's name for the menus.
+/// A key's name for the menus: by its place, but what the layout makes of it
+/// goes first (Caps Lock as Escape, a letter where Escape sits).
 fn menu_key(name: Option<String>, key: &Key) -> String {
-    name.unwrap_or_else(|| match key {
+    let named = match key {
         Key::Named(k) => format!("{k:?}"),
         _ => String::new(),
-    })
+    };
+    let Some(name) = name else { return named };
+    let at = name.rfind('+').map_or(0, |i| i + 1);
+    let (held, place) = name.split_at(at);
+    if place.starts_with("Numpad") || place == named {
+        return name;
+    }
+    const TEXT: [&str; 10] = ["Escape", "Enter", "Tab", "Backspace", "Delete", "Space", "Home", "End", "PageUp", "PageDown"];
+    let moved = TEXT.contains(&named.as_str()) || named.starts_with("Arrow") || named.is_empty() && TEXT.contains(&place);
+    if moved { format!("{held}{named}") } else { name }
 }
 
 /// A key that edits a line; false when it does not.
@@ -978,15 +1182,21 @@ impl ApplicationHandler<AppEvent> for App {
                     self.own_windows(el);
                 }
                 self.editor_windows(el);
+                self.tool_windows(el);
             }
-            AppEvent::Map | AppEvent::Font => {}
+            AppEvent::Map => {}
+            AppEvent::Font => self.tools.values_mut().for_each(|t| t.2 = true),
             AppEvent::Sheet(s) => {
                 // `own/<pane>/...` lies in the pane's own window (core/cockpit.ts).
                 let id = s.as_ref().map_or_else(|id| id, |s| &s.place.id);
-                let own = id.strip_prefix("own/").and_then(|r| r.split('/').next());
-                let win = match own {
-                    Some(pane) => self.own.values_mut().find(|(p, _)| p == pane).map(|o| &mut o.1),
-                    None => self.win.as_mut(),
+                let part = |of: &str| id.strip_prefix(of).and_then(|r| r.split('/').next());
+                let win = match (part("own/"), part("tool/")) {
+                    (_, Some(tool)) => self.tools.values_mut().find(|t| t.0 == tool).map(|t| {
+                        t.2 = true;
+                        &mut t.1
+                    }),
+                    (Some(pane), _) => self.own.values_mut().find(|(p, _)| p == pane).map(|o| &mut o.1),
+                    _ => self.win.as_mut(),
                 };
                 if let Some(win) = win {
                     if !win.surface.is_current(&win.ctx) {
@@ -1006,6 +1216,9 @@ impl ApplicationHandler<AppEvent> for App {
     fn window_event(&mut self, el: &ActiveEventLoop, id: WindowId, ev: WindowEvent) {
         if self.editors.contains_key(&id) {
             return self.editor_event(el, id, ev);
+        }
+        if self.tools.contains_key(&id) {
+            return self.tool_event(el, id, ev);
         }
         if let Some((pane, win)) = self.own.get_mut(&id) {
             match &ev {
@@ -1062,7 +1275,13 @@ impl ApplicationHandler<AppEvent> for App {
             }
             WindowEvent::CursorMoved { position: p, .. } => self.on_move(el, p.x as f32, p.y as f32),
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => self.on_button(el, state == ElementState::Pressed),
+            WindowEvent::Focused(false) if self.modal => (self.to_core)(UiEvent::Tool { id: String::new(), what: "blur", px: [0.0; 2], cell: [0.0; 3] }),
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Middle, .. } => {
+                if self.modal {
+                    self.tell_menu("down", 1.0);
+                    self.tell_menu("up", 0.0);
+                    return self.paste_primary("");
+                }
                 if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load_primary().ok()) {
                     self.input.insert(t.lines().next().unwrap_or(""));
                     self.draw_soon(el);
@@ -1149,6 +1368,9 @@ fn main() {
         own: HashMap::new(),
         editors: HashMap::new(),
         editors_new: vec![],
+        tools: HashMap::new(),
+        tools_new: vec![],
+        to: String::new(),
         modal: false,
         menu_drag: false,
         in_menu: false,
@@ -1193,6 +1415,7 @@ fn main() {
     app.clipboard = None;
     app.own.clear();
     app.editors.clear();
+    app.tools.clear();
     let (tx, rx) = channel();
     (app.to_core)(UiEvent::Quit(tx));
     let _ = rx.recv_timeout(Duration::from_secs(5));
@@ -1206,5 +1429,21 @@ fn main() {
         use std::os::unix::process::CommandExt;
         let e = std::process::Command::new(std::env::current_exe().expect("this program")).args(std::env::args_os().skip(1)).exec();
         eprintln!("could not start again: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_menu_key_is_what_the_layout_says() {
+        let name = |place: &str, key: Key| menu_key(Some(place.into()), &key);
+        assert_eq!(name("Ctrl+S", Key::Character("s".into())), "Ctrl+S");
+        assert_eq!(name("Escape", Key::Character("e".into())), "");
+        assert_eq!(name("CapsLock", Key::Named(NamedKey::Escape)), "Escape");
+        assert_eq!(name("Ctrl+1", Key::Named(NamedKey::Home)), "Ctrl+Home");
+        assert_eq!(name("Numpad8", Key::Named(NamedKey::ArrowUp)), "Numpad8");
+        assert_eq!(menu_key(None, &Key::Named(NamedKey::Escape)), "Escape");
     }
 }
