@@ -395,11 +395,21 @@ impl Gfx {
             if !which(p) {
                 continue;
             }
-            let r = p.rect.map(|v| (v * self.cell.scale).round());
+            let mut r = p.rect.map(|v| (v * self.cell.scale).round());
+            let mut uv = [0.0, 0.0, 1.0, 1.0];
+            if let Some(c) = p.cut {
+                let [l, t, right, b] = c.map(|v| (v * self.cell.scale).round());
+                let (x0, y0, x1, y1) = (r[0].max(l), r[1].max(t), (r[0] + r[2]).min(right), (r[1] + r[3]).min(b));
+                if x0 >= x1 || y0 >= y1 {
+                    continue;
+                }
+                uv = [(x0 - r[0]) / r[2], (y0 - r[1]) / r[3], (x1 - x0) / r[2], (y1 - y0) / r[3]];
+                r = [x0, y0, x1 - x0, y1 - y0];
+            }
             let slot = (self.laid.len() % SHEETS) as f32;
             self.laid.push((self.data.len() / STRIDE, *tex));
             self.data.extend(r);
-            self.data.extend([0.0, 0.0, 1.0, 1.0]);
+            self.data.extend(uv);
             self.data.extend([p.opacity, slot, 0.0, -2.0]);
         }
     }

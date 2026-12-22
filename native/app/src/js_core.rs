@@ -83,12 +83,13 @@ fn emit(scope: &mut Scope, a: Args, _: Ret) {
 fn post(_: &mut Scope, a: Args, _: Ret) {
     host(|h| _ = h.map.send(MapIn::Say(ab(a.get(0)))));
 }
-/// `sheet(id, z, takes the mouse, x, y, w, h, scale, opacity, svg)`
+/// `sheet(id, z, takes the mouse, x, y, w, h, scale, opacity, svg, [left, top, right, bottom] of what shows, or none)`
 fn sheet(scope: &mut Scope, a: Args, _: Ret) {
     let (id, svg) = (s(scope, &a, 0), s(scope, &a, 9));
     let hit = a.get(2).boolean_value(scope);
+    let cut = v8::Local::<v8::Array>::try_from(a.get(10)).ok().map(|c| std::array::from_fn(|i| c.get_index(scope, i as u32).and_then(|v| v.number_value(scope)).unwrap_or(0.0) as f32));
     let n = |i| a.get(i).number_value(scope).unwrap_or(0.0) as f32;
-    let place = Place { id, z: n(1) as i32, hit, rect: [n(3), n(4), n(5), n(6)], opacity: n(8) };
+    let place = Place { id, z: n(1) as i32, hit, rect: [n(3), n(4), n(5), n(6)], opacity: n(8), cut };
     let scale = n(7);
     host(|h| _ = h.paint.send(PaintIn::Sheet { place, scale, svg }));
 }

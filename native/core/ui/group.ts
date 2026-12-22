@@ -295,29 +295,31 @@ export function bars(k: GroupInk, p: RowPlan, v: MemberView): Svg {
 
 // ----------------------------------------------------------------- the token
 
-export function token(k: GroupInk, place: Rect, ring: string, { look, art }: Face, marker: IconView, dim: number): Svg {
+/** A face in the round `b` (whole px), its ring and a dark line `out` px round it. `icon`: for who has no picture. */
+export function disc(s: Svg, b: Rect, ring: string, { look, art }: Face, out: number, icon?: () => void): void {
+  const [cx, cy, r] = [b.x + b.w / 2, b.y + b.h / 2, b.w / 2];
+  const lib = look.kind === 'lib';
+  const at = lib ? 0.38 : 0.4;
+  const far = b.w * Math.hypot(0.5, 1 - at);
+  s.box(b, {
+    r,
+    fill: look.kind === 'icon' ? ['#1a1c20'] : [{ rx: far, ry: far, cx: b.w / 2, cy: b.w * at, stops: lib ? [[0, '#6f685b'], [0.78, '#2a2620']] : [[0, '#3a2222'], [0.72, '#120c0c']] }],
+    shadow: [{ spread: 1, color: ring }, { spread: out, color: '#000000' }],
+  });
+  // (An own image is a square cut round as it is, on the drawings' ground.)
+  const own = look.kind === 'own' || look.kind === 'pub';
+  const by = own ? 1 : lib ? 1.12 : 1.2;
+  const [x, y, side] = [b.x - (b.w * (by - 1)) / 2, b.y - b.w * (by - 1) * (lib ? 0.08 : 0.12), b.w * by];
+  s.group(`clip-path="${s.def((id) => `<clipPath id="${id}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath>`)}"`, () => {
+    if (art && 'image' in art) s.raw(`<image x="${x}" y="${y}" width="${side}" height="${side}" preserveAspectRatio="xMidYMid slice" href="${art.image}"/>`);
+    else if (art) s.raw(`<g transform="translate(${x} ${y}) scale(${side / 200})">${art.svg}</g>`);
+    else if (look.kind === 'icon') icon?.();
+  });
+}
+export function token(k: GroupInk, place: Rect, ring: string, face: Face, marker: IconView, dim: number): Svg {
   const b = whole(place);
   const s = sheet(k, b, 3);
-  const [cx, cy, r] = [b.x + b.w / 2, b.y + b.h / 2, b.w / 2];
-  const draw = (): void => {
-    const lib = look.kind === 'lib';
-    const at = lib ? 0.38 : 0.4;
-    const far = b.w * Math.hypot(0.5, 1 - at);
-    s.box(b, {
-      r,
-      fill: look.kind === 'icon' ? ['#1a1c20'] : [{ rx: far, ry: far, cx: b.w / 2, cy: b.w * at, stops: lib ? [[0, '#6f685b'], [0.78, '#2a2620']] : [[0, '#3a2222'], [0.72, '#120c0c']] }],
-      shadow: [{ spread: 1, color: ring }, { spread: 2, color: '#000000' }],
-    });
-    // (An own image is a square cut round as it is, on the drawings' ground.)
-    const own = look.kind === 'own' || look.kind === 'pub';
-    const by = own ? 1 : lib ? 1.12 : 1.2;
-    const [x, y, side] = [b.x - (b.w * (by - 1)) / 2, b.y - b.w * (by - 1) * (lib ? 0.08 : 0.12), b.w * by];
-    s.group(`clip-path="${s.def((id) => `<clipPath id="${id}"><circle cx="${cx}" cy="${cy}" r="${r}"/></clipPath>`)}"`, () => {
-      if (art && 'image' in art) s.raw(`<image x="${x}" y="${y}" width="${side}" height="${side}" preserveAspectRatio="xMidYMid slice" href="${art.image}"/>`);
-      else if (art) s.raw(`<g transform="translate(${x} ${y}) scale(${side / 200})">${art.svg}</g>`);
-      else if (look.kind === 'icon') sign(s, ...middle(b, b.w * 0.62), marker.icon, marker.color, 2);
-    });
-  };
+  const draw = (): void => disc(s, b, ring, face, 2, () => sign(s, ...middle(b, b.w * 0.62), marker.icon, marker.color, 2));
   if (dim < 1) s.group(`opacity="${dim}"`, draw);
   else draw();
   return s;

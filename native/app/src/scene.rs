@@ -52,9 +52,10 @@ pub struct Layout {
     pub over: Vec<Op>,
 }
 
-/// core/cockpit.ts `fields`: id, x, y, w, value, placeholder, longest, colours, keys given away.
+/// core/cockpit.ts `fields`: id, x, y, w, value, placeholder, longest, colours
+/// (the ground's as a box's), keys given away, the placeholder's and the caret's colour.
 #[derive(Deserialize, Debug, Clone, PartialEq)]
-pub struct Field(pub u32, pub f32, pub f32, pub f32, pub String, pub String, pub usize, pub u32, pub u32, pub Vec<String>);
+pub struct Field(pub u32, pub f32, pub f32, pub f32, pub String, pub String, pub usize, pub u32, pub u32, pub Vec<String>, pub Option<(u32, u32)>);
 
 /// Text in cells over the menus' sheets (core/ui/cells.ts).
 #[derive(Deserialize, Debug, Clone, PartialEq)]
@@ -238,21 +239,24 @@ impl Panes {
 
     fn draw_fields(&mut self, g: &mut Gfx, id: &str, c: Rect, grid: Grid) {
         for f in self.fields.get(id).into_iter().flatten() {
-            let Field(n, x, y, w, value, placeholder, _, fg, bg, _) = f;
+            let Field(n, x, y, w, value, placeholder, _, fg, bg, _, ink) = f;
             let (px, py) = (((c[0] + x) * grid.cw).round(), (grid.y0 + (c[1] + y) * grid.ch).round());
-            g.rect(px, py, (w * grid.cw).round(), grid.ch, color(*bg));
+            g.rect(px, py, (w * grid.cw).round(), grid.ch, shaded(*bg));
             let focus = self.focus.as_mut().filter(|o| o.pane == id && o.id == *n);
             let mut put = |s: &[char], col: [f32; 4]| {
                 for (i, ch) in s.iter().take(*w as usize).enumerate() {
                     g.char(px + i as f32 * grid.cw, py, *ch, 0, col);
                 }
             };
-            let dim = |v: u32| {
-                let [r, gg, b, _] = color(v);
-                [r, gg, b, 0.55]
-            };
+            let dim = ink.map_or_else(
+                || {
+                    let [r, gg, b, _] = color(*fg);
+                    [r, gg, b, 0.55]
+                },
+                |i| color(i.0),
+            );
             let Some(o) = focus else {
-                if value.is_empty() { put(&placeholder.chars().collect::<Vec<_>>(), dim(*fg)) } else { put(&value.chars().collect::<Vec<_>>(), color(*fg)) }
+                if value.is_empty() { put(&placeholder.chars().collect::<Vec<_>>(), dim) } else { put(&value.chars().collect::<Vec<_>>(), color(*fg)) }
                 continue;
             };
             let text = o.input.shown();
@@ -260,7 +264,7 @@ impl Panes {
             let caret = o.input.caret();
             o.first = o.first.min(caret).max((caret + 1).saturating_sub(room));
             if text.is_empty() {
-                put(&placeholder.chars().collect::<Vec<_>>(), dim(*fg));
+                put(&placeholder.chars().collect::<Vec<_>>(), dim);
             }
             if let Some((a, b)) = o.input.selection() {
                 let (a, b) = (a.max(o.first) - o.first, b.clamp(o.first, o.first + room) - o.first);
@@ -269,7 +273,7 @@ impl Panes {
             for (i, ch) in text.iter().skip(o.first).take(room).enumerate() {
                 g.char(px + i as f32 * grid.cw, py, *ch, 0, color(*fg));
             }
-            g.rect(px + (caret - o.first) as f32 * grid.cw, py, g.cell.caret(), grid.ch, color(*fg));
+            g.rect(px + (caret - o.first) as f32 * grid.cw, py, g.cell.caret(), grid.ch, color(ink.map_or(*fg, |i| i.1)));
         }
     }
 
@@ -355,7 +359,7 @@ mod tests {
         let mut p = Panes::default();
         let b = |id: &str, rect: Rect| PaneBox { id: id.into(), title: String::new(), win: false, rect, content: [rect[0] + 1.0, rect[1] + 1.0, rect[2] - 2.0, rect[3] - 2.0], bg: None, ops: vec![], top: vec![] };
         p.take(Panel::Layout(Layout { boxes: vec![b("a", [0.0, 0.0, 20.0, 5.0]), b("b", [5.0, 0.0, 20.0, 5.0])], ..Layout::default() }));
-        p.take(Panel::Fields("b".into(), 0, vec![Field(7, 2.0, 1.0, 5.0, "orc".into(), "".into(), 9, 0, 0, vec![])]));
+        p.take(Panel::Fields("b".into(), 0, vec![Field(7, 2.0, 1.0, 5.0, "orc".into(), "".into(), 9, 0, 0, vec![], None)]));
         p
     }
 
@@ -376,7 +380,7 @@ mod tests {
         p.press("", 12.0, 2.5);
         p.focus.as_mut().unwrap().input.insert("s");
         p.seq = 2;
-        let said = |v: &str| vec![Field(7, 2.0, 1.0, 5.0, v.into(), "".into(), 9, 0, 0, vec![])];
+        let said = |v: &str| vec![Field(7, 2.0, 1.0, 5.0, v.into(), "".into(), 9, 0, 0, vec![], None)];
         p.take(Panel::Fields("b".into(), 1, said("orc")));
         assert_eq!(p.focus.as_ref().unwrap().input.text(), "orcs");
         p.take(Panel::Fields("b".into(), 2, said("")));

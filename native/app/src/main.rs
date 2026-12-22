@@ -238,13 +238,7 @@ impl App {
                     }
                     None => self.tools_new.push((id, title, size)),
                 },
-                CoreEvent::Copy { text, primary } => {
-                    if self.playing {
-                        println!("copied {text:?}"); // a check leaves the clipboard alone
-                    } else if let Some(c) = &self.clipboard {
-                        if primary { c.store_primary(text) } else { c.store(text) }
-                    }
-                }
+                CoreEvent::Copy { text, primary } => self.copy(text, primary),
                 CoreEvent::ResetDead => {
                     for w in self.win.iter().chain(self.tools.values().map(|t| &t.1)) {
                         w.window.reset_dead_keys();
@@ -266,6 +260,14 @@ impl App {
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
                 CoreEvent::Panel(p) => self.panes.take(p),
             }
+        }
+    }
+
+    fn copy(&self, t: String, primary: bool) {
+        if self.playing {
+            println!("copied {t:?}"); // a check leaves the clipboard alone
+        } else if let Some(c) = &self.clipboard {
+            if primary { c.store_primary(t) } else { c.store(t) }
         }
     }
 
@@ -909,11 +911,7 @@ impl App {
             self.in_input = false;
             self.in_field = false;
             if let Some(t) = self.text.release() {
-                if self.playing {
-                    println!("copied {t:?}"); // a check leaves the clipboard alone
-                } else if let Some(c) = &self.clipboard {
-                    c.store(t);
-                }
+                self.copy(t, false);
             }
         }
         self.draw_soon(el);
