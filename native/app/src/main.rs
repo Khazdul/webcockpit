@@ -153,6 +153,7 @@ struct App {
     line: [f32; 4],
     input: Input,
     mods: ModifiersState,
+    altgr: keys::AltGr,
     mouse: (f32, f32),
     /// The last press: when, where, how many in a row.
     click: (Instant, (f32, f32), u32),
@@ -972,6 +973,7 @@ impl App {
     }
 
     fn on_key(&mut self, el: &ActiveEventLoop, ev: KeyEvent) {
+        self.altgr.key(ev.physical_key, &ev.logical_key, ev.state == ElementState::Pressed);
         if ev.state == ElementState::Pressed {
             self.on_press(el, keys::name(ev.physical_key, self.mods), &ev.logical_key, ev.text.as_deref());
         }
@@ -996,6 +998,7 @@ impl App {
         }
         if let Some(name) = &name
             && self.macros.contains(name)
+            && keys::may_run(self.input.masked, self.altgr.held(), self.panes.focus.is_some(), self.mods, key, text)
         {
             // A dead key (´ ¨ ^ ~ `) that ran a macro leaves no accent for the next letter.
             if let Some(w) = &self.win {
@@ -1273,7 +1276,12 @@ impl ApplicationHandler<AppEvent> for App {
             }
             WindowEvent::CursorMoved { position: p, .. } => self.on_move(el, p.x as f32, p.y as f32),
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => self.on_button(el, state == ElementState::Pressed),
-            WindowEvent::Focused(false) if self.modal => (self.to_core)(UiEvent::Tool { id: String::new(), what: "blur", px: [0.0; 2], cell: [0.0; 3] }),
+            WindowEvent::Focused(false) => {
+                self.altgr.lost();
+                if self.modal {
+                    (self.to_core)(UiEvent::Tool { id: String::new(), what: "blur", px: [0.0; 2], cell: [0.0; 3] });
+                }
+            }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Middle, .. } => {
                 if self.modal {
                     self.tell_menu("down", 1.0);
@@ -1397,6 +1405,7 @@ fn main() {
         text: TextPane::default(),
         input: Input::default(),
         mods: ModifiersState::default(),
+        altgr: keys::AltGr::default(),
         mouse: (0.0, 0.0),
         click: (Instant::now(), (0.0, 0.0), 0),
         in_input: false,

@@ -1,7 +1,7 @@
 #!/bin/bash
 # The panes' own windows with real keys, in a Hyprland inside a window on
 # hidden workspace 8: nothing opens or closes on the owner's desktop.
-# (`--play` never shows these windows.) APP=... : another build. Needs wtype.
+# (`--play` never shows these windows.) APP=... : another build. Needs wtype and xkbcli.
 cd "$(dirname "$0")/.." || exit 1
 bin=${APP:-$PWD/app/target/release/mumecockpit} t=$(mktemp -d) run=$XDG_RUNTIME_DIR/hypr port=$((20000 + RANDOM % 20000))
 echo 'hl.config({ misc = { disable_hyprland_logo = true, disable_splash_rendering = true }, animations = { enabled = false }, xwayland = { enabled = false } })' > "$t/hyprland.lua"
@@ -57,4 +57,9 @@ dead w dead_acute o; got 'a bound dead key runs its macro' 'bound key'; got 'and
 dead r dead_diaeresis o; got 'and leaves no accent (diaeresis)' 'ro'
 dead t dead_circumflex o; got 'and leaves no accent (circumflex)' 'to'
 wtype y -k dead_acute -k dead_acute o -k Return; sleep 0.8; got 'nor does the same twice' 'yo'
+# A Swedish keyboard, keys by their place: AltGr+2 is @, whatever 2 is bound to.
+se() { python3 tools/keyboard.py se "$@"; sleep 0.8; }
+se Shift+3 m a c r o Space AltGr+7 2 AltGr+0 Space AltGr+7 t w o AltGr+0 Enter
+se 2; got 'a bound key runs its macro' two
+se a AltGr+2 b Enter; got 'and with AltGr it writes its sign' 'a@b'
 [ -n "$bad" ] && cat "$t/server.log"; exit ${bad:-0}
