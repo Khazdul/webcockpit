@@ -4,7 +4,7 @@
 
 import { FRAME_CELLS, type LayoutResult, type PaneBox, type Rect, allocate, clampFloat, floatMin, isSideDock, trackMin } from '../../src/layout/allocate';
 import { gameSide, paneZone } from '../../src/layout/drop-zones';
-import { DOCK_LABEL, lookLabel } from '../../src/layout/pane-buttons';
+import { DOCK_LABEL, gearLabel, lookLabel } from '../../src/layout/pane-buttons';
 import { type ScriptPanePlace, aloneInTrack, findFloat, findPane, floatPane, lookPatch, movePane, moveToNewTrack, placeScriptPane, raisePane, resizeRect, setDesired, setFloatRect, setTrackSize, shiftBoundary, togglePatch, wantPaneSize } from '../../src/layout/model';
 import { type TempPaneAt, saveTempPlace, tempPlace } from '../../src/layout/temp-places';
 import { type TileCorner, originFor, tileCorner, tileRects } from '../../src/layout/tiles';
@@ -18,6 +18,7 @@ import { paneBorder, paneOutline } from '../../src/theme/color';
 import { UI_COLORS } from '../../src/theme/presets';
 import { type Hot, type Op, Scene, hex, mix } from './scene';
 import { type CellPx, Parts, type SceneSheet, Sheets } from './sheets';
+import type { Svg } from './ui/svg';
 import { parseColor } from './ui/color';
 import { type HotLine, type Patch, dockButtons, drawDocks, headSheet, hotSheets } from './ui/dock';
 import { type FrameInk, type FrameShape, frameShape, holeOf, hoodEnd, hoodKeep, rimSheet, windowSheet } from './ui/frame';
@@ -130,7 +131,6 @@ export class Cockpit {
   private dropAt: Rect | null = null;
   private hover: { win: string; x: number; y: number } | null = null;
   private tip = '';
-  private tipOurs = false;
   private cursor = 'default';
   /** What a press would drag of the docks. */
   private edge: Drag | null = null;
@@ -148,6 +148,9 @@ export class Cockpit {
     private readonly focusGame: () => void,
     /** A docked pane's Dock button was pressed; its place in logical px. */
     private readonly onDock: (at: Rect) => void = () => {},
+    /** The panes with a Gear, and its press. */
+    private readonly gears: ReadonlySet<PaneId> = new Set(),
+    private readonly onGear: (id: PaneId) => void = () => {},
   ) {
     settings.subscribe(() => this.relayout());
   }
@@ -328,6 +331,13 @@ export class Cockpit {
     if (cells === this.bar.cells && notice === this.bar.notice) return;
     this.bar = { cells, notice };
     this.relayout();
+  }
+  /** A pane shown in the client and the game text, logical px: a Gear's popup stands between them. */
+  gearPlace(id: PaneId): { pane: Rect; game: Rect; row: number } | null {
+    const b = this.boxes.find((q) => q.id === id);
+    const { w, h } = this.view;
+    const px = (r: Rect): Rect => ({ x: r.x * w, y: r.y * h, w: r.w * w, h: r.h * h });
+    return b ? { pane: px(b.rect), game: px(this.game), row: h } : null;
   }
   /** The input row in cells, and whether there is room for the bar's notice in it. */
   get inputRow(): (Rect & { notice: boolean }) | null {
@@ -533,7 +543,7 @@ export class Cockpit {
   private frameOf(b: PaneBox): FrameShape | null {
     if (!b.framed) return null;
     const { view } = this;
-    const cells = this.panes.get(b.id)?.cross === false ? 0 : hoverCells(this.temps.has(b.id));
+    const cells = this.panes.get(b.id)?.cross === false ? 0 : hoverCells(this.temps.has(b.id), this.gears.has(b.id));
     return frameShape({ x: b.rect.x * view.w, y: b.rect.y * view.h, w: b.rect.w * view.w, h: b.rect.h * view.h }, this.panes.get(b.id)!.title(), view, cells);
   }
 
@@ -555,7 +565,7 @@ export class Cockpit {
   private buttonsOf(b: PaneBox): ButtonBox[] {
     if (this.panes.get(b.id)?.cross === false) return [];
     const frame = this.frameOf(b);
-    return buttonBoxes(b.rect.w, { framed: b.framed, docked: b.dock !== 'float', temp: this.temps.has(b.id), keep: frame ? hoodKeep(frame, this.view) / this.view.w : 0 });
+    return buttonBoxes(b.rect.w, { framed: b.framed, docked: b.dock !== 'float', temp: this.temps.has(b.id), gear: this.gears.has(b.id), keep: frame ? hoodKeep(frame, this.view) / this.view.w : 0 });
   }
   private buttonAt(b: PaneBox, x: number, y: number): ButtonBox | undefined {
     return y >= b.rect.y && y < b.rect.y + 1 ? this.buttonsOf(b).find((q) => x >= b.rect.x + q.x && x < b.rect.x + q.x + q.w) : undefined;
@@ -563,11 +573,13 @@ export class Cockpit {
   private buttonTip(id: PaneId, what: ButtonId): string {
     if (what === 'close') return `${this.temps.has(id) ? 'Close' : 'Hide'} ${this.panes.get(id)!.title()}`;
     if (what === 'own') return 'Open in a window of its own';
+    if (what === 'gear') return gearLabel(this.panes.get(id)!.title());
     return what === 'dock' ? DOCK_LABEL : lookLabel(what, paneSettingsOf(this.settings.get().panes, id));
   }
   private press(b: PaneBox, q: ButtonBox): void {
     if (q.what === 'close') this.close(b.id);
     else if (q.what === 'own') this.popOut(b.id);
+    else if (q.what === 'gear') this.onGear(b.id);
     else if (q.what === 'dock') this.onDock({ x: (b.rect.x + q.x) * this.view.w, y: b.rect.y * this.view.h, w: q.w * this.view.w, h: this.view.h });
     else this.settings.update(lookPatch(this.settings.get().panes, b.id, q.what));
   }
@@ -663,9 +675,14 @@ export class Cockpit {
     this.out(['cursor', c]);
   }
 
-  /** A pane's own word about what the mouse is on. */
-  tell(text: string): void {
-    if (this.hover) this.setTip(this.hover.win, this.hover.x, this.hover.y, text);
+  /** A pane's own box over everything, about what the mouse is on: `draw` gets the pointer and the window in logical px. */
+  tell(id: PaneId, draw: ((x: number, y: number, v: { w: number; h: number; dpr: number }) => Svg) | null): void {
+    const at = this.hover;
+    const p = this.popped[id];
+    const c = p ? this.ownCells.get(id) : this.view;
+    const { W, H } = this.view;
+    const list = draw && at && c ? [{ key: 'tell', svg: draw(at.x * c.w, at.y * c.h, p ? { w: (p.cols + 1) * c.w, h: p.rows * c.h, dpr: c.dpr } : { w: W, h: H, dpr: c.dpr }) }] : [];
+    this.sheets.put(`tell/${id}`, p ? `own/${id}/` : `tell/${id}/`, list, 0, 0, c?.dpr ?? 1, 10);
   }
 
   private setTip(win: string, x: number, y: number, text: string): void {
@@ -775,10 +792,8 @@ export class Cockpit {
     const mine = u && !button && !hot && !edge && !edges && !title && !grip ? this.panes.get(u.id)?.onMouse : undefined;
     const arrows = edge ? edge.cursor : { '': '', n: 'ns', s: 'ns', w: 'ew', e: 'ew', nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw' }[edges];
     this.setCursor(button || (hot?.go && !edges) ? 'pointer' : arrows || (title || grip || (soft && !mine) ? 'grab' : u ? 'default' : inside(this.game, x, y) ? 'text' : 'default'));
-    // What a pane has of its own to say (`tell`) stays; what was said of a button or a link goes with it.
     const tip = button ? this.buttonTip(u!.id, button.what) : (hot?.tip ?? '');
-    if (!mine || this.tipOurs) this.setTip(win, x, y, tip);
-    this.tipOurs = tip !== '';
+    this.setTip(win, x, y, tip);
     this.chromeSoon();
     if (what !== 'down') return void mine?.call(this.panes.get(u!.id), 'move', u!.x, u!.y);
     if (u?.box?.dock === 'float' && !this.temps.has(u.id)) {

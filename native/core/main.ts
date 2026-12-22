@@ -47,6 +47,7 @@ import { RemoteEditService } from '../../src/remote/service';
 import { type RemoteWire, RemoteWindows } from './remote';
 import type { FromMap } from './map';
 import { type Look, lookOf } from './look';
+import { GEAR_IDS } from './ui/gear-popups';
 import { Menus } from './ui/menus';
 
 // ------------------------------------------------------------ to the window
@@ -232,7 +233,7 @@ let cols = 80;
 
 // ---------------------------------------------------------------- the panes
 
-const cockpit = new Cockpit(store, settings.windows, saveSettings, out, () => out(['focus', '', 0, false]), (at) => menus.dockLook(at));
+const cockpit = new Cockpit(store, settings.windows, saveSettings, out, () => out(['focus', '', 0, false]), (at) => menus.dockLook(at), GEAR_IDS, (id) => menus.gear(id));
 const wakes = new Map<string, ReturnType<typeof setTimeout>>();
 const paneEnv: PaneEnv = {
   game,
@@ -256,7 +257,7 @@ const notes = new RoomNotes({ enabled: () => store.get().mapper.notes });
 let cell = { w: 0, h: 0, dpr: 1 };
 /** In a window of its own, perhaps on a screen of another scale. */
 let mapCell: typeof cell | null = null;
-const map = new MapView({ ...paneEnv, bus, marks, notes, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tip: (text) => cockpit.tell(text) });
+const map = new MapView({ ...paneEnv, bus, marks, notes, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw) });
 for (const p of [character, new GroupView(paneEnv, looks), new TimersView(paneEnv), comm, map]) cockpit.add(p);
 game.subscribe((part) => {
   if (part === 'char') character.settle();

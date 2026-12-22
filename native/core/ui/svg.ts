@@ -283,7 +283,9 @@ export class Svg {
       }).join(' ');
     };
     const attrs = `${f.whole && f.family === 'Hack' && !f.italic ? 'data-hint="1" ' : ''}font-family="${f.family}" font-size="${n(f.size)}"${f.bold ? ' font-weight="700"' : ''}${f.italic ? ' font-style="italic"' : ''}${track && !f.whole ? ` letter-spacing="${n(track)}"` : ''} xml:space="preserve"`;
-    const one = (dx: number, dy: number, color: string, more = ''): string => `<text x="${xs(left + dx)}" y="${n(this.on(y) + dy)}" ${attrs} fill="${this.paint(color, this.area)}"${more}>${esc(text)}</text>`;
+    // (Hack has no italic of its own: it leans, as a browser has it.)
+    const lean = f.italic && f.family === 'Hack' ? ` transform="matrix(1 0 -0.25 1 ${n(0.25 * y)} 0)"` : '';
+    const one = (dx: number, dy: number, color: string, more = ''): string => `<text x="${xs(left + dx)}" y="${n(this.on(y) + dy)}" ${attrs}${lean} fill="${this.paint(color, this.area)}"${more}>${esc(text)}</text>`;
     const around = { x: left, y: y - f.size, w, h: f.size * 1.4 };
     let out = '';
     for (const q of [...(s.shadow ?? [])].reverse()) out += one(q.x ?? 0, q.y ?? 0, q.color, this.blur({ ...around, x: around.x + (q.x ?? 0), y: around.y + (q.y ?? 0) }, q.blur ?? 0));

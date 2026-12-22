@@ -14,7 +14,9 @@ import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups'
 import { LK } from './lantern';
 import { AboutPage, AccountPage, LoginPage, ProfilePage, ScriptsPage } from './pages';
 import { Scenery, StartMenu } from './start';
+import type { PaneId } from '../../../src/layout/types';
 import { DockPopup } from './dock-look';
+import { GearPopup } from './gear-popups';
 import { Popup } from './popup';
 import { SettingsPopup } from './settings-popup';
 import { Ui } from './ui';
@@ -67,7 +69,10 @@ export class Menus {
       profile: h.profile,
       capture: h.capture,
       keep: (cells, notice) => h.cockpit.setBar(cells, notice),
-      open: () => (this.ui.top instanceof Popup && this.ui.top.id !== 'dock' ? this.ui.top.id : null),
+      open: () => {
+        const id = this.ui.top instanceof Popup ? this.ui.top.id : null;
+        return id === 'dock' || id === 'gear' ? null : id;
+      },
       press: (b) => void this.press(b),
       reconnect: () => void (h.connected() || h.enter()),
     }, this.ui);
@@ -102,6 +107,12 @@ export class Menus {
   /** The panes were laid out: the bar goes with them. */
   moved(): void {
     const at = JSON.stringify(this.h.inputRow());
+    const { top } = this.ui;
+    if (top instanceof GearPopup) {
+      // It follows its pane, and goes with it.
+      if (top.stands) this.ui.changed();
+      else top.close();
+    }
     if (at !== this.placed) this.ui.changed();
     this.placed = at;
   }
@@ -136,6 +147,12 @@ export class Menus {
   dockLook(by: Rect): void {
     this.ui.clear();
     this.ui.push(new DockPopup(this.ui, this.bar, this.h.store, by));
+  }
+
+  /** The Gear of a pane. */
+  gear(pane: PaneId): void {
+    this.ui.clear();
+    this.ui.push(new GearPopup(this.ui, this.bar, pane, { store: this.h.store, cockpit: this.h.cockpit, shared: this.h.cloud.on }));
   }
 
   /** Back to the start page (Exit in the bar). */

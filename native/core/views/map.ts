@@ -12,14 +12,15 @@ import { mumeMonth, resolveTileset, tilesetOverlay } from '../../../src/map/tile
 import { TokenFeed } from '../../../src/map/tokens-feed';
 import { idbLearnedIds } from '../../../src/map/worker/ids';
 import { isPortraitId } from '../../../src/panes/portrait';
-import { HOVER_REST_MS, hoverLines } from '../../../src/panes/map-hover';
+import { HOVER_REST_MS } from '../../../src/panes/map-hover';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import { isLight } from '../../../src/theme/color';
-import type { Pane } from '../cockpit';
+import type { Cockpit, Pane } from '../cockpit';
 import type { FromMap, ToMap } from '../map';
 import type { Looks } from '../looks';
 import { type Scene, hex } from '../scene';
 import { drawn } from '../ui/art';
+import { roomBox } from '../ui/room-box';
 import type { PaneEnv } from './builtin';
 
 export interface MapEnv extends PaneEnv {
@@ -29,8 +30,8 @@ export interface MapEnv extends PaneEnv {
   looks: Looks;
   /** A cell in device pixels, and those to a CSS pixel. */
   cell(): { w: number; h: number; dpr: number };
-  /** Shows a tooltip where the mouse is ('' takes it away). */
-  tip(text: string): void;
+  /** Shows a box where the mouse is (null takes it away). */
+  tell: (draw: Parameters<Cockpit['tell']>[1]) => void;
 }
 
 const say = (m: ToMap): void => host.post(host.pack(m));
@@ -224,7 +225,8 @@ export class MapView implements Pane {
       case 'roomAt':
         if (m.req !== this.asked || !m.rect || !m.info) return;
         this.shown = m.rect;
-        return this.env.tip(hoverLines(m.info).map(([text, , label]) => (label ?? '') + text).join('\n'));
+        const { info } = m;
+        return this.env.tell((x, y, v) => roomBox(info, this.env.settings.get(), x, y, v));
       case 'tokenArt':
         return void this.art(m.key, m.look);
       case 'shared':
@@ -307,7 +309,7 @@ export class MapView implements Pane {
     if (this.rest !== null) clearTimeout(this.rest);
     this.rest = null;
     this.asked = 0;
-    if (this.shown) this.env.tip('');
+    if (this.shown) this.env.tell(null);
     this.shown = null;
   }
   private leave(): void {

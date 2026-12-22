@@ -4,19 +4,16 @@
 // the size of its hover text, and the weather.
 
 import { PREVIEW, PREVIEW_AFTER, PREVIEW_ECHO, PREVIEW_PROMPT, type PreviewLine, colorChoices, groupDigits, parseHex } from '../../../src/chrome/appearance-model';
-import { mapBgChoice, seasonNow, tilesetCreditNow } from '../../../src/chrome/mapper-model';
-import { NPC_MODE_CHOICES } from '../../../src/chrome/pane-options-model';
-import { MAP_BACKGROUNDS } from '../../../src/map/backgrounds';
-import { TILESET_CARDS, chooseTileset, tilesetChoice, tilesetPreviewPath } from '../../../src/map/tilesets';
 import type { SettingsStore } from '../../../src/settings/store';
-import { type AppearanceSettings, CURSOR_STYLES, FONT_SIZE_MAX, FONT_SIZE_MIN, type MapHoverMode, SCROLLBACK_CHOICES } from '../../../src/settings/types';
+import { type AppearanceSettings, CURSOR_STYLES, FONT_SIZE_MAX, FONT_SIZE_MIN, SCROLLBACK_CHOICES } from '../../../src/settings/types';
 import { mix } from '../../../src/theme/color';
 import { ANSI_NAMES, DOS_PALETTE, INPUT_COLORS, INPUT_COLOR_IDS, type NamedColor, TERMINAL_BG_PRESETS, TERMINAL_FG_PRESETS, backgroundPatch, backgroundTheme, presetName } from '../../../src/theme/presets';
 import { inputHex } from '../look';
 import type { Cockpit } from '../cockpit';
 import type { Bar } from './bar';
 import { dockRows } from './dock-look';
-import { Field } from './lantern';
+import { mapperRows } from './mapper-rows';
+import { HexField, Mixer } from './pickers';
 import { type Option, Pen, Popup, alpha } from './popup';
 import { type Rect, Svg, width, wrap } from './svg';
 import type { Ui } from './ui';
@@ -31,11 +28,6 @@ type Tab = (typeof TABS)[number]['value'];
 /** The tab chosen last. */
 let tab: Tab = 'appearance';
 
-const HOVER: readonly Option<MapHoverMode>[] = [
-  { value: 'off', label: 'Off' },
-  { value: 'minimal', label: 'Minimal' },
-  { value: 'full', label: 'Full' },
-];
 const capital = (s: string): string => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 const colors = (presets: readonly NamedColor[], cur: string): Option<string>[] =>
   colorChoices(presets, cur).map((hex) => ({ value: hex, label: capital(presetName(presets, hex) ?? hex), swatch: hex }));
@@ -47,8 +39,7 @@ export class SettingsPopup extends Popup {
   protected override readonly headRule = false;
   /** The palette colour chosen, and its hex field. */
   private sel: number | null = null;
-  private readonly hex = new Field('hex', false, 7);
-  private bad = false;
+  private readonly hex = new HexField((v) => this.setAnsi(v));
   private note = '';
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   private heights = { of: '', most: 0 };
@@ -88,7 +79,7 @@ export class SettingsPopup extends Popup {
     p.y += p.e(0.615);
     if (t === 'appearance') this.appearance(p);
     else if (t === 'input') this.input(p);
-    else if (t === 'mapper') this.mapper(p);
+    else if (t === 'mapper') mapperRows(p, this.store, this.cockpit);
     else this.docks(p);
     p.y += p.e(0.46);
   }
@@ -124,10 +115,7 @@ export class SettingsPopup extends Popup {
   }
   private choose(i: number | null): void {
     this.sel = i;
-    this.bad = false;
-    if (i === null) return;
-    this.hex.set(this.store.get().appearance.ansi[i]!);
-    this.hex.mark = 0;
+    if (i !== null) this.hex.show(this.store.get().appearance.ansi[i]!);
   }
   private setAnsi(v: string): void {
     const i = this.sel;
@@ -203,36 +191,12 @@ export class SettingsPopup extends Popup {
     if (this.sel === null) return;
 
     const fy = y + 2 * h + gap + e(0.46);
-    const k = 0.846;
-    const hint = this.bad ? 'Use #rrggbb' : '#rrggbb';
-    const hw = width(p.font(k), hint);
-    p.text(right - hw, fy, e(1.69), hint, sf.faint, { k });
-    const r = { x: right - hw - e(0.615) - e(6.2), y: fy, w: e(6.2), h: e(1.69) };
-    const focus = this.at === 'hex';
-    s.box(r, { r: 3, fill: [sf.field], border: this.bad ? sf.danger : focus ? sf.focus : sf.border });
-    const f = p.font();
-    const tx = r.x + 1 + e(0.46);
-    const at = (i: number): number => tx + width(f, 'x') * i;
-    const { caret, mark, text } = this.hex;
-    if (focus && caret !== mark) s.box({ x: at(Math.min(caret, mark)), y: r.y + e(0.23), w: at(Math.abs(caret - mark)) - tx, h: r.h - e(0.46) }, { fill: [alpha(sf.focus, 0.45)] });
-    p.text(tx, r.y, r.h, text, sf.fg);
-    if (focus) s.box({ x: at(caret), y: r.y + e(0.23), w: 1, h: r.h - e(0.46) }, { fill: [sf.fg] });
-    p.control({
-      id: 'hex', rect: r, plain: true, press: () => {},
-      key: (n, t) => {
-        if (n === 'Enter' || n === 'NumpadEnter') {
-          const v = parseHex(text);
-          this.bad = !v;
-          if (v) this.setAnsi(v), this.hex.set(v);
-          return true;
-        }
-        if (n.endsWith('Tab') || n === 'ArrowUp' || n === 'ArrowDown') return false;
-        this.hex.key(n, t.replace(/[^#0-9a-f]/gi, ''));
-        this.bad = false;
-        if (/^#?[0-9a-f]{6}$/i.test(this.hex.text)) this.setAnsi(parseHex(this.hex.text)!);
-        return true;
-      },
-    }, { cursor: 'text' });
+    this.hex.draw(p, 'hex', right, fy, this.at === 'hex' && !this.float);
+    const i = this.sel;
+    if (this.float) p.listAt = { x: right - all, y: fy, w: all, h: e(1.69) };
+    p.button('mix', right - all + p.buttonWidth('Picker…'), fy, 'Picker…', () => {
+      this.float = this.float ? null : new Mixer('mix', a.ansi[i]!, (v) => (this.setAnsi(v), this.hex.show(v)));
+    });
   }
 
   private preview(p: Pen, a: AppearanceSettings): void {
@@ -270,81 +234,6 @@ export class SettingsPopup extends Popup {
     p.setting('Cursor style', (x, m) =>
       p.segmented('cursor', x, m, CURSOR_STYLES.map((c) => ({ value: c, label: c === 'beam' ? 'Bar' : capital(c) })), a.cursorStyle, (cursorStyle) => this.setLook({ cursorStyle })),
     );
-  }
-
-  // -------------------------------------------------------------- mapper
-
-  private mapper(p: Pen): void {
-    const { e, sf, s, at } = p;
-    const m = this.store.get().mapper;
-    const row = p.y;
-    p.setting('Show map pane', (x, y) => p.toggle('map', x, y, this.cockpit.isOn('map'), (on) => this.cockpit.setOn('map', on)), { wide: at.w / 2 });
-    p.y = row;
-    p.setting('Room notes', (x, y) => p.toggle('notes', x, y, m.notes, (notes) => this.store.update({ mapper: { notes } })), { from: at.x + at.w / 2, wide: at.w / 2 });
-    p.setting('NPC visibility', (x, y) => p.segmented('npcs', x, y, NPC_MODE_CHOICES, m.npcMode, (npcMode) => this.store.update({ mapper: { npcMode } })));
-    p.setting('Room info on hover', (x, y) => p.segmented('hover', x, y, HOVER, m.hover, (hover) => this.store.update({ mapper: { hover } })));
-    p.setting('Background colour', (x, y) =>
-      p.dropdown('mapbg', x, y, MAP_BACKGROUNDS.map((c) => ({ value: c.hex, label: c.name, swatch: c.hex })), mapBgChoice(m.background), (background) => this.store.update({ mapper: { background } })),
-    );
-    // The tilesets: the label with the credit right of it, then the cards.
-    const [left, right] = [at.x + e(1.077), at.x + at.w - e(1.077)];
-    p.y += e(0.54);
-    const lw = p.text(left, p.y, e(1.23), 'Tileset', mix(sf.dim, sf.fg, 0.3));
-    p.text(right, p.y, e(1.23), tilesetCreditNow(m.tileset), sf.faint, { k: 0.846, anchor: 'end', max: right - left - lw - e(0.92) });
-    p.y += e(1.23 + 0.46);
-    const cols = 5;
-    const gap = e(0.46);
-    const w = (right - left - (cols - 1) * gap) / cols;
-    const pad = e(0.23);
-    const side = w - 2 * pad - 2;
-    const lk = Math.min(0.846, (0.15 * (w - 2)) / p.em);
-    const h = 2 + pad + side + e(0.31) + e(lk * 1.27) + e(0.31);
-    const chosen = tilesetChoice(m.tileset).id;
-    const rows = Math.ceil(TILESET_CARDS.length / cols);
-    const pics = new Svg({ x: left, y: p.y, w: right - left, h: rows * (h + gap) });
-    TILESET_CARDS.forEach((c, i) => {
-      const r = { x: left + (i % cols) * (w + gap), y: p.y + Math.floor(i / cols) * (h + gap), w, h };
-      const [on, hot] = [c.id === chosen, p.hot(`tile-${c.id}`)];
-      s.box(r, { r: 4, border: on ? sf.hot : hot ? sf.borderHot : sf.line, fill: [on ? sf.hover : sf.field] });
-      p.text(r.x + 1 + pad, r.y + 1 + pad + side + e(0.31), e(lk * 1.27), c.label, on || hot ? sf.hot : sf.fg, { k: lk, max: side });
-      this.tile(pics, c.id, { x: r.x + 1 + pad, y: r.y + 1 + pad, w: side, h: side }, on, hot, p);
-      p.control({ id: `tile-${c.id}`, rect: r, press: () => this.store.update({ mapper: chooseTileset(this.store.get().mapper, c.id) }) });
-      p.ring(`tile-${c.id}`, r, 1);
-    });
-    p.over.push({ id: 'popup-tiles', z: 31, rect: pics.area, svg: pics.toString() });
-    p.y += rows * h + (rows - 1) * gap + e(0.31);
-  }
-
-  /** A tileset's picture; a family's is its seasons, the one drawn now at full strength. */
-  private tile(s: Svg, id: string, r: Rect, on: boolean, hot: boolean, p: Pen): void {
-    const { e, sf } = p;
-    const image = (of: string): void => void s.raw(`<image href="map/${tilesetPreviewPath(of)}" x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}"/>`);
-    s.clip(r, () => {
-      s.box(r, { fill: [sf.bg] });
-      const family = tilesetChoice(id).family;
-      if (!family) image(id);
-      else {
-        const now = seasonNow();
-        const half = r.w / 2;
-        // Clockwise from spring in the north-west.
-        for (const [season, x, y] of [['spring', 0, 0], ['summer', 1, 0], ['autumn', 0, 1], ['winter', 1, 1]] as const) {
-          const q = { x: r.x + x * half, y: r.y + y * half, w: half, h: half };
-          s.clip(q, () => {
-            if (season === now) return image(family.seasons[season]);
-            const grey = s.def((d) => `<filter id="${d}" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0.6"/></filter>`);
-            s.group(`filter="${grey}"`, () => image(family.seasons[season]));
-            s.box(q, { fill: ['rgba(0,0,0,.28)'] });
-          });
-        }
-        s.box({ x: r.x + half - 0.5, y: r.y, w: 1, h: r.h }, { fill: [sf.bg] });
-        s.box({ x: r.x, y: r.y + half - 0.5, w: r.w, h: 1 }, { fill: [sf.bg] });
-      }
-      if (!on && !hot) s.box(r, { fill: ['rgba(0,0,0,.08)'] });
-    }, 2);
-    const d = e(0.846);
-    const b = { x: r.x + r.w - e(0.23) - d, y: r.y + e(0.23), w: d, h: d };
-    s.box(b, { r: 2, border: on ? sf.hot : sf.borderHot, fill: [on ? sf.hot : alpha(sf.bg, 0.78)], shadow: [{ spread: 1, color: alpha(sf.bg, 0.5) }] });
-    if (on) s.drawing(b.x + 1, b.y + 1, d - 2, 12, '<path d="M2.5 6.2l2.4 2.4 4.6-5"/>', sf.bg, 1.8);
   }
 
   // --------------------------------------------------------------- docks
