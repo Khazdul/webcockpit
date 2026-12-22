@@ -4,10 +4,11 @@
 import type { Bus } from '../../../src/core/bus';
 import type { BusEvents } from '../../../src/core/types';
 import { MAP_BG_TRANSPARENT } from '../../../src/map/backgrounds';
+import { vitalTone } from '../../../src/gmcp/vital-tone';
 import { MapEventForwarder } from '../../../src/map/client';
 import type { MapMarkHub } from '../../../src/map/marks';
 import type { MapNotesPort } from '../../../src/map/notes';
-import { type AssetSource, MAP_PROTOCOL_VERSION, type TokenLook } from '../../../src/map/protocol';
+import { type AssetSource, MAP_PROTOCOL_VERSION, type TokenLook, type TokenState } from '../../../src/map/protocol';
 import { mumeMonth, resolveTileset, tilesetOverlay } from '../../../src/map/tilesets';
 import { TokenFeed } from '../../../src/map/tokens-feed';
 import { idbLearnedIds } from '../../../src/map/worker/ids';
@@ -34,6 +35,19 @@ export interface MapEnv extends PaneEnv {
 }
 
 const say = (m: ToMap): void => host.post(host.pack(m));
+
+/** The HP as an arc shows it: a hundredth is a pixel or so on a token. Unhurt (no arc) and the bounds between the colours stay what they are. */
+const arcHp = (hp: number | null): number | null => (hp === null || hp >= 1 ? hp : Math.min(0.99, Math.round(hp * 100) / 100));
+/** `send`, but only when a token would look otherwise. */
+export function unlessSame(send: (m: TokenState) => void): (m: TokenState) => void {
+  let last = '';
+  return (m) => {
+    const key = JSON.stringify(m, (k, v) => (k === 'hp' && typeof v === 'number' ? [arcHp(v), vitalTone(v)] : v));
+    if (key === last) return;
+    last = key;
+    send(m);
+  };
+}
 
 export class MapView implements Pane {
   readonly id = 'map';
@@ -64,8 +78,9 @@ export class MapView implements Pane {
       settings: env.settings,
       doc: null as unknown as Document,
       light: () => isLight(this.background().background),
-      requestFrame: (cb) => void setTimeout(cb, 30),
-      send: (m) => say({ t: 'tokens', ...m }),
+      // At once when the text is out: the map's picture then comes with the panes', not as one more after them.
+      requestFrame: (cb) => void setTimeout(cb, 0),
+      send: unlessSame((m) => say({ t: 'tokens', ...m })),
       answer: (key, a) => say({ t: 'tokenImage', key, ...a }),
       ownBytes: async (id) => ((await env.looks.bytes({ kind: 'own', id, from: 'choice' })) as Uint8Array<ArrayBuffer> | null)?.buffer ?? null,
       lib: 'app:tokens/t/',
