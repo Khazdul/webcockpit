@@ -13,3 +13,15 @@ skriv `#profile <namn>`.
 6. Stäng fönstret medan du är inne: appen ska fråga först.
 
 Säg vad som stör. Det som medvetet saknas står i `brainstorm.md`, punkt 4.
+
+## Kontot, bara läsning
+
+Start: `native/app/target/release/mumecockpit --cloud https://mumecockpit.com`
+
+1. Vid MUME:s namnfråga: `#login <kontonamn>`, Enter. Vänta på raden
+   `Password for ...` och skriv först då lösenordet.
+2. Appen startar om sig själv, hämtar kontot och laddar din profil.
+3. `#sync` visar läget. `#profile` listar profilerna.
+4. Starta med samma `--cloud` varje gång, annars hämtas inget nytt.
+
+Det du ändrar i appen stannar i appen.

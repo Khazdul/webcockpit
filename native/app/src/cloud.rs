@@ -116,9 +116,10 @@ pub fn gunzip(scope: &mut Scope, a: Args, mut r: Ret) {
 /// One request; redirects are not followed (the cookie goes to the service alone).
 pub fn http(id: f64, method: String, url: String, headers: Vec<(String, String)>, body: Option<Vec<u8>>, done: impl FnOnce(Done) + Send + 'static) {
     std::thread::spawn(move || {
-        let ask = || -> Result<Done, String> {
+        let ask = |family| -> Result<Done, (bool, String)> {
             let agent = ureq::Agent::config_builder()
                 .http_status_as_error(false)
+                .ip_family(family)
                 .max_redirects(0)
                 .max_redirects_will_error(false)
                 .timeout_global(Some(Duration::from_secs(30)))
@@ -129,16 +130,21 @@ pub fn http(id: f64, method: String, url: String, headers: Vec<(String, String)>
             for (k, v) in &headers {
                 req = req.header(k, v);
             }
-            let res = match body {
-                Some(b) => agent.run(req.body(b).map_err(|e| e.to_string())?),
-                None => agent.run(req.body(()).map_err(|e| e.to_string())?),
+            let res = match &body {
+                Some(b) => agent.run(req.body(b.as_slice()).map_err(|e| (false, e.to_string()))?),
+                None => agent.run(req.body(()).map_err(|e| (false, e.to_string()))?),
             };
-            let mut res = res.map_err(|e| e.to_string())?;
+            // Nothing was sent when there was no connection: only then may it be tried again.
+            let mut res = res.map_err(|e| (matches!(e, ureq::Error::HostNotFound | ureq::Error::ConnectionFailed), e.to_string()))?;
             let cookie = res.headers().get("set-cookie").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-            let body = res.body_mut().with_config().limit(MOST).read_to_vec().map_err(|e| e.to_string())?;
+            let body = res.body_mut().with_config().limit(MOST).read_to_vec().map_err(|e| (false, e.to_string()))?;
             Ok(Done(id, res.status().as_u16(), cookie, body))
         };
-        done(ask().unwrap_or_else(|e| Done(id, 0, String::new(), e.into_bytes())));
+        // IPv4 first: a machine with an IPv6 address that leads nowhere waits
+        // half a minute at each address otherwise.
+        use ureq::config::IpFamily::{Any, Ipv4Only};
+        let got = ask(Ipv4Only).or_else(|(again, e)| if again { ask(Any) } else { Err((false, e)) });
+        done(got.unwrap_or_else(|(_, e)| Done(id, 0, String::new(), e.into_bytes())));
     });
 }
 
@@ -177,6 +183,19 @@ impl Keyring {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// By hand, it needs the network: `cargo test --release -- --ignored`.
+    #[test]
+    #[ignore]
+    fn the_service_answers_over_https() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let from = std::time::Instant::now();
+        http(1.0, "GET".into(), "https://mumecockpit.com/api/config".into(), vec![], None, move |d| _ = tx.send(d));
+        let Done(_, status, _, body) = rx.recv().unwrap();
+        println!("{}", String::from_utf8_lossy(&body));
+        assert_eq!(status, 200);
+        assert!(from.elapsed() < Duration::from_secs(5));
+    }
 
     #[test]
     fn gzip_goes_both_ways_and_a_broken_one_is_refused() {
