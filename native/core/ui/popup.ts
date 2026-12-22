@@ -40,6 +40,8 @@ export interface Option<T> {
   value: T;
   label: string;
   swatch?: string;
+  /** The label in this family (ui/svg.ts `MONO`). */
+  family?: string;
 }
 interface List {
   id: string;
@@ -78,8 +80,8 @@ export class Pen {
   font = (k = 1, track = 0, bold = false): Font => webMono(this.em * k, bold, track);
   hot = (id: string): boolean => this.p.ui.hot === id;
   /** Text in a line of height `h` from `y`. */
-  text(x: number, y: number, h: number, text: string, color: string, o: { k?: number; track?: number; anchor?: 'start' | 'middle' | 'end'; max?: number } = {}): number {
-    const f = this.font(o.k, o.track);
+  text(x: number, y: number, h: number, text: string, color: string, o: { k?: number; track?: number; anchor?: 'start' | 'middle' | 'end'; max?: number; family?: string | undefined } = {}): number {
+    const f = o.family ? { family: o.family, size: this.em * (o.k ?? 1) } : this.font(o.k, o.track);
     const t = o.max === undefined ? text : fit(f, text, o.max);
     this.s.text(x, baseline(f, y, h), t, f, { color, anchor: o.anchor ?? 'start' });
     return width(f, t);
@@ -153,7 +155,7 @@ export class Pen {
     this.ring(id, r);
   }
 
-  slider(id: string, x: number, mid: number, value: number, min: number, max: number, unit: string, set: (v: number) => void): void {
+  slider(id: string, x: number, mid: number, value: number, min: number, max: number, unit: string, set: (v: number) => void, by = 1): void {
     const { e, sf } = this;
     this.text(x, mid - e(1), e(2), `${value} ${unit}`, sf.fg, { anchor: 'end' });
     const r = { x: x - e(3.38) - e(0.615) - e(11.54), y: mid - e(1.077) / 2, w: e(11.54), h: e(1.077) };
@@ -167,13 +169,13 @@ export class Pen {
     // (While it is held this is still the control that was pressed.)
     let now = value;
     const to = (v: number): true => {
-      const n = Math.max(min, Math.min(max, Math.round(v)));
+      const n = Math.max(min, Math.min(max, min + Math.round((v - min) / by) * by));
       if (n !== now) set((now = n));
       return true;
     };
     const from = (px: number): void => void to(min + ((px - r.x) / r.w) * (max - min));
-    const big = Math.max(1, Math.round((max - min) / 10));
-    const keys: Record<string, number> = { ArrowLeft: value - 1, ArrowDown: value - 1, ArrowRight: value + 1, ArrowUp: value + 1, PageDown: value - big, PageUp: value + big, Home: min, End: max };
+    const big = Math.max(by, Math.round((max - min) / 10));
+    const keys: Record<string, number> = { ArrowLeft: value - by, ArrowDown: value - by, ArrowRight: value + by, ArrowUp: value + by, PageDown: value - big, PageUp: value + big, Home: min, End: max };
     this.control(
       { id, rect: r, press: (px) => (this.p.hold(true), from(px)), key: (n) => (n in keys ? to(keys[n]!) : false) },
       { drag: (px) => (from(px), this.p.ui.changed()), release: () => this.p.hold(false) },
@@ -208,7 +210,7 @@ export class Pen {
     }
     const chev = e(0.77);
     const cx = r.x + r.w - 1 - e(0.615) - chev;
-    this.text(tx, r.y, r.h, cur?.label ?? String(value), sf.fg, { max: cx - e(0.615) - tx });
+    this.text(tx, r.y, r.h, cur?.label ?? String(value), sf.fg, { max: cx - e(0.615) - tx, family: cur?.family });
     this.s.drawing(cx, mid - chev / 2, chev, 10, '<path d="M2 3.5l3 3 3-3"/>', sf.icon, 1.6);
     const show = (): void => {
       p.list = open ? null : { id, options, at, active: Math.max(0, at), from: Math.max(0, Math.min(at - 5, options.length - LIST_ROWS)), pick: (i) => options[i]!.value !== value && set(options[i]!.value) };
@@ -494,7 +496,7 @@ export abstract class Popup implements Page {
         p.swatch(x, r.y + row / 2, o.swatch);
         x += (0.923 + 0.615) * em;
       }
-      p.text(x, r.y, row, o.label, i === l.active || i === l.at ? sf.hot : sf.fg, { max: r.x + r.w - 0.615 * em - x });
+      p.text(x, r.y, row, o.label, i === l.active || i === l.at ? sf.hot : sf.fg, { max: r.x + r.w - 0.615 * em - x, family: o.family });
       hots.push({ id: `list-${i}`, rect: r, over: (on) => on && (l.active = i), press: () => this.pick(i) });
     }
     if (n < l.options.length) {

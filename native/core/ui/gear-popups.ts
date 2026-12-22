@@ -93,7 +93,10 @@ export class GearPopup extends Popup {
     return this.h.cockpit.gearPlace(this.pane) !== null;
   }
   protected override beside() {
-    return this.h.cockpit.gearPlace(this.pane);
+    const at = this.h.cockpit.gearPlace(this.pane);
+    const { padding } = this.store.get().appearance;
+    const px = <R extends { x: number; y: number }>(r: R): R => ({ ...r, x: r.x + padding, y: r.y + padding });
+    return at && { pane: px(at.pane), game: px(at.game), row: at.row };
   }
   protected body(p: Pen): void {
     p.y += p.e(0.615);

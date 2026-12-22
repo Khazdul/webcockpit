@@ -3,7 +3,9 @@
 
 import { beforeEach, expect, it, vi } from 'vitest';
 import { SettingsStore } from '../../src/settings/store';
-import { lookOf, mixOklab } from '../core/look';
+import { existsSync } from 'node:fs';
+import { FONTS, fontChoices } from '../../src/theme/fonts';
+import { fontFiles, lookOf, mixOklab } from '../core/look';
 import { Bar, type BarButton } from '../core/ui/bar';
 import { ExitPopup } from '../core/ui/bar-popups';
 import { Popup } from '../core/ui/popup';
@@ -44,6 +46,18 @@ it('mixes as the browser and has the window\'s own defaults', () => {
   const l = lookOf(new SettingsStore({ win: null }).get());
   // app/src/look.rs starts with these.
   expect([l.size, l.input, l.fg, l.bg, l.boldFg, l.ansi[1], l.scrollback]).toEqual([17, 0xf6b345, 0xc0c0c0, 0, 0xffffff, 0x800000, 20_000]);
+  // and app/src/font.rs with Hack's sizes.
+  expect([l.padding, l.blink, l.autosuggest]).toEqual([0, false, false]);
+  expect(l.font).toEqual({ regular: [], bold: [], advance: 1233 / 2048, block: 2442 / 2048, margin: 0.5 });
+});
+
+it('gives a family as files that are there, its special faces first', () => {
+  for (const id of fontChoices()) {
+    const f = fontFiles(FONTS[id]);
+    for (const n of [...f.regular, ...f.bold]) expect(existsSync(`public/fonts/${n}`), n).toBe(true);
+  }
+  // A bold that lacks the block borrows it.
+  expect(fontFiles(FONTS.agave).bold).toEqual(expect.arrayContaining(['Agave-Bold.woff2', 'Agave-Regular.woff2']));
 });
 
 it('paints the bar only when it shows something else', () => {
@@ -85,7 +99,7 @@ it('Settings goes by the keys', () => {
   ui.push(new SettingsPopup(ui, bar, store, { isOn: () => true, setOn: () => {} } as never));
   const keys = (...names: string[]): void => names.forEach((n) => (ui.flush(), ui.key(n, n.length === 1 ? n : '')));
   // The cross, the tabs, size, font colour, background.
-  keys('Tab', 'Tab', 'Tab', 'ArrowRight', 'Tab', 'Enter', 'ArrowDown', 'Enter');
+  keys('Tab', 'Tab', 'Tab', 'Tab', 'ArrowRight', 'Tab', 'Tab', 'Enter', 'ArrowDown', 'Enter');
   const a = store.get().appearance;
   expect(a.size).toBe(18);
   expect(a.fg).not.toBe('#c0c0c0');

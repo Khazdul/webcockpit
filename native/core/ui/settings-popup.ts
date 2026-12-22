@@ -1,12 +1,11 @@
 // The Settings popup (src/chrome/popups/settings-popup.tsx): the settings
-// that this app has. Left out until it does them: the font, padding,
-// autosuggest, the cursor's blinking, the map's tokens and its own files,
-// the size of its hover text, and the weather.
+// that this app has. Left out until it has them: the weather.
 
 import { PREVIEW, PREVIEW_AFTER, PREVIEW_ECHO, PREVIEW_PROMPT, type PreviewLine, colorChoices, groupDigits, parseHex } from '../../../src/chrome/appearance-model';
 import type { SettingsStore } from '../../../src/settings/store';
-import { type AppearanceSettings, CURSOR_STYLES, FONT_SIZE_MAX, FONT_SIZE_MIN, SCROLLBACK_CHOICES } from '../../../src/settings/types';
+import { type AppearanceSettings, CURSOR_STYLES, FONT_SIZE_MAX, FONT_SIZE_MIN, PADDING_MAX, PADDING_MIN, PADDING_STEP, SCROLLBACK_CHOICES } from '../../../src/settings/types';
 import { mix } from '../../../src/theme/color';
+import { FONTS, effectiveFont, fontChoices } from '../../../src/theme/fonts';
 import { ANSI_NAMES, DOS_PALETTE, INPUT_COLORS, INPUT_COLOR_IDS, type NamedColor, TERMINAL_BG_PRESETS, TERMINAL_FG_PRESETS, backgroundPatch, backgroundTheme, presetName } from '../../../src/theme/presets';
 import { inputHex } from '../look';
 import type { Cockpit } from '../cockpit';
@@ -129,7 +128,9 @@ export class SettingsPopup extends Popup {
     const { e, sf, at } = p;
     const all = this.store.get();
     const a = all.appearance;
+    p.setting('Font', (x, m) => p.dropdown('font', x, m, fontChoices().map((id) => ({ value: id, label: FONTS[id].label, family: FONTS[id].family })), effectiveFont(a.font), (font) => this.setLook({ font })));
     p.setting('Size', (x, m) => p.slider('size', x, m, a.size, FONT_SIZE_MIN, FONT_SIZE_MAX, 'px', (size) => this.setLook({ size })));
+    p.setting('Padding', (x, m) => p.slider('padding', x, m, a.padding, PADDING_MIN, PADDING_MAX, 'px', (padding) => this.setLook({ padding }), PADDING_STEP));
     p.setting('Font colour', (x, m) => p.dropdown('fg', x, m, colors(TERMINAL_FG_PRESETS, a.fg), a.fg.toLowerCase(), (fg) => this.setLook({ fg })));
     p.setting('Background', (x, m) => p.dropdown('bg', x, m, colors(TERMINAL_BG_PRESETS, a.bg), a.bg.toLowerCase(), (bg) => this.setLook(backgroundPatch(this.store.get().appearance.bg, bg))));
     p.setting('Input colour', (x, m) =>
@@ -201,6 +202,9 @@ export class SettingsPopup extends Popup {
 
   private preview(p: Pen, a: AppearanceSettings): void {
     const { e, sf, s, at } = p;
+    // In the family chosen. (Hack is the menus' own.)
+    const font = effectiveFont(a.font);
+    const family = font === 'hack' ? undefined : FONTS[font].family;
     const k = 0.82;
     const line = e(k * 1.25);
     const n = PREVIEW.length + 1 + PREVIEW_AFTER.length;
@@ -211,15 +215,15 @@ export class SettingsPopup extends Popup {
     s.clip({ x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2 }, () => {
       const put = ([text, ansi, bold = 0]: PreviewLine): void => {
         // (The bold part is the palette's red, and brighter with "Bold brightens".)
-        const head = p.font(k, 0, true);
+        const head = family ? { family, size: e(k) } : p.font(k, 0, true);
         const w = bold ? width(head, text.slice(0, bold)) : 0;
         if (bold) s.text(x, y + line * 0.76, text.slice(0, bold), head, { color: a.ansi[a.boldBright ? 9 : 1]! });
-        p.text(x + w, y, line, text.slice(bold), ansi === null ? a.fg : a.ansi[ansi]!, { k });
+        p.text(x + w, y, line, text.slice(bold), ansi === null ? a.fg : a.ansi[ansi]!, { k, family });
         y += line;
       };
       PREVIEW.forEach(put);
-      const w = p.text(x, y, line, PREVIEW_PROMPT, a.fg, { k });
-      p.text(x + w, y, line, PREVIEW_ECHO, inputHex(a.inputColor, a.fg, a.bg), { k });
+      const w = p.text(x, y, line, PREVIEW_PROMPT, a.fg, { k, family });
+      p.text(x + w, y, line, PREVIEW_ECHO, inputHex(a.inputColor, a.fg, a.bg), { k, family });
       y += line;
       PREVIEW_AFTER.forEach(put);
     });
@@ -231,9 +235,11 @@ export class SettingsPopup extends Popup {
   private input(p: Pen): void {
     const { input, appearance: a } = this.store.get();
     p.setting('Auto-clear input', (x, m) => p.toggle('autoclear', x, m, input.autoClear, (autoClear) => this.store.update({ input: { autoClear } })));
+    p.setting('Autosuggest', (x, m) => p.toggle('autosuggest', x, m, input.autosuggest, (autosuggest) => this.store.update({ input: { autosuggest } })));
     p.setting('Cursor style', (x, m) =>
       p.segmented('cursor', x, m, CURSOR_STYLES.map((c) => ({ value: c, label: c === 'beam' ? 'Bar' : capital(c) })), a.cursorStyle, (cursorStyle) => this.setLook({ cursorStyle })),
     );
+    p.setting('Cursor blink', (x, m) => p.toggle('blink', x, m, a.cursorBlink, (cursorBlink) => this.setLook({ cursorBlink })));
   }
 
   // --------------------------------------------------------------- docks

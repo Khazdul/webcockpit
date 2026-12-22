@@ -233,7 +233,7 @@ let cols = 80;
 
 // ---------------------------------------------------------------- the panes
 
-const cockpit = new Cockpit(store, settings.windows, saveSettings, out, () => out(['focus', '', 0, false]), (at) => menus.dockLook(at), GEAR_IDS, (id) => menus.gear(id));
+const cockpit = new Cockpit(store, settings.windows, saveSettings, out, () => out(['focus', '', 0, false]), (at) => menus.dockLook({ ...at, x: at.x + padding(), y: at.y + padding() }), GEAR_IDS, (id) => menus.gear(id));
 const wakes = new Map<string, ReturnType<typeof setTimeout>>();
 const paneEnv: PaneEnv = {
   game,
@@ -255,6 +255,8 @@ const comm = new CommView(paneEnv, bus, openDb);
 const marks = new MapMarkHub();
 const notes = new RoomNotes({ enabled: () => store.get().mapper.notes });
 let cell = { w: 0, h: 0, dpr: 1 };
+/** Round the client, logical px: whole device px, as the window has it. */
+const padding = (): number => Math.round(store.get().appearance.padding * cell.dpr) / cell.dpr;
 /** In a window of its own, perhaps on a screen of another scale. */
 let mapCell: typeof cell | null = null;
 const map = new MapView({ ...paneEnv, bus, marks, notes, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw) });
@@ -481,9 +483,10 @@ const menus = new Menus({
   inputRow: () => {
     const [r, { w, h, dpr }] = [cockpit.inputRow, cell];
     if (!r || !h) return null;
-    const top = Math.round(r.y * h);
+    const pad = padding() * dpr;
+    const top = Math.round(r.y * h) + pad;
     const foot = top + h;
-    return { right: ((r.x + r.w) * w) / dpr, y: top / dpr, h: h / dpr, top: top / dpr, foot: foot / dpr, cw: w / dpr, notice: r.notice };
+    return { right: ((r.x + r.w) * w + pad) / dpr, y: top / dpr, h: h / dpr, top: top / dpr, foot: foot / dpr, cw: w / dpr, notice: r.notice };
   },
   runs,
 });
@@ -624,7 +627,9 @@ Object.assign(globalThis, {
   /** The window in cells, the input line's row among them. */
   coreSize(c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number, full: boolean): void {
     menus.bar.full = full;
-    menus.ui.resize(pw / dpr, ph / dpr, dpr);
+    // `pw`, `ph`: inside the padding. The menus have the whole window.
+    const pad = 2 * padding();
+    menus.ui.resize(pw / dpr + pad, ph / dpr + pad, dpr);
     cell = { w, h, dpr };
     cockpit.resize(c, r, { w: w / dpr, h: h / dpr, dpr, W: pw / dpr, H: ph / dpr });
     map.sync();
