@@ -3,6 +3,7 @@
 // a dialog, a text with its find row.
 
 import { SearchQuery } from '@codemirror/search';
+import type { Transaction } from '@codemirror/state';
 import { Buffer, type Language, type Problem } from './buffer';
 import { CodeView, clipboard } from './code-view';
 import { type Button, Field, GLASS_HOT, LABEL, LK, WELL_IN, around, buttonRow, button, ironBox, ironWall, label } from './lantern';
@@ -49,6 +50,22 @@ export function well(s: Svg, r: Rect, focus = false, fill = 'rgba(5,4,3,.62)'): 
   s.box(r, { r: 5, fill: [fill], border: focus ? 'rgba(233,196,124,.45)' : 'rgba(255,214,160,.12)', shadow: WELL_IN });
 }
 
+/** A page's box over the start page's sky (`over`), or the ground of a window of its own; gives the room in it. */
+export function ground(d: Drawn, parts: PageParts, ui: Ui, v: View, id: string, title: string, over: { sheets(v: View): Sheet[] } | null): { box: Rect; r: Rect; top: number } {
+  const m = over ? Math.max(12, Math.min(28, v.w * 0.019)) : 0;
+  const box: Rect = { x: Math.round(m), y: Math.round(m), w: Math.round(v.w - 2 * m), h: Math.round(v.h - 2 * m) };
+  const [side, top, foot] = over ? [30, 52, 22] : [18, 14, 12];
+  if (over) {
+    d.sheets.push(...over.sheets(v));
+    parts.box(d, id, 6, box, title, v, 'rgba(13,10,8,.86)');
+  } else {
+    parts.put(d, ui, id, 6, { x: 0, y: 0, w: v.w, h: v.h }, 0, (s) => s.box({ x: 0, y: 0, w: v.w, h: v.h }, {
+      fill: [{ rx: v.w * 0.55, ry: 90, cx: v.w / 2, cy: 0, stops: [[0, 'rgba(255,207,143,.12)'], [1, 'rgba(255,207,143,0)']] }, '#15120e'],
+    }));
+  }
+  return { box, r: { x: box.x + side, y: box.y + top, w: box.w - 2 * side, h: box.h - top - foot }, top };
+}
+
 const OPT = display(11.5, 0.14);
 export interface Choice {
   id: string;
@@ -91,6 +108,8 @@ export interface DialogSpec {
   field?: { value: string; hint: string; max: number; mono?: boolean; all?: boolean; tab?(text: string): string | null };
   /** Rows to choose from. */
   rows?: { label: string; note?: string; letter?: string; mono?: boolean; run(): void }[];
+  /** A text to read, so many of its lines high. */
+  pane?: { pane: CodePane; rows: number };
   buttons: DialogButton[];
   wide?: number;
   /** Every key first; true when it was the dialog's. */
@@ -143,6 +162,7 @@ export class Dialog implements Page {
       const to = { ArrowDown: this.at + 1, Tab: this.at + 1, ArrowUp: this.at - 1, 'Shift+Tab': this.at - 1, PageDown: Math.min(n - 1, this.at + 8), PageUp: Math.max(0, this.at - 8), Home: 0, End: n - 1 }[name];
       if (to !== undefined) return void (this.at = (to + n) % n);
     }
+    if (spec.pane && !text && spec.pane.pane.key(name, text)) return;
     if (field) {
       if (name === 'Tab' && spec.field!.tab) {
         const t = spec.field!.tab(field.text);
@@ -176,7 +196,8 @@ export class Dialog implements Page {
     const show = Math.max(1, Math.min(rows.length, Math.floor((v.h - 260) / 47)));
     if (this.at < this.from) this.from = this.at;
     if (this.at >= this.from + show) this.from = this.at - show + 1;
-    const h = 8 + 40 + q.length * 26 + (q.length ? 6 : 0) + n.length * 22 + (field ? 36 + 12 + 26 : 0) + (rows.length ? show * 47 + 10 : 0) + (e.length ? 8 + e.length * 22 : 0) + (spec.buttons.length ? 18 + 34 : 0) + 16 + 8;
+    const paneH = spec.pane ? Math.min(v.h - 280, spec.pane.rows * (v.cell?.h ?? 18) + 20) : 0;
+    const h = 8 + 40 + (paneH ? paneH + 14 : 0) + q.length * 26 + (q.length ? 6 : 0) + n.length * 22 + (field ? 36 + 12 + 26 : 0) + (rows.length ? show * 47 + 10 : 0) + (e.length ? 8 + e.length * 22 : 0) + (spec.buttons.length ? 18 + 34 : 0) + 16 + 8;
     const b = { x: Math.round((v.w - w) / 2), y: Math.round(Math.max(8, (v.h - h) / 2)), w, h };
     this.parts.box(d, 'dlg-box', 21, b, spec.title, v, 'rgba(16,12,10,.94)');
     const s = new Svg(around(b, 0, 0, 0, v));
@@ -185,6 +206,11 @@ export class Dialog implements Page {
     for (const l of q) s.text(cx, baseline(fq, y, 26), l, fq, { color: spec.bad ? LK.danger : LK.text, anchor: 'middle' }), (y += 26);
     if (q.length) y += 6;
     for (const l of n) s.text(cx, baseline(fn, y, 22), l, fn, { color: LK.dim, anchor: 'middle' }), (y += 22);
+    if (spec.pane) {
+      y += 14;
+      spec.pane.pane.draw(d, this.parts, v, { x: b.x + 32, y, w: inner, h: paneH }, 23, true, () => {});
+      y += paneH;
+    }
     if (field) {
       y += 12;
       field.draw(s, d.hots, { x: b.x + 32, y, w: inner, h: 36 }, true, () => this.ui.changed(), spec.field!.mono === false ? serif(17, false) : fm);
@@ -259,7 +285,7 @@ export class CodePane {
     this.by = new Buffer('', { single: true, onChange: () => this.search(false) });
     this.fields = [new CodeView(`${id}-find`, this.what), new CodeView(`${id}-by`, this.by)];
   }
-  static of(ui: Ui, id: string, text: string, flash: Flash, o: { lang?: Language; readOnly?: boolean; eol?: string; numbers?: boolean; onChange?: (own: boolean) => void }): CodePane {
+  static of(ui: Ui, id: string, text: string, flash: Flash, o: { lang?: Language; readOnly?: boolean; eol?: string; numbers?: boolean; onChange?: (own: boolean) => void; onTr?: (tr: Transaction) => void }): CodePane {
     return new CodePane(ui, id, new Buffer(text, o), flash, o.numbers ?? true);
   }
 
@@ -288,6 +314,10 @@ export class CodePane {
   }
   get finding(): boolean {
     return this.findOn;
+  }
+  /** The keys are the text's, not its find row's. */
+  get writing(): boolean {
+    return this.at === 'text';
   }
 
   /** True when the key was the text's or its find row's. */

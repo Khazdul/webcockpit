@@ -367,7 +367,6 @@ function client(name: string, args: string): void {
     // What the bar's buttons do: Exit asks, and keeps the run.
     case 'exit':
     case 'settings':
-    case 'scripts':
     case 'fullscreen':
       return void menus.press(name);
     case 'help': {
@@ -376,6 +375,8 @@ function client(name: string, args: string): void {
     }
     case 'profile':
       return void profileCommand(args);
+    case 'scripts':
+      return menus.scripts();
     case 'panes':
       return paneCommand(args);
     default:
@@ -551,6 +552,7 @@ const menus = new Menus({
     },
   },
   connected: isConnected,
+  running: (name) => (isConnected() && scripts ? scripts.isRunning(name) : null),
   enter: () => {
     if (!isConnected()) runs.newGame();
     session.connect();

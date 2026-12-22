@@ -17,9 +17,11 @@ import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups'
 import { LK } from './lantern';
 import { LayoutDialog } from './layout-dialog';
 import { LookPicker, type LookPickerHost } from './look-picker';
-import { AboutPage, AccountPage, LoginPage, ScriptsPage } from './pages';
+import { AboutPage, AccountPage, LoginPage } from './pages';
 import { ProfileEditor, type ProfileEditorHost } from './profile-editor';
 import { ProfilesPage } from './profiles-page';
+import { ScriptEditor } from './script-editor';
+import { ScriptsPage } from './scripts-page';
 import { type ToolWire, Tools } from './tools';
 import type { Profiles } from '../profiles';
 import { Scenery, StartMenu } from './start';
@@ -49,6 +51,8 @@ export interface MenusHost {
     settle(): Promise<void>;
   };
   connected(): boolean;
+  /** Whether a script runs; null: no game. */
+  running(name: string): boolean | null;
   enter(): void;
   leave(): void;
   clock(): Transition | null;
@@ -75,6 +79,7 @@ export class Menus {
   /** The windows of their own. */
   readonly tools: Tools;
   private readonly editors = new Map<string, { page: ProfileEditor; id: string | null }>();
+  private readonly writers = new Set<{ page: ScriptEditor; id: string | null }>();
   private placed = '';
   private readonly start: StartMenu;
   private readonly characters: Characters;
@@ -190,7 +195,7 @@ export class Menus {
     ui.clear();
     if (open === b) return;
     if (b === 'profile') ui.push(new ProfilePopup(ui, bar, h.store, names, h.profile, h.chooseProfile, (n) => (ui.clear(), this.editProfile(n))));
-    else if (b === 'scripts') ui.push(new ScriptsPopup(ui, bar, h.store, () => h.library.list(), (n, on) => h.library.setEnabled(n, on)));
+    else if (b === 'scripts') ui.push(new ScriptsPopup(ui, bar, h.store, () => h.library.list(), (n, on) => h.library.setEnabled(n, on), () => (ui.clear(), this.scripts())));
     else if (b === 'settings') ui.push(new SettingsPopup(ui, bar, h.store, h.cockpit, h.files));
     else if (b === 'panes') ui.push(new PanesPopup(ui, bar, h.store, h.cockpit));
     else {
@@ -283,6 +288,7 @@ export class Menus {
         name,
         text: rec.text,
         isLive: () => h.editing.isLive(name),
+        connected: h.connected,
         load: async () => (await h.profileStore.get(name))?.text ?? rec.text,
         commit: (build, { quiet }) => h.editing.commit(name, build, quiet),
         subscribe: (fn) => h.profileStore.subscribe((n, t) => n === name && fn(t)),
@@ -302,13 +308,61 @@ export class Menus {
     else tools.show(id!, `Profile ${name}`, 1180, 760, make);
     this.editors.get(name)!.page.offer();
   }
-  /** Names of the profiles with text in an editor that is not saved. */
+  /** Opens the scripts, with their settings, in a window of their own. */
+  scripts(): void {
+    this.tools.show('scripts', 'Scripts', 1240, 780, (ui) => this.scriptsPage(ui, (n) => this.script(n, null)));
+  }
+  private scriptsPage(ui: Ui, edit: (name: string) => void): ScriptsPage {
+    const { h } = this;
+    return new ScriptsPage(ui, {
+      library: h.library, running: h.running, stays: () => h.cloud.stays('script'), edit,
+      over: ui === this.ui ? { sheets: (v) => this.scenery.sheets(v, 'none') } : null,
+      busy: (n) => this.writer(n) !== undefined,
+    });
+  }
+  private writer(name: string): { page: ScriptEditor; id: string | null } | undefined {
+    return [...this.writers].find((w) => w.page.name === name);
+  }
+  /** The editor of a script: over the start page's list, or in a window of its own beside the game. */
+  private script(name: string, list: ScriptsPage | null): void {
+    const { h, tools } = this;
+    const title = (n: string): string => `Script ${n}`;
+    const open = this.writer(name);
+    if (open?.id) return tools.show(open.id, title(name), 0, 0, () => open.page);
+    if (open || !h.library.get(name)) return;
+    let id: string | null = null;
+    if (!list) for (let n = 1; !id || tools.get(id); n++) id = n === 1 ? 'script' : `script-${n}`;
+    let page!: ScriptEditor;
+    const make = (ui: Ui): ScriptEditor => {
+      page = new ScriptEditor(ui, {
+        name, library: h.library, running: h.running, playing: h.connected, stays: () => h.cloud.stays('script'),
+        over: list ? { sheets: (v) => this.scenery.sheets(v, 'none') } : null,
+        renamed: (_from, to) => {
+          list?.look(to);
+          if (id) tools.show(id, title(to), 0, 0, () => page);
+        },
+        edit: (n) => (list?.look(n), this.script(n, list)),
+        closed: (said, bad) => {
+          this.writers.delete(own);
+          if (said) list?.say(said, bad);
+        },
+      });
+      return page;
+    };
+    if (list) this.ui.push(make(this.ui));
+    else tools.show(id!, title(name), 1180, 760, make);
+    const own = { page, id };
+    this.writers.add(own);
+    page.offer();
+  }
+
+  /** Names of what is in an editor and not saved. */
   unsaved(): string[] {
-    return [...this.editors].filter(([, e]) => e.page.unsaved()).map(([n]) => n);
+    return [...[...this.editors].filter(([, e]) => e.page.unsaved()).map(([n]) => n), ...[...this.writers].filter((w) => w.page.unsaved()).map((w) => w.page.name)];
   }
   /** The app ends: text that is not saved is kept for the next time, and a character's notes are saved. */
   leaving(): Promise<void> {
-    for (const e of this.editors.values()) e.page.leaving();
+    for (const e of [...this.editors.values(), ...this.writers]) e.page.leaving();
     return this.characters.leaving();
   }
 
@@ -350,7 +404,10 @@ export class Menus {
       return ui.push(page);
     }
     if (what === 'characters') return ui.push(new CharactersPage(ui, this.characters));
-    if (what === 'scripts') return ui.push(new ScriptsPage(ui, scenery, () => h.library.list(), (n, on) => h.library.setEnabled(n, on)));
+    if (what === 'scripts') {
+      const page: ScriptsPage = this.scriptsPage(ui, (n) => this.script(n, page));
+      return ui.push(page);
+    }
     if (what === 'owner') {
       if (h.cloud.name === null) {
         const { locked } = h.cloud;
@@ -363,10 +420,11 @@ export class Menus {
         sync: () => ({ text: `${h.cloud.words[0]!.toUpperCase()}${h.cloud.words.slice(1)}.`, mark: mark[h.cloud.state ?? 'offline'] }),
         syncNow: () => h.cloud.sync(),
         losses: () => h.cloud.losses(),
-        logout: async () => {
+        refuse: () => {
           const [name] = this.unsaved();
-          return name ? `The editor of ${name} has text that is not saved. Save it or close it first.` : h.cloud.signOut();
+          return name ? `The editor of ${name} has text that is not saved. Save it or close it first.` : null;
         },
+        logout: () => h.cloud.signOut(),
       }));
     }
   }

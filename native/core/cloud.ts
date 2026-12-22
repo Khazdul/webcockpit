@@ -12,7 +12,7 @@
 // - Settings are the app's own item (settings.ts). An account without one
 //   gives the web's desktop's, once, at the first sync.
 
-import { drafts } from './drafts';
+import { drafts, dropDrafts } from './drafts';
 import type { OwnerSync } from '../../src/chrome/frames/start-menu-model';
 import type { SyncKind } from '../../shared/cloud/api';
 import { onPlaying, setPlaying } from '../../src/core/playing';
@@ -61,7 +61,9 @@ const REFUSED_FOR = 15 * 60_000;
 export const writing = (r: Remote, kinds: ReadonlySet<string>, ready: () => Promise<void>): Remote => ({
   changes: (since, limit) => r.changes(since, limit),
   put: async (kind, ...a) => (kinds.has(kind) ? (await ready(), r.put(kind, ...a)) : { status: 'full', error: 'storage_full' }),
-  remove: async (kind, ...a) => (kinds.has(kind) ? (await ready(), r.remove(kind, ...a)) : { status: 'full', error: 'storage_full' }),
+  // (What a script has saved goes with the script: while its code stays here,
+  // one renamed or deleted here is still in the account, with its settings.)
+  remove: async (kind, ...a) => (kinds.has(kind) && (kind !== 'scriptData' || kinds.has('script')) ? (await ready(), r.remove(kind, ...a)) : { status: 'full', error: 'storage_full' }),
 });
 
 /**
@@ -186,7 +188,8 @@ export class Cloud {
       events: {
         emit: (e) => {
           this.uploads?.engineEvent(e);
-          if (e.type === 'full' && !this.writes.has(e.kind)) return; // `writing` above, not the account
+          // `writing` above said so, not the account.
+          if (e.type === 'full' && (!this.writes.has(e.kind) || (e.kind === 'scriptData' && this.stays('script') && !this.h.library().get(e.key)))) return;
           const text = eventWords(e);
           if (text) this.h.sys(text);
         },
@@ -366,6 +369,10 @@ export class Cloud {
     this.kept = await lockedNotice().catch(() => null);
     this.watcher();
   }
+  /** One is logged in, and what is changed of `kind` is not written to the account. */
+  stays(kind: SyncKind): boolean {
+    return this.name !== null && !this.writes.has(kind);
+  }
   /** What the sync did last, in words, and its state for the start page's row. */
   get words(): string {
     return this.last;
@@ -413,6 +420,7 @@ export class Cloud {
     const r = await this.flows.logout();
     if (r.ok) {
       await this.h.forgetLooks().catch(() => {});
+      dropDrafts();
       await leaveAccount('Logged out.');
       return null;
     }

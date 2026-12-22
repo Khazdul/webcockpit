@@ -58,7 +58,8 @@ export function scanned(s: EditorState, wait = true): Scanned | null {
 }
 
 export const TT: Language = {
-  tokens: tokenizeLine,
+  tokens: (line) => tokenizeLine(line),
+  notes: true,
   typed,
   enter,
   backspace,
