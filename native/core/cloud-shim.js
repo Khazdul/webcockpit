@@ -30,6 +30,9 @@
     return (await later((id) => host.picture(id, name, file))).status === 200;
   };
 
+  /** Resolves when every sheet given before is painted. */
+  g.painted = async () => void (await later((id) => host.painted(id)));
+
   // ------------------------------------------------------------------- keys
   const raw = new WeakMap();
   class CryptoKey {

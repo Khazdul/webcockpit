@@ -12,6 +12,7 @@
 // - Settings are the app's own item (settings.ts). An account without one
 //   gives the web's desktop's, once, at the first sync.
 
+import { drafts } from './drafts';
 import type { OwnerSync } from '../../src/chrome/frames/start-menu-model';
 import type { SyncKind } from '../../shared/cloud/api';
 import { onPlaying, setPlaying } from '../../src/core/playing';
@@ -384,7 +385,7 @@ export class Cloud {
   /** What only this app has, lost by logging out. */
   async losses(): Promise<{ changes: number; runs: number }> {
     const mine = (await this.engine?.unsynced())?.filter((u) => !THEIRS.has(u.kind));
-    return { changes: mine?.length ?? 0, runs: await this.h.runs.onlyHere() };
+    return { changes: (mine?.length ?? 0) + drafts().length, runs: await this.h.runs.onlyHere() };
   }
   /** null when it went through (the app starts again), else why not. */
   async signOut(): Promise<string | null> {

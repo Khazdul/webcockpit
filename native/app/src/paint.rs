@@ -9,6 +9,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, OnceLock};
 use swash::FontRef;
@@ -122,6 +123,8 @@ pub enum PaintIn {
     /// Whether it can be drawn is told; one that cannot is not kept.
     Picture { name: String, file: Vec<u8>, taken: Box<dyn FnOnce(bool) + Send> },
     Forget(String),
+    /// Called when all before it is painted.
+    Then(Box<dyn FnOnce() + Send>),
 }
 
 /// A finished picture: premultiplied RGBA from the top.
@@ -268,6 +271,9 @@ pub fn start(ready: impl Fn(Result<Sheet, String>) + Send + 'static) -> Sender<P
     tx
 }
 
+/// Threads that paint at the same time.
+const HANDS: usize = 4;
+
 fn run(rx: Receiver<PaintIn>, ready: impl Fn(Result<Sheet, String>)) {
     let mut canvases = Canvases::default();
     // What each sheet shows: one that only moves is not painted again.
@@ -284,11 +290,39 @@ fn run(rx: Receiver<PaintIn>, ready: impl Fn(Result<Sheet, String>)) {
             }
             match p {
                 PaintIn::Sheet { place: Place { id, .. }, .. } | PaintIn::Drop(id) => _ = last.insert(id.clone(), i),
-                PaintIn::Canvas(_) | PaintIn::Picture { .. } | PaintIn::Forget(_) => {}
+                PaintIn::Canvas(_) | PaintIn::Picture { .. } | PaintIn::Forget(_) | PaintIn::Then(_) => {}
             }
         }
+        // The sheets to paint, by several threads: a page comes as fast as its slowest sheet.
+        let work: Vec<_> = todo
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| match p {
+                PaintIn::Sheet { place, scale, svg } if last[&place.id] == i => {
+                    let (w, h) = ((place.rect[2] * scale).round() as u32, (place.rect[3] * scale).round() as u32);
+                    let same = shown.get(&place.id).is_some_and(|s| (s.0, s.1, s.2) == (scale.to_bits(), w, h) && s.3 == *svg);
+                    (!same).then_some((i, svg, *scale, w, h))
+                }
+                _ => None,
+            })
+            .collect();
+        // (A picture given in the same batch must be there first.)
+        let alone = work.len() < 2 || todo.iter().any(|p| matches!(p, PaintIn::Picture { .. } | PaintIn::Forget(_)));
+        let mut made: HashMap<usize, Option<sk::Pixmap>> = HashMap::new();
+        if !alone {
+            let next = AtomicUsize::new(0);
+            let (work, next, held) = (&work, &next, &held);
+            let one = move || std::iter::from_fn(|| work.get(next.fetch_add(1, Relaxed))).map(|&(i, text, scale, w, h)| (i, svg(text, scale, w, h, held))).collect::<Vec<_>>();
+            std::thread::scope(|s| {
+                let hands: Vec<_> = (1..work.len().min(HANDS)).map(|_| std::thread::Builder::new().name("paint".into()).stack_size(8 << 20).spawn_scoped(s, one).expect("a painting thread")).collect();
+                made.extend(one());
+                made.extend(hands.into_iter().flat_map(|t| t.join().expect("a painting thread")));
+            });
+        }
+        drop(work);
         for (i, p) in todo.into_iter().enumerate() {
             match p {
+                PaintIn::Then(tell) => tell(),
                 PaintIn::Canvas(ops) => canvases.play(&ops, &ready),
                 PaintIn::Picture { name, file, taken } => {
                     let got = unpacked(file);
@@ -303,7 +337,7 @@ fn run(rx: Receiver<PaintIn>, ready: impl Fn(Result<Sheet, String>)) {
                     let now = (scale.to_bits(), w, h, text);
                     if shown.get(&place.id) == Some(&now) {
                         ready(Ok(Sheet { place, w, h, px: vec![] }));
-                    } else if let Some(m) = svg(&now.3, scale, w, h, &held) {
+                    } else if let Some(m) = made.remove(&i).unwrap_or_else(|| svg(&now.3, scale, w, h, &held)) {
                         shown.insert(place.id.clone(), now);
                         ready(Ok(Sheet { place, w, h, px: m.take() }));
                     }

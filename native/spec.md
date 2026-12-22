@@ -39,7 +39,12 @@
   goes straight in, for checks). Exit in the bar comes back to it.
 - One account at a time: log out, then log in with the other; the password
   is typed each time. Logging out says first what only this app has.
-- Profile chooses, Scripts turns on and off. Editing is the web client's.
+- Profile: the list with its actions (new, rename, copy, delete, import and
+  export by a path) and the web's editor with Lite, Editor and Help; over the
+  start page in the window, in the game a window of its own (the bar's
+  Profile, `#profile edit`). Text that is not saved is kept and offered again
+  after a crash. How it is built: `notes/editor.md`.
+- Scripts turns on and off. Editing is the web client's.
 
 ## 2c. The bar
 

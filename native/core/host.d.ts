@@ -16,6 +16,13 @@ interface Host {
   read(path: string): string | null;
   write(path: string, text: string): void;
   list(dir: string): string[];
+  remove(path: string): void;
+  /** When a file was last written, ms since 1970; 0: not known. */
+  changed(path: string): number;
+  /** A file of the player's by its path (`~/...`): import and export of a profile only. */
+  userRead(path: string): ArrayBuffer | null;
+  userWrite(path: string, text: string): void;
+  userList(dir: string): string[];
   random(n: number): ArrayBuffer;
   /** A packed message to the other thread: the core's to the map, the map's to the core. */
   post(b: ArrayBuffer): void;
@@ -32,6 +39,8 @@ interface Host {
   canvas(steps: string): void;
   /** A picture that is no file of public/ (core/cloud-shim.js `paintPicture`). */
   picture(id: number, name: string, file?: Uint8Array): void;
+  /** Answers when what was given before is painted (`painted`). */
+  painted(id: number): void;
   measure(family: string, bold: boolean, italic: boolean, size: number, spacing: number, text: string): number;
   /** The Lua runtime's wasm file. */
   luaWasm(): ArrayBuffer;
@@ -57,6 +66,7 @@ interface Host {
 declare const host: Host;
 /** core/cloud-shim.js */
 declare function keyBytes(k: CryptoKey): Uint8Array<ArrayBuffer>;
+declare function painted(): Promise<void>;
 declare function paintPicture(name: string, file: Uint8Array | null): Promise<boolean>;
 declare const session: { cookie: string; changed(): void };
 type DbOp =

@@ -27,7 +27,7 @@ import { themeColors } from '../../src/theme/apply';
 import { TRUECOLOR, gmcpKey } from '../../src/core/types';
 import { Cockpit, type CockpitWire, type Popped } from './cockpit';
 import type { FieldEvent } from '../../src/panes/script-pane';
-import { AccountProfiles, FileProfiles } from './profiles';
+import { AccountProfiles, FileProfiles, type Profiles } from './profiles';
 import { currentSpace, takeSpaceMessage } from '../../src/core/space';
 import { Cloud } from './cloud';
 import { Runs } from './runs';
@@ -48,6 +48,9 @@ import { type RemoteWire, RemoteWindows } from './remote';
 import type { FromMap } from './map';
 import { type Look, lookOf } from './look';
 import { Menus } from './ui/menus';
+import type { ToolWire } from './ui/tools';
+import type { UiWire } from './ui/ui';
+import { Applier, lint } from './apply';
 
 // ------------------------------------------------------------ to the window
 
@@ -63,7 +66,8 @@ type Wire =
   | ['anchor', number] // the line just sent may get others after it
   | ['after', number, string, WireRun[]]
   | ['quit']
-  | ['modal', boolean] // the menus have the keys and the mouse
+  | UiWire // the menus' (['modal', true]: they have the keys and the mouse)
+  | ToolWire
   | ['fullscreen']
   | ['look', Look]
   | ['restart']
@@ -226,6 +230,7 @@ store.subscribe((n, p) => n.output.splitShare !== p.output.splitShare && out(['s
 const assembler = new LineAssembler(beforeBus(bus, poll));
 const session = new Session({ bus, sink: assembler, socketFactory, onMssp: (vars) => game.mssp(vars), onFrameEnd: () => poll.frameEnd() });
 const profiles = currentSpace().kind === 'account' ? new AccountProfiles() : new FileProfiles();
+const profileStore: Profiles = profiles instanceof AccountProfiles ? profiles.store : profiles;
 const settings: { profile: string; windows: Record<string, Popped> } = { profile: 'default', windows: {}, ...(JSON.parse(host.read('settings.json') ?? '{}') as object) };
 const saveSettings = (): void => host.write('settings.json', `${JSON.stringify(settings, null, 2)}\n`);
 let cols = 80;
@@ -250,7 +255,7 @@ looks.subscribe(() => {
   for (const id of ['character', 'group'] as const) cockpit.changed(id);
 });
 const character = new CharacterView(paneEnv, looks);
-const comm = new CommView({ ...paneEnv, tip: (text) => cockpit.tell(text), copy: (text) => out(['copy', text]), focus: (field) => cockpit.focusField('comm', field, false) }, looks, bus, openDb);
+const comm = new CommView({ ...paneEnv, tip: (text) => cockpit.tell(text), copy: (text) => out(['copy', text, false]), focus: (field) => cockpit.focusField('comm', field, false) }, looks, bus, openDb);
 const marks = new MapMarkHub();
 const notes = new RoomNotes({ enabled: () => store.get().mapper.notes });
 let cell = { w: 0, h: 0, dpr: 1 };
@@ -343,7 +348,9 @@ function client(name: string, args: string): void {
 
 async function profileCommand(args: string): Promise<void> {
   const names = await profiles.names();
-  if (!args) return sys(`Profile ${settings.profile}. Choose with #profile <name>: ${names.join(', ')}.`);
+  if (!args) return sys(`Profile ${settings.profile}. Choose with #profile <name>: ${names.join(', ')}. #profile edit opens the editor.`);
+  const edit = /^edit(?: (.+))?$/.exec(args);
+  if (edit && !names.includes(args)) return menus.editProfile(edit[1] ?? settings.profile);
   if (!names.includes(args)) return sys(`There is no profile ${args}. There are: ${names.join(', ')}.`);
   await chooseProfile(args);
   if (!isConnected()) sys(`Profile ${args} is chosen.`);
@@ -365,6 +372,10 @@ function paneCommand(args: string): void {
   else cockpit.setOn(p.id, what === 'on' ? true : what === 'off' ? false : !p.on);
 }
 
+const applier = new Applier({ profiles: profileStore, script, writeBack, sys });
+const liveFns = new Set<() => void>();
+const isLive = (name: string): boolean => settings.profile === name && isConnected();
+
 async function loadProfile(): Promise<void> {
   // (Read again at every connection, so a file edited elsewhere is taken up.)
   const name = settings.profile;
@@ -377,6 +388,7 @@ async function loadProfile(): Promise<void> {
     return sys(`Profile ${name} not loaded: ${r.reason}`);
   }
   void writeBack.setTarget(name);
+  applier.loaded(r.warnings);
   sys(`Profile ${name} loaded${r.warnings.length ? ` with ${r.warnings.length} warnings:` : '.'}`);
   for (const w of r.warnings.slice(0, 10)) sys(`  ${w}`);
 }
@@ -456,6 +468,7 @@ const chooseProfile = async (name: string): Promise<void> => {
   settings.profile = name;
   saveSettings();
   if (isConnected()) await loadProfile();
+  for (const fn of [...liveFns]) fn();
 };
 const menus = new Menus({
   out,
@@ -467,6 +480,18 @@ const menus = new Menus({
   profile: () => settings.profile,
   profiles: () => profiles.names(),
   chooseProfile,
+  profileStore,
+  editing: {
+    commit: (name, build, quiet) => applier.commit(name, build, { live: isLive(name), quiet }),
+    isLive,
+    onLive: (fn) => (liveFns.add(fn), () => liveFns.delete(fn)),
+    settle: () => writeBack.flush(),
+    lint,
+    colors: () => {
+      const a = store.get().appearance;
+      return { ansi: a.ansi, fg: a.fg, bg: a.bg };
+    },
+  },
   connected: isConnected,
   enter: () => {
     if (!isConnected()) runs.newGame();
@@ -548,6 +573,7 @@ bus.on('gmcp', (m) => {
 bus.on('conn.state', ({ state, reason }) => {
   out(['state', state, reason ?? '']);
   menus.bar.state(state);
+  for (const fn of [...liveFns]) fn();
   if (state === 'playing' || state === 'disconnected') cloud.playing(state === 'playing');
   if (state === 'connecting') {
     assembler.reset();
@@ -623,14 +649,16 @@ Object.assign(globalThis, {
   /** The window in cells, the input line's row among them. */
   coreSize(c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number, full: boolean): void {
     menus.bar.full = full;
-    menus.ui.resize(pw / dpr, ph / dpr, dpr);
+    menus.ui.resize(pw / dpr, ph / dpr, dpr, { w: w / dpr, h: h / dpr });
     cell = { w, h, dpr };
     cockpit.resize(c, r, { w: w / dpr, h: h / dpr, dpr, W: pw / dpr, H: ph / dpr });
     map.sync();
   },
-  /** The mouse on a sheet or, while the menus have it, anywhere: logical px. */
-  coreMenuMouse: (what: 'move' | 'down' | 'up' | 'leave' | 'wheel', x: number, y: number, n: number): void => menus.ui.mouse(what, x, y, n),
-  coreMenuKey: (name: string, text: string): void => menus.ui.key(name, text),
+  /** The mouse on a sheet or, while the menus have it, anywhere: logical px of a window ('' the client's). */
+  coreMenuMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'wheel', x: number, y: number, n: number, shift: boolean): void => (win ? menus.tools.get(win) : menus.ui)?.mouse(what, x, y, n, shift),
+  coreMenuKey: (win: string, name: string, text: string, letter: string): void => (win ? menus.tools.get(win) : menus.ui)?.key(name, text, letter),
+  /** A window of the menus' own: its size, or that it is to close or lost the keys; '' the client's, which only does that. */
+  coreTool: (id: string, what: 'size' | 'close' | 'blur', w: number, h: number, cw: number, ch: number, dpr: number): void => (id ? menus.tools.told(id, what, w, h, cw, ch, dpr) : menus.ui.top?.blur?.()),
   coreSplit: (share: number): void => store.update({ output: { ...store.get().output, splitShare: share } }),
   coreEdit: (key: string, send: boolean, text: string): void => remote.done(key, send, text),
   coreMap: (b: ArrayBuffer): void => map.take(host.unpack(b) as FromMap),
@@ -653,6 +681,7 @@ Object.assign(globalThis, {
   coreQuit(): void {
     session.disconnect();
     for (const save of page.saves) save();
+    menus.leaving();
     const saved = [writeBack.flush(), library.flush(), store.flush(), game.timers.idle()];
     void Promise.allSettled(saved)
       .then(() => cloud.leave())
@@ -667,6 +696,7 @@ Object.assign(globalThis, {
     if (batch.some((w) => w[0] === 'line' || w[0] === 'partial')) flush();
     cockpit.flush();
     menus.ui.flush();
+    menus.tools.flush();
     flush();
   },
 });
