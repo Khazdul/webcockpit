@@ -1,7 +1,7 @@
 // Server text -> the window's frame handed to the compositor, for tt++ in kitty and
 // for WebCockpit in the real Firefox, on a Wayland desktop. No MUME, no camera.
 //
-//   node commit-bench.mjs <kitty|tmux|mudlet|mmclient|firefox|chromium> [sends=200] [split=0] [warm=20]
+//   node commit-bench.mjs <kitty|tmux|mudlet|mmclient|native|firefox|chromium> [sends=200] [split=0] [warm=20]
 //
 // A loopback server plays MUME: telnet on TCP for tt++, the same bytes over a
 // WebSocket for WebCockpit (a production build served by `vite preview`, URL in
@@ -81,6 +81,9 @@
 //   the first send, and the quiet stretches between replies: from 300 ms after a send to the next send or inject):
 //   a commit that is a map or clock repaint can come first after a send, as powwow's prompt redraws did (M54).
 //   Client CPU = MMapper's processes. The window's place is in the header (`measured window on workspace ...`).
+// native (native/, P1): the native client is the measured client: WC_NATIVE_CMD (default native/app/target/release/mumecockpit)
+//   with `--tcp 127.0.0.1:<port>` and WC_NATIVE_ARGS. It is one process with one window, measured as kitty is (the first
+//   commit with a new buffer after the send); WC_KEYS=wtype types into it. With WC_MMAPPER it sits behind MMapper.
 // WC_ROOMTEXT=1 (kitty, tmux, mudlet, no MMapper): the same visible room text, plain: the direct control.
 // Loaded clients (stage 98, M42; all opt-in, nothing changes without them):
 // WC_GMCP_TCP=1 (with WC_MMAPPER and WC_GMCP=vitals): GMCP to MMapper as MUME sends it, once MMapper said DO GMCP:
@@ -711,6 +714,12 @@ async function startClient() {
       sock.on('data', () => {});
       startClient.inject = () => sock.write(`\x1bP@kitty-cmd${JSON.stringify({ cmd: 'send-text', version: [0, 26, 0], no_response: true, payload: { data: 'text:l\r' } })}\x1b\\`);
     }
+    return;
+  }
+  if (mode === 'native') {
+    const cmd = process.env.WC_NATIVE_CMD ?? path.resolve(here, '../../../native/app/target/release/mumecockpit');
+    child = spawn(cmd, ['--tcp', `127.0.0.1:${CLIENT_PORT}`, ...(process.env.WC_NATIVE_ARGS ?? '').split(' ').filter(Boolean)], { env, stdio: ['ignore', 'ignore', logFd] });
+    startClient.inject = () => spawn('wtype', ['l', '-k', 'Return'], { stdio: 'ignore' });
     return;
   }
   if (mode === 'mudlet') {
