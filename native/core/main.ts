@@ -250,7 +250,7 @@ looks.subscribe(() => {
   for (const id of ['character', 'group'] as const) cockpit.changed(id);
 });
 const character = new CharacterView(paneEnv, looks);
-const comm = new CommView(paneEnv, bus, openDb);
+const comm = new CommView({ ...paneEnv, tip: (text) => cockpit.tell(text), copy: (text) => out(['copy', text]), focus: (field) => cockpit.focusField('comm', field, false) }, looks, bus, openDb);
 const marks = new MapMarkHub();
 const notes = new RoomNotes({ enabled: () => store.get().mapper.notes });
 let cell = { w: 0, h: 0, dpr: 1 };

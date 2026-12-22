@@ -36,6 +36,8 @@ export interface Pane {
   onWheel?(dx: number, dy: number, x: number, y: number): boolean;
   /** The mouse over what is no button; true for `down` takes the drag. */
   onMouse?(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number): boolean;
+  /** The pointer over what `onMouse` takes, when not the usual one. */
+  cursorAt?(x: number, y: number): string | null;
   onTheme?(): void;
   /** It fills a frame up to the band: so many px, or null without a frame. */
   onFill?(size: { w: number; h: number } | null): void;
@@ -74,9 +76,10 @@ type XYWH = [number, number, number, number];
 export type CockpitWire =
   | ['layout', { game: XYWH; input: XYWH; boxes: { id: string; title: string; win: boolean; rect: XYWH; content: XYWH; bg: number | null; ops: Op[]; top: Op[] }[]; under: Op[]; over: Op[] }]
   | ['pane', string, Op[]]
-  | ['fields', string, number, [number, number, number, number, string, string, number, number, number, string[]][]]
+  | ['fields', string, number, [number, number, number, number, string, string, number, number, number, string[], readonly [number, number] | null][]]
   | ['tip', string, number, number, string]
   | ['cursor', string]
+  | ['copy', string]
   | ['focus', string, number, boolean];
 
 /** A pane shown in a window of its own. */
@@ -603,7 +606,7 @@ export class Cockpit {
         const cell = own ? this.ownCells.get(id) : this.view;
         const box = this.boxes.find((b) => b.id === id);
         const at = this.hover && this.under(this.hover.win, this.hover.x, this.hover.y);
-        const s = new Scene(cell ?? this.view, own ? 'own' : box?.dock === 'float' ? 'float' : 'dock', (at?.id === id && this.hotAt(at)?.name) || null, !!box?.framed);
+        const s = new Scene(cell ?? this.view, own ? 'own' : box?.dock === 'float' ? 'float' : 'dock', (at?.id === id && this.hotAt(at)?.name) || null, !!box?.framed, !!box && (box.framed || !!box.docked?.head), at?.id === id && !this.drag ? at : null);
         p.render(s, cols, rows, this.theme(id));
         this.scenes.set(id, s);
         if (own) {
@@ -612,7 +615,7 @@ export class Cockpit {
         } else if (box) this.sheets.put(`pane/${id}`, `pane/${id}/`, s.sheets, (box.content.x + (box.docked?.inset ? 0.5 : 0)) * s.cell.w, box.content.y * s.cell.h, s.cell.dpr, -1000);
         this.glow(id, s);
         this.once(id, ['pane', id, s.ops]);
-        this.once(`f:${id}`, ['fields', id, this.fieldSeq, s.fields.map((f) => [f.id, f.x, f.y, f.w, f.value, f.placeholder, f.max, f.fg, f.bg, [...f.keys]])]);
+        this.once(`f:${id}`, ['fields', id, this.fieldSeq, s.fields.map((f) => [f.id, f.x, f.y, f.w, f.value, f.placeholder, f.max, f.fg, f.bg, [...f.keys], f.ink ?? null])]);
       }
     }
     this.focus?.();
@@ -774,7 +777,7 @@ export class Cockpit {
     const soft = !!u?.box && !headed && !grip && !button && !edge && !edges && Math.floor(y) === u.box.content.y;
     const mine = u && !button && !hot && !edge && !edges && !title && !grip ? this.panes.get(u.id)?.onMouse : undefined;
     const arrows = edge ? edge.cursor : { '': '', n: 'ns', s: 'ns', w: 'ew', e: 'ew', nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw' }[edges];
-    this.setCursor(button || (hot?.go && !edges) ? 'pointer' : arrows || (title || grip || (soft && !mine) ? 'grab' : u ? 'default' : inside(this.game, x, y) ? 'text' : 'default'));
+    this.setCursor(button || (hot?.go && !edges) ? 'pointer' : arrows || (title || grip || (soft && !mine) ? 'grab' : ((mine && this.panes.get(u!.id)?.cursorAt?.(u!.x, u!.y)) ?? (u ? 'default' : inside(this.game, x, y) ? 'text' : 'default'))));
     // What a pane has of its own to say (`tell`) stays; what was said of a button or a link goes with it.
     const tip = button ? this.buttonTip(u!.id, button.what) : (hot?.tip ?? '');
     if (!mine || this.tipOurs) this.setTip(win, x, y, tip);
@@ -804,7 +807,7 @@ export class Cockpit {
     if (hot?.go && !edges) return hot.go();
     if (mine?.call(this.panes.get(u.id), 'down', u.x, u.y)) {
       this.drag = { kind: 'own', id: u.id, win, dx: x - u.x, dy: y - u.y };
-      this.setCursor('grabbing');
+      this.setCursor(this.panes.get(u.id)?.cursorAt?.(u.x, u.y) ?? 'grabbing');
       return;
     }
     if (!u.box) return;
