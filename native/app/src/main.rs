@@ -5,7 +5,9 @@ mod keys;
 mod model;
 mod net;
 mod output;
+mod play;
 mod raw_core;
+mod textpane;
 
 use gfx::{Cell, Gfx, measure, rgb};
 use glutin::{
@@ -17,7 +19,8 @@ use glutin::{
 use glutin_winit::{DisplayBuilder, GlWindow};
 use input::Input;
 use model::*;
-use output::{ECHO, Output, Row};
+use output::ECHO;
+use textpane::TextPane;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle};
 use std::{
     num::NonZeroU32,
@@ -28,7 +31,7 @@ use std::{
 };
 use winit::{
     application::ApplicationHandler,
-    event::{ElementState, KeyEvent, MouseScrollDelta, StartCause, WindowEvent},
+    event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key, ModifiersState, NamedKey},
     platform::wayland::WindowAttributesExtWayland,
@@ -37,7 +40,6 @@ use winit::{
 
 /// Font size in logical px, as the web client's default.
 const FONT: f32 = 17.0;
-const TEXT: u32 = 0xc0c0c0;
 /// Pictures closer together than this are drawn as one (a flood of text).
 const MIN_GAP: Duration = Duration::from_millis(3);
 
@@ -48,6 +50,12 @@ struct Win {
     window: Window,
 }
 
+enum AppEvent {
+    Core(Vec<CoreEvent>),
+    /// `--play`
+    Play(play::Step),
+}
+
 struct App {
     win: Option<Win>,
     to_core: Box<dyn Fn(UiEvent)>,
@@ -56,11 +64,18 @@ struct App {
     quit: bool,
     /// P1a's core.
     raw: bool,
-    out: Output,
+    playing: bool,
+    text: TextPane,
     input: Input,
     mods: ModifiersState,
-    /// Rows scrolled back from the end.
-    back: usize,
+    mouse: (f32, f32),
+    /// The last press: when, where, how many in a row.
+    click: (Instant, (f32, f32), u32),
+    /// The button went down in the input line.
+    in_input: bool,
+    /// The first character of the input line in view.
+    input_first: usize,
+    wheel: f32,
     last_draw: Instant,
     dirty: bool,
     /// `--shot`: write the picture here at the first drawing after
@@ -77,15 +92,15 @@ impl App {
     fn on_core(&mut self, evs: Vec<CoreEvent>) {
         for ev in evs {
             match ev {
-                CoreEvent::Line { line, local } => self.out.push(line, local),
-                CoreEvent::Partial(line) => self.out.set_partial(line),
+                CoreEvent::Line { line, local } => self.text.line(line, local),
+                CoreEvent::Partial(line) => self.text.out.set_partial(line),
                 CoreEvent::ServerEcho(on) => self.input.set_masked(on),
-                CoreEvent::Echo(t) => self.out.echo(&t),
+                CoreEvent::Echo(t) => self.text.out.echo(&t),
                 CoreEvent::Macros(m) => self.macros = m.into_iter().collect(),
                 CoreEvent::State(_, s) => {
                     // The TypeScript core has said it in a line already.
                     if self.raw {
-                        self.out.push(Line::plain(&format!("[SYSTEM] {s}"), 6), true);
+                        self.text.line(Line::plain(&format!("[SYSTEM] {s}"), 6), true);
                     }
                 }
                 CoreEvent::Quit => self.quit = true,
@@ -113,22 +128,15 @@ impl App {
         let (w, h) = (size.width as f32, size.height as f32);
         let pad = (cw / 2.0).round();
         let cols = ((w - 2.0 * pad) / cw).max(1.0) as usize;
-        let line_h = (ch * 1.5).round();
-        let rows = ((h - line_h) / ch).max(1.0) as usize;
-        let mut view = self.out.view(self.out.end(), 0, cols, rows + self.back);
-        self.back = self.back.min(view.len().saturating_sub(rows));
-        view.truncate(view.len() - self.back);
-        let top = h - line_h - view.len().min(rows) as f32 * ch;
-        let skip = view.len().saturating_sub(rows);
-        for (i, r) in view[skip..].iter().enumerate() {
-            draw_row(g, &self.out, r, pad, (top + i as f32 * ch).round());
-        }
+        let line_h = input_height(&g.cell);
+        self.text.draw(g, w, h - line_h);
         // The input line.
         let y = h - line_h;
         g.rect(0.0, y, w, 1.0, rgb(8, 0));
         let ty = (y + (line_h - ch) / 2.0).round();
         let text = self.input.shown();
         let first = (self.input.caret() + 1).saturating_sub(cols);
+        self.input_first = first;
         if let Some((a, b)) = self.input.selection() {
             let (a, b) = (a.max(first), b.max(first).min(first + cols));
             g.rect(pad + (a - first) as f32 * cw, ty, (b - a) as f32 * cw, ch, rgb(TRUECOLOR | 0x30507a, 0));
@@ -151,23 +159,108 @@ impl App {
         self.dirty = false;
     }
 
-    fn on_key(&mut self, el: &ActiveEventLoop, ev: KeyEvent) {
-        if ev.state != ElementState::Pressed {
-            return;
+    /// The character of the input line under the mouse.
+    fn input_char(&self) -> usize {
+        let Some(win) = &self.win else { return 0 };
+        let cw = win.gfx.cell.w;
+        self.input_first + ((self.mouse.0 - (cw / 2.0).round()) / cw).round().max(0.0) as usize
+    }
+
+    fn on_wheel(&mut self, el: &ActiveEventLoop, rows_up: f32) {
+        self.wheel -= rows_up;
+        let rows = self.wheel.trunc();
+        self.wheel -= rows;
+        if rows != 0.0 {
+            self.text.scroll(rows as isize);
+            self.draw_soon(el);
         }
-        if let Some(name) = keys::name(ev.physical_key, self.mods)
+    }
+
+    fn on_move(&mut self, el: &ActiveEventLoop, x: f32, y: f32) {
+        self.mouse = (x, y);
+        if self.in_input {
+            self.input.point(self.input_char(), true);
+            self.draw_soon(el);
+        } else if self.text.drag(x, y) {
+            self.draw_soon(el);
+        }
+    }
+
+    fn on_button(&mut self, el: &ActiveEventLoop, down: bool) {
+        let (x, y) = self.mouse;
+        if down {
+            let (at, (px, py), n) = self.click;
+            let again = at.elapsed() < Duration::from_millis(400) && (x - px).abs() + (y - py).abs() < 8.0;
+            self.click = (Instant::now(), (x, y), if again { n % 3 + 1 } else { 1 });
+            self.in_input = self.win.as_ref().is_some_and(|w| y >= w.window.inner_size().height as f32 - input_height(&w.gfx.cell));
+            if !self.in_input {
+                self.text.press(x, y, self.click.2);
+            } else if self.click.2 > 1 {
+                self.input.select_all();
+                self.in_input = false;
+            } else {
+                self.input.point(self.input_char(), false);
+            }
+        } else {
+            self.in_input = false;
+            if let Some(t) = self.text.release() {
+                if self.playing {
+                    println!("copied {t:?}"); // a check leaves the clipboard alone
+                } else if let Some(c) = &self.clipboard {
+                    c.store(t);
+                }
+            }
+        }
+        self.draw_soon(el);
+    }
+
+    fn play(&mut self, el: &ActiveEventLoop, step: play::Step) {
+        use play::Step::*;
+        let Some(size) = self.win.as_ref().map(|w| w.window.inner_size()) else { return };
+        let at = |x: f32, y: f32| (x * size.width as f32, y * size.height as f32);
+        match step {
+            Type(c) => self.on_press(el, None, &Key::Character(c.to_string().into()), Some(&c.to_string())),
+            Press { name, mods, key } => {
+                self.mods = mods;
+                self.on_press(el, Some(name), &key, key.to_text());
+                self.mods = ModifiersState::default();
+            }
+            Move(x, y) => {
+                let (x, y) = at(x, y);
+                self.on_move(el, x, y);
+            }
+            Button(down) => self.on_button(el, down),
+            Wheel(rows) => self.on_wheel(el, rows),
+            Shot(path) => {
+                self.shot_after = Duration::ZERO;
+                self.shot = Some((path, Instant::now()));
+                self.draw();
+            }
+            Wait(_) => {}
+        }
+    }
+
+    fn on_key(&mut self, el: &ActiveEventLoop, ev: KeyEvent) {
+        if ev.state == ElementState::Pressed {
+            self.on_press(el, keys::name(ev.physical_key, self.mods), &ev.logical_key, ev.text.as_deref());
+        }
+    }
+
+    /// A key went down: its name for macros, what it means and what it types.
+    fn on_press(&mut self, el: &ActiveEventLoop, name: Option<String>, key: &Key, text: Option<&str>) {
+        if let Some(name) = name
             && self.macros.contains(&name)
         {
             return (self.to_core)(UiEvent::Key(name));
         }
         let (ctrl, shift, alt) = (self.mods.control_key(), self.mods.shift_key(), self.mods.alt_key());
-        match &ev.logical_key {
+        match key {
             Key::Named(k) => match k {
                 NamedKey::Enter => {
                     let (text, secret) = self.input.submit();
                     // Send first: nothing is drawn before the command is on its way.
                     (self.to_core)(UiEvent::Submit { text, secret });
-                    self.back = 0;
+                    // The split shows the answer already (ADR 0117).
                 }
                 NamedKey::Backspace => self.input.backspace(ctrl || alt),
                 NamedKey::Delete => self.input.delete(ctrl),
@@ -177,20 +270,21 @@ impl App {
                 NamedKey::ArrowDown => self.input.newer(),
                 NamedKey::Home => self.input.home(shift),
                 NamedKey::End => self.input.end(shift),
-                NamedKey::PageUp => self.back += 20,
-                NamedKey::PageDown => self.back = self.back.saturating_sub(20),
-                NamedKey::Escape => self.back = 0,
+                NamedKey::PageUp => self.text.page(true),
+                NamedKey::PageDown => self.text.page(false),
+                NamedKey::Escape => self.text.to_tail(),
                 NamedKey::Space => self.input.insert(" "),
                 _ => return,
             },
             Key::Character(c) if ctrl => match c.as_str() {
                 "a" => self.input.select_all(),
+                "e" => self.input.end(false),
                 "u" => self.input.clear(),
                 "w" => self.input.backspace(true),
                 "c" | "x" => {
                     if let (Some(t), Some(c)) = (self.input.selected(), &self.clipboard) {
                         c.store(t);
-                        if c_is_cut(ev.logical_key.to_text()) {
+                        if key.to_text() == Some("x") {
                             self.input.backspace(false);
                         }
                     }
@@ -202,7 +296,13 @@ impl App {
                 }
                 _ => return,
             },
-            _ => match &ev.text {
+            Key::Character(c) if alt => match c.as_str() {
+                "b" => self.input.word_left(),
+                "f" => self.input.word_right(),
+                "d" => self.input.delete(true),
+                _ => return,
+            },
+            _ => match text {
                 Some(t) if !alt => self.input.insert(t),
                 _ => return,
             },
@@ -211,44 +311,11 @@ impl App {
     }
 }
 
-fn c_is_cut(key: Option<&str>) -> bool {
-    key == Some("x")
+fn input_height(c: &Cell) -> f32 {
+    (c.h * 1.5).round()
 }
 
-fn draw_row(g: &mut Gfx, out: &Output, r: &Row, x: f32, y: f32) {
-    let Some(line) = out.get(r.line) else { return };
-    let Cell { w: cw, h: ch, .. } = g.cell;
-    let mut run = 0;
-    for i in r.start..r.end {
-        while line.runs.get(run).is_some_and(|q| q.end as usize <= i) {
-            run += 1;
-        }
-        let q = line.runs.get(run).filter(|q| q.start as usize <= i);
-        let px = x + (i - r.start) as f32 * cw;
-        let (mut fg, mut bg, flags) = q.map_or((NONE, NONE, 0), |q| (q.fg, q.bg, q.flags));
-        if flags & INVERSE != 0 {
-            (fg, bg) = (if bg == NONE { 0 } else { bg }, if fg == NONE { TRUECOLOR | TEXT } else { fg });
-        }
-        if bg != NONE {
-            g.rect(px, y, cw, ch, rgb(bg, 0));
-        }
-        // "Bold brightens colours", on by default as on the web.
-        if flags & BOLD != 0 {
-            fg = match fg {
-                NONE => 15,
-                0..=7 => fg + 8,
-                _ => fg,
-            };
-        }
-        let col = rgb(fg, TEXT);
-        g.char(px, y, line.text[i], flags & BOLD != 0, col);
-        if flags & UNDERLINE != 0 {
-            g.rect(px, y + ch - (ch / 12.0).ceil(), cw, (ch / 20.0).ceil(), col);
-        }
-    }
-}
-
-impl ApplicationHandler<Vec<CoreEvent>> for App {
+impl ApplicationHandler<AppEvent> for App {
     fn resumed(&mut self, el: &ActiveEventLoop) {
         if self.win.is_some() {
             return;
@@ -286,8 +353,11 @@ impl ApplicationHandler<Vec<CoreEvent>> for App {
         }
     }
 
-    fn user_event(&mut self, el: &ActiveEventLoop, evs: Vec<CoreEvent>) {
-        self.on_core(evs);
+    fn user_event(&mut self, el: &ActiveEventLoop, ev: AppEvent) {
+        match ev {
+            AppEvent::Core(evs) => self.on_core(evs),
+            AppEvent::Play(step) => return self.play(el, step),
+        }
         if self.quit {
             return el.exit();
         }
@@ -315,19 +385,29 @@ impl ApplicationHandler<Vec<CoreEvent>> for App {
             WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
             WindowEvent::KeyboardInput { event, .. } => self.on_key(el, event),
             WindowEvent::MouseWheel { delta, .. } => {
-                let rows = match delta {
-                    MouseScrollDelta::LineDelta(_, y) => (y * 3.0) as i32,
-                    MouseScrollDelta::PixelDelta(p) => (p.y / 20.0) as i32,
-                };
-                self.back = self.back.saturating_add_signed(rows as isize);
-                self.draw_soon(el);
+                let Some(win) = &self.win else { return };
+                self.on_wheel(
+                    el,
+                    match delta {
+                        MouseScrollDelta::LineDelta(_, y) => y * 3.0,
+                        MouseScrollDelta::PixelDelta(p) => p.y as f32 / win.gfx.cell.h,
+                    },
+                );
+            }
+            WindowEvent::CursorMoved { position: p, .. } => self.on_move(el, p.x as f32, p.y as f32),
+            WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => self.on_button(el, state == ElementState::Pressed),
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Middle, .. } => {
+                if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load_primary().ok()) {
+                    self.input.insert(t.lines().next().unwrap_or(""));
+                    self.draw_soon(el);
+                }
             }
             _ => {}
         }
     }
 }
 
-const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--raw] [--shot picture.ppm [--after seconds]]";
+const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--raw] [--play steps] [--shot picture.ppm [--after seconds]]";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -343,11 +423,17 @@ fn main() {
         let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
         config.unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".config")).join("mumecockpit")
     });
+    let play = opt("--play").map(|p| play::parse(&std::fs::read_to_string(p).expect("the --play file")));
     let raw = args.iter().any(|a| a == "--raw");
-    let el = EventLoop::<Vec<CoreEvent>>::with_user_event().build().expect("event loop");
+    let el = EventLoop::<AppEvent>::with_user_event().build().expect("event loop");
     let proxy = el.create_proxy();
+    let playing = play.is_some();
+    if let Some(steps) = play {
+        let proxy = proxy.clone();
+        play::run(steps, move |s| _ = proxy.send_event(AppEvent::Play(s)));
+    }
     let emit = move |evs| {
-        let _ = proxy.send_event(evs);
+        let _ = proxy.send_event(AppEvent::Core(evs));
     };
     let to_core: Box<dyn Fn(UiEvent)> = if raw {
         let net::Address::Tcp(a) = addr else { panic!("--raw needs --tcp") };
@@ -365,10 +451,15 @@ fn main() {
         clipboard: None,
         quit: false,
         raw,
-        out: Output::default(),
+        playing,
+        text: TextPane::default(),
         input: Input::default(),
         mods: ModifiersState::default(),
-        back: 0,
+        mouse: (0.0, 0.0),
+        click: (Instant::now(), (0.0, 0.0), 0),
+        in_input: false,
+        input_first: 0,
+        wheel: 0.0,
         last_draw: Instant::now() - MIN_GAP,
         dirty: false,
         shot_after: Duration::from_secs_f32(opt("--after").and_then(|s| s.parse().ok()).unwrap_or(1.0)),

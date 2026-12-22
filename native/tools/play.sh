@@ -1,0 +1,14 @@
+#!/bin/bash
+# Plays a --play file against fake-login.mjs on hidden workspace 8:
+# play.sh <steps> <out.png> [app arguments...]. Prints what the server got.
+cd "$(dirname "$0")/.." || exit 1
+steps=$(realpath "$1") out=$(realpath -m "$2"); shift 2
+t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
+node tools/fake-login.mjs 4712 ${SECS:-20} > "$t/server.log" & srv=$!
+sleep 0.3
+{ cat "$steps"; echo "shot $t/p.ppm"; } > "$t/steps"
+hyprctl dispatch "hl.dsp.exec_cmd(\"$PWD/app/target/release/mumecockpit --tcp 127.0.0.1:4712 --play $t/steps $* > $t/app.log 2>&1\", { workspace = \"8 silent\" })" > /dev/null
+for _ in $(seq $((${SECS:-20} * 10))); do sleep 0.1; [ -s "$t/p.ppm" ] && break; done; sleep 0.2
+kill $srv 2>/dev/null
+cat "$t/server.log" "$t/app.log"
+[ -s "$t/p.ppm" ] && magick "$t/p.ppm" "$out" && echo "picture $out"

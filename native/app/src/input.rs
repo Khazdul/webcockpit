@@ -100,6 +100,16 @@ impl Input {
     pub fn end(&mut self, select: bool) {
         self.go(self.text.len(), select);
     }
+    pub fn word_left(&mut self) {
+        self.go(self.word(-1), false);
+    }
+    pub fn word_right(&mut self) {
+        self.go(self.word(1), false);
+    }
+    /// A click or a drag to character `i`.
+    pub fn point(&mut self, i: usize, select: bool) {
+        self.go(i.min(self.text.len()), select);
+    }
     pub fn select_all(&mut self) {
         self.anchor = Some(0);
         self.caret = self.text.len();

@@ -1,0 +1,74 @@
+//! `--play file`: keys and mouse from a file, for checks in a window nobody
+//! looks at. One step per line; places are shares of the window (0..1):
+//! `type text`, `key Ctrl+PageUp`, `drag x y x y`, `move x y`, `click x y`,
+//! `wheel rows`, `wait ms`, `shot picture.ppm` (and leave). 30 ms between steps.
+
+use std::time::Duration;
+use winit::keyboard::{Key, ModifiersState, NamedKey};
+
+#[derive(Debug, Clone)]
+pub enum Step {
+    Type(char),
+    Press { name: String, mods: ModifiersState, key: Key },
+    Move(f32, f32),
+    Button(bool),
+    Wheel(f32),
+    Wait(u64),
+    Shot(String),
+}
+
+pub fn parse(text: &str) -> Vec<Step> {
+    let mut out = vec![];
+    for l in text.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
+        let (what, rest) = l.split_once(' ').unwrap_or((l, ""));
+        let n: Vec<f32> = rest.split(' ').filter_map(|x| x.parse().ok()).collect();
+        match what {
+            "type" => out.extend(rest.chars().map(Step::Type)),
+            "key" => out.push(press(rest)),
+            "move" => out.push(Step::Move(n[0], n[1])),
+            "click" => out.extend([Step::Move(n[0], n[1]), Step::Button(true), Step::Button(false)]),
+            "drag" => out.extend([Step::Move(n[0], n[1]), Step::Button(true), Step::Move(n[2], n[3]), Step::Button(false)]),
+            "wheel" => out.push(Step::Wheel(n[0])),
+            "wait" => out.push(Step::Wait(n[0] as u64)),
+            "shot" => out.push(Step::Shot(rest.into())),
+            _ => panic!("--play: {l}"),
+        }
+    }
+    out
+}
+
+fn press(name: &str) -> Step {
+    let mut mods = ModifiersState::empty();
+    let mut part = name;
+    while let Some((m, rest)) = part.split_once('+') {
+        mods |= match m {
+            "Ctrl" => ModifiersState::CONTROL,
+            "Alt" => ModifiersState::ALT,
+            "Shift" => ModifiersState::SHIFT,
+            _ => panic!("--play: {name}"),
+        };
+        part = rest;
+    }
+    use NamedKey::*;
+    let named = [Enter, Escape, Backspace, Delete, Tab, PageUp, PageDown, Home, End, ArrowUp, ArrowDown, ArrowLeft, ArrowRight, F1, F2, F5, F12];
+    let key = match named.iter().find(|k| format!("{k:?}") == part) {
+        Some(k) => Key::Named(*k),
+        None => Key::Character(part.to_lowercase().into()),
+    };
+    Step::Press { name: name.into(), mods, key }
+}
+
+pub fn run(steps: Vec<Step>, send: impl Fn(Step) + Send + 'static) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(700));
+        for s in steps {
+            let gap = match &s {
+                Step::Wait(ms) => *ms,
+                Step::Type(_) => 5,
+                _ => 30,
+            };
+            send(s);
+            std::thread::sleep(Duration::from_millis(gap));
+        }
+    });
+}

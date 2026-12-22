@@ -103,13 +103,13 @@ impl Output {
         }
     }
 
-    pub fn partial(&self) -> &Line {
-        &self.partial
-    }
-
     /// The number after the last finished line: the partial's own number.
     pub fn end(&self) -> u64 {
         self.dropped + self.lines.len() as u64
+    }
+
+    pub fn first(&self) -> u64 {
+        self.dropped
     }
 
     pub fn get(&self, n: u64) -> Option<&Line> {
@@ -181,7 +181,7 @@ mod tests {
         o.set_partial(Line::plain("HP>", NONE));
         assert_eq!(o.view(o.end(), 0, 10, 2).iter().map(|r| r.line).collect::<Vec<_>>(), [3, 4]);
         o.push(Line::plain("local", NONE), true);
-        assert_eq!(o.partial().text.len(), 3);
+        assert_eq!(o.partial.text.len(), 3);
     }
 
     #[test]

@@ -1,0 +1,344 @@
+//! The game window: the output with the web client's split scrollback
+//! (ADR 0117: scrolled back, the live tail stays below a divider) and a mouse
+//! selection that is copied when the button comes up.
+
+use crate::gfx::{Cell, Gfx, rgb};
+use crate::model::*;
+use crate::output::{Output, Row, wrap};
+
+pub const TEXT: u32 = 0xc0c0c0;
+const SELECTED: u32 = TRUECOLOR | 0x30507a;
+const SPLIT_SHARE: f32 = 0.3;
+
+/// A place in the output: line number and character.
+type At = (u64, usize);
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Half {
+    Main,
+    Tail,
+}
+
+#[derive(Default)]
+pub struct TextPane {
+    pub out: Output,
+    /// The top row while scrolled back.
+    top: Option<At>,
+    /// Lines that have come since.
+    new: usize,
+    sel: Option<(At, At)>,
+    /// The half a drag began in; it stays there.
+    drag: Option<Half>,
+    /// The rows as last drawn, with their y.
+    drawn: Vec<(f32, Row, Half)>,
+    cols: usize,
+    rows: usize,
+    cell: (f32, f32),
+    pad: f32,
+}
+
+impl TextPane {
+    pub fn line(&mut self, line: Line, local: bool) {
+        self.out.push(line, local);
+        if self.top.is_some() {
+            self.new += 1;
+        }
+    }
+
+    /// Rows above the divider, and the live rows below it.
+    fn split(&self) -> (usize, usize) {
+        let want = (SPLIT_SHARE * self.rows as f32).round() as usize;
+        let tail = want.max(2).min(self.rows.saturating_sub(3));
+        (self.rows.saturating_sub(tail + 1), tail)
+    }
+
+    pub fn scrolled(&self) -> bool {
+        self.top.is_some()
+    }
+
+    pub fn to_tail(&mut self) {
+        self.top = None;
+        self.new = 0;
+    }
+
+    pub fn page(&mut self, up: bool) {
+        // One row of context stays, as on the web.
+        let n = self.split().0.saturating_sub(1).max(1) as isize;
+        self.scroll(if up { -n } else { n });
+    }
+
+    /// Scrolls by rows, up when negative; at the end the split closes.
+    pub fn scroll(&mut self, by: isize) {
+        if by == 0 || (by > 0 && self.top.is_none()) {
+            return;
+        }
+        let (above, _) = self.split();
+        let from = match self.top {
+            Some(t) => t,
+            None => match self.out.view(self.out.end(), 0, self.cols, self.rows).first() {
+                // Opening leaves the top row where it is.
+                Some(r) => (r.line, r.start),
+                None => return,
+            },
+        };
+        let to = self.out.step(from, by, self.cols);
+        if by > 0 && self.out.down(to, self.cols, above + 1).len() <= above {
+            return self.to_tail();
+        }
+        if by < 0 && self.top.is_none() && to == from {
+            return; // nothing above
+        }
+        self.top = Some(to);
+    }
+
+    /// The row under `y`, and the character at `x`.
+    fn at(&self, x: f32, y: f32, half: Option<Half>) -> Option<(At, Half)> {
+        let mut rows = self.drawn.iter().filter(|r| half.is_none_or(|h| h == r.2));
+        let first = rows.clone().next()?;
+        let (_, row, h) = if y < first.0 { first } else { rows.rfind(|r| r.0 <= y)? };
+        let col = ((x - self.pad) / self.cell.0).round().max(0.0) as usize;
+        Some(((row.line, (row.start + col).min(row.end)), *h))
+    }
+
+    /// A press: `clicks` 2 takes the word, 3 the line.
+    pub fn press(&mut self, x: f32, y: f32, clicks: u32) {
+        self.sel = None;
+        let Some((at, half)) = self.at(x, y, None) else { return };
+        self.drag = Some(half);
+        let Some(line) = self.out.get(at.0) else { return };
+        self.sel = Some(match clicks {
+            1 => (at, at),
+            2 => {
+                let i = (((x - self.pad) / self.cell.0) as usize + at.1).saturating_sub(((x - self.pad) / self.cell.0).round() as usize);
+                let word = |c: &char| c.is_alphanumeric() || *c == '_' || *c == '\'';
+                let a = line.text[..i.min(line.text.len())].iter().rposition(|c| !word(c)).map_or(0, |p| p + 1);
+                let b = line.text[a.max(i).min(line.text.len())..].iter().position(|c| !word(c)).map_or(line.text.len(), |p| p + i);
+                ((at.0, a), (at.0, b.max(a)))
+            }
+            _ => ((at.0, 0), (at.0, line.text.len())),
+        });
+    }
+
+    /// True when something changed.
+    pub fn drag(&mut self, x: f32, y: f32) -> bool {
+        let (Some(half), Some((a, b))) = (self.drag, self.sel) else { return false };
+        let Some((to, _)) = self.at(x, y, Some(half)) else { return false };
+        self.sel = Some((a, to));
+        to != b
+    }
+
+    /// The button came up: the selected text, if any.
+    pub fn release(&mut self) -> Option<String> {
+        self.drag.take()?;
+        let (a, b) = self.range()?;
+        let mut s = String::new();
+        for n in a.0..=b.0 {
+            let Some(l) = self.out.get(n) else { continue };
+            let from = if n == a.0 { a.1 } else { 0 };
+            let to = if n == b.0 { b.1 } else { l.text.len() };
+            if n > a.0 {
+                s.push('\n');
+            }
+            s.extend(l.text.get(from..to.min(l.text.len())).unwrap_or(&[]));
+        }
+        Some(s)
+    }
+
+    fn range(&self) -> Option<(At, At)> {
+        let (a, b) = self.sel?;
+        (a != b).then(|| (a.min(b), a.max(b)))
+    }
+
+    /// Draws into the rectangle; text grows from the bottom.
+    pub fn draw(&mut self, g: &mut Gfx, w: f32, h: f32) {
+        let Cell { w: cw, h: ch, .. } = g.cell;
+        self.pad = (cw / 2.0).round();
+        self.cell = (cw, ch);
+        self.cols = ((w - 2.0 * self.pad) / cw).max(1.0) as usize;
+        self.rows = (h / ch).max(1.0) as usize;
+        self.drawn.clear();
+        let mut live = self.rows;
+        if let Some(top) = self.top {
+            let (above, tail) = self.split();
+            live = tail;
+            let top = self.out.clamp(top);
+            self.top = Some(top);
+            let y0 = h - self.rows as f32 * ch;
+            for (i, r) in self.out.down(top, self.cols, above).into_iter().enumerate() {
+                self.drawn.push(((y0 + i as f32 * ch).round(), r, Half::Main));
+            }
+            let y = (y0 + above as f32 * ch).round();
+            let n = match self.new {
+                0 => "scrolled".into(),
+                1 => "1 new line".into(),
+                n => format!("{n} new lines"),
+            };
+            let (rule, text) = (TRUECOLOR | 0xa8a8a8, TRUECOLOR | 0xbcbcbc);
+            let mut col = 0;
+            for (s, c) in [("━━ ", rule), (&n, text), (" ━━ ", rule), ("PgDn / Esc to return", text), (" ", rule), (&"━".repeat(self.cols), rule)] {
+                for ch in s.chars().take(self.cols.saturating_sub(col)) {
+                    g.char(self.pad + col as f32 * cw, y, ch, false, rgb(c, 0));
+                    col += 1;
+                }
+            }
+        }
+        let view = self.out.view(self.out.end(), 0, self.cols, live);
+        let y0 = h - view.len() as f32 * ch;
+        for (i, r) in view.into_iter().enumerate() {
+            self.drawn.push(((y0 + i as f32 * ch).round(), r, Half::Tail));
+        }
+        let sel = self.range();
+        for (y, r, _) in &self.drawn {
+            if let Some((a, b)) = sel
+                && let Some(line) = self.out.get(r.line)
+            {
+                let from = if r.line < a.0 { usize::MAX } else if r.line == a.0 { a.1 } else { 0 }.max(r.start);
+                let to = if r.line > b.0 { 0 } else if r.line == b.0 { b.1 } else { line.text.len() }.min(r.end);
+                draw_row(g, line, r, self.pad, *y);
+                if from < to {
+                    g.rect(self.pad + (from - r.start) as f32 * cw, *y, (to - from) as f32 * cw, ch, rgb(SELECTED, 0));
+                    draw_part(g, line, r, from, to, self.pad, *y, false);
+                }
+            } else if let Some(line) = self.out.get(r.line) {
+                draw_row(g, line, r, self.pad, *y);
+            }
+        }
+    }
+}
+
+fn draw_row(g: &mut Gfx, line: &Line, r: &Row, x: f32, y: f32) {
+    draw_part(g, line, r, r.start, r.end, x, y, true);
+}
+
+/// Characters `[from, to)` of a row; selected ones keep the selection's fill.
+#[allow(clippy::too_many_arguments)]
+fn draw_part(g: &mut Gfx, line: &Line, r: &Row, from: usize, to: usize, x: f32, y: f32, fill: bool) {
+    let Cell { w: cw, h: ch, .. } = g.cell;
+    let mut run = 0;
+    for i in from..to {
+        while line.runs.get(run).is_some_and(|q| q.end as usize <= i) {
+            run += 1;
+        }
+        let q = line.runs.get(run).filter(|q| q.start as usize <= i);
+        let px = x + (i - r.start) as f32 * cw;
+        let (mut fg, mut bg, flags) = q.map_or((NONE, NONE, 0), |q| (q.fg, q.bg, q.flags));
+        // "Bold brightens colours", on by default as on the web.
+        if flags & BOLD != 0 {
+            fg = match fg {
+                NONE => 15,
+                0..=7 => fg + 8,
+                _ => fg,
+            };
+        }
+        if flags & INVERSE != 0 {
+            (fg, bg) = (if bg == NONE { 0 } else { bg }, if fg == NONE { TRUECOLOR | TEXT } else { fg });
+        }
+        if fill && bg != NONE {
+            g.rect(px, y, cw, ch, rgb(bg, 0));
+        }
+        let col = rgb(fg, TEXT);
+        g.char(px, y, line.text[i], flags & BOLD != 0, col);
+        if flags & UNDERLINE != 0 {
+            g.rect(px, y + ch - (ch / 12.0).ceil(), cw, (ch / 20.0).ceil(), col);
+        }
+    }
+}
+
+impl Output {
+    /// A place that has been trimmed away becomes the oldest line.
+    fn clamp(&self, at: At) -> At {
+        if at.0 < self.first() { (self.first(), 0) } else { at }
+    }
+
+    /// The place `by` rows from the row that holds `at`.
+    fn step(&self, at: At, by: isize, cols: usize) -> At {
+        let (mut line, ch) = self.clamp(at);
+        let starts = |n: u64| self.get(n).map(|l| wrap(&l.text, cols)).unwrap_or(vec![(0, 0)]);
+        let mut rows = starts(line);
+        let mut i = rows.iter().rposition(|r| r.0 <= ch).unwrap_or(0) as isize + by;
+        while i < 0 && line > self.first() {
+            line -= 1;
+            rows = starts(line);
+            i += rows.len() as isize;
+        }
+        while i >= rows.len() as isize && line < self.end() {
+            i -= rows.len() as isize;
+            line += 1;
+            rows = starts(line);
+        }
+        (line, rows[(i.max(0) as usize).min(rows.len() - 1)].0)
+    }
+
+    /// Up to `rows` rows from the row that holds `at`, downward.
+    fn down(&self, at: At, cols: usize, rows: usize) -> Vec<Row> {
+        let mut out = vec![];
+        for n in at.0..=self.end() {
+            let Some(l) = self.get(n) else { continue };
+            if n == self.end() && l.text.is_empty() {
+                break;
+            }
+            let all = wrap(&l.text, cols);
+            let skip = if n == at.0 { all.iter().rposition(|r| r.0 <= at.1).unwrap_or(0) } else { 0 };
+            for (start, end) in all.into_iter().skip(skip) {
+                if out.len() == rows {
+                    return out;
+                }
+                out.push(Row { line: n, start, end });
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 10 columns, 10 rows: 3 live, 6 above the divider when split.
+    fn pane(lines: usize) -> TextPane {
+        let mut p = TextPane { cols: 10, rows: 10, cell: (1.0, 1.0), ..TextPane::default() };
+        for i in 0..lines {
+            p.line(Line::plain(&format!("l{i} word"), NONE), false);
+        }
+        p
+    }
+
+    #[test]
+    fn paging_up_opens_the_split_and_down_closes_it() {
+        let mut p = pane(100);
+        assert_eq!(p.split(), (6, 3));
+        p.page(true);
+        assert_eq!(p.top, Some((85, 0)));
+        p.line(Line::plain("more", NONE), false);
+        assert_eq!((p.top, p.new), (Some((85, 0)), 1));
+        p.page(false);
+        assert_eq!(p.top, Some((90, 0)));
+        p.page(false);
+        assert_eq!((p.top, p.new), (None, 0));
+        // The top is the end of it, and a short text has nothing above.
+        p.scroll(-1000);
+        assert_eq!(p.top, Some((0, 0)));
+        let mut p = pane(5);
+        p.page(true);
+        assert!(!p.scrolled());
+    }
+
+    #[test]
+    fn a_drag_stays_in_its_half_and_gives_the_text() {
+        let mut p = pane(3);
+        let row = |line, y, half| (y, Row { line, start: 0, end: 7 }, half);
+        p.drawn = vec![row(0, 0.0, Half::Main), row(1, 1.0, Half::Main), row(2, 3.0, Half::Tail)];
+        p.press(3.0, 0.5, 1);
+        assert!(p.drag(2.0, 3.5));
+        assert_eq!(p.release().as_deref(), Some("word\nl1"));
+        p.press(1.0, 3.5, 1);
+        p.drag(0.0, 0.5);
+        assert_eq!(p.release().as_deref(), Some("l"));
+        p.press(4.6, 0.5, 2);
+        assert_eq!(p.release().as_deref(), Some("word"));
+        p.press(4.6, 0.5, 3);
+        assert_eq!(p.release().as_deref(), Some("l0 word"));
+        p.press(4.0, 0.5, 1);
+        assert_eq!(p.release(), None);
+    }
+}
