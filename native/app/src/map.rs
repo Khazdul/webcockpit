@@ -106,8 +106,10 @@ pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared, gl: impl F
     let next = function(scope, "coreNext");
 
     call(scope, &message, &[Arg::Buffer(first)]);
+    let mut heap = crate::trace::Heap::default();
     loop {
-        call(scope, &tick, &[]);
+        heap.look(scope, "mapHeap", "mapOutside");
+        crate::trace::took("map", || call(scope, &tick, &[]));
         let wait = call(scope, &next, &[]);
         let got = if wait < 0.0 { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) } else { rx.recv_timeout(Duration::from_secs_f64(wait / 1000.0)) };
         match got {

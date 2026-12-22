@@ -5,6 +5,8 @@ use crate::map::Picture;
 use crate::model::*;
 use glow::HasContext;
 use std::collections::HashMap;
+use std::sync::mpsc::{Sender, channel};
+use std::sync::{Arc, Mutex, OnceLock};
 use swash::{
     FontRef,
     scale::{Render, ScaleContext, Source},
@@ -74,11 +76,45 @@ pub fn measure(px: f32) -> Cell {
     Cell { w: w.round().max(1.0), h: h.max(1.0), base: m.ascent.round(), px }
 }
 
-/// A font of the system's that has `c`, asked of fontconfig where it exists.
-fn spare_font(c: char) -> Vec<u8> {
-    let want = format!(":charset={:x}:spacing=mono", c as u32);
-    let found = std::process::Command::new("fc-match").args(["-f", "%{file}", &want]).output();
-    found.ok().and_then(|o| std::fs::read(String::from_utf8(o.stdout).ok()?).ok()).unwrap_or_default()
+/// Fonts of the system's for the characters Hack does not have. Asking
+/// fontconfig takes 10 ms or more, so a thread of its own does it: the
+/// character is drawn when its font is there, and no text waits for it.
+struct Spare {
+    /// `None`: asked for. An empty font: there is none.
+    known: Mutex<HashMap<char, Option<Arc<Vec<u8>>>>>,
+    ask: Mutex<Sender<char>>,
+}
+static SPARE: OnceLock<Spare> = OnceLock::new();
+
+/// Starts the search; `ready` says that a character can be drawn now.
+pub fn find_fonts(ready: impl Fn() + Send + 'static) {
+    let (ask, asked) = channel::<char>();
+    let _ = SPARE.set(Spare { known: Mutex::default(), ask: Mutex::new(ask) });
+    let search = move || {
+        let mut files: HashMap<String, Arc<Vec<u8>>> = HashMap::new();
+        for c in asked {
+            let want = format!(":charset={:x}:spacing=mono", c as u32);
+            let found = std::process::Command::new("fc-match").args(["-f", "%{file}", &want]).output();
+            let path = found.ok().and_then(|o| String::from_utf8(o.stdout).ok()).unwrap_or_default();
+            let font = files.entry(path).or_insert_with_key(|p| Arc::new(std::fs::read(p).unwrap_or_default())).clone();
+            if let Some(s) = SPARE.get() {
+                s.known.lock().unwrap().insert(c, Some(font));
+            }
+            ready();
+        }
+    };
+    std::thread::Builder::new().name("fonts".into()).spawn(search).expect("the fonts' thread");
+}
+
+/// The font for `c`, or `None` while it is looked for.
+fn spare_font(c: char) -> Option<Arc<Vec<u8>>> {
+    let Some(s) = SPARE.get() else { return Some(Arc::default()) };
+    let mut known = s.known.lock().unwrap();
+    known.get(&c).cloned().unwrap_or_else(|| {
+        known.insert(c, None);
+        let _ = s.ask.lock().unwrap().send(c);
+        None
+    })
 }
 
 pub struct Gfx {
@@ -87,8 +123,6 @@ pub struct Gfx {
     ctx: ScaleContext,
     glyphs: HashMap<(char, bool), Option<Glyph>>,
     icons: HashMap<String, HashMap<u32, Option<Glyph>>>,
-    /// Fonts for characters Hack does not have; empty: there is none.
-    spare: HashMap<char, Vec<u8>>,
     pen: (i32, i32, i32),
     data: Vec<f32>,
     /// Left, top, right, bottom: nothing is drawn outside.
@@ -130,7 +164,7 @@ impl Gfx {
             gl.uniform_1_i32(gl.get_uniform_location(prog, "map").as_ref(), 1);
             gl.get_uniform_location(prog, "view")
         };
-        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), icons: HashMap::new(), spare: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None };
+        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None };
         g.set_cell(cell);
         g
     }
@@ -161,17 +195,14 @@ impl Gfx {
         if let Some(g) = self.glyphs.get(&(c, bold)) {
             return *g;
         }
-        let g = self.raster(c, bold);
+        let spare = if FontRef::from_index(REGULAR, 0)?.charmap().map(c) == 0 { Some(spare_font(c)?) } else { None };
+        let g = self.raster(c, bold, spare);
         self.glyphs.insert((c, bold), g);
         g
     }
 
-    fn raster(&mut self, c: char, bold: bool) -> Option<Glyph> {
-        let mut f = FontRef::from_index(if bold { BOLD_FACE } else { REGULAR }, 0)?;
-        if f.charmap().map(c) == 0 {
-            let spare = self.spare.entry(c).or_insert_with(|| spare_font(c));
-            f = FontRef::from_index(spare, 0)?;
-        }
+    fn raster(&mut self, c: char, bold: bool, spare: Option<Arc<Vec<u8>>>) -> Option<Glyph> {
+        let f = FontRef::from_index(spare.as_ref().map_or(if bold { BOLD_FACE } else { REGULAR }, |s| s.as_slice()), 0)?;
         let id = f.charmap().map(c);
         let mut scaler = self.ctx.builder(f).size(self.cell.px).hint(false).build();
         let img = Render::new(&[Source::Outline]).format(Format::Alpha).render(&mut scaler, id)?;

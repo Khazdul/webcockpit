@@ -27,8 +27,20 @@ pub fn clock() -> &'static (Instant, f64) {
     static CLOCK: OnceLock<(Instant, f64)> = OnceLock::new();
     CLOCK.get_or_init(|| (Instant::now(), SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs_f64() * 1000.0))
 }
+thread_local!(static SPEED: std::cell::Cell<f64> = const { std::cell::Cell::new(1.0) });
+/// `--speed`, for checks: this thread's JavaScript lives so many times faster.
+pub fn set_speed(n: f64) {
+    SPEED.set(n);
+}
+/// `ms` of the thread's JavaScript as time to wait.
+pub fn real(ms: f64) -> std::time::Duration {
+    std::time::Duration::from_secs_f64(ms / 1000.0 / SPEED.get())
+}
+fn speed(_: &mut Scope, _: Args, mut r: Ret) {
+    r.set_double(SPEED.get());
+}
 pub fn now(_: &mut Scope, _: Args, mut r: Ret) {
-    r.set_double(clock().0.elapsed().as_secs_f64() * 1000.0);
+    r.set_double(clock().0.elapsed().as_secs_f64() * 1000.0 * SPEED.get());
 }
 pub fn time_origin(_: &mut Scope, _: Args, mut r: Ret) {
     r.set_double(clock().1);
@@ -158,7 +170,7 @@ pub fn basics(scope: &mut Scope, obj: v8::Local<v8::Object>) {
         let f = v8::Function::new(scope, $f).unwrap();
         obj.set(scope, k.into(), f.into());
     })* } }
-    give!("now" now "timeOrigin" time_origin "log" log "encode" encode "decode" decode "decode16" decode16 "random" random "pack" pack "unpack" unpack);
+    give!("now" now "speed" speed "timeOrigin" time_origin "log" log "encode" encode "decode" decode "decode16" decode16 "random" random "pack" pack "unpack" unpack);
 }
 
 pub fn load(scope: &mut Scope, code: &str) {

@@ -14,6 +14,7 @@ mod raw_core;
 mod scene;
 mod store;
 mod textpane;
+mod trace;
 
 use gfx::{Cell, Gfx, measure, rgb};
 use editor::{Does, Editor};
@@ -89,6 +90,8 @@ enum AppEvent {
     Core(Vec<CoreEvent>),
     /// There is a new picture of the map.
     Map,
+    /// A character can be drawn that could not.
+    Font,
     /// `--play`
     Play(play::Step),
 }
@@ -128,6 +131,10 @@ struct App {
     /// P1a's core.
     raw: bool,
     playing: bool,
+    /// `--marks`: says on stderr, beside WAYLAND_DEBUG's, which pictures bring game text.
+    marks: bool,
+    /// Game text has come that is not drawn.
+    fresh: bool,
     text: TextPane,
     /// The game's text and the input line, px: x, y, width, height.
     game: [f32; 4],
@@ -143,6 +150,8 @@ struct App {
     input_first: usize,
     wheel: f32,
     last_draw: Instant,
+    /// The last picture that brought game text.
+    last_text: Instant,
     dirty: bool,
     /// `--shot`: write the picture here at the first drawing after
     /// `--after` seconds (1) and leave.
@@ -158,8 +167,14 @@ impl App {
     fn on_core(&mut self, evs: Vec<CoreEvent>) {
         for ev in evs {
             match ev {
-                CoreEvent::Line { line, local } => self.text.line(line, local),
-                CoreEvent::Partial(line) => self.text.out.set_partial(line),
+                CoreEvent::Line { line, local } => {
+                    self.fresh |= !local;
+                    self.text.line(line, local);
+                }
+                CoreEvent::Partial(line) => {
+                    self.fresh = true;
+                    self.text.out.set_partial(line);
+                }
                 CoreEvent::ServerEcho(on) => self.input.set_masked(on),
                 CoreEvent::Echo(t) => self.text.out.echo(&t),
                 CoreEvent::Macros(m) => self.macros = m.into_iter().collect(),
@@ -192,18 +207,23 @@ impl App {
     }
 
     /// Draws at once, without waiting for the compositor's frame clock; only
-    /// a flood is held to one picture per `MIN_GAP`.
+    /// a flood is held to one picture per `MIN_GAP`. Game text waits for the
+    /// last picture with game text, never for one of the panes' or the map's.
     fn draw_soon(&mut self, el: &ActiveEventLoop) {
-        let since = self.last_draw.elapsed();
-        if since >= MIN_GAP {
+        let last = if self.fresh { self.last_text } else { self.last_draw };
+        if last.elapsed() >= MIN_GAP {
             self.draw();
         } else {
             self.dirty = true;
-            el.set_control_flow(ControlFlow::WaitUntil(self.last_draw + MIN_GAP));
+            el.set_control_flow(ControlFlow::WaitUntil(last + MIN_GAP));
         }
     }
 
     fn draw(&mut self) {
+        trace::took("draw", || self.draw_now());
+    }
+
+    fn draw_now(&mut self) {
         let Some(win) = &mut self.win else { return };
         // Another window may have drawn, opened or closed since.
         if !win.surface.is_current(&win.ctx) {
@@ -243,6 +263,12 @@ impl App {
         let shot = self.shot.take_if(|(_, at)| at.elapsed() > self.shot_after).map(|s| s.0);
         if let Some(path) = &shot {
             win.picture(path);
+        }
+        if self.marks {
+            eprintln!("mark {}", if self.fresh { "text" } else { "other" });
+        }
+        if std::mem::take(&mut self.fresh) {
+            self.last_text = Instant::now();
         }
         win.surface.swap_buffers(&win.ctx).expect("swap");
         for (id, own) in self.own.values_mut() {
@@ -842,7 +868,7 @@ impl ApplicationHandler<AppEvent> for App {
                 }
                 self.editor_windows(el);
             }
-            AppEvent::Map => {}
+            AppEvent::Map | AppEvent::Font => {}
             AppEvent::Play(step) => return self.play(el, step),
         }
         if self.quit {
@@ -923,7 +949,7 @@ impl ApplicationHandler<AppEvent> for App {
     }
 }
 
-const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--cloud address [--cloud-write kind,...]] [--raw] [--play steps] [--shot picture.ppm [--after seconds]]";
+const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--cloud address [--cloud-write kind,...]] [--raw] [--play steps] [--shot picture.ppm [--after seconds]] [--trace file] [--speed times] [--marks]";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -946,11 +972,19 @@ fn main() {
         let writes = cloud::may_write(&address, opt("--cloud-write").as_deref());
         js_core::Cloud { address, writes }
     });
+    if let Some(path) = opt("--trace") {
+        trace::start(&path);
+    }
+    let speed: f64 = opt("--speed").map_or(1.0, |s| s.parse().expect("--speed times"));
+    // What is written then has times that have not been.
+    assert!(speed == 1.0 || (cloud.is_none() && opt("--dir").is_some()), "--speed is for a check: with --dir, without --cloud");
     let play = opt("--play").map(|p| play::parse(&std::fs::read_to_string(p).expect("the --play file")));
     let raw = args.iter().any(|a| a == "--raw");
     let el = EventLoop::<AppEvent>::with_user_event().build().expect("event loop");
     let proxy = el.create_proxy();
     let playing = play.is_some();
+    let font_proxy = proxy.clone();
+    gfx::find_fonts(move || _ = font_proxy.send_event(AppEvent::Font));
     if let Some(steps) = play {
         let proxy = proxy.clone();
         play::run(steps, move |s| _ = proxy.send_event(AppEvent::Play(s)));
@@ -968,7 +1002,7 @@ fn main() {
         raw_core::start(a, rx, emit);
         Box::new(move |e| _ = tx.send(e))
     } else {
-        let tx = js_core::start(addr, dir, cloud, to_map.clone(), emit);
+        let tx = js_core::start(addr, dir, cloud, speed, to_map.clone(), emit);
         let (core, shared) = (tx.clone(), pictures.clone());
         map_start = Some(Box::new(move |config, win| {
             let (ctx, display) = (map_context(config, win), config.display());
@@ -1009,6 +1043,8 @@ fn main() {
         restart: false,
         raw,
         playing,
+        marks: args.iter().any(|a| a == "--marks"),
+        fresh: false,
         text: TextPane::default(),
         input: Input::default(),
         mods: ModifiersState::default(),
@@ -1018,6 +1054,7 @@ fn main() {
         input_first: 0,
         wheel: 0.0,
         last_draw: Instant::now() - MIN_GAP,
+        last_text: Instant::now() - MIN_GAP,
         dirty: false,
         shot_after: Duration::from_secs_f32(opt("--after").and_then(|s| s.parse().ok()).unwrap_or(1.0)),
         shot: opt("--shot").map(|p| (p, Instant::now())),

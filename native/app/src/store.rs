@@ -71,7 +71,7 @@ impl Store {
                 for ask in rx {
                     match ask {
                         Ask::Write(ops) => {
-                            if let Err(e) = write(&mut c, ops) {
+                            if let Err(e) = crate::trace::took("store", || write(&mut c, ops)) {
                                 eprintln!("store: not saved: {e}");
                             }
                         }

@@ -5,6 +5,16 @@
   const host = g.host;
   g.self = g;
   g.performance = { timeOrigin: host.timeOrigin(), now: () => host.now() };
+  // A check may live faster (`--speed`): the date goes with the clock.
+  if (host.speed() !== 1) {
+    const now = () => Math.floor(host.timeOrigin() + host.now());
+    g.Date = class extends Date {
+      constructor(...a) {
+        super(...(a.length ? a : [now()]));
+      }
+      static now = now;
+    };
+  }
   const text = (a) => a.map((x) => (typeof x === 'string' ? x : x instanceof Error ? x.stack || String(x) : (() => { try { return JSON.stringify(x); } catch { return String(x); } })())).join(' ');
   g.console = { log: (...a) => host.log(text(a)), info: (...a) => host.log(text(a)), debug: () => {}, warn: (...a) => host.log(text(a)), error: (...a) => host.log(text(a)) };
   g.queueMicrotask = (fn) => void Promise.resolve().then(fn).catch((e) => console.error(e));

@@ -53,7 +53,7 @@ fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
 }
 
 /// Starts the core. `dir` holds its files; `emit` gets one batch per event.
-pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, map: Sender<MapIn>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
+pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, map: Sender<MapIn>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
     let (inbox, rx) = channel();
     let me = inbox.clone();
     std::thread::Builder::new()
@@ -63,6 +63,7 @@ pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, map: Sender<MapI
             let store = Store::open(dir.join("data.sqlite")).expect("the app's data file");
             let h = Host { dir, cloud, store, addr, conn: Conn::default(), conn_no: 0, inbox: me, map, emit: Box::new(emit) };
             HOST.set(Some(h));
+            set_speed(speed);
             run(rx);
         })
         .expect("core thread");
@@ -372,14 +373,18 @@ fn run(rx: Receiver<CoreIn>) {
     let flush = function(scope, "coreFlush");
 
     call(scope, &start, &[]);
+    let mut heap = crate::trace::Heap::default();
     loop {
-        call(scope, &tick, &[]);
-        call(scope, &flush, &[]);
+        heap.look(scope, "coreHeap", "coreOutside");
+        crate::trace::took("tick", || {
+            call(scope, &tick, &[]);
+            call(scope, &flush, &[]);
+        });
         let wait = call(scope, &next, &[]);
         let got = if wait < 0.0 {
             rx.recv().map_err(|_| RecvTimeoutError::Disconnected)
         } else {
-            rx.recv_timeout(Duration::from_secs_f64(wait / 1000.0))
+            rx.recv_timeout(real(wait))
         };
         match got {
             Err(RecvTimeoutError::Timeout) => {}
@@ -393,8 +398,10 @@ fn run(rx: Receiver<CoreIn>) {
                     NetEvent::Data(b) => vec![Arg::Str("data".into()), Arg::Bytes(b)],
                     NetEvent::Closed(why) => vec![Arg::Str("close".into()), Arg::Str(why)],
                 };
-                call(scope, &net, &args);
-                call(scope, &flush, &[]);
+                crate::trace::took("net", || {
+                    call(scope, &net, &args);
+                    call(scope, &flush, &[]);
+                });
             }
             Ok(CoreIn::Done(Done(id, status, cookie, body))) => {
                 call(scope, &answer, &[Arg::Num(id), Arg::Num(status.into()), Arg::Str(cookie), Arg::Buffer(body)]);
