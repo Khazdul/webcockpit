@@ -28,3 +28,8 @@ Profiler, Comm, timers och skriptdata (nycklar m.m.) skrivs till kontot,
 inget annat. Före dagens första ändring sparas
 kontot i `~/.config/mumecockpit/backup/`. `--cloud-write none` stänger av
 skrivningen.
+
+## Spelpass
+
+`#runs` listar de senaste, `#runs save` sparar det senaste (`#runs save 2 4`:
+nummer 2 i listan med fyra stjärnor). Osparade försvinner efter 14 dagar.

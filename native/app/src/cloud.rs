@@ -122,7 +122,7 @@ pub fn http(id: f64, method: String, url: String, headers: Vec<(String, String)>
                 .ip_family(family)
                 .max_redirects(0)
                 .max_redirects_will_error(false)
-                .timeout_global(Some(Duration::from_secs(30)))
+                .timeout_global(Some(Duration::from_secs(30 + body.as_ref().map_or(0, |b| b.len() as u64 / 50_000))))
                 .user_agent(concat!("MumeCockpitDesktop/", env!("CARGO_PKG_VERSION")))
                 .build()
                 .new_agent();
@@ -196,6 +196,9 @@ pub fn may_write(address: &str, asked: Option<&str>) -> Vec<String> {
 /// Whether a request may leave: inside the service's API, and an item only of a kind in `writes`.
 pub fn allowed(address: &str, writes: &[String], method: &str, url: &str) -> bool {
     let Some(path) = url.strip_prefix(address).and_then(|p| p.strip_prefix("/api/")) else { return false };
+    if method != "GET" && path.starts_with("u/runs") {
+        return writes.iter().any(|w| w == "run");
+    }
     if method == "GET" || !path.starts_with("u/sync/") {
         return true;
     }
@@ -217,7 +220,7 @@ mod tests {
         assert!(may_write("http://127.0.0.1:1", None).is_empty());
         let ok = |m, p: &str| allowed(real, &w, m, &format!("{real}{p}"));
         assert!(ok("PUT", "/api/u/sync/items/profile/x") && ok("PUT", "/api/u/sync/items/comm/x") && ok("PUT", "/api/u/sync/items/timers/x") && ok("GET", "/api/u/sync/changes?since=0") && ok("POST", "/api/auth/login"));
-        assert!(ok("PUT", "/api/u/sync/items/scriptData/x") && !ok("PUT", "/api/u/sync/items/run/x") && !ok("PUT", "/api/u/sync/items/settings/x") && !ok("DELETE", "/api/u/sync/items/script/x") && !ok("POST", "/api/u/sync/other"));
+        assert!(ok("PUT", "/api/u/sync/items/scriptData/x") && !ok("PUT", "/api/u/sync/items/run/x") && !ok("PUT", "/api/u/runs/x") && !ok("DELETE", "/api/u/runs/x") && ok("GET", "/api/u/runs") && !ok("PUT", "/api/u/sync/items/settings/x") && !ok("DELETE", "/api/u/sync/items/script/x") && !ok("POST", "/api/u/sync/other"));
         assert!(!allowed(real, &w, "GET", "https://mumecockpit.com.example/api/config"));
     }
 

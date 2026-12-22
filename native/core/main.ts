@@ -30,6 +30,7 @@ import type { FieldEvent } from '../../src/panes/script-pane';
 import { AccountProfiles, FileProfiles } from './profiles';
 import { currentSpace, takeSpaceMessage } from '../../src/core/space';
 import { Cloud } from './cloud';
+import { Runs } from './runs';
 import { PaneSurface } from './surface';
 import { CharacterView, GroupView, type PaneEnv, TimersView } from './views/builtin';
 import { CommView } from './views/comm';
@@ -183,6 +184,8 @@ const recorder = new Recorder(bus, {
   win: page as unknown as Window,
   onStatus: (s) => s === CAPTURE.error && sys('The run could not be recorded.'),
 });
+const runs = new Runs(recorder, locks, (text) => sys(text));
+runEvents.subscribe(() => runs.noteRun());
 let view = '';
 let left = false;
 const announceView = (): void => {
@@ -408,6 +411,7 @@ const cloud = new Cloud({
   settings: store,
   library: () => library,
   profile: () => settings.profile,
+  runs,
   character: () => charName || null,
   sys,
   mask: (on) => out(['mask', on]),
@@ -482,6 +486,7 @@ bus.on('conn.state', ({ state, reason }) => {
     out(['mask', false]);
     void writeBack.flush();
     sys(`Connection closed: ${reason || 'unknown reason'}`);
+    void runs.ended().catch(() => {});
     if (reason !== REASON_USER_RECONNECT) sys('Press Enter to reconnect.');
   }
 });
@@ -508,6 +513,7 @@ Object.assign(globalThis, {
       .then(() => out(['split', store.get().output.splitShare]))
       .then(announceView)
       .then(startScripts)
+      .then(() => void runs.sweep())
       .catch((e: unknown) => sys(`Scripts could not start: ${e instanceof Error ? e.message : String(e)}`))
       .then(async () => {
         if (!(await cloud.fresh())) {
@@ -528,7 +534,14 @@ Object.assign(globalThis, {
     else if (what === 'open') sock?.onOpen?.();
     else sock?.onClose?.(v as string);
   },
-  coreSubmit: (text: string, secret: boolean): void => cloud.line(text) ? undefined : (secret && isConnected() ? session.sendCommand(text) : user(() => script.input(text))),
+  coreSubmit(text: string, secret: boolean): void {
+    if (cloud.line(text)) return;
+    if (secret && isConnected()) return void session.sendCommand(text);
+    // (Not a command of the shared engine's.)
+    const mine = /^\s*#runs\b\s*(.*?)\s*$/i.exec(text);
+    if (mine) return void runs.command(mine[1]!).catch((e: unknown) => sys(`#runs: ${e instanceof Error ? e.message : String(e)}`));
+    user(() => script.input(text));
+  },
   coreKey: (name: string): void => user(() => void script.runMacro(name)),
   /** The window in cells, the input line's row among them. */
   coreSize(c: number, r: number, w: number, h: number, dpr: number): void {

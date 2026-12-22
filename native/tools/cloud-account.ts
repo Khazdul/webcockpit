@@ -2,6 +2,8 @@
 // app's sync: cloud-account.sh <address> make|list|edit|comm. Never for a real one.
 import { fetchRemote, type SyncFetch } from '../../src/cloud/space/remote';
 import { derivePasswordLogin, prepareRegistration, unlockWithPassword, type AccountKeys } from '../../src/cloud/crypto';
+import { fetchRunRemote } from '../../src/cloud/space/run-remote';
+import { decodeRunBody } from '../../src/cloud/runs/body';
 import { ItemCodec } from '../../src/cloud/sync/codec';
 import { ITEM_SPECS } from '../../src/cloud/sync/items';
 import type { Body, KindSpec } from '../../src/cloud/sync/types';
@@ -65,8 +67,17 @@ if (what === 'comm') {
   const old = d?.ok ? ((d.body as any).records as any[]) : [];
   await put('comm', { day, records: [...old, { ...old[0], ts: Date.now(), text: `the web heard this ${Date.now()}` }] });
 }
+const bodies = fetchRunRemote(ask as never);
+for (const b of (await bodies.list().catch(() => ({ bodies: [] }))).bodies) {
+  // A run's body, opened as a browser would.
+  const item = (await remote.changes(0)).items.find((i) => i.id === b.id);
+  const d = item?.blob ? await codec.open(ITEM_SPECS.run as KindSpec, item.id, item.blob) : null;
+  const runId = d?.ok ? (d.body as { runId: string }).runId : null;
+  const rows = runId ? await decodeRunBody(keys.dataKey, b.id, runId, await bodies.get(b.id)) : null;
+  console.log('body', b.size, 'bytes;', rows ? `${rows.meta.character}, ${rows.events.length} events, ${rows.chunks.length} chunks, ${rows.chunks.map((c) => c.text).join('').length} characters` : 'NO ITEM');
+}
 for (const i of (await remote.changes(0)).items) {
   const d = i.blob ? await codec.open(ITEM_SPECS[i.kind] as KindSpec, i.id, i.blob) : null;
   const b = d?.ok ? (d.body as Record<string, unknown>) : null;
-  console.log(i.kind, 'rev', i.rev, i.deleted ? 'deleted' : (b?.name ?? b?.type ?? b?.character ?? b?.day ?? ''), i.kind === 'profile' ? JSON.stringify(b?.text).slice(0, 160) : i.kind === 'comm' ? JSON.stringify((b?.records as any[]).map((r) => r.text)) : i.kind === 'timers' ? JSON.stringify(b?.state).slice(0, 400) : '');
+  console.log(i.kind, 'rev', i.rev, i.deleted ? 'deleted' : (b?.name ?? b?.type ?? b?.character ?? b?.day ?? ''), i.kind === 'profile' ? JSON.stringify(b?.text).slice(0, 160) : i.kind === 'comm' ? JSON.stringify((b?.records as any[]).map((r) => r.text)) : i.kind === 'run' ? JSON.stringify({ size: b?.size, rating: (b?.meta as any)?.rating }) : i.kind === 'timers' ? JSON.stringify(b?.state).slice(0, 400) : '');
 }

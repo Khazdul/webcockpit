@@ -71,5 +71,13 @@ none to the client).
 - The settings copied at the first login bring the web's panes: with
   Character off there it is off here (`#panes character on`).
 - The hidden `info` poll works against real MUME (the owner, 2026-12-22).
-- Next: the owner sees a key from the app on the web; then runs, on their
-  word (`REAL` in `app/src/cloud.rs`).
+- Script data verified both ways by the owner (2026-12-22).
+- Recorded runs (`core/runs.ts`): `#runs`, `#runs save [n] [stars]`,
+  `#runs remove <n>` (unsaved ones only); unsaved ones go after 14 days.
+  Saved ones go up by the web's own queue; of the account's only the list is
+  read (no player here). The app never deletes a run or a body in the account
+  that it did not upload itself, and leaves the tidying of loose bodies to the
+  web. Checked locally: upload, opened by the web's code, a folder that synced
+  before runs were known.
+- Next, on the owner's word: runs to the real account (`REAL` in
+  `app/src/cloud.rs`). Then: own settings type (needs a web release), looks.

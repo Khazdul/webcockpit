@@ -104,6 +104,18 @@
       return stream(() => this.data);
     }
   };
+  /** A source that has all of it at once (a run's body being packed): its pieces are joined. */
+  g.ReadableStream = class {
+    constructor({ pull }) {
+      return stream(() => {
+        const parts = [];
+        let open = true;
+        const to = { enqueue: (b) => void parts.push(b), close: () => void (open = false) };
+        while (open) if (pull(to) instanceof Promise) throw new TypeError('a stream that waits is not made here');
+        return new g.Blob(parts).data;
+      });
+    }
+  };
   g.CompressionStream = class {
     turn = (b) => new Uint8Array(host.gzip(b));
   };
@@ -181,7 +193,7 @@
     const headers = Object.entries(init.headers ?? {});
     if (method !== 'GET') headers.push(['Origin', cloud]);
     if (init.credentials !== 'omit' && g.session.cookie) headers.push(['Cookie', g.session.cookie]);
-    const body = init.body === undefined ? undefined : typeof init.body === 'string' ? new TextEncoder().encode(init.body) : view(init.body);
+    const body = init.body === undefined ? undefined : typeof init.body === 'string' ? new TextEncoder().encode(init.body) : init.body instanceof g.Blob ? init.body.data : view(init.body);
     const gone = new Promise((_, reject) => signal?.addEventListener('abort', () => reject(new g.DOMException('aborted', 'AbortError'))));
     const r = await Promise.race([later((id) => host.http(id, method, cloud + url, headers.flat(), body)), gone]);
     if (r.cookie) {
@@ -191,6 +203,6 @@
       g.session.changed();
     }
     const b = new Uint8Array(r.body);
-    return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => JSON.parse(host.decode(b)), arrayBuffer: async () => r.body };
+    return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => JSON.parse(host.decode(b)), arrayBuffer: async () => r.body, blob: async () => new g.Blob([b]), body: stream(() => b) };
   };
 })();

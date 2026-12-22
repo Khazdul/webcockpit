@@ -1,0 +1,162 @@
+// Recorded runs in the app: `#runs` lists, saves and removes them, and the
+// saved ones go to the account by the web client's own queue (`PageRuns`,
+// src/cloud/space/runtime.ts). Playing one is the web client's. An unsaved
+// run goes after 14 days, as on the web.
+
+import type { SessionEndReason } from '../../shared/cloud/api';
+import type { LockManagerLike, Recorder } from '../../src/capture/recorder';
+import { nowUs } from '../../src/core/types';
+import type { RunCloudRow } from '../../src/cloud/runs/types';
+import { fetchRunRemote } from '../../src/cloud/space/run-remote';
+import { PageRuns } from '../../src/cloud/space/runtime';
+import type { ItemCodec } from '../../src/cloud/sync/codec';
+import type { SyncEngine } from '../../src/cloud/sync/engine';
+import { noLock } from '../../src/cloud/sync/lock';
+import { type LocalItems, RemoteError, type SyncRecords } from '../../src/cloud/sync/types';
+import { RunLibrary } from '../../src/runs/library';
+import type { Session } from '../../src/runs/stitch';
+
+const SHOWN = 10;
+
+export class Runs {
+  private lib: Promise<RunLibrary | null> | null = null;
+  /** What the numbers of `#runs` mean: the last list shown. */
+  private listed: Session[] = [];
+  /** The latest run of this program. */
+  private latest: string | null = null;
+
+  constructor(
+    private readonly recorder: Recorder,
+    private readonly locks: LockManagerLike,
+    private readonly sys: (text: string) => void,
+  ) {}
+
+  private library(): Promise<RunLibrary | null> {
+    return (this.lib ??= this.recorder.getStore().then((s) => (s ? new RunLibrary(s, { locks: this.locks, storage: null }) : null)));
+  }
+
+  /** At start: closes what a crash left open and drops what is too old. */
+  async sweep(): Promise<void> {
+    await (await this.library())?.sweep(nowUs());
+  }
+
+  noteRun(): void {
+    this.latest = this.recorder.runId ?? this.latest;
+  }
+
+  /** After the game: what became of the evening. */
+  async ended(): Promise<void> {
+    if (!this.latest) return;
+    await this.recorder.idle();
+    const s = await (await this.library())?.chainOf(this.latest, nowUs());
+    if (s && !s.saved) this.sys(`Recorded: ${length(s)} with ${s.character}. #runs save keeps it; else it goes in ${s.expiresDays} days.`);
+  }
+
+  /** `#runs`, `#runs save|remove [number] [stars]`. */
+  async command(args: string): Promise<void> {
+    const { sys } = this;
+    const lib = await this.library();
+    if (!lib) return sys('The runs could not be read.');
+    const [what = '', n, stars] = args.toLowerCase().split(/\s+/);
+    if (!what) return this.list(lib);
+    const usage = '#runs lists them. #runs save [number] [1-5 stars], #runs remove <number>.';
+    if ((what !== 'save' && what !== 'remove') || (n !== undefined && !/^\d+$/.test(n)) || (stars !== undefined && !/^[1-5]$/.test(stars))) return sys(usage);
+    if (what === 'remove' && n === undefined) return sys(usage);
+    await this.recorder.flush();
+    let s: Session | null | undefined;
+    if (n === undefined) s = (this.latest && (await lib.chainOf(this.latest, nowUs()))) || (await lib.listSessions(nowUs()))[0];
+    else if (this.listed.length === 0) return sys('#runs first: the number is its line there.');
+    else s = this.listed[Number(n) - 1];
+    if (!s) return sys('There is no such run.');
+    if (what === 'save') {
+      await lib.save(s, stars === undefined ? undefined : Number(stars));
+      sys(`Saved: ${line(s)}.`);
+    } else {
+      // Not one that others have: that is for the web client, which asks first.
+      if (s.saved) return sys('That one is saved: remove it in the web client.');
+      if (s.runs.some((r) => !r.sealed || r.runId === this.recorder.runId)) return sys('That one is still recorded.');
+      await lib.remove(s);
+      sys(`Removed: ${line(s)}.`);
+    }
+    this.listed = [];
+  }
+
+  private async list(lib: RunLibrary): Promise<void> {
+    const all = await lib.listSessions(nowUs(), { remote: true });
+    const rows = await lib.cloudRows();
+    this.listed = all.slice(0, SHOWN);
+    if (all.length === 0) return this.sys('No recorded runs yet.');
+    this.listed.forEach((s, i) => this.sys(`${`${i + 1}`.padStart(2)}  ${line(s)}, ${where(s, rows)}`));
+    if (all.length > SHOWN) this.sys(`... and ${all.length - SHOWN} older.`);
+  }
+
+  /** The runs nobody else has: lost by logging out. */
+  async onlyHere(): Promise<number> {
+    const lib = await this.library();
+    if (!lib) return 0;
+    const rows = await lib.cloudRows();
+    return (await lib.store.listRuns()).filter((r) => rows.get(r.runId)?.state !== 'up').length;
+  }
+}
+
+const length = (s: Session): string => {
+  const min = Math.max(1, Math.round((s.endUs - s.startUs) / 60e6));
+  return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
+};
+const line = (s: Session): string => {
+  const d = new Date(s.startUs / 1000);
+  const two = (n: number): string => `${n}`.padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}  ${s.character}, ${length(s)}${s.rating ? ` ${'*'.repeat(s.rating)}` : ''}`;
+};
+const where = (s: Session, rows: ReadonlyMap<string, RunCloudRow>): string => {
+  if (!s.saved) return `not saved, goes in ${s.expiresDays} days`;
+  const st = s.runs.map((r) => rows.get(r.runId)?.state);
+  if (st.every((x) => x === 'up')) return 'saved, here and in the account';
+  if (st.every((x) => x === 'remote' || x === 'fetching')) return 'in the account';
+  if (st.some((x) => x === 'full' || x === 'tooLarge')) return 'saved here; no room in the account';
+  return 'saved here';
+};
+
+/** The upload queue of the saved runs. */
+export function runUploads(o: {
+  open: () => Promise<IDBDatabase>;
+  local: LocalItems;
+  records: SyncRecords;
+  codec: ItemCodec;
+  dataKey: CryptoKey;
+  engine: SyncEngine;
+  /** Before each write to the account (`backedUp`). */
+  ready: () => Promise<void>;
+  sync: () => void;
+  lost: (reason: SessionEndReason | null) => void;
+  blocked: () => boolean;
+}): PageRuns {
+  const remote = fetchRunRemote();
+  /** Uploaded by this program: the only bodies it may take away again. */
+  const mine = new Set<string>();
+  const no = (): never => {
+    throw new RemoteError('refused');
+  };
+  return new PageRuns({
+    ...o,
+    remote: {
+      get: remote.get,
+      put: async (id, body) => {
+        await o.ready();
+        const r = await remote.put(id, body);
+        mine.add(id);
+        return r;
+      },
+      // (Tidying up bodies without a run, which starts from the list, is the web client's.)
+      remove: async (id) => (mine.has(id) ? remote.remove(id) : no()),
+      list: async () => no(),
+    },
+    lock: noLock,
+    requestSync: o.sync,
+    sessionLost: o.lost,
+    room: () => {
+      const { usage, limits } = o.engine.status.get();
+      return usage && limits ? { usage, limits } : null;
+    },
+  });
+}

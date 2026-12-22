@@ -7,11 +7,12 @@
 //   (src/core/space.ts); a change of space starts the app again.
 // - Writing: only the kinds Rust allows (`may_write` in app/src/cloud.rs,
 //   which stops any other at the door too); `writing` below keeps the rest.
+// - Recorded runs: the saved ones go up (runs.ts); of the account's only
+//   the list is read.
 // - Settings are not synced: a browser would take the app's for its own.
 //   They are read once, at the first sync, from the web's desktop.
 
 import type { SyncKind } from '../../shared/cloud/api';
-import { STORE, idbRequest, openWebcockpitDb } from '../../src/core/db';
 import { onPlaying, setPlaying } from '../../src/core/playing';
 import { currentSpace } from '../../src/core/space';
 import { onStored } from '../../src/core/store-events';
@@ -21,7 +22,10 @@ import type { SettingsStore } from '../../src/settings/store';
 import { createAccountApi } from '../../src/cloud/account/api';
 import { type FlowErrorCode, createAccountFlows, defaultFlowDeps } from '../../src/cloud/account/flows';
 import { createAccountStore } from '../../src/cloud/account/store';
+import { onDoesNotFit } from '../../src/cloud/runs-view';
+import type { PageRuns } from '../../src/cloud/space/runtime';
 import { backup } from './backup';
+import { type Runs, runUploads } from './runs';
 import * as keys from '../../src/cloud/crypto';
 import { enterAccount, leaveAccount, onSyncControl, sessionLost, sessionLostLater } from '../../src/cloud/space/flows';
 import { idbLocalItems, idbSyncRecords, readMeta, writeMeta } from '../../src/cloud/space/local';
@@ -31,10 +35,10 @@ import { currentNameKey, spaceDb } from '../../src/cloud/space/spaces';
 import { eventWords } from '../../src/cloud/space/words';
 import { ItemCodec } from '../../src/cloud/sync/codec';
 import { SyncEngine } from '../../src/cloud/sync/engine';
-import { ITEM_SPECS, SYNC_SPECS } from '../../src/cloud/sync/items';
+import { ITEM_SPECS, SYNC_SPECS_WITH_RUNS } from '../../src/cloud/sync/items';
 import { type Remote, RemoteError, type SettingsItem } from '../../src/cloud/sync/types';
 
-const KINDS: readonly SyncKind[] = ['profile', 'script', 'scriptData', 'comm', 'timers'];
+const KINDS: readonly SyncKind[] = ['profile', 'script', 'scriptData', 'comm', 'timers', 'run'];
 const AFTER_CHANGE = 5000;
 const PERIOD = 5 * 60_000;
 /** In the space's `syncMeta`, so it goes with the space. */
@@ -72,6 +76,7 @@ export interface CloudHost {
   settings: SettingsStore;
   library(): ScriptLibrary;
   profile(): string;
+  runs: Runs;
   character(): string | null;
   sys(text: string): void;
   mask(on: boolean): void;
@@ -91,6 +96,7 @@ export class Cloud {
   private asking: string | null = null;
   private engine: SyncEngine | null = null;
   private codec: ItemCodec | null = null;
+  private uploads: PageRuns | null = null;
   private readonly remote = writing(fetchRemote(), this.writes, () => this.backedUp());
   private timer: ReturnType<typeof setTimeout> | undefined;
   private paused = false;
@@ -118,26 +124,43 @@ export class Cloud {
     const own = { dataKey: me.dataKey, idKey: me.idKey };
     const open = spaceDb(nameKey);
     const codec = (this.codec = new ItemCodec(own));
-    this.engine = new SyncEngine({
-      local: idbLocalItems(open, {
+    const local = idbLocalItems(open, {
         written: (kind, profiles) => {
           if (kind === 'profile' || kind === 'script' || kind === 'scriptData') void applyWritten({ profiles: this.h.profiles, scripts: this.h.library(), settings: this.h.settings }, { kind, ...(profiles ? { profiles } : {}) });
         },
-      }, { type: 'desktop', runServerId: (id) => codec.serverId('run', id) }),
-      records: idbSyncRecords(open, () => 'Desktop app on Linux'),
+      }, { type: 'desktop', runServerId: (id) => codec.serverId('run', id) });
+    const records = idbSyncRecords(open, () => 'Desktop app on Linux');
+    const engine = (this.engine = new SyncEngine({
+      local,
+      records,
       remote: this.remote,
       keys: own,
       inUse: { keys: (kind) => this.inUse(kind) },
       events: {
         emit: (e) => {
+          this.uploads?.engineEvent(e);
           if (e.type === 'full' && !this.writes.has(e.kind)) return; // `writing` above, not the account
           const text = eventWords(e);
           if (text) this.h.sys(text);
         },
       },
-      specs: SYNC_SPECS.filter((s) => KINDS.includes(s.kind)),
-    });
+      specs: SYNC_SPECS_WITH_RUNS.filter((s) => KINDS.includes(s.kind)),
+    }));
+    if (this.writes.has('run')) {
+      this.uploads = runUploads({
+        open, local, records, codec, engine,
+        dataKey: me.dataKey,
+        ready: () => this.backedUp(),
+        sync: () => void setTimeout(() => void this.sync(), 300),
+        lost: (reason) => void sessionLost(reason),
+        blocked: () => this.paused,
+      });
+      onDoesNotFit(() => this.h.sys('A saved run does not fit in the account: it stays here.'));
+    }
     onSyncControl({ stop: () => (this.paused = true), pause: () => (this.paused = true), resume: () => (this.paused = false) });
+    onStored((kind) => {
+      if (kind === 'runSealed') this.uploads?.kick();
+    });
     onStored((kind) => (KINDS as readonly string[]).includes(kind) && (kind === 'profile' || kind === 'script' || !this.inGame) && this.soon());
     onPlaying((on) => {
       this.inGame = on;
@@ -147,6 +170,7 @@ export class Cloud {
     });
     setInterval(() => void this.sync(), PERIOD);
     await this.sync();
+    await this.uploads?.start();
   }
   private inGame = false;
 
@@ -190,6 +214,7 @@ export class Cloud {
     try {
       const r = await this.engine.sync();
       if (r.type === 'session_ended') return sessionLost(r.reason);
+      await this.uploads?.afterSync(r, this.engine.status.get());
       const { waiting } = this.engine.status.get();
       if (r.type === 'synced') {
         const n = (await this.engine.unsynced()).filter((u) => !this.writes.has(u.kind)).length;
@@ -284,10 +309,7 @@ export class Cloud {
     await this.sync();
     if (!force) {
       const left = (await this.engine?.unsynced())?.length ?? 0;
-      const db = await openWebcockpitDb();
-      const runs = await idbRequest(db.transaction(STORE.runs).objectStore(STORE.runs).count());
-      db.close();
-      // (Recorded runs are not synced by the app: they are never anywhere else.)
+      const runs = await this.h.runs.onlyHere();
       if (left + runs > 0) return sys(`Only in this app, and lost by logging out: ${left} changes, ${runs} recorded runs. #logout yes throws them away.`);
     }
     this.paused = true;
