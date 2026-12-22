@@ -194,8 +194,18 @@ pub fn may_write(address: &str, asked: Option<&str>) -> Vec<String> {
 }
 
 /// Whether a request may leave: inside the service's API, and an item only of a kind in `writes`.
+/// The directory of shared looks is asked, never told: no row and no image of the player's goes there.
 pub fn allowed(address: &str, writes: &[String], method: &str, url: &str) -> bool {
     let Some(path) = url.strip_prefix(address).and_then(|p| p.strip_prefix("/api/")) else { return false };
+    let bare = path.split(['?', '#']).next().unwrap_or("");
+    // (A path another way round to the same place.)
+    if bare.contains(['%', '\\']) || bare.split('/').any(|p| matches!(p, "" | "." | "..")) {
+        return false;
+    }
+    let looks = bare.strip_prefix("u/").unwrap_or(bare);
+    if looks.get(..4).is_some_and(|p| p.eq_ignore_ascii_case("look")) {
+        return method == "POST" && path == "look/find" || method == "GET" && path.starts_with("look/img/");
+    }
     if method != "GET" && path.starts_with("u/runs") {
         return writes.iter().any(|w| w == "run");
     }
@@ -222,6 +232,26 @@ mod tests {
         assert!(ok("PUT", "/api/u/sync/items/profile/x") && ok("PUT", "/api/u/sync/items/comm/x") && ok("PUT", "/api/u/sync/items/timers/x") && ok("GET", "/api/u/sync/changes?since=0") && ok("POST", "/api/auth/login"));
         assert!(ok("PUT", "/api/u/sync/items/scriptData/x") && ok("PUT", "/api/u/sync/items/run/x") && ok("PUT", "/api/u/runs/x") && !allowed(real, &may_write(real, Some("profile")), "PUT", "https://mumecockpit.com/api/u/runs/x") && ok("GET", "/api/u/runs") && ok("PUT", "/api/u/sync/items/settings/x") && !ok("PUT", "/api/u/sync/items/script/x") && !ok("PUT", "/api/u/sync/items/looks/x") && !ok("DELETE", "/api/u/sync/items/script/x") && !ok("POST", "/api/u/sync/other"));
         assert!(!allowed(real, &w, "GET", "https://mumecockpit.com.example/api/config"));
+    }
+
+    #[test]
+    fn shared_looks_are_asked_for_and_never_told() {
+        for (address, w) in [("https://mumecockpit.com", may_write("https://mumecockpit.com", None)), ("http://127.0.0.1:1", may_write("http://127.0.0.1:1", Some("looks,lookImage,look")))] {
+            let ok = |m, p: &str| allowed(address, &w, m, &format!("{address}/api/{p}"));
+            assert!(ok("POST", "look/find") && ok("GET", "look/img/AAAAAAAAAAAAAAAAAAAAAA") && ok("GET", "config"));
+            for m in ["PUT", "DELETE", "POST", "PATCH", "put", "delete"] {
+                for p in ["look", "look/", "look?x=1", "look#x", "look/img/x", "look/find/x", "u/look", "u/look?name=x", "u/look/image?name=a&ref=b", "u/look/image", "LOOK", "u/Look", "x/../look", "./look", "/look", "u//look", "u/%6cook", "l%6fok", "u\\look"] {
+                    assert!(!ok(m, p), "{m} {p}");
+                }
+            }
+            assert!(!ok("PUT", "look/find") && !ok("DELETE", "look/find") && !ok("GET", "u/look") && !ok("GET", "look"));
+        }
+        let real = "https://mumecockpit.com";
+        for k in ["looks", "lookImage"] {
+            for m in ["PUT", "DELETE"] {
+                assert!(!allowed(real, &may_write(real, Some("looks,lookImage")), m, &format!("{real}/api/u/sync/items/{k}/x")));
+            }
+        }
     }
 
     /// By hand, it needs the network: `cargo test --release -- --ignored`.
