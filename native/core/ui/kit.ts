@@ -131,6 +131,10 @@ export class Dialog implements Page {
   close(): void {
     this.spec.cancel();
   }
+  note(text: string): void {
+    this.spec.note = text;
+    this.ui.changed();
+  }
   outside(): void {
     this.spec.outside?.();
   }

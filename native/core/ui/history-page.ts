@@ -417,6 +417,8 @@ export class HistoryPage implements Page {
       if (!path || path.endsWith('/')) return box.fail('Name a file.');
       if (busy) return;
       busy = true;
+      // (Many evenings take some seconds.)
+      box.note('Working…');
       try {
         const said = await go(path);
         box.done();
@@ -425,6 +427,7 @@ export class HistoryPage implements Page {
         box.fail(why(e));
       } finally {
         busy = false;
+        box.note(note);
       }
     };
     const cancel = (): void => void (busy || box.done());
@@ -448,13 +451,13 @@ export class HistoryPage implements Page {
         throw new Error('That file is there already. Backup once more to replace it.');
       }
       const blob = await (await this.lib()).backup();
-      host.userWrite(path, new Uint8Array(await blob.arrayBuffer()));
+      await saveUserFile(path, new Uint8Array(await blob.arrayBuffer()));
       return `Saved ${path}.`;
     });
   }
   private restore(): void {
     this.path('Restore', 'Which file are the runs in?', 'A backup from here or from the web client. Runs that are here already stay as they are.', 'Restore', '~/', async (path) => {
-      const file = host.userRead(path);
+      const file = await readUserFile(path);
       if (!file) throw new Error('There is no such file.');
       const r = await (await this.lib()).restore(new Blob([file]));
       await this.reload();

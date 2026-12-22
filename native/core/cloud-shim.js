@@ -82,78 +82,153 @@
     digest: async (_a, data) => host.sha256(view(data)),
   };
 
-  // ------------------------------------------------------------------- gzip
-  /** One piece in, one piece out: all the shared code needs of a stream. */
+  // ---------------------------------------------------------------- streams
+  // What the shared code needs of them: a source read a piece at a time, on
+  // through what turns it. Something big holds the core for a moment at a
+  // time (`breath`); packing and unpacking are done on a thread of their own.
+  const PIECE = 256 * 1024;
+  const HOLD = 8;
+  let since = 0;
+  const breath = async () => {
+    if (performance.now() - since < HOLD) return;
+    await new Promise((r) => setTimeout(r, 0));
+    since = performance.now();
+  };
+  /** `make` gives the pieces, each time it is read anew. */
   const stream = (make) => ({
     pipeThrough: (t) => stream(() => t.turn(make())),
     getReader() {
-      let done = false;
-      return {
-        async read() {
-          if (done) return { done: true, value: undefined };
-          done = true;
-          return { done: false, value: make() };
-        },
-        cancel: async () => void (done = true),
-        releaseLock() {},
-      };
+      const pieces = make()[Symbol.asyncIterator]();
+      return { read: () => pieces.next(), cancel: async () => void (await pieces.return?.()), releaseLock() {} };
     },
   });
+  const pieces = async (source) => {
+    const all = [];
+    for await (const b of source) all.push(b);
+    return all;
+  };
   g.Blob = class Blob {
     constructor(parts = []) {
-      const all = parts.map((p) => (typeof p === 'string' ? new TextEncoder().encode(p) : p instanceof g.Blob ? p.data : view(p)));
-      this.data = new Uint8Array(all.reduce((n, p) => n + p.length, 0));
+      this.parts = parts.flatMap((p) => (typeof p === 'string' ? [p] : p instanceof g.Blob ? p.parts : [view(p)]));
+    }
+    /** All of it in one piece. */
+    get data() {
+      if (this.parts.length === 1 && typeof this.parts[0] !== 'string') return this.parts[0];
+      const all = this.parts.map((p) => (typeof p === 'string' ? new TextEncoder().encode(p) : p));
+      const data = new Uint8Array(all.reduce((n, p) => n + p.length, 0));
       let at = 0;
       for (const p of all) {
-        this.data.set(p, at);
+        data.set(p, at);
         at += p.length;
       }
+      this.parts = [data];
+      return data;
     }
     get size() {
       return this.data.length;
     }
     stream() {
-      return stream(() => this.data);
+      const { parts } = this;
+      return stream(async function* () {
+        let text = '';
+        for (const p of [...parts, NONE]) {
+          if (typeof p === 'string') text += p;
+          if (text && (typeof p !== 'string' || text.length >= PIECE)) {
+            await breath();
+            yield new TextEncoder().encode(text);
+            text = '';
+          }
+          if (typeof p !== 'string' && p.length) yield p;
+        }
+      });
     }
     async arrayBuffer() {
-      return this.data.buffer;
+      const { data } = this;
+      return data.byteLength === data.buffer.byteLength ? data.buffer : data.slice().buffer;
     }
   };
-  /** A source that has all of it at once (a run's body being packed): its pieces are joined. */
   g.ReadableStream = class {
-    constructor({ pull }) {
-      return stream(() => {
-        const parts = [];
+    constructor({ pull, cancel }) {
+      return stream(async function* () {
+        let made = [];
         let open = true;
-        const to = { enqueue: (b) => void parts.push(b), close: () => void (open = false) };
-        while (open) if (pull(to) instanceof Promise) throw new TypeError('a stream that waits is not made here');
-        return new g.Blob(parts).data;
+        const to = { enqueue: (b) => void made.push(b), close: () => void (open = false) };
+        try {
+          while (open) {
+            await pull(to);
+            yield* made;
+            made = [];
+          }
+        } finally {
+          if (open) await cancel?.();
+        }
       });
     }
   };
-  g.CompressionStream = class {
-    turn = (b) => new Uint8Array(host.gzip(b));
-  };
-  g.DecompressionStream = class {
-    turn(b) {
-      const out = host.gunzip(b);
-      if (!out) throw new TypeError('not gzip');
-      return new Uint8Array(out);
+  g.TransformStream = class {
+    constructor({ transform }) {
+      this.turn = async function* (source) {
+        let made = [];
+        const to = { enqueue: (b) => void made.push(b) };
+        for await (const b of source) {
+          await transform(b, to);
+          yield* made;
+          made = [];
+        }
+      };
     }
   };
-
-  g.TextDecoderStream = class {
-    turn = (b) => host.decode(b);
+  g.CompressionStream = class {
+    async *turn(source) {
+      const all = await pieces(source);
+      yield new Uint8Array((await later((id) => host.gzip(id, all))).body);
+    }
   };
-  /** Only what packing a backup needs (src/runs/library.ts). */
+  g.DecompressionStream = class {
+    async *turn(source) {
+      const all = await pieces(source);
+      const out = new Uint8Array((await later((id) => host.gunzip(id, all))).body);
+      for (let at = 0; at < out.length; at += PIECE) {
+        await breath();
+        yield out.subarray(at, at + PIECE);
+      }
+    }
+  };
+  /** Text by whole lines, so that no letter is cut. */
+  g.TextDecoderStream = class {
+    async *turn(source) {
+      let rest = NONE;
+      for await (const b of source) {
+        const end = b.lastIndexOf(10) + 1;
+        const all = new Uint8Array(rest.length + b.length);
+        all.set(rest);
+        all.set(b, rest.length);
+        const cut = end ? rest.length + end : 0;
+        rest = all.subarray(cut);
+        if (cut) yield host.decode(all.subarray(0, cut));
+      }
+      if (rest.length) yield host.decode(rest);
+    }
+  };
   g.Response ??= class {
     constructor(body) {
       this.body = body;
     }
     async blob() {
-      return new g.Blob([(await this.body.getReader().read()).value]);
+      const reader = this.body.getReader();
+      const all = [];
+      for (let r = await reader.read(); !r.done; r = await reader.read()) all.push(r.value);
+      return new g.Blob(all);
     }
   };
+
+  // ------------------------------------------------------- the player's files
+  /** A file the player names, read and written off the core's thread; null: there is none. */
+  g.readUserFile = async (path) => {
+    const r = await later((id) => host.userOpen(id, path));
+    return r.status === 200 ? r.body : null;
+  };
+  g.saveUserFile = async (path, bytes) => void (await later((id) => host.userSave(id, path, bytes)));
 
   g.btoa = (s) => {
     const A = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -231,6 +306,6 @@
       g.session.changed();
     }
     const b = new Uint8Array(r.body);
-    return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => JSON.parse(host.decode(b)), arrayBuffer: async () => r.body, blob: async () => new g.Blob([b]), body: stream(() => b) };
+    return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => JSON.parse(host.decode(b)), arrayBuffer: async () => r.body, blob: async () => new g.Blob([b]), body: new g.Blob([b]).stream() };
   };
 })();

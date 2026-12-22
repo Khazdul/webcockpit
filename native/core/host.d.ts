@@ -19,9 +19,9 @@ interface Host {
   remove(path: string): void;
   /** When a file was last written, ms since 1970; 0: not known. */
   changed(path: string): number;
-  /** A file of the player's by its path (`~/...`): import and export of a profile, and the runs' backup, only. */
+  /** A file of the player's by its path (`~/...`): import and export of a profile only. */
   userRead(path: string): ArrayBuffer | null;
-  userWrite(path: string, text: string | Uint8Array): void;
+  userWrite(path: string, text: string): void;
   userList(dir: string): string[];
   random(n: number): ArrayBuffer;
   /** A packed message to the other thread: the core's to the map, the map's to the core. */
@@ -56,6 +56,8 @@ interface Host {
   dbRecords(db: string, store: string): ArrayBuffer[];
   dbKeys(db: string, store: string): string[];
   dbRecord(db: string, store: string, key: string): ArrayBuffer | null;
+  /** Key and record, key and record, … of the keys that begin with `from`; nothing while the disk lags behind. */
+  dbRun(db: string, store: string, from: string): (string | ArrayBuffer)[];
   /** Says why and ends the app, saving nothing more. */
   fatal(why: string): void;
   /** One transaction. What the disk does not take is kept and tried again; `coreSaved` tells of it. */
@@ -74,6 +76,9 @@ declare const host: Host;
 declare function keyBytes(k: CryptoKey): Uint8Array<ArrayBuffer>;
 declare function answered(start: (id: number) => void): Promise<{ status: number; body: ArrayBuffer }>;
 declare function painted(): Promise<void>;
+/** A file the player names, off the core's thread (cloud-shim.js); null: there is none. What is saved is theirs alone. */
+declare function readUserFile(path: string): Promise<ArrayBuffer | null>;
+declare function saveUserFile(path: string, bytes: Uint8Array): Promise<void>;
 declare function paintPicture(name: string, file: Uint8Array | null): Promise<boolean>;
 declare const session: { cookie: string; changed(): void };
 type DbOp =

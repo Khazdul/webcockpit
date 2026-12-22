@@ -72,17 +72,30 @@ pub fn derive(id: f64, password: Vec<u8>, salt: Vec<u8>, rounds: u32, len: usize
     });
 }
 
+const CRC: [u32; 256] = {
+    let (mut t, mut i) = ([0; 256], 0);
+    while i < 256 {
+        let (mut c, mut k) = (i as u32, 0);
+        while k < 8 {
+            c = if c & 1 == 1 { c >> 1 ^ 0xedb8_8320 } else { c >> 1 };
+            k += 1;
+        }
+        t[i] = c;
+        i += 1;
+    }
+    t
+};
 fn crc32(b: &[u8]) -> u32 {
-    !b.iter().fold(!0u32, |c, x| (0..8).fold(c ^ u32::from(*x), |c, _| if c & 1 == 1 { c >> 1 ^ 0xedb8_8320 } else { c >> 1 }))
+    !b.iter().fold(!0u32, |c, x| c >> 8 ^ CRC[((c ^ u32::from(*x)) & 255) as usize])
 }
-fn pack_gzip(b: &[u8]) -> Vec<u8> {
+pub fn pack_gzip(b: &[u8]) -> Vec<u8> {
     let mut out = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3];
     out.extend(miniz_oxide::deflate::compress_to_vec(b, 6));
     out.extend(crc32(b).to_le_bytes());
     out.extend((b.len() as u32).to_le_bytes());
     out
 }
-fn unpack_gzip(b: &[u8]) -> Option<Vec<u8>> {
+pub fn unpack_gzip(b: &[u8]) -> Option<Vec<u8>> {
     if b.len() < 18 || b[..3] != [0x1f, 0x8b, 8] {
         return None;
     }
@@ -100,19 +113,11 @@ fn unpack_gzip(b: &[u8]) -> Option<Vec<u8>> {
         at += 2;
     }
     let end = b.len() - 8;
-    let out = miniz_oxide::inflate::decompress_to_vec_with_limit(b.get(at..end)?, MOST as usize).ok()?;
+    // (Text packs some ten times; what claims far more is no backup.)
+    let most = (b.len() * 40).clamp(MOST as usize, 1 << 30);
+    let out = miniz_oxide::inflate::decompress_to_vec_with_limit(b.get(at..end)?, most).ok()?;
     (crc32(&out).to_le_bytes() == b[end..end + 4]).then_some(out)
 }
-pub fn gzip(scope: &mut Scope, a: Args, mut r: Ret) {
-    r.set(buffer(scope, pack_gzip(&bytes(&a, 0))).into());
-}
-pub fn gunzip(scope: &mut Scope, a: Args, mut r: Ret) {
-    match unpack_gzip(&bytes(&a, 0)) {
-        Some(b) => r.set(buffer(scope, b).into()),
-        None => r.set_null(),
-    }
-}
-
 /// One request; redirects are not followed (the cookie goes to the service alone).
 pub fn http(id: f64, method: String, url: String, headers: Vec<(String, String)>, body: Option<Vec<u8>>, done: impl FnOnce(Done) + Send + 'static) {
     std::thread::spawn(move || {

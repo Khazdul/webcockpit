@@ -20,8 +20,8 @@ Object.assign(globalThis, {
     },
     unsheet: (id: string) => sheets.delete(id),
     userList: () => [backupFileName(new Date())],
-    userWrite: vi.fn(),
   },
+  saveUserFile: vi.fn(async () => {}),
 });
 
 const DAY = 86_400e6;
@@ -130,7 +130,7 @@ it('scrolls many, and keeps the chosen one in sight', async () => {
 
 it('backs up to a file, and asks before it replaces one', async () => {
   const { ui, page, key } = await setup();
-  const write = vi.mocked(host.userWrite);
+  const write = vi.mocked(saveUserFile);
   await key('b', 'b');
   await key('Enter');
   expect(write).not.toHaveBeenCalled();
