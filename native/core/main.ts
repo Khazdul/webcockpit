@@ -10,7 +10,7 @@ import { ProfileWriteBack } from '../../src/app/writeback';
 import { Bus } from '../../src/core/bus';
 import { CLIENT_COMMIT, CLIENT_VERSION } from '../../src/core/build-info';
 import type { BusEvents, Line, Socketish, StyleRun } from '../../src/core/types';
-import { REASON_USER_RECONNECT, Session } from '../../src/net/session';
+import { REASON_BACKGROUND_LOST, REASON_USER_RECONNECT, Session } from '../../src/net/session';
 import { GameState } from '../../src/gmcp/state';
 import { shieldsOf } from '../../src/gmcp/info-model';
 import { CharacterStore } from '../../src/characters/store';
@@ -644,7 +644,7 @@ bus.on('conn.state', ({ state, reason }) => {
   if (state === 'disconnected') {
     out(['mask', false]);
     void writeBack.flush();
-    sys(`Connection closed: ${reason || 'unknown reason'}`);
+    sys(`Connection closed: ${reason === REASON_BACKGROUND_LOST ? 'the link was lost while the computer slept' : reason || 'unknown reason'}`);
     void runs.ended().catch(() => {});
     if (reason !== REASON_USER_RECONNECT) sys('Press Enter to reconnect.');
   }
@@ -692,9 +692,11 @@ Object.assign(globalThis, {
         menus.ready(said);
       });
   },
-  coreNet(what: 'open' | 'data' | 'close', v: Uint8Array | string): void {
+  coreNet(what: 'open' | 'data' | 'close' | 'woke', v: Uint8Array | string): void {
     if (what === 'data') gate.as('text', () => sock?.onData?.(v as Uint8Array));
     else if (what === 'open') sock?.onOpen?.();
+    // The computer has slept: a ping tells whether the game is still there.
+    else if (what === 'woke') session.checkAlive();
     else sock?.onClose?.(v as string);
   },
   coreSubmit(text: string, secret: boolean): void {

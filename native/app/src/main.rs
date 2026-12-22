@@ -1182,6 +1182,7 @@ impl App {
                 self.draw();
             }
             Close => self.close(el),
+            Woke => (self.to_core)(UiEvent::Woke),
             Dump => {
                 for n in self.text.out.first()..=self.text.out.end() {
                     let l = self.text.out.get(n).map(|l| l.text.iter().collect::<String>());

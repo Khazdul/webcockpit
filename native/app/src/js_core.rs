@@ -529,6 +529,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                 }
                 let args = match e {
                     NetEvent::Open => vec![Arg::Str("open".into()), Arg::Str(String::new())],
+                    NetEvent::Woke => vec![Arg::Str("woke".into()), Arg::Str(String::new())],
                     NetEvent::Data(b) => vec![Arg::Str("data".into()), Arg::Bytes(b)],
                     NetEvent::Closed(why) => vec![Arg::Str("close".into()), Arg::Str(why)],
                 };
@@ -562,6 +563,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                     UiEvent::Field { pane, id, what, text, seq } => call(scope, &field, &[Arg::Str(pane), Arg::Num(id.into()), Arg::Str(what.into()), Arg::Str(text), Arg::Num(seq.into())]),
                     UiEvent::Own { pane, cols, rows, cell } => call(scope, &own, &[Arg::Str(pane), Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
                     UiEvent::Picked { name, bytes, why } => call(scope, &picked, &[Arg::Str(name), Arg::Buffer(bytes), Arg::Str(why)]),
+                    UiEvent::Woke => call(scope, &net, &[Arg::Str("woke".into()), Arg::Str(String::new())]),
                     UiEvent::Seen(on) => call(scope, &seen, &[Arg::Bool(on)]),
                     UiEvent::Split(share) => call(scope, &split, &[Arg::Num(share.into())]),
                     UiEvent::Edited { key, text } => call(scope, &edited, &[Arg::Str(key), Arg::Bool(text.is_some()), Arg::Str(text.unwrap_or_default())]),

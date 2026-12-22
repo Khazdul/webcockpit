@@ -20,6 +20,8 @@ pub enum Step {
     Dump,
     /// The mouse and keys are in that pane's own window from here on.
     Over(String),
+    /// The computer has slept, as the app sees it.
+    Woke,
     /// The window is asked to close.
     Close,
 }
@@ -40,6 +42,7 @@ pub fn parse(text: &str) -> Vec<Step> {
             "wait" => out.push(Step::Wait(n[0] as u64)),
             "over" => out.push(Step::Over(rest.into())),
             "close" => out.push(Step::Close),
+            "woke" => out.push(Step::Woke),
             "dump" => out.push(Step::Dump),
             "shot" => out.push(Step::Shot(rest.into())),
             _ => panic!("--play: {l}"),

@@ -124,6 +124,8 @@ pub enum UiEvent {
     Picked { name: String, bytes: Vec<u8>, why: String },
     /// The start page can be seen, or not (another workspace, minimised).
     Seen(bool),
+    /// `--play`: as if the computer had slept (net.rs `Woke`).
+    Woke,
     /// The divider was dragged.
     Split(f32),
     /// A text to send back to MUME; none: the player closed it.
