@@ -1,6 +1,9 @@
 mod gfx;
 mod input;
+mod js_core;
+mod keys;
 mod model;
+mod net;
 mod output;
 mod raw_core;
 
@@ -14,11 +17,13 @@ use glutin::{
 use glutin_winit::{DisplayBuilder, GlWindow};
 use input::Input;
 use model::*;
-use output::{Output, Row};
-use raw_window_handle::HasWindowHandle;
+use output::{ECHO, Output, Row};
+use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle};
 use std::{
     num::NonZeroU32,
-    sync::mpsc::{Sender, channel},
+    collections::HashSet,
+    path::PathBuf,
+    sync::mpsc::channel,
     time::{Duration, Instant},
 };
 use winit::{
@@ -31,7 +36,7 @@ use winit::{
 };
 
 /// Font size in logical px, as the web client's default.
-const FONT: f32 = 16.0;
+const FONT: f32 = 17.0;
 const TEXT: u32 = 0xc0c0c0;
 /// Pictures closer together than this are drawn as one (a flood of text).
 const MIN_GAP: Duration = Duration::from_millis(3);
@@ -45,10 +50,14 @@ struct Win {
 
 struct App {
     win: Option<Win>,
-    to_core: Sender<UiEvent>,
+    to_core: Box<dyn Fn(UiEvent)>,
+    macros: HashSet<String>,
+    clipboard: Option<smithay_clipboard::Clipboard>,
+    quit: bool,
+    /// P1a's core.
+    raw: bool,
     out: Output,
     input: Input,
-    state: String,
     mods: ModifiersState,
     /// Rows scrolled back from the end.
     back: usize,
@@ -71,10 +80,15 @@ impl App {
                 CoreEvent::Line { line, local } => self.out.push(line, local),
                 CoreEvent::Partial(line) => self.out.set_partial(line),
                 CoreEvent::ServerEcho(on) => self.input.set_masked(on),
-                CoreEvent::State(s) => {
-                    self.out.push(Line::plain(&format!("[SYSTEM] {s}"), 6), true);
-                    self.state = s;
+                CoreEvent::Echo(t) => self.out.echo(&t),
+                CoreEvent::Macros(m) => self.macros = m.into_iter().collect(),
+                CoreEvent::State(_, s) => {
+                    // The TypeScript core has said it in a line already.
+                    if self.raw {
+                        self.out.push(Line::plain(&format!("[SYSTEM] {s}"), 6), true);
+                    }
                 }
+                CoreEvent::Quit => self.quit = true,
             }
         }
     }
@@ -120,9 +134,9 @@ impl App {
             g.rect(pad + (a - first) as f32 * cw, ty, (b - a) as f32 * cw, ch, rgb(TRUECOLOR | 0x30507a, 0));
         }
         for (i, c) in text.iter().skip(first).take(cols).enumerate() {
-            g.char(pad + i as f32 * cw, ty, *c, false, rgb(15, 0));
+            g.char(pad + i as f32 * cw, ty, *c, false, rgb(ECHO, 0));
         }
-        g.rect(pad + (self.input.caret() - first) as f32 * cw, ty, (cw / 6.0).ceil(), ch, rgb(15, 0));
+        g.rect(pad + (self.input.caret() - first) as f32 * cw, ty, (cw / 6.0).ceil(), ch, rgb(ECHO, 0));
         g.flush(size.width, size.height, rgb(0, 0));
         if let Some((path, at)) = &self.shot
             && at.elapsed() > self.shot_after
@@ -141,17 +155,19 @@ impl App {
         if ev.state != ElementState::Pressed {
             return;
         }
+        if let Some(name) = keys::name(ev.physical_key, self.mods)
+            && self.macros.contains(&name)
+        {
+            return (self.to_core)(UiEvent::Key(name));
+        }
         let (ctrl, shift, alt) = (self.mods.control_key(), self.mods.shift_key(), self.mods.alt_key());
         match &ev.logical_key {
             Key::Named(k) => match k {
                 NamedKey::Enter => {
                     let (text, secret) = self.input.submit();
                     // Send first: nothing is drawn before the command is on its way.
-                    let _ = self.to_core.send(UiEvent::Submit { text: text.clone(), secret });
+                    (self.to_core)(UiEvent::Submit { text, secret });
                     self.back = 0;
-                    if !secret {
-                        self.out.push(Line::plain(&text, 3), true);
-                    }
                 }
                 NamedKey::Backspace => self.input.backspace(ctrl || alt),
                 NamedKey::Delete => self.input.delete(ctrl),
@@ -171,6 +187,19 @@ impl App {
                 "a" => self.input.select_all(),
                 "u" => self.input.clear(),
                 "w" => self.input.backspace(true),
+                "c" | "x" => {
+                    if let (Some(t), Some(c)) = (self.input.selected(), &self.clipboard) {
+                        c.store(t);
+                        if c_is_cut(ev.logical_key.to_text()) {
+                            self.input.backspace(false);
+                        }
+                    }
+                }
+                "v" => {
+                    if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load().ok()) {
+                        self.input.insert(t.lines().next().unwrap_or(""));
+                    }
+                }
                 _ => return,
             },
             _ => match &ev.text {
@@ -180,6 +209,10 @@ impl App {
         }
         self.draw_soon(el);
     }
+}
+
+fn c_is_cut(key: Option<&str>) -> bool {
+    key == Some("x")
 }
 
 fn draw_row(g: &mut Gfx, out: &Output, r: &Row, x: f32, y: f32) {
@@ -198,6 +231,14 @@ fn draw_row(g: &mut Gfx, out: &Output, r: &Row, x: f32, y: f32) {
         }
         if bg != NONE {
             g.rect(px, y, cw, ch, rgb(bg, 0));
+        }
+        // "Bold brightens colours", on by default as on the web.
+        if flags & BOLD != 0 {
+            fg = match fg {
+                NONE => 15,
+                0..=7 => fg + 8,
+                _ => fg,
+            };
         }
         let col = rgb(fg, TEXT);
         g.char(px, y, line.text[i], flags & BOLD != 0, col);
@@ -228,6 +269,10 @@ impl ApplicationHandler<Vec<CoreEvent>> for App {
         surface.set_swap_interval(&ctx, SwapInterval::DontWait).expect("swap interval 0");
         let gl = unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) };
         let gfx = Gfx::new(gl, cell_for(&window));
+        if let RawDisplayHandle::Wayland(d) = window.display_handle().expect("display handle").as_raw() {
+            // SAFETY: the display lives as long as the event loop, which outlives the app.
+            self.clipboard = Some(unsafe { smithay_clipboard::Clipboard::new(d.display.as_ptr()) });
+        }
         self.win = Some(Win { gfx, surface, ctx, window });
         self.draw();
     }
@@ -243,6 +288,9 @@ impl ApplicationHandler<Vec<CoreEvent>> for App {
 
     fn user_event(&mut self, el: &ActiveEventLoop, evs: Vec<CoreEvent>) {
         self.on_core(evs);
+        if self.quit {
+            return el.exit();
+        }
         self.draw_soon(el);
     }
 
@@ -253,7 +301,7 @@ impl ApplicationHandler<Vec<CoreEvent>> for App {
                 if let (Some(win), Some(w), Some(h)) = (&mut self.win, NonZeroU32::new(s.width), NonZeroU32::new(s.height)) {
                     win.surface.resize(&win.ctx, w, h);
                     let Cell { w: cw, h: ch, .. } = win.gfx.cell;
-                    let _ = self.to_core.send(UiEvent::Size { cols: (s.width as f32 / cw) as u16, rows: (s.height as f32 / ch) as u16 });
+                    (self.to_core)(UiEvent::Size { cols: (s.width as f32 / cw) as u16 - 1, rows: ((s.height as f32 / ch) - 1.5) as u16 });
                     self.draw();
                 }
             }
@@ -279,25 +327,46 @@ impl ApplicationHandler<Vec<CoreEvent>> for App {
     }
 }
 
+const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--raw] [--shot picture.ppm [--after seconds]]";
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--help") {
+        return println!("{USAGE}");
+    }
     let opt = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1).cloned());
-    let Some(addr) = opt("--tcp") else {
-        eprintln!("usage: mumecockpit --tcp host:port [--shot picture.ppm]");
-        std::process::exit(2);
+    let addr = match opt("--tcp") {
+        Some(a) => net::Address::Tcp(a),
+        None => net::Address::Web(opt("--url").unwrap_or("wss://mume.org/ws-play/".into())),
     };
-    let el = EventLoop::<Vec<CoreEvent>>::with_user_event().build().expect("event loop");
-    let (to_core, from_ui) = channel();
-    let proxy = el.create_proxy();
-    raw_core::start(addr, from_ui, move |evs| {
-        let _ = proxy.send_event(evs);
+    let dir = opt("--dir").map(PathBuf::from).unwrap_or_else(|| {
+        let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
+        config.unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".config")).join("mumecockpit")
     });
+    let raw = args.iter().any(|a| a == "--raw");
+    let el = EventLoop::<Vec<CoreEvent>>::with_user_event().build().expect("event loop");
+    let proxy = el.create_proxy();
+    let emit = move |evs| {
+        let _ = proxy.send_event(evs);
+    };
+    let to_core: Box<dyn Fn(UiEvent)> = if raw {
+        let net::Address::Tcp(a) = addr else { panic!("--raw needs --tcp") };
+        let (tx, rx) = channel();
+        raw_core::start(a, rx, emit);
+        Box::new(move |e| _ = tx.send(e))
+    } else {
+        let tx = js_core::start(addr, dir, emit);
+        Box::new(move |e| _ = tx.send(js_core::CoreIn::Ui(e)))
+    };
     let mut app = App {
         win: None,
         to_core,
+        macros: HashSet::new(),
+        clipboard: None,
+        quit: false,
+        raw,
         out: Output::default(),
         input: Input::default(),
-        state: String::new(),
         mods: ModifiersState::default(),
         back: 0,
         last_draw: Instant::now() - MIN_GAP,
@@ -306,4 +375,9 @@ fn main() {
         shot: opt("--shot").map(|p| (p, Instant::now())),
     };
     el.run_app(&mut app).expect("event loop");
+    // The clipboard and the window go before their display does.
+    app.clipboard = None;
+    let (tx, rx) = channel();
+    (app.to_core)(UiEvent::Quit(tx));
+    let _ = rx.recv_timeout(Duration::from_secs(2));
 }

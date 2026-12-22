@@ -10,8 +10,8 @@ use swash::{
     zeno::Format,
 };
 
-static REGULAR: &[u8] = include_bytes!("../fonts/DejaVuSansMono.ttf");
-static BOLD_FACE: &[u8] = include_bytes!("../fonts/DejaVuSansMono-Bold.ttf");
+static REGULAR: &[u8] = include_bytes!("../fonts/Hack-Regular.ttf");
+static BOLD_FACE: &[u8] = include_bytes!("../fonts/Hack-Bold.ttf");
 
 const ATLAS: i32 = 2048;
 /// Floats an instance: box, atlas box, colour.

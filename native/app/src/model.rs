@@ -29,6 +29,8 @@ pub struct Run {
 pub struct Line {
     pub text: Vec<char>,
     pub runs: Vec<Run>,
+    /// Ended as a prompt: the next command is echoed on it, once.
+    pub prompt: bool,
 }
 
 impl Line {
@@ -36,7 +38,7 @@ impl Line {
         let text: Vec<char> = s.chars().collect();
         let end = text.len() as u32;
         let runs = if fg == NONE || end == 0 { vec![] } else { vec![Run { start: 0, end, fg, bg: NONE, flags: 0 }] };
-        Line { text, runs }
+        Line { text, runs, prompt: false }
     }
 }
 
@@ -48,14 +50,24 @@ pub enum CoreEvent {
     Partial(Line),
     /// The server echoes (a password is asked for): mask the input.
     ServerEcho(bool),
-    /// The connection's state in words.
-    State(String),
+    /// A command was sent: show it.
+    Echo(String),
+    /// The keys that are bound, by their names (src/script/keys.ts).
+    Macros(Vec<String>),
+    /// The connection's state (`ConnState`), and why it closed.
+    State(String, String),
+    /// `#exit`.
+    Quit,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Debug)]
 pub enum UiEvent {
     /// Enter on the input line. `secret`: typed under a mask.
     Submit { text: String, secret: bool },
+    /// A bound key.
+    Key(String),
     /// The output's size in cells.
     Size { cols: u16, rows: u16 },
+    /// Save and hang up; answered when it is done.
+    Quit(std::sync::mpsc::Sender<()>),
 }

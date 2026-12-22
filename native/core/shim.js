@@ -1,0 +1,98 @@
+// What the shared core expects of a browser and bare V8 lacks. The Rust side
+// gives `host` (app/src/js_core.rs); this file runs before anything else.
+(() => {
+  const g = globalThis;
+  const host = g.host;
+  g.self = g;
+  g.performance = { timeOrigin: host.timeOrigin(), now: () => host.now() };
+  const text = (a) => a.map((x) => (typeof x === 'string' ? x : x instanceof Error ? x.stack || String(x) : (() => { try { return JSON.stringify(x); } catch { return String(x); } })())).join(' ');
+  g.console = { log: (...a) => host.log(text(a)), info: (...a) => host.log(text(a)), debug: () => {}, warn: (...a) => host.log(text(a)), error: (...a) => host.log(text(a)) };
+  g.queueMicrotask = (fn) => void Promise.resolve().then(fn).catch((e) => console.error(e));
+
+  // Timers: a list here; Rust asks `coreTick()` how long it may sleep.
+  let seq = 0;
+  const timers = new Map();
+  const add = (fn, ms, every, args) => {
+    const id = ++seq;
+    ms = Math.max(0, Number(ms) || 0);
+    timers.set(id, { at: host.now() + ms, fn, every: every ? Math.max(1, ms) : 0, args, id });
+    return id;
+  };
+  g.setTimeout = (fn, ms, ...args) => add(fn, ms, false, args);
+  g.setInterval = (fn, ms, ...args) => add(fn, ms, true, args);
+  g.clearTimeout = g.clearInterval = (id) => void timers.delete(id);
+  /** Runs what is due; ms until the next timer, or -1. */
+  g.coreTick = () => {
+    if (timers.size === 0) return -1;
+    const now = host.now();
+    const due = [...timers.values()].filter((t) => t.at <= now).sort((a, b) => a.at - b.at || a.id - b.id);
+    for (const t of due) {
+      if (timers.get(t.id) !== t) continue;
+      if (t.every) t.at = Math.max(t.at + t.every, now);
+      else timers.delete(t.id);
+      try {
+        t.fn(...t.args);
+      } catch (e) {
+        console.error(e);
+      }
+    }
+    let next = Infinity;
+    for (const t of timers.values()) if (t.at < next) next = t.at;
+    return next === Infinity ? -1 : Math.max(0, next - host.now());
+  };
+
+  const bytes = (b) => (b === undefined ? new Uint8Array(0) : b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength));
+  g.TextEncoder = class {
+    encoding = 'utf-8';
+    encode(s = '') {
+      return new Uint8Array(host.encode(String(s)));
+    }
+    encodeInto(s, into) {
+      const b = this.encode(s);
+      let n = Math.min(b.length, into.length);
+      while (n > 0 && n < b.length && (b[n] & 0xc0) === 0x80) n--;
+      into.set(b.subarray(0, n));
+      return { read: n === b.length ? s.length : host.decode(b.subarray(0, n)).length, written: n };
+    }
+  };
+  g.TextDecoder = class {
+    constructor(label = 'utf-8', o = {}) {
+      this.encoding = String(label).toLowerCase();
+      if (!['utf-8', 'utf8', 'utf-16le'].includes(this.encoding)) throw new RangeError(`TextDecoder: ${label} is not supported`);
+      this.keepBom = !!o.ignoreBOM;
+      this.rest = null;
+      this.begun = false;
+    }
+    decode(b, o = {}) {
+      let u = bytes(b);
+      if (this.encoding === 'utf-16le') return host.decode16(u);
+      if (this.rest) {
+        const j = new Uint8Array(this.rest.length + u.length);
+        j.set(this.rest);
+        j.set(u, this.rest.length);
+        u = j;
+        this.rest = null;
+      }
+      if (o.stream) {
+        // Keep a character that is cut by the chunk's end.
+        let i = u.length - 1;
+        for (let k = 0; i >= 0 && k < 3 && (u[i] & 0xc0) === 0x80; k++) i--;
+        if (i >= 0) {
+          const c = u[i];
+          const need = c >= 0xf0 ? 4 : c >= 0xe0 ? 3 : c >= 0xc0 ? 2 : 1;
+          if (need > u.length - i) {
+            this.rest = u.slice(i);
+            u = u.subarray(0, i);
+          }
+        }
+      }
+      let s = host.decode(u);
+      if (!this.begun && s.length > 0) {
+        if (!this.keepBom && s.charCodeAt(0) === 0xfeff) s = s.slice(1);
+        this.begun = true;
+      }
+      if (!o.stream) this.begun = false;
+      return s;
+    }
+  };
+})();

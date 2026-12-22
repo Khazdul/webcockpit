@@ -1,14 +1,18 @@
 //! The game output: scrollback, word wrap, what is in view. Pure.
 
-use crate::model::Line;
+use crate::model::{Line, NONE, Run, TRUECOLOR};
 use std::collections::VecDeque;
 
 pub const SCROLLBACK: usize = 20_000;
+/// The web client's default input colour (Amber, src/theme/presets.ts).
+pub const ECHO: u32 = TRUECOLOR | 0xf6b345;
 
 #[derive(Default)]
 pub struct Output {
     lines: VecDeque<Line>,
     partial: Line,
+    /// A command typed at the open prompt; it goes onto the finished line.
+    partial_echo: Option<String>,
     /// Lines dropped at the top since the start, so a line keeps its number.
     dropped: u64,
 }
@@ -44,11 +48,29 @@ pub fn wrap(text: &[char], cols: usize) -> Vec<(usize, usize)> {
     rows
 }
 
+fn attach(line: &mut Line, text: &str) {
+    if line.text.last().is_some_and(|c| !c.is_whitespace()) {
+        line.text.push(' ');
+    }
+    let start = line.text.len() as u32;
+    line.text.extend(text.chars());
+    line.runs.push(Run { start, end: line.text.len() as u32, fg: ECHO, bg: NONE, flags: 0 });
+    line.prompt = false;
+}
+
 impl Output {
     pub fn push(&mut self, line: Line, local: bool) {
+        let mut line = line;
         if !local {
             self.partial = Line::default();
+            if let Some(e) = self.partial_echo.take() {
+                attach(&mut line, &e);
+            }
         }
+        self.add(line);
+    }
+
+    fn add(&mut self, line: Line) {
         self.lines.push_back(line);
         if self.lines.len() > SCROLLBACK {
             self.lines.pop_front();
@@ -58,6 +80,27 @@ impl Output {
 
     pub fn set_partial(&mut self, line: Line) {
         self.partial = line;
+        if let Some(e) = &self.partial_echo {
+            if self.partial.text.is_empty() {
+                let e = self.partial_echo.take().unwrap();
+                self.echo(&e);
+            } else {
+                attach(&mut self.partial, e);
+            }
+        }
+    }
+
+    /// A sent command: on the prompt it answers, else a line of its own
+    /// (src/ui/output-pane.ts `onCmdSent`).
+    pub fn echo(&mut self, text: &str) {
+        if !self.partial.text.is_empty() && self.partial_echo.is_none() {
+            attach(&mut self.partial, text);
+            self.partial_echo = Some(text.to_string());
+        } else if let Some(l) = self.lines.back_mut().filter(|l| l.prompt) {
+            attach(l, text);
+        } else {
+            self.add(Line::plain(text, ECHO));
+        }
     }
 
     pub fn partial(&self) -> &Line {
@@ -139,6 +182,23 @@ mod tests {
         assert_eq!(o.view(o.end(), 0, 10, 2).iter().map(|r| r.line).collect::<Vec<_>>(), [3, 4]);
         o.push(Line::plain("local", NONE), true);
         assert_eq!(o.partial().text.len(), 3);
+    }
+
+    #[test]
+    fn a_command_is_echoed_on_the_prompt_it_answers() {
+        let text = |o: &Output, n| o.get(n).unwrap().text.iter().collect::<String>();
+        let mut o = Output::default();
+        o.push(Line { prompt: true, ..Line::plain("HP>", NONE) }, false);
+        o.echo("look");
+        o.echo("north");
+        assert_eq!((text(&o, 0), text(&o, 1)), ("HP> look".into(), "north".into()));
+        // An open prompt: the echo moves onto the line that finishes it.
+        o.set_partial(Line::plain("Name: ", NONE));
+        o.echo("Rasta");
+        assert_eq!(text(&o, 2), "Name: Rasta");
+        o.push(Line::plain("Name: ", NONE), false);
+        assert_eq!(text(&o, 2), "Name: Rasta");
+        assert_eq!(o.end(), 3);
     }
 
     #[test]

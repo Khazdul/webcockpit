@@ -7,8 +7,15 @@ edition = "2024"
 glow = "0.18.0"
 glutin = "0.32.3"
 glutin-winit = "0.5.0"
+polling = "3.12.0"
 raw-window-handle = "0.6.2"
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+smithay-clipboard = "0.7.3"
 swash = "0.2.11"
+tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
+v8 = "158.1.0"
 winit = "0.30.13"
 
 [profile.release]

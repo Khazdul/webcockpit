@@ -4,28 +4,33 @@
 use crate::model::*;
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::sync::mpsc::Receiver;
+use std::sync::{Arc, mpsc::Receiver};
 
 const IAC: u8 = 255;
 
 /// Runs the core on two threads of its own. `emit` gets one batch per read.
-pub fn start(addr: String, from_ui: Receiver<UiEvent>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) {
+pub fn start(addr: String, from_ui: Receiver<UiEvent>, emit: impl Fn(Vec<CoreEvent>) + Send + Sync + 'static) {
+    let emit = Arc::new(emit);
     std::thread::Builder::new()
         .name("core".into())
         .spawn(move || {
             let mut sock = match TcpStream::connect(&addr) {
                 Ok(s) => s,
-                Err(e) => return emit(vec![CoreEvent::State(format!("cannot connect to {addr}: {e}"))]),
+                Err(e) => return emit(vec![CoreEvent::State(String::new(), format!("cannot connect to {addr}: {e}"))]),
             };
             let _ = sock.set_nodelay(true);
-            emit(vec![CoreEvent::State(format!("connected to {addr}"))]);
+            emit(vec![CoreEvent::State(String::new(), format!("connected to {addr}"))]);
             let mut out = sock.try_clone().expect("socket clone");
+            let echo = emit.clone();
             std::thread::spawn(move || {
                 for ev in from_ui {
-                    if let UiEvent::Submit { text, .. } = ev
-                        && out.write_all(format!("{text}\r\n").as_bytes()).is_err()
-                    {
-                        break;
+                    match ev {
+                        UiEvent::Submit { text, .. } => {
+                            let _ = out.write_all(format!("{text}\r\n").as_bytes());
+                            echo(vec![CoreEvent::Echo(text)]);
+                        }
+                        UiEvent::Quit(done) => _ = done.send(()),
+                        _ => {}
                     }
                 }
             });
@@ -33,8 +38,8 @@ pub fn start(addr: String, from_ui: Receiver<UiEvent>, emit: impl Fn(Vec<CoreEve
             let mut buf = vec![0u8; 65536];
             loop {
                 match sock.read(&mut buf) {
-                    Ok(0) => return emit(vec![CoreEvent::State("closed by the server".into())]),
-                    Err(e) => return emit(vec![CoreEvent::State(format!("connection lost: {e}"))]),
+                    Ok(0) => return emit(vec![CoreEvent::State(String::new(), "closed by the server".into())]),
+                    Err(e) => return emit(vec![CoreEvent::State(String::new(), format!("connection lost: {e}"))]),
                     Ok(n) => {
                         let evs = p.feed(&buf[..n]);
                         if !p.reply.is_empty() {
@@ -186,7 +191,7 @@ impl Parser {
                 runs.push(Run { start: c(at), end: c(to), fg: sgr.fg, bg: sgr.bg, flags: sgr.flags });
             }
         }
-        Line { text: s.chars().collect(), runs }
+        Line { text: s.chars().collect(), runs, prompt: false }
     }
 }
 
