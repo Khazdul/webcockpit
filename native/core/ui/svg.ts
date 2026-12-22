@@ -131,7 +131,9 @@ export class Svg {
   private defs = '';
   private body = '';
   private seq = 0;
-  constructor(readonly area: Rect) {}
+  /** `snap`: device px a px; boxes and lines of text then stand on whole ones, as a browser has them. */
+  constructor(readonly area: Rect, private readonly snap = 0) {}
+  private on = (v: number): number => (this.snap ? Math.round(v * this.snap) / this.snap : v);
 
   toString(): string {
     const { x, y, w, h } = this.area;
@@ -192,7 +194,9 @@ export class Svg {
   }
 
   /** A box as CSS paints it: outer shadows, layers, inner shadows, border. */
-  box(b: Rect, s: BoxStyle): this {
+  box(at: Rect, s: BoxStyle): this {
+    const [x, y] = [this.on(at.x), this.on(at.y)];
+    const b = { x, y, w: this.on(at.x + at.w) - x, h: this.on(at.y + at.h) - y };
     if (s.opacity !== undefined && s.opacity < 1) {
       const { opacity, ...rest } = s;
       return this.group(`opacity="${opacity}"`, () => this.box(b, rest));
@@ -233,7 +237,7 @@ export class Svg {
     // (CSS centres text together with the space after its last letter.)
     const left = s.anchor === 'middle' ? x - w / 2 : s.anchor === 'end' ? x - w : x;
     const attrs = `font-family="${f.family}" font-size="${n(f.size)}"${f.bold ? ' font-weight="700"' : ''}${f.italic ? ' font-style="italic"' : ''}${track ? ` letter-spacing="${n(track)}"` : ''} xml:space="preserve"`;
-    const one = (dx: number, dy: number, color: string, more = ''): string => `<text x="${n(left + dx)}" y="${n(y + dy)}" ${attrs} fill="${this.paint(color, this.area)}"${more}>${esc(text)}</text>`;
+    const one = (dx: number, dy: number, color: string, more = ''): string => `<text x="${n(left + dx)}" y="${n(this.on(y) + dy)}" ${attrs} fill="${this.paint(color, this.area)}"${more}>${esc(text)}</text>`;
     const around = { x: left, y: y - f.size, w, h: f.size * 1.4 };
     let out = '';
     for (const q of [...(s.shadow ?? [])].reverse()) out += one(q.x ?? 0, q.y ?? 0, q.color, this.blur({ ...around, x: around.x + (q.x ?? 0), y: around.y + (q.y ?? 0) }, q.blur ?? 0));

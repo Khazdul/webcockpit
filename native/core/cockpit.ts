@@ -112,6 +112,8 @@ export class Cockpit {
   private cursor = 'default';
   private fieldSeq = 0;
   private focus: (() => void) | null = null;
+  /** Cells the menu bar has at the end of the input row, and what stands before it for a while. */
+  private bar = { cells: 0, notice: 0 };
 
   constructor(
     private readonly settings: SettingsStore,
@@ -288,6 +290,20 @@ export class Cockpit {
     return this.last?.game ?? { x: 0, y: 0, w: this.cols, h: Math.max(0, this.rows - 1) };
   }
 
+  setBar(cells: number, notice: number): void {
+    if (cells === this.bar.cells && notice === this.bar.notice) return;
+    this.bar = { cells, notice };
+    this.relayout();
+  }
+  /** The input row in cells, and whether there is room for the bar's notice in it. */
+  get inputRow(): (Rect & { notice: boolean }) | null {
+    const r = this.last?.input;
+    return r ? { ...r, notice: this.bar.notice > 0 && r.w - this.bar.cells - this.bar.notice >= 10 } : null;
+  }
+  get rowsNow(): number {
+    return this.rows;
+  }
+
   /** Lays out now when something changed: the sizes scripts read are current. */
   layoutNow(): void {
     if (!this.layoutDirty || this.cols === 0) return;
@@ -299,7 +315,7 @@ export class Cockpit {
     for (const id of new Set<PaneId>([...PANE_IDS, ...(Object.keys(this.popped) as PaneId[])])) {
       if (!this.panes.has(id) || id in this.popped) panes[id as ScriptPaneId] = { ...paneSettingsOf(s.panes, id), on: false };
     }
-    const r = allocate({ layout, panes, present: new Set(this.panes.keys()), cols: this.cols, rows: this.rows, barCells: 0, bare: this.bare });
+    const r = allocate({ layout, panes, present: new Set(this.panes.keys()), cols: this.cols, rows: this.rows, barCells: this.bar.cells, bare: this.bare });
     this.last = r;
     this.boxes = r.tooSmall ? [] : [...r.panes, ...this.tempBoxes(r, layout)];
     const seen = new Set<PaneId>();
@@ -369,7 +385,9 @@ export class Cockpit {
   /** Title bars, frames and buttons, and the places to the window. */
   private chrome(): void {
     const r = this.last!;
-    const boxes: (CockpitWire & ['layout', unknown])[1] = { game: xywh(r.game), input: xywh(r.input), boxes: [], over: [] };
+    // The typed line ends where the bar begins.
+    const typed = Math.max(1, r.input.w - this.bar.cells - (this.inputRow?.notice ? this.bar.notice : 0));
+    const boxes: (CockpitWire & ['layout', unknown])[1] = { game: xywh(r.game), input: xywh({ ...r.input, w: typed }), boxes: [], over: [] };
     for (const b of this.boxes) {
       const s = new Scene();
       const { x, y, w, h } = b.rect;
@@ -686,7 +704,7 @@ export class Cockpit {
         if (this.temps.has(d.id)) this.moveTemp(d.id, rect, false);
         else {
           this.preview = this.dropped(d.id, x, y, rect);
-          const base = allocate({ layout: this.preview, panes: this.settings.get().panes, present: new Set(this.panes.keys()), cols: this.cols, rows: this.rows, bare: this.bare });
+          const base = allocate({ layout: this.preview, panes: this.settings.get().panes, present: new Set(this.panes.keys()), cols: this.cols, rows: this.rows, barCells: this.bar.cells, bare: this.bare });
           this.dropAt = base.panes.find((b) => b.id === d.id)?.rect ?? null;
           this.preview = null;
         }

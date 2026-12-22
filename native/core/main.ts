@@ -23,7 +23,7 @@ import type { StyledRow } from '../../src/ui/output-pane';
 import { ScriptEngine } from '../../src/script/engine';
 import { normalizeKey } from '../../src/script/keys';
 import { LineAssembler } from '../../src/text/assembler';
-import { UI_COLORS } from '../../src/theme/presets';
+import { themeColors } from '../../src/theme/apply';
 import { TRUECOLOR, gmcpKey } from '../../src/core/types';
 import { Cockpit, type CockpitWire, type Popped } from './cockpit';
 import type { FieldEvent } from '../../src/panes/script-pane';
@@ -43,6 +43,7 @@ import { viewSnapshot } from '../../src/settings/types';
 import { RemoteEditService } from '../../src/remote/service';
 import { type RemoteWire, RemoteWindows } from './remote';
 import type { FromMap } from './map';
+import { type Look, lookOf } from './look';
 import { Menus } from './ui/menus';
 
 // ------------------------------------------------------------ to the window
@@ -61,6 +62,7 @@ type Wire =
   | ['quit']
   | ['modal', boolean] // the menus have the keys and the mouse
   | ['fullscreen']
+  | ['look', Look]
   | ['restart']
   | RemoteWire
   | ['split', number]
@@ -81,8 +83,10 @@ const flush = (): void => {
 const wireRuns = (runs: readonly StyleRun[]): WireRun[] =>
   runs.map((r) => [r.start, r.end, r.fg ?? -1, r.bg ?? -1, (r.bold ? 1 : 0) | (r.italic ? 2 : 0) | (r.underline ? 4 : 0) | (r.inverse ? 8 : 0) | (r.blink ? 16 : 0)]);
 
-const ui = (name: string): number => TRUECOLOR | parseInt((UI_COLORS[name] ?? '#c0c0c0').slice(1), 16);
-const CLS: Record<string, number> = {
+/** Our own lines' colours, readable on the background of the settings. */
+let palette = themeColors('#000000').ui;
+const ui = (name: string): number => TRUECOLOR | parseInt((palette[name] ?? '#c0c0c0').slice(1), 16);
+const classes = (): Record<string, number> => ({
   'wc-msg': ui('item'),
   'wc-msg-state': ui('body'),
   'wc-msg-neg': ui('note'),
@@ -100,7 +104,8 @@ const CLS: Record<string, number> = {
   'wc-help-code': ui('item'),
   'wc-note-label': ui('note'),
   'wc-note-text': ui('note'),
-};
+});
+let CLS = classes();
 const BOLD_CLS = new Set(['wc-help-group', 'wc-help-heading', 'wc-help-syntax']);
 
 // ----------------------------------------------------------------- the core
@@ -189,6 +194,17 @@ const recorder = new Recorder(bus, {
 });
 const runs = new Runs(recorder, locks, (text) => sys(text));
 runEvents.subscribe(() => runs.noteRun());
+let lookNow = '';
+/** The window draws the game text and the input line by these. */
+function tellLook(): void {
+  const l = lookOf(store.get());
+  const json = JSON.stringify(l);
+  if (json === lookNow) return;
+  lookNow = json;
+  palette = themeColors(store.get().appearance.bg).ui;
+  CLS = classes();
+  out(['look', l]);
+}
 let view = '';
 let left = false;
 const announceView = (): void => {
@@ -198,6 +214,7 @@ const announceView = (): void => {
   bus.emit('view.settings', { json });
 };
 store.subscribe(announceView);
+store.subscribe(tellLook);
 store.subscribe((n, p) => n.output.splitShare !== p.output.splitShare && out(['split', n.output.splitShare]));
 const assembler = new LineAssembler(beforeBus(bus, poll));
 const session = new Session({ bus, sink: assembler, socketFactory, onMssp: (vars) => game.mssp(vars), onFrameEnd: () => poll.frameEnd() });
@@ -439,9 +456,29 @@ const menus = new Menus({
   profiles: () => profiles.names(),
   chooseProfile,
   connected: isConnected,
-  enter: () => session.connect(),
+  enter: () => {
+    if (!isConnected()) runs.newGame();
+    session.connect();
+  },
   leave: () => session.disconnect(),
+  clock: () => game.clock.nextTransition(Date.now()),
+  capture: () => recorder.status,
+  // As the window places it (app/src/main.rs `Win::grid`, `App::place` and
+  // `draw_now`): the last row is half a row higher and goes to the edge.
+  inputRow: () => {
+    const [r, { w, h, dpr }] = [cockpit.inputRow, cell];
+    if (!r || !h) return null;
+    const all = Math.round(menus.ui.view.h * dpr);
+    const low = all - Math.round(h / 2);
+    const top = Math.round(low - Math.floor(low / h) * h + r.y * h);
+    const foot = r.y + 1 >= cockpit.rowsNow ? all : top + h;
+    return { right: ((r.x + r.w) * w) / dpr, y: Math.round(top + (foot - top - h) / 2) / dpr, h: h / dpr, top: top / dpr, foot: foot / dpr, cw: w / dpr, notice: r.notice };
+  },
+  runs,
 });
+bus.on('link.rtt', ({ ms, suspect }) => menus.bar.link(ms, suspect));
+game.subscribe((part) => part === 'clock' && menus.bar.clock());
+cockpit.onLayout(() => menus.moved());
 
 let macrosAt = -1;
 let macros = '';
@@ -500,6 +537,7 @@ bus.on('gmcp', (m) => {
 });
 bus.on('conn.state', ({ state, reason }) => {
   out(['state', state, reason ?? '']);
+  menus.bar.state(state);
   if (state === 'playing' || state === 'disconnected') cloud.playing(state === 'playing');
   if (state === 'connecting') {
     assembler.reset();
@@ -540,6 +578,7 @@ Object.assign(globalThis, {
       .load()
       .then(() => out(['split', store.get().output.splitShare]))
       .then(announceView)
+      .then(tellLook)
       .then(startScripts)
       .then(() => void runs.sweep())
       .catch((e: unknown) => sys(`Scripts could not start: ${e instanceof Error ? e.message : String(e)}`))
@@ -572,7 +611,8 @@ Object.assign(globalThis, {
   },
   coreKey: (name: string): void => user(() => void script.runMacro(name)),
   /** The window in cells, the input line's row among them. */
-  coreSize(c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number): void {
+  coreSize(c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number, full: boolean): void {
+    menus.bar.full = full;
     menus.ui.resize(pw / dpr, ph / dpr, dpr);
     cell = { w, h, dpr };
     cockpit.resize(c, r);

@@ -44,6 +44,31 @@ export class Runs {
     this.latest = this.recorder.runId ?? this.latest;
   }
 
+  /** The game that is played, or was: its run can be rated. */
+  get rateable(): boolean {
+    this.noteRun();
+    return this.latest !== null;
+  }
+  /** A new game: the last one's run is not this one's. */
+  newGame(): void {
+    this.latest = this.recorder.runId;
+  }
+  private async chain(): Promise<Session | null> {
+    this.noteRun();
+    if (!this.latest) return null;
+    await this.recorder.flush();
+    return (await (await this.library())?.chainOf(this.latest, nowUs())) ?? null;
+  }
+  async rating(): Promise<number> {
+    const s = await this.chain();
+    return s?.saved ? (s.rating ?? 0) : 0;
+  }
+  /** Exit with stars (src/runs/live.ts `saveChain`): none saves nothing, and leaves what is saved as it is. */
+  async rate(stars: number): Promise<void> {
+    const [s, lib] = [await this.chain(), await this.library()];
+    if (s && lib && (stars > 0 || s.saved)) await lib.save(s, stars || undefined);
+  }
+
   /** After the game: what became of the evening. */
   async ended(): Promise<void> {
     if (!this.latest) return;

@@ -6,9 +6,15 @@ import type { ScriptLibrary } from '../../../src/scripts/library';
 import type { SettingsStore } from '../../../src/settings/store';
 import type { Cloud } from '../cloud';
 import type { Cockpit } from '../cockpit';
+import type { Transition } from '../../../src/gmcp/clock';
+import type { Runs } from '../runs';
+import { Bar, type BarButton, type BarHost } from './bar';
+import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups';
 import { LK } from './lantern';
 import { AboutPage, AccountPage, LoginPage, ProfilePage, ScriptsPage } from './pages';
 import { Scenery, StartMenu } from './start';
+import { Popup } from './popup';
+import { SettingsPopup } from './settings-popup';
 import { Ui } from './ui';
 
 export interface MenusHost {
@@ -24,14 +30,23 @@ export interface MenusHost {
   connected(): boolean;
   enter(): void;
   leave(): void;
+  clock(): Transition | null;
+  /** What the recorder is doing. */
+  capture(): string;
+  /** Where the input row's end is. */
+  inputRow: BarHost['place'];
+  runs: Runs;
 }
 
 export class Menus {
   readonly ui: Ui;
   readonly scenery = new Scenery();
+  readonly bar: Bar;
+  private placed = '';
   private readonly start: StartMenu;
   private loaded = false;
   private atOnce = false;
+  private begun = false;
 
   constructor(private readonly h: MenusHost) {
     this.ui = new Ui((w) => h.out(w));
@@ -42,24 +57,82 @@ export class Menus {
       open: (what) => void this.open(what),
     }, this.ui);
     h.cloud.watch(() => this.ui.changed());
+    this.bar = new Bar({
+      store: h.store,
+      shown: () => this.playing,
+      place: h.inputRow,
+      clock: h.clock,
+      profile: h.profile,
+      capture: h.capture,
+      keep: (cells, notice) => h.cockpit.setBar(cells, notice),
+      open: () => (this.ui.top instanceof Popup ? this.ui.top.id : null),
+      press: (b) => void this.press(b),
+      reconnect: () => void (h.connected() || h.enter()),
+    }, this.ui);
+    this.ui.always(this.bar);
+    this.bar.measure();
+    h.store.subscribe(() => this.ui.changed());
+    h.library.subscribe(() => this.ui.changed());
   }
 
   /** The start page, or straight into the game when the app has read what it has. */
   begin(enter: boolean): void {
     this.atOnce = enter;
+    this.begun = true;
     if (!enter) this.ui.push(this.start);
   }
 
   /** The app has read what it has: a game can start. */
   ready(message: string | null): void {
     this.loaded = true;
-    if (this.atOnce) return this.h.enter();
+    if (this.atOnce) {
+      this.bar.clock();
+      return this.h.enter();
+    }
     if (message) this.start.flash(message);
     this.ui.changed();
   }
 
+  /** In the game view: the start page is not there. */
+  private get playing(): boolean {
+    return this.begun && !this.ui.has(this.start);
+  }
+  /** The panes were laid out: the bar goes with them. */
+  moved(): void {
+    const at = JSON.stringify(this.h.inputRow());
+    if (at !== this.placed) this.ui.changed();
+    this.placed = at;
+  }
+
+  /** A button of the bar: its popup opens in the place of another, or closes. */
+  private async press(b: BarButton): Promise<void> {
+    const { h, ui, bar } = this;
+    if (b === 'fullscreen') return h.out(['fullscreen']);
+    const open = ui.top instanceof Popup ? ui.top.id : null;
+    const names = b === 'profile' && open !== b ? await h.profiles() : [];
+    if (!this.playing) return;
+    ui.clear();
+    if (open === b) return;
+    if (b === 'profile') ui.push(new ProfilePopup(ui, bar, h.store, names, h.profile, h.chooseProfile));
+    else if (b === 'scripts') ui.push(new ScriptsPopup(ui, bar, h.store, () => h.library.list(), (n, on) => h.library.setEnabled(n, on)));
+    else if (b === 'settings') ui.push(new SettingsPopup(ui, bar, h.store, h.cockpit));
+    else if (b === 'panes') ui.push(new PanesPopup(ui, bar, h.store, h.cockpit));
+    else {
+      ui.push(new ExitPopup(ui, bar, h.store, {
+        rateable: () => h.runs.rateable,
+        rating: () => h.runs.rating(),
+        rate: (stars) => h.runs.rate(stars),
+        exit: () => {
+          h.leave();
+          this.toStart();
+        },
+      }));
+    }
+  }
+
   /** Back to the start page (Exit in the bar). */
   toStart(): void {
+    this.bar.hideTip();
     this.ui.clear();
     this.ui.push(this.start);
   }
@@ -77,6 +150,7 @@ export class Menus {
     if (what === 'enter') {
       ui.clear();
       scenery.hide();
+      this.bar.clock();
       return h.enter();
     }
     if (what === 'profile') {
