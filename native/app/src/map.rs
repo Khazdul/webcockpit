@@ -87,7 +87,7 @@ pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared, gl: impl F
         let f = v8::Function::new(scope, $f).unwrap();
         obj.set(scope, k.into(), f.into());
     })* } }
-    give!("post" post "png" png "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present);
+    give!("post" post "png" png "drawing" drawing "sha256" sha256 "asset" asset "inflate" inflate "glBegin" begin "glPresent" present);
     let funcs = v8::Object::new(scope);
     gl_functions(scope, funcs);
     let k = v8::String::new(scope, "gl").unwrap();
@@ -162,13 +162,29 @@ fn decode(data: &[u8], flip: bool, premultiply: bool) -> Result<(u32, u32, Vec<u
     if flip { rows.rev().for_each(&mut row) } else { rows.for_each(&mut row) }
     Ok((f.width, f.height, out))
 }
+fn pixels<'s>(scope: &mut Scope<'s, '_>, (w, h, px): (u32, u32, Vec<u8>)) -> v8::Local<'s, v8::Value> {
+    let v = [v8::Number::new(scope, w.into()).into(), v8::Number::new(scope, h.into()).into(), buffer(scope, px).into()];
+    v8::Array::new_with_elements(scope, &v).into()
+}
+/// `png(file, turned over, premultiplied)`. The tokens' pictures (WebP, JPEG) come this way too, always premultiplied from the top.
 fn png(scope: &mut Scope, a: Args, mut r: Ret) {
-    match decode(&bytes(&a, 0), a.get(1).is_true(), a.get(2).is_true()) {
-        Ok((w, h, px)) => {
-            let v = [v8::Number::new(scope, w.into()).into(), v8::Number::new(scope, h.into()).into(), buffer(scope, px).into()];
-            r.set(v8::Array::new_with_elements(scope, &v).into());
-        }
+    let file = bytes(&a, 0);
+    let got = if file.starts_with(b"\x89PNG") {
+        decode(&file, a.get(1).is_true(), a.get(2).is_true()).map_err(|e| e.to_string())
+    } else {
+        crate::paint::unpack(file).map(|m| (m.width(), m.height(), m.take())).ok_or("not a picture".into())
+    };
+    match got {
+        Ok(p) => r.set(pixels(scope, p)),
         Err(e) => throw(scope, &format!("png: {e}")),
+    }
+}
+fn drawing(scope: &mut Scope, a: Args, mut r: Ret) {
+    let n = |i| a.get(i).number_value(scope).unwrap_or(1.0) as u32;
+    let (w, h) = (n(1), n(2));
+    match crate::paint::drawing(&s(scope, &a, 0), w, h) {
+        Some(m) => r.set(pixels(scope, (w, h, m.take()))),
+        None => throw(scope, "a drawing that does not read"),
     }
 }
 

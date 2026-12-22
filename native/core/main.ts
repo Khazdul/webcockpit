@@ -256,7 +256,7 @@ const notes = new RoomNotes({ enabled: () => store.get().mapper.notes });
 let cell = { w: 0, h: 0, dpr: 1 };
 /** In a window of its own, perhaps on a screen of another scale. */
 let mapCell: typeof cell | null = null;
-const map = new MapView({ ...paneEnv, bus, marks, notes, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tip: (text) => cockpit.tell(text) });
+const map = new MapView({ ...paneEnv, bus, marks, notes, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tip: (text) => cockpit.tell(text) });
 for (const p of [character, new GroupView(paneEnv, looks), new TimersView(paneEnv), comm, map]) cockpit.add(p);
 game.subscribe((part) => {
   if (part === 'char') character.settle();

@@ -7,20 +7,26 @@ import { MAP_BG_TRANSPARENT } from '../../../src/map/backgrounds';
 import { MapEventForwarder } from '../../../src/map/client';
 import type { MapMarkHub } from '../../../src/map/marks';
 import type { MapNotesPort } from '../../../src/map/notes';
-import { type AssetSource, MAP_PROTOCOL_VERSION } from '../../../src/map/protocol';
+import { type AssetSource, MAP_PROTOCOL_VERSION, type TokenLook } from '../../../src/map/protocol';
 import { mumeMonth, resolveTileset, tilesetOverlay } from '../../../src/map/tilesets';
+import { TokenFeed } from '../../../src/map/tokens-feed';
 import { idbLearnedIds } from '../../../src/map/worker/ids';
+import { isPortraitId } from '../../../src/panes/portrait';
 import { HOVER_REST_MS, hoverLines } from '../../../src/panes/map-hover';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
+import { isLight } from '../../../src/theme/color';
 import type { Pane } from '../cockpit';
 import type { FromMap, ToMap } from '../map';
+import type { Looks } from '../looks';
 import { type Scene, hex } from '../scene';
+import { drawn } from '../ui/art';
 import type { PaneEnv } from './builtin';
 
 export interface MapEnv extends PaneEnv {
   bus: Bus;
   marks: MapMarkHub;
   notes: MapNotesPort;
+  looks: Looks;
   /** A cell in device pixels, and those to a CSS pixel. */
   cell(): { w: number; h: number; dpr: number };
   /** Shows a tooltip where the mouse is ('' takes it away). */
@@ -48,7 +54,22 @@ export class MapView implements Pane {
   /** The square whose box is shown. */
   private shown: { x: number; y: number; w: number; h: number } | null = null;
 
+  /** The tokens: the web's own feed, but for the drawings (it bakes them in a page). */
+  private readonly tokens: TokenFeed;
+
   constructor(private readonly env: MapEnv) {
+    this.tokens = new TokenFeed({
+      game: env.game,
+      looks: env.looks.store,
+      settings: env.settings,
+      doc: null as unknown as Document,
+      light: () => isLight(this.background().background),
+      requestFrame: (cb) => void setTimeout(cb, 30),
+      send: (m) => say({ t: 'tokens', ...m }),
+      answer: (key, a) => say({ t: 'tokenImage', key, ...a }),
+      ownBytes: async (id) => ((await env.looks.bytes({ kind: 'own', id, from: 'choice' })) as Uint8Array<ArrayBuffer> | null)?.buffer ?? null,
+      lib: 'app:tokens/t/',
+    });
     this.forwarder.stampRooms = () => env.notes.wanted();
     env.settings.subscribe((n, p) => {
       if (n.mapper === p.mapper || this.state === 'idle') return;
@@ -142,8 +163,16 @@ export class MapView implements Pane {
     return background === MAP_BG_TRANSPARENT ? { background: paneBg, transparent: true } : { background };
   }
 
+  /** A picture the map's thread cannot get itself. */
+  private async art(key: string, look: TokenLook): Promise<void> {
+    if (look.k !== 'drawn') return this.tokens.art(key, look);
+    const svg = isPortraitId(look.portrait) ? await drawn(look.portrait, look.sex, 'medium') : null;
+    say(svg ? { t: 'drawing', key, svg: `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 200 200">${svg}</svg>` } : { t: 'tokenImage', key, failed: true });
+  }
+
   private forward(on: boolean): void {
     if (on === this.forwarding.length > 0) return;
+    this.tokens.setActive(on);
     if (!on) {
       for (const off of this.forwarding.splice(0)) off();
       this.forwarder.stop();
@@ -196,6 +225,13 @@ export class MapView implements Pane {
         if (m.req !== this.asked || !m.rect || !m.info) return;
         this.shown = m.rect;
         return this.env.tip(hoverLines(m.info).map(([text, , label]) => (label ?? '') + text).join('\n'));
+      case 'tokenArt':
+        return void this.art(m.key, m.look);
+      case 'shared':
+        return void this.env.looks
+          .bytes({ kind: 'pub', id: m.id, from: 'shared' })
+          .catch(() => null)
+          .then((bytes) => say({ t: 'shared', id: m.id, bytes }));
       case 'idsLoad':
         return void this.ids.load(m.hash).then(
           (rows) => say({ t: 'ids', n: m.n, rows }),

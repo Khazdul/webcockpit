@@ -21,6 +21,8 @@ interface Host {
   post(b: ArrayBuffer): void;
   /** The map's thread only (app/src/map.rs). */
   inflate(b: Uint8Array, max: number): ArrayBuffer;
+  /** SVG as premultiplied RGBA: width, height, pixels. */
+  drawing(svg: string, w: number, h: number): [number, number, ArrayBuffer];
   /** A texture of this size to draw in, and handing it to the window. */
   glBegin(w: number, h: number): void;
   glPresent(): void;
