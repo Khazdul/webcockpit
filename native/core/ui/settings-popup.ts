@@ -1,7 +1,7 @@
 // The Settings popup (src/chrome/popups/settings-popup.tsx): the settings
 // that this app has. Left out until it does them: the font, padding,
 // autosuggest, the cursor's blinking, the map's tokens and its own files,
-// the size of its hover text, the docks' theme, and the weather.
+// the size of its hover text, and the weather.
 
 import { PREVIEW, PREVIEW_AFTER, PREVIEW_ECHO, PREVIEW_PROMPT, type PreviewLine, colorChoices, groupDigits, parseHex } from '../../../src/chrome/appearance-model';
 import { mapBgChoice, seasonNow, tilesetCreditNow } from '../../../src/chrome/mapper-model';

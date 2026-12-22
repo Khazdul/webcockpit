@@ -19,9 +19,10 @@ import { UI_COLORS } from '../../src/theme/presets';
 import { type Hot, type Op, Scene, hex, mix } from './scene';
 import { type CellPx, Parts, type SceneSheet, Sheets } from './sheets';
 import { parseColor } from './ui/color';
-import { type Patch, dockInk, drawDocks, headSheet } from './ui/dock';
+import { type HotLine, type Patch, dockButtons, drawDocks, headSheet, hotSheets } from './ui/dock';
 import { type FrameInk, type FrameShape, frameShape, holeOf, hoodEnd, hoodKeep, rimSheet, windowSheet } from './ui/frame';
-import { metalOf, mixSrgb } from './ui/ink';
+import { metalOf } from './ui/ink';
+import { accentOn } from './look';
 import { type ButtonBox, type ButtonId, type ButtonLook, buttonBoxes, buttonRow, buttonSheet, framedInk, hoverCells } from './ui/pane-buttons';
 
 /** A pane as the cockpit sees it. */
@@ -131,6 +132,8 @@ export class Cockpit {
   private tip = '';
   private tipOurs = false;
   private cursor = 'default';
+  /** What a press would drag of the docks. */
+  private edge: Drag | null = null;
   private fieldSeq = 0;
   private focus: (() => void) | null = null;
   /** Cells the menu bar has at the end of the input row, and what stands before it for a while. */
@@ -425,6 +428,15 @@ export class Cockpit {
     this.patches = d.patches;
   }
 
+  /** The docks' edge or separator under the pointer, or dragged. */
+  private hotLine(): { on: string; line: HotLine } | null {
+    const d = this.drag ?? this.edge;
+    if (d?.kind === 'track') return { on: 'dock', line: { dock: d.dock } };
+    // Over both panes: with the lower one's own chrome.
+    const b = d?.kind === 'stack' && isSideDock(d.dock) ? this.boxes.find((q) => q.id === d.b.id) : undefined;
+    return b ? { on: `top/${b.id}`, line: { line: { x: b.rect.x * this.view.w, y: b.rect.y * this.view.h - 1, w: b.rect.w * this.view.w, h: 2 } } } : null;
+  }
+
   /** Title bars, frames and buttons, and the places to the window. */
   private chrome(): void {
     const r = this.last!;
@@ -464,7 +476,7 @@ export class Cockpit {
       // What fills its frame would hide the hood: there the iron is laid over it.
       const over = pane.onFill ? iron.splice(0) : [];
       this.sheets.put(`frame/${b.id}`, `pane/${b.id}/`, [...glass.map((g) => ({ ...g, key: '_window', scale: 1 })), ...iron.map((g) => ({ ...g, key: '_rim' }))], x * view.w, y * view.h, view.dpr, -1200);
-      const heads: SceneSheet[] = b.docked?.head ? [headSheet(title, settings, view, w * view.w)] : [];
+      const heads: SceneSheet[] = b.docked?.head ? [headSheet({ title, w: w * view.w, hot, until: set.length ? from : null }, settings, view)] : [];
       this.sheets.put(`head/${b.id}`, `pane/${b.id}/`, heads, x * view.w, y * view.h, view.dpr, -1100);
       // A borderless pane shows where it is under the pointer; not the map (ADR 0084).
       if (hot && !docked && !b.framed && b.id !== 'map' && pane.outline !== false) {
@@ -480,8 +492,8 @@ export class Cockpit {
         const on = this.buttonAt(b, this.hover!.x, this.hover!.y)?.what ?? null;
         const { light } = theme;
         const ink: ButtonLook = {
-          color: docked ? (light ? theme.ramp.label : mixSrgb(dockInk(settings).metal.lamp, 0.5, theme.ramp.label)) : b.framed ? framedInk(border, light, cover !== null) : theme.ramp.label,
-          accent: UI_COLORS.accent!,
+          color: docked ? dockButtons(settings, theme.ramp.label) : b.framed ? framedInk(border, light, cover !== null) : theme.ramp.label,
+          accent: accentOn(settings.appearance.bg),
           shadow: b.framed ? { y: 1, color: light ? 'rgba(255,255,255,0.6)' : 'rgba(0,0,0,0.6)' } : { blur: 1, color: theme.bg },
           tint: border,
           light,
@@ -512,6 +524,8 @@ export class Cockpit {
       o.rect(d.x + d.w - 0.25, d.y, 0.25, d.h, ACCENT);
       boxes.over = o.ops;
     }
+    const line = this.hotLine();
+    this.sheets.put('dock-hot', `${line?.on ?? 'dock'}/`, line ? hotSheets(line.line, r, settings, view, view.W, view.H) : [], 0, 0, view.dpr, line?.on === 'dock' ? -1900 : -500);
     this.once('layout', ['layout', boxes]);
   }
 
@@ -712,7 +726,7 @@ export class Cockpit {
     if (what === 'leave') {
       if (this.drag) return;
       const was = this.hover && this.under(this.hover.win, this.hover.x, this.hover.y);
-      this.hover = null;
+      this.hover = this.edge = null;
       if (was) this.panes.get(was.id)?.onMouse?.('leave', 0, 0);
       this.setTip(win, 0, 0, '');
       this.setCursor('default');
@@ -752,6 +766,7 @@ export class Cockpit {
     const button = u?.box ? this.buttonAt(u.box, x, y) : undefined;
     const edges = u?.box && !button ? this.edgesOf(u.box, x, y) : '';
     const edge = win === '' && u?.box?.dock !== 'float' && !button ? this.edgeAt(x, y) : null;
+    this.edge = edge?.drag ?? null;
     const headed = !!u?.box && (u.box.framed || !!u.box.docked?.head);
     const title = headed && y < u!.box!.rect.y + 1;
     const grip = !!u && !hot && !!this.panes.get(u.id)?.gripAt?.(u.x, u.y);

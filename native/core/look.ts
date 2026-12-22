@@ -2,7 +2,7 @@
 // the game text's colours, the input line's, the size of the letters.
 
 import type { Settings } from '../../src/settings/types';
-import { boldFg } from '../../src/theme/apply';
+import { boldFg, themeColors } from '../../src/theme/apply';
 import { hexToRgb, isLight, normalizeHex, rgbToHex } from '../../src/theme/color';
 import { DEFAULT_INPUT_COLOR, INPUT_COLORS } from '../../src/theme/presets';
 
@@ -71,4 +71,11 @@ export function lookOf(s: Readonly<Settings>): Look {
     bright: a.boldBright, boldFg: n(a.boldBright ? boldFg(a) : a.fg),
     cursor: a.cursorStyle, autoClear: s.input.autoClear, scrollback: s.output.scrollback,
   };
+}
+
+let accent = { bg: '', color: '' };
+/** The page's accent (`--c-accent`): amber, or a brown on a light page. */
+export function accentOn(bg: string): string {
+  if (accent.bg !== bg) accent = { bg, color: themeColors(bg).ui.accent! };
+  return accent.color;
 }

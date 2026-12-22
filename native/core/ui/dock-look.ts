@@ -3,6 +3,7 @@
 // what the app draws is offered: the web's Glass is its Themed as long as
 // there is no weather for it to let through.
 
+import { BUILT_DOCK_THEMES, DOCK_THEME_LABELS } from '../../../src/layout/dock-themes/built';
 import { PANE_COLORS } from '../../../src/layout/types';
 import { DOCK_BG_LABELS, setDockLook } from '../../../src/menubar/dock-look';
 import type { SettingsStore } from '../../../src/settings/store';
@@ -20,6 +21,7 @@ export function dockRows(p: Pen, store: SettingsStore, row: Row): void {
   const { e, sf, s } = p;
   const all = store.get();
   const { bg } = all.appearance;
+  row('Theme', (x, m) => p.segmented('dock-theme', x, m, BUILT_DOCK_THEMES.map((value) => ({ value, label: DOCK_THEME_LABELS[value] })), all.dockLook.theme, (theme) => setDockLook(store, { theme })));
   row('Colour', (x, m) => {
     const [d, gap] = [e(1.38), e(0.31)];
     const left = x - 2 - (PANE_COLORS.length * d + (PANE_COLORS.length - 1) * gap);

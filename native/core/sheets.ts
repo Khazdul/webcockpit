@@ -14,6 +14,8 @@ export interface CellPx {
 export interface SceneSheet {
   key: string;
   svg: Svg;
+  /** Where the picture's own 0, 0 is: one that only moves is not painted again. */
+  at?: { x: number; y: number };
   /** Device px a logical px, when fewer than the window's do (soft light). */
   scale?: number;
 }
@@ -44,7 +46,8 @@ export class Sheets {
       const id = `${prefix}${s.key}`;
       const snap = (v: number): number => Math.round(v * dpr) / dpr;
       const a = s.svg.area;
-      const r = [snap(x + a.x), snap(y + a.y), Math.max(1 / dpr, snap(a.w)), Math.max(1 / dpr, snap(a.h))] as const;
+      const o = s.at ?? { x: 0, y: 0 };
+      const r = [snap(x + o.x + a.x), snap(y + o.y + a.y), Math.max(1 / dpr, snap(a.w)), Math.max(1 / dpr, snap(a.h))] as const;
       let svg = this.texts.get(s.svg);
       if (svg === undefined) this.texts.set(s.svg, (svg = s.svg.toString()));
       const key = `${r.join()}|${i}|${s.scale ?? dpr}|${svg}`;
