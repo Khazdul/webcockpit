@@ -8,8 +8,6 @@ harden**; new functions wait until the owner has played for a while and says
 keep, drop or go on.
 
 1. What the owner says disturbs them.
-2. The walk series again (`WALK=1`, see the table below): text now goes
-   before the panes. Ask the owner first: it takes over the screen.
 
 Open with the owner, no hurry: approval of `intent.md` (they want to play
 first), and whether others ever get the app (decides on a package).
@@ -41,19 +39,20 @@ The gates were 2.5 / 3.5 and at most 0.5 more for the shared core (0.36 to
 0.40). Not in it: a map that moves and panes fed by GMCP (the server sent
 none to the client).
 
-Official, as in play (`WALK=1`, same day and conditions; a step in Bree with
-GMCP each reply, group vitals twice a second; the app: first picture with text):
+Official, as in play (`WALK=1`, 2026-12-22; a step in Bree with GMCP each
+reply, group vitals twice a second; the app: first picture with text):
 
 | | text | reply |
 |---|---|---|
-| powwow in kitty | 2.14 / 6.31 | 1.81 / 6.92 |
-| the app, panes fed, map moving | 2.91 / 7.26 | 2.31 / 7.06 |
-| powwow, without the two slow steps | 2.06 / 2.32 | 1.69 / 2.05 |
-| the app, without them | 2.65 / 3.62 | 2.24 / 2.60 |
+| powwow in kitty | 2.25 / 6.65 | 1.68 / 6.45 |
+| the app, panes fed, map moving | 2.33 / 6.84 | 2.00 / 6.71 |
+| powwow, without the two slow steps | 2.19 / 2.52 | 1.62 / 2.16 |
+| the app, without them | 2.28 / 2.72 | 1.92 / 2.56 |
 
-Two of the walk's twelve steps take 6-7 ms with both clients: MMapper's own
-work, not the app's. The app is 0.5-0.8 ms behind powwow (which gets no
-GMCP), and over the 2.5 / 3.5 limit for text on its own.
+Two of the walk's twelve steps take 6-7 ms with both clients: MMapper's work,
+by all signs. The median meets the 2.5 limit; p90 meets 3.5 only without those
+steps, as powwow's. An hour before, with the panes worked out before the text,
+the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 
 ## Log
 
@@ -149,4 +148,4 @@ GMCP), and over the 2.5 / 3.5 limit for text on its own.
 - The official walk series run (table above).
 - Game text is drawn before the panes are worked out (the owner's word).
   Unofficial, old and new build in turn: 1.42 and 1.45 ms median before, 1.05
-  and 1.05 after. Whether that meets the 2.5 limit the walk series must say.
+  and 1.05 after. The official walk series run again: the median limit is met.
