@@ -128,8 +128,8 @@ minutes. New accounts, recovery and community are the web site's.
 | The app's settings and layout | yes | yes, as an item of type `native` |
 | The web's settings | once, into an account without the app's | never |
 | Scripts' own code | yes | no: a script changed in the app stays there, and the app says so |
-| Looks and own images | yes, shown | never: they are chosen on the web |
-| Others' looks (the shared directory) | asked for the group's players and their shared images, unless `character.shareLook` is off | never: the app reports nothing, and Rust lets no other request to it out |
+| Looks and own images | yes, joined name by name, the newest choice first | where `looks` and `lookImage` may be written: when chosen in the app, after the day's backup; else the choice stays in the app, which says so and counts it at log out |
+| The shared directory of looks | others' are asked for (the group's players and their shared images), whatever the switch says | with `looks` only: the played character's name, race, sex and look, unless `character.shareLook` is off, which removes it; the token of an own image with `lookImage`. A guest's rows go by the guest's key before a login, never with the cookie |
 
 - The heartbeat (the web's ADR 0147, `core/beat.ts`): a random number of this
   folder's, the core's version, `desktop`, `other`, and start page or game,

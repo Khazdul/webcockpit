@@ -44,7 +44,7 @@ export interface Hot {
   /** The mouse goes over it, nothing pressed. */
   move?(x: number, y: number): void;
   release?(): void;
-  wheel?(rows: number): void;
+  wheel?(rows: number, x: number, y: number): void;
   /** The mouse came to it, or left it. */
   over?(on: boolean): void;
 }
@@ -230,7 +230,7 @@ export class Ui {
       this.point(h);
       return h?.move?.(x, y);
     }
-    if (what === 'wheel') return [...this.hots].reverse().find((q) => q.wheel && inside(q.rect, x, y))?.wheel!(n);
+    if (what === 'wheel') return [...this.hots].reverse().find((q) => q.wheel && inside(q.rect, x, y))?.wheel!(n, x, y);
     this.point(h);
     if (!h) return this.top?.outside?.();
     this.held = h;
