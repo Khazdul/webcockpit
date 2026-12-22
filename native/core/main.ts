@@ -736,11 +736,11 @@ Object.assign(globalThis, {
   coreEdit: (key: string, send: boolean, text: string): void => remote.done(key, send, text),
   coreMap: (b: ArrayBuffer): void => map.take(host.unpack(b) as FromMap),
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
-  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number): void => {
+  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number, shift: boolean): void => {
     if (what === 'down') poll.activity();
     const popup = ownPopup(win);
     if (popup) return popup.ui.mouse(what, x * popup.w, y * popup.h, 1);
-    gate.as('hand', () => cockpit.mouse(win, what, x, y));
+    gate.as('hand', () => cockpit.mouse(win, what, x, y, shift));
   },
   coreWheel: (win: string, x: number, y: number, dx: number, dy: number): void => {
     const popup = ownPopup(win);

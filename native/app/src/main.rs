@@ -920,7 +920,16 @@ impl App {
 
     fn tell_mouse(&self, what: &'static str) {
         let (x, y) = self.cell();
-        (self.to_core)(UiEvent::Mouse { win: self.over.clone(), what, x, y });
+        (self.to_core)(UiEvent::Mouse { win: self.over.clone(), what, x, y, shift: self.mods.shift_key() });
+    }
+
+    /// Shift lets a dragged pane float: it shows at once.
+    fn set_mods(&mut self, m: ModifiersState) {
+        let shift = self.mods.shift_key() != m.shift_key();
+        self.mods = m;
+        if shift && self.pane_drag {
+            self.tell_mouse("move");
+        }
     }
 
     /// The field that has the keys loses them, or says what was done.
@@ -1176,6 +1185,7 @@ impl App {
                 self.on_move(el, x, y);
             }
             Button(down) => self.on_button(el, down),
+            Shift(on) => self.set_mods(if on { ModifiersState::SHIFT } else { ModifiersState::empty() }),
             Wheel(rows) => self.on_wheel(el, rows),
             Shot(path) => {
                 self.shot_after = Duration::ZERO;
@@ -1518,7 +1528,7 @@ impl ApplicationHandler<AppEvent> for App {
                 self.draw();
             }
             WindowEvent::Occluded(on) => self.seen(!on),
-            WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
+            WindowEvent::ModifiersChanged(m) => self.set_mods(m.state()),
             WindowEvent::KeyboardInput { event, .. } => {
                 self.key_win = self.own.get(&id).map_or(String::new(), |o| o.0.clone());
                 self.on_key(el, event);

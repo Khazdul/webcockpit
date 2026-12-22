@@ -108,7 +108,7 @@ pub enum UiEvent {
     /// a cell's width and height in pixels, and the screen's scale; `px`: the window in pixels.
     Size { cols: u16, rows: u16, cell: [f32; 3], px: [f32; 2], full: bool },
     /// The mouse in cells; `win` is '' or the pane whose own window it is in.
-    Mouse { win: String, what: &'static str, x: f32, y: f32 },
+    Mouse { win: String, what: &'static str, x: f32, y: f32, shift: bool },
     Wheel { win: String, x: f32, y: f32, dx: f32, dy: f32 },
     /// The mouse over a sheet of a window ('' the client's), in logical px; `n`: clicks in a row, or rows of the wheel.
     MenuMouse { win: String, what: &'static str, x: f32, y: f32, n: f32, shift: bool },

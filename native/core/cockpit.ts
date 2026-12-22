@@ -3,7 +3,6 @@
 // the boxes in cells; the window draws them and says what the mouse does.
 
 import { FRAME_CELLS, type LayoutResult, type PaneBox, type Rect, allocate, clampFloat, floatMin, isSideDock, trackMin } from '../../src/layout/allocate';
-import { gameSide, paneZone } from '../../src/layout/drop-zones';
 import { DOCK_LABEL, gearLabel, lookLabel } from '../../src/layout/pane-buttons';
 import { type ScriptPanePlace, aloneInTrack, findFloat, findPane, floatPane, lookPatch, movePane, moveToNewTrack, placeScriptPane, raisePane, resizeRect, setDesired, setFloatRect, setTrackSize, shiftBoundary, togglePatch, wantPaneSize } from '../../src/layout/model';
 import { type TempPaneAt, saveTempPlace, tempPlace } from '../../src/layout/temp-places';
@@ -16,6 +15,7 @@ import type { SettingsStore } from '../../src/settings/store';
 import { SCRIPT_PANE_DEFAULTS, type Settings, paneLook, paneSettingsOf } from '../../src/settings/types';
 import { paneBorder, paneOutline } from '../../src/theme/color';
 import { UI_COLORS } from '../../src/theme/presets';
+import { type Boundary, boundaryAt, dropPane } from './docking';
 import { type Hot, type Op, Scene, hex, mix } from './scene';
 import { type CellPx, Parts, type SceneSheet, Sheets } from './sheets';
 import type { Svg } from './ui/svg';
@@ -97,8 +97,7 @@ type Drag =
   /** `click`: what the press is when it does not travel (the top row of a pane without a title). */
   | { kind: 'pane'; id: PaneId; dx: number; dy: number; from: Rect; moved: boolean; x: number; y: number; click?: () => void }
   | { kind: 'edge'; id: PaneId; edges: string; x: number; y: number; from: Rect }
-  | { kind: 'track'; dock: DockId; track: number; from: number; at: number }
-  | { kind: 'stack'; dock: DockId; a: { id: PaneId; size: number }; b: { id: PaneId; size: number }; at: number };
+  | { kind: 'dock'; b: Boundary; at: number };
 
 /** px the mouse travels before a press on a title moves the pane (src/layout/cockpit.ts). */
 const DRAG_THRESHOLD = 4;
@@ -130,6 +129,10 @@ export class Cockpit {
   private view: CellPx & { W: number; H: number } = { w: 10, h: 18, dpr: 1, W: 0, H: 0 };
   private readonly ownCells = new Map<string, CellPx>();
   private readonly sheets = new Sheets();
+  /** Where each pane's content was laid last. */
+  /** Shift is down: a dragged pane floats wherever it is. */
+  private shift = false;
+  private readonly places = new Map<PaneId, string>();
   private readonly sets = new Parts();
   private drag: Drag | null = null;
   /** The layout while a drag shows where it leads. */
@@ -390,6 +393,10 @@ export class Cockpit {
     for (const b of this.boxes) {
       seen.add(b.id);
       this.setSize(b.id, b.content.w, b.content.h);
+      // (One that only moved has the same size and content, and its pictures must go along.)
+      const place = `${b.content.x},${b.content.y},${b.docked?.inset ?? ''},${b.dock}`;
+      if (this.places.get(b.id) !== place) this.dirty.add(b.id);
+      this.places.set(b.id, place);
       const f = this.frameOf(b);
       const hole = f && holeOf(f);
       this.panes.get(b.id)!.onFill?.(hole && { w: hole.w, h: hole.h });
@@ -468,10 +475,14 @@ export class Cockpit {
   /** The docks' edge or separator under the pointer, or dragged. */
   private hotLine(): { on: string; line: HotLine } | null {
     const d = this.drag ?? this.edge;
-    if (d?.kind === 'track') return { on: 'dock', line: { dock: d.dock } };
-    // Over both panes: with the lower one's own chrome.
-    const b = d?.kind === 'stack' && isSideDock(d.dock) ? this.boxes.find((q) => q.id === d.b.id) : undefined;
-    return b ? { on: `top/${b.id}`, line: { line: { x: b.rect.x * this.view.w, y: b.rect.y * this.view.h - 1, w: b.rect.w * this.view.w, h: 2 } } } : null;
+    if (d?.kind !== 'dock') return null;
+    const { line, dock } = d.b;
+    if (!line) return { on: 'dock', line: { dock } };
+    // Over every docked pane: with the last one's own chrome.
+    const top = this.boxes.filter((b) => b.dock !== 'float').at(-1);
+    const { w, h } = this.view;
+    const px = { x: line.x * w - (line.w ? 0 : 1), y: line.y * h - (line.h ? 0 : 1), w: line.w * w || 2, h: line.h * h || 2 };
+    return top ? { on: `top/${top.id}`, line: { line: px } } : null;
   }
 
   /** Title bars, frames and buttons, and the places to the window. */
@@ -743,34 +754,10 @@ export class Cockpit {
     this.out(['tip', win, x, y, text]);
   }
 
-  /** The boundary at a place: a track's side toward the game, or between two panes of a stack. */
+  /** The boundary at a place, with its cursor. */
   private edgeAt(x: number, y: number): { drag: Drag; cursor: string } | null {
-    const r = this.last;
-    if (!r) return null;
-    for (const dock of Object.values(r.docks)) {
-      for (const t of dock.tracks) {
-        const side = gameSide(dock.id);
-        const across = isSideDock(dock.id);
-        const line = side === 'right' ? t.rect.x + t.rect.w : side === 'left' ? t.rect.x : side === 'bottom' ? t.rect.y + t.rect.h : t.rect.y;
-        const [p, q, lo, hi] = across ? [x, y, t.rect.y, t.rect.y + t.rect.h] : [y, x, t.rect.x, t.rect.x + t.rect.w];
-        // The gap cell between the dock and the game takes the drag.
-        const near = side === 'right' || side === 'bottom' ? p >= line - 0.3 && p < line + 1 : p >= line - 1 && p < line + 0.3;
-        if (near && q >= lo && q < hi) {
-          return { cursor: across ? 'ew' : 'ns', drag: { kind: 'track', dock: dock.id, track: t.index, from: across ? t.rect.w : t.rect.h, at: p } };
-        }
-        const stack = this.boxes.filter((b) => b.dock === dock.id && b.track === t.index && b.part === null);
-        for (let i = 1; i < stack.length; i++) {
-          const a = stack[i - 1]!;
-          const b = stack[i]!;
-          const at = across ? b.rect.y : b.rect.x;
-          if (Math.abs((across ? y : x) - at) > 0.3 || !(q === y ? x >= t.rect.x && x < t.rect.x + t.rect.w : true)) continue;
-          if (across ? x < t.rect.x || x >= t.rect.x + t.rect.w : y < t.rect.y || y >= t.rect.y + t.rect.h) continue;
-          const size = (k: PaneBox): { id: PaneId; size: number } => ({ id: k.id, size: across ? k.content.h : k.content.w });
-          return { cursor: across ? 'ns' : 'ew', drag: { kind: 'stack', dock: dock.id, a: size(a), b: size(b), at: across ? y : x } };
-        }
-      }
-    }
-    return null;
+    const b = this.last && boundaryAt(this.last, x, y);
+    return b && { cursor: b.axis === 'x' ? 'ew' : 'ns', drag: { kind: 'dock', b, at: b.axis === 'x' ? x : y } };
   }
 
   /** The edges of a floating pane at a place, or ''. */
@@ -791,7 +778,8 @@ export class Cockpit {
   }
 
   /** Mouse in cells of window `win` ('' the client, else a pane's own). True: a pane took it. */
-  mouse(win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number): void {
+  mouse(win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number, shift = false): void {
+    this.shift = shift;
     if (what === 'leave') {
       if (this.drag) return;
       const was = this.hover && this.under(this.hover.win, this.hover.x, this.hover.y);
@@ -910,21 +898,9 @@ export class Cockpit {
     switch (d.kind) {
       case 'own':
         return;
-      case 'track': {
-        const side = gameSide(d.dock);
-        const by = (isSideDock(d.dock) ? x : y) - d.at;
-        this.preview = setTrackSize(layout, d.dock, d.track, Math.max(trackMin(d.dock), d.from + (side === 'right' || side === 'bottom' ? by : -by)));
+      case 'dock':
+        this.preview = d.b.moved(layout, (d.b.axis === 'x' ? x : y) - d.at);
         break;
-      }
-      case 'stack': {
-        const r = shiftBoundary(d.a, d.b, d.dock, (isSideDock(d.dock) ? y : x) - d.at);
-        // Every pane of the stack at its shown size, so only these two move.
-        const sizes: Partial<Record<PaneId, number>> = {};
-        const at = findPane(layout, d.a.id)!;
-        for (const b of this.boxes) if (b.dock === d.dock && b.track === at.track) sizes[b.id] = isSideDock(d.dock) ? b.content.h : b.content.w;
-        this.preview = setDesired(layout, { ...sizes, [d.a.id]: r.a, [d.b.id]: r.b });
-        break;
-      }
       case 'edge': {
         const rect = resizeRect(d.from, d.edges, x - d.x, y - d.y, this.least(d.id), this.cols, this.rows);
         this.dropAt = rect;
@@ -939,7 +915,7 @@ export class Cockpit {
         const rect = { ...d.from, x: Math.round(x - d.dx), y: Math.round(y - d.dy) };
         if (this.temps.has(d.id)) this.moveTemp(d.id, rect, false);
         else {
-          this.preview = this.dropped(d.id, x, y, rect);
+          this.preview = this.dropped(d, x, y);
           const base = allocate({ layout: this.preview, panes: this.settings.get().panes, present: new Set(this.panes.keys()), cols: this.cols, rows: this.rows, barCells: this.bar.cells, bare: this.bare });
           this.dropAt = base.panes.find((b) => b.id === d.id)?.rect ?? null;
           this.preview = null;
@@ -972,21 +948,11 @@ export class Cockpit {
     if (done) t.onPlace();
   }
 
-  /** The layout after dropping `id` at a place: into a stack, a new dock at a free screen edge, or floating. */
-  private dropped(id: PaneId, x: number, y: number, rect: Rect): LayoutModel {
-    const { layout } = this.settings.get();
-    const over = this.boxes.find((b) => b.dock !== 'float' && inside(b.rect, x, y));
-    if (over && over.dock !== 'float') {
-      if (over.id === id) return layout;
-      const zone = paneZone(x, y, over.rect, over.dock, { game: false, edge: false });
-      return movePane(layout, id, over.dock, stackOf(over), over.index + (zone === 'after' ? 1 : 0));
-    }
-    const edge: [DockId, boolean][] = [['left', x < 3], ['right', x >= this.cols - 3], ['top', y < 1.5], ['bottom', y >= this.rows - 1.5]];
-    const dock = edge.find(([d, near]) => near && !this.last?.docks[d])?.[0];
-    if (dock) return moveToNewTrack(layout, id, dock, 0, isSideDock(dock) ? Math.min(rect.w, Math.floor(this.cols / 3)) : defaultDockSize(dock));
-    const box = this.boxes.find((b) => b.id === id);
-    const h = box?.dock === 'float' ? rect.h : Math.min(rect.h, Math.floor(this.rows * 0.6));
-    return floatPane(layout, id, clampFloat({ ...rect, h }, this.least(id), this.cols, this.rows));
+  /** The layout after dropping `id` at a place, a floating one's corner at (left, top). */
+  private dropped(d: Extract<Drag, { kind: 'pane' }>, x: number, y: number): LayoutModel {
+    const { layout, panes } = this.settings.get();
+    const { id, dx, dy } = d;
+    return !this.last ? layout : dropPane(this.last, { layout, id, x, y, grab: { x: dx, y: dy }, float: this.shift, titled: !this.bare.has(id), cell: this.view, barCells: this.bar.cells, framed: paneSettingsOf(panes, id).border });
   }
 
   private drop(x: number, y: number): void {
@@ -994,7 +960,7 @@ export class Cockpit {
     if (d.kind === 'pane') {
       const rect = { ...d.from, x: Math.round(x - d.dx), y: Math.round(y - d.dy) };
       if (d.moved && this.temps.has(d.id)) this.moveTemp(d.id, rect, true);
-      else if (d.moved) this.preview = this.dropped(d.id, x, y, rect);
+      else if (d.moved) this.preview = this.dropped(d, x, y);
     } else if (d.kind === 'edge' && this.temps.has(d.id)) this.moveTemp(d.id, this.temps.get(d.id)!.group ? { ...resizeRect(d.from, d.edges, x - d.x, y - d.y, this.least(d.id), this.cols, this.rows) } : this.dropAt!, true);
     const next = this.preview;
     this.endDrag();
