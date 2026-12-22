@@ -84,6 +84,8 @@
 // native (native/, P1): the native client is the measured client: WC_NATIVE_CMD (default native/app/target/release/mumecockpit)
 //   with `--tcp 127.0.0.1:<port>` and WC_NATIVE_ARGS. It is one process with one window, measured as kitty is (the first
 //   commit with a new buffer after the send); WC_KEYS=wtype types into it. With WC_MMAPPER it sits behind MMapper.
+//   With --marks in WC_NATIVE_ARGS it says before each picture whether that brings game text: the dump's
+//   `textCommits` has those alone, so a picture of the map or a pane never passes for the reply's.
 // WC_ROOMTEXT=1 (kitty, tmux, mudlet, no MMapper): the same visible room text, plain: the direct control.
 // Loaded clients (stage 98, M42; all opt-in, nothing changes without them):
 // WC_GMCP_TCP=1 (with WC_MMAPPER and WC_GMCP=vitals): GMCP to MMapper as MUME sends it, once MMapper said DO GMCP:
@@ -969,11 +971,11 @@ if (HP_FIGHT && process.env.WC_GMCP === 'vitals' && isWs) {
   setTimeout(() => write(room), 3000).unref?.();
   setTimeout(() => write(room), 8000).unref?.();
 }
-// WC_GROUP_HZ=N (browsers; stage 97 M40): a group-mate's vitals (Group.Update for Gibur, id 2, maxhp 140, maxmana 90) N times
+// WC_GROUP_HZ=N (browsers, and WC_GMCP_TCP; stage 97 M40): a group-mate's vitals (Group.Update for Gibur, id 2, maxhp 140, maxmana 90) N times
 // a second from here to the end, as in a fight: hp and mana each a new value every update (the group pane's fills move).
 const GROUP_HZ = Number(process.env.WC_GROUP_HZ ?? 0);
 let groupUpdates = 0;
-if (GROUP_HZ > 0 && isWs) {
+if (GROUP_HZ > 0 && (isWs || GMCP_TCP)) {
   const t = setInterval(() => {
     groupUpdates++;
     const hp = 40 + Math.floor(Math.random() * 100), mana = Math.floor(Math.random() * 90);
@@ -1111,6 +1113,8 @@ function report() {
   const damage = new Map(); // damage rectangle -> commits in the run
   const all = []; // every picture: [time, surface, damage rectangles]
   const pending = new Map(); // surface -> damage since its last commit
+  const texts = []; // `--marks`: the pictures with game text
+  let marked = false;
   const keys = []; // key presses the client received (wl_keyboard.key, state 1)
   const re = /^\[\s*(\d+):(\d+):(\d+)\.(\d+)\]\s+(?:\{[^}]*\}\s+)?(->)?\s*(\w+)#(\d+)\.(\w+)\((.*)\)/;
   // An older libwayland (MMapper's flatpak runtime) prints `[ms.µs]` of the wall clock's µs in 32 bits (it wraps
@@ -1119,6 +1123,7 @@ function report() {
   const W32 = 2 ** 32;
   let lastUs = runStartUs;
   for (const line of fs.readFileSync(logPath, 'latin1').split('\n')) {
+    if (line === 'mark text' || line === 'mark other') { marked = line === 'mark text'; continue; }
     const o = OLD.exec(line);
     const m = re.exec(o ? `[0:0:0.0]${line.slice(o[0].length)}` : line);
     if (!m) continue;
@@ -1136,7 +1141,7 @@ function report() {
       pending.set(m[7], [...(pending.get(m[7]) ?? []), (m[8] === 'damage' ? 's:' : '') + m[9].replace(/\s/g, '')]);
     }
     else if (m[5] && m[6] === 'wl_surface' && m[8] === 'commit') {
-      if (attached.delete(m[7])) { commits.push([t, m[7]]); all.push([t, m[7], pending.get(m[7]) ?? []]); }
+      if (attached.delete(m[7])) { commits.push([t, m[7]]); if (marked) { texts.push(t); marked = false; } all.push([t, m[7], pending.get(m[7]) ?? []]); }
       pending.delete(m[7]);
     } else if (m[5] && m[6] === 'wl_surface' && m[8] === 'frame') {
       const id = /wl_callback#(\d+)/.exec(m[9]);
@@ -1224,6 +1229,7 @@ function report() {
     report.enter = enter;
   }
   row('send -> commit', first);
+  if (texts.length) row('send -> commit with text', sends.map((t, i) => texts.find((c) => c >= t && c < (sends[i + 1] ?? end)) - t).filter(Number.isFinite));
   if (PAUSE && none === 0) { row('  before the spells', first.slice(1, N - SPELLS)); row('  after a quiet spell', first.slice(N - SPELLS)); console.log(`  after a quiet spell, each: ${first.slice(N - SPELLS).map((v) => v.toFixed(1)).join(' ')}`); }
   row('send -> frame shown', shown);
   console.log(`  commits per send: ${Object.entries(hist).map(([k, v]) => `${k}×${v}`).join(' ')}   log: ${logPath}`);
@@ -1239,7 +1245,7 @@ function report() {
   if (process.env.WC_PROFILE) console.log(`  profile: ${profiled ?? 'none (firefox only)'}${profiled === 'ok' ? `, ${fs.statSync(process.env.WC_PROFILE).size} bytes in ${process.env.WC_PROFILE}` : ''}`);
   if (traced) console.log(`  trace: ${traced.join(', ')} in ${process.env.WC_TRACE}`);
   if (evalEnd !== undefined) console.log(typeof evalEnd === 'string' ? evalEnd : JSON.stringify(evalEnd, null, 1));
-  if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ mode, sends, commits: ct, main, all: START ? [] : all.filter((c) => c[0] >= sends[0] - 1000 && c[0] <= (costs.idle?.[1]?.t ?? end)), end, dones, marks, midnight, injects, enter: report.enter, first, keys, info, verify, verifyEnd, pre: startClient.pre, costs, ...(MM ? { mmapper: { ...mm, child: undefined } } : {}), ...(mmc ? { mmclient: mmc } : {}), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('WC_'))) }));
+  if (process.env.WC_DUMP) fs.writeFileSync(process.env.WC_DUMP, JSON.stringify({ mode, sends, commits: ct, ...(texts.length ? { textCommits: texts } : {}), main, all: START ? [] : all.filter((c) => c[0] >= sends[0] - 1000 && c[0] <= (costs.idle?.[1]?.t ?? end)), end, dones, marks, midnight, injects, enter: report.enter, first, keys, info, verify, verifyEnd, pre: startClient.pre, costs, ...(MM ? { mmapper: { ...mm, child: undefined } } : {}), ...(mmc ? { mmclient: mmc } : {}), env: Object.fromEntries(Object.entries(process.env).filter(([k]) => k.startsWith('WC_'))) }));
   if (process.env.WC_DUMP) { try { execFileSync('sh', ['-c', `gzip -c "${logPath}" > "${process.env.WC_DUMP.replace(/\.json$/, '')}.wayland.log.gz"`]); } catch {} }
   if (MM && !MMCLIENT && process.env.WC_DUMP) { try { fs.copyFileSync(mm.log, `${process.env.WC_DUMP.replace(/\.json$/, '')}.mmapper.log`); } catch {} }
   void (0);
