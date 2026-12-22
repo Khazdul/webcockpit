@@ -1,7 +1,7 @@
 //! The web client's names for keys (src/script/keys.ts `keyNameFromEvent`),
 //! from the physical key: `Ctrl+Shift+F1`, `Numpad0`, `A`.
 
-use winit::keyboard::{KeyCode, ModifiersState, PhysicalKey};
+use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 
 pub fn name(key: PhysicalKey, m: ModifiersState) -> Option<String> {
     use KeyCode::*;
@@ -21,9 +21,91 @@ pub fn name(key: PhysicalKey, m: ModifiersState) -> Option<String> {
     Some(s + part)
 }
 
+/// AltGr is no modifier to winit: only the key itself is seen to go down
+/// (`AltGraph`) and up, which may name another key by then.
+#[derive(Default)]
+pub struct AltGr(Option<PhysicalKey>);
+
+impl AltGr {
+    pub fn key(&mut self, place: PhysicalKey, key: &Key, down: bool) {
+        if down && *key == Key::Named(NamedKey::AltGraph) {
+            self.0 = Some(place);
+        } else if !down && self.0 == Some(place) {
+            self.0 = None;
+        }
+    }
+    /// The window lost the keys: what is let go now is not seen.
+    pub fn lost(&mut self) {
+        self.0 = None;
+    }
+    pub fn held(&self) -> bool {
+        self.0.is_some()
+    }
+}
+
+/// Whether a bound key may run its macro (src/ui/input-pane.ts `runMacro`):
+/// not under a mask (it would be the password), not with AltGr (it writes a
+/// sign), and in a pane's text field not when the field has a use for it.
+pub fn may_run(masked: bool, altgr: bool, field: bool, m: ModifiersState, key: &Key, text: Option<&str>) -> bool {
+    !masked && !altgr && !(field && writes(m, key, text))
+}
+
+/// A text field's own keys: what writes, moves in it, or ends it.
+fn writes(m: ModifiersState, key: &Key, text: Option<&str>) -> bool {
+    use NamedKey::*;
+    if m.alt_key() || m.super_key() {
+        return false;
+    }
+    match key {
+        Key::Named(Backspace | Delete | ArrowLeft | ArrowRight | Home | End) => true,
+        Key::Named(Space | Enter | Escape | Tab | ArrowUp | ArrowDown | PageUp | PageDown) => !m.control_key(),
+        Key::Character(c) if m.control_key() => matches!(c.as_str(), "a" | "c" | "v" | "x"),
+        Key::Dead(_) => !m.control_key(),
+        _ => !m.control_key() && text.is_some_and(|t| t.chars().any(|c| !c.is_control())),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_macro_waits_for_the_password_the_field_and_altgr() {
+        let none = ModifiersState::empty();
+        let c = |s: &str| Key::Character(s.into());
+        let run = |masked, altgr, field, m, key: Key| may_run(masked, altgr, field, m, &key, key.to_text());
+        let f1 = || Key::Named(NamedKey::F1);
+        assert!(run(false, false, false, none, c("j")) && run(false, false, false, none, f1()));
+        assert!(!run(true, false, false, none, c("j")) && !run(true, false, false, none, f1()));
+        assert!(!run(false, true, false, none, c("@")));
+        // In a field: what writes there is the field's.
+        for k in [c("j"), c("8"), Key::Named(NamedKey::Backspace), Key::Named(NamedKey::Enter), Key::Named(NamedKey::ArrowUp), Key::Dead(Some('´'))] {
+            assert!(!run(false, false, true, none, k.clone()), "{k:?}");
+            assert!(run(false, false, false, none, k));
+        }
+        assert!(!run(false, false, true, ModifiersState::SHIFT, c("J")));
+        assert!(!run(false, false, true, ModifiersState::CONTROL, c("v")));
+        assert!(run(false, false, true, none, f1()));
+        assert!(run(false, false, true, ModifiersState::ALT, c("j")));
+        assert!(run(false, false, true, ModifiersState::CONTROL, c("j")));
+    }
+
+    #[test]
+    fn altgr_is_held_until_its_own_key_comes_up() {
+        let (right, two) = (PhysicalKey::Code(KeyCode::AltRight), PhysicalKey::Code(KeyCode::Digit2));
+        let mut a = AltGr::default();
+        a.key(right, &Key::Named(NamedKey::Alt), true); // a layout without AltGr
+        assert!(!a.held());
+        a.key(right, &Key::Named(NamedKey::AltGraph), true);
+        a.key(two, &Key::Character("@".into()), true);
+        a.key(two, &Key::Character("@".into()), false);
+        assert!(a.held());
+        a.key(right, &Key::Named(NamedKey::Alt), false);
+        assert!(!a.held());
+        a.key(right, &Key::Named(NamedKey::AltGraph), true);
+        a.lost();
+        assert!(!a.held());
+    }
 
     #[test]
     fn names() {

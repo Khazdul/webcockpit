@@ -2,6 +2,7 @@
 //! sleeps until the socket, the window or a JavaScript timer wakes it.
 
 use crate::cloud::{self, Done, Keyring};
+use crate::{folder, log};
 use crate::js::*;
 use crate::map::MapIn;
 use crate::model::*;
@@ -26,6 +27,8 @@ pub enum CoreIn {
     Net(u32, NetEvent),
     /// What the core asked another thread for.
     Done(Done),
+    /// The disk did not take what was stored, and why; '' when it has.
+    Saved(String),
     /// From the map's thread (core/map.ts), packed.
     Map(Vec<u8>),
 }
@@ -64,7 +67,10 @@ pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, ente
         .name("core".into())
         .stack_size(8 << 20)
         .spawn(move || {
-            let store = Store::open(dir.join("data.sqlite")).expect("the app's data file");
+            let store = Store::open(dir.join("data.sqlite"), {
+                let me = me.clone();
+                move |why| _ = me.send(CoreIn::Saved(why))
+            }).expect("the app's data file");
             let h = Host { dir, cloud, store, addr, conn: Conn::default(), conn_no: 0, inbox: me, map, paint, emit: Box::new(emit) };
             HOST.set(Some(h));
             set_speed(speed);
@@ -78,7 +84,11 @@ fn emit(scope: &mut Scope, a: Args, _: Ret) {
     let json = s(scope, &a, 0);
     match serde_json::from_str::<Vec<Wire>>(&json) {
         Ok(w) => host(|h| (h.emit)(w.into_iter().map(CoreEvent::from).collect())),
-        Err(e) => eprintln!("core: an event the window cannot read: {e}: {json}"),
+        // (The event itself may be a line of the game: never in the file.)
+        Err(e) => {
+            eprintln!("{json}");
+            log::say(&format!("core: an event the window cannot read: {e}"));
+        }
     }
 }
 /// A message for the map, packed.
@@ -186,19 +196,9 @@ fn read(scope: &mut Scope, a: Args, mut r: Ret) {
         None => throw(scope, "a path outside the app's folder"),
     }
 }
-/// Beside the file first, then moved over it: a crash never leaves half.
-fn replace(path: &Path, text: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    std::fs::create_dir_all(path.parent().expect("a folder"))?;
-    let tmp = path.with_extension("new~");
-    let mut f = std::fs::File::create(&tmp)?;
-    f.write_all(text.as_bytes())?;
-    f.sync_all()?;
-    std::fs::rename(tmp, path)
-}
 fn write(scope: &mut Scope, a: Args, _: Ret) {
     let (p, t) = (s(scope, &a, 0), s(scope, &a, 1));
-    match host(|h| inside(&h.dir, &p)).map(|p| replace(&p, &t)) {
+    match host(|h| inside(&h.dir, &p)).map(|p| folder::replace(&p, &t, true)) {
         Some(Ok(())) => {}
         Some(Err(e)) => throw(scope, &format!("{p}: {e}")),
         None => throw(scope, "a path outside the app's folder"),
@@ -247,7 +247,7 @@ fn user_read(scope: &mut Scope, a: Args, mut r: Ret) {
 }
 fn user_write(scope: &mut Scope, a: Args, _: Ret) {
     let (p, t) = (s(scope, &a, 0), s(scope, &a, 1));
-    if let Err(e) = replace(&user_path(&p), &t) {
+    if let Err(e) = folder::replace(&user_path(&p), &t, false) {
         throw(scope, &format!("{p}: {e}"));
     }
 }
@@ -301,7 +301,7 @@ fn db_record(scope: &mut Scope, a: Args, mut r: Ret) {
     }
 }
 fn fatal(scope: &mut Scope, a: Args, _: Ret) {
-    eprintln!("{}", s(scope, &a, 0));
+    log::last(&s(scope, &a, 0));
     std::process::exit(1);
 }
 fn db_write(scope: &mut Scope, a: Args, _: Ret) {
@@ -400,6 +400,8 @@ enum Wire {
     ResetDead((tag::ResetDead,)),
     Fullscreen((tag::Fullscreen,)),
     Restart((tag::Restart,)),
+    Unsaved(tag::Unsaved, String),
+    Links(tag::Links, Vec<(u32, u32, String)>),
     Look(tag::Look, Box<crate::look::Look>),
     Layout(tag::Layout, Layout),
     Pane(tag::Pane, String, Vec<Op>),
@@ -415,7 +417,7 @@ enum Wire {
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Look "look"
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Look "look"
         Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after");
 }
 
@@ -460,6 +462,8 @@ impl From<Wire> for CoreEvent {
             Wire::Quit(_) => CoreEvent::Quit,
             Wire::Look(_, l) => CoreEvent::Look(l),
             Wire::Restart(_) => CoreEvent::Restart,
+            Wire::Links(_, l) => CoreEvent::Links(l),
+            Wire::Unsaved(_, why) => CoreEvent::Unsaved(!why.is_empty()),
             Wire::Layout(_, l) => CoreEvent::Panel(Panel::Layout(l)),
             Wire::Pane(_, id, ops) => CoreEvent::Panel(Panel::Pane(id, ops)),
             Wire::Fields(_, id, seq, l) => CoreEvent::Panel(Panel::Fields(id, seq, l)),
@@ -516,6 +520,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     let seen = function(scope, "coreSeen");
     let split = function(scope, "coreSplit");
     let edited = function(scope, "coreEdit");
+    let saved = function(scope, "coreSaved");
     let quit = function(scope, "coreQuit");
     let left = function(scope, "coreLeft");
     let tick = function(scope, "coreTick");
@@ -557,6 +562,10 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                 call(scope, &answer, &[Arg::Num(id), Arg::Num(status.into()), Arg::Str(cookie), Arg::Buffer(body)]);
                 call(scope, &flush, &[]);
             }
+            Ok(CoreIn::Saved(why)) => {
+                call(scope, &saved, &[Arg::Str(why)]);
+                call(scope, &flush, &[]);
+            }
             Ok(CoreIn::Map(b)) => {
                 call(scope, &map, &[Arg::Buffer(b)]);
                 call(scope, &flush, &[]);
@@ -594,7 +603,10 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                             }
                             call(scope, &tick, &[]);
                         }
-                        host(|h| h.store.sync());
+                        let lost = host(|h| h.store.sync());
+                        if lost > 0 {
+                            log::last(&format!("store: closed with {lost} changes that could not be saved"));
+                        }
                         let _ = done.send(());
                         return;
                     }

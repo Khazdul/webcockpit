@@ -29,6 +29,8 @@ pub struct Run {
 pub struct Line {
     pub text: Vec<char>,
     pub runs: Vec<Run>,
+    /// Characters `[start, end)` and the address they open.
+    pub links: Vec<(u32, u32, String)>,
     /// Ended as a prompt: the next command is echoed on it, once.
     pub prompt: bool,
 }
@@ -38,7 +40,7 @@ impl Line {
         let text: Vec<char> = s.chars().collect();
         let end = text.len() as u32;
         let runs = if fg == NONE || end == 0 { vec![] } else { vec![Run { start: 0, end, fg, bg: NONE, flags: 0 }] };
-        Line { text, runs, prompt: false }
+        Line { text, runs, ..Line::default() }
     }
 }
 
@@ -46,6 +48,8 @@ impl Line {
 pub enum CoreEvent {
     /// A finished line; it takes the place of the partial one, unless `local`.
     Line { line: Line, local: bool },
+    /// The links of the line just sent, in UTF-16 units.
+    Links(Vec<(u32, u32, String)>),
     /// The unfinished tail (an open prompt); an empty one clears it.
     Partial(Line),
     /// The server echoes (a password is asked for): mask the input.
@@ -88,6 +92,8 @@ pub enum CoreEvent {
     Look(Box<crate::look::Look>),
     /// Another account's things: the app starts again.
     Restart,
+    /// Something is not on the disk, and is lost if the app ends now; or all is.
+    Unsaved(bool),
     /// `#exit`.
     Quit,
 }

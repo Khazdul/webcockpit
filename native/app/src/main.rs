@@ -1,5 +1,6 @@
 mod cloud;
 mod editor;
+mod folder;
 mod font;
 mod gfx;
 mod image;
@@ -7,6 +8,7 @@ mod input;
 mod js;
 mod js_core;
 mod keys;
+mod log;
 mod look;
 mod map;
 mod model;
@@ -78,6 +80,8 @@ fn pick_map(check: bool) -> UiEvent {
 /// How often the start page looks whether it can be seen (only while the heartbeat may go).
 const LOOK: Duration = Duration::from_secs(30);
 /// Pictures closer together than this are drawn as one (a flood of text).
+/// Between two steps of a drag that scrolls.
+const PULL: Duration = Duration::from_millis(50);
 const MIN_GAP: Duration = Duration::from_millis(3);
 /// Half a blink of the caret.
 const BLINK: Duration = Duration::from_millis(500);
@@ -118,6 +122,9 @@ impl Win {
     fn show(&mut self) {
         let s = self.window.inner_size();
         self.gfx.flush(s.width, s.height, rgb(look::BG, 0));
+    }
+    fn swap(&self) {
+        self.surface.swap_buffers(&self.ctx).expect("swap");
     }
 }
 
@@ -164,6 +171,8 @@ struct App {
     editors_new: Vec<(String, String, String, bool)>,
     /// A character may be in the game.
     connected: bool,
+    /// Something could not be written, and is still only in memory.
+    unsaved: bool,
     /// The window was asked to close while connected.
     asking: bool,
     /// The window the mouse is in: '' the client's.
@@ -198,6 +207,7 @@ struct App {
     line: [f32; 4],
     input: Input,
     mods: ModifiersState,
+    altgr: keys::AltGr,
     mouse: (f32, f32),
     /// The last press: when, where, how many in a row.
     click: (Instant, (f32, f32), u32),
@@ -207,6 +217,9 @@ struct App {
     input_first: usize,
     wheel: f32,
     last_draw: Instant,
+    last_pull: Instant,
+    /// The link whose address the tip shows.
+    told_link: Option<textpane::Link>,
     /// The last picture that brought game text.
     last_text: Instant,
     dirty: bool,
@@ -226,6 +239,17 @@ fn cell_for(window: &Window) -> Cell {
     measure(&font::current(), look::size(), window.scale_factor() as f32)
 }
 
+/// The address of the link under the mouse, whole, and the pointer that says it can be clicked.
+fn tell_link(text: &TextPane, told: &mut Option<textpane::Link>, panes: &mut Panes, window: &Window, (x, y): (f32, f32)) {
+    if *told == text.hover {
+        return;
+    }
+    *told = text.hover;
+    let address = text.hover.and_then(|l| text.address(l)).unwrap_or("");
+    panes.tip = (String::new(), x, y, address.to_string());
+    window.set_cursor(if address.is_empty() { CursorIcon::Text } else { CursorIcon::Pointer });
+}
+
 impl App {
     fn on_core(&mut self, evs: Vec<CoreEvent>) {
         for ev in evs {
@@ -234,6 +258,7 @@ impl App {
                     self.fresh |= !local;
                     self.text.line(line, local);
                 }
+                CoreEvent::Links(l) => self.text.links(l),
                 CoreEvent::Partial(line) => {
                     self.fresh = true;
                     self.text.out.set_partial(line);
@@ -253,7 +278,7 @@ impl App {
                 }
                 CoreEvent::State(state, s) => {
                     self.connected = matches!(state.as_str(), "login" | "playing");
-                    self.asking &= self.connected;
+                    self.asking &= self.connected || self.unsaved;
                     // The TypeScript core has said it in a line already.
                     if self.raw {
                         self.text.line(Line::plain(&format!("[SYSTEM] {s}"), 6), true);
@@ -318,6 +343,12 @@ impl App {
                         self.letters();
                     }
                 }
+                CoreEvent::Unsaved(on) => {
+                    self.unsaved = on;
+                    self.asking &= self.connected || on;
+                }
+                // (What is not saved is asked about, as when the window is closed.)
+                CoreEvent::Quit if self.unsaved && !self.asking => self.asking = true,
                 CoreEvent::Quit => self.quit = true,
                 CoreEvent::Restart => (self.quit, self.restart) = (true, true),
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
@@ -358,6 +389,39 @@ impl App {
         } else if let Some(c) = &self.clipboard {
             if primary { c.store_primary(t) } else { c.store(t) }
         }
+    }
+
+    /// The mouse is on the game's text there, or away from it.
+    fn on_link(&mut self, el: &ActiveEventLoop, at: Option<(f32, f32)>) {
+        // (A drag goes on outside the window, and its place is `drag`'s.)
+        if self.text.dragging() || !self.text.point(at) {
+            return;
+        }
+        let cell = self.cell();
+        if let Some(win) = &self.win {
+            tell_link(&self.text, &mut self.told_link, &mut self.panes, &win.window, cell);
+        }
+        self.draw_soon(el);
+    }
+    fn on_text(&self) -> bool {
+        self.over.is_empty() && !self.modal && !self.on_menu() && !self.on_pane()
+    }
+
+    /// The player clicked a link: the desktop's own browser takes it. No shell is in between.
+    fn open(&self, address: String) {
+        if !output::may_open(&address) {
+            return;
+        }
+        if self.playing {
+            return println!("opened {address}");
+        }
+        use std::process::{Command, Stdio};
+        let run = move || match Command::new("xdg-open").arg(&address).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status() {
+            Ok(s) if s.success() => {}
+            Ok(s) => log::say(&format!("a link did not open: xdg-open: {s}")),
+            Err(e) => log::say(&format!("a link did not open: xdg-open: {e}")),
+        };
+        let _ = std::thread::Builder::new().name("link".into()).spawn(run);
     }
 
     /// The letters are others or the padding is, and with them every cell's place.
@@ -424,7 +488,8 @@ impl App {
     fn wait(&self, el: &ActiveEventLoop) {
         let flood = self.dirty.then(|| if self.fresh { self.last_text } else { self.last_draw } + MIN_GAP);
         let turn = self.blinks().then(|| self.still + BLINK * (self.still.elapsed().as_millis() / BLINK.as_millis() + 1) as u32);
-        el.set_control_flow(flood.into_iter().chain(turn).min().map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
+        let pull = (self.text.pull() != 0).then(|| self.last_pull + PULL);
+        el.set_control_flow(flood.into_iter().chain(turn).chain(pull).min().map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
 
     fn draw(&mut self) {
@@ -448,6 +513,7 @@ impl App {
         g.map = picture;
         let Cell { w: cw, .. } = g.cell;
         self.text.draw(g, gx, gy, gw, gh);
+        tell_link(&self.text, &mut self.told_link, &mut self.panes, &win.window, grid.cell(self.mouse.0, self.mouse.1));
         // The input line: `> `, then the text; what is selected is inverse.
         g.char(ix, y, '>', 0, rgb(ECHO, 0));
         let x0 = ix + 2.0 * cw;
@@ -480,7 +546,7 @@ impl App {
         self.panes.draw(g, "", grid);
         scene::draw_menus(g, grid.w, grid.h);
         if self.asking {
-            ask(g, grid.w, grid.h);
+            notice(g, grid.w, grid.h, &[if self.unsaved { "What is new is not saved, and is lost if you close." } else { "Your character is still in the game." }, "", "Enter   close anyway", "Esc     stay"]);
         }
         win.show();
         let shot = self.shot.take_if(|(_, at)| at.elapsed() > self.shot_after).map(|s| s.0);
@@ -801,7 +867,7 @@ impl App {
 
     /// The window is to close: a character in the game is asked about once.
     fn close(&mut self, el: &ActiveEventLoop) {
-        if self.connected && !self.asking {
+        if (self.connected || self.unsaved) && !self.asking {
             self.asking = true;
             return self.draw();
         }
@@ -866,6 +932,17 @@ impl App {
         }
     }
 
+    /// Text for the line that has the keys: a pane's field, or the input line.
+    fn paste(&mut self, t: &str) {
+        let most = self.panes.focused().map(|f| f.6);
+        let (Some(f), Some(most)) = (&mut self.panes.focus, most) else { return self.input.insert(&input::one_line(t)) };
+        let taken = f.input.selection().map_or(0, |(a, b)| b - a);
+        let room = most.saturating_sub(f.input.text().chars().count() - taken);
+        f.input.insert(&input::one_line(t).chars().take(room).collect::<String>());
+        let now = f.input.text();
+        self.tell_field("change", now);
+    }
+
     /// A key in a pane's text field.
     fn on_field_key(&mut self, name: Option<String>, key: &Key, text: Option<&str>) {
         let given = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Tab", "Shift+Tab"];
@@ -879,6 +956,12 @@ impl App {
         }
         if let Some(n) = name.filter(|n| given.contains(&n.as_str()) || more.contains(n)) {
             return self.tell_field("key", n);
+        }
+        if self.mods.control_key() && !self.mods.alt_key() && *key == Key::Character("v".into()) {
+            if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load().ok()) {
+                self.paste(&t);
+            }
+            return;
         }
         edit(&mut f.input, self.mods, key, text, self.clipboard.as_ref());
         if f.input.text().chars().count() > most {
@@ -945,6 +1028,7 @@ impl App {
             }
             self.in_menu = on;
             if on {
+                self.on_link(el, None);
                 if std::mem::take(&mut self.in_pane) {
                     self.tell_mouse("leave");
                 }
@@ -952,6 +1036,7 @@ impl App {
             }
             let on = self.on_pane();
             if on {
+                self.on_link(el, None); // before the pane says its own
                 self.tell_mouse("move");
             } else if self.in_pane {
                 self.tell_mouse("leave");
@@ -960,6 +1045,7 @@ impl App {
             if on {
                 return;
             }
+            self.on_link(el, Some((x, y)));
             self.over_rule(self.text.on_rule(y));
         }
         if self.in_field {
@@ -1032,10 +1118,21 @@ impl App {
             {
                 (self.to_core)(UiEvent::Split(s));
             }
+            // What is marked in a line of input is there for the middle button; the clipboard is for Ctrl+C.
+            let line = if self.in_field { self.panes.focus.as_ref().map(|f| &f.input) } else { self.in_input.then_some(&self.input) };
+            if let Some(t) = line.and_then(|i| i.selected()) {
+                self.copy(t, true);
+            }
             self.in_input = false;
             self.in_field = false;
             if let Some(t) = self.text.release() {
-                self.copy(t, false);
+                self.copy(t.clone(), false);
+                self.copy(t, true);
+            } else if let Some(address) = self.text.clicked(x, y) {
+                self.open(address);
+            }
+            if self.text.point(self.on_text().then_some((x, y))) {
+                self.dirty = true;
             }
         }
         self.draw_soon(el);
@@ -1101,6 +1198,7 @@ impl App {
     }
 
     fn on_key(&mut self, el: &ActiveEventLoop, ev: KeyEvent) {
+        self.altgr.key(ev.physical_key, &ev.logical_key, ev.state == ElementState::Pressed);
         if ev.state == ElementState::Pressed {
             self.on_press(el, keys::name(ev.physical_key, self.mods), &ev.logical_key, ev.text.as_deref());
         }
@@ -1125,6 +1223,7 @@ impl App {
         }
         if let Some(name) = &name
             && self.macros.contains(name)
+            && keys::may_run(self.input.masked, self.altgr.held(), self.panes.focus.is_some(), self.mods, key, text)
         {
             // A dead key (´ ¨ ^ ~ `) that ran a macro leaves no accent for the next letter.
             if let Some(w) = &self.win {
@@ -1207,7 +1306,7 @@ fn edit(input: &mut Input, mods: ModifiersState, key: &Key, text: Option<&str>, 
                 }
                 "v" => {
                     if let Some(t) = clipboard.and_then(|c| c.load().ok()) {
-                        input.insert(t.lines().next().unwrap_or(""));
+                        input.insert(&input::one_line(&t));
                     }
                 }
                 _ => return false,
@@ -1226,11 +1325,11 @@ fn edit(input: &mut Input, mods: ModifiersState, key: &Key, text: Option<&str>, 
     true
 }
 
-/// The question before the window closes on a character in the game.
-fn ask(g: &mut Gfx, w: f32, h: f32) {
-    let rows = ["Your character is still in the game.", "", "Enter   close anyway", "Esc     stay"];
+/// A few words in the middle of a window, the first row bold.
+fn notice(g: &mut Gfx, w: f32, h: f32, rows: &[&str]) {
     let Cell { w: cw, h: ch, .. } = g.cell;
-    let (bw, bh) = (cw * 40.0, ch * 6.0);
+    let widest = rows.iter().map(|r| r.chars().count()).max().unwrap_or(0);
+    let (bw, bh) = (cw * (widest as f32 + 4.0), ch * (rows.len() as f32 + 2.0));
     let (x, y) = (((w - bw) / 2.0).round(), ((h - bh) / 2.0).round());
     g.rect(x - 2.0, y - 2.0, bw + 4.0, bh + 4.0, rgb(TRUECOLOR | 0xd4a04e, 0));
     g.rect(x, y, bw, bh, rgb(TRUECOLOR | 0x1c1814, 0));
@@ -1239,6 +1338,15 @@ fn ask(g: &mut Gfx, w: f32, h: f32) {
             g.char(x + (n + 2) as f32 * cw, y + (i + 1) as f32 * ch, c, u8::from(i == 0), rgb(TRUECOLOR | 0xe6d9c4, 0));
         }
     }
+}
+
+/// The first window of an event loop, and how the others are to be made.
+fn first_window(el: &ActiveEventLoop, attrs: winit::window::WindowAttributes, name: &str) -> (Win, Config) {
+    let (window, config) = DisplayBuilder::new()
+        .with_window_attributes(Some(attrs.with_name("mumecockpit", name)))
+        .build(el, ConfigTemplateBuilder::new(), |c| c.min_by_key(|c| (c.num_samples(), c.alpha_size())).expect("a GL config"))
+        .expect("a window with OpenGL");
+    (open(window.expect("a window"), &config, None), config)
 }
 
 /// A context that shares its textures with the window's, for the map's
@@ -1274,12 +1382,7 @@ impl ApplicationHandler<AppEvent> for App {
         if self.win.is_some() {
             return;
         }
-        let attrs = Window::default_attributes().with_title("MUME Cockpit").with_name("mumecockpit", "main");
-        let (window, config) = DisplayBuilder::new()
-            .with_window_attributes(Some(attrs))
-            .build(el, ConfigTemplateBuilder::new(), |c| c.min_by_key(|c| (c.num_samples(), c.alpha_size())).expect("a GL config"))
-            .expect("a window with OpenGL");
-        let win = open(window.expect("a window"), &config, None);
+        let (win, config) = first_window(el, Window::default_attributes().with_title("MUME Cockpit"), "main");
         self.map_thread = self.map_start.take().map(|f| f(&config, &win));
         let window = &win.window;
         if let RawDisplayHandle::Wayland(d) = window.display_handle().expect("display handle").as_raw() {
@@ -1294,6 +1397,14 @@ impl ApplicationHandler<AppEvent> for App {
 
     fn new_events(&mut self, _el: &ActiveEventLoop, cause: StartCause) {
         if matches!(cause, StartCause::ResumeTimeReached { .. }) {
+            let by = self.text.pull();
+            if by != 0 && self.last_pull.elapsed() >= PULL {
+                self.last_pull = Instant::now();
+                self.text.scroll(by);
+                self.draw(); // the rows it is over now
+                let (x, y) = self.mouse;
+                self.dirty |= self.text.drag(x, y);
+            }
             if self.dirty || self.lit != self.lit_now() {
                 self.draw();
             }
@@ -1381,6 +1492,7 @@ impl ApplicationHandler<AppEvent> for App {
         }
         match ev {
             WindowEvent::CloseRequested => self.close(el),
+            WindowEvent::CursorLeft { .. } if !self.in_pane => self.on_link(el, None),
             WindowEvent::CursorLeft { .. } if self.in_pane && !self.pane_drag => {
                 self.in_pane = false;
                 self.tell_mouse("leave");
@@ -1424,7 +1536,12 @@ impl ApplicationHandler<AppEvent> for App {
             }
             WindowEvent::CursorMoved { position: p, .. } => self.on_move(el, p.x as f32, p.y as f32),
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => self.on_button(el, state == ElementState::Pressed),
-            WindowEvent::Focused(false) if self.modal => (self.to_core)(UiEvent::Tool { id: String::new(), what: "blur", px: [0.0; 2], cell: [0.0; 3] }),
+            WindowEvent::Focused(false) => {
+                self.altgr.lost();
+                if self.modal {
+                    (self.to_core)(UiEvent::Tool { id: String::new(), what: "blur", px: [0.0; 2], cell: [0.0; 3] });
+                }
+            }
             WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Middle, .. } => {
                 if self.modal {
                     self.tell_menu("down", 1.0);
@@ -1432,7 +1549,7 @@ impl ApplicationHandler<AppEvent> for App {
                     return self.paste_primary("");
                 }
                 if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load_primary().ok()) {
-                    self.input.insert(t.lines().next().unwrap_or(""));
+                    self.paste(&t);
                     self.draw_soon(el);
                 }
             }
@@ -1475,6 +1592,33 @@ fn main() {
     let play = opt("--play").map(|p| play::parse(&std::fs::read_to_string(p).expect("the --play file")));
     let raw = args.iter().any(|a| a == "--raw");
     let el = EventLoop::<AppEvent>::with_user_event().build().expect("event loop");
+    // Before anything of the folder is read: one start at a time has it.
+    let (mut _lock, mut no_lock) = (None, None);
+    if !raw {
+        match folder::lock(&dir) {
+            Ok(Some(f)) => _lock = Some(f),
+            Ok(None) if play.is_some() => {
+                eprintln!("{} is in use by another start of the app", dir.display());
+                std::process::exit(1);
+            }
+            Ok(None) => return if folder::wait(el, &dir, opt("--shot")) { start_again() },
+            // (A folder that takes no locks: better to play than not.)
+            Err(e) => no_lock = Some(e),
+        }
+        log::start(&dir);
+        log::note("started");
+        if let Some(e) = no_lock {
+            log::say(&format!("no lock on the folder: {e}"));
+        }
+        let copies = dir.join("backup");
+        std::thread::spawn(move || {
+            if copies.is_dir()
+                && let Err(e) = folder::close_to_others(&copies)
+            {
+                log::say(&format!("backup: {e}"));
+            }
+        });
+    }
     let proxy = el.create_proxy();
     let playing = play.is_some();
     let font_proxy = proxy.clone();
@@ -1542,6 +1686,7 @@ fn main() {
         menu_drag: false,
         in_menu: false,
         connected: false,
+        unsaved: false,
         asking: false,
         over: String::new(),
         panes: Panes::default(),
@@ -1566,12 +1711,15 @@ fn main() {
         text: TextPane::default(),
         input: Input::default(),
         mods: ModifiersState::default(),
+        altgr: keys::AltGr::default(),
         mouse: (0.0, 0.0),
         click: (Instant::now(), (0.0, 0.0), 0),
         in_input: false,
         input_first: 0,
         wheel: 0.0,
         last_draw: Instant::now() - MIN_GAP,
+        last_pull: Instant::now(),
+        told_link: None,
         last_text: Instant::now() - MIN_GAP,
         dirty: false,
         still: Instant::now(),
@@ -1596,10 +1744,15 @@ fn main() {
     }
     // (A check stays where it was put: it is started again by hand.)
     if app.restart && !app.playing {
-        use std::os::unix::process::CommandExt;
-        let e = std::process::Command::new(std::env::current_exe().expect("this program")).args(std::env::args_os().skip(1)).exec();
-        eprintln!("could not start again: {e}");
+        start_again();
     }
+}
+
+/// The same program in this one's place; the folder's lock is let go in the same moment.
+fn start_again() {
+    use std::os::unix::process::CommandExt;
+    let e = std::process::Command::new(std::env::current_exe().expect("this program")).args(std::env::args_os().skip(1)).exec();
+    log::last(&format!("could not start again: {e}"));
 }
 
 #[cfg(test)]

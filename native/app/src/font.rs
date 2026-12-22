@@ -38,7 +38,7 @@ impl Font {
                 let file = assets().join("fonts").join(n);
                 let font = std::fs::read(&file).ok().and_then(|b| wuff::decompress_woff2(&b).ok());
                 if font.is_none() {
-                    eprintln!("no font {}", file.display());
+                    crate::log::say(&format!("no font {}", file.display()));
                 }
                 font
             };
