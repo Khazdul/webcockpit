@@ -4,6 +4,7 @@ mod folder;
 mod ending;
 mod font;
 mod gfx;
+mod image;
 mod input;
 mod js;
 mod js_core;
@@ -292,6 +293,10 @@ impl App {
                 CoreEvent::Modal(on) => {
                     self.modal = on;
                     self.panes.focus = None;
+                    // What a pane said of the place that was pressed goes.
+                    if on {
+                        (self.to_core)(UiEvent::Mouse { win: String::new(), what: "leave", x: 0.0, y: 0.0 });
+                    }
                 }
                 CoreEvent::OwnModal(pane) => {
                     self.menu_pane = pane;
@@ -1117,7 +1122,9 @@ impl App {
                 return self.tell_menu("up", 0.0);
             }
             if std::mem::take(&mut self.pane_drag) {
-                return self.tell_mouse("up");
+                self.tell_mouse("up");
+                // (The press may have opened a menu, which has the mouse now.)
+                return if self.modal { self.tell_mouse("leave") };
             }
             if std::mem::take(&mut self.text.rule_held)
                 && let Some(s) = self.text.share
@@ -1589,7 +1596,7 @@ fn main() {
     let timed = link::wanted(if let net::Address::Web(u) = &addr { Some(u) } else { None }, check);
     let cloud = opt("--cloud").map(|a| {
         let address = a.trim_end_matches('/').to_string();
-        let writes = cloud::may_write(&address, opt("--cloud-write").as_deref());
+        let writes = cloud::may_write(&address, opt("--cloud-write").as_deref(), check);
         let beats = cloud::may_beat(&address, check);
         js_core::Cloud { address, writes, beats }
     });
@@ -1634,6 +1641,7 @@ fn main() {
     let font_proxy = proxy.clone();
     gfx::find_fonts(move || _ = font_proxy.send_event(AppEvent::Font));
     if let Some(steps) = play {
+        image::DIALOGS.store(false, std::sync::atomic::Ordering::Relaxed);
         let proxy = proxy.clone();
         play::run(steps, move |s| _ = proxy.send_event(AppEvent::Play(s)));
     }

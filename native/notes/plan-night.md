@@ -36,3 +36,11 @@ app itself, next to the web client.
 Allowed by the owner at about 23:50: the app may save a character's progress
 (the kind `character`, ADR 0180) in the account as the web does. The
 Characters page is built too. Tried on a local service before it is opened.
+
+The owner asked at 00:35 whether the weather with the balloons is in the
+night's plan. It was put under "Later". It is now next in line: it starts when
+a builder is free, in this order: the weather over the game and the panes'
+backgrounds (the web's own engine in src/weather/worker, in a GL context of
+its own as the map has), the start page's sky, the balloons. The game's text
+never waits for it, it can be turned off, and it goes in only when that is
+measured.

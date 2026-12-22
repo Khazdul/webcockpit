@@ -10,10 +10,12 @@ import type { Transition } from '../../../src/gmcp/clock';
 import type { MapFiles } from '../map-files';
 import type { Runs } from '../runs';
 import type { Rect } from './svg';
+import { Characters, CharactersPage, type CharactersHost } from './characters-page';
 import { Bar, type BarButton, type BarHost } from './bar';
 import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups';
 import { LK } from './lantern';
 import { LayoutDialog } from './layout-dialog';
+import { LookPicker, type LookPickerHost } from './look-picker';
 import { AboutPage, AccountPage, LoginPage, ScriptsPage } from './pages';
 import { ProfileEditor, type ProfileEditorHost } from './profile-editor';
 import { ProfilesPage } from './profiles-page';
@@ -56,6 +58,10 @@ export interface MenusHost {
   /** Where the input row's end is. */
   inputRow: BarHost['place'];
   runs: Runs;
+  /** The account's records of its characters. */
+  characters: CharactersHost['store'];
+  /** What the look picker chooses in. */
+  looks: Pick<LookPickerHost, 'game' | 'looks'>;
   files: MapFiles;
   /** A pane's own window in logical px. */
   ownView(pane: PaneId): View | null;
@@ -70,6 +76,7 @@ export class Menus {
   private readonly editors = new Map<string, { page: ProfileEditor; id: string | null }>();
   private placed = '';
   private readonly start: StartMenu;
+  private readonly characters: Characters;
   private loaded = false;
   private atOnce = false;
   private begun = false;
@@ -77,10 +84,22 @@ export class Menus {
   constructor(private readonly h: MenusHost) {
     this.ui = new Ui((w) => h.out(w));
     this.tools = new Tools((w) => h.out(w));
+    this.characters = new Characters({
+      store: h.characters,
+      looks: h.looks.looks,
+      account: () => h.cloud.name ?? '',
+      seen: () => this.begun && !this.playing && h.cloud.name !== null,
+      // (Logged in already: nothing to leave for.)
+      look: ({ name, snap }) => {
+        const subject = { name, race: snap.race ?? null, subrace: snap.subrace ?? null, sex: snap.sex ?? null, level: snap.level ?? null };
+        this.ui.push(new LookPicker(this.ui, { ...h.looks, store: h.store, login: () => false }, { name, self: true, subject }));
+      },
+    }, () => this.ui.changed());
     this.start = new StartMenu({
       scenery: this.scenery,
       owner: () => this.owner(),
       profile: () => h.profile(),
+      characters: () => (h.cloud.name === null ? null : (this.characters.items?.length ?? 0)),
       open: (what) => void this.open(what),
     }, this.ui);
     h.cloud.watch(() => this.ui.changed());
@@ -109,6 +128,7 @@ export class Menus {
       this.own?.ui.changed();
     });
     h.library.subscribe(() => this.ui.changed());
+    h.looks.looks.subscribe(() => this.ui.top instanceof LookPicker && this.ui.changed());
   }
 
   /** The start page, or straight into the game when the app has read what it has. */
@@ -127,6 +147,7 @@ export class Menus {
       return this.h.enter();
     }
     if (message) this.start.flash(message);
+    void this.characters.read();
     this.ui.changed();
   }
 
@@ -189,10 +210,25 @@ export class Menus {
     this.ui.push(new DockPopup(this.ui, this.bar, this.h.store, by));
   }
 
+  /** "Look for <Name>": the Character pane's portrait, a member's token in the Group pane. */
+  openLook(who: { name: string; self: boolean }): void {
+    const { h, ui } = this;
+    if (!this.playing) return;
+    const login = (): boolean => {
+      if (h.connected()) return false;
+      this.toStart();
+      void this.open('owner');
+      return true;
+    };
+    ui.clear();
+    this.closeOwn();
+    ui.push(new LookPicker(ui, { ...h.looks, store: h.store, login }, who));
+  }
+
   /** The Gear of a pane. */
   gear(pane: PaneId): void {
-    const { store, cockpit, files, cloud } = this.h;
-    const host = { store, cockpit, files, shared: cloud.on };
+    const { store, cockpit, files, looks } = this.h;
+    const host = { store, cockpit, files, look: { name: looks.game.char.view().name, told: looks.looks.told, open: (name: string) => this.openLook({ name, self: true }) } };
     this.ui.clear();
     this.closeOwn();
     if (!cockpit.isOwn(pane)) return this.ui.push(new GearPopup(this.ui, this.bar, pane, host));
@@ -268,9 +304,10 @@ export class Menus {
   unsaved(): string[] {
     return [...this.editors].filter(([, e]) => e.page.unsaved()).map(([n]) => n);
   }
-  /** The app ends: text that is not saved is kept for the next time. */
-  leaving(): void {
+  /** The app ends: text that is not saved is kept for the next time, and a character's notes are saved. */
+  leaving(): Promise<void> {
     for (const e of this.editors.values()) e.page.leaving();
+    return this.characters.leaving();
   }
 
   /** Back to the start page (Exit in the bar). */
@@ -278,6 +315,7 @@ export class Menus {
     this.bar.hideTip();
     this.ui.clear();
     this.ui.push(this.start);
+    void this.characters.read();
     this.h.viewed();
   }
 
@@ -309,6 +347,7 @@ export class Menus {
       });
       return ui.push(page);
     }
+    if (what === 'characters') return ui.push(new CharactersPage(ui, this.characters));
     if (what === 'scripts') return ui.push(new ScriptsPage(ui, scenery, () => h.library.list(), (n, on) => h.library.setEnabled(n, on)));
     if (what === 'owner') {
       if (h.cloud.name === null) return ui.push(new LoginPage(ui, scenery, '', (n, p) => h.cloud.signIn(n, p)));

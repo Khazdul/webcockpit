@@ -126,6 +126,27 @@ fn picture(scope: &mut Scope, a: Args, _: Ret) {
     };
     host(|h| _ = h.paint.send(msg));
 }
+/// `pickImage(number)`, `openImage(number, path)`, `cutImage(number, file or null, x, y, side, px, most bytes)`: app/src/image.rs.
+fn pick_image(scope: &mut Scope, a: Args, _: Ret) {
+    crate::image::pick(a.get(0).number_value(scope).unwrap_or(0.0), done());
+}
+/// The painter has the open picture as `held:crop` until `openImage(0)`.
+fn open_image(scope: &mut Scope, a: Args, _: Ret) {
+    let paint = host(|h| h.paint.clone());
+    if !a.get(1).is_string() {
+        crate::image::shut();
+        _ = paint.send(PaintIn::Forget("crop".into()));
+        return;
+    }
+    let path = user_path(&s(scope, &a, 1));
+    let show = move |file| _ = paint.send(PaintIn::Own { name: "crop".into(), jpeg: file });
+    crate::image::open(a.get(0).number_value(scope).unwrap_or(0.0), &path, show, done());
+}
+fn cut_image(scope: &mut Scope, a: Args, _: Ret) {
+    let file = a.get(1).is_array_buffer_view().then(|| bytes(&a, 1));
+    let n = |i| a.get(i).number_value(scope).unwrap_or(0.0);
+    crate::image::cut(n(0), file, [n(2), n(3), n(4)], n(5) as u32, n(6) as usize, done());
+}
 fn painted(scope: &mut Scope, a: Args, _: Ret) {
     let id = a.get(0).number_value(scope).unwrap_or(0.0);
     let done = done();
@@ -482,7 +503,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     })* } }
     give!("emit" emit
         "connect" connect "send" send "close" close "read" read "write" write "list" list "remove" remove "changed" changed "userRead" user_read "userWrite" user_write "userList" user_list
-        "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "painted" painted "measure" text_width "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbWrite" db_write "fatal" fatal
+        "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "pickImage" pick_image "openImage" open_image "cutImage" cut_image "painted" painted "measure" text_width "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbWrite" db_write "fatal" fatal
         "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "http" http "linkTimed" link_timed "linkAsk" link_ask "pbkdf2" pbkdf2);
     {
         use cloud::*;
