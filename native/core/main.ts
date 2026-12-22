@@ -84,6 +84,8 @@ const wireRuns = (runs: readonly StyleRun[]): WireRun[] =>
   runs.map((r) => [r.start, r.end, r.fg ?? -1, r.bg ?? -1, (r.bold ? 1 : 0) | (r.italic ? 2 : 0) | (r.underline ? 4 : 0) | (r.inverse ? 8 : 0) | (r.blink ? 16 : 0)]);
 
 /** Our own lines' colours, readable on the background of the settings. */
+/** The game text's own colour. */
+let noteFg = 0xc0c0c0;
 let palette = themeColors('#000000').ui;
 const ui = (name: string): number => TRUECOLOR | parseInt((palette[name] ?? '#c0c0c0').slice(1), 16);
 const classes = (): Record<string, number> => ({
@@ -102,11 +104,12 @@ const classes = (): Record<string, number> => ({
   'wc-help-text': ui('body'),
   'wc-help-note': ui('hint'),
   'wc-help-code': ui('item'),
-  'wc-note-label': ui('note'),
-  'wc-note-text': ui('note'),
+  'wc-note-label': TRUECOLOR | noteFg,
+  'wc-note-text': ui('hint'),
 });
 let CLS = classes();
-const BOLD_CLS = new Set(['wc-help-group', 'wc-help-heading', 'wc-help-syntax']);
+/** Bold 1, italic 2 (src/ui/ui.css). */
+const CLS_STYLE: Record<string, number> = { 'wc-help-group': 1, 'wc-help-heading': 1, 'wc-help-syntax': 1, 'wc-note-label': 1, 'wc-note-text': 2 };
 
 // ----------------------------------------------------------------- the core
 
@@ -201,6 +204,7 @@ function tellLook(): void {
   const json = JSON.stringify(l);
   if (json === lookNow) return;
   lookNow = json;
+  noteFg = l.fg;
   palette = themeColors(store.get().appearance.bg).ui;
   CLS = classes();
   out(['look', l]);
@@ -253,7 +257,7 @@ game.subscribe((part) => {
   if (part === 'char') cockpit.relayout(); // the name is a title
 });
 cockpit.onLayout(() => {
-  const c = Math.max(1, cockpit.game.w - 1);
+  const c = Math.max(1, cockpit.game.w);
   if (c === cols && cockpit.game.h === rows) return;
   cols = c;
   rows = cockpit.game.h;
@@ -272,7 +276,7 @@ function print(rows: readonly StyledRow[], after?: number): void {
       const at = text.length;
       text += s.text;
       if (text.length === at) continue;
-      runs.push(s.run ? wireRuns([{ start: at, end: text.length, ...s.run }])[0]! : [at, text.length, CLS[cls] ?? -1, -1, BOLD_CLS.has(cls) ? 1 : 0]);
+      runs.push(s.run ? wireRuns([{ start: at, end: text.length, ...s.run }])[0]! : [at, text.length, CLS[cls] ?? -1, -1, CLS_STYLE[cls] ?? 0]);
     }
     out(after === undefined ? ['line', text, runs, 2] : ['after', after, text, runs]);
   }
@@ -464,15 +468,13 @@ const menus = new Menus({
   clock: () => game.clock.nextTransition(Date.now()),
   capture: () => recorder.status,
   // As the window places it (app/src/main.rs `Win::grid`, `App::place` and
-  // `draw_now`): the last row is half a row higher and goes to the edge.
+  // `draw_now`): one row of the cells from the window's top.
   inputRow: () => {
     const [r, { w, h, dpr }] = [cockpit.inputRow, cell];
     if (!r || !h) return null;
-    const all = Math.round(menus.ui.view.h * dpr);
-    const low = all - Math.round(h / 2);
-    const top = Math.round(low - Math.floor(low / h) * h + r.y * h);
-    const foot = r.y + 1 >= cockpit.rowsNow ? all : top + h;
-    return { right: ((r.x + r.w) * w) / dpr, y: Math.round(top + (foot - top - h) / 2) / dpr, h: h / dpr, top: top / dpr, foot: foot / dpr, cw: w / dpr, notice: r.notice };
+    const top = Math.round(r.y * h);
+    const foot = top + h;
+    return { right: ((r.x + r.w) * w) / dpr, y: top / dpr, h: h / dpr, top: top / dpr, foot: foot / dpr, cw: w / dpr, notice: r.notice };
   },
   runs,
 });

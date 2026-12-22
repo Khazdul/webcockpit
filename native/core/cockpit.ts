@@ -300,9 +300,6 @@ export class Cockpit {
     const r = this.last?.input;
     return r ? { ...r, notice: this.bar.notice > 0 && r.w - this.bar.cells - this.bar.notice >= 10 } : null;
   }
-  get rowsNow(): number {
-    return this.rows;
-  }
 
   /** Lays out now when something changed: the sizes scripts read are current. */
   layoutNow(): void {

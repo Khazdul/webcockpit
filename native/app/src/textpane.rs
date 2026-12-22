@@ -7,7 +7,8 @@ use crate::look;
 use crate::model::*;
 use crate::output::{Output, Row, wrap};
 
-const SELECTED: u32 = TRUECOLOR | 0x30507a;
+/// What is selected is inverse.
+const SELECTED: u32 = look::FG;
 /// The live part's share of the rows, until the divider is dragged.
 const SPLIT_SHARE: f32 = 0.3;
 
@@ -188,10 +189,9 @@ impl TextPane {
     /// Draws into the rectangle; text grows from the bottom.
     pub fn draw(&mut self, g: &mut Gfx, x: f32, y: f32, w: f32, h: f32) {
         let Cell { w: cw, h: ch, .. } = g.cell;
-        let half = (cw / 2.0).round();
-        self.pad = x + half;
+        self.pad = x;
         self.cell = (cw, ch);
-        self.cols = ((w - 2.0 * half) / cw).max(1.0) as usize;
+        self.cols = (w / cw).max(1.0) as usize;
         self.rows = (h / ch).max(1.0) as usize;
         self.drawn.clear();
         let mut live = self.rows;
@@ -215,7 +215,7 @@ impl TextPane {
             let mut col = 0;
             for (s, c) in [("━━ ", rule), (&n, text), (" ━━ ", rule), ("PgDn / Esc to return", text), (" ", rule), (&"━".repeat(self.cols), rule)] {
                 for ch in s.chars().take(self.cols.saturating_sub(col)) {
-                    g.char(self.pad + col as f32 * cw, rule_y, ch, false, rgb(c, 0));
+                    g.char(self.pad + col as f32 * cw, rule_y, ch, 0, rgb(c, 0));
                     col += 1;
                 }
             }
@@ -248,7 +248,7 @@ fn draw_row(g: &mut Gfx, line: &Line, r: &Row, x: f32, y: f32) {
     draw_part(g, line, r, r.start, r.end, x, y, true);
 }
 
-/// Characters `[from, to)` of a row; selected ones keep the selection's fill.
+/// Characters `[from, to)` of a row; without `fill` they are selected: in the background's colour.
 #[allow(clippy::too_many_arguments)]
 fn draw_part(g: &mut Gfx, line: &Line, r: &Row, from: usize, to: usize, x: f32, y: f32, fill: bool) {
     let Cell { w: cw, h: ch, .. } = g.cell;
@@ -267,8 +267,8 @@ fn draw_part(g: &mut Gfx, line: &Line, r: &Row, from: usize, to: usize, x: f32, 
         if fill && bg != NONE {
             g.rect(px, y, cw, ch, rgb(bg, 0));
         }
-        let col = rgb(if fg == NONE { look::FG } else { fg }, 0);
-        g.char(px, y, line.text[i], flags & BOLD != 0, col);
+        let col = rgb(if !fill { look::BG } else if fg == NONE { look::FG } else { fg }, 0);
+        g.char(px, y, line.text[i], flags, col);
         if flags & UNDERLINE != 0 {
             g.rect(px, y + ch - (ch / 12.0).ceil(), cw, (ch / 20.0).ceil(), col);
         }

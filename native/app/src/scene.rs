@@ -3,7 +3,7 @@
 
 use crate::gfx::{Gfx, rgb};
 use crate::input::Input;
-use crate::model::{BOLD, TRUECOLOR, UNDERLINE};
+use crate::model::{TRUECOLOR, UNDERLINE};
 use serde::Deserialize;
 use std::collections::HashMap;
 
@@ -224,7 +224,7 @@ impl Panes {
             let focus = self.focus.as_mut().filter(|o| o.pane == id && o.id == *n);
             let mut put = |s: &[char], col: [f32; 4]| {
                 for (i, ch) in s.iter().take(*w as usize).enumerate() {
-                    g.char(px + i as f32 * grid.cw, py, *ch, false, col);
+                    g.char(px + i as f32 * grid.cw, py, *ch, 0, col);
                 }
             };
             let dim = |v: u32| {
@@ -247,9 +247,9 @@ impl Panes {
                 g.rect(px + a as f32 * grid.cw, py, b.saturating_sub(a) as f32 * grid.cw, grid.ch, color(0x30507a));
             }
             for (i, ch) in text.iter().skip(o.first).take(room).enumerate() {
-                g.char(px + i as f32 * grid.cw, py, *ch, false, color(*fg));
+                g.char(px + i as f32 * grid.cw, py, *ch, 0, color(*fg));
             }
-            g.rect(px + (caret - o.first) as f32 * grid.cw, py, (grid.cw / 6.0).ceil(), grid.ch, color(*fg));
+            g.rect(px + (caret - o.first) as f32 * grid.cw, py, g.cell.caret(), grid.ch, color(*fg));
         }
     }
 
@@ -273,7 +273,7 @@ impl Panes {
         g.rect(left, top, width, height, color(0x1c1814));
         for (i, r) in rows.iter().enumerate() {
             for (n, c) in r.iter().enumerate() {
-                g.char(left + (n as f32 + 1.0) * grid.cw, (top + (i as f32 + 0.25) * grid.ch).round(), *c, false, color(0xe6d9c4));
+                g.char(left + (n as f32 + 1.0) * grid.cw, (top + (i as f32 + 0.25) * grid.ch).round(), *c, 0, color(0xe6d9c4));
             }
         }
     }
@@ -298,7 +298,7 @@ fn draw_ops(g: &mut Gfx, ops: &[Op], dx: f32, dy: f32, grid: Grid) {
                 let (y, c) = (py(*y), color(*c));
                 let mut n = 0;
                 for ch in s.chars() {
-                    g.char(px(x + n as f32), y, ch, flags & BOLD != 0, c);
+                    g.char(px(x + n as f32), y, ch, *flags, c);
                     n += ch.len_utf16();
                 }
                 if flags & UNDERLINE != 0 {

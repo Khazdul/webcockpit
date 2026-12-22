@@ -1,6 +1,7 @@
 //! The player's colours and sizes (the web's Appearance settings), as the
 //! core last said them. The defaults are the web client's.
 
+use crate::gfx::Cell;
 use crate::model::{BOLD, Color, NONE};
 use serde::Deserialize;
 use std::sync::atomic::{AtomicBool, AtomicU8, AtomicU32, AtomicUsize, Ordering::Relaxed};
@@ -86,11 +87,12 @@ pub fn bold(fg: Color, flags: u8) -> Color {
 }
 
 /// The caret in a cell: left, top, width and height; a block is drawn under its letter.
-pub fn caret(cw: f32, ch: f32) -> ([f32; 4], bool) {
+pub fn caret(cell: &Cell) -> ([f32; 4], bool) {
+    let (cw, ch) = (cell.w, cell.h);
     match CURSOR.load(Relaxed) {
         b'k' => ([0.0, 0.0, cw, ch], true),
-        b'u' => ([0.0, ch - (ch / 10.0).ceil(), cw, (ch / 10.0).ceil()], false),
-        _ => ([0.0, 0.0, (cw / 6.0).ceil(), ch], false),
+        b'u' => ([0.0, ch - cell.caret(), cw, cell.caret()], false),
+        _ => ([0.0, 0.0, cell.caret(), ch], false),
     }
 }
 

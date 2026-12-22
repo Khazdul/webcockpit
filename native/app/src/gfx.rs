@@ -73,14 +73,42 @@ pub struct Cell {
     pub h: f32,
     base: f32,
     px: f32,
+    /// Device px a logical px.
+    pub scale: f32,
 }
 
-pub fn measure(px: f32) -> Cell {
-    let f = FontRef::from_index(REGULAR, 0).unwrap();
-    let m = f.metrics(&[]).scale(px);
-    let w = f.glyph_metrics(&[]).scale(px).advance_width(f.charmap().map('0'));
-    let h = (m.ascent + m.descent + m.leading).ceil();
-    Cell { w: w.round().max(1.0), h: h.max(1.0), base: m.ascent.round(), px }
+impl Cell {
+    /// The beam caret's width (ui.css: an eighth of the font, whole logical px).
+    pub fn caret(&self) -> f32 {
+        ((self.px / self.scale / 8.0).floor().max(1.0) * self.scale).round()
+    }
+}
+
+/// Hack's advance, its block's height, ascent and descent, em (src/theme/fonts.ts; hhea).
+const ADVANCE: f32 = 1233.0 / 2048.0;
+const BLOCK: f32 = 2442.0 / 2048.0;
+const ASCENT: f32 = 1901.0 / 2048.0;
+const DESCENT: f32 = 483.0 / 2048.0;
+
+/// The web client's cell (src/theme/cells.ts) for a font of about `size`
+/// logical px at `scale` device px a logical one: the size nudged so that the
+/// advance is whole, the height that the block fills, the baseline where
+/// Chromium has it. Between whole scales the cell is fitted to device px.
+pub fn measure(size: f32, scale: f32) -> Cell {
+    let w = (size * ADVANCE).round().max(1.0);
+    let whole = (scale - scale.round()).abs() < 1e-3;
+    let (cw, px, ch) = if whole {
+        let px = w / ADVANCE;
+        let margin = if scale > 1.0 { 1.0 } else { 0.5 };
+        (w * scale, px * scale, (px * BLOCK - margin + 1e-4).floor().max(1.0) * scale)
+    } else {
+        let cw = (w * scale).round().max(1.0);
+        (cw, cw / ADVANCE, (cw / ADVANCE * BLOCK - if scale < 1.5 { scale } else { 0.5 * scale } + 1e-4).floor().max(1.0))
+    };
+    // Chromium rounds the ascent and the descent to logical px.
+    let (up, down) = ((ASCENT * px / scale).round(), (DESCENT * px / scale).round());
+    let base = (((ch / scale - up - down) / 2.0).floor() + up) * scale;
+    Cell { w: cw, h: ch, base: base.round(), px, scale }
 }
 
 /// Fonts of the system's for the characters Hack does not have. Asking
@@ -128,7 +156,8 @@ pub struct Gfx {
     pub gl: glow::Context,
     view: Option<glow::UniformLocation>,
     ctx: ScaleContext,
-    glyphs: HashMap<(char, bool), Option<Glyph>>,
+    /// By character, and bold 1, italic 2.
+    glyphs: HashMap<(char, u8), Option<Glyph>>,
     icons: HashMap<String, HashMap<u32, Option<Glyph>>>,
     pen: (i32, i32, i32),
     data: Vec<f32>,
@@ -190,9 +219,9 @@ impl Gfx {
         }
         self.upload(0, 0, 4, 4, &[255; 16]);
         // The everyday characters now, so that no line waits for its letters.
-        for bold in [false, true] {
+        for style in [0, BOLD, ITALIC] {
             for c in ' '..='~' {
-                self.glyph(c, bold);
+                self.glyph(c, style);
             }
         }
     }
@@ -201,21 +230,23 @@ impl Gfx {
         unsafe { self.gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, glow::RED, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(px))) }
     }
 
-    fn glyph(&mut self, c: char, bold: bool) -> Option<Glyph> {
-        if let Some(g) = self.glyphs.get(&(c, bold)) {
+    fn glyph(&mut self, c: char, style: u8) -> Option<Glyph> {
+        if let Some(g) = self.glyphs.get(&(c, style)) {
             return *g;
         }
         let spare = if FontRef::from_index(REGULAR, 0)?.charmap().map(c) == 0 { Some(spare_font(c)?) } else { None };
-        let g = self.raster(c, bold, spare);
-        self.glyphs.insert((c, bold), g);
+        let g = self.raster(c, style, spare);
+        self.glyphs.insert((c, style), g);
         g
     }
 
-    fn raster(&mut self, c: char, bold: bool, spare: Option<Arc<Vec<u8>>>) -> Option<Glyph> {
-        let f = FontRef::from_index(spare.as_ref().map_or(if bold { BOLD_FACE } else { REGULAR }, |s| s.as_slice()), 0)?;
+    fn raster(&mut self, c: char, style: u8, spare: Option<Arc<Vec<u8>>>) -> Option<Glyph> {
+        let f = FontRef::from_index(spare.as_ref().map_or(if style & BOLD != 0 { BOLD_FACE } else { REGULAR }, |s| s.as_slice()), 0)?;
         let id = f.charmap().map(c);
-        let mut scaler = self.ctx.builder(f).size(self.cell.px).hint(false).build();
-        let img = Render::new(&[Source::Outline]).format(Format::Alpha).render(&mut scaler, id)?;
+        let mut scaler = self.ctx.builder(f).size(self.cell.px).hint(style & ITALIC == 0).build();
+        // Italic is the upright face leaning, as a browser makes it when a family has none.
+        let lean = (style & ITALIC != 0).then_some(Transform::new(1.0, 0.0, 0.25, 1.0, 0.0, 0.0));
+        let img = Render::new(&[Source::Outline]).format(Format::Alpha).transform(lean).render(&mut scaler, id)?;
         self.keep(&img.data, img.placement)
     }
 
@@ -283,12 +314,12 @@ impl Gfx {
         }
     }
 
-    /// One character in the cell whose top left corner is `x`, `y`.
-    pub fn char(&mut self, x: f32, y: f32, c: char, bold: bool, col: [f32; 4]) {
+    /// One character in the cell whose top left corner is `x`, `y`; `style`: `BOLD | ITALIC`.
+    pub fn char(&mut self, x: f32, y: f32, c: char, style: u8, col: [f32; 4]) {
         if c == ' ' {
             return;
         }
-        if let Some(g) = self.glyph(c, bold) {
+        if let Some(g) = self.glyph(c, style & (BOLD | ITALIC)) {
             let y = y + self.cell.base - g.top;
             self.quad([x + g.left, y, g.at[2], g.at[3]], g.at, col);
         }
@@ -390,4 +421,21 @@ pub fn rgb(c: Color, default: u32) -> [f32; 4] {
         _ => c & 0xffffff,
     };
     [(v >> 16 & 255) as f32 / 255.0, (v >> 8 & 255) as f32 / 255.0, (v & 255) as f32 / 255.0, 1.0]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The numbers of src/theme/cells.ts for Hack at 17 px (`nominalCell`).
+    #[test]
+    fn the_cell_is_the_web_clients() {
+        let c = measure(17.0, 2.0);
+        assert_eq!((c.w, c.h, c.base, c.caret()), (20.0, 36.0, 28.0, 4.0));
+        assert!((c.px - 33.2198).abs() < 1e-3);
+        let c = measure(17.0, 1.0);
+        assert_eq!((c.w, c.h, c.caret()), (10.0, 19.0, 2.0));
+        let c = measure(17.0, 1.5);
+        assert_eq!((c.w, c.h), (15.0, 28.0));
+    }
 }
