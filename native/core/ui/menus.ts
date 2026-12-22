@@ -8,11 +8,13 @@ import type { Cloud } from '../cloud';
 import type { Cockpit } from '../cockpit';
 import type { Transition } from '../../../src/gmcp/clock';
 import type { Runs } from '../runs';
+import type { Rect } from './svg';
 import { Bar, type BarButton, type BarHost } from './bar';
 import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups';
 import { LK } from './lantern';
 import { AboutPage, AccountPage, LoginPage, ProfilePage, ScriptsPage } from './pages';
 import { Scenery, StartMenu } from './start';
+import { DockPopup } from './dock-look';
 import { Popup } from './popup';
 import { SettingsPopup } from './settings-popup';
 import { Ui } from './ui';
@@ -65,7 +67,7 @@ export class Menus {
       profile: h.profile,
       capture: h.capture,
       keep: (cells, notice) => h.cockpit.setBar(cells, notice),
-      open: () => (this.ui.top instanceof Popup ? this.ui.top.id : null),
+      open: () => (this.ui.top instanceof Popup && this.ui.top.id !== 'dock' ? this.ui.top.id : null),
       press: (b) => void this.press(b),
       reconnect: () => void (h.connected() || h.enter()),
     }, this.ui);
@@ -128,6 +130,12 @@ export class Menus {
         },
       }));
     }
+  }
+
+  /** The Dock button of a docked pane, at `by` (logical px). */
+  dockLook(by: Rect): void {
+    this.ui.clear();
+    this.ui.push(new DockPopup(this.ui, this.bar, this.h.store, by));
   }
 
   /** Back to the start page (Exit in the bar). */

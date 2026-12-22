@@ -237,10 +237,10 @@ impl Editor {
                 g.rect((1 + s - a) as f32 * cw, y, (e - s) as f32 * cw, ch, ink(0x30507a));
             }
             for (n, c) in self.text[*a..*b].iter().enumerate() {
-                g.char((1 + n) as f32 * cw, y, *c, false, ink(0xc0c0c0));
+                g.char((1 + n) as f32 * cw, y, *c, 0, ink(0xc0c0c0));
             }
             if i == row && !self.read_only {
-                g.rect((1 + self.caret - a) as f32 * cw, y, (cw / 6.0).ceil(), ch, ink(0xf6b345));
+                g.rect((1 + self.caret - a) as f32 * cw, y, g.cell.caret(), ch, ink(0xf6b345));
             }
         }
         let y = h - (1.25 * ch).round();
@@ -253,7 +253,7 @@ impl Editor {
             (_, note) => (note, 0xd4a04e),
         };
         for (n, c) in say.chars().take(self.cols).enumerate() {
-            g.char((1 + n) as f32 * cw, y, c, false, ink(col));
+            g.char((1 + n) as f32 * cw, y, c, 0, ink(col));
         }
     }
 }

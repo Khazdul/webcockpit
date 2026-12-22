@@ -1,5 +1,5 @@
-//! Drawing in OpenGL ES 3: filled boxes and glyphs from one atlas, one draw
-//! call per frame. Knows of no window system: it is given a `glow` context.
+//! Drawing in OpenGL ES 3: filled boxes and glyphs from one atlas, and sheets,
+//! in one or two draw calls per frame (each costs the text some 2 us). Knows of no window system: it is given a `glow` context.
 
 use crate::look;
 use crate::map::Picture;
@@ -21,6 +21,8 @@ static BOLD_FACE: &[u8] = include_bytes!("../fonts/Hack-Bold.ttf");
 const ATLAS: i32 = 2048;
 /// Floats an instance: box, atlas box, colour.
 const STRIDE: usize = 12;
+/// Sheets a draw call: GLES 3 promises 16 textures, two are the atlas and the map.
+const SHEETS: usize = 14;
 
 const VERT: &str = r#"#version 300 es
 layout(location=0) in vec4 box;
@@ -40,13 +42,16 @@ const FRAG: &str = r#"#version 300 es
 precision mediump float;
 uniform sampler2D atlas;
 uniform sampler2D map;
-uniform sampler2D sheet;
+uniform sampler2D sheet[14];
 in highp vec2 uv;
 flat in vec4 c;
 out vec4 o;
 void main() {
   if (c.a < -1.0) {
-    o = texture(sheet, uv) * c.r;
+    vec4 s = vec4(0.0);
+    switch (int(c.g)) {
+CASES    }
+    o = s * c.r;
     return;
   }
   if (c.a < 0.0) {
@@ -73,14 +78,42 @@ pub struct Cell {
     pub h: f32,
     base: f32,
     px: f32,
+    /// Device px a logical px.
+    pub scale: f32,
 }
 
-pub fn measure(px: f32) -> Cell {
-    let f = FontRef::from_index(REGULAR, 0).unwrap();
-    let m = f.metrics(&[]).scale(px);
-    let w = f.glyph_metrics(&[]).scale(px).advance_width(f.charmap().map('0'));
-    let h = (m.ascent + m.descent + m.leading).ceil();
-    Cell { w: w.round().max(1.0), h: h.max(1.0), base: m.ascent.round(), px }
+impl Cell {
+    /// The beam caret's width (ui.css: an eighth of the font, whole logical px).
+    pub fn caret(&self) -> f32 {
+        ((self.px / self.scale / 8.0).floor().max(1.0) * self.scale).round()
+    }
+}
+
+/// Hack's advance, its block's height, ascent and descent, em (src/theme/fonts.ts; hhea).
+const ADVANCE: f32 = 1233.0 / 2048.0;
+const BLOCK: f32 = 2442.0 / 2048.0;
+const ASCENT: f32 = 1901.0 / 2048.0;
+const DESCENT: f32 = 483.0 / 2048.0;
+
+/// The web client's cell (src/theme/cells.ts) for a font of about `size`
+/// logical px at `scale` device px a logical one: the size nudged so that the
+/// advance is whole, the height that the block fills, the baseline where
+/// Chromium has it. Between whole scales the cell is fitted to device px.
+pub fn measure(size: f32, scale: f32) -> Cell {
+    let w = (size * ADVANCE).round().max(1.0);
+    let whole = (scale - scale.round()).abs() < 1e-3;
+    let (cw, px, ch) = if whole {
+        let px = w / ADVANCE;
+        let margin = if scale > 1.0 { 1.0 } else { 0.5 };
+        (w * scale, px * scale, (px * BLOCK - margin + 1e-4).floor().max(1.0) * scale)
+    } else {
+        let cw = (w * scale).round().max(1.0);
+        (cw, cw / ADVANCE, (cw / ADVANCE * BLOCK - if scale < 1.5 { scale } else { 0.5 * scale } + 1e-4).floor().max(1.0))
+    };
+    // Chromium rounds the ascent and the descent to logical px.
+    let (up, down) = ((ASCENT * px / scale).round(), (DESCENT * px / scale).round());
+    let base = (((ch / scale - up - down) / 2.0).floor() + up) * scale;
+    Cell { w: cw, h: ch, base: base.round(), px, scale }
 }
 
 /// Fonts of the system's for the characters Hack does not have. Asking
@@ -128,7 +161,10 @@ pub struct Gfx {
     pub gl: glow::Context,
     view: Option<glow::UniformLocation>,
     ctx: ScaleContext,
-    glyphs: HashMap<(char, bool), Option<Glyph>>,
+    /// By character, and bold 1, italic 2.
+    glyphs: HashMap<(char, u8), Option<Glyph>>,
+    /// Those of ASCII, by character and style.
+    everyday: [Option<Option<Glyph>>; 512],
     icons: HashMap<String, HashMap<u32, Option<Glyph>>>,
     pen: (i32, i32, i32),
     data: Vec<f32>,
@@ -137,8 +173,12 @@ pub struct Gfx {
     pub cell: Cell,
     /// The map as it is now.
     pub map: Option<Picture>,
-    /// The menus' sheets, the nearest last.
+    /// The sheets, the nearest last: the panes' (`z` under 0) and the menus'.
     pub sheets: Vec<(Place, glow::NativeTexture)>,
+    /// Which boxes of `data` are sheets, and their pictures.
+    laid: Vec<(usize, glow::NativeTexture)>,
+    /// What the texture units from 2 on hold.
+    bound: [Option<glow::NativeTexture>; SHEETS],
 }
 
 impl Gfx {
@@ -147,7 +187,8 @@ impl Gfx {
             let prog = gl.create_program().unwrap();
             for (kind, src) in [(glow::VERTEX_SHADER, VERT), (glow::FRAGMENT_SHADER, FRAG)] {
                 let s = gl.create_shader(kind).unwrap();
-                gl.shader_source(s, src);
+                let cases: String = (0..SHEETS).map(|i| format!("case {i}: s = textureLod(sheet[{i}], uv, 0.0); break;\n")).collect();
+                gl.shader_source(s, &src.replace("CASES", &cases));
                 gl.compile_shader(s);
                 assert!(gl.get_shader_compile_status(s), "{}", gl.get_shader_info_log(s));
                 gl.attach_shader(prog, s);
@@ -171,10 +212,10 @@ impl Gfx {
             gl.blend_func(glow::ONE, glow::ONE_MINUS_SRC_ALPHA);
             gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
             gl.uniform_1_i32(gl.get_uniform_location(prog, "map").as_ref(), 1);
-            gl.uniform_1_i32(gl.get_uniform_location(prog, "sheet").as_ref(), 2);
+            gl.uniform_1_i32_slice(gl.get_uniform_location(prog, "sheet").as_ref(), &std::array::from_fn::<i32, SHEETS, _>(|i| i as i32 + 2));
             gl.get_uniform_location(prog, "view")
         };
-        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, sheets: vec![] };
+        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, sheets: vec![], laid: vec![], bound: [None; SHEETS] };
         g.set_cell(cell);
         g
     }
@@ -183,6 +224,7 @@ impl Gfx {
     pub fn set_cell(&mut self, cell: Cell) {
         self.cell = cell;
         self.glyphs.clear();
+        self.everyday = [None; 512];
         self.icons.clear();
         self.pen = (8, 0, 8);
         unsafe {
@@ -190,9 +232,9 @@ impl Gfx {
         }
         self.upload(0, 0, 4, 4, &[255; 16]);
         // The everyday characters now, so that no line waits for its letters.
-        for bold in [false, true] {
+        for style in [0, BOLD, ITALIC] {
             for c in ' '..='~' {
-                self.glyph(c, bold);
+                self.glyph(c, style);
             }
         }
     }
@@ -201,21 +243,31 @@ impl Gfx {
         unsafe { self.gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, glow::RED, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(px))) }
     }
 
-    fn glyph(&mut self, c: char, bold: bool) -> Option<Glyph> {
-        if let Some(g) = self.glyphs.get(&(c, bold)) {
+    fn glyph(&mut self, c: char, style: u8) -> Option<Glyph> {
+        // Every character of the screen comes here at every picture: the everyday ones without a search.
+        let at = (c as usize) << 2 | (style & (BOLD | ITALIC)) as usize;
+        if let Some(Some(g)) = self.everyday.get(at) {
+            return *g;
+        }
+        if let Some(g) = self.glyphs.get(&(c, style)) {
             return *g;
         }
         let spare = if FontRef::from_index(REGULAR, 0)?.charmap().map(c) == 0 { Some(spare_font(c)?) } else { None };
-        let g = self.raster(c, bold, spare);
-        self.glyphs.insert((c, bold), g);
+        let g = self.raster(c, style, spare);
+        self.glyphs.insert((c, style), g);
+        if let Some(e) = self.everyday.get_mut(at) {
+            *e = Some(g);
+        }
         g
     }
 
-    fn raster(&mut self, c: char, bold: bool, spare: Option<Arc<Vec<u8>>>) -> Option<Glyph> {
-        let f = FontRef::from_index(spare.as_ref().map_or(if bold { BOLD_FACE } else { REGULAR }, |s| s.as_slice()), 0)?;
+    fn raster(&mut self, c: char, style: u8, spare: Option<Arc<Vec<u8>>>) -> Option<Glyph> {
+        let f = FontRef::from_index(spare.as_ref().map_or(if style & BOLD != 0 { BOLD_FACE } else { REGULAR }, |s| s.as_slice()), 0)?;
         let id = f.charmap().map(c);
-        let mut scaler = self.ctx.builder(f).size(self.cell.px).hint(false).build();
-        let img = Render::new(&[Source::Outline]).format(Format::Alpha).render(&mut scaler, id)?;
+        let mut scaler = self.ctx.builder(f).size(self.cell.px).hint(style & ITALIC == 0).build();
+        // Italic is the upright face leaning, as a browser makes it when a family has none.
+        let lean = (style & ITALIC != 0).then_some(Transform::new(1.0, 0.0, 0.25, 1.0, 0.0, 0.0));
+        let img = Render::new(&[Source::Outline]).format(Format::Alpha).transform(lean).render(&mut scaler, id)?;
         self.keep(&img.data, img.placement)
     }
 
@@ -283,12 +335,12 @@ impl Gfx {
         }
     }
 
-    /// One character in the cell whose top left corner is `x`, `y`.
-    pub fn char(&mut self, x: f32, y: f32, c: char, bold: bool, col: [f32; 4]) {
+    /// One character in the cell whose top left corner is `x`, `y`; `style`: `BOLD | ITALIC`.
+    pub fn char(&mut self, x: f32, y: f32, c: char, style: u8, col: [f32; 4]) {
         if c == ' ' {
             return;
         }
-        if let Some(g) = self.glyph(c, bold) {
+        if let Some(g) = self.glyph(c, style & (BOLD | ITALIC)) {
             let y = y + self.cell.base - g.top;
             self.quad([x + g.left, y, g.at[2], g.at[3]], g.at, col);
         }
@@ -301,6 +353,7 @@ impl Gfx {
         unsafe {
             let gl = &self.gl;
             gl.active_texture(glow::TEXTURE2);
+            self.bound = [None; SHEETS];
             match s {
                 Ok(Sheet { place, w, h, px }) => {
                     let tex = old.map_or_else(|| gl.create_texture().unwrap(), |o| o.1);
@@ -322,35 +375,37 @@ impl Gfx {
         }
     }
 
-    /// The sheets over what is drawn, `scale` px a logical px.
-    fn lay_sheets(&mut self, scale: f32) {
-        self.data.clear();
-        for (p, _) in &self.sheets {
-            let r = p.rect.map(|v| (v * scale).round());
+    /// Lays the sheets that `which` wants over what is drawn so far.
+    pub fn lay(&mut self, which: impl Fn(&Place) -> bool) {
+        for (p, tex) in &self.sheets {
+            if !which(p) {
+                continue;
+            }
+            let r = p.rect.map(|v| (v * self.cell.scale).round());
+            let slot = (self.laid.len() % SHEETS) as f32;
+            self.laid.push((self.data.len() / STRIDE, *tex));
             self.data.extend(r);
             self.data.extend([0.0, 0.0, 1.0, 1.0]);
-            self.data.extend([p.opacity, 0.0, 0.0, -2.0]);
-        }
-        unsafe {
-            let bytes = std::slice::from_raw_parts(self.data.as_ptr().cast::<u8>(), self.data.len() * 4);
-            self.gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
-            self.gl.active_texture(glow::TEXTURE2);
-            for (i, (_, tex)) in self.sheets.iter().enumerate() {
-                self.gl.bind_texture(glow::TEXTURE_2D, Some(*tex));
-                for a in 0..3 {
-                    self.gl.vertex_attrib_pointer_f32(a, 4, glow::FLOAT, false, STRIDE as i32 * 4, (i * STRIDE * 4) as i32 + a as i32 * 16);
-                }
-                self.gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, 1);
-            }
-            for a in 0..3 {
-                self.gl.vertex_attrib_pointer_f32(a, 4, glow::FLOAT, false, STRIDE as i32 * 4, a as i32 * 16);
-            }
-            self.gl.active_texture(glow::TEXTURE0);
+            self.data.extend([p.opacity, slot, 0.0, -2.0]);
         }
     }
 
-    /// Clears to `bg` and draws everything given since the last frame.
-    pub fn flush(&mut self, w: u32, h: u32, bg: [f32; 4], scale: f32) {
+    /// The boxes `from..to` of what was given.
+    fn boxes(&self, from: usize, to: usize) {
+        if from == to {
+            return;
+        }
+        unsafe {
+            for a in 0..3 {
+                self.gl.vertex_attrib_pointer_f32(a, 4, glow::FLOAT, false, STRIDE as i32 * 4, (from * STRIDE * 4) as i32 + a as i32 * 16);
+            }
+            self.gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, (to - from) as i32);
+        }
+    }
+
+    /// Clears to `bg` and draws everything given since the last frame, the menus' sheets on top.
+    pub fn flush(&mut self, w: u32, h: u32, bg: [f32; 4]) {
+        self.lay(|p| p.z >= 0);
         unsafe {
             self.gl.viewport(0, 0, w as i32, h as i32);
             self.gl.clear_color(bg[0], bg[1], bg[2], 1.0);
@@ -359,15 +414,27 @@ impl Gfx {
             if let Some(m) = self.map {
                 self.gl.active_texture(glow::TEXTURE1);
                 self.gl.bind_texture(glow::TEXTURE_2D, Some(m.tex));
-                self.gl.active_texture(glow::TEXTURE0);
             }
             let bytes = std::slice::from_raw_parts(self.data.as_ptr().cast::<u8>(), self.data.len() * 4);
             self.gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
-            self.gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, (self.data.len() / STRIDE) as i32);
+            let mut done = 0;
+            for (n, some) in self.laid.chunks(SHEETS).enumerate() {
+                if n > 0 {
+                    self.boxes(done, some[0].0);
+                    done = some[0].0;
+                }
+                for (i, (_, tex)) in some.iter().enumerate().filter(|(i, s)| self.bound[*i] != Some(s.1)) {
+                    self.gl.active_texture(glow::TEXTURE2 + i as u32);
+                    self.gl.bind_texture(glow::TEXTURE_2D, Some(*tex));
+                }
+                for (b, s) in self.bound.iter_mut().zip(some) {
+                    *b = Some(s.1);
+                }
+            }
+            self.boxes(done, self.data.len() / STRIDE);
+            self.gl.active_texture(glow::TEXTURE0);
         }
-        if !self.sheets.is_empty() {
-            self.lay_sheets(scale);
-        }
+        self.laid.clear();
         self.data.clear();
     }
 
@@ -390,4 +457,21 @@ pub fn rgb(c: Color, default: u32) -> [f32; 4] {
         _ => c & 0xffffff,
     };
     [(v >> 16 & 255) as f32 / 255.0, (v >> 8 & 255) as f32 / 255.0, (v & 255) as f32 / 255.0, 1.0]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The numbers of src/theme/cells.ts for Hack at 17 px (`nominalCell`).
+    #[test]
+    fn the_cell_is_the_web_clients() {
+        let c = measure(17.0, 2.0);
+        assert_eq!((c.w, c.h, c.base, c.caret()), (20.0, 36.0, 28.0, 4.0));
+        assert!((c.px - 33.2198).abs() < 1e-3);
+        let c = measure(17.0, 1.0);
+        assert_eq!((c.w, c.h, c.caret()), (10.0, 19.0, 2.0));
+        let c = measure(17.0, 1.5);
+        assert_eq!((c.w, c.h), (15.0, 28.0));
+    }
 }

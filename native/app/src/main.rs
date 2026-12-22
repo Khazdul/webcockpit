@@ -60,13 +60,12 @@ struct Win {
 }
 
 impl Win {
-    /// The panes' cells; the last row is the input line's, half a row higher.
-    fn grid(&self, own: bool) -> Grid {
+    /// The panes' cells, from the top; the last row is the input line's.
+    fn grid(&self) -> Grid {
         let s = self.window.inner_size();
         let Cell { w: cw, h: ch, .. } = self.gfx.cell;
         let (w, h) = (s.width as f32, s.height as f32);
-        let low = h - (ch / 2.0).round();
-        Grid { y0: if own { 0.0 } else { low - (low / ch).floor() * ch }, cw, ch, w, h }
+        Grid { y0: 0.0, cw, ch, w, h }
     }
     fn resize(&self, s: winit::dpi::PhysicalSize<u32>) {
         if let (Some(w), Some(h)) = (NonZeroU32::new(s.width), NonZeroU32::new(s.height)) {
@@ -82,7 +81,7 @@ impl Win {
     }
     fn show(&mut self) {
         let s = self.window.inner_size();
-        self.gfx.flush(s.width, s.height, rgb(look::BG, 0), self.window.scale_factor() as f32);
+        self.gfx.flush(s.width, s.height, rgb(look::BG, 0));
     }
 }
 
@@ -167,7 +166,7 @@ struct App {
 }
 
 fn cell_for(window: &Window) -> Cell {
-    measure((look::size() as f64 * window.scale_factor()) as f32)
+    measure(look::size(), window.scale_factor() as f32)
 }
 
 impl App {
@@ -245,13 +244,13 @@ impl App {
 
     fn tell_size(&self) {
         let Some(win) = &self.win else { return };
-        let g = win.grid(false);
-        let (cols, rows) = ((g.w / g.cw) as u16, ((g.h - g.y0) / g.ch) as u16);
+        let g = win.grid();
+        let (cols, rows) = ((g.w / g.cw) as u16, (g.h / g.ch) as u16);
         (self.to_core)(UiEvent::Size { cols, rows, cell: [g.cw, g.ch, win.window.scale_factor() as f32], px: [g.w, g.h], full: win.window.fullscreen().is_some() });
     }
 
     fn tell_own(&self, pane: &str, win: &Win) {
-        let g = win.grid(true);
+        let g = win.grid();
         let (cols, rows) = ((g.w / g.cw - 1.0).max(1.0) as u16, (g.h / g.ch).max(1.0) as u16);
         (self.to_core)(UiEvent::Own { pane: pane.into(), cols, rows, cell: [g.cw, g.ch, win.window.scale_factor() as f32] });
     }
@@ -279,35 +278,37 @@ impl App {
         if !win.surface.is_current(&win.ctx) {
             win.ctx.make_current(&win.surface).expect("make current");
         }
-        let grid = win.grid(false);
+        let grid = win.grid();
         let [gx, gy, gw, gh] = self.game;
         let [ix, y, w, line_h] = self.line;
         let picture = self.pictures.lock().unwrap().show();
         let g = &mut win.gfx;
         g.map = picture;
-        let Cell { w: cw, h: ch, .. } = g.cell;
+        let Cell { w: cw, .. } = g.cell;
         self.text.draw(g, gx, gy, gw, gh);
-        // The input line.
-        let pad = ix + (cw / 2.0).round();
-        let cols = ((w - cw) / cw).max(1.0) as usize;
-        g.rect(ix, y, w, 1.0, rgb(8, 0));
-        let ty = (y + (line_h - ch) / 2.0).round();
+        // The input line: `> `, then the text; what is selected is inverse.
+        g.char(ix, y, '>', 0, rgb(ECHO, 0));
+        let x0 = ix + 2.0 * cw;
+        let cols = (w / cw - 2.0).max(1.0) as usize;
         let text = self.input.shown();
         let first = (self.input.caret() + 1).saturating_sub(cols);
         self.input_first = first;
-        if let Some((a, b)) = self.input.selection() {
-            let (a, b) = (a.max(first), b.max(first).min(first + cols));
-            g.rect(pad + (a - first) as f32 * cw, ty, (b - a) as f32 * cw, ch, rgb(TRUECOLOR | 0x30507a, 0));
+        let sel = self.input.selection().map_or(0..0, |(a, b)| a..b);
+        for (i, c) in text.iter().enumerate().skip(first).take(cols) {
+            let x = x0 + (i - first) as f32 * cw;
+            if sel.contains(&i) {
+                g.rect(x, y, cw, line_h, rgb(look::FG, 0));
+            }
+            g.char(x, y, *c, 0, if sel.contains(&i) { rgb(look::BG, 0) } else { rgb(ECHO, 0) });
         }
-        let caret = (self.input.caret() - first) as f32;
-        let ([dx, dy, dw, dh], block) = look::caret(cw, ch);
-        let keys = self.panes.focus.is_none();
-        if keys {
-            g.rect(pad + caret * cw + dx, ty + dy, dw, dh, rgb(ECHO, 0));
-        }
-        for (i, c) in text.iter().skip(first).take(cols).enumerate() {
-            let under = keys && block && i as f32 == caret;
-            g.char(pad + i as f32 * cw, ty, *c, false, rgb(if under { look::BG } else { ECHO }, 0));
+        if self.panes.focus.is_none() && sel.is_empty() {
+            let at = self.input.caret() - first;
+            let ([dx, dy, dw, dh], block) = look::caret(&g.cell);
+            let x = x0 + at as f32 * cw;
+            g.rect(x + dx, y + dy, dw, dh, rgb(look::FG, 0));
+            if let Some(c) = text.get(first + at).filter(|_| block) {
+                g.char(x, y, *c, 0, rgb(look::BG, 0));
+            }
         }
         self.panes.draw(g, "", grid);
         if self.asking {
@@ -327,7 +328,7 @@ impl App {
         win.surface.swap_buffers(&win.ctx).expect("swap");
         for (id, own) in self.own.values_mut() {
             own.ctx.make_current(&own.surface).expect("make current");
-            let grid = own.grid(true);
+            let grid = own.grid();
             own.gfx.map = picture;
             self.panes.draw(&mut own.gfx, id, grid);
             own.show();
@@ -365,20 +366,21 @@ impl App {
     /// Where the game's text and the input line are now, in pixels.
     fn place(&mut self) {
         let Some(win) = &self.win else { return };
-        let g = win.grid(false);
-        let line = input_height(&win.gfx.cell);
+        let g = win.grid();
+        let line = g.ch;
         let l = &self.panes.layout;
         if l.game[2] == 0.0 {
             // Nothing said yet, or P1a's core: the whole window.
-            self.game = [0.0, 0.0, g.w, g.h - line];
-            self.line = [0.0, g.h - line, g.w, line];
+            let rows = (g.h / g.ch).floor().max(2.0) - 1.0;
+            self.game = [0.0, 0.0, g.w, rows * line];
+            self.line = [0.0, rows * line, g.w, line];
             return;
         }
-        let (cols, rows) = ((g.w / g.cw).floor(), ((g.h - g.y0) / g.ch).floor());
+        let cols = (g.w / g.cw).floor();
         let right = |r: scene::Rect| if r[0] + r[2] >= cols { g.w } else { ((r[0] + r[2]) * g.cw).round() };
         let (r, x) = (l.input, (l.input[0] * g.cw).round());
         let y = (g.y0 + r[1] * g.ch).round();
-        self.line = [x, y, right(r) - x, if r[1] + 1.0 >= rows { g.h - y } else { g.ch }];
+        self.line = [x, y, right(r) - x, g.ch];
         let (r, x) = (l.game, (l.game[0] * g.cw).round());
         let y = if r[1] <= 0.0 { 0.0 } else { (g.y0 + r[1] * g.ch).round() };
         self.game = [x, y, right(r) - x, (g.y0 + (r[1] + r[3]) * g.ch).round() - y];
@@ -511,8 +513,8 @@ impl App {
 
     /// The mouse in the cells of the window it is in.
     fn cell(&self) -> (f32, f32) {
-        let own = self.own.values().find(|o| o.0 == self.over).map(|o| o.1.grid(true));
-        let Some(g) = own.or_else(|| self.win.as_ref().map(|w| w.grid(false))) else { return (0.0, 0.0) };
+        let own = self.own.values().find(|o| o.0 == self.over).map(|o| o.1.grid());
+        let Some(g) = own.or_else(|| self.win.as_ref().map(|w| w.grid())) else { return (0.0, 0.0) };
         g.cell(self.mouse.0, self.mouse.1)
     }
 
@@ -525,14 +527,15 @@ impl App {
         if !self.over.is_empty() || self.panes.at("", cx, cy).is_some() {
             return true;
         }
-        let Some(win) = &self.win else { return false };
         let (x, y) = self.mouse;
-        let half = win.gfx.cell.w / 2.0;
         let [gx, gy, gw, gh] = self.game;
         let [ix, iy, iw, ih] = self.line;
-        let w = win.window.inner_size().width as f32;
-        let in_x = |x0: f32, wide: f32| x >= x0 + if x0 > 0.0 { half } else { 0.0 } && x < x0 + wide - if x0 + wide < w { half } else { 0.0 };
-        !(in_x(gx, gw) && y >= gy + if gy > 0.0 { half } else { 0.0 } && y < gy + gh || in_x(ix, iw) && y >= iy && y < iy + ih)
+        // (Below the input line there is less than a row left: it is the line's too.)
+        !(x >= gx && x < gx + gw && y >= gy && y < gy + gh || x >= ix && x < ix + iw && y >= iy && (y < iy + ih || iy + 2.0 * ih > self.height()))
+    }
+
+    fn height(&self) -> f32 {
+        self.win.as_ref().map_or(0.0, |w| w.window.inner_size().height as f32)
     }
 
     /// The mouse is the menus': on a sheet, or anywhere while they have it.
@@ -589,7 +592,7 @@ impl App {
     fn input_char(&self) -> usize {
         let Some(win) = &self.win else { return 0 };
         let cw = win.gfx.cell.w;
-        self.input_first + ((self.mouse.0 - self.line[0] - (cw / 2.0).round()) / cw).round().max(0.0) as usize
+        self.input_first + ((self.mouse.0 - self.line[0]) / cw - 2.0).round().max(0.0) as usize
     }
 
     /// The pointer says that the divider can be dragged.
@@ -896,13 +899,9 @@ fn ask(g: &mut Gfx, w: f32, h: f32) {
     g.rect(x, y, bw, bh, rgb(TRUECOLOR | 0x1c1814, 0));
     for (i, r) in rows.iter().enumerate() {
         for (n, c) in r.chars().enumerate() {
-            g.char(x + (n + 2) as f32 * cw, y + (i + 1) as f32 * ch, c, i == 0, rgb(TRUECOLOR | 0xe6d9c4, 0));
+            g.char(x + (n + 2) as f32 * cw, y + (i + 1) as f32 * ch, c, u8::from(i == 0), rgb(TRUECOLOR | 0xe6d9c4, 0));
         }
     }
-}
-
-fn input_height(c: &Cell) -> f32 {
-    (c.h * 1.5).round()
 }
 
 /// A context that shares its textures with the window's, for the map's
@@ -978,7 +977,14 @@ impl ApplicationHandler<AppEvent> for App {
             }
             AppEvent::Map | AppEvent::Font => {}
             AppEvent::Sheet(s) => {
-                if let Some(win) = &mut self.win {
+                // `own/<pane>/...` lies in the pane's own window (core/cockpit.ts).
+                let id = s.as_ref().map_or_else(|id| id, |s| &s.place.id);
+                let own = id.strip_prefix("own/").and_then(|r| r.split('/').next());
+                let win = match own {
+                    Some(pane) => self.own.values_mut().find(|(p, _)| p == pane).map(|o| &mut o.1),
+                    None => self.win.as_mut(),
+                };
+                if let Some(win) = win {
                     if !win.surface.is_current(&win.ctx) {
                         win.ctx.make_current(&win.surface).expect("make current");
                     }

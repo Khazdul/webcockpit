@@ -1,22 +1,21 @@
 // The Settings popup (src/chrome/popups/settings-popup.tsx): the settings
 // that this app has. Left out until it does them: the font, padding,
 // autosuggest, the cursor's blinking, the map's tokens and its own files,
-// the size of its hover text, the docks' theme, border and background, and
-// the weather.
+// the size of its hover text, the docks' theme, and the weather.
 
 import { PREVIEW, PREVIEW_AFTER, PREVIEW_ECHO, PREVIEW_PROMPT, type PreviewLine, colorChoices, groupDigits, parseHex } from '../../../src/chrome/appearance-model';
 import { mapBgChoice, seasonNow, tilesetCreditNow } from '../../../src/chrome/mapper-model';
 import { NPC_MODE_CHOICES } from '../../../src/chrome/pane-options-model';
-import { PANE_COLORS } from '../../../src/layout/types';
 import { MAP_BACKGROUNDS } from '../../../src/map/backgrounds';
 import { TILESET_CARDS, chooseTileset, tilesetChoice, tilesetPreviewPath } from '../../../src/map/tilesets';
 import type { SettingsStore } from '../../../src/settings/store';
 import { type AppearanceSettings, CURSOR_STYLES, FONT_SIZE_MAX, FONT_SIZE_MIN, type MapHoverMode, SCROLLBACK_CHOICES } from '../../../src/settings/types';
-import { mix, paneBorder, paneEffectiveBg } from '../../../src/theme/color';
+import { mix } from '../../../src/theme/color';
 import { ANSI_NAMES, DOS_PALETTE, INPUT_COLORS, INPUT_COLOR_IDS, type NamedColor, TERMINAL_BG_PRESETS, TERMINAL_FG_PRESETS, backgroundPatch, backgroundTheme, presetName } from '../../../src/theme/presets';
-import { inputHex, tintDot } from '../look';
+import { inputHex } from '../look';
 import type { Cockpit } from '../cockpit';
 import type { Bar } from './bar';
+import { dockRows } from './dock-look';
 import { Field } from './lantern';
 import { type Option, Pen, Popup, alpha } from './popup';
 import { type Rect, Svg, width, wrap } from './svg';
@@ -351,34 +350,14 @@ export class SettingsPopup extends Popup {
   // --------------------------------------------------------------- docks
 
   private docks(p: Pen): void {
-    const { e, sf, s, at } = p;
-    const all = this.store.get();
+    const { e, sf, at } = p;
     const k = 0.846;
     p.y += e(0.15 * k);
-    for (const l of wrap(p.font(k), 'The look of every dock. A floating pane keeps its own colour.', at.w - 2 * e(1.077 * k))) {
+    for (const l of wrap(p.font(k), 'The look of every dock. A floating pane keeps its own look.', at.w - 2 * e(1.077 * k))) {
       p.text(at.x + e(1.077 * k), p.y, e(1.27 * k), l, sf.faint, { k });
       p.y += e(1.27 * k);
     }
     p.y += e(0.46 * k);
-    p.setting('Colour', (x, m) => {
-      const [d, gap] = [e(1.38), e(0.31)];
-      const wide = PANE_COLORS.length * d + (PANE_COLORS.length - 1) * gap;
-      const left = x - 2 - wide;
-      const cur = PANE_COLORS.indexOf(all.dockLook.color);
-      const set = (i: number): void => this.store.update((q) => {
-        q.dockLook = { ...q.dockLook, color: PANE_COLORS[(i + PANE_COLORS.length) % PANE_COLORS.length]! };
-      });
-      PANE_COLORS.forEach((c, i) => {
-        const r = { x: left + i * (d + gap), y: m - d / 2, w: d, h: d };
-        const id = `dock-${c}`;
-        const bg = all.appearance.bg;
-        s.box(r, { r: 3, fill: [paneEffectiveBg(c, bg)], ...(i === cur ? { shadow: [{ spread: 1, color: sf.bg }, { spread: 2, color: sf.hot }] } : { border: p.hot(id) ? sf.borderHot : alpha(sf.hot, 0.18) }) });
-        const o = e(0.46);
-        s.box({ x: r.x + (d - o) / 2, y: m - o / 2, w: o, h: o }, { r: o / 2, fill: [tintDot(paneBorder(c, bg), p.light)] });
-        p.hots.push({ id, rect: r, press: () => (this.pressed('dock'), set(i), this.ui.changed()) });
-        if (i === Math.max(0, cur)) p.ring('dock', r, 2);
-      });
-      p.controls.push({ id: 'dock', rect: { x: left, y: m - d / 2, w: wide, h: d }, press: () => set(cur + 1), key: (n) => (n === 'ArrowLeft' ? (set(cur - 1), true) : n === 'ArrowRight' ? (set(cur + 1), true) : false) });
-    });
+    dockRows(p, this.store, (label, ctl) => p.setting(label, ctl));
   }
 }

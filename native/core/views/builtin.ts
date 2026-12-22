@@ -4,7 +4,6 @@
 import type { GameState } from '../../../src/gmcp/state';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import type { SettingsStore } from '../../../src/settings/store';
-import { type ClickId, type ClickView, CARD_TABS, type CardEnv, type CardTab, Pending, SENSES, clickCommand, iconsView, loreView, quietText, ringView, shieldsView, statsView, statusView, vitalView, VITAL_LABEL, wimpyAt } from '../../../src/panes/character-model';
 import { type BarView, type IconView, type MemberEnv, fightView, groupVitals, memberView, tankIcon } from '../../../src/panes/group-model';
 import { ICONS } from '../../../src/panes/icons';
 import { groupColors, resolveColor, signalColors } from '../../../src/panes/palette';
@@ -30,7 +29,7 @@ const inks = (t: PaneTheme): { text: number; label: number; mid: number; track: 
   track: hex(t.ramp.track),
   bg: hex(t.bg),
 });
-const tipText = (title: string | null, tip: string | null): string => [title, tip].filter((x, i, a) => x && a.indexOf(x) === i).join('\n');
+export const tipText = (title: string | null, tip: string | null): string => [title, tip].filter((x, i, a) => x && a.indexOf(x) === i).join('\n');
 /** An icon in two cells. */
 const icon = (s: Scene, x: number, y: number, v: { icon: keyof typeof ICONS; color: string }): void => s.icon(x, y + 0.08, 0.84, ICONS[v.icon], hex(v.color));
 
@@ -59,7 +58,13 @@ export class TimersView implements Pane {
     const view = game.timers.view(now);
     const groups = timersModel({ view, settings: st, now, light: t.light, width: cols, charW: 1 });
     const ink = inks(t);
-    if (this.menu) return this.herbs(s, cols, rows, t, view.herbs);
+    if (this.menu) {
+      this.hidden = Math.max(0, view.herbs.length - (rows - 1) - this.top);
+      return herbList(s, cols, rows, t, view.herbs, this.top, (key) => {
+        if (key) game.timers.addHerb(key);
+        this.open(false);
+      });
+    }
     let y = -this.top;
     const shown = (): boolean => y >= 0 && y < rows;
     for (const g of groups) {
@@ -123,27 +128,18 @@ export class TimersView implements Pane {
     this.top = 0;
     this.env.changed(this);
   }
+}
 
-  private herbs(s: Scene, cols: number, rows: number, t: PaneTheme, list: ReturnType<GameState['timers']['view']>['herbs']): void {
-    const ink = inks(t);
-    s.text(0, 0, 'Start a herblore', ink.label);
-    s.text(cols - 2, 0, '×', ink.label, BOLD);
-    s.hot({ x: cols - 3, y: 0, w: 3, h: 1, tip: 'Close', go: () => this.open(false) });
-    list.slice(this.top, this.top + rows - 1).forEach((h, i) => {
-      s.text(1, i + 1, fit(h.name, cols - 1), h.active ? ink.mid : ink.text);
-      s.hot({
-        x: 0,
-        y: i + 1,
-        w: cols,
-        h: 1,
-        go: () => {
-          this.env.game.timers.addHerb(h.key);
-          this.open(false);
-        },
-      });
-    });
-    this.hidden = Math.max(0, list.length - (rows - 1) - this.top);
-  }
+/** The herblores to start; `done` with the one picked, or none. */
+export function herbList(s: Scene, cols: number, rows: number, t: PaneTheme, list: ReturnType<GameState['timers']['view']>['herbs'], top: number, done: (key: string | null) => void): void {
+  const ink = inks(t);
+  s.text(0, 0, 'Start a herblore', ink.label);
+  s.text(cols - 2, 0, '×', ink.label, BOLD);
+  s.hot({ x: cols - 3, y: 0, w: 3, h: 1, tip: 'Close', go: () => done(null) });
+  list.slice(top, top + rows - 1).forEach((h, i) => {
+    s.text(1, i + 1, fit(h.name, cols - 1), h.active ? ink.mid : ink.text);
+    s.hot({ x: 0, y: i + 1, w: cols, h: 1, go: () => done(h.key) });
+  });
 }
 
 // -------------------------------------------------------------------- group
@@ -232,155 +228,5 @@ export class GroupView implements Pane {
     }
     if (cut) s.text(0, y, `↓ ${members.length - room + 1} more members`, 0xd4a04e);
     if (ticking) this.env.wake(this, now + 1000 - (now % 1000));
-  }
-}
-
-// ---------------------------------------------------------------- character
-
-export class CharacterView implements Pane {
-  readonly id = 'character';
-  private tab: CardTab = 'status';
-  private readonly pending = new Pending();
-  constructor(private readonly env: PaneEnv) {}
-  title = (): string => this.env.game.char.name ?? 'Character';
-
-  /** GMCP said something about the character. */
-  settle(): void {
-    this.pending.settle(this.env.game.char.view());
-  }
-
-  private click(id: ClickId, fighting: boolean): void {
-    const now = Date.now();
-    this.pending.expire(now);
-    const v = this.env.game.char.view();
-    const command = clickCommand(id, v, fighting);
-    if (!command || this.pending.has(id) || !this.env.playing()) return;
-    this.pending.start(id, v, now);
-    this.env.send(command);
-    this.env.changed(this);
-  }
-
-  render(s: Scene, cols: number, rows: number, t: PaneTheme): void {
-    const { game, settings } = this.env;
-    const st = settings.get();
-    const v = game.char.view();
-    const ink = inks(t);
-    const now = Date.now();
-    this.pending.expire(now);
-    const fighting = game.group.fight().opponent !== null;
-    const e: CardEnv = { clicks: this.env.playing(), fighting, pending: this.pending };
-    const hot = (x: number, y: number, w: number, c: ClickView): void => s.hot({ x, y, w, h: 1, tip: tipText(c.tipTitle, c.tip), ...(c.command && !c.pending ? { go: () => this.click(c.id, fighting) } : {}) });
-
-    // Level, experience and travel points; the switches at the right.
-    const r = ringView(v);
-    s.text(0, 0, `Lv ${r.level}`, ink.text, BOLD);
-    const icons = iconsView(v, e);
-    const iconsAt = cols - icons.length * 2.5 + 0.5;
-    icons.forEach((c, i) => {
-      const x = iconsAt + i * 2.5;
-      s.icon(x, 0.08, 0.84, ICONS[c.icon], c.pending ? 0xd4a04e : c.on ? ink.text : mix(ink.bg, ink.label, 0.5));
-      hot(x, 0, 2, c);
-    });
-    const barAt = r.level.length + 4;
-    const barW = iconsAt - barAt - 1.5;
-    if (barW > 3) {
-      s.rect(barAt, 0.22, barW, 0.24, ink.track);
-      s.rect(barAt, 0.22, barW * r.base, 0.24, 0x8a7440);
-      s.rect(barAt + barW * r.base, 0.22, barW * Math.min(r.gain, 1 - r.base), 0.24, 0xe0b85a);
-      s.bar(barAt, 0.12, barW, 0.2, r.tp, 0x5d86b8, ink.track);
-      s.hot({ x: 0, y: 0, w: barAt + barW, h: 1, tip: tipText(r.title, r.tip) });
-    }
-    // Vitals.
-    const vit = groupVitals(st, t.light);
-    let y = 1;
-    for (const k of ['hp', 'mana', 'mp'] as const) {
-      if ((k === 'mana' && !v.mana) || y >= rows) continue;
-      const b = vitalView(k, v.vitals[k], vit[k], t.light, 'full');
-      const num = b.value ? b.value + b.max : (v.vitals[k].word ?? '');
-      const x = 6;
-      const w = cols - x - 12;
-      s.text(0, y, VITAL_LABEL[k], ink.label);
-      s.bar(x, y, w, 0.5, b.fill / 100, hex(b.color), ink.track);
-      if (b.span) s.rect(x + (w * b.span.lo) / 100, y + 0.25, (w * (b.span.hi - b.span.lo)) / 100, 0.5, mix(ink.track, hex(b.color), 0.5));
-      const at = k === 'hp' ? wimpyAt(v.wimpy, v.maxhp) : null;
-      if (at !== null) {
-        s.rect(x + (w * at) / 100, y + 0.12, 0.2, 0.76, ink.text);
-        s.hot({ x, y, w, h: 1, tip: `Wimpy ${v.wimpy}` });
-      }
-      s.right(cols, y, num, ink.text);
-      y++;
-    }
-    if (rows <= y) return;
-    // Tabs.
-    let x = 0;
-    for (const tab of CARD_TABS) {
-      const on = tab.id === this.tab;
-      s.text(x, y, tab.label, on ? ink.text : ink.label, on ? BOLD : 0);
-      if (on) s.rect(x, y + 0.94, tab.label.length, 0.06, 0xd4a04e);
-      s.hot({
-        x: x - 0.5,
-        y,
-        w: tab.label.length + 1,
-        h: 1,
-        go: () => {
-          this.tab = tab.id;
-          this.env.changed(this);
-        },
-      });
-      x += tab.label.length + 2;
-    }
-    y++;
-    const info = game.info.answer;
-    if (this.tab === 'status') {
-      const half = Math.floor(cols / 2);
-      const signal = signalColors(t.light);
-      statusView(v, e, Math.max(4, half - 13)).forEach((f, i) => {
-        const fx = (i % 2) * half;
-        const fy = y + Math.floor(i / 2);
-        if (fy >= rows) return;
-        const c = f.signal === 'critical' ? hex(signal.vitalCritical) : f.signal === 'low' ? hex(signal.vitalLow) : ink.text;
-        s.text(fx, fy, f.label, ink.label);
-        s.text(fx + 10, fy, f.value, f.click?.pending ? 0xd4a04e : c);
-        if (f.click) hot(fx, fy, 10 + f.value.length, f.click);
-        else if (f.tip) s.hot({ x: fx, y: fy, w: 10 + f.value.length, h: 1, tip: f.tip });
-      });
-      y += 2;
-      if (y >= rows) return;
-      const w = Math.floor(cols / 4);
-      shieldsView(info).forEach((q, i) => {
-        s.text(i * w, y, q.key.toUpperCase(), ink.label);
-        s.text(i * w + 4, y, q.value, ink.text, BOLD);
-        s.hot({ x: i * w, y, w: 4 + q.value.length, h: 1, tip: q.tip });
-      });
-      return;
-    }
-    if (!info) return void s.text(0, y, fit(quietText({ replay: false, fetch: st.character.fetchInfo }), cols), ink.label);
-    const pairs: [string, string, string?][] = [];
-    if (this.tab === 'stats') {
-      const a = statsView(info, v.race, v.subrace);
-      for (const q of a.abilities) pairs.push([q.key.slice(0, 3).toUpperCase(), q.delta ? `${q.value} ${q.delta}` : q.value, q.tip ?? undefined]);
-      SENSES.forEach((q, i) => pairs.push([q.label, a.senses[i]!]));
-      pairs.push(['Age', [a.age.years, a.age.name, a.age.next].filter(Boolean).join(' · ')]);
-    } else {
-      const l = loreView(info, v.raceLine ?? v.race);
-      pairs.push(['Race', l.race], ['Alignment', l.alignment], ['Citizen', l.citizen], ['War fame', `${l.warFame} ${l.warPoints}`.trim()]);
-      if (l.purse) pairs.push(['Purse', `${l.purse[0]} g ${l.purse[1]} s ${l.purse[2]} c`]);
-      pairs.push(['Size', `${l.height} · ${l.weight}`], ['Birthday', l.birthday]);
-    }
-    // As many columns as hold the longest of them; a long one takes a row of its own.
-    const n = this.tab === 'stats' ? Math.max(2, Math.floor(cols / 16)) : 1;
-    const w = Math.floor(cols / n);
-    let c = 0;
-    for (const [label, value, tip] of pairs) {
-      const wide = label.length + value.length + 2 > w;
-      if (wide && c > 0) (c = 0), y++;
-      if (y >= rows) return;
-      const lx = c * w;
-      const at = Math.max(label.length + 1, n === 1 ? 10 : wide ? 0 : 9);
-      s.text(lx, y, label, ink.label);
-      s.text(lx + at, y, fit(value, cols - lx - at), ink.text);
-      if (tip) s.hot({ x: lx, y, w: at + value.length, h: 1, tip });
-      if (wide || ++c === n) (c = 0), y++;
-    }
   }
 }

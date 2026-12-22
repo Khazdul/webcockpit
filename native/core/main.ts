@@ -32,7 +32,8 @@ import { currentSpace, takeSpaceMessage } from '../../src/core/space';
 import { Cloud } from './cloud';
 import { Runs } from './runs';
 import { PaneSurface } from './surface';
-import { CharacterView, GroupView, type PaneEnv, TimersView } from './views/builtin';
+import { GroupView, type PaneEnv, TimersView } from './views/builtin';
+import { CharacterView } from './views/character';
 import { CommView } from './views/comm';
 import { MapView } from './views/map';
 import { MapMarkHub } from '../../src/map/marks';
@@ -84,6 +85,8 @@ const wireRuns = (runs: readonly StyleRun[]): WireRun[] =>
   runs.map((r) => [r.start, r.end, r.fg ?? -1, r.bg ?? -1, (r.bold ? 1 : 0) | (r.italic ? 2 : 0) | (r.underline ? 4 : 0) | (r.inverse ? 8 : 0) | (r.blink ? 16 : 0)]);
 
 /** Our own lines' colours, readable on the background of the settings. */
+/** The game text's own colour. */
+let noteFg = 0xc0c0c0;
 let palette = themeColors('#000000').ui;
 const ui = (name: string): number => TRUECOLOR | parseInt((palette[name] ?? '#c0c0c0').slice(1), 16);
 const classes = (): Record<string, number> => ({
@@ -102,11 +105,12 @@ const classes = (): Record<string, number> => ({
   'wc-help-text': ui('body'),
   'wc-help-note': ui('hint'),
   'wc-help-code': ui('item'),
-  'wc-note-label': ui('note'),
-  'wc-note-text': ui('note'),
+  'wc-note-label': TRUECOLOR | noteFg,
+  'wc-note-text': ui('hint'),
 });
 let CLS = classes();
-const BOLD_CLS = new Set(['wc-help-group', 'wc-help-heading', 'wc-help-syntax']);
+/** Bold 1, italic 2 (src/ui/ui.css). */
+const CLS_STYLE: Record<string, number> = { 'wc-help-group': 1, 'wc-help-heading': 1, 'wc-help-syntax': 1, 'wc-note-label': 1, 'wc-note-text': 2 };
 
 // ----------------------------------------------------------------- the core
 
@@ -201,6 +205,7 @@ function tellLook(): void {
   const json = JSON.stringify(l);
   if (json === lookNow) return;
   lookNow = json;
+  noteFg = l.fg;
   palette = themeColors(store.get().appearance.bg).ui;
   CLS = classes();
   out(['look', l]);
@@ -225,7 +230,7 @@ let cols = 80;
 
 // ---------------------------------------------------------------- the panes
 
-const cockpit = new Cockpit(store, settings.windows, saveSettings, out, () => out(['focus', '', 0, false]));
+const cockpit = new Cockpit(store, settings.windows, saveSettings, out, () => out(['focus', '', 0, false]), (at) => menus.dockLook(at));
 const wakes = new Map<string, ReturnType<typeof setTimeout>>();
 const paneEnv: PaneEnv = {
   game,
@@ -253,7 +258,7 @@ game.subscribe((part) => {
   if (part === 'char') cockpit.relayout(); // the name is a title
 });
 cockpit.onLayout(() => {
-  const c = Math.max(1, cockpit.game.w - 1);
+  const c = Math.max(1, cockpit.game.w);
   if (c === cols && cockpit.game.h === rows) return;
   cols = c;
   rows = cockpit.game.h;
@@ -272,7 +277,7 @@ function print(rows: readonly StyledRow[], after?: number): void {
       const at = text.length;
       text += s.text;
       if (text.length === at) continue;
-      runs.push(s.run ? wireRuns([{ start: at, end: text.length, ...s.run }])[0]! : [at, text.length, CLS[cls] ?? -1, -1, BOLD_CLS.has(cls) ? 1 : 0]);
+      runs.push(s.run ? wireRuns([{ start: at, end: text.length, ...s.run }])[0]! : [at, text.length, CLS[cls] ?? -1, -1, CLS_STYLE[cls] ?? 0]);
     }
     out(after === undefined ? ['line', text, runs, 2] : ['after', after, text, runs]);
   }
@@ -464,15 +469,13 @@ const menus = new Menus({
   clock: () => game.clock.nextTransition(Date.now()),
   capture: () => recorder.status,
   // As the window places it (app/src/main.rs `Win::grid`, `App::place` and
-  // `draw_now`): the last row is half a row higher and goes to the edge.
+  // `draw_now`): one row of the cells from the window's top.
   inputRow: () => {
     const [r, { w, h, dpr }] = [cockpit.inputRow, cell];
     if (!r || !h) return null;
-    const all = Math.round(menus.ui.view.h * dpr);
-    const low = all - Math.round(h / 2);
-    const top = Math.round(low - Math.floor(low / h) * h + r.y * h);
-    const foot = r.y + 1 >= cockpit.rowsNow ? all : top + h;
-    return { right: ((r.x + r.w) * w) / dpr, y: Math.round(top + (foot - top - h) / 2) / dpr, h: h / dpr, top: top / dpr, foot: foot / dpr, cw: w / dpr, notice: r.notice };
+    const top = Math.round(r.y * h);
+    const foot = top + h;
+    return { right: ((r.x + r.w) * w) / dpr, y: top / dpr, h: h / dpr, top: top / dpr, foot: foot / dpr, cw: w / dpr, notice: r.notice };
   },
   runs,
 });
@@ -615,7 +618,7 @@ Object.assign(globalThis, {
     menus.bar.full = full;
     menus.ui.resize(pw / dpr, ph / dpr, dpr);
     cell = { w, h, dpr };
-    cockpit.resize(c, r);
+    cockpit.resize(c, r, { w: w / dpr, h: h / dpr, dpr, W: pw / dpr, H: ph / dpr });
     map.sync();
   },
   /** The mouse on a sheet or, while the menus have it, anywhere: logical px. */
@@ -636,7 +639,7 @@ Object.assign(globalThis, {
   coreOwn(pane: string, c: number, r: number, w: number, h: number, dpr: number): void {
     if (!cockpit.has(pane)) return;
     if (pane === 'map' && c > 0) mapCell = { w, h, dpr };
-    if (c > 0) cockpit.resizeOwn(pane, c, r);
+    if (c > 0) cockpit.resizeOwn(pane, c, r, { w: w / dpr, h: h / dpr, dpr });
     else cockpit.close(pane);
     if (pane === 'map') map.sync();
   },
