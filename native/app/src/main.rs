@@ -7,6 +7,7 @@ mod net;
 mod output;
 mod play;
 mod raw_core;
+mod store;
 mod textpane;
 
 use gfx::{Cell, Gfx, measure, rgb};
@@ -235,6 +236,12 @@ impl App {
                 self.shot_after = Duration::ZERO;
                 self.shot = Some((path, Instant::now()));
                 self.draw();
+            }
+            Dump => {
+                for n in self.text.out.first()..=self.text.out.end() {
+                    let l = self.text.out.get(n).map(|l| l.text.iter().collect::<String>());
+                    println!("| {}", l.unwrap_or_default());
+                }
             }
             Wait(_) => {}
         }

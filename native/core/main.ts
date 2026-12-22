@@ -2,17 +2,28 @@
 // reduced to what has no page. Rust calls the `core…` functions at the end;
 // everything for the window goes out in batches, one per call from Rust.
 
+import './idb';
+import { attachUiMessages } from '../../src/app/ui-messages';
 import { messageRows } from '../../src/app/messages';
 import { ProfileWriteBack } from '../../src/app/writeback';
 import { Bus } from '../../src/core/bus';
 import { CLIENT_COMMIT, CLIENT_VERSION } from '../../src/core/build-info';
-import type { Line, Socketish, StyleRun } from '../../src/core/types';
+import type { BusEvents, Line, Socketish, StyleRun } from '../../src/core/types';
 import { REASON_USER_RECONNECT, Session } from '../../src/net/session';
+import { GameState } from '../../src/gmcp/state';
+import { InfoPoll } from '../../src/gmcp/info-poll';
+import { lazyDb } from '../../src/panes/context';
+import { GmcpCache } from '../../src/scripts/gmcp-cache';
+import { ScriptHost } from '../../src/scripts/host';
+import { ScriptLibrary } from '../../src/scripts/library';
+import { realScheduler } from '../../src/script/engine/timers';
+import { SettingsStore } from '../../src/settings/store';
+import type { StyledRow } from '../../src/ui/output-pane';
 import { ScriptEngine } from '../../src/script/engine';
 import { normalizeKey } from '../../src/script/keys';
 import { LineAssembler } from '../../src/text/assembler';
 import { UI_COLORS } from '../../src/theme/presets';
-import { TRUECOLOR } from '../../src/core/types';
+import { TRUECOLOR, gmcpKey } from '../../src/core/types';
 import { FileProfiles } from './profiles';
 
 // ------------------------------------------------------------ to the window
@@ -51,7 +62,14 @@ const CLS: Record<string, number> = {
   'wc-syn-var': ui('syn-var'),
   'wc-syn-code': ui('syn-code'),
   'wc-syn-comment': ui('body'),
+  'wc-help-group': ui('section'),
+  'wc-help-heading': ui('title'),
+  'wc-help-syntax': ui('active'),
+  'wc-help-text': ui('body'),
+  'wc-help-note': ui('hint'),
+  'wc-help-code': ui('item'),
 };
+const BOLD_CLS = new Set(['wc-help-group', 'wc-help-heading', 'wc-help-syntax']);
 
 // ----------------------------------------------------------------- the core
 
@@ -73,11 +91,61 @@ const socketFactory = (): Socketish => {
 };
 
 const bus = new Bus();
-const session = new Session({ bus, sink: new LineAssembler(bus), socketFactory });
+const store = new SettingsStore({ win: null });
+const openDb = lazyDb();
+const poll: InfoPoll = new InfoPoll({
+  bus,
+  now: Date.now,
+  scheduler: realScheduler,
+  send: (text) => session.sendHidden(text),
+  live: () => session.state === 'playing',
+  passwordMode: () => session.passwordMode,
+  enabled: () => store.get().character.fetchInfo,
+  waiting: () => game.group.selfFlags.waiting,
+  dataAt: () => game.info.at,
+  complete: () => game.info.complete,
+  everyMs: () => store.get().character.pollEvery * 1000,
+  events: () => store.get().character.pollOn,
+  castPendingUntil: () => game.timers.castPendingUntil(),
+  apply: (answer, mark) => game.applyPoll(answer, mark),
+  mark: () => game.char.vitalsMark(),
+  affectCount: () => game.timers.affectCount(),
+  windowSize: () => session.windowSize,
+});
+attachUiMessages(bus);
+const game = new GameState({ storage: localStorage, timers: { openDb } });
+/** The poll holds back its answer's text before anyone sees it (App). */
+function beforeBus(bus: Bus, poll: InfoPoll): Pick<Bus, 'emit'> {
+  return {
+    emit: (type, payload) => {
+      if (type === 'text.line') poll.line(payload as BusEvents['text.line']);
+      else if (type === 'text.partial') poll.partial(payload as BusEvents['text.partial']);
+      else bus.emit(type, payload);
+    },
+  };
+}
+const assembler = new LineAssembler(beforeBus(bus, poll));
+const session = new Session({ bus, sink: assembler, socketFactory });
 const profiles = new FileProfiles();
 const settings: { profile: string } = { profile: 'default', ...(JSON.parse(host.read('settings.json') ?? '{}') as object) };
 const saveSettings = (): void => host.write('settings.json', `${JSON.stringify(settings, null, 2)}\n`);
 let cols = 80;
+
+/** Rows that are ours, not the game's: no rule sees them. */
+function print(rows: readonly StyledRow[]): void {
+  for (const row of rows) {
+    let text = '';
+    const runs: WireRun[] = [];
+    for (const s of row.segs) {
+      const cls = s.cls?.split(' ').pop() ?? row.cls;
+      const at = text.length;
+      text += s.text;
+      if (text.length === at) continue;
+      runs.push(s.run ? wireRuns([{ start: at, end: text.length, ...s.run }])[0]! : [at, text.length, CLS[cls] ?? -1, -1, BOLD_CLS.has(cls) ? 1 : 0]);
+    }
+    out(['line', text, runs, 2]);
+  }
+}
 
 const sys = (text: string): void => bus.emit('sys.message', { text });
 const writeBack = new ProfileWriteBack(profiles.asStore(), {
@@ -89,32 +157,26 @@ const isConnected = (): boolean => session.state === 'connecting' || session.sta
 /** A typed line or a key reconnects once; rules and timers never do (App.sendFromScript). */
 let userAction = false;
 
-const script = new ScriptEngine({
-  send: (text) => {
-    if (isConnected()) session.sendCommand(text);
-    else if (userAction) {
-      userAction = false;
-      session.connect();
-    }
-  },
+function sendFromScript(text: string): void {
+  if (isConnected()) session.sendCommand(text);
+  else if (userAction) {
+    userAction = false;
+    session.connect();
+  }
+}
+
+const script: ScriptEngine = new ScriptEngine({
+  send: (text) => sendFromScript(text),
   message: sys,
   client: (name, args) => client(name, args.trim()),
   onVariable: (name, value) => writeBack.queue(name, value),
   onTyped: (change) => {
     if (!writeBack.typed(change)) sys('Not saved to the profile: no profile is loaded.');
   },
-  report: (r) => {
-    for (const row of messageRows(r, cols)) {
-      let text = '';
-      const runs: WireRun[] = [];
-      for (const s of row.segs) {
-        const cls = s.cls?.split(' ').pop() ?? row.cls;
-        const at = text.length;
-        text += s.text;
-        runs.push(s.run ? wireRuns([{ start: at, end: text.length, ...s.run }])[0]! : [at, text.length, CLS[cls] ?? -1, -1, 0]);
-      }
-      out(['line', text, runs, 2]);
-    }
+  report: (r) => print(messageRows(r, cols)),
+  scriptCommand: (name, args) => {
+    if (scripts) scripts.command(name, args);
+    else sys(`#${name}: the scripts have not started.`);
   },
 });
 
@@ -140,6 +202,7 @@ function client(name: string, args: string): void {
 }
 
 async function loadProfile(): Promise<void> {
+  // (Read again at every connection, so a file edited elsewhere is taken up.)
   const name = settings.profile;
   await writeBack.flush();
   const text = profiles.text(name);
@@ -155,6 +218,32 @@ async function loadProfile(): Promise<void> {
 }
 
 script.attach(bus);
+game.installRules(script.system);
+game.timers.installRules(script.system);
+
+// The game state takes each message first: scripts see it current (App).
+const gmcp = new GmcpCache();
+gmcp.attach(bus, (m) => game.take(m));
+
+const library = new ScriptLibrary();
+let scripts: ScriptHost | null = null;
+async function startScripts(): Promise<void> {
+  await library.init();
+  const h = new ScriptHost({
+    engine: script,
+    bus,
+    library,
+    game,
+    send: sendFromScript,
+    print,
+    message: sys,
+    cols: () => cols,
+    storage: localStorage,
+    gmcp,
+  });
+  await h.start();
+  scripts = h;
+}
 
 let macrosAt = -1;
 let macros = '';
@@ -178,13 +267,31 @@ bus.on('sys.message', ({ text }) => {
   const t = `[SYSTEM] ${text}`;
   out(['line', t, [[0, t.length, ui('yellow'), -1, 0]], 2]);
 });
+// There is no UI pane: what would be missed goes to the game text (its
+// system lines are in `sys.message` already).
+bus.on('ui.message', (m) => {
+  if (m.kind === 'system') return;
+  const t = `[${m.name ?? m.tag ?? m.kind.toUpperCase()}] ${m.parts.map((p) => (typeof p === 'string' ? p : p.value)).join('')}`;
+  out(['line', t, [[0, t.length, ui(m.kind === 'error' ? 'err' : m.kind === 'warn' ? 'note' : 'item'), -1, 0]], 2]);
+});
 bus.on('cmd.sent', (c) => {
   if (!c.secret && c.echo !== false && c.text !== '') out(['echo', c.text]);
 });
 bus.on('telnet.echo', ({ serverEchoes }) => out(['mask', serverEchoes]));
+let charName = '';
+bus.on('gmcp', (m) => {
+  const n = gmcpKey(m) === 'char.name' ? (m.data as { name?: unknown } | undefined)?.name : null;
+  if (typeof n === 'string' && n) charName = n;
+});
 bus.on('conn.state', ({ state, reason }) => {
   out(['state', state, reason ?? '']);
-  if (state === 'connecting') sys('Connecting to MUME...');
+  if (state === 'connecting') {
+    assembler.reset();
+    sys('Connecting to MUME...');
+    void loadProfile();
+  }
+  if (state === 'login') sys('Connected.');
+  if (state === 'playing') sys(`${charName || 'Character'} logged in.`);
   if (state === 'disconnected') {
     out(['mask', false]);
     void writeBack.flush();
@@ -207,7 +314,11 @@ const user = (fn: () => void): void => {
 Object.assign(globalThis, {
   coreStart(): void {
     sys(`MUME Cockpit for the desktop, core ${CLIENT_VERSION} (${CLIENT_COMMIT}).`);
-    void loadProfile().then(() => session.connect());
+    void store
+      .load()
+      .then(startScripts)
+      .catch((e: unknown) => sys(`Scripts could not start: ${e instanceof Error ? e.message : String(e)}`))
+      .then(() => session.connect());
   },
   coreNet(what: 'open' | 'data' | 'close', v: Uint8Array | string): void {
     if (what === 'data') sock?.onData?.(v as Uint8Array);
@@ -223,6 +334,8 @@ Object.assign(globalThis, {
   coreQuit(): void {
     session.disconnect();
     void writeBack.flush();
+    void library.flush();
+    void store.flush();
   },
   /** After every call: rules may have changed, and the batch goes out. */
   coreFlush(): void {

@@ -41,6 +41,36 @@
     return next === Infinity ? -1 : Math.max(0, next - host.now());
   };
 
+  g.structuredClone = (v) => host.unpack(host.pack(v));
+  g.setImmediate = (fn) => add(fn, 0, false, []);
+  g.crypto = {
+    getRandomValues(a) {
+      new Uint8Array(a.buffer, a.byteOffset, a.byteLength).set(new Uint8Array(host.random(a.byteLength)));
+      return a;
+    },
+    randomUUID() {
+      const b = new Uint8Array(host.random(16));
+      b[6] = (b[6] & 15) | 64;
+      b[8] = (b[8] & 63) | 128;
+      return [...b].map((x, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + x.toString(16).padStart(2, '0')).join('');
+    },
+  };
+  g.DOMException = class DOMException extends Error {
+    constructor(message = '', name = 'Error') {
+      super(message);
+      Object.defineProperty(this, 'name', { value: name });
+    }
+  };
+  // Lua's wasm (src/lua/load.ts) is the one thing the core fetches. It is
+  // compiled at once: V8's own way needs its message loop.
+  g.fetch = (url) => (url === 'app:glue.wasm' ? Promise.resolve({ ok: true, arrayBuffer: async () => host.luaWasm() }) : Promise.reject(new TypeError(`fetch: ${url}`)));
+  delete WebAssembly.instantiateStreaming;
+  WebAssembly.instantiate = async (src, imports) => {
+    if (src instanceof WebAssembly.Module) return new WebAssembly.Instance(src, imports);
+    const module = new WebAssembly.Module(src);
+    return { module, instance: new WebAssembly.Instance(module, imports) };
+  };
+
   const bytes = (b) => (b === undefined ? new Uint8Array(0) : b instanceof ArrayBuffer ? new Uint8Array(b) : new Uint8Array(b.buffer, b.byteOffset, b.byteLength));
   g.TextEncoder = class {
     encoding = 'utf-8';

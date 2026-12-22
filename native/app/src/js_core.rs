@@ -3,8 +3,10 @@
 
 use crate::model::*;
 use crate::net::{Address, Conn, NetEvent};
+use crate::store::{Op, Store};
 use serde::Deserialize;
 use std::cell::RefCell;
+use v8::{ValueDeserializerHelper, ValueSerializerHelper};
 use std::path::{Component, Path, PathBuf};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -21,6 +23,7 @@ struct Host {
     start: Instant,
     origin: f64,
     dir: PathBuf,
+    store: Store,
     addr: Address,
     conn: Conn,
     conn_no: u32,
@@ -42,7 +45,8 @@ pub fn start(addr: Address, dir: PathBuf, emit: impl Fn(Vec<CoreEvent>) + Send +
         .stack_size(8 << 20)
         .spawn(move || {
             let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-            let h = Host { start: Instant::now(), origin: now.as_secs_f64() * 1000.0, dir, addr, conn: Conn::default(), conn_no: 0, inbox: me, emit: Box::new(emit) };
+            let store = Store::open(dir.join("data.sqlite")).expect("the app's data file");
+            let h = Host { start: Instant::now(), origin: now.as_secs_f64() * 1000.0, dir, store, addr, conn: Conn::default(), conn_no: 0, inbox: me, emit: Box::new(emit) };
             HOST.set(Some(h));
             run(rx);
         })
@@ -173,6 +177,85 @@ fn list(scope: &mut Scope, a: Args, mut r: Ret) {
     r.set(v8::Array::new_with_elements(scope, &v).into());
 }
 
+fn random(scope: &mut Scope, a: Args, mut r: Ret) {
+    let mut b = vec![0u8; a.get(0).uint32_value(scope).unwrap_or(0) as usize];
+    getrandom::fill(&mut b).expect("random numbers");
+    r.set(buffer(scope, b).into());
+}
+fn lua_wasm(scope: &mut Scope, _: Args, mut r: Ret) {
+    static WASM: &[u8] = include_bytes!("../../../node_modules/wasmoon/dist/glue.wasm");
+    r.set(buffer(scope, WASM.to_vec()).into());
+}
+
+/// Structured clone, for what the core stores: no transfer, no host objects.
+struct Clone_;
+impl v8::ValueSerializerImpl for Clone_ {
+    fn throw_data_clone_error<'s>(&self, scope: &mut Scope<'s, '_>, message: v8::Local<'s, v8::String>) {
+        let e = v8::Exception::type_error(scope, message);
+        scope.throw_exception(e);
+    }
+}
+impl v8::ValueDeserializerImpl for Clone_ {}
+
+fn pack(scope: &mut Scope, a: Args, mut r: Ret) {
+    let w = v8::ValueSerializer::new(scope, Box::new(Clone_));
+    w.write_header();
+    let context = scope.get_current_context();
+    if w.write_value(context, a.get(0)) == Some(true) {
+        let b = w.release();
+        r.set(buffer(scope, b).into());
+    }
+}
+fn ab(v: v8::Local<v8::Value>) -> Vec<u8> {
+    let Ok(b) = v8::Local::<v8::ArrayBuffer>::try_from(v) else { return vec![] };
+    let store = b.get_backing_store();
+    store.iter().map(|c| c.get()).collect()
+}
+fn unpack(scope: &mut Scope, a: Args, mut r: Ret) {
+    let b = ab(a.get(0));
+    let d = v8::ValueDeserializer::new(scope, Box::new(Clone_), &b);
+    let context = scope.get_current_context();
+    if d.read_header(context) == Some(true)
+        && let Some(v) = d.read_value(context)
+    {
+        r.set(v);
+    }
+}
+fn db_meta(scope: &mut Scope, a: Args, mut r: Ret) {
+    let db = s(scope, &a, 0);
+    match host(|h| h.store.meta(db)) {
+        Some(b) => r.set(buffer(scope, b).into()),
+        None => r.set_null(),
+    }
+}
+fn db_records(scope: &mut Scope, a: Args, mut r: Ret) {
+    let (db, store) = (s(scope, &a, 0), s(scope, &a, 1));
+    let v: Vec<v8::Local<v8::Value>> = host(|h| h.store.records(db, store)).into_iter().map(|b| buffer(scope, b).into()).collect();
+    r.set(v8::Array::new_with_elements(scope, &v).into());
+}
+fn db_write(scope: &mut Scope, a: Args, _: Ret) {
+    let Ok(list) = v8::Local::<v8::Array>::try_from(a.get(0)) else { return };
+    let mut ops = vec![];
+    for i in 0..list.length() {
+        let op = v8::Local::<v8::Array>::try_from(list.get_index(scope, i).expect("an op")).expect("an op");
+        let text = |scope: &mut Scope, i| op.get_index(scope, i).expect("an op's part").to_rust_string_lossy(scope);
+        let db = text(scope, 1);
+        ops.push(match text(scope, 0).as_str() {
+            "put" => Op::Put(db, text(scope, 2), text(scope, 3), ab(op.get_index(scope, 4).expect("a value"))),
+            "del" => Op::Del(db, text(scope, 2), text(scope, 3)),
+            "clear" => Op::Clear(db, text(scope, 2)),
+            "keep" => {
+                let names = v8::Local::<v8::Array>::try_from(op.get_index(scope, 2).expect("names")).expect("names");
+                Op::Keep(db, (0..names.length()).map(|i| names.get_index(scope, i).expect("a name").to_rust_string_lossy(scope)).collect())
+            }
+            "meta" => Op::Meta(db, ab(op.get_index(scope, 2).expect("a value"))),
+            "drop" => Op::Drop(db),
+            what => return throw(scope, &format!("dbWrite: {what}")),
+        });
+    }
+    host(|h| h.store.write(ops));
+}
+
 /// core/main.ts `Wire`.
 #[derive(Deserialize)]
 #[serde(untagged)]
@@ -239,7 +322,8 @@ fn run(rx: Receiver<CoreIn>) {
         obj.set(scope, k.into(), f.into());
     })* } }
     give!("now" now "timeOrigin" time_origin "log" log "encode" encode "decode" decode "decode16" decode16 "emit" emit
-        "connect" connect "send" send "close" close "read" read "write" write "list" list);
+        "connect" connect "send" send "close" close "read" read "write" write "list" list
+        "random" random "luaWasm" lua_wasm "pack" pack "unpack" unpack "dbMeta" db_meta "dbRecords" db_records "dbWrite" db_write);
     let k = v8::String::new(scope, "host").unwrap();
     global.set(scope, k.into(), obj.into());
 
@@ -312,6 +396,9 @@ fn run(rx: Receiver<CoreIn>) {
                     UiEvent::Size { cols, rows } => call(scope, &size, &[Arg::Num(cols.into()), Arg::Num(rows.into())]),
                     UiEvent::Quit(done) => {
                         call(scope, &quit, &[]);
+                        // Saving goes through a few timers of the core's.
+                        while (0.0..5.0).contains(&call(scope, &tick, &[])) {}
+                        host(|h| h.store.sync());
                         let _ = done.send(());
                         return;
                     }

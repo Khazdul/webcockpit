@@ -26,6 +26,7 @@ const r = await build({
     __WC_VERSION__: JSON.stringify(JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version),
     __WC_COMMIT__: JSON.stringify(git()),
     'import.meta.env.DEV': 'false',
+    'import.meta.url': '""',
   },
   plugins: [
     {
@@ -33,6 +34,27 @@ const r = await build({
       setup(b) {
         b.onResolve({ filter: /\?raw$/ }, (a) => ({ path: path.resolve(a.resolveDir, a.path.slice(0, -4)), namespace: 'raw' }));
         b.onLoad({ filter: /.*/, namespace: 'raw' }, (a) => ({ contents: fs.readFileSync(a.path, 'utf8'), loader: 'text', watchFiles: [a.path] }));
+        // wasmoon names Node's modules, for Node only.
+        b.onResolve({ filter: /^(node:)?(module|url|fs|path|crypto|child_process|ws|perf_hooks)$/ }, () => ({ path: 'none', namespace: 'none' }));
+        b.onLoad({ filter: /.*/, namespace: 'none' }, () => ({ contents: 'module.exports = {}', loader: 'js' }));
+        // Vite's `?url`: the one use is Lua's wasm (src/lua/wasm-url.ts).
+        b.onLoad({ filter: /src\/lua\/wasm-url\.ts$/ }, () => ({ contents: "export default 'app:glue.wasm'", loader: 'ts' }));
+        // wasmoon looks for a page to see that it is not in Node.
+        b.onLoad({ filter: /wasmoon\/dist\/index\.js$/ }, (a) => ({ contents: `var window = globalThis, document = { currentScript: { src: "app:wasmoon.js", tagName: "SCRIPT" } };\n${fs.readFileSync(a.path, 'utf8')}`, loader: 'js' }));
+        // Vite's glob, in the one form the shared code uses.
+        b.onLoad({ filter: /src\/scripts\/bundled\.ts$/ }, (a) => {
+          const dir = path.join(path.dirname(a.path), 'bundled');
+          const files = fs.readdirSync(dir).filter((f) => f.endsWith('.lua')).sort();
+          const src = fs.readFileSync(a.path, 'utf8');
+          const call = /import\.meta\.glob<string>\('\.\/bundled\/\*\.lua', \{[^}]*\}\)/;
+          if (!call.test(src)) throw new Error('bundled.ts: the glob has changed');
+          return {
+            contents: files.map((f, i) => `import s${i} from './bundled/${f}?raw';\n`).join('') + src.replace(call, `{${files.map((f, i) => `'./bundled/${f}': s${i}`).join(', ')}}`),
+            loader: 'ts',
+            resolveDir: path.dirname(a.path),
+            watchFiles: files.map((f) => path.join(dir, f)),
+          };
+        });
       },
     },
   ],
