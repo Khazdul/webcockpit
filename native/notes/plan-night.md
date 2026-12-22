@@ -26,3 +26,9 @@ to the shared directory as the web does, after it is tried on a local service
 - the official latency series (it takes the screen and the keyboard).
 
 Morning report: what is new, what to try, what is not verified, what waits.
+
+Asked by the owner at the same time: a general look for what may have been
+missed, like the statistics and the panes' settings. Done twice: now
+(`notes/parity.md`, a work list; the small ones of worth are built in the
+night) and again when the rest is in, by someone who has not built it, in the
+app itself, next to the web client.
