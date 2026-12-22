@@ -19,7 +19,7 @@ import type { MapFiles } from '../map-files';
 import type { Bar } from './bar';
 import { mapperRows } from './mapper-rows';
 import { COLOR_BUTTON, colorPicker } from './pickers';
-import { type Option, type Pen, Popup } from './popup';
+import { type Option, Pen, Popup } from './popup';
 import type { Rect } from './svg';
 import type { Ui } from './ui';
 
@@ -119,7 +119,9 @@ function timers(p: Pen, { store, cockpit }: GearHost): void {
   p.sep();
   // A column for each control, its heading over it.
   const [x, right, gap, k] = [at.x + e(1.077), at.x + at.w - e(1.077), e(0.77), 0.846];
-  const wide = [e(4.2), e(COLOR_BUTTON), p.segments(TIMER_GROUP_LAYOUT_CHOICES)];
+  // (The layouts a little smaller, as the web's.)
+  const small = new Pen(p.s, p.p, at, p.em * 0.92, sf, p.light);
+  const wide = [e(2.9), e(COLOR_BUTTON), small.segments(TIMER_GROUP_LAYOUT_CHOICES)];
   const ends = wide.map((_, i) => right - wide.slice(i + 1).reduce((w, v) => w + v + gap, 0));
   const head = { k, track: 0.06 };
   p.text(x, p.y, e(1.23), 'GROUPS', sf.faint, head);
@@ -132,7 +134,9 @@ function timers(p: Pen, { store, cockpit }: GearHost): void {
     p.text(x, p.y, e(1.846), TIMER_GROUP_LABELS[g], gs.enabled ? mix(sf.dim, sf.fg, 0.3) : sf.off, { max: ends[0]! - wide[0]! - gap - x });
     p.toggle(`${g}-on`, ends[0]! - (wide[0]! - e(2)) / 2, m, gs.enabled, (enabled) => patchTimerGroup(store, g, { enabled }));
     colorPicker(p, `${g}-colour`, ends[1]!, m, gs.color, autoColor(g, light), (color) => patchTimerGroup(store, g, { color }));
-    p.segmented(`${g}-layout`, ends[2]!, m, TIMER_GROUP_LAYOUT_CHOICES, gs.layout, (layout) => patchTimerGroup(store, g, { layout }));
+    small.segmented(`${g}-layout`, ends[2]!, m, TIMER_GROUP_LAYOUT_CHOICES, gs.layout, (layout) => patchTimerGroup(store, g, { layout }));
+    p.controls.push(...small.controls.splice(0));
+    p.hots.push(...small.hots.splice(0));
     p.y += e(1.846 + 0.31);
   }
 }

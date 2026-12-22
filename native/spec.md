@@ -48,9 +48,10 @@
   goes to the start page; a lost connection stays in the game view.
 - Panes also keeps up to three layouts of the player's own: save, rename,
   replace and delete, each asked for in a dialog.
-- Settings shows only what the app does; the web's weather effects and a map
-  file of the player's own are not among them. They are the app's own item in the
-  account, not the web client's (section 6).
+- Settings shows only what the app does; the web's weather effects are not
+  among them. They are the app's own item in the account, not the web
+  client's (section 6). A map file of the player's own is chosen in the
+  desktop's dialog (`zenity` or `kdialog`) and stays on this machine.
 
 ## 3. Play
 
@@ -77,8 +78,9 @@
   panes: docked, floating or in an ordinary window with an app id of its own
   (`mumecockpit-<pane>`).
 - The Gear among the buttons of Map, Group, Character and Comm opens the
-  pane's own settings beside it, as the web's. It is not in a pane's own
-  window. Timers has none until the pane is drawn as the web's.
+  pane's own settings beside it, as the web's; in a pane's own window it is
+  left of ↙ and the settings open there. Timers' are made but have no Gear
+  until the pane is drawn as the web's (`GEAR_IDS`).
 - Closing hides. Turned on again a pane comes back in the same form; only
   the player changes the form (↗ and ↙, or `#panes <name> window|client`).
   Back in the client it returns to its last place.
