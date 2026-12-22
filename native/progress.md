@@ -55,7 +55,7 @@ none to the client).
   copied to `backup/<date>-<name>/` (`core/backup.ts`): profiles as .tin, the
   rest in items.json. No copy, no write. Checked locally, the failure too.
   Copies are never deleted by the app.
-- Writing profiles, Comm and timers to the real service is on since
+- Writing profiles, Comm, timers and script data to the real service is on since
   2026-12-22 (the owner's word); nothing else is: `may_write` and `allowed` in `app/src/cloud.rs`.
   `--cloud-write none` turns it off. A kind that may not be written waits
   here and no longer stops the rest of the round.
@@ -70,5 +70,6 @@ none to the client).
   One record per script, last writer, as between two browsers.
 - The settings copied at the first login bring the web's panes: with
   Character off there it is off here (`#panes character on`).
-- Next, on the owner's word: script data (`REAL` in `app/src/cloud.rs`),
-  then runs.
+- The hidden `info` poll works against real MUME (the owner, 2026-12-22).
+- Next: the owner sees a key from the app on the web; then runs, on their
+  word (`REAL` in `app/src/cloud.rs`).

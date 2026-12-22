@@ -181,7 +181,7 @@ impl Keyring {
 }
 
 /// What the owner has allowed so far on the real service.
-const REAL: [&str; 3] = ["profile", "comm", "timers"];
+const REAL: [&str; 4] = ["profile", "comm", "timers", "scriptData"];
 
 /// The kinds this app may write to an account. The real service: those in
 /// `REAL`, or the ones of them `asked` names (`--cloud-write none`: none). A service on this machine: what is asked for.
@@ -210,14 +210,14 @@ mod tests {
     fn only_what_the_owner_allows_is_written_to_the_real_service() {
         let real = "https://mumecockpit.com";
         let w = may_write(real, None);
-        assert_eq!(w, ["profile", "comm", "timers"]);
+        assert_eq!(w, ["profile", "comm", "timers", "scriptData"]);
         assert_eq!(may_write(real, Some("script,profile,run,settings")), ["profile"]);
         assert!(may_write(real, Some("none")).is_empty());
         assert!(may_write("https://mumecockpit.com.example", Some("profile")).is_empty());
         assert!(may_write("http://127.0.0.1:1", None).is_empty());
         let ok = |m, p: &str| allowed(real, &w, m, &format!("{real}{p}"));
         assert!(ok("PUT", "/api/u/sync/items/profile/x") && ok("PUT", "/api/u/sync/items/comm/x") && ok("PUT", "/api/u/sync/items/timers/x") && ok("GET", "/api/u/sync/changes?since=0") && ok("POST", "/api/auth/login"));
-        assert!(!ok("PUT", "/api/u/sync/items/scriptData/x") && !ok("PUT", "/api/u/sync/items/settings/x") && !ok("DELETE", "/api/u/sync/items/script/x") && !ok("POST", "/api/u/sync/other"));
+        assert!(ok("PUT", "/api/u/sync/items/scriptData/x") && !ok("PUT", "/api/u/sync/items/run/x") && !ok("PUT", "/api/u/sync/items/settings/x") && !ok("DELETE", "/api/u/sync/items/script/x") && !ok("POST", "/api/u/sync/other"));
         assert!(!allowed(real, &w, "GET", "https://mumecockpit.com.example/api/config"));
     }
 
