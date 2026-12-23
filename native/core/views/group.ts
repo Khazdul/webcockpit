@@ -103,8 +103,7 @@ export class GroupView implements Pane {
         const dim = v.dim ? (p.one ? 0.25 : 0.5) : 1;
         const face = this.looks.face(q.look, q.alt, 't');
         put(`${key}:tk`, y, `${form}|${tokenSig(q)}|${v.marker.color}|${faceSig(face)}|${dim}`, () => token(k, b, q.ring, face, v.marker, dim));
-        // (Not in a one-line row: the web's comes out as a small ring in the middle of the picture there, a slip of its style sheet.)
-        if (!p.one && arcShown(v.hp)) put(`${key}:arc`, y, `${form}|${v.hp}|${v.arc}|${dim}`, () => arc(k, b, v.hp!, v.arc, dim));
+        if (arcShown(v.hp)) put(`${key}:arc`, y, `${form}|${v.hp}|${v.arc}|${dim}`, () => arc(k, b, v.hp!, v.arc, dim));
       }
       put(`${key}:bars`, y, `${form}|${v.dim}|${v.bars.map(barSig).join()}`, () => bars(k, p, v));
 
