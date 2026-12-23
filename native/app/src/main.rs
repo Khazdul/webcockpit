@@ -366,7 +366,7 @@ impl App {
                     self.panes.focus = None;
                 }
                 CoreEvent::Pick => {
-                    let (to_core, check) = (self.to_core.clone(), self.playing);
+                    let (to_core, check) = (self.to_core.clone(), !image::DIALOGS.load(std::sync::atomic::Ordering::Relaxed));
                     std::thread::spawn(move || to_core(pick_map(check)));
                 }
                 CoreEvent::Cells { win, id, cells } => {
