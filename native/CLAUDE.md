@@ -36,6 +36,8 @@ Start `claude` in `native/` for the app itself, in `native/platforms/<system>/`
 for a system. `../CLAUDE.md` is read too; where the two
 differ this file holds. Its reading list is the web client's: here it is this
 file, `progress.md`, then what the task needs of `intent.md` and `spec.md`.
+What the web client has got since and the app has not is listed in `progress.md`
+("From the web, not in the app yet"): tell the owner when something waits there.
 At the end: the log and "Start here" in `native/progress.md`, not the root's,
 and a commit.
 
