@@ -251,6 +251,7 @@ minutes. New accounts, recovery and community are the web site's.
 | `platforms/linux/tools/two-starts.sh`, `platforms/linux/tools/mouse.sh`, `platforms/linux/tools/ending.sh`, `platforms/linux/tools/login-restart.sh`, `platforms/linux/tools/two-accounts.sh`, `platforms/linux/tools/dock-click.sh` | one folder, one app; clicks and drags; the ends that nobody asked for; the starts at a log in and out; two accounts in one folder; a double click that takes a pane home. In a compositor of their own |
 | `platforms/linux/tools/update.mjs` | a new version put in place, and every way it can fail, with two builds and a server of its own |
 | `platforms/linux/tools/x11.sh`, `desktop.sh` | run a command on an X11 of its own; in GNOME's or KDE's window manager without a screen |
+| `platforms/linux/tools/desktop-vm.py` | whole GNOME and KDE desktops in a virtual machine, by hand |
 | `platforms/linux/tools/x11-keys.sh`, `keyring.sh` | real keys, clipboards and windows on X11; the keyring without `secret-tool`, on a bus of its own |
 | `../.github/workflows/native-linux.yml` | the package: built on an old system, updated by itself, and the scenes on Debian, Ubuntu, Fedora and Arch (X11, Mutter, KWin) |
 | `tools/cloud-account.sh` | what the app wrote, read by the web's code (local service only) |
