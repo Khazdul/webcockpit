@@ -7493,5 +7493,5 @@ Newest first.
   mockups), `/windows` and `/mac` with a drawn picture per step, a README of 390 words with the pictures in `docs/screenshots.md`.
 - `native-release.yml` puts each system's file on `native-latest` under a name without a version (ADR 0214); not run yet.
 - Checked: unit 7106, 65 e2e of the start page, loading and entering, the new pages in a production build. The full e2e is not run.
-- **Next, each on the owner's word:** 0.1.0's setup, `.dmg` and AppImage onto `native-latest` (until then the download buttons answer 404);
-  merge, full e2e, version, push, release. Open: the dialogs' words beside a real Windows and a real Mac.
+- 0.1.0's setup, `.dmg` and AppImage lie on `native-latest` (on the owner's word): the download buttons work.
+- **Next, on the owner's word:** full e2e, merge, version, push, release. Open: the dialogs' words beside a real Windows and a real Mac.

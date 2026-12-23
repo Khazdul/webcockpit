@@ -25,7 +25,8 @@ MUME Cockpit as a whole. Source: "Get Desktop" in `native/notes/platforms.md`, t
 - [x] `_headers` for `/windows` and `/mac`; tests of the pages and their links.
 - [x] `native-release.yml`: the names without a version; an ADR.
 - [ ] The dialogs' words against a real Windows and a real Mac (not verified; from public descriptions and memory).
-- [ ] The files on `native-latest` (the owner's word), then push and release (the owner's word).
+- [x] 0.1.0's three files on `native-latest` (2026-12-23, on the owner's word; fetched back, the sums are right, `latest.json` unchanged).
+- [ ] Full e2e, merge, push and release (the owner's word).
 
 ## Feedback
 
@@ -51,4 +52,5 @@ MUME Cockpit as a whole. Source: "Get Desktop" in `native/notes/platforms.md`, t
 2. Open Profile, History and Community: the marks are gone, and come back with the menu.
 3. The two install pages, read as somebody who has never installed anything.
 
-The download buttons answer 404 until the files lie on `native-latest`.
+The download buttons work since 2026-12-23.
+- 2026-12-23: the look of the start page is approved as it is.
