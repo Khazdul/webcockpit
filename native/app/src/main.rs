@@ -24,24 +24,18 @@ mod running;
 mod scene;
 mod sky;
 mod store;
+mod system;
 mod textpane;
 mod trace;
 
 use gfx::{Cell, Gfx, measure, rgb};
 use editor::{Does, Editor};
-use glutin::{
-    config::{Config, ConfigTemplateBuilder, GlConfig},
-    context::{ContextApi, ContextAttributesBuilder, NotCurrentContext, NotCurrentGlContext, PossiblyCurrentContext, PossiblyCurrentGlContext, Priority, Version},
-    display::{GetGlDisplay, GlDisplay},
-    surface::{GlSurface, Surface, SwapInterval, WindowSurface},
-};
-use glutin_winit::{DisplayBuilder, GlWindow};
 use input::Input;
 use model::*;
 use scene::{Grid, Panel, Panes};
 use output::ECHO;
+use system::{Clipboard, Screen, WindowGl};
 use textpane::TextPane;
-use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle};
 use std::{
     num::NonZeroU32,
     collections::{HashMap, HashSet},
@@ -54,7 +48,6 @@ use winit::{
     event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key, ModifiersState, NamedKey},
-    platform::wayland::WindowAttributesExtWayland,
     window::{CursorIcon, Window, WindowId},
 };
 
@@ -64,12 +57,9 @@ fn pick_map(check: bool) -> UiEvent {
     let path = if check {
         std::env::var("PICK").unwrap_or_default()
     } else {
-        let zenity = ["--file-selection", "--title=Import map file", "--file-filter=MMapper maps | *.mm2"];
-        let kdialog = ["--title", "Import map file", "--getopenfilename", ".", "*.mm2"];
-        let ask = |program: &str, args: &[&str]| std::process::Command::new(program).args(args).output().ok();
-        match ask("zenity", &zenity).or_else(|| ask("kdialog", &kdialog)) {
-            Some(o) => String::from_utf8_lossy(&o.stdout).trim_end_matches('\n').to_string(),
-            None => return none("Choosing a file needs zenity or kdialog, and neither is installed."),
+        match system::pick_map() {
+            Ok(p) => p.map_or(String::new(), |p| p.to_string_lossy().into()),
+            Err(why) => return none(&why),
         }
     };
     if path.is_empty() {
@@ -99,8 +89,7 @@ struct Win {
     /// Of a played run: its stage's distance from the window's sides, logical px.
     stage: Option<[f32; 4]>,
     gfx: Gfx,
-    surface: Surface<WindowSurface>,
-    ctx: PossiblyCurrentContext,
+    surface: WindowGl,
     window: Window,
 }
 
@@ -131,7 +120,7 @@ impl Win {
     }
     fn resize(&self, s: winit::dpi::PhysicalSize<u32>) {
         if let (Some(w), Some(h)) = (NonZeroU32::new(s.width), NonZeroU32::new(s.height)) {
-            self.surface.resize(&self.ctx, w, h);
+            self.surface.resize(w, h);
         }
     }
     /// Writes the picture just drawn.
@@ -146,7 +135,7 @@ impl Win {
         self.gfx.flush(s.width, s.height, rgb(look::BG, 0));
     }
     fn swap(&self) {
-        self.surface.swap_buffers(&self.ctx).expect("swap");
+        self.surface.swap().expect("swap");
     }
 }
 
@@ -175,7 +164,7 @@ enum AppEvent {
 
 struct App {
     win: Option<Win>,
-    config: Option<Config>,
+    screen: Option<Screen>,
     /// The panes in windows of their own.
     own: HashMap<WindowId, (String, Win)>,
     /// MUME's texts to edit or read; `true`: the mouse is held in it.
@@ -222,7 +211,7 @@ struct App {
     in_field: bool,
     to_core: std::sync::Arc<dyn Fn(UiEvent) + Send + Sync>,
     /// The map's thread, until it is started and after.
-    map_start: Option<Box<dyn FnOnce(&Config, &Win) -> [std::thread::JoinHandle<()>; 2]>>,
+    map_start: Option<Box<dyn FnOnce(&Screen, &Win) -> [std::thread::JoinHandle<()>; 2]>>,
     map_threads: Vec<std::thread::JoinHandle<()>>,
     pictures: map::Shared<map::Picture>,
     /// The weather's, and its thread.
@@ -232,7 +221,7 @@ struct App {
     sky_new: bool,
     sky_awaited: bool,
     macros: HashSet<String>,
-    clipboard: Option<smithay_clipboard::Clipboard>,
+    clipboard: Option<Clipboard>,
     quit: bool,
     restart: bool,
     /// P1a's core.
@@ -290,8 +279,21 @@ struct App {
     shot_after: Duration,
 }
 
+/// `--size 1200x760@1`, for the scenes of `reference/`: the client's window in device px, and the scale
+/// of all of them whatever the screen has.
+static SIZE: std::sync::OnceLock<(u32, u32, f32)> = std::sync::OnceLock::new();
+fn size_of(text: &str) -> Option<(u32, u32, f32)> {
+    let (size, scale) = text.split_once('@')?;
+    let (w, h) = size.split_once('x')?;
+    Some((w.parse().ok()?, h.parse().ok()?, scale.parse().ok()?))
+}
+/// Device px a logical px.
+fn scale_of(window: &Window) -> f32 {
+    SIZE.get().map_or_else(|| window.scale_factor() as f32, |s| s.2)
+}
+
 fn cell_for(window: &Window) -> Cell {
-    measure(&font::current(), look::size(), window.scale_factor() as f32)
+    measure(&font::current(), look::size(), scale_of(window))
 }
 
 /// The address of the link under the mouse, whole, and the pointer that says it can be clicked.
@@ -531,11 +533,10 @@ impl App {
         if self.playing {
             return println!("opened {address}");
         }
-        use std::process::{Command, Stdio};
-        let run = move || match Command::new("xdg-open").arg(&address).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status() {
-            Ok(s) if s.success() => {}
-            Ok(s) => log::say(&format!("a link did not open: xdg-open: {s}")),
-            Err(e) => log::say(&format!("a link did not open: xdg-open: {e}")),
+        let run = move || {
+            if let Err(e) = system::open_link(&address) {
+                log::say(&format!("a link did not open: {e}"));
+            }
         };
         let _ = std::thread::Builder::new().name("link".into()).spawn(run);
     }
@@ -548,7 +549,7 @@ impl App {
         for w in self.win.iter_mut().chain(own).chain(texts).chain(tools) {
             let cell = cell_for(&w.window);
             if !w.gfx.has(cell) {
-                w.ctx.make_current(&w.surface).expect("make current");
+                w.surface.make_current().expect("make current");
                 w.gfx.set_cell(cell);
             }
         }
@@ -567,18 +568,18 @@ impl App {
         let g = win.grid();
         let (cols, rows) = ((g.w / g.cw) as u16, (g.h / g.ch) as u16);
         let s = win.window.inner_size();
-        (self.to_core)(UiEvent::Size { cols, rows, cell: [g.cw, g.ch, win.window.scale_factor() as f32], px: [g.w, g.h], whole: [s.width as f32, s.height as f32], full: win.window.fullscreen().is_some() });
+        (self.to_core)(UiEvent::Size { cols, rows, cell: [g.cw, g.ch, scale_of(&win.window)], px: [g.w, g.h], whole: [s.width as f32, s.height as f32], full: win.window.fullscreen().is_some() });
     }
 
     fn tell_own(&self, pane: &str, win: &Win) {
         let g = win.grid();
         let (cols, rows) = ((g.w / g.cw - 1.0).max(1.0) as u16, (g.h / g.ch).max(1.0) as u16);
-        (self.to_core)(UiEvent::Own { pane: pane.into(), cols, rows, cell: [g.cw, g.ch, win.window.scale_factor() as f32] });
+        (self.to_core)(UiEvent::Own { pane: pane.into(), cols, rows, cell: [g.cw, g.ch, scale_of(&win.window)] });
     }
 
     fn tell_tool(&self, id: &str, win: &Win) {
         let g = win.grid();
-        (self.to_core)(UiEvent::Tool { id: id.into(), what: "size", px: [g.w, g.h], cell: [g.cw, g.ch, win.window.scale_factor() as f32] });
+        (self.to_core)(UiEvent::Tool { id: id.into(), what: "size", px: [g.w, g.h], cell: [g.cw, g.ch, scale_of(&win.window)] });
     }
 
     /// Draws at once, without waiting for the compositor's frame clock; only
@@ -617,8 +618,8 @@ impl App {
         self.lit = self.lit_now();
         let Some(win) = &mut self.win else { return };
         // Another window may have drawn, opened or closed since.
-        if !win.surface.is_current(&win.ctx) {
-            win.ctx.make_current(&win.surface).expect("make current");
+        if !win.surface.is_current() {
+            win.surface.make_current().expect("make current");
         }
         let grid = win.grid();
         let [gx, gy, gw, gh] = self.game;
@@ -720,12 +721,10 @@ impl App {
         if sky {
             win.window.pre_present_notify();
         }
-        win.surface.swap_buffers(&win.ctx).expect("swap");
-        // Asking for its age makes Mesa choose the next picture's buffer now, while the screen holds
-        // the last two: so the window goes round three, and none is given back for want of use. Left
-        // to the next drawing, the choice took 5 ms when that was game text and a new buffer was due.
+        win.surface.swap().expect("swap");
+        // (Not after game text: what waits for this is what the next picture would have waited for.)
         if !text {
-            win.surface.buffer_age();
+            win.surface.next_buffer();
         }
         if sky && self.playing {
             let _ = self.to_sky.send(sky::SkyIn::Shown); // (A check's window is never seen.)
@@ -734,7 +733,7 @@ impl App {
             self.sky_awaited = true;
         }
         for (id, own) in self.own.values_mut() {
-            own.ctx.make_current(&own.surface).expect("make current");
+            own.surface.make_current().expect("make current");
             let grid = own.grid();
             own.gfx.map = picture;
             self.panes.draw(&mut own.gfx, id, grid);
@@ -744,11 +743,11 @@ impl App {
             }
             // A check's windows are never shown: they would come up where somebody works.
             if !self.playing {
-                own.surface.swap_buffers(&own.ctx).expect("swap");
+                own.surface.swap().expect("swap");
             }
         }
         for (e, w, _) in self.editors.values_mut() {
-            w.ctx.make_current(&w.surface).expect("make current");
+            w.surface.make_current().expect("make current");
             let s = w.window.inner_size();
             e.draw(&mut w.gfx, s.width as f32, s.height as f32);
             w.show();
@@ -756,14 +755,14 @@ impl App {
                 w.picture(&format!("{path}.{}", e.key));
             }
             if !self.playing {
-                w.surface.swap_buffers(&w.ctx).expect("swap");
+                w.surface.swap().expect("swap");
             }
         }
         for (id, w, new) in self.tools.values_mut() {
             if !std::mem::take(new) && shot.is_none() {
                 continue;
             }
-            w.ctx.make_current(&w.surface).expect("make current");
+            w.surface.make_current().expect("make current");
             let s = w.window.inner_size();
             scene::draw_menus(&mut w.gfx, s.width as f32, s.height as f32);
             w.show();
@@ -771,7 +770,7 @@ impl App {
                 w.picture(&format!("{path}.{id}"));
             }
             if !self.playing {
-                w.surface.swap_buffers(&w.ctx).expect("swap");
+                w.surface.swap().expect("swap");
             }
         }
         if shot.is_some() {
@@ -780,7 +779,7 @@ impl App {
             (self.to_core)(UiEvent::Quit(tx));
             let _ = rx.recv_timeout(Duration::from_secs(5));
             // (Without the graphics driver's own farewell: the map and the weather may still be drawing.)
-            unsafe { libc::_exit(0) }
+            system::exit_now(0)
         }
         self.last_draw = Instant::now();
         self.dirty = false;
@@ -831,7 +830,7 @@ impl App {
     /// Opens and closes the panes' own windows as the core has it.
     fn own_windows(&mut self, el: &ActiveEventLoop) {
         self.own.retain(|_, (id, _)| self.panes.own().any(|b| b.id == *id));
-        let (Some(config), Some(cell)) = (&self.config, self.win.as_ref().map(|w| w.gfx.cell)) else { return };
+        let (Some(screen), Some(cell)) = (&self.screen, self.win.as_ref().map(|w| w.gfx.cell)) else { return };
         for b in self.panes.own() {
             if let Some((_, w)) = self.own.values().find(|o| o.0 == b.id) {
                 w.window.set_title(&b.title);
@@ -839,21 +838,21 @@ impl App {
             }
             let size = winit::dpi::PhysicalSize::new((b.rect[2] * cell.w).ceil(), (b.rect[3] * cell.h).ceil());
             let name = format!("mumecockpit-{}", b.id.replace('/', "-"));
-            let attrs = Window::default_attributes().with_title(&b.title).with_name(name, "pane").with_inner_size(size);
-            let window = glutin_winit::finalize_window(el, attrs, config).expect("a window");
-            let win = open(window, config, self.win.as_ref().map(|w| &w.ctx));
+            let attrs = system::named(Window::default_attributes(), &name, "pane").with_title(&b.title).with_inner_size(size);
+            let window = screen.window(el, attrs).expect("a window");
+            let win = open(window, screen, self.win.as_ref().map(|w| &w.surface));
             self.own.insert(win.window.id(), (b.id.clone(), win));
         }
     }
 
     /// Opens the menus' own windows.
     fn tool_windows(&mut self, el: &ActiveEventLoop) {
-        let (Some(config), Some(main)) = (&self.config, &self.win) else { return };
+        let (Some(screen), Some(main)) = (&self.screen, &self.win) else { return };
         for (id, title, [w, h]) in std::mem::take(&mut self.tools_new) {
             let size = winit::dpi::LogicalSize::new(w, h);
-            let attrs = Window::default_attributes().with_title(&title).with_name(format!("mumecockpit-{id}"), "tool").with_inner_size(size);
-            let window = glutin_winit::finalize_window(el, attrs, config).expect("a window");
-            let win = open(window, config, Some(&main.ctx));
+            let attrs = system::named(Window::default_attributes(), &format!("mumecockpit-{id}"), "tool").with_title(&title).with_inner_size(size);
+            let window = screen.window(el, attrs).expect("a window");
+            let win = open(window, screen, Some(&main.surface));
             self.tell_tool(&id, &win);
             self.tools.insert(win.window.id(), (id, win, true));
         }
@@ -863,7 +862,7 @@ impl App {
     fn tool_event(&mut self, el: &ActiveEventLoop, at: WindowId, ev: WindowEvent) {
         let Some((id, w, new)) = self.tools.get_mut(&at) else { return };
         let id = id.clone();
-        let (k, ch) = (w.window.scale_factor() as f32, w.gfx.cell.h);
+        let (k, ch) = (scale_of(&w.window), w.gfx.cell.h);
         let says = |what| UiEvent::Tool { id: id.clone(), what, px: [0.0; 2], cell: [0.0; 3] };
         match ev {
             WindowEvent::CloseRequested => (self.to_core)(says("close")),
@@ -876,7 +875,7 @@ impl App {
                 self.draw();
             }
             WindowEvent::ScaleFactorChanged { .. } => {
-                let _ = w.ctx.make_current(&w.surface);
+                let _ = w.surface.make_current();
                 w.gfx.set_cell(cell_for(&w.window));
                 *new = true;
                 let (id, w, _) = &self.tools[&at];
@@ -919,7 +918,7 @@ impl App {
     }
     /// What was selected last, for the menus.
     fn paste_primary(&self, win: &str) {
-        if let Some(text) = self.clipboard.as_ref().filter(|_| !self.playing).and_then(|c| c.load_primary().ok()) {
+        if let Some(text) = self.clipboard.as_ref().filter(|_| !self.playing).and_then(|c| c.load_primary()) {
             (self.to_core)(UiEvent::MenuKey { win: win.into(), name: "Paste".into(), text, letter: String::new() });
         }
     }
@@ -965,7 +964,7 @@ impl App {
         // (Where a key has no letter of its own, as in another script, its place counts.)
         let paste = (self.mods.control_key() && !self.mods.alt_key() && (letter == "v" || !letter.is_ascii() && name.as_deref() == Some("Ctrl+V"))) || name.as_deref() == Some("Shift+Insert");
         let win = win.to_string();
-        let event = match self.clipboard.as_ref().filter(|_| paste).and_then(|c| c.load().ok()) {
+        let event = match self.clipboard.as_ref().filter(|_| paste).and_then(|c| c.load()) {
             Some(text) => UiEvent::MenuKey { win, name: "Paste".into(), text, letter: String::new() },
             None => UiEvent::MenuKey { win, name: menu_key(name, key), text: text.into(), letter },
         };
@@ -974,13 +973,13 @@ impl App {
 
     /// Opens the windows for MUME's texts.
     fn editor_windows(&mut self, el: &ActiveEventLoop) {
-        let (Some(config), Some(win)) = (&self.config, &self.win) else { return };
+        let (Some(screen), Some(win)) = (&self.screen, &self.win) else { return };
         for (key, title, text, read_only, most) in self.editors_new.drain(..) {
             let c = win.gfx.cell;
             let size = winit::dpi::PhysicalSize::new(c.w * 82.0, c.h * 30.0);
-            let attrs = Window::default_attributes().with_title(&title).with_name("mumecockpit-edit", "edit").with_inner_size(size);
-            let window = glutin_winit::finalize_window(el, attrs, config).expect("a window");
-            let w = open(window, config, Some(&win.ctx));
+            let attrs = system::named(Window::default_attributes(), "mumecockpit-edit", "edit").with_title(&title).with_inner_size(size);
+            let window = screen.window(el, attrs).expect("a window");
+            let w = open(window, screen, Some(&win.surface));
             self.editors.insert(w.window.id(), (Editor::new(key, &text, read_only, most), w, false));
         }
     }
@@ -998,7 +997,7 @@ impl App {
                 }
             }
             Does::Paste => {
-                if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load().ok()) {
+                if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load()) {
                     e.insert(&t.replace("\r\n", "\n"), false);
                 }
             }
@@ -1021,7 +1020,7 @@ impl App {
                 return self.draw();
             }
             WindowEvent::ScaleFactorChanged { .. } => {
-                let _ = w.ctx.make_current(&w.surface);
+                let _ = w.surface.make_current();
                 return w.gfx.set_cell(cell_for(&w.window));
             }
             WindowEvent::RedrawRequested => return self.draw(),
@@ -1106,14 +1105,14 @@ impl App {
     /// The mouse is the menus': on a sheet, or anywhere while they have it.
     fn on_menu(&self) -> bool {
         let Some(win) = self.win.as_ref().filter(|_| self.over.is_empty()) else { return false };
-        let k = win.window.scale_factor() as f32;
+        let k = scale_of(&win.window);
         let (ox, oy) = win.origin();
         let (x, y) = ((self.mouse.0 + ox) / k, (self.mouse.1 + oy) / k);
         self.modal && !win.on_stage(self.mouse) || self.menu_drag || win.gfx.sheets.iter().any(|(p, _)| p.hit && x >= p.rect[0] && x < p.rect[0] + p.rect[2] && y >= p.rect[1] && y < p.rect[1] + p.rect[3])
     }
 
     fn tell_menu(&self, what: &'static str, n: f32) {
-        let k = self.win.as_ref().map_or(1.0, |w| w.window.scale_factor() as f32);
+        let k = self.win.as_ref().map_or(1.0, |w| scale_of(&w.window));
         let (ox, oy) = self.origin();
         (self.to_core)(UiEvent::MenuMouse { win: String::new(), what, x: (self.mouse.0 + ox) / k, y: (self.mouse.1 + oy) / k, n, shift: self.mods.shift_key() });
     }
@@ -1170,7 +1169,7 @@ impl App {
             return self.tell_field("key", n);
         }
         if self.mods.control_key() && !self.mods.alt_key() && *key == Key::Character("v".into()) {
-            if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load().ok()) {
+            if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load()) {
                 self.paste(&t);
             }
             return;
@@ -1372,7 +1371,7 @@ impl App {
         use play::Step::*;
         let tool = self.tools.values().find(|t| t.0 == self.to).map(|t| &t.1);
         let own = self.own.values().find(|o| o.0 == self.over).map(|o| &o.1);
-        let Some((size, k)) = tool.or(own).or(self.win.as_ref()).map(|w| (w.window.inner_size(), w.window.scale_factor() as f32)) else { return };
+        let Some((size, k)) = tool.or(own).or(self.win.as_ref()).map(|w| (w.window.inner_size(), scale_of(&w.window))) else { return };
         if tool.is_some() {
             let id = self.to.clone();
             match step {
@@ -1554,7 +1553,7 @@ fn menu_key(name: Option<String>, key: &Key) -> String {
 }
 
 /// A key that edits a line; false when it does not.
-fn edit(input: &mut Input, mods: ModifiersState, key: &Key, text: Option<&str>, clipboard: Option<&smithay_clipboard::Clipboard>) -> bool {
+fn edit(input: &mut Input, mods: ModifiersState, key: &Key, text: Option<&str>, clipboard: Option<&Clipboard>) -> bool {
     let (ctrl, shift, alt) = (mods.control_key(), mods.shift_key(), mods.alt_key());
     match key {
             Key::Named(k) => match k {
@@ -1583,7 +1582,7 @@ fn edit(input: &mut Input, mods: ModifiersState, key: &Key, text: Option<&str>, 
                     }
                 }
                 "v" => {
-                    if let Some(t) = clipboard.and_then(|c| c.load().ok()) {
+                    if let Some(t) = clipboard.and_then(|c| c.load()) {
                         input.insert(&input::one_line(&t));
                     }
                 }
@@ -1619,40 +1618,16 @@ fn notice(g: &mut Gfx, w: f32, h: f32, rows: &[&str]) {
 }
 
 /// The first window of an event loop, and how the others are to be made.
-fn first_window(el: &ActiveEventLoop, attrs: winit::window::WindowAttributes, name: &str) -> (Win, Config) {
-    let (window, config) = DisplayBuilder::new()
-        .with_window_attributes(Some(attrs.with_name("mumecockpit", name)))
-        .build(el, ConfigTemplateBuilder::new(), |c| c.min_by_key(|c| (c.num_samples(), c.alpha_size())).expect("a GL config"))
-        .expect("a window with OpenGL");
-    (open(window.expect("a window"), &config, None), config)
-}
-
-/// A context that shares its textures with the window's, for the map's
-/// thread; the text goes first where the graphics card can choose.
-fn map_context(config: &Config, win: &Win) -> NotCurrentContext {
-    let want = |p| ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(Some(Version::new(3, 0)))).with_sharing(&win.ctx).with_priority(p).build(None);
-    let display = config.display();
-    let ctx = unsafe { display.create_context(config, &want(Priority::Low)).or_else(|_| display.create_context(config, &want(Priority::Medium))) };
-    ctx.expect("a context for the map")
+fn first_window(el: &ActiveEventLoop, attrs: winit::window::WindowAttributes, name: &str) -> (Win, Screen) {
+    let (window, screen) = Screen::start(el, system::named(attrs, "mumecockpit", name)).unwrap_or_else(|e| panic!("a window with OpenGL: {e}"));
+    (open(window, &screen, None), screen)
 }
 
 /// `share`: the first window's context, whose textures the others see.
-fn open(window: Window, config: &Config, share: Option<&PossiblyCurrentContext>) -> Win {
-    let display = config.display();
-    let raw = window.window_handle().expect("window handle").as_raw();
-    let mut want = ContextAttributesBuilder::new().with_context_api(ContextApi::Gles(Some(Version::new(3, 0))));
-    if let Some(s) = share {
-        want = want.with_sharing(s);
-    }
-    let want = want.build(Some(raw));
-    let ctx = unsafe { display.create_context(config, &want) }.expect("an OpenGL ES 3 context");
-    let surface = unsafe { display.create_window_surface(config, &window.build_surface_attributes(Default::default()).expect("surface size")) }.expect("a GL surface");
-    let ctx = ctx.make_current(&surface).expect("make current");
-    // Never wait for the screen: a picture is handed over as soon as it is drawn.
-    surface.set_swap_interval(&ctx, SwapInterval::DontWait).expect("swap interval 0");
-    let gl = unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) };
-    let gfx = Gfx::new(gl, cell_for(&window));
-    Win { main: share.is_none(), stage: None, gfx, surface, ctx, window }
+fn open(window: Window, screen: &Screen, share: Option<&WindowGl>) -> Win {
+    let surface = screen.attach(&window, share).expect("a window's graphics");
+    let gfx = Gfx::new(screen.gl(), cell_for(&window));
+    Win { main: share.is_none(), stage: None, gfx, surface, window }
 }
 
 impl ApplicationHandler<AppEvent> for App {
@@ -1660,15 +1635,16 @@ impl ApplicationHandler<AppEvent> for App {
         if self.win.is_some() {
             return;
         }
-        let (win, config) = first_window(el, Window::default_attributes().with_title("MUME Cockpit"), "main");
-        self.map_threads = self.map_start.take().map_or(vec![], |f| f(&config, &win).into());
-        let window = &win.window;
-        if let RawDisplayHandle::Wayland(d) = window.display_handle().expect("display handle").as_raw() {
-            // SAFETY: the display lives as long as the event loop, which outlives the app.
-            self.clipboard = Some(unsafe { smithay_clipboard::Clipboard::new(d.display.as_ptr()) });
+        let mut attrs = Window::default_attributes().with_title("MUME Cockpit");
+        if let Some((w, h, _)) = SIZE.get() {
+            attrs = attrs.with_inner_size(winit::dpi::PhysicalSize::new(*w, *h));
         }
+        let (win, screen) = first_window(el, attrs, "main");
+        self.map_threads = self.map_start.take().map_or(vec![], |f| f(&screen, &win).into());
+        let window = &win.window;
+        self.clipboard = Clipboard::new(window);
         self.win = Some(win);
-        self.config = Some(config);
+        self.screen = Some(screen);
         self.place();
         self.draw();
     }
@@ -1725,8 +1701,8 @@ impl ApplicationHandler<AppEvent> for App {
                     _ => self.win.as_mut(),
                 };
                 if let Some(win) = win {
-                    if !win.surface.is_current(&win.ctx) {
-                        win.ctx.make_current(&win.surface).expect("make current");
+                    if !win.surface.is_current() {
+                        win.surface.make_current().expect("make current");
                     }
                     win.gfx.sheet(s);
                 }
@@ -1771,7 +1747,7 @@ impl ApplicationHandler<AppEvent> for App {
                     return self.draw();
                 }
                 WindowEvent::ScaleFactorChanged { .. } => {
-                    let _ = win.ctx.make_current(&win.surface);
+                    let _ = win.surface.make_current();
                     return win.gfx.set_cell(cell_for(&win.window));
                 }
                 WindowEvent::CursorMoved { .. } if self.over != *pane => self.over = pane.clone(),
@@ -1797,7 +1773,7 @@ impl ApplicationHandler<AppEvent> for App {
             }
             WindowEvent::ScaleFactorChanged { .. } => {
                 if let Some(win) = &mut self.win {
-                    let _ = win.ctx.make_current(&win.surface);
+                    let _ = win.surface.make_current();
                     win.gfx.set_cell(cell_for(&win.window));
                     self.draw();
                 }
@@ -1846,7 +1822,7 @@ impl ApplicationHandler<AppEvent> for App {
                     self.tell_menu("up", 0.0);
                     return self.paste_primary("");
                 }
-                if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load_primary().ok()) {
+                if let Some(t) = self.clipboard.as_ref().and_then(|c| c.load_primary()) {
                     self.paste(&t);
                     self.draw_soon(el);
                 }
@@ -1859,7 +1835,7 @@ impl ApplicationHandler<AppEvent> for App {
 /// Says to the start that comes after `folder::damaged` that the player wants the file as it is.
 const ANYWAY: &str = "MUMECOCKPIT_ANYWAY";
 
-const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--cloud address [--cloud-write kind,...]] [--raw] [--enter] [--play steps] [--shot picture.ppm [--after seconds]] [--trace file] [--speed times] [--marks]";
+const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--cloud address [--cloud-write kind,...]] [--raw] [--enter] [--play steps] [--shot picture.ppm [--after seconds]] [--trace file] [--speed times] [--size 1200x760@1] [--marks]";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -1874,7 +1850,7 @@ fn main() {
         None => net::Address::Web(opt("--url").unwrap_or("wss://mume.org/ws-play/".into())),
     };
     let check = folder::is_check(&args);
-    let dir = match folder::of(&args, folder::usual()) {
+    let dir = match folder::of(&args, system::players_folder()) {
         Ok(d) => d,
         Err(e) => {
             eprintln!("{e}");
@@ -1888,6 +1864,9 @@ fn main() {
         let beats = cloud::may_beat(&address, check);
         js_core::Cloud { address, writes, beats }
     });
+    if let Some(s) = opt("--size") {
+        let _ = SIZE.set(size_of(&s).expect("--size 1200x760@1"));
+    }
     if let Some(path) = opt("--trace") {
         trace::start(&path);
     }
@@ -1972,7 +1951,7 @@ fn main() {
     }
     let (pictures, layers) = (map::Shared::<map::Picture>::default(), map::Shared::<sky::Layers>::default());
     let ((to_map, map_rx), (to_sky, sky_rx)) = (channel(), channel());
-    let mut map_start: Option<Box<dyn FnOnce(&Config, &Win) -> [std::thread::JoinHandle<()>; 2]>> = None;
+    let mut map_start: Option<Box<dyn FnOnce(&Screen, &Win) -> [std::thread::JoinHandle<()>; 2]>> = None;
     let (map_proxy, sky_proxy, proxy_end) = (proxy.clone(), proxy.clone(), proxy.clone());
     let proxy_paint = proxy.clone();
     let emit = move |evs| {
@@ -1987,15 +1966,10 @@ fn main() {
         let paint = paint::start(move |s| _ = proxy_paint.send_event(AppEvent::Sheet(s)));
         let tx = js_core::start(addr, dir, cloud, speed, timed, args.iter().any(|a| a == "--enter"), to_map.clone(), to_sky.clone(), paint, emit);
         let (core, shared, sky_shared, ear) = (tx.clone(), pictures.clone(), layers.clone(), to_sky.clone());
-        map_start = Some(Box::new(move |config, win| {
+        map_start = Some(Box::new(move |screen, win| {
             let gl = || {
-                let (ctx, display) = (map_context(config, win), config.display());
-                move || {
-                    #[allow(irrefutable_let_patterns)]
-                    let NotCurrentContext::Egl(ctx) = ctx else { panic!("the map needs EGL") };
-                    let _ = Box::leak(Box::new(ctx.make_current_surfaceless().expect("the map's context")));
-                    unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) }
-                }
+                let aside = screen.aside(&win.surface).expect("a context for the map");
+                move || aside.begin().expect("the map's context").gl()
             };
             let (map_gl, sky_gl) = (gl(), gl());
             let map = move || map::run(map_rx, core, shared, map_gl, move || _ = map_proxy.send_event(AppEvent::Map));
@@ -2007,7 +1981,7 @@ fn main() {
     };
     let mut app = App {
         win: None,
-        config: None,
+        screen: None,
         own: HashMap::new(),
         editors: HashMap::new(),
         editors_new: vec![],
@@ -2113,19 +2087,24 @@ fn start_again() {
 }
 /// `anyway`: with the data file as it is.
 fn again(anyway: bool) {
-    use std::os::unix::process::CommandExt;
     let mut next = std::process::Command::new(std::env::current_exe().expect("this program"));
     next.args(std::env::args_os().skip(1)).env_remove(ANYWAY);
     if anyway {
         next.env(ANYWAY, "1");
     }
-    let e = next.exec();
+    let e = system::instead(next);
     log::last(&format!("could not start again: {e}"));
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_scenes_size() {
+        assert_eq!(size_of("1200x760@1.5"), Some((1200, 760, 1.5)));
+        assert_eq!((size_of("1200x760"), size_of("x@1")), (None, None));
+    }
 
     #[test]
     fn a_menu_key_is_what_the_layout_says() {

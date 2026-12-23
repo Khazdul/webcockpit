@@ -1432,32 +1432,56 @@ dependencies = [
 name = "mumecockpit"
 version = "0.1.0"
 dependencies = [
- "ashpd",
  "getrandom 0.4.4",
  "glow",
- "glutin",
- "glutin-winit",
  "image",
  "imagesize",
- "libc",
  "miniz_oxide 0.9.1",
+ "mumecockpit-linux",
+ "mumecockpit-macos",
+ "mumecockpit-windows",
  "png",
  "polling",
- "pollster",
- "raw-window-handle",
  "resvg",
  "ring",
  "rusqlite",
  "rustls",
  "serde",
  "serde_json",
- "smithay-clipboard",
  "swash",
  "tungstenite",
  "ureq",
  "v8",
  "winit",
  "wuff",
+]
+
+[[package]]
+name = "mumecockpit-linux"
+version = "0.1.0"
+dependencies = [
+ "ashpd",
+ "glutin",
+ "glutin-winit",
+ "libc",
+ "pollster",
+ "raw-window-handle",
+ "smithay-clipboard",
+ "winit",
+]
+
+[[package]]
+name = "mumecockpit-macos"
+version = "0.1.0"
+dependencies = [
+ "winit",
+]
+
+[[package]]
+name = "mumecockpit-windows"
+version = "0.1.0"
+dependencies = [
+ "winit",
 ]
 
 [[package]]

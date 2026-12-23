@@ -5,7 +5,6 @@
 
 use std::fs::{File, OpenOptions};
 use std::io::{Seek, SeekFrom, Write};
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Mutex, OnceLock};
@@ -127,7 +126,7 @@ impl Log {
     }
     fn write(&mut self, b: &[u8]) -> std::io::Result<()> {
         if self.file.is_none() {
-            let mut f = OpenOptions::new().append(true).create(true).mode(0o600).open(&self.path)?;
+            let mut f = crate::system::private(OpenOptions::new().append(true).create(true)).open(&self.path)?;
             self.size = f.seek(SeekFrom::End(0))?;
             self.file = Some(f);
         }

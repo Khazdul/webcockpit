@@ -114,7 +114,7 @@ pub fn measure(f: &Font, size: f32, scale: f32) -> Cell {
 }
 
 /// Fonts of the system's for the characters that neither the family nor Hack has. Asking
-/// fontconfig takes 10 ms or more, so a thread of its own does it: the
+/// the system takes 10 ms or more, so a thread of its own does it: the
 /// character is drawn when its font is there, and no text waits for it.
 struct Spare {
     /// `None`: asked for. An empty font: there is none.
@@ -128,11 +128,9 @@ pub fn find_fonts(ready: impl Fn() + Send + 'static) {
     let (ask, asked) = channel::<char>();
     let _ = SPARE.set(Spare { known: Mutex::default(), ask: Mutex::new(ask) });
     let search = move || {
-        let mut files: HashMap<String, Arc<Vec<u8>>> = HashMap::new();
+        let mut files: HashMap<std::path::PathBuf, Arc<Vec<u8>>> = HashMap::new();
         for c in asked {
-            let want = format!(":charset={:x}:spacing=mono", c as u32);
-            let found = std::process::Command::new("fc-match").args(["-f", "%{file}", &want]).output();
-            let path = found.ok().and_then(|o| String::from_utf8(o.stdout).ok()).unwrap_or_default();
+            let path = crate::system::font_with(c).unwrap_or_default();
             let font = files.entry(path).or_insert_with_key(|p| Arc::new(std::fs::read(p).unwrap_or_default())).clone();
             if let Some(s) = SPARE.get() {
                 s.known.lock().unwrap().insert(c, Some(font));

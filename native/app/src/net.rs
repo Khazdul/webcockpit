@@ -2,6 +2,7 @@
 //! plain TCP (the bench, a proxy). Reading has a thread of its own; writing
 //! happens at once on the caller's thread.
 
+use crate::system::{slept, watch};
 use polling::{Event, Events, Poller};
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -47,18 +48,6 @@ enum Sock {
 #[derive(Clone, Default)]
 pub struct Conn(Arc<Mutex<Option<Sock>>>, Arc<AtomicBool>);
 
-/// How long the computer has slept since it was started.
-fn slept() -> Duration {
-    let clock = |id| {
-        let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
-        // SAFETY: fills in `t`.
-        unsafe { libc::clock_gettime(id, &mut t) };
-        Duration::new(t.tv_sec as u64, t.tv_nsec as u32)
-    };
-    let up = clock(libc::CLOCK_MONOTONIC);
-    clock(libc::CLOCK_BOOTTIME).saturating_sub(up)
-}
-
 /// Each of the name's addresses in turn, IPv4 first: one that leads nowhere
 /// does not take the time of the others.
 fn reach(at: impl ToSocketAddrs, patience: Duration) -> Result<TcpStream, String> {
@@ -81,22 +70,6 @@ fn reach(at: impl ToSocketAddrs, patience: Duration) -> Result<TcpStream, String
         }
     }
     Err(why)
-}
-
-/// The system watches over the link: one that is dead ends with `TimedOut`.
-fn watch(s: &TcpStream, dead: Duration, (idle, between): (Duration, Duration)) -> std::io::Result<()> {
-    use std::os::fd::AsRawFd;
-    let set = |level, name, v: libc::c_int| {
-        // SAFETY: an int for an option that takes one, on a socket that is open.
-        match unsafe { libc::setsockopt(s.as_raw_fd(), level, name, (&raw const v).cast(), size_of_val(&v) as libc::socklen_t) } {
-            0 => Ok(()),
-            _ => Err(std::io::Error::last_os_error()),
-        }
-    };
-    set(libc::SOL_SOCKET, libc::SO_KEEPALIVE, 1)?;
-    set(libc::IPPROTO_TCP, libc::TCP_KEEPIDLE, idle.as_secs() as _)?;
-    set(libc::IPPROTO_TCP, libc::TCP_KEEPINTVL, between.as_secs() as _)?;
-    set(libc::IPPROTO_TCP, libc::TCP_USER_TIMEOUT, dead.as_millis() as _)
 }
 
 fn tcp_of(w: &WebSocket<MaybeTlsStream<TcpStream>>) -> &TcpStream {
@@ -322,7 +295,7 @@ mod tests {
         assert!(matches!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), NetEvent::Closed(r) if r == "closed by client"));
     }
 
-    /// With packets really lost, in a network of its own: tools/dead-link.sh.
+    /// With packets really lost, in a network of its own: platforms/linux/tools/dead-link.sh.
     #[test]
     #[ignore]
     fn a_link_that_dies_without_a_word_is_found() {

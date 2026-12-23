@@ -2,10 +2,9 @@
 //! cryptography, gzip, requests to the service, the desktop's keyring.
 
 use crate::js::*;
+use crate::system;
 use ring::{aead, digest, hkdf, hmac, pbkdf2};
-use std::io::Write as _;
 use std::num::NonZeroU32;
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 /// An answer to a request made with a number: a status (0: it failed, the
@@ -153,36 +152,18 @@ pub fn http(id: f64, method: String, url: String, headers: Vec<(String, String)>
     });
 }
 
-/// The desktop's keyring, through libsecret's own program: the secret goes
-/// by a pipe, never on a command line. One entry per service and app folder.
+/// The desktop's keyring: one entry per service and app folder.
 pub struct Keyring {
     pub service: String,
     pub dir: String,
 }
 impl Keyring {
-    fn run(&self, what: &[&str], secret: Option<&str>) -> Option<String> {
-        let mut c = Command::new("secret-tool");
-        c.args(what).args(["application", "mumecockpit", "service", &self.service, "folder", &self.dir]);
-        c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
-        let mut child = c.spawn().ok()?;
-        let mut pipe = child.stdin.take()?;
-        if let Some(s) = secret {
-            pipe.write_all(s.as_bytes()).ok()?;
-        }
-        drop(pipe);
-        let out = child.wait_with_output().ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
-    }
     pub fn read(&self) -> Option<String> {
-        self.run(&["lookup"], None).filter(|s| !s.is_empty())
+        system::secret_read(&self.service, &self.dir)
     }
     /// An empty text takes the entry away.
     pub fn write(&self, secret: &str) -> bool {
-        if secret.is_empty() {
-            // (It refuses when there was none.)
-            return self.run(&["clear"], None).is_some() || self.read().is_none();
-        }
-        self.run(&["store", "--label=MUME Cockpit for the desktop"], Some(secret)).is_some()
+        system::secret_write(&self.service, &self.dir, secret)
     }
 }
 

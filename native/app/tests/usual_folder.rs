@@ -1,6 +1,8 @@
 //! The program itself: a check without a folder of its own stops before
 //! anything is made or opened in the player's.
 
+#![cfg(target_os = "linux")] // (its folder, its symlinks)
+
 use std::path::Path;
 use std::process::Command;
 

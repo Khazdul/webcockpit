@@ -2,9 +2,9 @@
 //! private things is the owner's alone.
 
 use crate::gfx::Cell;
-use std::fs::{DirBuilder, File, OpenOptions, Permissions, TryLockError};
+use crate::system;
+use std::fs::{File, OpenOptions, TryLockError};
 use std::io::{self, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
@@ -13,14 +13,9 @@ use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
 use winit::window::{Window, WindowId};
 
-/// Where the player's own things are.
-pub fn usual() -> PathBuf {
-    let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
-    config.unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".config")).join("mumecockpit")
-}
 /// A start that tries the app out, and nobody plays.
 pub fn is_check(args: &[String]) -> bool {
-    ["--play", "--shot", "--trace", "--speed", "--marks", "--tcp"].iter().any(|c| args.iter().any(|a| a == c))
+    ["--play", "--shot", "--trace", "--speed", "--marks", "--size", "--tcp"].iter().any(|c| args.iter().any(|a| a == c))
 }
 /// The folder of this start. A check never has the player's: what it is told
 /// by a stand-in for the game would be kept there as if it had been played.
@@ -35,17 +30,17 @@ pub fn of(args: &[String], usual: PathBuf) -> Result<PathBuf, String> {
     let real = |p: &Path| p.canonicalize().or_else(|_| std::path::absolute(p)).unwrap_or_else(|_| p.into());
     let own = given.as_deref().is_none_or(|d| real(d) == real(&usual));
     if own && is_check(args) && !args.iter().any(|a| a == "--raw") {
-        return Err(format!("a check (--play, --shot, --trace, --speed, --marks, --tcp) needs a folder of its own: --dir, and not {}", usual.display()));
+        return Err(format!("a check (--play, --shot, --trace, --speed, --marks, --size, --tcp) needs a folder of its own: --dir, and not {}", usual.display()));
     }
     Ok(given.unwrap_or(usual))
 }
 
 /// New folders are for the owner's eyes only; those that are there stay as they are.
 pub fn make(dir: &Path) -> io::Result<()> {
-    DirBuilder::new().recursive(true).mode(0o700).create(dir)
+    system::make_private(dir)
 }
 pub fn private_file(path: &Path) -> io::Result<File> {
-    OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(path)
+    system::private(OpenOptions::new().write(true).create(true).truncate(true)).open(path)
 }
 
 /// Writes beside the file first, then moves it over: a crash never leaves
@@ -66,15 +61,11 @@ pub fn write(path: &Path, text: &[u8], private: bool) -> io::Result<()> {
 
 /// Copies of the account made before they were private (tells lie in them).
 pub fn close_to_others(dir: &Path) -> io::Result<()> {
-    let set = |p: &Path, mode| {
-        let now = std::fs::symlink_metadata(p)?.permissions().mode() & 0o777;
-        if now == mode { Ok(()) } else { std::fs::set_permissions(p, Permissions::from_mode(mode)) }
-    };
-    set(dir, 0o700)?;
+    system::close_to_others(dir)?;
     for e in std::fs::read_dir(dir)?.flatten() {
         match e.file_type()? {
             t if t.is_dir() => close_to_others(&e.path())?,
-            t if t.is_file() => set(&e.path(), 0o600)?,
+            t if t.is_file() => system::close_to_others(&e.path())?,
             _ => {} // a link leads out of here
         }
     }
@@ -85,7 +76,7 @@ pub fn close_to_others(dir: &Path) -> io::Result<()> {
 /// when the program ends, however it ends, or starts itself again (`exec`).
 pub fn lock(dir: &Path) -> io::Result<Option<File>> {
     make(dir)?;
-    let f = OpenOptions::new().write(true).create(true).truncate(false).mode(0o600).open(dir.join("lock"))?;
+    let f = system::private(OpenOptions::new().write(true).create(true).truncate(false)).open(dir.join("lock"))?;
     match f.try_lock() {
         Ok(()) => Ok(Some(f)),
         Err(TryLockError::WouldBlock) => Ok(None),
@@ -236,7 +227,9 @@ impl<T: 'static> ApplicationHandler<T> for Taken<'_> {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
     fn mode(p: &Path) -> u32 {
+        use std::os::unix::fs::PermissionsExt;
         std::fs::metadata(p).unwrap().permissions().mode() & 0o777
     }
     pub fn trial(name: &str) -> PathBuf {
@@ -276,8 +269,10 @@ mod tests {
         std::fs::remove_dir_all(d).unwrap();
     }
 
+    #[cfg(unix)] // (what a right is differs)
     #[test]
     fn copies_are_the_owners_alone() {
+        use std::{fs::Permissions, os::unix::fs::PermissionsExt};
         let d = trial("modes");
         std::fs::create_dir_all(d.join("old/profiles")).unwrap();
         std::fs::write(d.join("old/items.json"), "x").unwrap();

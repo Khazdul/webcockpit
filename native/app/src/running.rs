@@ -5,7 +5,7 @@
 //! program ends.
 
 use std::fs::{File, OpenOptions};
-use std::os::unix::fs::{FileExt, OpenOptionsExt};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
 /// `running` in the app's folder: the name's length (4 bytes) and the name.
@@ -14,19 +14,19 @@ pub struct Running(Option<File>);
 impl Running {
     /// The file, and the name an earlier start left in it.
     pub fn open(dir: &Path) -> (Running, Option<String>) {
-        let f = OpenOptions::new().read(true).write(true).create(true).truncate(false).mode(0o600).open(dir.join("running"));
+        let f = crate::system::private(OpenOptions::new().read(true).write(true).create(true).truncate(false)).open(dir.join("running"));
         if let Err(e) = &f {
             crate::log::say(&format!("running: {e}"));
         }
-        let left = f.as_ref().ok().and_then(|f| {
+        let left = f.as_ref().ok().and_then(|mut f| {
             let mut n = [0; 4];
-            f.read_exact_at(&mut n, 0).ok()?;
+            f.read_exact(&mut n).ok()?;
             let n = u32::from_le_bytes(n) as u64;
             if n == 0 || n > f.metadata().ok()?.len().saturating_sub(4) {
                 return None;
             }
             let mut name = vec![0; n as usize];
-            f.read_exact_at(&mut name, 4).ok()?;
+            f.read_exact(&mut name).ok()?;
             String::from_utf8(name).ok()
         });
         (Running(f.ok()), left)
@@ -34,11 +34,11 @@ impl Running {
 
     /// '': none runs. False: the file did not take it.
     pub fn set(&self, name: &str) -> bool {
-        let Some(f) = &self.0 else { return false };
+        let Some(mut f) = self.0.as_ref() else { return false };
         let mut b = Vec::with_capacity(4 + name.len());
         b.extend((name.len() as u32).to_le_bytes());
         b.extend(name.as_bytes());
-        f.write_all_at(&b, 0).is_ok()
+        f.seek(SeekFrom::Start(0)).and_then(|_| f.write_all(&b)).is_ok()
     }
 }
 

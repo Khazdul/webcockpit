@@ -4,7 +4,7 @@
 //! file itself is only read.
 
 use crate::cloud::Done;
-use ashpd::desktop::{ResponseError, file_chooser::{FileFilter, SelectedFiles}};
+use crate::system;
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::{FilterType, resize};
 use image::{DynamicImage, ImageDecoder, ImageReader, Limits, RgbImage};
@@ -32,34 +32,13 @@ static OPEN: Mutex<Option<Arc<RgbImage>>> = Mutex::new(None);
 /// The path of the file the player picks: 200 with it, 204 when none was, 503 when the desktop has no dialog.
 pub fn pick(id: f64, done: impl FnOnce(Done) + Send + 'static) {
     std::thread::spawn(move || {
-        let ask = async {
-            let kinds = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"].iter().fold(FileFilter::new("Pictures"), |f, m| f.mimetype(m));
-            SelectedFiles::open_file().title("Add image").accept_label("Open").multiple(false).filter(kinds).send().await?.response()
-        };
-        let (status, path) = match DIALOGS.load(Relaxed).then(|| pollster::block_on(ask)) {
-            Some(Ok(f)) => match f.uris().first().and_then(|u| from_uri(u.as_str())) {
-                Some(p) => (200, p),
-                None => (204, vec![]),
-            },
-            Some(Err(ashpd::Error::Response(ResponseError::Cancelled))) => (204, vec![]),
+        let (status, path) = match DIALOGS.load(Relaxed).then(system::pick_picture) {
+            Some(Ok(p)) => p.and_then(|p| p.into_os_string().into_string().ok()).map_or((204, vec![]), |p| (200, p.into_bytes())),
             _ => (503, vec![]),
         };
         done(Done(id, status, String::new(), path));
     });
 }
-/// `file:///a%20b` as a path.
-fn from_uri(uri: &str) -> Option<Vec<u8>> {
-    let path = uri.strip_prefix("file://")?.as_bytes();
-    let mut out = vec![];
-    let mut i = 0;
-    while i < path.len() {
-        let hex = (path[i] == b'%').then(|| path.get(i + 1..i + 3)).flatten().and_then(|h| u8::from_str_radix(std::str::from_utf8(h).ok()?, 16).ok());
-        out.push(hex.unwrap_or(path[i]));
-        i += if hex.is_some() { 3 } else { 1 };
-    }
-    String::from_utf8(out).ok().map(String::into_bytes)
-}
-
 /// A file as pixels, upright as its camera held it, on the token's dark ground.
 fn unpack(file: &[u8]) -> Option<RgbImage> {
     let mut r = ImageReader::new(Cursor::new(file)).with_guessed_format().ok()?;
@@ -191,12 +170,5 @@ mod tests {
         let mut wide = good.clone();
         wide[16..20].copy_from_slice(&60_000u32.to_be_bytes());
         assert!(unpack(&wide).is_none());
-    }
-
-    #[test]
-    fn a_path_comes_out_of_its_address() {
-        assert_eq!(from_uri("file:///home/a%20b/%C3%A5.png").unwrap(), "/home/a b/å.png".as_bytes());
-        assert_eq!(from_uri("file:///50%").unwrap(), b"/50%");
-        assert!(from_uri("https://x/y").is_none());
     }
 }

@@ -237,7 +237,7 @@ fn remove(scope: &mut Scope, a: Args, _: Ret) {
 }
 /// A path the player wrote (`~/...`), anywhere: for import and export only.
 fn user_path(p: &str) -> PathBuf {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    let home = crate::system::home();
     match p.strip_prefix("~/") {
         Some(rest) => home.join(rest),
         None if p == "~" => home,

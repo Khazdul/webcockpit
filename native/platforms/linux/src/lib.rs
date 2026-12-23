@@ -1,0 +1,18 @@
+//! What the app asks of Linux, whatever the desktop: `app/src/system.rs` is
+//! the list, and says what each of these is for. Nothing here knows the app.
+
+mod choose;
+mod clipboard;
+mod ending;
+mod files;
+mod graphics;
+mod keyring;
+mod link;
+
+pub use choose::{pick_map, pick_picture};
+pub use clipboard::Clipboard;
+pub use ending::{asked_to_end, exit_now, instead};
+pub use files::{close_to_others, font_with, home, make_private, players_folder, private};
+pub use graphics::{Aside, Screen, WindowGl, named, start};
+pub use keyring::{secret_read, secret_write};
+pub use link::{open_link, slept, watch};
