@@ -49,9 +49,6 @@ jobs:
             ~/.cargo/registry
             native/app/target
           key: native-${{ matrix.system }}-${{ hashFiles('native/app/Cargo.lock') }}
-      # (ANGLE's bindings: the machine's clang may be older than its Visual Studio asks for, and only reads the headers.)
-      - if: matrix.system == 'windows'
-        run: echo "BINDGEN_EXTRA_CLANG_ARGS=-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH" >> "$GITHUB_ENV"
       - name: Build
         working-directory: native/app
         run: cargo build --release --locked

@@ -42,5 +42,9 @@ What to know of it:
   text would wait for the map: threads beside the window's get a `glFinish` of our own, which asks a fence.
   Measured at GitHub (software drawing, 2026-12-23; ms, median / nine of ten / worst for a picture and its
   swap): alone 0.23 / 0.77 / 2.05, beside a busy thread with ANGLE's 10.47 / 581 / 8509, with ours 0.35 / 0.98 / 1.73.
+- Its Direct3D 11 part keeps one memory of what is set for all contexts, and by itself notices another
+  context only at `eglMakeCurrent`. With threads that draw at once it draws with the other's program, or fails. It is
+  therefore compiled with `ANGLE_FORCE_CONTEXT_CHECK_EVERY_CALL` (`../../.cargo/config.toml`; `build.rs` asks for it).
+- It and V8 both hold `std::exception_ptr`; ANGLE's has another name (same file), else nothing links.
 - The window's size is seen at a swap, or when `eglWaitNative` is called (`resize`).
 - `examples/probe.rs` tells what a machine can do and measures the wait: `cargo run --release --example probe`.

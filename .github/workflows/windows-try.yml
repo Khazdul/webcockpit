@@ -15,16 +15,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { way: rename, cxx: '-Dexception_ptr=angle_exception_ptr' }
+          - { way: every-call }
     name: ${{ matrix.way }}
     runs-on: windows-2025
     timeout-minutes: 30
     defaults:
       run:
         shell: bash
-    env:
-      BINDGEN_EXTRA_CLANG_ARGS: -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
-      CXXFLAGS: ${{ matrix.cxx }}
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@v7
@@ -49,6 +46,10 @@ jobs:
             ~/.cargo/registry
             native/app/target
           key: windows-try-${{ github.run_id }}
+      - run: cargo run --release --example probe 2>&1 | tail -12
+        working-directory: native/platforms/windows
+        env:
+          CARGO_TARGET_DIR: ../../app/target
       - name: Where it fails
         run: |
           mkdir -p pictures
@@ -59,6 +60,21 @@ jobs:
       - shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - run: node native/tools/scenes.mjs --out pictures --slow 3 --jobs 2
+      - name: The installer
+        if: always()
+        run: |
+          mkdir -p setup
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' native/app/Cargo.toml | head -1)
+          angle=$(ls "$HOME"/.cargo/registry/src/*/mozangle-*/LICENSE)
+          MSYS2_ARG_CONV_EXCL='*' '/c/Program Files (x86)/Inno Setup 6/ISCC.exe' /Q "/DVersion=$version" "/DProgram=$(cygpath -w native/app/target/release/mumecockpit.exe)" "/DAngle=$(cygpath -w "$angle")" "/O$(cygpath -w setup)" native/platforms/windows/package/setup.iss
+          native/platforms/windows/package/check.sh setup/*.exe pictures
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: setup-windows
+          path: setup
+          if-no-files-found: ignore
+          retention-days: 3
       - uses: actions/upload-artifact@v7
         if: always()
         with:

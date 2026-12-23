@@ -1,0 +1,9 @@
+# Windows: the C library is in the program, so that a player needs nothing of Microsoft's beside it.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
+
+# How ANGLE is compiled for Windows (platforms/windows/CLAUDE.md; nothing else reads these names).
+[env]
+CXXFLAGS_x86_64_pc_windows_msvc = "-DANGLE_FORCE_CONTEXT_CHECK_EVERY_CALL -Dexception_ptr=angle_exception_ptr"
+# The machine's clang may be older than its Visual Studio asks for, and only reads the headers.
+BINDGEN_EXTRA_CLANG_ARGS_x86_64_pc_windows_msvc = "-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"
