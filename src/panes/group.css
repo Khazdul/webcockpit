@@ -149,7 +149,7 @@
   height: var(--gp-row);
 }
 
-.wc-gp-mk svg {
+.wc-gp-mk > svg {
   width: calc(var(--gp-row) * 0.8);
   height: calc(var(--gp-row) * 0.8);
 }

@@ -229,3 +229,14 @@ test('the Tokens switch: marker icons, the rows still scale', async ({ page }, i
   await snap(page, info, 'group-3-one-off');
   await page.evaluate(() => window.__wc!.settings.reset());
 });
+
+test('the HP arc lies outside the token in a one-line row too', async ({ page }) => {
+  for (const rows of [3, 10]) {
+    await group(page, rows);
+    await expect(row(page, 2)).toHaveClass(rows === 3 ? /wc-gp-m1/ : /wc-gp-m3/);
+    await expect(token(page, 2)).toHaveAttribute('data-arc', '');
+    const [arc, disc] = await Promise.all(['.wc-gp-arc', '.wc-gp-tkd'].map((s) => token(page, 2).locator(s).first().evaluate((e) => e.getBoundingClientRect().toJSON() as DOMRect)));
+    expect(arc!.width).toBeGreaterThan(disc!.width + 4);
+    expect(Math.abs(arc!.x + arc!.width / 2 - disc!.x - disc!.width / 2)).toBeLessThan(1);
+  }
+});
