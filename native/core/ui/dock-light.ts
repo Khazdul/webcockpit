@@ -30,7 +30,8 @@ export function lightSurface(svg: Svg, d: DockPx, { ink, c, f, m, border }: Dock
   });
   // The light of the strips, and of those of a later dock as far as it reaches in here.
   const glow = glowOf(ink);
-  const k = (ink.light ? 3.6 : 1) * (border ? 1 : ink.color === 'orange' && !ink.light ? 0.6 : 0.75);
+  // (light.css: `--l-m`, where the border's word is the last.)
+  const k = (ink.light ? 3.6 : 1) * (border ? (ink.sky && ink.glass ? 0.8 : 1) : ink.color === 'orange' && !ink.light ? 0.6 : 0.75);
   const fall: Stop[] = [[0, thin(glow, 0.11 * k)], [0.07, thin(glow, 0.074 * k)], [0.19, thin(glow, 0.046 * k)], [0.38, thin(glow, 0.024 * k)], [0.64, thin(glow, 0.009 * k)], [1, 'transparent']];
   const far = 30 * c.w;
   const gap = border ? m.surfaceGap / c.dpr : 0;
@@ -56,7 +57,9 @@ export function lightEdges(art: DockArt): void {
   const { ink, f, m, c } = art;
   const { metal, light, plain } = ink;
   const [near, mid] = light ? ['rgba(255,255,255,0.6)', 'rgba(255,255,255,0.14)'] : plain ? [thin(glowOf(ink), 0.2), thin(glowOf(ink), 0.06)] : [thin(metal.lamp, 0.17), thin(metal.lamp, 0.05)];
-  const line = light ? thin(metal.lo, 0.3) : plain ? thin(PLAIN, 0.28) : thin(metal.lamp, 0.24);
+  // Clear over the weather the line stands alone against the sky.
+  const more = ink.sky && ink.clear;
+  const line = light ? thin(metal.lo, more ? 0.4 : 0.3) : plain ? thin(PLAIN, more ? 0.4 : 0.28) : thin(metal.lamp, more ? 0.36 : 0.24);
   const stripes: Stripe[] = [];
   const n = m.E - m.free;
   for (let i = 0; i < n; i++) {
@@ -87,9 +90,10 @@ export function lightEdges(art: DockArt): void {
 }
 
 /** The line through a heading: beside the title, far from it, its dot, its lip. */
-function lines({ metal, light, plain }: DockInk): { lit: string; far: string; dot: string; lip: string | null } {
-  if (light) return { lit: thin(metal.lo, 0.38), far: thin(metal.lo, 0.1), dot: thin(metal.lo, 0.62), lip: 'rgba(255,255,255,0.55)' };
-  return plain ? { lit: thin(PLAIN, 0.34), far: thin(PLAIN, 0.08), dot: thin(PLAIN, 0.48), lip: null } : { lit: thin(metal.lamp, 0.3), far: thin(metal.lamp, 0.07), dot: thin(metal.lamp, 0.42), lip: null };
+function lines({ metal, light, plain, sky, clear }: DockInk): { lit: string; far: string; dot: string; lip: string | null } {
+  const more = sky && clear;
+  if (light) return { lit: thin(metal.lo, more ? 0.56 : 0.38), far: thin(metal.lo, more ? 0.18 : 0.1), dot: thin(metal.lo, 0.62), lip: 'rgba(255,255,255,0.55)' };
+  return plain ? { lit: more ? thin(metal.lamp, 0.46) : thin(PLAIN, 0.34), far: more ? thin(metal.lamp, 0.16) : thin(PLAIN, 0.08), dot: thin(PLAIN, 0.48), lip: null } : { lit: thin(metal.lamp, more ? 0.46 : 0.3), far: thin(metal.lamp, more ? 0.16 : 0.07), dot: thin(metal.lamp, 0.42), lip: null };
 }
 /** The row's middle (`--dock-head-mid`). */
 const headMid = (c: CellPx): number => Math.ceil((c.h * c.dpr) / 2) / c.dpr;

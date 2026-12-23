@@ -1,0 +1,750 @@
+//! The weather: the web client's engine (core/sky.ts) in a V8 of its own, on
+//! a thread and a GL context of its own, as the map has it. Its drawing
+//! (core/gl-canvas.ts) comes as a list of numbers and is played here, into
+//! textures shared with the window: the text never waits for it.
+
+use crate::js::*;
+use crate::map::Shared;
+use glow::HasContext;
+use resvg::tiny_skia as sk;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
+use std::time::Duration;
+
+static SKY_JS: &str = include_str!(concat!(env!("OUT_DIR"), "/sky.js"));
+
+pub enum SkyIn {
+    /// From the core, packed.
+    Say(Vec<u8>),
+    /// The window has shown the last picture: there may be another.
+    Shown,
+    /// The app has the keys, or not.
+    Focus(bool),
+    Stop,
+}
+
+/// What lies under the text and over the panes, the top row first,
+/// premultiplied; `None`: nothing there.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Layers {
+    pub back: Option<glow::NativeTexture>,
+    pub front: Option<glow::NativeTexture>,
+    /// The start page's: over the whole window, in front of the game view.
+    pub page: bool,
+}
+
+const VERT: &str = r#"#version 300 es
+layout(location=0) in vec2 o;
+layout(location=1) in vec4 axes;
+layout(location=2) in vec4 uv;
+layout(location=3) in vec4 col;
+uniform vec2 view;
+out highp vec2 at;
+out highp vec2 src;
+flat out highp vec2 len;
+flat out highp vec4 part;
+flat out vec4 c;
+void main() {
+  len = vec2(length(axes.xy), length(axes.zw));
+  vec2 t = (vec2(gl_VertexID & 1, gl_VertexID >> 1) * (len + 2.0) - 1.0) / len;
+  vec2 p = o + axes.xy * t.x + axes.zw * t.y;
+  gl_Position = vec4(p / view * 2.0 - 1.0, 0.0, 1.0);
+  at = t * len;
+  src = uv.xy + t * uv.zw;
+  part = uv;
+  c = col;
+}"#;
+// `kind`: 0 a colour, 1 a canvas, 2 and 3 a gradient, 4 a pattern, 5 a blurred canvas.
+const FRAG: &str = r#"#version 300 es
+precision highp float;
+uniform int kind;
+uniform bool smooth_;
+uniform bool masked;
+uniform bool repeats;
+uniform sampler2D image;
+uniform sampler2D mask;
+uniform ivec2 maskAt;
+uniform vec3 inv0;
+uniform vec3 inv1;
+uniform vec4 g0;
+uniform vec2 g1;
+uniform int stops;
+uniform float stopAt[24];
+uniform vec4 stopCol[24];
+uniform vec2 dir;
+uniform float sigma;
+in vec2 at;
+in vec2 src;
+flat in vec2 len;
+flat in vec4 part;
+flat in vec4 c;
+out vec4 o;
+vec4 ramp(float t) {
+  vec4 k = stopCol[0];
+  for (int i = 1; i < stops; i++) {
+    if (t < stopAt[i - 1]) break;
+    k = t >= stopAt[i] ? stopCol[i] : mix(stopCol[i - 1], stopCol[i], (t - stopAt[i - 1]) / max(stopAt[i] - stopAt[i - 1], 1e-6));
+  }
+  return vec4(k.rgb * k.a, k.a);
+}
+vec4 pick(vec2 p) {
+  if (!smooth_) return texelFetch(image, clamp(ivec2(floor(p)), ivec2(0), textureSize(image, 0) - 1), 0);
+  return textureLod(image, p / vec2(textureSize(image, 0)), 0.0);
+}
+void main() {
+  vec2 cover = clamp(min(at + 0.5, len) - max(at - 0.5, 0.0), 0.0, 1.0);
+  float a = cover.x * cover.y;
+  if (masked) a *= texelFetch(mask, ivec2(gl_FragCoord.xy) - maskAt, 0).r;
+  if (a <= 0.0) { o = vec4(0.0); return; }
+  vec4 s = vec4(1.0);
+  vec3 dev = vec3(gl_FragCoord.xy, 1.0);
+  vec2 p = vec2(dot(inv0, dev), dot(inv1, dev));
+  if (kind == 1) {
+    vec2 lo = min(part.xy, part.xy + part.zw), hi = max(part.xy, part.xy + part.zw);
+    vec2 h = min(vec2(0.5), (hi - lo) * 0.5);
+    s = pick(clamp(src, lo + h, hi - h));
+  } else if (kind == 2) {
+    vec2 d = g0.zw - g0.xy;
+    s = ramp(dot(p - g0.xy, d) / max(dot(d, d), 1e-9));
+  } else if (kind == 3) {
+    // The widest circle between the two that goes through the point.
+    vec2 cd = vec2(g0.w, g1.x) - g0.xy, q = p - g0.xy;
+    float rd = g1.y - g0.z;
+    float A = dot(cd, cd) - rd * rd, B = dot(q, cd) + g0.z * rd, C = dot(q, q) - g0.z * g0.z;
+    float t;
+    if (abs(A) < 1e-6) t = C / (2.0 * B);
+    else {
+      float D = B * B - A * C;
+      if (D < 0.0) { o = vec4(0.0); return; }
+      float r = sqrt(D);
+      float hi = max((B + r) / A, (B - r) / A), lo = min((B + r) / A, (B - r) / A);
+      t = g0.z + hi * rd >= 0.0 ? hi : lo;
+    }
+    if (g0.z + t * rd < 0.0) { o = vec4(0.0); return; }
+    s = ramp(t);
+  } else if (kind == 4) {
+    vec2 n = vec2(textureSize(image, 0));
+    if (!repeats && (any(lessThan(p, vec2(0.0))) || any(greaterThan(p, n)))) { o = vec4(0.0); return; }
+    s = pick(repeats ? mod(p, n) : p);
+  } else if (kind == 5) {
+    vec2 n = vec2(textureSize(image, 0));
+    s = vec4(0.0);
+    float w = 0.0;
+    int m = int(ceil(sigma * 3.0));
+    for (int i = -m; i <= m; i++) {
+      float k = exp(-float(i * i) / (2.0 * sigma * sigma));
+      ivec2 q = ivec2(gl_FragCoord.xy + dir * float(i));
+      if (all(greaterThanEqual(q, ivec2(0))) && all(lessThan(q, ivec2(n)))) s += texelFetch(image, q, 0) * k;
+      w += k;
+    }
+    s /= w;
+  }
+  s *= c * a;
+  if ((kind == 2 || kind == 3) && s.a > 0.0) {
+    // A gradient's steps are broken up, as a browser does it.
+    float d = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715)))) - 0.5;
+    s.a = clamp(s.a + d / 255.0, 0.0, 1.0);
+    s.rgb = clamp(s.rgb + d / 255.0, 0.0, s.a);
+  }
+  o = s;
+}"#;
+/// Floats a quad: corner, its two sides, the part of the picture, the colour.
+const STRIDE: usize = 14;
+/// A gradient's most stops.
+const STOPS: usize = 24;
+
+struct Cv {
+    tex: glow::NativeTexture,
+    fbo: glow::NativeFramebuffer,
+    w: i32,
+    h: i32,
+}
+
+#[derive(Clone, PartialEq)]
+enum Source {
+    Solid,
+    Image { id: u32, smooth: bool },
+    Gradient { inv: [f32; 6], at: Vec<f32>, stops: Vec<f32> },
+    Pattern { id: u32, repeat: bool, smooth: bool, inv: [f32; 6] },
+}
+
+struct Uniforms {
+    view: Option<glow::UniformLocation>,
+    kind: Option<glow::UniformLocation>,
+    smooth: Option<glow::UniformLocation>,
+    masked: Option<glow::UniformLocation>,
+    repeats: Option<glow::UniformLocation>,
+    mask_at: Option<glow::UniformLocation>,
+    inv: [Option<glow::UniformLocation>; 2],
+    g: [Option<glow::UniformLocation>; 2],
+    stops: Option<glow::UniformLocation>,
+    stop_at: Option<glow::UniformLocation>,
+    stop_col: Option<glow::UniformLocation>,
+    dir: Option<glow::UniformLocation>,
+    sigma: Option<glow::UniformLocation>,
+}
+
+/// Plays core/gl-canvas.ts's lists.
+struct Player {
+    gl: glow::Context,
+    u: Uniforms,
+    canvases: HashMap<u32, Cv>,
+    mask: glow::NativeTexture,
+    /// For a canvas drawn on itself, and between a blur's two ways.
+    spare: Option<Cv>,
+    target: u32,
+    blend: u32,
+    /// Left, top, right, bottom.
+    clip: [i32; 4],
+    source: Source,
+    quads: Vec<f32>,
+    /// Bytes of texture made since the last look for lost ones.
+    made: usize,
+}
+
+fn canvas(gl: &glow::Context, w: i32, h: i32) -> Cv {
+    unsafe {
+        let (tex, fbo) = (gl.create_texture().unwrap(), gl.create_framebuffer().unwrap());
+        gl.active_texture(glow::TEXTURE0);
+        gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+        gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::RGBA8 as i32, w, h, 0, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(None));
+        for (k, v) in [(glow::TEXTURE_MIN_FILTER, glow::LINEAR), (glow::TEXTURE_MAG_FILTER, glow::LINEAR), (glow::TEXTURE_WRAP_S, glow::REPEAT), (glow::TEXTURE_WRAP_T, glow::REPEAT)] {
+            gl.tex_parameter_i32(glow::TEXTURE_2D, k, v as i32);
+        }
+        gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+        gl.framebuffer_texture_2d(glow::FRAMEBUFFER, glow::COLOR_ATTACHMENT0, glow::TEXTURE_2D, Some(tex), 0);
+        let c = Cv { tex, fbo, w, h };
+        wipe(gl, [0, 0, w, h]);
+        c
+    }
+}
+/// Clears a part of the canvas that is bound.
+fn wipe(gl: &glow::Context, [l, t, r, b]: [i32; 4]) {
+    if r > l && b > t {
+        unsafe {
+            gl.scissor(l, t, r - l, b - t);
+            gl.clear_color(0.0, 0.0, 0.0, 0.0);
+            gl.clear(glow::COLOR_BUFFER_BIT);
+        }
+    }
+}
+
+impl Player {
+    fn new(gl: glow::Context) -> Player {
+        unsafe {
+            let prog = gl.create_program().unwrap();
+            for (kind, src) in [(glow::VERTEX_SHADER, VERT), (glow::FRAGMENT_SHADER, FRAG)] {
+                let s = gl.create_shader(kind).unwrap();
+                gl.shader_source(s, src);
+                gl.compile_shader(s);
+                assert!(gl.get_shader_compile_status(s), "{}", gl.get_shader_info_log(s));
+                gl.attach_shader(prog, s);
+            }
+            gl.link_program(prog);
+            assert!(gl.get_program_link_status(prog), "{}", gl.get_program_info_log(prog));
+            gl.use_program(Some(prog));
+            gl.bind_vertex_array(Some(gl.create_vertex_array().unwrap()));
+            gl.bind_buffer(glow::ARRAY_BUFFER, Some(gl.create_buffer().unwrap()));
+            let mut at = 0;
+            for (i, n) in [2, 4, 4, 4].into_iter().enumerate() {
+                gl.enable_vertex_attrib_array(i as u32);
+                gl.vertex_attrib_pointer_f32(i as u32, n, glow::FLOAT, false, STRIDE as i32 * 4, at * 4);
+                gl.vertex_attrib_divisor(i as u32, 1);
+                at += n;
+            }
+            let l = |n: &str| gl.get_uniform_location(prog, n);
+            gl.uniform_1_i32(l("image").as_ref(), 0);
+            gl.uniform_1_i32(l("mask").as_ref(), 1);
+            let u = Uniforms {
+                view: l("view"),
+                kind: l("kind"),
+                smooth: l("smooth_"),
+                masked: l("masked"),
+                repeats: l("repeats"),
+                mask_at: l("maskAt"),
+                inv: [l("inv0"), l("inv1")],
+                g: [l("g0"), l("g1")],
+                stops: l("stops"),
+                stop_at: l("stopAt"),
+                stop_col: l("stopCol"),
+                dir: l("dir"),
+                sigma: l("sigma"),
+            };
+            gl.enable(glow::BLEND);
+            gl.enable(glow::SCISSOR_TEST);
+            gl.pixel_store_i32(glow::UNPACK_ALIGNMENT, 1);
+            let mask = gl.create_texture().unwrap();
+            gl.active_texture(glow::TEXTURE1);
+            gl.bind_texture(glow::TEXTURE_2D, Some(mask));
+            for k in [glow::TEXTURE_MIN_FILTER, glow::TEXTURE_MAG_FILTER] {
+                gl.tex_parameter_i32(glow::TEXTURE_2D, k, glow::NEAREST as i32);
+            }
+            Player { gl, u, canvases: HashMap::new(), mask, spare: None, target: 0, blend: 0, clip: [0; 4], source: Source::Solid, quads: vec![], made: 0 }
+        }
+    }
+
+    /// The steps of a list. What does not read ends it.
+    fn play(&mut self, l: &[f32]) -> Option<()> {
+        let mut i = 0;
+        let mut take = |n: usize| {
+            let s = l.get(i..i + n);
+            i += n;
+            s
+        };
+        while let Some(op) = take(1) {
+            match op[0] as u32 {
+                0 => {
+                    let s = take(3)?;
+                    self.flush();
+                    self.size(s[0] as u32, s[1] as i32, s[2] as i32);
+                }
+                1 => {
+                    let id = take(1)?[0] as u32;
+                    self.flush();
+                    if let Some(c) = self.canvases.remove(&id) {
+                        self.free(c);
+                    }
+                }
+                2 => {
+                    let id = take(1)?[0] as u32;
+                    self.flush();
+                    self.target = id;
+                }
+                3 => {
+                    let b = take(1)?[0] as u32;
+                    self.flush();
+                    self.blend = b;
+                }
+                4 => {
+                    let c = take(4)?;
+                    self.flush();
+                    self.clip = std::array::from_fn(|k| c[k] as i32);
+                }
+                5 => self.from(Source::Solid),
+                6 => {
+                    let s = take(2)?;
+                    self.from(Source::Image { id: s[0] as u32, smooth: s[1] != 0.0 });
+                }
+                k @ (7 | 8) => {
+                    let s = take(6 + if k == 7 { 4 } else { 6 } + 1)?;
+                    let n = s[s.len() - 1] as usize;
+                    let (inv, at) = (s[..6].try_into().ok()?, s[6..s.len() - 1].to_vec());
+                    self.from(Source::Gradient { inv, at, stops: take(n * 5)?.to_vec() });
+                }
+                9 => {
+                    let s = take(9)?;
+                    self.from(Source::Pattern { id: s[0] as u32, repeat: s[1] != 0.0, smooth: s[2] != 0.0, inv: s[3..].try_into().ok()? });
+                }
+                10 => {
+                    let q = take(STRIDE)?;
+                    self.quads.extend_from_slice(q);
+                    // What clears round it, or needs two ways, goes one by one.
+                    if matches!(self.blend, 3 | 6 | 7 | 8) {
+                        self.flush();
+                    }
+                }
+                k @ (11 | 12) => {
+                    let s = take(if k == 11 { 11 } else { 14 })?;
+                    let d = take(s[s.len() - 1] as usize)?;
+                    self.flush();
+                    let line = (k == 12).then(|| [s[10], s[11], s[12]]);
+                    self.shape(s[..4].try_into().ok()?, s[4..10].try_into().ok()?, line, d);
+                }
+                13 => {
+                    let r = take(4)?;
+                    self.flush();
+                    if self.bind() {
+                        let [l, t, rr, b] = self.clip;
+                        wipe(&self.gl, [l.max(r[0].round() as i32), t.max(r[1].round() as i32), rr.min((r[0] + r[2]).round() as i32), b.min((r[1] + r[3]).round() as i32)]);
+                    }
+                }
+                14 => {
+                    let s = take(3)?;
+                    self.flush();
+                    self.blur(s[0] as u32, s[1], s[2]);
+                }
+                _ => return None,
+            }
+        }
+        self.flush();
+        Some(())
+    }
+
+    fn free(&self, c: Cv) {
+        unsafe {
+            self.gl.delete_framebuffer(c.fbo);
+            self.gl.delete_texture(c.tex);
+        }
+    }
+    fn size(&mut self, id: u32, w: i32, h: i32) {
+        if let Some(c) = self.canvases.get(&id).filter(|c| (c.w, c.h) == (w, h)) {
+            unsafe { self.gl.bind_framebuffer(glow::FRAMEBUFFER, Some(c.fbo)) };
+            return wipe(&self.gl, [0, 0, w, h]);
+        }
+        self.made += (w * h * 4) as usize;
+        let c = canvas(&self.gl, w, h);
+        if let Some(old) = self.canvases.insert(id, c) {
+            self.free(old);
+        }
+    }
+    fn from(&mut self, s: Source) {
+        if s != self.source {
+            self.flush();
+            self.source = s;
+        }
+    }
+    /// The canvas drawn on is bound; false: there is none.
+    fn bind(&self) -> bool {
+        let Some(c) = self.canvases.get(&self.target) else { return false };
+        unsafe {
+            self.gl.bind_framebuffer(glow::FRAMEBUFFER, Some(c.fbo));
+            self.gl.viewport(0, 0, c.w, c.h);
+            self.gl.uniform_2_f32(self.u.view.as_ref(), c.w as f32, c.h as f32);
+        }
+        true
+    }
+
+    /// The picture to draw from; the canvas drawn on gives a copy of itself.
+    fn picture(&mut self, id: u32) -> Option<glow::NativeTexture> {
+        let c = self.canvases.get(&id)?;
+        if id != self.target {
+            return Some(c.tex);
+        }
+        let (w, h, from) = (c.w, c.h, c.fbo);
+        self.spare_of(w, h);
+        let s = self.spare.as_ref()?;
+        copy(&self.gl, from, s.fbo, w, h);
+        Some(s.tex)
+    }
+    fn spare_of(&mut self, w: i32, h: i32) {
+        if self.spare.as_ref().is_none_or(|s| (s.w, s.h) != (w, h)) {
+            if let Some(old) = self.spare.take() {
+                self.free(old);
+            }
+            self.spare = Some(canvas(&self.gl, w, h));
+        }
+    }
+
+    /// Draws the quads that wait.
+    fn flush(&mut self) {
+        if self.quads.is_empty() {
+            return;
+        }
+        let quads = std::mem::take(&mut self.quads);
+        self.draw(&quads, false);
+        self.quads = quads;
+        self.quads.clear();
+    }
+
+    fn draw(&mut self, quads: &[f32], masked: bool) {
+        let source = self.source.clone();
+        let tex = match source {
+            Source::Image { id, .. } | Source::Pattern { id, .. } => match self.picture(id) {
+                Some(t) => Some(t),
+                None => return,
+            },
+            _ => None,
+        };
+        if !self.bind() {
+            return;
+        }
+        let (gl, u) = (&self.gl, &self.u);
+        unsafe {
+            gl.uniform_1_i32(u.masked.as_ref(), masked.into());
+            let turn = |inv: &[f32; 6]| {
+                gl.uniform_3_f32(u.inv[0].as_ref(), inv[0], inv[2], inv[4]);
+                gl.uniform_3_f32(u.inv[1].as_ref(), inv[1], inv[3], inv[5]);
+            };
+            if let Some(t) = tex {
+                gl.active_texture(glow::TEXTURE0);
+                gl.bind_texture(glow::TEXTURE_2D, Some(t));
+            }
+            match &source {
+                Source::Solid => gl.uniform_1_i32(u.kind.as_ref(), 0),
+                Source::Image { smooth, .. } => {
+                    gl.uniform_1_i32(u.kind.as_ref(), 1);
+                    gl.uniform_1_i32(u.smooth.as_ref(), (*smooth).into());
+                }
+                Source::Gradient { inv, at, stops } => {
+                    gl.uniform_1_i32(u.kind.as_ref(), if at.len() == 4 { 2 } else { 3 });
+                    turn(inv);
+                    let a = |i: usize| at.get(i).copied().unwrap_or(0.0);
+                    gl.uniform_4_f32(u.g[0].as_ref(), a(0), a(1), a(2), a(3));
+                    gl.uniform_2_f32(u.g[1].as_ref(), a(4), a(5));
+                    let n = (stops.len() / 5).min(STOPS);
+                    let (mut places, mut colors) = ([0.0; STOPS], [0.0; STOPS * 4]);
+                    for (i, s) in stops.chunks_exact(5).take(n).enumerate() {
+                        places[i] = s[0];
+                        colors[i * 4..i * 4 + 4].copy_from_slice(&s[1..]);
+                    }
+                    gl.uniform_1_i32(u.stops.as_ref(), n as i32);
+                    gl.uniform_1_f32_slice(u.stop_at.as_ref(), &places);
+                    gl.uniform_4_f32_slice(u.stop_col.as_ref(), &colors);
+                }
+                Source::Pattern { repeat, smooth, inv, .. } => {
+                    gl.uniform_1_i32(u.kind.as_ref(), 4);
+                    gl.uniform_1_i32(u.repeats.as_ref(), (*repeat).into());
+                    gl.uniform_1_i32(u.smooth.as_ref(), (*smooth).into());
+                    turn(inv);
+                }
+            }
+        }
+        self.put(quads);
+    }
+
+    /// The quads onto the canvas that is bound, mixed as the web's `globalCompositeOperation` says.
+    fn put(&self, quads: &[f32]) {
+        let gl = &self.gl;
+        let [l, t, r, b] = self.clip;
+        if r <= l || b <= t {
+            return;
+        }
+        unsafe {
+            gl.scissor(l, t, r - l, b - t);
+            let bytes = std::slice::from_raw_parts(quads.as_ptr().cast::<u8>(), quads.len() * 4);
+            gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
+            let go = || gl.draw_arrays_instanced(glow::TRIANGLE_STRIP, 0, 4, (quads.len() / STRIDE) as i32);
+            use glow::{DST_ALPHA, DST_COLOR, ONE, ONE_MINUS_DST_ALPHA, ONE_MINUS_SRC_ALPHA, SRC_ALPHA, ZERO};
+            let (from, to) = match self.blend {
+                1 => (ONE, ONE),
+                2 => (ZERO, ONE_MINUS_SRC_ALPHA),
+                3 => (ZERO, SRC_ALPHA),
+                4 => (ONE_MINUS_DST_ALPHA, ONE),
+                5 => (DST_ALPHA, ONE_MINUS_SRC_ALPHA),
+                6 => (DST_ALPHA, ZERO),
+                7 => (ONE, ZERO),
+                8 => {
+                    // s·d + d·(1 - sa), then s·(1 - da) with the alpha.
+                    gl.blend_func_separate(DST_COLOR, ONE_MINUS_SRC_ALPHA, ZERO, ONE);
+                    go();
+                    gl.blend_func_separate(ONE_MINUS_DST_ALPHA, ONE, ONE, ONE_MINUS_SRC_ALPHA);
+                    go();
+                    return;
+                }
+                _ => (ONE, ONE_MINUS_SRC_ALPHA),
+            };
+            gl.blend_func(from, to);
+            go();
+        }
+        // These three leave nothing outside what is drawn (upright boxes only, one at a time).
+        if matches!(self.blend, 3 | 6 | 7) {
+            let (xs, ys) = ([quads[0], quads[0] + quads[2] + quads[4]], [quads[1], quads[1] + quads[3] + quads[5]]);
+            let (x0, x1) = (xs[0].min(xs[1]).floor() as i32, xs[0].max(xs[1]).ceil() as i32);
+            let (y0, y1) = (ys[0].min(ys[1]).floor() as i32, ys[0].max(ys[1]).ceil() as i32);
+            for part in [[l, t, r, y0.min(b)], [l, y1.max(t), r, b], [l, y0.max(t), x0.min(r), y1.min(b)], [x1.max(l), y0.max(t), r, y1.min(b)]] {
+                wipe(gl, part);
+            }
+        }
+    }
+
+    /// A path filled, or drawn with a line (width, cap, join): its cover is made here, the colour by the card.
+    fn shape(&mut self, col: [f32; 4], m: [f32; 6], line: Option<[f32; 3]>, d: &[f32]) -> Option<()> {
+        let mut p = sk::PathBuilder::new();
+        let mut i = 0;
+        while i < d.len() {
+            let n = [2, 2, 6, 0].get(d[i] as usize)?;
+            let a = d.get(i + 1..i + 1 + n)?;
+            match d[i] as u32 {
+                0 => p.move_to(a[0], a[1]),
+                1 => p.line_to(a[0], a[1]),
+                2 => p.cubic_to(a[0], a[1], a[2], a[3], a[4], a[5]),
+                _ => p.close(),
+            }
+            i += 1 + n;
+        }
+        let mut path = p.finish()?;
+        let ts = sk::Transform::from_row(m[0], m[1], m[2], m[3], m[4], m[5]);
+        if let Some([width, cap, join]) = line {
+            let line_cap = [sk::LineCap::Butt, sk::LineCap::Round, sk::LineCap::Square][(cap as usize).min(2)];
+            let line_join = [sk::LineJoin::Miter, sk::LineJoin::Round, sk::LineJoin::Bevel][(join as usize).min(2)];
+            let scale = (m[0] * m[3] - m[1] * m[2]).abs().sqrt().max(0.01);
+            path = path.stroke(&sk::Stroke { width, miter_limit: 10.0, line_cap, line_join, dash: None }, scale)?;
+        }
+        let path = path.transform(ts)?;
+        let (b, c) = (path.bounds(), self.clip);
+        let (x0, y0) = ((b.left().floor() as i32).max(c[0]), (b.top().floor() as i32).max(c[1]));
+        let (x1, y1) = ((b.right().ceil() as i32).min(c[2]), (b.bottom().ceil() as i32).min(c[3]));
+        if x1 <= x0 || y1 <= y0 {
+            return None;
+        }
+        let mut cover = sk::Mask::new((x1 - x0) as u32, (y1 - y0) as u32)?;
+        cover.fill_path(&path, sk::FillRule::Winding, true, sk::Transform::from_translate(-x0 as f32, -y0 as f32));
+        unsafe {
+            self.gl.active_texture(glow::TEXTURE1);
+            self.gl.bind_texture(glow::TEXTURE_2D, Some(self.mask));
+            self.gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::R8 as i32, x1 - x0, y1 - y0, 0, glow::RED, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(cover.data())));
+            self.gl.uniform_2_i32(self.u.mask_at.as_ref(), x0, y0);
+        }
+        let (x, y, w, h) = (x0 as f32, y0 as f32, (x1 - x0) as f32, (y1 - y0) as f32);
+        self.draw(&[x, y, w, 0.0, 0.0, h, 0.0, 0.0, 0.0, 0.0, col[0], col[1], col[2], col[3]], true);
+        Some(())
+    }
+
+    /// Another canvas, blurred, onto this one from its corner.
+    fn blur(&mut self, id: u32, sigma: f32, alpha: f32) {
+        let Some((tex, w, h)) = self.canvases.get(&id).filter(|_| id != self.target).map(|c| (c.tex, c.w, c.h)) else { return };
+        self.spare_of(w, h);
+        let Some((half, fbo)) = self.spare.as_ref().map(|s| (s.tex, s.fbo)) else { return };
+        let quad = |a: f32| [0.0, 0.0, w as f32, 0.0, 0.0, h as f32, 0.0, 0.0, 0.0, 0.0, a, a, a, a];
+        let (gl, u) = (&self.gl, &self.u);
+        unsafe {
+            gl.uniform_1_i32(u.kind.as_ref(), 5);
+            gl.uniform_1_i32(u.masked.as_ref(), 0);
+            gl.uniform_1_f32(u.sigma.as_ref(), sigma);
+            gl.active_texture(glow::TEXTURE0);
+            gl.bind_texture(glow::TEXTURE_2D, Some(tex));
+            gl.uniform_2_f32(u.dir.as_ref(), 1.0, 0.0);
+            gl.bind_framebuffer(glow::FRAMEBUFFER, Some(fbo));
+            gl.viewport(0, 0, w, h);
+            gl.uniform_2_f32(u.view.as_ref(), w as f32, h as f32);
+        }
+        let (blend, clip) = (std::mem::replace(&mut self.blend, 7), std::mem::replace(&mut self.clip, [0, 0, w, h]));
+        self.put(&quad(1.0));
+        (self.blend, self.clip) = (blend, clip);
+        if self.bind() {
+            unsafe {
+                self.gl.bind_texture(glow::TEXTURE_2D, Some(half));
+                self.gl.uniform_2_f32(self.u.dir.as_ref(), 0.0, 1.0);
+            }
+            self.put(&quad(alpha));
+        }
+    }
+
+    fn pixels(&self, id: u32, [x, y, w, h]: [i32; 4], px: &[u8]) {
+        let Some(c) = self.canvases.get(&id) else { return };
+        // A browser's are not premultiplied.
+        let px: Vec<u8> = px.chunks_exact(4).flat_map(|p| [0, 1, 2].map(|i| ((p[i] as u32 * p[3] as u32 + 127) / 255) as u8).into_iter().chain([p[3]])).collect();
+        if px.len() != (w * h * 4) as usize || x < 0 || y < 0 || x + w > c.w || y + h > c.h {
+            return;
+        }
+        unsafe {
+            self.gl.active_texture(glow::TEXTURE0);
+            self.gl.bind_texture(glow::TEXTURE_2D, Some(c.tex));
+            self.gl.tex_sub_image_2d(glow::TEXTURE_2D, 0, x, y, w, h, glow::RGBA, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(&px)));
+        }
+    }
+}
+
+fn copy(gl: &glow::Context, from: glow::NativeFramebuffer, to: glow::NativeFramebuffer, w: i32, h: i32) {
+    unsafe {
+        gl.bind_framebuffer(glow::READ_FRAMEBUFFER, Some(from));
+        gl.bind_framebuffer(glow::DRAW_FRAMEBUFFER, Some(to));
+        gl.scissor(0, 0, w, h);
+        gl.blit_framebuffer(0, 0, w, h, 0, 0, w, h, glow::COLOR_BUFFER_BIT, glow::NEAREST);
+    }
+}
+
+struct Host {
+    player: Player,
+    /// Pairs for the window: two may be with it, one is drawn in.
+    slots: [Option<[Cv; 2]>; 3],
+    shared: Shared<Layers>,
+    ready: Box<dyn Fn()>,
+}
+thread_local!(static HOST: RefCell<Option<Host>> = const { RefCell::new(None) });
+fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
+    HOST.with_borrow_mut(|h| f(h.as_mut().expect("the weather's thread")))
+}
+
+fn play(_: &mut Scope, a: Args, _: Ret) {
+    let b = bytes(&a, 0);
+    let l: Vec<f32> = b.chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+    if host(|h| h.player.play(&l)).is_none() {
+        crate::log::say("weather: steps that do not read");
+    }
+}
+/// `skyPixels(canvas, x, y, w, h, rows)`
+fn pixels(scope: &mut Scope, a: Args, _: Ret) {
+    let n = |i| a.get(i).int32_value(scope).unwrap_or(0);
+    let (id, at) = (n(0) as u32, [n(1), n(2), n(3), n(4)]);
+    host(|h| h.player.pixels(id, at, &bytes(&a, 5)));
+}
+/// `skyPresent(back, front, page)`: copied, for the engine draws on in its canvases. Done by the card too before the window hears of it.
+fn present(scope: &mut Scope, a: Args, _: Ret) {
+    let page = a.get(2).is_true();
+    let ids = [0, 1].map(|i| a.get(i).uint32_value(scope).unwrap_or(0));
+    host(|h| {
+        let taken = h.shared.lock().unwrap().taken();
+        let with = |s: &Option<[Cv; 2]>| s.as_ref().is_some_and(|s| taken.iter().flatten().any(|l| l.back == Some(s[0].tex) || l.front == Some(s[1].tex)));
+        let slot = h.slots.iter_mut().find(|s| !with(s)).expect("one of three is free");
+        let gl = &h.player.gl;
+        let mut out = [None; 2];
+        for (i, id) in ids.into_iter().enumerate() {
+            let Some(c) = h.player.canvases.get(&id) else { continue };
+            if slot.as_ref().is_none_or(|s| (s[i].w, s[i].h) != (c.w, c.h)) {
+                for old in slot.take().into_iter().flatten() {
+                    h.player.free(old);
+                }
+                *slot = Some([canvas(gl, c.w, c.h), canvas(gl, c.w, c.h)]);
+            }
+            let to = &slot.as_ref().expect("just made")[i];
+            copy(gl, c.fbo, to.fbo, c.w, c.h);
+            out[i] = Some(to.tex);
+        }
+        unsafe { gl.finish() };
+        h.shared.lock().unwrap().give(Layers { back: out[0], front: out[1], page });
+        (h.ready)();
+    });
+}
+
+/// Runs the weather on this thread until told to stop. `gl` makes the context
+/// current here; `ready` says that there is a new picture.
+pub fn run(rx: Receiver<SkyIn>, shared: Shared<Layers>, speed: f64, gl: impl FnOnce() -> glow::Context, ready: impl Fn() + 'static) {
+    // Nothing is started for a weather that is never on.
+    let mut focused = true;
+    let first = loop {
+        match rx.recv() {
+            Ok(SkyIn::Say(b)) => break b,
+            Ok(SkyIn::Shown) => {}
+            Ok(SkyIn::Focus(on)) => focused = on,
+            _ => return,
+        }
+    };
+    HOST.set(Some(Host { player: Player::new(gl()), slots: Default::default(), shared, ready: Box::new(ready) }));
+    boot();
+    set_speed(speed);
+    let isolate = &mut v8::Isolate::new(v8::CreateParams::default());
+    v8::scope!(let hs, isolate);
+    let context = v8::Context::new(hs, Default::default());
+    let scope = &mut v8::ContextScope::new(hs, context);
+    let obj = v8::Object::new(scope);
+    basics(scope, obj);
+    macro_rules! give { ($($name:literal $f:ident)*) => { $({
+        let k = v8::String::new(scope, $name).unwrap();
+        let f = v8::Function::new(scope, $f).unwrap();
+        obj.set(scope, k.into(), f.into());
+    })* } }
+    give!("skyPlay" play "skyPixels" pixels "skyPresent" present);
+    let k = v8::String::new(scope, "host").unwrap();
+    context.global(scope).set(scope, k.into(), obj.into());
+    load(scope, SKY_JS);
+    let message = function(scope, "skyMessage");
+    let shown = function(scope, "skyShown");
+    let focus = function(scope, "skyFocus");
+    let tick = function(scope, "coreTick");
+    let next = function(scope, "coreNext");
+
+    call(scope, &focus, &[Arg::Num(focused.into())]);
+    call(scope, &message, &[Arg::Buffer(first)]);
+    let mut heap = crate::trace::Heap::default();
+    loop {
+        heap.look(scope, "skyHeap", "skyOutside");
+        crate::trace::took("sky", || call(scope, &tick, &[]));
+        // Canvases that nothing holds any more (a new size of the window) are found by a search of V8's, whose small heap alone gives it no reason.
+        if host(|h| h.player.made) > 64 << 20 {
+            host(|h| h.player.made = 0);
+            scope.low_memory_notification();
+        }
+        while v8::Platform::pump_message_loop(&v8::V8::get_current_platform(), scope, false) {}
+        let wait = call(scope, &next, &[]);
+        let got = if wait < 0.0 { rx.recv().map_err(|_| RecvTimeoutError::Disconnected) } else { rx.recv_timeout(real(wait).min(Duration::from_secs(3600))) };
+        match got {
+            Ok(SkyIn::Say(b)) => _ = call(scope, &message, &[Arg::Buffer(b)]),
+            Ok(SkyIn::Shown) => _ = call(scope, &shown, &[]),
+            Ok(SkyIn::Focus(on)) => _ = call(scope, &focus, &[Arg::Num(on.into())]),
+            Err(RecvTimeoutError::Timeout) => {}
+            Ok(SkyIn::Stop) | Err(RecvTimeoutError::Disconnected) => return,
+        }
+    }
+}

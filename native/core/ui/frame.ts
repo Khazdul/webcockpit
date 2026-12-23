@@ -6,6 +6,7 @@
 
 import { type FrameGeometry, type FramePlate, HOOD_PAD, fitTitle, frameArm, frameGeometry, frameHolePath, framePlate, frameRimPath, frameSeams, hoodRoom, titlePx } from '../../../src/panes/frame';
 import type { CellPx } from '../sheets';
+import { GLASS } from './dock-parts';
 import { type Metal, lch, mixLab, mixSrgb, thin } from './ink';
 import { type Font, type Layer, type Rect, type Shadow, type Stop, Svg, corners, display, width } from './svg';
 
@@ -47,13 +48,15 @@ export interface FrameInk {
   clear: boolean;
   /** The pane's fill. */
   bg: string;
+  /** There is weather behind the pane, and its glass lets it through. */
+  sky?: boolean;
 }
 export const engrave = (b: string): string => lch(b, 0.24, (v) => Math.min(v * 0.5, 0.035), 0.85);
 const inkOf = (b: string): string => lch(b, 0.3, (v) => Math.min(v * 0.9, 0.06));
 /** `--shade`: the edge of a light window. */
 const shade = (b: string, part = 1): string => thin(mixLab(lch(b, 0.48, (v) => Math.min(v * 1.2, 0.07)), 0.5, '#7a5a2a'), 0.2 * part);
 
-/** The window's fill, its light and the shade at its edges. No frame: over the whole pane, without the fill. */
+/** The window's fill, its light and the shade at its edges. No frame: over the whole pane, without the fill (which the window paints; over weather it is here too). */
 export function windowSheet(b: Rect, framed: boolean, k: FrameInk, c: CellPx): Svg {
   const { lamp } = k.metal;
   // Under the band too: its own edge is not drawn as sharply as the iron's.
@@ -74,7 +77,7 @@ export function windowSheet(b: Rect, framed: boolean, k: FrameInk, c: CellPx): S
     }
     edge.push(k.clear ? { blur: c.h, color: thin(lamp, 0.24) } : { blur: (framed ? 1.3 : 1) * c.h, color: `rgba(0,0,0,${framed ? 0.55 : 0.451})` });
   }
-  if (framed && !k.clear) fill.push(k.bg);
+  if (!k.clear && (framed || k.sky)) fill.push(k.sky ? thin(k.bg, GLASS) : k.bg);
   if (fill.length) s.box(area, { fill });
   // (The shade is measured from the window's edge; what is under the band is hidden.)
   s.box(b, { shadow: edge.map((q) => ({ ...q, inset: true })) });

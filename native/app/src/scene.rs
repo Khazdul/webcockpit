@@ -8,7 +8,7 @@ use serde::Deserialize;
 use std::collections::HashMap;
 
 macro_rules! tag { ($($n:ident $s:literal)*) => { $(#[derive(Deserialize, Debug, Clone, PartialEq)] pub enum $n { #[serde(rename = $s)] Is })* } }
-tag!(T "t" R "r" I "i" M "m");
+tag!(T "t" R "r" I "i" M "m" S "s");
 
 /// Places in cells, colours 0xrrggbb; a box's 0xttrrggbb, `tt` how much shows through.
 #[derive(Deserialize, Debug, Clone, PartialEq)]
@@ -20,6 +20,8 @@ pub enum Op {
     Icon(I, f32, f32, f32, String, u32),
     /// The map's picture from this corner.
     Map(M, f32, f32),
+    /// The page and the weather on it, over what else is there: x, y, w, h.
+    Sky(S, f32, f32, f32, f32),
 }
 
 /// x, y, width, height in cells.
@@ -36,6 +38,9 @@ pub struct PaneBox {
     pub content: Rect,
     /// None: what lies behind shows.
     pub bg: Option<u32>,
+    /// Before its sheets: what is cut out of the panes under it.
+    #[serde(default)]
+    pub cuts: Vec<Op>,
     pub ops: Vec<Op>,
     /// Over its content, with the sheets `top/<id>/`.
     #[serde(default)]
@@ -211,6 +216,7 @@ impl Panes {
             if let Some(c) = b.bg {
                 g.rect(bg[0], bg[1], bg[2], bg[3], color(c));
             }
+            draw_ops(g, &b.cuts, 0.0, 0.0, grid);
             let mine = if b.win { "own/" } else { "pane/" };
             g.lay(|p| p.id.strip_prefix(mine).and_then(|r| r.strip_prefix(b.id.as_str())).is_some_and(|r| r.starts_with('/')));
             if !b.win {
@@ -340,6 +346,11 @@ fn draw_ops(g: &mut Gfx, ops: &[Op], dx: f32, dy: f32, grid: Grid) {
             }
             Op::Icon(_, x, y, size, path, c) => g.icon(px(*x), py(*y), (size * grid.ch).round(), path, color(*c)),
             Op::Map(_, x, y) => g.picture(px(*x), py(*y)),
+            Op::Sky(_, x, y, w, h) => {
+                let r = [px(*x), py(*y), px(x + w) - px(*x), py(y + h) - py(*y)];
+                g.rect(r[0], r[1], r[2], r[3], rgb(crate::look::BG, 0));
+                g.sky(Some(r));
+            }
             Op::Text(_, x, y, s, c, flags) => {
                 let (y, c) = (py(*y), color(*c));
                 let mut n = 0;
@@ -361,7 +372,7 @@ mod tests {
 
     fn pane() -> Panes {
         let mut p = Panes::default();
-        let b = |id: &str, rect: Rect| PaneBox { id: id.into(), title: String::new(), win: false, rect, content: [rect[0] + 1.0, rect[1] + 1.0, rect[2] - 2.0, rect[3] - 2.0], bg: None, ops: vec![], top: vec![] };
+        let b = |id: &str, rect: Rect| PaneBox { id: id.into(), title: String::new(), win: false, rect, content: [rect[0] + 1.0, rect[1] + 1.0, rect[2] - 2.0, rect[3] - 2.0], bg: None, cuts: vec![], ops: vec![], top: vec![] };
         p.take(Panel::Layout(Layout { boxes: vec![b("a", [0.0, 0.0, 20.0, 5.0]), b("b", [5.0, 0.0, 20.0, 5.0])], ..Layout::default() }));
         p.take(Panel::Fields("b".into(), 0, vec![Field(7, 2.0, 1.0, 5.0, "orc".into(), "".into(), 9, 0, 0, vec![], None)]));
         p

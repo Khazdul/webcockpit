@@ -29,7 +29,7 @@ export function ironSurface(svg: Svg, d: DockPx, { ink, c }: DockArt): void {
       }
     : {
         fill: [{ rx: b.w * 1.2, ry: b.h * 0.8, cx: b.w / 2, cy: 0, stops: [[0, thin(lamp, 0.09)], [0.55, thin(lamp, 0.03)], [0.88, 'transparent']] }, ink.fill],
-        shadow: [{ blur: 1.3 * c.h, color: 'rgba(0,0,0,0.55)', inset: true }],
+        shadow: [{ blur: 1.3 * c.h, color: `rgba(0,0,0,${ink.sky && ink.glass ? 0.35 : 0.55})`, inset: true }],
       });
 }
 

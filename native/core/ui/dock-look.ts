@@ -1,7 +1,5 @@
 // The rows of the docks' look (src/menubar/dock-look.ts), in the Dock popup
-// a docked pane's button opens and in the Settings popup's Docks tab. Only
-// what the app draws is offered: the web's Glass is its Themed as long as
-// there is no weather for it to let through.
+// a docked pane's button opens and in the Settings popup's Docks tab.
 
 import { BUILT_DOCK_THEMES, DOCK_THEME_LABELS } from '../../../src/layout/dock-themes/built';
 import { PANE_COLORS } from '../../../src/layout/types';
@@ -39,9 +37,8 @@ export function dockRows(p: Pen, store: SettingsStore, row: Row): void {
     p.controls.push({ id: 'dock', rect: { x: left, y: m - d / 2, w: x - 2 - left, h: d }, press: () => set(cur + 1), key: (n) => (n === 'ArrowLeft' ? (set(cur - 1), true) : n === 'ArrowRight' ? (set(cur + 1), true) : false) });
   });
   row('Border', (x, m) => p.toggle('dock-border', x, m, all.dockLook.border, (border) => setDockLook(store, { border })));
-  const shown = all.dockLook.background === 'clear' ? 'clear' : 'themed';
-  const kinds: DockBackground[] = ['themed', 'clear'];
-  row('Background', (x, m) => p.segmented('dock-bg', x, m, kinds.map((value) => ({ value, label: DOCK_BG_LABELS[value] })), shown, (background) => background !== shown && setDockLook(store, { background })));
+  const kinds: DockBackground[] = ['themed', 'glass', 'clear'];
+  row('Background', (x, m) => p.segmented('dock-bg', x, m, kinds.map((value) => ({ value, label: DOCK_BG_LABELS[value] })), all.dockLook.background, (background) => setDockLook(store, { background })));
 }
 
 export class DockPopup extends Popup {

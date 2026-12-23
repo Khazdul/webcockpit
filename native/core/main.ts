@@ -36,6 +36,7 @@ import { currentSpace, takeSpaceMessage } from '../../src/core/space';
 import { Cloud } from './cloud';
 import { Usage } from './beat';
 import { Runs } from './runs';
+import { Weather } from './weather';
 import { PaneSurface } from './surface';
 import type { PaneEnv } from './views/builtin';
 import { TimersView } from './views/timers';
@@ -294,6 +295,9 @@ game.subscribe((part) => {
   if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
   if (part === 'char') cockpit.relayout(); // the name is a title
 });
+const weather = new Weather({ bus, game, settings: store, cockpit, playing: () => menus.playing, post: (m) => host.sky(host.pack(m)) });
+cockpit.onLaid = () => weather.sync();
+store.subscribe(() => weather.sync());
 cockpit.onLayout(() => {
   const c = Math.max(1, cockpit.game.w);
   if (c === cols && cockpit.game.h === rows) return;
@@ -567,7 +571,8 @@ const menus = new Menus({
   runs,
   characters,
   looks: { game, looks },
-  viewed: () => usage.viewed(),
+  sky: (m) => host.sky(host.pack(m)),
+  viewed: () => (usage.viewed(), weather.sync()),
 });
 const usage = new Usage(() => (menus.playing ? 'playing' : 'menu'));
 bus.on('link.rtt', ({ ms, suspect }) => menus.bar.link(ms, suspect));
@@ -704,8 +709,10 @@ Object.assign(globalThis, {
   coreSubmit(text: string, secret: boolean): void {
     if (cloud.line(text)) return;
     if (secret && isConnected()) return void session.sendCommand(text);
-    // (Not a command of the shared engine's.)
+    // (Not commands of the shared engine's.)
     const mine = /^\s*#runs\b\s*(.*?)\s*$/i.exec(text);
+    const sky = /^\s*#weather\b\s*(.*?)\s*$/i.exec(text);
+    if (sky) return sys(weather.command(sky[1]!));
     if (mine) return void runs.command(mine[1]!).catch((e: unknown) => sys(`#runs: ${e instanceof Error ? e.message : String(e)}`));
     user(() => script.input(text));
   },
@@ -722,7 +729,10 @@ Object.assign(globalThis, {
     map.sync();
   },
   /** The mouse on a sheet or, while the menus have it, anywhere: logical px of a window ('' the client's). */
-  coreMenuMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'wheel', x: number, y: number, n: number, shift: boolean): void => (win ? menus.tools.get(win) : menus.ui)?.mouse(what, x, y, n, shift),
+  coreMenuMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'wheel', x: number, y: number, n: number, shift: boolean): void => {
+    if (!win && what === 'move') menus.pointer(x, y);
+    (win ? menus.tools.get(win) : menus.ui)?.mouse(what, x, y, n, shift);
+  },
   coreMenuKey: (win: string, name: string, text: string, letter: string): void => (win ? menus.tools.get(win) : menus.ui.top ? menus.ui : (menus.own?.ui ?? menus.ui))?.key(name, text, letter),
   /** A window of the menus' own: its size, or that it is to close or lost the keys; '' the client's, which only does that. */
   coreTool: (id: string, what: 'size' | 'close' | 'blur', w: number, h: number, cw: number, ch: number, dpr: number): void => (id ? menus.tools.told(id, what, w, h, cw, ch, dpr) : menus.ui.top?.blur?.()),

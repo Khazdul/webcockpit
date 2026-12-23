@@ -6,6 +6,7 @@ use crate::look;
 use crate::map::Picture;
 use crate::model::*;
 use crate::paint::{Place, Sheet};
+use crate::sky::Layers;
 use glow::HasContext;
 use std::collections::HashMap;
 use std::sync::mpsc::{Sender, channel};
@@ -172,6 +173,8 @@ pub struct Gfx {
     pub cell: Cell,
     /// The map as it is now.
     pub map: Option<Picture>,
+    /// The weather, and its size on the screen.
+    layers: (Layers, f32, f32),
     /// The sheets, the nearest last: the panes' (`z` under 0) and the menus'.
     pub sheets: Vec<(Place, glow::NativeTexture)>,
     /// The menus' texts in cells, by their name, the nearest last.
@@ -218,7 +221,7 @@ impl Gfx {
             gl.uniform_1_i32_slice(gl.get_uniform_location(prog, "sheet").as_ref(), &std::array::from_fn::<i32, SHEETS, _>(|i| i as i32 + 2));
             gl.get_uniform_location(prog, "view")
         };
-        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), font: font::current(), origin: (0.0, 0.0), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, sheets: vec![], cells: vec![], laid_to: 0, laid: vec![], bound: [None; SHEETS] };
+        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), font: font::current(), origin: (0.0, 0.0), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, layers: (Layers::default(), 0.0, 0.0), sheets: vec![], cells: vec![], laid_to: 0, laid: vec![], bound: [None; SHEETS] };
         g.set_cell(cell);
         g
     }
@@ -330,6 +333,47 @@ impl Gfx {
         }
     }
 
+    /// The weather for this picture, `w` by `h` px from inside the padding.
+    pub fn weather(&mut self, l: Layers, w: f32, h: f32) {
+        if self.layers.0 != l {
+            // (A texture that another context has drawn in is seen anew only when it is bound anew.)
+            self.bound = [None; SHEETS];
+        }
+        self.layers = (l, w, h);
+    }
+    /// What the weather has behind the text, whole or only in a box.
+    pub fn sky(&mut self, only: Option<[f32; 4]>) {
+        let (l, w, h) = self.layers;
+        if let Some(t) = l.back.filter(|_| !l.page) {
+            let [x, y, bw, bh] = only.unwrap_or([0.0, 0.0, w, h]);
+            self.layer(t, [x, y, x + bw, y + bh], w, h);
+        }
+    }
+    /// And what it has over everything but the menus: the start page's sky is there whole.
+    pub fn front(&mut self) {
+        let (l, w, h) = self.layers;
+        if let Some(t) = l.back.filter(|_| l.page) {
+            let pad = std::mem::take(&mut self.origin);
+            let (w, h) = (w + 2.0 * pad.0, h + 2.0 * pad.1);
+            self.layer(t, [0.0, 0.0, w, h], w, h);
+            self.origin = pad;
+        }
+        if let Some(t) = l.front {
+            self.layer(t, [0.0, 0.0, w, h], w, h);
+        }
+    }
+    fn layer(&mut self, tex: glow::NativeTexture, [l, t, r, b]: [f32; 4], w: f32, h: f32) {
+        let (l, t, r, b) = (l.max(0.0), t.max(0.0), r.min(w), b.min(h));
+        if l >= r || t >= b {
+            return;
+        }
+        let slot = (self.laid.len() % SHEETS) as f32;
+        self.laid.push((self.data.len() / STRIDE, tex));
+        self.data.extend([l + self.origin.0, t + self.origin.1, r - l, b - t]);
+        self.data.extend([l / w, t / h, (r - l) / w, (b - t) / h]);
+        self.data.extend([1.0, slot, 0.0, -2.0]);
+    }
+
     /// An SVG path in a box of 24 drawn with a round 2 wide line, `size` px high.
     pub fn icon(&mut self, x: f32, y: f32, size: f32, path: &str, c: [f32; 4]) {
         let n = size as u32;
@@ -430,7 +474,9 @@ impl Gfx {
     /// Lays the menus' sheets up to `z` that are not laid yet.
     pub fn lay_menus(&mut self, z: i32) {
         let from = self.laid_to;
-        self.lay(|p| p.z >= from && p.z <= z);
+        // (The start page's still sky until the moving one is there.)
+        let moving = self.layers.0.page;
+        self.lay(|p| p.z >= from && p.z <= z && !(moving && p.id.starts_with("sky-")));
         self.laid_to = from.max(z + 1);
     }
 

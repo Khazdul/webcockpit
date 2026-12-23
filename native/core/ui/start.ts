@@ -7,6 +7,7 @@ import { almanacLines } from '../../../src/chrome/start-layout';
 import { randomQuote } from '../../../src/chrome/quotes';
 import { CLIENT_VERSION } from '../../../src/core/build-info';
 import { startGameMinutes } from '../../../src/start/clock';
+import { startSkyLook } from '../../../src/start/start-look';
 import type { SkyLook } from '../../../src/start/sky/look';
 import { type WordmarkLight, wordmarkLight, wordmarkMarkup } from '../../../src/start/wordmark-svg';
 import type { OwnerView } from '../../../src/chrome/frames/start-menu-model';
@@ -106,24 +107,30 @@ function wordmark(v: View, look: SkyLook, sub: boolean): Sheet {
 
 /** What lies under every page of the start: sky, wordmark, almanac. */
 export class Scenery {
+  /** The moving sky (core/sky-start.ts), which lies over the still one as soon as it is there. */
+  live: { show(v: View): void; hide(): void } | null = null;
   private readonly sky = new Sky();
   look: SkyLook | null = null;
   private key = '';
   private ink = { quote: false, almanac: false, bright: false };
 
-  /** Drawn again when the window has changed, or when asked. */
+  /** The still sky is drawn when the page comes and when the window has changed; `renew`: the light on the rest is looked up again. */
   sheets(v: View, brand: 'main' | 'sub' | 'none', renew = false): Sheet[] {
     const key = `${v.w} ${v.h} ${v.dpr}`;
-    if (!this.look || key !== this.key || renew) {
+    const anew = !this.look || key !== this.key;
+    if (!this.look || anew || renew) {
       this.key = key;
-      this.look = this.sky.paint(v.w, v.h, v.dpr);
+      this.look = anew ? this.sky.paint(v.w, v.h, v.dpr) : startSkyLook({ w: v.w, h: v.h });
+      if (anew) this.live?.show(v);
       const { quote, almanac } = this.look.textBack;
       this.ink = { quote: inkFor(quote, this.ink.quote), almanac: inkFor(almanac, this.ink.almanac), bright: this.ink.bright ? quote >= 0.38 : quote > 0.42 };
     }
     return brand === 'none' ? [] : [...(v.h > 560 ? [wordmark(v, this.look, brand === 'sub')] : []), this.almanac(v)];
   }
   hide(): void {
+    if (!this.look) return;
     this.sky.hide();
+    this.live?.hide();
     this.look = null;
   }
   get inks(): Readonly<typeof this.ink> {
@@ -180,7 +187,7 @@ export class StartMenu implements Page {
 
   shown(): void {
     this.renew = true;
-    // The clock goes on; the sky follows it now and then.
+    // The clock goes on; the light on the page follows it now and then.
     let n = 0;
     clearInterval(this.every);
     this.every = setInterval(() => {
