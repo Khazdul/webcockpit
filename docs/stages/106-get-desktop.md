@@ -1,6 +1,6 @@
 # Stage 106 — Get the desktop app
 
-Status: **Built, waiting for the owner's test** (2026-12-23). Branch `stage-106-get-desktop`, nothing on `main`. ADR 0214.
+Status: **Released in 0.35.0** (2026-12-23). ADR 0214.
 
 ## Goal
 
@@ -26,7 +26,7 @@ MUME Cockpit as a whole. Source: "Get Desktop" in `native/notes/platforms.md`, t
 - [x] `native-release.yml`: the names without a version; an ADR.
 - [ ] The dialogs' words against a real Windows and a real Mac (not verified; from public descriptions and memory).
 - [x] 0.1.0's three files on `native-latest` (2026-12-23, on the owner's word; fetched back, the sums are right, `latest.json` unchanged).
-- [ ] Full e2e, merge, push and release (the owner's word).
+- [x] Full e2e, merge, push and release (the owner's word): 0.35.0, 2026-12-23.
 
 ## Feedback
 
