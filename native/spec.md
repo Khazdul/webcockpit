@@ -113,7 +113,13 @@
   name, and only while connected there: never in a check.
 - When the compositor goes, or the desktop logs out, the app saves and ends
   in order (`tools/ending.sh`).
-- Closing the main window asks first while connected.
+- Closing the main window while connected asks with Exit's popup, stars and
+  all; a second close ends the app, and so can the player when the core does not
+  answer within a second (`App::close`).
+- What is played of an evening the player has saved is saved with it however the
+  game ends, after a crash at the next start (`core/runs.ts`).
+- Spells, kills and what scripts report (`ui.message`) are in the game text only
+  with Settings, Event lines; errors and warnings always.
 - Weather effects as the web's, with its settings and defaults: under the
   text, under the panes that are Glass or Clear, and over all when the
   character is stunned or dying. `#weather rain night` tries one out,
@@ -144,7 +150,7 @@ In `~/.config/mumecockpit` (`--dir` for another; a check, `--tcp` or `--play` fo
 |---|---|
 | `profiles/*.tin` | profiles, when no account is used |
 | `data.sqlite` | everything else the core stores. A file that does not read stops the app; it is never taken for empty |
-| `settings.json` | the chosen profile and the panes' own windows: this machine's, never synced |
+| `settings.json` | the chosen profile, the panes' own windows and Event lines: this machine's, never synced |
 | `backup/<date>-<account>/` | the account before that day's first change. Never deleted by the app |
 
 The account's keys and session are in the system keyring; the password is
