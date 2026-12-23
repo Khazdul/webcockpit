@@ -122,7 +122,7 @@
 - The dot's link time is the web's request to mume.org, without a cookie or a
   name, and only while connected there: never in a check.
 - When the compositor goes, or the desktop logs out, the app saves and ends
-  in order (`tools/ending.sh`).
+  in order (`platforms/linux/tools/ending.sh`).
 - Closing the main window while connected asks with Exit's popup, stars and
   all; a second close ends the app, and so can the player when the core does not
   answer within a second (`App::close`).
@@ -214,13 +214,13 @@ minutes. New accounts, recovery and community are the web site's.
 | `cargo test --release` in `app/` | the window's pure parts, and what may be written where |
 | `npx tsc -p native/core` | the core's types |
 | `npx vitest run --config native/vitest.config.ts` | the settings item beside the web's own engine; the app's IndexedDB |
-| `tools/play.sh` | the whole app against a stand-in for MUME, on a hidden workspace |
-| `tools/evening.sh` | hours of play sped up: memory, pace, what is stored |
-| `tools/pace.sh` | unofficial latency with a moving map and fed panes, hidden |
-| `tools/own-windows.sh` | the panes' own windows, and bound dead keys, with real keys in a nested compositor |
-| `tools/hang.sh` | a script that hangs, and the app killed: at the next start that script is off, and only then. In a compositor of its own |
-| `tools/damaged.sh`, `tools/dead-link.sh` | a data file damaged further in; a link whose packets are dropped, in a network of its own |
-| `tools/two-starts.sh`, `tools/mouse.sh`, `tools/ending.sh`, `tools/login-restart.sh`, `tools/two-accounts.sh`, `tools/dock-click.sh` | one folder, one app; clicks and drags; the ends that nobody asked for; the starts at a log in and out; two accounts in one folder; a double click that takes a pane home. In a compositor of their own |
+| `platforms/linux/tools/play.sh` | the whole app against a stand-in for MUME, on a hidden workspace |
+| `platforms/linux/tools/evening.sh` | hours of play sped up: memory, pace, what is stored |
+| `platforms/linux/tools/pace.sh` | unofficial latency with a moving map and fed panes, hidden |
+| `platforms/linux/tools/own-windows.sh` | the panes' own windows, and bound dead keys, with real keys in a nested compositor |
+| `platforms/linux/tools/hang.sh` | a script that hangs, and the app killed: at the next start that script is off, and only then. In a compositor of its own |
+| `platforms/linux/tools/damaged.sh`, `platforms/linux/tools/dead-link.sh` | a data file damaged further in; a link whose packets are dropped, in a network of its own |
+| `platforms/linux/tools/two-starts.sh`, `platforms/linux/tools/mouse.sh`, `platforms/linux/tools/ending.sh`, `platforms/linux/tools/login-restart.sh`, `platforms/linux/tools/two-accounts.sh`, `platforms/linux/tools/dock-click.sh` | one folder, one app; clicks and drags; the ends that nobody asked for; the starts at a log in and out; two accounts in one folder; a double click that takes a pane home. In a compositor of their own |
 | `tools/cloud-account.sh` | what the app wrote, read by the web's code (local service only) |
 | `../notes/research/latency/series-native-p1.sh` | latency, with powwow in the same series (`WALK=1`: moving map, fed panes); mains, performance, nobody at the machine |
 
@@ -238,6 +238,6 @@ release and after a change in how text reaches the screen.
   (`progress.md`); the median meets it. Compositor to screen is not measured.
 - Long sessions are watched only sped up, against a stand-in.
 - The core's tests are the web client's; the app's own panes have none but
-  the pictures of `tools/play.sh`.
+  the pictures of `platforms/linux/tools/play.sh`.
 - There is no package and no update: the app is built and started from this
   folder, for Linux with Wayland alone. The plan is `notes/platforms.md`.

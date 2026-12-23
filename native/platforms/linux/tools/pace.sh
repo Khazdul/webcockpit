@@ -2,7 +2,7 @@
 # Unofficial: server write -> the picture with the text handed over, with a moving map and fed panes, in a window on
 # hidden workspace 8: pace.sh [app arguments...]. SECS=30, PLAIN=1 (no GMCP), APART=ms (fake-evening.mjs), APP=..., WS=n, SIZE="1716 1056" (as play.sh), SAY='#weather heavy; #weather balloon' (typed first).
 # The official one, beside powwow: WALK=1 ../notes/research/latency/series-native-p1.sh.
-cd "$(dirname "$0")/.." || exit 1
+cd "$(dirname "$0")/../../.." || exit 1
 bin=${APP:-$PWD/app/target/release/mumecockpit} secs=${SECS:-30} t=$(mktemp -d) port=$((20000 + RANDOM % 20000))
 trap 'kill $srv 2>/dev/null; rm -rf "$t"' EXIT
 SENT=1 node tools/fake-evening.mjs $port "$(awk "BEGIN{print $secs * 4 / 3600}")" 4 > "$t/server.log" 2>&1 & srv=$!

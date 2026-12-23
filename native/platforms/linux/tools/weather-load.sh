@@ -3,8 +3,8 @@
 # (on another workspace), in a Hyprland of its own on hidden workspace 8:
 # weather-load.sh ['#weather heavy night'...] (typed first). APP=... : another build.
 # Processor: % of one core, by thread. Pictures: commits a second.
-cd "$(dirname "$0")/.." || exit 1
-SECS=150 . tools/nested.sh
+cd "$(dirname "$0")/../../.." || exit 1
+SECS=150 . platforms/linux/tools/nested.sh
 # (Its window is hidden, so its screen stands still: a screen without one has a clock of its own.)
 hyprctl -i "$n" output create headless seen > /dev/null; sleep 0.5
 hyprctl -i "$n" dispatch 'hl.dsp.focus({ monitor = "seen" })' > /dev/null

@@ -2,9 +2,9 @@
 # A script that hangs (one long search in C, which the instruction budget
 # cannot stop) and an app that is killed: at the next start that script is
 # off, and only then. Real keys, a compositor of its own. APP=... : another build.
-cd "$(dirname "$0")/.." || exit 1
+cd "$(dirname "$0")/../../.." || exit 1
 SECS=150
-. tools/nested.sh
+. platforms/linux/tools/nested.sh
 count() { grep -cxF "< \"$1\"" "$t/server.log"; }
 until_sent() { for _ in $(seq 2000); do [ "$(count "$1")" -ge "$2" ] && return 0; sleep 0.002; done; return 1; }
 yes() { local what=$1; shift; "$@" && echo "ok   $what" || { echo "FAIL $what"; bad=1; }; }

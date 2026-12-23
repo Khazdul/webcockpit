@@ -81,9 +81,11 @@ export class StartSky {
   step(focused: boolean): boolean {
     const now = this.now();
     if (now - this.at < Math.max(this.wait, focused ? 0 : AWAY) - 4) return false;
-    const dt = Math.min(0.05, Math.max(0, (now - this.at) / 1000));
+    // (`skyFreeze`, for a check: the same picture whenever it is drawn.)
+    const still = pageSkyParams().freeze;
+    const dt = still ? 0 : Math.min(0.05, Math.max(0, (now - this.at) / 1000));
     this.at = now;
-    const t = now / 1000;
+    const t = still ? 0 : now / 1000;
     const { dpr, mouse, precip, clouds, bodies } = this;
     const { w, h } = this.p;
     const s = (this.scene = this.look());

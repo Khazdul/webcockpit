@@ -5,7 +5,7 @@
 // again from the start when it ends; only its room names are the walk's.
 // Without one the text is made up. Leaves when the hours are played.
 // SENT=1 prints when each piece of text was written, and what came with it
-// (tools/pace.sh). PLAIN=1: no GMCP. APART=ms: the text that long after its GMCP.
+// (platforms/linux/tools/pace.sh). PLAIN=1: no GMCP. APART=ms: the text that long after its GMCP.
 import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 import net from 'node:net';

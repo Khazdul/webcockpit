@@ -2,7 +2,7 @@
 # A link that dies without closing, with every packet dropped: in a network of
 # its own (a user namespace), so nothing of the machine's is touched and no
 # root is needed. Some two minutes. TARGET=... : the build's folder.
-cd "$(dirname "$0")/../app" || exit 1
+cd "$(dirname "$0")/../../../app" || exit 1
 PATH=$HOME/.cargo/bin:$PATH
 bin=$(cargo test --offline --release ${TARGET:+--target-dir "$TARGET"} --bin mumecockpit --no-run --message-format=json 2> /dev/null | python3 -c "
 import json,sys

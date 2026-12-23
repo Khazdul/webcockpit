@@ -26,5 +26,5 @@ at() { wins | awk -v c="$1" '$2==c{print $1}'; }
 to() { local a; a=$(at "$2"); case $a in 0x*) hyprctl -i "$n" dispatch "hl.dsp.$1({ window = \"address:$a\" })" > /dev/null; sleep 0.7;; *) echo "FAIL no window $2"; exit 1;; esac; }
 say() { wtype "$1"; sleep 0.1; wtype -k Return; sleep "${2:-0.8}"; }
 want() { [ "$(wins | grep -c comm)" = "$2" ] && echo "ok   $1" || { echo "FAIL $1"; bad=1; }; }
-se() { python3 tools/keyboard.py se "$@"; sleep 0.8; }
+se() { python3 platforms/linux/tools/keyboard.py se "$@"; sleep 0.8; }
 got() { grep -qxF "< \"$2\"" "$t/server.log" && echo "ok   $1" || { echo "FAIL $1"; bad=1; }; }

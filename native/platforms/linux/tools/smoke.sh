@@ -3,7 +3,7 @@
 # picture and Wayland log: smoke.sh <out.png> [app arguments...]
 # SKIP=n leaves out the first n lines (the map loads then).
 # Without a --tcp argument the app gets the fake server's address.
-cd "$(dirname "$0")/.." || exit 1
+cd "$(dirname "$0")/../../.." || exit 1
 out=$(realpath -m "$1"); shift
 t=$(mktemp -d); trap 'rm -rf "$t"' EXIT
 node tools/fake-mume.mjs 4711 ${SECS:-6} > "$t/server.log" & srv=$!

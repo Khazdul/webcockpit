@@ -19,9 +19,9 @@ export and import of profiles and scripts.)
 
 Rows marked **Done** were fixed in the night to 2026-12-23, and are left as they
 were written. Of the backups (10) only the rights are done: 700 and 600.
-Checks with real keys and a real mouse: `tools/own-windows.sh`,
-`tools/two-starts.sh`, `tools/mouse.sh`, `tools/ending.sh`,
-`tools/login-restart.sh`.
+Checks with real keys and a real mouse: `platforms/linux/tools/own-windows.sh`,
+`platforms/linux/tools/two-starts.sh`, `platforms/linux/tools/mouse.sh`, `platforms/linux/tools/ending.sh`,
+`platforms/linux/tools/login-restart.sh`.
 
 Where the app does otherwise than the web: the search in the text is
 Ctrl+Shift+F (Ctrl+F too when no macro has it; the library's mapsearch has),

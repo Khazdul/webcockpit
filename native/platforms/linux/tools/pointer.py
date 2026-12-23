@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A mouse for tools/own-windows.sh: speaks zwlr_virtual_pointer_v1 to $WAYLAND_DISPLAY,
+"""A mouse for own-windows.sh: speaks zwlr_virtual_pointer_v1 to $WAYLAND_DISPLAY,
 which must be the nested compositor's (it refuses the owner's).
 pointer.py WIDTH HEIGHT  move X Y | down [left|middle] | up [left|middle] | wheel N | wait MS ..."""
 import os, socket, struct, sys, time

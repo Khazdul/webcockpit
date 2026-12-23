@@ -1,8 +1,8 @@
 #!/bin/bash
 # A data file damaged further in, after a run that ended badly: a window says so, and the file stays as it is.
 # Real keys, a compositor of its own. APP=... : another build; KEEP=out.png: the window.
-cd "$(dirname "$0")/.." || exit 1
-. tools/nested.sh
+cd "$(dirname "$0")/../../.." || exit 1
+. platforms/linux/tools/nested.sh
 yes() { local what=$1; shift; "$@" && echo "ok   $what" || { echo "FAIL $what"; bad=1; }; }
 not() { ! "$@"; }
 run() { "$bin" --enter --tcp 127.0.0.1:$port --dir "$t/app" >> "$t/app.log" 2>&1 & app=$!; sleep "${1:-2}"; }

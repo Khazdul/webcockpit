@@ -106,7 +106,7 @@ What the second look did not reach, in the same way. The numbers go on.
     that did not end in order (the file `open` is left in the folder) the whole
     file is looked through before anything of it is read. A window like 18's
     says so and names the newest daily copy; Enter looks again, O opens it as
-    it is. Nothing is restored or removed (`tools/damaged.sh`). A file damaged
+    it is. Nothing is restored or removed (`platforms/linux/tools/damaged.sh`). A file damaged
     while the app was closed in order is still found only by a crash first.
 20. **Fixed (e9cc2ffa). An old profile lost its letters at import.** A file in
     Latin-1 or Windows-1252 (an old JMC or TinTin++ one) got U+FFFD for each
@@ -120,7 +120,7 @@ What the second look did not reach, in the same way. The numbers go on.
 21. **Fixed (61d13a3d). A link that dies without closing** showed only as a small
     amber dot, and `flee` was echoed as if it went. What nobody has acknowledged
     for 20 s now ends the connection, as a lost one: some 20 s after a command,
-    within 30 in silence (`tools/dead-link.sh` drops the packets). Nothing
+    within 30 in silence (`platforms/linux/tools/dead-link.sh` drops the packets). Nothing
     reconnects by itself. A game that hangs while its machine still
     acknowledges is not found so: the dot is the only sign, as on the web.
 22. **Fixed (b4bd376d, 262ece1d). After a login the guest's profiles, scripts and
@@ -143,7 +143,7 @@ What the second look did not reach, in the same way. The numbers go on.
     reason, for scripts too.
 29. Fixed: docking a pane from its own window left the pointer on the cross of the
     pane at the top, and a double click hid Character. The second press is not
-    taken when the first closed its window (`tools/dock-click.sh`).
+    taken when the first closed its window (`platforms/linux/tools/dock-click.sh`).
 30. Fixed (ca0d48c6): a window of its own for the map had a strip of the theme's
     background at the right and at the bottom. It has the map's own now.
 
@@ -179,7 +179,7 @@ The colour Picker.
 
 Tried since (2026-12-23): the network really gone and back, and Gears in windows of
 their own (the owner); two accounts after each other in one folder
-(`tools/two-accounts.sh`); 120,000 lines at the deepest scrollback (50,000): 6 ms for
+(`platforms/linux/tools/two-accounts.sh`); 120,000 lines at the deepest scrollback (50,000): 6 ms for
 the slowest picture; 300 sessions of 1 MB each: restored in some 6 s, backed up in
 some 14 s, the same text again, but the app then holds 1 to 1.3 GB until it is
 closed (1.7 GB at most).

@@ -10,7 +10,7 @@ its rules on language, commits and the owner's time do (`../CLAUDE.md`).
 - `app/`: the Rust window. `core/`: the TypeScript entry that puts the
   shared core (`../src`) together without a browser. `tools/`: checks.
 - Rust is in `~/.cargo/bin` (rustup; not on the shell's PATH).
-- `tools/smoke.sh out.png` runs the app on hidden workspace 8 against a fake
+- `platforms/linux/tools/smoke.sh out.png` runs the app on hidden workspace 8 against a fake
   server and gives a picture; it never disturbs the owner's workspace.
 - Latency is measured with `../notes/research/latency/commit-bench.mjs
   native`, with powwow in the same series, on mains, performance profile and
@@ -40,7 +40,7 @@ their tests never hold up the work.
 - Conversation in Swedish, and the owner's pronouns are they/them.
 - Build and test in a target folder of its own: `cargo build --release
   --target-dir ~/.cache/webcockpit-native-target`, then
-  `APP=~/.cache/webcockpit-native-target/release/mumecockpit tools/play.sh …`.
+  `APP=~/.cache/webcockpit-native-target/release/mumecockpit platforms/linux/tools/play.sh …`.
   The owner runs `app/target/release/mumecockpit`: build that one last, and
   only when `pgrep -af "mumecockpit --cloud https"` finds nothing (a file
   replaced under a running app breaks its restart at `#login`).
@@ -54,4 +54,4 @@ their tests never hold up the work.
   application mumecockpit service <address> folder <dir>`).
 - A `hyprctl` command that closes or focuses a window never runs with an
   empty address: it would take the owner's. Panes' own windows are checked
-  with `tools/own-windows.sh`, in a compositor of its own.
+  with `platforms/linux/tools/own-windows.sh`, in a compositor of its own.

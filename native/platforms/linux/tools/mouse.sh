@@ -1,9 +1,9 @@
 #!/bin/bash
 # Marking, pasting, scrolling by a drag, and links, with a real mouse and a
-# clipboard that is not the owner's (tools/nested.sh). The browser is a
+# clipboard that is not the owner's (nested.sh). The browser is a
 # stand-in that writes down what it was given. APP=... : another build.
-cd "$(dirname "$0")/.." || exit 1
-. tools/nested.sh
+cd "$(dirname "$0")/../../.." || exit 1
+. platforms/linux/tools/nested.sh
 mkdir "$t/path"; printf '#!/bin/bash\nprintf "%%s\\n" "$#" "$@" >> "%s"\n' "$t/opened" > "$t/path/xdg-open"; chmod +x "$t/path/xdg-open"
 PATH="$t/path:$PATH" "$bin" --enter --tcp 127.0.0.1:$port --dir "$t/app" > "$t/app.log" 2>&1 & app=$!; sleep 2
 # The keyboard goes in first: the app hears of the mouse when both are there.

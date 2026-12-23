@@ -2,8 +2,8 @@
 # The panes' own windows with real keys, in a Hyprland inside a window on
 # hidden workspace 8: nothing opens or closes on the owner's desktop.
 # (`--play` never shows these windows.) APP=... : another build.
-cd "$(dirname "$0")/.." || exit 1
-. tools/nested.sh
+cd "$(dirname "$0")/../../.." || exit 1
+. platforms/linux/tools/nested.sh
 # The mouse at a place of a window (px from its corner): mouse <class> <pointer.py's words, with X Y after `move`>
 mouse() {
   local c=$1 x y w h; shift
@@ -14,7 +14,7 @@ print(*[c for c in json.load(sys.stdin) if c['class']=='$c'][0]['at'])")
 import json,sys
 m=json.load(sys.stdin)[0]; print(int(m['width']/m['scale']), int(m['height']/m['scale']))")
   local a=(); while [ $# -gt 0 ]; do if [ "$1" = move ]; then a+=(move $((x + $2)) $((y + $3))); shift 3; else a+=("$1"); shift; fi; done
-  NESTED=1 python3 tools/pointer.py "$w" "$h" "${a[@]}"; sleep 0.3
+  NESTED=1 python3 platforms/linux/tools/pointer.py "$w" "$h" "${a[@]}"; sleep 0.3
 }
 same() { [ "$2" = "$3" ] && echo "ok   $1" || { echo "FAIL $1: $2"; bad=1; }; }
 start() { "$bin" --enter --tcp 127.0.0.1:$port --dir "$t/app" > "$t/app.log" 2>&1 & app=$!; sleep 2; }

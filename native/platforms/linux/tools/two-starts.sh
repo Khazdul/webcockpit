@@ -1,7 +1,7 @@
 #!/bin/bash
 # Two starts of the app on one folder, in a compositor of its own. APP=... : another build; KEEP=out.png: the window.
-cd "$(dirname "$0")/.." || exit 1
-. tools/nested.sh
+cd "$(dirname "$0")/../../.." || exit 1
+. platforms/linux/tools/nested.sh
 say_ok() { echo "ok   $1"; }; no() { echo "FAIL $1"; bad=1; }
 run() { "$bin" --tcp 127.0.0.1:$port --dir "$t/app" "$@" >> "$t/app.log" 2>&1 & }
 taken() { [ -n "$(hyprctl -i "$n" clients | grep 'title: MUME Cockpit is already open')" ]; }

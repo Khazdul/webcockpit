@@ -4,7 +4,7 @@
 # DIR=folder: the app's files are kept there (else thrown away).
 # The trace has the app's own figures (app/src/trace.rs) and, from outside, `rss` and `gpu` in KiB, `data` in bytes.
 # Read it with evening-numbers.mjs.
-cd "$(dirname "$0")/.." || exit 1
+cd "$(dirname "$0")/../../.." || exit 1
 hours=$1 speed=$2 trace=$(realpath -m "$3") pic=$(realpath -m "${4:-/dev/null}"); shift 3; shift
 bin=${APP:-$PWD/app/target/release/mumecockpit} t=$(mktemp -d) dir=${DIR:-} port=$((20000 + RANDOM % 20000))
 dir=${dir:-$t/app}

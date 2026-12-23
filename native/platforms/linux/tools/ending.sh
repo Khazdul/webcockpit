@@ -2,8 +2,8 @@
 # The app ends without the player: a signal, and the compositor going away.
 # What was typed last must be on the disk, and the game told goodbye by a
 # closed connection. APP=... : another build.
-cd "$(dirname "$0")/.." || exit 1
-. tools/nested.sh
+cd "$(dirname "$0")/../../.." || exit 1
+. platforms/linux/tools/nested.sh
 yes() { local what=$1; shift; "$@" && echo "ok   $what" || { echo "FAIL $what"; bad=1; }; }
 gone() { for _ in $(seq 80); do kill -0 $app 2>/dev/null || return 0; sleep 0.1; done; return 1; }
 run() { "$bin" --enter --tcp 127.0.0.1:$port --dir "$t/app" > "$t/app.log" 2>&1 & app=$!; sleep 2; say Ole; say x 1.5; }
