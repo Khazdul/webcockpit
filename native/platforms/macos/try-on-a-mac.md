@@ -1,6 +1,6 @@
 # What only a real Mac can show
 
-The files: the artifact `try-on-a-mac` of the branch's newest run of the workflow `native` (GitHub, logged in; three days).
+The app: the `.dmg` of the newest release. The program of step 9 is `tools/angle`, to be built.
 Half an hour, on a Mac with Apple's processor (M1 or later) and macOS 12 or later. Note the model, the macOS version and the screen.
 
 1. **In.** Open the `.dmg`, drag the app to Applications, open it. macOS stops it: System Settings > Privacy & Security >

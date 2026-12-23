@@ -10,7 +10,7 @@ looked right. Next:
    of an app that lies in Applications (macOS may ask whether the app may change apps). At the next loan, or by the first players.
 2. Intel Macs: ANGLE builds for x64 (tried once); the app has not been built, nor is there a Mac with a graphics card to try it on.
    `update.rs` has no name for it in `tools/release.mjs`.
-3. A release: the `.dmg` for the site, the `.zip` as `macos-aarch64` in the list of versions. On the owner's word.
+3. Released: 0.1.0 (2026-12-23). The next: the version in `../../app/Cargo.toml`, a rehearsal, the tag, on the owner's word.
 
 The package is 61 MB; 43 MB are the web's fonts, map and pictures.
 
@@ -31,5 +31,7 @@ The package is 61 MB; 43 MB are the web's fonts, map and pictures.
 - The borrowed M2, by the owner: installing, the look, a game, keys and quitting (1-5) and the account's login kept (7) ok; 6 not tried;
   8 (sleep) first left out, then said to be ok; the pace measured: the text never waits for the map (0.03 ms against 67-75).
 - A release: `.github/workflows/native-release.yml`, by a tag `native-vX.Y.Z`; a push of `native/macos` that changes it is a rehearsal
-  without publishing. The owner's word for 0.1.0 (2026-12-23): push `main` and `native-v0.1.0` when Windows is on `main` and a
-  rehearsal is green on all three.
+  without publishing.
+- **0.1.0 is published** (20:34, on the owner's word), all three systems, after a green rehearsal. The files were fetched again from
+  their public addresses: sums and the list's signature are right. No app has updated itself from the real list yet: that takes a 0.1.1.
+- GitHub's Macs that day: got one in 0-12 min in 14 tries, none within 15 min in 23.

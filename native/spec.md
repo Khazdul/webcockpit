@@ -272,6 +272,6 @@ release and after a change in how text reaches the screen.
 - Long sessions are watched only sped up, against a stand-in.
 - The core's tests are the web client's; the app's own panes have none but
   the pictures of `platforms/linux/tools/play.sh`.
-- Nothing is published: until the first release an app that asks for a new version finds no list, and says nothing. The Linux package is built and tried at
-  GitHub (`platforms/linux/package/`). The plan is `notes/platforms.md`.
+- 0.1.0 is published (2026-12-23), without paid signatures: Windows and macOS warn at the first start. No app has yet updated itself from the
+  real list. The plan is `notes/platforms.md`.
 - On GNOME (Wayland) a new window gets the title bar's height, 35 pixels, less than it asked for.
