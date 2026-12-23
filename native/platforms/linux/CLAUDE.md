@@ -24,6 +24,10 @@ From `native/`, with `APP=~/.cache/webcockpit-native-target/release/mumecockpit`
 - `platforms/linux/tools/*.sh`: windows, keys, clicks, ends (`../../spec.md` 7).
   They run side by side. `pace.sh` runs alone: old and new build in turns.
 - `platforms/linux/tools/headless.sh <command>`: in a Weston that shows nothing, as at GitHub.
+- Whole GNOME and KDE: `platforms/linux/tools/desktop-vm.py` (its head says how), Fedora's live images in
+  `~/.cache/webcockpit-native-linux/vm/{gnome,kde}/live.iso`, QEMU unpacked by the Windows session
+  (`WC_QEMU=~/.cache/webcockpit-native-windows/qemu/root`). One at a time: 5 GB of memory. The ignored tests of `src/` run there
+  for dialogs and keyrings (`cargo test --no-run`, the program in `FILES`).
 - X11: `platforms/linux/tools/x11.sh <command>`, an Xwayland of its own. Never `Xwayland -displayfd`
   by hand: it once took away the socket of the owner's own (2026-12-23).
 - GitHub: `.github/workflows/native.yml`, at each push of `main` and `native/**`; `native-linux.yml` builds

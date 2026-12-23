@@ -45,6 +45,14 @@ pub fn pick_map() -> Result<Option<PathBuf>, String> {
 mod tests {
     use super::*;
 
+    /// By hand, on a desktop: opens the dialogs one after the other and says what was chosen.
+    #[test]
+    #[ignore]
+    fn the_portals_dialogs() {
+        println!("a map: {:?}", portal("Import map file", FileFilter::new("MMapper maps").glob("*.mm2")));
+        println!("a picture: {:?}", pick_picture());
+    }
+
     #[test]
     fn a_path_comes_out_of_its_address() {
         assert_eq!(from_uri("file:///home/a%20b/%C3%A5.png").unwrap(), "/home/a b/å.png");

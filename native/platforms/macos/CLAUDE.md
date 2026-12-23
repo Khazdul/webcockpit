@@ -45,9 +45,13 @@ machine: a Mac is at GitHub, and now and then one the owner can borrow.
   So ANGLE keeps the share group's lock while `glFinish` waits, and `src/egl.rs` gives the app a
   `glFinish` of its own that asks a fence. `app/` knows nothing of it. The map loses some 10 % of its pace.
 - Shared pictures were right in 150 of 150 read back.
-- The window does not wait for the screen with swap interval 0: 0.17 / 0.28 / 0.46 at a picture each 3 ms (the
-  app's least), 0.60 / 9.3 / 12.5 with interval 1. To ask for the next picture's place ahead (`next_buffer`) gained
-  nothing sure. **A real screen may say otherwise**: run the trial on a borrowed Mac first of all.
+- **On a real Mac** (M2, macOS 27.2.1, scale 2, 60 Hz; `tools/angle/2026-12-23-m2.txt`), the same figures: the map at
+  rest 0.40 / 0.48 / 0.61; `glFinish` 67 / 282 / 1006 and 75 / 299 / 907; the fence 0.03 / 0.03 / 0.09. The map loses 2 %.
+- The window has three pictures' places. Pictures 8 ms apart or more never wait for the screen (0.26 / 0.35 / 0.43); at one each
+  3 ms, the app's least, some do on the real screen (0.31 / 7.6 / 9.6; GitHub's showed nothing): the third or later within one
+  of the screen's. To ask for the next place ahead moves that wait to after the swap (0.20 / 0.28 / 0.37; the asking itself is not
+  in the figure). Not done in `next_buffer`: a place asked for ahead keeps its old size through a resize, so the first picture after it
+  would be wrong, and three pictures in 16 ms are rare in play. If text is felt to stick in a flood, begin here.
 - Text and map share one queue to the card: with a busy map a picture is done 5 ms after its start, not 2.
 
 ## The keychain

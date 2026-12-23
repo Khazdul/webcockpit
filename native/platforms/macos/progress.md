@@ -2,12 +2,12 @@
 
 ## Start here
 
-2026-12-23: the app runs on a Mac at GitHub (Apple's processors, macOS 15), from its own `.dmg`, with every row of
-`../../app/src/system.rs` filled in, the update too. All of it is green there. No person has tried it yet. Next:
+2026-12-23: the app runs on Apple's processors, from its own `.dmg`, with every row of `../../app/src/system.rs` filled in,
+the update too. Green at GitHub, and tried by the owner on a borrowed M2 (macOS 27.2.1, a sharp screen): it felt fast and
+looked right. Next:
 
-1. **A borrowed Mac**: `try-on-a-mac.md`. Not checked anywhere: real keys (Cmd, Option), the file dialog, a link, a sharp
-   (Retina) screen, resizing, the pace on a real screen, Gatekeeper, and the update in Applications (macOS may
-   ask the player whether the app may change apps).
+1. Not tried by a person: the file dialog, an own picture, a link (step 6 of `try-on-a-mac.md`; the owner takes them as good), and the update
+   of an app that lies in Applications (macOS may ask whether the app may change apps). At the next loan, or by the first players.
 2. Intel Macs: ANGLE builds for x64 (tried once); the app has not been built, nor is there a Mac with a graphics card to try it on.
    `update.rs` has no name for it in `tools/release.mjs`.
 3. A release: the `.dmg` for the site, the `.zip` as `macos-aarch64` in the list of versions. On the owner's word.
@@ -28,3 +28,5 @@ The package is 61 MB; 43 MB are the web's fonts, map and pictures.
 - For the borrowed Mac: the artifact `try-on-a-mac` of run 51374726191 (on the owner's word, gone 2026-12-26 16:49 UTC).
 - GitHub had no Mac to give several times (15 min each), and ANGLE was built anew in the last run: the repository's caches (some
   1 GB a system and lock file) push each other out. If it goes on, keep ANGLE's two files another way.
+- The borrowed M2, by the owner: installing, the look, a game, keys and quitting (1-5) ok; 6 not tried; 7 (the keychain) not said;
+  8 (sleep) first left out, then said to be ok; the pace measured: the text never waits for the map (0.03 ms against 67-75).

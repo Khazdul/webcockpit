@@ -1650,6 +1650,9 @@ impl ApplicationHandler<AppEvent> for App {
         let mut attrs = Window::default_attributes().with_title("MUME Cockpit");
         if let Some((w, h, _)) = SIZE.get() {
             attrs = attrs.with_inner_size(winit::dpi::PhysicalSize::new(*w, *h));
+        } else {
+            // (Where windows float. winit's own, 800x600, has no room for the panes.)
+            attrs = attrs.with_inner_size(winit::dpi::LogicalSize::new(1280.0, 800.0));
         }
         let (win, screen) = first_window(el, attrs, "main");
         self.map_threads = self.map_start.take().map_or(vec![], |f| f(&screen, &win).into());
