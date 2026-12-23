@@ -1,3 +1,6 @@
+// No black window beside the client on Windows. (Elsewhere this says nothing.)
+#![windows_subsystem = "windows"]
+
 mod cloud;
 mod editor;
 mod folder;
