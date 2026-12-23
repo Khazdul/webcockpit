@@ -22,7 +22,7 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
    step 1.** A session for a system starts only when step 1 is done.
 
 Waits for the owner: how many daily backups to keep; a name of the app's own in the usage statistics (a web
-release); whether sessions may push `native/<system>` branches, which the builds at GitHub need.
+release).
 
 ## Status
 
