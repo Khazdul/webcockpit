@@ -14,9 +14,8 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
    small or a matter of taste: `notes/second-look.md`.
 4. Not built: motion in the menus. Sharing runs and Community stay on the web
    (the owner, 2026-12-23): the app has buttons that open the browser there. Share's
-   link (`?share=<session>`) is in the web since 0.34.3. Also open: a fixed place for the installed app (the owner's launcher entry,
-   `~/.local/share/applications/mumecockpit.desktop`, starts the one in
-   `app/target/release`).
+   link (`?share=<session>`) is in the web since 0.34.3. The owner's launcher starts the released AppImage in
+   `~/.local/opt/mumecockpit/` (2026-12-23), no longer the one in `app/target/release`.
 5. Other systems (`notes/platforms.md`): steps 1 and 2 are built (2026-12-23), a
    session and a worktree each, started in `platforms/<system>/`; each has its
    own `progress.md`. This file is the app's and what they share. The update (`spec.md` 6b) and Linux's

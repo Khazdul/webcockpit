@@ -5,8 +5,9 @@
 Step 2 of `../../notes/platforms.md` is done (2026-12-23): the update, the AppImage, X11 and the other
 desktops. 0.1.0 is published for all three systems (`.github/workflows/native-release.yml`). What is left:
 
-1. Waits for the owner's word: their launcher (`~/.local/share/applications/mumecockpit.desktop`), which
-   starts the program in the repository.
+1. The owner's launcher (`~/.local/share/applications/mumecockpit.desktop`) starts the released AppImage in
+   `~/.local/opt/mumecockpit/` since 2026-12-23 20:45, on their word. It updates itself there: they get what is
+   released, not what is on `main`. Not yet seen: an update from the real list.
 2. An AppImage puts no entry in the desktop's menu: GNOME's dock shows a gear for an icon. KDE finds the icon.
    Not tried: several screens, a real graphics card on X11, an input method.
 3. On GNOME a new window is 35 pixels lower than it asked for (the title bar): `../../spec.md` 8.

@@ -62,8 +62,9 @@ their tests never hold up the work.
 - Build and test in a target folder of its own: `cargo build --release
   --target-dir ~/.cache/webcockpit-native-target`, then
   `APP=~/.cache/webcockpit-native-target/release/mumecockpit platforms/linux/tools/play.sh …`.
-  The owner runs `app/target/release/mumecockpit`: build that one last, and
-  only when `pgrep -af "mumecockpit --cloud https"` finds nothing (a file
+  The owner runs the released AppImage, `~/.local/opt/mumecockpit/` (since 2026-12-23): never
+  touch it, it updates itself. They may still start `app/target/release/mumecockpit` to try `main`: build
+  there only when `pgrep -a mumecockpit` finds nothing (a file
   replaced under a running app breaks its restart at `#login`).
 - `~/.config/mumecockpit` is the owner's: read only. Checks use `--dir`.
 - The local account service: `WC_API_PORT=8797
