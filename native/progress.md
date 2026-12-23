@@ -224,3 +224,6 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   the bench types only with the focus on its window. `locked` in
   `series-93-lib.sh` asks for hyprlock too now. To be run again, unlocked
   and with nobody at the machine (`P1_DIR=...-walk3` holds this one).
+- "Update the client" stood on the start page for good: two of the web's settings
+  items, met by a build that had no format for them, kept the mark `newer`. The
+  engine corrects a stale mark now (`src/cloud/sync/engine.ts`).
