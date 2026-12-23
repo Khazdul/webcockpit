@@ -25,7 +25,7 @@ jobs:
         # `scenes`: the app draws there. A stub (native/platforms/<system>) is only built and tested.
         include:
           - { system: linux, on: ubuntu-24.04, scenes: true }
-          - { system: windows, on: windows-2025, scenes: false }
+          - { system: windows, on: windows-2025, scenes: true }
           - { system: macos, on: macos-15, scenes: false }
     name: ${{ matrix.system }}
     runs-on: ${{ matrix.on }}
@@ -49,6 +49,9 @@ jobs:
             ~/.cargo/registry
             native/app/target
           key: native-${{ matrix.system }}-${{ hashFiles('native/app/Cargo.lock') }}
+      # (ANGLE's bindings: the machine's clang may be older than its Visual Studio asks for, and only reads the headers.)
+      - if: matrix.system == 'windows'
+        run: echo "BINDGEN_EXTRA_CLANG_ARGS=-D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH" >> "$GITHUB_ENV"
       - name: Build
         working-directory: native/app
         run: cargo build --release --locked
@@ -61,6 +64,11 @@ jobs:
       - name: What the scenes need
         if: matrix.scenes && matrix.system == 'linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends weston libegl1 libgles2 libgl1-mesa-dri libwayland-egl1 libxkbcommon0 fontconfig
+      # (Its screen is 1024x768, and a window is no larger than the screen.)
+      - name: A screen for the scenes
+        if: matrix.system == 'windows'
+        shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - name: Scenes
         if: matrix.scenes
         run: ${{ matrix.system == 'linux' && 'native/platforms/linux/tools/headless.sh' || '' }} node native/tools/scenes.mjs --out pictures --slow 3 --jobs 2

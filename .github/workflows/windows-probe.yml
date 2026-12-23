@@ -19,6 +19,7 @@ jobs:
         working-directory: native/platforms/windows
     env:
       RUSTFLAGS: -C target-feature=+crt-static
+      BINDGEN_EXTRA_CLANG_ARGS: -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
     steps:
       - run: git config --global core.autocrlf false
         working-directory: .
@@ -30,5 +31,6 @@ jobs:
             ~/.cargo/registry
             native/platforms/windows/target
           key: windows-probe-${{ hashFiles('native/platforms/windows/Cargo.toml') }}
-      - run: cargo test --release
-      - run: cargo run --release --example probe
+      - run: cargo test --release -- --nocapture --test-threads 1
+      - if: always()
+        run: cargo run --release --example probe
