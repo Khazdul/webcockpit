@@ -331,12 +331,15 @@ export class RunLogPage implements Page {
     d.sheets.at(-1)!.hit = true;
 
     const { left, hints } = runHeader(this.player.head(), () => {});
-    const words = left.map((p) => p.text).join(HINT_SEP);
+    const from = back.x + back.w + 8;
+    const end = s.x + s.w;
+    const said = (): string => left.map((p) => p.text).join(HINT_SEP);
+    const before = plate ? plate.x - cw : end;
+    while (left.length > 1 && from + width(f, said()) + 2 * cw > before) left.pop();
+    const words = said();
     const chip = (t: string): number => width(f, t) + 2 * cw;
     const joined = (l: readonly string[]): string => l.join(HINT_SEP);
     const [lw, all] = [chip(words), chip(joined(hints.map((h: HeaderHint) => h.text)))];
-    const end = s.x + s.w;
-    const from = back.x + back.w + 8;
     const wide = Math.min(Math.max(80 * cw, lw + 2 * cw + all), s.w);
     let x = Math.max(from, s.x + (s.w - wide) / 2);
     let right = Math.min(end, x + wide);
