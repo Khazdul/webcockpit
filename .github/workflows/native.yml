@@ -43,7 +43,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: built
         with:
           path: |
             ~/.cargo/registry
@@ -58,6 +59,14 @@ jobs:
       - name: Tests of the system's own part
         working-directory: native/platforms/${{ matrix.system }}
         run: cargo test
+      # (Kept before the checks: what fails there is tried again without the long build.)
+      - uses: actions/cache/save@v6
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ~/.cargo/registry
+            native/app/target
+          key: ${{ steps.built.outputs.cache-primary-key }}
       - name: What the scenes need
         if: matrix.scenes && matrix.system == 'linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends weston libegl1 libgles2 libgl1-mesa-dri libwayland-egl1 libxkbcommon0 fontconfig
@@ -86,7 +95,7 @@ jobs:
         if: always() && matrix.system == 'windows' && github.ref == 'refs/heads/native/windows'
         with:
           name: setup-windows
-          path: setup
+          path: setup/*-setup.exe
           retention-days: 3
           if-no-files-found: ignore
       - uses: actions/upload-artifact@v7

@@ -20,9 +20,14 @@ machine: Windows is at GitHub and in a virtual machine.
   in this folder with `--no-default-features --all-targets` (the target is installed; without
   the feature `angle` nothing of C++ is compiled). The app itself is built at GitHub.
 - GitHub: `.github/workflows/native.yml`, job `windows`, at each push of
-  `native/**`; `gh run view --log-failed`. When the app draws, set `scenes: true` for it:
-  `tools/scenes.mjs` compares with `../../reference`, and its pictures are kept as an artifact.
+  `native/**`; `gh run view --log-failed`. `tools/scenes.mjs` compares with `../../reference`, and its pictures are kept as an artifact;
+  then `package/check.sh` and `tools/update.mjs`. A push stops the run before it.
   GitHub's screen is small (1024x768, `Set-DisplayResolution`), its graphics are software.
+- A Windows 11 on this machine, without a window: `tools/vm/vm.mjs` (start: `start`, in the background; `run <file.ps1>` as a player
+  who is no administrator, `shot`, `key`). Everything lies in `~/.cache/webcockpit-native-windows`: QEMU too, which is not
+  installed. The evaluation runs out after 90 days (2027-03): then `make` again. `run` files are ASCII. From in there the fake game
+  (`tools/fake-login.mjs`) is `10.0.2.2:<port>`; with `--tcp` the app is a check and opens no file dialog.
+  The programs come from GitHub's artifact `setup-windows`.
 - Reference pictures are made on Linux only. What the paint thread makes should be
   equal; a limit for the rest is set from what is measured, in the scene (`# limit`).
 

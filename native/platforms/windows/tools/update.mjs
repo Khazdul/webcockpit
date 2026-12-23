@@ -53,9 +53,9 @@ async function run(name, OLD) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const port = 20000 + Math.floor(Math.random() * 20000);
   const game = spawn(process.execPath, [path.join(root, 'tools/fake-login.mjs'), port, 120], { stdio: 'ignore' });
-  fs.writeFileSync(at('steps'), ['wait 9000', 'type d', 'wait 15000', `shot ${at('p.ppm')}`, ''].join('\n'));
+  fs.writeFileSync(at('steps'), ['wait 9000', 'type d', `wait ${c.failed || c.in === 'new' ? 25_000 : 10_000}`, `shot ${at('p.ppm')}`, ''].join('\n'));
   spawn(app, ['--tcp', `127.0.0.1:${port}`, '--dir', at('data'), '--size', '1200x760@1', '--play', at('steps'), '--update', `http://127.0.0.1:${server.address().port}/latest.json`, '--update-key', publicHex(privateKey)], { stdio: 'ignore' });
-  const until = Date.now() + 100_000;
+  const until = Date.now() + 120_000;
   while (!fs.existsSync(at('p.ppm')) && Date.now() < until) await sleep(200);
   await sleep(1500);
   const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');

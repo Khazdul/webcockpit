@@ -36,15 +36,13 @@ Name: desktop; Description: "A shortcut on the desktop"; Flags: unchecked
 Type: filesandordirs; Name: "{app}\assets-*"
 Type: files; Name: "{app}\mumecockpit.*.exe"
 
-[UninstallRun]
-Filename: "{cmd}"; Parameters: "/c taskkill /IM mumecockpit.exe && ping -n 5 127.0.0.1"; Flags: runhidden; RunOnceId: "end"
-
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\assets-*"
 Type: files; Name: "{app}\mumecockpit.*.exe"
 Type: files; Name: "{app}\mumecockpit.exe"
 Type: filesandordirs; Name: "{app}\new~"
 Type: files; Name: "{app}\update.zip"
+Type: dirifempty; Name: "{app}"
 
 [Files]
 Source: "{#Program}"; DestDir: "{app}"; DestName: "mumecockpit.exe"; Flags: ignoreversion
@@ -65,3 +63,33 @@ Name: "{autodesktop}\MUME Cockpit"; Filename: "{app}\mumecockpit.exe"; IconFilen
 
 [Run]
 Filename: "{app}\mumecockpit.exe"; Description: "Start MUME Cockpit"; Flags: nowait postinstall skipifsilent
+
+[Code]
+function IsWindow(Window: HWND): Integer;
+external 'IsWindow@user32.dll stdcall';
+
+{ Asks each app that is open to end, by the window that listens for it (src/ending.rs), and waits: it saves first.
+  `taskkill` asks only the windows that are seen, and one in a game answers with a question. Asked once each: a second time it ends at once. }
+procedure EndApps();
+var
+  Window: HWND;
+  Many, Waited: Integer;
+begin
+  for Many := 1 to 20 do begin
+    Window := FindWindowByClassName('mumecockpit-ending');
+    if Window = 0 then break;
+    PostMessage(Window, 16, 0, 0);
+    Waited := 0;
+    while (IsWindow(Window) <> 0) and (Waited < 100) do begin
+      Sleep(100);
+      Waited := Waited + 1;
+    end;
+    { (The file is let go of a moment after the window.) }
+    Sleep(500);
+  end;
+end;
+
+procedure CurUninstallStepChanged(Step: TUninstallStep);
+begin
+  if Step = usUninstall then EndApps();
+end;
