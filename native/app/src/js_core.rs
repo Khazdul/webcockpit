@@ -515,12 +515,13 @@ enum Wire {
     At(tag::At, f64),
     Clear((tag::Clear,)),
     Mark(tag::Mark, Mark),
+    Behind(tag::Behind, bool),
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
     tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Closing "closing" Restart "restart" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Browse "browse" Look "look"
         Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after"
-        Player "player" At "at" Clear "clear" Mark "mark");
+        Player "player" At "at" Clear "clear" Mark "mark" Behind "behind");
 }
 
 fn line(text: String, runs: Vec<(u32, u32, i64, i64, u8)>) -> Line {
@@ -557,6 +558,7 @@ impl From<Wire> for CoreEvent {
             Wire::At(_, us) => CoreEvent::At(us),
             Wire::Clear(_) => CoreEvent::Clear,
             Wire::Mark(_, m) => CoreEvent::Mark(m),
+            Wire::Behind(_, on) => CoreEvent::Behind(on),
             Wire::Modal(_, on) => CoreEvent::Modal(on),
             Wire::OwnModal(_, pane) => CoreEvent::OwnModal(pane),
             Wire::Pick(_) => CoreEvent::Pick,

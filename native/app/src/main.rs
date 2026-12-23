@@ -244,6 +244,8 @@ struct App {
     text: TextPane,
     /// The game's own text, while a played run has its place.
     aside: Option<TextPane>,
+    /// What is shown while much of its text comes (`CoreEvent::Behind`).
+    shown: Option<TextPane>,
     /// When the core was last told that the mouse moves in it.
     stirred: Instant,
     /// The game's text and the input line, px: x, y, width, height.
@@ -333,6 +335,8 @@ impl App {
                     }
                 }
                 CoreEvent::Player(p) => self.player(p),
+                CoreEvent::Behind(true) => _ = self.shown.get_or_insert_with(|| self.text.last_of_it()),
+                CoreEvent::Behind(false) => self.shown = None,
                 CoreEvent::Split(s) => self.text.share = Some(s),
                 CoreEvent::Edit { key, title, text, read_only, most } => self.editors_new.push((key, title, text, read_only, most)),
                 CoreEvent::EditState { key, state, note } => {
@@ -435,6 +439,9 @@ impl App {
         let Some(win) = &mut self.win else { return };
         let (was, stage) = (win.stage, p.map(|p| p.0));
         win.stage = stage;
+        if p.is_none() {
+            self.shown = None;
+        }
         match (p, self.aside.is_some()) {
             (Some(_), false) => self.aside = Some(std::mem::take(&mut self.text)),
             (None, true) => self.text = self.aside.take().unwrap_or_default(),
@@ -634,7 +641,7 @@ impl App {
             g.sky(None);
         }
         let Cell { w: cw, .. } = g.cell;
-        self.text.draw(g, gx, gy, gw, gh);
+        self.shown.as_mut().unwrap_or(&mut self.text).draw(g, gx, gy, gw, gh);
         g.balloons(true, None);
         tell_link(&self.text, &mut self.told_link, &mut self.panes, &win.window, grid.cell(self.mouse.0, self.mouse.1));
         // The input line: `> `, then the text; what is selected is inverse. (A played run has none.)
@@ -2023,6 +2030,7 @@ fn main() {
         fresh: false,
         text: TextPane::default(),
         aside: None,
+        shown: None,
         stirred: Instant::now(),
         input: Input::default(),
         find: None,
