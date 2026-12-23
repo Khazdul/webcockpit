@@ -37,7 +37,7 @@ import type { PaneId } from '../../../src/layout/types';
 import { DockPopup } from './dock-look';
 import { GearPopup } from './gear-popups';
 import { Popup } from './popup';
-import { SettingsPopup } from './settings-popup';
+import { type EventLines, SettingsPopup } from './settings-popup';
 import { Ui, type UiWire, type View } from './ui';
 import type { RunEvent } from '../../../src/runs/events';
 import type { PlayedRun } from '../../../src/player/timeline';
@@ -75,6 +75,7 @@ export interface MenusHost {
   play(chain: PlayedRun[], events: RunEvent[], info: PlayerInfo): { player: Player; host: Pick<RunLogHost, 'stage' | 'mark' | 'closed'> };
   /** What the recorder is doing. */
   capture(): string;
+  events: EventLines;
   /** Where the input row's end is. */
   inputRow: BarHost['place'];
   runs: Runs;
@@ -221,7 +222,7 @@ export class Menus {
     if (open === b) return;
     if (b === 'profile') ui.push(new ProfilePopup(ui, bar, h.store, names, h.profile, h.chooseProfile, (n) => (ui.clear(), this.editProfile(n))));
     else if (b === 'scripts') ui.push(new ScriptsPopup(ui, bar, h.store, () => h.library.list(), (n, on) => h.library.setEnabled(n, on), () => (ui.clear(), this.scripts())));
-    else if (b === 'settings') ui.push(new SettingsPopup(ui, bar, h.store, h.cockpit, h.files));
+    else if (b === 'settings') ui.push(new SettingsPopup(ui, bar, h.store, h.cockpit, h.files, h.events));
     else if (b === 'panes') ui.push(new PanesPopup(ui, bar, h.store, h.cockpit));
     else {
       ui.push(new ExitPopup(ui, bar, h.store, {

@@ -60,6 +60,8 @@ export interface PlayerHost {
   files: MapFiles;
   /** The game's own map, which lends its thread. */
   map: MapView;
+  /** Spells, kills and what scripts report, in the text. */
+  events(): boolean;
 }
 
 /** What waits while nothing is shown: more is not kept in the window either. */
@@ -231,7 +233,7 @@ export class Player {
       const us = clock.nowUs();
       if (us !== this.at && (w[0] === 'line' || w[0] === 'echo' || w[0] === 'after')) this.say(['at', (this.at = us)]);
       this.say(w);
-    });
+    }, this.h.events);
     this.at = -1;
     store.subscribe((next, prev) => {
       if (this.store !== store) return;

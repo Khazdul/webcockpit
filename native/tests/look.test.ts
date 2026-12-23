@@ -31,7 +31,8 @@ it('the window has as many, and those of a dark page until it is told', () => {
 
 it('our lines carry roles, and the game’s only its own colours', () => {
   const said: TextWire[] = [];
-  const text = new GameText((w) => said.push(w));
+  let events = false;
+  const text = new GameText((w) => said.push(w), () => events);
   const bus = new Bus();
   text.attach(bus, new RoomNotes({ enabled: () => false }));
   bus.emit('sys.message', { text: 'Connected.' });
@@ -41,4 +42,13 @@ it('our lines carry roles, and the game’s only its own colours', () => {
   const line = { text: 'red', runs: [{ start: 0, end: 3, fg: 1 }], tags: [], ts: 0 };
   bus.emit('text.display', { line, source: line, local: false } as never);
   expect(said.at(-1)).toEqual(['line', 'red', [[0, 3, 1, -1, 0]], 0]);
+  // What the web keeps in its UI pane, unless it is asked for; what went wrong is always said.
+  const tags = (): string[] => {
+    said.length = 0;
+    for (const m of [{ kind: 'state', tag: 'SPELL' }, { kind: 'event', name: 'MERC' }, { kind: 'system' }, { kind: 'warn' }, { kind: 'error' }]) bus.emit('ui.message', { ...m, parts: ['x'] } as never);
+    return said.map((w) => String(w[1]));
+  };
+  expect(tags()).toEqual(['[WARN] x', '[ERROR] x']);
+  events = true;
+  expect(tags()).toEqual(['[SPELL] x', '[MERC] x', '[WARN] x', '[ERROR] x']);
 });

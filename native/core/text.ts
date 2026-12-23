@@ -33,7 +33,8 @@ const CLS_STYLE: Record<string, number> = { 'wc-help-group': 1, 'wc-help-heading
 export class GameText {
   private anchorSeq = 0;
 
-  constructor(private readonly out: (w: TextWire) => void) {}
+  /** `events`: whether spells, kills and what scripts report are shown (the web's UI pane, off by default there). */
+  constructor(private readonly out: (w: TextWire) => void, private readonly events: () => boolean) {}
 
   /** Rows that are ours, not the game's: no rule sees them. */
   print(rows: readonly StyledRow[], after?: number): void {
@@ -80,10 +81,10 @@ export class GameText {
       const t = `[SYSTEM] ${text}`;
       this.out(['line', t, [[0, t.length, ownColor('yellow'), -1, 0]], 2]);
     });
-    // There is no UI pane: what would be missed goes to the game text (its
-    // system lines are in `sys.message` already).
+    // There is no UI pane. What went wrong is always said here; its system
+    // lines are in `sys.message` already.
     bus.on('ui.message', (m) => {
-      if (m.kind === 'system') return;
+      if (m.kind === 'system' || (m.kind !== 'error' && m.kind !== 'warn' && !this.events())) return;
       const t = `[${m.name ?? m.tag ?? m.kind.toUpperCase()}] ${m.parts.map((p) => (typeof p === 'string' ? p : p.value)).join('')}`;
       this.out(['line', t, [[0, t.length, ownColor(m.kind === 'error' ? 'err' : m.kind === 'warn' ? 'note' : 'item'), -1, 0]], 2]);
     });

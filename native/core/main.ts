@@ -107,7 +107,7 @@ const flush = (): void => {
 let kept: Wire[] | null = null;
 let played: Player | null = null;
 const ofGame = (w: Wire): void => void (kept ?? batch).push(w);
-const text = new GameText(ofGame);
+const text = new GameText(ofGame, () => settings.events);
 
 // ----------------------------------------------------------------- the core
 
@@ -225,7 +225,7 @@ const unsaved = new Unsaved({
 });
 const profiles = currentSpace().kind === 'account' ? new AccountProfiles() : new FileProfiles(unsaved);
 const profileStore: Profiles = profiles instanceof AccountProfiles ? profiles.store : profiles;
-const settings: { profile: string; windows: Record<string, Popped> } = { profile: 'default', windows: {}, ...(JSON.parse(host.read('settings.json') ?? '{}') as object) };
+const settings: { profile: string; windows: Record<string, Popped>; events: boolean } = { profile: 'default', windows: {}, events: false, ...(JSON.parse(host.read('settings.json') ?? '{}') as object) };
 const saveSettings = (): void => unsaved.write('settings.json', `${JSON.stringify(settings, null, 2)}\n`);
 let cols = 80;
 
@@ -526,7 +526,7 @@ const menus = new Menus({
   play: (chain, events, info) => {
     cockpit.hide();
     kept = [];
-    const player = new Player({ out, settings: store, files, map }, chain, events, info);
+    const player = new Player({ out, settings: store, files, map, events: () => settings.events }, chain, events, info);
     played = player;
     return {
       player,
@@ -546,6 +546,7 @@ const menus = new Menus({
     };
   },
   capture: () => recorder.status,
+  events: { get: () => settings.events, set: (on) => ((settings.events = on), saveSettings()) },
   files,
   ownView: (pane) => cockpit.ownView(pane),
   // As the window places it (app/src/main.rs `Win::grid`, `App::place` and
