@@ -7456,7 +7456,7 @@ Newest first.
 - A desktop client for the owner's machine, in `native/` with its own `progress.md`. Nothing in `src/` is changed.
 - Official latency, same series as powwow: 1.61 ms against 1.66 (text), 1.15 against 1.10 (reply). The bench has a `native` mode (`series-native-p1.sh`).
 
-### 2026-12-23 — Fixes outside the stages, found with the native client (in `main`, not released)
+### 2026-12-23 — Fixes outside the stages, found with the native client (released as 0.34.2)
 
 - Runs played on a saved session were not saved unless the game ended with
   Exit: saved at every run's end and at the sweep now (ADR 0212).
@@ -7467,4 +7467,12 @@ Newest first.
 - The HP arc in a one-line Group row; the Gear's help on own images.
 - Unit 7096 passed; full e2e 2474 passed,
   4 failed and passed alone; 81 of what changed after that passed.
-- Next: a release (`v*`) on the owner's word. Not on the phone by hand.
+- Sync: an item marked as a newer client's asks for no update once the client
+  knows that it is not (the desktop app stood at "update the client").
+- **Released as 0.34.2** on the owner's word: `build:site` green (unit 7097),
+  sync-worker 14, 94 e2e of sync and what changed, alone; tag `v0.34.2`
+  (7e23cb3a), deploy run 51295117569 green; `/release.json` says 0.34.2;
+  `test:prod` 33 passed, three of `update-notice` timed out at the page load
+  under load and passed alone, twice.
+- Do not run `build:site` beside e2e: its smoke test empties `test-results/`,
+  where e2e keeps its storage state.

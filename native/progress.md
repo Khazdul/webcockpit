@@ -10,10 +10,7 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
    from before is `~/.config/mumecockpit.before-repair-2026-12-23-08-04-43`:
    private, theirs to delete.
 2. What the owner says disturbs them.
-3. In `main` and not released to the web's players (a `v*` tag is the
-   owner's): ADR 0211 (scripts' copying), 0212 (a saved session is saved
-   whole), 0213 (a cut at the end stops where the log ended), the HP arc in
-   a one-line Group row, a help text about own images. Open rows of the app,
+3. The web fixes found here are released (0.34.2, 2026-12-23). Open rows of the app,
    small or a matter of taste: `notes/second-look.md`.
 4. Not built: sharing and publishing runs, Spotlights, Community, motion in
    the menus; a fixed place for the installed app (the owner's launcher entry,
