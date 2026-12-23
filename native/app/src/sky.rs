@@ -81,7 +81,9 @@ const FRAG: &str = r#"#version 300 es
 precision highp float;
 uniform int kind;
 uniform bool smooth_;
-uniform bool masked;
+// 1: by `mask`; 2: by a triangle, whose sides are `side` (pixels from each, inside is more).
+uniform int masked;
+uniform vec3 side[3];
 uniform bool repeats;
 uniform sampler2D image;
 uniform sampler2D mask;
@@ -116,7 +118,8 @@ vec4 pick(vec2 p) {
 void main() {
   vec2 cover = clamp(min(at + 0.5, len) - max(at - 0.5, 0.0), 0.0, 1.0);
   float a = cover.x * cover.y;
-  if (masked) a *= texelFetch(mask, ivec2(gl_FragCoord.xy) - maskAt, 0).r;
+  if (masked == 1) a *= texelFetch(mask, ivec2(gl_FragCoord.xy) - maskAt, 0).r;
+  else if (masked == 2) for (int i = 0; i < 3; i++) a *= clamp(dot(side[i], vec3(gl_FragCoord.xy, 1.0)) + 0.5, 0.0, 1.0);
   if (a <= 0.0) { o = vec4(0.0); return; }
   vec4 s = vec4(1.0);
   vec3 dev = vec3(gl_FragCoord.xy, 1.0);
@@ -197,6 +200,7 @@ struct Uniforms {
     masked: Option<glow::UniformLocation>,
     repeats: Option<glow::UniformLocation>,
     mask_at: Option<glow::UniformLocation>,
+    side: Option<glow::UniformLocation>,
     inv: [Option<glow::UniformLocation>; 2],
     g: [Option<glow::UniformLocation>; 2],
     stops: Option<glow::UniformLocation>,
@@ -284,6 +288,7 @@ impl Player {
                 masked: l("masked"),
                 repeats: l("repeats"),
                 mask_at: l("maskAt"),
+                side: l("side"),
                 inv: [l("inv0"), l("inv1")],
                 g: [l("g0"), l("g1")],
                 stops: l("stops"),
@@ -453,12 +458,12 @@ impl Player {
             return;
         }
         let quads = std::mem::take(&mut self.quads);
-        self.draw(&quads, false);
+        self.draw(&quads, 0);
         self.quads = quads;
         self.quads.clear();
     }
 
-    fn draw(&mut self, quads: &[f32], masked: bool) {
+    fn draw(&mut self, quads: &[f32], masked: i32) {
         let source = self.source.clone();
         let tex = match source {
             Source::Image { id, .. } | Source::Pattern { id, .. } => match self.picture(id) {
@@ -472,7 +477,7 @@ impl Player {
         }
         let (gl, u) = (&self.gl, &self.u);
         unsafe {
-            gl.uniform_1_i32(u.masked.as_ref(), masked.into());
+            gl.uniform_1_i32(u.masked.as_ref(), masked);
             let turn = |inv: &[f32; 6]| {
                 gl.uniform_3_f32(u.inv[0].as_ref(), inv[0], inv[2], inv[4]);
                 gl.uniform_3_f32(u.inv[1].as_ref(), inv[1], inv[3], inv[5]);
@@ -589,16 +594,24 @@ impl Player {
         if x1 <= x0 || y1 <= y0 {
             return None;
         }
-        let mut cover = sk::Mask::new((x1 - x0) as u32, (y1 - y0) as u32)?;
-        cover.fill_path(&path, sk::FillRule::Winding, true, sk::Transform::from_translate(-x0 as f32, -y0 as f32));
-        unsafe {
-            self.gl.active_texture(glow::TEXTURE1);
-            self.gl.bind_texture(glow::TEXTURE_2D, Some(self.mask));
-            self.gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::R8 as i32, x1 - x0, y1 - y0, 0, glow::RED, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(cover.data())));
-            self.gl.uniform_2_i32(self.u.mask_at.as_ref(), x0, y0);
+        // The sun's rays are some ten triangles over all of the window, new at each picture: as
+        // covers they were 200 MB a second to the card, and a GB of its memory.
+        let sides = line.is_none().then(|| triangle(m, d)).flatten();
+        let how = if sides.is_some() { 2 } else { 1 };
+        if let Some(sides) = sides {
+            unsafe { self.gl.uniform_3_f32_slice(self.u.side.as_ref(), &sides) };
+        } else {
+            let mut cover = sk::Mask::new((x1 - x0) as u32, (y1 - y0) as u32)?;
+            cover.fill_path(&path, sk::FillRule::Winding, true, sk::Transform::from_translate(-x0 as f32, -y0 as f32));
+            unsafe {
+                self.gl.active_texture(glow::TEXTURE1);
+                self.gl.bind_texture(glow::TEXTURE_2D, Some(self.mask));
+                self.gl.tex_image_2d(glow::TEXTURE_2D, 0, glow::R8 as i32, x1 - x0, y1 - y0, 0, glow::RED, glow::UNSIGNED_BYTE, glow::PixelUnpackData::Slice(Some(cover.data())));
+                self.gl.uniform_2_i32(self.u.mask_at.as_ref(), x0, y0);
+            }
         }
         let (x, y, w, h) = (x0 as f32, y0 as f32, (x1 - x0) as f32, (y1 - y0) as f32);
-        self.draw(&[x, y, w, 0.0, 0.0, h, 0.0, 0.0, 0.0, 0.0, col[0], col[1], col[2], col[3]], true);
+        self.draw(&[x, y, w, 0.0, 0.0, h, 0.0, 0.0, 0.0, 0.0, col[0], col[1], col[2], col[3]], how);
         Some(())
     }
 
@@ -655,6 +668,26 @@ fn copy(gl: &glow::Context, from: glow::NativeFramebuffer, to: glow::NativeFrame
         gl.scissor(0, 0, w, h);
         gl.blit_framebuffer(0, 0, w, h, 0, 0, w, h, glow::COLOR_BUFFER_BIT, glow::NEAREST);
     }
+}
+
+/// The sides of a path that is one triangle, as the shader has them: a line's
+/// normal (inwards, of length 1) and its distance from the corner of the canvas.
+fn triangle(m: [f32; 6], d: &[f32]) -> Option<[f32; 9]> {
+    let &[0.0, ax, ay, 1.0, bx, by, 1.0, cx, cy, 3.0] = d else { return None };
+    let p = [(ax, ay), (bx, by), (cx, cy)].map(|(x, y)| (m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]));
+    let area = (p[1].0 - p[0].0) * (p[2].1 - p[0].1) - (p[1].1 - p[0].1) * (p[2].0 - p[0].0);
+    let mut out = [0.0; 9];
+    for i in 0..3 {
+        let (a, b) = (p[i], p[(i + 1) % 3]);
+        let (x, y) = (a.1 - b.1, b.0 - a.0);
+        let long = (x * x + y * y).sqrt() * area.signum();
+        if long.abs() < 1e-3 || area.abs() < 1e-3 {
+            return None;
+        }
+        let (x, y) = (x / long, y / long);
+        out[i * 3..i * 3 + 3].copy_from_slice(&[x, y, -(x * a.0 + y * a.1)]);
+    }
+    Some(out)
 }
 
 struct Host {
@@ -812,5 +845,24 @@ pub fn run(ear: Sender<SkyIn>, rx: Receiver<SkyIn>, shared: Shared<Layers>, spee
             Err(RecvTimeoutError::Timeout) => {}
             Ok(SkyIn::Stop) | Err(RecvTimeoutError::Disconnected) => return,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_triangle_has_its_inside_on_the_right_side_of_each_side() {
+        let far = |s: &[f32; 9], x: f32, y: f32| (0..3).map(|i| s[i * 3] * x + s[i * 3 + 1] * y + s[i * 3 + 2]).fold(f32::MAX, f32::min);
+        // Moved by 10, 0; both ways round.
+        let m = [1.0, 0.0, 0.0, 1.0, 10.0, 0.0];
+        for d in [[0.0, 0.0, 0.0, 1.0, 8.0, 0.0, 1.0, 0.0, 6.0, 3.0], [0.0, 0.0, 0.0, 1.0, 0.0, 6.0, 1.0, 8.0, 0.0, 3.0]] {
+            let s = triangle(m, &d).unwrap();
+            assert!((far(&s, 12.0, 2.0) - 2.0).abs() < 1e-4);
+            assert!(far(&s, 9.0, 2.0) < 0.0 && far(&s, 18.0, 6.0) < 0.0);
+        }
+        assert!(triangle(m, &[0.0, 0.0, 0.0, 1.0, 8.0, 0.0, 1.0, 4.0, 0.0, 3.0]).is_none());
+        assert!(triangle(m, &[0.0, 0.0, 0.0, 1.0, 8.0, 0.0, 3.0]).is_none());
     }
 }

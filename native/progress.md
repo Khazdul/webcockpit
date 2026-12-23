@@ -15,10 +15,10 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
    at the start, and would take the two invented runs along. The owner's
    binary is `756d4b8d` until `--check` is ok.
 2. What the owner says disturbs them.
-3. Under way: the open rows of `notes/second-look.md`. The branch `gmcp-lazy`
-   (less copying for scripts, ADR 0211) is done and waits for the owner: it is
-   in `src/`, so the web client gets it. The app no longer needs it for its
-   text (`core/lua-later.ts`).
+3. Waits: the branch `gmcp-lazy` (less copying for scripts, ADR 0211). It is
+   in `src/`, so the web client gets it and the owner decides. The app does
+   not need it for its text (`core/lua-later.ts`). Open rows, all small or a
+   matter of taste: `notes/second-look.md`.
 4. Not built: sharing and publishing runs, Spotlights, Community, motion in
    the menus; a desktop entry and a fixed place for the installed app.
 
@@ -197,3 +197,12 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   at once while the app was busy. `own-windows.sh` provokes it now.
 - The mark of a running script is a file (`running`), not a row in the
   database; `tools/hang.sh`.
+- A damaged data file is told of at a start after a crash (`tools/damaged.sh`);
+  a link that dies in silence ends after 20 to 30 s (`tools/dead-link.sh`).
+- `pace.sh`, quiet machine on mains, four runs each in turns, middle of the
+  medians: 1.50 ms with the build before the weather, 1.19 with `37e24f8a`.
+- Six hours of play in six minutes with `37e24f8a`: memory 360 to 460 MB and
+  even, no error. The card's memory was 4.7 GB (0.4 to 1.3 at the speed of
+  play; 0.1 before the weather): the sun's rays went to the card as covers,
+  200 MB a second. The card works them out itself now (`sky.rs`, `triangle`):
+  0.4 GB and still. `evening.sh` has it in its `gpu` column: look at it.
