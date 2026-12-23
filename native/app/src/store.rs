@@ -4,7 +4,7 @@
 
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
@@ -34,7 +34,7 @@ enum Ask {
 
 pub struct Store(Sender<Ask>);
 
-fn open(path: &PathBuf) -> rusqlite::Result<Connection> {
+fn open(path: &Path) -> rusqlite::Result<Connection> {
     if let Some(d) = path.parent() {
         let _ = crate::folder::make(d);
     }
@@ -49,6 +49,14 @@ fn open(path: &PathBuf) -> rusqlite::Result<Connection> {
          CREATE TABLE IF NOT EXISTS records (db TEXT, store TEXT, key TEXT, v BLOB NOT NULL, PRIMARY KEY (db, store, key));",
     )?;
     Ok(c)
+}
+
+/// Whether the file can be used at all, before the window and the core count on it.
+pub fn opens(path: &Path) -> Result<(), String> {
+    open(path).map(drop).map_err(|e| match e {
+        rusqlite::Error::SqliteFailure(_, Some(why)) => why,
+        e => e.to_string(),
+    })
 }
 
 /// What the disk did not take (it is full, say): kept in order, the newest
@@ -282,6 +290,18 @@ mod tests {
         assert_eq!(said.lock().unwrap().last().unwrap(), "");
         let n: i64 = other.query_row("SELECT count(*) FROM records", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 3);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_is_no_data_file_is_told_and_left() {
+        let dir = std::env::temp_dir().join(format!("mumecockpit-store-bad-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("data.sqlite");
+        assert_eq!(opens(&path), Ok(()));
+        std::fs::write(&path, "no database at all, but text. ".repeat(50)).unwrap();
+        assert!(opens(&path).unwrap_err().contains("not a database"));
+        assert!(std::fs::read_to_string(&path).unwrap().starts_with("no database"));
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

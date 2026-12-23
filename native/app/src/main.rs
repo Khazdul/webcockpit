@@ -1851,6 +1851,14 @@ fn main() {
         if let Some(e) = no_lock {
             log::say(&format!("no lock on the folder: {e}"));
         }
+        let data = dir.join("data.sqlite");
+        if let Err(why) = store::opens(&data) {
+            log::say(&format!("the data file cannot be opened: {why}"));
+            if play.is_some() {
+                std::process::exit(1);
+            }
+            return if folder::no_data(el, &data, &why, opt("--shot")) { start_again() };
+        }
         let copies = dir.join("backup");
         std::thread::spawn(move || {
             if copies.is_dir()
