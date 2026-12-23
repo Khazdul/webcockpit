@@ -268,7 +268,7 @@ export class ExitPopup extends Popup {
     p.y += e(1.077 * 1.23);
     if (this.h.closing) {
       p.y += e(0.3);
-      p.text(x, p.y, e(1.23), 'Your character is still in the game.', sf.dim);
+      p.text(x, p.y, e(1.23), 'Your character is still in the game.', sf.dim, { k: 0.846 });
       p.y += e(1.23);
     }
     if (this.rateable) {
