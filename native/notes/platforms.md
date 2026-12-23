@@ -1,0 +1,111 @@
+# Other systems: the plan
+
+> PROPOSED 2026-12-23, for the owner's word. Agreed with them already: one
+> repository, a folder and a Claude session for each system, Linux as the
+> reference, build and release first and mend on players' reports.
+
+## Folders
+
+```
+native/
+  core/                 the shared TypeScript            (as now)
+  app/                  the shared Rust: window, drawing (as now)
+  platforms/
+    linux/              CLAUDE.md  progress.md  src/  package/  tools/
+    windows/            the same
+    macos/              the same
+  reference/            the scenes and their pictures, taken from Linux
+  tools/                checks that run on every system
+```
+
+- Hyprland and every other Linux are one platform: one package for all.
+- `platforms/<system>/src/` is the only code that knows its system. `app/`
+  takes in the one it is built for and calls it through one list of functions:
+  the player's folder and its rights, the keyring, choosing a file, the
+  clipboard, opening a link, a font for a missing character, how the graphics
+  start, the ways a program is ended, what the connection's timeouts are called,
+  a start again, installing an update.
+- That is some 40 lines in nine files today (`cloud.rs`, `ending.rs`,
+  `folder.rs`, `gfx.rs`, `image.rs`, `log.rs`, `main.rs`, `net.rs`,
+  `running.rs`). Everything else is shared.
+
+## Sessions
+
+- Start `claude` in `native/platforms/<system>/`: it reads the web's, the app's
+  and its own CLAUDE.md, and its own progress.
+- It changes its own folder freely. A change in `app/` or `core/` is a commit of
+  its own that leaves the reference pictures and the checks on Linux as they were.
+- Two sessions at once: a worktree each.
+
+## A change's way
+
+1. The web client, by the owner.
+2. Linux: this app, tried by the owner. New reference pictures when the look changed.
+3. A push builds and checks all systems at GitHub. Green: nothing to do for the
+   others. Red: that system's session mends it.
+
+One version number for all. A system that is red is left out of a release and keeps the last.
+
+## Checks
+
+- The same scenes (`--play`) on every system, compared with `reference/`. The
+  shapes and sheets are the app's own painter, so they should be equal; what the
+  graphics card draws may differ by a little at the edges. The limit is set from
+  what is measured, not guessed.
+- Speed, a real keyboard and several screens are not checked there: a player's.
+
+| | Build | Try |
+|---|---|---|
+| Linux | GitHub, on an old system: a program built here needs glibc 2.43, which few have | virtual machines here (GNOME, KDE, X11) |
+| Windows | GitHub | a virtual machine here |
+| macOS | GitHub (Apple's own machines) | there by pictures; now and then on a Mac the owner can borrow |
+
+## macOS and Metal
+
+Metal is Apple's own way to the graphics card. OpenGL, which the app speaks,
+Apple calls outdated; it still works, at version 4.1, and is not the kind (ES 3)
+that the app, the web's map and the weather are written for.
+
+ANGLE translates ES 3 into Metal. Chrome does so on a Mac. With it our drawing
+code stays one, and the Mac still uses Metal. Writing our own Metal code would
+mean the map and the weather a second time, apart from the web's. To be tried
+first: whether ANGLE lets the window, the map and the weather share pictures
+between threads, which the app's speed rests on. Own Metal code only for the part where
+measurement shows it is needed.
+
+## Updates
+
+- The app asks for a small file on GitHub (the latest version, for each system
+  where it is, its size and its signature) at the start and every few hours.
+  No name, no account, nothing of the player's; one switch in Settings turns it off.
+- News is a line on the start page and a mark in the bar, as on the web. Never
+  in the way of a game, and nothing is fetched before the press.
+- **Update** fetches the file (some 30 MB), checks our signature, puts it beside
+  the old one and starts again. In a game it waits for the exit. Without a right
+  signature nothing is changed.
+- The version before is kept. A new one that does not reach its start page is
+  taken back at the next start.
+- Where a package manager installed it, that one updates; the app only tells.
+- The key that signs: in GitHub's secrets, with a copy only the owner has. Lost,
+  no installed app could be updated again.
+
+## Packages
+
+| | File | What the player meets |
+|---|---|---|
+| Linux | an AppImage; for Arch a package (AUR) later | nothing |
+| Windows | an installer for the player alone, no administrator | a warning until it is signed and known. SignPath signs open projects free, if it takes us |
+| macOS | a `.dmg` | without Apple's approval it must be let through in System Settings. Approval needs the yearly membership, 99 USD |
+
+**Get Desktop** on mumecockpit.com knows the visitor's system and goes to that
+file at GitHub, with the others in a list. A web release, when the first package is out.
+
+## Steps
+
+1. The folders, the system's part taken out of `app/`, the reference pictures.
+   The owner's app is the same after it, and is measured again.
+2. Linux: build at GitHub, the package, updates. The owner's launcher starts the
+   installed app, not the build folder.
+3. Windows.
+4. macOS: ANGLE first, then the rest.
+5. Get Desktop, with the systems that are out.

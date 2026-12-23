@@ -1,6 +1,6 @@
 # MUME Cockpit for the desktop: specification
 
-> Status: DRAFT 2026-12-22, for the owner's approval. Describes what is
+> Status: DRAFT 2026-12-23, for the owner's approval. Describes what is
 > built; `intent.md` wins over it. Where it says "as the web", the web
 > client's `../spec.md` holds.
 
@@ -11,7 +11,8 @@
   its own and passes the web client's tests.
 - Releases are tagged `native-v…` (`v*` deploys the web client). Every
   version names its core version.
-- Core, models and drawing know nothing of Wayland.
+- Core, models and drawing know nothing of the system. What differs between
+  systems is to live in `platforms/<system>/` (planned: `notes/platforms.md`).
 
 ## 2. Parts
 
@@ -104,7 +105,7 @@
   before its call goes on and taken away after: a start that finds one there
   turns that script off (the web's hang guard, ADR 0051).
 - Commands and rules as the web. Typed settings (`#alias`, `#action`, …) are
-  saved to the profile. The app's own commands: `#login`, `#logout`, `#sync`,
+  saved to the profile. The app's History has Spotlights and Diary too. The app's own commands: `#login`, `#logout`, `#sync`,
   `#runs`, `#profile`, `#panes`.
 - Runs are recorded as on the web. `#runs` puts the one being played first;
   unsaved ones go after 14 days.
@@ -179,7 +180,7 @@ minutes. New accounts, recovery and community are the web site's.
 | | Read | Written to the owner's account |
 |---|---|---|
 | Profiles, Comm, timers, script data | yes | yes |
-| Runs | the list; a run itself when its Statistics are opened | the saved ones |
+| Runs | yes, by themselves, never in a game (`core/downloads.ts`) | the saved ones |
 | The characters' record (ADR 0180) | yes | yes (the owner, 2026-12-22) |
 | The app's settings and layout | yes | yes, as an item of type `native` |
 | The web's settings | once, into an account without the app's | never |
@@ -219,7 +220,7 @@ minutes. New accounts, recovery and community are the web site's.
 | `tools/own-windows.sh` | the panes' own windows, and bound dead keys, with real keys in a nested compositor |
 | `tools/hang.sh` | a script that hangs, and the app killed: at the next start that script is off, and only then. In a compositor of its own |
 | `tools/damaged.sh`, `tools/dead-link.sh` | a data file damaged further in; a link whose packets are dropped, in a network of its own |
-| `tools/two-starts.sh`, `tools/mouse.sh`, `tools/ending.sh`, `tools/login-restart.sh` | one folder, one app; clicks and drags; the ends that nobody asked for; the starts at a log in and out. In a compositor of their own |
+| `tools/two-starts.sh`, `tools/mouse.sh`, `tools/ending.sh`, `tools/login-restart.sh`, `tools/two-accounts.sh`, `tools/dock-click.sh` | one folder, one app; clicks and drags; the ends that nobody asked for; the starts at a log in and out; two accounts in one folder; a double click that takes a pane home. In a compositor of their own |
 | `tools/cloud-account.sh` | what the app wrote, read by the web's code (local service only) |
 | `../notes/research/latency/series-native-p1.sh` | latency, with powwow in the same series (`WALK=1`: moving map, fed panes); mains, performance, nobody at the machine |
 
@@ -236,7 +237,7 @@ release and after a change in how text reaches the screen.
 - Through MMapper with a moving map, p90 is over the limit for every client
   (`progress.md`); the median meets it. Compositor to screen is not measured.
 - Long sessions are watched only sped up, against a stand-in.
-- The button ↙ has not been checked with a mouse.
 - The core's tests are the web client's; the app's own panes have none but
   the pictures of `tools/play.sh`.
-- There is no package: the app is built and started from this folder.
+- There is no package and no update: the app is built and started from this
+  folder, for Linux with Wayland alone. The plan is `notes/platforms.md`.

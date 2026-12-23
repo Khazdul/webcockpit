@@ -17,6 +17,9 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
    link (`?share=<session>`) is in the web since 0.34.3. Also open: a fixed place for the installed app (the owner's launcher entry,
    `~/.local/share/applications/mumecockpit.desktop`, starts the one in
    `app/target/release`).
+5. Next: other systems, one folder and one session each, Linux the reference:
+   `notes/platforms.md` (proposed; `intent.md` and `spec.md` were revised with it).
+   It begins with step 1 on the owner's word.
 
 Waits for the owner: how many daily backups to keep; a name of the app's own in the usage statistics (a web
 release); approval of `intent.md`.
