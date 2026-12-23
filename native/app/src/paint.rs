@@ -17,10 +17,12 @@ use swash::scale::ScaleContext;
 use swash::shape::ShapeContext;
 use swash::zeno::Verb;
 
-/// The web client's public/ folder: beside the program, else the repository's.
+/// The web client's public/ folder: beside the program, else the repository's. (With the version's number where
+/// two versions stand in one folder: platforms/windows/src/package.rs.)
 pub fn assets() -> PathBuf {
-    let beside = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("assets")));
-    beside.filter(|p| p.is_dir()).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public"))
+    let me = std::env::current_exe().unwrap_or_default();
+    let beside = [format!("assets-{}", crate::update::VERSION), "assets".into()].map(|n| me.with_file_name(n));
+    beside.into_iter().find(|p| p.is_dir()).unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("../../public"))
 }
 
 // ------------------------------------------------------------------ fonts
