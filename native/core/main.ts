@@ -455,7 +455,7 @@ async function startScripts(): Promise<void> {
     bus,
     library,
     loadRuntime: async () => lua.take(await (await import('../../src/lua')).loadLuaRuntime()),
-    game,
+    game: lua.game(game),
     send: sendFromScript,
     print: (rows) => text.print(rows),
     message: sys,

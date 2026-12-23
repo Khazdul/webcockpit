@@ -2,6 +2,7 @@
 // All of the web client's own script tests were run over it once too.
 
 import { beforeEach, expect, it, vi } from 'vitest';
+import type { GamePart, GameState } from '../../src/gmcp/state';
 import { type LuaRuntime, type LuaScript, loadLuaRuntime } from '../../src/lua';
 import { LuaLater } from '../core/lua-later';
 
@@ -54,6 +55,21 @@ it('is there before a function of a script runs, and before a script is loaded',
 it('is there at once for a script that is running', () => {
   rt.setData(['gmcp', 'Char', 'Vitals'], { hp: 20 });
   expect(call('(function() hit() return gmcp.Char.Vitals.hp end)()')).toBe(1);
+});
+
+it("has the character and the group made up once, when it is copied, and tells of the clock at once", () => {
+  let tell: (part: GamePart) => void = () => {};
+  const told: string[] = [];
+  const game = later.game({ group: 7, subscribe: (fn: typeof tell) => ((tell = fn), () => {}) } as unknown as GameState);
+  game.subscribe((part) => {
+    told.push(part);
+    if (part === 'char') rt.setData(['gmcp', 'Char', 'Vitals'], { hp: 5 });
+  });
+  expect(game.group).toBe(7);
+  for (const part of ['char', 'group', 'char', 'clock'] as const) tell(part);
+  expect(told).toEqual(['clock']);
+  expect(call('gmcp.Char.Vitals.hp')).toBe(5);
+  expect(told).toEqual(['clock', 'char', 'group']);
 });
 
 it('keeps the order of a whole and its parts', () => {

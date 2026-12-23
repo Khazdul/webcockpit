@@ -3,6 +3,7 @@
 // gone to the window: the game's text does not wait for it. No script can
 // tell the difference.
 
+import type { GameState } from '../../src/gmcp/state';
 import type { LuaRuntime } from '../../src/lua';
 
 export class LuaLater {
@@ -10,6 +11,8 @@ export class LuaLater {
   private put: LuaRuntime['setData'] = () => {};
   /** By place, the oldest first; only the last value of a place counts. */
   private readonly waiting = new Map<string, { path: readonly string[]; value: unknown }>();
+  /** What to do about a part of the game's state that has changed. */
+  private readonly changed = new Map<string, () => void>();
   /** Lua is running: what changes now it may read at once. */
   private depth = 0;
 
@@ -35,6 +38,21 @@ export class LuaLater {
     return rt;
   }
 
+  /** The game's state for the script host: it makes up what `state` holds of the character and the group only when that is copied. */
+  game(game: GameState): GameState {
+    const subscribe: GameState['subscribe'] = (fn) => {
+      const end = game.subscribe((part) => {
+        if (this.depth > 0 || (part !== 'char' && part !== 'group')) return fn(part);
+        this.changed.set(part, () => fn(part));
+      });
+      return () => {
+        this.changed.clear();
+        end();
+      };
+    };
+    return Object.create(game, { subscribe: { value: subscribe } }) as GameState;
+  }
+
   private running<T>(fn: () => T): T {
     this.settle();
     this.depth++;
@@ -47,6 +65,11 @@ export class LuaLater {
 
   /** Nothing waits after this. */
   settle(): void {
+    if (this.changed.size) {
+      const parts = [...this.changed.values()];
+      this.changed.clear();
+      for (const fn of parts) fn();
+    }
     if (!this.rt || this.waiting.size === 0) return;
     const all = [...this.waiting.values()];
     this.waiting.clear();
