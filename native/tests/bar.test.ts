@@ -122,3 +122,16 @@ it('leaving with the stars it had saves the run too: it may be a later one of a 
   ui.key('y', 'y');
   await vi.waitFor(() => expect(did).toEqual(['rate 4', 'exit']));
 });
+
+it('a window that is to close asks with the stars, and says when it is not to after all', async () => {
+  const { store, ui, bar } = setup();
+  const did: unknown[] = [];
+  const h = { rateable: () => true, rating: async () => 3, rate: async (n: number) => void did.push(n), exit: () => did.push('quit'), closing: (on: boolean) => did.push(on) };
+  ui.push(new ExitPopup(ui, bar, store, h));
+  ui.key('Escape', '');
+  expect(did).toEqual([true, false]);
+  ui.push(new ExitPopup(ui, bar, store, h));
+  ui.key('5', '5');
+  ui.key('Enter', '\r');
+  await vi.waitFor(() => expect(did).toEqual([true, false, true, 5, 'quit']));
+});

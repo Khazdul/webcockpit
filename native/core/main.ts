@@ -78,6 +78,7 @@ type Wire =
   | ['macros', string[]]
   | ['state', string, string]
   | ['quit']
+  | ['closing', boolean] // the popup that asks about a window that is to close stands, or is gone
   | UiWire // the menus' (['modal', true]: they have the keys and the mouse)
   | ToolWire
   | ['ownModal', string] // a popup in that pane's own window has its mouse and keys; '': no more
@@ -704,8 +705,8 @@ Object.assign(globalThis, {
     (win ? menus.tools.get(win) : menus.ui)?.mouse(what, x, y, n, shift);
   },
   coreMenuKey: (win: string, name: string, text: string, letter: string): void => (win ? menus.tools.get(win) : menus.ui.top ? menus.ui : (menus.own?.ui ?? menus.ui))?.key(name, text, letter),
-  /** A window of the menus' own: its size, or that it is to close or lost the keys; '' the client's, which only does that. */
-  coreTool: (id: string, what: 'size' | 'close' | 'blur', w: number, h: number, cw: number, ch: number, dpr: number): void => (id ? menus.tools.told(id, what, w, h, cw, ch, dpr) : menus.ui.top?.blur?.()),
+  /** A window of the menus' own: its size, or that it is to close or lost the keys; '' the client's (to close: with a character in the game). */
+  coreTool: (id: string, what: 'size' | 'close' | 'blur', w: number, h: number, cw: number, ch: number, dpr: number): void => (id ? menus.tools.told(id, what, w, h, cw, ch, dpr) : what === 'close' ? menus.askClose() : menus.ui.top?.blur?.()),
   coreSeen: (on: boolean): void => usage.seen(on),
   corePicked: (name: string, bytes: ArrayBuffer, why: string): void => files.picked(name, bytes, why),
   coreSplit: (share: number): void => store.update({ output: { ...store.get().output, splitShare: share } }),

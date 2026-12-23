@@ -150,6 +150,9 @@ impl Win {
     }
 }
 
+/// So long the core has to ask about a window that is to close.
+const ANSWER: Duration = Duration::from_secs(1);
+
 enum AppEvent {
     Core(Vec<CoreEvent>),
     /// There is a new picture of the map.
@@ -162,6 +165,8 @@ enum AppEvent {
     Font,
     /// The desktop or a terminal asks the app to end (ending.rs).
     End,
+    /// `ANSWER` has passed since the core was told that the window is to close.
+    Unasked,
     /// Every `LOOK`: can the start page be seen?
     Look,
     /// `--play`
@@ -201,6 +206,10 @@ struct App {
     unsaved: bool,
     /// The window was asked to close while connected.
     asking: bool,
+    /// The core was told that the window is to close, and whether it has asked the player.
+    closing: Option<bool>,
+    /// For what comes later.
+    proxy: winit::event_loop::EventLoopProxy<AppEvent>,
     /// The window the mouse is in: '' the client's.
     over: String,
     panes: Panes,
@@ -410,6 +419,10 @@ impl App {
                 // (What is not saved is asked about, as when the window is closed.)
                 CoreEvent::Quit if self.unsaved && !self.asking => self.asking = true,
                 CoreEvent::Quit => self.quit = true,
+                CoreEvent::Closing(on) => {
+                    self.closing = on.then_some(true);
+                    self.asking &= !on || self.unsaved;
+                }
                 CoreEvent::Restart => (self.quit, self.restart) = (true, true),
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
                 CoreEvent::Panel(p) => self.panes.take(p),
@@ -1017,13 +1030,23 @@ impl App {
         self.draw_soon(el);
     }
 
-    /// The window is to close: a character in the game is asked about once.
+    /// The window is to close: a character in the game is asked about once, by
+    /// the core, which has Exit's stars. One that does not answer: here.
     fn close(&mut self, el: &ActiveEventLoop) {
-        if (self.connected || self.unsaved) && !self.asking {
+        if self.asking || self.closing.is_some() || !self.connected && !self.unsaved {
+            return el.exit();
+        }
+        if self.unsaved || self.raw {
             self.asking = true;
             return self.draw();
         }
-        el.exit();
+        self.closing = Some(false);
+        (self.to_core)(UiEvent::Tool { id: String::new(), what: "close", px: [0.0; 2], cell: [0.0; 3] });
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(ANSWER);
+            proxy.send_event(AppEvent::Unasked)
+        });
     }
 
     /// Where the client's cells begin.
@@ -1655,6 +1678,8 @@ impl ApplicationHandler<AppEvent> for App {
             AppEvent::Sky => self.sky_new = true,
             AppEvent::Font => self.tools.values_mut().for_each(|t| t.2 = true),
             AppEvent::End => self.quit = true,
+            AppEvent::Unasked if self.closing == Some(false) => (self.closing, self.asking) = (None, true),
+            AppEvent::Unasked => return,
             AppEvent::Look => return self.look(),
             AppEvent::Sheet(s) => {
                 // `own/<pane>/...` lies in the pane's own window (core/cockpit.ts).
@@ -1861,6 +1886,7 @@ fn main() {
         });
     }
     let proxy = el.create_proxy();
+    let later = proxy.clone();
     let playing = play.is_some();
     let font_proxy = proxy.clone();
     gfx::find_fonts(move || _ = font_proxy.send_event(AppEvent::Font));
@@ -1934,6 +1960,8 @@ fn main() {
         connected: false,
         unsaved: false,
         asking: false,
+        closing: None,
+        proxy: later,
         over: String::new(),
         panes: Panes::default(),
         in_pane: false,

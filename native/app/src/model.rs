@@ -108,6 +108,8 @@ pub enum CoreEvent {
     Unsaved(bool),
     /// `#exit`.
     Quit,
+    /// The core asks about the window that is to close, or not any more.
+    Closing(bool),
 }
 
 #[derive(serde::Deserialize, Clone, Copy, Debug, PartialEq)]
