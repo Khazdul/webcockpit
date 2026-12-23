@@ -23,6 +23,9 @@ interface Host {
   userRead(path: string): ArrayBuffer | null;
   userWrite(path: string, text: string): void;
   userList(dir: string): string[];
+  /** The script an earlier start of the app went away in, or null; the one that runs now ('': none), false when it could not be written (app/src/running.rs). */
+  leftRunning(): string | null;
+  setRunning(name: string): boolean;
   random(n: number): ArrayBuffer;
   /** A packed message to the other thread: the core's to the map, the map's to the core. */
   post(b: ArrayBuffer): void;
