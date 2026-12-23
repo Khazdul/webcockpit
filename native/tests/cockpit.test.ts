@@ -134,3 +134,17 @@ it('sends a pane that is turned on again to the window anew', () => {
   cockpit.flush();
   expect(sent.filter((w) => w[0] === 'pane' && w[1] === 'map')).toHaveLength(1);
 });
+
+it('opens the panes\' own windows with the game view, not over the start page', () => {
+  const said: unknown[][] = [];
+  cockpit = new Cockpit(store, { map: { cols: 60, rows: 20 } }, () => {}, (w) => void said.push(w as unknown[]), () => {}, () => {}, new Set());
+  for (const id of IDS) cockpit.add({ id, title: () => id, render: () => {} });
+  cockpit.waitOwn(true);
+  cockpit.resize(170, 58, { w: 10, h: 18, dpr: 1, W: 1700, H: 1044 });
+  cockpit.flush();
+  const own = (): string[] => (said.filter((w) => w[0] === 'layout').at(-1)![1] as { boxes: { id: string; win: boolean }[] }).boxes.filter((b) => b.win).map((b) => b.id);
+  expect(own()).toEqual([]);
+  cockpit.waitOwn(false);
+  cockpit.flush();
+  expect(own()).toEqual(['map']);
+});

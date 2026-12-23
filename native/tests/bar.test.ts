@@ -96,7 +96,7 @@ it('Exit takes stars and Y, and Esc closes it', async () => {
 
 it('Settings goes by the keys', () => {
   const { store, ui, bar } = setup();
-  ui.push(new SettingsPopup(ui, bar, store, { isOn: () => true, setOn: () => {} } as never, { imported: false, line: '', note: { text: '', fail: false } } as never));
+  ui.push(new SettingsPopup(ui, bar, store, { isOn: () => true, setOn: () => {} } as never, { imported: false, line: '', note: { text: '', fail: false } } as never, { get: () => false, set: () => {} }));
   const keys = (...names: string[]): void => names.forEach((n) => (ui.flush(), ui.key(n, n.length === 1 ? n : '')));
   // The cross, the tabs, size, font colour, background.
   keys('Tab', 'Tab', 'Tab', 'Tab', 'ArrowRight', 'Tab', 'Tab', 'Enter', 'ArrowDown', 'Enter');
@@ -121,4 +121,17 @@ it('leaving with the stars it had saves the run too: it may be a later one of a 
   await Promise.resolve();
   ui.key('y', 'y');
   await vi.waitFor(() => expect(did).toEqual(['rate 4', 'exit']));
+});
+
+it('a window that is to close asks with the stars, and says when it is not to after all', async () => {
+  const { store, ui, bar } = setup();
+  const did: unknown[] = [];
+  const h = { rateable: () => true, rating: async () => 3, rate: async (n: number) => void did.push(n), exit: () => did.push('quit'), closing: (on: boolean) => did.push(on) };
+  ui.push(new ExitPopup(ui, bar, store, h));
+  ui.key('Escape', '');
+  expect(did).toEqual([true, false]);
+  ui.push(new ExitPopup(ui, bar, store, h));
+  ui.key('5', '5');
+  ui.key('Enter', '\r');
+  await vi.waitFor(() => expect(did).toEqual([true, false, true, 5, 'quit']));
 });

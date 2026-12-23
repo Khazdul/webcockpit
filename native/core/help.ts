@@ -1,0 +1,45 @@
+// The manual of the profile editor and of `#help`: the web client's
+// (src/editor/help.ts), without the commands this app has not, and with
+// those that only it has.
+
+import { helpOutput } from '../../src/app/help-command';
+import { type HelpSection, helpSections } from '../../src/editor/help';
+import type { StyledRow } from '../../src/ui/output-pane';
+
+const LACKS = ['#menu', '#perf'];
+const typed = 'Typed on the input line.';
+const command = (name: string, syntax: readonly string[], text: readonly string[], examples: readonly string[] = [], covers?: readonly string[]): HelpSection => ({
+  group: 'commands', heading: `#${name}`, syntax, text, examples: examples.map((code) => ({ via: 'input', code })), ...(covers ? { covers } : {}),
+});
+const OWN: readonly HelpSection[] = [
+  command('login', ['#login name'], [`${typed} Logs in to a Mume Cockpit account: the password is asked for on the next line and is not shown. The app starts again with the account's profiles, settings and runs. Not while a character is in the game. The start page has the same under its account row.`], ['#login gandalf']),
+  command('logout', ['#logout', '#logout yes'], [`${typed} Logs out of the account; the app starts again without it. When something is only in this app it says what, and logs out only with yes. Not while a character is in the game.`]),
+  command('panes', ['#panes', '#panes name', '#panes name on | off | window | client'], ["Alone, lists the panes by name. With a name it shows or hides that pane, or does what the last word says: window gives it a window of its own, client takes it back. The bar's Panes button has the same, and the layouts."], ['#panes', '#panes comm window'], ['panes']),
+  command('reconnect', ['#reconnect', '#connect', '#disconnect'], ['#reconnect closes the connection to the game and makes a new one; #connect and #disconnect do one of the two. While disconnected, Enter connects as well.'], ['#reconnect'], ['reconnect', 'connect', 'disconnect']),
+  command('runs', ['#runs', '#runs save [number] [1-5]', '#runs remove number'], [`${typed} Alone, lists the recorded runs. save keeps one, with stars if they are given: the one with that number in the list, or without a number the latest. What is played of an evening after it was saved is saved with it. remove takes away one that is not saved; those go by themselves after 14 days. History, on the start page, shows them all.`], ['#runs', '#runs save 1 4']),
+  command('sync', ['#sync'], [`${typed} Fetches what is new in the account, sends what is new here, and says how it went.`]),
+  command('weather', ['#weather', '#weather words', '#weather off', '#weather balloon'], [`${typed} Tries a weather out over the game's own, by one word or several; a word it does not know lists them all. off shows none. Alone, it gives the game's weather back. #weather balloon flies a balloon with a notice.`], ['#weather rain night', '#weather'], ['weather']),
+];
+
+/** The sections in the web's order, the commands by name. */
+export function manual(): HelpSection[] {
+  const mine = new Set(OWN.map((q) => q.heading));
+  const web = helpSections().filter((q) => !LACKS.includes(q.heading) && !mine.has(q.heading)).map((q) => ({
+    ...q,
+    text: q.text
+      // (There is no phone with this app.)
+      .map((t) => t.replace(/^On a phone, where there is no menu bar, .*? (?=The full name is needed\.)/, '').replace(/ On a phone it opens .*? instead\./, ''))
+      .map((t) => t.replace(/Drop the files on its page or choose them, .* files it #reads; a receipt then shows .*$/, 'Name the file there; Tab completes its path. A file it #reads is imported on its own. The page then says how much was translated, kept as #nop or skipped.')),
+  }));
+  const commands = [...web.filter((q) => q.group === 'commands'), ...OWN].sort((a, b) => (a.heading < b.heading ? -1 : 1));
+  return [...web.filter((q) => q.group !== 'commands'), ...commands];
+}
+
+/** What `#help <arg>` prints: rows, or one line for a message. */
+export function help(arg: string, cols: number): StyledRow[] | string {
+  const word = arg.trim().replace(/^\{\s*(.*?)\s*\}$/, '$1').split(/\s+/)[0]!.toLowerCase().replace(/^#/, '');
+  if (LACKS.includes(`#${word}`)) return `#${word} is not in this app.`;
+  const own = OWN.find((q) => q.heading === `#${word}`);
+  // (The shared code finds a section by the web's commands, or by a topic.)
+  return own ? helpOutput(word, cols, [{ ...own, topics: [word] }]) : helpOutput(arg, cols, manual());
+}

@@ -40,7 +40,7 @@ import { eventWords } from '../../src/cloud/space/words';
 import { ItemCodec } from '../../src/cloud/sync/codec';
 import { SyncEngine, yieldMacrotask } from '../../src/cloud/sync/engine';
 import { ITEM_SPECS, SYNC_SPECS_WITH_RUNS, itemHashes } from '../../src/cloud/sync/items';
-import { type LocalItem, type LocalItems, type Remote, RemoteError, type SettingsItem, type SyncRecords } from '../../src/cloud/sync/types';
+import { type LocalItem, type LocalItems, type Remote, RemoteError, type SettingsItem, type SyncRecords, type Unsynced } from '../../src/cloud/sync/types';
 
 const KINDS: readonly SyncKind[] = ['profile', 'script', 'scriptData', 'comm', 'timers', 'run', 'settings', 'lookImage', 'looks', 'character'];
 const AFTER_CHANGE = 5000;
@@ -98,6 +98,41 @@ export function imagesKept(local: LocalItems): LocalItems {
       if (kind === 'lookImage') changed();
     },
   };
+}
+
+const and = (list: readonly string[]): string => (list.length < 2 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)!}`);
+/** The kinds as a player knows them; with names, one and several. */
+const NAMED: Partial<Record<SyncKind, [string, string]>> = { script: ['script', 'scripts'], profile: ['profile', 'profiles'], character: ['record of', 'records of'], timers: ['timers of', 'timers of'] };
+const PLAIN: Partial<Record<SyncKind, string>> = { script: 'scripts', profile: 'profiles', settings: 'the settings', comm: "Comm's messages", timers: 'timers', looks: 'portraits', lookImage: 'pictures', character: "characters' records" };
+/** What a script has saved is the script to the player. (Runs are counted for themselves.) */
+const kindOf = (k: SyncKind): SyncKind => (k === 'scriptData' ? 'script' : k);
+
+/** "the scripts loot and heal and the settings": what `list` is about. */
+export function changedWords(list: readonly Pick<Unsynced, 'kind' | 'key' | 'name'>[]): string {
+  const by = new Map<SyncKind, Set<string>>();
+  for (const u of list) if (u.kind !== 'run') by.set(kindOf(u.kind), (by.get(kindOf(u.kind)) ?? new Set()).add(u.kind === 'scriptData' ? u.key : (u.name ?? u.key)));
+  return and([...by].map(([kind, set]) => {
+    const names = [...set];
+    const word = NAMED[kind];
+    if (!word) return PLAIN[kind] ?? kind;
+    const said = names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
+    return `the ${word[names.length === 1 ? 0 : 1]} ${and(said)}`;
+  }));
+}
+/** What stays in the app when `list` does, and why; '' for nothing. */
+export function staysWords(list: readonly Unsynced[]): string {
+  const what = changedWords(list);
+  const kinds = [...new Set(list.filter((u) => u.kind !== 'run').map((u) => PLAIN[kindOf(u.kind)] ?? u.kind))];
+  return what && `Your changes to ${what} are only in this app: it does not send ${and(kinds)} to the account`;
+}
+/** What a log out throws away; '' for nothing. `drafts`: text in an editor, "script:loot". */
+export function lostWords(list: readonly Unsynced[], drafts: readonly string[], runs: number): string {
+  const what = changedWords(list);
+  return and([
+    ...(what ? [`your changes to ${what}`] : []),
+    ...drafts.map((d) => `text not saved in the ${d.replace(':', ' ')}`),
+    ...(runs ? [`${runs} recorded run${runs > 1 ? 's' : ''}`] : []),
+  ]);
 }
 
 const WHY: Partial<Record<FlowErrorCode, string>> = {
@@ -284,9 +319,9 @@ export class Cloud {
       this.watcher();
       const { waiting } = this.engine.status.get();
       if (r.type === 'synced') {
-        const n = (await this.engine.unsynced()).filter((u) => !this.writes.has(u.kind)).length;
+        const stays = staysWords((await this.engine.unsynced()).filter((u) => !this.asked(u.kind, u.key)));
         const how = this.writes.size ? 'synced' : 'read';
-        this.last = `${how} ${new Date().toTimeString().slice(0, 5)}${n ? `; ${n} of this app's own changes stay here (it writes ${[...this.writes].join(', ') || 'nothing'})` : ''}`;
+        this.last = `${how} ${new Date().toTimeString().slice(0, 5)}${stays && `. ${stays}`}`;
         await this.seedSettings();
       } else this.last = `not synced (${r.type}); ${waiting} waiting`;
     } catch (e) {
@@ -427,16 +462,15 @@ export class Cloud {
     if (this.inGame) return sys('Leave the game first: the app starts again when you log out.');
     await this.sync();
     if (!force) {
-      const { changes, runs } = await this.losses();
-      if (changes + runs > 0) return sys(`Only in this app, and lost by logging out: ${changes} changes, ${runs} recorded runs. #logout yes throws them away.`);
+      const lost = await this.losses();
+      if (lost) return sys(`Only this app has ${lost}. #logout yes throws that away.`);
     }
     const why = await this.signOut();
     if (why !== null) sys(`Not logged out. ${why}`);
   }
-  /** What only this app has, lost by logging out. */
-  async losses(): Promise<{ changes: number; runs: number }> {
-    const mine = await this.engine?.unsynced();
-    return { changes: (mine?.length ?? 0) + drafts().length, runs: await this.h.runs.onlyHere() };
+  /** What only this app has, lost by logging out, in words; '' for nothing. */
+  async losses(): Promise<string> {
+    return lostWords((await this.engine?.unsynced()) ?? [], drafts(), await this.h.runs.onlyHere());
   }
   /** null when it went through (the app starts again), else why not. */
   async signOut(): Promise<string | null> {

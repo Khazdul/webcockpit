@@ -3,13 +3,14 @@
 
 import { SearchQuery } from '@codemirror/search';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { manual } from '../core/help';
 import { draftOf, drafts } from '../core/drafts';
 import { lint } from '../core/apply';
 import { FileProfiles } from '../core/profiles';
 import { Buffer } from '../core/ui/buffer';
 import { captureStep } from '../core/ui/capture';
 import { TT, hintOf, problems } from '../core/ui/lang-tt';
-import { ProfileEditor, manual } from '../core/ui/profile-editor';
+import { ProfileEditor } from '../core/ui/profile-editor';
 import { completePath, utf8 } from '../core/ui/files';
 import { ProfilesPage } from '../core/ui/profiles-page';
 import { Ui } from '../core/ui/ui';

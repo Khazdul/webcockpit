@@ -34,6 +34,12 @@ const capital = (s: string): string => (s ? s[0]!.toUpperCase() + s.slice(1) : s
 const colors = (presets: readonly NamedColor[], cur: string): Option<string>[] =>
   colorChoices(presets, cur).map((hex) => ({ value: hex, label: capital(presetName(presets, hex) ?? hex), swatch: hex }));
 
+/** Whether what the web's UI pane shows is in the game text: this app's own setting. */
+export interface EventLines {
+  get(): boolean;
+  set(on: boolean): void;
+}
+
 export class SettingsPopup extends Popup {
   readonly id = 'settings';
   protected readonly wide = 36.92;
@@ -46,7 +52,7 @@ export class SettingsPopup extends Popup {
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   private heights = { of: '', most: 0 };
 
-  constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly cockpit: Cockpit, private readonly files: MapFiles) {
+  constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly cockpit: Cockpit, private readonly files: MapFiles, private readonly events: EventLines) {
     super(ui, bar, store);
   }
 
@@ -144,6 +150,7 @@ export class SettingsPopup extends Popup {
     const cur = all.output.scrollback;
     const lines = SCROLLBACK_CHOICES.includes(cur) ? SCROLLBACK_CHOICES : [...SCROLLBACK_CHOICES, cur].sort((q, r) => q - r);
     p.setting('Scrollback', (x, m) => p.dropdown('scrollback', x, m, lines.map((n) => ({ value: n, label: `${groupDigits(n)} lines` })), cur, (scrollback) => this.store.update({ output: { scrollback } })));
+    p.setting('Event lines', (x, m) => p.toggle('events', x, m, this.events.get(), (on) => (this.events.set(on), this.ui.changed())), { help: 'Spells, kills and script reports in the game text' });
     const help = this.sel === null ? 'Click a colour to change it' : `${this.sel} ${capital(ANSI_NAMES[this.sel]!)}`;
     p.setting('ANSI palette', (x, m) => this.palette(p, x, m - e(0.923), a), { help, high: 2 * 1.23 + 0.31 + 0.46 + 1.69 });
     this.preview(p, a);

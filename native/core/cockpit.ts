@@ -241,6 +241,16 @@ export class Cockpit {
     this.away = false;
   }
   private away = false;
+  /**
+   * The panes' own windows open with the game view, not over the start page
+   * the app begins with. Once open they stay where the player has put them.
+   */
+  waitOwn(on: boolean): void {
+    if (this.ownWait === on) return;
+    this.ownWait = on;
+    this.relayout();
+  }
+  private ownWait = false;
   /** Takes the place of `was`, whose pictures stay until these are painted. */
   follow(was: Cockpit): void {
     this.sheets = was.sheets;
@@ -436,7 +446,7 @@ export class Cockpit {
       this.panes.get(b.id)!.onFill?.(hole && { w: hole.w, h: hole.h });
     }
     for (const [id, p] of Object.entries(this.popped) as [PaneId, Popped][]) {
-      if (!this.panes.has(id) || !this.isOn(id)) continue;
+      if (this.ownWait || !this.panes.has(id) || !this.isOn(id)) continue;
       seen.add(id);
       this.setSize(id, p.cols, p.rows);
       this.panes.get(id)!.onFill?.(null);
@@ -635,7 +645,7 @@ export class Cockpit {
       boxes.boxes.push({ id: b.id, title: '', win: false, rect: xywh(b.rect), content: xywh(this.contentOf(b)), bg: docked || !look.glass || see ? null : hex(frame ? settings.appearance.bg : theme.bg), ...(see ? { cuts: this.cutsOf(b) } : {}), ops: [], top: top.ops });
     }
     for (const [id, p] of Object.entries(this.popped) as [PaneId, Popped][]) {
-      if (!this.panes.has(id) || !this.isOn(id)) continue;
+      if (this.ownWait || !this.panes.has(id) || !this.isOn(id)) continue;
       const s = new Scene();
       const theme = this.theme(id);
       const bg = hex(theme.bg);
