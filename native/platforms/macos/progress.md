@@ -35,3 +35,11 @@ The package is 61 MB; 43 MB are the web's fonts, map and pictures.
 - **0.1.0 is published** (20:34, on the owner's word), all three systems, after a green rehearsal. The files were fetched again from
   their public addresses: sums and the list's signature are right. No app has updated itself from the real list yet: that takes a 0.1.1.
 - GitHub's Macs that day: got one in 0-12 min in 14 tries, none within 15 min in 23.
+
+### 2026-12-24
+
+- "No picture" in the update's checks (runs 51388584451, 51403440730, 51420497929) was neither the check's waiting time nor the update: the
+  app stood still in ANGLE while it read its picture back. Mended in ANGLE's build and proved beside the released app (`CLAUDE.md`,
+  ANGLE). The text's pace is the same (0.17-0.19 ms with a busy map). It comes with the next version; 0.1.0's players do not meet it, as far as the source shows.
+- Open: the scene `play` is red on the Mac now and then (run 51420497929: 0.65 of 1000 pixels, the map a pixel off sideways); green in the
+  two runs since. Not explained. One thing to look at: ANGLE counts a context's work as done when another's later work is.

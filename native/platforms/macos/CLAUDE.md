@@ -45,6 +45,11 @@ machine: a Mac is at GitHub, and now and then one the owner can borrow.
   So ANGLE keeps the share group's lock while `glFinish` waits, and `src/egl.rs` gives the app a
   `glFinish` of its own that asks a fence. `app/` knows nothing of it. The map loses some 10 % of its pace.
 - Shared pictures were right in 150 of 150 read back.
+- **A change of ours in ANGLE** (the patch in `angle/build.sh`): to read a picture back (`glReadPixels`) ANGLE waited for every context's
+  work, also what the map's or the sky's thread had begun and could not send off, for the reader held the lock: all three stood for good, in
+  1-5 % of the checks' pictures ("no picture"). Now it waits for the picture's own work: 0 of 612 stuck, beside 5 of 169 with the
+  released 0.1.0 (run 51458683055, 2026-12-23). A `glFinish` before it did not help (5 of 334). Only `--shot` reads back; by ANGLE's source nothing
+  the player sees goes that way. A new revision of ANGLE: the patch must still apply, or Google have mended it.
 - **On a real Mac** (M2, macOS 27.2.1, scale 2, 60 Hz; `tools/angle/2026-12-23-m2.txt`), the same figures: the map at
   rest 0.40 / 0.48 / 0.61; `glFinish` 67 / 282 / 1006 and 75 / 299 / 907; the fence 0.03 / 0.03 / 0.09. The map loses 2 %.
 - The window has three pictures' places. Pictures 8 ms apart or more never wait for the screen (0.26 / 0.35 / 0.43); at one each
