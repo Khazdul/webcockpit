@@ -9,11 +9,13 @@ use std::ptr::{null, null_mut};
 use std::sync::OnceLock;
 use std::time::Duration;
 use winit::event_loop::ActiveEventLoop;
-use winit::window::{Window, WindowAttributes};
+use winit::platform::windows::WindowAttributesExtWindows;
+use winit::window::{Icon, Window, WindowAttributes};
 
-/// (No rules go by a window's name here.)
+/// No rules go by a window's name here; it gets the app's picture instead (64 by 64, from public/favicon.svg).
 pub fn named(attrs: WindowAttributes, _class: &str, _name: &str) -> WindowAttributes {
-    attrs
+    let icon = Icon::from_rgba(include_bytes!("icon-64.rgba").to_vec(), 64, 64).ok();
+    attrs.with_window_icon(icon.clone()).with_taskbar_icon(icon)
 }
 
 /// What EGL says went wrong last.

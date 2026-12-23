@@ -17,10 +17,28 @@ machine: Windows is at GitHub and in a virtual machine.
 
 - Here, in seconds, does the part compile: `cargo check --target
   x86_64-pc-windows-msvc --target-dir ~/.cache/webcockpit-native-target/stubs-windows`
-  in this folder (the target is installed). The app itself is built at GitHub.
+  in this folder with `--no-default-features --all-targets` (the target is installed; without
+  the feature `angle` nothing of C++ is compiled). The app itself is built at GitHub.
 - GitHub: `.github/workflows/native.yml`, job `windows`, at each push of
   `native/**`; `gh run view --log-failed`. When the app draws, set `scenes: true` for it:
   `tools/scenes.mjs` compares with `../../reference`, and its pictures are kept as an artifact.
   GitHub's screen is small (1024x768, `Set-DisplayResolution`), its graphics are software.
 - Reference pictures are made on Linux only. What the paint thread makes should be
   equal; a limit for the rest is set from what is measured, in the scene (`# limit`).
+
+## The graphics: ANGLE, not the driver's own OpenGL
+
+ANGLE turns OpenGL ES 3 into Direct3D 11 (`src/graphics.rs`, `src/egl.rs`). It comes from
+Firefox's source (the crate `mozangle`) and is linked into the program: no files beside it. WGL was
+the other way, and was left because:
+
+- it needs a driver with OpenGL, and one that offers ES 3 there. Without (a virtual machine, remote desktop, GitHub)
+  Windows has OpenGL 1.1. Direct3D 11 is always there, in software if nothing else.
+- a context without a window, which the map and the weather have, is not promised.
+
+What to know of it:
+
+- Every call takes one lock for all contexts. ANGLE's `glFinish` keeps it while the card works, so the
+  text would wait for the map: threads beside the window's get a `glFinish` of our own, which asks a fence.
+- The window's size is seen at a swap, or when `eglWaitNative` is called (`resize`).
+- `examples/probe.rs` tells what a machine can do and measures the wait: `cargo run --release --example probe`.
