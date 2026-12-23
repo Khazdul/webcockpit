@@ -65,6 +65,7 @@ import { Gate } from './gate';
 import { Unsaved } from './unsaved';
 import { GameText, type TextWire } from './text';
 import { linkFetch } from './link';
+import { LuaLater } from './lua-later';
 import { NEW_USER_SCRIPTS } from '../../src/scripts/bundled';
 
 // ------------------------------------------------------------ to the window
@@ -444,6 +445,7 @@ gmcp.attach(bus, (m) => game.take(m));
 
 const library = new ScriptLibrary();
 let scripts: ScriptHost | null = null;
+const lua = new LuaLater();
 async function startScripts(): Promise<void> {
   await library.init();
   // As the web's for a new player (ADR 0078); an account's scripts are the account's to choose.
@@ -452,6 +454,7 @@ async function startScripts(): Promise<void> {
     engine: script,
     bus,
     library,
+    loadRuntime: async () => lua.take(await (await import('../../src/lua')).loadLuaRuntime()),
     game,
     send: sendFromScript,
     print: (rows) => text.print(rows),
@@ -755,5 +758,6 @@ Object.assign(globalThis, {
     menus.flush();
     menus.tools.flush();
     flush();
+    lua.settle();
   },
 });
