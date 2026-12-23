@@ -95,7 +95,10 @@ export class Balloons {
       return false;
     }
     const cw = Math.ceil(W * this.dpr), ch = Math.ceil(H * this.dpr);
-    if (this.sheet?.width !== cw * CELLS || this.sheet.height !== ch) this.sheet = new GlCanvas(cw * CELLS, ch);
+    if (this.sheet?.width !== cw * CELLS || this.sheet.height !== ch) {
+      this.sheet = new GlCanvas(cw * CELLS, ch);
+      for (const u of this.up.values()) u.halves = -1;
+    }
     const x = this.sheet.getContext();
     const places: number[] = [];
     for (const e of all) {
@@ -122,7 +125,9 @@ export class Balloons {
         if (rests) {
           u.still ??= this.portrait(e, w, h, u.k, t);
           x.drawImage(halved(u.still, halves), left, 0, sw, sh);
-          u.halves = halves;
+          // (A part of it that is not made yet: once more for the next picture.)
+          if (this.painter.waits) u.still = null;
+          else u.halves = halves;
         } else this.painter.paint(e.firstElementChild!, x, [u.k, 0, 0, u.k, left + ROOM.x * u.k, ROOM.top * u.k], t);
         x.restore();
       }

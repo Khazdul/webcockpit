@@ -599,7 +599,8 @@ impl App {
         if self.marks {
             eprintln!("mark {}", if self.fresh { "text" } else { "other" });
         }
-        if std::mem::take(&mut self.fresh) {
+        let text = std::mem::take(&mut self.fresh);
+        if text {
             self.last_text = Instant::now();
         }
         // The weather gets no further than the screen asks for: a window that nobody sees has none.
@@ -611,7 +612,9 @@ impl App {
         // Asking for its age makes Mesa choose the next picture's buffer now, while the screen holds
         // the last two: so the window goes round three, and none is given back for want of use. Left
         // to the next drawing, the choice took 5 ms when that was game text and a new buffer was due.
-        win.surface.buffer_age();
+        if !text {
+            win.surface.buffer_age();
+        }
         if sky && self.playing {
             let _ = self.to_sky.send(sky::SkyIn::Shown); // (A check's window is never seen.)
         } else if sky {
@@ -664,7 +667,8 @@ impl App {
             let (tx, rx) = channel();
             (self.to_core)(UiEvent::Quit(tx));
             let _ = rx.recv_timeout(Duration::from_secs(5));
-            std::process::exit(0);
+            // (Without the graphics driver's own farewell: the map and the weather may still be drawing.)
+            unsafe { libc::_exit(0) }
         }
         self.last_draw = Instant::now();
         self.dirty = false;

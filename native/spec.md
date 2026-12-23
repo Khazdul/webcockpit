@@ -35,7 +35,7 @@
   window that nobody sees has none, and 30 a second at most (12 without the
   keys, one now and then for a still sky). The thread starts with the first
   weather.
-- The next picture's buffer is chosen as soon as one is shown (`draw_now`,
+- After a picture without game text the next one's buffer is chosen at once (`draw_now`,
   `buffer_age`): left to the drawing, one text in a hundred waited 5 ms for
   a new buffer while anything moved.
 - The balloons are the web's code, unchanged (`src/weather/balloons`), on a
