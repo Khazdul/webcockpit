@@ -75,7 +75,7 @@ jobs:
           mkdir -p pictures setup
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' native/app/Cargo.toml | head -1)
           angle=$(ls "$HOME"/.cargo/registry/src/*/mozangle-*/LICENSE)
-          MSYS2_ARG_CONV_EXCL='*' '/c/Program Files (x86)/Inno Setup 6/ISCC.exe' /Q "/DVersion=$version" "/DProgram=$(cygpath -w native/app/target/release/mumecockpit.exe)" "/DAngle=$(cygpath -w "$angle")" "/O$(cygpath -w setup)" native/platforms/windows/package/setup.iss
+          MSYS2_ARG_CONV_EXCL='*' '/c/Program Files (x86)/Inno Setup 6/ISCC.exe' /Q "/DVersion=$version" "/DProgram=$(cygpath -aw native/app/target/release/mumecockpit.exe)" "/DAngle=$(cygpath -w "$angle")" "/O$(cygpath -aw setup)" native/platforms/windows/package/setup.iss
           native/platforms/windows/package/check.sh setup/*.exe pictures
       # (For the virtual machine, on the owner's word: not a release. Gone after three days.)
       - uses: actions/upload-artifact@v7

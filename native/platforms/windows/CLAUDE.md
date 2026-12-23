@@ -41,7 +41,10 @@ What to know of it:
 - Every call takes one lock for all contexts. ANGLE's `glFinish` keeps it while the card works, so the
   text would wait for the map: threads beside the window's get a `glFinish` of our own, which asks a fence.
   Measured at GitHub (software drawing, 2026-12-23; ms, median / nine of ten / worst for a picture and its
-  swap): alone 0.23 / 0.77 / 2.05, beside a busy thread with ANGLE's 10.47 / 581 / 8509, with ours 0.35 / 0.98 / 1.73.
+  swap): alone 0.29 / 0.95 / 2.43, beside a thread with light pictures 0.30 / 0.59 / 9.12 (with ANGLE's 10 / 44 / 8534).
+- All contexts have one queue to the card. Beside pictures that take the card some 300 ms each (`heavy` in
+  the probe) one in ten of the window's waited as long, whichever `glFinish`. A real card draws a map in far
+  less, but nobody has measured the text's wait on one.
 - Its Direct3D 11 part keeps one memory of what is set for all contexts, and by itself notices another
   context only at `eglMakeCurrent`. With threads that draw at once it draws with the other's program, or fails. It is
   therefore compiled with `ANGLE_FORCE_CONTEXT_CHECK_EVERY_CALL` (`../../.cargo/config.toml`; `build.rs` asks for it).
