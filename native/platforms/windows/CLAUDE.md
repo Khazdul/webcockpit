@@ -32,13 +32,15 @@ ANGLE turns OpenGL ES 3 into Direct3D 11 (`src/graphics.rs`, `src/egl.rs`). It c
 Firefox's source (the crate `mozangle`) and is linked into the program: no files beside it. WGL was
 the other way, and was left because:
 
-- it needs a driver with OpenGL, and one that offers ES 3 there. Without (a virtual machine, remote desktop, GitHub)
-  Windows has OpenGL 1.1. Direct3D 11 is always there, in software if nothing else.
+- it needs a driver with OpenGL, and one that offers ES 3 there. Without (seen at GitHub; a virtual
+  machine and remote desktop are often so) Windows has OpenGL 1.1. Direct3D 11 is always there, in software if nothing else.
 - a context without a window, which the map and the weather have, is not promised.
 
 What to know of it:
 
 - Every call takes one lock for all contexts. ANGLE's `glFinish` keeps it while the card works, so the
   text would wait for the map: threads beside the window's get a `glFinish` of our own, which asks a fence.
+  Measured at GitHub (software drawing, 2026-12-23; ms, median / nine of ten / worst for a picture and its
+  swap): alone 0.23 / 0.77 / 2.05, beside a busy thread with ANGLE's 10.47 / 581 / 8509, with ours 0.35 / 0.98 / 1.73.
 - The window's size is seen at a swap, or when `eglWaitNative` is called (`resize`).
 - `examples/probe.rs` tells what a machine can do and measures the wait: `cargo run --release --example probe`.

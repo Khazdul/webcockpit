@@ -80,6 +80,14 @@ jobs:
           angle=$(ls "$HOME"/.cargo/registry/src/*/mozangle-*/LICENSE)
           MSYS2_ARG_CONV_EXCL='*' '/c/Program Files (x86)/Inno Setup 6/ISCC.exe' /Q "/DVersion=$version" "/DProgram=$(cygpath -w native/app/target/release/mumecockpit.exe)" "/DAngle=$(cygpath -w "$angle")" "/O$(cygpath -w setup)" native/platforms/windows/package/setup.iss
           native/platforms/windows/package/check.sh setup/*.exe pictures
+      # (For the virtual machine, on the owner's word: not a release. Gone after three days.)
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.system == 'windows' && github.ref == 'refs/heads/native/windows'
+        with:
+          name: setup-windows
+          path: setup
+          retention-days: 3
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v7
         if: always() && matrix.scenes
         with:
