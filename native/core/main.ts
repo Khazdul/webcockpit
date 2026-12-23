@@ -613,7 +613,7 @@ bus.on('conn.state', ({ state, reason }) => {
     out(['mask', false]);
     void writeBack.flush();
     sys(`Connection closed: ${reason === REASON_BACKGROUND_LOST ? 'the link was lost while the computer slept' : reason || 'unknown reason'}`);
-    void runs.ended().catch(() => {});
+    void runs.ended();
     if (reason !== REASON_USER_RECONNECT) sys('Press Enter to reconnect.');
   }
 });
@@ -746,7 +746,7 @@ Object.assign(globalThis, {
     unsaved.again();
     session.disconnect();
     for (const save of page.saves) save();
-    const saved = [menus.leaving(), writeBack.flush(), library.flush(), store.flush(), game.timers.idle(), collector.settled()];
+    const saved = [menus.leaving(), writeBack.flush(), library.flush(), store.flush(), game.timers.idle(), collector.settled(), runs.settled()];
     void Promise.allSettled(saved)
       .then(() => cloud.leave())
       .finally(() => (left = true));
