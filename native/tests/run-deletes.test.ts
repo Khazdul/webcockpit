@@ -24,6 +24,7 @@ import { RunLibrary } from '../../src/runs/library';
 import { RUN_BODY_DELETES, RunStore } from '../../src/runs/store';
 import type { Session } from '../../src/runs/stitch';
 import { ServerModel, newLink, remoteFor, runRemoteFor } from '../../tests/unit/cloud-sync-model';
+import { Downloads } from '../core/downloads';
 import { Runs, runUploads } from '../core/runs';
 
 const store = (): Storage => {
@@ -122,6 +123,22 @@ async function uploaded(server: ServerModel) {
   await a.again();
   return a;
 }
+
+it('brings the account\'s runs to another machine, and writes nothing there', async () => {
+  const server = new ServerModel().enableRuns();
+  await uploaded(server);
+  const b = await device('ole2', server);
+  await b.sync();
+  expect(await b.lib.store.listRuns()).toEqual([]);
+  b.log.length = 0;
+  await new Downloads(async () => (await b.lib.cloudRows()).values(), () => true).run();
+  expect((await b.lib.store.listRuns()).map((r) => [r.runId, r.saved]).sort()).toEqual([['r1', true], ['r2', true]]);
+  expect((await b.lib.chainLog(['r1']))[0]!.text).toBe('a line\n');
+  expect((await rows(b.open)).map((r) => r.state)).toEqual(['up', 'up']);
+  await b.sync();
+  expect(b.log).toEqual([]);
+  expect(server.bodies.size).toBe(2);
+});
 
 it('refuses a body it did not upload and nobody asked to delete', async () => {
   const server = new ServerModel().enableRuns();

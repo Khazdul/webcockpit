@@ -2,11 +2,12 @@
 // and Diary, in the band Back stands in, with 1 2 3; and the foot's count of
 // sessions that are only in the account, which the last two cannot tell of.
 
-import { cloudOnlySessions, fetchAll, onRunsView, runsView } from '../../../src/cloud/runs-view';
-import { fetchAllFailed, fetchAllLine, notCountedLine } from '../../../src/cloud/runs-words';
+import { cloudOnlySessions, onRunsView, runsView } from '../../../src/cloud/runs-view';
+import { fetchAllLine, notCountedLine } from '../../../src/cloud/runs-words';
 import type { RunLibrary } from '../../../src/runs/library';
-import { type Drawn, type Flash, type PageParts } from './kit';
-import { LK, button, buttonWidth } from './lantern';
+import { downloading, onDownloads } from '../downloads';
+import type { Drawn, PageParts } from './kit';
+import { LK } from './lantern';
 import { type Rect, type Svg, baseline, display, serif, width } from './svg';
 import type { Hot, Ui } from './ui';
 
@@ -50,19 +51,22 @@ export function orn(s: Svg, cx: number, y: number, w: number): void {
   s.raw(`<path d="M${cx} ${y + 0.5}l3.5 3.5l-3.5 3.5l-3.5 -3.5z" fill="none" stroke="${c}"/>`);
 }
 
-/** `3 sessions are only in the cloud`, with Fetch all. */
+/** `Fetching 3 sessions…`: what is not told of yet (core/downloads.ts). `came`: more is here. */
 export class CloudCount {
   private n = 0;
-  private busy: { done: number; total: number } | null = null;
   private gone = false;
-  private readonly off: () => void;
-  constructor(private readonly ui: Ui, private readonly library: () => Promise<RunLibrary | null>, private readonly flash: Flash, private readonly fetched: () => void) {
-    this.off = onRunsView(() => void this.count());
+  private readonly off: (() => void)[];
+  constructor(private readonly ui: Ui, private readonly library: () => Promise<RunLibrary | null>, came: () => void) {
+    this.off = [onRunsView(() => void this.count()), onDownloads((n) => {
+      if (n) came();
+      ui.changed();
+      void this.count();
+    })];
     void this.count();
   }
   close(): void {
     this.gone = true;
-    this.off();
+    for (const f of this.off) f();
   }
   private async count(): Promise<void> {
     const lib = runsView().on ? await this.library().catch(() => null) : null;
@@ -71,39 +75,21 @@ export class CloudCount {
     this.n = n;
     this.ui.changed();
   }
-  private async fetch(): Promise<void> {
-    if (this.busy) return;
-    const say = (done: number, total: number): void => {
-      this.busy = { done, total };
-      if (!this.gone) this.ui.changed();
-    };
-    say(0, 0);
-    const r = await fetchAll(say);
-    this.busy = null;
-    if (this.gone) return;
-    await this.count();
-    if (!r.ok) this.flash.show(fetchAllFailed(r.why), true);
-    this.ui.changed();
-    this.fetched();
-  }
   get state(): unknown {
-    return [this.n, this.busy];
+    return [this.n, downloading()];
   }
   private get words(): string {
-    return this.busy ? fetchAllLine(this.n, this.busy.done, this.busy.total) : notCountedLine(this.n);
+    return downloading() ? fetchAllLine(this.n, 0, 0) : notCountedLine(this.n);
   }
-  private readonly press = { id: 'fetch-all', label: 'Fetch all', small: true };
   /** 0: there is nothing to say. */
   get wide(): number {
-    if (!this.n && !this.busy) return 0;
-    return 22 + width(serif(15), this.words) + (this.busy ? 0 : 12 + buttonWidth(this.press));
+    return this.n ? 22 + width(serif(15), this.words) : 0;
   }
   /** In a row 34 px high. */
-  draw(s: Svg, hots: Hot[], x: number, y: number): void {
-    if (!this.wide) return;
+  draw(s: Svg, x: number, y: number): void {
+    if (!this.n) return;
     const f = serif(15);
     s.icon(x, y + 9, 16, 'cloud', LK.dim, 1.4, 0.8);
     s.text(x + 22, baseline(f, y, 34), this.words, f, { color: LK.dim });
-    if (!this.busy) button(s, hots, x + 34 + width(f, this.words), y + 3, { ...this.press, press: () => void this.fetch() }, this.ui.hot);
   }
 }

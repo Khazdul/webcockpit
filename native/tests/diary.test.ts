@@ -2,8 +2,8 @@
 
 import { beforeEach, expect, it } from 'vitest';
 import type { RunLibrary } from '../../src/runs/library';
-import { OPEN_FILTERS } from '../../src/share/spotlights';
 import type { ChronicleBook } from '../../src/share/chronicle';
+import { Chosen } from '../core/ui/chosen';
 import { DiaryPage, bookPages } from '../core/ui/diary-page';
 import type { Scenery } from '../core/ui/start';
 import { Svg } from '../core/ui/svg';
@@ -53,11 +53,11 @@ const lib = (n: number): RunLibrary => ({
   store: { listRuns: async () => Array.from({ length: n }, (_, i) => ({ runId: `r${i}`, startedUs: T0 + i * 3600e6, sealed: true, bytes: 10, saved: true, character: i % 2 ? 'Borin' : 'Gittan', summary: { startUs: T0 + i * 3600e6, endUs: T0 + i * 3600e6 + 9e6, character: i % 2 ? 'Borin' : 'Gittan', level: 10 } })) },
   events: async ([id]: string[]) => [{ type: 'pkill', us: T0 + Number(id!.slice(1)) * 3600e6 + 1e6, name: `Foe${id}`, race: 'the Orc' }],
 }) as unknown as RunLibrary;
-const open = async (n: number, filters = OPEN_FILTERS) => {
+const open = async (n: number) => {
   const ui = new Ui(() => {});
   const went: string[] = [];
   ui.resize(1716, 1056, 1);
-  ui.push(new DiaryPage(ui, { sheets: () => [] } as unknown as Scenery, { library: async () => lib(n), filters: () => filters, tab: (t) => void went.push(t) }));
+  ui.push(new DiaryPage(ui, { sheets: () => [] } as unknown as Scenery, { library: async () => lib(n), characters: new Chosen(), tab: (t) => void went.push(t) }));
   const still = async (): Promise<void> => {
     for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r));
     ui.flush();
@@ -85,9 +85,26 @@ it('turns two pages at a time, goes between chapters, and stops at the ends', as
   expect(page()).toBe('1');
 });
 
-it('says when the filter leaves nothing, and when there is nothing', async () => {
-  await open(4, { ...OPEN_FILTERS, pvp: false });
-  expect(sheets.get('diary-paper')).toContain('No chronicle entries match');
+it('tells of all, and of those chosen', async () => {
+  const { ui, key } = await open(4);
+  const told = (): string[] => ['Borin', 'Gittan'].filter((c) => sheets.get('diary-page-0')!.includes(`>${c}`) || sheets.get('diary-page-1')?.includes(`>${c}`));
+  expect(told()).toEqual(['Borin', 'Gittan']);
+  for (let i = 0; i < 2; i++) await key('Tab');
+  await key('Enter');
+  expect(told()).toEqual(['Borin']);
+  await key('Tab');
+  await key('Enter');
+  expect(told()).toEqual(['Borin', 'Gittan']);
+  await key('Shift+Tab');
+  await key('Enter');
+  expect(told()).toEqual(['Gittan']);
+  await key('Shift+Tab');
+  await key('Enter');
+  expect(told()).toEqual(['Borin', 'Gittan']);
+  expect(ui.top).toBeDefined();
+});
+
+it('says when there is nothing', async () => {
   await open(0);
   expect(sheets.get('diary-paper')).toContain('No chronicle yet');
 });

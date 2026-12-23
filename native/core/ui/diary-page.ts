@@ -1,33 +1,33 @@
 // History's Diary (src/chrome/frames/credits.tsx, credits.css): the deeds of
-// every character as a book. The words are the web's (src/share/chronicle.ts),
-// chosen by the Spotlights tab's filter. A browser lays the pages out there;
+// every character as a book, or of those chosen above it. The words are the
+// web's (src/share/chronicle.ts). A browser lays the pages out there;
 // here each chapter is cut into lines, and the lines into pages.
 //
-// Not as the web's: a page turns at once.
+// Not as the web's: a page turns at once, and the Spotlights tab's filter has
+// no say here.
 
 import type { RunLibrary } from '../../../src/runs/library';
 import { type BookChapter, type BookDeed, type ChronicleBook, type ChronicleRun, chronicleBook } from '../../../src/share/chronicle';
-import { OPEN_FILTERS, emptyState, filtersOpen } from '../../../src/share/spotlights';
-import type { SpotlightSettings } from '../../../src/settings/types';
+import { OPEN_FILTERS } from '../../../src/share/spotlights';
+import type { Chosen } from './chosen';
 import { CloudCount, type HistoryTab, TABS_H, drawTabs, orn, tabOfKey } from './history-tabs';
-import { type Drawn, Flash, PageParts, nothing, seg } from './kit';
+import { type Drawn, PageParts, nothing } from './kit';
 import { type Button, LK, backButton, button, buttonWidth } from './lantern';
+import { type Chip, pills, pillsWidth } from './spotlights-page';
 import type { Scenery } from './start';
 import { type Font, type Rect, Svg, baseline, caps, display, serif, width, wrap } from './svg';
 import type { Page, Ui, View } from './ui';
 
 export interface DiaryHost {
   library(): Promise<RunLibrary | null>;
-  filters(): SpotlightSettings;
+  characters: Chosen;
   tab(t: HistoryTab): void;
 }
 const TEXT = {
   loading: 'Loading…',
   error: 'The chronicle could not be read.',
   no_data: 'No chronicle yet. Your tale is written as you play: kills, deaths, level-ups and achievements each earn a line. Come back once you have made some history.',
-  filtered: 'No chronicle entries match your settings.',
 } as const;
-const HINT = 'The filter on the Spotlights tab chooses what the chronicle tells.';
 
 // ---------------------------------------------------------------- the pages
 
@@ -180,42 +180,58 @@ function title(ch: BookChapter, w: number, put: (h: number, draw: Piece['draw'])
 
 // ----------------------------------------------------------------- the page
 
-type State = { kind: 'loading' | 'error' | 'no_data' | 'filtered' } | { kind: 'book'; book: ChronicleBook };
+type State = { kind: keyof typeof TEXT } | { kind: 'book'; book: ChronicleBook };
 
 export class DiaryPage implements Page {
   private state: State = { kind: 'loading' };
+  private runs: ChronicleRun[] = [];
+  /** The characters with something told of them. */
+  private names: readonly string[] = [];
+  /** The choice the keys are at (Tab), or -1. */
+  private cur = -1;
   /** The left page shown. */
   private at = 0;
+  /** Which telling this is: its pages are painted anew. */
+  private telling = 0;
   private laid: { key: string; per: 1 | 2; book: BookPages } | null = null;
   private gone = false;
   private readonly parts = new PageParts();
-  private readonly flash: Flash;
   private readonly count: CloudCount;
 
   constructor(private readonly ui: Ui, private readonly scenery: Scenery, private readonly h: DiaryHost) {
-    this.flash = new Flash(ui);
-    this.count = new CloudCount(ui, () => h.library(), this.flash, () => void this.load());
+    this.count = new CloudCount(ui, () => h.library(), () => void this.load());
     void this.load();
   }
   private async load(): Promise<void> {
     try {
       const lib = await this.h.library();
       if (!lib) throw new Error('the storage could not be opened');
-      const runs: ChronicleRun[] = await Promise.all((await lib.store.listRuns()).map(async (meta) => ({ meta, events: await lib.events([meta.runId]) })));
-      const [filters, nowUs] = [this.h.filters(), Date.now() * 1000];
-      const book = chronicleBook(runs, filters, { nowUs });
-      this.state = book ? { kind: 'book', book } : { kind: emptyState(filters, !filtersOpen(filters) && chronicleBook(runs, OPEN_FILTERS, { nowUs }) !== null) };
+      this.runs = await Promise.all((await lib.store.listRuns()).map(async (meta) => ({ meta, events: await lib.events([meta.runId]) })));
+      this.names = (chronicleBook(this.runs, OPEN_FILTERS)?.chapters ?? []).map((c) => c.name).sort((a, b) => a.localeCompare(b));
+      this.write();
     } catch {
       this.state = { kind: 'error' };
     }
     this.laid = null;
     if (!this.gone) this.ui.changed();
   }
+  private write(): void {
+    const book = chronicleBook(this.runs, this.h.characters.over(OPEN_FILTERS, this.names));
+    this.state = book ? { kind: 'book', book } : { kind: 'no_data' };
+    this.laid = null;
+    this.telling++;
+  }
+  /** All (0) or a name: the book is told again, from its beginning. */
+  private choose(i: number): void {
+    this.h.characters.press(i ? this.names[i - 1]! : null, this.names);
+    this.write();
+    this.at = 0;
+    this.ui.changed();
+  }
   private leave(): void {
     if (this.gone) return;
     this.gone = true;
     this.count.close();
-    this.flash.clear();
     this.ui.pop(this);
   }
   private go(t: HistoryTab): void {
@@ -246,6 +262,12 @@ export class DiaryPage implements Page {
     if (tab) return this.go(tab);
     const { laid } = this;
     if (!laid) return;
+    if (name === 'Tab' || name === 'Shift+Tab') {
+      const n = this.names.length + 1;
+      this.cur = name === 'Tab' ? (this.cur + 1) % n : (Math.max(0, this.cur) + n - 1) % n;
+      return this.ui.changed();
+    }
+    if ((name === 'Enter' || name === 'NumpadEnter') && this.cur >= 0) return this.choose(this.cur);
     const k = text.toLowerCase();
     if (text === ' ' || k === 'n' || name === 'ArrowRight' || name === 'PageDown') return this.step(1);
     if (k === 'p' || name === 'ArrowLeft' || name === 'PageUp') return this.step(-1);
@@ -267,7 +289,11 @@ export class DiaryPage implements Page {
     parts.box(d, 'hist-box', 6, b, 'History', v, 'rgba(19,17,13,.84)');
     const at = { x: b.x + 31, y: b.y + 53 + TABS_H, w: b.w - 62 };
     const foot = b.y + b.h - 64;
-    const top = at.y + 48;
+    const on = this.h.characters.on(this.names);
+    const chips = [null, ...this.names].map((n, i): Chip => ({ id: `diary-char-${i}`, label: n ?? 'All', on: n === null ? !on.length : on.includes(n), sel: this.cur === i, press: () => this.choose(i) }));
+    const lines: Chip[][] = [[]];
+    for (const c of this.names.length ? chips : []) (lines.at(-1)!.length && pillsWidth([...lines.at(-1)!, c]) > at.w ? lines[lines.push([]) - 1]! : lines.at(-1)!).push(c);
+    const top = at.y + 2 + lines.length * 46;
     const high = Math.min(1000, foot - 12 - top);
     const wide = Math.min(state.kind === 'book' ? 1180 : 620, at.w);
     const r = { x: Math.round(b.x + (b.w - wide) / 2), y: Math.round(top + (foot - 12 - top - high) / 2), w: wide, h: Math.round(high) };
@@ -289,33 +315,23 @@ export class DiaryPage implements Page {
       this.pages(d, r, g, up, pw);
     } else this.note(d, r, state.kind);
 
-    parts.put(d, ui, 'hist-head', 7, { x: b.x + 8, y: b.y + 10, w: b.w - 16, h: at.y + 38 - b.y - 10 }, [state.kind, this.laid && this.chapter], (s, hots) => {
+    parts.put(d, ui, 'hist-head', 7, { x: b.x + 8, y: b.y + 10, w: b.w - 16, h: top - 8 - b.y - 10 }, [on, this.names, this.cur], (s, hots) => {
       backButton(s, hots, b, ui.hot, () => this.leave());
-      if (state.kind !== 'book') return;
-      const names = state.book.chapters.map((c) => c.name);
-      const f = display(11.5, 0.14);
-      // More chapters than there is room for: those about the one shown.
-      const size = (l: string[]): number => l.reduce((w, n) => w + width(f, n) + 28, 0) + 2 * (l.length - 1) + 8;
-      let [p, q] = [0, names.length];
-      const is = this.chapter;
-      while (q - p > 1 && size(names.slice(p, q)) > at.w) is - p > q - 1 - is ? p++ : q--;
-      const shown = names.slice(p, q);
-      seg(s, hots, at.x + (at.w + size(shown)) / 2, at.y, shown.map((n, k) => ({ id: `ch-${p + k}`, label: n, on: p + k === is, press: () => this.turn(this.laid!.book.starts[p + k]!) })), ui.hot, false, 0);
+      if (this.names.length) lines.forEach((l, i) => pills(s, hots, at.x + (at.w - pillsWidth(l)) / 2, at.y + i * 46, l, ui.hot));
     });
     drawTabs(d, parts, ui, b, 'diary', (t) => this.go(t));
 
     const n = this.laid?.book.pages.length ?? 0;
     const [no, end] = [state.kind !== 'book' || this.at === 0, state.kind !== 'book' || this.at + per >= n];
-    parts.put(d, ui, 'hist-foot', 7, { x: at.x, y: foot, w: at.w, h: 52 }, [no, end, this.count.state, this.flash.text, this.flash.bad], (s, hots) => {
+    parts.put(d, ui, 'hist-foot', 7, { x: at.x, y: foot, w: at.w, h: 52 }, [no, end, this.count.state], (s, hots) => {
       const list: Button[] = [{ id: 'prev', label: 'Previous', letter: 'p', icon: 'prev', disabled: no, press: () => this.step(-1) }, { id: 'next', label: 'Next', letter: 'n', icon: 'next', disabled: end, press: () => this.step(1) }];
       const mid = this.count.wide;
       const [a, c] = list.map(buttonWidth) as [number, number];
       let x = at.x + (at.w - a - c - 10 - (mid ? mid + 10 : 0)) / 2;
       button(s, hots, x, foot + 9, list[0]!, ui.hot);
       x += a + 10;
-      if (mid) this.count.draw(s, hots, x, foot + 9), (x += mid + 10);
+      if (mid) this.count.draw(s, x, foot + 9), (x += mid + 10);
       button(s, hots, x, foot + 9, list[1]!, ui.hot);
-      if (this.flash.text) s.text(at.x + at.w, baseline(serif(15), foot + 9, 34), this.flash.text, serif(15), { color: this.flash.bad ? LK.flashFail : LK.flash, anchor: 'end' });
     });
     return d;
   }
@@ -342,7 +358,7 @@ export class DiaryPage implements Page {
       if (!page) continue;
       const x = r.x + g / 2 + k * (r.w / per);
       const f = display(11, 0.3);
-      this.parts.put(d, this.ui, `diary-page-${k}`, 8, { x: x - 8, y: r.y, w: pw + 16, h: r.h }, [n, this.laid!.key], (s) => {
+      this.parts.put(d, this.ui, `diary-page-${k}`, 8, { x: x - 8, y: r.y, w: pw + 16, h: r.h }, [n, this.laid!.key, this.telling], (s) => {
         for (const p of page) p.draw(s, x, r.y + up + p.y, pw);
         s.text(x + pw / 2, baseline(f, r.y + r.h - (up === 26 ? 27 : 35), 11), `— ${n + 1} —`, f, { color: LK.faint, anchor: 'middle' });
       });
@@ -351,13 +367,10 @@ export class DiaryPage implements Page {
   private note(d: Drawn, r: Rect, kind: keyof typeof TEXT): void {
     this.parts.put(d, this.ui, 'diary-paper', 7, r, kind, (s) => {
       this.paper(s, r, false);
-      const [f, h] = [serif(20), serif(17)];
+      const f = serif(20);
       const lines = wrap(f, TEXT[kind], r.w * 0.84, true);
       let y = r.y + (r.h - lines.length * 29) / 2 - 20;
       for (const l of lines) s.text(r.x + r.w / 2, baseline(f, y, 29), l, f, { color: kind === 'error' ? LK.danger : kind === 'loading' ? LK.faint : LK.dim, anchor: 'middle' }), (y += 29);
-      if (kind !== 'filtered') return;
-      orn(s, r.x + r.w / 2, y + 24, 120);
-      wrap(h, HINT, r.w * 0.84, true).forEach((l, i) => s.text(r.x + r.w / 2, baseline(h, y + 51 + i * 24.65, 24.65), l, h, { color: LK.faint, anchor: 'middle' }));
     });
   }
 }

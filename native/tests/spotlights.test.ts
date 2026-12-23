@@ -12,6 +12,7 @@ import { SettingsStore } from '../../src/settings/store';
 import type { SpotlightSettings } from '../../src/settings/types';
 import type { MapFiles } from '../core/map-files';
 import { Player, type PlayerWire } from '../core/player';
+import { Chosen } from '../core/ui/chosen';
 import { SpotlightViewer } from '../core/ui/spotlight-viewer';
 import { SpotlightsPage } from '../core/ui/spotlights-page';
 import type { Scenery } from '../core/ui/start';
@@ -67,7 +68,7 @@ const open = async (many: number) => {
   const wrote: Partial<SpotlightSettings>[] = [];
   const page = new SpotlightsPage(ui, scenery, {
     library: async () => lib(many), filters: () => filters, tab: () => {},
-    setFilters: (f) => (wrote.push(f), void (filters = { ...filters, ...f })),
+    characters: new Chosen(), setFilters: (f) => (wrote.push(f), void (filters = { ...filters, ...f })),
     play: (reel, at, _theme, left) => void played.push({ reel, start: at, left }),
   });
   ui.resize(1716, 1056, 1);
@@ -103,7 +104,7 @@ it('turns the wall without painting its cards again', async () => {
   expect(sheets.has('spw-card-0')).toBe(false);
 });
 
-it('writes the filter alone, and the chosen card stays when it still passes', async () => {
+it('chooses characters without writing it, and the chosen card stays when it still passes', async () => {
   const { key, wrote, cards, played } = await open(4);
   const names = cards();
   const at = names.findIndex((f) => n(f.replace('Foe', 'r')) % 2 === 0 && names.indexOf(f) > 0);
@@ -114,8 +115,19 @@ it('writes the filter alone, and the chosen card stays when it still passes', as
   await key('ArrowRight');
   await key('ArrowRight');
   await key('Enter');
-  expect(wrote).toEqual([{ allCharacters: false, characters: ['Gittan'] }]);
   expect(cards()).toHaveLength(2);
+  // Both, then All, which is all again; pressed once more it stays.
+  await key('ArrowLeft');
+  await key('Enter');
+  expect(cards()).toHaveLength(4);
+  await key('ArrowLeft');
+  for (let i = 0; i < 2; i++) await key('Enter');
+  expect(cards()).toHaveLength(4);
+  await key('ArrowRight');
+  await key('ArrowRight');
+  await key('Enter');
+  expect(cards()).toHaveLength(2);
+  expect(wrote).toEqual([]);
   await key('Escape');
   await key('Enter');
   expect(played[0]!.reel.spots[played[0]!.start]!.label).toContain(names[at]);

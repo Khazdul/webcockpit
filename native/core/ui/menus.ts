@@ -16,6 +16,7 @@ import type { Rect } from './svg';
 import { Characters, CharactersPage, type CharactersHost } from './characters-page';
 import { Bar, type BarButton, type BarHost } from './bar';
 import { type ExitHost, ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups';
+import { Chosen } from './chosen';
 import { DiaryPage } from './diary-page';
 import { HistoryPage } from './history-page';
 import type { HistoryTab } from './history-tabs';
@@ -419,8 +420,9 @@ export class Menus {
     const { ui, scenery, h } = this;
     if (t === 'sessions') return this.history();
     if (t === 'spotlights') return this.spotlights();
-    ui.push(new DiaryPage(ui, scenery, { library: () => h.runs.library(), filters: () => h.store.get().spotlights, tab: (q) => this.tab(q) }));
+    ui.push(new DiaryPage(ui, scenery, { library: () => h.runs.library(), characters: this.told.diary, tab: (q) => this.tab(q) }));
   }
+  private readonly told = { spotlights: new Chosen(), diary: new Chosen() };
   private spotlights(): void {
     const { ui, scenery, h } = this;
     // (Letters of a chosen size last as long as the page.)
@@ -428,6 +430,7 @@ export class Menus {
     ui.push(new SpotlightsPage(ui, scenery, {
       library: () => h.runs.library(),
       filters: () => h.store.get().spotlights,
+      characters: this.told.spotlights,
       setFilters: (f) => h.store.update({ spotlights: f }),
       tab: (t) => this.tab(t),
       play: (reel, start, theme, left) => {

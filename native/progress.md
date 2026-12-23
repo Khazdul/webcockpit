@@ -37,7 +37,7 @@ release); approval of `intent.md`.
 | Profile and script editors | built 2026-12-22; scripts are written to the account since 2026-12-23, on the owner's word |
 | Looks: choose, own images, share | built; written to the account on the owner's word |
 | Characters, History, Statistics, playing a run | built 2026-12-23 |
-| Spotlights and Diary (tabs of History) | built 2026-12-23; not tried by the owner |
+| Spotlights and Diary (tabs of History) | built 2026-12-23; tried by the owner, who asked for the choice of characters and the downloads below |
 | Usage statistics | the app is counted as `other` |
 | Weather | built, over the game and behind the start page; balloons, off by default |
 | Intent and spec | drafts 2026-12-22, for the owner's approval |
@@ -233,10 +233,17 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   first request of a day (`worker/sessions.ts`). Both released in 0.34.3.
 - Spotlights and Diary are tabs of History (`core/ui/history-tabs.ts`, `diary-page.ts`,
   `spotlights-page.ts`, `spotlight-viewer.ts`), with the web's own choice of moments
-  and words. They read the runs; all they write is the filter, `settings.spotlights`,
-  of the kind `settings`. The Diary cuts its own lines and pages. A reel is a `Player`
+  and words. They read the runs; all they write is the kinds and the period of the filter,
+  `settings.spotlights`, of the kind `settings`. The Diary cuts its own lines and pages. A reel is a `Player`
   with `ReelOptions`: no pane, no login line, the screen emptied before each moment.
 - Not as the web's: a page turns at once, the viewer does not grow out of its card,
   the wall turns a row at a time, the period is chosen in a dialog.
 - The app's tests run with `npx vitest run --config native/vitest.config.ts` from the
   root; `--dir native/tests` runs the web's instead, and says nothing of it.
+- The owner on both tabs: each has its own choice of characters now
+  (`core/ui/chosen.ts`): All at every start of the app, a name alone or several, not
+  saved. The Diary heeds nothing of the Spotlights filter; its chapter buttons are gone
+  (Up and Down go between chapters).
+- The account's sessions come to the machine by themselves (`core/downloads.ts`): after
+  a sync and when a game is left, never in one. Fetch all is gone. Tried against a
+  local service: uploaded from one folder, told of in another's Diary.

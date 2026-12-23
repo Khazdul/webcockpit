@@ -12,13 +12,14 @@ import { fmtClock } from '../../../src/player/strip';
 import { type ViewerTheme, themeColors } from '../../../src/player/viewer';
 import type { RunLibrary } from '../../../src/runs/library';
 import { SPOTLIGHT_PERIODS, type SpotlightSettings } from '../../../src/settings/types';
-import { KIND_LABEL, PERIOD_LABELS, SPOTLIGHT_KINDS, SPOTLIGHT_PALETTE_TWEAK, type Spotlight, chipPatch, chipsOn } from '../../../src/share/spotlights';
+import { KIND_LABEL, PERIOD_LABELS, SPOTLIGHT_KINDS, SPOTLIGHT_PALETTE_TWEAK, type Spotlight } from '../../../src/share/spotlights';
 import { type Color, isTrueColor } from '../../../src/core/types';
 import { mix } from '../../../src/theme/color';
 import { DOS_PALETTE } from '../../../src/theme/presets';
 import { colorToCss } from '../../../src/ui/palette';
 import { mixOklab } from '../look';
 import { webMono } from './bar';
+import type { Chosen } from './chosen';
 import { CloudCount, type HistoryTab, TABS_H, drawTabs, tabOfKey } from './history-tabs';
 import { Dialog, type Drawn, Flash, PageParts, nothing } from './kit';
 import { type Button, GLASS_HOT, LK, WELL_IN, backButton, button, buttonWidth, label } from './lantern';
@@ -30,6 +31,7 @@ export interface SpotlightsHost {
   library(): Promise<RunLibrary | null>;
   filters(): SpotlightSettings;
   setFilters(f: Partial<SpotlightSettings>): void;
+  characters: Chosen;
   tab(t: HistoryTab): void;
   /** Plays the reel from card `start`; `left` hears which one it was left at, and in which colours. */
   play(reel: Reel, start: number, theme: ViewerTheme, left: (at: number, theme: ViewerTheme) => void): void;
@@ -52,15 +54,15 @@ export const kindIcon = (s: Svg, x: number, y: number, size: number, kind: KindI
   void s.drawing(x, y, size, 24, `<path d="${KIND_PATH[kind]}"/>`, color, stroke, opacity);
 
 type Stop = { group: 'kind'; at: number } | { group: 'char'; name: string | null } | { group: 'period' };
-interface Chip { id: string; label: string; on: boolean; sel: boolean; kind?: KindIcon; press(): void }
+export interface Chip { id: string; label: string; on: boolean; sel: boolean; kind?: KindIcon; press(): void }
 
 const [MIN, GAP, CARD] = [248, 14, 201];
 const OPT = display(11.5, 0.14);
 const chipWidth = (c: Pick<Chip, 'label' | 'kind'>): number => width(OPT, c.label) + 24 + (c.kind ? 21 : 0);
-const pillsWidth = (l: readonly Pick<Chip, 'label' | 'kind'>[]): number => l.reduce((w, c) => w + chipWidth(c), 0) + 2 * (l.length - 1) + 8;
+export const pillsWidth = (l: readonly Pick<Chip, 'label' | 'kind'>[]): number => l.reduce((w, c) => w + chipWidth(c), 0) + 2 * (l.length - 1) + 8;
 
 /** Choices of which more than one may be on (`.wc-lk-seg`, pills). */
-function pills(s: Svg, hots: Hot[], x: number, y: number, list: Chip[], hot: string): void {
+export function pills(s: Svg, hots: Hot[], x: number, y: number, list: Chip[], hot: string): void {
   s.box({ x, y, w: pillsWidth(list), h: 36 }, { r: 7, fill: ['rgba(6,5,4,.42)'], border: 'rgba(255,214,160,.12)', shadow: WELL_IN });
   x += 4;
   for (const c of list) {
@@ -101,7 +103,7 @@ export class SpotlightsPage implements Page {
 
   constructor(private readonly ui: Ui, private readonly scenery: Scenery, private readonly h: SpotlightsHost) {
     this.flash = new Flash(ui);
-    this.count = new CloudCount(ui, () => h.library(), this.flash, () => ((this.source = null), void this.load()));
+    this.count = new CloudCount(ui, () => h.library(), () => ((this.source = null), void this.load()));
     void this.load();
   }
 
@@ -116,7 +118,7 @@ export class SpotlightsPage implements Page {
         this.names = await lib.characters();
         this.source = new ReelSource(lib);
       }
-      const r = await this.source.load(this.h.filters(), Date.now() * 1000);
+      const r = await this.source.load(this.h.characters.over(this.h.filters(), this.names), Date.now() * 1000);
       if (my !== this.seq || this.gone) return;
       const id = this.want === undefined ? this.reel?.spots[this.at]?.id : this.want;
       [this.reel, this.empty] = 'empty' in r ? [null, r.empty] : [r, 'filtered'];
@@ -176,9 +178,8 @@ export class SpotlightsPage implements Page {
   private get stops(): Stop[] {
     return [...SPOTLIGHT_KINDS.map((_, at): Stop => ({ group: 'kind', at })), { group: 'char', name: null }, ...this.names.map((name): Stop => ({ group: 'char', name })), { group: 'period' }];
   }
-  private patch(f: Partial<SpotlightSettings>): void {
-    if (!Object.keys(f).length) return;
-    this.h.setFilters(f);
+  private patch(f: Partial<SpotlightSettings> | null): void {
+    if (f) this.h.setFilters(f);
     void this.load();
     this.ui.changed();
   }
@@ -186,7 +187,7 @@ export class SpotlightsPage implements Page {
     const s = this.stops[i]!;
     this.stop = i;
     const f = this.h.filters();
-    if (s.group === 'char') return this.patch(chipPatch(f, s.name, this.names));
+    if (s.group === 'char') return this.h.characters.press(s.name, this.names), this.patch(null);
     if (s.group === 'period') return this.period();
     const { key } = SPOTLIGHT_KINDS[s.at]!;
     this.patch({ [key]: !f[key] });
@@ -257,7 +258,7 @@ export class SpotlightsPage implements Page {
       const sum = this.many ? `${this.many} spotlight${this.many === 1 ? '' : 's'} · ${fmtClock(this.lengthMs, true)}` : '';
       s.text(x, baseline(f, foot + 13, 34), sum, f, { color: LK.dim });
       if (sum) x += width(f, sum) + 14;
-      this.count.draw(s, hots, x, foot + 13);
+      this.count.draw(s, x, foot + 13);
       if (this.flash.text) s.text(at.x + at.w, baseline(serif(15), foot + 13, 34), this.flash.text, serif(15), { color: this.flash.bad ? LK.flashFail : LK.flash, anchor: 'end' });
     });
     return d;
@@ -269,9 +270,9 @@ export class SpotlightsPage implements Page {
     const f = this.h.filters();
     const cur = this.zone === 'filter' ? this.stop : -1;
     const kinds: Chip[] = SPOTLIGHT_KINDS.map((k, i) => ({ id: `spw-${k.kind}`, label: k.label, kind: k.kind, on: f[k.key], sel: cur === i, press: () => this.press(i) }));
-    const on = f.allCharacters ? null : chipsOn(f, names);
+    const on = this.h.characters.on(names);
     const first = kinds.length;
-    const chars: Chip[] = [null, ...names].map((name, i) => ({ id: `spw-char-${i}`, label: name ?? 'All', on: name === null ? !on : !!on?.includes(name), sel: cur === first + i, press: () => this.press(first + i) }));
+    const chars: Chip[] = [null, ...names].map((name, i) => ({ id: `spw-char-${i}`, label: name ?? 'All', on: name === null ? !on.length : on.includes(name), sel: cur === first + i, press: () => this.press(first + i) }));
     type Part = { w: number; draw(s: Svg, hots: Hot[], x: number, y: number): void };
     const cap = display(10.5, 0.22);
     const list: Part[] = [{ w: 21 + width(cap, 'FILTER'), draw: (s, _h, x, y) => {
@@ -303,7 +304,7 @@ export class SpotlightsPage implements Page {
     const wide = (l: Part[]): number => l.reduce((w, p) => w + p.w, 0) + 14 * (l.length - 1);
     for (const p of list) (lines.at(-1)!.length && wide([...lines.at(-1)!, p]) > at.w ? lines[lines.push([]) - 1]! : lines.at(-1)!).push(p);
     const h = lines.length * 46 - 10;
-    this.parts.put(d, ui, 'spw-filter', 7, { x: at.x, y: at.y - 2, w: at.w, h: h + 6 }, [f, names, cur], (s, hots) => lines.forEach((l, i) => {
+    this.parts.put(d, ui, 'spw-filter', 7, { x: at.x, y: at.y - 2, w: at.w, h: h + 6 }, [f, on, names, cur], (s, hots) => lines.forEach((l, i) => {
       let x = at.x + Math.max(0, (at.w - wide(l)) / 2);
       for (const p of l) p.draw(s, hots, x, at.y + i * 46), (x += p.w + 14);
     }));

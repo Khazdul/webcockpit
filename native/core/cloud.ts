@@ -7,8 +7,8 @@
 //   (src/core/space.ts); a change of space starts the app again.
 // - Writing: only the kinds Rust allows (`may_write` in app/src/cloud.rs,
 //   which stops any other at the door too); `writing` below keeps the rest.
-// - Recorded runs: the saved ones go up (runs.ts); of the account's only
-//   the list is read.
+// - Recorded runs: the saved ones go up (runs.ts), and the account's come
+//   here by themselves (downloads.ts).
 // - Settings are the app's own item (settings.ts). An account without one
 //   gives the web's desktop's, once, at the first sync.
 
@@ -28,6 +28,7 @@ import { onDoesNotFit } from '../../src/cloud/runs-view';
 import type { PageRuns } from '../../src/cloud/space/runtime';
 import { NativeSettings, nativeSettingsSpec } from './settings';
 import { backup } from './backup';
+import { Downloads } from './downloads';
 import { type Runs, runUploads } from './runs';
 import * as keys from '../../src/cloud/crypto';
 import { enterAccount, leaveAccount, lockedNotice, onSyncControl, removeLocked, sessionLost, sessionLostLater } from '../../src/cloud/space/flows';
@@ -187,6 +188,7 @@ export class Cloud {
   private full = false;
   private own: NativeSettings | null = null;
   private uploads: PageRuns | null = null;
+  private readonly downloads = new Downloads(async () => (await (await this.h.runs.library())?.cloudRows())?.values() ?? [], () => !isPlaying() && !this.paused);
   private readonly remote = writing(fetchRemote(), this.writes, () => this.backedUp());
   private timer: ReturnType<typeof setTimeout> | undefined;
   private paused = false;
@@ -203,6 +205,7 @@ export class Cloud {
   /** The start page is shown. */
   atStart(): void {
     setPlaying(false);
+    void this.downloads.run();
     if (this.address) void sessionLostLater();
   }
 
@@ -273,6 +276,7 @@ export class Cloud {
     setInterval(() => void this.sync(), PERIOD);
     await this.sync();
     await this.uploads?.start();
+    void this.downloads.run();
   }
   private inGame = false;
   private told = false;
@@ -323,6 +327,7 @@ export class Cloud {
         return sessionLost(r.reason);
       }
       await this.uploads?.afterSync(r, this.engine.status.get());
+      void this.downloads.run();
       this.full = noRoom(await this.records!.list(), (kind, key) => this.asked(kind, key));
       this.watcher();
       const { waiting } = this.engine.status.get();
