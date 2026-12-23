@@ -1,6 +1,6 @@
 #!/bin/bash
 # Real keys and a real mouse on X11, with a window manager: APP=<program> tools/x11.sh tools/x11-keys.sh
-# (WM=openbox). Needs xdotool, xclip and setxkbmap.
+# (WM=openbox). Needs xdotool, xclip, xprop and setxkbmap.
 cd "$(dirname "$0")/../../.." || exit 1
 [ "$XDG_SESSION_TYPE" = x11 ] && [ -z "$WAYLAND_DISPLAY" ] || { echo "only in tools/x11.sh"; exit 1; }
 t=$(mktemp -d) port=$((20000 + RANDOM % 20000))
@@ -11,9 +11,11 @@ sleep 0.4
 yes() { local what=$1; shift; "$@" > /dev/null 2>&1 && echo "ok   $what" || { echo "FAIL $what"; bad=1; }; }
 got() { grep -qxF "< \"$2\"" "$t/server.log" && echo "ok   $1" || { echo "FAIL $1"; bad=1; }; }
 from=$(date +%s%3N)
-for _ in $(seq 150); do w=$(xdotool search --onlyvisible --class '^mumecockpit$' 2> /dev/null | head -1); [ -n "$w" ] && break; sleep 0.2; done
-yes "a window with its class, after $(($(date +%s%3N) - from)) ms" [ -n "$w" ]
-[ -n "$w" ] || { for i in $(xdotool search --name . 2> /dev/null); do echo "$i: $(xdotool getwindowname "$i" 2>&1), $(xdotool getwindowclassname "$i" 2>&1)"; done; cat "$t/app.log" "$t/app/log.txt"; exit 1; }
+# (By name: by class the xdotool of Ubuntu 24.04 now and then does not see a window that is there.)
+for _ in $(seq 150); do w=$(xdotool search --name '^MUME Cockpit$' 2> /dev/null | head -1); [ -n "$w" ] && break; sleep 0.2; done
+yes "a window, after $(($(date +%s%3N) - from)) ms" [ -n "$w" ]
+yes 'and that is its class' grep -q '"mumecockpit"' <(xprop -id "$w" WM_CLASS)
+[ -n "$w" ] || { xprop -root _NET_CLIENT_LIST; cat "$t/app.log" "$t/app/log.txt"; exit 1; }
 sleep 2; xdotool windowfocus --sync "$w" 2> /dev/null; sleep 0.3
 say() { xdotool type --delay 15 "$1"; xdotool key Return; sleep "${2:-0.7}"; }
 say Gittan; got 'typed letters and Enter' Gittan
