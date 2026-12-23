@@ -296,7 +296,7 @@ html.wc-touch .wc-start-apps {
 }
 
 .wc-app-t {
-  font: 700 12px/1.3 var(--lk-display);
+  font: 700 10.5px/1.3 var(--lk-display);
   letter-spacing: 0.15em;
   /* (The last letter's space, so the text ends where the marks do.) */
   margin-right: -0.15em;
@@ -304,12 +304,12 @@ html.wc-touch .wc-start-apps {
   text-shadow: 0 1px 2px #000, 0 0 6px rgba(0, 0, 0, 0.85);
 }
 
-/* The marks are 22 px, each in a 36 px square to press. */
+/* The marks are 18 px, each in a 32 px square to press. */
 .wc-app-m {
   display: flex;
   justify-content: flex-end;
-  gap: 6px;
-  margin: 4px -7px 0 0;
+  gap: 4px;
+  margin: 2px -7px 0 0;
 }
 
 .wc-start .wc-start-apps .wc-app-m a {
@@ -317,8 +317,8 @@ html.wc-touch .wc-start-apps {
   text-decoration: none;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   color: #b7a27c;
   pointer-events: auto;
   transition: color 0.3s;
@@ -328,16 +328,16 @@ html.wc-touch .wc-start-apps {
 .wc-start .wc-start-apps .wc-app-m a:hover { color: #fff6df; }
 
 .wc-app-m svg {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   fill: currentColor;
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.8)) drop-shadow(0 0 4px rgba(0, 0, 0, 0.45));
 }
 
 /* The penguin is drawn in lines: a little larger, to weigh as the others. */
 .wc-app-m a[data-app="linux"] svg {
-  width: 25px;
-  height: 25px;
+  width: 20px;
+  height: 20px;
 }
 
 /* Under the client's notices while there are any. */
