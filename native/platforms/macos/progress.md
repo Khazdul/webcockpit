@@ -28,5 +28,8 @@ The package is 61 MB; 43 MB are the web's fonts, map and pictures.
 - For the borrowed Mac: the artifact `try-on-a-mac` of run 51374726191 (on the owner's word, gone 2026-12-26 16:49 UTC).
 - GitHub had no Mac to give several times (15 min each), and ANGLE was built anew in the last run: the repository's caches (some
   1 GB a system and lock file) push each other out. If it goes on, keep ANGLE's two files another way.
-- The borrowed M2, by the owner: installing, the look, a game, keys and quitting (1-5) ok; 6 not tried; 7 (the keychain) not said;
+- The borrowed M2, by the owner: installing, the look, a game, keys and quitting (1-5) and the account's login kept (7) ok; 6 not tried;
   8 (sleep) first left out, then said to be ok; the pace measured: the text never waits for the map (0.03 ms against 67-75).
+- A release: `.github/workflows/native-release.yml`, by a tag `native-vX.Y.Z`; a push of `native/macos` that changes it is a rehearsal
+  without publishing. The owner's word for 0.1.0 (2026-12-23): push `main` and `native-v0.1.0` when Windows is on `main` and a
+  rehearsal is green on all three.

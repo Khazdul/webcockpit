@@ -53,11 +53,20 @@ jobs:
           native/platforms/linux/package/old-system.sh "$HOME/old"
           mkdir out && native/platforms/linux/package/build.sh "$HOME/old/release/mumecockpit" out/MUME-Cockpit-x86_64.AppImage
           out/MUME-Cockpit-x86_64.AppImage --version
+      # (As in native.yml: the size, and no pointer over the window.)
+      - name: A screen for Windows
+        if: matrix.system == 'windows'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 1919, 1079
       - name: Windows
         if: matrix.system == 'windows'
         run: |
           (cd native/app && cargo build --release --locked)
           native/platforms/windows/package/build.sh native/app/target/release/mumecockpit.exe out
+          native/platforms/windows/package/check.sh out/*-setup.exe pictures
       - id: angle
         if: matrix.system == 'macos'
         uses: actions/cache@v6
