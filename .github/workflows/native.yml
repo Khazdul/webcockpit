@@ -26,7 +26,7 @@ jobs:
         include:
           - { system: linux, on: ubuntu-24.04, scenes: true }
           - { system: windows, on: windows-2025, scenes: true }
-          - { system: macos, on: macos-15, scenes: false }
+          - { system: macos, on: macos-15, scenes: true }
     name: ${{ matrix.system }}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 60
@@ -50,6 +50,20 @@ jobs:
             ~/.cargo/registry
             native/app/target
           key: native-${{ matrix.system }}-${{ hashFiles('native/app/Cargo.lock') }}
+      # (OpenGL ES for the Mac; its own build takes 12 min, so it is kept until its script changes.)
+      - id: angle
+        if: matrix.system == 'macos'
+        uses: actions/cache@v6
+        with:
+          path: angle-arm64
+          key: angle-arm64-${{ hashFiles('native/platforms/macos/angle/build.sh') }}
+      - name: ANGLE for macOS
+        if: matrix.system == 'macos'
+        run: |
+          echo "ANGLE_DIR=$PWD/angle-arm64" >> "$GITHUB_ENV"
+          [ ! -f angle-arm64/libEGL.dylib ] || exit 0
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          native/platforms/macos/angle/build.sh arm64 angle-arm64
       - name: Build
         working-directory: native/app
         run: cargo build --release --locked
@@ -70,11 +84,14 @@ jobs:
       - name: What the scenes need
         if: matrix.scenes && matrix.system == 'linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends weston libegl1 libgles2 libgl1-mesa-dri libwayland-egl1 libxkbcommon0 fontconfig
-      # (Its screen is 1024x768, and a window is no larger than the screen.)
-      - name: A screen for the scenes
+      # (Windows's screen is 1024x768, and a window is no larger than the screen.)
+      - name: A screen for Windows's scenes
         if: matrix.system == 'windows'
         shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - name: A screen for the scenes
+        if: matrix.system == 'macos'
+        run: swift native/platforms/macos/tools/big-screen.swift
       - name: Scenes
         if: matrix.scenes
         run: ${{ matrix.system == 'linux' && 'native/platforms/linux/tools/headless.sh' || '' }} node native/tools/scenes.mjs --out pictures --slow 3 --jobs 2
@@ -98,6 +115,32 @@ jobs:
           path: setup/*-setup.exe
           retention-days: 3
           if-no-files-found: ignore
+      - name: macOS's .dmg, and what comes out of it
+        if: ${{ !cancelled() && matrix.system == 'macos' }}
+        run: |
+          native/platforms/macos/package/build.sh native/app/target/release/mumecockpit angle-arm64 dmg
+          native/platforms/macos/package/check.sh dmg/*.dmg pictures
+      - name: macOS's update, with the packages themselves
+        if: ${{ !cancelled() && matrix.system == 'macos' }}
+        run: |
+          cp native/app/target/release/mumecockpit first
+          (cd native/app && MUMECOCKPIT_VERSION=9.0.0 cargo build --release --locked)
+          native/platforms/macos/package/build.sh native/app/target/release/mumecockpit angle-arm64 newer
+          cp first native/app/target/release/mumecockpit
+          node native/platforms/macos/tools/update.mjs dmg/*.zip newer/*.zip pictures
+      # (For a borrowed Mac, on the owner's word 2026-12-23: not a release. Gone after three days.)
+      - name: The program that measures ANGLE goes along
+        if: matrix.system == 'macos' && github.ref == 'refs/heads/native/macos'
+        run: |
+          cargo build --release --manifest-path native/platforms/macos/tools/angle/Cargo.toml
+          mkdir -p try/angle && cp dmg/*.dmg native/platforms/macos/try-on-a-mac.md try/
+          cp angle-arm64/* native/platforms/macos/tools/angle/target/release/angle-trial try/angle/
+      - uses: actions/upload-artifact@v7
+        if: matrix.system == 'macos' && github.ref == 'refs/heads/native/macos'
+        with:
+          name: try-on-a-mac
+          path: try
+          retention-days: 3
       - uses: actions/upload-artifact@v7
         if: always() && matrix.scenes
         with:

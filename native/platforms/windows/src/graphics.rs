@@ -24,6 +24,10 @@ fn error(what: &str) -> String {
     format!("{what}: EGL error {:#x}", unsafe { egl::eglGetError() })
 }
 
+pub fn held(m: winit::keyboard::ModifiersState) -> winit::keyboard::ModifiersState {
+    m
+}
+
 #[derive(Clone)]
 pub struct Screen {
     display: egl::Display,

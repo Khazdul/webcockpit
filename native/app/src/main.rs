@@ -897,7 +897,7 @@ impl App {
                 *new = true;
                 self.draw();
             }
-            WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
+            WindowEvent::ModifiersChanged(m) => self.mods = system::held(m.state()),
             WindowEvent::KeyboardInput { event: e, .. } if e.state == ElementState::Pressed => self.menu_press(&id, keys::name(e.physical_key, self.mods), &e.logical_key, e.text.as_deref()),
             WindowEvent::CursorMoved { position: p, .. } => {
                 self.over = format!("tool/{id}");
@@ -1024,7 +1024,7 @@ impl App {
             WindowEvent::CloseRequested => e.close(),
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => e.press(self.mods, &event.logical_key, event.text.as_deref()),
             WindowEvent::ModifiersChanged(m) => {
-                self.mods = m.state();
+                self.mods = system::held(m.state());
                 return;
             }
             WindowEvent::Resized(s) => {
@@ -1812,7 +1812,7 @@ impl ApplicationHandler<AppEvent> for App {
                 self.draw();
             }
             WindowEvent::Occluded(on) => self.seen(!on),
-            WindowEvent::ModifiersChanged(m) => self.set_mods(m.state()),
+            WindowEvent::ModifiersChanged(m) => self.set_mods(system::held(m.state())),
             WindowEvent::KeyboardInput { event, .. } => {
                 self.key_win = self.own.get(&id).map_or(String::new(), |o| o.0.clone());
                 self.on_key(el, event);

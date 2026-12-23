@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 use winit::event_loop::ActiveEventLoop;
+use winit::keyboard::ModifiersState;
 use winit::window::{Window, WindowAttributes};
 
 // ------------------------------------------------------------------ files
@@ -152,6 +153,12 @@ pub fn update_back() -> io::Result<()> {
 /// A window's names for the desktop's rules: the app's or a pane's, and its part.
 pub fn named(attrs: WindowAttributes, class: &str, name: &str) -> WindowAttributes {
     here::named(attrs, class, name)
+}
+
+/// The keys held down, as the app knows them: its own shortcuts and the player's macros are written with
+/// Ctrl, and on a Mac the hand goes to Cmd for them.
+pub fn held(m: ModifiersState) -> ModifiersState {
+    here::held(m)
 }
 
 /// The way to the graphics card: OpenGL ES 3, whatever carries it. The same

@@ -11,12 +11,17 @@ use raw_window_handle::HasWindowHandle;
 use std::ffi::{CStr, c_void};
 use std::num::NonZeroU32;
 use winit::event_loop::ActiveEventLoop;
+use winit::keyboard::ModifiersState;
 use winit::platform::wayland::WindowAttributesExtWayland;
 use winit::window::{Window, WindowAttributes};
 
 /// (On X11 the same names are the window's class.)
 pub fn named(attrs: WindowAttributes, class: &str, name: &str) -> WindowAttributes {
     attrs.with_name(class, name)
+}
+
+pub fn held(m: ModifiersState) -> ModifiersState {
+    m
 }
 
 #[derive(Clone)]
