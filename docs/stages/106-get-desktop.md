@@ -41,7 +41,7 @@ MUME Cockpit as a whole. Source: "Get Desktop" in `native/notes/platforms.md`, t
 - 2026-12-23, the README: far too long, too many details and pictures; sum it up, and link to a page of screenshots. Done:
   1573 words to 386, one picture; the other 15 are in `docs/screenshots.md`. Waiting for the owner's word on it.
 - 2026-12-23: 7a, and the README is good. Built: `src/chrome/start-apps.tsx`. Asked where the Linux mark goes.
-- 2026-12-23: the text and the marks a little smaller (10.5 and 18 px, were 12 and 22).
+- 2026-12-23: the text and the marks smaller, twice (9.5 and 16 px, were 12 and 22).
 
 ## Test guide
 
