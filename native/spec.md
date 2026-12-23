@@ -215,7 +215,7 @@ minutes. New accounts, recovery and community are the web site's.
 `app/src/system.rs` (`myself`, `update_to`, `update_put`, `update_back`).
 
 - Only an app that is a package of ours asks (`update_to`): one built here never does, and shows
-  nothing of all this. Off too while `KEYS` in `update.rs` is empty. A check asks nobody but a server on this machine
+  nothing of all this. Whose signature is good is `KEYS` in `update.rs`; the secret half is the secret `RELEASE_KEY` at GitHub and a file of the owner's (`~/.config/mumecockpit-release-key/`), never read but to sign. A check asks nobody but a server on this machine
   (`--update <list> --update-key <hex>`; `node tools/release.mjs serve` is one).
 - The list: `latest.json` of the release `native-latest`, `{ signed, signature }`. `signed` is text:
   a page's address, and for each system (`linux-x86_64`, `windows-x86_64`, `macos-aarch64`) a version, the
@@ -271,6 +271,6 @@ release and after a change in how text reaches the screen.
 - Long sessions are watched only sped up, against a stand-in.
 - The core's tests are the web client's; the app's own panes have none but
   the pictures of `platforms/linux/tools/play.sh`.
-- Nothing is published, and the update waits for the owner's key (`KEYS`). The Linux package is built and tried at
+- Nothing is published: until the first release an app that asks for a new version finds no list, and says nothing. The Linux package is built and tried at
   GitHub (`platforms/linux/package/`). The plan is `notes/platforms.md`.
 - On GNOME (Wayland) a new window gets the title bar's height, 35 pixels, less than it asked for.

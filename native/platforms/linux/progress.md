@@ -5,8 +5,9 @@
 Step 2 of `../../notes/platforms.md` is built (2026-12-23) and nothing is published: the update, the
 AppImage, X11 and the other desktops. What is left:
 
-1. The owner's word on: the signing key (its public half goes into `KEYS` in `app/src/update.rs`; until then
-   no app asks for updates); a first release; qemu on this laptop for whole GNOME and KDE desktops; their launcher
+1. Whole GNOME and KDE desktops in virtual machines here: the owner said yes to qemu (2026-12-23) and installs it
+   themselves (it takes their password). Then what is named in 2.
+   Waits for the owner's word: a first release (and a workflow that signs with `RELEASE_KEY`); their launcher
    (`~/.local/share/applications/mumecockpit.desktop`), which starts the program in the repository.
 2. Tried in the window managers only, without their desktops: Mutter, KWin, openbox. Not tried: a file dialog
    through the portal, a keyring that asks to be unlocked (GNOME, KWallet), several screens, scaling

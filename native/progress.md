@@ -20,7 +20,7 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
 5. Other systems (`notes/platforms.md`): **step 1 is done** (2026-12-23). Next is step 2: a
    session and a worktree each, started in `platforms/<system>/`; each has its
    own `progress.md`. This file is the app's and what they share. The update (`spec.md` 6b) and Linux's
-   package are built; nothing is published, and the update waits for the owner's key.
+   package are built; nothing is published. The signing key is made (2026-12-23) and in `KEYS`.
 
 Waits for the owner: how many daily backups to keep; a name of the app's own in the usage statistics (a web
 release).
@@ -282,7 +282,7 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 ### 2026-12-23 (the update, shared by all systems)
 
 - `app/src/update.rs`, `core/update.ts`, `tools/release.mjs`; four new rows in `app/src/system.rs`, stubs for
-  Windows and macOS. `spec.md` 6b. Off until `KEYS` holds the owner's key; an app built here never asks.
+  Windows and macOS. `spec.md` 6b. The owner's key was made the same day; an app built here never asks.
 - The core is told the window's size at the first drawing too (X11 has no word for it), and a package
   goes to the real account service by itself.
 - The scenes, the 222 tests, ending, two-starts, hang and login-restart pass. `pace.sh` was not run: it needs the machine alone.
