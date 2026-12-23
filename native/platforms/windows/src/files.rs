@@ -33,7 +33,7 @@ pub fn font_with(c: char) -> Option<PathBuf> {
         let mut all = None;
         dw.GetSystemFontCollection(&mut all, false).ok()?;
         let all = all?;
-        let mut other = None;
+        let (mut other, mut last) = (None, None);
         // (Some 100 families; Windows keeps what is in them in a service of its own.)
         for i in 0..all.GetFontFamilyCount() {
             let Ok(font) = all.GetFontFamily(i).and_then(|f| f.GetFirstMatchingFont(DWRITE_FONT_WEIGHT_NORMAL, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL)) else { continue };
@@ -46,10 +46,12 @@ pub fn font_with(c: char) -> Option<PathBuf> {
             }
             match file(&font) {
                 Some(f) if one_width => return Some(f),
-                f => other = other.or(f),
+                // (Made for its colours, which are not drawn here: another one's sign is clearer.)
+                Some(f) if f.file_name().is_some_and(|n| n.eq_ignore_ascii_case("seguiemj.ttf")) => last = Some(f),
+                f => other = f,
             }
         }
-        other
+        other.or(last)
     }
 }
 
