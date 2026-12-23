@@ -1,76 +1,52 @@
-# ANGLE for the Mac app (kept between runs: built only when its script changes),
-# and the small program that measures it. Publishes nothing, has no secrets.
+# What only the Mac app needs checked: ANGLE (kept between runs: built only when
+# its script changes), the small program that measures it, and the tests of the
+# system's own part. One job, for Macs are few at GitHub. Publishes nothing, has no secrets.
 name: native-macos
 
 on:
   push:
     branches: [native/macos]
     paths: ['native/platforms/macos/**', '!native/**.md', '.github/workflows/native-macos.yml']
-  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: native-macos-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  angle:
-    strategy:
-      fail-fast: false
-      matrix:
-        cpu: [arm64, x64]
-    name: angle ${{ matrix.cpu }}
-    # (Machines with macOS 26 are often all taken.)
+  mac:
     runs-on: macos-15
     timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+        working-directory: native/platforms/macos
+    env:
+      ANGLE_DIR: ${{ github.workspace }}/angle-arm64
     steps:
       - uses: actions/checkout@v7
-      - id: kept
+      - id: angle
         uses: actions/cache@v6
         with:
-          path: angle-${{ matrix.cpu }}
-          key: angle-${{ matrix.cpu }}-${{ hashFiles('native/platforms/macos/angle/build.sh') }}
-      - if: steps.kept.outputs.cache-hit != 'true'
+          path: angle-arm64
+          key: angle-arm64-${{ hashFiles('native/platforms/macos/angle/build.sh') }}
+      - name: ANGLE
+        if: steps.angle.outputs.cache-hit != 'true'
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
-          xcodebuild -version
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
-          native/platforms/macos/angle/build.sh ${{ matrix.cpu }} angle-${{ matrix.cpu }}
-      - uses: actions/upload-artifact@v7
-        with:
-          name: angle-${{ matrix.cpu }}
-          path: angle-${{ matrix.cpu }}
-
-  trial:
-    needs: angle
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { on: macos-15, cpu: arm64 }
-          - { on: macos-26, cpu: arm64 }
-    name: trial ${{ matrix.on }}
-    runs-on: ${{ matrix.on }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
-        with:
-          name: angle-${{ matrix.cpu }}
-          path: angle
+          angle/build.sh arm64 "$ANGLE_DIR"
       - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - run: cargo build --release
-        working-directory: native/platforms/macos/tools/angle
-      - run: |
+      - name: ANGLE measured
+        run: |
           sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu
-          ANGLE_DIR=$PWD/angle perl -e 'alarm 300; exec @ARGV' native/platforms/macos/tools/angle/target/release/angle-trial
-
-  part:
-    name: the system's own part
-    runs-on: macos-15
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - run: cargo test -- --nocapture --test-threads 1
-        working-directory: native/platforms/macos
-      - run: cargo build --example secret && tools/keychain.sh target/debug/examples/secret
-        working-directory: native/platforms/macos
+          cargo build --release --manifest-path tools/angle/Cargo.toml
+          perl -e 'alarm 300; exec @ARGV' tools/angle/target/release/angle-trial
+      - name: Tests of the system's own part
+        if: ${{ !cancelled() }}
+        run: cargo test -- --nocapture --test-threads 1
+      - name: The keychain and the next version
+        if: ${{ !cancelled() }}
+        run: cargo build --example secret && tools/keychain.sh target/debug/examples/secret
