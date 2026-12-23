@@ -135,6 +135,9 @@ impl Egl {
         if name == c"glFinish" {
             return finish as *const c_void;
         }
+        if name == c"glReadPixels" {
+            return read as *const c_void;
+        }
         unsafe { (self.calls.eglGetProcAddress)(name.as_ptr()) }
     }
 }
@@ -166,4 +169,16 @@ extern "C" fn finish() {
         }
         (gl.delete)(all);
     }
+}
+
+/// `glReadPixels`, of a picture that is done. ANGLE waits for a picture that is not by waiting for every
+/// command buffer begun before its own, another context's too (`CommandQueue::ensureResourceReadyForCPU`). When the
+/// sky's or the map's thread has begun one and not sent it off, it waits for the lock this call holds: neither goes on.
+extern "C" fn read(x: i32, y: i32, w: i32, h: i32, format: u32, kind: u32, to: P) {
+    type Read = unsafe extern "C" fn(i32, i32, i32, i32, u32, u32, P);
+    static READ: std::sync::OnceLock<Read> = std::sync::OnceLock::new();
+    let egl = crate::graphics::egl().expect("a context is current");
+    finish();
+    // SAFETY: OpenGL ES 3's own function, by its name; the arguments are the caller's.
+    unsafe { READ.get_or_init(|| std::mem::transmute::<*const c_void, Read>((egl.calls.eglGetProcAddress)(c"glReadPixels".as_ptr())))(x, y, w, h, format, kind, to) }
 }
