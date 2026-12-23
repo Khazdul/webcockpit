@@ -28,3 +28,7 @@ MUME Cockpit as a whole. Source: "Get Desktop" in `native/notes/platforms.md`, t
 - [ ] The files on `native-latest` (the owner's word), then push and release (the owner's word).
 
 ## Feedback
+
+- 2026-12-23: not quite happy with where the button is, nor sure that it shall be a button. Round 2: six other ways, on
+  the real start page: 1 a line at the top right, 2 the almanac's mirror, 3 a sign in chains under the menu, 4 a picture of the app
+  in its window, 5 a line under Enter MUME (proposed), 6 a balloon. Waiting for the pick. On the pages and the README: no word yet.
