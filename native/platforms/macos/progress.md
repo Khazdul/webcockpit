@@ -25,3 +25,6 @@ The package is 61 MB; 43 MB are the web's fonts, map and pictures.
 - The keychain knows the next version by the app's name in its signature (`tools/keychain.sh`).
 - Quit in the menu and in the Dock are the window's close button; a logout saves and ends.
 - In `app/`: `system::held`, Cmd is Ctrl on a Mac. Linux's scenes equal to the last bit.
+- For the borrowed Mac: the artifact `try-on-a-mac` of run 51374726191 (on the owner's word, gone 2026-12-26 16:49 UTC).
+- GitHub had no Mac to give several times (15 min each), and ANGLE was built anew in the last run: the repository's caches (some
+  1 GB a system and lock file) push each other out. If it goes on, keep ANGLE's two files another way.
