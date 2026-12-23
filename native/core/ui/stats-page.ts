@@ -14,6 +14,7 @@ import { type StatsModel, buildStats, rateSeries } from '../../../src/runs/stats
 import type { Session } from '../../../src/runs/stitch';
 import { eventsOf } from '../stats-runs';
 import { LargePage } from './characters-page';
+import { star } from './history-page';
 import type { Drawn } from './kit';
 import { LK, WELL_IN, rule } from './lantern';
 import { type Font, type Rect, Svg, baseline, display, figures, fit, serif, width, wrap } from './svg';
@@ -159,7 +160,7 @@ export class StatsPage extends LargePage<StatsHost> {
       ly += (lines.length - 1) * 22;
       lx += width(wf, lines.at(-1)!);
       if (stars) s.text(lx, ly, ' ·', wf, { color: LK.dim });
-      for (let i = 0; i < stars; i++) star(s, lx + 20 + i * 15.7, ly - 5, 6.2);
+      for (let i = 0; i < stars; i++) star(s, lx + 20 + i * 15.7, ly - 5, 6.2, LK.gold);
       rule(s, 0, hh, w);
     });
     let y = TOP + hh + 1 + 14;
@@ -317,14 +318,6 @@ export class StatsPage extends LargePage<StatsHost> {
     rule(s, 0, HEAD + show, w);
     cells(HEAD + show + 1, t.total, { ...serif(16, false), bold: true }, LK.head);
   }
-}
-
-function star(s: Svg, x: number, y: number, r: number): void {
-  const at = (i: number): string => {
-    const [a, q] = [(Math.PI * i) / 5 - Math.PI / 2, i % 2 ? r * 0.4 : r];
-    return `${(x + q * Math.cos(a)).toFixed(2)} ${(y + q * Math.sin(a)).toFixed(2)}`;
-  };
-  s.raw(`<path d="M${Array.from({ length: 10 }, (_, i) => at(i)).join('L')}z" fill="${LK.gold}"/>`);
 }
 
 function spark(s: Svg, w: number, title: string, p: SparkPaths, color: string, end: string): void {

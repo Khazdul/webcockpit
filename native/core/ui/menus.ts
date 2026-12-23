@@ -220,7 +220,7 @@ export class Menus {
   }
 
   /** A session's Statistics, over the page that asks (History). */
-  openStats(session: Session): void {
+  private openStats(session: Session): void {
     this.ui.push(new StatsPage(this.ui, { session, library: () => this.h.runs.library() }));
   }
 
@@ -376,7 +376,7 @@ export class Menus {
   /** History, at one character's sessions with a name. */
   private history(character?: string): void {
     const { ui, scenery, h } = this;
-    ui.push(new HistoryPage(ui, scenery, { library: () => h.runs.library(), offline: () => h.cloud.state === 'offline' }, character));
+    ui.push(new HistoryPage(ui, scenery, { library: () => h.runs.library(), offline: () => h.cloud.state === 'offline', stats: (s) => this.openStats(s) }, character));
   }
 
   /** Back to the start page (Exit in the bar). */
