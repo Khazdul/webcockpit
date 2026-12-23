@@ -758,6 +758,5 @@ Object.assign(globalThis, {
     menus.flush();
     menus.tools.flush();
     flush();
-    lua.settle();
   },
 });

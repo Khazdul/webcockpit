@@ -35,10 +35,10 @@ beforeEach(async () => {
   script = r.script;
 });
 
-it('waits, and copies only the last of each', () => {
+it('waits, and copies only the last of each', async () => {
   for (const hp of [30, 20, 10]) rt.setData(['gmcp', 'Char', 'Vitals'], { hp });
   expect(put).not.toHaveBeenCalled();
-  later.settle();
+  await new Promise((r) => setTimeout(r, 300));
   expect(put.mock.calls).toEqual([[['gmcp', 'Char', 'Vitals'], { hp: 10 }]]);
   expect(call('gmcp.Char.Vitals.hp')).toBe(10);
 });
