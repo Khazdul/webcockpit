@@ -646,6 +646,12 @@ Object.assign(globalThis, {
       .catch((e: unknown) => sys(`Scripts could not start: ${e instanceof Error ? e.message : String(e)}`))
       .then(async () => {
         if (!(await cloud.fresh())) {
+          // After a log out the one chosen may be the account's, which the guest does not have.
+          const names = await profiles.names();
+          if (!names.includes(settings.profile) && names.includes('default')) {
+            settings.profile = 'default';
+            saveSettings();
+          }
           menus.ready(said);
           return cloud.start();
         }
