@@ -199,12 +199,12 @@ function useOffline(): boolean {
  * not kept across a change. The run log and the Spotlights viewer stand
  * over the tab they were opened from, so Back returns to it.
  */
-export const HistoryFrame = lookFrame(function HistoryFrame(p: { tab?: HistoryTab; character?: string }): VNode {
+export const HistoryFrame = lookFrame(function HistoryFrame(p: { tab?: HistoryTab; character?: string; share?: string }): VNode {
   const [tab, setTab] = useState<HistoryTab>(p.tab ?? 'sessions');
   const value = useMemo((): HistoryTabsValue => ({ tab, go: setTab }), [tab]);
   return (
     <HistoryTabsCtx.Provider value={value}>
-      {tab === 'sessions' ? <SessionsPage key="sessions" character={p.character} /> : tab === 'spotlights' ? <SpotlightsTab key="spotlights" /> : <DiaryPage key="diary" />}
+      {tab === 'sessions' ? <SessionsPage key="sessions" character={p.character} share={p.share} /> : tab === 'spotlights' ? <SpotlightsTab key="spotlights" /> : <DiaryPage key="diary" />}
     </HistoryTabsCtx.Provider>
   );
 });
@@ -212,14 +212,19 @@ export const HistoryFrame = lookFrame(function HistoryFrame(p: { tab?: HistoryTa
 /**
  * Opens History on `tab` (default Sessions) over the current frame;
  * `character`: Sessions filtered to that character's pill (a character
- * page's Runs, stage 84), any case. All takes the filter off.
+ * page's Runs, stage 84), any case. All takes the filter off. `share`: a
+ * session's id, whose Share opens once the session is here (`?share=`).
  */
-export function openHistory(nav: Nav, tab: HistoryTab = 'sessions', o: { character?: string } = {}): void {
-  nav.push(o.character ? <HistoryFrame tab={tab} character={o.character} /> : <HistoryFrame tab={tab} />);
+export function openHistory(nav: Nav, tab: HistoryTab = 'sessions', o: { character?: string; share?: string } = {}): void {
+  nav.push(<HistoryFrame tab={tab} {...o} />);
 }
 
+/** How long `?share=` waits for its session, and what is said when it did not come. */
+const SHARE_WAIT_MS = 20_000;
+export const SHARE_NOT_HERE = 'That session is not here. Log in to the account it is saved in, then choose Share.';
+
 /** The Sessions tab: the History page of stage 45, under History's tab strip. */
-export function SessionsPage(p: { character?: string | undefined } = {}): VNode {
+export function SessionsPage(p: { character?: string | undefined; share?: string | undefined } = {}): VNode {
   const { runs, openRunLog } = useServices();
   const nav = useNav();
   const isTop = useIsTop();
@@ -540,6 +545,26 @@ export function SessionsPage(p: { character?: string | undefined } = {}): VNode 
         return;
     }
   };
+
+  // `?share=<session>`: its Share opens as soon as it is here. The account's sessions come with the first sync.
+  const asked = useRef(p.share ?? null);
+  useEffect(() => {
+    if (!asked.current) return;
+    const t = setTimeout(() => {
+      if (!asked.current) return;
+      asked.current = null;
+      if (alive.current) nav.flash(SHARE_NOT_HERE, 'fail', 15_000);
+    }, SHARE_WAIT_MS);
+    return () => clearTimeout(t);
+  }, []);
+  useEffect(() => {
+    const i = asked.current && isTop ? list.findIndex((s) => s.id === asked.current) : -1;
+    const s = list[i];
+    if (!s) return;
+    asked.current = null;
+    moveTo(i);
+    if (s.hasLog) openAfterFetch(s, () => <ExportEditorFrame session={s} />);
+  }, [list, isTop]);
 
   const lc = useListCursor({
     count: list.length,

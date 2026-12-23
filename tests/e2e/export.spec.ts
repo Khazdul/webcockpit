@@ -353,3 +353,20 @@ test('export editor: lines wrap at word boundaries', async ({ page }) => {
   expect(lines.length).toBeGreaterThan(1);
   expect(lines.join(' ')).toBe(text);
 });
+
+// The desktop app's Share (native/): `?share=<session>` opens that session's editor over the menu.
+test('?share=<session> opens its Share; one that is not here says so', async ({ page }) => {
+  await openHistory(page);
+  await expect(hist(page).locator('.wc-lk-tr')).toHaveCount(3);
+  const id = await page.evaluate(async () => {
+    const w = window as unknown as { __wc: { runs(): Promise<{ listSessions(us: number): Promise<{ id: string; character: string }[]> }> } };
+    return (await (await w.__wc.runs()).listSessions(Date.now() * 1000)).find((s) => s.character === 'Rasta')!.id;
+  });
+  await page.goto(`/?share=${encodeURIComponent(id)}`);
+  await expect(exp(page)).toBeVisible();
+  await expect(frame(page).locator('.wc-exp-name')).toHaveText('Rasta');
+  expect(new URL(page.url()).search).toBe('');
+  await page.goto('/?share=nosuch');
+  await expect(hist(page).locator('.wc-lk-tr')).toHaveCount(3);
+  await expect(page.getByText('That session is not here.')).toBeVisible({ timeout: 25_000 });
+});

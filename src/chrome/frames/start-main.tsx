@@ -168,6 +168,7 @@ export const StartMain = lookFrame(function StartMain(p: StartMainProps): VNode 
   useWatchReturn(openAccount);
   useCommunityAddress(openCommunityPage);
   useAccountAddress(openAccount);
+  useShareAddress(nav);
   // A page asked for a row when it popped back here (the share dialog's Open Community, start-request.ts).
   useEffect(() => {
     if (!isTop) return;
@@ -702,6 +703,15 @@ function useAccountAddress(openAccount: (opens: OwnerView['opens']) => void): vo
       },
       () => endArrival(),
     );
+  }, []);
+}
+
+// `<base>?share=<session>` (the desktop app's Share, native/): History opens over the
+// menu, and that session's Share once the session is here.
+function useShareAddress(nav: ReturnType<typeof useNav>): void {
+  useEffect(() => {
+    const share = takeStartQuery('share');
+    if (share) openHistory(nav, 'sessions', { share });
   }, []);
 }
 
