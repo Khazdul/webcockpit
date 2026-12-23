@@ -78,6 +78,27 @@ describe('RunLibrary', () => {
     expect(backupFileName(new Date(2026, 8, 27, 23, 1))).toBe('webcockpit-runs-2026-09-27.jsonl.gz');
   });
 
+  it('the sweep saves the rest of a saved session before it deletes, and not a run still recorded', async () => {
+    const { l, store, locks } = await lib();
+    const after = (id: string, prev: string, startedUs: number, over: Partial<RunMeta> = {}) =>
+      meta(id, startedUs, { summary: { startUs: startedUs, lastEventUs: startedUs + H, kills: 0, pkills: 0, deaths: 0, previousRunId: prev }, ...over });
+    await seed(store, meta('Rasta/1', T, { saved: true, rating: 3 }));
+    await seed(store, after('Rasta/2', 'Rasta/1', T + H)); // missed, and past its 14 days
+    await seed(store, after('Rasta/3', 'Rasta/2', T + 2 * H, { sealed: false, endedUs: null })); // the page crashed in it
+    await seed(store, meta('Gittan/1', T)); // never saved
+    await seed(store, meta('Melker/1', T, { saved: true }));
+    await seed(store, after('Melker/2', 'Melker/1', T + H, { sealed: false, endedUs: null })); // recorded in another tab
+    (locks as FakeLocks).held.add('webcockpit-run-Melker');
+    expect(await l.sweep(T + 20 * DAY_US)).toBe(1);
+    const runs = new Map((await store.listRuns()).map((r) => [r.runId, r]));
+    expect([...runs.keys()].sort()).toEqual(['Melker/1', 'Melker/2', 'Rasta/1', 'Rasta/2', 'Rasta/3']);
+    expect(runs.get('Rasta/1')!.rating).toBe(3);
+    expect(runs.get('Rasta/2')).toMatchObject({ saved: true, rating: 0 });
+    expect(runs.get('Rasta/3')).toMatchObject({ saved: true, sealed: true });
+    expect(runs.get('Melker/2')).toMatchObject({ sealed: false });
+    expect(runs.get('Melker/2')!.saved).toBeUndefined();
+  });
+
   it('saves and rates whole chains and removes them with their events and chunks', async () => {
     const { l, store } = await lib();
     await seed(store, meta('Rasta/1', T, { rating: 2, saved: true }));
@@ -288,6 +309,35 @@ describe('Recorder with run events', () => {
     expect(runs[0]!.sealed).toBe(true);
     expect((await store.getEvents(orphan)).map((r) => r.event.type)).toEqual(['run_start', 'orphan_close']);
     expect(await store.getRun(short)).toBeUndefined();
+  });
+
+  it('what is played of a saved session is saved with it when the run ends; an unsaved or removed one stays so', async () => {
+    const t = recorderSetup();
+    t.deriver.subscribe((e) => {
+      if (e.type === 'run_end') queueMicrotask(() => void t.runs.saveRest()); // as in src/app/app.ts
+    });
+    const store = (await t.rec.getStore())!;
+    const settle = () => new Promise((r) => setTimeout(r, 30));
+    const evening = async () => {
+      t.advance(5 * 60_000);
+      t.play();
+      t.gmcp('Char.Vitals', { xp: 1 });
+      await t.rec.flush();
+      const id = t.rec.runId!;
+      t.advance(60_000);
+      t.quit();
+      await settle();
+      return (await store.getRun(id))!;
+    };
+    const a = await evening();
+    const b = await evening();
+    expect([a.saved, b.saved]).toEqual([undefined, undefined]);
+    await t.runs.saveChain(4);
+    const c = await evening(); // a lost connection, not Exit
+    expect(c).toMatchObject({ saved: true, sealed: true, rating: 0 });
+    expect(await t.runs.chain()).toMatchObject({ rating: 4, runs: [{ runId: a.runId }, { runId: b.runId }, { runId: c.runId }] });
+    await (await t.runs.library())!.remove((await t.runs.chain())!);
+    expect((await evening()).saved).toBeUndefined();
   });
 
   it('Exit rating: > 0 saves the chain, 0 only re-saves a saved chain', async () => {

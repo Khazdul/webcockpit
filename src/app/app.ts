@@ -689,6 +689,10 @@ export class App {
     this.game.timers.installRules(this.script.system);
     this.runEvents.installRules(this.script.system);
     this.runs = new LiveRuns({ deriver: this.runEvents, recorder: this.recorder });
+    this.runEvents.subscribe((e) => {
+      // Once the recorder has heard of the end too (the same `conn.state`), so that its seal goes first.
+      if (e.type === 'run_end') queueMicrotask(() => void this.runs.saveRest().catch(() => {}));
+    });
     this.menuBar = barUi
       ? new MenuBar({
           clockEl: this.input.clockEl,

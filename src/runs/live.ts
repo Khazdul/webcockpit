@@ -19,6 +19,8 @@
 //   saveChain(r)     Exit with rating: r > 0 saves the chain with rating r;
 //                    0 re-saves an already saved chain keeping its ratings
 //                    and never creates a save
+//   saveRest()       a run has ended, however it did: when its chain is
+//                    saved, the run is saved with it (ADR 0212)
 //
 // Anchor: the run being recorded, or when disconnected the latest run that
 // started in this tab (never an older one; Inv §7.4 "Exit confirmation").
@@ -127,6 +129,12 @@ export class LiveRuns {
       out.push(...evs);
     }
     return out;
+  }
+
+  /** After a run's end (rent, a lost connection): what is played of a saved chain is saved with it. */
+  async saveRest(): Promise<void> {
+    const s = await this.chain();
+    if (s?.saved) await (await this.library())?.saveRest(s, this.clock());
   }
 
   /** Exit with rating (Inv §4.6). */

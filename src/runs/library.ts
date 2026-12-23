@@ -11,8 +11,11 @@
 //   exportDoc / saveExportDoc  the export editor's record of a session
 //                       (DB v6, keyed by the chain's first run id)
 //   save / remove       per chain (every run); Delete is the only way out
+//   saveRest(s)         a saved session's runs that are not saved yet (played
+//                       after the save) are saved with it (ADR 0212)
 //   sweep(now)          under the Web Lock `webcockpit-sweep` (one tab):
-//                       seals orphans whose lock is free, then deletes every
+//                       seals orphans whose lock is free, saves the rest of
+//                       every saved session, then deletes every
 //                       unsaved sealed run that started over 14 days ago,
 //                       and every export doc whose session run is gone
 //   backup / restore    all sealed runs as one gzip JSON-lines file
@@ -246,6 +249,18 @@ export class RunLibrary {
   }
 
   /**
+   * A session the player has saved is saved whole, also what was played of
+   * it after that (ADR 0212). Resolves with the runs that were not saved
+   * yet; none when the session is not saved (one removed has no saved run
+   * left).
+   */
+  async saveRest(session: Session, nowUs?: number): Promise<RunMeta[]> {
+    const runs = session.saved ? session.runs.filter((r) => !r.saved) : [];
+    if (runs.length) await this.save({ ...session, runs }, undefined, nowUs);
+    return runs;
+  }
+
+  /**
    * Deletes every run of the session (meta, chunks, events, its
    * `runCloud` row) and its export doc. Logged in with runs in the
    * cloud, that deletes them on every device and in the cloud (the
@@ -278,8 +293,10 @@ export class RunLibrary {
   }
 
   /**
-   * Retention (Inv §7.8): seals orphans whose lock is free, then deletes
-   * unsaved sealed runs that started more than 14 days before `nowUs`.
+   * Retention (Inv §7.8): seals orphans whose lock is free, saves what is
+   * not saved of a saved session (the page went away before its run's end
+   * could), then deletes unsaved sealed runs that started more than 14 days
+   * before `nowUs`.
    * Only one tab sweeps (Web Lock, `ifAvailable`). Resolves with the number
    * of runs deleted; never rejects.
    */
@@ -301,25 +318,21 @@ export class RunLibrary {
     let deleted = 0;
     const cutoff = nowUs - RETENTION_DAYS * DAY_US;
     for (const r of await this.store.listRuns()) {
-      if (r.sealed) {
-        if (!r.saved && r.startedUs < cutoff) {
-          await this.store.deleteRun(r.runId);
-          deleted++;
-        }
-        continue;
-      }
-      if (!this.locks) continue;
+      if (r.sealed || !this.locks) continue;
       const release = await acquire(this.locks, runLockName(r.character));
       if (!release) continue;
       try {
         if ((await this.store.sealOrphan(r, nowUs)) === 'deleted') deleted++;
-        else if (!r.saved && r.startedUs < cutoff) {
-          await this.store.deleteRun(r.runId);
-          deleted++;
-        }
       } finally {
         release();
       }
+    }
+    // (Not a run still recorded, here or in another tab: its end does it.)
+    for (const s of await this.listSessions(nowUs)) await this.saveRest(s, nowUs);
+    for (const r of await this.store.listRuns()) {
+      if (!r.sealed || r.saved || r.startedUs >= cutoff) continue;
+      await this.store.deleteRun(r.runId);
+      deleted++;
     }
     // Export docs of sessions whose first run is gone (deleted above, or a
     // chain whose first run expired before the rest); a session in the
