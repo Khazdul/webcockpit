@@ -38,3 +38,5 @@ MUME Cockpit as a whole. Source: "Get Desktop" in `native/notes/platforms.md`, t
   ways in. For 8: with an account's Characters row the menu is 42 px higher; it must be tried in a low window.
 - 2026-12-23, after round 3: 7 it is to be, with the marks alone, no names. Round 4: 7a the text over the marks, 7b one line,
   7c with the quote's ornament (proposed), 7d a sentence, 7e round iron buttons.
+- 2026-12-23, the README: far too long, too many details and pictures; sum it up, and link to a page of screenshots. Done:
+  1573 words to 386, one picture; the other 15 are in `docs/screenshots.md`. Waiting for the owner's word on it.
