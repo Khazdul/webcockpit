@@ -1,6 +1,6 @@
 // What sends a balloon up: the run's events, rated as the web client's, only
-// while Balloons is on; and `#weather balloon`.
-import { expect, it } from 'vitest';
+// while Balloons is on; `#weather balloon`, and `#weather demo`.
+import { expect, it, vi } from 'vitest';
 import { Bus } from '../../src/core/bus';
 import { GameState } from '../../src/gmcp/state';
 import type { RunEvent } from '../../src/runs/events';
@@ -18,13 +18,18 @@ function setup(chain: RunEvent[]) {
   const live: RunEvent[] = [];
   let tell: ((e: RunEvent) => void) | null = null;
   const at = { W: 1200, H: 900, out: { x: 0, y: 0, w: 900, h: 880 }, panes: [], cell: { w: 9, h: 18, dpr: 2 } };
+  const [all, said]: [ToSky[], string[]] = [[], []];
   const weather = new Weather({
     bus: new Bus(),
     game: new GameState(),
     settings,
     cockpit: { setSky: () => {}, inWeather: () => at } as unknown as Cockpit,
+    sys: (l) => said.push(l),
     playing: () => true,
-    post: (m) => m.t === 'balloon' && sent.push(m),
+    post: (m) => {
+      all.push(m);
+      if (m.t === 'balloon') sent.push(m);
+    },
     runs: { subscribe: (fn) => ((tell = fn), () => void (tell = null)), live: () => live, chain: () => Promise.resolve([...chain, ...live]) },
   });
   settings.subscribe(() => weather.sync());
@@ -34,7 +39,7 @@ function setup(chain: RunEvent[]) {
     tell?.(e);
   };
   const turn = (on: boolean): void => settings.update((d) => void (d.weather.balloons = on));
-  return { weather, settings, sent, happen, turn, follows: () => tell !== null };
+  return { all, said, weather, settings, sent, happen, turn, follows: () => tell !== null };
 }
 
 it('is off until it is turned on, and stops when it or the weather is turned off', () => {
@@ -69,4 +74,32 @@ it('#weather balloon sends one with Balloons off too, and says why none comes', 
   t.settings.update((d) => void (d.weather.enabled = false));
   expect(t.weather.command('balloon')).toMatch(/are off/);
   expect(t.sent).toHaveLength(1);
+});
+
+it('#weather demo plays the script and gives the game its weather back', () => {
+  vi.useFakeTimers();
+  const t = setup([]);
+  t.settings.update((d) => void (d.weather.fog = false));
+  expect(t.weather.command('demo hail')).toMatch(/^#weather demo \[sunrise\|/);
+  expect(t.weather.command('demo')).toMatch(/^Weather demo: about \d:\d\d\./);
+  expect(t.all.at(-1)).toMatchObject({ t: 'cats', cats: { fog: true } });
+  vi.advanceTimersByTime(60_000);
+  expect(t.said[0]).toMatch(/^1\/\d+ Night · stars: /);
+  expect(t.all.some((m) => m.t === 'speed' && m.speed > 1)).toBe(true);
+  vi.advanceTimersByTime(300_000);
+  expect(t.said.at(-1)).toMatch(/^The demo is over/);
+  expect(t.sent.length).toBeGreaterThan(0);
+  expect(t.all.filter((m) => m.t === 'speed').at(-1)).toEqual({ t: 'speed', speed: 1 });
+  expect(t.all.filter((m) => m.t === 'cats').at(-1)).toMatchObject({ cats: { fog: false } });
+  // Stopped, and ended by the switch.
+  t.weather.command('demo rain');
+  expect(t.weather.command('stop')).toMatch(/^The demo is over/);
+  expect(t.weather.command('stop')).toBe('No demo is on.');
+  t.weather.command('demo snow');
+  t.settings.update((d) => void (d.weather.enabled = false));
+  const n = t.said.length;
+  vi.advanceTimersByTime(300_000);
+  expect(t.said).toHaveLength(n);
+  expect(t.weather.command('demo')).toMatch(/are off/);
+  vi.useRealTimers();
 });

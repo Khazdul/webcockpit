@@ -9,12 +9,12 @@ import type { GameState } from '../../src/gmcp/state';
 import type { SettingsStore } from '../../src/settings/store';
 import type { Settings } from '../../src/settings/types';
 import { geometryDiff, protectFor } from '../../src/weather/geometry';
-import type { Categories, Geometry, WeatherEvent, WeatherState } from '../../src/weather/protocol';
+import { ALL_CATEGORIES, type Categories, type Geometry, type WeatherEvent, type WeatherState } from '../../src/weather/protocol';
 import { ALMANAC_MS, WeatherSignals, vitalsState } from '../../src/weather/signals';
 import { BURST_GAP_MS, SAMPLE_BURST, type Face, type Notice, SAMPLE_KILLS, noticeOf, raterFor, sampleNotice } from '../../src/weather/balloons/feed';
 import { type PassengerId, passengerOf } from '../../src/weather/balloons/passenger';
 import { skyModeOf } from '../../src/weather/controller';
-import { BALLOON_WORDS, parseWeatherCommand } from '../../src/weather/demo-script';
+import { BALLOON_WORDS, DEMO_SCRIPTS, type DemoAction, clockText, demoPlan, parseWeatherCommand } from '../../src/weather/demo-script';
 import type { WeatherRuns } from '../../src/weather/hook';
 import type { RunEvent } from '../../src/runs/events';
 import { KillRater } from '../../src/runs/kill-rating';
@@ -29,6 +29,8 @@ export interface WeatherHost {
   /** The game view is there, not the start page. */
   playing(): boolean;
   post(m: ToSky): void;
+  /** A line for the player, later than the command's answer (the demo's). */
+  sys(text: string): void;
   /** The run's kills, for the balloons. */
   runs: WeatherRuns;
 }
@@ -80,7 +82,7 @@ export class Weather {
     if (s.weather.balloons) this.unfollow ??= this.follow();
     else this.leave();
     const theme = { bg: s.appearance.bg, fg: s.appearance.fg };
-    const cats = categoriesOf(s);
+    const cats = this.demo ? { ...ALL_CATEGORIES } : categoriesOf(s);
     const [look, kinds] = [JSON.stringify(theme), JSON.stringify(cats)];
     if (!this.signals) {
       this.signals = this.begin();
@@ -97,10 +99,13 @@ export class Weather {
   /** `#weather rain night`: tries a weather out over the game's, until `#weather` alone; gives what to say. */
   command(args: string): string {
     if (/^balloon\b/i.test(args)) return this.balloon(args);
+    if (/^demo\b/i.test(args.trim())) return this.play(args);
+    const shown = this.demoOff();
+    if (/^stop$/i.test(args.trim())) return shown ? "The demo is over; the weather is the game's again." : 'No demo is on.';
     const words = args.toLowerCase().split(/\s+/).filter(Boolean);
     const known = ['off', ...Object.keys(TRY), ...EVENTS];
     const odd = words.find((w) => !known.includes(w));
-    if (odd) return `#weather: ${known.join(', ')}; several at once, or nothing for the game's own. A balloon: #weather balloon [as ${'<passenger>'}] [${BALLOON_WORDS.join('|')}].`;
+    if (odd) return `#weather: ${known.join(', ')}; several at once, or nothing for the game's own. A balloon: #weather balloon [as ${'<passenger>'}] [${BALLOON_WORDS.join('|')}]. All of it in three minutes: #weather demo.`;
     this.held = words[0] === 'off';
     this.sync();
     if (this.held) return 'No weather until #weather.';
@@ -117,6 +122,62 @@ export class Weather {
     return `Trying ${words.join(', ')}; #weather alone gives the game's back.`;
   }
   private tried: Partial<WeatherState> = {};
+  /** `#weather demo [sunrise|sunset|snow|birds|rain]`: the web's script (src/weather/demo.ts), its captions as lines. */
+  private play(args: string): string {
+    const c = parseWeatherCommand(args);
+    if (c.kind === 'stop') return this.command('stop');
+    if (c.kind !== 'demo') return `#weather demo [${Object.keys(DEMO_SCRIPTS).filter((k) => k !== 'all').join('|')}], or #weather stop.`;
+    this.demoOff();
+    this.held = false;
+    this.tried = {};
+    const plan = demoPlan({ pace: c.pace }, DEMO_SCRIPTS[c.scene]);
+    const d = (this.demo = { pins: {} as Partial<WeatherState>, pace: plan.pace, timer: undefined as ReturnType<typeof setTimeout> | undefined });
+    this.sync();
+    if (!this.signals) {
+      this.demo = null;
+      return '#weather: Weather effects are off (Settings, Weather effects).';
+    }
+    const t0 = Date.now();
+    let next = 0;
+    const run = (): void => {
+      for (let e = plan.events[next]; e && e.t <= Date.now() - t0; e = plan.events[++next]) {
+        if ('act' in e) this.act(d, e.act);
+        else if ('step' in e) this.h.sys(`${e.step + 1}/${plan.script.length} ${plan.script[e.step]!.title}: ${plan.script[e.step]!.look}`);
+        else return void (this.demoOff() && this.h.sys("The demo is over; the weather is the game's again."));
+      }
+      d.timer = setTimeout(run, plan.events[next]!.t - (Date.now() - t0));
+    };
+    // (After the answer below.)
+    d.timer = setTimeout(run, 0);
+    return `Weather demo: about ${clockText(plan.total)}. #weather stop ends it.`;
+  }
+  private demo: { pins: Partial<WeatherState>; pace: number; timer: ReturnType<typeof setTimeout> | undefined } | null = null;
+  private act(d: NonNullable<Weather['demo']>, a: DemoAction): void {
+    const { post } = this.h;
+    const at = (s: number): number => Date.now() + (s * 1000) / d.pace;
+    const pin = (p: Partial<WeatherState>, smooth = true): void => this.signals?.pin((d.pins = { ...d.pins, ...p }), smooth);
+    if ('pin' in a) pin(a.pin, !a.instant);
+    else if ('emit' in a) post({ t: 'event', name: a.emit, ...(a.data === undefined ? {} : { data: a.data }) });
+    else if ('turn' in a) pin(a.turn === 'rise' ? { dayAt: at(a.in) } : { nightAt: at(a.in) });
+    else if ('speed' in a) post({ t: 'speed', speed: a.speed });
+    else if ('moon' in a) pin({ moonUp: true, moonPhase: a.moon.phase, moonRiseAt: at(a.moon.in), moonSetAt: at(a.moon.in + a.moon.up) });
+    else if ('balloon' in a) this.send(sampleNotice(a.balloon));
+    else this.signals?.pin(null, true);
+  }
+  /** The game's weather, the player's kinds and the usual pace again; whether a demo was on. */
+  private demoOff(): boolean {
+    const d = this.demo;
+    if (!d) return false;
+    clearTimeout(d.timer);
+    this.demo = null;
+    if (this.signals) {
+      // (Also lifts the engine's guard against a second turn in one dawn.)
+      this.h.post({ t: 'speed', speed: 1 });
+      this.signals.pin(null, true);
+      this.sync();
+    }
+    return true;
+  }
   /** `#weather balloon …`, as the web has it; it flies with Balloons off too. */
   private balloon(args: string): string {
     const c = parseWeatherCommand(args);
@@ -213,6 +274,7 @@ export class Weather {
     if (!this.signals) return;
     for (const f of this.stop.splice(0)) f();
     this.signals = this.geom = null;
+    if (this.demoOff()) this.h.sys('The demo is over: the weather is not shown now.');
     this.leave();
     this.tried = {};
     this.h.post({ t: 'off' });
