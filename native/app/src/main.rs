@@ -1505,7 +1505,7 @@ impl ApplicationHandler<AppEvent> for App {
         match ev {
             AppEvent::Core(evs) => {
                 let laid = evs.iter().any(|e| matches!(e, CoreEvent::Panel(Panel::Layout(_))));
-                self.on_core(evs);
+                trace::took("news", || self.on_core(evs));
                 if laid {
                     self.place();
                     self.own_windows(el);

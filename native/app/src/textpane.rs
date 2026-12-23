@@ -498,6 +498,31 @@ mod tests {
     }
 
     #[test]
+    fn a_played_run_has_a_cursor_line_and_no_split() {
+        let mut p = pane(0);
+        p.band = Some(0x303030);
+        for i in 0..100 {
+            p.out.now = f64::from(i);
+            p.line(Line::plain(&format!("l{i} word"), NONE), false);
+        }
+        assert_eq!(p.split(), (10, 0));
+        assert_eq!(p.mark_at(3.0), None); // none yet: a click sets none
+        let drawn = |p: &mut TextPane| p.drawn = p.out.view(p.top.map_or(p.out.end(), |t| t.0 + 9), 0, 10, 10).into_iter().enumerate().map(|(i, r)| (i as f32, r, Half::Tail)).collect();
+        drawn(&mut p);
+        assert_eq!(p.set_mark(Mark::End), Some(None));
+        assert_eq!((p.mark, p.top), (Some(99), None));
+        assert_eq!(p.set_mark(Mark::By(-1)), Some(Some(98.0)));
+        assert_eq!(p.top, None); // it is seen already
+        assert_eq!(p.set_mark(Mark::By(-30)), Some(Some(68.0)));
+        assert_eq!(p.top, Some((68, 0)));
+        // Past the end is the last, in view again.
+        assert_eq!(p.set_mark(Mark::By(500)), Some(None));
+        assert_eq!((p.mark, p.top), (Some(99), None));
+        assert_eq!(p.set_mark(Mark::Off), None);
+        assert_eq!(p.mark, None);
+    }
+
+    #[test]
     fn a_drag_held_at_the_edge_scrolls() {
         let mut p = pane(100);
         p.cell = (10.0, 10.0);
