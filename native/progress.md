@@ -16,7 +16,9 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
    a one-line Group row, a help text about own images. Open rows of the app,
    small or a matter of taste: `notes/second-look.md`.
 4. Not built: sharing and publishing runs, Spotlights, Community, motion in
-   the menus; a desktop entry and a fixed place for the installed app.
+   the menus; a fixed place for the installed app (the owner's launcher entry,
+   `~/.local/share/applications/mumecockpit.desktop`, starts the one in
+   `app/target/release`).
 
 Waits for the owner: how many daily backups to keep; a name of the app's own in the usage statistics (a web
 release); approval of `intent.md`.
