@@ -551,7 +551,7 @@ pub fn rgb(c: Color, default: u32) -> [f32; 4] {
     let step = |n: u32| [0, 0x5f, 0x87, 0xaf, 0xd7, 0xff][n as usize % 6];
     let v = match c {
         NONE => default,
-        0..=15 | look::INPUT..=look::BOLD_FG => look::color(c).unwrap_or(default),
+        0..=15 | look::INPUT..=look::LAST => look::color(c).unwrap_or(default),
         16..=231 => step((c - 16) / 36) << 16 | step((c - 16) / 6) << 8 | step(c - 16),
         232..=255 => (8 + (c - 232) * 10) * 0x010101,
         _ => c & 0xffffff,

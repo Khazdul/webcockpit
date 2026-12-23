@@ -202,7 +202,6 @@ function tellLook(): void {
   const json = JSON.stringify(l);
   if (json === lookNow) return;
   lookNow = json;
-  text.look(store.get());
   out(['look', l]);
 }
 let view = '';

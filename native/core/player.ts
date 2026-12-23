@@ -235,7 +235,6 @@ export class Player {
     this.at = -1;
     store.subscribe((next, prev) => {
       if (this.store !== store) return;
-      text.look(next);
       if (!this.applying) {
         // The viewer moved, resized or hid a pane: it stays so after a step back.
         let { viewer } = this;
@@ -250,7 +249,6 @@ export class Player {
       this.changed();
     });
     this.compose();
-    text.look(store.get());
     this.tellLook();
 
     game.attach(bus);
