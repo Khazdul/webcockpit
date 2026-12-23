@@ -18,8 +18,9 @@ jobs:
       matrix:
         cpu: [arm64, x64]
     name: angle ${{ matrix.cpu }}
-    runs-on: macos-26
-    timeout-minutes: 120
+    # (Machines with macOS 26 are often all taken.)
+    runs-on: macos-15
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - id: kept
@@ -29,6 +30,7 @@ jobs:
           key: angle-${{ matrix.cpu }}-${{ hashFiles('native/platforms/macos/angle/build.sh') }}
       - if: steps.kept.outputs.cache-hit != 'true'
         run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           xcodebuild -version
           xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
           native/platforms/macos/angle/build.sh ${{ matrix.cpu }} angle-${{ matrix.cpu }}
