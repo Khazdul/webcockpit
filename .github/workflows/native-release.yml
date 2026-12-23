@@ -1,0 +1,136 @@
+# A release of the desktop app: `git tag native-vX.Y.Z && git push origin native-vX.Y.Z`, with X.Y.Z the
+# version in native/app/Cargo.toml, on the owner's word each time. Each system is built and packed on its own; one that
+# fails is left out, and its players keep the last (native/notes/platforms.md). The files go to the release of the tag,
+# and last of all the signed list the apps read to the release `native-latest` (native/spec.md 6b).
+# A push of native/macos that changes this file is a rehearsal: all but the publishing, with a key made for the moment.
+name: native-release
+
+on:
+  push:
+    tags: ['native-v[0-9]*']
+    branches: [native/macos]
+    paths: ['.github/workflows/native-release.yml', 'native/tools/release.mjs']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-release-${{ github.ref }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: linux, on: ubuntu-24.04 }
+          - { system: windows, on: windows-2025 }
+          - { system: macos, on: macos-15 }
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - name: The tag is the app's version
+        if: github.ref_type == 'tag'
+        run: |
+          v=$(sed -n 's/^version = "\(.*\)"/\1/p' native/app/Cargo.toml | head -1)
+          [ "$GITHUB_REF_NAME" = "native-v$v" ]
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Linux, on an old system
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends squashfs-tools fuse3
+          native/platforms/linux/package/old-system.sh "$HOME/old"
+          mkdir out && native/platforms/linux/package/build.sh "$HOME/old/release/mumecockpit" out/MUME-Cockpit-x86_64.AppImage
+          out/MUME-Cockpit-x86_64.AppImage --version
+      - name: Windows
+        if: matrix.system == 'windows'
+        run: |
+          (cd native/app && cargo build --release --locked)
+          native/platforms/windows/package/build.sh native/app/target/release/mumecockpit.exe out
+      - id: angle
+        if: matrix.system == 'macos'
+        uses: actions/cache@v6
+        with:
+          path: angle-arm64
+          key: angle-arm64-${{ hashFiles('native/platforms/macos/angle/build.sh') }}
+      - name: macOS
+        if: matrix.system == 'macos'
+        run: |
+          if [ ! -f angle-arm64/libEGL.dylib ]; then
+            sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+            native/platforms/macos/angle/build.sh arm64 angle-arm64
+          fi
+          (cd native/app && cargo build --release --locked)
+          native/platforms/macos/package/build.sh native/app/target/release/mumecockpit angle-arm64 out
+          swift native/platforms/macos/tools/big-screen.swift
+          native/platforms/macos/package/check.sh out/*.dmg pictures
+      # (A day: only on their way to the job below.)
+      - uses: actions/upload-artifact@v7
+        if: github.ref_type == 'tag'
+        with: { name: 'out-${{ matrix.system }}', path: out, retention-days: 1, if-no-files-found: error }
+      - name: Rehearsed
+        if: github.ref_type != 'tag'
+        run: |
+          case ${{ matrix.system }} in linux) f=linux-x86_64=$(ls out/*.AppImage);; windows) f=windows-x86_64=$(ls out/*.zip);; macos) f=macos-aarch64=$(ls out/*.zip);; esac
+          node -e 'console.log(require("node:crypto").generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }))' > key
+          export RELEASE_KEY="$(cat key)"; rm key
+          node native/tools/release.mjs list --version 0.0.1 --page https://example.invalid/ --base https://example.invalid/files --out latest.json "$f"
+          node native/tools/release.mjs check latest.json --key "$(node native/tools/release.mjs public)"
+
+  publish:
+    needs: build
+    # (Also when a system failed: it is left out. With none there is nothing to give out, and the first step stops.)
+    if: ${{ !cancelled() && github.ref_type == 'tag' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - uses: actions/download-artifact@v8
+        with: { pattern: out-*, path: out }
+      - name: The files
+        run: |
+          ls -lR out
+          page="https://github.com/$GH_REPO/releases/tag/$GITHUB_REF_NAME"
+          files=$(find out -type f | sort); [ -n "$files" ]
+          (cd out && find . -type f -exec sha256sum {} + | sed 's|  \./[^/]*/|  |') > SHA256SUMS
+          gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --title "MUME Cockpit for the desktop ${GITHUB_REF_NAME#native-v}" --notes "The AppImage is for Linux, the setup for Windows, the .dmg for a Mac with Apple's processor. The .zip files are what the app updates itself with."
+          echo "$files" | tr '\n' '\0' | xargs -0 gh release upload "$GITHUB_REF_NAME" SHA256SUMS --clobber
+          echo "PAGE=$page" >> "$GITHUB_ENV"
+      - name: The signed list, last
+        env:
+          RELEASE_KEY: ${{ secrets.RELEASE_KEY }}
+        run: |
+          rows=()
+          for s in linux-x86_64:out/out-linux/*.AppImage windows-x86_64:out/out-windows/*.zip macos-aarch64:out/out-macos/*.zip; do
+            f=$(compgen -G "${s#*:}" | head -1 || true); [ -z "$f" ] || rows+=("${s%%:*}=$f")
+          done
+          gh release view native-latest > /dev/null 2>&1 || gh release create native-latest --target "$GITHUB_SHA" --prerelease --latest=false --title 'The newest version, for the app' --notes 'The app reads latest.json to know that there is a new version. The versions themselves are the other releases.'
+          before=()
+          if gh release download native-latest -p latest.json -O before.json 2>/dev/null; then before=(--before before.json); fi
+          node native/tools/release.mjs list --version "${GITHUB_REF_NAME#native-v}" --page "$PAGE" --base "https://github.com/$GH_REPO/releases/download/$GITHUB_REF_NAME" "${before[@]}" --out latest.json "${rows[@]}"
+          key=$(sed -n 's/^const KEYS.*"\([0-9a-f]\{64\}\)".*/\1/p' native/app/src/update.rs)
+          node native/tools/release.mjs check latest.json --key "$key" | tee list.json
+          # What the list says is what lies there, before anybody is told of it.
+          node -e 'for (const r of Object.values(JSON.parse(require("fs").readFileSync("list.json")).systems)) console.log(r.sha256 + " " + r.url)' | while read -r sum url; do
+            curl -fsSL --retry 5 "$url" | sha256sum | grep -q "^$sum" || { echo "not what it should be: $url"; exit 1; }
+          done
+          gh release upload native-latest latest.json --clobber
