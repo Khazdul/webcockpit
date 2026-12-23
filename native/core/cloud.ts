@@ -18,7 +18,7 @@ import type { SyncKind } from '../../shared/cloud/api';
 import { isPlaying, setPlaying } from '../../src/core/playing';
 import { currentSpace } from '../../src/core/space';
 import { noteSynced, onStored } from '../../src/core/store-events';
-import type { ProfileStore } from '../../src/profiles/store';
+import { type ProfileStore, seedProfiles } from '../../src/profiles/store';
 import type { ScriptLibrary } from '../../src/scripts/library';
 import type { SettingsStore } from '../../src/settings/store';
 import { createAccountApi } from '../../src/cloud/account/api';
@@ -133,6 +133,14 @@ export function lostWords(list: readonly Unsynced[], drafts: readonly string[], 
     ...drafts.map((d) => `text not saved in the ${d.replace(':', ' ')}`),
     ...(runs ? [`${runs} recorded run${runs > 1 ? 's' : ''}`] : []),
   ]);
+}
+
+/** Said after a login: what the guest made is not gone; null when there is nothing. */
+export function guestWords(profiles: number, scripts: number, evenings: number): string | null {
+  const n = (k: number, one: string): string[] => (k ? [`${k} ${one}${k > 1 ? 's' : ''}`] : []);
+  const what = [...n(profiles, 'profile'), ...n(scripts, 'script'), ...n(evenings, 'recorded run')];
+  const one = profiles + scripts + evenings === 1;
+  return what.length ? `What you had without an account, ${and(what)}, is kept in this app: ${one ? 'it is' : 'they are'} back when you log out.` : null;
 }
 
 const WHY: Partial<Record<FlowErrorCode, string>> = {
@@ -450,10 +458,19 @@ export class Cloud {
     const r = await this.flows.startLogin(name, password).submit();
     if (r.ok) {
       localStorage.removeItem(TRIES);
-      return (await enterAccount(r.value.name)) ? null : 'The login could not be kept.';
+      return (await enterAccount(r.value.name, (await this.guests().catch(() => null)) ?? undefined)) ? null : 'The login could not be kept.';
     }
     if (r.code === 'invalid_login') localStorage.setItem(TRIES, JSON.stringify({ n: this.refused().n + 1, at: Date.now() }));
     return WHY[r.code] ?? r.code;
+  }
+
+  /** What the guest has made: not the profiles the app came with, nor the library's scripts. */
+  private async guests(): Promise<string | null> {
+    if (currentSpace().kind !== 'device') return null;
+    const seeds = new Map(seedProfiles().map((p) => [p.name, p.text]));
+    const profiles = (await this.h.profiles.list()).filter((p) => seeds.get(p.name) !== p.text).length;
+    const scripts = this.h.library().list().filter((s) => !s.bundled).length;
+    return guestWords(profiles, scripts, await this.h.runs.evenings());
   }
 
   async logout(force: boolean): Promise<void> {
