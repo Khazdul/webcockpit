@@ -1,0 +1,32 @@
+#!/bin/bash
+# Real keys and a real mouse on X11, with a window manager: APP=<program> tools/x11.sh tools/x11-keys.sh
+# (WM=openbox). Needs xdotool and xclip.
+cd "$(dirname "$0")/../../.." || exit 1
+[ "$XDG_SESSION_TYPE" = x11 ] && [ -z "$WAYLAND_DISPLAY" ] || { echo "only in tools/x11.sh"; exit 1; }
+t=$(mktemp -d) port=$((20000 + RANDOM % 20000))
+node tools/fake-login.mjs $port 60 > "$t/server.log" & srv=$!
+trap 'kill $app $srv 2> /dev/null; rm -rf "$t"' EXIT
+sleep 0.4
+"$APP" --enter --tcp 127.0.0.1:$port --dir "$t/app" > "$t/app.log" 2>&1 & app=$!
+yes() { local what=$1; shift; "$@" > /dev/null 2>&1 && echo "ok   $what" || { echo "FAIL $what"; bad=1; }; }
+got() { grep -qxF "< \"$2\"" "$t/server.log" && echo "ok   $1" || { echo "FAIL $1"; bad=1; }; }
+for _ in $(seq 50); do w=$(xdotool search --onlyvisible --class '^mumecockpit$' 2> /dev/null | head -1); [ -n "$w" ] && break; sleep 0.2; done
+yes 'a window with its class' [ -n "$w" ]
+sleep 2; xdotool windowfocus --sync "$w" 2> /dev/null; sleep 0.3
+say() { xdotool type --delay 15 "$1"; xdotool key Return; sleep "${2:-0.7}"; }
+say Gittan; got 'typed letters and Enter' Gittan
+say pw 1.2
+say 'say Hej ÅÄÖ é'; got 'letters past ASCII' 'say Hej ÅÄÖ é'
+say '#macro {Ctrl+F5} {score all}'; xdotool key ctrl+F5; sleep 0.5; got 'a key with Ctrl' 'score all'
+say '#macro {Numpad8} {north}'; xdotool key KP_8; sleep 0.5; got 'the number pad' north
+echo -n 'say pasted' | xclip -i -selection clipboard; xdotool key ctrl+a ctrl+v Return; sleep 0.6; got 'Ctrl+V' 'say pasted'
+eval "$(xdotool getwindowgeometry --shell "$w")"
+echo -n 'say primary' | xclip -i -selection primary; xdotool key ctrl+a BackSpace; xdotool mousemove $((X + 200)) $((Y + 150)) click 2; sleep 0.4; xdotool key Return; sleep 0.6; got 'the middle button' 'say primary'
+xdotool mousemove $((X + 2)) $((Y + HEIGHT - 60)) mousedown 1 mousemove $((X + 260)) $((Y + HEIGHT - 60)) mouseup 1; sleep 0.4
+yes 'what is marked is copied' [ -n "$(xclip -o -selection primary)" ] && [ "$(xclip -o -selection primary)" != 'say primary' ]
+say '#panes comm window' 1.5; yes 'a pane in a window of its own' xdotool search --onlyvisible --class '^mumecockpit-comm$'
+xdotool windowsize "$w" 1000 700; sleep 1; yes 'another size' kill -0 $app
+[ -n "$OUT" ] && import -window root "$OUT" 2> /dev/null
+kill $app; wait $app; yes 'asked to end, it ends in order' [ ! -e "$t/app/open" ]
+[ -n "$bad" ] && cat "$t/server.log" "$t/app.log" "$t/app/log.txt"
+exit ${bad:-0}

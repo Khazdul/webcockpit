@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=MUME Cockpit
+GenericName=MUD client
+Comment=Play MUME
+Exec=mumecockpit
+Icon=mumecockpit
+Terminal=false
+Categories=Game;RolePlaying;
+Keywords=mume;mud;webcockpit;
+StartupWMClass=mumecockpit

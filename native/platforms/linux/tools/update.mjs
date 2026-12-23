@@ -2,7 +2,8 @@
 //   node platforms/linux/tools/update.mjs <this version's program> <a newer one's> [case...]
 // (The newer: MUMECOCKPIT_VERSION=9.0.0 cargo build ....) On hidden workspace 8, against a server of its own with
 // a key of its own. The AppImage is a script that says it is one: what is in place is known by its number.
-// OUT=<folder>: the pictures.
+// With two real AppImages these are what is updated, and only the cases that need no script are run.
+// OUT=<folder>: the pictures. VIA=none: started here, not on workspace 8 (tools/x11.sh).
 import { execFileSync, spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import fs from 'node:fs';
@@ -19,9 +20,10 @@ const { privateKey } = generateKeyPairSync('ed25519');
 const other = generateKeyPairSync('ed25519').privateKey;
 const pictures = process.env.OUT ?? fs.mkdtempSync(path.join(os.tmpdir(), 'update-pictures-'));
 
+const real = old.endsWith('.AppImage');
 const like = (n, program, before = '') => `#!/bin/bash\n# number ${n}\nexport APPIMAGE=$(realpath "$0") APPDIR=${path.dirname(fs.realpathSync(program))}\n${before}\nexec ${program} "$@"\n`;
-const PRESS = ['wait 5000', 'type d', 'wait 3000'];
-const good = like('new', young);
+const PRESS = real ? ['wait 9000', 'type d', 'wait 9000'] : ['wait 5000', 'type d', 'wait 3000'];
+const good = real ? fs.readFileSync(young) : like('new', young);
 /** `file`: what the server gives as the new version. `ends`: what is in place at last, */
 const CASES = {
   works: { file: good, in: 'new', log: [`${NEW} is in place`, `${NEW} has reached its start page`] },
@@ -49,8 +51,9 @@ async function run(name) {
   fs.mkdirSync(at('apps'));
   fs.mkdirSync(at('data'));
   const app = at('apps', 'Test.AppImage');
-  fs.writeFileSync(app, like('old', old), { mode: 0o755 });
-  fs.writeFileSync(at('new'), c.file.replace('@DATA@', at('data')));
+  if (real) fs.copyFileSync(old, app);
+  else fs.writeFileSync(app, like('old', old), { mode: 0o755 });
+  fs.writeFileSync(at('new'), typeof c.file === 'string' ? c.file.replace('@DATA@', at('data')) : c.file);
   if (c.closed) fs.chmodSync(at('apps'), 0o555);
   let [asked, from, first] = [0, Date.now(), 0];
   const server = http.createServer((q, r) => {
@@ -67,9 +70,11 @@ async function run(name) {
   const port = 20000 + Math.floor(Math.random() * 20000);
   const game = spawn(process.execPath, [path.join(root, 'tools/fake-login.mjs'), port, 90], { stdio: 'ignore' });
   fs.writeFileSync(at('steps'), [...(c.steps ?? PRESS), `shot ${at('p.ppm')}`, ''].join('\n'));
-  execFileSync(path.join(root, 'platforms/linux/tools/hidden.sh'), ['1200x760', at('log'), app, '--tcp', `127.0.0.1:${port}`, '--dir', at('data'), '--size', '1200x760@1', '--play', at('steps'),
-    '--update', `http://127.0.0.1:${server.address().port}/latest.json`, '--update-key', publicHex(privateKey)]);
-  const until = Date.now() + 50_000;
+  const args = ['--tcp', `127.0.0.1:${port}`, '--dir', at('data'), '--size', '1200x760@1', '--play', at('steps'),
+    '--update', `http://127.0.0.1:${server.address().port}/latest.json`, '--update-key', publicHex(privateKey)];
+  if (process.env.VIA === 'none') spawn(app, args, { stdio: ['ignore', fs.openSync(at('log'), 'w'), 'inherit'] });
+  else execFileSync(path.join(root, 'platforms/linux/tools/hidden.sh'), ['1200x760', at('log'), app, ...args]);
+  const until = Date.now() + (real ? 90_000 : 50_000);
   while (!fs.existsSync(at('p.ppm')) && Date.now() < until) await sleep(100);
   await sleep(500);
   const read = (f) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
@@ -77,7 +82,8 @@ async function run(name) {
   const want = (what, ok) => ok || wrong.push(what);
   const said = read(at('data', 'log.txt'));
   want('no picture', fs.existsSync(at('p.ppm')));
-  want(`in place: ${read(app).split('\n')[1]}`, read(app).includes(`# number ${c.in}\n`));
+  const is = (f, n) => fs.existsSync(f) && (real ? fs.readFileSync(f).equals(fs.readFileSync(n === 'new' ? young : old)) : read(f).includes(`# number ${n}\n`));
+  want('the wrong one is in place', is(app, c.in));
   want(`it was ${asked ? '' : 'not '}fetched`, c.nofetch ? asked === 0 : asked > 0);
   if (c.after) want(`fetched after ${first} ms`, first > c.after);
   for (const l of c.log ?? []) want(`the log does not say "${l}"`, said.includes(l));
@@ -85,7 +91,7 @@ async function run(name) {
   else want(`a mark is left: ${read(at('data', 'update.json'))}`, !fs.existsSync(at('data', 'update.json')));
   want('the copy of the data is left', !fs.existsSync(at('data', 'data-before-update.sqlite')));
   want('half a file is left', !fs.readdirSync(at('apps')).some((f) => /\.(new|half)$/.test(f)));
-  if (c.in === 'new') want('the version before is not kept', read(at('apps', '.Test.AppImage.before')).includes('# number old'));
+  if (c.in === 'new') want('the version before is not kept', is(at('apps', '.Test.AppImage.before'), 'old'));
   if (fs.existsSync(at('p.ppm'))) execFileSync('magick', [at('p.ppm'), path.join(pictures, `${name}.png`)]);
   console.log(wrong.length ? `FAIL ${name}: ${wrong.join('; ')}\n${said}${read(at('log'))}` : `ok   ${name}`);
   game.kill();
@@ -95,7 +101,7 @@ async function run(name) {
   fs.rmSync(t, { recursive: true, force: true });
   return !wrong.length;
 }
-const names = only.length ? only : Object.keys(CASES);
+const names = only.length ? only : real ? ['works', 'cut-off', 'signed-by-another', 'does-not-start', 'where-nothing-may-be-written'] : Object.keys(CASES);
 const results = [];
 await Promise.all(Array.from({ length: 4 }, async () => {
   for (let n; (n = names.shift()); ) results.push(await run(n));
