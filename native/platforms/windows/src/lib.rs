@@ -10,6 +10,7 @@ mod files;
 mod graphics;
 mod keyring;
 mod link;
+mod package;
 
 pub use {
     choose::{pick_map, pick_picture},
@@ -19,4 +20,5 @@ pub use {
     graphics::{Aside, Screen, WindowGl, named, start},
     keyring::{secret_read, secret_write},
     link::{open_link, slept, watch},
+    package::{myself, update_back, update_put, update_to},
 };

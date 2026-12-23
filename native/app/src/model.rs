@@ -104,8 +104,10 @@ pub enum CoreEvent {
     Browse(String),
     /// The settings of how it looks.
     Look(Box<crate::look::Look>),
-    /// Another account's things: the app starts again.
+    /// Another account's things, or a new version: the app starts again.
     Restart,
+    /// The start page, or the game, is painted with all the app has read.
+    Ready,
     /// Something is not on the disk, and is lost if the app ends now; or all is.
     Unsaved(bool),
     /// `#exit`.

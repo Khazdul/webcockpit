@@ -1,0 +1,87 @@
+# The Linux package (native/platforms/linux/package): built on an old system, then run on X11, in
+# GNOME's and KDE's window managers, and on older and newer systems. It has no secrets and makes no release. The
+# package stays on the machine that built it; the artifact holds pictures only.
+name: native-linux
+
+on:
+  push:
+    branches: [main, native/linux]
+    paths: ['native/app/**', 'native/core/**', 'native/platforms/linux/**', '!native/**.md', 'native/tools/**', 'native/reference/**', 'src/**', 'public/**', 'package-lock.json', '.github/workflows/native-linux.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-linux-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      T: /home/runner/old
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/old
+          key: native-linux-old-${{ hashFiles('native/app/Cargo.lock') }}
+      - name: What it is tried with
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends squashfs-tools fuse3 xvfb openbox xdotool xclip imagemagick x11-xkb-utils \
+            libegl1 libgles2 libgl1-mesa-dri libxkbcommon0 libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libxrandr2 fontconfig
+          sudo ln -s "$(command -v convert)" /usr/local/bin/magick
+      - name: Build on the old system
+        run: |
+          MUMECOCKPIT_VERSION=9.0.0 native/platforms/linux/package/old-system.sh $T
+          cp $T/release/mumecockpit ~/newer
+          native/platforms/linux/package/old-system.sh $T
+      - name: The package
+        run: |
+          mkdir ~/apps && cd native/platforms/linux/package
+          ./build.sh $T/release/mumecockpit ~/apps/MUME-Cockpit-x86_64.AppImage
+          ./build.sh ~/newer ~/newer.AppImage
+          cd ~/apps && ./MUME-Cockpit-x86_64.AppImage --version && ./MUME-Cockpit-x86_64.AppImage --appimage-extract > /dev/null
+      - name: Real keys on X11
+        if: success() || failure()
+        env: { APP: /home/runner/apps/MUME-Cockpit-x86_64.AppImage, WM: openbox, OUT: /home/runner/pictures/keys.png }
+        run: mkdir -p ~/pictures && native/platforms/linux/tools/x11.sh native/platforms/linux/tools/x11-keys.sh
+      - name: The update, with the packages themselves
+        if: success() || failure()
+        run: mkdir -p ~/pictures && VIA=none OUT=~/pictures native/platforms/linux/tools/x11.sh node native/platforms/linux/tools/update.mjs ~/apps/MUME-Cockpit-x86_64.AppImage ~/newer.AppImage
+      - name: The scenes on other systems
+        if: success() || failure()
+        run: |
+          mkdir -p ~/pictures ~/logs
+          node=$(dirname "$(dirname "$(realpath "$(command -v node)")")")
+          try() { # image, desktops
+            local name; name=$(echo "$1" | tr ':/' '--')
+            if docker run --rm -v "$PWD:$PWD:ro" -v "$HOME/apps:/apps:ro" -v "$node:/node:ro" -v "$HOME/pictures:/pictures" -w "$PWD" \
+              "$1" sh native/platforms/linux/tools/other-system.sh "$name" $2 > ~/logs/$name.log 2>&1
+            then echo "ok   $1: $2"; else echo "FAIL $1: $2"; echo "$1" >> ~/logs/failed; fi
+          }
+          try debian:12 "x11" &
+          try ubuntu:22.04 "x11" &
+          wait
+          try fedora:latest "gnome kde x11" &
+          try archlinux:latest "gnome kde" &
+          wait
+          for l in ~/logs/*.log; do echo "== $l"; grep -v 'portal\|^$' "$l" | tail -n 60; done
+          [ ! -e ~/logs/failed ]
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures
+          path: ~/pictures
+          if-no-files-found: ignore
