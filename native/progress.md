@@ -18,11 +18,11 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
    `~/.local/share/applications/mumecockpit.desktop`, starts the one in
    `app/target/release`).
 5. Next: other systems, one folder and one session each, Linux the reference:
-   `notes/platforms.md` (proposed; `intent.md` and `spec.md` were revised with it).
-   It begins with step 1 on the owner's word.
+   `notes/platforms.md` (approved, as `intent.md` and `spec.md` are). **Begin with its
+   step 1.** A session for a system starts only when step 1 is done.
 
 Waits for the owner: how many daily backups to keep; a name of the app's own in the usage statistics (a web
-release); approval of `intent.md`.
+release); whether sessions may push `native/<system>` branches, which the builds at GitHub need.
 
 ## Status
 
@@ -43,7 +43,8 @@ release); approval of `intent.md`.
 | Spotlights and Diary (tabs of History) | built 2026-12-23; tried by the owner, who asked for the choice of characters and the downloads below |
 | Usage statistics | the app is counted as `other` |
 | Weather | built, over the game and behind the start page; balloons, off by default |
-| Intent and spec | drafts 2026-12-22, for the owner's approval |
+| Intent and spec | approved 2026-12-23 |
+| Other systems | planned (`notes/platforms.md`); step 1 not begun |
 
 Official, 2026-12-22 (`notes/research/latency/series-native-p1.sh`; through
 MMapper, mains, performance, 3 runs of 40 a cell; ms, server write -> first

@@ -1,8 +1,8 @@
 # Other systems: the plan
 
-> PROPOSED 2026-12-23, for the owner's word. Agreed with them already: one
-> repository, a folder and a Claude session for each system, Linux as the
-> reference, build and release first and mend on players' reports.
+> APPROVED by the owner 2026-12-23: one repository, a folder and a Claude
+> session for each system, Linux as the reference, build and release first and
+> mend on players' reports.
 
 ## Folders
 
@@ -95,17 +95,35 @@ measurement shows it is needed.
 |---|---|---|
 | Linux | an AppImage; for Arch a package (AUR) later | nothing |
 | Windows | an installer for the player alone, no administrator | a warning until it is signed and known. SignPath signs open projects free, if it takes us |
-| macOS | a `.dmg` | without Apple's approval it must be let through in System Settings. Approval needs the yearly membership, 99 USD |
+| macOS | a `.dmg` | it must be let through in System Settings, once; the site says how. (Apple's approval needs the yearly fee, which the owner does not pay) |
 
 **Get Desktop** on mumecockpit.com knows the visitor's system and goes to that
 file at GitHub, with the others in a list. A web release, when the first package is out.
 
 ## Steps
 
-1. The folders, the system's part taken out of `app/`, the reference pictures.
-   The owner's app is the same after it, and is measured again.
-2. Linux: build at GitHub, the package, updates. The owner's launcher starts the
-   installed app, not the build folder.
-3. Windows.
-4. macOS: ANGLE first, then the rest.
-5. Get Desktop, with the systems that are out.
+**1. The ground, one session, before any other begins.** Started side by side too
+early, the systems would each take `app/` apart in their own way.
+
+- The folders, with a CLAUDE.md and a progress.md for each system that a session can start from.
+- The system's part out of `app/` behind the one list of functions. Linux filled
+  in; Windows and macOS as stubs that compile and say what is missing.
+- The scenes and `reference/`, and the tool that compares.
+- A workflow at GitHub that builds all three and runs what runs. It must not touch the web's
+  deploy (`v*` tags only), and publishes nothing.
+- ANGLE looked at just far enough to know that the list of functions holds for a Mac.
+- The owner's app is the same after it: pictures, checks, and the pace beside the build before.
+
+Done when Linux is green and the other two compile.
+
+**2. Side by side, a session and a worktree each**, on branches `native/<system>`:
+
+- Linux: the package on an old glibc, X11 and other desktops, and **the update**
+  (shared code: the others take it from `main`). The owner's launcher starts the installed app.
+- Windows: a build that starts, its pictures, a virtual machine here, the installer.
+- macOS: ANGLE and shared pictures first, then the same. Built at GitHub; a borrowed Mac later.
+  The app gets the free local (ad hoc) signature that Apple's processors ask for.
+
+They meet in `main` often and in small pieces; what changes `app/` goes first.
+
+**3. Get Desktop** on the site with the systems that are out, and the first release.

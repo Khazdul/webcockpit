@@ -1,7 +1,7 @@
 # Native client: notes for Claude
 
 A native desktop client for MUME beside the web client in this repository.
-Read `intent.md` and `spec.md` (drafts until the owner approves them),
+Read `intent.md` and `spec.md` (approved 2026-12-23),
 `progress.md` (where it stands) and `notes/brainstorm.md` (how it was decided). The web client's `intent.md` and `spec.md` do not apply here, but
 its rules on language, commits and the owner's time do (`../CLAUDE.md`).
 

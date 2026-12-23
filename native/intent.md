@@ -1,6 +1,6 @@
 # MUME Cockpit for the desktop: intent
 
-> Status: DRAFT 2026-12-23, for the owner's approval. Written from the
+> Status: APPROVED by the owner 2026-12-23. Written from the
 > brainstorm (`notes/brainstorm.md`) after P1 passed; revised when the app had
 > nearly all of the web client and the owner asked for other systems. Applies to `native/`
 > only; the web client's `../intent.md` is untouched by it.
@@ -62,6 +62,7 @@ cost the web client. The folder can be deleted without a trace there.
 
 ## For the owner to decide
 
-1. Whether to pay Apple's yearly fee (99 USD), without which a Mac warns the
-   player off (`notes/platforms.md`). Not needed to build and try it.
-2. When the first version is given to others.
+When the first version is given to others.
+
+Decided: Apple's yearly fee is not paid (2026-12-23). Mac players let the app
+through in System Settings themselves, and the download page says how.

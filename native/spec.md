@@ -1,6 +1,6 @@
 # MUME Cockpit for the desktop: specification
 
-> Status: DRAFT 2026-12-23, for the owner's approval. Describes what is
+> Status: APPROVED by the owner 2026-12-23. Describes what is
 > built; `intent.md` wins over it. Where it says "as the web", the web
 > client's `../spec.md` holds.
 
