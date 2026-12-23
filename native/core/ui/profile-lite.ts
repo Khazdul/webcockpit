@@ -362,7 +362,7 @@ export class Lite {
       ops.push(['r', r.x / cw, (top + H) / ch, (r.w - 14) / cw, 1 / v.dpr / ch, INK.rule]);
       const e = list[i];
       if (!e) {
-        ops.push(['t', x, (top + (H - ch) / 2) / ch, `+ New ${KIND_ONE[this.kind]}`, on ? color : INK.faint, ITALIC]);
+        ops.push(['t', x, (top + (H - ch) / 2) / ch, cut(`+ New ${KIND_ONE[this.kind]}`), on ? color : INK.faint, ITALIC]);
         continue;
       }
       const bad = validateEntry(e, { patternVisited: this.seen(e.id) });
@@ -416,8 +416,9 @@ export class Lite {
     if (!e) {
       parts.put(d, ui, 'pe-detail', 8, r, [this.kind, this.list.length], (s, hots) => {
         const f = serif(18);
-        s.text(r.x + r.w / 2, r.y + 70, sentinelPrompt(this.kind, this.list.length), f, { color: LK.dim, anchor: 'middle' });
-        button(s, hots, r.x + r.w / 2 - 70, r.y + 96, { id: 'pe-add', label: `New ${KIND_ONE[this.kind]}`, icon: 'plus', small: true, press: () => act(() => this.add()) }, ui.hot);
+        const lines = wrap(f, sentinelPrompt(this.kind, this.list.length), r.w);
+        lines.forEach((l, i) => s.text(r.x + r.w / 2, r.y + 70 + i * 23, l, f, { color: LK.dim, anchor: 'middle' }));
+        button(s, hots, r.x + r.w / 2 - 70, r.y + 73 + lines.length * 23, { id: 'pe-add', label: `New ${KIND_ONE[this.kind]}`, icon: 'plus', small: true, press: () => act(() => this.add()) }, ui.hot);
       });
       return;
     }

@@ -391,7 +391,7 @@ export class ProfileEditor implements Page {
     parts.put(d, ui, 'pe-head', 7, head, [shown, live, h.connected(), this.zone === 'views'], (s, hots) => {
       if (over) backButton(s, hots, box, ui.hot, () => this.close());
       const f = display(22, 0.1);
-      const name = fit(f, h.name, r.w - 420);
+      const name = fit(f, h.name, r.w - (r.w > 640 ? 420 : 300));
       s.text(r.x, baseline(f, r.y + 5, 24), name, f, { color: LK.head });
       const at = r.x + host.measure(f.family, true, false, 22, 2.2, name) + 18;
       const fl = serif(15);
