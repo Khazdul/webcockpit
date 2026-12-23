@@ -80,6 +80,11 @@ impl Output {
         self.add(line);
     }
 
+    /// Its last `n` lines and what is not finished.
+    pub fn last(&self, n: usize) -> Output {
+        Output { lines: self.lines.iter().skip(self.lines.len().saturating_sub(n)).cloned().collect(), partial: self.partial.clone(), ..Output::default() }
+    }
+
     fn add(&mut self, mut line: Line) {
         line.at = self.now;
         self.lines.push_back(line);

@@ -51,7 +51,9 @@ export type PlayerWire =
   | ['look', Look]
   | ['at', number] // the time of the lines from here on, us
   | ['clear'] // it begins again
-  | ['mark', 'off' | 'end' | { by: number }]; // the cursor line
+  | ['mark', Mark] // the cursor line
+  | ['behind', boolean]; // much text comes: what is shown stays until this is false
+type Mark = 'off' | 'end' | { by: number };
 
 export interface PlayerHost {
   out(w: PlayerWire): void;
@@ -64,6 +66,8 @@ export interface PlayerHost {
 
 /** What waits while nothing is shown: more is not kept in the window either. */
 const WAITING = 60_000;
+/** So much of it goes to the window at a time: some ms of the core's thread. */
+const PIECE = 4000;
 
 const wall = (): Wall => ({
   now: Date.now,
@@ -157,7 +161,27 @@ export class Player {
     // The oldest go, but whole lines with all that belongs to them.
     let from = q.length - WAITING;
     while (from < q.length && q[from]![0] !== 'at') from++;
-    this.waiting = [...(q[0]![0] === 'clear' ? [q[0]!] : []), ...q.slice(from)];
+    // (No gap: what the window has from before goes too.)
+    this.waiting = [['clear'], ...q.slice(from)];
+  }
+
+  /** What waited goes to the window in pieces, which shows none of it before all is there. */
+  private hand = (): void => {
+    const q = this.waiting;
+    // (On its way again, or gone.)
+    if (!q || this.fast || this.closed) return void (this.handing = false);
+    for (const w of q.splice(0, PIECE)) this.h.out(w);
+    if (q.length) return void setTimeout(this.hand, 0);
+    this.waiting = null;
+    this.handing = false;
+    this.h.out(['behind', false]);
+    this.changed();
+  };
+  private handing = false;
+  private fast = false;
+  /** The cursor line moves: after all that is still on its way. */
+  mark(m: Mark): void {
+    this.say(['mark', m]);
   }
 
   private tellLook(): void {
@@ -336,10 +360,12 @@ export class Player {
       size: () => {},
       paint: (on) => {
         const q = this.waiting;
+        this.fast = !on;
         if (!on) this.waiting ??= [];
-        else if (q) {
-          this.waiting = null;
-          for (const w of q) h.out(w);
+        else if (q && !this.handing) {
+          this.handing = true;
+          h.out(['behind', true]);
+          this.hand();
         }
       },
       dispose: () => {

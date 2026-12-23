@@ -534,7 +534,7 @@ const menus = new Menus({
       player,
       host: {
         stage: (s) => out(['player', s && [s.inset, s.band]]),
-        mark: (m) => out(['mark', m]),
+        mark: (m) => player.mark(m),
         closed: () => {
           played = null;
           const said = kept ?? [];

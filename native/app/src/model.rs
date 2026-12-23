@@ -78,6 +78,8 @@ pub enum CoreEvent {
     Clear,
     /// Where the played run's cursor line goes, answered with `Marked`.
     Mark(Mark),
+    /// Much text of a played run comes: what is shown stays until it is there.
+    Behind(bool),
     /// MUME gives a text to edit, or only to read.
     Edit { key: String, title: String, text: String, read_only: bool, most: Option<usize> },
     /// `open`, `sending`, `disconnected` or `closed`, and why.
