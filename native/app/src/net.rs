@@ -12,6 +12,14 @@ use tungstenite::{Error, Message, WebSocket, client::IntoClientRequest, stream::
 
 /// A connection that is not up by then is given up, and so is each step of what is said first.
 const PATIENCE: Duration = Duration::from_secs(15);
+/// What was sent and nobody has acknowledged for so long says that the link is
+/// dead. The core asks the game for a sign every 10 s, so one that dies in
+/// silence is found within 30 s, and within 20 after a command. A phone's link
+/// that changes mast or goes through a short tunnel is back sooner; the
+/// system's own patience is some 15 minutes.
+const DEAD: Duration = Duration::from_secs(20);
+/// Silence before the system asks by itself (at the login the core does not), and between its questions.
+const ASK: (Duration, Duration) = (Duration::from_secs(10), Duration::from_secs(5));
 /// A sleep shorter than this is none.
 const NAP: Duration = Duration::from_secs(5);
 
@@ -75,6 +83,22 @@ fn reach(at: impl ToSocketAddrs, patience: Duration) -> Result<TcpStream, String
     Err(why)
 }
 
+/// The system watches over the link: one that is dead ends with `TimedOut`.
+fn watch(s: &TcpStream, dead: Duration, (idle, between): (Duration, Duration)) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    let set = |level, name, v: libc::c_int| {
+        // SAFETY: an int for an option that takes one, on a socket that is open.
+        match unsafe { libc::setsockopt(s.as_raw_fd(), level, name, (&raw const v).cast(), size_of_val(&v) as libc::socklen_t) } {
+            0 => Ok(()),
+            _ => Err(std::io::Error::last_os_error()),
+        }
+    };
+    set(libc::SOL_SOCKET, libc::SO_KEEPALIVE, 1)?;
+    set(libc::IPPROTO_TCP, libc::TCP_KEEPIDLE, idle.as_secs() as _)?;
+    set(libc::IPPROTO_TCP, libc::TCP_KEEPINTVL, between.as_secs() as _)?;
+    set(libc::IPPROTO_TCP, libc::TCP_USER_TIMEOUT, dead.as_millis() as _)
+}
+
 fn tcp_of(w: &WebSocket<MaybeTlsStream<TcpStream>>) -> &TcpStream {
     match w.get_ref() {
         MaybeTlsStream::Plain(s) => s,
@@ -126,6 +150,10 @@ impl Conn {
         }
         .map_err(|e| fail(&e))?;
         tcp.set_nodelay(true).and_then(|_| tcp.set_nonblocking(true)).map_err(|e| fail(&e))?;
+        // (Without it the link is as good; it only dies more slowly.)
+        if let Err(e) = watch(&tcp, DEAD, ASK) {
+            crate::log::say(&format!("net: {e}"));
+        }
         {
             let mut mine = self.0.lock().unwrap();
             // (Given up while it was on its way.)
@@ -142,6 +170,11 @@ impl Conn {
         unsafe { poller.add(&tcp, Event::readable(0)) }.map_err(|e| fail(&e))?;
         let mut events = Events::new();
         let mut buf = vec![0u8; 65536];
+        // As the web's socket says it (`isLinkLoss`), and why: core/main.ts has words for it.
+        let lost = |e: &std::io::Error| match e.kind() {
+            ErrorKind::TimedOut => format!("closed by server (code 1006): no answer for {} s", DEAD.as_secs()),
+            _ => format!("closed by server (code 1006): {e}"),
+        };
         let end = loop {
             let mut got = vec![];
             let mut end = None;
@@ -153,7 +186,7 @@ impl Conn {
                         Ok(0) => end = Some("closed by server".into()),
                         Ok(n) => got.extend_from_slice(&buf[..n]),
                         Err(e) if e.kind() == ErrorKind::WouldBlock => {}
-                        Err(e) => end = Some(format!("closed by server (code 1006): {e}")),
+                        Err(e) => end = Some(lost(&e)),
                     },
                     Some(Sock::Web(w)) => match w.read() {
                         Ok(Message::Binary(b)) => got.extend_from_slice(&b),
@@ -161,6 +194,7 @@ impl Conn {
                         Ok(Message::Close(f)) => end = Some(f.map_or("closed by server (code 1005)".into(), |f| format!("closed by server (code {})", u16::from(f.code)))),
                         Ok(_) => continue,
                         Err(Error::Io(e)) if e.kind() == ErrorKind::WouldBlock => {}
+                        Err(Error::Io(e)) if e.kind() == ErrorKind::TimedOut => end = Some(lost(&e)),
                         Err(_) => end = Some("closed by server (code 1006)".into()),
                     },
                 }
@@ -286,6 +320,40 @@ mod tests {
             Ok(a)
         });
         assert!(matches!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), NetEvent::Closed(r) if r == "closed by client"));
+    }
+
+    /// With packets really lost, in a network of its own: tools/dead-link.sh.
+    #[test]
+    #[ignore]
+    fn a_link_that_dies_without_a_word_is_found() {
+        let drops = |on: bool| {
+            let rules = if on { "add table inet t; add chain inet t c { type filter hook output priority 0; policy drop; }" } else { "delete table inet t" };
+            assert!(std::process::Command::new("nft").arg(rules).status().unwrap().success());
+        };
+        for say in [true, false] {
+            let l = TcpListener::bind("127.0.0.1:0").unwrap();
+            let (tx, rx) = channel();
+            let conn = Conn::open(Address::Tcp(l.local_addr().unwrap().to_string()), move |e| tx.send(e).unwrap());
+            let _server = l.accept().unwrap();
+            assert!(matches!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), NetEvent::Open));
+            // Gone for ten seconds, and back: it lives.
+            drops(true);
+            conn.send(b"look\n");
+            assert!(rx.recv_timeout(Duration::from_secs(10)).is_err());
+            drops(false);
+            assert!(rx.recv_timeout(Duration::from_secs(15)).is_err(), "a link that came back lives");
+            drops(true);
+            let begun = Instant::now();
+            if say {
+                conn.send(b"flee\n");
+            }
+            let end = rx.recv_timeout(Duration::from_secs(60)).unwrap();
+            let took = begun.elapsed().as_secs_f32();
+            drops(false);
+            println!("{}: found after {took:.1} s", if say { "after a command" } else { "in silence" });
+            assert!(matches!(end, NetEvent::Closed(r) if r == "closed by server (code 1006): no answer for 20 s"));
+            assert!((10.0..32.0).contains(&took));
+        }
     }
 
     #[test]

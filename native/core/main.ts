@@ -619,7 +619,7 @@ bus.on('conn.state', ({ state, reason }) => {
   if (state === 'disconnected') {
     out(['mask', false]);
     void writeBack.flush();
-    sys(`Connection closed: ${reason === REASON_BACKGROUND_LOST ? 'the link was lost while the computer slept' : reason || 'unknown reason'}`);
+    sys(`Connection closed: ${reason === REASON_BACKGROUND_LOST ? 'the link was lost while the computer slept' : /no answer for \d+ s$/.test(reason ?? '') ? `the link is dead, ${/no answer.*/.exec(reason!)![0]}` : reason || 'unknown reason'}`);
     void runs.ended();
     if (reason !== REASON_USER_RECONNECT) sys('Press Enter to reconnect.');
   }
