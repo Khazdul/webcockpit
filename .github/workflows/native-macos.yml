@@ -36,3 +36,27 @@ jobs:
         with:
           name: angle-${{ matrix.cpu }}
           path: angle-${{ matrix.cpu }}
+
+  trial:
+    needs: angle
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { on: macos-15, cpu: arm64 }
+          - { on: macos-26, cpu: arm64 }
+    name: trial ${{ matrix.on }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: angle-${{ matrix.cpu }}
+          path: angle
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --release
+        working-directory: native/platforms/macos/tools/angle
+      - run: |
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu
+          ANGLE_DIR=$PWD/angle perl -e 'alarm 300; exec @ARGV' native/platforms/macos/tools/angle/target/release/angle-trial
