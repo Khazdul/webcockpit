@@ -101,13 +101,13 @@ What the second look did not reach, in the same way. The numbers go on.
     `data.sqlite` that is no database. The window closed and only the terminal
     said why. Now a small window says what is wrong and where, leaves the file
     as it is, and Enter tries again (`folder.rs` `no_data`). Sure.
-19. **Not fixed: a data file damaged further in ends the app without a word.**
-    It opens, and the first read of the damaged part is a panic
-    (`store.rs`, "reading the store"): seen at once at the start with 40 KB
-    of noise written over it from byte 8192. log.txt has it, the player sees
-    a window that closes, each time. Rare. A `PRAGMA quick_check` only after a
-    run that ended badly (`running` is left then) would give 18's window
-    without making every start slower. Sure.
+19. **Fixed (96c80a76). A data file damaged further in ended the app without a
+    word** at the first read of the damaged part, at every start. After a run
+    that did not end in order (the file `open` is left in the folder) the whole
+    file is looked through before anything of it is read. A window like 18's
+    says so and names the newest daily copy; Enter looks again, O opens it as
+    it is. Nothing is restored or removed (`tools/damaged.sh`). A file damaged
+    while the app was closed in order is still found only by a crash first.
 20. **Fixed (e9cc2ffa). An old profile lost its letters at import.** A file in
     Latin-1 or Windows-1252 (an old JMC or TinTin++ one) got U+FFFD for each
     of its other letters, in the saved profile: `core/shim.js`'s TextDecoder
@@ -117,15 +117,15 @@ What the second look did not reach, in the same way. The numbers go on.
 
 ## Annoying
 
-21. **A link that dies without closing.** The stand-in stops answering: for
-    two minutes the only sign is a small amber dot in the bar, and `flee`
-    is echoed as if it went. The web does the same. By the code nothing asks
-    the system to notice it either (`net.rs` sets only nodelay, no keepalive or
-    user timeout; not tried on a network that is really gone). A line in the game text after some
-    seconds without an answer, in a fight at least, would help. `#reconnect` works.
-22. **After a login the guest's profiles, scripts and runs are out of sight and
-    nothing says where they went.** They are untouched and back after a log out.
-    The web moves them only when an account is made. A line at the login would do.
+21. **Fixed (61d13a3d). A link that dies without closing** showed only as a small
+    amber dot, and `flee` was echoed as if it went. What nobody has acknowledged
+    for 20 s now ends the connection, as a lost one: some 20 s after a command,
+    within 30 in silence (`tools/dead-link.sh` drops the packets). Nothing
+    reconnects by itself. A game that hangs while its machine still
+    acknowledges is not found so: the dot is the only sign, as on the web.
+22. **Fixed (b4bd376d, 262ece1d). After a login the guest's profiles, scripts and
+    runs were out of sight and nothing said where they went.** A line says what
+    is kept and that a log out brings it back, only when the guest had something.
 
 ## Small
 
@@ -134,20 +134,18 @@ What the second look did not reach, in the same way. The numbers go on.
 24. Fixed (a6cb23f3): the palette's hex field kept the old colour after another
     background was chosen.
 25. Fixed (fc757fb4): Group's Gear did not say that a token can be clicked.
-26. Fixed (f001b37c), for those who test: a start with `--tcp` opened the file
-    dialog for a picture on the desktop itself, out of the compositor it ran
-    in. Only `--play` kept it shut. "Import map file" still runs `zenity` in
-    any check but `--play` (`pick_map`).
-27. Without a file dialog on the desktop, the box that asks for a picture's path is
-    seen through: its words lie on those of the look picker behind it. Seen
-    once, with a wrong file named; other boxes over a page are not so.
-28. Random bytes are imported as a profile ("33 kept as they were, 0
-    warnings"). The importer is the web's.
+26. Fixed (f001b37c, 3e212e40), for those who test: a start with `--tcp` opened
+    the desktop's own file dialogs, for a picture and for a map file.
+27. Fixed (623989a4): the box that asks for a picture's path, on a desktop
+    without a file dialog, was seen through where the look picker lay under it.
+28. Fixed (fc4e1baa): random bytes were imported as a profile ("33 kept as they
+    were, 0 warnings"). A file that is no text, or is a zip, is refused with the
+    reason, for scripts too.
 29. Docking a pane from its own window leaves the pointer on the cross of the
     pane at the top: a double click could hide Character. Seen where it lands;
     the double click was not tried.
-30. A window of its own for the map has a strip of the theme's background at the right
-    and at the bottom, some 10 px: seen with a white map.
+30. Fixed (ca0d48c6): a window of its own for the map had a strip of the theme's
+    background at the right and at the bottom. It has the map's own now.
 
 ## Tried, and worked
 
