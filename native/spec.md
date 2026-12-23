@@ -203,6 +203,10 @@ release and after a change in how text reaches the screen.
 
 ## 8. Known gaps
 
+- With any script on, the core's work on a message from the game takes 0.1 to
+  0.5 ms more (`pace.sh --trace`, mapsearch on and off): it seems to be the
+  shared core's copy of each GMCP message into Lua (`src/scripts/host.ts`).
+  A folder without an account starts with mapsearch on, so it has this.
 - Through MMapper with a moving map, p90 is over the limit for every client
   (`progress.md`); the median meets it. Compositor to screen is not measured.
 - Long sessions are watched only sped up, against a stand-in.
