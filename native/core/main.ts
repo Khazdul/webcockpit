@@ -264,8 +264,9 @@ const padding = (): number => Math.round(store.get().appearance.padding * cell.d
 let mapCell: typeof cell | null = null;
 const files = new MapFiles(lazyDb(undefined, { device: true }), (n, bytes) => host.post(host.pack({ t: 'check', n, bytes })), () => out(['pick']));
 const map = new MapView({ ...paneEnv, bus, files, marks, notes, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw) });
+const liveRuns = playedRuns({ deriver: runEvents, recorder, library: () => runs.library() });
 const statistics = new StatisticsView({
-  ...paneEnv, ...playedRuns({ deriver: runEvents, recorder, library: () => runs.library() }),
+  ...paneEnv, ...liveRuns,
   tip: (text) => cockpit.say('statistics', text), copy: (text) => (out(['copy', text, false]), out(['copy', text, true])),
 });
 for (const p of [character, new GroupView(paneEnv, looks, (who) => menus.openLook(who)), new TimersView(paneEnv), comm, map, statistics]) cockpit.add(p);
@@ -274,7 +275,8 @@ game.subscribe((part) => {
   if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
   if (part === 'char') cockpit.relayout(); // the name is a title
 });
-const weather = new Weather({ bus, game, settings: store, cockpit, playing: () => menus.playing, post: (m) => host.sky(host.pack(m)) });
+const weather = new Weather({ bus, game, settings: store, cockpit, playing: () => menus.playing, post: (m) => host.sky(host.pack(m)),
+  runs: { subscribe: (fn) => runEvents.subscribe(fn), live: () => liveRuns.runs.current()?.events ?? [], chain: () => liveRuns.runs.chainEvents() } });
 cockpit.onLaid = () => weather.sync();
 store.subscribe(() => weather.sync());
 cockpit.onLayout(() => {

@@ -11,6 +11,13 @@ import type { Settings } from '../../src/settings/types';
 import { geometryDiff, protectFor } from '../../src/weather/geometry';
 import type { Categories, Geometry, WeatherEvent, WeatherState } from '../../src/weather/protocol';
 import { ALMANAC_MS, WeatherSignals, vitalsState } from '../../src/weather/signals';
+import { BURST_GAP_MS, SAMPLE_BURST, type Face, type Notice, SAMPLE_KILLS, noticeOf, raterFor, sampleNotice } from '../../src/weather/balloons/feed';
+import { type PassengerId, passengerOf } from '../../src/weather/balloons/passenger';
+import { skyModeOf } from '../../src/weather/controller';
+import { BALLOON_WORDS, parseWeatherCommand } from '../../src/weather/demo-script';
+import type { WeatherRuns } from '../../src/weather/hook';
+import type { RunEvent } from '../../src/runs/events';
+import { KillRater } from '../../src/runs/kill-rating';
 import type { Cockpit } from './cockpit';
 import type { ToSky } from './sky';
 
@@ -22,6 +29,8 @@ export interface WeatherHost {
   /** The game view is there, not the start page. */
   playing(): boolean;
   post(m: ToSky): void;
+  /** The run's kills, for the balloons. */
+  runs: WeatherRuns;
 }
 
 const categoriesOf = ({ weather: w }: Readonly<Settings>): Categories => ({ sky: w.sky, daySky: w.daySky, precipitation: w.precipitation, lightning: w.lightning, fog: w.fog, darkness: w.darkness, body: w.body });
@@ -48,6 +57,10 @@ const TRY: Readonly<Record<string, () => Partial<WeatherState>>> = {
 /** And what it can let happen once. */
 const EVENTS: readonly WeatherEvent[] = ['strike', 'gust', 'birds', 'glimpse', 'shoot', 'insect', 'darkness.start', 'darkness.end'];
 
+const RATED: readonly Face[] = ['poor', 'meh', 'good', 'great', 'superb'];
+const NO_RATER = new KillRater();
+const isKill = (e: RunEvent): boolean => e.type === 'kill' || e.type === 'pkill';
+
 export class Weather {
   private signals: WeatherSignals | null = null;
   private stop: (() => void)[] = [];
@@ -64,6 +77,8 @@ export class Weather {
     const geom = s.weather.enabled && !this.held && h.playing() ? this.measure(s) : null;
     h.cockpit.setSky(!!geom);
     if (!geom) return this.end();
+    if (s.weather.balloons) this.unfollow ??= this.follow();
+    else this.leave();
     const theme = { bg: s.appearance.bg, fg: s.appearance.fg };
     const cats = categoriesOf(s);
     const [look, kinds] = [JSON.stringify(theme), JSON.stringify(cats)];
@@ -81,10 +96,11 @@ export class Weather {
 
   /** `#weather rain night`: tries a weather out over the game's, until `#weather` alone; gives what to say. */
   command(args: string): string {
+    if (/^balloon\b/i.test(args)) return this.balloon(args);
     const words = args.toLowerCase().split(/\s+/).filter(Boolean);
     const known = ['off', ...Object.keys(TRY), ...EVENTS];
     const odd = words.find((w) => !known.includes(w));
-    if (odd) return `#weather: ${known.join(', ')}; several at once, or nothing for the game's own.`;
+    if (odd) return `#weather: ${known.join(', ')}; several at once, or nothing for the game's own. A balloon: #weather balloon [as ${'<passenger>'}] [${BALLOON_WORDS.join('|')}].`;
     this.held = words[0] === 'off';
     this.sync();
     if (this.held) return 'No weather until #weather.';
@@ -101,6 +117,54 @@ export class Weather {
     return `Trying ${words.join(', ')}; #weather alone gives the game's back.`;
   }
   private tried: Partial<WeatherState> = {};
+  /** `#weather balloon …`, as the web has it; it flies with Balloons off too. */
+  private balloon(args: string): string {
+    const c = parseWeatherCommand(args);
+    if (c.kind === 'balloon-race') {
+      const [race, sub] = [this.said('race'), this.said('subrace')];
+      return `Balloons: ${race || sub ? `race "${race ?? ''}", subrace "${sub ?? ''}"` : 'no race yet'}; the passenger is the ${passengerOf(race, sub)}.`;
+    }
+    if (c.kind !== 'balloon') return `#weather balloon [as ${'<passenger>'}] [${BALLOON_WORDS.join('|')}], or #weather balloon race.`;
+    if (!this.signals) return '#weather: Weather effects are off (Settings, Weather effects).';
+    if (c.what === 'burst') SAMPLE_BURST.forEach((k, i) => setTimeout(() => this.send(k, c.passenger), i * BURST_GAP_MS));
+    else this.send(c.what ? sampleNotice(c.what) : SAMPLE_KILLS[RATED[Math.floor(Math.random() * RATED.length)]!][0]!, c.passenger);
+    return this.h.settings.get().weather.balloons ? 'A balloon is on its way.' : 'Balloons are off in Settings, Weather effects; this one flies anyway.';
+  }
+  private said(k: string): string | null {
+    const v = this.h.game.char.statusVars.get(k);
+    return typeof v === 'string' ? v : null;
+  }
+  private send(notice: Notice, passenger: PassengerId = passengerOf(this.said('race'), this.said('subrace'))): void {
+    const at = this.h.cockpit.inWeather();
+    if (this.signals && at) this.h.post({ t: 'balloon', notice, passenger, sky: skyModeOf(this.signals.state()), dpr: at.cell.dpr });
+  }
+
+  /** Balloons is on: the kills of the run's chain before this one's, and the run's events from now (src/weather/balloons/notices.ts). */
+  private follow(): () => void {
+    const { runs } = this.h;
+    let prior: RunEvent[] = [];
+    let seed = 0;
+    const read = (): void => {
+      const n = ++seed;
+      prior = [];
+      runs.chain().then((all) => {
+        const live = new Set(runs.live());
+        if (n === seed) prior = all.filter((e) => isKill(e) && !live.has(e));
+      }).catch(() => {});
+    };
+    read();
+    const stop = runs.subscribe((e) => {
+      if (e.type === 'run_start') return read();
+      const n = noticeOf(e, isKill(e) ? raterFor(prior, runs.live()) : NO_RATER);
+      if (n) this.send(n);
+    });
+    return () => {
+      seed++;
+      stop();
+    };
+  }
+  private unfollow: (() => void) | null = null;
+
   /** `#weather off`: none, whatever the settings say. */
   private held = false;
 
@@ -141,10 +205,15 @@ export class Weather {
     return signals;
   }
 
+  private leave(): void {
+    this.unfollow?.();
+    this.unfollow = null;
+  }
   private end(): void {
     if (!this.signals) return;
     for (const f of this.stop.splice(0)) f();
     this.signals = this.geom = null;
+    this.leave();
     this.tried = {};
     this.h.post({ t: 'off' });
   }

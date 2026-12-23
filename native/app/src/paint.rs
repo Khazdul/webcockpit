@@ -26,7 +26,7 @@ pub fn assets() -> PathBuf {
 // ------------------------------------------------------------------ fonts
 
 /// Family, bold (600 and up), italic, file in public/fonts.
-const FACES: [(&str, bool, bool, &str); 24] = [
+const FACES: [(&str, bool, bool, &str); 28] = [
     ("Cinzel", false, false, "Cinzel-Medium-latin"),
     ("Cinzel", true, false, "Cinzel-Bold-latin"),
     ("Cormorant Garamond", false, false, "CormorantGaramond-Medium-latin"),
@@ -52,6 +52,11 @@ const FACES: [(&str, bool, bool, &str); 24] = [
     ("mononoki", false, false, "mononoki-Regular"),
     ("Noto Sans Mono", false, false, "NotoSansMono-Regular"),
     (LINING, false, false, "CormorantGaramond-Medium-latin"),
+    // The balloons' signs.
+    (LINING, true, false, "CormorantGaramond-SemiBold-latin"),
+    ("WCB Engraved", false, false, "WCBEngraved-Roman-latin"),
+    ("WCB Engraved", false, true, "WCBEngraved-Italic-latin"),
+    ("WCB Engraved SC", false, false, "WCBEngravedSC-Regular-latin"),
 ];
 /// Cormorant Garamond with figures as high as its capitals and all as wide
 /// (`font-variant-numeric: lining-nums tabular-nums`, which SVG text here has not).
@@ -293,7 +298,24 @@ pub fn drawing(text: &str, w: u32, h: u32) -> Option<sk::Pixmap> {
     svg(text, 1.0, w, h, &Held::new())
 }
 
+/// What `text` paints and no more, at most 4096 px a side: left, top, width, height, and the pixels.
+pub fn cutout(text: &str, scale: f32) -> Option<([f32; 4], Vec<u8>)> {
+    let tree = tree(text, scale, &Held::new())?;
+    let b = tree.root().abs_layer_bounding_box()?;
+    let (x, y) = ((b.left() * scale).floor() - 1.0, (b.top() * scale).floor() - 1.0);
+    let (w, h) = ((b.right() * scale).ceil() + 1.0 - x, (b.bottom() * scale).ceil() + 1.0 - y);
+    let mut map = sk::Pixmap::new(w.min(4096.0) as u32, h.min(4096.0) as u32)?;
+    resvg::render(&tree, sk::Transform::from_scale(scale, scale).post_translate(-x, -y), &mut map.as_mut());
+    Some(([x, y, map.width() as f32, map.height() as f32], map.take()))
+}
+
 fn svg(text: &str, scale: f32, w: u32, h: u32, held: &Held) -> Option<sk::Pixmap> {
+    let tree = tree(text, scale, held)?;
+    let mut map = sk::Pixmap::new(w, h)?;
+    resvg::render(&tree, sk::Transform::from_scale(scale, scale), &mut map.as_mut());
+    Some(map)
+}
+fn tree(text: &str, scale: f32, held: &Held) -> Option<usvg::Tree> {
     let text = &*hinted(text, scale);
     let faces = Faces;
     let file = usvg::ImageHrefResolver::default_string_resolver();
@@ -304,13 +326,10 @@ fn svg(text: &str, scale: f32, w: u32, h: u32, held: &Held) -> Option<sk::Pixmap
     let images = usvg::ImageHrefResolver { resolve_string, ..Default::default() };
     let resolvers = usvg::Resolvers { font: &faces, image_href: images, ..Default::default() };
     let options = usvg::Options { resources_dir: Some(assets()), ..Default::default() };
-    let tree = usvg::Tree::from_str(text, &options, &resolvers).map_err(|e| {
+    usvg::Tree::from_str(text, &options, &resolvers).map_err(|e| {
         eprintln!("{text}"); // (what a sheet says may be private: not in the file)
         crate::log::say(&format!("a sheet: {e}"));
-    }).ok()?;
-    let mut map = sk::Pixmap::new(w, h)?;
-    resvg::render(&tree, sk::Transform::from_scale(scale, scale), &mut map.as_mut());
-    Some(map)
+    }).ok()
 }
 
 /// Starts the thread; `ready` gets every picture, or the name of a sheet that is gone.
