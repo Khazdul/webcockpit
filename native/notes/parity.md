@@ -12,7 +12,9 @@ runs against `tools/fake-login.mjs`. Paths without a folder are in `native/`;
 In work already, so not listed: the Timers pane, the panes' gears and Settings
 and layouts, the profile and script editors, the usage heartbeat, choosing and
 sharing looks, History and playing runs. Known and later: weather, balloons,
-motion, Statistics, Spotlights, Community, export, import.
+motion, Statistics, Spotlights, Community, export, import. (**Done** since, as
+the Characters page: History with its runs, Statistics, the script editor, and
+export and import of profiles and scripts.)
 
 Rows marked **Done** were fixed in the night to 2026-12-23, and are left as they
 were written. Of the backups (10) only the rights are done: 700 and 600.

@@ -34,8 +34,10 @@ const made = (id: string, character: string, daysAgo: number, saved = false, rat
 };
 const word = (id: string): string => (sheets.get(id) ?? '').replace(/<[^>]*>/g, '|');
 
+const opened: string[] = [];
 const setup = async (n = 0) => {
   sheets.clear();
+  opened.length = 0;
   let all = [made('a', 'Gittan', 1), made('b', 'Borin', 2, true, 3), made('c', 'Gittan', 3), ...Array.from({ length: n }, (_, i) => made(`m${i}`, 'Rasta', 4 + i / 100))];
   const lib = {
     listSessions: async () => all,
@@ -46,7 +48,7 @@ const setup = async (n = 0) => {
     backup: vi.fn(async () => new Blob(['runs'])),
   };
   const ui = new Ui(() => {});
-  const page = new HistoryPage(ui, { sheets: () => [] } as unknown as Scenery, { library: async () => lib as unknown as RunLibrary, offline: () => false });
+  const page = new HistoryPage(ui, { sheets: () => [] } as unknown as Scenery, { library: async () => lib as unknown as RunLibrary, offline: () => false, stats: (s) => void opened.push(s.id) });
   ui.resize(1716, 1056, 1);
   ui.push(page);
   const still = async (): Promise<void> => {
@@ -138,4 +140,12 @@ it('backs up to a file, and asks before it replaces one', async () => {
   expect(write.mock.calls[0]![0]).toBe(`~/${backupFileName(new Date())}`);
   expect(new TextDecoder().decode(write.mock.calls[0]![1] as Uint8Array)).toBe('runs');
   expect(ui.top).toBe(page);
+});
+
+it("opens the chosen one's statistics", async () => {
+  const { key } = await setup();
+  await key('ArrowDown');
+  await key('t', 't');
+  expect(opened).toEqual(['b']);
+  expect(word('hist-card')).toContain('tats');
 });
