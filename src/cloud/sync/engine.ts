@@ -313,7 +313,15 @@ export class SyncEngine {
       const spec = this.specByKind.get(rec.kind);
       if (!spec) continue;
       const d = await this.codec.open(spec, rec.serverId, rec.remote.blob);
-      if (!d.ok) continue;
+      if (!d.ok) {
+        // Not for this client after all, or the other way round: `newer` asks for an update, so it is not left standing.
+        if (d.why !== rec.state) {
+          const next: SyncRecord = { ...rec, state: d.why };
+          recs.set(recId(rec.kind, rec.serverId), next);
+          retried.push(next);
+        }
+        continue;
+      }
       const next: SyncRecord = {
         ...rec,
         key: spec.key(d.body),

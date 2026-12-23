@@ -482,6 +482,22 @@ describe('a newer client', () => {
     expect(updated.status.get().state).toBe('synced');
   });
 
+  it('an item first met without a format for its kind asks for no update once the client has one that is not for it', async () => {
+    const { server, keys, clock, devices: [a, b] } = await account();
+    a!.local.set('profile', prof('warrior'));
+    await a!.sync();
+    const engine = (specs: KindSpec[]) => new SyncEngine({ local: b!.local, records: b!.records, remote: remoteFor(server, b!.link), keys, clock, specs });
+    await engine([]).sync();
+    expect([...b!.records.recs.values()].map((r) => r.state)).toEqual(['newer']);
+    const later = engine([{ ...profileSpec, decode: () => ({ ok: false, why: 'unreadable' }) }]);
+    await later.sync();
+    expect(later.status.get().state).toBe('synced');
+    expect([...b!.records.recs.values()].map((r) => r.state)).toEqual(['unreadable']);
+    // Its text is kept: a client that reads it gets it.
+    await engine([profileSpec]).sync();
+    expect(b!.names()).toEqual(['warrior']);
+  });
+
   it('a blob that does not open is left untouched', async () => {
     const { server, devices: [a] } = await account(['desktop']);
     const sid = 'B'.repeat(22);
