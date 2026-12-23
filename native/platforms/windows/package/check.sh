@@ -9,7 +9,7 @@ own="$(cygpath "$APPDATA")/mumecockpit"
 kept="$own/kept-by-check"
 [ ! -e "$place" ] || { echo "it is installed already: not touched"; exit 2; }
 # (What fails leaves nothing in the way of the next check.)
-trap 'if [ -e "$place/unins000.exe" ]; then "$place/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART; sleep 10; fi' EXIT
+trap 'if [ -e "$place/mumecockpit.exe" ]; then "$place/unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART || true; sleep 10; fi' EXIT
 quiet=(/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER)
 
 "$setup" "${quiet[@]}" "/LOG=$(cygpath -w "$out")\\setup.log"
@@ -44,5 +44,8 @@ for _ in $(seq 60); do [ -e "$place/mumecockpit.exe" ] || break; sleep 0.5; done
 if kill -0 $app 2>/dev/null; then echo "FAIL the app was left open"; exit 1; fi
 [ ! -e "$dir/open" ] || { echo "FAIL the app was ended without saving"; exit 1; }
 kill $game 2>/dev/null || true
+# (The way out takes itself away a moment later, and the next check wants the place empty.)
+for _ in $(seq 40); do [ -e "$place" ] || break; sleep 0.5; done
+[ ! -e "$place" ] || { echo "FAIL left: $(ls "$place")"; exit 1; }
 rm "$kept"; rmdir "$own" 2>/dev/null || true
 echo "ok   taken away in the middle of a game, which saved first; the player's own is left"

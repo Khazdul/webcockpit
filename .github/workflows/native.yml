@@ -80,7 +80,11 @@ jobs:
       - name: A screen for Windows's scenes
         if: matrix.system == 'windows'
         shell: pwsh
-        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          # (A window that opens under the pointer lights the row it is on.)
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 1919, 1079
       - name: A screen for the scenes
         if: matrix.system == 'macos'
         run: swift native/platforms/macos/tools/big-screen.swift
