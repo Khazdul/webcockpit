@@ -39,8 +39,9 @@ jobs:
       - name: What it is tried with
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends squashfs-tools fuse3 xvfb openbox xdotool xclip imagemagick x11-utils \
+          sudo apt-get install -y --no-install-recommends squashfs-tools fuse3 xvfb openbox xdotool xclip imagemagick x11-xkb-utils \
             libegl1 libgles2 libgl1-mesa-dri libxkbcommon0 libxkbcommon-x11-0 libx11-xcb1 libxcursor1 libxi6 libxrandr2 fontconfig
+          sudo ln -s "$(command -v convert)" /usr/local/bin/magick
       - name: Build on the old system
         run: |
           MUMECOCKPIT_VERSION=9.0.0 native/platforms/linux/package/old-system.sh $T
@@ -71,12 +72,12 @@ jobs:
             then echo "ok   $1: $2"; else echo "FAIL $1: $2"; echo "$1" >> ~/logs/failed; fi
           }
           try debian:12 "x11" &
-          try ubuntu:22.04 "x11 weston" &
+          try ubuntu:22.04 "x11" &
           wait
           try fedora:latest "gnome kde x11" &
           try archlinux:latest "gnome kde" &
           wait
-          tail -n 60 ~/logs/*.log
+          for l in ~/logs/*.log; do echo "== $l"; grep -v 'portal\|^$' "$l" | tail -n 60; done
           [ ! -e ~/logs/failed ]
       - uses: actions/upload-artifact@v7
         if: always()

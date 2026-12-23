@@ -19,7 +19,8 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
    `app/target/release`).
 5. Other systems (`notes/platforms.md`): **step 1 is done** (2026-12-23). Next is step 2: a
    session and a worktree each, started in `platforms/<system>/`; each has its
-   own `progress.md`. This file is the app's and what they share.
+   own `progress.md`. This file is the app's and what they share. The update (`spec.md` 6b) and Linux's
+   package are built; nothing is published. The signing key is made (2026-12-23) and in `KEYS`.
 
 Waits for the owner: how many daily backups to keep; a name of the app's own in the usage statistics (a web
 release).
@@ -44,7 +45,7 @@ release).
 | Usage statistics | the app is counted as `other` |
 | Weather | built, over the game and behind the start page; balloons, off by default |
 | Intent and spec | approved 2026-12-23 |
-| Other systems | step 1 done 2026-12-23: Linux green at GitHub, Windows and macOS compile (stubs) |
+| Other systems | step 1 done 2026-12-23: Linux green at GitHub, Windows and macOS compile (stubs). Step 2: the update and Linux's AppImage built 2026-12-23, not published |
 
 Official, 2026-12-22 (`notes/research/latency/series-native-p1.sh`; through
 MMapper, mains, performance, 3 runs of 40 a cell; ms, server write -> first
@@ -277,3 +278,12 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 - ANGLE was read, not run: `platforms/macos/CLAUDE.md`. One question can upset the plan
   there: the lock that contexts sharing textures have in common.
 - Commits: on `native/ground`, merged to `main`, which is not pushed.
+
+### 2026-12-23 (the update, shared by all systems)
+
+- `app/src/update.rs`, `core/update.ts`, `tools/release.mjs`; four new rows in `app/src/system.rs`, stubs for
+  Windows and macOS. `spec.md` 6b. The owner's key was made the same day; an app built here never asks.
+- The core is told the window's size at the first drawing too (X11 has no word for it), and a package
+  goes to the real account service by itself.
+- The scenes, the 222 tests, ending, two-starts, hang and login-restart pass. `pace.sh` was not run: it needs the machine alone.
+- Details and what is left: `platforms/linux/progress.md`.

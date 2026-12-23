@@ -31,8 +31,8 @@ fn system_name() -> String {
 
 /// The list, always at the same place (a release of its own, whose file is replaced).
 const LIST: &str = "https://github.com/Khazdul/webcockpit/releases/download/native-latest/latest.json";
-/// Whose signature is good: Ed25519, in hex. None yet: the owner's key is not made, and until then nothing is asked.
-const KEYS: &[&str] = &[];
+/// Whose signature is good: Ed25519, in hex. The secret half is `RELEASE_KEY` at GitHub, and the owner has it.
+const KEYS: &[&str] = &["2f5f34f0112c5bf07203c2c3609c8b09d22b3a3522d18c4731fbc9964d65f6d0"];
 
 /// The list is some hundred bytes a system.
 const LIST_MOST: u64 = 64 << 10;
@@ -474,6 +474,12 @@ mod tests {
         go.store(true, Ordering::Relaxed);
         assert_eq!(get(&good), Ok(false));
         std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// (One that cannot be read would be left out in silence, and no update taken again.)
+    #[test]
+    fn every_key_can_be_read() {
+        assert!(!KEYS.is_empty() && KEYS.iter().all(|k| from_hex(k).is_some_and(|k| k.len() == 32)));
     }
 
     /// (One test: `FIRST` is the program's.)

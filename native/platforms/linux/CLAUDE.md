@@ -11,7 +11,7 @@ on the others (`../../reference`).
   yours to change. A change in `app/` or `core/` is a commit of its own, goes to
   `main` first, and leaves `tools/scenes.mjs` green here. A new row in the list
   is added to all three systems in the same commit (a stub in the others).
-- `package/`: what is given out (nothing yet). `tools/`: checks that need Hyprland or Wayland.
+- `package/`: the AppImage and how it is built. `tools/`: checks that need Hyprland, Wayland or X11.
 
 ## Checks
 
@@ -24,4 +24,7 @@ From `native/`, with `APP=~/.cache/webcockpit-native-target/release/mumecockpit`
 - `platforms/linux/tools/*.sh`: windows, keys, clicks, ends (`../../spec.md` 7).
   They run side by side. `pace.sh` runs alone: old and new build in turns.
 - `platforms/linux/tools/headless.sh <command>`: in a Weston that shows nothing, as at GitHub.
-- GitHub: `.github/workflows/native.yml`, at each push of `main` and `native/**`.
+- X11: `platforms/linux/tools/x11.sh <command>`, an Xwayland of its own. Never `Xwayland -displayfd`
+  by hand: it once took away the socket of the owner's own (2026-12-23).
+- GitHub: `.github/workflows/native.yml`, at each push of `main` and `native/**`; `native-linux.yml` builds
+  the package and tries it on other systems (15 min).
