@@ -5,15 +5,10 @@
 2026-12-23, the night: nearly all of the web client is in the app, on `main`
 and pushed (`notes/plan-night.md`: what was asked and what is allowed).
 
-1. **The owner's folder is to be repaired before the app is started.** At
-   00:35 a builder's check without `--dir` wrote invented data in
-   `~/.config/mumecockpit`. The app is closed; the owner has been asked and
-   has not answered. The tool and its use: `tools/undo-stray-start.ts`
-   (dry run, `--do`, one sync on the start page, `--check`). Without it the
-   first start sends the invented data to the account. **Builds from
-   `63af6992` on wait for it:** they save what was played of a saved evening
-   at the start, and would take the two invented runs along. The owner's
-   binary is `756d4b8d` until `--check` is ok.
+1. The owner's folder is repaired (2026-12-23 08:04, on their word) and has
+   synced once; their binary is `b6cdf38b`, not yet started by them. The copy
+   from before is `~/.config/mumecockpit.before-repair-2026-12-23-08-04-43`:
+   private, theirs to delete.
 2. What the owner says disturbs them.
 3. Waits: the branch `gmcp-lazy` (less copying for scripts, ADR 0211). It is
    in `src/`, so the web client gets it and the owner decides. The app does
@@ -206,3 +201,7 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   play; 0.1 before the weather): the sun's rays went to the card as covers,
   200 MB a second. The card works them out itself now (`sky.rs`, `triangle`):
   0.4 GB and still. `evening.sh` has it in its `gpu` column: look at it.
+- The repair: 59 rows deleted, one sync on the start page, closed. `--check`
+  said ok to all but one: the Comm day 2026-12-15 had left the sync's list.
+  That is its age (`COMM_LIST_MS`, 8 days 6 hours, passed at 07:00 that
+  morning), not the repair; the check does not know of it.
