@@ -94,6 +94,19 @@ jobs:
           native/platforms/macos/package/build.sh native/app/target/release/mumecockpit angle-arm64 newer
           cp first native/app/target/release/mumecockpit
           node native/platforms/macos/tools/update.mjs dmg/*.zip newer/*.zip pictures
+      # (For a borrowed Mac, on the owner's word 2026-12-23: not a release. Gone after three days.)
+      - name: The program that measures ANGLE goes along
+        if: matrix.system == 'macos' && github.ref == 'refs/heads/native/macos'
+        run: |
+          cargo build --release --manifest-path native/platforms/macos/tools/angle/Cargo.toml
+          mkdir -p try/angle && cp dmg/*.dmg native/platforms/macos/try-on-a-mac.md try/
+          cp angle-arm64/* native/platforms/macos/tools/angle/target/release/angle-trial try/angle/
+      - uses: actions/upload-artifact@v7
+        if: matrix.system == 'macos' && github.ref == 'refs/heads/native/macos'
+        with:
+          name: try-on-a-mac
+          path: try
+          retention-days: 3
       - uses: actions/upload-artifact@v7
         if: always() && matrix.scenes
         with:
