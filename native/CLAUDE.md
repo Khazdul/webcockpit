@@ -42,6 +42,18 @@ and a commit.
 The app is in daily use by the owner. What disturbs them comes first, and
 their tests never hold up the work.
 
+## Several sessions at once
+
+- A worktree each: `git worktree add ../webcockpit-<system> -b native/<system> main`
+  in the root, then `ln -s <root>/node_modules node_modules` in it (never `git add`
+  the link). The main checkout is the owner's.
+- A target folder each, `~/.cache/webcockpit-native-<system>`: two builds in one
+  would put their programs over each other.
+- To `main`: first take `main` into the branch and check, then in the main checkout, when it is
+  clean, `git merge --ff-only native/<system>`. Often, in small pieces; what
+  changes `app/` or `core/` first and alone. Pushing `main` is the owner's word.
+- Checks on workspace 8 may meet another session's; `pace.sh` needs the machine alone.
+
 ## Working safely beside the owner
 
 - Conversation in Swedish, and the owner's pronouns are they/them.
