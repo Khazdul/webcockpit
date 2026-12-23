@@ -30,7 +30,11 @@ Written by sessions on the web client (`../CLAUDE.md`), one line each: date, wha
 changed, the web's commit or stage. A session here takes the line away when it
 is built, or when the owner says the app shall not have it.
 
-(Nothing noted since the list was begun, 2026-12-23. Older differences: `notes/second-look.md`.)
+- 2026-12-23, 0.35.0 (`2d41eea7`): macOS red at Scenes, run 51438430931: `play` differs by 0.65 of 1000 pixels (limit 0.2).
+  Linux and Windows green. Not from this change: run 51420497929 on `native/macos`, before it, has the same numbers.
+  The web's change is the start page's alone (stage 106; nothing in it for the app to build).
+
+(Nothing else noted since the list was begun, 2026-12-23. Older differences: `notes/second-look.md`.)
 
 ## Status
 
