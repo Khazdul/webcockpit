@@ -12,19 +12,25 @@ concurrency:
 jobs:
   macos:
     runs-on: macos-15
-    timeout-minutes: 45
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with: { node-version: 26 }
-      - run: npm ci
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - id: angle
+        uses: actions/cache@v6
+        with:
+          path: angle-arm64
+          key: angle-arm64-${{ hashFiles('native/platforms/macos/angle/build.sh') }}
+      - if: steps.angle.outputs.cache-hit != 'true'
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          native/platforms/macos/angle/build.sh arm64 angle-arm64
       - run: |
           curl -fsSL -o app.zip https://github.com/Khazdul/webcockpit/releases/download/native-v0.1.0/MUME-Cockpit-macos-arm64.zip
           mkdir app && ditto -x -k app.zip app
           swift native/platforms/macos/tools/big-screen.swift
-          (cd native/app && cargo build --release --locked)
-          # (The released package with the new program in it: ANGLE is the same.)
-          cp -R app cured && cp native/app/target/release/mumecockpit "cured/MUME Cockpit.app/Contents/MacOS/mumecockpit"
-          codesign --force --sign - "cured/MUME Cockpit.app"
-          node .github/probe/stuck.mjs "$PWD/app/MUME Cockpit.app" "$PWD/cured/MUME Cockpit.app" "$PWD/out" 12
+          node .github/probe/stuck.mjs "$PWD/app/MUME Cockpit.app" "$PWD/angle-arm64" "$PWD/out" 15
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: stuck, path: out/*.txt, if-no-files-found: ignore, retention-days: 3 }
