@@ -2,11 +2,11 @@
 
 ## Start here
 
-Step 2 of `../../notes/platforms.md` is built (2026-12-23) and nothing is published: the update, the
-AppImage, X11 and the other desktops. What is left:
+Step 2 of `../../notes/platforms.md` is done (2026-12-23): the update, the AppImage, X11 and the other
+desktops. 0.1.0 is published for all three systems (`.github/workflows/native-release.yml`). What is left:
 
-1. Waits for the owner's word: a first release (and a workflow that signs with `RELEASE_KEY`); their launcher
-   (`~/.local/share/applications/mumecockpit.desktop`), which starts the program in the repository.
+1. Waits for the owner's word: their launcher (`~/.local/share/applications/mumecockpit.desktop`), which
+   starts the program in the repository.
 2. An AppImage puts no entry in the desktop's menu: GNOME's dock shows a gear for an icon. KDE finds the icon.
    Not tried: several screens, a real graphics card on X11, an input method.
 3. On GNOME a new window is 35 pixels lower than it asked for (the title bar): `../../spec.md` 8.
@@ -37,3 +37,10 @@ AppImage, X11 and the other desktops. What is left:
 - A window that floats starts at 1280x800; winit's 800x600 had no room for the panes. Nothing changes where windows are tiled.
 - The signing key is made (`../../spec.md` 6b).
 - `x11-keys.sh` failed two times of four at GitHub: xdotool did not find a window that its own picture shows. It looks by name now.
+
+### 2026-12-23 (the owner's test)
+
+- The owner built `main` and played: it feels as before, and pasting, a pane in its own window and logging out and in work.
+  Not tried by them: pasting with the middle button (no mouse at hand).
+- `main` pushed on their word up to `375ea8b6`; Linux, its package and Windows green at GitHub. macOS's update check now and
+  then got no picture there: handed to macOS's session.
