@@ -1872,8 +1872,11 @@ fn main() {
     let playing = play.is_some();
     let font_proxy = proxy.clone();
     gfx::find_fonts(move || _ = font_proxy.send_event(AppEvent::Font));
-    if let Some(steps) = play {
+    // (The portal opens its dialog on the desktop itself, also for an app in a compositor of its own.)
+    if check {
         image::DIALOGS.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+    if let Some(steps) = play {
         let proxy = proxy.clone();
         play::run(steps, move |s| _ = proxy.send_event(AppEvent::Play(s)));
     }
