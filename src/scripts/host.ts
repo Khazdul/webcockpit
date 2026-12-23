@@ -81,6 +81,7 @@ import { setLiveScriptKey } from '../script/script-keys';
 import type { StyledRow } from '../ui/output-pane';
 import { helpRows, listRows, settingText } from './command-rows';
 import { SHADE_TAGS, cechoColorName, mudletColor, parseCecho, parseScriptColor } from './colors';
+import { GameData, type Sees, seesOf, seesState } from './game-data';
 import { type GmcpEntry, GmcpCache } from './gmcp-cache';
 import { HangGuard } from './guard';
 import { apiProblem } from './header';
@@ -255,6 +256,7 @@ interface Binding {
 class Owner {
   readonly name: string;
   readonly source: string;
+  readonly sees: Sees;
   script: LuaScript | null = null;
   settingsJson = '';
   dead = false;
@@ -272,6 +274,7 @@ class Owner {
   constructor(name: string, source: string) {
     this.name = name;
     this.source = source;
+    this.sees = seesOf(source);
   }
 }
 
@@ -292,6 +295,10 @@ export class ScriptHost {
   private readonly guard: HangGuard;
   private readonly clock: () => number;
   private rt: LuaRuntime | null = null;
+  /** `gmcp` and `state` on their way into `rt`. */
+  private data: GameData | null = null;
+  /** The parts of `state` that no script here could reach when they last changed. */
+  private readonly unread = new Set<'char' | 'group'>(['char', 'group']);
   private rtP: Promise<LuaRuntime> | null = null;
   /** The runtime failed to load (reported once). */
   private rtFailed = false;
@@ -317,6 +324,8 @@ export class ScriptHost {
   /** `sysPanesChanged` (ADR 0065): queued, the list last fired, recent fire times. */
   private panesQueued = false;
   private panesSig = '';
+  /** `panesSeen()` when that was so. */
+  private panesLast: string | null = null;
   private panesFired: number[] = [];
   private panesTimer: ReturnType<typeof setTimeout> | null = null;
   private panesWarned = false;
@@ -386,6 +395,7 @@ export class ScriptHost {
     this.engine.setEventTap(null);
     this.rt?.close();
     this.rt = null;
+    this.data = null;
   }
 
   /** True when `name` is loaded and running. */
@@ -455,7 +465,8 @@ export class ScriptHost {
       }
       this.defineApi(rt);
       this.rt = rt;
-      this.fillData(rt);
+      this.data = new GameData(rt);
+      this.fillData(this.data);
       return rt;
     });
     this.rtP.catch(() => (this.rtP = null));
@@ -473,7 +484,8 @@ export class ScriptHost {
     o.settingsJson = JSON.stringify(settings);
     this.owners.set(s.name, o);
     const t0 = this.clock();
-    const r = rt.loadScript(s.name, s.source, { readonly: { settings, scriptName: s.name } });
+    for (const name of [...this.unread]) if (seesState(o.sees, name)) this.putState(name);
+    const r = this.data!.run(o.sees, () => rt.loadScript(s.name, s.source, { readonly: { settings, scriptName: s.name } }));
     const dt = this.clock() - t0;
     if (!r.ok) {
       this.release(o);
@@ -572,7 +584,7 @@ export class ScriptHost {
     const t0 = this.clock();
     let r: CallResult;
     try {
-      r = s.call(ref, ...args);
+      r = this.data!.run(o.sees, () => s.call(ref, ...args));
     } finally {
       this.guard.exit(prev);
     }
@@ -647,8 +659,14 @@ export class ScriptHost {
 
   private firePanes(): void {
     if (this.disposed || this.panesTimer !== null || !this.handlers.has('syspaneschanged')) return;
+    // (Cheap to tell apart first: a surface reports every layout, and most change nothing here.)
+    const seen = this.panesSeen();
+    if (seen === this.panesLast) return;
     const sig = JSON.stringify(this.paneList(null).map(({ own: _own, ...e }) => e));
-    if (sig === this.panesSig) return;
+    if (sig === this.panesSig) {
+      this.panesLast = seen;
+      return;
+    }
     const now = this.clock();
     this.panesFired = this.panesFired.filter((t) => now - t < 1000);
     if (this.panesFired.length >= PANES_EVENT_MAX) {
@@ -664,7 +682,21 @@ export class ScriptHost {
     }
     this.panesFired.push(now);
     this.panesSig = sig;
+    this.panesLast = seen;
     this.fire(null, 'syspaneschanged', ['sysPanesChanged']);
+  }
+
+  /** What `getPanes()` is made of, but `own`: when it is the same, so is the list. */
+  private panesSeen(): string {
+    const regs = this.scriptPaneRegs();
+    let sig = '';
+    for (const { id, on, shown, dock } of this.o.panes?.states?.() ?? this.paneList(null)) {
+      const p = regs.get(id);
+      if (!p && !isBuiltinPaneId(id)) continue;
+      sig += `${id}\n${on}\n${shown}\n${dock}\n`;
+      if (p) sig += `${JSON.stringify([p.content.title, p.name, p.short, p.owner.name])}\n`;
+    }
+    return sig;
   }
 
   /** The open, ordinary panes of every script, by pane id. */
@@ -696,11 +728,11 @@ export class ScriptHost {
   }
 
   private onGmcp(key: string, { pkg, value }: GmcpEntry): void {
-    const rt = this.rt;
+    const { data } = this;
     // Before the runtime is up the values wait in the cache (fillData).
-    if (!rt) return;
-    this.setGmcp(rt, pkg, value);
-    if (key === 'room.info') this.setState(rt, 'room', isObject(value) ? value : null);
+    if (!data) return;
+    data.put('gmcp', pkg, value);
+    if (key === 'room.info') data.put('state', 'room', isObject(value) ? value : null);
     if (this.handlers.size === 0) return;
     // Mudlet: `gmcp.Char`, then `gmcp.Char.Vitals`; each gets (its name, the full name).
     const full = 'gmcp.' + pkg;
@@ -716,10 +748,8 @@ export class ScriptHost {
   private onConn(state: string, prev: string, reason: string): void {
     if (state === 'connecting') {
       // The cache clears itself (GmcpCache.attach).
-      if (this.rt) {
-        this.rt.setData(['gmcp'], {});
-        this.setState(this.rt, 'room', null);
-      }
+      this.data?.put('gmcp', '', {});
+      this.data?.put('state', 'room', null);
     }
     if (this.handlers.size === 0) return;
     if (state === 'login' && prev === 'connecting') this.fire(null, 'sysconnectionevent', ['sysConnectionEvent']);
@@ -795,20 +825,10 @@ export class ScriptHost {
 
   // ------------------------------------------------------------ game state
 
-  private setGmcp(rt: LuaRuntime, pkg: string, value: unknown): void {
-    try {
-      rt.setData(['gmcp', ...pkg.split('.')], value);
-    } catch {
-      /* too deep: the table stays as it was */
-    }
-  }
-
-  private fillData(rt: LuaRuntime): void {
-    for (const { pkg, value } of this.gmcp.entries()) this.setGmcp(rt, pkg, value);
+  private fillData(data: GameData): void {
+    for (const { pkg, value } of this.gmcp.entries()) data.put('gmcp', pkg, value);
     const room = this.gmcp.get('room.info')?.value;
-    this.setState(rt, 'char', this.charState());
-    this.setState(rt, 'group', this.groupState());
-    this.setState(rt, 'room', isObject(room) ? room : null);
+    data.put('state', 'room', isObject(room) ? room : null);
   }
 
   private onGame(part: string): void {
@@ -816,17 +836,18 @@ export class ScriptHost {
       this.fire(null, GAME_TIME_EVENT, ['sysGameTimeEvent', 'sync']);
       this.planGameTime();
     }
-    const rt = this.rt;
-    if (!rt) return;
-    if (part === 'char') this.setState(rt, 'char', this.charState());
-    else if (part === 'group') this.setState(rt, 'group', this.groupState());
+    if (part === 'char' || part === 'group') this.putState(part);
   }
 
-  private setState(rt: LuaRuntime, name: string, value: unknown): void {
-    try {
-      rt.setData(['state', name], value);
-    } catch {
-      /* too deep */
+  /** Copied now, not when it is read: the models go on changing. For nobody, not at all; a script that loads later has it then. */
+  private putState(name: 'char' | 'group'): void {
+    this.unread.add(name);
+    if (!this.data) return;
+    for (const o of this.owners.values()) {
+      if (!seesState(o.sees, name)) continue;
+      this.unread.delete(name);
+      this.data.put('state', name, name === 'char' ? this.charState() : this.groupState());
+      return;
     }
   }
 
@@ -836,8 +857,8 @@ export class ScriptHost {
     return {
       name: c.name ?? undefined,
       fullname: c.fullname ?? undefined,
-      vitals: Object.fromEntries([...c.vitals].filter(([, v]) => v !== null)),
-      status: Object.fromEntries([...c.statusVars].filter(([, v]) => v !== null)),
+      vitals: known(c.vitals),
+      status: known(c.statusVars),
     };
   }
 
@@ -2328,6 +2349,13 @@ function withName(name: string, message: string): string {
 
 function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/** The fields that have a value. */
+function known(m: ReadonlyMap<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of m) if (v !== null) out[k] = v;
+  return out;
 }
 
 function vital(v: { value: number | null; max: number | null; word: string | null }): Record<string, unknown> {
