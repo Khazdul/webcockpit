@@ -2,18 +2,30 @@
 
 ## Start here
 
-The ground is laid (2026-12-23, `../../progress.md`): `src/` holds all that is
-Linux's, and the app is as it was. Next is step 2 of `../../notes/platforms.md`:
+Step 2 of `../../notes/platforms.md` is built (2026-12-23) and nothing is published: the update, the
+AppImage, X11 and the other desktops. What is left:
 
-1. **The update**, shared code in `app/`, as the others wait for it: the small
-   file at GitHub, the signature, the version before kept. What the system does
-   (put the new one in place) is a new row in `app/src/system.rs`; it was left out in
-   step 1, for its shape is decided with the update.
-2. The package: an AppImage built on an old system (a build here needs glibc 2.43).
-   The assets (`public/`) are looked for beside the program (`paint::assets`).
-3. X11 and other desktops. `src/clipboard.rs` knows Wayland only (no clipboard on X11),
-   and `named` sets Wayland's names. Never tried outside Hyprland and Weston.
-4. The owner's launcher (`~/.local/share/applications/mumecockpit.desktop`) starts the installed app: with
-   their word, when they are not playing.
+1. The owner's word on: the signing key (its public half goes into `KEYS` in `app/src/update.rs`; until then
+   no app asks for updates); a first release; qemu on this laptop for whole GNOME and KDE desktops; their launcher
+   (`~/.local/share/applications/mumecockpit.desktop`), which starts the program in the repository.
+2. Tried in the window managers only, without their desktops: Mutter, KWin, openbox. Not tried: a file dialog
+   through the portal, a keyring that asks to be unlocked (GNOME, KWallet), several screens, scaling
+   by fractions, a real graphics card on X11, an input method.
+3. On GNOME a new window is 35 pixels lower than it asked for (the title bar): `../../spec.md` 8.
 
 ## Log
+
+### 2026-12-23 (step 2)
+
+- The update, shared: `../../spec.md` 6b. `tools/update.mjs` runs 13 ways it can go, with stand-ins for the
+  package; at GitHub five of them with two real AppImages.
+- The package: `package/README.md`. 51 MB, needs glibc 2.28.
+- X11: EGL, both clipboards. The start page never came there, for X11 says nothing of a window that got the
+  size it asked for (`sized` in `app/src/main.rs`). Without `secret-tool` the keyring is asked over D-Bus, without
+  zenity and kdialog the portal is.
+- The scenes at GitHub are within the limit on Debian 12, Ubuntu 22.04 and Fedora (X11), Fedora and Arch
+  (Mutter, KWin). Here they are equal to the last bit, on Hyprland and on X11.
+- Windows' tests found that the copy of the data was never made there: mended. GitHub had no Mac to give:
+  the update has not been compiled on macOS yet.
+- A mishap: the first `tools/x11.sh` ran `Xwayland -displayfd`, which took the socket's file
+  (`/tmp/.X11-unix/X1`) from the owner's desktop for about a minute. Put back with a link; the script now takes a number of its own.
