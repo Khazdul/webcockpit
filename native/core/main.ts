@@ -65,6 +65,7 @@ import { Gate } from './gate';
 import { Unsaved } from './unsaved';
 import { GameText, type TextWire } from './text';
 import { linkFetch } from './link';
+import { runningMark } from './running';
 import { NEW_USER_SCRIPTS } from '../../src/scripts/bundled';
 
 // ------------------------------------------------------------ to the window
@@ -459,7 +460,8 @@ async function startScripts(): Promise<void> {
     print: (rows) => text.print(rows),
     message: sys,
     cols: () => cols,
-    storage: localStorage,
+    // (The hang guard's: the host keeps nothing else there.)
+    storage: runningMark(host, localStorage) as Storage,
     gmcp,
     // What they show goes to the recorded run too (ADR 0053 P1).
     panes: new RecordingPaneSurface(new PaneSurface(cockpit, store), (id, snap) => bus.emit('view.pane', { id, snap })),

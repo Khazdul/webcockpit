@@ -100,6 +100,9 @@
 - What the disk does not take is told at once, marked in the bar, kept in
   memory and tried again every few seconds. One start at a time has the data
   folder. `log.txt` there has the app's errors, small and without anything quoted.
+- The script that runs has its name in `running` in the data folder, written
+  before its call goes on and taken away after: a start that finds one there
+  turns that script off (the web's hang guard, ADR 0051).
 - Commands and rules as the web. Typed settings (`#alias`, `#action`, …) are
   saved to the profile. The app's own commands: `#login`, `#logout`, `#sync`,
   `#runs`, `#profile`, `#panes`.
@@ -205,6 +208,7 @@ minutes. New accounts, recovery and community are the web site's.
 | `tools/evening.sh` | hours of play sped up: memory, pace, what is stored |
 | `tools/pace.sh` | unofficial latency with a moving map and fed panes, hidden |
 | `tools/own-windows.sh` | the panes' own windows, and bound dead keys, with real keys in a nested compositor |
+| `tools/hang.sh` | a script that hangs, and the app killed: at the next start that script is off, and only then. In a compositor of its own |
 | `tools/two-starts.sh`, `tools/mouse.sh`, `tools/ending.sh`, `tools/login-restart.sh` | one folder, one app; clicks and drags; the ends that nobody asked for; the starts at a log in and out. In a compositor of their own |
 | `tools/cloud-account.sh` | what the app wrote, read by the web's code (local service only) |
 | `../notes/research/latency/series-native-p1.sh` | latency, with powwow in the same series (`WALK=1`: moving map, fed panes); mains, performance, nobody at the machine |

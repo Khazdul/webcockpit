@@ -19,6 +19,7 @@ mod output;
 mod paint;
 mod play;
 mod raw_core;
+mod running;
 mod scene;
 mod sky;
 mod store;
