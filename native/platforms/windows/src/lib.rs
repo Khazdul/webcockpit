@@ -114,3 +114,7 @@ pub fn update_put(_: &Path) -> io::Result<()> {
 pub fn update_back() -> io::Result<()> {
     Err(io::Error::other(later("the update")))
 }
+
+pub fn held(m: winit::keyboard::ModifiersState) -> winit::keyboard::ModifiersState {
+    m
+}

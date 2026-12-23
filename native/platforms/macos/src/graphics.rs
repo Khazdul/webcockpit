@@ -12,6 +12,7 @@ use std::num::NonZeroU32;
 use std::ptr::null_mut;
 use std::sync::OnceLock;
 use winit::event_loop::ActiveEventLoop;
+use winit::keyboard::ModifiersState;
 use winit::platform::macos::{OptionAsAlt, WindowAttributesExtMacOS};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use winit::window::{Window, WindowAttributes};
@@ -20,6 +21,11 @@ use winit::window::{Window, WindowAttributes};
 /// writes signs (@, |, { on many layouts), as AltGr does elsewhere.
 pub fn named(attrs: WindowAttributes, _class: &str, _name: &str) -> WindowAttributes {
     attrs.with_option_as_alt(OptionAsAlt::OnlyLeft)
+}
+
+/// Cmd is Ctrl: Cmd+C copies, and a macro on Ctrl+F1 runs by Cmd+F1 too. (Cmd+Q and Cmd+H are the system's, by the menu.)
+pub fn held(m: ModifiersState) -> ModifiersState {
+    if m.super_key() { (m - ModifiersState::SUPER) | ModifiersState::CONTROL } else { m }
 }
 
 static EGL: OnceLock<Egl> = OnceLock::new();
