@@ -221,6 +221,7 @@ minutes. New accounts, recovery and community are the web site's.
   a page's address, and for each system (`linux-x86_64`, `windows-x86_64`, `macos-aarch64`) a version, the
   file's address, size and SHA-256. The signature (Ed25519) is over that text, so it stands for the files and
   for which version they are. A system left out of a release keeps its row.
+- A package goes to the real account service without being told (`--cloud none`: not at all); one built here needs `--cloud`.
 - Asked 3 s after the start and every 4 hours; `updates` in `settings.json` (Settings, Look for updates) turns it off. Only a higher version is news.
 - News: a line on the start page with **Update**, and `Update` in the bar. Pressed in the game it waits: it is fetched after Exit,
   and a fetch under way is stopped by Enter MUME. The app starts again only from the start page
@@ -249,6 +250,9 @@ minutes. New accounts, recovery and community are the web site's.
 | `platforms/linux/tools/damaged.sh`, `platforms/linux/tools/dead-link.sh` | a data file damaged further in; a link whose packets are dropped, in a network of its own |
 | `platforms/linux/tools/two-starts.sh`, `platforms/linux/tools/mouse.sh`, `platforms/linux/tools/ending.sh`, `platforms/linux/tools/login-restart.sh`, `platforms/linux/tools/two-accounts.sh`, `platforms/linux/tools/dock-click.sh` | one folder, one app; clicks and drags; the ends that nobody asked for; the starts at a log in and out; two accounts in one folder; a double click that takes a pane home. In a compositor of their own |
 | `platforms/linux/tools/update.mjs` | a new version put in place, and every way it can fail, with two builds and a server of its own |
+| `platforms/linux/tools/x11.sh`, `desktop.sh` | run a command on an X11 of its own; in GNOME's or KDE's window manager without a screen |
+| `platforms/linux/tools/x11-keys.sh`, `keyring.sh` | real keys, clipboards and windows on X11; the keyring without `secret-tool`, on a bus of its own |
+| `../.github/workflows/native-linux.yml` | the package: built on an old system, updated by itself, and the scenes on Debian, Ubuntu, Fedora and Arch (X11, Mutter, KWin) |
 | `tools/cloud-account.sh` | what the app wrote, read by the web's code (local service only) |
 | `../notes/research/latency/series-native-p1.sh` | latency, with powwow in the same series (`WALK=1`: moving map, fed panes); mains, performance, nobody at the machine |
 
@@ -267,5 +271,6 @@ release and after a change in how text reaches the screen.
 - Long sessions are watched only sped up, against a stand-in.
 - The core's tests are the web client's; the app's own panes have none but
   the pictures of `platforms/linux/tools/play.sh`.
-- There is no package yet, and the update waits for the owner's key (`KEYS`): the app is built and started from this
-  folder, for Linux with Wayland alone. The plan is `notes/platforms.md`.
+- Nothing is published, and the update waits for the owner's key (`KEYS`). The Linux package is built and tried at
+  GitHub (`platforms/linux/package/`). The plan is `notes/platforms.md`.
+- On GNOME (Wayland) a new window gets the title bar's height, 35 pixels, less than it asked for.

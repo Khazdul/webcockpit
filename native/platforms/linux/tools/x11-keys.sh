@@ -10,8 +10,10 @@ sleep 0.4
 "$APP" --enter --tcp 127.0.0.1:$port --dir "$t/app" > "$t/app.log" 2>&1 & app=$!
 yes() { local what=$1; shift; "$@" > /dev/null 2>&1 && echo "ok   $what" || { echo "FAIL $what"; bad=1; }; }
 got() { grep -qxF "< \"$2\"" "$t/server.log" && echo "ok   $1" || { echo "FAIL $1"; bad=1; }; }
-for _ in $(seq 50); do w=$(xdotool search --onlyvisible --class '^mumecockpit$' 2> /dev/null | head -1); [ -n "$w" ] && break; sleep 0.2; done
-yes 'a window with its class' [ -n "$w" ]
+from=$(date +%s%3N)
+for _ in $(seq 150); do w=$(xdotool search --onlyvisible --class '^mumecockpit$' 2> /dev/null | head -1); [ -n "$w" ] && break; sleep 0.2; done
+yes "a window with its class, after $(($(date +%s%3N) - from)) ms" [ -n "$w" ]
+[ -n "$w" ] || { for i in $(xdotool search --name . 2> /dev/null); do echo "$i: $(xdotool getwindowname "$i" 2>&1), $(xdotool getwindowclassname "$i" 2>&1)"; done; cat "$t/app.log" "$t/app/log.txt"; exit 1; }
 sleep 2; xdotool windowfocus --sync "$w" 2> /dev/null; sleep 0.3
 say() { xdotool type --delay 15 "$1"; xdotool key Return; sleep "${2:-0.7}"; }
 say Gittan; got 'typed letters and Enter' Gittan
