@@ -129,7 +129,7 @@ minutes. New accounts, recovery and community are the web site's.
 | | Read | Written to the owner's account |
 |---|---|---|
 | Profiles, Comm, timers, script data | yes | yes |
-| Runs | the list | the saved ones |
+| Runs | the list; a run itself when its Statistics are opened | the saved ones |
 | The characters' record (ADR 0180) | yes | yes (the owner, 2026-12-22) |
 | The app's settings and layout | yes | yes, as an item of type `native` |
 | The web's settings | once, into an account without the app's | never |
