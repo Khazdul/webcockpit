@@ -48,30 +48,14 @@ export class Runs {
   }
 
   /**
-   * At start: closes what a crash left open and drops what is too old. Before
-   * that, what is not saved of an evening that is: nobody was there to do it
-   * when the app ended (`ended`).
+   * At start: closes what a crash left open, saves what is not saved of an
+   * evening that is (nobody was there to do it when the app ended) and drops
+   * what is too old.
    */
   async sweep(): Promise<void> {
-    const lib = await this.library();
-    if (!lib) return;
-    // (Not the one being played: that is done when it ends.)
-    const all = (await lib.store.listRuns()).filter((r) => r.runId !== this.recorder.runId);
-    for (const s of stitchSessions(all, nowUs())) await this.saveRest(lib, s).catch(() => {});
-    await lib.sweep(nowUs());
-  }
-
-  /**
-   * An evening the player has saved is saved whole, also what was played of it
-   * after that. Gives the runs that were not saved yet; none when the evening
-   * is not (one removed has no saved run left).
-   */
-  private async saveRest(lib: RunLibrary, s: Session): Promise<Session | null> {
-    const runs = s.saved ? s.runs.filter((r) => !r.saved) : [];
-    if (runs.length === 0) return null;
-    const rest = { ...s, runs, startUs: runStartUs(runs[0]!), endUs: runEndUs(runs.at(-1)!) };
-    await lib.save(rest);
-    return rest;
+    // (The recorder closes them too, at its start: not both at once.)
+    await this.recorder.idle();
+    await (await this.library())?.sweep(nowUs());
   }
 
   noteRun(): void {
@@ -119,8 +103,8 @@ export class Runs {
     const lib = await this.library();
     const s = await lib?.chainOf(latest, nowUs());
     if (!lib || !s) return;
-    const rest = await this.saveRest(lib, s);
-    if (rest) this.sys(`Recorded: ${length(rest)} with ${s.character}, saved with the rest of the evening.`);
+    const runs = await lib.saveRest(s, nowUs());
+    if (runs.length) this.sys(`Recorded: ${length({ ...s, runs, startUs: runStartUs(runs[0]!), endUs: runEndUs(runs.at(-1)!) })} with ${s.character}, saved with the rest of the evening.`);
     if (!s.saved) this.sys(`Recorded: ${length(s)} with ${s.character}. #runs save keeps it; else it goes in ${s.expiresDays} days.`);
   }
 
