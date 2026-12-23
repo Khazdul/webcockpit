@@ -564,7 +564,11 @@ const menus = new Menus({
   characters,
   looks: { game, looks },
   sky: (m) => host.sky(host.pack(m)),
-  viewed: () => (usage.viewed(), weather.sync()),
+  viewed: () => {
+    if (menus.playing) cockpit.waitOwn(false);
+    usage.viewed();
+    weather.sync();
+  },
 });
 const usage = new Usage(() => (menus.runLog ? 'replay' : menus.playing ? 'playing' : 'menu'));
 bus.on('link.rtt', ({ ms, suspect }) => menus.bar.link(ms, suspect));
@@ -634,6 +638,7 @@ const user = (fn: () => void): void => {
 Object.assign(globalThis, {
   /** `enter`: into the game at once, without the start page (--enter). */
   coreStart(enter: boolean): void {
+    cockpit.waitOwn(true);
     menus.begin(enter);
     usage.start();
     sys(`MUME Cockpit for the desktop, core ${CLIENT_VERSION} (${CLIENT_COMMIT}).`);
