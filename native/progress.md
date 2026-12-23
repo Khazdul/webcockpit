@@ -6,20 +6,19 @@
 and pushed (`notes/plan-night.md`: what was asked and what is allowed).
 
 1. The owner's folder is repaired (2026-12-23 08:04, on their word) and has
-   synced once; their binary is `b6cdf38b`, not yet started by them. The copy
+   synced once; their binary has been the newest `main` since then. The copy
    from before is `~/.config/mumecockpit.before-repair-2026-12-23-08-04-43`:
    private, theirs to delete.
 2. What the owner says disturbs them.
-3. Waits: the branch `gmcp-lazy` (less copying for scripts, ADR 0211). It is
-   in `src/`, so the web client gets it and the owner decides. The app does
-   not need it for its text (`core/lua-later.ts`). Open rows, all small or a
-   matter of taste: `notes/second-look.md`.
+3. In `main` and not released to the web's players (a `v*` tag is the
+   owner's): ADR 0211 (scripts' copying), 0212 (a saved session is saved
+   whole), 0213 (a cut at the end stops where the log ended), the HP arc in
+   a one-line Group row, a help text about own images. Open rows of the app,
+   small or a matter of taste: `notes/second-look.md`.
 4. Not built: sharing and publishing runs, Spotlights, Community, motion in
    the menus; a desktop entry and a fixed place for the installed app.
 
-Waits for the owner: may scripts' code (`script`) be written to the account;
-the official series against powwow (theirs to say when); how many daily
-backups to keep; a name of the app's own in the usage statistics (a web
+Waits for the owner: how many daily backups to keep; a name of the app's own in the usage statistics (a web
 release); approval of `intent.md`.
 
 ## Status
@@ -35,7 +34,7 @@ release); approval of `intent.md`.
 | Sync | on for the owner's account, all kinds of the first version, verified by the owner 2026-12-22 |
 | Start page and menu bar | built; tried by the owner 2026-12-22. Log out and change of account tried on a local service only |
 | The web's look in play | built: docks, Character, Group, Comm, Timers, Statistics, each with its Gear |
-| Profile and script editors | built 2026-12-22; scripts' code stays in the app |
+| Profile and script editors | built 2026-12-22; scripts are written to the account since 2026-12-23, on the owner's word |
 | Looks: choose, own images, share | built; written to the account on the owner's word |
 | Characters, History, Statistics, playing a run | built 2026-12-23 |
 | Usage statistics | the app is counted as `other` |
@@ -205,3 +204,15 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   said ok to all but one: the Comm day 2026-12-15 had left the sync's list.
   That is its age (`COMM_LIST_MS`, 8 days 6 hours, passed at 07:00 that
   morning), not the repair; the check does not know of it.
+
+### 2026-12-23 (the day)
+
+- The owner's answers: scripts go to the account (tried on a local service:
+  new, edited, deleted, edited on the web); `gmcp-lazy` merged; the powwow
+  series when it suits.
+- The saving of a saved evening's later runs moved into the web client's
+  `RunLibrary.saveRest`, with its sweep; `core/runs.ts` calls it.
+- The HP arc is drawn in a one-line Group row, as the web's is now.
+- Checked: the web's unit tests 7092 and its full e2e (2474 passed; 4 failed
+  under load and passed alone), 81 of e2e again after the later fixes; the
+  app's own tests and window checks.

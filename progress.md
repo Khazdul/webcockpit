@@ -7455,3 +7455,16 @@ Newest first.
 
 - A desktop client for the owner's machine, in `native/` with its own `progress.md`. Nothing in `src/` is changed.
 - Official latency, same series as powwow: 1.61 ms against 1.66 (text), 1.15 against 1.10 (reply). The bench has a `native` mode (`series-native-p1.sh`).
+
+### 2026-12-23 — Fixes outside the stages, found with the native client (in `main`, not released)
+
+- Runs played on a saved session were not saved unless the game ended with
+  Exit: saved at every run's end and at the sweep now (ADR 0212).
+- A cut to the last line in Share hid what was played later that evening: it
+  ends where the log ended (ADR 0213; the owner's report).
+- Scripts: game values go into Lua only when a script that can see them runs
+  (ADR 0211, `gmcp-lazy`, the owner's yes).
+- The HP arc in a one-line Group row; the Gear's help on own images.
+- Unit 7096 passed; full e2e 2474 passed,
+  4 failed and passed alone; 81 of what changed after that passed.
+- Next: a release (`v*`) on the owner's word. Not on the phone by hand.
