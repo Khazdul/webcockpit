@@ -5,6 +5,7 @@ use crate::cloud::{self, Done, Keyring};
 use crate::{folder, log};
 use crate::js::*;
 use crate::map::MapIn;
+use crate::sky::SkyIn;
 use crate::model::*;
 use crate::net::{Address, Conn, NetEvent};
 use crate::paint::{PaintIn, Place, measure};
@@ -52,6 +53,7 @@ struct Host {
     conn_no: u32,
     inbox: Sender<CoreIn>,
     map: Sender<MapIn>,
+    sky: Sender<SkyIn>,
     paint: Sender<PaintIn>,
     emit: Box<dyn Fn(Vec<CoreEvent>)>,
 }
@@ -62,7 +64,7 @@ fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
 }
 
 /// Starts the core. `dir` holds its files; `emit` gets one batch per event.
-pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, timed: bool, enter: bool, map: Sender<MapIn>, paint: Sender<PaintIn>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
+pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, timed: bool, enter: bool, map: Sender<MapIn>, sky: Sender<SkyIn>, paint: Sender<PaintIn>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
     let (inbox, rx) = channel();
     let me = inbox.clone();
     std::thread::Builder::new()
@@ -73,7 +75,7 @@ pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, time
                 let me = me.clone();
                 move |why| _ = me.send(CoreIn::Saved(why))
             }).expect("the app's data file");
-            let h = Host { dir, cloud, store, addr, timed, conn: Conn::default(), conn_no: 0, inbox: me, map, paint, emit: Box::new(emit) };
+            let h = Host { dir, cloud, store, addr, timed, conn: Conn::default(), conn_no: 0, inbox: me, map, sky, paint, emit: Box::new(emit) };
             HOST.set(Some(h));
             set_speed(speed);
             run(rx, enter);
@@ -96,6 +98,10 @@ fn emit(scope: &mut Scope, a: Args, _: Ret) {
 /// A message for the map, packed.
 fn post(_: &mut Scope, a: Args, _: Ret) {
     host(|h| _ = h.map.send(MapIn::Say(ab(a.get(0)))));
+}
+/// A message for the weather, packed.
+fn sky(_: &mut Scope, a: Args, _: Ret) {
+    host(|h| _ = h.sky.send(SkyIn::Say(ab(a.get(0)))));
 }
 /// `sheet(id, z, takes the mouse, x, y, w, h, scale, opacity, svg, [left, top, right, bottom] of what shows, or none)`
 fn sheet(scope: &mut Scope, a: Args, _: Ret) {
@@ -567,7 +573,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     })* } }
     give!("emit" emit
         "connect" connect "send" send "close" close "read" read "write" write "list" list "remove" remove "changed" changed "userRead" user_read "userWrite" user_write "userList" user_list
-        "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "pickImage" pick_image "openImage" open_image "cutImage" cut_image "painted" painted "measure" text_width "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbRun" db_run "dbWrite" db_write "fatal" fatal
+        "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "pickImage" pick_image "openImage" open_image "cutImage" cut_image "painted" painted "measure" text_width "luaWasm" lua_wasm "post" post "sky" sky "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbRun" db_run "dbWrite" db_write "fatal" fatal
         "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "http" http "linkTimed" link_timed "linkAsk" link_ask "pbkdf2" pbkdf2 "gzip" gzip "gunzip" gunzip "userOpen" user_open "userSave" user_save);
     {
         use cloud::*;

@@ -13,6 +13,7 @@ In work already, so not listed: the Timers pane, the panes' gears and Settings
 and layouts, the profile and script editors, the usage heartbeat, choosing and
 sharing looks, History and playing runs. Known and later: weather, balloons,
 motion, Statistics, Spotlights, Community, export, import. (**Done** since, as
+the weather,
 the Characters page: History with its runs, Statistics, the script editor, and
 export and import of profiles and scripts.)
 
@@ -99,7 +100,7 @@ are Alt+P, and a sleep that broke the link is noticed.
 | `#profile`, `#panes` without a name | Open their window or popup | List in the text. As good: leave | low | small | read |
 | `#runlog` | Saves the run's log as a file | Missing. Could write to the folder | low | small | read |
 | `#replay` | Plays a log file | Missing; goes with playing runs | low | middle | read |
-| `#perf`, `#menu`, `#weather` | Browser's measuring; a hint; the weather's trial | **Quirk, leave out** the first two; the third comes with the weather | low | small | read |
+| **`#weather` done.** `#perf`, `#menu`, `#weather` | Browser's measuring; a hint; the weather's trial | **Quirk, leave out** the first two; the third comes with the weather | low | small | read |
 
 The Lua API needs nothing more: the app gives `ScriptHost` all that the web
 gives it (panes, map, storage, GMCP), and the API has no sound or clipboard.

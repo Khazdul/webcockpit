@@ -28,6 +28,8 @@ import { ScriptsPage } from './scripts-page';
 import { StatsPage } from './stats-page';
 import { type ToolWire, Tools } from './tools';
 import type { Profiles } from '../profiles';
+import { startEpoch } from '../../../src/start/clock';
+import type { ToSky } from '../sky';
 import { Scenery, StartMenu } from './start';
 import type { PaneId } from '../../../src/layout/types';
 import { DockPopup } from './dock-look';
@@ -60,6 +62,8 @@ export interface MenusHost {
   enter(): void;
   leave(): void;
   clock(): Transition | null;
+  /** To the weather's thread. */
+  sky(m: ToSky): void;
   /** The start page or the game view came. */
   viewed(): void;
   /** What the recorder is doing. */
@@ -106,6 +110,10 @@ export class Menus {
         this.ui.push(new LookPicker(this.ui, { ...h.looks, store: h.store, login: () => false }, { name, self: true, subject }));
       },
     }, () => this.ui.changed());
+    this.scenery.live = {
+      show: ({ w, h: high, dpr }) => h.sky({ t: 'start', w, h: high, dpr, epoch: startEpoch(), search: location.search }),
+      hide: () => h.sky({ t: 'off' }),
+    };
     this.start = new StartMenu({
       scenery: this.scenery,
       owner: () => this.owner(),
@@ -166,6 +174,11 @@ export class Menus {
   /** In the game view: the start page is not there. */
   get playing(): boolean {
     return this.begun && !this.ui.has(this.start);
+  }
+  /** The mouse on the start page and all over it. */
+  pointer(x: number, y: number): void {
+    const { w, h } = this.ui.view;
+    if (this.scenery.look && w && h) this.h.sky({ t: 'pointer', x: x / w, y: y / h });
   }
   /** The panes were laid out: the bar goes with them. */
   moved(): void {

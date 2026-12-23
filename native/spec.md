@@ -20,6 +20,7 @@
 | Window | input, drawing, windows; Rust | `app/src/main.rs`, `gfx.rs`, `textpane.rs`, `scene.rs`, `input.rs` |
 | Core | the web client's TypeScript in V8: telnet, GMCP, rules, Lua, timers, recording, panes, sync | `app/src/js_core.rs`, `core/main.ts` |
 | Map | the web client's map worker and WebGL2 renderer in a second V8 with a GL context of its own | `app/src/map.rs`, `core/map.ts` |
+| Weather | the web client's weather engine, unchanged, in a third V8; its canvas steps are played in a GL context of its own | `app/src/sky.rs`, `core/sky.ts`, `gl-canvas.ts`, `weather.ts` |
 | Paint | the menus' pictures, from SVG and canvas steps made by the core | `app/src/paint.rs`, `core/ui/` |
 | Socket | reads MUME's WebSocket (or TCP) | `app/src/net.rs` |
 | Storage | one SQLite file behind the core's IndexedDB | `app/src/store.rs`, `core/idb.ts` |
@@ -29,6 +30,12 @@
   the next, some ms later (the owner's word, 2026-12-22).
 - The window never waits for the screen's clock (swap interval 0), and the
   text never waits for the map: finished map pictures are shared textures.
+- The weather is two pictures, one under the text and one over it, shared as
+  the map's. It draws the next when the window has shown the last, so a
+  window that nobody sees has none, and 30 a second at most (12 without the
+  keys, one now and then for a still sky). The thread starts with the first
+  weather.
+- `SPARE_EVERY` (`app/src/main.rs`): why every tenth picture is drawn twice.
 - The start page, its pages, the bar and the popups are sheets: pictures the
   paint thread makes and the window lays over the rest. Text never waits for
   one. Their numbers are the web's CSS, the sky is the web's own code.
@@ -46,6 +53,9 @@
   after a crash. How it is built: `notes/editor.md`.
 - Scripts are turned on and off, set, written, imported and exported, with
   the web's completion, help and manual (`notes/editor.md`).
+- Behind all its pages is the web's sky with its weather, sun, moon and
+  stars, moving (`core/sky-start.ts`). `check-sky.txt` in the data folder
+  holds a sky for a check, as the web's address does (`?skyWeather=snow&skyHour=22`).
 - Characters, while logged in: the account's characters and each one's page,
   as the web's (ADR 0180), with its notes and Remove. The words and numbers
   are the web's `src/characters/view.ts`. Portrait opens the look picker
@@ -60,9 +70,8 @@
   goes to the start page; a lost connection stays in the game view.
 - Panes also keeps up to three layouts of the player's own: save, rename,
   replace and delete, each asked for in a dialog.
-- Settings shows only what the app does; the web's weather effects are not
-  among them. They are the app's own item in the account, not the web
-  client's (section 6). A map file of the player's own is chosen in the
+- Settings shows only what the app does. They are the app's own item in the
+  account, not the web client's (section 6). A map file of the player's own is chosen in the
   desktop's dialog (`zenity` or `kdialog`) and stays on this machine.
 
 ## 3. Play
@@ -102,6 +111,10 @@
 - When the compositor goes, or the desktop logs out, the app saves and ends
   in order (`tools/ending.sh`).
 - Closing the main window asks first while connected.
+- Weather effects as the web's, with its settings and defaults: under the
+  text, under the panes that are Glass or Clear, and over all when the
+  character is stunned or dying. `#weather rain night` tries one out,
+  `#weather` alone gives the game's back, `#weather off` stops it.
 
 ## 4. Panes
 

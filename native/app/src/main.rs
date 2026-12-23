@@ -20,6 +20,7 @@ mod paint;
 mod play;
 mod raw_core;
 mod scene;
+mod sky;
 mod store;
 mod textpane;
 mod trace;
@@ -84,6 +85,8 @@ const LOOK: Duration = Duration::from_secs(30);
 /// Between two steps of a drag that scrolls.
 const PULL: Duration = Duration::from_millis(50);
 const MIN_GAP: Duration = Duration::from_millis(3);
+/// After so many pictures one without game text (the weather, the map) is drawn twice (`draw_soon`).
+const SPARE_EVERY: u32 = 10;
 /// Half a blink of the caret.
 const BLINK: Duration = Duration::from_millis(500);
 
@@ -133,6 +136,8 @@ enum AppEvent {
     Core(Vec<CoreEvent>),
     /// There is a new picture of the map.
     Map,
+    /// And one of the weather.
+    Sky,
     /// A picture for the menus, or the name of one that is gone.
     Sheet(Result<paint::Sheet, String>),
     /// A character can be drawn that could not.
@@ -190,9 +195,15 @@ struct App {
     in_field: bool,
     to_core: std::sync::Arc<dyn Fn(UiEvent) + Send + Sync>,
     /// The map's thread, until it is started and after.
-    map_start: Option<Box<dyn FnOnce(&Config, &Win) -> std::thread::JoinHandle<()>>>,
-    map_thread: Option<std::thread::JoinHandle<()>>,
-    pictures: map::Shared,
+    map_start: Option<Box<dyn FnOnce(&Config, &Win) -> [std::thread::JoinHandle<()>; 2]>>,
+    map_threads: Vec<std::thread::JoinHandle<()>>,
+    pictures: map::Shared<map::Picture>,
+    /// The weather's, and its thread.
+    layers: map::Shared<sky::Layers>,
+    to_sky: std::sync::mpsc::Sender<sky::SkyIn>,
+    /// The weather's last picture: drawn next, or drawn and not yet wanted by the screen.
+    sky_new: bool,
+    sky_awaited: bool,
     macros: HashSet<String>,
     clipboard: Option<smithay_clipboard::Clipboard>,
     quit: bool,
@@ -229,6 +240,8 @@ struct App {
     /// The last picture that brought game text.
     last_text: Instant,
     dirty: bool,
+    /// Pictures since the last two in a row (`draw_soon`).
+    singles: u32,
     /// The caret has stood still since then: it shows, and blinks from there on.
     still: Instant,
     /// The blink was drawn as on.
@@ -483,7 +496,16 @@ impl App {
     fn draw_soon(&mut self, el: &ActiveEventLoop) {
         let last = if self.fresh { self.last_text } else { self.last_draw };
         if last.elapsed() >= MIN_GAP {
+            let text = self.fresh;
             self.draw();
+            // Mesa gives the window's third buffer back after 20 pictures that did without it, and text
+            // that comes while the screen still holds two then waits 5 ms for a new one. Two pictures
+            // in a row keep it.
+            self.singles += 1;
+            if !text && self.singles >= SPARE_EVERY {
+                self.singles = 0;
+                self.draw();
+            }
         } else {
             self.dirty = true;
             self.wait(el);
@@ -520,10 +542,13 @@ impl App {
         let [gx, gy, gw, gh] = self.game;
         let [ix, y, w, line_h] = self.line;
         let picture = self.pictures.lock().unwrap().show();
+        let layers = self.layers.lock().unwrap().show().unwrap_or_default();
         let pad = win.pad();
         let g = &mut win.gfx;
         g.origin = (pad, pad);
         g.map = picture;
+        g.weather(layers, grid.w, grid.h);
+        g.sky(None);
         let Cell { w: cw, .. } = g.cell;
         self.text.draw(g, gx, gy, gw, gh);
         tell_link(&self.text, &mut self.told_link, &mut self.panes, &win.window, grid.cell(self.mouse.0, self.mouse.1));
@@ -573,6 +598,7 @@ impl App {
             }
         }
         self.panes.draw(g, "", grid);
+        g.front();
         scene::draw_menus(g, grid.w, grid.h);
         if self.asking {
             notice(g, grid.w, grid.h, &[if self.unsaved { "What is new is not saved, and is lost if you close." } else { "Your character is still in the game." }, "", "Enter   close anyway", "Esc     stay"]);
@@ -588,7 +614,18 @@ impl App {
         if std::mem::take(&mut self.fresh) {
             self.last_text = Instant::now();
         }
+        // The weather gets no further than the screen asks for: a window that nobody sees has none.
+        let sky = std::mem::take(&mut self.sky_new);
+        if sky {
+            win.window.pre_present_notify();
+        }
         win.surface.swap_buffers(&win.ctx).expect("swap");
+        if sky && self.playing {
+            let _ = self.to_sky.send(sky::SkyIn::Shown); // (A check's window is never seen.)
+        } else if sky {
+            win.window.request_redraw();
+            self.sky_awaited = true;
+        }
         for (id, own) in self.own.values_mut() {
             own.ctx.make_current(&own.surface).expect("make current");
             let grid = own.grid();
@@ -1475,7 +1512,7 @@ impl ApplicationHandler<AppEvent> for App {
             return;
         }
         let (win, config) = first_window(el, Window::default_attributes().with_title("MUME Cockpit"), "main");
-        self.map_thread = self.map_start.take().map(|f| f(&config, &win));
+        self.map_threads = self.map_start.take().map_or(vec![], |f| f(&config, &win).into());
         let window = &win.window;
         if let RawDisplayHandle::Wayland(d) = window.display_handle().expect("display handle").as_raw() {
             // SAFETY: the display lives as long as the event loop, which outlives the app.
@@ -1520,6 +1557,7 @@ impl ApplicationHandler<AppEvent> for App {
                 self.tool_windows(el);
             }
             AppEvent::Map => {}
+            AppEvent::Sky => self.sky_new = true,
             AppEvent::Font => self.tools.values_mut().for_each(|t| t.2 = true),
             AppEvent::End => self.quit = true,
             AppEvent::Look => return self.look(),
@@ -1554,6 +1592,9 @@ impl ApplicationHandler<AppEvent> for App {
         if let WindowEvent::Focused(on) = ev {
             // (Without the keys the caret stands.)
             (self.focused, self.still) = (on, Instant::now());
+            if !self.playing {
+                let _ = self.to_sky.send(sky::SkyIn::Focus(on));
+            }
             if look::blink() {
                 self.draw_soon(el);
             }
@@ -1608,6 +1649,10 @@ impl ApplicationHandler<AppEvent> for App {
             WindowEvent::RedrawRequested => {
                 if std::mem::take(&mut self.awaited) {
                     self.seen(true);
+                }
+                if std::mem::take(&mut self.sky_awaited) {
+                    let _ = self.to_sky.send(sky::SkyIn::Shown);
+                    return; // it only says that the last picture is on the screen
                 }
                 self.draw();
             }
@@ -1740,10 +1785,10 @@ fn main() {
             }
         });
     }
-    let pictures = map::Shared::default();
-    let (to_map, map_rx) = channel();
-    let mut map_start: Option<Box<dyn FnOnce(&Config, &Win) -> std::thread::JoinHandle<()>>> = None;
-    let (map_proxy, proxy_end) = (proxy.clone(), proxy.clone());
+    let (pictures, layers) = (map::Shared::<map::Picture>::default(), map::Shared::<sky::Layers>::default());
+    let ((to_map, map_rx), (to_sky, sky_rx)) = (channel(), channel());
+    let mut map_start: Option<Box<dyn FnOnce(&Config, &Win) -> [std::thread::JoinHandle<()>; 2]>> = None;
+    let (map_proxy, sky_proxy, proxy_end) = (proxy.clone(), proxy.clone(), proxy.clone());
     let proxy_paint = proxy.clone();
     let emit = move |evs| {
         let _ = proxy.send_event(AppEvent::Core(evs));
@@ -1755,18 +1800,23 @@ fn main() {
         std::sync::Arc::new(move |e| _ = tx.send(e))
     } else {
         let paint = paint::start(move |s| _ = proxy_paint.send_event(AppEvent::Sheet(s)));
-        let tx = js_core::start(addr, dir, cloud, speed, timed, args.iter().any(|a| a == "--enter"), to_map.clone(), paint, emit);
-        let (core, shared) = (tx.clone(), pictures.clone());
+        let tx = js_core::start(addr, dir, cloud, speed, timed, args.iter().any(|a| a == "--enter"), to_map.clone(), to_sky.clone(), paint, emit);
+        let (core, shared, sky_shared) = (tx.clone(), pictures.clone(), layers.clone());
         map_start = Some(Box::new(move |config, win| {
-            let (ctx, display) = (map_context(config, win), config.display());
-            let gl = move || {
-                #[allow(irrefutable_let_patterns)]
-                let NotCurrentContext::Egl(ctx) = ctx else { panic!("the map needs EGL") };
-                let _ = Box::leak(Box::new(ctx.make_current_surfaceless().expect("the map's context")));
-                unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) }
+            let gl = || {
+                let (ctx, display) = (map_context(config, win), config.display());
+                move || {
+                    #[allow(irrefutable_let_patterns)]
+                    let NotCurrentContext::Egl(ctx) = ctx else { panic!("the map needs EGL") };
+                    let _ = Box::leak(Box::new(ctx.make_current_surfaceless().expect("the map's context")));
+                    unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) }
+                }
             };
-            let run = move || map::run(map_rx, core, shared, gl, move || _ = map_proxy.send_event(AppEvent::Map));
-            std::thread::Builder::new().name("map".into()).stack_size(8 << 20).spawn(run).expect("the map's thread")
+            let (map_gl, sky_gl) = (gl(), gl());
+            let map = move || map::run(map_rx, core, shared, map_gl, move || _ = map_proxy.send_event(AppEvent::Map));
+            let sky = move || sky::run(sky_rx, sky_shared, speed, sky_gl, move || _ = sky_proxy.send_event(AppEvent::Sky));
+            let thread = |name: &str| std::thread::Builder::new().name(name.into()).stack_size(8 << 20);
+            [thread("map").spawn(map).expect("the map's thread"), thread("sky").spawn(sky).expect("the weather's thread")]
         }));
         std::sync::Arc::new(move |e| _ = tx.send(js_core::CoreIn::Ui(e)))
     };
@@ -1799,8 +1849,12 @@ fn main() {
         line: [0.0; 4],
         to_core,
         map_start,
-        map_thread: None,
+        map_threads: vec![],
         pictures,
+        layers,
+        to_sky: to_sky.clone(),
+        sky_new: false,
+        sky_awaited: false,
         macros: HashSet::new(),
         clipboard: None,
         quit: false,
@@ -1825,6 +1879,7 @@ fn main() {
         told_link: None,
         last_text: Instant::now() - MIN_GAP,
         dirty: false,
+        singles: 0,
         still: Instant::now(),
         lit: true,
         focused: false,
@@ -1850,7 +1905,8 @@ fn main() {
     let _ = rx.recv_timeout(Duration::from_secs(5));
     // The map lets go of the graphics before the window does.
     let _ = to_map.send(map::MapIn::Stop);
-    if let Some(t) = app.map_thread.take() {
+    let _ = to_sky.send(sky::SkyIn::Stop);
+    for t in app.map_threads.drain(..) {
         let _ = t.join();
     }
     // (A check stays where it was put: it is started again by hand.)

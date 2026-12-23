@@ -33,6 +33,12 @@ interface Host {
   /** A texture of this size to draw in, and handing it to the window. */
   glBegin(w: number, h: number): void;
   glPresent(): void;
+  /** The weather's thread only (app/src/sky.rs): the steps of gl-canvas.ts; rows of a canvas as RGBA; the canvases that are the picture now, 0 for an empty one. */
+  skyPlay(steps: Float32Array): void;
+  skyPixels(id: number, x: number, y: number, w: number, h: number, rows: Uint8Array): void;
+  skyPresent(back: number, front: number, page: boolean): void;
+  /** The core's: a packed message to the weather. */
+  sky(b: ArrayBuffer): void;
   /** The menus (app/src/paint.rs): a sheet's picture from SVG, in logical px; canvas steps; the width of text. */
   sheet(id: string, z: number, hit: boolean, x: number, y: number, w: number, h: number, scale: number, opacity: number, svg: string, cut?: readonly number[]): void;
   unsheet(id: string): void;
