@@ -164,7 +164,7 @@ fn painted(scope: &mut Scope, a: Args, _: Ret) {
     host(|h| _ = h.paint.send(PaintIn::Then(Box::new(move || done(Done(id, 200, String::new(), vec![]))))));
 }
 /// `measure(family, bold, italic, size, letter spacing, text)`
-fn text_width(scope: &mut Scope, a: Args, mut r: Ret) {
+pub fn text_width(scope: &mut Scope, a: Args, mut r: Ret) {
     let (family, text) = (s(scope, &a, 0), s(scope, &a, 5));
     let (bold, italic) = (a.get(1).boolean_value(scope), a.get(2).boolean_value(scope));
     let n = |i| a.get(i).number_value(scope).unwrap_or(0.0) as f32;

@@ -2,7 +2,7 @@
 // that this app has.
 
 import { PREVIEW, PREVIEW_AFTER, PREVIEW_ECHO, PREVIEW_PROMPT, type PreviewLine, colorChoices, groupDigits, parseHex } from '../../../src/chrome/appearance-model';
-import { DAY_SKY_HELP, MASTER_HELP, WEATHER_ROWS } from '../../../src/chrome/weather-model';
+import { BALLOONS_ROW, DAY_SKY_HELP, MASTER_HELP, WEATHER_ROWS } from '../../../src/chrome/weather-model';
 import type { SettingsStore } from '../../../src/settings/store';
 import { type AppearanceSettings, CURSOR_STYLES, FONT_SIZE_MAX, FONT_SIZE_MIN, PADDING_MAX, PADDING_MIN, PADDING_STEP, SCROLLBACK_CHOICES, type WeatherSettings } from '../../../src/settings/types';
 import { mix } from '../../../src/theme/color';
@@ -275,5 +275,6 @@ export class SettingsPopup extends Popup {
       row(r.key, r.label, r.help, !w.enabled);
       if (r.key === 'sky') row('daySky', 'Blue day sky', DAY_SKY_HELP, !w.enabled || !w.sky, p.e(1.2));
     }
+    row('balloons', BALLOONS_ROW.label, 'A companion in a hot-air balloon reacts to what happens in the game.', !w.enabled);
   }
 }
