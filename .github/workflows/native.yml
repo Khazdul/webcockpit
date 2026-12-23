@@ -73,14 +73,6 @@ jobs:
       - name: Tests of the system's own part
         working-directory: native/platforms/${{ matrix.system }}
         run: cargo test
-      # (Kept before the checks: what fails there is tried again without the long build.)
-      - uses: actions/cache/save@v6
-        if: steps.built.outputs.cache-hit != 'true'
-        with:
-          path: |
-            ~/.cargo/registry
-            native/app/target
-          key: ${{ steps.built.outputs.cache-primary-key }}
       - name: What the scenes need
         if: matrix.scenes && matrix.system == 'linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends weston libegl1 libgles2 libgl1-mesa-dri libwayland-egl1 libxkbcommon0 fontconfig
@@ -147,3 +139,12 @@ jobs:
           name: scenes-${{ matrix.system }}
           path: pictures
           if-no-files-found: ignore
+      # (Kept also when a check fails, which is then tried again without the long build. Last: a disk that writes it
+      # holds up an app that saves, and a scene fell of it.)
+      - uses: actions/cache/save@v6
+        if: ${{ !cancelled() && steps.built.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            native/app/target
+          key: ${{ steps.built.outputs.cache-primary-key }}
