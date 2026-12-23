@@ -37,8 +37,10 @@ import { Cloud } from './cloud';
 import { Usage } from './beat';
 import { Runs } from './runs';
 import { Weather } from './weather';
+import { playedRuns } from './stats-runs';
 import { PaneSurface } from './surface';
 import type { PaneEnv } from './views/builtin';
+import { StatisticsView } from './views/statistics';
 import { TimersView } from './views/timers';
 import { GroupView } from './views/group';
 import { CharacterView } from './views/character';
@@ -289,9 +291,13 @@ const padding = (): number => Math.round(store.get().appearance.padding * cell.d
 let mapCell: typeof cell | null = null;
 const files = new MapFiles(lazyDb(undefined, { device: true }), (n, bytes) => host.post(host.pack({ t: 'check', n, bytes })), () => out(['pick']));
 const map = new MapView({ ...paneEnv, bus, files, marks, notes, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw) });
-for (const p of [character, new GroupView(paneEnv, looks, (who) => menus.openLook(who)), new TimersView(paneEnv), comm, map]) cockpit.add(p);
+const statistics = new StatisticsView({
+  ...paneEnv, ...playedRuns({ deriver: runEvents, recorder, library: () => runs.library() }),
+  tip: (text) => cockpit.say('statistics', text), copy: (text) => (out(['copy', text, false]), out(['copy', text, true])),
+});
+for (const p of [character, new GroupView(paneEnv, looks, (who) => menus.openLook(who)), new TimersView(paneEnv), comm, map, statistics]) cockpit.add(p);
 game.subscribe((part) => {
-  if (part === 'char') character.settle();
+  if (part === 'char') (character.settle(), statistics.settle());
   if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
   if (part === 'char') cockpit.relayout(); // the name is a title
 });
@@ -368,7 +374,6 @@ function client(name: string, args: string): void {
     // What the bar's buttons do: Exit asks, and keeps the run.
     case 'exit':
     case 'settings':
-    case 'scripts':
     case 'fullscreen':
       return void menus.press(name);
     case 'help': {
@@ -377,6 +382,8 @@ function client(name: string, args: string): void {
     }
     case 'profile':
       return void profileCommand(args);
+    case 'scripts':
+      return menus.scripts();
     case 'panes':
       return paneCommand(args);
     default:
@@ -549,6 +556,7 @@ const menus = new Menus({
     },
   },
   connected: isConnected,
+  running: (name) => (isConnected() && scripts ? scripts.isRunning(name) : null),
   enter: () => {
     if (!isConnected()) runs.newGame();
     session.connect();
@@ -581,13 +589,17 @@ cockpit.onLayout(() => menus.moved());
 
 let macrosAt = -1;
 let macros = '';
+let listKey = false;
 /** The window decides itself whether a key is a macro, so it must know them. */
 function tellMacros(): void {
   const stores = [script.user, script.scripts, script.system];
   const at = stores.reduce((n, s) => n + s.version, 0);
-  if (at === macrosAt) return;
+  // (Escape is the list's while one is open; everything else is still typed to the game.)
+  const list = cockpit.listOpen;
+  if (at === macrosAt && list === listKey) return;
   macrosAt = at;
-  const names = stores.flatMap((s) => s.rules('macro').map((r) => r.pattern)).map((k) => normalizeKey(k) ?? k);
+  listKey = list;
+  const names = [...(list ? ['Escape'] : []), ...stores.flatMap((s) => s.rules('macro').map((r) => r.pattern)).map((k) => normalizeKey(k) ?? k)];
   const key = names.join('\n');
   if (key === macros) return;
   macros = key;
@@ -717,7 +729,10 @@ Object.assign(globalThis, {
     user(() => script.input(text));
   },
   /** (The window holds a macro back under a mask; the mask may be on its way there.) */
-  coreKey: (name: string): void => user(() => void (gate.open() && script.runMacro(name))),
+  coreKey: (name: string): void => {
+    if (name === 'Escape' && cockpit.listOpen) return cockpit.closeLists();
+    user(() => void (gate.open() && script.runMacro(name)));
+  },
   /** The window in cells, the input line's row among them. */
   coreSize(c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number, full: boolean): void {
     menus.bar.full = full;
@@ -742,7 +757,9 @@ Object.assign(globalThis, {
   coreEdit: (key: string, send: boolean, text: string): void => remote.done(key, send, text),
   coreMap: (b: ArrayBuffer): void => map.take(host.unpack(b) as FromMap),
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
-  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number): void => {
+  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press', x: number, y: number): void => {
+    // (Told of every press, also on what is not a pane.)
+    if (what === 'press') return cockpit.closeLists({ win, x, y });
     if (what === 'down') poll.activity();
     const popup = ownPopup(win);
     if (popup) return popup.ui.mouse(what, x * popup.w, y * popup.h, 1);

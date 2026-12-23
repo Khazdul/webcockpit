@@ -82,6 +82,14 @@ describe('Timers', () => {
     expect(calls).toContain('add h11');
     expect(draw().hots.some((h) => h.name === 'm:h1')).toBe(false);
   });
+  it('the open list says so, and closes without a pick', () => {
+    const { v, draw, press, calls } = pane([]);
+    press(draw(), 'add');
+    expect([v.listOpen, draw().hots.some((h) => h.name === 'm:h1')]).toEqual([true, true]);
+    v.closeList();
+    expect([v.listOpen, draw().hots.some((h) => h.name === 'm:h1')]).toEqual([false, false]);
+    expect(calls.filter((c) => c !== 'wake')).toEqual([]);
+  });
   it('a list that does not fit is counted, and scrolls by px', () => {
     const { v, draw, press } = pane(Array.from({ length: 9 }, (_, i) => cell('spell', `s${i}`, `a spell of some length ${i}`)), 30, 8);
     let s = draw();

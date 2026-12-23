@@ -5,13 +5,40 @@ use crate::gfx::Cell;
 use std::fs::{DirBuilder, File, OpenOptions, Permissions, TryLockError};
 use std::io::{self, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
 use winit::event::{ElementState, StartCause, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{Key, NamedKey};
 use winit::window::{Window, WindowId};
+
+/// Where the player's own things are.
+pub fn usual() -> PathBuf {
+    let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|p| p.is_absolute());
+    config.unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").expect("HOME")).join(".config")).join("mumecockpit")
+}
+/// A start that tries the app out, and nobody plays.
+pub fn is_check(args: &[String]) -> bool {
+    ["--play", "--shot", "--trace", "--speed", "--marks", "--tcp"].iter().any(|c| args.iter().any(|a| a == c))
+}
+/// The folder of this start. A check never has the player's: what it is told
+/// by a stand-in for the game would be kept there as if it had been played.
+/// (`--raw` has no folder at all.)
+pub fn of(args: &[String], usual: PathBuf) -> Result<PathBuf, String> {
+    let given = args.iter().position(|a| a == "--dir").map(|i| args.get(i + 1).filter(|d| !d.is_empty() && !d.starts_with("--")));
+    let given = match given {
+        Some(None) => return Err("--dir names a folder".into()),
+        Some(Some(d)) => Some(PathBuf::from(d)),
+        None => None,
+    };
+    let real = |p: &Path| p.canonicalize().or_else(|_| std::path::absolute(p)).unwrap_or_else(|_| p.into());
+    let own = given.as_deref().is_none_or(|d| real(d) == real(&usual));
+    if own && is_check(args) && !args.iter().any(|a| a == "--raw") {
+        return Err(format!("a check (--play, --shot, --trace, --speed, --marks, --tcp) needs a folder of its own: --dir, and not {}", usual.display()));
+    }
+    Ok(given.unwrap_or(usual))
+}
 
 /// New folders are for the owner's eyes only; those that are there stay as they are.
 pub fn make(dir: &Path) -> io::Result<()> {
@@ -26,9 +53,13 @@ pub fn private_file(path: &Path) -> io::Result<File> {
 pub fn replace(path: &Path, text: &str, private: bool) -> io::Result<()> {
     let dir = path.parent().expect("a folder");
     if private { make(dir)? } else { std::fs::create_dir_all(dir)? }
+    write(path, text.as_bytes(), private)
+}
+/// The same into a folder that is there, which is left as it is.
+pub fn write(path: &Path, text: &[u8], private: bool) -> io::Result<()> {
     let tmp = path.with_extension("new~");
     let mut f = if private { private_file(&tmp)? } else { File::create(&tmp)? };
-    f.write_all(text.as_bytes())?;
+    f.write_all(text)?;
     f.sync_all()?;
     std::fs::rename(tmp, path)
 }
@@ -146,7 +177,6 @@ impl<T: 'static> ApplicationHandler<T> for Taken<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::path::PathBuf;
 
     fn mode(p: &Path) -> u32 {
         std::fs::metadata(p).unwrap().permissions().mode() & 0o777
@@ -180,6 +210,11 @@ mod tests {
         assert_eq!((mode(&d), mode(&d.join("old")), mode(&d.join("old/profiles")), mode(&d.join("old/items.json"))), (0o700, 0o700, 0o700, 0o600));
         replace(&d.join("new/profiles/a.tin"), "a", true).unwrap();
         assert_eq!((mode(&d.join("new")), mode(&d.join("new/profiles")), mode(&d.join("new/profiles/a.tin"))), (0o700, 0o700, 0o600));
+        // Into the player's own folder: the file is private, the folder as it was.
+        std::fs::create_dir(d.join("theirs")).unwrap();
+        std::fs::set_permissions(d.join("theirs"), Permissions::from_mode(0o755)).unwrap();
+        write(&d.join("theirs/runs.gz"), b"r", true).unwrap();
+        assert_eq!((mode(&d.join("theirs")), mode(&d.join("theirs/runs.gz"))), (0o755, 0o600));
         std::fs::remove_dir_all(d).unwrap();
     }
 }

@@ -20,6 +20,8 @@ const TOKENS: Record<string, number> = {
 };
 /** The manual's lines (src/editor/help.ts). */
 Object.assign(TOKENS, { 'help-group': ink('#9a8b76'), 'help-heading': ink('#e9c47c'), 'help-syntax': ink('#fff1d8'), 'help-note': ink('#9a8b76') });
+/** A class's colour, for text beside the editor. */
+export const CLASS_INK = (cls: string): number | undefined => TOKENS[cls];
 const STYLE: Record<string, number> = { comment: ITALIC, 'help-heading': BOLD, 'help-syntax': BOLD, 'help-note': ITALIC };
 /** A comment's line in a profile, which its tokenizer leaves alone. */
 const NOTE = /^\s*#nop\b/i;
@@ -37,7 +39,16 @@ export interface CodeLook {
 export const cellOf = (v: View): { w: number; h: number } => v.cell ?? { w: 9, h: 18 };
 
 export class CodeView {
+  /** The mouse rests over a place of the text, or beside it. */
+  rest: ((pos: number | null) => void) | null = null;
+  private o = { x: 0, y: 0, cw: 1, ch: 1 };
   constructor(readonly id: string, readonly buf: Buffer) {}
+
+  /** Where a place of the text is drawn (its left top corner, px); null out of view. */
+  place(pos: number): { x: number; y: number } | null {
+    const at = this.buf.seen(pos);
+    return at && { x: this.o.x + at.col * this.o.cw, y: this.o.y + at.row * this.o.ch };
+  }
 
   draw(v: View, ui: Ui, r: Rect, look: CodeLook, focus: () => void, changed: () => void): { cells: Cells; hots: Hot[] } {
     const { buf } = this;
@@ -98,7 +109,8 @@ export class CodeView {
       if (look.focus && mine && here) ops.push(['r', x0 - off + colOf(row, at) - 0.5 / cw, y, Math.max(1.5, 0.12 * cw) / cw, 1, CODE.caret]);
     });
     if (look.hint && buf.state.doc.length === 0) ops.push(['t', x0 + 0.4, y0, look.hint, CODE.faint, ITALIC]);
-    const hots: Hot[] = [this.hot(ui, r, { x: (x0 - off) * cw, y: y0 * ch, cw, ch }, focus, changed)];
+    this.o = { x: (x0 - off) * cw, y: y0 * ch, cw, ch };
+    const hots: Hot[] = [this.hot(ui, r, this.o, focus, changed)];
     if (!buf.single) {
       const { at, part } = buf.bar;
       if (part < 1) {
@@ -126,9 +138,9 @@ export class CodeView {
         at += part.length + 1;
       }
     };
-    if (!this.buf.readOnly && NOTE.test(text)) return put(from, to, TOKENS.comment!, ITALIC);
+    if (!this.buf.readOnly && this.buf.lang.notes && NOTE.test(text)) return put(from, to, TOKENS.comment!, ITALIC);
     let at = from;
-    for (const t of this.buf.lang.tokens(text, row.line)) {
+    for (const t of this.buf.lang.tokens(text, row.line, this.buf.state)) {
       if (t.to <= from) continue;
       if (t.from >= to) break;
       const a = Math.max(from, t.from);
@@ -160,6 +172,10 @@ export class CodeView {
         changed();
       },
       release: () => ui.copy(buf.selected, true),
+      ...(this.rest && {
+        move: (x, y) => this.rest!(buf.over(...at(x, y))),
+        over: (on) => on || this.rest!(null),
+      }),
       wheel: (n) => {
         if (buf.single) return;
         buf.scroll(n);

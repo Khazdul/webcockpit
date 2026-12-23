@@ -166,7 +166,7 @@ export interface MenuHost {
   profile(): string;
   /** How many characters the account has; null: no account is logged in. */
   characters(): number | null;
-  open(what: 'enter' | 'owner' | 'characters' | 'profile' | 'scripts' | 'about' | 'quit'): void;
+  open(what: 'enter' | 'owner' | 'characters' | 'profile' | 'scripts' | 'history' | 'about' | 'quit'): void;
 }
 type Row = { key: Parameters<MenuHost['open']>[0]; label: string; letter: string; icon?: IconName; note?: string };
 
@@ -216,6 +216,7 @@ export class StartMenu implements Page {
       ...(count === null ? [] : [{ key: 'characters', label: 'Characters', letter: 'r', icon: 'cameo', ...(count ? { note: `(${count})` } : {}) } as const]),
       { key: 'profile', label: 'Profile', letter: 'p', icon: 'person', note: `(${this.h.profile()})` },
       { key: 'scripts', label: 'Scripts', letter: 's', icon: 'scroll' },
+      { key: 'history', label: 'History', letter: 'h', icon: 'hourglass' },
       { key: 'about', label: 'About', letter: 'a' },
       { key: 'quit', label: 'Quit', letter: 'q' },
     ];

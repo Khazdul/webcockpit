@@ -252,10 +252,61 @@ fn user_read(scope: &mut Scope, a: Args, mut r: Ret) {
     }
 }
 fn user_write(scope: &mut Scope, a: Args, _: Ret) {
-    let (p, t) = (s(scope, &a, 0), s(scope, &a, 1));
+    let p = s(scope, &a, 0);
+    let t = s(scope, &a, 1);
     if let Err(e) = folder::replace(&user_path(&p), &t, false) {
         throw(scope, &format!("{p}: {e}"));
     }
+}
+/// `userOpen(number, path)`: its bytes, or 404 without such a file.
+fn user_open(scope: &mut Scope, a: Args, _: Ret) {
+    let (id, p, done) = (a.get(0).number_value(scope).unwrap_or(0.0), s(scope, &a, 1), done());
+    std::thread::spawn(move || {
+        done(match std::fs::read(user_path(&p)) {
+            Ok(b) => Done(id, 200, String::new(), b),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Done(id, 404, String::new(), vec![]),
+            Err(e) => Done(id, 0, String::new(), format!("{p}: {e}").into_bytes()),
+        });
+    });
+}
+/// `userSave(number, path, bytes)`: a backup of runs, with what was said in them: the player's alone.
+fn user_save(scope: &mut Scope, a: Args, _: Ret) {
+    let (id, p, b, done) = (a.get(0).number_value(scope).unwrap_or(0.0), s(scope, &a, 1), bytes(&a, 2), done());
+    std::thread::spawn(move || {
+        let path = user_path(&p);
+        // (The folder is the player's choice and stays as it is.)
+        let made = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| folder::write(&path, &b, true));
+        done(match made {
+            Ok(()) => Done(id, 200, String::new(), vec![]),
+            Err(e) => Done(id, 0, String::new(), format!("{p}: {e}").into_bytes()),
+        });
+    });
+}
+/// `gzip(number, [bytes, ...])` and `gunzip`: seconds of work for an evening's runs.
+fn pieces(scope: &mut Scope, a: &Args) -> Vec<u8> {
+    let Ok(l) = v8::Local::<v8::Array>::try_from(a.get(1)) else { return vec![] };
+    let mut all = vec![];
+    for i in 0..l.length() {
+        if let Some(Ok(v)) = l.get_index(scope, i).map(v8::Local::<v8::ArrayBufferView>::try_from) {
+            let at = all.len();
+            all.resize(at + v.byte_length(), 0);
+            v.copy_contents(&mut all[at..]);
+        }
+    }
+    all
+}
+fn gzip(scope: &mut Scope, a: Args, _: Ret) {
+    let (id, b, done) = (a.get(0).number_value(scope).unwrap_or(0.0), pieces(scope, &a), done());
+    std::thread::spawn(move || done(Done(id, 200, String::new(), cloud::pack_gzip(&b))));
+}
+fn gunzip(scope: &mut Scope, a: Args, _: Ret) {
+    let (id, b, done) = (a.get(0).number_value(scope).unwrap_or(0.0), pieces(scope, &a), done());
+    std::thread::spawn(move || {
+        done(match cloud::unpack_gzip(&b) {
+            Some(b) => Done(id, 200, String::new(), b),
+            None => Done(id, 0, String::new(), b"not gzip".to_vec()),
+        })
+    });
 }
 /// The names in a folder of the player's, folders with a slash after them.
 fn user_list(scope: &mut Scope, a: Args, mut r: Ret) {
@@ -305,6 +356,17 @@ fn db_record(scope: &mut Scope, a: Args, mut r: Ret) {
         Some(b) => r.set(buffer(scope, b).into()),
         None => r.set_null(),
     }
+}
+/// `dbRun(db, store, from)`: [key, record, ...] of the keys that begin so.
+fn db_run(scope: &mut Scope, a: Args, mut r: Ret) {
+    let (db, store, from) = (s(scope, &a, 0), s(scope, &a, 1), s(scope, &a, 2));
+    let mut v: Vec<v8::Local<v8::Value>> = vec![];
+    for (k, b) in host(|h| h.store.run(db, store, from)) {
+        let Some(k) = v8::String::new(scope, &k) else { continue };
+        v.push(k.into());
+        v.push(buffer(scope, b).into());
+    }
+    r.set(v8::Array::new_with_elements(scope, &v).into());
 }
 fn fatal(scope: &mut Scope, a: Args, _: Ret) {
     log::last(&s(scope, &a, 0));
@@ -497,11 +559,11 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     })* } }
     give!("emit" emit
         "connect" connect "send" send "close" close "read" read "write" write "list" list "remove" remove "changed" changed "userRead" user_read "userWrite" user_write "userList" user_list
-        "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "pickImage" pick_image "openImage" open_image "cutImage" cut_image "painted" painted "measure" text_width "luaWasm" lua_wasm "post" post "sky" sky "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbWrite" db_write "fatal" fatal
-        "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "http" http "pbkdf2" pbkdf2);
+        "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "pickImage" pick_image "openImage" open_image "cutImage" cut_image "painted" painted "measure" text_width "luaWasm" lua_wasm "post" post "sky" sky "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbRun" db_run "dbWrite" db_write "fatal" fatal
+        "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "http" http "pbkdf2" pbkdf2 "gzip" gzip "gunzip" gunzip "userOpen" user_open "userSave" user_save);
     {
         use cloud::*;
-        give!("hkdf" hkdf "aes" aes "hmac" hmac "sha256" sha256 "gzip" gzip "gunzip" gunzip);
+        give!("hkdf" hkdf "aes" aes "hmac" hmac "sha256" sha256);
     }
     let k = v8::String::new(scope, "host").unwrap();
     global.set(scope, k.into(), obj.into());

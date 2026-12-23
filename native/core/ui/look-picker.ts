@@ -24,7 +24,7 @@ import { cutPicture, openPicture, pickPicture, shutPicture } from '../own-pictur
 import { disc } from './group';
 import { Dialog, type Drawn, PageParts, nothing } from './kit';
 import { Field, LK, buttonRow } from './lantern';
-import { completePath } from './profiles-page';
+import { completePath } from './files';
 import { type BoxStyle, type Font, type Rect, Svg, baseline, display, fit, mono, width, wrap } from './svg';
 import type { Hot, Page, Ui, View } from './ui';
 
