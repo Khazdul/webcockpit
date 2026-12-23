@@ -16,8 +16,6 @@ jobs:
       matrix:
         include:
           - { way: rename, cxx: '-Dexception_ptr=angle_exception_ptr' }
-          - { way: without, cxx: '-D_HAS_EXCEPTIONS=0' }
-          - { way: force, link: '/FORCE:MULTIPLE' }
     name: ${{ matrix.way }}
     runs-on: windows-2025
     timeout-minutes: 30
@@ -36,10 +34,28 @@ jobs:
           cache: npm
       - run: npm ci
       - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - if: matrix.link
-        run: sed -i 's|"target-feature=+crt-static"|&, "-C", "link-arg=${{ matrix.link }}"|' native/app/.cargo/config.toml && cat native/app/.cargo/config.toml
+      - uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            native/app/target
+          key: windows-try-${{ github.run_id }}
+          restore-keys: windows-try-
       - run: cargo build --release --locked
         working-directory: native/app
+      - uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            native/app/target
+          key: windows-try-${{ github.run_id }}
+      - name: Where it fails
+        run: |
+          mkdir -p pictures
+          cdb=$(ls '/c/Program Files (x86)/Windows Kits/10/Debuggers/x64/cdb.exe')
+          node native/tools/fake-login.mjs 7001 60 & sleep 1
+          app=$(cygpath -w native/app/target/release/mumecockpit.exe)
+          MSYS2_ARG_CONV_EXCL='*' timeout 50 "$cdb" -o -lines -G -c 'sxn ld; g; .lastevent; r; kn 40; ~*kn 12; q' "$app" --tcp 127.0.0.1:7001 --dir 'C:\try' --size 1200x760@1 --play "$(cygpath -w native/reference/scenes/start.txt)" || true
       - shell: pwsh
         run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
       - run: node native/tools/scenes.mjs --out pictures --slow 3 --jobs 2
