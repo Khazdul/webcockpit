@@ -2,6 +2,7 @@
 //! in one or two draw calls per frame (each costs the text some 2 us). Knows of no window system: it is given a `glow` context.
 
 use crate::font::{self, Font};
+use crate::glass::{self, Glass};
 use crate::look;
 use crate::map::Picture;
 use crate::model::*;
@@ -155,6 +156,7 @@ fn spare_font(c: char) -> Option<Arc<Vec<u8>>> {
 
 pub struct Gfx {
     pub gl: glow::Context,
+    prog: glow::NativeProgram,
     view: Option<glow::UniformLocation>,
     ctx: ScaleContext,
     /// The family of `cell`.
@@ -183,24 +185,18 @@ pub struct Gfx {
     laid_to: i32,
     /// Which boxes of `data` are sheets, and their pictures.
     laid: Vec<(usize, glow::NativeTexture)>,
+    glass: Option<Glass>,
+    /// Before which boxes of `data` what is drawn so far is blurred, and where.
+    blurs: Vec<(usize, [f32; 4])>,
     /// What the texture units from 2 on hold.
     bound: [Option<glow::NativeTexture>; SHEETS],
 }
 
 impl Gfx {
     pub fn new(gl: glow::Context, cell: Cell) -> Gfx {
+        let cases: String = (0..SHEETS).map(|i| format!("case {i}: s = textureLod(sheet[{i}], uv, 0.0); break;\n")).collect();
+        let prog = glass::program(&gl, VERT, &FRAG.replace("CASES", &cases));
         let view = unsafe {
-            let prog = gl.create_program().unwrap();
-            for (kind, src) in [(glow::VERTEX_SHADER, VERT), (glow::FRAGMENT_SHADER, FRAG)] {
-                let s = gl.create_shader(kind).unwrap();
-                let cases: String = (0..SHEETS).map(|i| format!("case {i}: s = textureLod(sheet[{i}], uv, 0.0); break;\n")).collect();
-                gl.shader_source(s, &src.replace("CASES", &cases));
-                gl.compile_shader(s);
-                assert!(gl.get_shader_compile_status(s), "{}", gl.get_shader_info_log(s));
-                gl.attach_shader(prog, s);
-            }
-            gl.link_program(prog);
-            assert!(gl.get_program_link_status(prog), "{}", gl.get_program_info_log(prog));
             gl.use_program(Some(prog));
             let vao = gl.create_vertex_array().unwrap();
             gl.bind_vertex_array(Some(vao));
@@ -221,7 +217,7 @@ impl Gfx {
             gl.uniform_1_i32_slice(gl.get_uniform_location(prog, "sheet").as_ref(), &std::array::from_fn::<i32, SHEETS, _>(|i| i as i32 + 2));
             gl.get_uniform_location(prog, "view")
         };
-        let mut g = Gfx { gl, view, ctx: ScaleContext::new(), font: font::current(), origin: (0.0, 0.0), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, layers: (Layers::default(), 0.0, 0.0), sheets: vec![], cells: vec![], laid_to: 0, laid: vec![], bound: [None; SHEETS] };
+        let mut g = Gfx { gl, prog, view, ctx: ScaleContext::new(), font: font::current(), origin: (0.0, 0.0), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, layers: (Layers::default(), 0.0, 0.0), sheets: vec![], cells: vec![], laid_to: 0, laid: vec![], glass: None, blurs: vec![], bound: [None; SHEETS] };
         g.set_cell(cell);
         g
     }
@@ -301,6 +297,11 @@ impl Gfx {
         self.upload(x, y, w, h, data);
         self.pen = (x + w + 1, y, row.max(h));
         Some(Glyph { at: [x as f32, y as f32, w as f32, h as f32], left: place.left as f32, top: place.top as f32 })
+    }
+
+    /// Blurs what is drawn so far in a box.
+    pub fn blur(&mut self, [x, y, w, h]: [f32; 4]) {
+        self.blurs.push((self.data.len() / STRIDE, [x + self.origin.0, y + self.origin.1, w, h]));
     }
 
     /// A box of the atlas (`at`) on the screen, cut to the clip.
@@ -522,6 +523,27 @@ impl Gfx {
         }
     }
 
+    /// The boxes `from..to`, and between them the blurs that come there.
+    fn span(&mut self, mut from: usize, to: usize, blurs: &[(usize, [f32; 4])], (w, h): (u32, u32)) {
+        let first = from;
+        for &(at, r) in blurs.iter().filter(|b| b.0 >= first && b.0 < to) {
+            self.boxes(from, at);
+            from = at;
+            let side = |v: f32, most: u32| v.round().clamp(0.0, most as f32) as i32;
+            let (x0, x1, y0, y1) = (side(r[0], w), side(r[0] + r[2], w), side(r[1], h), side(r[1] + r[3], h));
+            if x0 >= x1 || y0 >= y1 {
+                continue;
+            }
+            unsafe {
+                self.glass.get_or_insert_with(|| Glass::new(&self.gl)).blur(&self.gl, [x0, h as i32 - y1, x1 - x0, y1 - y0], self.cell.scale);
+                self.gl.use_program(Some(self.prog));
+                self.gl.viewport(0, 0, w as i32, h as i32);
+                self.gl.bind_texture(glow::TEXTURE_2D, self.map.map(|m| m.tex));
+            }
+        }
+        self.boxes(from, to);
+    }
+
     /// Clears to `bg` and draws everything given since the last frame, the menus' sheets on top.
     pub fn flush(&mut self, w: u32, h: u32, bg: [f32; 4]) {
         self.lay_menus(i32::MAX - 1);
@@ -537,10 +559,11 @@ impl Gfx {
             }
             let bytes = std::slice::from_raw_parts(self.data.as_ptr().cast::<u8>(), self.data.len() * 4);
             self.gl.buffer_data_u8_slice(glow::ARRAY_BUFFER, bytes, glow::STREAM_DRAW);
+            let (blurs, laid) = (std::mem::take(&mut self.blurs), std::mem::take(&mut self.laid));
             let mut done = 0;
-            for (n, some) in self.laid.chunks(SHEETS).enumerate() {
+            for (n, some) in laid.chunks(SHEETS).enumerate() {
                 if n > 0 {
-                    self.boxes(done, some[0].0);
+                    self.span(done, some[0].0, &blurs, (w, h));
                     done = some[0].0;
                 }
                 for (i, (_, tex)) in some.iter().enumerate().filter(|(i, s)| self.bound[*i] != Some(s.1)) {
@@ -551,10 +574,9 @@ impl Gfx {
                     *b = Some(s.1);
                 }
             }
-            self.boxes(done, self.data.len() / STRIDE);
+            self.span(done, self.data.len() / STRIDE, &blurs, (w, h));
             self.gl.active_texture(glow::TEXTURE0);
         }
-        self.laid.clear();
         self.data.clear();
     }
 

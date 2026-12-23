@@ -87,7 +87,7 @@ interface TempGroup {
 type XYWH = [number, number, number, number];
 /** To the window: see app/src/scene.rs. */
 export type CockpitWire =
-  | ['layout', { game: XYWH; input: XYWH; boxes: { id: string; title: string; win: boolean; rect: XYWH; content: XYWH; bg: number | null; cuts?: Op[]; ops: Op[]; top: Op[] }[]; under: Op[]; over: Op[] }]
+  | ['layout', { game: XYWH; input: XYWH; boxes: { id: string; title: string; win: boolean; rect: XYWH; content: XYWH; bg: number | null; cuts?: Op[]; blur?: XYWH; ops: Op[]; top: Op[] }[]; under: Op[]; over: Op[] }]
   | ['pane', string, Op[]]
   | ['fields', string, number, [number, number, number, number, string, string, number, number, number, string[], readonly [number, number] | null][]]
   | ['tip', string, number, number, string]
@@ -644,7 +644,8 @@ export class Cockpit {
       }
       this.sheets.put(`top/${b.id}`, `top/${b.id}/`, [...over.map((m) => ({ ...m, key: 'rim' })), ...marks.map((m) => ({ ...m, key: 'set' }))], x * view.w, y * view.h, view.dpr, -500);
       const see = this.sky && !docked && look.glass;
-      boxes.boxes.push({ id: b.id, title: '', win: false, rect: xywh(b.rect), content: xywh(this.contentOf(b)), bg: docked || !look.glass || see ? null : hex(frame ? settings.appearance.bg : theme.bg), ...(see ? { cuts: this.cutsOf(b) } : {}), ops: [], top: top.ops });
+      const hole = frame ? holeOf(frame) : area;
+      boxes.boxes.push({ id: b.id, title: '', win: false, rect: xywh(b.rect), content: xywh(this.contentOf(b)), bg: docked || !look.glass || see ? null : hex(frame ? settings.appearance.bg : theme.bg), ...(see ? { cuts: this.cutsOf(b), blur: [x + hole.x / view.w, y + hole.y / view.h, hole.w / view.w, hole.h / view.h] } : {}), ops: [], top: top.ops });
     }
     for (const [id, p] of Object.entries(this.popped) as [PaneId, Popped][]) {
       if (this.ownWait || !this.panes.has(id) || !this.isOn(id)) continue;

@@ -247,3 +247,8 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 - The account's sessions come to the machine by themselves (`core/downloads.ts`): after
   a sync and when a game is left, never in one. Fetch all is gone. Tried against a
   local service: uploaded from one folder, told of in another's Diary.
+- Before other systems, what was left: glass floats blur what is behind them
+  (`app/src/glass.rs`; the text's median within 0.1 ms of before, two panes of glass over
+  rain), the stray second click after a pane goes home, and the trials at the end of
+  `notes/second-look.md`. A fixed place for the installed app is parked (the owner);
+  `intent.md` and `spec.md` wait.

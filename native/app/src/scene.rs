@@ -41,6 +41,9 @@ pub struct PaneBox {
     /// Before its sheets: what is cut out of the panes under it.
     #[serde(default)]
     pub cuts: Vec<Op>,
+    /// Glass: where all that is behind it is blurred.
+    #[serde(default)]
+    pub blur: Option<Rect>,
     pub ops: Vec<Op>,
     /// Over its content, with the sheets `top/<id>/`.
     #[serde(default)]
@@ -217,6 +220,9 @@ impl Panes {
                 g.rect(bg[0], bg[1], bg[2], bg[3], color(c));
             }
             draw_ops(g, &b.cuts, 0.0, 0.0, grid);
+            if let Some([x, y, w, h]) = b.blur {
+                g.blur([x * grid.cw, grid.y0 + y * grid.ch, w * grid.cw, h * grid.ch]);
+            }
             let mine = if b.win { "own/" } else { "pane/" };
             g.lay(|p| p.id.strip_prefix(mine).and_then(|r| r.strip_prefix(b.id.as_str())).is_some_and(|r| r.starts_with('/')));
             if !b.win {
@@ -372,7 +378,7 @@ mod tests {
 
     fn pane() -> Panes {
         let mut p = Panes::default();
-        let b = |id: &str, rect: Rect| PaneBox { id: id.into(), title: String::new(), win: false, rect, content: [rect[0] + 1.0, rect[1] + 1.0, rect[2] - 2.0, rect[3] - 2.0], bg: None, cuts: vec![], ops: vec![], top: vec![] };
+        let b = |id: &str, rect: Rect| PaneBox { id: id.into(), title: String::new(), win: false, rect, content: [rect[0] + 1.0, rect[1] + 1.0, rect[2] - 2.0, rect[3] - 2.0], bg: None, cuts: vec![], blur: None, ops: vec![], top: vec![] };
         p.take(Panel::Layout(Layout { boxes: vec![b("a", [0.0, 0.0, 20.0, 5.0]), b("b", [5.0, 0.0, 20.0, 5.0])], ..Layout::default() }));
         p.take(Panel::Fields("b".into(), 0, vec![Field(7, 2.0, 1.0, 5.0, "orc".into(), "".into(), 9, 0, 0, vec![], None)]));
         p

@@ -6,7 +6,6 @@
 
 import { type FrameGeometry, type FramePlate, HOOD_PAD, fitTitle, frameArm, frameGeometry, frameHolePath, framePlate, frameRimPath, frameSeams, hoodRoom, titlePx } from '../../../src/panes/frame';
 import type { CellPx } from '../sheets';
-import { GLASS } from './dock-parts';
 import { type Metal, lch, mixLab, mixSrgb, thin } from './ink';
 import { type Font, type Layer, type Rect, type Shadow, type Stop, Svg, corners, display, width } from './svg';
 
@@ -40,6 +39,9 @@ export const hoodEnd = ({ g, plate }: FrameShape): number => (plate ? g.l + plat
 export const hoodKeep = ({ g, plate }: FrameShape, c: CellPx): number => (plate ? g.l + plate.x0 + HOOD_PAD * c.w : 0);
 /** The inside of the band. */
 export const holeOf = ({ g, fw, fh }: FrameShape): Rect => ({ x: g.l + g.t, y: g.top + g.t, w: fw - 2 * g.t, h: fh - 2 * g.t });
+
+/** What is left of the pane's own colour over the weather, where what is behind is blurred (weather.css, app/src/glass.rs). */
+const GLASS = 0.55;
 
 export interface FrameInk {
   metal: Metal;

@@ -1,5 +1,5 @@
 // A made-up account on a local service (npm run dev:cloud), for checking the
-// app's sync: cloud-account.sh <address> make|list|edit|comm|characters|script <line>. Never for a real one.
+// app's sync: [WHO=name] cloud-account.sh <address> make|list|edit|comm|characters|script <line>. Never for a real one.
 import { readFileSync } from 'node:fs';
 import { fetchRemote, type SyncFetch } from '../../src/cloud/space/remote';
 import { derivePasswordLogin, prepareRegistration, unlockWithPassword, type AccountKeys } from '../../src/cloud/crypto';
@@ -15,7 +15,7 @@ import type { SyncKind } from '../../shared/cloud/api';
 
 const [address = '', what = 'list', line = ''] = process.argv.slice(2);
 if (!/^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(address)) throw new Error('a local service only');
-const NAME = 'Testdwarf';
+const NAME = process.env.WHO ?? 'Testdwarf';
 const PASSWORD = 'made up for a local test';
 let cookie = '';
 const ask: SyncFetch = async (path, init) => {

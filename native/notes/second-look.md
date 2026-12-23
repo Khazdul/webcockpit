@@ -37,8 +37,8 @@ made to happen more than once or read in the code.
 7. **Fixed (2c657624). The app's own older lines kept their colours when the
    theme changed.** They carry a role now, which the window looks up as it
    draws (`core/look.ts` `ownColor`).
-8. **A floating glass pane shows the game's text sharp behind it**, so the
-   labels of a floating map are hard to read. The web blurs it. Sure.
+8. **Fixed (`app/src/glass.rs`). A floating glass pane showed the game's text sharp
+   behind it**, so the labels of a floating map were hard to read. Blurred as in the web.
 
 ## Small
 
@@ -141,9 +141,9 @@ What the second look did not reach, in the same way. The numbers go on.
 28. Fixed (fc4e1baa): random bytes were imported as a profile ("33 kept as they
     were, 0 warnings"). A file that is no text, or is a zip, is refused with the
     reason, for scripts too.
-29. Docking a pane from its own window leaves the pointer on the cross of the
-    pane at the top: a double click could hide Character. Seen where it lands;
-    the double click was not tried.
+29. Fixed: docking a pane from its own window left the pointer on the cross of the
+    pane at the top, and a double click hid Character. The second press is not
+    taken when the first closed its window (`tools/dock-click.sh`).
 30. Fixed (ca0d48c6): a window of its own for the map had a strip of the theme's
     background at the right and at the bottom. It has the map's own now.
 
@@ -175,7 +175,11 @@ What the second look did not reach, in the same way. The numbers go on.
 
 ## Not tried
 
-What the scrollback setting does to a long text (only its list was opened); a
-network that is really gone; two accounts after each other in one folder;
-Gears of Spells and of scripts' panes in windows of their own; the colour
-Picker; a backup of hundreds of megabytes.
+The colour Picker.
+
+Tried since (2026-12-23): the network really gone and back, and Gears in windows of
+their own (the owner); two accounts after each other in one folder
+(`tools/two-accounts.sh`); 120,000 lines at the deepest scrollback (50,000): 6 ms for
+the slowest picture; 300 sessions of 1 MB each: restored in some 6 s, backed up in
+some 14 s, the same text again, but the app then holds 1 to 1.3 GB until it is
+closed (1.7 GB at most).

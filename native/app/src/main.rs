@@ -4,6 +4,7 @@ mod folder;
 mod ending;
 mod font;
 mod gfx;
+mod glass;
 mod image;
 mod input;
 mod js;
@@ -261,6 +262,9 @@ struct App {
     mouse: (f32, f32),
     /// The last press: when, where, how many in a row.
     click: (Instant, (f32, f32), u32),
+    /// The window last pressed in, and when; `stray`: the button is down for a press that was not meant.
+    pressed: Option<(WindowId, Instant)>,
+    stray: bool,
     /// The button went down in the input line.
     in_input: bool,
     /// The first character of the input line in view.
@@ -928,6 +932,19 @@ impl App {
         let rows = self.wheel.trunc();
         self.wheel -= rows;
         rows
+    }
+    /// The second press of a double click that closed a window with its first: it was not meant for
+    /// what stood behind (a pane taken home left the mouse on the cross of another).
+    fn is_stray(&mut self, id: WindowId, down: bool) -> bool {
+        if !down {
+            return std::mem::take(&mut self.stray);
+        }
+        let there = |w: &WindowId| self.win.as_ref().is_some_and(|m| m.window.id() == *w) || self.own.contains_key(w) || self.tools.contains_key(w) || self.editors.contains_key(w);
+        self.stray = self.pressed.is_some_and(|(w, at)| !there(&w) && at.elapsed() < Duration::from_millis(500));
+        if !self.stray {
+            self.pressed = Some((id, Instant::now()));
+        }
+        self.stray
     }
     /// The button went down: how many times in a row now.
     fn count_click(&mut self) -> u32 {
@@ -1733,6 +1750,11 @@ impl ApplicationHandler<AppEvent> for App {
                 self.draw_soon(el);
             }
         }
+        if let WindowEvent::MouseInput { state, button: MouseButton::Left, .. } = ev
+            && self.is_stray(id, state == ElementState::Pressed)
+        {
+            return;
+        }
         if self.editors.contains_key(&id) {
             return self.editor_event(el, id, ev);
         }
@@ -2039,6 +2061,8 @@ fn main() {
         dead_ran: false,
         mouse: (0.0, 0.0),
         click: (Instant::now(), (0.0, 0.0), 0),
+        pressed: None,
+        stray: false,
         in_input: false,
         input_first: 0,
         wheel: 0.0,
