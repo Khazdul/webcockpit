@@ -1,0 +1,52 @@
+# Temporary, on native/windows only: ways for ANGLE and V8 to be in one program.
+name: windows-try
+on:
+  push:
+    branches: [native/windows]
+    paths: ['.github/workflows/windows-try.yml']
+permissions:
+  contents: read
+concurrency:
+  group: windows-try
+  cancel-in-progress: true
+jobs:
+  try:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { way: rename, cxx: '-Dexception_ptr=angle_exception_ptr' }
+          - { way: without, cxx: '-D_HAS_EXCEPTIONS=0' }
+          - { way: force, link: '/FORCE:MULTIPLE' }
+    name: ${{ matrix.way }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      BINDGEN_EXTRA_CLANG_ARGS: -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH
+      CXXFLAGS: ${{ matrix.cxx }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - if: matrix.link
+        run: sed -i 's|"target-feature=+crt-static"|&, "-C", "link-arg=${{ matrix.link }}"|' native/app/.cargo/config.toml && cat native/app/.cargo/config.toml
+      - run: cargo build --release --locked
+        working-directory: native/app
+      - shell: pwsh
+        run: Set-DisplayResolution -Width 1920 -Height 1080 -Force
+      - run: node native/tools/scenes.mjs --out pictures --slow 3 --jobs 2
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: try-${{ matrix.way }}
+          path: pictures
+          if-no-files-found: ignore
+          retention-days: 3
