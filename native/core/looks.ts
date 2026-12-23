@@ -65,12 +65,22 @@ export class Looks {
     private readonly game: GameState,
     settings: Pick<SettingsStore, 'get' | 'subscribe'>,
     openDb: () => Promise<IDBDatabase>,
+    /** Not for a played run's: what is in one is nobody's news. */
+    tells = true,
   ) {
     this.store = new LooksStore({ openDb, images: new OwnImages({ openDb, enabled: currentSpace().kind === 'account' }) });
     this.env = { looks: this.store, library: this.library, hue: (id) => game.groupTable.colorOf(id) };
     // For the shared code that asks for the manifest itself (the map's feed).
     void loadLibrary((async () => ({ ok: true, json: async () => manifest })) as unknown as typeof fetch);
-    if (host.cloud()) this.connect(settings);
+    this.dir = tells && host.cloud()
+      ? new LookDirectory({
+          enabled: async () => (await configAnswer())?.flags.looks === true,
+          space: () => (currentSpace().kind === 'account' ? 'account' : 'device'),
+          storage: localStorage,
+        })
+      : null;
+    this.told = !!this.dir && host.cloudWrites().includes('looks');
+    if (this.dir) this.connect(settings);
   }
 
   /** Something may look otherwise now. */
@@ -82,15 +92,9 @@ export class Looks {
 
   // ---------------------------------------------------------- the directory
 
-  private readonly dir = host.cloud()
-    ? new LookDirectory({
-        enabled: async () => (await configAnswer())?.flags.looks === true,
-        space: () => (currentSpace().kind === 'account' ? 'account' : 'device'),
-        storage: localStorage,
-      })
-    : null;
+  private readonly dir: LookDirectory | null;
   /** Choices go to the account, and the character's look to the directory; else they stay in this app. */
-  readonly told = !!this.dir && host.cloudWrites().includes('looks');
+  readonly told: boolean;
 
   private connect(settings: Pick<SettingsStore, 'get' | 'subscribe'>): void {
     const dir = this.dir!;

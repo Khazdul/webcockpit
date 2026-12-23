@@ -39,7 +39,8 @@ export class CharacterView implements Pane {
   constructor(
     private readonly env: PaneEnv,
     private readonly looks: Looks,
-    private readonly openLook: (who: { name: string; self: boolean }) => void,
+    /** Null: a played run's, where none is chosen. */
+    private readonly openLook: ((who: { name: string; self: boolean }) => void) | null,
   ) {}
   title = (): string => 'Character';
 
@@ -49,7 +50,7 @@ export class CharacterView implements Pane {
   }
 
   private click(id: ClickId, fighting: boolean): void {
-    const now = Date.now();
+    const now = this.env.now();
     this.pending.expire(now);
     const v = this.env.game.char.view();
     const command = clickCommand(id, v, fighting);
@@ -106,7 +107,7 @@ export class CharacterView implements Pane {
     const { game, settings } = this.env;
     const st = settings.get();
     const v = game.char.view();
-    const now = Date.now();
+    const now = this.env.now();
     if (this.menu) {
       const { herbs } = game.timers.view(now);
       this.menuMost = Math.max(0, herbs.length - (rows - 1));
@@ -154,7 +155,7 @@ export class CharacterView implements Pane {
       put('face', `${name}|${faceSig(face)}`, () => frame(k, name, face));
       // (Not its name's band, which can be the pane's grip.)
       const { x, y, discX, disc, frame: rim, nameH } = l.left;
-      if (v.name) s.spot(x + discX + rim, y + rim + nameH, disc - 2 * rim, disc - 2 * rim - nameH, 'look', 'Click to choose a look', () => this.openLook({ name: v.name!, self: true }));
+      if (v.name && this.openLook) s.spot(x + discX + rim, y + rim + nameH, disc - 2 * rim, disc - 2 * rim - nameH, 'look', 'Click to choose a look', () => this.openLook!({ name: v.name!, self: true }));
       const r = ringView(v);
       put('ring', `${r.level}|${r.base}|${r.gain}|${r.tp}`, () => ring(k, r));
       const b = ringBox(l);
@@ -216,7 +217,7 @@ export class CharacterView implements Pane {
         }
       } else {
         this.most = 0;
-        const text = quietText({ replay: false, fetch: st.character.fetchInfo });
+        const text = quietText({ replay: this.env.still ?? false, fetch: st.character.fetchInfo });
         put('data', `quiet|${text}`, () => quiet(k, room, text));
       }
     }

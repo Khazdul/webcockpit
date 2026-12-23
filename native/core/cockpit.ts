@@ -136,7 +136,7 @@ export class Cockpit {
   /** The client's window, and the cells of the panes' own ones that are open. */
   private view: CellPx & { W: number; H: number } = { w: 10, h: 18, dpr: 1, W: 0, H: 0 };
   private readonly ownCells = new Map<string, CellPx>();
-  private readonly sheets = new Sheets();
+  private sheets = new Sheets();
   /** Where each pane's content was laid last. */
   /** Shift is down: a dragged pane floats wherever it is. */
   private shift = false;
@@ -172,6 +172,8 @@ export class Cockpit {
     /** The panes with a Gear, and its press. */
     private readonly gears: ReadonlySet<PaneId> = new Set(),
     private readonly onGear: (id: PaneId) => void = () => {},
+    /** Of a played run: its panes stay in it, and nothing is remembered. */
+    private readonly still = false,
   ) {
     settings.subscribe((now, was) => {
       // A pane whose own settings changed is drawn again. (The map looks after itself.)
@@ -189,7 +191,7 @@ export class Cockpit {
     if (o.temp) {
       const { group: g, at = 'center' } = o.temp;
       if (g && !this.groups.has(g.key)) {
-        const saved = tempPlace(groupKey(g.key));
+        const saved = this.still ? null : tempPlace(groupKey(g.key));
         this.groups.set(g.key, {
           cols: Math.max(1, Math.floor(g.cols)),
           corner: tileCorner(at),
@@ -198,7 +200,7 @@ export class Cockpit {
           laid: null,
         });
       }
-      this.temps.set(pane.id, { ...o.temp, rect: g ? null : tempPlace(pane.id), on: true, seq: ++this.seq });
+      this.temps.set(pane.id, { ...o.temp, rect: g || this.still ? null : tempPlace(pane.id), on: true, seq: ++this.seq });
     }
     this.relayout();
   }
@@ -222,6 +224,27 @@ export class Cockpit {
 
   changed(id: PaneId): void {
     this.dirty.add(id);
+  }
+
+  /** Its pictures leave the window, and all of it is told again at the next `flush`. */
+  hide(): void {
+    this.mouse('', 'leave', 0, 0);
+    this.away = true;
+    this.sheets.only(() => false);
+    this.sent.clear();
+    this.ownCells.clear();
+    for (const id of this.panes.keys()) this.dirty.add(id);
+    this.relayout();
+  }
+  /** After `hide`. */
+  show(): void {
+    this.away = false;
+  }
+  private away = false;
+  /** Takes the place of `was`, whose pictures stay until these are painted. */
+  follow(was: Cockpit): void {
+    this.sheets = was.sheets;
+    was.sheets = new Sheets();
   }
 
   onLayout(fn: () => void): () => void {
@@ -388,7 +411,7 @@ export class Cockpit {
 
   /** Lays out now when something changed: the sizes scripts read are current. */
   layoutNow(): void {
-    if (!this.layoutDirty || this.cols === 0) return;
+    if (!this.layoutDirty || this.cols === 0 || this.away) return;
     this.layoutDirty = false;
     const s = this.settings.get();
     const layout = this.preview ?? s.layout;
@@ -645,7 +668,7 @@ export class Cockpit {
   private frameOf(b: PaneBox): FrameShape | null {
     if (!b.framed) return null;
     const { view } = this;
-    const cells = this.panes.get(b.id)?.cross === false ? 0 : hoverCells(this.temps.has(b.id), this.gears.has(b.id));
+    const cells = this.panes.get(b.id)?.cross === false ? 0 : hoverCells(this.temps.has(b.id) || this.still, this.gears.has(b.id));
     return frameShape({ x: b.rect.x * view.w, y: b.rect.y * view.h, w: b.rect.w * view.w, h: b.rect.h * view.h }, this.panes.get(b.id)!.title(), view, cells);
   }
 
@@ -672,7 +695,7 @@ export class Cockpit {
   private buttonsOf(b: PaneBox): ButtonBox[] {
     if (this.panes.get(b.id)?.cross === false) return [];
     const frame = this.frameOf(b);
-    return buttonBoxes(b.rect.w, { framed: b.framed, docked: b.dock !== 'float', temp: this.temps.has(b.id), gear: this.gears.has(b.id), keep: frame ? hoodKeep(frame, this.view) / this.view.w : 0 });
+    return buttonBoxes(b.rect.w, { framed: b.framed, docked: b.dock !== 'float', temp: this.temps.has(b.id), gear: this.gears.has(b.id), keep: frame ? hoodKeep(frame, this.view) / this.view.w : 0, still: this.still });
   }
   private buttonAt(b: PaneBox, x: number, y: number): ButtonBox | undefined {
     return y >= b.rect.y && y < b.rect.y + 1 ? this.buttonsOf(b).find((q) => x >= b.rect.x + q.x && x < b.rect.x + q.x + q.w) : undefined;
@@ -712,6 +735,7 @@ export class Cockpit {
 
   /** Lays out and draws what changed. */
   flush(): void {
+    if (this.away) return;
     // A pane may change its size wish or another pane while it draws.
     for (let i = 0; i < 4 && (this.layoutDirty || this.dirty.size > 0); i++) {
       this.layoutNow();
@@ -1013,10 +1037,10 @@ export class Cockpit {
       g.origin = originFor(r, i, g.laid?.cols ?? g.cols, g.corner);
       g.tile = { w: r.w, h: r.h };
       this.dropAt = null;
-      if (done) saveTempPlace(groupKey(t.group.key), { ...g.origin, x: Math.max(0, g.origin.x), y: Math.max(0, g.origin.y), ...g.tile });
+      if (done && !this.still) saveTempPlace(groupKey(t.group.key), { ...g.origin, x: Math.max(0, g.origin.x), y: Math.max(0, g.origin.y), ...g.tile });
     } else {
       this.dropAt = t.rect = r;
-      if (done) saveTempPlace(id, r);
+      if (done && !this.still) saveTempPlace(id, r);
     }
     if (done) t.onPlace();
   }

@@ -10,6 +10,10 @@ import { BOLD, type Scene, fit, hex } from '../scene';
 export interface PaneEnv {
   game: GameState;
   settings: SettingsStore;
+  /** ms: a played run's own time in one. */
+  now(): number;
+  /** Of a played run: nothing is asked for, sent or written in it. */
+  still?: boolean;
   send(command: string): void;
   /** The character is in the game. */
   playing(): boolean;

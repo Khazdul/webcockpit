@@ -57,7 +57,7 @@ export class StatisticsView implements Pane {
   private marked: { a: number; b: number } | null = null;
 
   constructor(private readonly env: StatisticsEnv) {
-    this.feed = new StatsFeed({ runs: env.runs, replay: () => false });
+    this.feed = new StatsFeed({ runs: env.runs, replay: () => env.still === true });
     this.st = this.feed.state;
     this.feed.subscribe((s) => this.apply(s));
   }

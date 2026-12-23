@@ -52,10 +52,14 @@ export function unlessSame(send: (m: TokenState) => void): (m: TokenState) => vo
   };
 }
 
+/** The map's one thread: the game's pane and a played run's have it in turn. */
+const thread = { state: 'idle' as 'idle' | 'loading' | 'ready' | 'failed', notice: '', by: null as MapView | null };
+
+/** From the thread, for the pane that has it. */
+export const fromMap = (m: FromMap): void => thread.by?.take(m);
+
 export class MapView implements Pane {
   readonly id = 'map';
-  private state: 'idle' | 'loading' | 'ready' | 'failed' = 'idle';
-  private notice = '';
   private size = { cols: 0, rows: 0 };
   private sent = '';
   private bg = '';
@@ -74,7 +78,10 @@ export class MapView implements Pane {
   /** The tokens: the web's own feed, but for the drawings (it bakes them in a page). */
   private readonly tokens: TokenFeed;
 
-  constructor(private readonly env: MapEnv) {
+  /** Given up again by `dispose`; the game's pane has it before and after. */
+  constructor(private readonly env: MapEnv, private readonly game: MapView | null = null) {
+    game?.lend();
+    thread.by = this;
     this.tokens = new TokenFeed({
       game: env.game,
       looks: env.looks.store,
@@ -90,14 +97,15 @@ export class MapView implements Pane {
     });
     this.forwarder.stampRooms = () => env.notes.wanted();
     env.settings.subscribe((n, p) => {
-      if (n.mapper === p.mapper || this.state === 'idle') return;
+      if (n.mapper === p.mapper || this.idle) return;
       if (n.mapper.npcMode !== p.mapper.npcMode) say({ t: 'npcs', mode: n.mapper.npcMode });
       this.syncTiles();
       env.changed(this);
     });
     env.game.subscribe((part) => part === 'clock' && this.syncTiles());
+    if (game) return;
     // Another map file: the old one shows until it is read.
-    env.files.store.subscribe(() => this.state !== 'idle' && this.load());
+    env.files.store.subscribe(() => thread.state !== 'idle' && this.load());
     // An alternating tileset's season turns with MUME's clock.
     setInterval(() => this.syncTiles(), 60_000);
     env.marks.attach({
@@ -105,10 +113,29 @@ export class MapView implements Pane {
       mark: (id, target, style, ms, focus) => say({ t: 'mark', id, target, style, ms, focus }),
       unmark: (id) => say({ t: 'unmark', id }),
       ask: (req, ask) => say({ t: 'ask', req, ask }),
-      shown: () => this.state === 'ready' && this.size.cols > 0,
+      shown: () => thread.state === 'ready' && this.size.cols > 0,
     });
   }
   title = (): string => 'Map';
+  /** The thread has not begun, or shows another's map. */
+  private get idle(): boolean {
+    return thread.state === 'idle' || thread.by !== this;
+  }
+  /** Another pane has the thread for a while. */
+  private lend(): void {
+    this.leave();
+    this.forward(false);
+    this.sent = '';
+  }
+  /** A played run ends: the thread is the game's again. */
+  dispose(): void {
+    this.lend();
+    this.tokens.dispose();
+    thread.by = this.game;
+    if (thread.state === 'idle') return;
+    say({ t: 'visible', visible: false });
+    this.game?.settle();
+  }
 
   // ------------------------------------------------------------- the thread
 
@@ -134,10 +161,11 @@ export class MapView implements Pane {
 
   /** Follows the pane's size; starts the thread the first time it is shown. */
   sync(): void {
+    if (thread.by !== this) return;
     const { cols, rows } = this.size;
     const shown = cols > 0 && rows > 0 && this.env.cell().w > 0;
-    if (!shown || this.state === 'failed') {
-      if (this.sent !== '' && this.state !== 'failed') say({ t: 'visible', visible: false });
+    if (!shown || thread.state === 'failed') {
+      if (this.sent !== '' && thread.state !== 'failed') say({ t: 'visible', visible: false });
       this.sent = '';
       this.forward(false);
       return;
@@ -145,21 +173,33 @@ export class MapView implements Pane {
     const css = this.css();
     const key = JSON.stringify(css);
     if (key === this.sent) return;
-    if (this.state === 'idle') this.start(css);
+    if (thread.state === 'idle') this.start(css);
     else {
+      if (this.game && !this.told) this.settle();
       if (this.sent === '') say({ t: 'visible', visible: true });
       say({ t: 'resize', ...css });
     }
     this.sent = key;
-    this.forward(this.state === 'ready');
+    this.forward(thread.state === 'ready');
   }
 
+  private told = false;
+  private handed = false;
+  /** What the thread is to know of this pane's settings, when it had another's. */
+  private settle(): void {
+    this.told = this.handed = true;
+    this.sentBg = '';
+    say({ t: 'npcs', mode: this.env.settings.get().mapper.npcMode });
+    say({ t: 'assets', assets: this.assets() });
+    say({ t: 'persistIds', on: !this.game });
+  }
   private start(css: { width: number; height: number; dpr: number }): void {
-    this.state = 'loading';
-    this.notice = 'Loading the map…';
+    thread.state = 'loading';
+    thread.notice = 'Loading the map…';
     say({ t: 'init', protocol: MAP_PROTOCOL_VERSION, ...css, assets: this.assets(), ...this.background() });
     say({ t: 'npcs', mode: this.env.settings.get().mapper.npcMode });
-    say({ t: 'persistIds', on: true });
+    say({ t: 'persistIds', on: !this.game });
+    this.told = true;
     this.load();
   }
   private loads = 0;
@@ -170,14 +210,14 @@ export class MapView implements Pane {
 
   private assets(): AssetSource {
     const { mapper } = this.env.settings.get();
-    const set = resolveTileset(mapper.tileset, mumeMonth(this.env.game.clock.state.epoch, Date.now()));
+    const set = resolveTileset(mapper.tileset, mumeMonth(this.env.game.clock.state.epoch, this.env.now()));
     this.tiles = set?.id ?? 'default';
     const tileset = tilesetOverlay(set);
     return { kind: 'base', url: 'app:map/', ...(tileset ? { tileset } : {}) };
   }
 
   private syncTiles(): void {
-    if (this.state === 'idle') return;
+    if (this.idle) return;
     const was = this.tiles;
     const assets = this.assets();
     if (this.tiles !== was) say({ t: 'assets', assets });
@@ -210,6 +250,9 @@ export class MapView implements Pane {
   }
   /** Where the player stood when the map was not listening, or was another. */
   private catchUp(): void {
+    // (Who was with the other's player is not with this one.)
+    if (this.handed) this.forwarder.onConn({ state: 'connecting', prev: 'idle' });
+    this.handed = false;
     this.forwarder.resync();
     for (const m of this.last.values()) this.forwarder.onGmcp(m);
   }
@@ -225,16 +268,16 @@ export class MapView implements Pane {
     const { marks, notes } = this.env;
     switch (m.t) {
       case 'loaded':
-        this.state = 'ready';
-        this.notice = '';
+        thread.state = 'ready';
+        thread.notice = '';
         if (this.forwarding.length) this.catchUp();
         else this.forward(this.sent !== '');
         return this.env.changed(this);
       case 'checked':
         return this.env.files.checked(m.n, m.answer);
       case 'progress':
-        if (this.state !== 'loading' || !m.map) return;
-        this.notice = `Loading the map: ${m.map.phase}…`;
+        if (thread.state !== 'loading' || !m.map) return;
+        thread.notice = `Loading the map: ${m.map.phase}…`;
         return this.env.changed(this);
       case 'found':
         return marks.found(m.req, m.rooms, m.total);
@@ -272,8 +315,8 @@ export class MapView implements Pane {
       case 'idsSave':
         return void this.ids.save(m.hash, m.ids).catch(() => {});
       case 'error':
-        if (m.stage !== 'render') this.state = 'failed';
-        this.notice = `The map ${m.stage === 'render' ? 'could not be drawn' : 'did not load'}: ${m.message}`;
+        if (m.stage !== 'render') thread.state = 'failed';
+        thread.notice = `The map ${m.stage === 'render' ? 'could not be drawn' : 'did not load'}: ${m.message}`;
         return this.env.changed(this);
       default:
     }
@@ -284,14 +327,14 @@ export class MapView implements Pane {
   render(s: Scene, cols: number, rows: number, t: PaneTheme): void {
     this.bg = t.bg;
     const b = JSON.stringify(this.background());
-    if (b !== this.sentBg && this.state !== 'idle') {
+    if (b !== this.sentBg && !this.idle) {
       this.sentBg = b;
       const { background, transparent } = this.background();
       say({ t: 'background', color: background, ...(transparent ? { transparent } : {}) });
     }
     if (!this.background().transparent) s.rect(0, 0, cols, rows, hex(this.background().background));
     s.map(0, 0);
-    if (this.notice) s.text(1, Math.floor(rows / 2), this.notice, hex(t.ramp.label));
+    if (thread.notice) s.text(1, Math.floor(rows / 2), thread.notice, hex(t.ramp.label));
   }
   private sentBg = '';
 
@@ -304,12 +347,12 @@ export class MapView implements Pane {
   onWheel(_dx: number, dy: number, x: number, y: number): boolean {
     this.unhover();
     // Three rows are a notch of the wheel.
-    if (this.state === 'ready') say({ t: 'zoom', steps: -dy / 3, ...this.px(x, y) });
+    if (thread.state === 'ready') say({ t: 'zoom', steps: -dy / 3, ...this.px(x, y) });
     return false;
   }
 
   onMouse(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number): boolean {
-    if (this.state !== 'ready') return false;
+    if (thread.state !== 'ready') return false;
     if (what === 'leave') {
       this.leave();
       return false;

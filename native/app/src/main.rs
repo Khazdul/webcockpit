@@ -85,12 +85,16 @@ const LOOK: Duration = Duration::from_secs(30);
 /// Between two steps of a drag that scrolls.
 const PULL: Duration = Duration::from_millis(50);
 const MIN_GAP: Duration = Duration::from_millis(3);
+/// How often the core hears that the mouse moves in a played run.
+const STIR: Duration = Duration::from_millis(200);
 /// Half a blink of the caret.
 const BLINK: Duration = Duration::from_millis(500);
 
 struct Win {
     /// The client's own, with the game text.
     main: bool,
+    /// Of a played run: its stage's distance from the window's sides, logical px.
+    stage: Option<[f32; 4]>,
     gfx: Gfx,
     surface: Surface<WindowSurface>,
     ctx: PossiblyCurrentContext,
@@ -102,12 +106,25 @@ impl Win {
     fn grid(&self) -> Grid {
         let s = self.window.inner_size();
         let Cell { w: cw, h: ch, .. } = self.gfx.cell;
-        let (w, h) = (s.width as f32 - 2.0 * self.pad(), s.height as f32 - 2.0 * self.pad());
-        Grid { y0: 0.0, cw, ch, w, h }
+        let [l, t, r, b] = self.sides();
+        Grid { y0: 0.0, cw, ch, w: (s.width as f32 - l - r).max(0.0), h: (s.height as f32 - t - b).max(0.0) }
     }
-    /// The padding, device px; the panes' own windows have none.
-    fn pad(&self) -> f32 {
-        if self.main { (look::padding() * self.gfx.cell.scale).round() } else { 0.0 }
+    /// What is round the cells (left, top, right, bottom), device px: the padding, and what is beside a played run. The panes' own windows have none.
+    fn sides(&self) -> [f32; 4] {
+        let px = |v: f32| (v * self.gfx.cell.scale).round();
+        let pad = if self.main { px(look::padding()) } else { 0.0 };
+        self.stage.unwrap_or_default().map(|v| px(v) + pad)
+    }
+    /// Where the cells begin.
+    fn origin(&self) -> (f32, f32) {
+        let [l, t, ..] = self.sides();
+        (l, t)
+    }
+    /// A place that counts from the cells' corner is in the played run.
+    fn on_stage(&self, (x, y): (f32, f32)) -> bool {
+        let g = self.grid();
+        let pad = (look::padding() * self.gfx.cell.scale).round();
+        self.stage.is_some() && x >= -pad && y >= -pad && x < g.w + pad && y < g.h + pad
     }
     fn resize(&self, s: winit::dpi::PhysicalSize<u32>) {
         if let (Some(w), Some(h)) = (NonZeroU32::new(s.width), NonZeroU32::new(s.height)) {
@@ -214,6 +231,10 @@ struct App {
     /// Game text has come that is not drawn.
     fresh: bool,
     text: TextPane,
+    /// The game's own text, while a played run has its place.
+    aside: Option<TextPane>,
+    /// When the core was last told that the mouse moves in it.
+    stirred: Instant,
     /// The game's text and the input line, px: x, y, width, height.
     game: [f32; 4],
     line: [f32; 4],
@@ -287,6 +308,18 @@ impl App {
                 }
                 CoreEvent::Echo(t) => self.text.out.echo(&t),
                 CoreEvent::Macros(m) => self.macros = m.into_iter().collect(),
+                CoreEvent::At(us) => self.text.out.now = us,
+                CoreEvent::Clear => {
+                    let band = self.text.band;
+                    self.text = TextPane::default();
+                    self.text.band = band;
+                }
+                CoreEvent::Mark(m) => {
+                    if let Some(at) = self.text.set_mark(m) {
+                        (self.to_core)(UiEvent::Marked(at));
+                    }
+                }
+                CoreEvent::Player(p) => self.player(p),
                 CoreEvent::Split(s) => self.text.share = Some(s),
                 CoreEvent::Edit { key, title, text, read_only, most } => self.editors_new.push((key, title, text, read_only, most)),
                 CoreEvent::EditState { key, state, note } => {
@@ -379,6 +412,39 @@ impl App {
         }
     }
 
+    /// A played run takes the place of the game's text and panes, or gives it back.
+    fn player(&mut self, p: Option<([f32; 4], u32)>) {
+        self.end_find();
+        let Some(win) = &mut self.win else { return };
+        let (was, stage) = (win.stage, p.map(|p| p.0));
+        win.stage = stage;
+        match (p, self.aside.is_some()) {
+            (Some(_), false) => self.aside = Some(std::mem::take(&mut self.text)),
+            (None, true) => self.text = self.aside.take().unwrap_or_default(),
+            _ => {}
+        }
+        if was.is_some() != stage.is_some() {
+            // (Those that come are told whole.)
+            self.panes = Panes::default();
+        }
+        self.text.band = p.map(|p| p.1);
+        if was != stage {
+            self.tell_size();
+            self.place();
+        }
+    }
+    /// The menus have every key, and the mouse wherever it is.
+    fn shut(&self) -> bool {
+        self.modal && self.aside.is_none()
+    }
+    /// The mouse does something in a played run: what lies over it shows.
+    fn stir(&mut self, now: bool, rows: f32) {
+        if self.aside.is_some() && (now || self.stirred.elapsed() > STIR) {
+            self.stirred = Instant::now();
+            (self.to_core)(UiEvent::Stir(rows));
+        }
+    }
+
     fn seen(&mut self, on: bool) {
         if self.unseen == on {
             self.unseen = !on;
@@ -426,7 +492,7 @@ impl App {
         self.draw_soon(el);
     }
     fn on_text(&self) -> bool {
-        self.over.is_empty() && !self.modal && !self.on_menu() && !self.on_pane()
+        self.over.is_empty() && !self.shut() && !self.on_menu() && !self.on_pane()
     }
 
     /// The player clicked a link: the desktop's own browser takes it. No shell is in between.
@@ -472,7 +538,8 @@ impl App {
         let Some(win) = &self.win else { return };
         let g = win.grid();
         let (cols, rows) = ((g.w / g.cw) as u16, (g.h / g.ch) as u16);
-        (self.to_core)(UiEvent::Size { cols, rows, cell: [g.cw, g.ch, win.window.scale_factor() as f32], px: [g.w, g.h], full: win.window.fullscreen().is_some() });
+        let s = win.window.inner_size();
+        (self.to_core)(UiEvent::Size { cols, rows, cell: [g.cw, g.ch, win.window.scale_factor() as f32], px: [g.w, g.h], whole: [s.width as f32, s.height as f32], full: win.window.fullscreen().is_some() });
     }
 
     fn tell_own(&self, pane: &str, win: &Win) {
@@ -529,64 +596,81 @@ impl App {
         let [gx, gy, gw, gh] = self.game;
         let [ix, y, w, line_h] = self.line;
         let picture = self.pictures.lock().unwrap().show();
+        let origin = win.origin();
+        let played = win.stage.is_some();
         let layers = self.layers.lock().unwrap().show().unwrap_or_default();
-        let pad = win.pad();
         let g = &mut win.gfx;
-        g.origin = (pad, pad);
         g.map = picture;
-        g.weather(layers, grid.w, grid.h);
-        g.sky(None);
+        if played {
+            // What it stands on (the start page's sky, its box), and its own ground. It has no weather, as in the web.
+            let pad = (look::padding() * g.cell.scale).round();
+            let s = win.window.inner_size();
+            g.origin = (pad, pad);
+            g.weather(if layers.page { layers } else { sky::Layers::default() }, s.width as f32 - 2.0 * pad, s.height as f32 - 2.0 * pad);
+            g.front();
+            g.lay_menus(9);
+            g.origin = origin;
+            g.rect(-pad, -pad, grid.w + 2.0 * pad, grid.h + 2.0 * pad, rgb(look::BG, 0));
+        } else {
+            g.origin = origin;
+            g.weather(layers, grid.w, grid.h);
+            g.sky(None);
+        }
         let Cell { w: cw, .. } = g.cell;
         self.text.draw(g, gx, gy, gw, gh);
         g.balloons(true, None);
         tell_link(&self.text, &mut self.told_link, &mut self.panes, &win.window, grid.cell(self.mouse.0, self.mouse.1));
-        // The input line: `> `, then the text; what is selected is inverse.
-        let input = self.find.as_ref().map_or(&self.input, |f| &f.0);
-        let (prompt, said) = match &self.find {
-            None => (">", String::new()),
-            Some((f, _)) if f.text().is_empty() => ("Find:", "Enter older   Shift+Enter newer   Esc".into()),
-            Some((_, (0, _))) => ("Find:", "nothing found".into()),
-            Some((_, (n, of))) => ("Find:", format!("{n} of {of}")),
-        };
-        for (i, c) in prompt.chars().enumerate() {
-            g.char(ix + i as f32 * cw, y, c, 0, rgb(ECHO, 0));
-        }
-        let x0 = ix + (prompt.len() + 1) as f32 * cw;
-        let mut cols = (w / cw).max(1.0) as usize - prompt.len();
-        cols = cols.saturating_sub(1).max(1);
-        if !said.is_empty() && cols > said.len() + 12 {
-            cols -= said.len() + 1;
-            for (i, c) in said.chars().enumerate() {
-                g.char(x0 + (cols + i) as f32 * cw, y, c, 0, rgb(8, 0));
+        // The input line: `> `, then the text; what is selected is inverse. (A played run has none.)
+        if !played {
+            let input = self.find.as_ref().map_or(&self.input, |f| &f.0);
+            let (prompt, said) = match &self.find {
+                None => (">", String::new()),
+                Some((f, _)) if f.text().is_empty() => ("Find:", "Enter older   Shift+Enter newer   Esc".into()),
+                Some((_, (0, _))) => ("Find:", "nothing found".into()),
+                Some((_, (n, of))) => ("Find:", format!("{n} of {of}")),
+            };
+            for (i, c) in prompt.chars().enumerate() {
+                g.char(ix + i as f32 * cw, y, c, 0, rgb(ECHO, 0));
             }
-        }
-        let text = input.shown();
-        let first = (input.caret() + 1).saturating_sub(cols);
-        self.input_first = first;
-        let sel = input.selection().map_or(0..0, |(a, b)| a..b);
-        for (i, c) in text.iter().enumerate().skip(first).take(cols) {
-            let x = x0 + (i - first) as f32 * cw;
-            if sel.contains(&i) {
-                g.rect(x, y, cw, line_h, rgb(look::FG, 0));
+            let x0 = ix + (prompt.len() + 1) as f32 * cw;
+            let mut cols = (w / cw).max(1.0) as usize - prompt.len();
+            cols = cols.saturating_sub(1).max(1);
+            if !said.is_empty() && cols > said.len() + 12 {
+                cols -= said.len() + 1;
+                for (i, c) in said.chars().enumerate() {
+                    g.char(x0 + (cols + i) as f32 * cw, y, c, 0, rgb(8, 0));
+                }
             }
-            g.char(x, y, *c, 0, if sel.contains(&i) { rgb(look::BG, 0) } else { rgb(ECHO, 0) });
-        }
-        // The rest of an earlier line, greyed.
-        let ghost: Vec<char> = if self.find.is_none() && look::autosuggest() && self.panes.focus.is_none() { self.input.suggestion().chars().collect() } else { vec![] };
-        for (i, c) in ghost.iter().enumerate().take((first + cols).saturating_sub(text.len())) {
-            g.char(x0 + (text.len() + i - first) as f32 * cw, y, *c, 0, rgb(8, 0));
-        }
-        if self.panes.focus.is_none() && sel.is_empty() && self.lit {
-            let at = input.caret() - first;
-            let ([dx, dy, dw, dh], block) = look::caret(&g.cell);
-            let x = x0 + at as f32 * cw;
-            g.rect(x + dx, y + dy, dw, dh, rgb(look::FG, 0));
-            if let Some(c) = text.get(first + at).or(ghost.first()).filter(|_| block) {
-                g.char(x, y, *c, 0, rgb(look::BG, 0));
+            let text = input.shown();
+            let first = (input.caret() + 1).saturating_sub(cols);
+            self.input_first = first;
+            let sel = input.selection().map_or(0..0, |(a, b)| a..b);
+            for (i, c) in text.iter().enumerate().skip(first).take(cols) {
+                let x = x0 + (i - first) as f32 * cw;
+                if sel.contains(&i) {
+                    g.rect(x, y, cw, line_h, rgb(look::FG, 0));
+                }
+                g.char(x, y, *c, 0, if sel.contains(&i) { rgb(look::BG, 0) } else { rgb(ECHO, 0) });
+            }
+            // The rest of an earlier line, greyed.
+            let ghost: Vec<char> = if self.find.is_none() && look::autosuggest() && self.panes.focus.is_none() { self.input.suggestion().chars().collect() } else { vec![] };
+            for (i, c) in ghost.iter().enumerate().take((first + cols).saturating_sub(text.len())) {
+                g.char(x0 + (text.len() + i - first) as f32 * cw, y, *c, 0, rgb(8, 0));
+            }
+            if self.panes.focus.is_none() && sel.is_empty() && self.lit {
+                let at = input.caret() - first;
+                let ([dx, dy, dw, dh], block) = look::caret(&g.cell);
+                let x = x0 + at as f32 * cw;
+                g.rect(x + dx, y + dy, dw, dh, rgb(look::FG, 0));
+                if let Some(c) = text.get(first + at).or(ghost.first()).filter(|_| block) {
+                    g.char(x, y, *c, 0, rgb(look::BG, 0));
+                }
             }
         }
         self.panes.draw(g, "", grid);
-        g.front();
+        if !played {
+            g.front();
+        }
         scene::draw_menus(g, grid.w, grid.h);
         if self.asking {
             notice(g, grid.w, grid.h, &[if self.unsaved { "What is new is not saved, and is lost if you close." } else { "Your character is still in the game." }, "", "Enter   close anyway", "Esc     stay"]);
@@ -937,9 +1021,9 @@ impl App {
         el.exit();
     }
 
-    /// The client's padding.
-    fn pad(&self) -> f32 {
-        self.win.as_ref().map_or(0.0, |w| w.pad())
+    /// Where the client's cells begin.
+    fn origin(&self) -> (f32, f32) {
+        self.win.as_ref().map_or((0.0, 0.0), |w| w.origin())
     }
     /// The mouse in the cells of the window it is in.
     fn cell(&self) -> (f32, f32) {
@@ -972,14 +1056,15 @@ impl App {
     fn on_menu(&self) -> bool {
         let Some(win) = self.win.as_ref().filter(|_| self.over.is_empty()) else { return false };
         let k = win.window.scale_factor() as f32;
-        let (x, y) = ((self.mouse.0 + win.pad()) / k, (self.mouse.1 + win.pad()) / k);
-        self.modal || self.menu_drag || win.gfx.sheets.iter().any(|(p, _)| p.hit && x >= p.rect[0] && x < p.rect[0] + p.rect[2] && y >= p.rect[1] && y < p.rect[1] + p.rect[3])
+        let (ox, oy) = win.origin();
+        let (x, y) = ((self.mouse.0 + ox) / k, (self.mouse.1 + oy) / k);
+        self.modal && !win.on_stage(self.mouse) || self.menu_drag || win.gfx.sheets.iter().any(|(p, _)| p.hit && x >= p.rect[0] && x < p.rect[0] + p.rect[2] && y >= p.rect[1] && y < p.rect[1] + p.rect[3])
     }
 
     fn tell_menu(&self, what: &'static str, n: f32) {
         let k = self.win.as_ref().map_or(1.0, |w| w.window.scale_factor() as f32);
-        let p = self.pad();
-        (self.to_core)(UiEvent::MenuMouse { win: String::new(), what, x: (self.mouse.0 + p) / k, y: (self.mouse.1 + p) / k, n, shift: self.mods.shift_key() });
+        let (ox, oy) = self.origin();
+        (self.to_core)(UiEvent::MenuMouse { win: String::new(), what, x: (self.mouse.0 + ox) / k, y: (self.mouse.1 + oy) / k, n, shift: self.mods.shift_key() });
     }
 
     fn tell_mouse(&self, what: &'static str) {
@@ -1079,6 +1164,9 @@ impl App {
             let (x, y) = self.cell();
             return (self.to_core)(UiEvent::Wheel { win: self.over.clone(), x, y, dx: cols, dy: rows, shift: self.mods.shift_key() });
         }
+        if rows != 0.0 && self.aside.is_some() {
+            return self.stir(true, rows);
+        }
         if rows != 0.0 {
             self.text.scroll(rows as isize);
             self.draw_soon(el);
@@ -1087,9 +1175,10 @@ impl App {
 
     fn on_move(&mut self, el: &ActiveEventLoop, x: f32, y: f32) {
         // In the client from inside the padding: `mouse` is where the panes and the text count from.
-        let p = if self.over.is_empty() { self.pad() } else { 0.0 };
-        let (x, y) = (x - p, y - p);
+        let (ox, oy) = if self.over.is_empty() { self.origin() } else { (0.0, 0.0) };
+        let (x, y) = (x - ox, y - oy);
         self.mouse = (x, y);
+        self.stir(false, 0.0);
         if self.text.rule_held {
             self.text.drag_rule(y);
             return self.draw_soon(el);
@@ -1143,6 +1232,7 @@ impl App {
         let (x, y) = self.mouse;
         if down {
             self.count_click();
+            self.stir(true, 0.0);
             self.tell_mouse("press");
             if self.on_menu() {
                 self.menu_drag = true;
@@ -1150,7 +1240,7 @@ impl App {
             }
             let (cx, cy) = self.cell();
             let was = self.panes.focus.as_ref().map(|f| (f.pane.clone(), f.id, f.input.text()));
-            self.in_field = (self.menu_pane.is_empty() || self.menu_pane != self.over) && self.panes.press(&self.over, cx, cy);
+            self.in_field = self.aside.is_none() && (self.menu_pane.is_empty() || self.menu_pane != self.over) && self.panes.press(&self.over, cx, cy);
             // The field it was in hears that it lost the keys.
             if let Some((pane, id, text)) = was
                 && !self.panes.focus.as_ref().is_some_and(|f| self.in_field && f.pane == pane && f.id == id)
@@ -1174,7 +1264,7 @@ impl App {
                 self.tell_mouse("down");
                 return self.draw_soon(el);
             }
-            self.in_input = y >= self.line[1];
+            self.in_input = y >= self.line[1] && self.aside.is_none();
             if self.in_input && self.find.is_some() {
                 self.in_input = false;
                 return;
@@ -1196,7 +1286,7 @@ impl App {
             if std::mem::take(&mut self.pane_drag) {
                 self.tell_mouse("up");
                 // (The press may have opened a menu, which has the mouse now.)
-                return if self.modal { self.tell_mouse("leave") };
+                return if self.shut() { self.tell_mouse("leave") };
             }
             if std::mem::take(&mut self.text.rule_held)
                 && let Some(s) = self.text.share
@@ -1215,6 +1305,10 @@ impl App {
                 self.copy(t, true);
             } else if let Some(address) = self.text.clicked(x, y) {
                 self.open(address);
+            } else if self.aside.is_some()
+                && let Some(at) = self.text.mark_at(y)
+            {
+                (self.to_core)(UiEvent::Marked(at));
             }
             if self.text.point(self.on_text().then_some((x, y))) {
                 self.dirty = true;
@@ -1499,7 +1593,7 @@ fn open(window: Window, config: &Config, share: Option<&PossiblyCurrentContext>)
     surface.set_swap_interval(&ctx, SwapInterval::DontWait).expect("swap interval 0");
     let gl = unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) };
     let gfx = Gfx::new(gl, cell_for(&window));
-    Win { main: share.is_none(), gfx, surface, ctx, window }
+    Win { main: share.is_none(), stage: None, gfx, surface, ctx, window }
 }
 
 impl ApplicationHandler<AppEvent> for App {
@@ -1544,7 +1638,7 @@ impl ApplicationHandler<AppEvent> for App {
         match ev {
             AppEvent::Core(evs) => {
                 let laid = evs.iter().any(|e| matches!(e, CoreEvent::Panel(Panel::Layout(_))));
-                self.on_core(evs);
+                trace::took("news", || self.on_core(evs));
                 if laid {
                     self.place();
                     self.own_windows(el);
@@ -1860,6 +1954,8 @@ fn main() {
         marks: args.iter().any(|a| a == "--marks"),
         fresh: false,
         text: TextPane::default(),
+        aside: None,
+        stirred: Instant::now(),
         input: Input::default(),
         find: None,
         mods: ModifiersState::default(),

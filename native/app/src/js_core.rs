@@ -495,11 +495,16 @@ enum Wire {
     EditState(tag::EditState, String, String, String),
     Anchor(tag::Anchor, u32),
     After(tag::After, u32, String, Vec<(u32, u32, i64, i64, u8)>),
+    Player(tag::Player, Option<([f32; 4], u32)>),
+    At(tag::At, f64),
+    Clear((tag::Clear,)),
+    Mark(tag::Mark, Mark),
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
     tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Browse "browse" Look "look"
-        Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after");
+        Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after"
+        Player "player" At "at" Clear "clear" Mark "mark");
 }
 
 fn line(text: String, runs: Vec<(u32, u32, i64, i64, u8)>) -> Line {
@@ -532,6 +537,10 @@ impl From<Wire> for CoreEvent {
             Wire::EditState(_, key, state, note) => CoreEvent::EditState { key, state, note },
             Wire::Anchor(_, id) => CoreEvent::Anchor(id),
             Wire::After(_, id, t, r) => CoreEvent::After(id, line(t, r)),
+            Wire::Player(_, p) => CoreEvent::Player(p),
+            Wire::At(_, us) => CoreEvent::At(us),
+            Wire::Clear(_) => CoreEvent::Clear,
+            Wire::Mark(_, m) => CoreEvent::Mark(m),
             Wire::Modal(_, on) => CoreEvent::Modal(on),
             Wire::OwnModal(_, pane) => CoreEvent::OwnModal(pane),
             Wire::Pick(_) => CoreEvent::Pick,
@@ -601,6 +610,8 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     let answer = function(scope, "coreDone");
     let seen = function(scope, "coreSeen");
     let split = function(scope, "coreSplit");
+    let marked = function(scope, "coreMarked");
+    let stir = function(scope, "coreStir");
     let edited = function(scope, "coreEdit");
     let saved = function(scope, "coreSaved");
     let quit = function(scope, "coreQuit");
@@ -657,7 +668,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                 match e {
                     UiEvent::Submit { text, secret } => call(scope, &submit, &[Arg::Str(text), Arg::Bool(secret)]),
                     UiEvent::Key(name) => call(scope, &key, &[Arg::Str(name)]),
-                    UiEvent::Size { cols, rows, cell, px, full } => call(scope, &size, &[Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into()), Arg::Num(px[0].into()), Arg::Num(px[1].into()), Arg::Bool(full)]),
+                    UiEvent::Size { cols, rows, cell, px, whole, full } => call(scope, &size, &[Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into()), Arg::Num(px[0].into()), Arg::Num(px[1].into()), Arg::Bool(full), Arg::Num(whole[0].into()), Arg::Num(whole[1].into())]),
                     UiEvent::MenuMouse { win, what, x, y, n, shift } => call(scope, &menu_mouse, &[Arg::Str(win), Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(n.into()), Arg::Bool(shift)]),
                     UiEvent::MenuKey { win, name, text, letter } => call(scope, &menu_key, &[Arg::Str(win), Arg::Str(name), Arg::Str(text), Arg::Str(letter)]),
                     UiEvent::Tool { id, what, px, cell } => call(scope, &tool, &[Arg::Str(id), Arg::Str(what.into()), Arg::Num(px[0].into()), Arg::Num(px[1].into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
@@ -668,6 +679,8 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                     UiEvent::Picked { name, bytes, why } => call(scope, &picked, &[Arg::Str(name), Arg::Buffer(bytes), Arg::Str(why)]),
                     UiEvent::Woke => call(scope, &net, &[Arg::Str("woke".into()), Arg::Str(String::new())]),
                     UiEvent::Seen(on) => call(scope, &seen, &[Arg::Bool(on)]),
+                    UiEvent::Marked(at) => call(scope, &marked, &[Arg::Num(at.unwrap_or(-1.0))]),
+                    UiEvent::Stir(n) => call(scope, &stir, &[Arg::Num(n.into())]),
                     UiEvent::Split(share) => call(scope, &split, &[Arg::Num(share.into())]),
                     UiEvent::Edited { key, does, text } => call(scope, &edited, &[Arg::Str(key), Arg::Str(does.into()), Arg::Str(text)]),
                     UiEvent::Quit(done) => {

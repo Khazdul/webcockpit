@@ -62,6 +62,9 @@ pub struct TextPane {
     cell: (f32, f32),
     /// The text's left edge.
     pad: f32,
+    /// Of a played run: it scrolls whole, and has a cursor line in this colour.
+    pub band: Option<u32>,
+    mark: Option<u64>,
 }
 
 impl TextPane {
@@ -156,6 +159,9 @@ impl TextPane {
 
     /// Rows above the divider, and the live rows below it.
     fn split(&self) -> (usize, usize) {
+        if self.band.is_some() {
+            return (self.rows, 0);
+        }
         let want = (self.share.unwrap_or(SPLIT_SHARE) * self.rows as f32).round() as usize;
         let tail = want.max(2).min(self.rows.saturating_sub(3));
         (self.rows.saturating_sub(tail + 1), tail)
@@ -213,6 +219,53 @@ impl TextPane {
             self.drag = Some(Half::Main);
         }
         self.top = Some(to);
+    }
+
+    // ------------------------------------------ the cursor line of a played run
+
+    fn last(&self) -> Option<u64> {
+        let end = self.out.end();
+        let open = self.out.get(end).is_some_and(|l| !l.text.is_empty());
+        if open { Some(end) } else { end.checked_sub(1).filter(|n| *n >= self.out.first()) }
+    }
+    /// Moves it; what `UiEvent::Marked` tells of where it is now.
+    pub fn set_mark(&mut self, m: Mark) -> Option<Option<f64>> {
+        let last = self.last();
+        self.mark = match m {
+            Mark::Off => None,
+            Mark::End => last,
+            Mark::By(n) => {
+                let from = self.mark.or(last)?.max(self.out.first());
+                Some(from.saturating_add_signed(n.into()).clamp(self.out.first(), last?))
+            }
+        };
+        if m == Mark::End || self.mark == last || m == Mark::Off {
+            self.to_tail();
+        } else if self.mark.is_some() {
+            self.show_mark();
+        }
+        self.marked()
+    }
+    /// A click on a line puts it there, once there is one.
+    pub fn mark_at(&mut self, y: f32) -> Option<Option<f64>> {
+        self.mark?;
+        self.mark = Some(self.at(0.0, y, None)?.0.0);
+        self.marked()
+    }
+    fn marked(&self) -> Option<Option<f64>> {
+        let n = self.mark?;
+        Some(if Some(n) == self.last() { None } else { self.out.get(n).map(|l| l.at) })
+    }
+    /// Scrolls no more than it must for all of that line's rows to be seen.
+    fn show_mark(&mut self) {
+        let (Some(n), Some(first), Some(end)) = (self.mark, self.drawn.first(), self.drawn.last()) else { return };
+        let rows = self.out.get(n).map_or(vec![], |l| wrap(&l.text, self.cols));
+        let (Some(a), Some(b)) = (rows.first(), rows.last()) else { return };
+        if (n, a.0) < (first.1.line, first.1.start) {
+            self.top = Some((n, a.0));
+        } else if (n, b.0) > (end.1.line, end.1.start) {
+            self.top = Some(self.out.step((n, b.0), 1 - self.rows as isize, self.cols));
+        }
     }
 
     /// Rows a drag scrolls now: it is held at the edge of its half, or past
@@ -312,6 +365,23 @@ impl TextPane {
         (a != b).then(|| (a.min(b), a.max(b)))
     }
 
+    /// The divider of a split.
+    fn draw_rule(&self, g: &mut Gfx, y: f32) {
+        let n = match self.new {
+            0 => "scrolled".into(),
+            1 => "1 new line".into(),
+            n => format!("{n} new lines"),
+        };
+        let (rule, text) = (TRUECOLOR | 0xa8a8a8, TRUECOLOR | 0xbcbcbc);
+        let mut col = 0;
+        for (s, c) in [("━━ ", rule), (&n, text), (" ━━ ", rule), ("PgDn / Esc to return", text), (" ", rule), (&"━".repeat(self.cols), rule)] {
+            for ch in s.chars().take(self.cols.saturating_sub(col)) {
+                g.char(self.pad + col as f32 * self.cell.0, y, ch, 0, rgb(c, 0));
+                col += 1;
+            }
+        }
+    }
+
     /// Draws into the rectangle; text grows from the bottom.
     pub fn draw(&mut self, g: &mut Gfx, x: f32, y: f32, w: f32, h: f32) {
         let Cell { w: cw, h: ch, .. } = g.cell;
@@ -333,18 +403,8 @@ impl TextPane {
             }
             let rule_y = (y0 + above as f32 * ch).round();
             self.rule = (rule_y, y + h);
-            let n = match self.new {
-                0 => "scrolled".into(),
-                1 => "1 new line".into(),
-                n => format!("{n} new lines"),
-            };
-            let (rule, text) = (TRUECOLOR | 0xa8a8a8, TRUECOLOR | 0xbcbcbc);
-            let mut col = 0;
-            for (s, c) in [("━━ ", rule), (&n, text), (" ━━ ", rule), ("PgDn / Esc to return", text), (" ", rule), (&"━".repeat(self.cols), rule)] {
-                for ch in s.chars().take(self.cols.saturating_sub(col)) {
-                    g.char(self.pad + col as f32 * cw, rule_y, ch, 0, rgb(c, 0));
-                    col += 1;
-                }
+            if self.band.is_none() {
+                self.draw_rule(g, rule_y);
             }
         }
         let view = self.out.view(self.out.end(), 0, self.cols, live);
@@ -357,6 +417,9 @@ impl TextPane {
         }
         let sel = self.range();
         for (y, r, _) in &self.drawn {
+            if let Some(c) = self.band.filter(|_| self.mark == Some(r.line)) {
+                g.rect(x, *y, w, ch, rgb(TRUECOLOR | c, 0));
+            }
             if let Some((a, b)) = sel
                 && let Some(line) = self.out.get(r.line)
             {
@@ -540,6 +603,31 @@ mod tests {
         let mut p = pane(5);
         p.page(true);
         assert!(!p.scrolled());
+    }
+
+    #[test]
+    fn a_played_run_has_a_cursor_line_and_no_split() {
+        let mut p = pane(0);
+        p.band = Some(0x303030);
+        for i in 0..100 {
+            p.out.now = f64::from(i);
+            p.line(Line::plain(&format!("l{i} word"), NONE), false);
+        }
+        assert_eq!(p.split(), (10, 0));
+        assert_eq!(p.mark_at(3.0), None); // none yet: a click sets none
+        let drawn = |p: &mut TextPane| p.drawn = p.out.view(p.top.map_or(p.out.end(), |t| t.0 + 9), 0, 10, 10).into_iter().enumerate().map(|(i, r)| (i as f32, r, Half::Tail)).collect();
+        drawn(&mut p);
+        assert_eq!(p.set_mark(Mark::End), Some(None));
+        assert_eq!((p.mark, p.top), (Some(99), None));
+        assert_eq!(p.set_mark(Mark::By(-1)), Some(Some(98.0)));
+        assert_eq!(p.top, None); // it is seen already
+        assert_eq!(p.set_mark(Mark::By(-30)), Some(Some(68.0)));
+        assert_eq!(p.top, Some((68, 0)));
+        // Past the end is the last, in view again.
+        assert_eq!(p.set_mark(Mark::By(500)), Some(None));
+        assert_eq!((p.mark, p.top), (Some(99), None));
+        assert_eq!(p.set_mark(Mark::Off), None);
+        assert_eq!(p.mark, None);
     }
 
     #[test]
