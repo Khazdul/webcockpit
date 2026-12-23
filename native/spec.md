@@ -183,7 +183,7 @@ minutes. New accounts, recovery and community are the web site's.
 | The characters' record (ADR 0180) | yes | yes (the owner, 2026-12-22) |
 | The app's settings and layout | yes | yes, as an item of type `native` |
 | The web's settings | once, into an account without the app's | never |
-| Scripts' own code | yes | no: a script changed in the app stays there, and the app says so |
+| Scripts' own code | yes | yes (the owner, 2026-12-23); one changed in two places is kept as both. Where `script` may not be written it stays in the app, which says so |
 | Looks and own images | yes, joined name by name, the newest choice first | where `looks` and `lookImage` may be written: when chosen in the app, after the day's backup; else the choice stays in the app, which says so and counts it at log out |
 | The shared directory of looks | others' are asked for (the group's players and their shared images), whatever the switch says | with `looks` only: the played character's name, race, sex and look, unless `character.shareLook` is off, which removes it; the token of an own image with `lookImage`. A guest's rows go by the guest's key before a login, never with the cookie |
 
