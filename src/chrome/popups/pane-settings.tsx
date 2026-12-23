@@ -252,7 +252,7 @@ export function CharacterSettings(): VNode {
           </GhostButton>
         </Row>
       )}
-      <Row label="Show my look to other MUME Cockpit players" help="Race, sex and a library look; never your own images">
+      <Row label="Show my look to other MUME Cockpit players" help="Race, sex and the look you chose, also when it is an image of your own">
         <Toggle label="Show my look to other MUME Cockpit players" on={s.character.shareLook} onChange={(shareLook) => setCharacter(settings, { shareLook })} />
       </Row>
       <Row label="Height" help="Auto follows the pane's size">
