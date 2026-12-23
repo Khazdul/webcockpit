@@ -2,7 +2,7 @@
 # The installer, tried (Git's bash on Windows): check.sh <setup.exe> <out folder>
 # Installs for this user, draws a scene with what was installed, installs over a running app, takes it away.
 set -euo pipefail
-export MSYS2_ARG_CONV_EXCL='*'
+export MSYS2_ARG_CONV_EXCL="*" # (setup.exe's switches are no paths; so every path is turned by hand)
 setup=$(realpath "$1"); mkdir -p "$2"; out=$(realpath "$2"); version=$(sed -n 's/.*-\([0-9.]*\)-setup.exe$/\1/p' <<< "$setup"); here=$(cd "$(dirname "$0")" && pwd); native=$(cd "$here/../../.." && pwd)
 place="$(cygpath "$LOCALAPPDATA")/Programs/MUME Cockpit"
 own="$(cygpath "$APPDATA")/mumecockpit"
@@ -15,7 +15,7 @@ for f in mumecockpit.exe icon.ico LICENSE.txt LICENSE-ANGLE.txt libraries.txt "a
 [ -e "$(cygpath "$APPDATA")/Microsoft/Windows/Start Menu/Programs/MUME Cockpit.lnk" ] || { echo "no shortcut"; exit 1; }
 echo "ok   installed: $(du -sm "$place" | cut -f1) MB from $(du -m "$setup" | cut -f1) MB"
 
-node "$native/tools/scenes.mjs" --app "$place/mumecockpit.exe" --out "$(cygpath -w "$out/installed")" --slow 3 start
+node "$(cygpath -m "$native")/tools/scenes.mjs" --app "$place/mumecockpit.exe" --out "$(cygpath -w "$out/installed")" --slow 3 start
 
 # Over an app that is open: it is asked to end, saves, and leaves no mark of a bad end.
 dir=$(mktemp -d)

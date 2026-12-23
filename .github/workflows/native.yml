@@ -76,7 +76,7 @@ jobs:
           native/platforms/windows/package/check.sh setup/*-setup.exe pictures
       # (After the installer: this puts another number in the program that was built.)
       - name: Windows's update
-        if: matrix.system == 'windows'
+        if: (success() || failure()) && matrix.system == 'windows'
         run: |
           (cd native/app && MUMECOCKPIT_VERSION=9.0.0 cargo build --release --locked)
           native/platforms/windows/package/build.sh native/app/target/release/mumecockpit.exe newer
