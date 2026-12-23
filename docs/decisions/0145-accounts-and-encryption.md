@@ -1025,3 +1025,13 @@ record; nothing in the keys, the server or the flows changes.
 - The Account row that stage 60 built becomes the start menu's owner
   row (ADR 0149), and the flag `accounts` stays off in production
   until stage 63 is done.
+
+## Addendum (owner, 2026-12-23): renewed by the day, not by 24 hours
+
+A session was renewed when its last renewal was 24 hours old, so an account
+logged in one evening stood as last seen "yesterday" on /admin all the next
+day, however much it was used. It is renewed by its first request of a UTC
+day now: still one batch a session a day at most, and `lastUsed` is still
+less than a day behind the true last use, which is what the Account page
+says. Days on /admin are local: between midnight and 01:00 or 02:00 Swedish
+time an account seen earlier that evening still says "yesterday".

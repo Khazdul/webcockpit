@@ -364,7 +364,7 @@ export interface AccountSession {
   id: string;
   label: string;
   created: number;
-  /** Renewed at most once a day, so up to a day old. */
+  /** Renewed by the first request of a UTC day, so up to a day old. */
   lastUsed: number;
   /** The session this answer was made for. */
   current: boolean;

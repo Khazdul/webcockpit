@@ -3,8 +3,8 @@
 // it is unit tested (tests/unit/account-model.test.ts).
 //
 // What the times can honestly say: the server writes a session's
-// `lastUsed` at most once a day (worker/sessions.ts renews it when it is
-// a day old), so the true last use lies between `lastUsed` and a day
+// `lastUsed` at most once a day (worker/sessions.ts renews it by the
+// first request of a UTC day), so the true last use lies between `lastUsed` and a day
 // after it. The page therefore speaks in days and says "about": under a
 // day old is "in the last day", then "about a day ago", "about 3 days
 // ago", weeks, months. `created` is exact and shown as a date.

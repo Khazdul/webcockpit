@@ -6,8 +6,9 @@
 // worker/migrations/0002_accounts.sql.
 //
 // A session lasts 180 days from its last renewal, and is renewed (its
-// `last_used` and `expires`, the account's `last_seen`, and the cookie) at
-// most once in 24 hours: an ordinary authenticated request writes nothing.
+// `last_used` and `expires`, the account's `last_seen`, and the cookie) by
+// its first request of a UTC day, so that "last seen" names the right day; any
+// other authenticated request writes nothing.
 //
 // A session removed for a reason (log out, a password change, recovery,
 // ended from the Account page, account deleted, expired and pruned) leaves
@@ -17,11 +18,9 @@
 import { SESSION_COOKIE, SESSION_SECONDS, type SessionEndReason } from '../shared/cloud/api.ts';
 import { ACCOUNT_COLUMNS, type AccountRow } from './accounts.ts';
 import { randomBytes, sha256, toB64url, utf8 } from './bytes.ts';
-import { DAY_MS, type D1, type D1Statement } from './runtime.ts';
+import { type D1, type D1Statement, dayStart, utcDay } from './runtime.ts';
 
 export const SESSION_MS = SESSION_SECONDS * 1000;
-/** A session is renewed when its last renewal is at least this old. */
-export const RENEW_MS = DAY_MS;
 
 const ATTRIBUTES = 'HttpOnly; Secure; SameSite=Strict; Path=/api/u';
 /** 32 bytes as base64url. */
@@ -111,7 +110,7 @@ export function ended(db: D1, where: string, binds: unknown[], reason: SessionEn
  * The session and account of a token; `{ ended }` when the session is
  * expired, or gone with a reason in `session_end`; null when the server
  * never knew it (or no longer remembers it). Renews the session when its
- * last renewal is a day old.
+ * last renewal was on an earlier UTC day.
  */
 export async function authenticate(db: D1, token: string, now: number): Promise<Authed | Ended | null> {
   const idHash = await tokenHash(token);
@@ -129,7 +128,7 @@ export async function authenticate(db: D1, token: string, now: number): Promise<
   }
   const { s_last_used: lastUsed, s_expires: _expires, ...account } = row;
   let renewed: string | null = null;
-  if (now - lastUsed >= RENEW_MS) {
+  if (lastUsed < dayStart(utcDay(now))) {
     await db.batch([
       db.prepare('UPDATE session SET last_used = ?2, expires = ?3 WHERE id_hash = ?1').bind(idHash, now, now + SESSION_MS),
       db.prepare('UPDATE account SET last_seen = ?2 WHERE id = ?1').bind(account.id, now),

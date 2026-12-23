@@ -678,13 +678,14 @@ describe('POST /api/auth/login', () => {
 });
 
 describe('sessions', () => {
-  it('an ordinary request writes nothing; the session and the cookie are renewed at most once a day', async () => {
+  it('an ordinary request writes nothing; the session and the cookie are renewed by the first request of a UTC day', async () => {
     const cookie = await signUp('alice');
     const session = (): Promise<{ last_used: number; expires: number } | null> => db.prepare('SELECT last_used, expires FROM session').first();
     const lastSeen = async (): Promise<unknown> => (await db.prepare('SELECT last_seen FROM account').first<{ last_seen: number }>())?.last_seen;
     expect(await session()).toEqual({ last_used: NOW, expires: NOW + SESSION_SECONDS * 1000 });
 
-    for (const dt of [MIN, HOUR, DAY - 1]) {
+    // NOW is noon: midnight UTC is twelve hours on.
+    for (const dt of [MIN, HOUR, 12 * HOUR - 1]) {
       const res = await get('/api/u/account', { cookie, now: NOW + dt });
       expect(res.status).toBe(200);
       expect(res.headers.get('set-cookie')).toBeNull();
@@ -692,7 +693,7 @@ describe('sessions', () => {
     expect(await session()).toEqual({ last_used: NOW, expires: NOW + SESSION_SECONDS * 1000 });
     expect(await lastSeen()).toBe(NOW);
 
-    const t = NOW + DAY;
+    const t = NOW + 12 * HOUR;
     const renewed = await get('/api/u/account', { cookie, now: t });
     expect(renewed.status).toBe(200);
     expect(renewed.headers.get('set-cookie')).toBe(`${cookie}; HttpOnly; Secure; SameSite=Strict; Path=/api/u; Max-Age=${SESSION_SECONDS}`);
@@ -709,7 +710,7 @@ describe('sessions', () => {
     const cookie = await signUp('alice');
     const cleared = `${SESSION_COOKIE}=; HttpOnly; Secure; SameSite=Strict; Path=/api/u; Max-Age=0`;
     const end = NOW + SESSION_SECONDS * 1000;
-    expect((await get('/api/u/account', { cookie, now: NOW + DAY - 1 })).status).toBe(200);
+    expect((await get('/api/u/account', { cookie, now: NOW + 12 * HOUR - 1 })).status).toBe(200);
     const cases: [string, Opts, string | null][] = [
       ['expired', { cookie, now: end }, cleared],
       ['unknown', { cookie: `${SESSION_COOKIE}=${bytes(32, 5)}` }, cleared],
