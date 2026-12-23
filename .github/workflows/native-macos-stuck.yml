@@ -1,0 +1,27 @@
+# Temporary (native/macos): .github/probe/stuck.mjs.
+name: native-macos-stuck
+on:
+  push:
+    branches: [native/macos]
+    paths: ['.github/probe/**', '.github/workflows/native-macos-stuck.yml']
+permissions:
+  contents: read
+concurrency:
+  group: native-macos-stuck
+  cancel-in-progress: true
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - run: |
+          curl -fsSL -o app.zip https://github.com/Khazdul/webcockpit/releases/download/native-v0.1.0/MUME-Cockpit-macos-arm64.zip
+          mkdir app && ditto -x -k app.zip app
+          swift native/platforms/macos/tools/big-screen.swift
+          node .github/probe/stuck.mjs "$PWD/app/MUME Cockpit.app" "$PWD/out" 14
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: stuck, path: "out/late.png", if-no-files-found: ignore, retention-days: 3 }
