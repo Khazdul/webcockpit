@@ -15,12 +15,12 @@ use winit::event_loop::ActiveEventLoop;
 use winit::keyboard::ModifiersState;
 use winit::platform::macos::{OptionAsAlt, WindowAttributesExtMacOS};
 use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
-use winit::window::{Window, WindowAttributes};
+use winit::window::{Theme, Window, WindowAttributes};
 
 /// (No rules go by a window's name here.) The left Option is the macros' Alt; the right one
-/// writes signs (@, |, { on many layouts), as AltGr does elsewhere.
+/// writes signs (@, |, { on many layouts), as AltGr does elsewhere. The title bar is dark, as the app is.
 pub fn named(attrs: WindowAttributes, _class: &str, _name: &str) -> WindowAttributes {
-    attrs.with_option_as_alt(OptionAsAlt::OnlyLeft)
+    attrs.with_option_as_alt(OptionAsAlt::OnlyLeft).with_theme(Some(Theme::Dark))
 }
 
 /// Cmd is Ctrl: Cmd+C copies, and a macro on Ctrl+F1 runs by Cmd+F1 too. (Cmd+Q and Cmd+H are the system's, by the menu.)

@@ -2,22 +2,26 @@
 
 ## Start here
 
-A stub (2026-12-23): it compiles, its folder functions are written and never
-run, and the app ends at its first window with "not built for macOS yet". `later(…)`
-in `src/` marks what is missing. Next is step 2 of `../../notes/platforms.md`:
+2026-12-23: the app runs on a Mac at GitHub (Apple's processors, macOS 15), from its own `.dmg`, with every row of
+`../../app/src/system.rs` filled in, the update too. All of it is green there. No person has tried it yet. Next:
 
-1. **ANGLE and shared pictures**, in a small program of its own at GitHub before
-   the app: two threads, a shared texture, a window's swap, and the open question
-   in `CLAUDE.md`. Where ANGLE's libraries come from (built, or a trusted build) and
-   their licence are part of it. If sharing does not hold the pace, say what does before
-   `app/` is changed: it hands texture names between threads (`map::Picture`, `sky::Layers`).
-2. A window: `src/graphics.rs`, then the scenes at GitHub.
-3. The rest of the list: Keychain, the file dialog, the clipboard, links, fonts,
-   `slept` and `watch` (macOS has other names for its timeouts), being asked to end.
-4. The `.dmg` with the free local signature. The update comes from `main` (Linux builds it).
+1. **A borrowed Mac**: `try-on-a-mac.md`. Not checked anywhere: real keys (Cmd, Option), the file dialog, a link, a sharp
+   (Retina) screen, resizing, the pace on a real screen, Gatekeeper, and the update in Applications (macOS may
+   ask the player whether the app may change apps).
+2. Intel Macs: ANGLE builds for x64 (tried once); the app has not been built, nor is there a Mac with a graphics card to try it on.
+   `update.rs` has no name for it in `tools/release.mjs`.
+3. A release: the `.dmg` for the site, the `.zip` as `macos-aarch64` in the list of versions. On the owner's word.
 
-The update is in `main` (`../../spec.md` 6b). Left for this system: `myself`, `update_to`, `update_put`, `update_back`
-in `src/lib.rs` (`../../app/src/system.rs` says what each promises; `../linux/src/package.rs` is Linux's). The place may be a folder (`.app`): what `update_put` gets is one file, so it is unpacked there. `hand_over` starts the new one with `spawn` and waits for it.
-Try it with `node tools/release.mjs serve`.
+The package is 61 MB; 43 MB are the web's fonts, map and pictures.
 
 ## Log
+
+### 2026-12-23
+
+- ANGLE built from Google's source at GitHub; measured in a program of its own. `glFinish` holds the lock that contexts
+  with shared textures have in common: the text waited 17-32 ms (median) for the map. `src/egl.rs` gives the app
+  one that asks a fence: 0.2 ms, as with no map. `app/` is unchanged for it. Figures: `CLAUDE.md`.
+- The window (a CAMetalLayer of its own, sRGB), the scenes, all the rest of the list, the `.dmg`, the update.
+- The keychain knows the next version by the app's name in its signature (`tools/keychain.sh`).
+- Quit in the menu and in the Dock are the window's close button; a logout saves and ends.
+- In `app/`: `system::held`, Cmd is Ctrl on a Mac. Linux's scenes equal to the last bit.

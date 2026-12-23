@@ -11,18 +11,21 @@ machine: a Mac is at GitHub, and now and then one the owner can borrow.
   `main` first, and leaves the scenes and checks on Linux as they were
   (`../linux/CLAUDE.md`). A new row in the list is added to all three systems in
   the same commit.
-- `package/`: the `.dmg`. `tools/`: checks only for macOS.
+- `package/`: the app, its `.dmg` and the `.zip` it updates itself from; `README.md` there. `angle/`: ANGLE's build.
+- `tools/`: checks only for macOS. `try-on-a-mac.md`: what only a real Mac can show.
 
 ## Checks
 
-- Here, in seconds, does the part compile: `cargo check --target
-  aarch64-apple-darwin --target-dir ~/.cache/webcockpit-native-target/stubs-macos`
+- Here, in seconds, does the part compile: `cargo check --tests --target
+  aarch64-apple-darwin --target-dir ~/.cache/webcockpit-native-macos`
   in this folder (the target is installed). The app itself is built at GitHub.
-- GitHub: `.github/workflows/native.yml`, job `macos`, at each push of
-  `native/**`; `gh run view --log-failed`. When the app draws, set `scenes: true` for it:
-  `tools/scenes.mjs` compares with `../../reference`, and its pictures are kept as an artifact.
-- Reference pictures are made on Linux only. What the paint thread makes should be
-  equal; a limit for the rest is set from what is measured, in the scene (`# limit`).
+- GitHub: `.github/workflows/native.yml`, job `macos`, at each push of `native/**`: the tests, the scenes, the
+  package (`package/check.sh`: the ways it ends, two starts) and the update (`tools/update.mjs`). Pictures, the
+  desktop's too, are in the artifact `scenes-macos`. `native-macos.yml`: ANGLE measured, the keychain.
+- **Macs are few there**: a job may wait 15 min and end as `cancelled` ("not acquired"); `gh run rerun <id> --failed`.
+  A new push stops the job before it, and waits anew: gather what is to be tried.
+- Reference pictures are made on Linux only. 2026-12-23: under 0.01 of 1000 pixels differ in each of the six
+  scenes, by more than 12 of 255; the limit is everybody's 0.2. The screen there is 1024x768 (`tools/big-screen.swift`).
 
 ## ANGLE
 
