@@ -8,7 +8,7 @@ AppImage, X11 and the other desktops. What is left:
 1. Waits for the owner's word: a first release (and a workflow that signs with `RELEASE_KEY`); their launcher
    (`~/.local/share/applications/mumecockpit.desktop`), which starts the program in the repository.
 2. An AppImage puts no entry in the desktop's menu: GNOME's dock shows a gear for an icon. KDE finds the icon.
-   Not tried: several screens, a real graphics card on X11, an input method, the update on a Mac.
+   Not tried: several screens, a real graphics card on X11, an input method.
 3. On GNOME a new window is 35 pixels lower than it asked for (the title bar): `../../spec.md` 8.
 
 ## Log
@@ -24,7 +24,7 @@ AppImage, X11 and the other desktops. What is left:
 - The scenes at GitHub are within the limit on Debian 12, Ubuntu 22.04 and Fedora (X11), Fedora and Arch
   (Mutter, KWin). Here they are equal to the last bit, on Hyprland and on X11.
 - Windows' tests found that the copy of the data was never made there: mended. GitHub had no Mac to give:
-  the update has not been compiled on macOS yet.
+  the update was compiled there later the same day, by macOS's own session.
 - A mishap: the first `tools/x11.sh` ran `Xwayland -displayfd`, which took the socket's file
   (`/tmp/.X11-unix/X1`) from the owner's desktop for about a minute. Put back with a link; the script now takes a number of its own.
 
