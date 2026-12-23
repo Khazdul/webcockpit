@@ -36,3 +36,5 @@ MUME Cockpit as a whole. Source: "Get Desktop" in `native/notes/platforms.md`, t
   row like it, with an icon, and Desktop centred above the three marks at the menu's foot. Round 3 (numbers 7 to 12): 7 the
   mirror at the top right, 8 the owner's menu (proposed), 9 a quote now and then, 10 tabs at the menu's edge, 11 a signpost, 12 two
   ways in. For 8: with an account's Characters row the menu is 42 px higher; it must be tried in a low window.
+- 2026-12-23, after round 3: 7 it is to be, with the marks alone, no names. Round 4: 7a the text over the marks, 7b one line,
+  7c with the quote's ornament (proposed), 7d a sentence, 7e round iron buttons.
