@@ -27,6 +27,7 @@ const chain = (): { meta: { startedUs: number }; text: string }[] => [{
     [1, `${E}SPANE raid/foes ${JSON.stringify(pane)}`],
     [1, 'First line.'],
     [2, '> kill troll'],
+    [2, '> change width all 500'],
     [3, `${E}[32mGreen line.${E}[0m`],
     // Nothing happens for an hour: that is not waited for.
     [3603, 'After the pause.'],
@@ -143,4 +144,10 @@ it('is over when it is closed', async () => {
   out = [];
   await run(60_000);
   expect(out).toEqual([]);
+});
+
+it('does not show the width commands, which the player never saw', async () => {
+  player.engine.play();
+  await run(4000);
+  expect(out.filter((w) => w[0] === 'echo')).toEqual([['echo', 'kill troll']]);
 });
