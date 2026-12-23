@@ -2,8 +2,8 @@
 // the recorded sessions of this folder and of the account in a table, the
 // chosen one's card with what can be done with it, Backup and Restore.
 //
-// Two of the web's tabs (Spotlights, Diary), Stats and Share are not in the
-// app, so neither are their buttons. A row is a sheet of its own: a step of
+// Two of the web's tabs (Spotlights, Diary) and Share are not in the app, so
+// neither are their buttons. A row is a sheet of its own: a step of
 // the cursor paints two of them and the card.
 
 import { onRunsView, runsView, type SessionMark, sessionMark } from '../../../src/cloud/runs-view';
@@ -30,10 +30,13 @@ export interface HistoryHost {
   offline(): boolean;
   /** Plays a session whose runs are here; what it throws is said. */
   play?(s: Session): Promise<void>;
+  /** Its Statistics (stats-page.ts). */
+  stats(s: Session): void;
 }
-type Act = 'log' | 'rate' | 'save' | 'delete' | 'backup' | 'restore';
+type Act = 'log' | 'stats' | 'rate' | 'save' | 'delete' | 'backup' | 'restore';
 const ACTS: Record<Act, Pick<Button, 'label' | 'icon'> & { letter: string }> = {
   log: { label: 'Run log', letter: 'r', icon: 'play' },
+  stats: { label: 'Stats', letter: 't', icon: 'stats' },
   rate: { label: 'Rate', letter: 'a', icon: 'star' },
   save: { label: 'Save', letter: 's', icon: 'save' },
   delete: { label: 'Delete', letter: 'd', icon: 'trash' },
@@ -332,7 +335,7 @@ export class HistoryPage implements Page {
   // -------------------------------------------------------------- actions
 
   private acts(): Act[] {
-    return [...(this.h.play ? (['log'] as const) : []), 'rate', 'save', 'delete'];
+    return [...(this.h.play ? (['log'] as const) : []), 'stats', 'rate', 'save', 'delete'];
   }
   private no(a: Act): boolean {
     const s = this.cur;
@@ -340,6 +343,7 @@ export class HistoryPage implements Page {
     if (a === 'backup') return !this.all?.length;
     if (a === 'restore') return false;
     if (a === 'save') return !s || s.saved;
+    if (a === 'stats') return !s || (this.mark(s)?.kind === 'remote' && this.h.offline());
     if (a === 'log') return !s?.hasLog || (this.mark(s)?.kind === 'remote' && this.h.offline());
     return !s;
   }
@@ -349,7 +353,8 @@ export class HistoryPage implements Page {
     if (a === 'backup') return this.backup();
     if (a === 'restore') return this.restore();
     if (!s) return;
-    if (a === 'log') void this.play(s);
+    if (a === 'log') void this.opened(s, (q) => this.h.play?.(q));
+    else if (a === 'stats') void this.opened(s, (q) => this.h.stats(q));
     else if (a === 'rate') {
       this.ui.push(rateDialog(this.ui, s, (n) => this.does('Rating failed', async (lib) => {
         await lib.save(s, n);
@@ -385,8 +390,8 @@ export class HistoryPage implements Page {
     }
   }
 
-  /** Its runs that are only in the account come here first. */
-  private async play(s: Session): Promise<void> {
+  /** Opens it; its runs that are only in the account come here first. */
+  private async opened(s: Session, open: (s: Session) => Promise<void> | void): Promise<void> {
     if (this.busy) return;
     this.busy = true;
     try {
@@ -402,7 +407,7 @@ export class HistoryPage implements Page {
         await this.reload();
         if (!r.ok) return this.flash.show(notFetchedWords(r.why), true);
       }
-      if (!this.gone && this.ui.top === this) await this.h.play?.(s);
+      if (!this.gone && this.ui.top === this) await open(s);
     } catch (e) {
       this.flash.show(why(e), true);
     } finally {

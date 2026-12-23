@@ -34,8 +34,10 @@ import { currentSpace, takeSpaceMessage } from '../../src/core/space';
 import { Cloud } from './cloud';
 import { Usage } from './beat';
 import { Runs } from './runs';
+import { playedRuns } from './stats-runs';
 import { PaneSurface } from './surface';
 import type { PaneEnv } from './views/builtin';
+import { StatisticsView } from './views/statistics';
 import { TimersView } from './views/timers';
 import { GroupView } from './views/group';
 import { CharacterView } from './views/character';
@@ -256,9 +258,13 @@ const padding = (): number => Math.round(store.get().appearance.padding * cell.d
 let mapCell: typeof cell | null = null;
 const files = new MapFiles(lazyDb(undefined, { device: true }), (n, bytes) => host.post(host.pack({ t: 'check', n, bytes })), () => out(['pick']));
 const map = new MapView({ ...paneEnv, bus, files, marks, notes, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw) });
-for (const p of [character, new GroupView(paneEnv, looks, (who) => menus.openLook(who)), new TimersView(paneEnv), comm, map]) cockpit.add(p);
+const statistics = new StatisticsView({
+  ...paneEnv, ...playedRuns({ deriver: runEvents, recorder, library: () => runs.library() }),
+  tip: (text) => cockpit.say('statistics', text), copy: (text) => (out(['copy', text, false]), out(['copy', text, true])),
+});
+for (const p of [character, new GroupView(paneEnv, looks, (who) => menus.openLook(who)), new TimersView(paneEnv), comm, map, statistics]) cockpit.add(p);
 game.subscribe((part) => {
-  if (part === 'char') character.settle();
+  if (part === 'char') (character.settle(), statistics.settle());
   if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
   if (part === 'char') cockpit.relayout(); // the name is a title
 });

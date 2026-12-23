@@ -9,6 +9,7 @@ import type { Cockpit } from '../cockpit';
 import type { Transition } from '../../../src/gmcp/clock';
 import type { MapFiles } from '../map-files';
 import type { Player } from '../player';
+import type { Session } from '../../../src/runs/stitch';
 import type { Runs } from '../runs';
 import type { Rect } from './svg';
 import { Characters, CharactersPage, type CharactersHost } from './characters-page';
@@ -24,6 +25,7 @@ import { ProfilesPage } from './profiles-page';
 import { RunLogPage, type RunLogHost } from './run-log-page';
 import { ScriptEditor } from './script-editor';
 import { ScriptsPage } from './scripts-page';
+import { StatsPage } from './stats-page';
 import { type ToolWire, Tools } from './tools';
 import type { Profiles } from '../profiles';
 import { Scenery, StartMenu } from './start';
@@ -224,6 +226,11 @@ export class Menus {
     this.ui.push(new DockPopup(this.ui, this.bar, this.h.store, by));
   }
 
+  /** A session's Statistics, over the page that asks (History). */
+  private openStats(session: Session): void {
+    this.ui.push(new StatsPage(this.ui, { session, library: () => this.h.runs.library() }));
+  }
+
   /** "Look for <Name>": the Character pane's portrait, a member's token in the Group pane. */
   openLook(who: { name: string; self: boolean }): void {
     const { h, ui } = this;
@@ -382,6 +389,7 @@ export class Menus {
     ui.push(new HistoryPage(ui, scenery, {
       library: () => h.runs.library(),
       offline: () => h.cloud.state === 'offline',
+      stats: (s) => this.openStats(s),
       play: async (s) => {
         const lib = await h.runs.library();
         const ids = s.runs.map((r) => r.runId);
