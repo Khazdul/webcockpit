@@ -91,6 +91,7 @@ import {
   defaultTitle,
   deleteComment,
   editComment,
+  closeEnd,
   excludeRange,
   excludedBetween,
   excludedCount,
@@ -98,6 +99,7 @@ import {
   exportTitle,
   includeRange,
   isExcluded,
+  openEnd,
   setFormat,
   setTitle,
 } from '../../share/edits';
@@ -263,6 +265,8 @@ export const ExportEditorFrame = lookFrame(function ExportEditorFrame(p: { sessi
   const [failed, setFailed] = useState<string | null>(null);
   const [doc, setDocState] = useState<ExportDoc | null>(null);
   const docRef = useRef<ExportDoc | null>(null);
+  /** The end of the log as it was read, µs. */
+  const endRef = useRef(0);
   const [cursor, setCursor] = useState<CursorKey>({ entry: 0 });
   /** The selection's other end; null = no selection (ADR 0115 §2). */
   const [anchor, setAnchor] = useState<CursorKey | null>(null);
@@ -304,9 +308,14 @@ export const ExportEditorFrame = lookFrame(function ExportEditorFrame(p: { sessi
         const ids = s.runs.map((r) => r.runId);
         const [chain, events, d] = await Promise.all([lib.chainLog(ids), lib.events(ids), lib.exportDoc(s.id)]);
         if (!live) return;
-        docRef.current = d;
-        setDocState(d);
-        setData({ chain, events, log: buildEditorLog(chain) });
+        const log = buildEditorLog(chain);
+        const lastUs = log.ts.at(-1);
+        // The log's end as it is now: a later run of the session is not in a cut made before it (ADR 0213).
+        endRef.current = Math.max(lastUs ?? 0, events.at(-1)?.us ?? 0, chain.at(-1)?.meta.endedUs ?? 0);
+        const open = lastUs === undefined ? d : openEnd(d, lastUs);
+        docRef.current = open;
+        setDocState(open);
+        setData({ chain, events, log });
       } catch (e) {
         if (live) setFailed(errText(e));
       }
@@ -467,7 +476,7 @@ export const ExportEditorFrame = lookFrame(function ExportEditorFrame(p: { sessi
     docRef.current = next;
     setDocState(next);
     void runs()
-      .then((lib) => lib.saveExportDoc(next))
+      .then((lib) => lib.saveExportDoc(closeEnd(next, endRef.current)))
       .catch((e: unknown) => nav.flash(`Could not save the edit: ${errText(e)}`, 'fail'));
   };
 

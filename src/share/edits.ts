@@ -9,6 +9,9 @@
 //   excludes   sorted, non-overlapping half-open ranges [fromUs, toUs) of
 //              entry log µs; toUs null = to the end of the log. Adjacent
 //              ranges are merged (the same entries are excluded either way).
+//              In the store the last range ends where the log ended when it
+//              was cut (`closeEnd`), so what is played after it is not cut
+//              away too; the editor works with null (`openEnd`, ADR 0213).
 //   comments   { beforeUs, text }: shown before the entry with log µs
 //              beforeUs (null = after the last entry), in array order among
 //              comments with the same anchor. Kept sorted by anchor.
@@ -184,6 +187,37 @@ export function commentLines(text: string, cols = COMMENT_COLS): string[] {
 export function commentHoldMs(text: string): number {
   const s = 1 + collapseComment(text).length / 30;
   return Math.round(Math.max(2.5, Math.min(10, s)) * 1000);
+}
+
+// ---------------------------------------------------------- the log's end
+
+/**
+ * The document as stored: what is anchored to the log's end (a cut's null,
+ * a comment's null) is anchored to `endUs`, the end of the log as it is now.
+ * A session played on after that keeps its cuts and shows the new part.
+ */
+export function closeEnd(doc: ExportDoc, endUs: number): ExportDoc {
+  const last = doc.excludes.at(-1);
+  const cut = last !== undefined && last[1] === null && last[0] <= endUs;
+  if (!cut && !doc.comments.some((c) => c.beforeUs === null)) return doc;
+  return {
+    ...doc,
+    excludes: cut ? [...doc.excludes.slice(0, -1), [last[0], endUs + 1]] : doc.excludes,
+    comments: doc.comments.map((c) => (c.beforeUs === null ? { ...c, beforeUs: endUs + 1 } : c)),
+  };
+}
+
+/** The other way: what lies past the last entry (`lastUs`) is the log's end again. */
+export function openEnd(doc: ExportDoc, lastUs: number): ExportDoc {
+  const last = doc.excludes.at(-1);
+  const cut = last !== undefined && last[1] !== null && last[0] <= lastUs && last[1] > lastUs;
+  const past = (c: ExportComment): boolean => c.beforeUs !== null && c.beforeUs > lastUs;
+  if (!cut && !doc.comments.some(past)) return doc;
+  return {
+    ...doc,
+    excludes: cut ? [...doc.excludes.slice(0, -1), [last[0], null]] : doc.excludes,
+    comments: doc.comments.map((c) => (past(c) ? { ...c, beforeUs: null } : c)),
+  };
 }
 
 // --------------------------------------------------------------- queries

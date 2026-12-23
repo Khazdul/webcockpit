@@ -4,6 +4,7 @@ import {
   COMMENT_MAX,
   type ExportDoc,
   addComment,
+  closeEnd,
   collapseComment,
   commentHoldMs,
   commentLines,
@@ -18,6 +19,7 @@ import {
   isExcluded,
   mergeRanges,
   normalizeExportDoc,
+  openEnd,
   sanitizeFileName,
   includeRange,
   setFormat,
@@ -193,5 +195,32 @@ describe('comments', () => {
     expect(editComment(e, 2, '').comments).toHaveLength(4);
     expect(deleteComment(e, 0).comments[0]!.text).toBe('before second');
     expect(deleteComment(e, 9)).toBe(e);
+  });
+});
+
+describe('the log\'s end (ADR 0213)', () => {
+  const cut = addComment(excludeRange(excludeRange(d0(), 10, 30), 50, null), null, 'the end');
+
+  it('is stored as the end the log had, and read back as the end while nothing follows', () => {
+    const stored = closeEnd(cut, 75);
+    expect(stored.excludes).toEqual([[10, 30], [50, 76]]);
+    expect(stored.comments).toEqual([{ beforeUs: 76, text: 'the end' }]);
+    expect(normalizeExportDoc(stored)).toEqual(stored);
+    expect(openEnd(stored, 70)).toEqual(cut);
+  });
+
+  it('leaves what was played later out of the cut, and the comment where the log ended', () => {
+    const stored = closeEnd(cut, 75);
+    const grown = openEnd(stored, 120);
+    expect(grown).toBe(stored);
+    expect([60, 70, 100, 120].map((us) => isExcluded(grown, us))).toEqual([true, true, false, false]);
+    // The new part's own end is cut in its turn.
+    expect(closeEnd(excludeRange(grown, 110, null), 130).excludes).toEqual([[10, 30], [50, 76], [110, 131]]);
+  });
+
+  it('changes nothing without a cut or a comment at the end', () => {
+    const d = excludeRange(d0(), 10, 30);
+    expect(closeEnd(d, 75)).toBe(d);
+    expect(openEnd(d, 70)).toBe(d);
   });
 });

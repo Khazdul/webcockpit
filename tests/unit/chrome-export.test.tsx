@@ -218,13 +218,46 @@ describe('Export editor frame', () => {
     await key('ArrowUp');
     await key('x');
     await until(() => true);
-    expect((await lib.exportDoc('Rasta/1')).excludes).toEqual([[T0 + 5e6, null]]);
+    expect((await lib.exportDoc('Rasta/1')).excludes).toEqual([[T0 + 5e6, T0 + H + 1]]);
     // The end row: exclude, edit and delete are disabled.
     await key('End');
     expect(selHead(host)).toBe('End of log');
     expect(btn(host, 'EXCLUDE')!.getAttribute('aria-disabled')).toBe('true');
     expect(btn(host, 'EDIT')!.getAttribute('aria-disabled')).toBe('true');
     expect(btn(host, 'DELETE')!.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('a tail cut away before a share does not hide what is played after it (ADR 0213)', async () => {
+    const lib = await library();
+    const first = await openEditor(lib);
+    // Only "An orc scout is here." and what is before it is shared: the rest is cut away.
+    for (let i = 0; i < 3; i++) await key('ArrowDown');
+    await key('End', { shiftKey: true });
+    await key('x');
+    expect(kinds(first)).toEqual(['entry', 'command', 'entry', 'excluded', 'excluded', 'end']);
+    await until(() => true);
+    cleanup.pop()!();
+    first.remove();
+    // Played on, within the hour: the same session.
+    const at = T0 + H + 60e6;
+    const us = (s: number) => String(at + s * 1e6).padStart(16, '0');
+    const text = `${us(1)} A troll arrives.\n${us(2)} The troll is dead!\n`;
+    await lib.store.putWholeRun(
+      { runId: 'Rasta/2', character: 'Rasta', startedUs: at, endedUs: at + H, sealed: true, bytes: text.length, lines: 2, summary: { startUs: at, lastEventUs: at + H, kills: 1, pkills: 0, deaths: 0, previousRunId: 'Rasta/1' } },
+      [],
+      [{ runId: 'Rasta/2', seq: 0, firstUs: at, lastUs: at + 2e6, text }],
+    );
+    const again = await openEditor(lib);
+    expect(logRows(again).map((r) => [r.kind, r.text])).toEqual([
+      ['entry', 'You are standing in a field.'],
+      ['command', '> look'],
+      ['entry', 'An orc scout is here.'],
+      ['excluded', 'The orc scout is dead!'],
+      ['excluded', 'You feel better.'],
+      ['entry', 'A troll arrives.'],
+      ['entry', 'The troll is dead!'],
+      ['end', '── end of log ──'],
+    ]);
   });
 
   it('Shift+keys select a range; X excludes it, X again includes it; Esc clears the selection first', async () => {
@@ -256,7 +289,7 @@ describe('Export editor frame', () => {
     expect(selHead(host)).toBe('Selection · 4 lines');
     await key('x');
     await until(() => true);
-    expect((await lib.exportDoc('Rasta/1')).excludes).toEqual([[T0 + 1e6, null]]);
+    expect((await lib.exportDoc('Rasta/1')).excludes).toEqual([[T0 + 1e6, T0 + H + 1]]);
     // Esc clears the selection; the next Esc leaves.
     await key('Escape');
     expect(isExport(host)).toBe(true);
