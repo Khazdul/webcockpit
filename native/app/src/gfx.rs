@@ -348,6 +348,7 @@ impl Gfx {
             let [x, y, bw, bh] = only.unwrap_or([0.0, 0.0, w, h]);
             self.layer(t, [x, y, x + bw, y + bh], w, h);
         }
+        self.balloons(false, only);
     }
     /// And what it has over everything but the menus: the start page's sky is there whole.
     pub fn front(&mut self) {
@@ -362,16 +363,35 @@ impl Gfx {
             self.layer(t, [0.0, 0.0, w, h], w, h);
         }
     }
+    /// The balloons behind the text or over it.
+    pub fn balloons(&mut self, front: bool, only: Option<[f32; 4]>) {
+        let (l, w, h) = self.layers;
+        let Some(sheet) = l.sheet.filter(|_| !l.page) else { return };
+        let [cx, cy, cw, ch] = only.unwrap_or([0.0, 0.0, w, h]);
+        for b in l.balloons.iter().filter(|b| b.alpha > 0.0 && b.front == front) {
+            let [x, y, bw, bh] = b.to;
+            let (x0, y0, x1, y1) = (x.max(cx), y.max(cy), (x + bw).min(cx + cw), (y + bh).min(cy + ch));
+            if x0 >= x1 || y0 >= y1 {
+                continue;
+            }
+            let (kx, ky) = (b.from[2] / bw, b.from[3] / bh);
+            let from = [b.from[0] + (x0 - x) * kx, b.from[1] + (y0 - y) * ky, (x1 - x0) * kx, (y1 - y0) * ky];
+            self.texture(sheet, [x0, y0, x1 - x0, y1 - y0], from, b.alpha);
+        }
+    }
     fn layer(&mut self, tex: glow::NativeTexture, [l, t, r, b]: [f32; 4], w: f32, h: f32) {
         let (l, t, r, b) = (l.max(0.0), t.max(0.0), r.min(w), b.min(h));
         if l >= r || t >= b {
             return;
         }
+        self.texture(tex, [l, t, r - l, b - t], [l / w, t / h, (r - l) / w, (b - t) / h], 1.0);
+    }
+    fn texture(&mut self, tex: glow::NativeTexture, at: [f32; 4], from: [f32; 4], alpha: f32) {
         let slot = (self.laid.len() % SHEETS) as f32;
         self.laid.push((self.data.len() / STRIDE, tex));
-        self.data.extend([l + self.origin.0, t + self.origin.1, r - l, b - t]);
-        self.data.extend([l / w, t / h, (r - l) / w, (b - t) / h]);
-        self.data.extend([1.0, slot, 0.0, -2.0]);
+        self.data.extend([at[0] + self.origin.0, at[1] + self.origin.1, at[2], at[3]]);
+        self.data.extend(from);
+        self.data.extend([alpha, slot, 0.0, -2.0]);
     }
 
     /// An SVG path in a box of 24 drawn with a round 2 wide line, `size` px high.

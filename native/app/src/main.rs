@@ -83,8 +83,6 @@ const LOOK: Duration = Duration::from_secs(30);
 /// Between two steps of a drag that scrolls.
 const PULL: Duration = Duration::from_millis(50);
 const MIN_GAP: Duration = Duration::from_millis(3);
-/// After so many pictures one without game text (the weather, the map) is drawn twice (`draw_soon`).
-const SPARE_EVERY: u32 = 10;
 /// Half a blink of the caret.
 const BLINK: Duration = Duration::from_millis(500);
 
@@ -233,8 +231,6 @@ struct App {
     /// The last picture that brought game text.
     last_text: Instant,
     dirty: bool,
-    /// Pictures since the last two in a row (`draw_soon`).
-    singles: u32,
     /// The caret has stood still since then: it shows, and blinks from there on.
     still: Instant,
     /// The blink was drawn as on.
@@ -482,16 +478,7 @@ impl App {
     fn draw_soon(&mut self, el: &ActiveEventLoop) {
         let last = if self.fresh { self.last_text } else { self.last_draw };
         if last.elapsed() >= MIN_GAP {
-            let text = self.fresh;
             self.draw();
-            // Mesa gives the window's third buffer back after 20 pictures that did without it, and text
-            // that comes while the screen still holds two then waits 5 ms for a new one. Two pictures
-            // in a row keep it.
-            self.singles += 1;
-            if !text && self.singles >= SPARE_EVERY {
-                self.singles = 0;
-                self.draw();
-            }
         } else {
             self.dirty = true;
             self.wait(el);
@@ -537,6 +524,7 @@ impl App {
         g.sky(None);
         let Cell { w: cw, .. } = g.cell;
         self.text.draw(g, gx, gy, gw, gh);
+        g.balloons(true, None);
         tell_link(&self.text, &mut self.told_link, &mut self.panes, &win.window, grid.cell(self.mouse.0, self.mouse.1));
         // The input line: `> `, then the text; what is selected is inverse.
         g.char(ix, y, '>', 0, rgb(ECHO, 0));
@@ -590,6 +578,10 @@ impl App {
             win.window.pre_present_notify();
         }
         win.surface.swap_buffers(&win.ctx).expect("swap");
+        // Asking for its age makes Mesa choose the next picture's buffer now, while the screen holds
+        // the last two: so the window goes round three, and none is given back for want of use. Left
+        // to the next drawing, the choice took 5 ms when that was game text and a new buffer was due.
+        win.surface.buffer_age();
         if sky && self.playing {
             let _ = self.to_sky.send(sky::SkyIn::Shown); // (A check's window is never seen.)
         } else if sky {
@@ -1703,7 +1695,7 @@ fn main() {
     } else {
         let paint = paint::start(move |s| _ = proxy_paint.send_event(AppEvent::Sheet(s)));
         let tx = js_core::start(addr, dir, cloud, speed, args.iter().any(|a| a == "--enter"), to_map.clone(), to_sky.clone(), paint, emit);
-        let (core, shared, sky_shared) = (tx.clone(), pictures.clone(), layers.clone());
+        let (core, shared, sky_shared, ear) = (tx.clone(), pictures.clone(), layers.clone(), to_sky.clone());
         map_start = Some(Box::new(move |config, win| {
             let gl = || {
                 let (ctx, display) = (map_context(config, win), config.display());
@@ -1716,7 +1708,7 @@ fn main() {
             };
             let (map_gl, sky_gl) = (gl(), gl());
             let map = move || map::run(map_rx, core, shared, map_gl, move || _ = map_proxy.send_event(AppEvent::Map));
-            let sky = move || sky::run(sky_rx, sky_shared, speed, sky_gl, move || _ = sky_proxy.send_event(AppEvent::Sky));
+            let sky = move || sky::run(ear, sky_rx, sky_shared, speed, sky_gl, move || _ = sky_proxy.send_event(AppEvent::Sky));
             let thread = |name: &str| std::thread::Builder::new().name(name.into()).stack_size(8 << 20);
             [thread("map").spawn(map).expect("the map's thread"), thread("sky").spawn(sky).expect("the weather's thread")]
         }));
@@ -1779,7 +1771,6 @@ fn main() {
         told_link: None,
         last_text: Instant::now() - MIN_GAP,
         dirty: false,
-        singles: 0,
         still: Instant::now(),
         lit: true,
         focused: false,
