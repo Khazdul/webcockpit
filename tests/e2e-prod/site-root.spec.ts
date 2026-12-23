@@ -178,6 +178,23 @@ test('the API: health says the release, config has the flags, admin is closed, t
   expect(await wrong.json()).toEqual({ error: 'method_not_allowed' });
 });
 
+for (const [path, name] of [['windows', 'Windows'], ['mac', 'Mac']] as const) {
+  test(`the install page /${path} (stage 106): 200, revalidated, its styles and pictures load`, async ({ page, request }) => {
+    const res = await request.get(path);
+    expect(res.status()).toBe(200);
+    expect(res.headers()).toMatchObject(SECURITY);
+    expect(res.headers()['cache-control']).toBe('no-cache');
+    const failed: string[] = [];
+    page.on('response', (r) => r.status() >= 400 && failed.push(r.url()));
+    await page.goto(path);
+    await expect(page.locator('h1')).toHaveText(`MUME Cockpit for ${name}`);
+    await expect(page.locator('.get')).toHaveCSS('display', /flex/);
+    await page.locator('.shot img').scrollIntoViewIfNeeded();
+    await expect.poll(() => page.locator('.shot img').evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
+    expect(failed).toEqual([]);
+  });
+}
+
 test('the privacy page: /privacy answers 200 with the page, which opens the privacy leaf (stage 59)', async ({ page, request }) => {
   const res = await request.get('privacy');
   expect(res.status()).toBe(200);

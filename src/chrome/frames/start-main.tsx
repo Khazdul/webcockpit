@@ -75,6 +75,7 @@ import { communityNews, onCommunityNews, watchCommunityNews } from '../../cloud/
 import { communityAllowed } from '../../cloud/community/allowed';
 import { takeStartRow } from './start-request';
 import { arriving, endArrival } from '../start-arrival';
+import { APP_LETTER, openOwnApp } from '../start-apps';
 
 export interface StartMainProps {
   onEnter: () => void;
@@ -197,6 +198,8 @@ export const StartMain = lookFrame(function StartMain(p: StartMainProps): VNode 
       if (!e.repeat) openLocked(notice, l === 'l' ? 'login' : 'remove');
       return true;
     }
+    // The desktop app for the visitor's own system (stage 106), top right.
+    if (l === APP_LETTER && !e.repeat && openOwnApp()) return true;
     const i = l ? items.findIndex((it) => it.letter === l) : -1;
     if (i >= 0) {
       setCursor(i);

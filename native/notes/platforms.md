@@ -100,8 +100,9 @@ measurement shows it is needed.
 | Windows | an installer for the player alone, no administrator | a warning until it is signed and known. SignPath signs open projects free, if it takes us |
 | macOS | a `.dmg` | it must be let through in System Settings, once; the site says how. (Apple's approval needs the yearly fee, which the owner does not pay) |
 
-**Get Desktop** on mumecockpit.com knows the visitor's system and goes to that
-file at GitHub, with the others in a list. A web release, when the first package is out.
+On mumecockpit.com's start page the three systems' marks go to an install page of ours (Windows, Mac) or to GitHub
+(Linux): the web's stage 106, `docs/decisions/0214-the-desktop-app-on-the-site.md`. The pages' files lie in the release
+`native-latest` under names without a version; `native-release.yml` puts them there.
 
 ## Steps
 

@@ -14,9 +14,8 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
    small or a matter of taste: `notes/second-look.md`.
 4. Not built: motion in the menus. Sharing runs and Community stay on the web
    (the owner, 2026-12-23): the app has buttons that open the browser there. Share's
-   link (`?share=<session>`) is in the web since 0.34.3. Also open: a fixed place for the installed app (the owner's launcher entry,
-   `~/.local/share/applications/mumecockpit.desktop`, starts the one in
-   `app/target/release`).
+   link (`?share=<session>`) is in the web since 0.34.3. The owner's launcher starts the released AppImage in
+   `~/.local/opt/mumecockpit/` (2026-12-23), no longer the one in `app/target/release`.
 5. Other systems (`notes/platforms.md`): steps 1 and 2 are built (2026-12-23), a
    session and a worktree each, started in `platforms/<system>/`; each has its
    own `progress.md`. This file is the app's and what they share. The update (`spec.md` 6b) and Linux's
@@ -31,7 +30,11 @@ Written by sessions on the web client (`../CLAUDE.md`), one line each: date, wha
 changed, the web's commit or stage. A session here takes the line away when it
 is built, or when the owner says the app shall not have it.
 
-(Nothing noted since the list was begun, 2026-12-23. Older differences: `notes/second-look.md`.)
+- 2026-12-23, 0.35.0 (`2d41eea7`): macOS red at Scenes, run 51438430931: `play` differs by 0.65 of 1000 pixels (limit 0.2).
+  Linux and Windows green. Not from this change: run 51420497929 on `native/macos`, before it, has the same numbers.
+  The web's change is the start page's alone (stage 106; nothing in it for the app to build).
+
+(Nothing else noted since the list was begun, 2026-12-23. Older differences: `notes/second-look.md`.)
 
 ## Status
 

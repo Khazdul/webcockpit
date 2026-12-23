@@ -84,6 +84,8 @@
 // native (native/, P1): the native client is the measured client: WC_NATIVE_CMD (default native/app/target/release/mumecockpit)
 //   with `--tcp 127.0.0.1:<port>` and WC_NATIVE_ARGS. It is one process with one window, measured as kitty is (the first
 //   commit with a new buffer after the send); WC_KEYS=wtype types into it. With WC_MMAPPER it sits behind MMapper.
+//   WC_NATIVE_WS=1 (stage 107): it connects by WebSocket straight to this server, as it does to MUME in play and as the
+//   browsers do here, and gets the browsers' GMCP (WC_GMCP, WC_WEATHER, WC_GROUP_HZ). --marks or another check is needed.
 //   With --marks in WC_NATIVE_ARGS it says before each picture whether that brings game text: the dump's
 //   `textCommits` has those alone, so a picture of the map or a pane never passes for the reply's.
 // WC_ROOMTEXT=1 (kitty, tmux, mudlet, no MMapper): the same visible room text, plain: the direct control.
@@ -720,7 +722,7 @@ async function startClient() {
   }
   if (mode === 'native') {
     const cmd = process.env.WC_NATIVE_CMD ?? path.resolve(here, '../../../native/app/target/release/mumecockpit');
-    child = spawn(cmd, ['--tcp', `127.0.0.1:${CLIENT_PORT}`, ...(process.env.WC_NATIVE_ARGS ?? '').split(' ').filter(Boolean)], { env, stdio: ['ignore', 'ignore', logFd] });
+    child = spawn(cmd, [...(process.env.WC_NATIVE_WS ? ['--url', `ws://127.0.0.1:${WS_PORT}/`] : ['--tcp', `127.0.0.1:${CLIENT_PORT}`]), ...(process.env.WC_NATIVE_ARGS ?? '').split(' ').filter(Boolean)], { env, stdio: ['ignore', 'ignore', logFd] });
     startClient.inject = () => spawn('wtype', ['l', '-k', 'Return'], { stdio: 'ignore' });
     return;
   }

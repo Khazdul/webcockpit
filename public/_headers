@@ -89,6 +89,15 @@
   ! Cache-Control
   Cache-Control: no-cache
 
+# The desktop app's install pages (public/windows.html, public/mac.html; stage 106, ADR 0214).
+/windows
+  ! Cache-Control
+  Cache-Control: no-cache
+
+/mac
+  ! Cache-Control
+  Cache-Control: no-cache
+
 /release.json
   ! Cache-Control
   Cache-Control: no-cache

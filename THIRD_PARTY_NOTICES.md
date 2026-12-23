@@ -133,6 +133,10 @@ menu, buttons and almanac date line also use (stage 41, ADR 0125):
   (ADR 0126). The font file itself is not shipped; the outlines are part
   of a logo made with the font. Same copyright and licence as above.
 
+The Apple and Linux marks beside the start page's menu
+(`src/chrome/start-apps.tsx`) are from Simple Icons 13
+(https://simpleicons.org, CC0 1.0). The marks belong to their owners.
+
 The start page uses two more (stage 41, ADR 0125), Cormorant Garamond
 for the quote, the dim italic notes and the text of its pages (stage 42,
 ADR 0127), Cormorant SC for the quote's author and small capitals:

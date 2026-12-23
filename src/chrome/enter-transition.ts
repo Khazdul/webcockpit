@@ -101,7 +101,7 @@ export function playEnter(surface: HTMLElement, reduced: boolean): EnterRun {
     const l = t.leave;
     const vh = surface.ownerDocument.defaultView?.innerHeight ?? 0;
     // The wordmark, the panel, the quote and the notices fade where they are.
-    for (const el of all('.wc-start-brand, .wc-sm-panel, .wc-sm-quote, .wc-start-pills')) {
+    for (const el of all('.wc-start-brand, .wc-sm-panel, .wc-sm-quote, .wc-start-pills, .wc-start-apps')) {
       run(el, [{ opacity: 1 }, { opacity: 0 }], l, EASE_IN_OUT);
     }
     // The almanac is pushed down, out under the bottom edge.
