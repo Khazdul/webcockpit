@@ -25,6 +25,14 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
 Waits for the owner: how many daily backups to keep; a name of the app's own in the usage statistics (a web
 release).
 
+## From the web, not in the app yet
+
+Written by sessions on the web client (`../CLAUDE.md`), one line each: date, what
+changed, the web's commit or stage. A session here takes the line away when it
+is built, or when the owner says the app shall not have it.
+
+(Nothing noted since the list was begun, 2026-12-23. Older differences: `notes/second-look.md`.)
+
 ## Status
 
 | Step | Status |

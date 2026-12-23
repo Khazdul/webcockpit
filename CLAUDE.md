@@ -38,6 +38,19 @@ See `progress.md` for the current stage and the last session's handoff.
 own `CLAUDE.md`, intent, spec and progress, and sessions of its own started
 there. The web client never imports from it and never waits for it.
 
+What a session on the web client owes it:
+
+- Shared code (`src/`, `public/`) goes into the app at its next build. Views do
+  not: the app draws its own panes, pages and menus (`native/core/ui/`).
+- When a change gives the player something new or different that the app must
+  build or adapt itself, add a line to "From the web, not in the app yet" in
+  `native/progress.md`, in the same commit or the next. Do not build it there
+  unless the owner asks.
+- A push of `main` that touches `src/` builds and checks the app on Linux,
+  Windows and macOS (`.github/workflows/native.yml`). Look at the result
+  (`gh run list --workflow native.yml`). Red does not hold up a web release:
+  tell the owner, and note it in the same list.
+
 ## Reference project (read-only)
 
 `/home/ole/MUME` is Cockpit, the owner's terminal client (TinTin++ + Lua +
