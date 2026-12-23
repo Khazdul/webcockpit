@@ -72,11 +72,8 @@ jobs:
       - name: Windows's installer, and what it leaves
         if: matrix.system == 'windows'
         run: |
-          mkdir -p pictures setup
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' native/app/Cargo.toml | head -1)
-          angle=$(ls "$HOME"/.cargo/registry/src/*/mozangle-*/LICENSE)
-          MSYS2_ARG_CONV_EXCL='*' '/c/Program Files (x86)/Inno Setup 6/ISCC.exe' /Q "/DVersion=$version" "/DProgram=$(cygpath -aw native/app/target/release/mumecockpit.exe)" "/DAngle=$(cygpath -w "$angle")" "/O$(cygpath -aw setup)" native/platforms/windows/package/setup.iss
-          native/platforms/windows/package/check.sh setup/*.exe pictures
+          native/platforms/windows/package/build.sh native/app/target/release/mumecockpit.exe setup
+          native/platforms/windows/package/check.sh setup/*-setup.exe pictures
       # (For the virtual machine, on the owner's word: not a release. Gone after three days.)
       - uses: actions/upload-artifact@v7
         if: always() && matrix.system == 'windows' && github.ref == 'refs/heads/native/windows'

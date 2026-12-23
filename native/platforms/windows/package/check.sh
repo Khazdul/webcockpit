@@ -3,7 +3,7 @@
 # Installs for this user, draws a scene with what was installed, installs over a running app, takes it away.
 set -euo pipefail
 export MSYS2_ARG_CONV_EXCL='*'
-setup=$(realpath "$1"); out=$2; here=$(cd "$(dirname "$0")" && pwd); native=$(cd "$here/../../.." && pwd)
+setup=$(realpath "$1"); mkdir -p "$2"; out=$(realpath "$2"); version=$(sed -n 's/.*-\([0-9.]*\)-setup.exe$/\1/p' <<< "$setup"); here=$(cd "$(dirname "$0")" && pwd); native=$(cd "$here/../../.." && pwd)
 place="$(cygpath "$LOCALAPPDATA")/Programs/MUME Cockpit"
 own="$(cygpath "$APPDATA")/mumecockpit"
 kept="$own/kept-by-check"
@@ -11,7 +11,7 @@ kept="$own/kept-by-check"
 quiet=(/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER)
 
 "$setup" "${quiet[@]}" "/LOG=$(cygpath -w "$out")\\setup.log"
-for f in mumecockpit.exe icon.ico LICENSE.txt LICENSE-ANGLE.txt assets/fonts assets/map assets/tokens; do [ -e "$place/$f" ] || { echo "missing: $f"; exit 1; }; done
+for f in mumecockpit.exe icon.ico LICENSE.txt LICENSE-ANGLE.txt libraries.txt "assets-$version/fonts" "assets-$version/map" "assets-$version/tokens"; do [ -e "$place/$f" ] || { echo "missing: $f"; exit 1; }; done
 [ -e "$(cygpath "$APPDATA")/Microsoft/Windows/Start Menu/Programs/MUME Cockpit.lnk" ] || { echo "no shortcut"; exit 1; }
 echo "ok   installed: $(du -sm "$place" | cut -f1) MB from $(du -m "$setup" | cut -f1) MB"
 

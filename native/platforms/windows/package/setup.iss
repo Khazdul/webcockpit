@@ -1,5 +1,6 @@
 ; The installer (Inno Setup 6): for the player alone, no administrator.
-;   ISCC.exe /DVersion=0.1.0 /DProgram=<the built mumecockpit.exe> /DAngle=<ANGLE's LICENSE> /O<out folder> setup.iss
+;   ISCC.exe /DVersion=0.1.0 /DProgram=<the built mumecockpit.exe> /DAngle=<ANGLE's LICENSE> /DLibraries=<licences.mjs's text> /O<out folder> setup.iss
+; The program goes to the real account service by itself where it finds this installer's traces.
 ; The player's own things (%APPDATA%\mumecockpit) are neither made nor taken away here.
 
 #define Root "..\..\..\.."
@@ -30,25 +31,37 @@ RestartApplications=no
 [Tasks]
 Name: desktop; Description: "A shortcut on the desktop"; Flags: unchecked
 
-; (What is no longer in a new version goes with the old one.)
+; (What a version before had, and what its own updates left: src/package.rs.)
 [InstallDelete]
-Type: filesandordirs; Name: "{app}\assets"
+Type: filesandordirs; Name: "{app}\assets-*"
+Type: files; Name: "{app}\mumecockpit.*.exe"
+
+[UninstallRun]
+Filename: "{cmd}"; Parameters: "/c taskkill /IM mumecockpit.exe && ping -n 5 127.0.0.1"; Flags: runhidden; RunOnceId: "end"
+
+[UninstallDelete]
+Type: filesandordirs; Name: "{app}\assets-*"
+Type: files; Name: "{app}\mumecockpit.*.exe"
+Type: files; Name: "{app}\mumecockpit.exe"
+Type: filesandordirs; Name: "{app}\new~"
+Type: files; Name: "{app}\update.zip"
 
 [Files]
 Source: "{#Program}"; DestDir: "{app}"; DestName: "mumecockpit.exe"; Flags: ignoreversion
 Source: "icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 ; What the app reads of the web's files (`paint::assets`).
-Source: "{#Root}\public\fonts\*"; DestDir: "{app}\assets\fonts"; Flags: ignoreversion recursesubdirs
-Source: "{#Root}\public\map\*"; DestDir: "{app}\assets\map"; Flags: ignoreversion recursesubdirs
-Source: "{#Root}\public\portraits\*"; DestDir: "{app}\assets\portraits"; Flags: ignoreversion recursesubdirs
-Source: "{#Root}\public\tokens\*"; DestDir: "{app}\assets\tokens"; Flags: ignoreversion recursesubdirs
+Source: "{#Root}\public\fonts\*"; DestDir: "{app}\assets-{#Version}\fonts"; Flags: ignoreversion recursesubdirs
+Source: "{#Root}\public\map\*"; DestDir: "{app}\assets-{#Version}\map"; Flags: ignoreversion recursesubdirs
+Source: "{#Root}\public\portraits\*"; DestDir: "{app}\assets-{#Version}\portraits"; Flags: ignoreversion recursesubdirs
+Source: "{#Root}\public\tokens\*"; DestDir: "{app}\assets-{#Version}\tokens"; Flags: ignoreversion recursesubdirs
 Source: "{#Root}\LICENSE"; DestDir: "{app}"; DestName: "LICENSE.txt"; Flags: ignoreversion
 Source: "{#Root}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#Angle}"; DestDir: "{app}"; DestName: "LICENSE-ANGLE.txt"; Flags: ignoreversion
+Source: "{#Libraries}"; DestDir: "{app}"; DestName: "libraries.txt"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\MUME Cockpit"; Filename: "{app}\mumecockpit.exe"; Parameters: "--cloud https://mumecockpit.com"; IconFilename: "{app}\icon.ico"
-Name: "{autodesktop}\MUME Cockpit"; Filename: "{app}\mumecockpit.exe"; Parameters: "--cloud https://mumecockpit.com"; IconFilename: "{app}\icon.ico"; Tasks: desktop
+Name: "{autoprograms}\MUME Cockpit"; Filename: "{app}\mumecockpit.exe"; IconFilename: "{app}\icon.ico"
+Name: "{autodesktop}\MUME Cockpit"; Filename: "{app}\mumecockpit.exe"; IconFilename: "{app}\icon.ico"; Tasks: desktop
 
 [Run]
-Filename: "{app}\mumecockpit.exe"; Parameters: "--cloud https://mumecockpit.com"; Description: "Start MUME Cockpit"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\mumecockpit.exe"; Description: "Start MUME Cockpit"; Flags: nowait postinstall skipifsilent

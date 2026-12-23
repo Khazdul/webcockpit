@@ -1,11 +1,11 @@
-// The licences of what is built into the program: node licences.mjs <out.txt>. The rest (fonts, map,
+// The licences of what is built into the program: node licences.mjs <out.txt> [Rust's name of the system]. The rest (fonts, map,
 // tokens, what the web client uses) is in THIRD_PARTY_NOTICES.md, which goes along.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '../../../..');
-const meta = JSON.parse(execFileSync('cargo', ['metadata', '--format-version', '1', '--locked', '--filter-platform', 'x86_64-unknown-linux-gnu', '--manifest-path', path.join(root, 'native/app/Cargo.toml')], { encoding: 'utf8', maxBuffer: 1 << 28 }));
+const meta = JSON.parse(execFileSync('cargo', ['metadata', '--format-version', '1', '--locked', '--filter-platform', process.argv[3] ?? 'x86_64-unknown-linux-gnu', '--manifest-path', path.join(root, 'native/app/Cargo.toml')], { encoding: 'utf8', maxBuffer: 1 << 28 }));
 const nodes = new Map(meta.resolve.nodes.map((n) => [n.id, n]));
 const used = new Set();
 // (Not what only builds or tests.)
