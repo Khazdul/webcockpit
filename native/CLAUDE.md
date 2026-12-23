@@ -8,7 +8,13 @@ its rules on language, commits and the owner's time do (`../CLAUDE.md`).
 - The web client never imports from `native/`. A change in `../src` made for
   this client is a commit of its own and passes the web client's tests.
 - `app/`: the Rust window. `core/`: the TypeScript entry that puts the
-  shared core (`../src`) together without a browser. `tools/`: checks.
+  shared core (`../src`) together without a browser. `tools/`: checks for every
+  system.
+- `platforms/<system>/`: all that knows its system, with a CLAUDE.md and a
+  progress.md of its own. `app/` reaches it through `app/src/system.rs` only.
+- `reference/`: the scenes and how they look on Linux. After any change to the app:
+  `node tools/scenes.mjs --app <build> --via platforms/linux/tools/hidden.sh --jobs 6`
+  (10 s). `--update` only when the look was meant to change.
 - Rust is in `~/.cargo/bin` (rustup; not on the shell's PATH).
 - `platforms/linux/tools/smoke.sh out.png` runs the app on hidden workspace 8 against a fake
   server and gives a picture; it never disturbs the owner's workspace.
@@ -26,7 +32,8 @@ its rules on language, commits and the owner's time do (`../CLAUDE.md`).
 
 ## Sessions
 
-Start `claude` in `native/`. `../CLAUDE.md` is read too; where the two
+Start `claude` in `native/` for the app itself, in `native/platforms/<system>/`
+for a system. `../CLAUDE.md` is read too; where the two
 differ this file holds. Its reading list is the web client's: here it is this
 file, `progress.md`, then what the task needs of `intent.md` and `spec.md`.
 At the end: the log and "Start here" in `native/progress.md`, not the root's,

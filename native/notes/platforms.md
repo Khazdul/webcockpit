@@ -51,7 +51,8 @@ One version number for all. A system that is red is left out of a release and ke
 - The same scenes (`--play`) on every system, compared with `reference/`. The
   shapes and sheets are the app's own painter, so they should be equal; what the
   graphics card draws may differ by a little at the edges. The limit is set from
-  what is measured, not guessed.
+  what is measured, not guessed. (2026-12-23, this laptop's card beside GitHub's software: nothing
+  the eye sees, under 0.01 of 1000 pixels in each of six scenes; the limit is 0.2.)
 - Speed, a real keyboard and several screens are not checked there: a player's.
 
 | | Build | Try |
@@ -102,7 +103,8 @@ file at GitHub, with the others in a list. A web release, when the first package
 
 ## Steps
 
-**1. The ground, one session, before any other begins.** Started side by side too
+**1. The ground, one session, before any other begins.** (Done 2026-12-23. Put off to
+step 2: the function that installs an update; its shape comes with the update.) Started side by side too
 early, the systems would each take `app/` apart in their own way.
 
 - The folders, with a CLAUDE.md and a progress.md for each system that a session can start from.

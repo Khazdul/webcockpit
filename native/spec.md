@@ -12,7 +12,9 @@
 - Releases are tagged `native-v…` (`v*` deploys the web client). Every
   version names its core version.
 - Core, models and drawing know nothing of the system. What differs between
-  systems is to live in `platforms/<system>/` (planned: `notes/platforms.md`).
+  systems is in `platforms/<system>/`, a crate each, behind one list of functions:
+  `app/src/system.rs`. Linux is filled in; Windows and macOS compile and say what
+  is missing (`notes/platforms.md`).
 
 ## 2. Parts
 
@@ -214,6 +216,8 @@ minutes. New accounts, recovery and community are the web site's.
 | `cargo test --release` in `app/` | the window's pure parts, and what may be written where |
 | `npx tsc -p native/core` | the core's types |
 | `npx vitest run --config native/vitest.config.ts` | the settings item beside the web's own engine; the app's IndexedDB |
+| `tools/scenes.mjs` | the scenes of `reference/` beside their pictures, on every system |
+| `../.github/workflows/native.yml` | builds and tests on Linux, Windows and macOS, and the scenes where the app draws, at each push of `main` and `native/**` |
 | `platforms/linux/tools/play.sh` | the whole app against a stand-in for MUME, on a hidden workspace |
 | `platforms/linux/tools/evening.sh` | hours of play sped up: memory, pace, what is stored |
 | `platforms/linux/tools/pace.sh` | unofficial latency with a moving map and fed panes, hidden |

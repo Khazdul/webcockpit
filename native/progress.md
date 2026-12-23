@@ -17,9 +17,9 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
    link (`?share=<session>`) is in the web since 0.34.3. Also open: a fixed place for the installed app (the owner's launcher entry,
    `~/.local/share/applications/mumecockpit.desktop`, starts the one in
    `app/target/release`).
-5. Next: other systems, one folder and one session each, Linux the reference:
-   `notes/platforms.md` (approved, as `intent.md` and `spec.md` are). **Begin with its
-   step 1.** A session for a system starts only when step 1 is done.
+5. Other systems (`notes/platforms.md`): **step 1 is done** (2026-12-23). Next is step 2: a
+   session and a worktree each, started in `platforms/<system>/`; each has its
+   own `progress.md`. This file is the app's and what they share.
 
 Waits for the owner: how many daily backups to keep; a name of the app's own in the usage statistics (a web
 release).
@@ -44,7 +44,7 @@ release).
 | Usage statistics | the app is counted as `other` |
 | Weather | built, over the game and behind the start page; balloons, off by default |
 | Intent and spec | approved 2026-12-23 |
-| Other systems | planned (`notes/platforms.md`); step 1 not begun |
+| Other systems | step 1 done 2026-12-23: Linux green at GitHub, Windows and macOS compile (stubs) |
 
 Official, 2026-12-22 (`notes/research/latency/series-native-p1.sh`; through
 MMapper, mains, performance, 3 runs of 40 a cell; ms, server write -> first
@@ -256,3 +256,24 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   rain), the stray second click after a pane goes home, and the trials at the end of
   `notes/second-look.md`. A fixed place for the installed app is parked (the owner);
   `intent.md` and `spec.md` wait.
+
+### 2026-12-23 (the ground for other systems, step 1)
+
+- All that knows Linux went from ten files of `app/` to `platforms/linux/src`, a crate; the
+  app calls it through `app/src/system.rs`. Windows and macOS have the same list as
+  stubs. No glutin type is in the list: glutin has no EGL on a Mac.
+- `reference/`: six scenes and their pictures; `tools/scenes.mjs` runs and compares
+  them. New for checks: `--size 1200x760@1`, and `skyFreeze` in the start page's sky.
+- The checks that need Hyprland moved to `platforms/linux/tools/`. (Entries above
+  name them where they were.)
+- `.github/workflows/native.yml`: Linux builds, tests and draws the scenes in a
+  Weston without a screen; Windows and macOS build and test. No tag starts it, it publishes nothing.
+- The same as before, old and new build beside each other: the scenes in play equal to the
+  bit, the start page but for its moving sky; the window checks (own-windows, mouse,
+  ending, two-starts, hang, damaged, dock-click, login-restart, two-accounts, dead-link) all
+  pass; `pace.sh`, 3 runs of 91 each in turns, unofficial: medians 1.07, 1.11, 1.09 ms new and
+  1.15, 1.10, 1.12 old.
+- Not tried since the move: the two file dialogs (they open on the owner's desktop).
+- ANGLE was read, not run: `platforms/macos/CLAUDE.md`. One question can upset the plan
+  there: the lock that contexts sharing textures have in common.
+- Commits: on `native/ground`, merged to `main`, which is not pushed.
