@@ -18,7 +18,7 @@ const OWN: readonly HelpSection[] = [
   command('reconnect', ['#reconnect', '#connect', '#disconnect'], ['#reconnect closes the connection to the game and makes a new one; #connect and #disconnect do one of the two. While disconnected, Enter connects as well.'], ['#reconnect'], ['reconnect', 'connect', 'disconnect']),
   command('runs', ['#runs', '#runs save [number] [1-5]', '#runs remove number'], [`${typed} Alone, lists the recorded runs. save keeps one, with stars if they are given: the one with that number in the list, or without a number the latest. What is played of an evening after it was saved is saved with it. remove takes away one that is not saved; those go by themselves after 14 days. History, on the start page, shows them all.`], ['#runs', '#runs save 1 4']),
   command('sync', ['#sync'], [`${typed} Fetches what is new in the account, sends what is new here, and says how it went.`]),
-  command('weather', ['#weather', '#weather words', '#weather off'], [`${typed} Tries a weather out over the game's own, by one word or several; a word it does not know lists them all. off shows none. Alone, it gives the game's weather back.`], ['#weather rain night', '#weather'], ['weather']),
+  command('weather', ['#weather', '#weather words', '#weather off', '#weather balloon'], [`${typed} Tries a weather out over the game's own, by one word or several; a word it does not know lists them all. off shows none. Alone, it gives the game's weather back. #weather balloon flies a balloon with a notice.`], ['#weather rain night', '#weather'], ['weather']),
 ];
 
 /** The sections in the web's order, the commands by name. */
