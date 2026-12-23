@@ -93,6 +93,26 @@ pub fn lock(dir: &Path) -> io::Result<Option<File>> {
     }
 }
 
+/// `open` in the folder: the app has begun and has not ended in order. One
+/// that is there at a start is from a run that crashed, was killed or lost its power.
+pub fn begin(dir: &Path) {
+    if let Err(e) = private_file(&dir.join("open")) {
+        crate::log::say(&format!("open: {e}"));
+    }
+}
+pub fn ended_badly(dir: &Path) -> bool {
+    dir.join("open").exists()
+}
+/// Everything is saved.
+pub fn end(dir: &Path) {
+    let _ = std::fs::remove_file(dir.join("open"));
+}
+
+/// The newest of the daily copies of the account (core/backup.ts): the folders are named by their day, and one is whole when it has its list.
+fn newest_copy(dir: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(dir.join("backup")).ok()?.flatten().map(|e| e.path()).filter(|p| p.join("items.json").is_file()).max()
+}
+
 /// How long a start waits by itself: the one before may be saving its last.
 const WAIT: Duration = Duration::from_secs(8);
 const LOOK: Duration = Duration::from_millis(250);
@@ -105,6 +125,8 @@ struct Taken<'a> {
     look: Box<dyn Fn() -> bool + 'a>,
     begun: Instant,
     free: bool,
+    /// The key that goes on without a look, if there is one, and whether it was pressed.
+    anyway: Option<bool>,
     win: Option<crate::Win>,
     shot: Option<String>,
 }
@@ -113,18 +135,34 @@ struct Taken<'a> {
 /// (winit has one event loop a program, so who gets true starts again.)
 pub fn wait<T>(el: EventLoop<T>, dir: &Path, shot: Option<String>) -> bool {
     let rows = ["MUME Cockpit is already open.", "", "Two at once would write over each other in", &dir.display().to_string(), "", "Enter   try again", "Esc     close this one"];
-    ask(el, &rows, shot, || matches!(lock(dir), Ok(Some(_))))
+    ask(el, &rows, shot, false, || matches!(lock(dir), Ok(Some(_)))).0
 }
 /// The same when the data file cannot be opened (the disk is full, the file is damaged or may not be written).
 pub fn no_data<T>(el: EventLoop<T>, file: &Path, why: &str, shot: Option<String>) -> bool {
     let rows = ["MUME Cockpit cannot open its data.", "", why, "", &file.display().to_string(), "It is left as it is.", "", "Enter   try again", "Esc     close"];
-    ask(el, &rows, shot, || crate::store::opens(file).is_ok())
+    with_copy(file, &rows, |rows| ask(el, rows, shot, false, || crate::store::opens(file).is_ok()).0)
 }
-fn ask<T>(el: EventLoop<T>, rows: &[&str], shot: Option<String>, look: impl Fn() -> bool) -> bool {
+/// The same when it opens and is damaged further in. The second: open it as it is.
+/// (The damage may lie in an old run that nobody reads.)
+pub fn damaged<T>(el: EventLoop<T>, file: &Path, shot: Option<String>) -> (bool, bool) {
+    let rows = ["MUME Cockpit cannot read all of its data.", "", "A part of the file is damaged:", &file.display().to_string(), "It is left as it is.", "", "Enter   try again", "O       open it anyway: the app may close when it reads that part", "Esc     close"];
+    with_copy(file, &rows, |rows| ask(el, rows, shot, true, || crate::store::sound(file).is_ok()))
+}
+/// `rows` with where the newest copy of the account is, above the keys.
+fn with_copy<R>(file: &Path, rows: &[&str], then: impl FnOnce(&[&str]) -> R) -> R {
+    let copy = file.parent().and_then(newest_copy).map(|p| p.display().to_string());
+    let mut rows = rows.to_vec();
+    if let Some(c) = &copy {
+        let at = rows.iter().position(|r| r.starts_with("Enter")).unwrap_or(rows.len());
+        rows.splice(at..at, ["The newest copy of your account is in", c, ""]);
+    }
+    then(&rows)
+}
+fn ask<T>(el: EventLoop<T>, rows: &[&str], shot: Option<String>, anyway: bool, look: impl Fn() -> bool) -> (bool, bool) {
     let rows = rows.iter().map(|r| r.to_string()).collect();
-    let mut w = Taken { rows, look: Box::new(look), begun: Instant::now(), free: false, win: None, shot };
+    let mut w = Taken { rows, look: Box::new(look), begun: Instant::now(), free: false, anyway: anyway.then_some(false), win: None, shot };
     el.run_app(&mut w).expect("event loop");
-    w.free
+    (w.free, w.anyway == Some(true))
 }
 
 impl Taken<'_> {
@@ -183,6 +221,10 @@ impl<T: 'static> ApplicationHandler<T> for Taken<'_> {
             WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => match event.logical_key {
                 Key::Named(NamedKey::Enter) => self.look(el),
                 Key::Named(NamedKey::Escape) => el.exit(),
+                Key::Character(c) if self.anyway.is_some() && c.eq_ignore_ascii_case("o") => {
+                    self.anyway = Some(true);
+                    el.exit();
+                }
                 _ => {}
             },
             _ => {}
@@ -211,6 +253,26 @@ mod tests {
         assert!(lock(&d).unwrap().is_none());
         drop(first);
         assert!(lock(&d).unwrap().is_some());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    #[test]
+    fn a_run_that_ended_badly_leaves_its_mark_and_the_newest_whole_copy_is_found() {
+        let d = trial("open");
+        assert_eq!(newest_copy(&d), None);
+        for n in ["2026-12-20-Ole", "2026-12-22-Ole", "2026-12-23-Ole"] {
+            make(&d.join("backup").join(n)).unwrap();
+        }
+        assert_eq!(newest_copy(&d), None);
+        for n in ["2026-12-20-Ole", "2026-12-22-Ole"] {
+            std::fs::write(d.join("backup").join(n).join("items.json"), "{}").unwrap();
+        }
+        assert_eq!(newest_copy(&d), Some(d.join("backup/2026-12-22-Ole")));
+        assert!(!ended_badly(&d));
+        begin(&d);
+        assert!(ended_badly(&d));
+        end(&d);
+        assert!(!ended_badly(&d));
         std::fs::remove_dir_all(d).unwrap();
     }
 
