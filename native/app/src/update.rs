@@ -12,7 +12,7 @@ use crate::{folder, log, store, system};
 use ring::{digest, signature};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::fs::{File, OpenOptions};
+use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -280,7 +280,8 @@ fn keep_data(dir: &Path) -> Result<(), String> {
     store::whole(&data)?;
     // (Never half a copy under that name.)
     let half = copy.with_extension("new~");
-    let made = std::fs::copy(&data, &half).and_then(|_| File::open(&half)?.sync_all()).and_then(|()| std::fs::rename(&half, &copy));
+    // (Opened to be written to: Windows lets nobody else wait for the disk.)
+    let made = std::fs::copy(&data, &half).and_then(|_| OpenOptions::new().write(true).open(&half)?.sync_all()).and_then(|()| std::fs::rename(&half, &copy));
     if made.is_err() {
         let _ = std::fs::remove_file(&half);
     }
