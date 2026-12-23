@@ -3,6 +3,8 @@
 // is sent, asked for or kept.
 
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { placeScriptPane } from '../../src/layout/model';
+import { defaultLayout } from '../../src/layout/types';
 import { SettingsStore } from '../../src/settings/store';
 import type { MapFiles } from '../core/map-files';
 import type { MapView } from '../core/views/map';
@@ -16,12 +18,12 @@ const E = '\x1b';
 const T0 = 1_790_000_000_000_000;
 const S = 1e6;
 const log = (rows: [number, string][]): string => rows.map(([s, t]) => `${T0 + s * S} ${t}\n`).join('');
-const pane = { title: 'Foes', lines: [{ text: 'A troll', runs: [] }], links: [] };
+const pane = { title: 'Foes', lines: [{ spans: [{ text: 'A troll' }] }], links: [] };
 const chain = (): { meta: { startedUs: number }; text: string }[] => [{
   meta: { startedUs: T0 },
   text: log([
     [0, `${E}GMCP Char.Name {"name":"Gittan"}`],
-    [0, `${E}VIEW ${JSON.stringify({ appearance: { size: 21, bg: '#101820' } })}`],
+    [0, `${E}VIEW ${JSON.stringify({ appearance: { size: 21, bg: '#101820' }, layout: placeScriptPane(defaultLayout(), 'raid/foes', { dock: 'left', rows: 8, cols: 30 }) })}`],
     [1, `${E}SPANE raid/foes ${JSON.stringify(pane)}`],
     [1, 'First line.'],
     [2, '> kill troll'],
@@ -122,6 +124,16 @@ it('sends nothing, and leaves the settings of the app as they were', async () =>
   expect(JSON.stringify(settings.get())).toBe(was);
   expect(touched.length).toBeGreaterThan(0);
   expect(touched.filter((k) => /send|connect|cloud|write|save|store/i.test(k))).toEqual([]);
+});
+
+it('shows a script pane where the recorded settings have it', async () => {
+  await run(0);
+  player.engine.seek(player.engine.duration);
+  await run(100);
+  player.flush();
+  const laid = out.flatMap((w) => (w[0] === 'layout' ? [w[1]] : [])).at(-1)!;
+  expect(laid.boxes.map((b) => b.id)).toContain('raid/foes');
+  expect(JSON.stringify(out.filter((w) => w[0] === 'pane' && JSON.stringify(w).includes('raid/foes')))).toContain('A troll');
 });
 
 it('is over when it is closed', async () => {

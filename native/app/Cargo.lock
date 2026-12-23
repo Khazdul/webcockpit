@@ -1439,6 +1439,7 @@ dependencies = [
  "glutin-winit",
  "image",
  "imagesize",
+ "libc",
  "miniz_oxide 0.9.1",
  "png",
  "polling",

@@ -29,20 +29,31 @@ pub struct Picture {
 }
 
 /// The picture the window shows and the one after it; neither is drawn in.
-#[derive(Default)]
-pub struct Pictures {
-    front: Option<Picture>,
-    next: Option<Picture>,
+pub struct Pictures<T> {
+    front: Option<T>,
+    next: Option<T>,
 }
-pub type Shared = Arc<Mutex<Pictures>>;
+pub type Shared<T> = Arc<Mutex<Pictures<T>>>;
 
-impl Pictures {
+impl<T> Default for Pictures<T> {
+    fn default() -> Self {
+        Pictures { front: None, next: None }
+    }
+}
+impl<T: Copy> Pictures<T> {
     /// The newest; it is the window's until it asks again.
-    pub fn show(&mut self) -> Option<Picture> {
+    pub fn show(&mut self) -> Option<T> {
         if let Some(n) = self.next.take() {
             self.front = Some(n);
         }
         self.front
+    }
+    /// Those that may not be drawn in.
+    pub fn taken(&self) -> [Option<T>; 2] {
+        [self.front, self.next]
+    }
+    pub fn give(&mut self, new: T) {
+        self.next = Some(new);
     }
 }
 
@@ -56,7 +67,7 @@ struct Host {
     slots: Vec<Slot>,
     /// The slot being drawn in, and the last one that was.
     at: usize,
-    shared: Shared,
+    shared: Shared<Picture>,
     core: Sender<CoreIn>,
     assets: PathBuf,
     ready: Box<dyn Fn()>,
@@ -69,7 +80,7 @@ fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
 
 /// Runs the map on this thread until told to stop. `gl` makes the context
 /// current here; `ready` says that there is a new picture.
-pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared, gl: impl FnOnce() -> glow::Context, ready: impl Fn() + 'static) {
+pub fn run(rx: Receiver<MapIn>, core: Sender<CoreIn>, shared: Shared<Picture>, gl: impl FnOnce() -> glow::Context, ready: impl Fn() + 'static) {
     // Nothing is started for a map that is never shown.
     let Ok(MapIn::Say(first)) = rx.recv() else { return };
     let gl = gl();
@@ -198,10 +209,7 @@ fn begin(scope: &mut Scope, a: Args, _: Ret) {
             let pic = Picture { tex: gl.create_texture().unwrap(), w: 0, h: 0 };
             o.slots.push(Slot { pic, fbo: gl.create_framebuffer().unwrap() });
         }
-        let taken = {
-            let s = o.shared.lock().unwrap();
-            [s.front.map(|p| p.tex), s.next.map(|p| p.tex)]
-        };
+        let taken = o.shared.lock().unwrap().taken().map(|p| p.map(|p| p.tex));
         let n = o.slots.len();
         o.at = (1..=n).map(|i| (o.at + i) % n).find(|i| !taken.contains(&Some(o.slots[*i].pic.tex))).expect("two of four are free");
         let s = &mut o.slots[o.at];
@@ -222,7 +230,7 @@ fn begin(scope: &mut Scope, a: Args, _: Ret) {
 fn present(_: &mut Scope, _: Args, _: Ret) {
     host(|h| {
         unsafe { h.gl.finish() };
-        h.shared.lock().unwrap().next = Some(h.slots[h.at].pic);
+        h.shared.lock().unwrap().give(h.slots[h.at].pic);
         (h.ready)();
     });
 }
@@ -344,7 +352,7 @@ mod tests {
         let pic = |n| super::Picture { tex: glow::NativeTexture(std::num::NonZeroU32::new(n).unwrap()), w: 1, h: 1 };
         let mut p = super::Pictures::default();
         assert_eq!(p.show(), None);
-        p.next = Some(pic(1));
+        p.give(pic(1));
         assert_eq!((p.show(), p.show()), (Some(pic(1)), Some(pic(1))));
     }
 }

@@ -79,7 +79,7 @@ pub enum CoreEvent {
     /// Where the played run's cursor line goes, answered with `Marked`.
     Mark(Mark),
     /// MUME gives a text to edit, or only to read.
-    Edit { key: String, title: String, text: String, read_only: bool },
+    Edit { key: String, title: String, text: String, read_only: bool, most: Option<usize> },
     /// `open`, `sending`, `disconnected` or `closed`, and why.
     EditState { key: String, state: String, note: String },
     /// Text in cells over the sheets of a window ('' the client's); none: it is gone.
@@ -98,6 +98,8 @@ pub enum CoreEvent {
     Pick,
     /// Fullscreen, or not any more.
     Fullscreen,
+    /// An address for the desktop's browser.
+    Browse(String),
     /// The settings of how it looks.
     Look(Box<crate::look::Look>),
     /// Another account's things: the app starts again.
@@ -129,8 +131,8 @@ pub enum UiEvent {
     /// a cell's width and height in pixels, and the screen's scale; `px`: what the cells have in pixels, `whole`: the window.
     Size { cols: u16, rows: u16, cell: [f32; 3], px: [f32; 2], whole: [f32; 2], full: bool },
     /// The mouse in cells; `win` is '' or the pane whose own window it is in.
-    Mouse { win: String, what: &'static str, x: f32, y: f32 },
-    Wheel { win: String, x: f32, y: f32, dx: f32, dy: f32 },
+    Mouse { win: String, what: &'static str, x: f32, y: f32, shift: bool },
+    Wheel { win: String, x: f32, y: f32, dx: f32, dy: f32, shift: bool },
     /// The mouse over a sheet of a window ('' the client's), in logical px; `n`: clicks in a row, or rows of the wheel.
     MenuMouse { win: String, what: &'static str, x: f32, y: f32, n: f32, shift: bool },
     /// A key for the menus: its name, what it types, and with Ctrl or Alt the letter on it.
@@ -145,6 +147,8 @@ pub enum UiEvent {
     Picked { name: String, bytes: Vec<u8>, why: String },
     /// The start page can be seen, or not (another workspace, minimised).
     Seen(bool),
+    /// `--play`: as if the computer had slept (net.rs `Woke`).
+    Woke,
     /// The divider was dragged.
     Split(f32),
     /// The cursor line of a played run was moved: that line's time, or none for the last line.
@@ -152,7 +156,8 @@ pub enum UiEvent {
     /// The mouse did something in a played run; `n`: rows of the wheel over its text.
     Stir(f32),
     /// A text to send back to MUME; none: the player closed it.
-    Edited { key: String, text: Option<String> },
+    /// `does`: core/remote.ts `EditDoes`.
+    Edited { key: String, does: &'static str, text: String },
     /// Save and hang up; answered when it is done.
     Quit(std::sync::mpsc::Sender<()>),
 }

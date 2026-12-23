@@ -33,6 +33,12 @@ interface Host {
   /** A texture of this size to draw in, and handing it to the window. */
   glBegin(w: number, h: number): void;
   glPresent(): void;
+  /** The weather's thread only (app/src/sky.rs): the steps of gl-canvas.ts; rows of a canvas as RGBA; the canvases that are the picture now, 0 for an empty one. */
+  skyPlay(steps: Float32Array): void;
+  skyPixels(id: number, x: number, y: number, w: number, h: number, rows: Uint8Array): void;
+  skyPresent(back: number, front: number, page: boolean): void;
+  /** The core's: a packed message to the weather. */
+  sky(b: ArrayBuffer): void;
   /** The menus (app/src/paint.rs): a sheet's picture from SVG, in logical px; canvas steps; the width of text. */
   sheet(id: string, z: number, hit: boolean, x: number, y: number, w: number, h: number, scale: number, opacity: number, svg: string, cut?: readonly number[]): void;
   unsheet(id: string): void;
@@ -67,6 +73,8 @@ interface Host {
   cloudWrites(): string[];
   /** The heartbeat may go there. */
   cloudBeats(): boolean;
+  /** The link's time may be asked for: a player's own game at MUME (app/src/link.rs). */
+  linkTimed(): boolean;
   /** The desktop's keyring: one text for this service and folder. */
   secret(): string | null;
   setSecret(text: string): boolean;
@@ -74,6 +82,7 @@ interface Host {
 declare const host: Host;
 /** core/cloud-shim.js */
 declare function keyBytes(k: CryptoKey): Uint8Array<ArrayBuffer>;
+declare function linkAsked(tag: string, signal: AbortSignal | null): Promise<unknown>;
 declare function answered(start: (id: number) => void): Promise<{ status: number; body: ArrayBuffer }>;
 declare function painted(): Promise<void>;
 /** A file the player names, off the core's thread (cloud-shim.js); null: there is none. What is saved is theirs alone. */

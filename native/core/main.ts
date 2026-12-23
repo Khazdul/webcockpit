@@ -10,7 +10,7 @@ import { ProfileWriteBack } from '../../src/app/writeback';
 import { Bus } from '../../src/core/bus';
 import { CLIENT_COMMIT, CLIENT_VERSION } from '../../src/core/build-info';
 import type { BusEvents, Socketish } from '../../src/core/types';
-import { REASON_USER_RECONNECT, Session } from '../../src/net/session';
+import { REASON_BACKGROUND_LOST, REASON_USER_RECONNECT, Session } from '../../src/net/session';
 import { GameState } from '../../src/gmcp/state';
 import { shieldsOf } from '../../src/gmcp/info-model';
 import { CharacterStore } from '../../src/characters/store';
@@ -34,8 +34,10 @@ import { currentSpace, takeSpaceMessage } from '../../src/core/space';
 import { Cloud } from './cloud';
 import { Usage } from './beat';
 import { Runs } from './runs';
+import { Weather } from './weather';
 import { playedRuns } from './stats-runs';
 import { PaneSurface } from './surface';
+import { RecordingPaneSurface } from '../../src/panes/script-surface';
 import type { PaneEnv } from './views/builtin';
 import { StatisticsView } from './views/statistics';
 import { TimersView } from './views/timers';
@@ -51,7 +53,7 @@ import { RunEventDeriver } from '../../src/runs/events';
 import { type LockManagerLike, Recorder, STATUS as CAPTURE } from '../../src/capture/recorder';
 import { viewSnapshot } from '../../src/settings/types';
 import { RemoteEditService } from '../../src/remote/service';
-import { type RemoteWire, RemoteWindows } from './remote';
+import { type EditDoes, type RemoteWire, RemoteWindows } from './remote';
 import type { FromMap } from './map';
 import { type Look, lookOf } from './look';
 import { GEAR_IDS } from './ui/gear-popups';
@@ -62,6 +64,8 @@ import { Applier, lint } from './apply';
 import { Gate } from './gate';
 import { Unsaved } from './unsaved';
 import { GameText, type TextWire } from './text';
+import { linkFetch } from './link';
+import { NEW_USER_SCRIPTS } from '../../src/scripts/bundled';
 
 // ------------------------------------------------------------ to the window
 
@@ -78,6 +82,7 @@ type Wire =
   | ['ownModal', string] // a popup in that pane's own window has its mouse and keys; '': no more
   | ['pick'] // the player chooses a map file
   | ['fullscreen']
+  | ['browse', string] // an address for the desktop's browser
   | ['look', Look]
   | ['restart']
   | ['unsaved', string] // why something is not on the disk; '' when all is
@@ -211,7 +216,7 @@ store.subscribe(announceView);
 store.subscribe(tellLook);
 store.subscribe((n, p) => n.output.splitShare !== p.output.splitShare && out(['split', n.output.splitShare]));
 const assembler = new LineAssembler(beforeBus(bus, poll));
-const session = new Session({ bus, sink: assembler, socketFactory, onMssp: (vars) => game.mssp(vars), onFrameEnd: () => poll.frameEnd() });
+const session = new Session({ bus, sink: assembler, socketFactory, onMssp: (vars) => game.mssp(vars), onFrameEnd: () => poll.frameEnd(), linkFetch: linkFetch() });
 // (Told a moment later: the first file is written before there is anybody to tell.)
 const unsaved = new Unsaved({
   say: (text) => queueMicrotask(() => (sys(text), menus.say(text))),
@@ -268,6 +273,9 @@ game.subscribe((part) => {
   if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
   if (part === 'char') cockpit.relayout(); // the name is a title
 });
+const weather = new Weather({ bus, game, settings: store, cockpit, playing: () => menus.playing, post: (m) => host.sky(host.pack(m)) });
+cockpit.onLaid = () => weather.sync();
+store.subscribe(() => weather.sync());
 cockpit.onLayout(() => {
   const c = Math.max(1, cockpit.game.w);
   if (c === cols && cockpit.game.h === rows) return;
@@ -438,6 +446,8 @@ const library = new ScriptLibrary();
 let scripts: ScriptHost | null = null;
 async function startScripts(): Promise<void> {
   await library.init();
+  // As the web's for a new player (ADR 0078); an account's scripts are the account's to choose.
+  if (store.fresh && currentSpace().kind === 'device') await library.enableForNewUser(NEW_USER_SCRIPTS);
   const h = new ScriptHost({
     engine: script,
     bus,
@@ -449,7 +459,8 @@ async function startScripts(): Promise<void> {
     cols: () => cols,
     storage: localStorage,
     gmcp,
-    panes: new PaneSurface(cockpit, store),
+    // What they show goes to the recorded run too (ADR 0053 P1).
+    panes: new RecordingPaneSurface(new PaneSurface(cockpit, store), (id, snap) => bus.emit('view.pane', { id, snap })),
     map: marks,
   });
   await h.start();
@@ -549,7 +560,8 @@ const menus = new Menus({
   runs,
   characters,
   looks: { game, looks },
-  viewed: () => usage.viewed(),
+  sky: (m) => host.sky(host.pack(m)),
+  viewed: () => (usage.viewed(), weather.sync()),
 });
 const usage = new Usage(() => (menus.runLog ? 'replay' : menus.playing ? 'playing' : 'menu'));
 bus.on('link.rtt', ({ ms, suspect }) => menus.bar.link(ms, suspect));
@@ -598,7 +610,7 @@ bus.on('conn.state', ({ state, reason }) => {
   if (state === 'disconnected') {
     out(['mask', false]);
     void writeBack.flush();
-    sys(`Connection closed: ${reason || 'unknown reason'}`);
+    sys(`Connection closed: ${reason === REASON_BACKGROUND_LOST ? 'the link was lost while the computer slept' : reason || 'unknown reason'}`);
     void runs.ended().catch(() => {});
     if (reason !== REASON_USER_RECONNECT) sys('Press Enter to reconnect.');
   }
@@ -646,16 +658,20 @@ Object.assign(globalThis, {
         menus.ready(said);
       });
   },
-  coreNet(what: 'open' | 'data' | 'close', v: Uint8Array | string): void {
+  coreNet(what: 'open' | 'data' | 'close' | 'woke', v: Uint8Array | string): void {
     if (what === 'data') gate.as('text', () => sock?.onData?.(v as Uint8Array));
     else if (what === 'open') sock?.onOpen?.();
+    // The computer has slept: a ping tells whether the game is still there.
+    else if (what === 'woke') session.checkAlive();
     else sock?.onClose?.(v as string);
   },
   coreSubmit(text: string, secret: boolean): void {
     if (cloud.line(text)) return;
     if (secret && isConnected()) return void session.sendCommand(text);
-    // (Not a command of the shared engine's.)
+    // (Not commands of the shared engine's.)
     const mine = /^\s*#runs\b\s*(.*?)\s*$/i.exec(text);
+    const sky = /^\s*#weather\b\s*(.*?)\s*$/i.exec(text);
+    if (sky) return sys(weather.command(sky[1]!));
     if (mine) return void runs.command(mine[1]!).catch((e: unknown) => sys(`#runs: ${e instanceof Error ? e.message : String(e)}`));
     user(() => script.input(text));
   },
@@ -675,33 +691,36 @@ Object.assign(globalThis, {
     map.sync();
   },
   /** The mouse on a sheet or, while the menus have it, anywhere: logical px of a window ('' the client's). */
-  coreMenuMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'wheel', x: number, y: number, n: number, shift: boolean): void => (win ? menus.tools.get(win) : menus.ui)?.mouse(what, x, y, n, shift),
+  coreMenuMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'wheel', x: number, y: number, n: number, shift: boolean): void => {
+    if (!win && what === 'move') menus.pointer(x, y);
+    (win ? menus.tools.get(win) : menus.ui)?.mouse(what, x, y, n, shift);
+  },
   coreMenuKey: (win: string, name: string, text: string, letter: string): void => (win ? menus.tools.get(win) : menus.ui.top ? menus.ui : (menus.own?.ui ?? menus.ui))?.key(name, text, letter),
   /** A window of the menus' own: its size, or that it is to close or lost the keys; '' the client's, which only does that. */
   coreTool: (id: string, what: 'size' | 'close' | 'blur', w: number, h: number, cw: number, ch: number, dpr: number): void => (id ? menus.tools.told(id, what, w, h, cw, ch, dpr) : menus.ui.top?.blur?.()),
   coreSeen: (on: boolean): void => usage.seen(on),
   corePicked: (name: string, bytes: ArrayBuffer, why: string): void => files.picked(name, bytes, why),
   coreSplit: (share: number): void => store.update({ output: { ...store.get().output, splitShare: share } }),
-  coreEdit: (key: string, send: boolean, text: string): void => remote.done(key, send, text),
+  coreEdit: (key: string, does: EditDoes, text: string): void => remote.done(key, does, text),
   coreMap: (b: ArrayBuffer): void => fromMap(host.unpack(b) as FromMap),
   /** Of a played run: its cursor line, and that the mouse did something. */
   coreMarked: (us: number): void => menus.runLog?.marked(us),
   coreStir: (rows: number): void => menus.runLog?.stir(rows),
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
-  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press', x: number, y: number): void => {
-    if (played) return what === 'press' ? undefined : played.mouse(what, x, y);
+  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press', x: number, y: number, shift: boolean): void => {
+    if (played) return what === 'press' ? undefined : played.mouse(what, x, y, shift);
     // (Told of every press, also on what is not a pane.)
     if (what === 'press') return cockpit.closeLists({ win, x, y });
     if (what === 'down') poll.activity();
     const popup = ownPopup(win);
     if (popup) return popup.ui.mouse(what, x * popup.w, y * popup.h, 1);
-    gate.as('hand', () => cockpit.mouse(win, what, x, y));
+    gate.as('hand', () => cockpit.mouse(win, what, x, y, shift));
   },
-  coreWheel: (win: string, x: number, y: number, dx: number, dy: number): void => {
-    if (played) return played.wheel(x, y, dx, dy);
+  coreWheel: (win: string, x: number, y: number, dx: number, dy: number, shift: boolean): void => {
+    if (played) return played.wheel(x, y, dx, dy, shift);
     const popup = ownPopup(win);
     if (popup) return popup.ui.mouse('wheel', x * popup.w, y * popup.h, dy);
-    gate.as('hand', () => cockpit.wheel(win, x, y, dx, dy));
+    gate.as('hand', () => cockpit.wheel(win, x, y, dx, dy, shift));
   },
   coreField: (pane: string, id: number, type: FieldEvent['type'], text: string, seq: number): void =>
     gate.as('hand', () => cockpit.field(pane, id, (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent, seq)),

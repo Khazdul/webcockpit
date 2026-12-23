@@ -3,7 +3,6 @@
 // the boxes in cells; the window draws them and says what the mouse does.
 
 import { FRAME_CELLS, type LayoutResult, type PaneBox, type Rect, allocate, clampFloat, floatMin, isSideDock, trackMin } from '../../src/layout/allocate';
-import { gameSide, paneZone } from '../../src/layout/drop-zones';
 import { DOCK_LABEL, gearLabel, lookLabel } from '../../src/layout/pane-buttons';
 import { type ScriptPanePlace, aloneInTrack, findFloat, findPane, floatPane, lookPatch, movePane, moveToNewTrack, placeScriptPane, raisePane, resizeRect, setDesired, setFloatRect, setTrackSize, shiftBoundary, togglePatch, wantPaneSize } from '../../src/layout/model';
 import { type TempPaneAt, saveTempPlace, tempPlace } from '../../src/layout/temp-places';
@@ -14,13 +13,18 @@ import type { FieldEvent } from '../../src/panes/script-pane';
 import type { PaneState } from '../../src/panes/script-surface';
 import type { SettingsStore } from '../../src/settings/store';
 import { SCRIPT_PANE_DEFAULTS, type Settings, paneLook, paneSettingsOf } from '../../src/settings/types';
+import { cutRects } from '../../src/layout/float-holes';
 import { paneBorder, paneOutline } from '../../src/theme/color';
+import { frameRect, plateOf } from '../../src/weather/geometry';
+import type { PaneGeom } from '../../src/weather/protocol';
 import { UI_COLORS } from '../../src/theme/presets';
+import { type Boundary, boundaryAt, dropPane } from './docking';
 import { type Hot, type Op, Scene, hex, mix } from './scene';
 import { type CellPx, Parts, type SceneSheet, Sheets } from './sheets';
 import type { Svg } from './ui/svg';
 import { parseColor } from './ui/color';
-import { type HotLine, type Patch, dockButtons, drawDocks, headSheet, hotSheets } from './ui/dock';
+import { type HotLine, type Patch, dockButtons, docksInWeather, drawDocks, headSheet, hotSheets } from './ui/dock';
+import { SKY } from './ui/dock-parts';
 import { type FrameInk, type FrameShape, frameShape, holeOf, hoodEnd, hoodKeep, rimSheet, windowSheet } from './ui/frame';
 import { metalOf } from './ui/ink';
 import { accentOn } from './look';
@@ -81,7 +85,7 @@ interface TempGroup {
 type XYWH = [number, number, number, number];
 /** To the window: see app/src/scene.rs. */
 export type CockpitWire =
-  | ['layout', { game: XYWH; input: XYWH; boxes: { id: string; title: string; win: boolean; rect: XYWH; content: XYWH; bg: number | null; ops: Op[]; top: Op[] }[]; under: Op[]; over: Op[] }]
+  | ['layout', { game: XYWH; input: XYWH; boxes: { id: string; title: string; win: boolean; rect: XYWH; content: XYWH; bg: number | null; cuts?: Op[]; ops: Op[]; top: Op[] }[]; under: Op[]; over: Op[] }]
   | ['pane', string, Op[]]
   | ['fields', string, number, [number, number, number, number, string, string, number, number, number, string[], readonly [number, number] | null][]]
   | ['tip', string, number, number, string]
@@ -100,8 +104,7 @@ type Drag =
   /** `click`: what the press is when it does not travel (the top row of a pane without a title). */
   | { kind: 'pane'; id: PaneId; dx: number; dy: number; from: Rect; moved: boolean; x: number; y: number; click?: () => void }
   | { kind: 'edge'; id: PaneId; edges: string; x: number; y: number; from: Rect }
-  | { kind: 'track'; dock: DockId; track: number; from: number; at: number }
-  | { kind: 'stack'; dock: DockId; a: { id: PaneId; size: number }; b: { id: PaneId; size: number }; at: number };
+  | { kind: 'dock'; b: Boundary; at: number };
 
 /** px the mouse travels before a press on a title moves the pane (src/layout/cockpit.ts). */
 const DRAG_THRESHOLD = 4;
@@ -122,6 +125,7 @@ export class Cockpit {
   private last: LayoutResult | null = null;
   private boxes: PaneBox[] = [];
   private patches: Patch[] = [];
+  private sky = false;
   private layoutDirty = true;
   private readonly dirty = new Set<PaneId>();
   private readonly sizes = new Map<PaneId, string>();
@@ -133,6 +137,10 @@ export class Cockpit {
   private view: CellPx & { W: number; H: number } = { w: 10, h: 18, dpr: 1, W: 0, H: 0 };
   private readonly ownCells = new Map<string, CellPx>();
   private sheets = new Sheets();
+  /** Where each pane's content was laid last. */
+  /** Shift is down: a dragged pane floats wherever it is. */
+  private shift = false;
+  private readonly places = new Map<PaneId, string>();
   private readonly sets = new Parts();
   private drag: Drag | null = null;
   /** The layout while a drag shows where it leads. */
@@ -398,6 +406,9 @@ export class Cockpit {
     return r ? { ...r, notice: this.bar.notice > 0 && r.w - this.bar.cells - this.bar.notice >= 10 } : null;
   }
 
+  /** After every layout, those of a drag too. */
+  onLaid: (() => void) | null = null;
+
   /** Lays out now when something changed: the sizes scripts read are current. */
   layoutNow(): void {
     if (!this.layoutDirty || this.cols === 0 || this.away) return;
@@ -416,6 +427,10 @@ export class Cockpit {
     for (const b of this.boxes) {
       seen.add(b.id);
       this.setSize(b.id, b.content.w, b.content.h);
+      // (One that only moved has the same size and content, and its pictures must go along.)
+      const place = `${b.content.x},${b.content.y},${b.docked?.inset ?? ''},${b.dock}`;
+      if (this.places.get(b.id) !== place) this.dirty.add(b.id);
+      this.places.set(b.id, place);
       const f = this.frameOf(b);
       const hole = f && holeOf(f);
       this.panes.get(b.id)!.onFill?.(hole && { w: hole.w, h: hole.h });
@@ -440,6 +455,7 @@ export class Cockpit {
     this.docks(r, s);
     this.chrome();
     this.sheets.only((g) => g === 'dock' || seen.has(g.slice(g.indexOf('/') + 1) as PaneId));
+    this.onLaid?.();
     if (!this.drag) for (const fn of [...this.listeners]) fn();
   }
 
@@ -486,7 +502,7 @@ export class Cockpit {
   /** The docks' surface, edge and separators. */
   private docks(r: LayoutResult, s: Settings): void {
     const { view } = this;
-    const d = drawDocks(r, s, view, view.W, view.H);
+    const d = drawDocks(r, s, view, view.W, view.H, this.sky);
     this.sheets.put('dock', 'dock/', d.sheets, 0, 0, view.dpr, -2000);
     this.patches = d.patches;
   }
@@ -494,10 +510,51 @@ export class Cockpit {
   /** The docks' edge or separator under the pointer, or dragged. */
   private hotLine(): { on: string; line: HotLine } | null {
     const d = this.drag ?? this.edge;
-    if (d?.kind === 'track') return { on: 'dock', line: { dock: d.dock } };
-    // Over both panes: with the lower one's own chrome.
-    const b = d?.kind === 'stack' && isSideDock(d.dock) ? this.boxes.find((q) => q.id === d.b.id) : undefined;
-    return b ? { on: `top/${b.id}`, line: { line: { x: b.rect.x * this.view.w, y: b.rect.y * this.view.h - 1, w: b.rect.w * this.view.w, h: 2 } } } : null;
+    if (d?.kind !== 'dock') return null;
+    const { line, dock } = d.b;
+    if (!line) return { on: 'dock', line: { dock } };
+    // Over every docked pane: with the last one's own chrome.
+    const top = this.boxes.filter((b) => b.dock !== 'float').at(-1);
+    const { w, h } = this.view;
+    const px = { x: line.x * w - (line.w ? 0 : 1), y: line.y * h - (line.h ? 0 : 1), w: line.w * w || 2, h: line.h * h || 2 };
+    return top ? { on: `top/${top.id}`, line: { line: px } } : null;
+  }
+
+  /** There is weather behind the panes, or no more. */
+  setSky(on: boolean): void {
+    if (on === this.sky) return;
+    this.sky = on;
+    this.relayout();
+  }
+  /** What the weather has to know of the layout, logical px (src/weather/geometry.ts `measureGeometry`); null: nothing is laid out. */
+  inWeather(): { W: number; H: number; cell: CellPx; out: Rect; panes: PaneGeom[] } | null {
+    const { view, last } = this;
+    if (!last || last.tooSmall || this.cols === 0) return null;
+    const s = this.settings.get();
+    const px = (r: Rect): Rect => ({ x: r.x * view.w, y: r.y * view.h, w: r.w * view.w, h: r.h * view.h });
+    const panes = docksInWeather(last, s, view, view.W, view.H);
+    this.boxes.forEach((b, i) => {
+      const box = px(b.rect);
+      const f = this.frameOf(b);
+      const float = b.dock === 'float';
+      const at = f ? frameRect(box, true, { l: f.g.l, r: f.g.r, top: f.g.top, b: f.g.b }) : box;
+      const plate = f?.plate ? plateOf(at, f.plate.x0, f.plate.x1, f.plate.y0, f.plate.y1, f.plate.r) : undefined;
+      // (Its colour is the window's to paint: none for the weather.)
+      panes.push({ ...at, box, id: b.id, border: f?.g.t ?? 0, label: this.panes.get(b.id)?.title() ?? '', floating: float, z: float ? i + 1 : 0, bg: null, clear: !paneLook(s, b.id, !float).glass, ...(plate ? { plate } : {}) });
+    });
+    return { W: view.W, H: view.H, cell: view, out: px(last.game), panes };
+  }
+  /** Over the weather a glass float shows no pane and no dock under it, but the text (src/layout/float-holes.ts). */
+  private cutsOf(b: PaneBox): Op[] {
+    const r = this.last!;
+    const lower = this.boxes.slice(0, this.boxes.indexOf(b)).filter((q) => q.dock === 'float').map((q) => q.rect);
+    const cut: Rect[] = cutRects(b.rect, [r.game, r.input]);
+    for (const q of lower) {
+      const [x, y] = [Math.max(q.x, b.rect.x), Math.max(q.y, b.rect.y)];
+      const over = { x, y, w: Math.min(q.x + q.w, b.rect.x + b.rect.w) - x, h: Math.min(q.y + q.h, b.rect.y + b.rect.h) - y };
+      if (over.w > 0 && over.h > 0) cut.push(over);
+    }
+    return cut.map((q): Op => ['s', q.x, q.y, q.w, q.h]);
   }
 
   /** Title bars, frames and buttons, and the places to the window. */
@@ -509,6 +566,10 @@ export class Cockpit {
     const settings = this.settings.get();
     const under = new Scene(view);
     for (const [x, y, w, h, c] of this.patches) {
+      if (c === SKY) {
+        under.ops.push(['s', x / view.w, y / view.h, w / view.w, h / view.h]);
+        continue;
+      }
       const [cr, cg, cb, a] = parseColor(c);
       under.rect(x / view.w, y / view.h, w / view.w, h / view.h, (Math.round(cr * 255) << 16) | (Math.round(cg * 255) << 8) | Math.round(cb * 255), a);
     }
@@ -528,7 +589,7 @@ export class Cockpit {
       const from = (set[0]?.x ?? w) * view.w;
       const cover = frame && set.length && from < hoodEnd(frame) - 1e-6 ? from : null;
       const area = { x: 0, y: 0, w: w * view.w, h: h * view.h };
-      const metal: FrameInk = { metal: metalOf(border, theme.light), border, light: theme.light, clear: !look.glass, bg: theme.bg };
+      const metal: FrameInk = { metal: metalOf(border, theme.light), border, light: theme.light, clear: !look.glass, bg: theme.bg, sky: this.sky };
       const glass: SceneSheet[] = [];
       const iron: SceneSheet[] = [];
       if (frame) {
@@ -539,7 +600,7 @@ export class Cockpit {
       // What fills its frame would hide the hood: there the iron is laid over it.
       const over = pane.onFill ? iron.splice(0) : [];
       this.sheets.put(`frame/${b.id}`, `pane/${b.id}/`, [...glass.map((g) => ({ ...g, key: '_window', scale: 1 })), ...iron.map((g) => ({ ...g, key: '_rim' }))], x * view.w, y * view.h, view.dpr, -1200);
-      const heads: SceneSheet[] = b.docked?.head ? [headSheet({ title, w: w * view.w, hot, until: set.length ? from : null }, settings, view)] : [];
+      const heads: SceneSheet[] = b.docked?.head ? [headSheet({ title, w: w * view.w, hot, until: set.length ? from : null }, settings, view, this.sky)] : [];
       this.sheets.put(`head/${b.id}`, `pane/${b.id}/`, heads, x * view.w, y * view.h, view.dpr, -1100);
       // A borderless pane shows where it is under the pointer; not the map (ADR 0084).
       if (hot && !docked && !b.framed && b.id !== 'map' && pane.outline !== false) {
@@ -566,7 +627,8 @@ export class Cockpit {
         marks.push(this.sets.get(b.id, JSON.stringify([set, view, row, ink, on]), () => buttonSheet(set, view, row, ink, on)));
       }
       this.sheets.put(`top/${b.id}`, `top/${b.id}/`, [...over.map((m) => ({ ...m, key: 'rim' })), ...marks.map((m) => ({ ...m, key: 'set' }))], x * view.w, y * view.h, view.dpr, -500);
-      boxes.boxes.push({ id: b.id, title: '', win: false, rect: xywh(b.rect), content: xywh(this.contentOf(b)), bg: docked || !look.glass ? null : hex(frame ? settings.appearance.bg : theme.bg), ops: [], top: top.ops });
+      const see = this.sky && !docked && look.glass;
+      boxes.boxes.push({ id: b.id, title: '', win: false, rect: xywh(b.rect), content: xywh(this.contentOf(b)), bg: docked || !look.glass || see ? null : hex(frame ? settings.appearance.bg : theme.bg), ...(see ? { cuts: this.cutsOf(b) } : {}), ops: [], top: top.ops });
     }
     for (const [id, p] of Object.entries(this.popped) as [PaneId, Popped][]) {
       if (!this.panes.has(id) || !this.isOn(id)) continue;
@@ -598,7 +660,7 @@ export class Cockpit {
       boxes.over = o.ops;
     }
     const line = this.hotLine();
-    this.sheets.put('dock-hot', `${line?.on ?? 'dock'}/`, line ? hotSheets(line.line, r, settings, view, view.W, view.H) : [], 0, 0, view.dpr, line?.on === 'dock' ? -1900 : -500);
+    this.sheets.put('dock-hot', `${line?.on ?? 'dock'}/`, line ? hotSheets(line.line, r, settings, view, view.W, view.H, this.sky) : [], 0, 0, view.dpr, line?.on === 'dock' ? -1900 : -500);
     this.once('layout', ['layout', boxes]);
   }
 
@@ -732,7 +794,7 @@ export class Cockpit {
     if (h.glow === 'lighten') {
       // Its own colours a step lighter.
       for (const o of s.ops) {
-        if (o[0] === 'm') continue;
+        if (o[0] === 'm' || o[0] === 's') continue;
         const w = o[0] === 't' ? o[3].length : o[3];
         if (!inside(h, o[1], o[2]) || o[1] + w > h.x + h.w) continue;
         if (o[0] === 't') o[4] = mix(o[4], 0xffffff, 0.3);
@@ -770,34 +832,10 @@ export class Cockpit {
     this.out(['tip', win, x, y, text]);
   }
 
-  /** The boundary at a place: a track's side toward the game, or between two panes of a stack. */
+  /** The boundary at a place, with its cursor. */
   private edgeAt(x: number, y: number): { drag: Drag; cursor: string } | null {
-    const r = this.last;
-    if (!r) return null;
-    for (const dock of Object.values(r.docks)) {
-      for (const t of dock.tracks) {
-        const side = gameSide(dock.id);
-        const across = isSideDock(dock.id);
-        const line = side === 'right' ? t.rect.x + t.rect.w : side === 'left' ? t.rect.x : side === 'bottom' ? t.rect.y + t.rect.h : t.rect.y;
-        const [p, q, lo, hi] = across ? [x, y, t.rect.y, t.rect.y + t.rect.h] : [y, x, t.rect.x, t.rect.x + t.rect.w];
-        // The gap cell between the dock and the game takes the drag.
-        const near = side === 'right' || side === 'bottom' ? p >= line - 0.3 && p < line + 1 : p >= line - 1 && p < line + 0.3;
-        if (near && q >= lo && q < hi) {
-          return { cursor: across ? 'ew' : 'ns', drag: { kind: 'track', dock: dock.id, track: t.index, from: across ? t.rect.w : t.rect.h, at: p } };
-        }
-        const stack = this.boxes.filter((b) => b.dock === dock.id && b.track === t.index && b.part === null);
-        for (let i = 1; i < stack.length; i++) {
-          const a = stack[i - 1]!;
-          const b = stack[i]!;
-          const at = across ? b.rect.y : b.rect.x;
-          if (Math.abs((across ? y : x) - at) > 0.3 || !(q === y ? x >= t.rect.x && x < t.rect.x + t.rect.w : true)) continue;
-          if (across ? x < t.rect.x || x >= t.rect.x + t.rect.w : y < t.rect.y || y >= t.rect.y + t.rect.h) continue;
-          const size = (k: PaneBox): { id: PaneId; size: number } => ({ id: k.id, size: across ? k.content.h : k.content.w });
-          return { cursor: across ? 'ns' : 'ew', drag: { kind: 'stack', dock: dock.id, a: size(a), b: size(b), at: across ? y : x } };
-        }
-      }
-    }
-    return null;
+    const b = this.last && boundaryAt(this.last, x, y);
+    return b && { cursor: b.axis === 'x' ? 'ew' : 'ns', drag: { kind: 'dock', b, at: b.axis === 'x' ? x : y } };
   }
 
   /** The edges of a floating pane at a place, or ''. */
@@ -817,7 +855,6 @@ export class Cockpit {
     return `${bottom ? 's' : ''}${x < l + 1 ? 'w' : x >= l + w - 1 ? 'e' : ''}`;
   }
 
-  /** Mouse in cells of window `win` ('' the client, else a pane's own). True: a pane took it. */
   /** A pane has a list open (src/panes/popup-menu.ts). */
   get listOpen(): boolean {
     return [...this.panes.values()].some((p) => p.listOpen);
@@ -829,7 +866,9 @@ export class Cockpit {
     for (const p of this.panes.values()) if (p.listOpen && !(u?.id === p.id && this.hotAt(u))) p.closeList?.();
   }
 
-  mouse(win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number): void {
+  /** Mouse in cells of window `win` ('' the client, else a pane's own). True: a pane took it. */
+  mouse(win: string, what: 'move' | 'down' | 'up' | 'leave', x: number, y: number, shift = false): void {
+    this.shift = shift;
     if (what === 'leave') {
       if (this.drag) return;
       const was = this.hover && this.under(this.hover.win, this.hover.x, this.hover.y);
@@ -937,8 +976,13 @@ export class Cockpit {
     if (this.last && !this.layoutDirty) this.chrome();
   }
 
-  wheel(win: string, x: number, y: number, dx: number, dy: number): void {
+  wheel(win: string, x: number, y: number, dx: number, dy: number, shift = false): void {
     const u = this.under(win, x, y);
+    // Sideways, or turned so by Shift, is a script's to know.
+    if (u && isBuiltinPaneId(u.id)) {
+      if (dy === 0) return;
+      dx = 0;
+    } else if (shift && dx === 0) [dx, dy] = [dy, 0];
     if (!u || !this.panes.get(u.id)?.onWheel?.(dx, dy, u.x, u.y)) return;
     this.dirty.add(u.id);
     // What the tooltip was about has moved away under the mouse.
@@ -951,21 +995,9 @@ export class Cockpit {
     switch (d.kind) {
       case 'own':
         return;
-      case 'track': {
-        const side = gameSide(d.dock);
-        const by = (isSideDock(d.dock) ? x : y) - d.at;
-        this.preview = setTrackSize(layout, d.dock, d.track, Math.max(trackMin(d.dock), d.from + (side === 'right' || side === 'bottom' ? by : -by)));
+      case 'dock':
+        this.preview = d.b.moved(layout, (d.b.axis === 'x' ? x : y) - d.at);
         break;
-      }
-      case 'stack': {
-        const r = shiftBoundary(d.a, d.b, d.dock, (isSideDock(d.dock) ? y : x) - d.at);
-        // Every pane of the stack at its shown size, so only these two move.
-        const sizes: Partial<Record<PaneId, number>> = {};
-        const at = findPane(layout, d.a.id)!;
-        for (const b of this.boxes) if (b.dock === d.dock && b.track === at.track) sizes[b.id] = isSideDock(d.dock) ? b.content.h : b.content.w;
-        this.preview = setDesired(layout, { ...sizes, [d.a.id]: r.a, [d.b.id]: r.b });
-        break;
-      }
       case 'edge': {
         const rect = resizeRect(d.from, d.edges, x - d.x, y - d.y, this.least(d.id), this.cols, this.rows);
         this.dropAt = rect;
@@ -980,7 +1012,7 @@ export class Cockpit {
         const rect = { ...d.from, x: Math.round(x - d.dx), y: Math.round(y - d.dy) };
         if (this.temps.has(d.id)) this.moveTemp(d.id, rect, false);
         else {
-          this.preview = this.dropped(d.id, x, y, rect);
+          this.preview = this.dropped(d, x, y);
           const base = allocate({ layout: this.preview, panes: this.settings.get().panes, present: new Set(this.panes.keys()), cols: this.cols, rows: this.rows, barCells: this.bar.cells, bare: this.bare });
           this.dropAt = base.panes.find((b) => b.id === d.id)?.rect ?? null;
           this.preview = null;
@@ -1013,21 +1045,11 @@ export class Cockpit {
     if (done) t.onPlace();
   }
 
-  /** The layout after dropping `id` at a place: into a stack, a new dock at a free screen edge, or floating. */
-  private dropped(id: PaneId, x: number, y: number, rect: Rect): LayoutModel {
-    const { layout } = this.settings.get();
-    const over = this.boxes.find((b) => b.dock !== 'float' && inside(b.rect, x, y));
-    if (over && over.dock !== 'float') {
-      if (over.id === id) return layout;
-      const zone = paneZone(x, y, over.rect, over.dock, { game: false, edge: false });
-      return movePane(layout, id, over.dock, stackOf(over), over.index + (zone === 'after' ? 1 : 0));
-    }
-    const edge: [DockId, boolean][] = [['left', x < 3], ['right', x >= this.cols - 3], ['top', y < 1.5], ['bottom', y >= this.rows - 1.5]];
-    const dock = edge.find(([d, near]) => near && !this.last?.docks[d])?.[0];
-    if (dock) return moveToNewTrack(layout, id, dock, 0, isSideDock(dock) ? Math.min(rect.w, Math.floor(this.cols / 3)) : defaultDockSize(dock));
-    const box = this.boxes.find((b) => b.id === id);
-    const h = box?.dock === 'float' ? rect.h : Math.min(rect.h, Math.floor(this.rows * 0.6));
-    return floatPane(layout, id, clampFloat({ ...rect, h }, this.least(id), this.cols, this.rows));
+  /** The layout after dropping `id` at a place, a floating one's corner at (left, top). */
+  private dropped(d: Extract<Drag, { kind: 'pane' }>, x: number, y: number): LayoutModel {
+    const { layout, panes } = this.settings.get();
+    const { id, dx, dy } = d;
+    return !this.last ? layout : dropPane(this.last, { layout, id, x, y, grab: { x: dx, y: dy }, float: this.shift, titled: !this.bare.has(id), cell: this.view, barCells: this.bar.cells, framed: paneSettingsOf(panes, id).border });
   }
 
   private drop(x: number, y: number): void {
@@ -1035,7 +1057,7 @@ export class Cockpit {
     if (d.kind === 'pane') {
       const rect = { ...d.from, x: Math.round(x - d.dx), y: Math.round(y - d.dy) };
       if (d.moved && this.temps.has(d.id)) this.moveTemp(d.id, rect, true);
-      else if (d.moved) this.preview = this.dropped(d.id, x, y, rect);
+      else if (d.moved) this.preview = this.dropped(d, x, y);
     } else if (d.kind === 'edge' && this.temps.has(d.id)) this.moveTemp(d.id, this.temps.get(d.id)!.group ? { ...resizeRect(d.from, d.edges, x - d.x, y - d.y, this.least(d.id), this.cols, this.rows) } : this.dropAt!, true);
     const next = this.preview;
     this.endDrag();

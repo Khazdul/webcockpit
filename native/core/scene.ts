@@ -5,7 +5,8 @@ export type Op =
   | ['t', number, number, string, number, number] // x, y, text, colour, flags
   | ['r', number, number, number, number, number] // x, y, w, h, colour (0xttrrggbb, tt how much shows through)
   | ['i', number, number, number, string, number] // x, y, size in rows, SVG path (24 × 24, stroked), colour
-  | ['m', number, number]; // the map's picture, its top left corner
+  | ['m', number, number] // the map's picture, its top left corner
+  | ['s', number, number, number, number]; // x, y, w, h: the page and the weather on it, over what is there
 
 export const BOLD = 1;
 export const ITALIC = 2;

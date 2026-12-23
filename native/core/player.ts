@@ -142,8 +142,8 @@ export class Player {
     this.cockpit?.resize(cols, rows, view);
     this.map?.sync();
   }
-  mouse = (what: 'move' | 'down' | 'up' | 'leave', x: number, y: number): void => this.cockpit?.mouse('', what, x, y);
-  wheel = (x: number, y: number, dx: number, dy: number): void => this.cockpit?.wheel('', x, y, dx, dy);
+  mouse = (what: 'move' | 'down' | 'up' | 'leave', x: number, y: number, shift = false): void => this.cockpit?.mouse('', what, x, y, shift);
+  wheel = (x: number, y: number, dx: number, dy: number, shift = false): void => this.cockpit?.wheel('', x, y, dx, dy, shift);
 
   flush(): void {
     if (!this.waiting) this.cockpit?.flush();

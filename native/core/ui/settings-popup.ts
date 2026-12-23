@@ -1,9 +1,10 @@
 // The Settings popup (src/chrome/popups/settings-popup.tsx): the settings
-// that this app has. Left out until it has them: the weather.
+// that this app has.
 
 import { PREVIEW, PREVIEW_AFTER, PREVIEW_ECHO, PREVIEW_PROMPT, type PreviewLine, colorChoices, groupDigits, parseHex } from '../../../src/chrome/appearance-model';
+import { DAY_SKY_HELP, MASTER_HELP, WEATHER_ROWS } from '../../../src/chrome/weather-model';
 import type { SettingsStore } from '../../../src/settings/store';
-import { type AppearanceSettings, CURSOR_STYLES, FONT_SIZE_MAX, FONT_SIZE_MIN, PADDING_MAX, PADDING_MIN, PADDING_STEP, SCROLLBACK_CHOICES } from '../../../src/settings/types';
+import { type AppearanceSettings, CURSOR_STYLES, FONT_SIZE_MAX, FONT_SIZE_MIN, PADDING_MAX, PADDING_MIN, PADDING_STEP, SCROLLBACK_CHOICES, type WeatherSettings } from '../../../src/settings/types';
 import { mix } from '../../../src/theme/color';
 import { FONTS, effectiveFont, fontChoices } from '../../../src/theme/fonts';
 import { ANSI_NAMES, DOS_PALETTE, INPUT_COLORS, INPUT_COLOR_IDS, type NamedColor, TERMINAL_BG_PRESETS, TERMINAL_FG_PRESETS, backgroundPatch, backgroundTheme, presetName } from '../../../src/theme/presets';
@@ -23,6 +24,7 @@ const TABS = [
   { value: 'input', label: 'Text input' },
   { value: 'mapper', label: 'Mapper' },
   { value: 'docks', label: 'Docks' },
+  { value: 'weather', label: 'Weather effects' },
 ] as const;
 type Tab = (typeof TABS)[number]['value'];
 /** The tab chosen last. */
@@ -80,7 +82,8 @@ export class SettingsPopup extends Popup {
     if (t === 'appearance') this.appearance(p);
     else if (t === 'input') this.input(p);
     else if (t === 'mapper') mapperRows(p, this.store, this.cockpit, this.files);
-    else this.docks(p);
+    else if (t === 'docks') this.docks(p);
+    else this.weather(p);
     p.y += p.e(0.46);
   }
 
@@ -255,5 +258,22 @@ export class SettingsPopup extends Popup {
     }
     p.y += e(0.46 * k);
     dockRows(p, this.store, (label, ctl) => p.setting(label, ctl));
+  }
+
+  // ----------------------------------------------------------- weather
+
+  private weather(p: Pen): void {
+    const { weather: w } = this.store.get();
+    const row = (key: keyof WeatherSettings, label: string, help: string, dim: boolean, from = 0): void => {
+      const draw = (): void =>
+        p.setting(label, (x, m) => p.toggle(`weather-${key}`, x, m, w[key], (on) => this.store.update((d) => void (d.weather[key] = on))), { help, ...(from ? { from: p.at.x + from, wide: p.at.w - from } : {}) });
+      if (dim) p.s.group('opacity="0.45"', draw);
+      else draw();
+    };
+    row('enabled', 'Weather effects', MASTER_HELP, false);
+    for (const r of WEATHER_ROWS) {
+      row(r.key, r.label, r.help, !w.enabled);
+      if (r.key === 'sky') row('daySky', 'Blue day sky', DAY_SKY_HELP, !w.enabled || !w.sky, p.e(1.2));
+    }
   }
 }

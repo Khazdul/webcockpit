@@ -1,6 +1,7 @@
 mod cloud;
 mod editor;
 mod folder;
+mod ending;
 mod font;
 mod gfx;
 mod image;
@@ -8,6 +9,7 @@ mod input;
 mod js;
 mod js_core;
 mod keys;
+mod link;
 mod log;
 mod look;
 mod map;
@@ -18,6 +20,7 @@ mod paint;
 mod play;
 mod raw_core;
 mod scene;
+mod sky;
 mod store;
 mod textpane;
 mod trace;
@@ -84,6 +87,8 @@ const PULL: Duration = Duration::from_millis(50);
 const MIN_GAP: Duration = Duration::from_millis(3);
 /// How often the core hears that the mouse moves in a played run.
 const STIR: Duration = Duration::from_millis(200);
+/// After so many pictures one without game text (the weather, the map) is drawn twice (`draw_soon`).
+const SPARE_EVERY: u32 = 10;
 /// Half a blink of the caret.
 const BLINK: Duration = Duration::from_millis(500);
 
@@ -148,10 +153,14 @@ enum AppEvent {
     Core(Vec<CoreEvent>),
     /// There is a new picture of the map.
     Map,
+    /// And one of the weather.
+    Sky,
     /// A picture for the menus, or the name of one that is gone.
     Sheet(Result<paint::Sheet, String>),
     /// A character can be drawn that could not.
     Font,
+    /// The desktop or a terminal asks the app to end (ending.rs).
+    End,
     /// Every `LOOK`: can the start page be seen?
     Look,
     /// `--play`
@@ -184,7 +193,7 @@ struct App {
     menu_drag: bool,
     in_menu: bool,
     /// Asked for but not opened yet: key, title, text, only to read.
-    editors_new: Vec<(String, String, String, bool)>,
+    editors_new: Vec<(String, String, String, bool, Option<usize>)>,
     /// A character may be in the game.
     connected: bool,
     /// Something could not be written, and is still only in memory.
@@ -203,9 +212,15 @@ struct App {
     in_field: bool,
     to_core: std::sync::Arc<dyn Fn(UiEvent) + Send + Sync>,
     /// The map's thread, until it is started and after.
-    map_start: Option<Box<dyn FnOnce(&Config, &Win) -> std::thread::JoinHandle<()>>>,
-    map_thread: Option<std::thread::JoinHandle<()>>,
-    pictures: map::Shared,
+    map_start: Option<Box<dyn FnOnce(&Config, &Win) -> [std::thread::JoinHandle<()>; 2]>>,
+    map_threads: Vec<std::thread::JoinHandle<()>>,
+    pictures: map::Shared<map::Picture>,
+    /// The weather's, and its thread.
+    layers: map::Shared<sky::Layers>,
+    to_sky: std::sync::mpsc::Sender<sky::SkyIn>,
+    /// The weather's last picture: drawn next, or drawn and not yet wanted by the screen.
+    sky_new: bool,
+    sky_awaited: bool,
     macros: HashSet<String>,
     clipboard: Option<smithay_clipboard::Clipboard>,
     quit: bool,
@@ -226,6 +241,8 @@ struct App {
     game: [f32; 4],
     line: [f32; 4],
     input: Input,
+    /// Ctrl+F: what is looked for in the text, and which match of how many is shown.
+    find: Option<(Input, (usize, usize))>,
     mods: ModifiersState,
     altgr: keys::AltGr,
     mouse: (f32, f32),
@@ -236,6 +253,7 @@ struct App {
     /// The first character of the input line in view.
     input_first: usize,
     wheel: f32,
+    wheel_x: f32,
     last_draw: Instant,
     last_pull: Instant,
     /// The link whose address the tip shows.
@@ -243,6 +261,8 @@ struct App {
     /// The last picture that brought game text.
     last_text: Instant,
     dirty: bool,
+    /// Pictures since the last two in a row (`draw_soon`).
+    singles: u32,
     /// The caret has stood still since then: it shows, and blinks from there on.
     still: Instant,
     /// The blink was drawn as on.
@@ -283,7 +303,13 @@ impl App {
                     self.fresh = true;
                     self.text.out.set_partial(line);
                 }
-                CoreEvent::ServerEcho(on) => self.input.set_masked(on),
+                CoreEvent::ServerEcho(on) => {
+                    // (A password is not for the search.)
+                    if on {
+                        self.end_find();
+                    }
+                    self.input.set_masked(on);
+                }
                 CoreEvent::Echo(t) => self.text.out.echo(&t),
                 CoreEvent::Macros(m) => self.macros = m.into_iter().collect(),
                 CoreEvent::At(us) => self.text.out.now = us,
@@ -299,7 +325,7 @@ impl App {
                 }
                 CoreEvent::Player(p) => self.player(p),
                 CoreEvent::Split(s) => self.text.share = Some(s),
-                CoreEvent::Edit { key, title, text, read_only } => self.editors_new.push((key, title, text, read_only)),
+                CoreEvent::Edit { key, title, text, read_only, most } => self.editors_new.push((key, title, text, read_only, most)),
                 CoreEvent::EditState { key, state, note } => {
                     if state == "closed" {
                         self.editors_new.retain(|e| e.0 != key);
@@ -323,7 +349,7 @@ impl App {
                     self.panes.focus = None;
                     // What a pane said of the place that was pressed goes.
                     if on {
-                        (self.to_core)(UiEvent::Mouse { win: String::new(), what: "leave", x: 0.0, y: 0.0 });
+                        (self.to_core)(UiEvent::Mouse { win: String::new(), what: "leave", x: 0.0, y: 0.0, shift: false });
                     }
                 }
                 CoreEvent::OwnModal(pane) => {
@@ -364,6 +390,7 @@ impl App {
                         w.window.reset_dead_keys();
                     }
                 }
+                CoreEvent::Browse(address) => self.open(address),
                 CoreEvent::Fullscreen => {
                     if let Some(w) = &self.win {
                         let full = w.window.fullscreen().is_some();
@@ -391,6 +418,7 @@ impl App {
 
     /// A played run takes the place of the game's text and panes, or gives it back.
     fn player(&mut self, p: Option<([f32; 4], u32)>) {
+        self.end_find();
         let Some(win) = &mut self.win else { return };
         let (was, stage) = (win.stage, p.map(|p| p.0));
         win.stage = stage;
@@ -535,7 +563,16 @@ impl App {
     fn draw_soon(&mut self, el: &ActiveEventLoop) {
         let last = if self.fresh { self.last_text } else { self.last_draw };
         if last.elapsed() >= MIN_GAP {
+            let text = self.fresh;
             self.draw();
+            // Mesa gives the window's third buffer back after 20 pictures that did without it, and text
+            // that comes while the screen still holds two then waits 5 ms for a new one. Two pictures
+            // in a row keep it.
+            self.singles += 1;
+            if !text && self.singles >= SPARE_EVERY {
+                self.singles = 0;
+                self.draw();
+            }
         } else {
             self.dirty = true;
             self.wait(el);
@@ -574,28 +611,52 @@ impl App {
         let picture = self.pictures.lock().unwrap().show();
         let origin = win.origin();
         let played = win.stage.is_some();
+        let layers = self.layers.lock().unwrap().show().unwrap_or_default();
         let g = &mut win.gfx;
         g.map = picture;
         if played {
-            // What it stands on, and its own ground.
+            // What it stands on (the start page's sky, its box), and its own ground. It has no weather, as in the web.
+            let pad = (look::padding() * g.cell.scale).round();
+            let s = win.window.inner_size();
+            g.origin = (pad, pad);
+            g.weather(if layers.page { layers } else { sky::Layers::default() }, s.width as f32 - 2.0 * pad, s.height as f32 - 2.0 * pad);
+            g.front();
             g.lay_menus(9);
             g.origin = origin;
-            let pad = (look::padding() * g.cell.scale).round();
             g.rect(-pad, -pad, grid.w + 2.0 * pad, grid.h + 2.0 * pad, rgb(look::BG, 0));
+        } else {
+            g.origin = origin;
+            g.weather(layers, grid.w, grid.h);
+            g.sky(None);
         }
-        g.origin = origin;
         let Cell { w: cw, .. } = g.cell;
         self.text.draw(g, gx, gy, gw, gh);
         tell_link(&self.text, &mut self.told_link, &mut self.panes, &win.window, grid.cell(self.mouse.0, self.mouse.1));
         // The input line: `> `, then the text; what is selected is inverse. (A played run has none.)
         if !played {
-            g.char(ix, y, '>', 0, rgb(ECHO, 0));
-            let x0 = ix + 2.0 * cw;
-            let cols = (w / cw - 2.0).max(1.0) as usize;
-            let text = self.input.shown();
-            let first = (self.input.caret() + 1).saturating_sub(cols);
+            let input = self.find.as_ref().map_or(&self.input, |f| &f.0);
+            let (prompt, said) = match &self.find {
+                None => (">", String::new()),
+                Some((f, _)) if f.text().is_empty() => ("Find:", "Enter older   Shift+Enter newer   Esc".into()),
+                Some((_, (0, _))) => ("Find:", "nothing found".into()),
+                Some((_, (n, of))) => ("Find:", format!("{n} of {of}")),
+            };
+            for (i, c) in prompt.chars().enumerate() {
+                g.char(ix + i as f32 * cw, y, c, 0, rgb(ECHO, 0));
+            }
+            let x0 = ix + (prompt.len() + 1) as f32 * cw;
+            let mut cols = (w / cw).max(1.0) as usize - prompt.len();
+            cols = cols.saturating_sub(1).max(1);
+            if !said.is_empty() && cols > said.len() + 12 {
+                cols -= said.len() + 1;
+                for (i, c) in said.chars().enumerate() {
+                    g.char(x0 + (cols + i) as f32 * cw, y, c, 0, rgb(8, 0));
+                }
+            }
+            let text = input.shown();
+            let first = (input.caret() + 1).saturating_sub(cols);
             self.input_first = first;
-            let sel = self.input.selection().map_or(0..0, |(a, b)| a..b);
+            let sel = input.selection().map_or(0..0, |(a, b)| a..b);
             for (i, c) in text.iter().enumerate().skip(first).take(cols) {
                 let x = x0 + (i - first) as f32 * cw;
                 if sel.contains(&i) {
@@ -604,12 +665,12 @@ impl App {
                 g.char(x, y, *c, 0, if sel.contains(&i) { rgb(look::BG, 0) } else { rgb(ECHO, 0) });
             }
             // The rest of an earlier line, greyed.
-            let ghost: Vec<char> = if look::autosuggest() && self.panes.focus.is_none() { self.input.suggestion().chars().collect() } else { vec![] };
+            let ghost: Vec<char> = if self.find.is_none() && look::autosuggest() && self.panes.focus.is_none() { self.input.suggestion().chars().collect() } else { vec![] };
             for (i, c) in ghost.iter().enumerate().take((first + cols).saturating_sub(text.len())) {
                 g.char(x0 + (text.len() + i - first) as f32 * cw, y, *c, 0, rgb(8, 0));
             }
             if self.panes.focus.is_none() && sel.is_empty() && self.lit {
-                let at = self.input.caret() - first;
+                let at = input.caret() - first;
                 let ([dx, dy, dw, dh], block) = look::caret(&g.cell);
                 let x = x0 + at as f32 * cw;
                 g.rect(x + dx, y + dy, dw, dh, rgb(look::FG, 0));
@@ -619,6 +680,9 @@ impl App {
             }
         }
         self.panes.draw(g, "", grid);
+        if !played {
+            g.front();
+        }
         scene::draw_menus(g, grid.w, grid.h);
         if self.asking {
             notice(g, grid.w, grid.h, &[if self.unsaved { "What is new is not saved, and is lost if you close." } else { "Your character is still in the game." }, "", "Enter   close anyway", "Esc     stay"]);
@@ -634,7 +698,18 @@ impl App {
         if std::mem::take(&mut self.fresh) {
             self.last_text = Instant::now();
         }
+        // The weather gets no further than the screen asks for: a window that nobody sees has none.
+        let sky = std::mem::take(&mut self.sky_new);
+        if sky {
+            win.window.pre_present_notify();
+        }
         win.surface.swap_buffers(&win.ctx).expect("swap");
+        if sky && self.playing {
+            let _ = self.to_sky.send(sky::SkyIn::Shown); // (A check's window is never seen.)
+        } else if sky {
+            win.window.request_redraw();
+            self.sky_awaited = true;
+        }
         for (id, own) in self.own.values_mut() {
             own.ctx.make_current(&own.surface).expect("make current");
             let grid = own.grid();
@@ -863,13 +938,13 @@ impl App {
     /// Opens the windows for MUME's texts.
     fn editor_windows(&mut self, el: &ActiveEventLoop) {
         let (Some(config), Some(win)) = (&self.config, &self.win) else { return };
-        for (key, title, text, read_only) in self.editors_new.drain(..) {
+        for (key, title, text, read_only, most) in self.editors_new.drain(..) {
             let c = win.gfx.cell;
             let size = winit::dpi::PhysicalSize::new(c.w * 82.0, c.h * 30.0);
             let attrs = Window::default_attributes().with_title(&title).with_name("mumecockpit-edit", "edit").with_inner_size(size);
             let window = glutin_winit::finalize_window(el, attrs, config).expect("a window");
             let w = open(window, config, Some(&win.ctx));
-            self.editors.insert(w.window.id(), (Editor::new(key, &text, read_only), w, false));
+            self.editors.insert(w.window.id(), (Editor::new(key, &text, read_only, most), w, false));
         }
     }
 
@@ -877,8 +952,9 @@ impl App {
         let Some((e, _, _)) = self.editors.get_mut(&id) else { return };
         match does {
             Does::Nothing => {}
-            Does::Send => (self.to_core)(UiEvent::Edited { key: e.key.clone(), text: Some(e.text()) }),
-            Does::Close => (self.to_core)(UiEvent::Edited { key: e.key.clone(), text: None }),
+            Does::Send => (self.to_core)(UiEvent::Edited { key: e.key.clone(), does: "send", text: e.text() }),
+            Does::Close => (self.to_core)(UiEvent::Edited { key: e.key.clone(), does: "close", text: String::new() }),
+            Does::Remake(does, text) => (self.to_core)(UiEvent::Edited { key: e.key.clone(), does, text }),
             Does::Copy(s) => {
                 if let Some(c) = self.clipboard.as_ref().filter(|_| !self.playing) {
                     c.store(s);
@@ -997,7 +1073,16 @@ impl App {
 
     fn tell_mouse(&self, what: &'static str) {
         let (x, y) = self.cell();
-        (self.to_core)(UiEvent::Mouse { win: self.over.clone(), what, x, y });
+        (self.to_core)(UiEvent::Mouse { win: self.over.clone(), what, x, y, shift: self.mods.shift_key() });
+    }
+
+    /// Shift lets a dragged pane float: it shows at once.
+    fn set_mods(&mut self, m: ModifiersState) {
+        let shift = self.mods.shift_key() != m.shift_key();
+        self.mods = m;
+        if shift && self.pane_drag {
+            self.tell_mouse("move");
+        }
     }
 
     /// The field that has the keys loses them, or says what was done.
@@ -1011,7 +1096,11 @@ impl App {
     /// Text for the line that has the keys: a pane's field, or the input line.
     fn paste(&mut self, t: &str) {
         let most = self.panes.focused().map(|f| f.6);
-        let (Some(f), Some(most)) = (&mut self.panes.focus, most) else { return self.input.insert(&input::one_line(t)) };
+        let (Some(f), Some(most)) = (&mut self.panes.focus, most) else {
+            let Some((f, at)) = &mut self.find else { return self.input.insert(&input::one_line(t)) };
+            f.insert(&input::one_line(t));
+            return *at = self.text.look_for(&f.text());
+        };
         let taken = f.input.selection().map_or(0, |(a, b)| b - a);
         let room = most.saturating_sub(f.input.text().chars().count() - taken);
         f.input.insert(&input::one_line(t).chars().take(room).collect::<String>());
@@ -1064,16 +1153,20 @@ impl App {
         }
     }
 
-    fn on_wheel(&mut self, el: &ActiveEventLoop, rows_up: f32) {
+    /// `left`: a wheel that goes sideways too.
+    fn on_wheel(&mut self, el: &ActiveEventLoop, rows_up: f32, left: f32) {
         self.wheel -= rows_up;
+        self.wheel_x -= left;
+        let cols = self.wheel_x.trunc();
+        self.wheel_x -= cols;
         let rows = self.wheel.trunc();
         self.wheel -= rows;
         if rows != 0.0 && self.on_menu() {
             return self.tell_menu("wheel", rows);
         }
-        if rows != 0.0 && self.on_pane() {
+        if (rows != 0.0 || cols != 0.0) && self.on_pane() {
             let (x, y) = self.cell();
-            return (self.to_core)(UiEvent::Wheel { win: self.over.clone(), x, y, dx: 0.0, dy: rows });
+            return (self.to_core)(UiEvent::Wheel { win: self.over.clone(), x, y, dx: cols, dy: rows, shift: self.mods.shift_key() });
         }
         if rows != 0.0 && self.aside.is_some() {
             return self.stir(true, rows);
@@ -1176,6 +1269,10 @@ impl App {
                 return self.draw_soon(el);
             }
             self.in_input = y >= self.line[1] && self.aside.is_none();
+            if self.in_input && self.find.is_some() {
+                self.in_input = false;
+                return;
+            }
             if !self.in_input && self.text.on_rule(y) {
                 self.text.rule_held = true;
             } else if !self.in_input {
@@ -1265,13 +1362,15 @@ impl App {
                 self.on_move(el, x, y);
             }
             Button(down) => self.on_button(el, down),
-            Wheel(rows) => self.on_wheel(el, rows),
+            Shift(on) => self.set_mods(if on { ModifiersState::SHIFT } else { ModifiersState::empty() }),
+            Wheel(rows) => self.on_wheel(el, rows, 0.0),
             Shot(path) => {
                 self.shot_after = Duration::ZERO;
                 self.shot = Some((path, Instant::now()));
                 self.draw();
             }
             Close => self.close(el),
+            Woke => (self.to_core)(UiEvent::Woke),
             Dump => {
                 for n in self.text.out.first()..=self.text.out.end() {
                     let l = self.text.out.get(n).map(|l| l.text.iter().collect::<String>());
@@ -1291,6 +1390,33 @@ impl App {
     }
 
     /// A key went down: its name for macros, what it means and what it types.
+    /// The search in the text ends; the view stays where it is.
+    fn end_find(&mut self) {
+        if self.find.take().is_some() {
+            self.text.look_for("");
+        }
+    }
+
+    /// Ctrl+F has the input line's place: the browser's search, for a text that grows at the bottom.
+    fn on_find_key(&mut self, key: &Key, text: Option<&str>) {
+        let Some((input, at)) = &mut self.find else { return };
+        let was = input.text();
+        match key {
+            Key::Named(NamedKey::Escape) => return self.end_find(),
+            Key::Named(NamedKey::Enter) => *at = self.text.look_on(!self.mods.shift_key()),
+            Key::Named(NamedKey::ArrowUp) => *at = self.text.look_on(true),
+            Key::Named(NamedKey::ArrowDown) => *at = self.text.look_on(false),
+            Key::Named(NamedKey::PageUp) => self.text.page(true),
+            Key::Named(NamedKey::PageDown) => self.text.page(false),
+            Key::Character(c) if self.mods.control_key() && c.eq_ignore_ascii_case("f") => input.select_all(),
+            _ => _ = edit(input, self.mods, key, text, self.clipboard.as_ref()),
+        }
+        let now = input.text();
+        if now != was {
+            *at = self.text.look_for(&now);
+        }
+    }
+
     fn on_press(&mut self, el: &ActiveEventLoop, name: Option<String>, key: &Key, text: Option<&str>) {
         if self.asking {
             match key {
@@ -1309,7 +1435,7 @@ impl App {
         }
         if let Some(name) = &name
             && self.macros.contains(name)
-            && keys::may_run(self.input.masked, self.altgr.held(), self.panes.focus.is_some(), self.mods, key, text)
+            && keys::may_run(self.input.masked, self.altgr.held(), self.panes.focus.is_some() || self.find.is_some(), self.mods, key, text)
         {
             // A dead key (´ ¨ ^ ~ `) that ran a macro leaves no accent for the next letter.
             if let Some(w) = &self.win {
@@ -1322,6 +1448,15 @@ impl App {
             return self.draw_soon(el);
         }
         self.still = Instant::now();
+        if self.find.is_some() {
+            self.on_find_key(key, text);
+            return self.draw_soon(el);
+        }
+        // (The library's mapsearch has a macro on Ctrl+F, which goes first: with Shift it is always this.)
+        if self.mods - ModifiersState::SHIFT == ModifiersState::CONTROL && matches!(key, Key::Character(c) if c.eq_ignore_ascii_case("f")) && !self.input.masked {
+            self.find = Some(Default::default());
+            return self.draw_soon(el);
+        }
         match key {
             Key::Named(NamedKey::Enter) => {
                 let (text, secret) = self.input.submit();
@@ -1329,8 +1464,8 @@ impl App {
                 (self.to_core)(UiEvent::Submit { text, secret });
                 // The split shows the answer already (ADR 0117).
             }
-            Key::Named(NamedKey::ArrowUp) => self.input.older(),
-            Key::Named(NamedKey::ArrowDown) => self.input.newer(),
+            Key::Named(NamedKey::ArrowUp) if !self.mods.shift_key() => self.input.older(),
+            Key::Named(NamedKey::ArrowDown) if !self.mods.shift_key() => self.input.newer(),
             Key::Named(NamedKey::PageUp) => self.text.page(true),
             Key::Named(NamedKey::PageDown) => self.text.page(false),
             Key::Named(NamedKey::Escape) => self.text.to_tail(),
@@ -1372,6 +1507,8 @@ fn edit(input: &mut Input, mods: ModifiersState, key: &Key, text: Option<&str>, 
                 NamedKey::Delete => input.delete(ctrl),
                 NamedKey::ArrowLeft => input.left(ctrl, shift),
                 NamedKey::ArrowRight => input.right(ctrl, shift),
+                NamedKey::ArrowUp if shift => input.home(true),
+                NamedKey::ArrowDown if shift => input.end(true),
                 NamedKey::Home => input.home(shift),
                 NamedKey::End => input.end(shift),
                 NamedKey::Space => input.insert(" "),
@@ -1381,7 +1518,7 @@ fn edit(input: &mut Input, mods: ModifiersState, key: &Key, text: Option<&str>, 
                 "a" => input.select_all(),
                 "e" => input.end(false),
                 "u" => input.clear(),
-                "w" => input.backspace(true),
+                "w" => input.rub_out(),
                 "c" | "x" => {
                     if let (Some(t), Some(c)) = (input.selected(), clipboard) {
                         c.store(t);
@@ -1469,7 +1606,7 @@ impl ApplicationHandler<AppEvent> for App {
             return;
         }
         let (win, config) = first_window(el, Window::default_attributes().with_title("MUME Cockpit"), "main");
-        self.map_thread = self.map_start.take().map(|f| f(&config, &win));
+        self.map_threads = self.map_start.take().map_or(vec![], |f| f(&config, &win).into());
         let window = &win.window;
         if let RawDisplayHandle::Wayland(d) = window.display_handle().expect("display handle").as_raw() {
             // SAFETY: the display lives as long as the event loop, which outlives the app.
@@ -1514,7 +1651,9 @@ impl ApplicationHandler<AppEvent> for App {
                 self.tool_windows(el);
             }
             AppEvent::Map => {}
+            AppEvent::Sky => self.sky_new = true,
             AppEvent::Font => self.tools.values_mut().for_each(|t| t.2 = true),
+            AppEvent::End => self.quit = true,
             AppEvent::Look => return self.look(),
             AppEvent::Sheet(s) => {
                 // `own/<pane>/...` lies in the pane's own window (core/cockpit.ts).
@@ -1547,6 +1686,9 @@ impl ApplicationHandler<AppEvent> for App {
         if let WindowEvent::Focused(on) = ev {
             // (Without the keys the caret stands.)
             (self.focused, self.still) = (on, Instant::now());
+            if !self.playing {
+                let _ = self.to_sky.send(sky::SkyIn::Focus(on));
+            }
             if look::blink() {
                 self.draw_soon(el);
             }
@@ -1602,10 +1744,14 @@ impl ApplicationHandler<AppEvent> for App {
                 if std::mem::take(&mut self.awaited) {
                     self.seen(true);
                 }
+                if std::mem::take(&mut self.sky_awaited) {
+                    let _ = self.to_sky.send(sky::SkyIn::Shown);
+                    return; // it only says that the last picture is on the screen
+                }
                 self.draw();
             }
             WindowEvent::Occluded(on) => self.seen(!on),
-            WindowEvent::ModifiersChanged(m) => self.mods = m.state(),
+            WindowEvent::ModifiersChanged(m) => self.set_mods(m.state()),
             WindowEvent::KeyboardInput { event, .. } => {
                 self.key_win = self.own.get(&id).map_or(String::new(), |o| o.0.clone());
                 self.on_key(el, event);
@@ -1617,6 +1763,10 @@ impl ApplicationHandler<AppEvent> for App {
                     match delta {
                         MouseScrollDelta::LineDelta(_, y) => y * 3.0,
                         MouseScrollDelta::PixelDelta(p) => p.y as f32 / win.gfx.cell.h,
+                    },
+                    match delta {
+                        MouseScrollDelta::LineDelta(x, _) => x * 3.0,
+                        MouseScrollDelta::PixelDelta(p) => p.x as f32 / win.gfx.cell.w,
                     },
                 );
             }
@@ -1666,6 +1816,7 @@ fn main() {
             std::process::exit(2);
         }
     };
+    let timed = link::wanted(if let net::Address::Web(u) = &addr { Some(u) } else { None }, check);
     let cloud = opt("--cloud").map(|a| {
         let address = a.trim_end_matches('/').to_string();
         let writes = cloud::may_write(&address, opt("--cloud-write").as_deref(), check);
@@ -1728,10 +1879,10 @@ fn main() {
             }
         });
     }
-    let pictures = map::Shared::default();
-    let (to_map, map_rx) = channel();
-    let mut map_start: Option<Box<dyn FnOnce(&Config, &Win) -> std::thread::JoinHandle<()>>> = None;
-    let map_proxy = proxy.clone();
+    let (pictures, layers) = (map::Shared::<map::Picture>::default(), map::Shared::<sky::Layers>::default());
+    let ((to_map, map_rx), (to_sky, sky_rx)) = (channel(), channel());
+    let mut map_start: Option<Box<dyn FnOnce(&Config, &Win) -> [std::thread::JoinHandle<()>; 2]>> = None;
+    let (map_proxy, sky_proxy, proxy_end) = (proxy.clone(), proxy.clone(), proxy.clone());
     let proxy_paint = proxy.clone();
     let emit = move |evs| {
         let _ = proxy.send_event(AppEvent::Core(evs));
@@ -1743,18 +1894,23 @@ fn main() {
         std::sync::Arc::new(move |e| _ = tx.send(e))
     } else {
         let paint = paint::start(move |s| _ = proxy_paint.send_event(AppEvent::Sheet(s)));
-        let tx = js_core::start(addr, dir, cloud, speed, args.iter().any(|a| a == "--enter"), to_map.clone(), paint, emit);
-        let (core, shared) = (tx.clone(), pictures.clone());
+        let tx = js_core::start(addr, dir, cloud, speed, timed, args.iter().any(|a| a == "--enter"), to_map.clone(), to_sky.clone(), paint, emit);
+        let (core, shared, sky_shared) = (tx.clone(), pictures.clone(), layers.clone());
         map_start = Some(Box::new(move |config, win| {
-            let (ctx, display) = (map_context(config, win), config.display());
-            let gl = move || {
-                #[allow(irrefutable_let_patterns)]
-                let NotCurrentContext::Egl(ctx) = ctx else { panic!("the map needs EGL") };
-                let _ = Box::leak(Box::new(ctx.make_current_surfaceless().expect("the map's context")));
-                unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) }
+            let gl = || {
+                let (ctx, display) = (map_context(config, win), config.display());
+                move || {
+                    #[allow(irrefutable_let_patterns)]
+                    let NotCurrentContext::Egl(ctx) = ctx else { panic!("the map needs EGL") };
+                    let _ = Box::leak(Box::new(ctx.make_current_surfaceless().expect("the map's context")));
+                    unsafe { glow::Context::from_loader_function_cstr(|s| display.get_proc_address(s)) }
+                }
             };
-            let run = move || map::run(map_rx, core, shared, gl, move || _ = map_proxy.send_event(AppEvent::Map));
-            std::thread::Builder::new().name("map".into()).stack_size(8 << 20).spawn(run).expect("the map's thread")
+            let (map_gl, sky_gl) = (gl(), gl());
+            let map = move || map::run(map_rx, core, shared, map_gl, move || _ = map_proxy.send_event(AppEvent::Map));
+            let sky = move || sky::run(sky_rx, sky_shared, speed, sky_gl, move || _ = sky_proxy.send_event(AppEvent::Sky));
+            let thread = |name: &str| std::thread::Builder::new().name(name.into()).stack_size(8 << 20);
+            [thread("map").spawn(map).expect("the map's thread"), thread("sky").spawn(sky).expect("the weather's thread")]
         }));
         std::sync::Arc::new(move |e| _ = tx.send(js_core::CoreIn::Ui(e)))
     };
@@ -1787,8 +1943,12 @@ fn main() {
         line: [0.0; 4],
         to_core,
         map_start,
-        map_thread: None,
+        map_threads: vec![],
         pictures,
+        layers,
+        to_sky: to_sky.clone(),
+        sky_new: false,
+        sky_awaited: false,
         macros: HashSet::new(),
         clipboard: None,
         quit: false,
@@ -1801,6 +1961,7 @@ fn main() {
         aside: None,
         stirred: Instant::now(),
         input: Input::default(),
+        find: None,
         mods: ModifiersState::default(),
         altgr: keys::AltGr::default(),
         mouse: (0.0, 0.0),
@@ -1808,29 +1969,40 @@ fn main() {
         in_input: false,
         input_first: 0,
         wheel: 0.0,
+        wheel_x: 0.0,
         last_draw: Instant::now() - MIN_GAP,
         last_pull: Instant::now(),
         told_link: None,
         last_text: Instant::now() - MIN_GAP,
         dirty: false,
+        singles: 0,
         still: Instant::now(),
         lit: true,
         focused: false,
         shot_after: Duration::from_secs_f32(opt("--after").and_then(|s| s.parse().ok()).unwrap_or(1.0)),
         shot: opt("--shot").map(|p| (p, Instant::now())),
     };
-    el.run_app(&mut app).expect("event loop");
+    {
+        let proxy = proxy_end;
+        ending::watch(app.to_core.clone(), move || proxy.send_event(AppEvent::End).is_ok());
+    }
+    if let Err(e) = el.run_app(&mut app) {
+        // The compositor is gone, and with it all that is drawn: nothing of it may be touched again.
+        ending::now(&format!("the window's connection ended: {e}"));
+    }
     // The clipboard and the window go before their display does.
     app.clipboard = None;
     app.own.clear();
     app.editors.clear();
     app.tools.clear();
     let (tx, rx) = channel();
+    ending::begun(); // (what fails from here on has nothing more to save)
     (app.to_core)(UiEvent::Quit(tx));
     let _ = rx.recv_timeout(Duration::from_secs(5));
     // The map lets go of the graphics before the window does.
     let _ = to_map.send(map::MapIn::Stop);
-    if let Some(t) = app.map_thread.take() {
+    let _ = to_sky.send(sky::SkyIn::Stop);
+    for t in app.map_threads.drain(..) {
         let _ = t.join();
     }
     // (A check stays where it was put: it is started again by hand.)

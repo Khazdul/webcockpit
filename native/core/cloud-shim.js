@@ -285,6 +285,8 @@
   }
   Object.assign(g, { AbortSignal, AbortController });
 
+  const goneAt = (signal) => new Promise((_, reject) => signal?.addEventListener('abort', () => reject(new g.DOMException('aborted', 'AbortError'))));
+  g.linkAsked = (tag, signal) => Promise.race([later((id) => host.linkAsk(id, tag)), goneAt(signal)]);
   const { fetch } = g;
   /** The session's cookie: kept in the keyring with the account's keys (idb.ts), sent to the service alone. */
   g.session = { cookie: '', changed: () => {} };
@@ -297,8 +299,7 @@
     if (method !== 'GET') headers.push(['Origin', cloud]);
     if (init.credentials !== 'omit' && g.session.cookie) headers.push(['Cookie', g.session.cookie]);
     const body = init.body === undefined ? undefined : typeof init.body === 'string' ? new TextEncoder().encode(init.body) : init.body instanceof g.Blob ? init.body.data : view(init.body);
-    const gone = new Promise((_, reject) => signal?.addEventListener('abort', () => reject(new g.DOMException('aborted', 'AbortError'))));
-    const r = await Promise.race([later((id) => host.http(id, method, cloud + url, headers.flat(), body)), gone]);
+    const r = await Promise.race([later((id) => host.http(id, method, cloud + url, headers.flat(), body)), goneAt(signal)]);
     if (r.cookie) {
       // `name=value; …`; an empty value or an age of 0 takes it away.
       const [pair] = r.cookie.split(';');

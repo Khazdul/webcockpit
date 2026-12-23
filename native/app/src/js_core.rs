@@ -5,6 +5,7 @@ use crate::cloud::{self, Done, Keyring};
 use crate::{folder, log};
 use crate::js::*;
 use crate::map::MapIn;
+use crate::sky::SkyIn;
 use crate::model::*;
 use crate::net::{Address, Conn, NetEvent};
 use crate::paint::{PaintIn, Place, measure};
@@ -46,10 +47,13 @@ struct Host {
     cloud: Option<Cloud>,
     store: Store,
     addr: Address,
+    /// The link's time may be asked for (link.rs).
+    timed: bool,
     conn: Conn,
     conn_no: u32,
     inbox: Sender<CoreIn>,
     map: Sender<MapIn>,
+    sky: Sender<SkyIn>,
     paint: Sender<PaintIn>,
     emit: Box<dyn Fn(Vec<CoreEvent>)>,
 }
@@ -60,7 +64,7 @@ fn host<R>(f: impl FnOnce(&mut Host) -> R) -> R {
 }
 
 /// Starts the core. `dir` holds its files; `emit` gets one batch per event.
-pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, enter: bool, map: Sender<MapIn>, paint: Sender<PaintIn>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
+pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, timed: bool, enter: bool, map: Sender<MapIn>, sky: Sender<SkyIn>, paint: Sender<PaintIn>, emit: impl Fn(Vec<CoreEvent>) + Send + 'static) -> Sender<CoreIn> {
     let (inbox, rx) = channel();
     let me = inbox.clone();
     std::thread::Builder::new()
@@ -71,7 +75,7 @@ pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, ente
                 let me = me.clone();
                 move |why| _ = me.send(CoreIn::Saved(why))
             }).expect("the app's data file");
-            let h = Host { dir, cloud, store, addr, conn: Conn::default(), conn_no: 0, inbox: me, map, paint, emit: Box::new(emit) };
+            let h = Host { dir, cloud, store, addr, timed, conn: Conn::default(), conn_no: 0, inbox: me, map, sky, paint, emit: Box::new(emit) };
             HOST.set(Some(h));
             set_speed(speed);
             run(rx, enter);
@@ -94,6 +98,10 @@ fn emit(scope: &mut Scope, a: Args, _: Ret) {
 /// A message for the map, packed.
 fn post(_: &mut Scope, a: Args, _: Ret) {
     host(|h| _ = h.map.send(MapIn::Say(ab(a.get(0)))));
+}
+/// A message for the weather, packed.
+fn sky(_: &mut Scope, a: Args, _: Ret) {
+    host(|h| _ = h.sky.send(SkyIn::Say(ab(a.get(0)))));
 }
 /// `sheet(id, z, takes the mouse, x, y, w, h, scale, opacity, svg, [left, top, right, bottom] of what shows, or none)`
 fn sheet(scope: &mut Scope, a: Args, _: Ret) {
@@ -436,6 +444,16 @@ fn http(scope: &mut Scope, a: Args, _: Ret) {
     let body = (!a.get(4).is_undefined()).then(|| bytes(&a, 4));
     cloud::http(id, method, url, headers, body, done());
 }
+fn link_timed(_: &mut Scope, _: Args, mut r: Ret) {
+    r.set_bool(host(|h| h.timed));
+}
+/// `linkAsk(id, tag)`
+fn link_ask(scope: &mut Scope, a: Args, _: Ret) {
+    if host(|h| h.timed) {
+        let id = a.get(0).number_value(scope).unwrap_or(0.0);
+        crate::link::ask(id, s(scope, &a, 1), done());
+    }
+}
 /// `pbkdf2(id, password, salt, rounds, length)`
 fn pbkdf2(scope: &mut Scope, a: Args, _: Ret) {
     let n = |i| a.get(i).number_value(scope).unwrap_or(0.0);
@@ -461,6 +479,7 @@ enum Wire {
     Copy(tag::Copy, String, bool),
     ResetDead((tag::ResetDead,)),
     Fullscreen((tag::Fullscreen,)),
+    Browse(tag::Browse, String),
     Restart((tag::Restart,)),
     Unsaved(tag::Unsaved, String),
     Links(tag::Links, Vec<(u32, u32, String)>),
@@ -472,7 +491,7 @@ enum Wire {
     Cursor(tag::Cursor, String),
     Focus(tag::Focus, String, u32, bool),
     Split(tag::Split, f32),
-    Edit(tag::Edit, String, String, String, bool),
+    Edit(tag::Edit, String, String, String, bool, Option<f64>),
     EditState(tag::EditState, String, String, String),
     Anchor(tag::Anchor, u32),
     After(tag::After, u32, String, Vec<(u32, u32, i64, i64, u8)>),
@@ -483,7 +502,7 @@ enum Wire {
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Look "look"
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Restart "restart" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Browse "browse" Look "look"
         Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after"
         Player "player" At "at" Clear "clear" Mark "mark");
 }
@@ -514,7 +533,7 @@ impl From<Wire> for CoreEvent {
             Wire::Macros(_, m) => CoreEvent::Macros(m),
             Wire::State(_, s, why) => CoreEvent::State(s, why),
             Wire::Split(_, s) => CoreEvent::Split(s),
-            Wire::Edit(_, key, title, text, ro) => CoreEvent::Edit { key, title, text, read_only: ro },
+            Wire::Edit(_, key, title, text, ro, most) => CoreEvent::Edit { key, title, text, read_only: ro, most: most.map(|m| m as usize) },
             Wire::EditState(_, key, state, note) => CoreEvent::EditState { key, state, note },
             Wire::Anchor(_, id) => CoreEvent::Anchor(id),
             Wire::After(_, id, t, r) => CoreEvent::After(id, line(t, r)),
@@ -530,6 +549,7 @@ impl From<Wire> for CoreEvent {
             Wire::Copy(_, text, primary) => CoreEvent::Copy { text, primary },
             Wire::ResetDead(_) => CoreEvent::ResetDead,
             Wire::Fullscreen(_) => CoreEvent::Fullscreen,
+            Wire::Browse(_, address) => CoreEvent::Browse(address),
             Wire::Quit(_) => CoreEvent::Quit,
             Wire::Look(_, l) => CoreEvent::Look(l),
             Wire::Restart(_) => CoreEvent::Restart,
@@ -562,8 +582,8 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     })* } }
     give!("emit" emit
         "connect" connect "send" send "close" close "read" read "write" write "list" list "remove" remove "changed" changed "userRead" user_read "userWrite" user_write "userList" user_list
-        "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "pickImage" pick_image "openImage" open_image "cutImage" cut_image "painted" painted "measure" text_width "luaWasm" lua_wasm "post" post "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbRun" db_run "dbWrite" db_write "fatal" fatal
-        "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "http" http "pbkdf2" pbkdf2 "gzip" gzip "gunzip" gunzip "userOpen" user_open "userSave" user_save);
+        "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "pickImage" pick_image "openImage" open_image "cutImage" cut_image "painted" painted "measure" text_width "luaWasm" lua_wasm "post" post "sky" sky "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbRun" db_run "dbWrite" db_write "fatal" fatal
+        "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "http" http "linkTimed" link_timed "linkAsk" link_ask "pbkdf2" pbkdf2 "gzip" gzip "gunzip" gunzip "userOpen" user_open "userSave" user_save);
     {
         use cloud::*;
         give!("hkdf" hkdf "aes" aes "hmac" hmac "sha256" sha256);
@@ -623,6 +643,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                 }
                 let args = match e {
                     NetEvent::Open => vec![Arg::Str("open".into()), Arg::Str(String::new())],
+                    NetEvent::Woke => vec![Arg::Str("woke".into()), Arg::Str(String::new())],
                     NetEvent::Data(b) => vec![Arg::Str("data".into()), Arg::Bytes(b)],
                     NetEvent::Closed(why) => vec![Arg::Str("close".into()), Arg::Str(why)],
                 };
@@ -651,16 +672,17 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                     UiEvent::MenuMouse { win, what, x, y, n, shift } => call(scope, &menu_mouse, &[Arg::Str(win), Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(n.into()), Arg::Bool(shift)]),
                     UiEvent::MenuKey { win, name, text, letter } => call(scope, &menu_key, &[Arg::Str(win), Arg::Str(name), Arg::Str(text), Arg::Str(letter)]),
                     UiEvent::Tool { id, what, px, cell } => call(scope, &tool, &[Arg::Str(id), Arg::Str(what.into()), Arg::Num(px[0].into()), Arg::Num(px[1].into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
-                    UiEvent::Mouse { win, what, x, y } => call(scope, &mouse, &[Arg::Str(win), Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into())]),
-                    UiEvent::Wheel { win, x, y, dx, dy } => call(scope, &wheel, &[Arg::Str(win), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(dx.into()), Arg::Num(dy.into())]),
+                    UiEvent::Mouse { win, what, x, y, shift } => call(scope, &mouse, &[Arg::Str(win), Arg::Str(what.into()), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Bool(shift)]),
+                    UiEvent::Wheel { win, x, y, dx, dy, shift } => call(scope, &wheel, &[Arg::Str(win), Arg::Num(x.into()), Arg::Num(y.into()), Arg::Num(dx.into()), Arg::Num(dy.into()), Arg::Bool(shift)]),
                     UiEvent::Field { pane, id, what, text, seq } => call(scope, &field, &[Arg::Str(pane), Arg::Num(id.into()), Arg::Str(what.into()), Arg::Str(text), Arg::Num(seq.into())]),
                     UiEvent::Own { pane, cols, rows, cell } => call(scope, &own, &[Arg::Str(pane), Arg::Num(cols.into()), Arg::Num(rows.into()), Arg::Num(cell[0].into()), Arg::Num(cell[1].into()), Arg::Num(cell[2].into())]),
                     UiEvent::Picked { name, bytes, why } => call(scope, &picked, &[Arg::Str(name), Arg::Buffer(bytes), Arg::Str(why)]),
+                    UiEvent::Woke => call(scope, &net, &[Arg::Str("woke".into()), Arg::Str(String::new())]),
                     UiEvent::Seen(on) => call(scope, &seen, &[Arg::Bool(on)]),
                     UiEvent::Marked(at) => call(scope, &marked, &[Arg::Num(at.unwrap_or(-1.0))]),
                     UiEvent::Stir(n) => call(scope, &stir, &[Arg::Num(n.into())]),
                     UiEvent::Split(share) => call(scope, &split, &[Arg::Num(share.into())]),
-                    UiEvent::Edited { key, text } => call(scope, &edited, &[Arg::Str(key), Arg::Bool(text.is_some()), Arg::Str(text.unwrap_or_default())]),
+                    UiEvent::Edited { key, does, text } => call(scope, &edited, &[Arg::Str(key), Arg::Str(does.into()), Arg::Str(text)]),
                     UiEvent::Quit(done) => {
                         call(scope, &quit, &[]);
                         // Saving goes through a few timers of the core's, and the

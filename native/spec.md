@@ -20,6 +20,7 @@
 | Window | input, drawing, windows; Rust | `app/src/main.rs`, `gfx.rs`, `textpane.rs`, `scene.rs`, `input.rs` |
 | Core | the web client's TypeScript in V8: telnet, GMCP, rules, Lua, timers, recording, panes, sync | `app/src/js_core.rs`, `core/main.ts` |
 | Map | the web client's map worker and WebGL2 renderer in a second V8 with a GL context of its own | `app/src/map.rs`, `core/map.ts` |
+| Weather | the web client's weather engine, unchanged, in a third V8; its canvas steps are played in a GL context of its own | `app/src/sky.rs`, `core/sky.ts`, `gl-canvas.ts`, `weather.ts` |
 | Paint | the menus' pictures, from SVG and canvas steps made by the core | `app/src/paint.rs`, `core/ui/` |
 | Socket | reads MUME's WebSocket (or TCP) | `app/src/net.rs` |
 | Storage | one SQLite file behind the core's IndexedDB | `app/src/store.rs`, `core/idb.ts` |
@@ -29,6 +30,12 @@
   the next, some ms later (the owner's word, 2026-12-22).
 - The window never waits for the screen's clock (swap interval 0), and the
   text never waits for the map: finished map pictures are shared textures.
+- The weather is two pictures, one under the text and one over it, shared as
+  the map's. It draws the next when the window has shown the last, so a
+  window that nobody sees has none, and 30 a second at most (12 without the
+  keys, one now and then for a still sky). The thread starts with the first
+  weather.
+- `SPARE_EVERY` (`app/src/main.rs`): why every tenth picture is drawn twice.
 - The start page, its pages, the bar and the popups are sheets: pictures the
   paint thread makes and the window lays over the rest. Text never waits for
   one. Their numbers are the web's CSS, the sky is the web's own code.
@@ -46,6 +53,9 @@
   after a crash. How it is built: `notes/editor.md`.
 - Scripts are turned on and off, set, written, imported and exported, with
   the web's completion, help and manual (`notes/editor.md`).
+- Behind all its pages is the web's sky with its weather, sun, moon and
+  stars, moving (`core/sky-start.ts`). `check-sky.txt` in the data folder
+  holds a sky for a check, as the web's address does (`?skyWeather=snow&skyHour=22`).
 - Characters, while logged in: the account's characters and each one's page,
   as the web's (ADR 0180), with its notes and Remove. The words and numbers
   are the web's `src/characters/view.ts`. Portrait opens the look picker
@@ -60,9 +70,8 @@
   goes to the start page; a lost connection stays in the game view.
 - Panes also keeps up to three layouts of the player's own: save, rename,
   replace and delete, each asked for in a dialog.
-- Settings shows only what the app does; the web's weather effects are not
-  among them. They are the app's own item in the account, not the web
-  client's (section 6). A map file of the player's own is chosen in the
+- Settings shows only what the app does. They are the app's own item in the
+  account, not the web client's (section 6). A map file of the player's own is chosen in the
   desktop's dialog (`zenity` or `kdialog`) and stays on this machine.
 
 ## 3. Play
@@ -89,8 +98,23 @@
   `#runs`, `#profile`, `#panes`.
 - Runs are recorded as on the web. `#runs` puts the one being played first;
   unsaved ones go after 14 days.
-- MUME's texts to edit open in a plain window.
+- Ctrl+Shift+F searches the text above, from the newest up, in the input
+  line's place (Ctrl+F too, when no macro has it: the library's mapsearch
+  does). Enter goes to an older match, Shift+Enter to a newer, Esc ends it.
+- MUME's texts to edit open in a plain window. Alt+J justifies to 79 columns,
+  Alt+Q quotes, Alt+P writes plain signs; the rest of a row past 79 is shaded,
+  and the bytes are counted against MUME's limit.
+- Connecting gives up after 15 s. A link that did not live through a sleep is
+  closed within seconds of waking; nothing reconnects by itself.
+- The dot's link time is the web's request to mume.org, without a cookie or a
+  name, and only while connected there: never in a check.
+- When the compositor goes, or the desktop logs out, the app saves and ends
+  in order (`tools/ending.sh`).
 - Closing the main window asks first while connected.
+- Weather effects as the web's, with its settings and defaults: under the
+  text, under the panes that are Glass or Clear, and over all when the
+  character is stunned or dying. `#weather rain night` tries one out,
+  `#weather` alone gives the game's back, `#weather off` stops it.
 
 ## 4. Panes
 
@@ -100,6 +124,9 @@
 - The Gear among the buttons of Map, Group, Character, Comm and Timers opens
   the pane's own settings beside it, as the web's; in a pane's own window it
   is left of ↙ and the settings open there.
+- A dragged pane lands as on the web (ADR 0179, `core/docking.ts`): in a stack,
+  beside a pane as a split, or in a column of its own; Shift floats it. Every
+  boundary between them moves.
 - Closing hides. Turned on again a pane comes back in the same form; only
   the player changes the form (↗ and ↙, or `#panes <name> window|client`).
   Back in the client it returns to its last place.
@@ -149,6 +176,9 @@ minutes. New accounts, recovery and community are the web site's.
 - The web client does not know the type `native` and leaves it alone. It must
   not learn to store it: an older tab beside a newer one shares its database
   and would delete the item.
+- An account logged out from elsewhere is told of in the game; the app starts
+  again at the start page. What the account did not get is kept, locked, until
+  its login; the Log in page can remove it, after a question.
 - The app deletes no run in the account that it did not upload itself.
 - Nothing is replaced under a game being played; closing the app sends the
   last changes (3 s at most).
@@ -164,6 +194,7 @@ minutes. New accounts, recovery and community are the web site's.
 | `tools/evening.sh` | hours of play sped up: memory, pace, what is stored |
 | `tools/pace.sh` | unofficial latency with a moving map and fed panes, hidden |
 | `tools/own-windows.sh` | the panes' own windows, and bound dead keys, with real keys in a nested compositor |
+| `tools/two-starts.sh`, `tools/mouse.sh`, `tools/ending.sh`, `tools/login-restart.sh` | one folder, one app; clicks and drags; the ends that nobody asked for; the starts at a log in and out. In a compositor of their own |
 | `tools/cloud-account.sh` | what the app wrote, read by the web's code (local service only) |
 | `../notes/research/latency/series-native-p1.sh` | latency, with powwow in the same series (`WALK=1`: moving map, fed panes); mains, performance, nobody at the machine |
 
@@ -172,6 +203,10 @@ release and after a change in how text reaches the screen.
 
 ## 8. Known gaps
 
+- With any script on, the core's work on a message from the game takes 0.1 to
+  0.5 ms more (`pace.sh --trace`, mapsearch on and off): it seems to be the
+  shared core's copy of each GMCP message into Lua (`src/scripts/host.ts`).
+  A folder without an account starts with mapsearch on, so it has this.
 - Through MMapper with a moving map, p90 is over the limit for every client
   (`progress.md`); the median meets it. Compositor to screen is not measured.
 - Long sessions are watched only sped up, against a stand-in.

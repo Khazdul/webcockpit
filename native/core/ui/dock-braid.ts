@@ -52,15 +52,28 @@ export function braidSurface(svg: Svg, d: DockPx, { ink }: DockArt): void {
   svg.group(`opacity="${thinner}"`, () => svg.box(b, { fill: [{ rx: b.w * 1.2, ry: b.h * 0.7, cx: b.w / 2, cy: b.h * 0.4, stops: [[0, 'transparent'], [0.5, 'transparent'], [1, light ? 'rgba(110,75,30,0.12)' : 'rgba(0,0,0,0.22)']] }] }));
 }
 /** The leather's fine grain, in the window's own px. */
-export function braidGrain(d: DockPx, { ink, c }: DockArt): Svg {
+export function braidGrain(d: DockPx, art: DockArt, cut: boolean): Svg {
+  const { ink, c } = art;
   const svg = new Svg(d.px, c.dpr);
-  tiled(svg, 'braid-pebble', 200, svg.area, (ink.light ? 0.08 : 0.32) * (ink.glass ? (ink.light ? 0.65 : 0.6) : 1));
+  const draw = (): void => tiled(svg, 'braid-pebble', 200, svg.area, (ink.light ? 0.08 : 0.32) * (ink.glass ? (ink.light ? 0.65 : 0.6) : 1));
+  if (cut) braidCut(svg, art, draw);
+  else draw();
   return svg;
 }
 /** A drawing of `side` px over `b`, held by the window's corner. */
 function tiled(svg: Svg, name: string, side: number, b: Rect, opacity: number): void {
   const paint = svg.def((id) => `<pattern id="${id}" patternUnits="userSpaceOnUse" x="0" y="0" width="${side}" height="${side}">${placed(value(theme, name), { x: 0, y: 0, w: side, h: side })}</pattern>`);
   svg.raw(`<rect x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" fill="${paint}" opacity="${opacity}"/>`);
+}
+
+/** Draws the leather without what lies beyond the braid's outer line: there the weather shows. */
+export function braidCut(svg: Svg, { f, m, c }: DockArt, draw: () => void): void {
+  const lane = m.E / c.dpr;
+  const runs = braidRuns(f.edges, lane);
+  const cuts = [...f.edges.map((e, i): [Rect, string] => [e.px, stripCut(e, runs[i]!, lane, e.px)]), ...f.joints.filter((j) => j.arms.length).map((j): [Rect, string] => [j.px, jointCut(j, lane, j.px)])];
+  const { x, y, w, h } = svg.area;
+  const mask = svg.def((id) => `<mask id="${id}" maskUnits="userSpaceOnUse" x="${x}" y="${y}" width="${w}" height="${h}"><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fff"/>${cuts.map(([b, d]) => `<path transform="translate(${b.x} ${b.y})" d="${d}" fill="#000"/>`).join('')}</mask>`);
+  svg.group(`mask="${mask}"`, draw);
 }
 
 export function braidEdges(art: DockArt): void {
@@ -76,8 +89,8 @@ export function braidEdges(art: DockArt): void {
   const cast: [number, string][] = light ? [[0.4, ink.engrave], [0.4, ink.engrave], clear ? [1.5, 'rgba(255,253,245,0.9)'] : [1, 'rgba(50,35,10,0.32)']] : clear ? [[1.5, 'rgba(0,0,0,0.9)'], [1, 'rgba(0,0,0,0.7)']] : [];
   const sheet = (key: string, b: Rect, cut: string, draw: (svg: Svg, b: Rect) => void): void =>
     pin(art, key, b, (svg, own) => {
-      // The leather ends at the braid's outer line: the page beyond it.
-      if (!clear) svg.raw(`<path d="${cut}" fill="${ink.page}"/>`);
+      // The leather ends at the braid's outer line: the page beyond it (with weather: `braidCut`).
+      if (!clear && !ink.sky) svg.raw(`<path d="${cut}" fill="${ink.page}"/>`);
       if (!cast.length) return void draw(svg, own);
       const drops = cast.map(([blur, color]) => {
         const [, rgb, a] = /^rgba\((\d+,\d+,\d+),([\d.]+)\)$/.exec(color)!;

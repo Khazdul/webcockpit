@@ -1,4 +1,4 @@
-//! Bundles the TypeScript core (../core, ../../src) into core.js and map.js in OUT_DIR.
+//! Bundles the TypeScript core (../core, ../../src) into core.js, map.js and sky.js in OUT_DIR.
 use std::{env, process::Command};
 
 fn main() {

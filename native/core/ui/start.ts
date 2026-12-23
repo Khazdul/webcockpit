@@ -7,6 +7,7 @@ import { almanacLines } from '../../../src/chrome/start-layout';
 import { randomQuote } from '../../../src/chrome/quotes';
 import { CLIENT_VERSION } from '../../../src/core/build-info';
 import { startGameMinutes } from '../../../src/start/clock';
+import { startSkyLook } from '../../../src/start/start-look';
 import type { SkyLook } from '../../../src/start/sky/look';
 import { type WordmarkLight, wordmarkLight, wordmarkMarkup } from '../../../src/start/wordmark-svg';
 import type { OwnerView } from '../../../src/chrome/frames/start-menu-model';
@@ -106,24 +107,30 @@ function wordmark(v: View, look: SkyLook, sub: boolean): Sheet {
 
 /** What lies under every page of the start: sky, wordmark, almanac. */
 export class Scenery {
+  /** The moving sky (core/sky-start.ts), which lies over the still one as soon as it is there. */
+  live: { show(v: View): void; hide(): void } | null = null;
   private readonly sky = new Sky();
   look: SkyLook | null = null;
   private key = '';
   private ink = { quote: false, almanac: false, bright: false };
 
-  /** Drawn again when the window has changed, or when asked. */
+  /** The still sky is drawn when the page comes and when the window has changed; `renew`: the light on the rest is looked up again. */
   sheets(v: View, brand: 'main' | 'sub' | 'none', renew = false): Sheet[] {
     const key = `${v.w} ${v.h} ${v.dpr}`;
-    if (!this.look || key !== this.key || renew) {
+    const anew = !this.look || key !== this.key;
+    if (!this.look || anew || renew) {
       this.key = key;
-      this.look = this.sky.paint(v.w, v.h, v.dpr);
+      this.look = anew ? this.sky.paint(v.w, v.h, v.dpr) : startSkyLook({ w: v.w, h: v.h });
+      if (anew) this.live?.show(v);
       const { quote, almanac } = this.look.textBack;
       this.ink = { quote: inkFor(quote, this.ink.quote), almanac: inkFor(almanac, this.ink.almanac), bright: this.ink.bright ? quote >= 0.38 : quote > 0.42 };
     }
     return brand === 'none' ? [] : [...(v.h > 560 ? [wordmark(v, this.look, brand === 'sub')] : []), this.almanac(v)];
   }
   hide(): void {
+    if (!this.look) return;
     this.sky.hide();
+    this.live?.hide();
     this.look = null;
   }
   get inks(): Readonly<typeof this.ink> {
@@ -157,6 +164,8 @@ export interface MenuHost {
   /** The account's row; none without an account service. */
   owner(): OwnerView | null;
   profile(): string;
+  /** What stands under the rows while nothing else is said. */
+  notice(): string | null;
   /** How many characters the account has; null: no account is logged in. */
   characters(): number | null;
   open(what: 'enter' | 'owner' | 'characters' | 'profile' | 'scripts' | 'history' | 'about' | 'quit'): void;
@@ -180,7 +189,7 @@ export class StartMenu implements Page {
 
   shown(): void {
     this.renew = true;
-    // The clock goes on; the sky follows it now and then.
+    // The clock goes on; the light on the page follows it now and then.
     let n = 0;
     clearInterval(this.every);
     this.every = setInterval(() => {
@@ -241,7 +250,8 @@ export class StartMenu implements Page {
     const owner = this.h.owner();
     const main = rows.filter((r) => r.icon);
     const w = Math.min(360, v.w - 32);
-    const lines = this.message ? wrap(serif(16), this.message.text, w - 52, true) : [];
+    const said = this.message?.text ?? this.h.notice();
+    const lines = said ? wrap(serif(16), said, w - 52, true) : [];
     const flashH = Math.max(18, lines.length * 19);
     const h = 8 + 1 + 32 - 1 + 56 + 19 + (owner ? 38 : 0) + (main.length - 1) * 42 + flashH + 32 + 12 + 8;
     const b = { x: Math.round((v.w - w) / 2), y: geometry(v).panelTop, w, h };
@@ -289,7 +299,7 @@ export class StartMenu implements Page {
         hot(r, { x: cx - 52, y, w: 104, h: 32 });
       }
     }
-    lines.forEach((l, i) => s.text(b.x + w / 2, baseline(serif(16), y - flashH + i * 19, 19), l, serif(16), { color: this.message!.bad ? LK.flashFail : LK.flash, anchor: 'middle', shadow: [{ blur: 8, color: 'rgba(255,140,50,.6)' }] }));
+    lines.forEach((l, i) => s.text(b.x + w / 2, baseline(serif(16), y - flashH + i * 19, 19), l, serif(16), { color: this.message?.bad ? LK.flashFail : LK.flash, anchor: 'middle', shadow: [{ blur: 8, color: 'rgba(255,140,50,.6)' }] }));
     sheets.push({ id: 'start-menu', z: 7, rect: b, svg: s.toString() });
     sheets.push(this.saying(v, b.y + b.h));
     return { sheets, hots };

@@ -13,8 +13,9 @@ import type { CellPx, SceneSheet } from '../sheets';
 import { type Metal, lch, metalOf, mixLab, thin } from './ink';
 import { type Rect, Svg } from './svg';
 
-/** `[x, y, w, h, colour]`, logical px. */
+/** `[x, y, w, h, colour]`, logical px; `SKY` for a colour: the page with the weather on it. */
 export type Patch = [number, number, number, number, string];
+export const SKY = 'sky';
 /** A stripe across a strip: device px from the game, thickness, colour. */
 export type Stripe = [number, number, string];
 
@@ -26,6 +27,8 @@ export interface DockInk {
   clear: boolean;
   /** Glass: with no weather behind it the web paints it full, only its textures are thinner. */
   glass: boolean;
+  /** There is weather behind the panes. */
+  sky: boolean;
   /** The tint Plain. */
   plain: boolean;
   color: string;
@@ -37,11 +40,14 @@ export interface DockInk {
   ink: string;
   shade: string;
 }
-export function dockInk(s: Readonly<Settings>): DockInk {
+/** What is left of a glass's own colour over the weather (weather.css, without the blur). */
+export const GLASS = 0.64;
+export function dockInk(s: Readonly<Settings>, sky: boolean): DockInk {
   const { color, background } = s.dockLook;
   const page = s.appearance.bg;
   const light = dockLight(s);
   const border = paneBorder(color, page);
+  const fill = paneContentBg(color, page, true);
   const most = (k: number, top: number) => (c: number): number => Math.min(c * k, top);
   return {
     metal: metalOf(border, light),
@@ -49,9 +55,10 @@ export function dockInk(s: Readonly<Settings>): DockInk {
     light,
     clear: background === 'clear',
     glass: background === 'glass',
+    sky,
     plain: color === 'black',
     color,
-    fill: paneContentBg(color, page, true),
+    fill: sky && background === 'glass' ? thin(fill, GLASS) : fill,
     page,
     engrave: lch(border, 0.24, most(0.5, 0.035), 0.85),
     ink: lch(border, 0.3, most(0.9, 0.06)),
@@ -112,7 +119,7 @@ export function putSeps(art: DockArt, line: string, lip: string): void {
 /** Where the surface leaves the strip free, the page shows. */
 export function putCuts(art: DockArt): void {
   if (art.ink.clear) return;
-  for (const d of art.f.docks) for (const q of d.cuts) art.patches.push([d.px.x + q.x, d.px.y + q.y, q.w, q.h, art.ink.page]);
+  for (const d of art.f.docks) for (const q of d.cuts) art.patches.push([d.px.x + q.x, d.px.y + q.y, q.w, q.h, art.ink.sky ? SKY : art.ink.page]);
 }
 
 /** A docked pane's heading; the pane's corner is 0, 0. */
