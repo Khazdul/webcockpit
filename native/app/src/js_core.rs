@@ -10,6 +10,7 @@ use crate::model::*;
 use crate::net::{Address, Conn, NetEvent};
 use crate::paint::{PaintIn, Place, measure};
 use crate::scene::{Cells, Field, Layout, Op, Panel};
+use crate::running::Running;
 use crate::store::{Op as Write, Store};
 use serde::Deserialize;
 use std::cell::RefCell;
@@ -46,6 +47,9 @@ struct Host {
     dir: PathBuf,
     cloud: Option<Cloud>,
     store: Store,
+    running: Running,
+    /// The script an earlier start went away in.
+    left_running: Option<String>,
     addr: Address,
     /// The link's time may be asked for (link.rs).
     timed: bool,
@@ -75,7 +79,8 @@ pub fn start(addr: Address, dir: PathBuf, cloud: Option<Cloud>, speed: f64, time
                 let me = me.clone();
                 move |why| _ = me.send(CoreIn::Saved(why))
             }).expect("the app's data file");
-            let h = Host { dir, cloud, store, addr, timed, conn: Conn::default(), conn_no: 0, inbox: me, map, sky, paint, emit: Box::new(emit) };
+            let (running, left_running) = Running::open(&dir);
+            let h = Host { dir, cloud, store, running, left_running, addr, timed, conn: Conn::default(), conn_no: 0, inbox: me, map, sky, paint, emit: Box::new(emit) };
             HOST.set(Some(h));
             set_speed(speed);
             run(rx, enter);
@@ -424,6 +429,16 @@ fn set_secret(scope: &mut Scope, a: Args, mut r: Ret) {
     let t = s(scope, &a, 0);
     r.set_bool(keyring().is_some_and(|k| k.write(&t)));
 }
+fn left_running(scope: &mut Scope, _: Args, mut r: Ret) {
+    match host(|h| h.left_running.clone()).and_then(|t| v8::String::new(scope, &t)) {
+        Some(t) => r.set(t.into()),
+        None => r.set_null(),
+    }
+}
+fn set_running(scope: &mut Scope, a: Args, mut r: Ret) {
+    let t = s(scope, &a, 0);
+    r.set_bool(host(|h| h.running.set(&t)));
+}
 fn done() -> impl FnOnce(Done) + Send + 'static {
     let inbox = host(|h| h.inbox.clone());
     move |d| _ = inbox.send(CoreIn::Done(d))
@@ -583,7 +598,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     give!("emit" emit
         "connect" connect "send" send "close" close "read" read "write" write "list" list "remove" remove "changed" changed "userRead" user_read "userWrite" user_write "userList" user_list
         "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "pickImage" pick_image "openImage" open_image "cutImage" cut_image "painted" painted "measure" text_width "luaWasm" lua_wasm "post" post "sky" sky "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbRun" db_run "dbWrite" db_write "fatal" fatal
-        "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "http" http "linkTimed" link_timed "linkAsk" link_ask "pbkdf2" pbkdf2 "gzip" gzip "gunzip" gunzip "userOpen" user_open "userSave" user_save);
+        "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "leftRunning" left_running "setRunning" set_running "http" http "linkTimed" link_timed "linkAsk" link_ask "pbkdf2" pbkdf2 "gzip" gzip "gunzip" gunzip "userOpen" user_open "userSave" user_save);
     {
         use cloud::*;
         give!("hkdf" hkdf "aes" aes "hmac" hmac "sha256" sha256);
