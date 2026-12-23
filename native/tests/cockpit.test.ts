@@ -124,3 +124,13 @@ it('gives a sideways wheel, or one with Shift, to a script’s pane only', () =>
   }
   expect(got).toEqual([[3, 0], [3, 0], [0, 3]]);
 });
+
+it('sends a pane that is turned on again to the window anew', () => {
+  const sent: unknown[][] = [];
+  Object.assign(cockpit, { out: (w: unknown[]) => void sent.push(w) });
+  cockpit.setOn('map', false);
+  cockpit.flush();
+  cockpit.setOn('map', true);
+  cockpit.flush();
+  expect(sent.filter((w) => w[0] === 'pane' && w[1] === 'map')).toHaveLength(1);
+});

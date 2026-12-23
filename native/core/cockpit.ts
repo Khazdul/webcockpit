@@ -442,7 +442,11 @@ export class Cockpit {
       this.panes.get(id)!.onFill?.(null);
     }
     for (const id of this.panes.keys()) {
-      if (!seen.has(id)) this.setSize(id, 0, 0);
+      if (!seen.has(id)) {
+        this.setSize(id, 0, 0);
+        // (The window forgets what a pane that is not in the layout drew.)
+        this.sent.delete(id);
+      }
       const t = this.theme(id);
       const key = `${t.bg}|${t.fg}|${t.ansi.join()}`;
       if (this.themes.get(id) === key) continue;

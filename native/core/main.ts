@@ -66,6 +66,7 @@ import { Unsaved } from './unsaved';
 import { GameText, type TextWire } from './text';
 import { linkFetch } from './link';
 import { LuaLater } from './lua-later';
+import { runningMark } from './running';
 import { NEW_USER_SCRIPTS } from '../../src/scripts/bundled';
 
 // ------------------------------------------------------------ to the window
@@ -264,8 +265,9 @@ const padding = (): number => Math.round(store.get().appearance.padding * cell.d
 let mapCell: typeof cell | null = null;
 const files = new MapFiles(lazyDb(undefined, { device: true }), (n, bytes) => host.post(host.pack({ t: 'check', n, bytes })), () => out(['pick']));
 const map = new MapView({ ...paneEnv, bus, files, marks, notes, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw) });
+const liveRuns = playedRuns({ deriver: runEvents, recorder, library: () => runs.library() });
 const statistics = new StatisticsView({
-  ...paneEnv, ...playedRuns({ deriver: runEvents, recorder, library: () => runs.library() }),
+  ...paneEnv, ...liveRuns,
   tip: (text) => cockpit.say('statistics', text), copy: (text) => (out(['copy', text, false]), out(['copy', text, true])),
 });
 for (const p of [character, new GroupView(paneEnv, looks, (who) => menus.openLook(who)), new TimersView(paneEnv), comm, map, statistics]) cockpit.add(p);
@@ -274,7 +276,8 @@ game.subscribe((part) => {
   if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
   if (part === 'char') cockpit.relayout(); // the name is a title
 });
-const weather = new Weather({ bus, game, settings: store, cockpit, playing: () => menus.playing, post: (m) => host.sky(host.pack(m)) });
+const weather = new Weather({ bus, game, settings: store, cockpit, playing: () => menus.playing, post: (m) => host.sky(host.pack(m)),
+  runs: { subscribe: (fn) => runEvents.subscribe(fn), live: () => liveRuns.runs.current()?.events ?? [], chain: () => liveRuns.runs.chainEvents() } });
 cockpit.onLaid = () => weather.sync();
 store.subscribe(() => weather.sync());
 cockpit.onLayout(() => {
@@ -460,7 +463,8 @@ async function startScripts(): Promise<void> {
     print: (rows) => text.print(rows),
     message: sys,
     cols: () => cols,
-    storage: localStorage,
+    // (The hang guard's: the host keeps nothing else there.)
+    storage: runningMark(host, localStorage) as Storage,
     gmcp,
     // What they show goes to the recorded run too (ADR 0053 P1).
     panes: new RecordingPaneSurface(new PaneSurface(cockpit, store), (id, snap) => bus.emit('view.pane', { id, snap })),
@@ -649,6 +653,12 @@ Object.assign(globalThis, {
       .catch((e: unknown) => sys(`Scripts could not start: ${e instanceof Error ? e.message : String(e)}`))
       .then(async () => {
         if (!(await cloud.fresh())) {
+          // After a log out the one chosen may be the account's, which the guest does not have.
+          const names = await profiles.names();
+          if (!names.includes(settings.profile) && names.includes('default')) {
+            settings.profile = 'default';
+            saveSettings();
+          }
           menus.ready(said);
           return cloud.start();
         }

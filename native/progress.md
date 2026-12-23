@@ -2,21 +2,27 @@
 
 ## Start here
 
-2026-12-22: the first version is built, its sync is on for the owner's
-account, and `native/` is on `main` (not pushed). The owner then asked for
-menus and the web's look (`notes/plan-menus.md`): the start page and the bar
-are built, seen by the owner the same evening ("allt ser okej ut").
+2026-12-23, the night: nearly all of the web client is in the app, on `main`
+and pushed (`notes/plan-night.md`: what was asked and what is allowed).
 
-1. What the owner says disturbs them.
-2. The play view as the web's: under way (docks, Character; then Group, Comm,
-   Timers).
-3. Later, on the owner's word: visual details, such as motion between the
-   menus and the weather behind them.
-4. Still useful: trials of sleep, lost net and crash; a desktop entry and a
-   fixed place for the installed app.
+1. **The owner's folder is to be repaired before the app is started.** At
+   00:35 a builder's check without `--dir` wrote invented data in
+   `~/.config/mumecockpit`. The app is closed; the owner has been asked and
+   has not answered. The tool and its use: `tools/undo-stray-start.ts`
+   (dry run, `--do`, one sync on the start page, `--check`). Without it the
+   first start sends the invented data to the account.
+2. What the owner says disturbs them.
+3. Under way: the balloons; some 0.1 ms of text latency that came between
+   `37b3a5af` and `1cec67aa`; the branch `gmcp-lazy` (what a running script
+   costs a message; it is in `src/`, so the owner decides); a second look at
+   the whole beside the web (`notes/second-look.md`).
+4. Not built: sharing and publishing runs, Spotlights, Community, motion in
+   the menus; a desktop entry and a fixed place for the installed app.
 
-Open with the owner, no hurry: approval of `intent.md` (they want to play
-first), and whether others ever get the app (decides on a package).
+Waits for the owner: may scripts' code (`script`) be written to the account;
+the official series against powwow (theirs to say when); how many daily
+backups to keep; a name of the app's own in the usage statistics (a web
+release); approval of `intent.md`.
 
 ## Status
 
@@ -30,7 +36,12 @@ first), and whether others ever get the app (decides on a package).
 | Popped-out panes | built |
 | Sync | on for the owner's account, all kinds of the first version, verified by the owner 2026-12-22 |
 | Start page and menu bar | built; tried by the owner 2026-12-22. Log out and change of account tried on a local service only |
-| The web's look in play | under way |
+| The web's look in play | built: docks, Character, Group, Comm, Timers, Statistics, each with its Gear |
+| Profile and script editors | built 2026-12-22; scripts' code stays in the app |
+| Looks: choose, own images, share | built; written to the account on the owner's word |
+| Characters, History, Statistics, playing a run | built 2026-12-23 |
+| Usage statistics | the app is counted as `other` |
+| Weather | built, over the game and behind the start page; balloons under way |
 | Intent and spec | drafts 2026-12-22, for the owner's approval |
 
 Official, 2026-12-22 (`notes/research/latency/series-native-p1.sh`; through
@@ -157,3 +168,18 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 - Game text is drawn before the panes are worked out (the owner's word).
   Unofficial, old and new build in turn: 1.42 and 1.45 ms median before, 1.05
   and 1.05 after. The official walk series run again: the median limit is met.
+
+### 2026-12-23 (the night from the 22nd)
+
+- Several builders in worktrees, each step reviewed, tried and merged alone;
+  `main` pushed after each on the owner's word for this night.
+- Built: the rows new in the table above, layouts, columns and splits, search
+  in the text, links, MUME's editor. New kinds on the owner's word: looks,
+  lookImage, character.
+- `notes/parity.md`: 50 things the web has and the app had not. Fixed among
+  them: a macro could answer a password prompt, two starts wrote over each
+  other, a failed write was told to nobody.
+- An incident: "Start here" 1. Since then a check without a folder of its own
+  refuses to start (`folder::of`).
+- Latency, unofficial, quiet machine, medians: 1.21 ms before the weather,
+  1.32 after, with the weather on or off. Looked into.

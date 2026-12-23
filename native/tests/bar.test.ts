@@ -111,3 +111,14 @@ it('Settings goes by the keys', () => {
   keys('Escape');
   expect(ui.top).toBeUndefined();
 });
+
+it('leaving with the stars it had saves the run too: it may be a later one of a saved evening', async () => {
+  const { store, ui, bar } = setup();
+  const did: string[] = [];
+  ui.push(new ExitPopup(ui, bar, store, {
+    rateable: () => true, rating: async () => 4, rate: async (n) => void did.push(`rate ${n}`), exit: () => did.push('exit'),
+  }));
+  await Promise.resolve();
+  ui.key('y', 'y');
+  await vi.waitFor(() => expect(did).toEqual(['rate 4', 'exit']));
+});

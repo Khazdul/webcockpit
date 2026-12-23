@@ -19,6 +19,7 @@ mod output;
 mod paint;
 mod play;
 mod raw_core;
+mod running;
 mod scene;
 mod sky;
 mod store;
@@ -46,6 +47,7 @@ use std::{
     sync::mpsc::channel,
     time::{Duration, Instant},
 };
+use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 use winit::{
     application::ApplicationHandler,
     event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause, WindowEvent},
@@ -87,8 +89,6 @@ const PULL: Duration = Duration::from_millis(50);
 const MIN_GAP: Duration = Duration::from_millis(3);
 /// How often the core hears that the mouse moves in a played run.
 const STIR: Duration = Duration::from_millis(200);
-/// After so many pictures one without game text (the weather, the map) is drawn twice (`draw_soon`).
-const SPARE_EVERY: u32 = 10;
 /// Half a blink of the caret.
 const BLINK: Duration = Duration::from_millis(500);
 
@@ -247,6 +247,8 @@ struct App {
     find: Option<(Input, (usize, usize))>,
     mods: ModifiersState,
     altgr: keys::AltGr,
+    /// The last key was a dead one that ran a macro.
+    dead_ran: bool,
     mouse: (f32, f32),
     /// The last press: when, where, how many in a row.
     click: (Instant, (f32, f32), u32),
@@ -263,8 +265,6 @@ struct App {
     /// The last picture that brought game text.
     last_text: Instant,
     dirty: bool,
-    /// Pictures since the last two in a row (`draw_soon`).
-    singles: u32,
     /// The caret has stood still since then: it shows, and blinks from there on.
     still: Instant,
     /// The blink was drawn as on.
@@ -570,16 +570,7 @@ impl App {
     fn draw_soon(&mut self, el: &ActiveEventLoop) {
         let last = if self.fresh { self.last_text } else { self.last_draw };
         if last.elapsed() >= MIN_GAP {
-            let text = self.fresh;
             self.draw();
-            // Mesa gives the window's third buffer back after 20 pictures that did without it, and text
-            // that comes while the screen still holds two then waits 5 ms for a new one. Two pictures
-            // in a row keep it.
-            self.singles += 1;
-            if !text && self.singles >= SPARE_EVERY {
-                self.singles = 0;
-                self.draw();
-            }
         } else {
             self.dirty = true;
             self.wait(el);
@@ -638,6 +629,7 @@ impl App {
         }
         let Cell { w: cw, .. } = g.cell;
         self.shown.as_mut().unwrap_or(&mut self.text).draw(g, gx, gy, gw, gh);
+        g.balloons(true, None);
         tell_link(&self.text, &mut self.told_link, &mut self.panes, &win.window, grid.cell(self.mouse.0, self.mouse.1));
         // The input line: `> `, then the text; what is selected is inverse. (A played run has none.)
         if !played {
@@ -702,7 +694,8 @@ impl App {
         if self.marks {
             eprintln!("mark {}", if self.fresh { "text" } else { "other" });
         }
-        if std::mem::take(&mut self.fresh) {
+        let text = std::mem::take(&mut self.fresh);
+        if text {
             self.last_text = Instant::now();
         }
         // The weather gets no further than the screen asks for: a window that nobody sees has none.
@@ -711,6 +704,12 @@ impl App {
             win.window.pre_present_notify();
         }
         win.surface.swap_buffers(&win.ctx).expect("swap");
+        // Asking for its age makes Mesa choose the next picture's buffer now, while the screen holds
+        // the last two: so the window goes round three, and none is given back for want of use. Left
+        // to the next drawing, the choice took 5 ms when that was game text and a new buffer was due.
+        if !text {
+            win.surface.buffer_age();
+        }
         if sky && self.playing {
             let _ = self.to_sky.send(sky::SkyIn::Shown); // (A check's window is never seen.)
         } else if sky {
@@ -763,7 +762,8 @@ impl App {
             let (tx, rx) = channel();
             (self.to_core)(UiEvent::Quit(tx));
             let _ = rx.recv_timeout(Duration::from_secs(5));
-            std::process::exit(0);
+            // (Without the graphics driver's own farewell: the map and the weather may still be drawing.)
+            unsafe { libc::_exit(0) }
         }
         self.last_draw = Instant::now();
         self.dirty = false;
@@ -1392,7 +1392,14 @@ impl App {
     fn on_key(&mut self, el: &ActiveEventLoop, ev: KeyEvent) {
         self.altgr.key(ev.physical_key, &ev.logical_key, ev.state == ElementState::Pressed);
         if ev.state == ElementState::Pressed {
-            self.on_press(el, keys::name(ev.physical_key, self.mods), &ev.logical_key, ev.text.as_deref());
+            let name = keys::name(ev.physical_key, self.mods);
+            // (A modifier's own press is not the next key.)
+            if name.is_some() && std::mem::take(&mut self.dead_ran) && !self.altgr.held() && !ev.repeat
+                && let Some(key) = keys::unaccented(&ev.key_without_modifiers(), &ev.logical_key, ev.text.as_deref())
+            {
+                return self.on_press(el, name, &key, key.to_text());
+            }
+            self.on_press(el, name, &ev.logical_key, ev.text.as_deref());
         }
     }
 
@@ -1448,6 +1455,7 @@ impl App {
             if let Some(w) = &self.win {
                 w.window.reset_dead_keys();
             }
+            self.dead_ran = matches!(key, Key::Dead(_));
             return (self.to_core)(UiEvent::Key(name.clone()));
         }
         if self.panes.focus.is_some() {
@@ -1902,7 +1910,7 @@ fn main() {
     } else {
         let paint = paint::start(move |s| _ = proxy_paint.send_event(AppEvent::Sheet(s)));
         let tx = js_core::start(addr, dir, cloud, speed, timed, args.iter().any(|a| a == "--enter"), to_map.clone(), to_sky.clone(), paint, emit);
-        let (core, shared, sky_shared) = (tx.clone(), pictures.clone(), layers.clone());
+        let (core, shared, sky_shared, ear) = (tx.clone(), pictures.clone(), layers.clone(), to_sky.clone());
         map_start = Some(Box::new(move |config, win| {
             let gl = || {
                 let (ctx, display) = (map_context(config, win), config.display());
@@ -1915,7 +1923,7 @@ fn main() {
             };
             let (map_gl, sky_gl) = (gl(), gl());
             let map = move || map::run(map_rx, core, shared, map_gl, move || _ = map_proxy.send_event(AppEvent::Map));
-            let sky = move || sky::run(sky_rx, sky_shared, speed, sky_gl, move || _ = sky_proxy.send_event(AppEvent::Sky));
+            let sky = move || sky::run(ear, sky_rx, sky_shared, speed, sky_gl, move || _ = sky_proxy.send_event(AppEvent::Sky));
             let thread = |name: &str| std::thread::Builder::new().name(name.into()).stack_size(8 << 20);
             [thread("map").spawn(map).expect("the map's thread"), thread("sky").spawn(sky).expect("the weather's thread")]
         }));
@@ -1972,6 +1980,7 @@ fn main() {
         find: None,
         mods: ModifiersState::default(),
         altgr: keys::AltGr::default(),
+        dead_ran: false,
         mouse: (0.0, 0.0),
         click: (Instant::now(), (0.0, 0.0), 0),
         in_input: false,
@@ -1983,7 +1992,6 @@ fn main() {
         told_link: None,
         last_text: Instant::now() - MIN_GAP,
         dirty: false,
-        singles: 0,
         still: Instant::now(),
         lit: true,
         focused: false,

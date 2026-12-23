@@ -35,7 +35,14 @@
   window that nobody sees has none, and 30 a second at most (12 without the
   keys, one now and then for a still sky). The thread starts with the first
   weather.
-- `SPARE_EVERY` (`app/src/main.rs`): why every tenth picture is drawn twice.
+- After a picture without game text the next one's buffer is chosen at once (`draw_now`,
+  `buffer_age`): left to the drawing, one text in a hundred waited 5 ms for
+  a new buffer while anything moved.
+- The balloons are the web's code, unchanged (`src/weather/balloons`), on a
+  page just big enough for them (`core/page.ts`: elements, CSS, animations)
+  in the weather's thread. Each part of one is a picture painted once, on a
+  thread of its own, and laid by the graphics card (`core/page-paint.ts`);
+  a balloon that is far away is one still picture (`core/balloons.ts`).
 - The start page, its pages, the bar and the popups are sheets: pictures the
   paint thread makes and the window lays over the rest. Text never waits for
   one. Their numbers are the web's CSS, the sky is the web's own code.
@@ -93,6 +100,9 @@
 - What the disk does not take is told at once, marked in the bar, kept in
   memory and tried again every few seconds. One start at a time has the data
   folder. `log.txt` there has the app's errors, small and without anything quoted.
+- The script that runs has its name in `running` in the data folder, written
+  before its call goes on and taken away after: a start that finds one there
+  turns that script off (the web's hang guard, ADR 0051).
 - Commands and rules as the web. Typed settings (`#alias`, `#action`, …) are
   saved to the profile. The app's own commands: `#login`, `#logout`, `#sync`,
   `#runs`, `#profile`, `#panes`.
@@ -115,6 +125,10 @@
   text, under the panes that are Glass or Clear, and over all when the
   character is stunned or dying. `#weather rain night` tries one out,
   `#weather` alone gives the game's back, `#weather off` stops it.
+- Balloons (off until turned on, as in the web client): the character's
+  people come by in one with each kill, level, death and achievement. The
+  ratings are Statistics'. `#weather balloon [as elf] [superb]` sends one up,
+  `#weather balloon race` tells whose it would be.
 
 ## 4. Panes
 
@@ -194,6 +208,7 @@ minutes. New accounts, recovery and community are the web site's.
 | `tools/evening.sh` | hours of play sped up: memory, pace, what is stored |
 | `tools/pace.sh` | unofficial latency with a moving map and fed panes, hidden |
 | `tools/own-windows.sh` | the panes' own windows, and bound dead keys, with real keys in a nested compositor |
+| `tools/hang.sh` | a script that hangs, and the app killed: at the next start that script is off, and only then. In a compositor of its own |
 | `tools/two-starts.sh`, `tools/mouse.sh`, `tools/ending.sh`, `tools/login-restart.sh` | one folder, one app; clicks and drags; the ends that nobody asked for; the starts at a log in and out. In a compositor of their own |
 | `tools/cloud-account.sh` | what the app wrote, read by the web's code (local service only) |
 | `../notes/research/latency/series-native-p1.sh` | latency, with powwow in the same series (`WALK=1`: moving map, fed panes); mains, performance, nobody at the machine |

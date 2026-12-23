@@ -3,7 +3,7 @@
 
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ScriptLibrary } from '../../src/scripts/library';
-import { writing } from '../core/cloud';
+import { noRoom, writing } from '../core/cloud';
 import { draftOf, drafts } from '../core/drafts';
 import { Buffer } from '../core/ui/buffer';
 import { LUA, longSpans, luaTokens } from '../core/ui/lang-lua';
@@ -254,4 +254,10 @@ it('settings of a script in the account are not deleted there while its code sta
   expect(await w('scriptData', 'script').remove('scriptData', 'id', 1)).toBe('gone');
   expect(await w('scriptData').put('script', 'id', 0, '')).toMatchObject({ status: 'full' });
   expect(remote.put).not.toHaveBeenCalled();
+});
+
+it('a script of one\'s own that stays here does not make the account look full', () => {
+  const ours = (kind: string): boolean => kind !== 'script';
+  expect(noRoom([{ kind: 'script', key: 'mine', state: 'full' }, { kind: 'profile', key: 'a', state: 'synced' }], ours)).toBe(false);
+  expect(noRoom([{ kind: 'script', key: 'mine', state: 'full' }, { kind: 'profile', key: 'a', state: 'full' }], ours)).toBe(true);
 });

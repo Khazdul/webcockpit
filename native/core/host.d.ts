@@ -23,6 +23,9 @@ interface Host {
   userRead(path: string): ArrayBuffer | null;
   userWrite(path: string, text: string): void;
   userList(dir: string): string[];
+  /** The script an earlier start of the app went away in, or null; the one that runs now ('': none), false when it could not be written (app/src/running.rs). */
+  leftRunning(): string | null;
+  setRunning(name: string): boolean;
   random(n: number): ArrayBuffer;
   /** A packed message to the other thread: the core's to the map, the map's to the core. */
   post(b: ArrayBuffer): void;
@@ -35,8 +38,11 @@ interface Host {
   glPresent(): void;
   /** The weather's thread only (app/src/sky.rs): the steps of gl-canvas.ts; rows of a canvas as RGBA; the canvases that are the picture now, 0 for an empty one. */
   skyPlay(steps: Float32Array): void;
-  skyPixels(id: number, x: number, y: number, w: number, h: number, rows: Uint8Array): void;
-  skyPresent(back: number, front: number, page: boolean): void;
+  skyPixels(id: number, x: number, y: number, w: number, h: number, rows: Uint8Array, premultiplied?: boolean): void;
+  /** `sheet`: the balloons', so many px of it in use, and what lies where (balloons.ts `PLACE` numbers each). */
+  skyPresent(back: number, front: number, page: boolean, sheet?: number, used?: number, places?: Float32Array): void;
+  /** Has an SVG painted at `scale`; `skyDrawn` gets it. */
+  skyArt(id: number, svg: string, scale: number): void;
   /** The core's: a packed message to the weather. */
   sky(b: ArrayBuffer): void;
   /** The menus (app/src/paint.rs): a sheet's picture from SVG, in logical px; canvas steps; the width of text. */

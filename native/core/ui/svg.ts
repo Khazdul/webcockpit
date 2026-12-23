@@ -67,7 +67,7 @@ export const caps = (size: number, track = 0): Font => ({ family: 'Cormorant SC'
 export const mono = (size: number, bold = false): Font => ({ family: 'Hack', size, bold });
 
 /** Ascent and descent of the bundled files (hhea), em. */
-const METRICS: Record<string, [number, number]> = { [DISPLAY]: [0.976, 0.372], [SERIF]: [0.924, 0.287], 'Cormorant SC': [0.924, 0.287], 'Cormorant Lining': [0.924, 0.287], Hack: [0.928, 0.236] };
+const METRICS: Record<string, [number, number]> = { [DISPLAY]: [0.976, 0.372], [SERIF]: [0.924, 0.287], 'Cormorant SC': [0.924, 0.287], 'Cormorant Lining': [0.924, 0.287], Hack: [0.928, 0.236], 'WCB Engraved': [0.9053, 0.3633], 'WCB Engraved SC': [0.9053, 0.3633] };
 
 /** The other families of the game text, shown in the list of them: every letter as wide (the core never waits for a file of theirs). */
 const MONO = new Map(Object.values(FONTS).filter((f) => f.regular && !METRICS[f.family]).map((f) => [f.family, f.advanceEm]));
@@ -100,13 +100,16 @@ export function fit(f: Font, text: string, w: number): string {
   while (n > 0 && width(f, `${text.slice(0, n).trimEnd()}…`) > w) n--;
   return `${text.slice(0, n).trimEnd()}…`;
 }
-/** `text` in lines at most `w` wide. `balance`: as even as they can be (`text-wrap: balance`). */
-export function wrap(f: Font, text: string, w: number, balance = false): string[] {
+/** `text` in lines at most `w` wide. `balance`: as even as they can be (`text-wrap: balance`); `hyphens`: a line may end at one, too. */
+export function wrap(f: Font, text: string, w: number, balance = false, hyphens = false): string[] {
+  const words = text.split(/\s+/).filter(Boolean).flatMap((v) => (hyphens ? v.split(/(?<=\p{L}-)(?=\p{L})/u) : [v]));
   const fill = (most: number): string[] => {
     const lines: string[] = [];
     let line = '';
-    for (const word of text.split(/\s+/).filter(Boolean)) {
-      const next = line ? `${line} ${word}` : word;
+    let last = '';
+    for (const word of words) {
+      const next = line ? `${line}${hyphens && last.endsWith('-') ? '' : ' '}${word}` : word;
+      last = word;
       if (line && width(f, next) > most) {
         lines.push(line);
         line = word;
