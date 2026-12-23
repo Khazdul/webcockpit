@@ -1,0 +1,72 @@
+# The desktop app (native/) on each system it is for: built, its tests run,
+# and where it draws, its scenes compared with native/reference. Publishes
+# nothing and has no secrets. The web's deploy is deploy.yml, on `v*` tags
+# only; this one is never started by a tag.
+name: native
+
+on:
+  push:
+    branches: [main, 'native/**']
+    paths: ['native/**', '!native/**.md', 'src/**', 'public/**', 'tests/fixtures/**', 'package.json', 'package-lock.json', '.github/workflows/native.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    strategy:
+      fail-fast: false
+      matrix:
+        # `scenes`: the app draws there. A stub (native/platforms/<system>) is only built and tested.
+        include:
+          - { system: linux, on: ubuntu-24.04, scenes: true }
+          - { system: windows, on: windows-2025, scenes: false }
+          - { system: macos, on: macos-15, scenes: false }
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # (The sources go into the program as they are, row ends too.)
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            native/app/target
+          key: native-${{ matrix.system }}-${{ hashFiles('native/app/Cargo.lock') }}
+      - name: Build
+        working-directory: native/app
+        run: cargo build --release --locked
+      - name: Tests of the app
+        working-directory: native/app
+        run: cargo test --release --locked
+      - name: Tests of the system's own part
+        working-directory: native/platforms/${{ matrix.system }}
+        run: cargo test
+      - name: What the scenes need
+        if: matrix.scenes && matrix.system == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends weston libegl1 libgles2 libgl1-mesa-dri libwayland-egl1 libxkbcommon0 fontconfig
+      - name: Scenes
+        if: matrix.scenes
+        run: ${{ matrix.system == 'linux' && 'native/platforms/linux/tools/headless.sh' || '' }} node native/tools/scenes.mjs --out pictures --slow 3 --jobs 2
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.scenes
+        with:
+          name: scenes-${{ matrix.system }}
+          path: pictures
+          if-no-files-found: ignore
