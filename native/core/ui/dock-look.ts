@@ -43,7 +43,7 @@ export function dockRows(p: Pen, store: SettingsStore, row: Row): void {
 
 export class DockPopup extends Popup {
   readonly id = 'dock';
-  protected readonly wide = 20.5;
+  protected readonly wide = 23;
   protected override readonly title = 'Dock look';
   constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly button: Rect) {
     super(ui, bar, store);

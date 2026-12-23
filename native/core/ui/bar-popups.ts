@@ -239,7 +239,7 @@ export class ExitPopup extends Popup {
     if (this.busy) return;
     this.busy = true;
     // Leaving matters more than the save.
-    if (this.rateable && this.touched) await this.h.rate(this.stars).catch(() => {});
+    if (this.rateable) await this.h.rate(this.stars).catch(() => {});
     this.h.exit();
   }
   protected override other(name: string, text: string): boolean {

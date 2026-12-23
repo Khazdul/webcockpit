@@ -6,6 +6,7 @@ import type { Bus } from '../../src/core/bus';
 import { type Line, type StyleRun, TRUECOLOR } from '../../src/core/types';
 import { type RoomNotes, isExitsLine } from '../../src/map/notes';
 import type { Settings } from '../../src/settings/types';
+import { PLAYING_COMMANDS } from '../../src/net/session';
 import { themeColors } from '../../src/theme/apply';
 import type { StyledRow } from '../../src/ui/output-pane';
 import { type WireLink, linksOf } from './links';
@@ -104,6 +105,8 @@ export class GameText {
       this.out(['line', t, [[0, t.length, this.ui(m.kind === 'error' ? 'err' : m.kind === 'warn' ? 'note' : 'item'), -1, 0]], 2]);
     });
     bus.on('cmd.sent', (c) => {
+      // The width commands sent at the login: unseen then, so when played too (as the web's output pane).
+      if (c.replay && PLAYING_COMMANDS.includes(c.text)) return;
       if (!c.secret && c.echo !== false && c.text !== '') this.out(['echo', c.text]);
     });
   }
