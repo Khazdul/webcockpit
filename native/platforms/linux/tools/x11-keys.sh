@@ -1,6 +1,6 @@
 #!/bin/bash
 # Real keys and a real mouse on X11, with a window manager: APP=<program> tools/x11.sh tools/x11-keys.sh
-# (WM=openbox). Needs xdotool and xclip.
+# (WM=openbox). Needs xdotool, xclip and setxkbmap.
 cd "$(dirname "$0")/../../.." || exit 1
 [ "$XDG_SESSION_TYPE" = x11 ] && [ -z "$WAYLAND_DISPLAY" ] || { echo "only in tools/x11.sh"; exit 1; }
 t=$(mktemp -d) port=$((20000 + RANDOM % 20000))
@@ -16,7 +16,9 @@ sleep 2; xdotool windowfocus --sync "$w" 2> /dev/null; sleep 0.3
 say() { xdotool type --delay 15 "$1"; xdotool key Return; sleep "${2:-0.7}"; }
 say Gittan; got 'typed letters and Enter' Gittan
 say pw 1.2
-say 'say Hej ÅÄÖ é'; got 'letters past ASCII' 'say Hej ÅÄÖ é'
+# (A layout that has them: for others xdotool makes a key with one letter, which X reads as a small one.)
+setxkbmap se; sleep 0.3; say 'say Hej ÅÄÖ åäö'; got 'letters past ASCII' 'say Hej ÅÄÖ åäö'
+xdotool type 'say '; xdotool key dead_acute e Return; sleep 0.6; got 'a dead key' 'say é'
 say '#macro {Ctrl+F5} {score all}'; xdotool key ctrl+F5; sleep 0.5; got 'a key with Ctrl' 'score all'
 say '#macro {Numpad8} {north}'; xdotool key KP_8; sleep 0.5; got 'the number pad' north
 echo -n 'say pasted' | xclip -i -selection clipboard; xdotool key ctrl+a ctrl+v Return; sleep 0.6; got 'Ctrl+V' 'say pasted'

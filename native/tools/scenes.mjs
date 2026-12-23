@@ -7,6 +7,7 @@
 //     --via <script>   starts the app: <script> <WxH> <log> <app> <arguments...>
 //     --slow <n>       every wait n times as long, for a machine without a graphics card
 //     --jobs <n>       so many at a time (3)
+//     --title <n>      a title bar of so many pixels is taken from the window's height (GNOME): asked for on top
 //     --at <n>         n times the size and the scale; not for ../reference
 // A scene is a `--play` file (app/src/play.rs) whose first rows say how it is run:
 //   # size WxH@scale    # args ...    # sky ?sky…    # leave x y w h (shares of the picture that are not compared)
@@ -29,7 +30,7 @@ const root = path.resolve(import.meta.dirname, '..');
 const text = { type: 'string' };
 const { values: o, positionals } = parseArgs({
   allowPositionals: true,
-  options: { app: text, out: text, against: text, update: { type: 'boolean' }, via: text, slow: text, jobs: text, at: text },
+  options: { app: text, out: text, against: text, update: { type: 'boolean' }, via: text, slow: text, title: text, jobs: text, at: text },
 });
 const app = path.resolve(o.app ?? path.join(root, 'app/target/release', process.platform === 'win32' ? 'mumecockpit.exe' : 'mumecockpit'));
 const reference = path.join(root, 'reference');
@@ -75,7 +76,7 @@ async function picture(name, scene) {
   const most = waits + 20_000 * slow;
   const game = spawn(process.execPath, [path.join(root, 'tools/fake-login.mjs'), port, Math.ceil(most / 1000)], { stdio: 'ignore' });
   await sleep(400);
-  const args = ['--tcp', `127.0.0.1:${port}`, '--dir', dir, '--size', `${scene.size}@${scene.scale}`, '--play', steps, ...scene.args];
+  const args = ['--tcp', `127.0.0.1:${port}`, '--dir', dir, '--size', `${scene.size.replace(/\d+$/, (h) => Number(h) + Number(o.title ?? 0))}@${scene.scale}`, '--play', steps, ...scene.args];
   const logged = fs.openSync(log, 'w');
   const own = o.via
     ? spawn(path.resolve(o.via), [scene.size, log, app, ...args], { stdio: 'inherit' })
