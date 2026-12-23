@@ -23,6 +23,6 @@ it('says what a log out throws away', () => {
 
 it('says after a login that what the guest made is kept', () => {
   expect(guestWords(0, 0, 0)).toBeNull();
-  expect(guestWords(1, 0, 0)).toBe('What you had without an account, 1 profile, is kept in this app: it is back when you log out.');
-  expect(guestWords(2, 1, 3)).toBe('What you had without an account, 2 profiles, 1 script and 3 recorded runs, is kept in this app: they are back when you log out.');
+  expect(guestWords(1, 0, 0)).toBe('Kept from before the login: 1 profile. Back when you log out.');
+  expect(guestWords(2, 1, 3)).toBe('Kept from before the login: 2 profiles, 1 script and 3 recorded runs. Back when you log out.');
 });

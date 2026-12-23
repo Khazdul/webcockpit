@@ -139,8 +139,8 @@ export function lostWords(list: readonly Unsynced[], drafts: readonly string[], 
 export function guestWords(profiles: number, scripts: number, evenings: number): string | null {
   const n = (k: number, one: string): string[] => (k ? [`${k} ${one}${k > 1 ? 's' : ''}`] : []);
   const what = [...n(profiles, 'profile'), ...n(scripts, 'script'), ...n(evenings, 'recorded run')];
-  const one = profiles + scripts + evenings === 1;
-  return what.length ? `What you had without an account, ${and(what)}, is kept in this app: ${one ? 'it is' : 'they are'} back when you log out.` : null;
+  // (Short: the start page has room for two lines.)
+  return what.length ? `Kept from before the login: ${and(what)}. Back when you log out.` : null;
 }
 
 const WHY: Partial<Record<FlowErrorCode, string>> = {
