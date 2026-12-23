@@ -28,7 +28,8 @@ PLAN=()
 # ---------------------------------------------------------------- the machine
 
 bat() { cat /sys/class/power_supply/BAT*/status 2>/dev/null | paste -sd, -; }
-locked() { loginctl show-session "$(loginctl | awk -v u="$USER" '$3==u{print $1; exit}')" -p LockedHint --value 2>/dev/null; }
+# (hyprlock does not set LockedHint when it is started without logind: seen 2026-12-23, a series ran under it.)
+locked() { if pgrep -x hyprlock >/dev/null; then echo yes; return; fi; loginctl show-session "$(loginctl | awk -v u="$USER" '$3==u{print $1; exit}')" -p LockedHint --value 2>/dev/null; }
 workspace() { hyprctl activeworkspace | head -1 | cut -d' ' -f2; }
 profile() { powerprofilesctl get 2>/dev/null; }
 # The load line (review r5/r6): the busiest process over one second (top's second sample), as name:%CPU.

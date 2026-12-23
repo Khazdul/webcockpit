@@ -216,3 +216,9 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 - Checked: the web's unit tests 7092 and its full e2e (2474 passed; 4 failed
   under load and passed alone), 81 of e2e again after the later fixes; the
   app's own tests and window checks.
+- The walk series beside powwow ran 09:09-09:17 under a locked screen
+  (hyprlock since 05:22; `LockedHint` said no), so it is **not official**.
+  Text: powwow 2.07 / 6.84, the app 2.07 / 6.81 (median / p90). No replies:
+  the bench types only with the focus on its window. `locked` in
+  `series-93-lib.sh` asks for hyprlock too now. To be run again, unlocked
+  and with nobody at the machine (`P1_DIR=...-walk3` holds this one).
