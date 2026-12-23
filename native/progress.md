@@ -224,3 +224,5 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 - "Update the client" stood on the start page for good: two of the web's settings
   items, met by a build that had no format for them, kept the mark `newer`. The
   engine corrects a stale mark now (`src/cloud/sync/engine.ts`).
+- A borderless pane shows the hand on its top row also where it has a mouse of its
+  own (Comm, the map, Statistics); the row could be dragged all along.

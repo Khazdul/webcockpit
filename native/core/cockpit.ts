@@ -946,7 +946,7 @@ export class Cockpit {
     const soft = !!u?.box && !headed && !grip && !button && !edge && !edges && Math.floor(y) === u.box.content.y;
     const mine = u && !button && !hot && !edge && !edges && !title && !grip ? this.panes.get(u.id)?.onMouse : undefined;
     const arrows = edge ? edge.cursor : { '': '', n: 'ns', s: 'ns', w: 'ew', e: 'ew', nw: 'nwse', se: 'nwse', ne: 'nesw', sw: 'nesw' }[edges];
-    this.setCursor(button || (hot?.go && !edges) ? 'pointer' : arrows || (title || grip || (soft && !mine) ? 'grab' : ((mine && this.panes.get(u!.id)?.cursorAt?.(u!.x, u!.y)) ?? (u ? 'default' : inside(this.game, x, y) ? 'text' : 'default'))));
+    this.setCursor(button || (hot?.go && !edges) ? 'pointer' : arrows || (title || grip || soft ? 'grab' : ((mine && this.panes.get(u!.id)?.cursorAt?.(u!.x, u!.y)) ?? (u ? 'default' : inside(this.game, x, y) ? 'text' : 'default'))));
     const tip = button ? this.buttonTip(u!.id, button.what) : (hot?.tip ?? '');
     if (tip !== this.pressedTip) this.pressedTip = '';
     // (What a pane said of its own stays while the pointer is in it.)

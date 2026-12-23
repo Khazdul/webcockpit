@@ -2,7 +2,7 @@
 
 import { beforeEach, expect, it } from 'vitest';
 import { type PaneId, scriptPaneId } from '../../src/layout/types';
-import { splitPane } from '../../src/layout/model';
+import { floatPane, splitPane } from '../../src/layout/model';
 import { SettingsStore } from '../../src/settings/store';
 import { Cockpit } from '../core/cockpit';
 
@@ -147,4 +147,20 @@ it('opens the panes\' own windows with the game view, not over the start page', 
   cockpit.waitOwn(false);
   cockpit.flush();
   expect(own()).toEqual(['map']);
+});
+
+it('shows the hand on the top row of a floating pane without a border, also over one with a mouse of its own', () => {
+  const c = new Cockpit(store, {}, () => {}, () => {}, () => {}, () => {}, new Set());
+  for (const id of IDS) c.add({ id, title: () => id, render: () => {}, ...(id === 'comm' ? { onMouse: () => true, cursorAt: () => 'text' } : {}) });
+  c.resize(170, 58, { w: 10, h: 18, dpr: 1, W: 1700, H: 1044 });
+  for (const id of ['comm', 'group'] as const) {
+    const { layout, panes } = store.get();
+    store.update({ layout: floatPane(layout, id, { x: 20, y: 10, w: 50, h: 20 }), panes: { ...panes, [id]: { ...panes[id], border: false } } });
+    c.flush();
+    const { content } = c['boxes'].find((b) => b.id === id)!;
+    c.mouse('', 'move', content.x + 10, content.y + 0.6);
+    expect(c['cursor']).toBe('grab');
+    c.mouse('', 'move', content.x + 10, content.y + 3.5);
+    expect(c['cursor']).toBe(id === 'comm' ? 'text' : 'default');
+  }
 });
