@@ -1,0 +1,38 @@
+# ANGLE for the Mac app (kept between runs: built only when its script changes),
+# and the small program that measures it. Publishes nothing, has no secrets.
+name: native-macos
+
+on:
+  push:
+    branches: [native/macos]
+    paths: ['native/platforms/macos/angle/**', 'native/platforms/macos/tools/angle/**', '.github/workflows/native-macos.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  angle:
+    strategy:
+      fail-fast: false
+      matrix:
+        cpu: [arm64, x64]
+    name: angle ${{ matrix.cpu }}
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - id: kept
+        uses: actions/cache@v6
+        with:
+          path: angle-${{ matrix.cpu }}
+          key: angle-${{ matrix.cpu }}-${{ hashFiles('native/platforms/macos/angle/build.sh') }}
+      - if: steps.kept.outputs.cache-hit != 'true'
+        run: |
+          xcodebuild -version
+          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
+          native/platforms/macos/angle/build.sh ${{ matrix.cpu }} angle-${{ matrix.cpu }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: angle-${{ matrix.cpu }}
+          path: angle-${{ matrix.cpu }}
