@@ -312,7 +312,9 @@ html.wc-touch .wc-start-apps {
   margin: 4px -7px 0 0;
 }
 
-.wc-start .wc-app-m a {
+.wc-start .wc-start-apps .wc-app-m a {
+  border: 0;
+  text-decoration: none;
   display: grid;
   place-items: center;
   width: 36px;
@@ -322,8 +324,8 @@ html.wc-touch .wc-start-apps {
   transition: color 0.3s;
 }
 
-.wc-start .wc-app-m a.is-own { color: #ffeab8; }
-.wc-start .wc-app-m a:hover { color: #fff6df; }
+.wc-start .wc-start-apps .wc-app-m a.is-own { color: #ffeab8; }
+.wc-start .wc-start-apps .wc-app-m a:hover { color: #fff6df; }
 
 .wc-app-m svg {
   width: 22px;

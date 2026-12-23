@@ -109,6 +109,7 @@
 | 103 | MMapper's own client measured (the owner's question from a player; a bar on the latency page's charts, nothing on About) | Done (2026-12-11), **released in 0.32.1**: bench mode `mmclient`, M70 (32 runs, tt++ within 0.2 ms of M69), the bar second on both charts, the page's "MMapper hidden" corrected. `docs/stages/103-mmapper-client-measured.md` |
 | 104 | The character's sex from GMCP (MUME's new Char.StatusVars `sex`; the login probe removed) | Done (2026-12-12), tested by the owner (1–4 verified on the dev server); merged, not released (more sessions first) | `docs/stages/104-sex-from-gmcp.md` |
 | 105 | The admin page overhauled (nicer, clearer, every flag explained; an independent audit; five mockups) | **Done**, released 2026-12-17 as 0.34.0 (ADR 0209) | `docs/stages/105-admin-overhaul.md` |
+| 106 | The desktop app on the site (its marks at the top right of the start page, install pages for Windows and Mac, a short README) | Built (2026-12-23), waiting for the owner's test; branch `stage-106-get-desktop` (ADR 0214) | `docs/stages/106-get-desktop.md` |
 
 Statuses: Planned, Next, In progress, Owner testing, Done.
 
@@ -7485,3 +7486,12 @@ Newest first.
 - Checked: unit 7097, worker 511, sync-worker 14, e2e 2479 passed and 3 failed; two passed alone.
   The third is unsteady before this release too (`keymanager.spec.ts:469` in Firefox: 1 of 8 on
   v0.34.2; the pointer's hover is lost). The live site: 36 passed, and the new link by hand.
+
+### 2026-12-23 — Stage 106, the desktop app on the site (branch, not merged)
+
+- "Also on your desktop" with three marks at the top right of the start page (7a, the owner's pick after four rounds of
+  mockups), `/windows` and `/mac` with a drawn picture per step, a README of 390 words with the pictures in `docs/screenshots.md`.
+- `native-release.yml` puts each system's file on `native-latest` under a name without a version (ADR 0214); not run yet.
+- Checked: unit 7106, 65 e2e of the start page, loading and entering, the new pages in a production build. The full e2e is not run.
+- **Next, each on the owner's word:** 0.1.0's setup, `.dmg` and AppImage onto `native-latest` (until then the download buttons answer 404);
+  merge, full e2e, version, push, release. Open: the dialogs' words beside a real Windows and a real Mac.
