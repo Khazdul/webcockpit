@@ -75,6 +75,9 @@ jobs:
       - name: What the scenes need
         if: matrix.scenes && matrix.system == 'linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends weston libegl1 libgles2 libgl1-mesa-dri libwayland-egl1 libxkbcommon0 fontconfig
+      - name: A screen for the scenes
+        if: matrix.system == 'macos'
+        run: swift native/platforms/macos/tools/big-screen.swift
       - name: Scenes
         if: matrix.scenes
         run: ${{ matrix.system == 'linux' && 'native/platforms/linux/tools/headless.sh' || '' }} node native/tools/scenes.mjs --out pictures --slow 3 --jobs 2
