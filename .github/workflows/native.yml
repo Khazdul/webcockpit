@@ -74,6 +74,13 @@ jobs:
         run: |
           native/platforms/windows/package/build.sh native/app/target/release/mumecockpit.exe setup
           native/platforms/windows/package/check.sh setup/*-setup.exe pictures
+      # (After the installer: this puts another number in the program that was built.)
+      - name: Windows's update
+        if: matrix.system == 'windows'
+        run: |
+          (cd native/app && MUMECOCKPIT_VERSION=9.0.0 cargo build --release --locked)
+          native/platforms/windows/package/build.sh native/app/target/release/mumecockpit.exe newer
+          node native/platforms/windows/tools/update.mjs "$(ls setup/*-setup.exe)" "$(ls newer/*.zip)" 9.0.0 pictures
       # (For the virtual machine, on the owner's word: not a release. Gone after three days.)
       - uses: actions/upload-artifact@v7
         if: always() && matrix.system == 'windows' && github.ref == 'refs/heads/native/windows'
