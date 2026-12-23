@@ -5,7 +5,7 @@ name: native-macos
 on:
   push:
     branches: [native/macos]
-    paths: ['native/platforms/macos/angle/**', 'native/platforms/macos/tools/angle/**', '.github/workflows/native-macos.yml']
+    paths: ['native/platforms/macos/**', '!native/**.md', '.github/workflows/native-macos.yml']
   workflow_dispatch:
 
 permissions:
@@ -60,3 +60,15 @@ jobs:
       - run: |
           sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu
           ANGLE_DIR=$PWD/angle perl -e 'alarm 300; exec @ARGV' native/platforms/macos/tools/angle/target/release/angle-trial
+
+  part:
+    name: the system's own part
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test -- --nocapture --test-threads 1
+        working-directory: native/platforms/macos
+      - run: cargo build --example secret && tools/keychain.sh target/debug/examples/secret
+        working-directory: native/platforms/macos
