@@ -10,7 +10,7 @@ import { typesetHelp } from '../../../src/scripts/help-text';
 import { SCRIPT_NAME_MAX, scriptNameError } from '../../../src/scripts/library';
 import type { Token } from './buffer';
 import { cellOf } from './code-view';
-import { askPath, free, utf8 } from './files';
+import { askPath, free, mustBeText, utf8 } from './files';
 import { CodePane, Dialog, type DialogSpec, type Drawn, Flash, PageParts, caption, ground, nothing, well } from './kit';
 import { LUA } from './lang-lua';
 import { type Button, LK, backButton, button, buttonWidth, rule } from './lantern';
@@ -229,7 +229,7 @@ export class ScriptsPage implements Page {
     this.box = askPath(this.ui, 'Import', 'Which file is the script in?', 'A .lua script, or a backup of scripts from here or the web client.', 'Import', '~/', async (path) => {
       const file = host.userRead(path);
       if (!file) throw new Error('There is no such file.');
-      const text = new TextDecoder().decode(utf8(new Uint8Array(file))).replace(/^\ufeff/, '');
+      const text = new TextDecoder().decode(utf8(mustBeText(new Uint8Array(file)))).replace(/^\ufeff/, '');
       const name = path.slice(path.lastIndexOf('/') + 1);
       if (looksLikeScriptBackup(text)) this.restore(name, text);
       else this.read(name, text);

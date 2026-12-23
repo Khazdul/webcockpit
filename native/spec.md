@@ -114,6 +114,8 @@
 - MUME's texts to edit open in a plain window. Alt+J justifies to 79 columns,
   Alt+Q quotes, Alt+P writes plain signs; the rest of a row past 79 is shaded,
   and the bytes are counted against MUME's limit.
+- What was sent and is not acknowledged for 20 s ends the connection as lost
+  (`net.rs` `watch`; the core pings every 10 s); nothing reconnects by itself.
 - Connecting gives up after 15 s. A link that did not live through a sleep is
   closed within seconds of waking; nothing reconnects by itself.
 - The dot's link time is the web's request to mume.org, without a cookie or a
@@ -160,7 +162,8 @@ In `~/.config/mumecockpit` (`--dir` for another; a check, `--tcp` or `--play` fo
 | | |
 |---|---|
 | `profiles/*.tin` | profiles, when no account is used |
-| `data.sqlite` | everything else the core stores. A file that does not read stops the app; it is never taken for empty |
+| `data.sqlite` | everything else the core stores. A file that does not read stops the app; it is never taken for empty. It is looked through after a run that did not end in order |
+| `open` | there while the app runs: one found at a start is such a run's |
 | `settings.json` | the chosen profile, the panes' own windows and Event lines: this machine's, never synced |
 | `backup/<date>-<account>/` | the account before that day's first change. Never deleted by the app |
 
@@ -215,6 +218,7 @@ minutes. New accounts, recovery and community are the web site's.
 | `tools/pace.sh` | unofficial latency with a moving map and fed panes, hidden |
 | `tools/own-windows.sh` | the panes' own windows, and bound dead keys, with real keys in a nested compositor |
 | `tools/hang.sh` | a script that hangs, and the app killed: at the next start that script is off, and only then. In a compositor of its own |
+| `tools/damaged.sh`, `tools/dead-link.sh` | a data file damaged further in; a link whose packets are dropped, in a network of its own |
 | `tools/two-starts.sh`, `tools/mouse.sh`, `tools/ending.sh`, `tools/login-restart.sh` | one folder, one app; clicks and drags; the ends that nobody asked for; the starts at a log in and out. In a compositor of their own |
 | `tools/cloud-account.sh` | what the app wrote, read by the web's code (local service only) |
 | `../notes/research/latency/series-native-p1.sh` | latency, with powwow in the same series (`WALK=1`: moving map, fed panes); mains, performance, nobody at the machine |

@@ -78,6 +78,9 @@ export type UiWire =
 
 export const inside = (r: Rect, x: number, y: number): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
 
+/** Higher than anything of a box (popup.ts, layout-dialog.ts). */
+const OVER = 40;
+
 export class Ui {
   view: View = { w: 0, h: 0, dpr: 1 };
   /** Where the mouse is. */
@@ -149,7 +152,12 @@ export class Ui {
     const modal = this.stack.length > 0;
     let from = this.stack.length - 1;
     while (from > 0 && this.stack[from]!.overlay) from--;
-    const parts = [...this.under, ...this.stack.slice(Math.max(0, from))].map((p) => ({ p, ...p.draw(this.view, this) }));
+    const parts = [...this.under, ...this.stack.slice(Math.max(0, from))].map((p) => {
+      const d = p.draw(this.view, this);
+      // Boxes are drawn from the same heights up: one over another box lies above all of it.
+      const up = OVER * this.stack.slice(0, Math.max(0, this.stack.indexOf(p))).filter((o) => o.overlay).length;
+      return up ? { p, ...d, sheets: d.sheets.map((s) => ({ ...s, z: s.z + up })), ...(d.cells ? { cells: d.cells.map((c) => ({ ...c, z: c.z + up })) } : {}) } : { p, ...d };
+    });
     // While a page has the mouse, what lies under it is only looked at.
     this.hots = parts.filter(({ p }) => !modal || p === this.top).flatMap((d) => d.hots);
     const sheets = parts.flatMap((d) => d.sheets);

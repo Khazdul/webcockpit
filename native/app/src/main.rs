@@ -370,7 +370,7 @@ impl App {
                     self.panes.focus = None;
                 }
                 CoreEvent::Pick => {
-                    let (to_core, check) = (self.to_core.clone(), self.playing);
+                    let (to_core, check) = (self.to_core.clone(), !image::DIALOGS.load(std::sync::atomic::Ordering::Relaxed));
                     std::thread::spawn(move || to_core(pick_map(check)));
                 }
                 CoreEvent::Cells { win, id, cells } => {
@@ -1834,6 +1834,9 @@ impl ApplicationHandler<AppEvent> for App {
     }
 }
 
+/// Says to the start that comes after `folder::damaged` that the player wants the file as it is.
+const ANYWAY: &str = "MUMECOCKPIT_ANYWAY";
+
 const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--cloud address [--cloud-write kind,...]] [--raw] [--enter] [--play steps] [--shot picture.ppm [--after seconds]] [--trace file] [--speed times] [--marks]";
 
 fn main() {
@@ -1898,6 +1901,20 @@ fn main() {
             }
             return if folder::no_data(el, &data, &why, opt("--shot")) { start_again() };
         }
+        // Only then is it worth the time to look through all of it.
+        let anyway = std::env::var_os(ANYWAY).is_some();
+        if folder::ended_badly(&dir)
+            && !anyway
+            && let Err(why) = store::sound(&data)
+        {
+            log::say(&format!("the data file is damaged: {why}"));
+            if play.is_some() {
+                std::process::exit(1);
+            }
+            let (whole, anyway) = folder::damaged(el, &data, opt("--shot"));
+            return if whole || anyway { again(anyway) };
+        }
+        folder::begin(&dir);
         let copies = dir.join("backup");
         std::thread::spawn(move || {
             if copies.is_dir()
@@ -2068,8 +2085,17 @@ fn main() {
 
 /// The same program in this one's place; the folder's lock is let go in the same moment.
 fn start_again() {
+    again(false);
+}
+/// `anyway`: with the data file as it is.
+fn again(anyway: bool) {
     use std::os::unix::process::CommandExt;
-    let e = std::process::Command::new(std::env::current_exe().expect("this program")).args(std::env::args_os().skip(1)).exec();
+    let mut next = std::process::Command::new(std::env::current_exe().expect("this program"));
+    next.args(std::env::args_os().skip(1)).env_remove(ANYWAY);
+    if anyway {
+        next.env(ANYWAY, "1");
+    }
+    let e = next.exec();
     log::last(&format!("could not start again: {e}"));
 }
 

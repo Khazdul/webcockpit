@@ -723,6 +723,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
                         if lost > 0 {
                             log::last(&format!("store: closed with {lost} changes that could not be saved"));
                         }
+                        host(|h| folder::end(&h.dir));
                         let _ = done.send(());
                         return;
                     }

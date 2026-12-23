@@ -47,6 +47,8 @@ export interface Pane {
   /** The pointer over what `onMouse` takes, when not the usual one. */
   cursorAt?(x: number, y: number): string | null;
   onTheme?(): void;
+  /** What its own window has round the pane's cells, when not the theme's background. */
+  around?(): string | null;
   /** It fills a frame up to the band: so many px, or null without a frame. */
   onFill?(size: { w: number; h: number } | null): void;
   /** Cells that drag the pane as its title does. */
@@ -662,7 +664,7 @@ export class Cockpit {
         s.rect(p.cols - (gear ? 1.5 + OWN_GEAR.w : 1.5), 0, gear ? 2.5 + OWN_GEAR.w : 2.5, 1, bg);
         s.text(p.cols - 0.5, 0, '↙', this.homeAt(id, this.hover.x, this.hover.y) ? ACCENT : DIM);
       }
-      boxes.boxes.push({ id, title: this.panes.get(id)!.title(), win: true, rect: [0, 0, p.cols + 1, p.rows], content: [0.5, 0, p.cols, p.rows], bg, ops: s.ops, top: [] });
+      boxes.boxes.push({ id, title: this.panes.get(id)!.title(), win: true, rect: [0, 0, p.cols + 1, p.rows], content: [0.5, 0, p.cols, p.rows], bg: hex(this.panes.get(id)!.around?.() ?? theme.bg), ops: s.ops, top: [] });
     }
     if (this.dropAt && this.drag?.kind === 'pane' && !this.temps.has(this.drag.id)) {
       const d = this.dropAt;

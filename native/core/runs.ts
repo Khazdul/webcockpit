@@ -41,6 +41,12 @@ export class Runs {
     }));
   }
 
+  /** How many are here, as `#runs` counts them. */
+  async evenings(): Promise<number> {
+    const lib = await this.library();
+    return lib ? stitchSessions(await lib.store.listRuns(), nowUs()).length : 0;
+  }
+
   /**
    * At start: closes what a crash left open and drops what is too old. Before
    * that, what is not saved of an evening that is: nobody was there to do it

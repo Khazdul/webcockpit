@@ -59,6 +59,16 @@ pub fn opens(path: &Path) -> Result<(), String> {
     })
 }
 
+/// Looks through the whole file: some tenths of a second for a hundred megabytes, so only when there is cause.
+pub fn sound(path: &Path) -> Result<(), String> {
+    let said = open(path).and_then(|c| c.query_row("PRAGMA quick_check(1)", [], |r| r.get::<_, String>(0)));
+    match said {
+        Ok(s) if s == "ok" => Ok(()),
+        Ok(s) => Err(s),
+        Err(e) => Err(e.to_string()),
+    }
+}
+
 /// What the disk did not take (it is full, say): kept in order, the newest
 /// word about a record only, and read before the file is.
 #[derive(Default)]
@@ -302,6 +312,21 @@ mod tests {
         std::fs::write(&path, "no database at all, but text. ".repeat(50)).unwrap();
         assert!(opens(&path).unwrap_err().contains("not a database"));
         assert!(std::fs::read_to_string(&path).unwrap().starts_with("no database"));
+        // One that opens, with noise further in.
+        std::fs::remove_file(&path).unwrap();
+        let st = Store::open(path.clone(), |_| ()).unwrap();
+        st.write((0..400).map(|i| put(&format!("{i}"), &[7; 900])).collect());
+        assert_eq!(st.sync(), 0);
+        drop(st);
+        std::thread::sleep(Duration::from_millis(100));
+        drop(Connection::open(&path).unwrap().execute_batch("PRAGMA wal_checkpoint(TRUNCATE)"));
+        assert_eq!(sound(&path), Ok(()));
+        let mut all = std::fs::read(&path).unwrap();
+        all[8192..49152].iter_mut().enumerate().for_each(|(i, b)| *b = (i * 31 % 251) as u8);
+        std::fs::write(&path, &all).unwrap();
+        assert_eq!(opens(&path), Ok(()));
+        assert!(sound(&path).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), all);
         std::fs::remove_dir_all(dir).unwrap();
     }
 }

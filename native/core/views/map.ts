@@ -230,6 +230,12 @@ export class MapView implements Pane {
     return background === MAP_BG_TRANSPARENT ? { background: paneBg, transparent: true } : { background };
   }
 
+  /** So that a window's part of a cell at the right and at the bottom is no strip beside the map. */
+  around(): string | null {
+    const { background, transparent } = this.background();
+    return transparent ? null : background;
+  }
+
   /** A picture the map's thread cannot get itself. */
   private async art(key: string, look: TokenLook): Promise<void> {
     if (look.k !== 'drawn') return this.tokens.art(key, look);

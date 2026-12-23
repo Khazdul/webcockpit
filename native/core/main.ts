@@ -276,7 +276,7 @@ game.subscribe((part) => {
   if (part !== 'clock') for (const id of ['character', 'group', 'timers'] as const) cockpit.changed(id);
   if (part === 'char') cockpit.relayout(); // the name is a title
 });
-const weather = new Weather({ bus, game, settings: store, cockpit, playing: () => menus.playing, post: (m) => host.sky(host.pack(m)),
+const weather = new Weather({ bus, game, settings: store, cockpit, sys: (t) => sys(t), playing: () => menus.playing, post: (m) => host.sky(host.pack(m)),
   runs: { subscribe: (fn) => runEvents.subscribe(fn), live: () => liveRuns.runs.current()?.events ?? [], chain: () => liveRuns.runs.chainEvents() } });
 cockpit.onLaid = () => weather.sync();
 store.subscribe(() => weather.sync());
@@ -622,7 +622,7 @@ bus.on('conn.state', ({ state, reason }) => {
   if (state === 'disconnected') {
     out(['mask', false]);
     void writeBack.flush();
-    sys(`Connection closed: ${reason === REASON_BACKGROUND_LOST ? 'the link was lost while the computer slept' : reason || 'unknown reason'}`);
+    sys(`Connection closed: ${reason === REASON_BACKGROUND_LOST ? 'the link was lost while the computer slept' : /no answer for \d+ s$/.test(reason ?? '') ? `the link is dead, ${/no answer.*/.exec(reason!)![0]}` : reason || 'unknown reason'}`);
     void runs.ended();
     if (reason !== REASON_USER_RECONNECT) sys('Press Enter to reconnect.');
   }
