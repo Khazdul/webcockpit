@@ -15,10 +15,10 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
    at the start, and would take the two invented runs along. The owner's
    binary is `756d4b8d` until `--check` is ok.
 2. What the owner says disturbs them.
-3. Under way: some 0.1 ms of text latency that came between `37b3a5af` and
-   `1cec67aa`; the open rows of `notes/second-look.md`. The branch
-   `gmcp-lazy` (what a running script costs a message, ADR 0211) is done and
-   waits for the owner: it is in `src/`, so the web client gets it too.
+3. Under way: the open rows of `notes/second-look.md`. The branch `gmcp-lazy`
+   (less copying for scripts, ADR 0211) is done and waits for the owner: it is
+   in `src/`, so the web client gets it. The app no longer needs it for its
+   text (`core/lua-later.ts`).
 4. Not built: sharing and publishing runs, Spotlights, Community, motion in
    the menus; a desktop entry and a fixed place for the installed app.
 
@@ -184,8 +184,11 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   other, a failed write was told to nobody.
 - An incident: "Start here" 1. Since then a check without a folder of its own
   refuses to start (`folder::of`).
-- Latency, unofficial, quiet machine, medians: 1.21 ms before the weather,
-  1.32 after, with the weather on or off. Looked into.
+- Latency, unofficial: 0.1 ms more in the night's builds was a script that is
+  on, not the weather (`pace.sh` starts in a new folder, where mapsearch is on
+  since `be7b98c1`). The text now goes to the window before scripts get their
+  copy: the core's step 0.58 to 0.44 ms median, 0.41 before the night.
+- A long seek in a six-hour run holds the core 50 ms at most, was 222.
 - `notes/second-look.md`: the app tried twice as a player would, by one who had
   not built it. Fixed among 30 rows: a later run of a saved evening was not
   saved; a map turned off and on stayed empty; a data file that cannot be
