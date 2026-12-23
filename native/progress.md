@@ -10,12 +10,15 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
    `~/.config/mumecockpit`. The app is closed; the owner has been asked and
    has not answered. The tool and its use: `tools/undo-stray-start.ts`
    (dry run, `--do`, one sync on the start page, `--check`). Without it the
-   first start sends the invented data to the account.
+   first start sends the invented data to the account. **Builds from
+   `63af6992` on wait for it:** they save what was played of a saved evening
+   at the start, and would take the two invented runs along. The owner's
+   binary is `756d4b8d` until `--check` is ok.
 2. What the owner says disturbs them.
-3. Under way: the balloons; some 0.1 ms of text latency that came between
-   `37b3a5af` and `1cec67aa`; the branch `gmcp-lazy` (what a running script
-   costs a message; it is in `src/`, so the owner decides); a second look at
-   the whole beside the web (`notes/second-look.md`).
+3. Under way: some 0.1 ms of text latency that came between `37b3a5af` and
+   `1cec67aa`; the open rows of `notes/second-look.md`. The branch
+   `gmcp-lazy` (what a running script costs a message, ADR 0211) is done and
+   waits for the owner: it is in `src/`, so the web client gets it too.
 4. Not built: sharing and publishing runs, Spotlights, Community, motion in
    the menus; a desktop entry and a fixed place for the installed app.
 
@@ -41,7 +44,7 @@ release); approval of `intent.md`.
 | Looks: choose, own images, share | built; written to the account on the owner's word |
 | Characters, History, Statistics, playing a run | built 2026-12-23 |
 | Usage statistics | the app is counted as `other` |
-| Weather | built, over the game and behind the start page; balloons under way |
+| Weather | built, over the game and behind the start page; balloons, off by default |
 | Intent and spec | drafts 2026-12-22, for the owner's approval |
 
 Official, 2026-12-22 (`notes/research/latency/series-native-p1.sh`; through
@@ -183,3 +186,11 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   refuses to start (`folder::of`).
 - Latency, unofficial, quiet machine, medians: 1.21 ms before the weather,
   1.32 after, with the weather on or off. Looked into.
+- `notes/second-look.md`: the app tried twice as a player would, by one who had
+  not built it. Fixed among 30 rows: a later run of a saved evening was not
+  saved; a map turned off and on stayed empty; a data file that cannot be
+  opened ended the app without a word; old profiles lost their å, ä and ö.
+- The accent after a hotkey (the owner's report) had a second cause: keys read
+  at once while the app was busy. `own-windows.sh` provokes it now.
+- The mark of a running script is a file (`running`), not a row in the
+  database; `tools/hang.sh`.

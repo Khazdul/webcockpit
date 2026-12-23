@@ -211,6 +211,8 @@ export interface ExitHost {
   /** Saves it with `stars`; 0 leaves it as it is. */
   rate(stars: number): Promise<void>;
   exit(): void;
+  /** The window was asked to close: the popup asks about that, and says whether it stands. */
+  closing?(on: boolean): void;
 }
 
 export class ExitPopup extends Popup {
@@ -230,6 +232,13 @@ export class ExitPopup extends Popup {
       }, () => {});
     }
   }
+  shown(): void {
+    this.h.closing?.(true);
+  }
+  override hidden(): void {
+    super.hidden();
+    this.h.closing?.(false);
+  }
   private rate(n: number): void {
     this.touched = true;
     this.stars = Math.max(0, Math.min(5, n));
@@ -241,9 +250,10 @@ export class ExitPopup extends Popup {
     // Leaving matters more than the save.
     if (this.rateable) await this.h.rate(this.stars).catch(() => {});
     this.h.exit();
+    this.busy = false;
   }
   protected override other(name: string, text: string): boolean {
-    if (text === 'y' || text === 'Y') return void this.leave(), true;
+    if (text === 'y' || text === 'Y' || (this.h.closing && !this.at && /Enter$/.test(name))) return void this.leave(), true;
     if (!this.rateable) return false;
     if (/^[0-5]$/.test(text)) return this.rate(Number(text)), true;
     if (name === 'ArrowLeft' || name === 'ArrowRight') return this.rate(this.stars + (name === 'ArrowLeft' ? -1 : 1)), true;
@@ -254,8 +264,13 @@ export class ExitPopup extends Popup {
     const { e, sf, at } = p;
     const [x, right] = [at.x + e(1.08), at.x + at.w - e(1.08)];
     p.y += e(1.08);
-    p.text(x, p.y, e(1.077 * 1.23), 'Exit to main menu?', sf.hot, { k: 1.077 });
+    p.text(x, p.y, e(1.077 * 1.23), this.h.closing ? 'Close the app?' : 'Exit to main menu?', sf.hot, { k: 1.077 });
     p.y += e(1.077 * 1.23);
+    if (this.h.closing) {
+      p.y += e(0.3);
+      p.text(x, p.y, e(1.23), 'Your character is still in the game.', sf.dim, { k: 0.846 });
+      p.y += e(1.23);
+    }
     if (this.rateable) {
       const k = 0.846;
       p.y += e(1.1 * k);
@@ -280,9 +295,10 @@ export class ExitPopup extends Popup {
     p.y += e(1.23);
     const o = { h: 1.85, pad: 0.77 };
     // (Cancel is the first of the two for Tab, as it stands first.)
-    const exit = width(p.font(), 'ExitY') + e(0.46 + 2 * 0.77) + 2;
+    const word = this.h.closing ? 'Close' : 'Exit';
+    const exit = width(p.font(), `${word}Y`) + e(0.46 + 2 * 0.77) + 2;
     p.button('cancel', right - exit - e(0.62), p.y, 'Cancel', () => this.close(), { ...o, keyName: 'Esc' });
-    p.button('exit', right, p.y, 'Exit', () => void this.leave(), { ...o, keyName: 'Y', danger: true });
+    p.button('exit', right, p.y, word, () => void this.leave(), { ...o, keyName: 'Y', danger: true });
     p.y += e(1.85) + e(0.92);
   }
 }

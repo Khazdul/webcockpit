@@ -184,7 +184,7 @@ export interface AccountHost {
   /** Opens the web site. */
   web(): void;
   /** What only this app has. */
-  losses(): Promise<{ changes: number; runs: number }>;
+  losses(): Promise<string>;
   /** Why one cannot log out now, or null. */
   refuse(): string | null;
   /** null when it went through (the app starts again), else why not. */
@@ -196,7 +196,7 @@ export class AccountPage extends BoxPage {
   protected override readonly wide = 480;
   private busy = '';
   private error: string | null = null;
-  private losing: { changes: number; runs: number } | null = null;
+  private losing = '';
   constructor(ui: Ui, scenery: Scenery, private readonly h: AccountHost) {
     super(ui, scenery);
   }
@@ -218,16 +218,16 @@ export class AccountPage extends BoxPage {
   private readonly leave = (): void =>
     void this.act('leave', async () => {
       const no = this.h.refuse();
-      if (no) return (this.losing = null), no;
+      if (no) return (this.losing = ''), no;
       if (!this.losing) {
         await this.h.syncNow();
-        const l = await this.h.losses();
-        if (l.changes + l.runs > 0) return (this.losing = l), null;
+        this.losing = await this.h.losses();
+        if (this.losing) return null;
       }
       return this.h.logout();
     });
   private readonly stay = (): void => {
-    this.losing = null;
+    this.losing = '';
     this.ui.changed();
   };
 
@@ -252,9 +252,7 @@ export class AccountPage extends BoxPage {
     rule(s, at.x, y, at.w);
     y += 14;
     if (this.losing) {
-      const { changes, runs } = this.losing;
-      const what = [changes ? `${changes} change${changes > 1 ? 's' : ''}` : '', runs ? `${runs} recorded run${runs > 1 ? 's' : ''}` : ''].filter(Boolean).join(' and ');
-      y = para(s, at, y, `Only this app has ${what}. Logging out throws ${changes + runs > 1 ? 'them' : 'it'} away.`, LK.danger, 16.5, false) + 14;
+      y = para(s, at, y, `Only this app has ${this.losing}. Logging out throws that away.`, LK.danger, 16.5, false) + 14;
       return this.buttons(s, hots, at, y, [
         { id: 'stay', label: 'Keep me logged in', letter: 'k', press: this.stay },
         { id: 'leave', label: 'Throw away', letter: 't', danger: true, disabled: !!this.busy, press: this.leave },

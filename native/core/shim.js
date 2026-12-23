@@ -114,6 +114,7 @@
       this.encoding = String(label).toLowerCase();
       if (!['utf-8', 'utf8', 'utf-16le', 'utf-16be'].includes(this.encoding)) throw new RangeError(`TextDecoder: ${label} is not supported`);
       this.keepBom = !!o.ignoreBOM;
+      this.fatal = !!o.fatal;
       this.rest = null;
       this.begun = false;
     }
@@ -149,6 +150,11 @@
         }
       }
       let s = host.decode(u);
+      // V8 puts U+FFFD for what is not UTF-8; one that was written there comes back as the same bytes.
+      if (this.fatal && s.includes('\ufffd')) {
+        const back = new Uint8Array(host.encode(s));
+        if (back.length !== u.length || back.some((c, i) => c !== u[i])) throw new TypeError('The encoded data was not valid utf-8');
+      }
       if (!this.begun && s.length > 0) {
         if (!this.keepBom && s.charCodeAt(0) === 0xfeff) s = s.slice(1);
         this.begun = true;

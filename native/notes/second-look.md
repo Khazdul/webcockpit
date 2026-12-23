@@ -14,13 +14,11 @@ made to happen more than once or read in the code.
    14 days. `core/ui/bar-popups.ts` saved only when the stars were touched;
    the web always does. Sure. Runs missed before the fix are taken along the
    next time that evening is saved.
-2. **Not fixed: the same loss when the game ends another way.** A later run of
-   a saved evening that ends by closing the window is not marked as saved
-   (seen). Rent, a lost connection and a crash go the same way by the code
-   (`core/runs.ts` `ended()` saves nothing; not tried). `#runs` says "saved
-   when it ends", which is then untrue. The web saves only at Exit as well, so
-   it is a choice: `ended()` could save a run whose evening is saved already.
-   Until then: save the evening once more in History, or by `#runs save`.
+2. **Fixed (6de5ab99): the same loss when the game ended another way.** What
+   is played of a saved evening is saved with it at rent, a lost connection
+   and a closed window, and after a crash at the next start (`core/runs.ts`
+   `ended()`, `sweep()`). An evening that is not saved stays unsaved, and one
+   that is removed stays removed. The web saves only at Exit.
 3. **Fixed (dd0249b0). A map turned off and on again stayed empty** until a
    restart: by the Panes popup, `#panes map`, its cross, or a layout brought
    back. `core/cockpit.ts` kept what it had sent, `app/src/scene.rs` had
@@ -33,34 +31,37 @@ made to happen more than once or read in the code.
    account, and the app's own refusal was read as the account's. Sure.
 5. **Fixed (685b6797). After a log out the guest had no profile:** the account's stayed chosen, "Profile x not found; no profile loaded", so no
    aliases or macros. Sure.
-6. **`[SPELL] shield up.` and the like in the game text**, a line for each
-   spell that starts, is refreshed or ends. In the web they go to the UI pane,
-   which is off by default. The app has no switch. `core/text.ts`, on
-   `ui.message`; meant so by its comment. Sure.
-7. **The app's own older lines keep their colours when the theme changes**:
-   yellow and grey on Paper are hard to read, and a `Note:` label printed on
-   Paper vanishes on black. The web colours them anew. `core/text.ts` sends
-   fixed colours. Sure.
+6. **Fixed (ddcff09a). `[SPELL] shield up.` and the like in the game text.**
+   Off now, as in the web; Settings, Event lines, shows them. Errors and
+   warnings always show. `core/text.ts`.
+7. **Fixed (2c657624). The app's own older lines kept their colours when the
+   theme changed.** They carry a role now, which the window looks up as it
+   draws (`core/look.ts` `ownColor`).
 8. **A floating glass pane shows the game's text sharp behind it**, so the
    labels of a floating map are hard to read. The web blurs it. Sure.
 
 ## Small
 
-9. The Account page says "2 of this app's own changes stay here (it writes
-   profile, comm, timers, scriptData, ...)": internal words, and not that it is
-   the scripts. The log out question says "2 changes" in the same way, where it
-   matters what is thrown away. `core/cloud.ts`.
-10. Closing the window in the game asks with a plain box, without Exit's stars.
-11. Panes in windows of their own open already at the start page: the map shows
-    a chance area, the group is empty, and a tiling desktop shrinks the page.
-12. `#help` lists `#perf` and `#menu`, which the app lacks, and not its own
-    `#login`, `#logout`, `#sync`, `#runs`, `#reconnect`, `#weather`.
-13. The profile editor in a 450 px wide window: the name is cut to "…" and the
-    empty list's text at both ends.
-14. Scripts: names in small monospace, help as plain text, no "Reset all";
-    About is shorter than the web's. History has no Diary.
-15. A played run stands at the bottom, the web's begins at the top; after a
-    lost connection in it the web empties the panes and the app keeps Comm.
+9. **Fixed (8f607155).** The Account page and the log out question name the
+   scripts that stay in the app, where they gave a number and internal words.
+10. **Fixed (f819e534).** Closing the window in the game asks with Exit's stars.
+    A second close ends the app; a core that does not answer within a second
+    is asked for by the plain box.
+11. **Fixed (bf25b9ce).** Panes in windows of their own opened already at the
+    start page; they open with the game now. After Exit they stay where they
+    are: opened anew they would lose the place the player gave them.
+12. **Fixed (fe4e113e).** `#help` and the manual have the app's own commands,
+    and not `#perf` and `#menu`.
+13. **Fixed (97350928).** The profile editor in a 450 px wide window: the start
+    of the name and the whole of the empty list's text show.
+14. **Left.** Scripts: names in small monospace, help as plain text ("Reset all"
+    is there, under a script that has settings); About is shorter than the
+    web's; History has no Diary. The Diary is a page of its own to build, the
+    rest is a matter of taste: for the owner to say.
+15. **Left.** A played run stands at the bottom, the web's begins at the top:
+    that is how the window lays out all its text (`app/src/textpane.rs`), and
+    not worth a second way. After a lost connection in it the web empties the
+    panes and the app keeps Comm: not looked into.
 16. **Fixed (8fef06a6).** A played run showed the login's `change width` commands.
 17. **Fixed (25f199b3).** "Background" lay over "Themed" in the Dock popup.
 
@@ -87,11 +88,96 @@ made to happen more than once or read in the code.
   418 MiB at first and 207 at the end, 7 MiB of data.
 - Deleting in History: it asks, and Enter alone deletes nothing.
 - `ending.sh`, `two-starts.sh`, `login-restart.sh`, `own-windows.sh` and `mouse.sh`:
-  all ok. Give `login-restart.sh` an address: without one it uses port 8797.
+  all ok. `login-restart.sh` must be given an address.
+
+# A third look (the same night)
+
+What the second look did not reach, in the same way. The numbers go on.
+
+## Stops play or loses data
+
+18. **Fixed (9601c283). A data file that could not be opened ended the start
+    without a word**: a folder that may not be written, a full disk, a
+    `data.sqlite` that is no database. The window closed and only the terminal
+    said why. Now a small window says what is wrong and where, leaves the file
+    as it is, and Enter tries again (`folder.rs` `no_data`). Sure.
+19. **Not fixed: a data file damaged further in ends the app without a word.**
+    It opens, and the first read of the damaged part is a panic
+    (`store.rs`, "reading the store"): seen at once at the start with 40 KB
+    of noise written over it from byte 8192. log.txt has it, the player sees
+    a window that closes, each time. Rare. A `PRAGMA quick_check` only after a
+    run that ended badly (`running` is left then) would give 18's window
+    without making every start slower. Sure.
+20. **Fixed (e9cc2ffa). An old profile lost its letters at import.** A file in
+    Latin-1 or Windows-1252 (an old JMC or TinTin++ one) got U+FFFD for each
+    of its other letters, in the saved profile: `core/shim.js`'s TextDecoder
+    never refused bad UTF-8, so the way for old files was never taken.
+    Scripts read files by the same function. Sure for profiles; a script
+    was not tried again. Profiles imported before must be imported again.
+
+## Annoying
+
+21. **A link that dies without closing.** The stand-in stops answering: for
+    two minutes the only sign is a small amber dot in the bar, and `flee`
+    is echoed as if it went. The web does the same. By the code nothing asks
+    the system to notice it either (`net.rs` sets only nodelay, no keepalive or
+    user timeout; not tried on a network that is really gone). A line in the game text after some
+    seconds without an answer, in a fight at least, would help. `#reconnect` works.
+22. **After a login the guest's profiles, scripts and runs are out of sight and
+    nothing says where they went.** They are untouched and back after a log out.
+    The web moves them only when an account is made. A line at the login would do.
+
+## Small
+
+23. Fixed (9990e627): the map's room text came only if the mouse was quite
+    still for three seconds; the web allows 4 px.
+24. Fixed (a6cb23f3): the palette's hex field kept the old colour after another
+    background was chosen.
+25. Fixed (fc757fb4): Group's Gear did not say that a token can be clicked.
+26. Fixed (f001b37c), for those who test: a start with `--tcp` opened the file
+    dialog for a picture on the desktop itself, out of the compositor it ran
+    in. Only `--play` kept it shut. "Import map file" still runs `zenity` in
+    any check but `--play` (`pick_map`).
+27. Without a file dialog on the desktop, the box that asks for a picture's path is
+    seen through: its words lie on those of the look picker behind it. Seen
+    once, with a wrong file named; other boxes over a page are not so.
+28. Random bytes are imported as a profile ("33 kept as they were, 0
+    warnings"). The importer is the web's.
+29. Docking a pane from its own window leaves the pointer on the cross of the
+    pane at the top: a double click could hide Character. Seen where it lands;
+    the double click was not tried.
+30. A window of its own for the map has a strip of the theme's background at the right
+    and at the bottom, some 10 px: seen with a white map.
+
+## Tried, and worked
+
+- A hidden password: stars, sent, not in the input history, nowhere in the data.
+- Import of profiles: a name that is there becomes `_2`; a folder, a missing
+  and an empty file. Of scripts: the text is shown first, it comes turned off,
+  `_2` the second time, and it ran when turned on. Renaming: a taken name, a bad
+  one, only the capitals, the selected one.
+- History: delete, backup, restore; the same twice; a backup made by the web;
+  one cut short, one with a bad line, one that is something else (each refused
+  with a reason, nothing half restored).
+- Characters: notes (kept though the app was ended 0.4 s later, and in the
+  account), removing (Enter alone does not), a character that comes back
+  into an old card, a picture of one's own: cropped, used, sent; 9000x9000 px; a
+  file that is no picture.
+- A login from a folder with its own things and back; the log out warns of a run
+  that only the app has.
+- The folder made read-only, and the disk full, in the middle of play: told,
+  marked in the bar, kept, and saved when it could be.
+- Links: http opens, `file:` does not.
+- The Map's Gear: all rows changed something but "Show map pane" (not pressed)
+  and the hover text's size (not compared). A map file, a wrong one, back to the
+  bundled one; the rest after a restart.
+- Gears in the own windows of Character, Group, Map and Comm open; a Map
+  window and a dock without border after a restart.
+- All eleven backgrounds, a font colour, an input colour, a palette colour.
 
 ## Not tried
 
-Links, a hidden password prompt, a dead link in the middle of a fight; import
-of profiles and scripts, renaming; Characters: portrait, notes, removing;
-History: backup, restore; the Map's Gear row by row; the palette, font
-colours, scrollback; themes beside black and Paper; Gears in panes' own windows.
+What the scrollback setting does to a long text (only its list was opened); a
+network that is really gone; two accounts after each other in one folder;
+Gears of Spells and of scripts' panes in windows of their own; the colour
+Picker; a backup of hundreds of megabytes.

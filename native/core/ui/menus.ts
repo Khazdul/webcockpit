@@ -15,7 +15,7 @@ import type { Runs } from '../runs';
 import type { Rect } from './svg';
 import { Characters, CharactersPage, type CharactersHost } from './characters-page';
 import { Bar, type BarButton, type BarHost } from './bar';
-import { ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups';
+import { type ExitHost, ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups';
 import { HistoryPage } from './history-page';
 import { LK } from './lantern';
 import { LayoutDialog } from './layout-dialog';
@@ -37,14 +37,14 @@ import type { PaneId } from '../../../src/layout/types';
 import { DockPopup } from './dock-look';
 import { GearPopup } from './gear-popups';
 import { Popup } from './popup';
-import { SettingsPopup } from './settings-popup';
+import { type EventLines, SettingsPopup } from './settings-popup';
 import { Ui, type UiWire, type View } from './ui';
 import type { RunEvent } from '../../../src/runs/events';
 import type { PlayedRun } from '../../../src/player/timeline';
 import type { PlayerInfo } from '../../../src/app/player-host';
 
 export interface MenusHost {
-  out(w: UiWire | ToolWire | ['ownModal', string] | ['quit'] | ['fullscreen'] | ['browse', string]): void;
+  out(w: UiWire | ToolWire | ['ownModal', string] | ['quit'] | ['closing', boolean] | ['fullscreen'] | ['browse', string]): void;
   cloud: Cloud;
   store: SettingsStore;
   cockpit: Cockpit;
@@ -75,6 +75,7 @@ export interface MenusHost {
   play(chain: PlayedRun[], events: RunEvent[], info: PlayerInfo): { player: Player; host: Pick<RunLogHost, 'stage' | 'mark' | 'closed'> };
   /** What the recorder is doing. */
   capture(): string;
+  events: EventLines;
   /** Where the input row's end is. */
   inputRow: BarHost['place'];
   runs: Runs;
@@ -221,19 +222,27 @@ export class Menus {
     if (open === b) return;
     if (b === 'profile') ui.push(new ProfilePopup(ui, bar, h.store, names, h.profile, h.chooseProfile, (n) => (ui.clear(), this.editProfile(n))));
     else if (b === 'scripts') ui.push(new ScriptsPopup(ui, bar, h.store, () => h.library.list(), (n, on) => h.library.setEnabled(n, on), () => (ui.clear(), this.scripts())));
-    else if (b === 'settings') ui.push(new SettingsPopup(ui, bar, h.store, h.cockpit, h.files));
+    else if (b === 'settings') ui.push(new SettingsPopup(ui, bar, h.store, h.cockpit, h.files, h.events));
     else if (b === 'panes') ui.push(new PanesPopup(ui, bar, h.store, h.cockpit));
     else {
-      ui.push(new ExitPopup(ui, bar, h.store, {
-        rateable: () => h.runs.rateable,
-        rating: () => h.runs.rating(),
-        rate: (stars) => h.runs.rate(stars),
+      this.exit({
         exit: () => {
           h.leave();
           this.toStart();
         },
-      }));
+      });
     }
+  }
+  private exit(o: Pick<ExitHost, 'exit' | 'closing'>): void {
+    const { runs, store } = this.h;
+    this.ui.push(new ExitPopup(this.ui, this.bar, store, { rateable: () => runs.rateable, rating: () => runs.rating(), rate: (stars) => runs.rate(stars), ...o }));
+  }
+  /** The window is to close with a character in the game: Exit's stars first. (No answer: the window asks itself.) */
+  askClose(): void {
+    if (!this.playing) return;
+    this.ui.clear();
+    this.closeOwn();
+    this.exit({ exit: () => this.h.out(['quit']), closing: (on) => this.h.out(['closing', on]) });
   }
 
   /** The Dock button of a docked pane, at `by` (logical px). */

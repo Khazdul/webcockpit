@@ -5,7 +5,6 @@
 import './idb';
 import { attachUiMessages } from '../../src/app/ui-messages';
 import { messageRows } from '../../src/app/messages';
-import { helpOutput } from '../../src/app/help-command';
 import { ProfileWriteBack } from '../../src/app/writeback';
 import { Bus } from '../../src/core/bus';
 import { CLIENT_COMMIT, CLIENT_VERSION } from '../../src/core/build-info';
@@ -64,6 +63,7 @@ import { Applier, lint } from './apply';
 import { Gate } from './gate';
 import { Unsaved } from './unsaved';
 import { GameText, type TextWire } from './text';
+import { help } from './help';
 import { linkFetch } from './link';
 import { LuaLater } from './lua-later';
 import { runningMark } from './running';
@@ -79,6 +79,7 @@ type Wire =
   | ['macros', string[]]
   | ['state', string, string]
   | ['quit']
+  | ['closing', boolean] // the popup that asks about a window that is to close stands, or is gone
   | UiWire // the menus' (['modal', true]: they have the keys and the mouse)
   | ToolWire
   | ['ownModal', string] // a popup in that pane's own window has its mouse and keys; '': no more
@@ -108,7 +109,7 @@ const flush = (): void => {
 let kept: Wire[] | null = null;
 let played: Player | null = null;
 const ofGame = (w: Wire): void => void (kept ?? batch).push(w);
-const text = new GameText(ofGame);
+const text = new GameText(ofGame, () => settings.events);
 
 // ----------------------------------------------------------------- the core
 
@@ -203,7 +204,6 @@ function tellLook(): void {
   const json = JSON.stringify(l);
   if (json === lookNow) return;
   lookNow = json;
-  text.look(store.get());
   out(['look', l]);
 }
 let view = '';
@@ -227,7 +227,7 @@ const unsaved = new Unsaved({
 });
 const profiles = currentSpace().kind === 'account' ? new AccountProfiles() : new FileProfiles(unsaved);
 const profileStore: Profiles = profiles instanceof AccountProfiles ? profiles.store : profiles;
-const settings: { profile: string; windows: Record<string, Popped> } = { profile: 'default', windows: {}, ...(JSON.parse(host.read('settings.json') ?? '{}') as object) };
+const settings: { profile: string; windows: Record<string, Popped>; events: boolean } = { profile: 'default', windows: {}, events: false, ...(JSON.parse(host.read('settings.json') ?? '{}') as object) };
 const saveSettings = (): void => unsaved.write('settings.json', `${JSON.stringify(settings, null, 2)}\n`);
 let cols = 80;
 
@@ -337,8 +337,8 @@ function client(name: string, args: string): void {
     case 'fullscreen':
       return void menus.press(name);
     case 'help': {
-      const help = helpOutput(args, cols);
-      return typeof help === 'string' ? sys(help) : text.print(help);
+      const said = help(args, cols);
+      return typeof said === 'string' ? sys(said) : text.print(said);
     }
     case 'profile':
       return void profileCommand(args);
@@ -532,7 +532,7 @@ const menus = new Menus({
   play: (chain, events, info) => {
     cockpit.hide();
     kept = [];
-    const player = new Player({ out, settings: store, files, map }, chain, events, info);
+    const player = new Player({ out, settings: store, files, map, events: () => settings.events }, chain, events, info);
     played = player;
     return {
       player,
@@ -552,6 +552,7 @@ const menus = new Menus({
     };
   },
   capture: () => recorder.status,
+  events: { get: () => settings.events, set: (on) => ((settings.events = on), saveSettings()) },
   files,
   ownView: (pane) => cockpit.ownView(pane),
   // As the window places it (app/src/main.rs `Win::grid`, `App::place` and
@@ -568,7 +569,11 @@ const menus = new Menus({
   characters,
   looks: { game, looks },
   sky: (m) => host.sky(host.pack(m)),
-  viewed: () => (usage.viewed(), weather.sync()),
+  viewed: () => {
+    if (menus.playing) cockpit.waitOwn(false);
+    usage.viewed();
+    weather.sync();
+  },
 });
 const usage = new Usage(() => (menus.runLog ? 'replay' : menus.playing ? 'playing' : 'menu'));
 bus.on('link.rtt', ({ ms, suspect }) => menus.bar.link(ms, suspect));
@@ -618,7 +623,7 @@ bus.on('conn.state', ({ state, reason }) => {
     out(['mask', false]);
     void writeBack.flush();
     sys(`Connection closed: ${reason === REASON_BACKGROUND_LOST ? 'the link was lost while the computer slept' : reason || 'unknown reason'}`);
-    void runs.ended().catch(() => {});
+    void runs.ended();
     if (reason !== REASON_USER_RECONNECT) sys('Press Enter to reconnect.');
   }
 });
@@ -638,6 +643,7 @@ const user = (fn: () => void): void => {
 Object.assign(globalThis, {
   /** `enter`: into the game at once, without the start page (--enter). */
   coreStart(enter: boolean): void {
+    cockpit.waitOwn(true);
     menus.begin(enter);
     usage.start();
     sys(`MUME Cockpit for the desktop, core ${CLIENT_VERSION} (${CLIENT_COMMIT}).`);
@@ -709,8 +715,8 @@ Object.assign(globalThis, {
     (win ? menus.tools.get(win) : menus.ui)?.mouse(what, x, y, n, shift);
   },
   coreMenuKey: (win: string, name: string, text: string, letter: string): void => (win ? menus.tools.get(win) : menus.ui.top ? menus.ui : (menus.own?.ui ?? menus.ui))?.key(name, text, letter),
-  /** A window of the menus' own: its size, or that it is to close or lost the keys; '' the client's, which only does that. */
-  coreTool: (id: string, what: 'size' | 'close' | 'blur', w: number, h: number, cw: number, ch: number, dpr: number): void => (id ? menus.tools.told(id, what, w, h, cw, ch, dpr) : menus.ui.top?.blur?.()),
+  /** A window of the menus' own: its size, or that it is to close or lost the keys; '' the client's (to close: with a character in the game). */
+  coreTool: (id: string, what: 'size' | 'close' | 'blur', w: number, h: number, cw: number, ch: number, dpr: number): void => (id ? menus.tools.told(id, what, w, h, cw, ch, dpr) : what === 'close' ? menus.askClose() : menus.ui.top?.blur?.()),
   coreSeen: (on: boolean): void => usage.seen(on),
   corePicked: (name: string, bytes: ArrayBuffer, why: string): void => files.picked(name, bytes, why),
   coreSplit: (share: number): void => store.update({ output: { ...store.get().output, splitShare: share } }),
@@ -751,7 +757,7 @@ Object.assign(globalThis, {
     unsaved.again();
     session.disconnect();
     for (const save of page.saves) save();
-    const saved = [menus.leaving(), writeBack.flush(), library.flush(), store.flush(), game.timers.idle(), collector.settled()];
+    const saved = [menus.leaving(), writeBack.flush(), library.flush(), store.flush(), game.timers.idle(), collector.settled(), runs.settled()];
     void Promise.allSettled(saved)
       .then(() => cloud.leave())
       .finally(() => (left = true));

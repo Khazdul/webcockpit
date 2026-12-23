@@ -2,10 +2,10 @@
 # The app starts itself again at a log in and a log out, and must get its
 # folder's lock back at once: real keys, a compositor of its own, a made-up
 # account (tools/cloud-account.sh <address> make) on a local service.
-# login-restart.sh [http://127.0.0.1:8797]; APP=... : another build.
+# login-restart.sh http://127.0.0.1:<port>; APP=... : another build.
 cd "$(dirname "$0")/.." || exit 1
-service=${1:-http://127.0.0.1:8797}
-[[ $service == http://127.0.0.1:* ]] || { echo 'a local service only'; exit 1; }
+service=$1
+[[ $service == http://127.0.0.1:* ]] || { echo 'give the address of a local service: login-restart.sh http://127.0.0.1:<port>'; exit 1; }
 . tools/nested.sh
 trap 'secret-tool clear application mumecockpit service "$service" folder "$t/app"; kill $app $srv 2>/dev/null; kill $inner; rm -rf "$t"' EXIT
 yes() { local what=$1; shift; "$@" && echo "ok   $what" || { echo "FAIL $what"; bad=1; }; }

@@ -20,6 +20,12 @@ export function fontFiles(f: FontInfo): FontFiles {
   return { regular: of('regular'), bold: of('bold'), advance: f.advanceEm, block: f.blockEm, margin: f.cellMargin ?? 0 };
 }
 
+/** What our own lines in the game text are coloured by (src/theme/apply.ts `themeColors`), in the window's order. */
+const OWN = ['item', 'body', 'note', 'syn-cmd', 'syn-brace', 'syn-delim', 'syn-var', 'syn-code', 'section', 'title', 'active', 'hint', 'err', 'yellow'] as const;
+export type OwnColor = (typeof OWN)[number] | 'fg';
+/** Such a colour, as the window knows it (app/src/look.rs `FG`, `OWN`): it follows the settings, also in a line already shown. */
+export const ownColor = (c: OwnColor): number => 0x300_0000 + (c === 'fg' ? 1 : 4 + OWN.indexOf(c));
+
 export interface Look {
   /** Logical px. */
   size: number;
@@ -34,6 +40,8 @@ export interface Look {
   /** Bold brightens the palette's first eight; `boldFg`: and uncoloured text to this. */
   bright: boolean;
   boldFg: number;
+  /** The colours of `ownColor`, readable on `bg`. */
+  own: number[];
   cursor: string;
   blink: boolean;
   autosuggest: boolean;
@@ -82,12 +90,21 @@ export function inputHex(id: keyof typeof INPUT_COLORS, fg: string, bg: string):
   return mix ? mixOklab(fg, isLight(bg) ? mix.light : mix.dark, mix.pct) : fg;
 }
 
+let own = { bg: '', colors: [] as number[] };
+function ownOn(bg: string): number[] {
+  if (own.bg !== bg) {
+    const { ui } = themeColors(bg);
+    own = { bg, colors: OWN.map((k) => parseInt(ui[k]!.slice(1), 16)) };
+  }
+  return own.colors;
+}
+
 export function lookOf(s: Readonly<Settings>): Look {
   const a = s.appearance;
   const n = (c: string): number => parseInt((normalizeHex(c) ?? '#c0c0c0').slice(1), 16);
   return {
     size: a.size, font: fontFiles(fontInfo(a.font)), padding: a.padding, fg: n(a.fg), bg: n(a.bg), input: n(inputHex(a.inputColor, a.fg, a.bg)), ansi: a.ansi.map(n),
-    bright: a.boldBright, boldFg: n(a.boldBright ? boldFg(a) : a.fg),
+    bright: a.boldBright, boldFg: n(a.boldBright ? boldFg(a) : a.fg), own: ownOn(a.bg),
     cursor: a.cursorStyle, blink: a.cursorBlink, autosuggest: s.input.autosuggest, autoClear: s.input.autoClear, scrollback: s.output.scrollback,
   };
 }

@@ -13,7 +13,7 @@ import { mumeMonth, resolveTileset, tilesetOverlay } from '../../../src/map/tile
 import { TokenFeed } from '../../../src/map/tokens-feed';
 import { idbLearnedIds } from '../../../src/map/worker/ids';
 import { isPortraitId } from '../../../src/panes/portrait';
-import { HOVER_REST_MS } from '../../../src/panes/map-hover';
+import { HOVER_REST_MS, HOVER_SLOP_PX } from '../../../src/panes/map-hover';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import { isLight } from '../../../src/theme/color';
 import type { Cockpit, Pane } from '../cockpit';
@@ -70,6 +70,8 @@ export class MapView implements Pane {
   /** The mouse in CSS px, while over the map. */
   private at = { x: 0, y: 0 };
   private rest: ReturnType<typeof setTimeout> | null = null;
+  /** Where the pointer was when `rest` began. */
+  private restAt = { x: 0, y: 0 };
   private asked = 0;
   private seq = 0;
   /** The square whose box is shown. */
@@ -366,6 +368,9 @@ export class MapView implements Pane {
     }
     const r = this.shown;
     if (what === 'move' && r && p.x >= r.x && p.x < r.x + r.w && p.y >= r.y && p.y < r.y + r.h) return true;
+    // A hand that trembles rests all the same, as on the web.
+    const q = this.restAt;
+    if (what === 'move' && this.rest !== null && Math.abs(p.x - q.x) <= HOVER_SLOP_PX && Math.abs(p.y - q.y) <= HOVER_SLOP_PX) return true;
     this.unhover();
     if (what !== 'down') this.arm();
     return true;
@@ -373,6 +378,7 @@ export class MapView implements Pane {
 
   private arm(): void {
     if (this.env.settings.get().mapper.hover === 'off') return;
+    this.restAt = this.at;
     this.rest = setTimeout(() => {
       this.asked = ++this.seq;
       say({ t: 'roomAt', req: this.asked, ...this.at, full: this.env.settings.get().mapper.hover === 'full' });

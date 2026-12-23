@@ -16,7 +16,7 @@ import { type LocalItems, RemoteError, type SyncRecords } from '../../src/cloud/
 import { RUN_BODY_DELETES } from '../../src/runs/store';
 import { readMeta } from '../../src/cloud/space/local';
 import { RunLibrary } from '../../src/runs/library';
-import type { Session } from '../../src/runs/stitch';
+import { type Session, runEndUs, runStartUs, stitchSessions } from '../../src/runs/stitch';
 
 const SHOWN = 10;
 
@@ -41,9 +41,31 @@ export class Runs {
     }));
   }
 
-  /** At start: closes what a crash left open and drops what is too old. */
+  /**
+   * At start: closes what a crash left open and drops what is too old. Before
+   * that, what is not saved of an evening that is: nobody was there to do it
+   * when the app ended (`ended`).
+   */
   async sweep(): Promise<void> {
-    await (await this.library())?.sweep(nowUs());
+    const lib = await this.library();
+    if (!lib) return;
+    // (Not the one being played: that is done when it ends.)
+    const all = (await lib.store.listRuns()).filter((r) => r.runId !== this.recorder.runId);
+    for (const s of stitchSessions(all, nowUs())) await this.saveRest(lib, s).catch(() => {});
+    await lib.sweep(nowUs());
+  }
+
+  /**
+   * An evening the player has saved is saved whole, also what was played of it
+   * after that. Gives the runs that were not saved yet; none when the evening
+   * is not (one removed has no saved run left).
+   */
+  private async saveRest(lib: RunLibrary, s: Session): Promise<Session | null> {
+    const runs = s.saved ? s.runs.filter((r) => !r.saved) : [];
+    if (runs.length === 0) return null;
+    const rest = { ...s, runs, startUs: runStartUs(runs[0]!), endUs: runEndUs(runs.at(-1)!) };
+    await lib.save(rest);
+    return rest;
   }
 
   noteRun(): void {
@@ -75,12 +97,25 @@ export class Runs {
     if (s && lib && (stars > 0 || s.saved)) await lib.save(s, stars || undefined);
   }
 
-  /** After the game: what became of the evening. */
-  async ended(): Promise<void> {
-    if (!this.latest) return;
+  private ending: Promise<void> = Promise.resolve();
+  /** After the game, however it ended: what became of the evening. */
+  ended(): Promise<void> {
+    return (this.ending = this.end().catch(() => {}));
+  }
+  /** What `ended` had to do is done. */
+  settled(): Promise<void> {
+    return this.ending;
+  }
+  private async end(): Promise<void> {
+    const { latest } = this;
+    if (!latest) return;
     await this.recorder.idle();
-    const s = await (await this.library())?.chainOf(this.latest, nowUs());
-    if (s && !s.saved) this.sys(`Recorded: ${length(s)} with ${s.character}. #runs save keeps it; else it goes in ${s.expiresDays} days.`);
+    const lib = await this.library();
+    const s = await lib?.chainOf(latest, nowUs());
+    if (!lib || !s) return;
+    const rest = await this.saveRest(lib, s);
+    if (rest) this.sys(`Recorded: ${length(rest)} with ${s.character}, saved with the rest of the evening.`);
+    if (!s.saved) this.sys(`Recorded: ${length(s)} with ${s.character}. #runs save keeps it; else it goes in ${s.expiresDays} days.`);
   }
 
   /** `#runs`, `#runs save|remove [number] [stars]`. */

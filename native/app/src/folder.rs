@@ -97,9 +97,12 @@ pub fn lock(dir: &Path) -> io::Result<Option<File>> {
 const WAIT: Duration = Duration::from_secs(8);
 const LOOK: Duration = Duration::from_millis(250);
 
-/// The window of a second start: who has the folder. It writes nothing.
+/// The window of a start that cannot go on: who has the folder, or what is
+/// wrong with it. It writes nothing.
 struct Taken<'a> {
-    dir: &'a Path,
+    rows: Vec<String>,
+    /// Whether it can go on now.
+    look: Box<dyn Fn() -> bool + 'a>,
     begun: Instant,
     free: bool,
     win: Option<crate::Win>,
@@ -109,23 +112,33 @@ struct Taken<'a> {
 /// Waits for the folder in a small window; false when the player gave up.
 /// (winit has one event loop a program, so who gets true starts again.)
 pub fn wait<T>(el: EventLoop<T>, dir: &Path, shot: Option<String>) -> bool {
-    let mut w = Taken { dir, begun: Instant::now(), free: false, win: None, shot };
+    let rows = ["MUME Cockpit is already open.", "", "Two at once would write over each other in", &dir.display().to_string(), "", "Enter   try again", "Esc     close this one"];
+    ask(el, &rows, shot, || matches!(lock(dir), Ok(Some(_))))
+}
+/// The same when the data file cannot be opened (the disk is full, the file is damaged or may not be written).
+pub fn no_data<T>(el: EventLoop<T>, file: &Path, why: &str, shot: Option<String>) -> bool {
+    let rows = ["MUME Cockpit cannot open its data.", "", why, "", &file.display().to_string(), "It is left as it is.", "", "Enter   try again", "Esc     close"];
+    ask(el, &rows, shot, || crate::store::opens(file).is_ok())
+}
+fn ask<T>(el: EventLoop<T>, rows: &[&str], shot: Option<String>, look: impl Fn() -> bool) -> bool {
+    let rows = rows.iter().map(|r| r.to_string()).collect();
+    let mut w = Taken { rows, look: Box::new(look), begun: Instant::now(), free: false, win: None, shot };
     el.run_app(&mut w).expect("event loop");
     w.free
 }
 
 impl Taken<'_> {
     fn look(&mut self, el: &ActiveEventLoop) {
-        self.free = matches!(lock(self.dir), Ok(Some(_)));
+        self.free = (self.look)();
         if self.free {
             el.exit();
         }
     }
     fn draw(&mut self) {
         let Some(w) = &mut self.win else { return };
-        let dir = self.dir.display().to_string();
         let s = w.window.inner_size();
-        crate::notice(&mut w.gfx, s.width as f32, s.height as f32, &["MUME Cockpit is already open.", "", "Two at once would write over each other in", &dir, "", "Enter   try again", "Esc     close this one"]);
+        let rows: Vec<&str> = self.rows.iter().map(String::as_str).collect();
+        crate::notice(&mut w.gfx, s.width as f32, s.height as f32, &rows);
         w.show();
         if let Some(path) = self.shot.take() {
             w.picture(&path);
@@ -140,10 +153,13 @@ impl<T: 'static> ApplicationHandler<T> for Taken<'_> {
         if self.win.is_some() {
             return;
         }
-        let attrs = Window::default_attributes().with_title("MUME Cockpit is already open").with_inner_size(winit::dpi::LogicalSize::new(560.0, 220.0)).with_resizable(false);
+        // Some compositors keep the size it is made with: near enough before the font is known.
+        let wide = self.rows.iter().map(|r| r.chars().count()).max().unwrap_or(0).max(48) + 8;
+        let high = self.rows.len() + 4;
+        let attrs = Window::default_attributes().with_title(self.rows[0].trim_end_matches('.')).with_inner_size(winit::dpi::LogicalSize::new(wide as f64 * 10.0, high as f64 * 20.0)).with_resizable(false);
         let win = crate::first_window(el, attrs, "taken").0;
         let Cell { w, h, .. } = win.gfx.cell;
-        let _ = win.window.request_inner_size(winit::dpi::PhysicalSize::new(w * 60.0, h * 11.0));
+        let _ = win.window.request_inner_size(winit::dpi::PhysicalSize::new(w * wide as f32, h * high as f32));
         self.win = Some(win);
         self.draw();
         el.set_control_flow(ControlFlow::WaitUntil(Instant::now() + LOOK));
