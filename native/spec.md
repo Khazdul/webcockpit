@@ -13,7 +13,7 @@
   version names its core version.
 - Core, models and drawing know nothing of the system. What differs between
   systems is in `platforms/<system>/`, a crate each, behind one list of functions:
-  `app/src/system.rs`. Linux is filled in; Windows and macOS compile and say what
+  `app/src/system.rs`. Linux, Windows and macOS are filled in; each says in its own progress what
   is missing (`notes/platforms.md`).
 
 ## 2. Parts

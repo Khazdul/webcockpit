@@ -31,4 +31,7 @@ Left:
   chosen, closed (it asks in a game), installed over an app in a game, taken away in a game. The last left the app running at first: `taskkill` asks
   only windows that are seen. Now the uninstaller asks the hidden one.
 - The update: two versions side by side (`src/package.rs`), tried at GitHub with the packages themselves (`tools/update.mjs`).
+- What fell on the way at GitHub, and why: a scene while the runner wrote 1.4 GB (the build is now kept last in the run), and one whose
+  window opened under the pointer. Run 51403140923 is the first with all of it green.
 - In shared files: `app/src/main.rs` (no console window), `app/src/paint.rs` (`assets-<version>`), `../../.cargo/config.toml`, `native.yml`.
+- Merged to local `main`, not pushed. The macOS session prepares the first release (`native-release.yml` on its branch).

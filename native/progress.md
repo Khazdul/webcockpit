@@ -17,7 +17,7 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
    link (`?share=<session>`) is in the web since 0.34.3. Also open: a fixed place for the installed app (the owner's launcher entry,
    `~/.local/share/applications/mumecockpit.desktop`, starts the one in
    `app/target/release`).
-5. Other systems (`notes/platforms.md`): **step 1 is done** (2026-12-23). Next is step 2: a
+5. Other systems (`notes/platforms.md`): steps 1 and 2 are built (2026-12-23), a
    session and a worktree each, started in `platforms/<system>/`; each has its
    own `progress.md`. This file is the app's and what they share. The update (`spec.md` 6b) and Linux's
    package are built; nothing is published. The signing key is made (2026-12-23) and in `KEYS`.
@@ -45,7 +45,7 @@ release).
 | Usage statistics | the app is counted as `other` |
 | Weather | built, over the game and behind the start page; balloons, off by default |
 | Intent and spec | approved 2026-12-23 |
-| Other systems | step 1 done 2026-12-23: Linux green at GitHub, Windows and macOS compile (stubs). Step 2: the update and Linux's AppImage built 2026-12-23, not published |
+| Other systems | step 1 done 2026-12-23: Linux green at GitHub, Windows and macOS compile (stubs). Step 2 built 2026-12-23, not published: the update and Linux's AppImage; Windows (`platforms/windows/progress.md`); macOS (`platforms/macos/progress.md`) |
 
 Official, 2026-12-22 (`notes/research/latency/series-native-p1.sh`; through
 MMapper, mains, performance, 3 runs of 40 a cell; ms, server write -> first
