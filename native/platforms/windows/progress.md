@@ -16,4 +16,8 @@ in `src/` marks what is missing. Next is step 2 of `../../notes/platforms.md`:
    ends: whether the wait for the folder's lock is seen is not known.
 4. The installer, for the player alone. The update comes from `main` (Linux builds it).
 
+The update is in `main` (`../../spec.md` 6b). Left for this system: `myself`, `update_to`, `update_put`, `update_back`
+in `src/lib.rs` (`../../app/src/system.rs` says what each promises; `../linux/src/package.rs` is Linux's). A running `.exe` may be renamed but not written over. `hand_over` starts the new one with `spawn` and waits for it.
+Try it with `node tools/release.mjs serve`.
+
 ## Log

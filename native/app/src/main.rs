@@ -27,6 +27,7 @@ mod store;
 mod system;
 mod textpane;
 mod trace;
+mod update;
 
 use gfx::{Cell, Gfx, measure, rgb};
 use editor::{Does, Editor};
@@ -163,6 +164,8 @@ enum AppEvent {
 }
 
 struct App {
+    /// The player's folder.
+    dir: std::path::PathBuf,
     win: Option<Win>,
     screen: Option<Screen>,
     /// The panes in windows of their own.
@@ -224,6 +227,8 @@ struct App {
     clipboard: Option<Clipboard>,
     quit: bool,
     restart: bool,
+    /// The core has read what it has, and it is painted: drawn next.
+    ready: bool,
     /// P1a's core.
     raw: bool,
     playing: bool,
@@ -433,6 +438,7 @@ impl App {
                     self.asking &= !on || self.unsaved;
                 }
                 CoreEvent::Restart => (self.quit, self.restart) = (true, true),
+                CoreEvent::Ready => self.ready = true,
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
                 CoreEvent::Panel(p) => self.panes.take(p),
             }
@@ -1712,6 +1718,10 @@ impl ApplicationHandler<AppEvent> for App {
         if self.quit {
             return el.exit();
         }
+        if std::mem::take(&mut self.ready) {
+            self.draw();
+            update::reached(&self.dir, true);
+        }
         self.draw_soon(el);
     }
 
@@ -1835,12 +1845,15 @@ impl ApplicationHandler<AppEvent> for App {
 /// Says to the start that comes after `folder::damaged` that the player wants the file as it is.
 const ANYWAY: &str = "MUMECOCKPIT_ANYWAY";
 
-const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--cloud address [--cloud-write kind,...]] [--raw] [--enter] [--play steps] [--shot picture.ppm [--after seconds]] [--trace file] [--speed times] [--size 1200x760@1] [--marks]";
+const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--cloud address [--cloud-write kind,...]] [--raw] [--enter] [--play steps] [--shot picture.ppm [--after seconds]] [--trace file] [--speed times] [--size 1200x760@1] [--marks] [--update list --update-key hex] [--version]";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--help") {
         return println!("{USAGE}");
+    }
+    if args.iter().any(|a| a == "--version") {
+        return println!("{}", update::VERSION);
     }
     // Two of rustls's providers may be built in (a library's choice): ours is ring, for every connection.
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -1894,6 +1907,14 @@ fn main() {
         if let Some(e) = no_lock {
             log::say(&format!("no lock on the folder: {e}"));
         }
+        let begun = update::begin(&dir);
+        if begun.back {
+            return start_again();
+        }
+        if let Err(e) = update::start(&dir, begun, opt("--update"), opt("--update-key"), check) {
+            eprintln!("{e}");
+            std::process::exit(2);
+        }
         let data = dir.join("data.sqlite");
         if let Err(why) = store::opens(&data) {
             log::say(&format!("the data file cannot be opened: {why}"));
@@ -1925,6 +1946,7 @@ fn main() {
             }
         });
     }
+    let at = dir.clone();
     let proxy = el.create_proxy();
     let later = proxy.clone();
     let playing = play.is_some();
@@ -1980,6 +2002,7 @@ fn main() {
         std::sync::Arc::new(move |e| _ = tx.send(js_core::CoreIn::Ui(e)))
     };
     let mut app = App {
+        dir: at.clone(),
         win: None,
         screen: None,
         own: HashMap::new(),
@@ -2020,6 +2043,7 @@ fn main() {
         clipboard: None,
         quit: false,
         restart: false,
+        ready: false,
         raw,
         playing,
         marks: args.iter().any(|a| a == "--marks"),
@@ -2075,8 +2099,18 @@ fn main() {
     for t in app.map_threads.drain(..) {
         let _ = t.join();
     }
-    // (A check stays where it was put: it is started again by hand.)
-    if app.restart && !app.playing {
+    // (A new version that was closed before its start page came is no bad one.)
+    update::reached(&at, false);
+    let (restart, playing) = (app.restart, app.playing);
+    if restart && !raw && update::waits(&at) {
+        // This one waits for the new one's start page, without a window, the graphics or the folder.
+        drop(app);
+        drop(_lock);
+        if update::hand_over(&at, myself()) {
+            start_again();
+        }
+    } else if restart && !playing {
+        // (A check stays where it was put: it is started again by hand.)
         start_again();
     }
 }
@@ -2085,10 +2119,14 @@ fn main() {
 fn start_again() {
     again(false);
 }
+fn myself() -> std::process::Command {
+    let mut next = system::myself().expect("this program");
+    next.args(std::env::args_os().skip(1)).env_remove(ANYWAY);
+    next
+}
 /// `anyway`: with the data file as it is.
 fn again(anyway: bool) {
-    let mut next = std::process::Command::new(std::env::current_exe().expect("this program"));
-    next.args(std::env::args_os().skip(1)).env_remove(ANYWAY);
+    let mut next = myself();
     if anyway {
         next.env(ANYWAY, "1");
     }

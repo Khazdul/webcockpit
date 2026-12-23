@@ -124,6 +124,29 @@ pub fn instead(next: Command) -> io::Error {
     here::instead(next)
 }
 
+// ------------------------------------------------------------- the program
+
+/// This program again, or what `update_put` has put in its place since. Without arguments; for
+/// `instead`, or to be started beside this one. Nothing of this one is left open in it.
+pub fn myself() -> io::Result<Command> {
+    here::myself()
+}
+/// Where the app writes a new version's file before it is checked and put in place: on the same disk, the
+/// player's alone, and the app's own name. `None`: this program is not a package of ours (it was built here), and then nothing is asked at all.
+/// An error: it is one and cannot be replaced where it lies, and why; then the player is only told.
+pub fn update_to() -> Option<Result<PathBuf, String>> {
+    here::update_to()
+}
+/// Puts that file, checked, in this program's place, which is kept beside it (and the one kept before goes). At every
+/// moment there is a whole program in the place. This one runs on, and may read its own files.
+pub fn update_put(file: &Path) -> io::Result<()> {
+    here::update_put(file)
+}
+/// The version kept is put back; the one that was in its place goes. Asked by the new version or by the kept one, which may be running.
+pub fn update_back() -> io::Result<()> {
+    here::update_back()
+}
+
 // ------------------------------------------------------------- the graphics
 
 /// A window's names for the desktop's rules: the app's or a pane's, and its part.

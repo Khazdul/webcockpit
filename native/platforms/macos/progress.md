@@ -16,4 +16,8 @@ in `src/` marks what is missing. Next is step 2 of `../../notes/platforms.md`:
    `slept` and `watch` (macOS has other names for its timeouts), being asked to end.
 4. The `.dmg` with the free local signature. The update comes from `main` (Linux builds it).
 
+The update is in `main` (`../../spec.md` 6b). Left for this system: `myself`, `update_to`, `update_put`, `update_back`
+in `src/lib.rs` (`../../app/src/system.rs` says what each promises; `../linux/src/package.rs` is Linux's). The place may be a folder (`.app`): what `update_put` gets is one file, so it is unpacked there. `hand_over` starts the new one with `spawn` and waits for it.
+Try it with `node tools/release.mjs serve`.
+
 ## Log

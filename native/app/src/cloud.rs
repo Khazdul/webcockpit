@@ -171,7 +171,7 @@ impl Keyring {
 /// shared looks too (`allowed`).
 const REAL: [&str; 10] = ["profile", "script", "comm", "timers", "scriptData", "run", "settings", "character", "looks", "lookImage"];
 
-fn on_this_machine(address: &str) -> bool {
+pub fn on_this_machine(address: &str) -> bool {
     ["http://127.0.0.1:", "http://localhost:"].iter().any(|p| address.starts_with(p))
 }
 

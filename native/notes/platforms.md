@@ -90,6 +90,8 @@ measurement shows it is needed.
 - The key that signs: in GitHub's secrets, with a copy only the owner has. Lost,
   no installed app could be updated again.
 
+(Built 2026-12-23: `../spec.md` 6b. What a system does is `update_put` and its three neighbours in `app/src/system.rs`.)
+
 ## Packages
 
 | | File | What the player meets |

@@ -98,3 +98,17 @@ pub fn instead(mut next: Command) -> io::Error {
     use std::os::unix::process::CommandExt;
     next.exec()
 }
+
+pub fn myself() -> io::Result<Command> {
+    std::env::current_exe().map(Command::new)
+}
+/// (No package yet, so nothing is asked.)
+pub fn update_to() -> Option<Result<PathBuf, String>> {
+    None
+}
+pub fn update_put(_: &Path) -> io::Result<()> {
+    Err(io::Error::other(later("the update")))
+}
+pub fn update_back() -> io::Result<()> {
+    Err(io::Error::other(later("the update")))
+}

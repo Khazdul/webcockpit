@@ -88,6 +88,7 @@ type Wire =
   | ['browse', string] // an address for the desktop's browser
   | ['look', Look]
   | ['restart']
+  | ['ready'] // the start page, or the game, is painted with all the app has read
   | ['unsaved', string] // why something is not on the disk; '' when all is
   | RemoteWire
   | ['split', number]
@@ -227,7 +228,7 @@ const unsaved = new Unsaved({
 });
 const profiles = currentSpace().kind === 'account' ? new AccountProfiles() : new FileProfiles(unsaved);
 const profileStore: Profiles = profiles instanceof AccountProfiles ? profiles.store : profiles;
-const settings: { profile: string; windows: Record<string, Popped>; events: boolean } = { profile: 'default', windows: {}, events: false, ...(JSON.parse(host.read('settings.json') ?? '{}') as object) };
+const settings: { profile: string; windows: Record<string, Popped>; events: boolean; updates: boolean } = { profile: 'default', windows: {}, events: false, updates: true, ...(JSON.parse(host.read('settings.json') ?? '{}') as object) };
 const saveSettings = (): void => unsaved.write('settings.json', `${JSON.stringify(settings, null, 2)}\n`);
 let cols = 80;
 
@@ -553,6 +554,7 @@ const menus = new Menus({
   },
   capture: () => recorder.status,
   events: { get: () => settings.events, set: (on) => ((settings.events = on), saveSettings()) },
+  updates: { get: () => settings.updates, set: (on) => ((settings.updates = on), saveSettings()) },
   files,
   ownView: (pane) => cockpit.ownView(pane),
   // As the window places it (app/src/main.rs `Win::grid`, `App::place` and
@@ -640,6 +642,12 @@ const user = (fn: () => void): void => {
   }
 };
 
+/** What a new version is judged by (app/src/update.rs): it got here. */
+const ready = (said: string | null): void => {
+  menus.ready(said);
+  setTimeout(() => void painted().then(() => out(['ready'])), 0);
+};
+
 Object.assign(globalThis, {
   /** `enter`: into the game at once, without the start page (--enter). */
   coreStart(enter: boolean): void {
@@ -665,7 +673,7 @@ Object.assign(globalThis, {
             settings.profile = 'default';
             saveSettings();
           }
-          menus.ready(said);
+          ready(said);
           return cloud.start();
         }
         // The account's things first, and the profile its web client plays with.
@@ -674,7 +682,7 @@ Object.assign(globalThis, {
         const chosen = store.get().profile;
         settings.profile = (await profiles.names()).includes(chosen) ? chosen : 'default';
         saveSettings();
-        menus.ready(said);
+        ready(said);
       });
   },
   coreNet(what: 'open' | 'data' | 'close' | 'woke', v: Uint8Array | string): void {

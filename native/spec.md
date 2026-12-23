@@ -209,6 +209,29 @@ minutes. New accounts, recovery and community are the web site's.
 - Nothing is replaced under a game being played; closing the app sends the
   last changes (3 s at most).
 
+## 6b. New versions
+
+`app/src/update.rs`, `core/update.ts`, `tools/release.mjs`; what the system does is four rows of
+`app/src/system.rs` (`myself`, `update_to`, `update_put`, `update_back`).
+
+- Only an app that is a package of ours asks (`update_to`): one built here never does, and shows
+  nothing of all this. Off too while `KEYS` in `update.rs` is empty. A check asks nobody but a server on this machine
+  (`--update <list> --update-key <hex>`; `node tools/release.mjs serve` is one).
+- The list: `latest.json` of the release `native-latest`, `{ signed, signature }`. `signed` is text:
+  a page's address, and for each system (`linux-x86_64`, `windows-x86_64`, `macos-aarch64`) a version, the
+  file's address, size and SHA-256. The signature (Ed25519) is over that text, so it stands for the files and
+  for which version they are. A system left out of a release keeps its row.
+- Asked 3 s after the start and every 4 hours; `updates` in `settings.json` (Settings, Look for updates) turns it off. Only a higher version is news.
+- News: a line on the start page with **Update**, and `Update` in the bar. Pressed in the game it waits: it is fetched after Exit,
+  and a fetch under way is stopped by Enter MUME. The app starts again only from the start page
+  itself, and not with unsaved text in an editor. Where the app may not write, the press opens the list's page.
+- The file is written beside the app, compared with the list's size and sum, and put in place;
+  the version before stays beside it. `update.json` in the data folder follows the new one: `placed`, `tried` at its
+  first start, gone when its start page is painted. It is taken back when it does not get there: at once, by the version before, which
+  starts it and waits (60 s at most), or by its own next start. A close in order before the start page is no failure.
+- `data.sqlite` is copied before a new version's first start and put back with the version before.
+- A version taken back is told of once and never offered again; the next one is.
+
 ## 7. Checks
 
 | | |
@@ -225,6 +248,7 @@ minutes. New accounts, recovery and community are the web site's.
 | `platforms/linux/tools/hang.sh` | a script that hangs, and the app killed: at the next start that script is off, and only then. In a compositor of its own |
 | `platforms/linux/tools/damaged.sh`, `platforms/linux/tools/dead-link.sh` | a data file damaged further in; a link whose packets are dropped, in a network of its own |
 | `platforms/linux/tools/two-starts.sh`, `platforms/linux/tools/mouse.sh`, `platforms/linux/tools/ending.sh`, `platforms/linux/tools/login-restart.sh`, `platforms/linux/tools/two-accounts.sh`, `platforms/linux/tools/dock-click.sh` | one folder, one app; clicks and drags; the ends that nobody asked for; the starts at a log in and out; two accounts in one folder; a double click that takes a pane home. In a compositor of their own |
+| `platforms/linux/tools/update.mjs` | a new version put in place, and every way it can fail, with two builds and a server of its own |
 | `tools/cloud-account.sh` | what the app wrote, read by the web's code (local service only) |
 | `../notes/research/latency/series-native-p1.sh` | latency, with powwow in the same series (`WALK=1`: moving map, fed panes); mains, performance, nobody at the machine |
 
@@ -243,5 +267,5 @@ release and after a change in how text reaches the screen.
 - Long sessions are watched only sped up, against a stand-in.
 - The core's tests are the web client's; the app's own panes have none but
   the pictures of `platforms/linux/tools/play.sh`.
-- There is no package and no update: the app is built and started from this
+- There is no package yet, and the update waits for the owner's key (`KEYS`): the app is built and started from this
   folder, for Linux with Wayland alone. The plan is `notes/platforms.md`.
