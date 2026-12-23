@@ -84,6 +84,15 @@ impl Input {
             self.caret = to;
         }
     }
+    /// Ctrl+W: back to the space before.
+    pub fn rub_out(&mut self) {
+        self.own();
+        if !self.cut() {
+            let to = self.text[..self.caret].iter().rposition(|c| *c != ' ').map_or(0, |i| self.text[..i].iter().rposition(|c| *c == ' ').map_or(0, |i| i + 1));
+            self.text.drain(to..self.caret);
+            self.caret = to;
+        }
+    }
     pub fn delete(&mut self, word: bool) {
         self.own();
         if !self.cut() && self.caret < self.text.len() {
@@ -91,14 +100,16 @@ impl Input {
             self.text.drain(self.caret..to);
         }
     }
+    /// To the start or the end of a word: it ends at signs too.
     fn word(&self, dir: i32) -> usize {
+        let part = |c: char| c.is_ascii_alphanumeric() || c == '_' || !c.is_ascii();
         let mut i = self.caret;
         if dir < 0 {
-            while i > 0 && self.text[i - 1] == ' ' { i -= 1 }
-            while i > 0 && self.text[i - 1] != ' ' { i -= 1 }
+            while i > 0 && !part(self.text[i - 1]) { i -= 1 }
+            while i > 0 && part(self.text[i - 1]) { i -= 1 }
         } else {
-            while i < self.text.len() && self.text[i] == ' ' { i += 1 }
-            while i < self.text.len() && self.text[i] != ' ' { i += 1 }
+            while i < self.text.len() && !part(self.text[i]) { i += 1 }
+            while i < self.text.len() && part(self.text[i]) { i += 1 }
         }
         i
     }
@@ -311,6 +322,27 @@ mod tests {
         assert_eq!(one_line("a\n\n\nb\rc"), "a b c");
         assert_eq!(one_line("a\tb"), "a b");
         assert_eq!(one_line("\n"), "");
+    }
+
+    #[test]
+    fn words_end_at_signs_but_for_ctrl_w() {
+        let mut i = Input::default();
+        i.insert("open east;kill *orc*  ");
+        i.word_left();
+        assert_eq!(i.caret(), 16);
+        i.word_left();
+        assert_eq!(i.caret(), 10);
+        i.word_left();
+        i.word_right();
+        assert_eq!(i.caret(), 9);
+        i.end(false);
+        i.rub_out();
+        assert_eq!(i.text(), "open east;kill ");
+        i.backspace(true);
+        assert_eq!(i.text(), "open east;");
+        i.rub_out();
+        i.rub_out();
+        assert_eq!(i.text(), "");
     }
 
     #[test]

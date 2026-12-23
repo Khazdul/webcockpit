@@ -10,7 +10,7 @@ import { ProfileWriteBack } from '../../src/app/writeback';
 import { Bus } from '../../src/core/bus';
 import { CLIENT_COMMIT, CLIENT_VERSION } from '../../src/core/build-info';
 import type { BusEvents, Line, Socketish, StyleRun } from '../../src/core/types';
-import { REASON_USER_RECONNECT, Session } from '../../src/net/session';
+import { REASON_BACKGROUND_LOST, REASON_USER_RECONNECT, Session } from '../../src/net/session';
 import { GameState } from '../../src/gmcp/state';
 import { shieldsOf } from '../../src/gmcp/info-model';
 import { CharacterStore } from '../../src/characters/store';
@@ -39,6 +39,7 @@ import { Runs } from './runs';
 import { Weather } from './weather';
 import { playedRuns } from './stats-runs';
 import { PaneSurface } from './surface';
+import { RecordingPaneSurface } from '../../src/panes/script-surface';
 import type { PaneEnv } from './views/builtin';
 import { StatisticsView } from './views/statistics';
 import { TimersView } from './views/timers';
@@ -53,7 +54,7 @@ import { RunEventDeriver } from '../../src/runs/events';
 import { type LockManagerLike, Recorder, STATUS as CAPTURE } from '../../src/capture/recorder';
 import { viewSnapshot } from '../../src/settings/types';
 import { RemoteEditService } from '../../src/remote/service';
-import { type RemoteWire, RemoteWindows } from './remote';
+import { type EditDoes, type RemoteWire, RemoteWindows } from './remote';
 import type { FromMap } from './map';
 import { type Look, lookOf } from './look';
 import { GEAR_IDS } from './ui/gear-popups';
@@ -63,6 +64,8 @@ import type { Ui, UiWire } from './ui/ui';
 import { Applier, lint } from './apply';
 import { Gate } from './gate';
 import { Unsaved } from './unsaved';
+import { linkFetch } from './link';
+import { NEW_USER_SCRIPTS } from '../../src/scripts/bundled';
 import { linksOf, type WireLink } from './links';
 
 // ------------------------------------------------------------ to the window
@@ -85,6 +88,7 @@ type Wire =
   | ['ownModal', string] // a popup in that pane's own window has its mouse and keys; '': no more
   | ['pick'] // the player chooses a map file
   | ['fullscreen']
+  | ['browse', string] // an address for the desktop's browser
   | ['look', Look]
   | ['restart']
   | ['unsaved', string] // why something is not on the disk; '' when all is
@@ -245,7 +249,7 @@ store.subscribe(announceView);
 store.subscribe(tellLook);
 store.subscribe((n, p) => n.output.splitShare !== p.output.splitShare && out(['split', n.output.splitShare]));
 const assembler = new LineAssembler(beforeBus(bus, poll));
-const session = new Session({ bus, sink: assembler, socketFactory, onMssp: (vars) => game.mssp(vars), onFrameEnd: () => poll.frameEnd() });
+const session = new Session({ bus, sink: assembler, socketFactory, onMssp: (vars) => game.mssp(vars), onFrameEnd: () => poll.frameEnd(), linkFetch: linkFetch() });
 // (Told a moment later: the first file is written before there is anybody to tell.)
 const unsaved = new Unsaved({
   say: (text) => queueMicrotask(() => (sys(text), menus.say(text))),
@@ -492,6 +496,8 @@ const library = new ScriptLibrary();
 let scripts: ScriptHost | null = null;
 async function startScripts(): Promise<void> {
   await library.init();
+  // As the web's for a new player (ADR 0078); an account's scripts are the account's to choose.
+  if (store.fresh && currentSpace().kind === 'device') await library.enableForNewUser(NEW_USER_SCRIPTS);
   const h = new ScriptHost({
     engine: script,
     bus,
@@ -503,7 +509,8 @@ async function startScripts(): Promise<void> {
     cols: () => cols,
     storage: localStorage,
     gmcp,
-    panes: new PaneSurface(cockpit, store),
+    // What they show goes to the recorded run too (ADR 0053 P1).
+    panes: new RecordingPaneSurface(new PaneSurface(cockpit, store), (id, snap) => bus.emit('view.pane', { id, snap })),
     map: marks,
   });
   await h.start();
@@ -667,7 +674,7 @@ bus.on('conn.state', ({ state, reason }) => {
   if (state === 'disconnected') {
     out(['mask', false]);
     void writeBack.flush();
-    sys(`Connection closed: ${reason || 'unknown reason'}`);
+    sys(`Connection closed: ${reason === REASON_BACKGROUND_LOST ? 'the link was lost while the computer slept' : reason || 'unknown reason'}`);
     void runs.ended().catch(() => {});
     if (reason !== REASON_USER_RECONNECT) sys('Press Enter to reconnect.');
   }
@@ -715,9 +722,11 @@ Object.assign(globalThis, {
         menus.ready(said);
       });
   },
-  coreNet(what: 'open' | 'data' | 'close', v: Uint8Array | string): void {
+  coreNet(what: 'open' | 'data' | 'close' | 'woke', v: Uint8Array | string): void {
     if (what === 'data') gate.as('text', () => sock?.onData?.(v as Uint8Array));
     else if (what === 'open') sock?.onOpen?.();
+    // The computer has slept: a ping tells whether the game is still there.
+    else if (what === 'woke') session.checkAlive();
     else sock?.onClose?.(v as string);
   },
   coreSubmit(text: string, secret: boolean): void {
@@ -756,21 +765,21 @@ Object.assign(globalThis, {
   coreSeen: (on: boolean): void => usage.seen(on),
   corePicked: (name: string, bytes: ArrayBuffer, why: string): void => files.picked(name, bytes, why),
   coreSplit: (share: number): void => store.update({ output: { ...store.get().output, splitShare: share } }),
-  coreEdit: (key: string, send: boolean, text: string): void => remote.done(key, send, text),
+  coreEdit: (key: string, does: EditDoes, text: string): void => remote.done(key, does, text),
   coreMap: (b: ArrayBuffer): void => map.take(host.unpack(b) as FromMap),
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
-  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press', x: number, y: number): void => {
+  coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press', x: number, y: number, shift: boolean): void => {
     // (Told of every press, also on what is not a pane.)
     if (what === 'press') return cockpit.closeLists({ win, x, y });
     if (what === 'down') poll.activity();
     const popup = ownPopup(win);
     if (popup) return popup.ui.mouse(what, x * popup.w, y * popup.h, 1);
-    gate.as('hand', () => cockpit.mouse(win, what, x, y));
+    gate.as('hand', () => cockpit.mouse(win, what, x, y, shift));
   },
-  coreWheel: (win: string, x: number, y: number, dx: number, dy: number): void => {
+  coreWheel: (win: string, x: number, y: number, dx: number, dy: number, shift: boolean): void => {
     const popup = ownPopup(win);
     if (popup) return popup.ui.mouse('wheel', x * popup.w, y * popup.h, dy);
-    gate.as('hand', () => cockpit.wheel(win, x, y, dx, dy));
+    gate.as('hand', () => cockpit.wheel(win, x, y, dx, dy, shift));
   },
   coreField: (pane: string, id: number, type: FieldEvent['type'], text: string, seq: number): void =>
     gate.as('hand', () => cockpit.field(pane, id, (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent, seq)),

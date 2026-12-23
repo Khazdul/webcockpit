@@ -1,0 +1,126 @@
+// Moving panes with the mouse: where they land, and the docks' boundaries.
+
+import { beforeEach, expect, it } from 'vitest';
+import { type PaneId, scriptPaneId } from '../../src/layout/types';
+import { splitPane } from '../../src/layout/model';
+import { SettingsStore } from '../../src/settings/store';
+import { Cockpit } from '../core/cockpit';
+
+Object.assign(globalThis, { host: { measure: (_f: string, _b: boolean, _i: boolean, size: number, _k: number, t: string) => t.length * size * 0.6, sheet: () => {}, unsheet: () => {} } });
+
+const IDS: PaneId[] = ['character', 'map', 'group', 'timers', 'comm', 'ui'];
+let store: SettingsStore;
+let cockpit: Cockpit;
+let drawn: PaneId[];
+
+beforeEach(() => {
+  drawn = [];
+  store = new SettingsStore({ win: null });
+  cockpit = new Cockpit(store, {}, () => {}, () => {}, () => {}, () => {}, new Set());
+  for (const id of IDS) cockpit.add({ id, title: () => id, render: () => void drawn.push(id) });
+  const { layout, panes } = store.get();
+  store.update({ layout: splitPane(layout, 'timers', 'group', 'game'), panes: { ...panes, timers: { ...panes.timers, on: true } } });
+  cockpit.resize(170, 58, { w: 10, h: 18, dpr: 1, W: 1700, H: 1044 });
+  cockpit.flush();
+});
+
+const box = (id: PaneId) => cockpit['boxes'].find((b) => b.id === id)!.rect;
+/** The dock's right side as `a (b | c) d`, a column a line. */
+const shape = (): string[] => store.get().layout.docks.right.tracks.map((t) => t.items.map((i) => ('parts' in i ? `(${i.parts.map((p) => p.panes.map((q) => q.id).join(' ')).join(' | ')})` : i.id)).join(' '));
+const drag = (from: [number, number], to: [number, number], shift = false): void => {
+  cockpit.mouse('', 'move', ...from);
+  cockpit.mouse('', 'down', ...from);
+  cockpit.mouse('', 'move', ...to, shift);
+  cockpit.flush();
+  cockpit.mouse('', 'up', ...to, shift);
+  cockpit.flush();
+};
+const title = (id: PaneId): [number, number] => [box(id).x + 3, box(id).y + 0.5];
+const middle = (id: PaneId): [number, number] => [box(id).x + box(id).w / 2, box(id).y + box(id).h / 2];
+
+it('puts a pane before or after the one it is dropped on', () => {
+  const b = box('map');
+  drag(title('comm'), [b.x + b.w / 2, b.y + 1]);
+  expect(shape()[0]).toMatch(/^character \(group \| timers\) comm map ui$/);
+});
+
+it('splits the pane whose side toward the game it is dropped on', () => {
+  const b = box('map');
+  drag(title('comm'), [b.x + 1, b.y + b.h / 2]);
+  expect(shape()[0]).toMatch(/^character \(group \| timers\) \(map \| comm\) ui$/);
+});
+
+it('makes a third part beside one of a split', () => {
+  const b = box('timers');
+  drag(title('character'), [b.x + 0.5, b.y + b.h / 2]);
+  expect(shape()[0]).toContain('(group | timers | character)');
+});
+
+it('makes a new column at the screen edge and at the game', () => {
+  drag(title('comm'), [169, 20]);
+  expect(shape()[0]).toBe('comm');
+  expect(shape()).toHaveLength(2);
+  const x = box('timers').x;
+  drag(title('character'), [x - 1, 30]);
+  expect(shape()).toHaveLength(3);
+  expect(shape()[2]).toBe('character');
+});
+
+it('floats with Shift, and docks a floating pane again', () => {
+  drag(title('comm'), middle('map'), true);
+  expect(store.get().layout.floating.map((f) => f.id)).toContain('comm');
+  drag(title('comm'), [box('character').x + 25, box('character').y + 0.2]);
+  expect(store.get().layout.floating.map((f) => f.id)).not.toContain('comm');
+});
+
+it('opens a hidden dock at the screen edge', () => {
+  drag(title('comm'), [0.5, 20]);
+  expect(store.get().layout.docks.left.tracks[0]!.items).toMatchObject([{ id: 'comm' }]);
+});
+
+it('moves the boundaries of parts, columns and the dock', () => {
+  const [g, t] = [box('group'), box('timers')];
+  drag([g.x, g.y + 3], [g.x - 5, g.y + 3]);
+  expect([box('group').w, box('timers').w]).toEqual([g.w + 5, t.w - 5]);
+
+  drag(title('comm'), [169, 20]);
+  const [comm, map] = [box('comm'), box('map')];
+  drag([comm.x, 20.5], [comm.x + 4, 20.5]);
+  expect([box('comm').w, box('map').w]).toEqual([comm.w - 4, map.w + 4]);
+  expect(box('map').x).toBe(map.x);
+
+  const all = box('comm').w + box('map').w;
+  const x = box('map').x;
+  drag([x - 0.5, 20.5], [x - 10.5, 20.5]);
+  expect(box('comm').w + box('map').w).toBe(all + 10);
+});
+
+it('moves the boundary between a pane and a split', () => {
+  const [c, g, t] = [box('character'), box('group'), box('timers')];
+  drag([g.x + 5, g.y], [g.x + 5, g.y + 1]);
+  expect([box('character').h, box('group').h, box('timers').h]).toEqual([c.h + 1, g.h - 1, t.h - 1]);
+});
+
+it('draws a pane again that only moved', () => {
+  const m = box('character');
+  drawn = [];
+  drag(title('comm'), [169, 20]);
+  expect(box('character').w).toBe(m.w);
+  expect(box('character').x).not.toBe(m.x);
+  expect(drawn).toContain('character');
+});
+
+it('gives a sideways wheel, or one with Shift, to a script’s pane only', () => {
+  const got: unknown[] = [];
+  const id = scriptPaneId('almanac', 'main');
+  const wheel = (dx: number, dy: number) => (got.push([dx, dy]), false);
+  cockpit.add({ id, title: () => id, render: () => {}, onWheel: wheel });
+  cockpit['panes'].get('map')!.onWheel = wheel;
+  cockpit.place(id, { dock: 'right', rows: 8, cols: 30 });
+  cockpit.flush();
+  for (const p of [id, 'map' as PaneId]) {
+    cockpit.wheel('', ...middle(p), 3, 0);
+    cockpit.wheel('', ...middle(p), 0, 3, true);
+  }
+  expect(got).toEqual([[3, 0], [3, 0], [0, 3]]);
+});

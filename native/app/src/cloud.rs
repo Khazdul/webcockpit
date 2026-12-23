@@ -179,7 +179,8 @@ impl Keyring {
     /// An empty text takes the entry away.
     pub fn write(&self, secret: &str) -> bool {
         if secret.is_empty() {
-            return self.run(&["clear"], None).is_some();
+            // (It refuses when there was none.)
+            return self.run(&["clear"], None).is_some() || self.read().is_none();
         }
         self.run(&["store", "--label=MUME Cockpit for the desktop"], Some(secret)).is_some()
     }

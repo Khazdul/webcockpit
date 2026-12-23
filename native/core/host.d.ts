@@ -76,6 +76,8 @@ interface Host {
   cloudWrites(): string[];
   /** The heartbeat may go there. */
   cloudBeats(): boolean;
+  /** The link's time may be asked for: a player's own game at MUME (app/src/link.rs). */
+  linkTimed(): boolean;
   /** The desktop's keyring: one text for this service and folder. */
   secret(): string | null;
   setSecret(text: string): boolean;
@@ -83,6 +85,7 @@ interface Host {
 declare const host: Host;
 /** core/cloud-shim.js */
 declare function keyBytes(k: CryptoKey): Uint8Array<ArrayBuffer>;
+declare function linkAsked(tag: string, signal: AbortSignal | null): Promise<unknown>;
 declare function answered(start: (id: number) => void): Promise<{ status: number; body: ArrayBuffer }>;
 declare function painted(): Promise<void>;
 /** A file the player names, off the core's thread (cloud-shim.js); null: there is none. What is saved is theirs alone. */

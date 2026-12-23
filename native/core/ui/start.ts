@@ -164,6 +164,8 @@ export interface MenuHost {
   /** The account's row; none without an account service. */
   owner(): OwnerView | null;
   profile(): string;
+  /** What stands under the rows while nothing else is said. */
+  notice(): string | null;
   /** How many characters the account has; null: no account is logged in. */
   characters(): number | null;
   open(what: 'enter' | 'owner' | 'characters' | 'profile' | 'scripts' | 'history' | 'about' | 'quit'): void;
@@ -248,7 +250,8 @@ export class StartMenu implements Page {
     const owner = this.h.owner();
     const main = rows.filter((r) => r.icon);
     const w = Math.min(360, v.w - 32);
-    const lines = this.message ? wrap(serif(16), this.message.text, w - 52, true) : [];
+    const said = this.message?.text ?? this.h.notice();
+    const lines = said ? wrap(serif(16), said, w - 52, true) : [];
     const flashH = Math.max(18, lines.length * 19);
     const h = 8 + 1 + 32 - 1 + 56 + 19 + (owner ? 38 : 0) + (main.length - 1) * 42 + flashH + 32 + 12 + 8;
     const b = { x: Math.round((v.w - w) / 2), y: geometry(v).panelTop, w, h };
@@ -296,7 +299,7 @@ export class StartMenu implements Page {
         hot(r, { x: cx - 52, y, w: 104, h: 32 });
       }
     }
-    lines.forEach((l, i) => s.text(b.x + w / 2, baseline(serif(16), y - flashH + i * 19, 19), l, serif(16), { color: this.message!.bad ? LK.flashFail : LK.flash, anchor: 'middle', shadow: [{ blur: 8, color: 'rgba(255,140,50,.6)' }] }));
+    lines.forEach((l, i) => s.text(b.x + w / 2, baseline(serif(16), y - flashH + i * 19, 19), l, serif(16), { color: this.message?.bad ? LK.flashFail : LK.flash, anchor: 'middle', shadow: [{ blur: 8, color: 'rgba(255,140,50,.6)' }] }));
     sheets.push({ id: 'start-menu', z: 7, rect: b, svg: s.toString() });
     sheets.push(this.saying(v, b.y + b.h));
     return { sheets, hots };

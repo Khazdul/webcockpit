@@ -1,5 +1,6 @@
 // The app's menus put together: the start page and its pages (and the bar).
 
+import { lockedText } from '../../../src/cloud/space/flows';
 import { ownerRow } from '../../../src/chrome/frames/start-menu-model';
 import { CLIENT_COMMIT, CLIENT_VERSION } from '../../../src/core/build-info';
 import type { ScriptLibrary } from '../../../src/scripts/library';
@@ -18,7 +19,8 @@ import { HistoryPage } from './history-page';
 import { LK } from './lantern';
 import { LayoutDialog } from './layout-dialog';
 import { LookPicker, type LookPickerHost } from './look-picker';
-import { AboutPage, AccountPage, LoginPage } from './pages';
+import { AboutPage } from './about';
+import { AccountPage, LoginPage } from './pages';
 import { ProfileEditor, type ProfileEditorHost } from './profile-editor';
 import { ProfilesPage } from './profiles-page';
 import { ScriptEditor } from './script-editor';
@@ -37,7 +39,7 @@ import { SettingsPopup } from './settings-popup';
 import { Ui, type UiWire, type View } from './ui';
 
 export interface MenusHost {
-  out(w: UiWire | ToolWire | ['ownModal', string] | ['quit'] | ['fullscreen']): void;
+  out(w: UiWire | ToolWire | ['ownModal', string] | ['quit'] | ['fullscreen'] | ['browse', string]): void;
   cloud: Cloud;
   store: SettingsStore;
   cockpit: Cockpit;
@@ -116,6 +118,7 @@ export class Menus {
       scenery: this.scenery,
       owner: () => this.owner(),
       profile: () => h.profile(),
+      notice: () => h.cloud.locked && lockedText(h.cloud.locked),
       characters: () => (h.cloud.name === null ? null : (this.characters.items?.length ?? 0)),
       open: (what) => void this.open(what),
     }, this.ui);
@@ -399,17 +402,18 @@ export class Menus {
     this.ui.push(this.start);
     void this.characters.read();
     this.h.viewed();
+    this.h.cloud.atStart();
   }
 
   private owner(): ReturnType<typeof ownerRow> | null {
     const { cloud } = this.h;
-    return cloud.on ? ownerRow({ name: cloud.name, sync: cloud.name ? cloud.state : null }) : null;
+    return cloud.on ? ownerRow({ name: cloud.name, sync: cloud.name ? cloud.state : null, locked: cloud.locked?.name ?? null }) : null;
   }
 
   private async open(what: string): Promise<void> {
     const { h, ui, scenery } = this;
     if (what === 'quit') return h.out(['quit']);
-    if (what === 'about') return ui.push(new AboutPage(ui, scenery, `core ${CLIENT_VERSION} (${CLIENT_COMMIT})`));
+    if (what === 'about') return ui.push(new AboutPage(ui, scenery, `core ${CLIENT_VERSION} (${CLIENT_COMMIT})`, (a) => h.out(['browse', a])));
     if (!this.loaded) return this.start.flash('One moment: the app is reading what it has.', false, 2000);
     if (what === 'enter') {
       ui.clear();
@@ -436,12 +440,17 @@ export class Menus {
       return ui.push(page);
     }
     if (what === 'owner') {
-      if (h.cloud.name === null) return ui.push(new LoginPage(ui, scenery, '', (n, p) => h.cloud.signIn(n, p)));
+      if (h.cloud.name === null) {
+        const { locked } = h.cloud;
+        const copy = locked && { ...locked, text: lockedText(locked), remove: () => h.cloud.removeLocked().then(() => this.start.flash(`The copy of ${locked.name} is removed from this device.`)) };
+        return ui.push(new LoginPage(ui, scenery, locked?.name ?? '', (n, p) => h.cloud.signIn(n, p), copy));
+      }
       const mark = { synced: LK.ok, syncing: LK.gold, offline: LK.dim, full: LK.soon, update: LK.soon };
       ui.push(new AccountPage(ui, scenery, {
         name: () => h.cloud.name ?? '',
         sync: () => ({ text: `${h.cloud.words[0]!.toUpperCase()}${h.cloud.words.slice(1)}.`, mark: mark[h.cloud.state ?? 'offline'] }),
         syncNow: () => h.cloud.sync(),
+        web: () => h.out(['browse', h.cloud.site]),
         losses: () => h.cloud.losses(),
         refuse: () => {
           const [name] = this.unsaved();

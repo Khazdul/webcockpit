@@ -46,16 +46,28 @@ const para = (s: Svg, at: Rect, y: number, text: string, color: string, size = 1
 
 // ----------------------------------------------------------------- log in
 
+/** An account's copy that waits for its login (src/cloud/space/flows.ts). */
+export interface LockedCopy {
+  name: string;
+  text: string;
+  /** What it has, and each thing of it. */
+  what: string;
+  lost: readonly string[];
+  remove(): Promise<void>;
+}
+
 export class LoginPage extends BoxPage {
   protected readonly title = 'Log in';
   private readonly name = new Field('name', false, 40);
   private readonly password = new Field('password', true);
-  private focus: 'name' | 'password' = 'name';
+  private focus: 'name' | 'password' | 'remove' = 'name';
+  /** Removing the locked copy is asked about first. */
+  private asking = false;
   private busy = false;
   private error: string | null = null;
 
   /** `submit`: null when it went through (the app starts again), else why not. */
-  constructor(ui: Ui, scenery: Scenery, name: string, private readonly submit: (name: string, password: string) => Promise<string | null>) {
+  constructor(ui: Ui, scenery: Scenery, name: string, private readonly submit: (name: string, password: string) => Promise<string | null>, private readonly copy: LockedCopy | null = null) {
     super(ui, scenery);
     this.name.set(name);
     if (name) this.focus = 'password';
@@ -85,14 +97,38 @@ export class LoginPage extends BoxPage {
       });
   }
 
+  private readonly ask = (on: boolean): void => {
+    this.asking = on;
+    this.ui.changed();
+  };
+  private remove(): void {
+    if (this.busy) return;
+    this.busy = true;
+    this.ui.changed();
+    void this.copy!.remove().catch(() => {}).then(() => {
+      this.busy = false;
+      this.back();
+    });
+  }
+
   override key(name: string, text: string): void {
+    if (this.asking) {
+      const l = text.toLowerCase();
+      if (name === 'Escape' || name === 'Enter' || l === 'k') return this.busy ? undefined : this.ask(false);
+      if (l === 'r') this.remove();
+      return;
+    }
     if (name === 'Escape') return this.back();
     if (this.busy) return;
+    if (this.focus === 'remove' && ['Enter', 'NumpadEnter', 'Space'].includes(name)) return this.ask(true);
     if (name === 'Enter' || name === 'NumpadEnter') {
       if (this.focus === 'name' && !this.password.text) this.focus = 'password';
       else this.go();
-    } else if (['Tab', 'Shift+Tab', 'ArrowDown', 'ArrowUp'].includes(name)) this.focus = this.focus === 'name' ? 'password' : 'name';
-    else (this.focus === 'name' ? this.name : this.password).key(name, text);
+    } else if (['Tab', 'Shift+Tab', 'ArrowDown', 'ArrowUp'].includes(name)) {
+      const ring = ['name', 'password', ...(this.copy ? ['remove'] : [])] as (typeof this.focus)[];
+      const by = name === 'Tab' || name === 'ArrowDown' ? 1 : ring.length - 1;
+      this.focus = ring[(ring.indexOf(this.focus) + by) % ring.length]!;
+    } else if (this.focus !== 'remove') (this.focus === 'name' ? this.name : this.password).key(name, text);
     this.ui.changed();
   }
   protected override back(): void {
@@ -101,6 +137,22 @@ export class LoginPage extends BoxPage {
 
   protected content(s: Svg, hots: Hot[], at: Rect): number {
     let y = at.y;
+    const { copy } = this;
+    if (copy && this.asking) {
+      const f = display(18, 0.06);
+      s.text(at.x + at.w / 2, baseline(f, y, 24), fit(f, `Remove ${copy.name}’s copy?`, at.w), f, { color: LK.on, anchor: 'middle' });
+      const one = /^1 /.test(copy.what) && !copy.what.includes(' and ');
+      y = para(s, at, y + 34, `${copy.what} that ${one ? 'is' : 'are'} not in the account will be lost${copy.lost.length ? ':' : '.'}`, LK.danger, 16.5, false) + 4;
+      const show = copy.lost.length > 9 ? 8 : copy.lost.length;
+      for (const l of [...copy.lost.slice(0, show), ...(copy.lost.length > show ? [`and ${copy.lost.length - show} more`] : [])]) y = para(s, { ...at, x: at.x + 14, w: at.w - 14 }, y, `· ${l}`, LK.text, 15.5, false);
+      y = para(s, at, y + 8, `To keep them, log in to ${copy.name} instead.`, LK.dim, 15.5) + 14;
+      buttonRow(s, hots, at.x + at.w / 2, y, [
+        { id: 'keep', label: 'Keep', letter: 'k', primary: true, disabled: this.busy, press: () => this.ask(false) },
+        { id: 'remove', label: 'Remove', letter: 'r', danger: true, disabled: this.busy, press: () => this.remove() },
+      ], this.ui.hot);
+      return y + 34 - at.y;
+    }
+    if (copy) y = para(s, at, y, copy.text, LK.text, 16) + 14;
     for (const [what, label, f] of [['name', 'USER NAME', this.name], ['password', 'PASSWORD', this.password]] as const) {
       s.text(at.x, baseline(LABEL, y, 10), label, LABEL, { color: LK.dim });
       f.draw(s, hots, { x: at.x, y: y + 17, w: at.w, h: 36 }, this.focus === what && !this.busy, () => {
@@ -113,6 +165,10 @@ export class LoginPage extends BoxPage {
     y += 4;
     buttonRow(s, hots, at.x + at.w / 2, y, [{ id: 'go', label: this.busy ? 'Logging in' : 'Log in', primary: true, min: 150, disabled: !this.ready, press: () => this.go() }], this.ui.hot);
     y += 34 + 18;
+    if (copy) {
+      buttonRow(s, hots, at.x + at.w / 2, y - 6, [{ id: 'forget', label: 'Remove the copy', danger: true, disabled: this.busy, press: () => this.ask(true) }], this.focus === 'remove' ? 'forget' : this.ui.hot);
+      y += 34 + 8;
+    }
     rule(s, at.x, y, at.w);
     return para(s, at, y + 13, 'Accounts are made, and passwords recovered, on the web site.', LK.dim, 15, true, true) - at.y;
   }
@@ -125,6 +181,8 @@ export interface AccountHost {
   /** What the sync did last, in words; `soon`: it is at work. */
   sync(): { text: string; mark: string };
   syncNow(): Promise<void>;
+  /** Opens the web site. */
+  web(): void;
   /** What only this app has. */
   losses(): Promise<{ changes: number; runs: number }>;
   /** Why one cannot log out now, or null. */
@@ -179,6 +237,7 @@ export class AccountPage extends BoxPage {
     if (this.losing) return void (l === 'k' ? this.stay() : l === 't' ? this.leave() : 0);
     if (l === 's') this.sync();
     if (l === 'l') this.leave();
+    if (l === 'w') this.h.web();
   }
 
   protected content(s: Svg, hots: Hot[], at: Rect): number {
@@ -202,9 +261,10 @@ export class AccountPage extends BoxPage {
       ]);
     }
     if (this.error) y = para(s, at, y, this.error, LK.danger) + 10;
-    y = para(s, at, y, 'To change account, log out and log in with the other one. The app starts again each time; what is in the account stays there.', LK.dim, 15.5) + 16;
+    y = para(s, at, y, 'To change account, log out and log in with the other one. The app starts again each time; what is in the account stays there. The password, the recovery code, the other places you are logged in and deleting the account are on the web site.', LK.dim, 15.5) + 16;
     return this.buttons(s, hots, at, y, [
       { id: 'sync', label: 'Sync now', letter: 's', icon: 'reset', disabled: !!this.busy, press: this.sync },
+      { id: 'web', label: 'Web site', letter: 'w', press: () => this.h.web() },
       { id: 'leave', label: this.busy === 'leave' ? 'Logging out' : 'Log out', letter: 'l', disabled: !!this.busy, press: this.leave },
     ]);
   }
@@ -224,22 +284,4 @@ export function toggle(s: Svg, x: number, y: number, on: boolean): void {
     r: 7, shadow: [{ y: 1, blur: 2, color: 'rgba(0,0,0,.6)' }, { spread: 0.5, color: '#000' }],
     fill: [{ rx: 11.4, ry: 11.4, cx: 5, cy: 4.2, stops: on ? [[0.14, '#fffaf0'], [0.32, '#e8cfa6'], [0.66, '#8a6a48'], [1, '#2a1d12']] : [[0.1, '#fff6e4'], [0.28, '#b9a285'], [0.64, '#5a4636'], [1, '#1a120d']] }],
   });
-}
-
-export class AboutPage extends BoxPage {
-  protected readonly title = 'About';
-  protected override readonly wide = 520;
-  constructor(ui: Ui, scenery: Scenery, private readonly version: string) {
-    super(ui, scenery);
-  }
-  protected content(s: Svg, _hots: Hot[], at: Rect): number {
-    const f = display(20, 0.1);
-    s.text(at.x + at.w / 2, baseline(f, at.y, 26), 'MUME Cockpit', f, { color: LK.on, anchor: 'middle' });
-    const m = mono(12);
-    s.text(at.x + at.w / 2, baseline(m, at.y + 30, 18), this.version, m, { color: LK.dim, anchor: 'middle' });
-    let y = at.y + 62;
-    y = para(s, at, y, 'A client for MUME, Multi-Users in Middle-earth. The desktop app shares its rules, panes, map and scripts with the web client WebCockpit.', LK.text, 16.5, false, true) + 10;
-    y = para(s, at, y, 'The quotes are from The Hobbit and The Lord of the Rings by J.R.R. Tolkien. The fonts are Cinzel, Cormorant and Hack, under their open licences.', LK.dim, 15.5, true, true);
-    return y - at.y;
-  }
 }

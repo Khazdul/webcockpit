@@ -12,6 +12,7 @@ net.createServer((s) => {
   s.setNoDelay(true);
   s.on('error', () => {});
   let step = 0;
+  let asked = false;
   let buf = Buffer.alloc(0);
   s.write(Buffer.from([255, 251, 201]));
   s.write('Welcome to a stand-in for MUME.\r\n\r\nBy what name do you wish to be known? ');
@@ -39,7 +40,10 @@ net.createServer((s) => {
   };
   const line = (l) => {
     process.stdout.write(`< ${JSON.stringify(l)}\n`);
-    if (step === 0) {
+    if (asked) {
+      asked = false;
+      s.write(Buffer.concat([Buffer.from([255, 252, 1]), Buffer.from('\r\nTaken.\r\n\r\n<prompt>o HP:Fine&gt;</prompt>'), GA]));
+    } else if (step === 0) {
       s.write(Buffer.concat([Buffer.from([255, 251, 1]), Buffer.from('Account pass phrase: '), GA]));
     } else if (step === 1) {
       s.write(Buffer.from([255, 252, 1]));
@@ -69,6 +73,12 @@ net.createServer((s) => {
       gmcp('Char.Vitals', { opponent: 'a cave troll', 'opponent-hits': 'wounded', buffer: 'Borin', 'buffer-hits': 'hurt', position: 'fighting' });
       s.write('You feel protected.\r\nA blue transparent wall slowly appears around you.\r\nYou start glowing.\r\n\r\n<prompt>o HP:Fine&gt;</prompt>');
       s.write(GA);
+    } else if (l === 'mute') {
+      s.write = () => true; // a link that died without a word
+    } else if (l === 'secret') {
+      // A password asked for in the game; the next line answers it.
+      s.write(Buffer.concat([Buffer.from([255, 251, 1]), Buffer.from('New pass phrase: '), GA]));
+      asked = true;
     } else if (l === 'links') {
       s.write('Read <link href="https://mume.org/news?a=1&amp;b=2">the news of the day</link> or <link href="file:///etc/passwd">this</link>.\r\n\r\n<prompt>o HP:Fine&gt;</prompt>');
       s.write(GA);
@@ -96,6 +106,7 @@ net.createServer((s) => {
       process.stdout.write(`< gmcp ${m[1]}\n`);
       if (m[1].startsWith('MUME.Client.Write')) gmcp('MUME.Client.Write', { id: 7, result: true });
     }
+    if (buf.includes('\xff\xfa\xc9Core.Ping', 0, 'latin1')) gmcp('Core.Ping', '');
     let t = buf.toString('latin1').replace(/\xff\xfa[^]*?\xff\xf0/g, '').replace(/\xff[\xfb-\xfe]./gs, '');
     const parts = t.split(/\r?\n/);
     buf = Buffer.from(parts.pop(), 'latin1');

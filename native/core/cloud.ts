@@ -15,7 +15,7 @@
 import { drafts, dropDrafts } from './drafts';
 import type { OwnerSync } from '../../src/chrome/frames/start-menu-model';
 import type { SyncKind } from '../../shared/cloud/api';
-import { onPlaying, setPlaying } from '../../src/core/playing';
+import { isPlaying, setPlaying } from '../../src/core/playing';
 import { currentSpace } from '../../src/core/space';
 import { noteSynced, onStored } from '../../src/core/store-events';
 import type { ProfileStore } from '../../src/profiles/store';
@@ -30,7 +30,8 @@ import { NativeSettings, nativeSettingsSpec } from './settings';
 import { backup } from './backup';
 import { type Runs, runUploads } from './runs';
 import * as keys from '../../src/cloud/crypto';
-import { enterAccount, leaveAccount, onSyncControl, sessionLost, sessionLostLater } from '../../src/cloud/space/flows';
+import { enterAccount, leaveAccount, lockedNotice, onSyncControl, removeLocked, sessionLost, sessionLostLater } from '../../src/cloud/space/flows';
+import type { LockedNotice } from '../../src/cloud/sync-view';
 import { idbLocalItems, idbSyncRecords, readMeta, writeMeta } from '../../src/cloud/space/local';
 import { applyWritten } from '../../src/cloud/space/notify';
 import { fetchRemote } from '../../src/cloud/space/remote';
@@ -145,7 +146,15 @@ export class Cloud {
   constructor(private readonly h: CloudHost) {}
 
   playing(on: boolean): void {
-    setPlaying(on);
+    this.inGame = on;
+    // A lost session starts the app again: not while the game's last text is there to read, or to reconnect from.
+    if (on) setPlaying(true);
+    else this.soon();
+  }
+  /** The start page is shown. */
+  atStart(): void {
+    setPlaying(false);
+    if (this.address) void sessionLostLater();
   }
 
   /** An account's first start here: nothing of it is in the app yet. */
@@ -157,6 +166,10 @@ export class Cloud {
   /** Syncs from now on, when this is an account's space. */
   async start(): Promise<void> {
     const nameKey = currentNameKey();
+    if (this.address && !nameKey) {
+      this.kept = await lockedNotice().catch(() => null);
+      this.watcher();
+    }
     if (!this.address || !nameKey) return;
     const me = await createAccountStore().read().catch(() => undefined);
     if (me === undefined) return this.h.sys('The keyring could not be read: no sync.');
@@ -208,17 +221,12 @@ export class Cloud {
       if (kind === 'runSealed') this.uploads?.kick();
     });
     onStored((kind) => (KINDS as readonly string[]).includes(kind) && (kind === 'profile' || kind === 'script' || kind === 'character' || (kind === 'looks' || kind === 'lookImage') && this.writes.has(kind) || !this.inGame) && this.soon());
-    onPlaying((on) => {
-      this.inGame = on;
-      if (on) return;
-      void sessionLostLater();
-      this.soon();
-    });
     setInterval(() => void this.sync(), PERIOD);
     await this.sync();
     await this.uploads?.start();
   }
   private inGame = false;
+  private told = false;
 
   /** Today's copy of the account is on this machine; without it nothing is written. */
   private async backedUp(): Promise<void> {
@@ -260,7 +268,11 @@ export class Cloud {
     if (!this.engine || this.paused) return;
     try {
       const r = await this.engine.sync();
-      if (r.type === 'session_ended') return sessionLost(r.reason);
+      if (r.type === 'session_ended') {
+        if (isPlaying() && !this.told) this.h.sys('The account is logged out from elsewhere. The app starts again without it when you go to the start page.');
+        this.told = true;
+        return sessionLost(r.reason);
+      }
       await this.uploads?.afterSync(r, this.engine.status.get());
       const { waiting } = this.engine.status.get();
       if (r.type === 'synced') {
@@ -351,8 +363,22 @@ export class Cloud {
   get name(): string | null {
     return currentSpace().kind === 'account' ? (this.spelt ?? currentNameKey()) : null;
   }
+  /** The web client's address: what the app has no page for is there. */
+  get site(): string {
+    return `${this.address}/`;
+  }
   get on(): boolean {
     return !!this.address;
+  }
+  private kept: LockedNotice | null = null;
+  /** A copy of an account that ended here with changes it did not get: kept until its login. */
+  get locked(): LockedNotice | null {
+    return this.name === null ? this.kept : null;
+  }
+  async removeLocked(): Promise<void> {
+    if (this.kept) await removeLocked(this.kept.nameKey);
+    this.kept = await lockedNotice().catch(() => null);
+    this.watcher();
   }
   /** One is logged in, and what is changed of `kind` is not written to the account. */
   stays(kind: SyncKind): boolean {
