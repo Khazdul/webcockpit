@@ -5,7 +5,7 @@ import { clearKeptBoth, keptBothIds } from '../../../src/cloud/sync-view';
 import { DEFAULT_PROFILE, NAME_HINT, NAME_MAX, type ProfileRecord, caseTwins, nameError } from '../../../src/profiles';
 import type { Profiles } from '../profiles';
 import { timeAgo } from './ago';
-import { askPath, free, utf8 } from './files';
+import { askPath, free, mustBeText, utf8 } from './files';
 import { Dialog, Flash } from './kit';
 import { type Button, LK, button, buttonRow, buttonWidth } from './lantern';
 import { BoxPage } from './pages';
@@ -244,7 +244,7 @@ export class ProfilesPage extends BoxPage {
       const file = host.userRead(path);
       if (!file) throw new Error('There is no such file.');
       const { importFiles } = await import('../../../src/import');
-      const r = importFiles([{ name: path, bytes: utf8(new Uint8Array(file)) }]);
+      const r = importFiles([{ name: path, bytes: utf8(mustBeText(new Uint8Array(file))) }]);
       const name = await this.h.store.importFile(r.entry, r.profileText);
       const { translated, kept, skipped, warnings } = r.counts;
       this.done(name, r.unchanged ? `Imported "${name}".` : `Imported "${name}": ${translated} translated, ${kept} kept as they were, ${skipped} skipped, ${warnings} warnings.`);
