@@ -2,6 +2,7 @@
 //! each of these is for. Nothing here knows the app. A stub so far: what is
 //! missing says so (`later`), and the app ends at its first window.
 
+mod egl;
 mod graphics;
 
 pub use graphics::{Aside, Screen, WindowGl, named, start};
