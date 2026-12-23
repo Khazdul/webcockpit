@@ -7476,3 +7476,12 @@ Newest first.
   under load and passed alone, twice.
 - Do not run `build:site` beside e2e: its smoke test empties `test-results/`,
   where e2e keeps its storage state.
+
+### 2026-12-23 — 0.34.3 released
+
+- `?share=<session>` on the start page opens that session's Share (the desktop app's button). A
+  session is renewed by its first request of a day, so "last seen" on the admin page names the
+  right one (ADR 0145 addendum).
+- Checked: unit 7097, worker 511, sync-worker 14, e2e 2479 passed and 3 failed; two passed alone.
+  The third is unsteady before this release too (`keymanager.spec.ts:469` in Firefox: 1 of 8 on
+  v0.34.2; the pointer's hover is lost). The live site: 36 passed, and the new link by hand.
