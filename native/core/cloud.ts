@@ -40,7 +40,7 @@ import { eventWords } from '../../src/cloud/space/words';
 import { ItemCodec } from '../../src/cloud/sync/codec';
 import { SyncEngine, yieldMacrotask } from '../../src/cloud/sync/engine';
 import { ITEM_SPECS, SYNC_SPECS_WITH_RUNS, itemHashes } from '../../src/cloud/sync/items';
-import { type LocalItem, type LocalItems, type Remote, RemoteError, type SettingsItem } from '../../src/cloud/sync/types';
+import { type LocalItem, type LocalItems, type Remote, RemoteError, type SettingsItem, type SyncRecords } from '../../src/cloud/sync/types';
 
 const KINDS: readonly SyncKind[] = ['profile', 'script', 'scriptData', 'comm', 'timers', 'run', 'settings', 'lookImage', 'looks', 'character'];
 const AFTER_CHANGE = 5000;
@@ -65,6 +65,10 @@ export const writing = (r: Remote, kinds: ReadonlySet<string>, ready: () => Prom
   // one renamed or deleted here is still in the account, with its settings.)
   remove: async (kind, ...a) => (kinds.has(kind) && (kind !== 'scriptData' || kinds.has('script')) ? (await ready(), r.remove(kind, ...a)) : { status: 'full', error: 'storage_full' }),
 });
+
+/** Whether the account itself had no room for one of `recs`: not `writing` above, for what this app does not write. */
+export const noRoom = (recs: readonly { kind: string; key: string | null; state: string }[], ours: (kind: string, key: string | null) => boolean): boolean =>
+  recs.some((r) => r.state === 'full' && ours(r.kind, r.key));
 
 /**
  * `local`, whose own images, a megabyte or more, are read and hashed once,
@@ -136,6 +140,8 @@ export class Cloud {
   private asking: string | null = null;
   private engine: SyncEngine | null = null;
   private codec: ItemCodec | null = null;
+  private records: SyncRecords | null = null;
+  private full = false;
   private own: NativeSettings | null = null;
   private uploads: PageRuns | null = null;
   private readonly remote = writing(fetchRemote(), this.writes, () => this.backedUp());
@@ -186,7 +192,7 @@ export class Cloud {
           if (kind === 'profile' || kind === 'script' || kind === 'scriptData') void applyWritten({ profiles: this.h.profiles, scripts: this.h.library(), settings: this.h.settings }, { kind, ...(profiles ? { profiles } : {}) });
         },
       }, { type: 'desktop', runServerId: (id) => codec.serverId('run', id) })));
-    const records = idbSyncRecords(open, () => 'Desktop app on Linux');
+    const records = (this.records = idbSyncRecords(open, () => 'Desktop app on Linux'));
     const engine = (this.engine = new SyncEngine({
       local,
       records,
@@ -197,7 +203,7 @@ export class Cloud {
         emit: (e) => {
           this.uploads?.engineEvent(e);
           // `writing` above said so, not the account.
-          if (e.type === 'full' && (!this.writes.has(e.kind) || (e.kind === 'scriptData' && this.stays('script') && !this.h.library().get(e.key)))) return;
+          if (e.type === 'full' && !this.asked(e.kind, e.key)) return;
           const text = eventWords(e);
           if (text) this.h.sys(text);
         },
@@ -274,6 +280,8 @@ export class Cloud {
         return sessionLost(r.reason);
       }
       await this.uploads?.afterSync(r, this.engine.status.get());
+      this.full = noRoom(await this.records!.list(), (kind, key) => this.asked(kind, key));
+      this.watcher();
       const { waiting } = this.engine.status.get();
       if (r.type === 'synced') {
         const n = (await this.engine.unsynced()).filter((u) => !this.writes.has(u.kind)).length;
@@ -389,7 +397,12 @@ export class Cloud {
     return this.last;
   }
   get state(): OwnerSync | null {
-    return this.engine?.status.get().state ?? null;
+    const state = this.engine?.status.get().state ?? null;
+    return state === 'full' && !this.full ? 'synced' : state;
+  }
+  /** Whether the account was asked about this one, or `writing` answered for it. */
+  private asked(kind: string, key: string | null): boolean {
+    return this.writes.has(kind) && !(kind === 'scriptData' && this.stays('script') && !(key && this.h.library().get(key)));
   }
   watch(fn: () => void): void {
     this.watcher = fn;
