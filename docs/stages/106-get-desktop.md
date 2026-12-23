@@ -32,3 +32,7 @@ MUME Cockpit as a whole. Source: "Get Desktop" in `native/notes/platforms.md`, t
 - 2026-12-23: not quite happy with where the button is, nor sure that it shall be a button. Round 2: six other ways, on
   the real start page: 1 a line at the top right, 2 the almanac's mirror, 3 a sign in chains under the menu, 4 a picture of the app
   in its window, 5 a line under Enter MUME (proposed), 6 a balloon. Waiting for the pick. On the pages and the README: no word yet.
+- 2026-12-23, after round 2: 2, but at the top right, and five more. One of them the owner's own: About under Community as a
+  row like it, with an icon, and Desktop centred above the three marks at the menu's foot. Round 3 (numbers 7 to 12): 7 the
+  mirror at the top right, 8 the owner's menu (proposed), 9 a quote now and then, 10 tabs at the menu's edge, 11 a signpost, 12 two
+  ways in. For 8: with an account's Characters row the menu is 42 px higher; it must be tried in a low window.
