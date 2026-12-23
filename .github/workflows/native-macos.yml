@@ -1,12 +1,12 @@
-# What only the Mac app needs checked: ANGLE (kept between runs: built only when
-# its script changes), the small program that measures it, and the tests of the
-# system's own part. One job, for Macs are few at GitHub. Publishes nothing, has no secrets.
+# What need not be checked at each push of the Mac app (that is native.yml): ANGLE, the
+# small program that measures it, and what the keychain says to the next version.
+# One job, for Macs are few at GitHub. Publishes nothing, has no secrets.
 name: native-macos
 
 on:
   push:
     branches: [native/macos]
-    paths: ['native/platforms/macos/**', '!native/**.md', '.github/workflows/native-macos.yml']
+    paths: ['native/platforms/macos/angle/**', 'native/platforms/macos/tools/angle/**', 'native/platforms/macos/tools/keychain.sh', 'native/platforms/macos/src/keyring.rs', '.github/workflows/native-macos.yml']
 
 permissions:
   contents: read
@@ -36,7 +36,6 @@ jobs:
         if: steps.angle.outputs.cache-hit != 'true'
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
-          xcrun metal --version || xcodebuild -downloadComponent MetalToolchain
           angle/build.sh arm64 "$ANGLE_DIR"
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - name: ANGLE measured
@@ -44,9 +43,6 @@ jobs:
           sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu
           cargo build --release --manifest-path tools/angle/Cargo.toml
           perl -e 'alarm 300; exec @ARGV' tools/angle/target/release/angle-trial
-      - name: Tests of the system's own part
-        if: ${{ !cancelled() }}
-        run: cargo test -- --nocapture --test-threads 1
       - name: The keychain and the next version
         if: ${{ !cancelled() }}
         run: cargo build --example secret && tools/keychain.sh target/debug/examples/secret

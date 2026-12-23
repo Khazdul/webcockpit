@@ -24,16 +24,32 @@ machine: a Mac is at GitHub, and now and then one the owner can borrow.
 - Reference pictures are made on Linux only. What the paint thread makes should be
   equal; a limit for the rest is set from what is measured, in the scene (`# limit`).
 
-## ANGLE, as read in its source 2026-12-23 (nothing run)
+## ANGLE
 
-- glutin has no EGL on Apple's systems (its `build.rs`): `src/graphics.rs` talks to
-  ANGLE's `libEGL` itself. The app's list names no glutin type, so `app/` does not mind.
-- The Metal backend says it has contexts without a surface and without a config
-  (`DisplayMtl.mm`), which `Aside::begin` needs; the window it takes is a `CALayer`;
-  swap interval 0 sets `displaySyncEnabled` to false (`SurfaceMtl.mm`). No buffer
-  age was found there: `next_buffer` does nothing.
-- **The open question.** Contexts of one share group share one lock
-  (`ContextMutex.h`), and the map's thread ends each picture with `glFinish`
-  (`app/src/map.rs`). If that holds the lock while the card works, the text
-  waits for the map. Also reported, 2022: `nextDrawable` can wait up to 16 ms with the
-  interval at 0. Measure both before anything else is built on it.
+- `angle/build.sh` builds it from Google's source at a stable Chromium's revision (12 min on
+  GitHub's Mac; kept there by the script's sum). No trusted build is given out: Electron and Chrome have it
+  inside their one library. Two files, some 2 MB packed; licence BSD, in the package.
+- glutin has no EGL on Apple's systems: `src/egl.rs` talks to ANGLE's `libEGL` itself.
+- `tools/angle` measures it (`native-macos.yml`). 2026-12-23, GitHub's virtual M1, 60 Hz, a map that never
+  rests (9 ms a picture), 150 texts a row, ms, median / p90 / most, from the start of the drawing to after the swap:
+
+  | the map's thread | the text's picture |
+  |---|---|
+  | rests | 0.21 / 0.39 / 0.59 |
+  | ends with `glFinish` | 16.8 / 71 / 222, and 32 / 112 / 453 |
+  | asks a fence every 0.2 ms | 0.20 / 0.38 / 1.94, and 0.22 / 0.38 / 1.65 |
+
+  So ANGLE keeps the share group's lock while `glFinish` waits, and `src/egl.rs` gives the app a
+  `glFinish` of its own that asks a fence. `app/` knows nothing of it. The map loses some 10 % of its pace.
+- Shared pictures were right in 150 of 150 read back.
+- The window does not wait for the screen with swap interval 0: 0.17 / 0.28 / 0.46 at a picture each 3 ms (the
+  app's least), 0.60 / 9.3 / 12.5 with interval 1. To ask for the next picture's place ahead (`next_buffer`) gained
+  nothing sure. **A real screen may say otherwise**: run the trial on a borrowed Mac first of all.
+- Text and map share one queue to the card: with a busy map a picture is done 5 ms after its start, not 2.
+
+## The keychain
+
+An entry is for the program that made it, and with a plain local signature each version is another program:
+the next one's read waits for the player's password. `package/build.sh` signs with a requirement that is the app's name
+alone, and then the next version reads without a question (`tools/keychain.sh`, 2026-12-23). Any program that
+gives itself that name could too; on Linux any of the player's programs can.

@@ -40,7 +40,8 @@ unsafe extern "C" {
     fn CTFontCopyAttribute(font: CFTypeRef, name: CFStringRef) -> CFTypeRef;
 }
 
-/// Those of one width first, then what the system itself would show it in.
+/// Those of one width first, then one with much, then what the system itself would show it in
+/// (for Chinese, a file of Apple's own kind that the app cannot draw).
 /// (The app takes the first font of a file: in these it is the upright one.)
 pub fn font_with(c: char) -> Option<PathBuf> {
     let mut b = [0; 2];
@@ -56,7 +57,7 @@ pub fn font_with(c: char) -> Option<PathBuf> {
             let url = CTFontCopyAttribute(f.as_CFTypeRef(), kCTFontURLAttribute);
             (!url.is_null()).then(|| CFURL::wrap_under_create_rule(url.cast())).and_then(|u| u.to_path())
         };
-        let mono = ["Menlo", "Monaco", "Courier New"].map(named);
+        let mono = ["Menlo", "Monaco", "Courier New", "Arial Unicode MS"].map(named);
         if let Some(f) = mono.iter().find(|f| has(f)) {
             return file(f);
         }

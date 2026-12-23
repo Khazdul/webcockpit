@@ -61,6 +61,7 @@ mod tests {
             v
         };
         assert_eq!([libc::TCP_KEEPALIVE, libc::TCP_KEEPINTVL, libc::TCP_KEEPCNT, DROP_TIME].map(get), [5, 1, 5, 10]);
-        assert!(slept() <= slept());
+        // (Two clocks, read one after the other: some microseconds either way.)
+        assert!(slept().abs_diff(slept()) < Duration::from_millis(50));
     }
 }

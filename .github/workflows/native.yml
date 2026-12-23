@@ -26,7 +26,7 @@ jobs:
         include:
           - { system: linux, on: ubuntu-24.04, scenes: true }
           - { system: windows, on: windows-2025, scenes: false }
-          - { system: macos, on: macos-15, scenes: false }
+          - { system: macos, on: macos-15, scenes: true }
     name: ${{ matrix.system }}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 60
@@ -49,6 +49,20 @@ jobs:
             ~/.cargo/registry
             native/app/target
           key: native-${{ matrix.system }}-${{ hashFiles('native/app/Cargo.lock') }}
+      # (OpenGL ES for the Mac; its own build takes 12 min, so it is kept until its script changes.)
+      - id: angle
+        if: matrix.system == 'macos'
+        uses: actions/cache@v6
+        with:
+          path: angle-arm64
+          key: angle-arm64-${{ hashFiles('native/platforms/macos/angle/build.sh') }}
+      - name: ANGLE for macOS
+        if: matrix.system == 'macos'
+        run: |
+          echo "ANGLE_DIR=$PWD/angle-arm64" >> "$GITHUB_ENV"
+          [ ! -f angle-arm64/libEGL.dylib ] || exit 0
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          native/platforms/macos/angle/build.sh arm64 angle-arm64
       - name: Build
         working-directory: native/app
         run: cargo build --release --locked
