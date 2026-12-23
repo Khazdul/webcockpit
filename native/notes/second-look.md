@@ -90,9 +90,94 @@ made to happen more than once or read in the code.
 - `ending.sh`, `two-starts.sh`, `login-restart.sh`, `own-windows.sh` and `mouse.sh`:
   all ok. `login-restart.sh` must be given an address.
 
+# A third look (the same night)
+
+What the second look did not reach, in the same way. The numbers go on.
+
+## Stops play or loses data
+
+18. **Fixed (9601c283). A data file that could not be opened ended the start
+    without a word**: a folder that may not be written, a full disk, a
+    `data.sqlite` that is no database. The window closed and only the terminal
+    said why. Now a small window says what is wrong and where, leaves the file
+    as it is, and Enter tries again (`folder.rs` `no_data`). Sure.
+19. **Not fixed: a data file damaged further in ends the app without a word.**
+    It opens, and the first read of the damaged part is a panic
+    (`store.rs`, "reading the store"): seen at once at the start with 40 KB
+    of noise written over it from byte 8192. log.txt has it, the player sees
+    a window that closes, each time. Rare. A `PRAGMA quick_check` only after a
+    run that ended badly (`running` is left then) would give 18's window
+    without making every start slower. Sure.
+20. **Fixed (e9cc2ffa). An old profile lost its letters at import.** A file in
+    Latin-1 or Windows-1252 (an old JMC or TinTin++ one) got U+FFFD for each
+    of its other letters, in the saved profile: `core/shim.js`'s TextDecoder
+    never refused bad UTF-8, so the way for old files was never taken.
+    Scripts read files by the same function. Sure for profiles; a script
+    was not tried again. Profiles imported before must be imported again.
+
+## Annoying
+
+21. **A link that dies without closing.** The stand-in stops answering: for
+    two minutes the only sign is a small amber dot in the bar, and `flee`
+    is echoed as if it went. The web does the same. By the code nothing asks
+    the system to notice it either (`net.rs` sets only nodelay, no keepalive or
+    user timeout; not tried on a network that is really gone). A line in the game text after some
+    seconds without an answer, in a fight at least, would help. `#reconnect` works.
+22. **After a login the guest's profiles, scripts and runs are out of sight and
+    nothing says where they went.** They are untouched and back after a log out.
+    The web moves them only when an account is made. A line at the login would do.
+
+## Small
+
+23. Fixed (9990e627): the map's room text came only if the mouse was quite
+    still for three seconds; the web allows 4 px.
+24. Fixed (a6cb23f3): the palette's hex field kept the old colour after another
+    background was chosen.
+25. Fixed (fc757fb4): Group's Gear did not say that a token can be clicked.
+26. Fixed (f001b37c), for those who test: a start with `--tcp` opened the file
+    dialog for a picture on the desktop itself, out of the compositor it ran
+    in. Only `--play` kept it shut. "Import map file" still runs `zenity` in
+    any check but `--play` (`pick_map`).
+27. Without a file dialog on the desktop, the box that asks for a picture's path is
+    seen through: its words lie on those of the look picker behind it. Seen
+    once, with a wrong file named; other boxes over a page are not so.
+28. Random bytes are imported as a profile ("33 kept as they were, 0
+    warnings"). The importer is the web's.
+29. Docking a pane from its own window leaves the pointer on the cross of the
+    pane at the top: a double click could hide Character. Seen where it lands;
+    the double click was not tried.
+30. A window of its own for the map has a strip of the theme's background at the right
+    and at the bottom, some 10 px: seen with a white map.
+
+## Tried, and worked
+
+- A hidden password: stars, sent, not in the input history, nowhere in the data.
+- Import of profiles: a name that is there becomes `_2`; a folder, a missing
+  and an empty file. Of scripts: the text is shown first, it comes turned off,
+  `_2` the second time, and it ran when turned on. Renaming: a taken name, a bad
+  one, only the capitals, the selected one.
+- History: delete, backup, restore; the same twice; a backup made by the web;
+  one cut short, one with a bad line, one that is something else (each refused
+  with a reason, nothing half restored).
+- Characters: notes (kept though the app was ended 0.4 s later, and in the
+  account), removing (Enter alone does not), a character that comes back
+  into an old card, a picture of one's own: cropped, used, sent; 9000x9000 px; a
+  file that is no picture.
+- A login from a folder with its own things and back; the log out warns of a run
+  that only the app has.
+- The folder made read-only, and the disk full, in the middle of play: told,
+  marked in the bar, kept, and saved when it could be.
+- Links: http opens, `file:` does not.
+- The Map's Gear: all rows changed something but "Show map pane" (not pressed)
+  and the hover text's size (not compared). A map file, a wrong one, back to the
+  bundled one; the rest after a restart.
+- Gears in the own windows of Character, Group, Map and Comm open; a Map
+  window and a dock without border after a restart.
+- All eleven backgrounds, a font colour, an input colour, a palette colour.
+
 ## Not tried
 
-Links, a hidden password prompt, a dead link in the middle of a fight; import
-of profiles and scripts, renaming; Characters: portrait, notes, removing;
-History: backup, restore; the Map's Gear row by row; the palette, font
-colours, scrollback; themes beside black and Paper; Gears in panes' own windows.
+What the scrollback setting does to a long text (only its list was opened); a
+network that is really gone; two accounts after each other in one folder;
+Gears of Spells and of scripts' panes in windows of their own; the colour
+Picker; a backup of hundreds of megabytes.

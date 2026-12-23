@@ -1883,6 +1883,14 @@ fn main() {
         if let Some(e) = no_lock {
             log::say(&format!("no lock on the folder: {e}"));
         }
+        let data = dir.join("data.sqlite");
+        if let Err(why) = store::opens(&data) {
+            log::say(&format!("the data file cannot be opened: {why}"));
+            if play.is_some() {
+                std::process::exit(1);
+            }
+            return if folder::no_data(el, &data, &why, opt("--shot")) { start_again() };
+        }
         let copies = dir.join("backup");
         std::thread::spawn(move || {
             if copies.is_dir()
@@ -1897,8 +1905,11 @@ fn main() {
     let playing = play.is_some();
     let font_proxy = proxy.clone();
     gfx::find_fonts(move || _ = font_proxy.send_event(AppEvent::Font));
-    if let Some(steps) = play {
+    // (The portal opens its dialog on the desktop itself, also for an app in a compositor of its own.)
+    if check {
         image::DIALOGS.store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+    if let Some(steps) = play {
         let proxy = proxy.clone();
         play::run(steps, move |s| _ = proxy.send_event(AppEvent::Play(s)));
     }

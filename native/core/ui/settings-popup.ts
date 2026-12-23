@@ -203,6 +203,8 @@ export class SettingsPopup extends Popup {
     if (this.sel === null) return;
 
     const fy = y + 2 * h + gap + e(0.46);
+    // Another background or a reset changes the colours: the field follows, but not under who types in it.
+    if (this.at !== 'hex') this.hex.show(a.ansi[this.sel]!);
     const free = this.hex.draw(p, 'hex', right, fy, this.at === 'hex' && !this.float);
     const i = this.sel;
     if (this.float) p.listAt = { x: right - all, y: fy, w: all, h: e(1.69) };

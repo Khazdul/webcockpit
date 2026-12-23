@@ -49,7 +49,7 @@ function group(p: Pen, { store, cockpit }: GearHost): void {
   segments(p, 'NPC visibility', NPC_MODE_CHOICES, g.npcMode, (npcMode) => setGroup(store, { npcMode }));
   segments(p, 'Away members', AWAY_MODE_CHOICES, g.away, (away) => setGroup(store, { away }), { help: 'Players not in your room' });
   toggle(p, 'Fight card', g.fight, (fight) => setGroup(store, { fight }), { help: 'The tank against your opponent, on top while you fight' });
-  toggle(p, 'Tokens', g.tokens, (tokens) => setGroup(store, { tokens }), { help: "Each member's look as a round picture" });
+  toggle(p, 'Tokens', g.tokens, (tokens) => setGroup(store, { tokens }), { help: "Each member's look as a round picture; click one to change it" });
   p.sep();
   p.sub('Bar colours', 0.3);
   // Auto stands for the pane's own side, dark or light.
