@@ -221,6 +221,11 @@ impl TextPane {
         self.top = Some(to);
     }
 
+    /// The end of it, for a picture.
+    pub fn last_of_it(&self) -> TextPane {
+        TextPane { out: self.out.last(self.rows.max(1) + 1), band: self.band, ..TextPane::default() }
+    }
+
     // ------------------------------------------ the cursor line of a played run
 
     fn last(&self) -> Option<u64> {

@@ -65,6 +65,7 @@ import { Unsaved } from './unsaved';
 import { GameText, type TextWire } from './text';
 import { help } from './help';
 import { linkFetch } from './link';
+import { LuaLater } from './lua-later';
 import { runningMark } from './running';
 import { NEW_USER_SCRIPTS } from '../../src/scripts/bundled';
 
@@ -447,6 +448,7 @@ gmcp.attach(bus, (m) => game.take(m));
 
 const library = new ScriptLibrary();
 let scripts: ScriptHost | null = null;
+const lua = new LuaLater();
 async function startScripts(): Promise<void> {
   await library.init();
   // As the web's for a new player (ADR 0078); an account's scripts are the account's to choose.
@@ -455,7 +457,8 @@ async function startScripts(): Promise<void> {
     engine: script,
     bus,
     library,
-    game,
+    loadRuntime: async () => lua.take(await (await import('../../src/lua')).loadLuaRuntime()),
+    game: lua.game(game),
     send: sendFromScript,
     print: (rows) => text.print(rows),
     message: sys,
@@ -535,7 +538,7 @@ const menus = new Menus({
       player,
       host: {
         stage: (s) => out(['player', s && [s.inset, s.band]]),
-        mark: (m) => out(['mark', m]),
+        mark: (m) => player.mark(m),
         closed: () => {
           played = null;
           const said = kept ?? [];
