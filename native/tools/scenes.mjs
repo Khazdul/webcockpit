@@ -22,7 +22,8 @@ import { readPng, readPpm, writePng } from './ppm-png.mjs';
 
 /** A channel this far off, of 255, is the same to the eye. */
 const NEAR = 12;
-const LIMIT = 1;
+/** Measured 2026-12-23, a real card beside software: under 0.01 in every scene. */
+const LIMIT = 0.2;
 
 const root = path.resolve(import.meta.dirname, '..');
 const text = { type: 'string' };

@@ -300,7 +300,10 @@ mod tests {
         assert_eq!(said.lock().unwrap().last().unwrap(), "");
         let n: i64 = other.query_row("SELECT count(*) FROM records", [], |r| r.get(0)).unwrap();
         assert_eq!(n, 3);
-        std::fs::remove_dir_all(dir).unwrap();
+        drop((st, other));
+        // (Windows gives up no file that is open, and the store's thread closes its own a little later.)
+        let gone = (0..50).any(|_| std::fs::remove_dir_all(&dir).is_ok() || { std::thread::sleep(Duration::from_millis(20)); false });
+        assert!(gone);
     }
 
     #[test]
