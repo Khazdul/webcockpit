@@ -1,6 +1,6 @@
 # Stage 106 — Get the desktop app
 
-Status: **Waiting for the owner** (looks and texts, 2026-12-23). Branch `stage-106-get-desktop`, nothing on `main`.
+Status: **Built, waiting for the owner's test** (2026-12-23). Branch `stage-106-get-desktop`, nothing on `main`. ADR 0214.
 
 ## Goal
 
@@ -20,10 +20,10 @@ MUME Cockpit as a whole. Source: "Get Desktop" in `native/notes/platforms.md`, t
 ## Tasks
 
 - [x] Drafts: both pages, README, the button in two places as pictures.
-- [ ] The owner's picks.
-- [ ] The button (code, keyboard, light and dark sky, narrow windows) with unit and e2e tests.
-- [ ] `_headers` for `/windows` and `/mac`; tests of the pages and their links.
-- [ ] `native-release.yml`: the names without a version; an ADR.
+- [x] The owner's picks.
+- [x] The button (code, keyboard, light and dark sky, narrow windows) with unit and e2e tests.
+- [x] `_headers` for `/windows` and `/mac`; tests of the pages and their links.
+- [x] `native-release.yml`: the names without a version; an ADR.
 - [ ] The dialogs' words against a real Windows and a real Mac (not verified; from public descriptions and memory).
 - [ ] The files on `native-latest` (the owner's word), then push and release (the owner's word).
 
@@ -40,3 +40,14 @@ MUME Cockpit as a whole. Source: "Get Desktop" in `native/notes/platforms.md`, t
   7c with the quote's ornament (proposed), 7d a sentence, 7e round iron buttons.
 - 2026-12-23, the README: far too long, too many details and pictures; sum it up, and link to a page of screenshots. Done:
   1573 words to 386, one picture; the other 15 are in `docs/screenshots.md`. Waiting for the owner's word on it.
+- 2026-12-23: 7a, and the README is good. Built: `src/chrome/start-apps.tsx`. Asked where the Linux mark goes.
+
+## Test guide
+
+`npm run dev -- --port 5196` in the worktree `.claude/worktrees/stage-106`, then <http://localhost:5196>:
+
+1. The marks at the top right: yours brighter, the name when the mouse rests on one, each goes where it should. D opens your own.
+2. Open Profile, History and Community: the marks are gone, and come back with the menu.
+3. The two install pages, read as somebody who has never installed anything.
+
+The download buttons answer 404 until the files lie on `native-latest`.

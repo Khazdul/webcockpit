@@ -142,4 +142,11 @@ jobs:
           node -e 'for (const r of Object.values(JSON.parse(require("fs").readFileSync("list.json")).systems)) console.log(r.sha256 + " " + r.url)' | while read -r sum url; do
             curl -fsSL --retry 5 "$url" | sha256sum | grep -q "^$sum" || { echo "not what it should be: $url"; exit 1; }
           done
+          # The files people fetch by hand, under names that no version changes: the site's install pages link to them
+          # (public/windows.html, public/mac.html, ADR 0214). A system left out of this release keeps its last one.
+          mkdir stable
+          for s in out/out-windows/*-setup.exe:MUME-Cockpit-setup.exe out/out-macos/*.dmg:MUME-Cockpit-macos-arm64.dmg out/out-linux/*.AppImage:MUME-Cockpit-x86_64.AppImage; do
+            f=$(compgen -G "${s%%:*}" | head -1 || true); [ -z "$f" ] || cp "$f" "stable/${s#*:}"
+          done
+          gh release upload native-latest stable/* --clobber
           gh release upload native-latest latest.json --clobber

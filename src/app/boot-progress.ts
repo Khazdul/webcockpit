@@ -131,7 +131,7 @@ export async function revealStart(mount: HTMLElement, fontMs = FONT_GATE_MS, o: 
     const parts = [
       ...mount.querySelectorAll<HTMLElement>(
         painted
-          ? '.wc-start .wc-start-almanac, .wc-start > .wc-start-pills'
+          ? '.wc-start .wc-start-almanac, .wc-start .wc-start-apps, .wc-start > .wc-start-pills'
           : '.wc-start > .wc-start-skyhost, .wc-start > .wc-start-scenery, .wc-start > .wc-start-pills',
       ),
       main,

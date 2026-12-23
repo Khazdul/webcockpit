@@ -63,6 +63,7 @@ import { centreLeft, minView, tooSmall, truncate } from './kit/nav';
 import { FrameStack, useIsTopFrame } from './kit/stack';
 import { almanacLines } from './start-layout';
 import { LookHost, MorphCtx, MorphStage, proxyInPieces } from './start-morph';
+import { StartApps } from './start-apps';
 import { arriving, onArrival } from './start-arrival';
 import './start.css';
 
@@ -454,6 +455,7 @@ export function StartSurface(p: StartSurfaceProps): VNode {
             <StartWordmark size="full" run={run} place={scenery} />
           </div>
           <Almanac run={p.visible && !covered && !docHidden && scenery !== 'large'} />
+          <StartApps />
         </div>
         {size.w > 0 && (
           <GridCtx.Provider value={{ cols: g.cols, rows: g.rows, surface: 'start' }}>
