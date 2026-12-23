@@ -1,43 +1,34 @@
-# WebCockpit
+# MUME Cockpit
 
-A MUD client for [MUME](https://mume.org) that runs entirely in your
-browser. No installation and no server between you and the game: the
-page connects straight to MUME. It is the browser sibling of
-[MUME Cockpit][cockpit], with the same panes, menus and TUI look, and
-aims for tt++-level features and latency.
+A client for [MUME](https://mume.org), the free multiplayer text game set
+in Tolkien's Middle-earth. Play in your browser with nothing to install,
+or get the app for Windows, Mac and Linux. It is the same Cockpit in both:
+the map, your character, your group and your chats around the game's text.
 
 <p align="center">
 <img alt="A fight on Hill Road in Bree: the game text and the right dock with the Character card, Group, the map and Comm" src="docs/img/hero.jpg" />
 </p>
 
-<p align="center">
-<a href="https://youtu.be/tzQQyqaQVZc"><b>▶ Watch the demo on YouTube</b></a>
-&nbsp;·&nbsp;
-<a href="https://mumecockpit.com/"><b>Play now at mumecockpit.com</b></a>
-</p>
+## Play
 
-## At a glance
+| | |
+|---|---|
+| **In your browser** | [**mumecockpit.com**](https://mumecockpit.com/) |
+| **Windows** 10 or 11 | [**Download and install, step by step**](https://mumecockpit.com/windows) |
+| **Mac** with Apple's processor (M1 or later), macOS 12 or later | [**Download and install, step by step**](https://mumecockpit.com/mac) |
+| **Linux**, x86-64 | [**Download the AppImage**](https://github.com/Khazdul/webcockpit/releases/latest), make it executable and run it |
 
-- **Nothing to install.** Open a link and play; the browser connects
-  straight to MUME, with nothing in between.
-- **Panes driven by GMCP:** a character card, spell timers, group,
-  chats, the map and live XP statistics, docked down the right side
-  from the start. Dock them on any side or let them float.
-- **A map** that reads MMapper files and follows you as you move.
-- **MUME's sky and weather in real time** over the whole client: sun
-  and moon on the game clock, rain, fog, lightning and snow.
-- **Scripting:** a tt++-style profile and sandboxed Lua 5.4 scripts.
-  Imports profiles from TinTin++, Mudlet, JMC and Powwow.
-- **Every session recorded:** replay it, cut and annotate it, and share
-  it as a link or a standalone HTML file.
-- **An optional account** keeps everything in step between devices,
-  encrypted so that the server cannot read it.
+New to it? [▶ Watch the demo on YouTube](https://youtu.be/tzQQyqaQVZc).
 
-## Run it
+**Which one?** Try the browser first: it is one click away. The app has a
+window of its own, can move panes out into windows of their own, for
+example to a second screen, and updates itself when you say so. Sharing
+a run and the Community are on the website; the app takes you there. With
+a free account your profiles, scripts, settings, characters and saved
+runs follow you between the browser and the app.
 
-Open <https://mumecockpit.com/> in a desktop Chrome or Firefox. Nothing
-to install. On a phone or tablet you can log in, chat and play lightly,
-with a layout made for the thumb. Real play needs a computer.
+**On a phone or tablet** you can log in, chat and play lightly in the
+browser, with a layout made for the thumb. Real play needs a computer.
 
 <div align="center">
 <img width="190" alt="A fight on a phone" src="docs/img/phone-game.jpg" />
@@ -45,18 +36,22 @@ with a layout made for the thumb. Real play needs a computer.
 <img width="190" alt="The Character card on a phone" src="docs/img/phone-character.jpg" />
 </div>
 
-To run it locally you need [Node.js](https://nodejs.org) 24 or newer:
+## At a glance
 
-```
-git clone https://github.com/Khazdul/webcockpit.git
-cd webcockpit
-npm ci
-npm run dev
-```
-
-Then open <http://localhost:5173>. Hosting it yourself, serving it under
-a subpath and reaching the dev server over Tailscale are described in
-[`docs/hosting.md`](docs/hosting.md).
+- **Your character, spells, group, chats and live XP** in panes around
+  the game. Dock them on any side or let them float.
+- **A map** that follows you as you move. It comes with one, and reads
+  MMapper's files.
+- **MUME's sky and weather in real time:** sun and moon on the game
+  clock, rain, fog, lightning and snow.
+- **Straight to MUME.** Nothing of ours stands between you and the game,
+  and nobody in between sees your password.
+- **Every session recorded:** replay it, cut and annotate it, and share
+  it as a link or a file.
+- **Triggers, aliases, macros and scripts.** Bring your profile from
+  TinTin++, Mudlet, JMC or Powwow.
+- **An optional account** keeps everything in step between devices,
+  encrypted so that the server cannot read it.
 
 ## What's in the box
 
@@ -144,7 +139,7 @@ slowed.
 <img width="400" alt="Balloons on a clear day" src="docs/img/weather-balloons.jpg" />
 </div>
 
-**Runs.** Every login starts a run, recorded in the browser. History
+**Runs.** Every login starts a run, recorded on your computer. History
 keeps them in three tabs: Sessions, with a log player that replays the
 whole screen; Spotlights, your kills, deaths, level-ups and
 achievements as cards that play; and the Diary, which tells your
@@ -176,12 +171,36 @@ comments. What the server keeps is on the
 <img width="400" alt="A shared run on its watch page" src="docs/img/shared-run.jpg" />
 </div>
 
+## Under the hood
+
+The browser client is a static web page in TypeScript that connects
+straight to MUME over a secure WebSocket (`wss://mume.org/ws-play/`). A
+small Cloudflare backend beside it handles accounts, sync and shared runs,
+never the game. Scripts are Lua 5.4 in a sandbox. The app, in
+[`native/`](native/), is written in Rust: it draws its own window and
+shares the client's core code in [`src/`](src/).
+
+To run the browser client locally you need [Node.js](https://nodejs.org)
+24 or newer:
+
+```
+git clone https://github.com/Khazdul/webcockpit.git
+cd webcockpit
+npm ci
+npm run dev
+```
+
+Then open <http://localhost:5173>. Hosting it yourself, serving it under
+a subpath and reaching the dev server over Tailscale are described in
+[`docs/hosting.md`](docs/hosting.md).
+
 ## Documentation
 
 - [`intent.md`](intent.md): goals, non-goals and users.
 - [`spec.md`](spec.md): architecture, features and the stage plan.
 - [`docs/decisions/`](docs/decisions/): ADRs for design decisions.
 - [`progress.md`](progress.md): stage status and development log.
+- [`native/`](native/): the app, with its own intent, spec and progress.
 
 ## Status
 
@@ -192,7 +211,8 @@ Bug reports and feature requests are welcome on
 ## Related
 
 - [MUME](https://mume.org): the game. Free, no subscription.
-- [MUME Cockpit][cockpit]: the terminal client this one follows.
+- [MUME Cockpit for the terminal][cockpit]: the client this one follows,
+  built on TinTin++ and tmux.
 - [MMapper](https://github.com/MUME/MMapper): the mapper whose map
   files and tiles the Map pane uses.
 - The tilesets: Shimrod's for MUME MMapper (and Desert, made from it),
