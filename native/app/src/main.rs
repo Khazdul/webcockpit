@@ -92,6 +92,8 @@ struct Win {
     gfx: Gfx,
     surface: WindowGl,
     window: Window,
+    /// The core knows its size. (X11 says none for a window that got the one it asked for.)
+    sized: std::cell::Cell<bool>,
 }
 
 impl Win {
@@ -120,6 +122,7 @@ impl Win {
         self.stage.is_some() && x >= -pad && y >= -pad && x < g.w + pad && y < g.h + pad
     }
     fn resize(&self, s: winit::dpi::PhysicalSize<u32>) {
+        self.sized.set(true);
         if let (Some(w), Some(h)) = (NonZeroU32::new(s.width), NonZeroU32::new(s.height)) {
             self.surface.resize(w, h);
         }
@@ -1633,7 +1636,7 @@ fn first_window(el: &ActiveEventLoop, attrs: winit::window::WindowAttributes, na
 fn open(window: Window, screen: &Screen, share: Option<&WindowGl>) -> Win {
     let surface = screen.attach(&window, share).expect("a window's graphics");
     let gfx = Gfx::new(screen.gl(), cell_for(&window));
-    Win { main: share.is_none(), stage: None, gfx, surface, window }
+    Win { main: share.is_none(), stage: None, gfx, surface, window, sized: false.into() }
 }
 
 impl ApplicationHandler<AppEvent> for App {
@@ -1756,6 +1759,10 @@ impl ApplicationHandler<AppEvent> for App {
                     self.tell_own(pane, win);
                     return self.draw();
                 }
+                WindowEvent::RedrawRequested if !win.sized.replace(true) => {
+                    let (pane, win) = &self.own[&id];
+                    self.tell_own(pane, win);
+                }
                 WindowEvent::ScaleFactorChanged { .. } => {
                     let _ = win.surface.make_current();
                     return win.gfx.set_cell(cell_for(&win.window));
@@ -1789,6 +1796,9 @@ impl ApplicationHandler<AppEvent> for App {
                 }
             }
             WindowEvent::RedrawRequested => {
+                if self.win.as_ref().is_some_and(|w| !w.sized.replace(true)) {
+                    self.tell_size();
+                }
                 if std::mem::take(&mut self.awaited) {
                     self.seen(true);
                 }
@@ -1871,7 +1881,9 @@ fn main() {
         }
     };
     let timed = link::wanted(if let net::Address::Web(u) = &addr { Some(u) } else { None }, check);
-    let cloud = opt("--cloud").map(|a| {
+    // (A package goes to the real service without being told; one built here only when it is. `--cloud none`: not at all.)
+    let packaged = (!check && system::update_to().is_some()).then(|| cloud::REAL_ADDRESS.to_string());
+    let cloud = opt("--cloud").or(packaged).filter(|a| a != "none").map(|a| {
         let address = a.trim_end_matches('/').to_string();
         let writes = cloud::may_write(&address, opt("--cloud-write").as_deref(), check);
         let beats = cloud::may_beat(&address, check);

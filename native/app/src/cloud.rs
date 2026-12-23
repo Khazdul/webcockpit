@@ -167,6 +167,8 @@ impl Keyring {
     }
 }
 
+/// The real service.
+pub const REAL_ADDRESS: &str = "https://mumecockpit.com";
 /// What the owner has allowed so far on the real service. `looks` and `lookImage` open the directory of
 /// shared looks too (`allowed`).
 const REAL: [&str; 10] = ["profile", "script", "comm", "timers", "scriptData", "run", "settings", "character", "looks", "lookImage"];
@@ -186,7 +188,7 @@ pub fn may_beat(address: &str, check: bool) -> bool {
 /// `check`: started for a check, whose character is nobody's: its look is never told on the real one.
 pub fn may_write(address: &str, asked: Option<&str>, check: bool) -> Vec<String> {
     let here = on_this_machine(address);
-    let real = address == "https://mumecockpit.com";
+    let real = address == REAL_ADDRESS;
     let all = REAL.join(",");
     let kinds = asked.unwrap_or(if real { &all } else { "" });
     kinds.split(',').filter(|k| !k.is_empty() && *k != "none" && (here || real && REAL.contains(k) && !(check && k.starts_with("look")))).map(String::from).collect()
