@@ -70,6 +70,11 @@ dead w dead_acute o; got 'a bound dead key runs its macro' 'bound key'; got 'and
 dead r dead_diaeresis o; got 'and leaves no accent (diaeresis)' 'ro'
 dead t dead_circumflex o; got 'and leaves no accent (circumflex)' 'to'
 wtype y -k dead_acute -k dead_acute o -k Return; sleep 0.8; got 'nor does the same twice' 'yo'
+# The app busy for a moment: it reads the dead key and the next one at once.
+burst() { kill -STOP $app; wtype "$@"; sleep 0.3; kill -CONT $app; sleep 0.8; }
+burst u -k dead_acute o -k Return; got 'nor when both come at once' 'uo'
+burst u -k dead_acute O -k Return; got 'a capital neither' 'uO'
+burst u -k dead_acute v -k Return; got 'and a letter that takes no accent is not lost' 'uv'
 # A Swedish keyboard, keys by their place: AltGr+2 is @, whatever 2 is bound to.
 se Shift+3 m a c r o Space AltGr+7 2 AltGr+0 Space AltGr+7 t w o AltGr+0 Enter
 se 2; got 'a bound key runs its macro' two

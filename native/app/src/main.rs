@@ -47,6 +47,7 @@ use std::{
     sync::mpsc::channel,
     time::{Duration, Instant},
 };
+use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 use winit::{
     application::ApplicationHandler,
     event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause, WindowEvent},
@@ -244,6 +245,8 @@ struct App {
     find: Option<(Input, (usize, usize))>,
     mods: ModifiersState,
     altgr: keys::AltGr,
+    /// The last key was a dead one that ran a macro.
+    dead_ran: bool,
     mouse: (f32, f32),
     /// The last press: when, where, how many in a row.
     click: (Instant, (f32, f32), u32),
@@ -1382,7 +1385,14 @@ impl App {
     fn on_key(&mut self, el: &ActiveEventLoop, ev: KeyEvent) {
         self.altgr.key(ev.physical_key, &ev.logical_key, ev.state == ElementState::Pressed);
         if ev.state == ElementState::Pressed {
-            self.on_press(el, keys::name(ev.physical_key, self.mods), &ev.logical_key, ev.text.as_deref());
+            let name = keys::name(ev.physical_key, self.mods);
+            // (A modifier's own press is not the next key.)
+            if name.is_some() && std::mem::take(&mut self.dead_ran) && !self.altgr.held() && !ev.repeat
+                && let Some(key) = keys::unaccented(&ev.key_without_modifiers(), &ev.logical_key, ev.text.as_deref())
+            {
+                return self.on_press(el, name, &key, key.to_text());
+            }
+            self.on_press(el, name, &ev.logical_key, ev.text.as_deref());
         }
     }
 
@@ -1438,6 +1448,7 @@ impl App {
             if let Some(w) = &self.win {
                 w.window.reset_dead_keys();
             }
+            self.dead_ran = matches!(key, Key::Dead(_));
             return (self.to_core)(UiEvent::Key(name.clone()));
         }
         if self.panes.focus.is_some() {
@@ -1961,6 +1972,7 @@ fn main() {
         find: None,
         mods: ModifiersState::default(),
         altgr: keys::AltGr::default(),
+        dead_ran: false,
         mouse: (0.0, 0.0),
         click: (Instant::now(), (0.0, 0.0), 0),
         in_input: false,

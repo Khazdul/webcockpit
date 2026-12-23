@@ -43,6 +43,26 @@ impl AltGr {
     }
 }
 
+/// The key pressed right after a dead key that ran a macro, as if that one had
+/// not been: winit forgets a dead key at the next key it reads, and has read
+/// that already when both came at once (the app was busy for a moment). `bare`
+/// is the key without modifiers. None: it is as it should be.
+pub fn unaccented(bare: &Key, key: &Key, text: Option<&str>) -> Option<Key> {
+    let (Key::Character(b), false) = (bare, matches!(key, Key::Dead(_))) else {
+        return (*bare == Key::Named(NamedKey::Space) && text != Some(" ")).then(|| bare.clone());
+    };
+    match text {
+        Some(t) if t.to_lowercase() == b.to_lowercase() => None,
+        // Accented: a letter, in the case it came in.
+        Some(t) if b.chars().all(char::is_alphabetic) && t.chars().all(char::is_alphabetic) => {
+            Some(Key::Character(if t.chars().any(char::is_uppercase) { b.to_uppercase().into() } else { b.clone() }))
+        }
+        // No such accented sign: neither came.
+        None => Some(bare.clone()),
+        _ => None,
+    }
+}
+
 /// Whether a bound key may run its macro (src/ui/input-pane.ts `runMacro`):
 /// not under a mask (it would be the password), not with AltGr (it writes a
 /// sign), and in a pane's text field not when the field has a use for it.
@@ -68,6 +88,20 @@ fn writes(m: ModifiersState, key: &Key, text: Option<&str>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_accent_that_came_too_late_to_forget_is_taken_off() {
+        let c = |s: &str| Key::Character(s.into());
+        let un = |bare: &str, came: &str| unaccented(&c(bare), &c(came), Some(came));
+        assert_eq!(un("o", "ó"), Some(c("o")));
+        assert_eq!(un("o", "Ó"), Some(c("O")));
+        assert_eq!(unaccented(&c("w"), &Key::Unidentified(winit::keyboard::NativeKey::Unidentified), None), Some(c("w")));
+        // Nothing to take off: a plain key, a shifted one, the Swedish keys, a shifted sign.
+        assert!([("o", "o"), ("o", "O"), ("ö", "ö"), ("ö", "Ö"), ("2", "\"")].iter().all(|(b, t)| un(b, t).is_none()));
+        let space = Key::Named(NamedKey::Space);
+        assert_eq!(unaccented(&space, &space, Some("´")), Some(space.clone()));
+        assert_eq!(unaccented(&space, &space, Some(" ")), None);
+    }
 
     #[test]
     fn a_macro_waits_for_the_password_the_field_and_altgr() {
