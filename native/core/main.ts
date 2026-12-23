@@ -5,7 +5,6 @@
 import './idb';
 import { attachUiMessages } from '../../src/app/ui-messages';
 import { messageRows } from '../../src/app/messages';
-import { helpOutput } from '../../src/app/help-command';
 import { ProfileWriteBack } from '../../src/app/writeback';
 import { Bus } from '../../src/core/bus';
 import { CLIENT_COMMIT, CLIENT_VERSION } from '../../src/core/build-info';
@@ -64,6 +63,7 @@ import { Applier, lint } from './apply';
 import { Gate } from './gate';
 import { Unsaved } from './unsaved';
 import { GameText, type TextWire } from './text';
+import { help } from './help';
 import { linkFetch } from './link';
 import { runningMark } from './running';
 import { NEW_USER_SCRIPTS } from '../../src/scripts/bundled';
@@ -333,8 +333,8 @@ function client(name: string, args: string): void {
     case 'fullscreen':
       return void menus.press(name);
     case 'help': {
-      const help = helpOutput(args, cols);
-      return typeof help === 'string' ? sys(help) : text.print(help);
+      const said = help(args, cols);
+      return typeof said === 'string' ? sys(said) : text.print(said);
     }
     case 'profile':
       return void profileCommand(args);

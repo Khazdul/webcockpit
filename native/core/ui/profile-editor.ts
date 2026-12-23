@@ -6,7 +6,6 @@
 import { type EditorHost, type Mode, type Outcome, type CommitWhy, ProfileModel } from '../../../src/editor/profile/model';
 import { type EditorViewName, KINDS, KIND_LETTERS, type SaveState, VIEW_LABELS, liveText, pendingDoc, statusText, stepView } from '../../../src/editor/logic';
 import { captureStep } from './capture';
-import { type HelpSection, helpSections } from '../../../src/editor/help';
 import { balanceText } from '../../../src/editor/syntax';
 import { type EntryNode, alignDoc, parseProfile, rebaseDoc, serialize } from '../../../src/script/doc';
 import { displayKey } from '../../../src/script/keys';
@@ -17,6 +16,7 @@ import { cellOf, ink } from './code-view';
 import { CodePane, Dialog, type Drawn, Flash, PageParts, ground, nothing, seg } from './kit';
 import { LK, type Button, backButton, button, rule } from './lantern';
 import { TT, hintOf, problems, scanned } from './lang-tt';
+import { manual } from '../help';
 import { Manual } from './manual';
 import { Lite, type LiteHost, type LiteZone } from './profile-lite';
 import { timeAgo } from './ago';
@@ -36,9 +36,6 @@ export interface ProfileEditorHost extends EditorHost {
   /** It is closed; what this visit did, in words. */
   closed(said: string | null, bad: boolean): void;
 }
-
-/** The web's manual, where its words on dropping files are the app's own way. */
-export const manual = (): HelpSection[] => helpSections().map((q) => ({ ...q, text: q.text?.map((t) => t.replace(/Drop the files on its page or choose them, .* files it #reads; a receipt then shows .*$/, 'Name the file there; Tab completes its path. A file it #reads is imported on its own. The page then says how much was translated, kept as #nop or skipped.')) }));
 
 /** Where a text's caret and scrolling were left, for as long as the app runs. */
 const places = new Map<string, { anchor: number; head: number; line: number }>();
