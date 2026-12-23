@@ -1,14 +1,15 @@
-//! Choosing a file: the desktop's portal for a picture, zenity or kdialog for a map.
+//! Choosing a file: the desktop's portal for a picture; zenity or kdialog for a map, and the portal without them.
 
 use ashpd::desktop::{ResponseError, file_chooser::{FileFilter, SelectedFiles}};
 use std::path::PathBuf;
 use std::process::Command;
 
 pub fn pick_picture() -> Result<Option<PathBuf>, String> {
-    let ask = async {
-        let kinds = ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"].iter().fold(FileFilter::new("Pictures"), |f, m| f.mimetype(m));
-        SelectedFiles::open_file().title("Add image").accept_label("Open").multiple(false).filter(kinds).send().await?.response()
-    };
+    portal("Add image", ["image/png", "image/jpeg", "image/webp", "image/gif", "image/bmp"].iter().fold(FileFilter::new("Pictures"), |f, m| f.mimetype(m)))
+}
+
+fn portal(title: &str, kinds: FileFilter) -> Result<Option<PathBuf>, String> {
+    let ask = async { SelectedFiles::open_file().title(title).accept_label("Open").multiple(false).filter(kinds).send().await?.response() };
     match pollster::block_on(ask) {
         Ok(f) => Ok(f.uris().first().and_then(|u| from_uri(u.as_str())).map(PathBuf::from)),
         Err(ashpd::Error::Response(ResponseError::Cancelled)) => Ok(None),
@@ -33,7 +34,9 @@ pub fn pick_map() -> Result<Option<PathBuf>, String> {
     let zenity = ["--file-selection", "--title=Import map file", "--file-filter=MMapper maps | *.mm2"];
     let kdialog = ["--title", "Import map file", "--getopenfilename", ".", "*.mm2"];
     let ask = |program: &str, args: &[&str]| Command::new(program).args(args).output().ok();
-    let o = ask("zenity", &zenity).or_else(|| ask("kdialog", &kdialog)).ok_or("Choosing a file needs zenity or kdialog, and neither is installed.")?;
+    let Some(o) = ask("zenity", &zenity).or_else(|| ask("kdialog", &kdialog)) else {
+        return portal("Import map file", FileFilter::new("MMapper maps").glob("*.mm2")).map_err(|e| format!("The desktop gave no file dialog: {e}"));
+    };
     let path = String::from_utf8_lossy(&o.stdout).trim_end_matches('\n').to_string();
     Ok((!path.is_empty()).then(|| path.into()))
 }

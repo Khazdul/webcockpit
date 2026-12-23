@@ -84,6 +84,15 @@ interface Host {
   /** The desktop's keyring: one text for this service and folder. */
   secret(): string | null;
   setSecret(text: string): boolean;
+  /** New versions (app/src/update.rs): this one's number and one that did not start here ('': none; `say`: the player has not heard it), as JSON; null: this app does not replace itself. */
+  updates(): string | null;
+  /** Each answers by its number. 200 with a newer version as JSON, or 204. */
+  updateLook(id: number): void;
+  /** Fetches what `updateLook` found, checks it and puts it in place: 200, or 204 when it was stopped. */
+  updateFetch(id: number): void;
+  updateStop(): void;
+  /** Of it, 0 to 1. */
+  updateSoFar(): number;
 }
 declare const host: Host;
 /** core/cloud-shim.js */

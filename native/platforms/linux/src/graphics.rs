@@ -6,7 +6,7 @@ use glutin::{
     display::{GetGlDisplay, GlDisplay},
     surface::{GlSurface, Surface, SwapInterval, WindowSurface},
 };
-use glutin_winit::{DisplayBuilder, GlWindow};
+use glutin_winit::{ApiPreference, DisplayBuilder, GlWindow};
 use raw_window_handle::HasWindowHandle;
 use std::ffi::{CStr, c_void};
 use std::num::NonZeroU32;
@@ -14,6 +14,7 @@ use winit::event_loop::ActiveEventLoop;
 use winit::platform::wayland::WindowAttributesExtWayland;
 use winit::window::{Window, WindowAttributes};
 
+/// (On X11 the same names are the window's class.)
 pub fn named(attrs: WindowAttributes, class: &str, name: &str) -> WindowAttributes {
     attrs.with_name(class, name)
 }
@@ -22,7 +23,9 @@ pub fn named(attrs: WindowAttributes, class: &str, name: &str) -> WindowAttribut
 pub struct Screen(Config);
 
 pub fn start(el: &ActiveEventLoop, attrs: WindowAttributes) -> Result<(Window, Screen), String> {
+    // (EGL on X11 too: the map's thread draws without a surface.)
     let (window, config) = DisplayBuilder::new()
+        .with_preference(ApiPreference::PreferEgl)
         .with_window_attributes(Some(attrs))
         .build(el, ConfigTemplateBuilder::new(), |c| c.min_by_key(|c| (c.num_samples(), c.alpha_size())).expect("a GL config"))
         .map_err(|e| e.to_string())?;

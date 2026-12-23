@@ -52,7 +52,7 @@ export class SettingsPopup extends Popup {
   private noteTimer: ReturnType<typeof setTimeout> | null = null;
   private heights = { of: '', most: 0 };
 
-  constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly cockpit: Cockpit, private readonly files: MapFiles, private readonly events: EventLines) {
+  constructor(ui: Ui, bar: Bar, store: SettingsStore, private readonly cockpit: Cockpit, private readonly files: MapFiles, private readonly events: EventLines, private readonly updates: EventLines | null = null) {
     super(ui, bar, store);
   }
 
@@ -151,6 +151,8 @@ export class SettingsPopup extends Popup {
     const lines = SCROLLBACK_CHOICES.includes(cur) ? SCROLLBACK_CHOICES : [...SCROLLBACK_CHOICES, cur].sort((q, r) => q - r);
     p.setting('Scrollback', (x, m) => p.dropdown('scrollback', x, m, lines.map((n) => ({ value: n, label: `${groupDigits(n)} lines` })), cur, (scrollback) => this.store.update({ output: { scrollback } })));
     p.setting('Event lines', (x, m) => p.toggle('events', x, m, this.events.get(), (on) => (this.events.set(on), this.ui.changed())), { help: 'Spells, kills and script reports in the game text' });
+    const { updates } = this;
+    if (updates) p.setting('Look for updates', (x, m) => p.toggle('updates', x, m, updates.get(), (on) => (updates.set(on), this.ui.changed())), { help: 'Asks GitHub now and then for a new version of the app' });
     const help = this.sel === null ? 'Click a colour to change it' : `${this.sel} ${capital(ANSI_NAMES[this.sel]!)}`;
     p.setting('ANSI palette', (x, m) => this.palette(p, x, m - e(0.923), a), { help, high: 2 * 1.23 + 0.31 + 0.46 + 1.69 });
     this.preview(p, a);

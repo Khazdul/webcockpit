@@ -27,6 +27,7 @@ mod store;
 mod system;
 mod textpane;
 mod trace;
+mod update;
 
 use gfx::{Cell, Gfx, measure, rgb};
 use editor::{Does, Editor};
@@ -91,6 +92,8 @@ struct Win {
     gfx: Gfx,
     surface: WindowGl,
     window: Window,
+    /// The core knows its size. (X11 says none for a window that got the one it asked for.)
+    sized: std::cell::Cell<bool>,
 }
 
 impl Win {
@@ -119,6 +122,7 @@ impl Win {
         self.stage.is_some() && x >= -pad && y >= -pad && x < g.w + pad && y < g.h + pad
     }
     fn resize(&self, s: winit::dpi::PhysicalSize<u32>) {
+        self.sized.set(true);
         if let (Some(w), Some(h)) = (NonZeroU32::new(s.width), NonZeroU32::new(s.height)) {
             self.surface.resize(w, h);
         }
@@ -163,6 +167,8 @@ enum AppEvent {
 }
 
 struct App {
+    /// The player's folder.
+    dir: std::path::PathBuf,
     win: Option<Win>,
     screen: Option<Screen>,
     /// The panes in windows of their own.
@@ -224,6 +230,8 @@ struct App {
     clipboard: Option<Clipboard>,
     quit: bool,
     restart: bool,
+    /// The core has read what it has, and it is painted: drawn next.
+    ready: bool,
     /// P1a's core.
     raw: bool,
     playing: bool,
@@ -433,6 +441,7 @@ impl App {
                     self.asking &= !on || self.unsaved;
                 }
                 CoreEvent::Restart => (self.quit, self.restart) = (true, true),
+                CoreEvent::Ready => self.ready = true,
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
                 CoreEvent::Panel(p) => self.panes.take(p),
             }
@@ -1627,7 +1636,7 @@ fn first_window(el: &ActiveEventLoop, attrs: winit::window::WindowAttributes, na
 fn open(window: Window, screen: &Screen, share: Option<&WindowGl>) -> Win {
     let surface = screen.attach(&window, share).expect("a window's graphics");
     let gfx = Gfx::new(screen.gl(), cell_for(&window));
-    Win { main: share.is_none(), stage: None, gfx, surface, window }
+    Win { main: share.is_none(), stage: None, gfx, surface, window, sized: false.into() }
 }
 
 impl ApplicationHandler<AppEvent> for App {
@@ -1712,6 +1721,10 @@ impl ApplicationHandler<AppEvent> for App {
         if self.quit {
             return el.exit();
         }
+        if std::mem::take(&mut self.ready) {
+            self.draw();
+            update::reached(&self.dir, true);
+        }
         self.draw_soon(el);
     }
 
@@ -1746,6 +1759,10 @@ impl ApplicationHandler<AppEvent> for App {
                     self.tell_own(pane, win);
                     return self.draw();
                 }
+                WindowEvent::RedrawRequested if !win.sized.replace(true) => {
+                    let (pane, win) = &self.own[&id];
+                    self.tell_own(pane, win);
+                }
                 WindowEvent::ScaleFactorChanged { .. } => {
                     let _ = win.surface.make_current();
                     return win.gfx.set_cell(cell_for(&win.window));
@@ -1779,6 +1796,9 @@ impl ApplicationHandler<AppEvent> for App {
                 }
             }
             WindowEvent::RedrawRequested => {
+                if self.win.as_ref().is_some_and(|w| !w.sized.replace(true)) {
+                    self.tell_size();
+                }
                 if std::mem::take(&mut self.awaited) {
                     self.seen(true);
                 }
@@ -1835,12 +1855,15 @@ impl ApplicationHandler<AppEvent> for App {
 /// Says to the start that comes after `folder::damaged` that the player wants the file as it is.
 const ANYWAY: &str = "MUMECOCKPIT_ANYWAY";
 
-const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--cloud address [--cloud-write kind,...]] [--raw] [--enter] [--play steps] [--shot picture.ppm [--after seconds]] [--trace file] [--speed times] [--size 1200x760@1] [--marks]";
+const USAGE: &str = "usage: mumecockpit [--url wss://... | --tcp host:port] [--dir folder] [--cloud address [--cloud-write kind,...]] [--raw] [--enter] [--play steps] [--shot picture.ppm [--after seconds]] [--trace file] [--speed times] [--size 1200x760@1] [--marks] [--update list --update-key hex] [--version]";
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|a| a == "--help") {
         return println!("{USAGE}");
+    }
+    if args.iter().any(|a| a == "--version") {
+        return println!("{}", update::VERSION);
     }
     // Two of rustls's providers may be built in (a library's choice): ours is ring, for every connection.
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -1858,7 +1881,9 @@ fn main() {
         }
     };
     let timed = link::wanted(if let net::Address::Web(u) = &addr { Some(u) } else { None }, check);
-    let cloud = opt("--cloud").map(|a| {
+    // (A package goes to the real service without being told; one built here only when it is. `--cloud none`: not at all.)
+    let packaged = (!check && system::update_to().is_some()).then(|| cloud::REAL_ADDRESS.to_string());
+    let cloud = opt("--cloud").or(packaged).filter(|a| a != "none").map(|a| {
         let address = a.trim_end_matches('/').to_string();
         let writes = cloud::may_write(&address, opt("--cloud-write").as_deref(), check);
         let beats = cloud::may_beat(&address, check);
@@ -1894,6 +1919,14 @@ fn main() {
         if let Some(e) = no_lock {
             log::say(&format!("no lock on the folder: {e}"));
         }
+        let begun = update::begin(&dir);
+        if begun.back {
+            return start_again();
+        }
+        if let Err(e) = update::start(&dir, begun, opt("--update"), opt("--update-key"), check) {
+            eprintln!("{e}");
+            std::process::exit(2);
+        }
         let data = dir.join("data.sqlite");
         if let Err(why) = store::opens(&data) {
             log::say(&format!("the data file cannot be opened: {why}"));
@@ -1925,6 +1958,7 @@ fn main() {
             }
         });
     }
+    let at = dir.clone();
     let proxy = el.create_proxy();
     let later = proxy.clone();
     let playing = play.is_some();
@@ -1980,6 +2014,7 @@ fn main() {
         std::sync::Arc::new(move |e| _ = tx.send(js_core::CoreIn::Ui(e)))
     };
     let mut app = App {
+        dir: at.clone(),
         win: None,
         screen: None,
         own: HashMap::new(),
@@ -2020,6 +2055,7 @@ fn main() {
         clipboard: None,
         quit: false,
         restart: false,
+        ready: false,
         raw,
         playing,
         marks: args.iter().any(|a| a == "--marks"),
@@ -2075,8 +2111,18 @@ fn main() {
     for t in app.map_threads.drain(..) {
         let _ = t.join();
     }
-    // (A check stays where it was put: it is started again by hand.)
-    if app.restart && !app.playing {
+    // (A new version that was closed before its start page came is no bad one.)
+    update::reached(&at, false);
+    let (restart, playing) = (app.restart, app.playing);
+    if restart && !raw && update::waits(&at) {
+        // This one waits for the new one's start page, without a window, the graphics or the folder.
+        drop(app);
+        drop(_lock);
+        if update::hand_over(&at, myself()) {
+            start_again();
+        }
+    } else if restart && !playing {
+        // (A check stays where it was put: it is started again by hand.)
         start_again();
     }
 }
@@ -2085,10 +2131,14 @@ fn main() {
 fn start_again() {
     again(false);
 }
+fn myself() -> std::process::Command {
+    let mut next = system::myself().expect("this program");
+    next.args(std::env::args_os().skip(1)).env_remove(ANYWAY);
+    next
+}
 /// `anyway`: with the data file as it is.
 fn again(anyway: bool) {
-    let mut next = std::process::Command::new(std::env::current_exe().expect("this program"));
-    next.args(std::env::args_os().skip(1)).env_remove(ANYWAY);
+    let mut next = myself();
     if anyway {
         next.env(ANYWAY, "1");
     }

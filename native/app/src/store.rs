@@ -59,6 +59,11 @@ pub fn opens(path: &Path) -> Result<(), String> {
     })
 }
 
+/// Puts all that is written into the file itself, which can then be copied. Nobody else has it open.
+pub fn whole(path: &Path) -> Result<(), String> {
+    open(path).and_then(|c| c.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))).map_err(|e| e.to_string())
+}
+
 /// Looks through the whole file: some tenths of a second for a hundred megabytes, so only when there is cause.
 pub fn sound(path: &Path) -> Result<(), String> {
     let said = open(path).and_then(|c| c.query_row("PRAGMA quick_check(1)", [], |r| r.get::<_, String>(0)));

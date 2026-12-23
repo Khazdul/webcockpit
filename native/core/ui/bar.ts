@@ -34,6 +34,11 @@ export interface BarHost {
   open(): string | null;
   press(b: BarButton): void;
   reconnect(): void;
+  /** A new version of the app: what its mark's tooltip says, or none (core/update.ts). */
+  update?(): string | null;
+  /** It is on its way. */
+  updateWaits?(): boolean;
+  pressUpdate?(): void;
 }
 
 /** The web's cell (src/theme/cells.ts): its letters' size, which the popups are measured in, and its height. */
@@ -59,6 +64,7 @@ const SEP = 1;
 const BUTTON = 2.5;
 const NOTICE = 12 + 1 + 17 + 1; // `Disconnected`, a gap, the button, a gap
 const UNSAVED = 11; // `Not saved`, and a gap on each side
+const UPDATE = 8; // `Update`, and a gap on each side
 const cellsOf = (approx: boolean): number => Math.ceil((approx ? CLOCK_APPROX_CELLS : CLOCK_CELLS) + DOT + 2 * SEP + 6 * BUTTON);
 const BUTTONS: readonly (BarButton | 'sep')[] = ['sep', 'profile', 'scripts', 'settings', 'sep', 'panes', 'fullscreen', 'exit'];
 
@@ -110,7 +116,7 @@ export class Bar implements Page {
     this.ui.changed();
   }
   private cells(approx: boolean): number {
-    return cellsOf(approx) + (this.notSaved === null ? 0 : UNSAVED);
+    return cellsOf(approx) + (this.notSaved === null ? 0 : UNSAVED) + (this.h.update?.() ? UPDATE : 0);
   }
   link(ms: number | null, suspect: boolean): void {
     const [dot, tip] = [linkDot(this.input()), linkTip(this.input())];
@@ -173,6 +179,8 @@ export class Bar implements Page {
       }
       case 'bar-unsaved':
         return `Not saved: ${this.notSaved}`;
+      case 'bar-update':
+        return this.h.update?.() ?? '';
       case 'bar-dot':
         return linkDot(this.input()) === 'off' ? '' : linkTip(this.input());
       case 'bar-profile':
@@ -231,6 +239,12 @@ export class Bar implements Page {
       const f = webMono(webFont(settings, v.dpr), true);
       s.text(x + cw, baseline(f, y, h), 'Not saved', f, { color: sf.danger });
       hot('bar-unsaved', { x, y, w: UNSAVED * cw, h });
+    }
+    if (this.h.update?.()) {
+      const f = webMono(webFont(settings, v.dpr));
+      const from = x + (this.notSaved === null ? 0 : UNSAVED * cw);
+      s.text(from + cw, baseline(f, y, h), 'Update', f, { color: this.ui.hot === 'bar-update' ? sf.hot : this.h.updateWaits?.() ? icon : light ? '#94600a' : '#ffd75f' });
+      hot('bar-update', { x: from, y, w: UPDATE * cw, h }, () => (this.hideTip(), this.h.pressUpdate?.()));
     }
     // Right to left in the bar's cells: what is over is before the clock.
     x = p.right - (DOT + 2 * SEP + 6 * BUTTON + (clock.sync === 'hour' ? 1 : 0) + 2) * cw;

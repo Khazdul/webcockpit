@@ -2,7 +2,7 @@
 //! sleeps until the socket, the window or a JavaScript timer wakes it.
 
 use crate::cloud::{self, Done, Keyring};
-use crate::{folder, log};
+use crate::{folder, log, update};
 use crate::js::*;
 use crate::map::MapIn;
 use crate::sky::SkyIn;
@@ -429,6 +429,24 @@ fn set_secret(scope: &mut Scope, a: Args, mut r: Ret) {
     let t = s(scope, &a, 0);
     r.set_bool(keyring().is_some_and(|k| k.write(&t)));
 }
+fn updates(scope: &mut Scope, _: Args, mut r: Ret) {
+    match update::told().and_then(|t| v8::String::new(scope, &t)) {
+        Some(t) => r.set(t.into()),
+        None => r.set_null(),
+    }
+}
+fn update_look(scope: &mut Scope, a: Args, _: Ret) {
+    update::look(a.get(0).number_value(scope).unwrap_or(0.0), done());
+}
+fn update_fetch(scope: &mut Scope, a: Args, _: Ret) {
+    update::fetch(a.get(0).number_value(scope).unwrap_or(0.0), done());
+}
+fn update_stop(_: &mut Scope, _: Args, _: Ret) {
+    update::stop();
+}
+fn update_so_far(_: &mut Scope, _: Args, mut r: Ret) {
+    r.set_double(update::so_far());
+}
 fn left_running(scope: &mut Scope, _: Args, mut r: Ret) {
     match host(|h| h.left_running.clone()).and_then(|t| v8::String::new(scope, &t)) {
         Some(t) => r.set(t.into()),
@@ -497,6 +515,7 @@ enum Wire {
     Fullscreen((tag::Fullscreen,)),
     Browse(tag::Browse, String),
     Restart((tag::Restart,)),
+    Ready((tag::Ready,)),
     Unsaved(tag::Unsaved, String),
     Links(tag::Links, Vec<(u32, u32, String)>),
     Look(tag::Look, Box<crate::look::Look>),
@@ -519,7 +538,7 @@ enum Wire {
 }
 mod tag {
     macro_rules! tags { ($($n:ident $s:literal)*) => { $(#[derive(serde::Deserialize)] pub enum $n { #[serde(rename = $s)] Is })* } }
-    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Closing "closing" Restart "restart" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Browse "browse" Look "look"
+    tags!(Line "line" Partial "partial" Echo "echo" Mask "mask" Macros "macros" State "state" Quit "quit" Closing "closing" Restart "restart" Ready "ready" Unsaved "unsaved" Links "links" Modal "modal" OwnModal "ownModal" Pick "pick" Cells "cells" Tool "tool" Copy "copy" ResetDead "resetDead" Fullscreen "fullscreen" Browse "browse" Look "look"
         Layout "layout" Pane "pane" Fields "fields" Tip "tip" Cursor "cursor" Focus "focus" Split "split" Edit "edit" EditState "editState" Anchor "anchor" After "after"
         Player "player" At "at" Clear "clear" Mark "mark" Behind "behind");
 }
@@ -572,6 +591,7 @@ impl From<Wire> for CoreEvent {
             Wire::Closing(_, on) => CoreEvent::Closing(on),
             Wire::Look(_, l) => CoreEvent::Look(l),
             Wire::Restart(_) => CoreEvent::Restart,
+            Wire::Ready(_) => CoreEvent::Ready,
             Wire::Links(_, l) => CoreEvent::Links(l),
             Wire::Unsaved(_, why) => CoreEvent::Unsaved(!why.is_empty()),
             Wire::Layout(_, l) => CoreEvent::Panel(Panel::Layout(l)),
@@ -602,6 +622,7 @@ fn run(rx: Receiver<CoreIn>, enter: bool) {
     give!("emit" emit
         "connect" connect "send" send "close" close "read" read "write" write "list" list "remove" remove "changed" changed "userRead" user_read "userWrite" user_write "userList" user_list
         "sheet" sheet "unsheet" unsheet "canvas" canvas "picture" picture "pickImage" pick_image "openImage" open_image "cutImage" cut_image "painted" painted "measure" text_width "luaWasm" lua_wasm "post" post "sky" sky "dbMeta" db_meta "dbRecords" db_records "dbKeys" db_keys "dbRecord" db_record "dbRun" db_run "dbWrite" db_write "fatal" fatal
+        "updates" updates "updateLook" update_look "updateFetch" update_fetch "updateStop" update_stop "updateSoFar" update_so_far
         "cloud" cloud_address "cloudWrites" cloud_writes "cloudBeats" cloud_beats "secret" secret "setSecret" set_secret "leftRunning" left_running "setRunning" set_running "http" http "linkTimed" link_timed "linkAsk" link_ask "pbkdf2" pbkdf2 "gzip" gzip "gunzip" gunzip "userOpen" user_open "userSave" user_save);
     {
         use cloud::*;

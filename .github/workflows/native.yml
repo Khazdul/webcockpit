@@ -86,6 +86,14 @@ jobs:
         run: |
           native/platforms/macos/package/build.sh native/app/target/release/mumecockpit angle-arm64 dmg
           native/platforms/macos/package/check.sh dmg/*.dmg pictures
+      - name: macOS's update, with the packages themselves
+        if: ${{ !cancelled() && matrix.system == 'macos' }}
+        run: |
+          cp native/app/target/release/mumecockpit first
+          (cd native/app && MUMECOCKPIT_VERSION=9.0.0 cargo build --release --locked)
+          native/platforms/macos/package/build.sh native/app/target/release/mumecockpit angle-arm64 newer
+          cp first native/app/target/release/mumecockpit
+          node native/platforms/macos/tools/update.mjs dmg/*.zip newer/*.zip pictures
       - uses: actions/upload-artifact@v7
         if: always() && matrix.scenes
         with:

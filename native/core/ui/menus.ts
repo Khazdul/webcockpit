@@ -37,6 +37,7 @@ import { type ToolWire, Tools } from './tools';
 import type { Profiles } from '../profiles';
 import { startEpoch } from '../../../src/start/clock';
 import type { ToSky } from '../sky';
+import { Update } from '../update';
 import { Scenery, StartMenu } from './start';
 import type { PaneId } from '../../../src/layout/types';
 import { DockPopup } from './dock-look';
@@ -51,7 +52,7 @@ import { SPOTLIGHT_PALETTE_TWEAK } from '../../../src/share/spotlights';
 import type { PlayerInfo } from '../../../src/app/player-host';
 
 export interface MenusHost {
-  out(w: UiWire | ToolWire | ['ownModal', string] | ['quit'] | ['closing', boolean] | ['fullscreen'] | ['browse', string]): void;
+  out(w: UiWire | ToolWire | ['ownModal', string] | ['quit'] | ['restart'] | ['closing', boolean] | ['fullscreen'] | ['browse', string]): void;
   cloud: Cloud;
   store: SettingsStore;
   cockpit: Cockpit;
@@ -83,6 +84,8 @@ export interface MenusHost {
   /** What the recorder is doing. */
   capture(): string;
   events: EventLines;
+  /** The switch for new versions of the app. */
+  updates: EventLines;
   /** Where the input row's end is. */
   inputRow: BarHost['place'];
   runs: Runs;
@@ -99,6 +102,7 @@ export class Menus {
   readonly ui: Ui;
   readonly scenery = new Scenery();
   readonly bar: Bar;
+  readonly update: Update;
   /** The windows of their own. */
   readonly tools: Tools;
   private readonly editors = new Map<string, { page: ProfileEditor; id: string | null }>();
@@ -129,11 +133,26 @@ export class Menus {
       show: ({ w, h: high, dpr }) => h.sky({ t: 'start', w, h: high, dpr, epoch: startEpoch(), search: location.search }),
       hide: () => h.sky({ t: 'off' }),
     };
+    this.update = new Update({
+      playing: () => this.playing,
+      atMenu: () => this.ui.top === this.start,
+      refuse: () => this.refuse(),
+      say: (text, bad) => this.start.flash(text, bad, bad ? 20_000 : 8000),
+      browse: (a) => h.out(['browse', a]),
+      restart: () => h.out(['restart']),
+      changed: () => {
+        this.bar.measure();
+        this.ui.changed();
+      },
+      on: () => h.updates.get(),
+    });
     this.start = new StartMenu({
       scenery: this.scenery,
       owner: () => this.owner(),
       profile: () => h.profile(),
       community: () => h.cloud.on,
+      update: () => this.update.line(),
+      shown: () => this.update.atMenu(),
       notice: () => h.cloud.locked && lockedText(h.cloud.locked),
       characters: () => (h.cloud.name === null ? null : (this.characters.items?.length ?? 0)),
       open: (what) => void this.open(what),
@@ -155,6 +174,9 @@ export class Menus {
       },
       press: (b) => void this.press(b),
       reconnect: () => void (h.connected() || h.enter()),
+      update: () => this.update.tip(),
+      updateWaits: () => this.update.waits,
+      pressUpdate: () => this.update.press(),
     }, this.ui);
     this.ui.always(this.bar);
     this.bar.measure();
@@ -178,6 +200,7 @@ export class Menus {
   /** The app has read what it has: a game can start. */
   ready(message: string | null): void {
     this.loaded = true;
+    this.update.start();
     if (this.atOnce) {
       this.bar.clock();
       return this.h.enter();
@@ -230,7 +253,7 @@ export class Menus {
     if (open === b) return;
     if (b === 'profile') ui.push(new ProfilePopup(ui, bar, h.store, names, h.profile, h.chooseProfile, (n) => (ui.clear(), this.editProfile(n))));
     else if (b === 'scripts') ui.push(new ScriptsPopup(ui, bar, h.store, () => h.library.list(), (n, on) => h.library.setEnabled(n, on), () => (ui.clear(), this.scripts())));
-    else if (b === 'settings') ui.push(new SettingsPopup(ui, bar, h.store, h.cockpit, h.files, h.events));
+    else if (b === 'settings') ui.push(new SettingsPopup(ui, bar, h.store, h.cockpit, h.files, h.events, this.update.able ? { get: h.updates.get, set: (on) => (h.updates.set(on), this.update.turned()) } : null));
     else if (b === 'panes') ui.push(new PanesPopup(ui, bar, h.store, h.cockpit));
     else {
       this.exit({
@@ -407,6 +430,11 @@ export class Menus {
   unsaved(): string[] {
     return [...[...this.editors].filter(([, e]) => e.page.unsaved()).map(([n]) => n), ...[...this.writers].filter((w) => w.page.unsaved()).map((w) => w.page.name)];
   }
+  /** Why the app is not to start again now. */
+  private refuse(): string | null {
+    const [name] = this.unsaved();
+    return name ? `The editor of ${name} has text that is not saved. Save it or close it first.` : null;
+  }
   /** The app ends: text that is not saved is kept for the next time, and a character's notes are saved. */
   leaving(): Promise<void> {
     this.runLog?.leave();
@@ -501,15 +529,17 @@ export class Menus {
   private async open(what: string): Promise<void> {
     const { h, ui, scenery } = this;
     if (what === 'quit') return h.out(['quit']);
+    if (what === 'update') return this.update.press();
     if (what === 'community') {
       h.out(['browse', `${h.cloud.site}?community`]);
       return this.start.flash('Community opens in the browser.', false, 4000);
     }
-    if (what === 'about') return ui.push(new AboutPage(ui, scenery, `core ${CLIENT_VERSION} (${CLIENT_COMMIT})`, (a) => h.out(['browse', a])));
+    if (what === 'about') return ui.push(new AboutPage(ui, scenery, `${Update.version() ? `version ${Update.version()}, ` : ''}core ${CLIENT_VERSION} (${CLIENT_COMMIT})`, (a) => h.out(['browse', a])));
     if (!this.loaded) return this.start.flash('One moment: the app is reading what it has.', false, 2000);
     if (what === 'enter') {
       ui.clear();
       scenery.hide();
+      this.update.entered();
       this.bar.clock();
       h.viewed();
       return h.enter();
@@ -544,10 +574,7 @@ export class Menus {
         syncNow: () => h.cloud.sync(),
         web: () => h.out(['browse', h.cloud.site]),
         losses: () => h.cloud.losses(),
-        refuse: () => {
-          const [name] = this.unsaved();
-          return name ? `The editor of ${name} has text that is not saved. Save it or close it first.` : null;
-        },
+        refuse: () => this.refuse(),
         logout: () => h.cloud.signOut(),
       }));
     }

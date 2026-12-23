@@ -15,6 +15,7 @@ import type { IconName } from '../../../src/chrome/kit/look-icons';
 import { LK, ironBox, label } from './lantern';
 import { Sky } from './sky';
 import { type Font, type Rect, type Shadow, Svg, baseline, caps, display, fit, mono, serif, width, wrap } from './svg';
+import { Update, type UpdateLine } from '../update';
 import type { Hot, Page, Sheet, Ui, View } from './ui';
 
 /** src/chrome/start-surface.tsx `inkFor`: dark text on a bright sky, with some play. */
@@ -141,7 +142,7 @@ export class Scenery {
     const a = almanacLines(gameTimeAt(Math.floor(startGameMinutes())));
     const ink = this.ink.almanac;
     const [fd, fm] = [display(12, 0.15), mono(11)];
-    const version = `MUME Cockpit ${CLIENT_VERSION}`;
+    const version = `MUME Cockpit ${Update.version() ?? CLIENT_VERSION}`;
     const w = Math.max(width(fd, a.date), width(fm, a.time), width(fm, version)) + 110;
     const h = 36 + 18.6 + 2 * 18.15 + 16;
     const r = { x: v.w - Math.ceil(w), y: v.h - Math.ceil(h), w: Math.ceil(w), h: Math.ceil(h) };
@@ -170,7 +171,11 @@ export interface MenuHost {
   characters(): number | null;
   /** There is a web client whose Community the row opens. */
   community(): boolean;
-  open(what: 'enter' | 'owner' | 'characters' | 'profile' | 'scripts' | 'history' | 'community' | 'about' | 'quit'): void;
+  /** A new version of the app (core/update.ts). */
+  update(): UpdateLine | null;
+  /** The menu is what the player sees, again or for the first time. */
+  shown(): void;
+  open(what: 'enter' | 'owner' | 'characters' | 'profile' | 'scripts' | 'history' | 'community' | 'update' | 'about' | 'quit'): void;
 }
 type Row = { key: Parameters<MenuHost['open']>[0]; label: string; letter: string; icon?: IconName; note?: string };
 
@@ -198,6 +203,8 @@ export class StartMenu implements Page {
       this.renew ||= ++n % 60 === 0;
       this.ui.changed();
     }, 1000);
+    // (When it is in its place.)
+    queueMicrotask(() => this.h.shown());
   }
   hidden(): void {
     clearInterval(this.every);
@@ -222,6 +229,7 @@ export class StartMenu implements Page {
       { key: 'scripts', label: 'Scripts', letter: 's', icon: 'scroll' },
       { key: 'history', label: 'History', letter: 'h', icon: 'hourglass' },
       ...(this.h.community() ? [{ key: 'community', label: 'Community', letter: 'c', icon: 'star', note: '(web)' } as const] : []),
+      ...(this.h.update()?.action ? [{ key: 'update', label: this.h.update()!.action!, letter: 'd' } as const] : []),
       { key: 'about', label: 'About', letter: 'a' },
       { key: 'quit', label: 'Quit', letter: 'q' },
     ];
@@ -256,7 +264,10 @@ export class StartMenu implements Page {
     const said = this.message?.text ?? this.h.notice();
     const lines = said ? wrap(serif(16), said, w - 52, true) : [];
     const flashH = Math.max(18, lines.length * 19);
-    const h = 8 + 1 + 32 - 1 + 56 + 19 + (owner ? 38 : 0) + (main.length - 1) * 42 + flashH + 32 + 12 + 8;
+    const news = this.h.update();
+    const newsLines = news ? wrap(serif(16), news.text, w - 52, true) : [];
+    const newsH = news ? 10 + newsLines.length * 19 + (news.action ? 26 : 0) : 0;
+    const h = 8 + 1 + 32 - 1 + 56 + 19 + (owner ? 38 : 0) + (main.length - 1) * 42 + newsH + flashH + 32 + 12 + 8;
     const b = { x: Math.round((v.w - w) / 2), y: geometry(v).panelTop, w, h };
     sheets.push(ironBox('start-box', 6, b, null, v));
 
@@ -293,8 +304,19 @@ export class StartMenu implements Page {
           rule(s, left + 8, y + 2, inner - 16);
           y += 19;
         }
+      } else if (r.key === 'update') {
+        const f = display(13.5, 0.13);
+        const tw = width(f, r.label);
+        const [tx, ty] = [b.x + (w - tw) / 2, y + newsH - 26];
+        const by = baseline(f, ty, 24);
+        s.text(tx, by, r.label, f, { color: on ? LK.on : LK.glassText, shadow: on ? LIT : [] });
+        s.box({ x: tx, y: by + 4, w: tw, h: 1 }, { fill: [on ? LK.skOn : LK.sk] });
+        hot(r, { x: tx - 16, y: ty, w: tw + 32, h: 26 });
       } else {
-        if (r.key === 'about') y += flashH;
+        if (r.key === 'about') {
+          newsLines.forEach((l, i) => s.text(b.x + w / 2, baseline(serif(16), y + 8 + i * 19, 19), l, serif(16), { color: LK.head, anchor: 'middle' }));
+          y += newsH + flashH;
+        }
         const each = r.key === 'about' ? -1 : 1;
         const cx = b.x + w / 2 + each * 52;
         const tw = width(FOOT, r.label);

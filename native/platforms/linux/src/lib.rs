@@ -8,6 +8,7 @@ mod files;
 mod graphics;
 mod keyring;
 mod link;
+mod package;
 
 pub use choose::{pick_map, pick_picture};
 pub use clipboard::Clipboard;
@@ -16,3 +17,4 @@ pub use files::{close_to_others, font_with, home, make_private, players_folder, 
 pub use graphics::{Aside, Screen, WindowGl, named, start};
 pub use keyring::{secret_read, secret_write};
 pub use link::{open_link, slept, watch};
+pub use package::{myself, update_back, update_put, update_to};

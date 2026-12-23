@@ -1,12 +1,13 @@
 #!/bin/bash
-# The app for a Mac: "MUME Cockpit.app" and the .dmg it is given out in. On a Mac.
-#   build.sh <the built mumecockpit> <ANGLE's folder> <out folder> [version]
+# The app for a Mac: "MUME Cockpit.app", the .dmg it is given out in, and the
+# .zip that the app updates itself from (src/package.rs). On a Mac.
+#   build.sh <the built mumecockpit> <ANGLE's folder> <out folder>
 # Signed "ad hoc": Apple's processors run nothing unsigned, and it costs nothing;
 # it says nothing of who made it, so the player lets the app through once (README.md).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); root=$(cd "$here/../../../.." && pwd)
 bin=$1; angle=$2; mkdir -p "$3"; out=$(cd "$3" && pwd)
-version=${4:-$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/native/app/Cargo.toml" | head -1)}
+version=$("$bin" --version)
 work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 app="$work/disk/MUME Cockpit.app"; c="$app/Contents"
 mkdir -p "$c/MacOS" "$c/Frameworks" "$c/Resources/assets"
@@ -20,6 +21,7 @@ for d in fonts map portraits tokens; do cp -R "$root/public/$d" "$c/Resources/as
 ln -s ../Resources/assets "$c/MacOS/assets"
 cp "$root/LICENSE" "$root/THIRD_PARTY_NOTICES.md" "$c/Resources/"
 cp "$angle/LICENSE" "$c/Resources/LICENSE-ANGLE"
+node "$root/native/platforms/linux/package/licences.mjs" "$c/Resources/libraries.txt" aarch64-apple-darwin
 
 mkdir "$work/icon.iconset"
 for n in 16 32 128 256 512; do
@@ -37,8 +39,9 @@ codesign --force --sign - --identifier com.mumecockpit.desktop -r='designated =>
 codesign --verify --deep --strict --verbose=2 "$app"
 
 ln -s /Applications "$work/disk/Applications"
-dmg="$out/MUME-Cockpit-$version-$(uname -m).dmg"
-rm -f "$dmg"
+dmg="$out/MUME-Cockpit-macos-arm64.dmg"; zip="$out/MUME-Cockpit-macos-arm64.zip"
+rm -f "$dmg" "$zip"
+ditto -c -k --keepParent "$app" "$zip"
 hdiutil create -quiet -volname "MUME Cockpit" -srcfolder "$work/disk" -fs HFS+ -format ULFO "$dmg"
 hdiutil verify -quiet "$dmg"
-ls -la "$dmg"
+ls -la "$dmg" "$zip"
