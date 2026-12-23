@@ -25,7 +25,7 @@ jobs:
         # `scenes`: the app draws there. A stub (native/platforms/<system>) is only built and tested.
         include:
           - { system: linux, on: ubuntu-24.04, scenes: true }
-          - { system: windows, on: windows-2025, scenes: false }
+          - { system: windows, on: windows-2025, scenes: true }
           - { system: macos, on: macos-15, scenes: true }
     name: ${{ matrix.system }}
     runs-on: ${{ matrix.on }}
@@ -43,7 +43,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - uses: actions/cache@v6
+      - uses: actions/cache/restore@v6
+        id: built
         with:
           path: |
             ~/.cargo/registry
@@ -75,12 +76,41 @@ jobs:
       - name: What the scenes need
         if: matrix.scenes && matrix.system == 'linux'
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends weston libegl1 libgles2 libgl1-mesa-dri libwayland-egl1 libxkbcommon0 fontconfig
+      # (Windows's screen is 1024x768, and a window is no larger than the screen.)
+      - name: A screen for Windows's scenes
+        if: matrix.system == 'windows'
+        shell: pwsh
+        run: |
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force
+          # (A window that opens under the pointer lights the row it is on.)
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 1919, 1079
       - name: A screen for the scenes
         if: matrix.system == 'macos'
         run: swift native/platforms/macos/tools/big-screen.swift
       - name: Scenes
         if: matrix.scenes
         run: ${{ matrix.system == 'linux' && 'native/platforms/linux/tools/headless.sh' || '' }} node native/tools/scenes.mjs --out pictures --slow 3 --jobs 2
+      - name: Windows's installer, and what it leaves
+        if: ${{ !cancelled() && matrix.system == 'windows' }}
+        run: |
+          native/platforms/windows/package/build.sh native/app/target/release/mumecockpit.exe setup
+          native/platforms/windows/package/check.sh setup/*-setup.exe pictures
+      # (After the installer: this puts another number in the program that was built.)
+      - name: Windows's update
+        if: ${{ !cancelled() && matrix.system == 'windows' }}
+        run: |
+          (cd native/app && MUMECOCKPIT_VERSION=9.0.0 cargo build --release --locked)
+          native/platforms/windows/package/build.sh native/app/target/release/mumecockpit.exe newer
+          node native/platforms/windows/tools/update.mjs "$(ls setup/*-setup.exe)" "$(ls newer/*.zip)" 9.0.0 pictures
+      # (For the virtual machine, on the owner's word: not a release. Gone after three days.)
+      - uses: actions/upload-artifact@v7
+        if: always() && matrix.system == 'windows' && github.ref == 'refs/heads/native/windows'
+        with:
+          name: setup-windows
+          path: setup/*-setup.exe
+          retention-days: 3
+          if-no-files-found: ignore
       - name: macOS's .dmg, and what comes out of it
         if: ${{ !cancelled() && matrix.system == 'macos' }}
         run: |
@@ -113,3 +143,12 @@ jobs:
           name: scenes-${{ matrix.system }}
           path: pictures
           if-no-files-found: ignore
+      # (Kept also when a check fails, which is then tried again without the long build. Last: a disk that writes it
+      # holds up an app that saves, and a scene fell of it.)
+      - uses: actions/cache/save@v6
+        if: ${{ !cancelled() && steps.built.outputs.cache-hit != 'true' }}
+        with:
+          path: |
+            ~/.cargo/registry
+            native/app/target
+          key: ${{ steps.built.outputs.cache-primary-key }}

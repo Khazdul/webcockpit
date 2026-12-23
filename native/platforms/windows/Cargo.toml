@@ -3,5 +3,37 @@ name = "mumecockpit-windows"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+default = ["angle"]
+# Without it nothing is compiled of ANGLE and nothing can be linked: for `cargo check` on another system.
+angle = ["dep:mozangle"]
+
 [dependencies]
+raw-window-handle = "0.6.2"
 winit = "0.30.13"
+
+# ANGLE from Firefox's source, built into the program: there are no files of its beside it.
+[target.'cfg(windows)'.dependencies]
+mozangle = { version = "0.7.1", features = ["egl"], optional = true }
+windows = { version = "0.101.0", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Networking_WinSock",
+    "Win32_Security_Credentials",
+    "Win32_System_Com",
+    "Win32_System_DataExchange",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Threading",
+    "Win32_System_WindowsProgramming",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Gdi",
+] }
+
+[target.'cfg(windows)'.dev-dependencies]
+glow = "0.18.0"
+glutin = { version = "0.32.3", default-features = false, features = ["wgl"] }
+glutin-winit = { version = "0.5.0", default-features = false, features = ["wgl"] }
