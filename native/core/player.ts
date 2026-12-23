@@ -22,7 +22,7 @@ import type { ReplayClock } from '../../src/player/clock';
 import { PlayerEngine, type PlayerTarget, type Wall } from '../../src/player/engine';
 import { VIEW_KEYS, overlayView, parseView, playerFontSize } from '../../src/player/fit';
 import { type PlacedMark, markersOf } from '../../src/player/strip';
-import { type PlayedRun, type Timeline, buildTimeline, playAtLogUs, scriptPaneIdsOf } from '../../src/player/timeline';
+import { type PlayedRun, type Timeline, type TimelineEdits, buildTimeline, playAtLogUs, scriptPaneIdsOf } from '../../src/player/timeline';
 import type { ViewerControls } from '../../src/player/view';
 import { type ViewerOverrides, applyViewer, hasLayoutOverride, noOverrides, resetLayout, themeColors, withLayout, withPane } from '../../src/player/viewer';
 import { RunEventDeriver, type RunEvent } from '../../src/runs/events';
@@ -66,6 +66,14 @@ export interface PlayerHost {
   events(): boolean;
 }
 
+/** A reel of moments, not a session (ui/spotlight-viewer.ts): the text alone. */
+export interface ReelOptions {
+  edits: TimelineEdits;
+  /** Colours of the palette, while the viewer has chosen none. */
+  tweak: Readonly<Record<number, string>>;
+  viewer: Pick<ViewerOverrides, 'font' | 'theme'>;
+}
+
 /** What waits while nothing is shown: more is not kept in the window either. */
 const WAITING = 60_000;
 /** So much of it goes to the window at a time: some ms of the core's thread. */
@@ -85,7 +93,7 @@ const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 export class Player {
   readonly engine: PlayerEngine;
   readonly marks: readonly PlacedMark[];
-  private readonly timeline: Timeline;
+  readonly timeline: Timeline;
   private cockpit: Cockpit | null = null;
   private map: MapView | null = null;
   private store: SettingsStore | null = null;
@@ -105,9 +113,10 @@ export class Player {
   /** Something the page shows has changed. */
   changed: () => void = () => {};
 
-  constructor(private readonly h: PlayerHost, chain: readonly PlayedRun[], events: readonly RunEvent[], readonly info: PlayerInfo) {
-    this.timeline = buildTimeline(chain);
+  constructor(private readonly h: PlayerHost, chain: readonly PlayedRun[], events: readonly RunEvent[], readonly info: PlayerInfo, private readonly reel?: ReelOptions) {
+    this.timeline = buildTimeline(chain, reel?.edits);
     this.scriptIds = scriptPaneIdsOf(this.timeline).filter(isScriptPaneId);
+    if (reel) this.viewer = { ...reel.viewer, panes: Object.fromEntries([...PANE_IDS, ...this.scriptIds].map((id) => [id, false])) };
     this.marks = markersOf(events).map((m) => ({ letter: m.letter, offset: playAtLogUs(this.timeline, m.us), tip: m.tip }));
     this.engine = new PlayerEngine({ timeline: this.timeline, build: (clock) => this.build(clock), wall: wall() });
   }
@@ -293,7 +302,8 @@ export class Player {
     });
     bus.on('conn.state', ({ state }) => {
       if (state === 'connecting') assembler.reset();
-      if (state === 'playing') bus.emit('sys.message', { text: `${name || 'Character'} logged in.` });
+      // (A moment is no login: its log only begins there.)
+      if (state === 'playing' && !this.reel) bus.emit('sys.message', { text: `${name || 'Character'} logged in.` });
     });
     if (this.size) cockpit.resize(...this.size);
 
@@ -303,7 +313,7 @@ export class Player {
     const spane = (body: string): void => {
       const rec = splitPaneRecord(body);
       const temp = !!rec && isTempPaneId(rec.id);
-      if (!rec || (!temp && !isScriptPaneId(rec.id))) return;
+      if (!rec || this.reel || (!temp && !isScriptPaneId(rec.id))) return;
       const id = rec.id as ScriptPaneId;
       const cur = spanes.get(id);
       if (!cur && spanes.size >= MAX_SCRIPT_PANES) return;
@@ -358,6 +368,9 @@ export class Player {
         if (this.base === base) this.compose();
       },
       size: () => {},
+      blank: (rows) => {
+        for (let i = 0; i < rows; i++) this.say(['line', '', [], 2]);
+      },
       paint: (on) => {
         const q = this.waiting;
         this.fast = !on;
@@ -384,6 +397,7 @@ export class Player {
       store.update((draft) => {
         const d = clone(base);
         applyViewer(d, this.viewer);
+        if (this.viewer.theme === 'default') for (const [i, c] of Object.entries(this.reel?.tweak ?? {})) d.appearance.ansi[Number(i)] = c;
         Object.assign(draft, d);
       });
     } finally {

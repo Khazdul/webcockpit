@@ -2,11 +2,11 @@
 // the recorded sessions of this folder and of the account in a table, the
 // chosen one's card with what can be done with it, Backup and Restore.
 //
-// Two of the web's tabs (Spotlights, Diary) and Share are not in the app, so
-// neither are their buttons. A row is a sheet of its own: a step of
+// Share opens the web client in the browser, on the same session: the app has
+// no editor for it. A row is a sheet of its own: a step of
 // the cursor paints two of them and the card.
 
-import { onRunsView, runsView, type SessionMark, sessionMark } from '../../../src/cloud/runs-view';
+import { onRunsView, runsView, type SessionMark, sessionCloud, sessionMark } from '../../../src/cloud/runs-view';
 import type { RunCloudRow } from '../../../src/cloud/runs/types';
 import { fetchLine, keptNote, logNote, markTag, storageLine } from '../../../src/cloud/runs-words';
 import {
@@ -17,6 +17,7 @@ import { nowUs } from '../../../src/core/types';
 import { notFetchedWords } from '../../../src/runs/cloud-hook';
 import { type RunLibrary, backupFileName } from '../../../src/runs/library';
 import type { Session } from '../../../src/runs/stitch';
+import { type HistoryTab, TABS_H, drawTabs, tabOfKey } from './history-tabs';
 import { Dialog, type Drawn, Flash, PageParts, nothing, seg } from './kit';
 import { type Button, LK, WELL_IN, backButton, button, buttonWidth, iconButton } from './lantern';
 import { completePath } from './files';
@@ -30,15 +31,20 @@ export interface HistoryHost {
   offline(): boolean;
   /** Plays a session whose runs are here; what it throws is said. */
   play?(s: Session): Promise<void>;
+  /** Opens its Share on the web; none without an account. */
+  share: ((s: Session) => void) | null;
+  /** Spotlights and the Diary. */
+  tab(t: HistoryTab): void;
   /** Its Statistics (stats-page.ts). */
   stats(s: Session): void;
 }
-type Act = 'log' | 'stats' | 'rate' | 'save' | 'delete' | 'backup' | 'restore';
+type Act = 'log' | 'stats' | 'rate' | 'save' | 'share' | 'delete' | 'backup' | 'restore';
 const ACTS: Record<Act, Pick<Button, 'label' | 'icon'> & { letter: string }> = {
   log: { label: 'Run log', letter: 'r', icon: 'play' },
   stats: { label: 'Stats', letter: 't', icon: 'stats' },
   rate: { label: 'Rate', letter: 'a', icon: 'star' },
   save: { label: 'Save', letter: 's', icon: 'save' },
+  share: { label: 'Share', letter: 'h', icon: 'export' },
   delete: { label: 'Delete', letter: 'd', icon: 'trash' },
   backup: { label: 'Backup', letter: 'b', icon: 'backup' },
   restore: { label: 'Restore', letter: 'o', icon: 'restore' },
@@ -278,6 +284,11 @@ export class HistoryPage implements Page {
     this.flash.clear();
     this.ui.pop(this);
   }
+  private go(t: HistoryTab): void {
+    if (this.busy || t === 'sessions') return;
+    this.back();
+    this.h.tab(t);
+  }
   async reload(): Promise<void> {
     try {
       const lib = await this.h.library();
@@ -335,7 +346,7 @@ export class HistoryPage implements Page {
   // -------------------------------------------------------------- actions
 
   private acts(): Act[] {
-    return [...(this.h.play ? (['log'] as const) : []), 'stats', 'rate', 'save', 'delete'];
+    return [...(this.h.play ? (['log'] as const) : []), 'stats', 'rate', 'save', ...(this.h.share ? (['share'] as const) : []), 'delete'];
   }
   private no(a: Act): boolean {
     const s = this.cur;
@@ -344,6 +355,7 @@ export class HistoryPage implements Page {
     if (a === 'restore') return false;
     if (a === 'save') return !s || s.saved;
     if (a === 'stats') return !s || (this.mark(s)?.kind === 'remote' && this.h.offline());
+    if (a === 'share') return !s?.hasLog;
     if (a === 'log') return !s?.hasLog || (this.mark(s)?.kind === 'remote' && this.h.offline());
     return !s;
   }
@@ -353,7 +365,8 @@ export class HistoryPage implements Page {
     if (a === 'backup') return this.backup();
     if (a === 'restore') return this.restore();
     if (!s) return;
-    if (a === 'log') void this.opened(s, (q) => this.h.play?.(q));
+    if (a === 'share') this.share(s);
+    else if (a === 'log') void this.opened(s, (q) => this.h.play?.(q));
     else if (a === 'stats') void this.opened(s, (q) => this.h.stats(q));
     else if (a === 'rate') {
       this.ui.push(rateDialog(this.ui, s, (n) => this.does('Rating failed', async (lib) => {
@@ -371,6 +384,14 @@ export class HistoryPage implements Page {
         return 'Saved.';
       });
     }
+  }
+  /** The web finds it in the account, so it must have come there. */
+  private share(s: Session): void {
+    if (!s.saved) return this.flash.show('Save it first: it is shared on the web, which gets the saved sessions.', true);
+    const { runs } = sessionCloud(s, this.rows);
+    if (runs.some((r) => r.place !== 'up' && r.place !== 'remote' && r.place !== 'fetching')) return this.flash.show('It is not in the account yet. Try again when it is.', true);
+    this.h.share?.(s);
+    this.flash.show('Share opens in the browser.', false, 4000);
   }
   /** One thing at a time; what came of it is said at the foot. */
   private async does(failed: string, what: (lib: RunLibrary) => Promise<string>): Promise<void> {
@@ -474,7 +495,7 @@ export class HistoryPage implements Page {
   private help(): void {
     const play = this.h.play;
     this.ui.push(keysDialog(this.ui, [
-      [['↑ ↓', 'Move'], ['PgUp PgDn', 'Ten rows'], ['Home End', 'First, last'], ['← →', 'Character'], ...(play ? ([['Enter', 'Run log']] as [string, string][]) : []), ['Tab', 'Buttons'], ['?', 'This list'], ['Esc', 'Back']],
+      [['↑ ↓', 'Move'], ['PgUp PgDn', 'Ten rows'], ['Home End', 'First, last'], ['← →', 'Character'], ...(play ? ([['Enter', 'Run log']] as [string, string][]) : []), ['Tab', 'Buttons'], ['1 2 3', 'The tabs'], ['?', 'This list'], ['Esc', 'Back']],
       [...this.acts(), 'backup' as const, 'restore' as const].map((a) => [ACTS[a].letter.toUpperCase(), ACTS[a].label]),
     ]));
   }
@@ -488,8 +509,10 @@ export class HistoryPage implements Page {
     this.ui.changed();
     if (name === 'Escape') return this.back();
     if (text === '?') return this.help();
+    const tab = tabOfKey(text);
+    if (tab) return this.go(tab);
     const a = (Object.keys(ACTS) as Act[]).find((k) => ACTS[k].letter === text.toLowerCase());
-    if (a && (a !== 'log' || this.h.play)) return this.act(a);
+    if (a && (a !== 'log' || this.h.play) && (a !== 'share' || this.h.share)) return this.act(a);
     const ring = [...this.acts(), 'backup' as const, 'restore' as const].filter((k) => !this.no(k));
     if (name === 'Tab' || name === 'Shift+Tab') return void (this.stop = this.stop ? null : ((name === 'Tab' ? ring[0] : ring.at(-1)) ?? null));
     const enter = ['Enter', 'NumpadEnter', 'Space'].includes(name) || text === ' ';
@@ -522,13 +545,14 @@ export class HistoryPage implements Page {
     d.sheets.push({ id: 'hist-halo', z: 5, rect: { x: 0, y: 0, w: v.w, h: v.h }, res: 1 / 8, svg: new Svg({ x: 0, y: 0, w: v.w, h: v.h }).box(b, { r: 5, shadow: [{ blur: 46, spread: -8, color: 'rgba(255,170,90,.24)' }, { y: 30, blur: 80, spread: -12, color: 'rgba(0,0,0,.85)' }] }).toString() });
     parts.box(d, 'hist-box', 6, b, 'History', v, 'rgba(19,17,13,.84)');
     const low = v.h <= 780;
-    const at = { x: b.x + 31, y: b.y + 53, w: b.w - 62 };
+    const at = { x: b.x + 31, y: b.y + 53 + TABS_H, w: b.w - 62 };
     const foot = b.y + b.h - 64;
     const list = this.list();
     const i = this.index(list);
     const s = list[i];
 
     this.head(d, b, at);
+    drawTabs(d, parts, this.ui, b, 'sessions', (t) => this.go(t));
     const top = at.y + 36 + (low ? 10 : 16);
     const tight = at.w < 680;
     const mid = !tight && at.w <= 1040;

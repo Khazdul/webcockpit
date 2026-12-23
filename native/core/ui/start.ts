@@ -168,7 +168,9 @@ export interface MenuHost {
   notice(): string | null;
   /** How many characters the account has; null: no account is logged in. */
   characters(): number | null;
-  open(what: 'enter' | 'owner' | 'characters' | 'profile' | 'scripts' | 'history' | 'about' | 'quit'): void;
+  /** There is a web client whose Community the row opens. */
+  community(): boolean;
+  open(what: 'enter' | 'owner' | 'characters' | 'profile' | 'scripts' | 'history' | 'community' | 'about' | 'quit'): void;
 }
 type Row = { key: Parameters<MenuHost['open']>[0]; label: string; letter: string; icon?: IconName; note?: string };
 
@@ -219,6 +221,7 @@ export class StartMenu implements Page {
       { key: 'profile', label: 'Profile', letter: 'p', icon: 'person', note: `(${this.h.profile()})` },
       { key: 'scripts', label: 'Scripts', letter: 's', icon: 'scroll' },
       { key: 'history', label: 'History', letter: 'h', icon: 'hourglass' },
+      ...(this.h.community() ? [{ key: 'community', label: 'Community', letter: 'c', icon: 'star', note: '(web)' } as const] : []),
       { key: 'about', label: 'About', letter: 'a' },
       { key: 'quit', label: 'Quit', letter: 'q' },
     ];

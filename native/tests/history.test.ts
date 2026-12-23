@@ -35,20 +35,20 @@ const made = (id: string, character: string, daysAgo: number, saved = false, rat
 const word = (id: string): string => (sheets.get(id) ?? '').replace(/<[^>]*>/g, '|');
 
 const opened: string[] = [];
-const setup = async (n = 0) => {
+const setup = async (n = 0, rows = new Map<string, unknown>()) => {
   sheets.clear();
   opened.length = 0;
   let all = [made('a', 'Gittan', 1), made('b', 'Borin', 2, true, 3), made('c', 'Gittan', 3), ...Array.from({ length: n }, (_, i) => made(`m${i}`, 'Rasta', 4 + i / 100))];
   const lib = {
     listSessions: async () => all,
-    cloudRows: async () => new Map(),
+    cloudRows: async () => rows,
     estimate: async () => ({ usage: 3000, quota: 0 }),
     save: vi.fn(async (s: Session, stars?: number) => void (all = all.map((q) => (q.id === s.id ? { ...q, saved: true, expiresDays: null, rating: stars ?? 0 } : q)))),
     remove: vi.fn(async (s: Session) => void (all = all.filter((q) => q.id !== s.id))),
     backup: vi.fn(async () => new Blob(['runs'])),
   };
   const ui = new Ui(() => {});
-  const page = new HistoryPage(ui, { sheets: () => [] } as unknown as Scenery, { library: async () => lib as unknown as RunLibrary, offline: () => false, stats: (s) => void opened.push(s.id) });
+  const page = new HistoryPage(ui, { sheets: () => [] } as unknown as Scenery, { library: async () => lib as unknown as RunLibrary, offline: () => false, tab: (t) => void opened.push(`tab ${t}`), stats: (s) => void opened.push(s.id), share: (s) => void opened.push(`share ${s.id}`) });
   ui.resize(1716, 1056, 1);
   ui.push(page);
   const still = async (): Promise<void> => {
@@ -148,4 +148,19 @@ it("opens the chosen one's statistics", async () => {
   await key('t', 't');
   expect(opened).toEqual(['b']);
   expect(word('hist-card')).toContain('tats');
+});
+
+it('shares on the web what is in the account, and says why when it is not', async () => {
+  const { key } = await setup(0, new Map([['b', { runId: 'b', state: 'up', size: 1000, tries: 0, at: 0, startedUs: 0 }]]));
+  await key('h', 'h');
+  expect(word('hist-foot')).toContain('Save it first');
+  await key('ArrowDown');
+  await key('h', 'h');
+  expect(opened).toEqual(['share b']);
+  // Saved, and not up yet.
+  const later = await setup();
+  await later.key('ArrowDown');
+  await later.key('h', 'h');
+  expect(opened).toEqual([]);
+  expect(word('hist-foot')).toContain('not in the account yet');
 });

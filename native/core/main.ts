@@ -529,10 +529,10 @@ const menus = new Menus({
   },
   leave: () => session.disconnect(),
   clock: () => game.clock.nextTransition(Date.now()),
-  play: (chain, events, info) => {
+  play: (chain, events, info, reel) => {
     cockpit.hide();
     kept = [];
-    const player = new Player({ out, settings: store, files, map, events: () => settings.events }, chain, events, info);
+    const player = new Player({ out, settings: store, files, map, events: () => settings.events }, chain, events, info, reel);
     played = player;
     return {
       player,

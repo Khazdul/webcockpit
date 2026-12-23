@@ -12,8 +12,10 @@ and pushed (`notes/plan-night.md`: what was asked and what is allowed).
 2. What the owner says disturbs them.
 3. The web fixes found here are released (0.34.2, 2026-12-23). Open rows of the app,
    small or a matter of taste: `notes/second-look.md`.
-4. Not built: sharing and publishing runs, Spotlights, Community, motion in
-   the menus; a fixed place for the installed app (the owner's launcher entry,
+4. Not built: motion in the menus. Sharing runs and Community stay on the web
+   (the owner, 2026-12-23): the app has buttons that open the browser there. Share's
+   (`?share=<session>`) needs the next web release; until then the start page opens.
+   Not pushed: everything after 75b9b337. Also open: a fixed place for the installed app (the owner's launcher entry,
    `~/.local/share/applications/mumecockpit.desktop`, starts the one in
    `app/target/release`).
 
@@ -36,6 +38,7 @@ release); approval of `intent.md`.
 | Profile and script editors | built 2026-12-22; scripts are written to the account since 2026-12-23, on the owner's word |
 | Looks: choose, own images, share | built; written to the account on the owner's word |
 | Characters, History, Statistics, playing a run | built 2026-12-23 |
+| Spotlights and Diary (tabs of History) | built 2026-12-23; not tried by the owner |
 | Usage statistics | the app is counted as `other` |
 | Weather | built, over the game and behind the start page; balloons, off by default |
 | Intent and spec | drafts 2026-12-22, for the owner's approval |
@@ -226,3 +229,15 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
   engine corrects a stale mark now (`src/cloud/sync/engine.ts`).
 - A borderless pane shows the hand on its top row also where it has a mouse of its
   own (Comm, the map, Statistics); the row could be dragged all along.
+- Share (History) and Community (start page) are buttons that open the web
+  client; the web got `?share=<session>`. "Last seen" of a session is renewed by the
+  first request of a day (`worker/sessions.ts`). Both need a web release.
+- Spotlights and Diary are tabs of History (`core/ui/history-tabs.ts`, `diary-page.ts`,
+  `spotlights-page.ts`, `spotlight-viewer.ts`), with the web's own choice of moments
+  and words. They read the runs; all they write is the filter, `settings.spotlights`,
+  of the kind `settings`. The Diary cuts its own lines and pages. A reel is a `Player`
+  with `ReelOptions`: no pane, no login line, the screen emptied before each moment.
+- Not as the web's: a page turns at once, the viewer does not grow out of its card,
+  the wall turns a row at a time, the period is chosen in a dialog.
+- The app's tests run with `npx vitest run --config native/vitest.config.ts` from the
+  root; `--dir native/tests` runs the web's instead, and says nothing of it.

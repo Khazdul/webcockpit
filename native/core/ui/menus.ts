@@ -9,14 +9,18 @@ import type { Cloud } from '../cloud';
 import type { Cockpit } from '../cockpit';
 import type { Transition } from '../../../src/gmcp/clock';
 import type { MapFiles } from '../map-files';
-import type { Player } from '../player';
+import type { Player, ReelOptions } from '../player';
 import type { Session } from '../../../src/runs/stitch';
 import type { Runs } from '../runs';
 import type { Rect } from './svg';
 import { Characters, CharactersPage, type CharactersHost } from './characters-page';
 import { Bar, type BarButton, type BarHost } from './bar';
 import { type ExitHost, ExitPopup, PanesPopup, ProfilePopup, ScriptsPopup } from './bar-popups';
+import { DiaryPage } from './diary-page';
 import { HistoryPage } from './history-page';
+import type { HistoryTab } from './history-tabs';
+import { SpotlightViewer } from './spotlight-viewer';
+import { SpotlightsPage } from './spotlights-page';
 import { LK } from './lantern';
 import { LayoutDialog } from './layout-dialog';
 import { LookPicker, type LookPickerHost } from './look-picker';
@@ -40,7 +44,9 @@ import { Popup } from './popup';
 import { type EventLines, SettingsPopup } from './settings-popup';
 import { Ui, type UiWire, type View } from './ui';
 import type { RunEvent } from '../../../src/runs/events';
-import type { PlayedRun } from '../../../src/player/timeline';
+import { BLANK_LINES, type PlayedRun } from '../../../src/player/timeline';
+import type { ViewerFont } from '../../../src/player/viewer';
+import { SPOTLIGHT_PALETTE_TWEAK } from '../../../src/share/spotlights';
 import type { PlayerInfo } from '../../../src/app/player-host';
 
 export interface MenusHost {
@@ -72,7 +78,7 @@ export interface MenusHost {
   /** The start page or the game view came. */
   viewed(): void;
   /** Makes a recorded run ready to play, in the game's place. */
-  play(chain: PlayedRun[], events: RunEvent[], info: PlayerInfo): { player: Player; host: Pick<RunLogHost, 'stage' | 'mark' | 'closed'> };
+  play(chain: PlayedRun[], events: RunEvent[], info: PlayerInfo, reel?: ReelOptions): { player: Player; host: Pick<RunLogHost, 'stage' | 'mark' | 'closed'> };
   /** What the recorder is doing. */
   capture(): string;
   events: EventLines;
@@ -126,6 +132,7 @@ export class Menus {
       scenery: this.scenery,
       owner: () => this.owner(),
       profile: () => h.profile(),
+      community: () => h.cloud.on,
       notice: () => h.cloud.locked && lockedText(h.cloud.locked),
       characters: () => (h.cloud.name === null ? null : (this.characters.items?.length ?? 0)),
       open: (what) => void this.open(what),
@@ -406,8 +413,50 @@ export class Menus {
     return this.characters.leaving();
   }
 
-  /** The run that is played. */
-  runLog: RunLogPage | null = null;
+  /** The run, or the reel of moments, that is played. */
+  runLog: RunLogPage | SpotlightViewer | null = null;
+  private tab(t: HistoryTab): void {
+    const { ui, scenery, h } = this;
+    if (t === 'sessions') return this.history();
+    if (t === 'spotlights') return this.spotlights();
+    ui.push(new DiaryPage(ui, scenery, { library: () => h.runs.library(), filters: () => h.store.get().spotlights, tab: (q) => this.tab(q) }));
+  }
+  private spotlights(): void {
+    const { ui, scenery, h } = this;
+    // (Letters of a chosen size last as long as the page.)
+    let font: ViewerFont = 'default';
+    ui.push(new SpotlightsPage(ui, scenery, {
+      library: () => h.runs.library(),
+      filters: () => h.store.get().spotlights,
+      setFilters: (f) => h.store.update({ spotlights: f }),
+      tab: (t) => this.tab(t),
+      play: (reel, start, theme, left) => {
+        const { player, host } = h.play(reel.chain, [], { character: reel.spots[0]?.character ?? '' }, {
+          edits: { windows: reel.spots.map((s) => ({ fromUs: s.fromUs, toUs: s.toUs })), blankLines: BLANK_LINES }, tweak: SPOTLIGHT_PALETTE_TWEAK, viewer: { font, theme },
+        });
+        this.runLog = new SpotlightViewer(ui, scenery, player, player.timeline, reel, start, this.played(host), (at) => {
+          font = player.controls.font();
+          left(at, player.controls.theme());
+        });
+        ui.push(this.runLog);
+        h.viewed();
+      },
+    }));
+  }
+  /** What a player's page needs of the window. */
+  private played(host: Pick<RunLogHost, 'stage' | 'mark' | 'closed'>): RunLogHost {
+    const { h } = this;
+    return {
+      ...host,
+      fullscreen: () => h.out(['fullscreen']),
+      isFull: () => this.bar.full,
+      closed: () => {
+        this.runLog = null;
+        host.closed();
+        h.viewed();
+      },
+    };
+  }
   /** History, at one character's sessions with a name. */
   private history(character?: string): void {
     const { ui, scenery, h } = this;
@@ -415,6 +464,8 @@ export class Menus {
       library: () => h.runs.library(),
       offline: () => h.cloud.state === 'offline',
       stats: (s) => this.openStats(s),
+      tab: (t) => this.tab(t),
+      share: h.cloud.name === null ? null : (s) => h.out(['browse', `${h.cloud.site}?share=${encodeURIComponent(s.id)}`]),
       play: async (s) => {
         const lib = await h.runs.library();
         const ids = s.runs.map((r) => r.runId);
@@ -422,16 +473,7 @@ export class Menus {
         if (!lib || chain.length === 0) throw new Error('The run log is not stored.');
         if (!chain.some((r) => r.text)) throw new Error('The run log is empty.');
         const { player, host } = h.play(chain, await lib.events(ids), { character: s.character, ...(s.level !== undefined ? { level: s.level } : {}) });
-        this.runLog = new RunLogPage(ui, scenery, player, {
-          ...host,
-          fullscreen: () => h.out(['fullscreen']),
-          isFull: () => this.bar.full,
-          closed: () => {
-            this.runLog = null;
-            host.closed();
-            h.viewed();
-          },
-        });
+        this.runLog = new RunLogPage(ui, scenery, player, this.played(host));
         ui.push(this.runLog);
         h.viewed();
       },
@@ -456,6 +498,10 @@ export class Menus {
   private async open(what: string): Promise<void> {
     const { h, ui, scenery } = this;
     if (what === 'quit') return h.out(['quit']);
+    if (what === 'community') {
+      h.out(['browse', `${h.cloud.site}?community`]);
+      return this.start.flash('Community opens in the browser.', false, 4000);
+    }
     if (what === 'about') return ui.push(new AboutPage(ui, scenery, `core ${CLIENT_VERSION} (${CLIENT_COMMIT})`, (a) => h.out(['browse', a])));
     if (!this.loaded) return this.start.flash('One moment: the app is reading what it has.', false, 2000);
     if (what === 'enter') {
