@@ -17,8 +17,11 @@ its rules on language, commits and the owner's time do (`../CLAUDE.md`).
   a machine nobody touches: tell the owner first.
 - What may be written to the owner's account is `REAL` in `app/src/cloud.rs`:
   a new kind only on the owner's word, tried on a local service first.
-- Work is on `main`, in `native/` (merged 2026-12-22). Nothing is pushed
-  without the owner's word: a push of `main` for a web release takes the
+- Work is on `main`, in `native/` (merged 2026-12-22). Work branches named
+  `native/<system>` (and `native/ground` for step 1 of `notes/platforms.md`) may
+  be pushed without asking (the owner, 2026-12-23). `main`, tags and releases are
+  not pushed
+  without the owner's word, each time: a push of `main` for a web release takes the
   app's commits along, which is fine, and `native-v…` tags are the app's.
 
 ## Sessions
