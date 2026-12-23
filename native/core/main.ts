@@ -9,7 +9,7 @@ import { helpOutput } from '../../src/app/help-command';
 import { ProfileWriteBack } from '../../src/app/writeback';
 import { Bus } from '../../src/core/bus';
 import { CLIENT_COMMIT, CLIENT_VERSION } from '../../src/core/build-info';
-import type { BusEvents, Line, Socketish, StyleRun } from '../../src/core/types';
+import type { BusEvents, Socketish } from '../../src/core/types';
 import { REASON_USER_RECONNECT, Session } from '../../src/net/session';
 import { GameState } from '../../src/gmcp/state';
 import { shieldsOf } from '../../src/gmcp/info-model';
@@ -23,12 +23,10 @@ import { ScriptHost } from '../../src/scripts/host';
 import { ScriptLibrary } from '../../src/scripts/library';
 import { realScheduler } from '../../src/script/engine/timers';
 import { SettingsStore } from '../../src/settings/store';
-import type { StyledRow } from '../../src/ui/output-pane';
 import { ScriptEngine } from '../../src/script/engine';
 import { normalizeKey } from '../../src/script/keys';
 import { LineAssembler } from '../../src/text/assembler';
-import { themeColors } from '../../src/theme/apply';
-import { TRUECOLOR, gmcpKey } from '../../src/core/types';
+import { gmcpKey } from '../../src/core/types';
 import { Cockpit, type CockpitWire, type Popped } from './cockpit';
 import type { FieldEvent } from '../../src/panes/script-pane';
 import { AccountProfiles, FileProfiles, type Profiles } from './profiles';
@@ -43,9 +41,10 @@ import { GroupView } from './views/group';
 import { CharacterView } from './views/character';
 import { Looks } from './looks';
 import { CommView } from './views/comm';
-import { MapView } from './views/map';
+import { MapView, fromMap } from './views/map';
+import { Player, type PlayerWire } from './player';
 import { MapMarkHub } from '../../src/map/marks';
-import { RoomNotes, isExitsLine } from '../../src/map/notes';
+import { RoomNotes } from '../../src/map/notes';
 import { RunEventDeriver } from '../../src/runs/events';
 import { type LockManagerLike, Recorder, STATUS as CAPTURE } from '../../src/capture/recorder';
 import { viewSnapshot } from '../../src/settings/types';
@@ -60,22 +59,17 @@ import type { Ui, UiWire } from './ui/ui';
 import { Applier, lint } from './apply';
 import { Gate } from './gate';
 import { Unsaved } from './unsaved';
-import { linksOf, type WireLink } from './links';
+import { GameText, type TextWire } from './text';
 
 // ------------------------------------------------------------ to the window
 
-/** [start, end, fg, bg, flags], colours -1 for the default. */
-type WireRun = [number, number, number, number, number];
 type Wire =
-  | ['line', string, WireRun[], 0 | 1 | 2] // game text, a prompt, a local line
-  | ['links', WireLink[]] // of the line just sent, when it has any
-  | ['partial', string, WireRun[]]
-  | ['echo', string]
+  | TextWire
+  | PlayerWire
+  | ['player', [inset: [number, number, number, number], band: number] | null] // a run is played on this part of the window
   | ['mask', boolean]
   | ['macros', string[]]
   | ['state', string, string]
-  | ['anchor', number] // the line just sent may get others after it
-  | ['after', number, string, WireRun[]]
   | ['quit']
   | UiWire // the menus' (['modal', true]: they have the keys and the mouse)
   | ToolWire
@@ -101,36 +95,11 @@ const flush = (): void => {
   host.emit(JSON.stringify(b));
 };
 
-const wireRuns = (runs: readonly StyleRun[]): WireRun[] =>
-  runs.map((r) => [r.start, r.end, r.fg ?? -1, r.bg ?? -1, (r.bold ? 1 : 0) | (r.italic ? 2 : 0) | (r.underline ? 4 : 0) | (r.inverse ? 8 : 0) | (r.blink ? 16 : 0)]);
-
-/** Our own lines' colours, readable on the background of the settings. */
-/** The game text's own colour. */
-let noteFg = 0xc0c0c0;
-let palette = themeColors('#000000').ui;
-const ui = (name: string): number => TRUECOLOR | parseInt((palette[name] ?? '#c0c0c0').slice(1), 16);
-const classes = (): Record<string, number> => ({
-  'wc-msg': ui('item'),
-  'wc-msg-state': ui('body'),
-  'wc-msg-neg': ui('note'),
-  'wc-syn-cmd': ui('syn-cmd'),
-  'wc-syn-brace': ui('syn-brace'),
-  'wc-syn-delim': ui('syn-delim'),
-  'wc-syn-var': ui('syn-var'),
-  'wc-syn-code': ui('syn-code'),
-  'wc-syn-comment': ui('body'),
-  'wc-help-group': ui('section'),
-  'wc-help-heading': ui('title'),
-  'wc-help-syntax': ui('active'),
-  'wc-help-text': ui('body'),
-  'wc-help-note': ui('hint'),
-  'wc-help-code': ui('item'),
-  'wc-note-label': TRUECOLOR | noteFg,
-  'wc-note-text': ui('hint'),
-});
-let CLS = classes();
-/** Bold 1, italic 2 (src/ui/ui.css). */
-const CLS_STYLE: Record<string, number> = { 'wc-help-group': 1, 'wc-help-heading': 1, 'wc-help-syntax': 1, 'wc-note-label': 1, 'wc-note-text': 2 };
+/** The game's own words: while a run is played (player.ts) they wait, or they would stand in its text. */
+let kept: Wire[] | null = null;
+let played: Player | null = null;
+const ofGame = (w: Wire): void => void (kept ?? batch).push(w);
+const text = new GameText(ofGame);
 
 // ----------------------------------------------------------------- the core
 
@@ -225,9 +194,7 @@ function tellLook(): void {
   const json = JSON.stringify(l);
   if (json === lookNow) return;
   lookNow = json;
-  noteFg = l.fg;
-  palette = themeColors(store.get().appearance.bg).ui;
-  CLS = classes();
+  text.look(store.get());
   out(['look', l]);
 }
 let view = '';
@@ -264,6 +231,7 @@ const wakes = new Map<string, ReturnType<typeof setTimeout>>();
 const paneEnv: PaneEnv = {
   game,
   settings: store,
+  now: Date.now,
   send: (command) => void (gate.open() && session.sendCommand(command)),
   playing: () => session.state === 'playing',
   canCommand: () => session.state === 'playing' && !poll.readsInput(),
@@ -304,22 +272,6 @@ cockpit.onLayout(() => {
 });
 let rows = 0;
 
-/** Rows that are ours, not the game's: no rule sees them. */
-function print(rows: readonly StyledRow[], after?: number): void {
-  for (const row of rows) {
-    let text = '';
-    const runs: WireRun[] = [];
-    for (const s of row.segs) {
-      const cls = (s.cls ?? row.cls).split(' ').pop()!;
-      const at = text.length;
-      text += s.text;
-      if (text.length === at) continue;
-      runs.push(s.run ? wireRuns([{ start: at, end: text.length, ...s.run }])[0]! : [at, text.length, CLS[cls] ?? -1, -1, CLS_STYLE[cls] ?? 0]);
-    }
-    out(after === undefined ? ['line', text, runs, 2] : ['after', after, text, runs]);
-  }
-}
-
 const sys = (text: string): void => bus.emit('sys.message', { text });
 const writeBack = new ProfileWriteBack(profiles.asStore(), {
   onError: (m) => sys(`Profile not saved: ${m}`),
@@ -346,7 +298,7 @@ const script: ScriptEngine = new ScriptEngine({
   onTyped: (change) => {
     if (!writeBack.typed(change)) sys('Not saved to the profile: no profile is loaded.');
   },
-  report: (r) => print(messageRows(r, cols)),
+  report: (r) => text.print(messageRows(r, cols)),
   scriptCommand: (name, args) => {
     if (scripts) scripts.command(name, args);
     else sys(`#${name}: the scripts have not started.`);
@@ -368,7 +320,7 @@ function client(name: string, args: string): void {
       return void menus.press(name);
     case 'help': {
       const help = helpOutput(args, cols);
-      return typeof help === 'string' ? sys(help) : print(help);
+      return typeof help === 'string' ? sys(help) : text.print(help);
     }
     case 'profile':
       return void profileCommand(args);
@@ -486,7 +438,7 @@ async function startScripts(): Promise<void> {
     library,
     game,
     send: sendFromScript,
-    print,
+    print: (rows) => text.print(rows),
     message: sys,
     cols: () => cols,
     storage: localStorage,
@@ -553,6 +505,28 @@ const menus = new Menus({
   },
   leave: () => session.disconnect(),
   clock: () => game.clock.nextTransition(Date.now()),
+  play: (chain, events, info) => {
+    cockpit.hide();
+    kept = [];
+    const player = new Player({ out, settings: store, files, map }, chain, events, info);
+    played = player;
+    return {
+      player,
+      host: {
+        stage: (s) => out(['player', s && [s.inset, s.band]]),
+        mark: (m) => out(['mark', m]),
+        closed: () => {
+          played = null;
+          const said = kept ?? [];
+          kept = null;
+          batch.push(...said);
+          cockpit.show();
+          lookNow = '';
+          tellLook();
+        },
+      },
+    };
+  },
   capture: () => recorder.status,
   files,
   ownView: (pane) => cockpit.ownView(pane),
@@ -571,7 +545,7 @@ const menus = new Menus({
   looks: { game, looks },
   viewed: () => usage.viewed(),
 });
-const usage = new Usage(() => (menus.playing ? 'playing' : 'menu'));
+const usage = new Usage(() => (menus.runLog ? 'replay' : menus.playing ? 'playing' : 'menu'));
 bus.on('link.rtt', ({ ms, suspect }) => menus.bar.link(ms, suspect));
 game.subscribe((part) => part === 'clock' && menus.bar.clock());
 cockpit.onLayout(() => menus.moved());
@@ -595,43 +569,7 @@ function tellMacros(): void {
   out(['macros', names]);
 }
 
-const show = (l: Line, kind: 0 | 1 | 2): void => {
-  out(['line', l.text, wireRuns(l.runs), kind]);
-  const links = l.tags.length > 0 ? linksOf(l) : null;
-  if (links) out(['links', links]);
-};
-/** Exits lines: a room's note comes after them. */
-const anchors = new WeakMap<Line, number>();
-let anchorSeq = 0;
-bus.on('text.display', ({ line, source, local }) => {
-  show(line, local ? 2 : source.prompt ? 1 : 0);
-  if (local || !notes.wanted() || !isExitsLine(source)) return;
-  anchors.set(line, ++anchorSeq);
-  out(['anchor', anchorSeq]);
-});
-notes.attach(bus, {
-  watchAnchor: () => {},
-  insertAfter: (line, rows) => {
-    const id = anchors.get(line);
-    if (id !== undefined) print(rows, id);
-    return id !== undefined;
-  },
-});
-bus.on('text.displayPartial', ({ line }) => out(['partial', line.text, wireRuns(line.runs)]));
-bus.on('sys.message', ({ text }) => {
-  const t = `[SYSTEM] ${text}`;
-  out(['line', t, [[0, t.length, ui('yellow'), -1, 0]], 2]);
-});
-// There is no UI pane: what would be missed goes to the game text (its
-// system lines are in `sys.message` already).
-bus.on('ui.message', (m) => {
-  if (m.kind === 'system') return;
-  const t = `[${m.name ?? m.tag ?? m.kind.toUpperCase()}] ${m.parts.map((p) => (typeof p === 'string' ? p : p.value)).join('')}`;
-  out(['line', t, [[0, t.length, ui(m.kind === 'error' ? 'err' : m.kind === 'warn' ? 'note' : 'item'), -1, 0]], 2]);
-});
-bus.on('cmd.sent', (c) => {
-  if (!c.secret && c.echo !== false && c.text !== '') out(['echo', c.text]);
-});
+text.attach(bus, notes);
 bus.on('telnet.echo', ({ serverEchoes }) => out(['mask', serverEchoes]));
 let charName = '';
 bus.on('gmcp', (m) => {
@@ -721,11 +659,11 @@ Object.assign(globalThis, {
     user(() => void (gate.open() && script.runMacro(name)));
   },
   /** The window in cells, the input line's row among them. */
-  coreSize(c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number, full: boolean): void {
+  coreSize(c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number, full: boolean, ww: number, wh: number): void {
     menus.bar.full = full;
-    // `pw`, `ph`: inside the padding. The menus have the whole window.
-    const pad = 2 * padding();
-    menus.ui.resize(pw / dpr + pad, ph / dpr + pad, dpr, { w: w / dpr, h: h / dpr });
+    // `pw`, `ph`: what the cells have. The menus have the whole window.
+    menus.ui.resize(ww / dpr, wh / dpr, dpr, { w: w / dpr, h: h / dpr });
+    if (played) return played.resize(c, r, { w: w / dpr, h: h / dpr, dpr, W: pw / dpr, H: ph / dpr }, { w, h, dpr });
     cell = { w, h, dpr };
     cockpit.resize(c, r, { w: w / dpr, h: h / dpr, dpr, W: pw / dpr, H: ph / dpr });
     map.sync();
@@ -739,9 +677,13 @@ Object.assign(globalThis, {
   corePicked: (name: string, bytes: ArrayBuffer, why: string): void => files.picked(name, bytes, why),
   coreSplit: (share: number): void => store.update({ output: { ...store.get().output, splitShare: share } }),
   coreEdit: (key: string, send: boolean, text: string): void => remote.done(key, send, text),
-  coreMap: (b: ArrayBuffer): void => map.take(host.unpack(b) as FromMap),
+  coreMap: (b: ArrayBuffer): void => fromMap(host.unpack(b) as FromMap),
+  /** Of a played run: its cursor line, and that the mouse did something. */
+  coreMarked: (us: number): void => menus.runLog?.marked(us),
+  coreStir: (rows: number): void => menus.runLog?.stir(rows),
   /** The mouse in cells of a window: '' the client's, else a pane's own. */
   coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press', x: number, y: number): void => {
+    if (played) return what === 'press' ? undefined : played.mouse(what, x, y);
     // (Told of every press, also on what is not a pane.)
     if (what === 'press') return cockpit.closeLists({ win, x, y });
     if (what === 'down') poll.activity();
@@ -750,6 +692,7 @@ Object.assign(globalThis, {
     gate.as('hand', () => cockpit.mouse(win, what, x, y));
   },
   coreWheel: (win: string, x: number, y: number, dx: number, dy: number): void => {
+    if (played) return played.wheel(x, y, dx, dy);
     const popup = ownPopup(win);
     if (popup) return popup.ui.mouse('wheel', x * popup.w, y * popup.h, dy);
     gate.as('hand', () => cockpit.wheel(win, x, y, dx, dy));
@@ -782,7 +725,8 @@ Object.assign(globalThis, {
     tellMacros();
     // The game's text goes first: it does not wait for the panes to be worked out.
     if (batch.some((w) => w[0] === 'line' || w[0] === 'partial')) flush();
-    cockpit.flush();
+    if (played) played.flush();
+    else cockpit.flush();
     menus.flush();
     menus.tools.flush();
     flush();

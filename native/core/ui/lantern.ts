@@ -87,6 +87,15 @@ function bracket(s: Svg): void {
   s.raw('<circle cx="3.5" cy="3.5" r="2.85" fill="#1a1412"/><circle cx="3.5" cy="3.5" r="1.6" fill="#ffb35c"/><circle cx="3.5" cy="3.5" r="1.15" fill="#fff1d6"/><circle cx="20.5" cy="3.5" r="1.5" fill="#1a1412"/><circle cx="3.5" cy="20.5" r="1.5" fill="#1a1412"/>');
 }
 
+/** The plate of a box alone, for one that something lies in up to the frame. */
+export function hoodSheet(id: string, z: number, b: Rect, title: string): Sheet & { plate: Rect } {
+  const w = width(HOOD, title) + 52;
+  const plate = { x: b.x + (b.w - w) / 2, y: b.y, w, h: 27 };
+  const s = new Svg({ x: Math.floor(plate.x - 12), y: b.y, w: Math.ceil(w + 24), h: 42 });
+  hood(s, b, title);
+  return { id, z, rect: s.area, svg: s.toString(), plate };
+}
+
 const HOOD: Font = display(14, 0.14);
 function hood(s: Svg, b: Rect, title: string | null): void {
   const w = title === null ? 74 : width(HOOD, title) + 52;

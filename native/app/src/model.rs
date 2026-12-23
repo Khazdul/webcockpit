@@ -33,6 +33,8 @@ pub struct Line {
     pub links: Vec<(u32, u32, String)>,
     /// Ended as a prompt: the next command is echoed on it, once.
     pub prompt: bool,
+    /// Of a played run: when it came, us of its log.
+    pub at: f64,
 }
 
 impl Line {
@@ -68,6 +70,14 @@ pub enum CoreEvent {
     After(u32, Line),
     /// The live part's share of a split game window.
     Split(f32),
+    /// A recorded run is played: how far its stage is from the window's sides (left, top, right, bottom; logical px), and the colour under the cursor line. None: it is over.
+    Player(Option<([f32; 4], u32)>),
+    /// The time of the played run's lines from here on.
+    At(f64),
+    /// The played run begins again: its text goes.
+    Clear,
+    /// Where the played run's cursor line goes, answered with `Marked`.
+    Mark(Mark),
     /// MUME gives a text to edit, or only to read.
     Edit { key: String, title: String, text: String, read_only: bool },
     /// `open`, `sending`, `disconnected` or `closed`, and why.
@@ -98,6 +108,17 @@ pub enum CoreEvent {
     Quit,
 }
 
+#[derive(serde::Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum Mark {
+    /// None.
+    Off,
+    /// The last line, in view.
+    End,
+    /// So many lines further down; past the end is the last one.
+    By(i32),
+}
+
 #[derive(Debug)]
 pub enum UiEvent {
     /// Enter on the input line. `secret`: typed under a mask.
@@ -105,8 +126,8 @@ pub enum UiEvent {
     /// A bound key.
     Key(String),
     /// The window's size in cells, the input line's row among them;
-    /// a cell's width and height in pixels, and the screen's scale; `px`: the window in pixels.
-    Size { cols: u16, rows: u16, cell: [f32; 3], px: [f32; 2], full: bool },
+    /// a cell's width and height in pixels, and the screen's scale; `px`: what the cells have in pixels, `whole`: the window.
+    Size { cols: u16, rows: u16, cell: [f32; 3], px: [f32; 2], whole: [f32; 2], full: bool },
     /// The mouse in cells; `win` is '' or the pane whose own window it is in.
     Mouse { win: String, what: &'static str, x: f32, y: f32 },
     Wheel { win: String, x: f32, y: f32, dx: f32, dy: f32 },
@@ -126,6 +147,10 @@ pub enum UiEvent {
     Seen(bool),
     /// The divider was dragged.
     Split(f32),
+    /// The cursor line of a played run was moved: that line's time, or none for the last line.
+    Marked(Option<f64>),
+    /// The mouse did something in a played run; `n`: rows of the wheel over its text.
+    Stir(f32),
     /// A text to send back to MUME; none: the player closed it.
     Edited { key: String, text: Option<String> },
     /// Save and hang up; answered when it is done.

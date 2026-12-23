@@ -23,7 +23,7 @@ function pane(cells: TimerCell[], cols = 58, rows = 24, change: (s: ReturnType<t
       dropCharm: (id: string) => calls.push(`drop ${id}`), removeHerb: (k: string) => calls.push(`stop ${k}`), addHerb: (k: string) => calls.push(`add ${k}`),
     } },
     settings: { get: () => st } as unknown as SettingsStore,
-    send: () => {}, playing: () => true, wake: () => calls.push('wake'), changed: () => {},
+    now: Date.now, send: () => {}, playing: () => true, wake: () => calls.push('wake'), changed: () => {},
   } as unknown as PaneEnv;
   const v = new TimersView(env);
   const draw = (over: string | null = null): Scene => {

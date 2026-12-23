@@ -24,10 +24,16 @@ export interface ButtonBox {
  * from the left; the cross and the own window's button always stay. `keep`:
  * cells at the left that stay clear.
  */
-export function buttonBoxes(cols: number, o: { framed: boolean; docked: boolean; temp: boolean; gear?: boolean; keep?: number }): ButtonBox[] {
+export function buttonBoxes(cols: number, o: { framed: boolean; docked: boolean; temp: boolean; gear?: boolean; keep?: number; still?: boolean }): ButtonBox[] {
   const end = cols - (o.framed ? CROSS_CELLS_FRAMED : CROSS_CELLS_BORDERLESS);
   const close: ButtonBox = { what: 'close', x: end, w: 3 };
   if (o.temp) return [close];
+  if (o.still) {
+    // Of a played run: only what can be done in it.
+    const n = PANE_LOOKS.length;
+    const looks = o.docked ? [] : PANE_LOOKS.slice(n - lookButtonsFit(cols, 1, o.keep ?? 0, cols - end, n, 0));
+    return [...looks.map((what, i) => ({ what, x: end - LOOK_BUTTON_CELLS * (looks.length - i), w: LOOK_BUTTON_CELLS })), close];
+  }
   const own: ButtonBox = { what: 'own', x: end - LOOK_BUTTON_CELLS, w: LOOK_BUTTON_CELLS };
   const all: ButtonId[] = [...(o.gear ? (['gear'] as const) : []), ...(o.docked ? (['dock'] as const) : PANE_LOOKS)];
   const fit = lookButtonsFit(cols, 1, o.keep ?? 0, cols - own.x, all.length, 0);

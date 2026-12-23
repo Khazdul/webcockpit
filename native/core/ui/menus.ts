@@ -8,6 +8,7 @@ import type { Cloud } from '../cloud';
 import type { Cockpit } from '../cockpit';
 import type { Transition } from '../../../src/gmcp/clock';
 import type { MapFiles } from '../map-files';
+import type { Player } from '../player';
 import type { Runs } from '../runs';
 import type { Rect } from './svg';
 import { Characters, CharactersPage, type CharactersHost } from './characters-page';
@@ -20,6 +21,7 @@ import { LookPicker, type LookPickerHost } from './look-picker';
 import { AboutPage, AccountPage, LoginPage } from './pages';
 import { ProfileEditor, type ProfileEditorHost } from './profile-editor';
 import { ProfilesPage } from './profiles-page';
+import { RunLogPage, type RunLogHost } from './run-log-page';
 import { ScriptEditor } from './script-editor';
 import { ScriptsPage } from './scripts-page';
 import { type ToolWire, Tools } from './tools';
@@ -31,6 +33,9 @@ import { GearPopup } from './gear-popups';
 import { Popup } from './popup';
 import { SettingsPopup } from './settings-popup';
 import { Ui, type UiWire, type View } from './ui';
+import type { RunEvent } from '../../../src/runs/events';
+import type { PlayedRun } from '../../../src/player/timeline';
+import type { PlayerInfo } from '../../../src/app/player-host';
 
 export interface MenusHost {
   out(w: UiWire | ToolWire | ['ownModal', string] | ['quit'] | ['fullscreen']): void;
@@ -58,6 +63,8 @@ export interface MenusHost {
   clock(): Transition | null;
   /** The start page or the game view came. */
   viewed(): void;
+  /** Makes a recorded run ready to play, in the game's place. */
+  play(chain: PlayedRun[], events: RunEvent[], info: PlayerInfo): { player: Player; host: Pick<RunLogHost, 'stage' | 'mark' | 'closed'> };
   /** What the recorder is doing. */
   capture(): string;
   /** Where the input row's end is. */
@@ -362,14 +369,40 @@ export class Menus {
   }
   /** The app ends: text that is not saved is kept for the next time, and a character's notes are saved. */
   leaving(): Promise<void> {
+    this.runLog?.leave();
     for (const e of [...this.editors.values(), ...this.writers]) e.page.leaving();
     return this.characters.leaving();
   }
 
+  /** The run that is played. */
+  runLog: RunLogPage | null = null;
   /** History, at one character's sessions with a name. */
   private history(character?: string): void {
     const { ui, scenery, h } = this;
-    ui.push(new HistoryPage(ui, scenery, { library: () => h.runs.library(), offline: () => h.cloud.state === 'offline' }, character));
+    ui.push(new HistoryPage(ui, scenery, {
+      library: () => h.runs.library(),
+      offline: () => h.cloud.state === 'offline',
+      play: async (s) => {
+        const lib = await h.runs.library();
+        const ids = s.runs.map((r) => r.runId);
+        const chain = lib ? await lib.chainLog(ids) : [];
+        if (!lib || chain.length === 0) throw new Error('The run log is not stored.');
+        if (!chain.some((r) => r.text)) throw new Error('The run log is empty.');
+        const { player, host } = h.play(chain, await lib.events(ids), { character: s.character, ...(s.level !== undefined ? { level: s.level } : {}) });
+        this.runLog = new RunLogPage(ui, scenery, player, {
+          ...host,
+          fullscreen: () => h.out(['fullscreen']),
+          isFull: () => this.bar.full,
+          closed: () => {
+            this.runLog = null;
+            host.closed();
+            h.viewed();
+          },
+        });
+        ui.push(this.runLog);
+        h.viewed();
+      },
+    }, character));
   }
 
   /** Back to the start page (Exit in the bar). */

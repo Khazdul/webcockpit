@@ -48,7 +48,7 @@ export class TimersView implements Pane {
   render(s: Scene, cols: number, rows: number, t: PaneTheme): void {
     const { game, settings } = this.env;
     const st = settings.get();
-    const now = Date.now();
+    const now = this.env.now();
     const { w: cw, h: ch, dpr } = s.cell;
     const [W, H] = [cols * cw, rows * ch];
     this.ch = ch;

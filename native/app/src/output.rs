@@ -16,6 +16,8 @@ pub struct Output {
     dropped: u64,
     /// Lines that may get others after them: the core's number, the line's.
     anchors: Vec<(u32, u64)>,
+    /// The time of the lines that come now, in a played run.
+    pub now: f64,
 }
 
 /// One row on the screen: characters `[start, end)` of line number `line`.
@@ -78,7 +80,8 @@ impl Output {
         self.add(line);
     }
 
-    fn add(&mut self, line: Line) {
+    fn add(&mut self, mut line: Line) {
+        line.at = self.now;
         self.lines.push_back(line);
         while self.lines.len() > crate::look::scrollback() {
             self.lines.pop_front();
@@ -105,7 +108,8 @@ impl Output {
     }
 
     /// Puts `line` after an anchor's; the number it got.
-    pub fn after(&mut self, id: u32, line: Line) -> Option<u64> {
+    pub fn after(&mut self, id: u32, mut line: Line) -> Option<u64> {
+        line.at = self.now;
         let a = self.anchors.iter_mut().find(|a| a.0 == id)?;
         a.1 += 1; // the next one goes after this
         let n = a.1;

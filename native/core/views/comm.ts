@@ -164,7 +164,7 @@ export class CommView implements Pane {
   private onGmcp(key: string, data: unknown): void {
     if (key === 'comm.channel.text') {
       const t = parseChannelText(data);
-      if (t) this.add({ ...t, ts: Date.now() });
+      if (t) this.add({ ...t, ts: this.env.now() });
     } else if (key === 'char.name') {
       const n = (data as { name?: unknown } | undefined)?.name;
       if (typeof n === 'string' && n) void this.onCharacter(n);
@@ -215,7 +215,7 @@ export class CommView implements Pane {
     chats.reset();
     chats.setSelf(this.character);
     this.history.slice(0, quiet).forEach((m) => chats.add(m, true, true));
-    if (this.rosterSeen) chats.setRoster(this.roster, Date.now());
+    if (this.rosterSeen) chats.setRoster(this.roster, this.env.now());
     this.history.slice(quiet).forEach((m) => chats.add(m));
     chats.setOpen(open === GROUP || (open && chats.chat(open)) ? open : PUBLIC);
     chats.restoreUnread(unread);
@@ -231,7 +231,7 @@ export class CommView implements Pane {
     if (key === this.rosterKey) return;
     this.rosterKey = key;
     this.roster = names;
-    this.chats.setRoster(names, Date.now());
+    this.chats.setRoster(names, this.env.now());
     this.env.changed(this);
   }
 
@@ -357,7 +357,7 @@ export class CommView implements Pane {
         if (this.at.card && inBox(this.at.card, px, py)) this.env.focus(REPLY);
         const m = inBox(this.at.thread, px, py) ? this.markAt(px, py) : null;
         if (!m) return false;
-        const now = Date.now();
+        const now = this.env.now();
         const again = now - this.click.t < 400 && Math.abs(px - this.click.x) + Math.abs(py - this.click.y) < 4;
         this.click = { t: now, n: again ? this.click.n + 1 : 1, x: px, y: py };
         this.marked = this.click.n === 1 ? { a: m, b: m } : this.whole(m, this.click.n % 2 === 0);
@@ -635,7 +635,7 @@ export class CommView implements Pane {
     const k = ui.commInk(paneInk(st, t, look), paneBorder(look.color, st.appearance.bg), paneEffectiveBg(look.color, st.appearance.bg), s.cell, em);
     const bg = mix(paneContentBg(look.color, st.appearance.bg, look.glass), '#000000', EDGE_SHADE);
     const stamp = `${cw}|${ch}|${dpr}|${t.light}|${bg}|${k.back}|${k.self}|${k.dim}|${k.c.ink}|${st.appearance.boldBright}|${t.ansi.join()}`;
-    const p: Pass = { s, k, t, light: t.light, bg, now: Date.now(), stamp };
+    const p: Pass = { s, k, t, light: t.light, bg, now: this.env.now(), stamp };
     const { chats } = this;
     if (chats.open === null || (chats.open !== PUBLIC && chats.open !== GROUP && !chats.chat(chats.open))) chats.setOpen(PUBLIC);
     const open = chats.open!;
@@ -788,6 +788,7 @@ export class CommView implements Pane {
         s.spot(x, y, w, d, 'chip', '', show);
       }
     }
+    if (this.env.still) return;
     const w = searching ? Math.max(2 * d, x0 + room - x) : d;
     const at = x0 + room - w;
     const over = s.over === 'find' || s.over === 'unfind' ? s.over : null;

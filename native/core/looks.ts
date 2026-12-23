@@ -65,12 +65,14 @@ export class Looks {
     private readonly game: GameState,
     settings: Pick<SettingsStore, 'get' | 'subscribe'>,
     openDb: () => Promise<IDBDatabase>,
+    /** Not for a played run's: what is in one is nobody's news. */
+    tells = true,
   ) {
     this.store = new LooksStore({ openDb, images: new OwnImages({ openDb, enabled: currentSpace().kind === 'account' }) });
     this.env = { looks: this.store, library: this.library, hue: (id) => game.groupTable.colorOf(id) };
     // For the shared code that asks for the manifest itself (the map's feed).
     void loadLibrary((async () => ({ ok: true, json: async () => manifest })) as unknown as typeof fetch);
-    if (host.cloud()) this.connect(settings);
+    if (host.cloud() && tells) this.connect(settings);
   }
 
   /** Something may look otherwise now. */

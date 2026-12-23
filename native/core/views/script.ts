@@ -21,6 +21,8 @@ export class ScriptView implements Pane {
     private readonly events: ScriptPaneEvents,
     /** Uncoloured text before the pane's own contrast rule. */
     private readonly fg: () => string,
+    /** Of a played run: its links and fields do nothing. */
+    private readonly still = false,
   ) {}
 
   title = (): string => this.c.title || this.id;
@@ -111,7 +113,7 @@ export class ScriptView implements Pane {
         w: Math.min(l.len, cols - l.col),
         h: 1,
         ...(l.hint ? { tip: l.hint } : {}),
-        ...(l.tip ? {} : { go: () => this.events.onLink(l.id) }),
+        ...(l.tip || this.still ? {} : { go: () => this.events.onLink(l.id) }),
         glow: style,
       });
     }
