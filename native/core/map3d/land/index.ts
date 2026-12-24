@@ -14,6 +14,7 @@ import { CHUNK, Grown, KINDS, type Kind } from './grow';
 import { HALL_GLSL } from './hall';
 import { type Shapes, shapes } from './shapes';
 import { CLOUD_GLSL, Life } from './live';
+import { Blocks, PLAIN, STEPS, type Rank, type Steps, type Trio, joined } from './rank';
 import { type Box, SHADOW_GLSL, Sun } from './sun';
 
 const TILED = /* glsl */ `
@@ -449,18 +450,36 @@ function* noiseTile(gl: GL): Slow<WebGLTexture> {
 }
 
 type How = 'tree' | 'house' | 'wall' | 'crag' | 'aloft' | 'span';
-/** Not seen from high up. */
-const TINY: ReadonlySet<Kind> = new Set<Kind>(['bush', 'rock', 'door', 'boat', 'ferry']);
-const HOW: Readonly<Record<Kind, How>> = { oak: 'tree', pine: 'tree', birch: 'tree', gnarl: 'tree', bush: 'tree', rock: 'tree', house: 'house', wall: 'wall', door: 'wall', crag: 'crag', slab: 'aloft', bridge: 'span', arches: 'span', planks: 'span', boat: 'house', ferry: 'house', hewn: 'crag', pillar: 'crag', mound: 'wall', hole: 'wall' };
+/** How each kind stands, and from where on it is plainer (rank.ts). */
+const HOW: Readonly<Record<Kind, readonly [How, Steps]>> = {
+  oak: ['tree', STEPS.tree], pine: ['tree', STEPS.tree], birch: ['tree', STEPS.tree], gnarl: ['tree', STEPS.tree], bush: ['tree', STEPS.small], rock: ['tree', STEPS.small],
+  house: ['house', STEPS.house], boat: ['house', STEPS.small], ferry: ['house', STEPS.small],
+  wall: ['wall', STEPS.wall], door: ['wall', STEPS.small], mound: ['wall', STEPS.house], hole: ['wall', { ...STEPS.house, none: 4 }],
+  crag: ['crag', STEPS.wall], hewn: ['crag', STEPS.wall], pillar: ['crag', { plain: 17, far: 9, none: 4 }],
+  slab: ['aloft', STEPS.house], bridge: ['span', STEPS.house], arches: ['span', STEPS.house], planks: ['span', STEPS.house],
+};
 
+/** All of a kind: its three shapes, on one list of places. */
 class Things {
-  readonly far: Mesh | null;
-  constructor(readonly how: How, readonly near: Mesh, far: Mesh | null, readonly start: Int32Array) {
-    this.far = far;
+  private readonly meshes: Trio<Mesh>;
+  constructor(readonly how: How, readonly steps: Steps, gl: GL, of: Trio<Float32Array>, data: Float32Array, readonly start: Int32Array) {
+    const made = new Map<Float32Array, Mesh>();
+    const mesh = (d: Float32Array): Mesh => {
+      let m = made.get(d);
+      if (!m) {
+        const { data: at, index } = joined(d, 7);
+        made.set(d, (m = new Mesh(gl, [[0, 3], [1, 3], [2, 1]], at, index, [[3, 4], [4, 4]])));
+        const first = made.values().next().value!;
+        if (m === first) m.give(data);
+        else m.like(first);
+      }
+      return m;
+    };
+    this.meshes = [mesh(of[0]), mesh(of[1]), mesh(of[2])];
   }
+  readonly draw = (rank: Rank, first: number, n: number): void => this.meshes[rank].draw(first, n);
   dispose(): void {
-    this.near.dispose();
-    this.far?.dispose();
+    for (const m of new Set(this.meshes)) m.dispose();
   }
 }
 
@@ -481,6 +500,7 @@ class Land implements Style {
   private world: World | null = null;
   private baked: Baked | null = null;
   private grown: Grown | null = null;
+  private blocks: Blocks | null = null;
   private made = new Map<Kind, Things>();
   private work: Slow | null = null;
   private clock = 0;
@@ -537,29 +557,16 @@ class Land implements Style {
       const { data, start } = yield* grown.slowly(kind);
       if (kind === 'house') houses = data;
       yield;
-      const mesh = (d: Float32Array): Mesh => new Mesh(gl, [[0, 3], [1, 3], [2, 1]], d, null, [[3, 4], [4, 4]]);
-      const t = new Things(HOW[kind], mesh(s instanceof Float32Array ? s : s[0]), s instanceof Float32Array ? null : mesh(s[1]), start);
-      this.made.set(kind, t);
-      for (const m of [t.near, t.far]) {
-        m?.give(data);
-        yield;
-      }
+      if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, s, data, start));
+      yield;
     }
+    this.blocks = new Blocks(o);
+    yield* this.blocks.measure();
     yield* this.life.setWorld(o, grown, houses);
     this.baked = new Baked(gl, o, this.painters);
     yield* this.baked.bake(grown);
   }
 
-  /** The chunks a box touches. */
-  private chunks(b: Box): number[] {
-    const o = this.world!;
-    const g = this.grown!;
-    const out: number[] = [];
-    const [x0, x1] = [Math.max(0, Math.floor((b.minX - o.x0) / CHUNK)), Math.min(g.cols - 1, Math.floor((b.maxX - o.x0) / CHUNK))];
-    const [y0, y1] = [Math.max(0, Math.floor((b.minY - o.y0) / CHUNK)), Math.min(g.rows - 1, Math.floor((b.maxY - o.y0) / CHUNK))];
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) out.push(y * g.cols + x);
-    return out;
-  }
   private drawGround(p: Program, m: Mesh, chunks: readonly number[]): void {
     const o = this.world!;
     const { cols } = this.grown!;
@@ -568,25 +575,6 @@ class Land implements Style {
     p.set('uGrid', ...gridOf(o)).set('uLift', this.up).tex('uGround', 0, this.baked!.ground);
     m.give(at).draw();
   }
-  /** Those of a kind in the chunks, `share` of each; runs that follow on each other are drawn as one. */
-  private drawThings(t: Things, near: boolean, chunks: readonly number[], share: number): void {
-    const m = near || !t.far ? t.near : t.far;
-    let first = -1;
-    let end = -1;
-    for (const c of chunks) {
-      const a = t.start[c]!;
-      const all = t.start[c + 1]! - a;
-      const n = share >= 1 ? all : Math.ceil(all * share);
-      if (!n) continue;
-      if (a !== end) {
-        if (first >= 0) m.draw(first, end - first);
-        first = a;
-      }
-      end = a + n;
-    }
-    if (first >= 0) m.draw(first, end - first);
-  }
-
   draw(f: Frame): number {
     const { gl } = this;
     const o = this.world!;
@@ -597,13 +585,13 @@ class Land implements Style {
     const px = cam.scale * cam.dpr;
     this.up = cam.lift;
     const box = cam.bounds();
-    const seen = this.chunks(box);
-    const sheetOf = this.sheets[px > 30 ? 0 : px > 9 ? 1 : 2]!;
-    const near = px > 34;
+    const blocks = this.blocks!;
+    const view = blocks.seen(cam);
+    const seen = view.blocks;
+    const sheetOf = this.sheets[px > 30 ? 0 : px > 14 ? 1 : 2]!;
     // Fewer and larger trees as one rises.
     const share = px > 24 ? 1 : Math.max(0.3, 0.3 + (0.7 * (px - 4)) / 20);
     const size = Math.min(2.1, share ** -0.36 * (1 + 0.45 * Math.min(1, Math.max(0, (9 - px) / 5))));
-    const small = px > 11;
     const open = f.scene.room !== null && f.scene.room >= 0 && o.inside[f.scene.room] === BUILDING ? this.grown!.group[f.scene.room]! + 1 : -1;
     const how = [open, 1, this.clock, 1] as const;
     const pick = (p: { stand: Program; drape: Program; crag: Program; aloft: Program }, t: Things): Program => (t.how === 'span' ? p.aloft : t.how === 'wall' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
@@ -611,15 +599,16 @@ class Land implements Style {
     // The shadows, when the picture has left them.
     // (No further than the land goes: then all of it is in one shadow, whichever way it is turned.)
     const dark = { minX: Math.max(box.minX, o.x0), maxX: Math.min(box.maxX, o.x0 + o.w), minY: Math.max(box.minY, o.y0), maxY: Math.min(box.maxY, o.y0 + o.h) };
-    if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${near}|${share.toFixed(2)}|${small}|${open}|${light.cave.toFixed(1)}`, this.up, f.moving, f.time)) {
-      const all = this.chunks(this.sun.box);
+    if (this.sun.begin(dark, light.dir, (o.top + 4) * this.up, `${share.toFixed(2)}|${cam.scale < STEPS.small.none}|${cam.scale < STEPS.wall.far}|${open}|${light.cave.toFixed(1)}`, this.up, f.moving, f.time)) {
+      const all = blocks.within(this.sun.box, cam.scale);
+      // (A shadow shows no more than a plain shape's.)
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(2, 4);
-      this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), this.sheets[px > 30 ? 1 : 2]!, all);
+      this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), this.sheets[px > 30 ? 1 : 2]!, all.blocks);
       for (const [kind, t] of this.made) {
-        if (t.how === 'aloft' || (!small && TINY.has(kind))) continue;
+        if (t.how === 'aloft' || this.away(kind, light.cave)) continue;
         pick(this.dark, t).use().mat4('uView', this.sun.matrix).set('uHow', how[0], t.how === 'tree' ? size : 1, 0, t.how === 'span' ? 1 : 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
-        this.drawThings(t, false, all, t.how === 'tree' ? share : 1);
+        all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, PLAIN);
       }
       gl.disable(gl.POLYGON_OFFSET_FILL);
       f.back();
@@ -635,13 +624,13 @@ class Land implements Style {
     };
     // What stands comes first: it hides much of the ground, which is dear to draw.
     for (const [kind, t] of this.made) {
-      if (!small && TINY.has(kind)) continue;
+      if (this.away(kind, light.cave)) continue;
       if (t.how === 'aloft') {
-        if (f.layer !== 0) common(this.things.aloft).set('uHow', -1, 1, 0, 0), this.drawThings(t, true, seen, 1);
+        if (f.layer !== 0) common(this.things.aloft).set('uHow', -1, 1, 0, 0), view.each(t.start, t.steps, 1, t.draw);
         continue;
       }
       common(pick(this.things, t)).set('uHow', how[0], t.how === 'tree' ? size : 1, how[2], kind === 'rock' ? 0 : 1);
-      this.drawThings(t, near, seen, t.how === 'tree' ? share : 1);
+      view.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw);
     }
     // (Unit 7 is the fog's.)
     common(this.ground).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 8, b.sides);
@@ -687,6 +676,11 @@ class Land implements Style {
     return Math.min(lives, sky.wait, px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
   }
 
+  /** Not to be seen from here: pillars from under the sky, a hobbit's front door from within the rock. */
+  private away(kind: Kind, cave: number): boolean {
+    return kind === 'pillar' ? cave < 0.01 : kind === 'mound' || kind === 'hole' ? cave > 0.99 : false;
+  }
+
   /** Water in the picture: then it flows, at a low rate. */
   private waterIn(b: Box, seen: readonly number[]): boolean {
     const o = this.world!;
@@ -702,7 +696,7 @@ class Land implements Style {
     this.life.clear();
     for (const t of this.made.values()) t.dispose();
     this.made.clear();
-    this.baked = this.grown = this.work = null;
+    this.baked = this.grown = this.blocks = this.work = null;
   }
   dispose(): void {
     this.clear();
