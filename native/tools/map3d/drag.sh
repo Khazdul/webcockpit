@@ -31,7 +31,8 @@ process.on("SIGTERM", () => {
   look();
   if (!(last.all > first.all)) process.exit();
   const sum = (own) => Object.entries(last).filter(([k, v]) => k !== "all" && v[1].includes(process.argv[1]) === own).reduce((s, [k, v]) => s + v[0] - first[k], 0) * 100 / (last.all - first.all);
-  console.log(`the card: this app ${sum(true).toFixed(0)} %, others ${sum(false).toFixed(0)} %${sum(false) > 10 ? " - NOT ALONE, run it again" : ""}`);
+  const most = Object.entries(last).filter(([k, v]) => k !== "all" && !v[1].includes(process.argv[1])).sort((a, b) => b[1][0] - first[b[0]] - a[1][0] + first[a[0]])[0]?.[1] ?? [0, ""];
+  console.log(`the card: this app ${sum(true).toFixed(0)} %, others ${sum(false).toFixed(0)} %${sum(false) > 10 ? ` - NOT ALONE, run it again (mostly ${most[1].split("\0").slice(0, 3).join(" ").slice(0, 110)})` : ""}`);
   process.exit();
 });' "$1"; }
 style=${1:-land} secs=${2:-4} rate=${3:-1000}
