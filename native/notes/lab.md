@@ -87,7 +87,7 @@ Ways up and down (pictures place/21-28): good as they are; the marks from afar a
 
 A second switch beside the grid: subtle lines between rooms whose connection is not to the room beside, so that one sees what leads where, spoiling the 3D feeling as
 little as possible (track `place`).
-Refined: three modes, Off / Near (the nearest rooms) / All, and for every kind of map, not Landscape alone. My addition, told to the owner: remembered for each kind
+Refined: three modes, Off / Near (at least 5 steps, to start with) / All, and for every kind of map, not Landscape alone. My addition, told to the owner: remembered for each kind
 of map, and pointing at a room shows its connections whole.
 
 ## Rules for every track
