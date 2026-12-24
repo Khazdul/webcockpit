@@ -23,12 +23,6 @@ const STYLES: readonly Option<MapStyle>[] = [
   { value: 'board', label: 'Board' },
   { value: 'parchment', label: 'Parchment' },
 ];
-/** What a player must know of a style, under them. */
-const NEEDS: Partial<Record<MapStyle, string>> = {
-  land: 'Right button turns it. Slow to draw the first time.',
-  board: 'Right button turns it.',
-  parchment: 'Right button turns it.',
-};
 const HOVER: readonly Option<MapHoverMode>[] = [
   { value: 'off', label: 'Off' },
   { value: 'minimal', label: 'Minimal' },
@@ -60,7 +54,7 @@ export function mapperRows(p: Pen, store: SettingsStore, cockpit: Cockpit, files
     return { id: `map-style-${value}`, label, on: value === style, press: () => (lab.update({ map: { style: value } }), p.p.ui.changed()), draw: (s, r) => image(s, `style:${value}`, r) };
   });
   // (The line keeps its place: the rows under it stay where they are.)
-  p.text(left, p.y, e(1.23), NEEDS[style] ?? '', sf.faint, { k: 0.846, max: right - left });
+  p.text(left, p.y, e(1.23), style === 'flat' ? '' : 'Right button turns it.', sf.faint, { k: 0.846, max: right - left });
   p.y += e(1.4);
   fogRows(p);
   layersButton(p);
