@@ -9,6 +9,8 @@ import { Sky2 } from './engine';
 interface Shot {
   state?: Partial<WeatherState>;
   place?: PlaceKind;
+  /** Categories that are off. */
+  off?: (keyof typeof ALL_CATEGORIES)[];
   /** Seconds until the picture; steps of a thirtieth. */
   after?: number;
   /** Seconds to the sun's turn when the picture is taken (-60 … 0). */
@@ -135,8 +137,10 @@ const api = {
           return v;
         },
       },
-      { geom, cats: { ...ALL_CATEGORIES }, state: full_(o.from ?? o.state), place: o.place, scale },
+      { geom, cats: { ...ALL_CATEGORIES, ...Object.fromEntries((o.off ?? []).map((c) => [c, false])) }, state: full_(o.from ?? o.state), place: o.place, scale },
     );
+    // (Its numbers begin again with every sky: a new one, or it keeps the last one's size.)
+    show = new Program('show', SHOW, undefined, ['uBack', 'uFront', 'uOver']);
     const paint = (): void => {
       const [w, h] = [geom.W * scale, geom.H * scale];
       canvas.width = w;

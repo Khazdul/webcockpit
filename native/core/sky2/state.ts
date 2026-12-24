@@ -93,6 +93,8 @@ export class SkyState {
   /** What falls on clouds, rain, iron and glass: the sun or the moon, 0 to 1. */
   readonly light = { x: 0, y: 0, k: 0, color: [...SUN] as Rgb };
   ambient: Rgb = [0, 0, 0];
+  /** The blue day sky's share (category `daySky`; off: the page is the day's sky, as today). */
+  blue = -1;
   /** The colour of what is in the air (drops, flakes, mist, dust): bright by day, silver by the moon, amber where there is a torch. */
   air: Rgb = [0.7, 0.77, 0.85];
   /** How much of the sky is covered (0 to 1), and how grey it is. */
@@ -196,6 +198,7 @@ export class SkyState {
     this.out = sst(0, 1, m.outdoors) * (cats.sky ? 1 : 0);
     const all = m.sun + m.moon + m.dark || 1;
     [this.day, this.moonlit, this.dark] = [m.sun / all, m.moon / all, m.dark / all];
+    this.blue = this.blue < 0 ? (cats.daySky ? 1 : 0) : ease(this.blue, cats.daySky ? 1 : 0, dt, 0.8);
     this.clouds(dt);
     this.sunAndTurn(dt, W, H);
     this.moonStep(dt, W, H);

@@ -27,8 +27,20 @@ void main() {
     for (int i = 0; i < 2; i++) {
       float s = i == 0 ? 1.0 : -1.0; vec2 q = (p + (uJolt.xy + uJolt.zw) * s) / uSize * 2.0 - 1.0; vec2 e = abs(q);
       float l = smoothstep(0.95, 1.45, length(q)) * 0.95 + pow(max(smoothstep(0.82, 1.0, e.x), smoothstep(0.76, 1.0, e.y)), 2.0) * 0.4;
-      l *= 0.7 + 0.6 * noise(q * 0.31 + s * 0.2).g;
-      c += (i == 0 ? vec3(0.55, 0.72, 1.0) : vec3(1.0, 0.70, 0.45)) * l * uSleep.w * 0.42;
+      l *= 0.55 + 0.9 * noise(q * 0.31 + s * 0.2).g;
+      c += (i == 0 ? vec3(0.42, 0.66, 1.0) : vec3(1.0, 0.60, 0.26)) * l * uSleep.w * 0.40;
+    }
+    // Sparks that swim there, seen twice as well.
+    for (int i = 0; i < 2; i++) {
+      float s = i == 0 ? 1.0 : -1.0; vec2 q = p + (uJolt.xy + uJolt.zw) * s;
+      for (int k = 0; k < 2; k++) {
+        float cell = k == 0 ? 62.0 : 104.0; vec2 g = q / cell + vec2(float(k) * 3.7), id = floor(g), z = hash2(id + 11.0 * float(k));
+        if (hash(id + 5.3) < 0.52) continue;
+        vec2 v = (g - id - 0.5 - 0.27 * vec2(sin(uTime * (1.1 + z.x) + z.y * 40.0), cos(uTime * (0.9 + z.y) + z.x * 40.0))) * cell;
+        float e = length((floor(g) + 0.5) * cell / uSize * 2.0 - 1.0), d = dot(v, v) / (1.6 + 5.0 * z.x * z.x);
+        float b = (exp(-d) + 0.10 * exp(-d * 0.07)) * smoothstep(0.55, 1.05, e) * (0.6 + 0.4 * sin(uTime * 5.0 + z.y * 60.0));
+        c += (i == 0 ? vec3(0.62, 0.80, 1.0) : vec3(1.0, 0.76, 0.44)) * b * sqrt(uSleep.w) * 0.75;
+      }
     }
   }
   if (uHeart.x > 0.002) {

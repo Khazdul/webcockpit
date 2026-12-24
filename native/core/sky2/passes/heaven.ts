@@ -246,14 +246,14 @@ export class Heaven implements Pass {
     const { W, H } = s.geom;
     if (s.out > 0.002) {
       const g = s.grey;
-      const parts: [number, (typeof PLAIN)['day']][] = [[s.day * (1 - 0.85 * g), PLAIN.day], [s.day * 0.85 * g, PLAIN.grey], [s.moonlit * (0.35 + 0.65 * s.moon.phase), PLAIN.moon], [s.dark + s.moonlit * 0.65 * (1 - s.moon.phase), PLAIN.dark]];
+      const parts: [number, (typeof PLAIN)['day']][] = [[s.day * (1 - 0.85 * g) * s.blue, PLAIN.day], [s.day * 0.85 * g, PLAIN.grey], [s.moonlit * (0.35 + 0.65 * s.moon.phase), PLAIN.moon], [s.dark + s.moonlit * 0.65 * (1 - s.moon.phase), PLAIN.dark]];
       const of = (k: 'top' | 'mid' | 'low'): Rgb => parts.reduce<Rgb>((a, [w, c]) => [a[0] + c[k][0] * w, a[1] + c[k][1] * w, a[2] + c[k][2] * w], [0, 0, 0]);
       const t = s.turn;
       // (Under a grey sky a sunrise is only a warmth in the grey.)
       const strong = t ? Math.max(t.tint, t.kind === 'set' ? sst(-60, -40, t.s) * 0.75 : sst(-60, -44, t.s) * 0.9) * (t.kind === 'set' ? 1 - sst(-9, 0, t.s) : 1 - sst(-16, 0, t.s)) * (1 - 0.72 * g) : 0;
       const bands = t ? bandsAt(t.kind === 'rise' ? DAWN : DUSK, t.p) : [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 0, 0]];
       const veil = (1 - 0.5 * s.mix.fog) * (1 - 0.12 * s.cover);
-      const hazeK = (t ? t.glow * 0.5 : s.day * 0.2 * (1 - s.cover * 0.6)) * (1 - 0.8 * g) * (1 - 0.5 * s.mix.fog);
+      const hazeK = (t ? t.glow * 0.5 : s.day * 0.2 * s.blue * (1 - s.cover * 0.6)) * (1 - 0.8 * g) * (1 - 0.5 * s.mix.fog);
       const keep = Math.max(s.day, t ? (t.kind === 'rise' ? sst(-60, -48, t.s) : 1 - sst(-8, 0, t.s)) : 0);
       this.sky.use(d, {
         uTop: times(of('top'), veil), uMid: times(of('mid'), veil), uLow: times(of('low'), veil),
