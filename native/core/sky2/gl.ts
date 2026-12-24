@@ -124,6 +124,7 @@ export const later = (name: string, frag: string, vert?: string, textures: reado
     // (Used once where nobody sees it: the driver makes its last part when it is first drawn with.)
     const g = gl();
     dark ??= target(2, 2, 1);
+    g.bindTexture(g.TEXTURE_2D, null);
     g.bindFramebuffer(g.FRAMEBUFFER, dark.fbo);
     g.viewport(0, 0, 2, 2);
     p.draft();

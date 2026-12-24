@@ -4,8 +4,9 @@
 import { ALL_CATEGORIES, DEFAULT_STATE, type Geometry, type PaneGeom, type WeatherEvent, type WeatherState } from '../../../src/weather/protocol';
 import type { PlaceKind } from '../place';
 import { Program, prepare, type Target, blend, full, gl, target, texture } from './gl';
+import type { Pass } from './pass';
 import { Sky2 } from './engine';
-import { birdProgram, prepare, birdQuads, edgeOf, putBird } from './life/birdgl';
+import { birdProgram, birdQuads, edgeOf, putBird } from './life/birdgl';
 import { type Kind, SPECIES, at, eyeOf } from './life/flocks';
 import type { Draw } from './pass';
 import { type LifeWord, isLife } from './life/plan';
@@ -38,6 +39,8 @@ interface Shot {
   line?: [number, number];
   /** Without the text and the panes. */
   bare?: boolean;
+  /** Says what a picture costs the card, and what each pass that draws has of it (ms, 40 of each). */
+  cost?: boolean;
 }
 const W0 = 1716;
 const H0 = 1056;
@@ -208,6 +211,25 @@ const api = {
       }, [out.back!.tex, out.front!.tex, overlay ?? out.back!.tex]);
       full(screen);
       if (st) film2!.drawImage(canvas, st.crop[0] * scale, st.crop[1] * scale, st.crop[2] * scale, st.crop[3] * scale, (k % cols) * (st.crop[2] * scale + 6) + 3, Math.floor(k / cols) * (st.crop[3] * scale + 6) + 3, st.crop[2] * scale, st.crop[3] * scale);
+    }
+    if (o.cost) {
+      const inside = sky as unknown as { list: Pass[]; wants: Map<Pass, number> };
+      const each = (): number => {
+        const t0 = performance.now();
+        for (let i = 0; i < 40; i++) sky.draw(30);
+        g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+        return (performance.now() - t0) / 40;
+      };
+      each();
+      const all = each();
+      const said = inside.list.filter((p) => (inside.wants.get(p) ?? 0) > 0).map((p) => {
+        const had = inside.wants.get(p)!;
+        inside.wants.set(p, 0);
+        const without = each();
+        inside.wants.set(p, had);
+        return `${p.id} ${(all - without).toFixed(2)}`;
+      });
+      console.log(`cost ${all.toFixed(2)} ms: ${said.join(', ')}`);
     }
     const blob = film ? await film.convertToBlob({ type: 'image/png' }) : await new Promise<Blob>((ok) => canvas.toBlob((b) => ok(b!), 'image/png'));
     const all = new Uint8Array(await blob.arrayBuffer());
