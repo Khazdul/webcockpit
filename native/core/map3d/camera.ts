@@ -81,9 +81,12 @@ export class Camera {
   near = 0.1;
   far = 100;
 
-  /** The ground's height, and the highest there is. */
+  /** The heights as drawn: so many times the ground's (`Style.lift`). */
+  lift = 1;
+  private pitchFar = PITCH_FAR;
   constructor(private ground: (x: number, y: number) => number = () => 0, private top = 0) {}
-  setGround(ground: (x: number, y: number) => number, top: number): void {
+  setGround(ground: (x: number, y: number) => number, top: number, tilt?: number): void {
+    this.pitchFar = tilt === undefined ? PITCH_FAR : tilt * DEG;
     this.ground = ground;
     this.top = top;
     this.fresh = true;
@@ -126,7 +129,7 @@ export class Camera {
 
   private pitchAt(zoom: number, tilt: number): number {
     const far = Math.min(1, Math.max(0, (-0.6 - zoom) / 3.2));
-    return Math.min(PITCH_MAX, Math.max(PITCH_MIN, PITCH_NEAR + (PITCH_FAR - PITCH_NEAR) * far + tilt));
+    return Math.min(PITCH_MAX, Math.max(PITCH_MIN, PITCH_NEAR + (this.pitchFar - PITCH_NEAR) * far + tilt));
   }
 
   // ------------------------------------------------------------------ the hand
@@ -187,7 +190,7 @@ export class Camera {
     let at = { x, y };
     // (It looks at the ground where it is, which is not as high as the place: some steps.)
     for (let i = 0; i < 5; i++) {
-      const o = this.off(v.zoom, px, py, z - this.ground(at.x, at.y));
+      const o = this.off(v.zoom, px, py, z - this.lift * this.ground(at.x, at.y));
       at = { x: x - o[0], y: y - o[1] };
     }
     return { ...v, ...at };
@@ -214,7 +217,7 @@ export class Camera {
       this.sx.set(v.x);
       this.sy.set(v.y);
       this.szoom.set(zoom);
-      this.sz.set(this.ground(v.x, v.y));
+      this.sz.set(this.lift * this.ground(v.x, v.y));
       if (still) {
         this.syaw.set(this.yawTo);
         this.stilt.set(this.tiltTo);
@@ -224,13 +227,13 @@ export class Camera {
       this.sx.step(v.x, GLIDE, d);
       this.sy.step(v.y, GLIDE, d);
       this.szoom.step(zoom, WHEEL, d);
-      this.sz.step(this.ground(v.x, v.y), GLIDE * 2, d);
+      this.sz.step(this.lift * this.ground(v.x, v.y), GLIDE * 2, d);
       this.syaw.step(this.yawTo, TURN, d);
       this.stilt.step(this.tiltTo, TURN, d);
     }
     // Within a quarter of a pixel it stands.
     const s = this.scale * this.dpr * 4;
-    const on = Math.max(Math.abs(v.x - this.sx.at), Math.abs(v.y - this.sy.at), Math.abs(this.ground(v.x, v.y) - this.sz.at)) * s > 1
+    const on = Math.max(Math.abs(v.x - this.sx.at), Math.abs(v.y - this.sy.at), Math.abs(this.lift * this.ground(v.x, v.y) - this.sz.at)) * s > 1
       || Math.abs(zoom - this.szoom.at) > 0.0008 || Math.abs(this.yawTo - this.syaw.at) > 0.0008 || Math.abs(this.tiltTo - this.stilt.at) > 0.0008;
     if (!on && !jump) {
       this.sx.set(v.x);
@@ -264,7 +267,7 @@ export class Camera {
     const low = this.pitch + FOV / 2;
     const high = Math.max(0.09, this.pitch - FOV / 2);
     const above = d * np;
-    this.near = Math.max(0.05, Math.min(above / Math.sin(Math.min(low, Math.PI / 2)), above) * Math.cos(FOV / 2) * 0.6 - this.top - 2);
+    this.near = Math.max(0.05, Math.min(above / Math.sin(Math.min(low, Math.PI / 2)), above) * Math.cos(FOV / 2) * 0.6 - this.lift * this.top - 2);
     if (this.near < d * 0.02) this.near = d * 0.02;
     this.far = Math.min(1600, ((above + 3) / Math.sin(high)) * 1.05 + 4);
     const f = 1 / TAN;
@@ -318,9 +321,9 @@ export class Camera {
     const [a, b, c] = this.ray(px, py);
     if (c > -0.02) return null;
     const { eye } = this;
-    const at = (t: number): number => eye.z + c * t - up - this.ground(eye.x + a * t, eye.y + b * t);
-    let t = Math.max(0, (this.top + up - eye.z) / c);
-    const end = (-1.5 + up - eye.z) / c;
+    const at = (t: number): number => eye.z + c * t - this.lift * (this.ground(eye.x + a * t, eye.y + b * t) + up);
+    let t = Math.max(0, (this.lift * (this.top + up) - eye.z) / c);
+    const end = (-1.5 + this.lift * up - eye.z) / c;
     const step = Math.max(0.12, (end - t) / 90);
     while (t < end && at(t) > 0) t += step;
     let lo = Math.max(0, t - step);
@@ -337,7 +340,7 @@ export class Camera {
     let [l, t, r, b] = [Infinity, Infinity, -Infinity, -Infinity];
     for (let i = 0; i < 4; i++) {
       const [u, v] = [x + (i & 1), y + (i >> 1)];
-      const p = this.project(u, v, this.ground(u, v) + up);
+      const p = this.project(u, v, this.lift * (this.ground(u, v) + up));
       if (!p) return null;
       [l, t, r, b] = [Math.min(l, p.x), Math.min(t, p.y), Math.max(r, p.x), Math.max(b, p.y)];
     }
@@ -348,7 +351,7 @@ export class Camera {
     const o = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
     for (const [px, py] of [[0, 0], [this.w, 0], [0, this.h], [this.w, this.h]] as const) {
       const [a, b, c] = this.ray(px, py);
-      for (const z of [this.top, -1]) {
+      for (const z of [this.lift * this.top, -1]) {
         const t = c < -0.01 ? Math.min(most * 4, Math.max(0, (z - this.eye.z) / c)) : most * 4;
         const x = Math.min(this.x + most, Math.max(this.x - most, this.eye.x + a * t));
         const y = Math.min(this.y + most, Math.max(this.y - most, this.eye.y + b * t));

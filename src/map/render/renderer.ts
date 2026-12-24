@@ -48,6 +48,16 @@ export interface Projection {
   roomAt(map: MapData, v: View, px: number, py: number): RoomHit | null;
 }
 
+/** The tiles as they lie in the graphics card (textures.ts says which layer is what), for another renderer in the same context (the desktop app's). */
+export interface LoadedTiles {
+  a128: WebGLTexture;
+  a64: WebGLTexture;
+  streamsAsIs: boolean;
+  /** The tints of dark and of no-sundeath rooms. */
+  dark: RGBA;
+  noSundeath: RGBA;
+}
+
 export interface Renderer {
   /** Absent: view.ts and hover.ts, the flat projection. */
   readonly projection?: Projection | undefined;
@@ -85,6 +95,8 @@ export interface Renderer {
   setLayers?(layers: RoomLayers | null): void;
   /** What the last scene build drew as tokens (tests): tokens, `+n` discs, HP arcs. */
   readonly tokenCounts?: { tokens: number; plus: number; arcs: number; hp: number };
+  /** Absent or null: none yet. */
+  readonly tiles?: LoadedTiles | null;
   /** False while tiles or the font are still loading (absent: nothing to load). */
   readonly complete?: boolean;
 }

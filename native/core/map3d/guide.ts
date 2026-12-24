@@ -89,13 +89,15 @@ layout(location = 2) in vec3 aOn; // which side, rooms from the start, a long wa
 uniform mat4 uView;
 uniform float uPx; // CSS px a room, times the distance
 uniform float uWide;
+uniform float uLift; // how many times its height the land stands up
 out vec3 vOn;
 out float vRoom;
 void main() {
-  float d = (uView * vec4(aAt, 1.0)).w;
+  vec3 up = vec3(1.0, 1.0, uLift);
+  float d = (uView * vec4(aAt * up, 1.0)).w;
   vRoom = uPx / d;
   // On the ground, and as wide in the picture near and far.
-  vec4 p = uView * vec4(aAt + aAside * uWide / vRoom, 1.0);
+  vec4 p = uView * vec4((aAt + aAside * uWide / vRoom) * up, 1.0);
   p.z -= 0.0011 * p.w;
   gl_Position = p;
   vOn = aOn;
@@ -236,7 +238,7 @@ export class Guide3d {
     const at = (i: number, j: number): number[] => {
       const [a, b] = [(i / RING) * 2 - 1, (j / RING) * 2 - 1];
       const [u, w] = [x + (a * far) / px, y + (b * far) / px];
-      return [u, w, this.height(u, w, z) + LIFT, a * far, b * far];
+      return [u, w, cam.lift * this.height(u, w, z) + LIFT, a * far, b * far];
     };
     for (let j = 0; j < RING; j++) {
       for (let i = 0; i < RING; i++) {
@@ -249,7 +251,7 @@ export class Guide3d {
   /** CSS px a room is there. */
   private pxOf(cam: Camera, room: number): number {
     const [x, y, z] = this.at(room);
-    const p = cam.project(x, y, this.height(x, y, z));
+    const p = cam.project(x, y, cam.lift * this.height(x, y, z));
     return p ? cam.scaleAt(p.d) : cam.scale;
   }
   private readonly half = (px: number): number => Math.max(7, px / 2);
@@ -259,7 +261,7 @@ export class Guide3d {
     const { route, spot } = scene;
     if (route && this.made) {
       const core = Math.max(1.5, Math.min(3, cam.scale * 0.06));
-      this.thread.use().mat4('uView', cam.matrix).set('uPx', cam.scale * cam.distance).set('uWide', core * 4 + 7).set('uCore', core).set('uSeen', seen)
+      this.thread.use().mat4('uView', cam.matrix).set('uLift', cam.lift).set('uPx', cam.scale * cam.distance).set('uWide', core * 4 + 7).set('uCore', core).set('uSeen', seen)
         .set('uTo', this.made.long, route.light === undefined ? -9 : route.light * (this.made.long + 2)).set('uInk', ...GOLD);
       this.threadMesh.draw();
     }
@@ -278,7 +280,7 @@ export class Guide3d {
     /** `size` of the room's px there; `foot`: what of it stands over the place; `aside`: where the player stands. */
     const put = (name: string, room: number, size: (px: number) => number, foot: number, a = 1): void => {
       const [x, y, z] = this.at(room);
-      const p = cam.project(x, y, this.height(x, y, z));
+      const p = cam.project(x, y, cam.lift * this.height(x, y, z));
       if (!p || p.x < -40 || p.y < -10 || p.x > cam.w + 40 || p.y > cam.h + 50) return;
       const px = cam.scaleAt(p.d);
       const s = size(px);

@@ -20,7 +20,7 @@ import { surfaceColors } from '../../../src/theme/surface';
 import type { Cockpit, Pane } from '../cockpit';
 import { lab } from '../lab-now';
 import { compassBox } from '../map3d/compass';
-import { MapLight } from '../map-light';
+import { MapLight, settlePlace } from '../map-light';
 import type { PlaceWatch } from '../place';
 import type { FromMap, ToMap } from '../map';
 import type { ToFog } from '../fog/fog';
@@ -29,12 +29,14 @@ import type { ExitHint, ExitsLine } from '../exits-line';
 import type { MapFiles } from '../map-files';
 import type { Looks } from '../looks';
 import { type Scene, hex } from '../scene';
+import type { Look } from '../place-look';
 import { Parts } from '../sheets';
 import { drawn } from '../ui/art';
 import { legend } from '../ui/legend';
 import { roomBox } from '../ui/room-box';
 import { type OwnNotes, ownRows } from '../own-notes';
-import { MapFinder } from './map-finder';
+import type { Rect } from '../ui/svg';
+import { MapFinder, type Stand } from './map-finder';
 import type { PaneEnv } from './builtin';
 import type { FieldEvent } from '../../../src/panes/script-pane';
 
@@ -61,6 +63,12 @@ export interface MapEnv extends PaneEnv {
 const CLICK_PX = 4;
 
 const say = (m: ToMap): void => host.post(host.pack(m));
+
+/** Where the character has come to, for the light on the map (core/weather.ts `placed`). */
+export function sayUnder(look: Readonly<Look> | null): void {
+  say({ t: 'under', kind: look && look.kind, lamp: look ? look.flame : 1 });
+  settlePlace(look && look.kind);
+}
 
 /** The HP as an arc shows it: a hundredth is a pixel or so on a token. Unhurt (no arc) and the bounds between the colours stay what they are. */
 const arcHp = (hp: number | null): number | null => (hp === null || hp >= 1 ? hp : Math.min(0.99, Math.round(hp * 100) / 100));
@@ -135,7 +143,7 @@ export class MapView implements Pane {
       this.finder = new MapFinder({ ...finder, say, changed: () => env.changed(this), wake: (ms) => env.wake(this, env.now() + ms), hush: () => this.unhover() });
       finder.own.changed = () => this.finder!.noted();
     }
-    this.light = new MapLight({ game: env.game, place: env.place, now: env.now, send: (sky) => thread.by === this && say({ t: 'light', sky }) });
+    this.light = new MapLight({ game: env.game, now: env.now, send: (sky) => thread.by === this && say({ t: 'light', sky }) });
     const styled = (): void => {
       const { style } = lab.get().map;
       if (thread.by !== this) return;
@@ -209,6 +217,7 @@ export class MapView implements Pane {
     this.whole = size;
     this.leave();
     this.sync();
+    this.env.changed(this);
   }
 
   /** The map's size; `pane`: its pane's, also while it fills the window. */
@@ -425,7 +434,7 @@ export class MapView implements Pane {
         this.shown = m.rect;
         const { info } = m;
         const mine = this.env.finder?.own.in(m.room);
-        return this.env.tell((x, y, v) => roomBox(info, this.env.settings.get(), x, y, v, mine, this.finder !== null && !this.whole));
+        return this.env.tell((x, y, v) => roomBox(info, this.env.settings.get(), x, y, v, mine, this.finder !== null));
       case 'tokenArt':
         return void this.art(m.key, m.look);
       case 'shared':
@@ -468,6 +477,8 @@ export class MapView implements Pane {
     if (!this.background().transparent) s.rect(0, 0, cols, rows, hex(this.background().background));
     s.map(0, 0);
     if (thread.notice) s.text(1, Math.floor(rows / 2), thread.notice, hex(t.ramp.label));
+    // (In all of a window what lies on it is there: `renderWhole`.)
+    if (this.whole) return;
     if (thread.state === 'ready' && thread.by === this) {
       const { width, height } = this.css(true);
       this.finder?.render(s, width, height, t, this.env.settings.get());
@@ -475,25 +486,35 @@ export class MapView implements Pane {
     // (Over the way's card, and not with a card open: they are at the same place.)
     if (!this.game && !this.finder?.listOpen) this.legend(s, this.finder?.foot ?? 0);
   }
+  /** What lies on the map in all of a window, in logical px of it: the search and the cards in `at`, the legend in the lower right corner of `keys`. */
+  renderWhole(s: Scene, t: PaneTheme, at: Stand, keys: Rect): void {
+    if (!this.whole || thread.state !== 'ready' || thread.by !== this) return;
+    this.over = s.over;
+    this.finder?.render(s, this.whole.w, this.whole.h, t, this.env.settings.get(), at);
+    if (!this.finder?.listOpen) this.legend(s, 0, keys);
+  }
   private sentBg = '';
 
   private readonly parts = new Parts();
   /** The colours of what is lit; a press on one puts it out. */
-  private legend(s: Scene, foot: number): void {
+  private legend(s: Scene, foot: number, box?: Rect): void {
     const ids = lab.get().map.layers;
     if (!ids.length) return;
     const over = s.over?.startsWith('legend:') ? s.over.slice(7) : null;
     if (over !== null) this.unhover();
     const sf = surfaceColors(this.env.settings.get().appearance.bg);
-    const { width, height: all, dpr } = this.css(true);
-    const height = all - foot;
+    const { width: W, height: H, dpr } = this.css(true);
+    // (It takes at most so much of the map that it has to itself.)
+    const [width, height] = box ? [box.w / 0.62, box.h / 0.62] : [W, H - foot];
     const px = s.cell.w / 0.60205;
     const l = legend(ids, sf, width, height, px, dpr, over);
     if (!l) return;
-    s.above.push({ ...this.parts.get('legend', JSON.stringify([ids, sf, width, height, px, dpr, over]), () => l.svg), at: l.at });
+    const [plate] = l.parts;
+    const at = box ? { x: Math.round(box.x + box.w - plate!.rect.w), y: Math.round(box.y + box.h - plate!.rect.h) } : l.at;
+    (box ? s.sheets : s.above).push({ ...this.parts.get('legend', JSON.stringify([ids, sf, width, height, px, dpr, over]), () => l.svg), ...(box ? { key: 'over-legend' } : {}), at });
     for (const p of l.parts) {
       const go = p.id === null ? null : () => lab.update({ map: { layers: p.id === 'all' ? [] : ids.filter((x) => x !== p.id) } });
-      s.spot(l.at.x + p.rect.x, l.at.y + p.rect.y, p.rect.w, p.rect.h, `legend:${p.id ?? ''}`, p.tip, go);
+      s.spot(at.x + p.rect.x, at.y + p.rect.y, p.rect.w, p.rect.h, `legend:${p.id ?? ''}`, p.tip, go);
     }
   }
 
@@ -574,8 +595,7 @@ export class MapView implements Pane {
   }
 
   onMenu(x: number, y: number): void {
-    // (Over the map in all of the window there are no cards.)
-    if (thread.state !== 'ready' || this.whole) return;
+    if (thread.state !== 'ready') return;
     const p = this.px(x, y);
     this.finder?.onMenu(this.over, p.x, p.y);
   }
