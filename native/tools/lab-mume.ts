@@ -7,6 +7,7 @@
 //   sky <w> <f>      Char.Vitals weather (' ~ " * or -) and fog (- = or .): `sky "`, `sky * =`, `sky none` (indoors)
 //   sun <what>       Event.Sun rise|light|set|dark;  moon rise|set;  darkness start|grow|shrink|end
 //   vitals <json>    Char.Vitals as given;  gmcp <Package> <json>: anything;  say <text>: a line of text
+//   known            Room.Known as mume.org/help/gmcp_room.known has it: the list when the client asks, `known <n>` adds rooms it sees
 //   tell, group, hurt, fight, stun, stand        a few things ready made
 import net from 'node:net';
 import { readFileSync } from 'node:fs';
@@ -138,6 +139,9 @@ net.createServer((s) => {
         }
       case 'say':
         return say(rest);
+      case 'known':
+        for (let r = at; r < map.roomCount && r < at + Number(more[0] ?? 5) * 6; r++) if (map.serverId[r]) gmcp('Room.Known.Add', map.serverId[r]);
+        return say('You know more of the world.');
       case 'tell':
         gmcp('Comm.Channel.Text', { channel: 'tells', talker: 'Borin', 'talker-type': 'ally', text: "Borin tells you 'on my way'" });
         return say("Borin tells you 'on my way'");
@@ -166,6 +170,12 @@ net.createServer((s) => {
   s.on('data', (d) => {
     buf = Buffer.concat([buf, d]);
     if (buf.includes('\xff\xfa\xc9Core.Ping', 0, 'latin1')) gmcp('Core.Ping', '');
+    // (Some four hundred rooms in two pieces, then null.)
+    if (buf.includes('\xff\xfa\xc9Room.Known.List', 0, 'latin1')) {
+      const ids = [...map.serverId].filter((v) => v > 0).slice(0, 400);
+      for (const part of [ids.slice(0, 200), ids.slice(200), null]) gmcp('Room.Known.List', part);
+      process.stdout.write('Room.Known.List asked for\n');
+    }
     const text = buf.toString('latin1').replace(/\xff\xfa[^]*?\xff\xf0/g, '').replace(/\xff[\xfb-\xfe]./gs, '');
     const parts = text.split(/\r?\n/);
     buf = Buffer.from(parts.pop()!, 'latin1');

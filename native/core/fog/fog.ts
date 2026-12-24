@@ -17,8 +17,8 @@ import { MOMENTS, type Moment, Veil } from './veil';
 export type ToFog =
   /** `live`: the game's own map, not a played run. `all`: everything is shown for the moment. */
   | { t: 'fog'; on: boolean; look: FogLook; live: boolean; all: boolean }
-  /** Whose memory it is from now on, and what is in it; null: nobody is known yet. */
-  | { t: 'fogWho'; who: string | null; rows: Uint8Array }
+  /** Whose memory it is from now on, and what is in it; null: nobody is known yet. `fresh`: what is known here of the same one is forgotten. */
+  | { t: 'fogWho'; who: string | null; rows: Uint8Array; fresh: boolean }
   /** A piece of a recorded run (memory.ts `movesIn`); `first`: a run begins. Answered by `fogRead`. */
   | { t: 'fogRun'; who: string; n: number; first: boolean; lines: string[] }
   /** Rooms MUME says the character knows of (GMCP Room.Known). */
@@ -56,6 +56,8 @@ export class Fog {
   private all = false;
   private map: MapData | null = null;
   private who: string | null = null;
+  /** The last one that was somebody. */
+  private was: string | null = null;
   private rows: Uint8Array = EMPTY;
   /** By room: 1: been in, 2: beside one that has been, or known to MUME. */
   private seen = new Uint8Array(0);
@@ -93,10 +95,15 @@ export class Fog {
         this.quiet = 0;
         return this.h.redraw();
       case 'fogWho':
-        [this.who, this.rows] = [m.who, m.rows];
-        if (m.who === null) return;
-        this.known = [];
-        this.read();
+        if (m.who === null) return void (this.who = null);
+        {
+          // (What was found here while this was on its way.)
+          const mine = m.who === this.was && !m.fresh ? [...this.seen.keys()].filter((r) => this.seen[r] === 1) : [];
+          if (m.who !== this.was) this.known = [];
+          this.was = this.who = m.who;
+          this.rows = m.rows;
+          this.read(mine);
+        }
         this.visit([...this.early]);
         this.early.clear();
         return this.h.redraw();
@@ -118,13 +125,13 @@ export class Fog {
     this.read();
   }
   /** What the memory is on this map. */
-  private read(): void {
+  private read(more: readonly number[] = []): void {
     const { map } = this;
     this.seen = new Uint8Array(map?.roomCount ?? 0);
     this.count = 0;
     this.field = null;
     if (!map) return;
-    for (const r of roomsOf(map, this.rows)) {
+    for (const r of new Set([...roomsOf(map, this.rows), ...more])) {
       this.seen[r] = 1;
       this.count++;
     }

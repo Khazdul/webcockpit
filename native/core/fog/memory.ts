@@ -26,38 +26,40 @@ export function rowsOf(map: MapData, rooms: readonly number[]): Uint8Array {
 export function roomsOf(map: MapData, rows: Uint8Array): Set<number> {
   const out = new Set<number>();
   const v = new DataView(rows.buffer, rows.byteOffset, rows.byteLength);
-  const lost: [number, number, number][] = [];
-  let same = 0;
-  let found = 0;
+  // Those there is no doubt of say how far the whole map was moved since: what most of them say.
+  const moved = new Map<string, number>();
+  const doubt: { x: number; y: number; z: number; alike: number[] }[] = [];
+  let sure = 0;
   for (let at = 0; at + ROW <= rows.byteLength; at += ROW) {
     const id = v.getUint32(at, true);
     const [x, y, z] = [v.getInt16(at + 8, true), v.getInt16(at + 10, true), v.getInt16(at + 12, true)];
-    let r = id ? (map.byServerId.get(id) ?? -1) : -1;
-    if (r < 0) {
-      let best = Infinity;
-      for (const q of map.byNameDesc.get(v.getUint32(at + 4, true)) ?? []) {
-        // (Another id is another room, however alike.)
-        if (id && map.serverId[q] && map.serverId[q] !== id) continue;
-        const d = Math.abs(map.x[q]! - x) + Math.abs(map.y[q]! - y) + 50 * Math.abs(map.z[q]! - z);
-        if (d < best) [best, r] = [d, q];
-      }
-    }
-    if (r < 0) {
-      lost.push([x, y, z]);
+    const r = id ? map.byServerId.get(id) : undefined;
+    // (Another id is another room, however alike.)
+    const alike = r !== undefined ? [r] : (map.byNameDesc.get(v.getUint32(at + 4, true)) ?? []).filter((q) => !id || !map.serverId[q] || map.serverId[q] === id);
+    if (alike.length !== 1) {
+      doubt.push({ x, y, z, alike });
       continue;
     }
-    found++;
-    if (map.x[r] === x && map.y[r] === y && map.z[r] === z) same++;
-    out.add(r);
+    const one = alike[0]!;
+    out.add(one);
+    sure++;
+    const by = `${map.x[one]! - x},${map.y[one]! - y}`;
+    moved.set(by, (moved.get(by) ?? 0) + 1);
   }
+  if (!doubt.length) return out;
+  const [by, n] = [...moved].reduce((a, b) => (b[1] > a[1] ? b : a), ['0,0', 0]);
+  const [dx, dy] = by.split(',').map(Number) as [number, number];
   // A room whose text was mended since is where it was, if nearly all the others are.
-  if (lost.length && same > found * 0.9) {
-    const at = new Map<string, number>();
-    for (let r = 0; r < map.roomCount; r++) at.set(`${map.x[r]},${map.y[r]},${map.z[r]}`, r);
-    for (const p of lost) {
-      const r = at.get(p.join());
-      if (r !== undefined) out.add(r);
+  const places = new Map<string, number>();
+  if (n > sure * 0.9 && doubt.some((d) => !d.alike.length)) for (let r = 0; r < map.roomCount; r++) places.set(`${map.x[r]},${map.y[r]},${map.z[r]}`, r);
+  for (const d of doubt) {
+    let r = places.get(`${d.x + dx},${d.y + dy},${d.z}`) ?? -1;
+    let best = Infinity;
+    for (const q of d.alike) {
+      const far = Math.abs(map.x[q]! - d.x - dx) + Math.abs(map.y[q]! - d.y - dy) + 50 * Math.abs(map.z[q]! - d.z);
+      if (far < best) [best, r] = [far, q];
     }
+    if (r >= 0) out.add(r);
   }
   return out;
 }

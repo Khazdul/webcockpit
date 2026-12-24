@@ -152,7 +152,7 @@ Object.assign(window, {
     if (o.fog) {
       clock = 1e6;
       const been = wandered(o.seen ?? 3000).filter((q) => q !== room || !o.enter);
-      fog.take({ t: 'fogWho', who: 'x', rows: rowsOf(map, been) });
+      fog.take({ t: 'fogWho', who: 'x', rows: rowsOf(map, been), fresh: true });
     }
     if (o.back) r.setBackground([...o.back, 1]);
     fog.take({ t: 'fog', on: !!o.fog, look: o.fog ?? 'mist', live: true, all: false });

@@ -50,6 +50,7 @@ import { MapMarkHub } from '../../src/map/marks';
 import { RoomNotes } from '../../src/map/notes';
 import { ExitsLine } from './exits-line';
 import { lab } from './lab-now';
+import { FogKeeper, theFog } from './fog/keeper';
 import { PlaceWatch } from './place';
 import { RunEventDeriver } from '../../src/runs/events';
 import { type LockManagerLike, Recorder, STATUS as CAPTURE } from '../../src/capture/recorder';
@@ -270,7 +271,23 @@ let mapCell: typeof cell | null = null;
 const files = new MapFiles(lazyDb(undefined, { device: true }), (n, bytes) => host.post(host.pack({ t: 'check', n, bytes })), () => out(['pick']));
 const place = new PlaceWatch(bus);
 const exits = new ExitsLine(() => lab.get().text);
-const map = new MapView({ ...paneEnv, bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw) });
+const fog = new FogKeeper({
+  bus, lab, now: Date.now,
+  read: (path) => host.read(path),
+  write: (path, text) => unsaved.write(path, text),
+  runs: () => recorder.getStore(),
+  say: (m) => map.toFog(m),
+  ready: () => map.ready,
+  connected: () => isConnected(),
+  begin: () => map.sync(),
+  ask: () => void (session.gmcp.registry.has(KNOWN) && session.gmcp.send(`${KNOWN}.List`)),
+  changed: () => menus.ui.changed(),
+});
+theFog.it = fog;
+/** What MUME itself knows of where one has been: asked for while the fog is on (fog/keeper.ts `known`). */
+const KNOWN = 'Room.Known';
+bus.on('conn.state', ({ state }) => state === 'connecting' && (lab.get().map.fog ? session.gmcp.registry.add(KNOWN) : session.gmcp.registry.remove(KNOWN)));
+const map: MapView = new MapView({ ...paneEnv, fog, bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => cockpit.tell('map', draw) });
 const liveRuns = playedRuns({ deriver: runEvents, recorder, library: () => runs.library() });
 const statistics = new StatisticsView({
   ...paneEnv, ...liveRuns,
@@ -670,6 +687,7 @@ Object.assign(globalThis, {
       .then(tellLook)
       .then(startScripts)
       .then(() => void runs.sweep())
+      .then(() => fog.start())
       .catch((e: unknown) => sys(`Scripts could not start: ${e instanceof Error ? e.message : String(e)}`))
       .then(async () => {
         if (!(await cloud.fresh())) {
@@ -772,6 +790,7 @@ Object.assign(globalThis, {
     unsaved.again();
     session.disconnect();
     for (const save of page.saves) save();
+    fog.save();
     const saved = [menus.leaving(), writeBack.flush(), library.flush(), store.flush(), game.timers.idle(), collector.settled(), runs.settled()];
     void Promise.allSettled(saved)
       .then(() => cloud.leave())

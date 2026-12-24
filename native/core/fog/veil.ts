@@ -108,7 +108,7 @@ vec2 mist(vec2 p, vec3 m, out vec4 n, out vec4 q) {
   q = cloud(p * 1.7 - m.xy * 0.9, vec2(0.37 - uTime * 0.0032, 0.11 + uTime * 0.0046));
   float k = 1.0 - lifted(seen(p), n.r);
   float loose = min(1.0, 4.2 * k * (1.0 - k));
-  float low = smoothstep(0.34, 0.86, k + ((n.r - 0.5) * 0.95 + (q.b - 0.5) * 0.22) * loose);
+  float low = smoothstep(0.38, 0.88, k + ((n.r - 0.5) * 0.95 + (q.b - 0.5) * 0.22) * loose);
   float high = smoothstep(0.62, 1.04, k + (q.g - 0.5) * 0.9 * loose);
   return vec2(low, high);
 }
@@ -121,7 +121,7 @@ void main() {
   vec2 up = vec2(-0.6, 0.8) * uScale.w / uScale.x;
   vec2 g = mist(p + up * 16.0, m, n2, q2);
   float a = 1.0 - (1.0 - f.x) * (1.0 - f.y);
-  float shade = g.x * (0.35 + 0.65 * g.y) * (1.0 - a) * 0.62;
+  float shade = g.x * (0.35 + 0.65 * g.y) * (1.0 - a) * 0.5;
   float high = f.x * 0.35 + f.y * (0.55 + 0.75 * (q.g - 0.4)) + 0.3 * n.r;
   float next = g.x * 0.35 + g.y * (0.55 + 0.75 * (q2.g - 0.4)) + 0.3 * n2.r;
   float lit = clamp(0.36 + (high - next) * 1.25 + (q.b - 0.45) * 0.12 + (n.r - 0.5) * 0.7, 0.0, 1.0);
@@ -133,7 +133,6 @@ void main() {
   vec3 c = mix(dark, pale, lit * lit * (3.0 - 2.0 * lit) * mix(1.0, 0.5, deep));
   c += vec3(1.0, 0.62, 0.26) * m.z * 0.55 * (0.4 + lit);
   float dither = (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
-  a = a * 0.985;
   o = vec4((c + dither) * a, a + shade * (1.0 - a));
 }`;
 
