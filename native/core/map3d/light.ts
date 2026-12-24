@@ -22,8 +22,10 @@ export interface SkyNow {
   place: PlaceKind;
   /** How far the night has gone, 0..1 (0 by day). */
   late?: number;
-  /** The small things that live in the land: not with the weather off. */
+  /** The small things that live in the land; false: a still picture (tools/map3d). */
   live?: boolean;
+  /** How many times the game's text has told of lightning. */
+  strikes?: number;
 }
 export const NOON: Readonly<SkyNow> = { sun: 0.4, day: 1, moon: 0, moonU: 0, weather: ' ', fog: '', place: 'unknown' };
 
@@ -56,6 +58,8 @@ export interface Light {
   wind: number;
   /** How far the night has gone, 0..1. */
   late: number;
+  /** `SkyNow.strikes`. */
+  strikes: number;
   /** Seconds, for what moves. */
   time: number;
   /** Fog of war (core/fog/fog.ts); null: none. */
@@ -112,6 +116,7 @@ export function lightOf(s: Readonly<SkyNow>): Light {
     fair: (s.weather === ' ' || s.weather === null ? 1 : s.weather === '~' ? 0.6 : 0) * (1 - fog),
     wind: fog ? 0.1 : s.weather === '"' ? 1 : s.weather === "'" ? 0.7 : s.weather === '~' ? 0.55 : s.weather === '*' ? 0.4 : 0.3,
     late: s.late ?? 0,
+    strikes: s.strikes ?? 0,
     time: 0,
     fog: null,
   };
@@ -135,6 +140,7 @@ export class LightNow {
   private left = 0;
   set(s: Readonly<SkyNow>): void {
     this.to = lightOf(s);
+    this.now.strikes = this.to.strikes;
     this.left = 1.6;
     if (this.fresh) this.finish();
     this.fresh = false;

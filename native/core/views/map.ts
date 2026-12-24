@@ -143,7 +143,7 @@ export class MapView implements Pane {
       this.finder = new MapFinder({ ...finder, say, changed: () => env.changed(this), wake: (ms) => env.wake(this, env.now() + ms), hush: () => this.unhover() });
       finder.own.changed = () => this.finder!.noted();
     }
-    this.light = new MapLight({ game: env.game, now: env.now, weather: () => env.settings.get().weather.enabled, send: (sky) => thread.by === this && say({ t: 'light', sky }) });
+    this.light = new MapLight({ game: env.game, now: env.now, send: (sky) => thread.by === this && say({ t: 'light', sky }) });
     const styled = (): void => {
       const { style } = lab.get().map;
       if (thread.by !== this) return;
@@ -350,7 +350,7 @@ export class MapView implements Pane {
     }
     const f = this.forwarder;
     const { bus } = this.env;
-    this.forwarding = [bus.on('gmcp', f.onGmcp), bus.on('cmd.sent', f.onCmd), bus.on('text.line', f.onLine), bus.on('conn.state', f.onConn)];
+    this.forwarding = [bus.on('gmcp', f.onGmcp), bus.on('cmd.sent', f.onCmd), bus.on('text.line', f.onLine), bus.on('text.line', this.light.line), bus.on('conn.state', f.onConn)];
     this.catchUp();
   }
   /** Where the player stood when the map was not listening, or was another. */
