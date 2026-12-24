@@ -328,3 +328,11 @@ the app had 2.91 / 7.26 and 2.31 / 7.06 (powwow 2.14 / 6.31, 1.81 / 6.92).
 - A test started an old build on the owner's own folder for two minutes (no `--dir`): nothing was lost, the owner was told. No build is
   ever started without `--dir`.
 - Checks: 356 native tests, the Rust tests, six scenes (the picture of Settings renewed). Not run: the web's e2e, Windows, macOS.
+
+### 2026-12-24 (four mends from the lab, on the owner's word)
+
+- The text no longer waits for the card to finish the picture before it (Mesa on Intel; `system::first`): with heavy rain p90 1.65
+  against 1.83 and 2.11 ms, slowest 1.8 to 2.5 against 4.0 to 4.2 (`pace.sh`, two short runs each).
+- An error line that cannot be written no longer ends the app. The tilesets in Settings are cut to the popup.
+- glibc has two heaps, not one for each thread: here some 30 MB less in the sky's demo (460 to 426); the large gain is the lab's.
+- 223 native tests, the Rust tests and the six scenes pass on Linux. Not pushed, not released.
