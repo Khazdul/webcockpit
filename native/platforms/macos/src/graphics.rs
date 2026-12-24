@@ -23,6 +23,8 @@ pub fn named(attrs: WindowAttributes, _class: &str, _name: &str) -> WindowAttrib
     attrs.with_option_as_alt(OptionAsAlt::OnlyLeft).with_theme(Some(Theme::Dark))
 }
 
+pub fn first() {}
+
 /// Cmd is Ctrl: Cmd+C copies, and a macro on Ctrl+F1 runs by Cmd+F1 too. (Cmd+Q and Cmd+H are the system's, by the menu.)
 pub fn held(m: ModifiersState) -> ModifiersState {
     if m.super_key() { (m - ModifiersState::SUPER) | ModifiersState::CONTROL } else { m }

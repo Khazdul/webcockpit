@@ -17,7 +17,7 @@ pub use {
     clipboard::Clipboard,
     ending::{asked_to_end, exit_now, instead},
     files::{close_to_others, font_with, home, make_private, players_folder, private},
-    graphics::{Aside, Screen, WindowGl, held, named, start},
+    graphics::{Aside, Screen, WindowGl, first, held, named, start},
     keyring::{secret_read, secret_write},
     link::{open_link, slept, watch},
     package::{myself, update_back, update_put, update_to},

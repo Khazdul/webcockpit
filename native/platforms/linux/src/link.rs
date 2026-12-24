@@ -6,7 +6,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 pub fn open_link(address: &str) -> Result<(), String> {
-    match Command::new("xdg-open").arg(address).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status() {
+    match Command::new("xdg-open").arg(address).env_remove(crate::graphics::NO_THROTTLE).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status() {
         Ok(s) if s.success() => Ok(()),
         Ok(s) => Err(format!("xdg-open: {s}")),
         Err(e) => Err(format!("xdg-open: {e}")),
