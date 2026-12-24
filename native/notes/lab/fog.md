@@ -5,12 +5,13 @@ Settings, Mapper, "Fog of war". Code in `core/fog/`: `memory.ts` and `field.ts` 
 
 ## What it does
 
-- Seen rooms are clear; their light falls off at the edge, a quarter of a room beyond it at most, and there lie a pen's strokes: thin (1 to 1.5 px), slightly bent, in small groups
-  of near-parallel ones, with groups across them nearer the dark. The rooms beside (not through a hidden door) are a faint pen outline with a breath of the tile; the rest is dark ink on paper.
-- A new room is drawn in about a second: its outline, light strokes that grow over it, then its colour. The outlines of the rooms beside it run out meanwhile. Far out the strokes go and
-  lines follow the edge, like the shores of a drawn map.
-- How: the field (`field.ts`) grows at an even speed from NEAR to SHOWN, and that is the drawing's clock. `veil.ts` puts how much ink covers each dot, and the light strokes, in a picture of its own (R and G),
-  the strokes as small instances on a lattice that follows the map, and then lays the ink over the map in tiles, so that what is dark or seen all over costs little. Nothing moves by itself.
+- Dark ink that lies like a mist: soft, in clouds, with a thin veil before the body of it at the edge. No strokes (the owner did not like the room being drawn, 2026-12-24; the pen is in the history
+  at b451451b). The rooms beside (not through a hidden door) are a pen's faint outline with a breath of the tile. Far out lines follow the edge, like the shores of a drawn map.
+- A room that is entered: the ink lifts from where the character stands and outwards, with an uneven front whose wisps are drawn out and curl. Most is gone within 0.3 s, all by 0.6 s; the rooms
+  beside come up in the same movement. Where a typed step leads is only dim until one is there, or the ink would lift too early.
+- How: `field.ts` `lifts`, four bytes a cell (what it was, what it becomes, how far it has come, from where), so any number of lifts overlap; what is on its way is not begun again by the
+  next room. `veil.ts` makes the front of it in one pass, in tiles, so that what is dark or seen all over costs little. The number that the looks in 3D read glides as before (about a second).
+  Nothing moves by itself. There is no setting for less motion in the app; there would be one line in `cell` to change.
 - The parchment is not veiled: what is unseen is not drawn yet, and the ink runs out over the paper as one comes there. The other 3D looks take the plain way, the
   colour of the air (`misty`); how a style does better is in `ground3d.md`, "Fog of war".
 - Shown through the fog: the way, scripts' marks, the group, and what one searches for (`route`, `pins`, `spot` of track `search`, untried until it is in). The map's layers lie under it.
@@ -36,8 +37,8 @@ cannot be placed.
 
 ## Costs (Iris Xe, on this laptop with other tracks at work, so rough)
 
-- A frame of the flat map at 3456x2000 dots (1728x1000 at two dots a px, as large as the whole window; load 6): 1.5 to 2.7 ms without the fog; with it 3.9 to 4.6 at 44 px a room,
-  3.7 to 4.3 at 17, 3.3 to 3.6 at 4. Before: 6 to 7. A map pane is a tenth of that size.
+- A frame of the flat map at 3456x2000 dots (1728x1000 at two dots a px, as large as the whole window; load 6), the median of 60, three to six runs: 1.5 to 3.3 ms without the fog; with it
+  3.4 to 4.5 at 44 px a room, 3.2 to 4.0 at 17, 3.3 to 4.1 at 4. An ordinary map pane: 1.2 to 2.0, without it 1.0 to 1.4.
 - When nothing happens nothing is drawn, in 2D and in 3D (`--trace`: `map` is gone within five seconds of the last step). There is no drift.
 - The file: about 1.5 KB for 81 rooms; a character who has seen all of the map would have some 560 KB.
 - A made-up run of 2 500 moves was read in the first seconds after login. No `tick` on the core's thread was over 1.4 ms in those five seconds.

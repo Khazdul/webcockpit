@@ -27,30 +27,18 @@ export type FromFog =
   | { t: 'fogSeen'; who: string; rows: Uint8Array; count: number; of: number }
   | { t: 'fogRead'; n: number };
 
-/** A place that was just entered, how long since (0..1), and how clear it was then. */
-export interface Moment {
-  x: number;
-  y: number;
-  age: number;
-  from: number;
-}
-const MOMENTS = 4;
-
 /** The fog for a look in 3D, a frame's: `bytes` as a texture (R8, linear) over the same grid as the land's. */
 export interface FogNow {
   tex: WebGLTexture;
   grid: readonly [number, number, number, number];
   /** 1: the fog is gone, whatever the picture says. */
   lift: number;
-  /** Rooms entered for the first time just now, the newest first: their middles, and an age from 0 to 1 (1.3 s). Frames come by themselves while there are any. */
-  moments: readonly Moment[];
   /** How clear it is at a point, 0..1, with `lift`. */
   at(x: number, y: number): number;
 }
 
-/** How long the whole fog takes to come or go, s; and the light at a new room. */
+/** How long the whole fog takes to come or go, s. */
 const LIFT = 1.1;
-const MOMENT = 1.3;
 const EMPTY = new Uint8Array(0);
 
 export class Fog {
@@ -68,8 +56,9 @@ export class Fog {
   private count = 0;
   /** Been in before it was known who it is. */
   private readonly early = new Set<number>();
-  /** Shown for a while: marks, the way, friends. */
+  /** Shown for a while: marks, the way, friends. And where a typed step leads: as a room beside, till one is there. */
   private shown = new Set<number>();
+  private ahead = new Set<number>();
   private known: number[] = [];
   private field: Field | null = null;
   private tex: WebGLTexture | null = null;
@@ -78,7 +67,6 @@ export class Fog {
   private lift = 1;
   /** Seconds since something happened. */
   private last = 0;
-  private moments: { x: number; y: number; at: number; from: number }[] = [];
   private walker = new Tracker();
   /** For checks: nothing glides, the clock stands. */
   still = false;
@@ -121,6 +109,7 @@ export class Fog {
     this.field = null;
     this.early.clear();
     this.shown.clear();
+    this.ahead.clear();
     this.walker = new Tracker();
     this.read();
   }
@@ -162,18 +151,16 @@ export class Fog {
     all.set(rows, this.rows.length);
     this.rows = all;
     this.h.post({ t: 'fogSeen', who: this.who, rows, count: this.count, of: map.roomCount });
-    this.field?.changed(fresh);
-    this.beside(fresh.flatMap((r) => beside(map, r)));
-    if (!shine || !this.on) return;
-    const r = fresh.at(-1)!;
-    this.moments = [{ x: map.x[r]! + 0.5, y: map.y[r]! + 0.5, at: this.h.now(), from: this.field?.at(map.x[r]! + 0.5, map.y[r]! + 0.5) ?? 0 }, ...this.moments.filter((m) => m.x !== map.x[r]! + 0.5 || m.y !== map.y[r]! + 0.5)].slice(0, MOMENTS);
-    this.h.redraw();
+    const at = shine ? fresh.at(-1) : undefined;
+    this.field?.changed(fresh, at);
+    this.beside(fresh.flatMap((r) => beside(map, r)), at);
+    if (shine && this.on) this.h.redraw();
   }
-  private beside(rooms: readonly number[]): void {
+  private beside(rooms: readonly number[], from?: number): void {
     const fresh = rooms.filter((r) => !this.seen[r]);
     for (const r of fresh) this.seen[r] = 2;
     if (!fresh.length) return;
-    this.field?.changed(fresh);
+    this.field?.changed(fresh, from);
     this.h.redraw();
   }
   /** The rooms of a recorded walk, found as the tracker finds the player's. */
@@ -198,7 +185,7 @@ export class Fog {
   /** 0 (never seen) .. 1. */
   private readonly level = (room: number): number => {
     const s = this.seen[room];
-    return s === 1 ? 1 : this.shown.has(room) ? SHOWN : s === 2 ? NEAR : 0;
+    return s === 1 ? 1 : this.shown.has(room) ? SHOWN : s === 2 || this.ahead.has(room) ? NEAR : 0;
   };
   /** The mouse is told nothing of this room. */
   hides(room: number): boolean {
@@ -208,11 +195,11 @@ export class Fog {
     const { map } = this;
     if (!map) return;
     const now = new Set<number>();
+    const ahead = new Set(s.path.filter((r) => this.seen[r] === 0));
     const add = (r: number | null | undefined): void => {
       if (typeof r === 'number' && r >= 0 && r < map.roomCount && this.seen[r] !== 1) now.add(r);
     };
     add(s.room);
-    s.path.forEach(add);
     for (const m of s.members) add(m.room);
     for (const m of s.marks ?? []) if (m.alpha > 0) m.rooms.forEach(add);
     // (What the search draws over the map: core/map-over.ts.)
@@ -221,16 +208,17 @@ export class Fog {
     more.pins?.forEach((p) => add(p.room));
     add(more.spot?.room);
     const was = this.shown;
-    const other = [...now].filter((r) => !was.has(r)).concat([...was].filter((r) => !now.has(r)));
+    const other = [...now].filter((r) => !was.has(r)).concat([...was].filter((r) => !now.has(r)), [...ahead].filter((r) => !this.ahead.has(r)), [...this.ahead].filter((r) => !ahead.has(r)));
     if (!other.length) return;
     this.shown = now;
+    this.ahead = ahead;
     this.field?.changed(other);
   }
 
   // --------------------------------------------------------------- a picture
 
   /** Whether there is any fog to draw; the frame's part of the work, once a frame. `gl`: where it is drawn. */
-  private begin(gl: GL, view: View): boolean {
+  private begin(gl: GL, view: View, flat = false): boolean {
     const now = this.h.now();
     const dt = this.still ? 9 : Math.min(0.1, Math.max(0.001, (now - this.last) / 1000));
     this.last = now;
@@ -243,7 +231,7 @@ export class Fog {
     this.gl = gl;
     this.field ??= new Field(this.map, view.layer, this.level);
     this.field.show(view.layer);
-    const gliding = this.field.step(dt);
+    const gliding = this.field.step(dt, flat);
     const part = this.field.taken();
     if (part && !this.tex) this.tex = texture(gl, { w: this.field.w, h: this.field.h, inner: gl.R8, format: gl.RED, type: gl.UNSIGNED_BYTE, data: this.field.bytes, mips: true });
     else if (part) {
@@ -253,34 +241,28 @@ export class Fog {
       gl.texSubImage2D(gl.TEXTURE_2D, 0, part.x, part.y, part.w, part.h, gl.RED, gl.UNSIGNED_BYTE, part.data);
       gl.generateMipmap(gl.TEXTURE_2D);
     }
-    this.moments = this.moments.filter((m) => now - m.at < MOMENT * 1000);
-    if (gliding || this.moments.length || this.lift !== to) this.h.redraw();
+    if (gliding || this.lift !== to) this.h.redraw();
     return true;
   }
   /** Over the flat map. */
   draw(gl: GL, view: View, w: number, h: number, dpr: number): void {
-    if (!this.begin(gl, view)) return;
+    if (!this.begin(gl, view, true)) return;
     (this.veil ??= new Veil(gl, this.map!)).draw({
       tex: this.tex!, field: this.field!, view, w, h, dpr,
       lift: this.lift * this.lift * (3 - 2 * this.lift),
     });
-  }
-  private fresh(): Moment[] {
-    const now = this.h.now();
-    return this.moments.map((m) => ({ x: m.x, y: m.y, age: (now - m.at) / (MOMENT * 1000), from: m.from }));
   }
   /** For a look in 3D; null: there is none. */
   frame(gl: GL, view: View): FogNow | null {
     if (!this.begin(gl, view)) return null;
     const { lift } = this;
     const f = this.field!;
-    return { tex: this.tex!, grid: [f.x0, f.y0, f.w, f.h], moments: this.fresh(), lift, at: (x, y) => Math.max(lift, f.at(x, y)) };
+    return { tex: this.tex!, grid: [f.x0, f.y0, f.w, f.h], lift, at: (x, y) => Math.max(lift, f.at(x, y)) };
   }
   private free(): void {
     if (this.tex) this.gl?.deleteTexture(this.tex);
     this.veil?.dispose();
     this.tex = this.veil = this.field = null;
-    this.moments = [];
   }
   dispose(): void {
     this.free();

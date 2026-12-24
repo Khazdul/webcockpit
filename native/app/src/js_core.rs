@@ -95,7 +95,7 @@ fn emit(scope: &mut Scope, a: Args, _: Ret) {
         Ok(w) => host(|h| (h.emit)(w.into_iter().map(CoreEvent::from).collect())),
         // (The event itself may be a line of the game: never in the file.)
         Err(e) => {
-            eprintln!("{json}");
+            log::err(&json);
             log::say(&format!("core: an event the window cannot read: {e}"));
         }
     }

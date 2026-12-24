@@ -223,7 +223,7 @@ Object.assign(window, {
       fog.take({ t: 'fogWho', who: `x${clock}${Math.random()}`, rows: rowsOf(map, been), fresh: false });
     }
     if (o.back) r.setBackground([...o.back, 1]);
-    fog.take({ t: 'fog', on: !!o.fog, look: o.fog ?? 'mist', live: true, all: false });
+    fog.take({ t: 'fog', on: !!o.fog, live: true, all: false });
     r.setScene(o.enter ? { ...full, room: null } : full); // (where one stands is always shown)
     r.cam.turn(-(o.yaw ?? 0) / 0.0065, (o.tilt ?? 0) / 0.005);
     // (The flat map's tiles are fetched.)
