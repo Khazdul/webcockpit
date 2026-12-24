@@ -60,17 +60,17 @@ export function mapperRows(p: Pen, store: SettingsStore, cockpit: Cockpit, files
   const h = 2 + pad + side + e(0.31) + e(lk * 1.27) + e(0.31);
   const chosen = tilesetChoice(m.tileset).id;
   const rows = Math.ceil(TILESET_CARDS.length / cols);
-  const pics = new Svg({ x: left, y: p.y, w: right - left, h: rows * (h + gap) });
+  const pics: ((o: Svg) => void)[] = [];
   TILESET_CARDS.forEach((c, i) => {
     const r = { x: left + (i % cols) * (w + gap), y: p.y + Math.floor(i / cols) * (h + gap), w, h };
     const [on, hot] = [c.id === chosen, p.hot(`tile-${c.id}`)];
     s.box(r, { r: 4, border: on ? sf.hot : hot ? sf.borderHot : sf.line, fill: [on ? sf.hover : sf.field] });
     p.text(r.x + 1 + pad, r.y + 1 + pad + side + e(0.31), e(lk * 1.27), c.label, on || hot ? sf.hot : sf.fg, { k: lk, max: side });
-    tile(pics, c.id, { x: r.x + 1 + pad, y: r.y + 1 + pad, w: side, h: side }, on, hot, p);
+    pics.push((o) => tile(o, c.id, { x: r.x + 1 + pad, y: r.y + 1 + pad, w: side, h: side }, on, hot, p));
     p.control({ id: `tile-${c.id}`, rect: r, press: () => store.update({ mapper: chooseTileset(store.get().mapper, c.id) }) });
     p.ring(`tile-${c.id}`, r, 1);
   });
-  p.over.push({ id: 'popup-tiles', z: 31, rect: pics.area, svg: pics.toString() });
+  p.pictures('popup-tiles', { x: left, y: p.y, w: right - left, h: rows * (h + gap) }, (o) => pics.forEach((draw) => draw(o)));
   p.y += rows * h + (rows - 1) * gap + e(0.31);
 }
 

@@ -69,6 +69,8 @@ export class Pen {
   readonly hots: Hot[] = [];
   /** Sheets over the popup's own: pictures, which are not painted again for a hovered button. */
   readonly over: Sheet[] = [];
+  /** What shows of a body that scrolls. */
+  view: Rect | null = null;
   /** The button of the list or the panel that is open. */
   listAt: Rect | null = null;
   /** The next free place. */
@@ -85,6 +87,15 @@ export class Pen {
     const t = o.max === undefined ? text : fit(f, text, o.max);
     this.s.text(x, baseline(f, y, h), t, f, { color, anchor: o.anchor ?? 'start' });
     return width(f, t);
+  }
+  /** Pictures over `r`, no further than what shows. */
+  pictures(id: string, r: Rect, draw: (s: Svg) => void): void {
+    const v = this.view ?? r;
+    const [y0, y1] = [Math.max(r.y, v.y), Math.min(r.y + r.h, v.y + v.h)];
+    if (y1 <= y0) return;
+    const s = new Svg({ ...r, y: y0, h: y1 - y0 });
+    draw(s);
+    this.over.push({ id, z: 31, rect: s.area, svg: s.toString() });
   }
   control(c: Control, more: Partial<Hot> = {}): void {
     this.controls.push(c);
@@ -427,6 +438,7 @@ export abstract class Popup implements Page {
     this.fixed(head);
     const view = { x: x + 1, y: head.y, w: w - 2, h: y + h - 1 - head.y };
     const p = new Pen(s, this, { ...inner, y: head.y - this.top }, em, sf, light);
+    p.view = view;
     if (whole > h) {
       s.clip(view, () => this.body(p));
       const bar = Math.max(24, (view.h * view.h) / body.y);
