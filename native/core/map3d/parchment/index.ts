@@ -14,7 +14,7 @@ import type { Ribbons } from '../overlay';
 import { type Frame, type Look, type MakeStyle, type Style, type StyleHost, cornerTexture, gridOf, sheet } from '../style';
 import { CAVE, NEXT, SIDE, T, type World, heightAt, isWet } from '../world';
 import { type Marks, MARK, SCALES, TILE, empties, floorOf, parts, rockOf, strew } from './marks';
-import { CANDLE_GLSL, candleOf, standsAt, toneOf } from './candle';
+import { CANDLE_GLSL, Dusk, candleOf, standsAt, toneOf } from './candle';
 import { SIGN, signsOf } from './signs';
 import { CELL, COLS, DRAWN, ROWS, draw as drawAll } from './pen';
 
@@ -97,6 +97,7 @@ class Parchment implements Style {
     this.look.path = by(LOOK.path!);
     this.look.ring = by(LOOK.ring!);
   }
+  private readonly dusk = new Dusk();
   /** What the light makes of the letters. */
   private tone: readonly [number, number, number] = [1, 1, 1];
   top = 1;
@@ -666,7 +667,8 @@ void main() {
     const paper: [number, number, number, number] = [o.x0, o.y0, o.x0 + o.w, o.y0 + o.h];
     const you = f.you && cam.project(...f.you);
     const seen = standsAt(you, cam.w, cam.h);
-    const candle = candleOf(light);
+    const dusk = this.dusk.step(light.night, f.dt, light.time);
+    const candle = candleOf({ night: dusk.night, cave: light.cave, live: light.live, time: light.time });
     this.tone = toneOf(candle.much, light.cave);
     this.inks(light.cave);
     // The lantern stands by the player, more in the middle the further out.
@@ -723,7 +725,7 @@ void main() {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     f.ground((r, height) => this.links(f, b, r, height));
-    return age < 1.9 ? 0 : candle.wait;
+    return age < 1.9 ? 0 : dusk.gliding ? 33 : candle.wait;
   }
   private lying(common: (p: Program) => Program, b: { minX: number; maxX: number; minY: number; maxY: number }): void {
     const [one, two] = this.spots;

@@ -11,7 +11,7 @@ import { EACH, Grown, KINDS } from '../core/map3d/land/grow';
 import { waterNear } from '../core/map3d/land/shore';
 import { SPAN, boatAt, bridgeAt, burns, deckAt, ferryAt } from '../core/map3d/land/crossing';
 import { MARK, empties, floorOf, rockOf, strew } from '../core/map3d/parchment/marks';
-import { AWAY, FLAME, candleOf, standsAt, toneOf } from '../core/map3d/parchment/candle';
+import { AWAY, Dusk, FLAME, candleOf, standsAt, toneOf } from '../core/map3d/parchment/candle';
 import { DRAWN, SIGN_AT } from '../core/map3d/parchment/pen';
 import { kindsOf } from '../core/map3d/parchment/signs';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, buildWorld, heightAt, isWet, roomOn, worldOf } from '../core/map3d/world';
@@ -360,6 +360,18 @@ describe('the candle by the parchment', () => {
       }
     }
     expect(was).toBeGreaterThan(0.95);
+  });
+  it('sinks slowly also when the game says the night in one word', () => {
+    const d = new Dusk();
+    expect(d.step(0, 0.016, 1)).toEqual({ night: 0, gliding: false });
+    let t = 1;
+    let n = d.step(1, 0.033, (t += 0.033));
+    expect(n.night).toBeLessThan(0.01);
+    while (n.gliding) n = d.step(1, 0.033, (t += 0.033));
+    expect(n.night).toBe(1);
+    expect(t).toBeGreaterThan(8);
+    // A picture's clock stands: the day is there at once.
+    expect(d.step(0, 0.016, t)).toEqual({ night: 0, gliding: false });
   });
   it('stands by the character, and glides to the middle as they leave the picture', () => {
     expect(standsAt({ x: 600, y: 80 }, 700, 500)).toEqual({ x: 600, y: 80 });

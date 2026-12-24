@@ -29,12 +29,13 @@ The map as a chart drawn by hand on an old sheet, in a lantern's light. A quick 
 **At night** (`candle.ts`; the owner: "a little, as in candlelight")
 - By day nothing has changed. As `light.night` grows (`core/map-light.ts`, the clock or what the game has said of the sun) the paper sinks to a warm, dim light,
   warmest about the character and a little darker towards the edges. In a cave the same candle, three quarters of it, by day too.
+- Dusk and dawn take 9 s at least (30 frames a second meanwhile), with the game's date known the minute that the sky takes. A cave's candle comes in under 2 s.
 - The light goes back to the picture's middle, gliding, when the character is dragged out of it.
 - The ink is blacker for it, thin strokes stronger; on cave ink the light lines are warmer and not weaker. Names, the way and the ring follow by `Look.tone`.
 - Contrast between ink and paper (WCAG, in tiles of 100 dots, the middle one, day and night): Bree near 3.3 and 3.1, far 2.3 and 2.3, the whole land 2.4 and 2.3,
   with a way and pins 2.9 and 3.0, in Moria the light lines 3.0 and 3.0. The paper has some 80 % of its light.
 - The flame stirs by about 2 %, drawn four times a second when all else is still (3 to 4 frames asked for, 4 ms each), on the battery twice and
-  calmer, with Weather off never. A frame costs 0.4 ms more than by day.
+  calmer, with Weather off never. A frame costs 0.4 to 1 ms more than by day (4 ms).
 
 **Cost** (Iris Xe, on mains, other builds running): 700 x 500 at two dots a px about 4 ms a frame (`look.mjs`); 1700 x 1100 dots 4 to 8 ms in the first round.
 Not measured as a frame rate in the app's window. A picture where nothing moves asks for no frames (`look.mjs` says `restless` if one does).

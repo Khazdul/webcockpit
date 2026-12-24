@@ -26,6 +26,21 @@ export function candleOf(l: Pick<Light, 'night' | 'cave' | 'live' | 'time'>): Ca
   return { much, stir, wait: l.live * much < 0.05 ? Infinity : l.live > 0.9 ? EVERY : 2 * EVERY };
 }
 
+/** Dusk and dawn take this long at least, s: with the game's date unknown the night is said in one word. */
+const DUSK = 9;
+/** The night as the sheet has it, after the light's own; one that begins, or whose clock stands (pictures), is there at once. */
+export class Dusk {
+  private at: number | null = null;
+  private time = -1;
+  /** On to the frame at `time`; `gliding`: more is to come. */
+  step(night: number, dt: number, time: number): { night: number; gliding: boolean } {
+    if (this.at === null || time === this.time) this.at = night;
+    else this.at += Math.max(-dt / DUSK, Math.min(dt / DUSK, night - this.at));
+    this.time = time;
+    return { night: this.at, gliding: Math.abs(night - this.at) > 1e-6 };
+  }
+}
+
 /** What candlelight makes of the letters and the way, which are laid over the sheet with colours of their own. */
 export function toneOf(much: number, cave = 0): [number, number, number] {
   const k = [0, 1, 2].map((i) => 0.45 * AWAY[i]! + 0.55 * FLAME[i]!);
