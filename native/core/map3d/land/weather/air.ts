@@ -61,7 +61,7 @@ void main() {
   vec4 c0 = uView * vec4(q, 1.0), c1 = uView * vec4(to, 1.0);
   vec2 along = normalize((c1.xy / c1.w - c0.xy / c0.w) / uDot + vec2(0.0, 1e-4));
   vec4 c = aAt.y > 0.0 ? c1 : c0;
-  float wide = 0.80 + 0.75 * high / uBox.w;
+  float wide = 0.60 + 0.65 * high / uBox.w;
   c.xy += vec2(-along.y, along.x) * aAt.x * wide * uDot * c.w;
   gl_Position = step(aS.w, much) > 0.5 ? c : vec4(2.0, 2.0, 2.0, 1.0);
   vAt = aAt.y * 0.5 + 0.5;
@@ -203,7 +203,7 @@ export class Air {
       p.set('uLantern', ...(f.you ?? [0, 0, -99]), f.you ? light.lantern * (0.3 + 0.7 * light.night) : 0).set('uSize', f.w, f.h, depth ? 1 : 0).set('uInk', ink[0]!, ink[1]!, ink[2]!, a * near * light.outside);
       return p.tex('uGround', 0, at.ground).tex('uPaint', 1, at.paint).tex('uDepth', 2, depth);
     };
-    const share = (light.live > 0.9 ? 1 : 0.6) * (0.4 + 0.6 * near);
+    const share = (light.live > 0.9 ? 1 : 0.6) * (0.4 + 0.6 * near) * Math.min(1, Math.max(0.12, (cam.w * cam.h) / 1.1e6)); // (as many in a small pane as in the same part of a large one)
     if (snow.any) {
       begin(this.flakes, snow, Math.max(5, wide * 0.16), this.carried[1]!, 0.25 + 0.4 * light.wind, 0.92);
       this.quads[2].draw(0, FLAKES * share);

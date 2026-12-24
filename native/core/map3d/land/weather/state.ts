@@ -13,7 +13,7 @@ export const WIND = [-0.97, -0.24] as const;
 const SWEEP = 7;
 const SOAK = 16;
 const DRY = 95;
-const SETTLE = 55;
+const SETTLE = 45;
 const THAW = 80;
 const WASH = 20;
 /** Seconds between the storm's own flashes, and between any two. */
