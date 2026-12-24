@@ -55,6 +55,8 @@ interface Shot {
   sky?: Partial<typeof NOON>;
   you?: boolean;
   path?: number;
+  /** The mouse rests on the room so many east and north of it. */
+  over?: [number, number];
   time?: number;
   /** The map's layers (core/map-layers.ts). */
   layers?: string[];
@@ -117,7 +119,22 @@ Object.assign(window, {
     r.cam.turn(-(o.yaw ?? 0) / 0.0065, (o.tilt ?? 0) / 0.005);
     const t0 = performance.now();
     let n = 0;
+    let longest = 0;
+    const style = (r as unknown as { style: { prepare(): boolean } | null }).style;
+    if (style && !('timed' in style)) {
+      const prepare = style.prepare.bind(style);
+      Object.assign(style, { timed: true, prepare: () => {
+        const a = performance.now();
+        const done = prepare();
+        longest = Math.max(longest, performance.now() - a);
+        return done;
+      } });
+    }
     do r.render(view); while (!r.complete && ++n < 4000);
+    if (o.over) {
+      const p = r.cam.project(view.x + o.over[0], view.y + o.over[1], r.cam.z)!;
+      r.projection?.roomAt(map, view, p.x, p.y);
+    }
     const made = performance.now() - t0;
     for (let i = 0; i < 30; i++) r.render(view); // (Names are written a few at a time.)
     asked = 0;
@@ -134,7 +151,7 @@ Object.assign(window, {
     ms = ms.sort((a, b) => a - b);
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, ...(restless ? { restless } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, ...(longest ? { longest: longest.toFixed(1) } : {}), ...(restless ? { restless } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;

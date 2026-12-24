@@ -251,7 +251,7 @@ void main() {
     this.world = o;
     this.own = height;
     this.look = look;
-    this.labels.setWorld(o, height, look.hands);
+    this.labels.setWorld(o, height, look);
     this.walkers.clear();
     this.you = null;
   }

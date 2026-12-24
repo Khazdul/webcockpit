@@ -6,6 +6,7 @@
 import { DIR_COUNT, INFOMARK_CLASS, INFOMARK_SCALE, INFOMARK_TYPE } from '../../../src/map/model';
 import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
+import type { Look } from './style';
 import { type World, SIDE, heightAt } from './world';
 
 export interface Inked {
@@ -195,6 +196,8 @@ export class Labels {
   private names: Name[] = [];
   private seen = new Map<Name, number>();
   private hands: Record<HandName, Hand> = HANDS;
+  private pale: Record<HandName, Hand> = HANDS;
+  private dark: Look['dark'];
 
   constructor(private readonly gl: GL, drawing: Drawing) {
     this.sheet = new Sheet(gl, drawing);
@@ -215,10 +218,12 @@ out vec4 o;
 void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
     this.mesh = new Mesh(gl, LAYOUT, new Float32Array(0));
   }
-  setWorld(o: World | null, height?: (x: number, y: number) => number, hands: Partial<Record<HandName, Hand>> = {}): void {
+  setWorld(o: World | null, height?: (x: number, y: number) => number, look: Look = {}): void {
     this.names = o ? namesOf(o) : [];
     if (height) for (const n of this.names) n.z = height(n.x, n.y);
-    this.hands = { ...HANDS, ...hands };
+    this.hands = { ...HANDS, ...look.hands };
+    this.pale = { ...this.hands, ...look.pale };
+    this.dark = look.dark;
     this.seen.clear();
   }
 
@@ -247,8 +252,8 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
       const [u, v, p, q] = [w.x, w.y, w.x + w.w, w.y + w.h];
       this.verts.push(l, t, u, v, a, r, t, p, v, a, r, b, p, q, a, l, t, u, v, a, r, b, p, q, a, l, b, u, q, a);
     };
-    const write = (text: string, hand: HandName): Written | null => {
-      const h = this.hands[hand];
+    const write = (text: string, hand: HandName, pale = false): Written | null => {
+      const h = (pale ? this.pale : this.hands)[hand];
       const key = `${hand}|${h.ink}|${dpr}|${text}`;
       if (!sheet.has(key) && ++made > NEW) {
         on = true;
@@ -272,7 +277,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
       if (layer === 0 && s >= n.from * 0.92 && s <= n.to && n.x > box.minX - 2 && n.x < box.maxX + 2 && n.y > box.minY - 2 && n.y < box.maxY + 2) {
         p = cam.project(n.x, n.y, n.z + 0.1);
         if (p && p.x > -90 && p.x < cam.w + 90 && p.y > -16 && p.y < cam.h + 16 && cam.scaleAt(p.d) >= n.from) {
-          w = write(n.text, n.hand);
+          w = write(n.text, n.hand, this.dark?.(n.x, n.y));
           if (w) {
             const pad = n.hand === 'land' ? 10 : 2;
             const [hw, hh] = [w.w / dpr / 2 + pad, w.h / dpr / 2];
