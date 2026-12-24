@@ -234,7 +234,7 @@ void main() {
   setWorld(o: World | null, heightOf: ((room: number, x: number, y: number) => number) | null = null): void {
     this.world = o;
     this.heightOf = heightOf;
-    this.labels.setWorld(o, heightOf && o ? (x, y) => heightOf(roomOn(o, x, y, 0), x, y) : undefined);
+    this.labels.setWorld(o, heightOf && o ? (x, y, floor) => heightOf(roomOn(o, x, y, floor), x, y) : undefined);
     this.walkers.clear();
     this.you = null;
   }

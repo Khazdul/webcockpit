@@ -3,10 +3,10 @@
 // where their places are. Those that matter less give way to those that
 // matter more, and come and go softly.
 
-import { DIR_COUNT, INFOMARK_CLASS, INFOMARK_SCALE, INFOMARK_TYPE } from '../../../src/map/model';
+import { DIR_COUNT, DOOR_FLAG, INFOMARK_CLASS, INFOMARK_SCALE, INFOMARK_TYPE } from '../../../src/map/model';
 import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
-import { type World, SIDE, heightAt } from './world';
+import { type World, LAYER_STEP, SIDE, heightAt } from './world';
 
 export interface Inked {
   width: number;
@@ -121,6 +121,8 @@ interface Name {
   x: number;
   y: number;
   z: number;
+  /** The layer it is on. */
+  floor: number;
   text: string;
   hand: HandName;
   /** Seen from this many CSS px a room, to this many. */
@@ -137,8 +139,14 @@ export interface Tag {
   hand: HandName;
 }
 
+/** What the flat map says after a door's name: locked, cannot be picked, slow. */
+function lockOf(f: number): string {
+  const s = `${f & DOOR_FLAG.NEED_KEY ? 'L' : ''}${f & DOOR_FLAG.NO_PICK ? '/NP' : ''}${f & DOOR_FLAG.DELAYED ? 'd' : ''}`;
+  return s && ` [${s}]`;
+}
+
 /** Names of whole lands, from the rooms' areas, and of places, rivers and notes, from the map's own marks. */
-export function namesOf(o: World, height: (x: number, y: number) => number = (x, y) => heightAt(o, x, y)): Name[] {
+export function namesOf(o: World, height: (x: number, y: number, floor: number) => number = (x, y, floor) => heightAt(o, x, y) + floor * LAYER_STEP): Name[] {
   const { map } = o;
   const out: Name[] = [];
   const areas = new Map<string, { n: number; x: number; y: number }>();
@@ -151,33 +159,32 @@ export function namesOf(o: World, height: (x: number, y: number) => number = (x,
     s.y += map.y[r]!;
     areas.set(a, s);
   }
-  const place = (x: number, y: number): [number, number, number] => [x, y, height(x, y)];
+  const place = (x: number, y: number, floor = 0): { x: number; y: number; z: number; floor: number } => ({ x, y, z: height(x, y, floor), floor });
   for (const [text, s] of areas) {
     if (s.n < 10 || /^the (Old East Road|Road to)/.test(text)) continue;
-    const [x, y, z] = place(s.x / s.n + 0.5, s.y / s.n + 0.5);
-    out.push({ x, y, z, text: text.replace(/^the /, ''), hand: 'land', from: 0, to: 13, rank: -s.n });
+    out.push({ ...place(s.x / s.n + 0.5, s.y / s.n + 0.5), text: text.replace(/^the /, ''), hand: 'land', from: 0, to: 13, rank: -s.n });
   }
   const im = map.infomarks;
   for (let i = 0; i < im.count; i++) {
-    if (im.type[i] !== INFOMARK_TYPE.TEXT || im.z1[i] !== 0) continue;
+    if (im.type[i] !== INFOMARK_TYPE.TEXT) continue;
     const text = im.text[i]!.trim();
     if (!text) continue;
     const cls = INFOMARK_CLASS[im.cls[i]!];
-    const [x, y, z] = place(im.x1[i]! / INFOMARK_SCALE + 0.5, im.y1[i]! / INFOMARK_SCALE);
+    const at = place(im.x1[i]! / INFOMARK_SCALE + 0.5, im.y1[i]! / INFOMARK_SCALE, im.z1[i]!);
     const minor = /altar|maze|jail|^MAHAL|WAY$|AREA$|STAIR|zone|area/i.test(text);
-    if (cls === 'locality') out.push({ x, y, z, text, hand: 'town', from: minor ? 14 : 5, to: 1e9, rank: minor ? 300 : 10 });
-    else if (cls === 'river') out.push({ x, y, z, text, hand: 'river', from: 7, to: 1e9, rank: 100 });
-    else if (cls === 'mob') out.push({ x, y, z, text, hand: 'mob', from: 20, to: 1e9, rank: 400 });
-    else out.push({ x, y, z, text, hand: 'note', from: 24, to: 1e9, rank: text.length > 24 ? 700 : 500 });
+    if (cls === 'locality') out.push({ ...at, text, hand: 'town', from: minor ? 14 : 5, to: 1e9, rank: minor ? 300 : 10 });
+    else if (cls === 'river') out.push({ ...at, text, hand: 'river', from: 7, to: 1e9, rank: 100 });
+    else if (cls === 'mob') out.push({ ...at, text, hand: 'mob', from: 20, to: 1e9, rank: 400 });
+    else out.push({ ...at, text, hand: 'note', from: 24, to: 1e9, rank: text.length > 24 ? 700 : 500 });
   }
   const D = [[0.5, 0.98], [0.5, 0.02], [0.98, 0.5], [0.02, 0.5], [0.5, 0.62], [0.5, 0.38]] as const;
   for (const [slot, text] of map.doorNames) {
     const r = Math.floor(slot / DIR_COUNT);
     const d = slot % DIR_COUNT;
-    if (d > 5 || map.z[r] !== 0) continue;
+    if (d > 5) continue;
     const hidden = d < 4 ? (o.side[r * 4 + d]! & 7) === SIDE.HIDDEN : (map.doorFlags[slot]! & 1) !== 0;
-    const [x, y, z] = place(map.x[r]! + D[d]![0], map.y[r]! + D[d]![1]);
-    out.push({ x, y, z: z + 0.25, text, hand: hidden ? 'hidden' : 'door', from: 46, to: 1e9, rank: 600 });
+    const at = place(map.x[r]! + D[d]![0], map.y[r]! + D[d]![1], map.z[r]!);
+    out.push({ ...at, z: at.z + 0.25, text: text + lockOf(map.doorFlags[slot]!), hand: hidden ? 'hidden' : 'door', from: 46, to: 1e9, rank: 600 });
   }
   return out.sort((a, b) => a.rank - b.rank);
 }
@@ -213,7 +220,7 @@ out vec4 o;
 void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
     this.mesh = new Mesh(gl, LAYOUT, new Float32Array(0));
   }
-  setWorld(o: World | null, height?: (x: number, y: number) => number): void {
+  setWorld(o: World | null, height?: (x: number, y: number, floor: number) => number): void {
     this.names = o ? namesOf(o, height) : [];
     this.seen.clear();
   }
@@ -264,7 +271,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
       let want = 0;
       let p: { x: number; y: number; d: number } | null = null;
       let w: Written | null = null;
-      if (layer === 0 && s >= n.from * 0.92 && s <= n.to && n.x > box.minX - 2 && n.x < box.maxX + 2 && n.y > box.minY - 2 && n.y < box.maxY + 2) {
+      if (n.floor === layer && s >= n.from * 0.92 && s <= n.to && n.x > box.minX - 2 && n.x < box.maxX + 2 && n.y > box.minY - 2 && n.y < box.maxY + 2) {
         p = cam.project(n.x, n.y, n.z + 0.1);
         if (p && p.x > -90 && p.x < cam.w + 90 && p.y > -16 && p.y < cam.h + 16 && cam.scaleAt(p.d) >= n.from) {
           w = write(n.text, n.hand);
