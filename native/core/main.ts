@@ -50,6 +50,7 @@ import { MapMarkHub } from '../../src/map/marks';
 import { RoomNotes } from '../../src/map/notes';
 import { lab } from './lab-now';
 import { PlaceWatch } from './place';
+import { NoticeBoard, NoticeWatch, type NoticeWire } from './notices';
 import { RunEventDeriver } from '../../src/runs/events';
 import { type LockManagerLike, Recorder, STATUS as CAPTURE } from '../../src/capture/recorder';
 import { viewSnapshot } from '../../src/settings/types';
@@ -94,6 +95,7 @@ type Wire =
   | ['unsaved', string] // why something is not on the disk; '' when all is
   | RemoteWire
   | ['split', number]
+  | NoticeWire
   | CockpitWire;
 
 /** A change of space loads the page again (src/core/space.ts): here the app starts again. */
@@ -586,6 +588,12 @@ bus.on('link.rtt', ({ ms, suspect }) => menus.bar.link(ms, suspect));
 game.subscribe((part) => part === 'clock' && menus.bar.clock());
 cockpit.onLayout(() => menus.moved());
 
+const notices = new NoticeWatch({
+  bus, game, runs: runEvents, on: () => lab.get().notices, timers: () => store.get().timers, version: () => menus.update.tip(),
+  board: new NoticeBoard({ out, now: Date.now, later: (f, ms) => setTimeout(f, ms), cancel: (t) => clearTimeout(t as ReturnType<typeof setTimeout>) }),
+  now: Date.now, later: (f, ms) => setTimeout(f, ms), cancel: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
+});
+
 let macrosAt = -1;
 let macros = '';
 let listKey = false;
@@ -703,6 +711,8 @@ Object.assign(globalThis, {
     const mine = /^\s*#runs\b\s*(.*?)\s*$/i.exec(text);
     const sky = /^\s*#weather\b\s*(.*?)\s*$/i.exec(text);
     if (sky) return sys(weather.command(sky[1]!));
+    const notice = /^\s*#notice\b\s*(.*?)\s*$/i.exec(text);
+    if (notice) return notice[1]!.toLowerCase() === 'test' ? (sys('One notice of each kind that is on comes in five seconds, if you are somewhere else by then.'), void setTimeout(() => notices.test(), 5000)) : sys('#notice test: a notice of each kind, five seconds from now. The switches are in Settings, Notices.');
     if (mine) return void runs.command(mine[1]!).catch((e: unknown) => sys(`#runs: ${e instanceof Error ? e.message : String(e)}`));
     user(() => script.input(text));
   },
@@ -730,6 +740,8 @@ Object.assign(globalThis, {
   /** A window of the menus' own: its size, or that it is to close or lost the keys; '' the client's (to close: with a character in the game). */
   coreTool: (id: string, what: 'size' | 'close' | 'blur', w: number, h: number, cw: number, ch: number, dpr: number): void => (id ? menus.tools.told(id, what, w, h, cw, ch, dpr) : what === 'close' ? menus.askClose() : menus.ui.top?.blur?.()),
   coreSeen: (on: boolean): void => usage.seen(on),
+  /** One of the app's windows has the keys, or none. */
+  coreKeys: (on: boolean): void => notices.keys(on),
   corePicked: (name: string, bytes: ArrayBuffer, why: string): void => files.picked(name, bytes, why),
   coreSplit: (share: number): void => store.update({ output: { ...store.get().output, splitShare: share } }),
   coreEdit: (key: string, does: EditDoes, text: string): void => remote.done(key, does, text),
@@ -781,6 +793,7 @@ Object.assign(globalThis, {
     tellMacros();
     // The game's text goes first: it does not wait for the panes to be worked out.
     if (batch.some((w) => w[0] === 'line' || w[0] === 'partial')) flush();
+    notices.look();
     if (played) played.flush();
     else cockpit.flush();
     menus.flush();

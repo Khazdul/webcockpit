@@ -74,6 +74,33 @@ pub fn open_link(address: &str) -> Result<(), String> {
     here::open_link(address)
 }
 
+/// Notices from the desktop: Linux has them, the other two not yet (nothing is shown). They stay on this machine.
+/// `heard`: one was pressed, with the desktop's word for the window that is to come forward, or why none could be shown.
+pub struct Notices(here::Notices);
+
+impl Notices {
+    /// Costs nothing until the first one.
+    pub fn start(heard: impl Fn(Result<Option<String>, String>) + Send + Sync + 'static) -> Notices {
+        Notices(here::Notices::start(heard))
+    }
+    /// A new one with the same `key` takes the place of the last.
+    pub fn tell(&self, key: String, title: String, body: String, urgent: bool) {
+        self.0.tell(key, title, body, urgent)
+    }
+    /// Takes one away, or all with ''.
+    pub fn drop(&self, key: String) {
+        self.0.drop(key)
+    }
+    /// All go, before the program does.
+    pub fn end(&self) {
+        self.0.end()
+    }
+}
+/// Puts a window in front, where the desktop allows it.
+pub fn bring_forward(window: &Window, token: Option<String>) {
+    here::bring_forward(window, token)
+}
+
 /// The clipboard, and where the system has one, that of the middle button ("primary").
 pub struct Clipboard(here::Clipboard);
 

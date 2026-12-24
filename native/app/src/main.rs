@@ -52,7 +52,7 @@ use winit::{
     event::{ElementState, KeyEvent, MouseButton, MouseScrollDelta, StartCause, WindowEvent},
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::{Key, ModifiersState, NamedKey},
-    window::{CursorIcon, Window, WindowId},
+    window::{CursorIcon, UserAttentionType, Window, WindowId},
 };
 
 /// Asks for a map file with the desktop's own dialog. A check never opens one: it takes the file in `PICK`.
@@ -86,6 +86,8 @@ const MIN_GAP: Duration = Duration::from_millis(3);
 const STIR: Duration = Duration::from_millis(200);
 /// Half a blink of the caret.
 const BLINK: Duration = Duration::from_millis(500);
+
+const TITLE: &str = "MUME Cockpit";
 
 struct Win {
     /// The client's own, with the game text.
@@ -163,6 +165,8 @@ enum AppEvent {
     End,
     /// `ANSWER` has passed since the core was told that the window is to close.
     Unasked,
+    /// A notice of the desktop's was pressed, with its word for the window; or why there are none.
+    Heard(Result<Option<String>, String>),
     /// Every `LOOK`: can the start page be seen?
     Look,
     /// `--play`
@@ -284,6 +288,12 @@ struct App {
     lit: bool,
     /// One of the app's windows has the keys.
     focused: bool,
+    /// What the core was told of that.
+    told_keys: bool,
+    /// The desktop's notices, from the first one on; none in a check, which says them on stdout.
+    notices: Option<system::Notices>,
+    check: bool,
+    no_notices: bool,
     /// `--shot`: write the picture here at the first drawing after
     /// `--after` seconds (1) and leave.
     shot: Option<(String, Instant)>,
@@ -443,11 +453,43 @@ impl App {
                     self.closing = on.then_some(true);
                     self.asking &= !on || self.unsaved;
                 }
+                CoreEvent::Notice { key, title, body, urgent, unread } => self.notice(key, title, body, urgent, unread),
+                CoreEvent::Unnotice(key) => self.unnotice(key),
                 CoreEvent::Restart => (self.quit, self.restart) = (true, true),
                 CoreEvent::Ready => self.ready = true,
                 CoreEvent::Panel(Panel::Cursor(c)) => self.cursor(&c),
                 CoreEvent::Panel(p) => self.panes.take(p),
             }
+        }
+    }
+
+    /// Somebody who looks elsewhere is told; the window has a mark until they are back.
+    fn notice(&mut self, key: String, title: String, body: String, urgent: bool, unread: u32) {
+        if let Some(w) = &self.win {
+            w.window.set_title(&format!("({unread}) {TITLE}"));
+            if !self.check {
+                w.window.request_user_attention(Some(if urgent { UserAttentionType::Critical } else { UserAttentionType::Informational }));
+            }
+        }
+        if self.check {
+            return println!("notice {key:?} {title:?} {body:?}{} ({unread})", if urgent { " urgent" } else { "" });
+        }
+        let proxy = &self.proxy;
+        self.notices.get_or_insert_with(|| {
+            let proxy = proxy.clone();
+            system::Notices::start(move |h| _ = proxy.send_event(AppEvent::Heard(h)))
+        }).tell(key, title, body, urgent);
+    }
+    /// '': the player is here again.
+    fn unnotice(&mut self, key: String) {
+        if key.is_empty() && let Some(w) = &self.win {
+            w.window.set_title(TITLE);
+            w.window.request_user_attention(None);
+        }
+        if self.check {
+            println!("no notice {key:?}");
+        } else if let Some(n) = &self.notices {
+            n.drop(key);
         }
     }
 
@@ -1436,6 +1478,7 @@ impl App {
                 }
             }
             To(win) => self.to = win,
+            Keys(on) => (self.to_core)(UiEvent::Keys(on)),
             Wait(_) => {}
         }
     }
@@ -1647,7 +1690,7 @@ impl ApplicationHandler<AppEvent> for App {
         if self.win.is_some() {
             return;
         }
-        let mut attrs = Window::default_attributes().with_title("MUME Cockpit");
+        let mut attrs = Window::default_attributes().with_title(TITLE);
         if let Some((w, h, _)) = SIZE.get() {
             attrs = attrs.with_inner_size(winit::dpi::PhysicalSize::new(*w, *h));
         } else {
@@ -1681,6 +1724,11 @@ impl ApplicationHandler<AppEvent> for App {
     }
 
     fn about_to_wait(&mut self, el: &ActiveEventLoop) {
+        // (Here and not at once: from one of the app's windows to another it is lost and got in the same breath.)
+        if self.focused != self.told_keys && !self.playing {
+            self.told_keys = self.focused;
+            (self.to_core)(UiEvent::Keys(self.focused));
+        }
         self.wait(el);
     }
 
@@ -1703,6 +1751,18 @@ impl ApplicationHandler<AppEvent> for App {
             AppEvent::Unasked if self.closing == Some(false) => (self.closing, self.asking) = (None, true),
             AppEvent::Unasked => return,
             AppEvent::Look => return self.look(),
+            AppEvent::Heard(Ok(token)) => {
+                if let Some(w) = &self.win {
+                    system::bring_forward(&w.window, token);
+                }
+                return;
+            }
+            AppEvent::Heard(Err(why)) => {
+                log::say(&format!("the desktop took no notice: {why}"));
+                if !std::mem::replace(&mut self.no_notices, true) {
+                    self.text.line(Line::plain("[SYSTEM] The desktop shows no notices (Settings, Notices).", 6), true);
+                }
+            }
             AppEvent::Sheet(s) => {
                 // `own/<pane>/...` lies in the pane's own window (core/cockpit.ts).
                 let id = s.as_ref().map_or_else(|id| id, |s| &s.place.id);
@@ -2091,6 +2151,10 @@ fn main() {
         still: Instant::now(),
         lit: true,
         focused: false,
+        told_keys: true,
+        notices: None,
+        check: check && std::env::var_os("NOTICES_OF_ITS_OWN").is_none(),
+        no_notices: false,
         shot_after: Duration::from_secs_f32(opt("--after").and_then(|s| s.parse().ok()).unwrap_or(1.0)),
         shot: opt("--shot").map(|p| (p, Instant::now())),
     };
@@ -2104,6 +2168,9 @@ fn main() {
     }
     // The clipboard and the window go before their display does.
     app.clipboard = None;
+    if let Some(n) = app.notices.take() {
+        n.end();
+    }
     app.own.clear();
     app.editors.clear();
     app.tools.clear();

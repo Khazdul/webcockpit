@@ -1,7 +1,7 @@
 //! `--play file`: keys and mouse from a file, for checks in a window nobody
 //! looks at. One step per line; places are shares of the window (0..1):
 //! `type text`, `key Ctrl+PageUp`, `drag x y x y`, `hold x y x y` (and `drop`), `shift on`, `move x y`, `click x y`,
-//! `over pane` (its own window has the mouse and keys; none: the client's), `wheel rows`, `to window` (the menus' own: `profile`; none: the client's), `wait ms`, `close`, `dump` (the text so far to stdout), `shot picture.ppm` (and leave). 30 ms between steps.
+//! `over pane` (its own window has the mouse and keys; none: the client's), `wheel rows`, `to window` (the menus' own: `profile`; none: the client's), `wait ms`, `keys off` (another program has them), `close`, `dump` (the text so far to stdout), `shot picture.ppm` (and leave). 30 ms between steps.
 
 use std::time::Duration;
 use winit::keyboard::{Key, ModifiersState, NamedKey};
@@ -17,6 +17,8 @@ pub enum Step {
     /// The next keys and mouse go to this window of the menus' ('': the client's).
     To(String),
     Wait(u64),
+    /// The app has the keys, or another program (a check's window never gets them).
+    Keys(bool),
     Shot(String),
     Dump,
     /// The mouse and keys are in that pane's own window from here on.
@@ -45,6 +47,7 @@ pub fn parse(text: &str) -> Vec<Step> {
             "wheel" => out.push(Step::Wheel(n[0])),
             "to" => out.push(Step::To(rest.into())),
             "wait" => out.push(Step::Wait(n[0] as u64)),
+            "keys" => out.push(Step::Keys(rest == "on")),
             "over" => out.push(Step::Over(rest.into())),
             "close" => out.push(Step::Close),
             "woke" => out.push(Step::Woke),

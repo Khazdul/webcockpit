@@ -110,6 +110,10 @@ pub enum CoreEvent {
     Ready,
     /// Something is not on the disk, and is lost if the app ends now; or all is.
     Unsaved(bool),
+    /// Something for the desktop to tell the player (core/notices.ts): a new one with the same key takes the place of the last. `unread`: things they have not seen.
+    Notice { key: String, title: String, body: String, urgent: bool, unread: u32 },
+    /// That key's is no more true; '': the player is back, and all go.
+    Unnotice(String),
     /// `#exit`.
     Quit,
     /// The core asks about the window that is to close, or not any more.
@@ -153,6 +157,8 @@ pub enum UiEvent {
     Picked { name: String, bytes: Vec<u8>, why: String },
     /// The start page can be seen, or not (another workspace, minimised).
     Seen(bool),
+    /// One of the app's windows has the keys, or none has.
+    Keys(bool),
     /// `--play`: as if the computer had slept (net.rs `Woke`).
     Woke,
     /// The divider was dragged.
