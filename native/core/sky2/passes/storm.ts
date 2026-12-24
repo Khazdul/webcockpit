@@ -89,7 +89,13 @@ export class Storm implements Pass {
     const { W, H } = s.geom;
     const R = s.random;
     const left = s.band * 0.86;
-    const x = left + (W * 0.94 - left) * (0.08 + 0.86 * R());
+    // Where it is seen: out of a dozen places the one that panes and text hide least.
+    let [x, free] = [W * 0.9, -1];
+    for (let i = 0; i < 12; i++) {
+      const at = left + (W * 0.94 - left) * (0.04 + 0.92 * R());
+      const f = this.seen(s, at) + 0.3 * R();
+      if (f > free) [x, free] = [at, f];
+    }
     const y = H * (k < 1 ? 0.4 + 0.08 * R() : 0.14 + 0.16 * R());
     const strokes: [number, number][] = [[0, 1]];
     let t = 0;
@@ -97,6 +103,16 @@ export class Storm implements Pass {
     const lead = bolt ? 0.13 + 0.06 * R() : 0;
     this.flash = { at: s.T, x, y, k, strokes, lead, down: 0 };
     if (bolt) this.grow(s, x, y);
+  }
+  /** How much of the sky at `x` is open, 0 to 1. */
+  private seen(s: SkyState, x: number): number {
+    const { H, panes } = s.geom;
+    let n = 0;
+    for (let i = 0; i < 12; i++) {
+      const y = H * (0.12 + 0.055 * i);
+      if (s.reach.k(x, y) < 0.4 && !panes.some((p) => x > p.x && x < p.x + p.w && y > p.y && y < p.y + p.h)) n++;
+    }
+    return n / 12;
   }
   /** The bolt from the cloud to somewhere low, with branches that come to nothing. */
   private grow(s: SkyState, x: number, y: number): void {
@@ -120,7 +136,7 @@ export class Storm implements Pass {
         }
       }
     };
-    branch(x, y, clamp(x + (R() - 0.5) * W * 0.24, s.band, W), H * (0.62 + 0.2 * R()), 1.5, 1, 0);
+    branch(x, y, clamp(x + (R() - 0.5) * W * 0.16, s.band, W), H * (0.62 + 0.2 * R()), 1.5, 1, 0);
   }
 
   step(s: SkyState): void {
