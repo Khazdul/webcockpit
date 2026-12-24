@@ -9,7 +9,11 @@ cd "$(dirname "$0")/.." || exit 1
 umask 077
 home=$HOME/.cache/webcockpit-lab-app mine=${MINE:-$HOME/.config/mumecockpit} built=$HOME/.cache/webcockpit-native-lab/release/mumecockpit
 mkdir -p "$home"
-if [ "$1" = install ]; then pgrep -f "^$home/mumecockpit" > /dev/null && { echo "it is running: install when it is closed"; exit 1; }; cp "$built" "$home/new" && mv "$home/new" "$home/mumecockpit" && echo "$home/mumecockpit"; exit; fi
+runs() { pgrep -f "^$home/mumecockpit" > /dev/null; }
+# (A build in use is never replaced: the new one waits as `next` for the start after.)
+if [ "$1" = install ]; then cp "$built" "$home/new" && mv "$home/new" "$home/next"; runs && { echo "in use: taken at the next start"; exit; }; fi
+[ -e "$home/next" ] && ! runs && mv "$home/next" "$home/mumecockpit"
+[ "$1" = install ] && { echo "$home/mumecockpit"; exit; }
 [ -x "$home/mumecockpit" ] || { echo "no build: lab-try.sh install"; exit 1; }
 [ "$1" = fresh ] && { shift; [ -d "$home/data" ] && mv "$home/data" "$home/data-$(date +%m%d-%H%M%S)"; }
 if [ ! -d "$home/data" ]; then
