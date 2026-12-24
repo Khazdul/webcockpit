@@ -42,7 +42,7 @@ By what is drawn within three rooms: hills, mountains or other natural caves mea
 are mounds and 900 covered; a few natural caves that hang together with cellars are covered too. The parchment draws both like buildings.
 
 Cost: 1 to 2 ms more a frame in the thick of Moria (5.6-6.7 to 7.4 ms at 1800 x 1280). Look: `tools/map3d/look.mjs` at "The Royal Antechamber", or in
-the lab's stand-in `goto The Royal Antechamber`. Not done: stairs, furniture.
+the lab's stand-in `goto The Royal Antechamber`. Stairs: `ground3d.md`, "Up and down". Not done: furniture.
 
 ## The text comes first
 

@@ -144,19 +144,20 @@ export function stairShapes(): Readonly<Record<Stair, Trio<Float32Array>>> {
   const rim = (i: number, r: number, y: number): V => {
     const a = (i / arch) * Math.PI;
     const k = r * (1 + 0.09 * Math.sin(i * 2.7 + 1));
-    return [Math.cos(a) * k, y, Math.max(-0.05, Math.sin(a) * k * 1.12 - (i === 0 || i === arch ? 0.05 : 0))];
+    // (Its front leans back: one looks into it from above.)
+    return [Math.cos(a) * k, y + (y < 0 ? 0.12 * Math.sin(a) : 0), Math.max(-0.05, Math.sin(a) * k * 1.12 - (i === 0 || i === arch ? 0.05 : 0))];
   };
   for (let i = 0; i < arch; i++) {
-    const [f, g, h, k] = [0.098, 0.15, 0.175, 0.1].map((r, j) => [r, [-0.1, -0.09, 0.0, 0.11][j]!] as const) as [readonly [number, number], readonly [number, number], readonly [number, number], readonly [number, number]];
-    mouth.flat([0, -0.075, -0.03], rim(i, 0.102, -0.075), rim(i + 1, 0.102, -0.075), Q.DARK);
+    const [f, g, h, k] = [0.108, 0.155, 0.175, 0.1].map((r, j) => [r, [-0.125, -0.115, 0.03, 0.12][j]!] as const) as [readonly [number, number], readonly [number, number], readonly [number, number], readonly [number, number]];
+    mouth.flat([0, -0.1, -0.03], rim(i, 0.112, -0.1), rim(i + 1, 0.112, -0.1), Q.DARK);
     for (const [a, b] of [[f, g], [g, h], [h, k]] as const) mouth.quad(rim(i, a[0], a[1]), rim(i, b[0], b[1]), rim(i + 1, b[0], b[1]), rim(i + 1, a[0], a[1]), Q.ROCK);
     mouth.flat(rim(i, k[0], k[1]), [0, 0.12, -0.05], rim(i + 1, k[0], k[1]), Q.ROCK);
   }
   mouth.lump([-0.14, -0.1, 0.01], [0.045, 0.04, 0.05], 0, 0.2, 84, Q.ROCK, true).lump([0.135, -0.11, 0.0], [0.05, 0.035, 0.04], 0, 0.2, 86, Q.ROCK, true);
   const mouth2 = S();
   for (let i = 0; i < 4; i++) {
-    const p = (j: number, r: number, y: number): V => [Math.cos((j / 4) * Math.PI) * r, y, Math.sin((j / 4) * Math.PI) * r * 1.12];
-    mouth2.flat([0, -0.1, 0], p(i, 0.105, -0.1), p(i + 1, 0.105, -0.1), Q.DARK).quad(p(i, 0.1, -0.1), p(i, 0.17, 0), p(i + 1, 0.17, 0), p(i + 1, 0.1, -0.1), Q.ROCK).flat(p(i, 0.17, 0), [0, 0.12, 0], p(i + 1, 0.17, 0), Q.ROCK);
+    const p = (j: number, r: number, y: number): V => [Math.cos((j / 4) * Math.PI) * r, y + (y < 0 ? 0.12 * Math.sin((j / 4) * Math.PI) : 0), Math.sin((j / 4) * Math.PI) * r * 1.12];
+    mouth2.flat([0, -0.1, 0], p(i, 0.105, -0.1), p(i + 1, 0.105, -0.1), Q.DARK).quad(p(i, 0.1, -0.1), p(i, 0.17, 0.03), p(i + 1, 0.17, 0.03), p(i + 1, 0.1, -0.1), Q.ROCK).flat(p(i, 0.17, 0.03), [0, 0.13, 0], p(i + 1, 0.17, 0.03), Q.ROCK);
   }
   const trail = lid(S(), Q.FLIGHT);
   for (const [i, x] of [-0.12, -0.05, 0.03, 0.1].entries()) for (const s of [-1, 1]) trail.lump([x + 0.012 * Math.sin(i * 3 + s), s * (HY + 0.012), 0.012], [0.042, 0.026, 0.034], 0, 0.2, 50 + i * 2 + s, s > 0 ? Q.TURF : Q.ROCK, s < 0);

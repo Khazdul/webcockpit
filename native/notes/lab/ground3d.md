@@ -54,6 +54,16 @@ second, so what follows the number needs no clock of its own. Frames come by the
 - The parchment does so: ink, washes, caves and drawings by `drawn`, the bare sheet elsewhere; houses and trees rise with it.
 - Names, arrows and the map's layers hide by themselves; the way, marks and the group open their rooms.
 
+**Up and down** (`stairs.ts`, pure, for every style): `stairsOf(world)`: `all` and `at(room, 0 up | 1 down)`, each a `Way`: `what` (up: stair, ladder, cliff, bank,
+tree; down: well, hatch, steps, pit, drop, mouth, trail; null on water), `made` (wood, stone, rock, earth), where (`x`, `y` 0..1 in the room, `size` x `HALF`), `hidden`,
+`climb`, `sky`. Up is always the north-east corner and down the north-west one: leave them free (`onStairs`). It goes by `inside`, the terrain, the
+land (atlas.ts), names, doors and the climb flag. 4810 ways in 4398 of the map's rooms, 669 hidden.
+- `land/stairs.ts` has them as things: `new StairThings(gl, glsl)`, `make(world, under, skip)`, `draw(seen)`; a landscape of another kind gives its own light and mist in `glsl`
+  (`STANDS` in `land/index.ts`). A hole is a lid whose shader works out what one would see through it: the ground is not cut. Three shapes each, at most 400, 90 and 30 triangles.
+- `stair-signs.ts`: the flat map's marks (dot up, cross down, a ladder where one climbs), by themselves over every style from 21 px a room, until the stairs are seen
+  themselves (84 to 104 px); where a roof, rock or trees lie over them also nearer: `Style.covers(way)`. `look.stairs: true`: the style shows them itself (Board, the parchment).
+- No difference to a frame that could be measured (near and in Moria, 1716 x 1056, 2 dots a px).
+
 **Help** (`gl.ts`): `Program` (unknown uniforms are skipped), `Mesh` (indexed, instanced), `texture`, `Floats`; `sheet(n)` in `style.ts`. The app has only the
 GL calls listed in `app/src/map.rs`, and the constants in `gl-shim.js`: add what you miss in both.
 
