@@ -2,6 +2,7 @@
 // numbers file in the shape of review/r8-final-numbers.json (m41-numbers.mjs), a facts file for the movers, and tables.
 //
 //   node notes/research/latency/m69-numbers.mjs [--json review/m69-numbers.json] [--facts page/m69-facts.json]
+//        [--series <text>] [--version <web version>]   (the json's own labels, for a later series by the same script: M72, stage 107)
 //        [--plan <plan file>]   (default $S102C/series-m69.plan; the smoke's plan reduces the smoke)
 //
 // Reads the blocks of the plan under $S102C (default ~/.cache/webcockpit-latency/s102c): <block>.txt and the dumps
@@ -457,8 +458,8 @@ console.log(md);
 const jsonOut = opt('--json');
 if (jsonOut) {
   const out = {
-    series: 'M69, stage 102: the report\'s figures measured again on the final product', made: new Date().toISOString(),
-    build: `dist-main = ${buildLine} (a plain production build of main, version 0.32.0: no bench hooks, no trial switch, the sky free)`,
+    series: opt('--series') ?? 'M69, stage 102: the report\'s figures measured again on the final product', made: new Date().toISOString(),
+    build: `dist-main = ${buildLine} (a plain production build of main, version ${opt('--version') ?? '0.32.0'}: no bench hooks, no trial switch, the sky free)`,
     commit, dates, span,
     rules: { firefox: 'rule W (first whole-window commit >= the output pane\'s DOM mark + 3.6 ms, the mark found by time)', chromium: 'S3 (first output-covering commit >= that mark + 3.6 ms)', terminals: 'first commit after the send', mudlet: 'first commit holding the text area (damage from 0,214; r9 F2)' },
     units: 'ms after the server sends; median and slow tenth (p90) per run (80 sends with the weather off and for the terminals and movers, 200 under a sky; the first dropped); lateShare = the share of replies later than 20 ms; package W and client CPU % during the sends',
