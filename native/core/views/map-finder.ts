@@ -7,7 +7,7 @@ import type { FieldEvent } from '../../../src/panes/script-pane';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import { type Settings, paneLook } from '../../../src/settings/types';
 import { paneBorder, paneEffectiveBg } from '../../../src/theme/color';
-import { type Found, type Hit, PICKS, type Pick, SCOPES, type Scope, type Way, placeOf } from '../map-find';
+import { type Found, type Hit, PICKS, type Pick, RARE, SCOPES, type Scope, type Way, placeOf } from '../map-find';
 import type { About, FromGuide, ToGuide } from '../map-guide';
 import { NOTE_MAX, type OwnNotes, PINS, PIN_COLORS, PIN_NAMES, type PinKind } from '../own-notes';
 import { type Scene, hex } from '../scene';
@@ -297,6 +297,16 @@ export class MapFinder {
   get listOpen(): boolean {
     return this.open || this.about !== null;
   }
+  /** The search is open. */
+  get searching(): boolean {
+    return this.open;
+  }
+  /** Its key: it comes with the keys in it, or goes and the game has them again. */
+  toggle(): void {
+    if (!this.open) return this.start();
+    this.shut();
+    this.env.focus(null);
+  }
   closeList(): void {
     this.shut();
     this.close(true);
@@ -318,6 +328,7 @@ export class MapFinder {
       this.hasty = false;
       const place = placeOf(e.text);
       if (place) this.scope = place.scope;
+      else if (RARE.test(e.text)) this.scope = 'all';
       this.text = place ? place.text : e.text;
       return this.seek(true);
     }
@@ -382,8 +393,6 @@ export class MapFinder {
   /** `#map …`; gives what is to be told. */
   command(args: string): void {
     const { env } = this;
-    const place = placeOf(args);
-    if (place) return this.start(place.text, null, place.scope);
     const [word = '', ...more] = args.split(/\s+/);
     const rest = args.slice(word.length).trim();
     switch (word.toLowerCase()) {
@@ -405,14 +414,20 @@ export class MapFinder {
           env.own.set(a.room, a.key, { text: pin ? rest.slice(pin.length).trim() : rest, ...(pin ? { pin } : {}) });
           env.sys(`Noted on ${a.name}.`);
         });
-      default: {
-        const only = more.length ? null : placeOf(`${word}:`)?.scope;
-        // (Two of them have something to show without a word.)
-        if (only === 'herb' || (only === 'note' && word.toLowerCase() === 'notes')) return this.start('', null, only);
-        const pick = more.length ? null : pickOf(word.toLowerCase());
-        return this.start(pick ? '' : args, pick);
-      }
+      default:
+        return this.look(args);
     }
+  }
+  /** Searches for what is written: `sage`, `note:sage`, or a quick choice by its name. */
+  look(text: string): void {
+    const place = placeOf(text);
+    if (place) return this.start(place.text, null, place.scope);
+    const word = text.toLowerCase();
+    const only = placeOf(`${word}:`)?.scope;
+    // (Two of them have something to show without a word.)
+    if (only === 'herb' || word === 'notes') return this.start('', null, only);
+    const pick = pickOf(word);
+    this.start(pick ? '' : text, pick);
   }
 
   // ------------------------------------------------------------ drawing

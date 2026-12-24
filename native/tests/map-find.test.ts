@@ -49,6 +49,18 @@ it('looks in one place when that is asked for', () => {
   expect(placeOf('sage')).toBe(null);
   expect(placeOf('to:sage')).toBe(null);
 });
+it("looks at doors and the map's flags when that is written", () => {
+  const doors = find('exit:trapdoor');
+  expect(doors.total).toBeGreaterThan(5);
+  expect(doors.hits.every((h) => h.why?.k === 'door' && /trapdoor/i.test(h.why.text))).toBe(true);
+  expect(find('door:trapdoor').total).toBe(doors.total);
+  expect(find('flag:climb').hits[0]!.why).toMatchObject({ k: 'flag', text: expect.stringMatching(/^climb, /) });
+  // Not the rooms one cannot ride in; both words when there are two; none without a word.
+  expect(find('flag:ride').total + find('flag:noride').total).toBeLessThanOrEqual(map.roomCount);
+  expect(find('flag:climb hidden').total).toBeLessThan(find('flag:climb').total);
+  expect(find('flag:')).toMatchObject({ total: 0 });
+  expect(find('flag:shop').hits[0]!.why?.k).toBe('flag');
+});
 it('has the descriptions last', () => {
   expect(find('magnificent scenery overwhelms').hits[0]!.why?.k).toBe('desc');
 });

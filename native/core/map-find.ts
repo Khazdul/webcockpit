@@ -10,7 +10,7 @@
 // of them. And the way to a room, step by step. Pure; in the map's thread.
 
 import { DIR_COUNT, DIR_NAMES, DOOR_FLAG, EXIT_FLAG, LOAD_FLAGS, MOB_FLAGS, TERRAIN, type MapData, foldAscii } from '../../src/map/model';
-import { type PathTree, compressDirs, pathTo, pathTree } from '../../src/map/search';
+import { DOOR_NAMES, EXIT_NAMES, type PathTree, compressDirs, matchRooms, pathTo, pathTree } from '../../src/map/search';
 import type { OwnNote } from './own-notes';
 
 // ------------------------------------------------------------- quick choices
@@ -188,6 +188,8 @@ export function findRooms(map: MapData, q: Query, here: number | null, own: Read
   const pick = q.pick ? PICKS[q.pick] : null;
   const scope = q.scope ?? 'all';
   const nothing: Found = { hits: [], total: 0, here, rooms: [], weak: 0, by: null };
+  const rare = !pick && RARE.exec(q.text);
+  if (rare) return rarely(map, rare, here, q.max);
   // (Alone, Herbs has every herb and Notes the player's own; the other places need a word.)
   if (!ws.length && !pick && scope !== 'herb' && scope !== 'note') return nothing;
   const mine = new Map([...own].map(([r, n]) => [r, { all: flat(n.text), herbs: herbs(n.text) }]));
@@ -198,7 +200,7 @@ export function findRooms(map: MapData, q: Query, here: number | null, own: Read
     return m;
   });
   const by: Record<Scope, number> = { all: 0, name: 0, note: 0, herb: 0, text: 0 };
-  let found: { r: number; more: number; weak: boolean }[] = [];
+  let found: Match[] = [];
   const phrase = ws.length > 1 ? ` ${ws.join(' ')}` : null;
   /** `inside`: also in the middle of a word. */
   const look = (inside: boolean): void => {
@@ -271,20 +273,49 @@ export function findRooms(map: MapData, q: Query, here: number | null, own: Read
   look(false);
   // The middle of a word ("sage" in "passage") only when nothing begins so.
   if (!found.length && ws.some((w) => w.length > 2)) look(true);
+  return answer(map, found, here, q.max, ws.length && !pick ? by : null, (r) => reason(map, ix, r, ws, own.get(r), flags, scope, q.pick ?? null));
+}
+
+interface Match {
+  r: number;
+  more: number;
+  weak: boolean;
+}
+/** What was found in its order, with the way to each. */
+function answer(map: MapData, found: Match[], here: number | null, max = MANY, by: Found['by'], reason: (r: number) => Hit['why'] | undefined): Found {
   const tree = here === null || !found.length ? null : pathTree(map, here);
   const way = byWay(map, tree, here);
   const worth = new Map(found.map((f) => [f.r, way(f.r) + f.more]));
   found.sort((a, b) => Number(a.weak) - Number(b.weak) || worth.get(a.r)! - worth.get(b.r)! || a.r - b.r);
-  const hits = found.slice(0, q.max ?? MANY).map(({ r }): Hit => {
+  const hits = found.slice(0, max).map(({ r }): Hit => {
     const p = tree && pathTo(tree, r);
     const hit: Hit = { room: r, name: map.names[r]!, area: map.areas[r]!, steps: p ? p.steps : null, dirs: p ? p.dirs : null };
-    const why = reason(map, ix, r, ws, own.get(r), flags, scope, q.pick ?? null);
+    const why = reason(r);
     if (why) hit.why = why;
     if (map.loadFlags[r]! & TRAP || (tree && tree.cost[r] !== Infinity && tree.cost[r]! >= 1000)) hit.deadly = true;
     return hit;
   });
   const weak = found.findIndex((f) => f.weak);
-  return { hits, total: found.length, here, rooms: found.map((f) => f.r), weak: weak < 0 ? found.length : weak, by: ws.length && !pick ? by : null };
+  return { hits, total: found.length, here, rooms: found.map((f) => f.r), weak: weak < 0 ? found.length : weak, by };
+}
+
+/** `exit:trapdoor` and `flag:climb`: MMapper's two other places, for those who write them. */
+export const RARE = /^\s*(?:(exits?|doors?)|flags?):(.*)$/i;
+function rarely(map: MapData, m: RegExpExecArray, here: number | null, max?: number): Found {
+  const doors = !!m[1];
+  const res = flat(m[2]!).trim().split(' ').filter(Boolean).map((w) => new RegExp(`(?<![a-z0-9])${w}`, 'i'));
+  const sets = res.map((re) => new Set(matchRooms(map, re, doors ? 'exits' : 'flags')));
+  const found = [...(sets[0] ?? [])].filter((r) => sets.every((s) => s.has(r))).map((r): Match => ({ r, more: 0, weak: false }));
+  const names = (list: readonly string[], bits: number): string | undefined => list.find((n, i) => bits & (1 << i) && n !== 'exit' && res.some((re) => re.test(n)));
+  return answer(map, found, here, max, null, (r) => {
+    for (let s = r * DIR_COUNT; s < (r + 1) * DIR_COUNT; s++) {
+      const door = map.doorNames.get(s) ?? '';
+      const is = doors ? (res.some((re) => re.test(foldAscii(door))) ? door : undefined) : (names(EXIT_NAMES, map.exitFlags[s]!) ?? names(DOOR_NAMES, map.doorFlags[s]!));
+      if (is) return { k: doors ? 'door' : 'flag', text: `${is}, ${DIR_NAMES[s % DIR_COUNT]}` };
+    }
+    const f = FLAGS.find((g) => (g.mob ? map.mobFlags : map.loadFlags)[r]! & g.bit && res.some((re) => re.test(g.said)));
+    return f && { k: 'flag', text: flagName(f.f) };
+  });
 }
 
 /** What besides the name made it a match (or, of a quick choice, tells the rooms apart). */

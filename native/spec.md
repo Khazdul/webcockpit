@@ -112,8 +112,8 @@
 - Runs are recorded as on the web. `#runs` puts the one being played first;
   unsaved ones go after 14 days.
 - Ctrl+Shift+F searches the text above, from the newest up, in the input
-  line's place (Ctrl+F too, when no macro has it: the library's mapsearch
-  does). Enter goes to an older match, Shift+Enter to a newer, Esc ends it.
+  line's place. Ctrl+F opens and closes the search on the map, unless a macro
+  has it; the library's `mapsearch` is not in this app (`core/library.ts`). Enter goes to an older match, Shift+Enter to a newer, Esc ends it.
 - MUME's texts to edit open in a plain window. Alt+J justifies to 79 columns,
   Alt+Q quotes, Alt+P writes plain signs; the rest of a row past 79 is shaded,
   and the bytes are counted against MUME's limit.

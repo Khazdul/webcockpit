@@ -19,7 +19,7 @@ import { lazyDb } from '../../src/panes/context';
 import { MapFiles } from './map-files';
 import { GmcpCache } from '../../src/scripts/gmcp-cache';
 import { ScriptHost } from '../../src/scripts/host';
-import { ScriptLibrary } from '../../src/scripts/library';
+import { regexPattern } from '../../src/scripts/patterns';
 import { realScheduler } from '../../src/script/engine/timers';
 import { SettingsStore } from '../../src/settings/store';
 import { ScriptEngine } from '../../src/script/engine';
@@ -72,6 +72,7 @@ import { Unsaved } from './unsaved';
 import { GameText, type TextWire } from './text';
 import { help } from './help';
 import { linkFetch } from './link';
+import { AppLibrary } from './library';
 import { LuaLater } from './lua-later';
 import { runningMark } from './running';
 import { NEW_USER_SCRIPTS } from '../../src/scripts/bundled';
@@ -421,6 +422,20 @@ function typed(text: string): void {
   user(() => script.input(text));
 }
 
+/** Ctrl+F: the search on the map comes, or goes. */
+function findOnMap(): void {
+  if (map.finder!.searching || (cockpit.isOn('map') && map.ready)) return map.finder!.toggle();
+  sys('No map is shown to search. #panes map on shows it.');
+}
+// `mapsearch <words>`, as the web's script of that name has it: typed, or in an alias. One of the player's own goes first.
+script.system.defineCompiled('alias', 'mapsearch', regexPattern('^mapsearch(?:\\s+(.*))?$', true), {
+  priority: 9,
+  fn: ({ args }) => {
+    if (!cockpit.isOn('map')) cockpit.setOn('map', true);
+    map.finder!.look((args[1] ?? '').trim());
+  },
+});
+
 /** `#panes`: the list; `#panes <name> [on|off|window|client]`. */
 function paneCommand(args: string): void {
   const [name = '', what = ''] = args.toLowerCase().split(/\s+/);
@@ -506,7 +521,7 @@ new RemoteEditService({ bus, send: (pkg, data) => session.gmcp.send(pkg, data), 
 const gmcp = new GmcpCache();
 gmcp.attach(bus, (m) => game.take(m));
 
-const library = new ScriptLibrary();
+const library = new AppLibrary();
 let scripts: ScriptHost | null = null;
 const lua = new LuaLater();
 async function startScripts(): Promise<void> {
@@ -653,6 +668,9 @@ let listKey = false;
 /** Escape, when the window has no use of its own for it (app/src/main.rs): the marks of a search go from the map. */
 const FREE_ESC = 'Escape?';
 let marksKey = false;
+/** Opens and closes the search on the map, while the player has no macro of their own on it. */
+const FIND_KEY = 'Ctrl+F';
+let findFree = false;
 /** The window decides itself whether a key is a macro, so it must know them. */
 function tellMacros(): void {
   const stores = [script.user, script.scripts, script.system];
@@ -664,6 +682,8 @@ function tellMacros(): void {
   listKey = list;
   marksKey = map.finder!.marked;
   const names = [...(list ? ['Escape'] : []), ...(marksKey ? [FREE_ESC] : []), ...stores.flatMap((s) => s.rules('macro').map((r) => r.pattern)).map((k) => normalizeKey(k) ?? k)];
+  findFree = !names.includes(FIND_KEY);
+  if (findFree) names.push(FIND_KEY);
   const key = names.join('\n');
   if (key === macros) return;
   macros = key;
@@ -774,6 +794,7 @@ Object.assign(globalThis, {
   coreKey: (name: string): void => {
     if (name === 'Escape' && cockpit.listOpen) return cockpit.closeLists();
     if (name === FREE_ESC) return map.finder!.unmark();
+    if (name === FIND_KEY && findFree) return findOnMap();
     user(() => void (gate.open() && script.runMacro(name)));
   },
   /** The window in cells, the input line's row among them. */

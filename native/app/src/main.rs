@@ -1626,7 +1626,7 @@ impl App {
             self.on_find_key(key, text);
             return self.draw_soon(el);
         }
-        // (The library's mapsearch has a macro on Ctrl+F, which goes first: with Shift it is always this.)
+        // (Ctrl+F is the search on the map, or a macro of the player's: with Shift it is always this.)
         if self.mods - ModifiersState::SHIFT == ModifiersState::CONTROL && matches!(key, Key::Character(c) if c.eq_ignore_ascii_case("f")) && !self.input.masked {
             self.find = Some(Default::default());
             return self.draw_soon(el);

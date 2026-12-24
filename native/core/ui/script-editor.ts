@@ -4,10 +4,11 @@
 import type { Text, Transaction } from '@codemirror/state';
 import { scriptState } from '../../../src/chrome/frames/scripts-model';
 import { nameAt } from '../../../src/editor/lua-api';
-import { SCRIPT_MANUAL_GROUPS, manualSectionOf, scriptManualSections } from '../../../src/editor/script-reference';
+import { SCRIPT_MANUAL_GROUPS, manualSectionOf } from '../../../src/editor/script-reference';
 import type { ScriptLibrary } from '../../../src/scripts';
 import { syntaxProblem } from '../../../src/scripts/check';
 import { type Draft, draftOf, keepDraft } from '../drafts';
+import { appManual } from '../library';
 import type { Op } from '../scene';
 import { timeAgo } from './ago';
 import { cellOf, ink } from './code-view';
@@ -333,7 +334,7 @@ export class ScriptManual implements Page {
   constructor(private readonly ui: Ui, private readonly over: Over, name?: string) {
     this.flash = new Flash(ui);
     this.manual = new Manual(ui, 'sm', {
-      sections: scriptManualSections, groups: SCRIPT_MANUAL_GROUPS, luaNames: known,
+      sections: appManual, groups: SCRIPT_MANUAL_GROUPS, luaNames: known,
       cls: (c) => luaClass(c as Parameters<typeof luaClass>[0]), take: (z) => (this.zone = z),
     }, this.flash);
     const at = name ? manualSectionOf(name) : -1;
