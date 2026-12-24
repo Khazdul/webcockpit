@@ -316,6 +316,11 @@ export class Weather {
     const pin = (p: Partial<WeatherState>, smooth = true): void => this.signals?.pin((d.pins = { ...d.pins, ...p }), smooth);
     if ('life' in a) post({ t: 'life', word: a.life });
     else if ('month' in a) this.season(a.month);
+    else if ('place' in a) {
+      const look = TRY_PLACES[a.place]!();
+      this.tryPlace(look);
+      pin(isInside(look.kind) ? { weather: null, fog: '' } : { weather: ' ' });
+    }
     else if ('pin' in a) pin(a.pin, !a.instant);
     else if ('emit' in a) post({ t: 'event', name: a.emit, ...(a.data === undefined ? {} : { data: a.data }) });
     else if ('turn' in a) pin(a.turn === 'rise' ? { dayAt: at(a.in) } : { nightAt: at(a.in) });
@@ -428,6 +433,8 @@ export class Weather {
       () => clearTimeout(this.placeTimer),
       () => clearTimeout(telling),
       () => clearInterval(reading),
+      // A level gained: a light runs down the irons.
+      this.h.runs.subscribe((e) => void (e.type === 'level_up' && post({ t: 'life', word: 'gleam' }))),
       this.h.place.subscribe(() => this.tellWorld()),
       bus.on('text.line', () => {
         lines++;

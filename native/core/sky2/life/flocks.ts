@@ -100,6 +100,9 @@ export class Flock {
   private readonly wind: V3 = [0, 0, 0];
   private orbit = { r: 12, a: 0, dir: 1, climb: 0 };
   private life = 60;
+  /** Where the text begins to cover them, a part of the width; the open sky of a great flock, px. */
+  private edge = 0.36;
+  private open: readonly [number, number] | null = null;
   private lead = 0;
   private leadIn = 14;
 
@@ -121,7 +124,9 @@ export class Flock {
     } else {
       // In from beyond the window's right, or from far off; out over the text, where it fades, or up and away.
       const off = (60 + (sp.span * eye.f) / z) / W;
-      const [x0, x1] = ltr ? [0.36, 1 + off] : [1 + off, 0.32];
+      // (Not from deep under the text: they would be a long time on their way before anyone saw them.)
+      const edge = this.edge = o.over ? clamp(o.over[0] / W - 0.07, 0.32, 0.62) : 0.36;
+      const [x0, x1] = ltr ? [edge, 1 + off] : [1 + off, edge - 0.04];
       const a = at(eye, x0 * W, H * (y + R(-0.04, 0.1)), z * R(0.85, 1.35));
       const b = at(eye, R(0.55, 0.8) * W, H * (y + R(-0.05, 0.05)), z);
       const c = at(eye, x1 * W, H * (y - R(-0.04, 0.12)), z * R(0.85, 1.5));
@@ -130,6 +135,7 @@ export class Flock {
         // It comes from behind the dock, turns over the open sky, and goes the same way, higher and farther.
         const [from, to] = o.over;
         const put = (u: number, h: number, zz: number): V3 => at(eye, from + (to - from) * u, H * h, zz);
+        this.open = o.over;
         this.way = { a: put(1.35, y + 0.1, z), b: put(0.42, y, z), c: put(1.5, y - 0.1, z * 1.3), t: 0, len: 1 };
       }
       this.way.len = (dist(this.way.a, this.way.b) + dist(this.way.b, this.way.c) + (n > 60 && o.over ? 0 : dist(a, c))) / 2;
@@ -198,7 +204,7 @@ export class Flock {
       this.along(way.t, this.home);
       if (this.show < 1) this.show = sst(0, 3, this.age);
       // Gone when the last of them is: a long tail takes its time.
-      if (way.t > 1) this.done = way.t > 1.6 || birds.every((b) => { const [x] = seenAt(eye, b.p); return b.p[2] < 2 || x > eye.W + 60 || x < eye.W * 0.4; });
+      if (way.t > 1) this.done = way.t > 1.6 || birds.every((b) => { const [x] = seenAt(eye, b.p); return b.p[2] < 2 || x > eye.W + 60 || x < eye.W * (this.edge + 0.02); });
     }
     if (mode === 'wedge') this.wedge(dt);
     else if (mode === 'flock') this.flock(dt);
@@ -241,6 +247,14 @@ export class Flock {
     // A great flock is a cloud that folds and pours: its heart wanders, and turns run through it.
     const w = many ? Math.cbrt(n) * sp.span * 1.9 : 0;
     const heart: V3 = [home[0] + Math.sin(T * 0.42) * w * 1.7 + Math.sin(T * 0.23 + 2) * w, home[1] + Math.sin(T * 0.57 + 1) * w * 0.75, home[2] + Math.cos(T * 0.37) * w * 1.2];
+    if (this.open) {
+      // It turns before the text, not under it: the nearer, the more it gives way.
+      const [from, to] = this.open;
+      const [x] = seenAt(this.eye, heart);
+      const least = from + (to - from) * 0.42;
+      const soft = (to - from) * 0.25;
+      if (x < least + soft) heart[0] += ((least + soft * Math.exp((x - least - soft) / soft) - x) / this.eye.f) * heart[2];
+    }
     const wide = Math.cbrt(n) * sp.span * 2.6;
     // (Neighbours by a grid of cells, all in arrays that stay: hundreds of birds in a fraction of a ms.)
     const { at, heads, next, want } = (this.room ??= { at: new Float64Array(n * 6), heads: new Int32Array(CELLS), next: new Int32Array(n), want: new Float64Array(n * 3) });
@@ -317,7 +331,7 @@ export class Flock {
       const p: V3 = [home[0] + Math.cos(a) * R, home[1] + o.climb * T * 0.5 + Math.sin(a * 0.5 + i) * R * 0.05 + i * 2, home[2] + Math.sin(a) * R * 0.6];
       const v: V3 = [(p[0] - b.p[0]) / Math.max(dt, 1e-3), (p[1] - b.p[1]) / Math.max(dt, 1e-3), (p[2] - b.p[2]) / Math.max(dt, 1e-3)];
       const first = T <= dt * 1.5;
-      if (!first) b.v = lerp3(b.v, v, Math.min(1, dt * 6));
+      if (!first) b.v = v;
       else b.v = [-Math.sin(a) * o.dir * sp.speed, 0, Math.cos(a) * o.dir * sp.speed];
       b.p = p;
       // It leans in towards the circle's middle, by its speed and the circle's width.
@@ -359,9 +373,29 @@ export class Flock {
   private towards({ p, v, up }: Bird, wx: number, wy: number, wz: number, dt: number, quick: number): void {
     const k = 1 - Math.exp(-dt * quick);
     const [ax, az] = [(wx - v[0]) * quick * 0.5, (wz - v[2]) * quick * 0.5];
+    const [a, b, c, was] = [v[0], v[1], v[2], Math.hypot(v[0], v[1], v[2]) || 1];
     v[0] += (wx - v[0]) * k;
     v[1] += (wy - v[1]) * k;
     v[2] += (wz - v[2]) * k;
+    // Nothing turns on the spot: it flies on through the turn, and only so sharply.
+    const now = Math.hypot(v[0], v[1], v[2]) || 1e-6;
+    const most = quick * 2.2 * dt;
+    let cos = (a * v[0] + b * v[1] + c * v[2]) / (was * now);
+    const pace = Math.max(now, this.sp.speed * 0.6);
+    if (cos < Math.cos(most)) {
+      let [sx, sy, sz] = [v[0] / now - (cos * a) / was, v[1] / now - (cos * b) / was, v[2] / now - (cos * c) / was];
+      let side = Math.hypot(sx, sy, sz);
+      if (side < 1e-3) [sx, sy, sz, side] = [-c, 0, a, Math.hypot(a, c) || 1];
+      cos = Math.cos(most);
+      const sin = Math.sin(most) / side;
+      v[0] = pace * ((a / was) * cos + sx * sin);
+      v[1] = pace * ((b / was) * cos + sy * sin);
+      v[2] = pace * ((c / was) * cos + sz * sin);
+    } else if (pace > now) {
+      v[0] *= pace / now;
+      v[1] *= pace / now;
+      v[2] *= pace / now;
+    }
     p[0] += (v[0] + this.wind[0]) * dt;
     p[1] += (v[1] + this.wind[1]) * dt;
     p[2] += (v[2] + this.wind[2]) * dt;

@@ -321,9 +321,9 @@ void main() {
   float t = p.x + 0.5, wide = max(abs(uA.x), 0.16);          // 0 the quill's end, 1 the tip
   float half_ = 0.155 * smoothstep(0.12, 0.42, t) * sqrt(sat((1.0 - t) * 3.2)) * wide;
   float v = p.y / max(half_, 1e-3);
-  float split_ = smoothstep(0.55, 1.0, abs(v)) * step(0.80, noise(vec2(t * 0.42 + 0.02 * v, uA.z)).r) ;
+  float split_ = smoothstep(0.45, 0.9, abs(v)) * smoothstep(0.74, 0.82, noise(vec2(t * 0.42 + 0.02 * v, uA.z)).r) * smoothstep(0.35, 0.5, t);
   float vane = max(abs(p.y) - half_, max(0.10 - t, t - 1.0));
-  float V = in_(vane) * (1.0 - split_), down_ = exp(-pow(p.y / (0.075 * wide), 2.0)) * smoothstep(0.02, 0.10, t) * smoothstep(0.24, 0.14, t) * step(0.45, noise(p * vec2(1.6, 2.4) + uA.z).r) * 0.7;
+  float V = in_(vane) * (1.0 - split_), down_ = exp(-pow(p.y / (0.075 * wide), 2.0)) * smoothstep(0.02, 0.10, t) * smoothstep(0.24, 0.14, t) * (0.35 + 0.4 * noise(p * vec2(1.6, 2.4) + uA.z).r);
   float quill = in_(abs(p.y) - mix(0.016, 0.005, t)) * step(0.0, t) * step(t, 0.96);
   float cover = max(max(V, down_), quill);
   if (cover < 0.004) { o = vec4(0.0); return; }

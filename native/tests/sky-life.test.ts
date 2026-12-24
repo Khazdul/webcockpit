@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { TRY_PLACES } from '../core/place-look';
 import { LIFE_STEPS } from '../core/sky2/life/demo';
-import { Flock, eyeOf } from '../core/sky2/life/flocks';
+import { Flock, eyeOf, unit } from '../core/sky2/life/flocks';
 import { growFrost } from '../core/sky2/life/frost';
 import { LIFE, Plan, type Seen, THINGS, isLife } from '../core/sky2/life/plan';
 import { NO_WORLD, shower, within, yearOf } from '../core/sky2/life/world';
@@ -81,14 +82,26 @@ describe('the living things of the sky', () => {
   it('has words for all that is planned and shown', () => {
     for (const x of THINGS) expect(isLife(x.word)).toBe(true);
     for (const s of LIFE_STEPS) for (const [, a] of s.acts) if ('life' in a) expect(Object.keys(LIFE)).toContain(a.life);
+    for (const s of LIFE_STEPS) for (const [, a] of s.acts) if ('place' in a) expect(Object.keys(TRY_PLACES)).toContain(a.place);
   });
   it('flies every kind in and out again, and nothing is lost on the way', () => {
     const eye = eyeOf(1728, 1080);
     for (const [kind, mode] of [['goose', 'wedge'], ['crow', 'flock'], ['starling', 'flock'], ['eagle', 'soar'], ['swallow', 'dart'], ['owl', 'pass']] as const) {
       const f = new Flock(kind, mode, 12, eye, rng(5), {});
       let t = 0;
-      for (; t < 240 && !f.done; t += 1 / 30) f.step(1 / 30);
+      let turned = 0;
+      const was = f.birds.map((b) => unit([...b.v]));
+      for (; t < 240 && !f.done; t += 1 / 30) {
+        f.step(1 / 30);
+        // (No bird turns on the spot: radians from one picture to the next.)
+        f.birds.forEach((b, i) => {
+          const v = unit([...b.v]);
+          if (t > 0.1) turned = Math.max(turned, Math.acos(Math.min(1, v[0] * was[i]![0] + v[1] * was[i]![1] + v[2] * was[i]![2])));
+          was[i] = v;
+        });
+      }
       expect(f.done, kind).toBe(true);
+      expect(turned, kind).toBeLessThan(0.5);
       expect(t).toBeGreaterThan(3);
       for (const b of f.birds) expect([...b.p, ...b.v, ...b.up].every(Number.isFinite)).toBe(true);
     }

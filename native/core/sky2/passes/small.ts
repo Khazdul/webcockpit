@@ -662,7 +662,7 @@ class Feather implements Thing {
   back(d: Draw, pen: Pen): void {
     const { s } = d;
     const seen = s.out * (1 - 0.75 * s.reach.k(this.x, this.y));
-    pen.put(d, 'feather', this.x, this.y, { size: 27, seen, along: [Math.cos(this.a), Math.sin(this.a)], out: [Math.sin(this.a), -Math.cos(this.a)], a: [this.broad, 0.42 + 0.14 * Math.cos(this.ph * 2), this.own, 0], more: { uCol: this.color }, box: round(this.x, this.y, 20) });
+    pen.put(d, 'feather', this.x, this.y, { size: 27, seen, along: [Math.cos(this.a), Math.sin(this.a)], out: [Math.sin(this.a), -Math.cos(this.a)], a: [this.broad, 0.17 + 0.09 * Math.cos(this.ph * 2), this.own, 0], more: { uCol: this.color }, box: round(this.x, this.y, 20) });
   }
 }
 
@@ -684,7 +684,7 @@ class Fires implements Thing {
     this.y = s.geom.H * 0.74;
     let u = R(-0.32, -0.12);
     this.list = Array.from({ length: 2 + Math.floor(R(0, 1.9)) }, (_, i) => {
-      const f = { u, z: R(1.9, 2.7), from: 4 + i * R(3, 7), to: this.life - (i === 1 ? R(18, 30) : R(4, 9)), own: R(0, 9) };
+      const f = { u, z: R(1.2, 1.8), from: 4 + i * R(3, 7), to: this.life - (i === 1 ? R(18, 30) : R(4, 9)), own: R(0, 9) };
       u += R(0.10, 0.24);
       return f;
     });
