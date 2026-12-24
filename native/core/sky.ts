@@ -226,7 +226,7 @@ Object.assign(globalThis, {
       fresh.handle(m);
       return freshLoop();
     }
-    if (m.t === 'place' || m.t === 'world' || m.t === 'text' || m.t === 'life') return;
+    if (m.t === 'place' || m.t === 'world' || m.t === 'text' || m.t === 'words' || m.t === 'life') return;
     if (m.t !== 'off') return engine?.handle(m);
     end();
     host.skyPresent(0, 0, false);

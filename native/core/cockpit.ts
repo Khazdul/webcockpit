@@ -589,6 +589,29 @@ export class Cockpit {
     });
     return { W: view.W, H: view.H, cell: view, out: px(last.game), panes };
   }
+  /** Counts what the panes have drawn: the same number, the same words. */
+  drawn = 0;
+  /** What is written in the panes and where the map is, for what lives on their edges: [left, top, right, bottom, …], logical px. */
+  words(): number[] {
+    const out: number[] = [];
+    if (this.covered) return out;
+    const { w, h } = this.view;
+    for (const b of this.boxes) {
+      const c = this.contentOf(b);
+      const put = (x: number, y: number, x1: number, y1: number): void => void out.push(Math.round((c.x + x) * w), Math.round((c.y + y) * h), Math.round((c.x + x1) * w), Math.round((c.y + y1) * h));
+      // (Its title, wherever that stands: the first row to the left.)
+      out.push(Math.round(b.rect.x * w), Math.round(b.rect.y * h), Math.round((b.rect.x + (this.panes.get(b.id)?.title() ?? '').length + 4) * w), Math.round((b.rect.y + 1.2) * h));
+      if (b.id === 'map') put(0, 0, c.w, c.h);
+      for (const f of this.scenes.get(b.id)?.fields ?? []) put(f.x, f.y, f.x + f.w, f.y + 1);
+      for (const o of this.scenes.get(b.id)?.ops ?? []) {
+        if (o[0] === 't') o[3].trim() && put(o[1], o[2], o[1] + o[3].length, o[2] + 1);
+        else if (o[0] === 'i') put(o[1], o[2], o[1] + (o[3] * h) / w, o[2] + o[3]);
+        else if (o[0] === 'm') put(0, 0, c.w, c.h);
+        else if (o[0] === 'r' && !(o[3] > c.w * 0.9 && o[4] > c.h * 0.6)) put(o[1], o[2], o[1] + o[3], o[2] + o[4]);
+      }
+    }
+    return out;
+  }
   /** Over the weather a glass float shows no pane and no dock under it, but the text (src/layout/float-holes.ts). */
   private cutsOf(b: PaneBox): Op[] {
     const r = this.last!;
@@ -807,6 +830,7 @@ export class Cockpit {
         const s = new Scene(cell ?? this.view, own ? 'own' : box?.dock === 'float' ? 'float' : 'dock', (at?.id === id && this.hotAt(at)?.name) || null, !!box?.framed, !!box && (box.framed || !!box.docked?.head), at?.id === id && !this.drag ? at : null);
         p.render(s, cols, rows, this.theme(id));
         this.scenes.set(id, s);
+        this.drawn++;
         if (own) {
           // (Its window tells its cell when it has opened: then its sheets are drawn.)
           if (cell) this.sheets.put(`own/${id}`, `own/${id}/`, s.sheets, cell.w / 2, 0, cell.dpr, -1000);

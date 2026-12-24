@@ -6,7 +6,8 @@ import { type Draw, FAST, type Pass } from '../pass';
 import { Quads, later } from '../gl';
 import type { SkyState } from '../state';
 import { clamp, sst } from '../../../../src/weather/worker/env';
-import { type Ledge, type Life, ledges } from '../life/life';
+import { type Seat, seated, seats } from '../life/clear';
+import type { Life } from '../life/life';
 
 const GLOW_V = `
 layout(location=0) in vec4 aAt;     // x, y, how big (px), how bright
@@ -75,7 +76,7 @@ export class Night implements Pass {
   private flies: Fly[] = [];
   private fly = { t: 0, life: 0 };
   private moths: Moth[] = [];
-  private lamp: { t: number; life: number; at: Ledge; x: number } | null = null;
+  private lamp: { t: number; life: number; at: Seat; x: number } | null = null;
   constructor(private readonly life: Life) {}
 
   step(s: SkyState, dt: number): void {
@@ -128,10 +129,10 @@ export class Night implements Pass {
   private stepMoths(s: SkyState, dt: number): void {
     const r = Math.random;
     if (this.life.has('moths')) {
-      const all = ledges(s);
+      const all = seats(s, 42, 46);
       const at = all[Math.floor(r() * all.length)];
       if (at) {
-        const x = at.hood ? (at.hood[0] + at.hood[1]) / 2 : at.x + 52;
+        const x = at.x0 + (at.x1 - at.x0) * r();
         this.lamp = { t: 0, life: 45 + 40 * r(), at, x };
         this.moths = Array.from({ length: 1 + Math.floor(r() * 2.6) }, () => ({ x: x + (r() < 0.5 ? -1 : 1) * (60 + 60 * r()), y: at.y - 50 - 40 * r(), vx: 0, vy: 0, size: 5.5 + 3.5 * r(), ph: r() * 6, a: 0, sits: 0, kind: r(), own: r() * 100 }));
       }
@@ -139,7 +140,7 @@ export class Night implements Pass {
     const { lamp } = this;
     if (!lamp) return;
     lamp.t += dt;
-    if (s.day > 0.6 || s.out < 0.3 || !ledges(s).includes(lamp.at)) lamp.life = Math.min(lamp.life, lamp.t + 1.5);
+    if (s.day > 0.6 || s.out < 0.3 || !seated(s, lamp.at, lamp.x, 30, 40)) lamp.life = Math.min(lamp.life, lamp.t + 1.5);
     if (lamp.t > lamp.life) return void ([this.lamp, this.moths] = [null, []]);
     const T = s.T;
     for (const m of this.moths) {

@@ -21,6 +21,7 @@ import { Perch } from './perch';
 import { Rain } from './rain';
 import { Rays } from './rays';
 import { Rims } from './rims';
+import { Small } from './small';
 import { Snow } from './snow';
 import { Storm } from './storm';
 import { Wonders } from './wonders';
@@ -32,6 +33,6 @@ export const passes = (): Pass[] => {
   return [
     life, new Heaven(), new Aurora(life), new Meteors(life), new Wonders(life, bird), new Clouds(), new Storm(), rays, new Ground(), new Birds(life, bird),
     // (Rain and fog that are still on their way out stay outside a cave's mouth.)
-    new Fog(), new Rain(), new Snow(), new Cave(), new House(), new Darkness(), new Drift(life), new Night(life), new Glass(life), new Rims(), new Perch(life, bird), new Body(),
+    new Fog(), new Rain(), new Snow(), new Cave(), new House(), new Darkness(), new Drift(life), new Night(life), new Glass(life), new Rims(), new Perch(life, bird), new Small(life, bird), new Body(),
   ];
 };

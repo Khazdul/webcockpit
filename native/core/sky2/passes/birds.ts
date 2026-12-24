@@ -42,7 +42,11 @@ export class Birds implements Pass {
     if (!this.flocks.length) return;
     if (s.mix.heavy > 0.5 || s.flash.k > 0.4 || s.out < 0.4) for (const f of this.flocks) f.leave();
     for (const f of this.flocks) f.step(dt);
+    life.plan.wait(12);
+    const had = this.flocks.length;
     this.flocks = this.flocks.filter((f) => !f.done && s.out > 0.02);
+    // Sometimes one of them has left something.
+    if (this.flocks.length < had && s.day > 0.4) life.plan.after('feather', 0.3);
   }
   /** What flies here on a day like any other. */
   private usual(s: SkyState, add: (kind: Kind, mode: Flock['mode'], n: number, o?: ConstructorParameters<typeof Flock>[5]) => void, R: (a: number, b: number) => number): void {

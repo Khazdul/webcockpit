@@ -1,7 +1,7 @@
 // Pictures of the app's own sky (core/sky2) without the app, in a browser with
 // no window: node tools/sky-sheet.mjs <shots.json> <folder> [--over text.png]
 // [--sheet columns]. The shots: { name: { state: { weather: "~", clock: "day",
-// sunU: 0.5 }, after: 12, set: -20, events: [[0.2, "strike"]], panes: "floats",
+// sunU: 0.5 }, after: 12, set: -20, events: [[0.2, "strike"]], panes: "floats", film: {…},
 // size: [900, 600], from: {…}, change: 4 } } (core/sky2/check.ts `Shot`). Beside each name: what the
 // card took, the light behind the window's three parts (left, middle, panes: WCAG luminance, the brightest hundredth), and
 // what it does to the game's words: their contrast on the brightest place behind them, for the plain text, the dim, the dark
@@ -10,7 +10,8 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { chromium } from '@playwright/test';
 import { build } from 'esbuild';
 
@@ -39,6 +40,13 @@ const against = (l, back) => (l + 0.05) / (back + 0.05);
 let bad = 0;
 for (const [name, o] of Object.entries(shots)) {
   const r = await page.evaluate((x) => sky.shot(x), o);
+  if (o.film) {
+    const [cw, ch] = o.film.crop.slice(2).map((v) => Math.floor(((o.scale ?? 2) * v) / 2) * 2);
+    const ff = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'image2pipe', '-framerate', '30', '-c:v', 'mjpeg', '-i', '-', '-vf', `crop=${cw}:${ch}:0:0,scale='min(1600,iw)':-2:flags=lanczos`, '-c:v', 'libx264', '-crf', '20', '-g', '900', '-preset', 'slow', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', path.join(out, `${name}.mp4`)], { stdio: ['pipe', 'inherit', 'inherit'] });
+    for (let f; (f = await page.evaluate(() => sky.next())); ) if (!ff.stdin.write(Buffer.from(f, 'base64'))) await once(ff.stdin, 'drain');
+    ff.stdin.end();
+    await once(ff, 'close');
+  }
   const at = path.join(out, `${name}.png`);
   fs.writeFileSync(at, Buffer.from(r.png, 'base64'));
   names.push(at);

@@ -39,7 +39,7 @@ export type ToEngine = Exclude<MainToWorker, { t: 'init' }> | PlaceSaid | ToLife
 /** Where the character is, settled (core/weather.ts); `jump`: at once, for a try. */
 export type PlaceSaid = { t: 'place'; look: Look; seed: number; jump?: boolean };
 /** What the living things want to know (life/): where and when it is, that the text moves, and what is asked for by name. */
-export type ToLife = { t: 'world'; world: World } | { t: 'text'; lines: number } | { t: 'life'; word: LifeWord };
+export type ToLife = { t: 'world'; world: World } | { t: 'text'; lines: number } | { t: 'words'; at: number[] } | { t: 'life'; word: LifeWord };
 
 /** Nothing moves and nothing is to be seen: it looks again so often, ms. */
 const IDLE_MS = 250;
@@ -181,6 +181,9 @@ void main() {
       }
       case 'world':
         s.world = m.world;
+        return;
+      case 'words':
+        s.words = m.at;
         return;
       case 'text':
         return this.tell('text', m.lines);

@@ -11,6 +11,7 @@ import { Later, type Program, Quads, full as cover, later, texture } from '../gl
 import type { SkyState } from '../state';
 import { clamp, ease, lerp, sst } from '../../../../src/weather/worker/env';
 import type { PaneGeom } from '../../../../src/weather/protocol';
+import { wall } from '../life/clear';
 import { type Life, openSky } from '../life/life';
 import { grow } from '../life/frost';
 
@@ -214,6 +215,8 @@ export class Glass implements Pass {
   private drops: Drop[] = [];
   private hangs: Hang[] = [];
   private beads: Bead[] = [];
+  /** What runs down the dock's iron when one comes in from the rain. */
+  private runs: Drop[] = [];
   private icicles: Icicle[] = [];
   /** 0 to 1: how wet it is, the frost, the dew, the ice. */
   private wet = 0;
@@ -275,8 +278,29 @@ export class Glass implements Pass {
     }
   }
 
+  private down(s: SkyState, dt: number): void {
+    const r = Math.random;
+    if (this.life.has('drip')) {
+      const on = wall(s, 8);
+      if (on) for (let i = 0; i < 9; i++) this.runs.push({ x: on.x + 0.5 + (on.b - 1) * r(), y: lerp(on.y0, on.y1, r() ** 1.4), r: 1.5 + 1.5 * r(), v: 0, own: r(), shed: 0.2 + 5 * r(), sway: on.y1 });
+    }
+    for (const d of this.runs) {
+      // (`shed`: how long it hangs where it is; `sway`: where the iron ends.)
+      d.shed -= dt;
+      if (d.shed > 0) continue;
+      const stick = Math.sin(d.y * 0.11 + d.own * 40) + Math.sin(d.y * 0.043 + d.own * 13);
+      const to = stick > 1.1 ? 5 : 70 + 60 * (d.r - 1.5);
+      d.v = ease(d.v, to, dt, to < d.v ? 0.10 : 0.5);
+      d.y += d.v * dt;
+      d.r -= 0.0035 * d.v * dt;
+      if (d.y > d.sway) d.r = 0;
+    }
+    this.runs = this.runs.filter((d) => d.r > 0.8);
+  }
+
   step(s: SkyState, dt: number): void {
     const { life, until } = this;
+    this.down(s, dt);
     const { mix: m } = s;
     const r = Math.random;
     if (this.laid !== s.laid) this.place(s);
@@ -392,6 +416,7 @@ export class Glass implements Pass {
   }
 
   wants(s: SkyState): number {
+    if (this.runs.length) return FAST;
     if (s.out < 0.01) return 0;
     if (this.hangs.some((h) => h.v > 0)) return FAST;
     if (this.drops.some((d) => d.v > 0)) return SLOW + 4;
@@ -503,6 +528,7 @@ export class Glass implements Pass {
     }
     for (const h of this.hangs) q.push(h.x, h.y, Math.max(0.4, h.v < 0 ? h.r : h.r * 0.9), h.v > 60 ? 2.6 : 1.3, s.out * 0.9, h.own, 2, 0);
     const drop = this.dropP.get();
+    for (const h of this.runs) q.push(h.x, h.y, h.r, 1.15 + Math.min(0.9, h.v / 90), 0.95, h.own, 0, 0);
     if (q.n && drop) {
       drop.use(d, { uSky: sky });
       q.draw();
