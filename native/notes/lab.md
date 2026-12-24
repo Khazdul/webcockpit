@@ -77,6 +77,9 @@ The map's weather (20:44): rain and clouds right as they are; fog thinner about 
 path in the water a little weaker. The houses' style: they want to see more before they choose. The app is not locked to one map file: `map3d/atlas.ts` says which land a room is in.
 The lands (pictures place/19, 20): "looks right, but we need to look closer later": take it up again when the houses' style is chosen.
 
+From a quick try of the build, 2026-12-24, 21:40: ways up and down do not show on Parchment and Landscape: a cave's opening, stairs or the like (track `place`); an icon that
+brings the map back to the character after the view has been dragged away (track `search`).
+
 ## Rules for every track
 
 1. A worktree and a branch each: `../webcockpit-lab-<track>`, `native/lab-<track>`, from `native/lab`. Commit small and often there,
