@@ -137,6 +137,7 @@ void main() {
     float hole = (0.35 + 0.4 * odd.x) * (1.0 - smoothstep(0.04, 0.42, length((fract(at) - 0.5 + (odd - 0.5) * 0.2) * vec2(1.0, 1.0 + odd.y) + (d2.rg - 0.5) * 0.5)));
     vec3 r = mix(vec3(0.085, 0.082, 0.075), vec3(0.165, 0.155, 0.135), d2.b * 0.5 + d1.b * 0.5) * mix(1.0, 0.16, hole);
     low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a);
+    low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
   if (k.b == 3) {
     // In the rock: no sun comes; a cold gleam from above, warmer here and there (its fires: live.ts).
@@ -336,6 +337,7 @@ void main() {
     vec3 cave = a * (vec3(0.46, 0.50, 0.60) * (0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) + lantern(vP, n)) * ao;
     vec3 open = lit(a * 0.8, n, vP, sunAt(vP, n), 0.9);
     vec3 shut = lit(mix(vec3(0.085, 0.082, 0.075), vec3(0.18, 0.165, 0.14), g.b), n, vP, sunAt(vP, n), 0.9);
+    shut = mix(uMist.rgb * 0.16 + shut * 0.06, shut, uOutside);
     col = mix(shut, mix(open * 0.8, cave, in_), uCave);
   } else {
     float sh = mix(1.0, sunAt(vP, n), mix(0.3, 1.0, smoothstep(0.6, 1.9, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
