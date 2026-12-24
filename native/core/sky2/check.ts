@@ -43,9 +43,9 @@ function geometry(o: Shot): Geometry {
   const [W, H] = o.size ?? [W0, H0];
   const pane = (id: string, x: number, y: number, w: number, h: number, more: Partial<PaneGeom>): PaneGeom => ({ id, x, y, w, h, box: { x, y, w, h }, border: 6, label: id, floating: false, z: 0, clear: false, bg: null, ...more });
   const dock = pane('dock:right', W * 0.7023, 0, W * 0.2977, H, { border: 4, rims: [{ side: 'l', a0: 0, a1: H }] });
-  const line = (id: string, y: number): PaneGeom => pane(id, W * 0.7023 + 4, y * H, W * 0.2977 - 4, H * 0.12, { border: 0 });
+  const line = (id: string, y: number, y1: number): PaneGeom => pane(id, W * 0.7023 + 4, y * H, W * 0.2977 - 4, H * (y1 - y), { border: 0 });
   const f = (id: string, x: number, y: number, w: number, h: number, z: number): PaneGeom => pane(id, x * W, y * H, w * W, h * H, { floating: true, z, plate: { x: x * W + 30, w: 90, y1: y * H + 17, lip: 2, r: 4 } });
-  const panes = o.panes === 'none' ? [] : o.panes === 'floats' ? [f('character', 0.68, 0.05, 0.3, 0.2, 1), f('map', 0.6, 0.32, 0.38, 0.42, 2), f('group', 0.44, 0.14, 0.18, 0.13, 3)] : [dock, line('group', 0.21), line('map', 0.335), line('comm', 0.733)];
+  const panes = o.panes === 'none' ? [] : o.panes === 'floats' ? [f('character', 0.68, 0.05, 0.3, 0.2, 1), f('map', 0.6, 0.32, 0.38, 0.42, 2), f('group', 0.44, 0.14, 0.18, 0.13, 3)] : [dock, line('character', 0, 0.171), line('group', 0.171, 0.291), line('map', 0.291, 0.7), line('comm', 0.7, 1)];
   return { W, H, dpr: 1, out: { x: 0, y: 0, w: W * 0.7, h: H - 32 }, panes, protect: { solidTop: H - 28, fadeTop: H - 74, left: 0 }, cell: { w: 10, h: 18, size: 17, font: '17px Hack' } };
 }
 

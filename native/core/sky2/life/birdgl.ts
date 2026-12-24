@@ -20,6 +20,7 @@ const FORMS: Readonly<Record<Shape, Form>> = {
   bat: { arm: [0.4, 0.24, 0.12, 0.46], hand: [0.5, 0.05, 0, 1], body: [0.18, -0.18, 0.08, 0.07], tail: [0.1, 0.07, 0.3, 0.075] },
   owl: { arm: [0.44, 0.09, 0.04, 0.42], hand: [0.42, 0.26, 0.4, 0], body: [0.2, -0.22, 0.12, 0.12], tail: [0.2, 0.12, -0.15, 0.125] },
   swan: { arm: [0.43, 0.1, 0.12, 0.27], hand: [0.25, 0.11, 0.45, 0], body: [0.8, -0.38, 0.09, 0.026], tail: [0.1, 0.07, -0.2, 0.038] },
+  dragon: { arm: [0.38, 0.26, 0.2, 0.42], hand: [0.52, 0.05, 0, 1], body: [0.62, -0.42, 0.055, 0.022], tail: [0.74, 0.012, -0.12, 0.036] },
 };
 const table = (k: keyof Form): string => `const vec4 ${k.toUpperCase()}[${SHAPES.length}] = vec4[](${SHAPES.map((s) => `vec4(${FORMS[s][k].map((v) => v.toFixed(3)).join(',')})`).join(', ')});`;
 

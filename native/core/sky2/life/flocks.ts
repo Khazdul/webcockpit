@@ -21,7 +21,7 @@ export const at = (e: Eye, sx: number, sy: number, z: number): V3 => [((sx - e.c
 export const seenAt = (e: Eye, p: Readonly<V3>): [number, number] => [e.cx + (e.f * p[0]) / p[2], e.hy - (e.f * p[1]) / p[2]];
 
 /** The shapes, in the order of the shader's table (passes/birds.ts). */
-export const SHAPES = ['goose', 'crow', 'gull', 'swallow', 'eagle', 'songbird', 'bat', 'owl', 'swan'] as const;
+export const SHAPES = ['goose', 'crow', 'gull', 'swallow', 'eagle', 'songbird', 'bat', 'owl', 'swan', 'dragon'] as const;
 export type Shape = (typeof SHAPES)[number];
 
 export interface Species {
@@ -41,12 +41,12 @@ export interface Species {
   color: Readonly<V3>;
 }
 export const SPECIES = {
-  goose: { shape: 'goose', span: 1.7, speed: 7, hz: 2.6, amp: 0.5, lift: 0.08, beat: 9, glide: 0.8, color: [0.2, 0.17, 0.15] },
-  swan: { shape: 'swan', span: 2.3, speed: 7.5, hz: 1.9, amp: 0.5, lift: 0.1, beat: 14, glide: 0.4, color: [0.92, 0.93, 0.95] },
-  crow: { shape: 'crow', span: 0.95, speed: 5.5, hz: 2.5, amp: 0.62, lift: 0.12, beat: 3.5, glide: 1.6, color: [0.05, 0.055, 0.07] },
+  goose: { shape: 'goose', span: 1.7, speed: 4.4, hz: 2.3, amp: 0.5, lift: 0.08, beat: 9, glide: 0.8, color: [0.2, 0.17, 0.15] },
+  swan: { shape: 'swan', span: 2.3, speed: 4.8, hz: 1.7, amp: 0.5, lift: 0.1, beat: 14, glide: 0.4, color: [0.92, 0.93, 0.95] },
+  crow: { shape: 'crow', span: 0.95, speed: 4.2, hz: 2.5, amp: 0.62, lift: 0.12, beat: 3.5, glide: 1.6, color: [0.05, 0.055, 0.07] },
   raven: { shape: 'crow', span: 1.3, speed: 5.5, hz: 2, amp: 0.55, lift: 0.1, beat: 2.2, glide: 3.5, color: [0.045, 0.05, 0.065] },
   gull: { shape: 'gull', span: 1.35, speed: 5, hz: 1.7, amp: 0.45, lift: 0.14, beat: 2, glide: 4.5, color: [0.86, 0.88, 0.92] },
-  dove: { shape: 'songbird', span: 0.68, speed: 7, hz: 4.2, amp: 0.75, lift: 0.3, beat: 3, glide: 0.9, color: [0.42, 0.44, 0.5] },
+  dove: { shape: 'songbird', span: 0.68, speed: 5.6, hz: 4.2, amp: 0.75, lift: 0.3, beat: 3, glide: 0.9, color: [0.42, 0.44, 0.5] },
   finch: { shape: 'songbird', span: 0.34, speed: 4.6, hz: 7, amp: 0.8, lift: 0.05, beat: 0.55, glide: 0.4, bound: true, color: [0.24, 0.19, 0.14] },
   starling: { shape: 'songbird', span: 0.4, speed: 8, hz: 5.5, amp: 0.6, lift: 0.04, beat: 1.6, glide: 0.5, color: [0.07, 0.07, 0.09] },
   swallow: { shape: 'swallow', span: 0.36, speed: 7.5, hz: 5, amp: 0.65, lift: 0.06, beat: 0.8, glide: 1.3, color: [0.07, 0.09, 0.17] },
@@ -54,6 +54,7 @@ export const SPECIES = {
   greatEagle: { shape: 'eagle', span: 15, speed: 15, hz: 0.5, amp: 0.4, lift: 0.12, beat: 4, glide: 16, color: [0.2, 0.135, 0.075] },
   bat: { shape: 'bat', span: 0.32, speed: 3.6, hz: 7.5, amp: 0.95, lift: 0.1, beat: 1.4, glide: 0.16, color: [0.2, 0.16, 0.15] },
   owl: { shape: 'owl', span: 0.95, speed: 3.4, hz: 1.7, amp: 0.5, lift: 0.1, beat: 1.8, glide: 2.8, color: [0.78, 0.7, 0.56] },
+  dragon: { shape: 'dragon', span: 46, speed: 11, hz: 0.42, amp: 0.55, lift: 0.12, beat: 5, glide: 3.5, color: [0.03, 0.026, 0.03] },
 } as const satisfies Record<string, Species>;
 export type Kind = keyof typeof SPECIES;
 

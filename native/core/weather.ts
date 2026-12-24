@@ -23,6 +23,9 @@ import type { Cockpit } from './cockpit';
 import type { PlaceWatch } from './place';
 import type { ToSky } from './sky';
 import { lab } from './lab-now';
+import { LIFE_STEPS, type LifeAct } from './sky2/life/demo';
+import { LIFE, isLife } from './sky2/life/plan';
+import type { World } from './sky2/life/world';
 
 export interface WeatherHost {
   bus: Bus;
@@ -65,6 +68,12 @@ const TRY: Readonly<Record<string, () => Partial<WeatherState>>> = {
 /** And what it can let happen once. */
 const EVENTS: readonly WeatherEvent[] = ['strike', 'gust', 'birds', 'glimpse', 'shoot', 'insect', 'darkness.start', 'darkness.end'];
 
+/** The living things of the app's own sky (sky2/life/plan.ts), and a season to have them in. */
+const SEASONS: Readonly<Record<string, number>> = { spring: 4.2, summer: 7, autumn: 9.8, winter: 0 };
+const LIVES = Object.keys(LIFE).filter((w) => !(EVENTS as readonly string[]).includes(w));
+/** Lines from the game are told to the sky together, so often at the most, ms: a bird on a pane minds them. */
+const TEXT_MS = 250;
+
 const RATED: readonly Face[] = ['poor', 'meh', 'good', 'great', 'superb'];
 const NO_RATER = new KillRater();
 const isKill = (e: RunEvent): boolean => e.type === 'kill' || e.type === 'pkill';
@@ -97,7 +106,7 @@ export class Weather {
     if (!this.signals || fresh !== this.fresh) {
       this.fresh = fresh;
       this.signals ??= this.begin();
-      h.post({ t: 'init', geom, theme, cats, state: this.signals.state(), moonSpeed: 1, fresh, scale: h.cockpit.inWeather()?.cell.dpr ?? 1, place: h.place.get().kind });
+      h.post({ t: 'init', geom, theme, cats, state: this.signals.state(), moonSpeed: 1, fresh, scale: h.cockpit.inWeather()?.cell.dpr ?? 1, place: h.place.get().kind, world: this.world() });
     } else {
       if (look !== this.look) h.post({ t: 'theme', theme });
       if (kinds !== this.cats) h.post({ t: 'cats', cats });
@@ -114,9 +123,9 @@ export class Weather {
     const shown = this.demoOff();
     if (/^stop$/i.test(args.trim())) return shown ? "The demo is over; the weather is the game's again." : 'No demo is on.';
     const words = args.toLowerCase().split(/\s+/).filter(Boolean);
-    const known = ['off', ...Object.keys(TRY), ...EVENTS];
+    const known = ['off', ...Object.keys(TRY), ...EVENTS, ...Object.keys(SEASONS), ...LIVES];
     const odd = words.find((w) => !known.includes(w));
-    if (odd) return `#weather: ${known.join(', ')}; several at once, or nothing for the game's own. A balloon: #weather balloon [as ${'<passenger>'}] [${BALLOON_WORDS.join('|')}]. All of it in three minutes: #weather demo.`;
+    if (odd) return `#weather: ${known.join(', ')}; several at once, or nothing for the game's own. A balloon: #weather balloon [as ${'<passenger>'}] [${BALLOON_WORDS.join('|')}]. All of it in three minutes: #weather demo; what lives in it: #weather demo life.`;
     this.held = words[0] === 'off';
     this.sync();
     if (this.held) return 'No weather until #weather.';
@@ -124,24 +133,51 @@ export class Weather {
     if (!words.length) {
       this.signals.pin(null, true);
       this.tried = {};
+      this.season(undefined);
       return "The weather is the game's again.";
     }
     const pins = words.filter((w) => w in TRY);
     this.tried = Object.assign(this.tried, ...pins.map((w) => TRY[w]!()));
     if (pins.length) this.signals.pin(this.tried, false);
-    for (const w of words) if (!(w in TRY)) this.h.post({ t: 'event', name: w as WeatherEvent });
+    for (const w of words) {
+      if (w in SEASONS) this.season(SEASONS[w]);
+      else if (LIVES.includes(w) && isLife(w)) this.h.post({ t: 'life', word: w });
+      else if (!(w in TRY)) this.h.post({ t: 'event', name: w as WeatherEvent });
+    }
+    if (!this.fresh && words.some((w) => w in SEASONS || LIVES.includes(w))) return `${words.join(', ')}: only in the new weather (Settings, Lab).`;
     return `Trying ${words.join(', ')}; #weather alone gives the game's back.`;
   }
   private tried: Partial<WeatherState> = {};
+  /** Where and when it is, for the living things; `month`: a season held fast. */
+  private world(): World {
+    const { area, name } = this.h.place.get();
+    return { area, name, epoch: this.h.game.clock.state.epoch, ...(this.month === undefined ? {} : { month: this.month }) };
+  }
+  private month: number | undefined;
+  private season(m: number | undefined): void {
+    if (this.month === m) return;
+    this.month = m;
+    this.tellWorld();
+  }
+  private tellWorld(): void {
+    const w = this.world();
+    const k = JSON.stringify(w);
+    if (!this.fresh || k === this.toldWorld) return;
+    this.toldWorld = k;
+    this.h.post({ t: 'world', world: w });
+  }
+  private toldWorld = '';
   /** `#weather demo [sunrise|sunset|snow|birds|rain]`: the web's script (src/weather/demo.ts), its captions as lines. */
   private play(args: string): string {
-    const c = parseWeatherCommand(args);
+    const living = /^demo\s+life\b/i.test(args.trim());
+    if (living && !lab.get().weather.fresh) return '#weather demo life: only in the new weather (Settings, Lab).';
+    const c = parseWeatherCommand(living ? args.replace(/\blife\b/i, '') : args);
     if (c.kind === 'stop') return this.command('stop');
-    if (c.kind !== 'demo') return `#weather demo [${Object.keys(DEMO_SCRIPTS).filter((k) => k !== 'all').join('|')}], or #weather stop.`;
+    if (c.kind !== 'demo') return `#weather demo [life|${Object.keys(DEMO_SCRIPTS).filter((k) => k !== 'all').join('|')}], or #weather stop.`;
     this.demoOff();
     this.held = false;
     this.tried = {};
-    const plan = demoPlan({ pace: c.pace }, DEMO_SCRIPTS[c.scene]);
+    const plan = demoPlan({ pace: c.pace }, living ? LIFE_STEPS : DEMO_SCRIPTS[c.scene]);
     const d = (this.demo = { pins: {} as Partial<WeatherState>, pace: plan.pace, timer: undefined as ReturnType<typeof setTimeout> | undefined });
     this.sync();
     if (!this.signals) {
@@ -163,11 +199,13 @@ export class Weather {
     return `Weather demo: about ${clockText(plan.total)}. #weather stop ends it.`;
   }
   private demo: { pins: Partial<WeatherState>; pace: number; timer: ReturnType<typeof setTimeout> | undefined } | null = null;
-  private act(d: NonNullable<Weather['demo']>, a: DemoAction): void {
+  private act(d: NonNullable<Weather['demo']>, a: LifeAct): void {
     const { post } = this.h;
     const at = (s: number): number => Date.now() + (s * 1000) / d.pace;
     const pin = (p: Partial<WeatherState>, smooth = true): void => this.signals?.pin((d.pins = { ...d.pins, ...p }), smooth);
-    if ('pin' in a) pin(a.pin, !a.instant);
+    if ('life' in a) post({ t: 'life', word: a.life });
+    else if ('month' in a) this.season(a.month);
+    else if ('pin' in a) pin(a.pin, !a.instant);
     else if ('emit' in a) post({ t: 'event', name: a.emit, ...(a.data === undefined ? {} : { data: a.data }) });
     else if ('turn' in a) pin(a.turn === 'rise' ? { dayAt: at(a.in) } : { nightAt: at(a.in) });
     else if ('speed' in a) post({ t: 'speed', speed: a.speed });
@@ -181,6 +219,7 @@ export class Weather {
     if (!d) return false;
     clearTimeout(d.timer);
     this.demo = null;
+    this.season(undefined);
     if (this.signals) {
       // (Also lifts the engine's guard against a second turn in one dawn.)
       this.h.post({ t: 'speed', speed: 1 });
@@ -259,9 +298,23 @@ export class Weather {
     // (What it said so far is in its state, which the start of the engine takes along.)
     told = true;
     const timer = setInterval(() => signals.almanac(game.clock.state, Date.now()), ALMANAC_MS);
+    let lines = 0;
+    let telling: ReturnType<typeof setTimeout> | undefined;
     this.stop = [
       () => clearInterval(timer),
-      this.h.place.subscribe(({ kind }) => post({ t: 'place', kind })),
+      () => clearTimeout(telling),
+      this.h.place.subscribe(({ kind }) => {
+        post({ t: 'place', kind });
+        this.tellWorld();
+      }),
+      bus.on('text.line', () => {
+        lines++;
+        if (!this.fresh) return;
+        telling ??= setTimeout(() => {
+          post({ t: 'text', lines });
+          [lines, telling] = [0, undefined];
+        }, TEXT_MS);
+      }),
       bus.on('gmcp', (m) => {
         const c = m.pkg.charCodeAt(0);
         if (c === 69 || c === 101) signals.gmcp(gmcpKey(m), m.data);
@@ -272,7 +325,10 @@ export class Weather {
           signals.character(game.char.name);
           signals.vitals(vitals());
         } else if (part === 'group') signals.bashed(game.group.selfBashed);
-        else if (part === 'clock') signals.almanac(game.clock.state, Date.now(), true);
+        else if (part === 'clock') {
+          signals.almanac(game.clock.state, Date.now(), true);
+          this.tellWorld();
+        }
       }),
     ];
     return signals;

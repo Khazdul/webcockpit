@@ -20,7 +20,7 @@ float fold(float x, float t, float i) {
 }
 void main() {
   vec2 p = P;
-  float k = mix(0.10, 1.0, band(p.x)) * (1.0 - smoothstep(0.44, 0.62, p.y / uSize.y));
+  float k = mix(0.015, 1.0, band(p.x)) * (1.0 - smoothstep(0.44, 0.62, p.y / uSize.y));
   if (k < 0.004) { o = vec4(0.0); return; }
   vec3 dir = normalize(vec3((p.x - uSize.x * 0.62) / (uSize.x * 0.62), (uSize.y * 0.60 - p.y) / (uSize.x * 0.62), 1.0));
   float t = uHow.y, n = uHow.z;

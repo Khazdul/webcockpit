@@ -59,6 +59,14 @@ export class Life implements Pass {
   }
 }
 
+/** Where the open sky is, px: from the dark by the text to the dock, or to the window's edge. What is far away and rare is shown there. */
+export function openSky(s: SkyState): readonly [number, number] {
+  const { W, panes } = s.geom;
+  const from = Math.max(W * 0.5, s.band * 0.82);
+  const dock = panes.filter((p) => !p.floating && p.x > W * 0.4 && p.y < s.geom.H * 0.3).reduce((x, p) => Math.min(x, p.x), W);
+  return dock - from > 170 ? [from, dock] : [from, W];
+}
+
 /** An edge that something can sit on or hang from: a pane's top, with room over it. */
 export interface Ledge {
   x: number;
