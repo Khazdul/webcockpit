@@ -76,4 +76,16 @@ mist 1.8, what is laid on the ground 1.8, names and tokens 1.3, life 1.2: 37 in 
 - Measure: `tools/map3d/drag.sh` (25 s; `ZOOM=-16`, `drag.sh flat`, `drag.sh land 10`) before and after, some runs of each in turns. Its last line says how much of the card
   others had. Over some 10 % the numbers are theirs: with two browsers of another agent drawing, every build falls to 0 to 40 pictures a second, the flat map too.
 
+**Three shapes of everything** (`land/rank.ts`): full, plain, far. The choice is made there and nowhere else, block by block (16 x 16 rooms), by the CSS px a room has *there*:
+in a slanting picture what is far off is plainer. Blocks out of the picture are skipped, and those that follow on each other with the same shape are one call.
+- `STEPS`: below how many px a kind is plain, far, gone: `tree` 17 / 6.5 / never, `house` the same, `wall` 17 / 7 / never, `small` 17 / 11 / 5.5, `inside` 30 / 17 / 9. A kind may have steps of its own
+  (`{ plain, far, none }`), a richer model a first step higher up; put it in the table, not in the drawing.
+- `trio(full, plain?, far?)`: the shapes; one left out is the one before it. `joined(data, numbers a corner)`: an index, so the card works each corner out once. `Mesh.like(first)`:
+  the three share one list of places.
+- `blocks.seen(cam)` is the picture's blocks, `blocks.within(box, px)` a box's (the sun's). `seen.each(start, steps, share, draw, from?)` calls `draw(rank, first, n)`; `start` is that of
+  `Grown.slowly` or any list that goes block by block. In the shadow give `from` = `PLAIN`: it is made of no more.
+- **Budget, triangles:** far, 2 to 6 for a wall, 4 for a tree, 20 for a house; plain, 20 for a tree, 40 for a house. Everything in the picture under **600 000** at any zoom from 17 px a room down, and
+  under a million above it, with every tree counted (`tests/rank.test.ts` counts; put your kinds in it). Before this the far view had 2.9 million, and as many in the shadow, most of them in walls some dots wide.
+- A far shape keeps what is seen from there: a roof's two slopes and colour, a light in a window at night, a crown's round light. No ends, undersides, frames, beams, stems.
+
 **Rules of the house**: nothing on the GPU longer than some ms at a time (the text shares it); a picture where nothing moves asks for no frames.

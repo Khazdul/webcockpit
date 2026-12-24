@@ -2,15 +2,21 @@ import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inflateZlib, readMm2 } from '../../src/map/mm2';
 import { FOLK, HOMES, ROOFS, folkAt, homeOf, roofOf } from '../core/map3d/land/dusk/folk';
+import { farHome, farYard } from '../core/map3d/land/dusk/far';
 import { PIECES, hallPiece, pieceFor, porch } from '../core/map3d/land/dusk/halls';
 import { homeModel } from '../core/map3d/land/dusk/houses';
 import { INNER, innerModel } from '../core/map3d/land/dusk/insides';
 import { CORNER, type Model } from '../core/map3d/land/dusk/kit';
 import { EACH, Placing } from '../core/map3d/land/dusk/place';
 import { YARD, yardModel } from '../core/map3d/land/dusk/yards';
-import { Grown } from '../core/map3d/land/grow';
+import { shapeOf } from '../core/map3d/land/dusk/index';
+import { Grown, KINDS } from '../core/map3d/land/grow';
+import { Blocks, STEPS } from '../core/map3d/land/rank';
+import { shapes as landShapes } from '../core/map3d/land/shapes';
+import { Camera } from '../core/map3d/camera';
+import { ZOOM_STEP, defaultView, pxPerRoom } from '../../src/map/view';
 import { whole } from '../core/map3d/slow';
-import { worldOf } from '../core/map3d/world';
+import { heightAt, worldOf } from '../core/map3d/world';
 
 const sound = (m: Model): void => {
   expect(m.data.length).toBeGreaterThan(0);
@@ -23,6 +29,11 @@ describe('the near view, the film at dusk', () => {
     for (const h of HOMES) for (const fine of [true, false]) sound(homeModel(h, fine)!);
     for (const r of ROOFS) for (const p of PIECES) for (const fine of [true, false]) sound(hallPiece(r, p, fine));
     for (const r of ROOFS) for (const inn of [true, false]) sound(porch(r, inn));
+    // From high up: some twenty triangles a house, a handful a wall.
+    const small = (m: Model, most: number): void => (sound(m), expect(m.data.length / CORNER / 3).toBeLessThanOrEqual(most));
+    for (const h of HOMES) small(farHome(h), 24);
+    for (const r of ROOFS) for (const p of PIECES) small(hallPiece(r, p, false, true), 40);
+    for (const y of YARD) if (farYard(y)) small(farYard(y)!, 6);
     for (const i of INNER) sound(innerModel(i));
     for (const y of YARD) for (const fine of [true, false]) sound(yardModel(y, fine));
   });
@@ -68,5 +79,32 @@ describe('the near view, the film at dusk', () => {
       }
     }
     expect(things).toBeGreaterThan(5000);
+
+    // As tests/rank.test.ts counts them, all that stands in a full screen, so many notches out from the Prancing Pony.
+    const blocks = new Blocks(o);
+    whole(blocks.measure());
+    const land = KINDS.map((k) => ({ k, start: grown.of(k).start }));
+    const chunks = blocks.cols * blocks.rows;
+    const mine = [...placing.out.lists].filter(([key]) => !/^(in|den):/.test(key)).map(([key, of]) => {
+      const start = new Int32Array(chunks + 1);
+      for (let c = 0; c < chunks; c++) start[c + 1] = start[c]! + (of.get(c)?.n ?? 0) / EACH;
+      return { start, ...shapeOf(key) };
+    });
+    const r = map.names.findIndex((n) => n.includes('Sign of the Prancing Pony'));
+    const most = [0, -4, -7, -10, -13, -16, -20].map((n) => {
+      const cam = new Camera();
+      cam.setGround((x, y) => heightAt(o, x, y), o.top, 44);
+      cam.resize(1728, 1080, 2);
+      const v = { ...defaultView(), x: map.x[r]! + 0.5, y: map.y[r]! + 0.5, zoom: ZOOM_STEP ** n };
+      cam.lift = 1 + 1.7 * (1 - Math.min(1, Math.max(0, (pxPerRoom(v.zoom, 0) - 2.6) / 8)) ** 0.7);
+      cam.step(v, 0, true);
+      const seen = blocks.seen(cam);
+      let [t, h] = [0, 0];
+      for (const { k, start } of land) if (k !== 'slab') seen.each(start, /^(oak|pine|birch|gnarl)$/.test(k) ? STEPS.tree : /^(bush|rock|boat|ferry|door)$/.test(k) ? STEPS.small : STEPS.wall, 1, (rank, _, m) => (t += (m * landShapes()[k][rank].length) / 21));
+      for (const q of mine) seen.each(q.start, q.steps, 1, (rank, _, m) => (h += (m * q.shapes[rank].data.length) / CORNER / 3));
+      return Math.round((t + h) / 1000);
+    });
+    if (process.env['TRIANGLES']) process.stdout.write(`triangles, thousands: ${most.join(' ')}\n`);
+    expect(Math.max(...most)).toBeLessThan(1000);
   }, 60000);
 });

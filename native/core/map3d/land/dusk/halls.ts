@@ -39,7 +39,8 @@ const STYLE: Readonly<Record<Roof, Style>> = {
 };
 const DEEP = -0.35;
 
-export function hallPiece(roof: Roof, piece: Piece, fine: boolean): Model {
+/** `bare`: walls, roof and a light, for one who is high up. */
+export function hallPiece(roof: Roof, piece: Piece, fine: boolean, bare = false): Model {
   const k = new Kit();
   const s = STYLE[roof];
   const [n, e, so, w] = GOES[piece];
@@ -59,9 +60,9 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean): Model {
   };
   const high = (x: number, y: number): number => s.eave + (s.ridge - s.eave) * s.bend(Math.min(1, out(x, y) / far)) + (roof === 'turf' ? 0.018 * Math.sin(x * 9 + y * 5) * Math.cos(y * 8 - x * 3) * (1 - Math.min(1, out(x, y) / far)) : 0);
   // Lines of the roof: finer where it bends; the same on both sides of the middle, so that valleys and hips are sharp.
-  const steps = roof === 'hewn' ? [0, 0.41, 0.425, 0.71, 0.725, 1] : fine ? (s.soft < 1 ? [0, 0.18, 0.36, 0.54, 0.72, 0.88, 1] : [0, 0.33, 0.66, 1]) : [0, 0.5, 1];
+  const steps = bare ? (roof === 'turf' ? [0, 0.62, 0.95] : [0, 1]) : roof === 'hewn' ? [0, 0.41, 0.425, 0.71, 0.725, 1] : fine ? (s.soft < 1 ? [0, 0.18, 0.36, 0.54, 0.72, 0.88, 1] : [0, 0.33, 0.66, 1]) : [0, 0.5, 1];
   const half = (goes: boolean): number[] => {
-    const l = steps.map((t) => t * far).filter((t) => t < 0.499);
+    const l = steps.map((t) => t * far).filter((t) => t < 0.499 && !(bare && goes && t > 0));
     if (goes) l.push(0.5);
     return l;
   };
@@ -103,7 +104,8 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean): Model {
       k.with((p) => [p[0], p[1] - s.w, p[2]], () => {
         const eaves = roof === 'straw' ? s.eave + 0.05 : s.eave;
         const wall = roof === 'boards' ? M.PLANK : M.WALL;
-        if (roof === 'tiled') {
+        if (bare) k.quad([x0!, 0, DEEP], [x1!, 0, DEEP], [x1!, 0, eaves], [x0!, 0, eaves], wall);
+        else if (roof === 'tiled') {
           k.quad([x0!, 0, DEEP], [x1!, 0, DEEP], [x1!, 0, 0.215], [x0!, 0, 0.215], M.STONE, { nv: fine ? 3 : 1, nu: fine ? 2 : 1 });
           k.quad([x0!, -0.02, 0.2], [x1!, -0.02, 0.2], [x1!, -0.02, eaves], [x0!, -0.02, eaves], wall, { nv: 2, nu: fine ? 2 : 1 }).quad([x0!, 0, 0.2], [x1!, 0, 0.2], [x1!, -0.02, 0.2], [x0!, -0.02, 0.2], M.BEAM);
         } else if (roof === 'leafed') {
@@ -117,7 +119,7 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean): Model {
           k.tri([-g * 0.5, -0.012, (eaves + top) / 2 - (roof === 'leafed' ? 0.1 : 0.02)], [g * 0.5, -0.012, (eaves + top) / 2 - (roof === 'leafed' ? 0.1 : 0.02)], [0, -0.012, top], wall);
         }
         if (!fine) {
-          for (const x of [-0.22, 0.22]) k.quad([x - 0.05, -0.03, 0.09], [x + 0.05, -0.03, 0.09], [x + 0.05, -0.03, 0.2], [x - 0.05, -0.03, 0.2], M.WINDOW, { unit: true }).gleam(x, -0.03, 0.15, 0.1);
+          for (const x of bare ? [0.1] : [-0.22, 0.22]) k.quad([x - 0.05, -0.03, 0.09], [x + 0.05, -0.03, 0.09], [x + 0.05, -0.03, 0.2], [x - 0.05, -0.03, 0.2], M.WINDOW, { unit: true }).gleam(x, -0.03, 0.15, 0.1);
           return;
         }
         const strip = (a: number, b: number, c: number, d: number, wide: number): void => {
@@ -151,7 +153,7 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean): Model {
         }
       });
       // The eaves' edge.
-      if (roof !== 'hewn') {
+      if (roof !== 'hewn' && !bare) {
         const [a, b] = [leftOn ? -0.5 : -far, rightOn ? 0.5 : far];
         if (!gabled) k.quad([a, -far, s.eave - thick], [b, -far, s.eave - thick], [b, -far, s.eave], [a, -far, s.eave], roof === 'leafed' ? M.GOLD : s.part, { nu: fine ? 3 : 1 }).quad([b, -far, s.eave - thick], [a, -far, s.eave - thick], [a, -s.w, s.eave + 0.01], [b, -s.w, s.eave + 0.01], M.BEAM);
         else {

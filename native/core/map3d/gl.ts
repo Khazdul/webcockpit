@@ -175,6 +175,16 @@ export class Mesh {
     this.instances = data.length / strideOf(this.each!);
     return this;
   }
+  private borrowed = false;
+  /** The instances of another mesh of the same layout, which must outlive it: nothing is copied. */
+  like(m: Mesh): this {
+    if (!this.borrowed && this.inst) this.gl.deleteBuffer(this.inst);
+    this.borrowed = true;
+    this.inst = m.inst;
+    this.instBytes = m.instBytes;
+    this.instances = m.instances;
+    return this;
+  }
   /** Only these vertices (no index, no instances). */
   part(first: number, n: number): void {
     const { gl } = this;
@@ -199,7 +209,7 @@ export class Mesh {
   dispose(): void {
     const { gl } = this;
     gl.deleteVertexArray(this.vao);
-    for (const b of [this.vbo, this.ibo, this.inst]) if (b) gl.deleteBuffer(b);
+    for (const b of [this.vbo, this.ibo, this.borrowed ? null : this.inst]) if (b) gl.deleteBuffer(b);
   }
 }
 

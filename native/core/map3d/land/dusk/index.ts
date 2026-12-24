@@ -8,13 +8,15 @@ import type { Light } from '../../light';
 import type { Slow } from '../../slow';
 import type { World } from '../../world';
 import { type Grown, KINDS } from '../grow';
+import { type Draw, FULL, PLAIN, STEPS, type Seen, type Steps, type Trio, joined, trio } from '../rank';
+import { farHome, farYard } from './far';
 import { type Home, type Roof } from './folk';
 import { GLOW_FS, GLOW_VS, THINGS_FS, things } from './glsl';
 import { type Glsl, groundFs } from './ground';
 import { type Piece, chimney, fill, hallPiece, porch } from './halls';
 import { homeModel } from './houses';
 import { type Inner, innerModel } from './insides';
-import type { Model } from './kit';
+import { CORNER, type Model } from './kit';
 import { Matter } from './matter';
 import { EACH, type Key, Placing } from './place';
 import { SPOT, Touch } from './touch';
@@ -24,39 +26,52 @@ const NOTHING = `#version 300 es
 precision mediump float;
 void main() {}`;
 const DRAPED = /^(in|on|den):(floor|wallIn|wallGap|rug)$|^yard:(drystone|rail|picket|hedge|broken|palisade)$/;
-/** Too small to be seen from high up, and to throw a shadow. */
-const SMALL = /^(in|on|den):|^yard:(flowers|bench|crates|logs|bales|signpost|lamp|cart)/;
+/** From where on a shape is plainer (../rank.ts, CSS px a room): these have more to them than the land's own, near by. */
+const HOUSE: Steps = { plain: 36, far: 9, none: 0 };
+const WALL: Steps = { plain: 36, far: 10, none: 0 };
+/** Gone before the house itself is only walls and roof. */
+const PART: Steps = { plain: 9, far: 9, none: 9 };
+const SMALL: Steps = { plain: 26, far: 7, none: 7 };
 
 interface Thing {
   key: Key;
-  near: Mesh;
-  far: Mesh;
+  draw: Draw;
+  meshes: readonly Mesh[];
   glow: Mesh | null;
   start: Int32Array;
+  steps: Steps;
 }
-interface Shape {
-  near: Model;
-  far: Model;
-}
+interface Shape { shapes: Trio<Model>; steps: Steps }
 const shapes = new Map<Key, Shape>();
-function shapeOf(key: Key): Shape {
+/** (For the tests too: they count triangles.) */
+export function shapeOf(key: Key): Shape {
   const was = shapes.get(key);
   if (was) return was;
   const [what, name, more] = key.split(':') as [string, string, string | undefined];
-  const pair = (make: (fine: boolean) => Model): Shape => ({ near: make(true), far: make(false) });
-  const one = (m: Model): Shape => ({ near: m, far: m });
-  const s = what === 'home' ? pair((f) => homeModel(name as Home, f, more === '2')!) : what === 'hall' ? pair((f) => hallPiece(name as Roof, more as Piece, f)) : what === 'yard' ? pair((f) => yardModel(name as Yard, f))
-    : one(what === 'porch' ? porch(name as Roof, false) : what === 'inn' ? porch(name as Roof, true) : what === 'fill' ? fill(name as Roof) : what === 'stack' ? chimney(name as Roof) : innerModel(name as Inner));
+  const s = ((): Shape => {
+    if (what === 'home') return { shapes: trio(homeModel(name as Home, true, more === '2')!, homeModel(name as Home, false, more === '2')!, farHome(name as Home)), steps: HOUSE };
+    if (what === 'hall') return { shapes: trio(hallPiece(name as Roof, more as Piece, true), hallPiece(name as Roof, more as Piece, false), hallPiece(name as Roof, more as Piece, false, true)), steps: HOUSE };
+    if (what === 'yard') {
+      const far = farYard(name as Yard);
+      return { shapes: trio(yardModel(name as Yard, true), yardModel(name as Yard, false), far ?? undefined), steps: far ? WALL : SMALL };
+    }
+    if (what === 'fill') return { shapes: trio(fill(name as Roof)), steps: HOUSE };
+    if (what === 'porch' || what === 'inn') return { shapes: trio(porch(name as Roof, what === 'inn')), steps: PART };
+    if (what === 'stack') return { shapes: trio(chimney(name as Roof)), steps: PART };
+    return { shapes: trio(innerModel(name as Inner)), steps: STEPS.inside };
+  })();
   shapes.set(key, s);
   return s;
 }
 
 /** What the land gives with each frame. */
 export interface View {
-  seen: readonly number[];
+  seen: Seen;
+  /** A room, in the picture's own dots and in CSS px. */
   px: number;
+  css: number;
+  /** The house that is open from above, or -1. */
   open: number;
-  near: boolean;
   light: Readonly<Light>;
 }
 
@@ -105,21 +120,23 @@ export class Dusk {
       start[chunks] = n;
       const data = new Float32Array(n * EACH);
       for (const [c, l] of of) data.set(l.data, start[c]! * EACH);
-      this.lights(key, s.near, data, spots, smoke);
-      const mesh = (m: Model): Mesh => {
-        const q = new Mesh(gl, [[0, 3], [1, 3], [2, 4]], m.data, null, [[3, 4], [4, 4], [5, 2]]);
-        return q.give(data);
-      };
-      const near = mesh(s.near);
-      yield;
-      const far = s.far === s.near ? near : mesh(s.far);
-      let glow: Mesh | null = null;
-      if (s.near.gleams.length) {
-        const g: number[] = [];
-        for (const { at, to, size } of s.near.gleams) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const) g.push(...at, a, b, ...to, size);
-        glow = new Mesh(gl, [[0, 3], [1, 4], [2, 1]], new Float32Array(g), null, [[3, 4], [4, 4], [5, 2]]).give(data);
+      this.lights(key, s.shapes[0], data, spots, smoke);
+      const meshes: Mesh[] = [];
+      for (const m of new Set(s.shapes)) {
+        const { data: at, index } = joined(m.data, CORNER);
+        yield;
+        const q = new Mesh(gl, [[0, 3], [1, 3], [2, 4]], at, index, [[3, 4], [4, 4], [5, 2]]);
+        meshes.push(meshes[0] ? q.like(meshes[0]) : q.give(data));
       }
-      this.made.push({ key, near, far, glow, start });
+      const all = [...new Set(s.shapes)];
+      const by = s.shapes.map((m) => meshes[all.indexOf(m)]!);
+      let glow: Mesh | null = null;
+      if (s.shapes[0].gleams.length) {
+        const g: number[] = [];
+        for (const { at, to, size } of s.shapes[0].gleams) for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, -1], [1, 1], [-1, 1]] as const) g.push(...at, a, b, ...to, size);
+        glow = new Mesh(gl, [[0, 3], [1, 4], [2, 1]], new Float32Array(g), null, [[3, 4], [4, 4], [5, 2]]).like(meshes[0]!);
+      }
+      this.made.push({ key, draw: (rank, first, n) => by[rank]!.draw(first, n), meshes, glow, start, steps: s.steps });
     }
     this.smoke = smoke.data.slice();
   }
@@ -155,23 +172,10 @@ export class Dusk {
     this.placing = null;
   }
 
-  private run(m: Mesh, start: Int32Array, seen: readonly number[]): void {
-    let [first, end] = [-1, -1];
-    for (const c of seen) {
-      const [a, b] = [start[c]!, start[c + 1]!];
-      if (a === b) continue;
-      if (a !== end) {
-        if (first >= 0) m.draw(first, end - first);
-        first = a;
-      }
-      end = b;
-    }
-    if (first >= 0) m.draw(first, end - first);
-  }
   private each(p: Program, v: View, go: (t: Thing) => void): void {
     let was = -1;
     for (const t of this.made) {
-      if (v.px < 14 && SMALL.test(t.key)) continue;
+      if (v.css < t.steps.none) continue;
       if (v.open < 0 && t.key.startsWith('in:')) continue;
       if (v.light.cave < 0.5 && t.key.startsWith('den:')) continue;
       const how = (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on|den):/.test(t.key) ? 2 : 0);
@@ -182,7 +186,7 @@ export class Dusk {
   shadows(v: View, set: (p: Program) => Program): void {
     const p = set(this.dark.use()).set('uOpen', v.open);
     this.each(p, v, (t) => {
-      if (!/:(floor|rug|flowers)$/.test(t.key)) this.run(v.px > 150 ? t.near : t.far, t.start, v.seen);
+      if (!/:(floor|rug|flowers)$/.test(t.key)) v.seen.each(t.start, t.steps, 1, t.draw, v.css > 75 ? FULL : PLAIN);
     });
   }
   /** Lamps are lit: as it grows dark, and under the moon. */
@@ -197,14 +201,11 @@ export class Dusk {
   /** Only how deep it is: then each dot is coloured once (draw, with EQUAL). */
   deep(v: View, set: (p: Program) => Program): void {
     const p = set(this.dark.use()).set('uOpen', v.open);
-    this.each(p, v, (t) => this.run(this.of(t, v), t.start, v.seen));
-  }
-  private of(t: Thing, v: View): Mesh {
-    return v.px > 72 ? t.near : t.far;
+    this.each(p, v, (t) => v.seen.each(t.start, t.steps, 1, t.draw));
   }
   draw(v: View, common: (p: Program) => Program): void {
     const p = this.dress(common(this.prog), v.light).set('uOpen', v.open);
-    this.each(p, v, (t) => this.run(this.of(t, v), t.start, v.seen));
+    this.each(p, v, (t) => v.seen.each(t.start, t.steps, 1, t.draw));
   }
   /** Last of all, over the land. */
   glows(v: View, common: (p: Program) => Program, right: readonly number[], up: readonly number[], eye: readonly number[]): void {
@@ -216,16 +217,15 @@ export class Dusk {
     gl.depthMask(false);
     const p = common(this.glow).set('uOpen', v.open).set('uLamp', lamp).set('uAll', 0).set('uRight', right[0]!, right[1]!, right[2]!).set('uTop', up[0]!, up[1]!, up[2]!).set('uEyeAt', eye[0]!, eye[1]!, eye[2]!);
     this.each(p, v, (t) => {
-      if (t.glow) this.run(t.glow, t.start, v.seen);
+      if (t.glow) v.seen.each(t.start, t.steps, 1, (_, first, n) => t.glow!.draw(first, n));
     });
     gl.depthMask(true);
     gl.disable(gl.BLEND);
   }
   clear(): void {
     for (const t of this.made) {
-      t.near.dispose();
-      if (t.far !== t.near) t.far.dispose();
       t.glow?.dispose();
+      for (const m of t.meshes) m.dispose();
     }
     this.made = [];
     this.touch.free();
