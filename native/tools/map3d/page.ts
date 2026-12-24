@@ -53,6 +53,9 @@ const drawing: Drawing = (svg, w, h) => {
   return { width: w, height: h, data };
 };
 
+// (The flat map's signs ask the app's own way: map-over.ts.)
+Object.assign(globalThis, { host: { drawing: (svg: string, w: number, h: number) => { const p = drawing(svg, w, h); return [p.width, p.height, p.data]; } } });
+
 interface Shot {
   style?: 'flat' | 'land' | 'board' | 'parchment';
   /** CSS size and device px to one. */
