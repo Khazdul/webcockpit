@@ -7,6 +7,11 @@ import { type Look, lookFor, lookOf } from '../place-look';
 import { pace } from './stage';
 import { Program, type Target, blend, full, gl, target, texture } from './gl';
 import { Sky2 } from './engine';
+import { birdProgram, birdQuads, edgeOf, putBird } from './life/birdgl';
+import { type Kind, SPECIES, at, eyeOf } from './life/flocks';
+import type { Draw } from './pass';
+import { type LifeWord, isLife } from './life/plan';
+import { NO_WORLD, type World } from './life/world';
 
 interface Shot {
   state?: Partial<WeatherState>;
@@ -21,7 +26,7 @@ interface Shot {
   rise?: number;
   set?: number;
   /** Events by their second before the picture. */
-  events?: [number, WeatherEvent, unknown?][];
+  events?: [number, WeatherEvent | LifeWord, unknown?][];
   /** The state before, which changes to `state` so many seconds before the picture. */
   from?: Partial<WeatherState>;
   change?: number;
@@ -29,6 +34,12 @@ interface Shot {
   size?: [number, number];
   scale?: number;
   quality?: number;
+  /** So many frames after one another, `every` s apart, of this part of the window (logical px), side by side in rows of `cols`: movement cannot be judged from one picture. */
+  strip?: { n: number; every: number; crop: [number, number, number, number]; cols?: number };
+  world?: Partial<World>;
+  /** Every kind of bird through one beat of its wings, large, on the sky of the shot. */
+  plate?: boolean;
+  seed?: number;
   /** How far the text reaches; without: as in the picture of the text. `line`: a long one, there and as far (px). */
   line?: [number, number];
   /** Without the text and the panes. */
@@ -42,8 +53,9 @@ function geometry(o: Shot): Geometry {
   const [W, H] = o.size ?? [W0, H0];
   const pane = (id: string, x: number, y: number, w: number, h: number, more: Partial<PaneGeom>): PaneGeom => ({ id, x, y, w, h, box: { x, y, w, h }, border: 6, label: id, floating: false, z: 0, clear: false, bg: null, ...more });
   const dock = pane('dock:right', W * 0.7023, 0, W * 0.2977, H, { border: 4, rims: [{ side: 'l', a0: 0, a1: H }] });
+  const line = (id: string, y: number, y1: number): PaneGeom => pane(id, W * 0.7023 + 4, y * H, W * 0.2977 - 4, H * (y1 - y), { border: 0 });
   const f = (id: string, x: number, y: number, w: number, h: number, z: number): PaneGeom => pane(id, x * W, y * H, w * W, h * H, { floating: true, z, plate: { x: x * W + 30, w: 90, y1: y * H + 17, lip: 2, r: 4 } });
-  const panes = o.panes === 'none' ? [] : o.panes === 'floats' ? [f('character', 0.68, 0.05, 0.3, 0.2, 1), f('map', 0.6, 0.32, 0.38, 0.42, 2), f('group', 0.44, 0.14, 0.18, 0.13, 3)] : [dock];
+  const panes = o.panes === 'none' ? [] : o.panes === 'floats' ? [f('character', 0.68, 0.05, 0.3, 0.2, 1), f('map', 0.6, 0.32, 0.38, 0.42, 2), f('group', 0.44, 0.14, 0.18, 0.13, 3)] : [dock, line('character', 0, 0.171), line('group', 0.171, 0.291), line('map', 0.291, 0.7), line('comm', 0.7, 1)];
   return { W, H, dpr: 1, out: { x: 0, y: 0, w: W * 0.7, h: H - 32 }, panes, protect: { solidTop: H - 28, fadeTop: H - 74, left: 0 }, cell: { w: 10, h: 18, size: 17, font: '17px Hack' } };
 }
 
@@ -75,6 +87,27 @@ void main() {
   o = vec4(c, 1.0);
 }`;
 let show: Program;
+
+/** Every kind of bird, a row each: eight moments of a beat from beside, two from below, one in a turn. */
+function plate(sky: Sky2, to: Target): void {
+  const { d, s } = sky as unknown as { d: Draw; s: Sky2['s'] };
+  const [prog, q] = [birdProgram(), birdQuads()];
+  const eye = eyeOf(s.geom.W, s.geom.H);
+  const kinds = (Object.keys(SPECIES) as Kind[]).filter((k) => k !== 'greatEagle' && k !== 'raven' && k !== 'starling');
+  kinds.forEach((k, row) => {
+    const sp = SPECIES[k];
+    for (let i = 0; i < 12; i++) {
+      const z = (sp.span * eye.f) / 74;
+      const p = at(eye, s.geom.W * 0.47 + 34 + i * 74, 40 + row * 74, z);
+      const a = i < 8 ? 0.6 : i < 10 ? 1.57 : -0.5;
+      putBird(q, { p, v: [Math.cos(a), i < 8 ? 0.1 : i < 10 ? 1 : 0.2, i < 10 ? Math.sin(a) * 0.4 : -1], up: i === 11 ? [0.7, 0.7, 0] : i < 8 || i > 9 ? [0, 1, 0] : [0, 0, -1], ph: (i / 8) * Math.PI * 2, amp: i < 8 ? 1 : 0, shut: k === 'finch' && i === 10 ? 1 : 0, hz: 1, size: 1, beating: true, turn: 0, seed: 0, slot: [0, 0, 0] }, sp, 1);
+    }
+  });
+  d.into(to);
+  d.blend('over');
+  prog.use(d, { uEye: [eye.cx, eye.hy, eye.f, 0], uHide: [1e3, 1e4], uAir: [0, 0.01], uEdge: edgeOf(s) }, [d.noise]);
+  q.draw();
+}
 
 const api = {
   async start(over: string | null): Promise<string> {
@@ -113,7 +146,7 @@ const api = {
       ...DEFAULT_STATE, weather: ' ', ...s,
       ...(o.rise !== undefined ? { clock: 'night', dayAt: end - o.rise * 1000 } : {}), ...(o.set !== undefined ? { clock: 'day', sunU: 0.98, nightAt: end - o.set * 1000 } : {}),
     });
-    let seed = 7;
+    let seed = o.seed ?? 7;
     Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
     let news: number[] | null = o.bare ? null : [...lines, ...(o.line ?? [])].flatMap((v, i, a) => (i % 2 ? [] : [(v * geom.H) / H0, a[i + 1]! > 0.46 * W0 && o.panes === 'floats' && !o.line ? 0 : a[i + 1]!]));
     const sky = new Sky2(
@@ -132,7 +165,7 @@ const api = {
           return v;
         },
       },
-      { geom, cats: { ...ALL_CATEGORIES }, state: full_(o.from ?? o.state), place: o.place && { t: 'place', look: looked(o.fromPlace ?? o.place), seed: o.seed ?? 0 }, scale },
+      { geom, cats: { ...ALL_CATEGORIES }, state: full_(o.from ?? o.state), place: o.place && { t: 'place', look: looked(o.fromPlace ?? o.place), seed: o.seed ?? 0 }, scale, world: { ...NO_WORLD, ...o.world } },
     );
     const n = Math.round(after * 30);
     const events = [...(o.events ?? [])].map(([t, name, data]) => [n - Math.round(t * 30), name, data] as const);
@@ -145,35 +178,49 @@ const api = {
       }
       // (What is worked out in pictures is there from the first on.)
       if (i === 1 || i === change + 2) sky.draw();
-      for (const [at, name, data] of events) if (at === i) sky.handle({ t: 'event', name, data });
+      for (const [at, name, data] of events) if (at === i) sky.handle(isLife(name) && name !== 'birds' && name !== 'shoot' ? { t: 'life', word: name } : { t: 'event', name: name as WeatherEvent, data });
       if (i === n) break;
       clock += 1000 / 30;
       sky.s.quality = o.quality ?? 1;
       sky.step(clock);
     }
     const px = new Uint8Array(4);
-    const t0 = performance.now();
-    sky.draw();
-    g.bindFramebuffer(g.FRAMEBUFFER, out.back!.fbo);
-    g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
-    const ms = performance.now() - t0;
-    const err = g.getError();
-    if (err) errors.push(`gl ${err}`);
+    let ms = 0;
+    const st = o.strip;
     const [w, h] = [geom.W * scale, geom.H * scale];
     canvas.width = w;
     canvas.height = h;
-    g.bindFramebuffer(g.FRAMEBUFFER, null);
-    g.viewport(0, 0, w, h);
-    const screen: Target = { tex: 0 as never, fbo: null as never, w, h, k: scale };
-    blend('none');
-    const fl = geom.panes.filter((p) => p.floating);
-    const dock = geom.panes.find((p) => p.rims);
-    const to = { ...(sky as unknown as { d: ConstructorParameters<typeof Sky2>[0] & { to: Target } }).d, to: screen } as never as Parameters<Program['use']>[0];
-    show.use(to, {
-      uDock: dock ? [dock.x, dock.y, dock.w, dock.h] : [0, 0, 0, 0], 'uFloat[0]': new Float32Array([0, 1, 2].flatMap((i) => (fl[i] ? [fl[i].x, fl[i].y, fl[i].w, fl[i].h] : [0, 0, 0, 0]))), uWhat: [o.bare || !overlay ? 0 : 1, 0],
-    }, [out.back!.tex, out.front!.tex, overlay ?? out.back!.tex]);
-    full(screen);
-    const blob = await new Promise<Blob>((ok) => canvas.toBlob((b) => ok(b!), 'image/png'));
+    const cols = st?.cols ?? 4;
+    const film = st ? new OffscreenCanvas(cols * (st.crop[2] * scale + 6), Math.ceil(st.n / cols) * (st.crop[3] * scale + 6)) : null;
+    const film2 = film?.getContext('2d');
+    if (film2) (film2.fillStyle = '#555'), film2.fillRect(0, 0, film!.width, film!.height);
+    for (let k = 0; k < (st?.n ?? 1); k++) {
+      for (let i = 0; k > 0 && i < Math.max(1, Math.round(st!.every * 30)); i++) {
+        clock += 1000 / 30;
+        sky.step(clock);
+      }
+      const t0 = performance.now();
+      sky.draw();
+      g.bindFramebuffer(g.FRAMEBUFFER, out.back!.fbo);
+      g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+      ms = performance.now() - t0;
+      if (o.plate) plate(sky, out.back!);
+      const err = g.getError();
+      if (err) errors.push(`gl ${err}`);
+      g.bindFramebuffer(g.FRAMEBUFFER, null);
+      g.viewport(0, 0, w, h);
+      const screen: Target = { tex: 0 as never, fbo: null as never, w, h, k: scale };
+      blend('none');
+      const fl = geom.panes.filter((p) => p.floating);
+      const dock = geom.panes.find((p) => p.rims);
+      const to = { ...(sky as unknown as { d: ConstructorParameters<typeof Sky2>[0] & { to: Target } }).d, to: screen } as never as Parameters<Program['use']>[0];
+      show.use(to, {
+        uDock: dock ? [dock.x, dock.y, dock.w, dock.h] : [0, 0, 0, 0], 'uFloat[0]': new Float32Array([0, 1, 2].flatMap((i) => (fl[i] ? [fl[i].x, fl[i].y, fl[i].w, fl[i].h] : [0, 0, 0, 0]))), uWhat: [o.bare || !overlay ? 0 : 1, 0],
+      }, [out.back!.tex, out.front!.tex, overlay ?? out.back!.tex]);
+      full(screen);
+      if (st) film2!.drawImage(canvas, st.crop[0] * scale, st.crop[1] * scale, st.crop[2] * scale, st.crop[3] * scale, (k % cols) * (st.crop[2] * scale + 6) + 3, Math.floor(k / cols) * (st.crop[3] * scale + 6) + 3, st.crop[2] * scale, st.crop[3] * scale);
+    }
+    const blob = film ? await film.convertToBlob({ type: 'image/png' }) : await new Promise<Blob>((ok) => canvas.toBlob((b) => ok(b!), 'image/png'));
     const all = new Uint8Array(await blob.arrayBuffer());
     let bin = '';
     for (let i = 0; i < all.length; i += 32768) bin += String.fromCharCode(...all.subarray(i, i + 32768));

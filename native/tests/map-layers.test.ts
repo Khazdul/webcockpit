@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { DOOR_FLAG, EXIT_FLAG, LIGHT, LOAD_FLAGS, MOB_FLAGS, type MapData } from '../../src/map/model';
 import { LAYER_GROUPS, TERRAIN_COLORS, TERRAIN_LAYER, TERRAIN_NAMES, bands, litRooms, roomLight, shownLayers, toggledLayer } from '../core/map-layers';
-import { LEVELS, gridOf, lightSlices, rawGrid, softGrid } from '../core/map-render/light-grid';
+import { LEVELS, gridOf, lightSteps, patchOf, whole } from '../core/map-render/light-grid';
 
 const bit = (names: readonly string[], n: string): number => 1 << names.indexOf(n);
 /** Three rooms in a row, one below: an orc by a well, herbs in the dark behind a hidden door, a road; a cellar. */
@@ -52,16 +52,36 @@ it('a layer is lit and put out, and each has a colour of its own', () => {
 it('the grid holds a floor, and its soft ones a patch round each room', () => {
   const g = gridOf(map);
   const l = litRooms(map, ['aggressive', TERRAIN_LAYER])!;
-  const at = (x: number, y: number): number => (y - g.y) * g.w + x - g.x;
-  const raw = rawGrid(map, g, 0, l.lit[0]!.rooms);
-  expect(raw[at(0, 0)]).toBe(255);
-  expect(raw.reduce((a, b) => a + b)).toBe(255);
-  const soft = softGrid(raw, g, 1.4);
-  expect(soft[at(0, 0)]).toBe(Math.round(255 * (1 - 1 / Math.E)));
-  expect(soft[at(2, 0)]).toBe(soft[at(0, 2)]);
-  expect(soft[at(2, 0)]).toBeLessThan(soft[at(1, 0)]!);
-  const slices = lightSlices(map, l, 0);
-  expect(slices).toHaveLength(LEVELS + 1);
-  // The cellar is on another floor.
-  expect(lightSlices(map, litRooms(map, ['dark'])!, 0)[0]!.filter((v) => v).length).toBe(1);
+  const p = whole(patchOf(map, g, 0, l.lit[0]!.rooms))!;
+  const at = (level: number, x: number, y: number): number => {
+    const [u, v] = [x - g.x - p.x, y - g.y - p.y];
+    return u >= 0 && v >= 0 && u < p.w && v < p.h ? p.levels[level]![v * p.w + u]! : 0;
+  };
+  expect(at(0, 0, 0)).toBe(255);
+  expect(p.levels[0]!.reduce((a, b) => a + b)).toBe(255);
+  expect(at(2, 0, 0)).toBe(Math.round(255 * (1 - 1 / Math.E)));
+  expect(at(2, 2, 0)).toBe(at(2, 0, 2));
+  expect(at(2, 2, 0)).toBeLessThan(at(2, 1, 0));
+});
+
+it('every layer has its channel, a floor only its own rooms, and what is worked out is kept', () => {
+  const g = gridOf(map);
+  const slices = (ids: string[], z: number, rooms = false): Uint8Array[] => {
+    const out: Uint8Array[] = [];
+    whole(lightSteps(map, litRooms(map, ids)!, z, g, rooms, (i, px) => (out[i] = px.slice())));
+    return out;
+  };
+  const sq = (x: number, y: number): number => ((y - g.y) * g.w + x - g.x) * 4;
+  const all = slices(['aggressive', 'hidden', 'dark', TERRAIN_LAYER], 0, true);
+  expect(all).toHaveLength(LEVELS + 2);
+  expect([...all[0]!.slice(sq(0, 0), sq(0, 0) + 4)]).toEqual([255, 0, 0, 0]);
+  expect([...all[0]!.slice(sq(1, 0), sq(1, 0) + 4)]).toEqual([0, 255, 255, 0]);
+  const road = TERRAIN_COLORS[TERRAIN_NAMES.indexOf('road')]!;
+  expect([...all[LEVELS]!.slice(sq(2, 0), sq(2, 0) + 4)]).toEqual([road >> 16, (road >> 8) & 255, road & 255, 255]);
+  expect(all[LEVELS + 1]![sq(2, 0)]).toBeGreaterThan(200);
+  // The cellar is on another floor; no orc is there.
+  expect(slices(['dark'], 0)[0]!.filter((v) => v).length).toBe(1);
+  expect(slices(['aggressive'], -1).every((s) => s.every((v) => v === 0))).toBe(true);
+  const { rooms } = litRooms(map, ['aggressive'])!.lit[0]!;
+  expect(whole(patchOf(map, g, 0, rooms))).toBe(whole(patchOf(map, g, 0, litRooms(map, ['aggressive', 'dark'])!.lit[0]!.rooms)));
 });

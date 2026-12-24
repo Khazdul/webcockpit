@@ -3,18 +3,33 @@
 
 import type { Pass } from '../pass';
 import { Cave } from './cave';
+import { Life } from '../life/life';
+import { Aurora } from './aurora';
+import { Birds } from './birds';
 import { Clouds } from './clouds';
 import { Body } from './body';
+import { Drift } from './drift';
 import { Fog } from './fog';
+import { Glass } from './glass';
 import { Ground } from './ground';
 import { Darkness, Heaven } from './heaven';
 import { House } from './house';
+import { Meteors } from './meteors';
+import { Night } from './night';
+import { Perch } from './perch';
 import { Rain } from './rain';
 import { Rays } from './rays';
 import { Rims } from './rims';
 import { Snow } from './snow';
 import { Storm } from './storm';
+import { Wonders } from './wonders';
 
-// (Rain and fog that are still on their way out stay outside a cave's mouth.)
-export const passes = (): Pass[] =>
-  [new Heaven(), new Clouds(), new Storm(), new Rays(), new Ground(), new Fog(), new Rain(), new Snow(), new Cave(), new House(), new Darkness(), new Rims(), new Body()];
+export const passes = (): Pass[] => {
+  const rays = new Rays();
+  const life = new Life((s) => rays.event(s, 'glimpse'));
+  return [
+    life, new Heaven(), new Aurora(life), new Meteors(life), new Wonders(life), new Clouds(), new Storm(), rays, new Ground(), new Birds(life),
+    // (Rain and fog that are still on their way out stay outside a cave's mouth.)
+    new Fog(), new Rain(), new Snow(), new Cave(), new House(), new Darkness(), new Drift(life), new Night(life), new Glass(life), new Rims(), new Perch(life), new Body(),
+  ];
+};

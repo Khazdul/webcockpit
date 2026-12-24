@@ -6,8 +6,8 @@
 import type { MapData } from '../../../src/map/model';
 import type { View } from '../../../src/map/view';
 import type { PlaceKind } from '../place';
-import { type GL, type Shader, program } from './field';
-import { type Grid, gridOf } from './light-grid';
+import { type GL, type Shader, programSteps } from './field';
+import { type Grid, gridOf, whole } from './light-grid';
 
 /** Terrains with a roof: indoors, tunnel, cavern (src/map/model.ts). */
 const ROOFED: ReadonlySet<number> = new Set([1, 13, 14]);
@@ -108,7 +108,7 @@ export class Under {
     gl.bindTexture(gl.TEXTURE_2D, tex);
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
-    this.made = { p: program(gl, VS, FS, ['uView', 'uW', 'uGrid', 'uBox', 'uHow', 'uYou']), vao: gl.createVertexArray()!, tex, gl };
+    this.made = { p: whole(programSteps(gl, VS, FS, ['uView', 'uW', 'uGrid', 'uBox', 'uHow', 'uYou'])), vao: gl.createVertexArray()!, tex, gl };
     this.floor = NaN;
   }
   private fill(gl: GL, z: number): void {

@@ -1,0 +1,383 @@
+// Birds in the air: how flocks move. Everything is in metres in front of an
+// eye that looks at the horizon (x to the right, y up, z away), so that near
+// and far, big and small, fast and slow come out right by themselves; the
+// speeds are a little under nature's, for the calm. Each bird has a will: its
+// place in a wedge, its neighbours in a flock (Reynolds' three rules), the
+// circle it soars in, the insect it is after. Pure.
+
+import { clamp, lerp, sst } from '../../../../src/weather/worker/env';
+
+export type V3 = [number, number, number];
+/** The view: the window's middle, the horizon's height and the focal length, px. */
+export interface Eye {
+  W: number;
+  H: number;
+  cx: number;
+  hy: number;
+  f: number;
+}
+export const eyeOf = (W: number, H: number): Eye => ({ W, H, cx: W / 2, hy: H * 0.56, f: W * 0.55 });
+export const at = (e: Eye, sx: number, sy: number, z: number): V3 => [((sx - e.cx) / e.f) * z, ((e.hy - sy) / e.f) * z, z];
+export const seenAt = (e: Eye, p: Readonly<V3>): [number, number] => [e.cx + (e.f * p[0]) / p[2], e.hy - (e.f * p[1]) / p[2]];
+
+/** The shapes, in the order of the shader's table (passes/birds.ts). */
+export const SHAPES = ['goose', 'crow', 'gull', 'swallow', 'eagle', 'songbird', 'bat', 'owl', 'swan', 'dragon'] as const;
+export type Shape = (typeof SHAPES)[number];
+
+export interface Species {
+  shape: Shape;
+  /** Wing tip to wing tip, m; m a second; wing beats a second. */
+  span: number;
+  speed: number;
+  hz: number;
+  /** How far the wings go, radians either way; how high they are held in a glide. */
+  amp: number;
+  lift: number;
+  /** Seconds of beats and of gliding, about. */
+  beat: number;
+  glide: number;
+  /** Glides with its wings shut (small birds bound through the air). */
+  bound?: true;
+  color: Readonly<V3>;
+}
+export const SPECIES = {
+  goose: { shape: 'goose', span: 1.7, speed: 4.4, hz: 2.3, amp: 0.5, lift: 0.08, beat: 9, glide: 0.8, color: [0.2, 0.17, 0.15] },
+  swan: { shape: 'swan', span: 2.3, speed: 4.8, hz: 1.7, amp: 0.5, lift: 0.1, beat: 14, glide: 0.4, color: [0.92, 0.93, 0.95] },
+  crow: { shape: 'crow', span: 0.95, speed: 4.2, hz: 2.5, amp: 0.62, lift: 0.12, beat: 3.5, glide: 1.6, color: [0.05, 0.055, 0.07] },
+  raven: { shape: 'crow', span: 1.3, speed: 5.5, hz: 2, amp: 0.55, lift: 0.1, beat: 2.2, glide: 3.5, color: [0.045, 0.05, 0.065] },
+  gull: { shape: 'gull', span: 1.35, speed: 5, hz: 1.7, amp: 0.45, lift: 0.14, beat: 2, glide: 4.5, color: [0.86, 0.88, 0.92] },
+  dove: { shape: 'songbird', span: 0.68, speed: 5.6, hz: 4.2, amp: 0.75, lift: 0.3, beat: 3, glide: 0.9, color: [0.42, 0.44, 0.5] },
+  finch: { shape: 'songbird', span: 0.34, speed: 4.6, hz: 7, amp: 0.8, lift: 0.05, beat: 0.55, glide: 0.4, bound: true, color: [0.24, 0.19, 0.14] },
+  starling: { shape: 'songbird', span: 0.4, speed: 8, hz: 5.5, amp: 0.6, lift: 0.04, beat: 1.6, glide: 0.5, color: [0.07, 0.07, 0.09] },
+  swallow: { shape: 'swallow', span: 0.36, speed: 7.5, hz: 5, amp: 0.65, lift: 0.06, beat: 0.8, glide: 1.3, color: [0.07, 0.09, 0.17] },
+  eagle: { shape: 'eagle', span: 2.3, speed: 4.8, hz: 1.25, amp: 0.42, lift: 0.13, beat: 1.8, glide: 14, color: [0.17, 0.115, 0.07] },
+  greatEagle: { shape: 'eagle', span: 15, speed: 15, hz: 0.5, amp: 0.4, lift: 0.12, beat: 4, glide: 16, color: [0.2, 0.135, 0.075] },
+  bat: { shape: 'bat', span: 0.32, speed: 3.6, hz: 7.5, amp: 0.95, lift: 0.1, beat: 1.4, glide: 0.16, color: [0.2, 0.16, 0.15] },
+  owl: { shape: 'owl', span: 0.95, speed: 3.4, hz: 1.7, amp: 0.5, lift: 0.1, beat: 1.8, glide: 2.8, color: [0.78, 0.7, 0.56] },
+  dragon: { shape: 'dragon', span: 46, speed: 11, hz: 0.42, amp: 0.55, lift: 0.12, beat: 5, glide: 3.5, color: [0.03, 0.026, 0.03] },
+} as const satisfies Record<string, Species>;
+export type Kind = keyof typeof SPECIES;
+
+export interface Bird {
+  p: V3;
+  v: V3;
+  /** Which way is up for it, eased: it leans into its turns. */
+  up: V3;
+  /** The beat's phase, radians; how much it beats (0 glides); how shut the wings are. */
+  ph: number;
+  amp: number;
+  shut: number;
+  hz: number;
+  size: number;
+  beating: boolean;
+  turn: number;
+  /** Of its own: a slow uneasiness, a place in the wedge. */
+  seed: number;
+  slot: V3;
+}
+export type Rand = () => number;
+const TAU = Math.PI * 2;
+
+/** The way of a whole flock: a soft curve through three places, one way, at an even pace. */
+interface Way {
+  a: V3;
+  b: V3;
+  c: V3;
+  t: number;
+  len: number;
+}
+type Mode = 'wedge' | 'flock' | 'soar' | 'dart' | 'pass';
+
+export class Flock {
+  readonly birds: Bird[] = [];
+  readonly sp: Species;
+  age = 0;
+  /** 0 to 1: the whole flock comes and goes softly where it begins or ends in plain sight. */
+  show = 1;
+  done = false;
+  private readonly way: Way;
+  private readonly home: V3 = [0, 0, 0];
+  private readonly wind: V3 = [0, 0, 0];
+  private orbit = { r: 12, a: 0, dir: 1, climb: 0 };
+  private life = 60;
+  private lead = 0;
+  private leadIn = 14;
+
+  constructor(readonly kind: Kind, readonly mode: Mode, n: number, private readonly eye: Eye, private readonly rand: Rand, o: { z?: number; ltr?: boolean; life?: number; y?: number; radius?: number; /** Where the open sky is, px: soarers keep to it, and a great flock. */ over?: readonly [number, number] } = {}) {
+    const sp = (this.sp = SPECIES[kind]);
+    const { W, H } = eye;
+    const R = (a: number, b: number): number => a + (b - a) * rand();
+    const ltr = o.ltr ?? rand() < 0.5;
+    const z = o.z ?? 90;
+    const y = o.y ?? R(0.1, 0.3);
+    if (mode === 'soar' || mode === 'dart') {
+      const x = o.over ? (o.over[0] + (o.over[1] - o.over[0]) * R(0.35, 0.8)) / W : R(0.56, 0.8);
+      const r = o.radius ?? 12;
+      const c = at(eye, x * W, y * H, z);
+      this.way = { a: c, b: c, c: [c[0] + (ltr ? 1 : -1) * r * 1.6, c[1] + r * 0.4, z * 1.25], t: 0, len: 1 };
+      this.orbit = { r, a: rand() * TAU, dir: ltr ? 1 : -1, climb: R(0.1, 0.3) };
+      this.life = o.life ?? 45;
+      this.show = 0;
+    } else {
+      // In from beyond the window's right, or from far off; out over the text, where it fades, or up and away.
+      const off = (60 + (sp.span * eye.f) / z) / W;
+      const [x0, x1] = ltr ? [0.36, 1 + off] : [1 + off, 0.32];
+      const a = at(eye, x0 * W, H * (y + R(-0.04, 0.1)), z * R(0.85, 1.35));
+      const b = at(eye, R(0.55, 0.8) * W, H * (y + R(-0.05, 0.05)), z);
+      const c = at(eye, x1 * W, H * (y - R(-0.04, 0.12)), z * R(0.85, 1.5));
+      this.way = { a, b, c, t: 0, len: 1 };
+      if (n > 60 && o.over) {
+        // It comes from behind the dock, turns over the open sky, and goes the same way, higher and farther.
+        const [from, to] = o.over;
+        const put = (u: number, h: number, zz: number): V3 => at(eye, from + (to - from) * u, H * h, zz);
+        this.way = { a: put(1.35, y + 0.1, z), b: put(0.42, y, z), c: put(1.5, y - 0.1, z * 1.3), t: 0, len: 1 };
+      }
+      this.way.len = (dist(this.way.a, this.way.b) + dist(this.way.b, this.way.c) + (n > 60 && o.over ? 0 : dist(a, c))) / 2;
+      // (A great flock takes its time: it is on its way to its trees, and in no hurry.)
+      this.life = this.way.len / (sp.speed * (n > 60 ? 0.17 : 1));
+      this.show = ltr ? 0 : 1;
+    }
+    this.along(0, this.home);
+    const d = this.heading();
+    const gap = sp.span * (mode === 'wedge' ? 1.15 : 1.7);
+    for (let i = 0; i < n; i++) {
+      const s = this.slotOf(i, n, gap);
+      const spread = Math.cbrt(n) * gap * (n > 60 ? 0.9 : 0.8);
+      const from: V3 = mode === 'wedge' ? this.place(s, d) : [this.home[0] + R(-1, 1) * spread * 1.4, this.home[1] + R(-0.6, 0.6) * spread, this.home[2] + R(-1, 1) * spread];
+      this.birds.push({
+        p: from, v: [d[0] * sp.speed, d[1] * sp.speed, d[2] * sp.speed], up: [0, 1, 0], ph: rand() * TAU, amp: 1, shut: 0, hz: sp.hz * R(0.9, 1.1), size: R(0.93, 1.07),
+        beating: true, turn: R(0.2, 1) * sp.beat, seed: rand() * 1000, slot: s,
+      });
+    }
+    if (mode === 'soar') this.birds.forEach((b, i) => { b.beating = false; b.amp = 0; b.turn = R(2, sp.glide); b.seed = i; });
+  }
+
+  private along(t: number, out: V3): void {
+    const { a, b, c } = this.way;
+    const u = 1 - t;
+    for (let i = 0; i < 3; i++) {
+      // (Through b in the middle, not only near it.)
+      const m = 2 * b[i]! - (a[i]! + c[i]!) / 2;
+      out[i] = u * u * a[i]! + 2 * u * t * m + t * t * c[i]!;
+    }
+  }
+  private heading(): V3 {
+    const p: V3 = [0, 0, 0], q: V3 = [0, 0, 0];
+    const t = clamp(this.way.t, 0, 0.99);
+    this.along(t, p);
+    this.along(t + 0.01, q);
+    return unit([q[0] - p[0], q[1] - p[1], q[2] - p[2]]);
+  }
+  /** A place in the wedge: behind and beside the one before, one arm longer than the other, never ruler straight. */
+  private slotOf(i: number, n: number, gap: number): V3 {
+    if (!i) return [0, 0, 0];
+    const short = Math.round(n * 0.38);
+    const [side, k] = i <= short * 2 ? [i % 2 ? 1 : -1, Math.ceil(i / 2)] : [-1, i - short];
+    return [side * k * gap * 0.92, Math.sin(k * 1.3 + side) * gap * 0.12, -k * gap * 1.02 + Math.sin(k * 0.9 + side * 2) * gap * 0.16];
+  }
+  private place(s: Readonly<V3>, d: Readonly<V3>): V3 {
+    const n = Math.hypot(d[0], d[2]) || 1;
+    const [rx, rz] = [d[2] / n, -d[0] / n];
+    return [this.home[0] + s[0] * rx + s[2] * d[0], this.home[1] + s[1] + s[2] * d[1] * 0.4, this.home[2] + s[0] * rz + s[2] * d[2]];
+  }
+
+  /** The weather turns: they make for the edge. */
+  leave(): void {
+    if (this.mode === 'soar' || this.mode === 'dart') this.life = Math.min(this.life, this.age + 5);
+  }
+
+  step(dt: number): void {
+    this.age += dt;
+    const { sp, birds, mode, way, eye } = this;
+    way.t = this.age / this.life;
+    if (mode === 'soar' || mode === 'dart') {
+      this.show = sst(0, mode === 'dart' ? 1.6 : 5, this.age) * (1 - sst(this.life - (mode === 'dart' ? 2.5 : 7), this.life, this.age));
+      this.done = this.age > this.life;
+      this.along(clamp(way.t, 0, 1), this.home);
+    } else {
+      this.along(way.t, this.home);
+      if (this.show < 1) this.show = sst(0, 3, this.age);
+      // Gone when the last of them is: a long tail takes its time.
+      if (way.t > 1) this.done = way.t > 1.6 || birds.every((b) => { const [x] = seenAt(eye, b.p); return b.p[2] < 2 || x > eye.W + 60 || x < eye.W * 0.4; });
+    }
+    if (mode === 'wedge') this.wedge(dt);
+    else if (mode === 'flock') this.flock(dt);
+    else if (mode === 'soar') this.soar(dt);
+    else if (mode === 'dart') this.dart(dt);
+    else this.single(dt);
+    for (const b of birds) this.beat(b, dt, sp);
+  }
+
+  private wedge(dt: number): void {
+    const d = this.heading();
+    const T = this.age;
+    this.leadIn -= dt;
+    if (this.leadIn <= 0 && this.birds.length > 6) {
+      // The one in front is tired: it falls back a place or two, and another takes the lead.
+      this.leadIn = 16 + 14 * this.rand();
+      const k = 1 + Math.floor(this.rand() * 2);
+      const [a, b] = [this.birds[this.lead]!, this.birds.find((x) => x.slot === this.birds[(this.lead + k) % this.birds.length]!.slot)!];
+      [a.slot, b.slot] = [b.slot, a.slot];
+      this.lead = this.birds.indexOf(b);
+    }
+    for (const b of this.birds) {
+      const s = b.slot;
+      // A wave runs back through the arms: each one follows the one before.
+      const back = -s[2];
+      const wave: V3 = [s[0] + Math.sin(T * 0.55 - back * 0.16) * back * 0.055, s[1] + Math.sin(T * 0.7 - back * 0.22 + 1) * back * 0.03 + Math.sin(T * 0.9 + b.seed) * 0.22, s[2] + Math.sin(T * 0.43 + b.seed) * 0.35];
+      const to = this.place(wave, d);
+      this.towards(b, [(to[0] - b.p[0]) * 1.1 + d[0] * this.sp.speed, (to[1] - b.p[1]) * 1.1 + d[1] * this.sp.speed, (to[2] - b.p[2]) * 1.1 + d[2] * this.sp.speed], dt, 2.2);
+    }
+  }
+
+  private flock(dt: number): void {
+    const { birds, sp, home } = this;
+    const n = birds.length;
+    const many = n > 60;
+    const near = sp.span * (many ? 5.5 : 5);
+    const own = sp.span * (many ? 4.2 : 2.2);
+    const d = this.heading();
+    const T = this.age;
+    // A great flock is a cloud that folds and pours: its heart wanders, and turns run through it.
+    const w = many ? Math.cbrt(n) * sp.span * 1.9 : 0;
+    const heart: V3 = [home[0] + Math.sin(T * 0.42) * w * 1.7 + Math.sin(T * 0.23 + 2) * w, home[1] + Math.sin(T * 0.57 + 1) * w * 0.75, home[2] + Math.cos(T * 0.37) * w * 1.2];
+    const wide = Math.cbrt(n) * sp.span * 2.6;
+    // (Neighbours by a grid of cells: hundreds of birds in a fraction of a ms.)
+    const cells = new Map<number, number[]>();
+    const key = (x: number, y: number, z: number): number => ((x + 512) * 1024 + (y + 512)) * 1024 + z + 512;
+    const c = (v: number): number => Math.floor(v / near);
+    birds.forEach((b, i) => {
+      const k = key(c(b.p[0]), c(b.p[1]), c(b.p[2]));
+      const had = cells.get(k);
+      if (had) had.push(i);
+      else cells.set(k, [i]);
+    });
+    const next: V3[] = [];
+    for (let i = 0; i < n; i++) {
+      const b = birds[i]!;
+      const [cx, cy, cz] = [c(b.p[0]), c(b.p[1]), c(b.p[2])];
+      let m = 0;
+      const mid: V3 = [0, 0, 0], vel: V3 = [0, 0, 0], off: V3 = [0, 0, 0];
+      search: for (let x = cx - 1; x <= cx + 1; x++) for (let y = cy - 1; y <= cy + 1; y++) for (let z = cz - 1; z <= cz + 1; z++) {
+        for (const j of cells.get(key(x, y, z)) ?? NONE) {
+          if (j === i) continue;
+          const o = birds[j]!;
+          const [dx, dy, dz] = [o.p[0] - b.p[0], o.p[1] - b.p[1], o.p[2] - b.p[2]];
+          const r = Math.hypot(dx, dy, dz);
+          if (r > near || r < 1e-4) continue;
+          m++;
+          for (const [t, v] of [[mid, [dx, dy, dz]], [vel, o.v]] as const) { t[0] += v[0]!; t[1] += v[1]!; t[2] += v[2]!; }
+          if (r < own) { const k = (1 - r / own) / r; off[0] -= dx * k; off[1] -= dy * k; off[2] -= dz * k; }
+          // (A bird minds only the few around it: that is what makes the turns run.)
+          if (m > 9) break search;
+        }
+      }
+      const s = sp.speed;
+      const want: V3 = [0, 0, 0];
+      const swirl: V3 = many ? unit(cross([0.25 * Math.sin(T * 0.3), 1, 0.4 * Math.cos(T * 0.21)], [b.p[0] - heart[0], b.p[1] - heart[1], b.p[2] - heart[2]])) : d;
+      for (let a = 0; a < 3; a++) {
+        const to = heart[a]! - b.p[a]!;
+        // (Inside the great cloud nothing pulls; at its edge they turn back in.)
+        const pull = many ? clamp(Math.sign(to) * Math.max(0, Math.abs(to) - wide * (a === 1 ? 0.55 : 1)) * 1.1, -1.4 * s, 1.4 * s) : clamp(to * 0.28, -s, s);
+        const avg = m ? vel[a]! / m : b.v[a]!;
+        const uneasy = Math.sin(T * (0.9 + a * 0.3) + b.seed * (a + 1)) * (many ? 0.14 : 0.3) * s * (a === 1 ? 0.5 : 1);
+        want[a] = avg * (many ? 0.9 : 0.5) + (many ? swirl[a]! * s * 0.3 : d[a]! * s * 0.5) + pull + (m ? (mid[a]! / m) * (many ? 0.06 : 0.35) : 0) + off[a]! * s * 0.9 + uneasy;
+        if (a === 1) want[a] = want[a]! * 0.8;
+      }
+      // Small birds bound: down with shut wings, up with the next beats.
+      if (sp.bound) want[1] += b.beating ? 1.7 : -2.1;
+      next.push(want);
+    }
+    for (let i = 0; i < n; i++) this.towards(birds[i]!, limit(next[i]!, sp.speed * 0.75, sp.speed * 1.35), dt, many ? 3.4 : 2.4);
+  }
+
+  private soar(dt: number): void {
+    const { orbit: o, home, sp, age: T } = this;
+    const r = o.r * (1 + 0.22 * Math.sin(T * 0.11));
+    o.a += ((o.dir * sp.speed) / r) * dt;
+    this.birds.forEach((b, i) => {
+      // (Two of them: one across from the other, a little higher, and never quite in step.)
+      const a = o.a + (i ? Math.PI * 0.8 + 0.5 * Math.sin(T * 0.17 + i) : 0);
+      const R = r * (1 + 0.25 * i);
+      const p: V3 = [home[0] + Math.cos(a) * R, home[1] + o.climb * T * 0.5 + Math.sin(a * 0.5 + i) * R * 0.05 + i * 2, home[2] + Math.sin(a) * R * 0.6];
+      const v: V3 = [(p[0] - b.p[0]) / Math.max(dt, 1e-3), (p[1] - b.p[1]) / Math.max(dt, 1e-3), (p[2] - b.p[2]) / Math.max(dt, 1e-3)];
+      const first = T <= dt * 1.5;
+      if (!first) b.v = lerp3(b.v, v, Math.min(1, dt * 6));
+      else b.v = [-Math.sin(a) * o.dir * sp.speed, 0, Math.cos(a) * o.dir * sp.speed];
+      b.p = p;
+      // It leans in towards the circle's middle, by its speed and the circle's width.
+      const lean = Math.min(0.75, (sp.speed * sp.speed) / (R * 9.8) + 0.28);
+      const to = unit([-Math.cos(a) * lean, 1, -Math.sin(a) * lean]);
+      b.up = unit(lerp3(b.up, to, first ? 1 : Math.min(1, dt * 2)));
+    });
+  }
+
+  private dart(dt: number): void {
+    const { home, orbit: o, sp, rand } = this;
+    const bat = this.kind === 'bat';
+    for (const b of this.birds) {
+      // After one insect and then another: a place near by, soon given up for the next.
+      b.slot[2] -= dt;
+      const [tx, ty, tz] = [home[0] + b.slot[0], home[1] + b.slot[1], home[2] + (b.seed % 1) * 6 - 3];
+      if (b.slot[2] <= 0 || Math.hypot(tx - b.p[0], ty - b.p[1]) < 0.8) {
+        const a = rand() * TAU;
+        b.slot = [Math.cos(a) * o.r * (0.35 + 0.65 * rand()) * 1.5, Math.sin(a) * o.r * 0.5 * rand(), bat ? 0.35 + rand() * 0.9 : 0.9 + rand() * 1.7];
+        b.seed = rand() * 1000;
+      }
+      const w = unit([tx - b.p[0], ty - b.p[1], (tz - b.p[2]) * 0.4]);
+      const s = sp.speed * (0.8 + 0.45 * Math.sin(this.age * 1.7 + b.size * 40));
+      const jit = bat ? 1.6 : 0.2;
+      this.towards(b, [w[0] * s + (rand() - 0.5) * jit * s, w[1] * s + (rand() - 0.5) * jit * s, w[2] * s], dt, bat ? 5.5 : 3);
+    }
+  }
+
+  private single(dt: number): void {
+    const d = this.heading();
+    const T = this.age;
+    this.birds.forEach((b, i) => {
+      const to = this.place([i * 1.6 * this.sp.span, Math.sin(T * 0.8 + b.seed) * 0.5 + i * 0.6, -i * 3], d);
+      this.towards(b, [(to[0] - b.p[0]) * 0.9 + d[0] * this.sp.speed, (to[1] - b.p[1]) * 0.9 + d[1] * this.sp.speed, (to[2] - b.p[2]) * 0.9 + d[2] * this.sp.speed], dt, 2);
+    });
+  }
+
+  /** Goes over to a new speed, leaning into the turn. */
+  private towards(b: Bird, want: Readonly<V3>, dt: number, quick: number): void {
+    const k = 1 - Math.exp(-dt * quick);
+    const a: V3 = [(want[0] - b.v[0]) * quick, (want[1] - b.v[1]) * quick, (want[2] - b.v[2]) * quick];
+    for (let i = 0; i < 3; i++) {
+      b.v[i]! += (want[i]! - b.v[i]!) * k;
+      b.p[i]! += b.v[i]! * dt + this.wind[i]! * dt;
+    }
+    const up = unit([a[0] * 0.5, 9.8, a[2] * 0.5]);
+    b.up = unit(lerp3(b.up, up, Math.min(1, dt * 4)));
+  }
+
+  private beat(b: Bird, dt: number, sp: Species): void {
+    b.turn -= dt;
+    if (b.turn <= 0) {
+      b.beating = !b.beating;
+      b.turn = (b.beating ? sp.beat : sp.glide) * (0.6 + 0.8 * this.rand());
+    }
+    // It climbs with more beats, and sinks on still wings.
+    const climbs = b.v[1] / sp.speed;
+    const on = b.beating || climbs > 0.35;
+    b.amp += ((on ? 1 : 0) - b.amp) * Math.min(1, dt * (sp.bound ? 14 : 5));
+    const shut = sp.bound && !on ? 1 : clamp(-climbs * 1.4 - 0.25, 0, 0.6);
+    b.shut += (shut - b.shut) * Math.min(1, dt * 9);
+    b.ph += TAU * b.hz * (0.92 + 0.35 * clamp(climbs, 0, 1)) * dt * lerp(0.25, 1, b.amp);
+    if (b.ph > 1e4) b.ph -= TAU * 1500;
+  }
+}
+const NONE: readonly number[] = [];
+const dist = (a: Readonly<V3>, b: Readonly<V3>): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+export const unit = (v: V3): V3 => {
+  const n = Math.hypot(v[0], v[1], v[2]) || 1;
+  return [v[0] / n, v[1] / n, v[2] / n];
+};
+export const cross = (a: Readonly<V3>, b: Readonly<V3>): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const lerp3 = (a: Readonly<V3>, b: Readonly<V3>, k: number): V3 => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
+const limit = (v: V3, lo: number, hi: number): V3 => {
+  const n = Math.hypot(v[0], v[1], v[2]) || 1;
+  const k = clamp(n, lo, hi) / n;
+  return [v[0] * k, v[1] * k, v[2] * k];
+};

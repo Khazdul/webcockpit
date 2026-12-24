@@ -1,0 +1,92 @@
+// What is in a room, as small signs drawn with the parchment's pen: guilds and
+// shops, what is dangerous, water, herbs, keys … One a room from some way off,
+// more when nearer. Our own drawings, not the tileset's pictures. Pure.
+
+import { LOAD_FLAGS, MOB_FLAGS, type MapData } from '../../../../src/map/model';
+import { CAVE, type World } from '../world';
+import { SIGN_AT, type SignName } from './pen';
+
+/** Numbers a sign: x, y, drawing, from how many CSS px a room, its colour (TONE), 1 on cave ink. */
+export const SIGN = 6;
+export const TONE = { ink: 0, red: 1, water: 2, herb: 3 } as const;
+
+const bits = (all: readonly string[], names: string): number => names.split(' ').reduce((n, k) => {
+  const i = all.indexOf(k);
+  if (i < 0) throw new Error(`no flag ${k}`);
+  return n | (1 << i);
+}, 0);
+interface Kind {
+  sign: SignName;
+  mob: number;
+  load: number;
+  /** Seen from this many CSS px a room. */
+  from: number;
+  tone: number;
+}
+const kind = (sign: SignName, mob: string, load: string, from: number, tone: keyof typeof TONE = 'ink'): Kind => ({ sign, mob: mob && bits(MOB_FLAGS, mob), load: load && bits(LOAD_FLAGS, load), from, tone: TONE[tone] }) as Kind;
+/** The most important first: those a room shows when it has not space for all. */
+const KINDS: readonly Kind[] = [
+  kind('skull', '', 'deathtrap', 12, 'red'),
+  kind('mage', 'mage_guild', '', 17),
+  kind('cleric', 'cleric_guild', '', 17),
+  kind('warrior', 'warrior_guild', '', 17),
+  kind('ranger', 'ranger_guild', '', 17),
+  kind('scout', 'scout_guild', '', 17),
+  kind('guild', 'guild', '', 17),
+  kind('bed', 'rent', '', 17),
+  kind('sword', 'weapon_shop', '', 19),
+  kind('shield', 'armour_shop', '', 19),
+  kind('mug', 'food_shop', '', 19),
+  kind('paw', 'pet_shop', '', 19),
+  kind('purse', 'shop', '', 19),
+  kind('crown', 'elite_mob super_mob', '', 19, 'red'),
+  kind('quest', 'quest_mob', '', 24),
+  kind('claws', 'aggressive_mob rattlesnake', '', 24, 'red'),
+  kind('attention', '', 'attention', 26, 'red'),
+  kind('key', '', 'key', 24),
+  kind('boat', '', 'boat ferry', 24),
+  kind('horseshoe', '', 'stable mule horse pack_horse trained_horse rohirrim warg', 24),
+  kind('wheel', '', 'coach', 24),
+  kind('letter', '', 'mail', 24),
+  kind('chest', '', 'treasure', 28),
+  kind('drop', '', 'water', 28, 'water'),
+  kind('herb', '', 'herb', 28, 'herb'),
+  kind('apple', '', 'food', 40),
+  kind('helm', '', 'armour weapon equipment', 46),
+  kind('rune', '', 'white_word dark_word', 36),
+];
+/** Where in the room, and the scale from which there is space for so many. */
+const PLACES = [[0.27, 0.23, 0], [0.75, 0.23, 38], [0.51, 0.23, 62], [0.12, 0.62, 80], [0.88, 0.62, 80]] as const;
+
+/** The signs of one room. */
+export function kindsOf(map: MapData, room: number): SignName[] {
+  return found(map, room).map((k) => k.sign);
+}
+function found(map: MapData, room: number): Kind[] {
+  const [m, l] = [map.mobFlags[room]!, map.loadFlags[room]!];
+  const all = m || l ? KINDS.filter((k) => (m & k.mob) !== 0 || (l & k.load) !== 0) : [];
+  // A guild or a shop of a kind says so; the general sign beside it says nothing more.
+  const names = new Set(all.map((k) => k.sign));
+  const guild = ['mage', 'cleric', 'warrior', 'ranger', 'scout'].some((k) => names.has(k as SignName));
+  const shop = ['sword', 'shield', 'mug', 'paw'].some((k) => names.has(k as SignName));
+  return all.filter((k) => !(k.sign === 'guild' && guild) && !(k.sign === 'purse' && shop) && !(k.sign === 'apple' && names.has('mug')) && !(k.sign === 'claws' && names.has('crown')));
+}
+
+/** All signs of a floor, those that matter less first (what is drawn last lies on top). */
+export function* signsOf(o: World, layer: number, rock: Uint8Array): Generator<void, Float32Array> {
+  const { map } = o;
+  const out: [number, number[]][] = [];
+  for (let r = 0; r < map.roomCount; r++) {
+    if (map.z[r] === layer) {
+      const dark = o.inside[r] === CAVE || rock[(map.y[r]! - o.y0) * o.w + map.x[r]! - o.x0] ? 1 : 0;
+      found(map, r).slice(0, PLACES.length).forEach((k, i) => {
+        const [x, y, from] = PLACES[i]!;
+        out.push([KINDS.indexOf(k), [map.x[r]! + x, map.y[r]! + y, SIGN_AT[k.sign], Math.max(from, k.from), k.tone, dark]]);
+      });
+    }
+    if (r % 4000 === 3999) yield;
+  }
+  out.sort((a, b) => b[0] - a[0]);
+  yield;
+  return new Float32Array(out.flatMap((s) => s[1]));
+}

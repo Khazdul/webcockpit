@@ -34,7 +34,8 @@ Chosen from the pictures, 2026-12-24:
 - The route: a glowing thread with pins (A). A room's card opens by a right-click only.
 - Weather, the owner's rule: "Weather effects that come behind the text must not make the text too hard to read. Weather
   effects shall complement the text." The rich is where no text is; under the lines only a suspicion.
-- The cave: only a hint (B).
+- The cave: only a hint (B); then, on the weaker strength: right behind the text, a little stronger to the right of it.
+- The landscape: natural colours drawn a bit towards the dark; caves seen from outside are low stone with a dark mouth.
 
 ## Rules for every track
 

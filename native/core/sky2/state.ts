@@ -13,6 +13,7 @@ import { clamp, ease, lerp, sst } from '../../../src/weather/worker/env';
 import { SKY_GREY, coverStep, moonAt, moonBandK, moonClockU, moonGlide, moonPath, wetOf } from '../../../src/weather/worker/sky';
 import type { PlaceKind } from '../place';
 import { type Look, TRAITS, type Trait, lookFor } from '../place-look';
+import { NO_WORLD, type World } from './life/world';
 import { Reach } from './reach';
 
 export type Rgb = [number, number, number];
@@ -119,6 +120,8 @@ export class SkyState {
   readonly look = Object.fromEntries(TRAITS.map((t) => [t, 0])) as Record<Trait, number>;
   lookTo: Readonly<Look> = lookFor('unknown');
   seed = 0;
+  /** The area, the room's name and the calendar (life/world.ts). */
+  world: Readonly<World> = NO_WORLD;
   /** 0 to 1: how much may be spent (engine.ts); 1 on mains. */
   quality = 1;
 
@@ -137,7 +140,7 @@ export class SkyState {
   private gustK = 0;
   private readonly two = new Float32Array(2);
 
-  constructor(state: WeatherState, cats: Categories, geom: Geometry, private readonly date: () => number = Date.now) {
+  constructor(state: WeatherState, cats: Categories, geom: Geometry, readonly date: () => number = Date.now) {
     this.director = new Director(state, cats);
     this.director.wall = date;
     this.moonSeen = state.moonU;

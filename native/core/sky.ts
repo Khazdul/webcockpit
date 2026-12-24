@@ -11,11 +11,12 @@ import { Balloons, type SendUp } from './balloons';
 import { drawn as artDrawn } from './page-paint';
 import { type StartPage, StartSky } from './sky-start';
 import { GlCanvas, drawn, drop, install, play, wrote } from './gl-canvas';
-import { type PlaceSaid, Sky2 } from './sky2/engine';
+import { type PlaceSaid, Sky2, type ToLife } from './sky2/engine';
+import type { World } from './sky2/life/world';
 
 /** `fresh`: the app's own sky, at `scale` device px a logical px; `place`: where the character stands. */
-type Init = Omit<MainToWorker & { t: 'init' }, 'back' | 'front'> & { fresh?: boolean; scale?: number; place?: PlaceSaid };
-export type ToSky = Exclude<MainToWorker, { t: 'init' }> | Init | StartPage | SendUp | { t: 'pointer'; x: number; y: number } | PlaceSaid | { t: 'off' };
+type Init = Omit<MainToWorker & { t: 'init' }, 'back' | 'front'> & { fresh?: boolean; scale?: number; place?: PlaceSaid; world?: World };
+export type ToSky = Exclude<MainToWorker, { t: 'init' }> | Init | StartPage | SendUp | { t: 'pointer'; x: number; y: number } | PlaceSaid | ToLife | { t: 'off' };
 
 install();
 
@@ -148,7 +149,7 @@ function beginFresh(m: Init): void {
     error: (where: string, e: unknown) => console.error('sky:', where, e instanceof Error ? e.message : e),
   };
   try {
-    fresh = new Sky2(own, { geom: m.geom, cats: m.cats, state: m.state, place: m.place, scale: m.scale ?? 1 });
+    fresh = new Sky2(own, { geom: m.geom, cats: m.cats, state: m.state, place: m.place, world: m.world, scale: m.scale ?? 1 });
   } catch (e) {
     // (A card that cannot: the web's engine can everywhere.)
     own.error('start', e);
@@ -222,7 +223,7 @@ Object.assign(globalThis, {
       fresh.handle(m);
       return freshLoop();
     }
-    if (m.t === 'place') return;
+    if (m.t === 'place' || m.t === 'world' || m.t === 'text' || m.t === 'life') return;
     if (m.t !== 'off') return engine?.handle(m);
     end();
     host.skyPresent(0, 0, false);

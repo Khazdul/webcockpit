@@ -3,15 +3,17 @@
 // picture: the lit rooms under the walls and signs, the patches from afar
 // over the rooms. What is not lit steps back under both.
 
+import type { AssetResolver } from '../../../src/map/assets';
 import type { MapData } from '../../../src/map/model';
 import { type RGBA, isTransparentBackground } from '../../../src/map/render/palette';
-import type { RoomLayers } from '../../../src/map/render/renderer';
+import type { RoomLayers, TileStyle } from '../../../src/map/render/renderer';
 import { WebGLMapRenderer } from '../../../src/map/render/webgl';
 import type { View } from '../../../src/map/view';
 import { type Scene } from '../../../src/map/scene';
 import type { PlaceKind } from '../place';
 import { Under } from './under';
-import { type GL, LitField, type Shader, nearness, program, softLevel } from './field';
+import { whole } from './light-grid';
+import { type GL, LitField, type Shader, nearness, programSteps, softLevel } from './field';
 
 const VS = /* glsl */ `#version 300 es
 uniform vec4 uView;
@@ -30,9 +32,10 @@ out vec4 oColor;
 void main() { oColor = uColor; }`;
 
 export class FlatMap extends WebGLMapRenderer {
+  private readonly again: () => void;
   private lit: RoomLayers | null = null;
   private data: MapData | null = null;
-  /** Made at the first draw that needs it, let go when nothing is lit. */
+  /** Made at the first draw that needs it; what is large goes when nothing is lit. */
   private made: { field: LitField; veil: Shader; vao: WebGLVertexArrayObject; gl: GL } | null = null;
   private back: RGBA = [0, 0, 0, 1];
   private size = { w: 1, dpr: 1 };
@@ -51,6 +54,14 @@ export class FlatMap extends WebGLMapRenderer {
     this.you = scene.room;
   }
 
+  constructor(gl: GL, assets: AssetResolver, onChange: () => void = () => {}, style?: TileStyle) {
+    super(gl, assets, onChange, style);
+    this.again = onChange;
+  }
+  /** Layers are lit that are not drawn yet. */
+  get waits(): boolean {
+    return !!this.made?.field.waits;
+  }
   override setBackground(color: RGBA): void {
     super.setBackground(color);
     this.back = color;
@@ -68,12 +79,13 @@ export class FlatMap extends WebGLMapRenderer {
   setLayers(layers: RoomLayers | null): void {
     this.lit = this.data && layers;
     if (this.lit) this.made?.field.set(this.data!, this.lit);
-    else this.free();
+    else this.made?.field.clear();
   }
 
   protected override overGround(gl: GL, view: View, kx: number, ky: number): boolean {
     if (!this.lit) return false;
     const field = this.begin(gl);
+    if (!field.want(view.layer)) return false;
     const near = nearness(44 * view.zoom);
     if (field.ground) this.draw(gl, view, kx, ky, -2, 0.94);
     if (field.layers && near > 0) {
@@ -85,8 +97,10 @@ export class FlatMap extends WebGLMapRenderer {
   protected override overLayers(gl: GL, view: View, kx: number, ky: number): void {
     this.shade(gl, view, kx, ky);
     const far = 1 - nearness(44 * view.zoom);
-    if (!this.lit?.lit.length || far <= 0) return;
-    this.begin(gl);
+    if (!this.lit || far <= 0) return;
+    const field = this.begin(gl);
+    // (`want` here too: a floor without rooms of its own has no ground to draw over.)
+    if (!field.want(view.layer) || !field.layers) return;
     this.veil(gl, 0.42 * far);
     this.draw(gl, view, kx, ky, softLevel(44 * view.zoom), far);
   }
@@ -99,15 +113,15 @@ export class FlatMap extends WebGLMapRenderer {
 
   private begin(gl: GL): LitField {
     if (!this.made) {
-      this.made = { field: new LitField(gl, VS, ['uView', 'uW']), veil: program(gl, VS, VEIL_FS, ['uView', 'uW', 'uColor']), vao: gl.createVertexArray()!, gl };
+      this.made = { field: new LitField(gl, VS, ['uView', 'uW'], this.again), veil: whole(programSteps(gl, VS, VEIL_FS, ['uView', 'uW', 'uColor'])), vao: gl.createVertexArray()!, gl };
       this.made.field.set(this.data!, this.lit!);
     }
     return this.made.field;
   }
   private draw(gl: GL, view: View, kx: number, ky: number, level: number, share: number): void {
     const { field, vao } = this.made!;
-    const w = 60 - 7 * view.layer;
-    const u = field.use(view.layer, (kx * this.size.w) / 2 / w, this.size.dpr);
+    const w = 60 - 7 * field.floor;
+    const u = field.use((kx * this.size.w) / 2 / w, this.size.dpr);
     gl.uniform4f(u.uView!, view.x, view.y, kx, ky);
     gl.uniform1f(u.uW!, w);
     field.what(level, share);

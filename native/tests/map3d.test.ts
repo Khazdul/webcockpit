@@ -3,10 +3,12 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { readMm2 } from '../../src/map/mm2';
 import type { MapData } from '../../src/map/model';
 import { defaultView, pxPerRoom } from '../../src/map/view';
+import { drape } from '../core/map3d/guide';
 import { Camera } from '../core/map3d/camera';
 import { LightNow, NOON, lightOf } from '../core/map3d/light';
-import { MARK, empties, rockOf, strew } from '../core/map3d/parchment/marks';
-import { DRAWN } from '../core/map3d/parchment/pen';
+import { MARK, empties, floorOf, rockOf, strew } from '../core/map3d/parchment/marks';
+import { DRAWN, SIGN_AT } from '../core/map3d/parchment/pen';
+import { kindsOf } from '../core/map3d/parchment/signs';
 import { BUILDING, CAVE, NEXT, OUTSIDE, SIDE, T, type World, buildWorld, heightAt, isWet, roomOn, worldOf } from '../core/map3d/world';
 
 let map: MapData;
@@ -55,7 +57,11 @@ describe('the ground', () => {
     expect(o.links.count).toBeGreaterThan(2000);
   });
   it('gives the ground between the rooms the kind of what is around', () => {
-    for (let c = 0; c < o.w * o.h; c++) if (o.room[c]! < 0) expect([T.FIELD, T.BRUSH, T.FOREST, T.HILLS, T.MOUNTAINS]).toContain(o.kind[c]);
+    // (One `expect`, not one a square: hundreds of thousands of them met the time limit on a busy machine.)
+    const found = new Set<number>();
+    for (let c = 0; c < o.w * o.h; c++) if (o.room[c]! < 0) found.add(o.kind[c]!);
+    expect(found.size).toBeGreaterThan(0);
+    expect([...found].filter((k) => !([T.FIELD, T.BRUSH, T.FOREST, T.HILLS, T.MOUNTAINS] as number[]).includes(k))).toEqual([]);
   });
 });
 
@@ -104,6 +110,19 @@ describe('the camera', () => {
     const q = cam.project(g.x, g.y, 0)!;
     expect(Math.hypot(q.x - 600, q.y - 160)).toBeLessThan(1);
   });
+  it('puts a place where it is wanted in the picture, also turned and on a hill, and finds rooms of another layer', () => {
+    const cam = made();
+    cam.turn(120, -30);
+    for (const [x, y] of [[402.5, -58.5], [90.5, -40.5], [600.5, -200.5]] as const) {
+      const z = heightAt(o, x, y);
+      cam.step(cam.aim({ ...at, x, y }, x, y, z, 610, 180), 0, true);
+      const p = cam.project(x, y, z)!;
+      expect(Math.hypot(p.x - 610, p.y - 180)).toBeLessThan(3);
+      const r = cam.roomRect(x - 0.5, y - 0.5, 1.6)!;
+      const g = cam.groundAt(r.x + r.w / 2, r.y + r.h / 2, 1.6)!;
+      expect(Math.hypot(g.x - x, g.y - y)).toBeLessThan(0.4);
+    }
+  });
   it('glides after ten steps a second without a jerk, and comes to rest', () => {
     const cam = made();
     cam.step(at, 0, true);
@@ -148,6 +167,26 @@ describe('the light', () => {
   });
 });
 
+describe('the way over the ground', () => {
+  it('follows the ground, its sides too, and is as long as the way', () => {
+    // A slope to the east, 1 up a room; the layer adds to it.
+    const { data, long } = drape([[0.5, 0.5, 0], [1.5, 0.5, 0], [2.5, 0.5, 1]], (x, _y, z) => x + z * 1.6);
+    expect(long).toBe(2);
+    for (let i = 0; i < data.length; i += 9) {
+      const [x, , z, , ny, slope, side, s, far] = data.subarray(i, i + 9);
+      expect(z).toBeCloseTo(x! + Math.max(0, x! - 1.5) * 1.6 + 0.035, 4);
+      expect([ny, slope, far]).toEqual([side, 0, 0]);
+      expect(s).toBeCloseTo(x! - 0.5, 5);
+    }
+    // Across the slope one side is up, the other down.
+    const across = drape([[0.5, 0.5, 0], [0.5, 1.5, 0]], (x) => x).data;
+    expect(across[5]).toBeCloseTo(across[3]!, 4);
+    expect(drape([[0, 0, 0]], () => 0).data.length).toBe(0);
+    // One step over the map is drawn faint.
+    expect(drape([[0, 0, 0], [9, 0, 0]], () => 0).data[8]).toBe(1);
+  });
+});
+
 describe('the parchment', () => {
   const run = <T>(g: Generator<void, T>): T => {
     for (;;) {
@@ -156,9 +195,9 @@ describe('the parchment', () => {
     }
   };
   it('strews its drawings the same every time, near never in a cave, and never on a road or in a river', () => {
-    const all = run(strew(o));
-    expect(run(strew(o))[2]!.tiles[40]).toEqual(all[2]!.tiles[40]);
-    const rock = rockOf(o);
+    const rock = run(rockOf(o));
+    const all = run(strew(o, rock));
+    expect(run(strew(o, rock))[2]!.tiles[40]).toEqual(all[2]!.tiles[40]);
     for (const [level, m] of all.entries()) {
       let n = 0;
       for (const t of m.tiles) {
@@ -174,7 +213,19 @@ describe('the parchment', () => {
       expect(n).toBeGreaterThan(500);
     }
   });
+  it('says what is in a room with signs, the most important first', () => {
+    const shown = new Set<string>();
+    for (let r = 0; r < map.roomCount; r++) for (const k of kindsOf(map, r)) shown.add(k);
+    expect([...shown].sort()).toEqual(Object.keys(SIGN_AT).sort());
+    for (let r = 0; r < map.roomCount; r++) if (map.loadFlags[r]! & (1 << 24)) expect(kindsOf(map, r)[0]).toBe('skull');
+  });
+  it('knows the rock of every floor', () => {
+    for (const z of map.layers.keys()) {
+      const rock = run(rockOf(o, floorOf(o, z)));
+      for (let r = 0; r < map.roomCount; r++) if (map.z[r] === z && o.inside[r] === CAVE) expect(rock[(map.y[r]! - o.y0) * o.w + map.x[r]! - o.x0]).toBe(1);
+    }
+  });
   it('has room for a rose and a title where nothing is mapped', () => {
-    for (const e of empties(o, 22)) expect(e.r).toBeGreaterThan(20);
+    for (const e of run(empties(o, 22))) expect(e.r).toBeGreaterThan(20);
   });
 });

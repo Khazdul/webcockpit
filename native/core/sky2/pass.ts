@@ -4,6 +4,7 @@
 import type { WeatherEvent } from '../../../src/weather/protocol';
 import type { Blend, Shared, Target } from './gl';
 import type { SkyState } from './state';
+import type { LifeWord } from './life/plan';
 
 /** There, but it stands still: drawn again only when the state has moved (`SkyState.still`). */
 export const STILL = 1;
@@ -11,7 +12,8 @@ export const STILL = 1;
 export const SLOW = 20;
 export const FAST = 30;
 
-export type Name = WeatherEvent | 'position' | 'jump' | 'place';
+/** `text`: so many lines have come from the game just now. */
+export type Name = WeatherEvent | LifeWord | 'position' | 'jump' | 'place' | 'text';
 
 export interface Draw extends Shared {
   s: SkyState;

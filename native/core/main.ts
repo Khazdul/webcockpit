@@ -45,6 +45,7 @@ import { GroupView } from './views/group';
 import { CharacterView } from './views/character';
 import { Looks } from './looks';
 import { CommView } from './views/comm';
+import { OwnNotes } from './own-notes';
 import { MapView, fromMap, sayUnder } from './views/map';
 import { FullMap, type FullWire } from './full-map';
 import { Player, type PlayerWire } from './player';
@@ -293,7 +294,16 @@ theFog.it = fog;
 /** What MUME itself knows of where one has been: asked for while the fog is on (fog/keeper.ts `known`). */
 const KNOWN = 'Room.Known';
 bus.on('conn.state', ({ state }) => state === 'connecting' && (lab.get().map.fog ? session.gmcp.registry.add(KNOWN) : session.gmcp.registry.remove(KNOWN)));
-const map: MapView = new MapView({ ...paneEnv, fog, bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => (full.on ? full.tell(draw) : cockpit.tell('map', draw)) });
+/** The player's notes on rooms: a file of this machine (own-notes.ts). */
+const ownNotes = new OwnNotes(host.read('map-notes.json'), (text) => unsaved.write('map-notes.json', text));
+if (ownNotes.spoilt !== null) unsaved.write('map-notes.unread.json', ownNotes.spoilt);
+const map: MapView = new MapView({ ...paneEnv, fog, bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => (full.on ? full.tell(draw) : cockpit.tell('map', draw)),
+  finder: {
+    own: ownNotes, button: () => lab.get().map.search, pins: () => lab.get().map.pins,
+    focus: (field) => (field === null ? out(['focus', '', 0, false]) : cockpit.focusField('map', field, false)),
+    copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), tip: (text) => cockpit.say('map', text), sys: (text) => sys(text),
+  },
+});
 const liveRuns = playedRuns({ deriver: runEvents, recorder, library: () => runs.library() });
 const statistics = new StatisticsView({
   ...paneEnv, ...liveRuns,
@@ -340,6 +350,7 @@ let clientPx = { w: 0, h: 0 };
 for (const s of [game, looks, store, lab]) s.subscribe(() => full.changed());
 cockpit.onLayout(() => full.changed());
 lab.subscribe(() => (weather.sync(), map.sync()));
+lab.subscribe((now, was) => now.map !== was.map && map.finder!.noted());
 const weather = new Weather({ bus, game, place, settings: store, cockpit, sys: (t) => sys(t), playing: () => menus.playing, post: (m) => host.sky(host.pack(m)), placed: sayUnder,
   runs: { subscribe: (fn) => runEvents.subscribe(fn), live: () => liveRuns.runs.current()?.events ?? [], chain: () => liveRuns.runs.chainEvents() } });
 cockpit.onLaid = () => weather.sync();
@@ -388,7 +399,7 @@ const script: ScriptEngine = new ScriptEngine({
   },
 });
 
-/** `#map full`, also of a macro. The rest of `#map` is tt++'s, and does nothing here. */
+/** `#map full`, also of a macro. The rest of `#map` is the search when it is typed (`coreSubmit`); from a script it is tt++'s, and does nothing here. */
 function mapCommand(args: string): boolean {
   const m = /^\{?\s*full\s*\}?\s*\{?\s*(on|off|corners|band)?\s*\}?$/i.exec(args.trim());
   const how = m?.[1]?.toLowerCase();
@@ -786,6 +797,13 @@ Object.assign(globalThis, {
     // (Not commands of the shared engine's.)
     const mine = /^\s*#runs\b\s*(.*?)\s*$/i.exec(text);
     const sky = /^\s*#weather\b\s*(.*?)\s*$/i.exec(text);
+    const find = /^\s*#map\b\s*(.*?)\s*$/i.exec(text);
+    if (find) {
+      if (mapCommand(find[1]!)) return;
+      full.toggle(false);
+      if (!cockpit.isOn('map')) cockpit.setOn('map', true);
+      return map.finder!.command(find[1]!);
+    }
     if (sky) return sys(weather.command(sky[1]!));
     const notice = /^\s*#notice\b\s*(.*?)\s*$/i.exec(text);
     if (notice) return notice[1]!.toLowerCase() === 'test' ? (sys('One notice of each kind that is on comes in five seconds, if you are somewhere else by then.'), void setTimeout(() => notices.test(), 5000)) : sys('#notice test: a notice of each kind, five seconds from now. The switches are in Settings, Notices.');
@@ -834,8 +852,7 @@ Object.assign(globalThis, {
     if (played) return what === 'press' || what === 'turn' ? undefined : played.mouse(what, x, y, shift);
     // (Told of every press, also on what is not a pane.)
     if (what === 'press') return cockpit.closeLists({ win, x, y });
-    if (what === 'turn' && full.on && full.covers(win)) return full.turn(x, y);
-    if (what === 'turn') return cockpit.turnFrom(win, x, y);
+    if (what === 'turn') return full.on && full.covers(win) ? full.turn(x, y) : ownPopup(win) ? undefined : cockpit.right(win, x, y);
     if (what === 'down') poll.activity();
     if (full.on && full.covers(win)) return gate.as('hand', () => full.mouse(what, x, y, shift));
     const popup = ownPopup(win);

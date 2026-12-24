@@ -12,6 +12,8 @@ import { makeNoises } from './noise';
 import { type Draw, FAST, type Name, type Pass, SLOW, STILL } from './pass';
 import { passes } from './passes';
 import { SkyState } from './state';
+import type { LifeWord } from './life/plan';
+import type { World } from './life/world';
 
 export interface SkyHost {
   /** The two framebuffers of the next picture, at these sizes. */
@@ -29,12 +31,15 @@ export interface Begin {
   cats: Categories;
   state: WeatherState;
   place?: PlaceSaid;
+  world?: World;
   /** Device px a logical px. */
   scale: number;
 }
-export type ToEngine = Exclude<MainToWorker, { t: 'init' }> | PlaceSaid;
+export type ToEngine = Exclude<MainToWorker, { t: 'init' }> | PlaceSaid | ToLife;
 /** Where the character is, settled (core/weather.ts); `jump`: at once, for a try. */
 export type PlaceSaid = { t: 'place'; look: Look; seed: number; jump?: boolean };
+/** What the living things want to know (life/): where and when it is, that the text moves, and what is asked for by name. */
+export type ToLife = { t: 'world'; world: World } | { t: 'text'; lines: number } | { t: 'life'; word: LifeWord };
 
 /** Nothing moves and nothing is to be seen: it looks again so often, ms. */
 const IDLE_MS = 250;
@@ -83,6 +88,7 @@ export class Sky2 {
   constructor(private readonly host: SkyHost, m: Begin, list?: Pass[]) {
     this.s = new SkyState(m.state, m.cats, m.geom, host.date);
     if (m.place) this.s.go(m.place.look, m.place.seed, true);
+    if (m.world) this.s.world = m.world;
     this.scale = m.scale;
     const g = gl();
     this.own.set('', target(1, 1, 1));
@@ -170,7 +176,16 @@ void main() {
         if (m.jump) this.tell('jump');
         else if (from !== m.look.kind) this.tell('place', { from, to: m.look.kind });
         break;
+        break;
       }
+      case 'world':
+        s.world = m.world;
+        return;
+      case 'text':
+        return this.tell('text', m.lines);
+      case 'life':
+        this.tell(m.word);
+        break;
       default:
         return;
     }

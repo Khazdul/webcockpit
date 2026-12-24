@@ -1475,12 +1475,13 @@ impl App {
         }
     }
 
-    /// The right button turns what can be turned (the map in 3D): a drag of the pane's own, as the left one's.
+    /// The right button: a drag of the pane's own, as the left one's (it turns the map in 3D), or a click (a room's card).
     fn on_right(&mut self, el: &ActiveEventLoop, down: bool) {
         if down {
             if self.pane_drag || self.on_menu() || !self.on_pane() {
                 return;
             }
+            self.stir(true, 0.0);
             self.pane_drag = true;
             self.right = true;
             self.tell_mouse("turn");
