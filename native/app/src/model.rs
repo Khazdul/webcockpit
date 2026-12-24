@@ -2,18 +2,15 @@
 //! the core (`UiEvent`). Nothing here knows of a window system or of V8.
 
 /// A colour as the TypeScript core packs it (src/core/types.ts `Color`):
-/// 0-255 palette, `TRUECOLOR | rgb`, `ADAPTIVE | rgb`. `NONE` = default.
+/// 0-255 palette, `TRUECOLOR | rgb`. `NONE` = default.
 pub type Color = u32;
 pub const NONE: Color = u32::MAX;
 pub const TRUECOLOR: Color = 0x100_0000;
-pub const SHADE: Color = 0x200_0000;
-pub const ADAPTIVE: Color = 0x400_0000;
 
 pub const BOLD: u8 = 1;
 pub const ITALIC: u8 = 2;
 pub const UNDERLINE: u8 = 4;
 pub const INVERSE: u8 = 8;
-pub const BLINK: u8 = 16;
 
 /// Style of `[start, end)` in characters of the line. Sorted, not overlapping.
 #[derive(Clone, Copy, Debug, PartialEq)]

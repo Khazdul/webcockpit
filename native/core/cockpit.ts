@@ -124,6 +124,13 @@ const DIM = hex(UI_COLORS.body!);
 const ACCENT = hex(UI_COLORS.accent!);
 const xywh = (r: Rect): XYWH => [r.x, r.y, r.w, r.h];
 const inside = (r: Rect, x: number, y: number): boolean => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h;
+/** A pane of the app's own: docked `under` that pane where it is and the dock is high enough, else over the game's text. */
+export type AppPlace = ScriptPanePlace & { under?: PaneId };
+/** So many rows has a dock where one pane more still leaves room for the others. */
+const DOCK_ROWS = 42;
+/** And so many it asks for there. */
+const DOCKED_ROWS = 9;
+
 const groupKey = (key: string): string => `group:${key}`;
 
 export class Cockpit {
@@ -136,7 +143,7 @@ export class Cockpit {
    * client keeps its place), but off, and not in them, until it is first
    * turned on; then it gets this place.
    */
-  readonly ofApp = new Map<PaneId, ScriptPanePlace>();
+  readonly ofApp = new Map<PaneId, AppPlace>();
   private readonly temps = new Map<PaneId, Temp>();
   private readonly groups = new Map<string, TempGroup>();
   private seq = 0;
@@ -204,7 +211,7 @@ export class Cockpit {
 
   // ----------------------------------------------------------------- panes
 
-  add(pane: Pane, o: { bare?: boolean; temp?: TempSpec; app?: ScriptPanePlace } = {}): void {
+  add(pane: Pane, o: { bare?: boolean; temp?: TempSpec; app?: AppPlace } = {}): void {
     if (this.panes.has(pane.id)) throw new Error(`pane ${pane.id} is already shown`);
     this.panes.set(pane.id, pane);
     if (o.bare) this.bare.add(pane.id);
@@ -292,7 +299,7 @@ export class Cockpit {
   setOn(id: PaneId, on: boolean): void {
     const t = this.temps.get(id);
     const first = on ? this.ofApp.get(id) : undefined;
-    if (first) this.place(id as ScriptPaneId, first);
+    if (first) this.firstPlace(id as ScriptPaneId, first);
     if (t) {
       if (t.on === on) return;
       t.on = on;
@@ -335,6 +342,20 @@ export class Cockpit {
   }
 
   /** Gives a script pane its first place. */
+  private firstPlace(id: ScriptPaneId, at: AppPlace): void {
+    const s = this.settings.get();
+    if ((findPane(s.layout, id) || findFloat(s.layout, id) >= 0) && id in s.panes) return;
+    const next = at.under && this.isOn(at.under) && !(at.under in this.popped) ? findPane(s.layout, at.under) : null;
+    if (next && isSideDock(next.dock) && this.rows >= DOCK_ROWS) {
+      this.place(id, { ...at, dock: next.dock, rows: DOCKED_ROWS });
+      // (In the track, also when the other is one of two beside each other there.)
+      return this.settings.update({ layout: movePane(this.settings.get().layout, id, next.dock, { track: next.track }, next.item + 1) });
+    }
+    // At most half as wide as the game's text, and a third as high.
+    const { w, h } = this.game;
+    this.place(id, { ...at, cols: Math.min(at.cols, Math.max(24, Math.floor(w / 2))), rows: Math.min(at.rows, Math.max(6, Math.floor(h / 3))) });
+  }
+
   place(id: ScriptPaneId, at: ScriptPanePlace): void {
     const s = this.settings.get();
     if ((findPane(s.layout, id) || findFloat(s.layout, id) >= 0) && id in s.panes) return;

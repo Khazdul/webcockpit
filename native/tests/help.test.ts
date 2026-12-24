@@ -27,6 +27,8 @@ it('has the text of its own commands, with the sign, without it, and of the webâ
 });
 
 it('speaks of no phone', () => {
+  expect(said('fullscreen')).not.toMatch(/browser|iPhone|Chrome/);
+  expect(said('fullscreen')).toMatch(/fills its screen/);
   const heads = manual().map((q) => q.heading);
   expect(new Set(heads).size).toBe(heads.length);
   expect(manual().filter((q) => q.group === 'commands').flatMap((q) => q.text).filter((t) => /phone/.test(t))).toEqual([]);

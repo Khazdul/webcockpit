@@ -56,3 +56,9 @@ of `land`, so their real looks are not tried. `tools/scenes.mjs`: all but `play`
 ## Next
 
 1. A real `Room.Chars` log, to set the flags right.
+
+## Its first place
+
+Turned on for the first time it is docked under Group, when that is in a side dock and the client has 42 rows or more; else it
+floats, at most half as wide and a third as high as the game's text (`Cockpit.firstPlace`). Later it is where the player left it.
+`#panes` calls it `room`; `desktop/room` works too.

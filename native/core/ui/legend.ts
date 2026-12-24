@@ -1,6 +1,7 @@
 // The legend on the map while any of its layers is lit: a small plate in
-// the corner, a row for each colour. A row puts its layer out, the cross
-// all of them. In a small pane only the colours are left.
+// the corner, a heading with a cross that puts all of them out, and a row
+// for each colour, which puts its own out. In a small pane only the colours
+// and the cross are left.
 
 import { TERRAIN_COLORS, TERRAIN_LAYER, TERRAIN_NAMES, shownLayers } from '../map-layers';
 import { alpha } from './popup';
@@ -11,6 +12,7 @@ import { type Rect, Svg, lineBase, width } from './svg';
 const css = (c: number): string => `#${c.toString(16).padStart(6, '0')}`;
 /** The ground's colours in the legend: those that are of a kind are one. */
 const GROUND: readonly (readonly [name: string, of: string])[] = [['road', 'road'], ['city', 'city'], ['indoors', 'indoors'], ['caves', 'cavern'], ['fields', 'field'], ['forest', 'forest'], ['heights', 'hills'], ['water', 'water']];
+const HEAD = 'Layers';
 const groundColor = (of: string): string => css(TERRAIN_COLORS[TERRAIN_NAMES.indexOf(of)]!);
 
 export interface LegendPart {
@@ -43,8 +45,8 @@ export function legend(ids: readonly string[], sf: SurfaceColors, W: number, H: 
   const kinds = ground ? GROUND.map(([name, of]) => ({ name, color: groundColor(of) })) : [];
   const col = Math.max(0, ...kinds.map((k) => width(small, k.name))) + d + gap * 1.6;
   const fine = Math.round(size * 1.3);
-  const wide = Math.max(...rows.map((r, i) => d + gap + width(f, r.label) + (i ? 0 : cross)), ground ? 2 * col : 0) + 2 * pad;
-  const high = rows.length * line + 2 * pad * 0.7 + (ground ? Math.ceil(kinds.length / 2) * fine + gap * 0.6 : 0);
+  const wide = Math.max(width(small, HEAD) + gap + cross, ...rows.map((r) => d + gap + width(f, r.label)), ground ? 2 * col : 0) + 2 * pad;
+  const high = (rows.length + 1) * line + 2 * pad * 0.7 + (ground ? Math.ceil(kinds.length / 2) * fine + gap * 0.6 : 0);
   const margin = Math.round(size * 0.7);
   const full = wide <= W * 0.62 && high <= H * 0.62;
   const w = Math.round(full ? wide : rows.length * (d + gap) + gap * 0.4 + cross + pad);
@@ -60,11 +62,14 @@ export function legend(ids: readonly string[], sf: SurfaceColors, W: number, H: 
     ['road', 'forest', 'water', 'hills'].forEach((n, i) => s.box({ x: x + ((i % 2) * d) / 2, y: y + (Math.floor(i / 2) * d) / 2, w: d / 2, h: d / 2 }, { fill: [alpha(groundColor(n), faint ? 0.4 : 1)] }));
   };
   const top = full ? pad * 0.7 : pad * 0.3;
+  // Under the heading.
+  const list = top + line;
+  if (full) s.text(pad, Math.round(lineBase(small, top, line)), HEAD, small, { color: sf.dim });
   rows.forEach((r, i) => {
     const hot = over === r.id;
-    const y = full ? top + i * line : top;
+    const y = full ? list + i * line : top;
     const x = full ? pad : pad + i * (d + gap);
-    const rect = full ? { x: 0, y, w: i ? w : w - cross - 2, h: line } : { x: x - gap / 2, y: 0, w: d + gap, h };
+    const rect = full ? { x: 0, y, w, h: line } : { x: x - gap / 2, y: 0, w: d + gap, h };
     swatch(x, Math.round(y + (line - d) / 2), r.color, hot);
     if (full) {
       const base = Math.round(lineBase(f, y, line));
@@ -77,7 +82,7 @@ export function legend(ids: readonly string[], sf: SurfaceColors, W: number, H: 
     kinds.forEach((k, i) => {
       const half = Math.ceil(kinds.length / 2);
       const x = pad + Math.floor(i / half) * col;
-      const y = top + rows.length * line + gap * 0.3 + (i % half) * fine;
+      const y = list + rows.length * line + gap * 0.3 + (i % half) * fine;
       s.box({ x, y: Math.round(y + (fine - d * 0.8) / 2), w: d, h: Math.round(d * 0.8) }, { r: 1.5, fill: [k.color] });
       s.text(x + d + gap * 0.8, Math.round(lineBase(small, y, fine)), k.name, small, { color: sf.dim });
     });
