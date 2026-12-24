@@ -38,7 +38,8 @@ export class PlaceWatch {
       const environment = str(d.environment);
       this.go({ kind: kindOf(environment), environment, area: str(d.area), name: str(d.name), id: typeof d.id === 'number' ? d.id : 0 });
     });
-    bus.on('conn.state', ({ state }) => state === 'connecting' && this.go(NOWHERE));
+    // (When the connection is gone too: the last inn is no more round one.)
+    bus.on('conn.state', ({ state }) => (state === 'connecting' || state === 'disconnected') && this.at !== NOWHERE && this.go(NOWHERE));
   }
   get(): Readonly<Place> {
     return this.at;

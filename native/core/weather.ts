@@ -46,6 +46,8 @@ export interface WeatherHost {
   runs: WeatherRuns;
 }
 
+/** Nothing of the web's engine. */
+const NO_CATEGORIES = Object.fromEntries(Object.keys(ALL_CATEGORIES).map((k) => [k, false])) as unknown as Categories;
 /** The app has two switches where the web client has six: the weather, and what befalls the character. */
 const categoriesOf = ({ weather: { body } }: Readonly<Settings>): Categories => ({ ...ALL_CATEGORIES, body });
 
@@ -108,7 +110,24 @@ export class Weather {
   /** The app's own sky is the one that is drawn (sky2/). */
   private fresh = false;
 
-  constructor(private readonly h: WeatherHost) {}
+  constructor(private readonly h: WeatherHost) {
+    // The last weather goes with the connection, and the game's is there with the character again.
+    h.bus.on('conn.state', ({ state }) => {
+      if (state === 'disconnected' || state === 'playing') this.veil((this.lost = state === 'disconnected'));
+    });
+  }
+  private lost = false;
+  /** `#weather` shows what the player asks for, also without a connection. */
+  private trying = false;
+  private gone = false;
+  private veil(on = this.lost): void {
+    const gone = on && !this.demo && !this.trying;
+    if (gone === this.gone) return;
+    this.gone = gone;
+    if (!this.signals) return;
+    this.h.post({ t: 'gone', on: gone });
+    this.sync(); // the web's engine: its kinds
+  }
 
   /** After a change of the settings, the layout or the page. */
   sync(): void {
@@ -120,14 +139,14 @@ export class Weather {
     if (s.weather.balloons) this.unfollow ??= this.follow();
     else this.leave();
     const theme = { bg: s.appearance.bg, fg: s.appearance.fg };
-    const cats = this.demo ? { ...ALL_CATEGORIES } : categoriesOf(s);
+    const cats = this.gone && themeInfo(theme.bg).light ? NO_CATEGORIES : this.demo ? { ...ALL_CATEGORIES } : categoriesOf(s);
     const [look, kinds] = [JSON.stringify(theme), JSON.stringify(cats)];
     // (The app's own sky is drawn for a dark page only: a light one has the web's engine.)
     const fresh = !themeInfo(theme.bg).light;
     if (!this.signals || fresh !== this.fresh) {
       this.fresh = fresh;
       this.signals ??= this.begin();
-      h.post({ t: 'init', geom, theme, cats, state: this.signals.state(), moonSpeed: 1, fresh, scale: h.cockpit.inWeather()?.cell.dpr ?? 1, place: { t: 'place', ...this.told() }, world: this.world() });
+      h.post({ t: 'init', geom, theme, cats, state: this.signals.state(), moonSpeed: 1, fresh, scale: h.cockpit.inWeather()?.cell.dpr ?? 1, place: { t: 'place', ...this.told() }, world: this.world(), gone: this.gone });
       h.placed?.(this.told().look);
     } else {
       if (look !== this.look) h.post({ t: 'theme', theme });
@@ -140,6 +159,11 @@ export class Weather {
 
   /** `#weather rain night`: tries a weather out over the game's, until `#weather` alone; gives what to say. */
   command(args: string): string {
+    const said = this.obey(args);
+    this.veil();
+    return said;
+  }
+  private obey(args: string): string {
     if (/^balloon\b/i.test(args)) return this.balloon(args);
     if (/^demo\b/i.test(args.trim())) return this.play(args);
     const shown = this.demoOff();
@@ -149,6 +173,7 @@ export class Weather {
     const odd = words.find((w) => !known.includes(w));
     if (odd) return `#weather: ${known.join(', ')}; several at once, or nothing for the game's own. A balloon: #weather balloon [as ${'<passenger>'}] [${BALLOON_WORDS.join('|')}]. The sky and the places in turn: #weather demo; what lives in it: #weather demo life; the places: #weather demo places.`;
     this.held = words[0] === 'off';
+    this.trying = words.length > 0 && !this.held;
     this.sync();
     if (this.held) return 'No weather until #weather.';
     if (!this.signals) return '#weather: Weather is off (Settings, Weather).';
@@ -338,6 +363,8 @@ export class Weather {
     if (!d) return false;
     clearTimeout(d.timer);
     this.demo = null;
+    this.trying = false;
+    this.veil();
     this.tried = {};
     this.goTo(null);
     this.season(undefined);

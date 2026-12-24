@@ -32,10 +32,14 @@ export interface Begin {
   state: WeatherState;
   place?: PlaceSaid;
   world?: World;
+  /** Nothing of it is to be seen (`Gone`). */
+  gone?: boolean;
   /** Device px a logical px. */
   scale: number;
 }
-export type ToEngine = Exclude<MainToWorker, { t: 'init' }> | PlaceSaid | ToLife;
+export type ToEngine = Exclude<MainToWorker, { t: 'init' }> | PlaceSaid | ToLife | Gone;
+/** The connection is lost, or there again: all of the sky fades to the plain page, or comes back. */
+export type Gone = { t: 'gone'; on: boolean };
 /** Where the character is, settled (core/weather.ts); `jump`: at once, for a try. */
 export type PlaceSaid = { t: 'place'; look: Look; seed: number; jump?: boolean };
 /** What the living things want to know (life/): where and when it is, that the text moves, and what is asked for by name. */
@@ -43,6 +47,8 @@ export type ToLife = { t: 'world'; world: World } | { t: 'text'; lines: number }
 
 /** Nothing moves and nothing is to be seen: it looks again so often, ms. */
 const IDLE_MS = 250;
+/** From all of the sky to none of it, s. */
+const GONE_S = 1.5;
 /** The longest step, s. */
 const DT = 0.25;
 /** Without the keys; on the battery. */
@@ -66,6 +72,7 @@ export class Sky2 {
   private readonly whole: Program;
   private readonly calm: Program;
   private readonly spare: Program;
+  private readonly thin: Program;
   /** When each picture was last asked for (`Draw.no`). */
   private readonly asked = new Map<string, number>();
   private wants = new Map<Pass, number>();
@@ -84,11 +91,15 @@ export class Sky2 {
   frontEmpty = true;
   empty = true;
   private readonly bad = new Set<string>();
+  /** How much of it all is seen, and whether it is on its way out or in. */
+  private veil = 1;
+  private gone = false;
 
   constructor(private readonly host: SkyHost, m: Begin, list?: Pass[]) {
     this.s = new SkyState(m.state, m.cats, m.geom, host.date);
     if (m.place) this.s.go(m.place.look, m.place.seed, true);
     if (m.world) this.s.world = m.world;
+    if (m.gone) [this.gone, this.veil] = [true, 0];
     this.scale = m.scale;
     const g = gl();
     this.own.set('', target(1, 1, 1));
@@ -150,6 +161,7 @@ void main() {
   o = c;
 }`, undefined, ['uAll']);
     this.spare = new Program('spare the text', 'void main() { o = vec4(0.0, 0.0, 0.0, 0.8 * text(P)); }');
+    this.thin = new Program('less of all', 'uniform float uK; void main() { o = vec4(0.0, 0.0, 0.0, uK); }');
     this.whole = new Program('whole', 'uniform sampler2D uPic; uniform float uK; void main() { o = textureLod(uPic, P / uSize, 0.0) * uK; }', undefined, ['uPic']);
     forget();
     this.list = list ?? passes();
@@ -192,6 +204,9 @@ void main() {
         break;
         break;
       }
+      case 'gone':
+        this.gone = m.on;
+        break;
       case 'world':
         s.world = m.world;
         return;
@@ -242,6 +257,7 @@ void main() {
     const reach = this.host.reach?.();
     if (reach) s.reach.rows(reach, s.geom.H);
     s.step(now, dt);
+    this.veil = this.gone ? Math.max(0, this.veil - dt / GONE_S) : Math.min(1, this.veil + dt / GONE_S);
     if (s.director.stormStrike(now)) this.tell('strike' satisfies WeatherEvent);
     this.each('step', (p) => {
       p.step?.(s, dt);
@@ -256,11 +272,18 @@ void main() {
     const { s } = this;
     s.quality = (this.mains ? 1 : BATTERY_Q) * this.slow;
     this.step(now);
+    if (!this.veil) {
+      if (this.empty) return { wait: IDLE_MS, drew: false };
+      this.draw(0);
+      return { wait: IDLE_MS, drew: true };
+    }
     const fps = Math.max(0, ...this.wants.values());
     // (A change on its way is seen in every step of it, whoever it is for.)
-    const moving = s.director.moving(undefined, !!s.director.turn);
+    const fading = this.veil !== (this.gone ? 0 : 1);
+    const moving = fading || s.director.moving(undefined, !!s.director.turn);
     let need = fps <= STILL && moving ? FAST : fps;
     // (Text that comes while the sky stands still: it gives way at once.)
+    if (fading) need = FAST;
     if (s.reach.moving) need = Math.max(need, SLOW);
     const still = s.still();
     if ((need <= STILL && still === this.still) || (fps === 0 && !moving && this.empty)) {
@@ -325,6 +348,12 @@ void main() {
       d.blend('cut');
       this.spare.use(d);
       full(front);
+    }
+    if (this.veil < 1) for (const to of this.frontEmpty ? [back] : [back, front]) {
+      d.into(to);
+      d.blend('cut');
+      this.thin.use(d, { uK: 1 - this.veil });
+      full(to);
     }
     d.blend('over');
     this.empty = fps === 0;

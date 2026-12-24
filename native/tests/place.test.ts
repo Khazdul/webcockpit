@@ -1,6 +1,7 @@
 // What kind of a place a room is (core/place-look.ts), and when the client goes along to it (core/place-settle.ts).
-import { expect, it } from 'vitest';
-import { kindOf } from '../core/place';
+import { expect, it, vi } from 'vitest';
+import { Bus } from '../../src/core/bus';
+import { NOWHERE, PlaceWatch, kindOf } from '../core/place';
 import { type Look, lookFor, lookOf } from '../core/place-look';
 import { DWELL_MS, LOOK_DWELL_MS, LOOK_STAY_MS, PlaceSettle, STAY_MS } from '../core/place-settle';
 
@@ -69,4 +70,17 @@ it('keeps what was, asleep, and in a dark room that does not name itself', () =>
   expect(p.step(30_000).to?.look).toMatchObject({ kind: 'cave', flame: 0 });
   p.say(told('unknown'), seen, 30_000);
   expect(p.step(40_000).to?.look.kind).toBe('open');
+});
+
+it('is nowhere when the connection is gone', () => {
+  const bus = new Bus();
+  const w = new PlaceWatch(bus);
+  const told = vi.fn();
+  w.subscribe(told);
+  bus.emit('gmcp', { pkg: 'Room.Info', data: { environment: 'indoors', name: 'The Prancing Pony Inn', area: 'Bree', id: 3 }, raw: '' } as never);
+  expect(w.get().kind).toBe('building');
+  bus.emit('conn.state', { state: 'disconnected', prev: 'playing' });
+  bus.emit('conn.state', { state: 'connecting', prev: 'disconnected' });
+  expect(w.get()).toBe(NOWHERE);
+  expect(told).toHaveBeenCalledTimes(2);
 });
