@@ -5,7 +5,7 @@
 import { DUSK_GLSL } from './glsl';
 import { STUFF } from './matter';
 
-export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; HALL: string }
+export interface Glsl { GRID: string; LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; HALL: string; WEATHER: string; NIGHT_WATER: string }
 
 export const groundFs = (glsl: Glsl, far = false): string => /* glsl */ `#version 300 es
 precision highp float;
@@ -21,6 +21,8 @@ ${glsl.CLOUD}
 ${glsl.SEA}
 ${glsl.BEHIND}
 ${DUSK_GLSL}
+${glsl.WEATHER}
+${glsl.NIGHT_WATER}
 ${glsl.HALL}
 in vec3 vP;
 out vec4 o;
@@ -145,6 +147,7 @@ void main() {
     // (A cave's is no wall: only a barrow and what else is built has laid stones.)
     if (k.r == 14) crag = mix(d3, d2, 0.4);
     r = mix(r, vec3(0.200, 0.192, 0.172) * (0.35 + 0.95 * crag.b), rim * (1.0 - hole));
+    r = whitened(soaked(r, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.8 * (1.0 - hole));
     low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9 + rim * (crag.rg - 0.5) * 2.0, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a);
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
@@ -170,11 +173,18 @@ void main() {
     // (The trees are low round the character, and so are their shadows.)
     float sh = mix(1.0, NEAR && uPx > 40.0 ? softSun(vP, bare) : sunAt(vP, bare), mix(0.45, 1.0, smoothstep(0.5, 1.5, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
     float ao = g.a * (1.0 - 0.86 * t.r);
-    a *= mix(1.0, 0.62, uNow.y * (1.0 - water));
-    a = mix(a, vec3(0.6, 0.64, 0.7), uNow.z * 0.75 * (1.0 - water) * smoothstep(0.5, 0.9, n.z) * smoothstep(0.25, 0.55, d1.b * 0.6 + d2.b * 0.5));
-    col = lit(a, n, vP, sh * mix(1.0, ao, 0.35), ao);
+    // (Under a roof it is dry; a road is trodden, and has the most puddles.)
+    float under = k.b == 2 && (k.a == 0 || floor(vP.xy) == floor(uLantern.xy) && uHouses > uOutside) ? 0.0 : 1.0, trodden = k.r == 11 || k.r == 2 ? 1.0 : 0.0;
+    a = whitened(soaked(a, (1.0 - water) * under), n, d1.b * 0.6 + d2.b * 0.4, (1.0 - water) * under * mix(0.96, mix(0.42, 0.22, afar), trodden) * (1.0 - 0.45 * t.g * uLamp));
+    float pool = puddle(vP.xy, d3.b, smoothstep(0.985, 0.998, normalize(vec3(g.yz, 1.0)).z) * (1.0 - water) * under * (1.0 - uWeather.y), trodden) * near;
+    a *= mix(1.0, 0.6, pool);
+    gloss *= 1.0 - uWeather.y;
+    col = lit(a, n, vP, sh * mix(1.0, ao, 0.35), ao) + flashed(a, n, vP);
+    if (water < 0.99 && under > 0.0) col = shining(col, n, vP, pool, sh * (1.0 - water));
+    // (The windows stand in the puddles.)
+    if (pool > 0.0) col += WARM * (pool * t.g * awake(t.b) * uLamp * 0.5);
     // Stones worn smooth: the sky in them, and the low sun; more after rain.
-    float wetness = clamp(0.22 + uNow.y, 0.0, 1.0) * gloss + uNow.y * 0.35 * (1.0 - water);
+    float wetness = clamp(0.22 + uWeather.x, 0.0, 1.0) * gloss;
     if (NEAR && wetness > 0.0) {
       vec3 sheen = normalize(bare + vec3(bump * 0.45, 0.0));
       float f0 = 0.05 + 0.8 * pow(1.0 - max(0.0, dot(sheen, v)), 3.5);
@@ -210,7 +220,7 @@ void main() {
       // The bottom shows through where it is shallow, and the foam lies thin at the very edge.
       wat = mix(wat, col * vec3(0.42, 0.55, 0.52), 0.65 * smoothstep(0.92, 0.55, c.a));
       wat = mix(wat, (uSkyCol + uSunCol * 0.4 * sh) * 0.55, clamp(foam * mix(0.42, 1.0, fl.b), 0.0, 0.7));
-      col = mix(col, wat, water);
+      col = mix(col, wat + nightWater(vP, wn, v, 1.0 - fl.b) * sh + flashed(vec3(0.16, 0.19, 0.24), wn, vP), water);
     }
     // A cave's own land lies in its shade.
     col = mix(uMist.rgb * 0.16 + col * 0.06, col, k.b == 2 && (k.a == 0 || floor(vP.xy) == floor(uLantern.xy)) ? uHouses : uOutside);
@@ -223,6 +233,6 @@ void main() {
   if (room && k.b != 2) col *= 1.0 - line * mix(k.b == 1 ? 0.06 : 0.16, 0.26, hereabouts) * smoothstep(0.30, 0.62, d2.b + 0.3 * hereabouts) * smoothstep(7.0, 22.0, uPx) * (1.0 - water * 0.6);
   col *= mix(1.0, 0.78, smoothstep(0.0, 1.4, far));
   float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
-  o = vec4(film(mix(misty(aired(col, vP), vP, 0.0), behind(vP, 0.95 * uLift), max(unseen(vP.xy), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2))))), 1.0);
+  o = vec4(veiled(film(mix(misty(aired(inValley(col, vP), vP), vP, 0.0), behind(vP, 0.95 * uLift), max(unseen(vP.xy), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)))))), 1.0);
 }`;
 

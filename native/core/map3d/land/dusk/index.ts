@@ -196,7 +196,7 @@ export class Dusk {
   }
   /** After the land's `common`: the pictures this look has of its own. */
   dress(p: Program, l: Readonly<Light>): Program {
-    return p.tex('uTouch', 9, this.touch.tex).tex('uStuff', 10, this.matter.tex, this.gl.TEXTURE_2D_ARRAY).set('uLamp', Dusk.lamps(l));
+    return p.tex('uTouch', 11, this.touch.tex).tex('uStuff', 12, this.matter.tex, this.gl.TEXTURE_2D_ARRAY).set('uLamp', Dusk.lamps(l));
   }
   /** Only how deep it is: then each dot is coloured once (draw, with EQUAL). */
   deep(v: View, set: (p: Program) => Program): void {

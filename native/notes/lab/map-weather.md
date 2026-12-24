@@ -1,0 +1,44 @@
+# The weather on the map in 3D
+
+The owner (2026-12-24): many will play without weather effects and still want to feel the weather in the map; there it is always on, and
+gets more work than the rest. So the switch Weather is only the window behind the text. The map's light (`core/map-light.ts`) keeps the
+game's hour, sun, moon and weather by itself, and hears lightning in the text (`line`, counted in `strikes`).
+
+`core/map3d/land/weather/`, all of it on the map's thread, only for the Landscape:
+
+| file | what |
+|---|---|
+| `state.ts` | what the land remembers: rain and snow sweep in over 7 s, wet ground dries, snow lies in about 45 s and thaws, a strike lights a spot. No GL: `tests/map-weather.test.ts` |
+| `hollows.ts` | how high the mist stands in each cell: low land and water |
+| `glsl.ts` | wet, puddles, shine, snow, the flash, mist; the moon's road and the stars in still water |
+| `air.ts` | drops, rings and flakes near (from 10 px a room); as many as the pane is large |
+| `veil.ts` | clouds and curtains of rain from afar, in a quarter of the dots, laid on by the land's own shaders |
+| `index.ts` | `LandWeather`: what `land/index.ts` calls |
+
+The owner has chosen (2026-12-24): rain and clouds as they are; mist thin about the player, dense farther away; snow a little darker and
+bluer than white; a faint road of the moon.
+
+Rules: signs, names, arrows and tokens are drawn over all of it. Clouds are thin where you stand. Roads are trodden in the snow. Floors
+under a roof are dry. The land has no seasons; snow is the game's weather.
+
+**Frames.** The drops move 30 times a second, but the land under them is kept (`Stage.end(…, keep)`, with its depth) and only the air is
+drawn on it: `Style.airy`, `Style.air(frame, depth)`. The kept land goes as soon as anything else changes (`stale`, `drawnWith` in
+`styled.ts`). While the view moves nothing is kept; the drops are drawn in the land's own picture.
+Fair weather with no mist or cloud asks for nothing of its own. On the battery: fewer drops, half the frames.
+
+**Look at it**: `node native/tools/map3d/look.mjs <folder> <shots.json>` with `"sky": {"weather": …}`; `"rest": 3` measures 3 s at rest.
+In the app: `tools/lab-mume.ts`, `sky "` rain, `sky *` snow, `sky ' =` fog.
+
+**Cost** (2026-12-24, the app at 3456 x 2160, Iris Xe, mains, the card free, `tools/map3d/drag.sh land 3`, `SKY='"'` for heavy rain):
+
+| turning (three seconds) / the wheel | pictures a second | behind the hand, median |
+|---|---|---|
+| near, fair | 61, 65, 65 / 63 | 12 to 14 / 18 ms |
+| near, heavy rain | 65, 65, 65 / 63 | 13 to 15 / 19 to 21 ms |
+| near, snow lying and falling | 65, 65, 65 / 64 | 13 to 14 / 19 ms |
+| near, rain in dense fog | 65, 63, 63 / 63 | 13 to 16 / 22 ms |
+| far (`ZOOM=-16`), fair | 58, 58, 53 / 48 | 18 to 20 / 31 ms |
+| far, heavy rain | 57, 55, 52 / 42 | 18 to 21 / 37 ms |
+
+At rest (look.mjs `rest`, the card's share of the time): near 18 % fair, 28 % rain, 27 % snow; middle 27, 44, 36 %; far 34, 49, 36 %.
+A picture of only the drops takes 2 to 3 ms, one of the land 17 to 33.

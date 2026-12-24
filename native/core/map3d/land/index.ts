@@ -20,6 +20,7 @@ import { Dusk, type View } from './dusk';
 import { FILM_GLSL } from './dusk/glsl';
 import { DUSK_PAINT } from './dusk/paint';
 import { nearTrees } from './dusk/trees';
+import { LandWeather, NIGHT_WATER_GLSL, VEIL_GLSL, WEATHER_GLSL } from './weather';
 
 const TILED = /* glsl */ `
 uniform sampler2D uNoise; // slopes of a noise (rg), the noise, another
@@ -163,6 +164,7 @@ ${SEA}
 ${BEHIND}
 ${FILM_GLSL}
 uniform float uLift;
+${WEATHER_GLSL}
 in vec3 vP;
 in vec3 vN;
 in float vHigh;
@@ -238,10 +240,11 @@ void main() {
     col = mix(shut, mix(open * 0.8, cave, in_), uCave);
   } else {
     float sh = mix(1.0, sunAt(vP, n), mix(0.3, 1.0, smoothstep(0.6, 1.9, distance(vP.xy, uLantern.xy)))) * cloudy(vP.xy);
-    float snow = max(uNow.z * 0.85, smoothstep(4.2, 5.2, vP.z)) * smoothstep(0.3, 0.75, n.z);
-    a = mix(a, vec3(0.6, 0.64, 0.71), snow * float(part != 5));
-    a *= mix(1.0, 0.7, uNow.y);
-    col = lit(a, n, vP, sh * mix(0.6, 1.0, ao), ao);
+    a = mix(a, vec3(0.6, 0.64, 0.71), smoothstep(4.2, 5.2, vP.z) * smoothstep(0.3, 0.75, n.z) * float(part != 5));
+    a = whitened(soaked(a, 0.85), n, g.b * 0.5 + g2.b * 0.3 + 0.2, part == 5 ? 0.0 : 0.95);
+    col = lit(a, n, vP, sh * mix(0.6, 1.0, ao), ao) + flashed(a, n, vP) * mix(0.5, 1.0, ao);
+    // Roofs and wet rock have the sky in them.
+    if (part == 4 || part == 2) col = shining(col, n, vP, part == 4 ? 0.22 * uWeather.x : 0.0, sh);
     // Light through the leaves.
     col += a * uSunCol * thin * max(0.0, dot(-normalize(uEye.xyz - vP), uSunDir) * 0.5 + 0.5) * sh;
     if (part == 5) col += vec3(2.4, 1.25, 0.42) * smoothstep(0.25, 0.8, uNow.x) * (0.6 + 0.6 * vSeed.x)
@@ -253,7 +256,7 @@ void main() {
   float far = texture(uFar, (vP.xy - uGrid.xy) / uGrid.zw).r * 32.0;
   col *= mix(1.0, 0.72, smoothstep(0.0, 1.4, far));
   float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
-  o = vec4(film(mix(misty(aired(col, vP), vP, 0.0), behind(vP, 0.95 * uLift), max(unseen(vP.xy), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2))))), 1.0);
+  o = vec4(veiled(film(mix(misty(aired(inValley(col, vP), vP), vP, 0.0), behind(vP, 0.95 * uLift), max(unseen(vP.xy), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)))))), 1.0);
 }`;
 // The land nobody has mapped: a sea of mist that lies in its hollows, with
 // waves the sun shines on; its mountains stand up out of it.
@@ -277,6 +280,7 @@ ${LIGHT_GLSL}
 ${TILED}
 ${SEA}
 ${FILM_GLSL}
+${VEIL_GLSL}
 in vec3 vP;
 out vec4 o;
 void main() {
@@ -289,7 +293,7 @@ void main() {
   float deep = out_.x + out_.y > 0.0 ? 9.0 : vP.z - texture(uGround, uv).r * uLift;
   float thick = smoothstep(-0.2, 1.1 * max(1.0, uLift * 0.7), deep + (puff - 0.5) * 1.6 * uLift);
   float k = gone * thick * 0.97;
-  o = vec4(film(col) * k, k);
+  o = vec4(veiled(film(col)) * k, k);
 }`;
 const NOTHING = `#version 300 es
 precision mediump float;
@@ -387,6 +391,7 @@ class Land implements Style {
   private readonly painters: readonly [Program, Program];
   private readonly sun: Sun;
   private readonly life: Life;
+  private readonly weather: LandWeather;
   private world: World | null = null;
   private baked: Baked | null = null;
   private grown: Grown | null = null;
@@ -401,7 +406,7 @@ class Land implements Style {
     const gl = (this.gl = h.gl);
     // (Needed first, and the largest.)
     this.painters = painters(gl, DUSK_PAINT);
-    this.dusk = new Dusk(gl, { GRID, LIGHT: LIGHT_GLSL, SHADOW: SHADOW_GLSL, TILED, CLOUD: CLOUD_GLSL, SEA, BEHIND, HALL: HALL_GLSL }, LAND_VS);
+    this.dusk = new Dusk(gl, { GRID, LIGHT: LIGHT_GLSL, SHADOW: SHADOW_GLSL, TILED, CLOUD: CLOUD_GLSL, SEA, BEHIND, HALL: HALL_GLSL, WEATHER: WEATHER_GLSL, NIGHT_WATER: NIGHT_WATER_GLSL }, LAND_VS);
     const make = (fs: string, name: string) => ({
       stand: new Program(gl, name, thingVs('stand', false), fs), drape: new Program(gl, name, thingVs('drape', false), fs),
       crag: new Program(gl, name, thingVs('drape', true), fs), aloft: new Program(gl, name, thingVs('aloft', false), fs),
@@ -417,6 +422,7 @@ class Land implements Style {
     this.plane = new Mesh(gl, [[0, 2]], new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]));
     this.sun = new Sun(gl);
     this.life = new Life(gl);
+    this.weather = new LandWeather(gl);
   }
   /** One walks on the bridges, not in the water. */
   readonly rise = (room: number, x: number, y: number): number => {
@@ -453,6 +459,7 @@ class Land implements Style {
       yield;
     }
     yield* this.dusk.finish(o);
+    yield* this.weather.setWorld(o);
     yield* this.life.setWorld(o, grown, this.dusk.smoke);
     this.blocks = new Blocks(o);
     yield* this.blocks.measure();
@@ -474,7 +481,7 @@ class Land implements Style {
     const b = this.baked!;
     const { cam } = f;
     this.clock += Math.min(0.2, f.dt);
-    const light = { ...f.light, time: this.clock };
+    const light = this.weather.step(f, { ...f.light, time: this.clock }, this.noise!, cam.lift);
     const px = cam.scale * cam.dpr;
     this.up = cam.lift;
     const box = cam.bounds();
@@ -516,6 +523,7 @@ class Land implements Style {
     const common = (p: Program): Program => {
       p.use().set('uCloud', ...sky.cloud).set('uLate', light.late).set('uGlint', light.live).mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', lit).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', open > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
+      this.weather.dress(p);
       setLight(p, light, cam.eye, f.you, cam.distance);
       return p;
     };
@@ -589,7 +597,13 @@ class Land implements Style {
         r.line(pts, [0.93, 0.78, 0.5], 0.34, 0.03, 1);
       }
     });
-    return Math.min(lives, sky.wait, px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
+    this.airy = this.weather.airy(f);
+    return Math.min(lives, sky.wait, this.weather.wait(f), px > 5 && f.light.live && this.waterIn(box, seen) ? 80 : Infinity);
+  }
+
+  airy = false;
+  air(f: Frame, depth: WebGLTexture | null): number {
+    return this.weather.air(f, depth, { ground: this.baked!.ground, paint: this.baked!.paint, lift: this.up });
   }
 
   /** Not to be seen from here: pillars from under the sky, a hobbit's front door from within the rock. */
@@ -611,6 +625,7 @@ class Land implements Style {
     this.baked?.dispose();
     this.life.clear();
     this.dusk.clear();
+    this.weather.clear();
     for (const t of this.made.values()) t.dispose();
     this.made.clear();
     this.baked = this.grown = this.blocks = this.work = null;
@@ -623,6 +638,7 @@ class Land implements Style {
     this.sun.dispose();
     this.life.dispose();
     this.dusk.dispose();
+    this.weather.dispose();
     if (this.noise) this.gl.deleteTexture(this.noise);
   }
 }

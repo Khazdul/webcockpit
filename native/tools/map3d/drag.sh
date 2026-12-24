@@ -3,6 +3,7 @@
 # workspace 8, against tools/lab-mume.ts: drag.sh [style] [seconds] [moves a second]. A drag (the right button's; the left's on the flat map), then the
 # wheel. Each line: a second of the drag, pictures in it, ms from the newest movement a picture shows until it is given to the screen.
 # APP: another build. ZOOM=-8: so many notches of the wheel first. ENV="disable_throttling=false": the app's environment. PICTURE=file.png: what it drew.
+# SKY='"' SECS=75: in heavy rain; SKY='*' FALLEN=50000 SECS=115: when the snow lies (tools/lab-mume.ts has the signs).
 # Last: how much of the drawing card others had meanwhile. Over some 10 % the numbers are theirs, not the map's: run it again.
 cd "$(dirname "$0")/../.." || exit 1
 # What the card does for each of its users until it is stopped (Intel's: i915 in ns, xe in cycles; others: nothing is said).
@@ -37,13 +38,14 @@ style=${1:-land} secs=${2:-4} rate=${3:-1000}
 name=$(basename "$(git rev-parse --show-toplevel)"); app=${APP:-$HOME/.cache/webcockpit-native-${name#webcockpit-}/release/mumecockpit}
 t=$(mktemp -d); trap 'kill $srv $seen 2>/dev/null; rm -rf "$t"' EXIT
 port=$((20000 + RANDOM % 20000))
-node tools/lab-mume.ts $port 58 > "$t/server.log" & srv=$!
+node tools/lab-mume.ts $port ${SECS:-58} > "$t/server.log" & srv=$!
 for _ in $(seq 100); do grep -q rooms "$t/server.log" && break; sleep 0.1; done
 button=right; [ "$style" = flat ] && button=left
 {
   printf 'wait 1200\ntype Gittan\nkey Enter\nwait 300\ntype pw\nkey Enter\nwait 1200\n'
   for p in character group comm; do printf 'type #panes %s off\nkey Enter\nwait 60\n' $p; done
   printf 'drag %s\nwait 300\ntype goto Sign of the Prancing\nkey Enter\nwait %s\n' "${EDGE:-0.7075 0.5 0.1 0.5}" "${WARM:-6500}"
+  [ -n "$SKY" ] && printf 'type sky %s\nkey Enter\nwait %s\n' "$SKY" "${FALLEN:-12000}"
   if [ -n "$ZOOM" ]; then echo 'move 0.5 0.45'; for _ in $(seq "${ZOOM#-}"); do echo "wheel $([ "$ZOOM" -lt 0 ] && echo -3 || echo 3)"; done; echo 'wait 1500'; fi
   printf 'pull %s %s %s\nwait 3000\nnotches 12 60\nwait 2500\nshot %s\n' $button "$secs" "$rate" "$t/p.ppm"
 } > "$t/steps"
@@ -51,7 +53,7 @@ echo "$style, $rate moves/s; load $(cut -d' ' -f1-2 /proc/loadavg), $(cat /sys/c
 mkdir "$t/app"; echo "{\"map\":{\"style\":\"$style\"}}" > "$t/app/lab.json"
 hyprctl dispatch "hl.dsp.exec_cmd(\"env $ENV $app --enter --tcp 127.0.0.1:$port --play $t/steps --dir $t/app > $t/app.log 2>&1\", { workspace = \"8 silent\", float = true, size = \"1728 1080\" })" > /dev/null
 sleep 4; card "$t/" > "$t/card" & seen=$!
-for _ in $(seq 550); do sleep 0.1; [ -s "$t/p.ppm" ] && break; done; kill $seen; wait $seen; sleep 0.4
+for _ in $(seq $((${SECS:-58} * 10 - 30))); do sleep 0.1; [ -s "$t/p.ppm" ] && break; done; kill $seen; wait $seen; sleep 0.4
 [ -n "$PICTURE" ] && magick "$t/p.ppm" -resize 1728x "$PICTURE"
 [ -n "$LOG" ] && cp "$t/app.log" "$LOG"
 node -e '

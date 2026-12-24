@@ -6,7 +6,7 @@ The weather behind the whole client, drawn by the graphics card (`core/sky2/`). 
 
 - **Sky and clouds**: clouds with a body, in layers that drift, build up and clear, lit by where the sun or the moon stands. Sunrise
   violet, then rays through the clouds, then blue; sunset gold, orange, dusk. The rays make the iron and the glass gleam where they cross it.
-  Stars that twinkle, the Milky Way, the moon in its phase.
+  Stars that twinkle, the Milky Way, the moon in its phase (its face is made once a phase, so that no crater goes on and off along the edge of the light).
 - **Rain** in four depths with gusts and splashes on the panes' tops. **Snow** in seven, that gathers on the panes and the docks' sides,
   slides off now and then and falls off a pane that is moved. **Fog** in three depths, dense or low.
 - **Storm**: the clouds are lit from within; about half the flashes are bolts that feel their way down and strike, where they are seen.

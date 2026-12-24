@@ -8,9 +8,8 @@ living meanwhile (`Side` in `styled.ts`: one shown, one being made; 3 ms of work
 `some(work, ms)`); `yield true` waits for something, as `until(() => program.done)`. Shaders: make every `Program` (gl.ts) at once and wait for `done`; a
 thread of its own compiles them in the app (`Builder`, `app/src/map.rs`). One used before it is done holds the map up.
 `draw(frame)`: into the picture that is bound, with a depth, cleared to the mist's colour; gives how many ms until it wants a frame of its
-own accord (`Infinity`: none, `0`: at once). `frame.light` has the hour, the moon, the weather and what lives: `live` (0 with Weather off: nothing
-moves of itself), `fair`, `wind`, `late` (0 dusk to 1 dawn). On the battery the frames are half as many (`StyledHost.mains`). Frames for the camera, walking tokens, light and names are asked for by `styled.ts`. `dispose()`:
-everything goes. `rise(room, x, y)`: how much higher than the ground one walks there (a bridge). When the ground is drawn call `frame.ground()` once: the way, the marks, the shown way to a room and the player's ring are laid on it (hidden by hills, seen faintly
+own accord (`Infinity`: none, `0`: at once). `frame.light` has the hour, the moon, the weather and what lives: `live` (1; less on the battery; 0 only in still pictures from the tools), `fair`, `wind`, `late` (0 dusk to 1 dawn). On the battery the frames are half as many (`StyledHost.mains`). Frames for the camera, walking tokens, light and names are asked for by `styled.ts`. `dispose()`:
+everything goes. `airy` and `air(frame, depth)`: what falls or drifts before a land that stands still; at rest the land is kept and only this is drawn (notes/lab/map-weather.md). `frame.still`: a picture whose time stands. `rise(room, x, y)`: how much higher than the ground one walks there (a bridge). When the ground is drawn call `frame.ground()` once: the way, the marks, the shown way to a room and the player's ring are laid on it (hidden by hills, seen faintly
 through them). It takes a function that adds ribbons of your own. Tokens, the ways out, the rooms' symbols (`symbols.ts`; `look.signs`: the style has its own), names, arrows and the compass come on top by themselves. After drawing in a picture of your own (shadows) call `frame.back()`.
 A style that throws is dropped for the flat map and says why.
 
@@ -59,7 +58,7 @@ second, so what follows the number needs no clock of its own. Frames come by the
 GL calls listed in `app/src/map.rs`, and the constants in `gl-shim.js`: add what you miss in both.
 
 **See it in seconds, without the app**: `node native/tools/map3d/look.mjs <folder> <shots.json>` from the root: a list of (`asked`: frames it wants in a second at rest)
-`{"name", "style", "at": "Prancing Pony" | "#123" | [x, y], "px": CSS px a room, "yaw", "tilt", "path", "sky": {"sun": 0..1 | -1, "day": 0..1, "weather", "place"}, "w", "h", "bench": frames}`.
+`{"name", "style", "at": "Prancing Pony" | "#123" | [x, y], "px": CSS px a room, "yaw", "tilt", "path", "sky": {"sun": 0..1 | -1, "day": 0..1, "weather", "place"}, "w", "h", "bench": frames, "rest": seconds (what it costs when nothing is touched)}`.
 Then in the app: `LAB='{"map":{"style":"board"}}' tools/lab-shot.sh` (steps `turn x y x y` for the right button). Tests: `tests/map3d.test.ts`.
 
 **What a frame may cost** (full screen, 3456 x 2160, Iris Xe, the card free). While the view is turned, zoomed or dragged a picture has **13 ms**, to the finished picture:

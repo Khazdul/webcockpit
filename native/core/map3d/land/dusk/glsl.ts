@@ -163,7 +163,7 @@ void main() {
   if ((aJ.z > 0.5 && abs(aJ.z - uOpen) < 0.5) || (aJ.z < -1.5e6 ? uCave < 0.5 : aJ.z < -0.5 && abs(aJ.z + uOpen) > 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
-export const THINGS_FS = (glsl: { LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string }): string => /* glsl */ `#version 300 es
+export const THINGS_FS = (glsl: { LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string; WEATHER: string }): string => /* glsl */ `#version 300 es
 precision highp float;
 uniform float uPx, uHouses;
 uniform sampler2D uFar;
@@ -176,6 +176,7 @@ ${glsl.CLOUD}
 ${glsl.SEA}
 ${glsl.BEHIND}
 ${DUSK_GLSL}
+${glsl.WEATHER}
 in vec3 vP;
 in vec3 vN;
 in vec2 vUv;
@@ -250,14 +251,14 @@ void main() {
     }
     if (k == ${M.PALE} || k == ${M.WALL}) a *= mix(vec3(0.80, 0.76, 0.70), vec3(1.0), ao);
 
-    float snow = uNow.z * 0.85 * smoothstep(0.35, 0.8, flat_.z) * float(1 - min(vWhat.z, 1));
-    a = mix(a, vec3(0.6, 0.64, 0.71), snow);
-    float wet = uNow.y * float(1 - min(vWhat.z, 1));
-    a *= mix(1.0, 0.66, wet);
+    float out_ = float(1 - min(vWhat.z, 1));
+    float wet = uWeather.x * (1.0 - uWeather.y) * out_;
+    a = whitened(soaked(a, 0.85 * out_), flat_, big.b * 0.5 + m.b * 0.3 + 0.2, 0.95 * out_);
     gloss = clamp(gloss + wet * 0.7, 0.0, 1.0);
     float sh = vWhat.z == 2 ? 0.0 : softSun(vP, flat_) * cloudy(vP.xy);
     float open = ao * (1.0 - 0.55 * t.r * low * (1.0 - abs(flat_.z)));
     vec3 col = lit(a, n, vP, sh * mix(0.7, 1.0, ao), open * open * 0.4 + open * 0.6);
+    if (out_ > 0.0) col += flashed(a, n, vP) * mix(0.5, 1.0, ao);
     // Light that comes up again from sunny ground, on walls.
     col += a * uSunCol * vec3(0.115, 0.098, 0.066) * (1.0 - abs(flat_.z)) * low * (1.0 - t.r * 0.7) * max(0.0, uSunDir.z + 0.15) * cloudy(vP.xy);
     if (k == ${M.LEAF} || k == ${M.BLOOM}) col += a * uSunCol * vec3(0.55, 0.62, 0.22) * max(0.0, dot(-v, uSunDir) * 0.5 + 0.5) * sh * (0.4 + 0.6 * m.b);
@@ -285,9 +286,9 @@ void main() {
   float gone = 0.0;
   if (far > 6.0) { float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35; gone = smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0) * (1.0 - smoothstep(1.1, 2.8, vP.z / uLift + (drift - 0.5) * 1.2)); }
   gone = max(gone, unseen(vP.xy));
-  vec3 c = misty(aired(o.rgb, vP), vP, 0.0);
+  vec3 c = vWhat.z == 2 ? misty(o.rgb, vP, 0.0) : misty(aired(inValley(o.rgb, vP), vP), vP, 0.0);
   if (gone > 0.0) c = mix(c, behind(vP, 0.95 * uLift), gone);
-  o = vec4(film(c), 1.0);
+  o = vec4(vWhat.z == 2 ? film(c) : veiled(film(c)), 1.0);
 }`;
 
 /** A halo round every lit window and lamp, and the light in the air before it. */

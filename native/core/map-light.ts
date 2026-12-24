@@ -2,13 +2,13 @@
 // game's clock and moon, Char.Vitals' weather and the place, sent to the map's
 // thread when it has changed enough to be seen, and only while a map in 3D is
 // chosen. The place is the one the weather has settled on (weather.ts `placed`):
-// running in and out of doors does not blink, and with the weather off no
-// place dims the map. Until the client knows the game's date it goes by what the
+// running in and out of doors does not blink. The map always has its weather:
+// the switch Weather is the window's. Until the client knows the game's date it goes by what the
 // game has said of the sun and the moon (heard-sky.ts), as the sky does.
 
 import type { GameState } from '../../src/gmcp/state';
 import { isDay, momentAt } from '../../src/gmcp/clock';
-import { almanacState, vitalsState } from '../../src/weather/signals';
+import { almanacState, lineEvent, vitalsState } from '../../src/weather/signals';
 import type { SkyNow } from './map3d/light';
 import type { PlaceKind } from './place';
 import { type HeardSky, UNHEARD, heardSky, onHeard } from './heard-sky';
@@ -29,6 +29,8 @@ function late(left: number, month: number): number {
   return Math.round(Math.min(1, Math.max(0, 1 - left / (hours * 60_000))) * 20) / 20;
 }
 
+/** One sees nothing so. */
+const BLIND: ReadonlySet<string> = new Set(['sleeping', 'stunned', 'incapacitated', 'dying']);
 const fiftieths = (x: number): number => Math.round(x * 50) / 50;
 /** The grey before the sun, `left` ms before the day. */
 const dawn = (left: number): number => Math.min(1, Math.max(0, 1 - left / TURN_MS)) * 0.6;
@@ -42,10 +44,10 @@ function unclocked(h: Readonly<HeardSky>, phase: number, now: number): Pick<SkyN
   return { sun: day > 0.05 ? 0 : -1, day: fiftieths(day), ...moon, late: Math.round(Math.min(1, (now - h.since) / (NIGHT_H * TURN_MS)) * 20) / 20 };
 }
 
-export function skyNow(game: GameState, place: PlaceKind, now: number, live = true, heard: Readonly<HeardSky> = UNHEARD): SkyNow {
+export function skyNow(game: GameState, place: PlaceKind, now: number, heard: Readonly<HeardSky> = UNHEARD): SkyNow {
   const v = vitalsState((k) => game.char.vitals.get(k));
   const a = almanacState(game.clock.state, now);
-  const rest = { weather: v.weather, fog: v.fog, place, live };
+  const rest = { weather: v.weather, fog: v.fog, place };
   if (!a.sky) return { ...unclocked(heard, a.moonPhase, now), ...rest };
   const up = a.sky.clock === 'day';
   let day = up ? 1 : 0;
@@ -74,7 +76,10 @@ export class MapLight {
   private sent: SkyNow | null = null;
   private timer: ReturnType<typeof setInterval> | undefined;
   private held: Partial<SkyNow> = {};
-  constructor(private readonly h: { game: GameState; now: () => number; weather(): boolean; send: (s: SkyNow) => void }) {
+  /** The weather last seen: asleep or stunned the game gives none, which is no roof (src/weather/signals.ts). */
+  private seen: Pick<SkyNow, 'weather' | 'fog'> = { weather: null, fog: '' };
+  private strikes = 0;
+  constructor(private readonly h: { game: GameState; now: () => number; send: (s: SkyNow) => void }) {
     h.game.subscribe((part) => part === 'char' || part === 'clock' ? this.look() : undefined);
   }
   /** A map in 3D is chosen, or no longer. */
@@ -92,12 +97,20 @@ export class MapLight {
     this.held = some;
     this.look();
   }
+  /** A line of the game's: it may tell of lightning. */
+  readonly line = (l: Parameters<typeof lineEvent>[0]): void => {
+    if (this.timer === undefined || lineEvent(l) !== 'strike') return;
+    this.strikes++;
+    this.look();
+  };
   look(): void {
     if (this.timer === undefined) return;
-    const s = { ...skyNow(this.h.game, settled, this.h.now(), this.h.weather(), heardSky()), ...this.held };
+    const now = skyNow(this.h.game, settled, this.h.now(), heardSky());
+    if (now.weather !== null || !BLIND.has(vitalsState((k) => this.h.game.char.vitals.get(k)).position)) this.seen = { weather: now.weather, fog: now.fog };
+    const s = { ...now, ...this.seen, strikes: this.strikes, ...this.held };
     const w = this.sent;
     // The sun creeps: a step of it is seen first after half a minute or so.
-    const same = w && s.weather === w.weather && s.fog === w.fog && s.place === w.place && s.live === w.live && Math.abs((s.late ?? 0) - (w.late ?? 0)) < 0.04 && (s.sun < 0) === (w.sun < 0)
+    const same = w && s.weather === w.weather && s.fog === w.fog && s.place === w.place && s.strikes === w.strikes && Math.abs((s.late ?? 0) - (w.late ?? 0)) < 0.04 && (s.sun < 0) === (w.sun < 0)
       && Math.abs(s.sun - w.sun) < 0.02 && Math.abs(s.day - w.day) < 0.08 && (s.day === 1) === (w.day === 1) && (s.day === 0) === (w.day === 0)
       && Math.abs(s.moon - w.moon) < 0.05 && Math.abs(s.moonU - w.moonU) < 0.04;
     if (same) return;
