@@ -17,12 +17,12 @@ impl Clipboard {
         match window.display_handle().expect("display handle").as_raw() {
             // SAFETY: the display lives as long as the event loop, which outlives the app.
             RawDisplayHandle::Wayland(d) => Some(Clipboard::Wayland(unsafe { smithay_clipboard::Clipboard::new(d.display.as_ptr()) })),
-            _ => arboard::Clipboard::new().inspect_err(|e| eprintln!("the clipboard: {e}")).ok().map(|c| Clipboard::X11(RefCell::new(c))),
+            _ => arboard::Clipboard::new().inspect_err(|e| { use std::io::Write; let _ = writeln!(std::io::stderr(), "the clipboard: {e}"); }).ok().map(|c| Clipboard::X11(RefCell::new(c))),
         }
     }
     fn put(c: &RefCell<arboard::Clipboard>, which: LinuxClipboardKind, text: String) {
         if let Err(e) = c.borrow_mut().set().clipboard(which).text(text) {
-            eprintln!("the clipboard: {e}");
+            { use std::io::Write; let _ = writeln!(std::io::stderr(), "the clipboard: {e}"); }
         }
     }
     fn get(c: &RefCell<arboard::Clipboard>, which: LinuxClipboardKind) -> Option<String> {
