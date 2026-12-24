@@ -28,6 +28,9 @@ const SHORT = 3;
 /** CSS px a room where they begin to show, and are all there. */
 export const [FROM, FULL] = [9, 17];
 
+/** Where many begin close together (the Old Forest) each is fainter: so many in a square of CROWD_AT rooms are whole. */
+const [CROWD, CROWD_AT] = [10, 8];
+
 const SIDES = [[0, 1], [0, -1], [1, 0], [-1, 0]] as const;
 export interface End { x: number; y: number; dx: number; dy: number }
 /** Where a way leaves a room by an exit (6: one does not go there by it), towards another place, and which way it goes there. */
@@ -57,7 +60,7 @@ export interface Dress {
   /** The style's own heights, when they are not the world's. */
   height?: (x: number, y: number) => number;
 }
-export const LAND: Dress = { line: [1, 0.93, 0.76, 0.46], rock: [1, 0.93, 0.76, 0.36], hidden: [0.8, 0.6, 1], edge: [0.05, 0.04, 0.02, 0.26], wide: 0.8 };
+export const LAND: Dress = { line: [1, 0.93, 0.76, 0.56], rock: [1, 0.93, 0.76, 0.6], hidden: [0.8, 0.6, 1], edge: [0.05, 0.04, 0.02, 0.26], wide: 0.8 };
 
 export interface Laid { data: Float32Array; rooms: Int32Array; blocks: { box: [number, number, number, number]; first: number; n: number }[] }
 export interface Threads {
@@ -72,6 +75,11 @@ export function threadsOf(o: World): Threads {
   const { map, links } = o;
   const by = [new Map<number, number[]>(), new Map<number, number[]>()] as const;
   const hidden = (r: number, d: number): boolean => d < 6 && (map.doorFlags[r * DIR_COUNT + d]! & DOOR_FLAG.HIDDEN) !== 0;
+  const by6 = [0, 1, 2, 3, 4, 5];
+  const leadsTo = (r: number, d: number, to: number): boolean => {
+    for (let k = map.outStart[r * DIR_COUNT + d]!; k < map.outStart[r * DIR_COUNT + d + 1]!; k++) if (map.outTo[k] === to) return true;
+    return false;
+  };
   // (18 numbers here: the two rooms come last.)
   const add = (a: End, b: End, p: number, q: number, how: number): void => {
     const l = Math.hypot(b.x - a.x, b.y - a.y);
@@ -84,7 +92,9 @@ export function threadsOf(o: World): Threads {
     list.push(a.x, a.y, a.dx * pull, a.dy * pull, b.x, b.y, b.dx * pull, b.dy * pull, map.x[p]! + 0.5, map.y[p]! + 0.5, map.x[q]! + 0.5, map.y[q]! + 0.5, how, map.z[p]!, 1, 0, p, q);
   };
   for (let i = 0; i < links.count; i++) {
-    const [p, q, d, back] = [links.from[i]!, links.to[i]!, links.dir[i]!, links.back[i]!];
+    const [p, q, d] = [links.from[i]!, links.to[i]!, links.dir[i]!];
+    // (Back by the side that touches, though one came by the stairs: that is no link of its own.)
+    const back = links.back[i]! < 255 ? links.back[i]! : by6.find((e) => leadsTo(q, e, p)) ?? 255;
     const [px, py, qx, qy] = [map.x[p]!, map.y[p]!, map.x[q]!, map.y[q]!];
     if (px === qx && py === qy) continue;
     const secret = hidden(p, d) || hidden(q, back) ? HOW.HIDDEN : 0;
@@ -99,6 +109,12 @@ export function threadsOf(o: World): Threads {
     stub(a, p, q);
     if (back !== 255) stub(b, q, p);
   }
+  const square = (x: number, y: number): number => Math.floor(y / CROWD_AT) * 65536 + Math.floor(x / CROWD_AT);
+  const crowd = new Map<number, number>();
+  // (A stair's way to the next room is in nobody's way.)
+  const far = (l: readonly number[], i: number): boolean => Math.hypot(l[i + 4]! - l[i]!, l[i + 5]! - l[i + 1]!) > 1.6;
+  for (const of of by) for (const l of of.values()) for (let i = 0; i < l.length; i += EACH + 2) if (far(l, i)) for (const j of [0, 4]) crowd.set(square(l[i + j]!, l[i + j + 1]!), (crowd.get(square(l[i + j]!, l[i + j + 1]!)) ?? 0) + 1);
+  for (const of of by) for (const l of of.values()) for (let i = 0; i < l.length; i += EACH + 2) if (far(l, i)) l[i + 14] = Math.min(1, Math.sqrt(CROWD / Math.max(crowd.get(square(l[i]!, l[i + 1]!))!, crowd.get(square(l[i + 4]!, l[i + 5]!))!)));
   const ofRoom = new Map<number, number[]>();
   const lay = (of: Map<number, number[]>, long: number): Laid => {
     const total = [...of.values()].reduce((n, l) => n + l.length / (EACH + 2), 0);
@@ -201,13 +217,13 @@ void main() {
   float core = clamp(0.5 - d, 0.0, 1.0), around = clamp((1.5 - d) / 1.3, 0.0, 1.0);
   // Clear at its ends; the longer it is the fainter between them.
   float end = min(vAlong.x, vAlong.y - vAlong.x);
-  float middle = mix(1.0, 0.24, smoothstep(3.0, 16.0, vAlong.y));
+  float middle = mix(1.0, 0.3, smoothstep(3.0, 16.0, vAlong.y));
   float k = mix(1.0, middle, smoothstep(0.8, 3.2, end)) * smoothstep(${FROM}.0, ${FULL}.0, vAlong.z);
   float own = vShare.y, runs = vHow.y > 0.5 ? 1.0 - smoothstep(0.3, 1.0, vAlong.x / vAlong.y) : 1.0;
   k = mix(k * vShare.x, 1.0, own) * runs;
   vec4 ink = vHow.z > 0.5 ? uRock : uLine;
   vec3 c = vHow.x > 0.5 ? uHidden : mix(ink.rgb, uMine.rgb, own * uMine.w);
-  float a = core * mix(ink.a * mix(1.0, 0.66, uDark), 0.8, own), b = around * mix(uEdge.a, min(1.0, uEdge.a * 1.6), own);
+  float a = core * mix(ink.a * mix(1.0, 0.75, uDark), 0.8, own), b = around * mix(uEdge.a, min(1.0, uEdge.a * 1.6), own);
   o = (vec4(c * a, a) + vec4(uEdge.rgb * b, b) * (1.0 - a)) * k * uSeen;
 }`;
 
@@ -297,7 +313,7 @@ export class Connections {
     gl.depthMask(false);
     // Behind a tree or a wall it is seen through it.
     gl.depthFunc(gl.GREATER);
-    p.set('uSeen', 0.4);
+    p.set('uSeen', 0.6);
     draw();
     gl.depthFunc(gl.LEQUAL);
     p.set('uSeen', 1);

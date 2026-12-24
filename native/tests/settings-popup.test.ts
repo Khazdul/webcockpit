@@ -124,7 +124,7 @@ it('each row changes something', () => {
   const t = setup(1716, 1056);
   const ids = {
     text: ['events', 'hidden-exits', 'exit-warnings', 'notes', 'autoclear', 'autosuggest', 'cursor-0', 'blink'],
-    mapper: ['map-style-parchment', 'map-style-board', 'map-style-land', 'map-style-flat', 'fog', 'map', 'map-search', 'map-pins', 'map-grid', 'tokens-0', 'npcs-0', 'hover-0', 'hover-size-2'],
+    mapper: ['map-style-parchment', 'map-style-board', 'map-style-land', 'map-style-flat', 'fog', 'map', 'map-search', 'map-pins', 'map-grid', 'ties-1', 'tokens-0', 'npcs-0', 'hover-0', 'hover-size-2'],
     weather: ['weather-body', 'weather-balloons', 'weather-enabled'],
     notices: ['notice-comm', 'notice-character', 'notice-group', 'notice-timers', 'notice-client', 'notices'],
   };

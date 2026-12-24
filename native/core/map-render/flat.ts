@@ -65,7 +65,7 @@ export class FlatMap extends WebGLMapRenderer {
     this.tied = now;
     const all = ties.mode === 'all';
     const rooms = [...ties.own.keys(), ...ties.near.keys()];
-    this.setConnections(all, rooms.length ? buildConnectionsOf(data, layer, rooms, (a, b) => ({ alpha: all ? ties.whole(a, b) : Math.max(ties.near.get(a) ?? 0, ties.near.get(b) ?? 0, ties.whole(a, b)), middle: 0.7 * ties.whole(a, b) })) : null);
+    this.setConnections(all, rooms.length ? buildConnectionsOf(data, layer, rooms, (a, b) => ({ alpha: all ? ties.whole(a, b) : Math.max(ties.near.get(a) ?? 0, ties.near.get(b) ?? 0, ties.whole(a, b)), middle: 0.4 * ties.whole(a, b) })) : null);
   }
 
   constructor(gl: GL, assets: AssetResolver, onChange: () => void = () => {}, style?: TileStyle) {

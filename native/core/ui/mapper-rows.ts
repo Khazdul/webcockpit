@@ -2,6 +2,7 @@
 // the Settings popup's Mapper tab and the popup of the Map pane's Gear. In
 // pages, none higher than the popup's other tabs are.
 
+import type { Ties } from '../map3d/ties';
 import { mapBgChoice, seasonNow, tilesetCreditNow } from '../../../src/chrome/mapper-model';
 import { NPC_MODE_CHOICES } from '../../../src/chrome/pane-options-model';
 import { MAP_BACKGROUNDS } from '../../../src/map/backgrounds';
@@ -38,6 +39,11 @@ const SIZES: readonly Option<MapHoverSize>[] = [
   { value: 'large', label: 'Large' },
 ];
 /** The two token settings as one choice; Off leaves the arc as it is. */
+const TIES: readonly Option<Ties>[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'near', label: 'Near' },
+  { value: 'all', label: 'All' },
+];
 const TOKENS: readonly Option<'off' | 'on' | 'hp'>[] = [
   { value: 'off', label: 'Off' },
   { value: 'on', label: 'On' },
@@ -89,7 +95,7 @@ function pageTabs(p: Pen, page: MapPage): void {
 function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
   const { e, sf, at } = p;
   const m = store.get().mapper;
-  const { style, search, pins, grid } = lab.get().map;
+  const { style, search, pins, grid, connections } = lab.get().map;
   const left = at.x + e(1.077);
   cards(p, 'popup-styles', STYLES.length, 4, e(0.62), 0.625, (i) => {
     const { value, label } = STYLES[i]!;
@@ -99,6 +105,7 @@ function mapPage(p: Pen, store: SettingsStore, cockpit: Cockpit): void {
   p.y += e(1.5);
   fogRows(p);
   pale(p, style !== 'land', () => p.setting('Room grid', (x, y) => p.toggle('map-grid', x, y, grid, (on) => (lab.update({ map: { grid: on } }), p.p.ui.changed()))));
+  p.setting('Connections', (x, y) => p.segmented('ties', x, y, TIES, connections[style], (v) => (lab.update({ map: { connections: { [style]: v } } }), p.p.ui.changed())), { help: 'Lines to rooms further away, on this kind of map' });
   const third = at.w / 3;
   const row = p.y;
   const toggle = (i: number, label: string, id: string, on: boolean, set: (on: boolean) => void): void => {

@@ -11,6 +11,8 @@ export const NEAR_STEPS = 5;
 /** What is drawn of a room's connections at the last of them; clearly at one step, and less with each. */
 const LEAST = 0.45;
 const worth = (step: number): number => 1 - (1 - LEAST) * (Math.max(0, step - 1) / Math.max(1, NEAR_STEPS - 1));
+/** So many near by may be drawn like that. Where there are more (the Old Forest: 130) they are fainter, those furthest away the most. */
+const MANY = 20;
 /** Seconds they take to come or go. */
 const SOFT = 0.35;
 
@@ -32,6 +34,16 @@ export function roomsNear(map: MapData, room: number | null): Map<number, number
     }
     edge = next;
   }
+  let much = 0;
+  for (const [r, w] of out) {
+    for (let k = map.outStart[r * DIR_COUNT]!; k < map.outStart[r * DIR_COUNT + 6]!; k++) {
+      const q = map.outTo[k]!;
+      // (Two rooms near each other have it between them.)
+      if (Math.abs(map.x[q]! - map.x[r]!) + Math.abs(map.y[q]! - map.y[r]!) !== 1) much += out.has(q) ? w / 2 : w;
+    }
+  }
+  const over = Math.max(0, 1 - MANY / Math.max(1, much));
+  if (over) for (const [r, w] of out) if (r !== room) out.set(r, w ** (1 + 1.3 * over) * (1 - 0.35 * over));
   return out;
 }
 
@@ -49,8 +61,8 @@ export class TiesNow {
   private room: number | null = null;
   private aim: ReadonlyMap<number, number> = NONE;
 
-  /** A frame on; true while something still comes or goes. `over`: the room the mouse is on, or -1. */
-  step(map: MapData, room: number | null, over: number, dt: number, still = false): boolean {
+  /** A frame on; true while something still comes or goes. `over`: the room the mouse is on, or -1; `plain`: with 'all' those where one stands are as others (the flat map, as it was before this). */
+  step(map: MapData, room: number | null, over: number, dt: number, still = false, plain = false): boolean {
     if (map !== this.map) {
       this.near.clear();
       this.own.clear();
@@ -61,7 +73,7 @@ export class TiesNow {
     }
     if (room !== this.room) this.aim = roomsNear(map, (this.room = room));
     const own = new Map<number, number>();
-    if (this.mode !== 'off') for (const r of [room, over]) if (r !== null && r >= 0 && r < map.roomCount) own.set(r, 1);
+    if (this.mode !== 'off') for (const r of [plain && this.mode === 'all' ? null : room, over]) if (r !== null && r >= 0 && r < map.roomCount) own.set(r, 1);
     const d = still ? 1 : dt / SOFT;
     const a = this.go(this.near, this.mode === 'near' ? this.aim : NONE, d);
     const b = this.go(this.own, own, d);

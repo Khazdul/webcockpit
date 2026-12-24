@@ -367,7 +367,7 @@ export class StyledRenderer implements Renderer {
   /** True while they come or go. */
   private tie(name: MapStyle, dt: number): boolean {
     this.ties.mode = this.modes[name];
-    return !!this.map && this.ties.step(this.map, this.scene.room, this.over, dt, this.still);
+    return !!this.map && this.ties.step(this.map, this.scene.room, this.over, dt, this.still, name === 'flat');
   }
   private renderFlat(view: View): void {
     const now = this.h.now();
