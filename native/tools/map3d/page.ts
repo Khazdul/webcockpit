@@ -3,6 +3,7 @@
 // canvas for the picture and for the names.
 import { readMm2, inflateZlib } from '../../../src/map/mm2';
 import { StyledRenderer } from '../../core/map3d/styled';
+import { litRooms } from '../../core/map-layers';
 import { STYLES } from '../../core/map3d/index';
 import { NOON } from '../../core/map3d/light';
 import { type Scene, EMPTY_SCENE } from '../../../src/map/scene';
@@ -55,6 +56,8 @@ interface Shot {
   you?: boolean;
   path?: number;
   time?: number;
+  /** The map's layers (core/map-layers.ts). */
+  layers?: string[];
   /** Draws so many frames and says how long each took. */
   bench?: number;
 }
@@ -96,6 +99,7 @@ Object.assign(window, {
     r.resize(canvas.width, canvas.height, dpr);
     r.choose(o.style ?? 'land');
     r.setSky({ ...NOON, ...o.sky });
+    r.setLayers(o.layers?.length ? litRooms(map, o.layers) : null);
     r.cam.north();
     const room = typeof o.at === 'string' ? find(o.at, o.n) : -1;
     const zoom = o.zoom ?? (o.px ?? 44) / pxPerRoom(1, 0);

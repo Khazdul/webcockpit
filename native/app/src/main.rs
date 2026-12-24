@@ -421,6 +421,7 @@ impl App {
                     None => self.tools_new.push((id, title, size)),
                 },
                 CoreEvent::Copy { text, primary } => self.copy(text, primary),
+                CoreEvent::Fill(s) => self.input.put_word(&s),
                 CoreEvent::ResetDead => {
                     for w in self.win.iter().chain(self.tools.values().map(|t| &t.1)) {
                         w.window.reset_dead_keys();
@@ -1744,12 +1745,14 @@ impl ApplicationHandler<AppEvent> for App {
                 // `own/<pane>/...` lies in the pane's own window (core/cockpit.ts).
                 let id = s.as_ref().map_or_else(|id| id, |s| &s.place.id);
                 let part = |of: &str| id.strip_prefix(of).and_then(|r| r.split('/').next());
-                let win = match (part("own/"), part("tool/")) {
+                // (A pane's id may have a `/` of its own.)
+                let within = |pane: &str| id.strip_prefix("own/").and_then(|r| r.strip_prefix(pane)).is_some_and(|r| r.starts_with('/'));
+                let win = match (id.starts_with("own/"), part("tool/")) {
                     (_, Some(tool)) => self.tools.values_mut().find(|t| t.0 == tool).map(|t| {
                         t.2 = true;
                         &mut t.1
                     }),
-                    (Some(pane), _) => self.own.values_mut().find(|(p, _)| p == pane).map(|o| &mut o.1),
+                    (true, _) => self.own.values_mut().find(|(p, _)| within(p)).map(|o| &mut o.1),
                     _ => self.win.as_mut(),
                 };
                 if let Some(win) = win {

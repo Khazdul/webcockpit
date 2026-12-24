@@ -284,7 +284,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
         }
       }
       if (want === 0 && a === 0) continue;
-      a = want > a ? Math.min(1, a + dt * 6) : Math.max(0, a - dt * 8);
+      a = want === a ? a : want > a ? Math.min(1, a + dt * 6) : Math.max(0, a - dt * 8);
       if (a !== want) on = true;
       if (a === 0 || !p || !w) this.seen.delete(n);
       else {
