@@ -62,7 +62,7 @@ land (atlas.ts), names, doors and the climb flag. 4810 ways in 4398 of the map's
   (`STANDS` in `land/index.ts`). A hole is a lid whose shader works out what one would see through it: the ground is not cut. Three shapes each, at most 400, 90 and 30 triangles.
 - `stair-signs.ts`: the flat map's marks (dot up, cross down, a ladder where one climbs), by themselves over every style from 21 px a room, until the stairs are seen
   themselves (84 to 104 px); where a roof, rock or trees lie over them also nearer: `Style.covers(way)`. `look.stairs: true`: the style shows them itself (Board, the parchment).
-- No difference to a frame that could be measured (near and in Moria, 1716 x 1056, 2 dots a px).
+- Cost: not settled. Near 21.6 and 24.2 ms with them, 21.6 without; in Moria 17.2 and 18.5, 17.1 without (1716 x 1056; on battery, the second run beside tests and a build).
 
 **Help** (`gl.ts`): `Program` (unknown uniforms are skipped), `Mesh` (indexed, instanced), `texture`, `Floats`; `sheet(n)` in `style.ts`. The app has only the
 GL calls listed in `app/src/map.rs`, and the constants in `gl-shim.js`: add what you miss in both.
