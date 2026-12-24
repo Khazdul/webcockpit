@@ -14,11 +14,13 @@ import type { Camera } from './camera';
 import { compassBox } from './compass';
 import { type GL, Floats, Mesh, Program } from './gl';
 import { type Drawing, Labels, type Tag } from './labels';
-import { type World, LAYER_STEP, heightAt } from './world';
+import { type World, LAYER_STEP, heightAt, roomOn } from './world';
 
 /** A token is as on a room of this many CSS px at least, so that one always finds oneself. */
 const TOKEN_ROOM_MIN = 30;
 const TOKEN_ROOM_MAX = 92;
+/** The room a token is made for (CSS px) where a room is so large. */
+const tokenRoom = (px: number): number => Math.min(TOKEN_ROOM_MAX, Math.max(TOKEN_ROOM_MIN, px * 0.86));
 /** How long a character takes to walk a room, s; further than this it is simply there. */
 const WALK = 0.13;
 const WALK_MAX = 7;
@@ -228,9 +230,11 @@ void main() {
     this.signs = new Mesh(gl, [[0, 2]], quad, null, [[1, 4], [2, 4], [3, 2]]);
   }
 
-  setWorld(o: World | null): void {
+  /** `heightOf`: the style's own heights. */
+  setWorld(o: World | null, heightOf: ((room: number, x: number, y: number) => number) | null = null): void {
     this.world = o;
-    this.labels.setWorld(o);
+    this.heightOf = heightOf;
+    this.labels.setWorld(o, heightOf && o ? (x, y) => heightOf(roomOn(o, x, y, 0), x, y) : undefined);
     this.walkers.clear();
     this.you = null;
   }
@@ -238,8 +242,10 @@ void main() {
     this.tokenSrc = src;
   }
 
+  private heightOf: ((room: number, x: number, y: number) => number) | null = null;
   private height(room: number, x: number, y: number): number {
     const o = this.world!;
+    if (this.heightOf) return this.heightOf(room, x, y);
     return heightAt(o, x, y) + (o.map.z[room] ?? 0) * LAYER_STEP;
   }
   private valid(r: number | null): r is number {
@@ -281,6 +287,22 @@ void main() {
     return on;
   }
 
+  /** Where the characters stand (one of each room), for a style that puts something under them. */
+  feet(cam: Camera, scene: Scene): { x: number; y: number; z: number; size: number; color: number }[] {
+    const out: { x: number; y: number; z: number; size: number; color: number }[] = [];
+    const rooms = new Set<number>();
+    const add = (w: Walker | undefined, room: number, color: number): void => {
+      if (!w || rooms.has(room)) return;
+      rooms.add(room);
+      const z = this.height(room, w.x, w.y);
+      const p = cam.project(w.x, w.y, z);
+      if (p) out.push({ x: w.x, y: w.y, z, size: tokenRoom(cam.scaleAt(p.d)), color });
+    };
+    if (this.valid(scene.room)) add(this.walkers.get(YOU), scene.room, scene.color);
+    for (const m of scene.members) if (this.valid(m.room)) add(this.walkers.get(m.id), m.room, m.color);
+    return out;
+  }
+
   /** The way, the marks and where one stands, on the ground; the depth of the land must be there. True: something moves. */
   ground(cam: Camera, scene: Scene, time: number, others: (r: Ribbons, height: (room: number, x: number, y: number) => number) => void = () => {}): boolean {
     const o = this.world;
@@ -314,7 +336,7 @@ void main() {
           const n = Math.min(60, Math.max(1, Math.ceil(far * 4)));
           for (let i = 1; i <= n; i++) {
             const [u, v] = [from[0]! + ((to[0]! - from[0]!) * i) / n, from[1]! + ((to[1]! - from[1]!) * i) / n];
-            pts.push(u, v, heightAt(o, u, v) + (from[2]! + ((to[2]! - from[2]!) * i) / n) * LAYER_STEP + LIFT);
+            pts.push(u, v, (this.heightOf ? this.heightOf(r, u, v) : heightAt(o, u, v) + (from[2]! + ((to[2]! - from[2]!) * i) / n) * LAYER_STEP) + LIFT);
           }
           from = to;
         }
@@ -394,7 +416,7 @@ void main() {
         arrows.push({ x: q.x, y: q.y, color: q.color, a: 1 });
         continue;
       }
-      const s = Math.min(TOKEN_ROOM_MAX, Math.max(TOKEN_ROOM_MIN, cam.scaleAt(p.d) * 0.86));
+      const s = tokenRoom(cam.scaleAt(p.d));
       // It stands on the place, its foot a little above it.
       const lift = s * 0.4;
       this.signV.push(p.x, p.y, s * 0.34, 0, 0, 0, 0, 0.55, 0, Math.sin(cam.pitch));

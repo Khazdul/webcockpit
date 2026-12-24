@@ -73,7 +73,7 @@ export class StyledRenderer implements Renderer {
       this.overlay ??= new Overlay(this.h.gl, this.h.drawing);
       this.overlay.setTokenSource(this.src);
       this.stage ??= new Stage(this.h.gl);
-      this.style = this.h.styles[name](this.h);
+      this.style = this.h.styles[name]({ gl: this.h.gl, drawing: this.h.drawing, tiles: () => this.flat.tiles ?? null });
       this.born = this.h.now();
       this.enter();
     } else {
@@ -102,7 +102,7 @@ export class StyledRenderer implements Renderer {
     this.style.setWorld(w);
     const height = this.style.height ?? ((x: number, y: number) => heightAt(w, x, y));
     this.cam.setGround(height, this.style.top ?? w.top);
-    this.overlay!.setWorld(w);
+    this.overlay!.setWorld(w, this.style.heightOf);
   }
   /** In 3D now. */
   private get deep(): boolean {
@@ -232,7 +232,7 @@ export class StyledRenderer implements Renderer {
     gl.clearColor(...mistShown(light.now), 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const frame: Frame = {
-      gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you,
+      gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, feet: overlay.feet(cam, this.scene),
       ground: (others) => void overlay.ground(cam, this.scene, light.now.time, others),
     };
     const want = this.style!.draw(frame);

@@ -2,6 +2,7 @@
 // one). styled.ts holds them, gives them the frame and puts the characters,
 // names and compass on top.
 
+import type { LoadedTiles } from '../../../src/map/render/renderer';
 import type { Scene } from '../../../src/map/scene';
 import type { Camera } from './camera';
 import { type GL, texture } from './gl';
@@ -27,6 +28,8 @@ export interface Frame {
   h: number;
   /** Where the player stands as drawn now (gliding between rooms), or null. */
   you: readonly [number, number, number] | null;
+  /** Everybody on the map: where they stand, how large their token is (CSS px a room) and their colour. */
+  feet: readonly { x: number; y: number; z: number; size: number; color: number }[];
   /** Call once, when the ground is drawn and its depth is there: the way, marks and the ring one stands in. `others`: ribbons of the style's own. */
   ground(others?: (r: Ribbons, height: (room: number, x: number, y: number) => number) => void): void;
 }
@@ -34,6 +37,8 @@ export interface Frame {
 export interface Style {
   /** The heights it draws, when not the world's own (a flat board): what the camera, the mouse and the tokens go by. */
   readonly height?: (x: number, y: number) => number;
+  /** Where in height a room's floor is, with `height` (tokens, the way, marks). */
+  readonly heightOf?: (room: number, x: number, y: number) => number;
   /** Its highest point, with `height`. */
   readonly top?: number;
   /** A part of the work of getting ready, some 5 ms; true: done. Called before each frame until then, the flat map shows meanwhile. Also after a new map (`setWorld`). */
@@ -48,6 +53,8 @@ export interface Style {
 export interface StyleHost {
   gl: GL;
   drawing: Drawing;
+  /** The flat map's tiles in this context, the chosen set's; null while they load (a frame is asked for when they are there). */
+  tiles(): LoadedTiles | null;
 }
 export type MakeStyle = (h: StyleHost) => Style;
 

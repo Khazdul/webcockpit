@@ -4,6 +4,8 @@
 import { readMm2, inflateZlib } from '../../../src/map/mm2';
 import { StyledRenderer } from '../../core/map3d/styled';
 import { STYLES } from '../../core/map3d/index';
+import { assetResolver } from '../../../src/map/assets';
+import { overlayFor } from '../../../src/map/tilesets';
 import { NOON } from '../../core/map3d/light';
 import { type Scene, EMPTY_SCENE } from '../../../src/map/scene';
 import type { Drawing } from '../../core/map3d/labels';
@@ -55,23 +57,39 @@ interface Shot {
   you?: boolean;
   path?: number;
   time?: number;
+  /** A tileset's id (src/map/tilesets.ts), and the light a board or the like is made with (`globalThis.boardLook`). */
+  tiles?: string;
+  look?: string;
+  /** Others in rooms so many steps along the way, and who they are (tokens of public/tokens); the player's own health. */
+  group?: number[];
+  tokens?: boolean;
+  hp?: number;
+  /** Marks some rooms along the way. */
+  marks?: number[];
   /** Draws so many frames and says how long each took. */
   bench?: number;
 }
 
 const canvas = document.querySelector('canvas')!;
 const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true })!;
-for (const e of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear']) gl.getExtension(e);
+for (const e of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear', 'EXT_texture_filter_anisotropic']) gl.getExtension(e);
 let errors: string[] = [];
 const r = new StyledRenderer({
   gl, drawing, styles: STYLES, onChange: () => {}, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
-  assets: async (p) => (await fetch(`/map/${p}`)).blob(),
+  assets: assetResolver({ kind: 'base', url: '/map/' }),
 });
 r.still = true;
 const map = await readMm2(new Uint8Array(await (await fetch('/map/arda.mm2')).arrayBuffer()), inflateZlib);
 const g0 = performance.now();
 r.setMap(map);
 await Promise.all([document.fonts.load('700 20px Cinzel'), document.fonts.load('400 20px Cinzel'), document.fonts.load('400 12px Hack'), document.fonts.load('700 12px Hack')]);
+
+let set = 'default';
+/** A few pictures of public/tokens for the characters. */
+const FACES = ['t/elf-m-old.webp', 't/elf-f-noldor.webp', 't/dwarf-m-mage.webp', 't/human-m-rohirrim-2.webp', 't/hobbit-f-scout.webp'];
+const drawn = new Map<string, ImageBitmap>();
+for (const f of FACES) drawn.set(f, await createImageBitmap(await (await fetch(`/tokens/${f}`)).blob(), { premultiplyAlpha: 'premultiply' }));
+r.setTokenSource({ image: (l) => (l.k === 'lib' ? drawn.get(l.id) ?? false : false), plus: () => null });
 
 const find = (name: string, n = 0): number => {
   if (name.startsWith('#')) return Number(name.slice(1));
@@ -86,11 +104,22 @@ Object.assign(window, {
   },
   async shot(o: Shot): Promise<unknown> {
     errors = [];
+    const tiles = o.tiles ?? 'default';
+    if (tiles !== set) {
+      const overlay = overlayFor(tiles, 5);
+      r.setAssets(assetResolver({ kind: 'base', url: new URL('/map/', location.href).href, ...(overlay ? { tileset: overlay } : {}) }), { ...(overlay?.streamsAsIs ? { streamsAsIs: true } : {}), ...(overlay?.tints ? { tints: overlay.tints } : {}) });
+      set = tiles;
+    }
+    if (o.look !== (globalThis as { boardLook?: string }).boardLook) {
+      Object.assign(globalThis, { boardLook: o.look });
+      r.choose('flat');
+    }
     const { w = 850, h = 550, dpr = 2 } = o;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = `${w}px`;
     canvas.style.height = `${h}px`;
+    for (let i = 0; i < 400 && !(r as unknown as { flat: { complete: boolean } }).flat.complete; i++) await new Promise((d) => setTimeout(d, 20));
     r.resize(canvas.width, canvas.height, dpr);
     r.choose(o.style ?? 'land');
     r.setSky({ ...NOON, ...o.sky });
@@ -107,7 +136,16 @@ Object.assign(window, {
       path.push(q);
     }
     const scene: Scene = room >= 0 && o.you !== false ? { ...EMPTY_SCENE, room, located: true, color: 0xffcc33, path } : EMPTY_SCENE;
-    r.setScene(scene);
+    const along = (n: number): number => (n < 0 ? room : path[Math.min(n, path.length - 1)] ?? room);
+    const faces = [...FACES];
+    const face = (id: string, hp: number) => ({ look: { k: 'lib' as const, id }, hp });
+    const members = (o.group ?? []).map((n, i) => ({ id: i + 1, room: along(n), text: ['Beren', 'Ithiliel', 'Grimbold', 'Halla', 'Oin'][i % 5]!, color: [0x4aa3ff, 0x5fd068, 0xd860c8, 0xff7a4a, 0x40d8d0][i % 5]!, npc: false }));
+    const full: Scene = {
+      ...scene, members,
+      ...(o.marks ? { marks: [{ rooms: o.marks.map(along), color: 0xff5a3c, alpha: 1, arrows: true, label: 'Orc patrol' }] } : {}),
+      ...(o.tokens !== false ? { tokens: { hp: true, self: face(faces[0]!, o.hp ?? 0.7), members: new Map(members.map((m, i) => [m.id, face(faces[(i + 1) % faces.length]!, [0.95, 0.4, 0.15, 0.8, 0.6][i % 5]!)])), colors: { ok: 0x5fbf5a, low: 0xe0b040, critical: 0xe04a3a } } } : {}),
+    };
+    r.setScene(full);
     r.cam.turn(-(o.yaw ?? 0) / 0.0065, (o.tilt ?? 0) / 0.005);
     const t0 = performance.now();
     let n = 0;

@@ -138,7 +138,7 @@ export interface Tag {
 }
 
 /** Names of whole lands, from the rooms' areas, and of places, rivers and notes, from the map's own marks. */
-export function namesOf(o: World): Name[] {
+export function namesOf(o: World, height: (x: number, y: number) => number = (x, y) => heightAt(o, x, y)): Name[] {
   const { map } = o;
   const out: Name[] = [];
   const areas = new Map<string, { n: number; x: number; y: number }>();
@@ -151,7 +151,7 @@ export function namesOf(o: World): Name[] {
     s.y += map.y[r]!;
     areas.set(a, s);
   }
-  const place = (x: number, y: number): [number, number, number] => [x, y, heightAt(o, x, y)];
+  const place = (x: number, y: number): [number, number, number] => [x, y, height(x, y)];
   for (const [text, s] of areas) {
     if (s.n < 10 || /^the (Old East Road|Road to)/.test(text)) continue;
     const [x, y, z] = place(s.x / s.n + 0.5, s.y / s.n + 0.5);
@@ -213,8 +213,8 @@ out vec4 o;
 void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
     this.mesh = new Mesh(gl, LAYOUT, new Float32Array(0));
   }
-  setWorld(o: World | null): void {
-    this.names = o ? namesOf(o) : [];
+  setWorld(o: World | null, height?: (x: number, y: number) => number): void {
+    this.names = o ? namesOf(o, height) : [];
     this.seen.clear();
   }
 
