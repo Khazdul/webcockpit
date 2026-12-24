@@ -2,7 +2,9 @@
 // any weather at any moment within a second, over a picture of the text.
 
 import { ALL_CATEGORIES, DEFAULT_STATE, type Geometry, type PaneGeom, type WeatherEvent, type WeatherState } from '../../../src/weather/protocol';
-import type { PlaceKind } from '../place';
+import { type PlaceKind, kindOf } from '../place';
+import { type Look, lookFor, lookOf } from '../place-look';
+import { pace } from './stage';
 import { Program, prepare, type Target, blend, full, gl, target, texture } from './gl';
 import type { Pass } from './pass';
 import { Sky2 } from './engine';
@@ -14,7 +16,11 @@ import { NO_WORLD, type World } from './life/world';
 
 interface Shot {
   state?: Partial<WeatherState>;
-  place?: PlaceKind;
+  /** A kind, traits of one (`{ kind: 'cave', flame: 1 }`), or a room as the game has it (`{ name, area, environment, light }`). */
+  place?: PlaceKind | (Partial<Look> & { kind: PlaceKind }) | { name: string; area?: string; environment: string; light?: string };
+  /** The place before, left `change` seconds before the picture. */
+  fromPlace?: Shot['place'];
+  seed?: number;
   /** Seconds until the picture; steps of a thirtieth. */
   after?: number;
   /** Seconds to the sun's turn when the picture is taken (-60 … 0). */
@@ -42,6 +48,8 @@ interface Shot {
   /** Says what a picture costs the card, and what each pass that draws has of it (ms, 40 of each). */
   cost?: boolean;
 }
+const looked = (p: NonNullable<Shot['place']>): Look =>
+  typeof p === 'string' ? lookFor(p, { flame: 1 }) : 'environment' in p ? lookOf({ area: '', id: 0, kind: kindOf(p.environment), ...p }, p.light) : lookFor(p.kind, p);
 const W0 = 1716;
 const H0 = 1056;
 function geometry(o: Shot): Geometry {
@@ -162,14 +170,20 @@ const api = {
           return v;
         },
       },
-      { geom, cats: { ...ALL_CATEGORIES }, state: full_(o.from ?? o.state), place: o.place, scale, world: { ...NO_WORLD, ...o.world } },
+      { geom, cats: { ...ALL_CATEGORIES }, state: full_(o.from ?? o.state), place: o.place && { t: 'place', look: looked(o.fromPlace ?? o.place), seed: o.seed ?? 0 }, scale, world: { ...NO_WORLD, ...o.world } },
     );
     prepare(() => performance.now(), Infinity);
     const n = Math.round(after * 30);
     const events = [...(o.events ?? [])].map(([t, name, data]) => [n - Math.round(t * 30), name, data] as const);
-    const change = o.from ? n - Math.round((o.change ?? after) * 30) : -1;
+    pace.boxes = 1000;
+    const change = o.from || o.fromPlace ? n - Math.round((o.change ?? after) * 30) : -1;
     for (let i = 0; i <= n; i++) {
-      if (i === change) sky.handle({ t: 'state', s: full_(o.state), instant: false, settle: true });
+      if (i === change) {
+        sky.handle({ t: 'state', s: full_(o.state), instant: false, settle: true });
+        if (o.fromPlace) sky.handle({ t: 'place', look: looked(o.place!), seed: o.seed ?? 0 });
+      }
+      // (What is worked out in pictures is there from the first on.)
+      if (i === 1 || i === change + 2) sky.draw();
       for (const [at, name, data] of events) if (at === i) sky.handle(isLife(name) && name !== 'birds' && name !== 'shoot' ? { t: 'life', word: name } : { t: 'event', name: name as WeatherEvent, data });
       if (i === n) break;
       clock += 1000 / 30;
@@ -235,7 +249,7 @@ const api = {
     const all = new Uint8Array(await blob.arrayBuffer());
     let bin = '';
     for (let i = 0; i < all.length; i += 32768) bin += String.fromCharCode(...all.subarray(i, i + 32768));
-    // The light behind the text (the game's own part), as WCAG has it: its brightest hundredth, and at the end of a line of 80.
+    // The light behind the text (the game's own part), as WCAG has it: its brightest spot, and at the end of a line of 80.
     const b = out.back!;
     const rows = new Uint8Array(b.w * b.h * 4);
     g.bindFramebuffer(g.FRAMEBUFFER, b.fbo);
@@ -244,7 +258,7 @@ const api = {
     const lum = (x0: number, x1: number): number => {
       const v: number[] = [];
       for (let y = 4; y < b.h * 0.93; y += 5) for (let x = Math.floor(x0 * b.w); x < x1 * b.w; x += 5) { const i = (y * b.w + x) * 4; v.push(0.2126 * lin(rows[i]!) + 0.7152 * lin(rows[i + 1]!) + 0.0722 * lin(rows[i + 2]!)); }
-      return v.sort((p, q) => p - q)[Math.floor(v.length * 0.99)]!;
+      return v.sort((p, q) => p - q)[Math.floor(v.length * 0.9995)]!;
     };
     // Where a word can be: the brightest places behind it, and how much of it what comes over the panes takes away.
     const f = out.front!;

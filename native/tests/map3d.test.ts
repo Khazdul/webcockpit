@@ -6,6 +6,7 @@ import { defaultView, pxPerRoom } from '../../src/map/view';
 import { drape } from '../core/map3d/guide';
 import { Camera } from '../core/map3d/camera';
 import { LightNow, NOON, lightOf } from '../core/map3d/light';
+import { EACH, Grown, KINDS } from '../core/map3d/land/grow';
 import { MARK, empties, floorOf, rockOf, strew } from '../core/map3d/parchment/marks';
 import { DRAWN, SIGN_AT } from '../core/map3d/parchment/pen';
 import { kindsOf } from '../core/map3d/parchment/signs';
@@ -97,6 +98,15 @@ describe('the camera', () => {
     while (cam.step(at, 0.016));
     expect(cam.yaw).toBe(0);
   });
+  it('finds the ground where it is drawn when the land stands up from afar', () => {
+    const cam = made();
+    cam.lift = 2.5;
+    cam.step({ ...at, zoom: 0.06 }, 0, true);
+    const q = cam.project(402, -40, 2.5 * heightAt(o, 402, -40))!;
+    const g = cam.groundAt(q.x, q.y)!;
+    expect(Math.abs(cam.project(g.x, g.y, g.z)!.y - q.y)).toBeLessThan(0.5);
+    expect(g.z).toBeCloseTo(2.5 * heightAt(o, g.x, g.y), 1);
+  });
   it('drags the ground with the hand and keeps what is under the wheel', () => {
     const cam = made();
     cam.setGround(() => 0, 0);
@@ -164,6 +174,40 @@ describe('the light', () => {
     for (let i = 0; i < 30; i++) l.step(0.1);
     expect(l.now.night).toBe(0);
     expect(l.step(0.1)).toBe(false);
+  });
+});
+
+describe('what grows and stands in the landscape', () => {
+  const grown = () => {
+    const g = new Grown(o);
+    while (!g.step(50));
+    return new Map(KINDS.map((k) => [k, g.of(k)]));
+  };
+  it('is the same every time, and not too much of it', () => {
+    const [a, b] = [grown(), grown()];
+    let n = 0;
+    for (const k of KINDS) {
+      expect(Buffer.from(a.get(k)!.data.buffer).equals(Buffer.from(b.get(k)!.data.buffer)), k).toBe(true);
+      expect(a.get(k)!.data.length / EACH, k).toBe(a.get(k)!.start.at(-1));
+      n += a.get(k)!.data.length / EACH;
+    }
+    expect(n).toBeGreaterThan(100_000);
+    expect(n).toBeLessThan(600_000);
+  });
+  it('leaves the middle of a room and its ways out open', () => {
+    const all = grown();
+    for (const k of ['oak', 'pine', 'birch', 'gnarl'] as const) {
+      const d = all.get(k)!.data;
+      for (let i = 0; i < d.length; i += EACH) {
+        const [x, y] = [d[i]!, d[i + 1]!];
+        const r = roomOn(o, x, y, 0);
+        if (r < 0) continue;
+        const [u, v] = [x - Math.floor(x) - 0.5, y - Math.floor(y) - 0.5];
+        expect(Math.max(Math.abs(u), Math.abs(v))).toBeGreaterThan(0.28);
+        const s = Math.abs(u) > Math.abs(v) ? (u > 0 ? 2 : 3) : v > 0 ? 0 : 1;
+        if ((o.side[r * 4 + s]! & 7) !== SIDE.WALL) expect(Math.min(Math.abs(u), Math.abs(v))).toBeGreaterThan(0.2);
+      }
+    }
   });
 });
 

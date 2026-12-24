@@ -13,7 +13,7 @@ export const SLOW = 20;
 export const FAST = 30;
 
 /** `text`: so many lines have come from the game just now. */
-export type Name = WeatherEvent | LifeWord | 'position' | 'jump' | 'text';
+export type Name = WeatherEvent | LifeWord | 'position' | 'jump' | 'place' | 'text';
 
 export interface Draw extends Shared {
   s: SkyState;

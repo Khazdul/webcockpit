@@ -5,6 +5,8 @@ import { readMm2, inflateZlib } from '../../../src/map/mm2';
 import { StyledRenderer } from '../../core/map3d/styled';
 import { litRooms } from '../../core/map-layers';
 import { STYLES } from '../../core/map3d/index';
+import { assetResolver } from '../../../src/map/assets';
+import { overlayFor } from '../../../src/map/tilesets';
 import { NOON } from '../../core/map3d/light';
 import { type Scene, EMPTY_SCENE } from '../../../src/map/scene';
 import { Fog } from '../../core/fog/fog';
@@ -79,6 +81,14 @@ interface Shot {
   /** The way from there to a room (its name or #index), where its light is (0..1), pins on that many of its rooms, and the room that is pointed at. */
   way?: string; light?: number; pins?: number; spot?: string;
   time?: number;
+  /** A tileset's id (src/map/tilesets.ts). */
+  tiles?: string;
+  /** Others in rooms so many steps along the way, and who they are (tokens of public/tokens); the player's own health. */
+  group?: number[];
+  tokens?: boolean;
+  hp?: number;
+  /** Marks some rooms along the way. */
+  marks?: number[];
   /** Fog of war: its look; `seen`: how many steps somebody has wandered from the Prancing Pony, or rooms by name to walk between; `enter`: ms since the room was entered. */
   fog?: FogLook;
   seen?: number | string[];
@@ -92,22 +102,28 @@ interface Shot {
 
 const canvas = document.querySelector('canvas')!;
 const gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, preserveDrawingBuffer: true })!;
-for (const e of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear']) gl.getExtension(e);
+for (const e of ['EXT_color_buffer_float', 'EXT_color_buffer_half_float', 'OES_texture_float_linear', 'EXT_texture_filter_anisotropic']) gl.getExtension(e);
 let errors: string[] = [];
 let clock = 0;
 const fog = new Fog({ post: () => {}, now: () => (clock ? clock : performance.now()), redraw: () => {}, hash: () => 'x' });
 fog.still = true;
-/** How often another frame has been asked for. */
-let asked = 0;
+let asks = 0;
 const r = new StyledRenderer({
-  gl, fog, drawing, styles: STYLES, onChange: () => void asked++, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
-  assets: async (p) => (await fetch(`/map/${p}`)).blob(),
+  gl, fog, drawing, styles: STYLES, onChange: () => void asks++, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
+  assets: assetResolver({ kind: 'base', url: '/map/' }),
 });
 r.still = true;
 const map = await readMm2(new Uint8Array(await (await fetch('/map/arda.mm2')).arrayBuffer()), inflateZlib);
 const g0 = performance.now();
 r.setMap(map);
 await Promise.all([document.fonts.load('700 20px Cinzel'), document.fonts.load('400 20px Cinzel'), document.fonts.load('400 12px Hack'), document.fonts.load('700 12px Hack'), document.fonts.load('700 12px "Cormorant Garamond"'), document.fonts.load('italic 700 12px "Cormorant Garamond"')]);
+
+let set = 'default';
+/** A few pictures of public/tokens for the characters. */
+const FACES = ['t/elf-m-old.webp', 't/elf-f-noldor.webp', 't/dwarf-m-mage.webp', 't/human-m-rohirrim-2.webp', 't/hobbit-f-scout.webp'];
+const drawn = new Map<string, ImageBitmap>();
+for (const f of FACES) drawn.set(f, await createImageBitmap(await (await fetch(`/tokens/${f}`)).blob(), { premultiplyAlpha: 'premultiply' }));
+r.setTokenSource({ image: (l) => (l.k === 'lib' ? drawn.get(l.id) ?? false : false), plus: () => null });
 
 const find = (name: string, n = 0): number => {
   if (name.startsWith('#')) return Number(name.slice(1));
@@ -153,11 +169,18 @@ Object.assign(window, {
   },
   async shot(o: Shot): Promise<unknown> {
     errors = [];
+    const tiles = o.tiles ?? 'default';
+    if (tiles !== set) {
+      const overlay = overlayFor(tiles, 5);
+      r.setAssets(assetResolver({ kind: 'base', url: new URL('/map/', location.href).href, ...(overlay ? { tileset: overlay } : {}) }), { ...(overlay?.streamsAsIs ? { streamsAsIs: true } : {}), ...(overlay?.tints ? { tints: overlay.tints } : {}) });
+      set = tiles;
+    }
     const { w = 850, h = 550, dpr = 2 } = o;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     canvas.style.width = `${w}px`;
     canvas.style.height = `${h}px`;
+    for (let i = 0; i < 400 && !(r as unknown as { flat: { complete: boolean } }).flat.complete; i++) await new Promise((d) => setTimeout(d, 20));
     r.resize(canvas.width, canvas.height, dpr);
     r.choose(o.style ?? 'land');
     r.setSky({ ...NOON, ...o.sky });
@@ -185,6 +208,15 @@ Object.assign(window, {
     if (o.pins) scene = { ...scene, pins: Array.from({ length: o.pins }, (_, i) => ({ room: (scene.route?.rooms ?? [room])[i * 5 + 3] ?? (room + i * 7) % map.roomCount, pin: PINS[i % PINS.length]!, color: PIN_COLORS[i % PIN_COLORS.length]! })) };
     if (o.spot) scene = { ...scene, spot: { room: find(o.spot), grown: 1 } };
     await readySigns(['goal', 'up', 'down', ...(scene.pins ?? []).map((q) => `${q.pin}|${q.color}`)]);
+    const along = (n: number): number => (n < 0 ? room : path[Math.min(n, path.length - 1)] ?? room);
+    const faces = [...FACES];
+    const face = (id: string, hp: number) => ({ look: { k: 'lib' as const, id }, hp });
+    const members = (o.group ?? []).map((n, i) => ({ id: i + 1, room: along(n), text: ['Beren', 'Ithiliel', 'Grimbold', 'Halla', 'Oin'][i % 5]!, color: [0x4aa3ff, 0x5fd068, 0xd860c8, 0xff7a4a, 0x40d8d0][i % 5]!, npc: false }));
+    const full: Scene = {
+      ...scene, members,
+      ...(o.marks ? { marks: [{ rooms: o.marks.map(along), color: 0xff5a3c, alpha: 1, arrows: true, label: 'Orc patrol' }] } : {}),
+      ...(o.tokens !== false ? { tokens: { hp: true, self: face(faces[0]!, o.hp ?? 0.7), members: new Map(members.map((m, i) => [m.id, face(faces[(i + 1) % faces.length]!, [0.95, 0.4, 0.15, 0.8, 0.6][i % 5]!)])), colors: { ok: 0x5fbf5a, low: 0xe0b040, critical: 0xe04a3a } } } : {}),
+    };
     if (o.fog) {
       clock = 1e6;
       const been = wandered(o.seen ?? 3000).filter((q) => q !== room || !o.enter);
@@ -192,7 +224,7 @@ Object.assign(window, {
     }
     if (o.back) r.setBackground([...o.back, 1]);
     fog.take({ t: 'fog', on: !!o.fog, look: o.fog ?? 'mist', live: true, all: false });
-    r.setScene(scene);
+    r.setScene(full);
     r.cam.turn(-(o.yaw ?? 0) / 0.0065, (o.tilt ?? 0) / 0.005);
     // (The flat map's tiles are fetched.)
     for (let i = 0; o.style === 'flat' && i < 200 && (r.render(view), !r.complete); i++) await new Promise((f) => setTimeout(f, 20));
@@ -215,6 +247,7 @@ Object.assign(window, {
       r.projection?.roomAt(map, view, p.x, p.y);
     }
     const made = performance.now() - t0;
+    if (n) await new Promise((f) => setTimeout(f, 2500)); // (The symbols are loading.)
     while (r.waits) await new Promise((f) => setTimeout(f, 5));
     if (o.fog && o.enter) {
       fog.here(room);
@@ -224,21 +257,32 @@ Object.assign(window, {
       fog.still = true;
     }
     for (let i = 0; i < (o.enter ? 1 : 30); i++) r.render(view); // (Names are written a few at a time.)
-    asked = 0;
-    r.render(view);
-    const restless = asked;
     const px = new Uint8Array(4);
     let ms: number[] = [];
+    // (What was asked for above is done first.)
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
     for (let i = 0; i < (o.bench ?? 0); i++) {
       const a = performance.now();
       r.render({ ...view, x: view.x + i * 0.02 });
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       ms.push(performance.now() - a);
     }
+    const first = ms.slice(0, 6).map((v) => Math.round(v)).join(" ");
     ms = ms.sort((a, b) => a - b);
+    // Frames it asks for by itself in a second at rest (0: a still picture costs nothing).
+    asks = 0;
+    r.render(view);
+    let asked = 0;
+    for (let i = 0; i < 10; i++) {
+      await new Promise((f) => setTimeout(f, 100));
+      if (!asks) continue;
+      asks = 0;
+      r.render(view);
+      asked++;
+    }
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, ...(longest ? { longest: longest.toFixed(1) } : {}), ...(restless ? { restless } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), low: ms[Math.floor(ms.length / 10)]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, asked, ...(longest ? { longest: longest.toFixed(1) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;
