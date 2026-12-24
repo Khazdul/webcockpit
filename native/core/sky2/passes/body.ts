@@ -50,7 +50,8 @@ void main() {
     float w = smoothstep(1.06 - reach, 1.62, r + n * 0.16 + vein * 0.30);
     float k = uHeart.x * (0.26 + 0.10 * uHeart.y + (0.14 + 0.24 * uHeart.y) * uHeart.z);
     float all = uHeart.x * (0.035 + 0.03 * uHeart.y * uHeart.z);
-    float b = sat(w * k * 1.5 + all);
+    // (Never so much that a number under it cannot be read: least of all now.)
+    float b = 0.42 * (1.0 - exp(-(w * k * 1.5 + all) * 2.4));
     vec3 red = mix(vec3(0.20, 0.0, 0.02), vec3(0.66, 0.04, 0.035), sat(uHeart.z * 0.75 + vein * 0.3) * w);
     c = c * (1.0 - b) + red * b; a = a + (1.0 - a) * b;
   }
@@ -183,6 +184,8 @@ export class Body implements Pass {
       const near = Math.min(x - p.left, W - x, y, (p.fadeTop - y) * 1.5);
       let k = (-near / Math.min(W, H)) * 3 + R() * 0.25 - 3 * s.reach.k(x - size * 4, y);
       for (const b of this.blood) k -= Math.max(0, 1 - Math.hypot(b.x - x, b.y - y) / (size * 9)) * 2;
+      // (Not over the character's and the group's numbers.)
+      if (s.geom.panes.some((p) => /character|group/.test(p.id) && x > p.x - size * 3 && x < p.x + p.w + size * 3 && y > p.y - size * 3 && y < p.y + p.h + size * 4)) k -= 4;
       if (k > best.k) best = { k, x, y };
     }
     this.blood.push({ x: best.x, y: best.y, size, seed: R(), born: s.T + R() * 0.16, a: 1, dry: 0, dryAt: Infinity, runs: R() < 0.6 ? 18 + 46 * R() : 0 });

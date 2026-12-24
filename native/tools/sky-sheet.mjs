@@ -7,7 +7,8 @@
 // card took, the light behind the window's three parts (left, middle, panes: WCAG luminance, the brightest hundredth), and
 // what it does to the game's words: their contrast on the brightest place behind them, for the plain text, the dim, the dark
 // green and the dark blue, and what they have on the bare page. It fails when a word keeps less than three quarters of that,
-// or when something over the panes hides more than a quarter of one.
+// or when something over the panes hides more than a quarter of one,
+// or lies at large over the panes with more than half (panes: what covers their most covered twentieth).
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -56,9 +57,9 @@ for (const [name, o] of Object.entries(shots)) {
   fs.writeFileSync(at, Buffer.from(r.png, 'base64'));
   names.push(at);
   const kept = 0.05 / (0.05 + r.text);
-  const fails = kept < 0.75 || r.hidden > 0.25;
+  const fails = kept < 0.75 || r.hidden > 0.25 || r.panes > 0.5;
   if (fails) bad++;
-  console.log(`${name.padEnd(18)} ${r.ms.toFixed(1).padStart(6)} ms  ${r.mean.map((v) => v.toFixed(3)).join(' ')}  text ${Object.values(TEXT).map((l) => against(l, r.text).toFixed(1)).join(' ')}, kept ${(kept * 100).toFixed(0)} %, hidden ${(r.hidden * 100).toFixed(0)} %${fails ? '  TOO MUCH BEHIND THE TEXT' : ''}  ${r.errors.join('\n   ')}`);
+  console.log(`${name.padEnd(18)} ${r.ms.toFixed(1).padStart(6)} ms  ${r.mean.map((v) => v.toFixed(3)).join(' ')}  text ${Object.values(TEXT).map((l) => against(l, r.text).toFixed(1)).join(' ')}, kept ${(kept * 100).toFixed(0)} %, hidden ${(r.hidden * 100).toFixed(0)} %, panes ${(r.panes * 100).toFixed(0)} %${fails ? '  TOO MUCH BEHIND THE TEXT' : ''}  ${r.errors.join('\n   ')}`);
   if (r.errors.length) bad++;
 }
 console.log(`on the bare page     text ${Object.values(TEXT).map((l) => against(l, 0).toFixed(1)).join(' ')}`);
