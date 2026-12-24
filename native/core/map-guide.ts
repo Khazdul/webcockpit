@@ -32,8 +32,9 @@ export interface About {
   steps: number | null;
   dirs: string | null;
   deadly: boolean;
-  /** Its square on the canvas, CSS px. */
+  /** Its square on the canvas, CSS px; `moving`: the map is on its way elsewhere. */
   rect: Rect;
+  moving: boolean;
 }
 export type FromGuide =
   | { t: 'sought'; n: number; hits: Hit[]; total: number; here: number | null }
@@ -74,6 +75,7 @@ export class MapGuide {
   private light: number | null = null;
   private moves: { from: View; to: View; t0: number } | null = null;
   private lit = 0;
+  private moved = -Infinity;
   private running = false;
   private back: ReturnType<typeof setTimeout> | null = null;
 
@@ -130,13 +132,14 @@ export class MapGuide {
       this.goHome();
       return this.show();
     }
-    if (this.spot?.room === room) return;
+    const same = this.spot?.room === room;
+    if (same && still) return;
     if (still) {
       this.spot = { room, grown: 1 };
       return this.show();
     }
     this.home ??= this.core.view;
-    this.spot = { room, grown: 0 };
+    this.spot = { room, grown: same ? this.spot!.grown : 0 };
     const v = { ...this.core.view, zoom: Math.max(SPOT_ZOOM, this.home.zoom) };
     this.glide(this.seenIn(centreOn(v, map.x[room]!, map.y[room]!, map.z[room]!), free));
     this.show();
@@ -184,7 +187,8 @@ export class MapGuide {
       const k = ease(t);
       const mid = (a: number, b: number): number => a + (b - a) * k;
       this.core.view = { x: mid(m.from.x, m.to.x), y: mid(m.from.y, m.to.y), zoom: m.from.zoom * (m.to.zoom / m.from.zoom) ** k, layer: m.to.layer };
-      if (this.spot) this.spot = { ...this.spot, grown: k };
+      if (this.spot) this.spot = { ...this.spot, grown: Math.max(k, this.spot.grown) };
+      this.moved = now;
       if (t >= 1) this.moves = null;
       else more = true;
     } else if (this.spot && this.spot.grown < 1) this.spot = { ...this.spot, grown: 1 };
@@ -297,6 +301,8 @@ export class MapGuide {
     return {
       room, name: map.names[room]!, area: map.areas[room]!, key: roomKey(map, room, server),
       steps: way ? way.steps.length : null, dirs: way ? way.dirs : null, deadly: !!way?.deadly,
+      // (The camera of the map in 3D comes a little after.)
+      moving: this.moves !== null || (this.lens() !== null && this.now() - this.moved < 350),
       rect: this.lens()?.rect(map.x[room]!, map.y[room]!, map.z[room]!) ?? { x: w / 2 + (map.x[room]! - view.x) * s, y: h / 2 - (map.y[room]! + 1 - view.y) * s, w: s, h: s },
     };
   }

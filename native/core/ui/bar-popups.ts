@@ -84,7 +84,8 @@ export class PanesPopup extends Popup {
       const it = MENU_HIDDEN.has(id) ? undefined : list.find((q) => q.id === id);
       if (it) this.pane(p, id, PANE_LABELS[id], '', it.on, it.own);
     }
-    const scripts = list.filter((q) => q.id.includes('/'));
+    for (const q of list) if (this.cockpit.ofApp.has(q.id)) this.pane(p, q.id, q.title, '', q.on, q.own);
+    const scripts = list.filter((q) => q.id.includes('/') && !this.cockpit.ofApp.has(q.id));
     if (scripts.length) p.sub('Script panes');
     for (const q of scripts) this.pane(p, q.id, q.title, q.id.split('/')[0]!, q.on, q.own);
     p.y += e(0.3);

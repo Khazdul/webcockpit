@@ -7,12 +7,14 @@ import type { AssetResolver } from '../../../src/map/assets';
 import { roomAt } from '../../../src/map/hover';
 import type { MapData } from '../../../src/map/model';
 import type { RGBA } from '../../../src/map/render/palette';
-import { type Projection, type Renderer, type TileStyle, createRenderer } from '../../../src/map/render/renderer';
+import type { Projection, Renderer, RoomLayers, TileStyle } from '../../../src/map/render/renderer';
 import type { TokenImageSource } from '../../../src/map/render/tokens';
 import { EMPTY_SCENE, type Scene } from '../../../src/map/scene';
 import type { View } from '../../../src/map/view';
 import type { MapStyle } from '../lab';
+import { OverMap } from '../map-over';
 import { Camera } from './camera';
+import { Drape } from './drape';
 import { type GL, Stage } from './gl';
 import type { Drawing } from './labels';
 import { LightNow, type SkyNow, mistShown } from './light';
@@ -29,8 +31,6 @@ export interface StyledHost {
   style?: TileStyle | undefined;
   styles: Readonly<Record<Exclude<MapStyle, 'flat'>, MakeStyle>>;
   drawing: Drawing;
-  /** The flat map; the web's own when not given. */
-  flat?: typeof createRenderer;
   /** The compass comes or goes (the core's thread takes its presses). */
   turned(on: boolean): void;
   now(): number;
@@ -47,6 +47,9 @@ export class StyledRenderer implements Renderer {
   private ready = false;
   private overlay: Overlay | null = null;
   private stage: Stage | null = null;
+  /** The map's layers, and the cloth they lie on in 3D. */
+  private lit: RoomLayers | null = null;
+  private drape: Drape | null = null;
   private map: MapData | null = null;
   private world: World | null = null;
   private scene: Scene = EMPTY_SCENE;
@@ -63,7 +66,7 @@ export class StyledRenderer implements Renderer {
   frames = 0;
 
   constructor(private readonly h: StyledHost) {
-    this.flat = (h.flat ?? createRenderer)(h.gl, h.assets, h.onChange, h.style);
+    this.flat = new OverMap(h.gl, h.assets, h.onChange, h.style);
   }
 
   // ----------------------------------------------------------------- the choice
@@ -92,6 +95,8 @@ export class StyledRenderer implements Renderer {
     return this.name;
   }
   private leave(): void {
+    this.drape?.dispose();
+    this.drape = null;
     clearTimeout(this.timer);
     this.style?.dispose();
     this.style = null;
@@ -107,6 +112,7 @@ export class StyledRenderer implements Renderer {
     this.cam.setGround(height, this.style.top ?? w.top);
     this.overlay!.setWorld(w, this.style.height);
     this.ground = height;
+    this.drapeOver();
   }
   private ground: (x: number, y: number) => number = () => 0;
   /** In 3D now. */
@@ -167,7 +173,9 @@ export class StyledRenderer implements Renderer {
     this.flat.setMap(map);
     this.map = map;
     this.world = null;
+    this.lit = null; // (it is of the old one: the worker says it again)
     this.overlay?.setWorld(null);
+    this.drapeOver();
     this.enter();
   }
   resize(w: number, h: number, dpr: number): void {
@@ -178,6 +186,19 @@ export class StyledRenderer implements Renderer {
   setScene(scene: Scene): void {
     this.scene = scene;
     if (!this.deep) this.flat.setScene(scene);
+  }
+  setLayers(layers: RoomLayers | null): void {
+    this.lit = layers;
+    this.flat.setLayers?.(layers);
+    this.drapeOver();
+  }
+  /** The cloth is there only while something is lit in 3D. */
+  private drapeOver(): void {
+    if (this.lit && this.style && this.world) (this.drape ??= new Drape(this.h.gl)).set(this.world, this.lit, this.style.height);
+    else {
+      this.drape?.dispose();
+      this.drape = null;
+    }
   }
   setAssets(assets: AssetResolver, style?: TileStyle): void {
     this.flat.setAssets?.(assets, style);
@@ -248,7 +269,10 @@ export class StyledRenderer implements Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const frame: Frame = {
       gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you,
-      ground: (others) => void overlay.ground(cam, this.scene, light.now.time, others),
+      ground: (others) => {
+        this.drape?.draw(cam, view.layer);
+        overlay.ground(cam, this.scene, light.now.time, others);
+      },
     };
     const want = this.style!.draw(frame);
     stage.end(w, h);

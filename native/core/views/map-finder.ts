@@ -74,6 +74,8 @@ export class MapFinder {
   private pointed: number | null = null;
   private free: Rect | undefined;
   private card: Rect | null = null;
+  /** So much of the map's lower edge the way's card takes, logical px. */
+  foot = 0;
   /** Of the map, what the way's card leaves. */
   private whole: Rect | undefined;
 
@@ -367,6 +369,7 @@ export class MapFinder {
     const px = s.pointer ? { x: s.pointer.x * cw, y: s.pointer.y * ch } : null;
 
     this.whole = { x: 0, y: 0, w: W, h: H - 3.2 * em };
+    this.foot = 0;
     if (this.open) this.search(s, k, put, { x: gap, y: topY, w: W - 2 * gap, h: H - topY - gap }, W, H);
     else {
       this.card = null;
@@ -509,6 +512,7 @@ export class MapFinder {
     const w = Math.min(W - 2 * gap, 27 * em);
     const h = ui.wayHeight(k, c);
     const at = { x: gap, y: H - gap - h };
+    this.foot = h + gap;
     put('way', `${JSON.stringify([c.word, c.fine, c.name, c.count, c.deadly, c.steps.slice(0, 40)])}|${w}|${s.over === 'over-end' || s.over === 'over-copy' ? s.over : ''}`, at, (p) => ui.way(k, p, c, w, s.over));
     s.spot(at.x, at.y, w, h, 'over-way', c.word ? '' : `${c.name}, ${c.count}\n${way!.dirs}`);
     const b = ui.WAY_BUTTON * em;
@@ -535,7 +539,7 @@ export class MapFinder {
       const across = Math.max(gap, Math.min(W - gap - w, r.x + r.w / 2 - w / 2));
       const down = Math.max(topY, Math.min(H - gap - h, r.y + r.h / 2 - 2.5 * em));
       const places = [[r.x + r.w + off, down], [r.x - off - w, down], [across, r.y + r.h + off], [across, r.y - off - h]] as const;
-      const seen = r.x + r.w / 2 > 0 && r.x + r.w / 2 < W && r.y + r.h / 2 > 0 && r.y + r.h / 2 < H;
+      const seen = !a.moving && r.x + r.w / 2 > 0 && r.x + r.w / 2 < W && r.y + r.h / 2 > 0 && r.y + r.h / 2 < H;
       const fits = places.find(([px, py]) => px >= gap && px + w <= W - gap && py >= topY && py + h <= H - gap && seen);
       const left = !seen || r.x + r.w / 2 >= W / 2;
       const [x, y] = fits ?? [left ? gap : W - gap - w, down];

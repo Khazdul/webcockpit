@@ -580,12 +580,13 @@ export class WebGLMapRenderer implements Renderer {
     const ink = isLightBackground(this.bg) ? LIGHT_BG_INK : 0;
     for (const l of this.layers) {
       if (l.z === cur && l.rooms) this.fade();
-      if (l.rooms) this.drawLayer(l, cur);
+      if (l.rooms) this.drawLayer(l, view, kx, ky);
       if (view.zoom >= CONNECTION_ZOOM) {
         if (l.conn) this.drawColor(l.conn, l.z === cur ? WHITE : withAlpha(GRAY70, 0.1), l.z === cur ? ink : 0);
         if (l.z === cur && view.zoom >= DOOR_NAME_ZOOM && l.doorNameMesh) this.drawFont(l.doorNameMesh, this.fontTex, false);
       }
     }
+    this.overLayers(gl, view, kx, ky);
     if (view.zoom >= INFOMARK_ZOOM) {
       const l = this.layers.find((x) => x.z === cur);
       if (l?.marks) this.drawColor(l.marks, WHITE, ink);
@@ -621,15 +622,26 @@ export class WebGLMapRenderer implements Renderer {
     this.drawCalls++;
   }
 
+  /** For a renderer with more to draw: over the ground of the layer in view, under its walls and signs. True when it drew. */
+  protected overGround(_gl: GL, _view: View, _kx: number, _ky: number): boolean {
+    return false;
+  }
+  /** Over every layer's rooms, under the infomarks, the player and the group. */
+  protected overLayers(_gl: GL, _view: View, _kx: number, _ky: number): void {}
+
   /** LayerMeshes::render. */
-  private drawLayer(l: LayerGL, cur: number): void {
+  private drawLayer(l: LayerGL, view: View, kx: number, ky: number): void {
     const gl = this.gl;
+    const cur = view.layer;
     const r = l.rooms!;
     const noTex = l.z > cur;
     const color: RGBA = l.z <= cur ? withAlpha(WHITE, 0.9) : withAlpha(GRAY70, 0.2);
-    gl.useProgram(this.room.p);
-    gl.bindVertexArray(l.roomVao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, l.roomVbo);
+    const begin = (): void => {
+      gl.useProgram(this.room.p);
+      gl.bindVertexArray(l.roomVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, l.roomVbo);
+    };
+    begin();
     const draw = (cat: Category, c: RGBA, white = false) => {
       const range = r.ranges[cat];
       if (!range.count) return;
@@ -655,6 +667,7 @@ export class WebGLMapRenderer implements Renderer {
     draw('tintDark', WHITE, true);
     draw('tintNoSundeath', WHITE, true);
     blendOver(gl);
+    if (l.z === cur && this.overGround(gl, view, kx, ky)) begin();
     if (!noTex) {
       // MMapper tints its white flow arrows with the river colour; a set's own coloured marks draw as is (ADR 0088).
       const stream: RGBA = this.streamsAsIs ? color : [WATER[0] * color[0], WATER[1] * color[1], WATER[2] * color[2], color[3]];

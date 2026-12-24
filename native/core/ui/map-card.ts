@@ -254,6 +254,8 @@ export interface RoomCard {
 export const ROOM_CARD = { w: 21, h: 12.8, field: 3.45, pins: 5.6, colours: 8.05, buttons: 10.35, tight: 4.6 } as const;
 /** Its height, em. */
 export const roomHeight = (tight: boolean): number => ROOM_CARD.h - (tight ? ROOM_CARD.tight : 0);
+/** It has no buttons (one is there, and has no note): it ends before them. */
+const bare = (c: RoomCard): boolean => !c.way && !c.copy && !c.noted;
 const buttonsAt = (c: RoomCard): number => ROOM_CARD.buttons - (c.tight ? ROOM_CARD.tight : 0);
 export const pinBox = (k: CardInk, p: Corner, i: number): Rect => ({ x: p.x + (0.55 + i * 2.49) * k.em, y: p.y + ROOM_CARD.pins * k.em, w: 2.4 * k.em, h: 2.3 * k.em });
 export const colourBox = (k: CardInk, p: Corner, i: number): Rect => ({ x: p.x + (0.65 + i * 1.95) * k.em, y: p.y + ROOM_CARD.colours * k.em, w: 1.75 * k.em, h: 1.75 * k.em });
@@ -276,7 +278,7 @@ export function buttonBoxes(k: CardInk, p: Corner, c: RoomCard): { id: 'way' | '
 }
 export function room(k: CardInk, p: Corner, c: RoomCard, over: string | null): Svg {
   const { em } = k;
-  const [w, h] = [ROOM_CARD.w * em, roomHeight(c.tight) * em];
+  const [w, h] = [ROOM_CARD.w * em, (roomHeight(c.tight) - (bare(c) ? 2.15 : 0)) * em];
   const s = sheet(k, { ...p, w, h }, 14);
   s.box({ ...p, w, h }, { r: 0.55 * em, fill: [k.paper], shadow: lift(k) });
   const [x, right] = [p.x + 0.75 * em, p.x + w - 0.75 * em];
@@ -302,6 +304,7 @@ export function room(k: CardInk, p: Corner, c: RoomCard, over: string | null): S
     if (on || over === `over-ink-${i}`) s.raw(`<circle cx="${cx}" cy="${cy}" r="${r + 0.2 * em}" fill="none" stroke="${on ? css : k.dim}" stroke-width="1.500"/>`);
     s.raw(`<circle cx="${cx}" cy="${cy}" r="${r}" fill="${css}"${c.pin === null ? ' opacity=".5"' : ''}/>`);
   });
+  if (bare(c)) return s;
   const bf = hack(0.9 * em);
   s.box({ x: p.x + 0.65 * em, y: p.y + (buttonsAt(c) - 0.3) * em, w: w - 1.3 * em, h: 1 }, { fill: [k.line] });
   for (const { id, label, r } of buttonBoxes(k, p, c)) {

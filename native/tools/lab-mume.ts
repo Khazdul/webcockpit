@@ -7,6 +7,7 @@
 //   sky <w> <f>      Char.Vitals weather (' ~ " * or -) and fog (- = or .): `sky "`, `sky * =`, `sky none` (indoors)
 //   sun <what>       Event.Sun rise|light|set|dark;  moon rise|set;  darkness start|grow|shrink|end
 //   vitals <json>    Char.Vitals as given;  gmcp <Package> <json>: anything;  say <text>: a line of text
+//   crowd [few|many]   who is in the room (Room.Chars); arrive, leave: one more, one less
 //   tell, group, hurt, fight, stun, stand        a few things ready made
 import net from 'node:net';
 import { readFileSync } from 'node:fs';
@@ -44,6 +45,10 @@ net.createServer((s) => {
   let walking: ReturnType<typeof setInterval> | undefined;
   const say = (text: string): void => void s.write(Buffer.concat([Buffer.from(`${text}\r\n\r\n<prompt>o HP:Fine&gt;</prompt>`), GA]));
   const gmcp = (pkg: string, data: unknown): void => void s.write(Buffer.concat([Buffer.from([255, 250, 201]), Buffer.from(`${pkg} ${JSON.stringify(data)}`), Buffer.from([255, 240])]));
+  let here: { id: number }[] = [];
+  let crowded = false;
+  let nextId = 900;
+  const one = (name: string, type: string, more: object = {}): { id: number } => ({ id: nextId++, name, type, desc: '', flags: [], labels: [], position: 'standing', weapon: null, fighting: null, riding: null, driving: null, ...more });
   const room = (moved?: string): void => {
     if (moved) gmcp('Event.Moved', { dir: moved });
     const exits: Record<string, unknown> = {};
@@ -56,6 +61,9 @@ net.createServer((s) => {
       exits[DIRS[d]!] = { ...(q !== undefined && map.serverId[q] ? { id: map.serverId[q] } : {}), flags: [...(flags & 2 ? ['door'] : []), ...(flags & 4 ? ['road'] : [])] };
       seen.push(flags & 2 ? `(${NAMES[d]})` : NAMES[d]!);
     }
+    here = [];
+    if (moved !== undefined || crowded) gmcp('Room.Chars.Set', here);
+    crowded = false;
     const terrain = TERRAIN[map.terrain[at]!]!;
     gmcp('Room.Info', { ...(map.serverId[at] ? { id: map.serverId[at] } : {}), area: map.areas[at] || 'Arda', name: map.names[at], desc: map.descs[at], environment: terrain, exits });
     const esc = (x: string): string => x.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -148,6 +156,33 @@ net.createServer((s) => {
           { id: 3, name: 'a pony', type: 'npc', label: 'MIN', hp: 90, maxhp: 100, mp: 200, maxmp: 200, position: 'standing', room: map.names[at], mapid: map.serverId[at] },
         ]);
         return say('Your group stands here.');
+      case 'crowd': {
+        const horse = one('a trained horse', 'npc', { labels: ['MIN'], position: 'standing' });
+        const troll = one('a cave troll', 'npc', { fighting: 'you', flags: ['opponent'], position: 'fighting', weapon: 'a huge club', desc: 'A cave troll is here, sniffing the air.' });
+        here = [
+          one('an innkeeper', 'npc', { desc: 'The innkeeper is wiping a mug.' }),
+          ...(more[0] === 'few' ? [] : [troll, one('*an Orc*', 'enemy', { fighting: 'Borin', position: 'fighting', weapon: 'a black scimitar', riding: 'a hungry warg' })]),
+          horse,
+          { ...one('Borin', 'ally', { position: 'standing', weapon: 'a dwarven axe' }), id: 2 },
+          one('Elanor', 'ally', { position: 'resting' }),
+          ...(more[0] === 'few' ? [] : [one('Halbarad', 'ally', { riding: horse.id, weapon: 'a longsword', flags: ['linkless'] }), one('Rognar', 'neutral', { flags: ['hidden'] })]),
+          ...Array.from({ length: more[0] === 'few' ? 2 : 4 }, () => one('a citizen', 'npc')),
+          ...(more[0] === 'many' ? ['an orc soldier', 'an orc soldier', 'an orc soldier', 'a warg', 'a warg', 'a large rat', 'a guard', 'a guard', 'a merchant', 'a beggar', 'a wolf', 'a pack mule', 'a black bear', 'a minstrel'].map((n, i) => one(n, 'npc', i < 3 ? { fighting: 'Borin', position: 'fighting' } : { position: i % 3 ? 'standing' : 'sleeping' })) : []),
+        ];
+        crowded = true;
+        gmcp('Room.Chars.Set', here);
+        return say('You are not alone.');
+      }
+      case 'arrive':
+        here.push(one(rest || 'a grey wolf', rest.startsWith('*') ? 'enemy' : 'npc'));
+        crowded = true;
+        gmcp('Room.Chars.Add', here.at(-1));
+        return say('Somebody has arrived.');
+      case 'leave': {
+        const gone = here.pop();
+        if (gone) gmcp('Room.Chars.Remove', gone.id);
+        return say('Somebody leaves.');
+      }
       case 'hurt':
         return gmcp('Char.Vitals', { hp: 41 }), say('That really HURT!');
       case 'fight':

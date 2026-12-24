@@ -18,7 +18,7 @@
 import type { MapData } from '../../src/map/model';
 import type { Scene } from '../../src/map/scene';
 import { type View, pxPerRoom } from '../../src/map/view';
-import { WebGLMapRenderer } from '../../src/map/render/webgl';
+import { FlatMap } from './map-render/flat';
 import { signSvg } from './ui/pins';
 
 type GL = WebGL2RenderingContext;
@@ -226,7 +226,7 @@ export function ribbon(line: readonly Point[]): Float32Array {
 /** A sign's picture, px. */
 const SIGN = 128;
 
-export class OverMap extends WebGLMapRenderer {
+export class OverMap extends FlatMap {
   private readonly g: GL;
   private rooms: MapData | null = null;
   private own: Pick<Scene, 'route' | 'pins' | 'spot' | 'room'> = { room: null };
@@ -236,19 +236,19 @@ export class OverMap extends WebGLMapRenderer {
   private vao: WebGLVertexArrayObject | null = null;
   private vbo: WebGLBuffer | null = null;
   private none: WebGLVertexArrayObject | null = null;
-  private made: { rooms: readonly number[]; count: number; long: number } | null = null;
+  private madeWay: { rooms: readonly number[]; count: number; long: number } | null = null;
   private readonly signs = new Map<string, WebGLTexture>();
   private px = { w: 1, h: 1 };
 
-  constructor(gl: GL, ...rest: ConstructorParameters<typeof WebGLMapRenderer> extends [unknown, ...infer R] ? R : never) {
+  constructor(gl: GL, ...rest: ConstructorParameters<typeof FlatMap> extends [unknown, ...infer R] ? R : never) {
     super(gl, ...rest);
     this.g = gl;
-    this.under = (v) => this.draw(v);
+    this.under = (v) => this.drawOver(v);
   }
   override setMap(map: MapData | null): void {
     super.setMap(map);
     this.rooms = map;
-    this.made = null;
+    this.madeWay = null;
     this.own = { room: null };
   }
   override resize(width: number, height: number, dpr: number): void {
@@ -280,7 +280,7 @@ export class OverMap extends WebGLMapRenderer {
     return [m.x[r]! + 0.5, m.y[r]! + 0.5, m.z[r]!];
   }
 
-  private draw(v: View): void {
+  private drawOver(v: View): void {
     const m = this.rooms;
     const { route, pins, spot } = this.own;
     if (!m || (!route && !pins && !spot)) return;
@@ -314,7 +314,7 @@ export class OverMap extends WebGLMapRenderer {
   private route(v: View, rooms: readonly number[], light: number | undefined, s: number): void {
     const { g } = this;
     const m = this.rooms!;
-    if (this.made?.rooms !== rooms) {
+    if (this.madeWay?.rooms !== rooms) {
       if (rooms.some((r) => !(r >= 0 && r < m.roomCount))) return;
       const line = threadOf(rooms.map((r) => this.at(r)));
       const data = ribbon(line);
@@ -330,7 +330,7 @@ export class OverMap extends WebGLMapRenderer {
       }
       g.bindBuffer(g.ARRAY_BUFFER, this.vbo);
       g.bufferData(g.ARRAY_BUFFER, data, g.DYNAMIC_DRAW);
-      this.made = { rooms, count: data.length / 8, long: line.at(-1)?.s ?? 0 };
+      this.madeWay = { rooms, count: data.length / 8, long: line.at(-1)?.s ?? 0 };
     }
     this.line ??= program(g, LINE_VS, LINE_FS);
     const p = this.line;
@@ -338,10 +338,10 @@ export class OverMap extends WebGLMapRenderer {
     this.use(p, v);
     g.uniform1f(p.u('uWide')!, core * 4 + 7);
     g.uniform1f(p.u('uCore')!, core);
-    g.uniform3f(p.u('uTo')!, this.made.long, light === undefined ? -9 : light * (this.made.long + 2), s);
+    g.uniform3f(p.u('uTo')!, this.madeWay.long, light === undefined ? -9 : light * (this.madeWay.long + 2), s);
     g.uniform3f(p.u('uInk')!, ...GOLD);
     g.bindVertexArray(this.vao);
-    g.drawArrays(g.TRIANGLES, 0, this.made.count);
+    g.drawArrays(g.TRIANGLES, 0, this.madeWay.count);
     // Where it leaves this layer, and where it ends.
     const size = Math.max(13, Math.min(24, s * 0.44));
     rooms.forEach((r, i) => {

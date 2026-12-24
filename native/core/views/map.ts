@@ -16,6 +16,7 @@ import { isPortraitId } from '../../../src/panes/portrait';
 import { HOVER_REST_MS, HOVER_SLOP_PX } from '../../../src/panes/map-hover';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import { isLight } from '../../../src/theme/color';
+import { surfaceColors } from '../../../src/theme/surface';
 import type { Cockpit, Pane } from '../cockpit';
 import { lab } from '../lab-now';
 import { compassBox } from '../map3d/compass';
@@ -26,7 +27,9 @@ import type { ExitHint, ExitsLine } from '../exits-line';
 import type { MapFiles } from '../map-files';
 import type { Looks } from '../looks';
 import { type Scene, hex } from '../scene';
+import { Parts } from '../sheets';
 import { drawn } from '../ui/art';
+import { legend } from '../ui/legend';
 import { roomBox } from '../ui/room-box';
 import { type OwnNotes, ownRows } from '../own-notes';
 import { MapFinder } from './map-finder';
@@ -136,7 +139,12 @@ export class MapView implements Pane {
       this.light.on(style !== 'flat');
     };
     this.style = styled;
-    this.unlab = lab.subscribe((n, w) => n.map.style !== w.map.style && !this.idle && styled());
+    this.unlab = lab.subscribe((n, w) => {
+      if (n.map.style !== w.map.style && !this.idle) styled();
+      if (n.map.layers === w.map.layers) return;
+      if (!this.idle) this.layers();
+      env.changed(this); // the legend
+    });
     if (game) return;
     // Another map file: the old one shows until it is read.
     env.files.store.subscribe(() => thread.state !== 'idle' && this.load());
@@ -226,6 +234,11 @@ export class MapView implements Pane {
     this.forward(thread.state === 'ready');
   }
 
+  /** What is lit over the map; not in a played run, where nobody could put it out. */
+  private layers(): void {
+    say({ t: 'layers', ids: this.game ? [] : lab.get().map.layers });
+  }
+
   /** No pane shows it: the thread still says what the exits line wants, once the character is somewhere. It draws nothing. */
   private unseen(): void {
     const on = thread.state !== 'failed' && this.last.has('room.info') && this.env.exits.wanted();
@@ -243,6 +256,7 @@ export class MapView implements Pane {
     this.told = this.handed = true;
     this.sentBg = '';
     say({ t: 'npcs', mode: this.env.settings.get().mapper.npcMode });
+    this.layers();
     say({ t: 'assets', assets: this.assets() });
     say({ t: 'persistIds', on: !this.game });
     this.style();
@@ -252,6 +266,7 @@ export class MapView implements Pane {
     thread.notice = 'Loading the map…';
     say({ t: 'init', protocol: MAP_PROTOCOL_VERSION, ...css, assets: this.assets(), ...this.background() });
     say({ t: 'npcs', mode: this.env.settings.get().mapper.npcMode });
+    this.layers();
     say({ t: 'persistIds', on: !this.game });
     this.told = true;
     this.style();
@@ -425,8 +440,30 @@ export class MapView implements Pane {
       const { width, height } = this.css();
       this.finder?.render(s, width, height, t, this.env.settings.get());
     }
+    // (Over the way's card, and not with a card open: they are at the same place.)
+    if (!this.game && !this.finder?.listOpen) this.legend(s, this.finder?.foot ?? 0);
   }
   private sentBg = '';
+
+  private readonly parts = new Parts();
+  /** The colours of what is lit; a press on one puts it out. */
+  private legend(s: Scene, foot: number): void {
+    const ids = lab.get().map.layers;
+    if (!ids.length) return;
+    const over = s.over?.startsWith('legend:') ? s.over.slice(7) : null;
+    if (over !== null) this.unhover();
+    const sf = surfaceColors(this.env.settings.get().appearance.bg);
+    const { width, dpr } = this.css();
+    const height = this.css().height - foot;
+    const px = s.cell.w / 0.60205;
+    const l = legend(ids, sf, width, height, px, dpr, over);
+    if (!l) return;
+    s.above.push({ ...this.parts.get('legend', JSON.stringify([ids, sf, width, height, px, dpr, over]), () => l.svg), at: l.at });
+    for (const p of l.parts) {
+      const go = p.id === null ? null : () => lab.update({ map: { layers: p.id === 'all' ? [] : ids.filter((x) => x !== p.id) } });
+      s.spot(l.at.x + p.rect.x, l.at.y + p.rect.y, p.rect.w, p.rect.h, `legend:${p.id ?? ''}`, p.tip, go);
+    }
+  }
 
   /** The place in CSS px. */
   private px(x: number, y: number): { x: number; y: number } {

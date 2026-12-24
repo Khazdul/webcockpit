@@ -10,7 +10,7 @@ import { type MapToolResponse, runMapToolRequest } from '../../src/map/tools';
 import { MapWorkerCore } from '../../src/map/worker/core';
 import { roomAt } from '../../src/map/hover';
 import { type FromGuide, MapGuide, type ToGuide } from './map-guide';
-import { OverMap } from './map-over';
+import { litRooms } from './map-layers';
 import type { MapStyle } from './lab';
 import { appDrawing } from './map3d/drawing';
 import { STYLES } from './map3d/index';
@@ -22,9 +22,11 @@ import { exitHints } from './exits-line';
 type TokenArt = { t: 'shared'; id: string; bytes: Uint8Array | null } | { t: 'drawing'; key: string; svg: string };
 /** A file to look at before it becomes the map. */
 type Check = { t: 'check'; n: number; bytes: ArrayBuffer };
+/** The layers to light over the map, by id (map-layers.ts). */
+type Layers = { t: 'layers'; ids: string[] };
 /** The map in 3D (map3d/): which look, the light there is, the hand that turns it (CSS px), north up again. */
 type Styled = { t: 'style'; name: MapStyle } | { t: 'light'; sky: SkyNow } | { t: 'turn'; dx: number; dy: number } | { t: 'north' };
-export type ToMap = MainToWorker | ToGuide | TokenArt | Check | Styled | { t: 'ids'; n: number; rows: [number, number][] };
+export type ToMap = MainToWorker | ToGuide | TokenArt | Check | Layers | Styled | { t: 'ids'; n: number; rows: [number, number][] };
 export type FromMap = WorkerToMain | FromGuide | { t: 'turned'; on: boolean } | { t: 'checked'; n: number; answer: MapToolResponse } | { t: 'shared'; id: string } | { t: 'idsLoad'; n: number; hash: string } | { t: 'idsSave'; hash: string; ids: readonly (readonly [number, number])[] };
 
 declare const mapGl: WebGL2RenderingContext & { screen: number };
@@ -82,7 +84,7 @@ const core = new MapWorkerCore({
   ids,
   createRenderer: (gl, assets, onChange, tiles) => {
     styled = new StyledRenderer({
-      gl, assets, onChange, style: tiles, flat: (...a) => new OverMap(...a), styles: STYLES, drawing: appDrawing,
+      gl, assets, onChange, style: tiles, styles: STYLES, drawing: appDrawing,
       turned: (on) => post({ t: 'turned', on }),
       now: () => host.now(),
       failed: (why) => post({ t: 'error', stage: 'render', message: why }),
@@ -122,6 +124,7 @@ Object.assign(globalThis, {
       return void pictures.delete(m.id);
     }
     if (m.t === 'drawing') return core.handle({ t: 'tokenImage', key: m.key, bitmap: bitmap(m.svg) });
+    if (m.t === 'layers') return core.setLayers(m.ids.length ? (map) => litRooms(map, m.ids) : null);
     if (m.t === 'check') {
       const { n } = m;
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
