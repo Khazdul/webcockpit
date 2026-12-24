@@ -111,7 +111,7 @@ export class Rims implements Pass {
   }
   wants(s: SkyState): number {
     if (!s.rims.length) return 0;
-    if (s.flash.k > 0.003 || s.sparks.length) return SLOW;
+    if (s.flash.k > 0.003 || s.sparks.some((p) => !p.calm)) return SLOW;
     return s.turn && s.turn.rays > 0.003 ? SLOW : STILL;
   }
   front(d: Draw): boolean {

@@ -13,16 +13,20 @@ import { vitalTone } from '../../../src/gmcp/vital-tone';
 import type { Camera } from './camera';
 import { compassBox } from './compass';
 import { type GL, Floats, Mesh, Program } from './gl';
+import { Guide3d } from './guide';
 import { type Drawing, Labels, type Tag } from './labels';
 import type { Look } from './style';
-import { type World, LAYER_STEP, heightAt } from './world';
+import { Symbols } from './symbols';
+import { type World, LAYER_STEP, SIDE, heightAt } from './world';
+import { DIR_COUNT, EXIT_FLAG } from '../../../src/map/model';
 
 /** A token is as on a room of this many CSS px at least, so that one always finds oneself. */
-const TOKEN_ROOM_MIN = 30;
+const TOKEN_ROOM_MIN = 46;
 const TOKEN_ROOM_MAX = 92;
 /** How long a character takes to walk a room, s; further than this it is simply there. */
 const WALK = 0.13;
 const WALK_MAX = 7;
+const tokenRoom = (px: number): number => Math.min(TOKEN_ROOM_MAX, Math.max(TOKEN_ROOM_MIN, px * 0.86));
 const YOU = -1;
 
 type Rgb = readonly [number, number, number];
@@ -130,6 +134,7 @@ interface Walker {
 export class Overlay {
   private readonly ribbons: Ribbons;
   private readonly labels: Labels;
+  private readonly guide: Guide3d;
   private readonly tokens: TokenTextures;
   private readonly token: Program;
   private readonly tokenMesh: Mesh;
@@ -144,9 +149,11 @@ export class Overlay {
   /** The player's own place on the ground, as it is drawn now. */
   you: [number, number, number] | null = null;
 
-  constructor(private readonly gl: GL, drawing: Drawing) {
+  readonly symbols: Symbols;
+  constructor(private readonly gl: GL, drawing: Drawing, changed: () => void) {
     this.ribbons = new Ribbons(gl);
     this.labels = new Labels(gl, drawing);
+    this.guide = new Guide3d(gl, drawing);
     this.tokens = new TokenTextures(gl);
     this.token = new Program(gl, 'tokens', /* glsl */ `#version 300 es
 layout(location = 0) in vec4 aA; // place in CSS px, -, the picture's radius
@@ -241,17 +248,21 @@ void main() {
   }
   o = k;
 }`);
+    this.symbols = new Symbols(gl, changed);
     this.signs = new Mesh(gl, [[0, 2]], quad, null, [[1, 4], [2, 4], [3, 2]]);
   }
 
-  private own: ((x: number, y: number) => number) | undefined;
   private look: Look = {};
   /** `height`: a style's own ground, where all layers lie in one plane. */
   setWorld(o: World | null, height?: (x: number, y: number) => number, look: Look = {}): void {
     this.world = o;
-    this.own = height;
+    this.symbols.setWorld(o);
+    this.step = height ? 0 : LAYER_STEP;
+    this.on = height ?? ((x, y) => heightAt(o!, x, y));
+    this.guide.setWorld(o, (x, y, z) => this.on(x, y) + z * this.step);
     this.look = look;
-    this.labels.setWorld(o, height, look.hands);
+    this.symbols.shown = !look.signs;
+    this.labels.setWorld(o, height, look);
     this.walkers.clear();
     this.you = null;
   }
@@ -259,16 +270,20 @@ void main() {
     this.tokenSrc = src;
   }
 
+  /** `Style.lift` of this frame. */
+  private lift = 1;
+  private on: (x: number, y: number) => number = () => 0;
+  private step = LAYER_STEP;
   private height(room: number, x: number, y: number): number {
-    const o = this.world!;
-    return this.own ? this.own(x, y) : heightAt(o, x, y) + (o.map.z[room] ?? 0) * LAYER_STEP;
+    return this.lift * (this.on(x, y) + (this.world!.map.z[room] ?? 0) * this.step);
   }
   private valid(r: number | null): r is number {
     return r !== null && !!this.world && r >= 0 && r < this.world.map.roomCount;
   }
 
   /** The characters walk on; true while one does. Before the frame's drawing: `you` is where the lantern is. */
-  walk(scene: Scene, dt: number): boolean {
+  walk(scene: Scene, dt: number, lift = 1): boolean {
+    this.lift = lift;
     if (!this.world) return false;
     const { map } = this.world;
     this.turn++;
@@ -335,7 +350,7 @@ void main() {
           const n = Math.min(60, Math.max(1, Math.ceil(far * 4)));
           for (let i = 1; i <= n; i++) {
             const [u, v] = [from[0]! + ((to[0]! - from[0]!) * i) / n, from[1]! + ((to[1]! - from[1]!) * i) / n];
-            pts.push(u, v, this.own ? this.own(u, v) + LIFT : heightAt(o, u, v) + (from[2]! + ((to[2]! - from[2]!) * i) / n) * LAYER_STEP + LIFT);
+            pts.push(u, v, this.lift * (this.on(u, v) + (from[2]! + ((to[2]! - from[2]!) * i) / n) * this.step) + LIFT);
           }
           from = to;
         }
@@ -343,17 +358,47 @@ void main() {
         else ribbons.line(pts, c, 0.95, 0.12, 3, true);
       }
     }
-    if (ribbons.empty) return false;
+    const guide = this.guide.ready(cam, scene);
+    if (ribbons.empty && !guide) return false;
     gl.enable(gl.DEPTH_TEST);
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
     // Behind a hill: faint. In sight: whole.
     gl.depthFunc(gl.GREATER);
-    ribbons.draw(cam, 0.28, time);
+    if (guide) this.guide.ground(cam, scene, 0.4);
+    ribbons.draw(cam, 0.5, time);
     gl.depthFunc(gl.LEQUAL);
+    if (guide) this.guide.ground(cam, scene, 1);
     ribbons.draw(cam, 1, time);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     return scene.path.length > 0;
+  }
+  /**
+   * The ways out of the room one stands in, as arrows round the token, where
+   * nothing hides them: gold, a door brown, a hidden one violet; up and down
+   * at the upper and lower right, blue.
+   */
+  private ways(cam: Camera, room: number, x: number, y: number, r: number, a: number): void {
+    const o = this.world!;
+    const mid = cam.project(cam.x, cam.y, cam.z);
+    for (let d = 0; d < 4 && mid; d++) {
+      const k = o.side[room * 4 + d]! & 7;
+      if (k === SIDE.WALL) continue;
+      const [dx, dy] = [[0, 1], [0, -1], [1, 0], [-1, 0]][d] as [number, number];
+      const to = cam.project(cam.x + dx * 0.5, cam.y + dy * 0.5, cam.z);
+      if (!to) continue;
+      const l = Math.hypot(to.x - mid.x, to.y - mid.y) || 1;
+      const [u, v] = [(to.x - mid.x) / l, (to.y - mid.y) / l];
+      const c: Rgb = k === SIDE.DOOR ? [0.96, 0.5, 0.18] : k === SIDE.HIDDEN ? [0.82, 0.45, 1] : [1, 0.86, 0.5];
+      this.signV.push(x + u * r, y + v * r, 9, 1, ...c, a, Math.atan2(-v, u), 1);
+    }
+    for (const d of [4, 5]) {
+      if (!(o.map.exitFlags[room * DIR_COUNT + d]! & EXIT_FLAG.EXIT)) continue;
+      const v = d === 4 ? -1 : 1;
+      this.signV.push(x + r * 0.95, y + v * r * 0.82, 7.5, 1, 0.55, 0.82, 1, a, (-v * Math.PI) / 2, 1);
+    }
   }
   private square(r: number, c: Rgb, a: number, lift: number): void {
     const { map } = this.world!;
@@ -416,10 +461,11 @@ void main() {
         arrows.push({ x: q.x, y: q.y, color: q.color, a: 1 });
         continue;
       }
-      const s = Math.min(TOKEN_ROOM_MAX, Math.max(TOKEN_ROOM_MIN, cam.scaleAt(p.d) * 0.86));
+      const s = tokenRoom(cam.scaleAt(p.d));
       // It stands on the place, its foot a little above it.
       const lift = s * 0.4;
       this.signV.push(p.x, p.y, s * 0.34, 0, 0, 0, 0, 0.55, 0, Math.sin(cam.pitch));
+      if (q.you && this.valid(scene.room)) this.ways(cam, scene.room, p.x, p.y - lift, s * 0.36 + 11, scene.located ? 1 : 0.45);
       if (q.you && this.look.seal) this.signV.push(p.x, p.y - lift, s * 0.62, 4, 0.5, 0.075, 0.05, 1, 0.4, 1);
       const from = quads.length;
       layoutRoom(quads, q.list, 0, 0, 0, s, !!t?.hp);
@@ -469,7 +515,10 @@ void main() {
       this.sign.use().set('uSize', cam.w, cam.h).set('uDpr', cam.dpr);
       this.signs.give(v).draw();
     };
+    this.symbols.draw(cam, o, layer, (r, x, y) => this.height(r, x, y), fog);
     draw(this.signV.data);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.guide.top(cam, scene, tokenRoom);
     const on = this.labels.draw(cam, tags, dt, hush, layer, fog);
     if (quads.length) {
       for (const k of quads) {
@@ -493,6 +542,8 @@ void main() {
   dispose(): void {
     this.ribbons.dispose();
     this.labels.dispose();
+    this.symbols.dispose();
+    this.guide.dispose();
     this.tokens.dispose();
     for (const p of [this.token, this.sign]) p.dispose();
     for (const m of [this.tokenMesh, this.signs]) m.dispose();

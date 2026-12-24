@@ -11,7 +11,7 @@
 import type { MapData } from '../../../src/map/model';
 import type { RoomLayers } from '../../../src/map/render/renderer';
 import { FOG_UNIT, UNSEEN_GLSL } from '../fog/unseen';
-import { type Grid, LEVELS, REACH, gridOf, lightSlices } from './light-grid';
+import { type Grid, LEVELS, REACH, type Steps, ahead, gridOf, lightSteps, sliceCount } from './light-grid';
 
 /** Most layers at once (the uniforms' room; the menu has fewer). */
 export const MAX_LIT = 16;
@@ -151,7 +151,8 @@ void main() {
 export type GL = WebGL2RenderingContext;
 export type Shader = { p: WebGLProgram; u: Record<string, WebGLUniformLocation | null> };
 
-export function program(gl: GL, vs: string, fs: string, names: readonly string[]): Shader {
+/** Made in steps: the graphics driver takes some ms for each. */
+export function* programSteps(gl: GL, vs: string, fs: string, names: readonly string[]): Steps<Shader> {
   const p = gl.createProgram()!;
   for (const [type, text] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]] as const) {
     const s = gl.createShader(type)!;
@@ -159,9 +160,11 @@ export function program(gl: GL, vs: string, fs: string, names: readonly string[]
     gl.compileShader(s);
     if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(`map layers: ${gl.getShaderInfoLog(s)}`);
     gl.attachShader(p, s);
+    yield;
   }
   gl.linkProgram(p);
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`map layers: ${gl.getProgramInfoLog(p)}`);
+  yield;
   return { p, u: Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(p, n)])) };
 }
 
@@ -177,42 +180,90 @@ export const softLevel = (room: number): number => Math.max(0, Math.min(REACH.le
 
 const UNIFORMS = ['uSquares', 'uBox', 'uColors', 'uCount', 'uGround', 'uLevel', 'uShare', 'uPx', 'uDpr', 'uFog', 'uFogGrid', 'uFogLift'] as const;
 
+/** Ms worked at a time, and the pause after it, in which the thread draws and hears. */
+const WORK_MS = 3;
+const PAUSE_MS = 2;
+
+/** What is drawn: a floor's squares, whole. */
+interface Shown {
+  lit: RoomLayers;
+  floor: number;
+  tex: WebGLTexture;
+}
+
+/**
+ * The squares are worked out beside the drawing, some ms at a time; until
+ * those of another choice or floor are whole the last ones stay, on the floor
+ * they belong to (`floor`). When there is nothing else to do the floors above
+ * and below are worked out ahead.
+ */
 export class LitField {
   private map: MapData | null = null;
   private lit: RoomLayers | null = null;
   private grid: Grid | null = null;
-  /** The floor the texture has; null: none yet. */
-  private floor: number | null = null;
-  private tex: WebGLTexture | null = null;
-  readonly shader: Shader;
+  private shown: Shown | null = null;
+  /** What is at work: for this floor, or ahead (`tex` null). */
+  private work: { steps: Steps<void>; floor: number; tex: WebGLTexture | null } | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  /** Made at the first lighting, kept. */
+  private shader: Shader | null = null;
 
-  /** `vs`: gives `vAt`, the place on the map, and has `uniforms` of its own. */
-  constructor(private readonly gl: GL, vs: string, uniforms: readonly string[]) {
-    this.shader = program(gl, vs, LIT_FS, [...uniforms, ...UNIFORMS]);
-  }
+  /** `vs`: gives `vAt`, the place on the map, and has `uniforms` of its own. `rooms`: a last picture says where rooms are. `ready`: there is something new to draw. */
+  constructor(private readonly gl: GL, private readonly vs: string, private readonly uniforms: readonly string[], private readonly ready: () => void, private readonly rooms = false) {}
   set(map: MapData, lit: RoomLayers): void {
+    this.stop();
+    if (this.map !== map) this.hide();
     this.map = map;
     this.lit = { ...lit, lit: lit.lit.slice(0, MAX_LIT) };
     this.grid = gridOf(map);
-    this.floor = null;
-  }
-  get ground(): boolean {
-    return !!this.lit?.ground;
-  }
-  get layers(): boolean {
-    return !!this.lit?.lit.length;
   }
 
-  /** The program in use, with `floor`'s squares. `px`: device px a room. What is its own to set (`vs`), the caller sets then. */
-  use(floor: number, px: number, dpr: number): Shader['u'] {
+  /** Nothing is lit any more. */
+  clear(): void {
+    this.stop();
+    this.hide();
+    this.map = this.lit = null;
+  }
+
+  /** `floor` is in view: its squares are worked out if they are not there. False: nothing is there to draw yet. */
+  want(floor: number): boolean {
+    const { shown, work, lit } = this;
+    if (shown?.lit === lit && shown.floor === floor) {
+      if (work?.tex) this.stop();
+    } else if (!work?.tex || work.floor !== floor) this.start(floor);
+    return this.shown !== null;
+  }
+  /** Something is still to be drawn anew. */
+  get waits(): boolean {
+    return !!this.work?.tex;
+  }
+  /** Of what is drawn (after `want` said there is something): its floor, whether it has colours for the ground, and layers. */
+  get floor(): number {
+    return this.shown!.floor;
+  }
+  get ground(): boolean {
+    return this.shown!.lit.ground !== null;
+  }
+  get layers(): boolean {
+    return this.shown!.lit.lit.length > 0;
+  }
+  get texture(): WebGLTexture {
+    return this.shown!.tex;
+  }
+  /** Which picture says where rooms are. */
+  get roomsAt(): number {
+    return sliceCount(this.shown!.lit, false);
+  }
+
+  /** The program in use, with the squares. `px`: device px a room. What is its own to set (`vs`), the caller sets then. */
+  use(px: number, dpr: number): Shader['u'] {
     const { gl } = this;
-    const { p, u } = this.shader;
-    const { lit, ground } = this.lit!;
+    const { p, u } = this.shader!;
+    const { lit: { lit, ground }, tex } = this.shown!;
     const g = this.grid!;
-    gl.activeTexture(gl.TEXTURE0);
-    if (this.floor !== floor) this.load(floor);
     gl.useProgram(p);
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
     const colors = new Float32Array(MAX_LIT * 4);
     lit.forEach((k, i) => colors.set([((k.color >> 16) & 255) / 255, ((k.color >> 8) & 255) / 255, (k.color & 255) / 255, 1], i * 4));
     gl.uniform1i(u.uSquares!, 0);
@@ -227,28 +278,74 @@ export class LitField {
   }
   /** What the next draw is: -2 the ground's colours, -1 the rooms as they are, 0 and up a soft grid; and how much of it. */
   what(level: number, share: number): void {
-    this.gl.uniform1f(this.shader.u.uLevel!, level);
-    this.gl.uniform1f(this.shader.u.uShare!, share);
+    const { u } = this.shader!;
+    this.gl.uniform1f(u.uLevel!, level);
+    this.gl.uniform1f(u.uShare!, share);
   }
 
-  private load(floor: number): void {
-    const { gl } = this;
-    this.floor = floor;
-    const { w, h } = this.grid!;
-    const slices = lightSlices(this.map!, this.lit!, floor, this.grid!);
-    if (this.tex) gl.deleteTexture(this.tex);
-    this.tex = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.tex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, w, h, slices.length);
-    slices.forEach((s, i) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, s));
+  private start(floor: number): void {
+    this.stop();
+    const { gl, rooms } = this;
+    const g = this.grid!;
+    const lit = this.lit!;
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, g.w, g.h, sliceCount(lit, rooms));
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, gl.LINEAR);
     for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, gl.CLAMP_TO_EDGE);
+    const put = (slice: number, px: Uint8Array): void => {
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, slice, g.w, g.h, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    };
+    const map = this.map!;
+    const compile = (): Steps<Shader> => programSteps(gl, this.vs, LIT_FS, [...this.uniforms, ...UNIFORMS]);
+    const keep = (s: Shader): Shader => (this.shader = s);
+    const has = this.shader !== null;
+    const all = function* (): Steps<void> {
+      if (!has) keep(yield* compile());
+      yield* lightSteps(map, lit, floor, g, rooms, put);
+    };
+    this.work = { steps: all(), floor, tex };
+    this.timer = setTimeout(this.go, 0);
+  }
+  private readonly go = (): void => {
+    const { work } = this;
+    if (!work) return;
+    const end = performance.now() + WORK_MS;
+    let done = false;
+    while (!done && performance.now() < end) done = work.steps.next().done === true;
+    if (done) {
+      const lit = this.lit!;
+      const { minZ, maxZ } = this.map!.bounds;
+      this.work = null;
+      if (!work.tex) return;
+      this.hide();
+      this.shown = { lit, floor: work.floor, tex: work.tex };
+      const near = [work.floor - 1, work.floor + 1].filter((z) => z >= minZ && z <= maxZ);
+      const { map, grid, rooms } = this;
+      const both = function* (): Steps<void> {
+        for (const z of near) yield* ahead(map!, lit, z, grid!, rooms);
+      };
+      this.work = { steps: both(), floor: work.floor, tex: null };
+      this.ready();
+    }
+    this.timer = setTimeout(this.go, PAUSE_MS);
+  };
+  private stop(): void {
+    clearTimeout(this.timer);
+    if (this.work?.tex) this.gl.deleteTexture(this.work.tex);
+    this.work = null;
+  }
+  private hide(): void {
+    if (this.shown) this.gl.deleteTexture(this.shown.tex);
+    this.shown = null;
   }
   dispose(): void {
-    if (this.tex) this.gl.deleteTexture(this.tex);
-    this.gl.deleteProgram(this.shader.p);
-    this.tex = null;
+    this.stop();
+    this.hide();
+    if (this.shader) this.gl.deleteProgram(this.shader.p);
   }
 }

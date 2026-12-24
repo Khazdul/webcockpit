@@ -6,22 +6,34 @@ map's own thread; the window never waits for it. A style is one file that export
 **What a style does.** `setWorld(world)`: a new map. `prepare()`: some 5 ms of work at a time until true (the flat map shows meanwhile).
 `draw(frame)`: into the picture that is bound, with a depth, cleared to the mist's colour; gives how many ms until it wants a frame of its
 own accord (`Infinity`: none, `0`: at once). Frames for the camera, walking tokens, light and names are asked for by `styled.ts`. `dispose()`:
-everything goes. When the ground is drawn call `frame.ground()` once: the way, the marks and the player's ring are laid on it (hidden by hills, seen faintly
-through them). It takes a function that adds ribbons of your own. Tokens, names, arrows and the compass come on top by themselves.
+everything goes. When the ground is drawn call `frame.ground()` once: the way, the marks, the shown way to a room and the player's ring are laid on it (hidden by hills, seen faintly
+through them). It takes a function that adds ribbons of your own. Tokens, the ways out, the rooms' symbols (`symbols.ts`; `look.signs`: the style has its own), names, arrows and the compass come on top by themselves. After drawing in a picture of your own (shadows) call `frame.back()`.
 A style that throws is dropped for the flat map and says why.
 
 **The world** (`world.ts`, ~150 ms, made once a map). Coordinates are the map's: room (x, y) covers [x, x+1] x [y, y+1], +y north; heights in rooms.
 The grid is `w x h` cells from `(x0, y0)`: `room` (index or -1), `kind` (terrain, also where no room is), `dist` (cells to the nearest room), `corner`
 (heights, `heightAt(world, x, y)`). A room: `inside` (OUTSIDE, BUILDING, CAVE), `island`, `floor`, `side[r*4 + N S E W]` (`& 7`: WALL, OPEN, DOOR, HIDDEN,
 CLIMB; `& NEXT`: it leads to the room beside). `links`: exits that lead elsewhere. Rooms of other layers (248) stand `LAYER_STEP` a layer up or down.
-Another ground (a flat board)? Give `height` and `top` in the style: the mouse, camera, tokens, way and names follow them. `look`: its letters and colours for these.
+`Style.lift(scale)` raises the heights from afar (multiply yours by `cam.lift`), `tilt` is the slant there. Another ground (a flat board)? Give `height` and `top` in the style: the mouse, camera, tokens, way and names follow them. `look`: its letters and colours for these.
 
 **The camera** (`camera.ts`): `matrix` (uView), `eye`, `distance`, `scale` (CSS px a room), `bounds()` (what ground may be in the picture), `project`,
 `groundAt`. The view stays the worker's; `src/map/render/renderer.ts` `Projection` is the seam. Right button or Shift turns, the compass turns it back.
 
+**The way to a room, pins, the room pointed at** (`guide.ts`, for every style; data in the scene: `route`, `pins`, `spot`, notes/lab/search.md).
+A style does nothing for them but `frame.ground()`: the thread and the ring are draped over the ground (`Style.height`, else the world's; other layers a
+step up), faint behind what stands in front of them; pins and the goal are signs in the picture, over the land and under the characters.
+So what a style draws after `frame.ground()` lies over the thread, and what has written no depth before it does not hide it. `drape(rooms, height)` gives the
+triangles, for a style that wants a way of its own. To look: `"way": "Bag End"`, `"light": 0..1`, `"pins": 6`, `"spot": "Weapon Shop"` in look.mjs.
+
+**What shows a room beside something** (`StyledRenderer.lens`, `Lens` in `core/map-guide.ts`): `rect` a room's square in the picture, `seen` the view that
+has a place at a point of the picture (`Camera.aim`), `fit` rooms in a part of it. The room under a point: `projection.roomAt`. All follow the style's ground.
+The right button: a drag turns, a click (under 4 px) is a room's card (`core/views/map.ts` `onTurn`).
+
 **The light** (`light.ts`): `setLight(program, light, eye, you, distance)` and `LIGHT_GLSL`: `lit`, `misty`, `shown`. By the game's hour, moon and weather
 (`core/map-light.ts`). `uOutside`: how much of the world under the sky is seen (1; less in a cave or house): fade rooms with `inside` 0 by it.
 `HEIGHT_GLSL` is `heightAt` in a shader (`cornerTexture`, `gridOf`).
+
+**The room under the mouse**: `frame.over` (-1: none). **Names on dark ground**: `Style.look.dark(x, y)` says where, `look.pale` gives the letters used there.
 
 **Fog of war** (`frame.fog`, null when it is off; `core/fog/fog.ts` `FogNow`). A number a room, 0 nobody has been there, about 0.4 beside a seen room,
 1 seen, in one picture over the whole map (R8, a cell a dot, smooth between them): `tex`, `grid` (x0, y0, w, h), `lift` (1: the fog is
@@ -38,7 +50,7 @@ age 0..1 over 1.3 s, the newest first, four at most. Frames come by themselves w
 **Help** (`gl.ts`): `Program` (unknown uniforms are skipped), `Mesh` (indexed, instanced), `texture`, `Floats`; `sheet(n)` in `style.ts`. The app has only the
 GL calls listed in `app/src/map.rs`, and the constants in `gl-shim.js`: add what you miss in both.
 
-**See it in seconds, without the app**: `node native/tools/map3d/look.mjs <folder> <shots.json>` from the root: a list of
+**See it in seconds, without the app**: `node native/tools/map3d/look.mjs <folder> <shots.json>` from the root: a list of (`asked`: frames it wants in a second at rest)
 `{"name", "style", "at": "Prancing Pony" | "#123" | [x, y], "px": CSS px a room, "yaw", "tilt", "path", "sky": {"sun": 0..1 | -1, "day": 0..1, "weather", "place"}, "w", "h", "bench": frames}`.
 Then in the app: `LAB='{"map":{"style":"board"}}' tools/lab-shot.sh` (steps `turn x y x y` for the right button). Tests: `tests/map3d.test.ts`.
 

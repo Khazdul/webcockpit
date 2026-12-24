@@ -6,12 +6,14 @@
 
 import type { Geometry, MainToWorker, WeatherState } from '../../../src/weather/protocol';
 import { ALL_CATEGORIES, type Categories, type WeatherEvent } from '../../../src/weather/protocol';
-import type { PlaceKind } from '../place';
+import { type Look } from '../place-look';
 import { type Blend, Program, type Target, blend, free, full, gl, target } from './gl';
 import { makeNoises } from './noise';
 import { type Draw, FAST, type Name, type Pass, SLOW, STILL } from './pass';
 import { passes } from './passes';
 import { SkyState } from './state';
+import type { LifeWord } from './life/plan';
+import type { World } from './life/world';
 
 export interface SkyHost {
   /** The two framebuffers of the next picture, at these sizes. */
@@ -28,11 +30,16 @@ export interface Begin {
   geom: Geometry;
   cats: Categories;
   state: WeatherState;
-  place?: PlaceKind;
+  place?: PlaceSaid;
+  world?: World;
   /** Device px a logical px. */
   scale: number;
 }
-export type ToEngine = Exclude<MainToWorker, { t: 'init' }> | { t: 'place'; kind: PlaceKind };
+export type ToEngine = Exclude<MainToWorker, { t: 'init' }> | PlaceSaid | ToLife;
+/** Where the character is, settled (core/weather.ts); `jump`: at once, for a try. */
+export type PlaceSaid = { t: 'place'; look: Look; seed: number; jump?: boolean };
+/** What the living things want to know (life/): where and when it is, that the text moves, and what is asked for by name. */
+export type ToLife = { t: 'world'; world: World } | { t: 'text'; lines: number } | { t: 'life'; word: LifeWord };
 
 /** Nothing moves and nothing is to be seen: it looks again so often, ms. */
 const IDLE_MS = 250;
@@ -80,10 +87,8 @@ export class Sky2 {
 
   constructor(private readonly host: SkyHost, m: Begin, list?: Pass[]) {
     this.s = new SkyState(m.state, m.cats, m.geom, host.date);
-    if (m.place) {
-      this.s.placeTo = m.place;
-      this.s.place[m.place] = 1;
-    }
+    if (m.place) this.s.go(m.place.look, m.place.seed, true);
+    if (m.world) this.s.world = m.world;
     this.scale = m.scale;
     const g = gl();
     this.own.set('', target(1, 1, 1));
@@ -165,8 +170,21 @@ void main() {
       case 'focus':
         this.focused = m.on;
         break;
-      case 'place':
-        s.placeTo = m.kind;
+      case 'place': {
+        const from = s.placeTo;
+        s.go(m.look, m.seed, m.jump);
+        if (m.jump) this.tell('jump');
+        else if (from !== m.look.kind) this.tell('place', { from, to: m.look.kind });
+        break;
+        break;
+      }
+      case 'world':
+        s.world = m.world;
+        return;
+      case 'text':
+        return this.tell('text', m.lines);
+      case 'life':
+        this.tell(m.word);
         break;
       default:
         return;
@@ -250,7 +268,7 @@ void main() {
     d.no++;
     d.left = {};
     d.values = {
-      uSize: [W, H], uTime: s.T % 7200, uBand: s.band,
+      uSize: [W, H], uTime: s.T % 7200, uBand: s.band, uText: [s.geom.out.x + 82 * s.geom.cell.w, s.geom.out.x + s.geom.out.w],
       uLight: [s.light.x, s.light.y, s.light.k], uLightCol: s.light.color, uAmbient: s.ambient,
       uWind: [s.wind.v, s.wind.gust, s.wind.far], uFlash: [s.flash.x, s.flash.y, s.flash.k], 'uReach[0]': s.reach.now, uDark: s.spell,
     };

@@ -13,7 +13,8 @@ import { EMPTY_SCENE, type Scene } from '../../../src/map/scene';
 import type { View } from '../../../src/map/view';
 import type { Fog, FogNow } from '../fog/fog';
 import type { MapStyle } from '../lab';
-import { FlatMap } from '../map-render/flat';
+import type { PlaceKind } from '../place';
+import { OverMap } from '../map-over';
 import { Camera } from './camera';
 import { Drape } from './drape';
 import { type GL, Stage } from './gl';
@@ -21,7 +22,11 @@ import type { Drawing } from './labels';
 import { LightNow, type SkyNow, mistShown } from './light';
 import { Overlay } from './overlay';
 import type { Frame, MakeStyle, Style } from './style';
-import { type World, heightAt, roomOn, worldOf } from './world';
+import type { Lens } from '../map-guide';
+import { type World, LAYER_STEP, heightAt, roomOn, worldOf } from './world';
+
+/** So many dots at most are drawn in 3D. */
+const FULL = 4.4e6;
 
 export interface StyledHost {
   gl: GL;
@@ -41,7 +46,7 @@ export interface StyledHost {
 }
 
 export class StyledRenderer implements Renderer {
-  private readonly flat: Renderer;
+  private readonly flat: OverMap;
   readonly cam = new Camera();
   readonly light = new LightNow();
   private name: MapStyle = 'flat';
@@ -49,6 +54,8 @@ export class StyledRenderer implements Renderer {
   private ready = false;
   private overlay: Overlay | null = null;
   private stage: Stage | null = null;
+  /** The room the mouse rests on (Frame.over). */
+  private over = -1;
   /** The map's layers, and the cloth they lie on in 3D. */
   private lit: RoomLayers | null = null;
   private drape: Drape | null = null;
@@ -58,19 +65,27 @@ export class StyledRenderer implements Renderer {
   private src: TokenImageSource | null = null;
   private last = -Infinity;
   private born = 0;
+  private assets: AssetResolver;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private told = false;
   private size = { w: 1, h: 1, dpr: 1 };
-  /** Dots of the 3D picture to one of the screen's: less on a very large picture (`settle`). */
-  sharp = 1;
+  /** Dots of the 3D picture to one of the screen's: less on a very large picture (names and tokens stay sharp). */
+  private get sharp(): number {
+    return Math.min(1, Math.sqrt(FULL / (this.size.w * this.size.h)));
+  }
   /** For checks: there at once, without gliding; and a clock that stands. */
   still = false;
   frames = 0;
 
   constructor(private readonly h: StyledHost) {
-    this.flat = new FlatMap(h.gl, h.assets, h.onChange, h.style);
+    this.assets = h.assets;
+    this.flat = new OverMap(h.gl, h.assets, h.onChange, h.style);
     const { fog } = h;
-    if (fog) this.flat.shroud = (view) => fog.draw(h.gl, view, this.size.w, this.size.h, this.size.dpr);
+    // (The way, the pins and the room pointed at are seen through the fog.)
+    this.flat.shroud = (view) => {
+      fog?.draw(h.gl, view, this.size.w, this.size.h, this.size.dpr);
+      this.flat.drawOver(view);
+    };
   }
 
   // ----------------------------------------------------------------- the choice
@@ -80,7 +95,10 @@ export class StyledRenderer implements Renderer {
     this.name = name;
     this.leave();
     if (name !== 'flat') {
-      this.overlay ??= new Overlay(this.h.gl, this.h.drawing);
+      if (!this.overlay) {
+        this.overlay = new Overlay(this.h.gl, this.h.drawing, this.h.onChange);
+        void this.overlay.symbols.load(this.assets);
+      }
       this.overlay.setTokenSource(this.src);
       this.stage ??= new Stage(this.h.gl);
       this.style = this.h.styles[name](this.h);
@@ -113,10 +131,15 @@ export class StyledRenderer implements Renderer {
     const w = (this.world = worldOf(this.map));
     this.style.setWorld(w);
     const height = this.style.height ?? ((x: number, y: number) => heightAt(w, x, y));
-    this.cam.setGround(height, this.style.top ?? w.top);
+    this.cam.setGround(height, this.style.top ?? w.top, this.style.tilt);
     this.overlay!.setWorld(w, this.style.height, this.style.look);
+    this.ground = height;
+    this.step = this.style.height ? 0 : LAYER_STEP;
     this.drapeOver();
   }
+  private ground: (x: number, y: number) => number = () => 0;
+  /** How far a layer is over the one below: none on a style's own ground, where all lie in one plane. */
+  private step = LAYER_STEP;
   /** In 3D now. */
   private get deep(): boolean {
     return this.style !== null && this.ready;
@@ -125,6 +148,10 @@ export class StyledRenderer implements Renderer {
   setSky(s: Readonly<SkyNow>): void {
     this.light.set(s);
     if (this.style) this.h.onChange();
+  }
+  /** The character has come under a roof, or out from under it (settled); null: the weather is off. */
+  setUnder(kind: PlaceKind | null, lamp: number): void {
+    this.flat.setUnder(kind, lamp, () => !this.deep && this.h.onChange());
   }
   turn(dx: number, dy: number): void {
     if (!this.style) return;
@@ -153,18 +180,41 @@ export class StyledRenderer implements Renderer {
     zoomAt: (v, steps, x, y) => this.cam.zoomAt(v, steps, x, y),
     fitRooms: (v, you, targets) => this.cam.fitRooms(v, you, targets),
     roomAt: (map, v, x, y) => {
-      const p = this.cam.groundAt(x, y);
+      const under = (room: number): void => {
+        const s = this.overlay?.symbols;
+        if (!s || s.hover === room) return;
+        s.hover = room;
+        this.h.onChange();
+      };
+      under(-1);
+      const up = v.layer * this.step;
+      const p = this.cam.groundAt(x, y, up);
       if (!p || !this.world || this.world.map !== map) return null;
       const room = roomOn(this.world, p.x, p.y, v.layer);
-      const rect = room < 0 ? null : this.cam.roomRect(map.x[room]!, map.y[room]!);
+      under(room);
+      const rect = room < 0 ? null : this.cam.roomRect(map.x[room]!, map.y[room]!, up);
+      if (rect && room !== this.over) {
+        this.over = room;
+        this.h.onChange();
+      }
       return rect && { room, rect };
     },
+  };
+  /** For what shows a room beside something (../map-guide.ts): none on the flat map. */
+  get lens(): Lens | null {
+    return this.deep ? this.slantedLens : null;
+  }
+  private readonly slantedLens: Lens = {
+    rect: (x, y, z) => this.cam.roomRect(x, y, z * this.step) ?? { x: -1e4, y: -1e4, w: 1, h: 1 },
+    seen: (v, px, py) => this.cam.aim(v, v.x, v.y, this.cam.lift * (this.ground(v.x, v.y) + v.layer * this.step), px, py),
+    fit: (v, you, targets, w, h) => this.cam.fitRooms(v, you, targets, w, h, 40),
   };
 
   setMap(map: MapData | null): void {
     this.flat.setMap(map);
     this.h.fog?.setMap(map);
     this.map = map;
+    this.over = -1;
     this.world = null;
     this.lit = null; // (it is of the old one: the worker says it again)
     this.overlay?.setWorld(null);
@@ -177,6 +227,7 @@ export class StyledRenderer implements Renderer {
     this.cam.resize(w / this.size.dpr, h / this.size.dpr, this.size.dpr);
   }
   setScene(scene: Scene): void {
+    if (scene.room !== this.scene.room) this.over = -1;
     this.scene = scene;
     this.h.fog?.setScene(scene);
     if (!this.deep) this.flat.setScene(scene);
@@ -186,16 +237,19 @@ export class StyledRenderer implements Renderer {
     this.flat.setLayers?.(layers);
     this.drapeOver();
   }
-  /** The cloth is there only while something is lit in 3D. */
+  /** Layers are lit that are not drawn yet (tools/map3d waits for them). */
+  get waits(): boolean {
+    return this.deep ? !!this.drape?.waits : this.flat.waits;
+  }
+  /** The cloth is made when something is lit in 3D, and empty when nothing is. */
   private drapeOver(): void {
-    if (this.lit && this.style && this.world) (this.drape ??= new Drape(this.h.gl)).set(this.world, this.lit, this.style.height);
-    else {
-      this.drape?.dispose();
-      this.drape = null;
-    }
+    if (this.lit && this.style && this.world) (this.drape ??= new Drape(this.h.gl, this.h.onChange)).set(this.world, this.lit, this.style.height);
+    else this.drape?.clear();
   }
   setAssets(assets: AssetResolver, style?: TileStyle): void {
     this.flat.setAssets?.(assets, style);
+    this.assets = assets;
+    void this.overlay?.symbols.load(assets);
   }
   setBackground(color: RGBA): void {
     this.flat.setBackground?.(color);
@@ -249,8 +303,9 @@ export class StyledRenderer implements Renderer {
     const dt = now - this.last > 200 ? 1 / 60 : Math.max(0.001, (now - this.last) / 1000);
     this.last = now;
     this.frames++;
+    cam.lift = this.style!.lift?.(cam.scale) ?? 1;
     let on = cam.step(view, dt, this.still);
-    on = overlay.walk(this.scene, this.still ? 1 : dt) || on;
+    on = overlay.walk(this.scene, this.still ? 1 : dt, cam.lift) || on;
     on = light.step(this.still ? 9 : dt) || on;
     light.now.time = this.still ? 7 : (now - this.born) / 1000;
     const fog: FogNow | null = this.h.fog?.frame(gl, view) ?? null;
@@ -265,7 +320,8 @@ export class StyledRenderer implements Renderer {
     gl.clearColor(...mistShown(light.now), 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     const frame: Frame = {
-      gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, fog,
+      gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, over: this.over, fog,
+      back: () => stage.begin(sw, sh),
       ground: (others) => {
         this.drape?.draw(cam, view.layer, fog);
         overlay.ground(cam, this.scene, light.now.time, others);

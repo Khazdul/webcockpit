@@ -295,15 +295,23 @@ export class Heaven implements Pass {
   }
 }
 
-/** A darkness spell: it puts out what is in the sky, and lets a grey light through when it goes. Drawn over the clouds and their rays. */
+/** A darkness spell: it puts out what is in the sky, and lets a grey light through when it goes. Under the open sky it lies over
+ * the clouds and behind the rain and the snow; inside (`place`'s caves and houses) over all of the room. */
 export class Darkness implements Pass {
-  readonly id = 'darkness';
+  readonly id: string;
   private readonly red = new Program('darkness', RED);
+  constructor(private readonly where: 'out' | 'in') {
+    this.id = `darkness ${where}`;
+  }
+  private share(s: SkyState): number {
+    return this.where === 'out' ? s.mix.outdoors : 1 - s.mix.outdoors;
+  }
   wants(s: SkyState): number {
-    return s.spell > 0.003 || s.lift > 0.003 ? SLOW : 0;
+    return Math.max(s.spell, s.lift) * this.share(s) > 0.003 ? SLOW : 0;
   }
   back(d: Draw): void {
-    this.red.use(d, { uK: d.s.spell, uLift: d.s.lift });
+    const k = this.share(d.s);
+    this.red.use(d, { uK: d.s.spell * k, uLift: d.s.lift * k });
     full(d.to);
   }
 }
