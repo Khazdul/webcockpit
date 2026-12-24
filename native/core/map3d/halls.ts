@@ -19,8 +19,8 @@ const BELOW = /\b(cellar|basement|vaults?|prison|escape)\b/i;
 /** Names that stand under the sky; the first are so even with a word of the others in them. */
 const BUILT = /\b(house|farm\w*|cottage|huts?|inn|tavern|tents?|barn|stables?|(watch|guard|bell)?-?tower|cabin|shack|shops?|store|mill|castle|loft|attic|treehouse|balcony|battlements?|roof|buildings?|lodge|camp|guardhouse|gatehouse|outhouse|chapel|mansion|citadel|wooden|building|street|plank|bridge|shanty|floorboards|oak|tree|stump|sheepfold|garden|above)\b/i;
 /** The peoples' great places under the mountains, by the map's areas. */
-export const DEEP_AREA = /\b(moria|khazad|goblin-town)\b/i;
-export const HALLS = /\b(avenue|dark road|durin|mahal|fror|thror|thrain|khazad|muranog|uruk|burzruth|durghash)\b/i;
+const DEEP_AREA = /\b(moria|khazad|goblin-town)\b/i;
+const HALLS = /\b(avenue|dark road|durin|mahal|fror|thror|thrain|khazad|muranog|uruk|burzruth|durghash)\b/i;
 
 /** Before a cave, not in it. */
 const AT_IT = /\b(entrance|outside|mouth|before a|path|between|through)\b/i;
@@ -28,7 +28,7 @@ const AT_IT = /\b(entrance|outside|mouth|before a|path|between|through)\b/i;
 const CARVED = /\b(hewn|carved|dug|cut|chisel\w*|hollowed|excavated|mined|tunnel\w*)\b[^.]{0,40}\b(rock|stone|mountain|earth|cliff|hill\w*|granite|ground)\b/i;
 const DEEP = /\b(underground|subterranean|cavern\w*|caves?|tunnels?|bedrock|living rock|solid rock|natural rock|rock (walls?|ceiling|floor)|rocky (walls?|ceiling|floor)|(heart|roots|depths|bowels) of the (mountain|earth)|earthen (walls?|floor|ceiling)|burrow\w*|smials?|stalactites?|stalagmites?|miners?)\b/i;
 /** Told of in the words of a room that is there. */
-export const DWARVES = /\b(moria|khazad\W?d[uû]m|narvi|naurond|mithril|ered luin|obsidian pillars?|living stone)\b/i;
+const DWARVES = /\b(moria|khazad\W?d[uû]m|narvi|naurond|mithril|ered luin|obsidian pillars?|living stone)\b/i;
 const WINDOW = /\b(windows?|curtains?|rulers? of the castle|this building|winding building|sunlight|thatch\w*|plaster\w*|bricks?|outside wall|view of the (town|village|city|street|garden)|canvas)\b/i;
 const TIMBER = /\b(wooden (walls?|floors?|planks?|house|building|beams?|boards?)|planks|timbers?|floorboards|logs)\b/i;
 /** A building is a house until something says otherwise. */

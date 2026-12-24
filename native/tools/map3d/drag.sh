@@ -6,22 +6,37 @@
 # SKY='"' SECS=75: in heavy rain; SKY='*' FALLEN=50000 SECS=115: when the snow lies (tools/lab-mume.ts has the signs).
 # Last: how much of the drawing card others had meanwhile. Over some 10 % the numbers are theirs, not the map's: run it again.
 cd "$(dirname "$0")/../.." || exit 1
-# What the card has done for each of its users (Intel's: i915 in ns, xe in cycles; others: nothing is said).
-card() { node -e '
-const fs = require("fs"), out = {};
-for (const p of fs.readdirSync("/proc")) if (+p) try {
-  for (const f of fs.readdirSync(`/proc/${p}/fdinfo`)) try {
-    const t = fs.readFileSync(`/proc/${p}/fdinfo/${f}`, "utf8"), v = (k) => t.match(new RegExp(`^${k}:\\s*(\\d+)`, "m"))?.[1];
-    const [did, all] = v("drm-engine-render") ? [v("drm-engine-render"), Date.now() * 1e6] : [v("drm-cycles-rcs"), v("drm-total-cycles-rcs")];
-    if (!did) continue;
-    out.all = +all;
-    out[v("drm-client-id")] = [+did, fs.readFileSync(`/proc/${p}/cmdline`, "utf8").split("\0").join(" ")];
+# What the card does for each of its users until it is stopped (Intel's: i915 in ns, xe in cycles; others: nothing is said).
+card() { exec node -e '
+const fs = require("fs"), first = {}, last = {};
+const look = () => {
+  for (const p of fs.readdirSync("/proc")) if (+p) try {
+    for (const f of fs.readdirSync(`/proc/${p}/fdinfo`)) try {
+      const t = fs.readFileSync(`/proc/${p}/fdinfo/${f}`, "utf8"), v = (k) => t.match(new RegExp(`^${k}:\\s*(\\d+)`, "m"))?.[1];
+      const [did, all] = v("drm-engine-render") ? [v("drm-engine-render"), Date.now() * 1e6] : [v("drm-cycles-rcs"), v("drm-total-cycles-rcs")];
+      if (!did) continue;
+      const id = v("drm-client-id");
+      first.all ??= +all;
+      last.all = +all;
+      first[id] ??= looked ? 0 : +did;
+      last[id] = [+did, fs.readFileSync(`/proc/${p}/cmdline`, "utf8")];
+    } catch {}
   } catch {}
-} catch {}
-fs.writeFileSync(process.argv[1], JSON.stringify(out));' "$1"; }
+  looked = true;
+};
+let looked = false;
+look();
+setInterval(look, 700);
+process.on("SIGTERM", () => {
+  look();
+  if (!(last.all > first.all)) process.exit();
+  const sum = (own) => Object.entries(last).filter(([k, v]) => k !== "all" && v[1].includes(process.argv[1]) === own).reduce((s, [k, v]) => s + v[0] - first[k], 0) * 100 / (last.all - first.all);
+  console.log(`the card: this app ${sum(true).toFixed(0)} %, others ${sum(false).toFixed(0)} %${sum(false) > 10 ? " - NOT ALONE, run it again" : ""}`);
+  process.exit();
+});' "$1"; }
 style=${1:-land} secs=${2:-4} rate=${3:-1000}
 name=$(basename "$(git rev-parse --show-toplevel)"); app=${APP:-$HOME/.cache/webcockpit-native-${name#webcockpit-}/release/mumecockpit}
-t=$(mktemp -d); trap 'kill $srv 2>/dev/null; rm -rf "$t"' EXIT
+t=$(mktemp -d); trap 'kill $srv $seen 2>/dev/null; rm -rf "$t"' EXIT
 port=$((20000 + RANDOM % 20000))
 node tools/lab-mume.ts $port ${SECS:-58} > "$t/server.log" & srv=$!
 for _ in $(seq 100); do grep -q rooms "$t/server.log" && break; sleep 0.1; done
@@ -37,8 +52,8 @@ button=right; [ "$style" = flat ] && button=left
 echo "$style, $rate moves/s; load $(cut -d' ' -f1-2 /proc/loadavg), $(cat /sys/class/power_supply/BAT*/status 2>/dev/null | head -1) $ENV ${ZOOM:+zoom $ZOOM}"
 mkdir "$t/app"; echo "{\"map\":{\"style\":\"$style\"}}" > "$t/app/lab.json"
 hyprctl dispatch "hl.dsp.exec_cmd(\"env $ENV $app --enter --tcp 127.0.0.1:$port --play $t/steps --dir $t/app > $t/app.log 2>&1\", { workspace = \"8 silent\", float = true, size = \"1728 1080\" })" > /dev/null
-sleep 4; card "$t/card0"
-for _ in $(seq $((${SECS:-58} * 10 - 30))); do sleep 0.1; [ -s "$t/p.ppm" ] && break; done; card "$t/card1"; sleep 0.4
+sleep 4; card "$t/" > "$t/card" & seen=$!
+for _ in $(seq $((${SECS:-58} * 10 - 30))); do sleep 0.1; [ -s "$t/p.ppm" ] && break; done; kill $seen; wait $seen; sleep 0.4
 [ -n "$PICTURE" ] && magick "$t/p.ppm" -resize 1728x "$PICTURE"
 [ -n "$LOG" ] && cp "$t/app.log" "$LOG"
 node -e '
@@ -57,9 +72,5 @@ for (let i = 0; a + i * 1000 < b - 500; i++) say(`${i + 1}. s`, a + i * 1000, a 
 console.log(`let go: its last movement shows ${after(b, c)} ms after`);
 say("wheel", c, d);
 console.log(`its last notch shows ${after(d, 1e9)} ms after`);
-const [c0, c1] = [2, 3].map((i) => JSON.parse(require("fs").readFileSync(process.argv[i], "utf8")));
-if (c1.all) {
-  const sum = (own) => Object.entries(c1).filter(([k, v]) => k !== "all" && v[1].includes(process.argv[4]) === own).reduce((s, [k, v]) => s + v[0] - (c0[k]?.[0] ?? 0), 0) * 100 / (c1.all - c0.all);
-  console.log(`the card: this app ${sum(true).toFixed(0)} %, others ${sum(false).toFixed(0)} %${sum(false) > 10 ? " - NOT ALONE, run it again" : ""}`);
-}
-' "$t/app.log" "$t/card0" "$t/card1" "$t"
+' "$t/app.log"
+cat "$t/card"
