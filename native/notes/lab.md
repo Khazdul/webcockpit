@@ -82,7 +82,7 @@ Chosen from the pictures, 2026-12-24:
 | search | magnifying glass, route, notes and pins | at work |
 | room | room pane, map layers | at work |
 | land | the ground for 3D (heights, camera, picking, switch of style), then the landscape | at work |
-| sky | the new sky, rain, snow, fog, lightning, light on the panes | at work |
+| sky | the new sky, rain, snow, fog, lightning, light on the panes | ready to try: `lab/sky.md` |
 | notices | desktop notices; the map in full screen | at work |
 | board | 3D: today's tiles raised | at work |
 | parchment | 3D: the drawn map | on `native/lab-parchment`, ready to look at |
