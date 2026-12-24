@@ -30,6 +30,28 @@ out vec4 o;
 
 vec3 skyIn(vec3 r) { return mix(uMist.rgb * 1.1, uSkyCol * 0.95, clamp(r.z * 1.4, 0.0, 1.0)); }
 
+// A cobbled street: grey stones, some warmer, some darker, with earth in the joints and moss in places,
+// and dusty here and there.
+const vec3 STREET = vec3(0.158, 0.150, 0.137);
+vec3 street(vec4 m, vec4 d1, vec4 d2) {
+  vec3 stone = STREET * mix(vec3(1.09, 1.0, 0.88), vec3(0.93, 1.0, 1.06), fract(m.a * 7.3)) * (0.78 + 0.44 * m.a) * (0.46 + 0.78 * m.b);
+  stone = mix(stone, mix(vec3(0.050, 0.041, 0.030), vec3(0.046, 0.062, 0.020), smoothstep(0.45, 0.7, d1.a)), smoothstep(0.42, 0.12, m.b));
+  return mix(stone, vec3(0.150, 0.118, 0.080) * (0.5 + 0.7 * m.b), 0.55 * smoothstep(0.50, 0.68, d1.b * 0.6 + d2.a * 0.4));
+}
+
+// How much of the stone is seen where so much is paved (0..1, falling to 0 past its edge). high: the stone's height there;
+// n, n2: two noises. The high stones reach farthest out, so what is paved ends stone by stone.
+float paved(float much, float high, float n, float n2) { return smoothstep(0.52, 0.66, much + (high - 0.6) * 0.42 + (n - 0.5) * 0.45 + (n2 - 0.5) * 0.16); }
+// And of the grass that grows along it, and in under its last stones.
+const vec3 VERGE = vec3(0.074, 0.104, 0.032);
+float verge(float much, float n2) { return smoothstep(0.04, 0.30, much + (n2 - 0.5) * 0.22); }
+
+// Whether any of the four dots that the paving here is read from is laid flags (cobbles are never over a half).
+bool flagged(vec2 uv) {
+  ivec2 i = ivec2(floor(uv * vec2(textureSize(uTouch, 0)) - 0.5));
+  return max(max(texelFetch(uTouch, i, 0).a, texelFetch(uTouch, i + ivec2(1, 0), 0).a), max(texelFetch(uTouch, i + ivec2(0, 1), 0).a, texelFetch(uTouch, i + 1, 0).a)) > 0.506;
+}
+
 const bool NEAR = ${far ? 'false' : 'true'}; // (from high up a plainer program does: a third quicker)
 void main() {
   vec2 uv = (vP.xy - uGrid.xy) / uGrid.zw;
@@ -62,16 +84,25 @@ void main() {
     float detail = near * smoothstep(26.0, 44.0, uPx) * (1.0 - water) * step(float(k.b), 2.5);
     if (t.a > 0.02) {
       // (Up to a half: cobbles; over it: laid flags, paler.)
-      float fine_ = smoothstep(0.515, 0.62, t.a), much = fine_ > 0.0 ? (t.a - 0.5) * 2.0 : t.a * 2.0;
-      float lay = fine_ > 0.5 ? ${STUFF.FLAG}.0 : ${STUFF.COBBLE}.0;
-      float s = fine_ > 0.5 ? TILE[${STUFF.FLAG}].x : TILE[${STUFF.COBBLE}].x;
-      vec4 m = textureLod(uStuff, vec3(q * s, lay), grain + log2(s));
-      pave = smoothstep(0.40, 0.62, much + (m.b - 0.55) * 0.5 + (d3.b - 0.5) * 0.25) * detail;
-      // Mud and dust lie over much of it; the stones come through where carts and rain keep them clean.
-      if (fine_ < 0.5) pave *= 1.0 - 0.85 * smoothstep(0.40, 0.62, d1.b * 0.55 + d2.a * 0.45 + (0.5 - m.b) * 0.25);
-      vec3 stone = a * mix(vec3(1.0), vec3(1.55, 1.58, 1.50), fine_) * (0.56 + 0.66 * m.b) * (0.86 + 0.28 * m.a);
-      // Between the stones: earth, and moss where nobody walks.
-      stone = mix(stone, mix(a * vec3(0.42, 0.38, 0.30), vec3(0.060, 0.080, 0.026), smoothstep(0.45, 0.7, d1.a)), 0.6 * smoothstep(0.42, 0.10, m.b));
+      bool flags = t.a > 0.506;
+      float much = flags ? (t.a - 0.5) * 2.0 : t.a * 2.0;
+      // (Where flags end the value falls to nothing through the cobbles' half: that is no cobbles.)
+      if (!flags && abs(t.a - 0.502) > 0.001 && flagged(uv)) much = 0.0;
+      float lay = flags ? ${STUFF.FLAG}.0 : ${STUFF.COBBLE}.0;
+      // (Stones no larger than a few dots are read a little softer: they would crawl when the view turns.)
+      float soft = 0.5 * (1.0 - smoothstep(80.0, 170.0, uPx));
+      float s = flags ? TILE[${STUFF.FLAG}].x : TILE[${STUFF.COBBLE}].x;
+      vec4 m = textureLod(uStuff, vec3(q * s, lay), grain + log2(s) + soft);
+      pave = paved(much, m.b, d2.b, d3.b) * detail;
+      vec3 stone;
+      if (flags) {
+        stone = a * vec3(1.55, 1.58, 1.50) * (0.56 + 0.66 * m.b) * (0.86 + 0.28 * m.a);
+        // Between the stones: earth, and moss where nobody walks.
+        stone = mix(stone, mix(a * vec3(0.42, 0.38, 0.30), vec3(0.060, 0.080, 0.026), smoothstep(0.45, 0.7, d1.a)), 0.6 * smoothstep(0.42, 0.10, m.b));
+      } else stone = street(m, d1, d2);
+      float rim = verge(much, d3.b) * detail;
+      a = mix(a, VERGE * (0.8 + 0.4 * d1.b), rim * 0.9);
+      green = mix(green, 1.0, rim);
       a = mix(a, stone, pave);
       bump = mix(bump, (m.rg - 0.5) * 1.15, pave);
       gloss = pave * m.b;
