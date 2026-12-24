@@ -101,7 +101,7 @@ export class StyledRenderer implements Renderer {
       }
       this.overlay.setTokenSource(this.src);
       this.stage ??= new Stage(this.h.gl);
-      this.style = this.h.styles[name](this.h);
+      this.style = this.h.styles[name]({ gl: this.h.gl, drawing: this.h.drawing, tiles: () => this.flat.tiles ?? null });
       this.born = this.h.now();
       this.enter();
     } else {
@@ -132,7 +132,7 @@ export class StyledRenderer implements Renderer {
     this.style.setWorld(w);
     const height = this.style.height ?? ((x: number, y: number) => heightAt(w, x, y));
     this.cam.setGround(height, this.style.top ?? w.top, this.style.tilt);
-    this.overlay!.setWorld(w, this.style.height, this.style.look);
+    this.overlay!.setWorld(w, this.style);
     this.ground = height;
     this.step = this.style.height ? 0 : LAYER_STEP;
     this.drapeOver();
@@ -243,7 +243,7 @@ export class StyledRenderer implements Renderer {
   }
   /** The cloth is made when something is lit in 3D, and empty when nothing is. */
   private drapeOver(): void {
-    if (this.lit && this.style && this.world) (this.drape ??= new Drape(this.h.gl, this.h.onChange)).set(this.world, this.lit, this.style.height);
+    if (this.lit && this.style && this.world) (this.drape ??= new Drape(this.h.gl, this.h.onChange)).set(this.world, this.lit, this.style.height, this.style.stepped);
     else this.drape?.clear();
   }
   setAssets(assets: AssetResolver, style?: TileStyle): void {
@@ -253,7 +253,6 @@ export class StyledRenderer implements Renderer {
   }
   setBackground(color: RGBA): void {
     this.flat.setBackground?.(color);
-    this.h.fog?.setBackground(color);
   }
   setTokenSource(src: TokenImageSource | null): void {
     this.src = src;
@@ -319,11 +318,16 @@ export class StyledRenderer implements Renderer {
     gl.depthFunc(gl.LEQUAL);
     gl.clearColor(...mistShown(light.now), 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    let laid = false;
     const frame: Frame = {
-      gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, over: this.over, fog,
+      gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, over: this.over, feet: overlay.feet(cam, this.scene), fog,
       back: () => stage.begin(sw, sh),
+      cloth: () => {
+        if (!laid) this.drape?.draw(cam, view.layer, fog);
+        laid = true;
+      },
       ground: (others) => {
-        this.drape?.draw(cam, view.layer, fog);
+        frame.cloth();
         overlay.ground(cam, this.scene, light.now.time, others);
       },
     };

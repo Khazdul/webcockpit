@@ -3,11 +3,11 @@
 // where their places are. Those that matter less give way to those that
 // matter more, and come and go softly.
 
-import { DIR_COUNT, INFOMARK_CLASS, INFOMARK_SCALE, INFOMARK_TYPE } from '../../../src/map/model';
+import { DIR_COUNT, DOOR_FLAG, INFOMARK_CLASS, INFOMARK_SCALE, INFOMARK_TYPE } from '../../../src/map/model';
 import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
 import type { Look } from './style';
-import { CAVE, type World, SIDE, heightAt } from './world';
+import { CAVE, type World, LAYER_STEP, SIDE, heightAt } from './world';
 
 export interface Inked {
   width: number;
@@ -124,6 +124,8 @@ interface Name {
   x: number;
   y: number;
   z: number;
+  /** The layer it is on. */
+  floor: number;
   text: string;
   hand: HandName;
   /** Seen from this many CSS px a room, to this many. */
@@ -140,6 +142,11 @@ export interface Tag {
   hand: HandName;
 }
 
+/** What the flat map says after a door's name: locked, cannot be picked, slow. */
+function lockOf(f: number): string {
+  const s = `${f & DOOR_FLAG.NEED_KEY ? 'L' : ''}${f & DOOR_FLAG.NO_PICK ? '/NP' : ''}${f & DOOR_FLAG.DELAYED ? 'd' : ''}`;
+  return s && ` [${s}]`;
+}
 const REALMS: readonly (readonly [string, RegExp])[] = [
   ['The Shire', /Hobbiton|Bywater|\bShire\b|Tuckborough|Michel Delving/], ['Bree', /\bBree\b/], ['Old Forest', /Old Forest(?! Road)/], ['Barrow-downs', /Barrow/],
   ['Grey Havens', /Grey Havens|Mithlond/], ['Blue Mountains', /Blue Mountains|Ered Luin/], ['Fornost', /Fornost/], ['Weathertop', /Weathertop|Amon Sul/],
@@ -148,7 +155,7 @@ const REALMS: readonly (readonly [string, RegExp])[] = [
 ];
 
 /** Names of whole lands, from the rooms' areas, and of places, rivers and notes, from the map's own marks. */
-export function namesOf(o: World): Name[] {
+export function namesOf(o: World, height: (x: number, y: number, floor: number) => number = (x, y, floor) => heightAt(o, x, y) + floor * LAYER_STEP): Name[] {
   const { map } = o;
   const out: Name[] = [];
   const areas = new Map<string, { n: number; x: number; y: number }>();
@@ -161,11 +168,10 @@ export function namesOf(o: World): Name[] {
     s.y += map.y[r]!;
     areas.set(a, s);
   }
-  const place = (x: number, y: number): [number, number, number] => [x, y, heightAt(o, x, y)];
+  const place = (x: number, y: number, floor = 0): { x: number; y: number; z: number; floor: number } => ({ x, y, z: height(x, y, floor), floor });
   for (const [text, s] of areas) {
     if (s.n < 10 || /^the (Old East Road|Road to)/.test(text)) continue;
-    const [x, y, z] = place(s.x / s.n + 0.5, s.y / s.n + 0.5);
-    out.push({ x, y, z, text: text.replace(/^the /, ''), hand: 'land', from: REALMS.some(([n]) => n.endsWith(text.replace(/^the /i, ''))) ? 5.5 : 0, to: 13, rank: -s.n });
+    out.push({ ...place(s.x / s.n + 0.5, s.y / s.n + 0.5), text: text.replace(/^the /, ''), hand: 'land', from: REALMS.some(([n]) => n.endsWith(text.replace(/^the /i, ''))) ? 5.5 : 0, to: 13, rank: -s.n });
   }
   // The great names, where the rooms that speak of them lie, for the whole land in one view.
   for (const [text, of] of REALMS) {
@@ -173,30 +179,30 @@ export function namesOf(o: World): Name[] {
     for (let r = 0; r < map.roomCount; r++) if (map.z[r] === 0 && o.inside[r] !== CAVE && of.test(map.names[r]!)) at.push(r);
     if (at.length < 4) continue;
     const mid = (v: Int32Array): number => at.map((r) => v[r]!).sort((a, b) => a - b)[at.length >> 1]!;
-    const [x, y, z] = place(mid(map.x) + 0.5, mid(map.y) + 0.5);
-    out.push({ x, y, z: z + 1.5, text, hand: 'realm', from: 0, to: 5.5, rank: -1e6 - at.length });
+    const mark = place(mid(map.x) + 0.5, mid(map.y) + 0.5);
+    out.push({ ...mark, z: mark.z + 1.5, text, hand: 'realm', from: 0, to: 5.5, rank: -1e6 - at.length });
   }
   const im = map.infomarks;
   for (let i = 0; i < im.count; i++) {
-    if (im.type[i] !== INFOMARK_TYPE.TEXT || im.z1[i] !== 0) continue;
+    if (im.type[i] !== INFOMARK_TYPE.TEXT) continue;
     const text = im.text[i]!.trim();
     if (!text) continue;
     const cls = INFOMARK_CLASS[im.cls[i]!];
-    const [x, y, z] = place(im.x1[i]! / INFOMARK_SCALE + 0.5, im.y1[i]! / INFOMARK_SCALE);
+    const at = place(im.x1[i]! / INFOMARK_SCALE + 0.5, im.y1[i]! / INFOMARK_SCALE, im.z1[i]!);
     const minor = /altar|maze|jail|^MAHAL|WAY$|AREA$|STAIR|zone|area/i.test(text);
-    if (cls === 'locality') out.push({ x, y, z, text, hand: 'town', from: minor ? 14 : 5, to: 1e9, rank: minor ? 300 : 10 });
-    else if (cls === 'river') out.push({ x, y, z, text, hand: 'river', from: 7, to: 1e9, rank: 100 });
-    else if (cls === 'mob') out.push({ x, y, z, text, hand: 'mob', from: 20, to: 1e9, rank: 400 });
-    else out.push({ x, y, z, text, hand: 'note', from: 24, to: 1e9, rank: text.length > 24 ? 700 : 500 });
+    if (cls === 'locality') out.push({ ...at, text, hand: 'town', from: minor ? 14 : 5, to: 1e9, rank: minor ? 300 : 10 });
+    else if (cls === 'river') out.push({ ...at, text, hand: 'river', from: 7, to: 1e9, rank: 100 });
+    else if (cls === 'mob') out.push({ ...at, text, hand: 'mob', from: 20, to: 1e9, rank: 400 });
+    else out.push({ ...at, text, hand: 'note', from: 24, to: 1e9, rank: text.length > 24 ? 700 : 500 });
   }
   const D = [[0.5, 0.98], [0.5, 0.02], [0.98, 0.5], [0.02, 0.5], [0.5, 0.62], [0.5, 0.38]] as const;
   for (const [slot, text] of map.doorNames) {
     const r = Math.floor(slot / DIR_COUNT);
     const d = slot % DIR_COUNT;
-    if (d > 5 || map.z[r] !== 0) continue;
+    if (d > 5) continue;
     const hidden = d < 4 ? (o.side[r * 4 + d]! & 7) === SIDE.HIDDEN : (map.doorFlags[slot]! & 1) !== 0;
-    const [x, y, z] = place(map.x[r]! + D[d]![0], map.y[r]! + D[d]![1]);
-    out.push({ x, y, z: z + 0.25, text, hand: hidden ? 'hidden' : 'door', from: 46, to: 1e9, rank: 600 });
+    const at = place(map.x[r]! + D[d]![0], map.y[r]! + D[d]![1], map.z[r]!);
+    out.push({ ...at, z: at.z + 0.25, text: text + lockOf(map.doorFlags[slot]!), hand: hidden ? 'hidden' : 'door', from: 46, to: 1e9, rank: 600 });
   }
   return out.sort((a, b) => a.rank - b.rank);
 }
@@ -210,6 +216,8 @@ export class Labels {
   private readonly prog: Program;
   private readonly mesh: Mesh;
   private readonly verts = new Floats();
+  /** The frame's own tags, drawn by `front`. */
+  private readonly tagVerts = new Floats();
   private names: Name[] = [];
   private seen = new Map<Name, number>();
   private hands: Record<HandName, Hand> = HANDS;
@@ -235,9 +243,8 @@ out vec4 o;
 void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
     this.mesh = new Mesh(gl, LAYOUT, new Float32Array(0));
   }
-  setWorld(o: World | null, height?: (x: number, y: number) => number, look: Look = {}): void {
-    this.names = o ? namesOf(o) : [];
-    if (height) for (const n of this.names) n.z = height(n.x, n.y);
+  setWorld(o: World | null, height?: (x: number, y: number, floor: number) => number, look: Look = {}): void {
+    this.names = o ? namesOf(o, height) : [];
     this.hands = { ...HANDS, ...look.hands };
     this.pale = { ...this.hands, ...look.pale };
     this.dark = look.dark;
@@ -246,7 +253,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
 
   /**
    * Writes the names over the picture (premultiplied blending, no depth).
-   * `tags` come first; `hush` 0..1 dims the map's own. True: some are still
+   * `tags` come first, and are drawn by `front`; `hush` 0..1 dims the map's own. True: some are still
    * coming or going.
    */
   draw(cam: Camera, tags: readonly Tag[], dt: number, hush = 1, layer = 0, fog: { at(x: number, y: number): number } | null = null): boolean {
@@ -261,13 +268,14 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
     let made = 0;
     const turned = sheet.turned;
     this.verts.clear();
-    const put = (w: Written, x: number, y: number, a: number): void => {
+    this.tagVerts.clear();
+    const put = (w: Written, x: number, y: number, a: number, to = this.verts): void => {
       // On whole dots, so that it is sharp.
       const l = Math.round(x * dpr - w.w / 2);
       const t = Math.round(y * dpr - w.h / 2);
       const [r, b] = [l + w.w, t + w.h];
       const [u, v, p, q] = [w.x, w.y, w.x + w.w, w.y + w.h];
-      this.verts.push(l, t, u, v, a, r, t, p, v, a, r, b, p, q, a, l, t, u, v, a, r, b, p, q, a, l, b, u, q, a);
+      to.push(l, t, u, v, a, r, t, p, v, a, r, b, p, q, a, l, t, u, v, a, r, b, p, q, a, l, b, u, q, a);
     };
     const write = (text: string, hand: HandName, pale = false): Written | null => {
       const h = (pale ? this.pale : this.hands)[hand];
@@ -281,8 +289,12 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
     for (const t of tags) {
       const w = write(t.text, t.hand);
       if (!w) continue;
-      put(w, t.x, t.y, 1);
-      taken.push(t.x - w.w / dpr / 2, t.y - w.h / dpr / 2, t.x + w.w / dpr / 2, t.y + w.h / dpr / 2);
+      // One where another is goes above it. (Their boxes have some air in them.)
+      const [hw, hh] = [w.w / dpr / 2, w.h / dpr / 2 - 5];
+      let y = t.y;
+      for (let i = 0; i < 6 && !free(t.x - hw, y - hh, t.x + hw, y + hh); i++) y -= 13;
+      put(w, t.x, y, 1, this.tagVerts);
+      taken.push(t.x - hw, y - hh, t.x + hw, y + hh);
     }
     const s = cam.scale;
     const box = cam.bounds(1200);
@@ -292,7 +304,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
       let p: { x: number; y: number; d: number } | null = null;
       let w: Written | null = null;
       // (A name in the fog is not told.)
-      if (layer === 0 && (!fog || fog.at(n.x, n.y) > 0.55) && s >= n.from * 0.92 && s <= n.to && n.x > box.minX - 2 && n.x < box.maxX + 2 && n.y > box.minY - 2 && n.y < box.maxY + 2) {
+      if (n.floor === layer && (!fog || fog.at(n.x, n.y) > 0.55) && s >= n.from * 0.92 && s <= n.to && n.x > box.minX - 2 && n.x < box.maxX + 2 && n.y > box.minY - 2 && n.y < box.maxY + 2) {
         p = cam.project(n.x, n.y, n.z * cam.lift + 0.1);
         if (p && p.x > -90 && p.x < cam.w + 90 && p.y > -16 && p.y < cam.h + 16 && cam.scaleAt(p.d) >= n.from) {
           w = write(n.text, n.hand, this.dark?.(n.x, n.y));
@@ -316,11 +328,19 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
       }
     }
     if (sheet.turned !== turned) return true;
-    if (!this.verts.n) return on;
-    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    this.prog.use().set('uSize', cam.w * dpr, cam.h * dpr).tex('uTex', 0, sheet.tex);
-    this.mesh.put(this.verts.data).draw();
+    this.show(cam, this.verts);
     return on;
+  }
+  /** The tags of the last `draw`, over what has been drawn since. */
+  front(cam: Camera): void {
+    this.show(cam, this.tagVerts);
+  }
+  private show(cam: Camera, v: Floats): void {
+    const { gl } = this;
+    if (!v.n) return;
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.prog.use().set('uSize', cam.w * cam.dpr, cam.h * cam.dpr).tex('uTex', 0, this.sheet.tex);
+    this.mesh.put(v.data).draw();
   }
   dispose(): void {
     this.sheet.dispose();

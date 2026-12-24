@@ -2,6 +2,7 @@
 // one). styled.ts holds them, gives them the frame and puts the characters,
 // names and compass on top.
 
+import type { LoadedTiles } from '../../../src/map/render/renderer';
 import type { Scene } from '../../../src/map/scene';
 import type { FogNow } from '../fog/fog';
 import type { Camera } from './camera';
@@ -30,6 +31,10 @@ export interface Frame {
   back(): void;
   /** Where the player stands as drawn now (gliding between rooms), or null. */
   you: readonly [number, number, number] | null;
+  /** Everybody on the map: where they stand, how large their token is (CSS px a room) and their colour. */
+  feet: readonly { x: number; y: number; z: number; size: number; color: number }[];
+  /** The map's layers, over the ground that is drawn; `ground` does it otherwise. For a style with signs of its own to put on top of them. */
+  cloth(): void;
   /** The room the mouse rests on (as long as the hover box asks), or -1. */
   over: number;
   /** Fog of war; null: none. `misty` in LIGHT_GLSL already lays it over what is drawn (`setLight`). */
@@ -61,6 +66,10 @@ export interface Style {
   readonly tilt?: number;
   /** The heights it draws, when not the world's own (a flat board): what the camera, the mouse and the tokens go by. */
   readonly height?: (x: number, y: number) => number;
+  /** `height` is flat within a room, with steps between them, and the layer the player is on lies where the ground does. */
+  readonly stepped?: boolean;
+  /** Where in height a room's floor is, with `height` (tokens, the way, marks). */
+  readonly heightOf?: (room: number, x: number, y: number) => number;
   /** Its highest point, with `height`. */
   readonly top?: number;
   /** A part of the work of getting ready, some 5 ms; true: done. Called before each frame until then, the flat map shows meanwhile. Also after a new map (`setWorld`). */
@@ -75,6 +84,8 @@ export interface Style {
 export interface StyleHost {
   gl: GL;
   drawing: Drawing;
+  /** The flat map's tiles in this context, the chosen set's; null while they load (a frame is asked for when they are there). */
+  tiles(): LoadedTiles | null;
 }
 export type MakeStyle = (h: StyleHost) => Style;
 

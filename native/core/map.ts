@@ -142,7 +142,7 @@ Object.assign(globalThis, {
       return void runMapToolRequest({ t: 'validate', bytes: m.bytes }, { fetch, inflate }).then((answer) => post({ t: 'checked', n, answer }));
     }
     if (m.t === 'seek' || m.t === 'spot' || m.t === 'way' || m.t === 'own' || m.t === 'about') return guide.handle(m);
-    if (m.t === 'style') return styled ? styled.choose((look = m.name)) : void (look = m.name);
+    if (m.t === 'style') return (look = m.name), styled?.choose(look);
     if (m.t === 'light') return styled ? styled.setSky((sky = m.sky)) : void (sky = m.sky);
     if (m.t === 'under') {
       [under, lamp] = [m.kind, m.lamp];

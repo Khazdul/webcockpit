@@ -15,18 +15,19 @@ import { compassBox } from './compass';
 import { type GL, Floats, Mesh, Program } from './gl';
 import { Guide3d } from './guide';
 import { type Drawing, Labels, type Tag } from './labels';
-import type { Look } from './style';
+import type { Look, Style } from './style';
 import { Symbols } from './symbols';
-import { type World, LAYER_STEP, SIDE, heightAt } from './world';
+import { type World, LAYER_STEP, SIDE, heightAt, roomOn } from './world';
 import { DIR_COUNT, EXIT_FLAG } from '../../../src/map/model';
 
 /** A token is as on a room of this many CSS px at least, so that one always finds oneself. */
 const TOKEN_ROOM_MIN = 46;
 const TOKEN_ROOM_MAX = 92;
+/** The room a token is made for (CSS px) where a room is so large. */
+const tokenRoom = (px: number): number => Math.min(TOKEN_ROOM_MAX, Math.max(TOKEN_ROOM_MIN, px * 0.86));
 /** How long a character takes to walk a room, s; further than this it is simply there. */
 const WALK = 0.13;
 const WALK_MAX = 7;
-const tokenRoom = (px: number): number => Math.min(TOKEN_ROOM_MAX, Math.max(TOKEN_ROOM_MIN, px * 0.86));
 const YOU = -1;
 
 type Rgb = readonly [number, number, number];
@@ -252,17 +253,20 @@ void main() {
     this.signs = new Mesh(gl, [[0, 2]], quad, null, [[1, 4], [2, 4], [3, 2]]);
   }
 
+  private ownOf: Style['heightOf'];
   private look: Look = {};
-  /** `height`: a style's own ground, where all layers lie in one plane. */
-  setWorld(o: World | null, height?: (x: number, y: number) => number, look: Look = {}): void {
+  /** `style`: its own ground, where all layers lie in one plane, or a room's own; and how it wants the marks and names. */
+  setWorld(o: World | null, style: Pick<Style, 'height' | 'heightOf' | 'look'> = {}): void {
+    const { height, heightOf, look = {} } = style;
     this.world = o;
+    this.ownOf = heightOf;
     this.symbols.setWorld(o);
     this.step = height ? 0 : LAYER_STEP;
     this.on = height ?? ((x, y) => heightAt(o!, x, y));
-    this.guide.setWorld(o, (x, y, z) => this.on(x, y) + z * this.step);
+    this.guide.setWorld(o, (x, y, z) => this.over(x, y, z));
     this.look = look;
     this.symbols.shown = !look.signs;
-    this.labels.setWorld(o, height, look);
+    this.labels.setWorld(o, heightOf && o ? (x, y, floor) => heightOf(roomOn(o, x, y, floor), x, y) : height, look);
     this.walkers.clear();
     this.you = null;
   }
@@ -275,7 +279,11 @@ void main() {
   private on: (x: number, y: number) => number = () => 0;
   private step = LAYER_STEP;
   private height(room: number, x: number, y: number): number {
-    return this.lift * (this.on(x, y) + (this.world!.map.z[room] ?? 0) * this.step);
+    return this.ownOf ? this.ownOf(room, x, y) : this.lift * (this.on(x, y) + (this.world!.map.z[room] ?? 0) * this.step);
+  }
+  /** The same by layer, in between for a way from one to another. */
+  private over(x: number, y: number, z: number): number {
+    return this.ownOf ? this.ownOf(roomOn(this.world!, x, y, Math.round(z)), x, y) : this.on(x, y) + z * this.step;
   }
   private valid(r: number | null): r is number {
     return r !== null && !!this.world && r >= 0 && r < this.world.map.roomCount;
@@ -317,6 +325,22 @@ void main() {
     return on;
   }
 
+  /** Where the characters stand (one of each room), for a style that puts something under them. */
+  feet(cam: Camera, scene: Scene): { x: number; y: number; z: number; size: number; color: number }[] {
+    const out: { x: number; y: number; z: number; size: number; color: number }[] = [];
+    const rooms = new Set<number>();
+    const add = (w: Walker | undefined, room: number, color: number): void => {
+      if (!w || rooms.has(room)) return;
+      rooms.add(room);
+      const z = this.height(room, w.x, w.y);
+      const p = cam.project(w.x, w.y, z);
+      if (p) out.push({ x: w.x, y: w.y, z, size: tokenRoom(cam.scaleAt(p.d)), color });
+    };
+    if (this.valid(scene.room)) add(this.walkers.get(YOU), scene.room, scene.color);
+    for (const m of scene.members) if (this.valid(m.room)) add(this.walkers.get(m.id), m.room, m.color);
+    return out;
+  }
+
   /** The way, the marks and where one stands, on the ground; the depth of the land must be there. True: something moves. */
   ground(cam: Camera, scene: Scene, time: number, others: (r: Ribbons, height: (room: number, x: number, y: number) => number) => void = () => {}): boolean {
     const o = this.world;
@@ -350,7 +374,7 @@ void main() {
           const n = Math.min(60, Math.max(1, Math.ceil(far * 4)));
           for (let i = 1; i <= n; i++) {
             const [u, v] = [from[0]! + ((to[0]! - from[0]!) * i) / n, from[1]! + ((to[1]! - from[1]!) * i) / n];
-            pts.push(u, v, this.lift * (this.on(u, v) + (from[2]! + ((to[2]! - from[2]!) * i) / n) * this.step) + LIFT);
+            pts.push(u, v, (this.ownOf ? this.ownOf(r, u, v) : this.lift * (this.on(u, v) + (from[2]! + ((to[2]! - from[2]!) * i) / n) * this.step)) + LIFT);
           }
           from = to;
         }
@@ -535,6 +559,7 @@ void main() {
       this.token.use().set('uSize', cam.w, cam.h).set('uDpr', cam.dpr).tex('uTex', 0, this.tokens.tex, gl.TEXTURE_2D_ARRAY);
       this.tokenMesh.give(data.subarray(0, quads.length * TOKEN_STRIDE)).draw();
     }
+    this.labels.front(cam);
     if (cam.turned) draw(new Float32Array([box.x, box.y, box.r, 3, 1, 1, 1, 1, -cam.yaw, Math.sin(cam.pitch)]));
     gl.disable(gl.BLEND);
     return on;

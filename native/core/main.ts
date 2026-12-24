@@ -47,7 +47,7 @@ import { Looks } from './looks';
 import { CommView } from './views/comm';
 import { OwnNotes } from './own-notes';
 import { MapView, fromMap, sayUnder } from './views/map';
-import { FullMap, type FullWire } from './full-map';
+import { FIELDS, FullMap, type FullWire } from './full-map';
 import { Player, type PlayerWire } from './player';
 import { MapMarkHub } from '../../src/map/marks';
 import { RoomNotes } from '../../src/map/notes';
@@ -288,7 +288,7 @@ const fog = new FogKeeper({
   connected: () => isConnected(),
   begin: () => map.sync(),
   ask: () => void (session.gmcp.registry.has(KNOWN) && session.gmcp.send(`${KNOWN}.List`)),
-  changed: () => menus.ui.changed(),
+  changed: () => (menus.ui.changed(), full.changed()),
 });
 theFog.it = fog;
 /** What MUME itself knows of where one has been: asked for while the fog is on (fog/keeper.ts `known`). */
@@ -297,11 +297,14 @@ bus.on('conn.state', ({ state }) => state === 'connecting' && (lab.get().map.fog
 /** The player's notes on rooms: a file of this machine (own-notes.ts). */
 const ownNotes = new OwnNotes(host.read('map-notes.json'), (text) => unsaved.write('map-notes.json', text));
 if (ownNotes.spoilt !== null) unsaved.write('map-notes.unread.json', ownNotes.spoilt);
-const map: MapView = new MapView({ ...paneEnv, fog, bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => (full.on ? full.tell(draw) : cockpit.tell('map', draw)),
+const map: MapView = new MapView({ ...paneEnv, fog,
+  // (In all of a window its cards are drawn there.)
+  changed: (p) => (paneEnv.changed(p), full.changed()), wake: (p, at) => (full.on ? full.later(at) : paneEnv.wake(p, at)),
+  bus, place, files, marks, notes, exits, looks, cell: () => (mapCell && cockpit.isOwn('map') ? mapCell : cell), tell: (draw) => (full.on ? full.tell(draw) : cockpit.tell('map', draw)),
   finder: {
     own: ownNotes, button: () => lab.get().map.search, pins: () => lab.get().map.pins,
-    focus: (field) => (field === null ? out(['focus', '', 0, false]) : cockpit.focusField('map', field, false)),
-    copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), tip: (text) => cockpit.say('map', text), sys: (text) => sys(text),
+    focus: (field) => (full.on ? full.focus(field) : field === null ? out(['focus', '', 0, false]) : cockpit.focusField('map', field, false)),
+    copy: (text) => (out(['copy', text, false]), out(['copy', text, true])), tip: (text) => (full.on ? full.say(text) : cockpit.say('map', text)), sys: (text) => sys(text),
   },
 });
 const liveRuns = playedRuns({ deriver: runEvents, recorder, library: () => runs.library() });
@@ -330,6 +333,14 @@ const full = new FullMap({
   size: (size) => map.wholly(size),
   mouse: (what, x, y, shift) => map.onMouse(what, x, y, shift),
   turn: (x, y) => map.onTurn(x, y),
+  menu: (x, y) => map.onMenu(x, y),
+  lay: (s, at, keys) => map.renderWhole(s, cockpit.theme('map'), at, keys),
+  field: (id, e) => map.onField(id, e),
+  keeps: () => map.keepsFocus,
+  card: () => map.listOpen,
+  closeCard: () => cockpit.closeLists(),
+  fog: () => (lab.get().map.fog ? fog.all : null),
+  showAll: (on) => fog.showAll(on),
   cursor: (x, y) => map.cursorAt(x, y),
   wheel: (dy, x, y) => void map.onWheel(0, dy, x, y),
   turned: () => {
@@ -342,7 +353,6 @@ const full = new FullMap({
   may: () => menus.playing && !played,
   theme: () => cockpit.theme('group'),
   clock: () => game.clock.nextTransition(Date.now()),
-  look: () => lab.get().map.full,
   env: paneEnv,
   looks,
 });
@@ -401,9 +411,8 @@ const script: ScriptEngine = new ScriptEngine({
 
 /** `#map full`, also of a macro. The rest of `#map` is the search when it is typed (`coreSubmit`); from a script it is tt++'s, and does nothing here. */
 function mapCommand(args: string): boolean {
-  const m = /^\{?\s*full\s*\}?\s*\{?\s*(on|off|corners|band)?\s*\}?$/i.exec(args.trim());
+  const m = /^\{?\s*full\s*\}?\s*\{?\s*(on|off)?\s*\}?$/i.exec(args.trim());
   const how = m?.[1]?.toLowerCase();
-  if (how === 'corners' || how === 'band') lab.update({ map: { full: how } });
   if (m) full.toggle(how ? how !== 'off' : undefined);
   return !!m;
 }
@@ -800,8 +809,8 @@ Object.assign(globalThis, {
     const find = /^\s*#map\b\s*(.*?)\s*$/i.exec(text);
     if (find) {
       if (mapCommand(find[1]!)) return;
-      full.toggle(false);
-      if (!cockpit.isOn('map')) cockpit.setOn('map', true);
+      // (Over the map in all of a window the search and the cards are there.)
+      if (!full.on && !cockpit.isOn('map')) cockpit.setOn('map', true);
       return map.finder!.command(find[1]!);
     }
     if (sky) return sys(weather.command(sky[1]!));
@@ -851,7 +860,7 @@ Object.assign(globalThis, {
   coreMouse: (win: string, what: 'move' | 'down' | 'up' | 'leave' | 'press' | 'turn', x: number, y: number, shift: boolean): void => {
     if (played) return what === 'press' || what === 'turn' ? undefined : played.mouse(what, x, y, shift);
     // (Told of every press, also on what is not a pane.)
-    if (what === 'press') return cockpit.closeLists({ win, x, y });
+    if (what === 'press') return full.on && full.covers(win) ? full.press(x, y) : cockpit.closeLists({ win, x, y });
     if (what === 'turn') return full.on && full.covers(win) ? full.turn(x, y) : ownPopup(win) ? undefined : cockpit.right(win, x, y);
     if (what === 'down') poll.activity();
     if (full.on && full.covers(win)) return gate.as('hand', () => full.mouse(what, x, y, shift));
@@ -867,7 +876,11 @@ Object.assign(globalThis, {
     gate.as('hand', () => cockpit.wheel(win, x, y, dx, dy, shift));
   },
   coreField: (pane: string, id: number, type: FieldEvent['type'], text: string, seq: number): void =>
-    gate.as('hand', () => cockpit.field(pane, id, (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent, seq)),
+    gate.as('hand', () => {
+      const e = (type === 'key' ? { type, key: text } : type === 'cancel' ? { type } : { type, text }) as FieldEvent;
+      if (pane === FIELDS) full.field(id, e, seq);
+      else cockpit.field(pane, id, e, seq);
+    }),
   /** A pane's own window: its size, or that it was closed. */
   coreOwn(pane: string, c: number, r: number, w: number, h: number, dpr: number, pw: number, ph: number): void {
     if (!cockpit.has(pane)) return;
