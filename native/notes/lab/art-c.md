@@ -1,4 +1,6 @@
-# The near view of the land, direction c: the film at dusk
+# The near view of the land: the film at dusk
+
+Direction c of three (art-a, art-b, art-c), chosen by the owner on 24 December, with a's hobbit holes and b's cobbles. It is the only near view: the old houses, walls and mounds are gone.
 
 From some 30 px a room and nearer. The light and the air carry it: shade in every corner, warm windows that throw their light on the street, laid stone and turf with a grain of their own, a haze towards the sun.
 All of it is made in code; nothing is taken from anybody's pictures or models. Lies in `core/map3d/land/dusk/`; the rest of the land only calls it.
@@ -8,53 +10,61 @@ All of it is made in code; nothing is taken from anybody's pictures or models. L
 | File | What | Can it be taken alone |
 |---|---|---|
 | `kit.ts` | A builder of shapes with the shade in their corners reckoned in | yes, everything below uses it |
-| `houses.ts`, `folk.ts` | 21 kinds of house for a room alone, near and plain; who builds what (the atlas says who lives there, the room's name says what it is) | with `kit`, `glsl`, `matter`, `place` |
-| `halls.ts` | Houses of several rooms: one roof in pieces that meet (tiles, thatch, turf, leaf, hewn stone, boards), porches, chimneys | as above |
-| `insides.ts` | An open house: floor, walls cut off, and what the room is for (tavern, kitchen, bedroom, study, smithy, stable ...); hobbits' holes are furnished too (`den:`) | as above |
+| `houses.ts`, `folk.ts` | 21 kinds of house for a room alone, near and plain (some in two shapes, the Elves' in three: `home:elven:2`); who builds what (the atlas says who lives there, the room's name says what it is) | with `kit`, `glsl`, `matter`, `place` |
+| `halls.ts` | Houses of several rooms: one roof in pieces that meet (tiles, thatch, leaf, hewn stone, boards), on every house that is not a ruin, porches, chimneys | as above |
+| `insides.ts` | An open house: floor, walls cut off, and what the room is for (tavern, kitchen, bedroom, study, smithy, stable ...) | as above |
+| `hobbits.ts` | Hobbits' holes: closed, a hill with a round door, beds and a fence; open, cut out of its hill, whose edge is the outer wall | as above |
 | `yards.ts` | Walls, hedges, fences and gates by people; wells, lamps, carts, stalls, signposts, benches | as above |
 | `trees.ts` | Trees with leaves and needles, from 70 px a room; a grove round what elves have built (`grow.ts`) | yes |
-| `ground.ts`, `paint.ts` | The ground: cobbles and flags under mud, grass, earth, wet shores, the kerb of a barrow, a cave's mouth | needs `matter` and `touch` |
+| `ground.ts`, `paint.ts` | The ground: cobbles and flags with grass at their edges, mud, grass, earth, wet shores, the kerb of a barrow, a cave's mouth | needs `matter` and `touch` |
 | `matter.ts` | 14 materials, 512 x 512 each, painted on the card once | yes |
 | `touch.ts` | A sheet over the whole map, 6 dots a room: shade round what stands, the windows' light, paving | yes |
 | `glsl.ts` | The houses' shader; `film` (the tone) and `aired` (the haze), which the ground, trees and mist share; the glow round lamps | `film`/`aired` alone: two lines in each shader |
 
 Rules kept: a room's middle and its ways out are free (tested); hidden doors stay violet; a house one is in opens, and so does a hobbits' hill; nothing is baked while the view moves; a still picture asks for no frames.
 
-Seams outside the folder: `bake.ts` (`painters` takes another paint, `GROUND_GLSL` is exported), `grow.ts` (`built` off: no houses, walls or mounds; the elves' groves), `live.ts` (smoke comes from our chimneys, the mill's sails), `index.ts` (`Dusk` is made, drawn and let go; leaves are drawn twice).
+**Hidden doors**: a skin + `HIDES` (glsl.ts) makes a house's own door violet; one in another wall is a low leaf against it (`yard:doorSecret`, `place.ts` `secrets`). Hidden stairs: a violet runner on the steps, a violet tinge in a ladder or a kerb.
+**Stairs** (`../stairs.ts`) are of the houses' stuffs (`DUSK_GLSL`), pale among the Elves (`made` + 8), shaded and lit by `touch.ts` like the rest.
+**`Dusk.bare`**: the houses without a roof; everything else covers its stairs (`Style.covers`).
+
+Seams outside the folder: `bake.ts` (`painters` takes another paint, `GROUND_GLSL` is exported), `grow.ts` (`home`, `hole`: a hobbit's hole is a house among houses; the elves' groves), `live.ts` (smoke comes from our chimneys, the mill's sails), `index.ts` (`Dusk` is made, drawn and let go; leaves are drawn twice).
 
 ## How it keeps its price
 
 - What stands is drawn first as depth only, then coloured with `EQUAL`: each dot once, however many leaves lie behind each other. (A wood at 60 px a room: 64 ms before, 28 after, on a busy card.)
 - `textureLod` with the size reckoned once, not `textureGrad`. The sheet of `touch.ts` has smaller sizes: read whole from high up it was most of the ground's extra price.
-- From high up (26 dots a room and less) the ground has a program without what is only seen near.
+- From high up (34 dots a room and less) the ground has a program without what is only seen near.
 
-- Shapes by rank (`../rank.ts`): three of each house and wall; the far one (`far.ts`) has some twenty triangles in the same materials.
+- Shapes by rank (`../rank.ts`): three of each house and wall; the far one (`far.ts`) has some twenty triangles in the same materials, from 12 px down; small things and porches go at 13.
 - `discard` only in the program for trees with leaves: with it in the common one a wood cost 5 ms more, for the card then draws what is hidden too.
 - The sea of mist and its drift are reckoned only where there is some of it.
 - The finest sheets of the ground begin at 10 px a room, not 7: the smaller triangles cost 5 ms there and showed nothing.
 
 ## What it costs
 
-Milliseconds a frame with the view moving, 3456 x 2160, Iris Xe. The land of `native/lab` (669524ba) and this one take turns, frame by frame, in one page
-(`bench` in `look.mjs`; best eighth). The land's own coarser ground from 10 px down (ebbe6435) came after: at 8 and 9.5 px the old land may be some ms quicker than here. On battery, both alike; a busy card gives larger numbers for both.
+Milliseconds a frame with the view moving, 3456 x 2160, Iris Xe, on mains, nobody else on the card (25 December). The land of `native/lab` before the merge (2b95e28f) and this
+one, with everything in, take turns frame by frame in one page (`bench` in `look.mjs`; best eighth).
 
 | px a room | where | before | now | more |
 |---|---|---|---|---|
-| 110 | Bree | 10.2 | 12.5 | 2.3 |
-| 60 | Bree | 11.6 | 13.9 | 2.3 |
-| 60 | Bree, night | 12.2 | 14.5 | 2.3 |
-| 60 | Bree, seen lower | 15.6 | 17.7 | 2.1 |
-| 60 | a wood | 15.6 | 16.4 | 0.8 |
-| 30 | Bree | 17.5 | 20.5 | 3.0 |
-| 18 | Bree | 23.6 | 26.4 | 2.8 |
-| 12 | Bree | 22.1 | 23.4 | 1.3 |
-| 9.5 | Bree | 16.6 | 17.3 | 0.7 |
-| 8 | Bree | 16.5 | 16.9 | 0.4 |
-| 5 | Bree | 18.8 | 18.1 | -0.7 |
+| 110 | Bree | 9.4 | 11.5 | 2.1 |
+| 60 | Bree | 11.2 | 13.5 | 2.3 |
+| 60 | Bree, night | 10.9 | 13.1 | 2.2 |
+| 60 | Bree, seen lower | 14.2 | 16.3 | 2.1 |
+| 60 | a wood | 15.2 | 15.9 | 0.7 |
+| 30 | Bree | 16.1 | 17.5 | 1.4 |
+| 18 | Bree | 21.0 | 23.6 | 2.6 |
+| 12 | Bree | 17.5 | 17.8 | 0.3 |
+| 9.5 | Bree | 15.5 | 15.1 | -0.4 |
+| 8 | Bree | 16.1 | 15.9 | -0.2 |
+| 5 | Bree | 18.0 | 17.7 | -0.3 |
 
-In the app (`drag.sh land`) only the run at `ZOOM=-9` was undisturbed: 51-66 pictures/s against 57-66. The near ones were spoilt by others on the card, and
-that build is older than the last two savings: to be run again on a quiet machine, on mains.
-Getting ready: 1.4 s of work in all on a fairly calm machine, some 0.3 s more than before (2.3 s on a busy one). Triangles in the picture: 430 000 to 880 000 (`TRIANGLES=1`, tests/dusk.test.ts).
+In the app, full screen (`drag.sh land`, by turns, others on the card 1 %), pictures a second in the four seconds of a turn, then the wheel: near (`ZOOM=6`) 65, 66, 66, 65, 64 against 66, 66, 66, 66, 64;
+`ZOOM=-9` 66, 66, 64, 56, 60 against 65, 66, 65, 56, 60; `ZOOM=-16` 65, 66, 64, 65, 59 against 65, 65, 64, 64, 58. The hand is 12 to 15 ms ahead near, against 10 to 12.
+Getting ready: 1.45 s of work in all, the longest piece 122 ms. Triangles in the picture: `TRIANGLES=1`, tests/dusk.test.ts.
+
+To compare two builds in the app, look at the pictures too (`PICTURE=`): two trees built in one target folder may both get the first one's TypeScript, for cargo goes by the files' times.
+`touch app/build.rs` first, or give each a folder.
 
 ## Weather
 
@@ -63,14 +73,6 @@ snow lay thinner on roads in squares (now it goes over from room to room), and t
 
 ## Not done, or not good enough
 
-- Bag End from inside is a box with thick straight walls: a hobbit's hole should have round passages.
-- Tables, stools and other small things are spidery close by.
-- Rivendell's paving lies as islands in the grass with straight walks between; the elves' houses are much alike.
 - The outsides of large caves are a flat field of rock with a kerb.
-- Houses of very many rooms have no roof, as before, and stand out as brown floors from high up.
-- Not looked at in the app's own window by eye, nor on Windows or macOS.
-
-## Next
-
-1. `drag.sh land` on a quiet machine, both builds, at 0, 6 and -9 notches.
-2. Round walls for hobbits' holes; then the elves' courts.
+- Rivendell still has many marks of ways up and down: they are what the map knows, and are left.
+- Not looked at on Windows or macOS.

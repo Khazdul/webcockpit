@@ -32,7 +32,6 @@ interface Style {
 const STYLE: Readonly<Record<Roof, Style>> = {
   tiled: { w: 0.405, eave: 0.41, ridge: 0.93, over: 0.075, bend: (d) => 1 - d - 0.10 * Math.sin(Math.PI * d) * d, part: M.ROOF, soft: 1, peaks: true },
   straw: { w: 0.385, eave: 0.235, ridge: 0.72, over: 0.10, bend: (d) => 1 - d ** 1.35, part: M.ROOF, soft: 0.3, peaks: false },
-  turf: { w: 0.43, eave: -0.12, ridge: 0.5, over: 0.09, bend: (d) => 0.5 + 0.5 * Math.cos(Math.PI * d ** 1.35), part: M.TURF, soft: 0.1, peaks: false },
   leafed: { w: 0.33, eave: 0.43, ridge: 0.94, over: 0.15, bend: (d) => (1 - d) ** 1.55, part: M.ROOF, soft: 0.6, peaks: true },
   hewn: { w: 0.42, eave: 0.42, ridge: 0.66, over: 0.0, bend: (d) => (d < 0.42 ? 1 : d < 0.72 ? 0.56 : 0.0), part: M.WALL, soft: 1, peaks: false },
   boards: { w: 0.40, eave: 0.30, ridge: 0.76, over: 0.07, bend: (d) => 1 - d, part: M.ROOF, soft: 1, peaks: true },
@@ -50,17 +49,11 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean, bare = false)
   const out = (x: number, y: number): number => {
     const [ax, ay] = [Math.abs(x), Math.abs(y)];
     const [h, v] = [x > 0 ? arms.e : arms.w, y > 0 ? arms.n : arms.s];
-    // (A hill has no corners.)
-    if (roof === 'turf') {
-      const m = 0.52;
-      if (!h && !v) return Math.hypot(ax, ay);
-      if (h && v) { const [p, q] = [Math.max(0, m - ax), Math.max(0, m - ay)]; return Math.min(Math.min(ax, ay), Math.max(0, m - Math.hypot(p, q)) + 0.02); }
-    }
     return h && v ? Math.min(ax, ay) : h ? ay : v ? ax : Math.max(ax, ay);
   };
-  const high = (x: number, y: number): number => s.eave + (s.ridge - s.eave) * s.bend(Math.min(1, out(x, y) / far)) + (roof === 'turf' ? 0.018 * Math.sin(x * 9 + y * 5) * Math.cos(y * 8 - x * 3) * (1 - Math.min(1, out(x, y) / far)) : 0);
+  const high = (x: number, y: number): number => s.eave + (s.ridge - s.eave) * s.bend(Math.min(1, out(x, y) / far));
   // Lines of the roof: finer where it bends; the same on both sides of the middle, so that valleys and hips are sharp.
-  const steps = bare ? (roof === 'turf' ? [0, 0.62, 0.95] : [0, 1]) : roof === 'hewn' ? [0, 0.41, 0.425, 0.71, 0.725, 1] : fine ? (s.soft < 1 ? [0, 0.18, 0.36, 0.54, 0.72, 0.88, 1] : [0, 0.33, 0.66, 1]) : [0, 0.5, 1];
+  const steps = bare ? [0, 1] : roof === 'hewn' ? [0, 0.41, 0.425, 0.71, 0.725, 1] : fine ? (s.soft < 1 ? [0, 0.18, 0.36, 0.54, 0.72, 0.88, 1] : [0, 0.33, 0.66, 1]) : [0, 0.5, 1];
   const half = (goes: boolean): number[] => {
     const l = steps.map((t) => t * far).filter((t) => t < 0.499 && !(bare && goes && t > 0));
     if (goes) l.push(0.5);
@@ -93,7 +86,7 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean, bare = false)
   const thick = roof === 'straw' ? 0.06 : 0.035;
   const sides = [[0, n, w, e], [1, e, n, so], [2, so, e, w], [3, w, so, n]] as const; // which, goes on, what is to its right and left seen from outside
   for (const [q, goes, rightOn, leftOn] of sides) {
-    if (goes || roof === 'turf') continue;
+    if (goes) continue;
     // As a front that looks to −y: N is turned half round, E a quarter.
     const turn = [Math.PI, Math.PI / 2, 0, -Math.PI / 2][q]!;
     const [l0, l1] = [leftOn ? -0.5 : -s.w, rightOn ? 0.5 : s.w];
@@ -167,7 +160,7 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean, bare = false)
     });
   }
   // Where two wings meet and nothing lies between them the walls come in.
-  if (roof !== 'turf') for (const [a, b, x, y] of [[n, e, 1, 1], [so, e, 1, -1], [so, w, -1, -1], [n, w, -1, 1]] as const) {
+  for (const [a, b, x, y] of [[n, e, 1, 1], [so, e, 1, -1], [so, w, -1, -1], [n, w, -1, 1]] as const) {
     if (!a || !b) continue;
     const p = roof === 'boards' ? M.PLANK : M.WALL;
     k.quad([x * s.w, y * 0.5, DEEP], [x * s.w, y * s.w, DEEP], [x * s.w, y * s.w, s.eave], [x * s.w, y * 0.5, s.eave], p).quad([x * s.w, y * s.w, DEEP], [x * 0.5, y * s.w, DEEP], [x * 0.5, y * s.w, s.eave], [x * s.w, y * s.w, s.eave], p);
@@ -182,7 +175,6 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean, bare = false)
     if (piece === 'along') k.put(0, 0, 0, Math.PI / 2, () => dormer(k, 0, 0.27, 0.54)).put(0, 0, 0, -Math.PI / 2, () => dormer(k, 0, 0.27, 0.54));
     if (piece === 'corner' || piece === 'tee') k.put(0, 0, 0, -Math.PI / 2, () => dormer(k, 0, 0.27, 0.54));
   }
-  if (fine && roof === 'turf') for (let i = 0; i < 5; i++) { const [x, y] = [Math.sin(i * 4.1 + PIECES.indexOf(piece)) * 0.36, Math.cos(i * 2.7) * 0.36]; k.lump([x, y, high(x, y) + 0.015], [0.05, 0.05, 0.035], 0, 0.3, i + 3, i % 2 ? M.LEAF : M.BLOOM); }
   if (fine && roof === 'leafed' && (piece === 'end' || piece === 'corner')) {
     k.lathe(0, 0, [[0.085, 0.76], [0.07, 0.83]], 8, M.PALE, 1).lathe(0, 0, [[0.058, 0.83], [0.058, 0.95]], 8, M.LAMP, 1).lathe(0, 0, [[0.115, 0.935], [0.05, 1.01], [0.02, 1.1], [0, 1.28]], 8, M.ROOF, 0.5).gleam(0, -0.07, 0.89, 0.12);
   }
@@ -207,27 +199,6 @@ function arch(k: Kit, half: number, z: number, h: number): void {
 export function porch(roof: Roof, inn: boolean): Model {
   const k = new Kit();
   const s = STYLE[roof];
-  if (roof === 'turf') {
-    // A round door in a front of plaster, the turf over it like a brow.
-    k.put(0, 0, 0, 0, () => {
-      const n = 12;
-      for (let i = 0; i < n; i++) {
-        const [a, b] = [Math.PI - (i / n) * Math.PI, Math.PI - ((i + 1) / n) * Math.PI];
-        const at = (t: number, g: number): V => [Math.cos(t) * (0.3 + g), -0.4 - 0.08 * Math.sin(t), Math.sin(t) * (0.3 + g)];
-        const [p, q] = [at(a, 0), at(b, 0)];
-        k.quad([p[0], p[1], -0.2], [q[0], q[1], -0.2], q, p, M.WALL, { nv: 2 });
-        const [r, t] = [at(a, 0.05), at(b, 0.05)];
-        k.quad([p[0], p[1] - 0.035, p[2] - 0.02], [q[0], q[1] - 0.035, q[2] - 0.02], [t[0], t[1] - 0.02, t[2]], [r[0], r[1] - 0.02, r[2]], M.TURF, { soft: 0.2 });
-        k.quad([r[0], r[1] - 0.02, r[2]], [t[0], t[1] - 0.02, t[2]], [t[0] * 0.9, -0.2, t[2] * 1.02 + 0.01], [r[0] * 0.9, -0.2, r[2] * 1.02 + 0.01], M.TURF, { soft: 0.2 });
-      }
-      k.put(0, -0.478, 0, 0, () => {
-        k.disc(0, -0.02, 0.135, 0, 0.112, 18, M.DOOR).hoop(0, 0, -0.045, 0.135, 0.11, 0.145, 20, M.STONE).lump([0, -0.03, 0.135], [0.012, 0.012, 0.012], 0, 0, 1, M.GOLD).box(-0.13, 0.13, -0.08, 0, -0.2, 0.01, M.STONE, 'nb');
-        k.box(0.166, 0.19, -0.05, -0.026, 0.165, 0.2, M.LAMP, '').gleam(0.178, -0.05, 0.18, 0.12);
-      });
-      for (const x of [-0.215, 0.215]) k.put(x, -0.452, 0, 0, () => { k.disc(0, -0.012, 0.125, 0, 0.045, 12, M.ROUND).hoop(0, 0, -0.026, 0.125, 0.043, 0.06, 12, M.BEAM).gleam(0, -0.02, 0.125, 0.09); });
-    });
-    return k.done();
-  }
   k.put(0, -s.w - (roof === 'tiled' ? 0.002 : 0), 0, 0, () => {
     if (roof === 'hewn') {
       for (const x of [-1, 1]) k.box(x * 0.12 - 0.035, x * 0.12 + 0.035, -0.06, 0, -0.2, 0.3, M.STONE, 'nb');
@@ -261,18 +232,14 @@ export function porch(roof: Roof, inn: boolean): Model {
 export function fill(roof: Roof): Model {
   const k = new Kit();
   const s = STYLE[roof];
-  if (roof === 'turf') k.lathe(0, 0, [[0.92, 0.25], [0.8, 0.40], [0.64, 0.51], [0.46, 0.58], [0.26, 0.625], [0, 0.64]], 22, M.TURF, 0.1);
-  else {
-    const [r, z, top] = [0.5, s.ridge - 0.012, s.ridge + (roof === 'hewn' ? 0.02 : 0.16)];
-    for (let q = 0; q < 4; q++) k.put(0, 0, 0, (q * Math.PI) / 2, () => k.tri([-r, -r, z], [r, -r, z], [0, 0, top], s.part, undefined, s.soft));
-  }
+  const [r, z, top] = [0.5, s.ridge - 0.012, s.ridge + (roof === 'hewn' ? 0.02 : 0.16)];
+  for (let q = 0; q < 4; q++) k.put(0, 0, 0, (q * Math.PI) / 2, () => k.tri([-r, -r, z], [r, -r, z], [0, 0, top], s.part, undefined, s.soft));
   return k.done();
 }
 /** A chimney at a house's side, and one that stands in its roof. */
 export function chimney(roof: Roof): Model {
   const k = new Kit();
-  if (roof === 'turf') stack(k, 0.05, 0.08, 0.3, 0.66, 0.1, 0.1, { neck: 0 });
-  else if (roof === 'tiled') stack(k, 0, -0.43, DEEP, 1.12, 0.21, 0.13, { pots: 2, neck: 0.55 });
+  if (roof === 'tiled') stack(k, 0, -0.43, DEEP, 1.12, 0.21, 0.13, { pots: 2, neck: 0.55 });
   else if (roof === 'hewn') stack(k, 0.1, 0.1, 0.6, 0.86, 0.13, 0.13, { pots: 0, neck: 0, part: M.WALL });
   else stack(k, 0.06, 0.05, 0.4, 0.9, 0.14, 0.14, { neck: 0 });
   return k.done();

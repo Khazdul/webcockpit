@@ -1,8 +1,8 @@
 # Track `land`: the map in 3D, and the landscape
 
 What it does. The map as a land one looks down on (`core/map3d/`, ground: `ground3d.md`): mountains, woods by region (Lórien golden,
-Mirkwood dark, pines on the heights), rivers that run where the map says, roads, towns with a house a room, larger buildings open from
-above, sun, moon, weather, the player's lantern. The game's hour and weather give the light. Unmapped land is a sea of mist.
+Mirkwood dark, pines on the heights), rivers that run where the map says, roads, towns with a house a room, houses that open
+when one is in them (near by: `art-c.md`), sun, moon, weather, the player's lantern. The game's hour and weather give the light. Unmapped land is a sea of mist.
 As a map: the ways out as arrows round the token (gold; brown a door, violet a hidden one, blue up and down), symbols from the tileset
 on discs by kind (blue water, brown shop, red danger, violet guild, green stable and coach): below 74 CSS px a room one a room and only
 the important ones, all from there on or under the mouse. Caves are low rock from outside, cut open and lit when one is in one; in a cave or a house

@@ -15,7 +15,7 @@ export const HOMES = [
 ] as const;
 export type Home = (typeof HOMES)[number];
 /** How a house of several rooms is roofed (halls.ts); none: it is open from above. */
-export const ROOFS = ['tiled', 'straw', 'turf', 'leafed', 'hewn', 'boards'] as const;
+export const ROOFS = ['tiled', 'straw', 'leafed', 'hewn', 'boards'] as const;
 export type Roof = (typeof ROOFS)[number];
 
 /** How each people of the atlas builds. */
@@ -84,8 +84,8 @@ export function homeOf(name: string, folk: number, v: number): Home {
   return v < 0.36 ? 'timber' : v < 0.62 ? 'gabled' : v < 0.85 ? 'cottage' : 'shop';
 }
 
-/** The roof over several rooms, or null: only what has none, ruins. */
-export function roofOf(names: readonly string[], folk: number): Roof | null {
+/** The roof over several rooms, or null: only what has none, ruins. `turf`: dug into a hill (hobbits.ts). */
+export function roofOf(names: readonly string[], folk: number): Roof | 'turf' | null {
   const n = names.length;
   const share = (re: RegExp): number => names.filter((s) => re.test(s)).length / n;
   if (share(SAYS.ruin) > 0.3) return null;
