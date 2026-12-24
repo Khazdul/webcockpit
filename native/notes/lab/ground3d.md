@@ -65,6 +65,7 @@ is one step), fainter with each, and fainter still where there are more than som
   In the fog of war only when both rooms have been seen. None below 12 px a room.
 - The board keeps its cords (`Board.strings`), the flat map MMapper's lines (`setConnections` in `../src/map/render/webgl.ts`; the web never calls it).
 - How many near a character: half the rooms of Bree have 3 or fewer (at most 11), Moria 3 (14), Lórien 7 (40), the Old Forest 9 to 11, and 130 to 173 in its maze.
+- Cost in that maze, the worst place (1400 x 900 at 2, charging): near 1.0 ms a frame, all 1.8, on 14.4; at 13 px a room all 2.0 on 15.9.
 
 **Up and down** (`stairs.ts`, pure, for every style): `stairsOf(world)`: `all` and `at(room, 0 up | 1 down)`, each a `Way`: `what` (up: stair, ladder, cliff, bank,
 tree; down: well, hatch, steps, pit, drop, mouth, trail; null on water), `made` (wood, stone, rock, earth), where (`x`, `y` 0..1 in the room, `size` x `HALF`), `hidden`,
