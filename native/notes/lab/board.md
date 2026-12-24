@@ -21,11 +21,12 @@ Today's map as a finely made board game: the chosen tileset on pieces with a thi
 4. The right button turns it; the compass turns it back.
 5. `goto terrain cavern 40` on the stand-in, and the layers Aggressive mobs and Hidden doors.
 
-**Cost** (Iris Xe, 1700 x 1100 dots, on mains, in `look.mjs`, the camera moving; medians at a load of 10): 4.7 ms near, 6.4 at zoom 0.3, 7.2 at zoom 0.08,
-9.6 with two layers lit. The longest single one was 29 ms. Not measured as a frame rate in the app's window. Nothing moves: no frames are asked for.
-Getting ready: 0.2 to 1.0 s by the machine's load, some 5 ms at a time; the flat map shows meanwhile. The longest single step is compiling the table's
-shader, about 50 ms in the browser, once when the board is chosen (it cannot be split; not measured in the app). Its other shaders are compiled at the
-same moment, which is not in that number.
+**Cost** (Iris Xe, on mains)
+- In the app (`--trace`, the pane some 1000 x 840 dots, two layers lit, the wheel turning): 62 turns of the map's thread a second, median 6.5 ms, nine of ten
+  under 14, the longest 21. Nothing moves: the map is gone from the trace.
+- In `look.mjs` at 1700 x 1100 dots with the camera moving, medians: 7.3 ms in Bree with layers, way and pins, 7.5 with fog, 3.7 in Moria, 7.0 far out.
+- Getting ready: 0.2 to 1.0 s by the machine's load, mostly 5 ms at a time; the flat map shows meanwhile. The table's shader is compiled in one step that
+  cannot be split: 90 to 170 ms in the browser. In the app the longest hold of the map's thread in the first five seconds was 125 ms, whatever caused it.
 
 **Not done**
 - The middle of a cord from one's own room is thin over light tiles.
