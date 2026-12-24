@@ -19,6 +19,8 @@ it('has the text of its own commands, with the sign, without it, and of the webâ
   expect(said('runs')).toMatch(/remove takes away/);
   expect(said('#login')).toMatch(/password/);
   expect(said('weather')).toMatch(/rain night/);
+  expect(said('weather')).toMatch(/\| life \|/);
+  expect(said('settings').replace(/\s+/g, ' ')).toMatch(/Appearance, Text, Mapper, Docks \(.*\), Weather and Notices, and/);
   expect(said('connect')).toMatch(/#reconnect/);
   expect(said('al')).toMatch(/#alias/);
   expect(said('nonsense')).toMatch(/No help for/);

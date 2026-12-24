@@ -20,7 +20,7 @@ const OWN: readonly HelpSection[] = [
   command('reconnect', ['#reconnect', '#connect', '#disconnect'], ['#reconnect closes the connection to the game and makes a new one; #connect and #disconnect do one of the two. While disconnected, Enter connects as well.'], ['#reconnect'], ['reconnect', 'connect', 'disconnect']),
   command('runs', ['#runs', '#runs save [number] [1-5]', '#runs remove number'], [`${typed} Alone, lists the recorded runs. save keeps one, with stars if they are given: the one with that number in the list, or without a number the latest. What is played of an evening after it was saved is saved with it. remove takes away one that is not saved; those go by themselves after 14 days. History, on the start page, shows them all.`], ['#runs', '#runs save 1 4']),
   command('sync', ['#sync'], [`${typed} Fetches what is new in the account, sends what is new here, and says how it went.`]),
-  command('weather', ['#weather', '#weather words', '#weather off', '#weather balloon', '#weather demo [sunrise | sunset | snow | birds | rain | places]', '#weather stop'], [`${typed} Tries a weather out over the game's own, by one word or several; a word it does not know lists them all. off shows none. Alone, it gives the game's weather back. #weather balloon flies a balloon with a notice. #weather demo plays all of it in about three minutes and says what to look at; with a word, that one alone. #weather stop ends it.`], ['#weather rain night', '#weather', '#weather demo'], ['weather']),
+  command('weather', ['#weather', '#weather words', '#weather off', '#weather balloon', '#weather demo [sunrise | sunset | snow | birds | rain | life | places]', '#weather stop'], [`${typed} Tries a weather out over the game's own, by one word or several; a word it does not know lists them all. off shows none. Alone, it gives the game's weather back. #weather balloon flies a balloon with a notice. #weather demo plays the sky and the places and says how long it takes and what to look at; with a word, that one alone: life is all that lives and grows in it. #weather stop ends it.`], ['#weather rain night', '#weather', '#weather demo'], ['weather']),
 ];
 
 /** The sections in the web's order, the commands by name. */
@@ -31,6 +31,8 @@ export function manual(): HelpSection[] {
     text: q.text
       // (There is no phone with this app.)
       .map((t) => t.replace(/^On a phone, where there is no menu bar, .*? (?=The full name is needed\.)/, '').replace(/ On a phone it opens .*? instead\./, ''))
+      // (The tabs are named otherwise here, and there is one more.)
+      .map((t) => t.replace('Appearance, Text input, Mapper,', 'Appearance, Text, Mapper,').replace(' and Weather effects, and every', ', Weather and Notices, and every'))
       .map((t) => t.replace(/Drop the files on its page or choose them, .* files it #reads; a receipt then shows .*$/, 'Name the file there; Tab completes its path. A file it #reads is imported on its own. The page then says how much was translated, kept as #nop or skipped.')),
   }));
   const commands = [...web.filter((q) => q.group === 'commands'), ...OWN].sort((a, b) => (a.heading < b.heading ? -1 : 1));
