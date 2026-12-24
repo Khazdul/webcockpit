@@ -8,7 +8,7 @@ import type { RoomLayers } from '../../../src/map/render/renderer';
 import { LitField, nearness, softLevel } from '../map-render/field';
 import { gridOf as squares, rawGrid, softGrid } from '../map-render/light-grid';
 import type { FogNow } from '../fog/fog';
-import { FOG_UNIT, UNSEEN_GLSL } from '../fog/unseen';
+import { FOG_UNIT, UNSEEN_GLSL, setFog } from '../fog/unseen';
 import type { Camera } from './camera';
 import { type GL, Mesh, Program, texture } from './gl';
 import { HEIGHT_GLSL } from './light';
@@ -105,7 +105,7 @@ export class Drape {
       if (this.floor !== layer || !this.rooms) this.mask(layer);
       veil.use().mat4('uView', cam.matrix).set('uGrid', ...gridOf(o)).tex('uCorner', 1, this.corner).set('uUp', up).set('uOwn', this.own ? 1 : 0);
       veil.set('uBox', box.x, box.y, box.w, box.h).tex('uRooms', 0, this.rooms).set('uShare', 0.42 + 0.08 * near);
-      veil.tex('uFog', FOG_UNIT, fog?.tex ?? null).set('uFogGrid', ...(fog?.grid ?? [0, 0, 0, 0])).set('uFogLift', fog?.lift ?? 1);
+      setFog(veil, fog);
       mesh.draw();
     }
     const u = field.use(layer, cam.scale * cam.dpr, cam.dpr);

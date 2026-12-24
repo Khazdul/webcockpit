@@ -114,7 +114,7 @@ export class StyledRenderer implements Renderer {
     this.style.setWorld(w);
     const height = this.style.height ?? ((x: number, y: number) => heightAt(w, x, y));
     this.cam.setGround(height, this.style.top ?? w.top);
-    this.overlay!.setWorld(w);
+    this.overlay!.setWorld(w, this.style.height, this.style.look);
     this.drapeOver();
   }
   /** In 3D now. */

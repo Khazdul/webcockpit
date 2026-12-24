@@ -6,7 +6,7 @@ import type { Scene } from '../../../src/map/scene';
 import type { FogNow } from '../fog/fog';
 import type { Camera } from './camera';
 import { type GL, texture } from './gl';
-import type { Drawing } from './labels';
+import type { Drawing, Hand, HandName } from './labels';
 import type { Light } from './light';
 import type { Overlay, Ribbons } from './overlay';
 import type { World } from './world';
@@ -34,7 +34,18 @@ export interface Frame {
   ground(others?: (r: Ribbons, height: (room: number, x: number, y: number) => number) => void): void;
 }
 
+/** How what lies on every style's ground is drawn, where a style wishes it otherwise. Colours 0..1. */
+export interface Look {
+  hands?: Partial<Record<HandName, Hand>>;
+  /** The way: a dotted line of this colour; the ring one stands in. */
+  path?: readonly [number, number, number];
+  ring?: readonly [number, number, number];
+  /** The player's token is set in a seal of wax. */
+  seal?: boolean;
+}
+
 export interface Style {
+  readonly look?: Look;
   /** The heights it draws, when not the world's own (a flat board): what the camera, the mouse and the tokens go by. */
   readonly height?: (x: number, y: number) => number;
   /** Its highest point, with `height`. */

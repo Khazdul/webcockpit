@@ -170,6 +170,10 @@ pub struct Gfx {
     data: Vec<f32>,
     /// Left, top, right, bottom: nothing is drawn outside.
     pub clip: Option<[f32; 4]>,
+    /// How much of what is given now shows: boxes, letters and sheets.
+    pub fade: f32,
+    /// The map's pane, while its picture is one for all of the window (full.rs): it shows the middle.
+    pub hole: Option<[f32; 4]>,
     pub cell: Cell,
     /// The map as it is now.
     pub map: Option<Picture>,
@@ -215,7 +219,7 @@ impl Gfx {
             gl.uniform_1_i32_slice(gl.get_uniform_location(prog, "sheet").as_ref(), &std::array::from_fn::<i32, SHEETS, _>(|i| i as i32 + 2));
             gl.get_uniform_location(prog, "view")
         };
-        let mut g = Gfx { gl, prog, view, ctx: ScaleContext::new(), font: font::current(), origin: (0.0, 0.0), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, cell, map: None, layers: (Layers::default(), 0.0, 0.0), sheets: vec![], cells: vec![], laid_to: 0, laid: vec![], glass: None, blurs: vec![], bound: [None; SHEETS] };
+        let mut g = Gfx { gl, prog, view, ctx: ScaleContext::new(), font: font::current(), origin: (0.0, 0.0), glyphs: HashMap::new(), everyday: [None; 512], icons: HashMap::new(), pen: (0, 0, 0), data: vec![], clip: None, fade: 1.0, hole: None, cell, map: None, layers: (Layers::default(), 0.0, 0.0), sheets: vec![], cells: vec![], laid_to: 0, laid: vec![], glass: None, blurs: vec![], bound: [None; SHEETS] };
         g.set_cell(cell);
         g
     }
@@ -303,7 +307,10 @@ impl Gfx {
     }
 
     /// A box of the atlas (`at`) on the screen, cut to the clip.
-    fn quad(&mut self, mut p: [f32; 4], mut at: [f32; 4], c: [f32; 4]) {
+    fn quad(&mut self, mut p: [f32; 4], mut at: [f32; 4], mut c: [f32; 4]) {
+        if c[3] > 0.0 {
+            c[3] *= self.fade;
+        }
         if let Some([l, t, r, b]) = self.clip {
             let (x0, y0, x1, y1) = (p[0].max(l), p[1].max(t), (p[0] + p[2]).min(r), (p[1] + p[3]).min(b));
             if x0 >= x1 || y0 >= y1 {
@@ -486,7 +493,7 @@ impl Gfx {
             self.laid.push((self.data.len() / STRIDE, *tex));
             self.data.extend(r);
             self.data.extend(uv);
-            self.data.extend([p.opacity, slot, 0.0, -2.0]);
+            self.data.extend([p.opacity * self.fade, slot, 0.0, -2.0]);
         }
     }
 

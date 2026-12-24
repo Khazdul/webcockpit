@@ -35,6 +35,8 @@ export interface FogNow {
   /** 1: the fog is gone, whatever the picture says. */
   lift: number;
   look: FogLook;
+  /** Rooms entered for the first time just now, the newest first: their middles, and an age from 0 to 1 (1.3 s). Frames come by themselves while there are any. */
+  moments: readonly Moment[];
   /** How clear it is at a point, 0..1, with `lift`. */
   at(x: number, y: number): number;
 }
@@ -280,15 +282,19 @@ export class Fog {
     (this.veil ??= new Veil(gl)).draw({
       look: this.look, tex: this.tex!, field: this.field!, view, w, h, dpr, time: this.time, back: this.back,
       lift: this.lift * this.lift * (3 - 2 * this.lift),
-      moments: this.moments.map((m) => ({ x: m.x, y: m.y, age: (now - m.at) / (MOMENT * 1000) }) satisfies Moment),
+      moments: this.fresh(),
     });
+  }
+  private fresh(): Moment[] {
+    const now = this.h.now();
+    return this.moments.map((m) => ({ x: m.x, y: m.y, age: (now - m.at) / (MOMENT * 1000) }));
   }
   /** For a look in 3D; null: there is none. */
   frame(gl: GL, view: View): FogNow | null {
     if (!this.begin(gl, view)) return null;
     const { lift } = this;
     const f = this.field!;
-    return { tex: this.tex!, grid: [f.x0, f.y0, f.w, f.h], lift, look: this.look, at: (x, y) => Math.max(lift, f.at(x, y)) };
+    return { tex: this.tex!, grid: [f.x0, f.y0, f.w, f.h], moments: this.fresh(), lift, look: this.look, at: (x, y) => Math.max(lift, f.at(x, y)) };
   }
   private free(): void {
     if (this.tex) this.gl?.deleteTexture(this.tex);

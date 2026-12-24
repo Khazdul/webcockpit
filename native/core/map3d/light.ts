@@ -3,7 +3,7 @@
 // the numbers a shader needs, gliding from one to the next. Pure.
 
 import type { FogNow } from '../fog/fog';
-import { FOG_UNIT, UNSEEN_GLSL } from '../fog/unseen';
+import { UNSEEN_GLSL, setFog } from '../fog/unseen';
 import type { PlaceKind } from '../place';
 import type { Program } from './gl';
 
@@ -146,8 +146,7 @@ export function setLight(p: Program, l: Readonly<Light>, eye: { x: number; y: nu
   p.set('uSunDir', ...l.dir).set('uSunCol', ...l.sun).set('uSkyCol', ...l.sky).set('uGroundCol', ...l.ground);
   p.set('uMist', ...l.mist, l.haze).set('uEye', eye.x, eye.y, eye.z, middle);
   p.set('uNow', l.night, l.wet, l.snow, l.time).set('uOutside', l.outside);
-  // (Always given its own unit: two kinds of picture in one is a fault.)
-  p.tex('uFog', FOG_UNIT, l.fog?.tex ?? null).set('uFogGrid', ...(l.fog?.grid ?? [0, 0, 0, 0])).set('uFogLift', l.fog?.lift ?? 1);
+  setFog(p, l.fog);
   p.set('uLantern', ...(you ?? [0, 0, -99]), you ? l.lantern : 0);
 }
 
