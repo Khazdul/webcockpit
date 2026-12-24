@@ -16,6 +16,7 @@ import { isPortraitId } from '../../../src/panes/portrait';
 import { HOVER_REST_MS, HOVER_SLOP_PX } from '../../../src/panes/map-hover';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import { isLight } from '../../../src/theme/color';
+import { surfaceColors } from '../../../src/theme/surface';
 import type { Cockpit, Pane } from '../cockpit';
 import { lab } from '../lab-now';
 import { compassBox } from '../map3d/compass';
@@ -26,7 +27,9 @@ import type { ExitHint, ExitsLine } from '../exits-line';
 import type { MapFiles } from '../map-files';
 import type { Looks } from '../looks';
 import { type Scene, hex } from '../scene';
+import { Parts } from '../sheets';
 import { drawn } from '../ui/art';
+import { legend } from '../ui/legend';
 import { roomBox } from '../ui/room-box';
 import type { PaneEnv } from './builtin';
 
@@ -121,7 +124,12 @@ export class MapView implements Pane {
       this.light.on(style !== 'flat');
     };
     this.style = styled;
-    this.unlab = lab.subscribe((n, w) => n.map.style !== w.map.style && !this.idle && styled());
+    this.unlab = lab.subscribe((n, w) => {
+      if (n.map.style !== w.map.style && !this.idle) styled();
+      if (n.map.layers === w.map.layers) return;
+      if (!this.idle) this.layers();
+      env.changed(this); // the legend
+    });
     if (game) return;
     // Another map file: the old one shows until it is read.
     env.files.store.subscribe(() => thread.state !== 'idle' && this.load());
@@ -132,7 +140,7 @@ export class MapView implements Pane {
       mark: (id, target, style, ms, focus) => say({ t: 'mark', id, target, style, ms, focus }),
       unmark: (id) => say({ t: 'unmark', id }),
       ask: (req, ask) => say({ t: 'ask', req, ask }),
-      shown: () => thread.state === 'ready' && this.size.cols > 0,
+      shown: () => thread.state === 'ready' && (this.size.cols > 0 || !!this.whole),
     });
   }
   /** The map in 3D (map3d/): its light, the look chosen, and whether it is turned from north. */
@@ -176,8 +184,17 @@ export class MapView implements Pane {
     this.sync();
   }
 
+  /** For a while it is so big, logical px, whatever its pane is (full-map.ts). The view's middle stays. */
+  private whole: { w: number; h: number } | null = null;
+  wholly(size: { w: number; h: number } | null): void {
+    this.whole = size;
+    this.leave();
+    this.sync();
+  }
+
   private css(): { width: number; height: number; dpr: number } {
     const c = this.env.cell();
+    if (this.whole) return { width: this.whole.w, height: this.whole.h, dpr: c.dpr };
     if (this.fill) return { width: this.fill.w, height: this.fill.h, dpr: c.dpr };
     return { width: (this.size.cols * c.w) / c.dpr, height: (this.size.rows * c.h) / c.dpr, dpr: c.dpr };
   }
@@ -192,7 +209,7 @@ export class MapView implements Pane {
   sync(): void {
     if (thread.by !== this) return;
     const { cols, rows } = this.size;
-    const shown = cols > 0 && rows > 0 && this.env.cell().w > 0;
+    const shown = (!!this.whole || (cols > 0 && rows > 0)) && this.env.cell().w > 0;
     if (!shown || thread.state === 'failed') {
       if (this.sent !== '' && thread.state !== 'failed') say({ t: 'visible', visible: false });
       this.sent = '';
@@ -209,6 +226,11 @@ export class MapView implements Pane {
     }
     this.sent = key;
     this.forward(thread.state === 'ready');
+  }
+
+  /** What is lit over the map; not in a played run, where nobody could put it out. */
+  private layers(): void {
+    say({ t: 'layers', ids: this.game ? [] : lab.get().map.layers });
   }
 
   /** No pane shows it: the thread still says what the exits line wants, once the character is somewhere. It draws nothing. */
@@ -228,6 +250,7 @@ export class MapView implements Pane {
     this.told = this.handed = true;
     this.sentBg = '';
     say({ t: 'npcs', mode: this.env.settings.get().mapper.npcMode });
+    this.layers();
     say({ t: 'assets', assets: this.assets() });
     say({ t: 'persistIds', on: !this.game });
     this.style();
@@ -237,6 +260,7 @@ export class MapView implements Pane {
     thread.notice = 'Loading the map…';
     say({ t: 'init', protocol: MAP_PROTOCOL_VERSION, ...css, assets: this.assets(), ...this.background() });
     say({ t: 'npcs', mode: this.env.settings.get().mapper.npcMode });
+    this.layers();
     say({ t: 'persistIds', on: !this.game });
     this.told = true;
     this.style();
@@ -396,9 +420,29 @@ export class MapView implements Pane {
     }
     if (!this.background().transparent) s.rect(0, 0, cols, rows, hex(this.background().background));
     s.map(0, 0);
+    if (!this.game) this.legend(s);
     if (thread.notice) s.text(1, Math.floor(rows / 2), thread.notice, hex(t.ramp.label));
   }
   private sentBg = '';
+
+  private readonly parts = new Parts();
+  /** The colours of what is lit; a press on one puts it out. */
+  private legend(s: Scene): void {
+    const ids = lab.get().map.layers;
+    if (!ids.length) return;
+    const over = s.over?.startsWith('legend:') ? s.over.slice(7) : null;
+    if (over !== null) this.unhover();
+    const sf = surfaceColors(this.env.settings.get().appearance.bg);
+    const { width, height, dpr } = this.css();
+    const px = s.cell.w / 0.60205;
+    const l = legend(ids, sf, width, height, px, dpr, over);
+    if (!l) return;
+    s.above.push({ ...this.parts.get('legend', JSON.stringify([ids, sf, width, height, px, dpr, over]), () => l.svg), at: l.at });
+    for (const p of l.parts) {
+      const go = p.id === null ? null : () => lab.update({ map: { layers: p.id === 'all' ? [] : ids.filter((x) => x !== p.id) } });
+      s.spot(l.at.x + p.rect.x, l.at.y + p.rect.y, p.rect.w, p.rect.h, `legend:${p.id ?? ''}`, p.tip, go);
+    }
+  }
 
   /** The place in CSS px. */
   private px(x: number, y: number): { x: number; y: number } {

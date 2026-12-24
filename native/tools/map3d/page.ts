@@ -3,6 +3,7 @@
 // canvas for the picture and for the names.
 import { readMm2, inflateZlib } from '../../../src/map/mm2';
 import { StyledRenderer } from '../../core/map3d/styled';
+import { litRooms } from '../../core/map-layers';
 import { STYLES } from '../../core/map3d/index';
 import { NOON } from '../../core/map3d/light';
 import { type Scene, EMPTY_SCENE } from '../../../src/map/scene';
@@ -17,7 +18,7 @@ const drawing: Drawing = (svg, w, h) => {
   const doc = new DOMParser().parseFromString(svg, 'image/svg+xml');
   for (const t of doc.querySelectorAll('text')) {
     const a = (n: string) => t.getAttribute(n) ?? '';
-    pad.font = `${a('font-weight')} ${a('font-size')}px ${a('font-family')}, monospace`;
+    pad.font = `${a('font-style')} ${a('font-weight')} ${a('font-size')}px "${a('font-family')}", monospace`;
     pad.letterSpacing = `${a('letter-spacing') || 0}px`;
     pad.textAlign = 'center';
     pad.lineJoin = 'round';
@@ -55,6 +56,8 @@ interface Shot {
   you?: boolean;
   path?: number;
   time?: number;
+  /** The map's layers (core/map-layers.ts). */
+  layers?: string[];
   /** Draws so many frames and says how long each took. */
   bench?: number;
 }
@@ -72,7 +75,7 @@ r.still = true;
 const map = await readMm2(new Uint8Array(await (await fetch('/map/arda.mm2')).arrayBuffer()), inflateZlib);
 const g0 = performance.now();
 r.setMap(map);
-await Promise.all([document.fonts.load('700 20px Cinzel'), document.fonts.load('400 20px Cinzel'), document.fonts.load('400 12px Hack'), document.fonts.load('700 12px Hack')]);
+await Promise.all([document.fonts.load('700 20px Cinzel'), document.fonts.load('400 20px Cinzel'), document.fonts.load('400 12px Hack'), document.fonts.load('700 12px Hack'), document.fonts.load('700 12px "Cormorant Garamond"'), document.fonts.load('italic 700 12px "Cormorant Garamond"')]);
 
 const find = (name: string, n = 0): number => {
   if (name.startsWith('#')) return Number(name.slice(1));
@@ -95,6 +98,7 @@ Object.assign(window, {
     r.resize(canvas.width, canvas.height, dpr);
     r.choose(o.style ?? 'land');
     r.setSky({ ...NOON, ...o.sky });
+    r.setLayers(o.layers?.length ? litRooms(map, o.layers) : null);
     r.cam.north();
     const room = typeof o.at === 'string' ? find(o.at, o.n) : -1;
     const zoom = o.zoom ?? (o.px ?? 44) / pxPerRoom(1, 0);
@@ -139,7 +143,7 @@ Object.assign(window, {
     }
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, asked, why: r.why, ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, asked, ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;

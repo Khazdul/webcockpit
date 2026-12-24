@@ -6,7 +6,7 @@
 import { DIR_COUNT, INFOMARK_CLASS, INFOMARK_SCALE, INFOMARK_TYPE } from '../../../src/map/model';
 import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
-import { type World, SIDE, heightAt } from './world';
+import { CAVE, type World, SIDE, heightAt } from './world';
 
 export interface Inked {
   width: number;
@@ -19,10 +19,11 @@ export type Drawing = (svg: string, w: number, h: number) => Inked;
 
 /** How a kind of name is written. */
 export interface Hand {
-  font: 'Cinzel' | 'Hack';
+  font: 'Cinzel' | 'Hack' | 'Cormorant Garamond';
   /** CSS px. */
   size: number;
   bold?: boolean;
+  italic?: boolean;
   /** Between the letters, in parts of the size. */
   wide?: number;
   ink: string;
@@ -33,6 +34,7 @@ export interface Hand {
 const GOLD = '#f3dfb4';
 const NIGHT = 'rgba(10,9,8,0.82)';
 export const HANDS = {
+  realm: { font: 'Cinzel', size: 22, bold: true, wide: 0.34, ink: '#fbe9c2', halo: 'rgba(12,10,8,0.7)', rim: 4 },
   land: { font: 'Cinzel', size: 17, bold: true, wide: 0.3, ink: GOLD, halo: 'rgba(12,10,8,0.6)', rim: 3 },
   town: { font: 'Cinzel', size: 14, bold: true, wide: 0.05, ink: GOLD, halo: NIGHT, rim: 2.6 },
   river: { font: 'Cinzel', size: 12, wide: 0.14, ink: '#bfe2f2', halo: 'rgba(8,20,32,0.75)', rim: 2.4 },
@@ -77,7 +79,7 @@ class Sheet {
     const rim = hand.rim * dpr;
     const w = Math.min(SHEET - 2, Math.ceil([...text].length * (size * 0.95 + gap) + rim * 4));
     const h = Math.ceil(size * 1.5 + rim * 2);
-    const at = `x="${w / 2}" y="${(size * 1.06 + rim).toFixed(1)}" text-anchor="middle" font-family="${hand.font}" font-weight="${hand.bold ? 700 : 400}" font-size="${size}"${gap ? ` letter-spacing="${gap.toFixed(2)}"` : ''}`;
+    const at = `x="${w / 2}" y="${(size * 1.06 + rim).toFixed(1)}" text-anchor="middle" font-family="${hand.font}" font-weight="${hand.bold ? 700 : 400}"${hand.italic ? ' font-style="italic"' : ''} font-size="${size}"${gap ? ` letter-spacing="${gap.toFixed(2)}"` : ''}`;
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><text ${at} fill="none" stroke="${hand.halo}" stroke-width="${rim}" stroke-linejoin="round">${esc(text)}</text><text ${at} fill="${hand.ink}">${esc(text)}</text></svg>`;
     const p = this.drawing(svg, w, h);
     // Only what is written.
@@ -137,6 +139,13 @@ export interface Tag {
   hand: HandName;
 }
 
+const REALMS: readonly (readonly [string, RegExp])[] = [
+  ['The Shire', /Hobbiton|Bywater|\bShire\b|Tuckborough|Michel Delving/], ['Bree', /\bBree\b/], ['Old Forest', /Old Forest(?! Road)/], ['Barrow-downs', /Barrow/],
+  ['Grey Havens', /Grey Havens|Mithlond/], ['Blue Mountains', /Blue Mountains|Ered Luin/], ['Fornost', /Fornost/], ['Weathertop', /Weathertop|Amon Sul/],
+  ['Tharbad', /Tharbad/], ['Trollshaws', /Trollshaw/], ['Rivendell', /Rivendell|Imladris/], ['Misty Mountains', /Misty Mountains/], ['Moria', /Moria/],
+  ['Lothlórien', /L[oó]rien|[Mm]allorn/], ['Fangorn', /Fangorn/], ['Mirkwood', /Mirkwood/], ['Dol Guldur', /Dol Guldur/], ['Anduin', /Anduin/],
+];
+
 /** Names of whole lands, from the rooms' areas, and of places, rivers and notes, from the map's own marks. */
 export function namesOf(o: World): Name[] {
   const { map } = o;
@@ -155,7 +164,16 @@ export function namesOf(o: World): Name[] {
   for (const [text, s] of areas) {
     if (s.n < 10 || /^the (Old East Road|Road to)/.test(text)) continue;
     const [x, y, z] = place(s.x / s.n + 0.5, s.y / s.n + 0.5);
-    out.push({ x, y, z, text: text.replace(/^the /, ''), hand: 'land', from: 0, to: 13, rank: -s.n });
+    out.push({ x, y, z, text: text.replace(/^the /, ''), hand: 'land', from: REALMS.some(([n]) => n.endsWith(text.replace(/^the /i, ''))) ? 5.5 : 0, to: 13, rank: -s.n });
+  }
+  // The great names, where the rooms that speak of them lie, for the whole land in one view.
+  for (const [text, of] of REALMS) {
+    const at: number[] = [];
+    for (let r = 0; r < map.roomCount; r++) if (map.z[r] === 0 && o.inside[r] !== CAVE && of.test(map.names[r]!)) at.push(r);
+    if (at.length < 4) continue;
+    const mid = (v: Int32Array): number => at.map((r) => v[r]!).sort((a, b) => a - b)[at.length >> 1]!;
+    const [x, y, z] = place(mid(map.x) + 0.5, mid(map.y) + 0.5);
+    out.push({ x, y, z: z + 1.5, text, hand: 'realm', from: 0, to: 5.5, rank: -1e6 - at.length });
   }
   const im = map.infomarks;
   for (let i = 0; i < im.count; i++) {
@@ -193,6 +211,7 @@ export class Labels {
   private readonly verts = new Floats();
   private names: Name[] = [];
   private seen = new Map<Name, number>();
+  private hands: Record<HandName, Hand> = HANDS;
 
   constructor(private readonly gl: GL, drawing: Drawing) {
     this.sheet = new Sheet(gl, drawing);
@@ -213,8 +232,10 @@ out vec4 o;
 void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
     this.mesh = new Mesh(gl, LAYOUT, new Float32Array(0));
   }
-  setWorld(o: World | null): void {
+  setWorld(o: World | null, height?: (x: number, y: number) => number, hands: Partial<Record<HandName, Hand>> = {}): void {
     this.names = o ? namesOf(o) : [];
+    if (height) for (const n of this.names) n.z = height(n.x, n.y);
+    this.hands = { ...HANDS, ...hands };
     this.seen.clear();
   }
 
@@ -244,12 +265,13 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
       this.verts.push(l, t, u, v, a, r, t, p, v, a, r, b, p, q, a, l, t, u, v, a, r, b, p, q, a, l, b, u, q, a);
     };
     const write = (text: string, hand: HandName): Written | null => {
-      const key = `${hand}|${dpr}|${text}`;
+      const h = this.hands[hand];
+      const key = `${hand}|${h.ink}|${dpr}|${text}`;
       if (!sheet.has(key) && ++made > NEW) {
         on = true;
         return null;
       }
-      return sheet.get(key, text, HANDS[hand], dpr);
+      return sheet.get(key, text, h, dpr);
     };
     for (const t of tags) {
       const w = write(t.text, t.hand);
@@ -265,11 +287,11 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
       let p: { x: number; y: number; d: number } | null = null;
       let w: Written | null = null;
       if (layer === 0 && s >= n.from * 0.92 && s <= n.to && n.x > box.minX - 2 && n.x < box.maxX + 2 && n.y > box.minY - 2 && n.y < box.maxY + 2) {
-        p = cam.project(n.x, n.y, n.z + 0.1);
+        p = cam.project(n.x, n.y, n.z * cam.lift + 0.1);
         if (p && p.x > -90 && p.x < cam.w + 90 && p.y > -16 && p.y < cam.h + 16 && cam.scaleAt(p.d) >= n.from) {
           w = write(n.text, n.hand);
           if (w) {
-            const pad = n.hand === 'land' ? 10 : 2;
+            const pad = n.hand === 'land' || n.hand === 'realm' ? 10 : 2;
             const [hw, hh] = [w.w / dpr / 2 + pad, w.h / dpr / 2];
             if (free(p.x - hw, p.y - hh, p.x + hw, p.y + hh)) {
               want = 1;
@@ -279,7 +301,7 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
         }
       }
       if (want === 0 && a === 0) continue;
-      a = want > a ? Math.min(1, a + dt * 6) : Math.max(0, a - dt * 8);
+      a = want === a ? a : want > a ? Math.min(1, a + dt * 6) : Math.max(0, a - dt * 8);
       if (a !== want) on = true;
       if (a === 0 || !p || !w) this.seen.delete(n);
       else {

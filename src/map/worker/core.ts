@@ -85,7 +85,7 @@ import { roomDetails, roomPath, searchRooms } from '../search';
 import type { Scene, SceneMark, SceneMember, SceneTokens } from '../scene';
 import { TokenImages } from './token-images';
 import { BACKGROUND, type RGBA, backgroundRgba } from '../render/palette';
-import { type Renderer, type TileStyle, createRenderer } from '../render/renderer';
+import { type Renderer, type RoomLayers, type TileStyle, createRenderer } from '../render/renderer';
 import { Tracker } from '../tracking';
 import type { LearnedIdStore } from './ids';
 import { type View, ZOOM_MAX, ZOOM_MIN, centreOn, defaultView, fitRooms, pan, zoomAt } from '../view';
@@ -231,6 +231,17 @@ export class MapWorkerCore {
         this.requestRender();
       },
     });
+  }
+
+  /** What is lit over the rooms, worked out anew for every map (null: nothing). Not the web client's: no message asks for it. */
+  setLayers(of: ((map: MapData) => RoomLayers | null) | null): void {
+    this.layersOf = of;
+    this.pushLayers();
+    this.requestRender();
+  }
+  private layersOf: ((map: MapData) => RoomLayers | null) | null = null;
+  private pushLayers(): void {
+    if (this.map) this.renderer?.setLayers?.(this.layersOf?.(this.map) ?? null);
   }
 
   handle(m: MainToWorker): void {
@@ -382,6 +393,7 @@ export class MapWorkerCore {
       this.renderer?.dispose();
       this.renderer = build();
       this.renderer.setMap(this.map);
+      this.pushLayers();
       if (this.map) this.renderer.setScene(this.scene());
       this.resize(this.css.w, this.css.h, this.css.dpr);
       this.host.post({ t: 'restored' });
@@ -569,6 +581,7 @@ export class MapWorkerCore {
       this.view = centreOn(this.view, map.selected.x, map.selected.y, map.selected.z);
       const tm = now();
       this.renderer?.setMap(map);
+      this.pushLayers();
       stages.meshes = now() - tm;
       this.tracker.setMap(map, hash);
       this.renderer?.setScene(this.scene());

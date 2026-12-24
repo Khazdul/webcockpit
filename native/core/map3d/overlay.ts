@@ -14,6 +14,7 @@ import type { Camera } from './camera';
 import { compassBox } from './compass';
 import { type GL, Floats, Mesh, Program } from './gl';
 import { type Drawing, Labels, type Tag } from './labels';
+import type { Look } from './style';
 import { Symbols } from './symbols';
 import { type World, LAYER_STEP, SIDE, heightAt } from './world';
 import { DIR_COUNT, EXIT_FLAG } from '../../../src/map/model';
@@ -61,10 +62,14 @@ void main() {
 precision highp float;
 in vec4 vColor;
 in vec3 vAlong;
-uniform float uSeen, uTime;
+uniform float uSeen, uTime, uDots, uWide;
 out vec4 o;
 void main() {
   float a = vColor.a * clamp(vAlong.y - abs(vAlong.x), 0.0, 1.0) * uSeen;
+  if (vAlong.z < -1.5) { // dots of ink, as far apart whatever the scale
+    vec2 d = vec2((fract(-vAlong.z / uDots) - 0.5) * uDots * vAlong.y / max(1e-4, uWide), vAlong.x);
+    a = vColor.a * uSeen * clamp((vAlong.y - length(d * vec2(0.62, 1.0))) * 1.2, 0.0, 1.0);
+  }
   if (vAlong.z >= 0.0) a *= 0.72 + 0.28 * smoothstep(-0.2, 0.6, sin((vAlong.z - uTime * 0.9) * 6.2832));
   o = vec4(vColor.rgb * a, a);
 }`);
@@ -76,8 +81,8 @@ void main() {
   get empty(): boolean {
     return this.v.n === 0;
   }
-  /** A line through points (x, y, z …). `flow`: a light runs along it. `closed`: back to the first. */
-  line(pts: readonly number[], c: Rgb, a: number, width: number, least: number, flow = false, closed = false): void {
+  /** A line through points (x, y, z …). `flow`: a light runs along it; or it is dotted. `closed`: back to the first. */
+  line(pts: readonly number[], c: Rgb, a: number, width: number, least: number, flow: boolean | 'dots' = false, closed = false): void {
     const n = pts.length / 3;
     if (n < 2) return;
     const at = (i: number): [number, number, number] => {
@@ -92,7 +97,7 @@ void main() {
       const l = Math.hypot(d[0]!, d[1]!, d[2]!) || 1;
       d = d.map((v) => v / l);
       if (i > 0) along += Math.hypot(q[0] - p[0], q[1] - p[1]);
-      const make = (s: number): number[] => [...q, d[0]!, d[1]!, d[2]!, s, width, least, flow ? along : -1, ...c, a];
+      const make = (s: number): number[] => [...q, d[0]!, d[1]!, d[2]!, s, width, least, flow === 'dots' ? -2 - along : flow ? along : -1, ...c, a];
       const now = [make(-1), make(1)];
       if (was) for (const v of [was[0]!, was[1]!, now[1]!, was[0]!, now[1]!, now[0]!]) this.v.push(...v);
       was = now;
@@ -105,6 +110,8 @@ void main() {
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     this.prog.use().mat4('uView', cam.matrix).set('uPx', cam.w / 2, cam.h / 2).set('uSeen', seen).set('uTime', time);
+    const wide = Math.max(0.065, 1.7 / cam.scale);
+    this.prog.set('uDots', wide * 5.4).set('uWide', wide);
     this.mesh.put(this.v.data).draw();
   }
   dispose(): void {
@@ -215,6 +222,15 @@ void main() {
   } else if (vForm.x < 2.5) { // a dot with a dark rim
     float d = length(vP) - r * 0.6, a = cover(d) * vColor.a, rim = cover(d - 1.5) * 0.7 * vColor.a;
     k = vec4(vColor.rgb * a, a) + vec4(vec3(0.03) * rim, rim) * (1.0 - a);
+  } else if (vForm.x > 3.5) { // a seal of wax, pressed by hand
+    float a = atan(vP.y, vP.x), l = length(vP);
+    float d = l - r * (0.845 + 0.035 * sin(a * 3.0 + 1.0) + 0.03 * sin(a * 5.0 + 2.4) + 0.014 * sin(a * 11.0)), in1 = cover(d);
+    float rim = smoothstep(-r * 0.2, -r * 0.02, d) * (1.0 - smoothstep(-r * 0.06, 0.0, d)), press = smoothstep(0.0, r * 0.05, abs(l - r * 0.7));
+    vec2 nd = vP / max(l, 1e-3);
+    float shine = dot(nd, vec2(-0.6, 0.8));
+    vec3 wax = vColor.rgb * (0.8 + 0.5 * rim * shine + 0.12 * shine) * mix(0.62, 1.0, press) + vec3(0.32, 0.16, 0.12) * pow(max(0.0, shine), 6.0) * rim;
+    float drop = (1.0 - smoothstep(-1.0, r * 0.14, d + dot(nd, vec2(-0.5, 0.7)) * r * 0.05)) * 0.45;
+    k = vec4(wax * in1, in1) + vec4(0.0, 0.0, 0.0, drop) * (1.0 - in1);
   } else { // the compass
     float d = length(vP) - r * 0.92, a = cover(d) * 0.72, ring = cover(abs(d + 0.8) - 0.6);
     k = vec4(vec3(0.055, 0.05, 0.045) * a, a);
@@ -232,10 +248,15 @@ void main() {
     this.signs = new Mesh(gl, [[0, 2]], quad, null, [[1, 4], [2, 4], [3, 2]]);
   }
 
-  setWorld(o: World | null): void {
+  private own: ((x: number, y: number) => number) | undefined;
+  private look: Look = {};
+  /** `height`: a style's own ground, where all layers lie in one plane. */
+  setWorld(o: World | null, height?: (x: number, y: number) => number, look: Look = {}): void {
     this.world = o;
-    this.labels.setWorld(o);
     this.symbols.setWorld(o);
+    this.own = height;
+    this.look = look;
+    this.labels.setWorld(o, height, look.hands);
     this.walkers.clear();
     this.you = null;
   }
@@ -243,16 +264,19 @@ void main() {
     this.tokenSrc = src;
   }
 
+  /** `Style.lift` of this frame. */
+  private lift = 1;
   private height(room: number, x: number, y: number): number {
     const o = this.world!;
-    return heightAt(o, x, y) + (o.map.z[room] ?? 0) * LAYER_STEP;
+    return this.lift * (this.own ? this.own(x, y) : heightAt(o, x, y) + (o.map.z[room] ?? 0) * LAYER_STEP);
   }
   private valid(r: number | null): r is number {
     return r !== null && !!this.world && r >= 0 && r < this.world.map.roomCount;
   }
 
   /** The characters walk on; true while one does. Before the frame's drawing: `you` is where the lantern is. */
-  walk(scene: Scene, dt: number): boolean {
+  walk(scene: Scene, dt: number, lift = 1): boolean {
+    this.lift = lift;
     if (!this.world) return false;
     const { map } = this.world;
     this.turn++;
@@ -308,7 +332,7 @@ void main() {
         const [u, v] = [x + 0.4 * Math.cos(a), y + 0.4 * Math.sin(a)];
         ring.push(u, v, this.height(scene.room, u, v) + LIFT);
       }
-      ribbons.line(ring, c, scene.located ? 0.9 : 0.4, 0.05, 1.8, false, true);
+      ribbons.line(ring, this.look.ring ?? c, scene.located ? 0.9 : 0.4, 0.05, 1.8, false, true);
       if (scene.path.length) {
         const pts: number[] = [x, y, this.you[2] + LIFT];
         let from = [x, y, map.z[scene.room]!];
@@ -319,11 +343,12 @@ void main() {
           const n = Math.min(60, Math.max(1, Math.ceil(far * 4)));
           for (let i = 1; i <= n; i++) {
             const [u, v] = [from[0]! + ((to[0]! - from[0]!) * i) / n, from[1]! + ((to[1]! - from[1]!) * i) / n];
-            pts.push(u, v, heightAt(o, u, v) + (from[2]! + ((to[2]! - from[2]!) * i) / n) * LAYER_STEP + LIFT);
+            pts.push(u, v, this.lift * (this.own ? this.own(u, v) : heightAt(o, u, v) + (from[2]! + ((to[2]! - from[2]!) * i) / n) * LAYER_STEP) + LIFT);
           }
           from = to;
         }
-        ribbons.line(pts, c, 0.95, 0.12, 3, true);
+        if (this.look.path) ribbons.line(pts, this.look.path, 0.95, 0.13, 3.4, 'dots');
+        else ribbons.line(pts, c, 0.95, 0.12, 3, true);
       }
     }
     if (ribbons.empty) return false;
@@ -429,6 +454,7 @@ void main() {
       const lift = s * 0.4;
       this.signV.push(p.x, p.y, s * 0.34, 0, 0, 0, 0, 0.55, 0, Math.sin(cam.pitch));
       if (q.you && this.valid(scene.room)) this.ways(cam, scene.room, p.x, p.y - lift, s * 0.36 + 11, scene.located ? 1 : 0.45);
+      if (q.you && this.look.seal) this.signV.push(p.x, p.y - lift, s * 0.62, 4, 0.5, 0.075, 0.05, 1, 0.4, 1);
       const from = quads.length;
       layoutRoom(quads, q.list, 0, 0, 0, s, !!t?.hp);
       for (let i = from; i < quads.length; i++) {

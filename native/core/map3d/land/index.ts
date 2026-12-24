@@ -19,7 +19,23 @@ vec4 tiled(vec2 p) { return texture(uNoise, p); }
 const GRID = /* glsl */ `
 uniform highp sampler2D uGround;
 uniform vec4 uGrid;
-vec4 groundOf(vec2 p) { return texture(uGround, (p - uGrid.xy) / uGrid.zw); }
+uniform float uLift; // the land stands up so many times from afar
+vec4 groundOf(vec2 p) { return texture(uGround, (p - uGrid.xy) / uGrid.zw) * vec4(vec3(uLift), 1.0); }
+`;
+
+/** The sea of mist over what nobody has mapped, seen from above: its colour, and how high it is there (0..1). */
+const SEA = /* glsl */ `
+float puff;
+vec3 seaAt(vec3 p) {
+  float t = uNow.w;
+  vec4 a = tiled(mat2(0.0062, 0.0024, -0.0024, 0.0062) * p.xy + t * 0.0008), b = tiled(mat2(0.017, -0.0095, 0.0095, 0.017) * p.xy - t * 0.0014);
+  vec4 c = tiled(mat2(0.041, 0.029, -0.029, 0.041) * p.xy + t * 0.0020);
+  puff = smoothstep(0.12, 0.88, a.b * 0.58 + b.b * 0.29 + c.b * 0.13);
+  vec2 slope = (a.rg - 0.5) * 0.75 + (b.rg - 0.5) * 0.34 + (c.rg - 0.5) * 0.12;
+  float sun = max(0.0, dot(normalize(vec3(slope * 1.3, 1.0)), uSunDir));
+  vec3 col = uMist.rgb * mix(0.62, 0.98, puff) + uSkyCol * 0.07 * puff + uSunCol * 0.075 * sun * sqrt(sun) * (0.4 + puff);
+  return mix(col, uMist.rgb, 1.0 - exp(-max(0.0, length(p - uEye.xyz) / uEye.w - 1.0) * 0.6));
+}
 `;
 
 const LAND_VS = /* glsl */ `#version 300 es
@@ -44,6 +60,7 @@ ${GRID}
 ${LIGHT_GLSL}
 ${SHADOW_GLSL}
 ${TILED}
+${SEA}
 in vec3 vP;
 out vec4 o;
 
@@ -57,7 +74,8 @@ void main() {
   vec2 off = ((d2.rg - 0.5) * 0.05 + (d3.rg - 0.5) * 0.035) * near;
   vec4 c = texture(uPaint, uv + off / uGrid.zw);
   vec3 a = c.rgb * c.rgb;
-  float water = smoothstep(0.42, 0.62, c.a);
+  float afar = 1.0 - smoothstep(4.0, 11.0, uPx);
+  float water = smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a);
   vec4 g = groundOf(vP.xy);
   a *= mix(1.0, 0.82 + 0.36 * d2.b, near) * mix(1.0, 0.86 + 0.28 * d3.b, close) * (0.86 + 0.28 * d1.b);
 
@@ -75,6 +93,11 @@ void main() {
   // The small house one stands in has a floor of planks.
   if (k.b == 2 && k.a == 1 && uHouses > uOutside && floor(vP.xy) == floor(uLantern.xy)) a = vec3(0.26, 0.165, 0.09) * (0.7 + 0.6 * d3.b) * (0.7 + 0.3 * smoothstep(0.02, 0.09, abs(fract(at.x * 6.0) - 0.5)));
 
+  // From afar roads are drawn a little stronger than they are.
+  if (k.r == 11) {
+    vec2 f = abs(fract(at) - 0.5);
+    a = mix(a, vec3(0.42, 0.33, 0.20), afar * 0.75 * (1.0 - smoothstep(0.3, 0.5, max(f.x, f.y))));
+  }
   vec3 n = normalize(vec3(g.yz, 1.0));
   vec3 v = normalize(uEye.xyz - vP);
   vec3 col = vec3(0.0), low = vec3(0.0);
@@ -143,12 +166,7 @@ void main() {
   if (room) col *= 1.0 - line * mix(k.b == 1 ? 0.045 : 0.16, 0.3, hereabouts) * smoothstep(7.0, 22.0, uPx) * (1.0 - water * 0.6);
   col *= mix(1.0, 0.68, smoothstep(0.0, 1.4, far));
   float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
-  float gone = smoothstep(3.0, 15.0, far + (drift - 0.5) * 11.0);
-  vec3 c2 = misty(col, vP, gone);
-  // The mist is a sea of clouds, with light on its waves, and still where the land ends.
-  vec2 cl = tiled(vP.xy * 0.034 + uNow.w * 0.0009).rg - 0.5;
-  c2 *= 1.0 + gone * smoothstep(24.0, 14.0, far) * (dot(cl, uSunDir.xy) * 0.75 + (drift - 0.5) * 0.7);
-  o = vec4(shown(c2), 1.0);
+  o = vec4(shown(mix(misty(col, vP, 0.0), seaAt(vP), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0))), 1.0);
 }`;
 
 const thingVs = (how: 'stand' | 'drape' | 'aloft', rough: boolean): string => /* glsl */ `#version 300 es
@@ -204,6 +222,7 @@ uniform vec4 uGrid;
 ${LIGHT_GLSL}
 ${SHADOW_GLSL}
 ${TILED}
+${SEA}
 in vec3 vP;
 in vec3 vN;
 in float vHigh;
@@ -277,7 +296,42 @@ void main() {
   float far = texture(uFar, (vP.xy - uGrid.xy) / uGrid.zw).r * 32.0;
   col *= mix(1.0, 0.72, smoothstep(0.0, 1.4, far));
   float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
-  o = vec4(shown(misty(col, vP, smoothstep(3.0, 15.0, far + (drift - 0.5) * 11.0))), 1.0);
+  o = vec4(shown(mix(misty(col, vP, 0.0), seaAt(vP), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0))), 1.0);
+}`;
+// The land nobody has mapped: a sea of mist that lies in its hollows, with
+// waves the sun shines on; its mountains stand up out of it.
+const MIST_VS = /* glsl */ `#version 300 es
+precision highp float;
+layout(location = 0) in vec2 aAt;
+uniform mat4 uView;
+uniform vec4 uBox;
+uniform float uHigh;
+out vec3 vP;
+void main() {
+  vP = vec3(mix(uBox.xy, uBox.zw, aAt), uHigh);
+  gl_Position = uView * vec4(vP, 1.0);
+}`;
+const MIST_FS = /* glsl */ `#version 300 es
+precision highp float;
+uniform sampler2D uFar;
+uniform float uPx;
+${GRID}
+${LIGHT_GLSL}
+${TILED}
+${SEA}
+in vec3 vP;
+out vec4 o;
+void main() {
+  vec2 uv = (vP.xy - uGrid.xy) / uGrid.zw;
+  vec2 out_ = max(abs(uv - 0.5) - 0.5, 0.0) * uGrid.zw;
+  float far = texture(uFar, uv).r * 32.0 + length(out_);
+  if (far < 1.0) discard;
+  vec3 col = seaAt(vP);
+  float gone = smoothstep(3.0, 12.0, far + (puff - 0.5) * 15.0) * smoothstep(1.0, 5.0, far);
+  float deep = out_.x + out_.y > 0.0 ? 9.0 : vP.z - texture(uGround, uv).r * uLift;
+  float thick = smoothstep(-0.2, 1.1 * max(1.0, uLift * 0.7), deep + (puff - 0.5) * 1.6 * uLift);
+  float k = gone * thick * 0.97;
+  o = vec4(shown(col) * k, k);
 }`;
 const NOTHING = `#version 300 es
 precision mediump float;
@@ -339,6 +393,10 @@ class Land implements Style {
   private readonly ground: Program;
   private readonly things: Record<'stand' | 'drape' | 'crag' | 'aloft', Program>;
   private readonly dark: Record<'ground' | 'stand' | 'drape' | 'crag', Program>;
+  readonly tilt = 44;
+  readonly lift = (scale: number): number => 1 + 1.7 * (1 - Math.min(1, Math.max(0, (scale - 2.6) / 8)) ** 0.7);
+  private readonly mist: Program;
+  private readonly plane: Mesh;
   private readonly sheets: Mesh[];
   private readonly noise: WebGLTexture;
   private readonly sun: Sun;
@@ -348,6 +406,8 @@ class Land implements Style {
   private made = new Map<Kind, Things>();
   private left: Kind[] = [];
   private clock = 0;
+  /** `lift` of this frame. */
+  private up = 1;
 
   constructor(h: StyleHost) {
     const gl = (this.gl = h.gl);
@@ -362,6 +422,8 @@ class Land implements Style {
       const s = sheet(n);
       return new Mesh(gl, [[0, 2]], s.data, s.index, [[1, 2]]);
     });
+    this.mist = new Program(gl, 'mist', MIST_VS, MIST_FS);
+    this.plane = new Mesh(gl, [[0, 2]], new Float32Array([0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1]));
     this.noise = noiseTile(gl);
     this.sun = new Sun(gl);
   }
@@ -409,7 +471,7 @@ class Land implements Style {
     const { cols } = this.grown!;
     const at = new Float32Array(chunks.length * 2);
     chunks.forEach((c, i) => at.set([o.x0 + (c % cols) * CHUNK, o.y0 + Math.floor(c / cols) * CHUNK], i * 2));
-    p.set('uGrid', ...gridOf(o)).tex('uGround', 0, this.baked!.ground);
+    p.set('uGrid', ...gridOf(o)).set('uLift', this.up).tex('uGround', 0, this.baked!.ground);
     m.give(at).draw();
   }
   /** Those of a kind in the chunks, `share` of each; runs that follow on each other are drawn as one. */
@@ -439,27 +501,28 @@ class Land implements Style {
     this.clock += Math.min(0.2, f.dt);
     const light = { ...f.light, time: this.clock };
     const px = cam.scale * cam.dpr;
+    this.up = cam.lift;
     const box = cam.bounds();
     const seen = this.chunks(box);
     const sheetOf = this.sheets[px > 30 ? 0 : px > 9 ? 1 : 2]!;
     const near = px > 34;
     // Fewer and larger trees as one rises.
-    const share = px > 24 ? 1 : Math.max(0.16, 0.16 + (0.84 * (px - 4)) / 20);
-    const size = Math.min(1.75, share ** -0.36);
+    const share = px > 24 ? 1 : Math.max(0.3, 0.3 + (0.7 * (px - 4)) / 20);
+    const size = Math.min(2.1, share ** -0.36 * (1 + 0.45 * Math.min(1, Math.max(0, (9 - px) / 5))));
     const small = px > 11;
     const open = f.scene.room !== null && f.scene.room >= 0 && o.inside[f.scene.room] === BUILDING ? this.grown!.group[f.scene.room]! + 1 : -1;
     const how = [open, 1, this.clock, 1] as const;
     const pick = (p: { stand: Program; drape: Program; crag: Program }, t: Things): Program => (t.how === 'wall' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
 
     // The shadows, when the picture has left them.
-    if (this.sun.begin(cam, box, light.dir, o.top + 4, `${near}|${share.toFixed(2)}|${small}|${open}|${light.cave.toFixed(1)}`)) {
+    if (this.sun.begin(cam, box, light.dir, (o.top + 4) * this.up, `${this.up.toFixed(2)}|${near}|${share.toFixed(2)}|${small}|${open}|${light.cave.toFixed(1)}`)) {
       const all = this.chunks(this.sun.box);
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(2, 4);
       this.drawGround(this.dark.ground.use().mat4('uView', this.sun.matrix), this.sheets[px > 30 ? 1 : 2]!, all);
       for (const [kind, t] of this.made) {
         if (t.how === 'aloft' || (!small && (kind === 'bush' || kind === 'rock' || kind === 'door'))) continue;
-        pick(this.dark, t).use().mat4('uView', this.sun.matrix).set('uHow', how[0], t.how === 'tree' ? size : 1, 0, 0).set('uDug', light.cave).set('uYou', -999, -999).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
+        pick(this.dark, t).use().mat4('uView', this.sun.matrix).set('uHow', how[0], t.how === 'tree' ? size : 1, 0, 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         this.drawThings(t, false, all, t.how === 'tree' ? share : 1);
       }
       gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -467,7 +530,7 @@ class Land implements Style {
     }
 
     const common = (p: Program): Program => {
-      p.use().mat4('uView', cam.matrix).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', this.sun.matrix).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', open > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
+      p.use().mat4('uView', cam.matrix).set('uLift', this.up).set('uPx', px).set('uGrid', ...gridOf(o)).mat4('uSun', this.sun.matrix).set('uShade', this.sun.dot).set('uDug', light.cave).set('uHouses', open > 0 ? 1 : light.outside).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999);
       p.tex('uGround', 0, b.ground).tex('uShadow', 1, this.sun.tex).tex('uNoise', 2, this.noise).tex('uFar', 3, b.far);
       setLight(p, light, cam.eye, f.you, cam.distance);
       return p;
@@ -484,6 +547,15 @@ class Land implements Style {
     }
     common(this.ground).tex('uPaint', 4, b.paint).tex('uCells', 5, b.cells).tex('uFlow', 6, b.flow).tex('uSides', 7, b.sides);
     this.drawGround(this.ground, sheetOf, seen);
+
+    // (Under what is laid on the ground: a way through the mist is still seen.)
+    gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    common(this.mist).set('uBox', box.minX, box.minY, box.maxX, box.maxY).set('uHigh', 0.95 * this.up);
+    this.plane.draw();
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
 
     f.ground(px < 22 ? undefined : (r, height) => {
       // Ways that lead elsewhere than to the room beside.
@@ -531,7 +603,8 @@ class Land implements Style {
   }
   dispose(): void {
     this.clear();
-    for (const p of [this.ground, ...Object.values(this.things), ...Object.values(this.dark)]) p.dispose();
+    this.plane.dispose();
+    for (const p of [this.mist, this.ground, ...Object.values(this.things), ...Object.values(this.dark)]) p.dispose();
     for (const m of this.sheets) m.dispose();
     this.sun.dispose();
     this.gl.deleteTexture(this.noise);
