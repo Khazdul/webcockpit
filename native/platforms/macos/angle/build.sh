@@ -16,12 +16,28 @@ cd angle
 git init -q
 git fetch -q --depth 1 https://chromium.googlesource.com/angle/angle.git "$REVISION"
 git checkout -q FETCH_HEAD
-# Ours: a wait for a picture to be read back waited for every context's work, also what another thread had begun and could not
-# send off, for the waiting one held the lock: neither went on (../CLAUDE.md). Google's newest had it too, 2026-12-23.
+# Ours (../CLAUDE.md): ANGLE took a context's work for done when a later begun one of another context was. So memory on its way to
+# the card was written over, and the map lost a picture for good, a wall or a terrain. Each command buffer is now its own; and
+# a wait for a picture to be read back is for that picture's work only, not for what another thread has begun and cannot send
+# off. Google's newest had both, 2026-12-23.
 git checkout -q -- . && git apply <<'PATCH'
+--- a/src/libANGLE/renderer/metal/mtl_command_buffer.h
++++ b/src/libANGLE/renderer/metal/mtl_command_buffer.h
+@@ -141,8 +141,11 @@
+     {
+         angle::ObjCPtr<id<MTLCommandBuffer>> buffer;
+         uint64_t serial;
++        bool committed;
+     };
++    // Those not completed yet, in the order they were begun.
+     std::deque<CmdBufferQueueEntry> mMetalCmdBuffers;
++    const CmdBufferQueueEntry *findUnfinished(uint64_t serial) const;
+ 
+     uint64_t mQueueSerialCounter = 1;
+     AtomicSerial mCommittedBufferSerial;
 --- a/src/libANGLE/renderer/metal/mtl_command_buffer.mm
 +++ b/src/libANGLE/renderer/metal/mtl_command_buffer.mm
-@@ -535,20 +535,16 @@ void CommandQueue::ensureResourceReadyForCPU(const ResourceRef &resource)
+@@ -535,25 +535,19 @@
  
  void CommandQueue::ensureResourceReadyForCPU(Resource *resource)
  {
@@ -36,19 +52,130 @@ git checkout -q -- . && git apply <<'PATCH'
 -        ANGLE_MTL_LOG("Waiting for MTLCommandBuffer %llu:%p", metalBufferEntry.serial,
 -                      metalBufferEntry.buffer.get());
 -        [metalBufferEntry.buffer waitUntilCompleted];
-+        return;
-+    }
- 
+-
 -        mLock.lock();
-+    // Wait for the resource's own command buffer only. Those begun before it may be another
-+    // context's and not committed yet, and that context may need the lock this thread holds.
-+    while (!waitUntilSerialCompleted(resource->getCommandBufferQueueSerial(), 1000000000))
-+    {
++        return;
      }
 -    mLock.unlock();
  
-     // This can happen if the resource is read then write in the same command buffer.
-     // So it is the responsitibily of outer code to ensure the command buffer is commit before
+-    // This can happen if the resource is read then write in the same command buffer.
+-    // So it is the responsitibily of outer code to ensure the command buffer is commit before
+-    // the resource can be read or written again
+-    ASSERT(!isResourceBeingUsedByGPU(resource));
++    // Wait for the resource's own command buffer only, and only when it is committed. Another one may
++    // be another context's, and that context may need the lock this thread holds to commit it.
++    const uint64_t serial = resource->getCommandBufferQueueSerial();
++    std::unique_lock<std::mutex> lk(mLock);
++    mCompletedBufferSerialCv.wait(lk, [&]() {
++        const CmdBufferQueueEntry *entry = findUnfinished(serial);
++        return !entry || !entry->committed;
++    });
+ }
+ 
+ bool CommandQueue::isResourceBeingUsedByGPU(const Resource *resource) const
+@@ -588,20 +582,40 @@
+ 
+ bool CommandQueue::isSerialCompleted(uint64_t serial) const
+ {
+-    return mCompletedBufferSerial.load() >= serial;
++    // Contexts begin command buffers in one order and commit them in another: that a later one is
++    // completed says nothing of this one.
++    if (mCompletedBufferSerial.load() >= serial)
++    {
++        return true;
++    }
++    std::lock_guard<std::mutex> lg(mLock);
++    return !findUnfinished(serial);
++}
++
++// Private. Under the cover of mLock.
++const CommandQueue::CmdBufferQueueEntry *CommandQueue::findUnfinished(uint64_t serial) const
++{
++    for (const CmdBufferQueueEntry &entry : mMetalCmdBuffers)
++    {
++        if (entry.serial == serial)
++        {
++            return &entry;
++        }
++    }
++    return nullptr;
+ }
+ 
+ bool CommandQueue::waitUntilSerialCompleted(uint64_t serial, uint64_t timeoutNs) const
+ {
+     std::unique_lock<std::mutex> lk(mLock);
+-    if (isSerialCompleted(serial))
++    if (!findUnfinished(serial))
+     {
+         return true;
+     }
+ 
+     if (timeoutNs == 0 ||
+         !mCompletedBufferSerialCv.wait_for(lk, std::chrono::nanoseconds(timeoutNs),
+-                                           [&]() { return isSerialCompleted(serial); }))
++                                           [&]() { return !findUnfinished(serial); }))
+     {
+         return false;
+     }
+@@ -640,7 +654,7 @@
+         uint64_t serial           = mQueueSerialCounter++;
+         uint64_t timeElapsedEntry = mActiveTimeElapsedId;
+ 
+-        mMetalCmdBuffers.push_back({metalCmdBuffer, serial});
++        mMetalCmdBuffers.push_back({metalCmdBuffer, serial, false});
+ 
+         ANGLE_MTL_LOG("Created MTLCommandBuffer %llu:%p", serial, metalCmdBuffer.get());
+ 
+@@ -670,6 +684,15 @@
+     ANGLE_MTL_LOG("Committed MTLCommandBuffer %llu:%p", serial, buf);
+ 
+     mCommittedBufferSerial.storeMaxValue(serial);
++
++    std::lock_guard<std::mutex> lg(mLock);
++    for (CmdBufferQueueEntry &entry : mMetalCmdBuffers)
++    {
++        if (entry.serial == serial)
++        {
++            entry.committed = true;
++        }
++    }
+ }
+ 
+ void CommandQueue::onCommandBufferScheduled(uint64_t serial)
+@@ -713,23 +736,19 @@
+         recordCommandBufferTimeElapsed(lg, timeElapsedEntry, [buf GPUEndTime] - [buf GPUStartTime]);
+     }
+ 
+-    if (mCompletedBufferSerial.load() >= serial)
++    // This one only: those begun before it may be other contexts', and not even committed.
++    for (auto it = mMetalCmdBuffers.begin(); it != mMetalCmdBuffers.end(); ++it)
+     {
+-        // Already handled.
+-        return;
+-    }
+-
+-    while (!mMetalCmdBuffers.empty() && mMetalCmdBuffers.front().serial <= serial)
+-    {
+-        CmdBufferQueueEntry metalBufferEntry = mMetalCmdBuffers.front();
+-        ANGLE_UNUSED_VARIABLE(metalBufferEntry);
+-        ANGLE_MTL_LOG("Popped MTLCommandBuffer %llu:%p", metalBufferEntry.serial,
+-                      metalBufferEntry.buffer.get());
+-
+-        mMetalCmdBuffers.pop_front();
++        if (it->serial == serial)
++        {
++            mMetalCmdBuffers.erase(it);
++            break;
++        }
+     }
+ 
+-    mCompletedBufferSerial.storeMaxValue(serial);
++    // All up to here are completed.
++    mCompletedBufferSerial.storeMaxValue(
++        (mMetalCmdBuffers.empty() ? mQueueSerialCounter : mMetalCmdBuffers.front().serial) - 1);
+     mCompletedBufferSerialCv.notify_all();
+ }
+ 
 PATCH
 python3 scripts/bootstrap.py
 gclient sync --no-history --shallow --jobs 16
