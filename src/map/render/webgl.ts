@@ -28,7 +28,7 @@
 import type { AssetResolver } from '../assets';
 import type { MapData } from '../model';
 import { EMPTY_SCENE, type Scene } from '../scene';
-import { type View, pxPerRoom } from '../view';
+import type { View } from '../view';
 import { buildScene, type SceneGeometry } from './characters';
 import { buildConnections, type ConnectionLayer, type MapText } from './connections';
 import { type FontMetrics, FontVerts, FONT_STRIDE, fontFntPath, fontPagePath, fontSizeForDpr, layoutText, parseFnt } from './font';
@@ -561,14 +561,9 @@ export class WebGLMapRenderer implements Renderer {
     const cssH = this.ph / this.dpr;
     const kx = (5280 * view.zoom) / cssW;
     const ky = (5280 * view.zoom) / cssH;
-    // With an odd number of pixels across, the rooms' edges fall exactly on pixels' centres, and whose the
-    // pixel is depends on how a graphics card rounds: two like machines gave two pictures. A 256th off, none do.
-    const off = 1 / (256 * pxPerRoom(view.zoom, view.layer) * this.dpr);
-    const vx = view.x - off;
-    const vy = view.y + off;
     for (const p of [this.room, this.color, this.texColor, this.font, this.token]) {
       gl.useProgram(p.p);
-      gl.uniform4f(p.u.uView!, vx, vy, kx, ky);
+      gl.uniform4f(p.u.uView!, view.x, view.y, kx, ky);
     }
     gl.useProgram(this.token.p);
     gl.uniform2f(this.token.u.uPhys!, this.pw, this.ph);
