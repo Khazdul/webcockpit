@@ -184,6 +184,7 @@ export class Placing {
       }
     }
     if (id !== OVER) for (const r of l) this.inside(r, folk, skin, roofed ? -id : 0, seed);
+    else for (const r of l) this.furnish(r, FOLK.HOBBIT, [0, 1, 2, 3].filter((d) => this.side(r, d) === SIDE.WALL), 'den', 5, -OVER, seed);
   }
 
   private inside(r: number, folk: number, skin: number, group: number, seed: number): void {
@@ -205,8 +206,15 @@ export class Placing {
         this.add(`${at}:doorIn`, mx, my, turn, 1, 1, s === SIDE.HIDDEN || (from[0]! >= 0 && this.hidden(from[0]!, from[1]!)) ? SECRET : skin, group, seed);
       }
     }
-    // What the room is used for, along its walls and in its corners.
-    const use = useOf(o.map.names[r]!);
+    this.furnish(r, folk, free, at, skin, group, seed);
+  }
+  /** What the room is used for, along its walls (`free`) and in its corners. */
+  private furnish(r: number, folk: number, free: number[], at: string, skin: number, group: number, seed: number): void {
+    const [x, y] = [this.o.map.x[r]!, this.o.map.y[r]!];
+    // (The walls of a hobbit's hole are thicker.)
+    const in_ = at === 'den' ? 0.045 : 0;
+    const put = (what: Inner, px: number, py: number, turn: number): void => this.add(`${at}:${what}`, px, py, turn, 1, 1, skin, group, seed);
+    const use = useOf(this.o.map.names[r]!);
     const corners = [0, 1, 2, 3].sort((a, b) => chance(x, y, 100 + a) - chance(x, y, 100 + b));
     const walls = free.sort((a, b) => chance(x, y, 110 + a) - chance(x, y, 110 + b));
     let left = use === 'plain' ? 1 : 6;
@@ -221,15 +229,15 @@ export class Placing {
       if (where === 'w') {
         const d = walls.pop();
         if (d === undefined) continue;
-        const [px, py] = [x + 0.5 + DX[d]! * 0.405, y + 0.5 + DY[d]! * 0.405];
+        const [px, py] = [x + 0.5 + DX[d]! * (0.405 - in_), y + 0.5 + DY[d]! * (0.405 - in_)];
         put(what, px, py, [0, Math.PI, -Math.PI / 2, Math.PI / 2][d]!);
-        if (what === 'hearth') this.spot(px - DX[d]! * 0.18, py - DY[d]! * 0.18, 0, 0.42, 0.42, SPOT.GLOW, 1, 1);
+        if (what === 'hearth' && at !== 'den') this.spot(px - DX[d]! * 0.18, py - DY[d]! * 0.18, 0, 0.42, 0.42, SPOT.GLOW, 1, 1);
       } else {
         const q = corners.pop();
         if (q === undefined) continue;
         const [qx, qy] = QUARTER[q]!;
         const out = what === 'pillar' ? 0.36 : what === 'bed' ? 0.31 : 0.325;
-        put(what, x + 0.5 + qx * (what === 'bed' && q % 2 === 0 ? 0.37 : out), y + 0.5 + qy * (what === 'bed' && q % 2 === 1 ? 0.37 : out), q * (Math.PI / 2) + (what === 'round' ? i : 0));
+        put(what, x + 0.5 + qx * ((what === 'bed' && q % 2 === 0 ? 0.37 : out) - in_), y + 0.5 + qy * ((what === 'bed' && q % 2 === 1 ? 0.37 : out) - in_), q * (Math.PI / 2) + (what === 'round' ? i : 0));
       }
     }
   }

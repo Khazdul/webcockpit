@@ -120,10 +120,14 @@ void main() {
     // Its mouths: black, where one comes in from the land.
     ivec4 ways = ivec4(texelFetch(uSides, ci, 0) * 255.0 + 0.5) & 7;
     vec2 fm = fract(at) - 0.5 + (d2.rg - 0.5) * 0.10;
+    float rim = 0.0;
     for (int i = 0; i < 4; i++) {
-      if (ways[i] == 0) continue;
       ivec2 dir = i == 0 ? ivec2(0, 1) : i == 1 ? ivec2(0, -1) : i == 2 ? ivec2(1, 0) : ivec2(-1, 0);
-      if (int(texelFetch(uCells, clamp(ci + dir, ivec2(0), ivec2(uGrid.zw) - 1), 0).b * 255.0 + 0.5) != 1) continue;
+      int by = int(texelFetch(uCells, clamp(ci + dir, ivec2(0), ivec2(uGrid.zw) - 1), 0).b * 255.0 + 0.5);
+      // (Its edge: a lip of bare stone, broken here and there.)
+      float to = dot(fm, vec2(dir));
+      if (by != 3) rim = max(rim, smoothstep(0.30, 0.42, to + (d3.b - 0.5) * 0.12 + (d1.b - 0.5) * 0.12));
+      if (ways[i] == 0 || by != 1) continue;
       vec2 dd = fm - vec2(dir) * 0.40;
       float r = length(vec2(dot(dd, vec2(dir)) * 0.95, dot(dd, vec2(-dir.y, dir.x)) * 1.5));
       hole = max(hole, 0.99 * smoothstep(0.36, 0.18, r));
@@ -134,7 +138,11 @@ void main() {
     float tuft = texture(uStuff, vec3(vP.xy * TILE[${STUFF.GRASS}].x, ${STUFF.GRASS}.0)).b;
     vec3 turf = mix(round_ * round_, vec3(0.085, 0.110, 0.036), 0.55) * (0.5 + 0.9 * tuft);
     r = mix(r * 1.35, turf, 0.85 * smoothstep(0.42, 0.62, d1.b * 0.6 + d2.a * 0.4) * (1.0 - hole));
-    low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a);
+    vec4 crag = texture(uStuff, vec3(vP.xy * 1.3, ${STUFF.RUBBLE}.0));
+    // (A cave's is no wall: only a barrow and what else is built has laid stones.)
+    if (k.r == 14) crag = mix(d3, d2, 0.4);
+    r = mix(r, vec3(0.200, 0.192, 0.172) * (0.35 + 0.95 * crag.b), rim * (1.0 - hole));
+    low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9 + rim * (crag.rg - 0.5) * 2.0, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a);
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
   if (k.b == 3) {

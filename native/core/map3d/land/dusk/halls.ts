@@ -83,8 +83,8 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean): Model {
       if (l) k.put(0, 0, 0, [0, -Math.PI / 2, Math.PI, Math.PI / 2][q]!, () => {
         for (const m of [-1, 1]) {
           const [a, b] = m > 0 ? [0, l] : [l, 0];
-          k.quad([m * 0.105, a, low], [m * 0.105, b, low], [0, b, z], [0, a, z], M.HAY, { soft: 0.4 });
-          if (fine) for (const t of [0.12, 0.29, 0.46]) if (t < l) k.quad([m * 0.112, t - (m > 0 ? 0.009 : -0.009), low - 0.004], [m * 0.112, t + (m > 0 ? 0.009 : -0.009), low - 0.004], [0, t + (m > 0 ? 0.009 : -0.009), z + 0.006], [0, t - (m > 0 ? 0.009 : -0.009), z + 0.006], M.BEAM);
+          k.quad([m * 0.105, a, low], [m * 0.105, b, low], [0, b, z], [0, a, z], M.ROOF, { soft: 0.4 });
+          if (fine) for (const t of [0.12, 0.29, 0.46]) if (t < l) k.quad([m * 0.112, t - (m > 0 ? 0.006 : -0.006), low - 0.004], [m * 0.112, t + (m > 0 ? 0.006 : -0.006), low - 0.004], [0, t + (m > 0 ? 0.006 : -0.006), z + 0.006], [0, t - (m > 0 ? 0.006 : -0.006), z + 0.006], M.BEAM);
         }
       });
     });

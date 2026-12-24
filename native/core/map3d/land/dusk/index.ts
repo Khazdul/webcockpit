@@ -23,9 +23,9 @@ import { type Yard, yardModel } from './yards';
 const NOTHING = `#version 300 es
 precision mediump float;
 void main() {}`;
-const DRAPED = /^(in|on):(floor|wallIn|wallGap|rug)$|^yard:(drystone|rail|picket|hedge|broken|palisade)$/;
+const DRAPED = /^(in|on|den):(floor|wallIn|wallGap|rug)$|^yard:(drystone|rail|picket|hedge|broken|palisade)$/;
 /** Too small to be seen from high up, and to throw a shadow. */
-const SMALL = /^(in|on):|^yard:(flowers|bench|crates|logs|bales|signpost|lamp|cart)/;
+const SMALL = /^(in|on|den):|^yard:(flowers|bench|crates|logs|bales|signpost|lamp|cart)/;
 
 interface Thing {
   key: Key;
@@ -124,7 +124,7 @@ export class Dusk {
   }
   /** The light its windows throw, the shade round it, its smoke. */
   private lights(key: Key, m: Model, data: Float32Array, spots: Placing['out']['spots'], smoke: Placing['out']['smoke']): void {
-    const inner = key.startsWith('in:') || key.startsWith('on:');
+    const inner = key.startsWith('in:') || key.startsWith('on:') || key.startsWith('den:');
     if (inner) return;
     const house = /^(home|hall)/.test(key);
     for (let i = 0; i < data.length; i += EACH) {
@@ -172,7 +172,8 @@ export class Dusk {
     for (const t of this.made) {
       if (v.px < 14 && SMALL.test(t.key)) continue;
       if (v.open < 0 && t.key.startsWith('in:')) continue;
-      const how = (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on):/.test(t.key) ? 2 : 0);
+      if (v.light.cave < 0.5 && t.key.startsWith('den:')) continue;
+      const how = (DRAPED.test(t.key) ? 1 : 0) + (/^(in|on|den):/.test(t.key) ? 2 : 0);
       if (how !== was) p.set('uDrape', how & 1).set('uIndoors', how >> 1), (was = how);
       go(t);
     }

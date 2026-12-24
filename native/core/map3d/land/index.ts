@@ -106,9 +106,9 @@ void main() {
   // (A hall's are straight when one is in it, and rock like the rest from outside; its pillars show only then.)
   float dressed = step(19.5, aJ.z) * uDug;
   p.xy += j * 0.045 * (1.0 - dressed);
-  p.z *= vPart.y == 21.0 ? uDug : mix(aJ.w > 0.2 ? 0.0 : 0.4, 1.0, uDug);
-  p.z -= aJ.w > 0.2 ? 0.3 * (1.0 - uDug) : 0.0; // (earth lies over it)
-  p.z *= dressed + (1.0 - dressed) * (0.72 + 0.4 * (0.5 + 0.5 * sin(w.x * 2.3 + sin(w.y * 1.7) * 1.4) * sin(w.y * 2.1 + 1.0)) + 0.12 * sin(w.x * 6.0 + w.y * 5.0));` : ''}
+  p.z *= vPart.y == 21.0 ? uDug : uDug;
+  p.z -= 0.3 * (1.0 - uDug); // (from outside there is no wall: the ground itself is the rock over it)
+  p.z *= dressed + (1.0 - uDug) * (1.0 - dressed) + uDug * (1.0 - dressed) * (0.72 + 0.4 * (0.5 + 0.5 * sin(w.x * 2.3 + sin(w.y * 1.7) * 1.4) * sin(w.y * 2.1 + 1.0)) + 0.12 * sin(w.x * 6.0 + w.y * 5.0));` : ''}
   ${how === 'drape' && !rough ? 'p.z = aJ.w > 0.2 && aJ.w < 0.3 ? p.z * uDug - 0.3 * (1.0 - uDug) : aJ.w > 0.3 && aJ.w < 0.4 ? p.z * (1.0 - uDug) - 0.3 * uDug : p.z; // a door in the rock, and what is over it' : ''}
   // (Aloft, a bridge: its height goes with the land, and it slopes.)
   ${how === 'drape' ? 'p.z += groundOf(p.xy).r;' : how === 'aloft' ? 'p.z += (aJ.w + (fract(aJ.z) - 0.5) * 2.0 * aAt.x) * mix(1.0, uLift, uHow.w);' : /* glsl */ `p.z += groundOf(aI.xy).r - 0.015;

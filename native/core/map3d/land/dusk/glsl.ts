@@ -15,7 +15,7 @@ export const SKINS: readonly Skin[] = [
   { wall: [0.44, 0.39, 0.300], wallOf: S.PLASTER, roof: [0.150, 0.108, 0.066], roofOf: S.SHINGLE, cloth: [0.12, 0.19, 0.08], moss: 0.7 }, // 2 Bree, old oak
   { wall: [0.24, 0.215, 0.175], wallOf: S.RUBBLE, roof: [0.225, 0.178, 0.110], roofOf: S.THATCH, cloth: [0.28, 0.10, 0.05], moss: 0.4 }, // 3 cottage
   { wall: [0.40, 0.33, 0.215], wallOf: S.PLASTER, roof: [0.205, 0.165, 0.108], roofOf: S.THATCH, cloth: [0.12, 0.17, 0.09], moss: 0.6 }, // 4 cottage, old
-  { wall: [0.47, 0.385, 0.215], wallOf: S.PLASTER, roof: [0.290, 0.222, 0.118], roofOf: S.THATCH, cloth: [0.36, 0.22, 0.05], moss: 0.3 }, // 5 hobbits
+  { wall: [0.47, 0.385, 0.215], wallOf: S.PLASTER, roof: [0.235, 0.183, 0.104], roofOf: S.THATCH, cloth: [0.36, 0.22, 0.05], moss: 0.3 }, // 5 hobbits
   { wall: [0.52, 0.50, 0.435], wallOf: S.PLASTER, roof: [0.110, 0.190, 0.185], roofOf: S.SCALE, cloth: [0.16, 0.24, 0.27], moss: 0.15 }, // 6 Elves
   { wall: [0.50, 0.49, 0.460], wallOf: S.PLASTER, roof: [0.185, 0.215, 0.275], roofOf: S.SCALE, cloth: [0.30, 0.31, 0.36], moss: 0.1 }, // 7 Elves of the Havens
   { wall: [0.205, 0.205, 0.215], wallOf: S.ASHLAR, roof: [0.150, 0.150, 0.158], roofOf: S.FLAG, cloth: [0.09, 0.13, 0.25], moss: 0.3 }, // 8 Dwarves
@@ -150,7 +150,7 @@ void main() {
   else if (k == ${M.STONE} || k == ${M.TURF}) moss = 0.5;
   else if (k == ${M.LEAF}) col *= 0.75 + 0.6 * s2;
   vBase = vec4(col, moss);
-  vWhat = ivec3(k, layer, uIndoors > 0.5 || aJ.z < -0.5 ? 1 : 0);
+  vWhat = ivec3(k, layer, aJ.z < -1.5e6 ? 2 : uIndoors > 0.5 || aJ.z < -0.5 ? 1 : 0);
   vSeed = vec3(seed, s2, s3);
   vAo = vec3(aM.w, q.z, st.a);
   vP = p;
@@ -158,7 +158,7 @@ void main() {
   // (What lies over a hole is not there when one is in it.)
   if (aJ.z > 1.5e6 && uCave > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   // (A house that is open is not drawn, and only then what is in it.)
-  if ((aJ.z > 0.5 && abs(aJ.z - uOpen) < 0.5) || (aJ.z < -0.5 && abs(aJ.z + uOpen) > 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if ((aJ.z > 0.5 && abs(aJ.z - uOpen) < 0.5) || (aJ.z < -1.5e6 ? uCave < 0.5 : aJ.z < -0.5 && abs(aJ.z + uOpen) > 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 
 export const THINGS_FS = (glsl: { LIGHT: string; SHADOW: string; TILED: string; CLOUD: string; SEA: string; BEHIND: string }): string => /* glsl */ `#version 300 es
@@ -198,7 +198,7 @@ void main() {
 
   if (k == ${M.WINDOW} || k == ${M.ROUND} || k == ${M.LAMP}) {
     float up = awake(vSeed.x);
-    if (vWhat.z == 1 || k == ${M.LAMP}) up = max(up, smoothstep(0.1, 0.5, uLamp));
+    if (vWhat.z > 0 || k == ${M.LAMP}) up = max(up, smoothstep(0.1, 0.5, uLamp));
     float bars = 0.0;
     if (k == ${M.WINDOW}) {
       // Small panes in lead; the sky in them by day.
@@ -218,7 +218,7 @@ void main() {
     vec3 fire = mix(vec3(2.9, 1.20, 0.30), vec3(3.3, 1.75, 0.62), heart - 0.4) * heart * (0.62 + 0.5 * odd);
     vec3 col = mix(glass, fire, up * (k == ${M.LAMP} ? 1.0 : mix(0.35, 1.0, step(0.22, odd))));
     col = mix(col, vec3(0.03, 0.022, 0.016) * (uSkyCol * 2.0 + uSunCol * 0.3 + up * 1.4), bars);
-    own = mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z == 1 ? uHouses : uOutside);
+    own = mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z == 2 ? 1.0 : vWhat.z == 1 ? uHouses : uOutside);
     o.rgb = own;
   } else {
     vec2 tile = TILE[vWhat.y];
@@ -238,7 +238,7 @@ void main() {
     a *= 0.84 + 0.32 * big.b;
     if (k == ${M.BLOOM}) a = mix(a, m.a < 0.35 ? vec3(0.50, 0.09, 0.07) : m.a < 0.6 ? vec3(0.55, 0.42, 0.10) : vec3(0.48, 0.30, 0.45), smoothstep(0.42, 0.62, m.b) * step(0.3, fract(m.a * 7.0)));
     if (k == ${M.TURF}) a = mix(a, vec3(0.165, 0.150, 0.055), 0.6 * smoothstep(0.45, 0.8, big.a)) * (0.75 + 0.5 * m.b);
-    if (k == ${M.CLOTH} && vWhat.z == 1) { float w = fract(sin(dot(floor(vP.xy), vec2(12.99, 78.23))) * 437.5); a *= 1.6 * (w < 0.25 ? vec3(1.0, 0.35, 0.25) : w < 0.5 ? vec3(0.35, 0.55, 0.8) : w < 0.75 ? vec3(0.45, 0.75, 0.35) : vec3(1.0)); }
+    if (k == ${M.CLOTH} && vWhat.z > 0) { float w = fract(sin(dot(floor(vP.xy), vec2(12.99, 78.23))) * 437.5); a *= 1.6 * (w < 0.25 ? vec3(1.0, 0.35, 0.25) : w < 0.5 ? vec3(0.35, 0.55, 0.8) : w < 0.75 ? vec3(0.45, 0.75, 0.35) : vec3(1.0)); }
     if (k == ${M.PAGES}) { float b = floor(vUv.x * 55.0); float h = fract(sin(b * 91.7) * 437.5); a = mix(vec3(0.20, 0.06, 0.04), h < 0.5 ? vec3(0.08, 0.13, 0.09) : vec3(0.26, 0.17, 0.07), step(0.3, h)) * (0.35 + 0.65 * step(0.16, fract(vUv.x * 55.0))); }
     // Rain and years: darker at the foot and under the eaves, green where it stays wet.
     if (vWhat.z == 0) {
@@ -248,12 +248,12 @@ void main() {
     }
     if (k == ${M.PALE} || k == ${M.WALL}) a *= mix(vec3(0.80, 0.76, 0.70), vec3(1.0), ao);
 
-    float snow = uNow.z * 0.85 * smoothstep(0.35, 0.8, flat_.z) * float(1 - vWhat.z);
+    float snow = uNow.z * 0.85 * smoothstep(0.35, 0.8, flat_.z) * float(1 - min(vWhat.z, 1));
     a = mix(a, vec3(0.6, 0.64, 0.71), snow);
-    float wet = uNow.y * float(1 - vWhat.z);
+    float wet = uNow.y * float(1 - min(vWhat.z, 1));
     a *= mix(1.0, 0.66, wet);
     gloss = clamp(gloss + wet * 0.7, 0.0, 1.0);
-    float sh = softSun(vP, flat_) * cloudy(vP.xy);
+    float sh = vWhat.z == 2 ? 0.0 : softSun(vP, flat_) * cloudy(vP.xy);
     float open = ao * (1.0 - 0.55 * t.r * low * (1.0 - abs(flat_.z)));
     vec3 col = lit(a, n, vP, sh * mix(0.7, 1.0, ao), open * open * 0.4 + open * 0.6);
     // Light that comes up again from sunny ground, on walls.
@@ -266,7 +266,7 @@ void main() {
     // The light that falls out of the houses beside.
     float up = t.g * awake(t.b) * exp(-max(0.0, vAo.y) * 3.2);
     col += a * WARM * up * 2.4 * uLamp;
-    if (vWhat.z == 1) {
+    if (vWhat.z > 0) {
       // In a house: lamps, and the hearth's glow in the room.
       float hearth = t.g * step(0.99, t.b);
       col = col * 0.62 + a * WARM * ((0.34 + 0.55 * uLamp) * open + hearth * (1.5 + 0.8 * uLamp));
@@ -275,7 +275,7 @@ void main() {
       float g = 0.6 + 0.4 * m.b;
       col = mix(vec3(0.6, 0.10, 0.02), vec3(3.4, 1.35, 0.30), smoothstep(0.45, 0.8, m.b * 0.6 + big.b * 0.5)) * g;
     }
-    col = mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z == 1 ? uHouses : uOutside);
+    col = mix(uMist.rgb * 0.16 + col * 0.06, col, vWhat.z == 2 ? 1.0 : vWhat.z == 1 ? uHouses : uOutside);
     o.rgb = col;
   }
   float far = texture(uFar, at).r * 32.0;
