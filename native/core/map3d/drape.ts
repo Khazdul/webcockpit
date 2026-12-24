@@ -7,6 +7,8 @@
 import type { RoomLayers } from '../../../src/map/render/renderer';
 import { LitField, nearness, softLevel } from '../map-render/field';
 import { gridOf as squares } from '../map-render/light-grid';
+import type { FogNow } from '../fog/fog';
+import { FOG_UNIT, UNSEEN_GLSL, setFog } from '../fog/unseen';
 import type { Camera } from './camera';
 import { type GL, Mesh, Program } from './gl';
 import { HEIGHT_GLSL } from './light';
@@ -46,8 +48,9 @@ uniform highp sampler2DArray uRooms;
 uniform float uAt;
 uniform vec4 uBox;
 uniform float uShare;
+${UNSEEN_GLSL}
 out vec4 o;
-void main() { o = vec4(vec3(0.012, 0.014, 0.02), uShare * smoothstep(0.0, 1.0, texture(uRooms, vec3((vAt - uBox.xy) / uBox.zw, uAt)).r)); }`;
+void main() { o = vec4(vec3(0.012, 0.014, 0.02), uShare * (1.0 - unseen(vAt)) * smoothstep(0.0, 1.0, texture(uRooms, vec3((vAt - uBox.xy) / uBox.zw, uAt)).r)); }`;
 
 export class Drape {
   private readonly field: LitField;
@@ -92,7 +95,7 @@ export class Drape {
     return this.field.waits;
   }
 
-  draw(cam: Camera, layer: number): void {
+  draw(cam: Camera, layer: number, fog: FogNow | null = null): void {
     const { gl, field, veil } = this;
     const o = this.world;
     if (!o || !field.want(layer)) return;
@@ -111,6 +114,7 @@ export class Drape {
     if (field.layers) {
       veil.use().mat4('uView', cam.matrix).set('uGrid', ...gridOf(o)).tex('uCorner', 1, this.corner).set('uUp', up).set('uOwn', this.own ? 1 : 0);
       veil.set('uBox', box.x, box.y, box.w, box.h).tex('uRooms', 0, field.texture, gl.TEXTURE_2D_ARRAY).set('uAt', field.roomsAt).set('uShare', 0.42 + 0.08 * near);
+      setFog(veil, fog);
       mesh.draw();
     }
     const u = field.use(cam.scale * cam.dpr, cam.dpr);
@@ -120,6 +124,13 @@ export class Drape {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.corner);
     gl.activeTexture(gl.TEXTURE0);
+    if (fog) {
+      gl.activeTexture(gl.TEXTURE0 + FOG_UNIT);
+      gl.bindTexture(gl.TEXTURE_2D, fog.tex);
+      gl.activeTexture(gl.TEXTURE0);
+    }
+    gl.uniform4f(u.uFogGrid!, ...(fog?.grid ?? [0, 0, 0, 0]));
+    gl.uniform1f(u.uFogLift!, fog?.lift ?? 1);
     gl.uniform1f(u.uUp!, up);
     gl.uniform1f(u.uOwn!, this.own ? 1 : 0);
     const both = (level: number, share: number): void => {

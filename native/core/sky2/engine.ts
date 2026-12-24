@@ -9,7 +9,7 @@ import { ALL_CATEGORIES, type Categories, type WeatherEvent } from '../../../src
 import type { PlaceKind } from '../place';
 import { type Blend, Program, type Target, blend, free, full, gl, target } from './gl';
 import { makeNoises } from './noise';
-import { type Draw, FAST, type Name, type Pass, STILL } from './pass';
+import { type Draw, FAST, type Name, type Pass, SLOW, STILL } from './pass';
 import { passes } from './passes';
 import { SkyState } from './state';
 
@@ -18,6 +18,8 @@ export interface SkyHost {
   begin(w: number, h: number, fw: number, fh: number): readonly [WebGLFramebuffer, WebGLFramebuffer];
   /** The computer is on mains. */
   mains(): boolean;
+  /** How far the text reaches on each row (y, x, …), logical px; null: no news. */
+  reach?(): ArrayLike<number> | null;
   error(where: string, e: unknown): void;
   /** Unix ms. */
   date?(): number;
@@ -45,12 +47,20 @@ const LEAST_Q = 0.35;
 /** A picture may take the card so long, ms: over it the quality goes down. */
 const BUSY_MS = 13;
 
+/** The brightest that anything behind the game's text comes near (linear light). sky-sheet.mjs holds all to it. */
+const BEHIND_TEXT = 0.012;
+
 export class Sky2 {
   readonly s: SkyState;
   private readonly list: Pass[];
   private readonly d: Draw;
   private readonly own = new Map<string, Target>();
   private readonly mask: Program;
+  private readonly whole: Program;
+  private readonly calm: Program;
+  private readonly spare: Program;
+  /** When each picture was last asked for (`Draw.no`). */
+  private readonly asked = new Map<string, number>();
   private wants = new Map<Pass, number>();
   private focused = true;
   private visible = true;
@@ -84,6 +94,7 @@ export class Sky2 {
         const { W, H } = this.s.geom;
         const [w, hh] = [Math.max(1, Math.ceil(W * k)), Math.max(1, Math.ceil(H * h * k))];
         const had = this.own.get(name);
+        this.asked.set(name, this.d.no);
         if (had && had.w === w && had.h === hh) return had;
         free(had ?? null);
         const t = target(w, hh, k);
@@ -100,9 +111,28 @@ export class Sky2 {
         g.clear(g.COLOR_BUFFER_BIT);
       },
       blend: (b: Blend) => blend(b),
+      show: (t, k) => {
+        this.whole.use(this.d, { uK: k }, [t.tex]);
+        full(this.d.to);
+      },
     };
     // The rows of the prompt and the input stay as they are (protocol `protect`).
     this.mask = new Program('mask', 'uniform vec2 uFade; void main() { float a = sat((P.y - uFade.x) / max(uFade.y - uFade.x, 1.0)); o = vec4(0.0, 0.0, 0.0, a); }');
+    this.calm = new Program('calm behind the text', `
+uniform sampler2D uAll; uniform float uMost;
+void main() {
+  vec4 c = texelFetch(uAll, ivec2(gl_FragCoord.xy), 0);
+  float k = text(P);
+  if (k > 0.0) {
+    vec3 s = pow(c.rgb, vec3(2.2)); float l = luma(s);
+    // Dark places stay, bright ones come down to one and the same dim light: nothing in it to read.
+    float m = pow(uMost / (l + uMost), 1.0 / 2.2);
+    c *= mix(1.0, m, k);
+  }
+  o = c;
+}`, undefined, ['uAll']);
+    this.spare = new Program('spare the text', 'void main() { o = vec4(0.0, 0.0, 0.0, 0.8 * text(P)); }');
+    this.whole = new Program('whole', 'uniform sampler2D uPic; uniform float uK; void main() { o = textureLod(uPic, P / uSize, 0.0) * uK; }', undefined, ['uPic']);
     this.list = list ?? passes();
   }
   private scale: number;
@@ -168,6 +198,8 @@ export class Sky2 {
       this.laid = s.laid;
       this.each('lay', (p) => p.lay?.(s));
     }
+    const reach = this.host.reach?.();
+    if (reach) s.reach.rows(reach, s.geom.H);
     s.step(now, dt);
     if (s.director.stormStrike(now)) this.tell('strike' satisfies WeatherEvent);
     this.each('step', (p) => {
@@ -187,6 +219,8 @@ export class Sky2 {
     // (A change on its way is seen in every step of it, whoever it is for.)
     const moving = s.director.moving(undefined, !!s.director.turn);
     let need = fps <= STILL && moving ? FAST : fps;
+    // (Text that comes while the sky stands still: it gives way at once.)
+    if (s.reach.moving) need = Math.max(need, SLOW);
     const still = s.still();
     if (need <= STILL && still === this.still) return { wait: IDLE_MS, drew: false };
     this.still = still;
@@ -218,15 +252,21 @@ export class Sky2 {
     d.values = {
       uSize: [W, H], uTime: s.T % 7200, uBand: s.band,
       uLight: [s.light.x, s.light.y, s.light.k], uLightCol: s.light.color, uAmbient: s.ambient,
-      uWind: [s.wind.v, s.wind.gust, s.wind.far], uFlash: [s.flash.x, s.flash.y, s.flash.k], uDark: s.spell,
+      uWind: [s.wind.v, s.wind.gust, s.wind.far], uFlash: [s.flash.x, s.flash.y, s.flash.k], 'uReach[0]': s.reach.now, uDark: s.spell,
     };
     const on = (p: Pass): boolean => fps > 0 && (this.wants.get(p) ?? 0) > 0;
     d.to = back;
     this.each('before', (p) => on(p) && p.before?.(d));
-    d.into(back, true);
+    // All of it first in a picture of its own: behind the text no place of it may be bright, whoever drew it.
+    const all = d.picture('all', 1);
+    d.into(all, true);
     this.each('back', (p) => {
-      if (on(p) && p.back) d.blend('over'), p.back(d), d.to !== back && d.into(back);
+      if (on(p) && p.back) d.blend('over'), p.back(d), d.to !== all && d.into(all);
     });
+    d.into(back);
+    d.blend('none');
+    this.calm.use(d, { uMost: BEHIND_TEXT }, [all.tex]);
+    full(back);
     this.fade(back, protect);
     d.into(front, true);
     this.frontEmpty = true;
@@ -236,8 +276,16 @@ export class Sky2 {
       if (p.front(d) !== false) this.frontEmpty = false;
       if (d.to !== front) d.into(front);
     });
-    if (!this.frontEmpty) this.fade(front, protect);
+    if (!this.frontEmpty) {
+      this.fade(front, protect);
+      // And what comes before the panes hides no word.
+      d.blend('cut');
+      this.spare.use(d);
+      full(front);
+    }
+    d.blend('over');
     this.empty = fps === 0;
+    if (d.no % 200 === 0) for (const [name, no] of this.asked) if (d.no - no > 200) free(this.own.get(name) ?? null), this.own.delete(name), this.asked.delete(name);
   }
   private fade(to: Target, p: Geometry['protect']): void {
     const { d } = this;

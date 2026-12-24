@@ -10,6 +10,7 @@
 
 import type { MapData } from '../../../src/map/model';
 import type { RoomLayers } from '../../../src/map/render/renderer';
+import { FOG_UNIT, UNSEEN_GLSL } from '../fog/unseen';
 import { type Grid, LEVELS, REACH, type Steps, ahead, gridOf, lightSteps, sliceCount } from './light-grid';
 
 /** Most layers at once (the uniforms' room; the menu has fewer). */
@@ -138,10 +139,11 @@ vec4 far(vec2 at) {
   return vec4(mix(c.rgb, rim, edge), max(c.a, edge * 0.85));
 }
 
+${UNSEEN_GLSL}
 void main() {
   vec2 at = vAt - uBox.xy;
   vec4 c = uGround >= 0 && uLevel < -1.5 ? ground(at) : uLevel < 0.0 ? near(at) : far(at);
-  c.a *= uShare;
+  c.a *= uShare * (1.0 - unseen(vAt));
   if (c.a < 0.003) discard;
   oColor = c;
 }`;
@@ -176,7 +178,7 @@ export const nearness = (room: number): number => step(FAR_PX, NEAR_PX, room);
 /** The soft grid for that size. */
 export const softLevel = (room: number): number => Math.max(0, Math.min(REACH.length - 1, Math.log2(PATCH_PX / room / REACH[0])));
 
-const UNIFORMS = ['uSquares', 'uBox', 'uColors', 'uCount', 'uGround', 'uLevel', 'uShare', 'uPx', 'uDpr'] as const;
+const UNIFORMS = ['uSquares', 'uBox', 'uColors', 'uCount', 'uGround', 'uLevel', 'uShare', 'uPx', 'uDpr', 'uFog', 'uFogGrid', 'uFogLift'] as const;
 
 /** Ms worked at a time, and the pause after it, in which the thread draws and hears. */
 const WORK_MS = 3;
@@ -265,6 +267,7 @@ export class LitField {
     const colors = new Float32Array(MAX_LIT * 4);
     lit.forEach((k, i) => colors.set([((k.color >> 16) & 255) / 255, ((k.color >> 8) & 255) / 255, (k.color & 255) / 255, 1], i * 4));
     gl.uniform1i(u.uSquares!, 0);
+    gl.uniform1i(u.uFog!, FOG_UNIT); // (drape.ts gives it; the flat map's fog lies over all of this)
     gl.uniform4f(u.uBox!, g.x, g.y, g.w, g.h);
     gl.uniform4fv(u.uColors!, colors);
     gl.uniform1i(u.uCount!, lit.length);
