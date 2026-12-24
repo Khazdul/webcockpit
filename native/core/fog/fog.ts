@@ -56,6 +56,7 @@ export class Fog {
   private all = false;
   private map: MapData | null = null;
   private who: string | null = null;
+  private stands = -1;
   /** The last one that was somebody. */
   private was: string | null = null;
   private rows: Uint8Array = EMPTY;
@@ -104,6 +105,7 @@ export class Fog {
           this.rows = m.rows;
           this.read(mine);
         }
+        if (m.fresh && this.stands >= 0) this.early.add(this.stands);
         this.visit([...this.early]);
         this.early.clear();
         return this.h.redraw();
@@ -117,6 +119,7 @@ export class Fog {
     }
   }
   setMap(map: MapData | null): void {
+    this.stands = -1; // (rooms are numbered anew)
     this.map = map;
     this.field = null;
     this.early.clear();
@@ -146,6 +149,7 @@ export class Fog {
   here(room: number): void {
     if (!this.live) return;
     this.quiet = 0;
+    this.stands = room;
     if (this.who === null) return void this.early.add(room);
     if (this.seen[room] !== 1) this.visit([room]);
   }

@@ -55,8 +55,9 @@ const STEP_MS = 40;
 const SAVE_MS = 30_000;
 
 const lower = (s: string): string => s.toLowerCase();
+export const roomsText = (n: number): string => (n === 1 ? '1 room' : `${spaced(n)} rooms`);
 const pathOf = (name: string): string => `seen/${encodeURIComponent(lower(name)).replace(/[^a-z0-9%_-]/gi, '_')}.json`;
-export const spaced = (n: number): string => `${n}`.replace(/\B(?=(\d{3})+$)/g, ' ');
+const spaced = (n: number): string => `${n}`.replace(/\B(?=(\d{3})+$)/g, ' ');
 
 /** The client's one, for the settings' rows (ui/fog-rows.ts). */
 export const theFog: { it: FogKeeper | null } = { it: null };
@@ -214,8 +215,8 @@ export class FogKeeper {
     if (!this.on) return 'Rooms a character has not been in lie in fog';
     if (!book) return 'Begins when a character logs in';
     const share = book.of ? (100 * book.count) / book.of : 0;
-    const part = share >= 10 || share === 0 ? Math.round(share) : share < 0.1 ? 'under 0.1' : share.toFixed(1);
-    const seen = `${book.name}: ${spaced(book.count)} rooms, ${part} % of the map.`;
+    const part = share >= 10 || share === 0 ? Math.round(share) : share < 0.1 ? 'less than 0.1' : share.toFixed(1);
+    const seen = `${book.name}: ${roomsText(book.count)}, ${part} % of the map.`;
     if (!this.left) return seen;
     return this.left.length || this.at ? `${seen} Reading old runs: ${this.total - this.left.length} of ${this.total}` : seen;
   }

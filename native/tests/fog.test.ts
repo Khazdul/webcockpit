@@ -188,6 +188,13 @@ describe('the keeper', () => {
     await put('Gittan/3', 'Gittan', T + 20e6, rooms.slice(0, 5));
     await put('Gittan/4', 'Gittan', T + 90e6, rooms.slice(0, 1));
     expect(b.keeper.count).toBe(0);
+    // But where one stands is seen.
+    b.fog.here(rooms[50]!);
+    b.keeper.forget();
+    expect([rooms[50]!, rooms[0]!].map((r) => b.fog.hides(r))).toEqual([false, true]);
+    b.keeper.save();
+    files.clear();
+    b.keeper.forget();
     const c = await setup('Gittan', files, store);
     await c.settle(2000);
     expect(c.keeper.count).toBe(1);

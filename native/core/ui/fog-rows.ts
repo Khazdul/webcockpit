@@ -2,7 +2,7 @@
 // how much has been seen, all of it for the moment, and forgetting.
 
 import { mix } from '../../../src/theme/color';
-import { spaced, theFog } from '../fog/keeper';
+import { roomsText, theFog } from '../fog/keeper';
 import type { FogLook } from '../lab';
 import { lab } from '../lab-now';
 import type { Option, Pen } from './popup';
@@ -32,7 +32,7 @@ export function fogRows(p: Pen): void {
     end = p.button('fog-ask', right, p.y, 'Forget…', () => (asking = name), { off: name === null || !it!.count }) - e(0.46);
     end = p.button('fog-all', end, p.y, it?.all ? 'Fog again' : 'Show all', () => it!.showAll(!it!.all), { off: !fog }) - e(0.46);
   }
-  const text = ask ? `Forget the ${spaced(it!.count)} rooms ${name} has seen?` : (it?.line ?? '');
+  const text = ask ? `Forget the ${roomsText(it!.count)} ${name} has seen?` : (it?.line ?? '');
   // (Two lines at most, in the height of the buttons.)
   const lines = text.split(/(?<=\.) (?=Reading)/);
   lines.forEach((t, i) => p.text(left, p.y + h / 2 + (i - lines.length / 2) * e(1.2 * k), e(1.2 * k), t, ask ? mix(sf.dim, sf.fg, 0.6) : sf.faint, { k, max: end - left }));
