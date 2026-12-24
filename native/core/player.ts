@@ -41,6 +41,7 @@ import type { PaneEnv } from './views/builtin';
 import { CharacterView } from './views/character';
 import { CommView } from './views/comm';
 import { GroupView } from './views/group';
+import { PlaceWatch } from './place';
 import { MapView } from './views/map';
 import { ScriptView } from './views/script';
 import { TimersView } from './views/timers';
@@ -253,7 +254,7 @@ export class Player {
     const notes = new RoomNotes({ enabled: () => store.get().mapper.notes });
     const character = new CharacterView(env, looks, null);
     const comm = new CommView({ ...env, tip: (t) => cockpit.say('comm', t), copy: (t) => (h.out(['copy', t, false]), h.out(['copy', t, true])), focus: () => {} }, looks, bus, lazyDb(null));
-    const map = new MapView({ ...env, bus, files: h.files, marks: new MapMarkHub(), notes, looks, cell: () => this.cell, tell: (draw) => cockpit.tell('map', draw) }, h.map);
+    const map = new MapView({ ...env, bus, place: new PlaceWatch(bus), files: h.files, marks: new MapMarkHub(), notes, looks, cell: () => this.cell, tell: (draw) => cockpit.tell('map', draw) }, h.map);
     this.map = map;
     for (const p of [character, new GroupView(env, looks, null), new TimersView(env), comm, map]) cockpit.add(p);
     game.subscribe((part) => {

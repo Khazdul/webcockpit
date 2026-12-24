@@ -33,8 +33,8 @@ interface Host {
   inflate(b: Uint8Array, max: number): ArrayBuffer;
   /** SVG as premultiplied RGBA: width, height, pixels. */
   drawing(svg: string, w: number, h: number): [number, number, ArrayBuffer];
-  /** A texture of this size to draw in, and handing it to the window. */
-  glBegin(w: number, h: number): void;
+  /** A texture of this size to draw in (gives its framebuffer), and handing it to the window. */
+  glBegin(w: number, h: number): number;
   glPresent(): void;
   /** The weather's thread only (app/src/sky.rs): the steps of gl-canvas.ts; rows of a canvas as RGBA; the canvases that are the picture now, 0 for an empty one. */
   skyPlay(steps: Float32Array): void;

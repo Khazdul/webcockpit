@@ -43,7 +43,9 @@ export interface Pane {
   /** Wheel in rows (positive down), and where; true when it must be drawn again. */
   onWheel?(dx: number, dy: number, x: number, y: number): boolean;
   /** The mouse over what is no button; true for `down` takes the drag. */
-  onMouse?(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number): boolean;
+  onMouse?(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number, shift?: boolean): boolean;
+  /** The right button went down here; true: its drag comes as `onMouse`'s. */
+  onTurn?(x: number, y: number): boolean;
   /** The pointer over what `onMouse` takes, when not the usual one. */
   cursorAt?(x: number, y: number): string | null;
   onTheme?(): void;
@@ -978,7 +980,7 @@ export class Cockpit {
       });
     }
     if (hot?.go && !edges) return hot.go();
-    if (mine?.call(this.panes.get(u.id), 'down', u.x, u.y)) {
+    if (mine?.call(this.panes.get(u.id), 'down', u.x, u.y, shift)) {
       this.drag = { kind: 'own', id: u.id, win, dx: x - u.x, dy: y - u.y };
       this.setCursor(this.panes.get(u.id)?.cursorAt?.(u.x, u.y) ?? 'grabbing');
       return;
@@ -986,6 +988,14 @@ export class Cockpit {
     if (!u.box) return;
     if (edges) this.drag = { kind: 'edge', id: u.id, edges, x, y, from: u.box.rect };
     else if (title || grip) move();
+  }
+
+  /** The right button went down: a pane that can be turned has the drag from there. */
+  turnFrom(win: string, x: number, y: number): void {
+    const u = this.drag ? null : this.under(win, x, y);
+    if (!u || !this.panes.get(u.id)?.onTurn?.(u.x, u.y)) return;
+    this.drag = { kind: 'own', id: u.id, win, dx: x - u.x, dy: y - u.y };
+    this.setCursor('grabbing');
   }
 
   /** Buttons come and go with the pointer: only the chrome is made again. */

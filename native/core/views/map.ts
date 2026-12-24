@@ -17,6 +17,10 @@ import { HOVER_REST_MS, HOVER_SLOP_PX } from '../../../src/panes/map-hover';
 import type { PaneTheme } from '../../../src/panes/pane-theme';
 import { isLight } from '../../../src/theme/color';
 import type { Cockpit, Pane } from '../cockpit';
+import { lab } from '../lab-now';
+import { compassBox } from '../map3d/compass';
+import { MapLight } from '../map-light';
+import type { PlaceWatch } from '../place';
 import type { FromMap, ToMap } from '../map';
 import type { MapFiles } from '../map-files';
 import type { Looks } from '../looks';
@@ -27,6 +31,7 @@ import type { PaneEnv } from './builtin';
 
 export interface MapEnv extends PaneEnv {
   bus: Bus;
+  place: PlaceWatch;
   marks: MapMarkHub;
   notes: MapNotesPort;
   looks: Looks;
@@ -105,6 +110,15 @@ export class MapView implements Pane {
       env.changed(this);
     });
     env.game.subscribe((part) => part === 'clock' && this.syncTiles());
+    this.light = new MapLight({ game: env.game, place: env.place, now: env.now, send: (sky) => thread.by === this && say({ t: 'light', sky }) });
+    const styled = (): void => {
+      const { style } = lab.get().map;
+      if (thread.by !== this) return;
+      say({ t: 'style', name: style });
+      this.light.on(style !== 'flat');
+    };
+    this.style = styled;
+    this.unlab = lab.subscribe((n, w) => n.map.style !== w.map.style && !this.idle && styled());
     if (game) return;
     // Another map file: the old one shows until it is read.
     env.files.store.subscribe(() => thread.state !== 'idle' && this.load());
@@ -118,6 +132,13 @@ export class MapView implements Pane {
       shown: () => thread.state === 'ready' && this.size.cols > 0,
     });
   }
+  /** The map in 3D (map3d/): its light, the look chosen, and whether it is turned from north. */
+  readonly light: MapLight;
+  private readonly style: () => void;
+  private readonly unlab: () => void;
+  private turned = false;
+  /** The drag turns the map, not moves it. */
+  private turning = false;
   title = (): string => 'Map';
   /** The thread has not begun, or shows another's map. */
   private get idle(): boolean {
@@ -132,6 +153,8 @@ export class MapView implements Pane {
   /** A played run ends: the thread is the game's again. */
   dispose(): void {
     this.lend();
+    this.unlab();
+    this.light.on(false);
     this.tokens.dispose();
     thread.by = this.game;
     if (thread.state === 'idle') return;
@@ -194,6 +217,7 @@ export class MapView implements Pane {
     say({ t: 'npcs', mode: this.env.settings.get().mapper.npcMode });
     say({ t: 'assets', assets: this.assets() });
     say({ t: 'persistIds', on: !this.game });
+    this.style();
   }
   private start(css: { width: number; height: number; dpr: number }): void {
     thread.state = 'loading';
@@ -202,6 +226,7 @@ export class MapView implements Pane {
     say({ t: 'npcs', mode: this.env.settings.get().mapper.npcMode });
     say({ t: 'persistIds', on: !this.game });
     this.told = true;
+    this.style();
     this.load();
   }
   private loads = 0;
@@ -322,6 +347,9 @@ export class MapView implements Pane {
         );
       case 'idsSave':
         return void this.ids.save(m.hash, m.ids).catch(() => {});
+      case 'turned':
+        this.turned = m.on;
+        return;
       case 'error':
         if (m.stage !== 'render') thread.state = 'failed';
         thread.notice = `The map ${m.stage === 'render' ? 'could not be drawn' : 'did not load'}: ${m.message}`;
@@ -359,7 +387,15 @@ export class MapView implements Pane {
     return false;
   }
 
-  onMouse(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number): boolean {
+  /** The right button, or Shift with the left: turns and tilts the map in 3D. */
+  onTurn(x: number, y: number): boolean {
+    if (thread.state !== 'ready' || lab.get().map.style === 'flat') return false;
+    this.unhover();
+    this.at = this.px(x, y);
+    return (this.turning = true);
+  }
+
+  onMouse(what: 'move' | 'down' | 'drag' | 'up' | 'leave', x: number, y: number, shift = false): boolean {
     if (thread.state !== 'ready') return false;
     if (what === 'leave') {
       this.leave();
@@ -368,8 +404,17 @@ export class MapView implements Pane {
     const p = this.px(x, y);
     const was = this.at;
     this.at = p;
+    if (what === 'down') {
+      if (this.onCompass(p)) {
+        this.unhover();
+        say({ t: 'north' });
+        return true;
+      }
+      if (shift && this.onTurn(x, y)) return true;
+    }
+    if (what === 'up') this.turning = false;
     if (what === 'drag') {
-      if (p.x !== was.x || p.y !== was.y) say({ t: 'pan', dx: p.x - was.x, dy: p.y - was.y });
+      if (p.x !== was.x || p.y !== was.y) say(this.turning ? { t: 'turn', dx: p.x - was.x, dy: p.y - was.y } : { t: 'pan', dx: p.x - was.x, dy: p.y - was.y });
       return true;
     }
     const r = this.shown;
@@ -380,6 +425,16 @@ export class MapView implements Pane {
     this.unhover();
     if (what !== 'down') this.arm();
     return true;
+  }
+
+  private onCompass(p: { x: number; y: number }): boolean {
+    if (!this.turned || lab.get().map.style === 'flat') return false;
+    const { width, height } = this.css();
+    const c = compassBox(width, height);
+    return Math.hypot(p.x - c.x, p.y - c.y) <= c.r + 3;
+  }
+  cursorAt(x: number, y: number): 'pointer' | null {
+    return this.onCompass(this.px(x, y)) ? 'pointer' : null;
   }
 
   private arm(): void {

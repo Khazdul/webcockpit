@@ -216,6 +216,8 @@ struct App {
     in_pane: bool,
     /// A press the panes have until the button comes up.
     pane_drag: bool,
+    /// It is the right button that drags.
+    right: bool,
     /// The press began in a text field.
     in_field: bool,
     to_core: std::sync::Arc<dyn Fn(UiEvent) + Send + Sync>,
@@ -1290,7 +1292,26 @@ impl App {
         }
     }
 
+    /// The right button turns what can be turned (the map in 3D): a drag of the pane's own, as the left one's.
+    fn on_right(&mut self, el: &ActiveEventLoop, down: bool) {
+        if down {
+            if self.pane_drag || self.on_menu() || !self.on_pane() {
+                return;
+            }
+            self.pane_drag = true;
+            self.right = true;
+            self.tell_mouse("turn");
+        } else if std::mem::take(&mut self.right) {
+            self.pane_drag = false;
+            self.tell_mouse("up");
+        }
+        self.draw_soon(el);
+    }
+
     fn on_button(&mut self, el: &ActiveEventLoop, down: bool) {
+        if self.right {
+            return;
+        }
         let (x, y) = self.mouse;
         if down {
             self.count_click();
@@ -1420,6 +1441,7 @@ impl App {
                 self.on_move(el, x, y);
             }
             Button(down) => self.on_button(el, down),
+            Right(down) => self.on_right(el, down),
             Shift(on) => self.set_mods(if on { ModifiersState::SHIFT } else { ModifiersState::empty() }),
             Wheel(rows) => self.on_wheel(el, rows, 0.0),
             Shot(path) => {
@@ -1836,6 +1858,7 @@ impl ApplicationHandler<AppEvent> for App {
             }
             WindowEvent::CursorMoved { position: p, .. } => self.on_move(el, p.x as f32, p.y as f32),
             WindowEvent::MouseInput { state, button: MouseButton::Left, .. } => self.on_button(el, state == ElementState::Pressed),
+            WindowEvent::MouseInput { state, button: MouseButton::Right, .. } => self.on_right(el, state == ElementState::Pressed),
             WindowEvent::Focused(false) => {
                 self.altgr.lost();
                 if self.modal {
@@ -2046,6 +2069,7 @@ fn main() {
         in_pane: false,
         rule_cursor: false,
         pane_drag: false,
+        right: false,
         in_field: false,
         game: [0.0; 4],
         line: [0.0; 4],
