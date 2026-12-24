@@ -33,3 +33,4 @@ jobs:
             echo "RESULT lost: $d"
             ANGLE_DIR="$d" perl -e 'alarm 60; exec @ARGV' native/platforms/macos/tools/angle/target/release/angle-trial lost 2>&1 | sed 's/^/RESULT /' || true
           done
+# (The other context's work comes before the next tile's upload now.)

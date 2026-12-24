@@ -196,9 +196,10 @@ fn lost() -> usize {
             gl.delete_framebuffer(from);
             gl.delete_framebuffer(to);
             gl.delete_texture(small);
-            gl.tex_sub_image_3d(glow::TEXTURE_2D_ARRAY, 0, 0, 0, 1, 256, 256, 1, glow::RGBA, glow::UNSIGNED_BYTE, PixelUnpackData::Slice(Some(&[100; 256 * 256 * 4])));
+            // Here, before the next tile: that one's upload would else end the drawing, and all be well.
             go.send(()).unwrap();
             done.recv().unwrap();
+            gl.tex_sub_image_3d(glow::TEXTURE_2D_ARRAY, 0, 0, 0, 1, 256, 256, 1, glow::RGBA, glow::UNSIGNED_BYTE, PixelUnpackData::Slice(Some(&[100; 256 * 256 * 4])));
             gl.generate_mipmap(glow::TEXTURE_2D_ARRAY);
             fence(&gl);
             let f = gl.create_framebuffer().unwrap();
