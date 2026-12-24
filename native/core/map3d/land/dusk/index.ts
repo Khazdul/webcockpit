@@ -11,7 +11,7 @@ import { type Grown, KINDS } from '../grow';
 import { type Home, type Roof, lands } from './folk';
 import { GLOW_FS, GLOW_VS, THINGS_FS, things } from './glsl';
 import { type Glsl, groundFs } from './ground';
-import { type Piece, chimney, hallPiece, porch } from './halls';
+import { type Piece, chimney, fill, hallPiece, porch } from './halls';
 import { homeModel } from './houses';
 import { type Inner, innerModel } from './insides';
 import type { Model } from './kit';
@@ -46,7 +46,7 @@ function shapeOf(key: Key): Shape {
   const pair = (make: (fine: boolean) => Model): Shape => ({ near: make(true), far: make(false) });
   const one = (m: Model): Shape => ({ near: m, far: m });
   const s = what === 'home' ? pair((f) => homeModel(name as Home, f, more === '2')!) : what === 'hall' ? pair((f) => hallPiece(name as Roof, more as Piece, f)) : what === 'yard' ? pair((f) => yardModel(name as Yard, f))
-    : one(what === 'porch' ? porch(name as Roof, false) : what === 'inn' ? porch(name as Roof, true) : what === 'stack' ? chimney(name as Roof) : innerModel(name as Inner));
+    : one(what === 'porch' ? porch(name as Roof, false) : what === 'inn' ? porch(name as Roof, true) : what === 'fill' ? fill(name as Roof) : what === 'stack' ? chimney(name as Roof) : innerModel(name as Inner));
   shapes.set(key, s);
   return s;
 }

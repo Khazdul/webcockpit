@@ -13,13 +13,13 @@ export const SKINS: readonly Skin[] = [
   { wall: [0.40, 0.325, 0.215], wallOf: S.PLASTER, roof: [0.165, 0.072, 0.040], roofOf: S.SHINGLE, cloth: [0.30, 0.07, 0.04], moss: 0.35 }, // 0 Bree, red
   { wall: [0.37, 0.27, 0.150], wallOf: S.PLASTER, roof: [0.092, 0.098, 0.112], roofOf: S.SHINGLE, cloth: [0.10, 0.16, 0.22], moss: 0.45 }, // 1 Bree, slate
   { wall: [0.44, 0.39, 0.300], wallOf: S.PLASTER, roof: [0.150, 0.108, 0.066], roofOf: S.SHINGLE, cloth: [0.12, 0.19, 0.08], moss: 0.7 }, // 2 Bree, old oak
-  { wall: [0.24, 0.215, 0.175], wallOf: S.RUBBLE, roof: [0.330, 0.240, 0.115], roofOf: S.THATCH, cloth: [0.28, 0.10, 0.05], moss: 0.4 }, // 3 cottage
-  { wall: [0.40, 0.33, 0.215], wallOf: S.PLASTER, roof: [0.270, 0.195, 0.100], roofOf: S.THATCH, cloth: [0.12, 0.17, 0.09], moss: 0.6 }, // 4 cottage, old
-  { wall: [0.47, 0.385, 0.215], wallOf: S.PLASTER, roof: [0.360, 0.265, 0.120], roofOf: S.THATCH, cloth: [0.36, 0.22, 0.05], moss: 0.3 }, // 5 hobbits
+  { wall: [0.24, 0.215, 0.175], wallOf: S.RUBBLE, roof: [0.255, 0.200, 0.120], roofOf: S.THATCH, cloth: [0.28, 0.10, 0.05], moss: 0.4 }, // 3 cottage
+  { wall: [0.40, 0.33, 0.215], wallOf: S.PLASTER, roof: [0.205, 0.165, 0.108], roofOf: S.THATCH, cloth: [0.12, 0.17, 0.09], moss: 0.6 }, // 4 cottage, old
+  { wall: [0.47, 0.385, 0.215], wallOf: S.PLASTER, roof: [0.290, 0.222, 0.118], roofOf: S.THATCH, cloth: [0.36, 0.22, 0.05], moss: 0.3 }, // 5 hobbits
   { wall: [0.52, 0.50, 0.435], wallOf: S.PLASTER, roof: [0.110, 0.190, 0.185], roofOf: S.SCALE, cloth: [0.16, 0.24, 0.27], moss: 0.15 }, // 6 Elves
   { wall: [0.50, 0.49, 0.460], wallOf: S.PLASTER, roof: [0.185, 0.215, 0.275], roofOf: S.SCALE, cloth: [0.30, 0.31, 0.36], moss: 0.1 }, // 7 Elves of the Havens
   { wall: [0.205, 0.205, 0.215], wallOf: S.ASHLAR, roof: [0.150, 0.150, 0.158], roofOf: S.FLAG, cloth: [0.09, 0.13, 0.25], moss: 0.3 }, // 8 Dwarves
-  { wall: [0.20, 0.120, 0.062], wallOf: S.PLANK, roof: [0.350, 0.240, 0.100], roofOf: S.THATCH, cloth: [0.10, 0.20, 0.08], moss: 0.25 }, // 9 the North, Rohan
+  { wall: [0.20, 0.120, 0.062], wallOf: S.PLANK, roof: [0.285, 0.210, 0.112], roofOf: S.THATCH, cloth: [0.10, 0.20, 0.08], moss: 0.25 }, // 9 the North, Rohan
   { wall: [0.205, 0.200, 0.180], wallOf: S.RUBBLE, roof: [0.120, 0.105, 0.085], roofOf: S.SHINGLE, cloth: [0.16, 0.13, 0.09], moss: 1.0 }, // 10 ruins
   { wall: [0.110, 0.080, 0.058], wallOf: S.PLANK, roof: [0.085, 0.068, 0.055], roofOf: S.CLOTH, cloth: [0.180, 0.092, 0.060], moss: 0.1 }, // 11 orcs
   { wall: [0.34, 0.29, 0.21], wallOf: S.CLOTH, roof: [0.36, 0.30, 0.21], roofOf: S.CLOTH, cloth: [0.42, 0.35, 0.235], moss: 0.1 }, // 12 tents
@@ -39,7 +39,7 @@ const STUFFS: readonly (readonly [RGB, number, number])[] = (() => {
   set(M.DOOR, [1, 1, 1], S.PLANK, 0.25); set(M.TURF, [0.092, 0.125, 0.038], S.GRASS, 0); set(M.LEAF, [0.070, 0.105, 0.030], S.LEAF, 0.06);
   set(M.BARK, [0.125, 0.092, 0.062], S.BARK, 0); set(M.PALE, [0.50, 0.485, 0.43], S.PLASTER, 0.35); set(M.GOLD, [0.55, 0.35, 0.10], S.PLASTER, 0.9);
   set(M.PLANK, [0.215, 0.140, 0.080], S.PLANK, 0.1); set(M.DARK, [0.012, 0.010, 0.009], S.EARTH, 0); set(M.EMBER, [0.10, 0.04, 0.02], S.EARTH, 0);
-  set(M.FLOOR, [1, 1, 1], S.PLANK, 0.3); set(M.HAY, [0.42, 0.31, 0.125], S.THATCH, 0.05); set(M.IRON, [0.055, 0.055, 0.060], S.PLASTER, 0.6);
+  set(M.FLOOR, [1, 1, 1], S.PLANK, 0.3); set(M.HAY, [0.33, 0.255, 0.115], S.THATCH, 0.05); set(M.IRON, [0.055, 0.055, 0.060], S.PLASTER, 0.6);
   set(M.LAMP, [0.30, 0.22, 0.12], S.PLASTER, 0.5); set(M.BLOOM, [0.085, 0.115, 0.035], S.LEAF, 0); set(M.WATER, [0.02, 0.05, 0.06], S.PLASTER, 1);
   set(M.CUT, [0.26, 0.225, 0.175], S.PLASTER, 0.05); set(M.PAGES, [0.30, 0.18, 0.10], S.CLOTH, 0.1);
   return t;
@@ -110,6 +110,7 @@ uniform mat4 uView;
 uniform float uOpen; // the house that is open from above
 uniform float uDrape;
 uniform float uIndoors;
+uniform float uCave;
 ${glsl.GRID}
 out vec3 vP;
 out vec3 vN;
@@ -154,6 +155,8 @@ void main() {
   vAo = vec3(aM.w, q.z, st.a);
   vP = p;
   gl_Position = uView * vec4(p, 1.0);
+  // (What lies over a hole is not there when one is in it.)
+  if (aJ.z > 1.5e6 && uCave > 0.5) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
   // (A house that is open is not drawn, and only then what is in it.)
   if ((aJ.z > 0.5 && abs(aJ.z - uOpen) < 0.5) || (aJ.z < -0.5 && abs(aJ.z + uOpen) > 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
@@ -235,6 +238,7 @@ void main() {
     a *= 0.84 + 0.32 * big.b;
     if (k == ${M.BLOOM}) a = mix(a, m.a < 0.35 ? vec3(0.50, 0.09, 0.07) : m.a < 0.6 ? vec3(0.55, 0.42, 0.10) : vec3(0.48, 0.30, 0.45), smoothstep(0.42, 0.62, m.b) * step(0.3, fract(m.a * 7.0)));
     if (k == ${M.TURF}) a = mix(a, vec3(0.165, 0.150, 0.055), 0.6 * smoothstep(0.45, 0.8, big.a)) * (0.75 + 0.5 * m.b);
+    if (k == ${M.CLOTH} && vWhat.z == 1) { float w = fract(sin(dot(floor(vP.xy), vec2(12.99, 78.23))) * 437.5); a *= 1.6 * (w < 0.25 ? vec3(1.0, 0.35, 0.25) : w < 0.5 ? vec3(0.35, 0.55, 0.8) : w < 0.75 ? vec3(0.45, 0.75, 0.35) : vec3(1.0)); }
     if (k == ${M.PAGES}) { float b = floor(vUv.x * 55.0); float h = fract(sin(b * 91.7) * 437.5); a = mix(vec3(0.20, 0.06, 0.04), h < 0.5 ? vec3(0.08, 0.13, 0.09) : vec3(0.26, 0.17, 0.07), step(0.3, h)) * (0.35 + 0.65 * step(0.16, fract(vUv.x * 55.0))); }
     // Rain and years: darker at the foot and under the eaves, green where it stays wet.
     if (vWhat.z == 0) {
@@ -294,7 +298,7 @@ layout(location = 3) in vec4 aI;
 layout(location = 4) in vec4 aJ;
 layout(location = 5) in vec2 aK;
 uniform mat4 uView;
-uniform float uOpen, uDrape;
+uniform float uOpen, uDrape, uCave;
 uniform vec3 uRight, uTop, uEyeAt;
 ${glsl.GRID}
 out vec2 vC;
@@ -316,7 +320,7 @@ void main() {
   vP = p;
   vS = vec2(aJ.w, facing * min(1.0, aS * 9.0));
   gl_Position = uView * vec4(p, 1.0);
-  if (vS.y <= 0.0 || (aJ.z > 0.5 && abs(aJ.z - uOpen) < 0.5) || (aJ.z < -0.5 && abs(aJ.z + uOpen) > 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if ((aJ.z > 1.5e6 && uCave > 0.5) || vS.y <= 0.0 || (aJ.z > 0.5 && abs(aJ.z - uOpen) < 0.5) || (aJ.z < -0.5 && abs(aJ.z + uOpen) > 0.5)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }`;
 export const GLOW_FS = (glsl: { LIGHT: string }): string => /* glsl */ `#version 300 es
 precision highp float;

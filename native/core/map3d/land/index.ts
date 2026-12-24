@@ -16,8 +16,10 @@ import { type Shapes, shapes } from './shapes';
 import { CLOUD_GLSL, Life } from './live';
 import { type Box, SHADOW_GLSL, Sun } from './sun';
 import { Dusk, type View } from './dusk';
+import { covered } from './dusk/place';
 import { FILM_GLSL } from './dusk/glsl';
 import { DUSK_PAINT } from './dusk/paint';
+import { nearTrees } from './dusk/trees';
 
 const TILED = /* glsl */ `
 uniform sampler2D uNoise; // slopes of a noise (rg), the noise, another
@@ -83,6 +85,7 @@ out vec3 vN;
 out float vHigh;
 flat out vec2 vPart;
 flat out vec4 vSeed;
+out vec3 vLeaf; // on a card of leaves or needles: where, and which
 void main() {
   // Low where the character stands: nobody is lost in the wood.
   float by = ${how === 'stand' ? 'abs(aJ.w) > 0.5 ? 1.0 : mix(0.42, 1.0, smoothstep(0.45, 1.7, distance(aI.xy, uYou)))' : '1.0'};
@@ -92,7 +95,9 @@ void main() {
   vec3 m = aN / max(vec3(aI.w, aJ.xy), vec3(1e-3));
   vN = normalize(vec3(c * m.x - s * m.y, s * m.x + c * m.y, m.z));
   vHigh = aAt.z;
-  vPart = vec2(aPart, floor(aJ.z + 0.001));
+  float card = step(99.0, aPart) + step(399.0, aPart), on = aPart - (card > 1.5 ? 400.0 : 100.0);
+  vLeaf = vec3(mod(on, 2.0), floor(on * 0.5 + 0.01), card);
+  vPart = vec2(card > 0.5 ? 1.0 : aPart, floor(aJ.z + 0.001));
   vSeed = vec4(fract(aJ.z), fract(aI.xy * 7.31), 0.0);
   vec3 p = vec3(aI.xy + r, q.z);
   ${rough ? /* glsl */ `
@@ -107,11 +112,11 @@ void main() {
   ${how === 'drape' && !rough ? 'if (abs(aJ.w - 0.25) < 0.1) p.z *= uDug; // a door in the rock' : ''}
   // (Aloft, a bridge: its height goes with the land, and it slopes.)
   ${how === 'drape' ? 'p.z += groundOf(p.xy).r;' : how === 'aloft' ? 'p.z += (aJ.w + (fract(aJ.z) - 0.5) * 2.0 * aAt.x) * mix(1.0, uLift, uHow.w);' : /* glsl */ `p.z += groundOf(aI.xy).r - 0.015;
-  float sway = uHow.w * aAt.z * aAt.z * step(0.5, aPart) * step(aPart, 1.5) * aJ.y;
+  float sway = uHow.w * aAt.z * aAt.z * max(card > 0.5 ? 1.0 : 0.0, step(0.5, aPart) * step(aPart, 1.5)) * aJ.y;
   p.xy += sway * 0.05 * vec2(sin(uHow.z * 1.7 + aI.x * 1.3 + aI.y * 0.7), sin(uHow.z * 1.3 + aI.y * 1.1));
   if (aJ.w > 1e5) p.z += 0.012 * sin(uHow.z * 1.3 + aI.x * 5.0) + (0.05 * sin(uHow.z * 0.9 + aI.y * 7.0) * aAt.y + 0.03 * sin(uHow.z * 1.1 + aI.x * 3.0) * aAt.x) * aI.w; // it rides on the water
   if ((aJ.w > 0.5 && abs(aJ.w - uHow.x) < 0.5)) p.z = -99.0;`}
-  ${how === 'drape' ? 'if (aJ.w < -0.5 && abs(aJ.w + uHow.x) > 0.5) p.z = -99.0;' : ''}
+  ${how === 'drape' ? 'if (aJ.w < -1.5e6) { if (uDug < 0.5) p.z = -99.0; } else if (aJ.w < -0.5 && abs(aJ.w + uHow.x) > 0.5) p.z = -99.0;' : ''}
   vP = p;
   gl_Position = uView * vec4(p, 1.0);
 }`;
@@ -119,6 +124,7 @@ void main() {
 const THING_FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform float uPx, uHouses;
+uniform highp sampler2DArray uStuff;
 uniform sampler2D uFar;
 uniform vec4 uGrid;
 ${LIGHT_GLSL}
@@ -135,6 +141,7 @@ in vec3 vN;
 in float vHigh;
 flat in vec2 vPart;
 flat in vec4 vSeed;
+in vec3 vLeaf;
 out vec4 o;
 const vec3 TONE[23] = vec3[23](
   vec3(0.070, 0.105, 0.028), vec3(0.120, 0.120, 0.034), vec3(0.026, 0.060, 0.034), vec3(0.030, 0.052, 0.040), vec3(0.140, 0.150, 0.045),
@@ -147,6 +154,19 @@ void main() {
   vec3 n = normalize(vN);
   vec3 t = TONE[min(tone, 22)];
   float near = smoothstep(14.0, 50.0, uPx);
+  float leaf = 1.0;
+  if (vLeaf.z > 1.5) {
+    // Needles: twigs out to both sides, shorter towards the end.
+    float x = abs(vLeaf.x - 0.5) * 2.0, y = vLeaf.y;
+    float twig = abs(fract(y * 7.0 - x * 1.5 + vSeed.y) - 0.5) * 2.0;
+    leaf = 1.0 - smoothstep(0.30, 0.95, twig) * 0.8;
+    if (x > (1.05 - y) * (0.55 + 0.45 * twig) * smoothstep(-0.12, 0.25, y) || (twig > 0.86 && x > 0.12)) discard;
+  } else if (vLeaf.z > 0.5) {
+    vec4 l = texture(uStuff, vec3(vLeaf.xy * 0.36 + vSeed.yz * 3.0 + floor(vSeed.x * 5.0) * 0.21, 10.0));
+    vec2 q = vLeaf.xy * 2.0 - 1.0;
+    if (l.b * 1.25 < 0.22 + dot(q, q) * 0.62) discard;
+    leaf = l.b;
+  }
   vec4 g = tiled(vP.xy * 2.3 + vP.z * 1.7), g2 = tiled(vP.xy * 7.0 + vP.zz * 5.0);
   vec3 a = t;
   float ao = 1.0, thin = 0.0;
@@ -156,8 +176,10 @@ void main() {
     // Leaves: lumps of light and shade, warmer in some trees, darker below.
     a *= 0.72 + 0.6 * vSeed.x;
     a = mix(a, a * vec3(1.45, 1.05, 0.7), smoothstep(0.7, 1.0, vSeed.y));
-    a *= mix(1.0, 0.55 + 0.9 * g2.b, near * 0.8) * (0.75 + 0.5 * g.b);
-    n = normalize(n + vec3((g2.rg - 0.5) * 1.1, (g2.b - 0.5) * 0.5) * near);
+    a *= (vLeaf.z > 0.5 ? mix(0.42, 1.42, leaf) : mix(1.0, 0.55 + 0.9 * g2.b, near * 0.8)) * (0.75 + 0.5 * g.b);
+    // (The heart of a crown, behind its tufts, is dark.)
+    if (vLeaf.z < 0.5 && uPx > 34.0) a *= 0.42;
+    n = normalize(n + vec3((g2.rg - 0.5) * 1.1, (g2.b - 0.5) * 0.5) * near * (vLeaf.z > 0.5 ? 0.5 : 1.0));
     ao = mix(0.42, 1.0, smoothstep(0.1, 0.85, vHigh));
     thin = 0.3;
   } else if (part == 0) a = tone == 4 ? vec3(0.42, 0.4, 0.36) * (0.5 + 0.8 * step(0.45, g2.b)) : vec3(0.1, 0.07, 0.045);
@@ -193,7 +215,8 @@ void main() {
     float in_ = hewn ? 1.0 : 1.0 - smoothstep(0.35, 0.75, n.z);
     vec3 cave = a * (vec3(0.46, 0.50, 0.60) * (0.35 + 0.65 * max(0.0, dot(n, normalize(vec3(-0.35, 0.4, 0.8))))) + lantern(vP, n)) * ao;
     vec3 open = lit(a * 0.8, n, vP, sunAt(vP, n), 0.9);
-    vec3 shut = lit(mix(vec3(0.085, 0.082, 0.075), vec3(0.18, 0.165, 0.14), g.b), n, vP, sunAt(vP, n), 0.9);
+    vec3 turf = mix(vec3(0.050, 0.070, 0.022), vec3(0.115, 0.125, 0.044), g2.b);
+    vec3 shut = lit(mix(mix(vec3(0.090, 0.084, 0.072), vec3(0.205, 0.188, 0.158), g.b * 0.6 + g2.b * 0.4), turf, smoothstep(0.42, 0.60, g.a * 0.7 + 0.3 * n.z) * smoothstep(0.35, 0.8, n.z)), n, vP, sunAt(vP, n), 0.9);
     shut = mix(uMist.rgb * 0.16 + shut * 0.06, shut, uOutside);
     col = mix(shut, mix(open * 0.8, cave, in_), uCave);
   } else {
@@ -373,10 +396,10 @@ class Land implements Style {
     const { gl } = this;
     this.noise ??= yield* noiseTile(gl);
     yield;
-    const grown = (this.grown = new Grown(o, false));
+    const grown = (this.grown = new Grown(o, false, covered(o)));
     yield* grown.grow();
     yield* this.dusk.make(o, grown);
-    const of = (made ??= shapes());
+    const of = (made ??= { ...shapes(), ...nearOnes() });
     yield;
     for (const kind of [...KINDS].reverse()) {
       const s = of[kind];
@@ -468,7 +491,7 @@ class Land implements Style {
         pick(this.dark, t).use().mat4('uView', this.sun.matrix).set('uHow', how[0], t.how === 'tree' ? size : 1, 0, t.how === 'span' ? 1 : 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         this.drawThings(t, false, all, t.how === 'tree' ? share : 1);
       }
-      this.dusk.shadows({ ...view, seen: all }, (p) => p.mat4('uView', this.sun.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground));
+      this.dusk.shadows({ ...view, seen: all }, (p) => p.mat4('uView', this.sun.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uCave', light.cave).tex('uGround', 0, b.ground));
       gl.disable(gl.POLYGON_OFFSET_FILL);
       f.back();
     }
@@ -487,7 +510,7 @@ class Land implements Style {
         if (f.layer !== 0) common(this.things.aloft).set('uHow', -1, 1, 0, 0), this.drawThings(t, true, seen, 1);
         continue;
       }
-      common(pick(this.things, t)).set('uHow', how[0], t.how === 'tree' ? size : 1, how[2], kind === 'rock' ? 0 : 1);
+      this.dusk.dress(common(pick(this.things, t)), light).set('uHow', how[0], t.how === 'tree' ? size : 1, how[2], kind === 'rock' ? 0 : 1);
       this.drawThings(t, near, seen, t.how === 'tree' ? share : 1);
     }
     this.dusk.draw(view, common);
@@ -566,4 +589,9 @@ class Land implements Style {
   }
 }
 let made: Shapes | null = null;
+/** The near trees are the dusk's. */
+function nearOnes(): Partial<Shapes> {
+  const [far, near] = [shapes(), nearTrees()];
+  return { oak: [near.oak, far.oak[1]], pine: [near.pine, far.pine[1]], birch: [near.birch, far.birch[1]], gnarl: [near.gnarl, far.gnarl[1]], bush: [near.bush, far.bush[1]] };
+}
 export const land: MakeStyle = (h) => new Land(h);

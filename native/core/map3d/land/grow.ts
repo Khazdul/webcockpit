@@ -107,6 +107,8 @@ const beside = (o: World, r: number, d: number): number => {
 export const AFLOAT = 1e6;
 /** `group` of a door in the rock: it shows only when one is in there. */
 const UNDER_ROCK = 0.25;
+/** `group` of a hole that has something over it (dusk/place.ts): seen only from within. */
+const COVERED = -2e6;
 /** The houses of up to so many rooms have a roof; larger ones are open from above. */
 const ROOFED = 3;
 
@@ -125,7 +127,7 @@ export class Grown {
   private wood: { of: Uint8Array; w: number } = { of: new Uint8Array(0), w: 0 };
   private y = 0;
 
-  constructor(private readonly o: World, private readonly built = true) {
+  constructor(private readonly o: World, private readonly built = true, private readonly covered: Uint8Array | null = null) {
     this.cols = Math.ceil(o.w / CHUNK);
     this.rows = Math.ceil(o.h / CHUNK);
     this.wet = new Uint8Array(this.cols * this.rows);
@@ -149,7 +151,7 @@ export class Grown {
   }
   /** `built` off: houses, walls and gates are made elsewhere (dusk/place.ts). */
   private add(kind: Kind, x: number, y: number, turn: number, sx: number, sy: number, sz: number, tone: number, group = 0): void {
-    if (!this.built && (kind === 'house' || kind === 'wall' || kind === 'door')) return;
+    if (!this.built && (kind === 'house' || kind === 'wall' || (kind === 'door' && group !== UNDER_ROCK && group !== COVERED))) return;
     let of = this.lists.get(kind);
     if (!of) this.lists.set(kind, (of = new Map()));
     const c = Math.floor((y - this.o.y0) / CHUNK) * this.cols + Math.floor((x - this.o.x0) / CHUNK);
@@ -353,15 +355,18 @@ export class Grown {
     // The walls, seen when it is open: a small house's only while the character is in it.
     this.walls(r, x, y, 'wall', small ? -id : 0, small ? TONE.plaster : TONE.stone, 0.09, 0.24);
   }
+  private over(r: number): number {
+    return this.covered?.[r] ? COVERED : 0;
+  }
   private cave(r: number, x: number, y: number): void {
     const t = this.o.map.terrain[r]!;
-    this.walls(r, x, y, 'crag', 0, t === T.CAVERN ? TONE.cave : TONE.tunnel, 0.2, 0.34);
+    this.walls(r, x, y, 'crag', this.over(r), t === T.CAVERN ? TONE.cave : TONE.tunnel, 0.2, 0.34);
   }
   /** A hall hewn in the rock. */
   private hall(r: number, x: number, y: number): void {
-    this.walls(r, x, y, 'hewn', 0, smial(this.o, r) ? TONE.clay : TONE.hewn, 0.15, 0.36);
+    this.walls(r, x, y, 'hewn', this.over(r), smial(this.o, r) ? TONE.clay : TONE.hewn, 0.15, 0.36);
     const v = chance(x, y, 78);
-    for (const [u, w, s] of pillarsOf(this.o, r, v)) this.add('pillar', x + u, y + w, 0, s, s, 0.4, TONE.pillar + v * 0.99);
+    for (const [u, w, s] of pillarsOf(this.o, r, v)) this.add('pillar', x + u, y + w, 0, s, s, 0.4, TONE.pillar + v * 0.99, this.over(r));
   }
   /** Round a room with a roof: every closed side, once for two rooms, and pieces beside the openings. */
   private walls(r: number, x: number, y: number, kindHere: Kind, group: number, toneHere: number, wideHere: number, high: number): void {
@@ -386,7 +391,7 @@ export class Grown {
       }
       // An opening, 0.36 wide, with or without a door.
       for (const k of [-1, 1]) this.add(kind, mx + (d < 2 ? k * 0.35 : 0), my + (d < 2 ? 0 : k * 0.35), turn, 0.34, wide, h, tone + v, group);
-      if (open === SIDE.DOOR || open === SIDE.HIDDEN) this.gate(kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? r : to, kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? d : d ^ 1, mx, my, turn, high * 0.95, inRock(o.inside[r]!) ? UNDER_ROCK : group);
+      if (open === SIDE.DOOR || open === SIDE.HIDDEN) this.gate(kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? r : to, kindOf === SIDE.DOOR || kindOf === SIDE.HIDDEN ? d : d ^ 1, mx, my, turn, high * 0.95, inRock(o.inside[r]!) ? this.over(r) || UNDER_ROCK : group);
     }
   }
   /** A room of another layer: a floor in the air. */

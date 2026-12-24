@@ -32,7 +32,7 @@ interface Style {
 const STYLE: Readonly<Record<Roof, Style>> = {
   tiled: { w: 0.405, eave: 0.41, ridge: 0.93, over: 0.075, bend: (d) => 1 - d - 0.10 * Math.sin(Math.PI * d) * d, part: M.ROOF, soft: 1, peaks: true },
   straw: { w: 0.385, eave: 0.235, ridge: 0.72, over: 0.10, bend: (d) => 1 - d ** 1.35, part: M.ROOF, soft: 0.3, peaks: false },
-  turf: { w: 0.43, eave: 0.0, ridge: 0.47, over: 0.08, bend: (d) => (1 - d ** 2.6) ** 0.9, part: M.TURF, soft: 0.1, peaks: false },
+  turf: { w: 0.43, eave: -0.12, ridge: 0.5, over: 0.09, bend: (d) => 0.5 + 0.5 * Math.cos(Math.PI * d ** 1.35), part: M.TURF, soft: 0.1, peaks: false },
   leafed: { w: 0.33, eave: 0.43, ridge: 0.94, over: 0.15, bend: (d) => (1 - d) ** 1.55, part: M.ROOF, soft: 0.6, peaks: true },
   hewn: { w: 0.42, eave: 0.42, ridge: 0.66, over: 0.0, bend: (d) => (d < 0.42 ? 1 : d < 0.72 ? 0.56 : 0.0), part: M.WALL, soft: 1, peaks: false },
   boards: { w: 0.40, eave: 0.30, ridge: 0.76, over: 0.07, bend: (d) => 1 - d, part: M.ROOF, soft: 1, peaks: true },
@@ -49,6 +49,12 @@ export function hallPiece(roof: Roof, piece: Piece, fine: boolean): Model {
   const out = (x: number, y: number): number => {
     const [ax, ay] = [Math.abs(x), Math.abs(y)];
     const [h, v] = [x > 0 ? arms.e : arms.w, y > 0 ? arms.n : arms.s];
+    // (A hill has no corners.)
+    if (roof === 'turf') {
+      const m = 0.52;
+      if (!h && !v) return Math.hypot(ax, ay);
+      if (h && v) { const [p, q] = [Math.max(0, m - ax), Math.max(0, m - ay)]; return Math.min(Math.min(ax, ay), Math.max(0, m - Math.hypot(p, q)) + 0.02); }
+    }
     return h && v ? Math.min(ax, ay) : h ? ay : v ? ax : Math.max(ax, ay);
   };
   const high = (x: number, y: number): number => s.eave + (s.ridge - s.eave) * s.bend(Math.min(1, out(x, y) / far)) + (roof === 'turf' ? 0.018 * Math.sin(x * 9 + y * 5) * Math.cos(y * 8 - x * 3) * (1 - Math.min(1, out(x, y) / far)) : 0);
@@ -233,6 +239,17 @@ export function porch(roof: Roof, inn: boolean): Model {
       gate(k, 0, 0.13, 0.185, { hood: roof === 'tiled', lamp: true });
     }
   });
+  return k.done();
+}
+/** Over the place where four rooms meet: without it the roofs' slopes would leave a pit there. */
+export function fill(roof: Roof): Model {
+  const k = new Kit();
+  const s = STYLE[roof];
+  if (roof === 'turf') k.lathe(0, 0, [[0.62, 0.36], [0.5, s.ridge - 0.03], [0.34, s.ridge + 0.04], [0.16, s.ridge + 0.09], [0, s.ridge + 0.1]], 18, M.TURF, 0.1);
+  else {
+    const [r, z, top] = [0.5, s.ridge - 0.012, s.ridge + (roof === 'hewn' ? 0.02 : 0.16)];
+    for (let q = 0; q < 4; q++) k.put(0, 0, 0, (q * Math.PI) / 2, () => k.tri([-r, -r, z], [r, -r, z], [0, 0, top], s.part, undefined, s.soft));
+  }
   return k.done();
 }
 /** A chimney at a house's side, and one that stands in its roof. */

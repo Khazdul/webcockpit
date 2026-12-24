@@ -51,16 +51,18 @@ void main() {
     float detail = near * (1.0 - water) * step(float(texelFetch(uCells, ivec2(clamp(floor(vP.xy - uGrid.xy), vec2(0.0), uGrid.zw - 1.0)), 0).b) * 255.0, 2.5);
     if (t.a > 0.02) {
       // (Up to a half: cobbles; over it: laid flags, paler.)
-      float fine_ = smoothstep(0.5, 0.62, t.a), much = fine_ > 0.0 ? (t.a - 0.5) * 2.0 : t.a * 2.0;
+      float fine_ = smoothstep(0.515, 0.62, t.a), much = fine_ > 0.0 ? (t.a - 0.5) * 2.0 : t.a * 2.0;
       float lay = fine_ > 0.5 ? ${STUFF.FLAG}.0 : ${STUFF.COBBLE}.0;
       float s = fine_ > 0.5 ? TILE[${STUFF.FLAG}].x : TILE[${STUFF.COBBLE}].x;
       vec4 m = textureGrad(uStuff, vec3(q * s, lay), gx * s, gy * s);
       pave = smoothstep(0.40, 0.62, much + (m.b - 0.55) * 0.5 + (d3.b - 0.5) * 0.25) * detail;
-      vec3 stone = a * mix(vec3(1.0), vec3(1.75, 1.80, 1.72), fine_) * (0.34 + 1.05 * m.b) * (0.74 + 0.52 * m.a);
+      // Mud and dust lie over much of it; the stones come through where carts and rain keep them clean.
+      if (fine_ < 0.5) pave *= 1.0 - 0.85 * smoothstep(0.40, 0.62, d1.b * 0.55 + d2.a * 0.45 + (0.5 - m.b) * 0.25);
+      vec3 stone = a * mix(vec3(1.0), vec3(1.55, 1.58, 1.50), fine_) * (0.56 + 0.66 * m.b) * (0.86 + 0.28 * m.a);
       // Between the stones: earth, and moss where nobody walks.
-      stone = mix(stone, mix(a * vec3(0.42, 0.38, 0.30), vec3(0.060, 0.080, 0.026), smoothstep(0.45, 0.7, d1.a)), 0.75 * smoothstep(0.42, 0.10, m.b));
+      stone = mix(stone, mix(a * vec3(0.42, 0.38, 0.30), vec3(0.060, 0.080, 0.026), smoothstep(0.45, 0.7, d1.a)), 0.6 * smoothstep(0.42, 0.10, m.b));
       a = mix(a, stone, pave);
-      bump = mix(bump, (m.rg - 0.5) * 1.9, pave);
+      bump = mix(bump, (m.rg - 0.5) * 1.15, pave);
       gloss = pave * m.b;
     }
     if (pave < 0.98 && detail > 0.0) {
@@ -106,6 +108,13 @@ void main() {
     vec2 odd = vec2(fract(sin(dot(vec2(ci), vec2(12.9, 78.2))) * 437.5), fract(sin(dot(vec2(ci), vec2(39.3, 11.1))) * 437.5));
     float hole = (0.35 + 0.4 * odd.x) * (1.0 - smoothstep(0.04, 0.42, length((fract(at) - 0.5 + (odd - 0.5) * 0.2) * vec2(1.0, 1.0 + odd.y) + (d2.rg - 0.5) * 0.5)));
     vec3 r = mix(vec3(0.085, 0.082, 0.075), vec3(0.165, 0.155, 0.135), d2.b * 0.5 + d1.b * 0.5) * mix(1.0, 0.16, hole);
+    // Moss and grass have crept over it, as they grow round it.
+    vec3 round_ = textureLod(uPaint, uv, 4.0).rgb;
+    float tuft = texture(uStuff, vec3(vP.xy * TILE[${STUFF.GRASS}].x, ${STUFF.GRASS}.0)).b;
+    vec3 turf = mix(round_ * round_, vec3(0.085, 0.110, 0.036), 0.55) * (0.5 + 0.9 * tuft);
+    float covered = step(0.3, t.a);
+    r = mix(r * 1.25, turf, max(covered, smoothstep(0.40, 0.62, d1.b * 0.6 + d2.a * 0.4) * (1.0 - hole * 1.3)));
+    hole *= 1.0 - covered;
     low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a);
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
@@ -144,7 +153,7 @@ void main() {
     }
     // The light of the windows on the street.
     float up = t.g * awake(t.b) * uLamp;
-    col += (a + 0.015) * WARM * up * 3.1 * (0.6 + 0.4 * max(0.0, n.z));
+    col += (a + 0.015) * WARM * up * 2.1 * (0.6 + 0.4 * max(0.0, n.z));
     if (water > 0.01) {
       // It runs where the map says, in two turns that take over from each other.
       vec3 fl = texture(uFlow, uv).rgb;

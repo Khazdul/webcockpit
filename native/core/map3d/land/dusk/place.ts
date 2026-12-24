@@ -7,8 +7,9 @@
 import { DIR_COUNT, DOOR_FLAG } from '../../../../../src/map/model';
 import { Floats } from '../../gl';
 import type { Slow } from '../../slow';
-import { BUILDING, NEXT, OUTSIDE, SIDE, T, type World, heightAt, isWet } from '../../world';
+import { BUILDING, HALL, NEXT, OUTSIDE, SIDE, T, type World, heightAt, inRock, isWet } from '../../world';
 import { DX, DY } from '../crossing';
+import { smial } from '../hall';
 import { CHUNK, EACH as OLD, type Grown, chance } from '../grow';
 import { FOLK, type Home, type Lands, type Roof, folkAt, homeOf, roofOf, useOf } from './folk';
 import { pieceFor } from './halls';
@@ -35,6 +36,30 @@ const YARDS: readonly number[] = [0, 5, 6, 8, 9, 11, 10];
 const FACE = [Math.PI, 0, Math.PI / 2, -Math.PI / 2];
 /** A corner's way: NE, NW, SW, SE. */
 const QUARTER = [[1, 1], [-1, 1], [-1, -1], [1, -1]] as const;
+
+/** Rooms in the rock that have something over them, seen from under the sky: a hobbits' hill, a mound with a door, not bare rock. */
+export function covered(o: World): Uint8Array {
+  const out = new Uint8Array(o.map.roomCount);
+  for (const l of holes(o)) for (const r of l) out[r] = 1;
+  return out;
+}
+function* holes(o: World): Generator<number[]> {
+  const { map } = o;
+  const seen = new Uint8Array(map.roomCount);
+  for (let s = 0; s < map.roomCount; s++) {
+    if (seen[s] || map.z[s] !== 0 || !inRock(o.inside[s]!)) continue;
+    const l = [s];
+    seen[s] = 1;
+    for (let i = 0; i < l.length; i++) for (let d = 0; d < 4; d++) {
+      const [x, y] = [map.x[l[i]!]! + DX[d]! - o.x0, map.y[l[i]!]! + DY[d]! - o.y0];
+      const to = x < 0 || y < 0 || x >= o.w || y >= o.h ? -1 : o.room[y * o.w + x]!;
+      if (to >= 0 && !seen[to] && inRock(o.inside[to]!)) (seen[to] = 1), l.push(to);
+    }
+    if (l.length === 1 || (l.length <= 14 && l.filter((r) => o.inside[r] === HALL && smial(o, r)).length * 2 > l.length)) yield l;
+  }
+}
+/** `group` of what lies over them (glsl.ts). */
+const OVER = 2e6;
 
 export interface Placed {
   lists: Map<Key, Map<number, Floats>>;
@@ -91,6 +116,12 @@ export class Placing {
         else rooms.set(g, [r]);
       } else if (o.inside[r] === OUTSIDE) this.outside(r);
     }
+    let i = 5000;
+    for (const l of holes(o)) {
+      this.house(i++, l, OVER);
+      for (const r of l) this.spot(map.x[r]! + 0.5, map.y[r]! + 0.5, 0, 0.5, 0.5, SPOT.PAVED, 1, 1);
+      if (i % 16 === 0) yield;
+    }
     let n = 0;
     for (const [g, l] of rooms) {
       this.house(g, l);
@@ -98,10 +129,9 @@ export class Placing {
     }
   }
 
-  private house(g: number, l: readonly number[]): void {
+  private house(g: number, l: readonly number[], id = g + 1): void {
     const { o } = this;
     const { map } = o;
-    const id = g + 1;
     const v = chance(g, 3, 5);
     const seed = Math.floor(chance(g, 9, 21) * 250) / 255;
     let folk = 0;
@@ -127,7 +157,7 @@ export class Placing {
       const other = OTHERS.has(home) && chance(x, y, 12) < 0.45;
       this.add(`home:${home}${other ? ':2' : ''}`, x + 0.5, y + 0.5, FACE[face]! + (home === 'smial' || home === 'dwarven' ? 0 : (chance(x, y, 7) - 0.5) * 0.12), s, s * (0.94 + 0.16 * v), skin, id, seed);
     } else {
-      const roof = roofOf(names, folk);
+      const roof = id === OVER ? 'turf' : roofOf(names, folk);
       skin = roof === null ? YARDS[folk]! : roof === 'tiled' ? [0, 1, 2, 15][Math.floor(v * 4)]! : roof === 'straw' ? (folk === FOLK.HOBBIT ? 5 : folk === FOLK.NORTH ? 9 : v < 0.5 ? 3 : 4) : roof === 'turf' ? 5 : roof === 'leafed' ? (v < 0.7 ? 6 : 7) : roof === 'hewn' ? 8 : folk === FOLK.ORC ? 11 : 14;
       roofed = roof !== null;
       if (roof) {
@@ -142,6 +172,7 @@ export class Placing {
           const goes = [0, 2, 1, 3].map((d) => in_.has(this.beside(r, d)));
           const p = pieceFor(goes);
           if (p) this.add(`hall:${roof}:${p.piece}`, x, y, p.turn, 1, 1, skin, id, seed, ax, ay);
+          if (goes[0] && goes[1] && in_.has(o.room[(map.y[r]! + 1 - o.y0) * o.w + map.x[r]! + 1 - o.x0]!)) this.add(`fill:${roof}`, x + 0.499, y + 0.499, 0, 1, 1, skin, id, seed, ax, ay);
           for (let d = 0; d < 4; d++) {
             const to = this.beside(r, d);
             if (in_.has(to)) continue;
@@ -155,7 +186,7 @@ export class Placing {
         });
       }
     }
-    for (const r of l) this.inside(r, folk, skin, roofed ? -id : 0, seed);
+    if (id !== OVER) for (const r of l) this.inside(r, folk, skin, roofed ? -id : 0, seed);
   }
 
   private inside(r: number, folk: number, skin: number, group: number, seed: number): void {
