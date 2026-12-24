@@ -73,7 +73,7 @@ vec3 inValley(vec3 c, vec3 p) {
   vec3 v = normalize(uEye.xyz - p);
   float k = 1.0 - exp(-deep / max(0.4, v.z) * uValley.x);
   // Thin round the character and where one looks: the rooms are always to be seen.
-  k *= mix(0.42, 0.86, smoothstep(1.5, 7.0, distance(p.xy, uLantern.xy)));
+  k *= mix(0.30, 0.74, smoothstep(1.5, 7.0, distance(p.xy, uLantern.xy)));
   float lit_ = 0.55 + 0.75 * smoothstep(0.25, 0.8, a * 0.6 + b * 0.4);
   vec3 m = (uSkyCol * 0.85 + uGroundCol * 0.4 + uSunCol * (0.10 + 0.16 * pow(max(0.0, dot(-v, uSunDir) * 0.5 + 0.5), 3.0))) * lit_ * 0.8 + vec3(1.4, 1.6, 2.1) * uFlash.w * 0.12;
   return mix(c, m, k);

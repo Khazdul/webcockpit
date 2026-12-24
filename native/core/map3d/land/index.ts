@@ -139,6 +139,7 @@ void main() {
     vec2 odd = vec2(fract(sin(dot(vec2(ci), vec2(12.9, 78.2))) * 437.5), fract(sin(dot(vec2(ci), vec2(39.3, 11.1))) * 437.5));
     float hole = (0.35 + 0.4 * odd.x) * (1.0 - smoothstep(0.04, 0.42, length((fract(at) - 0.5 + (odd - 0.5) * 0.2) * vec2(1.0, 1.0 + odd.y) + (d2.rg - 0.5) * 0.5)));
     vec3 r = mix(vec3(0.085, 0.082, 0.075), vec3(0.165, 0.155, 0.135), d2.b * 0.5 + d1.b * 0.5) * mix(1.0, 0.16, hole);
+    r = whitened(soaked(r, 1.0), n, d1.b * 0.6 + d2.b * 0.4, 0.8 * (1.0 - hole));
     low = lit(r, normalize(n + vec3((d2.rg - 0.5) * 0.9, 0.0) * near), vP, sunAt(vP, n) * mix(1.0, 0.3, hole), g.a);
     low = mix(uMist.rgb * 0.16 + low * 0.06, low, uOutside); // (from a house it is dim like the rest)
   }
@@ -182,7 +183,7 @@ void main() {
     } else if (k.b == 2) ao *= mix(0.35, 1.0, smoothstep(0.30, 0.52, length(max(abs(q - 0.5) - 0.14, 0.0)) + 0.14));
     // (Under a roof it is dry; a road is trodden, and has the most puddles.)
     float under = k.b == 2 && (k.a == 0 || floor(vP.xy) == floor(uLantern.xy) && uHouses > uOutside) ? 0.0 : 1.0, trodden = k.r == 11 || k.r == 2 ? 1.0 : 0.0;
-    a = whitened(soaked(a, (1.0 - water) * under), n, d1.b * 0.6 + d2.b * 0.4, (1.0 - water) * under * mix(0.96, 0.42, trodden));
+    a = whitened(soaked(a, (1.0 - water) * under), n, d1.b * 0.6 + d2.b * 0.4, (1.0 - water) * under * mix(0.96, mix(0.42, 0.22, afar), trodden));
     float pool = puddle(vP.xy, d3.b, smoothstep(0.985, 0.998, normalize(vec3(g.yz, 1.0)).z) * (1.0 - water) * under * (1.0 - uWeather.y), trodden) * near;
     a *= mix(1.0, 0.6, pool);
     col = lit(a, n, vP, sh * mix(1.0, ao, 0.45), ao) + flashed(a, n, vP);

@@ -12,8 +12,8 @@ import { type Fall, WIND } from './state';
 const STREAKS = 3000;
 const RINGS = 900;
 const FLAKES = 2000;
-/** Below this many device px a room rain is seen as a veil (veil.ts), not as drops. */
-export const DROPS_FROM = 17;
+/** Below this many CSS px a room rain is seen as a veil (veil.ts), not as drops. */
+export const DROPS_FROM = 10;
 
 /** Shared: where one of them is. `aS`: its seeds. */
 const PLACE = /* glsl */ `
@@ -186,7 +186,7 @@ export class Air {
     const { gl } = this;
     const { cam } = f;
     const px = cam.scale * cam.dpr;
-    const near = Math.min(1, Math.max(0, (px - DROPS_FROM) / 16));
+    const near = Math.min(1, Math.max(0, (cam.scale - DROPS_FROM) / 9));
     if (near <= 0) return;
     gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);

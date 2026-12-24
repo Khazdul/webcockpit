@@ -29,7 +29,7 @@ const DRIFT = 0.009;
 export function valley(l: Pick<Light, 'foggy' | 'fair' | 'dir' | 'night' | 'outside'>): { thick: number; high: number } {
   // (The sun rises in the east; what stands there at night is the moon.)
   const dawn = ramp(0.55, 0.9, l.dir[0]) * ramp(0.42, 0.24, l.dir[2]) * (1 - ramp(0.55, 0.95, l.night)) * l.fair;
-  const thick = Math.max(0.95 * ramp(0, 0.5, l.foggy), 0.42 * dawn);
+  const thick = Math.max(0.62 * ramp(0, 0.5, l.foggy), 0.42 * dawn);
   return { thick: thick * ramp(0.3, 0.9, l.outside), high: Math.max(l.foggy > 0 ? -0.35 + 1.25 * l.foggy : -9, dawn > 0 ? -0.22 : -9, -0.35) };
 }
 
@@ -104,7 +104,7 @@ export class LandWeather {
     const calm = f.light.live > 0.9 ? 1 : 2;
     const mist = this.mist.thick > 0.02 ? (f.cam.scale > 10 ? 120 : 250) * calm : Infinity;
     // (Clouds and rain seen from high up: they are drawn with the land.)
-    const veil = this.laid && f.light.live ? (this.now.rain.any ? 80 : 120) * calm : Infinity;
+    const veil = this.laid && f.light.live ? (this.now.rain.any ? 100 : 160) * calm : Infinity;
     return Math.min(this.now.wait, mist, veil);
   }
   /** How much of the sky has clouds, seen from above: none in fair weather. */
@@ -114,7 +114,7 @@ export class LandWeather {
   /** Something is in the air to be drawn (Style.airy). */
   airy(f: Frame): boolean {
     if (f.light.outside < 0.5) return false;
-    return this.now.airy && f.cam.scale * f.cam.dpr > DROPS_FROM;
+    return this.now.airy && f.cam.scale > DROPS_FROM;
   }
   air(f: Frame, depth: WebGLTexture | null, at: Ground): number {
     // (With the land drawn in this picture `step` has been here.)

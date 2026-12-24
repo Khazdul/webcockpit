@@ -100,7 +100,7 @@ describe('the weather on the Landscape', () => {
   });
   it('has mist in fog and on a fair dawn, none at noon, in the evening or at night', () => {
     const thick = (o: object) => valley(sky(o)).thick;
-    expect(thick({ fog: '=' })).toBeGreaterThan(0.8);
+    expect(thick({ fog: '=' })).toBeGreaterThan(0.5);
     expect(valley(sky({ fog: '=' })).high).toBeGreaterThan(valley(sky({ fog: '-' })).high);
     expect(thick({ sun: 0.03 })).toBeGreaterThan(0.15);
     for (const o of [{}, { sun: 0.96 }, { sun: -1, day: 0, moon: 1, moonU: 0.05 }, { sun: 0.03, weather: '"' }]) expect(thick(o)).toBeLessThan(0.02);
