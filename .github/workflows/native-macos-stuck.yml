@@ -24,6 +24,14 @@ jobs:
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           native/platforms/macos/angle/build.sh arm64 angle-arm64
+      - run: |
+          curl -fsSL -o app.zip https://github.com/Khazdul/webcockpit/releases/download/native-v0.1.0/MUME-Cockpit-macos-arm64.zip
+          mkdir app && ditto -x -k app.zip app
+          rustup toolchain install stable --profile minimal && rustup default stable
+          cargo build --release --manifest-path native/platforms/macos/tools/angle/Cargo.toml
+          for d in "/home/ole/proj/webcockpit-macos/app/MUME Cockpit.app/Contents/Frameworks" "/home/ole/proj/webcockpit-macos/angle-arm64"; do
+            echo "RESULT lost: "; ANGLE_DIR="" perl -e 'alarm 60; exec @ARGV' native/platforms/macos/tools/angle/target/release/angle-trial lost 2>&1 | sed 's/^/RESULT /' || true
+          done
       - uses: actions/upload-artifact@v7
         with: { name: angle, path: angle-arm64, retention-days: 1 }
   macos:
