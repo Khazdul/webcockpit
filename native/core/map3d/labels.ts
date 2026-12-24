@@ -7,7 +7,7 @@ import { DIR_COUNT, DOOR_FLAG, INFOMARK_CLASS, INFOMARK_SCALE, INFOMARK_TYPE } f
 import type { Camera } from './camera';
 import { type GL, Floats, Mesh, Program, texture } from './gl';
 import type { Look } from './style';
-import { type World, LAYER_STEP, SIDE, heightAt } from './world';
+import { CAVE, type World, LAYER_STEP, SIDE, heightAt } from './world';
 
 export interface Inked {
   width: number;
@@ -35,6 +35,7 @@ export interface Hand {
 const GOLD = '#f3dfb4';
 const NIGHT = 'rgba(10,9,8,0.82)';
 export const HANDS = {
+  realm: { font: 'Cinzel', size: 22, bold: true, wide: 0.34, ink: '#fbe9c2', halo: 'rgba(12,10,8,0.7)', rim: 4 },
   land: { font: 'Cinzel', size: 17, bold: true, wide: 0.3, ink: GOLD, halo: 'rgba(12,10,8,0.6)', rim: 3 },
   town: { font: 'Cinzel', size: 14, bold: true, wide: 0.05, ink: GOLD, halo: NIGHT, rim: 2.6 },
   river: { font: 'Cinzel', size: 12, wide: 0.14, ink: '#bfe2f2', halo: 'rgba(8,20,32,0.75)', rim: 2.4 },
@@ -146,6 +147,12 @@ function lockOf(f: number): string {
   const s = `${f & DOOR_FLAG.NEED_KEY ? 'L' : ''}${f & DOOR_FLAG.NO_PICK ? '/NP' : ''}${f & DOOR_FLAG.DELAYED ? 'd' : ''}`;
   return s && ` [${s}]`;
 }
+const REALMS: readonly (readonly [string, RegExp])[] = [
+  ['The Shire', /Hobbiton|Bywater|\bShire\b|Tuckborough|Michel Delving/], ['Bree', /\bBree\b/], ['Old Forest', /Old Forest(?! Road)/], ['Barrow-downs', /Barrow/],
+  ['Grey Havens', /Grey Havens|Mithlond/], ['Blue Mountains', /Blue Mountains|Ered Luin/], ['Fornost', /Fornost/], ['Weathertop', /Weathertop|Amon Sul/],
+  ['Tharbad', /Tharbad/], ['Trollshaws', /Trollshaw/], ['Rivendell', /Rivendell|Imladris/], ['Misty Mountains', /Misty Mountains/], ['Moria', /Moria/],
+  ['Lothlórien', /L[oó]rien|[Mm]allorn/], ['Fangorn', /Fangorn/], ['Mirkwood', /Mirkwood/], ['Dol Guldur', /Dol Guldur/], ['Anduin', /Anduin/],
+];
 
 /** Names of whole lands, from the rooms' areas, and of places, rivers and notes, from the map's own marks. */
 export function namesOf(o: World, height: (x: number, y: number, floor: number) => number = (x, y, floor) => heightAt(o, x, y) + floor * LAYER_STEP): Name[] {
@@ -164,7 +171,16 @@ export function namesOf(o: World, height: (x: number, y: number, floor: number) 
   const place = (x: number, y: number, floor = 0): { x: number; y: number; z: number; floor: number } => ({ x, y, z: height(x, y, floor), floor });
   for (const [text, s] of areas) {
     if (s.n < 10 || /^the (Old East Road|Road to)/.test(text)) continue;
-    out.push({ ...place(s.x / s.n + 0.5, s.y / s.n + 0.5), text: text.replace(/^the /, ''), hand: 'land', from: 0, to: 13, rank: -s.n });
+    out.push({ ...place(s.x / s.n + 0.5, s.y / s.n + 0.5), text: text.replace(/^the /, ''), hand: 'land', from: REALMS.some(([n]) => n.endsWith(text.replace(/^the /i, ''))) ? 5.5 : 0, to: 13, rank: -s.n });
+  }
+  // The great names, where the rooms that speak of them lie, for the whole land in one view.
+  for (const [text, of] of REALMS) {
+    const at: number[] = [];
+    for (let r = 0; r < map.roomCount; r++) if (map.z[r] === 0 && o.inside[r] !== CAVE && of.test(map.names[r]!)) at.push(r);
+    if (at.length < 4) continue;
+    const mid = (v: Int32Array): number => at.map((r) => v[r]!).sort((a, b) => a - b)[at.length >> 1]!;
+    const mark = place(mid(map.x) + 0.5, mid(map.y) + 0.5);
+    out.push({ ...mark, z: mark.z + 1.5, text, hand: 'realm', from: 0, to: 5.5, rank: -1e6 - at.length });
   }
   const im = map.infomarks;
   for (let i = 0; i < im.count; i++) {
@@ -289,11 +305,11 @@ void main() { o = texture(uTex, vUv.xy) * vUv.z; }`);
       let w: Written | null = null;
       // (A name in the fog is not told.)
       if (n.floor === layer && (!fog || fog.at(n.x, n.y) > 0.55) && s >= n.from * 0.92 && s <= n.to && n.x > box.minX - 2 && n.x < box.maxX + 2 && n.y > box.minY - 2 && n.y < box.maxY + 2) {
-        p = cam.project(n.x, n.y, n.z + 0.1);
+        p = cam.project(n.x, n.y, n.z * cam.lift + 0.1);
         if (p && p.x > -90 && p.x < cam.w + 90 && p.y > -16 && p.y < cam.h + 16 && cam.scaleAt(p.d) >= n.from) {
           w = write(n.text, n.hand, this.dark?.(n.x, n.y));
           if (w) {
-            const pad = n.hand === 'land' ? 10 : 2;
+            const pad = n.hand === 'land' || n.hand === 'realm' ? 10 : 2;
             const [hw, hh] = [w.w / dpr / 2 + pad, w.h / dpr / 2];
             if (free(p.x - hw, p.y - hh, p.x + hw, p.y + hh)) {
               want = 1;

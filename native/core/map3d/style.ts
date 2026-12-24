@@ -27,6 +27,8 @@ export interface Frame {
   /** Device px of the picture that is bound (with a depth, cleared to `light.mist`). */
   w: number;
   h: number;
+  /** Binds the picture again, after a style has drawn in one of its own (shadows). */
+  back(): void;
   /** Where the player stands as drawn now (gliding between rooms), or null. */
   you: readonly [number, number, number] | null;
   /** Everybody on the map: where they stand, how large their token is (CSS px a room) and their colour. */
@@ -52,10 +54,16 @@ export interface Look {
   ring?: readonly [number, number, number];
   /** The player's token is set in a seal of wax. */
   seal?: boolean;
+  /** It draws what is in the rooms itself: the shared symbols (symbols.ts) stay away. */
+  signs?: boolean;
 }
 
 export interface Style {
   readonly look?: Look;
+  /** How many times its height the land stands up at so many CSS px a room (mountains from afar); all that lies on it follows. */
+  readonly lift?: (scale: number) => number;
+  /** How far it looks down (degrees from the horizon) with all of Middle-earth in view. */
+  readonly tilt?: number;
   /** The heights it draws, when not the world's own (a flat board): what the camera, the mouse and the tokens go by. */
   readonly height?: (x: number, y: number) => number;
   /** `height` is flat within a room, with steps between them, and the layer the player is on lies where the ground does. */

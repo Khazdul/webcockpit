@@ -25,6 +25,7 @@ layout(location = 0) in vec2 aAt;
 layout(location = 1) in vec2 aChunk;
 uniform mat4 uView;
 uniform float uUp;
+uniform vec4 uOver; // the eye, and so many rooms of what stands on the ground it covers
 uniform float uOwn; // 1: the style's own heights, a number a corner
 ${HEIGHT_GLSL}
 out vec2 vAt;
@@ -43,6 +44,11 @@ void main() {
   gl_Position = uView * vec4(vAt, (uOwn > 0.5 ? own(vAt) : heightAt(vAt)) + uUp, 1.0);
   // (A little nearer than the ground, whose triangles are others.)
   gl_Position.z -= 0.0008 * gl_Position.w;
+  if (uOver.w > 0.0) {
+    vec3 at = vec3(vAt, (uOwn > 0.5 ? own(vAt) : heightAt(vAt)) + uUp);
+    vec4 q = uView * vec4(at + normalize(uOver.xyz - at) * min(uOver.w, length(uOver.xyz - at) * 0.6), 1.0);
+    gl_Position.z = q.z / q.w * gl_Position.w;
+  }
 }`;
 /** What is not lit steps back, where there are rooms. */
 const VEIL = /* glsl */ `#version 300 es
@@ -119,6 +125,7 @@ export class Drape {
     if (!o || !field.want(layer)) return;
     this.heights(field.floor);
     const near = nearness(cam.scale);
+    const view = cam.matrix.map((v, i) => (i > 7 && i < 12 ? v * cam.lift : v)); // (as high as the land is drawn)
     const box = squares(o.map);
     const b = cam.bounds();
     const at: number[] = [];
@@ -132,13 +139,15 @@ export class Drape {
     gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthFunc(gl.LEQUAL);
     if (field.layers) {
-      veil.use().mat4('uView', cam.matrix).set('uGrid', ...gridOf(o)).tex('uCorner', 1, this.corner).set('uUp', up).set('uOwn', this.own);
+      veil.use().mat4('uView', view).set('uGrid', ...gridOf(o)).tex('uCorner', 1, this.corner).set('uUp', up).set('uOwn', this.own);
       veil.set('uBox', box.x, box.y, box.w, box.h).tex('uRooms', 0, field.texture, gl.TEXTURE_2D_ARRAY).set('uAt', field.roomsAt).set('uShare', 0.42 + 0.08 * near);
+      // (A look may have hillocks and houses of its own on the ground: they step back too. Walls and doors on steps stay clear.)
+      veil.set('uOver', cam.eye.x, cam.eye.y, cam.eye.z / cam.lift, this.own === 2 ? 0 : 9);
       setFog(veil, fog);
       mesh.draw();
     }
     const u = field.use(cam.scale * cam.dpr, cam.dpr);
-    gl.uniformMatrix4fv(u.uView!, false, cam.matrix);
+    gl.uniformMatrix4fv(u.uView!, false, view);
     gl.uniform4f(u.uGrid!, ...gridOf(o));
     gl.uniform1i(u.uCorner!, 1);
     gl.activeTexture(gl.TEXTURE1);

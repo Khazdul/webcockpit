@@ -107,10 +107,9 @@ let errors: string[] = [];
 let clock = 0;
 const fog = new Fog({ post: () => {}, now: () => (clock ? clock : performance.now()), redraw: () => {}, hash: () => 'x' });
 fog.still = true;
-/** How often another frame has been asked for. */
-let asked = 0;
+let asks = 0;
 const r = new StyledRenderer({
-  gl, fog, drawing, styles: STYLES, onChange: () => void asked++, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
+  gl, fog, drawing, styles: STYLES, onChange: () => void asks++, turned: () => {}, now: () => performance.now(), failed: (w) => errors.push(w),
   assets: assetResolver({ kind: 'base', url: '/map/' }),
 });
 r.still = true;
@@ -248,6 +247,7 @@ Object.assign(window, {
       r.projection?.roomAt(map, view, p.x, p.y);
     }
     const made = performance.now() - t0;
+    if (n) await new Promise((f) => setTimeout(f, 2500)); // (The symbols are loading.)
     while (r.waits) await new Promise((f) => setTimeout(f, 5));
     if (o.fog && o.enter) {
       fog.here(room);
@@ -257,9 +257,6 @@ Object.assign(window, {
       fog.still = true;
     }
     for (let i = 0; i < (o.enter ? 1 : 30); i++) r.render(view); // (Names are written a few at a time.)
-    asked = 0;
-    r.render(view);
-    const restless = asked;
     const px = new Uint8Array(4);
     let ms: number[] = [];
     // (What was asked for above is done first.)
@@ -270,10 +267,22 @@ Object.assign(window, {
       gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
       ms.push(performance.now() - a);
     }
+    const first = ms.slice(0, 6).map((v) => Math.round(v)).join(" ");
     ms = ms.sort((a, b) => a - b);
+    // Frames it asks for by itself in a second at rest (0: a still picture costs nothing).
+    asks = 0;
+    r.render(view);
+    let asked = 0;
+    for (let i = 0; i < 10; i++) {
+      await new Promise((f) => setTimeout(f, 100));
+      if (!asks) continue;
+      asks = 0;
+      r.render(view);
+      asked++;
+    }
     const e = gl.getError();
     if (e) errors.push(`GL ${e}`);
-    return { made: Math.round(made), prepares: n, ...(longest ? { longest: longest.toFixed(1) } : {}), ...(restless ? { restless } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), low: ms[Math.floor(ms.length / 10)]!.toFixed(1), worst: ms.at(-1)!.toFixed(1) } : {}), ...(errors.length ? { errors } : {}) };
+    return { made: Math.round(made), prepares: n, asked, ...(longest ? { longest: longest.toFixed(1) } : {}), ...(ms.length ? { ms: ms[ms.length >> 1]!.toFixed(1), worst: ms.at(-1)!.toFixed(1), first } : {}), ...(errors.length ? { errors } : {}) };
   },
 });
 document.title = `ready ${Math.round(performance.now() - g0)}`;

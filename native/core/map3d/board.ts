@@ -145,6 +145,8 @@ class Board implements Style {
   private cords: { z: number; all: Cords } | null = null;
   private crisp: WebGLTexture | null = null;
   readonly stepped = true;
+  /** The tiles have the rooms' signs on them. */
+  readonly look = { signs: true };
   top = 1.2;
 
   constructor(h: StyleHost) {
