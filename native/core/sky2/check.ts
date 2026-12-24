@@ -9,7 +9,7 @@ import { Program, type Target, blend, full, gl, target, texture } from './gl';
 import { Sky2 } from './engine';
 import { birdProgram, birdQuads, edgeOf, putBird } from './life/birdgl';
 import { type Kind, SPECIES, at, eyeOf } from './life/flocks';
-import type { Draw } from './pass';
+import type { Draw, Pass } from './pass';
 import { type LifeWord, isLife } from './life/plan';
 import { NO_WORLD, type World } from './life/world';
 
@@ -19,7 +19,8 @@ interface Shot {
   place?: PlaceKind | (Partial<Look> & { kind: PlaceKind }) | { name: string; area?: string; environment: string; light?: string };
   /** The place before, left `change` seconds before the picture. */
   fromPlace?: Shot['place'];
-  seed?: number;
+  /** What the card takes for each pass (`costs` in what is printed): the picture drawn again and again with it and without. */
+  costs?: boolean;
   /** Categories that are off. */
   off?: (keyof typeof ALL_CATEGORIES)[];
   /** Seconds until the picture; steps of a thirtieth. */
@@ -253,6 +254,33 @@ const api = {
       if (err) errors.push(`gl ${err}`);
       paint();
       if (st) film2!.drawImage(canvas, st.crop[0] * scale, st.crop[1] * scale, st.crop[2] * scale, st.crop[3] * scale, (k % cols) * (st.crop[2] * scale + 6) + 3, Math.floor(k / cols) * (st.crop[3] * scale + 6) + 3, st.crop[2] * scale, st.crop[3] * scale);
+    }
+    if (o.costs) {
+      const { list, wants } = sky as unknown as { list: Pass[]; wants: Map<Pass, number> };
+      const draw = (): number => {
+        const t0 = performance.now();
+        sky.draw();
+        g.bindFramebuffer(g.FRAMEBUFFER, out.back!.fbo);
+        g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
+        return performance.now() - t0;
+      };
+      const mid = (v: number[]): number => v.sort((p, q) => p - q)[v.length >> 1]!;
+      for (let i = 0; i < 80; i++) draw();
+      ms = mid(Array.from({ length: 30 }, draw));
+      // (By turns with it and without: the card's pace wanders.)
+      const costs = [...list].map((p) => {
+        const w = wants.get(p) ?? 0;
+        if (!w) return [p.id, 0] as const;
+        const v = Array.from({ length: 25 }, () => {
+          const t = draw();
+          wants.set(p, 0);
+          const u = draw();
+          wants.set(p, w);
+          return t - u;
+        });
+        return [p.id, mid(v)] as const;
+      });
+      console.log('costs', costs.filter(([, t]) => t > 0.15).sort((p, q) => q[1] - p[1]).map(([id, t]) => `${id} ${t.toFixed(1)}`).join(', '));
     }
     const blob = film ? await film.convertToBlob({ type: 'image/png' }) : await new Promise<Blob>((ok) => canvas.toBlob((b) => ok(b!), 'image/png'));
     const all = new Uint8Array(await blob.arrayBuffer());
