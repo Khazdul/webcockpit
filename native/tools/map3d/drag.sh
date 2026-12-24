@@ -4,6 +4,7 @@
 # wheel. Each line: a second of the drag, pictures in it, ms from the newest movement a picture shows until it is given to the screen.
 # APP: another build. ZOOM=-8: so many notches of the wheel first. ENV="disable_throttling=false": the app's environment. PICTURE=file.png: what it drew.
 # SKY='"' SECS=75: in heavy rain; SKY='*' FALLEN=50000 SECS=115: when the snow lies (tools/lab-mume.ts has the signs).
+# LAB='{"map":{"style":"land","grid":false}}': other switches (core/lab.ts), to compare one on and off.
 # Last: how much of the drawing card others had meanwhile. Over some 10 % the numbers are theirs, not the map's: run it again.
 cd "$(dirname "$0")/../.." || exit 1
 # What the card does for each of its users until it is stopped (Intel's: i915 in ns, xe in cycles; others: nothing is said).
@@ -51,7 +52,7 @@ button=right; [ "$style" = flat ] && button=left
   printf 'pull %s %s %s\nwait 3000\nnotches 12 60\nwait 2500\nshot %s\n' $button "$secs" "$rate" "$t/p.ppm"
 } > "$t/steps"
 echo "$style, $rate moves/s; load $(cut -d' ' -f1-2 /proc/loadavg), $(cat /sys/class/power_supply/BAT*/status 2>/dev/null | head -1) $ENV ${ZOOM:+zoom $ZOOM}"
-mkdir "$t/app"; echo "{\"map\":{\"style\":\"$style\"}}" > "$t/app/lab.json"
+mkdir "$t/app"; [ -n "$LAB" ] || LAB="{\"map\":{\"style\":\"$style\"}}"; echo "$LAB" > "$t/app/lab.json"
 hyprctl dispatch "hl.dsp.exec_cmd(\"env $ENV $app --enter --tcp 127.0.0.1:$port --play $t/steps --dir $t/app > $t/app.log 2>&1\", { workspace = \"8 silent\", float = true, size = \"1728 1080\" })" > /dev/null
 sleep 4; card "$t/" > "$t/card" & seen=$!
 for _ in $(seq $((${SECS:-58} * 10 - 30))); do sleep 0.1; [ -s "$t/p.ppm" ] && break; done; kill $seen; wait $seen; sleep 0.4

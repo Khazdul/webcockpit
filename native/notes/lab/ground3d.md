@@ -76,6 +76,14 @@ land (atlas.ts), names, doors and the climb flag. 4810 ways in 4398 of the map's
   themselves (84 to 104 px); where a roof, rock or trees lie over them also nearer: `Style.covers(way)`. `look.stairs: true`: the style shows them itself (Board, the parchment).
 - Cost: not settled. Near 21.6 and 24.2 ms with them, 21.6 without; in Moria 17.2 and 18.5, 17.1 without (1716 x 1056; on battery, the second run beside tests and a build).
 
+**The room grid** (`land/grid.ts`, `Frame.grid`, the switch "Room grid", on from the start). A ground takes it in like this:
+- in its shader, after `LIGHT_GLSL`, `uCells` and `uGrid`: `${LINE_GLSL}` and `${GRID_GLSL}`; and as the very last thing, on the colour as the screen has it:
+  `o = vec4(gridded(colour, vP.xy, d2.rg, lost), 1.0)`. `d2.rg`: noise that lies still on the ground; `lost`: how much of the ground is hidden there (`unseen`, the map's end).
+- when it is drawn: `setGrid(setLines(program, light), f)`, with the light the program was given. Take away lines of its own.
+- It goes last because that is what keeps it seen: `lined` (`land/line.ts`) makes the line so much darker than the finished colour, or lighter where the ground is dark, whatever
+  made it so. Another tone map in the ground changes nothing. `line.ts` is for any other line that shall be as faint and as clear everywhere.
+- Is it seen? `look.mjs` with `"lines": true` in a shot says how far the lines are from the ground, by kind of ground (CIE lightness): 7 to 9.5 is right.
+
 **Help** (`gl.ts`): `Program` (unknown uniforms are skipped), `Mesh` (indexed, instanced), `texture`, `Floats`; `sheet(n)` in `style.ts`. The app has only the
 GL calls listed in `app/src/map.rs`, and the constants in `gl-shim.js`: add what you miss in both.
 

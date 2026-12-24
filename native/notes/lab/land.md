@@ -71,6 +71,27 @@ middle, and the strip it lacks (10 px a side at a hand's pace) is its own edge m
 **The far view (24 Dec).** 2.9 million triangles at 16 notches out, most of them in walls some dots wide; now about 0.5. Three shapes of each kind by distance (`land/rank.ts`), blocks out of
 the picture skipped, corners shared. Old and new side by side are the same land; what can be seen: bushes a touch quieter, and between 7 and 10 px a room the peaks a little rounder in a low slant.
 
+**The room grid (24 Dec).** The first landscape (f78a0cf1) had it; "read at a glance" (61284e77) took it down to a sixth outdoors, but for some rooms round the character. Back on the owner's
+word, as "Room grid" in Settings > Mapper (`map.grid` in `lab.json`), on from the start since they miss it; no `#map` word, as none of the switches beside it has one. Off: no lines at all, not the faint rest there was.
+How far a line is from the ground beside it, CIE lightness (0 black, 100 white), the middle of all room edges in the picture, the Ford by the Bruinen, 43 px a room. "Then": the example's formula in today's land.
+
+| | ground | then: meadow | road | water | now: meadow | road | wood | water |
+|---|---|---|---|---|---|---|---|---|
+| noon | 49 | **-9.6** | -9.5 | -3.4 | **-9.0** | -8.8 | -9.0 | -9.7 |
+| heavy rain, puddles | 29 | -6.4 | -7.7 | -3.0 | -9.8 | -9.5 | -9.4 | -9.5 |
+| dense fog | 61 | -3.0 | -3.0 | -1.2 | -8.4 | -8.3 | -8.0 | -8.0 |
+| snow that lies | 64 | -9.6 | -9.5 | -3.1 | -8.4 | -8.7 | -8.0 | -9.5 |
+| low sun | 19 | | | | +7.9 | +7.7 | +7.9 | +7.5 |
+| dusk | 12 | | | | +8.3 | +8.1 | +8.1 | +7.8 |
+| full moon | 20 | -5.3 | -7.0 | -1.5 | +7.9 | +7.7 | +7.8 | +7.8 |
+| night | 8 | -2.6 | -3.8 | -1.0 | +8.5 | +8.2 | +7.6 | +7.8 |
+| night, snow | 30 | | | | +7.5 | +7.6 | +6.9 | +7.8 |
+
+Bare rock -8.6 (Fangorn's hills), caves and tunnels in Moria +7.1. In the owner's picture itself, made smaller, a line is 2.6 to 5.5 darker than what lies 4 to 6 dots beside it (another measure, read against itself only).
+Minus: darker than the ground. By day dark, in the dark light; between them, a short while at dusk, some stretches are the one and some the other. 1.15 CSS px wide at every zoom; fainter from 27 px between
+the lines and gone at 9, else it is a hatching. A line is there when either side of it has a room. Walls, hedges and doors already show which edges are closed, so the lines do not tell it.
+Cost: none that is seen. Full screen, charging, card free, by turns: turning 64 to 67 pictures a second near, 64 to 66 at 10 notches out, 63 to 65 at 16, on and off alike (12 to 16 ms behind); the wheel 58 to 62.
+
 Not tried: on battery, on a real screen with the owner's own hand, the map in a window of its own.
 
 Next: smoke and birds on the parchment, drawn.
