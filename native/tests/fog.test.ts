@@ -94,7 +94,7 @@ const thread = (): { fog: Fog; said: FromFog[] } => {
   const fog = new Fog({ post: (m) => void said.push(m), now: () => 0, redraw: () => {}, hash: () => 'h' });
   return { fog, said };
 };
-const on = { t: 'fog', on: true, look: 'mist', live: true, all: false } as const;
+const on = { t: 'fog', on: true, live: true, all: false } as const;
 
 describe('what is hidden', () => {
   it('shows marks, the way and friends, and keeps them out of the memory', () => {
@@ -182,7 +182,7 @@ describe('the keeper', () => {
     expect(found).toBeGreaterThan(36); // (Some read alike.)
     expect(rooms.slice(40).every((r) => a.fog.hides(r))).toBe(true);
     expect(a.read).toHaveLength(50);
-    expect(a.keeper.line).toMatch(/^Gittan: \d+ rooms, .* % of the map\.$/);
+    expect(a.keeper.line).toMatch(/^Gittan: \d+ rooms, .* %\.$/);
     a.keeper.save();
     // The next start reads nothing twice.
     const b = await setup('Gittan', files, store);

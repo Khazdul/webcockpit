@@ -3,23 +3,17 @@
 
 import { mix } from '../../../src/theme/color';
 import { roomsText, theFog } from '../fog/keeper';
-import type { FogLook } from '../lab';
 import { lab } from '../lab-now';
-import type { Option, Pen } from './popup';
+import type { Pen } from './popup';
 
-const LOOKS: readonly Option<'off' | FogLook>[] = [
-  { value: 'off', label: 'Off' },
-  { value: 'mist', label: 'Mist' },
-  { value: 'ink', label: 'Ink' },
-];
 /** Whose memory the player was asked about; it is asked anew for another. */
 let asking: string | null = null;
 
 export function fogRows(p: Pen): void {
   const { e, sf, at } = p;
-  const { fog, fogLook } = lab.get().map;
+  const { fog } = lab.get().map;
   const it = theFog.it;
-  p.setting('Fog of war', (x, y) => p.segmented('fog', x, y, LOOKS, fog ? fogLook : 'off', (v) => (lab.update({ map: v === 'off' ? { fog: false } : { fog: true, fogLook: v } }), p.p.ui.changed())));
+  p.setting('Fog of war', (x, y) => p.toggle('fog', x, y, fog, (on) => (lab.update({ map: { fog: on } }), p.p.ui.changed())));
   // One line, there also when it is off: the page keeps its height.
   const [left, right, k, h] = [at.x + e(1.077), at.x + at.w - e(1.077), 0.846, e(1.69)];
   const name = fog ? (it?.name ?? null) : null;

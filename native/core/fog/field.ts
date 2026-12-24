@@ -11,8 +11,10 @@ export const NEAR = 0.4;
 export const SHOWN = 0.8;
 /** An exit that leads further away than this on the map tells nothing of what is beside. */
 const FAR = 6;
-/** How long it takes to clear, s. */
-const GLIDE = 0.3;
+/** How fast it clears, a second: a room comes into sight, a room that is entered is drawn (a second from NEAR to SHOWN, where it is whole), and what is hidden again. */
+const COMES = 1.2;
+const DRAWN = 0.4;
+const GOES = 1.5;
 
 /** The rooms one step from `room` that can be seen from there: not through a hidden door. */
 export function beside(map: MapData, room: number): number[] {
@@ -130,13 +132,13 @@ export class Field {
   }
   /** On for `dt` seconds; true: something still glides. */
   step(dt: number): boolean {
-    const k = 1 - Math.exp(-dt / GLIDE);
     for (const at of this.going) {
       const d = this.to[at]! - this.now[at]!;
-      if (Math.abs(d) < 0.004) {
+      const by = dt * (d < 0 ? GOES : this.now[at]! < NEAR ? COMES : DRAWN);
+      if (Math.abs(d) <= by) {
         this.now[at] = this.to[at]!;
         this.going.delete(at);
-      } else this.now[at] = this.now[at]! + d * k;
+      } else this.now[at] = this.now[at]! + Math.sign(d) * by;
       this.bytes[at] = Math.round(this.now[at]! * 255);
       const [x, y] = [at % this.w, Math.floor(at / this.w)];
       const q = this.dirty;

@@ -9,7 +9,6 @@ import { NOON } from '../../core/map3d/light';
 import { type Scene, EMPTY_SCENE } from '../../../src/map/scene';
 import { Fog } from '../../core/fog/fog';
 import { rowsOf } from '../../core/fog/memory';
-import type { FogLook } from '../../core/lab';
 import type { Drawing } from '../../core/map3d/labels';
 import { wayTo } from '../../core/map-find';
 import { PINS, PIN_COLORS } from '../../core/own-notes';
@@ -79,8 +78,8 @@ interface Shot {
   /** The way from there to a room (its name or #index), where its light is (0..1), pins on that many of its rooms, and the room that is pointed at. */
   way?: string; light?: number; pins?: number; spot?: string;
   time?: number;
-  /** Fog of war: its look; `seen`: how many steps somebody has wandered from the Prancing Pony, or rooms by name to walk between; `enter`: ms since the room was entered. */
-  fog?: FogLook;
+  /** Fog of war; `seen`: how many steps somebody has wandered from the Prancing Pony, or rooms by name to walk between; `enter`: ms since the room was entered. */
+  fog?: boolean;
   seen?: number | string[];
   enter?: number;
   back?: [number, number, number];
@@ -186,13 +185,14 @@ Object.assign(window, {
     if (o.spot) scene = { ...scene, spot: { room: find(o.spot), grown: 1 } };
     await readySigns(['goal', 'up', 'down', ...(scene.pins ?? []).map((q) => `${q.pin}|${q.color}`)]);
     if (o.fog) {
+      fog.still = true;
       clock = 1e6;
       const been = wandered(o.seen ?? 3000).filter((q) => q !== room || !o.enter);
-      fog.take({ t: 'fogWho', who: 'x', rows: rowsOf(map, been), fresh: true });
+      fog.take({ t: 'fogWho', who: `x${clock}${Math.random()}`, rows: rowsOf(map, been), fresh: false });
     }
     if (o.back) r.setBackground([...o.back, 1]);
-    fog.take({ t: 'fog', on: !!o.fog, look: o.fog ?? 'mist', live: true, all: false });
-    r.setScene(scene);
+    fog.take({ t: 'fog', on: !!o.fog, live: true, all: false });
+    r.setScene(o.enter ? { ...scene, room: null } : scene); // (where one stands is always shown)
     r.cam.turn(-(o.yaw ?? 0) / 0.0065, (o.tilt ?? 0) / 0.005);
     // (The flat map's tiles are fetched.)
     for (let i = 0; o.style === 'flat' && i < 200 && (r.render(view), !r.complete); i++) await new Promise((f) => setTimeout(f, 20));
@@ -218,10 +218,11 @@ Object.assign(window, {
     while (r.waits) await new Promise((f) => setTimeout(f, 5));
     if (o.fog && o.enter) {
       fog.here(room);
+      r.setScene(scene);
       fog.still = false;
       // (As it goes, picture by picture.)
       for (const end = clock + o.enter; clock < end; clock += 16) r.render(view);
-      fog.still = true;
+      // (And the clock stands: the pictures after this are of the same moment.)
     }
     for (let i = 0; i < (o.enter ? 1 : 30); i++) r.render(view); // (Names are written a few at a time.)
     asked = 0;
