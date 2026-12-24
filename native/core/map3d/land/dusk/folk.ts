@@ -30,7 +30,7 @@ export function folkAt(o: World, r: number): number {
 
 const SAYS = {
   hobbit: /\b(hobbit|smials?)\b/i,
-  hole: /\b(hobbit holes?|smials?|burrow|bag end|hole)\b/i,
+  hole: /\b(hobbit holes?|smials?|burrow|bag end|(?<!watering )hole)\b/i,
   elf: /\b(el(f|ven|vish|ves)|elrond|elostirion|galad\w*)\b/i,
   dwarf: /\bdwar(f|ven|ves|vish)\b/i,
   orc: /\b(orc|orkish|goblins?|trolls?|warg|snaga|chief's hut)\b/i,

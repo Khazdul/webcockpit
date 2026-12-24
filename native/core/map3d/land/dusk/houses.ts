@@ -284,63 +284,6 @@ function cottage(fine: boolean, seed: number, o: { round?: boolean; long?: numbe
   return fine ? lean(k, 0.015 * (seed % 2 ? 1 : -1), -0.01, seed, 0.9) : k;
 }
 
-/** A hobbit's hole: a green hill with a round door in it. */
-function smial(fine: boolean, seed: number): Kit {
-  const k = new Kit();
-  const face = 0.27; // how far out the front stands
-  const [nu, nv] = fine ? [14, 9] : [8, 4];
-  const next = rand(seed);
-  const [a1, a2] = [next() * 6, next() * 6];
-  // Over the front the turf is as high as this; it goes down at the sides like two arms.
-  const brow = (x: number): number => 0.355 * Math.max(0, 1 - (Math.abs(x) / 0.6) ** 2.6);
-  const front = (x: number): number => -face - 0.2 * Math.max(0, (Math.abs(x) - 0.27) / 0.3) ** 1.3 * (Math.abs(x) < 0.58 ? 1 : 0.9);
-  const at = (i: number, j: number): V => {
-    const x = -0.6 + (1.2 * i) / nu;
-    const v = j / nv;
-    const back = 0.6 * Math.sqrt(Math.max(0, 1 - (x / 0.62) ** 2)) + 0.02;
-    const y = front(x) + (back - front(x)) * v;
-    const dome = brow(x) * (1 - v) + (0.355 + 0.1 * Math.sin(Math.PI * Math.min(1, v * 1.25))) * Math.max(0, 1 - (Math.abs(x) / 0.6) ** 2.6) * v;
-    const z = dome * (1 - v ** 3.4) + 0.012 * Math.sin(x * 11 + a1) * Math.sin(y * 9 + a2) * Math.sin(Math.PI * v);
-    return [x, y, z - (v === 1 || i === 0 || i === nu ? 0.12 : 0)];
-  };
-  for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) k.quad(at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), M.TURF, { soft: 0.2 });
-  // The front: plaster (or stone) under the brow, bent with it.
-  for (let i = 0; i < nu; i++) {
-    const [a, b] = [at(i, 0), at(i + 1, 0)];
-    if (Math.max(a[2], b[2]) < 0.02) continue;
-    const foot = (p: V): V => [p[0], p[1] - 0.01, DEEP];
-    k.quad(foot(a), foot(b), [b[0], b[1] - 0.002, b[2]], [a[0], a[1] - 0.002, a[2]], M.WALL, { nv: fine ? 4 : 1, soft: 0.5 });
-    if (fine) k.quad([a[0], a[1] - 0.035, a[2] - 0.03], [b[0], b[1] - 0.035, b[2] - 0.03], [b[0], b[1] + 0.01, b[2] + 0.012], [a[0], a[1] + 0.01, a[2] + 0.012], M.TURF, { soft: 0.2 });
-  }
-  k.put(0, -face, 0, 0, () => {
-    k.disc(0, -0.026, 0.135, 0, 0.118, fine ? 18 : 8, M.DOOR);
-    if (!fine) return void k.hoop(0, 0, -0.03, 0.135, 0.115, 0.15, 8, M.STONE);
-    k.hoop(0, 0, -0.05, 0.135, 0.114, 0.152, 20, M.STONE).lump([0, -0.034, 0.135], [0.013, 0.012, 0.013], 0, 0, 1, M.GOLD);
-    k.box(-0.13, 0.13, -0.16, 0, -0.2, 0.008, M.STONE, 'nb');
-    k.gleam(0.17, -0.06, 0.2, 0.08);
-    k.box(0.166, 0.19, -0.06, -0.036, 0.185, 0.22, M.LAMP, '').box(0.16, 0.196, -0.066, -0.03, 0.22, 0.228, M.IRON, '');
-  });
-  for (const s of [-1, 1]) k.put(s * 0.275, front(0.275) - 0.004, 0, s * 0.16, () => {
-    k.disc(0, -0.012, 0.15, 0, 0.056, fine ? 14 : 7, M.ROUND);
-    k.gleam(0, -0.03, 0.15, 0.1);
-    if (!fine) return;
-    k.hoop(0, 0, -0.028, 0.15, 0.054, 0.074, 16, M.BEAM);
-    k.lump([0, -0.05, 0.035], [0.085, 0.036, 0.05], 0, 0.25, seed + s, s < 0 ? M.BLOOM : M.LEAF);
-  });
-  if (fine) {
-    // Its garden: a low fence with a gate, flowers.
-    for (const s of [-1, 1]) {
-      for (let i = 0; i < 4; i++) k.beam([s * (0.1 + i * 0.1), -0.475, -0.1], [s * (0.1 + i * 0.1), -0.475, 0.075], 0.014, M.PLANK);
-      k.beam([s * 0.09, -0.475, 0.055], [s * 0.41, -0.475, 0.055], 0.011, M.PLANK).beam([s * 0.09, -0.475, 0.028], [s * 0.41, -0.475, 0.028], 0.011, M.PLANK);
-      k.lump([s * 0.3, -0.42, 0.015], [0.07, 0.03, 0.035], 0, 0.3, seed + 5 * s, s > 0 ? M.BLOOM : M.LEAF);
-    }
-    k.lump([-0.42, 0.12, 0.2], [0.09, 0.08, 0.08], 1, 0.2, seed + 9, M.LEAF);
-  }
-  stack(k, 0.16, 0.1, 0.3, 0.6, 0.1, 0.1, { pots: 1, neck: 0 });
-  k.foot = [0.5, 0.45];
-  return k;
-}
-
 /** An arch that comes to a point: `half` wide each way, springing at `z0`, its top at `z1`. */
 const point = (half: number, z0: number, z1: number, n: number): [number, number][] =>
   Array.from({ length: 2 * n + 1 }, (_, i) => {
@@ -835,13 +778,13 @@ export function board(k: Kit, x: number, y: number, z: number): void {
   for (const s of [-1, 1]) k.quad([x + s * 0.009, y - (s > 0 ? 0.13 : 0.075), z - 0.082], [x + s * 0.009, y - (s > 0 ? 0.075 : 0.13), z - 0.082], [x + s * 0.009, y - (s > 0 ? 0.075 : 0.13), z - 0.036], [x + s * 0.009, y - (s > 0 ? 0.13 : 0.075), z - 0.036], M.GOLD);
 }
 
-const MAKE: Readonly<Record<Home, Make>> = {
+/** (Hobbits' holes are in hobbits.ts.) */
+const MAKE: Readonly<Record<Exclude<Home, 'smial'>, Make>> = {
   timber: (f) => timberHouse(f, 3, false),
   gabled: (f) => timberHouse(f, 6, true),
   cottage: (f) => cottage(f, 5),
   shop: (f) => shop(f, 8),
   barn: (f) => barn(f, 4),
-  smial: (f) => smial(f, 11),
   burrowed: (f) => cottage(f, 7, { round: true, long: 0.42, steep: 0.6, wall: 0.225 }),
   elven: (f) => elven(f, 1),
   pavilion: (f) => pavilion(f),
@@ -864,13 +807,12 @@ const OTHER: Partial<Record<Home, readonly Make[]>> = {
   hut: [(f) => hut(f, 4)],
   tower: [(f) => tower(f, 2)],
   ruin: [(f) => ruin(f, 29)],
-  smial: [(f) => smial(f, 24)],
   elven: [(f) => elvenRound(f), (f) => elvenHall(f)],
 };
 /** So many shapes there are of a house. */
 export const shapesOf = (h: Home): number => 1 + (OTHER[h]?.length ?? 0);
 /** Near and far; which of its shapes. */
 export const homeModel = (h: Home, fine: boolean, other = 0): Model | null => {
-  const make = other ? OTHER[h]?.[other - 1] : MAKE[h];
+  const make = other ? OTHER[h]?.[other - 1] : h === 'smial' ? undefined : MAKE[h];
   return make ? make(fine).done(!fine) : null;
 };

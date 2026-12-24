@@ -75,13 +75,13 @@ function* woods(o: World): Slow<{ of: Uint8Array; w: number }> {
 }
 
 /** Rooms of a house that belong together. */
-function* groups(o: World): Slow<{ of: Int32Array; size: number[] }> {
+function* groups(o: World, home: (r: number) => boolean): Slow<{ of: Int32Array; size: number[] }> {
   const { map } = o;
   const of = new Int32Array(map.roomCount).fill(-1);
   const size: number[] = [];
   for (let r = 0; r < map.roomCount; r++) {
     if (r % 2048 === 0) yield;
-    if (o.inside[r] !== BUILDING || of[r]! >= 0) continue;
+    if (of[r]! >= 0 || !home(r)) continue;
     const id = size.length;
     const todo = [r];
     of[r] = id;
@@ -90,7 +90,7 @@ function* groups(o: World): Slow<{ of: Int32Array; size: number[] }> {
       n++;
       for (let d = 0; d < 4; d++) {
         const to = beside(o, q, d);
-        if (to < 0 || of[to]! >= 0 || o.inside[to] !== BUILDING || !(o.side[q * 4 + d]! & NEXT)) continue;
+        if (to < 0 || of[to]! >= 0 || !home(to) || o.inside[to] !== o.inside[r] || !(o.side[q * 4 + d]! & NEXT)) continue;
         of[to] = id;
         todo.push(to);
       }
@@ -139,14 +139,22 @@ export class Grown {
       if (b) this.bridges.set(r, b);
       else if (ferryAt(this.o, r)) this.ferries.add(r);
     }
-    ({ of: this.group, size: this.size } = yield* groups(this.o));
+    ({ of: this.group, size: this.size } = yield* groups(this.o, (r) => this.home(r)));
     this.wood = yield* woods(this.o);
     while (!this.step(1)) yield;
   }
 
   /** In a house of few rooms, which has a roof. */
   small(r: number): boolean {
-    return this.group[r]! >= 0 && this.size[this.group[r]!]! <= ROOFED;
+    return this.group[r]! >= 0 && (this.size[this.group[r]!]! <= ROOFED || this.hole(r));
+  }
+  /** A hobbit's hole that is made elsewhere (dusk/place.ts): a house among houses. */
+  hole(r: number): boolean {
+    return this.o.earth[r] === MOUND;
+  }
+  /** A house, or such a hole. */
+  home(r: number): boolean {
+    return this.o.inside[r] === BUILDING || this.hole(r);
   }
   private add(kind: Kind, x: number, y: number, turn: number, sx: number, sy: number, sz: number, tone: number, group = 0): void {
     let of = this.lists.get(kind);
@@ -182,7 +190,7 @@ export class Grown {
     if (this.ferries.has(r)) return this.add('ferry', x + 0.5, y + 0.5, 0, 0.7, 0.62, 0.3, TONE.wood + 0.5, AFLOAT);
     if (r >= 0 && o.inside[r] === BUILDING) return; // (dusk/place.ts)
     if (r >= 0 && o.inside[r] === CAVE) return this.cave(r, x, y);
-    if (r >= 0 && o.inside[r] === HALL) return this.hall(r, x, y);
+    if (r >= 0 && o.inside[r] === HALL) return this.hole(r) ? undefined : this.hall(r, x, y);
     this.wild(c, r, x, y);
     if (r >= 0) this.fences(r, x, y);
   }

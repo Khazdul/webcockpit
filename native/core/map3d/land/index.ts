@@ -7,7 +7,7 @@ import { type GL, Mesh, Program, texture } from '../gl';
 import { LIGHT_GLSL, setLight } from '../light';
 import { type Frame, type MakeStyle, type Style, type StyleHost, gridOf, sheet } from '../style';
 import type { Way } from '../stairs';
-import { BUILDING, T, type World, heightAt, inRock, isWet } from '../world';
+import { T, type World, heightAt, inRock, isWet } from '../world';
 import { type Slow, some } from '../slow';
 import { Baked, painters } from './bake';
 import { deckAt } from './crossing';
@@ -405,6 +405,7 @@ class Land implements Style {
   private readonly first: Program;
   private readonly leaves: Program;
   private readonly dark: Record<'ground' | 'stand' | 'drape' | 'crag' | 'aloft', Program>;
+  readonly holes = true;
   readonly tilt = 44;
   readonly lift = (scale: number): number => 1 + 1.7 * (1 - Math.min(1, Math.max(0, (scale - 2.6) / 8)) ** 0.7);
   private readonly stairs: StairThings;
@@ -466,8 +467,8 @@ class Land implements Style {
   readonly covers = (w: Way): boolean => {
     const o = this.world;
     if (!o || !this.grown || o.map.z[w.room] !== 0) return true;
-    if (inRock(o.inside[w.room]!)) return this.dug < 0.5;
-    return o.inside[w.room] === BUILDING ? !this.dusk.bare.has(this.grown.group[w.room]!) && this.grown.group[w.room]! + 1 !== this.open : o.map.terrain[w.room] === T.FOREST || this.grown.bridges.has(w.room) || this.grown.ferries.has(w.room);
+    if (inRock(o.inside[w.room]!) && !this.grown.hole(w.room)) return this.dug < 0.5;
+    return this.grown.home(w.room) ? !this.dusk.bare.has(this.grown.group[w.room]!) && this.grown.group[w.room]! + 1 !== this.open : o.map.terrain[w.room] === T.FOREST || this.grown.bridges.has(w.room) || this.grown.ferries.has(w.room);
   };
   setWorld(o: World): void {
     this.clear();
@@ -496,7 +497,7 @@ class Land implements Style {
       if (data.length) this.made.set(kind, new Things(...HOW[kind], gl, s, data, start, crowns[kind]));
       yield;
     }
-    this.stairs.make(o, (w) => (o.inside[w.room] === BUILDING && !this.dusk.bare.has(grown.group[w.room]!) ? grown.group[w.room]! + 1 : 0), (w) => grown.bridges.has(w.room) || grown.ferries.has(w.room));
+    this.stairs.make(o, (w) => (grown.home(w.room) && !this.dusk.bare.has(grown.group[w.room]!) ? grown.group[w.room]! + 1 : 0), (w) => grown.bridges.has(w.room) || grown.ferries.has(w.room), (w) => grown.hole(w.room));
     yield;
     this.connections.make(o);
     yield;
@@ -534,7 +535,7 @@ class Land implements Style {
     // Fewer and larger trees as one rises.
     const share = px > 24 ? 1 : Math.max(0.3, 0.3 + (0.7 * (px - 4)) / 20);
     const size = Math.min(2.1, share ** -0.36 * (1 + 0.45 * Math.min(1, Math.max(0, (9 - px) / 5))));
-    const open = f.scene.room !== null && f.scene.room >= 0 && o.inside[f.scene.room] === BUILDING ? this.grown!.group[f.scene.room]! + 1 : -1;
+    const open = f.scene.room !== null && f.scene.room >= 0 && this.grown!.home(f.scene.room) ? this.grown!.group[f.scene.room]! + 1 : -1;
     [this.open, this.dug] = [open, light.cave];
     const how = [open, 1, this.clock, 1] as const;
     const pick = (p: { stand: Program; drape: Program; crag: Program; aloft: Program }, t: Things): Program => (t.how === 'span' ? p.aloft : t.how === 'door' ? p.drape : t.how === 'crag' ? p.crag : p.stand);
@@ -556,7 +557,7 @@ class Land implements Style {
         pick(this.dark, t).use().mat4('uView', this.sun.matrix).set('uHow', how[0], t.how === 'tree' ? size : 1, 0, t.how === 'span' ? 1 : 0).set('uDug', light.cave).set('uYou', -999, -999).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
         all.each(t.start, t.steps, t.how === 'tree' ? share : 1, t.draw, PLAIN);
       }
-      this.dusk.shadows({ ...what, seen: all }, (p) => p.mat4('uView', this.sun.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uCave', light.cave).tex('uGround', 0, b.ground));
+      this.dusk.shadows({ ...what, seen: all }, (p) => p.mat4('uView', this.sun.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground));
       this.stairs.dark.use().mat4('uView', this.sun.matrix).set('uOpen', open).set('uDug', light.cave).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground);
       this.stairs.draw(all, PLAIN);
       gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -581,7 +582,7 @@ class Land implements Style {
         this.dusk.dress(this.first.use().mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uYou', f.you?.[0] ?? -999, f.you?.[1] ?? -999).tex('uGround', 0, b.ground), light);
         for (const [kind, t] of this.made) if (t.how === 'tree') this.first.set('uHow', how[0], size, how[2], kind === 'rock' ? 0 : 1), view.each(t.start, t.steps, share, t.leafy);
       }
-      this.dusk.deep(what, (p) => p.mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).set('uCave', light.cave).tex('uGround', 0, b.ground));
+      this.dusk.deep(what, (p) => p.mat4('uView', cam.matrix).set('uLift', this.up).set('uGrid', ...gridOf(o)).tex('uGround', 0, b.ground));
       gl.colorMask(true, true, true, true);
     }
     for (const [kind, t] of this.made) {

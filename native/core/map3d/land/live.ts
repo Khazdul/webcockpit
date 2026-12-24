@@ -305,6 +305,8 @@ export class Life {
       const [x, y] = [map.x[r]!, map.y[r]!];
       const name = map.names[r]!;
       const seed = chance(x, y, 78);
+      // (A hobbit's hole made as a house has its own hearth and lamps.)
+      if (grown.hole(r)) continue;
       if (inRock(o.inside[r]!)) {
         const what = burns(map, r);
         if (what === 'fire') put(this.spots, x, y, x + 0.72, y + 0.7, 0, Puff.FIRE, seed, UNDER);

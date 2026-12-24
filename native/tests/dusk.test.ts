@@ -5,8 +5,9 @@ import { FOLK, HOMES, ROOFS, folkAt, homeOf, roofOf } from '../core/map3d/land/d
 import { farHome, farYard } from '../core/map3d/land/dusk/far';
 import { PIECES, hallPiece, pieceFor, porch } from '../core/map3d/land/dusk/halls';
 import { homeModel, shapesOf } from '../core/map3d/land/dusk/houses';
+import { HOLES, holeModel } from '../core/map3d/land/dusk/hobbits';
 import { INNER, innerModel } from '../core/map3d/land/dusk/insides';
-import { CORNER, type Model } from '../core/map3d/land/dusk/kit';
+import { CORNER, M, type Model } from '../core/map3d/land/dusk/kit';
 import { EACH, Placing } from '../core/map3d/land/dusk/place';
 import { YARD, yardModel } from '../core/map3d/land/dusk/yards';
 import { shapeOf } from '../core/map3d/land/dusk/index';
@@ -15,6 +16,8 @@ import { Blocks, STEPS } from '../core/map3d/land/rank';
 import { shapes as landShapes } from '../core/map3d/land/shapes';
 import { Camera } from '../core/map3d/camera';
 import { ZOOM_STEP, defaultView, pxPerRoom } from '../../src/map/view';
+import { MOUND } from '../core/map3d/earth';
+import { onStairs, stairsOf } from '../core/map3d/stairs';
 import { whole } from '../core/map3d/slow';
 import { heightAt, worldOf } from '../core/map3d/world';
 
@@ -26,16 +29,33 @@ const sound = (m: Model): void => {
 
 describe('the near view, the film at dusk', () => {
   it('makes every shape, near and far', () => {
-    for (const h of HOMES) for (const fine of [true, false]) for (let i = 0; i < shapesOf(h); i++) sound(homeModel(h, fine, i)!);
+    const houses = HOMES.filter((h) => h !== 'smial'); // (hobbits.ts)
+    for (const h of houses) for (const fine of [true, false]) for (let i = 0; i < shapesOf(h); i++) sound(homeModel(h, fine, i)!);
     for (const r of ROOFS) for (const p of PIECES) for (const fine of [true, false]) sound(hallPiece(r, p, fine));
     for (const r of ROOFS) for (const inn of [true, false]) sound(porch(r, inn));
     // From high up: some twenty triangles a house, a handful a wall.
     const small = (m: Model, most: number): void => (sound(m), expect(m.data.length / CORNER / 3).toBeLessThanOrEqual(most));
-    for (const h of HOMES) small(farHome(h), 24);
+    for (const h of houses) small(farHome(h), 24);
     for (const r of ROOFS) for (const p of PIECES) small(hallPiece(r, p, false, true), 40);
     for (const y of YARD) if (farYard(y)) small(farYard(y)!, 6);
     for (const i of INNER) sound(innerModel(i));
     for (const y of YARD) for (const fine of [true, false]) sound(yardModel(y, fine));
+  });
+  it("makes hobbits' holes, and leaves the way to their doors free", () => {
+    for (const h of HOLES) for (const d of [0, 1, 2] as const) sound(holeModel(h, d));
+    for (const h of HOLES) if (h !== 'garden') expect(holeModel(h, 2).data.length / CORNER / 3, h).toBeLessThanOrEqual(24);
+    /** Corners of what stands before the door: how far to the side, how far out, how high. */
+    const before = (m: Model, out: number): [number, number, number][] => {
+      const l: [number, number, number][] = [];
+      for (let i = 0; i < m.data.length; i += CORNER) if (m.data[i + 6] !== M.TURF && m.data[i + 1]! * out > 0.32) l.push([Math.abs(m.data[i]!), m.data[i + 1]! * out, m.data[i + 2]!]);
+      return l;
+    };
+    for (const [x, y, z] of before(holeModel('garden', 0), -1)) {
+      expect(y).toBeLessThan(0.5); // in its own square
+      if (y > 0.4) expect(x > 0.08 || z < 0.02).toBe(true);
+    }
+    // Open, they stand in the square before it: not in the way through that.
+    for (const [x, y, z] of before(holeModel('bankWay', 0), 1)) expect(y < 0.36 && (x > 0.2 || z < 0.02)).toBe(true);
   });
   it('has a piece of roof for every way a room can go on', () => {
     for (let k = 1; k < 16; k++) expect(pieceFor([0, 1, 2, 3].map((d) => (k >> d & 1) === 1))).not.toBeNull();
@@ -51,6 +71,7 @@ describe('the near view, the film at dusk', () => {
     expect(roofOf(['Prancing Pony Inn', 'The Lounge', 'Kitchen'], FOLK.MEN)).toBe('tiled');
     expect(roofOf(['Hall of Fire', 'A Hall'], FOLK.ELF)).toBe('leafed');
     expect(roofOf(['Bag End', 'A Study'], FOLK.HOBBIT)).toBe('turf');
+    expect(roofOf(['Guard Watering Hole', 'Mess Hall'], FOLK.MEN)).toBe('tiled');
   });
 
   it('knows who lives where on the real map, and leaves ways and middles free', async () => {
@@ -80,12 +101,27 @@ describe('the near view, the film at dusk', () => {
     }
     expect(things).toBeGreaterThan(5000);
 
+    // Every hobbit's hole there is on the map can be gone into: a hill over it, its floor and its walls in the hill.
+    const stairs = stairsOf(o);
+    const roomAt = (x: number, y: number): number => o.room[(Math.floor(y) - o.y0) * o.w + Math.floor(x) - o.x0]!;
+    const over = new Set<number>();
+    const floors = new Set<number>();
+    for (const [key, of] of placing.out.lists) for (const list of of.values()) for (let i = 0; i < list.n; i += EACH) {
+      const [x, y] = [list.data[i]!, list.data[i + 1]!];
+      if (/^hole:(hill|tall|knoll|grass)$/.test(key)) over.add(roomAt(x, y));
+      if (key === 'in:floor') floors.add(roomAt(x, y));
+      if (/^(in|on):(table|round|bed|hearth|barrels|shelf|books|counter|hay|anvil|pillar|chair|chest|plant)$/.test(key)) expect(onStairs(stairs, roomAt(x, y), x - Math.floor(x), y - Math.floor(y)), key).toBe(false);
+    }
+    let holes = 0;
+    for (let r = 0; r < map.roomCount; r++) if (o.earth[r] === MOUND && map.z[r] === 0) holes++, expect(over.has(r) && floors.has(r) && grown.small(r), map.names[r]).toBe(true);
+    expect(holes).toBeGreaterThan(20);
+
     // As tests/rank.test.ts counts them, all that stands in a full screen, so many notches out from the Prancing Pony.
     const blocks = new Blocks(o);
     whole(blocks.measure());
     const land = KINDS.map((k) => ({ k, start: grown.of(k).start }));
     const chunks = blocks.cols * blocks.rows;
-    const mine = [...placing.out.lists].filter(([key]) => !/^(in|den):/.test(key)).map(([key, of]) => {
+    const mine = [...placing.out.lists].filter(([key]) => !/^in:/.test(key)).map(([key, of]) => {
       const start = new Int32Array(chunks + 1);
       for (let c = 0; c < chunks; c++) start[c + 1] = start[c]! + (of.get(c)?.n ?? 0) / EACH;
       return { start, ...shapeOf(key) };
