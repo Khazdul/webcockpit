@@ -4,6 +4,7 @@
 
 import type { LoadedTiles } from '../../../src/map/render/renderer';
 import type { Scene } from '../../../src/map/scene';
+import type { FogNow } from '../fog/fog';
 import type { Camera } from './camera';
 import { type GL, texture } from './gl';
 import type { Drawing, Hand, HandName } from './labels';
@@ -32,6 +33,8 @@ export interface Frame {
   feet: readonly { x: number; y: number; z: number; size: number; color: number }[];
   /** The map's layers, over the ground that is drawn; `ground` does it otherwise. For a style with signs of its own to put on top of them. */
   cloth(): void;
+  /** Fog of war; null: none. `misty` in LIGHT_GLSL already lays it over what is drawn (`setLight`). */
+  fog: FogNow | null;
   /** Call once, when the ground is drawn and its depth is there: the way, marks and the ring one stands in. `others`: ribbons of the style's own. */
   ground(others?: (r: Ribbons, height: (room: number, x: number, y: number) => number) => void): void;
 }

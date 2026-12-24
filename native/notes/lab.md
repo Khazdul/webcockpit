@@ -82,7 +82,7 @@ Chosen from the pictures, 2026-12-24:
 | parchment | 3D: the drawn map | on `native/lab-parchment`, ready to look at |
 | life | birds, bats, fireflies, leaves, northern lights, meteors, drops and frost on the panes | at work |
 | place | cave, building, town, forest in the whole client; the map's fading outside | at work |
-| fog | fog of war | at work |
+| fog | fog of war | done on `native/lab-fog`, notes in `lab/fog.md` |
 
 ## Known
 

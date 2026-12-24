@@ -28,6 +28,13 @@ vec3 seen(vec3 c, float inside) {
   c *= mix(uOutside, 1.0, inside);
   return mix(c * 0.32, c, uHere.y);
 }
+// Fog of war: all that stands there goes into the same slow banks, so that no edge tells of a room nobody has seen.
+vec3 fogged(vec3 c, vec3 p) {
+  float u = unseen(p.xy);
+  if (u <= 0.0) return c;
+  float n = 0.6 * noise(p.xy * 0.45) + 0.4 * noise(p.xy * 1.3 + 7.0);
+  return mix(c, mix(vec3(0.085, 0.1, 0.12), vec3(0.17, 0.19, 0.22), n), u);
+}
 `;
 
 const VIEW = /* glsl */ `#version 300 es
@@ -134,7 +141,7 @@ void main() {
     vec3 m = normalize(vec3(noise(w) - 0.5, noise(w + 17.0) - 0.5, 2.2));
     c = c * 0.92 + uSkyCol * 0.05 + uSunCol * shade * gloss(m, vP, 90.0) * 0.35;
   }
-  o = vec4(shown(seen(c, vInside)), 1.0);
+  o = vec4(fogged(shown(seen(c, vInside)), vP), 1.0);
 }`);
 
   add('beam', /* glsl */ `${SIDE_GLSL}
@@ -200,7 +207,7 @@ void main() {
   a = mix(a, uEdge, worn * 0.5);
   float open = mix(0.55, 1.0, high);
   vec3 c = lit(a, n, vP, 1.0, open) + uSunCol * uShine * shine * gloss(n, vP, 30.0) + more * 0.45;
-  o = vec4(shown(seen(c, vInside)), 1.0);
+  o = vec4(fogged(shown(seen(c, vInside)), vP), 1.0);
 }`);
 
   add('sign', /* glsl */ `
@@ -236,7 +243,7 @@ void main() {
   vec3 c = lit(a, vec3(0.0, 0.0, 1.0), vP, 0.9, 1.0) * 0.8 + a * 0.35;
   float k = t.a + s * (1.0 - t.a);
   if (k < 0.01) discard;
-  o = vec4(shown(seen(c, vInside)) * t.a, k);
+  o = vec4(shown(seen(c, vInside)) * t.a, k) * (1.0 - unseen(vP.xy));
 }`);
 
   add('bead', /* glsl */ `${SIDE_GLSL}
@@ -270,7 +277,7 @@ void main() {
   vec3 n = normalize(vec3(p * 1.5, 0.6));
   vec3 c = lit(k, n, vP, 1.0, 1.0) * 0.9 + k * 0.5 + uSunCol * gloss(n, vP, 24.0) * 0.12;
   float all = a + rim * (1.0 - a);
-  o = vec4(shown(seen(c, vInside)) * a, all);
+  o = vec4(shown(seen(c, vInside)) * a, all) * (1.0 - unseen(vP.xy));
 }`);
 
   add('shaft', /* glsl */ `
@@ -327,7 +334,7 @@ void main() {
     c = mix(c, d, smoothstep(0.1, 0.1 + w, rim));
   }
   float a = smoothstep(0.0, w, rim);
-  o = vec4(shown(seen(c, vInside)) * a, a);
+  o = vec4(shown(seen(c, vInside)) * a, a) * (1.0 - unseen(vP.xy));
 }`);
 
   add('stair', /* glsl */ `
@@ -368,7 +375,7 @@ void main() {
   if (uHatch < 0.5 && n.z < 0.5) a *= 0.42 + 0.3 * vAt.z;
   if (uHatch < 0.5) a *= 0.72 + 0.5 * vAt.y;
   vec3 c = lit(a, n, vP, 1.0, open) + uSunCol * uShine * 0.1 * gloss(n, vP, 30.0);
-  o = vec4(shown(seen(c, vInside)), 1.0);
+  o = vec4(fogged(shown(seen(c, vInside)), vP), 1.0);
 }`);
 
   add('cord', /* glsl */ `
@@ -417,12 +424,12 @@ void main() {
   if (vAlong.w > 3.4 && vD.x < 1.5) a *= mix(1.0, 0.13, smoothstep(1.0, 2.2, min(vAlong.z, vAlong.w - vAlong.z)));
   if (vAlong.w > 3.4 && vD.x > 2.5) a *= mix(1.0, 0.4, smoothstep(1.5, 3.5, min(vAlong.z, vAlong.w - vAlong.z)));
   if (vD.x > 1.5 && vD.x < 2.5) a *= 0.7; else if (vD.x < 1.5) a *= mix(0.3, 0.62, smoothstep(14.0, 60.0, uHere.z));
-  if (uShade > 0.5) { a *= 0.34 * smoothstep(1.0, 0.2, abs(vAlong.x) / (vAlong.y + 0.5)); o = vec4(vec3(0.0), a * uHere.y); return; }
+  if (uShade > 0.5) { a *= 0.34 * smoothstep(1.0, 0.2, abs(vAlong.x) / (vAlong.y + 0.5)); o = vec4(vec3(0.0), a * uHere.y * (1.0 - unseen(vP.xy))); return; }
   float x = clamp(vAlong.x / vAlong.y, -1.0, 1.0);
   vec3 k = vD.x < 0.5 || vD.x > 3.5 ? vD.yzw : lin(vD.yzw);
   vec3 c = k * (0.55 + 0.75 * sqrt(1.0 - x * x * 0.9)) * (0.42 + 0.5 * dot(uSunCol, vec3(0.25))) ;
   c += k * lantern(vP, vec3(0.0, 0.0, 1.0));
-  o = vec4(shown(c) * a, a);
+  o = vec4(shown(c) * a, a) * (1.0 - unseen(vP.xy));
 }`);
 
   add('end', /* glsl */ `
@@ -447,7 +454,7 @@ out vec4 o;
 void main() {
   vec3 n = normalize(vN);
   vec3 c = lit(vC, n, vP, 1.0, 1.0) + vC * 0.25 + uSunCol * uShine * 0.5 * gloss(n, vP, 24.0);
-  o = vec4(shown(c), 1.0);
+  o = vec4(fogged(shown(c), vP), 1.0);
 }`);
 
   add('foot', /* glsl */ `
@@ -532,7 +539,7 @@ void main() {
   vec3 c = lit(a, n, vP, 1.0 - dark * 0.92, open) + uSunCol * uShine * (0.04 + 0.6 * line) * gloss(n, vP, 18.0) * (1.0 - dark);
   float far = length(vP - uEye.xyz) / uEye.w;
   c = mix(c, uMist.rgb * 0.5, smoothstep(2.2, 5.0, far));
-  o = vec4(shown(c), 1.0);
+  o = vec4(fogged(shown(c), vP), 1.0);
 }`);
 
   add('ghost', /* glsl */ `
@@ -553,6 +560,7 @@ void main() {
   float a = 0.045 + 0.07 * smoothstep(0.018 + w, 0.018, r);
   // One sees through it around oneself.
   a *= mix(0.12, 1.0, smoothstep(1.5, 6.0, length(vP - uLantern.xy)));
+  a *= 1.0 - unseen(vP);
   o = vec4(vec3(0.75, 0.78, 0.82) * a, a);
 }`);
   return out;

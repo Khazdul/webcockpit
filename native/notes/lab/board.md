@@ -9,6 +9,7 @@ Today's map as a finely made board game: the chosen tileset on pieces with a thi
 - `board.ts`: the materials (`LOOKS`: slate and iron, wood and brass, plain) and the drawing. Slate is the default.
 - A door stands between two posts; a hidden one is a striped piece of the wall without posts. Down is a shaft, up is stairs, a door there a hatch.
 - Rooms that belong together far apart have a cord; those of one's own room are brighter. Floors below lie on the table, dim; those above are a faint grid.
+- Fog of war: table, pieces and walls go into the same dark banks (`fogged`), signs and cords go out. It has the one look, also when ink is chosen.
 - For every style: `Style.heightOf` (a room's own height), `Style.stepped` (the layers' cloth lies in steps), `Frame.cloth` (signs on top of the layers),
   `StyleHost.tiles` and `material`; names on all layers, how a door is locked after its name, and people's names over the tokens, never over each other.
 - A seam in the web client's `src/map/render/{renderer,webgl}.ts`: the loaded tiles can be read. Nothing changes there.

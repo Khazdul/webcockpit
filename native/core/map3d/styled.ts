@@ -11,6 +11,7 @@ import type { Projection, Renderer, RoomLayers, TileStyle } from '../../../src/m
 import type { TokenImageSource } from '../../../src/map/render/tokens';
 import { EMPTY_SCENE, type Scene } from '../../../src/map/scene';
 import type { View } from '../../../src/map/view';
+import type { Fog, FogNow } from '../fog/fog';
 import type { MapStyle } from '../lab';
 import { FlatMap } from '../map-render/flat';
 import { Camera } from './camera';
@@ -33,6 +34,8 @@ export interface StyledHost {
   /** The compass comes or goes (the core's thread takes its presses). */
   turned(on: boolean): void;
   now(): number;
+  /** Fog of war, over whatever look is shown. */
+  fog?: Fog;
   /** Something of a look went wrong: the flat map shows again. */
   failed(why: string): void;
 }
@@ -67,6 +70,8 @@ export class StyledRenderer implements Renderer {
 
   constructor(private readonly h: StyledHost) {
     this.flat = new FlatMap(h.gl, h.assets, h.onChange, h.style);
+    const { fog } = h;
+    if (fog) this.flat.shroud = (view) => fog.draw(h.gl, view, this.size.w, this.size.h, this.size.dpr);
   }
 
   // ----------------------------------------------------------------- the choice
@@ -162,6 +167,7 @@ export class StyledRenderer implements Renderer {
 
   setMap(map: MapData | null): void {
     this.flat.setMap(map);
+    this.h.fog?.setMap(map);
     this.map = map;
     this.world = null;
     this.lit = null; // (it is of the old one: the worker says it again)
@@ -176,6 +182,7 @@ export class StyledRenderer implements Renderer {
   }
   setScene(scene: Scene): void {
     this.scene = scene;
+    this.h.fog?.setScene(scene);
     if (!this.deep) this.flat.setScene(scene);
   }
   setLayers(layers: RoomLayers | null): void {
@@ -196,6 +203,7 @@ export class StyledRenderer implements Renderer {
   }
   setBackground(color: RGBA): void {
     this.flat.setBackground?.(color);
+    this.h.fog?.setBackground(color);
   }
   setTokenSource(src: TokenImageSource | null): void {
     this.src = src;
@@ -249,6 +257,8 @@ export class StyledRenderer implements Renderer {
     on = overlay.walk(this.scene, this.still ? 1 : dt) || on;
     on = light.step(this.still ? 9 : dt) || on;
     light.now.time = this.still ? 7 : (now - this.born) / 1000;
+    const fog: FogNow | null = this.h.fog?.frame(gl, view) ?? null;
+    light.now.fog = fog;
     const stage = this.stage!;
     const [sw, sh] = [Math.max(1, Math.round(w * this.sharp)), Math.max(1, Math.round(h * this.sharp))];
     stage.begin(sw, sh);
@@ -260,9 +270,9 @@ export class StyledRenderer implements Renderer {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     let laid = false;
     const frame: Frame = {
-      gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, feet: overlay.feet(cam, this.scene),
+      gl, world: world!, cam, light: light.now, scene: this.scene, layer: view.layer, dt, time: light.now.time, w: sw, h: sh, you: overlay.you, feet: overlay.feet(cam, this.scene), fog,
       cloth: () => {
-        if (!laid) this.drape?.draw(cam, view.layer);
+        if (!laid) this.drape?.draw(cam, view.layer, fog);
         laid = true;
       },
       ground: (others) => {
@@ -273,7 +283,7 @@ export class StyledRenderer implements Renderer {
     const want = this.style!.draw(frame);
     stage.end(w, h);
     // (The canvas is opaque: what is under the pane never shines through.)
-    on = overlay.top(cam, this.scene, this.still ? 1 : dt, 1, view.layer) || on;
+    on = overlay.top(cam, this.scene, this.still ? 1 : dt, 1, view.layer, fog) || on;
     if (on || want <= 0) this.h.onChange();
     else if (Number.isFinite(want)) this.timer = setTimeout(this.h.onChange, want);
   }
@@ -282,6 +292,7 @@ export class StyledRenderer implements Renderer {
     this.leave();
     this.overlay?.dispose();
     this.stage?.dispose();
+    this.h.fog?.dispose();
     this.flat.dispose();
   }
 }
