@@ -8,7 +8,7 @@ import type { Frame } from '../style';
 /** How wide a line is, CSS px. */
 const WIDE = 1.15;
 /** Lines closer than this, CSS px, are none; and all there at the other. */
-const [GONE, WHOLE] = [6, 12];
+const [GONE, WHOLE] = [9, 27];
 
 /**
  * After LINE_GLSL; wants uCells (a cell's blue: 0 where there is no room) and uGrid.
