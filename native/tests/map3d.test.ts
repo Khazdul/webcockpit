@@ -53,7 +53,11 @@ describe('the ground', () => {
     expect(o.links.count).toBeGreaterThan(2000);
   });
   it('gives the ground between the rooms the kind of what is around', () => {
-    for (let c = 0; c < o.w * o.h; c++) if (o.room[c]! < 0) expect([T.FIELD, T.BRUSH, T.FOREST, T.HILLS, T.MOUNTAINS]).toContain(o.kind[c]);
+    // (One `expect`, not one a square: hundreds of thousands of them met the time limit on a busy machine.)
+    const found = new Set<number>();
+    for (let c = 0; c < o.w * o.h; c++) if (o.room[c]! < 0) found.add(o.kind[c]!);
+    expect(found.size).toBeGreaterThan(0);
+    expect([...found].filter((k) => !([T.FIELD, T.BRUSH, T.FOREST, T.HILLS, T.MOUNTAINS] as number[]).includes(k))).toEqual([]);
   });
 });
 

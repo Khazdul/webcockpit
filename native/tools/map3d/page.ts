@@ -117,6 +117,7 @@ Object.assign(window, {
     let n = 0;
     do r.render(view); while (!r.complete && ++n < 4000);
     const made = performance.now() - t0;
+    while (r.waits) await new Promise((f) => setTimeout(f, 5));
     for (let i = 0; i < 30; i++) r.render(view); // (Names are written a few at a time.)
     const px = new Uint8Array(4);
     let ms: number[] = [];
