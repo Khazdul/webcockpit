@@ -1,7 +1,6 @@
 # The sky's ground: how to write a pass
 
-The app's own weather is `core/sky2/`, on while `weather.fresh` is (`core/lab.ts`; off: the web's engine; switched
-live). It has the web engine's messages and one more, `{ t: 'place', kind }`. It runs in the weather's thread
+The app's own weather is `core/sky2/`, on a dark page. It has the web engine's messages and one more, `{ t: 'place', kind }`. It runs in the weather's thread
 (`core/sky.ts`), draws with WebGL2 right into the two pictures the window shows, one behind the text and one over the
 panes, premultiplied, and is asked for a picture only when the window has shown the last. A light page has the web's
 engine always.

@@ -4,7 +4,7 @@
 `Exits: west, down. - N:gnarledroots(damage) D:(damage,fall).` Hidden doors by name (`(hidden)` when the map has no name);
 the words are MMapper's own: noflee, random, special, damage, fall, guarded, loop, oneway, hasnoflee, attention, deathtrap,
 smob, rattlesnake, underwater. Door names are yellow; deathtrap, fall and damage red; what may cost (noflee, attention,
-smob …) amber; the rest grey. Two switches: Settings, Mapper: Hidden exits in text, Exit warnings.
+smob …) amber; the rest grey. Two switches: Settings, Text: Hidden exits, Exit warnings.
 
 A click on a door's name puts `open gnarledroots north` in the input line. It is never sent by itself.
 

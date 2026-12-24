@@ -24,21 +24,36 @@ const ROOM = 10;
 /** Shorter ones are left out. */
 const LEAST = 24;
 
+/** `q` lies before `p`. */
+const before = (p: PaneGeom, q: PaneGeom): boolean => q !== p && q.floating && (!p.floating || q.z > p.z);
+/** What of an edge of `p` is seen: from `a` to `b`, `at` across (`down`: it goes downwards), without what lies before it. */
+export function seen(p: PaneGeom, a: number, b: number, at: number, down: boolean, all: readonly PaneGeom[]): [number, number][] {
+  let spans: [number, number][] = [[a, b]];
+  for (const q of all) {
+    if (!before(p, q)) continue;
+    const [c0, c1, l0, l1] = down ? [q.x, q.x + q.w, q.y, q.y + q.h] : [q.y, q.y + q.h, q.x, q.x + q.w];
+    if (at < c0 || at > c1) continue;
+    spans = spans.flatMap(([s, e]) => [[s, Math.min(e, l0)], [Math.max(s, l1), e]] as [number, number][]).filter(([s, e]) => e > s);
+  }
+  return spans;
+}
+
 export function ledges(rims: readonly PaneGeom[]): Ledge[] {
   const all: Ledge[] = [];
-  const over = (p: PaneGeom, q: PaneGeom): boolean => q !== p && q.floating && (!p.floating || q.z > p.z);
   for (const p of rims) {
     if (p.y < ROOM) continue;
     // (The corners are round: nothing lies on them.)
-    let spans: [number, number][] = p.rims ? p.rims.filter((r) => r.side === 't').map((r) => [r.a0, r.a1]) : [[p.x + 3, p.x + p.w - 3]];
-    for (const q of rims) {
-      if (!over(p, q) || q.y > p.y || q.y + q.h < p.y - 2) continue;
-      spans = spans.flatMap(([a, b]) => [[a, Math.min(b, q.x)], [Math.max(a, q.x + q.w), b]] as [number, number][]).filter(([a, b]) => b > a);
-    }
-    spans.filter(([a, b]) => b - a >= LEAST).forEach(([x0, x1], i) => all.push({ id: `${p.id} ${i}`, x0, x1, y: p.y }));
+    const whole: [number, number][] = p.rims ? p.rims.filter((r) => r.side === 't').map((r) => [r.a0, r.a1]) : [[p.x + 3, p.x + p.w - 3]];
+    whole.flatMap(([a, b]) => seen(p, a, b, p.y, false, rims)).filter(([a, b]) => b - a >= LEAST).forEach(([x0, x1], i) => all.push({ id: `${p.id} ${i}`, x0, x1, y: p.y }));
   }
   return all;
 }
 export function sides(rims: readonly PaneGeom[]): Side[] {
-  return rims.flatMap((p) => (p.rims ?? []).flatMap((r, i): Side[] => (r.side === 'l' ? [{ id: `${p.id} ${i}`, x: p.x, y0: r.a0, y1: r.a1, out: -1 }] : r.side === 'r' ? [{ id: `${p.id} ${i}`, x: p.x + p.w, y0: r.a0, y1: r.a1, out: 1 }] : [])));
+  return rims.flatMap((p) =>
+    (p.rims ?? []).flatMap((r, i): Side[] => {
+      if (r.side !== 'l' && r.side !== 'r') return [];
+      const [x, out] = r.side === 'l' ? [p.x, -1 as const] : [p.x + p.w, 1 as const];
+      return seen(p, r.a0, r.a1, x, true, rims).map(([y0, y1], k) => ({ id: `${p.id} ${i} ${k}`, x, y0, y1, out }));
+    }),
+  );
 }

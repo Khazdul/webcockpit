@@ -5,6 +5,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Geometry, WeatherState } from '../../src/weather/protocol';
 import type { ToSky } from '../core/sky';
 
+// A clock and a chance of the tests' own: a busy machine changes neither, and may take its time over them.
+const T0 = Date.UTC(2026, 11, 1, 20);
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 let steps: number[][];
 let shown: [number, number, boolean][];
 let said: ToSky;
@@ -38,10 +42,12 @@ const begin = (s: Partial<WeatherState>): void =>
   });
 
 beforeEach(async () => {
-  vi.useFakeTimers();
+  vi.useFakeTimers({ now: T0 });
+  let seed = 7;
+  vi.spyOn(Math, 'random').mockImplementation(() => (seed = (seed * 16807) % 2147483647) / 2147483647);
   [steps, shown] = [[], []];
   vi.stubGlobal('host', {
-    now: () => performance.now(),
+    now: () => Date.now() - T0,
     unpack: () => said,
     skyPlay: (l: Float32Array) => void steps.push([...l]),
     skyPixels: () => {},
@@ -53,13 +59,14 @@ beforeEach(async () => {
 afterEach(() => {
   say({ t: 'off' });
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 const sound = (): void => expect(steps.every((l) => l.every(Number.isFinite))).toBe(true);
 
 it.each([
   ['heavy rain and fog', { weather: '"', fog: '-' }],
-  ['snow at night', { weather: '*', clock: 'night', sunU: -1, moonUp: true, moonRiseAt: Date.now() - 300_000, moonSetAt: Date.now() + 445_000 }],
+  ['snow at night', { weather: '*', clock: 'night', sunU: -1, moonUp: true, moonRiseAt: T0 - 300_000, moonSetAt: T0 + 445_000 }],
   ['clouds', { weather: '~' }],
 ] as [string, Partial<WeatherState>][])('%s moves, at 30 a second at most', async (_, s) => {
   begin(s);

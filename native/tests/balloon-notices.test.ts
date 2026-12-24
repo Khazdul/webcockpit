@@ -76,7 +76,7 @@ it('#weather balloon sends one with Balloons off too, and says why none comes', 
   expect(t.weather.command('balloon as dragon')).toMatch(/^#weather balloon/);
   expect(t.weather.command('balloon race')).toMatch(/no race yet/);
   t.settings.update((d) => void (d.weather.enabled = false));
-  expect(t.weather.command('balloon')).toMatch(/are off/);
+  expect(t.weather.command('balloon')).toMatch(/is off/);
   expect(t.sent).toHaveLength(1);
 });
 
@@ -104,6 +104,6 @@ it('#weather demo plays the script and gives the game its weather back', () => {
   const n = t.said.length;
   vi.advanceTimersByTime(300_000);
   expect(t.said).toHaveLength(n);
-  expect(t.weather.command('demo')).toMatch(/are off/);
+  expect(t.weather.command('demo')).toMatch(/is off/);
   vi.useRealTimers();
 });

@@ -68,7 +68,7 @@ export class Fog implements Pass {
     const pic = d.picture('fog', lerp(0.12, 0.25, s.quality));
     d.into(pic, true);
     d.blend('none');
-    const col = mix3(times(s.air, 0.5), times(s.air, 0.78), s.day);
+    const col = mix3(times(s.air, 0.7), times(s.air, 0.78), s.day);
     this.make.use(d, { uHow: [s.mix.fog * s.mix.outdoors, this.rolled, s.day, 0], uCol: col, uDeep: times(col, 0.56) });
     full(pic);
     d.left.fog = pic;

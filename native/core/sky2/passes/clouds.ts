@@ -245,7 +245,7 @@ export class Clouds implements Pass {
     if (t) shade = mix3(shade, mix3(t.kind === 'rise' ? [0.36, 0.24, 0.34] : [0.33, 0.22, 0.27], times(shade, 0.8), t.kind === 'rise' ? sst(0.55, 1, t.p) : sst(0.7, 1, t.p)), t.palette * 0.9);
     shade = mix3(shade, [0.13, 0.02, 0.03], s.spell * 0.7);
     // Bad weather is darker below.
-    shade = times(shade, 1 - 0.38 * s.mix.heavy);
+    shade = times(shade, 1 - 0.32 * s.mix.heavy + 0.16 * s.mix.snow * s.day);
     const air: Rgb = t ? mix3(times(s.ambient, 0.5), times(s.sun.color, 0.5), t.palette * 0.45) : times(s.ambient, 0.55);
     this.shown.use(d, {
       uHorizon: horizon, uGone: [this.far.x - was.x, this.far.z - was.z, this.far.x - now.x, this.far.z - now.z], uMix: sst(0, STRIPS, this.strip), uPart: PART,

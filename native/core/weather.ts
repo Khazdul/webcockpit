@@ -24,7 +24,6 @@ import { NOWHERE, type PlaceWatch } from './place';
 import { type Look, TRY_PLACES, UNLIT, isInside, lookOf, seedOf } from './place-look';
 import { PlaceSettle, type Told } from './place-settle';
 import type { ToSky } from './sky';
-import { lab } from './lab-now';
 import { LIFE_STEPS, type LifeAct } from './sky2/life/demo';
 import { LIFE, isLife } from './sky2/life/plan';
 import type { World } from './sky2/life/world';
@@ -124,7 +123,7 @@ export class Weather {
     const cats = this.demo ? { ...ALL_CATEGORIES } : categoriesOf(s);
     const [look, kinds] = [JSON.stringify(theme), JSON.stringify(cats)];
     // (The app's own sky is drawn for a dark page only: a light one has the web's engine.)
-    const fresh = lab.get().weather.fresh && !themeInfo(theme.bg).light;
+    const fresh = !themeInfo(theme.bg).light;
     if (!this.signals || fresh !== this.fresh) {
       this.fresh = fresh;
       this.signals ??= this.begin();
@@ -152,7 +151,7 @@ export class Weather {
     this.held = words[0] === 'off';
     this.sync();
     if (this.held) return 'No weather until #weather.';
-    if (!this.signals) return '#weather: Weather effects are off (Settings, Weather effects).';
+    if (!this.signals) return '#weather: Weather is off (Settings, Weather).';
     if (!words.length) {
       this.signals.pin(null, true);
       this.tried = {};
@@ -174,7 +173,7 @@ export class Weather {
       else if (LIVES.includes(w) && isLife(w)) this.h.post({ t: 'life', word: w });
       else if ((EVENTS as readonly string[]).includes(w)) this.h.post({ t: 'event', name: w as WeatherEvent });
     }
-    if (!this.fresh && words.some((w) => w in SEASONS || LIVES.includes(w))) return `${words.join(', ')}: only in the new weather (Settings, Lab).`;
+    if (!this.fresh && words.some((w) => w in SEASONS || LIVES.includes(w))) return `${words.join(', ')}: only on a dark background (Settings, Appearance).`;
     return `Trying ${words.join(', ')}; #weather alone gives the game's back.`;
   }
   private tried: Partial<WeatherState> = {};
@@ -257,13 +256,13 @@ export class Weather {
       this.sync();
       if (!this.signals || !this.fresh) {
         this.demo = null;
-        return '#weather: the places need the new sky (Settings, Weather effects).';
+        return this.signals ? '#weather: the places are shown on a dark background only (Settings, Appearance).' : '#weather: Weather is off (Settings, Weather).';
       }
       this.playPlaces(this.demo);
       return `The places: about ${clockText(PLACES_SHOWN.length * PLACE_S * 1000)}. #weather stop ends it.`;
     }
     const living = /^demo\s+life\b/i.test(args.trim());
-    if (living && !lab.get().weather.fresh) return '#weather demo life: only in the new weather (Settings, Lab).';
+    if (living && themeInfo(this.h.settings.get().appearance.bg).light) return '#weather demo life: only on a dark background (Settings, Appearance).';
     const c = parseWeatherCommand(living ? args.replace(/\blife\b/i, '') : args);
     if (c.kind === 'stop') return this.command('stop');
     if (c.kind !== 'demo') return `#weather demo [${Object.keys(DEMO_SCRIPTS).filter((k) => k !== 'all').join('|')}|life|places], or #weather stop.`;
@@ -276,7 +275,7 @@ export class Weather {
     this.sync();
     if (!this.signals) {
       this.demo = null;
-      return '#weather: Weather effects are off (Settings, Weather effects).';
+      return '#weather: Weather is off (Settings, Weather).';
     }
     const t0 = Date.now();
     let next = 0;
@@ -354,10 +353,10 @@ export class Weather {
       return `Balloons: ${race || sub ? `race "${race ?? ''}", subrace "${sub ?? ''}"` : 'no race yet'}; the passenger is the ${passengerOf(race, sub)}.`;
     }
     if (c.kind !== 'balloon') return `#weather balloon [as ${'<passenger>'}] [${BALLOON_WORDS.join('|')}], or #weather balloon race.`;
-    if (!this.signals) return '#weather: Weather effects are off (Settings, Weather effects).';
+    if (!this.signals) return '#weather: Weather is off (Settings, Weather).';
     if (c.what === 'burst') SAMPLE_BURST.forEach((k, i) => setTimeout(() => this.send(k, c.passenger), i * BURST_GAP_MS));
     else this.send(c.what ? sampleNotice(c.what) : SAMPLE_KILLS[RATED[Math.floor(Math.random() * RATED.length)]!][0]!, c.passenger);
-    return this.h.settings.get().weather.balloons ? 'A balloon is on its way.' : 'Balloons are off in Settings, Weather effects; this one flies anyway.';
+    return this.h.settings.get().weather.balloons ? 'A balloon is on its way.' : 'Balloons are off in Settings, Weather; this one flies anyway.';
   }
   private said(k: string): string | null {
     const v = this.h.game.char.statusVars.get(k);

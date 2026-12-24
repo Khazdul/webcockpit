@@ -253,7 +253,6 @@ export class StyledRenderer implements Renderer {
   }
   setBackground(color: RGBA): void {
     this.flat.setBackground?.(color);
-    this.h.fog?.setBackground(color);
   }
   setTokenSource(src: TokenImageSource | null): void {
     this.src = src;

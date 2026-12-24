@@ -7,7 +7,7 @@ import { type Draw, FAST, type Pass } from '../pass';
 import { Bits } from '../bits';
 import { Program, Quads, full } from '../gl';
 import { type Ledge, ledges } from '../ledges';
-import { type SkyState, mix3 } from '../state';
+import { type SkyState, mix3, times } from '../state';
 import { bandK } from '../../../../src/weather/worker/band';
 import { sst } from '../../../../src/weather/worker/env';
 
@@ -136,7 +136,7 @@ export class Rain implements Pass {
       cell.set([x, y, len, this.fallen[i]!], i * 4);
       drop.set([w, a, this.slant * (1 - i * 0.07), Math.min(1, this.much * (i === 0 ? 0.8 : 1)) * (s.quality < 0.5 && i === 3 ? 0 : 1)], i * 4);
     });
-    this.prog.use(d, { 'uCell[0]': cell, 'uDrop[0]': drop, uCol: s.air, uHow: [this.much * (0.10 + 0.13 * s.mix.heavy) * (0.5 + 0.5 * s.day), s.mix.heavy, this.folds, 0] });
+    this.prog.use(d, { 'uCell[0]': cell, 'uDrop[0]': drop, uCol: times(s.air, 1.7 - 0.7 * s.day), uHow: [this.much * (0.10 + 0.13 * s.mix.heavy) * (0.7 + 0.3 * s.day), s.mix.heavy, this.folds, 0] });
     full(d.to);
   }
   front(d: Draw): boolean {

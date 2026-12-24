@@ -69,6 +69,8 @@ export class Pen {
   readonly hots: Hot[] = [];
   /** Sheets over the popup's own: pictures, which are not painted again for a hovered button. */
   readonly over: Sheet[] = [];
+  /** What shows of a body that scrolls. */
+  view: Rect | null = null;
   /** The button of the list or the panel that is open. */
   listAt: Rect | null = null;
   /** The next free place. */
@@ -85,6 +87,15 @@ export class Pen {
     const t = o.max === undefined ? text : fit(f, text, o.max);
     this.s.text(x, baseline(f, y, h), t, f, { color, anchor: o.anchor ?? 'start' });
     return width(f, t);
+  }
+  /** Pictures over `r`, no further than what shows. */
+  pictures(id: string, r: Rect, draw: (s: Svg) => void): void {
+    const v = this.view ?? r;
+    const [y0, y1] = [Math.max(r.y, v.y), Math.min(r.y + r.h, v.y + v.h)];
+    if (y1 <= y0) return;
+    const s = new Svg({ ...r, y: y0, h: y1 - y0 });
+    draw(s);
+    this.over.push({ id, z: 31, rect: s.area, svg: s.toString() });
   }
   control(c: Control, more: Partial<Hot> = {}): void {
     this.controls.push(c);
@@ -345,6 +356,11 @@ export abstract class Popup implements Page {
   private keys = false;
   private controls: Control[] = [];
   private top = 0;
+  /** The body is never lower than this, px: what it shows may be shorter for a while. */
+  protected least = 0;
+  /** What shows of the body, and the first control in it. */
+  private seen: Rect = { x: 0, y: 0, w: 0, h: 0 };
+  private first = 0;
   /** While a slider is held, the popup stays as it is. */
   private kept: { em: number; bottom: number; left: number } | null = null;
 
@@ -403,7 +419,8 @@ export abstract class Popup implements Page {
     this.head(top);
     this.fixed(top);
     this.body(body);
-    const whole = top.y + body.y + 2;
+    const own = top.y + body.y + 2;
+    const whole = Math.max(own, top.y + this.least + 2);
     // Beside a pane's button: under it, or over it where there is more room (popup.ts `placeNear`).
     const [below, above] = by ? [v.h - by.y - by.h - GAP - MARGIN, by.y - GAP - MARGIN] : [0, k.bottom - MARGIN];
     const down = !!by && (whole <= below || below >= above);
@@ -417,22 +434,27 @@ export abstract class Popup implements Page {
       h = Math.min(whole, to.maxHeight ?? whole);
     }
     const inner = { ...at, x: x + 1 };
-    this.top = Math.max(0, Math.min(this.top, whole - h));
+    this.top = Math.max(0, Math.min(this.top, own - h));
 
-    const s = new Svg({ x: x - 40, y: y - 30, w: w + 80, h: h + 74 }, v.dpr);
+    // The panel is a sheet of its own: its shadow takes most of the painting, and only what is on it changes.
+    const back = new Svg({ x: x - 40, y: y - 30, w: w + 80, h: h + 74 }, v.dpr);
     const panel = { x, y, w, h };
-    s.box(panel, { r: 5, border: sf.border, fill: [sf.bg], shadow: shadows(sf.shadow) });
+    const s = new Svg(panel, v.dpr);
+    back.box(panel, { r: 5, border: sf.border, fill: [sf.bg], shadow: shadows(sf.shadow) });
     const head = new Pen(s, this, { ...inner, y: y + 1 }, em, sf, light);
     this.head(head);
     this.fixed(head);
     const view = { x: x + 1, y: head.y, w: w - 2, h: y + h - 1 - head.y };
     const p = new Pen(s, this, { ...inner, y: head.y - this.top }, em, sf, light);
-    if (whole > h) {
+    p.view = view;
+    if (own > h) {
       s.clip(view, () => this.body(p));
       const bar = Math.max(24, (view.h * view.h) / body.y);
-      s.box({ x: x + w - 6, y: view.y + ((view.h - bar) * this.top) / (whole - h), w: 4, h: bar }, { r: 2, fill: [sf.border] });
+      s.box({ x: x + w - 6, y: view.y + ((view.h - bar) * this.top) / (own - h), w: 4, h: bar }, { r: 2, fill: [sf.border] });
     } else this.body(p);
     this.controls = [...head.controls, ...p.controls];
+    this.first = head.controls.length;
+    this.seen = view;
     // What is scrolled away is not pressed.
     const cut = p.hots.flatMap((q) => {
       const y0 = Math.max(q.rect.y, view.y);
@@ -440,7 +462,7 @@ export abstract class Popup implements Page {
       return y1 > y0 ? [{ ...q, rect: { ...q.rect, y: y0, h: y1 - y0 } }] : [];
     });
     const wheel: Hot = { id: 'popup', rect: panel, press: () => void ((this.list = this.float = null), this.ui.changed()), cursor: 'default', wheel: (n) => ((this.top += n * em), (this.float = null), this.ui.changed()) };
-    const sheets: Sheet[] = [{ id: 'popup', z: 30, rect: s.area, svg: s.toString() }, ...p.over];
+    const sheets: Sheet[] = [{ id: 'popup-back', z: 29, rect: back.area, svg: back.toString() }, { id: 'popup', z: 30, rect: s.area, svg: s.toString() }, ...p.over];
     const hots = [...this.bar.hots, wheel, ...head.hots, ...cut];
     if (this.list && p.listAt) this.drop(p.listAt, em, sf, light, v, sheets, hots);
     if (this.float && p.listAt) this.hang(p.listAt, em, sf, light, v, sheets, hots);
@@ -570,8 +592,11 @@ export abstract class Popup implements Page {
     if (c?.key?.(name, text) || this.other(name, text)) return;
     const by = name === 'Tab' || name === 'ArrowDown' ? 1 : name === 'Shift+Tab' || name === 'ArrowUp' ? -1 : 0;
     if (by !== 0 && all.length) {
-      const next = all[at < 0 ? (by > 0 ? 0 : all.length - 1) : (at + by + all.length) % all.length]!;
-      this.at = next.id;
+      const i = at < 0 ? (by > 0 ? 0 : all.length - 1) : (at + by + all.length) % all.length;
+      this.at = all[i]!.id;
+      // What the keys come to is scrolled into sight, with a little room round it.
+      const [{ rect: r }, v] = [all[i]!, this.seen];
+      if (i >= this.first) this.top += Math.min(0, r.y - 12 - v.y) || Math.max(0, r.y + r.h + 12 - v.y - v.h);
     } else if (name === 'PageDown' || name === 'PageUp') this.top += (name === 'PageDown' ? 1 : -1) * 200;
     else if (c && (name === 'Enter' || name === 'NumpadEnter' || text === ' ')) c.press(c.rect.x, c.rect.y);
   }

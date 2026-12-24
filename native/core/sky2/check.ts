@@ -22,7 +22,10 @@ interface Shot {
   place?: PlaceKind | (Partial<Look> & { kind: PlaceKind }) | { name: string; area?: string; environment: string; light?: string };
   /** The place before, left `change` seconds before the picture. */
   fromPlace?: Shot['place'];
-  seed?: number;
+  /** What the card takes for each pass (`costs` in what is printed): the picture drawn again and again with it and without. */
+  costs?: boolean;
+  /** Categories that are off. */
+  off?: (keyof typeof ALL_CATEGORIES)[];
   /** Seconds until the picture; steps of a thirtieth. */
   after?: number;
   /** Seconds to the sun's turn when the picture is taken (-60 … 0). */
@@ -33,14 +36,14 @@ interface Shot {
   /** The state before, which changes to `state` so many seconds before the picture. */
   from?: Partial<WeatherState>;
   change?: number;
-  panes?: 'dock' | 'floats' | 'none';
+  /** And after that: other states, each so many seconds before the end. */
+  then?: [number, Partial<WeatherState>][];
+  panes?: 'dock' | 'floats' | 'both' | 'none';
   size?: [number, number];
   scale?: number;
   quality?: number;
   /** So many frames after one another, `every` s apart, of this part of the window (logical px), side by side in rows of `cols`: movement cannot be judged from one picture. */
   strip?: { n: number; every: number; crop: [number, number, number, number]; cols?: number };
-  /** `<name>.mp4`: so many seconds of this part of the window (logical px), at 30 a second of the sky's own time. */
-  film?: { secs: number; crop: [number, number, number, number] };
   world?: Partial<World>;
   /** Every kind of bird through one beat of its wings, large, on the sky of the shot. */
   plate?: boolean;
@@ -49,10 +52,12 @@ interface Shot {
   line?: [number, number];
   /** The small things (life/smallgl.ts) in some of their poses, large. */
   small?: boolean;
+  /** A film of its last seconds: `fast` steps a frame until `slow` seconds before the end, then as it goes; `crop`: this part of the window only (px). */
+  film?: { seconds: number; fast?: number; slow?: number; crop?: [number, number, number, number] };
+  /** Panes moved: which, how many seconds before the end, how long it takes, how far (px). */
+  moves?: [string, number, number, number, number][];
   /** Without the text and the panes. */
   bare?: boolean;
-  /** Says what a picture costs the card, and what each pass that draws has of it (ms, 40 of each). */
-  cost?: boolean;
 }
 const looked = (p: NonNullable<Shot['place']>): Look =>
   typeof p === 'string' ? lookFor(p, { flame: 1 }) : 'environment' in p ? lookOf({ area: '', id: 0, kind: kindOf(p.environment), ...p }, p.light) : lookFor(p.kind, p);
@@ -64,7 +69,7 @@ function geometry(o: Shot): Geometry {
   const dock = pane('dock:right', W * 0.7023, 0, W * 0.2977, H, { border: 4, rims: [{ side: 'l', a0: 0, a1: H }] });
   const line = (id: string, y: number, y1: number): PaneGeom => pane(id, W * 0.7023 + 4, y * H, W * 0.2977 - 4, H * (y1 - y), { border: 0 });
   const f = (id: string, x: number, y: number, w: number, h: number, z: number): PaneGeom => pane(id, x * W, y * H, w * W, h * H, { floating: true, z, plate: { x: x * W + 30, w: 90, y1: y * H + 17, lip: 2, r: 4 } });
-  const panes = o.panes === 'none' ? [] : o.panes === 'floats' ? [f('character', 0.68, 0.05, 0.3, 0.2, 1), f('map', 0.6, 0.32, 0.38, 0.42, 2), f('group', 0.44, 0.14, 0.18, 0.13, 3)] : [dock, line('character', 0, 0.171), line('group', 0.171, 0.291), line('map', 0.291, 0.7), line('comm', 0.7, 1)];
+  const panes = o.panes === 'none' ? [] : o.panes === 'floats' ? [f('character', 0.68, 0.05, 0.3, 0.2, 1), f('map', 0.6, 0.32, 0.38, 0.42, 2), f('group', 0.44, 0.14, 0.18, 0.13, 3)] : [...(o.panes === 'both' ? [f('group', 0.5, 0.16, 0.17, 0.16, 3)] : []), dock, line('character', 0, 0.171), line('group', 0.171, 0.291), line('map', 0.291, 0.7), line('comm', 0.7, 1)];
   return { W, H, dpr: 1, out: { x: 0, y: 0, w: W * 0.7, h: H - 32 }, panes, protect: { solidTop: H - 28, fadeTop: H - 74, left: 0 }, cell: { w: 10, h: 18, size: 17, font: '17px Hack' } };
 }
 
@@ -88,9 +93,9 @@ void main() {
     vec3 t = texture(uOver, uv).rgb;
     bool glass = p.x > uDock.x && p.x < uDock.x + uDock.z && p.y > uDock.y && p.y < uDock.y + uDock.w;
     if (uDock.z > 0.0) { if (glass) c = blurred(uv) * 0.45; float a = sat(max(t.r, max(t.g, t.b)) * 1.6); c = glass ? max(c, t) : mix(c, t, a); }
-    else {
-      float a = p.x < 0.46 * uSize.x ? sat(max(t.r, max(t.g, t.b)) * 1.6) : 0.0; c = mix(c, t, a);
-      for (int i = 0; i < 3; i++) { vec4 f = uFloat[i]; vec2 q = min(p - f.xy, f.xy + f.zw - p); if (min(q.x, q.y) > 0.0) c = min(q.x, q.y) < 6.0 ? vec3(0.17, 0.165, 0.16) : blurred(uv) * 0.45 + vec3(0.012); }
+    else { float a = p.x < 0.46 * uSize.x ? sat(max(t.r, max(t.g, t.b)) * 1.6) : 0.0; c = mix(c, t, a); }
+    {
+      for (int i = 0; i < 3; i++) { vec4 f = uFloat[i]; vec2 q = min(p - f.xy, f.xy + f.zw - p); if (min(q.x, q.y) > 0.0) c = min(q.x, q.y) < 5.0 ? mix(vec3(0.05), vec3(0.24, 0.21, 0.17), exp(-pow(min(q.x, q.y) - 2.5, 2.0))) : blurred(uv) * 0.45 + vec3(0.012); }
     }
   }
   vec4 f = texture(uFront, uv); c = c * (1.0 - f.a) + f.rgb;
@@ -98,6 +103,11 @@ void main() {
 }`;
 let show: Program;
 
+const base64 = (all: Uint8Array): string => {
+  let bin = '';
+  for (let i = 0; i < all.length; i += 32768) bin += String.fromCharCode(...all.subarray(i, i + 32768));
+  return btoa(bin);
+};
 /** Every kind of bird, a row each: eight moments of a beat from beside, two from below, one in a turn. */
 function plate(sky: Sky2, to: Target): void {
   const { d, s } = sky as unknown as { d: Draw; s: Sky2['s'] };
@@ -144,8 +154,6 @@ function smalls(sky: Sky2, to: Target): void {
 }
 
 const api = {
-  /** The next picture of the film that `shot` began, as a JPEG; null: it is over. */
-  next: null as (() => Promise<string | null>) | null,
   async start(over: string | null): Promise<string> {
     canvas = document.createElement('canvas');
     const g = canvas.getContext('webgl2', { antialias: false, alpha: false, preserveDrawingBuffer: true })!;
@@ -180,10 +188,11 @@ const api = {
     return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : '?';
   },
   /** The picture as a PNG, what went wrong, and what the brightest places behind the text are. */
-  async shot(o: Shot): Promise<{ png: string; errors: string[]; ms: number; mean: number[]; text: number; hidden: number }> {
+  async shot(o: Shot): Promise<{ png: string; errors: string[]; ms: number; mean: number[]; text: number; hidden: number; panes: number }> {
     const g = gl();
     const errors: string[] = [];
-    const geom = geometry(o);
+    let geom = geometry(o);
+    const home = geom;
     const scale = o.scale ?? 2;
     const after = o.after ?? 12;
     const end = clock + after * 1000;
@@ -210,33 +219,17 @@ const api = {
           return v;
         },
       },
-      { geom, cats: { ...ALL_CATEGORIES }, state: full_(o.from ?? o.state), place: o.place && { t: 'place', look: looked(o.fromPlace ?? o.place), seed: o.seed ?? 0 }, scale, world: { ...NO_WORLD, ...o.world } },
+      { geom, cats: { ...ALL_CATEGORIES, ...Object.fromEntries((o.off ?? []).map((c) => [c, false])) }, state: full_(o.from ?? o.state), place: o.place && { t: 'place', look: looked(o.fromPlace ?? o.place), seed: o.seed ?? 0 }, scale, world: { ...NO_WORLD, ...o.world } },
     );
     prepare(() => performance.now(), Infinity);
     if (o.panes === 'floats') sky.handle({ t: 'words', at: geom.panes.flatMap((p) => [p.x, p.y + 6, p.x + p.w, p.y + p.h]) });
     else if (words.length && !o.panes) sky.handle({ t: 'words', at: [...words, 0.7023 * geom.W, 0.291 * geom.H, geom.W, 0.7 * geom.H] });
-    const n = Math.round(after * 30);
-    const events = [...(o.events ?? [])].map(([t, name, data]) => [n - Math.round(t * 30), name, data] as const);
-    pace.boxes = 1000;
-    const change = o.from || o.fromPlace ? n - Math.round((o.change ?? after) * 30) : -1;
-    for (let i = 0; i <= n; i++) {
-      if (i === change) {
-        sky.handle({ t: 'state', s: full_(o.state), instant: false, settle: true });
-        if (o.fromPlace) sky.handle({ t: 'place', look: looked(o.place!), seed: o.seed ?? 0 });
-      }
-      // (What is worked out in pictures is there from the first on.)
-      if (i === 1 || i === change + 2) sky.draw();
-      for (const [at, name, data] of events) if (at === i) sky.handle(isLife(name) && name !== 'birds' && name !== 'shoot' ? { t: 'life', word: name } : { t: 'event', name: name as WeatherEvent, data });
-      if (i === n) break;
-      clock += 1000 / 30;
-      sky.s.quality = o.quality ?? 1;
-      sky.step(clock);
-    }
-    const [w, h] = [geom.W * scale, geom.H * scale];
-    canvas.width = w;
-    canvas.height = h;
-    /** What was drawn, laid together with the window's own. */
-    const lay = (): void => {
+    // (Its numbers begin again with every sky: a new one, or it keeps the last one's size.)
+    show = new Program('show', SHOW, undefined, ['uBack', 'uFront', 'uOver']);
+    const paint = (): void => {
+      const [w, h] = [geom.W * scale, geom.H * scale];
+      canvas.width = w;
+      canvas.height = h;
       g.bindFramebuffer(g.FRAMEBUFFER, null);
       g.viewport(0, 0, w, h);
       const screen: Target = { tex: 0 as never, fbo: null as never, w, h, k: scale };
@@ -249,27 +242,43 @@ const api = {
       }, [out.back!.tex, out.front!.tex, overlay ?? out.back!.tex]);
       full(screen);
     };
-    this.next = null;
-    if (o.film) {
-      const [cx, cy, cw, ch] = o.film.crop;
-      const cut = new OffscreenCanvas(cw * scale, ch * scale);
-      let left = Math.round(o.film.secs * 30);
-      const fires = events.filter(([at]) => at > n).map(([at, name, data]) => [at - n, name, data] as const);
-      let i = 0;
-      this.next = async () => {
-        if (left-- <= 0) return null;
-        i++;
-        for (const [at, name, data] of fires) if (at === i) sky.handle(isLife(name) ? { t: 'life', word: name } : { t: 'event', name: name as WeatherEvent, data });
-        clock += 1000 / 30;
-        sky.step(clock);
+    const n = Math.round(after * 30);
+    const events = [...(o.events ?? [])].map(([t, name, data]) => [n - Math.round(t * 30), name, data] as const);
+    pace.boxes = 1000;
+    const change = o.from || o.fromPlace ? n - Math.round((o.change ?? after) * 30) : -1;
+    for (let i = 0; i <= n; i++) {
+      if (i === change) {
+        sky.handle({ t: 'state', s: full_(o.state), instant: false, settle: true });
+        if (o.fromPlace) sky.handle({ t: 'place', look: looked(o.place!), seed: o.seed ?? 0 });
+      }
+      for (const [t, st] of o.then ?? []) if (i === n - Math.round(t * 30)) sky.handle({ t: 'state', s: full_(st), instant: false, settle: true });
+      // (What is worked out in pictures is there from the first on.)
+      if (i === 1 || i === change + 2) sky.draw();
+      for (const [at, name, data] of events) if (at === i) sky.handle(isLife(name) && name !== 'birds' && name !== 'shoot' ? { t: 'life', word: name } : { t: 'event', name: name as WeatherEvent, data });
+      if (i === n) break;
+      clock += 1000 / 30;
+      sky.s.quality = o.quality ?? 1;
+      for (const [id, t, long, dx, dy] of o.moves ?? []) {
+        const k = (i - (n - t * 30)) / (long * 30);
+        if (k <= 0 || k > 1 + 1 / 30) continue;
+        const e = Math.min(1, k) ** 2 * (3 - 2 * Math.min(1, k));
+        const at = home.panes.find((p) => p.id === id)!;
+        const [x, y] = [dx * e, dy * e];
+        const now = { ...at, x: at.x + x, y: at.y + y, box: { ...at.box, x: at.box.x + x, y: at.box.y + y }, ...(at.plate ? { plate: { ...at.plate, x: at.plate.x + x, y1: at.plate.y1 + y } } : {}) };
+        geom = { ...geom, panes: geom.panes.map((p) => (p.id === id ? now : p)) };
+        sky.handle({ t: 'geom', g: geom });
+      }
+      sky.step(clock);
+      const left = n - i;
+      if (o.film && left <= o.film.seconds * 30 && (left <= (o.film.slow ?? 0) * 30 || left % (o.film.fast ?? 1) === 0)) {
         sky.draw();
-        lay();
-        cut.getContext('2d')!.drawImage(canvas, cx * scale, cy * scale, cw * scale, ch * scale, 0, 0, cw * scale, ch * scale);
-        const b = new Uint8Array(await (await cut.convertToBlob({ type: 'image/jpeg', quality: 0.95 })).arrayBuffer());
-        let bin = '';
-        for (let k = 0; k < b.length; k += 32768) bin += String.fromCharCode(...b.subarray(k, k + 32768));
-        return btoa(bin);
-      };
+        paint();
+        const [cx, cy, cw, ch] = (o.film.crop ?? [0, 0, geom.W, geom.H]).map((v) => v * scale) as [number, number, number, number];
+        const cut = new OffscreenCanvas(cw, ch);
+        cut.getContext('2d')!.drawImage(canvas, cx, cy, cw, ch, 0, 0, cw, ch);
+        const blob = await cut.convertToBlob({ type: 'image/jpeg', quality: 0.95 });
+        await (globalThis as unknown as { frame(b: string): Promise<void> }).frame(base64(new Uint8Array(await blob.arrayBuffer())));
+      }
     }
     const px = new Uint8Array(4);
     let ms = 0;
@@ -292,32 +301,38 @@ const api = {
       if (o.small) smalls(sky, out.back!);
       const err = g.getError();
       if (err) errors.push(`gl ${err}`);
-      lay();
+      paint();
       if (st) film2!.drawImage(canvas, st.crop[0] * scale, st.crop[1] * scale, st.crop[2] * scale, st.crop[3] * scale, (k % cols) * (st.crop[2] * scale + 6) + 3, Math.floor(k / cols) * (st.crop[3] * scale + 6) + 3, st.crop[2] * scale, st.crop[3] * scale);
     }
-    if (o.cost) {
-      const inside = sky as unknown as { list: Pass[]; wants: Map<Pass, number> };
-      const each = (): number => {
+    if (o.costs) {
+      const { list, wants } = sky as unknown as { list: Pass[]; wants: Map<Pass, number> };
+      const draw = (): number => {
         const t0 = performance.now();
-        for (let i = 0; i < 40; i++) sky.draw(30);
+        sky.draw();
+        g.bindFramebuffer(g.FRAMEBUFFER, out.back!.fbo);
         g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
-        return (performance.now() - t0) / 40;
+        return performance.now() - t0;
       };
-      each();
-      const all = each();
-      const said = inside.list.filter((p) => (inside.wants.get(p) ?? 0) > 0).map((p) => {
-        const had = inside.wants.get(p)!;
-        inside.wants.set(p, 0);
-        const without = each();
-        inside.wants.set(p, had);
-        return `${p.id} ${(all - without).toFixed(2)}`;
+      const mid = (v: number[]): number => v.sort((p, q) => p - q)[v.length >> 1]!;
+      for (let i = 0; i < 80; i++) draw();
+      ms = mid(Array.from({ length: 30 }, draw));
+      // (By turns with it and without: the card's pace wanders.)
+      const costs = [...list].map((p) => {
+        const w = wants.get(p) ?? 0;
+        if (!w) return [p.id, 0] as const;
+        const v = Array.from({ length: 25 }, () => {
+          const t = draw();
+          wants.set(p, 0);
+          const u = draw();
+          wants.set(p, w);
+          return t - u;
+        });
+        return [p.id, mid(v)] as const;
       });
-      console.log(`cost ${all.toFixed(2)} ms: ${said.join(', ')}`);
+      console.log('costs', costs.filter(([, t]) => t > 0.15).sort((p, q) => q[1] - p[1]).map(([id, t]) => `${id} ${t.toFixed(1)}`).join(', '));
     }
     const blob = film ? await film.convertToBlob({ type: 'image/png' }) : await new Promise<Blob>((ok) => canvas.toBlob((b) => ok(b!), 'image/png'));
     const all = new Uint8Array(await blob.arrayBuffer());
-    let bin = '';
-    for (let i = 0; i < all.length; i += 32768) bin += String.fromCharCode(...all.subarray(i, i + 32768));
     // The light behind the text (the game's own part), as WCAG has it: its brightest spot, and at the end of a line of 80.
     const b = out.back!;
     const rows = new Uint8Array(b.w * b.h * 4);
@@ -344,8 +359,12 @@ const api = {
         before.push(sky.frontEmpty ? 0 : over[4 * (Math.floor((y * f.h) / geom.H) * f.w + Math.floor((x * f.w) / geom.W)) + 3]! / 255);
       }
     }
+    // And over the panes, whose numbers are read as well: what lies there at large (a snowflake or a drop does not count).
+    const panes: number[] = [];
+    if (!sky.frontEmpty) for (const p of geom.panes) for (let y = p.y + 4; y < p.y + p.h - 4; y += 5) for (let x = p.x + 4; x < p.x + p.w - 4; x += 5) panes.push(over[4 * (Math.floor((y * f.h) / geom.H) * f.w + Math.floor((x * f.w) / geom.W)) + 3]! / 255 || 0);
+    const most = panes.sort((p, q) => p - q)[Math.floor(panes.length * 0.95)] ?? 0;
     const top = (v: number[]): number => v.sort((p, q) => p - q)[Math.floor(v.length * 0.998)] ?? 0;
-    return { png: btoa(bin), errors, ms, text: top(behind), hidden: top(before), mean: [lum(0, 0.466), lum(0.466, 0.7), lum(0.7, 1)] };
+    return { png: base64(all), errors, ms, text: top(behind), hidden: top(before), panes: most, mean: [lum(0, 0.466), lum(0.466, 0.7), lum(0.7, 1)] };
   },
 };
 (globalThis as { sky?: typeof api }).sky = api;
