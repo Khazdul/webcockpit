@@ -66,7 +66,7 @@ the one before; it matched inside words also when others begin so ("hound" in "w
 ## The limits of the words
 
 Steps from five places (Bree, Rivendell, the Greenway, Moria, the Blue Mountains) to every sage, inn, shop, trainer and herb: a town's own shops are 1 to 6 steps
-away, and between 6 and 15 there is next to nothing; the next village 20 to 60; the middle one of all sage or inns 200 to 330, the farthest 450 to 850. From Bree that gives:
+away, and between 6 and 15 there is next to nothing; the next village 20 to 60; the middle one of all sage or inns 260 to 330 (from the Blue Mountains 430 to 570), the farthest 430 to 820. From Bree that gives:
 
 | | Very near (15) | Near (60) | Far away (200) | Very far away |
 |---|---|---|---|---|
