@@ -147,7 +147,7 @@ export class Weather {
     const words = args.toLowerCase().split(/\s+/).filter(Boolean);
     const known = ['off', ...Object.keys(TRY), ...EVENTS, ...Object.keys(TRY_PLACES), UNLIT, ...Object.keys(SEASONS), ...LIVES];
     const odd = words.find((w) => !known.includes(w));
-    if (odd) return `#weather: ${known.join(', ')}; several at once, or nothing for the game's own. A balloon: #weather balloon [as ${'<passenger>'}] [${BALLOON_WORDS.join('|')}]. All of it in three minutes: #weather demo; what lives in it: #weather demo life; the places: #weather demo places.`;
+    if (odd) return `#weather: ${known.join(', ')}; several at once, or nothing for the game's own. A balloon: #weather balloon [as ${'<passenger>'}] [${BALLOON_WORDS.join('|')}]. The sky and the places in turn: #weather demo; what lives in it: #weather demo life; the places: #weather demo places.`;
     this.held = words[0] === 'off';
     this.sync();
     if (this.held) return 'No weather until #weather.';
@@ -485,6 +485,8 @@ export class Weather {
     if (!at) return null;
     const { W, H, out, panes, cell } = at;
     const { size } = s.appearance;
-    return { W, H, dpr: 1, out, panes, protect: protectFor(W, out.y + out.h, cell.h, size), cell: { w: cell.w, h: cell.h, size, font: `${size}px Hack` } };
+    return { W, H, dpr: 1, out, panes, protect: protectFor(W, out.y + out.h, cell.h, size), cell: { w: cell.w, h: cell.h, size, font: `${size}px Hack` },
+      // (No text begins at the left under the map in all of the window.)
+      ...(this.h.cockpit.covered ? { noBand: true } : {}) };
   }
 }
