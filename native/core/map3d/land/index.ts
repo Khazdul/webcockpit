@@ -38,6 +38,14 @@ vec3 seaAt(vec3 p) {
 }
 `;
 
+/** `seaAt` for what stands up into it and dissolves: the mist that is seen behind, along the line of sight. */
+const BEHIND = /* glsl */ `
+vec3 behind(vec3 p, float high) {
+  float t = (high - uEye.z) / min(p.z - uEye.z, -0.01);
+  return seaAt(uEye.xyz + (p - uEye.xyz) * clamp(t, 1.0, 3.0));
+}
+`;
+
 const LAND_VS = /* glsl */ `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 aAt;
@@ -61,6 +69,7 @@ ${LIGHT_GLSL}
 ${SHADOW_GLSL}
 ${TILED}
 ${SEA}
+${BEHIND}
 in vec3 vP;
 out vec4 o;
 
@@ -78,6 +87,19 @@ void main() {
   float water = smoothstep(mix(0.42, 0.22, afar), mix(0.62, 0.42, afar), c.a);
   vec4 g = groundOf(vP.xy);
   a *= mix(1.0, 0.82 + 0.36 * d2.b, near) * mix(1.0, 0.86 + 0.28 * d3.b, close) * (0.86 + 0.28 * d1.b);
+
+  // Steep sides: the paint, made from above, is stretched there; the rock's grain comes from the side.
+  float steep = smoothstep(0.9, 1.9, length(g.yz));
+  if (steep > 0.0) {
+    vec2 w = abs(g.yz) / (abs(g.y) + abs(g.z) + 1e-4);
+    float z = vP.z / uLift;
+    float s1 = tiled(vec2(vP.y * 0.31, z * 0.55)).b * w.x + tiled(vec2(vP.x * 0.31, z * 0.55)).b * w.y;
+    float s2 = tiled(vec2(vP.y * 1.1, z * 1.5)).b * w.x + tiled(vec2(vP.x * 1.1, z * 1.5)).b * w.y;
+    vec3 mean = textureLod(uPaint, uv, 4.0).rgb;
+    vec3 rock = mix(vec3(0.085, 0.086, 0.095), vec3(0.215, 0.200, 0.180), s1 * 0.6 + s2 * 0.4);
+    rock = mix(rock, vec3(0.5, 0.54, 0.6), smoothstep(0.52, 0.72, s1 * 0.5 + s2 * 0.5) * smoothstep(0.45, 0.62, mean.g));
+    a = mix(a, rock * (0.7 + 0.6 * s2), steep * (1.0 - water) * smoothstep(1.2, 2.4, z));
+  }
 
   vec2 at = vP.xy - uGrid.xy;
   // Close to: blades and tufts, that stand up in the picture.
@@ -166,7 +188,7 @@ void main() {
   if (room) col *= 1.0 - line * mix(k.b == 1 ? 0.045 : 0.16, 0.3, hereabouts) * smoothstep(7.0, 22.0, uPx) * (1.0 - water * 0.6);
   col *= mix(1.0, 0.68, smoothstep(0.0, 1.4, far));
   float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
-  o = vec4(shown(mix(misty(col, vP, 0.0), seaAt(vP), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0))), 1.0);
+  o = vec4(shown(mix(misty(col, vP, 0.0), behind(vP, 0.95 * uLift), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0))), 1.0);
 }`;
 
 const thingVs = (how: 'stand' | 'drape' | 'aloft', rough: boolean): string => /* glsl */ `#version 300 es
@@ -223,6 +245,8 @@ ${LIGHT_GLSL}
 ${SHADOW_GLSL}
 ${TILED}
 ${SEA}
+${BEHIND}
+uniform float uLift;
 in vec3 vP;
 in vec3 vN;
 in float vHigh;
@@ -296,7 +320,7 @@ void main() {
   float far = texture(uFar, (vP.xy - uGrid.xy) / uGrid.zw).r * 32.0;
   col *= mix(1.0, 0.72, smoothstep(0.0, 1.4, far));
   float drift = tiled(vP.xy * 0.021 + uNow.w * 0.0011).b * 0.65 + tiled(vP.xy * 0.063 - uNow.w * 0.0017).b * 0.35;
-  o = vec4(shown(mix(misty(col, vP, 0.0), seaAt(vP), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0))), 1.0);
+  o = vec4(shown(mix(misty(col, vP, 0.0), behind(vP, 0.95 * uLift), smoothstep(8.0, 17.0, far + (drift - 0.5) * 6.0))), 1.0);
 }`;
 // The land nobody has mapped: a sea of mist that lies in its hollows, with
 // waves the sun shines on; its mountains stand up out of it.
