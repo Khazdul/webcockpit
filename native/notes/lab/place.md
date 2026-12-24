@@ -48,7 +48,7 @@ A scene is worked out once, in 60 boxes, two a picture (50 to 80 ms of GPU in al
 
 ## Checked
 
-Types; 305 unit tests (`tests/place.test.ts` has the settling and the names). Of the reference scenes `play` differs by the season of the map's tiles and
+Types; 308 unit tests (`tests/place.test.ts` has the settling and the names). Of the reference scenes `play` differs by the season of the map's tiles and
 `settings` by the Notices tab; neither picture was updated. Running in and out of a cave a dozen times: cave and map stood still.
 
 ## Not done
@@ -61,4 +61,4 @@ Types; 305 unit tests (`tests/place.test.ts` has the settling and the names). Of
 
 ## Next
 
-Webs in Mirkwood; the daylight's end by `#weather` too; latency on a quiet machine; the flat map's shadow beside the 3D landscape's when that is in.
+Webs in Mirkwood; the daylight's end by `#weather` too; latency on a quiet machine.
